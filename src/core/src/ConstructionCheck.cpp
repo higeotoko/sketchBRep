@@ -25,6 +25,7 @@
 
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofparts1
 #include "sbr/ConstructionWall.h"
 #include "sbr/ConvexOverlap.h"
 #include "sbr/FrameBraces.h"
@@ -39,7 +40,7 @@ constexpr const char* kVersion = "construction-check-1";
 const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01", "MOD-02", "TMB-01", "TMB-02",
                                          "TMB-03", "TMB-04", "LAT-01", "LAT-02", "LAT-03", "SEC-01",
                                          // lane nobori2: the 登り梁
-                                         "NOB-01", "NOB-02", "NOB-03", "NOB-04", "NOB-05", "NOB-06", "NOB-07",
+                                         "NOB-01", "NOB-02", "NOB-03", "NOB-04", "NOB-05", "NOB-06", "NOB-07", "NOB-08",
                                          // lane framecheck: the brace's ends (令45条3項・平12建告1460号 第一号)
                                          "BRC-01", "BRC-02",
                                          // lane posts (D-5): a second-storey bearing wall over the first storey's
@@ -107,7 +108,7 @@ bool includesPoint(const Member& m, const gp_Pnt& p, double tol) {
 bool rafterSeat(const Member& a, const Member& b, const Bnd_Box& overlap) {
   const auto sloped = [](const Member& m) {
     return m.role == "rafter" || m.role == "hip_rafter" || m.role == "valley_rafter" || m.role == "sloped_beam" ||  // nobori2
-           m.role == "eave_arm";                                                                                       // refbuild5
+           m.role == "eave_arm" || m.role == "verge_arm";                                                                                       // refbuild5
   };
   const Member* rafter = sloped(a) && !sloped(b) ? &a : sloped(b) && !sloped(a) ? &b : nullptr;
   if (!rafter) return false;
@@ -1121,6 +1122,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
                 {"load_table_span", table},
                 {"law", "令84条 表（木造のもや：支点間の距離が四メートル以下の場合）。工程 8 の屋根の重さと同じ数え方"}});
         }
+      const std::vector<VergeArmRow> vergeRows = wanted.count("NOB-08") ? vergeArmRows(d) : std::vector<VergeArmRow>{};  // lane roofparts1
       // NOB-03, NOB-04, NOB-05, NOB-06: per frame with 登り梁.
       for (const auto& [frame, beams] : slopedByFrame) {
         if (std::none_of(beams.begin(), beams.end(), [](const Member* b) { return b->selected; })) continue;
@@ -1340,6 +1342,12 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
                  "桁の内側で止めた登り梁 " + std::to_string(bare.size()) + " 本の横に、軒を受ける腕木がありません（消したか動かした）。軒が受けられません",
                  {{"without", bare.size()}, {"points", points}}, {{"reference", "架構を作った時は腕木があった登り梁"}});
         }
+        // Lane roofparts1, NOB-08: each けらばの腕木 on the gable's 登り梁 and against the one inside (vergeArmRows).
+        if (wanted.count("NOB-08"))
+          for (const auto& row : vergeRows)
+            if (row.frame == frame)
+              emit("NOB-08", row.ids, row.status, row.reason, row.message, row.measured,
+                   {{"contact_tolerance", 1.0}, {"unit", "mm"}, {"reference", "引き込み 2 倍は慣行の目安（法の値は無い）。強さは断面照査 SEC-01（未実施）"}});
         // NOB-06: the roof's load goes to the outer walls through the 登り梁 and to the columns under the 棟木・母屋:
         // a load per floor area (負担面積) under-counts these interior columns (平成30年度 建築基準整備促進事業 S25).
         if (wanted.count("NOB-06")) {

@@ -24,6 +24,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofparts1
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Fixtures.h"
@@ -634,7 +635,7 @@ void namedParts(Maker& m) {
 }
 std::string orNot(const std::string& s) { return s.empty() ? std::string("未入力") : s; }
 const std::set<std::string> kMembers{"sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin",
-                                     "lintel", "window_sill", "floor_sheathing"};
+                                     "lintel", "window_sill", "floor_sheathing", "fascia"};
 
 // ---- 軒先 ----
 std::optional<PartialDetail> eave(const Details& d) {
@@ -755,6 +756,8 @@ std::optional<PartialDetail> eave(const Details& d) {
     std::snprintf(pitch, sizeof pitch, "%g/10", std::round(slope * 100.0) / 10.0);
     t.rows.push_back({"屋根勾配", pitch});
     t.rows.push_back({"軒の出", mm(-u0) + "（外壁の通り芯から）"});
+    for (const auto& line : construction::roofPartLines(d.document))  // lane roofparts1: the frame's own parts
+      if (line.role != "verge_arm") t.rows.push_back({line.name, line.words});
     t.rows.push_back({"屋根の断熱", orNot(Modeler::insulationText(*roof))});
     t.rows.push_back({"外壁の断熱", orNot(Modeler::insulationText(*w->object))});
     if (room) {

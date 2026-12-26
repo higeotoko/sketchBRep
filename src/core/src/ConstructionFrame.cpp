@@ -19,6 +19,7 @@
 #include "sbr/Codec.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionRoofFit.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofparts1
 #include "sbr/KernelError.h"
 #include "sbr/doc/BayWindow.h"  // lane posts (D-16): the bay windows' 持ち出し材
 #include "sbr/doc/Fixtures.h"  // lane floorfound (D-24): the unit baths
@@ -798,6 +799,8 @@ struct Plan {
     const json chosen = inputs.value("member_sections", json::object());
     if (!chosen.is_object() || !chosen.contains(key) || chosen.at(key).is_null()) return std::nullopt;
     need(chosen.at(key).is_string(), "member_sections." + key + " must be a section id such as TIMBER-105x210");
+    need(role != "roof_sheathing" && role != "fascia" && role != "verge_arm",  // lane roofparts1
+         "member_sections: " + role + " takes its size from inputs.roof_parts");
     need(role != "sill" && role != "floor_sheathing" && role != "floor_post",
          "member_sections: " + role + " keeps its role's section (use sections." + role + ")");
     usedMemberSections.insert(key);
@@ -4377,6 +4380,7 @@ struct Plan {
   void fitZone(const RoofZone& zone, const std::vector<const construction::RoofFit*>& roofs) {
     if (zone.lower)
       for (const auto* roof : roofs) lowerRoofPrefixes.insert("roof/fit/" + roof->id + "/");
+    for (const auto* roof : roofs) framedRoofs.push_back({roof, framingOf(zone.name) == "noboribari", zone.lower});  // lane roofparts1
     const double z = height(zone.ref);
     // Lane nobori1: a 登り梁 zone has no 小屋梁 across it (only over a column that has nothing else on it).
     const bool nobori = framingOf(zone.name) == "noboribari";
@@ -4387,7 +4391,7 @@ struct Plan {
     for (const auto* roof : roofs) {
       const json counts = nobori ? fitRoofNobori(*roof, zone) : fitRoof(*roof, zone);
       if (nobori) noboriBraces(*roof, zone);  // lane nobori2
-      if (nobori) vergeNote(*roof, zone);     // lane roofframe (D-23)
+      if (nobori && !roofPartsChoice().vergeArms) vergeNote(*roof, zone);  // lane roofframe (D-23); lane roofparts1: its own notes
       // The roof's underside in plan and along its slopes (overhangs included): what a load per roof surface is
       // multiplied by (told only; no load is worked out here).
       double plan = 0, slope = 0;
@@ -5188,6 +5192,7 @@ struct Plan {
         for (const int side : {0, 1}) {
           const double edge = side == 0 ? u0 : u1, wall = side == 0 ? outlineU0 : outlineU1;
           if ((side == 0 ? wall - edge : edge - wall) < 100) continue;
+          if (roofPartsChoice().vergeArms) continue;  // lane roofparts1: けらばの腕木 chosen instead (roofPartsOver)
           const double uv = side == 0 ? edge + beam.width / 2 : edge - beam.width / 2;
           // only where its upper end is on the 棟木 (a 片流れ against a wall or a high 桁 has nothing there: told as before)
           {
@@ -5773,6 +5778,7 @@ struct Plan {
       if (own) {
         json list = json::array();
         for (const auto* r : mainRoofs) list.push_back({{"id", r->id}, {"name", r->name}, {"kind", r->kind}, {"bearing", r->bearing}});
+        for (const auto* r : mainRoofs) framedRoofs.push_back({r, false, false});  // lane roofparts1
         roofFitNotes.push_back({{"zone", top.name},
                                 {"status", "same"},
                                 {"roofs", list},
@@ -6424,6 +6430,7 @@ struct Plan {
     rafterHangers();  // lane roofframe (D-7)
     gableFill();      // lane roofframe (D-23)
     roofSway();       // lane sway1: 小屋貫・桁行筋かい between the 小屋束 (令46条3項・平28国交告691号 第三号ホ)
+    roofEdgeParts();  // lane roofparts1: 野地板・鼻隠し・けらばの腕木 (inputs.roof_parts)
     // Lane roofframe (D-21): the 下屋's 小屋組 told on its parts, so the 小屋伏図 and the 下屋伏図 are drawn apart.
     for (auto& p : pieces)
       if (p.stage == "小屋組" && std::any_of(lowerRoofPrefixes.begin(), lowerRoofPrefixes.end(),
@@ -6431,6 +6438,67 @@ struct Plan {
         p.attributes["roof_zone"] = "lower";
     braces();
     interiorStuds();  // lane wallframe2: once the beams over and under the walls are planned
+  }
+  // Lane roofparts1 (docs/lanes/roofparts1.md, その 2): the 野地板, the 鼻隠し and the けらばの腕木 of each roof the 小屋組 is made
+  // for, whatever the 小屋組 is, only where inputs.roof_parts names them (ConstructionRoofParts.cpp works them out).
+  struct FramedRoof {
+    const construction::RoofFit* fit;
+    bool nobori, lower;
+  };
+  std::vector<FramedRoof> framedRoofs;
+  json roofPartNotes = json::array();
+  std::optional<construction::RoofPartsChoice> roofPartsRead;
+  const construction::RoofPartsChoice& roofPartsChoice() {
+    if (!roofPartsRead) roofPartsRead = construction::roofPartsChoice(inputs);
+    return *roofPartsRead;
+  }
+  void roofEdgeParts() {
+    if (!roofPartsChoice().any()) return;
+    if (framedRoofs.empty())
+      warnings.push_back("野地板・鼻隠し・けらばの腕木（roof_parts）は、屋根の物に合わせて作ります。屋根がまだ無いか、「屋根に合わせる」を切ってある（roof_fit: off）ので、"
+                         "作っていません。屋根を描いてから、架構を作り直します。");
+    for (const auto& [fit, nobori, lower] : framedRoofs) {
+      construction::RoofPartsIn in;
+      in.choice = roofPartsChoice();
+      in.nobori = nobori;
+      in.prefix = "roof/fit/" + fit->id;
+      in.rafterDepth = nobori ? 0 : section("rafter").depth;
+      if (const auto spec = Modeler::roofSpecIn(modeler.document(), fit->id)) in.roofThickness = spec->thickness;
+      if (const auto* o = modeler.document().find(fit->id))
+        if (const auto usage = Modeler::layerUsage(modeler.document(), *o))
+          for (const auto& layer : usage->layers) in.layers.emplace_back(layer.name, layer.thickness);
+      if (in.choice.vergeArms) {
+        in.armSection = construction::section(in.choice.vergeArms->section, patch);
+        need(in.armSection.kind == geom::Section::Kind::Rectangle, "roof_parts.verge_arms.section must be a TIMBER section");
+      }
+      in.stock = stock;
+      in.wallHalf = section("stud").depth / 2;
+      for (const char* role : {"column", "through_column"})
+        in.wallHalf = std::max(in.wallHalf, std::max(section(role).width, section(role).depth) / 2);
+      if (lower) in.onUpperWall = [this](const gp_Pnt& a, const gp_Pnt& b) { return alongUpperSide(a, b); };
+      std::vector<construction::RoofTimber> timbers;
+      std::vector<std::size_t> of;
+      for (std::size_t n = 0; n < pieces.size(); ++n) {
+        const Piece& p = pieces[n];
+        if (!p.hardware.empty() || p.role.empty()) continue;
+        timbers.push_back({p.key, p.role, p.from, p.to, p.section, p.anchorUp, p.roll, p.cuts, p.attributes, false});
+        of.push_back(n);
+      }
+      const auto made = construction::roofPartsOver(*fit, in, timbers);
+      for (std::size_t n = 0; n < timbers.size(); ++n) {
+        if (!timbers[n].changed) continue;
+        Piece& p = pieces[of[n]];
+        p.from = timbers[n].from, p.to = timbers[n].to, p.cuts = timbers[n].cuts, p.attributes = timbers[n].attributes;
+      }
+      const std::string ref = lower ? "second_fl" : "eave_top";
+      for (const auto& part : made.parts) {
+        member(part.role, part.key, part.from, part.to, ref, ref, "小屋組", part.anchorUp, part.section, part.roll);
+        for (const auto& [key, value] : part.attributes) pieces.back().attributes[key] = value;
+        pieces.back().cuts = part.cuts;
+      }
+      roofPartNotes.push_back(made.note);
+      for (const auto& w : made.warnings) warnings.push_back(w);
+    }
   }
   // Lane wallframe2 (docs/lanes/wallframe2.md): the studs (間柱) of the interior walls, inputs.interior_studs:
   // [{storey, from: [i, j], to: [u, v]}] (generate_frame {from_walls} writes the interior walls' runs). As on the outline
@@ -9407,6 +9475,16 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         }
         identity["cuts"] = cuts;
       }
+      // Lane roofparts1: a 野地板 is its own outline (to 0.01 mm), not the plain box round it.
+      if (p.hardware.empty() && p.section.outline && p.section.catalog.empty()) {
+        json loops = json::array();
+        for (const auto& loop : p.section.outline->loops) {
+          json l = json::array();
+          for (const auto& q : loop) l.push_back({std::llround(q[0] * 100), std::llround(q[1] * 100)});
+          loops.push_back(l);
+        }
+        identity["outline"] = loops;
+      }
       const std::string digest = codec::sha256Hex(identity.dump());
       const auto known = definitions.find(digest);
       if (known != definitions.end()) return known->second;
@@ -9496,6 +9574,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       // Lane nobori1: a 登り梁 is seen as one in 3D (a warm colour; the other frame parts keep the plain one).
       if (p.role == "sloped_beam") o.color = Color{0.86, 0.52, 0.22};
       if (p.role == "eave_arm") o.color = Color{0.93, 0.70, 0.42};  // lane refbuild5: beside it, a lighter one
+      if (p.role == "verge_arm") o.color = Color{0.93, 0.70, 0.42};  // lane roofparts1: as the 軒の腕木
       for (const auto& [mark, point] : p.marks) {
         const gp_Pnt w = plan.world(point);
         std::ostringstream text;
@@ -9692,6 +9771,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"opening_posts_not_made", plan.postNotes},          // lane framefix (D-1): where a 窓柱 could not stand
              {"roof_braces", plan.roofBraceNotes},                // lane roofframe (D-6): the 小屋ばり組's corner 火打梁
              {"roof_sway", plan.swayNotes},                       // lane sway1: the 小屋貫・桁行筋かい between the 小屋束
+             {"roof_parts", plan.roofPartNotes},                  // lane roofparts1: 野地板・鼻隠し・けらばの腕木, per roof
              {"rafter_hangers", plan.hangerNotes},                // lane roofframe (D-7): the 垂木掛け on the upper walls
              {"openings_crossed", plan.openingsCrossed},          // lane houses6a: a 桁・胴差 runs through the window
              {"gable_walls", plan.gableNotes},                    // lane roofframe (D-23): the 妻小屋束・間柱 of the gable walls

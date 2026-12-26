@@ -449,7 +449,7 @@ void addSlopedBeamMarks(const doc::Document& document, const ViewSpec& spec, con
 // The roof plane's members: on the 登り梁's sheet when the 小屋伏図 is split.
 const std::vector<std::string>& roofPlaneRoles() {
   // lane nobori6 (例題N C10): and the 転び止め between the 登り梁 (on the 棟木's top as well as the 桁's)
-  static const std::vector<std::string> roles = {"sloped_beam", "eave_arm", "ridge", "purlin", "hip_rafter", "valley_rafter", "rafter", "blocking"};
+  static const std::vector<std::string> roles = {"sloped_beam", "eave_arm", "verge_arm", "fascia", "roof_sheathing", "ridge", "purlin", "hip_rafter", "valley_rafter", "rafter", "blocking"};
   return roles;
 }
 

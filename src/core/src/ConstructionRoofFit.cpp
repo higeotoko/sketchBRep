@@ -336,7 +336,9 @@ std::vector<doc::ObjectId> raftersInsideRoofs(const doc::Document& document, con
   for (const auto& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || o.shape.IsNull()) continue;
-    if (kind->second != "rafter" && kind->second != "hip_rafter" && kind->second != "valley_rafter") continue;
+    if (kind->second != "rafter" && kind->second != "hip_rafter" && kind->second != "valley_rafter" &&
+        kind->second != "roof_sheathing")  // lane roofparts1: the boards are in the roof's layers too
+      continue;
     std::vector<gp_Pnt> corners;
     gp_XYZ sum(0, 0, 0);
     const TopoDS_Shape shape = document.worldShape(o);
@@ -387,7 +389,7 @@ std::vector<RoofCoverFinding> membersThroughRoofs(const doc::Document& document)
     if (kind == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
     const std::string& k = kind->second;
     if (k != "rafter" && k != "hip_rafter" && k != "valley_rafter" && k != "purlin" && k != "ridge" && k != "roof_post" &&
-        k != "sloped_beam" && k != "eave_arm" && k != "blocking")  // lane nobori1: a 登り梁's top is on the roof's underside (nobori2: 転び止め)
+        k != "sloped_beam" && k != "eave_arm" && k != "verge_arm" && k != "roof_sheathing" && k != "blocking")  // lane nobori1: a 登り梁's top is on the roof's underside (nobori2: 転び止め)
       continue;
     Part part{&o, {}};
     const TopoDS_Shape shape = document.worldShape(o);

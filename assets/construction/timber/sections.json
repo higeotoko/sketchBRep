@@ -258,6 +258,19 @@
       "depth": 390,
       "material_class": "timber"
     },
+    "PLYWOOD-12": {
+      "name": "野地板 厚12",
+      "kind": "sheet",
+      "thickness": 12,
+      "material_class": "timber"
+    },
+    "TIMBER-24x180": {
+      "name": "24×180",
+      "kind": "rectangle",
+      "width": 24,
+      "depth": 180,
+      "material_class": "timber"
+    },
     "PLYWOOD-24": {
       "name": "床下地合板 厚24",
       "kind": "sheet",

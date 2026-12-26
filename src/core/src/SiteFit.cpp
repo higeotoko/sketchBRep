@@ -624,9 +624,13 @@ std::string absentEavesNote(const Document& document) {
   };
   const auto parts = roofParts(document);
   const bool gutter = std::any_of(parts.begin(), parts.end(), [](const PlacedRoofPart& p) { return p.spec.kind == "roof_gutter" && p.lost.empty(); });
+  // Lane roofparts1: a 鼻隠し the frame made is drawn.
+  const bool fascia = std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) {
+    return attr(o, "kind") == "fascia" && !attr(o, "frame_key").empty() && document.isVisible(o.id);
+  });
   // Lane drawreview5: the 軒天 as the 外部仕上表 says it: the 軒裏's fire construction when no other is given.
   const std::string eave = outline.count("ext_soffit") ? std::string() : eaveFireWords(document);
-  std::string words = "軒天" + (eave.empty() ? given("ext_soffit") : "（" + eave + "）") + "・鼻隠しと破風" + given("ext_fascia");
+  std::string words = "軒天" + (eave.empty() ? given("ext_soffit") : "（" + eave + "）") + (fascia ? "・破風" : "・鼻隠しと破風") + given("ext_fascia");
   if (!gutter) words += "・軒樋" + given("ext_gutter");
   return "軒先でモデルに無く、描いていない物：" + words + "。";
 }
