@@ -745,10 +745,17 @@ void MainWindow::buildUi() {
       return;
     }
     if (active_ && active_->stepBack()) {  // one stage back first
+      escapedIdle_ = !active_->underway();
       refreshConstraints();
       return;
     }
     if (active_ == pasteTool_.get()) {  // nothing pasted: back to selecting
+      activateTool(ToolId::Select);
+      return;
+    }
+    // Lane uifuzz1 (docs/lanes/uifuzz1.md): Esc again with nothing left to give up: back to the selection tool. Every other
+    // tool kept itself for ever, and a person who did not know the arrow button had no way out of it.
+    if (active_ && active_ != selectTool_.get() && escapedIdle_) {
       activateTool(ToolId::Select);
       return;
     }
@@ -757,7 +764,12 @@ void MainWindow::buildUi() {
       active_->activate();
     }
     refreshConstraints();
+    escapedIdle_ = true;
   });
+  // Anything done with the tool in between: the next Esc is the first one again.
+  connect(viewport_, &Viewport::toolInput, this, [this] { escapedIdle_ = false; });
+  connect(viewport_, &Viewport::measurementChar, this, [this] { escapedIdle_ = false; });
+  connect(viewport_, &Viewport::measurementText, this, [this] { escapedIdle_ = false; });
   connect(viewport_, &Viewport::focusRequested, this, [this](const QPoint&) {
     if (!focusOnDoubleClick_->isChecked()) return;
     if (selection_.empty()) {
@@ -4906,6 +4918,7 @@ void MainWindow::rejectProposal() {
 }
 
 void MainWindow::activateTool(ToolId id) {
+  escapedIdle_ = false;  // lane uifuzz1
   // docs/lanes/uxreview1.md: an error of the step before hid the new tool's guidance for 8 seconds (one of this very step stays).
   if (errorShown_.isValid() && errorShown_.elapsed() > 300) statusBar()->clearMessage();
   if (active_) {

@@ -387,6 +387,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void fillRecentFilesMenu(QMenu* menu);
 
  private:
+  bool escapedIdle_ = false;  // lane uifuzz1: the last thing done was an Esc that found nothing (more) to give up
   int scheduleTab_ = -1;  // docs/lanes/energy1.md: the tab showSchedulesDialog opens on (-1: the first)
   std::string elementBasis(const doc::ObjectId& id) const;
   std::map<doc::ObjectId, std::string> elementBases_;  // per object of elements_, when selected
