@@ -171,6 +171,7 @@
 #include "Cursors.h"
 #include "MaterialEditor.h"
 #include "MaterialsPanel.h"
+#include "FieldEscape.h"
 #include "PropertiesPanel.h"
 #include "Viewport.h"
 #include "sbr/Units.h"
@@ -361,6 +362,7 @@ MainWindow::~MainWindow() {
   }
   stopRecipeVerification();
   if (autosaveThread_.joinable()) autosaveThread_.join();
+  if (permitWorkflow_) permitWorkflow_->leaveJobs();  // lane panelfix1: told to stop before they are waited for
   waitForLeftJobs();
   QFile::remove(recoveryFile_ + QStringLiteral(".part"));
   geom::setProgressIndicator(nullptr);
@@ -490,6 +492,7 @@ void MainWindow::buildUi() {
   measurement_->setPlaceholderText(tr("数値入力"));
   measurement_->setObjectName(QStringLiteral("measurementBox"));
   measurement_->installEventFilter(this);
+  fields_ = new FieldEscape(this, measurement_);  // lane panelfix1
   installDialogButtons();
   sources_ = new SourceMemory(this);  // lane trialwalk2
   measurementUnit_ = new QLabel;
@@ -5532,6 +5535,7 @@ void MainWindow::refreshPanels() {
       }
     if (!area.IsNull() || viewport_->selectedRoomAreaShown()) viewport_->setSelectedRoomArea(area);
   }
+  if (fields_) fields_->again();
   showUndoState();
 }
 
@@ -9774,7 +9778,9 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
   // Lane uifuzz1: Esc with the cursor in a panel, the measurement box or on a button did nothing: the tool could not be left
   // until the view was clicked, which draws. What has no use of its own for Esc hands it on to here.
   if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
-    viewport_->setFocus();
+    // Lane panelfix1: a field's value half typed is given up, not taken; that was this Esc (what is selected stays, the
+    // next one is the tool's).
+    if (fields_->giveUp(viewport_)) return;
     emit viewport_->escapePressed();
     return;
   }
@@ -10489,6 +10495,7 @@ void MainWindow::showPermitWorkflow() {
       case Action::None: break;
     }
   }, dock);
+  permitWorkflow_ = panel;
   dock->setWidget(panel);
   dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
   connect(dock, &QDockWidget::visibilityChanged, panel, [panel](bool shown) { if (shown) panel->broughtToFront(); });

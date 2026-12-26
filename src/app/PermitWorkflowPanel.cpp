@@ -12,6 +12,7 @@
 #include <utility>
 
 #include <Bnd_Box.hxx>
+#include <Standard_Failure.hxx>
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -34,9 +35,13 @@
 #include <QStyledItemDelegate>
 #include <QToolButton>
 
+#include "CrashLog.h"
 #include "InputLinks.h"
+#include "LeftJobs.h"
+#include "Messages.h"
 #include <nlohmann/json.hpp>
 
+#include "sbr/KernelError.h"
 #include "sbr/FrameBraces.h"  // lane uxwalk1: is there a frame
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DistrictPlan.h"  // lane district
@@ -77,6 +82,22 @@ const doc::OpeningRow* openingOf(const doc::Document& document, const std::vecto
     if (const double d = box.Distance(Bnd_Box(lo, hi)); d < nearest) nearest = d, best = &r;
   }
   return best;
+}
+
+// Lane panelfix1: why a stage could not be read, in the exception being handled; the kernel's own words to the log.
+QString whyNotRead(int phase) {
+  QString said;
+  try {
+    throw;
+  } catch (const Standard_Failure& e) {
+    said = QString::fromStdString(sbr::kernelMessage(e));
+  } catch (const std::exception& e) {
+    said = QString::fromUtf8(e.what());
+  } catch (...) {
+  }
+  noteActivity(QStringLiteral("permit workflow stage %1 not read: %2").arg(phase + 1).arg(said));
+  const QString reason = kernelReason(said);  // "： ..." or nothing to say
+  return reason.isEmpty() ? translated("計算の途中でエラーが起きました") : reason.mid(2);
 }
 }  // namespace
 
@@ -224,6 +245,11 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
     checks_->setFocus(Qt::OtherFocusReason);
   });
   right->addWidget(goNext_, 0, Qt::AlignLeft);
+  readAgain_ = new QPushButton(translated("もう一度読む"), this);  // lane panelfix1
+  readAgain_->setObjectName(QStringLiteral("permitWorkflowReadAgain"));
+  readAgain_->hide();
+  connect(readAgain_, &QPushButton::clicked, this, [this] { stageChosen(); });
+  right->addWidget(readAgain_, 0, Qt::AlignLeft);
   right->addWidget(checks_, 100);
   // Lane uilayout1 (案 3): what is done, and what is not asked of this house, folded under its number.
   const auto fold = [this, right](const char* name, Group group) {
@@ -306,13 +332,62 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   phases_->setCurrentRow(0);
 }
 
-PermitWorkflowPanel::~PermitWorkflowPanel() {
+PermitWorkflowPanel::~PermitWorkflowPanel() { leaveJobs(); }
+
+// Lane panelfix1: closing waited for the stage being read (8-14 s on a whole house). What reads has a copy of the model of
+// its own; it stops at the next result it asks for, and the main window waits for that much when the program ends.
+void PermitWorkflowPanel::leaveJobs() {
+  *stop_ = true;
+  jobPoll_->stop();
+  countTimer_->stop();
+  refreshTimer_->stop();
+  leaveJob(std::move(job_));
+  leaveJob(std::move(count_));
 }
 
+std::shared_ptr<const PermitWorkflowPanel::Made> PermitWorkflowPanel::keptRows(int phase) const {
+  // Stage 12 (11 here) shows the marks of stages 1-11 (人の確認).
+  const auto kept = document_.keptAlready<std::shared_ptr<const Made>>("permit_workflow_panel:" + std::to_string(phase), phase == 11);
+  return kept ? *kept : nullptr;
+}
+
+std::shared_ptr<const PermitWorkflowPanel::Made> PermitWorkflowPanel::keepRows(
+    int phase, const std::function<std::shared_ptr<const Made>()>& make) {
+  return document_.kept<std::shared_ptr<const Made>>("permit_workflow_panel:" + std::to_string(phase), make, phase == 11);
+}
+
+void PermitWorkflowPanel::bringCopy(std::shared_ptr<doc::Document>& copy, doc::KeptState& state, const doc::Document& now) {
+  auto current = now.keptState(false);
+  if (copy && state == current) {
+    copy->settings().permitConfirmations = now.settings().permitConfirmations;
+    copy->settings().labelPlacements = now.settings().labelPlacements;
+    return;
+  }
+  copy = std::make_shared<doc::Document>(now);
+  state = std::move(current);
+}
+
+// The document changed: the numbers of the stages whose rows are not kept any more are of the model before (lane panelfix1:
+// a mark, or a word moved on a drawing, leaves the others).
 void PermitWorkflowPanel::markCountsOld() {
-  if (countsOld_ || tallies_.empty()) return;
-  countsOld_ = true;
-  for (int i = 0; i < phases_->count(); ++i) phases_->item(i)->setData(kTallyOldRole, true);
+  changedAt_.restart();
+  for (const auto& [phase, tally] : tallies_) {
+    auto* item = phases_->item(phase);
+    if (item->data(kTallyOldRole).toBool() || keptRows(phase)) continue;
+    item->setData(kTallyOldRole, true);
+    countsOld_ = true;
+  }
+}
+
+void PermitWorkflowPanel::countFailed(int phase) {
+  failedAt_[phase] = document_.sequence();
+  tallies_.erase(phase);
+  auto* item = phases_->item(phase);
+  const QSignalBlocker block(phases_);
+  item->setData(kTallyRole, QStringLiteral("?"));
+  item->setData(kTallyKindRole, 1);
+  item->setData(kTallyOldRole, false);
+  item->setToolTip(translated("この工程は読めませんでした。選ぶと、もう一度読みます"));
 }
 
 void PermitWorkflowPanel::setTally(int phase, const Tally& tally) {
@@ -333,7 +408,7 @@ void PermitWorkflowPanel::setTally(int phase, const Tally& tally) {
 // once the model has rested for a while, and only with the panel in front; never while the stage shown is being read. The rows
 // are kept with the document, so a stage opened next is there at once.
 void PermitWorkflowPanel::countStages() {
-  if (!inSight() || (countSequence_ == document_.sequence() && !countsOld_)) return;
+  if (!inSight() || counted()) return;
   if (job_.valid() || refreshTimer_->isActive()) {
     countTimer_->start(500);
     return;
@@ -344,25 +419,44 @@ void PermitWorkflowPanel::countStages() {
       countTimer_->start(60);
       return;
     }
-    const auto one = count_.get();
-    if (countRead_ == document_.sequence()) {
-      const auto kept = document_.kept<std::shared_ptr<const Made>>("permit_workflow_panel:" + std::to_string(countPhase_), [one] { return one; }, countPhase_ == 11);
-      setTally(countPhase_, tallyOf(kept->rows));
-      readAt_[countPhase_] = countRead_;  // opened next: there at once (stageChosen)
-      if (++countPhase_ >= phases_->count()) {
-        countSequence_ = countRead_;
-        countsOld_ = false;
-        countDocument_.reset();
-        return;
-      }
+    const bool same = countState_ == document_.keptState(countPhase_ == 11);
+    try {
+      const auto one = count_.get();
+      if (same) keepRows(countPhase_, [one] { return one; });  // opened next: there at once (openStage)
+    } catch (...) {  // lane panelfix1: the stages after it are counted all the same
+      whyNotRead(countPhase_);
+      if (same) countFailed(countPhase_);
     }
   }
-  if (!countDocument_ || countRead_ != document_.sequence()) {
-    countRead_ = document_.sequence();
-    countPhase_ = 0;
-    countDocument_ = std::make_shared<const doc::Document>(document_);
+  // Lane panelfix1: only the stages with no rows kept are read; a person's mark leaves the rows of stages 1-11.
+  int next = 0;
+  for (; next < phases_->count(); ++next) {
+    if (const auto kept = keptRows(next)) {
+      setTally(next, tallyOf(kept->rows));
+      continue;
+    }
+    const auto failed = failedAt_.find(next);
+    if (failed == failedAt_.end() || failed->second != document_.sequence()) break;
   }
-  count_ = std::async(std::launch::async, [snapshot = countDocument_, phase = countPhase_] { return read(*snapshot, phase); });
+  if (next >= phases_->count()) {
+    countSequence_ = document_.sequence();
+    countsOld_ = false;
+    return;
+  }
+  // Lane panelfix1: not while the person goes on editing.
+  if (changedAt_.isValid() && changedAt_.elapsed() < countAfterMs_) {
+    countTimer_->start(countAfterMs_ - static_cast<int>(changedAt_.elapsed()));
+    return;
+  }
+  bringCopy(countDocument_, countDocumentState_, document_);
+  countPhase_ = next;
+  countState_ = document_.keptState(next == 11);
+  ++countsStarted_;
+  count_ = std::async(std::launch::async, [snapshot = std::shared_ptr<const doc::Document>(countDocument_), next, stop = stop_, hook = readHook_] {
+    const doc::KeptStopScope scope(stop.get());
+    if (hook) hook(next);
+    return read(*snapshot, next);
+  });
   countTimer_->start(60);
 }
 
@@ -376,7 +470,7 @@ void PermitWorkflowPanel::showGroup(Group group, bool on) {
 
 void PermitWorkflowPanel::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
-  refresh();
+  openStage(true);  // lane panelfix1: edited while it was closed, a whole house is read on the side
 }
 
 void PermitWorkflowPanel::broughtToFront() {
@@ -1339,6 +1433,22 @@ void PermitWorkflowPanel::resizeEvent(QResizeEvent* event) {
 void PermitWorkflowPanel::refresh() {
   const int phase = phases_->currentRow();
   if (phase < 0) return;
+  // Lane permitspeed (docs/lanes/permitspeed.md): the stage's rows are read from the document alone: kept with it while it
+  // is the same (Document::kept), so going back to a stage, a mark shown again or a refresh with nothing changed does not
+  // work them out again (seconds on a whole house).
+  std::shared_ptr<const Made> made;
+  try {
+    made = keepRows(phase, [this, phase] {
+      if (readHook_) readHook_(phase);
+      return read(document_, phase);
+    });
+    marks();
+  } catch (...) {
+    showReadFailure(phase, whyNotRead(phase));
+    return;
+  }
+  readAgain_->hide();
+  failedAt_.erase(phase);
   int selected = phase == previousPhase_ ? checks_->indexOfTopLevelItem(checks_->currentItem()) : -1;
   const QString selectedRoom = selected >= 0 ? rows_[static_cast<std::size_t>(selected)].target : QString();
   // Lane persona1b (F-05): the row selected was the one still open; once it is done the selection goes on to the next
@@ -1346,14 +1456,6 @@ void PermitWorkflowPanel::refresh() {
   const QString selectedItem = selected >= 0 ? rows_[static_cast<std::size_t>(selected)].item : QString();
   const bool selectedOpen = selected >= 0 && rows_[static_cast<std::size_t>(selected)].attention;
   previousPhase_ = phase;
-  // Lane permitspeed (docs/lanes/permitspeed.md): the stage's rows are read from the document alone: kept with it while it
-  // is the same (Document::kept), so going back to a stage, a mark shown again or a refresh with nothing changed does not
-  // work them out again (seconds on a whole house).
-  const auto made = document_.kept<std::shared_ptr<const Made>>(
-      "permit_workflow_panel:" + std::to_string(phase), [this, phase] {
-        return read(document_, phase);
-      },
-      phase == 11);  // stage 12 shows the marks of stages 1-11 (人の確認)
   rows_ = made->rows;
   // Lane uilayout1 (案 3): what is asked for first, then what is not evaluated, done, not asked; in each as it was.
   std::stable_sort(rows_.begin(), rows_.end(), [](const Check& a, const Check& b) { return groupOf(a) < groupOf(b); });
@@ -1362,7 +1464,6 @@ void PermitWorkflowPanel::refresh() {
   stale_ = false;
   confirm_->setEnabled(true);
   openedMeanwhile_ = false;
-  readAt_[phase] = document_.sequence();
   readSequence_ = document_.sequence();
   checks_->setEnabled(true);
   edit_->setEnabled(true);
@@ -1470,56 +1571,37 @@ std::shared_ptr<const PermitWorkflowPanel::Marks> PermitWorkflowPanel::marks() {
 void PermitWorkflowPanel::modelChanged() {
   const int phase = phases_->currentRow();
   if (phase < 0 || !inSight()) return;
-  if (markGiven_ && !job_.valid()) {
+  // A stage read quickly last time (a small model, or a stage with little to read) is read on the spot, as before:
+  // no greyed rows for a moment. Only a slow one goes to the other thread. Lane panelfix1: and one whose rows are kept (a
+  // mark, or a word moved on a drawing) is there.
+  const auto cost = readCost_.find(phase);
+  if (!job_.valid() && (markGiven_ || (cost != readCost_.end() && cost->second < backgroundFromMs_) || keptRows(phase))) {
     markGiven_ = false;
     refresh();
     return;
   }
   markGiven_ = false;
-  // A stage read quickly last time (a small model, or a stage with little to read) is read on the spot, as before:
-  // no greyed rows for a moment. Only a slow one goes to the other thread.
-  const auto cost = readCost_.find(phase);
-  if (!job_.valid() && cost != readCost_.end() && cost->second < backgroundFromMs_) {
-    refresh();
-    return;
-  }
-  snapshot_.reset();  // lane uifuzz1: of the model before
   if (job_.valid()) {
     jobAgain_ = true;
   } else {
     startJob(phase);
   }
-  if (!stale_) {
-    stale_ = true;
-    checks_->setEnabled(false);
-    edit_->setEnabled(false);
-    fix_->setEnabled(false);
-    next_->setText(translated("読み直しています…（変わる前の表示）"));  // lane uxwalk1: one line (two were cut)
-  }
+  greyRows();
 }
 
-// Lane uifuzz1 (docs/lanes/uifuzz1.md): on a whole house opening stage 11 took 8-14 s on the screen's thread, and nothing
-// answered meanwhile. It is read on the side as after an edit; what is ready within `openWaitMs_` shows at once, as before,
-// and else the list says it is being read and the person goes on (another stage, the model).
-void PermitWorkflowPanel::stageChosen() {
-  const int phase = phases_->currentRow();
-  if (phase < 0) return;
-  const auto read = readAt_.find(phase);
-  const bool known = read != readAt_.end() && read->second == document_.sequence();
-  if (known || !isVisible() || document_.objects().size() < smallModel_) {
-    refresh();
-    return;
-  }
-  if (job_.valid()) {
-    openedMeanwhile_ = jobPhase_ != phase;
-  } else {
-    startJob(phase);
-    if (job_.wait_for(std::chrono::milliseconds(openWaitMs_)) == std::future_status::ready) {
-      jobDone();
-      return;
-    }
-  }
-  // The rows of the stage before are not this one's: none until it is read.
+void PermitWorkflowPanel::greyRows() {
+  readAgain_->hide();
+  if (stale_ && !rows_.empty()) return;
+  stale_ = true;
+  checks_->setEnabled(false);
+  edit_->setEnabled(false);
+  fix_->setEnabled(false);
+  next_->setText(rows_.empty() ? translated("この工程を読んでいます…（続けて操作できます）")
+                               : translated("読み直しています…（変わる前の表示）"));  // lane uxwalk1: one line (two were cut)
+}
+
+// No rows to show (yet): nothing of the stage or the model before is left.
+void PermitWorkflowPanel::clearRows() {
   stale_ = true;
   previousPhase_ = -1;
   rows_.clear();
@@ -1533,23 +1615,62 @@ void PermitWorkflowPanel::stageChosen() {
   edit_->setEnabled(false);
   fix_->setEnabled(false);
   confirm_->setEnabled(false);
+  done_->hide();
+  aside_->hide();
   preview_->hide();
   confirmation_->clear();
+}
+
+// Lane panelfix1: a stage that could not be read said 「読んでいます…」 for ever.
+void PermitWorkflowPanel::showReadFailure(int phase, const QString& why) {
+  clearRows();
+  countFailed(phase);
+  next_->setText(translated("この工程を読めませんでした（%1）").arg(why));
+  readAgain_->show();
+}
+
+// Lane uifuzz1 (docs/lanes/uifuzz1.md): on a whole house opening stage 11 took 8-14 s on the screen's thread, and nothing
+// answered meanwhile. It is read on the side as after an edit; what is ready within `openWaitMs_` shows at once, as before,
+// and else the list says it is being read and the person goes on (another stage, the model).
+void PermitWorkflowPanel::stageChosen() { openStage(false); }
+
+void PermitWorkflowPanel::openStage(bool again) {
+  const int phase = phases_->currentRow();
+  if (phase < 0) return;
+  // Lane panelfix1: known by its rows being kept, not by the document's sequence: a mark counts there and changes no row.
+  if (!isVisible() || document_.objects().size() < smallModel_ || keptRows(phase)) {
+    refresh();
+    return;
+  }
+  if (job_.valid()) {
+    openedMeanwhile_ = jobPhase_ != phase;
+  } else {
+    startJob(phase);
+    if (job_.wait_for(std::chrono::milliseconds(openWaitMs_)) == std::future_status::ready) {
+      jobDone();
+      return;
+    }
+  }
+  if (again && previousPhase_ == phase && !rows_.empty()) {
+    greyRows();
+    return;
+  }
+  // The rows of the stage before are not this one's: none until it is read.
+  clearRows();
+  readAgain_->hide();
   next_->setText(translated("この工程を読んでいます…（続けて操作できます）"));
 }
 
 void PermitWorkflowPanel::startJob(int phase) {
   // The same model as the job before: the same copy, with what was worked out of it (stages share the checks).
-  if (!snapshot_ || snapshotSequence_ != document_.sequence()) {
-    snapshot_ = std::make_shared<const doc::Document>(document_);
-    snapshotSequence_ = document_.sequence();
-  }
-  auto snapshot = snapshot_;
+  bringCopy(snapshot_, snapshotState_, document_);
   jobPhase_ = phase;
   jobSequence_ = document_.sequence();
   jobAgain_ = openedMeanwhile_ = false;
   ++jobsStarted_;
-  job_ = std::async(std::launch::async, [snapshot, phase] {
+  job_ = std::async(std::launch::async, [snapshot = std::shared_ptr<const doc::Document>(snapshot_), phase, stop = stop_, hook = readHook_] {
+    const doc::KeptStopScope scope(stop.get());
+    if (hook) hook(phase);
     return Job{read(*snapshot, phase), readMarks(*snapshot)};
   });
   jobPoll_->start();
@@ -1557,23 +1678,33 @@ void PermitWorkflowPanel::startJob(int phase) {
 
 void PermitWorkflowPanel::jobDone() {
   jobPoll_->stop();
-  Job done = job_.get();
-  readCost_[jobPhase_] = done.made->readMs;
-  if (document_.sequence() != snapshotSequence_) snapshot_.reset();
-  if (!jobAgain_ && document_.sequence() == jobSequence_) {
+  Job done;
+  QString why;
+  try {
+    done = job_.get();
+  } catch (...) {
+    why = whyNotRead(jobPhase_);
+  }
+  const bool same = !jobAgain_ && document_.sequence() == jobSequence_;
+  if (done.made) readCost_[jobPhase_] = done.made->readMs;
+  if (!done.made || !(snapshotState_ == document_.keptState(false))) snapshot_.reset();
+  if (same && done.made) {
     // Still the model it read: kept with the document, as if read here.
-    const auto made = done.made;
-    document_.kept<std::shared_ptr<const Made>>(
-        "permit_workflow_panel:" + std::to_string(jobPhase_), [made] { return made; }, jobPhase_ == 11);
+    keepRows(jobPhase_, [made = done.made] { return made; });
     auto marks = std::make_shared<Marks>(*done.marks);
     marks->sequence = jobSequence_;
     marks_ = marks;
   }
   const int phase = phases_->currentRow();
   if (phase < 0 || !isVisible()) return;
-  if (jobAgain_ || document_.sequence() != jobSequence_ || (openedMeanwhile_ && phase != jobPhase_)) {
+  if (!same || (openedMeanwhile_ && phase != jobPhase_)) {
     // Changed again (or another stage chosen) meanwhile: read the latest; behind another tab only a stage just chosen.
     if (inSight() || openedMeanwhile_) startJob(phase);
+    return;
+  }
+  if (!done.made) {
+    if (phase == jobPhase_) showReadFailure(phase, why);
+    else countFailed(jobPhase_);
     return;
   }
   if (phase == jobPhase_ || stale_) refresh();  // another stage chosen meanwhile was read on the spot

@@ -271,11 +271,16 @@ void RightColumn::keepWidths() {
   const std::vector<PanelDock*> about = docked(false), work = docked(true);
   QSettings settings;
   const auto keep = [&](const std::vector<PanelDock*>& list, int& width, int first, const char* key) {
-    for (const PanelDock* d : list)
+    for (const PanelDock* d : list) {
+      // Lane panelfix1: a small window holds the column narrower than the width chosen (giveWidths): only what the hand
+      // changed is the hand's. A press on the line, or another line dragged, leaves the width as it was.
+      const auto at = std::find_if(pressed_.begin(), pressed_.end(), [&](const auto& p) { return p.first == d; });
+      if (at == pressed_.end() || std::abs(d->width() - at->second) <= 2) continue;
       if (d->inFront() && std::abs(d->width() - (width > 0 ? width : first)) > 2) {
         width = d->width();
         settings.setValue(QLatin1String(key), width);
       }
+    }
   };
   keep(about, aboutWidth_, kFirstAbout, "rightColumn/width");
   if (shownTwo_) keep(work, workWidth_, kFirstWork, "rightColumn/workWidth");
@@ -350,7 +355,12 @@ bool RightColumn::eventFilter(QObject* watched, QEvent* event) {
       emit formChanged();
     }
     // The line between the view and the column is the window's own: dragged with the button down on the window itself.
-    if (event->type() == QEvent::MouseButtonPress) dragged_ = true;
+    if (event->type() == QEvent::MouseButtonPress) {
+      dragged_ = true;
+      pressed_.clear();
+      for (const Member& m : members_)
+        if (m.dock && m.dock->inFront()) pressed_.push_back({m.dock, m.dock->width()});
+    }
     if (event->type() == QEvent::MouseButtonRelease && dragged_) {
       dragged_ = false;
       QTimer::singleShot(0, this, &RightColumn::keepWidths);
