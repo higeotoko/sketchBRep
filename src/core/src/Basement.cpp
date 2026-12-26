@@ -1,6 +1,7 @@
 // A4-4 (docs/lanes/basement.md): basements against the ground or its parts, and 法52条3項's limit from the uses.
 #include "sbr/doc/Basement.h"
 
+#include "sbr/doc/CeilingHeight.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
@@ -244,7 +245,7 @@ std::vector<ObjectId> unmarkedIn(const AreaTable& areas, const std::vector<RoomR
       if (!r.counted || r.level != storey.level || !r.ratioPart.empty()) continue;
       const std::string kind = dwellingUseKind(r.useName.empty() ? areas.dwelling.mainUse : r.useName);
       if (kind != "住宅" && kind != "老人ホーム等") continue;
-      const double ceiling = r.ceilingHeight > 0.0 ? r.ceilingHeight : storey.ceiling;
+      const double ceiling = r.ceilingHeight > 0.0 ? ceilingUndersideZ(0.0, r.floorOffset, r.ceilingHeight) : storey.ceiling;
       if (ceiling > 0.0 && storey.elevation + ceiling <= storey.judgement.used->groundZ + 1000.0 + kEps) out.push_back(r.id);
     }
   }

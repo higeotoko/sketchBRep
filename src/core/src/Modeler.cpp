@@ -1,6 +1,7 @@
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/doc/BayWindow.h"  // lane slopewin1
+#include "sbr/doc/CeilingHeight.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
 #include "KeptArguments.h"  // lane fuzz1
@@ -15256,7 +15257,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     // The ceiling made before for this room goes; only one in this room's storey (a storey copied
     // before docs/186 left the upper ceilings naming the rooms below).
     std::vector<ObjectId> old;
-    const double top = sloped ? sloped->floorZ + sloped->highest : r.at.Z() + finish.ceilingHeight;
+    const double top = sloped ? sloped->floorZ + sloped->highest : ceilingUndersideZ(r.at.Z(), finish.floorOffset, finish.ceilingHeight);
     for (const Object& o : document_.objects()) {
       const auto kind = o.attributes.find("kind"), of = o.attributes.find("room");
       if (kind == o.attributes.end() || kind->second != "ceiling" || of == o.attributes.end() || of->second != r.id) continue;
@@ -15300,7 +15301,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       out.made.push_back(*made);
       continue;
     }
-    const double underside = r.at.Z() + finish.ceilingHeight;
+    const double underside = ceilingUndersideZ(r.at.Z(), finish.floorOffset, finish.ceilingHeight);
     std::vector<gp_Pnt> outline;
     for (const gp_Pnt& p : r.inner) outline.emplace_back(p.X(), p.Y(), 0.0);
     // Lane housemerge1: looked at before the board is made: it is a slab until it is named a ceiling, and was read as the floor above.
@@ -15520,7 +15521,7 @@ void Modeler::followCeilings(const Command& step) {
       const Object* marker = document_.find(r->id);
       const RoomFinish finish = marker ? roomFinishOf(*marker) : RoomFinish{};
       if (!finish.slopedCeiling) {
-        if (finish.ceilingHeight > 0) follow.push_back({o.id, *r, r->at.Z() + finish.ceilingHeight});  // flat again
+        if (finish.ceilingHeight > 0) follow.push_back({o.id, *r, ceilingUndersideZ(r->at.Z(), finish.floorOffset, finish.ceilingHeight)});  // flat again
         continue;
       }
       const auto now = slopedCeiling(document_, *r, finish);
@@ -15565,7 +15566,7 @@ void Modeler::followCeilings(const Command& step) {
       continue;
     }
     if (finish.ceilingHeight <= 0) continue;
-    const double now = r->at.Z() + finish.ceilingHeight;
+    const double now = ceilingUndersideZ(r->at.Z(), finish.floorOffset, finish.ceilingHeight);
     bool same = std::abs(now - underside) < 0.5 && r->inner.size() == was.size();
     for (std::size_t i = 0; same && i < was.size(); ++i)
       same = std::hypot(r->inner[i].X() - was[i].X(), r->inner[i].Y() - was[i].Y()) < 0.5;

@@ -15,6 +15,7 @@
 // What cannot be made yet is refused or told as 未評価, never drawn as an ordinary floor: a third storey, a raised floor,
 // an outline off the frame's grid, two lowered rooms parted only by a room line.
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -46,16 +47,26 @@ struct LoweredFloorShape {
 };
 std::optional<LoweredFloorShape> loweredFloorOf(const Document& document, const Object& marker);
 std::vector<LoweredFloorShape> loweredFloorsIn(const Document& document);
+// Lane lowerfix1: a floor still let down in a frame (inputs.low_floors) whose room is gone, or no longer says so. The board and the
+// steps went with the room, the frame did not; restoreFloor takes its `shape.room` too. `areas`: its rectangles (world, z = 0).
+struct LoweredFloorGone {
+  LoweredFloorShape shape;
+  ObjectId frame;
+  std::vector<std::array<gp_Pnt, 4>> areas;
+  double areaM2 = 0.0;
+};
+std::vector<LoweredFloorGone> loweredFloorsGone(const Document& document);
 
 // One undo step; nothing changes when it is refused. {room, drop (mm, positive), keep_ceiling? (true: the ceiling stays, the
 // room's ceiling height grows by the drop), step? (true), frame? (true), foundation? (true),
 // method? (lane upperfloor1, for a room of the second storey: "beams" | "hung" | "layers"; none given: {status:
 // "needs_input", choices: [{method, name, text, possible, why}]} and nothing changed),
-// dig? (lane refbuild6: true = the foundation's bottom goes down as much as the floor, or mm; false / 0 = not dug)}.
+// dig? (lane refbuild6: true = the foundation's bottom goes down as much as the floor, or mm; false / 0 = not dug),
+// on_modified? ("ask" | "preserve", as generate_frame's: lane lowerfix1)}.
 Result<std::string> lowerFloor(Modeler& modeler, const std::string& argsJson);
-// {room}: the floor back at the FL (the frames and foundations made again without it).
+// {room, on_modified?}: the floor back at the FL (the frames and foundations made again without it); a room that is gone too.
 Result<std::string> restoreFloor(Modeler& modeler, const std::string& argsJson);
-// {lowered_floors: [{room, name, drop, top_z, area_m2, floor, girders, posts, steps, checks: [{item, status, text}],
+// {lowered_floors: [{room, room_gone? (true: only the frame still has it), name, drop, top_z, area_m2, floor, girders, posts, steps, checks: [{item, status, text}],
 // problems: [text]}], not_shaped: [{room, name, text}], text}.
 std::string loweredFloorsJson(const Document& document);
 // Lane upperfloor1: the three ways in the drawings' words ("" for another).

@@ -90,6 +90,7 @@ add_executable(sbr_core_tests
   test_digdetail1.cpp  # docs/lanes/digdetail1.md
   test_stepcrawl1.cpp  # docs/lanes/stepcrawl1.md
   test_upperfloor1.cpp  # docs/lanes/upperfloor1.md
+  test_lowerfix1.cpp  # docs/lanes/lowerfix1.md
   test_houses6fix.cpp  # docs/lanes/houses6fix.md
   test_bwspeed.cpp  # docs/lanes/bwspeed.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
