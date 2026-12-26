@@ -199,6 +199,14 @@ TEST_F(Houses6, BearingWallsInTheInsideCorner) {
   const json fits = ok("add_bearing_walls", {{"walls", corner}, {"preview", true}});
   EXPECT_NE(fits.at("status"), "refused") << fits.dump().substr(0, 900);
   ok("add_bearing_walls", {{"walls", corner}, {"preview", false}, {"expected_revision", fits.at("revision")}});
+  // 四分割法: the side parts' floor areas are of the L's floor (the narrow end is half the plan rectangle's quarter)
+  const json quarters = ok("check_wall_quantity").at("quarter_balance");
+  ASSERT_EQ(quarters.size(), 2u);
+  for (const json& row : quarters) {
+    ASSERT_EQ(row.at("strips").size(), 2u) << row.dump();
+    EXPECT_NEAR(row.at("strips").at(0).at("area_m2").get<double>(), (row.at("direction") == "X" ? 4 : 8) * 2 * M * M / 1e6, 0.01) << row.dump();
+    EXPECT_NEAR(row.at("strips").at(1).at("area_m2").get<double>(), (row.at("direction") == "X" ? 8 : 4) * 2 * M * M / 1e6, 0.01) << row.dump();
+  }
   // the 耐力壁配置図: they are out of the wall quantity (未評価), so dashed, with no thin solid line of a wall under them
   draw::ViewSpec plan2 = draw::planView(fl + 1100);
   plan2.bracingFloor = "1";

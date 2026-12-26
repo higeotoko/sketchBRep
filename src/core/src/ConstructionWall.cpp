@@ -154,7 +154,7 @@ struct Wall {
 // date, another frame, no basis for the inputs). They hold for this comparison as well.
 json quarterBalance(const doc::Document& d, const json& in, const json& rows, const std::vector<Wall>& walls,
                     const std::vector<std::string>& blockers, const std::vector<doc::AtticWallShare>& attics,
-                    const std::vector<double>& modelAreas) {
+                    const std::vector<double>& modelAreas, const std::vector<std::string>& modelLevels) {
   const auto atticInput = doc::atticStoragesOf(d);
   const auto& storages = atticInput.items;
   // 告示1100号 第四 一号の読み（docs/lanes/rebarloft.md）：既定は掛かる分だけ（オーナー 2026-12-05）、whole は字のまま。
@@ -308,6 +308,23 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
         }
         std::vector<double> ratios;
         bool evaluable = row["reasons"].empty();
+        // Lane houses6a: a floor less than the plan's rectangle (an L, a 吹抜け): the side parts' floor areas from the model's floor
+        // (the rectangle's quarter was written on the sheets, twice the need of an L's narrow end). Only where the plan and the
+        // floor area of the inputs are the model's; else as before.
+        std::array<double, 2> fromModel{-1.0, -1.0};
+        const double planM2 = (x1 - x0) * (y1 - y0) / 1e6;
+        const double storeyM2 = i < modelAreas.size() ? modelAreas[i] : -1.0;
+        if (!f.contains("side_areas_m2") && i < modelLevels.size() && !modelLevels[i].empty() && storeyM2 > 0 &&
+            storeyM2 < planM2 - std::max(0.5, planM2 * 0.01) &&
+            (!number(f, "area_m2") || std::abs(f.at("area_m2").get<double>() - storeyM2) <= std::max(0.05, storeyM2 * 0.01)) &&
+            std::abs(doc::detail::legalFloorWithin(d, modelLevels[i], {x0 - 100, x1 + 100, y0 - 100, y1 + 100}) / 1e6 - storeyM2) < 0.02) {
+          for (int side = 0; side < 2; ++side) {
+            const double a = side == 0 ? lo : hi - quarter, b = side == 0 ? lo + quarter : hi;
+            fromModel[side] = doc::detail::legalFloorWithin(d, modelLevels[i], alongX ? std::array<double, 4>{x0, x1, a, b}
+                                                                                      : std::array<double, 4>{a, b, y0, y1}) / 1e6;
+          }
+        }
+        const bool sidesKnown = fromModel[0] > 0 && fromModel[1] > 0;
         for (int side = 0; side < 2; ++side) {
           const double a = side == 0 ? lo : hi - quarter, b = side == 0 ? lo + quarter : hi;
           const std::array<double, 4> strip = alongX ? std::array<double, 4>{x0, x1, a, b}
@@ -322,6 +339,14 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
             std::snprintf(basis, sizeof basis, "%.3fm×%.3fm=%.2fm²（平面の範囲の%s1/4：X %.0f〜%.0f、Y %.0f〜%.0f mm）",
                           (strip[1] - strip[0]) / 1000, (strip[3] - strip[2]) / 1000,
                           (strip[1] - strip[0]) * (strip[3] - strip[2]) / 1e6,
+                          alongX ? (side == 0 ? "Y の小さい側の" : "Y の大きい側の") : (side == 0 ? "X の小さい側の" : "X の大きい側の"),
+                          strip[0], strip[1], strip[2], strip[3]);
+            s["area_basis"] = basis;
+          }
+          if (sidesKnown) {
+            s["area_m2"] = fromModel[side];
+            char basis[400];
+            std::snprintf(basis, sizeof basis, "%.2fm²（モデルの床のうち、平面の範囲の%s1/4 に入る分：X %.0f〜%.0f、Y %.0f〜%.0f mm）", fromModel[side],
                           alongX ? (side == 0 ? "Y の小さい側の" : "Y の大きい側の") : (side == 0 ? "X の小さい側の" : "X の大きい側の"),
                           strip[0], strip[1], strip[2], strip[3]);
             s["area_basis"] = basis;
@@ -420,7 +445,7 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
           // 「both over 1」 holds with too large an area (告示1100号 第四 一号: 「側端部分」 is of the 各階の床).
           const double rectM2 = (x1 - x0) * (y1 - y0) / 1e6;
           const double floorM2 = number(f, "area_m2") ? f.at("area_m2").get<double>() : i < modelAreas.size() ? modelAreas[i] : -1.0;
-          const bool notRect = !f.contains("side_areas_m2") && floorM2 > 0 && floorM2 < rectM2 - std::max(0.5, rectM2 * 0.01);
+          const bool notRect = !f.contains("side_areas_m2") && !sidesKnown && floorM2 > 0 && floorM2 < rectM2 - std::max(0.5, rectM2 * 0.01);
           if (notRect && !bothOver) {
             row["wall_ratio"] = nullptr;
             reason("床面積が平面の範囲の長方形より小さいので（L 字・吹抜けなど）、側端部分の床面積が長方形の 1/4 では決まりません。側端部分の床面積（side_areas_m2）を入れます");
@@ -1453,6 +1478,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     const bool roundUp = lwOptions.value("round_up", false), performanceArea = lwOptions.value("performance_area", false),
                snowOption = lwOptions.value("snow", false);
     std::vector<double> modelAreaOf(floors.size(), -1.0), voidOf(floors.size(), 0.0);
+    std::vector<std::string> modelLevelOf(floors.size());
     std::vector<std::optional<double>> ownOf(floors.size()), sumOf(floors.size());  // the model's w and Σw (kN)
     std::vector<json> ownParts(floors.size(), json::array()), ownMissing(floors.size(), json::array());
     json modelLoads;
@@ -1482,6 +1508,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         }
         counted.push_back(storey->elevation);
         modelAreaOf[i] = std::round(storey->legalFloor / 1e4) / 100;
+        modelLevelOf[i] = storey->level;
         voidOf[i] = storey->voidArea / 1e6;
         const double area = number(f, "area_m2") ? f.at("area_m2").get<double>() : modelAreaOf[i];
         seismic.push_back({id, name, storey->elevation, area});
@@ -1898,7 +1925,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                 {"inputs", in},
                 {"rows", rows},
                 {"walls", parts},
-                {"quarter_balance", withDiffers(quarterBalance(d, in, rows, walls, blockers, attics, modelAreaOf))},
+                {"quarter_balance", withDiffers(quarterBalance(d, in, rows, walls, blockers, attics, modelAreaOf, modelLevelOf))},
                 {"quarter_balance_basis",
                  {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
                   {"url", "https://www.mlit.go.jp/common/001746169.pdf"},

@@ -8623,6 +8623,39 @@ std::map<std::string, std::array<double, 4>> legalFloorExtents(const Document& d
     return out;
   });
 }
+
+double legalFloorWithin(const Document& document, const std::string& level, const std::array<double, 4>& rect) {  // lane houses6a
+  using Floors = std::map<std::string, TopoDS_Shape>;
+  const Floors& floors = document.kept<Floors>("legal_floor_shapes", [&] {
+    AreaGeometry geometry;
+    measureAreas(document, &geometry);
+    Floors out;
+    for (const auto& [name, floor] : geometry.floors) out[name] = floor.counted.IsNull() ? floor.enclosed : floor.counted;
+    return out;
+  });
+  const auto it = floors.find(level);
+  if (it == floors.end() || it->second.IsNull() || rect[1] - rect[0] < 1.0 || rect[3] - rect[2] < 1.0) return -1.0;
+  Bnd_Box box;
+  BRepBndLib::Add(it->second, box);
+  if (box.IsVoid()) return -1.0;
+  double x0, y0, z0, x1, y1, z1;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  try {
+    const TopoDS_Shape part = BRepPrimAPI_MakeBox(gp_Pnt(rect[0], rect[2], z0 - 100.0), gp_Pnt(rect[1], rect[3], z1 + 100.0)).Shape();
+    TopTools_ListOfShape arguments, tools;
+    arguments.Append(it->second);
+    tools.Append(part);
+    BRepAlgoAPI_Common common;
+    common.SetArguments(arguments);
+    common.SetTools(tools);
+    common.SetNonDestructive(true);
+    common.Build();
+    if (!common.IsDone() || common.HasErrors()) return -1.0;
+    return geom::volume(common.Shape());  // the storeys' floors are plates 1 mm thick: mm3 = mm2
+  } catch (const Standard_Failure&) {
+    return -1.0;
+  }
+}
 }  // namespace detail
 
 Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, double scale) {
