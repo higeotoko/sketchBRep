@@ -2196,7 +2196,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
     // Lane persona3a (K-11): its waterproofing and drainage, given or not (the plans say them; nothing is assumed).
     if (b.is_object()) {
       std::string lacking;
-      if (b.value("waterproof", std::string()).empty()) lacking += "防水";
+      if (balconyWaterproof(document, o).empty()) lacking += "防水";  // lane drawreview7: the 外部仕上げ's too
       if (b.value("drain", std::string()).empty()) lacking += std::string(lacking.empty() ? "" : "・") + "排水";
       if (!lacking.empty()) {
         balconiesOpen.push_back(o.id);
@@ -2210,7 +2210,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
     balconyDetails += "\n" + o.name + "　出 " + mm(b.value("depth", 0.0)) + "　幅 " + mm(b.value("width", 0.0));
     if (b.value("posts", 0) > 0) balconyDetails += "　柱 " + std::to_string(b.value("posts", 0)) + " 本";
     balconyDetails += "　" + floor;
-    if (!b.value("waterproof", std::string()).empty()) balconyDetails += "　防水 " + b.value("waterproof", std::string());
+    if (const std::string w = balconyWaterproof(document, o); !w.empty()) balconyDetails += "　防水 " + w;
     if (!b.value("drain", std::string()).empty()) balconyDetails += "　排水 " + b.value("drain", std::string());
   }
   if (!balconies.empty()) {

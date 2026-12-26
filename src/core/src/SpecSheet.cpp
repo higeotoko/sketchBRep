@@ -235,7 +235,11 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     if (construction::materialWithPart(line.role)) w.row(line.name, line.words, {"小屋伏図", "矩計図"});
   w.row("軸組の構造方法", specs.frameMethod, {"耐力壁仕様一覧", "仕様表"});
   w.row("継手・仕口", specs.joints, {"使用金物一覧", "仕様表"});
-  w.row("垂木と軒桁の留め付け", specs.rafterTie, {"接合金物の一覧"});
+  // Lane drawreview7: with no words given, the model's ties as the 仕様表 and the 接合金物の一覧 say them.
+  if (const auto ties = rafterTieRows(document); specs.rafterTie.empty() && !ties.empty())
+    w.row("垂木と軒桁の留め付け", ties[0][1] + " " + ties[0][2] + "（" + ties[0][3] + "）", {"接合金物の一覧"});
+  else
+    w.row("垂木と軒桁の留め付け", specs.rafterTie, {"接合金物の一覧"});
   if (const OtherColumnJoints others = otherColumnJoints(document); !others.columns.empty())  // lane housefix2
     w.row("耐力壁の付かない柱の柱頭・柱脚", others.given.empty() && others.known() ? std::string("柱の端ごとの入力のとおり") : others.given, {"接合金物の一覧"});
   w.row("床下地合板のくぎと間隔", specs.floorNailing, {});
@@ -310,7 +314,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       w.row("ポーチ", outlineOf("ext_porch").empty() ? porchFinishWords(document) : outlineOf("ext_porch"), finishes);
     else
       w.given("ポーチ", outlineOf("ext_porch"), finishes);
-    if (balcony) w.row("ベランダ・バルコニー", outlineOf("ext_balcony"), finishes);
+    if (balcony) w.row("ベランダ・バルコニー", balconyFinishWords(document), finishes);  // lane drawreview7
     else w.given("ベランダ・バルコニー", outlineOf("ext_balcony"), finishes);
     ownRows("外装工事");
   }
@@ -391,7 +395,8 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
           auto it = std::find_if(by.begin(), by.end(), [&](const auto& b) { return b.first == key; });
           if (it == by.end()) it = by.insert(by.end(), {key, {}});
           it->second.add(r.name);
-        } else if (!(item == "天井" && r.noCeiling) && !(item == "巾木" && (finishIsUnit(r.floor) || isVoidRoom(r.name, r.use)))) {
+        } else if (!(item == "天井" && r.noCeiling) && !(item == "床" && isVoidRoom(r.name, r.use)) &&  // lane drawreview7: no floor there
+                   !(item == "巾木" && (finishIsUnit(r.floor) || isVoidRoom(r.name, r.use)))) {
           without.add(r.name);
         }
       }

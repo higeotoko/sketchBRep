@@ -691,7 +691,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     std::vector<std::string> under;
     const auto code = codes.floorOf.find(r.info.id);
     if (code != codes.floorOf.end()) under.push_back(code->second);
-    else noFinish.insert(r.info.name);
+    else if (!isVoidRoom(r.info.name, r.finish.use)) noFinish.insert(r.info.name);  // lane drawreview7: a void has no floor
     if (r.finish.ceilingHeight > 0) under.push_back("CH=" + thousands(r.finish.ceilingHeight));
     // (A part of the room as an earth floor has its own FL written in it.)
     const bool partEarth = std::any_of(earth.begin(), earth.end(), [&](const EarthFloorShape& f) { return f.room == r.info.id && !f.whole; });

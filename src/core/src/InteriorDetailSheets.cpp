@@ -1075,13 +1075,14 @@ std::vector<std::string> headOf(const House& house, const Room& r, const std::se
     const auto it = of.find(r.info.id);
     return it == of.end() ? kOpen : it->second;
   };
-  out.push_back("床 " + code(house.codes.floorOf));
+  const bool noFloor = isVoidRoom(r.info.name, r.finish.use);  // lane drawreview7: as the 仕上げ表 (―（床なし）)
+  out.push_back(noFloor ? std::string("床 なし") : "床 " + code(house.codes.floorOf));
   std::string made;
   for (const std::string& w : walls) made += (made.empty() ? "" : "・") + w;
   if (bareWall || walls.empty()) made += (made.empty() ? "" : "・") + std::string("構成 ") + kOpen;
   out.push_back("壁 " + made + " 仕上 " + (r.finish.wall.empty() ? kOpen : r.finish.wall + "（下地 " + given(r.finish.wallBase) + "）"));
   if (!r.finish.noCeiling) out.push_back("天井 " + code(house.codes.ceilingOf));
-  out.push_back("巾木 " + given(r.finish.skirting));
+  if (!noFloor || !r.finish.skirting.empty()) out.push_back("巾木 " + given(r.finish.skirting));
   if (!r.finish.noCeiling) out.push_back("廻り縁 " + given(r.finish.cornice));
   return out;
 }

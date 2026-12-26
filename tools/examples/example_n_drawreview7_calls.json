@@ -1,0 +1,12 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_n}"}},
+ {"tool": "change_device", "args": {"id": "a3f44e99-9517-4cfb-82d8-56afa2ec6d18", "product": "架空の品番（例題）"}, "note": "換気扇の品番：機器表の型番と同じ"},
+ {"tool": "set_project_outline", "args": {"items": {"supply_water": "水道本管（配水管）から引込み、直結（架空（例題N））", "supply_hot_water": "潜熱回収型給湯器（ガス）（架空（例題N））", "supply_drainage": "汚水・雑排水は公共下水道（架空（例題N））", "supply_gas": "都市ガス（架空（例題N））"}}, "note": "給水・給湯・排水の方法、ガス"},
+ {"tool": "set_structural_materials", "args": {"items": [{"grade": "E70 機械等級区分", "material": "すぎ", "role": "default", "source": "架空（通し確認用の例題N）"}, {"grade": "無等級（防腐処理）", "material": "ひのき", "role": "sill", "source": "架空（通し確認用の例題N）"}, {"grade": "特類 2級", "material": "構造用合板", "role": "floor_sheathing", "source": "架空（通し確認用の例題N）"}]}, "note": "床下地合板の等級から厚さを外す（1階 12・2階 28 mm は部材の値）。例題 F と同じ"},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_n}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
