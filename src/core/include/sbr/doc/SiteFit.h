@@ -27,6 +27,7 @@
 // and, already told by the check under its own name, for the sheets only:
 //   bolt_in_passage (FoundationRebar.h), insulation_over_layer (SheetAgreement.h)
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,11 +54,20 @@ struct SiteFit {
   gp_Pnt at;          // the place in the model
   bool elsewhere = false;  // told by another check already
   bool workOnly = false;   // lane examplefix2: for the work: on the construction set's sheets and in the check, not on the application's
+  std::optional<gp_Pnt> to;  // lane sitefix1b: where its thing would go, when that can be worked out (SiteFitFix.h tries it first)
   int storey = 0;          // the storey it is on (floorLevelStorey: 1, 2 …); 0: not of one storey, or not known
 };
 std::vector<SiteFit> siteFits(const Document& document);
 void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out);  // its part of SiteFitWork.cpp
 void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out);  // SiteFitPlaces.cpp
+
+// Lane sitefix1b: one line for each in stage 3's list (the ones another check's row tells left out, but not a bolt in a 人通口:
+// no row had it); a name for it that lasts while it is there (its kind and its place); a short title; and whether the program can
+// work out how to put it right (tried only when asked, SiteFitFix.h).
+bool siteFitListed(const SiteFit& fit);
+std::vector<std::string> siteFitKeys(const std::vector<SiteFit>& fits);
+std::string siteFitTitle(const Document& document, const SiteFit& fit);
+bool siteFitFixable(const SiteFit& fit);
 
 // The notes of one sheet (「要確認：…。」), by its name; the ones of one kind in one note, a storey's
 // sheet with that storey's only.

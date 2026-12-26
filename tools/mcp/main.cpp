@@ -259,7 +259,8 @@ int main(int argc, char** argv) {
                             command == "check_drawing_set" || command == "permit_intake_review" ||
                             command == "drawing_labels" ||
                             // lane fix1: proposals are tried on copies of the model (the frame made again for each)
-                            command == "propose_structure_fixes" || command == "apply_structure_fixes";
+                            command == "propose_structure_fixes" || command == "apply_structure_fixes" ||
+                            command == "site_fit_fixes" || command == "apply_site_fit_fix";  // lane sitefix1b
       const std::string response = connection->send(r, !listing, wholeSet ? 900000 : 120000);
       const auto parsed = nlohmann::json::parse(response, nullptr, false);
       if (request.value("command", std::string()) == "describe" && !parsed.value("ok", false)) {

@@ -249,6 +249,8 @@
 {"args": {"commands": [{"args": {"commands": [{"args": {"color": "#3366cc", "ids": ["$id"]}, "command": "paint"}, {"args": {"ids": ["$id"], "vector": [0, 0, "$index"]}, "command": "move"}], "expect_count": 4, "where": {"name": "Window"}}, "command": "edit_each"}]}, "command": "preview"}
 {"args": {}, "command": "propose_structure_fixes"}
 {"args": {"max_per_ng": 2, "max_trials": 4}, "command": "propose_structure_fixes"}
+{"args": {}, "command": "site_fit_fixes"}
+{"args": {"fit": "hatch_over_framing@2730,1820,600"}, "command": "apply_site_fit_fix"}
 {"args": {"distance": -200, "face": 1, "id": "@Face:0"}, "command": "push_pull"}
 {"args": {"distance": 500, "face": {"normal": [1, 0, 0]}, "id": "@Solid:0"}, "command": "push_pull"}
 {"args": {"distance": 500, "face": {"normal": [-1, 0, 0]}, "id": "@Shell:0"}, "command": "push_pull"}

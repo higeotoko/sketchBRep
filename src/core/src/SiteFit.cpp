@@ -70,6 +70,10 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
     f.ids = p.bolts;
     f.text = "人通口（" + gridPlace(document, f.at) + "）の中にアンカーボルトが " + std::to_string(p.bolts.size()) + " 本あり、埋めるコンクリートがない";
     f.elsewhere = true;
+    f.todo = p.added ? (p.jointInTheWay ? "土台の継手が、置ける所をふさいでいます。架構、基礎の順に作り直すと、継手と人通口がよけます"
+                        : p.unavoidable ? "この立上りには、ボルトを避けて置ける所がありません。土台の継手か耐力壁の位置を変えるか、この区画に床下点検口を設けて人通口を外します"
+                                        : "基礎を作り直すと、ボルトを避けた所に置き直します")
+                     : "人通口を立上りに沿って " + whole(p.moveMm) + " mm ずらします（ボルトは、土台の端・継手・耐力壁の柱のそばに要るので動かしません）";
     out.push_back(std::move(f));
   }
   struct Upright {
@@ -472,6 +476,39 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
 // Lane perf7: asked for by every plan for the work and by several tables: worked out once while the model stays.
 std::vector<SiteFit> siteFits(const Document& document) {
   return document.kept<std::vector<SiteFit>>("site_fits", [&] { return siteFitsMade(document); });
+}
+
+bool siteFitListed(const SiteFit& fit) { return !fit.elsewhere || fit.kind == "bolt_in_passage"; }
+
+std::vector<std::string> siteFitKeys(const std::vector<SiteFit>& fits) {
+  std::vector<std::string> out;
+  std::map<std::string, int> seen;
+  for (const SiteFit& f : fits) {
+    const std::string key = f.kind + "@" + whole(f.at.X()) + "," + whole(f.at.Y()) + "," + whole(f.at.Z());
+    const int n = ++seen[key];
+    out.push_back(n == 1 ? key : key + "#" + std::to_string(n));
+  }
+  return out;
+}
+
+std::string siteFitTitle(const Document& document, const SiteFit& fit) {
+  static const std::map<std::string, std::string> kTitles = {
+      {"column_in_passage", "人通口の上に柱"}, {"bolt_in_passage", "人通口の中にボルト"}, {"bolt_beside_passage", "人通口の縁にボルト"},
+      {"floor_over_level", "床が厚すぎる"}, {"door_off_earth_floor", "戸の下端と土間の高さ"}, {"sill_across_entrance", "戸の下を土台が横切る"},
+      {"kitchen_on_earth_floor", "台所の器具が土間の上"}, {"underfloor_unreached", "入れない床下"}, {"underfloor_no_hatch", "床下点検口が無い"},
+      {"hatch_over_framing", "床下点検口の下に材"}, {"fixture_before_door", "戸の前をふさぐ器具"}, {"drain_under_porch", "ポーチの下の排水管"},
+      {"hood_off_wall", "壁から離れたフード"}, {"joint_under_post", "上の柱の下に継手"}, {"stud_short", "間柱の長さ"}, {"short_piece", "短い材"},
+      {"over_stock", "定尺を超える材"}, {"joint_in_cantilever", "持ち出しの継手"}, {"joint_at_eaves", "軒先の継手"}, {"board_in_joists", "床板と根太の高さ"},
+      {"insulation_over_joist", "根太より厚い断熱"}, {"joist_across_entrance", "土間を横切る根太"}, {"balcony_beam_over_floor", "バルコニーの梁の高さ"},
+      {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"}};
+  const auto it = kTitles.find(fit.kind);
+  const std::string place = gridPlace(document, fit.at);
+  return (it == kTitles.end() ? std::string("納まらない所") : it->second) + (place.empty() ? "" : "（" + place + "）");
+}
+
+bool siteFitFixable(const SiteFit& fit) {
+  if (fit.kind == "hatch_over_framing" || fit.kind == "hood_off_wall") return fit.to.has_value();
+  return fit.kind == "column_in_passage" || fit.kind == "bolt_in_passage" || fit.kind == "bolt_beside_passage" || fit.kind == "joint_under_post";
 }
 
 namespace {

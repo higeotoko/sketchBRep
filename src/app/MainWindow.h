@@ -430,6 +430,12 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane fix1 (docs/lanes/fix1.md): 木造 › 直し案（構造の NG）... (StructureFixesUi.cpp): propose_structure_fixes, ticked ones
   // tried on a copy, shown in blue (propose), applied as one undo step.
   void showStructureFixesDialog();
+  void clearSiteFitLight(bool always = true);  // false: only when the selection or the model is another than when it was lit
+  std::vector<doc::ObjectId> siteFitLitFor_;
+  std::uint64_t siteFitLitAt_ = 0;
+  bool siteFitLit_ = false;  // what is lit at the place shown; put out by the next selection, edit or answer
+  void showSiteFitPlace(const std::string& key);   // 「その場所を見る」
+  void previewSiteFitFix(const std::string& key);  // lane sitefix1b (SiteFitFixUi.cpp): 工程 3 の「直す...」
   void editMaterialDialog(const std::string& id);  // "" = new material
   void startSession();
   void clearRecovery();

@@ -123,6 +123,7 @@ void hatchFits(const Document& document, std::vector<SiteFit>& out) {
         best ? "いちばん近い空いた所は（" + whole(best->X()) + ", " + whole(best->Y()) + "）で、" + whole(least) + " mm ずらすと当たりません（根太は切って受け材を入れます）"
              : "この室の近くに、" + whole(2 * half) + " 角の空いた所がありません。別の室に置くか、大引・床束の割り付けを変えます",
         std::move(ids));
+    out.back().to = best;
   }
 }
 
@@ -168,12 +169,13 @@ void drainFits(const Document& document, std::vector<SiteFit>& out) {
       if (length > 200.0)
         add(out, "drain_under_porch", gp_Pnt((b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, b->z1),
             drainageRouteName(kind) + "が、" + (o->name.empty() ? std::string("ポーチ") : o->name) + " の床・段の下を " + whole(length) + " mm 通る（コンクリートの下で、点検も取り替えもできない）",
-            "ますと管を、床・段の外へ回します（set_site_drainage）", {p.id});
+            "ますと管を、床・段の外へ回します", {p.id});
   }
 }
 
 // --- a hood whose wall is not beside it, with no duct given ---
 void hoodFits(const Document& document, std::vector<SiteFit>& out) {
+  constexpr double kHoodHalf = 300.0;  // lane sitefix1b: its back on the wall
   constexpr double kBeside = 350.0;  // half of a 600 mm deep hood, and a little
   std::vector<Box> walls;
   for (const Object& o : document.objects())
@@ -200,6 +202,8 @@ void hoodFits(const Document& document, std::vector<SiteFit>& out) {
     add(out, "hood_off_wall", d.position,
         "レンジフード（" + gridPlace(document, d.position) + "）の中心から、排気を出す壁まで " + whole(wall) + " mm あり、間のダクトが未入力",
         "ダクトの材料・径・通る所を入れるか、こんろと一緒に壁のそばへ寄せます", {d.id});
+    const double by = way * (wall - kHoodHalf);
+    out.back().to = gp_Pnt(d.position.X() + (alongX ? by : 0.0), d.position.Y() + (alongX ? 0.0 : by), d.position.Z());
   }
 }
 

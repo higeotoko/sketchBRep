@@ -363,6 +363,13 @@ struct PermitCheck {
   std::string item, state, details;
   std::vector<ObjectId> targets;
   bool attention = false;
+  // Lane sitefix1b: a row of several places (「納まらない所」), one by one for the screen: its list shows each on a line of its own.
+  struct Part {
+    std::string key, title, details;
+    std::vector<ObjectId> ids;
+    bool fixable = false;  // SiteFitFix.h can be asked for a proposal
+  };
+  std::vector<Part> parts;
 };
 // Lane refcompare1: the 居室 without windows for daylight (令第116条の2第1項第一号: under 1/20 of the floor), and the ones that
 // cannot be told (a factor missing), by name joined with 「、」.
