@@ -1,0 +1,69 @@
+{
+  "id": "jp-44",
+  "name": "大分県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "大分県建築基準法施行条例",
+      "url": "https://pref.oita.jp/uploaded/life/2298890_4475369_misc.pdf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "大分県建築基準法施行条例（令和6年4月1日施行の版）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "条例に、一戸建ての敷地の路地状部分の幅員の決まりは無い（法43条の、道路に 2 m 以上接する決まりは掛かる）"
+    },
+    "cliff": {
+      "article": "第2条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "居室のある建築物は、高さ 2 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 2 倍以上の水平距離を保つ（30 度を超える傾斜地。風化の著しくない硬岩盤を除く）",
+      "exempt": "適用しない：建築物の規模・構造、擁壁の設置、がけの状況により支障が無い時"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    }
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "大分県建築基準法施行条例 第26条の2（日影による中高層の建築物の高さの制限）",
+      "url": "https://pref.oita.jp/uploaded/life/2298890_4475369_misc.pdf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "大分県建築基準法施行条例 第26条の2（令和6年4月1日施行の版）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      }
+    ],
+    "note": "田園住居地域は表に無い。表に無い地域は対象区域ではない"
+  }
+}

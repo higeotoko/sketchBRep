@@ -1,0 +1,197 @@
+// Lane sillwall (docs/lanes/sillwall.md): an outer wall over a frame's 土台 has its outer layers carried down past
+// the sill to the foundation's top, with a 水切り; the wall stays the wall as drawn (foot, height, openings); the
+// skirt follows the wall; walls drawn before the frame are told and fitted by fit_walls_to_sill.
+#include <gtest/gtest.h>
+
+#include <array>
+#include <iostream>
+#include <cmath>
+#include <nlohmann/json.hpp>
+#include <string>
+
+#include <Bnd_Box.hxx>
+
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/NativeFormat.h"
+
+using namespace sbr;
+using namespace sbr::doc;
+using nlohmann::json;
+
+namespace {
+constexpr double M = 910;
+
+struct SillWall : testing::Test {
+  Modeler m;
+  api::CommandApi api{m};
+  json run(const std::string& command, json args = json::object()) {
+    return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+  }
+  json ok(const std::string& command, json args = json::object()) {
+    const json r = run(command, args);
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 600);
+    return r.value("result", json::object());
+  }
+  double level(const json& frame, const char* key) const {
+    const std::string id = frame.at("levels").at(key);
+    for (const auto& l : m.levels())
+      if (l.id == id) return l.elevation;
+    ADD_FAILURE() << key;
+    return 0;
+  }
+  json frame() {
+    return ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}}}, {"preview", false},
+                                 {"expected_revision", m.history().revision()}});
+  }
+  json walls(double base, const char* type = "exterior_siding") {
+    return ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})}, {"type", type},
+                              {"height", 2400}, {"base", base}}).at("ids");
+  }
+  std::array<double, 6> box(const std::string& id) const {
+    std::array<double, 6> a{};
+    m.document().worldBounds(*m.document().find(id)).Get(a[0], a[1], a[2], a[3], a[4], a[5]);
+    return a;
+  }
+  json fitOf(const std::string& id) {
+    const json all = ok("wall_sill_fits");
+    for (const auto& w : all.at("walls"))
+      if (w.at("id") == id) return w;
+    return json();
+  }
+  double sillUnderside() const {
+    double z = 1e300;
+    for (const auto& o : m.document().objects())
+      if (o.attributes.count("kind") && o.attributes.at("kind") == "sill" && !o.shape.IsNull())
+        z = std::min(z, m.document().worldBounds(o).CornerMin().Z());
+    return z;
+  }
+};
+}  // namespace
+
+// Outer walls drawn over the frame's sills come down past them as they are made: their solid reaches the sill's
+// underside, 20 beyond the outer face at its foot (the 水切り), and the wall is still the wall drawn from the floor.
+TEST_F(SillWall, OuterWallsDrawnOverSillsComeDownFromTheStart) {
+  const json f = frame();
+  const double fl = level(f, "first_fl"), under = sillUnderside();
+  ASSERT_LT(under, fl - 100);
+  const auto revision = m.history().revision();
+  const json ids = walls(fl);
+  ASSERT_EQ(ids.size(), 4u);
+  for (const auto& id : ids) {
+    const std::string wall = id;
+    const json fit = fitOf(wall);
+    EXPECT_EQ(fit.at("status"), "fitted") << fit.dump();
+    EXPECT_NEAR(fit.at("drop_mm").get<double>(), fl - under, 0.01);
+    EXPECT_NEAR(box(wall)[2], under, 0.01) << wall;
+    EXPECT_NEAR(box(wall)[5], fl + 2400, 0.01);
+    // Still the wall as drawn: its height from its foot, read as a wall.
+    const json info = ok("member_info", {{"id", wall}});
+    bool height = false;
+    for (const auto& field : info.value("fields", json::array()))
+      if (field.value("key", std::string()) == "height") height = std::abs(field.value("value", 0.0) - 2400) < 1e-6;
+    EXPECT_TRUE(height) << info.dump().substr(0, 500);
+  }
+  // The west wall (x = 0, outside to the west): its outer face at -(core/2 + outer layers), the 水切り 20 beyond it.
+  const auto west = box(ids[0]);
+  const double thick = west[3] - west[0];
+  EXPECT_GT(thick, 100);
+  // One undo step takes the walls away with their skirts.
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(m.history().revision(), revision);
+  EXPECT_TRUE(ok("wall_sill_fits").at("walls").empty());
+  // An inner wall type is left alone.
+  const json inner = walls(fl, "interior_board");
+  for (const auto& id : inner) EXPECT_NEAR(box(id.get<std::string>())[2], fl, 0.01);
+}
+
+// Walls drawn before the frame: told as open (by wall_sill_fits and the drawing check), fitted by the command,
+// following the wall when it is made longer, and released again.
+TEST_F(SillWall, WallsDrawnBeforeTheFrameAreToldFittedFollowedAndReleased) {
+  const json first = frame();
+  const double fl = level(first, "first_fl"), under = sillUnderside();
+  ASSERT_TRUE(m.undo());
+  const json ids = walls(fl);
+  for (const auto& id : ids) EXPECT_EQ(fitOf(id).at("status"), "no_sill") << fitOf(id).dump();
+  // Asked for by name with no sill: refused, with why.
+  const json refused = run("fit_walls_to_sill", {{"walls", json::array({ids[0]})}});
+  EXPECT_FALSE(refused.value("ok", true));
+  EXPECT_NE(refused.value("error", std::string()).find("土台"), std::string::npos) << refused.dump();
+  frame();
+  for (const auto& id : ids) EXPECT_EQ(fitOf(id).at("status"), "open") << fitOf(id).dump();
+  json checked = ok("check_drawing_set");
+  bool told = false;
+  for (const auto& mfinding : checked.at("model"))
+    told = told || (mfinding.at("kind") == "wall_above_sill" && mfinding.at("walls").size() == 4);
+  EXPECT_TRUE(told) << checked.at("model").dump();
+  const auto before = serializeDocument(m.document());
+  const json fitted = ok("fit_walls_to_sill");
+  EXPECT_EQ(fitted.at("fitted"), 4);
+  for (const auto& id : ids) {
+    EXPECT_EQ(fitOf(id).at("status"), "fitted");
+    EXPECT_NEAR(box(id.get<std::string>())[2], under, 0.01);
+  }
+  checked = ok("check_drawing_set");
+  for (const auto& mfinding : checked.at("model")) EXPECT_NE(mfinding.at("kind"), "wall_above_sill");
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(serializeDocument(m.document()), before);
+  ASSERT_TRUE(m.redo());
+  // An opening in a fitted wall: the wall is still cut, and keeps its skirt.
+  std::string south;  // the wall along y = 0
+  for (const auto& id : ids) {
+    const auto b = box(id.get<std::string>());
+    if (b[4] < 500 && b[3] - b[0] > 3000) south = id;
+  }
+  ASSERT_FALSE(south.empty());
+  ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"count", 1}, {"width", 1600}, {"height", 1100}, {"sill", 900}});
+  EXPECT_EQ(fitOf(south).at("status"), "fitted");
+  EXPECT_NEAR(box(south)[2], under, 0.01);
+  // Released: back to the floor.
+  ok("release_walls_from_sill", {{"walls", json::array({south})}});
+  EXPECT_EQ(fitOf(south).at("status"), "open");
+  EXPECT_NEAR(box(south)[2], fl, 0.01);
+  ok("release_walls_from_sill");
+  for (const auto& id : ids) EXPECT_NEAR(box(id.get<std::string>())[2], fl, 0.01);
+}
+
+// Mitred corners (the wall tool's way; create_wall mitre: true): the skirts and the 水切り end on the mitre lines, so
+// they go round the corners with the walls: the south wall's skirt reaches as far west as the west wall's.
+TEST_F(SillWall, SkirtsGoRoundMitredCorners) {
+  const json f = frame();
+  const double fl = level(f, "first_fl"), under = sillUnderside();
+  const json ids = ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})},
+                                      {"type", "exterior_siding"}, {"height", 2400}, {"base", fl}, {"mitre", true}}).at("ids");
+  ASSERT_EQ(ids.size(), 4u);
+  double west = 1e300, east = -1e300, south = 1e300, north = -1e300;
+  for (const auto& id : ids) {
+    const std::string wall = id;
+    EXPECT_EQ(fitOf(wall).at("status"), "fitted") << fitOf(wall).dump();
+    const auto b = box(wall);
+    EXPECT_NEAR(b[2], under, 0.01);
+    west = std::min(west, b[0]);
+    east = std::max(east, b[3]);
+    south = std::min(south, b[1]);
+    north = std::max(north, b[4]);
+  }
+  // Every wall along x reaches both the west and the east outer edge (水切り included), every wall along y the south
+  // and the north one: no corner is left open.
+  for (const auto& id : ids) {
+    const auto b = box(id.get<std::string>());
+    if (b[3] - b[0] > b[4] - b[1]) {
+      EXPECT_NEAR(b[0], west, 0.01);
+      EXPECT_NEAR(b[3], east, 0.01);
+    } else {
+      EXPECT_NEAR(b[1], south, 0.01);
+      EXPECT_NEAR(b[4], north, 0.01);
+    }
+  }
+  // Squared again: the skirts follow (square ends).
+  ok("mitre_wall_corners", {{"walls", ids}, {"on", false}});
+  for (const auto& id : ids) EXPECT_EQ(fitOf(id.get<std::string>()).at("status"), "fitted");
+  int reaching = 0;
+  for (const auto& id : ids) {
+    const auto b = box(id.get<std::string>());
+    if (b[3] - b[0] > b[4] - b[1] && std::abs(b[0] - west) < 0.01 && std::abs(b[3] - east) < 0.01) ++reaching;
+  }
+  EXPECT_LT(reaching, 2);  // butt joints: one of each pair runs past the other
+}

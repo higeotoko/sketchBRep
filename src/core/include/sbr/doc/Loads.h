@@ -1,0 +1,123 @@
+// Lane loads (docs/lanes/loads.md): the fixed and live loads of 建築基準法施行令 第84条・第85条 as a table, which row
+// (or which value of the person's own, with its source) each part of the model takes, and two sums made with them:
+// - a lean-to's weight (下屋の重さ) for the single-storey value of the 四分割 (ConstructionWall's quarter balance):
+//   its roof (roof surface x the roofing's row), its purlins (もや, by the spacing of their supports), its ceiling
+//   and the upper half of its walls (軸組 + both finishes);
+// - a steel floor post's load (鋼製束 1 本の負担): (the floor's fixed load + the 床ばり row for the 大引 + the live
+//   load) x the area it holds up, compared with the product's long-term allowable load when its source gives one.
+// The table's values are the article's text only (e-Gov 法令検索, the revision in force from 令和8年11月1日, read
+// 2026-12-04): never a value the text does not give. A part whose row cannot be told from the model is not guessed:
+// it stays without a value, the sum is not made, and what is missing is named.
+#pragma once
+
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "sbr/ConstructionRoofFit.h"
+#include "sbr/Types.h"
+#include "sbr/doc/Document.h"
+
+namespace sbr::doc {
+
+struct LoadRow {
+  std::string id;      // e.g. "roof_thin_steel"
+  std::string group;   // roof | purlin | ceiling | floor | floor_beam | wall_frame | wall_finish | wall | live
+  std::string part;    // 建築物の部分, as the table names it
+  std::string name;    // 種別
+  double value = 0.0;  // N/m2
+  std::string per;     // 屋根面 | 天井面 | 床面 | 壁面
+  std::string note;    // 備考
+};
+// The rows for timber buildings of 令第84条's table, and 令第85条 (一)(い) (a dwelling's rooms, for the floor).
+const std::vector<LoadRow>& loadTableRows();
+const LoadRow* loadTableRow(const std::string& id);
+// Where the table is read from (one line).
+std::string loadTableBasis();
+
+// What a part takes: a row of the table, or a value of the person's own with where it is from.
+struct LoadChoice {
+  std::string row;        // a LoadRow id, or ""
+  double value = -1.0;    // N/m2 when no row (0 allowed: nothing there)
+  std::string source;     // required with a value
+};
+// The setting as given (key -> choice). Keys: roof:<roof type id>, wall_out:<wall type id>, wall_in:<wall type id>,
+// ceiling, floor, floor_live.
+std::vector<std::pair<std::string, LoadChoice>> loadInputsOf(const Document& document);
+// The setting's text for these choices, checked (a row of the right group, or a value with its source).
+Result<std::string> loadInputsText(const std::vector<std::pair<std::string, LoadChoice>>& choices);
+
+// Lane guidefix1 (docs/lanes/guidefix1.md, 不具合 4): the loads are kept by the build-up's id, so roofs / walls `ids` given
+// another build-up (`type`) took their load away without a word. What becomes of the person's loads then: a load entered
+// before any build-up was chosen is of this very roof (wall) and goes on with it (`carried`: `text`, the setting's new
+// text; its source marked so), unless 令第84条の表 names the new build-up; a load of another build-up is not taken for this
+// one, and `note` says so in words for the person ("" when nothing of theirs is touched). To be asked before the change.
+struct BuildUpLoads {
+  bool carried = false;
+  std::string text, note;
+};
+BuildUpLoads loadsForBuildUp(const Document& document, const std::vector<ObjectId>& ids, const std::string& type);
+
+// {"parts": [{key, label, group, rows: [ids to choose from], choice: {row | n_m2, source} | null, from: given |
+// default | none, n_m2, text}], "table": [rows], "basis"}: every part the model has (its roofs' and walls' types, the
+// ceiling, the floor), what it takes now and why. For the screen and the AI.
+std::string loadInputsReport(const Document& document);
+
+// Lane beamcheck: what one part takes now (loadInputsReport's row for a key) and its label; and a roof's もや: how
+// many purlins / ridges the frame has under it and the widest spacing of their supports (mm).
+struct LoadValue {
+  bool known = false;
+  double value = 0.0;  // N/m2
+  std::string from;    // given | default | none
+  std::string text;
+};
+LoadValue loadValueFor(const Document& document, const std::string& key);
+std::string loadPartLabel(const std::string& key);
+std::pair<int, double> roofPurlinSupports(const Document& document, const construction::RoofFit& roof);
+
+// The lean-to's weight from the model. `upperPlan`: the upper floor's plan (x0, x1, y0, y1; world mm): the roofs and
+// walls outside it are the lean-to's. `leanAreaM2`: its floor area (its ceiling's). {"status": ok | not_evaluated,
+// "weight_kn", "parts": [{part, name, unit_n_m2, area_m2, kn, basis}], "missing": [text], "not_included", "text"}.
+std::string leanToLoad(const Document& document, const std::optional<std::array<double, 4>>& upperPlan, double leanAreaM2);
+
+// Each steel floor post's load and its product's allowable load: {"posts": [{id, frame_key, product, status: within |
+// over | not_evaluated, reason, area_m2, along_mm, across_mm, load_n_m2, load_kn, allowable_kn, text}], "counts",
+// "assumptions": [text], "basis"}.
+std::string floorPostLoads(const Document& document);
+
+// Lane lw1 (docs/lanes/lw1.md): each storey's own weight w (kN) for the earthquake, from the model's parts and the
+// rows / values chosen for them, as 告示1100号 第三 第1項第一号 (令和7年国交告第215号) takes Σwi: 「当該階が地震時に負担する
+// 固定荷重と積載荷重の和」 (the caller adds the storeys above). How the parts are put to the storeys (the reading, said in
+// every result): a roof to the storey it bears on (the highest whose floor is below its plates); a storey's ceiling
+// to it (its floor area); a storey's floor (≥ 2nd) with its 床ばり and the live load of 令第85条 (は) to the storey
+// below; a wall's upper half to its storey and its lower half to the storey below (the 1st storey's lower half to the
+// foundation). Openings are not taken out of the walls. A part whose row is not known is not guessed: the storey is
+// not evaluated and the part is named in `missing`.
+struct SeismicStorey {
+  std::string id, name;
+  double elevation = 0.0;  // mm, the storey's floor level
+  double floorM2 = 0.0;    // its floor area (the ceiling under the storey above, the live load's area)
+  // Lane seismic1: its ceiling's area where it differs from the floor's: under a 吹抜け there is no ceiling, and the
+  // 吹抜け's own ceiling is the upper storey's. Below 0: the floor's area.
+  double ceilingM2 = -1.0;
+};
+// {"storeys": [{"floor", "name", "status": ok | not_evaluated, "w_kn", "parts": [{part, name, unit_n_m2, area_m2, kn,
+// basis}], "missing": [text]}], "how", "not_included", "reading", "basis"}; storeys bottom to top as given.
+std::string seismicStoreyLoads(const Document& document, const std::vector<SeismicStorey>& storeys);
+// Lane seismic1 (docs/lanes/seismic1.md): each storey's ceilingM2 from the 吹抜け of each storey (m2, bottom to top): with
+// its own 吹抜け (the ceiling up there is this storey's), without the one of the storey above.
+void ceilingsByVoid(std::vector<SeismicStorey>& storeys, const std::vector<double>& voidM2);
+// The storey a height is in: the highest whose floor is at or below it (100 mm allowed), or -1 under the 1st.
+int seismicStoreyAt(const std::vector<SeismicStorey>& storeys, double z);
+// Each wall's halves by storey, as seismicStoreyLoads takes them (openings not taken out). fromAbove: the lower half of
+// a wall of the storey above.
+struct SeismicWallShare {
+  ObjectId id;
+  std::size_t storey = 0;
+  bool fromAbove = false;
+  double areaM2 = 0.0;
+};
+std::vector<SeismicWallShare> seismicWallShares(const Document& document, const std::vector<SeismicStorey>& storeys);
+
+}  // namespace sbr::doc

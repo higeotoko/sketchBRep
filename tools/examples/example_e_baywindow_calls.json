@@ -1,0 +1,161 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "open",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "make_bay_window",
+  "args": {
+   "at": [
+    9195,
+    1820
+   ],
+   "z": 2050,
+   "shape": "box",
+   "depth": 400
+  },
+  "save": "bay",
+  "note": "docs/lanes/baywindow.md（docs/428 §4 の 5）：例題E の 1 階の東の窓 AW3（東の外壁、Y=1820、1650×1100、窓台 900、LIXIL 防火戸FG-H 16511）を出窓にする。窓の近くの点 at と高さ z で開口を選ぶ（壁の id に頼らない）。箱の出窓、外壁面からの出 400（50 cm 未満）、台の上面 FL+900（30 cm 以上）、前面は開口と同じ引違い（見付けの 1/2 以上）、屋根は下屋。住指発第115号 1(10) イ・ロ・ハと神奈川県取扱基準 1-2-10 を満たすので、床面積・建築面積に入らない（段階 3・6 の行と求積図の注に満たした値が出る）。室の天井高は室の仕上げから。出・壁の厚さなどの寸法は架空。画面では、壁を選び、窓の開口の行の「この窓を出窓にする...」"
+ },
+ {
+  "tool": "bay_windows",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "earth_floors",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_upper_column_beams",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 1
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 2
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 3
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 4
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 5
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 6
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 7
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 8
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 9
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 10
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 11
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 12
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "render_drawing_set",
+  "args": {}
+ },
+ {
+  "tool": "check_drawing_set",
+  "args": {
+   "limit": 80
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_trigger",
+  "args": {
+   "action": "ファイル/終了"
+  },
+  "stop_on_error": false
+ }
+]

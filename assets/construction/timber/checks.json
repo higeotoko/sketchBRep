@@ -1,0 +1,332 @@
+{
+  "source": {
+    "name": "SketchBRep 概略形状チェック（docs/52 §6）",
+    "version": "1",
+    "date": "2026-11-04",
+    "url": "https://github.com/higeotoko/sketchBRep/blob/claude/sketchbrep-modeler-spec-4wnp0b/docs/52_construction_guides.md"
+  },
+  "normative": "specification",
+  "tolerance_mm": 1.0,
+  "entries": {
+    "COM-01": {
+      "name": "木材のぶつかり",
+      "scope": "実形状の体積交差。納まり（仕口・欠き込み・載せ掛け）とみなす重なりは、下の clash_allowances の表の役割の組と、形から決まる範囲だけ（表に無い組は不合格。各行に根拠。レーン frame238。前の一般の除外：断面の 1.5 倍の端部接合の候補と垂木の載せ掛けも、レーン frame238b で表の行に移した）。仕口の行は、接合仕様が未確認なので未評価。接合耐力は評価しない。重なりの候補の組は上限なしで全部見る（見られなかった組は未評価として件数を出す。レーン frame238b）。"
+    },
+    "COM-02": {
+      "name": "柱脚・梁端の支え",
+      "scope": "未編集の柱脚・水平梁端の下側に、木の柱・梁・土台・小屋束との接触があるか。まぐさ・窓台の端は、開口の脇の柱・間柱（まぐさ受け・窓台受け）との接触も受けとみなす（レーン framecheck）。基礎・斜材・接合耐力は未評価。"
+    },
+    "COM-03": {
+      "name": "定尺超過",
+      "scope": "世界座標の設計芯長と架構の指定定尺、またはプロジェクトの定尺初期値を比較。継手目印だけで合格にはしない：目印で全部の材が定尺以内に割れていれば、継手の形・緊結（下の joint_specs の表から部材か役割ごとに選ぶ、令47条1項）が無い間は未評価、表の行が入っていればその行の判定（pass の行は合格、耐力は計算しない）。目印が無い・定尺より長い材が残る時は不合格（レーン frame238）。継がない役割（roles.json の jointless：通し柱・管柱・間柱・束）は継手でなく一本材として、定尺の選択肢の最長と比較する。"
+    },
+    "MOD-01": {
+      "name": "柱芯と通り芯",
+      "scope": "水平・等倍の対応通り芯交点から設計芯両端の距離を比較。module_exception属性に理由があれば対象外。"
+    },
+    "MOD-02": {
+      "name": "根太・垂木の割付",
+      "scope": "生成時の等分／固定ピッチ・端部調整から記録した平面位置と現在の設計芯を比較。旧データ・記録なしは未評価。"
+    },
+    "MOD-03": {
+      "name": "屋根と架構の合い",
+      "scope": "屋根に合わせて作った架構で、作った後に屋根の形（勾配・軒の出・種類・トップライト）・高さ、野地板を選んだ架構では野地板の厚さと下の層が変わっていないか。変わっていれば不合格で、架構を作り直す。合っている時と、屋根の覚えの無い前の版の架構では、行を出さない（合格にもしない）。"
+    },
+    "TMB-01": {
+      "name": "2階の柱の下の支え",
+      "scope": "2FLをまたぐ未編集の一本柱、または2階柱脚に接する下階柱・受け梁を確認。"
+    },
+    "TMB-02": {
+      "name": "梁端の受け材",
+      "scope": "水平梁端の下側に柱・受け材が接触するか。接合仕様と耐力は別に評価が必要。"
+    },
+    "TMB-03": {
+      "name": "通し柱の連続",
+      "scope": "未編集の一本材の設計芯が1FLと2FLを連続して通るか。"
+    },
+    "TMB-04": {
+      "name": "柱間隔の目安",
+      "scope": "出典つきの目安の表が未登録のため未評価。"
+    },
+    "LAT-01": {
+      "name": "壁量",
+      "scope": "指定した耐力壁・床面積・累積荷重・風条件と保存済みの根拠表による階・方向別の比較。入力不足は理由付き未評価。建物全体の安全・法適合は評価しない。"
+    },
+    "LAT-02": {
+      "name": "四分割法",
+      "scope": "壁量と同じ入力による、階・方向別の側端部分の壁量充足率と壁率比の比較。平面の範囲などの入力不足、下屋・一部だけ上階が載る側端部分は理由付き未評価。"
+    },
+    "LAT-03": {
+      "name": "N値",
+      "scope": "架構チェックの一覧では照らさない（未評価）。N値は壁量計算の「N値計算」（告示1460号）で参考値として照らす。"
+    },
+    "SEC-01": {
+      "name": "断面照査",
+      "scope": "今回の対象外。"
+    },
+    "NOB-01": {
+      "name": "登り梁の両端の支え",
+      "scope": "登り梁の下端の線（切る前の形）が、真ん中より水下と水上のそれぞれで、桁・母屋・棟木・梁に載るか、棟木・隅木・谷木・梁に取り付くか。形の確かめで、接合耐力は評価しない。"
+    },
+    "NOB-02": {
+      "name": "棟木・母屋の支え",
+      "scope": "登り梁を受ける棟木・母屋が、下の柱・束・梁で 2 か所以上受けられ、その間の通り芯の交点ごとに受けがあるか。スパン・持ち出しは測るだけ（断面照査は SEC-01）。"
+    },
+    "NOB-03": {
+      "name": "小屋ばり組の水平構面（登り梁）",
+      "scope": "令46条3項・平28国交告691号 一：登り梁の区域の桁の隅角（出隅、架構の記録）に火打ちがあるか。屋根面の板材を選んだ時は 二 の同等以上を照らせないので未評価。品確法の屋根面の床倍率は参考の行（法の仕様規定ではない）。"
+    },
+    "NOB-04": {
+      "name": "振れ止め（登り梁）",
+      "scope": "令46条3項：小屋組の振れ止め。登り梁のそれぞれに転び止めが取り付くか（構造計算で確かめた時は除く、と字にある）。"
+    },
+    "NOB-05": {
+      "name": "登り梁の仕口の緊結",
+      "scope": "令47条1項・平12建告1460号 三号：登り梁の両端の仕口に緊結の方法（金物の製品）の入力があるか。入力が無い物は未評価。製品の耐力と存在応力の比べは評価しない。継手の表 joint_specs の金物の行（hardware_product）と同じ扱い（平12建告1460号は国交省の告示の PDF、2026-12-12 に読んだ）。"
+    },
+    "NOB-07": {
+      "name": "軒の腕木の支え",
+      "scope": "登り梁を桁の内側で止めた架構（桁との仕口が腕木）：腕木ごとに、桁に載り、室内側で登り梁の側面に沿っているか。引き込みが出る長さの 2 倍（慣行の目安、法の値ではない）より短い物は未評価。腕木の要る登り梁に腕木が無ければ不合格。形の確かめで、曲げ・たわみ・吹き上げ・留め付けの耐力は評価しない（留め付けの入力は NOB-05）。"
+    },
+    "NOB-08": {
+      "name": "けらばの腕木の支え",
+      "scope": "けらばの腕木を選んだ登り梁の屋根（inputs.roof_parts.verge_arms）：腕木ごとに、妻の壁の上の登り梁に載り、奥の端が内側の登り梁に付いているか。引き込みが出る長さの 2 倍（慣行の目安、法の値ではない）より短い物は未評価。腕木のために欠いた登り梁に腕木が無ければ不合格。形の確かめで、欠いた登り梁・腕木の曲げ・たわみ・吹き上げ・留め付けの耐力は評価しない。"
+    },
+    "NOB-06": {
+      "name": "内部柱の負担の注意",
+      "scope": "登り梁の屋根で棟木・母屋を受ける柱に、負担面積の考え方が危険側になる事がある注意（平成30年度 建築基準整備促進事業 S25）。注意の行で、判定ではない。"
+    },
+    "BRC-01": {
+      "name": "筋かいの両端の柱と横架材",
+      "scope": "建築基準法施行令 第45条第3項（両端を柱又は横架材に金物で緊結し、一方の端部は柱と横架材の仕口）・平12建告1460号 第一号（筋かい端部の仕口は柱及び横架材に緊結）。未編集の筋かいの軸の両端に、その階を通る柱（平面で柱の断面の中）と、端が接する土台・胴差・梁・桁（レーン frame238b：母屋・棟木も。令1条3号の横架材）があるか。両端とも柱が無い・片端だけ無い、どちらも不合格。形の確かめで、金物・仕口の耐力は評価しない。e-Gov・国交省 告示データベースで 2026-12-11 に読んだ。"
+    },
+    "BRC-02": {
+      "name": "筋かいの端と柱の高さ",
+      "scope": "柱のある端で、筋かいの上端が柱の頭（その上の横架材の下端）より上、下端が柱の脚より下にないか（横架材の中に入っていないか）。形の確かめ。レーン frame238b（オーナーの答え 2026-12-14）：上端が、その階の横架材の高さ（最上階は桁天端 eave_top、下の階は 2FL second_fl）を超える筋かい（棟木・母屋まで伸びた背の高い筋かい）は、要確認（未評価、brace_above_storey_height）。新しい数は使わず、架構の階の高さで決める。根拠：令45条に筋かいの高さ・縦横の比の決まりは無く、壁倍率どおりに見てよいかは慣行・要確認。壁量には今のまま数える。直し方は軒の高さに横架材を足す。"
+    },
+    "BRC-03": {
+      "name": "上の階の耐力壁の下の耐力壁・梁",
+      "scope": "レーン posts（docs/453 D-5）。2 階の筋かいの下（同じ通り、平面の長さの半分以上）に 1 階の筋かい・面材があれば合格（上下がそろう）。無ければ要確認（未評価）：胴差・床梁が筋かいの幅を受けていれば bearing_wall_on_beam、梁も無ければ bearing_wall_over_nothing。上下の耐力壁をそろえるのは慣行（直下率）で、法に数の決まりは無い。形の確かめで、力の流れ・梁の大きさは評価しない。"
+    },
+    "PNL-01": {
+      "name": "面材の縦の継ぎ目と端の柱・間柱",
+      "scope": "昭56建告1100号 第一第二号（令6国交告447号改正、国交省の新旧対照表 p.3、2026-12-15 に読んだ）：面材は柱及び間柱並びに横架材に打ち付け、継手は柱・間柱・はり・けた・胴差・胴つなぎ等の部分に設ける。面材の板（wall_panel）ごとに、両側の縁がその板を通して立つ柱・間柱の幅の中にあるか。形の確かめで、くぎ打ちと耐力は評価しない。面材の無い架構では、名前で頼んだ時だけ。"
+    },
+    "PNL-02": {
+      "name": "面材の横の継ぎ目と上下の端の横架材・受け材",
+      "scope": "同じ第一第二号：板の上下の縁が、板の幅の全部で土台・胴差・梁・桁・受け材（胴つなぎ）に載り、その材が板の中へ 15 mm 以上入っているか（15 mm は慣行・要確認）。床の上に立つ面材（床勝ち）は、架構の受け材（告示1100号 第一第六号・別表第四、レーン wallrates2）に載っていれば足元も見る。受け材の無い床勝ちの足元は未評価。"
+    }
+  },
+  "clash_allowances": {
+    "note": "レーン frame238：COM-01 で、部材の重なりを正しい納まり（仕口・欠き取り）とみなす役割の組の表。照合はこの表だけを見て、表に無い組は今までどおり不合格。重なってよい範囲は形から決める（数の許容は足さない）。上から順に見て、最初に合った行を使う。レーン frame238b：前からの一般の除外（端部接合の候補：役割を問わず断面の 1.5 倍、垂木の載せ掛け）も、この表の行（rafter_seat〜floor_layer_cut）に移した。",
+    "extra_roles": {"beam": "梁（胴差・床梁などに分けていない梁。place_members_on_grid などが作る）", "girder": "大梁（役割を分けていない梁）"},
+    "entries": [
+      {
+        "id": "rafter_seat",
+        "name": "垂木・隅木・谷木・登り梁の載せ掛け（垂木欠き・小返り）",
+        "roles": [["rafter", "hip_rafter", "valley_rafter", "sloped_beam", "eave_arm"], ["eave_beam", "roof_beam", "purlin", "ridge", "beam", "girder", "rafter_hanger", "horizontal_brace"]],
+        "kind": "seat_on_support",
+        "range": "載せる材（桁・小屋梁・母屋・棟木、レーン roofframe で垂木掛け・桁の高さの火打梁：水平の材）の上端の所で、重なりの上端が支えの上端に合い、深さが、垂木・登り梁・軒の腕木は勾配 × 支えの幅の半分、隅木・谷木は自分のせい × √(1 + 勾配²) の内",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "垂木の下端を支えの上端の中心を通る面に置くので、支えの上端の山側の角が勾配の分だけ垂木に入る。これは垂木欠き・小返り（形は描いていない）の所で、2 材が同じ場所にあるのではない（レーン roofdraw の除外を表に移した。慣行・要確認。垂木の留め付け（くら金物・ひねり金物など）は評価していない）"}
+      },
+      {
+        "id": "column_end_in_member",
+        "name": "柱・束の頭と脚の仕口（ほぞ）",
+        "roles": [["column", "through_column", "roof_post", "floor_post"], ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "beam", "girder", "rafter", "hip_rafter", "valley_rafter", "sloped_beam"]],
+        "kind": "end_in_member",
+        "range": "柱・束の端が相手の材の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さ（2 材の断面の対角の和 ÷ 2 材の軸のなす角の sin）の内",
+        "status": "end_connection",
+        "basis": {"type": "law", "text": "建築基準法施行令 第47条第1項（構造耐力上主要な部分である継手又は仕口は、その部分の存在応力を伝えるように緊結）と平12建告1460号 第二号（柱の柱脚・柱頭の仕口）。仕口の形（ほぞ）は描いていない。緊結（金物・N値）は評価していない", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第二号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "horizontal_end_in_member",
+        "name": "横架材・登り梁の端の仕口（柱・横架材への差し口・大入れ・渡りあご、まぐさ・窓台・火打梁の端、登り梁の上の階の壁への取り付き）",
+        "roles": [["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "lintel", "window_sill", "horizontal_brace", "beam", "girder", "sloped_beam", "bracket"], ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "lintel", "window_sill", "horizontal_brace", "beam", "girder", "column", "through_column", "roof_post"]],
+        "kind": "end_in_member",
+        "range": "横架材・登り梁の端が相手の材の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内（平行な材は除く：継手はここで許さない）",
+        "status": "end_connection",
+        "basis": {"type": "law", "text": "建築基準法施行令 第47条第1項（構造耐力上主要な部分である継手又は仕口は、その部分の存在応力を伝えるように緊結）と平12建告1460号 第三号（その他の継手・仕口：ボルト締、かすがい打、込み栓打その他）。仕口の形は描いていない。緊結は評価していない（登り梁の端の金物は NOB-05 で見る）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "brace_end_in_horizontal",
+        "name": "筋かいの端部の仕口（横架材の中で止まる端）",
+        "roles": ["brace", ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "beam", "girder"]],
+        "kind": "end_in_member",
+        "range": "筋かいの端が横架材の中にあり、重なりの頂点がすべて、その端から横架材の断面を通り抜ける長さの内",
+        "status": "end_connection",
+        "basis": {"type": "law", "text": "建築基準法施行令 第45条第3項（筋かいの端部は柱・横架材に金物で緊結し、一方は柱と横架材の仕口の部分）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "rafter_ends_meet",
+        "name": "垂木・隅木・谷木の端の取り合い（棟での突付け、隅木・谷木への配付け）",
+        "roles": [["rafter", "hip_rafter", "valley_rafter", "sloped_beam"], ["rafter", "hip_rafter", "valley_rafter", "sloped_beam"]],
+        "kind": "end_in_member",
+        "range": "一方の端が他方の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内",
+        "status": "end_connection",
+        "basis": {"type": "law_and_practice", "text": "小屋組は構造耐力上主要な部分（建築基準法施行令 第1条第3号）で、その仕口は第47条第1項の緊結が要る。取り合いの形（突付け・配付け）は描いていない。緊結（釘・金物）は評価していない。形は慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "rafter_end_in_upper_wall",
+        "name": "下屋の垂木の上端（上の階の壁の柱・間柱の中で止まる端）",
+        "roles": [["rafter", "hip_rafter", "valley_rafter"], ["column", "through_column", "stud"]],
+        "kind": "end_in_member",
+        "range": "垂木の端が柱・間柱の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内。壁の筋かいを横切る垂木は含まない（筋かいは欠き込めない：第45条第4項）",
+        "status": "end_connection",
+        "basis": {"type": "practice", "text": "下屋の垂木の上端は上の階の壁に取り付ける（垂木掛けなど）。生成は垂木の上端を壁の芯まで伸ばしていて、垂木掛けは描いていない。取り付けの形と緊結は慣行・要確認（評価していない）"}
+      },
+      {
+        "id": "floor_layer_cut",
+        "name": "床下地合板・根太の欠き込み（柱・間柱・筋かい・窓台・火打梁の所）",
+        "roles": [["floor_sheathing", "joist"], ["column", "through_column", "stud", "brace", "window_sill", "horizontal_brace", "roof_post", "floor_post"]],
+        "kind": "end_in_member",
+        "either_end": true,
+        "range": "どちらかの材の端が他方の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内（柱の脚・筋かいの端が床の層に入る、合板・根太の端が柱に当たる）",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "床下地合板・根太は、柱・間柱・筋かい・火打梁の端の所で欠き込む（または切る）。形は描いていない。欠き込みの大きさは慣行・要確認"}
+      },
+      {
+        "id": "brace_end_in_column",
+        "name": "筋かいの端部の仕口（柱の中で止まる端）",
+        "roles": ["brace", ["column", "through_column"]],
+        "kind": "end_in_member",
+        "range": "筋かいの端が柱の中にあり、重なりの頂点がすべて、その端から柱の断面を通り抜ける長さ（2 材の断面の対角の和 ÷ 2 材の軸のなす角の sin）の内",
+        "status": "end_connection",
+        "basis": {"type": "law", "text": "建築基準法施行令 第45条第3項（筋かいの端部は柱・横架材に金物で緊結し、一方は柱と横架材の仕口の部分）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "brace_ends_meet",
+        "name": "柱の中で出会う筋かいの端どうし（隅の柱・1 本の柱の両側の壁）",
+        "roles": ["brace", "brace"],
+        "kind": "end_in_member",
+        "range": "一方の筋かいの端が他方の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内（どちらの端も柱の芯にある形）",
+        "status": "end_connection",
+        "basis": {"type": "law", "text": "建築基準法施行令 第45条第3項（どちらの筋かいも、その端は柱と横架材の仕口の部分で緊結）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "stud_cut_at_brace",
+        "name": "筋かいの所の間柱の欠き取り",
+        "roles": ["stud", "brace"],
+        "kind": "notch_crossing",
+        "exclude_attributes": ["opening_jack"],
+        "range": "壁の厚さの向き（2 材の軸に直角）の重なりが、筋かいの厚さ以内で、間柱の材がその向きに残る物。まぐさ受け・窓台受け（opening_jack）は除く",
+        "status": "cut",
+        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第45条第4項（筋かいには欠込みをしてはならない）から、交わる所は間柱を欠き取る。欠き取る深さ（筋かいの厚さ分）は慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "stud_cut_at_roof_nuki",
+        "name": "小屋貫の所の間柱の欠き取り（小屋裏の壁：片流れの高い側・妻の壁）",
+        "roles": ["stud", "roof_nuki"],
+        "kind": "notch_crossing",
+        "exclude_attributes": ["opening_jack"],
+        "range": "壁の厚さの向き（2 材の軸に直角）の重なりが、小屋貫の厚さ以内で、間柱の材がその向きに残る物",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "小屋束を通る小屋貫（27×105）が、同じ通りの小屋裏の間柱と交わる所では、間柱を貫の厚さ分だけ欠き取る。形は描いていない。慣行・要確認"}
+      },
+      {
+        "id": "panel_notch",
+        "name": "面材の欠き込み（面材の側から横架材に取り付く床梁・根太などの所）",
+        "roles": ["wall_panel", ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "beam", "girder", "joist", "horizontal_brace"]],
+        "kind": "sheet_notch",
+        "range": "横架材が面材の厚さを横切り（面材の向きの重なりが面材の幅の 1/10 以下。斜めに入る火打などは、面材の面から 30 度以上起きている物）、壁の長さの向きの重なりがその横架材の幅以内で、面材がその向きに残る物。面材の面に沿って重なる材は不合格のまま。レーン facepanel（M-7）",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "面材の釘打ちする横架材に、面材の側から床梁・根太などが取り付く所では、面材をその材の形に欠き込む。形は描いていない。欠き込みの所の釘打ち（外周の釘の間隔）と耐力への影響は評価していない。慣行・要確認"}
+      },
+      {
+        "id": "panel_notch_opening",
+        "name": "面材の欠き込み（面材の側から柱に取り付く、直交する壁のまぐさ・窓台の端）",
+        "roles": ["wall_panel", ["lintel", "window_sill"]],
+        "kind": "sheet_notch",
+        "range": "panel_notch と同じ形の範囲。耐力壁として数えるかは、壁量の側で欠き込みの所のくぎの間隔から決める（守れない時と板の途中の穴は未評価）。レーン refbuild2",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "直交する壁のまぐさ・窓台が柱に取り付く所では、面材をその材の形に欠き込む。形は描いていない。告示1100号に入隅・欠き込みの決まりは見つからない（2026-12-25）。慣行・要確認"}
+      },
+      {
+        "id": "panel_notch_roof",
+        "name": "面材の欠き込み（面材の側から壁に取り付く、小屋組の棟木・隅木・谷木・母屋・登り梁・腕木・転び止め）",
+        "roles": ["wall_panel", ["ridge", "hip_rafter", "valley_rafter", "purlin", "sloped_beam", "eave_arm", "blocking"]],
+        "kind": "sheet_notch",
+        "range": "panel_notch と同じ形の範囲（斜めに入る材は、面材の面から 30 度以上起きている物）。面材の面に沿う材は不合格のまま。耐力壁として数えるかは、panel_notch_opening と同じく、壁量の側で欠き込みの所のくぎの間隔から決める。レーン houses6a",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "下屋の棟木・入隅の谷木などが面材の側から壁に取り付く所では、面材をその材の形に欠き込む。形は描いていない。告示1100号に欠き込みの決まりは見つかっていない。慣行・要確認"}
+      },
+      {
+        "id": "cross_brace",
+        "name": "たすき掛けの筋かいの交差",
+        "roles": ["brace", "brace"],
+        "kind": "coplanar_crossing",
+        "range": "同じ壁の面にある 2 本の筋かいの途中の交差",
+        "status": "not_evaluated",
+        "reason": "cross_brace_reinforcement_missing",
+        "message": "たすき掛けの筋かいの交差です。令45条4項は筋かいの欠込みを禁じ、ただし書で、たすき掛けのためにやむを得ない時は必要な補強をすれば認めます。補強の仕様の入力が無いので未評価です",
+        "resolved_by": "cross_brace",
+        "basis": {"type": "law", "text": "建築基準法施行令 第45条第4項（ただし書：たすき掛けの必要な補強）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      }
+    ]
+  },
+  "joint_specs": {
+    "note": "レーン frame238（B）：継手の形と緊結（令47条1項）、たすき掛けの補強（令45条4項ただし書）の、選べる組み合わせの表。部材か役割ごとに 1 行を選ぶ（set_frame_joints、画面は属性パネル）。use：splice は COM-03 の継手（目印で定尺以内に割れた材）、cross_brace は COM-01 のたすき掛けの交差。status：pass は表の組として合格（存在応力・耐力は計算していない）、not_evaluated は法・告示の字で決められないので未評価。法の字は e-Gov の原文、e-Gov に無い告示は国交省の告示の PDF（平12建告1460号：行の notice・notice_url・notice_read）。どちらにも無い物は「慣行・要確認」。",
+    "entries": [
+      {
+        "id": "koshikake_kama_kasugai",
+        "name": "腰掛け鎌継ぎ＋かすがい打",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（かすがい打）は建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の字（ボルト締、かすがい打、込み栓打その他…によりその部分の存在応力を伝えるように緊結）。継手の形（腰掛け鎌継ぎ）と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "koshikake_kama_bolt",
+        "name": "腰掛け鎌継ぎ＋ボルト締（座金つき）",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（ボルト締）は建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の字、座金は同条第2項（ボルトの径に応じ有効な大きさと厚さの座金）。継手の形と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "koshikake_ari_kasugai",
+        "name": "腰掛け蟻継ぎ＋かすがい打",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（かすがい打）は建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の字。継手の形（腰掛け蟻継ぎ）と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "okkake_daisen",
+        "name": "追掛け大栓継ぎ（込み栓打）",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（込み栓打）は建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の字。大栓を込み栓とみなす事と、継手の形で存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "hardware_product",
+        "name": "金物（製品）で緊結した継手",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "needs": ["product", "source"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の「その他の構造方法」として、金物（製品）で緊結する。製品名と資料（カタログ・認定書）の入力を要る物とする。その製品で存在応力を伝えるか（耐力と存在応力の比べ）は計算していない（慣行・要確認）。登り梁の金物（NOB-05）と同じ扱い", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "butt_nailed_on_support",
+        "name": "受け材の上で突付け・そぎ継ぎ＋釘打ち（根太・垂木）",
+        "use": "splice",
+        "roles": ["joist", "rafter"],
+        "status": "not_evaluated",
+        "reason": "joint_fastening_unverified",
+        "message": "受け材の上の突付け・そぎ継ぎと釘打ちです。根太（床版）・垂木（小屋組）は令1条3号の構造耐力上主要な部分に当たると読めるので、継手には平12建告1460号 第三号の緊結が要ります。第三号はボルト締・かすがい打・込み栓打を挙げて「その他の構造方法」も認めますが、釘打ちで存在応力を伝えるかの決まり（釘の種類・本数など）は告示にありません。製品・資料の入力も無いので未評価です（慣行・要確認）",
+        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第1条第3号（構造耐力上主要な部分：小屋組・床版）・第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）。釘打ちの継手で存在応力を伝えるかは告示に決まりが無く慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "cross_brace_hardware",
+        "name": "たすき掛けの交差部の補強（金物・製品）",
+        "use": "cross_brace",
+        "roles": ["brace"],
+        "needs": ["product", "source"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第45条第4項ただし書（たすき掛けにするためにやむを得ない場合において、必要な補強を行つたとき）。補強の方法と強さは字に無く慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      }
+    ]
+  }
+}

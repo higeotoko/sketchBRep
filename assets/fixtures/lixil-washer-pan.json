@@ -1,0 +1,23 @@
+{
+  "family": "lixil-washer-pan",
+  "kind": "laundry_pan",
+  "maker": "LIXIL",
+  "series": "洗濯機パン PF",
+  "source": {
+    "catalog": "0704 26夏バスルームカタログ",
+    "issued": "2026-09",
+    "pages": "p54-55",
+    "read_on": "2026-12-04"
+  },
+  "notes": [
+    "幅×奥行×高さは洗濯機パンの外形。耐荷重 200 kg。排水トラップ（TP-51〜54）は別手配。"
+  ],
+  "products": [
+    {"id": "pf-6464", "label": "洗濯機パン PF-6464AC（640×640）", "model": "PF-6464AC/FW1", "width": 640, "depth": 640, "height": 55, "material": "PP"},
+    {"id": "pf-7464", "label": "洗濯機パン PF-7464AC（740×640）", "model": "PF-7464AC/FW1", "width": 740, "depth": 640, "height": 55, "material": "PP"},
+    {"id": "pf-8064", "label": "洗濯機パン PF-8064AC（800×640）", "model": "PF-8064AC/FW1-BL", "width": 800, "depth": 640, "height": 82, "material": "PP"},
+    {"id": "pf-9064", "label": "洗濯機パン PF-9064C（900×640）", "model": "PF-9064C/NW1-BL", "width": 900, "depth": 640, "height": 82, "material": "FRP"},
+    {"id": "pf-9375", "label": "洗濯機パン PF-9375C（930×750）", "model": "PF-9375C/NW1", "width": 930, "depth": 750, "height": 82, "material": "FRP"},
+    {"id": "pf-h6464", "label": "洗濯機パン PF-H6464AC（640×640・かさ上げ）", "model": "PF-H6464AC/W", "width": 640, "depth": 640, "height": 120, "material": "PP"}
+  ]
+}

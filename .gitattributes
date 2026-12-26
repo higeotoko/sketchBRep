@@ -1,0 +1,2 @@
+# 例題のファイルは改行も変えずにそのまま
+examples/*.sbr -text -diff

@@ -1,0 +1,1467 @@
+{"args": {"from": "X1/Y1", "kind": "brace_45x90", "to": "X2/Y2"}, "command": "add_bearing_wall"}
+{"args": {"from": "X3/Y1", "kind": "rebar_brace_9", "storey": 1, "to": "X4/Y1", "verified": true}, "command": "add_bearing_wall"}
+{"args": {"from": "X7/Y2", "kind": "gypsum_board_150", "panel": {"side": "outside"}, "storey": 1, "to": "X7/Y3", "verified": true}, "command": "add_bearing_wall"}
+{"args": {"from": "X2/Y5", "kind": "plywood_n50_150", "panel": {"sheet_height_mm": 1820}, "storey": 1, "to": "X3/Y5", "verified": true}, "command": "add_bearing_wall"}
+{"args": {"expected_revision": "@revision", "from": "X3/Y5", "kind": "brace_45x90", "preview": false, "to": "X4/Y5", "verified": true, "wall": "@wall:5"}, "command": "add_bearing_wall"}
+{"args": {"expected_revision": "@revision", "from": "X7/Y2", "kind": "gypsum_board_150", "panel": {"side": "outside"}, "preview": false, "storey": 1, "to": "X7/Y3", "verified": true}, "command": "add_bearing_wall"}
+{"args": {"expected_revision": "@revision", "from": "X2/Y5", "kind": "plywood_n50_150", "panel": {"sheet_height_mm": 1820}, "preview": false, "storey": 1, "to": "X3/Y5", "verified": true}, "command": "add_bearing_wall"}
+{"args": {"complete_when_enough": true, "expected_revision": "@revision", "preview": false, "walls": [{"from": "X4/Y1", "kind": "brace_cross_45x90", "to": "X4/Y2", "verified": true, "wall": "@wall:4"}]}, "command": "add_bearing_walls"}
+{"args": {"on_modified": "preserve", "walls": [{"from": "X4/Y1", "kind": "brace_45x90", "to": "X4/Y2", "verified": true, "wall": "@wall:4"}, {"from": "X4/Y4", "kind": "brace_45x90", "to": "X4/Y5", "verified": true, "wall": "@wall:4"}]}, "command": "add_bearing_walls"}
+{"args": {"expected_revision": "@revision", "on_modified": "preserve", "preview": false, "walls": [{"from": "X4/Y1", "kind": "brace_45x90", "to": "X4/Y2", "verified": true, "wall": "@wall:4"}, {"from": "X4/Y4", "kind": "brace_45x90", "to": "X4/Y5", "verified": true, "wall": "@wall:4"}]}, "command": "add_bearing_walls"}
+{"args": {"divisions": 3, "edge": {"near": [500, 0, 1000]}, "id": "@Solid:0"}, "command": "add_edge_points"}
+{"args": {"at": "X4/Y3", "storey": 2}, "command": "add_frame_column"}
+{"args": {"at": "X4/Y3", "on_modified": "preserve", "storey": 1}, "command": "add_frame_column"}
+{"args": {"at": "X4/Y3", "expected_revision": "@revision", "on_modified": "preserve", "preview": false, "storey": 2}, "command": "add_frame_column"}
+{"args": {"origin": [100, 0, 0], "path": "sbr_mcpaudit1_下敷き.png", "width": 8000}, "command": "add_image_underlay"}
+{"args": {"from_drainage": true, "kind": "downspout"}, "command": "add_roof_part"}
+{"args": {"all": true, "kind": "snow_guard", "roof": "@roof:0"}, "command": "add_roof_part"}
+{"args": {"all": true, "kind": "roof_gutter", "product": "硬質塩ビ", "roof": "@roof:0"}, "command": "add_roof_part"}
+{"args": {"at": [4000, 3000], "kind": "ridge_vent", "roof": "@roof:0", "vent_area_cm2": 120}, "command": "add_roof_part"}
+{"args": {"at": [4000, 600], "kind": "skylight", "length": 1000, "roof": "@roof:0", "width": 800}, "command": "add_roof_part"}
+{"args": {"at": [4000, 1200], "kind": "skylight", "length": 1000, "roof": "@roof:0", "room": "居間", "width": 1000}, "command": "add_roof_part"}
+{"args": {"at": [4000, 1200], "daylight_factor": 1.0, "kind": "skylight", "roof": "@roof:0", "room": "no-such-room"}, "command": "add_roof_part"}
+{"args": {"group_by": "tag"}, "command": "aggregate"}
+{"args": {"attributes": {"level": "2F"}}, "command": "aggregate"}
+{"args": {"where": {"attributes": {"kind": "wall"}}}, "command": "aggregate"}
+{"args": {"attributes": {"kind": "wall"}, "group_by": "material"}, "command": "aggregate"}
+{"args": {"axis": "x", "edge": "center", "ids": ["@wall:1"], "value": 7000}, "command": "align"}
+{"args": {"axis": "z", "edge": "min", "ids": ["@Solid:0", "@Solid:1", "@Solid:2"]}, "command": "align"}
+{"args": {"axis": "x", "edge": "max", "ids": ["@Solid:0", "@Solid:1"], "value": 9000}, "command": "align"}
+{"args": {}, "command": "apply_circuit_proposal"}
+{"args": {}, "command": "apply_daylight_factors"}
+{"args": {}, "command": "apply_pipe_routes"}
+{"args": {"systems": ["drain"]}, "command": "apply_pipe_routes"}
+{"args": {"drain_slope": "1/50"}, "command": "apply_pipe_routes"}
+{"args": {"all": true}, "command": "apply_room_devices"}
+{"args": {"room": "@room:0"}, "command": "apply_room_devices"}
+{"args": {"confirmed": true, "room": "@room:0"}, "command": "apply_room_devices"}
+{"args": {"rooms": [{"room": "便所"}, {"room": "ホール"}]}, "command": "apply_room_devices"}
+{"args": {"rooms": [{"room": "@room:0"}, {"room": "@room:1"}]}, "command": "apply_room_devices"}
+{"args": {"room": "@room:0", "rows": [{"count": 4, "height": 400, "key": "4"}]}, "command": "apply_room_devices"}
+{"args": {"fit": "bolt_in_passage@3185,1820,0"}, "command": "apply_site_fit_fix"}
+{"args": {"fit": "hatch_over_framing@2730,1820,624", "preview": true}, "command": "apply_site_fit_fix"}
+{"args": {"ids": ["f4"]}, "command": "apply_structure_fixes"}
+{"args": {"ids": ["f8"], "preview": true}, "command": "apply_structure_fixes"}
+{"args": {}, "command": "area_table"}
+{"args": {"include_csv": true}, "command": "area_table"}
+{"args": {"ids": ["@Guide:3"], "nx": 2, "ny": 2, "x_step": [1000, 0, 0], "y_step": [0, 1000, 0]}, "command": "array_grid"}
+{"args": {"ids": ["@Solid:0"], "nx": 3, "ny": 2, "x_step": [1000, 0, 0], "y_step": [0, 2000, 0]}, "command": "array_grid"}
+{"args": {"ids": ["@Annotation:4"], "nx": 2, "ny": 2, "x_step": [1000, 0, 0], "y_step": [0, 1000, 0]}, "command": "array_grid"}
+{"args": {"levels": [{"elevation": 3000, "name": "2F"}, {"elevation": 0, "name": "1F"}, {"elevation": 6000, "name": "3F"}]}, "command": "assign_levels"}
+{"args": {"ids": ["@balcony:0"], "material": "杉"}, "command": "assign_material"}
+{"args": {"ids": ["@wall:0", "@Solid:0"], "material": "@material:0"}, "command": "assign_material"}
+{"args": {"base": "M", "ids": ["@wall:0"]}, "command": "attach_to_levels"}
+{"args": {"ids": ["@wall:0"], "top": null}, "command": "attach_to_levels"}
+{"args": {"ids": ["@slab:0"], "top": "2FL"}, "command": "attach_to_levels"}
+{"args": {"base": "L1", "ids": ["@wall:0"], "top": "L2"}, "command": "attach_to_levels"}
+{"args": {}, "command": "attic_storages"}
+{"args": {"id": "@balcony:1"}, "command": "balcony_info"}
+{"args": {"commands": [{"args": {"ids": ["@Solid:0"]}, "command": "hide"}]}, "command": "batch"}
+{"args": {"commands": [{"args": {"colour": 1}, "command": "list_tags"}, {"args": {"colour": 1}, "command": "list_tags"}]}, "command": "batch"}
+{"args": {"commands": [{"args": {"inputs": {"sources": ["@sill:0", "@sill:1", "@sill:2", "@sill:3"]}, "preview": false}, "command": "generate_foundation"}]}, "command": "batch"}
+{"args": {"commands": [{"args": {"tag": "Default", "visible": false}, "command": "set_tag_visible"}, {"args": {"normal": [0, 0, 1], "origin": [0, 0, 1200]}, "command": "set_section"}]}, "command": "batch"}
+{"args": {"commands": [{"args": {"bulge": -500, "end": [1000, 0, 0], "start": [0, 0, 0]}, "command": "create_arc"}, {"args": {"points": [[1000, 0, 0], [1000, 1000, 0], [0, 1000, 0], [0, 0, 0]]}, "command": "create_line"}]}, "command": "batch"}
+{"args": {"atomic": false, "commands": [{"args": {"from": "1FL"}, "command": "copy_storey"}, {"args": {"ids": [{}]}, "command": "hide"}, {"args": {"boundaries": [], "parallel_road_confirmed": true, "source": "架空の測量図"}, "command": "set_fire_spread_conditions"}]}, "command": "batch"}
+{"args": {"atomic": false, "commands": [{"args": {"id": "none", "name": "x"}, "command": "rename"}, {"args": {"id": "$1.id", "tag": "T"}, "command": "set_tag"}, {"args": {"id": "$99999999999999999999999.id", "tag": "T"}, "command": "set_tag"}, {"args": {"depth": 500, "height": 500, "origin": [0, 0, 0], "width": 500}, "command": "create_box"}]}, "command": "batch"}
+{"args": {}, "command": "bay_windows"}
+{"args": {}, "command": "beam_timber"}
+{"args": {}, "command": "bearing_walls"}
+{"args": {"ids": ["@Solid:0", "@Solid:1"], "operation": "union"}, "command": "boolean"}
+{"args": {"ids": ["@column:1", "@Solid:0"], "operation": "subtract"}, "command": "boolean"}
+{"args": {"edges": [{"near": [4500, -100, 5800]}], "id": "@wall:5", "size": 20}, "command": "chamfer_edges"}
+{"args": {"id": "@balcony:0", "posts": 0}, "command": "change_balcony"}
+{"args": {"depth": 700, "id": "@balcony:0"}, "command": "change_balcony"}
+{"args": {"id": "@balcony:0", "rail": "bars"}, "command": "change_balcony"}
+{"args": {"floor_area": "count", "id": "@balcony:0"}, "command": "change_balcony"}
+{"args": {"id": "@balcony:0", "wrap": "start", "wrap_length": 910}, "command": "change_balcony"}
+{"args": {"depth": 910, "floor_area": "exclude", "id": "@balcony:0", "top": 0}, "command": "change_balcony"}
+{"args": {"depth": 1500, "id": "@balcony:0", "rail": "wall", "rail_height": 1100}, "command": "change_balcony"}
+{"args": {"id": "@baywindow:0"}, "command": "change_bay_window"}
+{"args": {"depth": 350, "id": "@baywindow:0"}, "command": "change_bay_window"}
+{"args": {"id": "@baywindow:0", "roof": "flat"}, "command": "change_bay_window"}
+{"args": {"id": "@baywindow:0", "under": "open"}, "command": "change_bay_window"}
+{"args": {"front": {"height": 0}, "id": "@baywindow:0"}, "command": "change_bay_window"}
+{"args": {"depth": 400, "front": {"height": 500}, "id": "@baywindow:0"}, "command": "change_bay_window"}
+{"args": {"front": {"width": 0}, "id": "@baywindow:0", "room_ceiling": null, "shelf": 0}, "command": "change_bay_window"}
+{"args": {"depth": 700, "id": "@canopy:0"}, "command": "change_canopy"}
+{"args": {"above": 300, "depth": 900, "id": "@canopy:0"}, "command": "change_canopy"}
+{"args": {"heat": 5.0, "id": "@device:0"}, "command": "change_device"}
+{"args": {"hood": "none", "id": "@device:1"}, "command": "change_device"}
+{"args": {"id": "@device:0", "outside_guard": ""}, "command": "change_device"}
+{"args": {"circuit": "A1", "id": "@device:2", "use": "洗濯機"}, "command": "change_device"}
+{"args": {"flow_m3h": 300, "flow_source": "架空の機種資料", "id": "@device:1"}, "command": "change_device"}
+{"args": {"flow_m3h": 300, "flow_source": "架空の機種資料", "hood": "i", "id": "@device:1"}, "command": "change_device"}
+{"args": {"count": 3, "height": 1100, "id": "@device:4", "product": "ABC-1", "weatherproof": true}, "command": "change_device"}
+{"args": {"front": [-1, 0], "id": "@fixture:0"}, "command": "change_fixture"}
+{"args": {"id": "@fixture:0", "mirrored": true}, "command": "change_fixture"}
+{"args": {"id": "@fixture:1", "product": "satis-s"}, "command": "change_fixture"}
+{"args": {"id": "@fixture:0", "position": [5500, 400, 600]}, "command": "change_fixture"}
+{"args": {"accessories": "紙巻器・白", "id": "@fixture:1", "part_number": "ABC-1"}, "command": "change_fixture"}
+{"args": {"front": [1, 0], "id": "@fixture:0", "position": [1200, 4000, 600]}, "command": "change_fixture"}
+{"args": {"id": "@furnishing:2", "tiers": 4}, "command": "change_furnishing"}
+{"args": {"depth": 300, "id": "@furnishing:0"}, "command": "change_furnishing"}
+{"args": {"id": "@furnishing:0", "refit": true}, "command": "change_furnishing"}
+{"args": {"id": "@furnishing:1", "width": 1200}, "command": "change_furnishing"}
+{"args": {"id": "@furnishing:0", "material": ""}, "command": "change_furnishing"}
+{"args": {"id": "@furnishing:0", "needs_backing": false}, "command": "change_furnishing"}
+{"args": {"id": "@furnishing:0", "refit": true, "width": 1000}, "command": "change_furnishing"}
+{"args": {"height": 2600, "id": "@wall:0"}, "command": "change_member"}
+{"args": {"id": "@column:0", "width": 115}, "command": "change_member"}
+{"args": {"diameter": 700, "id": "@Solid:0"}, "command": "change_member"}
+{"args": {"id": "@wall:0", "thickness": 300}, "command": "change_member"}
+{"args": {"catalog": "TIMBER-120x120", "id": "@column:0"}, "command": "change_member"}
+{"args": {"id": "@wall:0", "keep": "left", "thickness": 150}, "command": "change_member"}
+{"args": {"catalog": "H-200x100x5.5x8", "id": "@beam:0", "length": 5000}, "command": "change_member"}
+{"args": {"mark": "AW1", "product": "P-1"}, "command": "change_opening_type"}
+{"args": {"like": {"host": "@wall:2", "opening": 1}}, "command": "change_opening_type"}
+{"args": {"mark": "AW1", "product": "AL-1800", "width": 1800}, "command": "change_opening_type"}
+{"args": {"id": "@porch:0"}, "command": "change_porch"}
+{"args": {"id": "@porch:0", "top": 350}, "command": "change_porch"}
+{"args": {"id": "@porch:0", "shift": 100}, "command": "change_porch"}
+{"args": {"depth": 1500, "id": "@porch:0"}, "command": "change_porch"}
+{"args": {"enclosed": true, "id": "@porch:0"}, "command": "change_porch"}
+{"args": {"gradient": 6, "id": "@porch:1", "non_slip": true}, "command": "change_porch"}
+{"args": {"id": "@porch:0", "recess": {"depth": 1500, "width": 1500}}, "command": "change_porch"}
+{"args": {"id": "@roof:0", "pitch": 8}, "command": "change_roof"}
+{"args": {"holes": [], "id": "@roof:0"}, "command": "change_roof"}
+{"args": {"id": "@roof:0", "kind": "hip"}, "command": "change_roof"}
+{"args": {"gable_eave": 0, "id": "@roof:0"}, "command": "change_roof"}
+{"args": {"id": "@roof:0", "wall_sides": "auto"}, "command": "change_roof"}
+{"args": {"gable_eave": 1100, "id": "@roof:0", "kind": "gable"}, "command": "change_roof"}
+{"args": {"id": "@roof:0", "outline": [[0, 0], [9000, 0], [9000, 6000], [0, 6000]]}, "command": "change_roof"}
+{"args": {"at": [4000, 6600], "id": "@ridge_vent:0"}, "command": "change_roof_part"}
+{"args": {"daylight_factor": 3.0, "id": "@skylight:0"}, "command": "change_roof_part"}
+{"args": {"at": [4000, 6600], "id": "@roof_gutter:0", "width": 150}, "command": "change_roof_part"}
+{"args": {"id": "@snow_guard:0", "row_pitch": 2500, "rows": 2, "shape": "clip", "spacing": 500, "up": 300}, "command": "change_roof_part"}
+{"args": {"flip": true, "index": 1}, "command": "change_section"}
+{"args": {"active": false, "index": 1, "visible": false}, "command": "change_section"}
+{"args": {"active": true, "distance": 200, "flip": true, "name": "A", "new_name": " 平面 "}, "command": "change_section"}
+{"args": {"id": "@stair:0", "nosing": 20}, "command": "change_stair"}
+{"args": {"id": "@stair:0", "risers": 12}, "command": "change_stair"}
+{"args": {"id": "@stair:0", "width": 900}, "command": "change_stair"}
+{"args": {"id": "@stair:1", "sweep": 300}, "command": "change_stair"}
+{"args": {"id": "@stair:0", "newels": true, "stringer_style": "cut"}, "command": "change_stair"}
+{"args": {"handrail": "both", "handrail_height": 900, "id": "@stair:0"}, "command": "change_stair"}
+{"args": {"id": "@stair:0", "stringer": "both", "stringer_thickness": 45}, "command": "change_stair"}
+{"args": {"like": "@roof:0"}, "command": "change_type"}
+{"args": {"like": "@slab:1"}, "command": "change_type"}
+{"args": {"name": "R1", "pitch": 6}, "command": "change_type"}
+{"args": {"name": "F1", "thickness": 200}, "command": "change_type"}
+{"args": {}, "command": "check_beams"}
+{"args": {}, "command": "check_drawing_set"}
+{"args": {"limit": 1}, "command": "check_drawing_set"}
+{"args": {"content": false}, "command": "check_drawing_set"}
+{"args": {"purpose": "all"}, "command": "check_drawing_set"}
+{"args": {"sheet": "1FL 平面図"}, "command": "check_drawing_set"}
+{"args": {"limit": 1, "purpose": "all"}, "command": "check_drawing_set"}
+{"args": {"scale": 5, "sheet": "1FL 平面図"}, "command": "check_drawing_set"}
+{"args": {}, "command": "check_foundation"}
+{"args": {"foundation": "@foundation_plan:0"}, "command": "check_foundation"}
+{"args": {}, "command": "check_foundation_supports"}
+{"args": {}, "command": "check_frame"}
+{"args": {"rules": ["NOB-*"]}, "command": "check_frame"}
+{"args": {"frame": "@Group:0"}, "command": "check_frame"}
+{"args": {"rules": ["MOD-01"], "system": "timber"}, "command": "check_frame"}
+{"args": {"frame": "@Group:0", "rules": ["NOB-07"]}, "command": "check_frame"}
+{"args": {}, "command": "check_interference"}
+{"args": {"ids": ["@Group:0"]}, "command": "check_interference"}
+{"args": {"ids": ["@Solid:0"]}, "command": "check_interference"}
+{"args": {"time_limit_s": 1e-09}, "command": "check_interference"}
+{"args": {"include_hidden": true}, "command": "check_interference"}
+{"args": {"min_volume": 2000000.0}, "command": "check_interference"}
+{"args": {"against": "model", "ids": ["@Solid:0", "@Solid:2"]}, "command": "check_interference"}
+{"args": {}, "command": "check_structure"}
+{"args": {"brief": true}, "command": "check_structure"}
+{"args": {"frame_rules": ["BRC-01"]}, "command": "check_structure"}
+{"args": {}, "command": "check_upper_column_beams"}
+{"args": {}, "command": "check_wall_quantity"}
+{"args": {"brief": true}, "command": "check_wall_quantity"}
+{"args": {"include_csv": true}, "command": "check_wall_quantity"}
+{"args": {}, "command": "circuit_proposal"}
+{"args": {}, "command": "clear_guides"}
+{"args": {"id": "@Instance:0"}, "command": "clear_placement_parameters"}
+{"args": {"stair": "@stair:0"}, "command": "close_floor_for_stair"}
+{"args": {}, "command": "column_n_values"}
+{"args": {}, "command": "column_table"}
+{"args": {"boundaries": [{"end": [0, 30000, 0], "start": [20000, 30000, 0]}], "ground_z_mm": -500, "ids": ["@Solid:0", "@Solid:1"]}, "command": "compare_height_district"}
+{"args": {"base_height_mm": 20000, "boundaries": [{"end": [0, 10000, 0], "start": [0, 0, 0]}], "ground_z_mm": 0, "ids": ["@Solid:0", "@Solid:1", "@Solid:2", "@Face:1"], "slope": 1.25}, "command": "compare_neighbor_height"}
+{"args": {"base_height_mm": 5000, "boundaries": [], "ground_z_mm": 0, "ids": ["@Solid:0", "@Solid:2"]}, "command": "compare_north_height"}
+{"args": {"base_height_mm": 5000, "boundaries": [{"end": [3000, 3000, 0], "start": [12000, 3000, 0]}], "ground_z_mm": 0, "ids": ["@Solid:0", "@Face:1", "@Solid:1"]}, "command": "compare_north_height"}
+{"args": {"edge_height_mm": 3000, "ids": ["@Face:1", "@Solid:0"], "slope": 1.25}, "command": "compare_road_height_plane"}
+{"args": {"application_distance_mm": 9000, "edge_height_mm": 3000, "ids": ["@Face:1", "@Solid:0", "@Solid:1"], "road_width_mm": 6000, "slope": 1.25}, "command": "compare_road_height_plane"}
+{"args": {"application_distance_mm": 9000, "building_setback_mm": 1000, "edge_height_mm": 3000, "ids": ["@Face:1", "@Solid:0", "@Solid:1"], "road_width_mm": 6000, "slope": 1.25}, "command": "compare_road_height_plane"}
+{"args": {"boundaries": [], "ground_z_mm": 0, "ids": ["@Solid:0"]}, "command": "compare_yokohama_height_district"}
+{"args": {"boundaries": [], "ground_z_mm": -500, "ids": ["@Solid:0"], "single_north_road_confirmed": true}, "command": "compare_yokohama_height_district"}
+{"args": {"boundaries": [{"end": [0, 30000, 0], "start": [20000, 30000, 0]}], "ground_z_mm": -500, "ids": ["@Solid:0", "@Solid:1"]}, "command": "compare_yokohama_height_district"}
+{"args": {"all": true}, "command": "confirm_circuits"}
+{"args": {"all": true}, "command": "confirm_devices"}
+{"args": {"rooms": ["@room:0"]}, "command": "confirm_devices"}
+{"args": {"stage": 3}, "command": "confirm_permit_stage"}
+{"args": {"confirmed": false, "stage": 3}, "command": "confirm_permit_stage"}
+{"args": {"by": "架空", "on": "2026-12-24", "stage": 2}, "command": "confirm_permit_stage"}
+{"args": {"by": "オーナー", "note": "目で見た", "on": "2026-11-21", "stage": 3}, "command": "confirm_permit_stage"}
+{"args": {"ids": ["@furnishing:0"], "vector": [1200, 0, 0]}, "command": "copy_array"}
+{"args": {"count": 1, "ids": ["@wall:0"], "vector": [0, 0, 3000]}, "command": "copy_array"}
+{"args": {"ids": ["@slab:0", "@stair:0"], "vector": [20000, 0, 0]}, "command": "copy_array"}
+{"args": {"ids": ["@wall:0", "@canopy:0"], "vector": [0, 5000, 0]}, "command": "copy_array"}
+{"args": {"ids": ["@roof:0", "@wall:0", "@wall:1", "@wall:2", "@wall:3"], "vector": [20000, 0, 0]}, "command": "copy_array"}
+{"args": {"count": 3, "divide": true, "edges": [{"edge": 1, "id": "@Curve:0"}], "vector": [3000, 0, 0]}, "command": "copy_array"}
+{"args": {"count": 1, "elements": [{"faces": [{"normal": [0, 0, 1]}], "id": "@Solid:0"}], "vector": [0, 0, 2000]}, "command": "copy_array"}
+{"args": {"by": [2500, 0, 0], "host": "@wall:3", "opening": 1}, "command": "copy_opening"}
+{"args": {"by": [0, -1000, 0], "count": 2, "host": "@wall:1", "opening": 1}, "command": "copy_opening"}
+{"args": {"at": [4000, 2000], "host": "@wall:1", "opening": 1, "to_host": "@wall:4"}, "command": "copy_opening"}
+{"args": {"from": "1FL", "to": "2FL"}, "command": "copy_storey"}
+{"args": {"ids": ["@Solid:0"]}, "command": "copy_to_clipboard"}
+{"args": {"bulge": 100, "end": [1000, 5500, 0], "start": [0, 5500, 0]}, "command": "create_arc"}
+{"args": {"bulge": 500, "end": [2500, 0, 2000], "normal": [0, -1, 0], "start": [1500, 0, 2000]}, "command": "create_arc"}
+{"args": {"host": "@wall:2"}, "command": "create_balcony"}
+{"args": {"along": 2730, "host": "@wall:0", "side": -1}, "command": "create_balcony"}
+{"args": {"at": [4000, -500], "host": "@wall:0", "wrap": "end"}, "command": "create_balcony"}
+{"args": {"along": 1820, "host": "@wall:2", "side": -1, "width": 1820}, "command": "create_balcony"}
+{"args": {"at": [4900, -500], "depth": 1500, "host": "@wall:0", "width": 2000}, "command": "create_balcony"}
+{"args": {"at": [2000, -500], "depth": 910, "host": "@wall:0", "top": 3000, "width": 4000}, "command": "create_balcony"}
+{"args": {"at": [5460, -455], "depth": 910, "host": "@wall:26", "rail": "bars", "rail_height": 1100, "top": 3470, "width": 3640}, "command": "create_balcony"}
+{"args": {"depth": 500, "height": 500, "origin": [0, 0, 0], "width": 500}, "command": "create_box"}
+{"args": {"depth": 500, "height": 500, "name": "host", "origin": [0, 0, 0], "width": 500}, "command": "create_box"}
+{"args": {"depth": 10, "height": 10, "origin": {"id": "@Solid:0", "vertex": 3}, "width": 10}, "command": "create_box"}
+{"args": {"depth": 10, "height": 10, "origin": {"edge": 1, "id": "@Solid:0", "t": 0.25}, "width": 10}, "command": "create_box"}
+{"args": {"depth": 10, "height": 10, "origin": {"corner": "max", "id": "@Solid:0", "z": 0}, "width": 10}, "command": "create_box"}
+{"args": {"depth": 10, "height": 10, "origin": {"corner": "min", "id": "@Solid:0", "level": "2FL"}, "width": 10}, "command": "create_box"}
+{"args": {"depth": 10, "height": 10, "origin": {"at": "mid", "edge": {"near": [500, -5, 0]}, "id": "@Solid:0"}, "width": 10}, "command": "create_box"}
+{"args": {"center": [0, 0, 0], "radius": 500}, "command": "create_circle"}
+{"args": {"points": [[0, 0, 0], [500, 200, 0], [1000, 0, 0]]}, "command": "create_curve"}
+{"args": {"end": [7200, 0, 0], "offset": [0, -800, 0], "start": [0, 0, 0]}, "command": "create_dimension"}
+{"args": {}, "command": "create_grid"}
+{"args": {"x_spacings": [6000], "y_spacings": [7000]}, "command": "create_grid"}
+{"args": {"origin": [50000, 0, 0], "x_spacings": [3000]}, "command": "create_grid"}
+{"args": {"origin": [0, 0, 0], "x_spacings": [1000], "y_spacings": [1000]}, "command": "create_grid"}
+{"args": {"direction": [1, 1, 0], "point": [0, 0, 0]}, "command": "create_guide"}
+{"args": {"points": [[0, 0, 0], [0, 5000, 0]]}, "command": "create_line"}
+{"args": {"name": "名前", "points": [[0, 0, 0], [3640, 0, 0], [3640, 2730, 0], [0, 2730, 0]]}, "command": "create_line"}
+{"args": {"auto_face": false, "points": [[0, 5000, 100], [2000, 5000, 100], [2000, 6000, 100]]}, "command": "create_line"}
+{"args": {"color": "#ff0000", "name": "赤"}, "command": "create_material"}
+{"args": {"color": [1, 0, 0], "name": "red"}, "command": "create_material"}
+{"args": {"length": 2900, "section": "TIMBER-120x120", "start": [0, 0, 0]}, "command": "create_member"}
+{"args": {"length": 3000, "section": {"depth": 300, "kind": "rectangle", "width": 300}, "start": "X3/Y1"}, "command": "create_member"}
+{"args": {"length": 3000, "material_class": "rc", "section": {"diameter": 600, "kind": "circle"}, "start": [2000, 0, 0]}, "command": "create_member"}
+{"args": {"anchor": {"up": "top"}, "end": [6000, 0, 3000], "role": "beam", "section": "H-400x200x8x13", "start": [0, 0, 3000]}, "command": "create_member"}
+{"args": {"end": [5000, 0, 1500], "role": "beam", "section": {"depth": 240, "kind": "rectangle", "width": 105}, "start": [0, 0, 1500]}, "command": "create_member"}
+{"args": {"anchor": {"up": "top"}, "end": [6000, 0, 3000], "material_class": "timber", "role": "floor_beam", "section": "TIMBER-105x240", "start": [0, 0, 3000]}, "command": "create_member"}
+{"args": {"anchor": {"across": "right", "up": "top"}, "end": [3640, 0, 570], "role": "sill", "section": {"depth": 105.0, "kind": "rectangle", "width": 105.0}, "start": [0, 0, 570]}, "command": "create_member"}
+{"args": {"points": [[0, 0, 0], [300, 0, 0], [300, 300, 0], [0, 300, 0]]}, "command": "create_polygon"}
+{"args": {"name": "名前", "points": [[0, 0, 0], [3640, 0, 0], [3640, 2730, 0], [0, 2730, 0]]}, "command": "create_polygon"}
+{"args": {"height": 1000, "origin": [0, 0, 0], "width": 1000}, "command": "create_rectangle"}
+{"args": {"height": 100, "normal": [1, 0, 0], "origin": [0, 0, 500], "width": 100}, "command": "create_rectangle"}
+{"args": {"center": [0, 0, 0], "radius": 500, "sides": 8, "x_direction": [0, 1, 0]}, "command": "create_regular_polygon"}
+{"args": {"height": 3000, "outline": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]]}, "command": "create_roof"}
+{"args": {"height": 3000, "kind": "hip", "outline": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "pitch": 4}, "command": "create_roof"}
+{"args": {"eave": 600, "height": 5600, "kind": "hip", "outline": [[0, 0], [7280, 0], [7280, 5460], [0, 5460]], "pitch": 4}, "command": "create_roof"}
+{"args": {"eave": 0, "gable_eave": 0, "height": 3000, "kind": "gable", "outline": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "pitch": 4}, "command": "create_roof"}
+{"args": {"eave": 0, "fall": [0, 1], "gable_eave": 0, "height": 3000, "kind": "shed", "outline": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "pitch": 4}, "command": "create_roof"}
+{"args": {"eave": 750, "fall": [1, 0], "height": 2400, "kind": "shed", "outline": [[7280, 0], [9100, 0], [9100, 2730], [7280, 2730]], "pitch": 4, "wall_sides": [3]}, "command": "create_roof"}
+{"args": {"eave": 600, "fall": [1, 0], "gable_eave": 450, "height": 2900, "kind": "hip", "outline": [[7280, 0], [10920, 0], [10920, 7280], [7280, 7280]], "pitch": 4, "wall_sides": "auto"}, "command": "create_roof"}
+{"args": {"at": [900, 900], "name": "浴室"}, "command": "create_room"}
+{"args": {"at": [3000, 2000], "base": 0, "name": "居間"}, "command": "create_room"}
+{"args": {"outline": [[0, 0], [3000, 0], [3000, 3000], [0, 3000]], "thickness": 24, "top": 0}, "command": "create_slab"}
+{"args": {"grid": {"x": ["X1", "X2"], "y": ["Y1", "Y2"]}, "overhang": 100, "thickness": 150, "top": 0}, "command": "create_slab"}
+{"args": {"path": [[1000, 1000], [3730, 1000]], "rise": 2800}, "command": "create_stair"}
+{"args": {"path": [[1000, 3000], [3730, 3000]], "rise": 2800, "risers": 14}, "command": "create_stair"}
+{"args": {"path": [[1000, 1000], [3730, 1000]], "rise": 2800, "turns": "landing"}, "command": "create_stair"}
+{"args": {"handrail": "right", "path": [[1000, 1000], [3730, 1000]], "rise": 2800}, "command": "create_stair"}
+{"args": {"handrail": "both", "path": [[7000, 500], [7000, 4000]], "rise": 3000, "width": 800}, "command": "create_stair"}
+{"args": {"base": 500, "handrail": "both", "path": [[530, 500], [530, 3300]], "rise": 2700, "width": 900}, "command": "create_stair"}
+{"args": {"base": 600, "handrail": "both", "path": [[4095, 6235], [4095, 6825], [6630, 6825]], "risers": 15, "top": 3500, "turns": 3, "width": 780}, "command": "create_stair"}
+{"args": {"position": [0, -2000, 0], "text": "メモ"}, "command": "create_text"}
+{"args": {"height": 2400, "points": ["X1/Y1", "X2/Y1"], "thickness": 120}, "command": "create_wall"}
+{"args": {"height": 3000, "points": [[0, 0], [6000, 0]], "type": "exterior_siding"}, "command": "create_wall"}
+{"args": {"base": 0, "height": 2700, "points": [[0, 0], [5460, 0]], "type": "exterior_siding"}, "command": "create_wall"}
+{"args": {"height": 2700, "outside": "right", "points": [[2000, 1000], [8000, 1000]], "type": "exterior_siding"}, "command": "create_wall"}
+{"args": {"base": 3000, "height": 3000, "points": [[5000, 0], [5000, 6000]], "thickness": 120, "type": "interior_board"}, "command": "create_wall"}
+{"args": {"height": 3000, "points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000], [0, 0]], "thickness": 120, "type": "exterior_siding"}, "command": "create_wall"}
+{"args": {"base": 100, "height": 2800, "justification": "right", "mitre": false, "points": [[0, 0], [5000, 0], [5000, 3000]], "thickness": 250}, "command": "create_wall"}
+{"args": {"id": "@roof:1"}, "command": "cut_roof_by_upper_storey"}
+{"args": {}, "command": "daylight_factor_estimates"}
+{"args": {"fitting": {"leaf": 30, "type": "folding"}, "name": "収納折れ戸"}, "command": "define_fitting_type"}
+{"args": {"fitting": {"frame": 40, "glass": 8, "type": "sliding_double"}, "name": "AW-1"}, "command": "define_fitting_type"}
+{"args": {"fitting": {"hinge": "right", "leaf": 30, "type": "swing_single"}, "name": "SD"}, "command": "define_fitting_type"}
+{"args": {"fitting": {"type": "sliding_double"}, "name": "引違い窓", "opening_size": {"height": 1100, "sill": 900, "width": 1690}}, "command": "define_fitting_type"}
+{"args": {"fitting": {"frame": 40, "glass": 8, "type": "sliding_double"}, "name": "AW-1", "opening_size": {"height": 1250, "sill": 900, "width": 780}}, "command": "define_fitting_type"}
+{"args": {"like": "@slab:0"}, "command": "define_type"}
+{"args": {"layers": [], "name": "F1", "part": "floor"}, "command": "define_type"}
+{"args": {"name": "F2", "part": "floor", "thickness": 240}, "command": "define_type"}
+{"args": {"eave": 900, "name": "R1", "part": "roof", "pitch": 3}, "command": "define_type"}
+{"args": {"layers": [{"name": "構造用合板", "thickness": 24}], "name": "合板だけ", "part": "floor"}, "command": "define_type"}
+{"args": {"layers": [{"name": "構造用合板", "thickness": 24}], "name": "2階床", "part": "floor", "thickness": 24}, "command": "define_type"}
+{"args": {"ids": ["@roof:0"]}, "command": "delete"}
+{"args": {"ids": ["@wall:3"]}, "command": "delete"}
+{"args": {"ids": ["@stair:0"]}, "command": "delete"}
+{"args": {"ids": ["@device:3"]}, "command": "delete"}
+{"args": {"ids": ["@roof_post:0"]}, "command": "delete"}
+{"args": {"ids": ["@roof_flashing:0"]}, "command": "delete"}
+{"args": {"ids": ["@horizontal_brace:4"]}, "command": "delete"}
+{"args": {"faces": [1], "id": "@Face:0"}, "command": "delete_faces"}
+{"args": {"material": "@material:0"}, "command": "delete_material"}
+{"args": {"host": "@wall:0", "openings": [1]}, "command": "delete_openings"}
+{"args": {"host": "@Solid:0", "openings": [1]}, "command": "delete_openings"}
+{"args": {}, "command": "describe"}
+{"args": {}, "command": "detail_drawings"}
+{"args": {"count": 4, "from": [0, 0, 0], "ids": ["@Solid:0"], "to": [4000, 0, 0]}, "command": "distribute"}
+{"args": {"from": [0, 0, 0], "ids": ["@Solid:0"], "spacing": 1000, "to": [0, 3500, 0]}, "command": "distribute"}
+{"args": {}, "command": "district_plan"}
+{"args": {"points": [[5000, 1500], [5000, 5000]]}, "command": "divide_room"}
+{"args": {"name": "K", "points": [[5060, 1500], [5060, 5000]]}, "command": "divide_room"}
+{"args": {"at": [1000, 1000], "name": "K", "points": [[3000, 0], [3000, 5000]]}, "command": "divide_room"}
+{"args": {"at": [4550.0, 1820.0], "base": 624.0, "name": "PIT", "points": [[3640.0, 0], [3640.0, 3640.0]]}, "command": "divide_room"}
+{"args": {}, "command": "drawing_choices"}
+{"args": {}, "command": "drawing_labels"}
+{"args": {"by_hand": true, "sheet": "1FL 平面図"}, "command": "drawing_labels"}
+{"args": {"material": "@material:0"}, "command": "duplicate_material"}
+{"args": {}, "command": "earth_floors"}
+{"args": {"x": 1}, "command": "echo"}
+{"args": {"curves": ["@Curve:0", "@Curve:1"]}, "command": "edge_surface"}
+{"args": {"commands": [{"args": {"host": "$id", "width": 1200}, "command": "set_opening_size"}], "expect_count": 2, "where": {"kind": "Solid"}}, "command": "edit_each"}
+{"args": {"commands": [{"args": {"ids": ["$id"], "material": "@material:0"}, "command": "assign_material"}], "where": {"attributes": {"kind": "wall"}}}, "command": "edit_each"}
+{"args": {"commands": [{"args": {"ids": ["$id"], "key": "level", "value": "3F"}, "command": "set_attribute"}], "expect_count": 2, "where": {"attributes": {"level": "2F"}}}, "command": "edit_each"}
+{"args": {"commands": [{"args": {"color": "#3366cc", "ids": ["$id"]}, "command": "paint"}, {"args": {"ids": ["$id"], "vector": [0, 0, "$index"]}, "command": "move"}], "expect_count": 4, "where": {"name": "Window"}}, "command": "edit_each"}
+{"args": {}, "command": "energy_document_review"}
+{"args": {}, "command": "energy_house_info"}
+{"args": {"xml": false}, "command": "energy_house_info"}
+{"args": {}, "command": "energy_web_info"}
+{"args": {"xml": false}, "command": "energy_web_info"}
+{"args": {}, "command": "envelope_inputs"}
+{"args": {}, "command": "envelope_performance"}
+{"args": {"edge": {"near": [2000, 0, 1000]}, "id": "@Solid:0"}, "command": "erase_edge"}
+{"args": {"id": "@Group:0"}, "command": "explode"}
+{"args": {"id": "@Instance:0"}, "command": "explode"}
+{"args": {"path": "exchange1_a.3dm"}, "command": "export_3dm"}
+{"args": {"ids": ["@Curve:0", "@wall:0"], "path": "exchange1_lines.3dm"}, "command": "export_3dm"}
+{"args": {"path": "exchange_CliDiagnosticsDoNotPolluteJsonAndExternalIoRestrictionsApply.brep"}, "command": "export_brep"}
+{"args": {"path": "api.dae"}, "command": "export_dae"}
+{"args": {"ids": ["@Curve:0", "@wall:0"], "path": "exchange1_lines.dae"}, "command": "export_dae"}
+{"args": {"cut_z": 1100, "kind": "plan", "path": "1FL 平面図.dxf"}, "command": "export_drawing"}
+{"args": {"bracing_floor": "1", "kind": "plan", "path": "bracing-plan.dxf"}, "command": "export_drawing"}
+{"args": {"kind": "plan", "path": "plan.dxf", "tables": ["openings", "finishes"]}, "command": "export_drawing"}
+{"args": {"kind": "framing", "path": "foundation_pad_house.dxf", "preset": "foundation"}, "command": "export_drawing"}
+{"args": {"kind": "framing", "path": "piles.dxf", "pile_plan": true, "preset": "foundation"}, "command": "export_drawing"}
+{"args": {"cut_z": 1000, "kind": "plan", "path": "sbr_drawing_api.jww", "scale": 50, "title": "平面図"}, "command": "export_drawing"}
+{"args": {"kind": "section", "look": [1, 0, 0], "path": "sbr_drawing_api.dxf", "point": [2000, 100, 0]}, "command": "export_drawing"}
+{"args": {"folder": "/tmp/sbr_drawing_set", "format": "dxf"}, "command": "export_drawing_set"}
+{"args": {"folder": "/tmp/sbr_drawing_set_sections", "sections": false}, "command": "export_drawing_set"}
+{"args": {"folder": "/tmp/sbr_drawing_set_tables", "paper": "A2", "tables_with_plan": true}, "command": "export_drawing_set"}
+{"args": {"path": "envelope_energy4.xml"}, "command": "export_envelope_xml"}
+{"args": {"path": "exchange1_a.gltf"}, "command": "export_gltf"}
+{"args": {"ids": ["@Solid:1"], "path": "model.glb"}, "command": "export_gltf"}
+{"args": {"path": "house_energy5.xml"}, "command": "export_house_xml"}
+{"args": {"path": "sbr_slopewin1.ifc"}, "command": "export_ifc"}
+{"args": {"path": "exchange_CliDiagnosticsDoNotPolluteJsonAndExternalIoRestrictionsApply.igs"}, "command": "export_iges"}
+{"args": {"path": "f.dxf", "table": "finishes"}, "command": "export_schedule"}
+{"args": {"path": "exchange1_a.step"}, "command": "export_step"}
+{"args": {"ids": ["@Solid:0"], "path": "exchange1_box.step"}, "command": "export_step"}
+{"args": {"ids": ["@Curve:0", "@wall:0"], "path": "exchange1_lines.step"}, "command": "export_step"}
+{"args": {"linear_deflection_mm": 0.1, "path": "stl_ApiIsExternalIoAndCannotRunInPreviewOrRestrictedBridge.stl"}, "command": "export_stl"}
+{"args": {"at": [900, 1000, 1500], "id": "@beam:1"}, "command": "extend"}
+{"args": {"at": [2900, 1000, 1500], "id": "@wall:1"}, "command": "extend"}
+{"args": {"at": [400, 0, 0], "boundaries": ["@Solid:0"], "id": "@Curve:1"}, "command": "extend"}
+{"args": {"distance": 30, "id": "@Face:0"}, "command": "extrude"}
+{"args": {"edges": [1], "id": "@roof:0", "radius": 10}, "command": "fillet_edges"}
+{"args": {"edges": [{"near": [500, 0, 1000]}], "id": "@Solid:0", "radius": 100}, "command": "fillet_edges"}
+{"args": {"names": ["roof_types"]}, "command": "find_commands"}
+{"args": {"limit": 10, "query": "壁量"}, "command": "find_commands"}
+{"args": {}, "command": "fire_compartment_review"}
+{"args": {}, "command": "fire_envelope"}
+{"args": {}, "command": "fire_spread_conditions"}
+{"args": {}, "command": "fire_spread_review"}
+{"args": {"roof": "@roof:0"}, "command": "fit_walls_to_roof"}
+{"args": {"ids": ["@wall:4"], "roof": "@roof:0"}, "command": "fit_walls_to_roof"}
+{"args": {"roof": "@roof:0", "walls": ["@wall:0"]}, "command": "fit_walls_to_roof"}
+{"args": {}, "command": "fit_walls_to_sill"}
+{"args": {}, "command": "fix_opening_marks"}
+{"args": {"release": true}, "command": "fix_opening_marks"}
+{"args": {}, "command": "fixture_catalog"}
+{"args": {"kind": "kitchen"}, "command": "fixture_catalog"}
+{"args": {"product": "pf-9375"}, "command": "fixture_catalog"}
+{"args": {"id": "@roof:1"}, "command": "flash_roof"}
+{"args": {"id": "@roof:0", "rise": 200}, "command": "flash_roof"}
+{"args": {"id": "@roof:0", "remove": true}, "command": "flash_roof"}
+{"args": {}, "command": "floor_post_loads"}
+{"args": {}, "command": "floor_post_products"}
+{"args": {"path_edges": [{"id": "@Curve:0"}], "profile": "@Face:0"}, "command": "follow_me"}
+{"args": {"around": {"face": {"normal": [0, 0, 1]}, "id": "@Solid:0"}, "profile": "@Face:0"}, "command": "follow_me"}
+{"args": {}, "command": "foundation_ground_table"}
+{"args": {}, "command": "foundation_piles"}
+{"args": {"foundation": "@foundation_plan:0"}, "command": "foundation_piles"}
+{"args": {"candidates": true, "foundation": "@foundation_plan:0"}, "command": "foundation_piles"}
+{"args": {"candidates": true, "foundation": "@foundation_plan:0", "grid_candidates": true}, "command": "foundation_piles"}
+{"args": {}, "command": "frame_from_walls"}
+{"args": {"ids": ["@joint:4"]}, "command": "frame_joints"}
+{"args": {"ids": ["@floor_beam:0"]}, "command": "frame_joints"}
+{"args": {"ids": ["no-such-floor_beam"]}, "command": "frame_joints"}
+{"args": {"date": "2026-12-21", "number": "第1号"}, "command": "freeze_permit_set"}
+{"args": {}, "command": "furnishing_catalog"}
+{"args": {"inputs": {"frame": "@Group:0"}}, "command": "generate_foundation"}
+{"args": {"expected_revision": "@revision", "inputs": {"sources": ["@sill:0"]}, "preview": false}, "command": "generate_foundation"}
+{"args": {"expected_revision": "@revision", "inputs": {"slab_thickness": 200}, "preview": false, "replace": "@foundation_plan:0"}, "command": "generate_foundation"}
+{"args": {"expected_revision": "@revision", "inputs": {"frame": "@Group:0", "inner_depth": 150, "inner_stem_width": 120, "type": "mat"}, "preview": false}, "command": "generate_foundation"}
+{"args": {"expected_revision": "@revision", "inputs": {"frame": "@Group:0", "passages": [{"at": [2730.0, 560.0], "width": 600}], "passages_auto": false}, "preview": false, "replace": "@foundation_plan:0"}, "command": "generate_foundation"}
+{"args": {"expected_revision": "@revision", "inputs": {"frame": "@Group:0", "piles": {"at": [[0, 0], [1820.0, 0], [3640.0, 0], [0, 2730.0], [1820.0, 2730.0], [3640.0, 2730.0]], "spec": {"count_spec": 7, "length": 4000, "pipe_d": 114.3, "pipe_t": 4.5, "source": "テストの杭の図"}}, "type": "mat"}, "preview": false}, "command": "generate_foundation"}
+{"args": {"inputs": {"passages": [{"at": [2730, 3640], "reinforcement": {"anchorage": 400, "bar": "D13", "diagonal": "D10", "extend": 550}}], "rebar": {"bottom": {"bar": "D13", "count": 1}, "concrete_fc": 24, "cover_base": 60, "cover_stem": 40, "footing": {"bar": "D10", "pitch": 300}, "footing_edge": {"bar": "D10"}, "grade": "SD295", "slump": 18, "source": "架空（通し確認用の例題N）", "top": {"bar": "D13", "count": 1}, "vertical": {"bar": "D10", "hook": true, "pitch": 300}}}, "preview": true, "replace": "@foundation_plan:0"}, "command": "generate_foundation"}
+{"args": {}, "command": "generate_frame"}
+{"args": {"inputs": {"levels": {"first_fl": 600}, "storeys": 1, "x_bays": 4, "y_bays": 3}, "preview": true}, "command": "generate_frame"}
+{"args": {"expected_revision": "@revision", "inputs": {"stock_length": 3000, "storeys": 2, "x_bays": 6, "y_bays": 4}, "preview": false}, "command": "generate_frame"}
+{"args": {"expected_revision": "@revision", "inputs": {"grid": "@Group:0", "secondary_axes": {"x": ["X4"]}, "through_columns": "perimeter"}, "preview": false}, "command": "generate_frame"}
+{"args": {"expected_revision": "@revision", "inputs": {"ridge_axis": "x", "roof": "gable", "roof_framing": "noboribari", "storeys": 1, "x_bays": 6, "y_bays": 4}, "preview": false}, "command": "generate_frame"}
+{"args": {"expected_revision": "@revision", "inputs": {"noboribari": {"eave_arm_back": null}, "sections": {"eave_arm": "TIMBER-105x120", "sloped_beam": "TIMBER-105x150"}}, "preview": false, "replace": "@Group:0"}, "command": "generate_frame"}
+{"args": {"expected_revision": "@revision", "inputs": {"noboribari": {"eave_joint": "watariago"}, "ridge_axis": "x", "roof": "gable", "roof_framing": "noboribari", "storeys": 1, "x_bays": 6, "y_bays": 4}, "preview": false, "replace": "@Group:0"}, "command": "generate_frame"}
+{"args": {"since": 2}, "command": "get_changes"}
+{"args": {"system": "timber"}, "command": "get_construction_guide"}
+{"args": {"section": "roles", "system": "timber"}, "command": "get_construction_guide"}
+{"args": {}, "command": "get_levels"}
+{"args": {"id": "@Face:0"}, "command": "get_object"}
+{"args": {"id": "@beam:0"}, "command": "get_object"}
+{"args": {"id": "@wall:0"}, "command": "get_object"}
+{"args": {"id": "@Group:0"}, "command": "get_object"}
+{"args": {"id": "@Guide:0"}, "command": "get_object"}
+{"args": {"id": "@column:0"}, "command": "get_object"}
+{"args": {"elements": false, "id": "@wall:0"}, "command": "get_object"}
+{"args": {}, "command": "get_section"}
+{"args": {}, "command": "get_site_ground_status"}
+{"args": {}, "command": "get_sun"}
+{"args": {}, "command": "ground_level_table"}
+{"args": {}, "command": "ground_stress"}
+{"args": {"ids": ["@wall:2"]}, "command": "group"}
+{"args": {"ids": ["@Solid:0"]}, "command": "group"}
+{"args": {"ids": ["@furnishing:0", "@furnishing:1"]}, "command": "group"}
+{"args": {"ids": ["@Face:0", "@Annotation:1"], "name": "組"}, "command": "group"}
+{"args": {"boundaries": [{"end": [0, 30000, 0], "start": [20000, 30000, 0]}], "ground_z_mm": -500, "points": [[10000, 27000, 0], [10000, 0, 0]]}, "command": "height_district_at"}
+{"args": {}, "command": "height_study"}
+{"args": {"ids": ["@roof:0"]}, "command": "hide"}
+{"args": {"ids": ["@wall:1"]}, "command": "hide"}
+{"args": {"ids": ["@Solid:3"]}, "command": "hide"}
+{"args": {"ids": ["@column:0"]}, "command": "hide"}
+{"args": {"ids": ["no-such-object"]}, "command": "hide"}
+{"args": {"ids": ["@brace:0", "@brace:1", "@brace:2", "@brace:3"]}, "command": "hide"}
+{"args": {}, "command": "home_fire_alarms"}
+{"args": {}, "command": "house_device_proposal"}
+{"args": {"path": "exchange1_a.3dm"}, "command": "import_3dm"}
+{"args": {"allow_partial": true, "path": "mixed_ApiReturnsTheReport.3dm"}, "command": "import_3dm"}
+{"args": {"path": "exchange_CliDiagnosticsDoNotPolluteJsonAndExternalIoRestrictionsApply.brep"}, "command": "import_brep"}
+{"args": {"path": "api.dae"}, "command": "import_dae"}
+{"args": {"path": "dxf_ApiReportsImportAndRespectsFileAccessPolicy.dxf"}, "command": "import_dxf"}
+{"args": {"path": "exchange_CliDiagnosticsDoNotPolluteJsonAndExternalIoRestrictionsApply.igs"}, "command": "import_iges"}
+{"args": {"allow_partial": true, "group_by_layer": true, "path": "sbr_drawing_roundtrip.jww"}, "command": "import_jww"}
+{"args": {"path": "exchange1_b.step"}, "command": "import_step"}
+{"args": {}, "command": "intake_sheets"}
+{"args": {"whole_floor_for_fee": true}, "command": "intake_sheets"}
+{"args": {}, "command": "interior_area_table"}
+{"args": {}, "command": "interior_material_table"}
+{"args": {"ids": ["@wall:0", "@Solid:0"]}, "command": "intersect_faces"}
+{"args": {"ids": ["@Solid:0"], "with": "model"}, "command": "intersect_faces"}
+{"args": {"ids": ["@Solid:0", "@Solid:2"], "preview": true}, "command": "intersect_faces"}
+{"args": {"ids": ["@roof:1"]}, "command": "join_roofs"}
+{"args": {"ids": ["@roof:1"], "release": true}, "command": "join_roofs"}
+{"args": {}, "command": "joint_hardware_table"}
+{"args": {}, "command": "layer_quantities"}
+{"args": {"include_csv": true}, "command": "layer_quantities"}
+{"args": {"level": "1FL", "preview": false, "rooms": [{"name": "納戸", "points": [["X1", "Y1"], ["X3", "Y1"], ["X3", "Y3"], ["X1", "Y3"]]}]}, "command": "layout_storey"}
+{"args": {"level": "1FL", "preview": false, "rooms": [{"name": "LDK", "rect": ["X1", "Y1", "X9", "Y5"]}, {"name": "寝室", "rect": ["X1", "Y5", "X9", "Y9"]}]}, "command": "layout_storey"}
+{"args": {"level": "1FL", "preview": false, "rooms": [{"finish": {"wall": "クロス"}, "name": "A", "rect": ["X1", "Y1", "X5", "Y5"]}, {"name": "B", "rect": ["X5", "Y1", "X9", "Y5"]}]}, "command": "layout_storey"}
+{"args": {"base": 0, "height": 2800, "others": "keep", "rooms": [{"name": "A", "rect": {"x": ["X1", "X2"], "y": ["Y1", "Y2"]}}, {"name": "B", "rect": {"x": ["X2", "X3"], "y": ["Y1", "Y2"]}}]}, "command": "layout_storey"}
+{"args": {"base": 0, "height": 2700, "rooms": [{"daylight": {"kind": "dwelling", "ventilation": "window"}, "name": "LDK", "openings": [], "rect": [0.0, 0.0, 5460.0, 3640.0]}, {"name": "洗面", "openings": [], "rect": [5460.0, 0.0, 7280.0, 3640.0]}]}, "command": "layout_storey"}
+{"args": {"base": 0, "height": 2800, "rooms": [{"name": "居間", "openings": [{"height": 1800, "side": "south", "sill": 0, "width": 1690}, {"to": "寝室"}], "rect": [0, 0, 3640, 3640], "use": "居間"}, {"name": "寝室", "openings": [{"side": "east"}, {"to": "居間"}], "rect": [3640, 0, 7280, 3640], "use": "寝室"}]}, "command": "layout_storey"}
+{"args": {"base": 0, "height": 2800, "remove": ["@wall:5"], "rooms": [{"name": "居間", "openings": [{"height": 1800, "side": "south", "sill": 0, "width": 1690}, {"to": "寝室"}], "rect": [0, 0, 3640, 3640], "use": "居間"}, {"name": "寝室", "openings": [{"side": "east"}, {"to": "居間"}], "rect": [3640, 0, 7280, 3640], "use": "寝室"}]}, "command": "layout_storey"}
+{"args": {}, "command": "list_circuits"}
+{"args": {}, "command": "list_devices"}
+{"args": {"kind": "smoke_detector"}, "command": "list_devices"}
+{"args": {}, "command": "list_equipment"}
+{"args": {}, "command": "list_fitting_types"}
+{"args": {}, "command": "list_fixtures"}
+{"args": {}, "command": "list_furnishings"}
+{"args": {}, "command": "list_objects"}
+{"args": {"brief": true}, "command": "list_objects"}
+{"args": {}, "command": "list_openings"}
+{"args": {"host": "x"}, "command": "list_openings"}
+{"args": {"brief": true}, "command": "list_openings"}
+{"args": {"host": "@wall:1"}, "command": "list_openings"}
+{"args": {"ids": ["@wall:1"]}, "command": "list_openings"}
+{"args": {"ids": ["@Solid:0"]}, "command": "list_openings"}
+{"args": {}, "command": "list_pipe_runs"}
+{"args": {}, "command": "list_rooms"}
+{"args": {"query": "H-400x200x8x13"}, "command": "list_sections"}
+{"args": {"family": "H", "query": "400x200"}, "command": "list_sections"}
+{"args": {"role": "stud", "system": "timber"}, "command": "list_sections"}
+{"args": {"family": "BOX", "limit": 10, "offset": 5}, "command": "list_sections"}
+{"args": {"query": "TIMBER-120x120", "system": "timber"}, "command": "list_sections"}
+{"args": {"limit": 1, "offset": 1, "role": "rafter", "system": "timber"}, "command": "list_sections"}
+{"args": {}, "command": "list_tags"}
+{"args": {}, "command": "list_types"}
+{"args": {}, "command": "list_wall_bays"}
+{"args": {"elevation": 3000}, "command": "list_wall_bays"}
+{"args": {}, "command": "load_inputs"}
+{"args": {"ids": ["@Face:0", "@Face:1"]}, "command": "loft"}
+{"args": {"ids": ["@Face:0", "@Face:1"], "solid": true}, "command": "loft"}
+{"args": {"dig": 200, "room": "@room:1"}, "command": "lower_floor"}
+{"args": {"drop": 250, "room": "@room:1"}, "command": "lower_floor"}
+{"args": {"keep_ceiling": false, "room": "@room:1"}, "command": "lower_floor"}
+{"args": {"dig": 600, "drop": 900, "room": "@room:1"}, "command": "lower_floor"}
+{"args": {}, "command": "lowered_floors"}
+{"args": {"host": "@wall:0", "opening": 1, "shape": "triangle"}, "command": "make_bay_window"}
+{"args": {"host": "@wall:1", "opening": 1, "room_ceiling": 2400}, "command": "make_bay_window"}
+{"args": {"at": [1500, 0], "depth": 400, "shape": "box", "z": 1300}, "command": "make_bay_window"}
+{"args": {"at": [2730.0, -100], "inset": 300, "shape": "trapezoid"}, "command": "make_bay_window"}
+{"args": {"host": "@wall:3", "left": true, "opening": 1, "right": true}, "command": "make_bay_window"}
+{"args": {"host": "@wall:3", "opening": 1, "room_ceiling": 2400, "shape": "triangle"}, "command": "make_bay_window"}
+{"args": {"at": [7280, 3868], "depth": 300, "host": "@wall:7", "name": "出窓（食堂・居間 東）", "shape": "box", "z": 1780}, "command": "make_bay_window"}
+{"args": {"host": "@wall:1", "opening": 1}, "command": "make_canopy"}
+{"args": {"depth": 300, "host": "@wall:0", "opening": 1}, "command": "make_canopy"}
+{"args": {"depth": 700, "extra": 150, "host": "@wall:0", "opening": 1}, "command": "make_canopy"}
+{"args": {}, "command": "make_ceilings"}
+{"args": {"rooms": ["@room:0"]}, "command": "make_ceilings"}
+{"args": {"ids": ["@Solid:0"]}, "command": "make_component"}
+{"args": {"ids": ["@Solid:0"], "name": "Post"}, "command": "make_component"}
+{"args": {"room": "@room:0"}, "command": "make_earth_floor"}
+{"args": {"finish": "磁器質タイル", "room": "@room:0"}, "command": "make_earth_floor"}
+{"args": {"floor_offset": -180, "room": "@room:1"}, "command": "make_earth_floor"}
+{"args": {"floor_offset": -180, "room": "@room:1", "thickness": 150}, "command": "make_earth_floor"}
+{"args": {"floor_offset": -180, "outline": [[0, 0], [1820, 0], [1820, 1820], [0, 1820]], "room": "@room:0"}, "command": "make_earth_floor"}
+{"args": {"floor_offset": -180, "outline": [[0, 4550], [910, 4550], [910, 6370], [0, 6370]], "room": "@room:2", "thickness": 150}, "command": "make_earth_floor"}
+{"args": {"doors": false, "floor_offset": -180, "outline": [[3640.0, 0], [5460.0, 0], [5460.0, 1820.0], [3640.0, 1820.0]], "room": "@room:0"}, "command": "make_earth_floor"}
+{"args": {"host": "@wall:3", "opening": 1}, "command": "make_porch"}
+{"args": {"host": "@wall:3", "opening": "1", "type": "ground"}, "command": "make_porch"}
+{"args": {"at": [3600, 0], "depth": 910, "steps": 1, "type": "canopy"}, "command": "make_porch"}
+{"args": {"at": [1365.0, 0], "canopy": {"depth": 700}, "depth": 910, "steps": 1, "type": "canopy", "width": 1365}, "command": "make_porch"}
+{"args": {"canopy": {"depth": 1600.0, "extra": 1400}, "depth": 910.0, "host": "@wall:3", "opening": 1, "posts": "none", "width": 3000}, "command": "make_porch"}
+{"args": {"canopy": {"depth": 1400}, "depth": 1200, "host": "@wall:0", "opening": 1, "posts": "front_corners", "steps": 0, "width": 1600}, "command": "make_porch"}
+{"args": {"at": [11830, 3640], "canopy": {"depth": 1500, "extra": 700}, "depth": 910, "finish": "300角タイル（架空）", "posts": "front_corners", "width": 2000}, "command": "make_porch"}
+{"args": {"gradient": "1/10", "porch": "@porch:0", "rails": "both", "side": "front"}, "command": "make_slope"}
+{"args": {"porch": "@porch:0", "posts": [{"at": [0, 5000]}], "rails": "outer", "side": "right"}, "command": "make_slope"}
+{"args": {"finish": "コンクリート打放 金鏝押え（中央 モルタル串目荒引）", "gradient": "1/12", "non_slip": true, "porch": "@porch:0", "posts": [{"at": [0, 8645]}], "rails": "outer", "side": "right", "top": 285}, "command": "make_slope"}
+{"args": {"id": "@Instance:1"}, "command": "make_unique"}
+{"args": {"face": {"normal": [0, 0, 1]}, "id": "@Solid:0"}, "command": "material_at"}
+{"args": {"face": {"near": [3000, 1000, 4000], "normal": [0, 0, 1]}, "id": "@Solid:0"}, "command": "material_at"}
+{"args": {"a": "@Solid:0", "b": "@Solid:1"}, "command": "measure"}
+{"args": {"a": "@wall:0", "b": {"grid": "X1/Y2"}}, "command": "measure"}
+{"args": {"a": [0, 0, 5000], "b": {"face": {"normal": [0, 0, 1]}, "id": "@Solid:0"}}, "command": "measure"}
+{"args": {"a": {"corner": "max", "id": "@Solid:0"}, "b": {"corner": "max", "id": "@Solid:1"}}, "command": "measure"}
+{"args": {"a": {"face": {"normal": [0, 0, 1]}, "id": "@Solid:0"}, "b": {"face": {"normal": [1, 0, 0]}, "id": "@Solid:0"}}, "command": "measure"}
+{"args": {"a": {"edge": {"near": [353.553, 353.553, 0]}, "id": "@Solid:0"}, "b": {"edge": {"near": [500, -5000, 0]}, "id": "@Solid:1"}}, "command": "measure"}
+{"args": {"ids": ["@Solid:0", "@Face:1", "@Face:1"]}, "command": "measure_road_building_setback"}
+{"args": {}, "command": "member_checks"}
+{"args": {"group": "beam"}, "command": "member_checks"}
+{"args": {"id": "@beam:0"}, "command": "member_info"}
+{"args": {"id": "@slab:0"}, "command": "member_info"}
+{"args": {"id": "@wall:0"}, "command": "member_info"}
+{"args": {"id": "@brace:8"}, "command": "member_info"}
+{"args": {"id": "@ridge:0"}, "command": "member_info"}
+{"args": {"id": "@stud:56"}, "command": "member_info"}
+{"args": {"id": "@column:4"}, "command": "member_info"}
+{"args": {}, "command": "mep_review"}
+{"args": {"ids": ["@stair:0"], "line": [[0, 0, 0], [0, 1000, 0]]}, "command": "mirror"}
+{"args": {"ids": ["@Group:0"], "line": [[-100, 0, 0], [-100, 1000, 0]]}, "command": "mirror"}
+{"args": {"ids": ["@beam:0"], "line": [[-1000, 0, 0], [-1000, 1000, 0]]}, "command": "mirror"}
+{"args": {"ids": ["@furnishing:0"], "line": [[1820, 0, 0], [1820, 3640, 0]]}, "command": "mirror"}
+{"args": {"copy": true, "ids": ["@wall:0"], "line": [[5000, 0, 0], [5000, 1000, 0]]}, "command": "mirror"}
+{"args": {"copy": true, "ids": ["@Solid:0"], "normal": [1, 0, 0], "point": [-500, 0, 0]}, "command": "mirror"}
+{"args": {"ids": ["@wall:0", "@wall:1", "@wall:2", "@wall:3"], "line": [[0, 0, 0], [0, 1000, 0]]}, "command": "mirror"}
+{"args": {"axis": "red", "ids": ["@Instance:1"]}, "command": "mirror_placement"}
+{"args": {}, "command": "mitre_wall_corners"}
+{"args": {"on": false}, "command": "mitre_wall_corners"}
+{"args": {"walls": ["@wall:4"]}, "command": "mitre_wall_corners"}
+{"args": {"on": false, "walls": ["@wall:4"]}, "command": "mitre_wall_corners"}
+{"args": {"ids": ["@wall:0", "@wall:1"], "on": true}, "command": "mitre_wall_corners"}
+{"args": {"ids": ["@beam:0"], "vector": [0, 0, 10]}, "command": "move"}
+{"args": {"ids": ["@column:0"], "vector": [0, 0, 5]}, "command": "move"}
+{"args": {"ids": ["@Solid:0"], "vector": [100, 0, 0]}, "command": "move"}
+{"args": {"ids": ["@Face:1"], "vector": [-500, 500, 0]}, "command": "move"}
+{"args": {"ids": ["@stair:0"], "vector": [500, 700, 0]}, "command": "move"}
+{"args": {"ids": ["@roof_flashing:0"], "vector": [0, 0, 900]}, "command": "move"}
+{"args": {"ids": ["@Solid:1"], "vector": {"from": [0, 0, 0], "to": [-1000, 0, 0]}}, "command": "move"}
+{"args": {"host": "@wall:3", "offset": 500, "opening": 1}, "command": "move_opening"}
+{"args": {"by": [300, 0, 0], "host": "@wall:0", "opening": 1}, "command": "move_opening"}
+{"args": {"host": "@Solid:0", "offset": 1800, "opening": 2, "sill_height": 300}, "command": "move_opening"}
+{"args": {"by": [300, 50, 0], "host": "@Solid:0", "opening": "opening-3b8f0a1f-91ce-4c30-a231-79f5b1a405da"}, "command": "move_opening"}
+{"args": {"delta": [0, 0, 100], "id": "@Solid:0", "points": [[1000, 1000, 1000]]}, "command": "move_vertices"}
+{"args": {"delta": [0, 0, 500], "edge": {"near": [500, 0, 1000]}, "id": "@Solid:0"}, "command": "move_vertices"}
+{"args": {"delta": [0, 0, 300], "edge": {"near": [500, 1000, 1000]}, "id": "@Solid:0", "t": 0.5}, "command": "move_vertices"}
+{"args": {"delta": [0, -300, 0], "id": "@Solid:1", "points": [{"edge": {"near": [6000, 0, 2000]}, "id": "@Solid:1", "t": 0.5}]}, "command": "move_vertices"}
+{"args": {"from": {"corner": "max", "id": "@Solid:4"}, "id": "@Solid:4", "to": {"corner": "max", "id": "@Solid:4", "offset": [0, 0, 500]}, "vertices": [2, 4]}, "command": "move_vertices"}
+{"args": {"base_height_mm": 20000, "boundaries": [{"end": [8000, 10000, 0], "start": [8000, 6000, 0]}], "ground_z_mm": 0, "points": [[6000, 4500, 0], [9000, 8000, 0]], "slope": 1.25}, "command": "neighbor_height_at"}
+{"args": {}, "command": "new_document"}
+{"args": {"discard": true}, "command": "new_document"}
+{"args": {"base_height_mm": 5000, "boundaries": [{"end": [20000, 30000, 0], "start": [20000, 0, 0]}], "ground_z_mm": 0, "points": [[10000, 20000, 0]]}, "command": "north_height_at"}
+{"args": {"path": "example_k.sbr"}, "command": "open"}
+{"args": {"stair": "@stair:0"}, "command": "open_floor_for_stair"}
+{"args": {"headroom": 1000, "stair": "@stair:0"}, "command": "open_floor_for_stair"}
+{"args": {"slabs": ["@slab:1"], "stair": "@stair:0"}, "command": "open_floor_for_stair"}
+{"args": {"headroom": 2100, "slabs": ["@slab:1"], "stair": "@stair:0"}, "command": "open_floor_for_stair"}
+{"args": {"host": "@wall:0"}, "command": "opening_sashes"}
+{"args": {}, "command": "opening_schedule"}
+{"args": {"include_csv": true}, "command": "opening_schedule"}
+{"args": {}, "command": "other_laws"}
+{"args": {"set": {"scope": {"farmland": "yes"}}}, "command": "other_laws"}
+{"args": {"set": {"apps": {"water": {"status": "applied"}}}}, "command": "other_laws"}
+{"args": {"set": {"scope": {"hazard": "none", "use": "other"}}}, "command": "other_laws"}
+{"args": {"set": {"scope": {"hazard": "sediment", "work_kind": "new"}}}, "command": "other_laws"}
+{"args": {"set": {"scope": {"city_planning": "urbanization", "farmland": "no", "hazard": "none"}}}, "command": "other_laws"}
+{"args": {"set": {"apps": {"development": {"status": "none"}, "fill": {"status": "none"}, "recycle": {"status": "none"}, "river_basin": {"status": "none"}, "road": {"note": "乗入れ 1 か所", "status": "needed"}, "septic": {"status": "none"}, "sewer": {"doc": "排水設備計画確認 第3号", "status": "obtained"}, "water": {"date": "2027-01-10", "doc": "第12号", "status": "applied"}}, "scope": {"farmland": "no", "hazard": "none", "method": "timber_frame"}}}, "command": "other_laws"}
+{"args": {}, "command": "overhang_checks"}
+{"args": {"kind": "fire"}, "command": "overlay"}
+{"args": {"kind": "columns", "low_from": 0.8}, "command": "overlay"}
+{"args": {"color": [1, 0, 0], "ids": ["@Group:0"]}, "command": "paint"}
+{"args": {"color": [1, 0, 0], "ids": ["@Solid:0"]}, "command": "paint"}
+{"args": {"color": "#aa3322", "ids": ["@canopy:0"]}, "command": "paint"}
+{"args": {"color": [1, 0, 0], "ids": ["@Instance:0"]}, "command": "paint"}
+{"args": {"faces": [{"normal": [0, 0, 1]}], "id": "@Solid:0", "material": "レンガ"}, "command": "paint_faces"}
+{"args": {"faces": [{"near": [1500, 500, 2000], "normal": [0, 0, 1]}], "id": "@Solid:0", "material": "red"}, "command": "paint_faces"}
+{"args": {"at": [3000, 0, 0]}, "command": "paste"}
+{"args": {"delta": [500, 0, 0]}, "command": "paste"}
+{"args": {}, "command": "permit_changes"}
+{"args": {}, "command": "permit_checks"}
+{"args": {"stage": 9}, "command": "permit_checks"}
+{"args": {"stages": [1, 2, 3]}, "command": "permit_checks"}
+{"args": {}, "command": "permit_intake_review"}
+{"args": {"whole_floor_for_fee": true}, "command": "permit_intake_review"}
+{"args": {"change_added_m2": 30, "change_area_m2": 100}, "command": "permit_intake_review"}
+{"args": {}, "command": "pin_to_grid"}
+{"args": {"kind": "outlet", "position": [60, 1000, 0]}, "command": "place_device"}
+{"args": {"height": 2150, "kind": "outlet", "position": [1000, 100, 0]}, "command": "place_device"}
+{"args": {"count": 2, "earth": true, "kind": "outlet", "position": [360, 3000, 0]}, "command": "place_device"}
+{"args": {"kind": "smoke_detector", "mount": "wall", "position": [3000, 3000, 5400]}, "command": "place_device"}
+{"args": {"kind": "smoke_detector", "mount": "ceiling", "note": "光電式", "position": [3000, 2500, 2400]}, "command": "place_device"}
+{"args": {"fuel": "lpg", "heat": 5.0, "kind": "cooking_appliance", "note": "こんろ", "position": [1000, 1000, 850]}, "command": "place_device"}
+{"args": {"devices": [{"airflow": [0, -1], "kind": "exhaust_fan", "note": "24h", "position": [1500, 150, 2100]}, {"airflow": [0, -1], "kind": "exhaust_fan", "note": "24h", "position": [1000, 150, 2100]}]}, "command": "place_device"}
+{"args": {"count": 4, "from": [1000, 2000, 0], "kind": "downlight", "to": [3400, 2000, 0]}, "command": "place_device_row"}
+{"args": {"position": [3500, 1800, 0], "product": "pf-6464"}, "command": "place_fixture"}
+{"args": {"front": [0, 1], "position": [6000, 400, 0], "product": "pf-6464"}, "command": "place_fixture"}
+{"args": {"fixtures": [{"position": [910.0, 3003.0, 600.0], "product": "satis-s"}]}, "command": "place_fixture"}
+{"args": {"mirrored": true, "position": [3000, 3000, 0], "product": "sierra-wall-2850"}, "command": "place_fixture"}
+{"args": {"kind": "shelf", "position": [9000, 1800, 500]}, "command": "place_furnishing"}
+{"args": {"front": [0, -1], "kind": "shelf", "position": [1500, 1800, 500]}, "command": "place_furnishing"}
+{"args": {"kind": "hanger_pipe", "position": [5400.0, 3400.0, 500], "width": 900}, "command": "place_furnishing"}
+{"args": {"kind": "shelf", "material": "ナラ集成材", "position": [1800.0, 3300.0, 500]}, "command": "place_furnishing"}
+{"args": {"backing": "合板 t12", "kind": "closet", "position": [5400.0, 3000.0, 500]}, "command": "place_furnishing"}
+{"args": {"finish": "メラミン \"白\"", "kind": "kitchen", "position": [1800.0, 300.0, 500]}, "command": "place_furnishing"}
+{"args": {"height": 2500, "kind": "entrance_storage", "position": [200.0, 1800.0, 500]}, "command": "place_furnishing"}
+{"args": {"base_level": "1FL", "columns": {"section": {"depth": 105, "kind": "rectangle", "width": 105}}, "grid": "@Group:0", "top_level": "2FL"}, "command": "place_members_on_grid"}
+{"args": {"columns": {"section": {"depth": 500, "kind": "rectangle", "width": 500}}, "grid": "@Group:0", "height": 3000, "y_beams": {"section": "H-400x200x8x13"}}, "command": "place_members_on_grid"}
+{"args": {"skip": ["X4/Y3"], "source": "@Solid:0"}, "command": "place_on_grid"}
+{"args": {"source": "@Solid:0", "x": ["X1", "X2"], "y": "Y1"}, "command": "place_on_grid"}
+{"args": {"at": [6000, 0, 1000], "height": 2000, "width": 800}, "command": "place_openings"}
+{"args": {"at": [4000, 0, 750], "fitting": {"type": "window"}, "height": 1000, "sill": 0, "width": 1600}, "command": "place_openings"}
+{"args": {"at": [3000, 0, 0], "face_normal": [0, -1, 0], "height": 2264, "host": "@wall:0", "sill": 0, "width": 785}, "command": "place_openings"}
+{"args": {"at": [900, 0, 1000], "face_normal": [0, -1, 0], "fitting": {"type": "sliding_double"}, "height": 1100, "sill": 900, "width": 1200}, "command": "place_openings"}
+{"args": {"at": [3000, 0, 1500], "face_normal": [0, -1, 0], "fitting": {"type": "window"}, "height": 1200, "host": "@wall:3", "sill": 900, "width": 2000}, "command": "place_openings"}
+{"args": {"at": [3600, 0, 1000], "face_normal": [0, -1, 0], "fitting": {"hinge": "left", "swing": "out", "type": "swing_single"}, "height": 2000, "sill": 0, "width": 900}, "command": "place_openings"}
+{"args": {"at": [4550, 4550, 1000], "face_normal": [0, 1, 0], "fitting": {"hinge": "right", "swing": "out", "type": "swing_single"}, "height": 2000, "host": "@wall:1", "sill": 0, "width": 800}, "command": "place_openings"}
+{"args": {"id": "@Instance:1"}, "command": "placement_parameters"}
+{"args": {}, "command": "plumbing_info"}
+{"args": {"host": "@wall:0", "opening": 1, "point": [2300.0, 600.0]}, "command": "point_opening_fitting"}
+{"args": {}, "command": "porches"}
+{"args": {"commands": [{"args": {"ids": ["@Solid:0"]}, "command": "hide"}]}, "command": "preview"}
+{"args": {"commands": [{"args": {"color": [1, 0, 0], "ids": ["@Solid:0"]}, "command": "paint"}]}, "command": "preview"}
+{"args": {"commands": [{"args": {"inputs": {"x_bays": 2, "y_bays": 2}, "preview": false}, "command": "generate_frame"}]}, "command": "preview"}
+{"args": {"commands": [{"args": {"expected_revision": "@revision", "inputs": {"x_bays": 8, "y_bays": 4}, "preview": false}, "command": "generate_frame"}]}, "command": "preview"}
+{"args": {"commands": [{"args": {"commands": [{"args": {"ids": ["$id"], "material": "@material:0"}, "command": "assign_material"}], "where": {"attributes": {"kind": "wall"}}}, "command": "edit_each"}]}, "command": "preview"}
+{"args": {"commands": [{"args": {"center": [8300, 300, 0], "radius": "@Face:3"}, "command": "create_circle"}, {"args": {"at": "X4/Y3", "storey": 2}, "command": "add_frame_column"}, {"args": {"id": 2147483647.0, "pitch": 5}, "command": "change_roof"}, {"args": {"id": "no-such-roof_part"}, "command": "remove_roof_part"}]}, "command": "preview"}
+{"args": {"commands": [{"args": {"at": "", "count": 4, "host": "@Face:0", "opening": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "to_host": "L2"}, "command": "copy_opening"}, {"args": {"boundaries": [{"end": [9140, 12300, 0], "start": [9140, -2500, 0]}, {"end": [9140, -2500, 0], "start": [-1860, -2500, 0]}, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"], "parallel_road_confirmed": true, "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4"}, "command": "set_fire_spread_conditions"}, {"args": {}, "command": "porches"}]}, "command": "preview"}
+{"args": {}, "command": "project_outline"}
+{"args": {"systems": ["drain"]}, "command": "propose_pipe_routes"}
+{"args": {}, "command": "propose_structure_fixes"}
+{"args": {"max_per_ng": 1, "max_trials": 4}, "command": "propose_structure_fixes"}
+{"args": {"distance": -300, "face": 1, "id": "@Face:0"}, "command": "push_pull"}
+{"args": {"distance": 10, "face": {"normal": [1, 0, 0]}, "id": "@roof:0"}, "command": "push_pull"}
+{"args": {"distance": 40, "face": {"normal": [0, 1, 0]}, "id": "@wall:0"}, "command": "push_pull"}
+{"args": {"distance": 500, "face": {"normal": [1, 0, 0]}, "id": "@Solid:0"}, "command": "push_pull"}
+{"args": {"distance": 100, "face": {"normal": [0, -1, 0]}, "id": "@stair:0"}, "command": "push_pull"}
+{"args": {"distance": 500, "face": {"normal": [-1, 0, 0]}, "id": "@Shell:0"}, "command": "push_pull"}
+{"args": {"distance": 200, "face": {"normal": [1, 0, 0]}, "id": "@Shell:0", "keep_start_face": true}, "command": "push_pull"}
+{"args": {}, "command": "query_objects"}
+{"args": {"cursor": "2", "limit": 2}, "command": "query_objects"}
+{"args": {"attributes": {"kind": "wall"}}, "command": "query_objects"}
+{"args": {"fields": ["id"], "material": "レンガ"}, "command": "query_objects"}
+{"args": {"fields": ["id"], "material": "@material:0"}, "command": "query_objects"}
+{"args": {"attributes": {"kind": "wall"}, "fields": "bounds"}, "command": "query_objects"}
+{"args": {"region": {"max": [7000, 10, 10], "min": [5000, -10, 0]}}, "command": "query_objects"}
+{"args": {}, "command": "redo"}
+{"args": {"roof": "@roof:0"}, "command": "release_walls_from_roof"}
+{"args": {"walls": ["@wall:5"]}, "command": "release_walls_from_roof"}
+{"args": {}, "command": "release_walls_from_sill"}
+{"args": {"walls": ["@wall:3"]}, "command": "release_walls_from_sill"}
+{"args": {"id": "bw1"}, "command": "remove_bearing_wall"}
+{"args": {"expected_revision": "@revision", "id": "bw1", "preview": false}, "command": "remove_bearing_wall"}
+{"args": {"room": "@room:0"}, "command": "remove_earth_floor"}
+{"args": {"name": "AW-1"}, "command": "remove_fitting_type"}
+{"args": {"id": "@skylight:0"}, "command": "remove_roof_part"}
+{"args": {"id": "@downspout:0"}, "command": "remove_roof_part"}
+{"args": {"id": "@ridge_vent:0"}, "command": "remove_roof_part"}
+{"args": {"name": "片方"}, "command": "remove_saved_selection"}
+{"args": {"index": 0}, "command": "remove_section"}
+{"args": {"all": true}, "command": "remove_section"}
+{"args": {"name": "F2"}, "command": "remove_type"}
+{"args": {"id": "@room:0", "name": "食堂"}, "command": "rename"}
+{"args": {"id": "@wall:0", "name": "南の壁"}, "command": "rename"}
+{"args": {"id": "@Solid:0", "name": "Box"}, "command": "rename"}
+{"args": {"id": "@Curve:0", "name": "金物の印"}, "command": "rename"}
+{"args": {"id": "@canopy:0", "name": "玄関庇"}, "command": "rename"}
+{"args": {"id": "@Instance:0", "name": "柱"}, "command": "rename_definition"}
+{"args": {"definition": "@definition:0", "name": "通し柱"}, "command": "rename_definition"}
+{"args": {"room": "@room:1"}, "command": "restore_floor"}
+{"args": {"angle": 90, "axis_direction": [0, 1, 0], "axis_origin": [-500, 0, 0], "id": "@Face:0"}, "command": "revolve"}
+{"args": {"road_center_z_mm": -5000, "road_width_mm": 6000, "site_ground_z_mm": -3000, "slope": 1.25}, "command": "road_height_datum"}
+{"args": {"floor_area_limit_percent": 200}, "command": "road_height_table_values"}
+{"args": {}, "command": "road_zones"}
+{"args": {"id": "@roof:1"}, "command": "roof_info"}
+{"args": {}, "command": "roof_parts"}
+{"args": {"roof": "@roof:0"}, "command": "roof_parts"}
+{"args": {}, "command": "roof_types"}
+{"args": {"brief": true}, "command": "roof_types"}
+{"args": {"at": [1500, 2000]}, "command": "room_at"}
+{"args": {"at": [2000, 2000], "base": 2800}, "command": "room_at"}
+{"args": {"room": "居間"}, "command": "room_device_proposal"}
+{"args": {"room": "@room:0"}, "command": "room_device_proposal"}
+{"args": {}, "command": "room_opening_inputs"}
+{"args": {}, "command": "room_schedule"}
+{"args": {"include_csv": true}, "command": "room_schedule"}
+{"args": {"angle": 10, "axis_origin": [0, 0, 0], "ids": ["@wall:0"]}, "command": "rotate"}
+{"args": {"angle": 90, "axis_origin": [0, 0, 0], "ids": ["@wall:1"], "keep_joins": true}, "command": "rotate"}
+{"args": {"angle": 10, "axis_direction": [1, 0, 0], "axis_origin": [0, 0, 0], "ids": ["@wall:0"]}, "command": "rotate"}
+{"args": {"angle": 4, "axis_direction": [1, 0, 0], "axis_origin": [1200, 3500, 500], "ids": ["@furnishing:0"]}, "command": "rotate"}
+{"args": {"axis_origin": [0, 0, 0], "from_direction": [0, 1, 0], "ids": ["@Solid:0"], "to_direction": [1, 0, 0]}, "command": "rotate"}
+{"args": {"axis_origin": {"corner": "min", "id": "@Solid:0"}, "from_direction": {"from": {"corner": "min", "id": "@Solid:0"}, "to": {"corner": ["max", "min", "min"], "id": "@Solid:0"}}, "ids": ["@Solid:0"], "to_direction": {"from": [0, 0, 0], "to": [1, 1, 0]}}, "command": "rotate"}
+{"args": {}, "command": "sash_catalog"}
+{"args": {"common": true}, "command": "sash_catalog"}
+{"args": {"family": "thermos2h-vertical-casement-zairai"}, "command": "sash_catalog"}
+{"args": {"product": "lixil-fgh-sliding-zairai-mado-07407"}, "command": "sash_catalog"}
+{"args": {"path": "sbr_p002.sbr"}, "command": "save"}
+{"args": {"path": "copy.sbr"}, "command": "save_copy"}
+{"args": {"ids": ["@Solid:1"], "name": "片方"}, "command": "save_selection"}
+{"args": {"ids": ["@sill:0"], "name": "南の土台"}, "command": "save_selection"}
+{"args": {"ids": ["@porch:0"], "name": "porch"}, "command": "save_selection"}
+{"args": {"ids": ["@canopy:0"], "name": "canopy"}, "command": "save_selection"}
+{"args": {"ids": ["@balcony:0"], "name": "balcony"}, "command": "save_selection"}
+{"args": {"ids": ["@baywindow:0"], "name": "baywindow"}, "command": "save_selection"}
+{"args": {"ids": ["@column:0", "@column:3", "@sill:0", "@foundation_stem:0"], "name": "柱と土台"}, "command": "save_selection"}
+{"args": {}, "command": "saved_selections"}
+{"args": {"center": [0, 0, 0], "factor": 0.5, "ids": ["@Solid:0"]}, "command": "scale"}
+{"args": {"center": [0, 0, 0], "factor": 2, "ids": ["@Instance:0"]}, "command": "scale"}
+{"args": {"center": [0, 0, 0], "factors": [2, 1, 3], "ids": ["@Solid:0"]}, "command": "scale"}
+{"args": {"center": [3640, 0, 3000], "factors": [1, 2, 1], "ids": ["@balcony:0"]}, "command": "scale"}
+{"args": {}, "command": "seismic_load"}
+{"args": {"items": [{"floor_z": 5400, "h_avg": 1200, "h_max": 1400, "level": "2FL", "name": "ロフト", "outline": [[0, 0], [2730, 0], [2730, 1820], [0, 1820]]}]}, "command": "set_attic_storages"}
+{"args": {"items": [{"floor_z": 5800, "h_avg": 1100, "h_max": 1400, "level": "2FL", "name": "ロフト", "outline": [[910.0, 910.0], [4550.0, 910.0], [4550.0, 2730.0], [910.0, 2730.0]]}], "source": "断面図"}, "command": "set_attic_storages"}
+{"args": {"eighth_zero": false, "items": [{"floor_z": 5800, "h_avg": 1100, "h_max": 1400, "level": "2FL", "name": "ロフト", "outline": [[910.0, 910.0], [2730.0, 910.0], [2730.0, 2110.0], [910.0, 2110.0]]}]}, "command": "set_attic_storages"}
+{"args": {"items": [{"floor_z": 5800, "h_avg": 1100, "h_max": 1400, "level": "2FL", "name": "ロフト", "outline": [[910.0, 910.0], [4550.0, 910.0], [4550.0, 2730.0], [910.0, 2730.0]], "window_area_m2": 0.5}]}, "command": "set_attic_storages"}
+{"args": {"items": [{"floor_z": 5800, "h_avg": 1100, "h_max": 1400, "level": "2FL", "name": "ロフト", "outline": [[910.0, 910.0], [4550.0, 910.0], [4550.0, 2730.0], [910.0, 2730.0]]}], "side_parts": "whole"}, "command": "set_attic_storages"}
+{"args": {"items": [{"access": "fixed_stair", "floor_z": 5800, "h_avg": 1100, "h_max": 1400, "level": "2FL", "name": "ロフト", "outline": [[910.0, 910.0], [4550.0, 910.0], [4550.0, 2730.0], [910.0, 2730.0]], "stair_area_m2": 1.0}]}, "command": "set_attic_storages"}
+{"args": {"items": [{"access": "ladder", "floor_z": 6424.0, "h_avg": 1000, "h_max": 1300, "level": "木造架構 1 2FL", "name": "小屋裏物置", "outline": [[1820.0, 1820.0], [4550.0, 1820.0], [4550.0, 3640.0], [1820.0, 3640.0]]}], "source": "計算テストの仮の値"}, "command": "set_attic_storages"}
+{"args": {"ids": ["@device:0"], "key": "note", "value": ""}, "command": "set_attribute"}
+{"args": {"ids": ["@window:0"], "key": "kind", "value": ""}, "command": "set_attribute"}
+{"args": {"ids": ["@Solid:0"], "key": "level", "value": "1F"}, "command": "set_attribute"}
+{"args": {"ids": ["@slab:0"], "key": "type_name", "value": "F1"}, "command": "set_attribute"}
+{"args": {"ids": ["@roof:0"], "key": "type_name", "value": "下屋の屋根"}, "command": "set_attribute"}
+{"args": {"ids": ["@brace:0"], "key": "frame_key", "value": "brace/2/1/1"}, "command": "set_attribute"}
+{"args": {"ids": ["@column:0"], "key": "frame_key", "value": "column/1/1/1"}, "command": "set_attribute"}
+{"args": {"roles": {"default": {"row": "ungraded/sugi"}}}, "command": "set_beam_timber"}
+{"args": {"roles": {"rim_beam": {"row": "machine/beimatsu/E110"}}}, "command": "set_beam_timber"}
+{"args": {"roles": {"default": {"lamina": "sugi", "row": "glulam/sym/E120-F330"}}}, "command": "set_beam_timber"}
+{"args": {"roles": {"default": {"fs": 3.0, "row": "lvl/a/120E-450FHV", "source": "材の証明書（試験の例）"}}}, "command": "set_beam_timber"}
+{"args": {"roles": {"default": {"fb": 30.0, "fs": 3.0, "row": "glulam/sym/E120-F330", "source": "確認申請の材料表"}}}, "command": "set_beam_timber"}
+{"args": {"roles": {"default": {"row": "machine/sugi/E70"}, "floor_beam": {"lamina": "spruce", "row": "glulam/sym/E135-F375"}}}, "command": "set_beam_timber"}
+{"args": {"roles": {"default": {"e": 6900, "e_source": "材の規格（試験の例）", "row": "machine/sugi/E70"}, "rim_beam": {"fb": 30.0, "fs": 3.0, "source": "集成材の告示（試験の例）"}}}, "command": "set_beam_timber"}
+{"args": {"status": "inside"}, "command": "set_building_agreement"}
+{"args": {"source": "架空の地番のため照合していない（例題の前提）", "status": "outside"}, "command": "set_building_agreement"}
+{"args": {"source": {"title": "架空の地番のため照合していない"}, "status": "outside"}, "command": "set_building_agreement"}
+{"args": {"consulted": "in_progress", "name": "架空の建築協定", "status": "inside"}, "command": "set_building_agreement"}
+{"args": {"source": {"checked_on": "2026-12-25", "title": "架空の確認"}, "status": "outside"}, "command": "set_building_agreement"}
+{"args": {"consulted": "in_progress", "name": "架空の建築協定", "source": "テスト", "status": "inside"}, "command": "set_building_agreement"}
+{"args": {"spare": "2"}, "command": "set_circuits"}
+{"args": {"circuits": [{"name": "3", "remove": true}]}, "command": "set_circuits"}
+{"args": {"circuits": [{"breaker": "20A", "name": "3", "voltage": "100V"}], "main": "50A"}, "command": "set_circuits"}
+{"args": {"items": [{"key": "column/1/0/head", "mark": ""}]}, "command": "set_column_joints"}
+{"args": {"id": "@Instance:0", "origin": [500, 0, 0]}, "command": "set_component_axes"}
+{"args": {"overrides": {"normative": "user", "roles": {"entries": {"sloped_beam": {"mark_prefix": "T"}}}, "source": {"date": "2026-12-09", "name": "図面の符号", "url": "-", "version": "1"}}, "system": "timber"}, "command": "set_construction_overrides"}
+{"args": {"overrides": {"normative": "user", "presets": {"entries": {"module": {"value": 1000}}}, "roles": {"entries": {"column": {"default_section": "TIMBER-120x120"}}}, "source": {"date": "2026-11-04", "name": "Test office defaults", "url": "https://example.org/defaults", "version": "1"}}, "system": "timber"}, "command": "set_construction_overrides"}
+{"args": {"overrides": {"normative": "user", "presets": {"entries": {"module": {"value": 1000}}}, "roles": {"entries": {"column": {"default_section": "TIMBER-120x120"}}}, "sections": {"entries": {"TIMBER-120x120": {"width": 125}}}, "source": {"date": "2026-11-04", "name": "Test office defaults", "url": "https://example.org/defaults", "version": "1"}}, "system": "timber"}, "command": "set_construction_overrides"}
+{"args": {"id": "@Curve:0", "index": 1, "point": [500, 400, 0]}, "command": "set_curve_points"}
+{"args": {"id": "@Curve:0", "points": [[0, 0, 300], [500, 100, 300], [900, 0, 300], [1200, 50, 300]]}, "command": "set_curve_points"}
+{"args": {"definition": "@definition:0", "key": "op0.distance", "object": "26209237-142a-429a-82ea-bd5365f4bf45", "value": 3600}, "command": "set_definition_parameter"}
+{"args": {"items": []}, "command": "set_detail_drawings"}
+{"args": {"kanabakari": true}, "command": "set_detail_drawings"}
+{"args": {"elevation_rooms": []}, "command": "set_detail_drawings"}
+{"args": {"elevation_rooms": ["@room:1"]}, "command": "set_detail_drawings"}
+{"args": {"kanabakari_walls": ["@wall:2"]}, "command": "set_detail_drawings"}
+{"args": {}, "command": "set_district_plan"}
+{"args": {"source": "架空", "status": "outside"}, "command": "set_district_plan"}
+{"args": {"items": {"max_height": {"abs_m": 9}}, "name": "架空の地区計画", "source": {"checked_on": "2026-12-25", "title": "架空の条例", "version": "架空"}, "status": "inside"}, "command": "set_district_plan"}
+{"args": {"items": {"fence": {"open_required": true, "road_only": true, "text": "生け垣、フェンスその他これらに類する開放性のあるもの"}, "max_coverage_pct": "none", "max_far_pct": "none", "max_height": "none", "wall_position": {"neighbor_m": 0.6, "road_m": 1.0}}, "name": "架空の地区計画", "source": {"checked_on": "2026-12-09", "note": "テストのための値", "title": "架空の条例 別表"}, "status": "inside", "subarea": "B地区"}, "command": "set_district_plan"}
+{"args": {"items": {"fence": {"open_required": true, "road_only": false}, "max_coverage_pct": "none", "max_far_pct": "none", "max_height": {"abs_m": 9}, "min_site_area": {"m2": 165, "per_unit_m2": 65}, "use": {"text": "次に掲げる建築物以外のもの 1 住宅 …"}, "wall_position": {"exceptions": ["centerline_3m", "storage_2_3m_5m2", "carport_2_3m"], "neighbor_m": 1.0, "road_m": 1.0}}, "name": "日向山地区地区計画", "notification_only": [{"item": "形態又は意匠", "text": "建築物の屋根及び外壁は、刺激的な色彩又は装飾を用いないものとする。"}], "source": {"checked_on": "2026-12-07", "note": "テストのために借りた値。実在の区域ではない", "title": "横浜市地区計画の区域内における建築物等の制限に関する条例 別表", "version": "2026.10.01 内容現在"}, "status": "inside", "subarea": "A地区"}, "command": "set_district_plan"}
+{"args": {"items": {"fence": {"open_required": true, "road_only": true, "text": "生け垣、フェンスその他これらに類する開放性のあるもの"}, "max_coverage_pct": "none", "max_far_pct": "none", "max_height": "none", "min_site_area": {"m2": 150, "per_unit_m2": 75}, "use": {"text": "次に掲げる建築物以外のもの 1 住宅 2 住宅で事務所、店舗その他これらに類する用途を兼ねるもの …", "verdict": "ok"}, "wall_position": {"neighbor_m": 1.0, "road_m": 1.0}}, "name": "栄長尾台地区地区計画", "notification_only": [{"item": "形態又は意匠", "text": "建築物の屋根、外壁及び屋外広告物の色彩は、刺激的なものは用いないものとする。"}], "procedures": {"notification": "planned", "notification_month": "2027年1月"}, "source": {"checked_on": "2026-12-07", "note": "テストのために借りた値。実在の区域ではない", "title": "横浜市地区計画の区域内における建築物等の制限に関する条例 別表", "version": "2026.10.01 内容現在"}, "status": "inside", "subarea": "A地区"}, "command": "set_district_plan"}
+{"args": {"items": {"fence": {"open_required": true, "road_only": true, "text": "生け垣、フェンスその他これらに類する開放性のあるもの"}, "max_coverage_pct": "none", "max_far_pct": "none", "max_height": "none", "min_site_area": {"m2": 150, "per_unit_m2": 75}, "use": {"text": "次に掲げる建築物以外のもの 1 住宅 2 住宅で事務所、店舗その他これらに類する用途を兼ねるもの …", "verdict": "ok"}, "wall_position": {"exceptions": ["centerline_3m"], "neighbor_m": 0.6, "road_m": 1.0}}, "name": "栄長尾台地区地区計画", "notification_only": [{"item": "形態又は意匠", "text": "建築物の屋根、外壁及び屋外広告物の色彩は、刺激的なものは用いないものとする。"}], "procedures": {"notification": "planned", "notification_month": "2027年1月"}, "source": {"checked_on": "2026-12-07", "note": "テストのために借りた値。実在の区域ではない", "title": "横浜市地区計画の区域内における建築物等の制限に関する条例 別表", "version": "2026.10.01 内容現在"}, "status": "inside", "straddle": {"majority": "other", "other": "B地区"}, "subarea": "A地区"}, "command": "set_district_plan"}
+{"args": {"name": "例題の基準（架空）", "slopes": [{"max_diameter": 75, "min_slope": "1/50"}, {"max_diameter": 150, "min_slope": "1/100"}], "source": "架空（例題）"}, "command": "set_drain_basis"}
+{"args": {"level_datum": null}, "command": "set_drawing_choices"}
+{"args": {"area_rounding": null}, "command": "set_drawing_choices"}
+{"args": {"daylight_height": "top"}, "command": "set_drawing_choices"}
+{"args": {"electrical_plans": "on"}, "command": "set_drawing_choices"}
+{"args": {"roof_framing_sheets": null}, "command": "set_drawing_choices"}
+{"args": {"site_outline_dims": "overall"}, "command": "set_drawing_choices"}
+{"args": {"drawing_set_purpose": "submit"}, "command": "set_drawing_choices"}
+{"args": {"line": "insulation"}, "command": "set_drawing_pen"}
+{"args": {"line": "insulation", "width": 1.5}, "command": "set_drawing_pen"}
+{"args": {"default": true, "line": "insulation"}, "command": "set_drawing_pen"}
+{"args": {"color": "#e60012", "line": "insulation", "width": 0.7}, "command": "set_drawing_pen"}
+{"args": {"finish": "磁器質タイル 300角", "room": "@room:5", "skirting": "タイル H60"}, "command": "set_earth_floor_finish"}
+{"args": {"edges": [3], "id": "@Solid:0"}, "command": "set_edges_hidden"}
+{"args": {"supply": "単相3線式"}, "command": "set_electrical_service"}
+{"args": {"service": "架空引込み", "source": "架空（例題）", "supply": "単相3線式 100V/200V"}, "command": "set_electrical_service"}
+{"args": {"items": {"vent.type": ""}}, "command": "set_energy_house"}
+{"args": {"items": {"envelope.method": "SpecStandard"}}, "command": "set_energy_house"}
+{"args": {"items": {"light.main.kind": "HighEfficiency"}}, "command": "set_energy_house"}
+{"args": {"items": {"hw.install": "TapOnly", "hw.type": "ElectricHeater"}}, "command": "set_energy_house"}
+{"args": {"items": {"vent.frequency": "HalfPerHour", "vent.type": "WallMount2or3"}}, "command": "set_energy_house"}
+{"args": {"items": {"hw.jis_efficiency": "", "hw.pipe_saving": "", "hw.type": "ElectricHeatPump"}}, "command": "set_energy_house"}
+{"args": {"items": {"cooling.ldk.kind": "none", "heating.ldk.kind": "none", "heating.other.kind": "none", "hw.type": "none", "light.main.kind": "none", "light.non.kind": "none", "light.other.kind": "none", "pv.use": "no"}}, "command": "set_energy_house"}
+{"args": {"region": 6, "route": "spec", "source": "架空"}, "command": "set_energy_route"}
+{"args": {"items": [{"adjacent": "", "id": "@wall:1"}]}, "command": "set_envelope_inputs"}
+{"args": {"items": [{"id": "@slab:0", "method": "rigid"}]}, "command": "set_envelope_inputs"}
+{"args": {"items": [{"earth_floor": "no", "id": "@room:0"}]}, "command": "set_envelope_inputs"}
+{"args": {"items": [{"foundation": "earth", "id": "@foundation_stem:0"}]}, "command": "set_envelope_inputs"}
+{"args": {"items": [{"frame": "wood_resin", "id": "@wall:0", "index": 1}, {"frame": "wood_resin", "id": "@wall:0", "index": 2}]}, "command": "set_envelope_inputs"}
+{"args": {"items": [{"kind": "hot_water", "name": "エコキュート"}]}, "command": "set_equipment"}
+{"args": {"items": [{"count": 1, "kind": "lighting", "name": "LED 照明"}]}, "command": "set_equipment"}
+{"args": {"items": [{"kind": "water_saving", "location": "台所・洗面", "name": "節湯水栓"}]}, "command": "set_equipment"}
+{"args": {"items": [{"count": 1, "kind": "ventilation", "name": "ダクト式第三種換気設備", "source": "確認用"}]}, "command": "set_equipment"}
+{"args": {"items": [{"count": 2, "kind": "heating_cooling", "model": "AC-28xxx", "name": "ルームエアコン", "source": "架空のカタログ", "value": "エネルギー消費効率区分（い）"}, {"kind": "ventilation", "name": "壁付式第三種換気設備", "value": "比消費電力 0.3"}]}, "command": "set_equipment"}
+{"args": {"items": [{"control": "リモコン（温度・時間）", "kind": "heating_cooling", "location": "LDK 壁付け", "name": "ルームエアコン", "value": "区分（い）"}, {"control": "24時間連続運転", "kind": "ventilation", "location": "浴室 天井", "name": "第三種換気", "value": "比消費電力 0.1"}, {"control": "リモコン", "kind": "hot_water", "location": "屋外 北側", "name": "ヒートポンプ給湯機", "value": "JIS効率 3.8"}, {"control": "壁スイッチ", "kind": "lighting", "location": "各室 天井", "name": "LED", "value": "全て LED"}]}, "command": "set_equipment"}
+{"args": {"items": [{"control": "リモコン", "count": 5, "kind": "heating_cooling", "location": "LDK・和室・2階の各居室 壁付け", "name": "ルームエアコン", "source": "架空の例題（家 D）の前提", "value": "エネルギー消費効率区分（い）"}, {"control": "24時間連続運転", "count": 4, "kind": "ventilation", "location": "トイレ1・洗面脱衣室・トイレ2・浴室", "model": "（架空）KF-100", "name": "壁付け換気扇（24時間換気）", "source": "架空の例題（家 D）の前提", "value": "比消費電力 0.2 W/(m3/h)"}, {"control": "リモコン", "count": 1, "kind": "hot_water", "location": "屋外 北側", "name": "電気ヒートポンプ給湯機", "source": "架空の例題（家 D）の前提", "value": "年間給湯保温効率（JIS）3.3"}, {"control": "スイッチ", "count": 14, "kind": "lighting", "location": "各室", "name": "LED 照明", "source": "架空の例題（家 D）の前提", "value": "全室 LED"}]}, "command": "set_equipment"}
+{"args": {"none": ["gate"], "source": "架空"}, "command": "set_exterior_works"}
+{"args": {"works": [{"kind": "paving", "points": [[-3000, -6000], [13000, -6000], [13000, 9000], [-3000, 9000]]}, {"kind": "approach", "points": [[2000, -5600], [3200, -5600], [3200, -200], [2000, -200]]}]}, "command": "set_exterior_works"}
+{"args": {"none": ["gate", "gate_post"], "source": "架空（家C）", "works": [{"finish": "300角タイル", "kind": "approach", "name": "アプローチ", "points": [[3700, -2000], [5400, -2000], [5400, -1300], [3700, -1300]]}, {"finish": "アオダモ", "height_mm": 3500, "kind": "tree", "points": [[9900, 5000]], "spread_mm": 1500}]}, "command": "set_exterior_works"}
+{"args": {"heights": [{"at": [-300, -13500], "height_mm": -80, "name": "道路境界"}, {"at": [1800, -2200], "height_mm": 0, "name": "庭"}], "none": ["gate", "gate_post", "parking"], "source": "架空（家B）", "works": [{"finish": "洗い出しコンクリート", "kind": "approach", "name": "アプローチ", "points": [[-900, -13500], [700, -13500], [700, -3600], [-100, -2500], [-100, 4500], [-900, 4500]], "thickness_mm": 100}, {"finish": "アオダモ", "height_mm": 3000, "kind": "tree", "points": [[2800, -2300]], "spread_mm": 1500}]}, "command": "set_exterior_works"}
+{"args": {"none": ["gate", "gate_post"], "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図（位置は目視）", "works": [{"cars": 1, "finish": "コンクリート直押え（例題の作り）", "kind": "parking", "name": "駐車場スペース", "note": "道路と同じ高さ（±0）", "points": [[-1860, 7280], [2275, 7280], [2275, 12362], [-1860, 12400]], "status": "new", "thickness_mm": 120}, {"finish": "300角磁器タイル（例題の作り）", "kind": "approach", "name": "玄関の段", "note": "道路 ±0 から建物の周り +400 へ上がる。段の数・寸法は未入力", "points": [[2275, 10920], [4550, 10920], [4550, 12342], [2275, 12362]], "status": "new"}]}, "command": "set_exterior_works"}
+{"args": {"heights": [{"at": [4550, -4900], "height_mm": -1190}, {"at": [10700, -4900], "height_mm": -1200}, {"at": [4550, 8000], "height_mm": 0}, {"at": [-1500, -4800], "existing": true, "height_mm": -1190}, {"at": [11800, 9300], "existing": true, "height_mm": 0}], "source": "架空の例題（家 D）の前提", "works": [{"cars": 1, "fall": [[10700, 0], [10700, -5000]], "finish": "コンクリート金ごて", "kind": "parking", "points": [[9500, -5000], [12000, -5000], [12000, 0], [9500, 0]], "slope": "2%"}, {"finish": "洗い出し", "kind": "approach", "points": [[3900, -5000], [5200, -5000], [5200, -3500], [3900, -3500]]}]}, "command": "set_exterior_works"}
+{"args": {"heights": [{"at": [7300, -5740], "height_mm": -50, "name": "道路境界"}, {"at": [3000, -3000], "height_mm": 0, "name": "庭"}], "none": ["gate", "gate_post"], "source": "架空（houses3 の家A）", "works": [{"cars": 1, "fall": [[11600, -500], [11600, -5400]], "finish": "土間コンクリート", "kind": "parking", "name": "駐車", "points": [[10300, -5540], [13000, -5360], [13000, -500], [10300, -500]], "slope": "2%"}, {"finish": "300角タイル", "kind": "approach", "name": "アプローチ", "points": [[6600, -5790], [8000, -5690], [8000, -1700], [6600, -1700]]}, {"finish": "ソヨゴ", "height_mm": 3000, "kind": "tree", "points": [[1000, -4000], [5000, -4000]], "spread_mm": 1500}]}, "command": "set_exterior_works"}
+{"args": {"ids": ["@wall:5"], "kind": "shaft", "mark": "FC-1", "requirement": "no_openings", "source": "区画設計図・令第112条"}, "command": "set_fire_compartment_boundary"}
+{"args": {"host": "@wall:5", "kind": "fire", "opening_id": "opening-d8c67749-d830-422b-ba76-60fea5e325ad", "reference": "検証用製品仕様 A-10"}, "command": "set_fire_compartment_equipment"}
+{"args": {"source": "仕様書", "wall": "w_ro2"}, "command": "set_fire_envelope"}
+{"args": {"building": "b_107", "source": "仕様書"}, "command": "set_fire_envelope"}
+{"args": {"building": "b_107", "source": "仕様書", "wall": "w_fr"}, "command": "set_fire_envelope"}
+{"args": {"source": "認定書", "wall": "w_cert_fire", "wall_cert": "PC030BE-0001"}, "command": "set_fire_envelope"}
+{"args": {"eave": "e_shielded", "roof": "r_noncomb", "source": "仕様書", "wall": "w_ho_siding"}, "command": "set_fire_envelope"}
+{"args": {"building": "b_107_2", "eave": "e_qfr", "roof": "r_qfr", "source": "仕様書", "wall": "w_fr"}, "command": "set_fire_envelope"}
+{"args": {"building": "b_107_2", "eave": "e_qfr", "roof": "r_qfr", "source": "仕様書", "wall": "w_cert_fire", "wall_cert": "PC030BE-0000"}, "command": "set_fire_envelope"}
+{"args": {"boundaries": [], "parallel_road_confirmed": true, "source": "調査票"}, "command": "set_fire_spread_conditions"}
+{"args": {"boundaries": [{"end": [12000, 14000], "start": [12000, 0]}], "source": "架空"}, "command": "set_fire_spread_conditions"}
+{"args": {"boundaries": [{"end": [-3000.0, 12000.0, 0.0], "start": [11000.0, 12000.0, 0.0]}], "parallel_road_confirmed": true, "source": "調査票"}, "command": "set_fire_spread_conditions"}
+{"args": {"hot": "yes", "id": "@fixture:0"}, "command": "set_fixture_plumbing"}
+{"args": {"drain_to": "basin:3", "id": "@fixture:0"}, "command": "set_fixture_plumbing"}
+{"args": {"id": "@fixture:0", "tap": {"side_mm": 50}}, "command": "set_fixture_plumbing"}
+{"args": {"id": "@fixture:0", "position_source": "", "tap": null}, "command": "set_fixture_plumbing"}
+{"args": {"drain": {"back_mm": 200, "side_mm": 0}, "id": "@fixture:1"}, "command": "set_fixture_plumbing"}
+{"args": {"id": "@fixture:0", "position_source": "製品図", "tap": {"height_mm": 1200}}, "command": "set_fixture_plumbing"}
+{"args": {"drain": {"back_mm": 150, "side_mm": 0}, "id": "@fixture:0", "tap": {"back_mm": 0, "side_mm": 100}}, "command": "set_fixture_plumbing"}
+{"args": {"ids": ["@floor_post:0"], "product": "架空の鋼製束 N"}, "command": "set_floor_post_product"}
+{"args": {"products": [{"adjust_max_mm": 450, "adjust_min_mm": 300, "load_kn": 12.0, "name": "束A", "source": "カタログ"}]}, "command": "set_floor_post_products"}
+{"args": {"products": [{"adjust_max_mm": 700, "adjust_min_mm": 200, "name": "鋼製束 A", "source": "計算テストの仮の資料"}], "use": "鋼製束 A"}, "command": "set_floor_post_products"}
+{"args": {"products": [{"adjust_max_mm": 700, "adjust_min_mm": 200, "load_kn": 9.0, "name": "鋼製束（架空）", "source": "架空（家C）"}], "use": "鋼製束（架空）"}, "command": "set_floor_post_products"}
+{"args": {"host": null, "ids": ["@Solid:1"]}, "command": "set_follow"}
+{"args": {"host": "@wall:0", "ids": ["@Solid:0"]}, "command": "set_follow"}
+{"args": {"host": "@Solid:0", "ids": ["@Solid:1"]}, "command": "set_follow"}
+{"args": {"host": "@column:0", "ids": ["@Solid:0"]}, "command": "set_follow"}
+{"args": {"host": "@ceiling:0", "ids": ["@Solid:0"]}, "command": "set_follow"}
+{"args": {"allowable_kn_m2": 30, "source": "テスト用の仮の資料（架空の数値）"}, "command": "set_foundation_ground"}
+{"args": {"improvement": "柱状改良", "source": "テスト用の仮の資料（架空の数値）"}, "command": "set_foundation_ground"}
+{"args": {"allowable_kn_m2": 50, "improvement": "柱状改良", "source": "テスト用の仮の資料（架空の数値）"}, "command": "set_foundation_ground"}
+{"args": {"settlement_review": {"source": "テスト用の仮の資料（架空の数値）", "text": "沈下量を計算"}, "source": "テスト用の仮の資料（架空の数値）"}, "command": "set_foundation_ground"}
+{"args": {"improvement_detail": {"design": "改良設計書 No.1（テスト）", "type": "column"}, "source": "テスト用の仮の報告書", "survey_method": "スクリューウエイト貫入試験"}, "command": "set_foundation_ground"}
+{"args": {"improvement_detail": {"design": "改良設計書 No.1（テスト）", "diameter_mm": 600, "length_mm": 3000, "type": "column"}, "source": "テスト用の仮の報告書", "survey_method": "スクリューウエイト貫入試験"}, "command": "set_foundation_ground"}
+{"args": {"source": "テスト用の仮の報告書", "survey_method": "スクリューウエイト貫入試験", "sws": {"base_depth_mm": 500, "text": "深さ(m)\tWsw(kN)\t半回転数Na\n0.25\t1.00\t10\n0.50\t1.00\t10\n0.75\t1.00\t10\n1.00\t1.00\t10\n1.25\t1.00\t10\n1.50\t1.00\t10\n1.75\t1.00\t10\n2.00\t1.00\t10\n2.25\t1.00\t10\n2.50\t1.00\t10\n2.75\t1.00\t10\n3.00\t1.00\t10\n"}}, "command": "set_foundation_ground"}
+{"args": {"foundation": "@foundation_plan:0", "remove": [1]}, "command": "set_foundation_piles"}
+{"args": {"foundation": "@foundation_plan:0", "spec": {"pipe_t": 6.0}}, "command": "set_foundation_piles"}
+{"args": {"foundation": "@foundation_plan:0", "preview": true, "remove": [1]}, "command": "set_foundation_piles"}
+{"args": {"add": [[1820.0, 910.0]], "foundation": "@foundation_plan:0", "preview": true}, "command": "set_foundation_piles"}
+{"args": {"add": [[0.0, 0.0], [0.0, 2730.0], [3640.0, 0.0], [3640.0, 2730.0]], "foundation": "@foundation_plan:0"}, "command": "set_foundation_piles"}
+{"args": {"add": [{"at": [910.0, 1820.0], "length": 5000}], "foundation": "@foundation_plan:0", "move": [{"n": "P2", "to": [1820.0, 1365.0]}], "remove": [6]}, "command": "set_foundation_piles"}
+{"args": {"foundation": "@foundation_plan:0", "spec": {"approval": "certified", "count_spec": 6, "install": "rotary", "kind": "steel_pipe", "length": 4000, "method": "試験の工法", "pipe_d": 114.3, "pipe_t": 4.5, "source": "テストの杭の図", "wing_d": 300, "wing_t": 9}}, "command": "set_foundation_piles"}
+{"args": {"ids": ["@sill:0"], "spec": "koshikake_kama_kasugai"}, "command": "set_frame_joints"}
+{"args": {"ids": ["@joint:4"], "spec": "koshikake_kama_kasugai"}, "command": "set_frame_joints"}
+{"args": {"ids": ["@floor_beam:0"], "product": "短冊金物 S", "source": "カタログ", "spec": "hardware_product"}, "command": "set_frame_joints"}
+{"args": {"ids": ["@brace:0"], "product": "筋かい交差金物 X", "source": "カタログ", "spec": "cross_brace_hardware"}, "command": "set_frame_joints"}
+{"args": {"input": {"members": {}, "roles": {"eave_beam": {"spec": "koshikake_kama_bolt"}, "floor_beam": {"spec": "koshikake_kama_bolt"}, "floor_girder": {"spec": "koshikake_kama_bolt"}, "joist": {"spec": "butt_nailed_on_support"}, "purlin": {"spec": "koshikake_kama_bolt"}, "ridge": {"spec": "koshikake_kama_bolt"}, "rim_beam": {"spec": "koshikake_kama_bolt"}, "roof_beam": {"spec": "koshikake_kama_bolt"}}}}, "command": "set_frame_joints"}
+{"args": {"input": {"roles": {"eave_beam": {"spec": "koshikake_kama_bolt"}, "floor_beam": {"spec": "koshikake_kama_bolt"}, "floor_girder": {"spec": "koshikake_kama_bolt"}, "lintel": {"spec": "koshikake_kama_bolt"}, "purlin": {"spec": "koshikake_kama_bolt"}, "ridge": {"spec": "koshikake_kama_bolt"}, "rim_beam": {"spec": "koshikake_kama_bolt"}, "roof_beam": {"spec": "koshikake_kama_bolt"}, "sill": {"spec": "koshikake_kama_bolt"}, "window_sill": {"spec": "koshikake_kama_bolt"}}}}, "command": "set_frame_joints"}
+{"args": {"members": ["@eave_beam:0"], "section": "TIMBER-105x180"}, "command": "set_frame_member_sections"}
+{"args": {"members": ["@purlin:3", "@purlin:4"], "preview": true, "section": "TIMBER-105x135"}, "command": "set_frame_member_sections"}
+{"args": {"expected_revision": "@revision", "members": ["@eave_beam:0"], "preview": false, "section": null}, "command": "set_frame_member_sections"}
+{"args": {"expected_revision": "@revision", "members": ["@sloped_beam:0"], "preview": false, "section": "TIMBER-105x300"}, "command": "set_frame_member_sections"}
+{"args": {"expected_revision": "@revision", "members": ["@purlin:3", "@purlin:4"], "preview": false, "section": "TIMBER-105x135"}, "command": "set_frame_member_sections"}
+{"args": {"expected_revision": "@revision", "members": ["@floor_beam:0", "@floor_beam:1", "@floor_beam:2", "@floor_beam:3", "@floor_beam:4", "@rim_beam:0", "@rim_beam:1", "@rim_beam:2", "@rim_beam:3"], "preview": false, "section": "TIMBER-105x300"}, "command": "set_frame_member_sections"}
+{"args": {"grid": "@Group:0", "x": [{"id": "a1", "position": 0}, {"id": "a2", "spacing": 7200}, {"name": "X3", "spacing": 3600}]}, "command": "set_grid"}
+{"args": {"grid": "@Group:0", "x": [{"name": "X1", "position": 0}, {"name": "X2", "position": 1000}, {"name": "X3", "position": 2000}]}, "command": "set_grid"}
+{"args": {"grid": "@Group:0", "x": [{"id": "a1", "name": "X1", "position": 0.0}, {"id": "a2", "name": "X2", "position": 4550.0}], "y": [{"id": "a3", "name": "Y1", "position": 0.0}, {"id": "a4", "name": "Y2", "position": 3640.0}]}, "command": "set_grid"}
+{"args": {"grid": "@Group:0", "x": [{"name": "1", "position": 0}, {"name": "1a", "position": 910}, {"name": "2", "position": 1820}, {"name": "2b", "position": 2490}, {"name": "3", "position": 2730}, {"name": "5", "position": 3880}, {"name": "5a", "position": 4790}, {"name": "6", "position": 5700}], "y": [{"name": "A", "position": 0}, {"name": "Aa", "position": 910}, {"name": "Ab", "position": 1820}, {"name": "Ac", "position": 2730}, {"name": "B", "position": 3185}, {"name": "C", "position": 3640}, {"name": "D", "position": 4095}, {"name": "E", "position": 4550}, {"name": "F", "position": 5460}, {"name": "G", "position": 6370}, {"name": "H", "position": 7280}, {"name": "I", "position": 8645}]}, "command": "set_grid"}
+{"args": {"rebar": null}, "command": "set_ground_stress"}
+{"args": {"rebar": {"grade": "溶接金網", "source": "テスト用の仮の資料（架空の数値）"}}, "command": "set_ground_stress"}
+{"args": {"loads": {"building_long_kn": 60, "source": "テスト用の仮の資料（架空の数値）"}}, "command": "set_ground_stress"}
+{"args": {"concrete": {"fc_cap_n_mm2": 21, "fc_n_mm2": 24, "source": "テスト用の仮の資料（架空の数値）"}}, "command": "set_ground_stress"}
+{"args": {"loads": {"building_long_kn": 260, "concrete_unit_kn_m3": 24, "source": "テスト用の仮の資料（架空の数値）"}}, "command": "set_ground_stress"}
+{"args": {"concrete": {"fc_n_mm2": 21, "source": "テスト用の仮の資料（架空の数値）"}, "rebar": {"grade": "SD345", "source": "テスト用の仮の資料（架空の数値）"}}, "command": "set_ground_stress"}
+{"args": {"ground": {"soil_test": {"b_m": 2.0, "df_m": 0.5, "gamma2_kn_m3": 18, "l_m": 10.0, "phi_deg": 20.0, "shape": "other", "source": "テスト用の仮の資料（架空の数値）", "theta_long_deg": 0, "theta_short_deg": 0.0}}}, "command": "set_ground_stress"}
+{"args": {"clear": true}, "command": "set_ground_zones"}
+{"args": {"zones": [{"name": "南", "spans": [["P4+3000", "P2+3000"]]}, {"name": "北", "spans": [[[11000, 4000], [1000, 4000]]]}]}, "command": "set_ground_zones"}
+{"args": {"clear": true}, "command": "set_height_study"}
+{"args": {"ground_z": 0, "road": {"distance_m": 20, "edge_z": 5000, "slope": 1.25, "width_m": 4}}, "command": "set_height_study"}
+{"args": {"ground_z": 0, "road": {"distance_m": 20, "edge_z": 7500.0, "slope": 1.25, "width_m": 6}, "roads": [{"road": 2, "road_z": 0}]}, "command": "set_height_study"}
+{"args": {"ground_z": 0, "park_134": true, "road": {"distance_m": 20, "edge_z": 7500.0, "slope": 1.25, "width_m": 6}, "roads": [{"park_m": 10, "road": 2, "road_z": 0}]}, "command": "set_height_study"}
+{"args": {"boundaries": [[[-1860, -2500, 0], [9140, -2500, 0]], [[9140, -2500, 0], [9140, 12350, 0]], [[-1860, 12350, 0], [-1860, -2500, 0]]], "ground_z": 0, "north_rise_m": 5, "single_north_road": true}, "command": "set_height_study"}
+{"args": {"boundaries": [[[6350, -850, 0], [6350, 9873, 0]], [[-3440, 9873, 0], [-3440, -850, 0]]], "ground_z": 0, "road": {"distance_m": 20, "edge_z": 6250.0, "setback_m": 0.45, "slope": 1.25, "width_m": 5}, "roads": [{"road": 2, "road_z": 0, "setback_m": 0.825}]}, "command": "set_height_study"}
+{"args": {"boundaries": [[[9140, -2500, 0], [9140, 12300, 0]], [[-1860, -2500, 0], [9140, -2500, 0]], [[-1860, 12400, 0], [-1860, -2500, 0]]], "district": true, "ground_z": 0, "north_rise_m": 5, "road": {"distance_m": 20, "edge_z": 4600.0, "setback_m": 0.603, "slope": 1.25, "width_m": 4}, "single_north_road": true}, "command": "set_height_study"}
+{"args": {"equipment": "other", "ids": ["@stair:0"]}, "command": "set_home_fire_alarm_exemption"}
+{"args": {"equipment": "sprinkler", "ids": ["@stair:0", "@room:0"], "source": "スプリンクラー設備図 S-01"}, "command": "set_home_fire_alarm_exemption"}
+{"args": {"exposure": "other", "ids": ["@slab:0"]}, "command": "set_insulation"}
+{"args": {"ids": ["@roof:0"], "material": "", "source": "", "thickness_mm": 0}, "command": "set_insulation"}
+{"args": {"ids": ["@roof:0"], "material": "グラスウール", "placement": "fill", "source": "架空", "thickness_mm": 90}, "command": "set_insulation"}
+{"args": {"ids": ["@slab:0"], "material": "押出法ポリスチレンフォーム", "resistance": 1.8, "source": "架空のカタログ", "thickness_mm": 50}, "command": "set_insulation"}
+{"args": {"conductivity": 0.038, "ids": ["@ceiling:1"], "material": "グラスウール", "placement": "fill", "source": "架空の値", "thickness_mm": 155.0}, "command": "set_insulation"}
+{"args": {"conductivity": 0.03, "ids": ["@foundation_stem:0"], "material": "TEST", "placement": "inside", "source": "test", "thickness_mm": 50}, "command": "set_insulation"}
+{"args": {"conductivity": 0.028, "exposure": "other", "ids": ["@slab:1"], "material": "押出法ポリスチレンフォーム 3種bA", "placement": "fill", "source": "架空（家B）", "thickness_mm": 65}, "command": "set_insulation"}
+{"args": {"items": [{"class": "third", "name": "クロス"}]}, "command": "set_interior_materials"}
+{"args": {"items": [{"class": "third", "name": "合板A", "source": "架空"}]}, "command": "set_interior_materials"}
+{"args": {"items": [{"class": "exempt", "mark": "F☆☆☆☆", "name": "木製建具", "source": "確認用"}]}, "command": "set_interior_materials"}
+{"args": {"items": [{"fire": "quasi_noncombustible", "name": "せっこうボード 12.5 クロス"}, {"class": "exempt", "fire": "none", "name": "杉板 t12"}]}, "command": "set_interior_materials"}
+{"args": {"marks": ["AW1"], "material": "", "screen": ""}, "command": "set_joinery_spec"}
+{"args": {"hardware": "レバーハンドル", "marks": ["WD1"], "material": "木製フラッシュ"}, "command": "set_joinery_spec"}
+{"args": {"host": "@wall:3", "material": "木製", "openings": ["opening-40a9704b-4b56-48d0-9e3a-e00257532380"]}, "command": "set_joinery_spec"}
+{"args": {"items": [{"mark": "(い)", "product": "架空の金物", "source": "架空"}]}, "command": "set_joint_products"}
+{"args": {"all": true, "auto": true}, "command": "set_label_position"}
+{"args": {"key": "2FL 平面図|view||0,0", "order": 1}, "command": "set_label_position"}
+{"args": {"by": [-5.0, 3.0], "key": "1FL 平面図|note|N|n1"}, "command": "set_label_position"}
+{"args": {"key": "1FL 平面図|view||0,0", "offset": [-15.0, 10.0]}, "command": "set_label_position"}
+{"args": {"angle": null, "key": "1FL 平面図|room|物入1|455,5915", "side": "right"}, "command": "set_label_position"}
+{"args": {"keys": ["1FL 平面図|text|(34.78 m²)|6650,2990", "1FL 平面図|note|N|n1"]}, "command": "set_label_position"}
+{"args": {"key": "1FL 平面図|note|室名だけを書いた室（面積は室の表、天井高は仕上げ表）：物入1・物入2・物入3・物入4|n1", "text": null}, "command": "set_label_position"}
+{"args": {"basement": "no", "level": "B1FL"}, "command": "set_level_basement"}
+{"args": {"ground_zone": "北", "level": "B1FL"}, "command": "set_level_basement"}
+{"args": {"basement": "no", "ground_zone": "北", "level": "B1FL"}, "command": "set_level_basement"}
+{"args": {"levels": null}, "command": "set_levels"}
+{"args": {"levels": [{"elevation": 0, "name": "1FL"}]}, "command": "set_levels"}
+{"args": {"levels": [{"elevation": 0.0, "id": "L1", "name": "1FL"}]}, "command": "set_levels"}
+{"args": {"levels": [{"elevation": 0.0, "id": "@level:0", "name": "木造架構 1 GL"}, {"elevation": 400.0, "id": "@level:1", "name": "木造架構 1 基礎天端"}, {"elevation": 540.0, "id": "@level:2", "name": "木造架構 1 土台天端"}, {"elevation": 624.0, "id": "@level:3", "name": "木造架構 1 1FL"}, {"elevation": 3524.0, "id": "@level:4", "name": "3FL"}, {"elevation": 6224.0, "id": "@level:5", "name": "木造架構 1 桁天端"}]}, "command": "set_levels"}
+{"args": {"lights": ["@device:0"], "switches": ["@device:1"]}, "command": "set_light_switches"}
+{"args": {"items": [{"lights": ["@device:0"], "switches": ["@device:2"]}, {"lights": ["@device:1"], "switches": ["@device:2", "@device:3"]}]}, "command": "set_light_switches"}
+{"args": {"parts": {"floor": {"row": "floor_board"}}}, "command": "set_load_inputs"}
+{"args": {"parts": {"roof:": {"n_m2": 350, "source": "製品の資料"}}}, "command": "set_load_inputs"}
+{"args": {"parts": {"ceiling": {"row": "ceiling_board"}, "roof:slate": {"n_m2": 250, "source": "製品のカタログ（例）"}}}, "command": "set_load_inputs"}
+{"args": {"parts": {"floor_upper": {"row": "floor_board"}, "wall_in:exterior_lath_mortar": {"n_m2": 100, "source": "計算テストの仮の値"}}}, "command": "set_load_inputs"}
+{"args": {"parts": {"ceiling": {"row": "ceiling_board"}, "wall_in:interior_board": {"n_m2": 100, "source": "試験の例"}, "wall_out:interior_board": {"n_m2": 100, "source": "試験の例"}}}, "command": "set_load_inputs"}
+{"args": {"parts": {"ceiling": {"row": "ceiling_board"}, "floor_beam_upper": {"row": "floor_beam_8m"}, "wall_in:exterior_siding": {"n_m2": 100.0, "source": "計算テストの仮の値"}, "wall_in:interior_board": {"n_m2": 100.0, "source": "計算テストの仮の値"}, "wall_out:exterior_siding": {"n_m2": 100.0, "source": "計算テストの仮の値"}, "wall_out:interior_board": {"n_m2": 100.0, "source": "計算テストの仮の値"}}}, "command": "set_load_inputs"}
+{"args": {"parts": {"ceiling": {"n_m2": 100, "source": "架空（家C）"}, "floor": {"row": "floor_board"}, "floor_upper": {"row": "floor_board"}, "wall_in:exterior_siding": {"n_m2": 150, "source": "架空（家C）"}, "wall_in:interior_board": {"n_m2": 100, "source": "架空（家C）"}, "wall_out:exterior_siding": {"n_m2": 200, "source": "架空（家C）"}, "wall_out:interior_board": {"n_m2": 100, "source": "架空（家C）"}}}, "command": "set_load_inputs"}
+{"args": {"ids": ["@Face:0"], "locked": true}, "command": "set_locked"}
+{"args": {"ids": ["@roof:0"], "locked": true}, "command": "set_locked"}
+{"args": {"ids": ["@wall:3"], "locked": true}, "command": "set_locked"}
+{"args": {"ids": ["@Solid:0"], "locked": true}, "command": "set_locked"}
+{"args": {"wet": null}, "command": "set_member_check"}
+{"args": {"forces": null, "snow": null}, "command": "set_member_check"}
+{"args": {"snow": {"depth_cm": 120, "source": "計算テストの仮の値"}}, "command": "set_member_check"}
+{"args": {"snow": {"depth_cm": 30, "no_guards": true, "region": "general", "source": "細則の例"}}, "command": "set_member_check"}
+{"args": {"forces": {"role:column@1": {"gp": {"m_knm": 0.0, "n_kn": 12.0, "q_kn": 0.0}, "source": "例"}}, "snow": {"region": "general"}}, "command": "set_member_check"}
+{"args": {"column_timber": {"row": "ungraded/sugi"}, "forces": {"role:column": {"gp": {"m_knm": 0.0, "n_kn": 12.0, "q_kn": 0.0}, "s": {"m_knm": 0.0, "n_kn": 0.0, "q_kn": 0.0}, "source": "人の入力"}}, "snow": {"region": "general"}}, "command": "set_member_check"}
+{"args": {"column_timber": {"row": "ungraded/sugi"}, "forces": {"role:column": {"gp": {"m_knm": 0.0, "n_kn": 10.0, "q_kn": 0.0}, "k": {"m_knm": 0.0, "n_kn": 0.0, "q_kn": 0.0}, "s": {"m_knm": 0.0, "n_kn": 0.0, "q_kn": 0.0}, "source": "手計算の例", "w": {"m_knm": 1.2, "n_kn": 0.0, "q_kn": 1.8}}}, "snow": {"region": "general"}}, "command": "set_member_check"}
+{"args": {"factor": 0.0, "host": "@wall:0"}, "command": "set_opening_daylight"}
+{"args": {"glass_m2": -1, "host": "@wall:0"}, "command": "set_opening_daylight"}
+{"args": {"host": "@wall:3", "ventilation_m2": -1}, "command": "set_opening_daylight"}
+{"args": {"factor": 3.0, "host": "@wall:1", "ventilation_m2": 1.0}, "command": "set_opening_daylight"}
+{"args": {"host": "@wall:0", "openings": [1], "ventilation_m2": 0.4}, "command": "set_opening_daylight"}
+{"args": {"basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限", "factor": 3.0, "host": "@wall:23", "openings": [1]}, "command": "set_opening_daylight"}
+{"args": {"basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.1/3.76−1.4（換気 1.1×0.7×1/2）", "factor": 0.35, "host": "@wall:0", "openings": [1], "ventilation_m2": 0.385}, "command": "set_opening_daylight"}
+{"args": {"host": "@wall:0", "spec": ""}, "command": "set_opening_fire_equipment"}
+{"args": {"host": "@wall:0", "source": "架空", "spec": "アルミサッシ＋網入りガラス（架空の長い仕様の名前）"}, "command": "set_opening_fire_equipment"}
+{"args": {"certification": "EB-0001", "host": "@wall:0", "source": "認定書", "spec": "防火設備"}, "command": "set_opening_fire_equipment"}
+{"args": {"host": "@wall:1", "openings": ["opening-7909a4b2-ca98-4de3-9b89-a7cad0d89e2c"], "source": "架空の資料", "spec": "防火設備"}, "command": "set_opening_fire_equipment"}
+{"args": {"fitting": {"type": "none"}, "host": "@wall:1"}, "command": "set_opening_fittings"}
+{"args": {"fitting": {"type": "none"}, "host": "@Solid:0", "openings": [2]}, "command": "set_opening_fittings"}
+{"args": {"fitting": {"sash": 50, "type": "sliding_double"}, "host": "@wall:0"}, "command": "set_opening_fittings"}
+{"args": {"fitting": {"slide": "right", "type": "sliding_single"}, "host": "@wall:0"}, "command": "set_opening_fittings"}
+{"args": {"fitting": {"hinge": "left", "swing": "out", "type_name": "SD"}, "host": "@wall:1"}, "command": "set_opening_fittings"}
+{"args": {"fitting": {"hinge": "left", "swing": "in", "type": "swing_single"}, "host": "@wall:1"}, "command": "set_opening_fittings"}
+{"args": {"fitting": {"hinge": "left", "swing": "in", "type": "swing_single"}, "host": "@Solid:0", "openings": [1]}, "command": "set_opening_fittings"}
+{"args": {"host": "@wall:0"}, "command": "set_opening_mark"}
+{"args": {"host": "@wall:4", "mark": "D9"}, "command": "set_opening_mark"}
+{"args": {"host": "@wall:0", "product": "P-2"}, "command": "set_opening_mark"}
+{"args": {"host": "@wall:8", "mark": "WT1", "openings": [2]}, "command": "set_opening_mark"}
+{"args": {"host": "@wall:1", "mark": "SD-1", "product": "P-900"}, "command": "set_opening_mark"}
+{"args": {"host": "@wall:3", "openings": [1], "product": "TEST-16511"}, "command": "set_opening_mark"}
+{"args": {"host": "@wall:4", "mark": "WT1", "openings": [1], "product": ""}, "command": "set_opening_mark"}
+{"args": {"host": "@wall:17", "no_fitting": true}, "command": "set_opening_no_fitting"}
+{"args": {"host": "@wall:0", "no_fitting": true, "openings": [1]}, "command": "set_opening_no_fitting"}
+{"args": {"host": "@wall:1", "source": "架空のカタログ", "u_value": 2.9}, "command": "set_opening_performance"}
+{"args": {"host": "@wall:0", "solar_gain": 0.4, "source": "架空の値", "u_value": 2.33}, "command": "set_opening_performance"}
+{"args": {"glass": "Low-E 複層", "host": "@wall:0", "source": "架空のカタログ", "u_value": 2.33}, "command": "set_opening_performance"}
+{"args": {"host": "@wall:0", "openings": [1], "solar_gain": 0.4, "source": "架空の値", "u_value": 2.33}, "command": "set_opening_performance"}
+{"args": {"glass_solar_gain": 0.7, "host": "@wall:0", "solar_gain": 0.7, "source": "架空のカタログ", "u_value": 2.33}, "command": "set_opening_performance"}
+{"args": {"glass": "Low-E", "glass_solar_gain": 0.4, "host": "@wall:2", "source": "catalogue", "u_value": 2.33}, "command": "set_opening_performance"}
+{"args": {"glass_solar_gain": 0.7, "host": "@wall:0", "shading": "blind", "solar_gain": 0.7, "source": "架空のカタログ", "u_value": 2.33}, "command": "set_opening_performance"}
+{"args": {"clear": true, "host": "@wall:0", "index": 1}, "command": "set_opening_sash"}
+{"args": {"host": "@wall:4", "index": 1, "product": "lixil-interior-rashissa-door-toilet-hata-07720"}, "command": "set_opening_sash"}
+{"args": {"glass": 1, "host": "@wall:0", "index": 2, "product": "lixil-giesta2-fire-k2-katabiraki-9242330"}, "command": "set_opening_sash"}
+{"args": {"hand": "R", "host": "@wall:0", "index": 3, "product": "lixil-interior-rashissa-door-standard-hata-07720"}, "command": "set_opening_sash"}
+{"args": {"frame": "全面ガラス", "glass": 0, "host": "@wall:0", "index": 2, "product": "lixil-thermos2h-doors-zairai-back_door-07420"}, "command": "set_opening_sash"}
+{"args": {"frame": "ブリッジ枠", "glass": 0, "grade": "網入り", "host": "@wall:0", "index": 1, "product": "lixil-fgh-sliding-zairai-mado-07407"}, "command": "set_opening_sash"}
+{"args": {"frame": "全面ガラス", "glass": 0, "hand": "R", "host": "@wall:0", "index": 2, "product": "lixil-thermos2h-doors-zairai-back_door-07420"}, "command": "set_opening_sash"}
+{"args": {"host": "@wall:3", "width": 1000}, "command": "set_opening_size"}
+{"args": {"height": 1200, "host": "@wall:0"}, "command": "set_opening_size"}
+{"args": {"height": 300, "host": "@wall:3", "width": 600}, "command": "set_opening_size"}
+{"args": {"host": "@wall:0", "openings": [2], "width": 1200}, "command": "set_opening_size"}
+{"args": {"height": 600, "host": "@wall:4", "openings": [2], "width": 600}, "command": "set_opening_size"}
+{"args": {"height": 1500, "host": "@Solid:0", "openings": [2], "width": 2000}, "command": "set_opening_size"}
+{"args": {"height": 1300, "host": "@Solid:0", "keep": "center", "openings": [2]}, "command": "set_opening_size"}
+{"args": {"basis": "両開き窓の仮の資料", "host": "@wall:3", "ratio": 1.0}, "command": "set_opening_smoke"}
+{"args": {"host": "@wall:3", "left": 0}, "command": "set_opening_top"}
+{"args": {"host": "@wall:3", "under": "roof"}, "command": "set_opening_top"}
+{"args": {"host": "@wall:3", "left": 1000, "right": 1000}, "command": "set_opening_top"}
+{"args": {"host": "@wall:3", "left": 1200, "openings": [2]}, "command": "set_opening_top"}
+{"args": {"host": "@wall:0", "veranda": true}, "command": "set_opening_veranda"}
+{"args": {"id": "@Face:0", "key": "sides", "value": 3}, "command": "set_parameter"}
+{"args": {"id": "@wall:0", "key": "in0.width", "value": 5600}, "command": "set_parameter"}
+{"args": {"id": "@Solid:0", "key": "in1.width", "value": 6000}, "command": "set_parameter"}
+{"args": {"rows": [{"diameter": "75φ", "material": "硬質ポリ塩化ビニル管（VP）", "system": "drain"}]}, "command": "set_pipe_materials"}
+{"args": {"rows": [{"diameter": "13", "material": "架橋ポリエチレン管", "place": "床下", "system": "water"}]}, "command": "set_pipe_materials"}
+{"args": {"rows": [{"material": "硬質ポリ塩化ビニル管（VP）", "system": "service"}, {"material": "架橋ポリエチレン管", "system": "water"}, {"material": "硬質ポリ塩化ビニル管（VU）", "system": "drain"}]}, "command": "set_pipe_materials"}
+{"args": {"rows": [{"diameter": "20φ", "material": "水道用硬質ポリ塩化ビニル管", "measure": "防露 GW 厚 20", "source": "架空（例題）", "system": "water"}, {"material": "硬質ポリ塩化ビニル管", "place": "屋外埋設", "system": "drain"}]}, "command": "set_pipe_materials"}
+{"args": {"rows": [{"diameter": "20φ", "material": "水道用ポリエチレン二層管", "place": "屋外埋設", "source": "架空（家C）", "system": "service"}, {"diameter": "13・16φ", "material": "架橋ポリエチレン管", "measure": "保温材付き（防露）", "place": "床下・壁内", "source": "架空（家C）", "system": "water"}, {"diameter": "13・16φ", "material": "架橋ポリエチレン管", "measure": "保温材付き", "place": "床下・壁内", "source": "架空（家C）", "system": "hot_water"}, {"diameter": "100φ", "material": "硬質ポリ塩化ビニル管（VU）", "place": "屋外埋設", "source": "架空（家C）", "system": "drain"}, {"diameter": "40・50・75φ", "material": "硬質ポリ塩化ビニル管（VP）", "place": "床下・PS", "source": "架空（家C）", "system": "drain"}, {"diameter": "50φ", "material": "硬質ポリ塩化ビニル管（VP）", "place": "PS・壁内", "source": "架空（家C）", "system": "vent"}]}, "command": "set_pipe_materials"}
+{"args": {"id": "@pipe_run:10", "slope": "1/50"}, "command": "set_pipe_run"}
+{"args": {"points": [[1000, 1000, 2400], [4000, 1000, 2400]], "size": "150φ", "system": "duct"}, "command": "set_pipe_run"}
+{"args": {"id": "@pipe_run:10", "points": [[5000, 5000, -300], [7800, 5000, -340], [7800, 5200, -344]]}, "command": "set_pipe_run"}
+{"args": {"points": [[910.0, 2730.0, 400.0], [2275.0, 2730.0, 400.0]], "size": "75φ", "slope": "1/50", "system": "drain"}, "command": "set_pipe_run"}
+{"args": {"points": [[65.0, 1800.0, 2150.0], [-315.0, 1800.0, 2150.0], [-315.0, 1800.0, -600.0]], "system": "refrigerant"}, "command": "set_pipe_run"}
+{"args": {"id": "@Instance:1", "key": "width", "object": "eb232f99-573c-4860-8fd4-ab04f6c26b86", "value": 1500}, "command": "set_placement_parameter"}
+{"args": {"items": {"trap": "封水深 50〜100mm（架空：例題）", "water_hammer": ""}}, "command": "set_plumbing_spec"}
+{"args": {"items": {"backflow": "有効な吐水口空間を確保する", "water_hammer": "水撃防止器を設ける"}}, "command": "set_plumbing_spec"}
+{"args": {"items": {"backflow": "水栓は有効な吐水口空間を確保する", "corrosion": "地中埋設の金属管なし（樹脂管）", "freeze": "屋外露出部の給水管に保温材を巻く", "gas_joint": "ねじ接合の金属可とう管・ガスコンセント（架空）", "gas_overflow": "ヒューズガス栓（架空）", "safety_device": "給湯機の過圧防止安全装置（製品の標準）", "tank_rust": "該当なし（給水タンクを設けない直結給水のため）", "trap": "器具トラップの封水深 50〜100 mm（製品）", "water_hammer": "給水管に水撃防止器を設ける"}}, "command": "set_plumbing_spec"}
+{"args": {"items": {"client": ""}}, "command": "set_project_outline"}
+{"args": {"items": {"designated_far": "80"}}, "command": "set_project_outline"}
+{"args": {"items": {"specific_process": "屋根工事"}}, "command": "set_project_outline"}
+{"args": {"items": {"form_slant_exception_kind": "road_north"}}, "command": "set_project_outline"}
+{"args": {"items": {"ext_gutter": "塩ビ製 半丸", "ext_soffit": "ケイ酸カルシウム板 t6"}}, "command": "set_project_outline"}
+{"args": {"items": {"form_periodic_fire_equipment": "no", "form_periodic_survey": "required"}}, "command": "set_project_outline"}
+{"args": {"items": {"client": "架空 太郎", "fire_zone": "article22", "main_use": "一戸建ての住宅", "project_name": "架空邸", "source": "架空の資料", "work_kind": "new"}}, "command": "set_project_outline"}
+{"args": {"ids": ["@roof:0"]}, "command": "set_roof_rafter_layer"}
+{"args": {"depth": 60, "ids": ["@roof:0"]}, "command": "set_roof_rafter_layer"}
+{"args": {"ids": ["@roof:0"], "nails": "2"}, "command": "set_roof_tiles"}
+{"args": {"ids": ["@roof:0"], "nails": "", "shape": "J"}, "command": "set_roof_tiles"}
+{"args": {"ids": ["@roof:0"], "type": ""}, "command": "set_roof_type"}
+{"args": {"id": "@room:0", "kind": ""}, "command": "set_room_daylight"}
+{"args": {"id": "@room:2", "kind": "none", "ventilation": ""}, "command": "set_room_daylight"}
+{"args": {"id": "@room:0", "kind": ""}, "command": "set_room_finish"}
+{"args": {"floor_offset": 0, "id": "@room:1"}, "command": "set_room_finish"}
+{"args": {"ceiling_shape": "sloped", "id": "@room:0"}, "command": "set_room_finish"}
+{"args": {"floor": "フローリング 12", "floor_base": "", "id": "@room:0"}, "command": "set_room_finish"}
+{"args": {"ceiling": "古い合板", "floor": "フローリング", "id": "@room:0", "wall": "ビニルクロス"}, "command": "set_room_finish"}
+{"args": {"floor": "フローリング t12", "id": "@room:0", "skirting": "木製 H60", "wall": "ビニルクロス"}, "command": "set_room_finish"}
+{"args": {"ceiling": "杉板張り", "ceiling_height": 2400, "fittings": "木製建具", "floor": "畳", "id": "@room:1", "use": "和室", "wall": "珪藻土塗り"}, "command": "set_room_finish"}
+{"args": {"exemption": "", "id": "@room:0"}, "command": "set_room_smoke"}
+{"args": {"exemption": "notice1436_3i", "id": "@room:0", "source": "試験用"}, "command": "set_room_smoke"}
+{"args": {"fan_m3h": 40, "id": "@room:0"}, "command": "set_room_ventilation"}
+{"args": {"id": "@room:0", "joined_with": ""}, "command": "set_room_ventilation"}
+{"args": {"capacity_basis": "", "id": "@room:1"}, "command": "set_room_ventilation"}
+{"args": {"capacity": "calculated", "id": "@room:0"}, "command": "set_room_ventilation"}
+{"args": {"id": "@room:1", "shinkabe": "wood_frames"}, "command": "set_room_ventilation"}
+{"args": {"hcho_route": "n2_3", "id": "@room:1", "open_area_m2": 0.04}, "command": "set_room_ventilation"}
+{"args": {"fan_m3h": 60, "fan_unit": "換気1", "id": "@room:0", "method": "type3"}, "command": "set_room_ventilation"}
+{"args": {}, "command": "set_section"}
+{"args": {"normal": [0, 0, 1], "origin": [0, 0, 500]}, "command": "set_section"}
+{"args": {"name": "B", "normal": [0, 1, 0], "origin": [0, 500, 0]}, "command": "set_section"}
+{"args": {"drawing": true, "name": "B-B", "normal": [1, 0, 0], "origin": [3003, 0, 0]}, "command": "set_section"}
+{"args": {"cuts": false, "fill": false, "planes": false}, "command": "set_section_display"}
+{"args": {"drawing": false, "name": "階段"}, "command": "set_section_drawing"}
+{"args": {"soft_ground": null}, "command": "set_seismic_inputs"}
+{"args": {"height_m": null, "soft_ground": null}, "command": "set_seismic_inputs"}
+{"args": {"others": {"roof_frame": {"source": "計算テストの仮の値", "value": 0}}}, "command": "set_seismic_inputs"}
+{"args": {"others": {"insulation_wall": {"source": "計算テストの仮の値", "value": 20}}}, "command": "set_seismic_inputs"}
+{"args": {"storeys": {"木造架構 1 1FL": {"extra_kn": 4.5, "extra_source": "計算テストの仮の値"}}}, "command": "set_seismic_inputs"}
+{"args": {"heavy_snow": {"is": true, "source": "計算テストの仮の値"}, "height_m": 7, "others": {"roof_frame": {"source": "計算テストの仮の値", "value": 5000}}, "soft_ground": false}, "command": "set_seismic_inputs"}
+{"args": {"heavy_snow": {"is": false, "source": "計算テストの仮の値"}, "height_m": 7, "others": {"attic_floor": {"source": "計算テストの仮の値", "value": 300}, "attic_live": {"source": "計算テストの仮の値", "value": 600}, "roof_frame": {"source": "計算テストの仮の値", "value": 5000}}, "soft_ground": false}, "command": "set_seismic_inputs"}
+{"args": {"far": 100}, "command": "set_shadow_conditions"}
+{"args": {"excluded": "yes"}, "command": "set_shadow_conditions"}
+{"args": {"areas": {"別表第五 6の項": "no"}}, "command": "set_shadow_conditions"}
+{"args": {"far": 100, "source": "架空の都市計画図"}, "command": "set_shadow_conditions"}
+{"args": {"excluded": "yes", "source": "架空"}, "command": "set_shadow_conditions"}
+{"args": {"inputs": {"tokyu_toyoko_side": "east"}}, "command": "set_shadow_conditions"}
+{"args": {"areas": {"別表第五 6の項": "yes"}, "far": 300}, "command": "set_shadow_conditions"}
+{"args": {"default": true}, "command": "set_sheet_scales"}
+{"args": {"scales": {"site": 20}}, "command": "set_sheet_scales"}
+{"args": {"scales": {"1FL 平面図": 50}}, "command": "set_sheet_scales"}
+{"args": {"scales": {"framing": 60}}, "command": "set_sheet_scales"}
+{"args": {"scales": {"elevation": 50}}, "command": "set_sheet_scales"}
+{"args": {"scales": {"1FL 平面図": 50, "elevation": 50, "site": 300}}, "command": "set_sheet_scales"}
+{"args": {"outline": null}, "command": "set_site_boundary"}
+{"args": {"outline": "@Curve:0", "source": "s"}, "command": "set_site_boundary"}
+{"args": {"outline": "@Face:0", "source": "架空"}, "command": "set_site_boundary"}
+{"args": {"points": [[0, 0], [12000, 0], [12000, 14000], [0, 14000]], "source": "架空の測量図"}, "command": "set_site_boundary"}
+{"args": {"outline": null, "points": [[0, 0], [10000, 0], [10000, 8000], [0, 8000]], "source": "架空の測量図"}, "command": "set_site_boundary"}
+{"args": {"points": [{"at": [1000, 1000], "kind": "rain_basin"}], "source": "現況測量図"}, "command": "set_site_drainage"}
+{"args": {"disposal": "public_sewer", "sewers": [{"points": [[-3000, -2500], [12000, -2500]]}], "source": "下水道台帳"}, "command": "set_site_drainage"}
+{"args": {"points": [{"at": [150, -110], "kind": "downspout", "name": "D1", "note": "VP60"}, {"at": [7900, -110], "kind": "downspout"}, {"at": [0, -900], "kind": "rain_basin"}], "source": "設計"}, "command": "set_site_drainage"}
+{"args": {"disposal": "septic", "points": [{"at": [-600, 300], "kind": "sewage_basin", "name": "No.1"}], "routes": [{"kind": "effluent", "pipe": "VUφ100", "points": [[9500, 3200], [9500, 8800]]}], "septic_tanks": [{"at": [9500, 2000]}], "source": "架空（試験）"}, "command": "set_site_drainage"}
+{"args": {"no_retaining_wall": true, "points": [{"at": [0, 0], "cover": "樹脂", "depth_mm": 450, "invert_mm": -400, "kind": "sewage_basin", "name": "No.1", "size": "φ150"}, {"at": [6000, 0], "invert_mm": -300.0, "kind": "public_basin"}], "routes": [{"kind": "sewage", "pipe": "VUφ100", "points": [[0, 0], [3000, 0], [6000, 0]], "slope": "図による"}], "source": "架空の台帳"}, "command": "set_site_drainage"}
+{"args": {"points": [{"at": [11500, 6000], "kind": "sewage_basin", "name": "No.1"}, {"at": [11500, -3000], "kind": "public_basin"}], "retaining_walls": [{"existing": true, "height_mm": 1200, "points": [[-3000, 10500], [-3000, -3500]], "structure": "RC造"}], "routes": [{"kind": "sewage", "pipe": "VUφ100", "points": [[11500, 6000], [11500, -3000]], "slope": "1/100"}], "sewers": [{"label": "公共下水道（分流式・汚水）φ200", "points": [[-3000, -6500], [15000, -6500]]}], "source": "架空の下水道台帳"}, "command": "set_site_drainage"}
+{"args": {"disposal": "septic", "points": [{"at": [-600, 300], "kind": "sewage_basin", "name": "No.1"}], "routes": [{"kind": "effluent", "pipe": "VUφ100", "points": [[9500, 3200], [9500, 8800]]}], "septic_tanks": [{"at": [9500, 2000], "bod_out": 20, "bod_removal": 90, "coliform": 500, "discharge": "前面道路の側溝（道路管理者と協議）", "length_mm": 2400, "method": "嫌気ろ床接触ばっ気方式", "model": "（例）型式認定番号 XX-000", "name": "No.1", "people": 5, "people_method": "JIS A 3302 住宅（延べ面積 100 m² 以下）", "structure": "メーカーの構造図（添付）", "volumes": "嫌気ろ床槽 1.5 m³・接触ばっ気槽 0.8 m³・沈殿槽 0.3 m³", "width_mm": 1200}], "source": "架空（試験）"}, "command": "set_site_drainage"}
+{"args": {"none": true}, "command": "set_site_fences"}
+{"args": {"fences": [{"fence_height_mm": 1200, "points": [[-3000, 9000], [13000, 9000]], "status": "new", "structure": "fence"}]}, "command": "set_site_fences"}
+{"args": {"fences": [{"embedment_mm": 200, "points": [[0, 12000], [15000, 12000]], "status": "new", "structure": "masonry", "thickness_mm": 90, "wall_height_mm": 1000}]}, "command": "set_site_fences"}
+{"args": {"fences": [{"buttress_projection_mm": 150, "buttress_spacing_mm": 4000, "embedment_mm": 200, "points": [[0, 12000], [15000, 12000]], "status": "new", "structure": "masonry", "thickness_mm": 100, "wall_height_mm": 1000}]}, "command": "set_site_fences"}
+{"args": {"fences": [{"bar_anchor": "hook", "bar_diameter_mm": 10, "bar_spacing_mm": 800, "block_class": "A", "edge_bars": true, "points": [[0, 12000], [15000, 12000]], "status": "new", "structure": "reinforced_cb", "thickness_mm": 150, "wall_height_mm": 1600}]}, "command": "set_site_fences"}
+{"args": {"fences": [{"bar_anchor": "hook", "bar_diameter_mm": 10, "bar_spacing_mm": 800, "block_class": "A", "edge_bars": true, "no_buttress": true, "on_retaining_wall": true, "points": [[0, 12000], [15000, 12000]], "status": "new", "structure": "reinforced_cb", "thickness_mm": 150, "wall_height_mm": 1200}]}, "command": "set_site_fences"}
+{"args": {"fences": [{"bar_anchor": "hook", "bar_diameter_mm": 10, "bar_spacing_mm": 800, "block_class": "A", "buttress_projection_mm": 320, "buttress_spacing_mm": 3400, "edge_bars": true, "embedment_mm": 300, "footing_depth_mm": 350, "points": [[0, 12000], [15000, 12000]], "status": "new", "structure": "reinforced_cb", "thickness_mm": 150, "wall_height_mm": 1600}]}, "command": "set_site_fences"}
+{"args": {"clear": true}, "command": "set_site_ground"}
+{"args": {"datum": "前面道路中心", "samples": [[0, 0, 100], [7280, 0, 100], [7280, 5460, 300], [0, 5460, 300]], "source": "測量図"}, "command": "set_site_ground"}
+{"args": {"datum": "BM", "datum_z": 0, "outline": "@Face:1", "samples": [[0, 0, 0], [8000, 0, 0], [8000, 6000, 4000], [0, 6000, 4000]], "source": "架空の測量図"}, "command": "set_site_ground"}
+{"args": {"datum": "架空のBM", "datum_z": -1000, "samples": [[0.0, 5000.0, 0], [8000.0, 5000.0, 0], [8000.0, 9940.0, 0], [0.0, 9940.0, 0]], "source": "架空の高低測量"}, "command": "set_site_ground"}
+{"args": {"datum": "BM", "outline": "@Curve:0", "samples": [[1000, 1000, 0], [11000, 1000, 0], [11000, 7000, 5000.0], [1000, 7000, 5000.0]], "source": "Synthetic survey"}, "command": "set_site_ground"}
+{"args": {"building": "@Group:0", "confirm_building_placement": true, "datum": "KBM（架空）", "datum_z": 0, "outline": "@Face:1", "samples": [[0, 0, 0], [3640, 0, 0], [3640, 10920, 0], [0, 10920, 0]], "source": "架空の高低測量（家B）"}, "command": "set_site_ground"}
+{"args": {"datum": "架空のBM", "datum_z": 0, "samples": [[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0], [10000.0, 6000.0, 8000.0], [0.0, 6000.0, 8000.0]], "source": "架空の高低測量", "zones": [{"name": "南", "spans": [["P4+2000", "P2+4000"]]}, {"name": "北", "spans": [["P2+4000", "P4+2000"]]}]}, "command": "set_site_ground"}
+{"args": {"district": "none", "source": "架空", "zone": "low_1"}, "command": "set_site_height_conditions"}
+{"args": {"points": [{"marker": "stone", "point": 2}]}, "command": "set_site_markers"}
+{"args": {"points": [{"marker": "metal", "point": 1}, {"marker": "metal", "point": 2}, {"marker": "metal", "point": 3}, {"marker": "concrete", "point": 4}], "source": "架空の地積測量図（家C）"}, "command": "set_site_markers"}
+{"args": {"angle": 30, "source": "s"}, "command": "set_site_north"}
+{"args": {"from": [0, 0], "source": "架空の測量図", "to": [1000, 1000]}, "command": "set_site_north"}
+{"args": {"angle": -12, "checked_on": "2026-11-30", "source": "架空"}, "command": "set_site_north"}
+{"args": {"area": {"id": "other"}}, "command": "set_site_ordinance"}
+{"args": {"cliff": {"height_mm": 3000}}, "command": "set_site_ordinance"}
+{"args": {"snow": {"site_elevation_m": 0}}, "command": "set_site_ordinance"}
+{"args": {"cliff": {"height_mm": 3000, "is": "yes"}}, "command": "set_site_ordinance"}
+{"args": {"cliff": {"distance_mm": 1000, "measure": "retaining_wall"}}, "command": "set_site_ordinance"}
+{"args": {"height": {"north_ground_higher_mm": 2000, "north_water_mm": 4000}}, "command": "set_site_ordinance"}
+{"args": {"cliff": {"is": "no"}, "flag_lot": {"is": "yes", "length_mm": 15000, "width_mm": 2000}}, "command": "set_site_ordinance"}
+{"args": {"entrance": [0, 1800]}, "command": "set_site_passage"}
+{"args": {"passages": [{"points": [[6370.0, -60.0], [6370.0, -4000.0]]}]}, "command": "set_site_passage"}
+{"args": {"passages": [{"points": [[6370, 0], [6370, -4000]], "width_mm": 1000}]}, "command": "set_site_passage"}
+{"args": {"passages": [{"points": [[6370.0, -60.0], [6370.0, -4000.0]], "width_mm": 1200}], "source": "架空の外構図"}, "command": "set_site_passage"}
+{"args": {"passages": [{"note": "玄関ポーチと段を通る", "points": [[2957.5, 10106], [2957.5, 12356]], "to": "road", "width_mm": 1000}], "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図（ポーチ・段の位置）。有効幅は例題の作り"}, "command": "set_site_passage"}
+{"args": {"accept": "all"}, "command": "set_site_region"}
+{"args": {"region": "auto"}, "command": "set_site_region"}
+{"args": {"accept": ["snow"]}, "command": "set_site_region"}
+{"args": {"former": {"snow": "飯南地域"}}, "command": "set_site_region"}
+{"args": {"former": {"seismic_z": "植木町", "wind_v0": "植木町"}}, "command": "set_site_region"}
+{"args": {"end": [8000, 0, 0], "source": "架空の道路", "start": [0, 0, 0]}, "command": "set_site_road"}
+{"args": {"end": [0, 0, 0], "source": "道路台帳", "start": [0, 12000, 0], "width_m": 6}, "command": "set_site_road"}
+{"args": {"end": [11000, -4000], "kind": "公道", "source": "道路台帳", "start": [-2000, -4000], "width_m": 6}, "command": "set_site_road"}
+{"args": {"end": [12000, 0], "frontage_m": 12, "kind": "42-1-1", "source": "架空", "start": [0, 0], "width_m": 6}, "command": "set_site_road"}
+{"args": {"another": true, "end": [8780, 8415, 0], "kind": "法42条1項1号道路", "source": "確認用", "start": [-1500, 8415, 0], "width_m": 6.0}, "command": "set_site_road"}
+{"args": {"another": true, "end": [6500, 7600, 0], "kind": "法42条1項1号道路", "source": "架空の道路台帳", "start": [6500, 0, 0], "surface_z": -200, "width_m": 8.0}, "command": "set_site_road"}
+{"args": {"another": true, "end": [12000, 10000, 0], "frontage_m": 1.5, "kind": "法42条1項1号道路", "source": "架空の道路台帳", "start": [12000, -2000, 0], "width_m": 12.0}, "command": "set_site_road"}
+{"args": {"source": "架空", "zone": "residential"}, "command": "set_site_zone"}
+{"args": {"items": {"temp_toilet": ""}}, "command": "set_spec_inputs"}
+{"args": {"items": {"submittals": "工程表と施工図", "tile": "玄関の土間"}}, "command": "set_spec_inputs"}
+{"args": {"rows": [{"item": "棚板", "words": "a", "work": "木工事"}]}, "command": "set_spec_inputs"}
+{"args": {"items": {"ground_base": "砕石 厚 120", "ground_blinding": "厚 45", "ground_damp": "なし"}}, "command": "set_spec_inputs"}
+{"args": {"items": {"exterior": "別途工事", "temp_scaffold": " くさび緊結式 ", "temp_toilet": "1 か所"}, "rows": [{"item": "棚板", "words": "集成材 t24", "work": "木工事"}, {"item": "既存の物置", "words": "撤去", "work": "解体工事"}]}, "command": "set_spec_inputs"}
+{"args": {"items": [{"grade": "E70", "material": "すぎ", "role": "default"}]}, "command": "set_structural_materials"}
+{"args": {"items": [{"grade": "無等級", "material": "すぎ", "role": "default", "source": "仕様書"}]}, "command": "set_structural_materials"}
+{"args": {"items": [{"grade": "E90", "material": "ひのき", "moisture": "D20", "role": "column", "source": "s"}]}, "command": "set_structural_materials"}
+{"args": {"items": [{"material": "ひのき", "moisture": "D20", "role": "sill", "treatment": "加圧注入 K3"}, {"material": "すぎ", "role": "default"}]}, "command": "set_structural_materials"}
+{"args": {}, "command": "set_structural_specs"}
+{"args": {"floor_nailing": "N75 @150", "source": "test"}, "command": "set_structural_specs"}
+{"args": {"decay": "土台ひのき、柱・筋かいは防腐防蟻剤塗布", "source": "架空の仕様書"}, "command": "set_structural_specs"}
+{"args": {"packing_cm2_per_m": 75, "rodent_guard": true, "source": "架空の仕様書", "underfloor_vent": "packing"}, "command": "set_structural_specs"}
+{"args": {"beam_notch": "中央部付近の下側に欠き込みなし", "brace_notch": "欠き込みなし", "floor_bracing": "床組 構造用合板 24、小屋ばり組 火打ちばり、振れ止めあり", "rafter_tie": "ひねり金物 ST-15", "source": "特記仕様書"}, "command": "set_structural_specs"}
+{"args": {"decay": "土台ひのき・地面から1m以内の柱・筋かいに防腐防蟻剤（架空）", "frame_method": "在来軸組構法（令46条）", "joints": "告示1460号による金物（架空）", "packing_cm2_per_m": 75, "rodent_guard": true, "roofing": "ガルバリウム鋼板 立平葺き（架空）", "source": "架空（通し確認用の例題G）", "underfloor_vent": "packing", "wall_base": "透湿防水シート・通気胴縁（架空）"}, "command": "set_structural_specs"}
+{"args": {"decay": "土台 K3・地面から1m以内の柱等に防腐防蟻薬剤", "drain_pipe": "VP・VU 1/50〜1/100", "floor_nailing": "N75 @150", "frame_method": "令第46条・告示1100号", "joints": "告示1460号・N値計算", "packing_cm2_per_m": 75, "rafter_tie": "ひねり金物 ST-12", "rodent_guard": true, "roofing": "化粧スレート（くぎ留め）", "source": "架空の例題（家 D）の前提", "supply_pipe": "架橋ポリエチレン管", "underfloor_vent": "packing", "wall_base": "防水紙（透湿防水シート）", "water_heater": "基礎にアンカーボルト固定"}, "command": "set_structural_specs"}
+{"args": {"day": 21, "hour": 12.0, "month": 12}, "command": "set_sun"}
+{"args": {"id": "@slab:0", "tag": "外壁"}, "command": "set_tag"}
+{"args": {"id": "@canopy:0", "tag": "庇"}, "command": "set_tag"}
+{"args": {"id": "@joint:0", "tag": "小屋組"}, "command": "set_tag"}
+{"args": {"id": "@balcony:0", "tag": "外部"}, "command": "set_tag"}
+{"args": {"id": "@rafter:0", "tag": "小屋組"}, "command": "set_tag"}
+{"args": {"id": "@column:0", "tag": "2階軸組"}, "command": "set_tag"}
+{"args": {"id": "@rim_beam:0", "tag": "2階床組"}, "command": "set_tag"}
+{"args": {"tag": "Walls", "visible": false}, "command": "set_tag_visible"}
+{"args": {"id": "@room:0", "text": "居間"}, "command": "set_text"}
+{"args": {"id": "@Annotation:0", "text": "X1-X3"}, "command": "set_text"}
+{"args": {"default": true}, "command": "set_text_heights"}
+{"args": {"leader_angle": 30}, "command": "set_text_heights"}
+{"args": {"heights": {"mark": 3.0}}, "command": "set_text_heights"}
+{"args": {"heights": {"note": 4.0}, "leader_angle": 30}, "command": "set_text_heights"}
+{"args": {"heights": {"level": 3.0, "level_value": null}}, "command": "set_text_heights"}
+{"args": {"ids": ["@slab:1"], "name": ""}, "command": "set_type_name"}
+{"args": {"ids": ["@roof:0"], "name": "R1"}, "command": "set_type_name"}
+{"args": {"fans": [], "id": "@room:1"}, "command": "set_ventilation_calc"}
+{"args": {"fans": [{"ducted": false, "flow_m3h": 60, "name": "壁付け換気扇", "pq": [[0, 40], [80, 0]], "role": "exhaust"}], "id": "@room:0"}, "command": "set_ventilation_calc"}
+{"args": {"fans": [{"ducted": false, "flow_m3h": 60, "name": "壁付け換気扇", "pq": [[0, 40], [80, 0]], "pq_source": "換気扇 型番 B の資料", "role": "exhaust"}], "id": "@room:0"}, "command": "set_ventilation_calc"}
+{"args": {"fans": [{"flow_m3h": 110, "losses": [{"count": 6, "kind": "straight", "label": "直管", "source": "仮の資料", "unit_pa": 2.5}], "name": "書斎 排気", "pq": [[0, 200], [110, 120], [200, 0]], "pq_source": "仮の資料", "role": "exhaust"}], "id": "@room:0"}, "command": "set_ventilation_calc"}
+{"args": {"fans": [{"ducted": true, "flow_m3h": 60.0, "losses": [{"count": 6.0, "exponent": 2.0, "kind": "straight", "label": "φ100 直管", "source": "ダクトの資料", "unit_pa": 2.5}, {"count": 3.0, "exponent": 2.0, "kind": "bend", "label": "90° 曲がり", "source": "ダクトの資料", "unit_pa": 5.0}, {"count": 1.0, "exponent": 2.0, "kind": "terminal", "label": "屋外フード", "source": "フードの資料", "unit_pa": 20.0}], "name": "浴室 排気", "pq": [[0.0, 150.0], [60.0, 110.0], [120.0, 40.0], [150.0, 0.0]], "pq_source": "換気扇 型番 A の資料", "role": "exhaust"}], "id": "@room:0"}, "command": "set_ventilation_calc"}
+{"args": {"clear": true}, "command": "set_vicinity_map"}
+{"args": {"lat": 35.0, "lon": 135.0}, "command": "set_vicinity_map"}
+{"args": {"move_site_m": [100.0, -50.0]}, "command": "set_vicinity_map"}
+{"args": {"lat": 35.0, "lon": 135.0, "zoom": 18}, "command": "set_vicinity_map"}
+{"args": {"lat": 34.88, "layer": "pale", "lon": 135.655, "zoom": 16}, "command": "set_vicinity_map"}
+{"args": {"lat": 35.6, "layer": "pale", "lon": 139.6, "marks": [{"lat": 35.61, "lon": 139.61, "name": "駅"}], "zoom": 17}, "command": "set_vicinity_map"}
+{"args": {"lat": 35.0, "lon": 135.0, "marks": [{"lat": 35.001, "lon": 135.0, "name": "架空駅"}, {"lat": 35.2, "lon": 135.2, "name": "遠い所"}], "zoom": 16}, "command": "set_vicinity_map"}
+{"args": {"ids": ["@Solid:0"], "visible": true}, "command": "set_visible"}
+{"args": {"inputs": {"co_designated": false, "floors": [{"id": "2F", "wind_x_m2": 18}]}, "merge": true}, "command": "set_wall_calculation"}
+{"args": {"inputs": {"co_designated": false, "floors": [{"area_m2": 19.87, "id": "1", "name": "1階", "walls_complete": false, "weight_kn": 80, "wind_x_m2": 15, "wind_y_m2": 20}], "height_m": 7.5, "input_basis": "架空", "wind_coefficient_cm_m2": 50}}, "command": "set_wall_calculation"}
+{"args": {"inputs": {"co_designated": false, "floors": [{"area_m2": 10, "id": "1", "lean_to_cm_m2": null, "name": "1FL", "plan": {"x": [0, 3640], "y": [0, 2730]}, "walls_complete": true, "weight_kn": 20, "wind_x_m2": 5, "wind_y_m2": 5}], "height_m": 6, "input_basis": "仮の値", "wind_coefficient_cm_m2": 50}}, "command": "set_wall_calculation"}
+{"args": {"inputs": {"co_designated": false, "floors": [{"id": "1", "name": "1階", "plan": {"x": [0, 10920], "y": [0, 7280]}, "walls_complete": true, "wd_n_m2": 1110, "wd_source": "壁量計算表の重さ 88.2 kN ÷ 床面積 79.49 m²（平屋なので積載は無い。架空（houses3 の家A））", "wind_x_m2": 19.81, "wind_y_m2": 36.66}], "height_m": 5.0, "input_basis": "見付面積は見付面積算定図の区画の和（架空（houses3 の家A））", "walls": [], "wind_coefficient_cm_m2": 50}}, "command": "set_wall_calculation"}
+{"args": {"inputs": {"co_designated": false, "floors": [{"area_m2": 24, "id": "1", "name": "1階", "plan": {"x": [0, 6000], "y": [0, 4000]}, "walls_complete": true, "weight_kn": 98, "wind_x_m2": 30, "wind_y_m2": 6}], "height_m": 6, "input_basis": "計算テストの仮想入力", "walls": [{"direction": "Y", "end": [0, 2000], "floor": "1", "height_mm": 2700, "id": "c", "spec": "brace_45x90", "start": [0, 0], "verified": true}], "wind_coefficient_cm_m2": 50}}, "command": "set_wall_calculation"}
+{"args": {"inputs": {"co_designated": false, "column_size": {"ae_m2": 4, "ae_source": "負担範囲", "fc_n_mm2": 25.2, "fc_source": "集成材の認定書（テスト）", "route": "actual_load"}, "floors": [{"area_m2": 39.7, "id": "1", "lw_cm_m2": 29, "lw_source": "早見表", "name": "1階", "wd_n_m2": 6200, "wd_source": "荷重の計算書（テスト）"}, {"area_m2": 39.7, "id": "2", "lw_cm_m2": 15, "lw_source": "早見表", "name": "2階", "wd_n_m2": 2100, "wd_source": "荷重の計算書（テスト）"}], "height_m": 6.5, "input_basis": "確認用", "walls": [], "wind_coefficient_cm_m2": 50}}, "command": "set_wall_calculation"}
+{"args": {"inputs": {"co_designated": false, "floors": [{"id": "1F", "name": "1階", "plan": {"x": [0, 5460.0], "y": [0, 3640.0]}, "walls_complete": true, "wind_x_m2": 10, "wind_y_m2": 10}, {"id": "2F", "name": "2階", "plan": {"x": [0, 5460.0], "y": [0, 3640.0]}, "walls_complete": true, "wind_x_m2": 10, "wind_y_m2": 10}], "height_m": 7, "input_basis": "計算テストの仮想入力", "walls": [{"direction": "X", "end": [910.0, 0], "floor": "1F", "height_mm": 2700, "id": "a", "spec": "brace_45x90", "start": [0, 0], "verified": true}, {"direction": "X", "end": [910.0, 0], "floor": "2F", "height_mm": 2700, "id": "b", "spec": "brace_45x90", "start": [0, 0], "verified": true}], "wind_coefficient_cm_m2": 50}}, "command": "set_wall_calculation"}
+{"args": {"ids": ["@wall:0"], "type": "interior_board"}, "command": "set_wall_type"}
+{"args": {"ids": ["@wall:0"], "outside": "flip", "type": "exterior_siding"}, "command": "set_wall_type"}
+{"args": {"core": 120, "ids": ["@wall:0"], "outside": "right", "type": "exterior_metal"}, "command": "set_wall_type"}
+{"args": {"roughness": "III"}, "command": "set_wind_load"}
+{"args": {"roughness": "III", "source": "確認用"}, "command": "set_wind_load"}
+{"args": {"roughness": "III", "split": "fl1350"}, "command": "set_wind_load"}
+{"args": {"eave_height_m": null, "height_m": null}, "command": "set_wind_load"}
+{"args": {"eave_height_m": 3.5, "height_m": 3.5, "roughness": "III"}, "command": "set_wind_load"}
+{"args": {"eave_height_m": 6, "height_m": 8, "roughness": "II", "source": "規則 第1条", "split": "fl1350"}, "command": "set_wind_load"}
+{"args": {"pitch": 600}, "command": "set_work_grid"}
+{"args": {"reset_axis": true}, "command": "set_work_grid"}
+{"args": {"pitch": 455, "snap": true}, "command": "set_work_grid"}
+{"args": {"axis_angle": 390, "origin": [1000, 500]}, "command": "set_work_grid"}
+{"args": {}, "command": "sheet_note_tables"}
+{"args": {}, "command": "sheet_scales"}
+{"args": {"id": "@Solid:0", "open": [{"normal": [0, 0, -1]}], "thickness": 50}, "command": "shell"}
+{"args": {"ids": ["@room:1"]}, "command": "show_hidden_edges"}
+{"args": {"ids": ["no-such-Solid"]}, "command": "show_hidden_edges"}
+{"args": {}, "command": "site_fit_fixes"}
+{"args": {"fit": "bolt_in_passage@3185,1820,0"}, "command": "site_fit_fixes"}
+{"args": {}, "command": "site_height_conditions"}
+{"args": {}, "command": "site_info"}
+{"args": {}, "command": "site_ordinance"}
+{"args": {}, "command": "site_passage"}
+{"args": {}, "command": "site_region"}
+{"args": {}, "command": "sloped_beams"}
+{"args": {"frame": "@sloped_beam:0"}, "command": "sloped_beams"}
+{"args": {"room": "@room:0"}, "command": "sloped_ceiling"}
+{"args": {}, "command": "smoke_windowless_rooms"}
+{"args": {"angle": 20, "ids": ["@Solid:0"]}, "command": "soften_edges"}
+{"args": {}, "command": "spec_inputs"}
+{"args": {}, "command": "specification_table"}
+{"args": {"curve": "@Curve:0"}, "command": "split_face"}
+{"args": {"points": [[0, 0, 1000], [4000, 0, 1000]]}, "command": "split_face"}
+{"args": {}, "command": "stair_info"}
+{"args": {"id": "@stair:0"}, "command": "stair_info"}
+{"args": {"region": {"max": [1500, 7000, 2000], "min": [900, -500, -500]}, "vector": [500, 0, 0]}, "command": "stretch"}
+{"args": {"preview": true, "region": {"max": [7000, 5000, 4000], "min": [-1000, 3000, -100]}, "vector": [300, 300, 0]}, "command": "stretch"}
+{"args": {"from": [0, 4000, 0], "ids": ["@wall:0", "@wall:1", "@wall:2", "@wall:3"], "region": {"outline": [[-1000, 3000], [7000, 3000], [7000, 5000], [-1000, 5000]]}, "to": [0, 4910, 0]}, "command": "stretch"}
+{"args": {}, "command": "structural_material_table"}
+{"args": {}, "command": "structural_spec_table"}
+{"args": {}, "command": "structure_assist"}
+{"args": {"brief": true}, "command": "structure_assist"}
+{"args": {"storeys": [{"fl": 0, "id": "1"}], "wind_cut_mm": 0}, "command": "structure_assist"}
+{"args": {"profiles": ["@Curve:2"], "rail1": "@Curve:0", "rail2": "@Curve:1"}, "command": "sweep2"}
+{"args": {}, "command": "sws_study"}
+{"args": {}, "command": "take_off"}
+{"args": {"system": "timber"}, "command": "take_off"}
+{"args": {"include_csv": true}, "command": "take_off"}
+{"args": {}, "command": "text_heights"}
+{"args": {"at": [1500, 0, 0], "id": "@Curve:2"}, "command": "trim"}
+{"args": {"at": [4500, 0, 1500], "boundaries": ["@wall:0"], "id": "@beam:0"}, "command": "trim"}
+{"args": {"at": [1500, 0, 0], "boundaries": ["@Curve:0"], "id": "@Curve:1", "preview": true}, "command": "trim"}
+{"args": {}, "command": "undo"}
+{"args": {}, "command": "unfreeze_permit_set"}
+{"args": {}, "command": "unhide_all"}
+{"args": {}, "command": "unpin_from_grid"}
+{"args": {"ids": ["@wall:1"]}, "command": "unpin_from_grid"}
+{"args": {"ids": ["@Solid:0"]}, "command": "unsoften_edges"}
+{"args": {"color": [0, 0, 1], "material": "@material:0"}, "command": "update_material"}
+{"args": {}, "command": "ventilation_calc"}
+{"args": {"id": "@room:0"}, "command": "ventilation_calc"}
+{"args": {}, "command": "wall_setback"}
+{"args": {}, "command": "wall_sill_fits"}
+{"args": {}, "command": "wind_load"}
+{"args": {}, "command": "work_grid"}
+{"args": {"boundaries": [], "ground_z_mm": -500, "points": [[10000, 27000, 0], [10000, 0, 0]]}, "command": "yokohama_height_district_at"}
+{"args": {"boundaries": [{"end": [0, 30000, 0], "start": [20000, 30000, 0]}], "ground_z_mm": 0, "points": [[10000, 27000, 0]]}, "command": "yokohama_height_district_at"}
+{"args": {"boundaries": [], "ground_z_mm": -500, "points": [[10000, 27000, 200], [10000, 0, 0], [-10, 0, 0]], "single_north_road_confirmed": true}, "command": "yokohama_height_district_at"}
+{"command": "create_circle", "args": {"center": [8000, 0, 0], "radius": 600}}
+{"command": "create_circle", "args": {"center": [8300, 300, 0], "radius": 600}}
+{"command": "create_circle", "args": {"center": [8000, 0, 1500], "radius": 300}}
+{"command": "create_arc", "args": {"start": [8000, 3000, 0], "end": [9500, 3000, 0], "bulge": 400}}
+{"command": "create_arc", "args": {"start": [8000, 3000, 0], "end": [9500, 3000, 0], "bulge": 400, "closed": true}}
+{"command": "create_curve", "args": {"points": [[8000, 5000, 0], [9000, 5400, 0], [10000, 5000, 600]]}}
+{"command": "create_curve", "args": {"points": [[8000, 5000, 900], [9000, 5400, 900], [10000, 5000, 900]]}}
+{"command": "create_curve", "args": {"points": [[8000, 7000, 0], [9000, 7400, 0], [9500, 8000, 0], [8200, 8200, 0]], "closed": true}}
+{"command": "create_rectangle", "args": {"origin": [8000, 0, 0], "width": 900, "height": 600}}
+{"command": "create_line", "args": {"points": [[8000, -1000, 0], [9500, -1000, 0], [9500, 600, 0]]}}
+{"command": "create_line", "args": {"points": [[8000, 300, 0], [8900, 300, 0]]}}
+{"command": "create_box", "args": {"origin": [8000, 0, 0], "width": 800, "depth": 600, "height": 500}}
+{"command": "create_box", "args": {"origin": [8400, 200, 100], "width": 800, "depth": 600, "height": 500}}
+{"command": "extrude", "args": {"id": "@Face:3", "distance": 450}}
+{"command": "push_pull", "args": {"id": "@Solid:3", "face": {"normal": [0, 0, 1]}, "distance": 200}}
+{"command": "push_pull", "args": {"id": "@Solid:3", "face": 1, "distance": -100}}
+{"command": "face_from_loop", "args": {"id": "@Curve:1"}}
+{"command": "fill_holes", "args": {"ids": ["@Solid:1"]}}
+{"command": "reverse_faces", "args": {"ids": ["@Face:1"]}}
+{"command": "set_locked", "args": {"ids": ["@object:5"], "locked": true}}
+{"command": "set_locked", "args": {"ids": ["@object:5"], "locked": false}}
+{"command": "set_edges_hidden", "args": {"id": "@Solid:1", "edges": [1, 2], "hidden": true}}
+{"command": "show_hidden_edges", "args": {"ids": ["@Solid:1"]}}
+{"command": "intersect_faces", "args": {"ids": ["@Solid:1"], "with": "model"}}
+{"command": "intersect_faces", "args": {"ids": ["@Solid:1", "@Solid:2"]}}
+{"command": "soften_edges", "args": {"ids": ["@Solid:1"], "angle": 95}}
+{"command": "unsoften_edges", "args": {"ids": ["@Solid:1"]}}
+{"command": "erase_line", "args": {"id": "@Curve:1", "edge": 1}}
+{"command": "erase_edge", "args": {"id": "@Solid:1", "edge": 1}}
+{"command": "delete_faces", "args": {"id": "@Solid:1", "faces": [1]}}
+{"command": "offset", "args": {"id": "@Face:1", "distance": -100}}
+{"command": "offset", "args": {"id": "@Face:1", "distance": 150}}
+{"command": "offset", "args": {"id": "@Solid:1", "face": 2, "distance": -80}}
+{"command": "rotate", "args": {"ids": ["@object:2"], "axis_origin": [0, 0, 0], "angle": 30}}
+{"command": "rotate", "args": {"ids": ["@wall:1"], "axis_origin": [0, 0, 0], "angle": 90, "keep_joins": true}}
+{"command": "move", "args": {"ids": ["@object:3"], "vector": [910, 0, 0]}}
+{"command": "move", "args": {"ids": ["@wall:1"], "vector": [0, 455, 0]}}
+{"command": "scale", "args": {"ids": ["@Solid:1"], "factor": 1.5, "center": [8000, 0, 0]}}
+{"command": "copy_array", "args": {"ids": ["@object:3"], "vector": [1820, 0, 0], "count": 3}}
+{"command": "boolean", "args": {"ids": ["@Solid:1", "@Solid:2"], "operation": "union"}}
+{"command": "boolean", "args": {"ids": ["@Solid:1", "@Solid:2"], "operation": "subtract"}}
+{"command": "boolean", "args": {"ids": ["@Solid:1", "@Solid:2"], "operation": "intersect"}}
+{"command": "revolve", "args": {"id": "@Face:2", "axis_origin": [12000, 0, 0], "axis_direction": [0, 1, 0], "angle": 120}}
+{"command": "loft", "args": {"ids": ["@Face:1", "@Face:2"], "solid": true}}
+{"command": "sweep", "args": {"profile": "@Face:2", "path": "@Curve:1"}}
+{"command": "follow_me", "args": {"path": "@Curve:1", "profile": "@Face:2"}}
+{"command": "sweep2", "args": {"profiles": ["@Curve:2"], "rail1": "@Curve:0", "rail2": "@Curve:1"}}
+{"command": "edge_surface", "args": {"curves": ["@Curve:0", "@Curve:1"]}}
+{"command": "patch", "args": {"curves": ["@Curve:0", "@Curve:1"]}}
+{"command": "fillet_edges", "args": {"id": "@Solid:1", "edges": [1], "radius": 40}}
+{"command": "chamfer_edges", "args": {"id": "@Solid:1", "edges": [2], "size": 30}}
+{"command": "fillet_corners", "args": {"id": "@Face:1", "size": 50}}
+{"command": "fillet_lines", "args": {"a": {"id": "@Curve:0"}, "b": {"id": "@Curve:1"}, "size": 0}}
+{"command": "add_edge_points", "args": {"id": "@Face:1", "edge": 1, "divisions": 3}}
+{"command": "trim", "args": {"id": "@Curve:0", "at": [8450, 300, 0]}}
+{"command": "extend", "args": {"id": "@Curve:0", "at": [8900, 300, 0]}}
+{"command": "mirror", "args": {"ids": ["@object:4"], "point": [4000, 0, 0], "normal": [1, 0, 0], "copy": true}}
+{"command": "mirror", "args": {"ids": ["@wall:1"], "point": [4000, 0, 0], "normal": [1, 0, 0]}}
+{"command": "distribute", "args": {"ids": ["@object:4"], "from": [0, 0, 0], "to": [5000, 0, 0], "count": 3}}
+{"command": "array_grid", "args": {"ids": ["@object:4"], "nx": 2, "ny": 2, "x_step": [1000, 0, 0], "y_step": [0, 1000, 0]}}
+{"command": "stretch", "args": {"region": {"min": [1500, -1000, -100], "max": [6000, 6000, 6000]}, "vector": [455, 0, 0]}}
+{"command": "stretch", "args": {"ids": ["@Solid:1"], "region": {"min": [8300, -1000, -100], "max": [12000, 6000, 6000]}, "vector": [200, 0, 0]}}
+{"command": "shell", "args": {"id": "@Solid:1", "open": [{"normal": [0, 0, 1]}], "thickness": 20}}
+{"command": "group", "args": {"ids": ["@object:3", "@object:4"], "name": "組"}}
+{"command": "ungroup", "args": {"id": "@Group:0"}}
+{"command": "make_component", "args": {"ids": ["@Solid:1"], "name": "部品"}}
+{"command": "make_unique", "args": {"id": "@Instance:0"}}
+{"command": "mirror_placement", "args": {"ids": ["@Instance:0"]}}
+{"command": "set_definition_parameter", "args": {"definition": "@definition:0", "object": "@Solid:0", "key": "width", "value": 700}}
+{"command": "paint", "args": {"ids": ["@object:3"], "color": [0.7, 0.2, 0.2]}}
+{"command": "paint_faces", "args": {"id": "@Solid:1", "faces": [1, 2], "material": "@material:0"}}
+{"command": "clear_face_materials", "args": {"ids": ["@Solid:1"]}}
+{"command": "update_material", "args": {"material": "@material:0", "opacity": 0.5, "name": "ガラス"}}
+{"command": "duplicate_material", "args": {"material": "@material:0"}}
+{"command": "delete_material", "args": {"material": "@material:0"}}
+{"command": "assign_material", "args": {"ids": ["@object:3"], "material": "@material:0"}}
+{"command": "delete", "args": {"ids": ["@object:9"]}}
+{"command": "delete", "args": {"ids": ["@wall:1"]}}
+{"command": "delete", "args": {"ids": ["@room:0"]}}
+{"command": "delete", "args": {"ids": ["@Face:0"]}}
+{"command": "delete", "args": {"ids": ["@roof:0"]}}
+{"command": "delete", "args": {"ids": ["@grid:0"]}}
+{"command": "unpin_from_grid", "args": {}}
+{"command": "pin_to_grid", "args": {}}
+{"command": "copy_storey", "args": {"from": "1FL", "to": "軒高"}}
+{"command": "copy_opening", "args": {"host": "@wall:0", "opening": 1, "by": [910, 0, 0]}}
+{"command": "move_opening", "args": {"host": "@wall:0", "opening": 1, "offset": 200}}
+{"command": "move_opening", "args": {"host": "@wall:0", "opening": 1, "sill_height": 700}}
+{"command": "set_opening_size", "args": {"host": "@wall:0", "openings": [1], "width": 1200, "height": 900}}
+{"command": "delete_openings", "args": {"host": "@wall:0", "openings": [1]}}
+{"command": "point_opening_fitting", "args": {"host": "@wall:0", "opening": 1, "point": [1365, -500, 1500]}}
+{"command": "set_opening_fittings", "args": {"host": "@wall:0", "fitting": {"type": "sliding_double"}}}
+{"command": "define_fitting_type", "args": {"name": "引違い窓", "fitting": {"type": "sliding_double"}, "opening_size": {"width": 1690, "height": 1100, "sill": 900}}}
+{"command": "remove_fitting_type", "args": {"name": "引違い窓"}}
+{"command": "set_opening_veranda", "args": {"host": "@wall:0", "veranda": true}}
+{"command": "set_opening_fire_equipment", "args": {"host": "@wall:0", "spec": "certified", "certification": "架空", "source": "架空"}}
+{"command": "fix_opening_marks", "args": {}}
+{"command": "fix_opening_marks", "args": {"release": true}}
+{"command": "set_follow", "args": {"ids": ["@Solid:1"], "host": "@wall:0"}}
+{"command": "set_follow", "args": {"ids": ["@Solid:1"], "host": null}}
+{"command": "set_wall_type", "args": {"ids": ["@wall:1"], "type": "exterior_siding"}}
+{"command": "set_wall_type", "args": {"ids": ["@wall:1"], "type": "interior_board", "outside": "flip"}}
+{"command": "set_parameter", "args": {"id": "@Solid:1", "key": "width", "value": 750}}
+{"command": "set_roof_tiles", "args": {"ids": ["@roof:0"], "nails": "2", "shape": "J"}}
+{"command": "set_roof_rafter_layer", "args": {"ids": ["@roof:0"], "depth": 90}}
+{"command": "set_roof_type", "args": {"ids": ["@roof:0"], "type": "slate"}}
+{"command": "change_roof", "args": {"id": "@roof:0", "pitch": 5}}
+{"command": "change_roof", "args": {"id": "@roof:0", "kind": "hip"}}
+{"command": "join_roofs", "args": {"ids": ["@roof:0", "@roof:1"]}}
+{"command": "add_roof_part", "args": {"kind": "roof_gutter", "roof": "@roof:0", "all": true}}
+{"command": "add_roof_part", "args": {"kind": "snow_guard", "roof": "@roof:0", "at": [1365, 300, 3300]}}
+{"command": "add_roof_part", "args": {"kind": "skylight", "roof": "@roof:0", "at": [1000, 700, 3400], "width": 600, "height": 150, "length": 600}}
+{"command": "add_roof_part", "args": {"kind": "ridge_vent", "roof": "@roof:0", "length": 900, "at": [1820, 1365]}}
+{"command": "remove_roof_part", "args": {"id": "@roof_part:0"}}
+{"command": "create_stair", "args": {"path": [[4500, 0], [4500, 2730]], "base": 600, "top": 3300, "width": 910}}
+{"command": "create_stair", "args": {"path": [[5915, 4550], [5915, 6825], [6825, 6825], [6825, 4550]], "base": 600, "top": 3500, "width": 910, "turns": "landing", "handrail": "both"}}
+{"command": "change_stair", "args": {"id": "@stair:0", "width": 850, "handrail": "left"}}
+{"command": "open_floor_for_stair", "args": {"stair": "@stair:0"}}
+{"command": "close_floor_for_stair", "args": {"stair": "@stair:0"}}
+{"command": "create_slab", "args": {"outline": [[0, 0], [3640, 0], [3640, 2730], [0, 2730]], "top": 600, "thickness": 150}}
+{"command": "create_wall", "args": {"height": 2700, "thickness": 120, "points": [[0, 4000, 0], [3640, 4000, 0]]}}
+{"command": "create_wall", "args": {"height": 2700, "thickness": 120, "base": 600, "points": [[4550, 0, 0], [4550, 2730, 0], [0, 2730, 0]]}}
+{"command": "mitre_wall_corners", "args": {"walls": ["@wall:0", "@wall:1"]}}
+{"command": "fit_walls_to_sill", "args": {}}
+{"command": "release_walls_from_sill", "args": {}}
+{"command": "release_walls_from_roof", "args": {}}
+{"command": "make_porch", "args": {"at": [1365, 0], "width": 1600, "depth": 1000}}
+{"command": "change_porch", "args": {"id": "@porch:0", "width": 1300}}
+{"command": "make_bay_window", "args": {"host": "@wall:0", "opening": 1, "depth": 450}}
+{"command": "change_bay_window", "args": {"id": "@bay_window:0", "depth": 300}}
+{"command": "make_canopy", "args": {"host": "@wall:0", "opening": 1, "depth": 600}}
+{"command": "change_canopy", "args": {"id": "@canopy:0", "depth": 450}}
+{"command": "create_balcony", "args": {"host": "@wall:1", "width": 1820, "depth": 910, "top": 3300}}
+{"command": "change_balcony", "args": {"id": "@balcony:0", "depth": 700}}
+{"command": "make_earth_floor", "args": {"room": "@room:0", "floor_offset": -180}}
+{"command": "remove_earth_floor", "args": {"room": "@room:0"}}
+{"command": "set_room_finish", "args": {"id": "@room:0", "floor": "フローリング", "wall": "クロス", "ceiling": "クロス", "ceiling_height": 2400}}
+{"command": "set_room_finish", "args": {"ids": ["@room:0", "@room:1"], "floor": "フローリング", "ceiling_height": 2400}}
+{"command": "apply_room_devices", "args": {"rooms": [{"room": "@room:0"}, {"room": "@room:1"}]}}
+{"command": "place_device_row", "args": {"kind": "downlight", "from": [500, 1300, 3000], "to": [3000, 1300, 3000], "count": 3}}
+{"command": "set_home_fire_alarm_exemption", "args": {"ids": ["@room:0"], "equipment": "sprinkler", "source": "架空"}}
+{"command": "set_fire_compartment_boundary", "args": {"ids": ["@wall:0"], "kind": "area", "requirement": "fire", "source": "架空", "mark": "区画1"}}
+{"command": "set_fire_compartment_equipment", "args": {"host": "@wall:0", "opening_id": "@opening:0", "kind": "fire", "reference": "架空"}}
+{"command": "set_energy_house", "args": {"items": {"region": "6"}}}
+{"command": "set_ventilation_calc", "args": {"id": "@room:0", "fans": [{"name": "換気扇", "m3h": 100, "role": "exhaust"}]}}
+{"command": "set_type_name", "args": {"ids": ["@wall:0"], "name": "外壁A"}}
+{"command": "define_type", "args": {"name": "床A", "part": "floor", "thickness": 160}}
+{"command": "define_type", "args": {"name": "屋根A", "part": "roof", "thickness": 120, "pitch": 4.5}}
+{"command": "change_type", "args": {"name": "床A", "thickness": 180}}
+{"command": "remove_type", "args": {"name": "床A"}}
+{"command": "set_exterior_works", "args": {"none": ["gate"], "source": "架空"}}
+{"command": "set_shadow_conditions", "args": {"excluded": "yes", "source": "架空"}}
+{"command": "set_joint_products", "args": {"items": [{"mark": "(い)", "product": "架空の金物", "source": "架空"}]}}
+{"command": "set_floor_post_product", "args": {"ids": ["@floor_post:0"], "product": "架空の束"}}
+{"command": "set_member_check", "args": {"wet": ["role:column"]}}
+{"command": "set_member_check", "args": {"wet": null}}
+{"command": "set_spec_inputs", "args": {"rows": [{"work": "雑工事", "item": "表札", "words": "架空の表札"}]}}
+{"command": "freeze_permit_set", "args": {"number": "R8-0001", "date": "2026-12-01"}}
+{"command": "unfreeze_permit_set", "args": {}}
+{"command": "confirm_permit_stage", "args": {"stage": 2, "by": "架空", "on": "2026-12-24"}}
+{"command": "confirm_permit_stage", "args": {"stage": 2, "confirmed": false}}
+{"command": "change_fixture", "args": {"id": "@fixture:0", "mirrored": true}}
+{"command": "set_fixture_plumbing", "args": {"id": "@fixture:0", "hot": "yes"}}
+{"command": "set_pipe_run", "args": {"system": "water", "points": [[0, 0, 300], [1820, 0, 300], [1820, 1820, 300]], "size": "13"}}
+{"command": "set_foundation_piles", "args": {"foundation": "@foundation:0", "add": [[910, 910]], "preview": false}}
+{"command": "set_wall_calculation", "args": {"inputs": {"height_m": 6.5, "input_basis": "架空"}, "merge": true}}
+{"command": "set_ground_zones", "args": {"clear": true}}
+{"command": "attach_to_levels", "args": {"ids": ["@wall:0"], "base": "1FL", "top": "軒高"}}
+{"command": "attach_to_levels", "args": {"ids": ["@wall:0"], "base": null, "top": null}}
+{"command": "set_levels", "args": {"levels": [{"name": "GL", "elevation": 0}, {"name": "1FL", "elevation": 500}, {"name": "2FL", "elevation": 3400}, {"name": "軒高", "elevation": 6100}]}}
+{"command": "set_level_basement", "args": {"level": "1FL", "basement": "no"}}
+{"command": "place_members_on_grid", "args": {"grid": "@Group:0", "columns": {"section": {"kind": "rectangle", "width": 105, "depth": 105}}, "height": 2700}}
+{"command": "set_grid", "args": {"grid": "@Group:0", "x": [{"name": "X1", "position": 0}, {"name": "X2", "position": 1000}, {"name": "X3", "position": 2000}]}}
+{"command": "save_selection", "args": {"name": "外壁", "ids": ["@wall:0", "@wall:1"]}}
+{"command": "remove_saved_selection", "args": {"name": "外壁"}}
+{"command": "set_drawing_pen", "args": {"line": "insulation", "width": 0.13, "color": "#808080"}}
+{"command": "set_drawing_pen", "args": {"line": "insulation", "default": true}}
+{"command": "set_text_heights", "args": {"heights": {"note": 3}}}
+{"command": "set_text_heights", "args": {"default": true}}
+{"command": "set_detail_drawings", "args": {"kanabakari": true}}
+{"command": "set_work_grid", "args": {"pitch": 455, "snap": true}}
+{"command": "set_section", "args": {"origin": [0, 1365, 0], "normal": [0, -1, 0], "name": "A-A", "drawing": true}}
+{"command": "set_section_drawing", "args": {"index": 0, "drawing": false}}
+{"command": "set_label_position", "args": {"all": true, "auto": true}}
+{"command": "generate_frame", "args": {"system": "timber", "recipe": "post_beam_1storey", "from_walls": true, "preview": false, "expected_revision": "@revision"}}
+{"command": "generate_frame", "args": {"system": "timber", "recipe": "post_beam_2storey", "from_walls": true, "preview": false, "expected_revision": "@revision"}}
+{"command": "generate_foundation", "args": {"inputs": {"type": "mat", "frame": "@Group:1"}, "preview": false, "expected_revision": "@revision"}}
+{"command": "set_tag", "args": {"tag": "家具", "id": "@object:3"}}
+{"command": "set_tag_visible", "args": {"tag": "家具", "visible": false}}
+{"command": "hide", "args": {"ids": ["@object:3"]}}
+{"command": "rename", "args": {"id": "@object:3", "name": "新しい名前"}}
+{"command": "set_attribute", "args": {"ids": ["@object:3"], "key": "kind", "value": "wall"}}
+{"command": "set_attribute", "args": {"ids": ["@object:3"], "key": "note", "value": "{}"}}
+{"command": "clear_guides", "args": {}}

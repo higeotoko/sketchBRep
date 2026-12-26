@@ -1,0 +1,83 @@
+#pragma once
+#include <set>
+#include <string>
+#include <vector>
+
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Shape.hxx>
+
+#include "sbr/doc/Document.h"
+
+namespace sbr::draw {
+// Door / window fittings of wall openings, drawn as plan symbols (view and drawings).
+// A fitting is {"type": T, ...}:
+//   none            plain opening, no symbol (removes a fitting)
+//   window          glass lines inside the wall
+//   swing_single    hinged door: "hinge" left|right, "swing" in|out
+//   swing_double    pair of hinged leaves meeting in the middle: "swing" in|out
+//   sliding_single  片引き: one leaf, "slide" left|right (the side it opens to)
+//   sliding_double  引違い: two leaves on two tracks
+//   sliding_bi      両引き: two leaves opening to both sides
+//   projected       すべり出し窓 (lane frameinputs, 例題I 抜-5): "pivot" vertical (縦すべり出し: "hinge" left|right, as
+//                   seen from the cut side) | horizontal (横すべり出し, hung at its top); opens outwards (the cut side).
+// Doors (a fitting other than window / projected): "transom" mm (lane frameinputs: 欄間付き扉), the height of the
+// fixed glass over the leaves, from the opening's top (a bar between; 0 = none).
+// "out" is the side the opening was cut from (its face normal), "in" the other side.
+// left / right are as seen from the side the door opens to (swing), or from the cut side
+// (sliding). Symbols are drawn to the opening's real width and wall thickness; their
+// leaf thickness (30 mm), track gap (20 mm), overlaps (25 / 50 mm) and glass gap (30 mm)
+// are drawing conventions, not product dimensions.
+Result<std::string> normalizeFitting(const std::string& fitting);
+
+// The kinds offered to people (label in Japanese, fitting JSON), "none" first.
+struct FittingChoice {
+  std::string label;
+  std::string fitting;
+};
+// The way a fitting opens, from a point in plan (docs/188, as the owner's SketchUp extension picks
+// it): on which side of the wall the point is (in / out), and over which half of the opening (the
+// hinge, the side a 折れ戸 gathers at, the way a 片引き opens). `center` and `normal`: the
+// opening's middle on its face and the face's direction (OpeningInfo), `depth` the wall's
+// thickness there. The fitting's type and sizes stay. Refused for fittings with no way to choose.
+Result<std::string> fittingTowards(const std::string& current, const gp_Pnt& center, const gp_Dir& normal, double depth,
+                                   const gp_Pnt& point);
+const std::vector<FittingChoice>& fittingChoices();
+// docs/188 (as the owner's SketchUp extension asks): the kinds alone ({"type": ...}), and for a
+// kind the ways it can open (the keys that say so: hinge / swing / slide / fold), labelled.
+const std::vector<FittingChoice>& fittingKinds();
+std::vector<FittingChoice> fittingWays(const std::string& type);
+
+struct SymbolOptions {
+  double z = 0.0;                       // plan height (the cut): openings it passes through
+  const std::set<std::string>* only = nullptr;  // host ids to draw (all when null)
+  // docs/188: only this opening (its id), drawn with this fitting instead of its own (a preview).
+  std::string onlyOpening;
+  std::string fittingOverride;
+  // docs/299: this opening (its id) is left out: the plan while a preview shows it another way.
+  std::string skipOpening;
+  // Lane drawfix2 (docs/453 D-8): instead, the openings of the storey [storeyBottom, storeyTop) (their sills) the plane z
+  // does not pass through: a 腰高窓 or 高窓 over the cut, a 地窓 under it. The plan draws them in the hidden pen.
+  bool beyondCut = false;
+  double storeyBottom = 0.0, storeyTop = 0.0;
+  const std::set<std::string>* pastStorey = nullptr;  // lane houses6a: walls whose openings over storeyTop are this storey's too
+};
+// World edges (lines and arcs at height z) for every fitted opening the plane z passes through.
+std::vector<TopoDS_Edge> openingSymbols(const doc::Document& document, const SymbolOptions& options);
+
+// The fittings as solids (docs/97 N-01, docs/146), for the 3D view and elevations / sections:
+// a frame lining the opening (30 wide, through the wall; no bottom rail for doors), and closed:
+// glass (6 thick) for windows, leaves (40 thick) for doors, as the fitting's type has them.
+// Display only: not objects of the model. A fitting with its sill on the floor is a door.
+struct FittingSolid {
+  TopoDS_Shape shape;
+  std::string part;  // frame | glass | leaf
+  doc::ObjectId host;
+  std::string openingId;
+};
+// Lane look3 (docs/lanes/look3.md): `catalogue` (the elevations): a window or a sliding unit with a product of the sash
+// catalogue is given its frame between the catalogue's outer size W x H and its inner reference size w x h, its panes
+// without stiles (the catalogue gives no width of a sash's stile), and a sliding unit's meeting line (召合せ) where its
+// panes meet. Without a product: as before.
+std::vector<FittingSolid> fittingSolids(const doc::Document& document, const std::set<std::string>* only = nullptr,
+                                        bool catalogue = false);
+}  // namespace sbr::draw

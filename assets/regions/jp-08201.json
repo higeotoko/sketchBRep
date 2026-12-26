@@ -1,0 +1,38 @@
+{
+  "id": "jp-08201",
+  "name": "水戸市",
+  "full_name": "茨城県水戸市",
+  "kind": "municipality",
+  "layers": [
+    "jp-08"
+  ],
+  "authorities": {
+    "building": "水戸市（特定行政庁・建築主事）",
+    "planning": "水戸市",
+    "fire": "水戸市（水戸市消防局）"
+  },
+  "note": "docs/lanes/kanto3.md: 調べ物で読めたのは市のページ（手数料の表）と消防局の回答のページだけで、条例の本文ではない。だから手数料・住宅用火災警報器は未確認（市のページの表は県と同じ額、台所は「おすすめ」と書かれていた）。県の建築基準条例・日影が市に掛かるかも確かめていない。基準風速は告示から。",
+  "confirmation_fee": {
+    "unknown": true,
+    "note": "水戸市の手数料条例の本文を読んでいない（市のページの表は県と同じ額：本文で確かめる）"
+  },
+  "building_ordinance": {
+    "unknown": true,
+    "note": "茨城県建築基準条例が水戸市に掛かるか（市の条例の有無）を確かめていない"
+  },
+  "shadow_regulation": {
+    "unknown": true,
+    "note": "茨城県建築基準条例の日影の表が水戸市に掛かるか（市の条例の有無）を確かめていない"
+  },
+  "wind": {
+    "source": {
+      "title": "平成12年建設省告示第1454号 第2。建築研究所 平成16年講習会資料に載る告示の本文（Web アーカイブの写し）で読んだ",
+      "url": "http://web.archive.org/web/20241209002615/https://www.kenken.go.jp/japanese/research/lecture/h16/slide/06-1/ref/No6.htm",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto_regions.md §3.1",
+      "citation": "平成12年建設省告示第1454号 第2"
+    },
+    "v0_mps": 32,
+    "note": "告示の市町村名は平成12年のまま。水戸市（旧内原町を含む）は (2) の区域（32 m/s）"
+  }
+}

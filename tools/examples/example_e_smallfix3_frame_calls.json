@@ -1,0 +1,183 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "open",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "set_site_ordinance",
+  "args": {
+   "flag_lot": {
+    "is": "no"
+   },
+   "cliff": {
+    "is": "no"
+   },
+   "source": "架空の現況測量図（例題E）"
+  }
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d",
+   "preview": true
+  },
+  "save": "pf"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d",
+   "preview": false,
+   "expected_revision": "$pf.revision"
+  }
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4",
+   "preview": true
+  },
+  "save": "fd"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4",
+   "preview": false,
+   "expected_revision": "$fd.revision"
+  }
+ },
+ {
+  "tool": "select",
+  "args": {
+   "ids": []
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 1
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 2
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 3
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 4
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 5
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 6
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 7
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 8
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 9
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 10
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 11
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 12
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "render_drawing_set",
+  "args": {}
+ },
+ {
+  "tool": "check_drawing_set",
+  "args": {
+   "limit": 80
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_trigger",
+  "args": {
+   "action": "ファイル/終了"
+  },
+  "stop_on_error": false
+ }
+]

@@ -1,0 +1,121 @@
+{
+  "id": "jp-24",
+  "name": "三重県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "三重県建築基準条例（昭和46年条例第35号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A85924EFA&houcd=H346901010035",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "三重県建築基準条例（最終改正 令和6年3月25日条例第18号、令和6年4月1日施行）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "第7条の路地状敷地の幅員は、法43条3項1号〜4号の建築物（特殊建築物・階数 3 以上・開口部の足りない居室がある・延べ 1,000 ㎡超）だけ。ふつうの 2 階建ての一戸建てには掛からない"
+    },
+    "cliff": {
+      "article": "第6条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "高さ 2 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 2 倍以上の水平距離を保つ（30 度を超える傾斜地）",
+      "exempt": "除く場合：宅地造成及び特定盛土等規制法施行令に合う擁壁で覆われている時、土質試験などで崩れによる被害のおそれが無い時"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    },
+    "note": "建築主事を置く市町が自分の条例を定めた所では、県の条例は適用しない（第3条）"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "三重県建築基準条例（昭和46年条例第35号） 第7条の2（日影による中高層の建築物の高さの制限）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A85924EFA&houcd=H346901010035",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "三重県建築基準条例 第7条の2（最終改正 令和6年3月25日条例第18号、令和6年4月1日施行）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          50,
+          60,
+          80,
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "far": [
+          50,
+          80,
+          100,
+          200
+        ],
+        "item": 2
+      }
+    ],
+    "excluded_areas_note": "用途地域の指定の無い区域は、建蔽率 50 % 以下が四の項イ、60 % が四の項ロ、ほかは対象外",
+    "note": "近隣商業・準工業・指定の無い区域は容積率 200 % 以下。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "三重県建築基準法施行細則（昭和46年規則第64号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A85924EFA&houcd=H346902100064",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "三重県建築基準法施行細則 第13条"
+    },
+    "article": "第13条",
+    "text": "120 度以下の角をつくる道路の内側で外周の 1/3 以上が接し、幅員の和が 12 m 以上か敷地が 200 ㎡以下のもの。間隔 35 m 以内の 2 つの道路に外周の 1/3 以上（1 つの道路に 1/8 以上）が接し、同じ条件のもの。公園などは道路とみなす",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}

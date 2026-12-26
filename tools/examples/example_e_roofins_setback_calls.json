@@ -1,0 +1,9 @@
+[
+ {"tool": "ui_windows", "args": {}},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "set_insulation", "args": {"ids": ["e8485d06-0d1f-491c-ab42-2d6e42884b75"], "material": "グラスウール 16K", "thickness_mm": 180, "conductivity": 0.038, "placement": "fill", "source": "架空（通し確認用の例題）"}, "note": "docs/438：屋根の断熱 155 mm（R 4.08）は仕様基準の屋根（充填）4.6 に足りない（レーン sheetnotes のチェックリストで規定外）。180 mm（R 4.74）に直す。例題 F・G の台本も同じ"},
+ {"tool": "set_project_outline", "args": {"items": {"wall_setback": "none"}}, "note": "docs/438：例題E（架空の一低層）は都市計画の外壁の後退距離の限度を決めていない（まとめ役の決め）"},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

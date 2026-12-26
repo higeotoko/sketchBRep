@@ -1,0 +1,9 @@
+/build*/
+/out/
+/.vs/
+/.vscode/
+CMakeUserPresets.json
+*.step.tmp
+*.sbr.tmp
+dist/
+/Testing/

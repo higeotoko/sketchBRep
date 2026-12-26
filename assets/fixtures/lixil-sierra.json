@@ -1,0 +1,31 @@
+{
+  "family": "lixil-sierra",
+  "kind": "kitchen",
+  "maker": "LIXIL",
+  "series": "シエラS",
+  "source": {
+    "catalog": "ヨ-KS07PM-11 26シエラカタログ 8月価格改定版",
+    "issued": "2026-08",
+    "pages": "p42（壁付 I 型 基本プラン）、p46（ペニンシュラ I 型）、p38（ワークトップの高さ）、p67（レンジフード）",
+    "read_on": "2026-12-04"
+  },
+  "notes": [
+    "幅は間口、奥行はワークトップの奥行。高さはワークトップの高さ 850（800・900 も選べる）。",
+    "こんろが片方の端、シンクがもう片方の端（基本プランの絵）。シンクの位置の寸法はカタログに無いので、平面の記号の位置は目安。こんろは機器の「こんろ等」で置く（平面図に種別・発熱量を書くため。令第20条の3）。",
+    "レンジフードの幅は 90 cm（壁付用・対面用とも）。壁付 I 型の奥行 600 の物もあるが、間口の種類が読めていないので入れていない。"
+  ],
+  "products": [
+    {"id": "sierra-wall-2850", "layout": "wall_i", "label": "シエラS 壁付 I 型 間口 2850", "width": 2850, "depth": 650, "height": 850, "page": "p42"},
+    {"id": "sierra-wall-2700", "layout": "wall_i", "label": "シエラS 壁付 I 型 間口 2700", "width": 2700, "depth": 650, "height": 850, "page": "p42"},
+    {"id": "sierra-wall-2600", "layout": "wall_i", "label": "シエラS 壁付 I 型 間口 2600", "width": 2600, "depth": 650, "height": 850, "page": "p42"},
+    {"id": "sierra-wall-2550", "layout": "wall_i", "label": "シエラS 壁付 I 型 間口 2550", "width": 2550, "depth": 650, "height": 850, "page": "p42"},
+    {"id": "sierra-wall-2400", "layout": "wall_i", "label": "シエラS 壁付 I 型 間口 2400", "width": 2400, "depth": 650, "height": 850, "page": "p42"},
+    {"id": "sierra-wall-2250", "layout": "wall_i", "label": "シエラS 壁付 I 型 間口 2250", "width": 2250, "depth": 650, "height": 850, "page": "p42"},
+    {"id": "sierra-wall-2100", "layout": "wall_i", "label": "シエラS 壁付 I 型 間口 2100", "width": 2100, "depth": 650, "height": 850, "page": "p42"},
+    {"id": "sierra-peninsula-2724", "layout": "peninsula_i", "label": "シエラS 対面（ペニンシュラ I 型）間口 2724", "width": 2724, "depth": 970, "height": 850, "page": "p46"},
+    {"id": "sierra-peninsula-2574", "layout": "peninsula_i", "label": "シエラS 対面（ペニンシュラ I 型）間口 2574", "width": 2574, "depth": 970, "height": 850, "page": "p46"},
+    {"id": "sierra-peninsula-2424", "layout": "peninsula_i", "label": "シエラS 対面（ペニンシュラ I 型）間口 2424", "width": 2424, "depth": 970, "height": 850, "page": "p46"},
+    {"id": "sierra-peninsula-2274", "layout": "peninsula_i", "label": "シエラS 対面（ペニンシュラ I 型）間口 2274", "width": 2274, "depth": 970, "height": 850, "page": "p46"},
+    {"id": "sierra-peninsula-2124", "layout": "peninsula_i", "label": "シエラS 対面（ペニンシュラ I 型）間口 2124", "width": 2124, "depth": 970, "height": 850, "page": "p46"}
+  ]
+}

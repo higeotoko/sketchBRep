@@ -1,0 +1,202 @@
+// Lane floorfound (docs/lanes/floorfound.md, docs/453 D-18・D-24): what the framing plans (伏図) draw besides the members
+// of their own tag.
+// - D-24: the 1階床伏図 draws the sills (土台) under the floor and the columns standing on them (管柱 a crossed square, 通し柱
+//   in its ring), as a 1階床伏図 is drawn by hand: the floor framing read against the sills and the columns. The sills are
+//   outlined (their own tag is the 基礎・土台伏図's; drawn as members of this plan they would be hidden under the joists).
+// - D-18: every framing plan marks the joints (継手) of its horizontal members (土台・大引・胴差・床梁・桁・小屋梁・棟木・母屋)
+//   where the frame placed them (the frame's joint marks, keyed "<member key>/joint/..."): the same ▽ beside the member as
+//   the 基礎・土台伏図's sill joints (docs/364). Joists and rafters (根太・垂木: many, each on a support) are not marked.
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <Bnd_Box.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
+
+#include <nlohmann/json.hpp>
+
+#include "DrawingInternal.h"
+#include "sbr/doc/Document.h"
+#include "sbr/draw/SheetCheck.h"
+
+namespace sbr::draw::detail {
+namespace {
+
+std::string attribute(const doc::Object& o, const char* key) {
+  const auto it = o.attributes.find(key);
+  return it == o.attributes.end() ? std::string() : it->second;
+}
+
+struct Plan2d {
+  gp_Trsf toLocal;
+  explicit Plan2d(const gp_Ax3& frame) { toLocal.SetTransformation(frame); }
+  gp_Pnt2d uv(const gp_Pnt& p) const {
+    const gp_Pnt l = p.Transformed(toLocal);
+    return gp_Pnt2d(l.X(), l.Y());
+  }
+};
+
+Item segment(const gp_Pnt2d& a, const gp_Pnt2d& b) {
+  Item i;
+  i.kind = Item::Kind::Line;
+  i.pen = Pen::Visible;
+  i.points = {a, b};
+  return i;
+}
+
+bool inScope(const doc::Document& document, const ViewSpec& spec, const doc::Object& o) {
+  if (!spec.includeHidden && !document.isVisible(o.id)) return false;
+  return spec.within.empty() || o.id == spec.within || document.isAncestor(spec.within, o.id);
+}
+
+// The roles whose joints a framing plan marks (horizontal members; not 根太・垂木).
+const std::set<std::string>& jointRoles() {
+  static const std::set<std::string> roles = {"sill",      "floor_girder", "rim_beam", "floor_beam",
+                                              "eave_beam", "roof_beam",    "ridge",    "purlin"};
+  return roles;
+}
+
+}  // namespace
+
+std::set<std::string> floorFramingRolesMarked() { return jointRoles(); }
+
+void addFloorFramingMarks(const doc::Document& document, const ViewSpec& spec, const std::set<doc::ObjectId>& drawn, View& view) {
+  if (spec.kind != ViewKind::Plan || spec.pilePlan) return;
+  const std::string& preset = spec.framingPreset;
+  const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  const Plan2d proj(spec.frame);
+  // D-12: the 基礎・土台伏図 names a 玄関's cut (the foundation plan's entrances): beside it, outside the building.
+  if (preset == "foundation") {
+    for (const doc::Object& root : document.objects()) {
+      const auto stored = root.attributes.find("foundation_plan");
+      if (stored == root.attributes.end() || !inScope(document, spec, root)) continue;
+      const auto manifest = nlohmann::json::parse(stored->second, nullptr, false);
+      if (!manifest.is_object() || !manifest.contains("entrances")) continue;
+      const Bnd_Box all = document.worldBounds(root);
+      if (all.IsVoid()) continue;
+      const gp_Pnt middle((all.CornerMin().XYZ() + all.CornerMax().XYZ()) / 2);
+      for (const auto& e : manifest.at("entrances")) {
+        const gp_Pnt a(e.at("from")[0].get<double>(), e.at("from")[1].get<double>(), 0),
+                     b(e.at("to")[0].get<double>(), e.at("to")[1].get<double>(), 0);
+        gp_Vec along(a, b);
+        if (along.Magnitude() < 1) continue;
+        along.Normalize();
+        gp_Vec out(-along.Y(), along.X(), 0);
+        const gp_Pnt mid((a.XYZ() + b.XYZ()) / 2);
+        if (gp_Vec(gp_Pnt(middle.X(), middle.Y(), 0), mid).Dot(out) < 0) out.Reverse();
+        Item text;
+        text.kind = Item::Kind::Text;
+        text.pen = Pen::Text;
+        text.height = 2.0;
+        text.hAlign = std::abs(out.X()) > 0.5 ? (out.X() > 0 ? 0 : 2) : 1;
+        text.vAlign = 1;
+        text.text = "玄関：土台なし・立上り下げ";
+        text.points = {proj.uv(mid.Translated(out * (6.0 * paper)))};
+        view.items.push_back(std::move(text));
+      }
+    }
+    return;
+  }
+  if (preset != "first_floor" && preset != "second_floor" && preset != "roof") return;
+  // D-24: the 1階床伏図's sills and the columns on them.
+  std::set<std::string> sillKeys;  // the sills outlined here (their joints are marked too)
+  if (preset == "first_floor") {
+    double sillTop = -1e300;
+    int sills = 0;
+    for (const doc::Object& o : document.objects()) {
+      if (attribute(o, "kind") != "sill" || attribute(o, "display_only") == "true" || o.shape.IsNull() || !inScope(document, spec, o))
+        continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      b.Get(x0, y0, z0, x1, y1, z1);
+      const gp_Pnt2d c00 = proj.uv(gp_Pnt(x0, y0, z1)), c10 = proj.uv(gp_Pnt(x1, y0, z1)), c11 = proj.uv(gp_Pnt(x1, y1, z1)),
+                     c01 = proj.uv(gp_Pnt(x0, y1, z1));
+      Item box;
+      box.kind = Item::Kind::Polyline;
+      box.pen = Pen::Visible;
+      box.closed = true;
+      box.points = {c00, c10, c11, c01};
+      // Lane readfix (例題H の紙の見直し 4): the drawing's extent reaches the sills too (it was the 大引's: a plan cut into parts
+      // was cut inside its outer sills, without their grid lines and the overall length).
+      for (const gp_Pnt2d& p : box.points) {
+        view.minU = std::min(view.minU, p.X());
+        view.maxU = std::max(view.maxU, p.X());
+        view.minV = std::min(view.minV, p.Y());
+        view.maxV = std::max(view.maxV, p.Y());
+      }
+      view.items.push_back(std::move(box));
+      sillTop = std::max(sillTop, z1);
+      if (const std::string key = attribute(o, "frame_key"); !key.empty()) sillKeys.insert(key);
+      ++sills;
+    }
+    if (sills > 0) {
+      view.symbols.insert("floor_plan_sill");
+      // The columns standing on the sills (their feet within a storey's reach over the sill tops): the plans' symbols.
+      for (const doc::Object& o : document.objects()) {
+        const std::string kind = attribute(o, "kind");
+        if ((kind != "column" && kind != "through_column") || o.shape.IsNull() || !inScope(document, spec, o)) continue;
+        const Bnd_Box b = document.worldBounds(o);
+        if (b.IsVoid()) continue;
+        double x0, y0, z0, x1, y1, z1;
+        b.Get(x0, y0, z0, x1, y1, z1);
+        if (z0 < sillTop - 300.0 || z0 > sillTop + 300.0) continue;  // not a first-storey column on a sill
+        const gp_Pnt2d c00 = proj.uv(gp_Pnt(x0, y0, z0)), c10 = proj.uv(gp_Pnt(x1, y0, z0)), c11 = proj.uv(gp_Pnt(x1, y1, z0)),
+                       c01 = proj.uv(gp_Pnt(x0, y1, z0));
+        // Lane structdraw (S3 の凡例「1階柱」): a square; a through column's in its large ring.
+        for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}})
+          view.items.push_back(segment(p, q));
+        view.symbols.insert("frame_column");
+        if (kind == "through_column") {
+          throughRing(view, proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z0)), throughRingRadius(document, paper), paper);  // lane symscale
+          view.symbols.insert("frame_through");
+        }
+      }
+    }
+  }
+  // D-18: the joints of the horizontal members drawn here (or outlined: the 1階床伏図's sills).
+  std::map<std::string, const doc::Object*> members;  // frame key -> member
+  for (const doc::Object& o : document.objects()) {
+    if (attribute(o, "display_only") == "true") continue;
+    const std::string key = attribute(o, "frame_key");
+    if (key.empty() || !jointRoles().count(attribute(o, "kind"))) continue;
+    if (!drawn.count(o.id) && !sillKeys.count(key)) continue;
+    members[key] = &o;
+  }
+  if (members.empty()) return;
+  int marked = 0;
+  for (const doc::Object& o : document.objects()) {
+    if (attribute(o, "kind") != "joint" || !inScope(document, spec, o)) continue;
+    const std::string key = attribute(o, "frame_key");
+    const auto at = key.find("/joint/");
+    if (at == std::string::npos) continue;
+    const std::string owner = key.substr(0, at);
+    // the member is keyed as the joint's prefix, or (a member cut into pieces: by floor openings) starts with it
+    const doc::Object* member = nullptr;
+    if (const auto it = members.find(owner); it != members.end()) member = it->second;
+    for (auto it = members.lower_bound(owner + "/"); !member && it != members.end() && it->first.rfind(owner + "/", 0) == 0; ++it)
+      member = it->second;
+    if (!member) continue;
+    const Bnd_Box jb = document.worldBounds(o), mb = document.worldBounds(*member);
+    if (jb.IsVoid() || mb.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1, mx0, my0, mz0, mx1, my1, mz1;
+    jb.Get(x0, y0, z0, x1, y1, z1);
+    mb.Get(mx0, my0, mz0, mx1, my1, mz1);
+    const bool alongX = mx1 - mx0 >= my1 - my0;
+    // the joint on the member's centre line, at its top
+    const gp_Pnt centre(alongX ? (x0 + x1) / 2 : (mx0 + mx1) / 2, alongX ? (my0 + my1) / 2 : (y0 + y1) / 2, mz1);
+    const gp_Pnt2d c = proj.uv(centre);
+    // Lane structdraw (A-4): on the member, a short line across it and a small ▼ by it (the ▽ beside it floated in the bays,
+    // its words cut by the next mark).
+    const double half = 0.5 * (alongX ? my1 - my0 : mx1 - mx0);
+    detail::jointTick(view, c, alongX ? gp_Vec2d(1, 0) : gp_Vec2d(0, 1), half, paper);
+    ++marked;
+  }
+  if (marked > 0) view.symbols.insert("member_joint");
+}
+
+}  // namespace sbr::draw::detail

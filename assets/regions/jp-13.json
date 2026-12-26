@@ -1,0 +1,63 @@
+{
+  "id": "jp-13",
+  "name": "東京都",
+  "kind": "prefecture",
+  "note": "docs/lanes/region-layers.md: 都道府県の層。値は docs/research/setagaya_rules.md §4（東京都例規集の本文、2026-12-02 に読んだ）から。区市が同等以上の条例を持てば、その区市のファイルの同じ項目が勝つ（東京都建築安全条例 第1条の3）。",
+  "building_ordinance": {
+    "source": {
+      "title": "東京都建築安全条例（昭和25年東京都条例第89号）",
+      "url": "https://www.reiki.metro.tokyo.lg.jp/",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §4",
+      "citation": "東京都建築安全条例（令和7年4月1日施行の版、例規集 2026-10-15 内容現在）"
+    },
+    "note": "docs/lanes/region2.md: 角敷地（第2条）・路地状敷地（第3条・第3条の2）・がけ（第6条）は段階1 の行で照らす（敷地の条例の条件）。3階以上の居室（第7条）は2階建てでは掛からない（見ていない）",
+    "flag_lot_storeys": {"article": "第3条の2", "width_under_m": 4, "max_storeys": 2, "max_storeys_fire_resistive": 3,
+                         "note": "路地状部分の幅員が4m未満の敷地には、階数が3以上の建築物（耐火・準耐火建築物などは4以上）を建ててはならない"},
+    "cliff_text": {"rule": "高さ2mを超えるがけの下端から、がけ高の2倍以内の所に建築物を建てる・敷地を造る時は、高さ2mを超える擁壁を設ける。がけ高は、がけの下端を通る1/2勾配の斜線を超える部分の高さ",
+                   "exempt": "除く場合（第6条ただし書）：斜面の勾配が30度以下で堅い地盤など、がけ上の建築物でがけに支障が無い時、がけ下の建築物の主要な部分を鉄筋コンクリート造などにした時。擁壁の基礎は、がけ下端を通る勾配30度以内の良好な地盤に達する（第6条の2）"},
+    "corner_text": {"rule": "幅員がそれぞれ6m未満の道路が交わる角敷地（隅角が120度以上を除く）は、隅を頂点とする底辺2mの二等辺三角形の部分を道路状にし、そこに建築物を突き出さない（道路面から4.5mを超える部分を除く）"},
+    "corner_cut":{"article": "第2条", "road_width_under_m": 6, "angle_under_deg": 120, "base_m": 2, "clear_above_m": 4.5},
+    "flag_lot": {
+      "article": "第3条",
+      "rows": [{"length_up_to_m": 20, "width_m": 2}, {"length_up_to_m": null, "width_m": 3}],
+      "large_non_fire": {"floor_area_over_m2": 200, "rows": [{"length_up_to_m": 20, "width_m": 3}, {"length_up_to_m": null, "width_m": 4}]}
+    },
+    "cliff": {"article": "第6条", "height_over_m": 2, "distance_factor": 2, "slope_of_cliff_height": 0.5, "exempt_slope_deg": 30}
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "東京都日影による中高層建築物の高さの制限に関する条例 第3条・別表第一",
+      "url": "https://www.reiki.metro.tokyo.lg.jp/reiki/reiki_honbun/g101RG00001307.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/height_two_roads_sky_shadow.md §4.3・§6.2",
+      "citation": "東京都日影規制条例（昭和53年条例第63号、令和7年6月13日施行の版）第3条第1項・別表第一"
+    },
+    "rows": [
+      {"zones": ["low_1", "low_2", "rural_residential"], "far": [50, 60, 80], "height_district": ["first"], "item": 1, "plane_m": 1.5},
+      {"zones": ["low_1", "low_2", "rural_residential"], "far": [100, 150], "height_district": ["first", "second"], "item": 2, "plane_m": 1.5},
+      {"zones": ["low_1", "low_2", "rural_residential"], "far": [200], "height_district": ["first", "second"], "item": 3, "plane_m": 1.5},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [100, 150, 200], "height_district": ["first", "second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [200], "height_district": ["third"], "item": 2, "plane_m": 6.5},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [300], "height_district": ["second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [300], "height_district": ["third"], "item": 2, "plane_m": 6.5},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [100, 150], "height_district": ["first", "second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [200], "height_district": ["first", "second", "none"], "item": 1, "plane_m": 4.0},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [200], "height_district": ["third"], "item": 1, "plane_m": 6.5},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [300], "height_district": ["second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [300], "height_district": ["third"], "item": 2, "plane_m": 6.5},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [300], "height_district": ["none"], "item": 2, "plane_m": 4.0},
+      {"zones": ["neighborhood_commercial"], "far": [100, 150], "height_district": ["first", "second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["neighborhood_commercial"], "far": [200, 300], "height_district": ["second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["neighborhood_commercial"], "far": [200], "height_district": ["third"], "item": 1, "plane_m": 6.5},
+      {"zones": ["neighborhood_commercial"], "far": [300], "height_district": ["third"], "item": 2, "plane_m": 6.5},
+      {"zones": ["quasi_industrial"], "far": [100, 150, 200], "height_district": ["first", "second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["quasi_industrial"], "far": [200], "height_district": ["third"], "item": 1, "plane_m": 6.5},
+      {"zones": ["quasi_industrial"], "far": [200], "height_district": ["none"], "item": 2, "plane_m": 4.0},
+      {"zones": ["quasi_industrial"], "far": [300], "height_district": ["second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["quasi_industrial"], "far": [300], "height_district": ["third"], "item": 2, "plane_m": 6.5}
+    ],
+    "excluded_areas_note": "第2条第4号イ〜ニ：高度利用地区、条例で容積率の最低限度などを定めた地区計画・沿道地区計画の区域、壁面の位置などを条例で定めた地区計画等の区域、再開発等促進区など",
+    "note": "高度地区は第一種〜第三種（北側の斜線と併せて絶対高さ制限が定められた高度地区を含む：別表第一 備考）。区市町村・丁目ごとの例外（別表第二〜第五）は区市町村のファイルに置く"
+  }
+}

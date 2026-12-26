@@ -1,0 +1,245 @@
+{
+  "id": "jp-11",
+  "name": "埼玉県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "埼玉県建築基準法施行条例（昭和35年条例第37号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7FF90CEA&houcd=H335901010037",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "埼玉県建築基準法施行条例（最終改正 令和6年3月29日条例第24号）"
+    },
+    "flag_lot": {
+      "article": "第3条",
+      "rows": [
+        {
+          "length_under_m": 10,
+          "width_m": 2
+        },
+        {
+          "length_under_m": 15,
+          "width_m": 2.5
+        },
+        {
+          "length_under_m": 20,
+          "width_m": 3
+        },
+        {
+          "width_m": 4
+        }
+      ],
+      "exempt": "知事が安全上支障が無いと認める時は除く。都市計画区域・準都市計画区域内だけ",
+      "large": {
+        "floor_area_over_m2": 200,
+        "rows": [
+          {
+            "length_under_m": 10,
+            "width_m": 3
+          },
+          {
+            "length_under_m": 15,
+            "width_m": 3.5
+          },
+          {
+            "length_under_m": 20,
+            "width_m": 4
+          },
+          {
+            "width_m": 4
+          }
+        ]
+      }
+    },
+    "cliff": {
+      "article": "第6条",
+      "height_over_m": 2,
+      "distance_factor": 2
+    },
+    "cliff_text": {
+      "rule": "がけ高（がけの下端を通る 1/2 勾配の線を超える部分の、下端から最高部までの高さ）2 m を超えるがけの下端から、がけ高の 2 倍以内（上も下も）に建てる時は、高さ 2 m を超える擁壁を設ける",
+      "exempt": "除く場合：斜面が 30 度以下・堅固な地盤を切ったがけなど、がけ上でがけや既設の擁壁に支障が無い時、がけ下で主要構造部が鉄筋コンクリート造などの時"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    },
+    "note": "市町村が知事の認定を受けて自分の条例を定めた所は除く（第2条）。階数 3 以上の居室の決まり（第7条）は入れていない（2 階建てまでの対象外）"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "埼玉県建築基準法施行条例（昭和35年条例第37号） 第8条の2（日影による中高層の建築物の高さの制限）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7FF90CEA&houcd=H335901010037",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "埼玉県建築基準法施行条例 第8条の2（最終改正 令和6年3月29日条例第24号）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          50,
+          60,
+          80
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          100
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          150,
+          200
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          100,
+          150
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          300,
+          400,
+          500
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          300,
+          400,
+          500
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "far": [
+          50,
+          80
+        ],
+        "item": 1,
+        "building": "i"
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "far": [
+          100
+        ],
+        "item": 2,
+        "building": "ro"
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "far": [
+          200,
+          300
+        ],
+        "item": 3,
+        "building": "ro"
+      }
+    ],
+    "excluded_areas_note": "準工業の流通業務団地の区域。用途地域の指定の無い区域のうち知事が別に定める区域",
+    "note": "市町村が日影の条例を定めた所では適用しない（第2項）。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "埼玉県建築基準法施行細則（昭和36年規則第15号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7FF90CEA&houcd=H336902100015",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "埼玉県建築基準法施行細則 第11条"
+    },
+    "article": "第11条",
+    "text": "120 度以内の内角のかど敷地か、道路に二方が接する敷地で、周長の 1/3 以上が道路に接するもの。道路と公園・川などに接する準ずる敷地",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}

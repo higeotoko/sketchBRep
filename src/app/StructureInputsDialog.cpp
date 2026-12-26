@@ -1,0 +1,1035 @@
+// docs/367 (U1): the inputs of the permit drawings that had no place on the screen (only the AI could give them):
+// the structural timber's materials (使用構造材料一覧表), the interior materials' formaldehyde class (使用建築材料表),
+// the ground survey (基礎・地盤説明書) and the structural specifications (構造詳細図（仕様）), on one dialog's tabs.
+// Each tab changed is one undo step when OK is pressed. Only what the person writes: nothing is guessed.
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <QScreen>
+#include <QTableWidget>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+#include <nlohmann/json.hpp>
+#include <map>
+#include <set>
+
+#include "NumberFields.h"  // lane persona1b (G-06)
+#include "MainWindow.h"
+#include "Messages.h"
+#include "TableColumns.h"  // docs/lanes/uifix.md
+#include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionWall.h"
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/FireEnvelope.h"
+#include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/Loads.h"  // docs/lanes/loads.md
+#include "sbr/doc/BeamCheck.h"  // docs/lanes/beamcheck.md
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::app {
+namespace {
+QString q(const std::string& s) { return QString::fromStdString(s); }
+std::string s(const QString& t) { return t.trimmed().toStdString(); }
+std::string cell(QTableWidget* t, int row, int column) {
+  if (auto* combo = qobject_cast<QComboBox*>(t->cellWidget(row, column)))
+    return combo->currentData().isValid() ? combo->currentData().toString().toStdString() : s(combo->currentText());
+  const auto* item = t->item(row, column);
+  return item ? s(item->text()) : std::string();
+}
+}  // namespace
+
+void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
+  const doc::Document& document = modeler_.document();
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("structureInputsDialog"));
+  dialog.setWindowTitle(tr("構造・材料の入力"));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* tabs = new QTabWidget(&dialog);
+  tabs->setObjectName(QStringLiteral("structureInputsTabs"));
+  layout->addWidget(tabs);
+  const auto note = [](const QString& text) {
+    auto* label = new QLabel(text);
+    label->setWordWrap(true);
+    return label;
+  };
+
+  // 1. 使用構造材料: per member role (or 'default' for every role not given), the species and grade.
+  std::vector<std::pair<std::string, QString>> roles{{"default", tr("（ほかの部材すべて）")}};
+  {
+    const auto guide = nlohmann::json::parse(construction::guideData("timber"), nullptr, false);
+    if (guide.is_object() && guide.contains("roles") && guide["roles"].contains("entries"))
+      for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
+                               "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "eave_arm", "verge_arm", "blocking", "horizontal_brace", "brace",
+                               "roof_post", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "lintel", "window_sill"})  // (鼻隠し・野地板: no structural timber, lane roofux1fix)
+        if (guide["roles"]["entries"].contains(role))
+          roles.push_back({role, q(guide["roles"]["entries"][role].value("name", std::string(role)))});
+  }
+  auto* materials = new QTableWidget(0, 6);
+  materials->setObjectName(QStringLiteral("structuralMaterialsTable"));
+  // docs/373 (A1-6): the moisture content and the decay / termite treatment after the source.
+  materials->setHorizontalHeaderLabels({tr("部材"), tr("材料（樹種等）"), tr("等級・規格"), tr("資料"), tr("含水率"), tr("防腐・防蟻")});
+  materials->horizontalHeader()->setStretchLastSection(true);
+  const auto addMaterial = [&](const doc::Modeler::StructuralMaterial& m) {
+    const int row = materials->rowCount();
+    materials->insertRow(row);
+    auto* role = new QComboBox;
+    for (const auto& [key, name] : roles) role->addItem(name, q(key));
+    // Lane roofux1fix: a role this list has not (given by the AI) stays itself: it read 「ほかの部材すべて」 and was kept so.
+    if (!m.role.empty() && role->findData(q(m.role)) < 0) role->addItem(q(m.role), q(m.role));
+    if (const int at = role->findData(q(m.role)); at >= 0) role->setCurrentIndex(at);
+    materials->setCellWidget(row, 0, role);
+    materials->setItem(row, 1, new QTableWidgetItem(q(m.material)));
+    materials->setItem(row, 2, new QTableWidgetItem(q(m.grade)));
+    materials->setItem(row, 3, new QTableWidgetItem(q(m.source)));
+    materials->setItem(row, 4, new QTableWidgetItem(q(m.moisture)));
+    materials->setItem(row, 5, new QTableWidgetItem(q(m.treatment)));
+  };
+  for (const auto& m : doc::Modeler::structuralMaterialsOf(document)) addMaterial(m);
+  {
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("部材ごとの樹種・等級・規格・含水率・防腐防蟻（使用構造材料一覧表）。分からない物は入れません。")));
+    box->addWidget(materials, 1);
+    auto* add = new QPushButton(tr("行を足す"));
+    add->setObjectName(QStringLiteral("structuralMaterialsAdd"));
+    auto* remove = new QPushButton(tr("選んだ行を消す"));
+    QObject::connect(add, &QPushButton::clicked, &dialog, [&] { addMaterial({"default", "", "", ""}); });
+    QObject::connect(remove, &QPushButton::clicked, &dialog, [&] { materials->removeRow(materials->currentRow()); });
+    auto* row = new QHBoxLayout;
+    row->addWidget(add);
+    row->addWidget(remove);
+    row->addStretch();
+    box->addLayout(row);
+    tabs->addTab(page, tr("使用構造材料"));
+  }
+
+  // 2. 内装材の区分: one row per finish written on the rooms (and per one given before), its class and mark.
+  // docs/lanes/fire.md (A7-1): and its fire class (不燃・準不燃・難燃), the last column.
+  auto* interior = new QTableWidget(0, 5);
+  interior->setObjectName(QStringLiteral("interiorMaterialsTable"));
+  interior->setHorizontalHeaderLabels(
+      {tr("仕上げの材料（室の仕上げのとおり）"), tr("ホルムアルデヒドの区分"), tr("表示"), tr("資料"), tr("防火の性能")});
+  interior->horizontalHeader()->setStretchLastSection(true);
+  {
+    std::vector<std::string> names;
+    std::set<std::string> seen;
+    for (const auto& r : doc::roomSchedule(document).rows)
+      for (const std::string* f : {&r.floor, &r.wall, &r.ceiling})
+        if (!f->empty() && seen.insert(*f).second) names.push_back(*f);
+    const auto given = doc::Modeler::interiorMaterialsOf(document);
+    for (const auto& g : given)
+      if (seen.insert(g.name).second) names.push_back(g.name);
+    for (const std::string& name : names) {
+      const doc::Modeler::InteriorMaterial* m = nullptr;
+      for (const auto& g : given)
+        if (g.name == name) m = &g;
+      const int row = interior->rowCount();
+      interior->insertRow(row);
+      auto* nameItem = new QTableWidgetItem(q(name));
+      nameItem->setFlags(nameItem->flags() & ~Qt::ItemIsEditable);
+      interior->setItem(row, 0, nameItem);
+      auto* cls = new QComboBox;
+      cls->addItem(tr("未入力"), QString());
+      cls->addItem(tr("規制対象外（F☆☆☆☆など）"), QStringLiteral("exempt"));
+      cls->addItem(tr("第三種"), QStringLiteral("third"));
+      cls->addItem(tr("第二種"), QStringLiteral("second"));
+      cls->addItem(tr("第一種"), QStringLiteral("first"));
+      if (m) cls->setCurrentIndex(std::max(0, cls->findData(q(m->cls))));
+      interior->setCellWidget(row, 1, cls);
+      interior->setItem(row, 2, new QTableWidgetItem(m ? q(m->mark) : QString()));
+      interior->setItem(row, 3, new QTableWidgetItem(m ? q(m->source) : QString()));
+      auto* fire = new QComboBox;
+      fire->addItem(tr("未入力"), QString());
+      fire->addItem(tr("不燃材料"), QStringLiteral("noncombustible"));
+      fire->addItem(tr("準不燃材料"), QStringLiteral("quasi_noncombustible"));
+      fire->addItem(tr("難燃材料"), QStringLiteral("fire_retardant"));
+      fire->addItem(tr("難燃材料でない"), QStringLiteral("none"));
+      fire->setToolTip(tr("告示（平成12年告示第1400号・1401号・1402号）か大臣認定（NM-・QM-・RM- の番号）で確かめた区分"));
+      if (m) fire->setCurrentIndex(std::max(0, fire->findData(q(m->fire))));
+      interior->setCellWidget(row, 4, fire);
+    }
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("室の仕上げに書いた材料ごとの、ホルムアルデヒド発散建築材料の区分（令20条の7）と防火の性能"
+                           "（内装制限、令128条の5）。製品の表示・資料で確かめた物だけを入れます。")));
+    box->addWidget(interior, 1);
+    tabs->addTab(page, tr("内装材の区分"));
+  }
+
+  // 3. 基礎・地盤
+  const doc::FoundationGround ground = doc::foundationGroundOf(document);
+  auto* surveyMethod = new QLineEdit(q(ground.surveyMethod));
+  surveyMethod->setObjectName(QStringLiteral("groundSurveyMethod"));
+  auto* surveyDate = new QLineEdit(q(ground.surveyDate));
+  auto* soil = new QLineEdit(q(ground.soil));
+  auto* allowable = new QLineEdit(ground.allowableKNm2 ? QString::number(*ground.allowableKNm2) : QString());
+  allowable->setObjectName(QStringLiteral("groundAllowable"));
+  auto* basis = new QLineEdit(q(ground.basis));
+  auto* improvement = new QLineEdit(q(ground.improvement));
+  auto* frost = new QLineEdit(ground.frostDepthMm ? QString::number(*ground.frostDepthMm) : QString());
+  auto* groundSource = new QLineEdit(q(ground.source));
+  groundSource->setObjectName(QStringLiteral("groundSource"));
+  groundSource->setPlaceholderText(tr("何か入れた時は必須（地盤調査報告書の名前など）"));
+  // Lane ground1 (docs/lanes/ground1.md): the SWS report table pasted, qa from it, the 自沈 layers, the improvement.
+  const nlohmann::json swsBefore = nlohmann::json::parse(ground.sws.empty() ? "{}" : ground.sws, nullptr, false);
+  auto* swsText = new QPlainTextEdit;
+  swsText->setObjectName(QStringLiteral("groundSwsText"));
+  swsText->setPlaceholderText(tr("地盤調査報告書の表をここに貼り付けます（Excel・CSV・文字のまま）。\n例：\n深さ(m)\tWsw(kN)\t半回転数Na\t自沈\n0.25\t0.5\t0\t自沈\n0.50\t1.0\t12"));
+  swsText->setFixedHeight(110);
+  if (swsBefore.is_object() && swsBefore.contains("rows")) {
+    QString t = QStringLiteral("深さ(mm)\tWsw(kN)\tNsw(半回転/m)\t半回転数Na\t自沈\n");
+    for (const auto& r : swsBefore.at("rows")) {
+      const auto cellOf = [&](const char* k) { return r.contains(k) && r.at(k).is_number() ? QString::number(r.at(k).get<double>(), 'g', 10) : QString(); };
+      t += cellOf("depth_mm") + QLatin1Char('\t') + cellOf("wsw_kn") + QLatin1Char('\t') + cellOf("nsw") + QLatin1Char('\t') + cellOf("half_turns") + QLatin1Char('\t') +
+           (r.value("sinks", false) ? QStringLiteral("自沈") : QString()) + QLatin1Char('\n');
+    }
+    swsText->setPlainText(t);
+  }
+  auto* swsBase = new QLineEdit(swsBefore.is_object() && swsBefore.contains("base_depth_mm") ? QString::number(swsBefore.at("base_depth_mm").get<double>(), 'g', 10) : QString());
+  swsBase->setObjectName(QStringLiteral("groundSwsBase"));
+  swsBase->setPlaceholderText(tr("基礎の底の GL からの深さ（mm）。qa は、ここから下方 2 m の読みで出します"));
+  auto* swsStep = new QLineEdit(swsBefore.is_object() && swsBefore.contains("step_cm") ? QString::number(swsBefore.at("step_cm").get<double>(), 'g', 10) : QStringLiteral("25"));
+  swsStep->setObjectName(QStringLiteral("groundSwsStep"));
+  auto* swsResult = new QLabel;
+  swsResult->setObjectName(QStringLiteral("groundSwsResult"));
+  swsResult->setWordWrap(true);
+  const auto swsRefresh = [swsText, swsBase, swsStep, swsResult, this] {
+    nlohmann::json in = {{"text", swsText->toPlainText().toStdString()}};
+    bool ok = false;
+    const double base = swsBase->text().toDouble(&ok);
+    if (ok) in["base_depth_mm"] = base;
+    const double step = swsStep->text().toDouble(&ok);
+    if (ok) in["step_cm"] = step;
+    if (swsText->toPlainText().trimmed().isEmpty()) {
+      swsResult->setText(tr("SWS の表は入っていません"));
+      return;
+    }
+    std::string error;
+    const std::string text = doc::normalizeSws(in.dump(), error);
+    if (text.empty()) {
+      swsResult->setText(tr("表を読めません：%1").arg(QString::fromStdString(error)));
+      return;
+    }
+    doc::FoundationGround probe;
+    probe.sws = text;
+    const doc::SwsStudy study = doc::swsStudyOf(probe);
+    QString out = QString::fromStdString(study.text) + QStringLiteral("\n") + QString::fromStdString(study.formula);
+    if (study.sinkApplies > 0) out += tr("\n沈下の検討が要る自沈層が %1 か所あります（告示1113号 第2：基礎の底から 2 m 以内で 1 kN 以下、2 m を超え 5 m 以内で 500 N 以下）。下の欄に記録するまで 未判定です。").arg(study.sinkApplies);
+    else if (study.sinkCount > 0) out += tr("\n自沈した層が %1 か所ありますが、告示1113号 第2 の荷重・深さには当たりません。").arg(study.sinkCount);
+    swsResult->setText(out);
+    (void)this;
+  };
+  QObject::connect(swsText, &QPlainTextEdit::textChanged, swsResult, swsRefresh);
+  QObject::connect(swsBase, &QLineEdit::textChanged, swsResult, swsRefresh);
+  QObject::connect(swsStep, &QLineEdit::textChanged, swsResult, swsRefresh);
+  const nlohmann::json settleBefore = nlohmann::json::parse(ground.settlementReview.empty() ? "{}" : ground.settlementReview, nullptr, false);
+  auto* settleText = new QLineEdit(settleBefore.is_object() ? q(settleBefore.value("text", std::string())) : QString());
+  settleText->setObjectName(QStringLiteral("groundSettleText"));
+  auto* settleSource = new QLineEdit(settleBefore.is_object() ? q(settleBefore.value("source", std::string())) : QString());
+  settleSource->setObjectName(QStringLiteral("groundSettleSource"));
+  const nlohmann::json impBefore = nlohmann::json::parse(ground.improvementDetail.empty() ? "{}" : ground.improvementDetail, nullptr, false);
+  auto* impType = new QComboBox;
+  impType->setObjectName(QStringLiteral("groundImprovementType"));
+  impType->addItem(tr("（種類を選ばない）"), QString());
+  for (const auto& [id, label] : {std::pair<const char*, const char*>{"surface", "表層改良"}, {"column", "柱状改良"}, {"small_steel_pile", "小口径鋼管杭"}, {"replacement", "置換"}})
+    impType->addItem(QString::fromUtf8(label), QString::fromLatin1(id));
+  impType->setCurrentIndex(std::max(0, impType->findData(impBefore.is_object() ? q(impBefore.value("type", std::string())) : QString())));
+  std::vector<std::pair<const char*, QLineEdit*>> impDims;
+  auto* impRow = new QWidget;
+  auto* impLayout = new QHBoxLayout(impRow);
+  impLayout->setContentsMargins(0, 0, 0, 0);
+  for (const auto& [key, label] : {std::pair<const char*, const char*>{"diameter_mm", "径"}, {"length_mm", "長さ"}, {"thickness_mm", "厚さ"}, {"depth_mm", "深さ"}, {"spacing_mm", "間隔"}, {"count", "本数"}}) {
+    auto* edit = new QLineEdit(impBefore.is_object() && impBefore.contains(key) ? QString::number(impBefore.at(key).get<double>(), 'g', 10) : QString());
+    edit->setObjectName(QStringLiteral("groundImp_%1").arg(QString::fromLatin1(key)));
+    edit->setPlaceholderText(QString::fromUtf8(label));
+    edit->setMaximumWidth(80);
+    impLayout->addWidget(edit);
+    impDims.emplace_back(key, edit);
+  }
+  auto* impDesign = new QLineEdit(impBefore.is_object() ? q(impBefore.value("design", std::string())) : QString());
+  impDesign->setObjectName(QStringLiteral("groundImprovementDesign"));
+  impDesign->setPlaceholderText(tr("改良設計書の名前（設計の中身は判定しません）"));
+  {
+    auto* page = new QWidget;
+    auto* form = new QFormLayout(page);
+    form->addRow(note(tr("地盤調査の結果（基礎・地盤説明書）。調査の報告書のとおりに入れます。")));
+    form->addRow(tr("調査の方法"), surveyMethod);
+    form->addRow(tr("調査の日"), surveyDate);
+    form->addRow(tr("土質・地盤の種類"), soil);
+    form->addRow(tr("長期許容応力度（kN/m²）"), allowable);
+    form->addRow(tr("その求め方"), basis);
+    form->addRow(tr("地盤改良（なし／方法）"), improvement);
+    form->addRow(tr("改良の種類と寸法（任意）"), impType);
+    form->addRow(QString(), impRow);
+    form->addRow(tr("改良設計書"), impDesign);
+    form->addRow(tr("凍結深度（mm）"), frost);
+    form->addRow(tr("資料（報告書）"), groundSource);
+    form->addRow(note(tr("SWS（スクリューウエイト貫入試験）の表：報告書の表を貼ると、告示1113号 第2 の式で qa を出します。上の長期許容応力度が空で、地盤改良が無い時は、この値を使います。")));
+    form->addRow(tr("SWS の表（貼り付け）"), swsText);
+    form->addRow(tr("基礎の底の深さ（mm）"), swsBase);
+    form->addRow(tr("1 回の読みの長さ（cm）"), swsStep);
+    form->addRow(tr("読み取り結果"), swsResult);
+    form->addRow(tr("沈下の検討（自沈層があるとき）"), settleText);
+    form->addRow(tr("その出どころ"), settleSource);
+    tabs->addTab(page, tr("基礎・地盤"));
+  }
+
+  // 4. 構造の仕様
+  const doc::StructuralSpecs specs = doc::structuralSpecsOf(document);
+  auto* roofing = new QLineEdit(q(specs.roofing));
+  roofing->setObjectName(QStringLiteral("specRoofing"));
+  auto* frameMethod = new QLineEdit(q(specs.frameMethod));
+  auto* joints = new QLineEdit(q(specs.joints));
+  auto* wallBase = new QLineEdit(q(specs.wallBase));
+  auto* decay = new QLineEdit(q(specs.decay));
+  auto* specSource = new QLineEdit(q(specs.source));
+  specSource->setObjectName(QStringLiteral("specSource"));
+  specSource->setPlaceholderText(tr("何か入れた時は必須（仕様書・設計図書の名前など）"));
+  // docs/397 (A7-2, 令22条): the outer walls' underfloor ventilation.
+  auto* vent = new QComboBox;
+  vent->setObjectName(QStringLiteral("specUnderfloorVent"));
+  vent->addItem(tr("未入力"), QString());
+  vent->addItem(tr("換気孔"), QStringLiteral("vents"));
+  vent->addItem(tr("基礎パッキン"), QStringLiteral("packing"));
+  vent->addItem(tr("気密パッキン（基礎断熱）"), QStringLiteral("airtight"));  // lane sheetnotes
+  vent->setCurrentIndex(std::max(0, vent->findData(q(specs.underfloorVent))));
+  // Lane sheetnotes (docs/lanes/sheetnotes.md): the 接合金物の一覧's rafter ties and the 仕様表's plumbing rows.
+  auto* rafterTie = new QLineEdit(q(specs.rafterTie));
+  rafterTie->setObjectName(QStringLiteral("specRafterTie"));
+  rafterTie->setPlaceholderText(tr("例：ひねり金物 ST-15（垂木ごと）"));
+  // Lane structdraw: the 床伏図's note of the floor sheathing (its kind and thickness from the materials and the frame).
+  auto* floorNailing = new QLineEdit(q(specs.floorNailing));
+  floorNailing->setObjectName(QStringLiteral("specFloorNailing"));
+  floorNailing->setPlaceholderText(tr("例：N75 @150（外周・その他とも）"));
+  // Lane submitset: the 仕様表's rows in place of the framing plans and the 軸組図 (審査マニュアル 1-8).
+  auto* beamNotch = new QLineEdit(q(specs.beamNotch));
+  beamNotch->setObjectName(QStringLiteral("specBeamNotch"));
+  beamNotch->setPlaceholderText(tr("例：中央部付近の下側に耐力上支障のある欠き込みなし"));
+  auto* braceNotch = new QLineEdit(q(specs.braceNotch));
+  braceNotch->setObjectName(QStringLiteral("specBraceNotch"));
+  braceNotch->setPlaceholderText(tr("例：欠き込みなし（たすき掛けの交差部は金物で補強）"));
+  auto* floorBracing = new QLineEdit(q(specs.floorBracing));
+  floorBracing->setObjectName(QStringLiteral("specFloorBracing"));
+  floorBracing->setPlaceholderText(tr("例：床組 構造用合板 24、小屋ばり組 火打ちばり、小屋組 振れ止めあり"));
+  auto* columnNotch = new QLineEdit(q(specs.columnNotch));
+  columnNotch->setObjectName(QStringLiteral("specColumnNotch"));
+  columnNotch->setPlaceholderText(tr("例：所要断面積の 1/3 以上の欠き取りなし（ある時は補強）"));
+  // Lane housefix2: the columns outside the N value calculation; the 小屋裏換気 over an insulated ceiling.
+  auto* otherColumnJoint = new QLineEdit(q(specs.otherColumnJoint));
+  otherColumnJoint->setObjectName(QStringLiteral("specOtherColumnJoint"));
+  otherColumnJoint->setPlaceholderText(tr("例：短ほぞ差し・かすがい打ち（N値計算の対象外の柱）"));
+  auto* atticVent = new QLineEdit(q(specs.atticVent));
+  atticVent->setObjectName(QStringLiteral("specAtticVent"));
+  atticVent->setPlaceholderText(tr("例：軒裏給気・棟排気、有効面積の天井面積に対する割合と換気部材の製品名"));
+  auto* waterHeater = new QLineEdit(q(specs.waterHeater));
+  waterHeater->setObjectName(QStringLiteral("specWaterHeater"));
+  waterHeater->setPlaceholderText(tr("例：貯湯タンクをアンカーボルトで基礎に固定（製品の据付説明書による）"));
+  auto* supplyPipe = new QLineEdit(q(specs.supplyPipe));
+  supplyPipe->setObjectName(QStringLiteral("specSupplyPipe"));
+  supplyPipe->setPlaceholderText(tr("例：屋外 耐衝撃性硬質塩化ビニル管、屋内 架橋ポリエチレン管"));
+  auto* drainPipe = new QLineEdit(q(specs.drainPipe));
+  drainPipe->setObjectName(QStringLiteral("specDrainPipe"));
+  drainPipe->setPlaceholderText(tr("例：硬質塩化ビニル管 勾配 1/100 以上、塩ビ製桝"));
+  auto* ventSpacing = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+  ventSpacing->setObjectName(QStringLiteral("specVentSpacing"));
+  ventSpacing->setRange(0, 100000);
+  ventSpacing->setDecimals(0);
+  ventSpacing->setSuffix(tr(" mm"));
+  ventSpacing->setSpecialValueText(tr("未入力"));
+  ventSpacing->setValue(specs.ventSpacingMm);
+  auto* ventArea = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+  ventArea->setObjectName(QStringLiteral("specVentArea"));
+  ventArea->setRange(0, 100000);
+  ventArea->setDecimals(0);
+  ventArea->setSuffix(tr(" cm²"));
+  ventArea->setSpecialValueText(tr("未入力"));
+  ventArea->setValue(specs.ventAreaCm2);
+  auto* packing = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+  packing->setObjectName(QStringLiteral("specPackingArea"));
+  packing->setRange(0, 100000);
+  packing->setDecimals(0);
+  packing->setSuffix(tr(" cm²/m"));
+  packing->setSpecialValueText(tr("未入力"));
+  packing->setValue(specs.packingCm2PerM);
+  packing->setToolTip(tr("製品の有効換気面積（1 m あたり）"));
+  auto* rodent = new QCheckBox(tr("ねずみの侵入を防ぐ設備がある"));
+  rodent->setObjectName(QStringLiteral("specRodentGuard"));
+  rodent->setChecked(specs.rodentGuard);
+  {
+    auto* page = new QWidget;
+    auto* form = new QFormLayout(page);
+    form->addRow(note(tr("構造詳細図（仕様）に書く事。設計で決めた事だけを入れます。")));
+    form->addRow(tr("屋根ふき材の種別（令39条）"), roofing);
+    form->addRow(tr("軸組等の構造方法（令46条）"), frameMethod);
+    form->addRow(tr("継手・仕口の構造方法（令47条）"), joints);
+    form->addRow(tr("腐りやすい外壁の下地（令49条1項）"), wallBase);
+    form->addRow(tr("地面から1 m以内の防腐・防蟻（令49条2項）"), decay);
+    form->addRow(tr("床下の換気（令22条）"), vent);
+    form->addRow(tr("換気孔の間隔"), ventSpacing);
+    form->addRow(tr("換気孔 1 か所の面積"), ventArea);
+    form->addRow(tr("基礎パッキンの有効換気面積"), packing);
+    form->addRow(QString(), rodent);
+    form->addRow(tr("垂木と軒桁の留め付け"), rafterTie);
+    form->addRow(tr("耐力壁の付かない柱の柱頭・柱脚（令47条）"), otherColumnJoint);
+    form->addRow(tr("小屋裏換気（天井断熱の時）"), atticVent);
+    form->addRow(tr("床下地合板のくぎと間隔"), floorNailing);
+    form->addRow(tr("柱の欠き取り（令43条4項）"), columnNotch);
+    form->addRow(tr("横架材の欠き込み（令44条）"), beamNotch);
+    form->addRow(tr("筋かいの欠き込み（令45条4項）"), braceNotch);
+    form->addRow(tr("床組・小屋ばり組・振れ止め（令46条3項）"), floorBracing);
+    form->addRow(tr("給湯設備の転倒防止（令129条の2の3）"), waterHeater);
+    form->addRow(tr("給水・給湯管（令129条の2の4）"), supplyPipe);
+    form->addRow(tr("排水管・排水桝（令129条の2の4）"), drainPipe);
+    form->addRow(tr("資料"), specSource);
+    tabs->addTab(page, tr("構造の仕様"));
+  }
+
+  // 5. docs/382 (A1-2): the product per joint mark of 告示1460号 表三, optional (without one the mark's method
+  // 「又はこれらと同等以上」 stands, as the MLIT manual's 使用金物一覧 writes it).
+  const auto& methods = construction::jointMethods();
+  auto* products = new QTableWidget(static_cast<int>(methods.size()), 4);
+  products->setObjectName(QStringLiteral("jointProductsTable"));
+  products->setHorizontalHeaderLabels({tr("記号"), tr("金物名（同等以上）"), tr("製品"), tr("資料")});
+  products->horizontalHeader()->setStretchLastSection(true);
+  {
+    std::map<std::string, doc::Modeler::JointProduct> given;
+    for (const auto& p : doc::Modeler::jointProductsOf(document)) given[p.mark] = p;
+    for (int r = 0; r < static_cast<int>(methods.size()); ++r) {
+      const auto& m = methods[static_cast<std::size_t>(r)];
+      for (int c : {0, 1}) {
+        auto* item = new QTableWidgetItem(q(c == 0 ? m.mark : m.name + "（" + m.abbreviation + "）"));
+        item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+        products->setItem(r, c, item);
+      }
+      const auto it = given.find(m.mark);
+      products->setItem(r, 2, new QTableWidgetItem(it == given.end() ? QString() : q(it->second.product)));
+      products->setItem(r, 3, new QTableWidgetItem(it == given.end() ? QString() : q(it->second.source)));
+    }
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("柱頭・柱脚の接合方法（N値計算、告示1460号 表三）の記号ごとに、使う製品を入れられます（任意）。"
+                           "入れない記号は、使用金物一覧に「又はこれらと同等以上の接合方法」と出ます。製品を入れる時は資料も入れます。")));
+    box->addWidget(products, 1);
+    tabs->addTab(page, tr("金物の製品（任意）"));
+  }
+
+  // 6. docs/lanes/fire.md (A8-7・A7-1): the fire construction of the outer walls, eaves and roof (告示の仕様 or 大臣認定)
+  // and the finish method of each room with fire.
+  const doc::FireEnvelope fireBefore = doc::fireEnvelopeOf(document);
+  const auto specCombo = [&](const char* name, const std::string& part, const std::string& current) {
+    auto* combo = new QComboBox;
+    combo->setObjectName(QString::fromLatin1(name));
+    combo->addItem(tr("未入力"), QString());
+    for (const auto& o : doc::fireSpecOptions())
+      if (o.part == part && (!o.legacy || o.code == current)) {  // lane firezone: an old choice only while it is the one kept
+        // lane drawcheck §12 (ペルソナ 2 G-04): what the option is first (準耐火構造 as itself, not 「防火構造｜準耐火構造」)
+        combo->addItem(q(doc::fireSpecChoiceName(o)), q(o.code));
+        combo->setItemData(combo->count() - 1, q(o.basis), Qt::ToolTipRole);
+      }
+    combo->setCurrentIndex(std::max(0, combo->findData(q(current))));
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    combo->setMinimumContentsLength(40);
+    return combo;
+  };
+  auto* fireWall = specCombo("fireWallSpec", "wall", fireBefore.wall);
+  auto* fireEave = specCombo("fireEaveSpec", "eave", fireBefore.eave);
+  auto* fireRoof = specCombo("fireRoofSpec", "roof", fireBefore.roof);
+  auto* fireBuilding = specCombo("fireBuildingSpec", "building", fireBefore.building);  // lane drawcheck §12 (G-03)
+  auto* fireWallCert = new QLineEdit(q(fireBefore.wallCert));
+  fireWallCert->setObjectName(QStringLiteral("fireWallCert"));
+  auto* fireEaveCert = new QLineEdit(q(fireBefore.eaveCert));
+  fireEaveCert->setObjectName(QStringLiteral("fireEaveCert"));
+  auto* fireRoofCert = new QLineEdit(q(fireBefore.roofCert));
+  fireRoofCert->setObjectName(QStringLiteral("fireRoofCert"));
+  for (QLineEdit* cert : {fireWallCert, fireEaveCert, fireRoofCert})
+    cert->setPlaceholderText(tr("大臣認定を選んだ時：認定番号（例 PC030BE-xxxx）"));
+  auto* fireSource = new QLineEdit(q(fireBefore.source));
+  fireSource->setObjectName(QStringLiteral("fireSource"));
+  fireSource->setPlaceholderText(tr("仕様を選んだ時は必須（仕様書・認定書の名前など）"));
+  auto* kitchens = new QTableWidget(0, 3);
+  kitchens->setObjectName(QStringLiteral("fireKitchensTable"));
+  kitchens->setHorizontalHeaderLabels({tr("火を使用する室"), tr("壁・天井の仕上げの方法"), tr("こんろまわりの仕上げ（告示225号）")});
+  kitchens->horizontalHeader()->setStretchLastSection(true);
+  for (const doc::VentilationPathRow& v : doc::ventilationPaths(document)) {
+    if (!v.cooking) continue;
+    const int row = kitchens->rowCount();
+    kitchens->insertRow(row);
+    auto* name = new QTableWidgetItem(q(v.level + " " + v.name));
+    name->setData(Qt::UserRole, q(v.room));
+    name->setFlags(name->flags() & ~Qt::ItemIsEditable);
+    kitchens->setItem(row, 0, name);
+    auto* method = new QComboBox;
+    method->addItem(tr("準不燃材料以上（令128条の5第1項第2号イ）"), QString());
+    method->addItem(tr("告示225号の組合せ"), QStringLiteral("notice225"));
+    method->addItem(tr("告示251号 第五号（スプリンクラー設備等＋排煙設備。資料が要る）"), QStringLiteral("notice251_5"));
+    const auto k = fireBefore.kitchens.find(v.room);
+    if (k != fireBefore.kitchens.end()) method->setCurrentIndex(std::max(0, method->findData(q(k->second.method))));
+    kitchens->setCellWidget(row, 1, method);
+    kitchens->setItem(row, 2, new QTableWidgetItem(k != fireBefore.kitchens.end() ? q(k->second.stoveZone) : QString()));
+  }
+  {
+    auto* page = new QWidget;
+    auto* form = new QFormLayout(page);
+    form->addRow(note(tr("延焼のおそれのある部分の外壁・軒裏と屋根の防火の構造（告示の仕様か大臣認定）。設計で選んだ物だけを入れます。"
+                         "壁の層から自動では決めません。申請の工程 10 で防火の指定（防火地域・準防火地域・法22条区域）と照らし、立面図の延焼の"
+                         "おそれのある部分の外壁・軒裏に書き込みます。")));
+    form->addRow(tr("建築物の防火上の構造（防火・準防火地域、令第136条の2）"), fireBuilding);
+    form->addRow(note(tr("防火地域・準防火地域で令第136条の2第一号・第二号に当たる建物（号は階数と延べ面積から工程 10 が出します）の、"
+                         "主要構造部と外壁開口部設備の構造です。第三号・第四号の建物では選ばなくてかまいません。")));
+    form->addRow(tr("外壁"), fireWall);
+    form->addRow(tr("外壁の認定番号"), fireWallCert);
+    form->addRow(tr("軒裏"), fireEave);
+    form->addRow(tr("軒裏の認定番号"), fireEaveCert);
+    form->addRow(tr("屋根"), fireRoof);
+    form->addRow(tr("屋根の認定番号"), fireRoofCert);
+    form->addRow(tr("資料"), fireSource);
+    form->addRow(note(tr("火を使用する室の壁・天井（内装制限、令128条の5第6項）。告示225号は、こんろ（一口 4.2 kW 以下）の加熱部から"
+                         "水平 25 cm・上 80 cm の範囲を特定不燃材料、それ以外を難燃材料等にする方法です。こんろまわりの材料名は「内装材の区分」の"
+                         "表の名前と同じに書き、防火の性能もそこで入れます。令和2年の改正から一戸建ての住宅に限りませんが、令128条の5第1〜5項で"
+                         "準不燃が要る室には使えません。")));
+    form->addRow(kitchens);
+    tabs->addTab(page, tr("防火の仕様"));
+  }
+
+  // 7. docs/lanes/permit-gaps.md: the 鋼製束 (steel floor posts) products: the values the support check uses and their
+  // source (required), and the one product used for every steel post. Posts that differ: select them, properties.
+  const auto postsBefore = doc::Modeler::floorPostProductsOf(document);
+  auto* postProducts = new QTableWidget(static_cast<int>(postsBefore.products.size()) + 3, 5);
+  postProducts->setObjectName(QStringLiteral("floorPostProductsTable"));
+  postProducts->setHorizontalHeaderLabels(
+      {tr("製品"), tr("調整できる高さ 最小 mm"), tr("最大 mm"), tr("長期許容圧縮耐力 kN（任意）"), tr("資料（カタログ・認定書など、必須）")});
+  postProducts->horizontalHeader()->setStretchLastSection(true);
+  // Lane loads: the value the post's load is compared with (工程 8「鋼製束の耐力」).
+  if (auto* header = postProducts->horizontalHeaderItem(3))
+    header->setToolTip(tr("製品の資料にある「長期許容圧縮耐力」だけを入れます。床束 1 本の負担（床の荷重×負担面積）と比べます。\n"
+                          "「最大圧縮荷重（測定値）」は保証値ではないので、ここには入れません。資料に無い時は空のままにします（未評価になります）。"));
+  for (int r = 0; r < static_cast<int>(postsBefore.products.size()); ++r) {
+    const auto& p = postsBefore.products[static_cast<std::size_t>(r)];
+    postProducts->setItem(r, 0, new QTableWidgetItem(q(p.name)));
+    postProducts->setItem(r, 1, new QTableWidgetItem(QString::number(p.adjustMin, 'g', 10)));
+    postProducts->setItem(r, 2, new QTableWidgetItem(QString::number(p.adjustMax, 'g', 10)));
+    postProducts->setItem(r, 3, new QTableWidgetItem(p.loadKn >= 0 ? QString::number(p.loadKn, 'g', 10) : QString()));
+    postProducts->setItem(r, 4, new QTableWidgetItem(q(p.source)));
+  }
+  auto* postUse = new QComboBox;
+  postUse->setObjectName(QStringLiteral("floorPostProductUse"));
+  // The names in the table, kept in step as the person types them.
+  const auto refreshUse = [postProducts, postUse] {
+    const QString current = postUse->currentData().toString();
+    QSignalBlocker block(postUse);
+    postUse->clear();
+    postUse->addItem(MainWindow::tr("選ばない（製品未選定のまま）"), QString());
+    for (int r = 0; r < postProducts->rowCount(); ++r)
+      if (const auto* item = postProducts->item(r, 0); item && !item->text().trimmed().isEmpty())
+        postUse->addItem(item->text().trimmed(), item->text().trimmed());
+    postUse->setCurrentIndex(std::max(0, postUse->findData(current)));
+  };
+  refreshUse();
+  postUse->setCurrentIndex(std::max(0, postUse->findData(q(postsBefore.use))));
+  QObject::connect(postProducts, &QTableWidget::itemChanged, postUse, [refreshUse] { refreshUse(); });
+  int steelPosts = 0, ownPosts = 0;
+  for (const auto& o : document.objects())
+    if (doc::Modeler::isSteelFloorPost(document, o)) {
+      ++steelPosts;
+      if (o.attributes.count("frame_key") && postsBefore.posts.count(o.attributes.at("frame_key"))) ++ownPosts;
+    }
+  {
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("架構の床束を「鋼製束」にした所（%1 本）に使う製品です。製品のカタログ・認定書などの資料にある値だけを入れ、"
+                           "その資料を必ず書きます。基礎の照合（土台・柱の支え）で、コンクリートの上面から大引の下面までの高さが"
+                           "調整できる高さに入るかを照らします。")
+                            .arg(steelPosts)));
+    box->addWidget(postProducts, 1);
+    auto* useRow = new QFormLayout;
+    useRow->addRow(tr("床束にまとめて使う製品"), postUse);
+    box->addLayout(useRow);
+    box->addWidget(note(tr("1本ずつ違う製品にする時は、モデルで床束を選び、プロパティの「鋼製束の製品」で選びます"
+                           "（今そうしてある床束 %1 本）。").arg(ownPosts)));
+    tabs->addTab(page, tr("鋼製束"));
+  }
+
+  // 8. Lane loads (docs/lanes/loads.md): which row of 令第84条・第85条's tables each part of the model takes, or a value
+  // of the person's own with its source. Used by the lean-to's weight (工程 7) and the steel posts' loads (工程 8).
+  const nlohmann::json loadsBefore = nlohmann::json::parse(doc::loadInputsReport(document));
+  const nlohmann::json loadParts = loadsBefore.value("parts", nlohmann::json::array());
+  auto* loadTable = new QTableWidget(static_cast<int>(loadParts.size()), 4);
+  loadTable->setObjectName(QStringLiteral("loadInputsTable"));
+  loadTable->setHorizontalHeaderLabels({tr("部位"), tr("固定荷重・積載荷重（表の行を選ぶ）"), tr("自分の値 N/㎡"), tr("値の出典（自分の値の時は必須）")});
+  loadTable->horizontalHeader()->setStretchLastSection(true);
+  for (int r = 0; r < static_cast<int>(loadParts.size()); ++r) {
+    const auto& p = loadParts[static_cast<std::size_t>(r)];
+    auto* label = new QTableWidgetItem(q(p.value("label", std::string())));
+    label->setData(Qt::UserRole, q(p.value("key", std::string())));
+    label->setFlags(label->flags() & ~Qt::ItemIsEditable);
+    label->setToolTip(q(p.value("text", std::string())));
+    loadTable->setItem(r, 0, label);
+    auto* combo = new QComboBox;
+    // What it takes when nothing is chosen: the row the table's words name, or nothing.
+    std::string standing = "未入力（決まっていません）";
+    for (const auto& row : loadsBefore.value("table", nlohmann::json::array()))
+      if ((p.value("from", std::string()) == "default" || p.value("from", std::string()) == "reading") && p.contains("choice") &&
+          p.at("choice").is_object() && row.value("id", std::string()) == p.at("choice").value("row", std::string()))
+        standing = std::string(p.value("from", std::string()) == "reading" ? "読み替え（要確認）：" : "既定：") + row.value("name", std::string()) + " " +
+                   std::to_string(static_cast<int>(row.value("n_m2", 0.0))) + " N/㎡";
+    combo->addItem(q(standing), QString());
+    for (const auto& id : p.value("rows", nlohmann::json::array()))
+      for (const auto& row : loadsBefore.value("table", nlohmann::json::array()))
+        if (row.value("id", std::string()) == id.get<std::string>())
+          combo->addItem(q(row.value("name", std::string()) + " " + std::to_string(static_cast<int>(row.value("n_m2", 0.0))) + " N/㎡"),
+                         q(id.get<std::string>()));
+    combo->addItem(tr("自分の値を入れる（右の値と出典）"), QStringLiteral("custom"));
+    const bool given = p.value("from", std::string()) == "given" && p.contains("choice") && p.at("choice").is_object();
+    const std::string row = given ? p.at("choice").value("row", std::string()) : std::string();
+    combo->setCurrentIndex(std::max(0, combo->findData(!given ? QString() : row.empty() ? QStringLiteral("custom") : q(row))));
+    loadTable->setCellWidget(r, 1, combo);
+    const bool custom = given && row.empty();
+    loadTable->setItem(r, 2, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("n_m2", 0.0), 'g', 10) : QString()));
+    loadTable->setItem(r, 3, new QTableWidgetItem(custom ? q(p.at("choice").value("source", std::string())) : QString()));
+  }
+  // Lane trialwalk2: a value written is one's own (no second choice of 「自分の値を入れる」), and the rows with a value and no
+  // source take the source written in another of them: seen in the table before OK, and written over where it is another.
+  QObject::connect(loadTable, &QTableWidget::itemChanged, loadTable, [loadTable](QTableWidgetItem* changed) {
+    const auto text = [loadTable](int r, int c) { return loadTable->item(r, c) ? loadTable->item(r, c)->text().trimmed() : QString(); };
+    if (changed->column() < 2 || changed->text().trimmed().isEmpty()) return;
+    const QSignalBlocker block(loadTable);
+    if (changed->column() == 2) {
+      if (auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(changed->row(), 1))) combo->setCurrentIndex(combo->findData(QStringLiteral("custom")));
+      for (int r = 0; r < loadTable->rowCount() && text(changed->row(), 3).isEmpty(); ++r)
+        if (!text(r, 2).isEmpty() && !text(r, 3).isEmpty()) loadTable->item(changed->row(), 3)->setText(text(r, 3));
+    } else {
+      for (int r = 0; r < loadTable->rowCount(); ++r)
+        if (!text(r, 2).isEmpty() && text(r, 3).isEmpty()) loadTable->item(r, 3)->setText(changed->text());
+    }
+    loadTable->viewport()->update();
+  });
+  {
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("下屋の重さ（工程 7 の四分割の下屋の必要壁量）、鋼製束 1 本の負担、上の階の柱を受ける梁（工程 8）に使う、面積あたりの荷重です。"
+                           "建築基準法施行令 第84条・第85条の表の行を選びます。表に行が無い物（化粧スレート・サイディング・せっこうボード・板状の天井）は、"
+                           "未入力のままにします。近い行を選ぶか、製品の資料の値と出典を入れます。"
+                           "未入力の部位がある間は、下屋の重さは積み上げず、梁も未評価です（足りない物を工程 7・8 に出します）。")));
+    box->addWidget(loadTable, 1);
+    box->addWidget(note(q(loadsBefore.value("basis", std::string()))));
+    box->addWidget(note(tr("壁は、軸組（令第84条 150 N/㎡）に両面の仕上げを足します。仕上げが無い面は「自分の値」に 0 と、その事を出典に書きます。"
+                           "人が入れた下屋の重さ（木造の壁量の「下屋の重さ kN」）がある時は、そちらを先に使い、積み上げの値も並べて出します。")));
+    tabs->addTab(page, tr("荷重"));
+  }
+
+  // 9. Lane beamcheck (docs/lanes/beamcheck.md): what the beams of each role are made of, for the reference check of
+  // the beams that carry an upper storey's column (工程 8): a row of 告示第1452号, or the person's own Fb / Fs with their
+  // source; and the Young's modulus (never in the law's text) with its source.
+  const nlohmann::json timberBefore = nlohmann::json::parse(doc::beamTimberReport(document));
+  const nlohmann::json timberRoles = timberBefore.value("roles", nlohmann::json::array());
+  auto* timberTable = new QTableWidget(static_cast<int>(timberRoles.size()), 8);
+  timberTable->setObjectName(QStringLiteral("beamTimberTable"));
+  timberTable->setHorizontalHeaderLabels({tr("梁の役"), tr("木材の基準強度（告示第1452号・第1024号の行を選ぶ）"), tr("自分の値 Fb N/mm²"), tr("自分の値 Fs N/mm²"),
+                                          tr("基準強度の出典（自分の値の時は必須）"), tr("ヤング係数 N/mm²（任意）"), tr("ヤング係数の出典"),
+                                          tr("集成材のラミナの樹種（せん断 Fs）")});
+  timberTable->horizontalHeader()->setStretchLastSection(true);
+  for (int r = 0; r < static_cast<int>(timberRoles.size()); ++r) {
+    const auto& p = timberRoles[static_cast<std::size_t>(r)];
+    auto* label = new QTableWidgetItem(q(p.value("label", std::string()) + (p.value("in_model", false) ? "" : "（モデルに無し）")));
+    label->setData(Qt::UserRole, q(p.value("role", std::string())));
+    label->setFlags(label->flags() & ~Qt::ItemIsEditable);
+    label->setToolTip(q(p.value("text", std::string())));
+    timberTable->setItem(r, 0, label);
+    auto* combo = new QComboBox;
+    combo->addItem(p.value("role", std::string()) == "default" ? tr("未入力（決まっていません）") : tr("「ほかの梁（まとめて）」と同じ"), QString());
+    for (const auto& row : timberBefore.value("table", nlohmann::json::array())) {
+      const std::string grade = row.value("grade", std::string());
+      // Lane wood2: 集成材 has Fb by its grade and Fs by the laminae's species (the last column); a 集成材 row that names no number of
+      // laminae has no strength: only listed when it is the one chosen (a plan saved before).
+      const bool read = row.value("strength_read", true);
+      const bool chosen = p.contains("choice") && p.at("choice").is_object() && p.at("choice").value("row", std::string()) == row.value("id", std::string());
+      if (!read && !chosen) continue;
+      const std::string strength = !read ? std::string("積層数が決まらない等級：Fb・Fs は自分の値")
+          : "Fb " + QString::number(row.value("fb", 0.0), 'f', 1).toStdString() +
+                (row.contains("fs") && row.at("fs").is_number() ? "・Fs " + QString::number(row.at("fs").get<double>(), 'f', 1).toStdString()
+                 : row.value("kind", std::string()) == "集成材" ? std::string("・Fs は右の樹種") : std::string("・Fs は自分の値"));
+      const std::string young = row.contains("e_low") && row.at("e_low").is_number()
+          ? "・E " + QString::number(row.at("e_low").get<double>(), 'f', 0).toStdString() + "（JAS 下限）" : std::string();
+      combo->addItem(q(row.value("kind", std::string()) + " " + row.value("species", std::string()) + (grade.empty() ? "" : " " + grade) + "（" + strength + young + "）"),
+                     q(row.value("id", std::string())));
+    }
+    combo->addItem(tr("自分の値を入れる（右の Fb・Fs と出典）"), QStringLiteral("custom"));
+    const bool given = p.contains("choice") && p.at("choice").is_object();
+    const std::string row = given ? p.at("choice").value("row", std::string()) : std::string();
+    combo->setCurrentIndex(std::max(0, combo->findData(!given ? QString() : row.empty() ? QStringLiteral("custom") : q(row))));
+    timberTable->setCellWidget(r, 1, combo);
+    const bool ownFb = given && p.at("choice").contains("fb"), custom = given && p.at("choice").contains("fs");
+    timberTable->setItem(r, 2, new QTableWidgetItem(ownFb ? QString::number(p.at("choice").value("fb", 0.0), 'g', 10) : QString()));
+    timberTable->setItem(r, 3, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("fs", 0.0), 'g', 10) : QString()));
+    timberTable->setItem(r, 4, new QTableWidgetItem(custom ? q(p.at("choice").value("source", std::string())) : QString()));
+    const bool young = given && p.at("choice").contains("e");
+    timberTable->setItem(r, 5, new QTableWidgetItem(young ? QString::number(p.at("choice").value("e", 0.0), 'g', 10) : QString()));
+    timberTable->setItem(r, 6, new QTableWidgetItem(young ? q(p.at("choice").value("e_source", std::string())) : QString()));
+    // Lane wood2: the laminae's species of a 集成材 (告示1024号 第三), each also with 幅はぎ未評価ラミナ (x 0.6).
+    auto* lamina = new QComboBox;
+    lamina->setObjectName(QStringLiteral("beamTimberLamina%1").arg(r));
+    lamina->addItem(tr("（集成材の時に選ぶ）"), QString());
+    for (const auto& l : doc::laminaSpecies()) {
+      const QString id = q(l.id), species = q(l.species);
+      lamina->addItem(tr("%1（Fs %2）").arg(species).arg(l.fs, 0, 'f', 1), id);
+      lamina->addItem(tr("%1、幅はぎ未評価ラミナを含む（Fs %2 × 0.6）").arg(species).arg(l.fs, 0, 'f', 1), id + QStringLiteral("|unrated"));
+    }
+    if (given && p.at("choice").contains("lamina"))
+      lamina->setCurrentIndex(std::max(0, lamina->findData(q(p.at("choice").value("lamina", std::string()) +
+                                                             (p.at("choice").value("edge_joint_unrated", false) ? "|unrated" : "")))));
+    timberTable->setCellWidget(r, 7, lamina);
+  }
+  {
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("上の階の柱を受ける梁（胴差・床梁）の、曲げ・せん断・たわみの参考の照合（工程 8「上の階の柱を受ける梁（参考）」）に使う、梁の材です。"
+                           "構造計算書ではありません。材の樹種・等級は、名前から決めつけず、ここで選んだ物だけを使います。"
+                           "いちばん上の「ほかの梁（まとめて）」に入れると、下で選んでいない役の梁にも使います。")));
+    box->addWidget(timberTable, 1);
+    box->addWidget(note(q(timberBefore.value("basis", std::string()))));
+    box->addWidget(note(tr("集成材は、等級の行とラミナの樹種（いちばん右）を選びます。曲げには、梁せいに応じた寸法調整係数を自動で乗じます。"
+                           "単板積層材（LVL）は、等級の行を選び、せん断 Fs の値と出典を入れます。"
+                           "表に無い材は「自分の値を入れる」で、曲げ Fb・せん断 Fs の基準強度と出典（告示の番号・材の規格）を入れます。"
+                           "ヤング係数は令・告示第1452号に値が無いので、材の規格や設計の規準の値を出典つきで入れます。"
+                           "入れない時は、たわみの検証が要る梁（梁せい÷支えの間 が 1/12 以下）のたわみを未評価にします。")));
+    tabs->addTab(page, tr("梁の材"));
+  }
+
+  // docs/lanes/uifix.md: each column as wide as its header and its widest cell or choice (at 175 % the roles' and
+  // the headers' words were cut), the rest of the width to the last column.
+  for (QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable, timberTable}) fitColumnsToContents(t);
+  // Lane uxreview2: a page taller than a small screen scrolls (the buttons were under the edge at 1280 x 720).
+  for (int i = 0; i < tabs->count(); ++i) {
+    QWidget* page = tabs->widget(i);
+    if (page->minimumSizeHint().height() <= 420) continue;
+    const QString title = tabs->tabText(i);
+    tabs->removeTab(i);
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidget(page);
+    tabs->insertTab(i, scroll, title);
+  }
+  if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
+  // Lane uxwalk3: opened from a check that lacks one field: that field, in view and ready to type in.
+  if (!focus.isEmpty())
+    QTimer::singleShot(0, &dialog, [&dialog, tabs, focus] {
+      auto* field = dialog.findChild<QWidget*>(focus);
+      if (!field) return;
+      if (auto* scroll = qobject_cast<QScrollArea*>(tabs->currentWidget())) scroll->ensureWidgetVisible(field, 40, 80);
+      field->setFocus(Qt::OtherFocusReason);
+    });
+  auto* message = new QLabel;
+  message->setObjectName(QStringLiteral("structureInputsMessage"));
+  message->setWordWrap(true);
+  layout->addWidget(message);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  layout->addWidget(buttons);
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+    std::vector<doc::Modeler::StructuralMaterial> givenMaterials;
+    for (int r = 0; r < materials->rowCount(); ++r) {
+      doc::Modeler::StructuralMaterial m{cell(materials, r, 0), cell(materials, r, 1), cell(materials, r, 2), cell(materials, r, 3),
+                                         cell(materials, r, 4), cell(materials, r, 5)};
+      if (m.material.empty() && m.grade.empty() && m.source.empty() && m.moisture.empty() && m.treatment.empty())
+        continue;  // an empty row is left out
+      givenMaterials.push_back(m);
+    }
+    std::vector<doc::Modeler::InteriorMaterial> givenInterior;
+    for (int r = 0; r < interior->rowCount(); ++r) {
+      doc::Modeler::InteriorMaterial m{cell(interior, r, 0), cell(interior, r, 1), cell(interior, r, 2), cell(interior, r, 3),
+                                       cell(interior, r, 4)};
+      if (m.cls.empty() && m.fire.empty()) continue;  // 未入力
+      givenInterior.push_back(m);
+    }
+    doc::FoundationGround g;
+    g.surveyMethod = s(surveyMethod->text());
+    g.surveyDate = s(surveyDate->text());
+    g.soil = s(soil->text());
+    g.basis = s(basis->text());
+    g.improvement = s(improvement->text());
+    g.source = s(groundSource->text());
+    {  // Lane ground1: the SWS table, the improvement and the settlement review
+      std::string error;
+      if (!swsText->toPlainText().trimmed().isEmpty()) {
+        nlohmann::json in = {{"text", swsText->toPlainText().toStdString()}};
+        bool numOk = false;
+        const double base = swsBase->text().toDouble(&numOk);
+        if (numOk) in["base_depth_mm"] = base;
+        const double step = swsStep->text().toDouble(&numOk);
+        if (numOk) in["step_cm"] = step;
+        g.sws = doc::normalizeSws(in.dump(), error);
+        if (g.sws.empty()) {
+          message->setText(tr("SWS の表：%1").arg(QString::fromStdString(error)));
+          return;
+        }
+      }
+      if (!impType->currentData().toString().isEmpty()) {
+        nlohmann::json in = {{"type", impType->currentData().toString().toStdString()}};
+        for (const auto& [key, edit] : impDims)
+          if (!edit->text().trimmed().isEmpty()) {
+            bool numOk = false;
+            const double v = edit->text().toDouble(&numOk);
+            if (!numOk) {
+              message->setText(tr("地盤改良の寸法は数で入れます"));
+              return;
+            }
+            in[key] = v;
+          }
+        if (!s(impDesign->text()).empty()) in["design"] = s(impDesign->text());
+        g.improvementDetail = doc::normalizeImprovementDetail(in.dump(), error);
+        if (g.improvementDetail.empty()) {
+          message->setText(tr("地盤改良：%1").arg(QString::fromStdString(error)));
+          return;
+        }
+      }
+      if (!s(settleText->text()).empty() || !s(settleSource->text()).empty()) {
+        if (s(settleText->text()).empty() || s(settleSource->text()).empty()) {
+          message->setText(tr("沈下の検討は、内容とその出どころを両方入れます"));
+          return;
+        }
+        g.settlementReview = nlohmann::json{{"text", s(settleText->text())}, {"source", s(settleSource->text())}}.dump();
+      }
+    }
+    bool ok = true;
+    const auto number = [&](QLineEdit* field, const QString& what) -> std::optional<double> {
+      const QString t = field->text().trimmed();
+      if (t.isEmpty()) return std::nullopt;
+      bool good = false;
+      const double v = t.toDouble(&good);
+      if (!good || !std::isfinite(v)) {
+        message->setText(tr("%1 は数で入れます").arg(what));
+        ok = false;
+      }
+      return good ? std::optional<double>(v) : std::nullopt;
+    };
+    g.allowableKNm2 = number(allowable, tr("長期許容応力度"));
+    g.frostDepthMm = number(frost, tr("凍結深度"));
+    if (!ok) return;
+    doc::StructuralSpecs sp{s(roofing->text()), s(frameMethod->text()), s(joints->text()), s(wallBase->text()),
+                            s(decay->text()), s(specSource->text())};
+    sp.underfloorVent = vent->currentData().toString().toStdString();  // docs/397
+    sp.ventSpacingMm = ventSpacing->value();
+    sp.ventAreaCm2 = ventArea->value();
+    sp.packingCm2PerM = packing->value();
+    sp.rodentGuard = rodent->isChecked();
+    sp.rafterTie = s(rafterTie->text());  // lane sheetnotes
+    sp.floorNailing = s(floorNailing->text());  // lane structdraw
+    sp.beamNotch = s(beamNotch->text());  // lane submitset
+    sp.braceNotch = s(braceNotch->text());
+    sp.floorBracing = s(floorBracing->text());
+    sp.columnNotch = s(columnNotch->text());
+    sp.otherColumnJoint = s(otherColumnJoint->text());  // lane housefix2
+    sp.atticVent = s(atticVent->text());
+    sp.waterHeater = s(waterHeater->text());
+    sp.supplyPipe = s(supplyPipe->text());
+    sp.drainPipe = s(drainPipe->text());
+    // Each tab that changed: one undo step each; the first refusal stops (the dialog stays open with the reason).
+    const auto sameMaterials = [&] {
+      const auto before = doc::Modeler::structuralMaterialsOf(modeler_.document());
+      if (before.size() != givenMaterials.size()) return false;
+      for (std::size_t k = 0; k < before.size(); ++k)
+        if (before[k].role != givenMaterials[k].role || before[k].material != givenMaterials[k].material ||
+            before[k].grade != givenMaterials[k].grade || before[k].source != givenMaterials[k].source ||
+            before[k].moisture != givenMaterials[k].moisture || before[k].treatment != givenMaterials[k].treatment)
+          return false;
+      return true;
+    };
+    const auto sameInterior = [&] {
+      const auto before = doc::Modeler::interiorMaterialsOf(modeler_.document());
+      if (before.size() != givenInterior.size()) return false;
+      for (std::size_t k = 0; k < before.size(); ++k)
+        if (before[k].name != givenInterior[k].name || before[k].cls != givenInterior[k].cls ||
+            before[k].mark != givenInterior[k].mark || before[k].source != givenInterior[k].source ||
+            before[k].fire != givenInterior[k].fire)
+          return false;
+      return true;
+    };
+    const doc::FoundationGround groundBefore = doc::foundationGroundOf(modeler_.document());
+    const doc::StructuralSpecs specsBefore = doc::structuralSpecsOf(modeler_.document());
+    const bool groundSame = groundBefore.surveyMethod == g.surveyMethod && groundBefore.surveyDate == g.surveyDate &&
+                            groundBefore.soil == g.soil && groundBefore.allowableKNm2 == g.allowableKNm2 &&
+                            groundBefore.basis == g.basis && groundBefore.improvement == g.improvement &&
+                            groundBefore.frostDepthMm == g.frostDepthMm && groundBefore.source == g.source &&
+                            nlohmann::json::parse(groundBefore.sws.empty() ? "{}" : groundBefore.sws, nullptr, false) == nlohmann::json::parse(g.sws.empty() ? "{}" : g.sws, nullptr, false) &&
+                            groundBefore.improvementDetail == g.improvementDetail && groundBefore.settlementReview == g.settlementReview;
+    const bool specsSame = specsBefore.roofing == sp.roofing && specsBefore.frameMethod == sp.frameMethod &&
+                           specsBefore.joints == sp.joints && specsBefore.wallBase == sp.wallBase &&
+                           specsBefore.decay == sp.decay && specsBefore.source == sp.source &&
+                           specsBefore.underfloorVent == sp.underfloorVent && specsBefore.ventSpacingMm == sp.ventSpacingMm &&
+                           specsBefore.ventAreaCm2 == sp.ventAreaCm2 && specsBefore.packingCm2PerM == sp.packingCm2PerM &&
+                           specsBefore.rodentGuard == sp.rodentGuard && specsBefore.rafterTie == sp.rafterTie &&
+                           specsBefore.waterHeater == sp.waterHeater && specsBefore.supplyPipe == sp.supplyPipe &&
+                           specsBefore.drainPipe == sp.drainPipe && specsBefore.floorNailing == sp.floorNailing &&
+                           specsBefore.beamNotch == sp.beamNotch && specsBefore.braceNotch == sp.braceNotch &&
+                           specsBefore.floorBracing == sp.floorBracing && specsBefore.columnNotch == sp.columnNotch &&
+                           specsBefore.otherColumnJoint == sp.otherColumnJoint && specsBefore.atticVent == sp.atticVent;
+    Status status = Status::success();
+    if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
+    if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);
+    if (status && !groundSame) status = modeler_.setFoundationGround(g);
+    if (status && !specsSame) status = modeler_.setStructuralSpecs(sp);
+    if (status) {  // docs/382: the joint products, when changed
+      std::vector<doc::Modeler::JointProduct> givenProducts;
+      for (int r = 0; r < products->rowCount(); ++r) {
+        doc::Modeler::JointProduct p{cell(products, r, 0), cell(products, r, 2), cell(products, r, 3)};
+        if (!p.product.empty() || !p.source.empty()) givenProducts.push_back(p);
+      }
+      const auto before = doc::Modeler::jointProductsOf(modeler_.document());
+      bool same = before.size() == givenProducts.size();
+      for (std::size_t k = 0; same && k < before.size(); ++k)
+        same = before[k].mark == givenProducts[k].mark && before[k].product == givenProducts[k].product &&
+               before[k].source == givenProducts[k].source;
+      if (!same) status = modeler_.setJointProducts(givenProducts);
+    }
+    if (status) {  // docs/lanes/fire.md: the fire construction and the kitchens, when changed
+      doc::FireEnvelope e;
+      e.wall = fireWall->currentData().toString().toStdString();
+      e.eave = fireEave->currentData().toString().toStdString();
+      e.roof = fireRoof->currentData().toString().toStdString();
+      e.building = fireBuilding->currentData().toString().toStdString();
+      e.wallCert = s(fireWallCert->text());
+      e.eaveCert = s(fireEaveCert->text());
+      e.roofCert = s(fireRoofCert->text());
+      e.source = s(fireSource->text());
+      for (const auto& [room, k] : fireBefore.kitchens) e.kitchens[room] = k;  // rooms not listed now are kept
+      for (int r = 0; r < kitchens->rowCount(); ++r) {
+        const std::string room = kitchens->item(r, 0)->data(Qt::UserRole).toString().toStdString();
+        doc::KitchenFinish k{cell(kitchens, r, 1), cell(kitchens, r, 2)};
+        if (k.method.empty() && k.stoveZone.empty()) e.kitchens.erase(room);
+        else e.kitchens[room] = k;
+      }
+      if (doc::fireEnvelopeJson(e) != doc::fireEnvelopeJson(doc::fireEnvelopeOf(modeler_.document())))
+        status = modeler_.setFireEnvelope(e);
+    }
+    if (status) {  // docs/lanes/permit-gaps.md: the 鋼製束 products, when changed
+      std::vector<doc::Modeler::FloorPostProduct> given;
+      for (int r = 0; r < postProducts->rowCount(); ++r) {
+        const std::string name = cell(postProducts, r, 0), min = cell(postProducts, r, 1), max = cell(postProducts, r, 2),
+                          load = cell(postProducts, r, 3), source = cell(postProducts, r, 4);
+        if (name.empty() && min.empty() && max.empty() && load.empty() && source.empty()) continue;
+        const auto value = [](const std::string& t, double none) {
+          bool ok = false;
+          const double v = QString::fromStdString(t).toDouble(&ok);
+          return t.empty() ? none : ok ? v : std::nan("");
+        };
+        given.push_back({name, value(min, 0.0), value(max, 0.0), value(load, -1.0), source});
+      }
+      const std::string use = postUse->currentData().toString().toStdString();
+      const auto before = doc::Modeler::floorPostProductsOf(modeler_.document());
+      bool same = before.use == use && before.products.size() == given.size();
+      for (std::size_t k = 0; same && k < given.size(); ++k)
+        same = before.products[k].name == given[k].name && before.products[k].adjustMin == given[k].adjustMin &&
+               before.products[k].adjustMax == given[k].adjustMax && before.products[k].loadKn == given[k].loadKn &&
+               before.products[k].source == given[k].source;
+      if (!same) status = modeler_.setFloorPostProducts(given, use);
+    }
+    if (status) {  // Lane loads: the loads' inputs, when changed
+      std::vector<std::pair<std::string, doc::LoadChoice>> choices;
+      for (int r = 0; r < loadTable->rowCount(); ++r) {
+        const std::string key = loadTable->item(r, 0)->data(Qt::UserRole).toString().toStdString();
+        const auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(r, 1));
+        const std::string chosen = combo->currentData().toString().toStdString();
+        if (chosen.empty()) continue;  // the default (or nothing)
+        doc::LoadChoice c;
+        if (chosen == "custom") {
+          bool ok = false;
+          const std::string text = cell(loadTable, r, 2);
+          const double v = QString::fromStdString(text).toDouble(&ok);
+          c.value = text.empty() ? -1.0 : ok ? v : std::nan("");
+          c.source = cell(loadTable, r, 3);
+          if (text.empty()) {
+            status = Status::failure(loadTable->item(r, 0)->text().toStdString() + "：「自分の値を入れる」を選んだ時は、値（N/㎡）と出典を入れます");
+            break;
+          }
+        } else {
+          c.row = chosen;
+        }
+        choices.emplace_back(key, c);
+      }
+      if (status) {
+        const auto text = doc::loadInputsText(choices);
+        if (!text) status = Status::failure(text.error());
+        else if (*text != modeler_.document().settings().loadInputs) status = modeler_.setLoadInputs(*text);
+      }
+    }
+    if (status) {  // Lane beamcheck: the beams' timber, when changed
+      std::vector<std::pair<std::string, doc::BeamTimberChoice>> choices;
+      const auto value = [&](int r, int c, const char* what) {
+        bool ok = false;
+        const std::string text = cell(timberTable, r, c);
+        const double v = QString::fromStdString(text).toDouble(&ok);
+        if (!text.empty() && !ok) status = Status::failure(timberTable->item(r, 0)->text().toStdString() + "：" + what + " は数で入れます");
+        return text.empty() ? -1.0 : v;
+      };
+      for (int r = 0; r < timberTable->rowCount() && status; ++r) {
+        const std::string role = timberTable->item(r, 0)->data(Qt::UserRole).toString().toStdString();
+        const auto* combo = qobject_cast<QComboBox*>(timberTable->cellWidget(r, 1));
+        const std::string chosen = combo->currentData().toString().toStdString();
+        if (chosen.empty()) {
+          if (!cell(timberTable, r, 5).empty() || !cell(timberTable, r, 6).empty())
+            status = Status::failure(timberTable->item(r, 0)->text().toStdString() + "：ヤング係数は、木材の基準強度を選んだ行に入れます");
+          continue;
+        }
+        doc::BeamTimberChoice c;
+        if (chosen == "custom") {
+          c.fb = value(r, 2, "Fb");
+          c.fs = value(r, 3, "Fs");
+          c.source = cell(timberTable, r, 4);
+          if (c.fb < 0) c.fb = 0;  // told by beamTimberText
+          if (c.fs < 0) c.fs = 0;
+        } else {
+          c.row = chosen;
+          const QString lamina = qobject_cast<QComboBox*>(timberTable->cellWidget(r, 7))->currentData().toString();
+          c.lamina = lamina.section(QLatin1Char('|'), 0, 0).toStdString();
+          c.edgeJointUnrated = lamina.endsWith(QStringLiteral("|unrated"));
+          // Lane wood1・wood2: a row without its own Fs (集成材・LVL) takes the person's beside it.
+          if (const auto* picked = doc::timberStrengthRow(chosen); picked && picked->fs <= 0) {
+            c.fb = value(r, 2, "Fb");
+            c.fs = value(r, 3, "Fs");
+            c.source = cell(timberTable, r, 4);
+          }
+        }
+        c.e = value(r, 5, "ヤング係数");
+        c.eSource = cell(timberTable, r, 6);
+        choices.emplace_back(role, c);
+      }
+      if (status) {
+        const auto text = doc::beamTimberText(choices);
+        if (!text) status = Status::failure(text.error());
+        else if (*text != modeler_.document().settings().beamTimber) status = modeler_.setBeamTimber(*text);
+      }
+    }
+    if (!status) {
+      message->setText(userMessage(q(status.message())));
+      return;
+    }
+    dialog.accept();
+  });
+  // docs/lanes/uifix.md: as wide as the widest table needs (no side scroll), within the screen.
+  // docs/lanes/uifix2.md: measured with the dialog's own style and fonts (the tables on hidden tabs were not polished yet).
+  dialog.ensurePolished();
+  for (QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable, timberTable}) fitColumnsToContents(t);
+  int tablesWidth = 0;
+  for (const QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable, timberTable})
+    tablesWidth = std::max(tablesWidth, tableWidthNeeded(t));
+  const int screenWidth = screen() ? screen()->availableGeometry().width() * 9 / 10 : 820;
+  dialog.resize(std::clamp(tablesWidth + 80, 820, std::max(820, screenWidth)), 560);
+  if (dialog.exec() == QDialog::Accepted) setStatus(tr("構造・材料の入力を反映しました（Ctrl+Z で戻せます）"));
+}
+
+}  // namespace sbr::app

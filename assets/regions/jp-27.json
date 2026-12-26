@@ -1,0 +1,211 @@
+{
+  "id": "jp-27",
+  "name": "大阪府",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "大阪府建築基準法施行条例",
+      "url": "https://www.pref.osaka.lg.jp/houbun/reiki/reiki_honbun/k201RG00000834.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "大阪府建築基準法施行条例（令和8年4月1日施行の版）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "一般の一戸建ての路地状部分の幅員の決まりは条例に無い（第6条は長屋、第7条からは特殊建築物）"
+    },
+    "cliff": {
+      "none": true,
+      "note": "一般の敷地のがけからの距離の決まりは条例に無い（災害危険区域の制限 第3条〜第4条の2 だけ。区域の中か確かめる）"
+    },
+    "corner_cut": {
+      "article": "第5条",
+      "road_width_under_m": 6,
+      "other_road_width_under_m": 10,
+      "angle_under_deg": 120,
+      "leg_m": 2
+    },
+    "corner_text": {
+      "rule": "都市計画区域内で、歩車道の区別が無い幅員 6 m 未満の道路が屈曲する所か、6 m 未満と 10 m 未満の道路（どちらも歩車道の区別が無い）が交差する所の敷地は、隅角をはさむ辺の長さ 2 m の二等辺三角形の部分（地盤面下を除く）に建てない",
+      "exempt": "街角の切取りがある時、隅角が 120 度以上の時は除く。歩道のある道路・歩行者専用の道路は掛からない"
+    }
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "大阪府建築基準法施行条例 第69条（日影による中高層の建築物の高さの制限）",
+      "url": "https://www.pref.osaka.lg.jp/houbun/reiki/reiki_honbun/k201RG00000834.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "大阪府建築基準法施行条例 第69条（令和8年4月1日施行の版）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          50,
+          60
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          80,
+          100
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          150
+        ],
+        "height_district": [
+          "first"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          150
+        ],
+        "height_district": [
+          "second",
+          "third",
+          "none"
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          200
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          100,
+          150
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "first"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "second",
+          "third",
+          "none"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          300
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "first"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "second",
+          "third",
+          "none"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "item": 2,
+        "building": "ro"
+      }
+    ],
+    "excluded_areas_note": "低層・田園の容積率 80・100 % で、外壁の後退距離の限度が 1.5 m の区域（又は 1.0 m で第一種高度地区）は（一）",
+    "note": "用途地域の指定の無い区域は都市計画区域の全部で、高さ 10 m 超だけ。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "大阪府建築基準法施行細則",
+      "url": "https://www.pref.osaka.lg.jp/houbun/reiki/reiki_honbun/k201RG00000835.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "大阪府建築基準法施行細則 第4条"
+    },
+    "article": "第4条",
+    "text": "内角 120 度以下の 2 つの道路の角敷地で、周辺の 1/3 以上が接し、道路がそれぞれ 6 m 以上・和 15 m 以上か、それぞれ 4 m 以上で敷地 200 ㎡以下のもの。間隔 25 m 以下の 2 つの道路の間で、周辺の 1/4 以上が接し、同じ条件のもの。公園などに接する準ずるもの",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}
