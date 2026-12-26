@@ -49,7 +49,10 @@ int columns(const doc::Modeler& m) {
 class WallFrameGui : public QObject {
   Q_OBJECT
  private slots:
-  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+  void initTestCase() {
+    QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setOrganizationName(QStringLiteral("SketchBRepWallFrameTests"));  // Windows keeps no settings without one
+  }
 
   void aWallSelectedMakesTheFrameFromTheWalls() {
     app::MainWindow w;
