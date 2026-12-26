@@ -4918,15 +4918,18 @@ const std::vector<CommandDef>& commands() {
        "ceiling height grows by the drop; false: the height given stays). 'step' (default true: the 上がり框 over the room line and "
        "the upright boards round the drop), 'frame' / 'foundation' (default true: make them again). The floors made by create_slab "
        "are opened over the room and a floor like them is laid lower; the frame gets a 土台 round the room and, inside, 大引 on 床束 "
-       "and thick boards of its own (inputs.low_floors); the foundation gets the stems under those 土台. The foundation's bottom is "
-       "not dug down: a drop whose 大引 would reach the concrete is refused with the largest drop. Not made yet, so refused: a room of "
+       "and thick boards of its own (inputs.low_floors); the foundation gets the stems under those 土台. 'dig' (default "
+       "false; docs/lanes/refbuild6.md): the foundation's bottom under the room goes down too: true = as much as the floor (the usual "
+       "height under it stays), or mm; the slab or the footings and the 防湿コンクリート, their 根入れ部, the walls between the heights and "
+       "the sloped concrete (foundation_step), the digging's quantity; kept for the next call; false takes it away. Without it a drop "
+       "whose 大引 would reach the concrete is refused with the largest drop. Not made yet, so refused: a room of "
        "an upper storey, a floor over the FL, two lowered rooms parted only by a room line. An outline off the frame's grid leaves "
        "the frame as it is, told as off_grid (未評価). Returns top_z, area_m2, floor, frames, foundations, steps, checks [{item, "
        "status 要確認 | 未評価, text}] (段差, 床束の高さ, 戸の所の段差...), problems, notes, text. Call it again after the walls, the "
        "frame or the foundation change. lowered_floors reads it back; restore_floor takes it away.",
        SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "drop": {"type": "number"},
                "keep_ceiling": {"type": "boolean"}, "step": {"type": "boolean"}, "frame": {"type": "boolean"},
-               "foundation": {"type": "boolean"}}, "required": ["room"]}),
+               "foundation": {"type": "boolean"}, "dig": {"type": ["boolean", "number"]}}, "required": ["room"]}),
        [](doc::Modeler& m, const json& a) { return json::parse(must(doc::lowerFloor(m, a.dump()))); }},
       {"restore_floor",
        "docs/lanes/refbuild3.md: the lowered floor of 'room' (lower_floor) back at the storey's FL: its 床の高さ and ceiling height as "
@@ -4935,7 +4938,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) { return json::parse(must(doc::restoreFloor(m, a.dump()))); }},
       {"lowered_floors",
        "docs/lanes/refbuild3.md: the rooms whose timber floor was let down (lower_floor) as they are now: 'lowered_floors' [{room, name, "
-       "drop, top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text]}] and "
+       "drop, dig (mm the foundation's bottom is lower there, 0 = not), top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text]}] and "
        "'not_shaped' [{room, name, text}]: rooms with a 床の高さ no shape can be made for yet (an upper storey, a raised floor), whose "
        "floor is still drawn at the FL; text. The problems and what is 未評価 are also told by check_drawing_set (model, kind "
        "lowered_floor). Read only.",
@@ -9227,6 +9230,8 @@ const std::vector<CommandDef>& commands() {
        "Plan concrete strip foundations from existing timber sills. inputs: frame (group) OR sources:[sillIds], "
        "stem_width:150,stem_height:600,footing_width:450,footing_thickness:150,packing_mm:20 (planning defaults in mm, not design values), "
        "earth_floors [{outline:[[x,y],...], top_z, thickness (default 150), fill (default true), room}] (docs/lanes/doma.md, strip and mat: an earth floor's 土間コンクリート between the stems, its top at top_z, and the fill under it; kinds foundation_earth_floor / foundation_earth_fill; make_earth_floor fills it from a room), "
+       "deep_zones [{outline:[[x,y],...], depth (10 to 1500), slope (default = depth, 0 = upright; a size for drawing), room}] (docs/lanes/refbuild6.md, strip and mat: "
+       "the bottom dug down under a floor let down, the outline on the stems' centre lines; lower_floor's dig fills it from a room; null takes them away; result deep_zones with excavation_m3), "
        "lane floorfound: passages_auto (default true: 人通口 added on interior stems so every underfloor compartment is reached, marked auto; result underfloor_passages); "
        "a sill cut at a 玄関 door lowers the stem there under the earth floor's concrete (result entrances), "
        "inner_stem_width (60 to 600), inner_stem_height (not over stem_height): the interior stems' own sizes, "

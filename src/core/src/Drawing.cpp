@@ -1,4 +1,5 @@
 #include <BRepBuilderAPI_Copy.hxx>
+#include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"
 #include "KeptArguments.h"  // lane fuzz1
@@ -898,6 +899,8 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
     std::vector<std::string> lines;
     if (e.lowered && (foundation || floorFraming)) {
       lines = {foundation ? "この上の床を下げる" : "床を下げる", "(" + earthFloorLevelText(e.shape.floorOffset) + ")"};
+      if (const std::string dug = foundation ? doc::deepFoundationWords(document, e.shape.room) : std::string(); !dug.empty())
+        lines.push_back(dug);  // lane refbuild6: and the concrete under it
     } else if (e.lowered) {
       // the room's tag has its FL
     } else if (foundation) {
@@ -6787,7 +6790,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.items.push_back(std::move(mark));
     }
     addUnderfloorVents(document, spec, proj, view);  // docs/lanes/struct2 (A7-2)
-    addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md
+    if (spec.pilePlan || doc::deepFoundations(document).empty()) addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md; else after the posts, clear of them
     for (Item& i : doc::foundationPassageMarks(document, spec, proj.toLocal, &view.calculationNotes)) {  // docs/lanes/rebarloft.md
       // Lane drawlabels (docs/454 §3, 例題H「人通口 W600」 on the next stem's lines): the words placed where they are clear
       // on the sheet, as the other marks (a leader back when moved).
@@ -6825,6 +6828,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       ++posts;
     }
     if (posts > 0) view.symbols.insert("floor_post");
+    if (spec.framingPreset == "foundation" && !doc::deepFoundations(document).empty()) addEarthFloors(document, spec, proj, view);  // lane refbuild6
   }
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "first_floor") addEarthFloors(document, spec, proj, view);  // lane refbuild3
   // Lane roofframe (D-21, docs/453 §4.2): on a 小屋伏図 / 下屋伏図 each 小屋束 (roof_post) as a circle (1.2 mm radius on

@@ -4,6 +4,7 @@
 #include "sbr/Codec.h"
 #include "sbr/KernelError.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/FoundationDeep.h"  // docs/lanes/refbuild6.md
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch2.md
@@ -217,6 +218,40 @@ struct Sources {
     }
     inputs["earth_floors"]=normalized;
   }
+  // Lane refbuild6 (docs/lanes/refbuild6.md): the places where the foundation's bottom goes down with a floor let down over it
+  // (deep_zones, written by lower_floor's dig): over `outline` (plan mm, the stems' centre lines) the slab, or the footings
+  // round it and the 防湿コンクリート, lie `depth` lower; the stems round it go down with them; the concrete outside is thickened
+  // on a slope that runs `slope` outwards over that depth (0: upright). Nothing without the input.
+  struct DeepZone { std::string room; std::vector<gp_Pnt> outline; double depth=0, slope=0; };
+  std::vector<DeepZone> deepZones;
+  void readDeepZones() {
+    if (!inputs.contains("deep_zones")) return;
+    if (inputs["deep_zones"].is_null() || (inputs["deep_zones"].is_array() && inputs["deep_zones"].empty())) { inputs.erase("deep_zones"); return; }
+    need(inputs["deep_zones"].is_array() && inputs["deep_zones"].size()<=20, "deep_zonesは20か所までの配列です");
+    json normalized=json::array();
+    for (const auto& e : inputs["deep_zones"]) {
+      allowed(e, {"room", "outline", "depth", "slope"});
+      need(e.contains("outline") && e["outline"].is_array() && e["outline"].size()>=3 && e["outline"].size()<=200,
+           "掘り下げる範囲のoutlineは平面の点[x,y]（mm）を3〜200個です");
+      DeepZone z; z.room=e.value("room",std::string());
+      for (const auto& p : e["outline"]) {
+        need(p.is_array() && p.size()==2 && p[0].is_number() && p[1].is_number(), "掘り下げる範囲のoutlineは平面の点[x,y]（mm）です");
+        const double x=p[0].get<double>(), y=p[1].get<double>();
+        need(std::isfinite(x) && std::isfinite(y) && std::abs(x)<1e9 && std::abs(y)<1e9, "掘り下げる範囲の位置が範囲外です");
+        z.outline.emplace_back(x,y,0);
+      }
+      z.depth=dimension(e,"depth",0); need(z.depth>=10 && z.depth<=1500, "掘り下げる深さ（depth）は10〜1500mmです");
+      z.slope=dimension(e,"slope",z.depth,true); need(z.slope<=3000, "斜めの打ち増しの幅（slope）は0〜3000mmです");
+      double area=0; for (std::size_t i=0;i<z.outline.size();++i) { const auto& a=z.outline[i], &b=z.outline[(i+1)%z.outline.size()]; area+=a.X()*b.Y()-b.X()*a.Y(); }
+      need(std::abs(area)>1.0, "掘り下げる範囲が面になっていません");
+      if (area<0) std::reverse(z.outline.begin(),z.outline.end());
+      json points=json::array(); for (const auto& p : z.outline) points.push_back({p.X(),p.Y()});
+      json row={{"outline",points},{"depth",z.depth},{"slope",z.slope}};
+      if (!z.room.empty()) row["room"]=z.room;
+      normalized.push_back(row); deepZones.push_back(std::move(z));
+    }
+    inputs["deep_zones"]=normalized;
+  }
   // Lane pile1 (docs/lanes/pile1.md): the piles (基礎ぐい) as given, normalized (FoundationPiles.cpp); none: no key.
   void readPiles() {
     if (!inputs.contains("piles")) return;
@@ -274,10 +309,10 @@ struct Sources {
     }
     if (mat) allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "slab_thickness", "edge_width", "edge_depth", "inner_width", "inner_depth",
                               "packing_mm", "top_z", "passages", "passages_auto", "earth_floors", "rebar", "piles",
-                              "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings"});  // lane porch2
+                              "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings", "deep_zones"});  // lane porch2, refbuild6
     else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z",
                           "damp_proof_thickness", "earth_floors", "passages", "passages_auto", "rebar", "piles",
-                          "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings"});  // lane porch2
+                          "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings", "deep_zones"});  // lane porch2, refbuild6
     readPiles();
     need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定します（frame は generate_frame の答えの frame、架構の id です）");
     std::set<ObjectId> ids;
@@ -448,6 +483,7 @@ struct Sources {
     inputs["stem_width"]=stemWidth; inputs["stem_height"]=stemHeight; inputs["packing_mm"]=packing;
     readEarthFloors();
     readOutdoor(d);  // lane porch2
+    readDeepZones();  // lane refbuild6
     // The type is part of the stored inputs so a later merge-patch cannot change it unnoticed.
     if (mat) inputs["type"]="mat";
     signature = codec::sha256Hex(rows.dump());
@@ -943,6 +979,9 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
   };
   const auto inEarth=[&](double x,double y){
     for (const auto& f : plan.earthFloors) if (insideOutline(f.outline,x,y)) return true;
+    // Lane refbuild6: nor a place dug down: an opening in the stem round it, at the slab's height outside, would come out beside
+    // or over the floor let down there. How its underfloor is reached is told (deepWarnings).
+    for (const auto& z : plan.deepZones) if (insideOutline(z.outline,x,y)) return true;
     return false;
   };
   // -1 blocked (a stem, outside, an earth floor), else the compartment's number
@@ -1171,6 +1210,292 @@ void passageChecks(const Document& d, Sources& plan) {
     plan.passageChecks.push_back(row);
   }
 }
+// --- Lane refbuild6 (docs/lanes/refbuild6.md): the foundation dug down under a floor let down -----------------------
+// The parts made for the usual foundation have the dug places taken out of them, and each place gets parts of its own
+// (attribute foundation_deep: its number), so what reads the usual foundation goes on reading the usual one:
+// - the slab (or the footings and the 防湿コンクリート), the 根入れ部 and the 地中梁, `depth` lower;
+// - foundation_step: the wall between the two heights (the stems round the place gone down) with the concrete that
+//   thickens the underside of the upper slab / footings on a slope towards the lower one.
+// Every face is flat; nothing is drawn twice (checked below).
+Recipe cutBy(Recipe what, std::vector<Recipe> tools, BooleanKind kind=BooleanKind::Subtract) {
+  if (tools.empty()) return what;
+  BooleanFeature f; f.kind=kind; f.operands.push_back(operand(std::move(what)));
+  for (auto& t : tools) f.operands.push_back(operand(std::move(t)));
+  return Recipe{f,{}};
+}
+Recipe column(const std::vector<gp_Pnt>& loop, double z0, double z1) {
+  std::vector<gp_Pnt> points; for (auto p : loop) { p.SetZ(z0); points.push_back(p); }
+  Recipe r; r.base=PolygonProfile{points}; r.modifiers.push_back(ExtrudeOp{z1-z0}); return r;
+}
+double planArea(const std::vector<gp_Pnt>& p) {
+  double a=0; for (std::size_t i=0;i<p.size();++i) { const auto& q=p[(i+1)%p.size()]; a+=p[i].X()*q.Y()-q.X()*p[i].Y(); }
+  return a/2;
+}
+// A side of a dug place: a stretch of its outline, outside wall or not (at the house's own outline).
+struct DeepSide { gp_Pnt a, b; double ux=0, uy=0, len=0; bool outer=false; };
+std::vector<DeepSide> deepSides(const Sources& plan, const std::vector<gp_Pnt>& outline, const std::vector<gp_Pnt>& loop) {
+  std::vector<DeepSide> out;
+  for (std::size_t i=0;i<outline.size();++i) {
+    const gp_Pnt a=outline[i], b=outline[(i+1)%outline.size()];
+    const double len=a.Distance(b); if (len<1) continue;
+    const double ux=(b.X()-a.X())/len, uy=(b.Y()-a.Y())/len;
+    std::vector<double> stops{0.0,len};
+    for (const auto& p : loop) {  // the house's outline leaves this line here
+      const double t=(p.X()-a.X())*ux+(p.Y()-a.Y())*uy, off=-(p.X()-a.X())*uy+(p.Y()-a.Y())*ux;
+      if (std::abs(off)<=plan.stemWidth/2+2 && t>plan.stemWidth && t<len-plan.stemWidth) stops.push_back(t);
+    }
+    std::sort(stops.begin(),stops.end());
+    const std::size_t first=out.size();
+    for (std::size_t k=0;k+1<stops.size();++k) {
+      if (stops[k+1]-stops[k]<1) continue;
+      const double m=(stops[k]+stops[k+1])/2, o=plan.stemWidth/2+1;
+      const bool outer=!insideOutline(loop, a.X()+ux*m+uy*o, a.Y()+uy*m-ux*o);  // counter-clockwise: the outside is on the right
+      if (out.size()>first && out.back().outer==outer) { out.back().b=gp_Pnt(a.X()+ux*stops[k+1],a.Y()+uy*stops[k+1],0); out.back().len+=stops[k+1]-stops[k]; continue; }
+      out.push_back({gp_Pnt(a.X()+ux*stops[k],a.Y()+uy*stops[k],0),gp_Pnt(a.X()+ux*stops[k+1],a.Y()+uy*stops[k+1],0),ux,uy,stops[k+1]-stops[k],outer});
+    }
+  }
+  return out;
+}
+// The outline with each side moved outwards by its own distance (inwards: negative). Two sides on one line with different
+// distances: a jog between them. Empty when a side would vanish or turn round.
+std::vector<gp_Pnt> moved(const std::vector<DeepSide>& sides, const std::function<double(const DeepSide&)>& by) {
+  std::vector<gp_Pnt> out;
+  const std::size_t n=sides.size();
+  for (std::size_t i=0;i<n;++i) {
+    const DeepSide &p=sides[(i+n-1)%n], &q=sides[i];
+    const double dp=by(p), dq=by(q);
+    const gp_Pnt a(p.b.X()+p.uy*dp,p.b.Y()-p.ux*dp,0), b(q.a.X()+q.uy*dq,q.a.Y()-q.ux*dq,0);
+    const double cross=p.ux*q.uy-p.uy*q.ux;
+    if (std::abs(cross)<1e-6) { out.push_back(a); if (a.Distance(b)>1e-6) out.push_back(b); continue; }
+    const double t=((b.X()-a.X())*q.uy-(b.Y()-a.Y())*q.ux)/cross;
+    out.emplace_back(a.X()+p.ux*t,a.Y()+p.uy*t,0);
+  }
+  return out;
+}
+bool sameTurns(const std::vector<gp_Pnt>& a, const std::vector<gp_Pnt>& b) {
+  if (a.size()!=b.size() || a.size()<3) return false;
+  for (std::size_t i=0;i<a.size();++i) {
+    const gp_Vec u(a[i],a[(i+1)%a.size()]), v(b[i],b[(i+1)%b.size()]);
+    if (u.Magnitude()<1e-6 || v.Magnitude()<1e-6 || u.Normalized().Dot(v.Normalized())<0.999) return false;
+  }
+  return true;
+}
+// The outline from z0 up to z1, `out` wider on every side at the top: flat faces sewn into one body.
+Recipe pit(const std::vector<gp_Pnt>& foot, double out, double z0, double z1) {
+  if (out<1e-6) return column(foot,z0,z1);
+  std::vector<DeepSide> sides;
+  for (std::size_t i=0;i<foot.size();++i) {
+    const gp_Pnt a=foot[i], b=foot[(i+1)%foot.size()]; const double len=a.Distance(b);
+    sides.push_back({a,b,(b.X()-a.X())/len,(b.Y()-a.Y())/len,len,false});
+  }
+  auto head=moved(sides,[&](const DeepSide&){return out;});
+  need(sameTurns(foot,head),"斜めの打ち増しの幅が、掘り下げる範囲の形に対して広すぎます。幅（slope）を小さくします");
+  std::vector<gp_Pnt> low=foot; for (auto& p : low) p.SetZ(z0); for (auto& p : head) p.SetZ(z1);
+  SewnFeature body;
+  const auto face=[&](std::vector<gp_Pnt> p) { Recipe r; r.base=PolygonProfile{std::move(p)}; body.faces.push_back(operand(std::move(r))); };
+  face(std::vector<gp_Pnt>(low.rbegin(),low.rend())); face(head);
+  for (std::size_t i=0;i<low.size();++i) { const std::size_t j=(i+1)%low.size(); face({low[i],low[j],head[j],head[i]}); }
+  return Recipe{body,{}};
+}
+// Built, or nothing when there is nothing left of it (no other failure is hidden).
+std::optional<Object> partOrNothing(const Document& d, const ObjectId& root, const std::string& kind, const std::string& name, Recipe recipe) {
+  Object probe; probe.recipe=recipe;
+  const auto built=rebuild(probe,d.regenContext());
+  if (!built.ok()) { need(built.message().find("Boolean result is empty")!=std::string::npos, "掘り下げた所の形を作れません: "+built.message()); return std::nullopt; }
+  if (geom::volume(probe.shape)<1.0) return std::nullopt;
+  return part(d,root,kind,name,std::move(recipe));
+}
+double volumeOf(const Document& d, const ObjectId& root, const Recipe& recipe) {
+  const auto made=partOrNothing(d,root,"foundation_step","",recipe);
+  return made ? geom::volume(made->shape) : 0.0;
+}
+struct DeepMade { json rows=json::array(), warnings=json::array(); };
+DeepMade digDown(const Document& d, const Sources& plan, const ObjectId& root, std::vector<Object>& parts) {
+  DeepMade out;
+  const auto loop=outline(d,plan);
+  const auto [outerRuns, innerRuns]=outerAndInner(plan,loop);
+  const double base=stemBase(plan), thick=plan.mat?plan.slabThickness:plan.footHeight, under=base-thick;
+  struct Zone { const Sources::DeepZone* z; std::vector<DeepSide> sides; std::vector<gp_Pnt> outside, inside, wide; double low=0; std::size_t no=0; bool inner=false; };
+  std::vector<Zone> zones;
+  for (std::size_t i=0;i<plan.deepZones.size();++i) {
+    const auto& z=plan.deepZones[i];
+    for (const auto& p : z.outline) {
+      double off=1e300;
+      for (std::size_t k=0;k<loop.size();++k) {
+        const gp_Pnt a=loop[k], b=loop[(k+1)%loop.size()]; const gp_Vec ab(a,b); const double l2=ab.SquareMagnitude(); if (l2<1e-9) continue;
+        off=std::min(off,p.Distance(a.Translated(ab*std::clamp(gp_Vec(a,p).Dot(ab)/l2,0.0,1.0))));
+      }
+      need(insideOutline(loop,p.X(),p.Y()) || off<=plan.stemWidth/2+2,"掘り下げる範囲が、基礎の外周の外へ出ています");
+    }
+    Zone zone; zone.z=&z; zone.low=base-z.depth; zone.no=i+1; zone.sides=deepSides(plan,z.outline,loop);
+    const auto stem=[&](const DeepSide& s){ return (s.outer?plan.stemWidth:plan.innerWidthOf())/2; };
+    zone.outside=moved(zone.sides,stem);
+    zone.inside=moved(zone.sides,[&](const DeepSide& s){return -stem(s);});
+    const auto wideOf=[&](const DeepSide& s){
+      if (!plan.mat) return plan.footWidth/2;
+      return s.outer ? (plan.edgeDepth>0?std::max(plan.edgeWidth/2,stem(s)):stem(s)) : (plan.innerDepth>0?std::max(plan.innerWidth/2,stem(s)):stem(s));
+    };
+    zone.wide=moved(zone.sides,wideOf);
+    zone.inner=std::any_of(zone.sides.begin(),zone.sides.end(),[](const DeepSide& s){return !s.outer;});
+    need(planArea(zone.inside)>0.04e6 && sameTurns(zone.outside,moved(zone.sides,[&](const DeepSide& s){return stem(s)+1e-3;})),"掘り下げる範囲が小さすぎるか細すぎます");
+    for (const auto& f : plan.earthFloors) {
+      std::vector<gp_Pnt> other=f.outline;
+      Object a,b; a.recipe=column(zone.inside,0,100); b.recipe=column(other,0,100);
+      need(rebuild(a,d.regenContext()).ok() && rebuild(b,d.regenContext()).ok(),"土間の範囲を読めません");
+      need(overlapVolume(a.shape,b.shape)<=1e4,"掘り下げる範囲が土間と重なっています");
+    }
+    zones.push_back(std::move(zone));
+  }
+  // The deepest first: where two meet at one stem, the deeper one has it.
+  std::stable_sort(zones.begin(),zones.end(),[](const Zone& a,const Zone& b){return a.low<b.low;});
+  for (std::size_t i=0;i<zones.size();++i) for (std::size_t j=0;j<i;++j) {
+    Object a,b; a.recipe=column(zones[i].inside,0,100); b.recipe=column(zones[j].inside,0,100);
+    need(rebuild(a,d.regenContext()).ok() && rebuild(b,d.regenContext()).ok(),"掘り下げる範囲を読めません");
+    need(overlapVolume(a.shape,b.shape)<=1e4,"掘り下げる範囲どうしが重なっています");
+  }
+  const double floorOfAll=zones.front().low-thick-std::max(plan.mat?plan.edgeDepth:0.0,plan.mat?plan.innerDepth:0.0)-100;
+  const auto columnsOf=[&](const std::vector<gp_Pnt> Zone::* which, std::size_t count, double z0, double z1) {
+    std::vector<Recipe> r; for (std::size_t k=0;k<count;++k) r.push_back(column(zones[k].*which,z0,z1)); return r;
+  };
+  // The usual parts, the dug places out of them.
+  double before=0, after=0;
+  std::vector<Object> kept, made;
+  std::vector<Recipe> upperBands;  // what stands under the usual slab: the slope's concrete goes round it
+  for (auto& p : parts) {
+    const std::string kind=p.attributes.at("kind");
+    if (kind=="foundation_stem") { kept.push_back(std::move(p)); continue; }
+    const bool wide=kind=="foundation_edge_footing" || kind=="foundation_ground_beam" || kind=="foundation_footing";
+    if (wide) before+=geom::volume(p.shape);
+    auto rest=partOrNothing(d,root,kind,p.name,cutBy(p.recipe,columnsOf(wide?&Zone::wide:&Zone::outside,zones.size(),floorOfAll,plan.top+100)));
+    if (!rest) continue;
+    if (wide) { after+=geom::volume(rest->shape); upperBands.push_back(rest->recipe); }
+    kept.push_back(std::move(*rest));
+  }
+  const auto deepPart=[&](const Zone& zone, const std::string& kind, const std::string& name, Recipe recipe)->const Object* {
+    auto o=partOrNothing(d,root,kind,name,std::move(recipe)); if (!o) return nullptr;
+    o->attributes[doc::kFoundationDeep]=std::to_string(zone.no);
+    o->attributes[doc::kFoundationDeepDepth]=json(zone.z->depth).dump();
+    if (!zone.z->room.empty()) o->attributes["foundation_deep_room"]=zone.z->room;
+    made.push_back(std::move(*o)); return &made.back();
+  };
+  // The runs under the slab at another height: the 根入れ部 (outer) and the 地中梁 (inner); the footings of a strip.
+  const auto edgeBand=[&](double top, double height){ return unionOf(outerRuns,plan.edgeWidth,top-height,height,plan.lines); };
+  const auto beamBand=[&](double top, double height){ return unionOf(innerRuns,plan.innerWidth,top-height,height,plan.lines); };
+  const bool withEdge=plan.mat && plan.edgeDepth>0 && !outerRuns.empty(), withBeam=plan.mat && plan.innerDepth>0 && !innerRuns.empty();
+  std::vector<Recipe> lowBands;
+  for (std::size_t i=0;i<zones.size();++i) {
+    const Zone& zone=zones[i];
+    const double low=zone.low, foot=low-thick;
+    const std::string tail="（下げた床の下・計画）";
+    if (plan.mat) {
+      deepPart(zone,"foundation_slab","べた基礎 耐圧盤"+tail,cutBy(column(zone.outside,foot,low),columnsOf(&Zone::outside,i,floorOfAll,plan.top+100)));
+      std::optional<Recipe> edge;
+      if (withEdge) {
+        edge=cutBy(cutBy(edgeBand(foot,plan.edgeDepth),{column(zone.wide,foot-plan.edgeDepth,foot)},BooleanKind::Intersect),columnsOf(&Zone::wide,i,floorOfAll,plan.top+100));
+        if (const auto* o=deepPart(zone,"foundation_edge_footing","べた基礎 外周の根入れ部"+tail,*edge)) { after+=geom::volume(o->shape); lowBands.push_back(o->recipe); }
+      }
+      if (withBeam) {
+        std::vector<Recipe> tools=columnsOf(&Zone::wide,i,floorOfAll,plan.top+100);
+        if (withEdge) tools.push_back(edgeBand(foot,plan.edgeDepth));
+        const Recipe beam=cutBy(cutBy(beamBand(foot,plan.innerDepth),{column(zone.wide,foot-plan.innerDepth,foot)},BooleanKind::Intersect),std::move(tools));
+        if (const auto* o=deepPart(zone,"foundation_ground_beam","べた基礎 内部の地中梁"+tail,beam)) { after+=geom::volume(o->shape); lowBands.push_back(o->recipe); }
+      }
+    } else {
+      const Recipe footing=cutBy(cutBy(unionOf(plan,plan.footWidth,foot,thick),{column(zone.wide,foot,low)},BooleanKind::Intersect),columnsOf(&Zone::wide,i,floorOfAll,plan.top+100));
+      if (const auto* o=deepPart(zone,"foundation_footing","基礎底盤"+tail,footing)) { after+=geom::volume(o->shape); lowBands.push_back(o->recipe); }
+    }
+  }
+  // The walls between the heights and the slopes.
+  std::vector<Recipe> steps;
+  for (std::size_t i=0;i<zones.size();++i) {
+    const Zone& zone=zones[i];
+    const double low=zone.low, foot=low-thick, depth=zone.z->depth, slope=zone.z->slope;
+    std::vector<Recipe> bodies{cutBy(column(zone.outside,low,base),{column(zone.inside,low-1,base+1)})};
+    const bool through=std::any_of(plan.lines.begin(),plan.lines.end(),[&](const Sill& l){  // a stem across the place goes down too
+      for (int k=1;k<40;++k) { const double t=k/40.0; if (insideOutline(zone.inside,l.a.X()+(l.b.X()-l.a.X())*t,l.a.Y()+(l.b.Y()-l.a.Y())*t)) return true; }
+      return false; });
+    if (through || !plan.mat)
+      bodies.push_back(cutBy(stemsOf(plan,low,depth,depth),{column(plan.mat?zone.outside:zone.wide,low,base)},BooleanKind::Intersect));
+    std::vector<Recipe> slopes;
+    if (plan.mat) {
+      if (slope>0 || withBeam) slopes.push_back(cutBy(pit(zone.wide,slope,foot,under),{column(loop,foot,under)},BooleanKind::Intersect));
+      if (slope>0 && withEdge) slopes.push_back(cutBy(cutBy(pit(zone.wide,slope,foot-plan.edgeDepth,under-plan.edgeDepth),{edgeBand(under-plan.edgeDepth,depth)},BooleanKind::Intersect),{column(zone.wide,floorOfAll,plan.top)}));
+      if (slope>0 && withBeam) slopes.push_back(cutBy(cutBy(pit(zone.wide,slope,foot-plan.innerDepth,under-plan.innerDepth),{beamBand(under-plan.innerDepth,depth)},BooleanKind::Intersect),{column(zone.wide,floorOfAll,plan.top)}));
+    } else if (slope>0) {
+      slopes.push_back(cutBy(cutBy(pit(zone.wide,slope,foot,under),{unionOf(plan,plan.footWidth,foot,depth)},BooleanKind::Intersect),{column(zone.wide,floorOfAll,plan.top)}));
+    }
+    std::vector<Recipe> tools=upperBands;
+    tools.insert(tools.end(),lowBands.begin(),lowBands.end());
+    if (plan.mat) for (const auto& other : zones) tools.push_back(column(other.outside,other.low-thick,base+1));
+    for (auto& s : slopes) if (Recipe rest=cutBy(std::move(s),tools); partOrNothing(d,root,doc::kFoundationStep,"",rest)) bodies.push_back(std::move(rest));
+    Recipe whole=std::move(bodies.front()); bodies.erase(bodies.begin());
+    whole=cutBy(std::move(whole),std::move(bodies),BooleanKind::Union);
+    // Not again what a deeper place's wall, or a shallower one's own slab and wall, has here.
+    std::vector<Recipe> taken=steps;
+    if (plan.mat) for (std::size_t k=0;k<i;++k) taken.push_back(column(zones[k].outside,zones[k].low-thick,base+1));
+    whole=cutBy(std::move(whole),std::move(taken));
+    if (deepPart(zone,doc::kFoundationStep,"基礎の段差（下げた床の周り・計画）",whole)) steps.push_back(whole);
+  }
+  if (!plan.mat && plan.dampProof>0)
+    for (std::size_t i=0;i<zones.size();++i) {
+      const Zone& zone=zones[i];
+      std::vector<Recipe> tools=steps; tools.push_back(stemsOf(plan,zone.low,plan.dampProof,plan.dampProof));
+      deepPart(zone,"foundation_damp_proof","防湿コンクリート（土間・下げた床の下・計画）",cutBy(column(zone.inside,zone.low,zone.low+plan.dampProof),std::move(tools)));
+    }
+  // Nothing twice.
+  for (std::size_t i=0;i<made.size();++i) {
+    for (const auto& k : kept) need(overlapVolume(made[i].shape,k.shape)<=1e3,"掘り下げた所の部品が、ふだんの所の部品と重なります（"+made[i].name+"・"+k.name+"）");
+    for (std::size_t j=0;j<i;++j) need(overlapVolume(made[i].shape,made[j].shape)<=1e3,"掘り下げた所の部品どうしが重なります（"+made[i].name+"・"+made[j].name+"）");
+  }
+  // What it takes to dig: the concrete's own shape under the usual ground works' height, no room for work or banks.
+  double bands=after-before;
+  for (std::size_t i=0;i<zones.size();++i) {
+    const Zone& zone=zones[i];
+    const double floor=volumeOf(d,root,cutBy(column(zone.outside,0,1000),columnsOf(&Zone::outside,i,-10,1010)))/1000;
+    double outside=0, sloped=0, step=0;
+    for (const auto& o : made) {
+      if (o.attributes.at(doc::kFoundationDeep)!=std::to_string(zone.no) || o.attributes.at("kind")!=doc::kFoundationStep) continue;
+      step=geom::volume(o.shape);
+      outside=volumeOf(d,root,cutBy(o.recipe,{column(zone.outside,floorOfAll,plan.top)}));
+      for (TopExp_Explorer e(o.shape,TopAbs_FACE);e.More();e.Next()) {
+        const auto face=TopoDS::Face(e.Current()); BRepAdaptor_Surface s(face); if (s.GetType()!=GeomAbs_Plane) continue;
+        const double nz=std::abs(s.Plane().Axis().Direction().Z());
+        if (nz>1e-3 && nz<0.999) sloped+=geom::area(face);
+      }
+    }
+    double bare=0;  // sides with no sill over them
+    for (const auto& s : zone.sides) for (double t=50;t<s.len;t+=100) {
+      const gp_Pnt p(s.a.X()+s.ux*t,s.a.Y()+s.uy*t,0);
+      bool on=false;
+      for (const auto& l : plan.lines) {
+        const gp_Pnt a(l.a.X(),l.a.Y(),0), b(l.b.X(),l.b.Y(),0); const gp_Vec ab(a,b); const double l2=ab.SquareMagnitude(); if (l2<1) continue;
+        on=on || p.Distance(a.Translated(ab*std::clamp(gp_Vec(a,p).Dot(ab)/l2,0.0,1.0)))<=plan.stemWidth/2;
+      }
+      if (!on) bare+=100;
+    }
+    json corners=json::array(); for (const auto& p : zone.z->outline) corners.push_back({p.X(),p.Y()});
+    const auto r3=[](double v){return std::round(v*1000)/1000;};
+    json row={{"no",zone.no},{"room",zone.z->room},{"outline",corners},{"depth",zone.z->depth},{"slope",zone.z->slope},
+              {"top_z",zone.low+(plan.mat?0:plan.dampProof)},{"base_z",zone.low},{"bottom_z",zone.low-thick-(withEdge&&std::any_of(zone.sides.begin(),zone.sides.end(),[](const DeepSide& s){return s.outer;})?plan.edgeDepth:0)},
+              {"plan_area_m2",r3(floor/1e6)},{"slope_area_m2",r3(sloped/1e6)},{"step_m3",r3(step/1e9)},
+              {"excavation_m3",r3((floor*zone.z->depth+outside+(i==0?bands:0))/1e9)}};
+    row["inner_side"]=zone.inner;
+    if (bare>0) { row["no_sill_mm"]=bare;
+      out.warnings.push_back("掘り下げた範囲の周りに、上に土台の無い所が約 "+std::to_string(std::lround(bare))+" mm あります（段差の壁だけ作りました）。架構の土台と合っているか確かめます。"); }
+    out.rows.push_back(row);
+  }
+  std::sort(out.rows.begin(),out.rows.end(),[](const json& a,const json& b){return a["no"]<b["no"];});
+  out.warnings.push_back("掘り下げた所は計画形状です。段差の壁が受ける土の圧力、配筋・定着・打ち継ぎ、止水、斜めの打ち増しの幅、掘る時に隣の地盤がゆるむことは確認していません（未評価）。");
+  int onIt=0;
+  for (const auto& p : plan.passages) for (const auto& zone : zones) {
+    const bool in=insideOutline(zone.outside,p.x,p.y); onIt+=in; if (in) break;
+  }
+  if (onIt) out.warnings.push_back("掘り下げた所の周りの立上りに人通口が "+std::to_string(onIt)+" か所あります。穴は外側の底盤の高さなので、下げた床の横か上に出ないか確かめます。");
+  out.warnings.push_back("下げた床の下へ入る人通口は、自動では足しません（穴の高さが下げた床と合わない）。床下点検口など、入り方を決めます（要確認）。");
+  std::vector<Object> all=std::move(kept); for (auto& o : made) all.push_back(std::move(o));
+  parts=std::move(all);
+  return out;
+}
 std::vector<Object> padObjects(const Document& d,const Sources& plan,const ObjectId& root,json& sourceTops) {
   std::vector<Object> out;std::map<std::string,std::size_t> positions;
   for(const auto& site:plan.sites) {
@@ -1200,7 +1525,7 @@ std::vector<Object> padObjects(const Document& d,const Sources& plan,const Objec
 // The concrete a pile stands under: these kinds of a plan (the 土間, its fill and the 防湿コンクリート are not).
 bool concreteKind(const std::string& kind) {
   return kind=="foundation_stem" || kind=="foundation_footing" || kind=="foundation_slab" || kind=="foundation_edge_footing" ||
-         kind=="foundation_ground_beam" || kind=="foundation_pad" ||
+         kind=="foundation_ground_beam" || kind=="foundation_pad" || kind==doc::kFoundationStep ||  // lane refbuild6
          kind=="foundation_post_footing" || kind=="foundation_terrace";  // lane porch2
 }
 using Concrete = std::vector<std::pair<std::string, TopoDS_Shape>>;  // kind, world shape
@@ -1343,6 +1668,10 @@ json report(const Document& d, const Object& root) {
   if (manifest.at("inputs").contains("rebar"))
     for (auto& u : result["unassessed"])
       if (u=="配筋・かぶり・定着") u="配筋の構造計算・継手と定着の位置（配筋は告示1347号の数値と比べるだけ）";
+  if (manifest.contains("deep_zones")) {  // lane refbuild6
+    result["deep_zones"]=manifest["deep_zones"];
+    result["unassessed"].push_back("掘り下げた所の段差の壁が受ける土の圧力・配筋・定着・打ち継ぎ・止水");
+  }
   if (modified(root,d,manifest)) { result["status"]="modified"; result["reasons"].push_back("基礎の形状・配置・構成が手編集されています"); }
   try {
     Sources source(d,manifest.at("inputs"));
@@ -1537,6 +1866,8 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       parts.push_back(network(document_,plan,root.id,true));
       if(plan.dampProof>0) parts.push_back(dampProofSlab(document_,plan,root.id,outline(document_,plan)));
     }
+    DeepMade deep;
+    if(!plan.deepZones.empty()) deep=digDown(document_,plan,root.id,parts);  // lane refbuild6
     if(!plan.pads) for(auto& made:earthFloorParts(document_,plan,root.id)) parts.push_back(std::move(made));
     if(!plan.pads) for(auto& made:outdoorParts(document_,plan,root.id)) parts.push_back(std::move(made));  // lane porch2
     // Lane pile1: the piles under the concrete just made (given now in the arguments: each must be under it).
@@ -1583,6 +1914,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       manifest["inner_top_z"]=stemBase(plan)+plan.innerHeightOf();
     }
     if(!plan.outdoorRows.empty()) { manifest["outdoor"]=plan.outdoorRows; manifest["outdoor_signature"]=plan.outdoorSignature; }
+    if(!deep.rows.empty()) manifest["deep_zones"]=deep.rows;  // lane refbuild6: as made, for the drawings and the quantities
     if(!plan.entranceRuns.empty()) {  // lane floorfound (D-12): for the drawings
       json rows=json::array();
       for(const auto& line:plan.lines) if(plan.entranceRuns.count(line.id))
@@ -1640,6 +1972,10 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(!plan.innerRuns.empty() && plan.innerDiffers()) r["warnings"].push_back("内部の立上りは幅 "+std::to_string(std::lround(plan.innerWidthOf()))+
       "・高さ "+std::to_string(std::lround(plan.innerHeightOf()))+" で作りました（外周 "+std::to_string(std::lround(plan.stemWidth))+"・"+
       std::to_string(std::lround(plan.stemHeight))+"）。内部の立上りの天端が外周より低い所は、土台の下の隙間をパッキン等で埋めます（照合していません）。");
+    if(!deep.rows.empty()) {  // lane refbuild6
+      r["deep_zones"]=deep.rows;
+      for(const auto& w:deep.warnings) r["warnings"].push_back(w);
+    }
     if(!plan.earthFloors.empty()) r["warnings"].push_back("土間コンクリートは、立上りの間を土間の上端から厚さ分だけ埋める計画形状です（仕上げの厚さは分けていません）。"
       "下の埋め戻し（砕石・土）・防湿・断熱・配筋・立上りとの打ち継ぎは確認していません。厚さの初期値は設計値ではありません。");
     if(const json piles=pileSummary(plan.inputs,pileIds); !piles.is_null()) {

@@ -13,6 +13,7 @@
 #include "EarthFloorParts.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
@@ -104,6 +105,30 @@ json shapeJson(const LoweredFloorShape& s) {
   return {{"outline", points(s.outline)}, {"drop", s.drop}, {"inset", s.inset}, {"step", s.step}, {"ceiling_added", s.ceilingAdded},
           {"offset_before", s.offsetBefore ? json(*s.offsetBefore) : json()}};
 }
+json storedShape(const LoweredFloorShape& s) {
+  json j = shapeJson(s);
+  if (s.dig > 0) j["dig"] = s.dig, j["dig_same"] = s.digSame;  // lane refbuild6: no key without it
+  return j;
+}
+// Lane refbuild6: a foundation's deep_zones with this room's (the depth asked) in place of the one it had.
+json zonesWith(const json& inputs, const ObjectId& room, const LoweredFloorShape* shape) {
+  json out = json::array();
+  for (const auto& e : inputs.value("deep_zones", json::array())) {
+    if (!e.is_object() || e.value("room", std::string()) != room) {
+      out.push_back(e);
+      continue;
+    }
+    if (!shape || shape->dig <= 0) continue;
+    json own = {{"room", room}, {"outline", points(shape->outline)}, {"depth", shape->dig}};
+    // The slope's run kept when it was given a value of its own.
+    if (e.contains("slope") && e.at("slope") != e.value("depth", json())) own["slope"] = e.at("slope");
+    else own["slope"] = shape->dig;
+    out.push_back(own);
+    shape = nullptr;
+  }
+  if (shape && shape->dig > 0) out.push_back({{"room", room}, {"outline", points(shape->outline)}, {"depth", shape->dig}, {"slope", shape->dig}});
+  return out;
+}
 std::vector<ObjectId> slabsOf(const Document& d, const ObjectId& room) {
   std::vector<ObjectId> out;
   for (const Object& o : d.objects()) {
@@ -118,7 +143,8 @@ json without(const json& inputs, const ObjectId& room) {
     if (!(e.is_object() && e.value("room", std::string()) == room)) out.push_back(e);
   return out;
 }
-// The concrete the 床束 stand on inside the outline (耐圧盤, 防湿コンクリート): its top; none when there is none yet.
+// The concrete the 床束 stand on inside the outline (耐圧盤, 防湿コンクリート): its top; none when there is none yet. Where it is
+// dug down (lane refbuild6), the usual height there, before the digging.
 std::optional<double> concreteUnder(const Document& d, const std::vector<gp_Pnt>& outline, double floorZ) {
   std::optional<double> top;
   const auto sides = sidesOf(outline);
@@ -130,7 +156,9 @@ std::optional<double> concreteUnder(const Document& d, const std::vector<gp_Pnt>
     if (b.IsVoid()) continue;
     const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
     if (in.X() < lo.X() || in.X() > hi.X() || in.Y() < lo.Y() || in.Y() > hi.Y() || hi.Z() > floorZ) continue;
-    if (!top || hi.Z() > *top) top = hi.Z();
+    const auto dug = o.attributes.find(kFoundationDeepDepth);
+    const double usual = hi.Z() + (dug == o.attributes.end() ? 0.0 : json::parse(dug->second, nullptr, false).get<double>());
+    if (!top || usual > *top) top = usual;
   }
   return top;
 }
@@ -150,6 +178,19 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
     if (why == "outside" && !hadMine) continue;
     json row = {{"frame", f.frame}, {"name", f.name}};
     const json list = json::parse(construction::foundationsOnFrame(m.document(), f.frame));
+    if (shape && shape->dig > 0) {  // lane refbuild6: every way the foundation would be left as it is
+      const std::string head = "基礎の底を掘り下げられません：";
+      if (!frames || !foundations) throw std::runtime_error(head + "架構と基礎を作り直さない指定（frame / foundation: false）とは一緒に使えません");
+      if (!why.empty()) throw std::runtime_error(head + "室「" + shape->name + "」の外周が架構「" + f.name + "」の通り芯に乗っていません。室を分ける線を通り芯に合わせるか、補助の通り芯を足します");
+      bool any = false;
+      for (const auto& e : list) {
+        if (e.value("by", std::string()) == "pads") continue;
+        any = true;
+        if (e.value("by", std::string()) == "sources") throw std::runtime_error(head + "基礎「" + e.value("name", std::string()) + "」は土台を 1 本ずつ選んで作った物です。架構から作り直した基礎だけ掘り下げられます");
+        if (e.value("status", std::string()) == "modified") throw std::runtime_error(head + "基礎「" + e.value("name", std::string()) + "」は手で直されています。基礎の画面で作り直してからにします");
+      }
+      if (!any) throw std::runtime_error(head + "この架構の布基礎・べた基礎がまだありません。先に基礎を作ります");
+    }
     if (!frames) {
       row["status"] = "left";
       row["text"] = "架構は作り直していません（frame: false）。床組は未評価です。";
@@ -167,7 +208,7 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
       const auto support = concreteUnder(m.document(), shape->outline, shape->floorZ);
       for (const auto& r : rects) {
         json e = {{"x", {r[0], r[1]}}, {"y", {r[2], r[3]}}, {"room", room}, {"drop", shape->drop}, {"inset", shape->inset}};
-        if (support) e["support_z"] = std::round(*support * 1000) / 1000;
+        if (support) e["support_z"] = std::round((*support - shape->dig) * 1000) / 1000;
         next.push_back(e);
       }
     }
@@ -191,7 +232,9 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
     result["frames"].push_back(row);
     for (const auto& e : list) {
       const std::string id = e.value("foundation", std::string()), name = e.value("name", std::string("基礎"));
-      if (e.value("by", std::string()) == "pads" || same) continue;
+      const json had = foundationInputs(m.document(), id).value("deep_zones", json::array());
+      const json zones = zonesWith(foundationInputs(m.document(), id), room, shape);
+      if (e.value("by", std::string()) == "pads" || (same && zones == had)) continue;
       json line = {{"foundation", id}, {"name", name}};
       if (!foundations || e.value("status", std::string()) == "modified" || e.value("by", std::string()) == "sources") {
         line["status"] = "left";
@@ -199,10 +242,11 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
                        (!foundations ? "foundation: false" : e.value("status", std::string()) == "modified" ? "手で直した基礎" : "土台を 1 本ずつ選んだ基礎") +
                        "）。下げた床の周りの土台の下に立上りがあるか、基礎の画面で確かめます（未評価）。";
       } else {
-        const auto done = m.generateFoundation(json{{"replace", id}, {"inputs", json::object()}}.dump());
+        const auto done = m.generateFoundation(json{{"replace", id}, {"inputs", zones == had ? json::object() : json{{"deep_zones", zones}}}}.dump());
         if (!done) throw std::runtime_error("基礎「" + name + "」を作り直せません: " + done.error());
         line["status"] = "remade";
         line["text"] = "基礎「" + name + "」を作り直しました" + (shape ? "：下げた床の周りの土台の下に立上りを入れました。" : "。");
+        if (shape && shape->dig > 0) line["text"] = line["text"].get<std::string>() + "下げた床の下は、基礎の底も " + mm(shape->dig) + " mm 掘り下げました。";
       }
       result["foundations"].push_back(line);
     }
@@ -381,6 +425,7 @@ std::optional<LoweredFloorShape> loweredFloorOf(const Document& document, const 
   s.drop = j.at("drop").get<double>();
   s.inset = j.value("inset", 0.0);
   s.step = j.value("step", true);
+  if (j.contains("dig") && j.at("dig").is_number()) s.dig = j.at("dig").get<double>(), s.digSame = j.value("dig_same", false);
   s.ceilingAdded = j.value("ceiling_added", 0.0);
   if (j.contains("offset_before") && j.at("offset_before").is_number()) s.offsetBefore = j.at("offset_before").get<double>();
   return s;
@@ -398,7 +443,7 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
   if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("床を下げる室（room: 室の id）を指定します");
   for (const auto& [key, value] : a.items()) {
     static const std::set<std::string> flags = {"keep_ceiling", "step", "frame", "foundation"};
-    if (key != "room" && key != "drop" && !flags.count(key)) return R::failure("不明な項目: " + key);
+    if (key != "room" && key != "drop" && key != "dig" && !flags.count(key)) return R::failure("不明な項目: " + key);
     if (flags.count(key) && !value.is_boolean()) return R::failure(key + " は true / false です");
   }
   const ObjectId roomId = a.at("room").get<std::string>();
@@ -434,6 +479,15 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
   for (gp_Pnt& p : s.outline) p.SetZ(0);
   if (area2(s.outline) < 0) std::reverse(s.outline.begin(), s.outline.end());
   s.step = a.value("step", kept ? kept->step : true);
+  s.digSame = kept && kept->digSame;
+  s.dig = s.digSame ? drop : kept ? kept->dig : 0.0;
+  if (a.contains("dig")) {  // lane refbuild6
+    const json& dig = a.at("dig");
+    if (!dig.is_boolean() && !dig.is_number()) return R::failure("基礎の底を掘り下げる深さ（dig）は、true（床と同じだけ）か mm です");
+    s.digSame = dig.is_boolean() && dig.get<bool>();
+    s.dig = dig.is_boolean() ? (s.digSame ? drop : 0.0) : dig.get<double>();
+    if (!std::isfinite(s.dig) || s.dig < 0 || s.dig > 1500 || (s.dig > 0 && s.dig < 10)) return R::failure("基礎の底を掘り下げる深さは 10〜1500 mm です（0 か false で掘り下げない）");
+  }
   RoomFinish finish = roomFinishOf(*marker);
   s.offsetBefore = kept ? kept->offsetBefore : finish.floorOffset;
   const bool keepCeiling = a.value("keep_ceiling", kept ? kept->ceilingAdded > 0 : true);
@@ -461,7 +515,8 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
     bool framed = false;
     remakeLow(m, roomId, &s, a.value("frame", true), a.value("foundation", true), result, framed);
     if (!framed) s.inset = 0;
-    check(m.setAttribute({roomId}, kLowShape, shapeJson(s).dump()));
+    if (!framed && s.dig > 0) throw std::runtime_error("基礎の底を掘り下げられません：この室の下に架構がありません。先に架構と基礎を作ります");
+    check(m.setAttribute({roomId}, kLowShape, storedShape(s).dump()));
     layFloor(m, s, room, *opened, result);
   } catch (const std::exception& e) {
     m.history().abortTo(openBefore);
@@ -547,7 +602,10 @@ std::string loweredFloorsJson(const Document& document) {
     if (f.ordinary > 0)
       problems.push_back("下げた床の所に、階の高さの床組が " + std::to_string(f.ordinary) + " 本残っています（下げた床の床組は未評価）。" + again);
     if (f.own > 0) {
-      const auto low = concreteUnder(document, s.outline, s.floorZ);
+      auto low = concreteUnder(document, s.outline, s.floorZ);
+      if (low)
+        for (const DeepFoundation& deep : deepFoundations(document))
+          if (deep.room == s.room) *low -= deep.depth;
       add("床組", "要確認", "大引 " + std::to_string(f.girders) + " 本・床束 " + std::to_string(f.posts) + " か所。土台・立上りには掛けず、床束だけで受けます。");
       add("水平構面", "未評価", "階の床の合板が段差で切れます。床の固さ（床倍率）としては見ていません。隅の火打土台は、床の上に出るので入れていません。");
       if (low)
@@ -556,6 +614,17 @@ std::string loweredFloorsJson(const Document& document) {
     } else {
       add("床組", "未評価", anyFrame ? "架構に、下げた床の床組がありません。" : "架構がまだありません。架構を作ってから、もう一度下げます。");
     }
+    // Lane refbuild6: the foundation under it.
+    std::size_t dug = 0;
+    for (const DeepFoundation& deep : deepFoundations(document)) {
+      if (deep.room != s.room) continue;
+      ++dug;
+      if (std::abs(deep.depth - s.dig) > 0.5) problems.push_back("基礎の底の掘り下げ（" + mm(deep.depth) + " mm）が、床を下げた時の値（" + mm(s.dig) + " mm）と違います。" + again);
+      if (!sameOutline(s.outline, deep.outline)) problems.push_back("基礎の底を掘り下げた範囲が、下げた床の範囲と違います。" + again);
+      add("基礎の底", "要確認", "ふだんの底盤より " + mm(deep.depth) + " mm 掘り下げています。" + deepQuantityWords(document, deep) + "。境の斜めの打ち増しの幅 " + mm(deep.slope) + " mm は作図用の寸法です。");
+      add("基礎の段差", "未評価", "段差の壁が受ける土の圧力、配筋・定着・打ち継ぎ、止水は確かめていません。下げた床の下へ入る口（人通口・点検口）も、入り方を決めます。");
+    }
+    if (s.dig > 0 && dug == 0) problems.push_back("基礎の底の掘り下げが、今の基礎に入っていません。" + again);
     // 令第23条: the riser of a dwelling's stair. Whether one step in a room is a 階段 is not in the text: told, not judged.
     add("段差", "要確認",
         "段差 " + mm(s.drop) + " mm" +
@@ -569,11 +638,16 @@ std::string loweredFloorsJson(const Document& document) {
         ++doors;
     if (doors)
       add("戸の所の段差", "要確認", "この室に面する戸 " + std::to_string(doors) + " か所は階の FL の高さのままで、下げた床との間に " + mm(s.drop) + " mm の段差があります。");
-    out["lowered_floors"].push_back({{"room", s.room}, {"name", s.name}, {"drop", s.drop}, {"top_z", s.top()}, {"outline", points(s.outline)},
+    out["lowered_floors"].push_back({{"room", s.room}, {"name", s.name}, {"drop", s.drop}, {"dig", s.dig}, {"top_z", s.top()}, {"outline", points(s.outline)},
                                      {"area_m2", std::round(std::abs(area2(s.outline)) / 2 / 1e4) / 100},
                                      {"floor", slabs.empty() ? json() : json(slabs.front())}, {"girders", f.girders}, {"posts", f.posts},
                                      {"steps", stepsOf(document, s.room).size()}, {"checks", checks}, {"problems", problems}});
   }
+  // Lane refbuild6: a place still dug down with no floor let down over it (its room deleted).
+  for (const DeepFoundation& deep : deepFoundations(document))
+    if (!deep.room.empty() && !have.count(deep.room))
+      out["not_shaped"].push_back({{"room", deep.room}, {"name", deep.roomName},
+                                   {"text", "基礎に、上の床が下がっていない掘り下げ（" + mm(deep.depth) + " mm）が残っています。generate_foundation の deep_zones を null にして作り直すと消えます。"}});
   // A floor height given to a room with no shape made for it: the model has the ordinary floor there.
   const double lowest = lowestFloor(rooms);
   for (const RoomInfo& r : rooms) {

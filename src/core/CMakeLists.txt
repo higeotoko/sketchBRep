@@ -100,6 +100,7 @@ add_library(sbr_core STATIC
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
   src/EarthFloor.cpp  # docs/lanes/doma.md
   src/LoweredFloor.cpp  # docs/lanes/refbuild3.md
+  src/FoundationDeep.cpp  # docs/lanes/refbuild6.md
   src/OpeningTop.cpp  # docs/lanes/slopewin1.md
   src/Porch.cpp  # docs/lanes/porch.md
   src/FoundationOutdoor.cpp  # docs/lanes/porch2.md

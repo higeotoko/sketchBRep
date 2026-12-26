@@ -95,6 +95,17 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   step->setObjectName(QStringLiteral("lowerFloorStep"));
   step->setChecked(true);
   layout->addWidget(step);
+  auto* dig = new QCheckBox(tr("基礎の底も掘り下げる（布基礎・べた基礎を、この室の下だけ低くする）"), &dialog);  // lane refbuild6
+  dig->setObjectName(QStringLiteral("lowerFloorDig"));
+  dig->setToolTip(tr("大引の下が下のコンクリートに届くほど下げる時に使います。周りに段差の壁と斜めの打ち増しを作り、根切りの増える分も出します"));
+  layout->addWidget(dig);
+  auto* deepForm = new QFormLayout;
+  auto* depth = new QLineEdit(&dialog);
+  depth->setObjectName(QStringLiteral("lowerFloorDigDepth"));
+  depth->setPlaceholderText(tr("空欄：床と同じだけ"));
+  depth->setEnabled(false);
+  deepForm->addRow(tr("掘り下げる深さ（mm）"), depth);
+  layout->addLayout(deepForm);
   auto* told = new QLabel(&dialog);
   told->setObjectName(QStringLiteral("lowerFloorPreview"));
   told->setWordWrap(true);
@@ -109,7 +120,10 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   const auto preview = [&] {
     bool number = false;
     const double value = drop->text().trimmed().toDouble(&number);
-    go->setEnabled(number && value > 0);
+    bool deepNumber = false;
+    const double deep = depth->text().trimmed().toDouble(&deepNumber);
+    const bool deepBlank = depth->text().trimmed().isEmpty();
+    go->setEnabled(number && value > 0 && (!dig->isChecked() || deepBlank || (deepNumber && deep > 0)));
     const doc::Object* marker = document.find(chosen());
     if (!marker || !number || value <= 0) {
       told->setText(QString());
@@ -120,6 +134,8 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
     QString text = tr("床は FL−%1。").arg(value, 0, 'f', 0);
     if (height > 0) text += tr("天井高は %1 mm。").arg(height + (keep->isChecked() ? value : 0), 0, 'f', 0);
     if (value > 230) text += tr("段差が 23 cm（住宅の階段の蹴上げの上限）を超えるので、間に踏み段が要るか確かめます。");
+    if (dig->isChecked() && (deepBlank || (deepNumber && deep > 0)))
+      text += tr("基礎の底は %1 mm 下げます（段差の壁の配筋・土圧・止水は未評価）。").arg(deepBlank ? value : deep, 0, 'f', 0);
     told->setText(text);
   };
   const auto load = [&] {
@@ -129,12 +145,17 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
       drop->setText(QString::number(kept->drop, 'g', 8));
       step->setChecked(kept->step);
     }
+    dig->setChecked(kept && kept->dig > 0);
+    depth->setText(kept && kept->dig > 0 && !kept->digSame ? QString::number(kept->dig, 'g', 8) : QString());
     back->setVisible(kept.has_value());
     preview();
   };
   connect(room, &QComboBox::currentIndexChanged, &dialog, load);
   connect(drop, &QLineEdit::textChanged, &dialog, preview);
   connect(keep, &QCheckBox::toggled, &dialog, preview);
+  connect(dig, &QCheckBox::toggled, depth, &QWidget::setEnabled);
+  connect(dig, &QCheckBox::toggled, &dialog, preview);
+  connect(depth, &QLineEdit::textChanged, &dialog, preview);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   constexpr int kRestore = 2;
@@ -147,8 +168,11 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
     return;
   }
   if (answer != QDialog::Accepted) return;
-  const auto made = doc::lowerFloor(modeler_, json{{"room", chosen()}, {"drop", drop->text().trimmed().toDouble()},
-                                                   {"keep_ceiling", keep->isChecked()}, {"step", step->isChecked()}}.dump());
+  json asks = {{"room", chosen()}, {"drop", drop->text().trimmed().toDouble()}, {"keep_ceiling", keep->isChecked()}, {"step", step->isChecked()}};
+  if (!dig->isChecked()) asks["dig"] = false;
+  else if (depth->text().trimmed().isEmpty()) asks["dig"] = true;
+  else asks["dig"] = depth->text().trimmed().toDouble();
+  const auto made = doc::lowerFloor(modeler_, asks.dump());
   if (!made) {
     reportError(tr("床を下げられません: %1").arg(userMessage(QString::fromStdString(made.error()))));
     refreshPanels();

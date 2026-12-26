@@ -327,6 +327,7 @@ const ElementKind* elementKind(const std::string& kind) {
       {"snow_guard", {"IFCDISCRETEACCESSORY", "USERDEFINED", "SNOW_GUARD"}},
       {"foundation_stem", {"IFCFOOTING", "FOOTING_BEAM"}},
       {"foundation_ground_beam", {"IFCFOOTING", "FOOTING_BEAM"}},
+      {"foundation_step", {"IFCFOOTING", "USERDEFINED", "FOUNDATION_STEP"}},  // lane refbuild6
       {"foundation_footing", {"IFCFOOTING", "STRIP_FOOTING"}},
       {"foundation_edge_footing", {"IFCFOOTING", "STRIP_FOOTING"}},
       {"foundation_post_footing", {"IFCFOOTING", "PAD_FOOTING"}},

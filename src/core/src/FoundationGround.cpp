@@ -1,3 +1,4 @@
+#include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationOutdoor.h"  // docs/lanes/porch2.md
 
@@ -638,6 +639,8 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
         if (!p) continue;
         // Lane pile2: the concrete's bottom: the piles (steel, below it) are not the foundation's 底 (根入れ 4,300 mm).
         if (const auto kind = p->attributes.find("kind"); kind != p->attributes.end() && kind->second == "foundation_pile") continue;
+        // Lane refbuild6: nor a place dug down (its own row): the usual depth is not read deeper by it.
+        if (isDeepPart(*p)) continue;
         // Lane porch2: nor the porches' footings and terraces (their own rows).
         if (const auto kind = p->attributes.find("kind");
             kind != p->attributes.end() && (kind->second == "foundation_post_footing" || kind->second == "foundation_terrace"))
@@ -709,6 +712,12 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     } else {
       rows.push_back({part, "根入れの深さ", gl ? "基礎の形が読めません" : "GL が未入力", depthRule, "未入力"});
     }
+    for (const DeepFoundation& deep : deepFoundations(document))  // lane refbuild6
+      if (deep.plan == root.id)
+        rows.push_back({part, "掘り下げた所の基礎" + (deep.roomName.empty() ? std::string() : "（" + deep.roomName + "の下）"),
+                        "ふだんの底盤より " + mm(deep.depth) + " 低い" + (gl ? "、下端は GL−" + number(std::round(*gl - deep.bottomZ)) : std::string()) +
+                            "。段差の壁の土圧・配筋・定着・打ち継ぎ・止水と、斜めの打ち増しの幅は確かめていません",
+                        "", "未評価"});
     if (!mat) {
       const double width = in.value("footing_width", 450.0);
       std::string rule = "第4項二号の表（木造等）";

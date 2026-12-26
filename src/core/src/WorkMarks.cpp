@@ -23,6 +23,7 @@
 #include "GroundWork.h"
 #include "PrecutTables.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
@@ -112,6 +113,7 @@ class Sheet {
     const gp_Pnt l = gp_Pnt(x, y, z).Transformed(toLocal_);
     return {l.X(), l.Y()};
   }
+  gp_Pnt world(const gp_Pnt2d& p) const { return gp_Pnt(p.X(), p.Y(), 0).Transformed(toLocal_.Inverted()); }  // its x, y in the plan
   bool within(const std::vector<Item>& items) const { return insideBox(items, limit_, sp); }
   bool here(const gp_Pnt2d& p) const { return limit_.has(p); }
   gp_Pnt2d middle() const { return {(limit_.x0 + limit_.x1) / 2, (limit_.y0 + limit_.y1) / 2}; }
@@ -474,38 +476,48 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
     if (size("edge_width") > 0) widths += "・外周の底の幅 " + thousands(size("edge_width"));
   }
   if (!widths.empty()) notes.push_back("基礎の幅（特記の無い所は全部同じ）：" + widths + "。立上りは土台の芯が中心。");
+  for (std::string& note : deepFoundationNotes(document)) notes.push_back(std::move(note));  // lane refbuild6
 
   addFoundationWords(document, spec, manifest, sills, top, notes, s);  // lane precut1
   addJointPlaces(document, spec, view, s, {"sill"}, true);
 
   // F1 on an inner stem too: the same section, or its own figure beside it.
-  for (const SillLine* inner : inners) {
-    if (type != "strip" && type != "mat") break;
-    // Lane drawreview6 (例題H S-09・S-10): a べた基礎's F1 has the 根入れ部 under it, which is the outer stems' only.
-    const bool own = size("inner_stem_width") > 0 || size("inner_stem_height") > 0 || (type == "mat" && size("edge_depth") > 0);
-    const std::string mark = own ? "F1 内部の立上り" : "F1";
-    bool done = false;
-    for (const double f : {0.5, 0.42, 0.58, 0.33, 0.67, 0.25, 0.75}) {
-      const double at = inner->lo + (inner->hi - inner->lo) * f;
-      if (std::any_of(inner->spans.begin(), inner->spans.end(), [&](const auto& p) { return p.second - p.first > kSame && at > p.first - 60.0 && at < p.second + 60.0; }))
-        continue;  // lane drawreview6: not through a 人通口, where there is no stem
-      const auto P = [&](double along, double across) {
-        return inner->family == 0 ? gp_Pnt2d(along, inner->c + across) : gp_Pnt2d(inner->c + across, along);
-      };
-      const double edge = std::max(half, footing / 2);
-      std::vector<Item> cut{segment(Pen::Cut, P(at, -edge - 2.5 * s.sp), P(at, -edge - 0.5 * s.sp)),
-                            segment(Pen::Cut, P(at, edge + 0.5 * s.sp), P(at, edge + 2.5 * s.sp))};
-      if (!s.within(cut)) continue;
-      if (!s.clearLines(cut)) continue;  // on a dimension's words or line
-      const gp_Pnt2d foot = P(at, edge + 2.5 * s.sp);
-      if (!s.words(foot, mark, 6.0)) continue;
-      s.keep(std::move(cut));
-      view.symbols.insert("foundation_section_mark");
-      done = true;
-      break;
+  // Lane refbuild6: F2 on a side of a place dug down (its own section), where F1 is not.
+  const std::vector<DeepFoundation> dug = deepFoundations(document);
+  const auto dugAt = [&](const gp_Pnt2d& p, bool sloped) {
+    const gp_Pnt o = s.world(p);
+    return onDeepEdge(dug, o.X(), o.Y(), sloped);
+  };
+  for (const bool step : {false, true})
+    for (const SillLine* inner : inners) {
+      if ((type != "strip" && type != "mat") || (step && dug.empty())) break;
+      // Lane drawreview6 (例題H S-09・S-10): a べた基礎's F1 has the 根入れ部 under it, which is the outer stems' only.
+      const bool own = size("inner_stem_width") > 0 || size("inner_stem_height") > 0 || (type == "mat" && size("edge_depth") > 0);
+      const std::string mark = step ? "F2" : own ? "F1 内部の立上り" : "F1";
+      bool done = false;
+      for (const double f : {0.5, 0.42, 0.58, 0.33, 0.67, 0.25, 0.75}) {
+        const double at = inner->lo + (inner->hi - inner->lo) * f;
+        if (std::any_of(inner->spans.begin(), inner->spans.end(), [&](const auto& p) { return p.second - p.first > kSame && at > p.first - 60.0 && at < p.second + 60.0; }))
+          continue;  // lane drawreview6: not through a 人通口, where there is no stem
+        const auto P = [&](double along, double across) {
+          return inner->family == 0 ? gp_Pnt2d(along, inner->c + across) : gp_Pnt2d(inner->c + across, along);
+        };
+        if (!dug.empty() && dugAt(P(at, 0), !step) != step) continue;
+        const double edge = std::max(half, footing / 2);
+        std::vector<Item> cut{segment(Pen::Cut, P(at, -edge - 2.5 * s.sp), P(at, -edge - 0.5 * s.sp)),
+                              segment(Pen::Cut, P(at, edge + 0.5 * s.sp), P(at, edge + 2.5 * s.sp))};
+        if (!s.within(cut)) continue;
+        if (!s.clearLines(cut)) continue;  // on a dimension's words or line
+        const gp_Pnt2d foot = P(at, edge + 2.5 * s.sp);
+        if (!s.words(foot, mark, 6.0)) continue;
+        s.keep(std::move(cut));
+        view.symbols.insert("foundation_section_mark");
+        if (step) notes.push_back("F2 の断面は、構造詳細図（基礎の段差の断面）。");
+        done = true;
+        break;
+      }
+      if (done) break;
     }
-    if (done) break;
-  }
   if (!earthFloorsIn(document).empty())
     notes.push_back("土間まわり（立上りと土間コンクリートの取り合い）の断面は F1 に含みません：取り合いの納まりは 未入力。土間の厚さ・天端は図の値。");
 

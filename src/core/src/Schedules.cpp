@@ -1,5 +1,6 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perf5: the workers
+#include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/doc/PlanDetails.h"
 #include "KeptArguments.h"  // lane fuzz1
@@ -2484,6 +2485,7 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       const std::string part = key == "foundation_stem" ? "立上り" : key == "foundation_footing" ? "フーチング"
                                : key == "foundation_slab" ? "耐圧盤" : key == "foundation_pad" ? "束石"
                                : key == "foundation_damp_proof" ? "防湿コンクリート"
+                               : key == kFoundationStep ? "基礎の段差（壁と斜めの打ち増し）"  // lane refbuild6
                                : key == "foundation_earth_floor" ? "土間コンクリート"  // docs/lanes/doma.md
                                : key == "foundation_earth_fill" ? "土間下の埋め戻し"
                                : key == "foundation_post_footing" ? "独立柱の基礎"  // lane porch2
@@ -2491,6 +2493,9 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       if (value.is_object() && value.contains("volume_m3") && value.at("volume_m3").is_number())
         details += "\n" + part + "　" + number(value.at("volume_m3").get<double>(), 3) + " m³";
     }
+    // Lane refbuild6: what a place dug down takes more.
+    for (const DeepFoundation& deep : deepFoundations(document))
+      if (deep.plan == id) details += "\n掘り下げた所" + (deep.roomName.empty() ? std::string() : "（" + deep.roomName + "）") + "　" + deepQuantityWords(document, deep);
     // Lane pile1 (docs/lanes/pile1.md): the piles, counted apart from the concrete.
     if (const nlohmann::json piles = plan.value("piles", nlohmann::json()); piles.is_object()) {
       details += "\n杭　" +std::to_string(piles.value("count", 0)) + " 本";
@@ -12108,6 +12113,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     std::vector<draw::Table> beside;
     if (auto rebar = foundationRebarTable(document); !rebar.rows.empty()) beside.push_back(std::move(rebar));
     planned.push_back({name, std::nullopt, std::nullopt, std::move(beside), std::move(*detail), 20.0});
+  }
+  // docs/lanes/refbuild6.md: the step of a foundation dug down under a floor let down, at 1:20.
+  if (!enough())
+  if (auto step = foundationStepDetailView(document, construction)) {
+    const std::string name = step->spec.title;
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*step), 20.0});
   }
   // docs/lanes/rebarloft.md: the 人通口 with its reinforcement, at 1:30.
   if (!enough())

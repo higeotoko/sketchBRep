@@ -716,13 +716,15 @@ FoundationContact foundationContactOf(const Document& document) {
         if (kind == part->attributes.end()) continue;
         const std::string& k = kind->second;
         outdoor = outdoor || k == "foundation_post_footing" || k == "foundation_terrace" || k == "foundation_earth_floor";
-        if (k != "foundation_slab" && k != "foundation_edge_footing" && k != "foundation_footing" && k != "foundation_stem" && k != "foundation_ground_beam")
+        if (k != "foundation_slab" && k != "foundation_edge_footing" && k != "foundation_footing" && k != "foundation_stem" && k != "foundation_ground_beam" &&
+            k != "foundation_step")
           continue;
         const TopoDS_Shape shape = document.worldShape(*part);
         if (shape.IsNull()) continue;
         c.volumeM3 += geom::volume(shape) / 1e9;
         // A stem stands on the 底盤: its own bottom touches the ground only where the plan has none under it, which it never does.
-        if (k != "foundation_stem") levelFaces(shape, faces);
+        // Lane refbuild6: the sloped concrete of a step lies under the slab beside it, which is counted there.
+        if (k != "foundation_stem" && k != "foundation_step") levelFaces(shape, faces);
       }
     if (outdoor) left.push_back("ポーチ・テラス・土間の基礎");
   }

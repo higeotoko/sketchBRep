@@ -372,6 +372,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
           under << (kind == "foundation_stem" ? tr("立上り") : kind == "foundation_slab" ? tr("耐圧盤")
                     : kind == "foundation_footing" ? tr("底盤") : kind == "foundation_pad" ? tr("束石・独立基礎")
                     : kind == "foundation_edge_footing" ? tr("根入れ部") : kind == "foundation_ground_beam" ? tr("地中梁")
+                    : kind == "foundation_step" ? tr("基礎の段差")  // lane refbuild6
                     : kind == "foundation_post_footing" ? tr("独立柱の基礎") : kind == "foundation_terrace" ? tr("テラス基礎")  // lane porch2
                     : QString::fromStdString(kind));
         }
