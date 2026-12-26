@@ -112,7 +112,10 @@ TEST_F(Houses6, ALeanToAgainstTheUpperWall) {
   // on the 1st storey's plan, and on it alone: a window in the 下屋's gable over the 2FL, and a detector on the 勾配天井 there
   ok("place_openings", {{"at", {0, 2.5 * M, fl2 + 350}}, {"width", 700}, {"height", 500}, {"sill", fl2 + 120 - fl}, {"top_under", "roof"},
                         {"top_clearance", 250}, {"face_normal", {-1, 0, 0}}, {"fitting", {{"type", "window"}}}});
-  const json detector = ok("place_device", {{"kind", "heat_detector"}, {"position", {2 * M, 1.5 * M, fl2 + 200}}});
+  // and it is a window of the room under the 勾配天井
+  const json inputs = ok("room_opening_inputs");
+  EXPECT_TRUE(inputs.at("unmatched_openings").empty()) << inputs.at("unmatched_openings").dump().substr(0, 900);
+  ok("place_device", {{"kind", "heat_detector"}, {"position", {2 * M, 1.5 * M, fl2 + 200}}});
   std::string mark;
   const OpeningSchedule schedule = openingSchedule(m.document());
   for (const auto& r : schedule.rows) mark = r.mark;

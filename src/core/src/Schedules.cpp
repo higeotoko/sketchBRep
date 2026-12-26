@@ -735,7 +735,7 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
       // Lane houses6a: under a 勾配天井 the room goes up to it: a 高窓 of the gable wall over the 桁 (over the next level) lights it.
       if (const Object* marker = document.find(room.id))
         if (const RoomFinish finish = roomFinishOf(*marker); finish.slopedCeiling)
-          if (const auto sloped = slopedCeiling(document, room, finish)) under = std::max(under, sloped->highest);
+          if (const auto sloped = slopedCeiling(document, room, finish)) under = std::max(under, sloped->floorZ + sloped->highest);
       for (const auto& wall : room.walls) {
         const auto openings = byWall.find(wall);
         if (openings == byWall.end()) continue;
