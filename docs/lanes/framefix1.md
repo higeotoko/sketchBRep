@@ -102,12 +102,12 @@ base495w（wallpart1・mockreview3・sameid1 入り）を合流した。
 
 ### 模擬審査の点検
 
-`stair_hole_wide` は、例題 F・G・N の写しを作り直すと 1 → 0（K は前から 0）。`TheExamplesMadeAgain` でも見る。例題の .sbr は変えていないので、`tests/data/examples_expected.json` の数はそのまま。**例題を作り直して commit する時に、F・G・N の `stair_hole_wide` を消す。**
+`stair_hole_wide` は、例題 F・G・N の写しを作り直すと 1 → 0（K は前から 0）。`TheExamplesMadeAgain` でも見る。`tests/data/examples_expected.json` は変えていない。**まとめ役が `check_examples.py --update` で更新する時に、F・G・N の `rebuilt`（台本から組み直した家）の `stair_hole_wide` が消える。`saved` の方は、例題の .sbr を作り直して保存した時に消える。**
 この点検が見る「吹抜け」も、室名か用途にそろえた。
 
 ### 確かめた事
 
-本体のテスト 2,019 件が通過（飛ばした 10 件は、環境変数で動かす測定・道具）。提出用の図面の見張りを含む。CI・本体の全部のテスト・人の操作は未確認。
+本体のテスト 2,019 件が通過（飛ばした 10 件は、環境変数で動かす測定・道具）。例題の自動点検 `check_examples.py --only e,f,g,h,j,k,n` は落ちた物 0：保存した .sbr は 7 軒とも前と同じ。台本から組み直した家は、F・G・N の「工程 3 の要確認」が 1 → 0 になっただけで、H・J・K は同じ（E は台本が無い）。提出用の図面の見張りを含む。CI・本体の全部のテスト・人の操作は未確認。
 
 ### 見つけた事（この仕事では直していない）
 
