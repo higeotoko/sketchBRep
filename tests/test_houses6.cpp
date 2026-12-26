@@ -2,13 +2,17 @@
 // living room and windows in its gable) ran into, each on a small model. Every figure here is the test's own.
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include "sbr/draw/Drawing.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/JoineryKeyPlan.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
@@ -105,6 +109,38 @@ TEST_F(Houses6, ALeanToAgainstTheUpperWall) {
   const json ceilings = ok("make_ceilings");
   EXPECT_EQ(ceilings.at("ids").size(), 1u);
   EXPECT_TRUE(ceilings.at("left").empty()) << ceilings.dump();
+  // on the 1st storey's plan, and on it alone: a window in the 下屋's gable over the 2FL, and a detector on the 勾配天井 there
+  ok("place_openings", {{"at", {0, 2.5 * M, fl2 + 350}}, {"width", 700}, {"height", 500}, {"sill", fl2 + 120 - fl}, {"top_under", "roof"},
+                        {"top_clearance", 250}, {"face_normal", {-1, 0, 0}}, {"fitting", {{"type", "window"}}}});
+  const json detector = ok("place_device", {{"kind", "heat_detector"}, {"position", {2 * M, 1.5 * M, fl2 + 200}}});
+  std::string mark;
+  const OpeningSchedule schedule = openingSchedule(m.document());
+  for (const auto& r : schedule.rows) mark = r.mark;
+  ASSERT_FALSE(mark.empty());
+  std::vector<draw::ViewSpec> plans;
+  for (const double floor : {fl, fl2}) {
+    draw::ViewSpec spec = draw::planView(floor + 1100);
+    spec.depth = 1500;
+    spec.paperScale = 100;
+    if (floor == fl2) spec.wallsBelow = fl2;
+    plans.push_back(spec);
+    const auto view = draw::makeView(m.document(), spec);
+    ASSERT_TRUE(view) << view.error();
+    int heat = 0, marks = 0;
+    for (const draw::Item& i : view->items) heat += i.kind == draw::Item::Kind::Text && i.text == "熱";
+    const std::string all = [&] {
+      std::string t;
+      for (const draw::Item& i : view->items) t += i.kind == draw::Item::Kind::Text ? i.text + "\n" : "";
+      for (const auto& b : view->bracingMarks) t += b.text + "\n";
+      return t;
+    }();
+    marks = has(all, mark + "\n");
+    EXPECT_EQ(heat, floor == fl ? 1 : 0) << floor;
+    EXPECT_EQ(marks, floor == fl ? 1 : 0) << floor << " " << all;
+  }
+  const auto storeys = openingsByStorey(m.document(), plans);
+  EXPECT_EQ(storeys.at(0).size(), 1u);
+  EXPECT_TRUE(storeys.at(1).empty());
 }
 
 // A window in a gable's triangle: the 間柱・束 there stand on its まぐさ, its uprights on the 桁; one the 桁 runs through is told.
@@ -160,6 +196,23 @@ TEST_F(Houses6, BearingWallsInTheInsideCorner) {
   const json fits = ok("add_bearing_walls", {{"walls", corner}, {"preview", true}});
   EXPECT_NE(fits.at("status"), "refused") << fits.dump().substr(0, 900);
   ok("add_bearing_walls", {{"walls", corner}, {"preview", false}, {"expected_revision", fits.at("revision")}});
+  // the 耐力壁配置図: they are out of the wall quantity (未評価), so dashed, with no thin solid line of a wall under them
+  draw::ViewSpec plan2 = draw::planView(fl + 1100);
+  plan2.bracingFloor = "1";
+  plan2.paperScale = 100;
+  const auto view = draw::makeView(m.document(), plan2);
+  ASSERT_TRUE(view) << view.error();
+  int dashed = 0, solid = 0;
+  for (const draw::Item& i : view->items) {
+    if (i.kind != draw::Item::Kind::Line || i.points.size() != 2) continue;
+    const auto &p = i.points[0], &q = i.points[1];
+    if (std::abs(p.X() - 4 * M) > 80 || std::abs(q.X() - 4 * M) > 80) continue;  // on X5
+    if (std::min(p.Y(), q.Y()) > 3.5 * M || std::max(p.Y(), q.Y()) < 3.5 * M) continue;
+    if (i.pen == draw::Pen::Hidden) ++dashed;
+    if (i.pen == draw::Pen::Visible || i.pen == draw::Pen::Cut) ++solid;
+  }
+  EXPECT_EQ(dashed, 1);
+  EXPECT_EQ(solid, 0);
   const auto left = fails({"COM-01"});
   EXPECT_TRUE(left.empty()) << (left.empty() ? "" : left.front().dump().substr(0, 600));
 }

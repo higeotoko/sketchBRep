@@ -2859,6 +2859,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && doc::storeyPlan(spec) && spec.bracingFloor.empty()) {
     const double cutZ = spec.frame.Location().Z();
     const auto [storeyBottom, storeyTop] = detail::storeyOfCut(document, cutZ, spec.depth);
+    const auto past = detail::wallsPastStorey(document, storeyBottom, storeyTop);  // lane houses6a
     for (const doc::Object& host : document.objects()) {
       if (host.shape.IsNull() || !host.attributes.count("kind") || host.attributes.at("kind") != "wall") continue;
       const auto list = doc::Modeler::openingsIn(document, host.id);
@@ -2867,7 +2868,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (std::abs(o.normal.Z()) > 1e-6 || o.depth <= 0 || o.width <= 0) continue;
         // Lane slopewin1: cut where its top edge slopes, the wall is open over a part of the width only: opened over all of it.
         const bool cut = o.bottom < cutZ && cutZ < o.bottom + std::min(o.shape().leftHeight(), o.shape().rightHeight());
-        if (cut || o.storeyZ() < storeyBottom - 1.0 || o.bottom >= storeyTop - 1.0) continue;
+        if (cut || o.storeyZ() < storeyBottom - 1.0 || (o.bottom >= storeyTop - 1.0 && !past.count(host.id))) continue;
         openedThrough[host.id].push_back(o);
       }
     }
@@ -4008,6 +4009,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       beyond.storeyBottom = bottom;
       beyond.storeyTop = top;
     }
+    const std::set<std::string> past = detail::wallsPastStorey(document, beyond.storeyBottom, beyond.storeyTop);  // lane houses6a
+    beyond.pastStorey = &past;
     for (const TopoDS_Edge& e : openingSymbols(document, beyond))
       addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, view.items);
     // Where the layers of walls of a build-up meet, in the cut (docs/124): thin lines. Lane draw3 (N-1): not across the
@@ -4182,7 +4185,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const doc::OpeningRow& r : doc::openingSchedule(document).rows) {
         const bool cut = !(symbols.z < r.bottom || symbols.z >= r.bottom + r.height);
         // lane drawfix2 (D-8): and the storey's openings over or under the cut (drawn in the hidden pen above)
-        if (!drawn.count(r.host) || (!cut && (r.storeyZ() < beyond.storeyBottom - 1.0 || r.bottom >= beyond.storeyTop - 1.0))) continue;
+        if (!drawn.count(r.host) || (!cut && (r.storeyZ() < beyond.storeyBottom - 1.0 || (r.bottom >= beyond.storeyTop - 1.0 && !past.count(r.host))))) continue;
         Item mark;
         mark.kind = Item::Kind::Text;
         mark.pen = Pen::Text;
@@ -4478,6 +4481,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // docs/333: the model's walls as the manual's 耐力壁図 draws them: 一般壁 a thin line along the middle of the wall,
     // 開口部 a double line (0.5 mm apart on paper each side); the bearing walls of the calculation thick, below.
     const auto below = detail::lowerStoreyWalls(document, spec);  // lane tablefix 1: a 下屋's walls reaching past this floor
+    std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> leftOutWalls;  // lane houses6a: drawn dashed, below
+    if (report.is_object() && !(spec.workInFull && spec.columnJoints))
+      for (const auto& w : report.value("walls", nlohmann::json::array()))
+        if (w.value("floor", std::string()) == spec.bracingFloor && w.contains("start") && w.contains("end") &&
+            w.value("status", std::string()) != "evaluated")
+          leftOutWalls.emplace_back(at(w.at("start")), at(w.at("end")));
     for (const auto& run : doc::Modeler::wallLines(document, z)) {
       const doc::Object* wall = document.find(run.wall);
       if (!wall || !document.isVisible(run.wall) || below.count(run.wall)) continue;
@@ -4486,8 +4495,26 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const gp_Pnt2d a = proj.uv(run.a), b = proj.uv(run.b);
       if (a.Distance(b) < 1.0) continue;
       if (!run.opening) {
-        view.items.push_back(line(Pen::Visible, a, b));
-        view.items.back().width = kGeneralWallWidth;  // lane drawsmall3: at 0.25 a partition on a grid line read as the grid line
+        // Lane houses6a: not under a bearing wall left out of the wall quantity: its dashed line on this one read as solid.
+        std::vector<std::pair<double, double>> dashed;
+        const double length = a.Distance(b);
+        const gp_Vec2d way = gp_Vec2d(a, b) / length;
+        for (const auto& [p, q] : leftOutWalls) {
+          const gp_Vec2d ap(a, p), aq(a, q);
+          if (std::abs(ap.Crossed(way)) > 60.0 || std::abs(aq.Crossed(way)) > 60.0) continue;
+          const double t0 = std::max(0.0, std::min(ap.Dot(way), aq.Dot(way))), t1 = std::min(length, std::max(ap.Dot(way), aq.Dot(way)));
+          if (t1 - t0 > 1.0) dashed.emplace_back(t0, t1);
+        }
+        std::sort(dashed.begin(), dashed.end());
+        dashed.emplace_back(length, length);
+        double from = 0.0;
+        for (const auto& [t0, t1] : dashed) {
+          if (t0 - from > 1.0) {
+            view.items.push_back(line(Pen::Visible, a.Translated(way * from), a.Translated(way * t0)));
+            view.items.back().width = kGeneralWallWidth;  // lane drawsmall3: at 0.25 a partition on a grid line read as the grid line
+          }
+          from = std::max(from, t1);
+        }
         view.symbols.insert("wall_general");
         continue;
       }
@@ -6209,12 +6236,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           for (const doc::FloorLevel& l : document.settings().levels)
             if (doc::isFloorLevelName(l.name) && l.elevation > cutZ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
           const double lowest = spec.mep ? doc::mepPlanLowest(document, cutZ, spec.depth) : cutZ - (spec.depth > 0 ? spec.depth : 1500.0);
-          if (p.Z() < lowest || p.Z() >= nextFloor) continue;
-          // docs/lanes/gfix.md (例題G 1): not one above its room's ceiling (in the space over it; stage 3 asks).
           if (!roomCeilingsRead) roomCeilingList = doc::roomCeilings(document), roomCeilingsRead = true;
-          if (const auto ceiling = doc::ceilingOver(roomCeilingList, p); ceiling && p.Z() > *ceiling + 1.0) continue;
+          const gp_Pnt inStorey(p.X(), p.Y(), doc::deviceStoreyZ(roomCeilingList, p));  // lane houses6a: under a 勾配天井
+          if (inStorey.Z() < lowest || inStorey.Z() >= nextFloor) continue;
+          // docs/lanes/gfix.md (例題G 1): not one above its room's ceiling (in the space over it; stage 3 asks).
+          if (const auto ceiling = doc::ceilingOver(roomCeilingList, inStorey); ceiling && p.Z() > *ceiling + 1.0) continue;
           // Lane houses5: nor one of the storey below (a detector high on its ceiling, within the depth the plan looks down).
-          if (doc::deviceOfStoreyBelow(roomCeilingList, p, cutZ)) continue;
+          if (doc::deviceOfStoreyBelow(roomCeilingList, inStorey, cutZ)) continue;
           const auto device = o.attributes.find("device");
           if (device == o.attributes.end() || device->second == doc::kCeilingHatchKind) continue;  // lane ceiling1: the 天井伏図's
           // Lane mep1: the services' points on the services plans (with the water heater), the others on the plans.

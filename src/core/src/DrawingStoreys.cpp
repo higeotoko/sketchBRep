@@ -183,6 +183,26 @@ std::set<std::string> lowerStoreyWalls(const doc::Document& document, const View
   return out;
 }
 
+std::set<std::string> wallsPastStorey(const doc::Document& document, double bottom, double top) {
+  std::set<std::string> out;
+  std::vector<const doc::Object*> tall;
+  for (const doc::Object& o : document.objects()) {
+    if (kindOf(o) != "wall" || o.shape.IsNull()) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid()) continue;
+    const double foot = box.CornerMin().Z();
+    if (box.CornerMax().Z() > top + 1.0 && foot >= bottom - 1000.0 && foot < top - 1000.0) tall.push_back(&o);
+  }
+  if (tall.empty()) return out;
+  const auto& levels = document.settings().levels;
+  const bool over = std::any_of(levels.begin(), levels.end(),
+                                [&](const doc::FloorLevel& l) { return doc::isFloorLevelName(l.name) && std::abs(l.elevation - top) < 1.0; });
+  const StoreyFloor floor = over ? storeyFloorOf(document, top, top + 1100.0) : StoreyFloor{};
+  for (const doc::Object* o : tall)
+    if (!over || lowerStoreyPart(document, *o, floor) == LowerStoreyPart::LeftOut) out.insert(o->id);
+  return out;
+}
+
 std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& document, const gp_Dir& towardsViewer,
                                                          double deflection) {
   std::vector<std::pair<gp_Pnt, gp_Pnt>> out;

@@ -212,6 +212,7 @@ std::optional<draw::View> lightStoreyPlan(const Document& document, draw::ViewSp
 std::vector<std::vector<OpeningRow>> openingsByStorey(const Document& document, const std::vector<draw::ViewSpec>& floorPlans) {
   std::vector<std::vector<OpeningRow>> out(floorPlans.size());
   if (floorPlans.empty()) return out;
+  std::map<std::size_t, std::set<std::string>> past;
   for (const OpeningRow& r : openingSchedule(document).rows) {
     std::size_t storey = 0, lowest = 0;
     bool found = false;
@@ -221,7 +222,17 @@ std::vector<std::vector<OpeningRow>> openingsByStorey(const Document& document, 
       // 600: a sill or a step up to it under the floor (an entrance door stands below its FL).
       if (z <= r.storeyZ() + 600.0 && (!found || z > floorOf(floorPlans[storey]))) storey = k, found = true;
     }
-    out[found ? storey : lowest].push_back(r);
+    if (!found) storey = lowest;
+    // Lane houses6a: high in a wall of the storey below that no upper plan shows (the gable of a 下屋): that storey's.
+    std::optional<std::size_t> under;
+    for (std::size_t k = 0; k < floorPlans.size(); ++k)
+      if (floorOf(floorPlans[k]) < floorOf(floorPlans[storey]) - 1000.0 && (!under || floorOf(floorPlans[k]) > floorOf(floorPlans[*under]))) under = k;
+    if (under) {
+      const auto at = past.try_emplace(storey);
+      if (at.second) at.first->second = draw::detail::wallsPastStorey(document, floorOf(floorPlans[*under]), floorOf(floorPlans[storey]));
+      if (at.first->second.count(r.host)) storey = *under;
+    }
+    out[storey].push_back(r);
   }
   return out;
 }

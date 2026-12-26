@@ -1,3 +1,4 @@
+#include "sbr/doc/RegionalRules.h"
 #include "sbr/doc/IfcExport.h"
 
 #include <algorithm>
@@ -1321,10 +1322,11 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
   }
   std::map<std::string, LightDevice> lights;
   for (const LightDevice& l : lightDevicesIn(document)) lights.emplace(l.id, l);
+  const auto roomTops = roomCeilings(document);
   for (const Modeler::DeviceInfo& device : Modeler::devicesIn(document)) {
     const Object* o = document.find(device.id);
     if (!o || !document.isVisible(device.id)) continue;
-    Storey& storey = storeyAt(device.position.Z());
+    Storey& storey = storeyAt(deviceStoreyZ(roomTops, device.position));
     const ElementKind type = deviceKind(device.kind, device.fuel);
     const auto light = lights.find(device.id);
     gp_Dir along = gp::DX();  // y the way it faces, or the way its air goes
