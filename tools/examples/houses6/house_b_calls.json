@@ -47,7 +47,7 @@
     "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より",
     "supply_drainage": "汚水雑排水〜下水道本管",
     "supply_gas": "なし（オール電化）",
-    "address": "岡山県倉敷市架空町9999番（架空）",
+    "address": "兵庫県高砂市架空町9999番（架空）",
     "power_frequency": "60",
     "use_district": "low_1",
     "designated_coverage": "50",
@@ -443,7 +443,7 @@
        "sill": 0,
        "to": "ホール",
        "at": 2275,
-       "width": 780,
+       "width": 740,
        "height": 2200,
        "fitting": {
         "type": "none"
@@ -482,7 +482,7 @@
        "name": "納戸 東",
        "sill": 1300,
        "side": "east",
-       "at": 910,
+       "at": 455,
        "sash": {
         "product": "lixil-thermos2h-sliding-zairai-mado-07407",
         "frame": "ブリッジ枠",
@@ -586,7 +586,7 @@
        "name": "浴室 入口",
        "sill": 0,
        "to": "洗面脱衣室",
-       "at": 5005,
+       "at": 4095,
        "width": 750,
        "height": 1900,
        "fitting": {
@@ -625,7 +625,7 @@
        "name": "洗面 北",
        "sill": 1200,
        "side": "north",
-       "at": 7280,
+       "at": 7735,
        "sash": {
         "product": "lixil-thermos2h-sliding-zairai-mado-07407",
         "frame": "ブリッジ枠",
@@ -675,7 +675,7 @@
        "name": "書庫 東",
        "sill": 1300,
        "side": "east",
-       "at": 4550,
+       "at": 4095,
        "sash": {
         "product": "lixil-thermos2h-sliding-zairai-mado-07407",
         "frame": "ブリッジ枠",
@@ -758,7 +758,7 @@
        "name": "寝室 東",
        "sill": 900,
        "side": "east",
-       "at": 910,
+       "at": 455,
        "sash": {
         "product": "lixil-thermos2h-sliding-zairai-mado-07411",
         "frame": "ブリッジ枠",
@@ -844,7 +844,7 @@
        "sill": 0,
        "to": "2階ホール",
        "at": 3185,
-       "width": 780,
+       "width": 740,
        "height": 2200,
        "fitting": {
         "type": "none"
@@ -894,7 +894,7 @@
        "name": "書斎 東",
        "sill": 900,
        "side": "east",
-       "at": 4550,
+       "at": 4095,
        "sash": {
         "product": "lixil-thermos2h-sliding-zairai-mado-07411",
         "frame": "ブリッジ枠",
@@ -1197,7 +1197,7 @@
     0
    ],
    "fitting": {
-    "type": "fixed"
+    "type": "window"
    }
   },
   "save": "win1"
@@ -1221,7 +1221,7 @@
     0
    ],
    "fitting": {
-    "type": "fixed"
+    "type": "window"
    }
   },
   "save": "win2"
@@ -1283,6 +1283,52 @@
    "air_pressure": "f3star",
    "capacity": "obvious",
    "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（架空（houses6 家B））"
+  }
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "from_walls": true,
+   "inputs": {
+    "roof": "gable",
+    "roof_pitch": 4,
+    "foundation_top": 400,
+    "first_floor_board": 24,
+    "finish_thickness": 12,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "omit_columns_in_openings": true,
+    "roof_framing": {
+     "main": "wagoya",
+     "lower": "noboribari"
+    },
+    "noboribari": {
+     "eave_joint": "nosekake"
+    },
+    "sections": {
+     "sill": "TIMBER-120x120",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-120x120",
+     "through_column": "TIMBER-120x120",
+     "floor_beam": "TIMBER-120x300",
+     "rim_beam": "TIMBER-120x300",
+     "eave_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240",
+     "sloped_beam": "TIMBER-120x180"
+    }
+   },
+   "preview": true
+  },
+  "save": "pv0"
+ },
+ {
+  "tool": "change_roof",
+  "args": "$pv0.noboribari.0.roof_adjust.change_roof"
+ },
+ {
+  "tool": "fit_walls_to_roof",
+  "args": {
+   "roof": "$lean.id"
   }
  },
  {
@@ -2678,19 +2724,6 @@
      "kind": "plywood_n50_150",
      "storey": 1,
      "from": [
-      5460,
-      0
-     ],
-     "to": [
-      6370,
-      0
-     ],
-     "verified": true
-    },
-    {
-     "kind": "plywood_n50_150",
-     "storey": 1,
-     "from": [
       8190,
       0
      ],
@@ -3082,19 +3115,6 @@
      ],
      "to": [
       3640,
-      0
-     ],
-     "verified": true
-    },
-    {
-     "kind": "plywood_n50_150",
-     "storey": 1,
-     "from": [
-      5460,
-      0
-     ],
-     "to": [
-      6370,
       0
      ],
      "verified": true

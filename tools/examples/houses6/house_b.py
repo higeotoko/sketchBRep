@@ -31,26 +31,26 @@ ROOMS1 = [
     room("玄関", (7, 0, 9, 2), "玄関", openings=[
         op("玄関", "south", at=8, fit=ENTRANCE), op("上がり口", to="ホール", at=8, size=(1650, 2200), fit=OPEN)]),
     room("ホール", [(7, 2), (9, 2), (9, 4), (4, 4), (4, 3), (7, 3)], "廊下", at=(8, 3), openings=[]),
-    room("階段室", (9, 2, 11, 4), "階段", openings=[op("階段 上り口", to="ホール", at=2.5, size=(780, 2200), fit=OPEN)]),
+    room("階段室", (9, 2, 11, 4), "階段", openings=[op("階段 上り口", to="ホール", at=2.5, size=(740, 2200), fit=OPEN)]),
     room("納戸", (9, 0, 11, 2), "収納", "closet", openings=[
-        op("納戸 東", "east", at=1, sill=1300, fit=mado("mado-07407")), op("納戸 入口", to="玄関", at=1, fit=DOOR)]),
+        op("納戸 東", "east", at=0.5, sill=1300, fit=mado("mado-07407")), op("納戸 入口", to="玄関", at=1, fit=DOOR)]),
     room("便所", (4, 4, 5, 6), "便所", "wet", openings=[
         op("便所 北", "north", at=4.5, sill=1200, fit=mado("mado-06907")), op("便所 入口", to="ホール", at=4.5, size=(650, 2000), fit=SLIDE1)]),
     room("浴室", (5, 4, 7, 6), "浴室", "bath", ch=2150, openings=[
-        op("浴室 北", "north", at=6, sill=1000, fit=mado("mado-07407")), op("浴室 入口", to="洗面脱衣室", at=5.5, size=(750, 1900), fit=FOLD)]),
+        op("浴室 北", "north", at=6, sill=1000, fit=mado("mado-07407")), op("浴室 入口", to="洗面脱衣室", at=4.5, size=(750, 1900), fit=FOLD)]),
     room("洗面脱衣室", (7, 4, 9, 6), "洗面脱衣室", "wet", openings=[
-        op("洗面 北", "north", at=8, sill=1200, fit=mado("mado-07407")), op("洗面 入口", to="ホール", at=7.6, size=(720, 2000), fit=SLIDE1)]),
+        op("洗面 北", "north", at=8.5, sill=1200, fit=mado("mado-07407")), op("洗面 入口", to="ホール", at=7.6, size=(720, 2000), fit=SLIDE1)]),
     room("書庫", (9, 4, 11, 6), "収納", "closet", openings=[
-        op("書庫 東", "east", at=5, sill=1300, fit=mado("mado-07407")), op("書庫 入口", to="洗面脱衣室", at=5, size=(720, 2000), fit=SLIDE1)]),
+        op("書庫 東", "east", at=4.5, sill=1300, fit=mado("mado-07407")), op("書庫 入口", to="洗面脱衣室", at=5, size=(720, 2000), fit=SLIDE1)]),
 ]
 ROOMS2 = [
     room("寝室", (7, 0, 11, 2), "寝室", ventilation=FAN2, **HAB, openings=[
-        op("寝室 南", "south", at=9, sill=900, fit=mado("mado-16511")), op("寝室 東", "east", at=1, sill=900, fit=mado("mado-07411")),
+        op("寝室 南", "south", at=9, sill=900, fit=mado("mado-16511")), op("寝室 東", "east", at=0.5, sill=900, fit=mado("mado-07411")),
         op("寝室 入口", to="2階ホール", at=8.5, size=(720, 2000), fit=SLIDE1)]),
     room("2階ホール", (7, 2, 9, 4), "廊下", openings=[]),
-    room("2階階段", (9, 2, 11, 4), "階段", openings=[op("階段 下り口", to="2階ホール", at=3.5, size=(780, 2200), fit=OPEN)]),
+    room("2階階段", (9, 2, 11, 4), "階段", openings=[op("階段 下り口", to="2階ホール", at=3.5, size=(740, 2200), fit=OPEN)]),
     room("書斎", (7, 4, 11, 6), "書斎", ventilation=FAN2, **HAB, openings=[
-        op("書斎 北", "north", at=9, sill=900, fit=mado("mado-16511")), op("書斎 東", "east", at=5, sill=900, fit=mado("mado-07411")),
+        op("書斎 北", "north", at=9, sill=900, fit=mado("mado-16511")), op("書斎 東", "east", at=4.5, sill=900, fit=mado("mado-07411")),
         op("書斎 入口", to="2階ホール", at=8.5, size=(720, 2000), fit=SLIDE1)]),
 ]
 R1 = {r["name"]: f"$s1.rooms.{i}.id" for i, r in enumerate(ROOMS1)}
@@ -67,7 +67,7 @@ FRAME = {
 
 P, S, X = "plywood_n50_150", "brace_45x90", "brace_cross_45x90"
 BEARING = [
-    *[(1, P, (i, 0), (i + 1, 0)) for i in (0, 3, 6, 9, 10)], *[(1, P, (i, 6), (i + 1, 6)) for i in (0, 3, 7, 9, 10)],
+    *[(1, P, (i, 0), (i + 1, 0)) for i in (0, 3, 9, 10)], *[(1, P, (i, 6), (i + 1, 6)) for i in (0, 3, 7, 9, 10)],
     *[(1, P, (0, k), (0, k + 1)) for k in (0, 5)], *[(1, P, (11, k), (11, k + 1)) for k in (1, 2, 3, 5)],
     (1, S, (4, 4), (4, 5)), (1, S, (4, 6), (4, 5)), (1, X, (7, 0), (7, 1)), (1, X, (7, 5), (7, 6)), (1, S, (9, 4), (9, 3)),
     *[(2, P, (i, 0), (i + 1, 0)) for i in (7, 10)], *[(2, P, (i, 6), (i + 1, 6)) for i in (7, 10)],
@@ -78,7 +78,7 @@ BEARING = [
 def site():
     s = SITE
     return [
-        call("set_project_outline", {"items": {**plate("B", F), "address": "岡山県倉敷市架空町9999番（架空）", "power_frequency": "60",
+        call("set_project_outline", {"items": {**plate("B", F), "address": "兵庫県高砂市架空町9999番（架空）", "power_frequency": "60",
                                                "use_district": "low_1", "designated_coverage": "50", "designated_far": "100", "height_limit": "10"}}),
         call("set_site_boundary", {"points": s, "source": F}, save="site"),
         call("set_site_region", {"accept": ["seismic_z", "wind_v0", "energy_zone", "snow"]}),
@@ -97,7 +97,7 @@ def site():
 def sloped_window(y, height):
     """西の妻壁の、屋根なりの窓。腰は 1FL+900、屋根の下 350。"""
     return {"at": [0, y, FL1 + 1200], "width": 1200, "height": height, "sill": 900, "top_under": "roof", "top_clearance": 350, "face_normal": [-1, 0, 0],
-            "fitting": {"type": "fixed"}}
+            "fitting": {"type": "window"}}
 
 
 def shape():
@@ -126,6 +126,9 @@ def shape():
                                  "fittings": "木製建具", "ceiling_height": 2400}),
         call("set_room_daylight", {"id": "$living.room", "kind": "dwelling", "ventilation": "window"}),
         call("set_room_ventilation", {"id": "$living.room", **FAN1}),
+        call("generate_frame", {"from_walls": True, "inputs": FRAME, "preview": True}, save="pv0"),
+        # 登り梁を桁に乗せる分だけ、平屋の側の屋根を上げる（答えの roof_adjust のとおり）
+        call("change_roof", "$pv0.noboribari.0.roof_adjust.change_roof"), call("fit_walls_to_roof", {"roof": "$lean.id"}),
         call("generate_frame", {"from_walls": True, "inputs": FRAME, "preview": True}, save="pv"),
         call("generate_frame", {"from_walls": True, "inputs": FRAME, "preview": False, "expected_revision": "$pv.revision"}, save="frame"),
         call("pin_to_grid", {}),

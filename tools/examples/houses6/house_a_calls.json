@@ -283,7 +283,7 @@
        "name": "LDK 入口",
        "sill": 0,
        "to": "ホール",
-       "at": 5915,
+       "at": 5733,
        "sash": {
         "product": "lixil-interior-rashissa-door-standard-hata-07720"
        }
@@ -337,6 +337,7 @@
       {
        "name": "上がり口",
        "sill": 0,
+       "side": "north",
        "to": "ホール",
        "at": 5460,
        "width": 1650,
@@ -480,7 +481,7 @@
        "sill": 0,
        "to": "ホール",
        "at": 5005,
-       "width": 780,
+       "width": 740,
        "height": 2200,
        "fitting": {
         "type": "none"
@@ -583,7 +584,7 @@
        "name": "浴室 西",
        "sill": 1000,
        "side": "west",
-       "at": 7280,
+       "at": 6825,
        "sash": {
         "product": "lixil-thermos2h-sliding-zairai-mado-07407",
         "frame": "ブリッジ枠",
@@ -740,8 +741,10 @@
        "sill": 0,
        "to": "2階ホール",
        "at": 3185,
-       "sash": {
-        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       "width": 720,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
        }
       },
       {
@@ -893,6 +896,7 @@
       {
        "name": "納戸 入口",
        "sill": 0,
+       "side": "north",
        "to": "2階ホール",
        "at": 5460,
        "sash": {
@@ -942,7 +946,7 @@
        "name": "子供室1 西",
        "sill": 900,
        "side": "west",
-       "at": 7280,
+       "at": 6825,
        "sash": {
         "product": "lixil-thermos2h-sliding-zairai-mado-07411",
         "frame": "ブリッジ枠",
@@ -1051,7 +1055,7 @@
        "sill": 0,
        "to": "2階ホール",
        "at": 5915,
-       "width": 780,
+       "width": 740,
        "height": 2200,
        "fitting": {
         "type": "none"
@@ -1337,6 +1341,10 @@
     ]
    ],
    "kind": "gable",
+   "gable_sides": [
+    0,
+    3
+   ],
    "height": 6226,
    "pitch": 4,
    "eave": 600,

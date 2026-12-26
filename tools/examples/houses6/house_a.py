@@ -5,7 +5,7 @@
 
 設計の考え
 - 1 階・2 階とも同じ L（910 で 9×9 間から、南東の 5×5 間を欠く）。1 つの階 46.37 m²、延べ 92.74 m²。翼はどちらも幅 4 間で、棟の高さがそろう。
-- 屋根は切妻 4 寸の L（谷 1 本）。棟は X3 通りと Y8 通り。登り梁は桁の内側で止め、軒の出 600 は腕木で受ける。
+- 屋根は切妻 4 寸の L（入隅から谷 1 本、北西の角に隅棟 1 本。妻は南と東）。棟は X3 通りと Y8 通り。登り梁は桁の内側で止め、軒の出 600 は腕木で受ける。
 - 入隅は X5・Y6。東の面（Y5〜Y6）と南の面（X5〜X6）の両方に、外側から構造用合板。どちらも数えない壁になるので、壁量はほかの壁で足りるようにする。
 - 主寝室は登り梁の下の勾配天井。
 単位は間（910）で書き、p() で mm にする。
@@ -26,18 +26,18 @@ ROOMS1 = [
     room("LDK", (0, 0, 4, 7), "居間・食事室・台所", ventilation=FAN1, **HAB, openings=[
         op("LDK 南", "south", at=2, fit=mado("terrace-16520")), op("LDK 東", "east", at=2, sill=900, fit=mado("mado-16511")),
         op("LDK 西", "west", at=3, sill=900, fit=mado("mado-16511")), op("台所 西", "west", at=6, sill=1100, fit=mado("mado-07409")),
-        op("LDK 入口", to="ホール", at=6.5, fit=DOOR)]),
+        op("LDK 入口", to="ホール", at=6.3, fit=DOOR)]),
     room("玄関", (5, 5, 7, 6), "玄関", openings=[
-        op("玄関", "south", at=6, fit=ENTRANCE), op("上がり口", to="ホール", at=6, size=(1650, 2200), fit=OPEN)]),
+        op("玄関", "south", at=6, fit=ENTRANCE), op("上がり口", "north", to="ホール", at=6, size=(1650, 2200), fit=OPEN)]),
     room("ホール", [(4, 5), (5, 5), (5, 6), (7, 6), (7, 7), (4, 7)], "廊下", at=(4.5, 6), openings=[]),
     room("便所", (4, 7, 5, 9), "便所", "wet", openings=[
         op("便所 北", "north", at=4.5, sill=1200, fit=mado("mado-06907")), op("便所 入口", to="ホール", at=4.5, size=(650, 2000), fit=SLIDE1)]),
-    room("階段室", (5, 7, 7, 9), "階段", openings=[op("階段 上り口", to="ホール", at=5.5, size=(780, 2200), fit=OPEN)]),
+    room("階段室", (5, 7, 7, 9), "階段", openings=[op("階段 上り口", to="ホール", at=5.5, size=(740, 2200), fit=OPEN)]),
     room("和室", (7, 5, 9, 9), "和室", "tatami", ventilation=FAN1, **HAB, openings=[
         op("和室 南", "south", at=8, sill=900, fit=mado("mado-16511")), op("和室 東", "east", at=7, sill=900, fit=mado("mado-16511")),
         op("和室 入口", to="ホール", at=6.5, size=(720, 2000), fit=SLIDE1)]),
     room("浴室", (0, 7, 2, 9), "浴室", "bath", ch=2150, openings=[
-        op("浴室 西", "west", at=8, sill=1000, fit=mado("mado-07407")), op("浴室 入口", to="洗面脱衣室", at=7.6, size=(750, 1900), fit=FOLD)]),
+        op("浴室 西", "west", at=7.5, sill=1000, fit=mado("mado-07407")), op("浴室 入口", to="洗面脱衣室", at=7.6, size=(750, 1900), fit=FOLD)]),
     room("洗面脱衣室", (2, 7, 4, 9), "洗面脱衣室", "wet", openings=[
         op("洗面 北", "north", at=3, sill=1200, fit=mado("mado-07407")), op("洗面 入口", to="LDK", at=3.5, size=(720, 2000), fit=SLIDE1)]),
 ]
@@ -45,17 +45,17 @@ ROOMS2 = [
     room("主寝室", (0, 0, 4, 5), "寝室", ch=3000, ventilation=FAN2, **HAB, openings=[
         op("主寝室 南", "south", at=1, sill=900, fit=mado("mado-11911")), op("主寝室 南2", "south", at=3, sill=900, fit=mado("mado-11911")),
         op("主寝室 東", "east", at=2, sill=900, fit=mado("mado-16511")), op("主寝室 西", "west", at=3, sill=900, fit=mado("mado-16511")),
-        op("主寝室 入口", to="2階ホール", at=3.5, fit=DOOR), op("WIC 入口", to="WIC", at=1.5, fit=DOOR)]),
+        op("主寝室 入口", to="2階ホール", at=3.5, size=(720, 2000), fit=SLIDE1), op("WIC 入口", to="WIC", at=1.5, fit=DOOR)]),
     room("WIC", (0, 5, 3, 7), "収納", "closet", openings=[op("WIC 西", "west", at=6, sill=1300, fit=mado("mado-07407"))]),
     room("2階ホール", [(3, 5), (4, 5), (4, 6), (7, 6), (7, 7), (3, 7)], "廊下", at=(3.5, 6), openings=[]),
     room("納戸", (4, 5, 7, 6), "収納", "closet", openings=[
-        op("納戸 南", "south", at=6, sill=1300, fit=mado("mado-07407")), op("納戸 入口", to="2階ホール", at=6, fit=CLOSET)]),
+        op("納戸 南", "south", at=6, sill=1300, fit=mado("mado-07407")), op("納戸 入口", "north", to="2階ホール", at=6, fit=CLOSET)]),
     room("子供室1", (0, 7, 4, 9), "寝室", ventilation=FAN2, **HAB, openings=[
-        op("子供室1 北", "north", at=2, sill=900, fit=mado("mado-16511")), op("子供室1 西", "west", at=8, sill=900, fit=mado("mado-07411")),
+        op("子供室1 北", "north", at=2, sill=900, fit=mado("mado-16511")), op("子供室1 西", "west", at=7.5, sill=900, fit=mado("mado-07411")),
         op("子供室1 入口", to="2階ホール", at=3.5, size=(720, 2000), fit=SLIDE1)]),
     room("2階便所", (4, 7, 5, 9), "便所", "wet", openings=[
         op("2階便所 北", "north", at=4.5, sill=1200, fit=mado("mado-06907")), op("2階便所 入口", to="2階ホール", at=4.5, size=(650, 2000), fit=SLIDE1)]),
-    room("2階階段", (5, 7, 7, 9), "階段", openings=[op("階段 下り口", to="2階ホール", at=6.5, size=(780, 2200), fit=OPEN)]),
+    room("2階階段", (5, 7, 7, 9), "階段", openings=[op("階段 下り口", to="2階ホール", at=6.5, size=(740, 2200), fit=OPEN)]),
     room("子供室2", (7, 5, 9, 9), "寝室", ventilation=FAN2, **HAB, openings=[
         op("子供室2 南", "south", at=8, sill=900, fit=mado("mado-16511")), op("子供室2 東", "east", at=7, sill=900, fit=mado("mado-16511")),
         op("子供室2 入口", to="2階ホール", at=6.5, size=(720, 2000), fit=SLIDE1)]),
@@ -120,7 +120,7 @@ def shape():
         call("create_slab", {"outline": OUT, "top": FL2, "thickness": 36}, save="slab2"), call("set_type_name", {"ids": ["$slab2.id"], "name": "2階床"}),
         call("create_stair", {"path": t(5, 7), "base": FL1, "top": FL2, "width": 845, "turns": 3, "risers": 15, "handrail": "left"}, save="stair"),
         call("open_floor_for_stair", {"stair": "$stair.id", "slabs": ["$slab2.id"]}),
-        call("create_roof", {"outline": OUT, "kind": "gable", "height": PLATE, "pitch": 4, "eave": 600, "gable_eave": 450}, save="roof"),
+        call("create_roof", {"outline": OUT, "kind": "gable", "gable_sides": [0, 3], "height": PLATE, "pitch": 4, "eave": 600, "gable_eave": 450}, save="roof"),
         call("set_roof_type", {"ids": ["$roof.id"], "type": "metal_standing_seam"}),
         call("fit_walls_to_roof", {"roof": "$roof.id"}),
         call("generate_frame", {"from_walls": True, "inputs": FRAME, "preview": True}, save="pv0"),

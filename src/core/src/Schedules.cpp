@@ -27,6 +27,7 @@
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
 #include "sbr/doc/Zoning.h"  // lane sitedraw
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
+#include "sbr/doc/LoweredFloor.h"  // docs/lanes/refbuild3.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
@@ -7892,6 +7893,7 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
         if (row.basement) basementsKept.push_back(level.name);
       }
     }
+    const std::vector<LoweredFloorShape> lowered = loweredFloorsIn(document);
     std::vector<TopoDS_Shape> floorParts;
     // Lane doma (docs/lanes/doma.md): an earth floor (玄関の土間) is a floor of its storey: its floor area counts (the
     // floor made by the slab tool is opened there, the 土間コンクリート is the floor).
@@ -7910,7 +7912,13 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
         if (box.IsVoid()) continue;
         const std::optional<double> step = here ? std::nullopt : stepOf(o, box, level);
         if (!here && !step) continue;
-        const auto s = sliceOf(world, (box.CornerMin().Z() + box.CornerMax().Z()) / 2);
+        auto s = sliceOf(world, (box.CornerMin().Z() + box.CornerMax().Z()) / 2);
+        // Lane houses6: a floor let down is laid inside the stems, but it is the room's floor up to the walls' centre lines
+        // (令2条1項3号), as an earth floor above: the strip under the walls was left out of the floor area.
+        if (const std::string of = attribute(o, "lowered_floor_room"); step && !of.empty())
+          for (const LoweredFloorShape& low : lowered)
+            if (low.room == of && std::abs(low.top() - box.CornerMax().Z()) < 1.0)
+              if (const auto whole = slice(low.outline)) s = whole;
         if (!s) continue;
         floorParts.push_back(*s);
         if (step && enclosedSlice)  // told, when some of it is within the walls
