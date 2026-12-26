@@ -217,6 +217,7 @@ add_executable(sbr_core_tests
   test_codereview5.cpp  # docs/lanes/codereview5.md
   test_houses5.cpp  # docs/lanes/houses5.md
   test_houses6.cpp  # docs/lanes/houses6a.md
+  test_wallpart1.cpp  # docs/lanes/wallpart1.md
   test_examplefix2.cpp  # docs/lanes/examplefix2.md
   test_sitefix1b.cpp  # docs/lanes/sitefix1b.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)

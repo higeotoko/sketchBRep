@@ -9601,7 +9601,11 @@ const std::vector<CommandDef>& commands() {
        "Lane framecheck: when the model has a timber frame (inputs.frame scopes it), a brace wall (spec, or spec2, a brace "
        "entry) counts only if the frame's braces on its line in its storey fill its interval and each has a column at both "
        "ends (建築基準法施行令 第45条第3項・平12建告1460号 第一号; check_frame BRC-01); otherwise the wall has a reason "
-       "(walls[].frame_braces lists those found) and its storey and direction stay not_evaluated. "
+       "(walls[].frame_braces lists those found) and its storey and direction stay not_evaluated, unless the walls counted are "
+       "enough without it (any wall not counted is taken as 0): then pass, with rows[].uncounted_walls {ids, reasons, text} to be told; quarter_balance[] the same, only where both "
+       "side parts are over 1 without it. Lane wallpart1: short without it is not_evaluated with to_confirm:true (要確認, not told short), "
+       "shortage_m and state_text; walls_left_out {id, place, spec, reasons, text} names each such wall, and column_n_values leaves the "
+       "columns at it not_evaluated. "
        "Not a building safety or code-compliance assessment. Read get_construction_guide first.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"include_csv":{"type":"boolean"}}}),
        [](doc::Modeler& m, const json& a) {

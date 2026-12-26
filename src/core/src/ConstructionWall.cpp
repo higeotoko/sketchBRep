@@ -10,6 +10,7 @@
 #include "sbr/doc/Schedules.h"       // lane persona3a (K-04): the model's floor areas
 #include "sbr/doc/Porch.h"           // lane lw1: the porches (住宅性能表示の床面積, an option)
 #include "sbr/BearingWall.h"         // lane lawsafe1: a 筋かい kind's pattern and section
+#include "sbr/LimitText.h"           // lane wallpart1
 #include "sbr/ConstructionFrame.h"   // lane lawsafe1: the frame's brace as a member
 #include "AreaEvidence.h"            // lane lawsafe1: the storeys' plan extents
 #include <Bnd_Box.hxx>
@@ -144,6 +145,41 @@ struct Wall {
   bool geometric = false;
   bool semi = false;  // docs/339: 準耐力壁等 (昭和56年告示1100号 第一第十二号, 別表第十)
 };
+// Lane wallpart1: a wall left out of the quantity: its id, where it stands, its specification and why.
+json leftOutWall(const json& in, const json& result) {
+  json out = {{"id", result.at("id")}, {"reasons", result.at("reasons")}};
+  std::string place;
+  for (const auto& w : in.at("walls"))
+    if (w.at("id") == result.at("id") && w.contains("bearing_wall")) {
+      const std::string from = w.at("bearing_wall").value("from", std::string()), to = w.at("bearing_wall").value("to", std::string());
+      if (!from.empty() && !to.empty()) place = from + "〜" + to;
+    }
+  if (place.empty() && result.contains("start") && result.contains("end")) {
+    const auto at = [](const json& p) {
+      return "(" + std::to_string(std::llround(p.at(0).get<double>())) + ", " + std::to_string(std::llround(p.at(1).get<double>())) + ")";
+    };
+    place = at(result.at("start")) + "〜" + at(result.at("end"));
+  }
+  if (place.empty()) place = "位置が決まりません";
+  out["place"] = place;
+  out["spec"] = result.at("spec");
+  std::string why;
+  for (const auto& r : result.at("reasons")) why += (why.empty() ? "" : "、") + r.get<std::string>();
+  out["text"] = result.at("id").get<std::string>() + "（" + place + "）：" + why;
+  return out;
+}
+// The walls of one storey and direction left out, in their order.
+json leftOutOf(const json& in, const std::vector<Wall>& walls, const json& floor, const std::string& direction) {
+  json out = json::array();
+  for (const auto& w : walls)
+    if (w.floor == floor && w.direction == direction && w.result.at("effective_m").is_null()) out.push_back(leftOutWall(in, w.result));
+  return out;
+}
+std::string leftOutList(const json& left) {
+  std::string text = "数えていない壁：";
+  for (std::size_t i = 0; i < left.size(); ++i) text += (i ? "／" : "") + left[i].at("text").get<std::string>();
+  return text;
+}
 // 四分割法 (wall balance), after 平成12年建設省告示第1352号 (MLIT consolidated text, rev. 2007),
 // moved into 昭和56年建設省告示第1100号 第四 from 2025-04-01. Per storey and direction: the two side
 // parts (outer quarters of the plan, measured across the direction), existing = sum of wall length x
@@ -210,14 +246,14 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
       double lw = 0;
       if (!q || !q->contains("earthquake_cm_m2")) reason("この階の床面積あたりの必要壁量（地震）が未評価です");
       else lw = q->at("earthquake_cm_m2").get<double>();
-      bool wallsKnown = f.value("walls_complete", false);
-      if (!wallsKnown) reason("耐力壁の入力完了が未確認です");
+      if (!f.value("walls_complete", false)) reason("耐力壁の入力完了が未確認です");
+      // Lane houses6a (the owner, 2026-12-26): with walls not counted, only 「both side parts over 1」 by the walls counted is a pass
+      // (more wall in either part keeps it so). The 壁率比 may come out under 0.5 with them: not judged by it.
+      constexpr const char* kUncounted = "未評価の耐力壁があります（壁量の内訳参照）";
+      json uncounted = json::array();
       for (const auto& w : walls)
-        if (w.floor == f.at("id") && w.direction == direction && w.result.at("effective_m").is_null()) {
-          wallsKnown = false;
-          reason("未評価の耐力壁があります（壁量の内訳参照）");
-          break;
-        }
+        if (w.floor == f.at("id") && w.direction == direction && w.result.at("effective_m").is_null())
+          uncounted.push_back(w.result.at("id"));
       if (plan) {
         const auto [x0, x1, y0, y1] = *plan;
         // X-direction walls resist along X: their side parts are the quarters at both Y ends.
@@ -447,15 +483,25 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
           const double rectM2 = (x1 - x0) * (y1 - y0) / 1e6;
           const double floorM2 = number(f, "area_m2") ? f.at("area_m2").get<double>() : i < modelAreas.size() ? modelAreas[i] : -1.0;
           const bool notRect = !f.contains("side_areas_m2") && !sidesKnown && floorM2 > 0 && floorM2 < rectM2 - std::max(0.5, rectM2 * 0.01);
-          if (notRect && !bothOver) {
+          if (!uncounted.empty() && !bothOver) {
+            row["wall_ratio"] = nullptr;  // the reason below
+          } else if (notRect && !bothOver) {
             row["wall_ratio"] = nullptr;
             reason("床面積が平面の範囲の長方形より小さいので（L 字・吹抜けなど）、側端部分の床面積が長方形の 1/4 では決まりません。側端部分の床面積（side_areas_m2）を入れます");
           } else {
             row["status"] = bothOver || row["wall_ratio"].get<double>() >= .5 - eps ? "pass" : "fail";
             row["comparison_tolerance"] = eps;
             row["basis"] = bothOver ? "両側端の壁量充足率が1を超える" : "壁率比が0.5以上か";
+            if (!uncounted.empty())
+              row["uncounted_walls"] = {{"ids", uncounted}, {"reasons", json::array({kUncounted})},
+                                        {"text", "数えていない耐力壁（未評価）が " + std::to_string(uncounted.size()) +
+                                                     " か所あります。それを 0 として、残りの壁だけで両側端の壁量充足率が1を超えます（N値は別に見ます）"}};
           }
         }
+      }
+      if (!uncounted.empty() && !row.contains("uncounted_walls")) {
+        if (row["reasons"].empty()) row["to_confirm"] = true;  // lane wallpart1: 要確認, where only these walls are open
+        reason(kUncounted);
       }
       // Lane wallrates: 第四 ただし書き (偏心率 0.3 以下): the side parts stay as information, the rule does not apply.
       if (exempt) {
@@ -466,6 +512,8 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
                          {"status_without", row.at("status")}, {"reasons_without", row.at("reasons")}};
         row["status"] = "pass";
         row["reasons"] = json::array();
+        row.erase("uncounted_walls");
+        row.erase("to_confirm");
         row["basis"] = std::string("偏心率 ") + text + " ≦ 0.3（令第82条の6第2号ロの構造計算：" + eccentricityBasis +
                        "）。告示1100号 第四ただし書きにより四分割法によらない（側端部分の数字は参考）";
       } else if (!eccentricityMissing.empty()) {
@@ -1120,7 +1168,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     // - W-1: every such brace has a column at both ends (FrameBraces, check_frame BRC-01; 建築基準法施行令 第45条第3項・
     //   平12建告1460号 第一号, read 2026-12-11); else it is not counted.
     // A wall not counted has a reason, so its storey and direction stay not_evaluated (W-3, as for any wall with a
-    // reason). A model with no timber frame keeps the person's word (verified) as before: there is nothing to compare.
+    // reason) unless the walls counted are enough without it (lane houses6a: rows[].uncounted_walls). A model with no timber frame keeps the person's word (verified) as before: there is nothing to compare.
     // Storeys of the braces: by the levels named "<floor id>FL" (as check_structure draws the walls: the timber recipe
     // names them "<frame> 1FL", "<frame> 2FL"): a brace whose lower end is from 400 mm under that floor's level to
     // 400 mm under the next floor's is in it. Without such levels, the braces' lower ends grouped by height (400 mm
@@ -1569,6 +1617,11 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
       std::snprintf(t, sizeof t, "%.1f", v);
       return std::string(t);
     };
+    const auto kn2 = [](double v) {
+      char t[32];
+      std::snprintf(t, sizeof t, "%.2f", v);
+      return std::string(t);
+    };
     for (std::size_t i = 0; i < floors.size(); ++i) {
       const auto& f = floors[i];
       for (const auto* direction : {"X", "Y"}) {
@@ -1581,24 +1634,32 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         bool knownWalls = f.value("walls_complete", false);
         if (!knownWalls) reason("耐力壁の入力完了が未確認です");
         double existing = 0, bearing = 0, semi = 0;
+        // Lane houses6a (the owner, 2026-12-26): walls not counted (未評価) no longer keep the storey and direction open when the walls
+        // that are counted are enough without them (a lower bound: they are taken as nothing). Short without them: as before,
+        // neither 「不足」 nor enough. The 四分割法 (quarterBalance) says so only where both its side parts are over 1.
+        json uncounted = json::array(), uncountedWhy = json::array();
+        std::string throughOpenings;  // a brace through an opening is to be put right all the same: in the words beside 「enough」 too
         for (const auto& w : walls)
           if (w.floor == f.at("id") && w.direction == direction) {
             if (w.result.at("effective_m").is_null()) {
-              knownWalls = false;
+              uncounted.push_back(w.result.at("id"));
               if (w.result.contains("through_opening"))  // lane auditfix1
-                row["reasons"].push_back("筋かいが開口（" + w.result.at("through_opening").get<std::string>() + "）の中を通る耐力壁があり、数えていません");
+                uncountedWhy.push_back("筋かいが開口（" + w.result.at("through_opening").get<std::string>() + "）の中を通る耐力壁があり、数えていません"),
+                    throughOpenings += "。" + uncountedWhy.back().get<std::string>();
               else
-                reason("未評価の耐力壁があります（内訳参照）");
+                uncountedWhy.push_back("未評価の耐力壁があります（内訳参照）");
             } else {
               existing += w.result.at("effective_m").get<double>();
               (w.semi ? semi : bearing) += w.result.at("effective_m").get<double>();
             }
           }
+        const json leftOutWalls = leftOutOf(in, walls, f.at("id"), direction);  // lane wallpart1: by name, place and why
+        if (!leftOutWalls.empty()) row["walls_left_out"] = leftOutWalls;
         if (!number(f, "area_m2") && modelAreaOf[i] > 0) row["area_used_m2"] = modelAreaOf[i];  // lane houses3: the model's, for the table
         row["bearing_m"] = bearing;  // docs/339
         row["semi_m"] = semi;
         row["known_existing_m"] = existing;
-        if (knownWalls) row["existing_m"] = existing;
+        if (knownWalls && uncounted.empty()) row["existing_m"] = existing;
         if (table.is_null())
           reason("必要壁量の表がありません");
         else {
@@ -1797,6 +1858,36 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         if (in.value("input_basis", std::string()).empty()) reason("荷重・面積・区域の入力根拠が未記入です");
         if (!row["earthquake_m"].is_null() && !row["wind_m"].is_null())
           row["required_m"] = std::max(row["earthquake_m"].get<double>(), row["wind_m"].get<double>());
+        if (!uncounted.empty()) {
+          const bool enough = knownWalls && row["reasons"].empty() && !row["required_m"].is_null() &&
+                              existing + 1e-10 >= row["required_m"].get<double>() &&
+                              // 準耐力壁等 (the rule below): half by the 耐力壁 counted
+                              (semi <= 0 || in.value("semi_brittle_checked", false) || bearing + 1e-10 >= row["earthquake_m"].get<double>() / 2);
+          if (enough) {
+            row["existing_m"] = existing;
+            row["uncounted_walls"] = {{"ids", uncounted}, {"reasons", uncountedWhy},
+                                      {"text", "数えていない耐力壁（未評価）が " + std::to_string(uncounted.size()) +
+                                                   " か所あります。それを 0 として、残りの壁だけで必要壁量を満たします（四分割法・N値は別に見ます）" +
+                                                   throughOpenings + "。" + leftOutList(leftOutWalls)}};
+          } else if (knownWalls && row["reasons"].empty() && !row["required_m"].is_null()) {
+            // Lane wallpart1 (docs/406 その 33): nothing but these walls is open, and it is short without them: 要確認 (never 不足),
+            // with the numbers and what is still needed (rounded up).
+            const double need = row["required_m"].get<double>(), half = row["earthquake_m"].get<double>() / 2;
+            const double less = std::max(need - existing, 0.0);
+            const double lessHalf = semi > 0 && !in.value("semi_brittle_checked", false) ? std::max(half - bearing, 0.0) : 0.0;
+            row["to_confirm"] = true;
+            row["shortage_m"] = std::max(less, lessHalf);
+            row["state_text"] = "要確認（数えていない壁 " + std::to_string(uncounted.size()) + " 枚を除くと、あと " +
+                                kn2(std::ceil(std::max(less, lessHalf) * 100 - 1e-7) / 100) + " m 要る）";
+            row["reasons"].push_back(row["state_text"].get<std::string>() + "：存在 " + besideLimit(existing, need, 2, less > 0) + " m、必要 " +
+                                     besideLimit(need, existing, 2, less > 0) + " m" +
+                                     (lessHalf > less ? "。耐力壁だけで必要壁量（地震）の 1/2 の " + kn2(half) + " m が要ります" : ""));
+            row["reasons"].push_back(leftOutList(leftOutWalls));
+          } else {
+            for (const auto& why : uncountedWhy) row["reasons"].push_back(why);
+            row["reasons"].push_back(leftOutList(leftOutWalls));
+          }
+        }
         if (row["reasons"].empty() && !row["required_m"].is_null() && !row["existing_m"].is_null()) {
           row["status"] = existing + 1e-10 >= row["required_m"].get<double>() ? "pass" : "fail";
           // docs/339: 告示1100号 第三第一号: the 耐力壁 other than 準耐力壁等 give half the required quantity at least,
@@ -1961,6 +2052,34 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
   }
 }
 
+bool wallRowToConfirm(const json& row) { return row.is_object() && row.value("to_confirm", false); }
+
+std::string wallRowState(const json& row, const char* pass, const char* fail, const char* open) {
+  const std::string status = row.value("status", std::string());
+  return status == "pass" ? pass : status == "fail" ? fail : wallRowToConfirm(row) ? "要確認" : open;
+}
+
+void carryLeftOut(const json& from, json& to) {
+  for (const char* key : {"uncounted_walls", "to_confirm", "shortage_m", "state_text", "walls_left_out"})
+    if (from.contains(key)) to[key] = from.at(key);
+}
+
+std::string leftOutWords(const json& row) {
+  if (!row.is_object() || !row.contains("walls_left_out")) return {};
+  if (row.contains("uncounted_walls")) return row.at("uncounted_walls").at("text").get<std::string>();
+  return row.value("state_text", std::string("未評価")) + "。" + leftOutList(row.at("walls_left_out"));
+}
+
+std::string leftOutNote(const json& report, const std::string& floor) {
+  std::string text;
+  if (!report.is_object()) return text;
+  for (const auto& row : report.value("rows", json::array())) {
+    if (row.value("floor", std::string()) != floor || !row.contains("walls_left_out")) continue;
+    text += (text.empty() ? "" : "　") + row.value("direction", std::string()) + " 方向の壁量：" + leftOutWords(row);
+  }
+  return text;
+}
+
 bool wallFloorsInOrder(const nlohmann::json& floors) {
   int before = 0;
   for (const auto& f : floors) {
@@ -1994,7 +2113,7 @@ std::string wallQuantityCsv(const std::string& report) {
                    row.value("wind_m", json()),
                    row.value("required_m", json()),
                    row.at("status"),
-                   row.at("reasons"),
+                   row.contains("uncounted_walls") ? json::array({row.at("uncounted_walls").at("text")}) : row.at("reasons"),
                    r.at("notice"),
                    r.at("inputs"),
                    r.at("table_snapshot")};
