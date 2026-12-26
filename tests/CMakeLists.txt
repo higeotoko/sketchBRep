@@ -90,6 +90,7 @@ add_executable(sbr_core_tests
   test_digdetail1.cpp  # docs/lanes/digdetail1.md
   test_stepcrawl1.cpp  # docs/lanes/stepcrawl1.md
   test_upperfloor1.cpp  # docs/lanes/upperfloor1.md
+  test_lowerfix1.cpp  # docs/lanes/lowerfix1.md
   test_houses6fix.cpp  # docs/lanes/houses6fix.md
   test_bwspeed.cpp  # docs/lanes/bwspeed.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
@@ -229,6 +230,7 @@ add_executable(sbr_core_tests
   test_houses6.cpp  # docs/lanes/houses6a.md
   test_wallpart1.cpp  # docs/lanes/wallpart1.md
   test_gable1.cpp  # docs/lanes/gable1.md
+  test_gable2.cpp  # docs/lanes/gable2.md
   test_examplefix2.cpp  # docs/lanes/examplefix2.md
   test_sitefix1b.cpp  # docs/lanes/sitefix1b.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
@@ -367,6 +369,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
 set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_framefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_gable2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

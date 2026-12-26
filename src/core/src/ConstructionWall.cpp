@@ -1754,6 +1754,12 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           const double areaUsed = number(f, "area_m2") ? f.at("area_m2").get<double>() : modelAreaOf[i];
           json modelWeight = {{"own_parts", ownParts[i]}, {"missing", ownMissing[i]},
                               {"own_kn", ownOf[i] ? json(*ownOf[i]) : json(nullptr)}, {"sum_kn", sumOf[i] ? json(*sumOf[i]) : json(nullptr)}};
+          json told = json::array();  // lane gable2: what was put in for a wall not drawn, and what could not be
+          if (ownParts[i].is_array())
+            for (const auto& p : ownParts[i])
+              if (const std::string part = p.value("part", std::string()); part == "壁（描いていない妻の壁）" || part == "壁（要確認）")
+                told.push_back(p.at("name").get<std::string>() + (part == "壁（要確認）" ? std::string() : "：" + p.at("basis").get<std::string>()));
+          if (!told.empty()) modelWeight["undrawn_walls"] = told;
           if (!modelLoads.is_null()) {
             modelWeight["reading"] = modelLoads.at("reading");
             modelWeight["not_included"] = modelLoads.at("not_included");

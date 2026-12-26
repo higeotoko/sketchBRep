@@ -2,6 +2,7 @@
 #include "WorkMarks.h"
 #include "sbr/doc/RegionalRules.h"
 #include "sbr/doc/CeilingPlan.h"
+#include "sbr/doc/CeilingHeight.h"
 
 #include <iterator>
 #include <algorithm>
@@ -143,7 +144,7 @@ std::vector<Room> roomsOf(const Document& document, const Storey& storey) {
     r.outline = info.innerKnown && info.inner.size() >= 3 ? info.inner : info.centre;
     r.floorZ = storey.floor + r.finish.floorOffset.value_or(0.0);
     if (r.finish.slopedCeiling) r.slope = slopedCeiling(document, info, r.finish);
-    if (!r.slope && !r.finish.noCeiling && r.finish.ceilingHeight > 0) r.ceilingZ = r.floorZ + r.finish.ceilingHeight;
+    if (!r.slope && !r.finish.noCeiling && r.finish.ceilingHeight > 0) r.ceilingZ = ceilingUndersideZ(storey.floor, r.finish.floorOffset, r.finish.ceilingHeight);
     out.push_back(std::move(r));
   }
   // The boards placed at another height (a dropped part): the step's outline and its own height.

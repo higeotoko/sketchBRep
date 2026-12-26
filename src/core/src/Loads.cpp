@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <set>
+#include <tuple>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <Bnd_Box.hxx>
@@ -18,6 +20,7 @@
 #include "sbr/RoofTypes.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/UndrawnWalls.h"  // lane gable2
 
 namespace sbr::doc {
 namespace {
@@ -439,6 +442,45 @@ std::string loadInputsReport(const Document& document) {
   return json{{"parts", parts}, {"table", table}, {"basis", loadTableBasis()}}.dump();
 }
 
+namespace {
+// Lane gable2: the wall not drawn over `wall`, place by place along its line.
+struct UndrawnOver {
+  double t0 = 0, step = 0;
+  std::vector<double> gap;  // mm
+  std::string unreadRoof;
+  double areaM2(double from, double to) const {
+    double sum = 0;
+    for (std::size_t k = 0; k < gap.size(); ++k) {
+      const double a = t0 + static_cast<double>(k) * step;
+      sum += gap[k] * std::max(0.0, std::min(to, a + step) - std::max(from, a));
+    }
+    return sum / 1e6;
+  }
+};
+UndrawnOver undrawnOver(const UndrawnWalls& undrawn, const Object& wall, const WallFace& face) {
+  UndrawnOver out;
+  const double length = face.t1 - face.t0;
+  if (length < 1) return out;
+  const int cells = std::max(1, static_cast<int>(std::ceil(length / 50)));
+  out.t0 = face.t0, out.step = length / cells;
+  std::vector<UndrawnWalls::Place> places;
+  for (int k = 0; k < cells; ++k) {
+    const double t = face.t0 + (k + 0.5) * out.step;
+    places.push_back({face.px + t * face.ux, face.py + t * face.uy, face.headAt(t)});
+  }
+  const auto up = undrawn.over(wall, places, face.z1, std::min(std::abs(face.ux), std::abs(face.uy)) < 1e-3, std::abs(face.ux) > std::abs(face.uy));
+  for (const auto& [from, to] : up.gaps) out.gap.push_back(up.any ? std::max(0.0, to - from) : 0.0);
+  out.unreadRoof = up.unreadRoof;
+  return out;
+}
+std::string undrawnLacks(const std::string& roof) {
+  return "要確認：屋根「" + roof + "」の下の面が読めないので、その下で終わる外壁の上の、描いていない壁の重さは入っていません";
+}
+json lacksPart(const std::string& text) {  // told among the parts, with no weight
+  return {{"part", "壁（要確認）"}, {"name", text}, {"unit_n_m2", 0}, {"area_m2", 0}, {"kn", 0}, {"to_confirm", true}, {"basis", "屋根を屋根ツールで作り直すか、「その他の荷重 kN」に値と出典を入れます"}};
+}
+}  // namespace
+
 std::string leanToLoad(const Document& document, const std::optional<std::array<double, 4>>& upperPlan, double leanAreaM2) {
   const auto given = loadInputsOf(document);
   json parts = json::array(), missing = json::array();
@@ -504,7 +546,9 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
     double areaM2 = 0;
     int walls = 0;
   };
-  std::map<std::string, Sum> byType;
+  std::map<std::string, Sum> byType, notDrawn;
+  std::set<std::string> lacks;
+  const UndrawnWalls undrawnWalls(document);
   for (const auto& o : document.objects()) {
     if (attr(o, "kind") != "wall") continue;
     auto b = boxOf(document, o);
@@ -541,7 +585,8 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
       if (in0 - t0 > 1) outside.emplace_back(t0, in0);
       if (t1 - in1 > 1) outside.emplace_back(in1, t1);
     }
-    double length = 0, area = 0;
+    double length = 0, area = 0, added = 0;
+    std::optional<UndrawnOver> above;
     for (const auto& [a, c] : outside) {
       const double mx = p0.X() + dir.X() * (a + c) / 2, my = p0.Y() + dir.Y() * (a + c) / 2;
       for (const auto& roof : roofs)
@@ -549,6 +594,11 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
           length += c - a;
           if (const double middle = (b->z0 + std::clamp(roof.bearing, b->z0, b->z1)) / 2; face && !face->head.empty()) area += face->areaM2(a, c, middle, b->z1);  // lane gable1
           else area += (c - a) * (b->z1 - b->z0) / 2 / 1e6;
+          if (face) {  // lane gable2
+            if (!above) above = undrawnOver(undrawnWalls, o, *face);
+            added += above->areaM2(a, c);
+            if (!above->unreadRoof.empty()) lacks.insert(undrawnLacks(above->unreadRoof));
+          }
           break;
         }
     }
@@ -556,7 +606,9 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
     auto& sum = byType[attr(o, "wall_type")];
     sum.areaM2 += area;
     ++sum.walls;
+    if (added > 0) notDrawn[attr(o, "wall_type")].areaM2 += added, ++notDrawn[attr(o, "wall_type")].walls;
   }
+  for (const auto& text : lacks) parts.push_back(lacksPart(text));
   const auto* frame = loadTableRow("wall_frame");
   for (const auto& [type, sum] : byType) {
     const Value out = valueOf(given, "wall_out:" + type, false), in = valueOf(given, "wall_in:" + type, false);
@@ -570,6 +622,9 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
          sum.areaM2,
          "令第84条 壁 木造の建築物の壁の軸組 150 ＋ " + out.text + " ＋ " + in.text + " ＝ " + num(unit, 0) + " N/㎡ × 壁面 " + num(sum.areaM2, 2) +
              "㎡（下屋の屋根の下の壁の、高さの上半分）");
+    if (const auto more = notDrawn.find(type); more != notDrawn.end())
+      part("壁（描いていない妻の壁）", "描いていない妻の壁を足した：" + wallName + "と同じとみなす（" + std::to_string(more->second.walls) + " 枚の上）", unit, more->second.areaM2,
+           num(unit, 0) + " N/㎡ × 壁面 " + num(more->second.areaM2, 2) + "㎡（壁の頭から屋根の下の面まで。屋根の形と外壁の線から）");
   }
   const bool ok = missing.empty();
   std::string text;
@@ -863,13 +918,18 @@ std::optional<WallFace> wallFace(const Document& document, const Object& wall) {
 std::vector<SeismicWallShare> seismicWallShares(const Document& document, const std::vector<SeismicStorey>& storeys) {
   std::vector<SeismicWallShare> out;
   const std::size_t n = storeys.size();
+  const UndrawnWalls undrawnWalls(document);
   std::map<ObjectId, double> bearings;
   for (const auto& roof : construction::roofsToFit(document, gp_Trsf())) bearings[roof.id] = roof.bearing;
   for (const auto& o : document.objects()) {
     if (attr(o, "kind") != "wall") continue;
     auto b = boxOf(document, o);
     const auto face = b ? wallFace(document, o) : std::nullopt;
-    if (!face) continue;
+    if (!face) {
+      if (const int s = b ? seismicStoreyAt(storeys, b->z0) : -1; s >= 0)
+        out.push_back({o.id, static_cast<std::size_t>(s), false, 0.0, false, "要確認：壁「" + o.name + "」は線が読めないので、この壁の重さは入っていません"});
+      continue;
+    }
     b->z0 = face->z0;
     // A wall drawn through storeys (more than 300 mm past the floor above) is taken storey by storey, not as one tall
     // wall of its lowest one.
@@ -893,9 +953,14 @@ std::vector<SeismicWallShare> seismicWallShares(const Document& document, const 
       }
       const double middle = (from + tall) / 2, lower = face->areaM2(face->t0, face->t1, from, middle), upper = face->areaM2(face->t0, face->t1, middle, to);
       from = std::max(from, to);
-      if (upper > 0) out.push_back({o.id, s, false, upper});
-      if (s >= 1 && lower > 0) out.push_back({o.id, s - 1, true, lower});
-      if (!through) break;
+      if (upper > 0) out.push_back({o.id, s, false, upper, false, {}});
+      if (s >= 1 && lower > 0) out.push_back({o.id, s - 1, true, lower, false, {}});
+      if (!through) {  // lane gable2: up to the roof, where it is not drawn so
+        const UndrawnOver above = undrawnOver(undrawnWalls, o, *face);
+        if (const double more = above.areaM2(face->t0, face->t1); more > 0) out.push_back({o.id, s, false, more, true, {}});
+        if (!above.unreadRoof.empty()) out.push_back({o.id, s, false, 0.0, true, undrawnLacks(above.unreadRoof)});
+        break;
+      }
     }
   }
   return out;
@@ -1028,26 +1093,37 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
     else add(below, "積載", storeys[s].name + "の床の積載荷重", live.value, area, live.text + " × 床面 " + num(area, 2) + "㎡");
   }
   // 壁: the upper half of each wall to its storey, the lower half to the storey below.
-  std::map<std::pair<std::size_t, std::string>, std::pair<double, int>> byType;  // (storey, type) -> (m2, halves)
+  enum class Whose { Upper, FromAbove, Undrawn };
+  std::map<std::tuple<std::size_t, std::string, Whose>, std::pair<double, int>> byType;  // (storey, type, which) -> (m2, halves)
+  std::set<std::pair<std::size_t, std::string>> lacks;
   for (const SeismicWallShare& share : seismicWallShares(document, storeys)) {
+    if (!share.lacks.empty()) {
+      if (lacks.insert({share.storey, share.lacks}).second) parts[share.storey].push_back(lacksPart(share.lacks));
+      continue;
+    }
     const Object* o = document.find(share.id);
-    auto& sum = byType[{share.storey, (o ? attr(*o, "wall_type") : std::string()) + (share.fromAbove ? "\n" : "")}];  // "\n": the halves of the storey above
+    auto& sum = byType[{share.storey, o ? attr(*o, "wall_type") : std::string(), share.undrawn ? Whose::Undrawn : share.fromAbove ? Whose::FromAbove : Whose::Upper}];
     sum.first += share.areaM2;
     ++sum.second;
   }
   const auto* frame = loadTableRow("wall_frame");
   for (const auto& [at, sum] : byType) {
-    const bool fromAbove = !at.second.empty() && at.second.back() == '\n';
-    const std::string type = fromAbove ? at.second.substr(0, at.second.size() - 1) : at.second;
+    const auto& [storey, type, which] = at;
+    const bool fromAbove = which == Whose::FromAbove;
     const Value out = valueOf(given, "wall_out:" + type, false), in = valueOf(given, "wall_in:" + type, false);
-    if (!out.known) miss(at.first, "壁の重さ：" + labelOf("wall_out:" + type) + " に当たる令第84条の行か、値と出典が入っていません");
-    if (!in.known) miss(at.first, "壁の重さ：" + labelOf("wall_in:" + type) + " に当たる令第84条の行か、値と出典が入っていません");
+    if (!out.known) miss(storey, "壁の重さ：" + labelOf("wall_out:" + type) + " に当たる令第84条の行か、値と出典が入っていません");
+    if (!in.known) miss(storey, "壁の重さ：" + labelOf("wall_in:" + type) + " に当たる令第84条の行か、値と出典が入っていません");
     if (!out.known || !in.known) continue;
     const double unit = frame->value + out.value + in.value;
     const auto preset = construction::wallType(type);
     const std::string wallName = type.empty() ? std::string("壁の種類が入っていない壁") : "壁「" + (preset ? preset->name : type) + "」";
-    const std::string whose = fromAbove ? storeys[at.first + 1].name + "の壁の下半分" : storeys[at.first].name + "の壁の上半分";
-    add(at.first, "壁", wallName + "（" + whose + "、" + std::to_string(sum.second) + " 枚）", unit, sum.first,
+    if (which == Whose::Undrawn) {
+      add(storey, "壁（描いていない妻の壁）", "描いていない妻の壁を足した：" + storeys[storey].name + "の" + wallName + "と同じとみなす（" + std::to_string(sum.second) + " 枚の上）", unit, sum.first,
+          num(unit, 0) + " N/㎡ × 壁面 " + num(sum.first, 2) + "㎡（壁の頭から屋根の下の面まで。屋根の形と外壁の線から）");
+      continue;
+    }
+    const std::string whose = fromAbove ? storeys[storey + 1].name + "の壁の下半分" : storeys[storey].name + "の壁の上半分";
+    add(storey, "壁", wallName + "（" + whose + "、" + std::to_string(sum.second) + " 枚）", unit, sum.first,
         "令第84条 壁 木造の建築物の壁の軸組 150 ＋ " + out.text + " ＋ " + in.text + " ＝ " + num(unit, 0) + " N/㎡ × 壁面 " + num(sum.first, 2) + "㎡");
   }
   json list = json::array();
@@ -1063,9 +1139,9 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
   return json{{"storeys", list},
               {"how", "申請 › 構造・材料の入力 › 荷重 で、表の行か、値 N/㎡ と出典を入れます（AI では set_load_inputs）"},
               {"not_included", "入れていない物：桁・小屋梁・小屋束などの小屋組の横架材（屋根の行は「下地及びたるき」まで、もやは別の行）、建具（窓・戸）、断熱材、"
-                               "設備（太陽光パネルなど）、バルコニー・ポーチ、軒の高さから屋根までの描いていない妻の壁（「壁を屋根に合わせる」で壁を屋根まで上げると入ります）、1階の床（基礎が負担）。入れる時は 壁量 の窓の「その他の荷重 kN」に値と出典を入れます"},
+                               "設備（太陽光パネルなど）、バルコニー・ポーチ、1階の床（基礎が負担）。入れる時は 壁量 の窓の「その他の荷重 kN」に値と出典を入れます"},
               {"reading", "階への分け方：屋根はその屋根が載る階、天井はその階、2階より上の床（床ばり・積載）は下の階、壁は高さの上半分をその階・下半分を下の階"
-                          "（屋根まで斜めに上がる壁は、壁の形のとおりの面積で、軒の高さまでを半分で分け、その上の三角はその階。1階の下半分は基礎。階をまたぐ壁は階ごとに切って分ける）。開口は壁の面積から引いていません（多め）"},
+                          "（屋根まで斜めに上がる壁は、壁の形のとおりの面積で、軒の高さまでを半分で分け、その上の三角はその階。外壁が軒で終わり屋根まで描かれていない所（妻の三角・片流れの高い側）は、同じ壁が屋根まであると見てその階に足した。1階の下半分は基礎。階をまたぐ壁は階ごとに切って分ける）。開口は壁の面積から引いていません（多め）"},
               {"basis", loadTableBasis()}}
       .dump();
 }
