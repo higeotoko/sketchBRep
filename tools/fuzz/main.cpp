@@ -3,7 +3,7 @@
 //   sbr_fuzz file <kind> <seed file> <first> <count> <seconds per case>
 //   sbr_fuzz mcp <seed.sbr> <first> <count> <seconds per case>
 //   sbr_fuzz seq <seed.sbr|empty> <first> <count> <seconds per step> <steps> <corpus.jsonl> <drawings every n-th run, 0 never>
-//   sbr_fuzz replay <seed.sbr|empty> <steps.jsonl> <seconds per step> <none|finish|drawings>
+//   sbr_fuzz replay <seed.sbr|empty> <steps.jsonl> <seconds per step> <none|remake|finish|drawings>
 //
 // seq and replay (docs/lanes/fuzz1.md): commands one after another (Sequence.h). Each run writes its steps to
 // run_<n>.jsonl as it goes (what replay and tools/fuzz/shrink.py read) and removes it when nothing was found.
@@ -372,6 +372,10 @@ int fuzzCommands(const std::string& seedPath, int first, int count, int seconds)
 
 // --- commands one after another (docs/lanes/fuzz1.md) -----------------------------------
 
+// Second round: SBR_FUZZ_WATCH=1 looks at more after each step (Watch.h), SBR_FUZZ_CLI=<sbr_cli> opens the end in another process.
+bool watched() { return std::getenv("SBR_FUZZ_WATCH") != nullptr; }
+std::string cliPath() { const char* at = std::getenv("SBR_FUZZ_CLI"); return at ? at : ""; }
+
 int fuzzSequences(const std::string& seedPath, int first, int count, int seconds, int steps, const std::string& corpusPath, int drawingsEvery) {
   const auto corpus = sbr::fuzz::readSteps(corpusPath);
   if (corpus.empty()) { std::cerr << "no corpus\n"; return 1; }
@@ -387,6 +391,18 @@ int fuzzSequences(const std::string& seedPath, int first, int count, int seconds
       run.setSaveEvery(5);
     }
     sbr::fuzz::Chooser chooser(static_cast<unsigned>(n), corpus);
+    if (watched()) {  // each run about one part of the house (the number says which), one in seven about anything
+      static const std::vector<std::vector<std::string>> parts = {
+          {},
+          {"frame", "foundation", "column", "bearing", "brace", "beam", "timber", "joint", "member", "floor_post", "structur", "pile", "earth_floor"},
+          {"opening", "wall", "sash", "fitting", "canopy", "baywindow", "bay_window", "joinery"},
+          {"roof", "eave", "gable", "canopy", "skylight", "ceiling", "rafter", "attic", "balcony", "porch"},
+          {"site", "road", "ground", "height", "zone", "shadow", "drain", "district", "fence", "exterior", "level"},
+          {"room", "stair", "slab", "device", "fixture", "pipe", "ventilation", "light", "circuit", "furniture", "equipment", "envelope", "insulation"},
+          {"move", "copy", "rotate", "mirror", "scale", "component", "group", "definition", "delete", "material", "tag", "attribute", "visible", "locked", "level", "grid", "stretch"}};
+      chooser.setFocus(parts[static_cast<std::size_t>(n) % parts.size()]);
+      run.setWatch(true, cliPath());
+    }
     const std::string log = "run_" + std::to_string(n) + ".jsonl";
     std::ofstream out(log, std::ios::binary | std::ios::trunc);
     for (int i = 0; i < steps; ++i) {
@@ -418,6 +434,7 @@ int replay(const std::string& seedPath, const std::string& stepsPath, int second
   sbr::fuzz::Run run(std::filesystem::absolute(folder).u8string());
   if (seedPath != "empty")
     if (const auto read = run.open(seedPath); !read) { std::cerr << read.message() << "\n"; return 1; }
+  run.setWatch(watched(), cliPath());
   const bool say = std::getenv("SBR_FUZZ_SAY") != nullptr;  // every step and its answer
   int n = 0;
   for (const auto& step : sbr::fuzz::readSteps(stepsPath)) {
@@ -426,7 +443,8 @@ int replay(const std::string& seedPath, const std::string& stepsPath, int second
     if (say) std::cerr << (ok ? "  ok " : "  -- ") << sbr::fuzz::stepLine(step).substr(0, 400) << "\n     " << run.lastAnswer().substr(0, 400) << "\n";
   }
   begin(++n, seconds * 10);
-  if (end != "none") run.finish(end == "drawings");
+  if (end == "remake") run.makeAgain();
+  else if (end != "none") run.finish(end == "drawings");
   for (const auto& f : run.finds()) std::cerr << sbr::fuzz::findLine(f) << "\n";
   std::cerr << "done; " << run.accepted() << " accepted\n";
   return 0;
@@ -444,6 +462,6 @@ int main(int argc, char** argv) {
   std::cerr << "usage: sbr_fuzz file <sbr|dxf|jww|dae|brp|stp|igs|3dm> <seed file> <first> <count> <seconds per case>\n"
                "       sbr_fuzz mcp <seed.sbr> <first> <count> <seconds per case>\n"
                "       sbr_fuzz seq <seed.sbr|empty> <first> <count> <seconds per step> <steps> <corpus.jsonl> <drawings every n-th run>\n"
-               "       sbr_fuzz replay <seed.sbr|empty> <steps.jsonl> <seconds per step> <none|finish|drawings>\n";
+               "       sbr_fuzz replay <seed.sbr|empty> <steps.jsonl> <seconds per step> <none|remake|finish|drawings>\n";
   return 2;
 }

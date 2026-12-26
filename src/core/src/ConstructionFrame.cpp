@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "ToldBeside.h"  // lane fuzz1
 #include "sbr/Codec.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionRoofFit.h"
@@ -9115,9 +9116,11 @@ struct Plan {
           for (auto& h : pieces)
             if (h.hardware == "beam_end_plate" && h.key == p.key + "/fitting/end") h.from = h.to = here.front();
           p.to = here.front();
+          std::size_t number = 0;
           for (std::size_t k = 0; k < here.size(); ++k) {
             Piece q = p;
-            q.key = p.key + "/balcony" + std::to_string(k + 1);
+            do q.key = p.key + "/balcony" + std::to_string(++number);
+            while (keys.count(q.key));  // lane fuzz1: a second balcony on the same beam: its pieces go on from the first's
             q.from = here[k];
             q.to = k + 1 < here.size() ? here[k + 1] : last;
             q.attributes.erase("carries_column");
@@ -9439,9 +9442,23 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     std::vector<ComponentDefinition> addedDefinitions;
     std::map<std::string, ComponentDefinition> definitions;
     std::map<std::string, ObjectId> stages;
+    // Lane fuzz1: a part made again at the same place in the frame (its frame_key; a stage's group by its name) is the same
+    // object: what names it by its id (a saved selection, a thing that follows it, a dimension) was lost without a word.
+    std::set<ObjectId> reused;
+    std::map<std::string, ObjectId> partsWere, stagesWere;
+    for (const auto& id : oldIds) {
+      if (id == root.id || keep.count(id) || !previous.at("objects").contains(id)) continue;
+      const Object* o = document_.find(id);
+      if (const auto it = o->attributes.find("frame_key"); it != o->attributes.end()) partsWere.emplace(it->second, id);
+      else if (o->isContainer() && o->parent == root.id) stagesWere.emplace(o->name, id);
+    }
+    const auto sameId = [&](const std::map<std::string, ObjectId>& were, const std::string& key) {
+      const auto it = were.find(key);
+      return it != were.end() && reused.insert(it->second).second ? it->second : generateObjectId();
+    };
     auto group = [&](const std::string& title) {
       Object g;
-      g.id = generateObjectId();
+      g.id = sameId(stagesWere, title);
       g.parent = root.id;
       g.name = title;
       g.layer = title;
@@ -9479,8 +9496,42 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       need(grid.ok(), grid.error());
       plan.gridId = grid->grid;
       plan.grid = *scratch.gridSpec(grid->grid);
+      // Lane fuzz1: with the same lines as before it is the grid it was: walls and members a person pinned to it stay pinned.
+      const auto partOf = [](const Object& o, std::map<std::string, int>& seen) {
+        const auto said = [&](const char* k) { const auto it = o.attributes.find(k); return it == o.attributes.end() ? std::string() : it->second; };
+        const std::string part = o.isContainer() ? "grid" : said("grid_part") + "/" + said("grid_axis");
+        return part + "/" + std::to_string(seen[part]++);
+      };
+      const ObjectId gridWas = previous.is_object() && previous.contains("grid") && previous["grid"].is_string() ? previous["grid"].get<std::string>() : ObjectId();
+      std::map<ObjectId, ObjectId> gridIds;  // the scratch model's id -> the one it has here
+      if (const auto* was = oldIds.count(gridWas) && !keep.count(gridWas) ? document_.find(gridWas) : nullptr) {
+        const auto* spec = gridSpec(gridWas);
+        const auto same = [](const std::vector<GridAxis>& a, const std::vector<GridAxis>& b) {
+          return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const GridAxis& l, const GridAxis& r) { return l.id == r.id; });
+        };
+        if (spec && same(spec->x, plan.grid.x) && same(spec->y, plan.grid.y)) {
+          std::map<std::string, int> seen, seenHere;
+          std::map<std::string, ObjectId> were;
+          were.emplace(partOf(*was, seenHere), gridWas);
+          for (const auto& id : document_.children(gridWas))
+            if (!keep.count(id)) were.emplace(partOf(*document_.find(id), seenHere), id);
+          for (const auto& o : scratch.document().objects())
+            if (const auto it = were.find(partOf(o, seen)); it != were.end() && reused.insert(it->second).second) gridIds[o.id] = it->second;
+        } else {
+          const auto pinned = std::count_if(document_.objects().begin(), document_.objects().end(), [&](const Object& o) {
+            const auto wall = o.attributes.find("wall_grid_pin");
+            return !oldIds.count(o.id) && ((o.gridPin && o.gridPin->grid == gridWas) || (wall != o.attributes.end() && wall->second.find(gridWas) != std::string::npos));
+          });
+          if (pinned > 0) tellBeside("通り芯の本数が変わったので、前の通り芯に付けてあった " + std::to_string(pinned) + " 個は、もう通り芯について動きません。付け直します");
+        }
+      }
+      const auto here = [&](const ObjectId& id) { const auto it = gridIds.find(id); return it == gridIds.end() ? id : it->second; };
+      const ObjectId scratchGrid = plan.gridId;
+      plan.gridId = here(scratchGrid);
       for (const auto& o : scratch.document().objects()) {
         Object copy = o;
+        copy.id = here(o.id);
+        if (copy.parent == scratchGrid) copy.parent = plan.gridId;
         if (copy.id == plan.gridId) {
           copy.parent = root.id;
           copy.transform = intoRoot * copy.transform;
@@ -9596,7 +9647,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (split != std::string::npos && skipKeys.count(p.key.substr(0, split))) continue;
       const auto& def = definition(p);
       Object o;
-      o.id = generateObjectId();
+      o.id = sameId(partsWere, p.key);
       o.parent = stages.at(p.stage);
       o.name = p.hardware.empty() ? (p.role + " " + p.key) : def.name;
       o.layer = p.layer;
@@ -9723,7 +9774,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Removals descending: undo re-inserts the old hierarchy in ascending order.
     std::vector<ObjectId> removed;
     for (const auto& id : oldIds)
-      if (id != root.id && !keep.count(id) && !reusedGrid.count(id)) removed.push_back(id);
+      if (id != root.id && !keep.count(id) && !reusedGrid.count(id) && !reused.count(id)) removed.push_back(id);
     std::sort(removed.begin(), removed.end(),
               [&](const auto& a, const auto& b) { return document_.indexOf(a) > document_.indexOf(b); });
     for (const auto& id : removed)

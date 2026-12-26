@@ -1258,7 +1258,7 @@ TEST_F(Schedules, ACanopyOverADoorAndTheBuildingArea) {
     const auto steps = modeler.history().undoCount();
     const std::string again = ok("change_canopy", {{"id", id}, {"depth", 900}, {"above", 300}})["id"];
     EXPECT_EQ(modeler.history().undoCount(), steps + 1);
-    EXPECT_FALSE(modeler.document().find(id));
+    EXPECT_EQ(again, id);  // (lane fuzz1: the same canopy)
     const auto* c = modeler.document().find(again);
     ASSERT_TRUE(c);
     EXPECT_EQ(c->name, name);
@@ -1273,8 +1273,7 @@ TEST_F(Schedules, ACanopyOverADoorAndTheBuildingArea) {
     EXPECT_FALSE(call("change_canopy", {{"id", again}, {"thickness", 900}}).value("ok", true));  // too thick: as it was
     EXPECT_TRUE(modeler.document().find(again));
     ASSERT_TRUE(modeler.undo());
-    EXPECT_TRUE(modeler.document().find(id));
-    EXPECT_FALSE(modeler.document().find(again));
+    EXPECT_NE(modeler.canopySpec(id)->depth, 900);
   }
   // Refused: no such opening, a canopy too deep.
   EXPECT_FALSE(call("make_canopy", {{"host", east}, {"opening", 9}}).value("ok", true));
@@ -1324,8 +1323,7 @@ TEST_F(Schedules, ABalconyOnAWallAndTheAreas) {
   EXPECT_TRUE(said);
   // 1500 out: the building area takes it up to 1 m back from its end (500 beyond the face).
   made = ok("change_balcony", {{"id", id}, {"depth", 1500}});
-  EXPECT_FALSE(modeler.document().find(id));
-  id = made["id"];
+  EXPECT_EQ(made["id"], id);  // (lane fuzz1: the same balcony)
   table = sbr::doc::areaTable(modeler.document());
   // Lane smallfix6: inside the lines 1 m back from its ends - the front and both sides (令2条1項2号「その端から」,
   // 神奈川 図2-8): 2730 - 2 x 1000 wide.
@@ -1381,8 +1379,8 @@ TEST_F(Schedules, ABalconyOnAWallAndTheAreas) {
   const auto before = modeler.history().undoCount();
   ok("move", {{"ids", {south}}, {"vector", {0, -500, 0}}});
   ASSERT_EQ(balconies().size(), 1u);
-  EXPECT_FALSE(modeler.document().find(id));
   std::string followed = balconies().front();
+  EXPECT_EQ(followed, id);  // (lane fuzz1: the same balcony)
   EXPECT_NEAR(bounds(followed).CornerMax().Y(), -600, 1e-4);
   EXPECT_EQ(modeler.history().undoCount(), before + 1);
   ASSERT_TRUE(modeler.undo());
@@ -2004,16 +2002,19 @@ TEST_F(Schedules, ACeilingBoardIsMadeAtTheCeilingHeight) {
   // Made again at a new height: still one board (since docs/142 the board follows the new
   // height by itself; made again by hand it stays one).
   ok("set_room_finish", {{"id", room}, {"ceiling_height", 2600}});
+  const auto followed = modeler.history().undoCount();
   made = ok("make_ceilings", {{"rooms", {room}}});
+  EXPECT_EQ(modeler.history().undoCount(), followed);  // (lane fuzz1: the same board as it is: nothing changed, no step)
+  EXPECT_EQ(made["ids"][0], board);
   int boards = 0;
   for (const auto& obj : modeler.document().objects())
     if (obj.attributes.count("kind") && obj.attributes.at("kind") == "ceiling") ++boards;
   EXPECT_EQ(boards, 1);
   const auto* again = modeler.document().find(made["ids"][0].get<std::string>());
   EXPECT_NEAR(sbr::geom::exactBounds(modeler.document().worldShape(*again)).CornerMin().Z(), 2600, 1e-6);
-  ASSERT_TRUE(modeler.undo());  // making it again
   ASSERT_TRUE(modeler.undo());  // the new height (and the board that followed it)
-  EXPECT_TRUE(modeler.document().find(board));  // the first board is back
+  ASSERT_TRUE(modeler.document().find(board));
+  EXPECT_NEAR(sbr::geom::exactBounds(modeler.document().worldShape(*modeler.document().find(board))).CornerMin().Z(), 2400, 1e-6);  // as it was
 }
 
 // docs/142: a ceiling board still as made follows its room's walls and ceiling height, in the

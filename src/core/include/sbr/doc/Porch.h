@@ -139,7 +139,7 @@ std::vector<PlanRect> eavesCountedCells(const PlanRect& canopy, const std::vecto
 // behind the door when there is one, else the door's foot − 180 (the 玄関 of 熊本県's example: not a law's value); for
 // "ground", one rise under the door's foot. Returns its id.
 Result<ObjectId> makePorch(Modeler& modeler, const PorchSpec& spec);
-// Made again with `spec` (its name kept). Returns the new id.
+// Made again with `spec` (its name and id kept). Returns its id.
 Result<ObjectId> changePorch(Modeler& modeler, const ObjectId& id, const PorchSpec& spec);
 // The spec of `args` (JSON as make_porch takes it) over `base`.
 Result<PorchSpec> porchSpecFromJson(const std::string& argsJson, PorchSpec base = {});

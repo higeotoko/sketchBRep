@@ -243,7 +243,7 @@ TEST_F(RefBuild6Fix, WhatAPersonPutOnThePartsIsKept) {
     ASSERT_TRUE(m.setInsulationExposure({stem()->id}, exposure));
     const std::string was = stem()->id, insulation = of(*stem(), "insulation");
     again();
-    ASSERT_NE(stem()->id, was);
+    ASSERT_EQ(stem()->id, was);  // (lane fuzz1: the same part)
     EXPECT_EQ(of(*stem(), "insulation_exposure"), exposure);
     EXPECT_EQ(of(*stem(), "insulation"), insulation);
     ok("lower_floor", {{"room", east}, {"drop", exposure == "other" ? 500 : 400}, {"dig", true}});

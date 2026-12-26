@@ -1932,6 +1932,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     // set_envelope_inputs). They were lost before (the stems came back bare, and stage 9 lost the foundation's row).
     // Matched by kind, in the order the parts are made (the stems are one part; earth floors keep their order).
     json carried=json::array();
+    std::set<ObjectId> sameParts;
     if(old) {
       // (lane refbuild6fix: a part of a place dug down only with that room's own)
       const auto slot=[](const Object& o) {
@@ -1948,6 +1949,8 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       for(auto& part:parts) {
         const std::string kind=part.attributes.at("kind"), own=slot(part); const std::size_t n=seen[own]++;
         const auto list=before.find(own); if(list==before.end() || n>=list->second.size()) continue;
+        // Lane fuzz1: the same object, for what names it by its id (one of its kind; of several, which is which is not known).
+        if(list->second.size()==1) { part.id=list->second[n]->id; sameParts.insert(part.id); }
         json keys=json::array();
         for(const char* key:kPersonKeys) {
           const auto value=list->second[n]->attributes.find(key);
@@ -2005,10 +2008,13 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(old) {
       auto ids=document_.subtree(old->id);
       std::sort(ids.begin(),ids.end(),[&](const auto& a,const auto& b){return document_.indexOf(a)>document_.indexOf(b);});
-      for(const auto& id:ids) if(id!=root.id) command.deltas.push_back({id,*document_.find(id),std::nullopt,document_.indexOf(id)});
+      for(const auto& id:ids) if(id!=root.id && !sameParts.count(id)) command.deltas.push_back({id,*document_.find(id),std::nullopt,document_.indexOf(id)});
     }
     command.deltas.push_back({root.id,old?std::optional<Object>(*old):std::nullopt,root,old?document_.indexOf(root.id):std::nullopt});
-    for(const auto& part:parts) command.deltas.push_back({part.id,std::nullopt,part,std::nullopt});
+    for(const auto& part:parts) {
+      const bool same=sameParts.count(part.id)>0;
+      command.deltas.push_back({part.id,same?std::optional<Object>(*document_.find(part.id)):std::nullopt,part,same?document_.indexOf(part.id):std::nullopt});
+    }
     // Finish measurements and the result before the one model mutation.
     // A geometry/measurement failure must leave no partial foundation behind.
     json r={{"foundation",root.id},{"name",root.name},{"inputs",plan.inputs},{"status","current"},

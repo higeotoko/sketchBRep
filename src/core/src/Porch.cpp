@@ -1,6 +1,7 @@
 // Lane porch (docs/428 §4 の 6 と 8 の外の段, docs/lanes/porch.md): a porch (ポーチ) and the steps on the ground outside
 // a door (外の段). See sbr/doc/Porch.h.
 #include "sbr/doc/Porch.h"
+#include "MadeAgain.h"  // lane fuzz1
 #include "sbr/doc/PlanDetails.h"
 
 #include <algorithm>
@@ -865,22 +866,19 @@ Result<ObjectId> changePorch(Modeler& m, const ObjectId& id, const PorchSpec& sp
   if (o->locked) return R::failure("'" + o->name + "' is locked");
   if (const auto b = build(m.document(), spec); !b) return R::failure(b.error());
   const Object was = *o;
+  const auto made = madeAgain(m, was, [&] { return addPorch(m, spec, &was); });
+  if (!made) return R::failure(made.error());
   m.history().beginGroup("Change Porch");
-  if (const Status s = m.remove({id}); !s) {
-    m.history().abortGroup();
-    return R::failure(s.message());
-  }
-  const auto made = addPorch(m, spec, &was);
-  if (!made) {
-    m.history().abortGroup();
-    return R::failure(made.error());
-  }
+  Command change;
+  change.name = "Change Porch";
+  change.deltas.push_back({id, was, *made, m.document().indexOf(id)});
+  m.history().execute(std::move(change));
   // Lane porch2: the slopes going down from it, made again from the porch as it is now.
   std::vector<std::pair<ObjectId, PorchSpec>> slopes;
   for (const PorchInfo& p : porchesIn(m.document()))
     if (p.slope() && p.spec.landing == id) {
       PorchSpec again = p.spec;
-      again.landing = *made;
+      again.landing = id;
       again.top.reset();
       again.ground.reset();
       again.length = 0.0;  // the gradient kept
@@ -892,7 +890,7 @@ Result<ObjectId> changePorch(Modeler& m, const ObjectId& id, const PorchSpec& sp
       return R::failure("The slope going down from it cannot follow: " + followed.error());
     }
   m.history().endGroup();
-  return *made;
+  return id;
 }
 
 // ---- How they count ----
