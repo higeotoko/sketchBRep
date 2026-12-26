@@ -44,11 +44,12 @@ def house_e():
         "sewers": [{"label": "公共下水道（分流式・汚水）φ200（架空）", "points": [[-3000, -5500], [12000, -5500]]}],
         "source": "架空の下水道台帳・現況測量図（例題E）"}
     return [
-        call("change_fixture", {"id": "dec6fe54-2105-420b-9c45-25718779d134", "position": [390, 4165, 600], "front": [1, 0], "mirrored": True},
-             note="キッチン：北の戸 AD1 の前（玄関の土間の上）から、西の壁へ。窓 AW1・AW3 の窓台 FL+900 は、キッチンの高さ 850 より上"),
-        call("change_device", {"id": "ffefbf60-ca0e-4e0e-b67c-90fa9276d9c0", "position": [480, 4796, 1450]}, note="こんろ：キッチンと一緒に（窓 AW3 の北）"),
-        call("change_device", {"id": "2e701f4f-6058-4540-925d-6d16526edb6d", "position": [230, 4796, 2940], "airflow": [-1, 0]},
-             note="レンジフード：こんろの上。排気の穴は、柱（Y 4550）と間柱（Y 5005）の間"),
+        # レーン examplefix4：x 65〜715・y 65〜2615。流し・こんろの前に独立柱 X2・Y5（910, 3640）が来ない所。流しは北寄り（窓 AW1 の前）、こんろは南寄り。
+        call("change_fixture", {"id": "dec6fe54-2105-420b-9c45-25718779d134", "position": [390, 1340, 600], "front": [1, 0], "mirrored": False},
+             note="キッチン：北の戸 AD1 の前（玄関の土間の上）から、西の壁の南の端へ。窓台 FL+900 は、キッチンの高さ 850 より上"),
+        call("change_device", {"id": "ffefbf60-ca0e-4e0e-b67c-90fa9276d9c0", "position": [480, 640, 1450]}, note="こんろ：キッチンと一緒に（南寄り。窓の前ではない）"),
+        call("change_device", {"id": "2e701f4f-6058-4540-925d-6d16526edb6d", "position": [230, 640, 2940], "airflow": [-1, 0]},
+             note="レンジフード：こんろの上。排気の穴は、間柱（Y 455）と筋かい（この高さで Y 760 から）の間"),
         call("set_site_drainage", drainage, note="汚水ます No.2・No.3・No.4 と汚水管を、ポーチの段の外（Y 9200）へ"),
     ]
 
