@@ -159,7 +159,8 @@ void wallsOverlay(const Document& d, Overlay& out) {
       const bool beyond = required > existing + 1e-10;  // lane wallsafe1: 1.004 is not 「1.00」
       item.detail = "必要壁量 " + besideLimit(required, existing, 2, beyond) + " m ÷ 存在壁量 " + besideLimit(existing, required, 2, beyond) + " m" +
                     (existing > 0 ? " ＝ " + besideLimit(usage, 1, 2, beyond) : std::string("（存在壁量 0）")) +
-                    (row.contains("semi_rule") ? "。" + row.value("semi_rule", std::string()) : std::string());
+                    (row.contains("semi_rule") ? "。" + row.value("semi_rule", std::string()) : std::string()) +
+                    (row.contains("uncounted_walls") ? "。" + row.at("uncounted_walls").at("text").get<std::string>() : std::string());
     }
     rowItem[{floor, direction}] = out.items.size();
     out.items.push_back(std::move(item));

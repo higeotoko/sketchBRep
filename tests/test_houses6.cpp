@@ -290,7 +290,23 @@ struct Houses6Made : Houses6 {
   }
 };
 
-TEST_F(Houses6Made, AnLOnEaveArms) { make("a", [](json&) {}); }
+TEST_F(Houses6Made, AnLOnEaveArms) {
+  make("a", [](json&) {});
+  if (HasFailure()) return;
+  // a wall of the 入隅 is not counted on each storey both ways: said beside 「enough」 where the others are enough without it (the owner,
+  // 2026-12-26); where they are not (1階 Y, a wall is put in for it later) neither enough nor short
+  const json quantity = ok("check_wall_quantity");
+  ASSERT_EQ(quantity.at("rows").size(), 4u);
+  int enough = 0;
+  for (const auto& r : quantity.at("rows")) {
+    const bool over = r.at("known_existing_m").get<double>() >= r.at("required_m").get<double>();
+    enough += over;
+    EXPECT_EQ(r.at("status"), over ? "pass" : "not_evaluated") << r.dump().substr(0, 500);
+    EXPECT_EQ(r.value("uncounted_walls", json::object()).value("ids", json::array()).size(), over ? 1u : 0u) << r.dump().substr(0, 500);
+  }
+  EXPECT_EQ(enough, 3);
+  for (const auto& q : quantity.at("quarter_balance")) EXPECT_EQ(q.at("status"), "not_evaluated") << q.dump().substr(0, 500);
+}
 
 // 家 B with the washroom's door 91 mm off the middle of its bay, as it was at first: its post stands beside the corner's column, and
 // the 人通口 the foundation makes of itself was under that post, each time it was made again.

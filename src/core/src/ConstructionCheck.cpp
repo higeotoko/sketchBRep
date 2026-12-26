@@ -1716,6 +1716,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
         auto describe = [&](const json& row) {
           auto message = row.at("floor").get<std::string>() + " " + row.at("direction").get<std::string>();
           for (const auto& reason : row.at("reasons")) message += "／" + reason.get<std::string>();
+          if (row.contains("uncounted_walls")) message += "／" + row.at("uncounted_walls").at("text").get<std::string>();
           return message;
         };
         if (wanted.count("LAT-01"))

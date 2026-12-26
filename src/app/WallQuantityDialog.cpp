@@ -1118,6 +1118,7 @@ void WallQuantityDialog::refreshNow() {
                        : row.at("status") == "fail" ? tr("不適合（壁量不足）")
                                                     : tr("未評価");
       status += " " + reasons(row.at("reasons"));
+      if (row.contains("uncounted_walls")) status += " " + display(row.at("uncounted_walls").at("text"));
       for (const auto& w : report.at("walls"))
         if (w.at("floor") == row.at("floor") && w.at("direction") == row.at("direction") &&
             !w.at("reasons").empty())

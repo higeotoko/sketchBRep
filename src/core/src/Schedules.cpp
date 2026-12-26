@@ -2278,6 +2278,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     const bool shortWalls = existing.is_number() && required.is_number() && existing.get<double>() + 1e-10 < required.get<double>();
     const std::string details = "存在壁量 " + (shortWalls ? besideLimit(existing.get<double>(), required.get<double>(), 2, true) + " m" : metres(existing)) + "　必要壁量 " +
                                 (shortWalls ? besideLimit(required.get<double>(), existing.get<double>(), 2, true) + " m" : metres(required)) + reasons(row) +
+                                (row.contains("uncounted_walls") ? "\n" + row.at("uncounted_walls").at("text").get<std::string>() : std::string()) +
                                 // lane gridframe: Lw given as it is (the person's value, its source)
                                 (row.value("lw_given", false) ? "\n" + row.value("lw_basis", std::string()) : std::string()) +
                                 // lane lw1: Lw from the formula (the model's Σwi or the person's): its lines
@@ -10064,9 +10065,12 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           // Lane drawlabels (D-28「理由が空欄」): what the 照合 is, when no reason was given.
                           !reasons(row).empty()                              ? reasons(row)
                           : shortfall != shortfalls.end()                    ? std::string("見付面積を算定図の区画の和にすると不足（表の下）")
+                          : row.contains("uncounted_walls")                  ? std::string("数えていない壁を除いて足りる（表の下）")
                           : row.value("status", std::string()) == "pass"     ? std::string("存在壁量 ≧ 必要壁量（地震・風の大きい方）")
                           : row.value("status", std::string()) == "fail"     ? std::string("存在壁量が必要壁量に足りない")
                                                                               : std::string("入力が足りず照合していない")});
+        if (row.contains("uncounted_walls"))  // lane houses6a
+          t.notes.push_back(row.value("name", id) + " " + direction + " 方向：" + row.at("uncounted_walls").at("text").get<std::string>());
         for (const auto& d : row.value("input_differs", nlohmann::json::array()))  // lane persona3a (K-04)
           if (std::find(t.notes.begin(), t.notes.end(), "要確認：入力がモデルと違う：" + d.get<std::string>()) == t.notes.end())
             t.notes.push_back("要確認：入力がモデルと違う：" + d.get<std::string>());
