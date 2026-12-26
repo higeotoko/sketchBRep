@@ -217,8 +217,8 @@ inline void add(Hasher& h, const View::MemberMark& x) {
   addAll(h, at, text, body, role, name, material, lengths, count, grade, spacing);
 }
 inline void add(Hasher& h, const View::BracingMark& x) {
-  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, alongIt, longer, target, outFrom, area, on] = x;  // lane look3, workfix1, drawpolish1, drawsmall3
-  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, alongIt, longer, target, outFrom, area, on);
+  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, alongIt, longer, notIn, target, outFrom, area, on] = x;  // lane look3, workfix1, drawpolish1, drawsmall3
+  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, alongIt, longer, notIn, target, outFrom, area, on);
 }
 inline void add(Hasher& h, const View::RoomTag& x) {
   const auto& [item, outline] = x;

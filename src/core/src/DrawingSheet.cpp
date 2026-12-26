@@ -1465,6 +1465,22 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       items.push_back(std::move(label));
       continue;
     }
+    // Lane drawsmall4 (例題E・N 配置図: 「雨 雨水浸透桝1」 of the site written in the road): words that came to stand there say
+    // where the thing is (`longer`), where they fit.
+    const auto saidInRoad = [&](Item& placedLabel) {
+      const gp_Pnt2d c = placedLabel.points.front();
+      if (mark.longer.empty() || std::none_of(mark.notIn.begin(), mark.notIn.end(), [&](const auto& area) { return insidePolygon(c, area); })) return;
+      Item tried = placedLabel;
+      tried.text = mark.longer;
+      const double half = (textWidth(mark.longer, mark.height) - textWidth(placedLabel.text, mark.height)) * scale / 2;
+      const double side = c.X() < mark.target.value_or(mark.at).X() ? -1.0 : 1.0;  // first away from its point
+      for (const double by : {side, 0.0, -side}) {
+        tried.points.front().SetX(c.X() + by * half);
+        if (!isClear(tried)) continue;
+        placedLabel = std::move(tried);
+        return;
+      }
+    };
     if (sitePlan && !mark.room && !mark.opening && !siteBox.empty()) {
       const std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> lines = sitePlanLines(items);
       std::vector<const Item*> written;
@@ -1499,6 +1515,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         }
       }
       if (done) {
+        saidInRoad(label);
         leaders.emplace_back(tip, label.points.front());
         extentOf(label, scale, occupied);
         items.push_back(std::move(label));
@@ -1693,7 +1710,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     };
     // Lane drawsmall3 (例題K M-01・A-74): words with no place close by say what they are of (`longer`): their long leader passes
     // other pipes and stacks, and which of them it was led to could not be told.
-    if (!mark.longer.empty() && !isClear(label)) {
+    if (!mark.longer.empty() && mark.notIn.empty() && !isClear(label)) {
       Item close = label;
       if (!findNearbyPosition(close, scale, 7, isClear)) label.text = mark.longer;  // about 25 mm on paper
     }
@@ -1719,6 +1736,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       margin.emplace_back(mark.target.value_or(mark.at), std::move(label));
       continue;
     }
+    saidInRoad(label);
     if (!mark.at.IsEqual(label.points.front(), 1e-9)) leaders.emplace_back(mark.target.value_or(mark.at), label.points.front());
     extentOf(label, scale, occupied);
     items.push_back(std::move(label));

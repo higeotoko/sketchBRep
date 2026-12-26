@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "sbr/doc/FoundationDeep.h"
 #include "sbr/draw/Drawing.h"
 
 namespace sbr::doc {
@@ -34,7 +35,8 @@ std::string groundWorkWords(const Document& document);
 
 // The level of the foundation's bottom and the depth from the GL, beside the dimensions of the heights the view has (else at
 // `side`, `away` from it).
-void addFoundationDepth(const Document& document, draw::View& view, std::optional<double> side = std::nullopt, double away = 0.0);
+void addFoundationDepth(const Document& document, draw::View& view, std::optional<double> side = std::nullopt, double away = 0.0,
+                        const DeepFoundation* here = nullptr);  // lane drawsmall4: `here`: the drawing cuts it where it is dug down
 // Lane refcompare4. A 軸組図: the grid lines past the frame's ends (the building goes on there on another line) left off, so
 // that the whole length under it is the frame's.
 void keepFrameGrids(draw::View& view);
