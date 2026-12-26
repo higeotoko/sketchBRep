@@ -97,7 +97,10 @@ std::string frameInputPartName(const std::string& key) {
       {"module", "モジュール"},   {"storeys", "階数"},           {"first_floor", "1 階の範囲"},
       {"second_floor", "2 階の範囲"}, {"columns", "柱"},         {"interior_sills", "内部の土台"},
       {"openings", "開口"},       {"interior_studs", "内部の間柱"}, {"no_first_storey_columns", "梁に立つ柱"},
-      {"braces", "筋かい"},       {"secondary_axes", "柱を立てない通り芯"}};
+      {"braces", "筋かい"},       {"secondary_axes", "柱を立てない通り芯"},
+      {"panels", "面材の耐力壁"},  {"through_columns", "通し柱"},  {"upper_wall_beams", "2 階の壁の下の梁"},  // lane sameid1
+      {"floor_openings", "床の抜き"}, {"floor_zones", "床組の区域"}, {"low_floors", "下げた床"},
+      {"earth_floors", "土間"},    {"bath_floors", "浴室の床"}};
   const auto it = names.find(key);
   return it == names.end() ? key : it->second;
 }
