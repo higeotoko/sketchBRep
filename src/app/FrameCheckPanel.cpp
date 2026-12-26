@@ -1,7 +1,12 @@
 #include "FrameCheckPanel.h"
 #include "MeaningColors.h"
 
+#include <algorithm>
 #include <chrono>
+#include <map>
+#include <tuple>
+
+#include <Bnd_Box.hxx>
 
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <QCheckBox>
@@ -15,11 +20,13 @@
 #include <QVBoxLayout>
 #include <nlohmann/json.hpp>
 
+#include "CheckTable.h"  // lane uilayout1
 #include "MainWindow.h"
 #include "Viewport.h"
 #include "InputLinks.h"
 #include "sbr/ConstructionCheck.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/doc/SiteFit.h"  // gridPlace
 
 namespace sbr::app {
 namespace {
@@ -113,7 +120,7 @@ QString csv(QString s) {
 FrameCheckPanel::FrameCheckPanel(MainWindow* window)
     : PanelDock(tr("架構チェック"), window), window_(window) {
   setObjectName(QStringLiteral("frameCheckPanel"));
-  setAllowedAreas(Qt::NoDockWidgetArea);
+  setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);  // lane uilayout1: the 点検 tab (it floated over the house)
   auto* content = new QWidget(this);
   auto* layout = new QVBoxLayout(content);
   auto* notice = new QLabel(tr("意匠・概略の検討用。構造の安全・法令適合・施工可否は判定しません。\n接触は形"
@@ -123,27 +130,34 @@ FrameCheckPanel::FrameCheckPanel(MainWindow* window)
   layout->addWidget(notice);
   status_ = new QLabel(content);
   status_->setObjectName(QStringLiteral("frameCheckStatus"));
+  status_->setWordWrap(true);
   layout->addWidget(status_);
   issues_ = new QCheckBox(tr("不適合・未評価だけ表示"), content);
   issues_->setChecked(true);
   layout->addWidget(issues_);
-  table_ = new QTableWidget(content);
+  table_ = new CheckTable(content);
   table_->setObjectName(QStringLiteral("frameCheckResults"));
   table_->setColumnCount(5);
   table_->setHorizontalHeaderLabels({tr("判定"), tr("ルール"), tr("対象"), tr("理由"), tr("測定値・必要値")});
-  table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  table_->setSelectionBehavior(QAbstractItemView::SelectRows);
   table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
   table_->setColumnWidth(0, 100);  // the mark and 「満たさない」
   table_->setColumnWidth(1, 85);
   table_->setColumnWidth(2, 210);
   table_->setColumnWidth(3, 330);
   table_->horizontalHeader()->setStretchLastSection(true);
-  layout->addWidget(table_);
+  layout->addWidget(table_, 1);
+  auto* rest = new QLabel(content);
+  rest->setObjectName(QStringLiteral("frameCheckRow"));
+  layout->addWidget(rest);
+  table_->setNarrow(620, {0, 3}, rest);
   auto* refresh = new QPushButton(tr("再チェック"), content);
-  layout->addWidget(refresh);
   auto* exportButton = new QPushButton(tr("結果をCSVに保存..."), content);
-  layout->addWidget(exportButton);
+  // Lane uilayout1 (案 5): what it does at the right, the other thing at the left (they were as wide as the window, stacked).
+  auto* foot = new QHBoxLayout;
+  foot->addWidget(exportButton);
+  foot->addStretch(1);
+  foot->addWidget(refresh);
+  layout->addLayout(foot);
   connect(refresh, &QPushButton::clicked, this, &FrameCheckPanel::invalidate);
   connect(issues_, &QCheckBox::toggled, this, [this] { populate(); });
   connect(exportButton, &QPushButton::clicked, this, [this] {
@@ -157,17 +171,17 @@ FrameCheckPanel::FrameCheckPanel(MainWindow* window)
   // double-click also brings them into view.
   connect(table_, &QTableWidget::currentCellChanged, this, [this](int row, int) { highlightRow(row); });
   connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
-    const auto ids = table_->item(row, 0)->data(Qt::UserRole).toStringList();
     std::vector<doc::ObjectId> targets;
-    for (const auto& id : ids)
-      if (window_->modeler().document().find(id.toStdString())) targets.push_back(id.toStdString());
+    for (const int k : table_->rowsFor(row))
+      for (const auto& id : table_->item(k, 0)->data(Qt::UserRole).toStringList())
+        if (window_->modeler().document().find(id.toStdString())) targets.push_back(id.toStdString());
     if (targets.empty()) return;
     window_->setSelection(targets);
     window_->viewport().fitObjects(targets);
   });
+  connect(table_, &CheckTable::folded, this, [this] { highlightRow(table_->currentRow()); });
   setWidget(content);
-  setFloating(true);
-  resize(900, 500);
+  setFloatSize(QSize(900, 500));
   debounce_ = new QTimer(this);
   debounce_->setObjectName(QStringLiteral("frameCheckDebounce"));
   debounce_->setSingleShot(true);
@@ -177,10 +191,13 @@ FrameCheckPanel::FrameCheckPanel(MainWindow* window)
   connect(debounce_, &QTimer::timeout, this, &FrameCheckPanel::launch);
   connect(poll_, &QTimer::timeout, this, &FrameCheckPanel::collect);
   connect(this, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-    if (visible)
-      invalidate();
-    else {
+    // Lane uilayout1: behind another tab (「属性」, to mend what a row says) its marks stay in 3D and nothing is worked out
+    // again; closed, they go.
+    if (visible) {
+      if (dirty_) debounce_->start();
+    } else if (isHidden()) {
       if (cancel_) *cancel_ = true;
+      dirty_ = dirty_ || job_.valid();
       window_->viewport().setCheckHighlight({});  // lane nobori2
     }
   });
@@ -198,10 +215,10 @@ void FrameCheckPanel::invalidate() {
   window_->viewport().setCheckHighlight({});  // lane nobori2: the lit members may have changed
   status_->setText(tr("モデル変更後の結果は未評価です。更新を待っています…"));
   if (cancel_) *cancel_ = true;
-  if (isVisible()) debounce_->start();
+  if (inFront()) debounce_->start();
 }
 void FrameCheckPanel::launch() {
-  if (!isVisible() || !dirty_ || job_.valid()) return;
+  if (!inFront() || !dirty_ || job_.valid()) return;
   auto snapshot = std::make_shared<doc::Document>();
   const auto& document = window_->modeler().document();
   snapshot->settings() = document.settings();
@@ -224,7 +241,7 @@ void FrameCheckPanel::collect() {
   const auto result = job_.get();
   poll_->stop();
   if (jobEpoch_ != epoch_) {
-    if (isVisible()) debounce_->start();
+    if (inFront()) debounce_->start();
     return;
   }
   if (!result) {
@@ -253,9 +270,31 @@ void FrameCheckPanel::populate() {
   const auto guide =
       json::parse(construction::guideData("timber", patch == patches.end() ? "{}" : patch->second));
   table_->setUpdatesEnabled(false);
-  for (const auto& r : data.at("results")) {
+  // Lane uilayout1 (案 4): the rows of one rule, verdict and reason one after another, in the order they first come.
+  std::vector<const json*> rows;
+  QStringList reasons;
+  {
+    std::map<std::string, std::size_t> firstAt;
+    std::vector<std::tuple<std::size_t, std::string, const json*>> ordered;
+    for (const auto& r : data.at("results")) {
+      const std::string state = r.at("status");
+      if (issues_->isChecked() && state != "fail" && state != "not_evaluated") continue;
+      const std::string key = state + "|" + r.value("rule", std::string()) + "|" + r.value("message", std::string());
+      ordered.push_back({firstAt.emplace(key, firstAt.size()).first->second, key, &r});
+    }
+    std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return std::get<0>(a) < std::get<0>(b); });
+    for (const auto& [at, key, r] : ordered) rows.push_back(r), reasons << string(key);
+  }
+  const auto& model = window_->modeler().document();
+  const auto placeOf = [&](const doc::Object& object) {
+    const Bnd_Box box = model.worldBounds(object);
+    if (box.IsVoid()) return QString();
+    const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+    return string(doc::gridPlace(model, gp_Pnt((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, lo.Z())));
+  };
+  for (const json* rowOf : rows) {
+    const json& r = *rowOf;
     const std::string state = r.at("status");
-    if (issues_->isChecked() && state != "fail" && state != "not_evaluated") continue;
     QStringList ids, names;
     for (const auto& id : r.at("targets")) {
       ids << string(id);
@@ -263,8 +302,10 @@ void FrameCheckPanel::populate() {
       if (object && object->attributes.count("frame_key") && object->attributes.count("kind") &&
           guide.at("roles").at("entries").contains(object->attributes.at("kind"))) {
         const auto role = object->attributes.at("kind");
+        // Its place by the grid's names (its number is in the row's tooltip and the CSV).
+        const QString place = placeOf(*object);
         names << string(guide.at("roles").at("entries").at(role).at("name")) +
-                     QStringLiteral("（%1・%2）").arg(string(object->layer), string(object->id.substr(0, 8)));
+                     QStringLiteral("（%1・%2）").arg(string(object->layer), place.isEmpty() ? string(object->id.substr(0, 8)) : place);
       } else
         names << (object ? string(object->name) : string(id));
     }
@@ -290,11 +331,15 @@ void FrameCheckPanel::populate() {
     table_->item(row, 0)->setData(Qt::UserRole + 2,
                                   string(r.at("measured").is_object() ? r.at("measured").value("points", json::array()).dump() : "[]"));
   }
+  table_->setReasons(reasons);
   table_->setUpdatesEnabled(true);
 }
+// A line that stands for several places lights them all.
 void FrameCheckPanel::highlightRow(int row) {
   std::vector<std::pair<TopoDS_Shape, Quantity_Color>> shapes;
-  if (row >= 0 && row < table_->rowCount() && table_->item(row, 0)) {
+  const std::vector<int> stoodFor = table_->rowsFor(row);
+  for (const int row : stoodFor) {
+    if (row < 0 || row >= table_->rowCount() || !table_->item(row, 0)) continue;
     const auto state = table_->item(row, 0)->data(Qt::UserRole + 1).toString();
     const Quantity_Color tone = meaningShape(meaningOf(state.toStdString()));
     const auto& d = window_->modeler().document();

@@ -189,6 +189,7 @@ void MainWindow::showSpecInputsDialog() {
   error->hide();
   layout->addWidget(error);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("仕様を決める"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   bool changed = false;

@@ -215,6 +215,7 @@ std::optional<json> editSemiWall(QWidget* parent, const json& current) {
   error->setWordWrap(true);
   layout->addWidget(error);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(QObject::tr("この壁にする"));
   layout->addWidget(buttons);
   std::optional<json> out;
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -670,6 +671,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
     f->addRow(tr("終点X通り"), ex);
     f->addRow(tr("終点Y通り"), ey);
     auto* b = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &picker);
+    b->button(QDialogButtonBox::Ok)->setText(tr("この区間にする"));
     f->addRow(b);
     connect(b, &QDialogButtonBox::accepted, &picker, &QDialog::accept);
     connect(b, &QDialogButtonBox::rejected, &picker, &QDialog::reject);

@@ -30,6 +30,7 @@
 #include "MainWindow.h"
 #include "MeaningColors.h"
 #include "PanelDock.h"
+#include "RightColumn.h"
 #include "PileTool.h"
 #include "Viewport.h"
 #include "sbr/ConstructionFoundation.h"
@@ -135,17 +136,17 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
   doc::ObjectId want = chosen;
   if (want.empty() && selection_.size() == 1) want = planOf(modeler_.document(), selection_.front());
   if (want.empty() && !pileTool_->plan().empty()) want = pileTool_->plan();
-  if (auto* existing = findChild<QDockWidget*>(kDock)) {
+  if (auto* existing = findChild<PanelDock*>(kDock)) {
     if (auto* box = existing->findChild<QComboBox*>(QStringLiteral("foundationPilesPlan")); box && !want.empty()) {
       const int i = box->findData(QString::fromStdString(want));
       if (i >= 0) box->setCurrentIndex(i);
     }
-    existing->show();
-    existing->raise();
+    rightColumn_->open(existing);
     return;
   }
   auto* dock = new PanelDock(tr("杭（基礎ぐい）"), this);
   dock->setObjectName(kDock);
+  rightColumn_->add(dock, tr("杭"), 60, RightColumn::Role::Work);  // lane uilayout1
   dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetClosable);
   auto* panel = new QWidget(dock);
   auto* layout = new QVBoxLayout(panel);
@@ -286,9 +287,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
   panelScroll->setFrameShape(QFrame::NoFrame);
   panelScroll->setWidget(panel);
   dock->setWidget(panelScroll);
-  addDockWidget(Qt::RightDockWidgetArea, dock);
-  // Opened under the other panels on the right: given most of the height (the list and the tabs read at once).
-  resizeDocks({dock}, {std::max(560, height() * 3 / 5)}, Qt::Vertical);
+  rightColumn_->open(dock);
 
   // What the panel shows, read again from the model (after any change, an undo, the AI's).
   auto stored = std::make_shared<json>(json::array());  // inputs.piles.at as stored (each pile's own length kept)

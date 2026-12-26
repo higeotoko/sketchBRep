@@ -348,6 +348,7 @@ void PropertiesPanel::addHostedBearingWallRows(const doc::Modeler& modeler, cons
                                  .arg(text(w, "from"), text(w, "to"), kind,
                                       w.value("verified", false) ? QString() : tr("、壁量に数えていない")));
     label->setObjectName(QStringLiteral("hostedBearingWall"));
+    label->setProperty("kindName", kind);  // lane uilayout1: said at the fold too
     label->setWordWrap(true);
     form_->addRow(label);
     auto* remove = new QPushButton(tr("耐力壁 %1 を外す").arg(text(w, "id")));

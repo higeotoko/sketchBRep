@@ -336,6 +336,7 @@ void MainWindow::showSiteDrainageDialog() {
   message->setWordWrap(true);
   layout->addWidget(message);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("排水・擁壁を決める"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {

@@ -11,6 +11,7 @@ class QLabel;
 class QTableWidget;
 class QVBoxLayout;
 namespace sbr::app {
+class CheckTable;
 class MainWindow;
 class Viewport;
 // Lane visual1 (docs/lanes/visual1.md, docs/406 その 20): 表示 › 重ねて見せる. The colours of doc::overlayOf laid over
@@ -44,7 +45,7 @@ class OverlayPanel : public PanelDock {
   QVBoxLayout* legend_;
   QLabel* notes_;
   QLabel* status_;
-  QTableWidget* table_;
+  CheckTable* table_;
   doc::Overlay overlay_;
   long long sequence_ = -1;
 };

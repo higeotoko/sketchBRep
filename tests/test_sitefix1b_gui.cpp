@@ -171,8 +171,12 @@ class SiteFix1bGui : public QObject {
     QVERIFY2(why.contains(QStringLiteral("こんろがありません")), qPrintable(why));
     QVERIFY(!w.hasPendingProposal());
     QCOMPARE(w.modeler().history().revision(), revision);
-    // every other line of the list has no 「直す...」
-    p.checks->setCurrentItem(p.checks->topLevelItem(0));
+    // A line with nothing to repair has no 「直す...」. (Lane uilayout1: what is asked for is listed first, so one of the others.)
+    QTreeWidgetItem* settled = nullptr;
+    for (int i = 0; i < p.checks->topLevelItemCount() && !settled; ++i)
+      if (p.checks->topLevelItem(i)->text(1) != QStringLiteral("要確認")) settled = p.checks->topLevelItem(i);
+    QVERIFY(settled);
+    p.checks->setCurrentItem(settled);
     QVERIFY(!p.fix->isVisible());
   }
 };

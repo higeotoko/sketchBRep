@@ -29,6 +29,10 @@
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QApplication>
+#include <QPainter>
+#include <QStyledItemDelegate>
+#include <QToolButton>
 
 #include "InputLinks.h"
 #include <nlohmann/json.hpp>
@@ -76,6 +80,83 @@ const doc::OpeningRow* openingOf(const doc::Document& document, const std::vecto
 }
 }  // namespace
 
+// Lane uilayout1 (案 3): what a row asks for, from its state's word. Only words that say it is done count as done; one
+// not known here is 「未評価」, never 「済み」.
+PermitWorkflowPanel::Group PermitWorkflowPanel::groupOf(const Check& row) {
+  if (row.attention) return Group::Need;
+  static const std::set<QString> aside{translated("対象外"), translated("参考"), translated("参考値"), translated("参考（以上）"), translated("試算"),
+                                       translated("該当なし"), translated("該当部位なし"), translated("なし"), translated("計算値"), translated("照合(参考)")};
+  static const std::set<QString> done{translated("参考値内"), translated("参考値以上"), translated("参考値あり"), translated("確認材料あり"),
+                                      translated("照合資料あり"), translated("適合"), translated("足りる"), translated("満たす"), translated("あり"),
+                                      translated("不要（入力）"), translated("OK")};
+  if (aside.count(row.state)) return Group::Aside;
+  if (done.count(row.state) || row.state.endsWith(translated("済み"))) return Group::Done;
+  return Group::Open;
+}
+
+PermitWorkflowPanel::Tally PermitWorkflowPanel::tallyOf(const std::vector<Check>& rows) {
+  Tally t;
+  for (const Check& row : rows) ++t.n[static_cast<std::size_t>(groupOf(row))];
+  return t;
+}
+
+namespace {
+constexpr int kTallyRole = Qt::UserRole + 41;       // the mark's words (「! 残り 3」); the item's own text stays as it was
+constexpr int kTallyKindRole = Qt::UserRole + 42;   // 0 need, 1 not evaluated, 2 done
+constexpr int kTallyOldRole = Qt::UserRole + 43;    // read before the last change
+
+// A stage of the list: its name, a person's mark, and at the right what is left in it.
+class PhaseDelegate : public QStyledItemDelegate {
+ public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    QStyleOptionViewItem o = option;
+    initStyleOption(&o, index);
+    const QString whole = o.text;
+    o.text.clear();
+    const QStyle* style = o.widget ? o.widget->style() : QApplication::style();
+    style->drawControl(QStyle::CE_ItemViewItem, &o, painter, o.widget);
+    const int cut = whole.indexOf(QStringLiteral("　"));
+    const QString name = cut > 0 ? whole.left(cut) : whole;
+    QString person = cut > 0 ? whole.mid(cut + 1) : QString();
+    if (person == QStringLiteral("✓")) person = translated("確認済");
+    else if (!person.isEmpty()) person = translated("再確認");
+    QString left = index.data(kTallyRole).toString();
+    const bool selected = o.state & QStyle::State_Selected;
+    const QColor plain = o.palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
+    painter->save();
+    QRect rest = o.rect.adjusted(5, 0, -8, 0);
+    if (!left.isEmpty()) {
+      const int kind = index.data(kTallyKindRole).toInt();
+      QFont font = o.font;
+      font.setBold(kind == 0);
+      // Two columns side by side: the stage's name whole before the mark's word (「! 残り 3」 → 「! 3」; the tooltip says it).
+      if (QFontMetrics(font).horizontalAdvance(left) + 6 + o.fontMetrics.horizontalAdvance(name) > rest.width())
+        left = left.section(QLatin1Char(' '), 0, 0) + (left.contains(QLatin1Char(' ')) ? QLatin1Char(' ') + left.section(QLatin1Char(' '), -1) : QString());
+      painter->setFont(font);
+      QColor colour = selected ? plain : meaningText(kind == 0 ? Meaning::Attention : kind == 1 ? Meaning::Unrated : Meaning::Good);
+      if (index.data(kTallyOldRole).toBool()) colour.setAlpha(110);
+      painter->setPen(colour);
+      painter->drawText(rest, Qt::AlignRight | Qt::AlignVCenter, left);
+      rest.setRight(rest.right() - QFontMetrics(font).horizontalAdvance(left) - 6);
+    }
+    painter->setFont(o.font);
+    painter->setPen(plain);
+    if (!person.isEmpty()) {
+      painter->drawText(rest, Qt::AlignRight | Qt::AlignVCenter, person);
+      rest.setRight(rest.right() - o.fontMetrics.horizontalAdvance(person) - 6);
+    }
+    painter->drawText(rest, Qt::AlignLeft | Qt::AlignVCenter, o.fontMetrics.elidedText(name, Qt::ElideRight, rest.width()));
+    painter->restore();
+  }
+  QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    // As wide as its place in the grid (it was as wide as the words: the mark had no room).
+    const auto* list = qobject_cast<const QListView*>(option.widget);
+    return list && list->gridSize().isValid() ? list->gridSize() : QStyledItemDelegate::sizeHint(option, index);
+  }
+};
+}  // namespace
+
 PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<void(Action, const QString&)> open,
                                          QWidget* parent)
     : QWidget(parent), document_(document), phases_(new QListWidget(this)), next_(new QLabel(this)),
@@ -92,10 +173,14 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   for (int i = 0; i < names.size(); ++i)
     phases_->addItem(QStringLiteral("%1  %2").arg(i + 1).arg(names[i]));
   phases_->setObjectName(QStringLiteral("permitWorkflowPhases"));
-  phases_->setMinimumWidth(165);
-  phases_->setMaximumWidth(195);
+  // Lane uilayout1 (案 1・3): over the stage's rows, in two columns: the panel fits a column of 360 (it was beside them, 560).
   phases_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  phases_->setWordWrap(true);
+  phases_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  phases_->setFlow(QListView::LeftToRight);
+  phases_->setWrapping(true);
+  phases_->setResizeMode(QListView::Adjust);
+  phases_->setUniformItemSizes(true);
+  phases_->setItemDelegate(new PhaseDelegate(phases_));
   phases_->setAccessibleName(translated("申請図の工程"));
 
   QFont emphasis = font();
@@ -140,6 +225,20 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   });
   right->addWidget(goNext_, 0, Qt::AlignLeft);
   right->addWidget(checks_, 100);
+  // Lane uilayout1 (案 3): what is done, and what is not asked of this house, folded under its number.
+  const auto fold = [this, right](const char* name, Group group) {
+    auto* head = new QToolButton(this);
+    head->setObjectName(QLatin1String(name));
+    head->setAutoRaise(true);
+    head->setCheckable(true);
+    head->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    right->addWidget(head, 0, Qt::AlignLeft);
+    connect(head, &QToolButton::toggled, this, [this, group](bool on) { showGroup(group, on); });
+    connect(head, &QToolButton::clicked, this, [this, group](bool on) { (group == Group::Done ? doneWanted_ : asideWanted_) = on; });
+    return head;
+  };
+  done_ = fold("permitWorkflowDone", Group::Done);
+  aside_ = fold("permitWorkflowAside", Group::Aside);
   right->addWidget(details_);
   auto* buttons = new QHBoxLayout;
   buttons->addWidget(edit_);
@@ -155,12 +254,21 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   gate->setWordWrap(true);
   right->addWidget(gate);
   auto* layout = new QGridLayout(this);
+  layout->setContentsMargins(6, 6, 6, 6);
   layout->addWidget(phases_, 0, 0);
-  layout->addLayout(right, 0, 1);
-  layout->setColumnStretch(1, 1);
+  layout->addLayout(right, 1, 0);
+  layout->setRowStretch(1, 1);
 
   connect(phases_, &QListWidget::currentRowChanged, this, [this] { stageChosen(); });
-  connect(checks_, &QTreeWidget::currentItemChanged, this, [this] { showSelectedCheck(); });
+  connect(checks_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
+    // A row folded away, chosen by its name (the AI, 「この項目へ」): its group opens.
+    if (const int at = checks_->indexOfTopLevelItem(item); at >= 0 && item->isHidden())
+      (groupOf(rows_[static_cast<std::size_t>(at)]) == Group::Done ? done_ : aside_)->setChecked(true);
+    showSelectedCheck();
+  });
+  countTimer_ = new QTimer(this);
+  countTimer_->setSingleShot(true);
+  connect(countTimer_, &QTimer::timeout, this, &PermitWorkflowPanel::countStages);
   connect(edit_, &QPushButton::clicked, this, [this, open] {
     const int index = checks_->indexOfTopLevelItem(checks_->currentItem());
     if (index < 0 || rows_[index].action == Action::None) return;
@@ -192,14 +300,89 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
     if (job_.valid() && job_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) jobDone();
   });
   document_.addListener([panel = QPointer<PermitWorkflowPanel>(this)] {
-    if (panel && panel->isVisible() && !panel->refreshTimer_->isActive()) panel->refreshTimer_->start(0);
+    if (panel) panel->markCountsOld();
+    if (panel && panel->inSight() && !panel->refreshTimer_->isActive()) panel->refreshTimer_->start(0);
   });
   phases_->setCurrentRow(0);
+}
+
+PermitWorkflowPanel::~PermitWorkflowPanel() {
+}
+
+void PermitWorkflowPanel::markCountsOld() {
+  if (countsOld_ || tallies_.empty()) return;
+  countsOld_ = true;
+  for (int i = 0; i < phases_->count(); ++i) phases_->item(i)->setData(kTallyOldRole, true);
+}
+
+void PermitWorkflowPanel::setTally(int phase, const Tally& tally) {
+  auto* item = phases_->item(phase);
+  if (!item) return;
+  const QSignalBlocker block(phases_);
+  const int need = tally.n[0], open = tally.n[1], done = tally.n[2], aside = tally.n[3];
+  tallies_[phase] = tally;
+  item->setData(kTallyRole, need > 0   ? translated("! 残り %1").arg(need)
+                            : open > 0 ? translated("? 未評価 %1").arg(open)
+                                       : QStringLiteral("✓"));
+  item->setData(kTallyKindRole, need > 0 ? 0 : open > 0 ? 1 : 2);
+  item->setData(kTallyOldRole, false);
+  item->setToolTip(translated("確かめる・入れる項目 %1、未評価 %2、済み %3、対象外・参考 %4\n「✓」は残りの項目が無いという意味で、審査の合格ではありません").arg(need).arg(open).arg(done).arg(aside));
+}
+
+// Lane uilayout1 (案 3): what is left in each of the twelve stages, read on another thread from a copy of the document
+// once the model has rested for a while, and only with the panel in front; never while the stage shown is being read. The rows
+// are kept with the document, so a stage opened next is there at once.
+void PermitWorkflowPanel::countStages() {
+  if (!inSight() || (countSequence_ == document_.sequence() && !countsOld_)) return;
+  if (job_.valid() || refreshTimer_->isActive()) {
+    countTimer_->start(500);
+    return;
+  }
+  // A stage at a time: its mark comes as soon as it is read, and an edit waits for one stage at most.
+  if (count_.valid()) {
+    if (count_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+      countTimer_->start(60);
+      return;
+    }
+    const auto one = count_.get();
+    if (countRead_ == document_.sequence()) {
+      const auto kept = document_.kept<std::shared_ptr<const Made>>("permit_workflow_panel:" + std::to_string(countPhase_), [one] { return one; }, countPhase_ == 11);
+      setTally(countPhase_, tallyOf(kept->rows));
+      readAt_[countPhase_] = countRead_;  // opened next: there at once (stageChosen)
+      if (++countPhase_ >= phases_->count()) {
+        countSequence_ = countRead_;
+        countsOld_ = false;
+        countDocument_.reset();
+        return;
+      }
+    }
+  }
+  if (!countDocument_ || countRead_ != document_.sequence()) {
+    countRead_ = document_.sequence();
+    countPhase_ = 0;
+    countDocument_ = std::make_shared<const doc::Document>(document_);
+  }
+  count_ = std::async(std::launch::async, [snapshot = countDocument_, phase = countPhase_] { return read(*snapshot, phase); });
+  countTimer_->start(60);
+}
+
+// The rows of a group shown or folded, and its head's words.
+void PermitWorkflowPanel::showGroup(Group group, bool on) {
+  for (int i = 0; i < checks_->topLevelItemCount(); ++i)
+    if (groupOf(rows_[static_cast<std::size_t>(i)]) == group) checks_->topLevelItem(i)->setHidden(!on);
+  (group == Group::Done ? done_ : aside_)->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
+  fitColumns();
 }
 
 void PermitWorkflowPanel::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
   refresh();
+}
+
+void PermitWorkflowPanel::broughtToFront() {
+  if (!counted()) countTimer_->start(countAfterMs_);
+  if ((readSequence_ == document_.sequence() && !stale_) || job_.valid() || refreshTimer_->isActive()) return;
+  refreshTimer_->start(0);  // once it is laid out in front
 }
 
 void PermitWorkflowPanel::Reading::readSiteChecks() {
@@ -1139,8 +1322,17 @@ void PermitWorkflowPanel::fitColumns() {
   checks_->header()->resizeSection(1, std::min(state, checks_->viewport()->width() * 45 / 100));
 }
 
+// The stages in two columns, down to 260 wide; one below that. As high as its rows: nothing to scroll in it.
+void PermitWorkflowPanel::fitPhases() {
+  const int inner = width() - layout()->contentsMargins().left() - layout()->contentsMargins().right() - 2 * phases_->frameWidth();
+  const int columns = inner >= 260 ? 2 : 1, rowHeight = phases_->fontMetrics().height() + 8;
+  phases_->setGridSize(QSize(std::max(60, (inner - 4) / columns), rowHeight));
+  phases_->setFixedHeight((phases_->count() + columns - 1) / columns * rowHeight + 2 * phases_->frameWidth());
+}
+
 void PermitWorkflowPanel::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
+  fitPhases();
   fitColumns();
 }
 
@@ -1163,17 +1355,27 @@ void PermitWorkflowPanel::refresh() {
       },
       phase == 11);  // stage 12 shows the marks of stages 1-11 (人の確認)
   rows_ = made->rows;
+  // Lane uilayout1 (案 3): what is asked for first, then what is not evaluated, done, not asked; in each as it was.
+  std::stable_sort(rows_.begin(), rows_.end(), [](const Check& a, const Check& b) { return groupOf(a) < groupOf(b); });
+  setTally(phase, tallyOf(rows_));
   canPreview_ = made->canPreview;
   stale_ = false;
   confirm_->setEnabled(true);
   openedMeanwhile_ = false;
   readAt_[phase] = document_.sequence();
+  readSequence_ = document_.sequence();
   checks_->setEnabled(true);
   edit_->setEnabled(true);
   fix_->setEnabled(true);
   if (!selectedRoom.isEmpty()) {
-    const auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom; });
+    // (lane uilayout1: the very row first; several rows may be of one room)
+    auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom && row.item == selectedItem; });
+    if (found == rows_.end()) found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom; });
     selected = found != rows_.end() ? static_cast<int>(std::distance(rows_.begin(), found)) : -1;
+  } else if (selected >= 0) {  // lane uilayout1: a row done moves down: the same row by its name
+    const auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.item == selectedItem; });
+    if (found != rows_.end()) selected = static_cast<int>(std::distance(rows_.begin(), found));
+    else if (selected >= static_cast<int>(rows_.size())) selected = -1;
   }
 
   const QSignalBlocker block(checks_);
@@ -1190,6 +1392,21 @@ void PermitWorkflowPanel::refresh() {
       item->setFont(1, weight);
     }
   }
+  {
+    const Tally tally = tallyOf(rows_);
+    const int done = tally.n[2], aside = tally.n[3];
+    // With nothing else in the stage, the rows done are what there is to see.
+    const QSignalBlocker blockDone(done_), blockAside(aside_);
+    const bool alone = tally.n[0] + tally.n[1] == 0;
+    done_->setChecked(doneWanted_ || (alone && done > 0));
+    aside_->setChecked(asideWanted_ || (alone && done == 0));
+    done_->setText(translated("済んだ項目　✓ %1").arg(done));
+    aside_->setText(translated("対象外・参考　%1").arg(aside));
+    done_->setVisible(done > 0);
+    aside_->setVisible(aside > 0);
+    showGroup(Group::Done, done_->isChecked());
+    showGroup(Group::Aside, aside_->isChecked());
+  }
   fitColumns();
   const auto next = std::find_if(rows_.begin(), rows_.end(), [](const Check& row) { return row.attention; });
   int defaultRow = 0;
@@ -1204,6 +1421,8 @@ void PermitWorkflowPanel::refresh() {
       rows_[static_cast<std::size_t>(selected)].item == selectedItem)
     selected = defaultRow;  // lane persona1b (F-05)
   checks_->setCurrentItem(checks_->topLevelItem(selected >= 0 ? selected : defaultRow));
+  if (auto* current = checks_->currentItem(); current && current->isHidden())  // the row being read was done just now
+    (groupOf(rows_[static_cast<std::size_t>(checks_->indexOfTopLevelItem(current))]) == Group::Done ? done_ : aside_)->setChecked(true);
   preview_->setVisible(phase == 0);
   preview_->setEnabled(canPreview_);
   showConfirmations(phase);
@@ -1211,6 +1430,7 @@ void PermitWorkflowPanel::refresh() {
   // What reading it again costs (lane perfviewport): kept with the rows, so a panel opened afresh on rows read before
   // (another panel, the AI) knows it too.
   readCost_[phase] = made->readMs;
+  if (countSequence_ != document_.sequence() || countsOld_) countTimer_->start(count_.valid() ? 60 : countAfterMs_);
 }
 
 // docs/212: the person's marks. The list shows ✓ / 要再確認 after a stage; the current stage's mark
@@ -1249,7 +1469,7 @@ std::shared_ptr<const PermitWorkflowPanel::Marks> PermitWorkflowPanel::marks() {
 // it on the spot, as before: the rows are there when it shows (kept with the document, permitspeed).
 void PermitWorkflowPanel::modelChanged() {
   const int phase = phases_->currentRow();
-  if (phase < 0 || !isVisible()) return;
+  if (phase < 0 || !inSight()) return;
   if (markGiven_ && !job_.valid()) {
     markGiven_ = false;
     refresh();
@@ -1352,7 +1572,8 @@ void PermitWorkflowPanel::jobDone() {
   const int phase = phases_->currentRow();
   if (phase < 0 || !isVisible()) return;
   if (jobAgain_ || document_.sequence() != jobSequence_ || (openedMeanwhile_ && phase != jobPhase_)) {
-    startJob(phase);  // changed again (or another stage chosen) meanwhile: read the latest
+    // Changed again (or another stage chosen) meanwhile: read the latest; behind another tab only a stage just chosen.
+    if (inSight() || openedMeanwhile_) startJob(phase);
     return;
   }
   if (phase == jobPhase_ || stale_) refresh();  // another stage chosen meanwhile was read on the spot

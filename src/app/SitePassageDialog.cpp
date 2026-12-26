@@ -135,6 +135,7 @@ void MainWindow::showSitePassageDialog() {
   message->setWordWrap(true);
   layout->addWidget(message);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("通路を決める"));
   layout->addWidget(buttons);
 
   connect(candidate, &QPushButton::clicked, &dialog, [&] {

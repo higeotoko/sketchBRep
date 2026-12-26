@@ -4,6 +4,7 @@
 #include "MeaningColors.h"
 
 #include "FlowRow.h"  // lane uxwalk1
+#include "FoldSection.h"  // lane uilayout1
 #include "InputLinks.h"
 #include "ListNames.h"  // lane guifix4
 #include "Messages.h"
@@ -295,6 +296,22 @@ void addRoofBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const doc::Obj
 
 }  // namespace
 
+namespace {
+// Lane uilayout1: the sections one under another, never pressed together: as high as their wrapped rows are at this width
+// (the scroll area asks before the rows of the sections within have their heights).
+class FormHost : public QWidget {
+ protected:
+  bool event(QEvent* e) override {
+    const bool done = QWidget::event(e);
+    if ((e->type() == QEvent::LayoutRequest || e->type() == QEvent::Resize) && layout()) {
+      const int needed = layout()->hasHeightForWidth() ? layout()->totalHeightForWidth(width()) : layout()->totalMinimumSize().height();
+      if (needed != minimumHeight()) setMinimumHeight(needed);
+    }
+    return done;
+  }
+};
+}  // namespace
+
 PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(4, 4, 4, 4);
@@ -343,11 +360,10 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   attributesHeading_->setTextFormat(Qt::RichText);
   attributesHeading_->setWordWrap(true);
   attributesLayout->addWidget(attributesHeading_);
-  formHost_ = new QWidget;
-  form_ = new QFormLayout(formHost_);
-  form_->setContentsMargins(0, 0, 0, 0);
-  form_->setRowWrapPolicy(QFormLayout::WrapLongRows);  // lane guidefix1 (不具合 20)
-  form_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+  formHost_ = new FormHost;
+  auto* parts = new QVBoxLayout(formHost_);  // lane uilayout1: the sections (startSections)
+  parts->setContentsMargins(0, 0, 0, 0);
+  parts->setSpacing(6);
   auto* scroll = new QScrollArea;
   scroll->setObjectName(QStringLiteral("attributesScroll"));
   scroll->setWidgetResizable(true);
@@ -465,7 +481,10 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
   const bool picked = focusOpening > 0 && (focusOpening != focusOpening_ || selection != focusSelection_);
   focusOpening_ = focusOpening;
   focusSelection_ = selection;
+  startSections(modeler, selection);
   rebuildForm(modeler, selection, elementSummary);
+  endSections();
+  pickedWords_ = wordsOf(modeler, selection, elementSummary);
   fitFormToWidth();
   if (picked) {
     // The rows are laid out later (from a short form, the bar has no way to go yet): when its range grows too.
@@ -535,13 +554,96 @@ void PropertiesPanel::fitFormToWidth() {
     for (QWidget* field : fields) flow->addWidget(field);
   }
   for (QLabel* label : formHost_->findChildren<QLabel*>())
-    if (!label->wordWrap() && label->pixmap(Qt::ReturnByValue).isNull() && label->sizeHint().width() > 160) label->setWordWrap(true);
+    if (!label->wordWrap() && !dynamic_cast<ElidedLabel*>(label) && label->pixmap(Qt::ReturnByValue).isNull() && label->sizeHint().width() > 160)
+      label->setWordWrap(true);
+}
+
+// Lane uilayout1 (docs/lanes/uilayout1.md, 案 2): the rows in sections, what was pressed first. A window: its size, then the
+// wall it is in. A wall: its kind and sizes, its openings. What is seldom wanted (耐力壁・架構・断熱...) is folded to one line
+// with its value of now. The rows are made in the order they always were; each goes into its section.
+void PropertiesPanel::startSections(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection) {
+  qDeleteAll(formHost_->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly));
+  while (QLayoutItem* item = formHost_->layout()->takeAt(0)) delete item;
+  sections_.clear();
+  folds_.clear();
+  struct Wanted {
+    const char* key;
+    QString title;  // empty: not folded
+  };
+  std::vector<Wanted> wanted;
+  const doc::Object* one = selection.size() == 1 ? modeler.document().find(selection.front()) : nullptr;
+  if (one) {
+    const auto it = one->attributes.find("kind");
+    const std::string kind = it == one->attributes.end() ? std::string() : it->second;
+    const bool part = kind == "roof" || static_cast<bool>(modeler.memberInfo(one->id));
+    const QString bearing = tr("耐力壁"), frame = tr("架構（柱・梁）"), ends = tr("角・付属・図面"), place = tr("高さ・通り芯"),
+                  insulation = tr("断熱・外皮"), base = part && !one->locked ? tr("名前・ロック・素材") : QString();
+    if (focusOpening_ > 0) wanted = {{"opening", {}}, {"stale", {}}, {"main", tr("この壁の種類と大きさ")}, {"joints", {}}};
+    else wanted = {{"stale", {}}, {"main", {}}, {"joints", {}}, {"opening", {}}};
+    for (const Wanted& w : std::vector<Wanted>{{"place", place}, {"ends", ends}, {"bearing", bearing}, {"frame", frame}, {"insulation", insulation},
+                                               {"base", base}, {"details", {}}})
+      wanted.push_back(w);
+  } else {
+    wanted = {{"main", {}}, {"joints", {}}, {"stale", {}}, {"bearing", {}}, {"frame", {}}};
+  }
+  auto* parts = qobject_cast<QVBoxLayout*>(formHost_->layout());
+  for (const Wanted& w : wanted) {
+    QFormLayout* rows = nullptr;
+    if (w.title.isEmpty()) {
+      auto* host = new QWidget(formHost_);
+      rows = new QFormLayout(host);
+      rows->setContentsMargins(0, 0, 0, 0);
+      parts->addWidget(host);
+    } else {
+      auto* fold = new FoldSection(QLatin1String(w.key), w.title, formHost_);
+      rows = fold->rows();
+      folds_[w.key] = fold;
+      parts->addWidget(fold);
+    }
+    rows->setRowWrapPolicy(QFormLayout::WrapLongRows);  // lane guidefix1 (不具合 20)
+    rows->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    sections_[w.key] = rows;
+  }
+  parts->addStretch(1);
+  form_ = sections_.at("main");
+}
+
+QFormLayout* PropertiesPanel::inSection(const char* key) { return form_ = sections_.at(key); }
+
+void PropertiesPanel::foldValue(const char* key, const QString& text) {
+  if (const auto it = folds_.find(key); it != folds_.end() && !text.isEmpty()) {
+    const QString before = it->second->value();
+    it->second->setValue(before.isEmpty() ? text : before + tr("・") + text);
+  }
+}
+
+void PropertiesPanel::endSections() {
+  for (const auto& [key, rows] : sections_) {
+    if (rows->rowCount() > 0) continue;
+    if (const auto it = folds_.find(key); it != folds_.end()) it->second->hide();
+    else rows->parentWidget()->hide();
+  }
+}
+
+// What is picked, in a few words: its name and sizes (the line at the foot of the lists worked through).
+QString PropertiesPanel::wordsOf(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection, const QString& elementSummary) const {
+  if (selection.empty()) return {};
+  if (selection.size() > 1) return tr("%1 個").arg(selection.size());
+  const doc::Object* o = modeler.document().find(selection.front());
+  if (!o) return {};
+  if (focusOpening_ > 0 && !elementSummary.isEmpty()) return elementSummary;
+  QStringList sizes;
+  if (const auto info = modeler.memberInfo(o->id))
+    for (const auto& field : info->fields)
+      if (field.unit == "mm" && (field.key == "width" || field.key == "depth" || field.key == "length" || field.key == "height" || field.key == "thickness"))
+        sizes << QString::number(field.value, 'f', 0);
+  const QString name = listName(modeler.document(), *o);
+  return sizes.isEmpty() ? name : tr("%1（%2）").arg(name, sizes.join(QStringLiteral(" × ")));
 }
 
 void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                                   const std::vector<doc::ObjectId>& selection,
                                   const QString& elementSummary) {
-  while (form_->rowCount() > 0) form_->removeRow(0);
   // Lane persona1b (U-12): the heading names what is selected (「室「LDK」」), which was 40 rows down at 「名前」.
   if (attributesHeading_) {
     const doc::Object* one = selection.size() == 1 ? modeler.document().find(selection.front()) : nullptr;
@@ -773,6 +875,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     auto* title = new QLabel(tr("<b>架構</b>"));
     title->setObjectName(QStringLiteral("partTitle"));
     form_->addRow(title);
+    foldValue("frame", framed ? tr("作ってある") : tr("まだ"));
     auto* make = new QPushButton(framed ? tr("壁から架構を作り直す") : tr("壁から架構を作る"));
     make->setObjectName(QStringLiteral("wallFrameApply"));
     make->setToolTip(tr("描いた壁の線・角・T 字・十字・開口から、柱・間柱・土台・横架材・まぐさ・窓台・受けを作ります"
@@ -845,14 +948,18 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       }
     }
     addRoomsFinishRows(modeler, selection);  // lane guidefix1 (不具合 12)
+    inSection("joints");
     floorPostRow();
     addRoofFrameStaleRow(modeler, selection);  // lane roofux1fix
     addRoofMemberRows(modeler, selection);  // lane roofmat1
     addFrameMemberRows(modeler, selection);  // lane gui2 (docs/453 §2.3): first - what asks to be looked at, 耐力壁を外す
     addColumnJointRows(modeler, selection);  // lane fix3: the columns' 柱頭・柱脚 金物
     jointRow();
+    inSection("stale");
     addWallsStaleRow(modeler, selection);  // lane gui2 (docs/453 §2.3): walls changed since the frame was made
+    inSection("bearing");
     bearingWallRow();
+    inSection("frame");
     wallFrameRow();
     return;
   }
@@ -860,16 +967,29 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   const doc::Object* o = document.find(selection.front());
   if (!o) return;
   const doc::ObjectId id = o->id;
+  inSection("joints");
   floorPostRow();  // docs/lanes/permit-gaps.md: a steel floor post: its product first
+  inSection("stale");
   addRoofFrameStaleRow(modeler, selection);  // lane roofux1fix: the roof changed since the frame under it was made
   addRoofMemberRows(modeler, selection);  // lane roofmat1: 野地板・鼻隠し・けらばの腕木: their 材料 first
   addFrameMemberRows(modeler, selection);  // lane gui2: a frame's member: its notes, 耐力壁を外す, the frame's staleness
+  inSection("joints");
   addColumnJointRows(modeler, selection);  // lane fix3: a frame column: the 金物 put at its 柱頭・柱脚
   jointRow();      // lane frame238 (B): a member's joint / a brace's cross reinforcement
+  inSection("stale");
   addWallsStaleRow(modeler, selection);          // lane gui2: walls changed since the frame was made (first)
+  inSection("bearing");
   addHostedBearingWallRows(modeler, selection);  // lane gui2: a wall: its bearing walls, 外す
   bearingWallRow();  // lane bearingwall (M-5): a wall: 耐力壁を入れる
+  {
+    QStringList put;
+    for (const QLabel* l : sections_.at("bearing")->parentWidget()->findChildren<QLabel*>(QStringLiteral("hostedBearingWall")))
+      put << l->property("kindName").toString();
+    foldValue("bearing", put.isEmpty() ? tr("なし") : put.join(tr("・")));
+  }
+  inSection("frame");
   wallFrameRow();    // lane wallframe (M-6): a wall: 架構を作る
+  inSection("main");
 
   // ===== A roof (docs/90 G-08): kind, storey, reference, sizes - the same order as other parts.
   if (const auto kind = o->attributes.find("kind"); kind != o->attributes.end() && kind->second == "roof") {
@@ -1699,7 +1819,9 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     connect(release, &QPushButton::clicked, this, [this, id] { emit roofWallsRequested(id, false); });
     box->addWidget(state, 1);
     box->addWidget(release);
-    form_->addRow(tr("上端"), line);
+    inSection("place")->addRow(tr("上端"), line);
+    inSection("main");
+    foldValue("place", state->text());
   }
 
   // A6-6 (docs/lanes/kanabakari.md): in the drawing set, the 矩計図 across this outer wall / the 展開図 of this room.
@@ -1724,7 +1846,9 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                              : tr("図面一式に、この室の展開図（室の中から四方の壁 a・b・c・d を見た図）を 1 枚入れます。"
                                   "この階の平面図に展開記号が付きます（ファイル › 図面一式... の「描き方 › 矩計図・展開図の設定」でまとめて選べます）"));
       connect(drawn, &QCheckBox::clicked, this, [this, id](bool on) { emit detailDrawingEdited(id, on); });
-      form_->addRow(tr("図面一式"), drawn);
+      inSection(wall ? "ends" : "main")->addRow(tr("図面一式"), drawn);
+      inSection("main");
+      if (wall && drawn->isChecked()) foldValue("ends", tr("矩計図を描く"));
     }
   }
 
@@ -2398,7 +2522,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     mitre->setToolTip(tr("相手の壁にも印がある角は対角線の留めに、仕様のある壁どうしの T 字は間仕切りのボードが回り込む形になります。"
                          "外すと突き付けに戻ります（壁ツールで描いた壁は初めから入っています）"));
     connect(mitre, &QCheckBox::toggled, this, [this, id](bool on) { emit wallMitreEdited(id, on); });
-    form_->addRow(tr("角"), mitre);
+    inSection("ends")->addRow(tr("角"), mitre);
+    foldValue("ends", mitre->isChecked() ? tr("角は留め") : tr("角は突き付け"));
     // docs/163: a balcony on this wall.
     auto* balcony = new QPushButton(tr("バルコニーを付ける"));
     balcony->setObjectName(QStringLiteral("wallAddBalcony"));
@@ -2406,6 +2531,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     balcony->setEnabled(!o->locked);
     connect(balcony, &QPushButton::clicked, this, [this, id] { emit balconyRequested(id); });
     form_->addRow(tr("付属"), balcony);
+    inSection("main");
   }
   if (partKind == "slab") addTypeRow(this, form_, modeler, *o, tr("厚さ（上の面はそのまま）"));
 
@@ -2415,6 +2541,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       o && o->attributes.count("kind") && (o->attributes.at("kind") == "wall" || o->attributes.at("kind") == "slab") &&
       !modeler.levels().empty()) {
     const bool wall = o->attributes.at("kind") == "wall";
+    inSection("place");
     auto row = [&](bool top, const QString& label, const QString& tip) {
       auto* level = new QComboBox;
       level->setObjectName(top ? QStringLiteral("levelTop") : QStringLiteral("levelBase"));
@@ -2437,6 +2564,10 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         emit levelAttachmentEdited(id, top, level->currentData().toString());
       });
       form_->addRow(label, level);
+      QString now = tr("なし");
+      for (const doc::FloorLevel& l : modeler.levels())
+        if (l.id == level->currentData().toString().toStdString()) now = QString::fromStdString(l.name);
+      foldValue("place", !wall ? tr("上面 %1").arg(now) : top ? tr("上端 %1").arg(now) : tr("下端 %1").arg(now));
     };
     if (wall) {
       row(false, tr("下端のレベル"),
@@ -2486,7 +2617,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     label->setToolTip(partKind == "member"
                           ? tr("通り芯に付けた部材は、通り芯を動かすと付いてきます")
                           : tr("描いた時の基準。左右は、描いた向きに進んで見た時。外側の入れ替えは建築ツールバーの「外⇄内」"));
-    form_->addRow(tr("基準"), label);
+    inSection("place")->addRow(tr("基準"), label);
+    if (partKind == "member") foldValue("place", reference);
     // Lane gui3 (docs/90 §3 B-02): a column / beam drawn by itself or a drawn wall is put on the grid (or let go of it)
     // where its 基準 is shown, not only from the level menu: pin_to_grid / unpin_from_grid on this one.
     if (ownMember || partKind == "wall") {
@@ -2537,6 +2669,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       }
     }
     // 寸法: the part's own sizes, in its own words (a wall: 長さ・厚さ・高さ).
+    inSection("main");
     if (const auto info = modeler.memberInfo(id)) {
       for (const auto& field : info->fields) {
         if (field.unit != "mm") continue;  // a member's roll is turned with the rotate tool
@@ -2571,6 +2704,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                               spin->value());
         });
         form_->addRow(name, spin);
+        if (field.key != "top") foldValue("main", tr("%1 %2").arg(name).arg(field.value, 0, 'f', 0));
         if (wallLength && field.editable) {
           // Which end moves when the length is typed: named by the side of the wall it is on
           // (the model's axes, as the red / green axis lines show them).
@@ -2608,8 +2742,9 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     const auto k = o->attributes.find("kind");
     return k != o->attributes.end() && k->second == "room";
   }();
-  form_->addRow(roomMarker ? tr("名前（一覧・AI）") : tr("名前"), name);
-  if (!elementSummary.isEmpty()) form_->addRow(tr("選択"), new QLabel(elementSummary));
+  if (!elementSummary.isEmpty() && focusOpening_ == 0) form_->addRow(tr("選択"), new QLabel(elementSummary));
+  inSection("base")->addRow(roomMarker ? tr("名前（一覧・AI）") : tr("名前"), name);
+  foldValue("base", name->text());
   // docs/215: the insulation of a wall, slab or roof (docs/210), shown and given in its dialog.
   if (const auto kind = o->attributes.find("kind");
       kind != o->attributes.end() &&
@@ -2637,7 +2772,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     connect(button, &QPushButton::clicked, this, [this] { emit insulationRequested(); });
     h->addWidget(label, 1);
     h->addWidget(button);
-    form_->addRow(tr("断熱"), row);
+    inSection("insulation")->addRow(tr("断熱"), row);
+    foldValue("insulation", text);
     // docs/lanes/energy1.md (A3-2 段1): what the envelope's input table needs and the shape does not give: the space on
     // the other side (隣接空間) and the 工法・断熱の位置. First: the guess the table uses when nothing is chosen.
     const doc::EnvelopeObjectInput in = doc::envelopeObjectInput(modeler.document(), id);
@@ -2677,6 +2813,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     showMeaning(hint, Meaning::Attention);
     form_->addRow(hint);
   }
+  inSection("base");
   // Lock: shown first for images (calibrate, then lock to trace over).
   {
     auto* lock = new QCheckBox(tr("動かない・消えない"));  // short: the long one made the panel scroll sideways (uxreview1)
@@ -2732,7 +2869,9 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     menu->addAction(tr("新しいマテリアル..."), this, [this] { emit materialEditRequested({}); });
     button->setMenu(menu);
     form_->addRow(tr("マテリアル"), button);
+    foldValue("base", tr("素材 %1").arg(text));
   }
+  inSection("main");
   const bool device = o->attributes.count("kind") && o->attributes.at("kind") == "device";
   if (device && doc::isLightDeviceKind(o->attributes.count("device") ? o->attributes.at("device") : std::string())) {
     // Lane light1 (docs/lanes/light1.md): its height above the floor, how many, its make and the switches' letter.
@@ -3324,6 +3463,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                                  .arg(count)));
     // What a dimension edit reaches: every placement, or only this one.
     auto* scope = new QComboBox;
+    scope->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);  // lane uilayout1: within the column
+    scope->setMinimumContentsLength(8);
     scope->addItem(tr("すべての配置（%1 個）に反映").arg(count));
     scope->addItem(tr("この配置だけ変更"));
     scope->setCurrentIndex(placementOnly_ ? 1 : 0);
@@ -3397,6 +3538,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     const doc::OpeningSchedule schedule = doc::openingSchedule(modeler.document());
     for (const doc::OpeningRow& r : schedule.rows)
       if (r.host == id) marks[r.openingId] = &r;
+    inSection("opening");
+    QLabel* hint = nullptr;  // under the opening's rows
     if (const std::size_t focusOpening = focusOpening_; focusOpening > 0) {
       // One opening picked by a face of its hole: it alone (docs/110), by its mark too (lane guifix4).
       std::string focusMark;
@@ -3405,9 +3548,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       auto* heading = new QLabel(tr("<b>%1 を選んでいます</b>").arg(openingLabel(focusOpening, focusMark)));
       heading->setObjectName(QStringLiteral("openingFocus"));
       form_->addRow(heading);
-      auto* hint = new QLabel(tr("Delete でふさぐ。移動ツールで穴をつかむと動かせます（Ctrl でコピー）。壁全体はトリプルクリックで選べます"));
+      hint = new QLabel(tr("Delete でふさぐ。移動ツールで穴をつかむと動かせます（Ctrl でコピー）。壁全体はトリプルクリックで選べます"));
       hint->setWordWrap(true);
-      form_->addRow(hint);
     } else {
       form_->addRow(new QLabel(tr("<b>開口</b>")));
     }
@@ -3847,6 +3989,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lines->setContentsMargins(0, 0, 0, 0);
       lines->setSpacing(2);
       lines->addWidget(row);
+      if (focusOpening_ > 0) lines->addWidget(place);  // lane uilayout1: 幅・高さ, then 床から, first of all
       if (topRow) lines->addWidget(topRow);  // lane slopewin1
       lines->addWidget(sizesRow);
       // Lane fittings1: 雨戸・窓シャッター, 上吊り. Off its fitting type (docs/171) only where the type itself says a cover.
@@ -3865,7 +4008,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lines->addWidget(typeRow);
       lines->addWidget(tag);
       lines->addWidget(light);
-      lines->addWidget(place);
+      if (focusOpening_ == 0) lines->addWidget(place);
       if (fromGrid) lines->addWidget(fromGrid);
       // docs/147: a canopy over it.
       if (focusOpening_ > 0) {
@@ -3949,11 +4092,14 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           lines->addWidget(match);
         }
       }
-      form_->addRow(openingLabel(index, scheduled ? scheduled->mark : std::string()), cell);
+      if (focusOpening_ > 0) form_->addRow(cell);  // its heading names it
+      else form_->addRow(openingLabel(index, scheduled ? scheduled->mark : std::string()), cell);
     }
+    if (hint) form_->addRow(hint);
   }
 
   // ===== Details: folded, for reference ===========================================
+  inSection("details");
   auto* toggle = new QToolButton;
   toggle->setText(tr("詳細"));
   toggle->setCheckable(true);

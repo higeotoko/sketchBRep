@@ -60,6 +60,7 @@ void MainWindow::showSheetScaleDialog() {
     layout->addWidget(sheets);
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("縮尺を決める"));
   auto* reset = buttons->addButton(tr("全部を既定に"), QDialogButtonBox::ResetRole);
   reset->setObjectName(QStringLiteral("sheetScaleDefault"));
   layout->addWidget(buttons);

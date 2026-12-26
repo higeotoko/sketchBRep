@@ -31,6 +31,7 @@
 #include <memory>
 
 #include "EnergyWebClient.h"
+#include "DialogButtons.h"
 #include "MeaningColors.h"
 #include "MainWindow.h"
 #include "sbr/doc/EnergyHouse.h"
@@ -117,7 +118,6 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   where->setWordWrap(true);
   layout->addWidget(where);
 
-  auto* ways = new QHBoxLayout;
   auto* apply = new QPushButton(tr("設備をモデルに入れる"));  // lane wording2 (U-14): what it puts in
   apply->setObjectName(QStringLiteral("energyHouseApply"));
   apply->setToolTip(tr("この窓で選んだ設備をモデルに入れます（1 回の元に戻す）"));
@@ -126,11 +126,6 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   auto* write = new QPushButton(tr("XML を書き出す…"));
   write->setObjectName(QStringLiteral("energyHouseExport"));
   write->setToolTip(tr("送らずに、同じ XML をファイルに保存します（住宅版の Web の「取込」・記録・API が使えない時の道）"));
-  ways->addWidget(apply);
-  ways->addWidget(send);
-  ways->addWidget(write);
-  ways->addStretch(1);
-  layout->addLayout(ways);
 
   auto* missingLabel = new QLabel(tr("未入力（ダブルクリックで、入れる所へ）"));
   layout->addWidget(missingLabel);
@@ -232,6 +227,9 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   credit->setFont(small);
   layout->addWidget(credit);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+  // Lane uilayout1 (案 5): what the window does at the right of its foot, the other things at the left.
+  for (auto* b : {write, send, apply}) buttons->addButton(b, QDialogButtonBox::ActionRole);
+  markOther(write), markOther(send), markMain(apply);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
 

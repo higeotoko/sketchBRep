@@ -128,6 +128,7 @@ void MainWindow::showDetailDrawingsDialog() {
     item->setCheckState(std::find(from.begin(), from.end(), r.id) != from.end() ? Qt::Checked : Qt::Unchecked);
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   auto* allRooms = buttons->addButton(tr("全部の室"), QDialogButtonBox::ActionRole);
   allRooms->setObjectName(QStringLiteral("detailElevationAll"));
   allRooms->setToolTip(tr("全部の室にチェックを付けます（全部に付いている時は、全部外します）"));

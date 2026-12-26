@@ -91,6 +91,7 @@ void MainWindow::showDrawingPenDialog() {
   showMeaning(error, Meaning::Bad);
   layout->addWidget(error);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   auto* reset = buttons->addButton(tr("既定に戻す"), QDialogButtonBox::ResetRole);
   reset->setObjectName(QStringLiteral("drawingPenDefault"));
   layout->addWidget(buttons);

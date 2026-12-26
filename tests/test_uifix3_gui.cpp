@@ -271,7 +271,8 @@ class UiFix3Gui : public QObject {
     QTRY_VERIFY(bar->isHidden());
   }
 
-  // Closed with ✕, the steps' column goes to the 3D, not to the properties beside it.
+  // Closed with ✕, the steps' column goes to the 3D, not to the properties beside it. (Lane uilayout1: a tab of the one
+  // column now, so the 3D may be as wide with it as without; closed, it is never narrower.)
   void aClosedColumnGoesToTheView() {
     app::MainWindow w;
     shown(w, 1280, 720);
@@ -279,7 +280,7 @@ class UiFix3Gui : public QObject {
     w.showPermitWorkflow();
     QTest::qWait(400);
     auto* steps = w.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));
-    QVERIFY(steps && w.viewport().width() < before);
+    QVERIFY(steps && w.viewport().width() <= before);
     steps->close();
     QTRY_VERIFY2(w.viewport().width() >= before - 60, qPrintable(QStringLiteral("%1 → %2").arg(before).arg(w.viewport().width())));
   }

@@ -136,6 +136,7 @@ SunDialog::SunDialog(const geom::SunSettings& sun, QWidget* parent) : QDialog(pa
   position_->setObjectName(QStringLiteral("sunPosition"));
   layout->addWidget(position_);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この日時にする"));
   connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   layout->addWidget(buttons);

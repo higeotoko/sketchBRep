@@ -1,4 +1,5 @@
 #include "PanelDock.h"
+#include "RightColumn.h"  // lane uilayout1
 
 #include <algorithm>
 #include <cstdlib>
@@ -32,7 +33,8 @@ int edgeDistance(const QRect& b, const QPoint& p, Qt::DockWidgetArea area) {
 
 class TitleButton : public QAbstractButton {
  public:
-  TitleButton(bool close, QWidget* parent) : QAbstractButton(parent), close_(close) {
+  enum Kind { Float, Close, Columns };
+  TitleButton(Kind kind, QWidget* parent) : QAbstractButton(parent), close_(kind == Close), columns_(kind == Columns) {
     setFixedSize(24, 24);
     setFocusPolicy(Qt::TabFocus);
     setAttribute(Qt::WA_Hover);
@@ -52,10 +54,11 @@ class TitleButton : public QAbstractButton {
     p.setPen(QPen(ink, 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
     if (close_) { p.drawLine(8, 8, 16, 16); p.drawLine(16, 8, 8, 16); }
+    else if (columns_) { p.drawRect(QRectF(5, 7, 14, 10)); p.drawLine(12, 7, 12, 17); }
     else { p.drawRect(QRectF(7, 9, 9, 8)); p.drawLine(10, 6, 19, 6); p.drawLine(19, 6, 19, 14); }
   }
  private:
-  bool close_;
+  bool close_, columns_;
 };
 
 }  // namespace
@@ -202,12 +205,21 @@ class PanelTitleBar : public QWidget {
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(6, 2, 3, 2); row->setSpacing(0);
     row->addStretch();
-    detach_ = new TitleButton(false, this);
+    // Lane uilayout1 (案 1): one column or two, beside the panels it is about; only where there is room for two.
+    columns_ = new TitleButton(TitleButton::Columns, this);
+    columns_->setObjectName(QStringLiteral("panelColumnsButton"));
+    columns_->setAccessibleName(tr("右の列を 1 列・2 列に切り替え"));
+    columns_->hide();
+    row->addWidget(columns_);
+    connect(columns_, &QAbstractButton::clicked, this, [this] {
+      if (auto* column = RightColumn::of(dock_->host_)) column->setTwo(!column->two());
+    });
+    detach_ = new TitleButton(TitleButton::Float, this);
     detach_->setObjectName(QStringLiteral("panelFloatButton"));
     detach_->setToolTip(tr("独立表示／ドックに戻す（タイトルのダブルクリックでも切り替え）"));
     detach_->setAccessibleName(tr("独立表示を切り替え"));
     row->addWidget(detach_);
-    close_ = new TitleButton(true, this);
+    close_ = new TitleButton(TitleButton::Close, this);
     close_->setObjectName(QStringLiteral("panelCloseButton"));
     close_->setToolTip(tr("パネルを閉じる")); close_->setAccessibleName(tr("パネルを閉じる"));
     row->addWidget(close_);
@@ -228,9 +240,9 @@ class PanelTitleBar : public QWidget {
     p.setPen(base.lightness() < 128 ? base.lighter(145) : base.darker(115));
     p.drawLine(rect().bottomLeft(), rect().bottomRight());
     p.setPen(palette().color(QPalette::Active, QPalette::WindowText));
-    const int end = detach_->isVisible() ? detach_->x() : close_->isVisible() ? close_->x() : width() - 4;
+    const int end = columns_->isVisible() ? columns_->x() : detach_->isVisible() ? detach_->x() : close_->isVisible() ? close_->x() : width() - 4;
     const QRect text(7, 0, std::max(0, end - 12), height() - 1);
-    p.drawText(text, Qt::AlignVCenter | Qt::AlignLeft, fontMetrics().elidedText(dock_->windowTitle(), Qt::ElideRight, text.width()));
+    p.drawText(text, Qt::AlignVCenter | Qt::AlignLeft, fontMetrics().elidedText(dock_->fullTitle(), Qt::ElideRight, text.width()));
   }
   void mousePressEvent(QMouseEvent* e) override {
     if (e->button() == Qt::LeftButton && dock_->features().testFlag(QDockWidget::DockWidgetMovable)) {
@@ -255,23 +267,53 @@ class PanelTitleBar : public QWidget {
     if (e->button() == Qt::LeftButton) { dock_->endDrag(true); dock_->toggleFloating(); e->accept(); }
     else e->ignore();
   }
- private:
+ public:
   void refresh() {
+    const auto* column = RightColumn::of(dock_->host_);
+    columns_->setVisible(column && column->has(dock_) && column->twoOffered() && !dock_->isFloating());
+    if (column) columns_->setToolTip(column->two() ? tr("右の列を 1 列（タブ）にまとめる") : tr("右の列を 2 列に分ける（工程・点検と、属性を並べて見る）"));
     detach_->setVisible(dock_->features().testFlag(QDockWidget::DockWidgetFloatable));
     close_->setVisible(dock_->features().testFlag(QDockWidget::DockWidgetClosable));
     updateGeometry(); update();
   }
+
+ private:
   PanelDock* dock_;
+  TitleButton* columns_;
   TitleButton* detach_;
   TitleButton* close_;
 };
 
 PanelDock::PanelDock(const QString& title, QWidget* parent)
-    : QDockWidget(title, parent), host_(qobject_cast<QMainWindow*>(parent)) {
+    : QDockWidget(title, parent), host_(qobject_cast<QMainWindow*>(parent)), fullTitle_(title) {
   setTitleBarWidget(new PanelTitleBar(this));
   connect(this, &QDockWidget::dockLocationChanged, this, [this](Qt::DockWidgetArea area) {
     if (area != Qt::NoDockWidgetArea) lastArea_ = area;
   });
+  connect(this, &QDockWidget::topLevelChanged, this, [this] {
+    showTitle();
+    static_cast<PanelTitleBar*>(titleBarWidget())->refresh();
+  });
+}
+
+void PanelDock::setTabTitle(const QString& tab) {
+  tabTitle_ = tab;
+  setProperty("sbrPanelTitle", fullTitle_);  // what the AI's list of the panels says (UiDriver)
+  showTitle();
+  if (auto* column = RightColumn::of(host_)) {
+    auto* bar = static_cast<PanelTitleBar*>(titleBarWidget());
+    connect(column, &RightColumn::formChanged, bar, [bar] { bar->refresh(); });
+    bar->refresh();
+  }
+}
+
+void PanelDock::showTitle() {
+  if (!tabTitle_.isEmpty()) setWindowTitle(isFloating() ? fullTitle_ : tabTitle_);
+  toggleViewAction()->setText(fullTitle_);
+}
+
+bool PanelDock::inFront() const {
+  return isVisible() && (isFloating() || (geometry().right() >= 0 && geometry().bottom() >= 0));
 }
 
 PanelDock::~PanelDock() {
@@ -373,6 +415,7 @@ void PanelDock::endDrag(bool cancel) {
     // alive across the hide/show events caused by Qt's real docking.
     QScopedValueRollback<bool> committing(committingDock_, true);
     dockAt(target);
+    emit placed(target);
     if (preview_) preview_->settle();
   }
 }
@@ -390,12 +433,15 @@ void PanelDock::toggleFloating() {
   clearPreview();
   if (!host_ || !features().testFlag(DockWidgetFloatable)) return;
   if (isFloating()) {
+    if (floatSize_.isValid()) floatSize_ = size();  // lane uilayout1
     auto area = lastArea_;
     if (!allowedAreas().testFlag(area)) {
       for (auto candidate : {Qt::LeftDockWidgetArea, Qt::RightDockWidgetArea, Qt::TopDockWidgetArea, Qt::BottomDockWidgetArea})
         if (allowedAreas().testFlag(candidate)) { area = candidate; break; }
     }
     dockAt(area, true);
+    emit placed(area);
+    emit floatChosen(false);
   } else {
     const auto tabs = host_->tabifiedDockWidgets(this);
     tabPeer_ = tabs.isEmpty() ? nullptr : tabs.front();
@@ -403,6 +449,7 @@ void PanelDock::toggleFloating() {
     const QRect was(mapToGlobal(QPoint(0, 0)), size());
     const auto area = host_->dockWidgetArea(this);
     setFloating(true); show();
+    if (floatSize_.isValid()) resize(host_->screen() ? floatSize_.boundedTo(host_->screen()->availableSize()) : floatSize_);
     QRect now(was.topLeft() + QPoint(40, 40), size());
     if (area == Qt::RightDockWidgetArea) now.moveTopLeft(QPoint(was.left() - now.width() - 16, was.top() + 24));
     if (area == Qt::LeftDockWidgetArea) now.moveTopLeft(QPoint(was.right() + 17, was.top() + 24));
@@ -412,6 +459,7 @@ void PanelDock::toggleFloating() {
       now.moveTop(std::clamp(now.top(), free.top(), std::max(free.top(), free.bottom() - now.height() + 1)));
     }
     move(now.topLeft());
+    emit floatChosen(true);
   }
 }
 
