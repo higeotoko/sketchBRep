@@ -388,6 +388,8 @@ struct View {
     std::vector<gp_Pnt2d> others;
     // Lane drawreview6: other points of what the words name (a bearing wall's own length) its leader may end on.
     std::vector<gp_Pnt2d> alongIt;
+    // Lane drawsmall3: the words said instead when they find no place close to their point (with the name of what they are of).
+    std::string longer;
     // Lane ceiling1: what its leader points at when the words are moved away from `at` (a fitting's centre); `at` when not set.
     std::optional<gp_Pnt2d> target;
     // Lane workfix1: with `room`, a 天井伏図's room too small for its words: led out from one of these points in the room by
@@ -659,6 +661,8 @@ Status layoutToPdf(const std::string& layout, const std::string& pdf);
 // Line weights on paper (mm) and dash patterns (paper mm, on / off, empty:
 // solid) per pen, shared by every writer.
 double penWidth(Pen pen);
+// Lane drawsmall3: the 耐力壁配置図's walls (mm on paper): twice each other, and neither like a grid line (0.13).
+constexpr double kGeneralWallWidth = 0.35, kBearingWallWidth = 0.7;
 std::vector<double> penDashes(Pen pen);
 
 }  // namespace sbr::draw

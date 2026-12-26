@@ -29,6 +29,7 @@ struct AirDevice {
   std::string level, room;      // room: empty when in none
   double height = 0;            // above the floor
   bool onCeiling = false, conditioner = false, proposed = false;
+  bool ductGiven = false;  // lane drawsmall3: `duct` is the device's own input, not read from its note
   std::optional<double> flowM3h;
   std::string duct, product, guard, note;
   std::vector<std::string> partners;  // the marks of the units a refrigerant line joins it to

@@ -61,6 +61,12 @@ struct DeviceHoleIssue {
   bool stud = false;
 };
 std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document);
+// Lane drawsmall3: how far a duct given (VentOutlets.h: `duct`) passes from the nearest 筋かい of its wall; under 0: into it.
+struct DuctBraceGap {
+  ObjectId device;
+  double gap = 0;  // mm
+};
+std::vector<DuctBraceGap> ductBraceGaps(const Document& document);
 
 // What check_drawing_set tells of the model (warnings): equipment_differs, insulation_over_layer and
 // smoke_handling_missing (a 無窓 room whose 排煙設備 or exemption is not given: SmokeWindowless.h).

@@ -499,6 +499,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     if (drainAt) mark.at = gp_Pnt2d(drainMark.X(), drainMark.Y() + 2.2 * unit);
     mark.target = drainMark;  // lane drawpolish1: the drain's own symbol
     mark.text = "排水→" + (f.drain.key.empty() ? std::string("未入力") : f.drain.name);
+    if (!f.label.empty()) mark.longer = f.label + "→" + (f.drain.key.empty() ? std::string("未入力") : f.drain.name);  // lane drawsmall3
     mark.height = markHeight;  // lane drawcheck §11: a mark's words at the project's height (2.5 mm: the readable height), not 2.0
     if (spec.workInFull) fixtureWords.push_back(mark);
     else view.bracingMarks.push_back(mark);

@@ -71,7 +71,8 @@ TEST_F(RefCompare5Air, TheAirPlanIsTheConstructionSetsOnly) {
   EXPECT_TRUE(has(plan, "SV-1")) << plan;
   EXPECT_TRUE(has(plan, "風量 未入力")) << plan;
   EXPECT_TRUE(has(plan, "90 m³/h")) << plan;
-  EXPECT_TRUE(has(plan, "H=2100")) << plan;
+  EXPECT_TRUE(has(plan, "ダクト芯 1FL+2,100")) << plan;  // lane drawsmall3: with its duct given, the duct's height
+  EXPECT_TRUE(has(plan, "H=2000")) << plan;
   const std::string table = words(work, doc::kAirTableTitle);
   EXPECT_TRUE(has(table, "試験の品番")) << table;
   EXPECT_TRUE(has(table, "100φ")) << table;

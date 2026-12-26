@@ -6,6 +6,7 @@ add_executable(sbr_core_tests
   test_examplefix1.cpp  # lane examplefix1 (docs/lanes/examplefix1.md)
   test_sheeteyes1.cpp  # lane sheeteyes1 (docs/lanes/sheeteyes1.md)
   test_drawreview6.cpp  # lane drawreview6 (docs/lanes/drawreview6.md)
+  test_drawsmall3.cpp  # lane drawsmall3 (docs/lanes/drawsmall3.md)
   test_sheeteyes2.cpp  # lane sheeteyes2 (docs/lanes/sheeteyes2.md)
   test_robust1.cpp  # lane robust1 (docs/lanes/robust1.md)
   test_geometry_exchange.cpp

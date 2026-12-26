@@ -19,6 +19,7 @@
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/VentOutlets.h"
 
 namespace sbr::doc {
@@ -109,6 +110,16 @@ bool inside2d(const std::vector<gp_Pnt2d>& o, const gp_Pnt2d& p) {
   return in;
 }
 
+// Lane drawsmall3: a duct nearer a 筋かい than this is told on the sheet. This app's own mark of 「look here」, no rule's value: the
+// duct's insulation or cover and the hole's room for work go in the gap.
+constexpr double kDuctGap = 50.0;
+std::string fromLevel(const std::string& level, double height) {
+  std::string digits = std::to_string(std::abs(std::llround(height)));
+  for (int i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) digits.insert(static_cast<std::size_t>(i), ",");
+  const std::string name = level.size() >= 2 && level.compare(level.size() - 2, 2, "FL") == 0 ? level : "FL";
+  return name + (height < 0 ? "-" : "+") + digits;
+}
+
 struct Words {
   std::vector<std::string> lines;  // the first a mark, larger
   Rect of;                         // what they name
@@ -128,8 +139,11 @@ void addAir(const Document& document, const LightModel& model, int storey, const
   std::vector<Words> words;
   std::vector<Item> symbols;
   std::vector<std::string> noFlow, noPartner;
-  bool vents = false, conditioners = false;
+  bool vents = false, conditioners = false, ductGiven = false, ductOpen = false;
   int proposed = 0;
+  std::map<ObjectId, double> gaps;
+  for (const DuctBraceGap& g : ductBraceGaps(document)) gaps[g.device] = g.gap;
+  std::vector<std::string> tight;
   for (const AirDevice& d : devices) {
     if (d.storey != storey) continue;
     const gp_Pnt2d at = uv(d.position);
@@ -163,7 +177,18 @@ void addAir(const Document& document, const LightModel& model, int storey, const
     } else if (d.partners.empty()) {
       noPartner.push_back(d.mark);
     }
-    if (d.kind != "ac_outdoor") w.lines.push_back(d.onCeiling ? std::string("天井付け") : "H=" + std::to_string(std::llround(d.height)));
+    const bool ducted = !d.conditioner && d.ductGiven && !d.onCeiling;
+    if (ducted) {  // the height is the duct's, through the wall
+      ductGiven = true;
+      w.lines.push_back("ダクト芯 " + fromLevel(d.level, d.height));
+      if (const auto g = gaps.find(d.id); g != gaps.end() && g->second < kDuctGap) {
+        w.lines.push_back(g->second < 0.5 ? std::string("要確認：筋かいに当たる") : "要確認：筋かいまで " + std::to_string(std::llround(g->second)) + " mm");
+        if (std::find(tight.begin(), tight.end(), d.mark) == tight.end()) tight.push_back(d.mark);
+      }
+    } else if (d.kind != "ac_outdoor") {
+      ductOpen = ductOpen || !d.conditioner;
+      w.lines.push_back(d.onCeiling ? std::string("天井付け") : "H=" + std::to_string(std::llround(d.height)));
+    }
     words.push_back(std::move(w));
   }
 
@@ -355,8 +380,12 @@ void addAir(const Document& document, const LightModel& model, int storey, const
   if (!noFlow.empty()) notes.push_back("未入力：風量（" + joined(noFlow) + "）。");
   if (conditioners) notes.push_back("（　）の番号は、冷媒管でつながる相手の機器。");
   if (!noPartner.empty()) notes.push_back("未入力：室内機と室外機の組（" + joined(noPartner) + "）。");
+  if (ductGiven) notes.push_back("ダクト芯は、入力した機器の高さをダクトの中心とした高さ。" + std::string(drawnRuns.count("duct") ? "" : "ダクトの線は描いていない（行き先は記号の矢印と機器表）。"));
+  if (!tight.empty())
+    notes.push_back("要確認：" + joined(tight) + " のダクトは筋かいとのすき間が小さい。ダクトの外径・巻く物の厚さ・穴のあけ方を施工の前に決める（" +
+                    number(kDuctGap) + " mm 未満で書く。アプリの目安で、法令の値ではない）。");
   std::vector<std::string> open;
-  if (vents && !drawnRuns.count("duct")) open.push_back("ダクト");
+  if (vents && !drawnRuns.count("duct") && ductOpen) open.push_back("ダクト");
   if (conditioners && !drawnRuns.count("refrigerant")) open.push_back("冷媒管");
   if (!open.empty()) notes.push_back("未入力：" + joined(open) + "の経路（描いていないだけで、工事が無いという意味ではない）。");
   if (!drawnRuns.empty()) notes.push_back("ダクト・冷媒管は入力した経路のまま。梁・柱・筋かいとの取り合いは見ていない。");
@@ -399,6 +428,7 @@ std::vector<AirDevice> airDevices(const Document& document) {
       if (v != outlets.end()) {
         d.guard = v->second.guard, d.product = v->second.product;
         d.duct = v->second.duct.empty() ? diameterIn(d.note) : v->second.duct;
+        d.ductGiven = !v->second.duct.empty();
       }
       room = model.roomAt(d.position);
       if (!room && d.way)  // in the wall: the room the air comes into, or leaves
