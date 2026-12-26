@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -35,6 +36,7 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
@@ -430,11 +432,24 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       }
     if (strip) {
       const Box3* south = nullptr;
-      for (const Box3& s : sills)
-        if (s.x1 - s.x0 > s.y1 - s.y0 && (!south || s.y0 < south->y0 - 1 || (s.y0 < south->y0 + 1 && s.x1 - s.x0 > south->x1 - south->x0)))
-          south = &s;
+      // Lane refbuild6: F1 is not where the foundation is dug down: the first of a sill's places that is clear of it.
+      const auto dug = doc::deepFoundations(document);
+      const auto placeOn = [&](const Box3& s, bool sloped) -> std::optional<double> {
+        for (const double f : {0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9})
+          if (const double at = s.x0 + (s.x1 - s.x0) * f + 455.0 * 0.5; at < s.x1 - 100.0 && !doc::onDeepEdge(dug, at, (s.y0 + s.y1) / 2, sloped)) return at;
+        return std::nullopt;
+      };
+      bool clear = true;  // of the sloped concrete too, where a sill has such a place
+      const auto find = [&] {
+        for (const Box3& s : sills)
+          if (s.x1 - s.x0 > s.y1 - s.y0 && (dug.empty() || placeOn(s, clear)) &&
+              (!south || s.y0 < south->y0 - 1 || (s.y0 < south->y0 + 1 && s.x1 - s.x0 > south->x1 - south->x0)))
+            south = &s;
+      };
+      find();
+      if (!south && !dug.empty()) clear = false, find();
       if (south) {
-        const double x = (south->x0 + south->x1) / 2 + 455.0 * 0.5;
+        const double x = dug.empty() ? (south->x0 + south->x1) / 2 + 455.0 * 0.5 : *placeOn(*south, clear);
         const auto uv = [&](double px, double py) {
           const gp_Pnt l = gp_Pnt(px, py, sillTop).Transformed(toLocal);
           return gp_Pnt2d(l.X(), l.Y());

@@ -254,7 +254,7 @@ TEST_F(RefBuild3, WhatCannotBeMadeIsRefused) {
   };
   refused({{"room", sunk}, {"drop", -100}}, "上げる形は");
   refused({{"room", sunk}}, "下げる寸法");
-  refused({{"room", sunk}, {"drop", 900}}, "耐圧盤・防湿コンクリートを掘り下げる形は");  // the 大引 would reach the slab
+  refused({{"room", sunk}, {"drop", 900}}, "「基礎の底も掘り下げる」");  // the 大引 would reach the slab: refbuild6's dig is offered
   ok("lower_floor", {{"room", sunk}, {"drop", 150}});
   const json next = run("lower_floor", {{"room", living}, {"drop", 150}});  // over the line: two lowered floors with no wall between
   EXPECT_FALSE(next.value("ok", true));

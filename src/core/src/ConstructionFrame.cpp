@@ -2447,7 +2447,7 @@ struct Plan {
         need(bottom > *f.support + 1.0,
              "下げた床の大引の下端が、下のコンクリートの上端より " + keyNumber(std::round(*f.support - bottom)) +
                  " mm 低くなります。床の下げ幅は " + keyNumber(std::floor(f.drop - (*f.support - bottom) - 1)) +
-                 " mm より小さくします（耐圧盤・防湿コンクリートを掘り下げる形は、まだ作れません）");
+                 " mm より小さくするか、「基礎の底も掘り下げる」（lower_floor の dig）で耐圧盤・防湿コンクリートも下げます");
       const std::string key = "floor/low/" + std::to_string(r.x0) + "-" + std::to_string(r.x1) + "/" + std::to_string(r.y0) + "-" + std::to_string(r.y1);
       // A side that goes on into the same room's next rectangle has no stem: no inset there.
       const auto sideIn = [&](bool alongX, int line, int from, int to, int beyond) {

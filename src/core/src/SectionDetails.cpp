@@ -2,6 +2,7 @@
 #include "GroundWork.h"
 #include "ThicknessText.h"  // lane drawreview5
 #include "WorkMarks.h"
+#include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/AtticVent.h"  // lane housefix2
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SectionDetails.h"
@@ -1233,10 +1234,15 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         callout(face + 700.0, it->floor, code->second + " 床");
   }
   // Lane sheeteyes2 (例題G: a grey band 60 thick under the floor, its name on no sheet): the 防湿コンクリート cut here.
-  for (const Object& o : document.objects()) {
-    if (kindOf(o) != "foundation_damp_proof" || !document.isVisible(o.id)) continue;
+  const auto dampHere = [&](const Object& o) {
     const auto b = boxOf(document, o);
-    if (!b || inside.X() < b->x0 || inside.X() > b->x1 || inside.Y() < b->y0 || inside.Y() > b->y1) continue;
+    return kindOf(o) == "foundation_damp_proof" && document.isVisible(o.id) && b && inside.X() >= b->x0 && inside.X() <= b->x1 && inside.Y() >= b->y0 && inside.Y() <= b->y1;
+  };
+  // Lane refbuild6: over a place dug down its own, not the usual one round it.
+  const bool dug = std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) { return isDeepPart(o) && dampHere(o); });
+  for (const Object& o : document.objects()) {
+    if (!dampHere(o) || isDeepPart(o) != dug) continue;
+    const auto b = boxOf(document, o);
     t.rows.push_back({"床下", "防湿コンクリート（土間）", mm(b->z1 - b->z0), ground ? "上端：地盤面 " + std::string(b->z1 < *ground ? "-" : "+") + mm(std::abs(b->z1 - *ground)) : std::string()});
     callout(face + 1100.0, (b->z0 + b->z1) / 2, "防湿コンクリート（土間） " + mm(b->z1 - b->z0));
     break;

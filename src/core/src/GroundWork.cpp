@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/Document.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/SpecInputs.h"
@@ -143,6 +144,7 @@ void addFoundationDepth(const Document& document, draw::View& view, std::optiona
     view.calculationNotes.push_back("根入れ深さ・基礎の下端：深さか種類の違う基礎が 2 つ以上あるので、この図には書いていません（基礎の詳細図・基礎伏図）。");
     return;
   }
+  for (std::string& note : deepFoundationNotes(document)) view.calculationNotes.push_back(std::move(note));  // lane refbuild6
   if (!depth || !depth->ground || depth->bottom > *depth->ground - 1.0) return;
   const auto bottom = heightOn(view, depth->bottom), ground = heightOn(view, *depth->ground);
   if (!bottom || !ground) return;
@@ -166,7 +168,7 @@ void addFoundationDepth(const Document& document, draw::View& view, std::optiona
   if (!view.levels.empty()) {
     draw::LevelMark mark;
     mark.v = *bottom;
-    mark.name = "基礎の下端";
+    mark.name = deepFoundations(document).empty() ? "基礎の下端" : "基礎の下端（掘り下げの外）";  // lane refbuild6
     mark.elevation = view.levels.front().elevation + (*bottom - view.levels.front().v);
     view.levels.push_back(mark);
   }

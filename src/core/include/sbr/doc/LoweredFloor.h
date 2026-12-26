@@ -7,8 +7,8 @@
 // - the floors made by the slab tool are opened over the room and a floor like them is laid at the lower height;
 // - the step (上がり框) where the raised floor meets it over a room line, and the upright boards round the drop;
 // - the timber frame is made again with inputs.low_floors (a sill on each side, a floor of its own on 床束 inside), and
-//   the foundations made from it again, so stems stand under those sills. The foundation's bottom is not dug down: a
-//   drop whose girders would reach the concrete is refused.
+//   the foundations made from it again, so stems stand under those sills. The foundation's bottom is dug down
+//   only when asked (`dig`, docs/lanes/refbuild6.md); else a drop whose girders would reach the concrete is refused.
 // What cannot be made yet is refused or told as 未評価, never drawn as an ordinary floor: another storey, a raised floor,
 // an outline off the frame's grid, two lowered rooms parted only by a room line.
 
@@ -32,6 +32,8 @@ struct LoweredFloorShape {
   double drop = 0.0;            // mm under it
   double inset = 0.0;           // from the outline to the lowered floor's edge
   bool step = true;
+  double dig = 0.0;             // lane refbuild6: the foundation's bottom under it this much lower (mm); 0: not dug
+  bool digSame = false;         // as much as the floor
   double ceilingAdded = 0.0;    // put on the room's ceiling height so the ceiling stays where it was
   std::optional<double> offsetBefore;
   double top() const { return floorZ - drop; }
@@ -40,7 +42,8 @@ std::optional<LoweredFloorShape> loweredFloorOf(const Document& document, const 
 std::vector<LoweredFloorShape> loweredFloorsIn(const Document& document);
 
 // One undo step; nothing changes when it is refused. {room, drop (mm, positive), keep_ceiling? (true: the ceiling stays, the
-// room's ceiling height grows by the drop), step? (true), frame? (true), foundation? (true)}.
+// room's ceiling height grows by the drop), step? (true), frame? (true), foundation? (true),
+// dig? (lane refbuild6: true = the foundation's bottom goes down as much as the floor, or mm; false / 0 = not dug)}.
 Result<std::string> lowerFloor(Modeler& modeler, const std::string& argsJson);
 // {room}: the floor back at the FL (the frames and foundations made again without it).
 Result<std::string> restoreFloor(Modeler& modeler, const std::string& argsJson);

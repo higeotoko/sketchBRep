@@ -1,6 +1,7 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "AiBridge.h"
+#include "sbr/doc/FoundationDeep.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include <QScopedValueRollback>
@@ -232,7 +233,10 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     text<<(p["top_z"].is_number()?tr("基礎天端 Z=%1 mm").arg(p["top_z"].get<double>()):tr("基礎天端：各部材の下面に合わせた高さ"));
     if(p["generated_parts_volume_m3"].is_number()) text<<tr("コンクリート %1 m³").arg(p["generated_parts_volume_m3"].get<double>(),0,'f',3);
     for(const auto& [role,q]:p["quantities"].items()) text<<tr("%1：%2 m³／連続体 %3 個").arg(
-        role=="foundation_stem"?tr("立上り"):role=="foundation_pad"?tr("束石・独立基礎"):role=="foundation_slab"?tr("耐圧盤"):role=="foundation_edge_footing"?tr("外周の根入れ部"):role=="foundation_ground_beam"?tr("内部の地中梁"):role=="foundation_damp_proof"?tr("防湿コンクリート（土間）"):role=="foundation_earth_floor"?tr("土間コンクリート"):role=="foundation_earth_fill"?tr("土間下の埋め戻し（コンクリートの量に入れていません）"):role=="foundation_post_footing"?tr("独立柱の基礎"):role=="foundation_terrace"?tr("テラス基礎"):tr("底盤")).arg(q["volume_m3"].get<double>(),0,'f',3).arg(q["solids"].get<int>());
+        role=="foundation_stem"?tr("立上り"):role=="foundation_pad"?tr("束石・独立基礎"):role=="foundation_slab"?tr("耐圧盤"):role=="foundation_edge_footing"?tr("外周の根入れ部"):role=="foundation_ground_beam"?tr("内部の地中梁"):role=="foundation_damp_proof"?tr("防湿コンクリート（土間）"):role=="foundation_earth_floor"?tr("土間コンクリート"):role=="foundation_earth_fill"?tr("土間下の埋め戻し（コンクリートの量に入れていません）"):role=="foundation_post_footing"?tr("独立柱の基礎"):role=="foundation_terrace"?tr("テラス基礎"):role=="foundation_step"?tr("基礎の段差（壁と斜めの打ち増し）"):tr("底盤")).arg(q["volume_m3"].get<double>(),0,'f',3).arg(q["solids"].get<int>());
+    for(const auto& deep:doc::deepFoundations(modeler_.document()))  // lane refbuild6
+      if(deep.plan==id) text<<tr("掘り下げた所%1：%2 mm 下げる。%3").arg(deep.roomName.empty()?QString():tr("（%1）").arg(QString::fromStdString(deep.roomName)))
+          .arg(deep.depth,0,'f',0).arg(QString::fromStdString(doc::deepQuantityWords(modeler_.document(),deep)));
     for(const auto& s:p["sources"]) {
       text<<tr("%1：部材下面から基礎天端 %2 mm").arg(QString::fromStdString(s["name"])).arg(s["packing_gap_mm"].get<double>(),0,'f',1);
       if(s["packing_gap_matches"]==false) text<<(pads?tr("  要確認：部材下面と基礎天端が一致しません。"):tr("  要確認：設定したパッキン高さと一致しません。"));

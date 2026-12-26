@@ -5,6 +5,7 @@
 // the column: the materials and tags are tabs beside them, the object tree folds away.
 #include <QtTest/QtTest>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -584,6 +585,64 @@ class Gui3 : public QObject {
     QCOMPARE(low.size(), std::size_t(1));
     QCOMPARE(low[0].drop, 100.0);
     QCOMPARE(low[0].room, s.room);
+  }
+
+  // Lane refbuild6: the same window with 「基礎の底も掘り下げる」: a drop deeper than the 大引 had room for, in one step.
+  void theFoundationIsDugDownWithTheFloor() {
+    Storey s;
+    QVERIFY(s.setUp());
+    auto& m = s.window.modeler();
+    api::CommandApi api{m};
+    const auto ok = [&](const std::string& command, const nlohmann::json& args) {
+      const auto r = nlohmann::json::parse(api.execute(nlohmann::json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", nlohmann::json());
+    };
+    const auto frame = ok("generate_frame", {{"inputs", {{"x_bays", 8}, {"y_bays", 7}, {"storeys", 1}}}, {"preview", false},
+                                             {"expected_revision", m.history().revision()}});
+    QVERIFY(frame.contains("frame"));
+    QVERIFY(ok("generate_foundation", {{"inputs", {{"frame", frame.at("frame")}, {"type", "mat"}}}, {"preview", false},
+                                       {"expected_revision", m.history().revision()}}).contains("foundation"));
+    s.window.setSelection({s.room});
+    auto* action = s.window.findChild<QAction*>(QStringLiteral("lowerFloorAction"));
+    QVERIFY(action);
+    const auto steps = m.history().undoCount();
+    bool asked = false;
+    QString told;
+    QTimer::singleShot(200, &s.window, [&] {
+      auto* dialog = s.window.findChild<QDialog*>(QStringLiteral("lowerFloorDialog"));
+      if (!dialog) return;
+      auto* drop = dialog->findChild<QLineEdit*>(QStringLiteral("lowerFloorDrop"));
+      auto* dig = dialog->findChild<QCheckBox*>(QStringLiteral("lowerFloorDig"));
+      auto* depth = dialog->findChild<QLineEdit*>(QStringLiteral("lowerFloorDigDepth"));
+      auto* preview = dialog->findChild<QLabel*>(QStringLiteral("lowerFloorPreview"));
+      auto* buttons = dialog->findChild<QDialogButtonBox*>();
+      if (!drop || !dig || !depth || !preview || !buttons || dig->isChecked() || depth->isEnabled()) return dialog->reject();
+      QTest::keyClicks(drop, QStringLiteral("600"));
+      const bool before = !preview->text().contains(QStringLiteral("基礎の底"));
+      QTest::keyClick(dig, Qt::Key_Space);
+      asked = before && depth->isEnabled() && preview->text().contains(QStringLiteral("基礎の底は 600 mm"));
+      QTimer::singleShot(200, &s.window, [&] {
+        auto wait = [&](auto&& self, int left) -> void {
+          if (auto* box = s.window.findChild<QMessageBox*>(QStringLiteral("lowerFloorResult"))) {
+            told = box->text();
+            box->accept();
+          } else if (left > 0) {
+            QTimer::singleShot(200, &s.window, [self, left] { self(self, left - 1); });
+          }
+        };
+        wait(wait, 150);
+      });
+      QTest::mouseClick(buttons->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    });
+    action->trigger();
+    QVERIFY(asked);
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    QVERIFY2(told.contains(QStringLiteral("根切り")), qPrintable(told));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QCOMPARE(doc::loweredFloorsIn(m.document()).at(0).dig, 600.0);
+    ok("undo", nlohmann::json::object());
+    QVERIFY(doc::loweredFloorsIn(m.document()).empty());
   }
 
   void wallQuantityFloorsFromTheModel() {

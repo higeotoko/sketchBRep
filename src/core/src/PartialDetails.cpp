@@ -1,4 +1,5 @@
 // Lane exterior1: the construction set's 部分詳細図. See PartialDetails.h.
+#include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/PartialDetails.h"
 
@@ -794,7 +795,7 @@ std::optional<Foot> foot(const Details& d, const Wall& w, double from, double in
   for (const Object& o : d.document.objects()) {
     const std::string kind = attr(o, "kind");
     if ((kind != "foundation_stem" && kind != "foundation_footing" && kind != "foundation_slab" && kind != "foundation_edge_footing") ||
-        !d.document.isVisible(o.id))
+        !d.document.isVisible(o.id) || isDeepPart(o))  // lane refbuild6: the usual foundation's
       continue;
     if (const auto b = boxOf(d.document, o)) base = std::min(base, b->z0);
   }
@@ -835,7 +836,7 @@ std::optional<Foot> foot(const Details& d, const Wall& w, double from, double in
     for (const Object& o : d.document.objects()) {
       std::string kind = attr(o, "kind");
       if (kind == "foundation_edge_footing") kind = "foundation_footing";
-      if ((kind != "foundation_stem" && kind != "foundation_footing" && kind != "foundation_slab") || !d.document.isVisible(o.id)) continue;
+      if ((kind != "foundation_stem" && kind != "foundation_footing" && kind != "foundation_slab") || !d.document.isVisible(o.id) || isDeepPart(o)) continue;
       const Outline cut = outlineOf(d.document, o, f.m.spec.frame);
       const auto z = boxOf(d.document, o);
       if (!z) continue;
