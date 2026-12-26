@@ -13,6 +13,7 @@
 #include "EarthFloorParts.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
 #include "sbr/doc/Modeler.h"
@@ -250,6 +251,10 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
         line["status"] = "remade";
         line["text"] = "基礎「" + name + "」を作り直しました" + (shape ? "：下げた床の周りの土台の下に立上りを入れました。" : "。");
         if (shape && shape->dig > 0) line["text"] = line["text"].get<std::string>() + "下げた床の下は、基礎の底も " + mm(shape->dig) + " mm 掘り下げました。";
+        // Lane stepcrawl1: the 人通口 in the walls of the steps that went along, or do not fit any more.
+        const auto answer = json::parse(*done, nullptr, false);
+        if (answer.is_object() && answer.contains("step_passages"))
+          for (const std::string& n : stepRowNotes(answer.at("step_passages"))) result["notes"].push_back(n);
       }
       result["foundations"].push_back(line);
     }
@@ -670,7 +675,7 @@ std::string loweredFloorsJson(const Document& document) {
       if (std::abs(deep.depth - s.dig) > 0.5) problems.push_back("基礎の底の掘り下げ（" + mm(deep.depth) + " mm）が、床を下げた時の値（" + mm(s.dig) + " mm）と違います。" + again);
       if (!sameOutline(s.outline, deep.outline)) problems.push_back("基礎の底を掘り下げた範囲が、下げた床の範囲と違います。" + again);
       add("基礎の底", "要確認", "ふだんの底盤より " + mm(deep.depth) + " mm 掘り下げています。" + deepQuantityWords(document, deep) + "。境の斜めの打ち増しの幅 " + mm(deep.slope) + " mm は作図用の寸法です。");
-      add("基礎の段差", "未評価", "段差の壁が受ける土の圧力、配筋・定着・打ち継ぎ、止水は確かめていません。下げた床の下へ入る口（人通口・点検口）も、入り方を決めます。");
+      add("基礎の段差", "未評価", "段差の壁が受ける土の圧力、配筋・定着・打ち継ぎ、止水は確かめていません。下げた床の下へ入る口（段差の壁の人通口・床下点検口）も、入り方を決めます。");
     }
     if (s.dig > 0 && dug == 0) problems.push_back("基礎の底の掘り下げが、今の基礎に入っていません。" + again);
     // 令第23条: the riser of a dwelling's stair. Whether one step in a room is a 階段 is not in the text: told, not judged.

@@ -130,6 +130,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   for(QWidget* w:std::initializer_list<QWidget*>{dampProofLabel,dampProof}) w->setToolTip(dampProofTip);
   auto* passages=new QLineEdit(&dialog);passages->setObjectName(QStringLiteral("foundationPassages"));
   passages->setPlaceholderText(tr("例：1500,1000; 4500,2730（内部立上りの上の点 X,Y mm）"));
+  passages->setToolTip(tr("掘り下げた所の段差の壁の人通口は、ここには出ません（そのまま残ります）。ツール › 基礎 › 配筋・人通口 で入れます・直します"));
   auto* passageWidth=number("foundationPassageWidth",600,1,8000);
   auto* passageHeight=number("foundationPassageHeight",330,1,2000);
   stemWidth->setVisible(!pads);stemHeight->setVisible(!pads);packing->setVisible(!pads);
@@ -284,6 +285,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
         passagesAuto->setChecked(in.value("passages_auto",true));
         for(const auto& p:loadedPassages) {
           if(p.value("auto",false)) continue;  // lane ownerans1: an added one is made again from the stems, not kept as given
+          if(p.value("from",std::string())=="step") continue;  // lane stepcrawl1: kept as it is; changed in 配筋・人通口
           points<<QStringLiteral("%1,%2").arg(p["at"][0].get<double>()).arg(p["at"][1].get<double>());
           passageWidth->setValue(p["width"]);passageHeight->setValue(p["height"]);
         }
@@ -344,6 +346,9 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
         for(const char* key:{"from","reinforcement"}) if(old.contains(key)) p[key]=old[key];
     list.push_back(p);
   }
+  // Lane stepcrawl1: the 人通口 in the walls of the steps go on as they are (their own size and height: 配筋・人通口 の画面).
+  if(!pads && !plans->currentData().toString().isEmpty())
+    for(const auto& p:loadedPassages) if(p.value("from",std::string())=="step") list.push_back(p);
   if(!pads && kind->currentData().toString()!=QStringLiteral("mat")) inputs["passages"]=list.empty()?json():list;  // lane rebarloft
   if(!pads && kind->currentData().toString()==QStringLiteral("mat")) {
     inputs={{"type","mat"},{"stem_width",stemWidth->value()},{"stem_height",stemHeight->value()},

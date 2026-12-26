@@ -31,6 +31,7 @@
 #include "GroundWork.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/FoundationStepPassage.h"  // lane stepcrawl1
 #include "sbr/doc/SpecInputs.h"
 #include "sbr/geom/Measure.h"
 
@@ -313,7 +314,7 @@ std::vector<std::pair<Run, int>> stretches(const Plan& plan, std::size_t own, co
 // that cross it, parted where another ends on them.
 struct Walls {
   std::vector<Run> runs;
-  int nodes = 0;  // the corners and the crossings, each once; those on a deeper place's wall are its
+  std::vector<P2> nodes;  // the corners and the crossings, each once; those on a deeper place's wall are its
   double total() const {
     double l = 0;
     for (const Run& r : runs) l += length(r.b - r.a);
@@ -402,26 +403,39 @@ Walls wallsOf(const Plan& plan, std::size_t own) {
   for (const P2& n : nodes) {
     bool deeper = false;
     for (std::size_t k = 0; k < own; ++k) deeper = deeper || away(plan.places[k].outline, n) < 2;
-    out.nodes += !deeper;
+    if (!deeper) out.nodes.push_back(n);
   }
   return out;
 }
 int spaces(double len, double pitch) { return std::max(1, static_cast<int>(std::ceil(len / pitch - 1e-6))); }
 // One bar at each corner and crossing, between them no wider than the pitch.
-int alongWalls(const Walls& w, double pitch) {
-  int n = w.nodes;
-  for (const Run& r : w.runs) n += spaces(length(r.b - r.a), pitch) - 1;
-  return n;
+std::vector<P2> barPlaces(const Walls& w, double pitch) {
+  std::vector<P2> out = w.nodes;
+  for (const Run& r : w.runs)
+    for (int k = 1, n = spaces(length(r.b - r.a), pitch); k < n; ++k) out.push_back(r.a + (r.b - r.a) * (static_cast<double>(k) / n));
+  return out;
+}
+int alongWalls(const Walls& w, double pitch) { return static_cast<int>(barPlaces(w, pitch).size()); }
+// Lane stepcrawl1: a 人通口 on one of these walls, and how many of the bars stand in its width.
+bool onWalls(const Walls& w, const StepPassage& h) {
+  return std::any_of(w.runs.begin(), w.runs.end(), [&](const Run& r) { return onLine({r.a, r.b, false}, {h.x, h.y}, 5) && std::abs(cross(r.b - r.a, {h.ax, h.ay})) < 1e-3 * length(r.b - r.a); });
+}
+int standingIn(const std::vector<P2>& bars, const StepPassage& h) {
+  return static_cast<int>(std::count_if(bars.begin(), bars.end(), [&](P2 b) {
+    const P2 v = b - P2{h.x, h.y}, u{h.ax, h.ay};
+    return std::abs(cross(v, u)) < 5 && std::abs(dot(v, u)) < h.width / 2;
+  }));
 }
 struct Bars {
   int count = 0;
   double total = 0, each = 0;  // mm; each 0: several lengths
 };
 // Bars along `u` over the outline, from `cover` inside its faces, no wider apart than the pitch.
-Bars across(const std::vector<P2>& loop, P2 u, double pitch, double cover) {
+Bars across(const std::vector<std::vector<P2>>& loops, P2 u, double pitch, double cover) {
   const P2 v{-u.y, u.x};
   double low = 1e300, high = -1e300;
-  for (const P2& p : loop) low = std::min(low, dot(p, v)), high = std::max(high, dot(p, v));
+  for (const auto& loop : loops)
+    for (const P2& p : loop) low = std::min(low, dot(p, v)), high = std::max(high, dot(p, v));
   Bars out;
   low += cover, high -= cover;
   if (high < low) return out;
@@ -431,7 +445,7 @@ Bars across(const std::vector<P2>& loop, P2 u, double pitch, double cover) {
     // (a line on a side of the outline is read a little to its inside)
     const double at = n ? low + (high - low) * k / n : low;
     std::vector<double> cuts;
-    for (std::size_t i = 0; i < loop.size(); ++i) {
+    for (const auto& loop : loops) for (std::size_t i = 0; i < loop.size(); ++i) {
       const P2 a = loop[i], b = loop[(i + 1) % loop.size()];
       const double da = dot(a, v) - at - 1e-4, db = dot(b, v) - at - 1e-4;
       if ((da > 0) == (db > 0)) continue;
@@ -447,6 +461,46 @@ Bars across(const std::vector<P2>& loop, P2 u, double pitch, double cover) {
   }
   if (!one) out.each = 0;
   return out;
+}
+// Lane stepcrawl1: places side by side with one depth have one slab: which they are, and the sides round all of them (loops; a
+// hole's go the other way). One place, or sides that do not close: its own.
+struct Slab {
+  std::vector<std::size_t> places;
+  std::vector<std::vector<Side>> loops;
+};
+Slab slabOf(const Plan& plan, std::size_t own) {
+  Slab out{{own}, {plan.places[own].sides}};
+  std::vector<std::size_t> all{own};
+  const auto in = [&](std::size_t k) { return std::find(all.begin(), all.end(), k) != all.end(); };
+  for (std::size_t i = 0; i < all.size(); ++i)
+    for (const Side& s : plan.places[all[i]].sides)
+      for (const auto& [run, beyond] : stretches(plan, all[i], s))
+        if (beyond >= 0 && !in(static_cast<std::size_t>(beyond)) && std::abs(plan.places[static_cast<std::size_t>(beyond)].deep.baseZ - plan.places[own].deep.baseZ) < 0.5)
+          all.push_back(static_cast<std::size_t>(beyond));
+  if (all.size() < 2) return out;
+  std::vector<Side> left;
+  for (const std::size_t k : all)
+    for (const Side& s : plan.places[k].sides)
+      for (const auto& [run, beyond] : stretches(plan, k, s))
+        if (beyond < 0 || !in(static_cast<std::size_t>(beyond))) left.push_back({run.a, run.b, s.outer});
+  std::vector<std::vector<Side>> loops;
+  while (!left.empty()) {
+    std::vector<Side> loop{left.back()};
+    left.pop_back();
+    while (length(loop.back().b - loop.front().a) > 5) {
+      const auto next = std::find_if(left.begin(), left.end(), [&](const Side& s) { return length(s.a - loop.back().b) <= 5; });
+      if (next == left.end()) return out;
+      const Side s = *next;
+      left.erase(next);
+      if (loop.back().outer == s.outer && std::abs(cross(loop.back().along(), s.along())) < 1e-6) loop.back().b = s.b;
+      else loop.push_back(s);
+    }
+    if (loop.size() > 1 && loop.back().outer == loop.front().outer && std::abs(cross(loop.back().along(), loop.front().along())) < 1e-6) loop.front().a = loop.back().a, loop.pop_back();
+    if (loop.size() < 3) return out;
+    loops.push_back(std::move(loop));
+  }
+  std::sort(all.begin(), all.end(), [&](std::size_t a, std::size_t b) { return plan.places[a].deep.no < plan.places[b].deep.no; });
+  return {all, loops};
 }
 std::string shown(const json& row) {  // D13@200 / 2-D13
   const std::string bar = row.value("bar", std::string());
@@ -695,9 +749,12 @@ bool changedByHand(const Document& document, const Object& root) {
   }
   return found != made.size();
 }
+std::string partly(const DeepEarth& e) { return e.missing.empty() ? std::string() : e.missing + "は未入力で、0 とした仮の量"; }
 std::string earthShort(const DeepEarth& e) {
   if (!e.why.empty()) return "根切りの計・埋戻し 未評価（" + e.why + "）、残土 " + decimals(e.surplusM3, 2) + " m³（地山の量）";
   if (!e.digM3) return "余掘り・埋戻し 未入力（コンクリートの形どおり、余掘りを含まない）、残土 " + decimals(e.surplusM3, 2) + " m³（地山の量）";
+  if (!e.missing.empty())
+    return "根切りの計 " + decimals(*e.digM3, 2) + " m³、埋戻し " + decimals(*e.backfillM3, 2) + " m³（" + partly(e) + "）、残土 " + decimals(e.surplusM3, 2) + " m³（地山の量）";
   return "余掘り・法を入れた根切りの計 " + decimals(*e.digM3, 2) + " m³、埋戻し " + decimals(*e.backfillM3, 2) + " m³、残土 " + decimals(e.surplusM3, 2) + " m³（地山の量）";
 }
 }  // namespace
@@ -718,6 +775,11 @@ std::vector<DeepBar> deepBars(const Document& document, const ObjectId& id) {
   const Plan& p = *plan;
   const auto anchorage = anchorageOf(p), cover = coverOf(p);
   const json wall = p.work.value("wall", json::object());
+  std::vector<StepPassage> holes = stepPassages(document, id);  // lane stepcrawl1
+  holes.erase(std::remove_if(holes.begin(), holes.end(), [](const StepPassage& h) { return !h.made; }), holes.end());
+  const std::optional<double> coverStem = p.rebar.is_object() && p.rebar.contains("cover_stem") ? std::optional<double>(p.rebar.at("cover_stem").get<double>()) : std::nullopt;
+  const double edge = coverStem.value_or(0.0);  // from the opening's edge to where a bar ends
+  const std::string edgeWords = coverStem ? "かぶり " + plain(*coverStem) + " を引く" : std::string("立上りのかぶりは未入力で引いていない");
   for (std::size_t own = 0; own < p.places.size(); ++own) {
     const Place& place = p.places[own];
     const double depth = place.deep.depth;
@@ -746,17 +808,26 @@ std::vector<DeepBar> deepBars(const Document& document, const ObjectId& id) {
         missing("掘り下げた耐圧盤", "本数は未入力：底盤のかぶり厚さが無い");
         out.back().bar = shown(slab);
       } else if (!p.known) missing("掘り下げた耐圧盤", kAgain);
-      else {
-        const auto loop = movedLoop(place.sides, [&](const Side& s) { return (s.outer ? p.stem : p.inner) / 2; });
-        const Side* longest = &place.sides.front();
-        for (const Side& s : place.sides)
-          if (length(s.b - s.a) > length(longest->b - longest->a) + 1) longest = &s;
+      else if (const Slab whole = slabOf(p, own); p.places[whole.places.front()].deep.no != place.deep.no) {  // lane stepcrawl1: counted once
+        missing("掘り下げた耐圧盤", nameOf(p.places[whole.places.front()].deep) + "と続いた 1 枚の耐圧盤なので、そちらの行に入れた");
+        out.back().bar = shown(slab);
+      } else {
+        std::vector<std::vector<P2>> loop;
+        const Side* longest = nullptr;
+        for (const auto& sides : whole.loops) {
+          loop.push_back(movedLoop(sides, [&](const Side& s) { return (s.outer ? p.stem : p.inner) / 2; }));
+          for (const Side& s : sides)
+            if (!longest || length(s.b - s.a) > length(longest->b - longest->a) + 1) longest = &s;
+        }
+        std::string joined;
+        for (const std::size_t k : whole.places) joined += (joined.empty() ? "" : "・") + nameOf(p.places[k].deep);
         const P2 u = longest->along();
         const int layers = slab.value("layers", 1);
         const auto lay = [&](const char* part, P2 way) {
           Bars b = across(loop, way, slab.at("pitch").get<double>(), *cover);
           put(part, slab, b.count * layers, b.each, b.total * layers,
-              std::string("外の面からかぶり ") + plain(*cover) + " を引き、間隔以下で割る" + (layers == 2 ? "。上下 2 段" : "") + (b.each > 0 ? "" : "。長さは所ごとに違う"));
+              std::string("外の面からかぶり ") + plain(*cover) + " を引き、間隔以下で割る" + (layers == 2 ? "。上下 2 段" : "") + (b.each > 0 ? "" : "。長さは所ごとに違う") +
+                  (whole.places.size() > 1 ? "。" + joined + "は同じ深さで続くので、1 枚の耐圧盤として数えた" : ""));
         };
         lay("掘り下げた耐圧盤・長い向き", u);
         if (slab.value("both_ways", false)) lay("掘り下げた耐圧盤・短い向き", {-u.y, u.x});
@@ -788,24 +859,103 @@ std::vector<DeepBar> deepBars(const Document& document, const ObjectId& id) {
     // The step's walls: only what is given for them.
     const auto fixed = [&](const json& bar) { return anchorage ? *anchorage * diameter(bar) : 0.0; };
     const std::string fixedWords = anchorage ? "＋定着 " + plain(*anchorage) + "×径 を両端に" : "。定着は未入力（長さに入れていない）";
-    const std::string layerWords = wall.contains("layers") ? "" : "。列（シングル・ダブル）は未入力で、1 列で数えた";
+    const bool layered = wall.contains("layers");  // lane stepcrawl1: one row or two not given: no number of bars
     const int layers = wall.value("layers", 1);
+    const auto open = [&](const std::string& part, const json& bar, int one, const std::string& how) {
+      missing(part, "本数は未入力：段差の壁の配筋の列（シングル・ダブル）が無い。1 列なら " + std::to_string(one) + " 本（" + how + "）");
+      out.back().bar = shown(bar), out.back().perLayer = one;
+    };
+    std::vector<const StepPassage*> through;
+    for (const StepPassage& h : holes)
+      if (p.known && onWalls(walls, h)) through.push_back(&h);
     if (const json bar = verticalOf(p); !bar.is_object())
       missing("段差の壁の縦筋", wall.contains("vertical") ? "未入力：立上りの縦の補強筋（「立上りと同じ」と入れてある）" : "未入力：段差の壁の縦筋");
     else if (!p.known) missing("段差の壁の縦筋", kAgain);
     else {
-      const int n = alongWalls(walls, bar.at("pitch").get<double>()) * layers;
+      const auto at = barPlaces(walls, bar.at("pitch").get<double>());
+      int n = static_cast<int>(at.size());
       const double each = depth + 2 * fixed(bar);
-      put("段差の壁の縦筋", bar, n, each, n * each,
-          std::string("角・交わる所に 1 本、その間を間隔以下で割る") + (layers == 2 ? "、2 列" : "") + "。長さは段差 " + whole(depth) + fixedWords + layerWords);
+      struct Cut { const StepPassage* hole; int bars, pieces; double each, total; };
+      std::vector<Cut> cuts;  // the bars that stand in a 人通口's width and reach it
+      for (const StepPassage* h : through) {
+        const double foot = place.deep.baseZ - fixed(bar), head = p.base + fixed(bar), under = h->z0 - edge, over = h->z1 + edge;
+        const int k = standingIn(at, *h);
+        if (k == 0 || under > head - 0.5) continue;
+        const double lower = std::max(0.0, under - foot), upper = over < p.base ? head - over : 0.0;
+        const int pieces = (lower > 0) + (upper > 0);
+        cuts.push_back({h, k, pieces, pieces == 1 ? lower + upper : 0.0, k * (lower + upper)});
+        n -= k;
+      }
+      const std::string how = "角・交わる所に 1 本、その間を間隔以下で割る", lengthWords = "長さは段差 " + whole(depth) + fixedWords;
+      if (!layered) open("段差の壁の縦筋", bar, n, how + "。" + lengthWords);
+      else put("段差の壁の縦筋", bar, n * layers, each, n * layers * each, how + (layers == 2 ? "、2 列" : "") + "。" + lengthWords + (cuts.empty() ? "" : "。人通口で切れる物は別の行"));
+      for (const Cut& c : cuts) {
+        const std::string part = "段差の壁の縦筋（人通口 " + std::to_string(c.hole->no) + " で切れる物）";
+        const std::string words = "開口の幅の中に並ぶ " + std::to_string(c.bars) + " 本" + (layers == 2 ? " × 2 列" : "") + (c.pieces == 2 ? "が上下 2 つに分かれる" : "") + "。開口の縁で切れる（" + edgeWords + "）" +
+                                  (anchorage ? "。要確認：開口の側の定着が真っすぐには入らない（納まりは設計で決める）" : "。定着は未入力");
+        if (!layered) open(part, bar, c.bars * c.pieces, words);
+        else put(part, bar, c.bars * c.pieces * layers, c.each, c.total * layers, words);
+        out.back().passage = c.hole->no;
+      }
     }
     if (const json bar = wall.value("horizontal", json()); !bar.is_object()) missing("段差の壁の横筋", "未入力：段差の壁の横筋");
     else if (!p.known) missing("段差の壁の横筋", kAgain);
     else {
       const int rows = bar.contains("count") ? bar.at("count").get<int>() : spaces(depth, bar.at("pitch").get<double>()) + 1;
-      put("段差の壁の横筋", bar, rows * layers, 0, rows * layers * round,
-          (bar.contains("count") ? std::to_string(rows) + " 段" : "上と下に 1 段、間を間隔以下で割り " + std::to_string(rows) + " 段") +
-              std::string(layers == 2 ? " × 2 列" : "") + " × 壁の芯の長さ " + decimals(round / 1000, 2) + " m。重ね・定着は含まない" + layerWords);
+      double gone = 0;  // lane stepcrawl1: of one 列, what the 人通口 take
+      std::string cutWords;
+      for (const StepPassage* h : through) {
+        int k = 0;
+        for (int i = 0; i < rows; ++i)
+          if (const double z = place.deep.baseZ + (rows == 1 ? depth / 2 : depth * i / (rows - 1)); z > h->z0 - edge + 0.5 && z < h->z1 + edge - 0.5) ++k;
+        gone += k * (h->width + 2 * edge);
+        if (k) cutWords += "。人通口 " + std::to_string(h->no) + " の所で " + std::to_string(k) + " 段が切れる（開口の幅を引いた。" + edgeWords + "。要確認：段の位置を動かすか、端の納まりを決める）";
+      }
+      const std::string how = (bar.contains("count") ? std::to_string(rows) + " 段" : "上と下に 1 段、間を間隔以下で割り " + std::to_string(rows) + " 段") +
+                              std::string(layers == 2 ? " × 2 列" : "") + " × 壁の芯の長さ " + decimals(round / 1000, 2) + " m。重ね・定着は含まない" + cutWords;
+      if (!layered) open("段差の壁の横筋", bar, rows, how);
+      else put("段差の壁の横筋", bar, rows * layers, 0, layers * (rows * round - gone), how);
+    }
+    // Lane stepcrawl1: round each 人通口, only what is given for it.
+    for (const StepPassage* h : through) {
+      const std::string head = "人通口 " + std::to_string(h->no) + " の";
+      const json& rf = h->reinforcement;
+      const std::size_t first = out.size();
+      const auto rowOf = [&](const std::string& part, const char* bar, const char* reach, const char* count, double each, int times, const std::string& how) {
+        if (!rf.contains(bar)) return missing(head + part, "未入力：" + part + "の径（補強の入力）");
+        std::string lack;
+        if (reach && !rf.contains(reach)) lack = std::string(reach) == "extend" ? "延ばす長さ" : "定着の長さ";
+        if (!rf.contains(count)) lack += (lack.empty() ? "" : "・") + std::string("本数");
+        const json what = {{"bar", rf.at(bar)}};
+        if (!lack.empty()) {
+          missing(head + part, "本数は未入力：" + lack + "が無い");
+          out.back().bar = shown(what);
+        } else if (const int n = rf.at(count).get<int>() * times; n > 0) put(head + part, what, n, each, n * each, how);
+        else {
+          missing(head + part, "無し（0 本の入力）");
+          out.back().bar = shown(what);
+        }
+      };
+      if (rf.empty()) missing(head + "補強筋", "未入力：補強の仕様（人通口の補強の入力）");
+      else {
+        const double extend = rf.value("extend", 0.0), leg = rf.value("anchorage", 0.0), left = h->stemTop - h->z1;
+        const std::string sides = "長さは開口の幅＋両側へ " + plain(extend);
+        const json bar = rf.contains("bar") ? json{{"bar", rf.at("bar")}} : json{{"bar", ""}};
+        rowOf("上の横筋", "bar", "extend", "over", h->width + 2 * extend, 1,
+              sides + (coverStem && left < 2 * edge + rf.value("over", 0) * diameter(bar) ? "。要確認：開口の上に残るコンクリート " + whole(left) + " に、かぶりを取って入らない" : ""));
+        rowOf("下の横筋", "bar", "extend", "under", h->width + 2 * extend, 1, sides);
+        rowOf("斜め筋", "diagonal", "anchorage", "corner", 2 * leg, 1, "開口の角から両側へ定着 " + plain(leg));
+        if (!rf.contains("side")) missing(head + "脇の縦筋", "未入力：開口の脇の縦筋（補強の入力）");
+        else if (!rf.at("side").contains("count")) {
+          missing(head + "脇の縦筋", "本数は未入力：片側の本数が無い");
+          out.back().bar = shown(rf.at("side"));
+        } else {
+          const int n = rf.at("side").at("count").get<int>() * 2;
+          if (n == 0) missing(head + "脇の縦筋", "無し（0 本の入力）");
+          else put(head + "脇の縦筋", {{"bar", rf.at("side").at("bar")}}, n, h->height + 2 * fixed(rf.at("side")), n * (h->height + 2 * fixed(rf.at("side"))), "両脇。長さは開口の高さ" + fixedWords);
+        }
+      }
+      for (std::size_t k = first; k < out.size(); ++k) out[k].passage = h->no;
     }
     if (place.deep.slope <= 0 || !place.deep.inner) continue;
     if (!p.mat) {
@@ -838,6 +988,36 @@ std::vector<DeepBar> deepBars(const Document& document, const ObjectId& id) {
   return out;
 }
 
+DeepBar stepStemCut(const Document& document, const ObjectId& id, int passage) {
+  DeepBar b;
+  b.passage = passage, b.part = "人通口 " + std::to_string(passage) + " で切れる立上りの縦筋";
+  const auto plan = planOf(document, id);
+  if (!plan || !plan->known) return b;
+  const Plan& p = *plan;
+  const json bar = p.rebar.value("vertical", json());
+  if (!bar.is_object()) {
+    b.how = "未入力：立上りの縦の補強筋（配筋の入力）";
+    return b;
+  }
+  b.bar = shown(bar);
+  const double edge = p.rebar.value("cover_stem", 0.0);
+  for (const StepPassage& h : stepPassages(document, id)) {
+    if (h.no != passage || !h.made) continue;
+    b.place = h.places;
+    const double gone = std::min(h.z1 + edge, h.stemTop) - std::max(h.z0 - edge, p.base);
+    for (std::size_t own = 0; own < p.places.size(); ++own) {
+      const Walls walls = wallsOf(p, own);
+      if (!onWalls(walls, h)) continue;
+      b.zone = p.places[own].deep.no;
+      b.count = gone > 0 ? standingIn(barPlaces(walls, bar.at("pitch").get<double>()), h) : 0;
+      b.eachMm = std::max(0.0, gone), b.totalM = b.count * b.eachMm / 1000, b.given = true;
+      b.how = std::string("交差する所に 1 本、その間を間隔以下で割った時に、開口の幅の中に並ぶ本数。1 本の長さは無くなる分") + (p.rebar.contains("cover_stem") ? "（かぶりを足す）" : "（立上りのかぶりは未入力で足していない）");
+      break;
+    }
+  }
+  return b;
+}
+
 DeepEarth deepEarth(const Document& document, const ObjectId& id) {
   DeepEarth e;
   const auto plan = planOf(document, id);
@@ -857,6 +1037,7 @@ DeepEarth deepEarth(const Document& document, const ObjectId& id) {
   e.surplusM3 = e.shapeM3 + e.beddingM3;
   if (p.work.contains("work_space_mm")) e.workSpace = p.work.at("work_space_mm").get<double>();
   if (p.work.contains("bank")) e.bank = p.work.at("bank").get<double>();
+  if (e.workSpace.has_value() != e.bank.has_value()) e.missing = e.bank ? "余掘りの幅" : "法の勾配";  // lane stepcrawl1
   const bool byHand = changedByHand(document, *p.root);
   if (byHand) e.why = kByHand, e.notes.push_back(kAsPlanned);
   if (!open.empty()) e.notes.push_back(open + "の厚さが未入力なので、その分の深さは入れていません。");
@@ -936,7 +1117,7 @@ std::string deepBarWords(const Document& document, const ObjectId& id) {
   const json wall = plan->work.value("wall", json::object());
   if (const json v = verticalOf(*plan); v.is_object()) add("段差の壁の縦筋 " + shown(v));
   if (const json h = wall.value("horizontal", json()); h.is_object()) add("段差の壁の横筋 " + shown(h) + (h.contains("count") ? " " + std::to_string(h.at("count").get<int>()) + " 段" : ""));
-  if (!out.empty() && wall.contains("layers")) add(wall.at("layers") == 2 ? "ダブル" : "シングル");
+  if (!out.empty()) add(!wall.contains("layers") ? "列（シングル・ダブル）は未入力" : wall.at("layers") == 2 ? "ダブル" : "シングル");
   if (const json h = plan->work.value("haunch", json()); h.is_object()) add("斜め筋 " + shown(h));
   return out;
 }
@@ -983,9 +1164,11 @@ draw::Table deepEarthTable(const Document& document) {
     const std::string open = !e.why.empty() ? "未評価" : "未入力";
     std::string how = (e.workSpace ? "余掘りの幅 " + whole(*e.workSpace) : std::string("余掘りの幅 未入力")) + "、" + (e.bank ? "法 1：" + plain(*e.bank) + "（高さ：水平）" : std::string("法 未入力"));
     if (!e.why.empty()) how = e.why;
-    t.rows.push_back({head + "余掘り・法の分", e.backfillM3 ? cubic(*e.backfillM3) : open, how});
-    t.rows.push_back({head + "根切りの計", e.digM3 ? cubic(*e.digM3) : open, e.digM3 ? "上の行の和" : "余掘りの入力が無いので、計は出していません"});
-    t.rows.push_back({head + "埋戻し", e.backfillM3 ? cubic(*e.backfillM3) : open, "余掘り・法の分を元の土で戻す"});
+    const auto counted = [&](const std::optional<double>& v) { return !v ? open : cubic(*v) + (e.missing.empty() ? "" : "（仮）"); };  // lane stepcrawl1
+    if (e.digM3 && !e.missing.empty()) how += "。" + partly(e);
+    t.rows.push_back({head + "余掘り・法の分", counted(e.backfillM3), how});
+    t.rows.push_back({head + "根切りの計", counted(e.digM3), e.digM3 ? "上の行の和" : "余掘りの入力が無いので、計は出していません"});
+    t.rows.push_back({head + "埋戻し", counted(e.backfillM3), "余掘り・法の分を元の土で戻す"});
     const auto soil = inputs.items.find("surplus_soil");
     t.rows.push_back({head + "残土", cubic(e.surplusM3), "根切りの計 − 埋戻し" + (soil == inputs.items.end() || soil->second.empty() ? std::string() : "。処分：" + soil->second)});
     for (const Layer& l : {layerOf(inputs, "ground_blinding", "捨てコンクリート"), layerOf(inputs, "ground_base", "砕石など")})
@@ -1002,6 +1185,7 @@ draw::Table deepEarthTable(const Document& document) {
 std::vector<draw::Table> deepWorkTables(const Document& document, bool works) {
   std::vector<draw::Table> out;
   if (auto bars = deepBarTable(document); !bars.rows.empty()) out.push_back(std::move(bars));
+  if (auto passages = stepPassageTable(document); !passages.rows.empty()) out.push_back(std::move(passages));  // lane stepcrawl1
   if (works)
     if (auto earth = deepEarthTable(document); !earth.rows.empty()) out.push_back(std::move(earth));
   return out;
@@ -1017,14 +1201,19 @@ json deepWorkJson(const Document& document, const ObjectId& id) {
     json row = {{"zone", b.zone}, {"place", b.place}, {"part", b.part}, {"bar", b.bar.empty() ? json("未入力") : json(b.bar)}, {"how", b.how}};
     if (b.given) row["count"] = b.count, row["each_mm"] = b.eachMm > 0 ? json(std::round(b.eachMm)) : json(), row["total_m"] = tenth(b.totalM);
     else row["count"] = nullptr;
+    if (b.perLayer) row["count_per_layer"] = b.perLayer;  // lane stepcrawl1
+    if (b.passage) row["passage"] = b.passage;
     bars.push_back(std::move(row));
   }
-  return {{"foundation", id},
+  json out = {{"foundation", id},
           {"bars", std::move(bars)},
           {"earth", {{"shape_m3", r3(e.shapeM3)}, {"bedding_on_slopes_m3", r3(e.beddingM3)}, {"work_space_mm", maybe(e.workSpace)}, {"bank", maybe(e.bank)},
                      {"excavation_m3", maybe(e.digM3)}, {"backfill_m3", maybe(e.backfillM3)}, {"surplus_m3", r3(e.surplusM3)},
-                     {"reach_mm", e.digM3 ? json(std::round(e.reachMm)) : json()}, {"status", !e.why.empty() ? "未評価" : e.digM3 ? "計算" : "未入力"}, {"why", e.why}, {"notes", e.notes}}},
+                     {"reach_mm", e.digM3 ? json(std::round(e.reachMm)) : json()}, {"status", !e.why.empty() ? "未評価" : e.digM3 ? (e.missing.empty() ? "計算" : "一部未入力") : "未入力"}, {"missing", e.missing}, {"why", e.why}, {"notes", e.notes}}},
           {"unassessed", kUnjudged}};
+  if (json passages = stepPassagesJson(document, id); !passages.empty()) out["passages"] = std::move(passages);  // lane stepcrawl1
+  out["ways"] = stepWaysJson(document, id);
+  return out;
 }
 
 void drawDeepBars(const Document& document, draw::View& view, const DeepFoundation& deep, const DeepSection& s) {
@@ -1104,7 +1293,7 @@ void drawDeepBars(const Document& document, draw::View& view, const DeepFoundati
     }
     if (tall) view.calculationNotes.push_back("要確認：段差の壁の縦筋の定着 " + whole(a) + " mm は、立上りの高さの中に真っすぐには入りません（納まりは設計で決めます）。");
     if (wideLeg) view.calculationNotes.push_back("要確認：段差の壁の縦筋の定着 " + whole(a) + " mm は、底盤の幅の中で曲げても入りきりません（納まりは設計で決めます）。");
-    label(faces.back(), s.low + (s.base - s.low) * 0.3, "段差の壁の縦筋 " + shown(vertical) + (layers == 2 ? " ダブル" : ""));
+    label(faces.back(), s.low + (s.base - s.low) * 0.3, "段差の壁の縦筋 " + shown(vertical) + (layers == 2 ? " ダブル" : wall.contains("layers") ? "" : "（列は未入力）"));
   } else open.push_back("段差の壁の縦筋");
   if (across.is_object()) {
     any = true;
@@ -1130,6 +1319,8 @@ void drawDeepBars(const Document& document, draw::View& view, const DeepFoundati
     } else open.push_back("斜めの打ち増しの斜め筋");
   }
   if (!anchorage) open.push_back("定着");
+  if (!wall.contains("layers") && (vertical.is_object() || across.is_object()))  // lane stepcrawl1
+    view.calculationNotes.push_back("段差の壁の配筋の列（シングル・ダブル）は 未入力です。図は壁の芯に 1 列で描いた目印で、本数は出していません。");
   std::string names;
   for (const std::string& o : open) names += (names.empty() ? "" : "・") + o;
   if (any) {

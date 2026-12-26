@@ -9242,6 +9242,12 @@ const std::vector<CommandDef>& commands() {
        "footings go by rebar (slab / footing / footing_edge / bottom, with cover_base). check_foundation and lowered_floors give deep_work {bars [{part, bar, count, each_mm, "
        "total_m, how}], earth {shape_m3, excavation_m3, backfill_m3, surplus_m3, status, notes}}: what is not given is 未入力 with no count; the same rows are "
        "beside the 構造詳細図（基礎の段差の断面）; the wall's earth pressure and strength stay 未評価, "
+       "docs/lanes/stepcrawl1.md: a 人通口 in the wall between two underfloors of different depths: passages [{at:[x,y] (on the stem over the step), from:\"step\", "
+       "width, height (both the person's: no law gives a size), sill (its lower edge over the higher side's concrete, default 0), reinforcement:{bar, extend, over, under "
+       "(横筋: how many over / under), diagonal, anchorage (mm), corner (斜め筋: how many in all), side:{bar, count (on each side)}}}]. One that does not go in is refused with "
+       "the sizes that do; when the dug place moves it goes along, or stays among the inputs not made and is told. Result and check_foundation step_passages [{no, status made|off, "
+       "between, clear_mm, passable (the lowered floor's boards may hang in it), concrete_less_m3, form_less_m2, form_more_m2, stem_bars_cut, text, why, moved_from}], its bars in "
+       "deep_work.bars (passage: no), deep_work.ways [{zone, other, by passage|open|none, passable, clear_mm}]; whether the wall or the bars are enough is 未評価, "
        "lane floorfound: passages_auto (default true: 人通口 added on interior stems so every underfloor compartment is reached, marked auto; result underfloor_passages); "
        "a sill cut at a 玄関 door lowers the stem there under the earth floor's concrete (result entrances), "
        "inner_stem_width (60 to 600), inner_stem_height (not over stem_height): the interior stems' own sizes, "
@@ -9304,7 +9310,7 @@ const std::vector<CommandDef>& commands() {
        "Read-only generated strip-foundation plan status, live source changes, packing gaps and exact concrete volumes. "
        "With piles (docs/lanes/pile1.md) a plan's piles {count, shaped, ids, total_length_mm, length_unknown, count_spec}. "
        "Optional foundation scopes one plan. current is recipe/geometry freshness, not a structural safety verdict. "
-       "A plan dug down under a floor let down has deep_zones and deep_work {bars, earth} (generate_foundation inputs.deep_work). "
+       "A plan dug down under a floor let down has deep_zones and deep_work {bars, earth, ways} (generate_foundation inputs.deep_work), step_passages with a 人通口 in the wall of its step. "
        "Missing sources and edited outputs are reported; no model changes.",
        SCHEMA({"type":"object","properties":{"foundation":{"type":"string"}}}),
        [](doc::Modeler& m,const json& a) { auto result=json::parse(must(construction::checkFoundation(m.document(),a.dump())));
@@ -10851,6 +10857,7 @@ const std::vector<CommandDef>& commands() {
        "土間's height), sill_across_entrance (the 土台 going on under that door), kitchen_on_earth_floor. "
        "Lane sitefix3: underfloor_unreached (a part of the underfloor with no 床下点検口 in it and no 人通口 to one that has: "
        "generate_foundation's passages_auto, or a floor_hatch), underfloor_no_hatch. "
+       "Lane stepcrawl1: step_passage (a 人通口 in the wall of a foundation's step that is not made any more, or that a lowered floor's boards hang in). "
        "Lane examplefix2: hatch_over_framing (a floor_hatch over a 大引・土台・床束; the nearest free place in the text), fixture_before_door, "
        "drain_under_porch, hood_off_wall (no duct given), joint_under_post (a beam's joint at the foot of an upper post: generate_frame again). "
        "'sheet': only that one (number such as A-15, "

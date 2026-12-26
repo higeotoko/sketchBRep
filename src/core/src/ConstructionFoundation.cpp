@@ -8,6 +8,7 @@
 #include "sbr/doc/FoundationDeep.h"  // docs/lanes/refbuild6.md
 #include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
 #include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/FoundationStepPassage.h"  // docs/lanes/stepcrawl1.md
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch2.md
 #include "sbr/geom/Measure.h"
@@ -73,12 +74,21 @@ struct Sill { ObjectId id; gp_Pnt a, b; double bottom; double width = 0; };  // 
 struct PadSite { ObjectId id; gp_Pnt center; double bottom; };
 // An opening through an interior stem (人通口). Lane rebarloft: a strip foundation's too; `fromTop`: cut from the stem's
 // top down (a strip foundation's, by default), else from its bottom up (a mat's, by default: as before).
-struct Passage { double x=0, y=0, width=600, height=330; bool fromTop=false; };
+struct Passage {
+  double x=0, y=0, width=600, height=330; bool fromTop=false;
+  // Lane stepcrawl1: through the wall of a step (from: "step"), from z0 up to z1; along the wall (ax, ay).
+  bool step=false; double z0=0, z1=0, ax=1, ay=0;
+};
+// Lane stepcrawl1 (docs/lanes/stepcrawl1.md): a 人通口 through the wall between two underfloors of different depths as given:
+// its lower edge `sill` over the higher side's concrete.
+struct StepGiven { double x=0, y=0, width=0, height=0, sill=0; };
 struct Sources {
   json inputs, rows = json::array();
   std::vector<Sill> lines;
   std::vector<PadSite> sites;
   std::vector<Passage> passages;
+  std::vector<StepGiven> stepGiven;  // lane stepcrawl1: from: "step"; those that fit are among `passages` too (stepPassagesOf)
+  json stepRows=json::array();       // each as made, or why it is not: the plan's record (manifest step_passages)
   // Lane floorfound (D-12): the entrance gaps (a sill cut at a 玄関 door, the frame's attribute entrance_cut) as runs of
   // their own (ids "entrance:<sill>"): the outline, the footing and the slab go on under them; the stem is lowered there to
   // the earth floor's top (entranceTop()).
@@ -228,6 +238,19 @@ struct Sources {
   // on a slope that runs `slope` outwards over that depth (0: upright). Nothing without the input.
   struct DeepZone { std::string room; std::vector<gp_Pnt> outline; double depth=0, slope=0; };
   std::vector<DeepZone> deepZones;
+  std::vector<ObjectId> deepRooms(double x, double y) const {  // lane stepcrawl1: the rooms of the places dug down at the point, or on whose side it is
+    std::vector<ObjectId> out;
+    for (const auto& z : deepZones) {
+      if (z.room.empty()) continue;
+      for (std::size_t i=0;i<z.outline.size();++i) {
+        const gp_Pnt &a=z.outline[i], &b=z.outline[(i+1)%z.outline.size()];
+        const double dx=b.X()-a.X(), dy=b.Y()-a.Y(), l2=dx*dx+dy*dy; if (l2<1) continue;
+        const double t=std::clamp(((x-a.X())*dx+(y-a.Y())*dy)/l2,0.0,1.0);
+        if (std::hypot(x-a.X()-t*dx,y-a.Y()-t*dy)<=100) { out.push_back(z.room); break; }
+      }
+    }
+    return out;
+  }
   void readDeepZones() {
     if (!inputs.contains("deep_zones")) return;
     if (inputs["deep_zones"].is_null() || (inputs["deep_zones"].is_array() && inputs["deep_zones"].empty())) { inputs.erase("deep_zones"); return; }
@@ -418,15 +441,19 @@ struct Sources {
       need(given <= 20, "passagesは20個までの配列です");
       json normalized = json::array();
       for (const auto& p : inputs["passages"]) {
-        allowed(p, {"at", "width", "height", "from", "reinforcement", "along", "auto", "reinforcement_from", "why_here", "bolts_unavoidable", "sill_joint"});
+        allowed(p, {"at", "width", "height", "from", "reinforcement", "along", "auto", "reinforcement_from", "why_here", "bolts_unavoidable", "sill_joint", "sill"});
         if (p.value("auto", false)) continue;  // lane floorfound (D-13): made again each time from the stems
         need(p.contains("at") && p["at"].is_array() && p["at"].size() == 2 && p["at"][0].is_number() && p["at"][1].is_number(),
              "人通口のatは平面の点[x,y]（mm）です");
+        const bool step = p.contains("from") && p["from"] == "step";  // lane stepcrawl1
+        need(!step || (p.contains("width") && p.contains("height")), "段差の壁の人通口（from: \"step\"）は、幅（width）と高さ（height）を指定します（決まった寸法は無いので、既定の値はありません）");
+        need(step || !p.contains("sill"), "人通口の下端（sill）は、段差の壁の人通口（from: \"step\"）だけの項目です");
+        need(!p.contains("sill") || !p["sill"].is_number() || p["sill"].get<double>() >= 0, "人通口の下端（sill）は、高い側の底盤の上端から上へ測ります（0 以上）。底盤より下には開けられません");
         Passage passage{p["at"][0].get<double>(), p["at"][1].get<double>(), dimension(p, "width", 600), dimension(p, "height", 330)};
         need(std::isfinite(passage.x) && std::isfinite(passage.y) && std::abs(passage.x) < 1e9 && std::abs(passage.y) < 1e9, "人通口の位置が範囲外です");
-        need(passage.height < stemHeight, "人通口の高さは立上り高さ未満にします");
+        need(step || passage.height < stemHeight, "人通口の高さは立上り高さ未満にします");
         const std::string from = p.value("from", std::string(mat ? "bottom" : "top"));
-        need(from == "top" || from == "bottom", "人通口のfromはtop（立上りの天端から下へ）かbottom（立上りの下から上へ）です");
+        need(step || from == "top" || from == "bottom", "人通口のfromはtop（立上りの天端から下へ）かbottom（立上りの下から上へ）です。掘り下げた所の段差の壁はstep");
         passage.fromTop = from == "top";
         // The run it is on (along: its direction, written back for the drawings).
         const Sill* best=nullptr; double bestDistance=1e300;
@@ -445,8 +472,14 @@ struct Sources {
         }
         if (from != (mat ? "bottom" : "top")) row["from"] = from;
         if (p.contains("reinforcement") && !p["reinforcement"].is_null()) {
-          json r = doc::normalizePassageReinforcement(p["reinforcement"]);
+          json r = doc::normalizePassageReinforcement(p["reinforcement"], step);
           if (!r.empty()) row["reinforcement"] = r;
+        }
+        if (step) {  // lane stepcrawl1: whether it fits is seen when the stems are made (stepPassagesOf)
+          row["sill"] = dimension(p, "sill", 0, true);
+          stepGiven.push_back({passage.x, passage.y, passage.width, passage.height, row["sill"].get<double>()});
+          normalized.push_back(row);
+          continue;
         }
         passages.push_back(passage);
         normalized.push_back(row);
@@ -896,7 +929,7 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
       if (distance<=plan.stemWidth/2+1e-6 && distance<bestDistance) { best=&line; bestDistance=distance; at=s; }
     }
     need(best,"人通口の位置に立上りがありません。内部の立上りの上を指定します");
-    if (plan.innerRuns.count(best->id)) need(p.height<plan.innerHeightOf(),"人通口の高さは内部の立上りの高さ未満にします");  // lane porch2
+    if (!p.step && plan.innerRuns.count(best->id)) need(p.height<plan.innerHeightOf(),"人通口の高さは内部の立上りの高さ未満にします");  // lane porch2
     const gp_Dir along(gp_Vec(best->a,best->b)), normal=gp::DZ().Crossed(along);
     const gp_Pnt centre=best->a.Translated(gp_Vec(along)*at);
     if (loop) for (double side : {-1.0, 1.0}) {
@@ -909,13 +942,13 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
       // Lane porch2: as wide as the wider stems; from the top of an interior run at its own height.
       const double cutWidth=std::max(plan.stemWidth, plan.innerWidthOf());
       const double runTop=plan.innerRuns.count(best->id) ? stemBase(plan)+plan.innerHeightOf() : plan.top;
-      auto origin=run.a.Translated(-gp_Vec(normal)*(cutWidth/2+1)); origin.SetZ(p.fromTop ? runTop-p.height : stemBase(plan));
+      auto origin=run.a.Translated(-gp_Vec(normal)*(cutWidth/2+1)); origin.SetZ(p.step ? p.z0 : p.fromTop ? runTop-p.height : stemBase(plan));
       geom::SketchPlane plane; plane.origin=origin; plane.normal=gp::DZ(); plane.xDir=along;
       cutter.base=RectangleProfile{plane, p.width, cutWidth+2}; cutter.modifiers.push_back(ExtrudeOp{p.height+(p.fromTop?1.0:0.0)});
     }
     Object probe; probe.recipe=cutter; const auto built=rebuild(probe,d.regenContext()); need(built.ok(),built.message());
     for (const auto& line : plan.lines) {
-      if (&line==best) continue;
+      if (&line==best || p.step) continue;  // (a step's: seen by stepPassagesOf)
       const gp_Vec other(line.a,line.b);
       const bool collinear=other.IsParallel(gp_Vec(best->a,best->b),1e-9) &&
                            gp_Vec(best->a,line.a).Crossed(gp_Vec(along)).Magnitude()<1e-6;
@@ -1060,7 +1093,8 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     l=compartment(a.X(),a.Y()); r=compartment(b.X(),b.Y());
   };
   // the given passages join theirs
-  const double width=plan.passages.empty()?600.0:plan.passages.front().width, height=plan.passages.empty()?330.0:plan.passages.front().height;
+  const auto usual=std::find_if(plan.passages.begin(),plan.passages.end(),[](const Passage& p){ return !p.step; });  // (not a step's: lane stepcrawl1)
+  const double width=usual==plan.passages.end()?600.0:usual->width, height=usual==plan.passages.end()?330.0:usual->height;
   // Lane ownerans1 (the owner's answer 2026-12-16: 人通口「必要なら入れて」): an added passage is reinforced as the ones
   // given by hand are: the first given one's reinforcement, else the default below. 告示1347号 第一 has no value for a
   // 人通口 (第3項八号 asks bars of 9 mm or more only round a 換気口): the default is the usual practice's
@@ -1068,7 +1102,7 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
   json reinforcement={{"bar","D13"},{"extend",550},{"diagonal","D10"},{"anchorage",400}};
   std::string reinforcementFrom="default";
   for (const auto& p : plan.inputs.value("passages",json::array()))
-    if (!p.value("auto",false) && p.contains("reinforcement") && p.at("reinforcement").is_object() && !p.at("reinforcement").empty()) {
+    if (!p.value("auto",false) && p.value("from",std::string())!="step" && p.contains("reinforcement") && p.at("reinforcement").is_object() && !p.at("reinforcement").empty()) {
       reinforcement=p.at("reinforcement"); reinforcementFrom="given"; break;
     }
   for (const auto& p : plan.passages)
@@ -1079,6 +1113,34 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
       int l,r; sides(line,s,l,r);
       if (l>=0 && r>=0 && l!=r) parent[static_cast<std::size_t>(root(l))]=root(r);
     }
+  // Lane stepcrawl1: by way of a place dug down, through the 人通口 in its walls that a person gets through (stepWays): the place is
+  // a compartment more here, unless a stem goes across it.
+  {
+    std::vector<int> dugNode(plan.deepZones.size(),-1);
+    for (std::size_t z=0;z<plan.deepZones.size();++z) {
+      const auto& o=plan.deepZones[z].outline;
+      const bool across=std::any_of(plan.lines.begin(),plan.lines.end(),[&](const Sill& l){
+        for (int k=1;k<40;++k) {
+          const double x=l.a.X()+(l.b.X()-l.a.X())*k/40, y=l.a.Y()+(l.b.Y()-l.a.Y())*k/40;
+          if (!insideOutline(o,x,y)) continue;
+          double off=1e300; for (std::size_t i=0;i<o.size();++i) off=std::min(off,toSegment(x,y,o[i],o[(i+1)%o.size()]));
+          if (off>plan.stemWidth) return true;
+        }
+        return false; });
+      if (!across) { dugNode[z]=static_cast<int>(parent.size()); parent.push_back(dugNode[z]); }
+    }
+    const auto nodeAt=[&](double x,double y){
+      for (std::size_t z=0;z<plan.deepZones.size();++z) if (insideOutline(plan.deepZones[z].outline,x,y)) return dugNode[z];
+      return compartment(x,y);
+    };
+    for (const auto& p : plan.passages) {
+      if (!p.step) continue;
+      if (doc::stepBoardsOver(d,plan.deepRooms(p.x,p.y),p.z1)) continue;
+      const double off=std::max(plan.stemWidth,plan.innerWidthOf())/2+60;
+      const int l=nodeAt(p.x-p.ay*off,p.y+p.ax*off), r=nodeAt(p.x+p.ay*off,p.y-p.ax*off);
+      if (l>=0 && r>=0) parent[static_cast<std::size_t>(root(l))]=root(r);
+    }
+  }
   // the columns standing on the sills (their plan centres)
   // Lane bugfix1 (review 6): each with its half width across the run it stands on (its own section; a 105 角 was assumed)
   const std::vector<StemColumn> columns=stemColumns(d,plan);
@@ -1206,7 +1268,7 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
   plan.passageNotes={{"compartments",real},{"added",added},{"joined",apart.size()<=1},{"reinforcement",reinforcement},{"reinforcement_from",reinforcementFrom}};
   if (apart.size()>1 && !plan.deepZones.empty())  // lane refbuild6fix: no wider place to look for: the way in is a hatch
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" が、掘り下げた所で "+std::to_string(apart.size())+
-                              " つに分かれます（掘り下げた所の周りの立上りには、人通口を足しません）。分かれた床下ごとに床下点検口を足します";
+                              " つに分かれます（掘り下げた所の周りの立上りには、人通口を足しません）。分かれた床下ごとに床下点検口を足します（段差の壁の人通口は、位置と寸法を決めれば開けられます）";
   else if (apart.size()>1)
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" のうち、人通口でつなげない区画があります（内部の立上りに柱を避けた幅 "+
                               std::to_string(std::lround(width))+" の場所がありません）。人通口の位置を指定します";
@@ -1214,6 +1276,163 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" を人通口でつなぎました（足した人通口 "+std::to_string(added.size())+
                               "。位置は内部の立上りの柱を避けた区間の中ほど。足した人通口の補強は"+
                               (reinforcementFrom=="given"?std::string("手で入れた人通口と同じ"):std::string("既定（横筋 D13 両側 550・斜め筋 D10 定着 400、慣行の目安。告示1347号に人通口の値は無し）"))+"）";
+}
+// Lane stepcrawl1 (docs/lanes/stepcrawl1.md): the 人通口 given through the wall of a step (from: "step"). Each has to lie in one
+// straight stretch of a stem with the same two floors beside it, over the higher side's concrete and under the stem's top. One
+// that does not is refused with the sizes that go in; one the plan had before (`kept`: the place was dug anew, the sills moved)
+// stays among the inputs, not made, and is told. A size for a person to get through is not a law's: the person's own.
+Recipe stepCutter(const Sources& plan, const Passage& p) {
+  const double thick=std::max(plan.stemWidth,plan.innerWidthOf())+2;
+  geom::SketchPlane plane;
+  plane.origin=gp_Pnt(p.x-p.ax*p.width/2+p.ay*thick/2,p.y-p.ay*p.width/2-p.ax*thick/2,p.z0);
+  plane.normal=gp::DZ(); plane.xDir=gp_Dir(p.ax,p.ay,0);
+  Recipe r; r.base=RectangleProfile{plane,p.width,thick}; r.modifiers.push_back(ExtrudeOp{p.z1-p.z0}); return r;
+}
+void stepPassagesOf(Sources& plan, const std::vector<gp_Pnt>& loop, const std::function<bool(const StepGiven&)>& kept) {
+  if (plan.stepGiven.empty()) return;
+  std::set<ObjectId> inner;
+  for (const auto& l : plan.lines) inner.insert(l.id);
+  for (const auto& l : outerAndInner(plan,loop).first) inner.erase(l.id);
+  const auto toSegment=[](double x,double y,const gp_Pnt& a,const gp_Pnt& b){
+    const double dx=b.X()-a.X(), dy=b.Y()-a.Y(), l2=dx*dx+dy*dy;
+    const double t=l2>0?std::clamp(((x-a.X())*dx+(y-a.Y())*dy)/l2,0.0,1.0):0.0;
+    return std::hypot(x-(a.X()+t*dx),y-(a.Y()+t*dy));
+  };
+  const auto widthOf=[&](const Sill& l){ return plan.innerDiffers() && inner.count(l.id) ? plan.innerWidthOf() : plan.stemWidth; };
+  const auto zoneAt=[&](double x,double y){
+    for (std::size_t z=0;z<plan.deepZones.size();++z) if (insideOutline(plan.deepZones[z].outline,x,y)) return static_cast<int>(z);
+    return -1;
+  };
+  const auto floorOf=[&](int zone){ return stemBase(plan)-(zone<0?0.0:plan.deepZones[static_cast<std::size_t>(zone)].depth)+(plan.mat?0.0:plan.dampProof); };
+  const auto mm=[](double v){ return std::to_string(std::lround(std::floor(v+1e-6))); };
+  int no=0;
+  for (const auto& g : plan.stepGiven) {
+    ++no;
+    json row={{"no",no},{"at",{g.x,g.y}},{"width",g.width},{"height",g.height},{"sill",g.sill}};
+    const std::string words="段差の人通口（"+mm(g.x)+", "+mm(g.y)+"。幅 "+mm(g.width)+"・高さ "+mm(g.height)+"・下端 高い側の底盤から "+mm(g.sill)+"）";
+    std::string why;
+    const auto say=[&](const std::string& w){ why+=(why.empty()?"":"。")+w; };
+    const Sill* on=nullptr; double nearest=1e300;
+    for (const auto& l : plan.lines) {
+      if (l.a.Distance(l.b)<1 || plan.entranceRuns.count(l.id)) continue;
+      const double off=toSegment(g.x,g.y,l.a,l.b);
+      if (off<=plan.stemWidth/2+1e-6 && off<nearest) nearest=off, on=&l;
+    }
+    Passage p{g.x,g.y,g.width,g.height,false,true};
+    if (loop.size()<3) say("基礎の外周を一続きに読めません");
+    else if (!on) say("ここに立上りがありません（段差の壁の上に立上りが無い所は、底盤の上が開いたままです）。掘り下げた所の周りの、土台のある所を指定します");
+    else {
+      const gp_Dir along(gp_Vec(on->a,on->b));
+      const double s=gp_Vec(on->a,gp_Pnt(g.x,g.y,on->a.Z())).Dot(gp_Vec(along)), thick=widthOf(*on);
+      p.ax=along.X(), p.ay=along.Y(), p.x=on->a.X()+p.ax*s, p.y=on->a.Y()+p.ay*s;
+      struct Beside { bool outside=false; int left=-1, right=-1; };
+      const auto beside=[&](double t){
+        const double x=p.x+p.ax*t, y=p.y+p.ay*t, o=std::max(thick,plan.stemWidth)/2+1;
+        Beside b;
+        b.outside=!insideOutline(loop,x-p.ay*o,y+p.ax*o) || !insideOutline(loop,x+p.ay*o,y-p.ax*o);
+        b.left=zoneAt(x-p.ay*o,y+p.ax*o), b.right=zoneAt(x+p.ay*o,y-p.ax*o);
+        return b;
+      };
+      const Beside here=beside(0);
+      if (here.outside) say("外周の立上りには人通口を開けられません。掘り下げた所の、家の内側の立上りを指定します");
+      else if (here.left<0 && here.right<0) say("ここに段差がありません（両側ともふだんの底盤の高さです）。掘り下げた所の周りの立上りを指定します");
+      else {
+        const auto free=[&](double t){
+          const double x=p.x+p.ax*t, y=p.y+p.ay*t;
+          bool stem=false;
+          for (const auto& l : plan.lines) {
+            const gp_Vec u(l.a,l.b); if (u.Magnitude()<1) continue;
+            const double off=toSegment(x,y,l.a,l.b);
+            if (std::abs(u.Normalized().X()*p.ay-u.Normalized().Y()*p.ax)<1e-6) stem=stem || (off<=2 && !plan.entranceRuns.count(l.id));
+            else if (off<=widthOf(l)/2+1) return false;
+          }
+          const Beside b=beside(t);
+          return stem && !b.outside && b.left==here.left && b.right==here.right;
+        };
+        const auto reach=[&](double way){ double t=0; while (t<50000 && free(way*(t+5))) t+=5; return t; };
+        const double floor=std::max(floorOf(here.left),floorOf(here.right)), low=std::min(floorOf(here.left),floorOf(here.right));
+        const double top=plan.innerDiffers() && inner.count(on->id)?stemBase(plan)+plan.innerHeightOf():plan.top, room=top-floor;
+        if (!free(0)) say("立上りが交差する所には開けられません。位置をずらします");
+        else {
+          const double back=reach(-1), on2=reach(1), wide=back+on2;
+          if (g.width>wide+1e-6) say("幅 "+mm(g.width)+" は入りません。ここで交差する立上りの間に入る幅は "+mm(wide)+" までです");
+          else if (g.width/2>std::min(back,on2)+1e-6) {
+            const double to=g.width/2>back?g.width/2-back:on2-g.width/2;
+            say("交差する立上りか段差の角に掛かります。壁に沿って "+mm(std::ceil(std::abs(to)))+" ずらした ("+mm(p.x+p.ax*to)+", "+mm(p.y+p.ay*to)+") なら幅 "+mm(g.width)+" が入ります（この位置のままなら幅 "+mm(2*std::min(back,on2))+" まで）");
+          }
+          if (g.sill+g.height>room-1)
+            say("上端が立上りの天端より下に納まりません。高い側の底盤の上端から天端まで "+mm(room)+" なので、高さは"+
+                (g.sill>0 && room-g.sill>1?"、下端 "+mm(g.sill)+" のままなら "+mm(room-g.sill)+" 未満、下端を 0 にすれば":std::string("、下端 0 で"))+" "+mm(room)+" 未満です");
+          for (const auto& q : plan.passages)
+            if (std::abs((q.x-p.x)*p.ay-(q.y-p.y)*p.ax)<thick && std::abs((q.x-p.x)*p.ax+(q.y-p.y)*p.ay)<(q.width+p.width)/2) { say("ほかの人通口と重なります。位置をずらします"); break; }
+        }
+        p.z0=floor+g.sill, p.z1=p.z0+g.height;
+        row["high_z"]=floor, row["low_z"]=low, row["stem_top_z"]=top, row["z0"]=p.z0, row["z1"]=p.z1;
+        row["left_zone"]=here.left+1, row["right_zone"]=here.right+1;  // 0: the usual underfloor
+      }
+    }
+    if (!why.empty()) {
+      if (!kept(g)) throw std::runtime_error(words+"は開けられません。"+why+"。");
+      for (const char* key : {"high_z","low_z","stem_top_z","z0","z1","left_zone","right_zone"}) row.erase(key);
+      row["status"]="off", row["why"]=why;
+    } else {
+      row["status"]="made", row["at"]={p.x,p.y}, row["along"]={p.ax,p.ay};
+      plan.passages.push_back(p);
+    }
+    plan.stepRows.push_back(std::move(row));
+  }
+}
+// The inputs' step 人通口 taken along with a place dug down whose side moved: before the plan is read. The place is the same room's
+// (without a room: the same one of as many); the point goes square on the side that faces the same way, when it is on it still.
+// {at (new), from}: what moved.
+json followSteps(const json& previous, json& inputs) {
+  json out=json::array();
+  if (!previous.is_object() || !previous.contains("inputs") || !inputs.contains("passages") || !inputs["passages"].is_array()) return out;
+  const json was=previous["inputs"].value("deep_zones",json::array()), now=inputs.value("deep_zones",json::array());
+  if (!was.is_array() || !now.is_array() || was==now) return out;
+  using P=std::array<double,2>;
+  const auto loopOf=[](const json& zone){
+    std::vector<P> p;
+    if (zone.is_object() && zone.contains("outline") && zone["outline"].is_array())
+      for (const auto& c : zone["outline"]) if (c.is_array() && c.size()==2 && c[0].is_number() && c[1].is_number()) p.push_back({c[0].get<double>(),c[1].get<double>()});
+    double a=0; for (std::size_t i=0;i<p.size();++i) { const auto& q=p[(i+1)%p.size()]; a+=p[i][0]*q[1]-q[0]*p[i][1]; }
+    if (a<0) std::reverse(p.begin(),p.end());
+    return p;
+  };
+  struct On { double ux=0, uy=0, off=1e300; P at{}; };  // the side's direction, the point's distance from it, square on it
+  const auto sidesBy=[&](const std::vector<P>& p,double x,double y){
+    std::vector<On> r;
+    for (std::size_t i=0;i<p.size();++i) {
+      const P a=p[i], b=p[(i+1)%p.size()]; const double len=std::hypot(b[0]-a[0],b[1]-a[1]); if (len<1) continue;
+      const double ux=(b[0]-a[0])/len, uy=(b[1]-a[1])/len, t=(x-a[0])*ux+(y-a[1])*uy;
+      if (t<=0 || t>=len) continue;
+      r.push_back({ux,uy,std::abs((x-a[0])*uy-(y-a[1])*ux),{a[0]+ux*t,a[1]+uy*t}});
+    }
+    return r;
+  };
+  for (auto& p : inputs["passages"]) {
+    if (!p.is_object() || p.value("from",std::string())!="step" || !p.contains("at") || !p["at"].is_array() || p["at"].size()!=2) continue;
+    const double x=p["at"][0].get<double>(), y=p["at"][1].get<double>();
+    std::optional<P> to; bool still=false;
+    for (std::size_t k=0;k<was.size() && !still;++k) {
+      const std::string room=was[k].value("room",std::string());
+      const json* same=nullptr;
+      for (std::size_t j=0;j<now.size();++j) if (room.empty()?now.size()==was.size() && j==k:now[j].is_object() && now[j].value("room",std::string())==room) same=&now[j];
+      if (!same) continue;
+      for (const On& s : sidesBy(loopOf(was[k]),x,y)) {
+        if (s.off>80) continue;  // (on the stem over this side)
+        const On* best=nullptr; const auto moved=sidesBy(loopOf(*same),x,y);
+        for (const On& n : moved) if (n.ux*s.ux+n.uy*s.uy>0.9999 && (!best || n.off<best->off)) best=&n;
+        if (!best) continue;
+        if (best->off<=s.off+1) { still=true; break; }
+        if (!to) to=best->at;
+      }
+    }
+    if (still || !to) continue;
+    p["at"]={(*to)[0],(*to)[1]};
+    out.push_back({{"at",p["at"]},{"from",{x,y}}});
+  }
+  return out;
 }
 // Lane found2: each 人通口 (given and added) against 申請・審査マニュアル 図3-35 注1)〜6) (FoundationRebar.h): the posts either side
 // of it on the stem it cuts (centre spacing), the clear distance from a post's face to its nearer end, its bars.
@@ -1253,6 +1472,11 @@ void passageChecks(const Document& d, Sources& plan) {
     row["width"]=p.width;
     if (span) row["span_mm"]=std::round(*span);
     if (near) row["near_mm"]=std::round(*near);
+    if (p.step) {  // lane stepcrawl1: the guide's example is a stem with the same ground on both sides
+      row["items"].push_back({{"item","段差の壁"},{"status","undecided"},{"text","図3-35 は段差の無い立上りの例です。段差の壁（土を受ける壁）の開口の補強は、構造計算で決めます"}});
+      if (row["status"]=="ok") row["status"]="undecided";
+      row["step"]=true;
+    }
     for (const auto& a : plan.autoRows)
       if (a.contains("why_here") && row["at"]==a["at"] && row["status"]!="ok") row["why_here"]=a["why_here"];
     plan.passageChecks.push_back(row);
@@ -1357,7 +1581,7 @@ double volumeOf(const Document& d, const ObjectId& root, const Recipe& recipe) {
   const auto made=partOrNothing(d,root,"foundation_step","",recipe);
   return made ? geom::volume(made->shape) : 0.0;
 }
-struct DeepMade { json rows=json::array(), warnings=json::array(), from=json::object(); };
+struct DeepMade { json rows=json::array(), warnings=json::array(), from=json::object(); std::map<std::size_t,double> holes; };  // holes: of the step's wall, by the passage (mm3)
 DeepMade digDown(const Document& d, const Sources& plan, const ObjectId& root, std::vector<Object>& parts) {
   DeepMade out;
   const auto loop=outline(d,plan);
@@ -1486,7 +1710,16 @@ DeepMade digDown(const Document& d, const Sources& plan, const ObjectId& root, s
     std::vector<Recipe> taken=steps;
     if (plan.mat) for (std::size_t k=0;k<i;++k) taken.push_back(column(zones[k].outside,zones[k].low-thick,base+1));
     whole=cutBy(std::move(whole),std::move(taken));
-    if (deepPart(zone,doc::kFoundationStep,"基礎の段差（下げた床の周り・計画）",whole)) steps.push_back(whole);
+    // Lane stepcrawl1: the 人通口 that go down into this wall (between two places dug down). `steps` keeps it whole: nothing fills the hole.
+    std::vector<Recipe> holes;
+    if (std::any_of(plan.passages.begin(),plan.passages.end(),[&](const Passage& p){ return p.step && p.z0<base-1e-6; }))
+      if (const auto solid=partOrNothing(d,root,doc::kFoundationStep,"",whole))
+        for (std::size_t k=0;k<plan.passages.size();++k) {
+          const Passage& p=plan.passages[k]; if (!p.step || p.z0>=base-1e-6) continue;
+          Object hole; hole.recipe=stepCutter(plan,p); const auto built=rebuild(hole,d.regenContext()); need(built.ok(),built.message());
+          if (const double v=overlapVolume(solid->shape,hole.shape); v>1e3) { out.holes[k]+=v; holes.push_back(hole.recipe); }
+        }
+    if (deepPart(zone,doc::kFoundationStep,"基礎の段差（下げた床の周り・計画）",cutBy(whole,std::move(holes)))) steps.push_back(whole);
   }
   if (!plan.mat && plan.dampProof>0)
     for (std::size_t i=0;i<zones.size();++i) {
@@ -1542,10 +1775,12 @@ DeepMade digDown(const Document& d, const Sources& plan, const ObjectId& root, s
   out.warnings.push_back("掘り下げた所は計画形状です。段差の壁が受ける土の圧力、配筋・定着・打ち継ぎ、止水、斜めの打ち増しの幅、掘る時に隣の地盤がゆるむことは確認していません（未評価）。");
   int onIt=0;
   for (const auto& p : plan.passages) for (const auto& zone : zones) {
+    if (p.step) break;  // lane stepcrawl1: its height is the step's own
     const bool in=insideOutline(zone.outside,p.x,p.y); onIt+=in; if (in) break;
   }
   if (onIt) out.warnings.push_back("掘り下げた所の周りの立上りに人通口が "+std::to_string(onIt)+" か所あります。穴は外側の底盤の高さなので、下げた床の横か上に出ないか確かめます。");
-  out.warnings.push_back("下げた床の下へ入る人通口は、自動では足しません（穴の高さが下げた床と合わない）。床下点検口など、入り方を決めます（要確認）。");
+  if (std::none_of(plan.passages.begin(),plan.passages.end(),[](const Passage& p){ return p.step; }))
+    out.warnings.push_back("下げた床の下へ入る人通口は、自動では足しません（穴の高さが下げた床と合わない）。段差の壁の人通口（passages の from: \"step\"。位置と寸法は人が決める）か、床下点検口など、入り方を決めます（要確認）。");
   std::vector<Object> all=std::move(kept); for (auto& o : made) all.push_back(std::move(o));
   parts=std::move(all);
   return out;
@@ -1727,6 +1962,7 @@ json report(const Document& d, const Object& root) {
     result["deep_work"]=doc::deepWorkJson(d,root.id);  // lane digdetail1
     result["unassessed"].push_back("掘り下げた所の段差の壁が受ける土の圧力・配筋・定着・打ち継ぎ・止水");
   }
+  if (manifest.contains("step_passages")) result["step_passages"]=doc::stepPassagesJson(d,root.id);  // lane stepcrawl1: also when no place is dug any more
   if (modified(root,d,manifest)) { result["status"]="modified"; result["reasons"].push_back("基礎の形状・配置・構成が手編集されています"); }
   try {
     Sources source(d,manifest.at("inputs"));
@@ -1868,6 +2104,8 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     need(!args.contains("on_modified") || args["on_modified"]=="ask" || args["on_modified"]=="replace","on_modifiedはask/replaceです");
     json inputs=previous.empty()?json::object():previous.at("inputs");
     if (args.contains("inputs")) inputs.merge_patch(args["inputs"]);
+    // Lane stepcrawl1: the 人通口 in the walls of the steps go along with the places dug down (not those given now).
+    const json followed=args.contains("inputs") && args["inputs"].is_object() && args["inputs"].contains("passages")?json::array():followSteps(previous,inputs);
     Sources plan(document_,inputs);
     if(old) need(plan.type==previous.at("inputs").value("type",std::string("strip")),"基礎種別は置換で変更できません。新規計画を作ります");
     if(old) for(const auto& line:plan.lines)
@@ -1876,6 +2114,16 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       // (lane bugfix1: before the plans already there are compared: the added ones are part of what is compared)
       std::optional<std::vector<gp_Pnt>> loop;
       try { loop=outline(document_,plan); } catch(const std::exception&) {}
+      stepPassagesOf(plan,loop?*loop:std::vector<gp_Pnt>(),[&](const StepGiven& g){  // lane stepcrawl1: had before, or moved along with its place
+        const auto same=[&](const json& p,double x,double y){ return p.is_object() && p.value("from",std::string())=="step" && p.value("width",0.0)==g.width && p.value("height",0.0)==g.height &&
+                                               p.value("sill",0.0)==g.sill && std::abs(p["at"][0].get<double>()-x)<1 && std::abs(p["at"][1].get<double>()-y)<1; };
+        if(previous.empty()) return false;
+        for(const auto& p:previous.at("inputs").value("passages",json::array())) {
+          if(same(p,g.x,g.y)) return true;
+          for(const auto& f:followed) if(std::abs(f["at"][0].get<double>()-g.x)<1 && std::abs(f["at"][1].get<double>()-g.y)<1 && same(p,f["from"][0],f["from"][1])) return true;
+        }
+        return false;
+      });
       if(loop) autoPassages(document_,plan,*loop);
       passageChecks(document_,plan);  // lane found2
     }
@@ -1927,6 +2175,20 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     }
     DeepMade deep;
     if(!plan.deepZones.empty()) deep=digDown(document_,plan,root.id,parts);  // lane refbuild6
+    if(!plan.stepRows.empty()) {  // lane stepcrawl1: the concrete each takes away, from the shapes
+      std::optional<Object> whole;
+      std::size_t row=0;
+      for(std::size_t k=0;k<plan.passages.size();++k) {
+        const Passage& p=plan.passages[k]; if(!p.step) continue;
+        if(!whole) { whole.emplace(); whole->recipe=stemsOf(plan,stemBase(plan),plan.stemHeight,plan.innerHeightOf(),0,true); const auto built=rebuild(*whole,document_.regenContext()); need(built.ok(),built.message()); }
+        Object hole; hole.recipe=stepCutter(plan,p); const auto built=rebuild(hole,document_.regenContext()); need(built.ok(),built.message());
+        const double taken=overlapVolume(whole->shape,hole.shape)+(deep.holes.count(k)?deep.holes.at(k):0.0);
+        while(row<plan.stepRows.size() && plan.stepRows[row]["status"]!="made") ++row;
+        plan.stepRows[row]["concrete_mm3"]=std::round(taken); plan.stepRows[row]["wall_mm"]=std::round(taken/(p.width*p.height)*10)/10; ++row;
+      }
+      for(auto& r:plan.stepRows) for(const auto& f:followed)
+        if(std::abs(f["at"][0].get<double>()-r["at"][0].get<double>())<1 && std::abs(f["at"][1].get<double>()-r["at"][1].get<double>())<1) r["moved_from"]=f["from"];
+    }
     if(!plan.pads) for(auto& made:earthFloorParts(document_,plan,root.id)) parts.push_back(std::move(made));
     if(!plan.pads) for(auto& made:outdoorParts(document_,plan,root.id)) parts.push_back(std::move(made));  // lane porch2
     // Lane pile1: the piles under the concrete just made (given now in the arguments: each must be under it).
@@ -1974,6 +2236,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
                    {"roles",json::object()},{"top_z",plan.top},{"parts",json::object()}};
     if(!plan.autoRows.empty()) manifest["auto_passages"]=plan.autoRows;  // lane bugfix1 (review 1)
     if(!plan.passageChecks.empty()) manifest["passage_checks"]=plan.passageChecks;  // lane found2
+    if(!plan.stepRows.empty()) manifest["step_passages"]=plan.stepRows;  // lane stepcrawl1
     if(!plan.pads) manifest["defaults_version"]=2;  // lane bugfix1: made with passages_auto's default true
     // Lane porch2: the interior runs (their own size), the outdoor footings as made and what they were made from.
     if(!plan.innerRuns.empty() && plan.innerDiffers()) {
@@ -2074,6 +2337,11 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(!deep.rows.empty()) {  // lane refbuild6
       r["deep_zones"]=deep.rows;
       for(const auto& w:deep.warnings) r["warnings"].push_back(w);
+    }
+    if(!plan.stepRows.empty()) {  // lane stepcrawl1
+      r["step_passages"]=plan.stepRows;
+      for(const auto& w:doc::stepRowNotes(plan.stepRows)) r["warnings"].push_back(w);
+      r["warnings"].push_back(std::string(doc::kStepPassageUnjudged));
     }
     if(!plan.earthFloors.empty()) r["warnings"].push_back("土間コンクリートは、立上りの間を土間の上端から厚さ分だけ埋める計画形状です（仕上げの厚さは分けていません）。"
       "下の埋め戻し（砕石・土）・防湿・断熱・配筋・立上りとの打ち継ぎは確認していません。厚さの初期値は設計値ではありません。");

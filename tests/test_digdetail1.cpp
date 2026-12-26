@@ -212,7 +212,7 @@ TEST_F(DigDetail1, TheBarsOfAMatByHand) {
   EXPECT_EQ(b.at("count"), 20);
   EXPECT_EQ(b.at("each_mm"), 1000 + 2 * 40 * 13);
   // As the stems: their own bars; an anchorage nobody gave is not in the length.
-  dig({{"deep_work", {{"wall", {{"vertical", "stem"}, {"layers", nullptr}}}, {"anchorage", nullptr}}}});
+  dig({{"deep_work", {{"wall", {{"vertical", "stem"}, {"layers", 1}}}, {"anchorage", nullptr}}}});
   b = bar(work(), "段差の壁の縦筋");
   EXPECT_EQ(b.at("bar"), "D10@250");
   EXPECT_EQ(b.at("count"), 4 + 2 * 7 + 2 * 14);  // 1820/250 -> 8 spaces, 3640/250 -> 15
@@ -224,7 +224,7 @@ TEST_F(DigDetail1, TheBarsOfAMatByHand) {
 TEST_F(DigDetail1, TheBarsOfAStripWithAStemAcross) {
   house({{"type", "strip"}, {"rebar", {{"footing", {{"bar", "D10"}, {"pitch", 300}}}, {"footing_edge", {{"bar", "D10"}}}, {"cover_base", 60}}}},
         {{2, 0, 2, 4}, {4, 0, 4, 4}});
-  dig({{"deep_zones", json::array({zone(0, 0, 4, 4, 500, 500)})}, {"deep_work", {{"wall", {{"vertical", {{"bar", "D13"}, {"pitch", 300}}}, {"horizontal", {{"bar", "D13"}, {"count", 2}}}}}}}});
+  dig({{"deep_zones", json::array({zone(0, 0, 4, 4, 500, 500)})}, {"deep_work", {{"wall", {{"vertical", {{"bar", "D13"}, {"pitch", 300}}}, {"horizontal", {{"bar", "D13"}, {"count", 2}}}, {"layers", 1}}}}}});
   const json w = work();
   // Six corners; 1820 (7 spaces) four times, 3640 (13 spaces) three times.
   const int n = 6 + 4 * 6 + 3 * 12;
@@ -243,7 +243,7 @@ TEST_F(DigDetail1, TheBarsOfAStripWithAStemAcross) {
 TEST_F(DigDetail1, TwoPlacesSideBySideShareAWall) {
   house({{"type", "mat"}, {"rebar", {{"slab", {{"bar", "D13"}, {"pitch", 200}}}, {"cover_base", 60}}}});
   dig({{"deep_zones", json::array({zone(0, 0, 2, 4, 300, 300), zone(2, 0, 4, 4, 500, 500)})},
-       {"deep_work", {{"wall", {{"vertical", {{"bar", "D13"}, {"pitch", 200}}}, {"horizontal", {{"bar", "D10"}, {"count", 1}}}}}, {"haunch", {{"bar", "D13"}, {"pitch", 200}}}}}});
+       {"deep_work", {{"wall", {{"vertical", {{"bar", "D13"}, {"pitch", 200}}}, {"horizontal", {{"bar", "D10"}, {"count", 1}}}, {"layers", 1}}}, {"haunch", {{"bar", "D13"}, {"pitch", 200}}}}}});
   const json w = work();
   EXPECT_EQ(bar(w, "段差の壁の縦筋", 2).at("count"), 58) << w.dump();
   EXPECT_EQ(bar(w, "段差の壁の縦筋", 1).at("count"), 2 + 9 + 18 + 9);  // three sides, the two corners that are its own
@@ -350,7 +350,7 @@ TEST_F(DigDetail1, WithTheFloorLetDown) {
   const std::string living = ok("create_room", {{"at", {M, M}}, {"base", fl}, {"name", "LIVING"}}).at("id");
   const std::string sunk = ok("divide_room", {{"points", json::array({{4 * M, 0}, {4 * M, 4 * M}})}, {"base", fl}, {"name", "PIT"}, {"at", {5 * M, 2 * M}}}).at("room");
   for (const auto& id : {living, sunk}) ok("set_room_finish", {{"id", id}, {"ceiling_height", 2400}});
-  const json given = {{"work_space_mm", 300}, {"bank", 0.5}, {"wall", {{"horizontal", {{"bar", "D10"}, {"count", 3}}}}}};
+  const json given = {{"work_space_mm", 300}, {"bank", 0.5}, {"wall", {{"horizontal", {{"bar", "D10"}, {"count", 3}}}, {"layers", 1}}}};
   ok("lower_floor", {{"room", sunk}, {"drop", 600}, {"dig", true}});
   dig({{"deep_work", given}});
   const json w = work();
@@ -454,7 +454,7 @@ TEST_F(DigDetail1, OnTheSheets) {
 TEST_F(DigDetail1, OneNumberEverywhereAndItGoesBack) {
   house({{"type", "mat"}, {"rebar", {{"slab", {{"bar", "D13"}, {"pitch", 200}}}, {"cover_base", 60}}}});
   const json before = ok("check_foundation").at("plans").at(0).at("quantities");
-  const json given = {{"work_space_mm", 300}, {"bank", 0.5}, {"wall", {{"vertical", {{"bar", "D13"}, {"pitch", 200}}}}}, {"source", "架空の構造図 S-01"}};
+  const json given = {{"work_space_mm", 300}, {"bank", 0.5}, {"wall", {{"vertical", {{"bar", "D13"}, {"pitch", 200}}}, {"layers", 1}}}, {"source", "架空の構造図 S-01"}};
   dig({{"deep_zones", json::array({zone(4, 0, 6, 4, 600, 600)})}, {"deep_work", given}});
   const json w = work();
   EXPECT_EQ(ok("lowered_floors").at("deep_work").at(0), w);

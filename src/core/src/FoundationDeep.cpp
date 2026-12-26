@@ -1,6 +1,7 @@
 // Lane refbuild6: reading and drawing the foundation dug down under a floor let down. See sbr/doc/FoundationDeep.h.
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationDeepWork.h"  // lane digdetail1
+#include "sbr/doc/FoundationStepPassage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -211,6 +212,23 @@ std::optional<draw::View> foundationStepDetailView(const Document& document, boo
   dim(P(-half, stemTop), P(half, stemTop), gp_Vec2d(0, 250));
   dim(P(half, stemTop), P(half, base), gp_Vec2d(650, 0));
   dim(P(half, base), P(half, low), gp_Vec2d(650, 0));
+  // Lane stepcrawl1: the 人通口 in this wall, beyond the cut.
+  int seen = 0;
+  for (const StepPassage& p : stepPassages(document, d->plan)) {
+    if (!p.made || std::max(p.left, p.right) != d->no || std::min(p.left, p.right) != 0 || !d->inner) continue;
+    if (seen++) continue;
+    for (const double z : {p.z0, p.z1}) {
+      Item edge;
+      edge.kind = Item::Kind::Line;
+      edge.pen = Pen::Hidden;
+      edge.points = {P(-half, z), P(half, z)};
+      view.items.push_back(std::move(edge));
+    }
+    dim(P(-half, p.z0), P(-half, p.z1), gp_Vec2d(-120, 0));
+    name(P(-half - 60, (p.z0 + p.z1) / 2), "段差の人通口（この断面の奥）");
+    view.calculationNotes.push_back("破線は、この断面の奥の段差の人通口 " + std::to_string(p.no) + "：幅 " + whole(p.width) + "・高さ " + whole(p.height) + "、下端はふだんの底盤の上端から " + whole(p.sill) + "。" + stepPassageWords(p) + "。");
+  }
+  if (seen > 1) view.calculationNotes.push_back("段差の人通口は、この壁の周りに " + std::to_string(seen) + " か所あります。ほかの所は「基礎の段差の人通口の表」によります。");
   name(P(0, stemTop - (stemTop - base) / 4), "立上り");
   name(P(0, (base + low) / 2), "段差の壁");
   if (works) {

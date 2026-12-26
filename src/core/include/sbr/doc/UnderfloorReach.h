@@ -22,6 +22,16 @@ struct UnderfloorPart {
   int hatches = 0;                 // the 床下点検口 in it
   bool dug = false;                // under a floor let down with the foundation dug (lane refbuild6fix)
 };
+// Lane stepcrawl1: how a place dug down is gone into from what lies beside it.
+struct UnderfloorWay {
+  ObjectId plan;
+  int zone = 0, other = 0;  // the place's number; the other one's (0: the usual underfloor)
+  std::string by;           // "passage": a 人通口 in the wall of the step; "open": over the step, where no stem stands on it; "none"
+  int passage = 0;          // the 人通口's number
+  double clear = 0;         // mm: the height left
+  bool passable = false;
+  std::string words;        // one sentence without its 「。」
+};
 struct UnderfloorReach {
   std::vector<UnderfloorPart> parts;  // the largest first; empty without stems that close (piers, no foundation)
   int hatches = 0;                    // over all the parts
@@ -34,6 +44,8 @@ struct UnderfloorReach {
   // Lane houses6fix: the 人通口 a 防湿コンクリート laid higher (damp_proof_top_z) leaves too low: shut here. Making the foundation again
   // as it is leaves them so.
   int overFill = 0;
+  // Lane stepcrawl1: the ways into the places dug down. A way over a step with less than kCrawlHeightMm left is shut here.
+  std::vector<UnderfloorWay> ways;
 };
 UnderfloorReach underfloorReach(const Document& document);
 // The parts nobody gets into: those without a 床下点検口; with none in the house, all but the largest one not dug.

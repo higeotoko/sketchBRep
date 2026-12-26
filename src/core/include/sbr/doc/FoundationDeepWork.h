@@ -31,7 +31,11 @@ struct DeepBar {  // a row of the taking-off
   double eachMm = 0, totalM = 0;  // eachMm 0: of several lengths
   std::string how;  // the formula, or what is missing
   bool given = false;
+  int perLayer = 0;  // lane stepcrawl1: the wall's 列 (シングル・ダブル) not given: how many one row would be (count stays 未入力)
+  int passage = 0;   // lane stepcrawl1: of the 人通口 of this number (its bars, or the wall's cut by it)
 };
+// Lane stepcrawl1: the stem's own upright bars a 人通口 in the wall of a step cuts (they are in no taking-off): how many and what goes.
+DeepBar stepStemCut(const Document& document, const ObjectId& plan, int passage);
 std::vector<DeepBar> deepBars(const Document& document, const ObjectId& plan);
 
 // All the places of one plan together: what is more than for the usual foundation, in the ground's own volume (no loosening).
@@ -48,6 +52,7 @@ struct DeepEarth {
   double surplusM3 = 0;  // 残土
   double reachMm = 0;    // how far from the concrete the bank's top is on the ground
   std::string why;
+  std::string missing;  // lane stepcrawl1: 「法の勾配」 or 「余掘りの幅」: only the other was given, the numbers are for 0 of it
   std::vector<std::string> notes;
 };
 DeepEarth deepEarth(const Document& document, const ObjectId& plan);
