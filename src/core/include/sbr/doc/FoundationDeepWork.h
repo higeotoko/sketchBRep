@@ -62,7 +62,7 @@ std::string deepEarthWords(const Document& document, const DeepFoundation& deep)
 // 「段差の壁の縦筋 D13@200 …」 of what is given; "" for nothing.
 std::string deepBarWords(const Document& document, const ObjectId& plan);
 draw::Table deepBarTable(const Document& document);    // 基礎の段差の配筋表（鉄筋の拾い）; no rows: none dug
-draw::Table deepEarthTable(const Document& document);  // 掘り下げた所の土の量（増える分）
+draw::Table deepEarthTable(const Document& document);  // 掘り下げた所の土の量（増える分）と地業の量（全部）
 // The tables beside the section through the step; the earth's on the construction set's only.
 std::vector<draw::Table> deepWorkTables(const Document& document, bool works);
 // The same rows for the AI: {zones, bars, earth, laid, unassessed}; null when none is dug.

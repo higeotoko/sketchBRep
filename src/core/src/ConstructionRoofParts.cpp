@@ -977,6 +977,19 @@ std::string roofOfFramePart(const std::string& key) {
   return key.substr(before.size(), key.find('/', before.size()) - before.size());
 }
 
+// Lane panelfix2: do two texts name materials, and none the same? One that names none (塗装, a metal wrapped round) says nothing.
+static bool otherMaterial(const std::string& a, const std::string& b) {
+  static const std::vector<std::vector<const char*>> kinds = {{"すぎ", "スギ", "杉"}, {"ひのき", "ヒノキ", "桧", "檜"}, {"まつ", "マツ", "松"},
+                                                              {"ひば", "ヒバ"}, {"つが", "ツガ"}, {"窯業", "セメント", "サイディング"}, {"合板"}};
+  bool inA = false, inB = false, both = false;
+  for (const auto& kind : kinds) {
+    const auto named = [&](const std::string& s) { return std::any_of(kind.begin(), kind.end(), [&](const char* w) { return s.find(w) != std::string::npos; }); };
+    const bool x = named(a), y = named(b);
+    inA |= x, inB |= y, both |= x && y;
+  }
+  return inA && inB && !both;
+}
+
 std::vector<RoofPartLine> roofPartLines(const doc::Document& document, const std::string& zone) {
   // per role, by what differs: the count and (野地板) the area
   struct Same {
@@ -1007,7 +1020,12 @@ std::vector<RoofPartLine> roofPartLines(const doc::Document& document, const std
       words += "、材料 " + orOpen(given(o, "part_material")) + "、釘 " + orOpen(given(o, "part_fixing"));
     // Lane roofmat1: the 仕上げ. The boards are hidden as a rule: theirs only when given (化粧野地板).
     if (const std::string finish = given(o, "part_finish"); !finish.empty()) words += "、仕上げ " + finish;
-    else if (role == "fascia") words += "、仕上げ " + (outside == outline.end() || outside->second.empty() ? std::string("未入力") : outside->second + "（外部仕上表）");
+    else if (role == "fascia") {
+      if (outside == outline.end() || outside->second.empty()) words += "、仕上げ 未入力";
+      else if (otherMaterial(given(o, "part_material"), outside->second))  // lane panelfix2: 「すぎ」 with 「窯業系 破風板」 for its finish
+        words += "、仕上げ 要確認（外部仕上表の「破風・鼻隠し」は「" + outside->second + "」で、材料が違う）";
+      else words += "、仕上げ " + outside->second + "（外部仕上表）";
+    }
     auto& at = found[role][words];
     ++at.count;
     at.roofs.insert(roofOfFramePart(given(o, "frame_key")));

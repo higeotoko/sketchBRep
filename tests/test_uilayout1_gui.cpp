@@ -109,6 +109,35 @@ class GuiUiLayout1 : public QObject {
     s.remove(QStringLiteral("attributes"));
   }
 
+  // Lane panelfix2 (codereview12): a panel hidden while the column was arranged comes back as a tab of it, not as a column
+  // beside, whichever way it is shown.
+  void aHiddenPanelComesBackAsATab() {
+    MainWindow window;
+    QVERIFY(shown(window, 1280, 700));
+    auto* materials = dock(window, "materialsDock");
+    auto* tags = dock(window, "tagsDock");
+    QVERIFY(materials && tags);
+    materials->hide();
+    tags->hide();
+    QTest::qWait(100);
+    window.showPermitWorkflow();
+    QTest::qWait(150);
+    auto* steps = dock(window, "permitWorkflowDock");
+    QVERIFY(steps);
+    const int view = viewWidth(window);
+    window.showMaterials();
+    QTRY_VERIFY(window.tabifiedDockWidgets(materials).contains(steps));
+    QVERIFY(materials->inFront());
+    QTRY_VERIFY2(std::abs(viewWidth(window) - view) <= 12, qPrintable(QStringLiteral("%1 -> %2").arg(view).arg(viewWidth(window))));
+    tags->toggleViewAction()->trigger();  // the window's own menu of panels
+    QVERIFY(tags->isVisible());
+    QTRY_VERIFY(window.tabifiedDockWidgets(tags).contains(steps));
+    QVERIFY(window.tabifiedDockWidgets(tags).contains(materials));
+    QTRY_VERIFY2(std::abs(viewWidth(window) - view) <= 12, qPrintable(QStringLiteral("%1 -> %2").arg(view).arg(viewWidth(window))));
+    QTest::qWait(400);  // and it stays so
+    QVERIFY2(std::abs(viewWidth(window) - view) <= 12, qPrintable(QStringLiteral("%1 -> %2").arg(view).arg(viewWidth(window))));
+  }
+
   // 案 1: one column at first, its panels tabs of one another; what is closed goes to the 3D view.
   void oneColumnAndTheViewTakesTheRest() {
     MainWindow window;

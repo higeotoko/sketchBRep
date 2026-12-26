@@ -32,6 +32,7 @@
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationInsulation.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/Porch.h"  // lane detailrest1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetailSheets.h"
@@ -301,7 +302,7 @@ struct LayerColumn {
 };
 LayerColumn layerColumn(const std::string& heading, const std::vector<Modeler::TypeLayer>& layers, bool upright, double at, double lo, double hi,
                         bool firstAtHigh, const gp_Pnt2d& column, bool left, double sp, double height,
-                        const std::map<std::size_t, std::string>& beside = {}) {
+                        const std::map<std::size_t, std::string>& beside = {}, const std::vector<Modeler::TypeLayer>* written = nullptr) {
   LayerColumn out;
   double sum = 0;
   for (const auto& l : layers) sum += l.thickness;
@@ -332,7 +333,8 @@ LayerColumn layerColumn(const std::string& heading, const std::vector<Modeler::T
   for (std::size_t i = 0; i < layers.size(); ++i) {
     const double v = top - pitch * (static_cast<double>(i) + 0.8);
     out.items.push_back(lineOf(Pen::Text, gp_Pnt2d(column.X(), v), gp_Pnt2d(column.X() + side * 1.5 * sp, v)));
-    out.items.push_back(wordsOf(gp_Pnt2d(column.X() + side * 2.2 * sp, v), layers[i].name + (layers[i].thickness > 0 ? " " + thicknessText(layers[i].thickness) : "") +
+    const auto& told = written && written->size() == layers.size() ? (*written)[i] : layers[i];  // lane panelfix2
+    out.items.push_back(wordsOf(gp_Pnt2d(column.X() + side * 2.2 * sp, v), told.name + (told.thickness > 0 ? " " + thicknessText(told.thickness) : "") +
                                     (beside.count(i) ? beside.at(i) : std::string()),
                                 height, left ? 2 : 0));
   }
@@ -481,7 +483,9 @@ struct Maker {
                              (over ? "。この厚さに入らない：要確認" : "") + "）";
       }
     }
-    auto made = layerColumn(heading, usage->layers, upright, at, run.first, run.second, firstAtHigh, column, left, sp, textHeight, beside);
+    const auto written = writtenLayers(d.document, o);
+    auto made = layerColumn(heading, usage->layers, upright, at, run.first, run.second, firstAtHigh, column, left, sp, textHeight, beside,
+                            written ? &written->layers : nullptr);
     if (made.drawn) add(std::move(made));
     else view.members.push_back({mid, d.codeOf(o) + part});
   }

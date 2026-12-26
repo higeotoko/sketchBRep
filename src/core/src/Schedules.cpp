@@ -141,6 +141,7 @@
 #include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetNotes.h"       // docs/lanes/sheetnotes.md
@@ -2227,6 +2228,12 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
 
   for (PermitCheck& c : porchRoofChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
   for (PermitCheck& c : bayWindowRoofChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
+  if (const auto differs = roofBoardIssues(document); !differs.empty()) {  // lane panelfix2
+    std::string text;
+    std::vector<ObjectId> targets;
+    for (const RoofBoardIssue& i : differs) text += (text.empty() ? "" : "\n") + i.text, targets.push_back(i.roof);
+    out.push_back({kRoofBoardItem, "要確認", text, targets, true});
+  }
   const AreaTable areas = areaTable(document);
   if (areas.buildingKnown) {
     std::string details = "建築面積 " + m2(areas.buildingArea) + "（壁芯の各階の平面と、1 m 以上出た軒・庇・バルコニーの端から 1 m を除いた部分を重ねた物）";
@@ -8773,10 +8780,11 @@ LayerQuantities layerQuantities(const Document& document) {
     for (const auto& l : usage->layers) thickness += l.thickness;
     if (thickness <= 0.0) continue;
     const double area = geom::volume(document.worldShape(o)) / thickness;
+    const auto written = writtenLayers(document, o);  // lane panelfix2: the area by the body's own layers, the 野地板 as the frame has it
     const int order = kind == "wall" ? 0 : kind == "slab" ? 1 : 2;
     const std::string part = kind == "wall" ? "壁" : kind == "slab" ? "床" : "屋根";
     std::set<std::size_t> counted;
-    for (const auto& l : usage->layers) {
+    for (const auto& l : written ? written->layers : usage->layers) {
       const auto key = std::make_tuple(order, l.name, std::llround(l.thickness * 100));
       auto found = at.find(key);
       if (found == at.end()) {
@@ -8826,6 +8834,7 @@ LayerQuantities layerQuantities(const Document& document) {
       std::any_of(document.objects().begin(), document.objects().end(),
                   [](const Object& o) { return attribute(o, "kind") == "roof_sheathing" && !attribute(o, "frame_key").empty(); }))
     out.notes.push_back("屋根の「野地板」の行は、木材の拾い出しの「野地板」（架構の部材）と同じ板。両方を足さない（どちらか 1 つで数える）。");
+  if (std::string differs = roofBoardNote(document); !differs.empty()) out.notes.push_back(std::move(differs));  // lane panelfix2
   out.notes.push_back("壁の角で、外側の層が内側の層より長い分（入隅・出隅の差）は見ていない。概算として使います（ロス・割付は入っていない）。");
   out.notes.push_back("同じ部材に同じ層が 2 枚ある時（石膏ボード両面など）は、面積を 2 回数え、部材の数は 1 つ。");
   if (out.withoutLayers > 0)

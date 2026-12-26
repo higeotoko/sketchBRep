@@ -31,6 +31,7 @@
 #include <set>
 
 #include "sbr/ConstructionRoofParts.h"
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 
@@ -312,6 +313,9 @@ bool MainWindow::setRoofMembers(const std::string& args, QString* why) {
   QString said = changed ? tr("屋根の部材を替えました（屋根 %1 つ。Ctrl+Z で 1 回で戻せます）").arg(changed) : tr("もう同じ値です（何も替えていません）");
   for (const auto& n : done.at("not_made"))
     said += tr("／%1は作れませんでした：%2").arg(QString::fromStdString(n.at("part").get<std::string>()), QString::fromStdString(n.at("reason").get<std::string>()));
+  for (const auto& issue : doc::roofBoardIssues(modeler_.document()))  // lane panelfix2
+    for (const auto& id : done.at("changed"))
+      if (id == issue.roof && given.contains("sheathing")) said += tr("／要確認：%1").arg(QString::fromStdString(issue.where));
   if (why) *why = said;
   setStatus(said);
   return true;

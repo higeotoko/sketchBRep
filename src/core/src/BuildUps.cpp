@@ -10,6 +10,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetails.h"
@@ -116,7 +117,7 @@ static BuildUps buildUpsMade(const Document& document) {
       double x0, y0, z0, x1, y1, z1;
       box.Get(x0, y0, z0, x1, y1, z1);
       const std::string place = part.kind == std::string("roof") ? roofPlace(document, o) : storeyAt(document, part.kind == std::string("slab") ? z1 : z0);
-      const auto usage = Modeler::layerUsage(document, o);
+      const auto usage = writtenLayers(document, o);  // lane panelfix2: a roof's 野地板 as the frame has it
       const bool given = usage && !usage->layers.empty();
       if (part.outside >= 0 && (given && outer.count(keyOf(o, *usage)) > 0) != (part.outside == 1)) continue;
       if (!given) {
@@ -227,6 +228,7 @@ draw::Table buildUpTable(const Document& document) {
     if (b.insulationApart) once(apart, b.code);
   if (!apart.empty())
     t.notes.push_back(joined(apart) + " の外張り・内張りの断熱は層に入っていないので、構成と厚さの計に入れていません。厚さは「断熱」の欄です。");
+  if (std::string differs = roofBoardNote(document); !differs.empty()) t.notes.push_back(std::move(differs));  // lane panelfix2
   if (!all.bare.empty()) t.notes.push_back("構成が未入力で、記号の無い部位：" + joined(all.bare));
   return t;
 }

@@ -323,6 +323,15 @@ TEST_F(DigDetail1, TheLayersUnderIt) {
   EXPECT_EQ(cell("砕石など"), text);
   std::snprintf(text, sizeof text, "%.2f m²", z.areaM2 + z.slopeAreaM2);
   EXPECT_EQ(cell("防湿シート"), text);
+  // Lane panelfix2 (codereview12 の 6): the title and each row say which is an addition and which is the whole of the place.
+  EXPECT_EQ(t.title.find("増える分"), std::string::npos) << t.title;
+  int added = 0, whole = 0;
+  for (const auto& r : t.rows) {
+    added += r[2].find("ふだんより増える分") != std::string::npos;
+    whole += r[2].find("掘り下げた所の全部") != std::string::npos;
+  }
+  EXPECT_EQ(added, 1);
+  EXPECT_EQ(whole, 2);  // 砕石・防湿シート (the 捨てコンクリート is none)
 }
 
 // A place that is not a rectangle, against the net of its two halves.
