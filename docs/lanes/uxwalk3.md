@@ -57,16 +57,25 @@
 
 ## 確かめ
 
-画面のテスト：`tests/test_uxwalk3_gui.cpp`（`gui_uxwalk3`）。@TESTS@
+画面のテスト：`tests/test_uxwalk3_gui.cpp`（`gui_uxwalk3`）。10 件、全部通った。
+
+関連する画面のテスト（手元の Windows）：
+- 通った 10 本：gui3・sitefix1b・uxreview1・uxreview2・smallfix4・roof_layers・guidefix1・permitspeed・frame_beam_supports・frame_opening_side_columns。
+- `sbr_gui_tests`（281 件）は 8 件、`uxwalk1` は 1 件が落ちた。この 9 件は、この枝の変更が入っていないビルド（hdraw。8 件は structview1 でも）で流しても同じ所で落ちた。
+  - クリップボードに書けない：`roomsArePastedAsATable`・`chatGptConnectionDialogControlsBridge`・`helpWindowAndCrashLog`
+  - 辺でなく面が選ばれる・色が読めない：`topEdgesCopiedDownDivideTheSides`・`offsetToolOnSolidFace`・`selectionDotsKeepTheMaterialColour`・`selectionOutlineOnOnePlacementOnly`・`paintedFaceFollowsItsMaterial`・`movedObjectsPickWhereTheyAre`
+- `aiWorksTheWindowsAndFiles` は、続けて流した時に時間切れになり、単独では通った。残りのテストは続きから流した。
+- 飛ばされた（skip）のは 11 件：`sbr_gui_tests` 9、uxreview2 1、permitspeed 1。
+- core のテストと CI は流していない（変えたのは src/app と画面のテストだけ）。
 
 自分のビルドの画面で見た物：
 - K：断面の知らせ → 全体に戻る。床を下げる（字の切れ無し）→「納まらない所を見る」→「その場所を見る」→ 戻す（増えた行も消える）。
 - K の掘り下げの印：基礎・土台伏図の 2/2 に「この上の床を下げる（FL-300）・耐圧盤を 300 下げる」と破線、構造詳細図（基礎の段差の断面）に段差が出る。
 - E：開口の縁 → 開口が選ばれ、柱が光る。N値 → 留め方の欄が開く。充填断熱 → その断熱の窓が開く。仕様基準 → 理由とボタン。
-- G：ガラスを押して窓を選ぶ（つまみがすぐ出る）→ 動かす → 「開口を通る筋かい」から開口へ。
+- G：ガラスを押して窓を選ぶ（つまみがすぐ出る）→ 動かす → 「開口を通る筋かい」から開口へ（柱 1 本・筋かい 2 本が光る）。平面のまま E を開いても、家が全部出る。
 
 未確認：
-- 提案の「…」、「この項目へ」、別のファイルを平面から開いた時、屋根の層の字は、テストだけで、自分のビルドの画面では見ていない。
+- 提案の「…」と屋根の層の字はテストだけで、「この項目へ」は出る所まで（押すのはテスト）。前の 2 つは自分のビルドの画面で見ていない。
 - E の仕様基準は最後まで片付けていない。残る理由は、断熱が層に納まらない事と、土間まわりの基礎の断熱の入力（どちらも設計の値）。
 - 直した後の版で、G の始めから終わりまでの通しはしていない。
 
