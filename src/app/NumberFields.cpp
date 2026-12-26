@@ -137,6 +137,7 @@ bool NumberSpinBox::event(QEvent* event) {
 
 void NumberSpinBox::focusInEvent(QFocusEvent* event) {
   refusal_.clear();
+  typed_ = false;  // lane panelfix1: what was typed before was taken, or given up with Esc
   QDoubleSpinBox::focusInEvent(event);
 }
 

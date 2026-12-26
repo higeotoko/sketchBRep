@@ -840,6 +840,13 @@ void Document::notify() const {
 
 namespace sbr::doc {
 
+namespace {
+thread_local const std::atomic<bool>* keptStop = nullptr;
+}
+KeptStopScope::KeptStopScope(const std::atomic<bool>* stop) : before_(keptStop) { keptStop = stop; }
+KeptStopScope::~KeptStopScope() { keptStop = before_; }
+bool KeptStopScope::asked() { return keptStop && keptStop->load(); }
+
 // Lane permitspeed: the document's state for the results kept with it (KeptResults): its sequence counts every change of
 // the objects, definitions, materials and settings made through it, but the drawings' hand work and (without `withMarks`)
 // the permit workflow's marks; the persistent settings are compared as well, those two left out the same way (a copy may
