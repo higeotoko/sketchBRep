@@ -488,8 +488,26 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
     const gp_Pnt o = s.world(p);
     return onDeepEdge(dug, o.X(), o.Y(), sloped);
   };
+  // Lane digdetail1: a side dug down inside the house with no sill over it has F2 too (after those with one).
+  std::vector<SillLine> sides;
+  for (const DeepFoundation& d : dug)
+    for (std::size_t i = 0; i < d.outline.size(); ++i) {
+      const gp_Pnt &p = d.outline[i], &q = d.outline[(i + 1) % d.outline.size()];
+      const gp_Pnt2d a = s.uv(p.X(), p.Y(), p.Z()), b = s.uv(q.X(), q.Y(), q.Z());
+      const int family = std::abs(a.Y() - b.Y()) < kSame ? 0 : std::abs(a.X() - b.X()) < kSame ? 1 : 2;
+      if (family == 2) continue;
+      SillLine l;
+      l.family = family, l.c = family == 0 ? a.Y() : a.X();
+      l.lo = family == 0 ? std::min(a.X(), b.X()) : std::min(a.Y(), b.Y()), l.hi = family == 0 ? std::max(a.X(), b.X()) : std::max(a.Y(), b.Y());
+      const bool sill = std::any_of(lines.begin(), lines.end(), [&](const SillLine& o) {
+        return o.family == l.family && std::abs(o.c - l.c) < 60.0 && std::min(o.hi, l.hi) - std::max(o.lo, l.lo) > 60.0;
+      });
+      if (!sill && !isOuter(l)) sides.push_back(std::move(l));
+    }
+  std::vector<const SillLine*> stepped = inners;
+  for (const SillLine& l : sides) stepped.push_back(&l);
   for (const bool step : {false, true})
-    for (const SillLine* inner : inners) {
+    for (const SillLine* inner : step ? stepped : inners) {
       if ((type != "strip" && type != "mat") || (step && dug.empty())) break;
       // Lane drawreview6 (例題H S-09・S-10): a べた基礎's F1 has the 根入れ部 under it, which is the outer stems' only.
       const bool own = size("inner_stem_width") > 0 || size("inner_stem_height") > 0 || (type == "mat" && size("edge_depth") > 0);

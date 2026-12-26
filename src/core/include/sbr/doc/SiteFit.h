@@ -12,6 +12,7 @@
 //   sill_across_entrance   a sill (土台) running on across such a door over the earth floor's top
 //   kitchen_on_earth_floor a kitchen, a cooker or a hood standing over the part of a room that is an earth floor
 //   underfloor_unreached   a part of the underfloor with no 床下点検口 in it and no 人通口 to one that has (UnderfloorReach.h)
+//   step_passage           a 人通口 in the wall of a foundation's step that is not made any more, or that boards hang in (FoundationStepPassage.h)
 //   underfloor_no_hatch    no 床下点検口 in the model at all
 // Lane examplefix2 (SiteFitPlaces.cpp), a thing put where another one is:
 //   hatch_over_framing     a 床下点検口 (its note's size, else 600 square) over a 大引, a 土台 or a 床束; the nearest free place

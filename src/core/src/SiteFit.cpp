@@ -18,6 +18,7 @@
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/RoofParts.h"
@@ -147,6 +148,20 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
 
 // --- under the floor (lane sitefix3, B-12): the parts of it nobody gets to from a 床下点検口 ---
 void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
+  // Lane stepcrawl1: a 人通口 in the wall of a step that is not one: not made any more, or the boards of the lowered floor in it.
+  for (const Object& root : document.objects()) {
+    if (!root.attributes.count("foundation_plan") || !document.isVisible(root.id)) continue;
+    for (const StepPassage& p : stepPassages(document, root.id)) {
+      if (p.made && p.passable) continue;
+      SiteFit f;
+      f.kind = "step_passage";
+      f.at = gp_Pnt(p.x, p.y, p.made ? p.z0 : 0.0);
+      f.ids = {root.id};
+      f.text = "段差の人通口 " + std::to_string(p.no) + "は、" + stepPassageWords(p);
+      f.todo = p.made ? "人通口の下端か高さ、下げた床の高さを見直すか、低い側に床下点検口を足します" : "基礎の入力で、人通口の位置か寸法を直すか、外します";
+      out.push_back(std::move(f));
+    }
+  }
   const UnderfloorReach under = underfloorReach(document);
   if (under.parts.empty()) return;
   // Lane houses6fix: the 防湿コンクリート in the way of the 人通口: they are there, too low to go through.
@@ -178,7 +193,7 @@ void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
     f.at = p.at;
     f.ids = p.roomIds;
     f.text = place(p) + "へ、床下点検口からも人通口からも入れない";
-    f.todo = p.dug ? "掘り下げた所の周りには人通口を足せないので、ここに床下点検口を足します"
+    f.todo = p.dug ? "掘り下げた所の周りには人通口を足せないので、ここに床下点検口を足します（自動では足しません。段差の壁の人通口は、位置と寸法を決めれば開けられます）"
              : !fill.empty() ? fill + "、ここに床下点検口を足します"
              : !under.remakingJoins
                  ? "基礎を作り直しても、人通口の自動ではつながりません。ここに床下点検口を足すか、人通口の位置を指定します。土間で埋める作りなら土間を入力します"
@@ -511,7 +526,7 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"over_stock", "定尺を超える材"}, {"joint_in_cantilever", "持ち出しの継手"}, {"joint_at_eaves", "軒先の継手"}, {"board_in_joists", "床板と根太の高さ"},
       {"insulation_over_joist", "根太より厚い断熱"}, {"joist_across_entrance", "土間を横切る根太"}, {"balcony_beam_over_floor", "バルコニーの梁の高さ"},
       {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
-      {"stair_hole_wide", "階段より大きい床の開口"}};
+      {"stair_hole_wide", "階段より大きい床の開口"}, {"step_passage", "段差の人通口"}};
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
   return (it == kTitles.end() ? std::string("納まらない所") : it->second) + (place.empty() ? "" : "（" + place + "）");
@@ -533,6 +548,7 @@ const std::vector<Place> kPlaces = {
     {"bolt_beside_passage", {"基礎・土台伏図", "基礎伏図"}},
     {"underfloor_unreached", {"基礎・土台伏図", "基礎伏図"}},
     {"underfloor_no_hatch", {"基礎・土台伏図", "基礎伏図"}},
+    {"step_passage", {"基礎・土台伏図", "基礎伏図"}},
     {"sill_across_entrance", {"基礎・土台伏図", "基礎伏図", "平面詳細図"}},
     {"floor_over_level", {"部位の構成表", "矩計図", "断面詳細図", "床伏図"}},
     {"insulation_over_layer", {"部位の構成表", "矩計図", "断面詳細図"}},

@@ -33,6 +33,7 @@
 #include <cmath>
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/AtticStorage.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationGround.h"
@@ -166,10 +167,15 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
   // 人通口
   auto* passageBox = new QGroupBox(tr("人通口（立上りを切る所。位置は内部の立上りの上の点）"), &dialog);
   auto* passageLayout = new QVBoxLayout(passageBox);
-  auto* passages = new QTableWidget(0, 9, passageBox);
+  auto* passages = new QTableWidget(0, 13, passageBox);
   passages->setObjectName(QStringLiteral("rebarPassages"));
-  passages->setHorizontalHeaderLabels({tr("X mm"), tr("Y mm"), tr("幅"), tr("高さ"), tr("切る向き（上/下）"), tr("横筋"), tr("延ばし mm"),
-                                       tr("斜め筋"), tr("定着 mm")});
+  passages->setHorizontalHeaderLabels({tr("X mm"), tr("Y mm"), tr("幅"), tr("高さ"), tr("切る向き（上/下/段差）"), tr("横筋"), tr("延ばし mm"),
+                                       tr("斜め筋"), tr("定着 mm"), tr("段差：下端 mm"), tr("段差：横筋の本数（上/下）"), tr("段差：斜め筋の本数"),
+                                       tr("段差：脇の縦筋（例 D13×2）")});
+  // Lane stepcrawl1: a 人通口 in the wall between two underfloors of different depths.
+  passages->setToolTip(tr("掘り下げた所の段差の壁に開ける時は、切る向きを「段差」にします。\n"
+                          "下端は高い側の底盤の上端から上へ測ります（空なら 0）。幅・高さ・位置に決まった値は無いので、人が決めて入れます。\n"
+                          "脇の縦筋は片側の本数です。空の欄は「未入力」のままにします"));
   fitColumnsToContents(passages);  // lane uxwalk1: equal shares cut 「切る向き（上/下）」
   passageLayout->addWidget(passages);
   auto* addPassage = new QPushButton(tr("人通口を足す"), passageBox);
@@ -214,6 +220,10 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
                                                      QString::fromStdString(r.result.empty() ? std::string("—") : r.result),
                                                      r.rule.empty() ? QString() : QStringLiteral("\n　") + QString::fromStdString(r.rule));
     }
+    const doc::ObjectId plan = planBox->currentData().toString().toStdString();  // lane stepcrawl1
+    for (const doc::StepPassage& p : doc::stepPassages(modeler_.document(), plan))
+      lines << tr("段差の人通口 %1：%2").arg(p.no).arg(QString::fromStdString(doc::stepPassageWords(p)));
+    if (!doc::stepPassages(modeler_.document(), plan).empty()) lines << QString::fromUtf8(doc::kStepPassageUnjudged);
     report->setPlainText(lines.join(QStringLiteral("\n")));
   };
   const auto load = [&] {
@@ -256,12 +266,19 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
       setCell(k, 1, QString::number(p.at("at")[1].get<double>()));
       setCell(k, 2, QString::number(p.value("width", 600.0)));
       setCell(k, 3, QString::number(p.value("height", 330.0)));
-      setCell(k, 4, p.value("from", std::string(mat ? "bottom" : "top")) == "top" ? tr("上") : tr("下"));
+      setCell(k, 4, p.value("from", std::string(mat ? "bottom" : "top")) == "top" ? tr("上") : p.value("from", std::string()) == "step" ? tr("段差") : tr("下"));
       const json rf = p.value("reinforcement", json::object());
       setCell(k, 5, text(rf, "bar"));
       setCell(k, 6, rf.contains("extend") ? QString::number(rf.at("extend").get<double>()) : QString());
       setCell(k, 7, text(rf, "diagonal"));
       setCell(k, 8, rf.contains("anchorage") ? QString::number(rf.at("anchorage").get<double>()) : QString());
+      if (p.value("from", std::string()) != "step") continue;  // lane stepcrawl1
+      const auto count = [&](const char* key) { return rf.contains(key) ? QString::number(rf.at(key).get<int>()) : QString(); };
+      setCell(k, 9, QString::number(p.value("sill", 0.0)));
+      setCell(k, 10, rf.contains("over") || rf.contains("under") ? count("over") + QStringLiteral("/") + count("under") : QString());
+      setCell(k, 11, count("corner"));
+      const json side = rf.value("side", json::object());
+      setCell(k, 12, text(side, "bar") + (side.contains("count") ? QStringLiteral("×%1").arg(side.at("count").get<int>()) : QString()));
     }
     refreshReport();
   };
@@ -278,6 +295,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
   });
   connect(examplePassage, &QPushButton::clicked, &dialog, [&] {
     for (int k = 0; k < passages->rowCount(); ++k) {
+      if (cell(k, 4) == tr("段差")) continue;  // lane stepcrawl1: the example is of a stem without a step
       if (cell(k, 5).isEmpty()) setCell(k, 5, QStringLiteral("D13"));
       if (cell(k, 6).isEmpty()) setCell(k, 6, QStringLiteral("550"));
       if (cell(k, 7).isEmpty()) setCell(k, 7, QStringLiteral("D10"));
@@ -346,6 +364,32 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
       if (!cell(k, 6).isEmpty()) rf["extend"] = cell(k, 6).toDouble();
       if (!cell(k, 7).isEmpty()) rf["diagonal"] = cell(k, 7).toStdString();
       if (!cell(k, 8).isEmpty()) rf["anchorage"] = cell(k, 8).toDouble();
+      if (cell(k, 4) == tr("段差")) {  // lane stepcrawl1
+        p["from"] = "step";
+        const auto bad = [&](const QString& what) { reportError(tr("人通口 %1 行目：%2").arg(k + 1).arg(what)); };
+        bool ok = true;
+        if (!cell(k, 9).isEmpty()) p["sill"] = cell(k, 9).toDouble(&ok);
+        if (!ok) return bad(tr("段差の下端は数値（mm）で入れます"));
+        const auto count = [&](const QString& s, json& to, const char* key) {
+          if (s.trimmed().isEmpty()) return true;
+          bool number = false;
+          to[key] = s.trimmed().toInt(&number);
+          return number;
+        };
+        const QStringList rows = cell(k, 10).split(QLatin1Char('/'));
+        if (rows.size() > 2 || (rows.size() == 1 && !rows[0].isEmpty()) || !count(rows.value(0), rf, "over") || !count(rows.value(1), rf, "under"))
+          return bad(tr("段差の横筋の本数は「上/下」の形で入れます（例：1/2）"));
+        if (!count(cell(k, 11), rf, "corner")) return bad(tr("段差の斜め筋の本数は整数で入れます"));
+        if (!cell(k, 12).isEmpty()) {
+          const QStringList side = cell(k, 12).split(QRegularExpression(QStringLiteral("[×xX*]")));
+          json s = {{"bar", side.value(0).trimmed().toStdString()}};
+          if (side.size() > 2 || !count(side.value(1), s, "count")) return bad(tr("段差の脇の縦筋は「D13×2」の形（鉄筋×片側の本数）で入れます"));
+          rf["side"] = s;
+        }
+      } else if (!cell(k, 9).isEmpty() || !cell(k, 10).isEmpty() || !cell(k, 11).isEmpty() || !cell(k, 12).isEmpty()) {
+        reportError(tr("人通口 %1 行目：「段差：」の欄は、切る向きが「段差」の時だけ使います").arg(k + 1));
+        return;
+      }
       if (!rf.empty()) p["reinforcement"] = rf;
       list.push_back(p);
     }

@@ -1,6 +1,8 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perf5: the workers
+#include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
+#include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/doc/PlanDetails.h"
 #include "KeptArguments.h"  // lane fuzz1
@@ -12230,7 +12232,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (!enough())
   if (auto step = foundationStepDetailView(document, construction)) {
     const std::string name = step->spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*step), 20.0});
+    planned.push_back({name, std::nullopt, std::nullopt, deepWorkTables(document, construction), std::move(*step), 20.0});
+  }
+  // docs/lanes/stepcrawl1.md: the 人通口 in the wall of the step, at 1:30.
+  if (!enough())
+  if (auto passage = stepPassageDetailView(document)) {
+    const std::string name = passage->spec.title;
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), 30.0});
   }
   // docs/lanes/rebarloft.md: the 人通口 with its reinforcement, at 1:30.
   if (!enough())

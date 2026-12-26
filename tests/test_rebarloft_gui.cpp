@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QLineEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -97,6 +98,77 @@ class RebarLoftGui : public QObject {
     QCOMPARE(QString::fromStdString(in.at("rebar").at("vertical").at("bar").get<std::string>()), QStringLiteral("D10"));
     QVERIFY(in.at("rebar").at("vertical").at("hook").get<bool>());
     QCOMPARE(QString::fromStdString(in.at("rebar").at("grade").get<std::string>()), QStringLiteral("SD295"));
+  }
+
+  // Lane stepcrawl1: a 人通口 in the wall between two underfloors of different depths, from the same window; what does not go in is told.
+  void passageInTheWallOfAStep() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    QString stuck;
+    closeStuckWindows(&w, &stuck);
+    api::CommandApi api{m};
+    const auto ok = [&api](const std::string& command, const json& args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", json());
+    };
+    const json sills = json::array({{{"from", {4, 0}}, {"to", {4, 4}}}});
+    const json f = ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"interior_sills", sills}}}, {"preview", false},
+                                         {"expected_revision", m.history().revision()}});
+    const json outline = json::array({{4 * M, 0}, {6 * M, 0}, {6 * M, 4 * M}, {4 * M, 4 * M}});
+    const json made = ok("generate_foundation", {{"inputs", {{"type", "mat"}, {"frame", f.at("frame")}, {"deep_zones", json::array({{{"outline", outline}, {"depth", 600}}})}}},
+                                                 {"preview", false}, {"expected_revision", m.history().revision()}});
+    const std::string plan = made.at("foundation");
+    const auto passages = [&] { return json::parse(m.document().find(plan)->attributes.at("foundation_plan")).at("inputs").value("passages", json::array()); };
+    const auto steps = m.history().undoCount();
+    QString shown, refused, again;
+    whenDialog(&w, QStringLiteral("foundationRebarDialog"), [&](QDialog* dialog) {
+      auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("rebarPassages"));
+      auto* apply = dialog->findChild<QPushButton*>(QStringLiteral("rebarApply"));
+      dialog->findChild<QPushButton*>(QStringLiteral("rebarAddPassage"))->click();
+      const auto set = [&](int column, const QString& value) { table->setItem(0, column, new QTableWidgetItem(value)); };
+      set(0, QString::number(4 * M));
+      set(1, QString::number(2 * M));
+      set(3, QStringLiteral("500"));  // the stem is 400 high
+      set(4, QStringLiteral("段差"));
+      set(9, QStringLiteral("20"));
+      apply->click();
+      refused = w.lastError();
+      set(3, QStringLiteral("330"));
+      set(5, QStringLiteral("D13"));
+      set(6, QStringLiteral("500"));
+      set(10, QStringLiteral("1/2"));
+      set(12, QStringLiteral("D13×2"));
+      apply->click();
+      shown = dialog->findChild<QTextBrowser*>(QStringLiteral("rebarReport"))->toPlainText();
+      again = table->item(0, 4)->text() + table->item(0, 9)->text() + table->item(0, 10)->text() + table->item(0, 12)->text();
+      dialog->reject();
+    });
+    w.findChild<QAction*>(QStringLiteral("foundationRebarAction"))->trigger();
+    QVERIFY2(refused.contains(QStringLiteral("380 未満")), qPrintable(refused + stuck));
+    QVERIFY2(shown.contains(QStringLiteral("段差の人通口 1")), qPrintable(shown + w.lastError() + stuck));
+    QVERIFY2(shown.contains(QStringLiteral("未評価")), qPrintable(shown));
+    QCOMPARE(again, QStringLiteral("段差201/2D13×2"));  // read back as written
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const json p = passages();
+    QCOMPARE(p.size(), std::size_t{1});
+    QCOMPARE(p[0].at("from").get<std::string>(), std::string("step"));
+    QCOMPARE(p[0].at("reinforcement").at("under").get<int>(), 2);
+    QCOMPARE(p[0].at("reinforcement").at("side").at("count").get<int>(), 2);
+    // The foundation's own window leaves it as it is.
+    w.setSelection({plan});
+    QString points = QStringLiteral("none");
+    whenDialog(&w, QStringLiteral("foundationDialog"), [&](QDialog* dialog) {
+      points = dialog->findChild<QLineEdit*>(QStringLiteral("foundationPassages"))->text();
+      dialog->reject();
+    });
+    if (auto* own = w.findChild<QAction*>(QStringLiteral("foundationAction"))) {
+      own->trigger();
+      QCOMPARE(points, QString());
+    }
+    QCOMPARE(passages(), p);
   }
 
   void atticStorageFromASelectedRectangle() {

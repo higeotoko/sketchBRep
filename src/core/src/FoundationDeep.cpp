@@ -1,5 +1,7 @@
 // Lane refbuild6: reading and drawing the foundation dug down under a floor let down. See sbr/doc/FoundationDeep.h.
 #include "sbr/doc/FoundationDeep.h"
+#include "sbr/doc/FoundationDeepWork.h"  // lane digdetail1
+#include "sbr/doc/FoundationStepPassage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -85,8 +87,9 @@ std::string deepQuantityWords(const Document& document, const DeepFoundation& d)
     const auto t = thicknessIn(words);
     out += std::string("、") + l.name + " " +
            (t ? cubic(area * *t / 1000.0) + " m³（底と斜めの面 " + cubic(area) + " m²×" + whole(*t) + "）"
-              : words.empty() ? std::string("未入力") : "未入力（厚さが読めない）");
+              : words.empty() ? std::string("未入力") : words.rfind("なし", 0) == 0 ? std::string("なし") : "未入力（厚さが読めない）");
   }
+  if (const std::string earth = deepEarthWords(document, d); !earth.empty()) out += "。" + earth;  // lane digdetail1
   return out;
 }
 
@@ -97,6 +100,7 @@ std::vector<std::string> deepFoundationNotes(const Document& document) {
     std::string words = "掘り下げた基礎（" + placeOf(d) + "）：" + loweredPart(d) + "を " + whole(d.depth) + " 下げる";
     if (depth && depth->ground) words += "。基礎の下端は GL−" + whole(*depth->ground - d.bottomZ);
     words += d.slope > 0 ? "。境は斜めの打ち増し（水平 " + whole(d.slope) + "：作図用の寸法、要確認）" : "。境は垂直";
+    if (const std::string bars = deepBarWords(document, d.plan); !bars.empty()) words += "。配筋（入力の値）：" + bars;  // lane digdetail1
     out.push_back(words + "。段差の壁の土圧・配筋・定着・打ち継ぎ・止水は未評価。");
   }
   return out;
@@ -208,6 +212,23 @@ std::optional<draw::View> foundationStepDetailView(const Document& document, boo
   dim(P(-half, stemTop), P(half, stemTop), gp_Vec2d(0, 250));
   dim(P(half, stemTop), P(half, base), gp_Vec2d(650, 0));
   dim(P(half, base), P(half, low), gp_Vec2d(650, 0));
+  // Lane stepcrawl1: the 人通口 in this wall, beyond the cut.
+  int seen = 0;
+  for (const StepPassage& p : stepPassages(document, d->plan)) {
+    if (!p.made || std::max(p.left, p.right) != d->no || std::min(p.left, p.right) != 0 || !d->inner) continue;
+    if (seen++) continue;
+    for (const double z : {p.z0, p.z1}) {
+      Item edge;
+      edge.kind = Item::Kind::Line;
+      edge.pen = Pen::Hidden;
+      edge.points = {P(-half, z), P(half, z)};
+      view.items.push_back(std::move(edge));
+    }
+    dim(P(-half, p.z0), P(-half, p.z1), gp_Vec2d(-120, 0));
+    name(P(-half - 60, (p.z0 + p.z1) / 2), "段差の人通口（この断面の奥）");
+    view.calculationNotes.push_back("破線は、この断面の奥の段差の人通口 " + std::to_string(p.no) + "：幅 " + whole(p.width) + "・高さ " + whole(p.height) + "、下端はふだんの底盤の上端から " + whole(p.sill) + "。" + stepPassageWords(p) + "。");
+  }
+  if (seen > 1) view.calculationNotes.push_back("段差の人通口は、この壁の周りに " + std::to_string(seen) + " か所あります。ほかの所は「基礎の段差の人通口の表」によります。");
   name(P(0, stemTop - (stemTop - base) / 4), "立上り");
   name(P(0, (base + low) / 2), "段差の壁");
   if (works) {
@@ -236,7 +257,11 @@ std::optional<draw::View> foundationStepDetailView(const Document& document, boo
   }
   for (std::string& n : deepFoundationNotes(document)) view.calculationNotes.push_back(std::move(n));
   if (all.size() > 1) view.calculationNotes.push_back("この断面は" + placeOf(*d) + "の物です。ほかの所は、深さと幅を上の注の値に読み替えます。");
-  view.calculationNotes.push_back("鉄筋は描いていません：段差の所の配筋・定着は 未入力（構造の設計で決めます）。");
+  // Lane digdetail1: the bars given.
+  const double wide = d->mat ? std::max(half, d->inner ? (in.value("inner_depth", 0.0) > 0 ? in.value("inner_width", 300.0) / 2 : 0.0)
+                                                      : (in.value("edge_depth", 150.0) > 0 ? in.value("edge_width", 300.0) / 2 : 0.0))
+                             : in.value("footing_width", 450.0) / 2;
+  drawDeepBars(document, view, *d, {base, low, thick, half, wide, right, d->mat ? (d->inner ? in.value("inner_depth", 0.0) : in.value("edge_depth", 150.0)) : 0.0, stemTop});
   return view;
 }
 }  // namespace sbr::doc

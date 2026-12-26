@@ -76,9 +76,20 @@ json foundationPassageRows(const json& manifest, bool addedOnly) {
   json out = json::array();
   if (!manifest.is_object()) return out;
   const json in = manifest.value("inputs", json::object());
+  int step = 0;  // the step 人通口's number, as in the record
   if (in.is_object() && in.contains("passages") && in.at("passages").is_array())
     for (const auto& p : in.at("passages"))
-      if (!addedOnly || (p.is_object() && p.value("auto", false))) out.push_back(p);
+      if (p.is_object() && p.value("from", std::string()) == "step") {  // lane stepcrawl1: only those made; where they were made
+        ++step;
+        if (addedOnly) continue;
+        for (const auto& s : manifest.value("step_passages", json::array()))
+          if (s.value("no", 0) == step && s.value("status", std::string()) == "made") {
+            json row = p;
+            row["along"] = s.at("along"), row["at"] = s.at("at");
+            out.push_back(std::move(row));
+            break;
+          }
+      } else if (!addedOnly || (p.is_object() && p.value("auto", false))) out.push_back(p);
   if (manifest.contains("auto_passages") && manifest.at("auto_passages").is_array())
     for (const auto& p : manifest.at("auto_passages")) out.push_back(p);
   return out;
@@ -225,14 +236,28 @@ json normalizeFoundationRebar(const json& rebar, bool mat) {
   return out;
 }
 
-json normalizePassageReinforcement(const json& r) {
+json normalizePassageReinforcement(const json& r, bool step) {
   if (r.is_null()) return json();
-  keys(r, {"bar", "extend", "diagonal", "anchorage"}, "人通口の補強（reinforcement）");
+  std::set<std::string> names{"bar", "extend", "diagonal", "anchorage"};
+  if (step) names.insert({"over", "under", "corner", "side"});  // lane stepcrawl1
+  keys(r, names, "人通口の補強（reinforcement）");
   json out = json::object();
   if (r.contains("bar")) out["bar"] = bar(r, "bar", "人通口の横筋");
   if (r.contains("extend")) out["extend"] = positive(r, "extend", "人通口の横筋の延ばし（mm）", 0, 5000);
   if (r.contains("diagonal")) out["diagonal"] = bar(r, "diagonal", "人通口の斜め筋");
   if (r.contains("anchorage")) out["anchorage"] = positive(r, "anchorage", "人通口の斜め筋の定着（mm）", 0, 5000);
+  const auto number = [&](const json& from, const char* key, const char* what) {
+    if (!from.contains(key) || from.at(key).is_null()) return json();
+    need(from.at(key).is_number_integer() && from.at(key).get<int>() >= 0 && from.at(key).get<int>() <= 20, std::string(what) + "は 0〜20 の本数です");
+    return json(from.at(key).get<int>());
+  };
+  for (const auto& [key, what] : {std::pair{"over", "人通口の上の横筋（over）"}, std::pair{"under", "人通口の下の横筋（under）"}, std::pair{"corner", "人通口の斜め筋の全部の本数（corner）"}})
+    if (const json n = number(r, key, what); !n.is_null()) out[key] = n;
+  if (r.contains("side") && !r.at("side").is_null()) {
+    keys(r.at("side"), {"bar", "count"}, "人通口の脇の縦筋（side）");
+    out["side"] = {{"bar", bar(r.at("side"), "bar", "人通口の脇の縦筋")}};
+    if (const json n = number(r.at("side"), "count", "人通口の脇の縦筋の片側の本数（side.count）"); !n.is_null()) out["side"]["count"] = n;
+  }
   return out;
 }
 
@@ -604,7 +629,7 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
   for (const Plan& plan : plansOf(document)) {
     for (const auto& p : plan.inputs.value("passages", json::array())) {
       const json rf = p.value("reinforcement", json());
-      if (!rf.is_object() || rf.empty()) continue;
+      if (!rf.is_object() || rf.empty() || p.value("from", std::string()) == "step") continue;  // (a step's: its own sheet, lane stepcrawl1)
       const double w = p.value("width", 600.0), h = p.value("height", 330.0);
       const double sh = plan.inputs.value("stem_height", plan.mat ? 400.0 : 600.0);
       const bool fromTop = p.value("from", std::string(plan.mat ? "bottom" : "top")) == "top";
@@ -743,6 +768,7 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
   std::vector<draw::Item> out;
   // Lane structdraw (A-9): the reinforcements of all the passages drawn (said once when they are alike).
   std::set<std::string> reinforcements;
+  int steps = 0;  // lane stepcrawl1
   std::vector<std::pair<std::size_t, std::string>> words;  // the text items and their reinforcement's words
   if (spec.kind != draw::ViewKind::Plan || spec.framingPreset != "foundation") return out;
   std::vector<SiteFit> wrong;
@@ -792,12 +818,22 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
         t.vAlign = ay > 0 ? 0 : 2;
       }
       t.text = "人通口 W" + fmt(w);
+      if (p.value("from", std::string()) == "step") {  // lane stepcrawl1
+        t.text = "段差の人通口 W" + fmt(w) + "×H" + fmt(p.value("height", 0.0));
+        steps += 1;
+      }
       if (std::any_of(wrong.begin(), wrong.end(), [&](const SiteFit& f) { return std::hypot(f.at.X() - x, f.at.Y() - y) < 1.0; }))
         t.text += "（要確認）";  // lane sitefix1 (review8 A-2): the note says what stands in it
       // Lane ownerans1: its reinforcement read on the plan (the added ones carry one too), the bars in the 構造詳細図.
       std::string rfWords;
       if (const json rf = p.value("reinforcement", json()); rf.is_object() && !rf.empty())
         rfWords = rf.contains("bar") ? "補強 " + rf.at("bar").get<std::string>() : std::string("補強");
+      if (p.value("from", std::string()) == "step") {  // its bars are on its own sheet
+        t.points = {uv(gp_Pnt(x, y, z))};
+        words.emplace_back(out.size(), std::string());
+        out.push_back(std::move(t));
+        continue;
+      }
       reinforcements.insert(rfWords);
       // Lane structdraw (A-9): the words' point on the opening (the stem's gap): placed clear on the sheet, their leader
       // ends there, not in the bay beside the stem.
@@ -815,7 +851,7 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
     notes->push_back("人通口の補強：" + *reinforcements.begin() + "（各人通口。配筋は構造詳細図「人通口まわりの補強」）。");
   // Lane sheetfix1 (A-6): the guide's example the passages are made after, in the words of every sheet; the verdicts are in the
   // 人通口の照合表 (保存用).
-  if (notes && !words.empty()) notes->push_back("人通口：" + std::string(kPassageGuideWords) + "。");
+  if (notes && words.size() > static_cast<std::size_t>(steps)) notes->push_back("人通口：" + std::string(kPassageGuideWords) + "。");
   return out;
 }
 
@@ -920,7 +956,7 @@ draw::Table foundationPassageTable(const Document& document) {
     };
     if (!c.is_object()) say("照合の記録がありません（基礎を作り直すと照合します）");
     else {
-      for (const char* name : {"幅", "柱の間隔", "柱からの距離", "補強"})
+      for (const char* name : {"幅", "柱の間隔", "柱からの距離", "補強", "段差の壁"})
         if (const json i = part(name); i.value("status", std::string("ok")) != "ok") say(i.value("text", std::string()));
       say(c.value("why_here", std::string()));
       if (!c.value("fix", std::string()).empty()) say("直し方：" + c.value("fix", std::string()));
