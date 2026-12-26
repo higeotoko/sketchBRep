@@ -59,6 +59,16 @@ struct FloorHole {
   bool given = false;  // lane housefix1: a hole of the frame's floor; else the stair's own extent (no hole is given)
 };
 std::vector<FloorHole> floorHoles(const Document& document, const std::string& preset);
+// Lane houses7 (E-3): the rooms of the second storey that are a 吹抜け by their name or use (doc::namedAsVoid), closed by
+// walls: the rectangles ({x0, y0, x1, y1}, world) their outline on the wall lines is made of. A frame has no floor there, the
+// storey under it no ceiling. An outline not along the axes gives none (`parts` empty).
+struct VoidRoom {
+  std::string id, name;
+  std::vector<std::array<double, 4>> parts;
+};
+std::vector<VoidRoom> voidRooms(const Document& document);
+// floorHoles of the second floor, and the void rooms where no hole is: where the storey below has no ceiling.
+std::vector<FloorHole> ceilingFloorHoles(const Document& document);
 // Lane housefix1 (docs/lanes/houses2.md §6 11): of such a hole, the part with no ceiling under it, as rectangles in plan. A
 // 吹抜: the whole hole. A stair's: over the treads with less than the headroom under a ceiling at `underside` (world), to the
 // hole's edges and between the flights; the rest of the hole (the corner a stair that turns does not go through) has its

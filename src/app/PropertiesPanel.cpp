@@ -2204,7 +2204,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
             auto* lower = new QPushButton(low ? tr("FL−%1 を変える...").arg(low->drop, 0, 'f', 0) : tr("床を下げる..."));
             lower->setObjectName(QStringLiteral("roomLowerFloor"));
             lower->setEnabled(!o->locked);
-            lower->setToolTip(tr("この室の床を、木の床のまま一段下げます。床組・基礎の立上り・上がり框も一緒に作ります（一番下の階の室だけ）"));
+            lower->setToolTip(tr("この室の床を、木の床のまま一段下げます。床組・基礎の立上り・上がり框も一緒に作ります。2 階の室は、梁を下げる・梁の間に落とし込む・床の層を薄くする、から選びます"));
             connect(lower, &QPushButton::clicked, this, [this, id] { emit roomFinishEdited(id, QStringLiteral("lower_floor"), QStringLiteral("make"), 0.0); });
             lowLine->addWidget(lower);
             if (low) {

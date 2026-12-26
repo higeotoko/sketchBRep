@@ -90,7 +90,7 @@ void addRoomVoids(const std::vector<RoomInfo>& rooms, const std::vector<RoomRow*
   if (rooms.size() != rows.size()) return;
   constexpr double kSameFloor = 300.0;  // markers this near in height are on one storey
   constexpr double kShare = 1e4;        // mm2: less in common is two outlines side by side
-  const auto isVoid = [&](std::size_t i) { return namedAsVoid(rows[i]->name); };
+  const auto isVoid = [&](std::size_t i) { return isVoidRoom(rows[i]->name, rows[i]->use); };
   const auto reads = [&](std::size_t i) { return rows[i]->counted && rooms[i].centre.size() >= 3; };
   for (std::size_t v = 0; v < rooms.size(); ++v) {
     if (!isVoid(v) || !reads(v)) continue;

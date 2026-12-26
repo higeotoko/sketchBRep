@@ -745,6 +745,14 @@ void MainWindow::showTimberFrameDialog() {
                  settings);
   apertureNotice->setWordWrap(true);
   form->addRow(apertureNotice);
+  // Lane framefix1: the hole over a stair ends at the stair (a 受け梁 there), or goes to the grid lines (inputs.stair_openings).
+  const std::string stairHoles = initial.value("stair_openings", std::string("auto"));
+  auto* stairEdge = new QCheckBox(tr("階段の上の開口を、階段の端までにする（升目の途中に受け梁）"), settings);
+  stairEdge->setObjectName(QStringLiteral("timberStairEdge"));
+  stairEdge->setChecked(stairHoles != "grid");
+  stairEdge->setToolTip(tr("開口の升目が階段の端より 300 mm 以上広い時に、階段の端に受け梁を入れ、その先は床にします。階段を動かして作り直すと、\n"
+                           "開口も付いて来ます。外すと、通り芯の升目まで開けます。階段の升目と違う大きさで入れた開口は、入れたままです。"));
+  form->addRow(stairEdge);
   // Interior sills under bearing walls (grid runs), so a foundation plan can follow them.
   auto* innerSills = new QTableWidget(settings);
   innerSills->setObjectName(QStringLiteral("timberInteriorSills"));
@@ -1099,6 +1107,7 @@ void MainWindow::showTimberFrameDialog() {
   inputs["sill_joint_offset_mm"] = jointOffset->value();
   inputs["beam_joint_offset_mm"] = beamOffset->value();  // lane struct3
   inputs["beam_supports"] = beamSupports->isChecked() ? "auto" : "none";
+  if (stairEdge->isChecked() != (stairHoles != "grid")) inputs["stair_openings"] = stairEdge->isChecked() ? "auto" : "grid";  // lane framefix1
   inputs["opening_side_columns"] = sideColumns->isChecked() ? "auto" : "none";  // lane opening-columns
   {  // lane persona1a (F-12): the walls with openings now, with those the frame had
     json hosts = json::array();

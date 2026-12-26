@@ -3449,7 +3449,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     // Lane refbuild3: the selected room's floor (or a room on the selected floor) let down.
     auto* lower = options->addAction(tr("床を下げる（室ごと）..."), this, [this] { showLowerFloorDialog(); });
     lower->setObjectName(QStringLiteral("lowerFloorAction"));
-    lower->setToolTip(tr("室か床を選んでから押すと、その室の床を木の床のまま一段下げます（床組・基礎の立上り・上がり框も一緒に）"));
+    lower->setToolTip(tr("室か床を選んでから押すと、その室の床を木の床のまま一段下げます（床組・基礎の立上り・上がり框も一緒に。2 階の室は下げ方を選びます）"));
     options->addSeparator();
     options->addAction(tr("室の一覧と面積..."), this, &MainWindow::showRoomsDialog)
         ->setObjectName(QStringLiteral("roomsListAction"));

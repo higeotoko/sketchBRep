@@ -838,7 +838,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   // of the void's (the sheet drew the 1st storey's ceiling, 「CH=2,400」 and a 2nd floor in the open).
   for (std::size_t i = 0; i + 1 < storeys.size(); ++i) {
     Storey &low = storeys[i], &up = storeys[i + 1];
-    if (!low.room || !up.room || !namedAsVoid(up.room->name)) continue;
+    if (!low.room || !up.room || !isVoidRoom(up.room->name, up.finish.use)) continue;
     low.ceiling = up.ceiling;
     low.ceilingObject = up.ceilingObject;
     low.ceilingBody = up.ceilingBody;

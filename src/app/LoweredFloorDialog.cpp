@@ -52,8 +52,8 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   dialog.setWindowTitle(tr("床を下げる"));
   auto* layout = new QVBoxLayout(&dialog);
   auto* head = new QLabel(tr("室の床を、木の床のまま一段下げます（ダウンフロアの居間など）。\n"
-                             "周りに土台と基礎の立上りを回し、中に下げた大引・床束・厚物合板・床を入れます。室の一部だけの時は、先に"
-                             "「壁の無い所で室を分ける」で線を引きます。Ctrl+Z で 1 回で戻せます。"),
+                             "1 階は、周りに土台と基礎の立上りを回し、中に下げた大引・床束・厚物合板・床を入れます。室の一部だけの時は、先に"
+                             "「壁の無い所で室を分ける」で線を引きます。2 階の室は、床組の下げ方を選びます。Ctrl+Z で 1 回で戻せます。"),
                           &dialog);
   head->setWordWrap(true);
   layout->addWidget(head);
@@ -62,21 +62,23 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   room->setObjectName(QStringLiteral("lowerFloorRoom"));
   for (const auto& r : rooms) {
     const doc::Object* marker = document.find(r.id);
-    if (!r.closed || r.at.Z() > lowest + 1.0 || !marker || marker->locked || doc::earthFloorOf(document, *marker)) continue;
+    if (!r.closed || !marker || marker->locked || doc::earthFloorOf(document, *marker)) continue;
     if (wanted.empty() && !floor.IsVoid()) {  // a floor selected: the rooms on it
       const gp_Pnt lo = floor.CornerMin(), hi = floor.CornerMax();
       if (r.at.X() < lo.X() || r.at.X() > hi.X() || r.at.Y() < lo.Y() || r.at.Y() > hi.Y() || std::abs(hi.Z() - r.at.Z()) > 5) continue;
     }
-    room->addItem(tr("%1（%2 m²）").arg(QString::fromStdString(r.name)).arg(r.centreArea / 1e6, 0, 'f', 2), QString::fromStdString(r.id));
+    const bool up = r.at.Z() > lowest + 1.0;  // lane upperfloor1
+    room->addItem((up ? tr("%1（上の階、%2 m²）") : tr("%1（%2 m²）")).arg(QString::fromStdString(r.name)).arg(r.centreArea / 1e6, 0, 'f', 2), QString::fromStdString(r.id));
+    room->setItemData(room->count() - 1, up, Qt::UserRole + 1);
   }
   if (room->count() == 0) {
-    reportError(tr("床を下げられる室がありません（一番下の階の、壁か線で囲まれた室。土間の室は除く）"));
+    reportError(tr("床を下げられる室がありません（壁か線で囲まれた室。土間の室は除く）"));
     return;
   }
   if (!wanted.empty()) {
     const int at = room->findData(QString::fromStdString(wanted));
     if (at < 0) {
-      reportError(tr("この室の床は下げられません（一番下の階の、壁か線で囲まれた室だけ。土間の室は先に土間を外します）"));
+      reportError(tr("この室の床は下げられません（壁か線で囲まれた室だけ。土間の室は先に土間を外します）"));
       return;
     }
     room->setCurrentIndex(at);
@@ -87,6 +89,15 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   drop->setPlaceholderText(tr("例：300"));
   drop->setToolTip(tr("階の FL から、下げた床の上面まで（mm）"));
   form->addRow(tr("下げる寸法（mm）"), drop);
+  // Lane upperfloor1: how, for a room of the second storey: nothing chosen until a person does (入力待ち).
+  auto* way = new QComboBox(&dialog);
+  way->setObjectName(QStringLiteral("lowerFloorMethod"));
+  way->addItem(tr("選んでください（入力待ち）"), QString());
+  for (const char* method : {"beams", "hung", "layers"}) way->addItem(QString::fromStdString(doc::loweredFloorWay(method)), QString::fromLatin1(method));
+  way->setItemData(1, tr("室の中の梁・根太・合板をまとめて下げ、周りの梁の横に掛けます。下の階の天井が低くなります"), Qt::ToolTipRole);
+  way->setItemData(2, tr("室の中に梁を通さず、周りの梁の間に受け材と根太で床を落とし込みます。浴室・洗面などの小さい室向き"), Qt::ToolTipRole);
+  way->setItemData(3, tr("梁は動かさず、根太をやめて厚物合板を直に張るか、仕上げを薄くします。下げられるのは床の層の厚さの分だけ"), Qt::ToolTipRole);
+  form->addRow(tr("2 階の床の下げ方"), way);
   layout->addLayout(form);
   auto* keep = new QCheckBox(tr("天井はそのままの高さにする（この室の天井高が増える）"), &dialog);
   keep->setObjectName(QStringLiteral("lowerFloorKeepCeiling"));
@@ -118,13 +129,15 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   back->setObjectName(QStringLiteral("lowerFloorRestore"));
   layout->addWidget(buttons);
   const auto chosen = [&] { return room->currentData().toString().toStdString(); };
+  const auto isUpper = [&] { return room->currentData(Qt::UserRole + 1).toBool(); };
   const auto preview = [&] {
     bool number = false;
     const double value = drop->text().trimmed().toDouble(&number);
     bool deepNumber = false;
     const double deep = depth->text().trimmed().toDouble(&deepNumber);
     const bool deepBlank = depth->text().trimmed().isEmpty();
-    go->setEnabled(number && value > 0 && (!dig->isChecked() || deepBlank || (deepNumber && deep > 0)));
+    go->setEnabled(number && value > 0 && (!dig->isChecked() || deepBlank || (deepNumber && deep > 0)) &&
+                   (!isUpper() || !way->currentData().toString().isEmpty()));
     const doc::Object* marker = document.find(chosen());
     if (!marker || !number || value <= 0) {
       told->setText(QString());
@@ -137,6 +150,9 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
     if (value > 230) text += tr("段差が 23 cm（住宅の階段の蹴上げの上限）を超えるので、間に踏み段が要るか確かめます。");
     if (dig->isChecked() && (deepBlank || (deepNumber && deep > 0)))
       text += tr("基礎の底は %1 mm 下げます（段差の壁の配筋・土圧・止水は未評価）。").arg(deepBlank ? value : deep, 0, 'f', 0);
+    if (isUpper())  // lane upperfloor1
+      text += way->currentData().toString().isEmpty() ? tr("2 階の室なので、床の下げ方を選びます（入力待ち）。")
+                                                      : tr("床の段差で水平構面が切れるので、床の固さは要確認になります。下の階の天井に当たる時は「納まらない所」に出ます。");
     told->setText(text);
     // Lane uxwalk3: the words came in at the window's old height, and the head's last line and the fields were cut.
     layout->activate();
@@ -146,6 +162,10 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   const auto load = [&] {
     const doc::Object* marker = document.find(chosen());
     const auto kept = marker ? doc::loweredFloorOf(document, *marker) : std::nullopt;
+    form->setRowVisible(way, isUpper());
+    dig->setVisible(!isUpper());
+    deepForm->setRowVisible(depth, !isUpper());
+    way->setCurrentIndex(kept ? std::max(0, way->findData(QString::fromStdString(kept->method))) : 0);
     if (kept) {
       drop->setText(QString::number(kept->drop, 'g', 8));
       step->setChecked(kept->step);
@@ -157,6 +177,7 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   };
   connect(room, &QComboBox::currentIndexChanged, &dialog, load);
   connect(drop, &QLineEdit::textChanged, &dialog, preview);
+  connect(way, &QComboBox::currentIndexChanged, &dialog, preview);
   connect(keep, &QCheckBox::toggled, &dialog, preview);
   connect(dig, &QCheckBox::toggled, depth, &QWidget::setEnabled);
   connect(dig, &QCheckBox::toggled, &dialog, preview);
@@ -174,7 +195,8 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   }
   if (answer != QDialog::Accepted) return;
   json asks = {{"room", chosen()}, {"drop", drop->text().trimmed().toDouble()}, {"keep_ceiling", keep->isChecked()}, {"step", step->isChecked()}};
-  if (!dig->isChecked()) asks["dig"] = false;
+  if (isUpper()) asks["method"] = way->currentData().toString().toStdString();
+  else if (!dig->isChecked()) asks["dig"] = false;
   else if (depth->text().trimmed().isEmpty()) asks["dig"] = true;
   else asks["dig"] = depth->text().trimmed().toDouble();
   const auto made = doc::lowerFloor(modeler_, asks.dump());
@@ -191,6 +213,7 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   lines << QString::fromStdString(result.value("text", std::string()));
   for (const auto& note : result.value("notes", json::array())) lines << QStringLiteral("・") + QString::fromStdString(note.get<std::string>());
   for (const auto& problem : result.value("problems", json::array())) lines << QStringLiteral("・") + QString::fromStdString(problem.get<std::string>());
+  for (const auto& misfit : result.value("misfits", json::array())) lines << tr("・納まらない所：%1").arg(QString::fromStdString(misfit.get<std::string>()));
   for (const auto& c : result.value("checks", json::array()))
     lines << tr("・%1（%2）：%3").arg(QString::fromStdString(c.value("item", std::string())), QString::fromStdString(c.value("status", std::string())),
                                       QString::fromStdString(c.value("text", std::string())));

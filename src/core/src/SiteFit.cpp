@@ -19,6 +19,7 @@
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/FoundationStepPassage.h"
+#include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/RoofParts.h"
@@ -465,6 +466,11 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
   entranceFits(document, out);
   siteFitsOfTheFrame(document, out);  // lane drawpolish4
   siteFitsOfThePlaces(document, out);  // lane examplefix2
+  for (UpperFloorMisfit& w : upperFloorMisfits(document)) {  // lane upperfloor1 (told by the lowered floors' own check already)
+    SiteFit f;
+    f.kind = w.kind, f.text = std::move(w.text), f.todo = std::move(w.todo), f.ids = std::move(w.ids), f.at = w.at;
+    out.push_back(std::move(f));
+  }
   {
     // The FL each is on: the highest at or under its floor (an earth floor and a lowered room are under theirs).
     std::vector<FloorLevel> levels = document.settings().levels;
@@ -526,6 +532,8 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"over_stock", "定尺を超える材"}, {"joint_in_cantilever", "持ち出しの継手"}, {"joint_at_eaves", "軒先の継手"}, {"board_in_joists", "床板と根太の高さ"},
       {"insulation_over_joist", "根太より厚い断熱"}, {"joist_across_entrance", "土間を横切る根太"}, {"balcony_beam_over_floor", "バルコニーの梁の高さ"},
       {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
+      {"lowered_floor_ceiling", "下げた床の下の天井"}, {"lowered_floor_beam", "下げた梁を受ける梁の成"}, {"lowered_floor_wall", "下げた床に出る下の壁"}, {"lowered_floor_brace", "下げた梁と筋かい"},
+      {"lowered_floor_stair", "下げた床と階段の着く高さ"}, {"lowered_floor_pipe", "下げた床と配管"},
       {"stair_hole_wide", "階段より大きい床の開口"}, {"step_passage", "段差の人通口"}};
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
@@ -574,6 +582,12 @@ const std::vector<Place> kPlaces = {
     {"fixture_before_door", {"平面詳細図"}},
     {"hood_off_wall", {"平面詳細図"}},
     {"drain_under_porch", {"配置図", "外構図"}},
+    {"lowered_floor_ceiling", {"床伏図", "矩計図", "断面詳細図"}},  // lane upperfloor1
+    {"lowered_floor_beam", {"床伏図"}},
+    {"lowered_floor_wall", {"床伏図", "平面詳細図"}},
+    {"lowered_floor_brace", {"床伏図"}},
+    {"lowered_floor_stair", {"平面詳細図"}},
+    {"lowered_floor_pipe", {"床伏図"}},
 };
 // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」; 0: not one storey's.
 int sheetStorey(const std::string& sheet) {

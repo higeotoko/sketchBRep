@@ -7,18 +7,24 @@
 #include <set>
 #include <stdexcept>
 
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepGProp.hxx>
 #include <Bnd_Box.hxx>
+#include <GProp_GProps.hxx>
 #include <nlohmann/json.hpp>
 
 #include "EarthFloorParts.h"
+#include "KeptArguments.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/FoundationStepPassage.h"
+#include "sbr/doc/Fixtures.h"
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/Mep.h"
 #include "sbr/doc/UnderfloorReach.h"
 
 namespace sbr::doc {
@@ -112,6 +118,7 @@ json shapeJson(const LoweredFloorShape& s) {
 json storedShape(const LoweredFloorShape& s) {
   json j = shapeJson(s);
   if (s.dig > 0) j["dig"] = s.dig, j["dig_same"] = s.digSame;  // lane refbuild6: no key without it
+  if (s.upper()) j["method"] = s.method, j["fixtures"] = s.fixtures;  // lane upperfloor1: the same
   return j;
 }
 // Lane refbuild6: a foundation's deep_zones with this room's (the depth asked) in place of the one it had.
@@ -169,7 +176,7 @@ std::optional<double> concreteUnder(const Document& d, const std::vector<gp_Pnt>
 
 // The frames under the room made again with (`shape`) or without its low floor, and the foundations made from them.
 // `made`: the low floor is in a frame. Throws to refuse the whole step.
-void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool frames, bool foundations, json& result, bool& made) {
+void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool upper, bool frames, bool foundations, json& result, bool& made) {
   result["frames"] = json::array();
   result["foundations"] = json::array();
   made = false;
@@ -180,6 +187,7 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
     std::vector<std::array<int, 4>> rects;
     const std::string why = shape ? gridRectangles(f, shape->outline, rects) : std::string();
     if (why == "outside" && !hadMine) continue;
+    if (upper && f.inputs.value("storeys", 2) < 2 && !hadMine) continue;
     json row = {{"frame", f.frame}, {"name", f.name}};
     const json list = json::parse(construction::foundationsOnFrame(m.document(), f.frame));
     if (shape && shape->dig > 0) {  // lane refbuild6: every way the foundation would be left as it is
@@ -204,6 +212,11 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
     json next = others;
     if (shape && why.empty()) {
       double stem = 0;
+      if (shape->upper()) {  // lane upperfloor1: no stem and no concrete under it
+        shape->inset = 60;   // half a beam's width (below: the beams' own, once they are made)
+        for (const auto& r : rects)
+          next.push_back({{"storey", 2}, {"x", {r[0], r[1]}}, {"y", {r[2], r[3]}}, {"room", room}, {"drop", shape->drop}, {"method", shape->method}});
+      } else {
       for (const auto& e : list) {
         const json in = foundationInputs(m.document(), e.value("foundation", std::string()));
         stem = std::max({stem, in.value("stem_width", 150.0), in.value("inner_stem_width", 0.0)});
@@ -215,7 +228,11 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
         if (support) e["support_z"] = std::round((*support - shape->dig) * 1000) / 1000;
         next.push_back(e);
       }
+      }
     }
+    if (shape && shape->upper() && !why.empty())
+      throw std::runtime_error("室「" + shape->name + "」の外周が架構「" + f.name + "」の通り芯に乗っていないので、2 階の床組を下げられません。"
+                               "室を分ける線・壁を通り芯に合わせるか、そこに補助の通り芯を足して架構を作り直してから下げます");
     if (shape && !why.empty()) {
       row["status"] = "off_grid";
       row["text"] = "室「" + shape->name + "」の外周が架構「" + f.name + "」の通り芯に乗っていないので、床組は下げていません（未評価）。"
@@ -230,10 +247,29 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
     if (!row.contains("status")) {
       row["status"] = same ? "unchanged" : "remade";
       row["text"] = same    ? "架構「" + f.name + "」の下げた床は前と同じです（作り直していません）。"
+                    : shape && shape->upper() ? "架構「" + f.name + "」を作り直しました：" + loweredFloorWay(shape->method) + "形です。"
                     : shape ? "架構「" + f.name + "」を作り直しました：室の周りに土台を入れ、中に下げた大引・床束・厚物合板を入れました。"
                             : "架構「" + f.name + "」を作り直しました：床組を元の高さに戻しました。";
     }
     result["frames"].push_back(row);
+    if (upper) {  // lane upperfloor1: the foundation only where the frame's change left it out of date
+      std::set<std::string> was;
+      for (const auto& e : list) was.insert(e.value("foundation", std::string()) + e.value("status", std::string()));
+      for (const auto& e : json::parse(construction::foundationsOnFrame(m.document(), f.frame))) {
+        const std::string id = e.value("foundation", std::string()), name = e.value("name", std::string("基礎"));
+        if (same || was.count(id + e.value("status", std::string()))) continue;
+        json line = {{"foundation", id}, {"name", name}};
+        if (foundations && e.value("regenerable", false)) {
+          if (const auto done = m.generateFoundation(json{{"replace", id}}.dump()); !done)
+            throw std::runtime_error("基礎「" + name + "」を作り直せません: " + done.error());
+          line["status"] = "remade", line["text"] = "基礎「" + name + "」を、作り直した架構に合わせました。";
+        } else {
+          line["status"] = "left", line["text"] = "基礎「" + name + "」は作り直していません（基礎の画面で、架構と合うか確かめます）。";
+        }
+        result["foundations"].push_back(line);
+      }
+      continue;
+    }
     for (const auto& e : list) {
       const std::string id = e.value("foundation", std::string()), name = e.value("name", std::string("基礎"));
       const json had = foundationInputs(m.document(), id).value("deep_zones", json::array());
@@ -302,6 +338,37 @@ void tellCrawl(const Crawl& before, const Document& now, json& result) {
   if (!text.empty()) result["notes"].push_back(text);
 }
 
+// Lane upperfloor1: the second storey's beam (of the storey's own height) under a plan point: its top and its width.
+bool beamUnder(const Document& d, double x, double y, double floorZ, double& top, double& width) {
+  bool any = false;
+  for (const Object& o : d.objects()) {
+    const std::string kind = o.isContainer() ? std::string() : attribute(d, o, "kind");
+    if ((kind != "floor_beam" && kind != "rim_beam") || o.attributes.count(kLowRoom)) continue;
+    const Bnd_Box b = d.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    if (x < lo.X() - 1 || x > hi.X() + 1 || y < lo.Y() - 1 || y > hi.Y() + 1 || hi.Z() > floorZ + 1 || hi.Z() < floorZ - 200) continue;
+    if (any && hi.Z() <= top) continue;
+    any = true, top = hi.Z(), width = std::min(hi.X() - lo.X(), hi.Y() - lo.Y());
+  }
+  return any;
+}
+// Lane upperfloor1: the fixtures standing in the room go down (up) with its floor.
+std::vector<ObjectId> moveFixtures(Modeler& m, const std::vector<ObjectId>& ids, double by) {
+  std::vector<ObjectId> moved;
+  for (const ObjectId& id : ids)
+    if (const Object* o = m.document().find(id); o && !o->locked) moved.push_back(id);
+  if (moved.empty()) return moved;
+  if (const Status st = m.move(moved, gp_Vec(0, 0, by)); !st) throw std::runtime_error("室の中の器具を動かせません: " + st.message());
+  return moved;
+}
+std::vector<ObjectId> fixturesOn(const Document& d, const std::vector<gp_Pnt>& outline, double floorZ) {
+  std::vector<ObjectId> out;
+  for (const FixtureInfo& f : fixturesIn(d))
+    if (std::abs(f.position.Z() - floorZ) < 5 && inside(outline, f.position.X(), f.position.Y())) out.push_back(f.id);
+  return out;
+}
+
 // The lowered floor itself, the step's nosing and the upright boards round the drop.
 void layFloor(Modeler& m, const LoweredFloorShape& s, const RoomInfo& room, const std::vector<ObjectId>& opened, json& result) {
   const auto check = [](const Status& st) {
@@ -346,7 +413,8 @@ void layFloor(Modeler& m, const LoweredFloorShape& s, const RoomInfo& room, cons
     const double middle = (runs[k].from + runs[k].to) / 2;
     double sillTop = 0, sillWidth = 0;
     const gp_Pnt mid = side.at(middle, 0);
-    const bool sill = sillUnder(m.document(), mid.X(), mid.Y(), s.floorZ, sillTop, sillWidth);
+    const bool sill = s.upper() ? beamUnder(m.document(), mid.X(), mid.Y(), s.floorZ, sillTop, sillWidth)
+                                : sillUnder(m.document(), mid.X(), mid.Y(), s.floorZ, sillTop, sillWidth);
     Modeler::MemberSpec spec;
     spec.section.width = std::max(all, 30.0);
     spec.section.depth = std::round(std::min(sill && s.floorZ - sillTop > 5 ? s.floorZ - sillTop : 40.0, s.drop) * 10) / 10;
@@ -409,6 +477,47 @@ std::string rowsText(const json& result) {
   for (const char* key : {"frames", "foundations"})
     for (const auto& r : result.value(key, json::array())) t += r.value("text", std::string());
   return t;
+}
+// Lane upperfloor1: the second storey's floor members in and round an upper lowered floor.
+struct UpperFraming {
+  std::vector<const Object*> own;       // the lowered floor's
+  int beams = 0, joists = 0, ordinary = 0;
+  double lowest = 1e300;
+};
+bool runsThrough(const Document& d, const Object& o, const std::vector<gp_Pnt>& outline) {  // some of it is inside, off the outline
+  const Bnd_Box box = d.worldBounds(o);
+  if (box.IsVoid()) return false;
+  const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+  const bool alongX = hi.X() - lo.X() >= hi.Y() - lo.Y();
+  const double length = alongX ? hi.X() - lo.X() : hi.Y() - lo.Y();
+  const int samples = std::clamp(static_cast<int>(length / 100.0), 1, 400);
+  for (int k = 0; k < samples; ++k) {
+    const double t = (k + 0.5) / samples, px = alongX ? lo.X() + t * length : (lo.X() + hi.X()) / 2, py = alongX ? (lo.Y() + hi.Y()) / 2 : lo.Y() + t * length;
+    if (inside(outline, px, py) && toOutline(outline, px, py) > 90) return true;
+  }
+  return false;
+}
+UpperFraming upperFramingOf(const Document& d, const LoweredFloorShape& s) {
+  static const std::set<std::string> kinds = {"floor_beam", "rim_beam", "joist", "floor_sheathing", "horizontal_brace"};
+  UpperFraming out;
+  for (const Object& o : d.objects()) {
+    if (o.isContainer()) continue;
+    const std::string kind = attribute(d, o, "kind");
+    if (!kinds.count(kind)) continue;
+    const Bnd_Box box = d.worldBounds(o);
+    if (box.IsVoid()) continue;
+    if (attribute(d, o, kLowRoom) == s.room) {
+      out.own.push_back(&o);
+      out.beams += kind == "floor_beam";
+      out.joists += kind == "joist";
+      out.lowest = std::min(out.lowest, box.CornerMin().Z());
+      continue;
+    }
+    if (s.method == "layers" && kind != "joist") continue;
+    if (box.CornerMax().Z() > s.floorZ + 1 || box.CornerMax().Z() < s.top() - 1 || box.CornerMax().Z() < s.floorZ - 200) continue;
+    out.ordinary += runsThrough(d, o, s.outline);
+  }
+  return out;
 }
 const std::set<std::string>& framingKinds() {
   static const std::set<std::string> kinds = {"floor_girder", "joist", "floor_sheathing", "floor_post"};
@@ -475,6 +584,9 @@ std::optional<LoweredFloorShape> loweredFloorOf(const Document& document, const 
   s.inset = j.value("inset", 0.0);
   s.step = j.value("step", true);
   if (j.contains("dig") && j.at("dig").is_number()) s.dig = j.at("dig").get<double>(), s.digSame = j.value("dig_same", false);
+  s.method = j.value("method", std::string());
+  if (j.contains("fixtures") && j.at("fixtures").is_array())
+    for (const auto& id : j.at("fixtures")) s.fixtures.push_back(id.get<std::string>());
   s.ceilingAdded = j.value("ceiling_added", 0.0);
   if (j.contains("offset_before") && j.at("offset_before").is_number()) s.offsetBefore = j.at("offset_before").get<double>();
   return s;
@@ -486,13 +598,49 @@ std::vector<LoweredFloorShape> loweredFloorsIn(const Document& document) {
   return out;
 }
 
+std::string loweredFloorWay(const std::string& method) {
+  if (method == "beams") return "床梁を下げる";
+  if (method == "hung") return "梁の間に根太で落とし込む";
+  if (method == "layers") return "梁はそのままで床の層を薄くする";
+  return {};
+}
+
+namespace {
+// Lane upperfloor1: nobody has said how: what each way would do to this room's frame, nothing changed.
+json waysToChoose(Modeler& m, const LoweredFloorShape& s) {
+  static const std::map<std::string, std::string> kWhat = {
+      {"beams", "室の中の床梁・根太・合板をまとめて下げ、室の周りの梁の横に掛けます。段差が大きい時に使います。下の階の天井が低くなり、周りの梁は、下げた梁を受けられる成が要ります。"},
+      {"hung", "室の中に梁を通さず、周りの梁の間に受け材と根太で床を落とし込みます。浴室・洗面などの小さい室向き。広い室で中を大きい床梁が通る時は、できません。"},
+      {"layers", "梁は動かさず、根太をやめて厚物合板を直に張るか、仕上げを薄くします。下げられるのは床の層の厚さの分だけです。"}};
+  json out = json::array();
+  for (const char* method : {"beams", "hung", "layers"}) {
+    json row = {{"method", method}, {"name", loweredFloorWay(method)}, {"text", kWhat.at(method)}, {"possible", nullptr}, {"why", "架構がまだ無いので、入るかは未評価です。"}};
+    LoweredFloorShape trial = s;
+    trial.method = method;
+    json unused = json::object();
+    bool made = false;
+    const int open = m.history().groupDepth();
+    m.history().beginGroup("Try Lower Floor");
+    try {
+      remakeLow(m, s.room, &trial, true, true, false, unused, made);
+      if (made) row["possible"] = true, row["why"] = "この室に入ります（断面は未照査）。";
+    } catch (const std::exception& e) {
+      row["possible"] = false, row["why"] = e.what();
+    }
+    m.history().abortTo(open);
+    out.push_back(row);
+  }
+  return out;
+}
+}  // namespace
+
 Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
   using R = Result<std::string>;
   const json a = json::parse(argsJson, nullptr, false);
   if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("床を下げる室（room: 室の id）を指定します");
   for (const auto& [key, value] : a.items()) {
     static const std::set<std::string> flags = {"keep_ceiling", "step", "frame", "foundation"};
-    if (key != "room" && key != "drop" && key != "dig" && !flags.count(key)) return R::failure("不明な項目: " + key);
+    if (key != "room" && key != "drop" && key != "dig" && key != "method" && !flags.count(key)) return R::failure("不明な項目: " + key);
     if (flags.count(key) && !value.is_boolean()) return R::failure(key + " は true / false です");
   }
   const ObjectId roomId = a.at("room").get<std::string>();
@@ -504,8 +652,19 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
   if (!found || !found->closed || found->centre.size() < 3)
     return R::failure("室「" + (found ? found->name : roomId) + "」が壁で閉じていません。壁か、室を分ける線で囲んでから床を下げます");
   const RoomInfo room = *found;
-  if (room.at.Z() > lowestFloor(rooms) + 1.0)
-    return R::failure("床を下げられるのは一番下の階の室だけです。室「" + room.name + "」は上の階で、下の階の天井と梁に当たるため、まだ作れません");
+  const bool upper = room.at.Z() > lowestFloor(rooms) + 1.0;  // lane upperfloor1
+  if (upper) {
+    bool third = std::any_of(rooms.begin(), rooms.end(), [&](const RoomInfo& r) { return r.at.Z() > lowestFloor(rooms) + 1500.0 && r.at.Z() < room.at.Z() - 1500.0; });
+    for (const FloorLevel& l : m.document().settings().levels)
+      third |= isFloorLevelName(l.name) && std::abs(l.elevation - room.at.Z()) < 1.0 && floorLevelStorey(l.name) > 2;
+    if (third) return R::failure("床を下げられるのは 1 階と 2 階の室です。室「" + room.name + "」は 3 階以上で、架構がまだ無いので作れません");
+    if (a.contains("dig") && a.at("dig") != false && a.at("dig") != 0) return R::failure("基礎の底を掘り下げる（dig）は、一番下の階の室だけです");
+  }
+  if (a.contains("method") && !a.at("method").is_null()) {
+    if (!a.at("method").is_string() || loweredFloorWay(a.at("method").get<std::string>()).empty())
+      return R::failure("下げ方（method）は beams（床梁を下げる）・hung（梁の間に落とし込む）・layers（床の層を薄くする）のどれかです");
+    if (!upper) return R::failure("下げ方（method）を選ぶのは 2 階の室だけです。一番下の階の床は、床束で受けます");
+  }
   if (earthFloorOf(m.document(), *marker)) return R::failure("室「" + room.name + "」には土間があります。先に土間を外します");
   const auto kept = loweredFloorOf(m.document(), *marker);
   if (!a.contains("drop") && !kept) return R::failure("下げる寸法（drop：階の FL からの mm。例：300）を指定します");
@@ -546,6 +705,18 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
     finish.ceilingHeight = plain + s.ceilingAdded;
   }
   finish.floorOffset = -drop;
+  if (upper) {  // lane upperfloor1: the way is a person's choice
+    s.method = a.contains("method") && a.at("method").is_string() ? a.at("method").get<std::string>() : kept ? kept->method : std::string();
+    if (drop > 1000) return R::failure("2 階の床を下げる寸法は 1000 mm までです");
+    if (!s.upper()) {
+      const json choices = waysToChoose(m, s);
+      std::string text = "入力待ち：室「" + s.name + "」（2 階）の床を " + mm(drop) + " mm 下げる、下げ方（method）を選びます。まだ何も変えていません。";
+      for (const auto& c : choices)
+        text += "\n・" + c.at("name").get<std::string>() + "（" + c.at("method").get<std::string>() + "）：" +
+                (c.at("possible").is_null() ? "" : c.at("possible").get<bool>() ? "この室に入ります。" : "できません。" + c.at("why").get<std::string>() + "。");
+      return json{{"status", "needs_input"}, {"needs", {"method"}}, {"room", roomId}, {"name", s.name}, {"drop", drop}, {"choices", choices}, {"text", text}}.dump();
+    }
+  }
 
   json result = {{"room", roomId}, {"name", s.name}, {"drop", drop}, {"top_z", s.top()},
                  {"area_m2", std::round(std::abs(area2(s.outline)) / 2 / 1e4) / 100}, {"notes", json::array()}};
@@ -559,13 +730,22 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
     };
     dropTrial(m, stepsOf(m.document(), roomId));
     dropTrial(m, slabsOf(m.document(), roomId));
+    if (kept && !kept->fixtures.empty()) moveFixtures(m, kept->fixtures, kept->drop);  // lane upperfloor1: back up first
     check(m.setRoomFinish(roomId, finish));
     const auto opened = m.setEarthFloorOpenings(roomId, s.outline, s.floorZ);
     if (!opened) throw std::runtime_error(opened.error());
     result["floors_opened"] = *opened;
     bool framed = false;
-    remakeLow(m, roomId, &s, a.value("frame", true), a.value("foundation", true), result, framed);
+    remakeLow(m, roomId, &s, upper, a.value("frame", true), a.value("foundation", true), result, framed);
     if (!framed) s.inset = 0;
+    if (upper) {
+      double top = 0, width = 0;
+      if (framed && beamUnder(m.document(), (s.outline[0].X() + s.outline[1].X()) / 2, (s.outline[0].Y() + s.outline[1].Y()) / 2, s.floorZ, top, width)) s.inset = width / 2;
+      s.fixtures = moveFixtures(m, fixturesOn(m.document(), s.outline, s.floorZ), -drop);
+      result["method"] = s.method;
+      result["fixtures_moved"] = s.fixtures;
+      if (!s.fixtures.empty()) result["notes"].push_back("室の中の器具 " + std::to_string(s.fixtures.size()) + " 点も、同じだけ下げました。");
+    }
     if (!framed && s.dig > 0) throw std::runtime_error("基礎の底を掘り下げられません：この室の下に架構がありません。先に架構と基礎を作ります");
     check(m.setAttribute({roomId}, kLowShape, storedShape(s).dump()));
     layFloor(m, s, room, *opened, result);
@@ -581,7 +761,10 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
     result["notes"].push_back("天井高 " + mm(finish.ceilingHeight) + " mm のまま床を下げました（天井も同じだけ下がる扱い。天井の板は動かしていません）。");
   const json now = json::parse(loweredFloorsJson(m.document()));
   for (const auto& e : now.at("lowered_floors"))
-    if (e.at("room") == roomId) result["checks"] = e.at("checks"), result["problems"] = e.at("problems");
+    if (e.at("room") == roomId) {
+      result["checks"] = e.at("checks"), result["problems"] = e.at("problems");
+      if (e.contains("misfits")) result["misfits"] = e.at("misfits");
+    }
   result["text"] = "室「" + s.name + "」の床を " + mm(drop) + " mm 下げました（" + flText(-drop) + "）。" + rowsText(result);
   return result.dump();
 }
@@ -607,13 +790,14 @@ Result<std::string> restoreFloor(Modeler& m, const std::string& argsJson) {
     };
     dropTrial(m, stepsOf(m.document(), roomId));
     dropTrial(m, slabsOf(m.document(), roomId));
+    if (!kept->fixtures.empty()) moveFixtures(m, kept->fixtures, kept->drop);  // lane upperfloor1
     check(m.setRoomFinish(roomId, finish));
     check(m.setAttribute({roomId}, kLowShape, ""));
     const auto closed = m.setEarthFloorOpenings(roomId, {}, kept->floorZ);
     if (!closed) throw std::runtime_error(closed.error());
     result["floors_closed"] = *closed;
     bool unused = false;
-    remakeLow(m, roomId, nullptr, true, true, result, unused);
+    remakeLow(m, roomId, nullptr, kept->upper(), true, true, result, unused);
   } catch (const std::exception& e) {
     m.history().abortTo(openBefore);
     return R::failure(e.what());
@@ -650,7 +834,30 @@ std::string loweredFloorsJson(const Document& document) {
     for (const ObjectId& id : slabs)
       if (std::abs(document.worldBounds(*document.find(id)).CornerMax().Z() - s.top()) > 1.0)
         problems.push_back("下げた床の板の高さが、室の床の高さと違います（階の高さが変わった）。" + again);
-    const Framing f = framingOf(document, s);
+    json misfits = json::array();
+    if (s.upper()) {  // lane upperfloor1
+      const UpperFraming u = upperFramingOf(document, s);
+      if (u.ordinary > 0) problems.push_back("下げた床の所に、階の高さの床組が " + std::to_string(u.ordinary) + " 本残っています（未評価）。" + again);
+      const bool finishOnly = s.method == "layers" && u.own.empty();
+      add("床組", !anyFrame ? "未評価" : "要確認",
+          !anyFrame ? std::string("架構がまだありません。架構を作ってから、もう一度下げます。")
+                    : loweredFloorWay(s.method) + "形（人の選び）。" +
+                          (finishOnly ? std::string("床組は変えていません。") : "下げた梁 " + std::to_string(u.beams) + " 本・根太と受け材 " + std::to_string(u.joists) + " 本。") +
+                          "断面・たわみ・受け金物は、この点検では確かめていません。");
+      if (anyFrame && !finishOnly && u.own.empty()) problems.push_back("架構に、下げた床の床組がありません。" + again);
+      add("水平構面", "要確認",
+          s.method == "layers" ? "この室だけ床の層が違います。隣の床とつながるか（合板の継ぎ方・釘）を確かめるまで、床の固さが足りるとは見ません（未評価）。"
+                               : "床の合板が段差で切れます。平28国交告691号 二は、横架材と根太等の上端の高さをそろえて板材を打つ基準なので、段差をまたいで一枚の床とは"
+                                 "見ません。床の固さが足りるかは未評価です（段差の所で力を受け渡す納まりを、構造計算などで決めます）。");
+      for (const auto& w : upperFloorMisfits(document))
+        if (std::find(w.ids.begin(), w.ids.end(), s.room) != w.ids.end()) misfits.push_back(w.text + "。" + w.todo + "。");
+      if (!s.fixtures.empty()) add("器具", "要確認", "室の中の器具 " + std::to_string(s.fixtures.size()) + " 点を、床と同じだけ下げてあります。");
+      int wired = 0;
+      for (const Modeler::DeviceInfo& dev : Modeler::devicesIn(document))
+        wired += dev.position.Z() > s.top() && dev.position.Z() < s.floorZ + 2600 && inside(s.outline, dev.position.X(), dev.position.Y());
+      if (wired) add("コンセント・機器", "要確認", "この室の機器 " + std::to_string(wired) + " 点の取付け高さは、階の FL からのままです（下げた床からは " + mm(s.drop) + " mm 高くなります）。");
+    }
+    const Framing f = s.upper() ? Framing{} : framingOf(document, s);
     if (f.ordinary > 0)
       problems.push_back("下げた床の所に、階の高さの床組が " + std::to_string(f.ordinary) + " 本残っています（下げた床の床組は未評価）。" +
                          (f.own > 0 ? "作り直しても残る時は、架構の外で入れた大引・根太なので、選んで消すか切ります。" : again));
@@ -664,7 +871,7 @@ std::string loweredFloorsJson(const Document& document) {
       if (low)
         add("床束の高さ", "要確認", "大引の下から下のコンクリートまで " + mm(f.girderLow - *low) + " mm。使う床束の製品の調整範囲と照らします（土台・柱・床束の支えの点検）。");
       else add("床束の高さ", "未評価", "下のコンクリート（耐圧盤・防湿コンクリート）がモデルにありません。基礎に入れてから、もう一度下げます。");
-    } else {
+    } else if (!s.upper()) {
       add("床組", "未評価", anyFrame ? "架構に、下げた床の床組がありません。" : "架構がまだありません。架構を作ってから、もう一度下げます。");
     }
     // Lane refbuild6: the foundation under it.
@@ -695,6 +902,7 @@ std::string loweredFloorsJson(const Document& document) {
                                      {"area_m2", std::round(std::abs(area2(s.outline)) / 2 / 1e4) / 100},
                                      {"floor", slabs.empty() ? json() : json(slabs.front())}, {"girders", f.girders}, {"posts", f.posts},
                                      {"steps", stepsOf(document, s.room).size()}, {"checks", checks}, {"problems", problems}});
+    if (s.upper()) out["lowered_floors"].back()["method"] = s.method, out["lowered_floors"].back()["misfits"] = misfits;
   }
   // Lane refbuild6: a place still dug down with no floor let down over it (its room deleted).
   for (const DeepFoundation& deep : deepFoundations(document))
@@ -712,8 +920,8 @@ std::string loweredFloorsJson(const Document& document) {
     if (!upper && *offset < 0) continue;  // EarthFloor.cpp tells it (土間にするか、床を下げるか)
     out["not_shaped"].push_back({{"room", r.id}, {"name", r.name},
                                  {"text", "室「" + r.name + "」の床の高さは " + flText(*offset) + " ですが、" +
-                                              (upper ? "上の階の床の高さを変える形" : "床を上げる形") +
-                                              "はまだ作れないので、床と床組は階の高さのままです（未評価）。"}});
+                                              (upper && *offset < 0 ? std::string("床と床組は階の高さのままです（未評価）。「床を下げる」（lower_floor）で下げ方を選ぶと、形も下がります。")
+                                                                    : std::string("床を上げる形はまだ作れないので、床と床組は階の高さのままです（未評価）。"))}});
   }
   // Lane digdetail1: the bars and the earth of the places dug down, per foundation.
   std::set<ObjectId> plans;
@@ -724,6 +932,152 @@ std::string loweredFloorsJson(const Document& document) {
   return out.dump();
 }
 
+std::vector<UpperFloorMisfit> upperFloorMisfits(const Document& document) {
+  std::vector<UpperFloorMisfit> out;
+  std::vector<LoweredFloorShape> shapes = loweredFloorsIn(document);
+  shapes.erase(std::remove_if(shapes.begin(), shapes.end(), [](const LoweredFloorShape& s) { return !s.upper(); }), shapes.end());
+  if (shapes.empty()) return out;
+  const auto rooms = Modeler::roomsIn(document);
+  const auto middle = [](const std::vector<gp_Pnt>& p, double z) {
+    gp_XYZ sum(0, 0, 0);
+    for (const gp_Pnt& q : p) sum += q.XYZ();
+    sum /= static_cast<double>(p.size());
+    return gp_Pnt(sum.X(), sum.Y(), z);
+  };
+  for (const LoweredFloorShape& s : shapes) {
+    const std::string head = "下げた床「" + s.name + "」";
+    const UpperFraming u = upperFramingOf(document, s);
+    const gp_Pnt at = middle(s.outline, s.floorZ);
+    const RoomInfo* own = findRoom(rooms, s.room);
+    // The rooms below: their ceilings against the lowest member over each.
+    for (const RoomInfo& r : rooms) {
+      if (r.at.Z() > s.floorZ - 1500 || !r.closed || r.centre.size() < 3) continue;
+      double low = 1e300;
+      for (const Object* o : u.own)
+        if (runsThrough(document, *o, r.centre)) low = std::min(low, document.worldBounds(*o).CornerMin().Z());
+      if (low > 1e299) continue;
+      const Object* marker = document.find(r.id);
+      const RoomFinish finish = marker ? roomFinishOf(*marker) : RoomFinish{};
+      const double floor = r.at.Z() + finish.floorOffset.value_or(0.0);
+      const double room = std::floor(low - floor + 1e-6);
+      double top = finish.ceilingHeight > 0 && !finish.noCeiling ? floor + finish.ceilingHeight : -1e300;
+      std::vector<ObjectId> ids{s.room, r.id};
+      for (const Object& o : document.objects()) {
+        if (o.isContainer() || attribute(document, o, "kind") != "ceiling") continue;
+        const Bnd_Box b = document.worldBounds(o);
+        if (b.IsVoid() || b.CornerMax().Z() < floor || b.CornerMax().Z() > s.floorZ || !runsThrough(document, o, s.outline) || !runsThrough(document, o, r.centre)) continue;
+        if (b.CornerMax().Z() > low + 0.5) ids.push_back(o.id), top = std::max(top, b.CornerMax().Z());
+      }
+      if (top < low + 0.5) continue;
+      out.push_back({"lowered_floor_ceiling", head + "の一番低い材の下端が、下の「" + r.name + "」の天井（床から " + mm(top - floor) + " mm）より " + mm(top - low) + " mm 低い",
+                     "「" + r.name + "」の天井高を " + mm(room) + " mm より低くするか（下地と仕上げの厚さも引く）、2 階の下げる寸法を小さくします", ids, gp_Pnt(r.at.X(), r.at.Y(), s.floorZ)});
+    }
+    // The beams round it that are not deep enough to carry the lowered ones.
+    std::map<std::string, std::pair<const Object*, double>> shallow;  // the beam, the depth it would need
+    for (const Object* o : u.own) {
+      if (attribute(document, *o, "kind") != "floor_beam") continue;
+      const Bnd_Box b = document.worldBounds(*o);
+      const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+      const bool alongX = hi.X() - lo.X() >= hi.Y() - lo.Y();
+      for (const bool end : {false, true}) {
+        const gp_Pnt p = alongX ? gp_Pnt(end ? hi.X() : lo.X(), (lo.Y() + hi.Y()) / 2, 0) : gp_Pnt((lo.X() + hi.X()) / 2, end ? hi.Y() : lo.Y(), 0);
+        for (const Object& e : document.objects()) {
+          if (e.isContainer() || e.attributes.count(kLowRoom)) continue;
+          const std::string kind = attribute(document, e, "kind");
+          if (kind != "floor_beam" && kind != "rim_beam") continue;
+          const Bnd_Box g = document.worldBounds(e);
+          if (g.IsVoid()) continue;
+          const gp_Pnt a = g.CornerMin(), c = g.CornerMax();
+          if ((c.X() - a.X() >= c.Y() - a.Y()) == alongX || std::abs(c.Z() - s.floorZ) > 200) continue;
+          if (p.X() < a.X() - 2 || p.X() > c.X() + 2 || p.Y() < a.Y() - 2 || p.Y() > c.Y() + 2 || a.Z() <= lo.Z() + 0.5) continue;
+          auto& mine = shallow.emplace(e.id, std::make_pair(&e, 0.0)).first->second;
+          mine.second = std::max(mine.second, c.Z() - lo.Z());
+        }
+      }
+    }
+    if (!shallow.empty()) {
+      double need = 0, have = 1e300;
+      std::vector<ObjectId> ids{s.room};
+      for (const auto& [id, e] : shallow) {
+        ids.push_back(id);
+        const Bnd_Box g = document.worldBounds(*e.first);
+        need = std::max(need, e.second), have = std::min(have, g.CornerMax().Z() - g.CornerMin().Z());
+      }
+      out.push_back({"lowered_floor_beam", head + "の梁が、受ける周りの梁 " + std::to_string(shallow.size()) + " 本の下端より下に出る（受ける梁の成は小さい物で " + mm(have) + " mm）",
+                     "受ける梁の成を " + mm(std::ceil(need - 0.01)) + " mm 以上にする（架構の部材の断面）か、下げる寸法を小さくするか、梁の端の下に柱を立てます。断面は構造の計算で決めます", ids, at});
+    }
+    // The braces of the storey below whose heads the lowered beams' ends run into.
+    std::vector<ObjectId> braces{s.room};
+    for (const Object& o : document.objects()) {
+      if (s.method == "layers" || o.isContainer() || attribute(document, o, "kind") != "brace") continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid() || b.CornerMin().Z() > s.floorZ - 1500 || b.CornerMax().Z() < u.lowest + 1) continue;
+      for (const Object* low : u.own) {
+        const Bnd_Box l = document.worldBounds(*low);
+        if (attribute(document, *low, "kind") == "floor_sheathing" || l.IsVoid() || b.IsOut(l)) continue;
+        double volume = 0;
+        try {
+          KeptArguments<BRepAlgoAPI_Common> shared(document.worldShape(o), document.worldShape(*low));
+          GProp_GProps props;
+          if (shared.IsDone() && !shared.Shape().IsNull()) BRepGProp::VolumeProperties(shared.Shape(), props);
+          volume = std::abs(props.Mass());
+        } catch (...) {
+          volume = 0;  // (not read: check_frame's COM-01 says so of the pair)
+        }
+        if (volume < 1000) continue;
+        braces.push_back(o.id);
+        break;
+      }
+    }
+    if (braces.size() > 1)
+      out.push_back({"lowered_floor_brace", head + "の梁の端が、1 階の筋かい " + std::to_string(braces.size() - 1) + " 本の頭に当たる",
+                     "下げる寸法を小さくするか、その筋かいを別の壁へ移します（移した後の壁量・N 値も確かめます）", braces, at});
+    // The walls of the storey below that would come up through it.
+    std::vector<ObjectId> walls{s.room};
+    std::string names;
+    for (const Object& o : document.objects()) {
+      if (s.method == "layers" || o.isContainer() || attribute(document, o, "kind") != "wall") continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid() || b.CornerMin().Z() > s.floorZ - 1500 || b.CornerMax().Z() < s.top() + 1 || b.CornerMax().Z() > s.floorZ + 500 || !runsThrough(document, o, s.outline)) continue;
+      walls.push_back(o.id);
+      if (walls.size() <= 5) names += (names.empty() ? "「" : "・「") + o.name + "」";
+    }
+    if (walls.size() > 1)
+      out.push_back({"lowered_floor_wall", "1 階の壁" + names + (walls.size() > 5 ? "ほか" : "") + "の上端が、" + head + "より上に出る",
+                     "その壁の高さを " + mm(s.drop) + " mm 低くします（室の外へ続く壁は、室の外周の所で分けてから低くします）", walls, at});
+    // A stair that comes up to it with no wall between.
+    for (const auto& h : Modeler::stairFloorHoles(document, s.floorZ)) {
+      const double x0 = h.x0 - 150, y0 = h.y0 - 150, x1 = h.x1 + 150, y1 = h.y1 + 150;
+      bool meets = false;
+      for (int i = 0; i <= 12 && !meets; ++i)
+        for (int j = 0; j <= 12 && !meets; ++j) meets = inside(s.outline, x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * j / 12);
+      const auto holds = [&](const RoomInfo& r) { return r.closed && std::abs(r.at.Z() - s.floorZ) < 1 && inside(r.centre, (h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2); };
+      const bool open = own && (holds(*own) || std::any_of(own->openTo.begin(), own->openTo.end(), [&](const RoomInfo::OpenTo& o) {
+                                  const RoomInfo* r = findRoom(rooms, o.id);
+                                  return r && holds(*r);
+                                }));
+      if (meets && open)
+        out.push_back({"lowered_floor_stair", "階段「" + h.name + "」は階の FL まで上がり、" + head + "の横に着く（段差 " + mm(s.drop) + " mm）",
+                       "階段の着く所を FL のまま残して線で分けるか、階段の高さ・段数を決め直します", {s.room, h.stair}, at});
+    }
+    // Pipes and ducts drawn through the depth the floor now takes.
+    std::vector<ObjectId> runs{s.room};
+    for (const PipeRun& r : pipeRunsIn(document)) {
+      bool hit = false;
+      for (std::size_t i = 0; i + 1 < r.points.size() && !hit; ++i)
+        for (int k = 0; k <= 20 && !hit; ++k) {
+          const gp_Pnt p(r.points[i].XYZ() * (1 - k / 20.0) + r.points[i + 1].XYZ() * (k / 20.0));
+          hit = inside(s.outline, p.X(), p.Y()) && p.Z() < s.floorZ + 1 && p.Z() > (u.lowest < 1e299 ? u.lowest : s.top()) - 1;
+        }
+      if (hit) runs.push_back(r.id);
+    }
+    if (runs.size() > 1)
+      out.push_back({"lowered_floor_pipe", "配管・ダクトの経路 " + std::to_string(runs.size() - 1) + " 本が、" + head + "の床組の高さを通る",
+                     "経路を引き直すか、梁をよける高さに変えます（器具は床と一緒に下がりますが、経路は動きません）", runs, at});
+  }
+  return out;
+}
+
 std::vector<std::string> loweredFloorIssues(const Document& document) {
   std::vector<std::string> out;
   const json now = json::parse(loweredFloorsJson(document));
@@ -731,7 +1085,7 @@ std::vector<std::string> loweredFloorIssues(const Document& document) {
     const std::string head = "下げた床「" + e.value("name", std::string()) + "」：";
     for (const auto& p : e.at("problems")) out.push_back(head + p.get<std::string>());
     for (const auto& c : e.at("checks"))
-      if (c.at("status") == "未評価") out.push_back(head + c.at("item").get<std::string>() + "は未評価。" + c.at("text").get<std::string>());
+      if (c.at("status") == "未評価" || (e.contains("method") && c.at("item") == "水平構面")) out.push_back(head + c.at("item").get<std::string>() + "は" + c.at("status").get<std::string>() + "。" + c.at("text").get<std::string>());
   }
   for (const auto& e : now.at("not_shaped")) out.push_back(e.at("text").get<std::string>());
   return out;

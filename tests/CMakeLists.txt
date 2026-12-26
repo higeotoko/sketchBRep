@@ -61,6 +61,8 @@ add_executable(sbr_core_tests
   test_housefix2.cpp  # docs/lanes/housefix2.md
   test_houses3.cpp  # docs/lanes/houses3.md
   test_houses6b.cpp  # docs/lanes/houses6b.md
+  test_houses7.cpp
+  test_framefix1.cpp  # docs/lanes/framefix1.md
   test_fix1.cpp  # docs/lanes/fix1.md
   test_fix2.cpp  # docs/lanes/fix2.md
   test_fix3.cpp  # docs/lanes/fix3.md
@@ -84,6 +86,7 @@ add_executable(sbr_core_tests
   test_refbuild6fix.cpp  # docs/lanes/refbuild6fix.md
   test_digdetail1.cpp  # docs/lanes/digdetail1.md
   test_stepcrawl1.cpp  # docs/lanes/stepcrawl1.md
+  test_upperfloor1.cpp  # docs/lanes/upperfloor1.md
   test_houses6fix.cpp  # docs/lanes/houses6fix.md
   test_bwspeed.cpp  # docs/lanes/bwspeed.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
@@ -359,6 +362,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_framefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

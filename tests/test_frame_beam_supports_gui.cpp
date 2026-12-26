@@ -16,6 +16,7 @@
 #include <functional>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
+#include "sbr/api/CommandApi.h"
 using namespace sbr;
 using json = nlohmann::json;
 
@@ -34,8 +35,8 @@ void whenDialog(const QString& name, std::function<void(QDialog*)> step) {
 }
 // Closes a message box that comes up unexpectedly (an error), saying what it said, so the test fails instead of
 // waiting for a click.
-void failOnMessageBoxes(QString* said) {
-  auto* timer = new QTimer;
+void failOnMessageBoxes(QString* said, QObject* until) {
+  auto* timer = new QTimer(until);
   QObject::connect(timer, &QTimer::timeout, [said] {
     if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
       *said += box->windowTitle() + QStringLiteral(": ") + box->text() + QStringLiteral("\n");
@@ -56,7 +57,7 @@ class FrameBeamSupportsGui : public QObject {
     QVERIFY(QTest::qWaitForWindowExposed(&w));
     auto& m = w.modeler();
     QString boxes;
-    failOnMessageBoxes(&boxes);
+    failOnMessageBoxes(&boxes, &w);
     // lane floorfound (D-17): the old layout of the second floor's beams (a beam on every line), whose supports this is about
     const auto made = m.generateFrame(
         R"({"inputs":{"x_bays":8,"y_bays":8,"roof":"gable","ridge_axis":"x","floor_beams":"grid","interior_sills":[{"from":[0,4],"to":[8,4]}]}})");
@@ -138,6 +139,64 @@ class FrameBeamSupportsGui : public QObject {
     QCOMPARE(inputs().at("beam_supports").get<std::string>(), std::string("none"));
     QCOMPARE(supports(), 0);
     QCOMPARE(jointY("floor/2/beam/5"), std::vector<double>{4000});
+    QVERIFY2(boxes.isEmpty(), qPrintable(boxes));
+    w.close();
+  }
+  // Lane framefix1: the hole over a stair ends at the stair; unticked, it goes to the grid lines.
+  void dialogChoosesWhereTheHoleOverAStairEnds() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    QString boxes;
+    failOnMessageBoxes(&boxes, &w);
+    json first = json::parse(R"({"inputs":{"x_bays":8,"y_bays":8,"roof":"gable","ridge_axis":"x"}})");
+    auto made = m.generateFrame(first.dump());
+    QVERIFY2(made, made.error().c_str());
+    double fl1 = 0, fl2 = 0;
+    for (const auto& l : m.document().settings().levels) {
+      if (l.name.find("1FL") != std::string::npos) fl1 = l.elevation;
+      if (l.name.find("2FL") != std::string::npos) fl2 = l.elevation;
+    }
+    QVERIFY(fl2 > fl1 + 2000);
+    api::CommandApi api(m);
+    const json stair = json::parse(api.execute(json{{"command", "create_stair"},
+                                                    {"args", {{"path", {{250, 1365}, {2980, 1365}}}, {"base", fl1}, {"rise", fl2 - fl1}, {"width", 780}}}}.dump()));
+    QVERIFY2(stair.value("ok", false), stair.dump().c_str());
+    first["replace"] = json::parse(*made).at("frame");
+    made = m.generateFrame(first.dump());
+    QVERIFY2(made, made.error().c_str());
+    const std::string frame = json::parse(*made).at("frame");
+    const auto edges = [&] {
+      int n = 0;
+      for (const auto& o : m.document().objects())
+        if (const auto k = o.attributes.find("frame_key"); k != o.attributes.end() && k->second.find("/stair_edge/") != std::string::npos && k->second.find("/fitting") == std::string::npos) ++n;
+      return n;
+    };
+    QCOMPARE(edges(), 1);
+    auto* action = w.findChild<QAction*>(QStringLiteral("timberFrameAction"));
+    QVERIFY(action);
+    for (const bool ticked : {true, false}) {
+      w.setSelection({frame});
+      bool seen = false;
+      whenDialog(QStringLiteral("timberFrameDialog"), [&](QDialog* dialog) {
+        auto* edge = dialog->findChild<QCheckBox*>(QStringLiteral("timberStairEdge"));
+        auto* preview = dialog->findChild<QPushButton*>(QStringLiteral("timberPreview"));
+        if (!edge || !preview) {
+          dialog->reject();
+          return;
+        }
+        seen = edge->isChecked() == ticked;
+        edge->setChecked(!ticked);
+        preview->click();
+      });
+      action->trigger();
+      QVERIFY2(seen, qPrintable(boxes));
+      QVERIFY2(w.hasPendingProposal(), qPrintable(w.lastError() + boxes));
+      w.applyProposal();
+      QVERIFY2(!w.hasPendingProposal(), qPrintable(w.lastError()));
+      QCOMPARE(edges(), ticked ? 0 : 1);
+    }
     QVERIFY2(boxes.isEmpty(), qPrintable(boxes));
     w.close();
   }

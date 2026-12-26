@@ -21,6 +21,7 @@
 #include <tuple>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Modeler.h"  // lane houses7: voidRooms
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
@@ -277,14 +278,28 @@ std::vector<std::array<double, 4>> planOpenings(const Document& document, const 
     if (!node || node->constructionFrame.empty()) continue;
     const auto manifest = nlohmann::json::parse(node->constructionFrame, nullptr, false);
     if (!manifest.is_object() || !manifest.contains("inputs") || !manifest.contains("grid")) continue;
-    const auto& wanted = manifest.at("inputs").value("floor_openings", nlohmann::json::array());
+    auto wanted = manifest.at("inputs").value("floor_openings", nlohmann::json::array());
+    // Lane houses7 (E-3): and those the frame made itself under a 吹抜け's room.
+    if (const auto made = manifest.value("void_openings", nlohmann::json::array()); wanted.is_array() && made.is_array())
+      for (const auto& r : made) wanted.push_back(r);
     const Object* gridObject = manifest.at("grid").is_string() ? document.find(manifest.at("grid").get<std::string>()) : nullptr;
     const auto* gridNode = gridObject ? std::get_if<GroupNode>(&gridObject->recipe.base) : nullptr;
     if (!gridNode || !gridNode->grid || !wanted.is_array()) continue;
     const auto& grid = *gridNode->grid;
     const gp_Trsf w = document.worldTransform(*gridObject);
+    const auto ends = manifest.value("stair_holes", nlohmann::json::array());  // lane framefix1
     for (const auto& r : wanted) {
       if (!r.is_object() || r.value("storey", 2) != storey || !r.contains("x") || !r.contains("y")) continue;
+      // Lane framefix1: a stair's hole ends at the 受け梁 at the stair's end, not at the grid line past it.
+      if (storey == 2 && ends.is_array()) {
+        const auto own = std::find_if(ends.begin(), ends.end(), [&](const auto& e) { return e.contains("mm") && e.at("x") == r.at("x") && e.at("y") == r.at("y"); });
+        if (own != ends.end()) {
+          const auto& mm = own->at("mm");
+          const gp_Pnt a = gp_Pnt(mm[0], mm[2], 0).Transformed(w), b = gp_Pnt(mm[1], mm[3], 0).Transformed(w);
+          out.push_back({std::min(a.X(), b.X()), std::min(a.Y(), b.Y()), std::max(a.X(), b.X()), std::max(a.Y(), b.Y())});
+          continue;
+        }
+      }
       const auto offset = [](const std::vector<GridAxis>& axes, const nlohmann::json& i) -> std::optional<double> {
         if (!i.is_number_integer() || i.get<int>() < 0 || i.get<std::size_t>() >= axes.size()) return std::nullopt;
         return axes[i.get<std::size_t>()].offset;
@@ -317,14 +332,78 @@ std::vector<FloorHole> floorHoles(const Document& document, const std::string& p
   }
   for (const auto& r : all)
     if (std::find(stairs.begin(), stairs.end(), r) == stairs.end()) holes.push_back(r);
-  const bool given = !holes.empty();
-  if (holes.empty()) holes = stairs;  // no holes given to the frame: the stairs' extent
+  const auto meet = [](const std::array<double, 4>& s, const std::array<double, 4>& h) {
+    return s[0] < h[2] - 1 && s[2] > h[0] + 1 && s[1] < h[3] - 1 && s[3] > h[1] + 1;
+  };
   std::vector<FloorHole> out;
-  for (const auto& h : holes) {
-    bool stair = false;
-    for (const auto& s : stairs) stair = stair || (s[0] < h[2] - 1 && s[2] > h[0] + 1 && s[1] < h[3] - 1 && s[3] > h[1] + 1);
-    out.push_back({h, stair, given});
+  for (const auto& h : holes)
+    out.push_back({h, std::any_of(stairs.begin(), stairs.end(), [&](const auto& s) { return meet(s, h); }), true});
+  // A stair no hole of the frame is at: its own extent. (Lane houses7: also beside a 吹抜け's hole; with one, the stair's was left out.)
+  for (const auto& s : stairs)
+    if (std::none_of(holes.begin(), holes.end(), [&](const auto& h) { return meet(s, h); })) out.push_back({s, true, false});
+  return out;
+}
+
+std::vector<VoidRoom> voidRooms(const Document& document) {
+  std::vector<VoidRoom> out;
+  for (const RoomInfo& room : Modeler::roomsIn(document)) {
+    if (!room.closed || room.centre.size() < 3) continue;
+    const Object* marker = document.find(room.id);
+    if (!marker || !isVoidRoom(room.name, roomFinishOf(*marker).use)) continue;
+    bool second = false;
+    for (const FloorLevel& l : document.settings().levels) second |= floorLevelStorey(l.name) == 2 && std::abs(l.elevation - room.at.Z()) < 1.0;
+    if (!second) continue;
+    VoidRoom v{room.id, room.name, {}};
+    std::vector<double> xs, ys;
+    bool square = true;
+    for (std::size_t i = 0; i < room.centre.size(); ++i) {
+      const gp_Pnt &a = room.centre[i], &b = room.centre[(i + 1) % room.centre.size()];
+      square = square && (std::abs(a.X() - b.X()) < 1.0 || std::abs(a.Y() - b.Y()) < 1.0);
+      xs.push_back(a.X());
+      ys.push_back(a.Y());
+    }
+    for (auto* list : {&xs, &ys}) {
+      std::sort(list->begin(), list->end());
+      list->erase(std::unique(list->begin(), list->end(), [](double a, double b) { return b - a < 1.0; }), list->end());
+    }
+    const auto inside = [&](double x, double y) {
+      bool in = false;
+      const auto& ring = room.centre;
+      for (std::size_t a = 0, b = ring.size() - 1; a < ring.size(); b = a++)
+        if ((ring[a].Y() > y) != (ring[b].Y() > y) &&
+            x < (ring[b].X() - ring[a].X()) * (y - ring[a].Y()) / (ring[b].Y() - ring[a].Y()) + ring[a].X())
+          in = !in;
+      return in;
+    };
+    // Bands across, each run of it inside the outline; a band like the one before it goes on from it.
+    for (std::size_t j = 0; square && j + 1 < ys.size(); ++j) {
+      const double y = (ys[j] + ys[j + 1]) / 2;
+      for (std::size_t i = 0; i + 1 < xs.size(); ++i) {
+        if (!inside((xs[i] + xs[i + 1]) / 2, y)) continue;
+        std::size_t k = i;
+        while (k + 2 < xs.size() && inside((xs[k + 1] + xs[k + 2]) / 2, y)) ++k;
+        const auto before = std::find_if(v.parts.begin(), v.parts.end(), [&](const auto& p) {
+          return std::abs(p[0] - xs[i]) < 1.0 && std::abs(p[2] - xs[k + 1]) < 1.0 && std::abs(p[3] - ys[j]) < 1.0;
+        });
+        if (before != v.parts.end()) (*before)[3] = ys[j + 1];
+        else v.parts.push_back({xs[i], ys[j], xs[k + 1], ys[j + 1]});
+        i = k;
+      }
+    }
+    out.push_back(std::move(v));
   }
+  return out;
+}
+
+std::vector<FloorHole> ceilingFloorHoles(const Document& document) {
+  std::vector<FloorHole> out = floorHoles(document, "second_floor");
+  const std::size_t given = out.size();
+  for (const VoidRoom& v : voidRooms(document))
+    for (const auto& p : v.parts)
+      if (std::none_of(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(given), [&](const FloorHole& h) {
+            return p[0] < h.at[2] - 1 && p[2] > h.at[0] + 1 && p[1] < h.at[3] - 1 && p[3] > h.at[1] + 1;
+          }))
+        out.push_back({p, false, true});
   return out;
 }
 

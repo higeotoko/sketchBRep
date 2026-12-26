@@ -651,6 +651,74 @@ class Gui3 : public QObject {
     QVERIFY(doc::loweredFloorsIn(m.document()).empty());
   }
 
+  // Lane upperfloor1: a room of the second storey: the window waits for the way to be chosen, then lets it down in one step.
+  void anUpperRoomsFloorIsLetDownTheChosenWay() {
+    Storey s;
+    QVERIFY(s.setUp());
+    auto& m = s.window.modeler();
+    api::CommandApi api{m};
+    const auto ok = [&](const std::string& command, const nlohmann::json& args) {
+      const auto r = nlohmann::json::parse(api.execute(nlohmann::json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", nlohmann::json());
+    };
+    QVERIFY(ok("generate_frame", {{"inputs", {{"x_bays", 8}, {"y_bays", 7}, {"storeys", 2}}}, {"preview", false},
+                                  {"expected_revision", m.history().revision()}}).contains("frame"));
+    double floor = 0;
+    for (const auto& l : m.levels())
+      if (l.name == "2FL") floor = l.elevation;
+    QVERIFY(floor > 3000);
+    ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 6370}, {0, 6370}, {0, 0}}}, {"type", "exterior_siding"}, {"base", floor}, {"height", 2500}});
+    ok("create_wall", {{"points", {{5460, 0}, {5460, 1820}, {7280, 1820}}}, {"type", "interior_board"}, {"base", floor}, {"height", 2400}});
+    const std::string wet = ok("create_room", {{"at", {6370, 910}}, {"base", floor}, {"name", "浴室"}}).value("id", std::string());
+    QVERIFY(!wet.empty());
+    s.window.setSelection({wet});
+    auto* action = s.window.findChild<QAction*>(QStringLiteral("lowerFloorAction"));
+    QVERIFY(action);
+    const auto steps = m.history().undoCount();
+    bool waits = false, asked = false;
+    QString told;
+    QTimer::singleShot(200, &s.window, [&] {
+      auto* dialog = s.window.findChild<QDialog*>(QStringLiteral("lowerFloorDialog"));
+      if (!dialog) return;
+      auto* drop = dialog->findChild<QLineEdit*>(QStringLiteral("lowerFloorDrop"));
+      auto* way = dialog->findChild<QComboBox*>(QStringLiteral("lowerFloorMethod"));
+      auto* dig = dialog->findChild<QCheckBox*>(QStringLiteral("lowerFloorDig"));
+      auto* preview = dialog->findChild<QLabel*>(QStringLiteral("lowerFloorPreview"));
+      auto* buttons = dialog->findChild<QDialogButtonBox*>();
+      if (!drop || !way || !dig || !preview || !buttons || !way->isVisible() || dig->isVisible()) return dialog->reject();
+      auto* go = buttons->button(QDialogButtonBox::Ok);
+      QTest::keyClicks(drop, QStringLiteral("150"));
+      waits = !go->isEnabled() && preview->text().contains(QStringLiteral("入力待ち"));
+      QTest::keyClick(way, Qt::Key_Down);
+      asked = go->isEnabled() && way->currentData().toString() == QStringLiteral("beams") && preview->text().contains(QStringLiteral("要確認"));
+      if (!asked) return dialog->reject();
+      QTimer::singleShot(200, &s.window, [&] {
+        auto wait = [&](auto&& self, int left) -> void {
+          if (auto* box = s.window.findChild<QMessageBox*>(QStringLiteral("lowerFloorResult"))) {
+            told = box->text();
+            box->accept();
+          } else if (left > 0) {
+            QTimer::singleShot(200, &s.window, [self, left] { self(self, left - 1); });
+          }
+        };
+        wait(wait, 150);
+      });
+      QTest::mouseClick(go, Qt::LeftButton);
+    });
+    action->trigger();
+    QVERIFY(waits);
+    QVERIFY(asked);
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    QVERIFY2(told.contains(QStringLiteral("水平構面")), qPrintable(told));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const auto low = doc::loweredFloorsIn(m.document());
+    QCOMPARE(low.size(), std::size_t(1));
+    QCOMPARE(low[0].method, std::string("beams"));
+    ok("undo", nlohmann::json::object());
+    QVERIFY(doc::loweredFloorsIn(m.document()).empty());
+  }
+
   void wallQuantityFloorsFromTheModel() {
     Storey s;
     QVERIFY(s.setUp());

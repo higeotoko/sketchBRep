@@ -202,6 +202,8 @@ void addRoomVoids(const std::vector<RoomInfo>& rooms, const std::vector<RoomRow*
 RoomSchedule roomSchedule(const Document& document);
 // Lane houses2: a room named as a 吹抜け (「吹き抜け」「ふきぬけ」 too, lane bugfix3): no floor there.
 bool namedAsVoid(const std::string& roomName);
+// Lane framefix1: a room is a 吹抜け by its name or its use: the frame, the areas and the sheets read it the same.
+inline bool isVoidRoom(const std::string& name, const std::string& use) { return namedAsVoid(name) || namedAsVoid(use); }
 // A3-5 (docs/lanes/intake.md): the daylight kind (法28条) guessed from a room's kind (roomKinds()) and the building's
 // main use: a room that is not a 居室 (浴室・洗面所・便所・玄関・廊下・収納・その他の室) "none"; a 居室 (居間・寝室・台所・その他の
 // 居室) of a dwelling (主要用途が住宅・長屋: dwellingUseKind) "dwelling"; else "" (the person chooses).

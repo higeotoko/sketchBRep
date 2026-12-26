@@ -5346,8 +5346,25 @@ std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
     if (const auto whole = wrapCells(given, availW)) {
       std::vector<Table> rows;
       splitTableToFit(*whole, availW, availH, 0, rows);
-      if (rows.size() <= pages.size()) pages = std::move(rows);
+      // Lane houses7 (F-1): or when split by the columns one of them alone is wider than the paper (a long 「条件・理由」 ran
+      // off its edge, cut in print).
+      const auto fit = [&](const std::vector<Table>& all) {
+        return std::all_of(all.begin(), all.end(), [&](const Table& t) { return tableFits(t, availW, availH); });
+      };
+      if (rows.size() <= pages.size() || (!fit(pages) && fit(rows))) pages = std::move(rows);
     }
+  // Lane houses7: too many columns for that: only the pages wider than the paper have their cells broken.
+  for (std::size_t k = 0; k < pages.size(); ++k) {
+    if (tableSize(pages[k]).tableW <= availW + 1e-9) continue;
+    const auto broken = wrapCells(pages[k], availW);
+    if (!broken) continue;
+    std::vector<Table> again;
+    splitTableToFit(*broken, availW, availH, 0, again);
+    const std::size_t n = again.size();
+    pages.erase(pages.begin() + static_cast<std::ptrdiff_t>(k));
+    pages.insert(pages.begin() + static_cast<std::ptrdiff_t>(k), std::make_move_iterator(again.begin()), std::make_move_iterator(again.end()));
+    k += n - 1;
+  }
   if (pages.size() > 1)
     for (std::size_t i = 0; i < pages.size(); ++i)
       pages[i].title = given.title + "（" + std::to_string(i + 1) + "/" + std::to_string(pages.size()) + "）";

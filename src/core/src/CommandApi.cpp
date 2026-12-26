@@ -1391,12 +1391,14 @@ json idsResult(const std::vector<ObjectId>& v) { return json{{"ids", v}}; }
 void addJoinedWalls(const doc::Modeler& m, json& result) {
   const doc::JoinFollow& joins = m.lastJoinFollow();
   if (joins.followed > 0 || joins.carried > 0 || joins.slabs > 0 || joins.members > 0 || joins.roofs > 0 || !joins.left.empty() ||
-      joins.split > 0 || !joins.unsplit.empty() || joins.beams > 0) {
+      joins.split > 0 || !joins.unsplit.empty() || joins.beams > 0 || joins.rooms > 0 || !joins.sharedRooms.empty()) {
     result["joined_walls"] = {{"followed", joins.followed}, {"carried", joins.carried}, {"slabs", joins.slabs},
                               {"members", joins.members}, {"roofs", joins.roofs}, {"left", joins.left}};
     // Lane modeler-c: walls moved across a standing wall, parted at its faces.
     if (joins.split > 0) result["joined_walls"]["split"] = {{"walls", joins.split}, {"new_ids", joins.splitIds}};
     if (!joins.unsplit.empty()) result["joined_walls"]["unsplit"] = joins.unsplit;
+    if (joins.rooms > 0) result["joined_walls"]["rooms"] = joins.rooms;  // lane houses7
+    if (!joins.sharedRooms.empty()) result["joined_walls"]["shared_rooms"] = joins.sharedRooms;
     if (joins.beams > 0) result["joined_walls"]["beams"] = joins.beams;  // beams from wall to wall made longer / shorter
   }
 }
@@ -3209,7 +3211,8 @@ const std::vector<CommandDef>& commands() {
        "Move objects by a vector. Walls joined to a moved wall (corners, T joints made by create_wall) are made "
        "longer or shorter so the joints stay: 'joined_walls' {followed, left: [names that could not follow, e.g. "
        "an opening would be left outside], beams: beams that end in a moved wall they run across (wall to "
-       "wall), made longer / shorter}. A wall moved across a wall that stands still is parted there, one "
+       "wall), made longer / shorter, rooms: room markers the wall reached or passed, put back inside their room, "
+       "shared_rooms: [rooms now in one region with another room]}. A wall moved across a wall that stands still is parted there, one "
        "wall to each of that wall's faces, as a wall drawn across one (its openings go with their part): "
        "'joined_walls.split' {walls, new_ids: [the walls made of the far parts; the moved id keeps the near "
        "part]}; with an opening where the walls cross it stays whole and is named in 'joined_walls.unsplit' "
@@ -4945,7 +4948,7 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::earthFloorsJson(m.document())); }},
       {"lower_floor",
-       "docs/lanes/refbuild3.md: a room of the lowest storey with its timber floor let down (a sunken living room), as a shape in the "
+       "docs/lanes/refbuild3.md: a room of the lowest or the second storey with its timber floor let down (a sunken living room), as a shape in the "
        "model, the frame, the foundation and the drawings, in one undo step (refused as a whole when a part fails). 'room': the "
        "room's id; a part of a room is parted first with divide_room (its area, ceiling height and finishes are then its own). "
        "'drop': mm under the storey's FL (positive). 'keep_ceiling' (default true: the ceiling stays where it is, the room's "
@@ -4956,8 +4959,15 @@ const std::vector<CommandDef>& commands() {
        "false; docs/lanes/refbuild6.md): the foundation's bottom under the room goes down too: true = as much as the floor (the usual "
        "height under it stays), or mm; the slab or the footings and the 防湿コンクリート, their 根入れ部, the walls between the heights and "
        "the sloped concrete (foundation_step), the digging's quantity; kept for the next call; false takes it away. Without it a drop "
-       "whose 大引 would reach the concrete is refused with the largest drop. Not made yet, so refused: a room of "
-       "an upper storey, a floor over the FL, two lowered rooms parted only by a room line. An outline off the frame's grid leaves "
+       "whose 大引 would reach the concrete is refused with the largest drop. A room of the second storey "
+       "(docs/lanes/upperfloor1.md) needs 'method', a person's choice, never taken by itself: 'beams' (床梁を下げる: the beams, joists "
+       "and boards inside the room lower, framed into the sides of the beams round it), 'hung' (梁の間に根太で落とし込む: no beam in the "
+       "room, joists on 受け材 between the beams round it) or 'layers' (梁はそのままで床の層を薄くする: the joists left out or the finish "
+       "thinner). Without it nothing changes and the answer is {status: 'needs_input', choices: [{method, name, text, possible, "
+       "why}]}: ask the person. The fixtures in the room go down with it; 'misfits' [text] (and 納まらない所) tells what does not follow: "
+       "the ceiling below, beams too shallow to carry the lower ones, a wall below, a stair, pipes. The floor's diaphragm is 要確認 "
+       "there, never enough. Not made yet, so refused: a third storey, an upper room off the frame's grid or with the beams of a "
+       "balcony running through it or with a floor opening in it, a floor over the FL, two lowered rooms parted only by a room line. An outline off the frame's grid leaves "
        "the frame as it is, told as off_grid (未評価). Returns top_z, area_m2, floor, frames, foundations, steps, checks [{item, "
        "status 要確認 | 未評価, text}] (段差, 床束の高さ, 戸の所の段差...), problems, notes, text; with 'dig' also underfloor "
        "{passages_before, passages_after (人通口 made by themselves), passages_over_the_floor (given ones that come out beside or over the lowered floor), parts, hatches, unreached [{rooms, at, area_m2, dug, new}], text}: "
@@ -4965,7 +4975,8 @@ const std::vector<CommandDef>& commands() {
        "frame or the foundation change. lowered_floors reads it back; restore_floor takes it away.",
        SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "drop": {"type": "number"},
                "keep_ceiling": {"type": "boolean"}, "step": {"type": "boolean"}, "frame": {"type": "boolean"},
-               "foundation": {"type": "boolean"}, "dig": {"type": ["boolean", "number"]}}, "required": ["room"]}),
+               "foundation": {"type": "boolean"}, "dig": {"type": ["boolean", "number"]},
+               "method": {"type": "string", "enum": ["beams", "hung", "layers"]}}, "required": ["room"]}),
        [](doc::Modeler& m, const json& a) { return json::parse(must(doc::lowerFloor(m, a.dump()))); }},
       {"restore_floor",
        "docs/lanes/refbuild3.md: the lowered floor of 'room' (lower_floor) back at the storey's FL: its 床の高さ and ceiling height as "
@@ -4974,8 +4985,8 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) { return json::parse(must(doc::restoreFloor(m, a.dump()))); }},
       {"lowered_floors",
        "docs/lanes/refbuild3.md: the rooms whose timber floor was let down (lower_floor) as they are now: 'lowered_floors' [{room, name, "
-       "drop, dig (mm the foundation's bottom is lower there, 0 = not), top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text]}] and "
-       "'not_shaped' [{room, name, text}]: rooms with a 床の高さ no shape can be made for yet (an upper storey, a raised floor), whose "
+       "drop, dig (mm the foundation's bottom is lower there, 0 = not), top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text], method and misfits [text] of an upper room}] and "
+       "'not_shaped' [{room, name, text}]: rooms with a 床の高さ no shape is made for (an upper room not let down yet, a raised floor), whose "
        "floor is still drawn at the FL; with a foundation dug down also deep_work [{foundation, bars, earth}] (inputs of generate_foundation deep_work); text. The problems and what is 未評価 are also told by check_drawing_set (model, kind "
        "lowered_floor). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
@@ -9481,7 +9492,8 @@ const std::vector<CommandDef>& commands() {
        "storey_height (1FL to 2FL), eave_height (the top storey's FL to 桁天端), foundation_top (over GL) (mm, where the project's "
        "levels do not say them), eave_projection, gable_projection (mm from the column axes), roof_braces:true|false (the 火打梁 at "
        "the corners of the 小屋ばり組; true the default), overhang_members:auto|off (balconies' 跳ね出し梁, bay windows' 持ち出し材), "
-       "stair_openings:auto|off (the second floor opened over a stair by itself), panels (the bearing walls' 面材: "
+       "stair_openings:auto|grid|off (the second floor opened over a stair by itself; auto: up to a 受け梁 at the stair's own end where that is 300 mm or more short of the grid line, also for a floor_openings rectangle that is just the stair's bays, which then goes with the stair; grid: up to the grid lines), "
+       "void_openings:auto|off (and where a room of the second storey is named or used as a 吹抜け; result void_openings), panels (the bearing walls' 面材: "
        "add_bearing_wall writes them), "
        "ridge_axis:x|y,roof_pitch:4 (sun),roof_angle (degrees instead),origin:[x,y,z],grid (existing id), "
        "second_floor:{x:[0,10],y:[0,8]} (zero-based grid indices) or {outline:[[0,0],...]} / {rectangles:[{x,y},...]} (an L, as first_floor),columns:[[i,j],...] (or {at:[i,j],storey:1|2} for a column in that storey only), "
@@ -9504,7 +9516,7 @@ const std::vector<CommandDef>& commands() {
        "opening_side_columns:none|auto (auto: a column each side of an opening_hosts opening wider than one module, on the half-module just clear of it, on a sill / a held 2nd-floor beam; listed in added_side_columns; the result's opening_alignment proposes moving an opening between two grid-line columns, never moves it),"
        "through_column_upper_in_openings:keep|drop (keep: a through column left out in a first-storey opening keeps its second-storey part as a 管柱; not held under it, it stands on the 胴差 and is told: kept_upper_columns, warnings, check_frame TMB-01 not_evaluated),braces:[{storey,from:[i,j],to:[i,j]}] (a brace over two grid bays or more - 1,365, 1,820 - is one bay: the columns between its ends are not made in that storey, studs stand there, column_free_bays lists them; a through_columns / columns point there is refused), "
        "secondary_axes:{x:[name|index],y:[...]} (grid lines with no column of their own - a 半間 line drawn for one wall: no column where they cross a straight side of the outline, unless a brace ends there, the point is given by columns / through_columns, or it is a corner; secondary_axis_points lists them),levels:{first_fl:height_or_id,...}, "
-       "low_floors:[{x:[i,j],y:[i,j],room,drop,inset,support_z}] (docs/lanes/refbuild3.md: written by lower_floor), "
+       "low_floors:[{x:[i,j],y:[i,j],room,drop,inset,support_z}] (docs/lanes/refbuild3.md: written by lower_floor; an upper room's {storey:2,x,y,room,drop,method:beams|hung|layers}, docs/lanes/upperfloor1.md), "
        "earth_floors:[{x:[i,j],y:[i,j]}] (docs/lanes/doma.md: first-storey earth floors, 土間: no girders, joists, boards or floor posts inside, a sill on each side; make_earth_floor fills it from a room), "
        "lane floorfound (docs/lanes/floorfound.md): a 玄関 door in a wall over an earth floor's side cuts the sill there (result entrance_cuts); "
        "bath_floors \"auto\" (default: the unit baths placed, else a room that is a bathroom alone) | false | [{x,y}] (no floor framing inside, a sill round it; result bath_floors); "
@@ -10898,6 +10910,7 @@ const std::vector<CommandDef>& commands() {
        "Lane stepcrawl1: step_passage (a 人通口 in the wall of a foundation's step that is not made any more, or that a lowered floor's boards hang in). "
        "Lane examplefix2: hatch_over_framing (a floor_hatch over a 大引・土台・床束; the nearest free place in the text), fixture_before_door, "
        "drain_under_porch, hood_off_wall (no duct given), joint_under_post (a beam's joint at the foot of an upper post: generate_frame again). "
+       "Lane upperfloor1: lowered_floor_ceiling, _beam, _brace, _wall, _stair, _pipe (what a lowered floor of the second storey meets). "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
