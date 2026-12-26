@@ -183,8 +183,9 @@ std::optional<std::array<gp_Pnt, 2>> SiteBoundaryGeometry::matchEdge(const gp_Pn
   for (std::size_t i = 0; i < vertices.size(); ++i) {
     const gp_Pnt& p = vertices[i];
     const gp_Pnt& q = vertices[(i + 1) % vertices.size()];
-    if ((p.Distance(a) <= tolerance::kLinear && q.Distance(b) <= tolerance::kLinear) ||
-        (p.Distance(b) <= tolerance::kLinear && q.Distance(a) <= tolerance::kLinear))
+    // Lane houses6b (D-5): in plan: an edge given with the ground's heights at its ends is the outline's edge all the same.
+    const auto same = [](const gp_Pnt& u, const gp_Pnt& v) { return std::hypot(u.X() - v.X(), u.Y() - v.Y()) <= tolerance::kLinear; };
+    if ((same(p, a) && same(q, b)) || (same(p, b) && same(q, a)))
       return std::array<gp_Pnt, 2>{p, q};
   }
   return std::nullopt;

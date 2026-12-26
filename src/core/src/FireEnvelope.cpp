@@ -377,7 +377,7 @@ std::string electricKitchensNote(const Document& document) {
   return "電気のこんろ等だけの室：" + list + "（火を使用する設備器具として数えない。令・告示の本文ではなく実務の扱いなので、申請先に確かめる）。";
 }
 
-PermitCheck interiorFireCheck(const Document& document) {
+static PermitCheck kitchenFireCheck(const Document& document) {
   const std::string item = "内装制限（火を使用する室）";
   const auto floors = storeys(document);
   const auto outline = projectOutline(document);
@@ -534,6 +534,31 @@ PermitCheck interiorFireCheck(const Document& document) {
              "https://www.mlit.go.jp/jutakukentiku/build/content/001733885.pdf ほか、2026-12-02 に読んだ）、"
              "令第128条の4・第128条の5（e-Gov、2026-12-02）。";
   return {item, worst, details, ids, worst != "参考値内"};
+}
+
+// Lane houses6b (D-4): 令第128条の4第1項第二号 (自動車車庫) has no size or storey in it, and 第128条の5第2項 asks the walls and the
+// ceiling of the garage and of the way out from it: a house with a garage in it was told 「対象外」 alone.
+PermitCheck interiorFireCheck(const Document& document) {
+  PermitCheck out = kitchenFireCheck(document);
+  const auto given = Modeler::interiorMaterialsOf(document);
+  const auto finishOf = [&](const std::string& finish) {
+    if (finish.empty()) return std::string("仕上げ未入力");
+    for (const auto& g : given)
+      if (g.name == finish && !g.fire.empty()) return finish + "（" + interiorFireClassName(g.fire) + "）";
+    return finish + "（防火の性能 未入力）";
+  };
+  std::string garages;
+  for (const RoomRow& r : roomSchedule(document).rows)
+    if (r.ratioPart == "garage" || r.name.find("車庫") == 0 || r.name.find("ガレージ") == 0 || r.name.find("インナーガレージ") == 0)
+      garages += "\n・" + r.level + " 「" + r.name + "」：壁 " + finishOf(r.wall) + "／天井 " + finishOf(r.ceiling);
+  if (garages.empty()) return out;
+  out.details += (out.details.empty() ? "" : "\n") + std::string("建物の中の車庫：") + garages +
+                 "\n自動車車庫の用途に供する特殊建築物は、階数・面積によらず内装の制限の対象です（令第128条の4第1項第二号）。その部分と、そこから地上へ通ずる主たる通路の"
+                 "壁・天井の室内に面する部分は、準不燃材料（不燃材料を含む）などの仕上げにします（令第128条の5第2項・第1項第二号）。"
+                 "住宅に付いた車庫をこれに当てるかの扱いは、申請先に確かめます（e-Gov、2026-12-26 に読んだ）。";
+  if (out.state == "対象外" || out.state == "参考値内") out.state = "要確認";
+  out.attention = true;
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

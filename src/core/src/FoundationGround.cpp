@@ -708,7 +708,8 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       if (inner < bottom - 1) words += "。内部の地中梁の底は GL から " + mm(*gl - inner) + "（外周の根入れには数えない）";
       rows.push_back({part, "根入れの深さ", words, depthRule, atLeast(depth >= minDepth - 1e-6)});
       rows.push_back({part, "凍結深度との比較", mm(depth), "第3項四号：凍結深度よりも深くする（又は凍上を防ぐ措置）",
-                      g.frostDepthMm ? atLeast(depth >= *g.frostDepthMm - 1e-6) : "未入力"});
+                      // Lane houses6b (C-2): 「凍結深度よりも深いものとする」: the same depth is not deeper.
+                      g.frostDepthMm ? atLeast(depth > *g.frostDepthMm + 1e-6) : "未入力"});
     } else {
       rows.push_back({part, "根入れの深さ", gl ? "基礎の形が読めません" : "GL が未入力", depthRule, "未入力"});
     }

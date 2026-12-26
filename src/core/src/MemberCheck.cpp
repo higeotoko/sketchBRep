@@ -377,6 +377,20 @@ Result<std::string> memberCheckText(const Document& document, const std::string&
   return all.empty() ? std::string("{}") : all.dump();
 }
 
+SnowSetting snowSetting(const Document& document) {
+  const json setting = settingOf(document);
+  const json given = setting.value("snow", json::object());
+  const Snow snow = snowOf(document, setting);
+  return {given.is_object() && !given.empty(), snow.region, given.is_object() ? numberIn(given, "depth_cm").value_or(0) : 0.0, snow.text};
+}
+
+std::string snowNotCounted(const Document& document) {
+  const SnowSetting snow = snowSetting(document);
+  if (snow.region != "heavy") return {};
+  return "積雪荷重は入っていません（" + snow.text + "）。多雪区域では、長期に 0.7S、短期に S を足した組合せでも見ます（令第82条第二号の表）。"
+         "ここの「内」は積雪の無い時だけの答えです。積雪を足した値は「部材の検定」（member_checks）で見ます";
+}
+
 std::string memberChecks(const Document& document, const MemberForceMap& computed) {
   const json setting = settingOf(document);
   const MemberForceMap own = forcesOf(setting);
