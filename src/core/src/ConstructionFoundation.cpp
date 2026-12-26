@@ -1097,11 +1097,17 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     const auto close=[&](double end){
       if (curL>=0 && curR>=0 && curL!=curR) {
         // the free parts of [start+100, end-100] between the columns
-        std::vector<std::pair<double,double>> cuts{{start+100,0.0}};  // (place, clearance: the column's half + 50)
-        for (const auto& [t,half] : stops) if (t>start && t<end) cuts.push_back({t,half+50});
-        cuts.push_back({end-100,0.0}); std::sort(cuts.begin(),cuts.end());
-        for (std::size_t k=0;k+1<cuts.size();++k) {
-          const double a=cuts[k].first+(k==0?0.0:cuts[k].second), b=cuts[k+1].first-(k+2==cuts.size()?0.0:cuts[k+1].second);
+        // Lane houses6a: taken as intervals. A post standing within 100 of the run's end (a 戸の柱 beside the corner's column)
+        // was sorted before that end and so not kept clear of: the passage was made under it, each time again.
+        std::vector<std::pair<double,double>> free;
+        double from=start+100;
+        for (const auto& [t,half] : stops) {  // (place, clearance: the column's half + 50)
+          if (t<=start-200 || t>=end+200) continue;
+          free.push_back({from,std::min(end-100,t-half-50)});
+          from=std::max(from,t+half+50);
+        }
+        free.push_back({from,end-100});
+        for (const auto& [a,b] : free) {
           if (b-a<width) continue;
           // Lane sheetfix1 (A-5, A-6): the place in this stretch: the middle (as found2), or beside a post or a bolt, the one
           // that has no bolt in it (0), fits the guide's posts (図3-35 注4)), is nearest the middle.

@@ -59,6 +59,7 @@ struct SymbolOptions {
   // does not pass through: a 腰高窓 or 高窓 over the cut, a 地窓 under it. The plan draws them in the hidden pen.
   bool beyondCut = false;
   double storeyBottom = 0.0, storeyTop = 0.0;
+  const std::set<std::string>* pastStorey = nullptr;  // lane houses6a: walls whose openings over storeyTop are this storey's too
 };
 // World edges (lines and arcs at height z) for every fitted opening the plane z passes through.
 std::vector<TopoDS_Edge> openingSymbols(const doc::Document& document, const SymbolOptions& options);

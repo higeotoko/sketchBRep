@@ -16,6 +16,7 @@
 //   it applies (its zones and its uses: not to a detached house, 第4項第1号). The 地盤面 by the ordinance is not
 //   worked out (how its "最も低い位置から 3 m の高さまでの平均" is averaged is not settled by the text): 要確認.
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -26,6 +27,7 @@
 
 namespace sbr::doc {
 class Document;
+struct SlopedCeiling;
 
 inline constexpr const char* kHomeFireAlarmItem = "住宅用防災機器";
 
@@ -69,11 +71,17 @@ PermitCheck homeFireAlarmCheck(const Document& document);
 struct RoomCeiling {
   std::vector<gp_Pnt> outline;
   double floorZ = 0, nextFloorZ = 0, ceilingZ = 0;
+  std::shared_ptr<const SlopedCeiling> sloped;  // lane houses6a: a 勾配天井 (ceilingZ is its mean)
+  double ceilingAt(double x, double y) const;   // its underside there (ceilingZ of a flat one)
 };
 std::vector<RoomCeiling> roomCeilings(const Document& document);
 std::optional<double> ceilingOver(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at);
 // Lane houses5: whether it hangs in a room whose storey ends under a plan cut at cutZ: that storey's plan draws it, not this one.
 bool deviceOfStoreyBelow(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at, double cutZ);
+// Lane houses6a: the height that tells a device's storey: its own, but just under the next floor level for one that hangs
+// under a room's 勾配天井 higher than that level (a detector over a one-storey kitchen was on the upper floor's plan, over
+// the roof, and on none of the kitchen's).
+double deviceStoreyZ(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at);
 
 // A4-4: the words on the region's 法52条5項 ordinance for the basement's row and dialog; attention when it applies.
 struct BasementOrdinance {

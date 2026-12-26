@@ -165,6 +165,10 @@ struct StoreyFloor {
 StoreyFloor storeyFloorOf(const doc::Document& document, double floorZ, double cutZ);
 enum class LowerStoreyPart { AsBefore, SeenFromAbove, LeftOut };
 LowerStoreyPart lowerStoreyPart(const doc::Document& document, const doc::Object& o, const StoreyFloor& floor);
+// Lane houses6a: the walls standing on the storey [bottom, top) that reach up past its top where the next storey has no floor
+// (LeftOut of its plan, or no storey over it): an opening of theirs over `top` (a 高窓 in the gable of a 下屋) is on this
+// storey's plan, being on no other. bottom, top: storeyOfCut().
+std::set<std::string> wallsPastStorey(const doc::Document& document, double bottom, double top);
 // Lane tablefix (docs/lanes/tablefix.md 1): the walls of the storeys below that a plan cut at spec's height meets though they
 // are not of its storey (LeftOut above: fitted up to a 下屋's roof past this storey's floor): the plans drawn from the walls'
 // lines (the bracing plan, the column joints' plan, the insulation ranges) leave them out as the floor plan does. The

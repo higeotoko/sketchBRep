@@ -14,14 +14,15 @@ from PIL import Image, ImageDraw, ImageFont
 COLORS = {"CUT": (0, 0, 0), "HIDDEN": (120, 120, 220), "HEIGHT_LIMIT": (0, 90, 230), "DIMENSION": (0, 120, 0),
           "BOUNDARY": (200, 0, 0), "GRID": (190, 110, 0), "TEXT": (0, 0, 0)}
 FONTS = {}
-# Windows、なければ Linux（fonts-noto-cjk）
-FACES = ["C:/Windows/Fonts/msgothic.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"]
+
+FACES = ("C:/Windows/Fonts/msgothic.ttc", "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc")
+FACE = next((f for f in FACES if Path(f).is_file()), FACES[0])
 
 
 def font(px):
     px = max(6, int(px))
     if px not in FONTS:
-        FONTS[px] = ImageFont.truetype(next((f for f in FACES if Path(f).exists()), FACES[0]), px)
+        FONTS[px] = ImageFont.truetype(FACE, px)
     return FONTS[px]
 
 

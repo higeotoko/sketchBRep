@@ -1,4 +1,5 @@
 // The 換気・空調図 of the construction set (AirPlan.h).
+#include "sbr/doc/RegionalRules.h"
 #include "sbr/doc/AirPlan.h"
 
 #include <algorithm>
@@ -401,6 +402,7 @@ std::vector<AirDevice> airDevices(const Document& document) {
   for (VentOutlet& v : ventOutlets(document)) outlets[v.id] = std::move(v);
   std::map<ObjectId, LightDevice> lights;
   for (LightDevice& l : lightDevicesIn(document)) lights[l.id] = std::move(l);
+  const auto ceilings = roomCeilings(document);
   for (const Modeler::DeviceInfo& info : Modeler::devicesIn(document)) {
     AirDevice d;
     d.id = info.id;
@@ -423,7 +425,7 @@ std::vector<AirDevice> airDevices(const Document& document) {
       const auto v = outlets.find(d.id);
       if (v == outlets.end() && d.kind != "undercut") continue;
       d.way = info.airflow;
-      d.storey = std::max(0, model.storeyAt(d.position.Z()));
+      d.storey = std::max(0, model.storeyAt(deviceStoreyZ(ceilings, d.position)));
       d.flowM3h = info.flowM3h ? info.flowM3h : flowIn(d.note);
       if (v != outlets.end()) {
         d.guard = v->second.guard, d.product = v->second.product;

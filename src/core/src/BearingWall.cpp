@@ -65,7 +65,8 @@ std::string mm(double v) { return std::to_string(std::llround(v)); }
 
 // The generated timber frame: its group, manifest, grid (sorted by offset, as the recipe indexes it) and levels.
 struct Frame {
-  const Object* root = nullptr;
+  // Lane houses6: its id, not the object: the frame made again on this very model puts another object there (it was read after that).
+  doc::ObjectId id;
   json manifest, inputs;
   doc::GridSpec grid;
   gp_Trsf world, local;
@@ -120,19 +121,21 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
   const Document& d = m.document();
   const auto roots = frameRoots(d);
   Frame f;
+  const Object* root = nullptr;
   if (!wanted.empty()) {
     for (const auto* r : roots)
-      if (r->id == wanted) f.root = r;
-    if (!f.root) refuse("FRAME", "frame「" + wanted + "」は木造架構ではありません", "list_objects で架構のグループの id を選びます");
+      if (r->id == wanted) root = r;
+    if (!root) refuse("FRAME", "frame「" + wanted + "」は木造架構ではありません", "list_objects で架構のグループの id を選びます");
   } else if (roots.size() == 1) {
-    f.root = roots.front();
+    root = roots.front();
   } else if (roots.empty()) {
     refuse("FRAME", "木造架構がありません（耐力壁は架構の筋かい・柱と一緒に入れます）",
            "壁を選んで属性パネルの「壁から架構を作る」か、木造 › 木造架構を作成・作り直し... で架構を作ってから入れます（AI は generate_frame）");
   } else {
     refuse("FRAME", "木造架構が " + std::to_string(roots.size()) + " つあります", "frame に架構のグループの id を渡します");
   }
-  f.manifest = json::parse(std::get<doc::GroupNode>(f.root->recipe.base).constructionFrame);
+  f.id = root->id;
+  f.manifest = json::parse(std::get<doc::GroupNode>(root->recipe.base).constructionFrame);
   f.inputs = f.manifest.value("inputs", json::object());
   const std::string gridId = f.manifest.value("grid", std::string());
   const auto* spec = m.gridSpec(gridId);
@@ -756,7 +759,7 @@ Plan plan(const doc::Modeler& m, const json& a) {
   if (!p.kind.pattern.empty() || !p.kind.unframedBrace.empty()) entry["bay_mm"] = hi - lo;
   if (p.panel.is_object()) entry["panel"] = p.panel;
   if (p.panel2.is_object()) entry["panel2"] = p.panel2;
-  entry["bearing_wall"] = {{"frame", f.root->id}, {"storey", iv.storey}, {"from", a0}, {"to", b0},
+  entry["bearing_wall"] = {{"frame", f.id}, {"storey", iv.storey}, {"from", a0}, {"to", b0},
                            {"columns_added", p.columnsAdded}};
   if (!p.kind.unframedBrace.empty()) entry["bearing_wall"]["unframed_brace"] = true;
   if (!p.kind.pattern.empty()) {
@@ -968,7 +971,7 @@ Trial trial(const doc::Modeler& m, const json& a) {
   const Interval& iv = p.where.iv;
   doc::Modeler scratch;
   scratch.copyFrom(m);
-  t.frameResult = p.frameInputs.empty() ? json::object() : makeFrame(scratch, f.root->id, p.frameInputs, a, t.foundations);
+  t.frameResult = p.frameInputs.empty() ? json::object() : makeFrame(scratch, f.id, p.frameInputs, a, t.foundations);
   if (!a.contains("height_mm"))
     if (const auto h = measuredHeight(scratch.document(), p.id)) p.wallEntry["height_mm"] = *h;
   p.wallInputs["walls"].push_back(p.wallEntry);
@@ -996,7 +999,7 @@ Trial trial(const doc::Modeler& m, const json& a) {
     doc::Modeler again;
     again.copyFrom(m);
     json ignored = json::array();
-    makeFrame(again, f.root->id, json::object(), a, ignored);
+    makeFrame(again, f.id, json::object(), a, ignored);
     const auto base = failsOf(again.document());
     json kept = json::array();
     for (const auto& [key, row] : now)
@@ -1006,7 +1009,7 @@ Trial trial(const doc::Modeler& m, const json& a) {
   // A model with no foundation made from the frame yet: the 土台 under the wall waits for the foundation like every other
   // 土台 (generate_foundation from the frame); told, not refused.
   json waiting = json::array();
-  if (json::parse(foundationsOnFrame(m.document(), f.root->id)).empty()) {
+  if (json::parse(foundationsOnFrame(m.document(), f.id)).empty()) {
     json kept = json::array();
     for (const auto& row : fresh) (row.value("rule", std::string()) == "SUPPORT" ? waiting : kept).push_back(row);
     fresh = kept;
@@ -1042,7 +1045,7 @@ json describe(const Trial& t) {
                         {"section", p.kind.braceSection}});
   }
   json out = {{"id", p.id},
-              {"frame", f.root->id},
+              {"frame", f.id},
               {"storey", iv.storey},
               {"floor", p.floor},
               {"from", f.name(iv.from.first, iv.from.second)},
@@ -1151,7 +1154,7 @@ nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& a) {
   m.history().beginGroup("耐力壁を入れる");
   try {
     json foundations = json::array();
-    if (!t.p.frameInputs.empty()) makeFrame(m, t.p.where.frame.root->id, t.p.frameInputs, a, foundations);
+    if (!t.p.frameInputs.empty()) makeFrame(m, t.p.where.frame.id, t.p.frameInputs, a, foundations);
     if (const auto done = m.setWallCalculation(t.p.wallInputs.dump()); !done) throw std::runtime_error(done.message());
     if (a.value("complete_when_enough", false)) out["walls_complete"] = completeWhenEnough(m, {t.p.floor});  // lane trialguide1
     m.history().endGroup();
@@ -1208,7 +1211,7 @@ nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& a) {
   m.history().beginGroup("耐力壁を外す");
   try {
     json foundations = json::array();
-    if (!inputs.empty()) makeFrame(m, f.root->id, inputs, a, foundations);
+    if (!inputs.empty()) makeFrame(m, f.id, inputs, a, foundations);
     out["foundations_remade"] = foundations;
     if (const auto done = m.setWallCalculation(in.dump()); !done) throw std::runtime_error(done.message());
     m.history().endGroup();
@@ -1462,7 +1465,7 @@ nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& a) {
     doc::Modeler scratch;
     scratch.copyFrom(m);
     json foundations = json::array();
-    makeFrame(scratch, f.root->id, inputs, a, foundations);
+    makeFrame(scratch, f.id, inputs, a, foundations);
     std::vector<Refusal> refusals;
     if (!columnAt(scratch.document(), p, f.base(storey), f.top(storey)))
       refusals.push_back({"G-4", "交点 " + f.name(ij->first, ij->second) + " に柱が立ちませんでした（" + std::to_string(storey) + " 階）",
@@ -1473,7 +1476,7 @@ nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& a) {
       doc::Modeler again;
       again.copyFrom(m);
       json ignored = json::array();
-      makeFrame(again, f.root->id, json::object(), a, ignored);
+      makeFrame(again, f.id, json::object(), a, ignored);
       const auto base = failsOf(again.document());
       json kept = json::array();
       for (const auto& [key, row] : now)
@@ -1483,7 +1486,7 @@ nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& a) {
     for (const auto& row : fresh)
       refusals.push_back({row.value("rule", std::string()), "立てると新しく満たさない所が出ます：" + row.value("message", std::string()),
                           row.value("fix", std::string()).empty() ? "ほかの交点を選びます" : row.value("fix", std::string())});
-    json out = {{"frame", f.root->id},
+    json out = {{"frame", f.id},
                 {"at", f.name(ij->first, ij->second)},
                 {"point", {p.X(), p.Y()}},
                 {"storey", storey},
@@ -1504,7 +1507,7 @@ nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& a) {
     m.history().beginGroup("架構に柱を立てる");
     try {
       json made = json::array();
-      makeFrame(m, f.root->id, inputs, a, made);
+      makeFrame(m, f.id, inputs, a, made);
       m.history().endGroup();
     } catch (...) {
       m.history().abortTo(openBefore);
@@ -1583,7 +1586,7 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
     const auto run = [&](doc::Modeler& target, json& foundations) {
       if (!merged.empty()) {
         say("架構を作り直しています（1 回）");
-        makeFrame(target, f.root->id, merged, a, foundations);
+        makeFrame(target, f.id, merged, a, foundations);
       }
       // the height measured on the frame made again, unless given (as add_bearing_wall)
       for (auto& w : wallInputs["walls"])
@@ -1600,6 +1603,9 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
     json foundations = json::array();
     const int outer = target.history().groupDepth();
     const bool nested = outer > 0;
+    // Lane houses6: the model as it was, to tell what the frame made again alone brings: applied, `m` itself is changed below.
+    doc::Modeler untouched;
+    if (!preview && !merged.empty()) untouched.copyFrom(m);
     if (!preview) {
       if (!a.contains("expected_revision") && !nested)
         throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
@@ -1628,9 +1634,9 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
       if (!fresh.empty() && !merged.empty()) {
         say("架構だけ作り直した時の結果と比べています");
         doc::Modeler again;
-        again.copyFrom(m);
+        again.copyFrom(preview ? m : untouched);
         json ignored = json::array();
-        makeFrame(again, f.root->id, json::object(), a, ignored);
+        makeFrame(again, f.id, json::object(), a, ignored);
         const auto base = failsOf(again.document());
         json kept = json::array();
         for (const auto& [key, row] : now)

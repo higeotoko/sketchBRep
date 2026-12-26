@@ -1,5 +1,6 @@
 // Lane ceiling1: the reflected ceiling plan (天井伏図). See CeilingPlan.h and docs/lanes/ceiling1.md.
 #include "WorkMarks.h"
+#include "sbr/doc/RegionalRules.h"
 #include "sbr/doc/CeilingPlan.h"
 
 #include <iterator>
@@ -487,10 +488,12 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
   std::vector<CeilingFitting> out;
   // Lane light1's: the way each faces off its wall. The switches and the outlets are the 電灯・コンセント図's, however high.
   std::map<ObjectId, std::optional<gp_Dir>> fronts;
+  const auto tops = roomCeilings(document);
   for (const LightDevice& l : lightDevicesIn(document)) fronts[l.id] = l.front;
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
     if (const LightDeviceKind* light = lightDeviceKind(d.kind); light && (light->group == "switch" || light->group == "outlet")) continue;
-    if (d.position.Z() < storey.floor - 1.0 || d.position.Z() >= storey.next || !document.isVisible(d.id)) continue;
+    const double z = deviceStoreyZ(tops, d.position);  // lane houses6a: under a 勾配天井 higher than the next floor
+    if (z < storey.floor - 1.0 || z >= storey.next || !document.isVisible(d.id)) continue;
     const Room* room = nullptr;
     for (const Room& r : rooms)
       if (r.outline.size() >= 3 && inside(r.outline, d.position.X(), d.position.Y())) {

@@ -203,7 +203,15 @@ bool sheetNotchFits(const Member& p, const Member& q, const std::vector<gp_Pnt>&
   const auto points = shapePoints(p.shape);
   const auto [w0, w1] = extent(points, n);
   const auto [t0, t1] = extent(points, u);
-  return t1 - t0 <= (w1 - w0) / 10;
+  if (t1 - t0 <= (w1 - w0) / 10) return true;
+  // Lane houses6a: a member coming in askew (a 火打 at 45 degrees, a 谷木): it passes through when it is 30 degrees or more
+  // off the sheet's plane (upright: its face is along its longest plan distance).
+  gp_Vec face;
+  for (const auto& a : points)
+    if (const gp_Vec v(a.X() - points.front().X(), a.Y() - points.front().Y(), 0); v.Magnitude() > face.Magnitude()) face = v;
+  if (face.Magnitude() < 1 || std::abs(gp_Vec(p.a, p.b).Normalized().Z()) < .999) return false;
+  face.Normalize();
+  return std::abs(face.X() * u.Y() - face.Y() * u.X()) >= .5;
 }
 // coplanar_crossing: two members whose axes lie in one plane (two braces of one wall: たすき掛け).
 bool coplanar(const Member& p, const Member& q) {
@@ -1200,8 +1208,15 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
           json points = json::array();
           for (const auto* b : beams) {
             bool held = false;
+            // Lane houses6a: a 登り梁 stopped at the 桁's inner face and at a 隅木・谷木 rests on nothing a 転び止め could stand
+            // on: the 転び止め over the 桁 hold its 軒の腕木, fastened to its side.
+            const auto armKey = b->object->attributes.find("eave_arm");
+            const Member* arm = nullptr;
+            if (armKey != b->object->attributes.end())
+              for (const auto& o : members)
+                if (o.role == "eave_arm" && o.object->attributes.count("frame_key") && o.object->attributes.at("frame_key") == armKey->second) arm = &o;
             for (const auto& o : members)
-              if (o.role == "blocking" && touching(*b, o)) {
+              if (o.role == "blocking" && (touching(*b, o) || (arm && touching(*arm, o)))) {
                 held = true;
                 if (std::find(blocks.begin(), blocks.end(), o.object->id) == blocks.end()) blocks.push_back(o.object->id);
               }
@@ -1213,7 +1228,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
           const bool off = inputs.is_object() && inputs.contains("blocking") && inputs.at("blocking") == false;
           emit("NOB-04", without.empty() ? blocks : without, without.empty() ? "pass" : "fail",
                without.empty() ? "blocking_found" : "blocking_missing",
-               without.empty() ? "登り梁のどれにも転び止め（振れ止め）が取り付いています（令46条3項）"
+               without.empty() ? "登り梁のどれにも、または横に留めた軒の腕木に、転び止め（振れ止め）が取り付いています（令46条3項。腕木の留め付けは評価していません）"
                                : "転び止め（振れ止め）が取り付いていない登り梁が " + std::to_string(without.size()) + " 本あります" +
                                      (off ? "（転び止めを作らない選び：noboribari.blocking false）" : "") +
                                      "。令46条3項は小屋組に振れ止めを求めます（構造計算で確かめた時を除く）",

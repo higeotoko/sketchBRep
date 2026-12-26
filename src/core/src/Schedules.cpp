@@ -28,6 +28,7 @@
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
 #include "sbr/doc/Zoning.h"  // lane sitedraw
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
+#include "sbr/doc/LoweredFloor.h"  // docs/lanes/refbuild3.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
@@ -731,6 +732,11 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
       const auto& levels = document.settings().levels;
       const auto next = std::upper_bound(levels.begin(), levels.end(), floor + tolerance::kLinear,
           [](double z, const FloorLevel& level) { return z < level.elevation; });
+      double under = next != levels.end() ? next->elevation : 1e300;
+      // Lane houses6a: under a 勾配天井 the room goes up to it: a 高窓 of the gable wall over the 桁 (over the next level) lights it.
+      if (const Object* marker = document.find(room.id))
+        if (const RoomFinish finish = roomFinishOf(*marker); finish.slopedCeiling)
+          if (const auto sloped = slopedCeiling(document, room, finish)) under = std::max(under, sloped->floorZ + sloped->highest);
       for (const auto& wall : room.walls) {
         const auto openings = byWall.find(wall);
         if (openings == byWall.end()) continue;
@@ -739,7 +745,7 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
         for (std::size_t i : openings->second) {
           const auto& opening = out.openings[i];
           if (opening.storeyZ() < floor - tolerance::kLinear ||
-              (next != levels.end() && opening.bottom + opening.height * scale > next->elevation + tolerance::kLinear) ||
+              opening.bottom + opening.height * scale > under + tolerance::kLinear ||
               !facesRoomSegment(room, opening, scale)) continue;
           // docs/lanes/permit-gaps.md: a door in an inner wall gives no daylight or air from outside (法 28 条).
           (opening.inner ? row.innerIndices : row.openingIndices).push_back(i);
@@ -7894,6 +7900,7 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
         if (row.basement) basementsKept.push_back(level.name);
       }
     }
+    const std::vector<LoweredFloorShape> lowered = loweredFloorsIn(document);
     std::vector<TopoDS_Shape> floorParts;
     // Lane doma (docs/lanes/doma.md): an earth floor (玄関の土間) is a floor of its storey: its floor area counts (the
     // floor made by the slab tool is opened there, the 土間コンクリート is the floor).
@@ -7912,7 +7919,13 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
         if (box.IsVoid()) continue;
         const std::optional<double> step = here ? std::nullopt : stepOf(o, box, level);
         if (!here && !step) continue;
-        const auto s = sliceOf(world, (box.CornerMin().Z() + box.CornerMax().Z()) / 2);
+        auto s = sliceOf(world, (box.CornerMin().Z() + box.CornerMax().Z()) / 2);
+        // Lane houses6: a floor let down is laid inside the stems, but it is the room's floor up to the walls' centre lines
+        // (令2条1項3号), as an earth floor above: the strip under the walls was left out of the floor area.
+        if (const std::string of = attribute(o, "lowered_floor_room"); step && !of.empty())
+          for (const LoweredFloorShape& low : lowered)
+            if (low.room == of && std::abs(low.top() - box.CornerMax().Z()) < 1.0)
+              if (const auto whole = slice(low.outline)) s = whole;
         if (!s) continue;
         floorParts.push_back(*s);
         if (step && enclosedSlice)  // told, when some of it is within the walls
@@ -8611,6 +8624,39 @@ std::map<std::string, std::array<double, 4>> legalFloorExtents(const Document& d
     }
     return out;
   });
+}
+
+double legalFloorWithin(const Document& document, const std::string& level, const std::array<double, 4>& rect) {  // lane houses6a
+  using Floors = std::map<std::string, TopoDS_Shape>;
+  const Floors& floors = document.kept<Floors>("legal_floor_shapes", [&] {
+    AreaGeometry geometry;
+    measureAreas(document, &geometry);
+    Floors out;
+    for (const auto& [name, floor] : geometry.floors) out[name] = floor.counted.IsNull() ? floor.enclosed : floor.counted;
+    return out;
+  });
+  const auto it = floors.find(level);
+  if (it == floors.end() || it->second.IsNull() || rect[1] - rect[0] < 1.0 || rect[3] - rect[2] < 1.0) return -1.0;
+  Bnd_Box box;
+  BRepBndLib::Add(it->second, box);
+  if (box.IsVoid()) return -1.0;
+  double x0, y0, z0, x1, y1, z1;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  try {
+    const TopoDS_Shape part = BRepPrimAPI_MakeBox(gp_Pnt(rect[0], rect[2], z0 - 100.0), gp_Pnt(rect[1], rect[3], z1 + 100.0)).Shape();
+    TopTools_ListOfShape arguments, tools;
+    arguments.Append(it->second);
+    tools.Append(part);
+    BRepAlgoAPI_Common common;
+    common.SetArguments(arguments);
+    common.SetTools(tools);
+    common.SetNonDestructive(true);
+    common.Build();
+    if (!common.IsDone() || common.HasErrors()) return -1.0;
+    return geom::volume(common.Shape());  // the storeys' floors are plates 1 mm thick: mm3 = mm2
+  } catch (const Standard_Failure&) {
+    return -1.0;
+  }
 }
 }  // namespace detail
 

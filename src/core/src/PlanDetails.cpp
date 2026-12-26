@@ -260,8 +260,9 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   }
   const OpeningSchedule schedule = openingSchedule(document);
   std::vector<Hole> holes;
+  const auto past = draw::detail::wallsPastStorey(document, storeyBottom, storeyTop);  // lane houses6a
   for (const OpeningRow& r : schedule.rows) {
-    if (r.storeyZ() < storeyBottom - 1.0 || r.bottom >= storeyTop - 1.0) continue;
+    if (r.storeyZ() < storeyBottom - 1.0 || (r.bottom >= storeyTop - 1.0 && !past.count(r.host))) continue;
     for (std::size_t k = 0; k < walls.size(); ++k) {
       if (walls[k].object->id != r.host) continue;
       const double c = walls[k].along(uv(gp_Pnt(r.center.X(), r.center.Y(), cutZ)));

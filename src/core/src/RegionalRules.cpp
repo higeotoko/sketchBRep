@@ -1,6 +1,8 @@
 // docs/lanes/rules-fire.md (A2-4・A4-4). See RegionalRules.h.
 #include "sbr/doc/RegionalRules.h"
 
+#include "sbr/doc/SlopedCeiling.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -123,21 +125,35 @@ std::vector<RoomCeiling> roomCeilings(const Document& document) {
     c.floorZ = storeys[s].elevation;
     c.nextFloorZ = s + 1 < static_cast<int>(storeys.size()) ? storeys[s + 1].elevation : std::numeric_limits<double>::max();
     c.ceilingZ = c.floorZ + row->second.floorOffset.value_or(0.0) + row->second.ceilingHeight;
+    if (auto sloped = slopedCeilingOfRoom(document, r.id)) c.sloped = std::make_shared<const SlopedCeiling>(std::move(*sloped));
     out.push_back(std::move(c));
   }
   return out;
 }
 
+double RoomCeiling::ceilingAt(double x, double y) const {
+  if (sloped)
+    if (const auto z = slopedCeilingZ(*sloped, x, y)) return *z;
+  return ceilingZ;
+}
+
+double deviceStoreyZ(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at) {
+  for (const RoomCeiling& c : ceilings)
+    if (c.sloped && at.Z() >= c.nextFloorZ - 10.0 && at.Z() <= c.ceilingAt(at.X(), at.Y()) + 100.0 && inside(c.outline, at.X(), at.Y()))
+      return c.nextFloorZ - 10.0;
+  return at.Z();
+}
+
 std::optional<double> ceilingOver(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at) {
   for (const RoomCeiling& c : ceilings)
-    if (c.floorZ <= at.Z() + 1.0 && at.Z() + 1.0 < c.nextFloorZ && inside(c.outline, at.X(), at.Y())) return c.ceilingZ;
+    if (c.floorZ <= at.Z() + 1.0 && at.Z() + 1.0 < c.nextFloorZ && inside(c.outline, at.X(), at.Y())) return c.ceilingAt(at.X(), at.Y());
   return std::nullopt;
 }
 
 bool deviceOfStoreyBelow(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at, double cutZ) {
   return std::any_of(ceilings.begin(), ceilings.end(), [&](const RoomCeiling& c) {
-    return c.nextFloorZ <= cutZ + 1.0 && c.floorZ <= at.Z() + 1.0 && at.Z() <= c.ceilingZ + 1.0 && at.Z() < c.nextFloorZ - 1.0 &&
-           inside(c.outline, at.X(), at.Y());
+    return c.nextFloorZ <= cutZ + 1.0 && c.floorZ <= at.Z() + 1.0 && at.Z() < c.nextFloorZ - 1.0 && inside(c.outline, at.X(), at.Y()) &&
+           at.Z() <= c.ceilingAt(at.X(), at.Y()) + 1.0;
   });
 }
 
@@ -181,9 +197,10 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
   };
   std::vector<Alarm> alarms;
   std::vector<Modeler::DeviceInfo> outlets;
+  const auto ceilings = roomCeilings(document);
   for (const auto& d : Modeler::devicesIn(document)) {
     if (d.kind == "smoke_detector" || d.kind == "heat_detector") {
-      alarms.push_back({d, storeyAt(storeys, d.position.Z())});
+      alarms.push_back({d, storeyAt(storeys, deviceStoreyZ(ceilings, d.position))});
       (d.kind == "smoke_detector" ? out.smoke : out.heat) += 1;
     } else if (d.kind == "supply_vent") {
       outlets.push_back(d);

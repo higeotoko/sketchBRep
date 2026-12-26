@@ -5220,6 +5220,36 @@ struct Plan {
       }
       std::sort(us.begin(), us.end());
       us.erase(std::unique(us.begin(), us.end(), [](double p, double q) { return q - p < 1; }), us.end());
+      // Lane houses6a: a 登り梁 on the upper storey's wall line would run up inside its columns and studs: it goes beside
+      // the wall, on the 下屋's side, clear of the columns' face and a sheet nailed on it (15 mm).
+      if (zone.lower) {
+        const auto underUpper = [&](double px, double py) {
+          for (int i = upper.x0; i < upper.x1; ++i)
+            for (int j = upper.y0; j < upper.y1; ++j)
+              if (upper.cell(i, j) && px > x(i) && px < x(i + 1) && py > y(j) && py < y(j + 1)) return true;
+          return false;
+        };
+        const double off = section("column").width / 2 + 15 + beam.width / 2;
+        std::vector<double> moved;
+        for (double& u : us)
+          for (const auto& [t0, t1] : plane.clip(-gy * u, gx * u, gx, gy)) {
+            if (!alongUpperWall(gp_Pnt(-gy * u + gx * t0, gx * u + gy * t0, 0), gp_Pnt(-gy * u + gx * t1, gx * u + gy * t1, 0))) continue;
+            const auto free = [&](double v) {
+              if (v < lo || v > hi) return false;
+              for (int q = 1; q < 20; ++q) {
+                const double t = t0 + (t1 - t0) * q / 20;
+                if (underUpper(-gy * v + gx * t, gx * v + gy * t)) return false;
+              }
+              return true;
+            };
+            const double to = free(u + off) ? u + off : free(u - off) ? u - off : u;
+            if (to != u) moved.push_back(u = to);
+            break;
+          }
+        for (const double v : moved)  // one it now stands against is not needed beside it
+          us.erase(std::remove_if(us.begin(), us.end(), [&](double u) { return u != v && std::abs(u - v) < beam.width; }), us.end());
+        std::sort(us.begin(), us.end());
+      }
       const double plumb = beam.depth * std::sqrt(1 + s * s);
       // The roof's height (at its outline) for the 登り梁 to sit on the 桁: its underside at the 桁's inner face on the
       // 桁's top (乗せ掛け), that less the notch (渡り腮), its top at the inner face with the 桁's (大入れ).
@@ -6060,6 +6090,17 @@ struct Plan {
         if (axis.offset <= g.lo + 1e-6 && axis.offset >= lo - 1e-6) a = std::max(a, axis.offset);
         if (axis.offset >= g.hi - 1e-6 && axis.offset <= hi + 1e-6) b = std::min(b, axis.offset);
       }
+      // Lane houses6a: at an inside corner of the upper storey it stops at the face of the wall across it (it ran on into that
+      // wall's middle, through the foot of a 筋かい there).
+      const auto across = [&](double along) {
+        const double px = s.alongX ? along : x(s.line) + g.sign * 10, py = s.alongX ? y(s.line) + g.sign * 10 : along;
+        for (int i = upper.x0; i < upper.x1; ++i)
+          for (int j = upper.y0; j < upper.y1; ++j)
+            if (upper.cell(i, j) && px > x(i) && px < x(i + 1) && py > y(j) && py < y(j + 1)) return true;
+        return false;
+      };
+      if (std::abs(a - lo) < 1 && across(lo - 10)) a += wallHalf;
+      if (std::abs(b - hi) < 1 && across(hi + 10)) b -= wallHalf;
       if (b - a < 100) {
         groupKeys.emplace_back();
         continue;
@@ -6206,6 +6247,29 @@ struct Plan {
           }
           if (*head - z < 100) continue;
           const gp_Pnt p = at2(spots[n].first);
+          // Lane houses6a: a window in the triangle (傾いた窓・高窓): nothing stands inside it. The part over its まぐさ stands
+          // on the まぐさ, the part under its 窓台 is a short 間柱 up to it.
+          double foot = z;
+          std::optional<double> sillUnder;
+          {
+            const double w2 = section(spots[n].second ? "roof_post" : "stud").width / 2;
+            for (const auto& o : openings) {
+              if (std::abs(s.alongX ? o.along.X() : o.along.Y()) < 0.99 || std::abs((s.alongX ? o.center.Y() : o.center.X()) - w) > 1) continue;
+              if (std::abs(spots[n].first - (s.alongX ? o.center.X() : o.center.Y())) >= o.width / 2 + w2) continue;
+              const double over = std::max(o.topAt(at2(spots[n].first - w2)), o.topAt(at2(spots[n].first + w2))) + o.plumb(section("lintel").depth);
+              const double under = o.bottom - (isDoor(o) ? 0 : section("window_sill").depth);
+              if (over <= z + 1 || under >= *head - 1) continue;
+              foot = std::max(foot, over);
+              if (under - z > 1) sillUnder = std::min(sillUnder.value_or(1e300), under);
+            }
+          }
+          const std::string wallName = s.alongX ? grid.y[s.line].name : grid.x[s.line].name;
+          if (sillUnder && *sillUnder - z >= 30) {
+            member("stud", zone.prefix + "/gable/" + std::to_string(k) + "/" + std::to_string(index) + "/under", gp_Pnt(p.X(), p.Y(), z),
+                   gp_Pnt(p.X(), p.Y(), *sillUnder), zone.ref, zone.ref, "小屋組", 0, std::nullopt, s.alongX ? 0.0 : M_PI / 2);
+            pieces.back().attributes["gable_wall"] = wallName;
+          }
+          if (foot > z && *head - foot < 100) continue;
           const bool taken = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& c) {
             return c.hardware.empty() &&
                    (c.role == "column" || c.role == "through_column" || c.role == "roof_post" || c.role == "stud") &&
@@ -6215,13 +6279,13 @@ struct Plan {
           if (taken) continue;
           const std::string key = zone.prefix + "/gable/" + std::to_string(k) + "/" + std::to_string(index);
           if (spots[n].second) {
-            member("roof_post", key, gp_Pnt(p.X(), p.Y(), z), gp_Pnt(p.X(), p.Y(), *head), zone.ref, zone.ref, "小屋組", 0);
+            member("roof_post", key, gp_Pnt(p.X(), p.Y(), foot), gp_Pnt(p.X(), p.Y(), *head), zone.ref, zone.ref, "小屋組", 0);
           } else {
             // a stud's top cut level: under the lower of its two edges' heights
-            member("stud", key, gp_Pnt(p.X(), p.Y(), z), gp_Pnt(p.X(), p.Y(), *head - section("stud").width / 2 * pitch), zone.ref,
+            member("stud", key, gp_Pnt(p.X(), p.Y(), foot), gp_Pnt(p.X(), p.Y(), *head - section("stud").width / 2 * pitch), zone.ref,
                    zone.ref, "小屋組", 0, std::nullopt, s.alongX ? 0.0 : M_PI / 2);
           }
-          pieces.back().attributes["gable_wall"] = s.alongX ? grid.y[s.line].name : grid.x[s.line].name;
+          pieces.back().attributes["gable_wall"] = wallName;
         }
       }
     }
@@ -7484,6 +7548,7 @@ struct Plan {
     hardware("column_connection", key + "/head", b, topRef, stage);
     return std::make_pair(t, key);
   }
+  json openingsCrossed = json::array();  // lane houses6a: the windows a 桁・胴差 runs through
   void openingFraming() {
     const auto lintelSec = section("lintel");
     const double lintelDepth = lintelSec.depth, sillDepth = section("window_sill").depth, jackW = section("stud").width,
@@ -7518,7 +7583,28 @@ struct Plan {
       const auto onLine = [&](const gp_Pnt& p) { return std::abs((alongX ? p.Y() : p.X()) - c) < 1; };
       const auto plan = [&](double t, double z) { return alongX ? gp_Pnt(t, c, z) : gp_Pnt(c, t, z); };
       const std::string what = hostLabel(o.host) + " 開口" + std::to_string(o.index);
-      const double base = o.storey == 1 ? height("sill_top") : supportTop("second_fl");
+      double base = o.storey == 1 ? height("sill_top") : supportTop("second_fl");
+      // Lane houses6a: a window over the 桁 of its wall (a gable's triangle) is framed from the 桁 up, not through it; one the
+      // 桁 runs through (the wall's 桁・胴差 between its 窓台 and its まぐさ) is told: the 桁 is not cut for it.
+      {
+        const double glassTop = std::max(o.topAt(plan(lo, 0)), o.topAt(plan(hi, 0)));
+        std::set<std::string> through;
+        for (const auto& p : pieces) {
+          if (!p.hardware.empty() || (p.role != "eave_beam" && p.role != "rim_beam" && p.role != "floor_beam" && p.role != "roof_beam")) continue;
+          if (std::abs(p.from.Z() - p.to.Z()) > 1e-6 || !onLine(p.from) || !onLine(p.to)) continue;
+          if (std::max(station(p.from), station(p.to)) < lo + 1 || std::min(station(p.from), station(p.to)) > hi - 1) continue;
+          const double z1 = p.from.Z() + (p.anchorUp == 1 ? 0 : p.section.depth / 2), z0 = z1 - p.section.depth;
+          if (z1 <= o.bottom + 1) base = std::max(base, z1);
+          else if (z0 < glassTop - 1) through.insert(std::string(p.role == "eave_beam" ? "桁" : p.role == "rim_beam" ? "胴差" : p.role == "floor_beam" ? "床梁" : "小屋梁") + "（天端 " + mm(z1) + "・下端 " + mm(z0) + "）");
+        }
+        if (!through.empty()) {
+          std::string names;
+          for (const auto& t : through) names += (names.empty() ? "" : "、") + t;
+          warnings.push_back("要確認：" + what + "（" + std::to_string(o.storey) + "階）の中を、" + names +
+                             "が横切ります。横架材は窓のために切っていません。窓を横架材の下と上に分けるか、高さを変えます。横架材を切る時は、両脇の柱を屋根まで通すなどを設計で決めます。");
+          openingsCrossed.push_back({{"opening", what}, {"storey", o.storey}, {"members", through}});
+        }
+      }
       double ends[2] = {lo, hi};
       json sides = json::array();
       bool columnSides = true;
@@ -7558,7 +7644,8 @@ struct Plan {
         const double t = edge + sign * jackW / 2;
         ends[side] = t;
         // A stud (間柱) where it stands gives way below the lintel's top (its part over the lintel stays).
-        const double topHere = o.topAt(plan(t, 0)), clear = topHere + o.plumb(lintelDepth);  // lane slopewin1 (level: o.top)
+        // (raked: the まぐさ's underside at the lower of the upright's two edges, lane houses6a)
+        const double topHere = std::min(o.topAt(plan(t - jackW / 2, 0)), o.topAt(plan(t + jackW / 2, 0))), clear = topHere + o.plumb(lintelDepth);  // lane slopewin1 (level: o.top)
         for (auto it = pieces.begin(); it != pieces.end();) {
           Piece& p = *it;
           const bool there = p.hardware.empty() && p.role == "stud" && !p.attributes.count("opening_jack") && onLine(p.from) &&
@@ -8398,6 +8485,25 @@ struct Plan {
         const double s = alongOf(p.from), w = p.section.width / 2;
         const auto [z0, z1] = zRange(p);
         if (s + w > lo + 1 && s - w < hi - 1 && z1 > bottom + 0.5 && z0 < topZ - 0.5) cutsBy.push_back({s - w, s + w, z0, z1, p.key});
+      }
+      // Lane houses6a: the roof's own members that come into the wall through the sheets, level or sloping, square or not
+      // (checks.json panel_notch_roof): cut the same, by where each is within the sheets' thickness.
+      static const std::set<std::string> roofIn = {"ridge", "hip_rafter", "valley_rafter", "purlin", "sloped_beam", "eave_arm", "blocking"};
+      for (const auto& p : pieces) {
+        if (!p.hardware.empty() || !roofIn.count(p.role)) continue;
+        const double c0 = acrossOf(p.from), c1 = acrossOf(p.to), run = std::hypot(p.to.X() - p.from.X(), p.to.Y() - p.from.Y());
+        if (run < 1 || std::abs(c1 - c0) < run / 2) continue;  // along the wall: no notch
+        double ta = (faceLo - c0) / (c1 - c0), tb = (faceHi - c0) / (c1 - c0);
+        if (ta > tb) std::swap(ta, tb);
+        ta = std::max(ta, 0.0), tb = std::min(tb, 1.0);
+        if ((tb - ta) * std::abs(c1 - c0) < 0.5) continue;
+        const double rise = (p.to.Z() - p.from.Z()) / run, high = p.section.depth * std::sqrt(1 + rise * rise);
+        const double w = p.section.width / 2 * run / std::abs(c1 - c0);
+        const auto s = [&](double at) { return alongOf(p.from) + (alongOf(p.to) - alongOf(p.from)) * at; };
+        const auto z = [&](double at) { return p.from.Z() + (p.to.Z() - p.from.Z()) * at + (p.anchorUp == 1 ? 0 : high / 2); };
+        const double s0 = std::min(s(ta), s(tb)) - w, s1 = std::max(s(ta), s(tb)) + w;
+        const double z1 = std::min(topZ, std::max(z(ta), z(tb))), z0 = std::max(bottom, std::min(z(ta), z(tb)) - high);
+        if (s1 > lo + 1 && s0 < hi - 1 && z1 - z0 > 0.5) cutsBy.push_back({s0, s1, z0, z1, p.key});
       }
       // The sheets.
       for (std::size_t r = 0; r + 1 < rows.size(); ++r)
@@ -9587,6 +9693,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"roof_braces", plan.roofBraceNotes},                // lane roofframe (D-6): the 小屋ばり組's corner 火打梁
              {"roof_sway", plan.swayNotes},                       // lane sway1: the 小屋貫・桁行筋かい between the 小屋束
              {"rafter_hangers", plan.hangerNotes},                // lane roofframe (D-7): the 垂木掛け on the upper walls
+             {"openings_crossed", plan.openingsCrossed},          // lane houses6a: a 桁・胴差 runs through the window
              {"gable_walls", plan.gableNotes},                    // lane roofframe (D-23): the 妻小屋束・間柱 of the gable walls
              {"verges", plan.vergeNotes},                         // lane roofframe (D-23): a 登り梁 roof's verge not carried
              {"overhang", plan.overhangNotes},                   // lane upperfree: the beams reaching out past the 1st storey
