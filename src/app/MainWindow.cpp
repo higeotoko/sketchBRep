@@ -16,6 +16,7 @@
 #include "MainWindow.h"
 #include "StepNames.h"  // lane gui3
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
+#include "sbr/FittingExtras.h"  // lane detailfix1
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/doc/EarthFloor.h"  // lane housefix2
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
@@ -3268,6 +3269,14 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
         {"掃き出し窓 1690×2000", 1690, 2000, 0, R"({"type":"sliding_double"})"},
         {"はめ殺し窓 600×600・腰 1200", 600, 600, 1200, R"({"type":"window"})"},
         {"開口だけ 900×2100", 900, 2100, 0, R"({"type":"none"})"},
+        // Lane fittings1: no sizes of ours: the opening's as they are set (a width of 0), from the floor.
+        {"シャッター 巻き上げ（車庫など）", 0, 0, 0, R"({"type":"shutter","form":"roll"})"},
+        {"オーバーヘッドドア（車庫など）", 0, 0, 0, R"({"type":"shutter","form":"overhead"})"},
+        {"引込み戸", 0, 0, 0, R"({"type":"sliding_pocket","slide":"left"})"},
+        {"3枚引き戸", 0, 0, 0, R"({"type":"sliding_triple","slide":"left"})"},
+        {"3枚引違い戸", 0, 0, 0, R"({"type":"sliding_triple","slide":"both"})"},
+        {"折れ戸 両側へたたむ（収納など）", 0, 0, 0, R"({"type":"folding","fold":"both","swing":"out"})"},
+        {"壁の点検口", 0, 0, -1, R"({"type":"hatch"})"},
     };
     auto* fittingKind = new QComboBox(bar);
     fittingKind->setObjectName(QStringLiteral("architectureOpeningFitting"));
@@ -3341,13 +3350,13 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
       OpeningTool::Settings s = openingTool_->settings();
       s.sash.clear();  // docs/lanes/sash.md: a kind and size, not a product
       s.sashLabel.clear();
-      s.width = p.width;
-      s.height = p.height;
-      s.sill = p.sill;
+      if (p.width > 0) s.width = p.width, s.height = p.height;
+      if (p.sill >= 0) s.sill = p.sill;
       s.fitting = p.fitting;
       openingTool_->setSettings(s);
       activateTool(ToolId::Opening);
-      setStatus(tr("%1：平面の壁をクリック").arg(fittingKind->itemText(index)));
+      setStatus(p.width > 0 ? tr("%1：平面の壁をクリック").arg(fittingKind->itemText(index))
+                            : tr("%1（%2。大きさは「1600,2100」のように入力で変更）：平面の壁をクリック").arg(fittingKind->itemText(index), openingTool_->settingsText()));
     });
     // The fitting types registered in the model (docs/171), from the opening button's menu: the
     // kind and sizes, at the opening tool's size.
@@ -7248,26 +7257,36 @@ bool MainWindow::setWallTypeOfWalls(const doc::ObjectId& id, const std::string& 
   return true;
 }
 
+namespace {
+// Lane detailfix1: what the edit took away besides (the former fitting's values), after its own words.
+QString toldWords() {
+  const std::string told = draw::takeTold();
+  return told.empty() ? QString() : QStringLiteral("。") + QString::fromStdString(told);
+}
+}  // namespace
+
 bool MainWindow::registerFittingType(const doc::ObjectId& host, int index, const QString& fitting, const QString& name) {
+  draw::takeTold();
   const auto changed = modeler_.defineFittingType(name.toStdString(), fitting.toStdString(), host, static_cast<std::size_t>(std::max(index, 1)));
   if (!changed) {
     reportError(tr("建具の型を登録できません: %1").arg(userMessage(QString::fromStdString(changed.error()))));
     refreshPanels();
     return false;
   }
-  setStatus(tr("建具の型「%1」を登録しました（この型の建具 %2 か所。Ctrl+Z で戻せます）").arg(name).arg(*changed));
+  setStatus(tr("建具の型「%1」を登録しました（この型の建具 %2 か所。Ctrl+Z で戻せます）").arg(name).arg(*changed) + toldWords());
   refreshPanels();
   return true;
 }
 
 bool MainWindow::setOpeningFitting(const doc::ObjectId& host, int index, const QString& fitting) {
   if (index < 1) return false;
+  draw::takeTold();
   const Status s = modeler_.setOpeningFittings(host, {static_cast<std::size_t>(index)}, fitting.toStdString());
   if (!s) {
     reportError(tr("開口の建具を設定できません: %1").arg(QString::fromStdString(s.message())));
     return false;
   }
-  setStatus(tr("開口 %1 の建具を設定しました（平面の切断表示と平面図に記号が出ます）").arg(index));
+  setStatus(tr("開口 %1 の建具を設定しました（平面の切断表示と平面図に記号が出ます）").arg(index) + toldWords());
   return true;
 }
 

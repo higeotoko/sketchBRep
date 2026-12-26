@@ -1,5 +1,6 @@
 #include "sbr/OpeningSymbols.h"
 #include "KeptArguments.h"  // lane fuzz1
+#include "sbr/FittingExtras.h"  // lane fittings1
 
 #include <cmath>
 #include <map>
@@ -29,7 +30,8 @@ constexpr double kGlass = 15;    // half the gap between the two glass lines of 
 // docs/188: 親子開き (swing_unequal) and 折れ戸 (folding), as the owner's SketchUp extension has them.
 // Lane frameinputs (例題I 抜-5): すべり出し窓 (projected).
 const std::set<std::string> kTypes = {"none", "window", "swing_single", "swing_double", "swing_unequal", "folding",
-                                      "sliding_single", "sliding_double", "sliding_bi", "projected"};
+                                      "sliding_single", "sliding_double", "sliding_bi", "projected",
+                                      "shutter", "sliding_pocket", "sliding_triple", "hatch"};  // lane fittings1
 bool isWindow(const std::string& type) { return type == "window" || type == "projected"; }
 
 TopoDS_Edge line(const gp_Pnt& a, const gp_Pnt& b) { return BRepBuilderAPI_MakeEdge(a, b).Edge(); }
@@ -59,7 +61,7 @@ Result<std::string> normalizeFitting(const std::string& text) {
                                {"transom", 0.0, 1500.0}};
   for (const auto& [key, unused] : in.items()) {
     if (key == "type" || key == "hinge" || key == "swing" || key == "slide" || key == "fold" || key == "child" ||
-        key == "pivot")
+        key == "pivot" || isFittingExtraKey(key))
       continue;
     if (key == "type_name") {
       // The registered fitting type it was made from (docs/171): a label, one line.
@@ -95,14 +97,19 @@ Result<std::string> normalizeFitting(const std::string& text) {
       return Result<std::string>::failure("A child leaf (child) is 150 to 900 wide");
     out["child"] = child.get<double>();
   }
-  if (type == "folding" && !(choose("fold", "left", "right", "left") && choose("swing", "in", "out", "in")))
-    return Result<std::string>::failure("fold is left|right and swing in|out");
+  if (type == "folding") {
+    const bool both = in.contains("fold") && in.at("fold") == "both";  // lane fittings1: half the leaves to each jamb
+    if (both) out["fold"] = "both";
+    if (!((both || choose("fold", "left", "right", "left")) && choose("swing", "in", "out", "in")))
+      return Result<std::string>::failure("fold is left|right|both and swing in|out");
+  }
   if (type == "projected") {
     if (!choose("pivot", "vertical", "horizontal", "vertical"))
       return Result<std::string>::failure("pivot is vertical (縦すべり出し) | horizontal (横すべり出し)");
     if (out.at("pivot") == "vertical" && !choose("hinge", "left", "right", "left"))
       return Result<std::string>::failure("hinge is left|right");
   }
+  if (const Status s = normalizeFittingExtras(in, out); !s) return Result<std::string>::failure(s.message());  // lane fittings1
   if (out.contains("transom")) {
     if (isWindow(type)) return Result<std::string>::failure("transom (欄間) is for doors, not windows");
     if (out.at("transom").get<double>() < 1) out.erase("transom");
@@ -133,7 +140,7 @@ Result<std::string> fittingTowards(const std::string& current, const gp_Pnt& cen
   } else if (type == "folding") {
     out["swing"] = outward ? "out" : "in";
     out["fold"] = along > 0 ? "right" : "left";  // gathers at the jamb on the side pointed at
-  } else if (type == "sliding_single") {
+  } else if (type == "sliding_single" || type == "sliding_pocket" || type == "sliding_triple") {
     out["slide"] = along > 0 ? "right" : "left";  // opens towards the side pointed at
   } else if (type == "projected" && in.value("pivot", std::string("vertical")) == "vertical") {
     out["hinge"] = along > 0 ? "right" : "left";  // lane frameinputs: hung on the side pointed at (from the cut side)
@@ -151,6 +158,9 @@ const std::vector<FittingChoice>& fittingKinds() {
       {"片引き", R"({"type":"sliding_single"})"},     {"引違い", R"({"type":"sliding_double"})"},
       {"両引き", R"({"type":"sliding_bi"})"},
       {"すべり出し窓", R"({"type":"projected"})"},  // lane frameinputs
+      // lane fittings1
+      {"引込み戸", R"({"type":"sliding_pocket"})"},   {"3枚引き戸", R"({"type":"sliding_triple"})"},
+      {"シャッター", R"({"type":"shutter"})"},        {"壁の点検口", R"({"type":"hatch"})"},
   };
   return kinds;
 }
@@ -162,8 +172,12 @@ std::vector<FittingChoice> fittingWays(const std::string& type) {
   if (type == "swing_double") return {{"内開き", R"({"swing":"in"})"}, {"外開き", R"({"swing":"out"})"}};
   if (type == "folding")
     return {{"左へたたむ・内開き", R"({"fold":"left","swing":"in"})"}, {"右へたたむ・内開き", R"({"fold":"right","swing":"in"})"},
-            {"左へたたむ・外開き", R"({"fold":"left","swing":"out"})"}, {"右へたたむ・外開き", R"({"fold":"right","swing":"out"})"}};
-  if (type == "sliding_single") return {{"左へ引く", R"({"slide":"left"})"}, {"右へ引く", R"({"slide":"right"})"}};
+            {"左へたたむ・外開き", R"({"fold":"left","swing":"out"})"}, {"右へたたむ・外開き", R"({"fold":"right","swing":"out"})"},
+            {"両側へたたむ・内開き", R"({"fold":"both","swing":"in"})"}, {"両側へたたむ・外開き", R"({"fold":"both","swing":"out"})"}};
+  if (type == "sliding_single" || type == "sliding_pocket") return {{"左へ引く", R"({"slide":"left"})"}, {"右へ引く", R"({"slide":"right"})"}};
+  if (type == "sliding_triple")
+    return {{"左へ引く", R"({"slide":"left"})"}, {"右へ引く", R"({"slide":"right"})"}, {"3枚引違い", R"({"slide":"both"})"}};
+  if (type == "shutter") return {{"巻き上げ", R"({"form":"roll"})"}, {"オーバーヘッドドア", R"({"form":"overhead"})"}};
   if (type == "projected")  // lane frameinputs: 吊元 seen from the cut side (outside)
     return {{"縦すべり出し 左吊元", R"({"pivot":"vertical","hinge":"left"})"},
             {"縦すべり出し 右吊元", R"({"pivot":"vertical","hinge":"right"})"},
@@ -193,6 +207,17 @@ const std::vector<FittingChoice>& fittingChoices() {
       {"縦すべり出し 左吊元", R"({"type":"projected","pivot":"vertical","hinge":"left"})"},
       {"縦すべり出し 右吊元", R"({"type":"projected","pivot":"vertical","hinge":"right"})"},
       {"横すべり出し", R"({"type":"projected","pivot":"horizontal"})"},
+      // lane fittings1
+      {"折れ戸 両側へたたむ・内開き", R"({"type":"folding","fold":"both","swing":"in"})"},
+      {"折れ戸 両側へたたむ・外開き", R"({"type":"folding","fold":"both","swing":"out"})"},
+      {"引込み戸 左へ引く", R"({"type":"sliding_pocket","slide":"left"})"},
+      {"引込み戸 右へ引く", R"({"type":"sliding_pocket","slide":"right"})"},
+      {"3枚引き戸 左へ引く", R"({"type":"sliding_triple","slide":"left"})"},
+      {"3枚引き戸 右へ引く", R"({"type":"sliding_triple","slide":"right"})"},
+      {"3枚引違い", R"({"type":"sliding_triple","slide":"both"})"},
+      {"シャッター 巻き上げ", R"({"type":"shutter","form":"roll"})"},
+      {"オーバーヘッドドア", R"({"type":"shutter","form":"overhead"})"},
+      {"壁の点検口", R"({"type":"hatch"})"},
   };
   return choices;
 }
@@ -260,6 +285,7 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
         const Handle(Geom_TrimmedCurve) arc = GC_MakeArcOfCircle(open, hinge.Translated(mid * radius), close).Value();
         out.push_back(BRepBuilderAPI_MakeEdge(arc).Edge());
       };
+      if (extraSymbols(*it, fittingPlace(d, host, o, options.z), out)) continue;  // lane fittings1
       if (type == "window" || type == "projected") {
         out.push_back(line(at(-w / 2, t / 2 - kGlass), at(w / 2, t / 2 - kGlass)));
         out.push_back(line(at(-w / 2, t / 2 + kGlass), at(w / 2, t / 2 + kGlass)));
@@ -352,7 +378,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       const gp_Vec n(o.normal.X(), o.normal.Y(), 0), u = gp_Vec(0, 0, 1).Crossed(n);
       const double w = o.width, h = o.height, t = o.depth, z0 = o.bottom;
       if (w <= 2 * kFrame + 10 || h <= 2 * kFrame + 10) continue;
-      const bool door = !isWindow(type) && o.sill < 1.0;
+      const bool door = doorFitting(type, o.sill);
       const gp_Pnt face(o.center.X(), o.center.Y(), 0.0);
       // A box: along the wall s0..s1 from the middle, up z0..z1, into the wall d0..d1 from the face.
       auto box = [&](double s0, double s1, double za, double zb, double d0, double d1) -> TopoDS_Shape {
@@ -371,6 +397,8 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       auto add = [&](const TopoDS_Shape& shape, const char* part) {
         if (!shape.IsNull()) out.push_back({shape, part, host.id, o.id});
       };
+      const FittingPlace place = fittingPlace(d, host, o);  // lane fittings1
+      extraOutside(*it, place, add);
       // Lane slopewin1: under a top edge that is not level: a frame of the same shape and its glass (the leaf of a door), a
       // meeting stile in the middle of a pair. How it opens in this shape is the product's to say (not drawn).
       if (o.shape().raked()) {
@@ -440,9 +468,9 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         }
       }
       // The frame: the opening's lining, less what is inside it.
-      const double iw = w - 2 * kFrame, bottom = door ? 0.0 : kFrame, ih = h - kFrame - bottom;
+      const double iw = w - 2 * kFrame, bottom = door && o.sill < 1.0 ? 0.0 : kFrame, ih = h - kFrame - bottom;
       const TopoDS_Shape outer = box(-w / 2, w / 2, z0, z0 + h, 0, t);
-      const TopoDS_Shape inner = box(-iw / 2, iw / 2, z0 + bottom - (door ? 1.0 : 0.0), z0 + bottom + ih, -1, t + 1);
+      const TopoDS_Shape inner = box(-iw / 2, iw / 2, z0 + bottom - (bottom < 1.0 ? 1.0 : 0.0), z0 + bottom + ih, -1, t + 1);
       if (!outer.IsNull() && !inner.IsNull()) {
         KeptArguments<BRepAlgoAPI_Cut> frame(outer, inner);
         if (frame.IsDone()) add(frame.Shape(), "frame");
@@ -465,7 +493,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
               add(box(s0, s1, zi0, zi1, track - kPane / 2, track + kPane / 2), "glass");
             }
           }
-        } else {
+        } else if (!extraPanes(*it, place, iw, zi0, zi1, kPane, add)) {
           add(box(-iw / 2, iw / 2, zi0, zi1, mid - kPane / 2, mid + kPane / 2), "glass");
         }
         // Lane frameinputs (例題I 抜-5): the elevation mark of a すべり出し窓, lines from the free side's corners to the
@@ -521,6 +549,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           add(box(std::min(c, c + toHinge * 120), std::max(c, c + toHinge * 120), hz - 10, hz + 10, std::min(l0, l1), std::max(l0, l1)), "handle");
         }
       };
+      if (extraLeaves(*it, place, iw, zi0, top, kLeaf, add)) continue;  // lane fittings1
       if (type == "swing_single") {
         const double d0 = outward ? 0.0 : t - kLeaf;
         add(box(-iw / 2, iw / 2, zi0, top, d0, d0 + kLeaf), "leaf");

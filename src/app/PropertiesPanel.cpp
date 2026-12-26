@@ -48,6 +48,8 @@
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include <QLocale>
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
+#include "FittingExtrasRow.h"  // lane fittings1
+#include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
@@ -3439,13 +3441,13 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       connect(kind, &QComboBox::activated, this, [this, id, index, kind, current] {
         nlohmann::json next = nlohmann::json::parse(kind->currentData().toString().toStdString());
         if (next.value("type", std::string("none")) != "none")
-          for (const char* key : {"frame", "leaf", "glass", "hinge", "swing", "slide", "fold", "child", "pivot", "transom"})
+          for (const char* key : {"frame", "leaf", "glass", "hinge", "swing", "slide", "fold", "child", "pivot", "transom", "hung"})
             if (current.contains(key)) next[key] = current.at(key);
         if (next.value("type", std::string()) == "folding" && !next.contains("fold") && current.contains("hinge"))
           next["fold"] = current.at("hinge");
         const auto valid = draw::normalizeFitting(next.dump());
         if (!valid) {  // a way this kind does not have: its first
-          for (const char* key : {"hinge", "swing", "slide", "fold", "child", "pivot", "transom"}) next.erase(key);
+          for (const char* key : {"hinge", "swing", "slide", "fold", "child", "pivot", "transom", "hung"}) next.erase(key);
         }
         // Another kind by hand: no longer its fitting type (docs/171).
         emit openingFittingEdited(id, index, QString::fromStdString(next.dump()));
@@ -3596,7 +3598,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           next.erase("type_name");
         } else {
           next = {{"type_name", chosen}};
-          for (const char* hand : {"hinge", "swing", "slide"})
+          for (const char* hand : {"hinge", "swing", "slide", "fold", "cover_side"})
             if (current.contains(hand)) next[hand] = current.at(hand);
         }
         emit openingFittingEdited(id, index, QString::fromStdString(next.dump()));
@@ -3826,6 +3828,19 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lines->addWidget(row);
       if (topRow) lines->addWidget(topRow);  // lane slopewin1
       lines->addWidget(sizesRow);
+      // Lane fittings1: 雨戸・窓シャッター, 上吊り. Off its fitting type (docs/171) only where the type itself says a cover.
+      bool typeSays = false;
+      if (const auto types = modeler.fittingTypes(); !currentType.empty() && types.count(currentType)) {
+        const nlohmann::json its = nlohmann::json::parse(types.at(currentType), nullptr, false);
+        typeSays = its.is_object() && (its.contains("cover") || its.value("type", std::string()) == "shutter" || its.contains("hung"));
+      }
+      if (QWidget* extras = fittingExtrasRow(current, index, !o->locked, draw::fittingProblems(modeler.document(), id, op.id),
+                                             [this, id, index, typeSays](const nlohmann::json& next) {
+                                               nlohmann::json now = next;
+                                               if (typeSays) now.erase("type_name");
+                                               emit openingFittingEdited(id, index, QString::fromStdString(now.dump()));
+                                             }))
+        lines->addWidget(extras);
       lines->addWidget(typeRow);
       lines->addWidget(tag);
       lines->addWidget(light);

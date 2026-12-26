@@ -72,6 +72,7 @@
 #include "sbr/ConstructionAssist.h"
 #include "sbr/ConstructionCheck.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/IfcExport.h"
 #include "sbr/ConstructionGuide.h"
@@ -4308,11 +4309,21 @@ const std::vector<CommandDef>& commands() {
        "\"swing\", \"child\" leaf width 150-900, default 300) | folding (折れ戸: \"fold\": left|right, the jamb it "
        "gathers at; \"swing\") | sliding_single (\"slide\": left|right; 片引き) | "
        "sliding_double (引違い) | sliding_bi (両引き) | projected (すべり出し窓: \"pivot\": vertical (縦すべり出し, \"hinge\": "
-       "left|right seen from the cut side) | horizontal (横すべり出し); opens to the cut side; the elevation shows its mark)}; "
+       "left|right seen from the cut side) | horizontal (横すべり出し); opens to the cut side; the elevation shows its mark) | "
+       "shutter (車庫などのシャッター: \"form\": roll (巻き上げ) | overhead (オーバーヘッドドア); a door down to the floor) | "
+       "sliding_pocket (引込み戸: \"slide\": left|right, the wall the leaf goes into) | sliding_triple (3枚引き戸: \"slide\": "
+       "left|right, all to one side, | both, 3枚引違い) | hatch (壁の点検口; 床下・天井の点検口 are fixtures)}; folding also takes "
+       "\"fold\": both (half to each jamb, a closet's); sliding_single / _bi / _pocket / _triple take \"hung\": \"top\" (上吊り). "
+       "A window, or a door that swings or slides on the wall's face, may have \"cover\": shutter (窓シャッター) | amado (雨戸, \"cover_side\": left|right|both, its "
+       "戸袋 seen from outside) | none (takes it away; left out, the one there stays). It goes with the window when that is moved, "
+       "resized or copied. \"case_height\" / \"case_depth\" (シャッターのケース) and \"case_width\" / \"case_depth\" (戸袋), mm: only as "
+       "the product says; without them the drawings show signs and say 未入力. A cover is not counted as 防火設備 "
+       "(set_opening_fire_equipment, from the product's papers). 'notes' of the result: what is in the way of a pocket or 戸袋. "
        "a door may have \"transom\": mm (欄間付き: fixed glass over the leaves, from the opening's top; 0 = none; the "
        "schedule says 欄間付き). point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
        "normal); left / right as seen from the side a door opens to, or from the cut side for sliding doors. "
-       "\"none\" removes it. One undo step; combine with place_openings in a batch.",
+       "\"none\" removes it. Another type takes away what was given for the former fitting (glass, ventilation, U, 防火設備, product, "
+       "hardware; the notes name them): give the new one's after it. One undo step; combine with place_openings in a batch.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "fitting": {"type": "object"}},
                "required": ["host", "fitting"]}),
@@ -4320,7 +4331,11 @@ const std::vector<CommandDef>& commands() {
          const std::vector<std::size_t> which = openingNumbers(m, a);
          if (!arg(a, "fitting").is_object()) throw ApiError("'fitting' must be an object");
          must(m.setOpeningFittings(text(a, "host"), which, a.at("fitting").dump()));
-         return json::object();
+         json notes = json::array();  // lane fittings1
+         for (const auto& o : must(m.openings(text(a, "host"))))
+           if (which.empty() || std::find(which.begin(), which.end(), o.index) != which.end())
+             for (const std::string& n : draw::fittingProblems(m.document(), text(a, "host"), o.id)) notes.push_back(n);
+         return notes.empty() ? json::object() : json{{"notes", notes}};
        }},
       {"assign_levels",
        "Give objects (topmost of 'ids', or all top-level objects) the attribute 'key' (default \"level\") "
@@ -6248,7 +6263,7 @@ const std::vector<CommandDef>& commands() {
        "area inside the band (令和7年国交告第992号: 天井高 2.6 m 以下は天井から下方 80 cm 以内、超えると床から 1.8 m 以上) that "
        "opens, as read from the maker (a すべり出し窓's angle and the reading used), with its 'basis' (required). For "
        "openings of 'host' ('openings': ids or indices, all when omitted). A ratio below 0 takes it away. Without it, a "
-       "すべり出し・上げ下げ・両引き・折れ戸 or an unknown 窓 inside the band stays 未判定 (引違い・片引き count half, 開き戸 all, "
+       "すべり出し・上げ下げ・両引き・折れ戸・引込み戸・3枚引き戸・シャッター or an unknown 窓 inside the band stays 未判定 (引違い・片引き count half, 開き戸 all, "
        "FIX 0). Read back with smoke_windowless_rooms. One undo step.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "ratio": {"type": "number"},
@@ -6491,7 +6506,8 @@ const std::vector<CommandDef>& commands() {
          return json{{"name", name}, {"changed", must(m.defineFittingType(name, a.at("fitting").dump(), {}, 0, openingSize))}};
        }},
       {"list_fitting_types",
-       "The fitting types registered (define_fitting_type): name, fitting and opening_size if saved.",
+       "The fitting types registered (define_fitting_type): name, fitting and opening_size if saved. 'choices': every kind there "
+       "is, as the screen offers them (label, fitting as set_opening_fittings takes it).",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          json out = json::array();
@@ -6501,7 +6517,9 @@ const std::vector<CommandDef>& commands() {
              row["opening_size"] = {{"width", size->width}, {"height", size->height}, {"sill", size->sill}};
            out.push_back(std::move(row));
          }
-         return json{{"types", out}};
+         json choices = json::array();  // lane fittings1
+         for (const auto& c : draw::fittingChoices()) choices.push_back({{"label", c.label}, {"fitting", json::parse(c.fitting)}});
+         return json{{"types", out}, {"choices", choices}};
        }},
       {"layer_quantities",
        "The quantities of the layers of walls (of a build-up), floors and roofs (of a registered type with layers), "

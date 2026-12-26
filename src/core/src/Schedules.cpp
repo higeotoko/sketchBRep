@@ -62,6 +62,7 @@
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/SitePassage.h"  // lane refcompare1
+#include "sbr/doc/WorkHeights.h"  // lane detailrest1
 #include "sbr/doc/WorkSetWords.h"  // lane sitefix3
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -137,6 +138,7 @@
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/ConstructionGuide.h"
+#include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
@@ -198,7 +200,7 @@ std::string fittingName(const nlohmann::json& fitting, bool roomAtFace) {
     return out;
   }();
   // Lane frameinputs (例題I 抜-5): a door with a 欄間 says so (欄間付き), as 建具表 name it.
-  const std::string transom = fitting.value("transom", 0.0) > 0 ? "・欄間付き" : "";
+  const std::string transom = std::string(fitting.value("transom", 0.0) > 0 ? "・欄間付き" : "") + draw::fittingExtraWords(fitting);  // lane fittings1
   if (fitting.contains("swing"))
     if (const std::string name = swingFittingName(fitting.dump(), roomAtFace); !name.empty()) return name + transom;
   for (const auto& [choice, label] : choices) {
@@ -335,7 +337,8 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.kind = "opening";
         row.noFitting = decidedBare.value(op.id, false);
       } else {
-        row.kind = type != "window" && op.sill < 1.0 ? "door" : "window";
+        row.kind = (type == "projected" ? op.sill < 1.0 : draw::doorFitting(type, op.sill)) ? "door" : "window";
+        row.cover = fitting->value("cover", std::string());  // lane fittings1
         const bool swings = fitting->contains("swing"), atFace = swings && swing.roomAtFace(o, op);  // lane housefix2
         row.fitting = fittingName(*fitting, atFace);
         if (swings) row.swingToFace = fitting->value("swing", std::string("in")) == "out", row.roomAtFace = atFace;
@@ -385,6 +388,8 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       }
       if (const auto it = withoutGlass.find(op.id); it != withoutGlass.end())
         row.noDaylight = "製品「" + it->second + "」はガラスの無い扉（採光なし）";
+      else if ((type == "shutter" || type == "hatch") && row.glassM2 < 0.0)  // lane fittings1
+        row.noDaylight = type == "shutter" ? "シャッター：光を通す部分の面積が未入力" : "点検口：光を通す部分の面積が未入力";
       row.width = op.width;
       row.height = op.height;
       row.dropLeft = op.dropLeft, row.dropRight = op.dropRight;  // lane slopewin1
@@ -2803,7 +2808,10 @@ double windowSpecU(int region) { return region <= 3 ? 2.3 : region == 4 ? 3.5 : 
 double windowSpecEta(int region) { return region >= 5 && region <= 7 ? 0.59 : region == 8 ? 0.53 : -1; }
 
 }  // namespace
-bool energyDoor(const OpeningRow& opening) { return opening.kind == "door" && opening.fitting.find("開き") != std::string::npos; }
+bool energyDoor(const OpeningRow& opening) {
+  if (opening.fittingType == "shutter" || opening.fittingType == "hatch") return true;  // lane fittings1: not mostly of a transparent material
+  return opening.kind == "door" && opening.fitting.find("開き") != std::string::npos;
+}
 namespace {
 
 // Lane lawsafe1 E6: a wall the person gave as the envelope's (to a garage, 外気に通じる空間): its openings are too.
@@ -10281,7 +10289,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）"
                                : (o.glassOverOpening() ? "要確認：入力のガラスの面積 " + permitArea(document, o.glassM2 * 1e6, false) + " が開口より大きいので、開口の面積で数えた。"
                                   : o.glassM2 >= 0 ? "面積はガラスの部分（開口 " + permitArea(document, o.shape().area(), false) + "）。" : o.wholeDoorCounted() ? "面積は戸の全面（ガラスの部分の面積 未入力）。" : std::string()) +
-                                     o.daylightBasis});
+                                     o.daylightBasis +
+                                     (o.cover.empty() ? "" : o.cover == "amado" ? "　雨戸付き：開けた時の面積。扱いは条文に無い（要確認）。" : "　窓シャッター付き：開けた時の面積。扱いは条文に無い（要確認）。")});
         first = false;
       }
       // docs/lanes/roofparts1.md: the トップライト said to light this room.
@@ -12580,6 +12589,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (PartialDetail& d : details) kept.push_back(Planned{d.name, std::nullopt, std::nullopt, {}, std::move(d.view), d.scale});
       kept.push_back(Planned{table.title, std::nullopt, std::move(table), {}});
     }
+    for (draw::Table table : {heightTable(document), floorChangeTable(document)})  // lane detailrest1
+      if (!table.rows.empty()) kept.push_back(Planned{table.title, std::nullopt, table, {}});
     for (Planned& t : tablesApart)
       if (std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.name; })) kept.push_back(std::move(t));
     if (airTable)  // lane refcompare5: the openings to the outside once, in the 換気・空調 機器表

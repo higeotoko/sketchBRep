@@ -3834,7 +3834,8 @@ void Viewport::syncFittings() {
     };
     const Look looks[] = {{"frame", Quantity_Color(0.30, 0.30, 0.32, Quantity_TOC_RGB), 0.0f},
                           {"glass", Quantity_Color(0.62, 0.80, 0.92, Quantity_TOC_RGB), 0.55f},
-                          {"leaf", Quantity_Color(0.72, 0.56, 0.38, Quantity_TOC_RGB), 0.0f}};
+                          {"leaf", Quantity_Color(0.72, 0.56, 0.38, Quantity_TOC_RGB), 0.0f},
+                          {"cover", Quantity_Color(0.55, 0.55, 0.57, Quantity_TOC_RGB), 0.0f}};  // lane fittings1
     for (const std::string& wall : make) {
       WallFittings& kept = fittings_[wall];  // kept even without any: nothing to make next time
       kept.key = keys.at(wall);

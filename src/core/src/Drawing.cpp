@@ -29,6 +29,7 @@
 #include <functional>
 #include <optional>
 
+#include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "ThicknessText.h"  // lane tablefix
 #include "sbr/doc/RegionOrdinances.h"  // lane tablefix 9
@@ -3787,6 +3788,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       seenParts.push_back({store ? std::optional<keys::Key>(fittings->keys[k]) : std::nullopt, TopoDS_Shape(), f.shape});
     }
   }
+  if (spec.kind == ViewKind::Elevation && anySeen)  // lane fittings1: what of the 雨戸・シャッター here is a sign
+    for (std::string& note : fittingNotes(document, std::set<std::string>(drawn.begin(), drawn.end()), false, std::nullopt, spec.frame.Direction()))
+      view.calculationNotes.push_back(std::move(note));
   // Where two walls of one build-up touch in the cut (a corner, mitred or butted, or two walls in
   // one line), the line between them is left out of both: the walls read as one (docs/165).
   std::vector<Item> seams;
@@ -4036,6 +4040,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       beyond.storeyBottom = bottom;
       beyond.storeyTop = top;
     }
+    if (view.floorPlan)  // lane fittings1
+      for (std::string& note : fittingNotes(document, drawn, true, std::pair{beyond.storeyBottom, beyond.storeyTop}, std::nullopt))
+        view.calculationNotes.push_back(std::move(note));
     const std::set<std::string> past = detail::wallsPastStorey(document, beyond.storeyBottom, beyond.storeyTop);  // lane houses6a
     beyond.pastStorey = &past;
     for (const TopoDS_Edge& e : openingSymbols(document, beyond))

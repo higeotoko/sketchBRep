@@ -30,6 +30,7 @@ add_library(sbr_core STATIC
   src/PanelWalls.cpp  # lane facepanel (M-7)
   src/ConstructionAssist.cpp
   src/OpeningSymbols.cpp
+  src/FittingExtras.cpp  # docs/lanes/fittings1.md
   src/RoomRegions.cpp
   src/WallJunctions.cpp
   src/TrimExtend.cpp  # lane trimedit
@@ -51,6 +52,7 @@ add_library(sbr_core STATIC
   src/VentOutlets.cpp  # lane drawpolish1
   src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
   src/StairWork.cpp  # lane sitefix3: 階段の寸法
+  src/WorkHeights.cpp  # lane detailrest1: 高さの一覧・床の見切りの表
   src/WorkSetWords.cpp  # lane sitefix3: 実施図の参照と未照査・未入力の一覧
   src/SmokeWindowless.cpp  # docs/lanes/smoke2.md
   src/FireSpread.cpp

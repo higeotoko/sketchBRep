@@ -24,6 +24,8 @@ struct StairFlight {
 };
 std::vector<StairFlight> stairFlights(const geom::StairSpec& spec);
 
+// A riser or a tread as every sheet writes it: to the tenth, without a 「.0」 (「181.2」).
+std::string stairTenth(double mm);
 // 「240×5段＝1,200」 / 「踏面が違う5段＝1,203」
 std::string flightWords(const StairFlight& flight);
 // 「蹴上 193.3×15段＝2,900」; empty for a stair that cannot be made.

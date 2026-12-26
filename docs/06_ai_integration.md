@@ -452,4 +452,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 屋根が変わった知らせ（[docs/lanes/roofux1fix.md](lanes/roofux1fix.md)）：架構を作った後に屋根の形・高さ（野地板を選んだ架構では板の厚さと下の層も）が変わると、`check_frame` の MOD-03 が不合格になり、`take_off` の `stale_frames` にも出る。`generate_frame {replace}` で消える。合っている時と、前の版の架構では何も言わない。
 
+建具の種類と、窓の雨戸・シャッター（[docs/lanes/fittings1.md](lanes/fittings1.md)）：`set_opening_fittings` の `fitting.type` に `shutter`（`form` roll | overhead）・`sliding_pocket`（引込み戸）・`sliding_triple`（3枚引き戸、`slide` both は 3枚引違い）・`hatch`（壁の点検口）、`folding` に `fold: "both"`（両側へたたむ）、引戸に `hung: "top"`（上吊り）。窓と、開き・引違いなどの戸には `cover` shutter（窓シャッター）| amado（雨戸、`cover_side` は屋外から見た戸袋の側）| none。書かなければ今の物が残る。`case_height`・`case_depth`・`case_width` は製品が決まった時だけ入れる（既定値は無い。無い時は図に「未入力」と出る）。結果の `notes` は、引込み戸の壁の中や戸袋に当たる物。画面と同じ一覧は `list_fitting_types` の `choices`。
+
+建具の種類を替えた時の値（[docs/lanes/detailfix1.md](lanes/detailfix1.md)）：`set_opening_fittings`・`change_opening_type`・型の登録し直しで種類（`type`）が変わると、前の建具だけの値（ガラスの面積、換気の面積、排煙の割合、熱貫流率などの性能、防火設備、品番と選んだ製品、金物。窓・戸・シャッター・点検口をまたぐ時は材質・仕上げ・網戸も）を外し、何を外したかを `notes` に出す。位置・大きさ・符号・採光補正係数・縁側・備考・付けられる雨戸は残る。新しい建具の値は、種類を替えた**後**に入れる。
+
 作り直しても同じ部材（[docs/lanes/sameid1.md](lanes/sameid1.md)）：`generate_frame {replace}` は、通り芯が増えた・減った・動いた時も、同じ場所の部材の id を残し、部材に付けた物を一緒に動かす。筋かいなど、番号で覚えた入力も同じ通り芯に残る。答えの `same_parts {kept, new, gone}` は部材の数、`let_go {selections, followers}` は部材が無くなって外れた選択と付いた物（`warnings` にも名前が出る）。`check_foundation` の `added_sills` は、土台を選んで作った基礎に入っていない、後から増えた土台。
