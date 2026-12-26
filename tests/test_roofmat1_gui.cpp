@@ -107,10 +107,10 @@ class RoofMat1Gui : public QObject {
     };
     w.setSelection({partOf(w, h.lower, "fascia")});
     QTRY_VERIFY(field("material"));
-    QTest::qWait(300);
+    // (laid out a moment later; looked for again each time: the panel is made anew)
+    QTRY_VERIFY(field("material") && field("material")->isVisible() && !field("material")->visibleRegion().isEmpty());  // in sight without scrolling
     shot(&w, "panel.png");
     auto* material = field("material");
-    QVERIFY(material->isVisible() && !material->visibleRegion().isEmpty());  // in sight without scrolling
     QVERIFY(material->currentText().isEmpty());                              // nothing put in
     QCOMPARE(material->lineEdit()->placeholderText(), QStringLiteral("未入力"));
     QVERIFY(material->count() > 0);
