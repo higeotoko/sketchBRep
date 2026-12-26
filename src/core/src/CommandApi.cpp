@@ -78,6 +78,7 @@
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
+#include "sbr/SiteFitFix.h"  // lane sitefix1b
 #include "sbr/StructureFixes.h"  // lane fix1
 #include "sbr/WallFrame.h"  // lane wallframe (M-6)
 #include "sbr/LayoutStorey.h"  // lane layout1
@@ -7964,6 +7965,35 @@ const std::vector<CommandDef>& commands() {
            throw ApiError(e.what());
          }
        }},
+      {"site_fit_fixes",
+       "Lane sitefix1b: what does not fit when the house is built as drawn (stage 3's 納まらない所; check_drawing_set tells the "
+       "same), each with a proposal where the program can work out the value: a 床下点検口 over the framing to the nearest free "
+       "place, a 人通口 with a bolt or a post in it along its stem (one the program added: the foundation, or the frame and the "
+       "foundation, made again), a beam's joint under an upper post (the frame made again), a レンジフード to its wall. Each is "
+       "tried on a copy (seconds each) and given only when the thing told is gone and nothing else is worse (the other things "
+       "told, stage 3's rows, the structural fails, the beams over, the 人通口 guide). {revision, fits: [{fit, kind, text, todo, "
+       "ids, at, proposal: {title, changes (what else changes: tell the person), commands} | null, why (no proposal)}]}. 'fit': "
+       "only that one. Nothing changes. Put one in with apply_site_fit_fix {fit}. A null proposal is the person's to decide.",
+       SCHEMA({"type": "object", "properties": {"fit": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::siteFitFixes(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
+      {"apply_site_fit_fix",
+       "Lane sitefix1b: put in the proposal of one 'fit' (site_fit_fixes), worked out and tried again on the model as it is now; "
+       "one undo step, all or nothing. Refused, with why, when there is no proposal. 'preview': true changes nothing. {title, "
+       "changes, commands, fits_left}. The other fits' names stay good after it while they are there.",
+       SCHEMA({"type": "object", "properties": {"fit": {"type": "string"}, "preview": {"type": "boolean"}}, "required": ["fit"]}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::applySiteFitFix(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
       {"remove_bearing_wall",
        "Lane bearingwall (M-5): take out a bearing wall put in by add_bearing_wall ('id'): its wall-quantity wall, the "
        "frame's braces, the columns and sills asked for it (a brace end's own column goes with its brace), the frame made "
@@ -11760,6 +11790,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "site_info", "site_passage", "fire_spread_conditions", "list_devices", "get_section",
       "bearing_walls",  // lane bearingwall (M-5)
       "propose_structure_fixes",  // lane fix1
+      "site_fit_fixes",  // lane sitefix1b
       "frame_from_walls",  // lane wallframe (M-6)
       "wall_setback",  // lane sitedraw
       "site_region",  // docs/lanes/region-layers.md
@@ -11906,7 +11937,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
-      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
+      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_wind_load", "wind_load"},  // docs/lanes/wind1.md
       {"set_ground_stress", "ground_stress"},  // docs/lanes/ground2.md
@@ -12448,7 +12479,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;
   }
-  if (name == "set_foundation_piles" || name == "layout_storey" || name == "apply_structure_fixes") {  // docs/lanes/pile1.md, lane layout1: a preview only reads
+  if (name == "set_foundation_piles" || name == "layout_storey" || name == "apply_structure_fixes" || name == "apply_site_fit_fix") {  // docs/lanes/pile1.md, lane layout1: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && a.contains("preview") && a["preview"] == true ? Effect::Read : Effect::ModelWrite;
   }

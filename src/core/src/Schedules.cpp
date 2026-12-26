@@ -1983,12 +1983,18 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   {  // Lane sitefix1: what does not fit when built as drawn (the 実施図's notes and check_drawing_set say the same).
     std::string words;
     std::vector<ObjectId> ids;
-    for (const SiteFit& f : siteFits(document)) {
-      if (f.elsewhere) continue;
-      words += (words.empty() ? "" : "\n") + f.text + "。" + f.todo + "。";
+    std::vector<PermitCheck::Part> parts;
+    const auto fits = siteFits(document);
+    const auto keys = siteFitKeys(fits);
+    for (std::size_t i = 0; i < fits.size(); ++i) {
+      const SiteFit& f = fits[i];
+      if (!siteFitListed(f)) continue;
+      const std::string line = f.text + "。" + f.todo + "。";
+      words += (words.empty() ? "" : "\n") + line;
       ids.insert(ids.end(), f.ids.begin(), f.ids.end());
+      parts.push_back({keys[i], siteFitTitle(document, f), line, f.ids, siteFitFixable(f)});
     }
-    if (!words.empty()) out.push_back({"納まらない所（基礎・床・玄関）", "要確認", words, ids, true});
+    if (!words.empty()) out.push_back({"納まらない所（基礎・床・玄関）", "要確認", words, ids, true, std::move(parts)});
   }
   addPlanPlaceChecks(document, out);  // lane houses5
   // docs/334: the devices the plan is to show where they are (規則第1条の3 表1 の平面図).

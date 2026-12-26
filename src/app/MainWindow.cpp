@@ -4859,6 +4859,7 @@ void MainWindow::sceneMenu(int index, const QPoint& globalPos) {
 }
 
 void MainWindow::applyProposal() {
+  clearSiteFitLight();
   if (!hasPendingProposal()) return;
   const QString whose = proposal_->byPerson ? tr("プレビューの内容") : tr("AI の提案");
   proposalBar_->hide();
@@ -4892,6 +4893,7 @@ void MainWindow::applyProposal() {
 }
 
 void MainWindow::rejectProposal() {
+  clearSiteFitLight();
   if (!hasPendingProposal()) return;
   proposal_->state = "rejected";
   proposalBar_->hide();
@@ -5380,6 +5382,7 @@ void MainWindow::refreshTags() {
 }
 
 void MainWindow::refreshPanels() {
+  clearSiteFitLight(false);
   refreshTags();
   if (materialsPanel_) {
     materialsPanel_->refresh(modeler_.document(), paintTool_->hasMaterial()
@@ -10314,6 +10317,8 @@ void MainWindow::showPermitWorkflow() {
         refreshPanels();
         break;
       }
+      case Action::ShowSiteFit: showSiteFitPlace(target.toStdString()); break;
+      case Action::FixSiteFit: previewSiteFitFix(target.toStdString()); break;  // lane sitefix1b
       case Action::ShowObjects:
       case Action::SelectObjects: {
         std::vector<doc::ObjectId> ids;

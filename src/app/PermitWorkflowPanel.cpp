@@ -63,6 +63,7 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
                                          QWidget* parent)
     : QWidget(parent), document_(document), phases_(new QListWidget(this)), next_(new QLabel(this)),
       checks_(new QTreeWidget(this)), details_(new QLabel(this)), edit_(new QPushButton(this)),
+      fix_(new QPushButton(translated("直す..."), this)),
       preview_(new QPushButton(translated("検討用の配置図"), this)), confirmation_(new QLabel(this)),
       confirm_(new QPushButton(this)), refreshTimer_(new QTimer(this)) {
   setMinimumHeight(350);
@@ -99,6 +100,8 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   checks_->header()->setSectionResizeMode(1, QHeaderView::Fixed);  // fitColumns
   checks_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   edit_->setObjectName(QStringLiteral("permitWorkflowEdit"));
+  fix_->setObjectName(QStringLiteral("permitWorkflowFix"));
+  fix_->setToolTip(translated("直す案を写しで試して、青い影で見せます。「適用」を押すまで何も変わりません"));
   preview_->setObjectName(QStringLiteral("permitWorkflowPreview"));
   confirmation_->setObjectName(QStringLiteral("permitWorkflowConfirmation"));
   confirmation_->setWordWrap(true);
@@ -109,7 +112,11 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   right->addWidget(next_);
   right->addWidget(checks_, 100);
   right->addWidget(details_);
-  right->addWidget(edit_, 0, Qt::AlignLeft);
+  auto* buttons = new QHBoxLayout;
+  buttons->addWidget(edit_);
+  buttons->addWidget(fix_);
+  buttons->addStretch(1);
+  right->addLayout(buttons);
   right->addWidget(confirmation_);
   right->addWidget(confirm_, 0, Qt::AlignLeft);
   right->addStretch(1);
@@ -135,6 +142,10 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
       return;
     }
     open(rows_[index].action, rows_[index].target);
+  });
+  connect(fix_, &QPushButton::clicked, this, [this, open] {  // lane sitefix1b
+    const int index = checks_->indexOfTopLevelItem(checks_->currentItem());
+    if (index >= 0 && !rows_[index].fix.isEmpty()) open(Action::FixSiteFit, rows_[index].fix);
   });
   connect(confirm_, &QPushButton::clicked, this, [this, open] {
     const int phase = phases_->currentRow();
@@ -729,8 +740,21 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("こんろ・フードを選ぶ"), Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
       continue;
     }
+    // Lane sitefix1b: what does not fit, a line for each place: shown there, and put right where the program can.
+    if (stage == 3 && !c.parts.empty()) {
+      for (const auto& part : c.parts) {
+        QStringList there;
+        for (const auto& id : part.ids) there << QString::fromStdString(id);
+        there.removeDuplicates();
+        rows_.push_back({QString::fromStdString(part.title), QString::fromStdString(c.state), QString::fromStdString(part.details),
+                         there.isEmpty() ? QString() : translated("その場所を見る（%1 個）").arg(there.size()),
+                         there.isEmpty() ? Action::None : Action::ShowSiteFit, c.attention, QString::fromStdString(part.key),
+                         part.fixable ? QString::fromStdString(part.key) : QString()});
+      }
+      continue;
+    }
     // Lane houses5: a post in the middle of a room, a device off the house: selected and brought into view.
-    if (stage == 3 && (c.item == doc::kRoomColumnsItem || c.item == doc::kStrayDevicesItem || c.item.rfind("納まらない所", 0) == 0)) {
+    if (stage == 3 && (c.item == doc::kRoomColumnsItem || c.item == doc::kStrayDevicesItem)) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("その場所を見る（%1 個）").arg(ids.size()), Action::ShowObjects, c.attention, ids.join(QLatin1Char('\n'))});
       continue;
@@ -1023,6 +1047,7 @@ void PermitWorkflowPanel::refresh() {
   stale_ = false;
   checks_->setEnabled(true);
   edit_->setEnabled(true);
+  fix_->setEnabled(true);
   if (!selectedRoom.isEmpty()) {
     const auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom; });
     selected = found != rows_.end() ? static_cast<int>(std::distance(rows_.begin(), found)) : -1;
@@ -1121,6 +1146,7 @@ void PermitWorkflowPanel::modelChanged() {
     stale_ = true;
     checks_->setEnabled(false);
     edit_->setEnabled(false);
+    fix_->setEnabled(false);
     next_->setText(translated("読み直しています…（変わる前の表示）"));  // lane uxwalk1: one line (two were cut)
   }
 }
@@ -1198,12 +1224,14 @@ void PermitWorkflowPanel::showSelectedCheck() {
   if (index < 0) {
     details_->clear();
     edit_->hide();
+    fix_->hide();
     return;
   }
   const auto& check = rows_[index];
   details_->setText(withoutAiWords(check.details));  // lane uxwalk1: 「（AI は set_district_plan）」 is not for a person
   edit_->setText(check.button);
   edit_->setVisible(check.action != Action::None);
+  fix_->setVisible(!check.fix.isEmpty());
 }
 
 }  // namespace sbr::app

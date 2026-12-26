@@ -319,6 +319,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 付けた金物の画面（[docs/lanes/fix3.md](lanes/fix3.md)）：MCP は今まで通り `set_column_joints`。画面では架構の柱を選ぶとプロパティに「柱頭・柱脚の金物」が出て、同じ命令で入れる（何本でも 1 回の Undo）。`propose_structure_fixes` の N値 の `ngs` と `joint` 案に `column`（柱のオブジェクト ID）、`ngs` に `key`（端の鍵）が付いた。柱頭柱脚金物算定表・平面図は、どこかの端に金物が入っていると「付けた金物」「照合」と NG を出す（無ければ今まで通り）。
 
+納まらない所を直す（[docs/lanes/sitefix1b.md](lanes/sitefix1b.md)）：`site_fit_fixes {fit?}` は、工程 3 の「納まらない所」を 1 つずつ、写しで試した直す案（または案が無い理由）と一緒に返す（モデルは変えない）。`apply_site_fit_fix {fit, preview?}` で 1 つ入れる（1 回の Undo）。案が無い物は人が決める。画面は工程 3 の行の「直す...」。
+
 `propose_structure_fixes {max_per_ng?, max_trials?, kinds?}` は、構造の NG（壁量 LAT-01・四分割法 LAT-02・check_frame の点の NG）ごとに、直し案（描いた壁の空いた区間に耐力壁、1 枚で足りない時は組、交点に架構の柱）を写しで試して、効果（壁量の前後・NG の前後・端の柱の接合方法）と一緒に返す（何も変えない。lane fix1）。`apply_structure_fixes {ids, preview?}` は選んだ案を 1 つの元に戻すで入れる（全部か無し。案の後にモデルが変わったら断る）。`add_frame_column {at, storey, preview?, expected_revision?}` は交点に架構の柱を 1 本（新しい NG が出る・下に受けが無い時は断る）。太くする案は出さない。画面は 木造 › 直し案（構造の NG）...（チェック → 効果を確かめる → 青いプレビュー →「適用」）。[詳細](lanes/fix1.md)
 
 `divide_room {points, base?, name?, at?}`：壁の無い所で室を線で分ける（レーン refbuild2）。面積・仕上は室ごと、採光・換気・排煙・内装制限は一つの室として照らす。線を消すと戻る。`list_rooms` の `lines`・`one_space_with`。

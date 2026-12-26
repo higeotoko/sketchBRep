@@ -210,6 +210,7 @@ add_executable(sbr_core_tests
   test_codereview5.cpp  # docs/lanes/codereview5.md
   test_houses5.cpp  # docs/lanes/houses5.md
   test_examplefix2.cpp  # docs/lanes/examplefix2.md
+  test_sitefix1b.cpp  # docs/lanes/sitefix1b.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
   # docs/lanes/lawsafe1.md (the checks of the 申請図 on the unsafe side), one file per chapter of the law
   test_lawsafe1_area.cpp
@@ -775,6 +776,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_wallframe_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_wallframe COMMAND sbr_wallframe_gui_tests)
   set_tests_properties(gui_wallframe PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_sitefix1b_gui_tests test_sitefix1b_gui.cpp)  # docs/lanes/sitefix1b.md
+  set_target_properties(sbr_sitefix1b_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_sitefix1b_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_sitefix1b COMMAND sbr_sitefix1b_gui_tests)
+  set_tests_properties(gui_sitefix1b PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_fix1_gui_tests test_fix1_gui.cpp)  # docs/lanes/fix1.md
   set_target_properties(sbr_fix1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_fix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
