@@ -6,10 +6,24 @@
 #include <QLabel>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QStyle>
 #include <QToolTip>
 
 namespace sbr::app {
+
+// Lane uxwalk3: words on several lines in a form's narrow column, never cut: as tall as they are at the width given. (The form asks
+// for the height at the width it would like, and gives a narrower one.)
+class TallLabel : public QLabel {
+ public:
+  explicit TallLabel(const QString& text, QWidget* parent = nullptr) : QLabel(text, parent) { setWordWrap(true); }
+
+ protected:
+  void resizeEvent(QResizeEvent* event) override {
+    QLabel::resizeEvent(event);
+    if (const int need = heightForWidth(width()); need > 0 && need != minimumHeight()) setMinimumHeight(need);
+  }
+};
 
 class ElidedLabel : public QLabel {
  public:

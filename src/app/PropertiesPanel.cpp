@@ -1,4 +1,5 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "ElidedLabel.h"
 #include "PropertiesPanel.h"
 
 #include "FlowRow.h"  // lane uxwalk1
@@ -224,7 +225,7 @@ void addRoofBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const doc::Obj
     for (const auto& l : usage->layers) layers << QObject::tr("%1 %2").arg(QString::fromStdString(l.name)).arg(l.thickness);
   else
     for (const auto& l : now->layers) layers << QObject::tr("%1 %2").arg(QString::fromStdString(l.name)).arg(l.thickness);
-  auto* list = new QLabel(layers.join(QStringLiteral("／")));
+  auto* list = new TallLabel(layers.join(QStringLiteral("／")));
   list->setObjectName(QStringLiteral("roofLayers"));
   list->setWordWrap(true);
   list->setToolTip(QObject::tr("上から。厚さ mm"));

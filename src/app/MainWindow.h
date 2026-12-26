@@ -435,6 +435,15 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::uint64_t siteFitLitAt_ = 0;
   bool siteFitLit_ = false;  // what is lit at the place shown; put out by the next selection, edit or answer
   void showSiteFitPlace(const std::string& key);   // 「その場所を見る」
+  // Lane uxwalk3 (ShowThingsUi.cpp): selected, lit through the walls and brought into view.
+  void showThings(const std::vector<doc::ObjectId>& ids, bool always);
+  void lightThings(const std::vector<doc::ObjectId>& ids);
+  void bringIntoView(const std::vector<doc::ObjectId>& ids, bool always);
+  void showOpeningInTheWay(const QString& target);
+  void showPermitStage(int stage);  // 申請図の工程 at a stage (1-12), its first row still open
+  void setUpSectionChip();
+  void refreshSectionChip();
+  QPushButton* sectionChip_ = nullptr;  // 「断面 … で切って表示中 ✕」
   void previewSiteFitFix(const std::string& key);  // lane sitefix1b (SiteFitFixUi.cpp): 工程 3 の「直す...」
   void editMaterialDialog(const std::string& id);  // "" = new material
   void startSession();
@@ -463,7 +472,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   QString scheduleCsv(int table) const;
   // docs/367 (U1): the structural and material inputs the permit drawings use (tabs: 0 使用構造材料, 1 内装材の区分,
   // 2 基礎・地盤, 3 構造の仕様, 4 金物の製品, 5 防火の仕様 (docs/lanes/fire.md)), each tab changed one undo step.
-  void showStructureInputsDialog(int tab = 0);
+  void showStructureInputsDialog(int tab = 0, const QString& focus = QString());  // `focus`: the field's object name (lane uxwalk3)
   // docs/lanes/uxreview2.md: the window a missing input is typed in (InputLinks.h's targets), opened over the one that names it.
   // The words why it could not be opened, else empty. "frame" is not opened here: the asking window closes first.
   QString openInputPlace(const QString& target);

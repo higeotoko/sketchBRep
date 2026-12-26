@@ -124,12 +124,51 @@ std::optional<std::pair<doc::ObjectId, std::size_t>> selectedOpeningOf(ToolHost&
   return found;
 }
 
+namespace {
+// Lane uxwalk3: a window or a door pressed on its glass or its leaf, in 3D. The fitting is only drawn (not a thing to pick), so
+// the press went through it, to the floor or a brace behind. The opening with a fitting whose plane the cursor's ray meets first,
+// when nothing else stands before it. X-ray shows what is behind: as before.
+std::optional<std::pair<doc::ObjectId, std::size_t>> fittingUnderCursor(ToolHost& host, const QPoint& pos) {
+  Viewport& vp = host.viewport();
+  if (vp.planCut() || vp.xRay()) return std::nullopt;
+  const doc::Document& document = host.modeler().document();
+  const snap::Ray ray = vp.rayAt(pos);
+  const auto openings = doc::openingSchedule(document).rows;
+  const doc::OpeningRow* first = nullptr;
+  double nearest = 1e300;
+  for (const doc::OpeningRow& r : openings) {
+    if (r.fitting.empty() || r.kind == "opening" || r.width <= 0 || r.height <= 0) continue;
+    const double facing = gp_Vec(ray.direction).Dot(gp_Vec(r.normal));
+    if (std::abs(facing) < 0.05) continue;  // seen edge-on
+    // Where the fitting is seen is inside the hole all the way through the wall; it is reached at the nearer face.
+    double reached = 1e300;
+    bool inside = true;
+    for (const double back : {0.0, r.depth / 2}) {
+      const double t = gp_Vec(ray.origin, r.center.Translated(gp_Vec(r.normal) * (-back))).Dot(gp_Vec(r.normal)) / facing;
+      const gp_Pnt p = ray.origin.Translated(gp_Vec(ray.direction) * t);
+      const double along = gp_Vec(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z())).Dot(gp_Vec(gp::DZ().Crossed(r.normal)));
+      inside = inside && std::abs(along) < r.width / 2 && p.Z() > r.bottom && p.Z() < r.bottom + r.shape().topAt(along + r.width / 2) && !vp.cutAway(p);
+      reached = std::min(reached, t);
+    }
+    if (!inside || reached >= nearest) continue;
+    const doc::Object* wall = document.find(r.host);
+    if (!wall || wall->locked || !document.isVisible(r.host) || vp.hiddenInView(*wall) || addressedIn(document, r.host, host.editingGroup()) != r.host) continue;
+    first = &r;
+    nearest = reached;
+  }
+  if (!first) return std::nullopt;
+  if (const auto before = vp.nearestUnder(pos, first->host); before && *before < nearest - 1.0) return std::nullopt;
+  return std::make_pair(first->host, first->index);
+}
+}  // namespace
+
 std::optional<std::pair<doc::ObjectId, std::size_t>> openingUnderCursor(ToolHost& host, const ToolEvent& e) {
   if (host.viewport().planCut()) {
     if (auto under = planOpeningAt(host, e.pos)) return under;
   }
   // 3D (or a plan away from an opening's place): a face inside the hole, or an edge of one (those faces are narrow
   // on screen: the press often lands on the hole's outline), as the move tool takes it.
+  if (const auto fitted = fittingUnderCursor(host, e.pos)) return fitted;
   const auto element = host.viewport().elementAt(e.pos);
   if (!element) return std::nullopt;
   const doc::Modeler& m = host.modeler();
@@ -606,7 +645,10 @@ bool OpeningGrips::mouseRelease(const ToolEvent& e) {
   (void)e;
   Grab g = *grab_;
   grab_.reset();
-  if (!g.dragging) return true;  // a click: the opening stays selected
+  if (!g.dragging) {  // a click: the opening stays selected, its grips shown (lane uxwalk3: they waited for the cursor to move)
+    refresh();
+    return true;
+  }
   host_.viewport().setPreview(TopoDS_Shape());
   host_.viewport().hideSnap();
   if (std::abs(g.t) < 0.5) {
@@ -649,6 +691,10 @@ bool OpeningGrips::mouseRelease(const ToolEvent& e) {
 bool OpeningGrips::applyMeasurement(const QString& text) {
   doc::Modeler& m = host_.modeler();
   if (!last_ || recent_.by != this || !recent_.fresh(m)) return false;  // lane codereview2: a furnishing dragged since is not taken back
+  // Lane uxwalk3: something else selected since: a number typed for it must not move the opening left behind.
+  const auto selected = selectedOpeningOf(host_);
+  const auto moved = m.openingIndices(last_->host, {last_->id});
+  if (!selected || !moved || moved->empty() || *selected != std::make_pair(last_->host, moved->front())) return false;
   const auto value = units::parseLength(text.trimmed().toStdString());
   if (!value) {
     host_.reportError(QObject::tr("長さを入力します: %1").arg(text));

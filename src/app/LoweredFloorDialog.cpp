@@ -23,6 +23,7 @@
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SiteFit.h"
 
 namespace sbr::app {
 using json = nlohmann::json;
@@ -137,6 +138,10 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
     if (dig->isChecked() && (deepBlank || (deepNumber && deep > 0)))
       text += tr("基礎の底は %1 mm 下げます（段差の壁の配筋・土圧・止水は未評価）。").arg(deepBlank ? value : deep, 0, 'f', 0);
     told->setText(text);
+    // Lane uxwalk3: the words came in at the window's old height, and the head's last line and the fields were cut.
+    layout->activate();
+    const int need = layout->hasHeightForWidth() ? layout->totalHeightForWidth(dialog.width()) : layout->totalSizeHint().height();
+    if (dialog.isVisible() && need > dialog.height()) dialog.resize(dialog.width(), need);
   };
   const auto load = [&] {
     const doc::Object* marker = document.find(chosen());
@@ -191,7 +196,13 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
                                       QString::fromStdString(c.value("text", std::string())));
   QMessageBox box(QMessageBox::Information, tr("床を下げる"), lines.join(QLatin1Char('\n')), QMessageBox::Ok, this);
   box.setObjectName(QStringLiteral("lowerFloorResult"));
+  // Lane uxwalk3: the notes named places and the window led to none of them: stage 3 has a line for each, with 「その場所を見る」.
+  auto* places = box.addButton(tr("納まらない所を見る"), QMessageBox::ActionRole);
+  places->setObjectName(QStringLiteral("lowerFloorPlaces"));
+  places->setVisible(!doc::siteFits(document).empty());
+  box.setDefaultButton(QMessageBox::Ok);
   box.exec();
+  if (box.clickedButton() == places) showPermitStage(3);
 }
 
 void MainWindow::restoreFloorOf(const doc::ObjectId& room) {

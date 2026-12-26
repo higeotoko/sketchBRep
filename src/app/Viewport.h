@@ -167,6 +167,11 @@ class Viewport : public QWidget {
   // Face or edge under the cursor whatever the tool's pick mode (the
   // right-click menu); the mode is left as it was.
   std::optional<ElementRef> elementAt(const QPoint& pos);
+  // Lane uxwalk3: how far along the cursor's ray the nearest thing under it is, `except` left out (none: nothing there); and
+  // whether a point is on the side a section or the plan's cut takes away.
+  std::optional<double> nearestUnder(const QPoint& pos, const doc::ObjectId& except);
+  bool cutAway(const gp_Pnt& p) const;
+  bool hiddenInView(const doc::Object& o) const;
   // Face -> face + bounding edges; edge -> edge + adjacent faces.
   std::vector<ElementRef> withNeighbours(const ElementRef& element) const;
   // Every face and edge of the object.
@@ -544,7 +549,6 @@ class Viewport : public QWidget {
   snap::SnapFilter snapFilter_;        // lane snaps: see setSnapFilter
   snap::SnapResult shownSnap_;
   // Elevation datums (docs/45).
-  bool hiddenInView(const doc::Object& o) const;
   void viewLockSwitched();
   void refreshDatums();
   void pushGuides();
