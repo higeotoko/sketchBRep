@@ -1587,12 +1587,14 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         // that are counted are enough without them (a lower bound: they are taken as nothing). Short without them: as before,
         // neither 「不足」 nor enough. The 四分割法 (quarterBalance) says so only where both its side parts are over 1.
         json uncounted = json::array(), uncountedWhy = json::array();
+        std::string throughOpenings;  // a brace through an opening is to be put right all the same: in the words beside 「enough」 too
         for (const auto& w : walls)
           if (w.floor == f.at("id") && w.direction == direction) {
             if (w.result.at("effective_m").is_null()) {
               uncounted.push_back(w.result.at("id"));
               if (w.result.contains("through_opening"))  // lane auditfix1
-                uncountedWhy.push_back("筋かいが開口（" + w.result.at("through_opening").get<std::string>() + "）の中を通る耐力壁があり、数えていません");
+                uncountedWhy.push_back("筋かいが開口（" + w.result.at("through_opening").get<std::string>() + "）の中を通る耐力壁があり、数えていません"),
+                    throughOpenings += "。" + uncountedWhy.back().get<std::string>();
               else
                 uncountedWhy.push_back("未評価の耐力壁があります（内訳参照）");
             } else {
@@ -1803,7 +1805,8 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             row["existing_m"] = existing;
             row["uncounted_walls"] = {{"ids", uncounted}, {"reasons", uncountedWhy},
                                       {"text", "数えていない耐力壁（未評価）が " + std::to_string(uncounted.size()) +
-                                                   " か所あります。それを 0 として、残りの壁だけで必要壁量を満たします（四分割法・N値は別に見ます）"}};
+                                                   " か所あります。それを 0 として、残りの壁だけで必要壁量を満たします（四分割法・N値は別に見ます）" +
+                                                   throughOpenings}};
           } else {
             for (const auto& why : uncountedWhy) row["reasons"].push_back(why);
           }
