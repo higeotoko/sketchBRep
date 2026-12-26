@@ -2421,6 +2421,7 @@ struct Plan {
       return std::max(a.x0, b.x0) < std::min(a.x1, b.x1) && std::max(a.y0, b.y0) < std::min(a.y1, b.y1);
     };
     for (const auto& entry : requested) {
+      if (entry.is_object() && integer(entry, "storey", 1, 1, 2) == 2) continue;  // lane upperfloor1: upperLowFloors()
       LowFloor f;
       f.area = rectangle(entry, nx, ny);
       need(entry.is_object() && entry.contains("drop") && entry.at("drop").is_number(), "low_floors needs a drop (mm)");
@@ -2444,7 +2445,364 @@ struct Plan {
     });
   }
   json lowNotes = json::array();
+  // Lane upperfloor1 (docs/lanes/upperfloor1.md): low_floors with storey 2: {storey: 2, x, y, room, drop, method}. How the
+  // floor of an upper room is let down is a person's choice (method), never taken by itself:
+  //   "beams"  the floor beams inside the room are the ones the storey would have there, `drop` lower; the beams on the room's
+  //            outline (the 胴差, and beams added where none ran) stay, and the lower ones frame into their sides;
+  //   "hung"   no beam inside: joists between the beams of the outline, on 受け材 at those beams' sides;
+  //   "layers" the beams stay as they are, what lies on them gets thinner (joists left out, or the finish alone).
+  struct UpperLow {
+    Rect area;
+    std::string room, method;
+    double drop = 0;
+  };
+  const std::vector<UpperLow>& upperLowFloors() const {
+    if (upperLowCache) return *upperLowCache;
+    std::vector<UpperLow> out;
+    for (const auto& entry : inputs.value("low_floors", json::array())) {
+      if (!entry.is_object() || integer(entry, "storey", 1, 1, 2) != 2) continue;
+      need(storeys == 2, "この架構には 2 階がないので、2 階の床は下げられません");
+      UpperLow f;
+      f.area = rectangle(entry, nx, ny);
+      need(entry.contains("drop") && entry.at("drop").is_number(), "low_floors needs a drop (mm)");
+      f.room = entry.value("room", std::string());
+      f.drop = entry.at("drop").get<double>();
+      f.method = entry.value("method", std::string());
+      need(f.method == "beams" || f.method == "hung" || f.method == "layers",
+           "low_floors: 2 階の床は、下げ方（method: beams 梁を下げる / hung 梁の間に落とし込む / layers 床の層を薄くする）を人が選びます");
+      need(f.drop > 0 && f.drop <= 1000, "2 階の床を下げる寸法は 1000 mm までです");
+      need(upper.covers(f.area), "下げる床の範囲が、2 階の床の外に出ています");
+      for (const auto& z : inputs.value("floor_zones", json::array())) {
+        if (integer(z, "storey", 1, 1, 2) != 2) continue;
+        const Rect r = rectangle(z, nx, ny);
+        need(std::max(f.area.x0, r.x0) >= std::min(f.area.x1, r.x1) || std::max(f.area.y0, r.y0) >= std::min(f.area.y1, r.y1),
+             "下げる床の範囲に、床の組み方を変えた区域（floor_zones）が重なっています。どちらか一方にします");
+      }
+      for (const UpperLow& other : out)
+        need(std::max(f.area.x0, other.area.x0) >= std::min(f.area.x1, other.area.x1) ||
+                 std::max(f.area.y0, other.area.y0) >= std::min(f.area.y1, other.area.y1),
+             "Low floors must not overlap");
+      out.push_back(std::move(f));
+    }
+    upperLowCache = std::move(out);
+    return *upperLowCache;
+  }
+  mutable std::optional<std::vector<UpperLow>> upperLowCache;
+  bool upperLowCell(const std::string& room, int i, int j) const {
+    const auto& all = upperLowFloors();
+    return std::any_of(all.begin(), all.end(), [&](const UpperLow& f) {
+      return f.room == room && i >= f.area.x0 && i < f.area.x1 && j >= f.area.y0 && j < f.area.y1;
+    });
+  }
+  std::vector<UpperLow> upperLowRooms() const {  // one entry a room (its first rectangle)
+    std::vector<UpperLow> out;
+    for (const UpperLow& f : upperLowFloors())
+      if (std::none_of(out.begin(), out.end(), [&](const UpperLow& o) { return o.room == f.room; })) out.push_back(f);
+    return out;
+  }
+  // The parts of a level member along X or Y (0..1 of its length) inside that room: on a grid line, where the room is on both
+  // sides of it (never on the room's outline); between two lines, in the room's cells.
+  std::vector<std::pair<double, double>> insideUpperLow(const Piece& p, const std::string& room) const {
+    std::vector<std::pair<double, double>> out;
+    const double dx = p.to.X() - p.from.X(), dy = p.to.Y() - p.from.Y();
+    const bool alongX = std::abs(dy) < 1e-6 && std::abs(dx) > 1e-6, alongY = std::abs(dx) < 1e-6 && std::abs(dy) > 1e-6;
+    if (!alongX && !alongY) return out;
+    const double across = alongX ? p.from.Y() : p.from.X();
+    const int n = alongX ? ny : nx, bays = alongX ? nx : ny;
+    const auto at = [&](int k) { return alongX ? y(k) : x(k); };
+    const auto cell = [&](int k, int c) { return alongX ? upperLowCell(room, k, c) : upperLowCell(room, c, k); };
+    int line = -1, between = -1;
+    for (int k = 0; k <= n; ++k)
+      if (std::abs(at(k) - across) < 1e-6) line = k;
+    for (int k = 0; k < n && line < 0; ++k)
+      if (across > at(k) && across < at(k + 1)) between = k;
+    if (line < 0 && between < 0) return out;
+    for (int k = 0; k < bays; ++k) {
+      if (!(line >= 0 ? cell(k, line - 1) && cell(k, line) : cell(k, between))) continue;
+      double a = alongX ? (x(k) - p.from.X()) / dx : (y(k) - p.from.Y()) / dy;
+      double b = alongX ? (x(k + 1) - p.from.X()) / dx : (y(k + 1) - p.from.Y()) / dy;
+      if (a > b) std::swap(a, b);
+      a = std::clamp(a, 0.0, 1.0), b = std::clamp(b, 0.0, 1.0);
+      if (b - a > 1e-9) out.emplace_back(a, b);
+    }
+    std::sort(out.begin(), out.end());
+    std::vector<std::pair<double, double>> joined;
+    for (const auto& s : out)
+      if (!joined.empty() && s.first <= joined.back().second + 1e-9) joined.back().second = std::max(joined.back().second, s.second);
+      else joined.push_back(s);
+    return joined;
+  }
+  // On every side of a plan point is the room (a post standing in it, not on its outline nor in an outer wall).
+  bool amidUpperLow(const std::string& room, const gp_Pnt& p) const {
+    for (const double dx : {-1.0, 1.0})
+      for (const double dy : {-1.0, 1.0}) {
+        bool in = false;
+        for (const UpperLow& f : upperLowFloors())
+          in |= f.room == room && p.X() + dx > x(f.area.x0) && p.X() + dx < x(f.area.x1) && p.Y() + dy > y(f.area.y0) && p.Y() + dy < y(f.area.y1);
+        if (!in) return false;
+      }
+    return true;
+  }
+  // Does this member give way to the room's lower floor? (With "layers" the beams stay.)
+  static bool givesWay(const UpperLow& f, const Piece& p) {
+    if (p.stage != "2階床組" || !p.hardware.empty()) return false;
+    return f.method != "layers" || p.role == "joist";  // (a joistless floor: beams and boards stay, the finish gets thinner)
+  }
+  struct LowCut {  // what was there, to be made again lower
+    UpperLow room;
+    Piece piece;
+    double from, to;
+  };
+  std::vector<LowCut> lowCuts;
+  void upperLowFraming() {
+    const auto rooms = upperLowRooms();
+    if (rooms.empty()) return;
+    const std::string stage = "2階床組", ref = "second_fl";
+    const double ply = sheathingThickness(), beamZ = supportTop(ref), half = section("rim_beam").width / 2;
+    const bool joistless = std::abs(height(ref) - finish - ply - beamZ) < 1e-6 &&
+                           inputs.value("second_floor_system", data.at("presets").at("entries").at("second_floor_system").at("value").get<std::string>()) == "joistless";
+    const auto isBeam = [&](const Piece& p) {
+      return p.hardware.empty() && p.stage == stage && (p.role == "floor_beam" || p.role == "rim_beam") && std::abs(p.from.Z() - p.to.Z()) < 1e-6;
+    };
+    for (const UpperLow& f : rooms) {
+      std::vector<Rect> areas;
+      for (const UpperLow& o : upperLowFloors())
+        if (o.room == f.room) areas.push_back(o.area);
+      const std::string prefix = "floor/low2/" + std::to_string(f.area.x0) + "/" + std::to_string(f.area.y0);
+      // The beams the lower floor stops at, where none runs on the room's outline yet.
+      int added = 0;
+      if (f.method != "layers")
+        for (const bool alongX : {true, false})
+          for (int line = 0; line <= (alongX ? ny : nx); ++line)
+            for (int k = 0; k < (alongX ? nx : ny); ++k) {
+              const auto in = [&](int c) { return alongX ? upperLowCell(f.room, k, c) : upperLowCell(f.room, c, k); };
+              if (in(line - 1) == in(line)) continue;
+              const gp_Pnt a = alongX ? at(k, line, beamZ) : at(line, k, beamZ), b = alongX ? at(k + 1, line, beamZ) : at(line, k + 1, beamZ);
+              const gp_Pnt mid((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2, beamZ);
+              if (std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+                    return isBeam(p) && std::abs(p.from.Z() - beamZ) < 1e-6 && (alongX ? std::abs(p.from.Y() - p.to.Y()) < 1e-6 : std::abs(p.from.X() - p.to.X()) < 1e-6) &&
+                           onSegment(p, mid);
+                  }))
+                continue;
+              int last = k + 1;  // as far as the outline runs on with no beam
+              for (; last < (alongX ? nx : ny); ++last) {
+                const auto next = [&](int c) { return alongX ? upperLowCell(f.room, last, c) : upperLowCell(f.room, c, last); };
+                if (next(line - 1) == next(line)) break;
+                const gp_Pnt m2 = alongX ? gp_Pnt((x(last) + x(last + 1)) / 2, y(line), beamZ) : gp_Pnt(x(line), (y(last) + y(last + 1)) / 2, beamZ);
+                if (std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+                      return isBeam(p) && std::abs(p.from.Z() - beamZ) < 1e-6 && (alongX ? std::abs(p.from.Y() - p.to.Y()) < 1e-6 : std::abs(p.from.X() - p.to.X()) < 1e-6) &&
+                             onSegment(p, m2);
+                    }))
+                  break;
+              }
+              member("floor_beam", prefix + "/edge/" + (alongX ? "x/" : "y/") + std::to_string(line) + "/" + std::to_string(k), a,
+                     alongX ? at(last, line, beamZ) : at(line, last, beamZ), ref, ref, stage);
+              ++added;
+            }
+      const std::size_t edges = pieces.size();
+      const auto edgeBeam = [&](const gp_Pnt& p, bool alongX) -> const Piece* {  // across the lower member's end
+        const Piece* best = nullptr;
+        for (std::size_t n = 0; n < edges; ++n) {
+          const Piece& b = pieces[n];
+          if (!isBeam(b) || b.attributes.count("low_floor") || std::abs(b.from.Z() - beamZ) > 1e-6 || !onSegment(b, p)) continue;
+          if ((std::abs(b.from.Y() - b.to.Y()) < 1e-6) != alongX) continue;
+          if (!best || b.section.depth > best->section.depth) best = &b;
+        }
+        return best;
+      };
+      const double boardTop = height(ref) - finish - f.drop;
+      double sheetTop = boardTop;
+      json shallow = json::array();
+      int beams = 0, joists = 0;
+      double lowest = boardTop - ply;
+      if (f.method == "beams") {
+        std::set<std::string> told;
+        for (const LowCut& cut : lowCuts) {
+          if (cut.room.room != f.room || cut.piece.role == "floor_sheathing") continue;
+          Piece low = cut.piece;
+          const gp_Vec axis(cut.piece.from, cut.piece.to);
+          const double length = axis.Magnitude();
+          double from = cut.from, to = cut.to;
+          if (low.role == "joist") from += half / length, to -= half / length;  // up to the beams' faces
+          if ((to - from) * length <= 50) continue;
+          low.from = cut.piece.from.Translated(axis * from + gp_Vec(0, 0, -f.drop));
+          low.to = cut.piece.from.Translated(axis * to + gp_Vec(0, 0, -f.drop));
+          low.key = cut.piece.key + "/low/" + std::to_string(static_cast<int>(std::llround(cut.from * length)));
+          if (const auto own = memberSection(low.role, low.key)) {
+            low.section = *own;
+            low.catalog = own->catalog;
+            low.attributes["section_override"] = own->catalog;
+          }
+          low.plannedDepth = 0;
+          const Piece made = low;
+          add(std::move(low));
+          lowest = std::min(lowest, made.from.Z() - made.section.depth);
+          if (made.role == "joist") {
+            ++joists;
+            continue;
+          }
+          ++beams;
+          hardware("beam_end_plate", made.key + "/fitting/start", made.from, ref, stage);
+          hardware("beam_end_plate", made.key + "/fitting/end", made.to, ref, stage);
+          const bool along = std::abs(made.from.Y() - made.to.Y()) < 1e-6;
+          for (const gp_Pnt& end : {made.from, made.to})
+            if (const Piece* edge = edgeBeam(gp_Pnt(end.X(), end.Y(), beamZ), !along); edge && f.drop + made.section.depth > edge->section.depth + 0.5)
+              if (told.insert(edge->key + ">" + made.key).second)
+                shallow.push_back({{"edge", edge->key}, {"low", made.key}, {"have", edge->section.depth}, {"need", f.drop + made.section.depth}});
+        }
+      } else if (f.method == "hung") {
+        need(areas.size() == 1, "梁の間に落とし込む形は、四角い室だけです。室を線で分けるか、「梁を下げる」を選びます");
+        int mains = 0;
+        for (const LowCut& cut : lowCuts) {
+          const auto grade = cut.piece.attributes.find("floor_beam_grade");
+          if (cut.room.room == f.room && cut.piece.role == "floor_beam" && (grade == cut.piece.attributes.end() || grade->second != "小梁")) ++mains;
+        }
+        const Rect& r = f.area;
+        // The joists take the place of a larger beam only over a small room (two modules: how far the drawn ones may run).
+        const double across = std::min(x(r.x1) - x(r.x0), y(r.y1) - y(r.y0));
+        need(mains == 0 || across <= 2 * module + 1, "この室の中を大きい床梁が " + std::to_string(mains) + " 本通っています。その梁をやめて根太だけで掛けられるのは、短い側が " +
+                                                         keyNumber(2 * module) + " mm までの室です。「梁を下げる」を選ぶか、範囲を線で分けて下げます");
+        const bool alongX = x(r.x1) - x(r.x0) <= y(r.y1) - y(r.y0);  // the joists' way: the shorter
+        const auto joist = construction::section("TIMBER-45x105", patch), ledger = construction::section("TIMBER-45x60", patch);
+        const double joistTop = boardTop - ply, ledgerTop = joistTop - joist.depth;
+        double depth = 1e300;
+        for (const int line : alongX ? std::vector<int>{r.x0, r.x1} : std::vector<int>{r.y0, r.y1})
+          for (int k = alongX ? r.y0 : r.x0; k < (alongX ? r.y1 : r.x1); ++k) {
+            const gp_Pnt mid = alongX ? gp_Pnt(x(line), (y(k) + y(k + 1)) / 2, beamZ) : gp_Pnt((x(k) + x(k + 1)) / 2, y(line), beamZ);
+            const Piece* edge = edgeBeam(mid, !alongX);
+            need(edge != nullptr, "落とし込んだ根太を受ける梁が、室の周りにありません");
+            depth = std::min(depth, edge->section.depth);
+          }
+        need(ledgerTop - ledger.depth > beamZ - depth - 0.5,
+             "落とし込んだ根太（45×105）と受け材（45×60）が、周りの梁（成 " + keyNumber(depth) + "）の下に出ます。下げる寸法は " +
+                 keyNumber(std::max(0.0, std::floor(depth - joist.depth - ledger.depth))) + " mm まで、または周りの梁の成を大きくします");
+        const double a0 = alongX ? x(r.x0) + half : y(r.y0) + half, a1 = alongX ? x(r.x1) - half : y(r.y1) - half;
+        const double b0 = (alongX ? y(r.y0) : x(r.x0)) + half + joist.width / 2, b1 = (alongX ? y(r.y1) : x(r.x1)) - half - joist.width / 2;
+        const int parts = std::max(1, static_cast<int>(std::ceil((b1 - b0) / (module / 3) - 1e-6)));
+        const auto place = [&](double along, double across, double z) { return alongX ? gp_Pnt(along, across, z) : gp_Pnt(across, along, z); };
+        for (int k = 0; k <= parts; ++k, ++joists) {
+          const double b = b0 + (b1 - b0) * k / parts;
+          member("joist", prefix + "/joist/" + std::to_string(k), place(a0, b, joistTop), place(a1, b, joistTop), ref, ref, stage, 1, joist);
+        }
+        for (int side = 0; side < 2; ++side) {
+          const double a = side ? a1 - ledger.width / 2 : a0 + ledger.width / 2;
+          member("joist", prefix + "/ledger/" + std::to_string(side), place(a, b0 - joist.width / 2, ledgerTop), place(a, b1 + joist.width / 2, ledgerTop), ref, ref, stage, 1, ledger);
+          pieces.back().attributes["low_floor_part"] = "ledger";
+        }
+        lowest = ledgerTop - ledger.depth;
+      } else {
+        const double depth = section("joist").depth;
+        const double least = joistless ? 0 : depth - ply, most = least + finish;
+        need(f.drop >= least - 0.5 && f.drop <= most + 0.5,
+             joistless ? (finish < 10 ? std::string("この 2 階の床は、梁の上に厚物合板 ") + keyNumber(ply) + " mm だけなので、薄くできる層がありません。"
+                                      : "この 2 階の床で薄くできるのは、仕上げの " + keyNumber(finish) + " mm までです。") + "「梁を下げる」か「梁の間に落とし込む」を選びます"
+                       : "この 2 階の床で薄くできるのは、根太（" + keyNumber(depth) + "）を厚物合板（" + keyNumber(ply) + "）に替える " + keyNumber(least) + " mm から " +
+                             keyNumber(most) + " mm までです。それより下げるには「梁を下げる」か「梁の間に落とし込む」を選びます");
+        sheetTop = beamZ + ply;
+        lowest = beamZ;  // the beams themselves are where they were
+      }
+      // The boards, cell by cell, up to the faces of the beams round the room ("layers": on them).
+      if (f.method != "layers" || !joistless) {
+        const double in = f.method == "layers" ? section("joist").width / 2 : half;
+        for (const Rect& r : areas)
+          for (int i = r.x0; i < r.x1; ++i)
+            for (int j = r.y0; j < r.y1; ++j) {
+              const double a = x(i) + (upperLowCell(f.room, i - 1, j) ? 0 : in), b = x(i + 1) - (upperLowCell(f.room, i + 1, j) ? 0 : in),
+                           c = y(j) + (upperLowCell(f.room, i, j - 1) ? 0 : in), d = y(j + 1) - (upperLowCell(f.room, i, j + 1) ? 0 : in);
+              if (b - a < 1 || d - c < 1) continue;
+              if (f.method == "beams" && !joistless) continue;  // the joists carry the storey's own way of boarding
+              geom::Section s;
+              s.width = b - a;
+              s.depth = ply;
+              member("floor_sheathing", "floor/low2/ply/" + std::to_string(i) + "/" + std::to_string(j), gp_Pnt((a + b) / 2, c, sheetTop),
+                     gp_Pnt((a + b) / 2, d, sheetTop), ref, ref, stage, 1, s);
+            }
+      }
+      for (std::size_t n = edges; n < pieces.size(); ++n) {
+        pieces[n].attributes["low_floor"] = "true";
+        if (!f.room.empty()) pieces[n].attributes["lowered_floor_room"] = f.room;
+      }
+      json rects = json::array();
+      for (const Rect& r : areas) rects.push_back({{"x", {r.x0, r.x1}}, {"y", {r.y0, r.y1}}});
+      lowNotes.push_back({{"storey", 2}, {"room", f.room}, {"method", f.method}, {"drop", f.drop}, {"areas", rects}, {"beams", beams}, {"joists", joists},
+                          {"edge_beams_added", added}, {"lowest_z", lowest}, {"shallow_edges", shallow}});
+      const std::string way = f.method == "beams"  ? "室の中の床梁 " + std::to_string(beams) + " 本を " + keyNumber(f.drop) + " mm 下げ、周りの梁の横に掛けました"
+                              : f.method == "hung" ? "室の中の床梁をやめ、周りの梁の間に根太 " + std::to_string(joists) + " 本を受け材で落とし込みました（根太・受け材の断面は作図用。未照査）"
+                                                   : std::string(joistless ? "梁と合板はそのままで、仕上げの厚さだけで下げる形です" : "梁はそのままで、根太をやめて厚物合板を梁に直に張りました");
+      warnings.push_back("2 階の下げた床（FL−" + keyNumber(f.drop) + "）：" + way + "。" +
+                         (added ? "室の外周で梁の無かった所に、梁を " + std::to_string(added) + " 本足しました（下の支えは未照査）。" : std::string()) +
+                         "床の段差で水平構面が切れるので、床の固さは要確認です（未評価）。");
+    }
+  }
+  // After every member is final: the posts over and under a lowered floor's beams go to them, and nothing of the storey's own
+  // height may be left running through the room (a cantilever of a balcony).
+  void followUpperLow() {
+    for (const UpperLow& f : upperLowRooms()) {
+      if (f.method == "layers") continue;
+      for (const Piece& p : pieces) {
+        if (!p.hardware.empty() || p.stage != "2階床組" || p.attributes.count("low_floor") || p.role == "floor_sheathing" || p.role == "joist" ||
+            std::abs(p.from.Z() - p.to.Z()) > 1e-6 || p.from.Z() < supportTop("second_fl") - f.drop + 1)
+          continue;
+        need(insideUpperLow(p, f.room).empty(),
+             "下げる室の中を、階の高さのままの梁（" + p.key + "）が通ります。バルコニー・跳ね出しを支える梁は下げられないので、その梁の無い範囲を線で分けるか、"
+             "バルコニーを受け柱で支える形にしてから下げます");
+      }
+      // A lowered beam that comes partly over a 受け梁 under the outline's beam stops at its face (it cannot sit in both).
+      for (Piece& p : pieces) {
+        if (!p.hardware.empty() || p.role != "floor_beam" || !p.attributes.count("low_floor")) continue;
+        const double top = p.from.Z(), bottom = top - p.section.depth;
+        for (const bool start : {true, false}) {
+          const gp_Pnt end = start ? p.from : p.to;
+          gp_Vec in(end, start ? p.to : p.from);
+          if (in.Magnitude() < 200) continue;
+          in.Normalize();
+          for (const Piece& s : pieces) {
+            if (!s.hardware.empty() || !s.attributes.count("beam_support") || std::abs(s.from.Z() - s.to.Z()) > 1e-6 || !onSegment(s, end)) continue;
+            const gp_Vec along(s.from, s.to);
+            if (along.Magnitude() < 1 || std::abs(along.Normalized().Dot(in)) > 1e-3) continue;
+            if (s.from.Z() <= bottom + 1 || s.from.Z() >= (top + bottom) / 2 || s.from.Z() - s.section.depth >= top) continue;
+            const gp_Pnt face = end.Translated(in * (s.section.width / 2));
+            (start ? p.from : p.to) = face;
+            if (Piece* plate = pieceByKey(p.key + (start ? "/fitting/start" : "/fitting/end"))) {
+              const gp_Vec by(end, face);
+              plate->from.Translate(by), plate->to.Translate(by);
+            }
+            break;
+          }
+        }
+      }
+      int feet = 0, heads = 0;
+      for (Piece& c : pieces) {
+        if (!c.hardware.empty() || (c.stage != "1階軸組" && c.stage != "2階軸組")) continue;
+        if (std::abs(c.from.X() - c.to.X()) > 1e-6 || std::abs(c.from.Y() - c.to.Y()) > 1e-6 || !amidUpperLow(f.room, c.from)) continue;
+        double top = -1e300, underside = 1e300;
+        for (const Piece& b : pieces) {
+          if (!b.attributes.count("low_floor") || !b.hardware.empty() || b.stage != "2階床組" || b.role == "floor_sheathing" || !onSegment(b, c.from)) continue;
+          top = std::max(top, b.from.Z());
+          underside = std::min(underside, b.from.Z() - b.section.depth);
+        }
+        gp_Pnt &low = c.from.Z() <= c.to.Z() ? c.from : c.to, &high = c.from.Z() <= c.to.Z() ? c.to : c.from;
+        if (c.stage == "2階軸組") {
+          need(f.method != "hung" || c.role == "stud", "下げる室の中に 2 階の柱が立っています。梁の間に落とし込む形では受ける梁が無くなるので、「梁を下げる」を選びます");
+          if (std::abs(low.Z() - supportTop("second_fl")) > 1 && std::abs(low.Z() - studFoot(2)) > 1) continue;
+          low.SetZ(top > -1e299 ? top : low.Z() - f.drop);
+          ++feet;
+          if (Piece* plate = pieceByKey(c.key + "/foot")) plate->from.SetZ(low.Z()), plate->to.SetZ(low.Z());
+        } else {
+          if (underside > 1e299 || high.Z() <= underside + 1e-6 || underside < low.Z() + 100) continue;
+          high.SetZ(underside);
+          ++heads;
+          Piece* plate = pieceByKey(c.key + "/head");
+          if (!plate && c.key.size() > 2 && c.key.compare(c.key.size() - 2, 2, "/1") == 0) plate = pieceByKey(c.key.substr(0, c.key.size() - 2) + "/head");
+          if (plate) plate->from.SetZ(underside), plate->to.SetZ(underside);
+        }
+      }
+      if (feet || heads)
+        warnings.push_back("下げた床の梁に合わせて、1 階の柱・間柱 " + std::to_string(heads) + " 本の頭と、2 階の柱・間柱 " + std::to_string(feet) + " 本の足を動かしました。");
+    }
+  }
   void lowFraming() {
+    upperLowFraming();  // lane upperfloor1
     const auto all = lowFloors();
     if (all.empty()) return;
     const std::string stage = "1階床組", ref = "first_fl";
@@ -3295,6 +3653,8 @@ struct Plan {
           for (const LowFloor& f : lowFloors()) holes.push_back(f.area);  // lane refbuild3
           for (const auto& b : bathFloors()) holes.push_back(b.area);  // lane floorfound (D-24)
         }
+        if (floor == 2)
+          for (const UpperLow& f : upperLowFloors()) holes.push_back(f.area);  // lane upperfloor1
         for (const auto& entry : floorOpeningsAll())
           if (entry.is_object() && integer(entry, "storey", 2, 1, storeys) == floor) holes.push_back(rectangle(entry, nx, ny));
         const auto lines = [&](int lo, int hi, const std::set<int>& skip) {
@@ -3571,7 +3931,13 @@ struct Plan {
              other.earth ? "A floor opening must not overlap an earth floor" : "Floor openings must not overlap");
       holes.push_back({floor, rect, false});
     }
-    if (holes.empty()) return;
+    const auto upperLows = upperLowRooms();  // lane upperfloor1
+    for (const UpperLow& f : upperLowFloors())
+      for (const auto& other : holes)
+        need(other.storey != 2 || std::max(f.area.x0, other.area.x0) >= std::min(f.area.x1, other.area.x1) ||
+                 std::max(f.area.y0, other.area.y0) >= std::min(f.area.y1, other.area.y1),
+             "下げる床の範囲に、階段・吹抜けの床の開口があります。開口の無い側だけを、線で分けてから下げます");
+    if (holes.empty() && upperLows.empty()) return;
     auto floorOf = [](const Piece& p) { return p.stage == "1階床組" ? 1 : p.stage == "2階床組" ? 2 : 0; };
     // Lane refbuild6fix: a bent room's low floor is several rectangles, and what stands on the line two of them meet in is in
     // neither: a 大引 on the line of the room's re-entrant side ran on over the low floor, at the storey's height. By the bays of
@@ -3630,6 +3996,9 @@ struct Plan {
         a = std::clamp(a, 0.0, 1.0), b = std::clamp(b, 0.0, 1.0);
         if (std::abs(a - b) > 1e-9) takeOut(std::min(a, b), std::max(a, b));
       });
+      for (const UpperLow& f : upperLows)
+        if (givesWay(f, p))
+          for (const auto& [a, b] : insideUpperLow(p, f.room)) takeOut(a, b);
       for (const auto& hole : holes) {
         if (hole.storey != floorOf(p)) continue;
         double first = 0, last = 1;
@@ -3669,8 +4038,21 @@ struct Plan {
       for (const LowFloor& f : lows)
         if (mx > x(f.area.x0) && mx < x(f.area.x1) && my > y(f.area.y0) && my < y(f.area.y1)) bracesOverLow.insert(p.key);
     }
-    if (!bracesOverLow.empty())
-      warnings.push_back("下げた床の隅の火打土台 " + std::to_string(bracesOverLow.size()) +
+    std::size_t upperBraces = 0;  // lane upperfloor1: and a corner's 火打梁 of the second storey
+    for (const auto& p : original) {
+      for (const UpperLow& f : upperLows)
+        if (givesWay(f, p))
+          for (const auto& [a, b] : insideUpperLow(p, f.room)) lowCuts.push_back({f, p, a, b});
+      if (p.role != "horizontal_brace" || floorOf(p) != 2) continue;
+      const gp_Pnt middle((p.from.X() + p.to.X()) / 2, (p.from.Y() + p.to.Y()) / 2, 0);
+      for (const UpperLow& f : upperLows)
+        if (f.method != "layers" && amidUpperLow(f.room, middle)) upperBraces += bracesOverLow.insert(p.key).second;
+    }
+    if (upperBraces)
+      warnings.push_back("2 階の下げた床の隅の火打梁 " + std::to_string(upperBraces) +
+                         " 本は、下げた床の上に出るので入れていません。隅の固め方（水平構面）は未評価です。");
+    if (bracesOverLow.size() > upperBraces)
+      warnings.push_back("下げた床の隅の火打土台 " + std::to_string(bracesOverLow.size() - upperBraces) +
                          " 本は、床の上に出るので入れていません。隅の固め方（水平構面）は未評価です。");
     for (const auto& p : original) {
       if (bracesOverLow.count(p.key)) continue;
@@ -7230,9 +7612,78 @@ struct Plan {
     }
     return true;
   }
+  // Lane upperfloor1: a beam cut at a lowered floor's outline held the beams of that line up where they ended at its sides.
+  // Cut there, nothing ran through: a column (or a 受け梁 over a door) goes under it as for a long beam; else the two beams of
+  // the line are made one, which the cut one and the lowered one frame into.
+  void holdCutEnds(bool supports) {
+    const auto cuts = lowCuts;
+    const double beamZ = supportTop("second_fl");
+    std::vector<gp_Pnt> seen;
+    for (const LowCut& cut : cuts) {
+      if (cut.piece.role != "floor_beam" || cut.room.method == "layers") continue;
+      const gp_Vec axis(cut.piece.from, cut.piece.to);
+      const bool alongX = std::abs(axis.Y()) < 1e-6;
+      for (const double t : {cut.from, cut.to}) {
+        const gp_Pnt q = cut.piece.from.Translated(axis * t);
+        if (std::any_of(seen.begin(), seen.end(), [&](const gp_Pnt& s) { return s.Distance(q) < 1; })) continue;
+        seen.push_back(q);
+        std::vector<std::size_t> level;
+        bool through = false, held = false;
+        for (std::size_t n = 0; n < pieces.size(); ++n) {
+          const Piece& p = pieces[n];
+          if (!p.hardware.empty()) continue;
+          if ((p.role == "column" || p.role == "through_column") && std::hypot(p.from.X() - q.X(), p.from.Y() - q.Y()) < 1 &&
+              std::min(p.from.Z(), p.to.Z()) < beamZ - 1000 && std::max(p.from.Z(), p.to.Z()) > beamZ - 1000)
+            held = true;
+          if (p.stage != "2階床組" || (p.role != "floor_beam" && p.role != "rim_beam") || p.attributes.count("low_floor") ||
+              std::abs(p.from.Z() - beamZ) > 1e-6 || std::abs(p.to.Z() - beamZ) > 1e-6 || !onSegment(p, q))
+            continue;
+          level.push_back(n);
+          through |= std::hypot(p.from.X() - q.X(), p.from.Y() - q.Y()) > 1 && std::hypot(p.to.X() - q.X(), p.to.Y() - q.Y()) > 1;
+          held |= heldBelow(p, q);
+        }
+        if (through || held || level.empty()) continue;
+        const Piece deepest = pieces[*std::max_element(level.begin(), level.end(), [&](std::size_t a, std::size_t b) {
+          return pieces[a].section.depth < pieces[b].section.depth;
+        })];
+        int i = -1, j = -1;
+        for (int k = 0; k <= nx; ++k)
+          if (std::abs(x(k) - q.X()) < 1) i = k;
+        for (int k = 0; k <= ny; ++k)
+          if (std::abs(y(k) - q.Y()) < 1) j = k;
+        if (supports && i >= 0 && j >= 0 && beamSupport(deepest, i, j)) continue;
+        std::vector<std::size_t> line;  // the outline's own two
+        for (const std::size_t n : level)
+          if ((std::abs(pieces[n].from.Y() - pieces[n].to.Y()) < 1e-6) != alongX) line.push_back(n);
+        const std::string place = i >= 0 && j >= 0 ? pointName(i, j) : keyNumber(q.X()) + ", " + keyNumber(q.Y());
+        need(line.size() == 2 && pieces[line[0]].from.Distance(pieces[line[0]].to) + pieces[line[1]].from.Distance(pieces[line[1]].to) <= stock + 1e-6,
+             "下げた床の外周の " + place + " で、周りの梁を受ける物がなくなります。その下に 1 階の柱を足す（columns）か、室の範囲を変えてから下げます");
+        const Piece gone = pieces[line[1]];
+        Piece& one = pieces[line[0]];
+        const auto far = [&](const Piece& p) { return p.from.Distance(q) > p.to.Distance(q) ? p.from : p.to; };
+        const bool atStart = one.from.Distance(q) < 1;
+        (atStart ? one.from : one.to) = far(gone);
+        if (deepest.section.depth > one.section.depth) {  // as deep as the deepest that ends there: it carries them all now
+          one.section = deepest.section, one.catalog = deepest.catalog, one.plannedDepth = 0;
+          one.attributes.erase("section_override");
+          one.attributes.erase("floor_beam_grade");
+        }
+        const std::string kept = one.key;
+        if (Piece* plate = pieceByKey(kept + (atStart ? "/fitting/start" : "/fitting/end"))) {
+          const gp_Pnt end = far(gone);
+          plate->from.SetX(end.X()), plate->from.SetY(end.Y()), plate->to.SetX(end.X()), plate->to.SetY(end.Y());
+        }
+        for (auto it = pieces.begin(); it != pieces.end();)
+          if (it->key == gone.key || it->key.rfind(gone.key + "/fitting/", 0) == 0) keys.erase(it->key), it = pieces.erase(it);
+          else ++it;
+        warnings.push_back("下げた床の外周の " + place + " では、下に柱を立てられないので、周りの梁 2 本を 1 本に通しました。通した梁の断面は未照査（要確認）です。");
+      }
+    }
+  }
   void beamSupports() {
     const std::string mode = inputs.value("beam_supports", std::string("auto"));
     need(mode == "auto" || mode == "none", "beam_supports must be auto or none");
+    if (!lowCuts.empty()) holdCutEnds(mode == "auto");  // lane upperfloor1
     if (mode == "none") return;
     const double offset = jointOffset();
     std::vector<std::size_t> members;
@@ -9406,6 +9857,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Lane frameinputs (抜-2): the posts under a beam of its own section follow its underside.
     plan.followRimSection();  // lane guidefix1: before the members of their own section
     plan.followMemberSections();
+    plan.followUpperLow();  // lane upperfloor1
     // Lane framegen (G-7): the braces' heads at their columns' tops, once every post has its final height.
     plan.braceHeads();
     // Lane facepanel (M-7): the 面材 of the bearing walls, once every upright is final (the joints find them).

@@ -37,6 +37,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
+#include "sbr/doc/LoweredFloor.h"  // lane upperfloor1
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
@@ -377,6 +378,12 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       ++joists;
     }
     if (joists > 0) view.symbols.insert("joist_dashed");
+    if (preset == "second_floor") {  // lane upperfloor1: the floor's plane is cut at the step, never "enough" here
+      std::string low;
+      for (const auto& f : doc::loweredFloorsIn(document))
+        if (f.upper()) low += (low.empty() ? "「" : "・「") + f.name + "」（FL-" + std::to_string(std::lround(f.drop)) + "、" + doc::loweredFloorWay(f.method) + "）";
+      if (!low.empty()) view.calculationNotes.push_back("要確認：床を下げた室" + low + "の周りで、床の水平構面が段差で切れます。床の固さと段差の納まりは未評価。");
+    }
     if (!thick.empty()) {
       std::string kind;
       for (const auto& m : doc::Modeler::structuralMaterialsOf(document))

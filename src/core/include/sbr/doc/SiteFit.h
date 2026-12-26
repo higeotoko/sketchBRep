@@ -19,6 +19,8 @@
 //   drain_under_porch      a drain (set_site_drainage) under a porch's floor or steps
 //   hood_off_wall          a レンジフード over 350 mm from the wall it blows to, with no duct given
 //   joint_under_post       a 胴差・床梁・桁's joint at the foot of a post standing on it
+// Lane upperfloor1 (LoweredFloor.h upperFloorMisfits), what a lowered floor of the second storey meets:
+//   lowered_floor_ceiling, lowered_floor_beam, lowered_floor_brace, lowered_floor_wall, lowered_floor_stair, lowered_floor_pipe
 // Lane drawpolish4 (SiteFitWork.cpp), for the construction set's sheets only:
 //   stud_short, short_piece, over_stock, joint_in_cantilever, joint_at_eaves   the frame's timbers as they are to be cut
 //   board_in_joists, insulation_over_joist, joist_across_entrance, balcony_beam_over_floor            heights that do not go together

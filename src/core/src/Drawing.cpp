@@ -714,6 +714,8 @@ std::vector<EarthFloorOnPlan> earthFloorsOnPlan(const doc::Document& document, c
   std::vector<doc::EarthFloorShape> shapes;
   if (lowered)
     for (doc::LoweredFloorShape& l : doc::loweredFloorsIn(document)) {
+      // Lane upperfloor1: a framing plan of one storey says its own storey's.
+      if (spec.framingPreset == "second_floor" ? !l.upper() : (spec.framingPreset == "foundation" || spec.framingPreset == "first_floor") && l.upper()) continue;
       doc::EarthFloorShape s;
       s.room = l.room;
       s.name = l.name;
@@ -727,7 +729,7 @@ std::vector<EarthFloorOnPlan> earthFloorsOnPlan(const doc::Document& document, c
     // (the 基礎・土台伏図 is cut under the floor: the storey over it)
     // (lane refbuild3: the 1階床伏図 is cut a little under the floor)
     const bool under = (spec.framingPreset == "foundation" && s.floorZ > z && s.floorZ < z + 2500.0) ||
-                       (lowered && spec.framingPreset == "first_floor" && s.floorZ > z && s.floorZ < z + 1000.0);
+                       (lowered && (spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor") && s.floorZ > z && s.floorZ < z + 1000.0);
     if (!document.isVisible(s.room) || (!under && (s.floorZ > z + 1.0 || s.floorZ < z - 2500.0))) continue;
     EarthFloorOnPlan e;
     double u = 0, v = 0;
@@ -893,7 +895,7 @@ void addFloorPattern(const doc::Document& document, const EarthFloorOnPlan& e, d
     for (const auto& [a, b] : clip(gp_Pnt2d(c, v0), gp_Vec2d(1, 1))) put(a, b);
 }
 void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
-  const bool foundation = spec.framingPreset == "foundation", floorFraming = spec.framingPreset == "first_floor";
+  const bool foundation = spec.framingPreset == "foundation", floorFraming = spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor";
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
   std::vector<EarthFloorOnPlan> floors = earthFloorsOnPlan(document, spec, proj, true);  // lane refbuild3: the lowered floors too
   if (!floorFraming)
@@ -6901,7 +6903,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (posts > 0) view.symbols.insert("floor_post");
     if (spec.framingPreset == "foundation" && !doc::deepFoundations(document).empty()) addEarthFloors(document, spec, proj, view);  // lane refbuild6
   }
-  if (spec.kind == ViewKind::Plan && spec.framingPreset == "first_floor") addEarthFloors(document, spec, proj, view);  // lane refbuild3
+  if (spec.kind == ViewKind::Plan && (spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor")) addEarthFloors(document, spec, proj, view);  // lane refbuild3
   // Lane roofframe (D-21, docs/453 §4.2): on a 小屋伏図 / 下屋伏図 each 小屋束 (roof_post) as a circle (1.2 mm radius on
   // paper) at its plan centre: seen from above it is under the 母屋・棟木 it carries and was not read at all. The 垂木 are
   // drawn in part (selected(): the first few of each run), told under the drawing.
