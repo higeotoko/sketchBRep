@@ -875,7 +875,9 @@ json quantityOf(const Document& d, const std::string& floor, const std::string& 
       out["row"] = {{"floor", floor}, {"name", row.value("name", floor)}, {"direction", direction},
                     {"existing_m", row.value("existing_m", json())},
                     {"required_m", row.value("required_m", json())}, {"status", row.value("status", json())},
-                    {"reasons", row.value("reasons", json::array())}}, carryLeftOut(row, out["row"]);
+                    {"reasons", row.value("reasons", json::array())}};
+  for (const auto& row : report.value("rows", json::array()))
+    if (row.value("floor", std::string()) == floor && row.value("direction", std::string()) == direction) carryLeftOut(row, out["row"]);
   if (!id.empty())
     for (const auto& w : report.value("walls", json::array()))
       if (w.value("id", std::string()) == id) {

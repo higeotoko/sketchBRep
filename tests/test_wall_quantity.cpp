@@ -183,8 +183,8 @@ TEST_F(WallQuantity, UnconfirmedSpecificationsAndIncompleteWallsRemainUnknown) {
   auto in = sample();
   in["walls"][0]["verified"] = false;
   auto r = report(in);
+  EXPECT_TRUE(r["rows"][0]["existing_m"].is_null());
   // Lane wallpart1 (docs/406 その 33): the wall is 0 there, and the row is to be confirmed, not told short.
-  EXPECT_EQ(r["rows"][0]["existing_m"], 0.0) << r["rows"][0].dump();
   EXPECT_TRUE(r["rows"][0].value("to_confirm", false));
   EXPECT_TRUE(r["walls"][0]["effective_m"].is_null());
   EXPECT_EQ(r["rows"][0]["status"], "not_evaluated");
@@ -194,6 +194,44 @@ TEST_F(WallQuantity, UnconfirmedSpecificationsAndIncompleteWallsRemainUnknown) {
   in = sample();
   in["walls"][0]["spec"] = "unknown";
   EXPECT_EQ(report(in)["rows"][0]["status"], "not_evaluated");
+}
+// Lane houses6a (the owner, 2026-12-26): a wall not counted does not keep the row open when the others are enough without it;
+// it is said. Short without it, or anything else unknown: as before, neither enough nor short.
+TEST_F(WallQuantity, AWallNotCountedIsSaidWhenTheOthersAreEnoughWithoutIt) {
+  auto in = sample();
+  auto other = wall("open", "X", 910);
+  other["start"] = {0, 3000};
+  other["end"] = {910, 3000};
+  other["verified"] = false;
+  in["walls"].push_back(other);
+  auto r = report(in);
+  const json row = r["rows"][0];
+  EXPECT_EQ(row["status"], "pass") << row.dump();
+  EXPECT_DOUBLE_EQ(row["existing_m"].get<double>(), 20);  // it is taken as nothing
+  EXPECT_TRUE(row["reasons"].empty());
+  ASSERT_TRUE(row.contains("uncounted_walls")) << row.dump();
+  EXPECT_EQ(row["uncounted_walls"]["ids"], json::array({"open"}));
+  EXPECT_NE(row["uncounted_walls"]["text"].get<std::string>().find("1 か所"), std::string::npos);
+  EXPECT_TRUE(r["walls"][2]["effective_m"].is_null());
+  EXPECT_FALSE(r["rows"][1].contains("uncounted_walls"));  // the other direction has none
+  EXPECT_NE(construction::wallQuantityCsv(r.dump()).find("数えていない耐力壁"), std::string::npos);
+  // no plan given: the 四分割 stays open
+  for (const auto& q : r["quarter_balance"])
+    if (q["floor"] == row["floor"] && q["direction"] == "X") EXPECT_EQ(q["status"], "not_evaluated") << q.dump();
+  // short without it: not 「不足」
+  auto few = in;
+  few["walls"][0]["end"] = {1000, 0};
+  EXPECT_EQ(report(few)["rows"][0]["status"], "not_evaluated");
+  EXPECT_TRUE(report(few)["rows"][0]["existing_m"].is_null());
+  EXPECT_FALSE(report(few)["rows"][0].contains("uncounted_walls"));
+  EXPECT_FALSE(report(few)["rows"][0]["reasons"].empty());
+  // not all the walls put in, or a load not known
+  auto open = in;
+  open["floors"][0]["walls_complete"] = false;
+  EXPECT_EQ(report(open)["rows"][0]["status"], "not_evaluated");
+  open = in;
+  open["floors"][0]["wind_x_m2"] = nullptr;
+  EXPECT_EQ(report(open)["rows"][0]["status"], "not_evaluated");
 }
 TEST_F(WallQuantity, DuplicateAndPartiallyOverlappingIntervalsAreNotDoubleCounted) {
   auto in = sample();

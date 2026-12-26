@@ -26,6 +26,7 @@
 #include "Messages.h"
 #include "InputLinks.h"
 #include "Viewport.h"
+#include "sbr/ConstructionWall.h"  // lane wallpart1
 #include "sbr/BearingWall.h"
 #include "sbr/doc/Schedules.h"
 
@@ -137,7 +138,7 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
                      QString::fromStdString(after.value("direction", std::string())))
                 .arg(after.at("existing_m").get<double>(), 0, 'f', 2)
                 .arg(after.at("required_m").get<double>(), 0, 'f', 2) +
-            (after.contains("state_text") ? tr("：%1").arg(QString::fromStdString(after.at("state_text").get<std::string>())) : QString());  // lane wallpart1
+            (after.contains("walls_left_out") ? tr("：%1").arg(QString::fromStdString(construction::leftOutWords(after))) : QString());  // lane wallpart1
   if (!r.value("wall", json::object()).value("verified", false)) text += tr("（仕様を確かめるまで壁量に数えません）");
   setStatus(text + tr("。") + completedText(r) + tr("Ctrl+Z で戻せます"));
   refreshPanels();
@@ -187,7 +188,7 @@ bool MainWindow::putBearingWalls(const std::string& listJson) {
                        QString::fromStdString(q.value("direction", std::string())))
                   .arg(q.at("existing_m").get<double>(), 0, 'f', 2)
                   .arg(q.at("required_m").get<double>(), 0, 'f', 2) +
-              (q.contains("state_text") ? tr("：%1").arg(QString::fromStdString(q.at("state_text").get<std::string>())) : QString());  // lane wallpart1
+              (q.contains("walls_left_out") ? tr("：%1").arg(QString::fromStdString(construction::leftOutWords(q))) : QString());  // lane wallpart1
   bool verified = true;
   for (const auto& w : args.at("walls")) verified = verified && w.value("verified", false);
   setStatus(tr("耐力壁を %1 か所に入れました。").arg(r.value("walls", json::array()).size()) +

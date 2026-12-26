@@ -2276,6 +2276,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     const bool shortWalls = existing.is_number() && required.is_number() && existing.get<double>() + 1e-10 < required.get<double>();
     const std::string details = "存在壁量 " + (shortWalls ? besideLimit(existing.get<double>(), required.get<double>(), 2, true) + " m" : metres(existing)) + "　必要壁量 " +
                                 (shortWalls ? besideLimit(required.get<double>(), existing.get<double>(), 2, true) + " m" : metres(required)) + reasons(row) +
+                                (row.contains("uncounted_walls") ? "\n" + row.at("uncounted_walls").at("text").get<std::string>() : std::string()) +
                                 // lane gridframe: Lw given as it is (the person's value, its source)
                                 (row.value("lw_given", false) ? "\n" + row.value("lw_basis", std::string()) : std::string()) +
                                 // lane lw1: Lw from the formula (the model's Σwi or the person's): its lines
@@ -2322,6 +2323,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
                    // docs/lanes/permit-gaps.md: how a 下屋's single-storey value was found.
                    (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis") ? "\n　" + s.value("lw_basis", std::string()) : "");
     details += reasons(row);
+    if (row.contains("uncounted_walls")) details += "\n" + row.at("uncounted_walls").at("text").get<std::string>();  // lane houses6a
     const std::string name = row.value("name", floor);
     std::string stale;  // lane codereview3: as the 壁量 row
     for (const auto& d : row.value("input_differs", nlohmann::json::array())) stale += "\n" + d.get<std::string>();
@@ -10062,12 +10064,15 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           (row.contains("input_differs") || shortfall != shortfalls.end()) && row.value("status", std::string()) == "pass" ? std::string("要確認")
                                                                                                          : state(row),
                           // Lane drawlabels (D-28「理由が空欄」): what the 照合 is, when no reason was given.
-                          !reasons(row).empty()                              ? reasons(row) + (shortfall != shortfalls.end() && shortfall->toConfirm  // lane wallpart1
-                                                                                                   ? "／見付面積を算定図の区画の和にすると要確認（表の下）" : "")
-                          : shortfall != shortfalls.end()                    ? std::string("見付面積を算定図の区画の和にすると不足（表の下）")
+                          !reasons(row).empty()                              ? reasons(row)
+                          : shortfall != shortfalls.end()                    ? std::string(shortfall->toConfirm ? "見付面積を算定図の区画の和にすると要確認（表の下）"  // lane wallpart1
+                                                                                                                : "見付面積を算定図の区画の和にすると不足（表の下）")
+                          : row.contains("uncounted_walls")                  ? std::string("数えていない壁を除いて足りる（表の下）")
                           : row.value("status", std::string()) == "pass"     ? std::string("存在壁量 ≧ 必要壁量（地震・風の大きい方）")
                           : row.value("status", std::string()) == "fail"     ? std::string("存在壁量が必要壁量に足りない")
                                                                               : std::string("入力が足りず照合していない")});
+        if (row.contains("uncounted_walls"))  // lane houses6a
+          t.notes.push_back(row.value("name", id) + " " + direction + " 方向：" + row.at("uncounted_walls").at("text").get<std::string>());
         for (const auto& d : row.value("input_differs", nlohmann::json::array()))  // lane persona3a (K-04)
           if (std::find(t.notes.begin(), t.notes.end(), "要確認：入力がモデルと違う：" + d.get<std::string>()) == t.notes.end())
             t.notes.push_back("要確認：入力がモデルと違う：" + d.get<std::string>());
@@ -10134,12 +10139,15 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                             !first ? std::string()
                             : row.contains("input_differs") && row.value("status", std::string()) == "pass" ? std::string("要確認")  // lane codereview3
                                                                                                             : state(row),
-                            (first ? row.value("basis", std::string()) + (reasons(row).empty() ? "" : "／" + reasons(row)) : std::string()) +
+                            (first ? row.value("basis", std::string()) + (row.contains("uncounted_walls") ? "（数えていない壁を除いて：表の下）" : "") + (reasons(row).empty() ? "" : "／" + reasons(row)) : std::string()) +
                                 (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis")  // docs/467 §5
                                      ? (first ? "／" : "") + firstLine(s.value("lw_basis", std::string()))
                                      : std::string())});
           first = false;
         }
+        if (row.contains("uncounted_walls"))  // lane houses6a
+          t.notes.push_back(row.value("name", std::string()) + " " + row.value("direction", std::string()) + " 方向：" +
+                            row.at("uncounted_walls").at("text").get<std::string>());
         if (first)
           t.rows.push_back({row.value("name", std::string()), row.value("direction", std::string()), "", "", "", "", "", "",
                             state(row), reasons(row)});

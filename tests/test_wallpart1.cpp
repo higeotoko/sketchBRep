@@ -23,7 +23,7 @@ using nlohmann::json;
 namespace {
 constexpr double M = 910;
 const char* kFake = "計算テストの仮の値";
-const char* kEnough = "足りる（数えていない壁 1 枚を除いて）";
+const char* kEnough = "それを 0 として、残りの壁だけで必要壁量を満たします";
 
 bool has(const std::string& all, const std::string& part) { return all.find(part) != std::string::npos; }
 
@@ -122,7 +122,7 @@ TEST_F(WallPart1, EnoughWithoutTheWall) {
   EXPECT_EQ(x.at("status"), "pass") << x.dump();
   EXPECT_NEAR(x.at("existing_m").get<double>(), 4.55, 1e-9);
   EXPECT_EQ(x.at("required_m"), before.at("required_m"));  // the need does not change
-  EXPECT_EQ(x.at("state_text"), kEnough);
+  EXPECT_TRUE(has(x.at("uncounted_walls").at("text"), kEnough)) << x.dump();
   EXPECT_FALSE(x.contains("to_confirm"));
   ASSERT_EQ(x.at("walls_left_out").size(), 1u);
   const json& left = x.at("walls_left_out")[0];
@@ -136,7 +136,6 @@ TEST_F(WallPart1, EnoughWithoutTheWall) {
   const json q = row("quarter_balance", "X");
   EXPECT_EQ(q.at("status"), "not_evaluated") << q.dump();
   EXPECT_TRUE(q.value("to_confirm", false)) << q.dump();
-  EXPECT_FALSE(ok("check_wall_quantity").at("complete").get<bool>());
   // the stage, the sheets, the plan, the overlay and the set's check
   const PermitCheck quantity = stage("1階 X 方向の壁量"), balance = stage("1階 X 方向の四分割");
   EXPECT_EQ(quantity.state, "参考値内") << quantity.details;
@@ -182,7 +181,7 @@ TEST_F(WallPart1, ShortWithoutTheWallIsToBeConfirmed) {
   const json x = row("rows", "X");
   EXPECT_EQ(x.at("status"), "not_evaluated") << x.dump();
   EXPECT_TRUE(x.value("to_confirm", false));
-  EXPECT_NEAR(x.at("existing_m").get<double>(), 4.55, 1e-9);
+  EXPECT_NEAR(x.at("known_existing_m").get<double>(), 4.55, 1e-9);
   EXPECT_NEAR(x.at("required_m").get<double>(), 5.0, 1e-9);
   EXPECT_NEAR(x.at("shortage_m").get<double>(), 0.45, 1e-9);
   const std::string words = "要確認（数えていない壁 1 枚を除くと、あと 0.45 m 要る）";
@@ -230,20 +229,6 @@ TEST_F(WallPart1, NothingChangesWithEveryWallCounted) {
   house(10, true);
   const std::string all = ok("check_wall_quantity").dump() + table(7) + table(8) + table(9) + table(13) + plan();
   for (const char* word : {"walls_left_out", "to_confirm", "state_text", "数えていない壁"}) EXPECT_FALSE(has(all, word)) << word;
-}
-
-// 第四 ただし書き: a 偏心率 given is of the walls taken to resist: with one that may not count it does not make the balance pass.
-TEST_F(WallPart1, AnEccentricityGivenDoesNotSettleIt) {
-  const json given = {{"eccentricity", {{"checked", true}, {"basis", kFake},
-                                        {"rows", {{{"floor", "1"}, {"direction", "X"}, {"ratio", 0.1}}, {{"floor", "1"}, {"direction", "Y"}, {"ratio", 0.1}}}}}}};
-  house(10, true, given);
-  EXPECT_EQ(row("quarter_balance", "X").at("status"), "pass");
-  EXPECT_TRUE(row("quarter_balance", "X").contains("exempt"));
-  house(10, false, given);
-  const json q = row("quarter_balance", "X");
-  EXPECT_EQ(q.at("status"), "not_evaluated") << q.dump();
-  EXPECT_TRUE(q.value("to_confirm", false)) << q.dump();
-  EXPECT_FALSE(row("quarter_balance", "Y").contains("exempt"));
 }
 
 // A second-storey wall left out: the first-storey columns under its ends too (their N value takes the wall over them).

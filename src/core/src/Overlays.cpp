@@ -160,7 +160,7 @@ void wallsOverlay(const Document& d, Overlay& out) {
       item.detail = "必要壁量 " + besideLimit(required, existing, 2, beyond) + " m ÷ 存在壁量 " + besideLimit(existing, required, 2, beyond) + " m" +
                     (existing > 0 ? " ＝ " + besideLimit(usage, 1, 2, beyond) : std::string("（存在壁量 0）")) +
                     (row.contains("semi_rule") ? "。" + row.value("semi_rule", std::string()) : std::string()) +
-                    (row.contains("walls_left_out") ? "。" + joined(row.value("reasons", json::array())) : std::string());  // lane wallpart1
+                    (row.contains("uncounted_walls") ? "。" + row.at("uncounted_walls").at("text").get<std::string>() : std::string());
     }
     rowItem[{floor, direction}] = out.items.size();
     out.items.push_back(std::move(item));
@@ -215,7 +215,8 @@ void wallsOverlay(const Document& d, Overlay& out) {
         if (status == "pass") item.grading.most = "low";
         item.detail = "側端の必要壁量 " + fixed(required) + " m ÷ 存在壁量 " + fixed(existing) + " m" +
                       (usage ? " ＝ " + besideLimit(*usage, 1, 2, *usage > 1 + 1e-10) : std::string()) + "（充足率 " + besideLimit(ratio, 1, 2, ratio < 1 - 1e-10) + "）。壁率比 " +
-                      (wallRatio >= 0 ? besideLimit(wallRatio, 0.5, 2, wallRatio < 0.5 - 1e-10) : std::string("—")) + "：" + (status == "pass" ? "0.5 以上か両側が 1 を超える" : "0.5 未満");
+                      (wallRatio >= 0 ? besideLimit(wallRatio, 0.5, 2, wallRatio < 0.5 - 1e-10) : std::string("—")) + "：" + (status == "pass" ? "0.5 以上か両側が 1 を超える" : "0.5 未満") +
+                      (row.contains("uncounted_walls") ? "。" + row.at("uncounted_walls").at("text").get<std::string>() : std::string());
       }
       if (s.contains("rect") && s.at("rect").is_array() && s.at("rect").size() == 2) {
         const double x0 = s["rect"][0][0].get<double>(), y0 = s["rect"][0][1].get<double>();

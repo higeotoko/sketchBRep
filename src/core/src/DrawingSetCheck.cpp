@@ -1370,11 +1370,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       if (report.is_object())
         for (const auto& row : report.value("rows", nlohmann::json::array())) {
           if (!row.contains("walls_left_out")) continue;
-          std::string words;
-          for (const auto& r : row.value("reasons", nlohmann::json::array())) words += (words.empty() ? "" : "。") + r.get<std::string>();
           const std::string where = row.value("name", std::string()) + " " + row.value("direction", std::string()) + " 方向";
           add(at.empty() ? DrawingSetFinding::kWholeSet : at.front(), "walls_left_out",
-              where + "の壁量に、数えていない耐力壁があります：" + words + "。訳を直すか、数えられる耐力壁に替えます。つり合い（四分割法）とその壁に付く柱の金物は要確認です。",
+              where + "の壁量に、数えていない耐力壁があります：" + construction::leftOutWords(row) + "。訳を直すか、数えられる耐力壁に替えます。その壁に付く柱の金物は要確認です。",
               where, "建築基準法施行令 第46条第4項");
         }
     }

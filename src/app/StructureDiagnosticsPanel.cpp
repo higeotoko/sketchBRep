@@ -215,10 +215,11 @@ void StructureDiagnosticsPanel::populate() {
       walls_->setCellWidget(i, 2, bar);
       // lane wallpart1: 要確認, or enough with the walls left out told
       auto* judged = new QTableWidgetItem(construction::wallRowToConfirm(row) ? tr("要確認")
-                                          : row.contains("walls_left_out") && status == "pass" ? text(row.value("state_text", std::string()))
+                                          : row.contains("uncounted_walls") ? tr("%1（数えていない壁を除いて）").arg(verdict(status))
                                                                                                 : verdict(status));
       QStringList reasons;
       for (const auto& reason : row.value("reasons", json::array())) reasons << text(reason.get<std::string>());
+      if (row.contains("uncounted_walls")) reasons << text(row.at("uncounted_walls").value("text", std::string()));
       judged->setToolTip(reasons.join(QStringLiteral("\n")));
       walls_->setItem(i, 3, judged);
     }
@@ -241,6 +242,7 @@ void StructureDiagnosticsPanel::populate() {
                                                              : tr("未評価"));
       QStringList reasons;
       for (const auto& reason : row.value("reasons", json::array())) reasons << text(reason.get<std::string>());
+      if (row.contains("uncounted_walls")) reasons << text(row.at("uncounted_walls").value("text", std::string()));
       judged->setToolTip(reasons.join(QStringLiteral("\n")));
       quarter_->setItem(i, 4, judged);
     }

@@ -265,7 +265,7 @@ TEST_F(AuditFix1, ABraceThroughADoorIsNotCounted) {
   // Lane wallpart1 (docs/406 その 33): the row is worked out without that wall, and says so; its balance is 要確認.
   EXPECT_EQ(x.at("status"), "pass") << x.dump();
   EXPECT_NEAR(x.at("existing_m").get<double>(), 1.82, 1e-9) << x.dump();
-  EXPECT_EQ(x.at("state_text"), "足りる（数えていない壁 1 枚を除いて）") << x.dump();
+  EXPECT_EQ(x.at("uncounted_walls").at("ids"), json::array({"a"})) << x.dump();
   for (const auto& q : ok("check_wall_quantity").at("quarter_balance"))
     if (q.at("direction") == "X") EXPECT_TRUE(q.value("to_confirm", false)) << q.dump();
   EXPECT_TRUE(has(x.dump(), "開口")) << x.dump();
