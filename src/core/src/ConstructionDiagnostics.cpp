@@ -281,6 +281,7 @@ Result<std::string> structuralDiagnostics(const doc::Document& d, const std::str
         wall["stale_table"] = r.at("stale_table");
         wall["unassessed"] = r.at("unassessed");
         wall["quarter_basis"] = r.at("quarter_balance_basis");
+        wall["brace_notices"] = r.at("brace_notices");  // lane gable1: told, no part of the verdict
         // 四分割法 rows with each side part as a band at its storey's level (display position).
         json quarter = json::array();
         for (auto row : r.at("quarter_balance")) {
