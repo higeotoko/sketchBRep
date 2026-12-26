@@ -8,6 +8,15 @@ Result<std::string> checkFoundation(const doc::Document& document, const std::st
 // with their status now. JSON array of {foundation, name, type, by: frame|sources|pads, status, regenerable, args
 // (generate_foundation's, null when not regenerable), why (when not)}. Read before a frame is made again, as the
 // sources' ids go with the old sills.
+// Lane sameid1 (docs/lanes/sameid1.md): the plans made from sills picked one by one whose frame has sills now that it had not:
+// nothing is under them. `args`: generate_foundation's, with them added.
+struct FoundationSillsAdded {
+  doc::ObjectId foundation;
+  std::string name;
+  std::vector<doc::ObjectId> sills;
+  std::string args;
+};
+std::vector<FoundationSillsAdded> foundationSillsAdded(const doc::Document& document);
 std::string foundationsOnFrame(const doc::Document& document, const std::string& frame);
 // The same entries for the given foundation ids, read now (after the frame was made again); one missing: dropped.
 std::string foundationsNow(const doc::Document& document, const std::string& before);

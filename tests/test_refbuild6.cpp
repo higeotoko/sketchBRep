@@ -236,6 +236,21 @@ TEST_F(RefBuild6, ItFollowsTheFloorAndGoesBack) {
   EXPECT_EQ(shapes(), before);
 }
 
+// Lane sameid1: the damp-proof concrete's top under the GL is said for the place dug down too (it was said of the usual one alone).
+TEST_F(RefBuild6, TheDampProofConcreteInThePlaceDugDown) {
+  house({{"type", "strip"}, {"stem_height", 1000}, {"damp_proof_thickness", 60}});
+  EXPECT_FALSE(has(words("foundation"), "掘り下げた所（PIT）の防湿コンクリート"));
+  ok("lower_floor", {{"room", sunk}, {"drop", 600}, {"dig", 300}});
+  const std::string all = words("foundation");
+  const auto figure = [&](const std::string& from) {
+    const auto at = all.find(from);
+    return at == std::string::npos ? -1 : std::atoi(all.c_str() + at + from.size());
+  };
+  const int usual = figure("上端が GL より "), dug = figure("掘り下げた所（PIT）の防湿コンクリートの上端は GL より ");
+  EXPECT_GT(usual, 0) << all;
+  EXPECT_EQ(dug, usual + 300) << all;
+}
+
 // The plans, the section and the quantities say it; the thicknesses under it come from the person's words only.
 TEST_F(RefBuild6, TheDrawingsAndTheQuantitiesSayIt) {
   house();

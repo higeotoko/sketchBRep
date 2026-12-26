@@ -14,6 +14,8 @@
 #include <regex>
 #include <set>
 
+#include "sbr/ConstructionWall.h"  // lane wallpart1
+#include <nlohmann/json.hpp>
 #include "sbr/doc/ColumnCheck.h"  // lane review10
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationGround.h"  // lane review10
@@ -1360,6 +1362,21 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     }
   }
 
+  // ---- 6c'. lane wallpart1 (docs/406 その 33): bearing walls left out of the wall quantity (it cannot be told whether they count) ----
+  if (document.settings().wallCalculation != "{}")
+    if (const auto made = construction::checkWallQuantity(document)) {
+      const nlohmann::json report = nlohmann::json::parse(*made, nullptr, false);
+      const auto at = sheetsWhere([&](const std::string& b) { return contains(b, "壁量計算表"); });
+      if (report.is_object())
+        for (const auto& row : report.value("rows", nlohmann::json::array())) {
+          if (!row.contains("walls_left_out")) continue;
+          const std::string where = row.value("name", std::string()) + " " + row.value("direction", std::string()) + " 方向";
+          add(at.empty() ? DrawingSetFinding::kWholeSet : at.front(), "walls_left_out",
+              where + "の壁量に、数えていない耐力壁があります：" + construction::leftOutWords(row) + "。訳を直すか、数えられる耐力壁に替えます。その壁に付く柱の金物は要確認です。",
+              where, "建築基準法施行令 第46条第4項");
+        }
+    }
+
   // ---- 6d. lane review10: what the set's own tables say is outside a rule, told by the check too (例題H's 根入れ 50 mm read 「規定外」
   // on two sheets and the check had no error of it) ----
   {
@@ -1532,7 +1549,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       if (base[i] == w.sheet || startsWith(set.names[i], w.sheet)) sheet = i;
     const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
                                         [&](const WindAreaShortfall& s) { return s.storey == w.storey && s.direction == w.direction; });
-    if (shortfall != shortfalls.end()) {
+    if (shortfall != shortfalls.end() && !shortfall->toConfirm) {  // (toConfirm, lane wallpart1: a warning below)
       add(sheet, "wind_area_short",
           "見付面積を図の区画の和にすると壁量が足りない：" + shortfall->text + "。木造の壁量の窓で見付面積を直し、耐力壁を足します。",
           w.storey + " " + w.direction + " 方向", "建築基準法施行令 第46条第4項。昭和56年建設省告示第1100号 第三第1項第二号（見付面積）");
@@ -1541,7 +1558,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     add(sheet, "wind_area_differs",
         "見付面積の入力と図の区画が違う：" + w.storey + "の " + w.direction + " 方向の見付面積は、壁量計算の入力 " + m2(*w.usedM2) +
             " m²、図の区画の和 " + m2(w.partsM2) + " m²。算定図と壁量計算表が同じ値になるよう、木造の壁量の窓で入力を直すか、"
-            "モデルの形を確かめます。",
+            "モデルの形を確かめます。" +
+            (shortfall != shortfalls.end() ? shortfall->text + "。" : std::string()),
         w.storey + " " + w.direction + " 方向", "昭和56年建設省告示第1100号 第三第1項第二号（見付面積）。見付面積算定図は壁量計算の見付面積の根拠の図");
   }
   // ---- 9. the pipes' materials: the 仕様表 (構造の仕様) against the 使用材料表 (lane tablefix 8) ----

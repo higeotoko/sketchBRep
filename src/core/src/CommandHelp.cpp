@@ -45,9 +45,10 @@ void shortWallQuantity(json& r, json& left) {
   if (r.contains("inputs")) shortTable(r["inputs"], left);
   if (r.contains("rows"))
     r["rows"] = onlyEach(r["rows"], {"floor", "name", "direction", "status", "existing_m", "semi_m", "required_m", "earthquake_m",
-                                     "wind_m", "earthquake_cm_m2", "lw_route", "reasons", "missing"});
+                                     "wind_m", "earthquake_cm_m2", "lw_route", "reasons", "missing", "uncounted_walls",
+                                     "to_confirm", "shortage_m", "state_text", "walls_left_out"});  // lane wallpart1
   for (const char* key : {"quarter_balance", "quarter"})
-    if (r.contains(key)) r[key] = onlyEach(r[key], {"floor", "name", "direction", "status", "wall_ratio", "basis", "reasons"});
+    if (r.contains(key)) r[key] = onlyEach(r[key], {"floor", "name", "direction", "status", "wall_ratio", "basis", "reasons", "uncounted_walls", "to_confirm"});
   left.push_back("rows[].lw_basis / seismic_weight");
   left.push_back("quarter_balance[].strips");
 }

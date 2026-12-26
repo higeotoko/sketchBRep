@@ -4834,7 +4834,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                               "の側端 必要" + metresOf("required_m") + " 存在" + metresOf("existing_m");
           if (strip.contains("required_m") && strip.at("required_m").is_number() && strip.contains("existing_m") &&
               strip.at("existing_m").is_number())
-            words += strip.at("existing_m").get<double>() + 1e-9 >= strip.at("required_m").get<double>() ? "　充足" : "　不足";
+            words += construction::wallRowToConfirm(row) ? "　要確認"  // lane wallpart1: a wall left out may turn it either way
+                     : strip.at("existing_m").get<double>() + 1e-9 >= strip.at("required_m").get<double>() ? "　充足" : "　不足";
           view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), words, 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
           // docs/lanes/struct2 (A1-9): the ground of the side part's floor area (its 区画 and the formula) and of its need.
           if (strip.contains("area_basis"))
@@ -4852,6 +4853,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                         ? "金物の記号だけを書いています。壁記号・室・四分割の側端部分は耐力壁配置図にあります。　破線：壁量に入れていない壁"
                                     : walls > 0 ? "脇の英字は耐力壁の壁記号（仕様・倍率・長さは耐力壁仕様一覧と存在壁量の算定の表）　破線：壁量に入れていない壁、四分割の側端部分"
                                               : "この階の耐力壁は、壁量の計算の入力にありません");
+    // Lane wallpart1 (docs/406 その 33): the walls left out, by name, on the storey's own sheet.
+    if (const std::string left = construction::leftOutNote(report, spec.bracingFloor); !left.empty()) view.calculationNotes.push_back(left);
   }
 
   // docs/247: the words in the insulation ranges, placed after the room tags (so they keep clear of them).

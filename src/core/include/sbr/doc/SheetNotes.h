@@ -111,6 +111,7 @@ struct WindAreaShortfall {
   double usedM2 = 0.0, partsM2 = 0.0;
   double requiredM = 0.0, existingM = 0.0;  // by the parts' sum (m)
   std::string text;                         // one sentence for the sheets, the stage and the check
+  bool toConfirm = false;                   // lane wallpart1: a bearing wall is left out of existingM: 要確認, not told short
 };
 std::vector<WindAreaShortfall> windAreaShortfalls(const Document& document);
 

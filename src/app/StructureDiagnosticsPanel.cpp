@@ -22,6 +22,7 @@
 #include "Viewport.h"
 #include "InputLinks.h"
 #include "sbr/ConstructionDiagnostics.h"
+#include "sbr/ConstructionWall.h"  // lane wallpart1
 #include "sbr/LimitText.h"  // lane wallsafe1
 
 namespace sbr::app {
@@ -212,9 +213,13 @@ void StructureDiagnosticsPanel::populate() {
       bar->setStyleSheet(QStringLiteral("QProgressBar::chunk{background:rgb(%1,%2,%3);}")
                              .arg(int(c.Red() * 255)).arg(int(c.Green() * 255)).arg(int(c.Blue() * 255)));
       walls_->setCellWidget(i, 2, bar);
-      auto* judged = new QTableWidgetItem(verdict(status));
+      // lane wallpart1: 要確認, or enough with the walls left out told
+      auto* judged = new QTableWidgetItem(construction::wallRowToConfirm(row) ? tr("要確認")
+                                          : row.contains("uncounted_walls") ? tr("%1（数えていない壁を除いて）").arg(verdict(status))
+                                                                                                : verdict(status));
       QStringList reasons;
       for (const auto& reason : row.value("reasons", json::array())) reasons << text(reason.get<std::string>());
+      if (row.contains("uncounted_walls")) reasons << text(row.at("uncounted_walls").value("text", std::string()));
       judged->setToolTip(reasons.join(QStringLiteral("\n")));
       walls_->setItem(i, 3, judged);
     }
@@ -233,9 +238,11 @@ void StructureDiagnosticsPanel::populate() {
       const std::string status = row.value("status", std::string("not_evaluated"));
       auto* judged = new QTableWidgetItem(status == "pass"   ? tr("つり合いOK（四分割法のみ）")
                                           : status == "fail" ? tr("つり合い不足")
+                                          : construction::wallRowToConfirm(row) ? tr("要確認")
                                                              : tr("未評価"));
       QStringList reasons;
       for (const auto& reason : row.value("reasons", json::array())) reasons << text(reason.get<std::string>());
+      if (row.contains("uncounted_walls")) reasons << text(row.at("uncounted_walls").value("text", std::string()));
       judged->setToolTip(reasons.join(QStringLiteral("\n")));
       quarter_->setItem(i, 4, judged);
     }

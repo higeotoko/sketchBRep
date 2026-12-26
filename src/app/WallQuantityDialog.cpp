@@ -1100,7 +1100,9 @@ void WallQuantityDialog::refreshNow() {
                                                        : tr("未評価")));
       QString verdict = row.at("status") == "pass"   ? tr("つり合いを満たす（四分割法のみ）")
                         : row.at("status") == "fail" ? tr("不適合（配置のつり合い）")
+                        : construction::wallRowToConfirm(row) ? tr("要確認")  // lane wallpart1
                                                      : tr("未評価");
+      if (row.contains("uncounted_walls")) verdict += " " + display(row.at("uncounted_walls").at("text"));
       quarter_->setItem(q++, 5, new QTableWidgetItem(verdict + " " + reasons(row.at("reasons"))));
     }
     results_->setRowCount(report.at("rows").size());
@@ -1116,11 +1118,13 @@ void WallQuantityDialog::refreshNow() {
       }
       QString status = row.at("status") == "pass"   ? tr("必要以上（壁量比較のみ）")
                        : row.at("status") == "fail" ? tr("不適合（壁量不足）")
+                       : construction::wallRowToConfirm(row) ? tr("要確認")  // lane wallpart1
                                                     : tr("未評価");
       status += " " + reasons(row.at("reasons"));
+      if (row.contains("uncounted_walls")) status += " " + display(row.at("uncounted_walls").at("text"));
       for (const auto& w : report.at("walls"))
-        if (w.at("floor") == row.at("floor") && w.at("direction") == row.at("direction") &&
-            !w.at("reasons").empty())
+        if (!row.contains("walls_left_out") &&  // lane wallpart1: named in the row's own reasons
+            w.at("floor") == row.at("floor") && w.at("direction") == row.at("direction") && !w.at("reasons").empty())
           status += " " + display(w.at("id")) + ": " + reasons(w.at("reasons"));
       results_->setItem(r++, c, new QTableWidgetItem(status));
     }

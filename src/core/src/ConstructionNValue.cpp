@@ -227,13 +227,15 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     out["semi_walls_as_zero"] = semiAsZero;  // lane bugfix1
     std::vector<WallPart> walls;
     // Lane auditfix1 (審査 A-4): the walls not counted for a brace through an opening. Their columns are 未評価: left out, the
-    // N values there came out smaller than with the brace, as if settled.
+    // N values there came out smaller than with the brace, as if settled. Lane wallpart1 (docs/406 その 33): every wall left out of
+    // the wall quantity, whatever the reason: the columns at it are never told to be enough.
     std::vector<WallPart> through;
+    std::vector<std::string> throughWhy;
     int unevaluated = 0;
     for (const auto& w : report.value("walls", json::array())) {
       if (w.value("status", std::string()) != "evaluated" || !w.contains("start") || !w.contains("end")) {
         ++unevaluated;
-        if (w.contains("through_opening") && w.contains("start") && w.contains("end")) {
+        if (w.contains("start") && w.contains("end")) {
           WallPart p;
           p.floor = floorIndex.count(w.at("floor").get<std::string>()) ? floorIndex.at(w.at("floor").get<std::string>()) : 0;
           p.direction = w.at("direction");
@@ -242,6 +244,8 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           p.line = w.at("start").at(1 - along).get<double>();
           p.a = std::min(s, e), p.b = std::max(s, e);
           through.push_back(p);
+          throughWhy.push_back(w.contains("through_opening") ? std::string("付く耐力壁の筋かいが開口の中を通っています（壁が未評価）")
+                                                             : "付く耐力壁 " + w.at("id").get<std::string>() + " を壁量に数えていないので、要確認です（訳は壁量の内訳）");
         }
         continue;
       }
@@ -641,11 +645,15 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         if (!isCorner || !upperCorner) row["reasons"].push_back("出隅かどうかを決める階の平面の範囲（plan）がありません");
         bool any = false;
         double best = -1e300;
-        for (const WallPart& w : through) {  // lane auditfix1
+        bool leftOutHere = false;  // lane wallpart1: one of this storey, for the 表一・表二 way
+        for (std::size_t k = 0; k < through.size(); ++k) {  // lane auditfix1
+          const WallPart& w = through[k];
           const double t = w.direction == "X" ? p.X() : p.Y(), line = w.direction == "X" ? p.Y() : p.X();
-          if ((w.floor != f && !(upper && w.floor == 2)) || std::abs(w.line - line) > 1.0 || t < w.a - 1.0 || t > w.b + 1.0) continue;
+          // 60 mm: as the frame's braces are matched to a wall's line; a wall a little off its columns is still theirs
+          if ((w.floor != f && !(upper && w.floor == 2)) || std::abs(w.line - line) > 60.0 || t < w.a - 60.0 || t > w.b + 60.0) continue;
           any = true;
-          row["reasons"].push_back(w.direction + "方向：付く耐力壁の筋かいが開口の中を通っています（壁が未評価）");
+          leftOutHere = leftOutHere || w.floor == f;
+          row["reasons"].push_back(w.direction + "方向：" + throughWhy[k]);
         }
         // Lane gridframe (docs/lanes/gridframe.md): a first-storey column under the middle of a second-storey braced bay
         // longer than one grid bay (1,820: no second-storey column stands over it, and the bay's wall passes over it
@@ -734,6 +742,12 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           if (!above && t.value("status", std::string()) == "evaluated") {  // 表一 or 表二: not known
             t["status"] = "not_evaluated";
             t["reasons"] = json::array({aboveWhy});
+            t.erase("mark");
+            t.erase("index");
+          }
+          if (const std::string was = t.value("status", std::string()); leftOutHere && (was == "evaluated" || was == "no_wall")) {  // lane wallpart1
+            t["status"] = "not_evaluated";
+            t["reasons"] = json::array({"この柱に付く、壁量に数えていない耐力壁があるので、要確認です"});
             t.erase("mark");
             t.erase("index");
           }

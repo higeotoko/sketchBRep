@@ -124,6 +124,9 @@ struct PorchCount {
 // an end).
 using PlanTest = std::function<bool(double, double)>;
 std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& inBuilding);
+// The wall's centre line behind `face` (the lines the areas are counted by), probed at the offsets `at` along it; nothing
+// when the plan cannot be read there (lane sheeteyes2; the balconies too, lane mockreview3).
+std::optional<double> centreLineBehind(const gp_Pnt& face, const gp_Vec& out, const gp_Vec& along, const std::vector<double>& at, const PlanTest& inBuilding);
 // A canopy no porch takes: the part inside the lines 1 m back from its ends (令2条1項2号, 神奈川 図2-8). Empty when none.
 std::vector<std::vector<gp_Pnt>> canopyCounted(const Document& document, const Object& canopy, const PlanTest& inBuilding);
 

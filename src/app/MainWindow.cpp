@@ -10279,6 +10279,7 @@ void MainWindow::showPermitWorkflow() {
       case Action::DistrictPlan: showDistrictPlanDialog(target); refreshPanels(); break;  // lane district
       // docs/lanes/smallfix4.md: stage 8's foundation plan whose sills changed: the same inputs, previewed; or its dialog.
       case Action::RegenerateFoundation:
+        if (addSillsToFoundation(target.toStdString())) break;  // lane sameid1
         if (!previewFoundation("{}", target.toStdString())) reportError(lastError_);
         break;
       case Action::FoundationPlan: {

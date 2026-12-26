@@ -1735,13 +1735,14 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
         auto describe = [&](const json& row) {
           auto message = row.at("floor").get<std::string>() + " " + row.at("direction").get<std::string>();
           for (const auto& reason : row.at("reasons")) message += "／" + reason.get<std::string>();
+          if (row.contains("uncounted_walls")) message += "／" + row.at("uncounted_walls").at("text").get<std::string>();
           return message;
         };
         if (wanted.count("LAT-01"))
           for (const auto& row : report.at("rows")) {
             const auto status = row.at("status").get<std::string>();
             emit("LAT-01", {}, status,
-                 status == "not_evaluated" ? "wall_inputs_incomplete" : "wall_quantity_comparison",
+                 wallRowToConfirm(row) ? "walls_left_out" : status == "not_evaluated" ? "wall_inputs_incomplete" : "wall_quantity_comparison",  // lane wallpart1
                  describe(row) + " " + report.at("notice").get<std::string>(), row);
             annotate();
           }
@@ -1752,7 +1753,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             auto message = describe(row);
             if (row.contains("basis")) message += "／" + row.at("basis").get<std::string>();
             emit("LAT-02", {}, status,
-                 status == "not_evaluated" ? "quarter_inputs_incomplete" : "quarter_balance_comparison",
+                 wallRowToConfirm(row) ? "walls_left_out" : status == "not_evaluated" ? "quarter_inputs_incomplete" : "quarter_balance_comparison",
                  message + " " + report.at("notice").get<std::string>(), row);
             annotate();
             results.back()["quarter_basis"] = report.at("quarter_balance_basis");

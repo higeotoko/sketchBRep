@@ -361,6 +361,16 @@ TEST_F(Attic, WallQuantityAddsTheAtticAreaToItsStoreyAndTheOneUnder) {
         EXPECT_FALSE(s.contains("attic_m2")) << s.dump();
       }
     }
+  // Lane mockreview3 (例題H): over the middle only, the quarter table says that nothing is added and why; else it does not.
+  ok("set_wall_calculation", {{"inputs", wallInputs()}});
+  const auto saysNone = [&] {
+    for (const auto& n : scheduleTable(m.document(), 9).notes)
+      if (n.find("どの側端部分にも掛からない") != std::string::npos) return true;
+    return false;
+  };
+  EXPECT_FALSE(saysNone());
+  ok("set_attic_storages", {{"items", json::array({loft({{"outline", json::array({{1.5 * M, M}, {4.5 * M, M}, {4.5 * M, 3 * M}, {1.5 * M, 3 * M}})}})})}});
+  EXPECT_TRUE(saysNone());
   // The notice's words as they stand (side_parts: whole, the switch): the storey's whole a in every side part.
   ok("set_attic_storages", {{"items", json::array({loft()})}, {"side_parts", "whole"}});
   EXPECT_EQ(ok("attic_storages")["side_parts"], "whole");

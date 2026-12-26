@@ -518,7 +518,8 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"insulation_over_joist", "根太より厚い断熱"}, {"joist_across_entrance", "土間を横切る根太"}, {"balcony_beam_over_floor", "バルコニーの梁の高さ"},
       {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
       {"lowered_floor_ceiling", "下げた床の下の天井"}, {"lowered_floor_beam", "下げた梁を受ける梁の成"}, {"lowered_floor_wall", "下げた床に出る下の壁"}, {"lowered_floor_brace", "下げた梁と筋かい"},
-      {"lowered_floor_stair", "下げた床と階段の着く高さ"}, {"lowered_floor_pipe", "下げた床と配管"}};
+      {"lowered_floor_stair", "下げた床と階段の着く高さ"}, {"lowered_floor_pipe", "下げた床と配管"},
+      {"stair_hole_wide", "階段より大きい床の開口"}};
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
   return (it == kTitles.end() ? std::string("納まらない所") : it->second) + (place.empty() ? "" : "（" + place + "）");
@@ -560,6 +561,7 @@ const std::vector<Place> kPlaces = {
     {"unit_bath", {"平面詳細図"}},
     {"device_off_wall", {"平面詳細図"}},
     {"hatch_over_framing", {"床伏図"}},
+    {"stair_hole_wide", {"床伏図"}},
     {"joint_under_post", {"床伏図", "小屋伏図", "下屋伏図"}},
     {"fixture_before_door", {"平面詳細図"}},
     {"hood_off_wall", {"平面詳細図"}},

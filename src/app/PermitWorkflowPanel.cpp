@@ -692,13 +692,15 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
     // docs/lanes/smallfix4.md: a foundation plan whose sills changed (the frame made again): made again with its own
     // inputs in one press (a preview, then 適用); one whose sills are gone: its dialog, to pick them again.
     if (stage == 8 && c.targets.size() == 1 && c.state == "要確認" &&
-        (c.details.rfind("土台が変わりました。", 0) == 0 || c.details.rfind("基礎の元の土台を読めません。", 0) == 0)) {
-      const bool same = c.details.rfind("土台が変わりました。", 0) == 0;
+        (c.details.rfind("土台が変わりました。", 0) == 0 || c.details.rfind("土台が増えました。", 0) == 0 || c.details.rfind("基礎の元の土台を読めません。", 0) == 0)) {
+      const bool more = c.details.rfind("土台が増えました。", 0) == 0;  // lane sameid1
+      const bool same = more || c.details.rfind("土台が変わりました。", 0) == 0;
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
                        QString::fromStdString(c.details) +
-                           (same ? translated("\n「基礎を同じ入力で作り直す」で、前と同じ寸法・入力の基礎をプレビューします（「適用」で確定）。")
+                           (more ? translated("\n「土台を足して作り直す」で、増えた土台を足した基礎をプレビューします（「適用」で確定）。")
+                                 : same ? translated("\n「基礎を同じ入力で作り直す」で、前と同じ寸法・入力の基礎をプレビューします（「適用」で確定）。")
                                  : translated("\n「基礎の画面で作り直す」で、土台（床束）を選び直して作り直します。")),
-                       same ? translated("基礎を同じ入力で作り直す") : translated("基礎の画面で作り直す"),
+                       more ? translated("土台を足して作り直す") : same ? translated("基礎を同じ入力で作り直す") : translated("基礎の画面で作り直す"),
                        same ? Action::RegenerateFoundation : Action::FoundationPlan, c.attention,
                        QString::fromStdString(c.targets.front())});
       continue;

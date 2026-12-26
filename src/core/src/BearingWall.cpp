@@ -876,6 +876,8 @@ json quantityOf(const Document& d, const std::string& floor, const std::string& 
                     {"existing_m", row.value("existing_m", json())},
                     {"required_m", row.value("required_m", json())}, {"status", row.value("status", json())},
                     {"reasons", row.value("reasons", json::array())}};
+  for (const auto& row : report.value("rows", json::array()))
+    if (row.value("floor", std::string()) == floor && row.value("direction", std::string()) == direction) carryLeftOut(row, out["row"]);
   if (!id.empty())
     for (const auto& w : report.value("walls", json::array()))
       if (w.value("id", std::string()) == id) {
@@ -1297,7 +1299,7 @@ nlohmann::json bearingWalls(const doc::Modeler& m) {
     for (const auto& r : report.value("rows", json::array()))
       if (r.value("floor", std::string()) == row["floor"] && r.value("direction", std::string()) == row["direction"])
         row["storey_row"] = {{"existing_m", r.value("existing_m", json())}, {"required_m", r.value("required_m", json())},
-                             {"status", r.value("status", json())}};
+                             {"status", r.value("status", json())}}, carryLeftOut(r, row["storey_row"]);
     // the end columns' joints
     std::vector<gp_Pnt> ends;
     for (const char* key : {"start", "end"})
@@ -1650,7 +1652,7 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
         for (const auto& r : json::parse(*q).value("rows", json::array()))
           quantity.push_back({{"floor", r.value("floor", json())}, {"direction", r.value("direction", json())},
                               {"existing_m", r.value("existing_m", json())}, {"required_m", r.value("required_m", json())},
-                              {"status", r.value("status", json())}});
+                              {"status", r.value("status", json())}}), carryLeftOut(r, quantity.back());
     } catch (...) {
       if (!preview) target.history().abortTo(outer);
       throw;

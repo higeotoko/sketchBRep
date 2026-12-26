@@ -53,17 +53,16 @@ TEST_F(Smallfix6, ABalconyIsBackOneMetreFromItsEndsButNotFromTheBuilding) {
   const std::string id = balconyId();
   ASSERT_FALSE(id.empty());
   AreaTable t = areaTable(m.document());
-  EXPECT_NEAR(t.buildingArea, house + 1000.0 * 500, 2.0);  // x 4900 to 5900, y -100 to -600 (before: 2000 x 500)
+  EXPECT_NEAR(t.buildingArea, house + 1000.0 * 600, 2.0);  // x 4900 to 5900, y 0 (the wall's centre line, lane mockreview3) to -600
   const auto c = balconyCounted(m.document(), *m.document().find(id), {});
   ASSERT_TRUE(c);
   EXPECT_EQ(c->ends, 3);  // with no building to probe: every side an end
   EXPECT_NEAR(c->mm2, 0.0, 1.0);  // 2000 wide less two 1 m bands
-  // The same rule as the canopies' (eavesCountedCells): in the frame of the wall's centre line (the face 100 out), less
-  // the strip between the centre line and the face (in the building already).
+  // The same rule as the canopies' (eavesCountedCells): in the frame of the wall's centre line (the face 100 out).
   const auto cells = eavesCountedCells(PlanRect{3900, 0, 5900, 1600}, {}, true, false);
   double a = 0;
   for (const auto& r : cells) a += (r.x1 - r.x0) * (r.y1 - r.y0);
-  EXPECT_NEAR(a - 1000.0 * 100, 1000.0 * 500, 1.0);
+  EXPECT_NEAR(a, 1000.0 * 600, 1.0);
   // Narrower than 2 m with both sides free: nothing beyond the faces.
   ok("change_balcony", {{"id", id}, {"width", 1800}});
   EXPECT_NEAR(areaTable(m.document()).buildingArea, house, 2.0);
@@ -84,7 +83,7 @@ TEST_F(Smallfix6, TheNoteSaysEveryEnd) {
                                         {"thickness", 200}, {"height", 3000}})["ids"];
   ok("create_balcony", {{"host", walls[0]}, {"at", {4000, -500}}, {"width", 3000}, {"depth", 1500}});
   const AreaTable t = areaTable(m.document());
-  EXPECT_NEAR(t.buildingArea, 48e6 + 1000.0 * 500, 2.0);
+  EXPECT_NEAR(t.buildingArea, 48e6 + 1000.0 * 600, 2.0);
   bool said = false;
   for (const auto& n : t.legalNotes) said |= n.find("その端（先と両側）から 1 m") != std::string::npos;
   EXPECT_TRUE(said);
