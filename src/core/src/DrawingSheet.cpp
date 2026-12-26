@@ -4053,6 +4053,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       for (int attempt = 0; attempt < 64 && !found && memberRule; ++attempt)
         found = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) && leaderClear() &&
                 (!avoid || uncrossed());
+    // Lane houses6b (D-6): never written over other words while a place clear of them is there: its leader stops at the words
+    // it meets (「MG04」 went on the 「まぐさ下端 1FL+2,000」 under the same lintel: the height could not be read).
+    for (int attempt = 0; attempt < 64 && !found; ++attempt)
+      found = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap);
     for (int attempt = 0; attempt < 64 && !found; ++attempt) found = place(attempt);
     crowded |= beyondRule || acrossMembers;
     labels.push_back(box);

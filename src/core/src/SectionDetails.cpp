@@ -1243,8 +1243,12 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   for (const Object& o : document.objects()) {
     if (!dampHere(o) || isDeepPart(o) != dug) continue;
     const auto b = boxOf(document, o);
+    const bool onFill = std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& f) {  // lane houses6b (C-4)
+      const auto under = kindOf(f) == "foundation_earth_fill" && document.isVisible(f.id) ? boxOf(document, f) : std::nullopt;
+      return under && std::abs(under->z1 - b->z0) < 1.0 && inside.X() >= under->x0 && inside.X() <= under->x1 && inside.Y() >= under->y0 && inside.Y() <= under->y1;
+    });
     t.rows.push_back({"床下", "防湿コンクリート（土間）", mm(b->z1 - b->z0), ground ? "上端：地盤面 " + std::string(b->z1 < *ground ? "-" : "+") + mm(std::abs(b->z1 - *ground)) : std::string()});
-    callout(face + 1100.0, (b->z0 + b->z1) / 2, "防湿コンクリート（土間） " + mm(b->z1 - b->z0));
+    callout(face + 1100.0, (b->z0 + b->z1) / 2, "防湿コンクリート（土間） " + mm(b->z1 - b->z0) + (onFill ? "（下は埋め戻し）" : ""));
     break;
   }
   if (const std::string type = foundationType(document); !type.empty()) {

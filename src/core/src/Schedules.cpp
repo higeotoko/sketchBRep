@@ -17,6 +17,7 @@
 #include "ThicknessText.h"  // lane tablefix
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Switchboard.h"  // docs/lanes/light1.md
+#include "sbr/doc/MemberCheck.h"  // lane houses6b
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <iterator>
 #include <ctime>
@@ -2665,10 +2666,11 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
         for (const auto& e : edges) words += "\n" + e.value("text", std::string());
         if (unknown > 0 || over > 0)
           words += "\nすること：梁の材は 構造・材料の入力 › 梁の材、荷重は 同 › 荷重 で入れます（AI では set_beam_timber・set_load_inputs・check_beams）。超える時は、梁を大きくする・柱や束を足す・材を変える、を構造の検討で決めます。";
+        const bool snowOut = !snowNotCounted(document).empty();  // lane houses6b (C-3): G + P only, in a 多雪区域
         words += "\n" + all.value("notice", std::string());
         for (const auto& a : all.value("assumptions", nlohmann::json::array())) words += "\n・" + a.get<std::string>();
         words += "\n" + all.value("basis", std::string());
-        out.push_back({"横架材の検討（全部・参考）", over > 0 ? "参考値を外れる" : unknown > 0 ? "未評価" : "参考値内", words, targets, over > 0 || unknown > 0});
+        out.push_back({"横架材の検討（全部・参考）", over > 0 ? "参考値を外れる" : unknown > 0 ? "未評価" : snowOut ? "要確認" : "参考値内", words, targets, over > 0 || unknown > 0 || snowOut});
       }
     }
     // docs/lanes/permit-gaps.md: the 鋼製束: which product each takes, and what to do when none is chosen.

@@ -23,6 +23,8 @@ std::optional<FoundationDepth> foundationDepth(const Document& document);
 // that one's depth is not the others'.
 std::vector<FoundationDepth> foundationDepths(const Document& document);
 bool foundationDepthsDiffer(const Document& document);
+// Lane houses6b (C-4): a strip's 防湿コンクリート whose top (`top`, z) is under the GL, in words; "" when it is not, or no GL.
+std::string dampProofUnderGround(const Document& document, double top);
 
 // The thickness the words give, mm: 「砕石 厚 100」「t=60」「50mm」; none when they give none.
 std::optional<double> thicknessIn(const std::string& words);

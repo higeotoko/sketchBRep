@@ -48,4 +48,16 @@ Result<std::string> memberCheckText(const Document& document, const std::string&
 // person's own win over them).
 std::string memberChecks(const Document& document, const MemberForceMap& computed = {});
 
+// Lane houses6b (C-3): the snow of the site as this check has it (the person's input, or the region's confirmed value).
+struct SnowSetting {
+  bool given = false;     // the person put a region, a depth or a unit weight in
+  std::string region;     // general | heavy | "" (not known)
+  double depthCm = 0;     // 垂直積雪量 given here (0: not given)
+  std::string text;       // all of it in words, with the source
+};
+SnowSetting snowSetting(const Document& document);
+// In a 多雪区域 G + P alone is not the long-term case (令第82条第二号の表: 0.7S with it): the words for a table that has G + P
+// only, with where the snow is looked at. Empty elsewhere.
+std::string snowNotCounted(const Document& document);
+
 }  // namespace sbr::doc

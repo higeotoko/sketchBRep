@@ -477,7 +477,9 @@ bool anyFoundation(const Document& d) {
 std::vector<OpeningRow> entranceDoors(const Document& d, const EarthFloorShape& s) {
   std::vector<OpeningRow> out;
   for (const OpeningRow& o : openingSchedule(d).rows) {
-    if (o.kind != "door" || o.inner || std::abs(o.storeyZ() - s.floorZ) > 5.0) continue;
+    // Lane houses6b (D-3): an opening with no fitting that starts at the floor (a garage's, for a shutter) is gone through too.
+    const bool way = o.kind == "door" || (o.kind == "opening" && o.bottom <= s.floorZ + 1.0);
+    if (!way || o.inner || std::abs(o.storeyZ() - s.floorZ) > 5.0) continue;
     for (std::size_t i = 0; i < s.outline.size(); ++i) {
       const gp_Pnt& a = s.outline[i];
       const gp_Pnt& b = s.outline[(i + 1) % s.outline.size()];
@@ -491,20 +493,24 @@ std::vector<OpeningRow> entranceDoors(const Document& d, const EarthFloorShape& 
   }
   return out;
 }
+std::string doorWords(const OpeningRow& o) {
+  if (o.kind == "opening") return o.mark.empty() ? "外壁の開口" : "開口 " + o.mark;
+  return o.mark.empty() ? "玄関の扉" : "扉 " + o.mark;
+}
 // Those doors at `z` (none: back at their walls' feet). How many moved.
 int doorsTo(Modeler& m, const EarthFloorShape& s, std::optional<double> z, json& result) {
   int moved = 0;
   for (const OpeningRow& o : entranceDoors(m.document(), s)) {
     const double to = z ? *z : o.storeyZ();
     if (std::abs(o.bottom - to) < 1.0) continue;
-    const std::string name = o.mark.empty() ? "玄関の扉" : "扉 " + o.mark;
+    const std::string name = doorWords(o);
     if (const Status done = m.lowerDoorToFloor(o.host, o.index, to); !done) {
       result["notes"].push_back(name + " の下端は土間に合わせられませんでした（" + done.message() + "）。");
       continue;
     }
     ++moved;
     result["notes"].push_back(name + " の下端を" + (z ? "土間（" + flText(to - s.floorZ) + "）に合わせました" : std::string("FL に戻しました")) +
-                              "（扉の大きさはそのままで、上端も一緒に動きます）。");
+                              "（大きさはそのままで、上端も一緒に動きます）。");
   }
   return moved;
 }
@@ -915,7 +921,7 @@ std::string earthFloorsJson(const Document& document) {
                          " 本残っています。もう一度「土間にする」（make_earth_floor）で架構を作り直します。");
     for (const OpeningRow& o : entranceDoors(document, s))
       if (std::abs(o.bottom - s.top()) > 5.0)
-        problems.push_back((o.mark.empty() ? std::string("玄関の扉") : "扉 " + o.mark) + " の下端が土間より " + mm(o.bottom - s.top()) +
+        problems.push_back(doorWords(o) + " の下端が土間より " + mm(o.bottom - s.top()) +
                            " mm " + "上にあります（立面図・断面図で、扉の下に壁が残ります）。もう一度「土間にする」（make_earth_floor）で合わせます。");
     const ObjectId concrete = concreteOf(document, s.room);
     if (foundation && concrete.empty())

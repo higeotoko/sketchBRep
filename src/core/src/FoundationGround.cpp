@@ -76,6 +76,12 @@ double dampProofOf(const json& in) {
   return in.contains("damp_proof_thickness") && in.at("damp_proof_thickness").is_number() ? std::max(0.0, in.at("damp_proof_thickness").get<double>()) : 0.0;
 }
 
+// Lane houses6b (C-4): how far over the footings' top (`base`) it lies (damp_proof_top_z); 0: on them.
+double dampProofRaise(const json& in, double base) {
+  return in.contains("damp_proof_top_z") && in.at("damp_proof_top_z").is_number()
+             ? std::max(0.0, in.at("damp_proof_top_z").get<double>() - dampProofOf(in) - base) : 0.0;
+}
+
 // Lane pile2: the plan's piles (nullptr: none).
 const PilePlan* pilesOf(const std::vector<PilePlan>& plans, const std::string& foundation) {
   for (const PilePlan& p : plans)
@@ -692,7 +698,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     rows.push_back({part, "底盤の厚さ", mm(slab), mat ? "第3項三号：120 mm 以上" : "第4項一号：150 mm 以上",
                     atLeast(slab >= minSlab - 1e-6)});
     if (const double damp = mat ? 0.0 : dampProofOf(in); damp > 0)  // lane drawreview5: the thin slab of the sections, by name
-      rows.push_back({part, "防湿コンクリート（土間）の厚さ", mm(damp) + "（底盤の上、外周の立上りの内側）", "", ""});
+      rows.push_back({part, "防湿コンクリート（土間）の厚さ", mm(damp) + (dampProofRaise(in, top - in.value("stem_height", 600.0)) > 1.0 ? "（埋め戻しの上、外周の立上りの内側）" : "（底盤の上、外周の立上りの内側）"), "", ""});
     const double minDepth = mat ? 120.0 : 240.0;
     const std::string depthRule = std::string(mat ? "第3項四号" : "第4項一号") + "：" + mm(minDepth) +
                                   " 以上（底部が雨水等の影響を受けない密実で良好な地盤に達する場合を除く）";
@@ -708,7 +714,8 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       if (inner < bottom - 1) words += "。内部の地中梁の底は GL から " + mm(*gl - inner) + "（外周の根入れには数えない）";
       rows.push_back({part, "根入れの深さ", words, depthRule, atLeast(depth >= minDepth - 1e-6)});
       rows.push_back({part, "凍結深度との比較", mm(depth), "第3項四号：凍結深度よりも深くする（又は凍上を防ぐ措置）",
-                      g.frostDepthMm ? atLeast(depth >= *g.frostDepthMm - 1e-6) : "未入力"});
+                      // Lane houses6b (C-2): 「凍結深度よりも深いものとする」: the same depth is not deeper.
+                      g.frostDepthMm ? atLeast(depth > *g.frostDepthMm + 1e-6) : "未入力"});
     } else {
       rows.push_back({part, "根入れの深さ", gl ? "基礎の形が読めません" : "GL が未入力", depthRule, "未入力"});
     }
@@ -935,8 +942,9 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     dim(P(-fw / 2, bottom), P(fw / 2, bottom), gp_Vec2d(0, -250));
     dim(P(fw / 2, base), P(fw / 2, bottom), gp_Vec2d(250, 0));
     if (const double damp = std::min(dampProofOf(in), sh); damp > 0) {  // lane drawreview5: the 防湿コンクリート on the footing, inside
-      concrete({P(sw / 2, base), P(fw / 2 + 175, base), P(fw / 2 + 175, base + damp), P(sw / 2, base + damp)});
-      view.bracingMarks.push_back({P(fw / 2 + 60, base + damp / 2), "防湿コンクリート（土間） " + mm(damp), 2.5});
+      const double at = base + dampProofRaise(in, base);  // lane houses6b (C-4): laid higher than the footing, on a fill
+      concrete({P(sw / 2, at), P(fw / 2 + 175, at), P(fw / 2 + 175, at + damp), P(sw / 2, at + damp)});
+      view.bracingMarks.push_back({P(fw / 2 + 60, at + damp / 2), "防湿コンクリート（土間） " + mm(damp), 2.5});
       view.bracingMarks.back().area = true;
     }
   }

@@ -338,7 +338,15 @@ std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document,
         const auto runs = o.along(false, (o.v0 + o.v1) / 2);
         const auto widest = std::max_element(runs.begin(), runs.end(), [](const auto& a, const auto& b) { return a.second - a.first < b.second - b.first; });
         if (widest != runs.end())
-          point((widest->first + widest->second) / 2, (o.v0 + o.v1) / 2, name + " " + thicknessText(o.v1 - o.v0));
+{
+          // Lane houses6b (C-4): the fill under it is cut in the same grey as the concrete round it: told in words.
+          const bool onFill = std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& f) {
+            if (attr(f, "kind") != "foundation_earth_fill" || f.shape.IsNull() || !document.isVisible(f.id)) return false;
+            const Bnd_Box fill = document.worldBounds(f), slab = document.worldBounds(*o.object);
+            return !fill.IsVoid() && !slab.IsVoid() && std::abs(fill.CornerMax().Z() - slab.CornerMin().Z()) < 1.0 && !outlineOf(document, f, frame).empty();
+          });
+          point((widest->first + widest->second) / 2, (o.v0 + o.v1) / 2, name + " " + thicknessText(o.v1 - o.v0) + (onFill ? "（下は埋め戻し）" : ""));
+        }
       } else if (!name.empty()) {
         const double u = (o.u0 + o.u1) / 2 + 0.37;
         const auto parts = o.along(true, u);

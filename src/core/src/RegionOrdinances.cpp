@@ -11,6 +11,7 @@
 
 #include "sbr/doc/Basement.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/MemberCheck.h"  // lane houses6b
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionValues.h"  // lane region1
@@ -973,8 +974,9 @@ std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
     bool zoneData = rawOf(region, "energy_zone").is_object() && !rawOf(region, "energy_zone").value("unknown", false);
     for (const RegionSubArea& a : regionSubAreas(region).areas) zoneData = zoneData || a.energyZone > 0;
     if (zoneData) out.push_back(energyZoneCheck(document));
-    if (siteSnow(document).hasData) out.push_back(snowCheck(document));
   }
+  // Lane houses6b (C-3): a snow depth the person gave is told where the region has no data file too.
+  if (siteSnow(document).hasData || snowSetting(document).given) out.push_back(snowCheck(document));
   out.push_back(fireAreaCheck(document));
   return out;
 }
@@ -1411,11 +1413,21 @@ PermitCheck energyZoneCheck(const Document& document) {
 // docs/lanes/regionhiro.md: the 垂直積雪量 of the region's 細則 (a number, or a formula of the site's height).
 PermitCheck snowCheck(const Document& document) {
   const SiteSnow snow = siteSnow(document);
+  // Lane houses6b (C-3): what is given for 部材の検定, against the region's; and which calculations have the snow in them.
+  const SnowSetting given = snowSetting(document);
+  const std::string used = "\n積雪荷重を入れる計算は「部材の検定」（member_checks）だけです。壁量計算・横架材の検討（固定＋積載）・基礎の検討には入っていません。";
+  if (given.given) {
+    const bool differs = snow.depthM > 0 && given.depthCm > 0 && std::abs(snow.depthM * 100 - given.depthCm) > 0.5;
+    const bool open = given.region.empty() || (given.depthCm <= 0 && snow.depthM <= 0);
+    return {kSnowItem, differs ? "要確認" : open ? "入力不足" : "入力済み",
+            given.text + (differs ? "\n地域のデータの垂直積雪量は " + plain(snow.depthM * 100) + " cm（" + snow.basis + "）で、入れた値と違います。どちらかを確かめます。" : std::string()) + used,
+            {}, differs || open};
+  }
   if (snow.depthM > 0)
     return {kSnowItem, "値あり",
             "垂直積雪量 " + plain(snow.depthM) + " m（" + plain(snow.depthM * 100) + " cm）　" + snow.basis +
                 (snow.byFormula ? "\n式：" + snow.formula : std::string()) +
-                "\n荷重の計算（積雪荷重）には、まだ使っていません。構造の計算で使う時に照らします。",
+                used,
             {}, false};
   const bool needArea = snow.missing.find("区域がまだ") != std::string::npos;
   return {kSnowItem, needArea ? "未入力" : snow.byFormula ? "入力不足" : "未確認", snow.missing + "。", {}, needArea || snow.byFormula};

@@ -28,11 +28,14 @@
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/Loads.h"
+#include "sbr/doc/MemberCheck.h"  // lane houses6b
 #include "sbr/doc/Modeler.h"
 
 namespace sbr::doc {
 namespace {
 using nlohmann::json;
+
+constexpr double kSameDistance = 0.01;  // mm: two members this near to each other in distance are as near (lane houses6b)
 
 std::string attr(const Object& o, const Document& d, const char* key) {
   const auto it = o.attributes.find(key);
@@ -1103,8 +1106,11 @@ std::string upperColumnBeamChecks(const Document& document) {
         const Piece* nearest = nullptr;
         double best = 1e300;
         for (const auto* c : under) {
-          const double d = (c->box.cx() - x) * (c->box.cx() - x) + (c->box.cy() - y) * (c->box.cy() - y);
-          if (d < best) {
+          const double d = std::hypot(c->box.cx() - x, c->box.cy() - y);
+          const bool before = nearest && (std::abs(c->box.cx() - nearest->box.cx()) > 0.5   ? c->box.cx() < nearest->box.cx()
+                                          : std::abs(c->box.cy() - nearest->box.cy()) > 0.5 ? c->box.cy() < nearest->box.cy()
+                                                                                            : c->box.z0 < nearest->box.z0 - 0.5);
+          if (!nearest || d < best - kSameDistance || (d < best + kSameDistance && before)) {  // lane houses6b (D-1)
             best = d;
             nearest = c;
           }
@@ -1483,7 +1489,8 @@ std::vector<BeamSpanForces> beamSpanForces(const Document& document, const std::
   return out;
 }
 static std::string beamChecksMade(const Document& document, const std::optional<BeamSnow>& snow, std::vector<BeamSpanForces>* out, BeamWork* kept) {
-  const std::string notice = "参考値です（構造計算書ではありません）。横架材を、柱・束・下の梁で支えられた間ごとに単純に支えた形で、長期（固定荷重＋積載荷重）だけを見ています";
+  const std::string snowWords = snowNotCounted(document);  // lane houses6b (C-3)
+  const std::string notice = (snowWords.empty() ? std::string() : snowWords + "\n") + "参考値です（構造計算書ではありません）。横架材を、柱・束・下の梁で支えられた間ごとに単純に支えた形で、長期（固定荷重＋積載荷重）だけを見ています";
   json assumptions = json::array({
       countedLoadsText(),
       uncountedLoadsText(),
@@ -1585,7 +1592,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     std::map<std::tuple<bool, long long, long long, std::string>, std::vector<const Piece*>> groups;
     for (const auto& m : members) {
       const double cross = m.alongX ? m.box.cy() : m.box.cx();
-      groups[{m.alongX, std::llround(cross / 20.0), std::llround(m.box.z1 / 10.0), m.kind}].push_back(&m);
+      // Lane houses6b (D-1): places on the half of a step (2,730 = 136.5 × 20) read again a hair off do not change group.
+      groups[{m.alongX, std::llround((cross + 0.01) / 20.0), std::llround((m.box.z1 + 0.01) / 10.0), m.kind}].push_back(&m);
     }
     for (auto& [key, list] : groups) {
       std::sort(list.begin(), list.end(), [&](const Piece* x, const Piece* y) {
@@ -1815,6 +1823,15 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     const double along = r.alongX ? x : y, cross = r.alongX ? y : x;
     const double d = along < r.a ? r.a - along : along > r.b ? along - r.b : 0.0;
     return std::hypot(d, cross - r.line);
+  };
+  // Lane houses6b (D-1): a cell half way between two members went to the one a rounding made nearer, and the loads were not the
+  // same after the file was opened again. Members as near as each other are told apart by their place.
+  const auto placedBefore = [](const Run& a, const Run& b) {
+    if (a.alongX != b.alongX) return a.alongX;
+    if (std::abs(a.line - b.line) > 0.5) return a.line < b.line;
+    if (std::abs(a.a - b.a) > 0.5) return a.a < b.a;
+    if (std::abs(a.top - b.top) > 0.5) return a.top > b.top;
+    return a.kind < b.kind;
   };
   const auto calledAt = [](const Run& r) {  // by its place: the names of the frame's members are not for people
     const std::string kind = r.kind == "purlin" ? "母屋" : r.kind == "ridge" ? "棟木" : r.kind == "sloped_beam" ? "登り梁" : beamRoleName(r.kind);
@@ -2074,7 +2091,9 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           double bd = 1e300;
           for (int idx : list) {
             const double d = segDistance(runs[static_cast<std::size_t>(idx)], x, y);
-            if (d < bd) bd = d, best = idx;
+            if (best < 0 || d < bd - kSameDistance ||
+                (d < bd + kSameDistance && placedBefore(runs[static_cast<std::size_t>(idx)], runs[static_cast<std::size_t>(best)])))
+              bd = d, best = idx;
           }
           return best;
         };
@@ -2098,7 +2117,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         if (wallSide >= 0) {
           const Run& u = runs[static_cast<std::size_t>(wallSide)];
           const double along = u.alongX ? x : y;
-          if (along >= u.a - 1 && along <= u.b + 1 && (first < 0 || segDistance(u, x, y) < segDistance(runs[static_cast<std::size_t>(first)], x, y))) bear(wallSide);
+          if (along >= u.a - 1 && along <= u.b + 1 && (first < 0 || segDistance(u, x, y) < segDistance(runs[static_cast<std::size_t>(first)], x, y) - kSameDistance)) bear(wallSide);
         }
         if (inside(roof.outline, x, y))
           if (const int c = nearest(ceilers); c >= 0) {

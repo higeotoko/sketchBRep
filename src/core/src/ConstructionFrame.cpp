@@ -1363,13 +1363,22 @@ struct Plan {
       buildupLevels = "levels_held";
       // the levels stay: the layers not given (the usual sizes, a floor type's) are left out when they do not fit
       const double room = *heldFl - height("sill_top");
-      if (room + 0.5 < buildupWanted && !(boardGiven && finishGiven)) {
+      if (room + 0.5 < buildupWanted) {
+        // Lane houses6b (C-1): layers all given by hand that do not fit are short all the same (the answer said 0 mm short
+        // while the boards lay 4 mm in the sills, 109 clashes in check_frame).
         buildupShortfall = buildupWanted - room;
         if (!boardGiven) board1 = 0;
         if (!finishGiven) finish = num(inputs, "finish_thickness", defaults.at("finish_thickness"));
         if (floor1 != "joist") board1 = 0;
       }
     }
+    if (buildupShortfall > 0.5)
+      warnings.push_back("1 階の床の層（" + keyNumber(buildupWanted) + " mm）が、土台天端から 1FL までに " + keyNumber(buildupShortfall) +
+                         " mm 入りません。床板が土台・大引に重なります。1FL を上げるか、基礎天端（foundation_top）を下げるか、層を薄くします");
+    // Lane houses6b (C-1): first_floor_board is the board on the joists; a joistless floor's is the frame's own thick board.
+    if (floor1 != "joist" && boardGiven && inputs.at("first_floor_board").is_number() && std::abs(inputs.at("first_floor_board").get<double>() - ply) > 0.5)
+      warnings.push_back("first_floor_board（" + keyNumber(inputs.at("first_floor_board").get<double>()) + " mm）は根太の上の下地合板の厚みで、根太レスの 1 階の床には使いません。根太レスの合板は " +
+                         keyNumber(ply) + " mm で組みました（変えるには sections.floor_sheathing に PLYWOOD-24 か PLYWOOD-28）");
     addLevel("first_fl", "1FL", height("sill_top") + structure + board1 + finish);
     if (storeys == 2)
       addLevel("second_fl", "2FL",
