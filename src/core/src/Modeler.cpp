@@ -13602,6 +13602,75 @@ std::vector<ObjectId> Modeler::wallsFittedToRoof(const ObjectId& roof) const {
   return out;
 }
 
+namespace {
+// Lane houses6fix: how near the wall's line is to a side of a plan outline that runs with it, all of its middle: under it.
+bool onOutline(const std::vector<gp_Pnt>& poly, const WallBand& band) {
+  const gp_Pnt mid = band.start.Translated(gp_Vec(band.dir) * (band.length / 2));
+  for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+    const gp_Vec2d ab(poly[i].X() - poly[j].X(), poly[i].Y() - poly[j].Y());
+    const double length = ab.Magnitude();
+    if (length < 1.0 || std::abs(ab.X() * band.dir.X() + ab.Y() * band.dir.Y()) < 0.999 * length) continue;
+    const gp_Vec2d at(mid.X() - poly[j].X(), mid.Y() - poly[j].Y());
+    if (std::abs(at.Crossed(ab)) / length < 300.0 && at.Dot(ab) > 0 && at.Dot(ab) < length * length) return true;
+  }
+  return false;
+}
+// The outlines of the roofs that bear higher than `roof`.
+std::vector<std::vector<gp_Pnt>> higherRoofs(const Document& document, const geom::RoofSpec& roof, const ObjectId& id) {
+  std::vector<std::vector<gp_Pnt>> out;
+  for (const Object& o : document.objects()) {
+    if (o.id == id || attributeText(o, "kind") != "roof") continue;
+    if (const auto other = Modeler::roofSpecIn(document, o.id); other && other->height > roof.height + 1.0 && other->outline.size() >= 3) out.push_back(other->outline);
+  }
+  return out;
+}
+gp_Pnt wallFoot(const WallBand& band) { return std::get<RectangleProfile>(band.recipe.base).plane.origin.Transformed(band.toWorld); }
+}  // namespace
+
+std::optional<double> Modeler::roofOwnFloor(const Document& document, const geom::RoofSpec& roof, const ObjectId& id) {
+  if (roof.outline.size() < 3) return std::nullopt;
+  std::vector<std::pair<double, WallBand>> walls;  // those starting less than a metre under the roof's bearing height, by their feet
+  std::vector<double> floors;
+  for (const Object& o : document.objects())
+    if (auto band = wallBand(document, o))
+      if (const double foot = wallFoot(*band).Z(); foot < roof.height - 1.0 && foot >= roof.height - 1000.0) {
+        walls.emplace_back(foot, std::move(*band));
+        if (std::none_of(floors.begin(), floors.end(), [&](double z) { return std::abs(z - foot) < 1.0; })) floors.push_back(foot);
+      }
+  if (walls.empty()) return std::nullopt;
+  const auto higher = higherRoofs(document, roof, id);
+  std::vector<gp_Pnt> points;  // as the roof numbers its sides (roofSidesAtWalls)
+  for (const gp_Pnt& p : roof.outline)
+    if (const gp_Pnt flat(p.X(), p.Y(), 0); points.empty() || points.back().Distance(flat) > 0.01) points.push_back(flat);
+  if (points.size() > 1 && points.front().Distance(points.back()) <= 0.01) points.pop_back();
+  std::sort(floors.begin(), floors.end(), std::greater<double>());
+  for (const double floor : floors) {
+    double all = 0, stood = 0;
+    for (std::size_t k = 0; k < points.size(); ++k) {
+      if (std::find(roof.wallSides.begin(), roof.wallSides.end(), static_cast<int>(k)) != roof.wallSides.end()) continue;
+      const gp_Pnt &a = points[k], &b = points[(k + 1) % points.size()];
+      const gp_Vec along(a, b);
+      const double length = along.Magnitude();
+      if (length < 1.0) continue;
+      all += length;
+      std::vector<std::pair<double, double>> parts;
+      for (const auto& [foot, w] : walls) {
+        if (std::abs(foot - floor) > 1.0 || std::abs(along.Dot(gp_Vec(w.dir))) < 0.999 * length) continue;
+        const gp_Vec to(a, gp_Pnt(w.start.X(), w.start.Y(), 0));
+        if (along.Crossed(to).Magnitude() / length > 300.0) continue;
+        if (std::any_of(higher.begin(), higher.end(), [&, wall = &w](const auto& outline) { return onOutline(outline, *wall); })) continue;
+        const double s0 = to.Dot(along) / length, s1 = s0 + w.length * gp_Vec(w.dir).Dot(along) / length;
+        if (const double from = std::max(0.0, std::min(s0, s1)), until = std::min(length, std::max(s0, s1)); until > from) parts.emplace_back(from, until);
+      }
+      std::sort(parts.begin(), parts.end());
+      double upTo = 0;
+      for (const auto& [from, until] : parts) stood += std::max(0.0, until - std::max(from, upTo)), upTo = std::max(upTo, until);
+    }
+    if (all > 0 && stood > 0.51 * all) return floor;  // (a 下屋 in an inside corner has just half its sides at the upper walls)
+  }
+  return std::nullopt;
+}
+
 std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   std::vector<ObjectId> out;
   const auto stored = storedRoof(document_, roofId);
@@ -13652,12 +13721,18 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   // Lane houses6a: a 下屋 raised a little over the upper floor (for its 登り梁) is still over the storey below. The upper
   // storey's wall beside it starts less than a metre below its bearing height and is itself (as drawn, not as fitted) well
   // above that; such a level counts only where a low wall of that storey (小屋裏) stands on it.
-  const auto footOf = [](const WallBand& band) { return std::get<RectangleProfile>(band.recipe.base).plane.origin.Transformed(band.toWorld); };
+  // Lane houses6fix: not by the walls' heights alone. A 小屋裏 storey's walls drawn well over the roof's bearing height were taken for
+  // the upper storey beside a 下屋, and the storey below went up through its floor: where most of the outline has walls of that
+  // storey under it, the roof is that storey's, however high they are drawn. (A wall under a higher roof is still that roof's.)
+  const std::optional<double> own = roofOwnFloor(document_, roof, roofId);
+  const auto higher = higherRoofs(document_, roof, roofId);
+  const auto footOf = [](const WallBand& band) { return wallFoot(band); };
   const auto beside = [&](const Object& o, const WallBand& band, double foot) {
     if (foot < roof.height - 1000.0) return false;
     double top = band.z1;
     if (const auto drawn = o.attributes.find(kHeightBefore); drawn != o.attributes.end()) top = foot + std::atof(drawn->second.c_str());
-    return top > roof.height + 500.0;
+    if (top <= roof.height + 500.0) return false;
+    return !own || foot < *own - 1.0 || std::any_of(higher.begin(), higher.end(), [&](const auto& outline) { return onOutline(outline, band); });
   };
   const auto standsOn = [&](double level) {
     for (const Object& o : document_.objects())
@@ -13671,12 +13746,15 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   for (const FloorLevel& l : document_.settings().levels)
     if (l.elevation < roof.height - 1.0 && (!storey || l.elevation > *storey) && (l.elevation < roof.height - 1000.0 || standsOn(l.elevation)))
       storey = l.elevation;
+  if (own && (!storey || *own > *storey)) storey = own;  // (its floor need not be in the levels)
   for (const Object& o : document_.objects()) {
     const auto band = wallBand(document_, o);
     if (!band) continue;
     const gp_Pnt foot = footOf(*band);
     if (foot.Z() >= roof.height - 1.0 || beside(o, *band, foot.Z())) continue;  // stands on or above the bearing height: another storey
-    if (storey && foot.Z() < *storey - 1.0 && band->z1 < roof.height - 1.0) continue;  // a storey further down
+    double top = band->z1;  // lane houses6fix: as drawn (one raised to a roof is no wall through the storeys for that)
+    if (const auto drawn = o.attributes.find(kHeightBefore); drawn != o.attributes.end()) top = std::min(top, foot.Z() + std::atof(drawn->second.c_str()));
+    if (storey && foot.Z() < *storey - 1.0 && top < roof.height - 1.0) continue;  // a storey further down
     // Lane houses6b (D-8): nor one fitted to a higher roof already (the wall a lean-to stands against: its top is that roof's).
     if (const auto fitted = o.attributes.find(kTopRoof); fitted != o.attributes.end() && fitted->second != roofId)
       if (const auto other = storedRoof(document_, fitted->second); other && roofInFrame(other->first, other->second).height > roof.height + 1.0) continue;

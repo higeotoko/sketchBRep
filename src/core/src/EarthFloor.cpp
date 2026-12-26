@@ -474,12 +474,17 @@ bool anyFoundation(const Document& d) {
 // std::runtime_error to refuse the whole step; what was done and left is written to `result`.
 // docs/467 §6: the outer walls' doors onto the earth floor (one goes in and out at its level: 玄関ドア), their feet at it;
 // a door in an inner wall leads up to the raised floor and stays at the FL (its step is the 上がり框).
-std::vector<OpeningRow> entranceDoors(const Document& d, const EarthFloorShape& s) {
+// `before`: the earth floor's height until now (its openings stand there).
+std::vector<OpeningRow> entranceDoors(const Document& d, const EarthFloorShape& s, std::optional<double> before = std::nullopt) {
   std::vector<OpeningRow> out;
   for (const OpeningRow& o : openingSchedule(d).rows) {
     // Lane houses6b (D-3): an opening with no fitting that starts at the floor (a garage's, for a shutter) is gone through too.
-    const bool way = o.kind == "door" || (o.kind == "opening" && o.bottom <= s.floorZ + 1.0);
-    if (!way || o.inner || std::abs(o.storeyZ() - s.floorZ) > 5.0) continue;
+    // Lane houses6fix: one that starts at the floor, or at the earth floor it was let down to, and no other: any hole lower than
+    // the floor (a vent in the foot of the wall) went to the earth floor's height with it.
+    const auto at = [&](double z) { return std::abs(o.bottom - z) <= 1.0; };
+    const bool way = o.kind == "door" || (o.kind == "opening" && (at(s.floorZ) || at(s.top()) || (before && at(*before))));
+    const bool sunk = o.kind == "opening" && (at(s.top()) || (before && at(*before)));  // (in a wall from under the floor too)
+    if (!way || o.inner || (!sunk && std::abs(o.storeyZ() - s.floorZ) > 5.0)) continue;
     for (std::size_t i = 0; i < s.outline.size(); ++i) {
       const gp_Pnt& a = s.outline[i];
       const gp_Pnt& b = s.outline[(i + 1) % s.outline.size()];
@@ -498,10 +503,10 @@ std::string doorWords(const OpeningRow& o) {
   return o.mark.empty() ? "玄関の扉" : "扉 " + o.mark;
 }
 // Those doors at `z` (none: back at their walls' feet). How many moved.
-int doorsTo(Modeler& m, const EarthFloorShape& s, std::optional<double> z, json& result) {
+int doorsTo(Modeler& m, const EarthFloorShape& s, std::optional<double> z, json& result, std::optional<double> before = std::nullopt) {
   int moved = 0;
-  for (const OpeningRow& o : entranceDoors(m.document(), s)) {
-    const double to = z ? *z : o.storeyZ();
+  for (const OpeningRow& o : entranceDoors(m.document(), s, before)) {
+    const double to = z ? *z : std::abs(o.storeyZ() - s.floorZ) <= 5.0 ? o.storeyZ() : s.floorZ;
     if (std::abs(o.bottom - to) < 1.0) continue;
     const std::string name = doorWords(o);
     if (const Status done = m.lowerDoorToFloor(o.host, o.index, to); !done) {
@@ -711,6 +716,7 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
   if (room->at.Z() > lowestFloor(rooms) + 1.0)
     return R::failure("土間は一番下の階（地面に接する階）の室に作れます。室「" + room->name + "」は上の階です");
   const auto kept = earthFloorOf(m.document(), *marker);
+  const std::optional<double> was = kept ? std::optional<double>(kept->top()) : std::nullopt;
   const RoomFinish finish = roomFinishOf(*marker);
   // Lane refcompare5: the finish of a part of a room.
   if (a.contains("finish") && (!a.at("finish").is_string() || a.at("finish").get<std::string>().size() > 300 ||
@@ -804,7 +810,7 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
     const auto opened = m.setEarthFloorOpenings(roomId, s.outline, s.floorZ);
     if (!opened) throw std::runtime_error(opened.error());
     result["floors_opened"] = *opened;
-    const int doors = a.value("doors", true) ? doorsTo(m, s, s.top(), result) : 0;
+    const int doors = a.value("doors", true) ? doorsTo(m, s, s.top(), result, was) : 0;
     result["doors_lowered"] = doors;
     remake(m, roomId, &s, a.value("frame", true), a.value("foundation", true), result, doors > 0);
     // The steps, after the frames (the sills under them are the new ones).
