@@ -403,6 +403,12 @@ TEST_F(Gable2Floor, NoBeamIsLighterWhenAFloorIsLetDown) {
     for (const auto& r : rooms.is_array() ? rooms : rooms.at("rooms"))
       if (r.value("name", std::string()) == "主寝室") room = r.at("id");
     ASSERT_FALSE(room.empty());
+    // Lane framefix3: the frame made again first, as lower_floor makes it: what this version makes otherwise than the saved one (a
+    // column up to the beam over a 受け梁's end) is not the lowered floor's doing.
+    std::string frame;
+    for (const auto& o : m.document().objects())
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frame = o.id;
+    ok("generate_frame", {{"replace", frame}, {"inputs", json::object()}, {"preview", false}, {"expected_revision", m.history().revision()}});
     const json before = all();
     const auto stood = columns();
     ok("lower_floor", {{"room", room}, {"drop", way.drop}, {"method", way.method}});

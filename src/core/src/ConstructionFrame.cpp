@@ -8058,13 +8058,28 @@ struct Plan {
         if (s.hardware.empty() && s.role == "sill" && onSegment(s, p)) return height("sill_top");
       return std::nullopt;
     }
+    // Lane framefix3: the highest of those held there (a 受け梁 under the floor's beams was taken as well, and the column stood
+    // on it through the floor beam over it).
+    std::optional<double> base;
     for (const auto& f : pieces) {
       if (!f.hardware.empty() || f.stage != "2階床組" || (f.role != "floor_beam" && f.role != "rim_beam") ||
           std::abs(f.from.Z() - f.to.Z()) > 1e-6 || f.from.Z() > p.Z() || !onSegment(f, p))
         continue;
-      if (heldBelow(f, p)) return f.from.Z();
+      if ((!base || f.from.Z() > *base) && heldBelow(f, p)) base = f.from.Z();
     }
-    return std::nullopt;
+    return base;
+  }
+  // Lane framefix3: the lowest underside of the level beams at p in the plane whose top is `top` (the floor's or the roof's), as
+  // the columns under beams of two depths go to the deeper one (followRimSection()).
+  std::optional<double> undersideAt(const gp_Pnt& p, double top) const {
+    std::optional<double> lowest;
+    for (const auto& b : pieces) {
+      if (!b.hardware.empty() || b.anchorUp != 1 || std::abs(b.from.Z() - top) > 1 || std::abs(b.to.Z() - top) > 1 ||
+          (b.role != "floor_beam" && b.role != "rim_beam" && b.role != "eave_beam" && b.role != "roof_beam") || !onSegment(b, p))
+        continue;
+      if (const double under = b.from.Z() - b.section.depth; !lowest || under < *lowest) lowest = under;
+    }
+    return lowest;
   }
   // Lane houses3 (家 A-1): on the first storey, p on a sill that is only the 土間's edge (the line of a 上がり框, open over
   // it): a column added there for a beam stood in the middle of the entrance. The end of a wall on that line, and a line with
@@ -8185,6 +8200,10 @@ struct Plan {
     std::array<std::pair<int, int>, 2> ends;
     std::array<std::optional<double>, 2> bases;
     std::array<bool, 2> standing{false, false};  // lane framegen: a column there already reaching the 受け梁's top
+    // Lane framefix3: where a beam of another depth than m's passes over an end (a section of its own, a 胴差), the 受け梁's top is
+    // not at its underside: it hung over the 受け梁 or ran into it. The column there goes up to that beam's underside and the
+    // 受け梁 frames into its side, as into a column of the frame. 0: the beams there rest on the 受け梁 as m does.
+    std::array<double, 2> through{0, 0};
     for (int side = 0; side < 2; ++side) {
       const int step = side == 0 ? -1 : 1;
       for (int k = 1;; ++k) {
@@ -8192,6 +8211,8 @@ struct Plan {
         if (u < 0 || u > nx || v < 0 || v > ny) break;
         const gp_Pnt q = at(u, v, bottom);
         if (q.Distance(p) > stock) break;
+        const auto over = undersideAt(q, m.from.Z());
+        const double head = over && std::abs(*over - top) > 1 && *over > bottom + 1 ? *over : 0;
         // A column already there: only one added for another beam at this height can be shortened under it.
         const Piece* there = nullptr;
         for (const auto& s : pieces)
@@ -8199,6 +8220,12 @@ struct Plan {
               std::hypot(s.from.X() - q.X(), s.from.Y() - q.Y()) < 1 && std::max(s.from.Z(), s.to.Z()) > bottom + 1 &&
               std::min(s.from.Z(), s.to.Z()) < top - 1)
             there = &s;
+        if (there && head > 0 && there->attributes.count("beam_support") && std::abs(std::max(there->from.Z(), there->to.Z()) - head) <= 1) {
+          ends[side] = {u, v};  // lane framefix3: added for that beam before
+          bases[side] = std::min(there->from.Z(), there->to.Z());
+          standing[side] = true;
+          break;
+        }
         if (there && (!there->attributes.count("beam_support") || std::abs(std::max(there->from.Z(), there->to.Z()) - top) > 1)) {
           // Lane framegen: a column of the frame standing there from the storey's base up to the 受け梁's top (a brace's
           // end, G-4): the 受け梁 frames into its side there, as a beam into a column; no column is added.
@@ -8214,6 +8241,7 @@ struct Plan {
         if (const auto base = supportBase(storey, q); base && !(storey == 1 && onOpenFloorEdge(q))) {
           ends[side] = {u, v};
           bases[side] = base;
+          if (!there) through[side] = head;
           break;
         }
       }
@@ -8257,7 +8285,7 @@ struct Plan {
           head->from.SetZ(bottom), head->to.SetZ(bottom);
         continue;
       }
-      if (!supportColumn(storey, u, v, *bases[side], bottom, key)) return false;
+      if (!supportColumn(storey, u, v, *bases[side], through[side] > 0 ? through[side] : bottom, key)) return false;
     }
     return true;
   }
