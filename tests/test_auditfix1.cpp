@@ -262,13 +262,15 @@ TEST_F(AuditFix1, ABraceThroughADoorIsNotCounted) {
   EXPECT_EQ(errors(), 0);
   ok("place_openings", {{"host", made.at("ids")[3]}, {"face_normal", {0, -1, 0}}, {"at", {0.5 * M, 0, fl + 1000}}, {"width", 700}, {"height", 2000}, {"sill", 0}});
   const json x = row("X");
-  // Lane wallpart1 (docs/406 その 33): the row is worked out without that wall, and says so; its balance is 要確認.
+  // The wall with it is not counted; the other one is enough without it, and it is said (the owner, 2026-12-26, lane houses6a: it was
+  // 未評価 for the whole row).
   EXPECT_EQ(x.at("status"), "pass") << x.dump();
-  EXPECT_NEAR(x.at("existing_m").get<double>(), 1.82, 1e-9) << x.dump();
-  EXPECT_EQ(x.at("uncounted_walls").at("ids"), json::array({"a"})) << x.dump();
-  for (const auto& q : ok("check_wall_quantity").at("quarter_balance"))
+  EXPECT_NEAR(x.at("existing_m").get<double>(), 2 * M / 1000, 1e-9) << x.dump();
+  ASSERT_TRUE(x.contains("uncounted_walls")) << x.dump();
+  EXPECT_EQ(x.at("uncounted_walls").at("ids"), json::array({"a"}));
+  EXPECT_TRUE(has(x.at("uncounted_walls").at("text").get<std::string>(), "筋かいが開口")) << x.dump();
+  for (const auto& q : ok("check_wall_quantity").at("quarter_balance"))  // lane wallpart1: its balance is 要確認
     if (q.at("direction") == "X") EXPECT_TRUE(q.value("to_confirm", false)) << q.dump();
-  EXPECT_TRUE(has(x.dump(), "開口")) << x.dump();
   EXPECT_EQ(row("Y").at("status"), "pass");
   const auto through = membersThroughOpenings(m.document());
   EXPECT_TRUE(std::any_of(through.members.begin(), through.members.end(), [](const auto& t) { return t.kind == "brace"; }));

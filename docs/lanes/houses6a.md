@@ -68,19 +68,21 @@
 
 ## 5. テスト
 
-§3 の壁量・四分割法の決まりを足した後の版：足したテスト `WallQuantity.AWallNotCountedIsSaidWhenTheOthersAreEnoughWithoutIt`・`QuarterBalance.AWallNotCountedIsSaidWhenBothSidesAreOverOneWithoutIt` と `Houses6Made.AnLOnEaveArms`（確認を足した）は通過。家 A の壁量計算表と四分割の表は絵で見た（確認用の絵では、理由の字が枠の線に少しかかる）。壁量の窓（`WallQuantityDialog.cpp`）の注は、ここではビルドしていない。全件と例題の点検は流している途中。
+Linux（Release、アプリ無し・3DM 無し）で確かめた。
 
-その前の版（1c4acece）は、Linux（Release、アプリ無し・3DM 無し）で確かめた。
-
-- **計算テスト済み（Linux）**：`sbr_core_tests` 全 3128 件のうち、通過 3097、失敗 4、飛ばした物 27。
-- 失敗の 4 件は `Rhino3dm.*` だけ。3DM の部品（OpenNURBS）を切ってビルドしたため（`This build has no 3DM support`）。
+- **計算テスト済み（Linux）**：§3 の壁量・四分割法の決まりを入れた 9fd9584c で `sbr_core_tests` 全 3130 件。通過 3097、失敗 6、飛ばした物 27。
+- 失敗の 4 件は `Rhino3dm.*`。3DM の部品（OpenNURBS）を切ってビルドしたため（`This build has no 3DM support`）。
+- 失敗の 2 件は `AuditFix1.ABraceThroughADoorIsNotCounted` と `CodeReview2.AHiddenBraceThroughADoorIsStillNotCounted`。戸の中を通る筋かいの壁は今も数えないが、残りの壁で足りるので行が「足りる」になった（§3 の決まりのとおり）。「行が未評価」ではなく「その壁を数えていない」事を直に見るテストに直した。足りる時の注から「筋かいが開口の中を通る」が消えていたので、注に足した。
+- その直しの後（最後のコード）は、関わる 305 件（壁量・四分割・耐力壁・架構の点検・`Houses6*`・`GoldenSheets` など）を流して全部通過。全件は流し直していない。
 - 飛ばした 27 件は、環境変数やファイルを渡した時だけ動く物（速さの計測、Jw_cad の見本など）と、SketchUp の部品が要る物。
 - `GoldenSheets` は通過。`tests/data/golden_sheets.json` は変わらない。
-- 足したテスト：`Houses6.*` 4 件。通過。
-- 例題 8 軒の点検（`tools/examples/check_examples.py`、CI と同じ条件）：8 軒の .sbr と、台本から組み直した 7 軒とも「同じ」。落ちた物 0。`tests/data/examples_expected.json` は変わらない。重い確かめ（`--full`）は流していない。
+- 足したテスト：`Houses6.*` 4 件、`WallQuantity.AWallNotCountedIsSaidWhenTheOthersAreEnoughWithoutIt`、`QuarterBalance.AWallNotCountedIsSaidWhenBothSidesAreOverOneWithoutIt`。`Houses6Made.AnLOnEaveArms` に確認を足した。どれも通過。
+- 例題 8 軒の点検（`tools/examples/check_examples.py`、CI と同じ条件、最後のコード）：8 軒の .sbr と、台本から組み直した 7 軒とも「同じ」。落ちた物 0。`tests/data/examples_expected.json` は変わらない。重い確かめ（`--full`）は流していない。
+- 家 A の壁量計算表と四分割の表は絵で見た（確認用の絵では、理由の字が枠の線に少しかかる）。
 
 ## 6. 確かめていない事
 
+- 壁量の窓（`WallQuantityDialog.cpp`）に足した注は、コンパイルもしていない（アプリ無しのビルドのため）。
 - Windows のビルド・画面・実機。GUI のテスト。CI。3DM。
 - 紙は DXF を絵にして見た（`sheets_png.py`）。全部の紙ではなく、§2 に関わる図を中心に見た：平面・平面詳細・断面・立面・矩計・天井伏・建具キープラン・建具表・基礎伏・小屋伏・軸組・耐力壁配置。アプリの PDF は見ていない。
 - 腕木の強さ・留め付け・吹き上げ、掘り下げた基礎の段差の壁の土圧と配筋、傾いた窓の製品は、アプリでも未評価。
