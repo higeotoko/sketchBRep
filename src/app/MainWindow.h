@@ -163,6 +163,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showPorchDialog(const doc::ObjectId& id = {}, int openingIndex = 0, const QString& type = {});
   // docs/lanes/roofparts1.md: the parts on a roof (`id`: a roof, or a part to change).
   void showRoofPartsDialog(const doc::ObjectId& id = {});
+  void showRoofMembersDialog(const doc::ObjectId& id = {});  // docs/lanes/roofmat1.md: a roof, or a frame's part over one
+  bool setRoofMembers(const std::string& args, QString* why = nullptr);  // the same as the AI's set_roof_members; one undo step
   // docs/lanes/porch2.md: スロープを付ける (a porch's id: its landing) or スロープを直す (a slope's id).
   void showSlopeDialog(const doc::ObjectId& id);  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
   // docs/lanes/rebarloft.md: a foundation plan's rebar and 人通口 (告示1347号 第一), and the 小屋裏物置.

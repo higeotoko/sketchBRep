@@ -222,7 +222,9 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
           netTotal += volume;
         }
       }
-      if (o.attributes.count("part_material")) part["part_material"] = o.attributes.at("part_material");  // lane roofparts1
+      json given = json::object();  // lane roofparts1, roofmat1: the 材料・仕上げ・留め方 given with a 野地板 or a 鼻隠し
+      for (const char* key : {"part_material", "part_finish", "part_fixing"})
+        if (o.attributes.count(key)) part[key] = given[key] = o.attributes.at(key);
       std::string key = role + "/unknown/" + o.id;
       if (measured) {
         gp_Trsf pose = d.parentTransform(o) * expanded.transform;
@@ -283,15 +285,16 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
                   .dump();
         // Lane roofparts1: a roof plane's 野地板 (its outline pushed out by its thickness): one row per thickness, with its area.
         if (role == "roof_sheathing") {
-          const std::string material = o.attributes.count("part_material") ? o.attributes.at("part_material") : std::string();
           std::ostringstream thick;
           thick << std::setprecision(10) << rounded(length);
           part["section"] = "厚" + thick.str();
           part["thickness_mm"] = rounded(length);
           part["area_m2"] = volume * 1000 / length;
           for (const char* none : {"length_mm", "width_mm", "depth_mm"}) part[none] = nullptr;
-          key = json{{"role", role}, {"thickness", rounded(length)}, {"material", material}}.dump();
+          key = json{{"role", role}, {"thickness", rounded(length)}, {"material", part.value("part_material", std::string())}}.dump();
         }
+        // Lane roofmat1: roofs with values of their own are rows of their own (one row said the first one's 材料 for all).
+        if (materialWithPart(role) && !given.empty()) key += given.dump();
       } else {
         ++unmeasured;
         part["reason_code"] =
@@ -422,6 +425,14 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
     return Result<std::string>::failure(e.what());
   }
 }
+std::string takeOffRoleWords(const std::string& text) {
+  const auto row = json::parse(text);
+  std::string words;
+  for (const auto& [key, name] : {std::pair<const char*, const char*>{"part_material", "材料 "}, {"part_finish", "仕上げ "}, {"part_fixing", "留め方 "}})
+    if (row.contains(key)) words += (words.empty() ? "" : "、") + std::string(name) + row.at(key).get<std::string>();
+  return row.value("role_name", std::string()) + (words.empty() ? "" : "（" + words + "）");
+}
+
 std::string takeOffCsv(const std::string& text) {
   const auto data = json::parse(text);
   std::ostringstream out;
@@ -434,7 +445,7 @@ std::string takeOffCsv(const std::string& text) {
     for (const auto* key :
          {"mark", "role_name", "section", "length_mm", "count", "unit", "design_volume_m3", "net_volume_m3",
           "stock_length_mm", "stock_equivalent", "stock_lower_bound", "joint_required", "status", "tags"}) {
-      const auto v = row.value(key, json(nullptr));
+      const auto v = std::string(key) == "role_name" ? json(takeOffRoleWords(row.dump())) : row.value(key, json(nullptr));
       values.push_back(v.is_null() ? "" : v.is_string() ? v.get<std::string>() : v.dump());
     }
     values.push_back(data.at("scope").dump());

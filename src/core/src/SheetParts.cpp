@@ -244,7 +244,7 @@ draw::Table memberMarkTable(draw::View& view) {
   }
   t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、名称・断面（幅×せい）・樹種等・間隔（@）をこの表にまとめました。"};
   if (noMaterial) t.notes.push_back("樹種等の「未入力」：構造・材料の入力（使用構造材料）にその部位の材料がありません。");
-  if (noPartMaterial) t.notes.push_back("鼻隠し・野地板の樹種等の「未入力」：架構の屋根まわりの部材（roof_parts）に材料がありません。");
+  if (noPartMaterial) t.notes.push_back("鼻隠し・野地板の樹種等の「未入力」：鼻隠し・野地板を選び、属性の「屋根の部材」で入れます。");
   if (spaced) t.notes.push_back("間柱・大引の間隔は、となりに立つ柱・間柱、となりの大引・土台までの芯々です（割り付けの間隔。端の半端は書いていません）。");
   if (beamDepths) t.notes.push_back("伏図の梁・桁の符号の後の数は梁せい（mm）です。");
   return t;

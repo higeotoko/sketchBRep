@@ -1450,6 +1450,19 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::roofPartsRequested, this, [this](const doc::ObjectId& id) {
     QTimer::singleShot(0, this, [this, id] { showRoofPartsDialog(id); });  // docs/lanes/roofparts1.md
   });
+  // docs/lanes/roofmat1.md
+  connect(panel_, &PropertiesPanel::roofMembersRequested, this, [this](const doc::ObjectId& id) {
+    QTimer::singleShot(0, this, [this, id] { showRoofMembersDialog(id); });
+  });
+  connect(panel_, &PropertiesPanel::roofMembersEdited, this, [this](const QString& args) {
+    QString why;
+    if (!setRoofMembers(args.toStdString(), &why)) {
+      reportError(why);
+      refreshPanels();  // the fields say what stands
+    }
+  });
+  connect(panel_, &PropertiesPanel::roofMemberRefused, this, [this](const QString& why) { reportError(why); });
+  connect(panel_, &PropertiesPanel::structuralMaterialsRequested, this, [this] { QTimer::singleShot(0, this, [this] { showStructureInputsDialog(0); }); });
   connect(panel_, &PropertiesPanel::porchRequested, this, [this](const doc::ObjectId& id, int index, const QString& type) {
     QTimer::singleShot(0, this, [this, id, index, type] { showPorchDialog(id, index, type); });  // docs/lanes/porch.md
   });
@@ -2021,6 +2034,10 @@ void MainWindow::buildMenus() {
   site->addAction(tr("屋根の部品（軒樋・竪樋・雪止め・トップライト・換気棟）..."), this,
                   [this] { showRoofPartsDialog(selection_.empty() ? doc::ObjectId() : selection_.front()); })
       ->setObjectName(QStringLiteral("roofPartsAction"));
+  // docs/lanes/roofmat1.md: the boards of the frame on each roof.
+  site->addAction(tr("屋根の部材（野地板・鼻隠し・けらばの腕木）..."), this,
+                  [this] { showRoofMembersDialog(selection_.empty() ? doc::ObjectId() : selection_.front()); })
+      ->setObjectName(QStringLiteral("roofMembersAction"));
   // docs/lanes/fence.md: the fences (the selected lines become fences; structure and heights on the screen).
   site->addAction(tr("塀を描く（選んだ線から）..."), this, [this] { showSiteFenceDialog(); })
       ->setObjectName(QStringLiteral("siteFenceAction"));
@@ -2935,7 +2952,7 @@ void MainWindow::buildMenus() {
     siteMenu->setObjectName(QStringLiteral("siteMenu"));
     for (const char* t : {"選んだ輪郭を敷地境界にする", "敷地境界の指定を解除", "道路・接道情報", "道路情報の指定を解除", "用途地域の区分",
                           "高さ制限の条件", "敷地の条例の条件", "地区計画・建築協定", "建物の接地外周・高さ", "接地外周の指定を解除",
-                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）", "外構を入れる", "敷地内の通路", "境界標（杭）の種類", "屋根の部品"})
+                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）", "外構を入れる", "敷地内の通路", "境界標（杭）の種類", "屋根の部品", "屋根の部材"})
       move(site, actionOf(site, t), siteMenu);
     move(view, siteNorthMenu->menuAction(), siteMenu);  // 敷地の真北 was under 表示
     permit->addSeparator();
@@ -4079,6 +4096,7 @@ void MainWindow::buildAiBridge() {
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"roof_parts", [this, a] { showRoofPartsDialog(a.value("id", std::string())); }},  // docs/lanes/roofparts1.md
+        {"roof_members", [this, a] { showRoofMembersDialog(a.value("id", std::string())); }},  // docs/lanes/roofmat1.md
         {"site_fence", [this] { showSiteFenceDialog(); }},  // docs/lanes/fence.md
         {"exterior_works", [this] { showExteriorWorksDialog(); }},  // lane exterior1
         {"site_markers", [this] { showSiteMarkersDialog(); }},  // lane refcompare2

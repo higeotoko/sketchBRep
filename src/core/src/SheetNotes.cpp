@@ -20,6 +20,7 @@
 #include "AreaEvidence.h"  // lane draw4 (N-7)
 #include "sbr/ConstructionAssist.h"
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofmat1
 #include "sbr/ConstructionWall.h"  // lane auditfix1
 #include "sbr/RoofTypes.h"
 #include "sbr/WallTypes.h"
@@ -754,7 +755,9 @@ draw::Table exteriorFinishTable(const Document& document) {
   if (const std::string eave = eaveFireWords(document); f.hasRoof && given("ext_soffit").empty() && !eave.empty())
     t.rows.push_back({"軒天", eave, "軒裏の防火の仕様"});
   else word("軒天", "ext_soffit", f.hasRoof);
-  word("破風・鼻隠し", "ext_fascia", f.hasRoof);
+  if (const std::string own = construction::fasciaFinishWords(document); given("ext_fascia").empty() && !own.empty())  // lane roofmat1
+    t.rows.push_back({"破風・鼻隠し", own, "屋根の部材（鼻隠し）の仕上げ"});
+  else word("破風・鼻隠し", "ext_fascia", f.hasRoof);
   word("雨樋", "ext_gutter", f.hasRoof);
   if (!f.windows.empty()) t.rows.push_back({"開口部（窓）", f.windows.joined(), "建具表・開口部仕様表"});
   if (!f.doors.empty()) t.rows.push_back({"開口部（ドア）", f.doors.joined(), "建具表・開口部仕様表"});

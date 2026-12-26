@@ -172,6 +172,7 @@ void MainWindow::showSpecInputsDialog() {
     else if (screen == QStringLiteral("types")) showElementTypesDialog();
     else if (screen == QStringLiteral("insulation")) showInsulationDialog();
     else if (screen == QStringLiteral("rooms")) showRoomsDialog();
+    else if (screen == QStringLiteral("roof_members")) showRoofMembersDialog();  // lane roofmat1
     else if (screen == QStringLiteral("schedules")) showSchedulesDialog();
     else if (screen == QStringLiteral("drainage")) showSiteDrainageDialog();
     else return setStatus(tr("この行は、モデルの側で入れます：%1").arg(open->item(row, 3)->text()));

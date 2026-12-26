@@ -61,6 +61,7 @@ add_library(sbr_ui STATIC
   BayWindowDialog.cpp  # docs/lanes/baywindow.md
   FurnishingTool.cpp  # docs/lanes/furniture1.md
   RoofPartsDialog.cpp  # docs/lanes/roofparts1.md
+  RoofMembersUi.cpp  # docs/lanes/roofmat1.md
   RebarLoftDialogs.cpp  # docs/lanes/rebarloft.md
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   SeismicLoadDialog.cpp SeismicLoadDialog.h  # docs/lanes/seismic1.md

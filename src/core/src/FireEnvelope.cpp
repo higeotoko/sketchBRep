@@ -23,6 +23,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/ConstructionRoofParts.h"  // lane roofmat1
 #include "sbr/Types.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/AtticStorage.h"
@@ -798,6 +799,14 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
       details += need == "fire" ? "\n防火構造が要ります（準防火構造では足りません）。" : "\n準防火構造以上が要ります。";
     if (fireproof)
       details += std::string("\n") + kFireproofWallBasis + "。";
+    // Lane roofmat1: the one clause of a 軒裏 that asks something of the 野地板, beside what the 野地板 entered are. The state is not touched.
+    if (std::string(part) == "eave" && code == "e_qfr")
+      if (const auto boards = construction::eaveBoardsFireLines(document); !boards.empty()) {
+        details += "\n告示1358号 第5第2号ニ（野地板とたるきで受ける軒裏）の条件：野地板（厚さ 30 mm 以上）とたるきを木材で造る・外壁（軒桁を含む）とのすき間に"
+                   "厚さ 45 mm 以上の木材の面戸板・たるきと軒桁の取合い等にたるき欠き等で炎の侵入を防ぐ構造。イ（一時間準耐火基準）・ロ（大臣認定）・ハ（防火被覆）の"
+                   "どれかによる時は、野地板の条件はありません。";
+        for (const std::string& line : boards) details += "\n・" + line;
+      }
     details += std::string("\n") + kNoticeNote;
     return {item, state, details, state == "参考値内" || state == "対象外" ? std::vector<ObjectId>() : wallIds,
             state != "参考値内" && state != "対象外"};

@@ -181,7 +181,7 @@ void TakeOffDialog::populate() {
   for (const auto& row : report.at("rows")) {
     const QStringList cells = {
         display(row.at("mark")),
-        display(row.at("role_name")),
+        QString::fromStdString(construction::takeOffRoleWords(row.dump())),
         display(row.at("section")),
         display(row.at("length_mm")),
         display(row.at("count"), 0),

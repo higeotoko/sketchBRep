@@ -583,7 +583,7 @@ TEST_F(RoofParts2, OneSentenceOfTheMaterialOnEverySheet) {
       for (const auto& [sheet, words] : sheets) EXPECT_NE(words.find(line.words), std::string::npos) << sheet << " / " << line.words << "\n" << words.substr(0, 3000);
     }
     // where the person is sent for a value not given takes it (使用構造材料 refuses these two)
-    for (const char* name : {"野地板", "鼻隠し"}) EXPECT_EQ(specPlaceOf("木工事", name).command, "generate_frame") << name;
+    for (const char* name : {"野地板", "鼻隠し"}) EXPECT_EQ(specPlaceOf("木工事", name).command, "set_roof_members") << name;
     EXPECT_EQ(specPlaceOf("木工事", "けらばの腕木").command, "set_structural_materials");
     const std::string structural = table(structuralMaterialTable(m.document()));
     EXPECT_EQ(structural.find("鼻隠し"), std::string::npos) << structural;

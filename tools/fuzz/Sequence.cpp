@@ -360,7 +360,7 @@ void leaveOut(json& v) {
 void Run::anotherProcess() {
   static const std::vector<std::string> questions = {
       "list_objects", "get_levels", "list_materials", "site_info", "area_table", "list_rooms", "opening_schedule", "room_schedule", "take_off", "check_frame", "check_structure",
-      "check_foundation", "check_wall_quantity", "check_beams", "column_n_values", "check_interference", "roof_parts", "fire_envelope", "ventilation_calc", "envelope_inputs", "seismic_load", "wind_load",
+      "check_foundation", "check_wall_quantity", "check_beams", "column_n_values", "check_interference", "roof_parts", "roof_members", "fire_envelope", "ventilation_calc", "envelope_inputs", "seismic_load", "wind_load",
       "member_checks", "ground_stress", "site_fit_fixes", "layer_quantities", "permit_checks", "drawing_choices", "mep_review"};
   const std::string file = folder_ + "/last.sbr", again = folder_ + "/again.sbr", script = folder_ + "/ask.jsonl", out = folder_ + "/answers.jsonl", err = folder_ + "/err.txt";
   if (!ask("save", {{"path", file}})) { found("PROCESS", "save", answer_); return; }
