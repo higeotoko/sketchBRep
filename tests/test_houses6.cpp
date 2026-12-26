@@ -306,11 +306,8 @@ TEST_F(Houses6Made, ASunkLivingRoomAndAPostNearTheEndOfAStem) {
   if (HasFailure()) return;
   for (const auto& r : ok("site_fit_fixes").at("fits")) EXPECT_NE(r.at("kind"), "column_in_passage") << r.dump();
   const json quantity = ok("check_wall_quantity");
-  // Lane houses6fix: two sheets of the 2nd storey (Y) go down over the 胴差 beside the 下屋, whose 火打 goes through them there: a hole
-  // in the sheet, of which the notice says nothing. It was not told on the sheet, and the walls were counted: not evaluated.
-  for (const auto& r : quantity.at("rows"))
-    EXPECT_EQ(r.at("status"), r.at("floor") == "2" && r.at("direction") == "Y" ? "not_evaluated" : "pass") << r.dump().substr(0, 500);
-  int pierced = 0;
-  for (const auto& w : quantity.at("walls")) pierced += has(w.dump(), "火打が当たる所の穴があります");
-  EXPECT_EQ(pierced, 2);
+  // Lane houses6fix: the 2nd storey's sheets beside the 下屋 stand a bay in from the corners, whose 火打 went through them (a hole in
+  // the sheet, of which the notice says nothing: not evaluated).
+  for (const auto& r : quantity.at("rows")) EXPECT_EQ(r.at("status"), "pass") << r.dump().substr(0, 500);
+  for (const auto& w : quantity.at("walls")) EXPECT_FALSE(has(w.dump(), "火打が当たって")) << w.dump().substr(0, 800);
 }
