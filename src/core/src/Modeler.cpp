@@ -6782,6 +6782,70 @@ Status Modeler::remove(const std::vector<ObjectId>& ids) {
 
 // --- placement ------------------------------------------------------------------
 
+namespace {
+bool inPlanRing(const std::vector<gp_Pnt>& ring, const gp_Pnt& p) {
+  bool in = false;
+  for (std::size_t a = 0, b = ring.size() - 1; a < ring.size(); b = a++)
+    if ((ring[a].Y() > p.Y()) != (ring[b].Y() > p.Y()) &&
+        p.X() < (ring[b].X() - ring[a].X()) * (p.Y() - ring[a].Y()) / (ring[b].Y() - ring[a].Y()) + ring[a].X())
+      in = !in;
+  return in;
+}
+
+// Lane houses7 (F-2): a wall moved up to or past a room's marker left the marker in the wall (the room's ceiling and its
+// insulation were then not found) or in the room next door (both rooms measured as one, the other with none). The marker
+// goes with the wall: half as far (the middle of a room whose other wall stays is its middle again), else as far as it.
+// Where neither lands clear inside a region of its own, it stays, and is named when it shares one.
+void keepRoomMarkers(const Document& document, ChangeSet& changes, const std::vector<RoomInfo>& before,
+                     const std::vector<ObjectId>& roots, const gp_Vec& offset, JoinFollow& report) {
+  const gp_Vec flat(offset.X(), offset.Y(), 0);
+  const auto now = Modeler::roomsIn(document);
+  const auto roomOf = [](const std::vector<RoomInfo>& list, const ObjectId& id) {
+    return std::find_if(list.begin(), list.end(), [&](const RoomInfo& r) { return r.id == id; });
+  };
+  const auto inside = [](const RoomInfo& r, const gp_Pnt& p) { return !r.innerKnown || r.inner.size() < 3 || inPlanRing(r.inner, p); };
+  std::set<ObjectId> putBack;
+  const auto shares = [&](const RoomInfo& r) {  // with a room whose marker stayed
+    return std::any_of(now.begin(), now.end(), [&](const RoomInfo& o) {
+      return o.id != r.id && !putBack.count(o.id) && o.closed && std::abs(o.at.Z() - r.at.Z()) < 1.0 && r.centre.size() >= 3 && inPlanRing(r.centre, o.at) && inPlanRing(o.centre, r.at);
+    });
+  };
+  std::vector<const RoomInfo*> stuck;
+  for (const RoomInfo& was : before) {
+    if (!was.closed || !was.problem.empty() || !inside(was, was.at)) continue;
+    if (std::none_of(was.walls.begin(), was.walls.end(), [&](const ObjectId& w) { return std::find(roots.begin(), roots.end(), w) != roots.end(); })) continue;
+    const auto is = roomOf(now, was.id);
+    if (is == now.end() || is->at.Distance(was.at) > tolerance::kLinear) continue;  // moved itself
+    const bool shared = is->closed && shares(*is);
+    if (is->closed && !shared && inside(*is, is->at)) continue;
+    const Object* marker = document.find(was.id);
+    bool put = false;
+    for (const double part : {0.5, 1.0}) {
+      if (!marker || marker->locked) break;
+      const gp_Pnt at = was.at.Translated(flat * part);
+      const RoomInfo there = roomRegionAt(document, at);
+      if (!there.closed || !inside(there, at)) continue;
+      if (std::any_of(now.begin(), now.end(), [&](const RoomInfo& o) {
+            return o.id != was.id && std::abs(o.at.Z() - at.Z()) < 1.0 && inPlanRing(there.centre, o.at);
+          }))
+        continue;
+      gp_Trsf delta;
+      delta.SetTranslation(flat * part);
+      Object o = *marker;
+      o.transform = localDelta(document.parentTransform(o), delta) * o.transform;
+      changes.modify(o);
+      putBack.insert(was.id);
+      put = true;
+      break;
+    }
+    if (!put && shared) stuck.push_back(&*is);
+  }
+  report.rooms = static_cast<int>(putBack.size());
+  for (const RoomInfo* r : stuck)
+    if (shares(*r)) report.sharedRooms.push_back(r->name);
+}
+}  // namespace
+
 Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta,
                           const std::string& commandName) {
   SBR_PROBE("Modeler::transform");
@@ -6794,6 +6858,12 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
       if (const Object* roof = document_.find(attributeOf(*o, kRoofPartOf)); roof && roof->locked)
         return Status::failure("'" + roof->name + "' is locked");
   }
+  // Lane houses7 (F-2): the rooms before a wall moves in plan (their markers may have to go with it).
+  std::vector<RoomInfo> roomsBefore;
+  if (keepWallJoins_ && worldDelta.Form() == gp_Translation &&
+      std::hypot(worldDelta.TranslationPart().X(), worldDelta.TranslationPart().Y()) > tolerance::kLinear &&
+      std::any_of(roots.begin(), roots.end(), [&](const ObjectId& id) { const Object* o = document_.find(id); return o && attributeOf(*o, "kind") == "wall"; }))
+    roomsBefore = roomsIn(document_);
   ChangeSet changes(document_);
   for (const ObjectId& id : roots) {
     Object o = *document_.find(id);
@@ -6845,6 +6915,13 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
     refitWallsToRoofs(document_, fitted, document_.regenContext());
     Command fit = fitted.build(commandName);
     if (!fit.deltas.empty()) history_.execute(std::move(fit));
+  }
+  if (!roomsBefore.empty()) {
+    SBR_PROBE("keepRoomMarkers");
+    ChangeSet markers(document_);
+    keepRoomMarkers(document_, markers, roomsBefore, roots, gp_Vec(worldDelta.TranslationPart()), lastJoins_);
+    Command put = markers.build(commandName);
+    if (!put.deltas.empty()) history_.execute(std::move(put));
   }
   // Moved onto lines or faces already there: not stacked twice.
   SBR_PROBE("settleOverlaps");
@@ -14901,7 +14978,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
   for (const RoomInfo& r : roomsIn(document_))
     if (rooms.empty() || std::find(rooms.begin(), rooms.end(), r.id) != rooms.end()) chosen.push_back(r);
   if (chosen.empty()) return R::failure("No rooms to make ceilings for");
-  const std::vector<FloorHole> floorOpen = floorHoles(document_, "second_floor");
+  const std::vector<FloorHole> floorOpen = ceilingFloorHoles(document_);
   bool opened = false;  // a ceiling there was taken away whole: its room is under the hole
   history_.beginGroup("Ceilings");
   for (const RoomInfo& r : chosen) {
@@ -15217,7 +15294,7 @@ void Modeler::followCeilings(const Command& step) {
     for (std::size_t i = 0; same && i < was.size(); ++i)
       same = std::hypot(r->inner[i].X() - was[i].X(), r->inner[i].Y() - was[i].Y()) < 0.5;
     if (same) {  // lane codereview3: a hole of the floor above opened, moved or closed since
-      if (!floorOpen) floorOpen = floorHoles(document_, "second_floor");
+      if (!floorOpen) floorOpen = ceilingFloorHoles(document_);
       const auto open = ceilingHoles(document_, *r, *floorOpen, now);
       const nlohmann::json before = made.value("holes", nlohmann::json::array());
       same = before.is_array() && before.size() == open.size();

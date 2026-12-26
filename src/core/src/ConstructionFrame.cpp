@@ -28,6 +28,7 @@
 #include "sbr/doc/FoundationRebar.h"  // lane sheetfix1: foundationPassageRows
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"  // lane wallrates3: floorLevelStorey
+#include "sbr/doc/SheetParts.h"  // lane houses7: voidRooms
 #include "sbr/doc/SiteFit.h"  // lane examplefix2: kJointFromPostMm
 #include "sbr/geom/Measure.h"
 
@@ -3492,7 +3493,7 @@ struct Plan {
   // Lane frame5 (G-09): the openings given (inputs.floor_openings) and, unless stair_openings is off, one over each stair
   // made by the stair tool that arrives at the second floor (the cells its opening touches, a plan box rounded out to
   // the grid: 概略). Given ones win where they meet. Told in stairOpeningNotes (and the warnings).
-  json floorOpeningsAllCache = json::array(), stairOpeningNotes = json::array();
+  json floorOpeningsAllCache = json::array(), stairOpeningNotes = json::array(), voidOpeningNotes = json::array(), voidOpenings = json::array();
   bool floorOpeningsAllMade = false;
   const json& floorOpeningsAll() {
     if (floorOpeningsAllMade) return floorOpeningsAllCache;
@@ -3541,6 +3542,65 @@ struct Plan {
         warnings.push_back("階段「" + h.name + "」の上の 2 階の床を、" + where +
                            " の範囲で開けました（階段の段の上に頭上 2000 mm が無い所を通り芯の升目に切り上げた概略の範囲。受け梁の断面・"
                            "仕上げ後の有効寸法は未照査。開けない時は stair_openings: off）。");
+      }
+    }
+    // Lane houses7 (E-3): a room of the second storey that is a 吹抜け has no floor: the beams, boards and the framing plan's
+    // 「床の全面に張る」 went across it without a word unless floor_openings was given.
+    const json voids = inputs.value("void_openings", json("auto"));
+    need(voids == "auto" || voids == "off", "void_openings must be auto or off (吹抜けの室の床を自動で開けるか)");
+    if (storeys == 2 && voids == "auto") {
+      std::vector<Rect> taken;
+      for (const auto& e : all)
+        if (e.is_object() && e.value("storey", 2) == 2 && e.contains("x") && e.contains("y")) taken.push_back(rectangle(e, nx, ny));
+      const gp_Trsf toGrid = gridWorld.Inverted();
+      for (const VoidRoom& v : voidRooms(modeler.document())) {
+        double area = 0, onGrid = 0;
+        std::set<std::pair<int, int>> cells;
+        bool given = false;
+        for (const auto& p : v.parts) {
+          const gp_Pnt a = gp_Pnt(p[0], p[1], 0).Transformed(toGrid), b = gp_Pnt(p[2], p[3], 0).Transformed(toGrid);
+          const double lx0 = std::min(a.X(), b.X()), lx1 = std::max(a.X(), b.X()), ly0 = std::min(a.Y(), b.Y()), ly1 = std::max(a.Y(), b.Y());
+          area += (lx1 - lx0) * (ly1 - ly0);
+          for (int i = 0; i < nx; ++i)
+            for (int j = 0; j < ny; ++j) {
+              const double w = std::min(x(i + 1), lx1) - std::max(x(i), lx0), d = std::min(y(j + 1), ly1) - std::max(y(j), ly0);
+              if (w < x(i + 1) - x(i) - 50 || d < y(j + 1) - y(j) - 50 || !upper.cell(i, j)) continue;  // bays wholly in it
+              onGrid += (x(i + 1) - x(i)) * (y(j + 1) - y(j));
+              if (std::any_of(taken.begin(), taken.end(), [&](const Rect& t) { return i >= t.x0 && i < t.x1 && j >= t.y0 && j < t.y1; })) given = true;
+              else cells.insert({i, j});
+            }
+        }
+        if (cells.empty() && given) continue;  // an opening is there already
+        json note = {{"room", v.id}, {"name", v.name}, {"storey", 2}};
+        std::string where;
+        while (!cells.empty()) {
+          const auto [i0, j0] = *cells.begin();
+          int i1 = i0 + 1, j1 = j0 + 1;
+          while (cells.count({i0, j1})) ++j1;
+          const auto whole = [&](int i) {
+            for (int j = j0; j < j1; ++j)
+              if (!cells.count({i, j})) return false;
+            return true;
+          };
+          while (whole(i1)) ++i1;
+          for (int i = i0; i < i1; ++i)
+            for (int j = j0; j < j1; ++j) cells.erase({i, j});
+          const json made = {{"storey", 2}, {"x", {i0, i1}}, {"y", {j0, j1}}, {"room", v.id}};
+          all.push_back(made);
+          voidOpenings.push_back(made);
+          taken.push_back({i0, i1, j0, j1});
+          where += (where.empty() ? "" : "、") + grid.x.at(i0).name + "〜" + grid.x.at(i1).name + "・" + grid.y.at(j0).name + "〜" + grid.y.at(j1).name;
+        }
+        const bool all_ = area > 0 && onGrid > area * 0.98;
+        note["range"] = where;
+        note["status"] = where.empty() ? "not_made" : all_ ? "made" : "partly_made";
+        voidOpeningNotes.push_back(note);
+        if (!where.empty())
+          warnings.push_back("吹抜けの室「" + v.name + "」の 2 階の床を、" + where +
+                             " の範囲で開けました（床梁・根太・合板を入れません。まわりの梁の断面と、水平構面は未照査。開けない時は void_openings: off）。");
+        if (!all_)
+          warnings.push_back("要確認：吹抜けの室「" + v.name + "」の" + (where.empty() ? "" : "残りの") +
+                             "床は、範囲が通り芯の升目に合わないので開けていません。床組が残ります。floor_openings で開ける範囲を決めます。");
       }
     }
     return floorOpeningsAllCache = all;
@@ -3899,6 +3959,8 @@ struct Plan {
         for (const char* role : {"column", "through_column"})
           wallHalf = std::max(wallHalf, std::max(section(role).width, section(role).depth) / 2);
         const double corner = section("rafter").depth * pitch / std::sqrt(1 + pitch * pitch);
+        const gp_Pnt atWall = p(along, reverse ? c0 : c1, 0);
+        wallHalf += sheetsOut(std::pair{atWall.X(), atWall.Y()});  // lane houses7
         const double low = reverse ? c1 + over : c0 - over, top = reverse ? c0 + wallHalf + corner : c1 - wallHalf - corner;
         member("rafter", key, p(along, low, rafterZ(low)), p(along, top, rafterZ(top)), ref, ref, stage);
         pieces.back().stagger = prefix + "/rafter";
@@ -4039,6 +4101,34 @@ struct Plan {
       if (s.alongX && std::abs(py - y(s.line)) < 1 && px > x(s.from) + 1 && px < x(s.to) - 1) return 2;
     return 0;
   }
+  // Lane houses7: how far the 面材 of the second storey's bearing walls (inputs.panels) stand out of the outer face of those
+  // walls: the thickest on the side through the plan point; anywhere on the outline without a point; 0 with none. The
+  // sheets go on first and run past the 下屋's roof (they are not cut round it): the 垂木掛け goes on over them, and what
+  // stops at the wall's face stops at theirs.
+  double sheetsOut(std::optional<std::pair<double, double>> at = {}) const {
+    const json given = inputs.value("panels", json::array());
+    if (storeys != 2 || !given.is_array()) return 0;
+    double out = 0;
+    const auto pair = [](const json& e, const char* k) {
+      return e.is_object() && e.contains(k) && e.at(k).is_array() && e.at(k).size() == 2 && e.at(k)[0].is_number_integer() && e.at(k)[1].is_number_integer();
+    };
+    for (const auto& s : upper.sides()) {
+      if (at) {
+        const double off = s.alongX ? at->second - y(s.line) : at->first - x(s.line), along = s.alongX ? at->first : at->second;
+        if (std::abs(off) > 1 || along < (s.alongX ? x(s.from) : y(s.from)) - 1 || along > (s.alongX ? x(s.to) : y(s.to)) + 1) continue;
+      }
+      for (const auto& e : given) {
+        if (!pair(e, "from") || !pair(e, "to") || !e.contains("storey") || e.at("storey") != 2) continue;
+        const int i = e.at("from")[0], j = e.at("from")[1], u = e.at("to")[0], v = e.at("to")[1];
+        if ((i != u && j != v) || (i == u && j == v) || (j == v) != s.alongX || (s.alongX ? j : i) != s.line) continue;
+        if (std::max(s.alongX ? i : j, s.alongX ? u : v) <= s.from || std::min(s.alongX ? i : j, s.alongX ? u : v) >= s.to) continue;
+        const PanelSide side = panelSign(e, s.alongX, i, j, u, v, upper);
+        if (!side.outline || side.sign != (side.outsideNegative ? -1 : 1)) continue;  // on the room's face
+        out = std::max(out, e.contains("thickness_mm") && e.at("thickness_mm").is_number() ? std::max(3.0, e.at("thickness_mm").get<double>()) : 9.0);
+      }
+    }
+    return out;
+  }
   // The plan line a-b lying on one of those sides over part of it.
   bool alongUpperSide(const gp_Pnt& a, const gp_Pnt& b) const {
     for (const auto& s : upper.sides()) {
@@ -4137,7 +4227,8 @@ struct Plan {
         // in plan, along the member: the end cut's far corner, the whole depth off the axis (it is the section's top
         // or its middle, whichever the member is drawn on)
         const double corner = depth * slope / std::sqrt(1 + slope * slope);
-        const double f = (wallHalf + corner * across / run) / across;
+        const double face = wallHalf + (keepAtColumns ? 0.0 : sheetsOut(std::pair{end->X(), end->Y()}));  // lane houses7: a 垂木 at the 面材's face
+        const double f = (face + corner * across / run) / across;
         end->SetCoord(end->X() + (other.X() - end->X()) * f, end->Y() + (other.Y() - end->Y()) * f,
                       end->Z() + (other.Z() - end->Z()) * f);
         moved |= end == &a ? 1 : 2;
@@ -4270,7 +4361,7 @@ struct Plan {
       // (it ran through the wall's columns, studs and braces: COM-01). The wall's half-thickness: its columns' and studs'.
       double inset0 = 0, inset1 = 0;
       if (zone.lower) {
-        const double half = wallHalf;
+        const double half = wallHalf + sheetsOut();  // lane houses7: clear of the 面材 on it
         const auto onWall = [&](double u) {
           for (const auto& [t0, t1] : plane.clip(-gy * u, gx * u, gx, gy))
             if (t1 - t0 >= 100 &&
@@ -4420,15 +4511,23 @@ struct Plan {
                            "（cut_roof_by_upper_storey）で切ってから、架構を作り直します。");
     }
     // The bays of the zone with no roof over them: beams only.
-    int bare = 0;
-    std::string example;
+    int bare = 0, underBalcony = 0;
+    std::string example, balconies;
     for (int i = zone.area.x0; i < zone.area.x1; ++i)
       for (int j = zone.area.y0; j < zone.area.y1; ++j) {
         if (!zone.area.cell(i, j)) continue;
         const double px = (x(i) + x(i + 1)) / 2, py = (y(j) + y(j + 1)) / 2;
         if (std::any_of(roofs.begin(), roofs.end(), [&](const auto* r) { return r->planeAt(px, py) >= 0; })) continue;
+        if (const std::string over = zone.lower ? roofBalconyAt(px, py) : std::string(); !over.empty()) {  // lane houses7 (E-1)
+          ++underBalcony;
+          if (balconies.find("「" + over + "」") == std::string::npos) balconies += (balconies.empty() ? "" : "・") + ("「" + over + "」");
+          continue;
+        }
         if (!bare++) example = grid.x[i].name + "〜" + grid.x[i + 1].name + "・" + grid.y[j].name + "〜" + grid.y[j + 1].name;
       }
+    if (underBalcony)
+      warnings.push_back(zone.label + "のうち " + std::to_string(underBalcony) + " マスは、バルコニー" + balconies +
+                         "の下です（屋根はありません）。桁と小屋梁までを作りました。床の下地・水勾配・防水の立上りは設計で決めます。");
     if (bare)
       warnings.push_back(zone.label + "のうち " + std::to_string(bare) + " マス（" + example + (bare > 1 ? " ほか" : "") +
                          "）の上に屋根がありません。そこは桁と小屋梁までです。屋根を描いてから、架構を作り直します。");
@@ -6031,6 +6130,14 @@ struct Plan {
     for (const char* role : {"column", "through_column"})
       wallHalf = std::max(wallHalf, std::max(section(role).width, section(role).depth) / 2);
     const auto sides = upper.sides();
+    // Lane houses7: over the 面材 of the wall's outer face, where it has them (at the wall's own face it stood in them).
+    std::vector<double> face(sides.size(), wallHalf);
+    for (std::size_t k = 0; k < sides.size(); ++k) {
+      const auto& s = sides[k];
+      const double mid = s.alongX ? (x(s.from) + x(s.to)) / 2 : (y(s.from) + y(s.to)) / 2;
+      face[k] += s.alongX ? sheetsOut(std::pair{mid, y(s.line)}) : sheetsOut(std::pair{x(s.line), mid});
+    }
+    bool overSheets = false;
     struct Group {
       std::size_t side;
       int sign;
@@ -6060,11 +6167,11 @@ struct Plan {
           const double de = (s.alongX ? e.Y() : e.X()) - w, d0 = (s.alongX ? o.Y() : o.X()) - w;
           const double along = s.alongX ? e.X() : e.Y();
           const double lo = s.alongX ? x(s.from) : y(s.from), hi = s.alongX ? x(s.to) : y(s.to);
-          if (std::abs(de) < wallHalf - 1 || std::abs(de) > wallHalf + r.section.depth + 5 || along < lo - 1 || along > hi + 1 ||
+          if (std::abs(de) < face[k] - 1 || std::abs(de) > face[k] + r.section.depth + 5 || along < lo - 1 || along > hi + 1 ||
               std::abs(d0) <= std::abs(de) || (de > 0) != (d0 > 0))
             continue;
           // its underside where the hanger's outer face is
-          const double reach = wallHalf + section("rafter_hanger").width;
+          const double reach = face[k] + section("rafter_hanger").width;
           const double t = (reach - std::abs(de)) / (std::abs(d0) - std::abs(de));
           const double under = e.Z() + (o.Z() - e.Z()) * t - r.section.depth * std::sqrt(1 + slope * slope);
           const int sign = de > 0 ? 1 : -1;
@@ -6111,7 +6218,7 @@ struct Plan {
         groupKeys.emplace_back();
         continue;
       }
-      const double w = (s.alongX ? y(s.line) : x(s.line)) + g.sign * (wallHalf + section("rafter_hanger").width / 2);
+      const double w = (s.alongX ? y(s.line) : x(s.line)) + g.sign * (face[g.side] + section("rafter_hanger").width / 2);
       const std::string key = g.prefix + "/rafter_hanger/" + std::to_string(numbers[g.prefix]++);
       // in lengths of the stock (定尺) at most, jointed at grid lines (on the wall's columns): from a, the farthest grid line
       // within the stock, and so on
@@ -6144,12 +6251,17 @@ struct Plan {
                              {"rafters", g.rafters},
                              {"pieces", cuts.size() - 1},
                              {"section", section("rafter_hanger").catalog}});
+      if (face[g.side] > wallHalf) {
+        overSheets = true;
+        hangerNotes.back()["over_panels_mm"] = face[g.side] - wallHalf;
+      }
     }
     for (const auto& [n, g] : seated)
       if (!groupKeys[g].empty()) pieces[n].attributes["rafter_hanger"] = groupKeys[g];
     if (!hangerNotes.empty())
       warnings.push_back("下屋の垂木の上の端を、2 階の壁の外の面に付けた垂木掛け（" + std::to_string(hangerNotes.size()) +
-                         " 本）で受けました。垂木掛けの留め方（柱へのボルト・釘）は描いていません。断面は慣行の値です（要確認）。");
+                         " 本）で受けました。垂木掛けの留め方（柱へのボルト・釘）は描いていません。断面は慣行の値です（要確認）。" +
+                         (overSheets ? "耐力壁の面材がある壁では、面材の上から付けました（面材は切りません。面材の無い所は、同じ厚さの飼木を挟みます）。" : ""));
   }
   // Lane roofframe (D-23, docs/453 §4.2): the triangle of a gable wall (妻壁) over its 桁 - up to the roof's underside, or
   // the 登り梁 lying along the wall - had nothing in it but the 束 under the 棟木 / 母屋 (and under a 登り梁 roof not even
@@ -6475,6 +6587,7 @@ struct Plan {
       in.wallHalf = section("stud").depth / 2;
       for (const char* role : {"column", "through_column"})
         in.wallHalf = std::max(in.wallHalf, std::max(section(role).width, section(role).depth) / 2);
+      in.wallHalf += sheetsOut();  // lane houses7
       if (lower) in.onUpperWall = [this](const gp_Pnt& a, const gp_Pnt& b) { return alongUpperSide(a, b); };
       std::vector<construction::RoofTimber> timbers;
       std::vector<std::size_t> of;
@@ -8381,6 +8494,16 @@ struct Plan {
                    {"outline", outline}, {"bottom", std::round(bottom)}, {"top", std::round(topZ)},
                    {"sheets", (cols.size() - 1) * (rows.size() - 1)}, {"columns", cols.size() - 1}, {"rows", rows.size() - 1},
                    {"joint_studs", json::array()}, {"field_studs", json::array()}, {"blocking", json::array()}};
+      // Lane houses7 (F-3): an opening put in the wall since: the sheets and their studs stand across it.
+      for (const auto& o : openings) {
+        if (std::abs(alongOf(o.center.Translated(gp_Vec(o.along))) - alongOf(o.center)) < 0.999 || std::abs(acrossOf(o.center)) > 100) continue;
+        if (std::min(alongOf(o.center) + o.width / 2, hi) - std::max(alongOf(o.center) - o.width / 2, lo) <= 1) continue;
+        if (o.top <= bottom + 1 || o.bottom >= topZ - 1) continue;
+        warnings.push_back("耐力壁 " + wall + "（" + std::to_string(floor) + "階）の区間に開口があります: " + hostLabel(o.host) + " 開口" +
+                           std::to_string(o.index) + "。面材と、面材を留める間柱は、開口をふさぐ形のままです（自動では消しません。作り直しても直りません）。"
+                           "開口を動かすか、耐力壁を外して別の所に入れ直してから、架構を作り直します。");
+        note["opening_in_wall"].push_back({{"opening", o.host}, {"index", o.index}});
+      }
       if (onFloor) note["on_floor"] = true;
       if (otherFace) note["other_face"] = true;
       const geom::Section jointSec = construction::section("TIMBER-45x105", patch);
@@ -8764,6 +8887,26 @@ struct Plan {
                          "申請図の工程 8「上の階の柱を受ける梁（参考）」（AI は check_upper_column_beams）で確かめ、足りなければ梁を大きくする・1階に柱を足す（開口を動かす）を設計で決めます。");
   }
 
+  // Lane houses7 (E-1): the balcony (its name) whose floor, near the second floor, covers a plan point of the grid; "" none.
+  std::string roofBalconyAt(double px, double py) const {
+    if (storeys != 2) return {};
+    const double floor2 = height("second_fl");
+    const gp_Pnt at = gp_Pnt(px, py, 0).Transformed(gridWorld);
+    for (const auto& o : modeler.document().objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "balcony") continue;
+      const auto spec = modeler.balconySpec(o.id);
+      const auto parts = modeler.balconyParts(o.id);
+      if (!spec || !parts || parts->floor.IsNull() || spec->top < floor2 - 600 || spec->top > floor2 + 100) continue;
+      Bnd_Box box;
+      BRepBndLib::Add(parts->floor, box);
+      if (box.IsVoid()) continue;
+      const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+      if (at.X() > lo.X() && at.X() < hi.X() && at.Y() > lo.Y() && at.Y() < hi.Y()) return o.name;
+    }
+    return {};
+  }
+
   // D-16: the members carrying a balcony and a bay window, read from the model's parts (kind balcony, bay windows).
   // - A balcony (Modeler::createBalcony) on the second storey's outline, its floor near the second floor (from 600 under
   //   the second FL to 100 over it): the second floor's beams across that wall, at the grid lines within its width, run on
@@ -8847,6 +8990,31 @@ struct Plan {
         if (!side) continue;  // not on this frame's walls
         const double wallAt = side->alongX ? y(side->line) : x(side->line);
         const double reach = std::abs(side->outer - wallAt);
+        // Lane houses7 (E-1): a balcony over the first storey's rooms (ルーフバルコニー) stands on that storey's 桁 and 小屋梁 (the
+        // lower zone's, made already): no cantilevers. They ran out through the lower storey's outer wall before, the
+        // 鼻先の梁 inside its panels. Over the first storey only in part: 要確認, nothing made.
+        int over = 0, open = 0;
+        for (int i = full.x0 - 1; i <= full.x1; ++i)
+          for (int j = full.y0 - 1; j <= full.y1; ++j) {
+            const int c0 = std::clamp(i, 0, nx - 1), r0 = std::clamp(j, 0, ny - 1);
+            // a bay past the grid: as wide as the grid's own last one
+            const double cx0 = i < 0 ? x(0) - (x(1) - x(0)) : i >= nx ? x(nx) : x(c0);
+            const double cx1 = i < 0 ? x(0) : i >= nx ? x(nx) + (x(nx) - x(nx - 1)) : x(c0 + 1);
+            const double cy0 = j < 0 ? y(0) - (y(1) - y(0)) : j >= ny ? y(ny) : y(r0);
+            const double cy1 = j < 0 ? y(0) : j >= ny ? y(ny) + (y(ny) - y(ny - 1)) : y(r0 + 1);
+            const double w = std::min(cx1, bx1) - std::max(cx0, bx0), h = std::min(cy1, by1) - std::max(cy0, by0);
+            if (w < 200 || h < 200) continue;  // a wall's half and its finish is no bay
+            (i >= 0 && i < nx && j >= 0 && j < ny && full.cell(i, j) ? over : open)++;
+          }
+        if (over > 0) {
+          note["over_rooms"] = true;
+          note["status"] = "要確認";
+          note["why"] = open > 0 ? "バルコニーの一部だけが 1 階の室の上にあります。跳ね出し梁は作っていません（室の上と外とで、バルコニーを分けるか、受け方を設計で決めます）"
+                                 : "1 階の室の上のバルコニーです。跳ね出し梁は作らず、1 階の桁と小屋梁で受けます。床の下地（根太・水勾配）、梁の断面、梁を下げて床との段差を取る事は、設計で決めます";
+          warnings.push_back("要確認：" + o.name + "：" + note["why"].get<std::string>() + "。");
+          overhangMemberNotes.push_back(note);
+          continue;
+        }
         // the beams across the wall within its width: on each grid line in it, the second floor's beam on that line ending
         // at the wall runs on out (extended); a line with none gets a beam of its own from a row inside at least twice the
         // reach back (else the plan's far side) out to the front, the beams it crosses (the 胴差, the 小梁) cut at it.
@@ -9640,6 +9808,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                      {"definitions", json::object()},
                      {"keys", json::object()},
                      {"suppressed_keys", skipKeys}};
+    if (!plan.voidOpenings.empty()) manifest["void_openings"] = plan.voidOpenings;  // lane houses7: the framing plan, the ceilings
     if (!plan.noboriCorners.empty()) manifest["nobori_corners"] = plan.noboriCorners;  // lane nobori2: check_frame NOB-03
     // Lane gui2 (docs/453 §2.3): what a member was made with that asks to be looked at, by frame key, so that clicking
     // the member shows why (frame_member_notes, the properties panel's 「この部材の知らせ」).
@@ -9787,6 +9956,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Lane frame5 (G-09): the openings made over the stairs. (N1-01): a 基礎天端 under GL+300, said in the warnings
     // (the preview's count) with the source and the way out; (N3-01): the parts made by hand that a frame made again keeps.
     resultJson["stair_openings"] = plan.stairOpeningNotes;
+    if (!plan.voidOpeningNotes.empty()) resultJson["void_openings"] = plan.voidOpeningNotes;  // lane houses7
     if (resultJson.contains("floor_buildup") && resultJson.at("floor_buildup").contains("foundation_rise_mm")) {
       const double rise = resultJson.at("floor_buildup").at("foundation_rise_mm").get<double>();
       if (rise < construction::kFoundationRiseMm - 0.5) {

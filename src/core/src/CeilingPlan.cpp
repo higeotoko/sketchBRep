@@ -710,7 +710,7 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
       };
       std::vector<Bare> parts;
       std::size_t count = 0;
-      for (const FloorHole& hole : floorHoles(document, "second_floor")) {
+      for (const FloorHole& hole : ceilingFloorHoles(document)) {
         double underside = storey.floor + 2400.0;
         for (const Room& r : rooms)
           if (r.outline.size() >= 3 && inside(r.outline, (hole.at[0] + hole.at[2]) / 2, (hole.at[1] + hole.at[3]) / 2))
