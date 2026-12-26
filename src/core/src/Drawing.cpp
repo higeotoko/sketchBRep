@@ -4484,6 +4484,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (a.Distance(b) < 1.0) continue;
       if (!run.opening) {
         view.items.push_back(line(Pen::Visible, a, b));
+        view.items.back().width = kGeneralWallWidth;  // lane drawsmall3: at 0.25 a partition on a grid line read as the grid line
         view.symbols.insert("wall_general");
         continue;
       }
@@ -4664,6 +4665,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         Item line;
         line.kind = Item::Kind::Line;
         line.pen = w.value("status", std::string()) == "evaluated" ? Pen::Cut : Pen::Hidden;
+        if (line.pen == Pen::Cut) line.width = kBearingWallWidth;
         line.points = {a, b};
         view.items.push_back(line);
         // docs/332: the wall symbol (壁記号) of its specification beside the wall, on the side away from the brace
@@ -5002,7 +5004,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto it = insulationMarked.find(part);
       if (it == insulationMarked.end()) continue;
       for (const auto& [text, ids] : it->second) {
-        view.calculationNotes.push_back(std::string("波線：") + part + "の断熱　" + text + "（" + std::to_string(ids.size()) + " 個）");
+        // (lane drawsmall3: 例題H's one roof cut on this section beside 「2 個」 on the plan's sheet read as another count)
+        view.calculationNotes.push_back(std::string("波線：") + part + "の断熱　" + text + "（この断面で切る物 " + std::to_string(ids.size()) + " 個）");
         // Lane sectab (例題H の 2 回目の比べ 見11): the material and thickness written on the drawing too, led to the middle of
         // the longest of its marks here (熊本の作成例 0-12 の断面：屋根 95＋95・外壁 95・基礎 50), placed clear as the other marks.
         const InsulationPiece* longest = nullptr;

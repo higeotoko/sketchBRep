@@ -2919,6 +2919,17 @@ draw::Table openingSpecTable(const Document& document) {
   return t;
 }
 
+// Lane drawsmall3: the thickness in a board's name (「 t28」) is another than its member's (「850×12」).
+bool namedThicknessDiffers(const std::string& section, const std::string& name) {
+  const std::size_t by = section.rfind("×");
+  if (by == std::string::npos) return false;
+  const std::string named = " " + name;
+  const double own = std::strtod(section.c_str() + by + std::string("×").size(), nullptr);
+  for (std::size_t p = named.find(" t"); p != std::string::npos; p = named.find(" t", p + 1))
+    if (const double v = std::strtod(named.c_str() + p + 2, nullptr); v > 0 && own > 0 && std::abs(v - own) > 0.6) return true;
+  return false;
+}
+
 draw::Table materialTableOf(const Document& document) {
   draw::Table t;
   t.title = "使用構造材料一覧表";
@@ -2979,12 +2990,7 @@ draw::Table materialTableOf(const Document& document) {
   std::set<std::string> otherThickness;
   for (const auto& key : order) {
     const auto* m = key.first == "floor_sheathing" ? lookup(key.first) : nullptr;
-    const std::size_t by = key.second.rfind("×");
-    if (!m || by == std::string::npos) continue;
-    const std::string named = m->material + " " + m->grade;
-    const double own = std::strtod(key.second.c_str() + by + std::string("×").size(), nullptr);
-    for (std::size_t p = named.find(" t"); p != std::string::npos; p = named.find(" t", p + 1))
-      if (const double v = std::strtod(named.c_str() + p + 2, nullptr); v > 0 && own > 0 && std::abs(v - own) > 0.6) otherThickness.insert(key.second);
+    if (m && namedThicknessDiffers(key.second, m->material + " " + m->grade)) otherThickness.insert(key.second);
   }
   if (!otherThickness.empty()) {
     std::string sizes;
@@ -13854,7 +13860,9 @@ draw::Table specificationTable(const Document& document) {
     if (r.size() < 5) continue;
     std::string text = r[1] + " mm　" + r[2] + (r[0].find("合板") != std::string::npos || r[0].find("野地板") != std::string::npos ? " 枚　" : " 本　") + r[3];
     if (r[4] != "未入力") text += "　" + r[4];
-    t.rows.push_back({members, r[0], text, r[3] == "未入力" ? "未入力" : "入力済み", "使用構造材料一覧表"});
+    const bool differs = r[0] == "床下地合板" && namedThicknessDiffers(r[1], r[3] + " " + r[4]);  // lane drawsmall3
+    if (differs) text += "（名前の厚さと部材の厚さが違う）";
+    t.rows.push_back({members, r[0], text, r[3] == "未入力" ? "未入力" : differs ? "要確認" : "入力済み", "使用構造材料一覧表"});
   }
   const StructuralSpecs specs = structuralSpecsOf(document);
   t.rows.push_back({members, "軸組等の構造方法（令第46条）", specs.frameMethod.empty() ? "未入力" : specs.frameMethod,

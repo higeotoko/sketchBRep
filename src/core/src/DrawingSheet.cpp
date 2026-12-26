@@ -1691,6 +1691,12 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       }
       return true;
     };
+    // Lane drawsmall3 (例題K M-01・A-74): words with no place close by say what they are of (`longer`): their long leader passes
+    // other pipes and stacks, and which of them it was led to could not be told.
+    if (!mark.longer.empty() && !isClear(label)) {
+      Item close = label;
+      if (!findNearbyPosition(close, scale, 7, isClear)) label.text = mark.longer;  // about 25 mm on paper
+    }
     if (nameEnough && !toMargin && !mark.opening && !mark.room && !isClear(label)) {
       const gp_Pnt2d first = label.points.front();
       if (findNearbyPosition(label, scale, 12, leaderSeen)) {
@@ -2403,12 +2409,12 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       if (hatches[h].first >= 6 && hatches[h].first <= 10) {  // docs/333: as the bracing plan draws them
         const int code = hatches[h].first;
         const double cx = x + sample / 2;
-        if (code == 6) items.push_back(line(Pen::Visible, P(x + 2, y), P(x + sample - 2, y)));
+        if (code == 6) items.push_back(line(Pen::Visible, P(x + 2, y), P(x + sample - 2, y))), items.back().width = kGeneralWallWidth;
         if (code == 7) {  // lane structdraw (D-3): as drawn, 0.8 each side
           items.push_back(line(Pen::Visible, P(x + 2, y - 0.8), P(x + sample - 2, y - 0.8)));
           items.push_back(line(Pen::Visible, P(x + 2, y + 0.8), P(x + sample - 2, y + 0.8)));
         }
-        if (code == 8) items.push_back(line(Pen::Cut, P(x + 2, y), P(x + sample - 2, y)));
+        if (code == 8) items.push_back(line(Pen::Cut, P(x + 2, y), P(x + sample - 2, y))), items.back().width = kBearingWallWidth;
         if (code == 9 || code == 10) {
           Item square;
           square.kind = Item::Kind::Polyline;

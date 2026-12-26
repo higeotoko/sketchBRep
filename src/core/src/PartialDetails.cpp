@@ -517,6 +517,42 @@ struct Maker {
     }
     for (auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
   }
+  // Lane drawsmall3 (例題E 土台まわり: the floor's boards stood 36 mm over the 大引 with nothing between): the joist that runs with the
+  // cut, just past it, as it is seen there: its underside and its end, thin, and its name.
+  void joistBeyond(double under, double over) {
+    const gp_Pnt o = spec.frame.Location();
+    const gp_Vec n(spec.frame.Direction()), x(spec.frame.XDirection());
+    const auto& w = *spec.window;
+    double nearest = 700.0;
+    std::optional<std::array<double, 4>> body;
+    std::string name;
+    for (const auto& part : d.parts) {
+      if (part.value("role", std::string()) != "joist") continue;
+      const Object* object = d.document.find(part.value("id", std::string()));
+      if (!object || !d.document.isVisible(object->id)) continue;
+      const auto b = boxOf(d.document, *object);
+      if (!b) continue;
+      const auto [n0, n1] = reachOf(*b, o, n);
+      const auto [u0, u1] = reachOf(*b, o, x);
+      const double v0 = vOf(b->z0), v1 = vOf(b->z1);
+      if (n1 > 1 || -n1 >= nearest || n1 - n0 > 200.0 || u1 - u0 < 600.0 || v1 < under || v0 > over || std::min(u1, w[2]) - std::max(u0, w[0]) < 200.0) continue;
+      nearest = -n1, body = std::array<double, 4>{u0, v0, u1, v1};
+      name = part.value("role_name", std::string("根太")) + " " + part.value("section", std::string()) + "（切り口の向こう）";
+    }
+    if (!body) return;
+    const double a = std::max((*body)[0], w[0]), b = std::min((*body)[2], w[2]), v0 = (*body)[1], v1 = std::min((*body)[3], over);
+    if (v1 - v0 < 5.0) return;
+    const auto thin = [&](const gp_Pnt2d& p, const gp_Pnt2d& q) {
+      Item i = lineOf(Pen::Visible, p, q);
+      i.width = 0.13;
+      view.items.push_back(std::move(i));
+    };
+    thin(gp_Pnt2d(a, v0), gp_Pnt2d(b, v0));
+    if (std::abs(v1 - (*body)[3]) < 0.5) thin(gp_Pnt2d(a, v1), gp_Pnt2d(b, v1));
+    if ((*body)[0] > w[0]) thin(gp_Pnt2d(a, v0), gp_Pnt2d(a, v1));
+    if ((*body)[2] < w[2]) thin(gp_Pnt2d(b, v0), gp_Pnt2d(b, v1));
+    view.members.push_back({gp_Pnt2d(a + (b - a) * 0.7, (v0 + v1) / 2), name});
+  }
   void dimension(const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Vec2d& offset, const std::string& text) { view.dimensions.push_back({a, b, offset, text}); }
   // A height's short line at the window's right edge and its name (▽ as sections mark them).
   // Lane drawpolish3: `from`: its line out from what it is the height of (a window's head at the wall's face), so the mark
@@ -773,6 +809,17 @@ std::optional<Foot> foot(const Details& d, const Wall& w, double from, double in
   const double vw = std::min(above - 60.0, 260.0);
   f.m.layers(*w.object, "外壁", "外から", false, vw, false, gp_Pnt2d(-260.0, vw), true, 0.0);
   f.m.members(gp_Pnt2d(0, 0), kMembers);
+  {
+    double boards = 0;  // the underside of the floor's boards there, from the FL
+    for (const Object& o : d.document.objects()) {
+      const std::string kind = attr(o, "kind");
+      if ((kind != "slab" && kind != "floor_sheathing") || !d.document.isVisible(o.id)) continue;
+      const auto b = boxOf(d.document, o);
+      if (!b || std::abs(b->z1 - floor) > 250.0) continue;
+      for (const auto& run : outlineOf(d.document, o, f.m.spec.frame).along(true, inside * 0.45)) boards = std::min(boards, run.first);
+    }
+    f.m.joistBeyond(-250.0, boards);
+  }
   namedParts(f.m);
   view.items.push_back(lineOf(Pen::Grid, gp_Pnt2d(0, f.bottom), gp_Pnt2d(0, above + 60.0)));
   if (const auto run = outlineOf(d.document, *w.object, f.m.spec.frame).along(false, above - 5.0); !run.empty())

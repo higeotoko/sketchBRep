@@ -272,6 +272,7 @@ struct Drawn {
   int guides = 0;                // devices whose height is still the usual one (目安)
   int proposed = 0;              // lane refcompare4: devices still 案
   bool fixtures = false, hood = false;
+  bool offWall = false;          // lane drawsmall3: a fan or a hood standing off the wall its air goes to
   bool air = false;              // lane refcompare3: vents, fans or hoods marked
   bool furnishings = false, backing = false, backingOpen = false;  // lane furniture1: 造作, 下地の補強, its material 未入力
   std::vector<std::string> unplaced;  // marks that found no clear place
@@ -729,6 +730,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     std::string text;
   };
   std::vector<Air> airs;
+  std::set<ObjectId> atWall;
   constexpr double kBack[] = {100.0, 180.0, 259.0};  // lane codereview4: from the wall's outer face too, as far as onWall looks
   for (const Modeler::DeviceInfo& d : house.air) {
     const double flow = gp_Vec(*d.airflow).Dot(way) * (d.kind == "supply_vent" ? -1.0 : 1.0);
@@ -737,6 +739,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
       continue;
     const double u = across(d.position);
     if (!onWall(u, along(d.position))) continue;
+    atWall.insert(d.id);
     const gp_Pnt2d at(u, z);
     const double ring = 1.3 * sp, side = ring * std::sqrt(0.5);
     Item circle;
@@ -871,14 +874,18 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
 
   // Lane housefix2: a range hood whose way of the air is not given (else marked above): its middle and its height.
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
-    if (d.kind != "range_hood" || d.airflow || d.position.Z() < floor || d.position.Z() > top || !document.isVisible(d.id)) continue;
+    // Lane drawsmall3 (例題H: the hood 390 mm and the 2階 toilet's fan 455 mm off their walls were on none of the four): one
+    // whose air goes to this wall, standing off it: marked so on it.
+    const bool off = d.airflow && (d.kind == "range_hood" || d.kind == "exhaust_fan") && !atWall.count(d.id) && gp_Vec(*d.airflow).Dot(way) > 0.7 && d.mount != "ceiling";
+    if (!(off || (d.kind == "range_hood" && !d.airflow)) || d.position.Z() < floor || d.position.Z() > top || !document.isVisible(d.id)) continue;
     const double u = across(d.position), z = d.position.Z(), arm = 2.0 * sp;
-    if (u < look.u0 || u > look.u1 || along(d.position) < look.depth || interior::nearestSide(r.outline, d.position.X(), d.position.Y()) != look.side) continue;
+    if (u < look.u0 || u > look.u1 || along(d.position) < look.depth || !holds(r.outline, d.position.X(), d.position.Y())) continue;
+    if (!off && interior::nearestSide(r.outline, d.position.X(), d.position.Y()) != look.side) continue;
     v.items.push_back(segment(Pen::Visible, gp_Pnt2d(u - arm, z), gp_Pnt2d(u + arm, z)));
     v.items.push_back(segment(Pen::Visible, gp_Pnt2d(u, z - arm), gp_Pnt2d(u, z + arm)));
     board.take({u - arm, z - arm, u + arm, z + arm});
-    out.hood = true;
-    const std::string text = "レンジフード H" + mm(z - floor);
+    (off ? out.offWall : out.hood) = true;
+    const std::string text = std::string(d.kind == "range_hood" ? "レンジフード H" : "換気扇 H") + mm(z - floor);
     const double w = wordsWidth(text, kMark) * sp, h = kMark * sp;
     if (const auto at = board.place(w, h, {look.u0, std::max(floor, z - 12 * h), look.u1, std::min(top, z + 6 * h)}, gp_Pnt2d(u, z + arm + h))) board.write(*at, text, kMark);
     else out.unplaced.push_back(text);
@@ -1377,7 +1384,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
       InteriorDetailSheet* sheet = nullptr;
       // Lane drawpolish4 (例題G 「「下地」の破線は…」 on the last sheet of the storey, which had none): what each sheet's own looks have.
       struct Has {
-        bool products = false, furnishings = false, backing = false, backingOpen = false, close = false, hood = false;
+        bool products = false, furnishings = false, backing = false, backingOpen = false, close = false, hood = false, offWall = false;
       };
       std::vector<Has> has;
       for (Block& b : blocks) {
@@ -1395,7 +1402,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         double at = x;
         for (Drawn& d : b.looks) {
           Has& h = has.back();
-          h.products = h.products || d.fixtures, h.furnishings = h.furnishings || d.furnishings, h.close = h.close || d.close, h.hood = h.hood || d.hood;
+          h.products = h.products || d.fixtures, h.furnishings = h.furnishings || d.furnishings, h.close = h.close || d.close, h.hood = h.hood || d.hood, h.offWall = h.offWall || d.offWall;
           h.backing = h.backing || d.backing, h.backingOpen = h.backingOpen || d.backingOpen;
           put(sheet->view, d, at, -y - b.height + b.floorAt - d.floorAt);
           at += d.width + kBetween * kScale;
@@ -1430,6 +1437,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         if (air && drawn({"給気口 H", "換気扇 H", "レンジフード H"}))
           v.calculationNotes.push_back("○に×は、給気口・換気扇・レンジフードの空気が壁を通る所の印（H は床からの高さ。口と器具の大きさは製品の図による）。");
         if (has[k].products) v.calculationNotes.push_back("キッチン・洗面化粧台・便器などは、製品の幅と高さの四角で描いています（形は製品の図による）。");
+        if (has[k].offWall) v.calculationNotes.push_back("レンジフード・換気扇の＋は、壁から離れて置いた物の中心と床からの高さです（排気が向かう壁の図に書く。壁を通る所ではない）。");
         if (has[k].hood) v.calculationNotes.push_back("レンジフードの＋は中心と床からの高さです。大きさは未入力（製品で決める）。");
         if (has[k].furnishings) v.calculationNotes.push_back("造…は造作の符号です。寸法・材料・仕上・金物は「造作の図」と「造作表」を見ます。");
         if (has[k].backing)

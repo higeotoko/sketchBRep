@@ -1,5 +1,6 @@
 // Lane energyfix (docs/lanes/energyfix.md, 3 and 4): see SheetAgreement.h.
 #include "sbr/doc/SheetAgreement.h"
+#include "sbr/doc/VentOutlets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -203,8 +204,12 @@ std::string equipmentCountWords(const Document& document, const std::string& kin
   return std::to_string(count) + (unit ? " 台" : "");
 }
 
-std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {
+namespace {
+std::vector<DeviceHoleIssue> deviceHoles(const Document& document, std::vector<DuctBraceGap>* gaps) {
   std::vector<DeviceHoleIssue> out;
+  std::map<ObjectId, std::string> ducts;  // lane drawsmall3: a duct's own diameter before the note's
+  for (const VentOutlet& v : ventOutlets(document))
+    if (!v.duct.empty()) ducts[v.id] = v.duct;
   struct Bounds {
     ObjectId id;
     std::string kind;
@@ -254,12 +259,14 @@ std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {
     if (!wall) continue;
     const int along = 1 - through;
     double diameter = 100.0;
-    for (std::size_t at = 0; at < d.note.size(); ++at) {  // 「100φ」, 「φ150」
-      if (d.note.compare(at, 2, "φ") != 0) continue;
+    const auto given = ducts.find(d.id);
+    const std::string words = (given == ducts.end() ? std::string() : given->second + " ") + d.note;
+    for (std::size_t at = 0; at < words.size(); ++at) {  // 「100φ」, 「φ150」
+      if (words.compare(at, 2, "φ") != 0) continue;
       std::size_t from = at, to = at + 2;
-      while (from > 0 && std::isdigit(static_cast<unsigned char>(d.note[from - 1]))) --from;
-      while (to < d.note.size() && std::isdigit(static_cast<unsigned char>(d.note[to]))) ++to;
-      const std::string digits = from < at ? d.note.substr(from, at - from) : d.note.substr(at + 2, to - at - 2);
+      while (from > 0 && std::isdigit(static_cast<unsigned char>(words[from - 1]))) --from;
+      while (to < words.size() && std::isdigit(static_cast<unsigned char>(words[to]))) ++to;
+      const std::string digits = from < at ? words.substr(from, at - from) : words.substr(at + 2, to - at - 2);
       if (!digits.empty() && digits.size() < 5) diameter = std::stod(digits);
       if (!digits.empty()) break;
     }
@@ -274,6 +281,21 @@ std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {
     const std::string place = gridPlace(document, d.position);
     const std::string who = (level.empty() ? "" : level + "の") + kDevices.at(d.kind) + (place.empty() ? "" : "（" + place + "）") + "の穴 φ" + mm(diameter);
     std::set<std::string> told;
+    if (gaps && given != ducts.end()) {
+      for (const Bounds& m : members) {
+        if (m.kind != "brace" || m.hi[through] < wall->lo[through] + 1.0 || m.lo[through] > wall->hi[through] - 1.0) continue;
+        const Object* brace = document.find(m.id);
+        if (!brace) continue;
+        gp_Pnt centre(p[0], p[1], p[2]);
+        centre.SetCoord(through + 1, (std::max(m.lo[through], wall->lo[through]) + std::min(m.hi[through], wall->hi[through])) / 2);
+        BRepExtrema_DistShapeShape away(BRepBuilderAPI_MakeVertex(centre).Vertex(), document.worldShape(*brace));
+        if (!away.IsDone()) continue;
+        const double gap = away.InnerSolution() ? -r : away.Value() - r;
+        const auto had = std::find_if(gaps->begin(), gaps->end(), [&](const DuctBraceGap& g) { return g.device == d.id; });
+        if (had == gaps->end()) gaps->push_back({d.id, gap});
+        else had->gap = std::min(had->gap, gap);
+      }
+    }
     for (const Bounds& m : members) {
       if (m.hi[through] < wall->lo[through] + 1.0 || m.lo[through] > wall->hi[through] - 1.0) continue;  // not in this wall
       const double wide = std::min(m.hi[along], p[along] + r) - std::max(m.lo[along], p[along] - r);
@@ -303,6 +325,16 @@ std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {
       out.push_back({d.id, w.host, true, who + "が、開口 " + w.mark + " に " + mm(std::round(std::min(wide, high))) + " mm 掛かります"});
     }
   }
+  return out;
+}
+
+}  // namespace
+
+std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) { return deviceHoles(document, nullptr); }
+
+std::vector<DuctBraceGap> ductBraceGaps(const Document& document) {
+  std::vector<DuctBraceGap> out;
+  deviceHoles(document, &out);
   return out;
 }
 
@@ -364,7 +396,8 @@ std::vector<InsulationDepthIssue> insulationDepthIssues(const Document& document
     out[it->second].ids.push_back(o.id);
   }
   for (InsulationDepthIssue& i : out) {
-    const std::string head = i.part + " " + std::to_string(i.ids.size()) + " 個の充填断熱「" + i.insulation + "」";
+    // (lane drawsmall3: of some of them only, no count: 「屋根 1 個」 here and 「屋根 2 個」 in the 断熱仕様表 read as a mistake)
+    const std::string head = i.part + (only.empty() ? " " + std::to_string(i.ids.size()) + " 個" : std::string()) + "の充填断熱「" + i.insulation + "」";
     i.text = i.layer.empty()
                  ? head + "：入る層（垂木・柱・根太など）が仕様（層）から分からないので、入るかは見ていません"
                  : head + "は、入る層「" + i.layer + "」" + mm(i.room) + " mm より " + mm(i.thickness - i.room) + " mm 厚く、納まりません";
