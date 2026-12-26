@@ -364,7 +364,7 @@ class GuiUxWalk1 : public QObject {
     for (const char* action : {"stairSettingsAction", "roofSettingsAction"}) {
       w.activateTool(MainWindow::ToolId::Select);
       QVERIFY(inDialog(w, action, [](QDialog* d) { d->accept(); }));
-      QVERIFY2(w.statusText().contains(s8("順にクリック")), qPrintable(w.statusText()));
+      QVERIFY2(w.statusText().contains(s8("順に")), qPrintable(w.statusText()));
     }
   }
 

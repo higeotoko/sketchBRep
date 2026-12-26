@@ -116,7 +116,7 @@ StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
   // Lane uilayout1: within the column's width.
   walls_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   walls_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-  walls_->setColumnWidth(2, 160);
+  walls_->setColumnWidth(2, 148);
   walls_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
   walls_->verticalHeader()->hide();
   walls_->setMaximumHeight(170);
@@ -229,7 +229,7 @@ void StructureDiagnosticsPanel::populate() {
         const bool lacking = existing + 1e-10 < required;  // lane wallsafe1: short, and not written as 100%
         bar->setRange(0, 1000);
         bar->setValue(int(std::min(1.0, existing / required) * 1000));
-        bar->setFormat(tr("%1 m ／ %2 m（%3%）").arg(QString::fromStdString(besideLimit(existing, required, 2, lacking)), QString::fromStdString(besideLimit(required, existing, 2, lacking)),
+        bar->setFormat(tr("%1／%2 m（%3%）").arg(QString::fromStdString(besideLimit(existing, required, 2, lacking)), QString::fromStdString(besideLimit(required, existing, 2, lacking)),
                                QString::fromStdString(besideLimit(existing / required * 100, 100, 0, lacking))));
       } else {
         bar->setRange(0, 1);

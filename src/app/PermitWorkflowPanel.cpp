@@ -1364,7 +1364,9 @@ void PermitWorkflowPanel::refresh() {
   edit_->setEnabled(true);
   fix_->setEnabled(true);
   if (!selectedRoom.isEmpty()) {
-    const auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom; });
+    // (lane uilayout1: the very row first; several rows may be of one room)
+    auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom && row.item == selectedItem; });
+    if (found == rows_.end()) found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom; });
     selected = found != rows_.end() ? static_cast<int>(std::distance(rows_.begin(), found)) : -1;
   } else if (selected >= 0) {  // lane uilayout1: a row done moves down: the same row by its name
     const auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.item == selectedItem; });

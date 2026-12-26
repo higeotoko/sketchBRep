@@ -9833,7 +9833,7 @@ void MainWindow::showSiteRoadDialog() {
     if (!z.isEmpty()) number = std::isfinite(z.toDouble(&number)) && number;
     const bool sourced = !source->text().trimmed().isEmpty();
     submit->setEnabled(sourced && number);
-    reason->setText(!number ? tr("路面の高さは数で入れると「道路を決める」を押せます") : !sourced ? tr("確認に使った資料を書くと OK を押せます") : QString());
+    reason->setText(!number ? tr("路面の高さは数で入れると「道路を決める」を押せます") : !sourced ? tr("確認に使った資料を書くと「道路を決める」を押せます") : QString());
   };
   refresh();
   connect(source, &QLineEdit::textChanged, &dialog, refresh);
@@ -12854,8 +12854,8 @@ void MainWindow::showInsulationDialog() {
   const auto canGo = [material, thickness, source, why, buttons] {
     QString lacking;
     if (!material->text().trimmed().isEmpty()) {
-      if (thickness->value() <= 0) lacking = tr("厚さを入れると OK を押せます");
-      else if (source->text().trimmed().isEmpty()) lacking = tr("資料（カタログ・仕様書など）を書くと OK を押せます");
+      if (thickness->value() <= 0) lacking = tr("厚さを入れると「断熱を入れる」を押せます");
+      else if (source->text().trimmed().isEmpty()) lacking = tr("資料（カタログ・仕様書など）を書くと「断熱を入れる」を押せます");
     }
     why->setText(lacking);
     buttons->button(QDialogButtonBox::Ok)->setEnabled(lacking.isEmpty());

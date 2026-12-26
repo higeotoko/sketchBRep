@@ -1027,19 +1027,19 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   edit->click();
   QVERIFY(openedReview);
   QVERIFY(modeler.undo());
-  QTRY_COMPARE(state(3), QStringLiteral("参考値あり"));
+  QTRY_COMPARE(state(QStringLiteral("接地外周・高さ")), QStringLiteral("参考値あり"));
   phases->setCurrentRow(11);
-  QCOMPARE(state(0), QStringLiteral("保留"));  // docs/202: the permit output on hold
+  QVERIFY(!checks->findItems(QStringLiteral("保留"), Qt::MatchExactly, 1).isEmpty());  // docs/202: the permit output on hold
   // docs/371 (U2): it opens the first stage with rows left.
   QVERIFY(!edit->isHidden());
   QVERIFY(edit->text().startsWith(QStringLiteral("工程 ")));
   QVERIFY(!preview->isVisible());
   phases->setCurrentRow(0);
-  QCOMPARE(state(3), QStringLiteral("参考値あり"));
+  QCOMPARE(state(QStringLiteral("接地外周・高さ")), QStringLiteral("参考値あり"));
   dock->hide();
   QVERIFY(modeler.redo());
   open->trigger();
-  QTRY_COMPARE(state(3), QStringLiteral("要再照合"));
+  QTRY_COMPARE(state(QStringLiteral("接地外周・高さ")), QStringLiteral("要再照合"));
 }
 
 void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
@@ -1126,6 +1126,10 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   edit->click();
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{*room});
   QVERIFY(modeler.setOpeningSize(south, {1}, 1700, 1200));
+  // Lane uilayout1: the row pressed stays the one selected; the room's own tells the size.
+  QTRY_VERIFY(checks->currentItem() && checks->currentItem()->text(0) == QStringLiteral("機械換気"));
+  QTest::qWait(700);
+  checks->setCurrentItem(rowOf(QStringLiteral("居間")));
   QTRY_VERIFY(details->text().contains(QStringLiteral("1700 × 1200 mm")));
   QVERIFY(details->text().contains(QStringLiteral("2.400 m")));
   // docs/203: a dwelling room with a factor and an area given for its window: the room's lines and

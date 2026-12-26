@@ -377,10 +377,10 @@ class GuiUiLayout1 : public QObject {
     const QString path = qEnvironmentVariable("SBR_UILAYOUT_EXAMPLE"), folder = qEnvironmentVariable("SBR_UILAYOUT_SHOTS");
     if (path.isEmpty() || folder.isEmpty()) QSKIP("SBR_UILAYOUT_EXAMPLE and SBR_UILAYOUT_SHOTS not set");
     MainWindow window;
+    const QRect area = window.screen()->availableGeometry();
+    window.setGeometry(area);  // (before it is shown, as the program does)
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
-    const QRect area = window.screen()->availableGeometry();
-    window.setGeometry(area);
     QTest::qWait(200);
     QVERIFY(window.openFile(path));
     window.showPermitWorkflow();
@@ -425,10 +425,10 @@ class GuiUiLayout1 : public QObject {
     const QString path = qEnvironmentVariable("SBR_UILAYOUT_EXAMPLE"), folder = qEnvironmentVariable("SBR_UILAYOUT_SHOTS");
     if (path.isEmpty() || folder.isEmpty()) QSKIP("SBR_UILAYOUT_EXAMPLE and SBR_UILAYOUT_SHOTS not set");
     MainWindow window;
+    const QRect area = window.screen()->availableGeometry();
+    window.setGeometry(area);  // (before it is shown, as the program does)
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
-    const QRect area = window.screen()->availableGeometry();
-    window.setGeometry(area);
     QVERIFY(window.openFile(path));
     app::SheetLayoutDialog dialog(window.modeler(), doc::DrawingSetSpec{}, &window);
     dialog.show();
