@@ -1,5 +1,6 @@
 // Lane baywindow (docs/428 §4 の 5, docs/lanes/baywindow.md): the bay window (出窓). See sbr/doc/BayWindow.h.
 #include "sbr/doc/BayWindow.h"
+#include "MadeAgain.h"  // lane fuzz1
 #include "sbr/doc/PlanDetails.h"
 
 #include <algorithm>
@@ -577,18 +578,15 @@ Result<ObjectId> changeBayWindow(Modeler& m, const ObjectId& id, const BayWindow
     if (const auto solid = solidOf(spec, stand->seat, *layout); !solid) return R::failure(solid.error());
   }
   const Object was = *o;
+  const auto made = madeAgain(m, was, [&] { return addBayWindow(m, spec, &was); });
+  if (!made) return R::failure(made.error());
   m.history().beginGroup("Change Bay Window");
-  if (const Status s = m.remove({id}); !s) {
-    m.history().abortGroup();
-    return R::failure(s.message());
-  }
-  const auto made = addBayWindow(m, spec, &was);
-  if (!made) {
-    m.history().abortGroup();
-    return R::failure(made.error());
-  }
+  Command change;
+  change.name = "Change Bay Window";
+  change.deltas.push_back({id, was, *made, m.document().indexOf(id)});
+  m.history().execute(std::move(change));
   m.history().endGroup();
-  return *made;
+  return id;
 }
 
 // ---- How they count ----

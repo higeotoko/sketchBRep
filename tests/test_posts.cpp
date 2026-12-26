@@ -217,6 +217,18 @@ TEST_F(Posts, AnUpperBraceOverNoBearingWallIsTold) {
   EXPECT_GE(told, 1);
 }
 
+// Lane fuzz1: a second balcony on the same wall cut the same 胴差 again, its pieces under the first one's keys: no frame at all
+// ("Duplicate recipe key").
+TEST_F(Posts, TwoBalconiesOnOneWall) {
+  house();
+  ok("create_balcony", {{"host", south2}, {"at", {3 * M, -500}}, {"top", FL2 - 30}, {"width", 2730}, {"depth", 910}});
+  ok("create_balcony", {{"host", south2}, {"at", {4 * M, -500}}, {"top", FL2 - 30}, {"width", 2730}, {"depth", 910}});
+  const json made = make({{"from_walls", true}});
+  std::size_t balconies = 0;
+  for (const auto& n : made.at("overhang_members")) balconies += n.at("kind") == "balcony";
+  EXPECT_EQ(balconies, 2u);
+}
+
 // D-16: a balcony on the second floor: the floor beams across its wall run out under it (跳ね出し梁), a front beam joins
 // their ends, the 胴差 is cut at them (no collision), the 引き込み told against twice the reach (慣行の目安).
 TEST_F(Posts, ABalconyIsCarriedOnCantilevers) {

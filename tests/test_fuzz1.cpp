@@ -175,9 +175,15 @@ TEST(Fuzz1, ShortRunOnTheSmallHouse) {
     ASSERT_TRUE(run.open(smallHouse()).ok());
     run.setSaveEvery(5);
     sbr::fuzz::Chooser chooser(n, corpus);
-    for (int i = 0; i < 40; ++i) run.take(chooser.next());
+    std::string steps;  // those that found something, to try again by hand
+    for (int i = 0; i < 40; ++i) {
+      const Step step = chooser.next();
+      const std::size_t before = run.finds().size();
+      run.take(step);
+      if (run.finds().size() != before) steps += step.command + " " + step.args.dump() + "\n";
+    }
     run.finish(false);
-    EXPECT_EQ(all(run.finds()), "") << "run " << n;
+    EXPECT_EQ(all(run.finds()), "") << "run " << n << "\n" << steps;
     EXPECT_GT(run.accepted(), 5) << "run " << n;
   }
 }

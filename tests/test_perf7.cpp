@@ -76,7 +76,9 @@ struct House {
     ok("generate_frame", {{"system", "timber"}, {"recipe", "post_beam_2storey"},
                           {"inputs", {{"x_bays", 8}, {"y_bays", 4}, {"module", 910}, {"storeys", 2}, {"roof", "gable"}, {"ridge_axis", "x"}}},
                           {"preview", false}, {"expected_revision", m.history().revision()}});
-    ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 600}}, {{"name", "2FL"}, {"elevation", 3500}}}}});
+    json levels = json::array({{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 600}}, {{"name", "2FL"}, {"elevation", 3500}}});
+    for (const auto& l : m.levels()) levels.push_back(json{{"id", l.id}, {"name", l.name}, {"elevation", l.elevation}});  // the frame's own stay (lane fuzz1)
+    ok("set_levels", {{"levels", levels}});
     walls = ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2800}, {"base", 600}})["ids"];
     ok("create_wall", {{"points", {{3640, 0}, {3640, 3640}}}, {"type", "interior_board"}, {"height", 2800}, {"base", 600}});
     ok("place_openings", {{"host", southWall()}, {"face_normal", {0, -1, 0}}, {"at", {1820, 0, 2050}}, {"sill", 900}, {"width", 1650}, {"height", 1100}});

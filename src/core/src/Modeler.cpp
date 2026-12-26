@@ -3,6 +3,8 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
 #include "KeptArguments.h"  // lane fuzz1
+#include "MadeAgain.h"  // lane fuzz1
+#include "ToldBeside.h"  // lane fuzz1
 #include "WallShapes.h"  // lane perf6
 #include "sbr/doc/RoofPartsJson.h"
 #include "TrimWall.h"  // lane trimedit
@@ -1110,6 +1112,16 @@ Status Modeler::setLevels(std::vector<FloorLevel> levels) {
       return Status::failure("A level's basement is \"\", \"yes\" or \"no\"");
     if (l.id.empty()) l.id = "L" + std::to_string(next++);
     if (!ids.insert(l.id).second) return Status::failure("Level ids must be unique");
+  }
+  // Lane fuzz1: a generated frame is made again on its own levels: with one of them gone it never could be.
+  for (const Object& o : document_.objects()) {
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group || group->constructionFrame.empty()) continue;
+    const nlohmann::json frame = nlohmann::json::parse(group->constructionFrame, nullptr, false);
+    if (!frame.is_object() || !frame.contains("levels") || !frame["levels"].is_object()) continue;
+    for (const FloorLevel& l : document_.settings().levels)
+      if (!ids.count(l.id) && std::any_of(frame["levels"].begin(), frame["levels"].end(), [&](const nlohmann::json& of) { return of == l.id; }))
+        return Status::failure("レベル「" + l.name + "」は架構「" + o.name + "」が使っているので消せません。高さだけ変えるか、先に架構を消します");
   }
   std::stable_sort(levels.begin(), levels.end(),
                    [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
@@ -7300,7 +7312,10 @@ void forgetOpeningValues(Object& object, const std::string& key, const std::vect
   if (stored == object.attributes.end()) return;
   nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
   if (!all.is_object() || !all.contains(key) || !all.at(key).is_object()) return;
-  for (const char* name : names) all.at(key).erase(name);
+  std::size_t gone = 0;
+  for (const char* name : names) gone += all.at(key).erase(name);
+  if (gone > 0)
+    tellBeside("「" + object.name + "」の開口の窓が変わったので、前の窓に入れてあった値（換気に有効な面積・排煙の割合）を消しました。set_opening_daylight・set_opening_smoke で入れ直します");
   if (all.at(key).empty()) all.erase(key);
   if (all.empty()) object.attributes.erase(stored);
   else stored->second = all.dump();
@@ -8375,22 +8390,6 @@ void keepWhatWasPutOn(const Object& was, Object& made) {
   for (const auto& [key, value] : was.attributes)
     if (key != "top_level" && key != "base_level" && key != "ceiling_made" && key != "ceiling_shape") made.attributes.emplace(key, value);
 }
-
-// A canopy made again as `now`: the same, and the porches that name it name the new one.
-void canopyTakesOver(const Document& document, ChangeSet& changes, const Object& was, const ObjectId& now) {
-  Object canopy = *document.find(now);
-  keepWhatWasPutOn(was, canopy);
-  changes.modify(canopy);
-  for (const Object& o : document.objects()) {
-    if (attributeOf(o, "kind") != "porch") continue;
-    nlohmann::json j = nlohmann::json::parse(attributeOf(o, "porch"), nullptr, false);
-    if (!j.is_object() || !j.contains("spec") || !j["spec"].is_object() || j["spec"].value("canopy", std::string()) != was.id) continue;
-    j["spec"]["canopy"] = now;
-    Object porch = o;
-    porch.attributes["porch"] = j.dump();
-    changes.modify(porch);
-  }
-}
 }  // namespace
 
 Result<ObjectId> Modeler::changeCanopy(const ObjectId& id, const CanopySpec& spec) {
@@ -8406,21 +8405,14 @@ Result<ObjectId> Modeler::changeCanopy(const ObjectId& id, const CanopySpec& spe
                           std::find_if(list->begin(), list->end(), [&](const OpeningInfo& x) { return x.id == openingId; });
   if (!list || op == list->end()) return R::failure("Its opening is gone: make the canopy again");
   const std::size_t index = op->index;
-  history_.beginGroup("Change Canopy");
-  if (const Status s = remove({id}); !s) {
-    history_.abortGroup();
-    return R::failure(s.message());
-  }
-  const auto made = makeCanopy(host, index, spec);
-  if (!made) {
-    history_.abortGroup();  // the old one back
-    return R::failure(made.error());
-  }
+  const auto made = madeAgain(*this, was, [&] { return makeCanopy(host, index, spec); });
+  if (!made) return R::failure(made.error());
+  Object again = *made;
+  keepWhatWasPutOn(was, again);
   ChangeSet changes(document_);
-  canopyTakesOver(document_, changes, was, *made);
+  changes.modify(again);
   history_.execute(changes.build("Change Canopy"));
-  history_.endGroup();
-  return *made;
+  return id;
 }
 
 Result<int> Modeler::changeOpeningType(const std::string& mark, const OpeningTypeChange& change) {
@@ -14610,18 +14602,10 @@ Result<ObjectId> Modeler::changeBalcony(const ObjectId& id, const BalconySpec& s
   if (const auto place = balconyPlace(document_, spec); !place) return R::failure(place.error());
   const Object was = *b;
   const gp_Trsf inParent = document_.parentTransform(*b).Inverted();  // (it is made in world coordinates)
-  history_.beginGroup("Change Balcony");
-  if (const Status s = remove({id}); !s) {
-    history_.abortGroup();
-    return R::failure(s.message());
-  }
-  const auto made = createBalcony(spec);
-  if (!made) {
-    history_.abortGroup();
-    return R::failure(made.error());
-  }
+  const auto made = madeAgain(*this, was, [&] { return createBalcony(spec); });
+  if (!made) return R::failure(made.error());
   // Its name, and what else was put on it (its tag, its material, its group: lane fuzz2), stay.
-  Object again = *document_.find(*made);
+  Object again = *made;
   again.name = was.name;
   again.layer = was.layer;
   again.material = was.material;
@@ -14636,8 +14620,7 @@ Result<ObjectId> Modeler::changeBalcony(const ObjectId& id, const BalconySpec& s
   ChangeSet changes(document_);
   changes.modify(again);
   history_.execute(changes.build("Change Balcony"));
-  history_.endGroup();
-  return *made;
+  return id;
 }
 
 RoomInfo Modeler::roomAt(const gp_Pnt& at) const { return regionInfo(document_, at); }
@@ -14856,6 +14839,16 @@ std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const 
   }
   return out;
 }
+// Lane fuzz1: the board just made is the one that was there before (`was`, taken away in this same step), at its place in the
+// list: what follows the ceiling or names it by its id keeps it when a wall moves.
+Command ceilingStays(const Document& document, const ObjectId& made, Object board, const Object& was, std::optional<std::size_t> place) {
+  board.id = was.id;
+  Command command;
+  command.name = "Ceiling";
+  command.deltas.push_back({made, *document.find(made), std::nullopt, document.indexOf(made)});
+  command.deltas.push_back({board.id, std::nullopt, std::move(board), place});
+  return command;
+}
 }  // namespace
 
 Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& rooms) {
@@ -14890,6 +14883,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       old.push_back(o.id);
     }
     const std::optional<Object> before = old.empty() ? std::nullopt : std::optional<Object>(*document_.find(old.front()));
+    const auto place = old.empty() ? std::nullopt : document_.indexOf(old.front());
     if (!old.empty()) {
       if (const Status gone = remove(old); !gone) {
         history_.abortGroup();
@@ -14912,7 +14906,12 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
                                                         {"highest", std::round(sloped->highest)},
                                                         {"volume", std::round(sloped->volume / 1e6)}}
                                              .dump();
-      if (before) keepWhatWasPutOn(*before, board);  // lane fuzz2: its insulation, a material, a tag
+      if (before) {
+        keepWhatWasPutOn(*before, board);  // lane fuzz2: its insulation, a material, a tag
+        history_.execute(ceilingStays(document_, *made, std::move(board), *before, place));
+        out.made.push_back(before->id);
+        continue;
+      }
       ChangeSet changes(document_);
       changes.modify(board);
       history_.execute(changes.build("Ceiling"));
@@ -14968,7 +14967,12 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     if (!holes.empty()) made_["holes"] = holes;  // as looked at, also when none of the room was under them (codereview3)
     if (openVolume > 1e3) made_["open_volume"] = openVolume;
     board.attributes["ceiling_made"] = made_.dump();
-    if (before) keepWhatWasPutOn(*before, board);
+    if (before) {
+      keepWhatWasPutOn(*before, board);
+      history_.execute(ceilingStays(document_, madeId, std::move(board), *before, place));
+      out.made.push_back(before->id);
+      continue;
+    }
     ChangeSet changes(document_);
     changes.modify(board);
     history_.execute(changes.build("Ceiling"));
@@ -15049,13 +15053,15 @@ void Modeler::followCeilings(const Command& step) {
     bool ok = true;
     for (const Canopy& c : canopies) {
       const Object was = *document_.find(c.id);
-      const auto made = remove({c.id}) ? makeCanopy(c.host, c.index, c.spec) : Result<ObjectId>::failure("");
+      const auto made = madeAgain(*this, was, [&] { return makeCanopy(c.host, c.index, c.spec); });
       if (!made) {
         ok = false;
         break;
       }
+      Object again = *made;
+      keepWhatWasPutOn(was, again);
       ChangeSet changes(document_);
-      canopyTakesOver(document_, changes, was, *made);
+      changes.modify(again);
       history_.execute(changes.build("Canopies Follow"));
     }
     if (ok) history_.endGroup();

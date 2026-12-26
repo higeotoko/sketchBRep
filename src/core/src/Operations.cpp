@@ -102,11 +102,16 @@ bool isPlanarFace(const TopoDS_Face& face, gp_Pln* planeOut) {
   TopLoc_Location location;
   const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
   if (surface.IsNull()) return false;
-  GeomLib_IsPlanarSurface test(surface, tolerance::kLinear);
-  if (!test.IsPlanar()) return false;
+  gp_Pln plane;
+  try {
+    GeomLib_IsPlanarSurface test(surface, tolerance::kLinear);
+    if (!test.IsPlanar()) return false;
+    plane = test.Plan();
+  } catch (const Standard_Failure&) {  // lane fuzz1: a face shrunk to a line has no plane; it stopped every face drawn after it
+    return false;
+  }
   if (planeOut) {
     // The surface is stored without the face's placement: apply it.
-    gp_Pln plane = test.Plan();
     if (!location.IsIdentity()) plane.Transform(location.Transformation());
     *planeOut = plane;
   }

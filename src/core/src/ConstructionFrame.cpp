@@ -8896,9 +8896,11 @@ struct Plan {
           for (auto& h : pieces)
             if (h.hardware == "beam_end_plate" && h.key == p.key + "/fitting/end") h.from = h.to = here.front();
           p.to = here.front();
+          std::size_t number = 0;
           for (std::size_t k = 0; k < here.size(); ++k) {
             Piece q = p;
-            q.key = p.key + "/balcony" + std::to_string(k + 1);
+            do q.key = p.key + "/balcony" + std::to_string(++number);
+            while (keys.count(q.key));  // lane fuzz1: a second balcony on the same beam: its pieces go on from the first's
             q.from = here[k];
             q.to = k + 1 < here.size() ? here[k + 1] : last;
             q.attributes.erase("carries_column");
@@ -9220,9 +9222,23 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     std::vector<ComponentDefinition> addedDefinitions;
     std::map<std::string, ComponentDefinition> definitions;
     std::map<std::string, ObjectId> stages;
+    // Lane fuzz1: a part made again at the same place in the frame (its frame_key; a stage's group by its name) is the same
+    // object: what names it by its id (a saved selection, a thing that follows it, a dimension) was lost without a word.
+    std::set<ObjectId> reused;
+    std::map<std::string, ObjectId> partsWere, stagesWere;
+    for (const auto& id : oldIds) {
+      if (id == root.id || keep.count(id) || !previous.at("objects").contains(id)) continue;
+      const Object* o = document_.find(id);
+      if (const auto it = o->attributes.find("frame_key"); it != o->attributes.end()) partsWere.emplace(it->second, id);
+      else if (o->isContainer() && o->parent == root.id) stagesWere.emplace(o->name, id);
+    }
+    const auto sameId = [&](const std::map<std::string, ObjectId>& were, const std::string& key) {
+      const auto it = were.find(key);
+      return it != were.end() && reused.insert(it->second).second ? it->second : generateObjectId();
+    };
     auto group = [&](const std::string& title) {
       Object g;
-      g.id = generateObjectId();
+      g.id = sameId(stagesWere, title);
       g.parent = root.id;
       g.name = title;
       g.layer = title;
@@ -9367,7 +9383,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (split != std::string::npos && skipKeys.count(p.key.substr(0, split))) continue;
       const auto& def = definition(p);
       Object o;
-      o.id = generateObjectId();
+      o.id = sameId(partsWere, p.key);
       o.parent = stages.at(p.stage);
       o.name = p.hardware.empty() ? (p.role + " " + p.key) : def.name;
       o.layer = p.layer;
@@ -9485,7 +9501,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Removals descending: undo re-inserts the old hierarchy in ascending order.
     std::vector<ObjectId> removed;
     for (const auto& id : oldIds)
-      if (id != root.id && !keep.count(id) && !reusedGrid.count(id)) removed.push_back(id);
+      if (id != root.id && !keep.count(id) && !reusedGrid.count(id) && !reused.count(id)) removed.push_back(id);
     std::sort(removed.begin(), removed.end(),
               [&](const auto& a, const auto& b) { return document_.indexOf(a) > document_.indexOf(b); });
     for (const auto& id : removed)

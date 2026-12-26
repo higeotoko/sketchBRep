@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The shortest steps that still show a find (docs/lanes/fuzz1.md).
 
-  python3 tools/fuzz/shrink.py <sbr_fuzz> <seed.sbr|empty> <run_n.jsonl> "<words of the FIND line, or CRASH / HANG>" [none|finish|drawings] [seconds]
+  python3 tools/fuzz/shrink.py <sbr_fuzz> <seed.sbr|empty> <run_n.jsonl> "<words of the FIND line, or CRASH / HANG>" [none|remake|finish|drawings] [seconds]
 
 Steps are left out (halves, quarters, ... one by one), then keys and list entries of the arguments. Prints the steps left.
 """

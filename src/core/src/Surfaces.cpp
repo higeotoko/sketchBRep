@@ -257,6 +257,8 @@ Result<TopoDS_Shape> surfaceFromEdges(const std::vector<TopoDS_Shape>& curves) {
       ruled.Build(geom::progressRange());
       if (geom::cancelled()) return R::failure(geom::kCancelledMessage);
       if (!ruled.IsDone()) return R::failure("No surface between these two curves");
+      // (lane fuzz1: the same curve twice, or two on one line: a face of no area. It was made, and nothing could be drawn beside it)
+      if (geom::area(ruled.Shape()) < 1e-3) return R::failure("The two curves lie on each other: no surface between them");
       return ruled.Shape();
     }
     auto loop = loopOf(curves);

@@ -10,6 +10,7 @@
 #include <set>
 
 #include "Symbols.h"
+#include "Watch.h"
 #include "sbr/doc/NativeFormat.h"
 
 namespace sbr::fuzz {
@@ -172,6 +173,7 @@ bool Run::ask(const std::string& command, const json& args) {
   const bool ok = !answer["result"].value("isError", true);
   if (!ok && insideWords(answer_)) found("WORDS", command, answer_);
   if (!ok && answer_.empty()) found("WORDS", command, "refused without a word");
+  if (watch_ && ok && textHasNaN(answer_)) found("NUMBER", command, "a number that is none in the answer");
   return ok;
 }
 
@@ -252,17 +254,150 @@ bool Run::take(const Step& step) {
     }
   }
   if (++changes_ % saveEvery_ == 0) readBack(step.command, false);
+  if (watch_) lookClosely(step.command, args, before);
   return true;
+}
+
+void Run::lookClosely(const std::string& command, const json& args, const std::string& before) {
+  wild_ = wild_ || hasWildNumber(args);
+  if (const std::string odd = oddNumbers(m_, now_, wild_, shapesSeen_); !odd.empty()) found("NUMBER", command, odd);
+  const std::string asked = args.dump(-1, ' ', false, json::error_handler_t::replace);
+  const bool sets = command.rfind("set_", 0) == 0 || asked.find("\"set_") != std::string::npos;  // (a set_ command gives the whole of its setting: what is left out is taken out)
+  const Given had = givenIn(before), has = givenIn(now_);
+  std::map<std::string, int> was, now, other;
+  for (const auto& [id, t] : had.things) ++was[t.kind];
+  for (const auto& [id, t] : has.things) ++now[t.kind];
+  for (const auto& [id, t] : had.things)
+    if (!has.things.count(id) && now[t.kind] >= was[t.kind]) ++other[t.kind];
+  // As many as before, but not the same ones: what named them (a saved selection, what follows them) has lost them.
+  for (const auto& [kind, n] : other) found("NEWID", command, kind + " made anew under another id (" + std::to_string(n) + ") <= " + asked.substr(0, 300));
+  for (const std::string& line : goneBetween(had, has))
+    if (!sets || line.rfind("setting ", 0) != 0) found("GONE", command, line + " <= " + asked.substr(0, 300));
+  for (const std::string& line : looseEnds(before, now_)) found("LOOSE", command, line + " <= " + asked.substr(0, 300));
+}
+
+// The frames, then the foundations, made again with the inputs they have: refused with a reason, or nothing of a person's is
+// lost, the inputs are the same, and a second time gives the same again. Then taken back.
+void Run::makeAgain() {
+  const std::size_t undoBefore = m_.history().undoCount();
+  if (undoBefore >= 490) return;
+  const std::string start = now_;
+  for (const char* kind : {"frame", "foundation"}) {
+    std::vector<std::pair<std::string, json>> plans;  // id, inputs
+    const bool frame = std::string(kind) == "frame";
+    const auto inputsOf = [&](const doc::Object& o) -> json {
+      std::string stored;
+      if (const auto* group = std::get_if<doc::GroupNode>(&o.recipe.base); frame && group) stored = group->constructionFrame;
+      if (const auto it = o.attributes.find("foundation_plan"); !frame && it != o.attributes.end()) stored = it->second;
+      const json manifest = stored.empty() ? json() : json::parse(stored, nullptr, false);
+      return manifest.is_object() ? manifest.value("inputs", json::object()) : json();
+    };
+    for (const auto& o : m_.document().objects())
+      if (const json inputs = inputsOf(o); inputs.is_object()) plans.emplace_back(o.id, inputs);
+    for (const auto& [id, inputs] : plans) {
+      const std::string command = std::string("generate_") + kind;
+      const json made = {{"replace", id}, {"inputs", json::object()}, {"preview", false}};
+      const auto args = [&] { json a = made; a["expected_revision"] = m_.history().revision(); return a; };
+      const std::string before = doc::serializeDocument(m_.document());
+      if (!ask(command, args())) {
+        if (doc::serializeDocument(m_.document()) != before) found("REFUSED_CHANGED", command, answer_);
+        if (answer_.find("requires_decision") == std::string::npos) found("REMAKE", command, "refused: " + answer_.substr(0, 300));
+        continue;
+      }
+      const std::string once = doc::serializeDocument(m_.document());
+      const Given had = givenIn(before), has = givenIn(once);
+      std::set<std::string> generated{"joint"};  // (fewer of these after the roof or a wall changed is what making again is for)
+      for (const auto& [i, t] : had.things)
+        if (!t.key.empty()) generated.insert(t.kind);
+      for (const std::string& line : goneBetween(had, has))
+        if (const auto at = line.find(" is gone ("); at == std::string::npos || !generated.count(line.substr(0, at))) found("REMAKE", command, line);
+      for (const std::string& line : looseEnds(before, once)) found("REMAKE", command, "loose " + line);
+      if (const auto* now = m_.document().find(id)) {
+        std::map<std::string, std::string> given, kept;
+        flatten(inputs, "", given);
+        flatten(inputsOf(*now), "", kept);
+        for (const auto& [k, v] : given)
+          if (!kept.count(k) || (kept[k] != v && k.find("levels") == std::string::npos)) found("REMAKE", command, "input " + k + ": " + v.substr(0, 120) + " -> " + (kept.count(k) ? kept[k].substr(0, 120) : "gone"));
+      }
+      std::map<std::string, int> first, second;
+      for (const auto& [i, t] : has.things) ++first[t.kind];
+      if (!ask(command, args())) { found("REMAKE", command, "a second time refused: " + answer_.substr(0, 300)); continue; }
+      for (const auto& [i, t] : givenIn(doc::serializeDocument(m_.document())).things) ++second[t.kind];
+      for (const auto& [k, n] : first)
+        if (second[k] != n) found("REMAKE", command, "a second time " + k + " " + std::to_string(n) + " -> " + std::to_string(second[k]));
+    }
+  }
+  while (m_.history().undoCount() > undoBefore && m_.undo()) {}
+  if (const std::string there = doc::serializeDocument(m_.document()); there != start) found("UNDO", "(made again)", difference(start, there));
+  now_ = doc::serializeDocument(m_.document());
+}
+
+namespace {
+// Not the same in another process by their nature.
+void leaveOut(json& v) {
+  if (v.is_object()) {
+    for (const char* k : {"revision", "document_revision", "path", "undo", "redo", "can_undo", "can_redo", "modified", "unsaved", "seconds", "elapsed_ms", "ms", "file", "cached", "undo_count", "redo_count", "sequence"}) v.erase(k);
+    if (v.contains("notes") && v["notes"].dump(-1, ' ', false, json::error_handler_t::replace).find(" KB;") != std::string::npos) v.erase("notes");  // (how long the answer is)
+  }
+  if (v.is_structured())
+    for (auto& one : v) leaveOut(one);
+}
+}  // namespace
+
+void Run::anotherProcess() {
+  static const std::vector<std::string> questions = {
+      "list_objects", "get_levels", "list_materials", "site_info", "area_table", "list_rooms", "opening_schedule", "room_schedule", "take_off", "check_frame", "check_structure",
+      "check_foundation", "check_wall_quantity", "check_beams", "column_n_values", "check_interference", "roof_parts", "fire_envelope", "ventilation_calc", "envelope_inputs", "seismic_load", "wind_load",
+      "member_checks", "ground_stress", "site_fit_fixes", "layer_quantities", "permit_checks", "drawing_choices", "mep_review"};
+  const std::string file = folder_ + "/last.sbr", again = folder_ + "/again.sbr", script = folder_ + "/ask.jsonl", out = folder_ + "/answers.jsonl", err = folder_ + "/err.txt";
+  if (!ask("save", {{"path", file}})) { found("PROCESS", "save", answer_); return; }
+  std::vector<std::string> here;
+  {
+    std::ofstream lines(std::filesystem::u8path(script), std::ios::binary);
+    for (const auto& q : questions) lines << json{{"command", q}}.dump() << "\n";
+  }
+  for (const auto& q : questions) {
+    const auto began = std::chrono::steady_clock::now();
+    here.push_back(api_.execute(json{{"command", q}}.dump()));
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+    if (seconds > 60.0) found("SLOW", q, std::to_string(static_cast<int>(seconds)) + " s");
+  }
+  const std::string line = "\"" + cli_ + "\" --open \"" + file + "\" --save \"" + again + "\" \"" + script + "\" > \"" + out + "\" 2> \"" + err + "\"";
+  const int code = std::system(line.c_str());
+  if (code != 0 && code != 256) found("PROCESS", "sbr_cli", "ended with " + std::to_string(code));
+  std::ifstream saved(std::filesystem::u8path(again), std::ios::binary);
+  const std::string back((std::istreambuf_iterator<char>(saved)), std::istreambuf_iterator<char>());
+  std::string where;
+  if (back.empty()) found("PROCESS", "sbr_cli", "saved nothing");
+  else if (back != now_ && !sameSaved(json::parse(now_, nullptr, false), json::parse(back, nullptr, false), where)) found("PROCESS", "sbr_cli", "another file at " + where + ":" + difference(now_, back));
+  std::ifstream answers(std::filesystem::u8path(out), std::ios::binary);
+  std::string text;
+  for (std::size_t i = 0; i < questions.size(); ++i) {
+    if (!std::getline(answers, text)) { found("PROCESS", questions[i], "no answer"); break; }
+    json a = json::parse(here[i], nullptr, false), b = json::parse(text, nullptr, false);
+    if (!a.is_object() || !a.value("ok", false)) found("CHECK", questions[i], here[i].substr(0, 300));
+    leaveOut(a);
+    leaveOut(b);
+    where.clear();
+    if (!sameSaved(a, b, where)) {
+      std::string said;
+      const json::json_pointer at(where);
+      if (a.contains(at) && b.contains(at)) said = a.at(at).dump(-1, ' ', false, json::error_handler_t::replace).substr(0, 200) + " -> " + b.at(at).dump(-1, ' ', false, json::error_handler_t::replace).substr(0, 200);
+      found("PROCESS", questions[i], "another answer at " + where + ": " + said);
+    }
+    if (textHasNaN(here[i])) found("NUMBER", questions[i], "a number that is none in the answer");
+  }
 }
 
 void Run::finish(bool drawings) {
   ++step_;
   readBack("(end)", false);
   readBack("(end)", true);
+  const bool elsewhere = watch_ && !cli_.empty();  // (anotherProcess() asks these and more)
   for (const char* c : {"list_objects", "site_info", "area_table", "list_rooms", "opening_schedule", "room_schedule", "layer_quantities", "take_off", "permit_checks",
                         "check_frame", "check_structure", "check_foundation", "check_wall_quantity", "check_beams", "column_n_values", "check_interference",
                         "fire_envelope", "ventilation_calc", "envelope_inputs", "seismic_load", "wind_load", "member_checks", "ground_stress", "roof_parts", "mep_review"}) {
-    if (!ask(c, json::object())) found("CHECK", c, answer_);
+    if (!elsewhere && !ask(c, json::object())) found("CHECK", c, answer_);
   }
   if (drawings) {
     if (!ask("check_drawing_set", json::object())) found("CHECK", "check_drawing_set", answer_);
@@ -273,6 +408,8 @@ void Run::finish(bool drawings) {
     }
   }
   if (const std::string here = doc::serializeDocument(m_.document()); here != now_) found("READ_CHANGED", "(checks)", difference(now_, here));
+  if (elsewhere) anotherProcess();
+  if (watch_) makeAgain();
   auto& history = m_.history();
   std::size_t back = 0;
   if (history.undoCount() >= 500) return;  // (the first steps are no longer kept)
@@ -400,9 +537,17 @@ Step Chooser::one() {
   return out;
 }
 
+void Chooser::setFocus(const std::vector<std::string>& words) {
+  focus_.clear();
+  for (const auto& name : knownNames_)
+    if (std::any_of(words.begin(), words.end(), [&](const std::string& w) { return name.find(w) != std::string::npos; })) focus_.push_back(name);
+}
+
 Step Chooser::any() {
-  if (!knownNames_.empty() && pick(100) < 82) {
-    const auto& list = known_[knownNames_[pick(knownNames_.size())]];
+  const bool inFocus = !focus_.empty() && pick(3) != 0;  // (no number is drawn without a focus: the runs of before stay as they were)
+  if (inFocus || (!knownNames_.empty() && pick(100) < 82)) {
+    const auto& names = inFocus ? focus_ : knownNames_;
+    const auto& list = known_[names[pick(names.size())]];
     Step out = *list[pick(list.size())];
     if (pick(10) < 7) retarget(out.args);
     if (pick(10) < 4)

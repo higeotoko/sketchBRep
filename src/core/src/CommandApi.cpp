@@ -124,6 +124,7 @@
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/WindLoad.h"  // lane wind1
 #include "CommandHelp.h"  // lane mcpwalk1
+#include "ToldBeside.h"  // lane fuzz1
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include "sbr/geom/FaceRef.h"
@@ -5043,7 +5044,7 @@ const std::vector<CommandDef>& commands() {
        }},
       {"change_porch",  // docs/lanes/porch.md
        "docs/lanes/porch.md: a porch (make_porch) made again with other values: 'id', and any of make_porch's values "
-       "(the others kept; 'top' / 'ground' null: back to the defaults). Its name stays; a new id is returned. One undo step.",
+       "(the others kept; 'top' / 'ground' null: back to the defaults). It stays the same object (its name and id). One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const doc::Object* o = m.document().find(text(a, "id"));
@@ -5165,7 +5166,7 @@ const std::vector<CommandDef>& commands() {
       {"change_bay_window",  // docs/lanes/baywindow.md
        "docs/lanes/baywindow.md: a bay window (make_bay_window) made again with other values: 'id', and any of "
        "make_bay_window's values (the others kept; 'room_ceiling' null: back to the room's own). After its opening or "
-       "wall changed, 'id' alone builds it again on the opening as it is now. Its name stays; a new id is returned. One "
+       "wall changed, 'id' alone builds it again on the opening as it is now. It stays the same object (its name and id). One "
        "undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
@@ -6409,7 +6410,7 @@ const std::vector<CommandDef>& commands() {
       {"change_balcony",
        "A balcony made by create_balcony with other sizes or on another place of its wall: any of the words of "
        "create_balcony but 'host'; and (lane persona3a) 'waterproof' (防水, e.g. FRP防水 2層) and 'drain' (排水, e.g. ドレン・"
-       "オーバーフロー管), words as given, said on the plans and by the permit checks' stage 6. It is made again (its name kept): the new id is returned. One undo step.",
+       "オーバーフロー管), words as given, said on the plans and by the permit checks' stage 6. It is made again as the same object (its name and id kept). One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "array"}, "along": {"type": "number"},
                "side": {"type": "integer"}, "width": {"type": "number"}, "depth": {"type": "number"}, "top": {"type": "number"},
                "thickness": {"type": "number"}, "rail": {"type": "string"}, "rail_height": {"type": "number"},
@@ -10096,15 +10097,22 @@ const std::vector<CommandDef>& commands() {
          return json{{"objects", out}};
        }},
       {"set_levels",
-       "Replace the levels: 'levels' [{id (keep a level; leave out for a new one), name, elevation (world z, "
-       "mm)}]; levels not listed are taken away. Members placed on a grid with levels (place_members_on_grid "
+       "Replace the levels: 'levels' [{id (keep a level; leave out for a new one; without it a level of the same name is kept), "
+       "name, elevation (world z, mm)}]; levels not listed are taken away (refused for one a generated frame stands on). Members placed on a grid with levels (place_members_on_grid "
        "base_level / top_level) and walls / slabs on levels (attach_to_levels) move with their levels. One "
        "undo step. Returns the levels.",
        SCHEMA({"type": "object", "properties": {"levels": {"type": "array"}}, "required": ["levels"]}),
        [](doc::Modeler& m, const json& a) {
          std::vector<doc::FloorLevel> levels;
+         std::set<std::string> given;
+         for (const json& l : arg(a, "levels")) given.insert(textOr(l, "id", ""));
          for (const json& l : arg(a, "levels")) {
-           const std::string id = textOr(l, "id", "");
+           std::string id = textOr(l, "id", "");
+           // Lane fuzz1: [{name, elevation}] without ids was all new levels: the walls and the frames let go of theirs, and
+           // the frame could not be made again.
+           if (id.empty())
+             for (const doc::FloorLevel& x : m.levels())
+               if (x.name == text(l, "name") && !given.count(x.id)) id = x.id;
            const auto kept = std::find_if(m.levels().begin(), m.levels().end(), [&](const doc::FloorLevel& x) { return x.id == id; });
            if (!id.empty() && kept == m.levels().end()) throw ApiError("no level with id '" + id + "'");
            doc::FloorLevel level{id, text(l, "name"), number(l, "elevation")};
@@ -12430,7 +12438,10 @@ std::string CommandApi::execute(const std::string& requestJson) {
   // Lane fuzz1: refused, everything is as it was, also when the command had recorded steps before it failed.
   const bool trial = !inGroup && !modeler_.history().inTrial();
   if (trial) modeler_.history().beginTrial();
+  toldBeside().clear();
   json result = run(Context{modeler_, options_, extensions_, *this}, request, 0);
+  if (result.value("ok", false))
+    for (const std::string& note : toldBeside()) sayBeside(note);  // lane fuzz1
   // Lane modeler-c (C1-1): roofs cut by the upper storey, cut again because its walls changed in this edit.
   if (modeler_.recutRoofsSerial() != recutRoofs && result.value("ok", false) && result.contains("result") && result["result"].is_object())
     result["result"]["roofs_cut_again"] = modeler_.lastRecutRoofs();

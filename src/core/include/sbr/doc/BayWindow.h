@@ -130,7 +130,7 @@ std::vector<BayWindowCount> bayWindowCounts(const Document& document);
 
 // One undo step; nothing changes when it is refused. Returns its id.
 Result<ObjectId> makeBayWindow(Modeler& modeler, const BayWindowSpec& spec);
-// Made again with `spec` (its name kept). Returns the new id.
+// Made again with `spec` (its name and id kept). Returns its id.
 Result<ObjectId> changeBayWindow(Modeler& modeler, const ObjectId& id, const BayWindowSpec& spec);
 // The spec of `args` (JSON as make_bay_window takes it) over `base`.
 Result<BayWindowSpec> bayWindowSpecFromJson(const std::string& argsJson, BayWindowSpec base = {});

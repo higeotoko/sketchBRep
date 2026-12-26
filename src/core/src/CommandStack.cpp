@@ -108,7 +108,8 @@ void CommandStack::applyAfter(Command& command) {
   std::vector<ObjectState> states;
   states.reserve(command.deltas.size());
   for (const ObjectDelta& d : command.deltas) {
-    states.push_back({&d.id, d.after ? &*d.after : nullptr, std::nullopt});
+    // (lane fuzz1: one that comes back in the step that took it away says where it was: see ceilingStays())
+    states.push_back({&d.id, d.after ? &*d.after : nullptr, d.before ? std::nullopt : d.indexBefore});
   }
   applyStates(document_, states);
   if (command.settings) applySettings(document_, command.settings->after);
