@@ -272,6 +272,7 @@ class GuiUxReview2 : public QObject {
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QVERIFY(window.openFile(QStringLiteral(SBR_EXAMPLE_E)));
+    QVERIFY(bool(window.modeler().setProjectOutline({{"ext_fascia", ""}})));  // the example has it filled in (examplefix4)
     QVERIFY(inWindow(window, "specInputsAction", [&](QDialog* d) {
       auto* open = d->findChild<QTableWidget*>(s8("specInputsOpen"));
       auto* go = d->findChild<QPushButton*>(s8("specInputsGo"));
