@@ -339,7 +339,7 @@ void RightColumn::updateStrips() {
     if (!m.dock || !m.strip) continue;
     // With the attributes in sight beside it, the line would say the same twice.
     m.strip->setVisible(attributes && !m.dock->isFloating() && !shownTwo_ && !attributes->isFloating());
-    if (auto* label = m.strip->findChild<ElidedLabel*>(QStringLiteral("pickedWords")))
+    if (auto* label = m.strip->findChild<QLabel*>(QStringLiteral("pickedWords")))
       label->setText(picked_.isEmpty() ? tr("何も選んでいません") : tr("選んだ物：%1").arg(picked_));
     if (auto* see = m.strip->findChild<QToolButton*>(QStringLiteral("pickedAttributes"))) see->setEnabled(!picked_.isEmpty());
   }
