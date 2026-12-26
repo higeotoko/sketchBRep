@@ -151,6 +151,8 @@ TEST_F(Houses7, ARoomThatIsAVoidHasNoFloorAndNoCeilingUnderIt) {
   ok("create_wall", {{"points", round}, {"thickness", 120}, {"base", FL1}, {"height", FL2 - FL1}});
   ok("create_wall", {{"points", round}, {"thickness", 120}, {"base", FL2}, {"height", PLATE - FL2}});
   ok("create_wall", {{"points", {{2 * M, 0}, {2 * M, 2 * M}, {4 * M, 2 * M}, {4 * M, 0}}}, {"thickness", 120}, {"base", FL2}, {"height", PLATE - FL2}});
+  // E-4: a wall behind the void, in the middle of its far side: a 大梁 under it, which the opening ends at that side.
+  ok("create_wall", {{"points", {{3 * M, 2 * M}, {3 * M, 4 * M}}}, {"thickness", 120}, {"base", FL2}, {"height", PLATE - FL2}});
   const std::string living = ok("create_room", {{"at", {M, M}}, {"base", FL1}, {"name", "居間（上は吹抜け）"}}).at("id");
   const std::string over = ok("create_room", {{"at", {3 * M, M}}, {"base", FL2}, {"name", "吹き抜け"}}).at("id");
   doc::RoomFinish finish;
@@ -183,6 +185,16 @@ TEST_F(Houses7, ARoomThatIsAVoidHasNoFloorAndNoCeilingUnderIt) {
   ASSERT_EQ(holes.size(), 1u);
   EXPECT_NEAR(holes[0].at[0], 2 * M, 1);
   EXPECT_NEAR(holes[0].at[3], 2 * M, 1);
+  // E-4: the beam on its far edge is one from side to side (the 大梁 in the middle ends in it: it held the ends of two).
+  int along = 0;
+  for (const auto& p : parts("floor_beam"))
+    if (std::abs((p.y0 + p.y1) / 2 - 2 * M) < 1 && p.x1 - p.x0 > p.y1 - p.y0 && p.x0 < 4 * M - 200 && p.x1 > 2 * M + 200) {
+      ++along;
+      EXPECT_LE(p.x0, 2 * M + 61) << p.key;
+      EXPECT_GE(p.x1, 4 * M - 61) << p.key;
+    }
+  EXPECT_EQ(along, 1);
+  EXPECT_EQ(clashes(), "");
   // Not wanted: as before.
   args["inputs"]["void_openings"] = "off";
   args["replace"] = made.at("frame");

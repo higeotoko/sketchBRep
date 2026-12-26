@@ -3605,6 +3605,58 @@ struct Plan {
     }
     return floorOpeningsAllCache = all;
   }
+  // Lane houses7 (E-4): the beams on an opening's edge end to end where a 大梁 went through them. Where the opening took that
+  // beam's one side away, it ends in this edge and holds nothing: the two ends met in the air (the framing plan says so:
+  // 「突き付けになっている」). With no post under them and no beam running through there, the edge is one beam.
+  void throughAtOpeningEdge(const gp_Pnt& a, const gp_Pnt& b, const std::string& ref, const std::string& stage) {
+    const bool alongX = std::abs(b.Y() - a.Y()) < 1e-6;
+    const auto on = [&](const gp_Pnt& p) { return alongX ? p.X() : p.Y(); };
+    const auto off = [&](const gp_Pnt& p) { return alongX ? p.Y() : p.X(); };
+    const double low = std::min(on(a), on(b)), high = std::max(on(a), on(b)), line = off(a);
+    const auto beam = [&](const Piece& p) {
+      return p.stage == stage && p.hardware.empty() && (p.role == "floor_beam" || p.role == "rim_beam") &&
+             std::abs(p.from.Z() - a.Z()) < 1e-6 && std::abs(p.to.Z() - a.Z()) < 1e-6;
+    };
+    const auto mine = [&](const Piece& p) {
+      return beam(p) && p.role == "floor_beam" && std::abs(off(p.from) - line) < 1e-6 && std::abs(off(p.to) - line) < 1e-6;
+    };
+    const auto held = [&](double s) {
+      return std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+        if (p.hardware.empty() && (p.role == "column" || p.role == "through_column"))
+          return std::abs(on(p.from) - s) < 1 && std::abs(off(p.from) - line) < 1 && std::min(p.from.Z(), p.to.Z()) < a.Z() - 600;
+        if (!beam(p) || std::abs(on(p.from) - s) > 1 || std::abs(on(p.to) - s) > 1) return false;  // across the edge there
+        return std::min(off(p.from), off(p.to)) < line - 1 && std::max(off(p.from), off(p.to)) > line + 1;
+      });
+    };
+    for (bool again = true; again;) {
+      again = false;
+      for (std::size_t i = 0; i < pieces.size() && !again; ++i) {
+        if (!mine(pieces[i])) continue;
+        const double end = std::max(on(pieces[i].from), on(pieces[i].to));
+        if (end < low + 1 || end > high - 1 || held(end)) continue;
+        for (std::size_t k = 0; k < pieces.size(); ++k) {
+          if (k == i || !mine(pieces[k]) || std::abs(std::min(on(pieces[k].from), on(pieces[k].to)) - end) > 1e-6) continue;
+          Piece one = pieces[i];
+          const Piece next = pieces[k];
+          if (next.section.depth > one.section.depth) one.section = next.section, one.catalog = next.catalog, one.plannedDepth = next.plannedDepth;
+          (on(one.from) < on(one.to) ? one.to : one.from) = on(next.from) < on(next.to) ? next.to : next.from;
+          const std::string own = one.key, other = next.key;
+          const auto part = [](const std::string& key, const std::string& of) { return key == of || key.rfind(of + "/fitting/", 0) == 0 || key.rfind(of + "/joint/", 0) == 0; };
+          for (const Piece& p : pieces)
+            if (part(p.key, own) || part(p.key, other)) keys.erase(p.key);
+          pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return part(p.key, own) || part(p.key, other); }), pieces.end());
+          add(one);
+          hardware("beam_end_plate", own + "/fitting/start", one.from, ref, stage);
+          hardware("beam_end_plate", own + "/fitting/end", one.to, ref, stage);
+          const double length = one.from.Distance(one.to);
+          for (const double at : spliced(one.role) && !jointOnSupport(one.role) ? stockJoints(length) : std::vector<double>{})
+            hardware("joint", own + "/joint/" + keyNumber(at), one.from.Translated(gp_Vec(one.from, one.to) * (at / length)), ref, stage);
+          again = true;
+          break;
+        }
+      }
+    }
+  }
   void floorOpenings() {
     const auto requested = floorOpeningsAll();
     need(requested.is_array() && requested.size() <= 100, "floor_openings needs at most 100 rectangles");
@@ -3855,6 +3907,8 @@ struct Plan {
                  alongX ? gp_Pnt(gap.second, start.Y(), z) : gp_Pnt(start.X(), gap.second, z), ref, ref,
                  stage);
       }
+      if (hole.storey == 2)
+        for (int edge = 0; edge < 4; ++edge) throughAtOpeningEdge(corners[edge], corners[(edge + 1) % 4], ref, stage);
       warnings.push_back(std::to_string(hole.storey) +
                          "階の床開口：通り芯間の概略範囲。受け梁の断面・接合・柱への荷重伝達と仕上げ後の有効"
                          "寸法は未照査。保持した編集部材・柱が開口内に残る場合は別途確認します。");
