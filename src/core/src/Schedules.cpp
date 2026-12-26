@@ -1942,10 +1942,14 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   {
     std::vector<ObjectId> through, edged;
     std::set<std::string> places, edgePlaces;
+    int inPanel = 0;
     const OpeningMembers found = membersThroughOpenings(document);
     const int members = found.looked;
     for (const OpeningMember& m : found.members) {
       (m.edge ? edged : through).push_back(m.id);
+      // Lane houses7 (F-3): a stud that holds a bearing wall's sheet ("stud/2/panel/bw17/field/0/0") comes back with the frame.
+      if (const Object* member = document.find(m.id); !m.edge && member)
+        if (const auto key = member->attributes.find("frame_key"); key != member->attributes.end() && key->second.rfind("stud/", 0) == 0 && key->second.find("/panel/") != std::string::npos) ++inPanel;
       (m.edge ? edgePlaces : places).insert(m.hostName + " の " + m.opening);
     }
     const auto listed = [](const std::set<std::string>& names) {
@@ -1977,7 +1981,9 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
                        "壁の開口の中を通る柱・間柱・筋かい " + std::to_string(through.size()) + " 本（" + where +
                            "）。架構を開口より先に作った時や、開口を後から動かした時に残ります。\n"
                            "木造 › 木造架構を作成・作り直し で架構を作り直すと、開口のある壁を全部見て組み直します（間柱は開口で切られ、まぐさ・窓台が入る。"
-                           "AI は generate_frame の opening_hosts に開口のある壁）。または柱の位置を見直します。",
+                           "AI は generate_frame の opening_hosts に開口のある壁）。または柱の位置を見直します。" +
+                           (inPanel > 0 ? "\nうち " + std::to_string(inPanel) + " 本は耐力壁の面材を留める間柱です。作り直しても残ります。"
+                                          "開口を動かすか、耐力壁を外して別の所に入れ直してから、架構を作り直します。" : std::string()),
                        through, true});
       }
     }
@@ -10111,6 +10117,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     } else if (which == 8) {
       t.title = "耐力壁の一覧";
       t.headers = {"階", "方向", "符号", "壁記号", "仕様", "長さ (cm)", "倍率", "高さの係数", "存在壁量 (cm)", "状態", "条件・理由"};
+      t.keyColumns = 3;  // lane houses7: split by its columns, the page of the reasons names each wall
       for (const auto& w : report.value("walls", nlohmann::json::array())) {
         const std::string id = w.value("floor", std::string());
         const nlohmann::json floor = floors.count(id) ? floors.at(id) : nlohmann::json::object();

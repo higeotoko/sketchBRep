@@ -1390,12 +1390,14 @@ json idsResult(const std::vector<ObjectId>& v) { return json{{"ids", v}}; }
 void addJoinedWalls(const doc::Modeler& m, json& result) {
   const doc::JoinFollow& joins = m.lastJoinFollow();
   if (joins.followed > 0 || joins.carried > 0 || joins.slabs > 0 || joins.members > 0 || joins.roofs > 0 || !joins.left.empty() ||
-      joins.split > 0 || !joins.unsplit.empty() || joins.beams > 0) {
+      joins.split > 0 || !joins.unsplit.empty() || joins.beams > 0 || joins.rooms > 0 || !joins.sharedRooms.empty()) {
     result["joined_walls"] = {{"followed", joins.followed}, {"carried", joins.carried}, {"slabs", joins.slabs},
                               {"members", joins.members}, {"roofs", joins.roofs}, {"left", joins.left}};
     // Lane modeler-c: walls moved across a standing wall, parted at its faces.
     if (joins.split > 0) result["joined_walls"]["split"] = {{"walls", joins.split}, {"new_ids", joins.splitIds}};
     if (!joins.unsplit.empty()) result["joined_walls"]["unsplit"] = joins.unsplit;
+    if (joins.rooms > 0) result["joined_walls"]["rooms"] = joins.rooms;  // lane houses7
+    if (!joins.sharedRooms.empty()) result["joined_walls"]["shared_rooms"] = joins.sharedRooms;
     if (joins.beams > 0) result["joined_walls"]["beams"] = joins.beams;  // beams from wall to wall made longer / shorter
   }
 }
@@ -3208,7 +3210,8 @@ const std::vector<CommandDef>& commands() {
        "Move objects by a vector. Walls joined to a moved wall (corners, T joints made by create_wall) are made "
        "longer or shorter so the joints stay: 'joined_walls' {followed, left: [names that could not follow, e.g. "
        "an opening would be left outside], beams: beams that end in a moved wall they run across (wall to "
-       "wall), made longer / shorter}. A wall moved across a wall that stands still is parted there, one "
+       "wall), made longer / shorter, rooms: room markers the wall reached or passed, put back inside their room, "
+       "shared_rooms: [rooms now in one region with another room]}. A wall moved across a wall that stands still is parted there, one "
        "wall to each of that wall's faces, as a wall drawn across one (its openings go with their part): "
        "'joined_walls.split' {walls, new_ids: [the walls made of the far parts; the moved id keeps the near "
        "part]}; with an opening where the walls cross it stays whole and is named in 'joined_walls.unsplit' "
@@ -9442,7 +9445,8 @@ const std::vector<CommandDef>& commands() {
        "storey_height (1FL to 2FL), eave_height (the top storey's FL to 桁天端), foundation_top (over GL) (mm, where the project's "
        "levels do not say them), eave_projection, gable_projection (mm from the column axes), roof_braces:true|false (the 火打梁 at "
        "the corners of the 小屋ばり組; true the default), overhang_members:auto|off (balconies' 跳ね出し梁, bay windows' 持ち出し材), "
-       "stair_openings:auto|off (the second floor opened over a stair by itself), panels (the bearing walls' 面材: "
+       "stair_openings:auto|off (the second floor opened over a stair by itself), "
+       "void_openings:auto|off (and where a room of the second storey is named or used as a 吹抜け; result void_openings), panels (the bearing walls' 面材: "
        "add_bearing_wall writes them), "
        "ridge_axis:x|y,roof_pitch:4 (sun),roof_angle (degrees instead),origin:[x,y,z],grid (existing id), "
        "second_floor:{x:[0,10],y:[0,8]} (zero-based grid indices) or {outline:[[0,0],...]} / {rectangles:[{x,y},...]} (an L, as first_floor),columns:[[i,j],...] (or {at:[i,j],storey:1|2} for a column in that storey only), "
