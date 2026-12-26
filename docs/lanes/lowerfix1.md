@@ -58,3 +58,12 @@ upperfloor1 のテスト「柱は元の高さのまま」は、食い込みそ�
 
 - `lowered_floors` の `misfits` は、下げた室 1 つの答え（下げた人がその場で読む）。納まりの一覧（`siteFits`）は、家全体の一覧で、図面の番号と直し方の窓の元。片方から消すと、その画面で見落とす。
 - 図面一式の点検（`check_drawing_set`）は両方を読むが、下げた床の側（`loweredFloorIssues`）は `problems` と未評価の項目だけを使い、`misfits` は入れない。1 つの一覧に同じ文が 2 度は出ない。
+
+## 8. 確かめた物
+
+- 触れた所のコアのテスト（base496w fc431140 の合流後）：151 件通過、落ちた物なし。
+- コアの全件は、最後の小さな直しと base496w の合流の前に 1 回（3,235 件、落ちた物 0）。合流後の全件は流していない。
+- 画面のテスト：panelfix1・gui3・uxwalk3・smallfix4・permitspeed・frame_beam_supports・sitefix1b は通過（permitspeed は 1 件とばし）。
+- `sbr_gui_tests` は 283 件通過、8 件落ち、9 件とばし。落ちたのは topEdgesCopiedDownDivideTheSides、offsetToolOnSolidFace、chatGptConnectionDialogControlsBridge、helpWindowAndCrashLog、selectionDotsKeepTheMaterialColour、selectionOutlineOnOnePlacementOnly、paintedFaceFollowsItsMaterial、movedObjectsPickWhereTheyAre。流し直しても同じ 8 件が落ち、この枝の直しを含まない structload1（f9a1bf5e の置き場にあった実行ファイル）でも同じ 8 件が落ちる。よってこの枝のせいではない。
+- 原因は未確認。どちらを流した時も LogonUI が動いていた（画面のロック中）ので、クリップボードと画面の色を読めなかった見込み。ロックを解いて流すか、CI で見る。
+- a094c3eb（gable2・framefix2 の合流）とは、文字の上ではぶつからない（`git merge-tree`）。合わせた物の組み立てとテストは未確認。
