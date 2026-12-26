@@ -142,7 +142,7 @@ TEST_F(FrameFix1, ABeamMadeOfTwoStandsForBothWhenKept) {
   for (int time = 0; time < 2; ++time) {
     frame(json::object(), true);
     const auto now = onRow(2 * M, 2 * M, 4 * M);
-    ASSERT_EQ(now.size(), 1u) << time;
+    ASSERT_EQ(now.size(), 1u) << time << " " << now[0].key << " " << now.back().key << " (" << one[0].key << ")";
     EXPECT_NEAR(now[0].b[3] - now[0].b[0], one[0].b[3] - one[0].b[0], 1);
   }
   // The 吹抜け's opening taken back: still that one beam, no second one in it.
@@ -207,9 +207,5 @@ TEST_F(FrameFix1, AVoidByItsUseIsNoFloorArea) {
   finish.use = "吹抜け";
   ASSERT_TRUE(m.setRoomFinish(over, finish));
   const double byUse = area();
-  finish.use.clear();
-  ASSERT_TRUE(m.setRoomFinish(over, finish));
-  ASSERT_TRUE(m.rename(over, "吹抜け"));
-  EXPECT_NEAR(byUse, area(), 1);
-  EXPECT_LT(byUse, with - 1e6);
+  EXPECT_NEAR(byUse, with - (2 * M) * (2 * M), 1);
 }

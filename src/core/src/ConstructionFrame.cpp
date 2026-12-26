@@ -4014,7 +4014,29 @@ struct Plan {
         return std::min(off(p.from), off(p.to)) < line - 1 && std::max(off(p.from), off(p.to)) > line + 1;
       });
     };
+    // Lane framefix1: the beams that would be one, joint by joint; with one of them edited by hand none of that run is made one.
+    std::vector<std::pair<std::string, std::string>> joints;
+    for (const Piece& p : pieces) {
+      if (!mine(p)) continue;
+      const double end = std::max(on(p.from), on(p.to));
+      if (end < low + 1 || end > high - 1 || held(end)) continue;
+      for (const Piece& q : pieces)
+        if (&q != &p && mine(q) && std::abs(std::min(on(q.from), on(q.to)) - end) < 1e-6) joints.emplace_back(p.key, q.key);
+    }
     std::set<std::string> apart;
+    for (const auto& [a, b] : joints)
+      if (!mayMerge(a, b)) apart.insert({a, b});
+    for (bool more = !apart.empty(); more;) {
+      more = false;
+      for (const auto& [a, b] : joints)
+        if (apart.count(a) != apart.count(b)) apart.insert({a, b}), more = true;
+    }
+    if (!apart.empty()) {
+      std::string names;
+      for (const auto& key : apart) names += (names.empty() ? "" : "、") + key;
+      warnings.push_back("要確認：床の開口の縁の梁（" + names +
+                         "）は、手で直した梁があるので、1 本にまとめず分けたままにしました。継ぎ目の下に柱も梁も無いので、受け方を決めます。");
+    }
     for (bool again = true; again;) {
       again = false;
       for (std::size_t i = 0; i < pieces.size() && !again; ++i) {
@@ -4025,12 +4047,7 @@ struct Plan {
           if (k == i || !mine(pieces[k]) || std::abs(std::min(on(pieces[k].from), on(pieces[k].to)) - end) > 1e-6) continue;
           Piece one = pieces[i];
           const Piece next = pieces[k];
-          if (!mayMerge(one.key, next.key)) {
-            if (apart.insert(one.key + "|" + next.key).second)
-              warnings.push_back("要確認：床の開口の縁の梁（" + one.key + " と " + next.key +
-                                 "）は、どちらかを手で直してあるので、1 本にまとめず分けたままにしました。継ぎ目の下に柱も梁も無いので、受け方を決めます。");
-            continue;
-          }
+          if (apart.count(one.key) || apart.count(next.key)) continue;
           if (next.section.depth > one.section.depth) one.section = next.section, one.catalog = next.catalog, one.plannedDepth = next.plannedDepth;
           (on(one.from) < on(one.to) ? one.to : one.from) = on(next.from) < on(next.to) ? next.to : next.from;
           const std::string own = one.key, other = next.key;
@@ -10148,7 +10165,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     }
     Plan plan(*this, args, name, oldRoot != nullptr);
     // Lane framefix1: a beam kept (or deleted) by hand that was made of several stands for them all: none of them comes back beside it.
-    for (const auto& [key, others] : previous.value("merged_beams", json::object()).items())
+    const json mergedWere = previous.value("merged_beams", json::object());
+    for (const auto& [key, others] : mergedWere.items())
       for (const auto& other : others) plan.mergedBefore[key].insert(other.get<std::string>());
     for (const auto& [key, others] : plan.mergedBefore)
       if (skipKeys.count(key)) skipKeys.insert(others.begin(), others.end()), plan.mergedBeams[key] = others;
