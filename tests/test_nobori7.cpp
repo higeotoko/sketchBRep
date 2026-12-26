@@ -199,10 +199,11 @@ TEST_F(Nobori7Test, VergeEndsAreCantilevers) {
     return nullptr;
   }();
   ASSERT_TRUE(ridge);
+  const std::string ridgeId = ridge->id;  // lane sameid1: `ridge` points into the objects: another one's after the delete below
   int ends = 0;
   for (const auto& rule : {"COM-02", "TMB-02"})
     for (const auto& row : rows(c, rule))
-      if (row.at("targets")[0] == ridge->id) {
+      if (row.at("targets")[0] == ridgeId) {
         ++ends;
         EXPECT_EQ(row.at("status"), "pass") << row.dump();
         EXPECT_EQ(row.at("reason_code"), "cantilever_end");
@@ -211,15 +212,17 @@ TEST_F(Nobori7Test, VergeEndsAreCantilevers) {
       }
   EXPECT_EQ(ends, 4);  // two ends, two rules
   // the gable 束 under one end taken away: that end has one support left inside it, the other side's span is gone
+  // (the one under the 棟木 by its place: which comes first in the model is not said; lane sameid1)
   for (const auto& o : std::vector<Object>(m.document().objects()))
-    if (o.attributes.count("kind") && o.attributes.at("kind") == "roof_post" && m.document().worldBounds(o).CornerMin().X() < M) {
+    if (o.attributes.count("kind") && o.attributes.at("kind") == "roof_post" && m.document().worldBounds(o).CornerMin().X() < M &&
+        std::abs(m.document().worldBounds(o).CornerMin().Y() + m.document().worldBounds(o).CornerMax().Y() - 6 * M) < 2) {
       call("delete", {{"ids", json::array({o.id})}});
       break;
     }
   const json d = check({"COM-02"});
   int cantilevers = 0, reaching = 0;
   for (const auto& row : rows(d, "COM-02"))
-    if (row.at("targets")[0] == ridge->id) {
+    if (row.at("targets")[0] == ridgeId) {
       cantilevers += row.at("reason_code") == "cantilever_end";
       reaching += row.at("reason_code") == "long_cantilever";
     }

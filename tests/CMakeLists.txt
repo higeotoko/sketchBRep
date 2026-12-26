@@ -115,6 +115,7 @@ add_executable(sbr_core_tests
   test_beams3.cpp  # docs/lanes/beams3.md (横架材の検討表・母屋の支え)
   test_calls1.cpp  # docs/lanes/calls1.md (lists in one call)
   test_fuzz1.cpp ../tools/fuzz/Sequence.cpp ../tools/fuzz/Watch.cpp  # docs/lanes/fuzz1.md (commands one after another)
+  test_sameid1.cpp  # docs/lanes/sameid1.md
   test_fuzz3.cpp  # docs/lanes/fuzz1.md, second round (what a command did without a word)
   test_fuzz2.cpp  # docs/lanes/fuzz2.md (what the reading of the commands found)
   test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
@@ -795,6 +796,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_roofux1fix_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_roofux1fix COMMAND sbr_roofux1fix_gui_tests)
   set_tests_properties(gui_roofux1fix PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_sameid1_gui_tests test_sameid1_gui.cpp)  # docs/lanes/sameid1.md
+  set_target_properties(sbr_sameid1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_sameid1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_sameid1 COMMAND sbr_sameid1_gui_tests)
+  set_tests_properties(gui_sameid1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uxwalk3_gui_tests test_uxwalk3_gui.cpp)  # docs/lanes/uxwalk3.md
   set_target_properties(sbr_uxwalk3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uxwalk3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

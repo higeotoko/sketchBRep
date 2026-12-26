@@ -2484,7 +2484,8 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
     const std::string id = plan.value("foundation", std::string());
     std::string details = status == "current" ? "土台から作った基礎で、今の土台と合っています。"
                           : status == "modified" ? "基礎の形・配置が手で直されています。"
-                          : status == "needs_regeneration" ? "土台が変わりました。基礎を作り直します。"
+                          : status == "needs_regeneration" ? (plan.contains("added_sills") ? "土台が増えました。土台を足して基礎を作り直します。"  // lane sameid1
+                                                                                          : "土台が変わりました。基礎を作り直します。")
                                                            : "基礎の元の土台を読めません。";
     for (const auto& r : plan.value("reasons", nlohmann::json::array()))
       if (r.is_string()) details += "\n" + r.get<std::string>();

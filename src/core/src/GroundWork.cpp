@@ -158,6 +158,14 @@ std::string groundWorkNote(const Document& document) {
       if (depth->ground) where += "、上端 GL" + std::string(top < *depth->ground - 0.5 ? "-" : "+") + mm(std::round(std::abs(top - *depth->ground)));
     }
     damp = "床下の防湿コンクリート（土間）：厚さ " + mm(thick) + " mm（" + where + "）。" + (depth ? dampProofUnderGround(document, top) : std::string());
+    // Lane sameid1: where it is dug down it lies lower still.
+    if (depth && depth->ground)
+      for (const DeepFoundation& deep : deepFoundations(document)) {
+        const double there = deep.baseZ + thick;
+        if (!deep.damp || there > *depth->ground - 1.0) continue;
+        damp += "掘り下げた所（" + (deep.roomName.empty() ? std::to_string(deep.no) : deep.roomName) + "）の防湿コンクリートの上端は GL より " +
+                mm(std::round(*depth->ground - there)) + " mm 低い。";
+      }
   }
   return "基礎の下（地業）：" + words + (words.find("未入力") == std::string::npos ? "" : "。未入力の物は、施工の前に決めて「特記仕様書の入力」に入れます") + "。" + damp;
 }

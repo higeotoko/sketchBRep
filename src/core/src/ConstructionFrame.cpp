@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "FrameSameParts.h"  // lane sameid1
 #include "ToldBeside.h"  // lane fuzz1
 #include "sbr/Codec.h"
 #include "sbr/ConstructionGuide.h"
@@ -29,9 +30,13 @@
 #include "sbr/doc/FoundationRebar.h"  // lane sheetfix1: foundationPassageRows
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"  // lane wallrates3: floorLevelStorey
+#include "sbr/doc/SelectionTools.h"  // lane sameid1: savedSelections
 #include "sbr/doc/SiteFit.h"  // lane examplefix2: kJointFromPostMm
 #include "sbr/geom/Measure.h"
 
+namespace sbr::construction {
+std::string frameInputPartName(const std::string& key);  // lane sameid1: FrameMemberNotes.cpp (its header names another frameRootOf)
+}
 namespace sbr::construction {
 using namespace doc;
 std::optional<Object> frameMemberObject(const Document& document, const Object& instance) {
@@ -741,6 +746,7 @@ struct Plan {
   std::set<std::string> keptKeys;
   // The kinds (roles) of those kept pieces, by key: a kept first-storey column column/i/j/1 keeps its point a
   // through column or a 管柱 as it was (lane through-columns).
+  std::function<void()> gridKnown;  // lane sameid1: called once the lines are known, before anything reads the inputs by them
   std::map<std::string, std::string> keptKinds;
   // Lane through-columns: the grid points of the through columns (通し柱), decided by inputs.through_columns.
   std::set<std::pair<int, int>> throughPoints;
@@ -1179,6 +1185,7 @@ struct Plan {
     nx = static_cast<int>(grid.x.size()) - 1;
     ny = static_cast<int>(grid.y.size()) - 1;
     need(nx >= 1 && ny >= 1 && nx <= 40 && ny <= 40, "Grid needs 1 to 40 bays in each direction");
+    if (gridKnown) gridKnown();
     full = inputs.contains("first_floor") && !inputs.at("first_floor").is_null()
                ? firstFloor(inputs.at("first_floor"), nx, ny)
                : Region::of({0, nx, 0, ny});
@@ -9243,6 +9250,93 @@ struct Plan {
                          "（慣行。断面・柱への仕口・金物は設計で確かめます）。");
   }
 };
+
+// Lane sameid1: what the model keeps by a part's frame_key ("<key>", "member:<key>", "member:<key>@...") when the keys count
+// other lines: the key the same part has now; "" = the part is gone and another has its key: left out (counted in `dropped`).
+using KeyMoves = std::map<std::string, std::string>;
+std::optional<std::string> keyNow(const std::string& said, const KeyMoves& moves) {
+  const std::string head = said.rfind("member:", 0) == 0 ? "member:" : "";
+  const std::string whole = said.substr(head.size());
+  if (const auto it = moves.find(whole); it != moves.end()) return it->second.empty() ? std::nullopt : std::optional<std::string>(head + it->second);
+  const auto at = whole.rfind('@');
+  if (at == std::string::npos) return said;
+  const auto it = moves.find(whole.substr(0, at));
+  if (it == moves.end()) return said;
+  return it->second.empty() ? std::nullopt : std::optional<std::string>(head + it->second + whole.substr(at));
+}
+json keysNow(const json& j, const KeyMoves& moves, int& dropped) {
+  if (j.is_object()) {
+    json out = json::object();
+    for (const auto& [k, v] : j.items()) {
+      if (const auto now = keyNow(k, moves)) out[*now] = keysNow(v, moves, dropped);
+      else ++dropped;
+    }
+    return out;
+  }
+  if (j.is_array()) {
+    json out = json::array();
+    for (const auto& v : j) {
+      if (!v.is_string()) out.push_back(keysNow(v, moves, dropped));
+      else if (const auto now = keyNow(v.get<std::string>(), moves)) out.push_back(*now);
+      else ++dropped;
+    }
+    return out;
+  }
+  return j;
+}
+// The inputs that name places by the lines' numbers, and them by the lines' numbers now. An entry of a list with a line that is
+// gone is left out (`gone`); lines only taken away at the far end: nothing is counted anew, all as it was.
+constexpr const char* kLineNumbered[] = {"braces", "panels", "columns", "through_columns", "no_first_storey_columns", "interior_sills", "interior_studs",
+                                         "upper_wall_beams", "floor_openings", "floor_zones", "low_floors", "earth_floors", "bath_floors", "first_floor", "second_floor"};
+json linesNow(const json& given, const construction::AxisMoves& x, const construction::AxisMoves& y, int& gone) {
+  const auto shifted = [](const construction::AxisMoves& m) {
+    for (std::size_t i = 0; i < m.to.size(); ++i)
+      if (m.to[i] >= 0 && m.to[i] != static_cast<int>(i)) return true;
+    return false;
+  };
+  if (!shifted(x) && !shifted(y)) return given;
+  bool lost = false;
+  const auto number = [&](const json& n, const construction::AxisMoves& m) -> json {
+    const auto i = n.get<long long>();
+    if (i < 0 || i >= static_cast<long long>(m.to.size())) return n;
+    if (m.to[static_cast<std::size_t>(i)] < 0) lost = true;
+    return m.to[static_cast<std::size_t>(i)];
+  };
+  const auto pair = [](const json& j) { return j.is_array() && j.size() == 2 && j[0].is_number_integer() && j[1].is_number_integer(); };
+  const std::function<json(const json&, const std::string&)> walk = [&](const json& j, const std::string& key) -> json {
+    if (pair(j)) {
+      if (key == "x") return json::array({number(j[0], x), number(j[1], x)});
+      if (key == "y") return json::array({number(j[0], y), number(j[1], y)});
+      if (key.empty() || key == "from" || key == "to" || key == "at" || key == "outline") return json::array({number(j[0], x), number(j[1], y)});
+      return j;
+    }
+    if (j.is_array()) {
+      json out = json::array();
+      for (const auto& v : j) out.push_back(walk(v, key));
+      return out;
+    }
+    if (j.is_object()) {
+      json out = json::object();
+      for (const auto& [k, v] : j.items()) out[k] = v.is_structured() ? walk(v, k) : v;
+      return out;
+    }
+    return j;
+  };
+  if (!given.is_array()) {
+    json out = walk(given, "");
+    gone += lost;
+    return out;
+  }
+  json out = json::array();
+  for (const auto& e : given) {
+    lost = false;
+    json now = walk(e, "");
+    if (lost) ++gone;
+    else out.push_back(std::move(now));
+  }
+  return out;
+}
+thread_local bool tSectionsPlaced = false;  // generateFrame() called by itself with member_sections under the parts' keys now
 }  // namespace
 
 Result<std::string> Modeler::generateFrame(const std::string& text) {
@@ -9384,6 +9478,52 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     Plan plan(*this, args, name, oldRoot != nullptr);
     plan.keptKeys = skipKeys;
     plan.keptKinds = keptKinds;
+    // Lane sameid1: the lines before and now, in the plan system of the grid now (a grid of the person's own: its lines by their ids,
+    // and what stood on a line moved has gone with it already). What the inputs kept say by a line's number (a brace from [6, 0] to
+    // [8, 0]) goes to that line's number now: it stood a bay beside without a word.
+    construction::AxisMoves movesX, movesY;
+    plan.gridKnown = [&] {
+      const ObjectId was = previous.contains("grid") && previous["grid"].is_string() ? previous["grid"].get<std::string>() : ObjectId();
+      if (!was.empty() && was == plan.gridId) {
+        const json lines = previous.value("grid_lines", json::object());
+        const auto byId = [&](const char* family, const std::vector<GridAxis>& now) {
+          construction::AxisMoves m;
+          const json before = lines.value(family, json::array());
+          for (const auto& a : now) m.now.push_back(a.offset);
+          for (const auto& id : before) {
+            const auto it = std::find_if(now.begin(), now.end(), [&](const GridAxis& a) { return id == a.id; });
+            m.to.push_back(it == now.end() ? -1 : static_cast<int>(it - now.begin()));
+            m.was.push_back(it == now.end() ? 0 : it->offset);
+          }
+          return m;
+        };
+        if (lines.contains("x") && lines.contains("y")) movesX = byId("x", plan.grid.x), movesY = byId("y", plan.grid.y);
+      } else if (const auto* spec = was.empty() ? nullptr : gridSpec(was)) {
+        const gp_Trsf at = plan.gridWorld.Inverted() * document_.worldTransform(*document_.find(was));
+        if (std::abs(at.Value(1, 1) - 1) < 1e-9 && std::abs(at.Value(2, 2) - 1) < 1e-9) {
+          const auto places = [](const std::vector<GridAxis>& axes, double from) {
+            std::vector<double> out;
+            for (const auto& a : axes) out.push_back(a.offset + from);
+            std::sort(out.begin(), out.end());
+            return out;
+          };
+          movesX = construction::axisMoves(places(spec->x, at.Value(1, 4)), places(plan.grid.x, 0));
+          movesY = construction::axisMoves(places(spec->y, at.Value(2, 4)), places(plan.grid.y, 0));
+        }
+      }
+      const json asked = json::parse(text).value("inputs", json::object());
+      std::string without;
+      for (const char* key : kLineNumbered) {
+        if (!plan.inputs.contains(key) || (asked.is_object() && asked.contains(key))) continue;
+        int gone = 0;
+        json now = linesNow(plan.inputs[key], movesX, movesY, gone);
+        if (gone && !now.is_array()) continue;  // a plan's outline with a line gone: as it was given
+        plan.inputs[key] = std::move(now);
+        if (gone) without += (without.empty() ? "" : "、") + construction::frameInputPartName(key) + " " + std::to_string(gone) + " か所";
+      }
+      if (!without.empty())
+        plan.warnings.push_back("要確認：通り芯が無くなったので、その通り芯で入れてあった " + without + "を外しました（ほかの通り芯には移していません）。");
+    };
     plan.build();
     plan.openingConflicts(skipKeys);
     // Lane opening-columns (A1-11): the side columns of the wide openings (asked for), before the beam supports and
@@ -9445,14 +9585,17 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     std::vector<ComponentDefinition> addedDefinitions;
     std::map<std::string, ComponentDefinition> definitions;
     std::map<std::string, ObjectId> stages;
-    // Lane fuzz1: a part made again at the same place in the frame (its frame_key; a stage's group by its name) is the same
+    // Lane fuzz1: a part made again at the same place in the frame (lane sameid1: FrameSameParts.h; a stage's group by its name) is the same
     // object: what names it by its id (a saved selection, a thing that follows it, a dimension) was lost without a word.
     std::set<ObjectId> reused;
-    std::map<std::string, ObjectId> partsWere, stagesWere;
+    std::map<std::string, ObjectId> stagesWere;
+    std::vector<ObjectId> partsWere;
     for (const auto& id : oldIds) {
       if (id == root.id || keep.count(id) || !previous.at("objects").contains(id)) continue;
       const Object* o = document_.find(id);
-      if (const auto it = o->attributes.find("frame_key"); it != o->attributes.end()) partsWere.emplace(it->second, id);
+      if (const auto it = o->attributes.find("frame_key"); it != o->attributes.end()) {
+        if (it->second.rfind("grid/", 0) != 0) partsWere.push_back(id);
+      }
       else if (o->isContainer() && o->parent == root.id) stagesWere.emplace(o->name, id);
     }
     const auto sameId = [&](const std::map<std::string, ObjectId>& were, const std::string& key) {
@@ -9512,7 +9655,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         const auto same = [](const std::vector<GridAxis>& a, const std::vector<GridAxis>& b) {
           return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const GridAxis& l, const GridAxis& r) { return l.id == r.id; });
         };
-        if (spec && same(spec->x, plan.grid.x) && same(spec->y, plan.grid.y)) {
+        if (spec && same(spec->x, plan.grid.x) && same(spec->y, plan.grid.y) && movesX.sameLines() && movesY.sameLines()) {
           std::map<std::string, int> seen, seenHere;
           std::map<std::string, ObjectId> were;
           were.emplace(partOf(*was, seenHere), gridWas);
@@ -9525,7 +9668,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
             const auto wall = o.attributes.find("wall_grid_pin");
             return !oldIds.count(o.id) && ((o.gridPin && o.gridPin->grid == gridWas) || (wall != o.attributes.end() && wall->second.find(gridWas) != std::string::npos));
           });
-          if (pinned > 0) tellBeside("通り芯の本数が変わったので、前の通り芯に付けてあった " + std::to_string(pinned) + " 個は、もう通り芯について動きません。付け直します");
+          if (pinned > 0) tellBeside("通り芯が増えたか減ったので、前の通り芯に付けてあった " + std::to_string(pinned) + " 個は、もう通り芯について動きません。付け直します");
         }
       }
       const auto here = [&](const ObjectId& id) { const auto it = gridIds.find(id); return it == gridIds.end() ? id : it->second; };
@@ -9644,13 +9787,32 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         if (previous.at("allocation").contains(id)) allocation[id] = previous.at("allocation").at(id);
     json counts = json::object();
     std::size_t hardwareCount = 0;
+    // Lane sameid1: a part's ends (world): of a member its axis, of a fitting its place.
+    struct Stand { gp_Pnt a, b; bool member = false; };
+    const auto standOf = [](const Object& o, const ComponentDefinition* def, const gp_Trsf& world) {
+      Stand s;
+      double length = 0;
+      const auto* ref = std::get_if<ComponentInstance>(&o.recipe.base);
+      const auto wood = o.attributes.find("material_class");
+      if (ref && def && !def->objects.empty() && wood != o.attributes.end() && wood->second == "timber")
+        if (const auto* m = std::get_if<LinearMember>(&def->objects[0].recipe.base)) {
+          length = m->start.Distance(m->end);
+          for (const auto& own : ref->overrides)
+            if (own.object == def->objects[0].id && own.key == "length") length = own.value;
+          s.member = true;
+        }
+      s.a = gp_Pnt(0, 0, 0).Transformed(world), s.b = gp_Pnt(0, 0, length).Transformed(world);
+      return s;
+    };
+    std::vector<Stand> stands;  // of the parts made, by created[firstPart + n]
+    std::map<std::size_t, json> allocated;
+    const std::size_t firstPart = created.size();
     for (const auto& p : plan.pieces) {
       if (skipKeys.count(p.key)) continue;
       const auto split = p.key.find("/opening/");
       if (split != std::string::npos && skipKeys.count(p.key.substr(0, split))) continue;
       const auto& def = definition(p);
       Object o;
-      o.id = sameId(partsWere, p.key);
       o.parent = stages.at(p.stage);
       o.name = p.hardware.empty() ? (p.role + " " + p.key) : def.name;
       o.layer = p.layer;
@@ -9710,13 +9872,161 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       pin.endY = closest(plan.grid.y, p.to.Y());
       o.gridPin = pin;
       if (p.role == "joist" || p.role == "rafter")
-        allocation[o.id] = {
+        allocated[stands.size()] = {
             {"start", {p.from.X(), p.from.Y()}}, {"end", {p.to.X(), p.to.Y()}}, {"kind", p.role}};
       counts[p.role] = counts.value(p.role, 0) + 1;
+      stands.push_back(standOf(o, &def, rootWorld * o.transform));
       created.push_back(std::move(o));
+    }
+    // Lane sameid1: which of them is which part there was.
+    std::vector<Object> followers;  // the person's own things, gone along with their part
+    KeyMoves keyMoves;
+    json lost = json::object(), resultParts;
+    {
+      const gp_Trsf toPlan = plan.gridWorld.Inverted();
+      std::map<ObjectId, std::string> stageNames;
+      for (const auto& [title, id] : stages) stageNames[id] = title;
+      const auto place = [&](const Object& o, const Stand& s, const std::string& stage) {
+        const auto said = [&](const char* k) { const auto it = o.attributes.find(k); return it == o.attributes.end() ? std::string() : it->second; };
+        return construction::PartPlace{said("kind"), stage, said("frame_key"), s.a.Transformed(toPlan), s.b.Transformed(toPlan)};
+      };
+      std::vector<Stand> stood;
+      std::vector<construction::PartPlace> was, now;
+      for (const auto& id : partsWere) {
+        const Object& o = *document_.find(id);
+        const auto* ref = std::get_if<ComponentInstance>(&o.recipe.base);
+        stood.push_back(standOf(o, ref ? document_.findDefinition(ref->definitionId) : nullptr, document_.worldTransform(o)));
+        const Object* stage = document_.find(o.parent);
+        was.push_back(place(o, stood.back(), stage ? stage->name : std::string()));
+      }
+      for (std::size_t n = 0; n < stands.size(); ++n) now.push_back(place(created[firstPart + n], stands[n], stageNames[created[firstPart + n].parent]));
+      const std::vector<int> found = construction::sameParts(was, now, movesX, movesY);
+      std::set<std::string> keysHere;
+      for (const auto& p : now) keysHere.insert(p.key);
+      std::vector<bool> kept(was.size(), false);
+      std::map<ObjectId, std::size_t> hosts;  // a part there still -> its n
+      for (std::size_t n = 0; n < found.size(); ++n) {
+        Object& o = created[firstPart + n];
+        if (found[n] < 0) {
+          o.id = generateObjectId();
+          continue;
+        }
+        const auto i = static_cast<std::size_t>(found[n]);
+        kept[i] = true;
+        o.id = partsWere[i];
+        reused.insert(o.id);
+        hosts[o.id] = n;
+        if (was[i].key != now[n].key) keyMoves[was[i].key] = now[n].key;
+      }
+      for (const auto& [n, row] : allocated) allocation[created[firstPart + n].id] = row;
+      std::set<ObjectId> gone;
+      for (std::size_t i = 0; i < was.size(); ++i)
+        if (!kept[i]) {
+          gone.insert(partsWere[i]);
+          if (keysHere.count(was[i].key)) keyMoves[was[i].key] = "";
+        }
+      // A section chosen for one part (inputs.member_sections, by its key) goes with the part: planned again under the keys now.
+      const json chosen = previous.value("inputs", json::object()).value("member_sections", json::object());
+      if (!tSectionsPlaced && chosen.is_object() && !keyMoves.empty()) {
+        json asked = json::parse(text);
+        json given = asked.value("inputs", json::object()).value("member_sections", json::object());
+        if (!given.is_object()) given = json::object();
+        json moved = json::object(), sections = json::object();
+        int without = 0;
+        bool any = false;
+        for (const auto& [key, value] : chosen.items()) {
+          const auto it = keyMoves.find(key);
+          if (it == keyMoves.end() || given.contains(key) || value.is_null()) continue;
+          any = true;
+          if (!moved.contains(key)) moved[key] = nullptr;
+          if (it->second.empty()) ++without;
+          else moved[it->second] = value;
+        }
+        if (any) {
+          for (const auto& [key, value] : moved.items()) sections[key] = value;
+          for (const auto& [key, value] : given.items()) sections[key] = value;
+          if (!asked.contains("inputs") || !asked.at("inputs").is_object()) asked["inputs"] = json::object();
+          asked["inputs"]["member_sections"] = sections;
+          struct Placed {
+            Placed() { tSectionsPlaced = true; }
+            ~Placed() { tSectionsPlaced = false; }
+          } placed;
+          if (without) tellBeside("部材ごとに選んだ断面のうち " + std::to_string(without) + " 本は、その部材が無くなったので外しました");
+          return generateFrame(asked.dump());
+        }
+      }
+      // What follows a part (docs/42) goes where the part went; a part only longer or shorter takes nothing along its length.
+      std::map<ObjectId, gp_Vec> went;
+      std::vector<std::string> loose;
+      for (const Object& o : document_.objects()) {
+        if (!o.follow || oldIds.count(o.id)) continue;
+        if (gone.count(o.follow->host)) loose.push_back(o.name);
+        const auto host = hosts.find(o.follow->host);
+        if (host == hosts.end()) continue;
+        const auto i = static_cast<std::size_t>(found[host->second]);
+        const gp_Trsf before = document_.worldTransform(*document_.find(o.follow->host)), after = rootWorld * created[firstPart + host->second].transform;
+        bool same = true;
+        for (int r = 1; r <= 3; ++r)
+          for (int c = 1; c <= 4; ++c) same = same && std::abs(before.Value(r, c) - after.Value(r, c)) <= 1e-6;
+        if (same || o.locked) continue;
+        const Stand &from = stood[i], &to = stands[host->second];
+        const bool turned = from.a.Distance(to.b) + from.b.Distance(to.a) < from.a.Distance(to.a) + from.b.Distance(to.b) - 1;
+        gp_Vec d(from.a, turned ? to.b : to.a);
+        if (to.member && std::abs(from.a.Distance(from.b) - to.a.Distance(to.b)) > 1e-6 && to.a.Distance(to.b) > 1) {
+          const gp_Vec u(gp_Dir(gp_Vec(to.a, to.b)));
+          d -= u * d.Dot(u);
+        }
+        if (d.Magnitude() < 1e-6) d = gp_Vec(0, 0, 0);
+        gp_Trsf shift;
+        shift.SetTranslation(d);
+        const gp_Trsf world = shift * document_.worldTransform(o);
+        Object f = o;
+        f.transform = document_.parentTransform(o).Inverted() * world;
+        f.follow->offset = after.Inverted() * world;
+        f.follow->rebase = false;
+        went[o.id] = d;
+        followers.push_back(std::move(f));
+      }
+      for (std::size_t n = 0; n < followers.size(); ++n)  // and what follows those
+        for (const Object& o : document_.objects())
+          if (o.follow && !o.locked && !oldIds.count(o.id) && !went.count(o.id) && o.follow->host == followers[n].id) {
+            const gp_Vec d = went.at(followers[n].id);
+            if (d.Magnitude() < 1e-6) continue;
+            gp_Trsf shift;
+            shift.SetTranslation(d);
+            Object f = o;
+            f.transform = document_.parentTransform(o).Inverted() * shift * document_.worldTransform(o);
+            went[o.id] = d;
+            followers.push_back(std::move(f));
+          }
+      // Told: what a saved selection or a follower named and is no more.
+      json selections = json::array();
+      std::string words;
+      for (const auto& s : savedSelections(document_)) {
+        const auto n = std::count_if(s.ids.begin(), s.ids.end(), [&](const ObjectId& id) { return gone.count(id) > 0; });
+        if (n == 0) continue;
+        selections.push_back({{"name", s.name}, {"parts", n}});
+        words += (words.empty() ? "" : "、") + std::string("保存した選択「") + s.name + "」の " + std::to_string(n) + " 個";
+      }
+      if (!loose.empty()) {
+        words += (words.empty() ? "" : "、") + std::string("部材に付けてあった ") + std::to_string(loose.size()) + " 個（";
+        for (std::size_t n = 0; n < loose.size() && n < 5; ++n) words += (n ? "・" : "") + std::string("「") + loose[n] + "」";
+        words += std::string(loose.size() > 5 ? " ほか" : "") + "）";
+      }
+      if (!words.empty()) {
+        lost = {{"selections", selections}, {"followers", loose}};
+        plan.warnings.push_back("作り直しで無くなった部材があるので、" + words + "が部材から外れました（ほかの部材には移していません）。選び直し・付け直しをします。");
+      }
+      if (!skipKeys.empty() && !(movesX.sameLines() && movesY.sameLines()) && !movesX.was.empty())
+        plan.warnings.push_back("要確認：通り芯が増えたか減ったかしました。手で直した・消した部材 " + std::to_string(skipKeys.size()) +
+                                " 個は、前の通り芯の番号で覚えているので、近くの部材と重なるか、部材が抜けていないかを確かめます。");
+      resultParts = {{"kept", hosts.size()}, {"new", stands.size() - hosts.size()}, {"gone", gone.size()}};
     }
     Object worldRoot = root;
     worldRoot.transform = rootWorld;
+    json gridLines = {{"x", json::array()}, {"y", json::array()}};
+    for (const auto& a : plan.grid.x) gridLines["x"].push_back(a.id);
+    for (const auto& a : plan.grid.y) gridLines["y"].push_back(a.id);
     json manifest = {{"version", 3},
                      {"defaults_version", kFrameDefaultsVersion},  // lane bugfix1: the defaults it was made with
                      {"allocation", allocation},
@@ -9726,6 +10036,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                      {"inputs", plan.inputs},
                      {"levels", plan.levelIds},
                      {"grid", plan.gridId},
+                     {"grid_lines", gridLines},  // lane sameid1
                      {"objects", json::object()},
                      {"definitions", json::object()},
                      {"keys", json::object()},
@@ -9789,6 +10100,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       command.deltas.push_back({o.id, beforeObject ? std::optional<Object>(*beforeObject) : std::nullopt, o,
                                 beforeObject ? document_.indexOf(o.id) : std::nullopt});
     }
+    for (const auto& o : followers) command.deltas.push_back({o.id, *document_.find(o.id), o, document_.indexOf(o.id)});  // lane sameid1
     for (const auto& d : addedDefinitions) command.definitionDeltas.push_back({d.id, std::nullopt, d});
     // Remove only unused generated definitions; copies elsewhere keep theirs.
     if (!previous.empty())
@@ -9835,6 +10147,28 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         }
       }
     }
+    // Lane sameid1: what is kept by a part's key goes with the part (one frame only: with two the key names no one part).
+    if (!keyMoves.empty() && std::count_if(document_.objects().begin(), document_.objects().end(), [](const Object& o) {
+          const auto* g = std::get_if<GroupNode>(&o.recipe.base);
+          return g && !g->constructionFrame.empty();
+        }) == 1) {
+      int dropped = 0;
+      const auto again = [&](std::string& kept, const char* within) {
+        json all = json::parse(kept, nullptr, false);
+        if (!all.is_object() || (within && !all.contains(within))) return;
+        json& part = within ? all[within] : all;
+        const json now = keysNow(part, keyMoves, dropped);
+        if (now == part) return;
+        part = now;
+        kept = all.dump();
+      };
+      again(after.floorPostProducts, "posts");
+      again(after.frameJoints, "members");
+      again(after.memberCheck, nullptr);
+      again(after.columnJoints, nullptr);  // the 金物 put on a column's end, by the end's hardware
+      if (dropped)
+        plan.warnings.push_back("部材ごとに入れてあった仕口・柱の端の金物・鋼製束の製品・部材の検定の値のうち " + std::to_string(dropped) + " 件は、その部材が無くなったので外しました。");
+    }
     if (after != before) command.settings = SettingsDelta{before, after};
     json resultJson =
         json{{"frame", root.id},
@@ -9845,6 +10179,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"shared_definitions", definitions.size()},
              {"new_definitions", addedDefinitions.size()},
              {"hardware", hardwareCount},
+             {"same_parts", resultParts},  // lane sameid1: the parts that are the ones there were
+             {"let_go", lost},             // lane sameid1: saved selections and followers whose part is gone
              {"preserved", keep.size()},
              {"warnings", plan.warnings},
              {"added_supports", plan.supportNotes},  // lane struct3: beam_supports
