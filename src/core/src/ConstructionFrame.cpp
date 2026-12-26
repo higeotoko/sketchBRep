@@ -749,6 +749,34 @@ struct Plan {
   // through column or a 管柱 as it was (lane through-columns).
   std::function<void()> gridKnown;  // lane sameid1: called once the lines are known, before anything reads the inputs by them
   std::map<std::string, std::string> keptKinds;
+  // Lane framefix2: where the parts at the floor openings that were edited or deleted by hand were planned (generateFrame). A new
+  // part that runs on past one is cut at its ends: that piece is the hand's, the rest is made. width: a floor board's.
+  struct Hand {
+    std::string role, stage, key;
+    gp_Pnt a, b;
+    double width = 0;
+  };
+  std::vector<Hand> hands;
+  std::set<std::string> handsCutAt;
+  static std::string openingBase(const std::string& key) { return key.substr(0, key.find("/opening/")); }
+  // The ends of those that lie on a-b, within it (0 to 1, in order).
+  std::vector<std::pair<double, std::string>> handEnds(const std::string& role, const std::string& stage, const std::string& key, const gp_Pnt& a, const gp_Pnt& b) const {
+    std::vector<std::pair<double, std::string>> out;
+    const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), length = std::hypot(dx, dy), slack = 5;
+    if (length < 50) return out;
+    for (const Hand& h : hands) {
+      if (h.role != role || h.stage != stage || h.width > 0 || (std::abs(h.a.Z() - a.Z()) > 1 && openingBase(h.key) != key)) continue;
+      const auto along = [&](const gp_Pnt& p) { return ((p.X() - a.X()) * dx + (p.Y() - a.Y()) * dy) / length; };
+      const auto aside = [&](const gp_Pnt& p) { return std::abs((p.Y() - a.Y()) * dx - (p.X() - a.X()) * dy) / length; };
+      if (aside(h.a) > 1 || aside(h.b) > 1) continue;
+      const double s0 = std::min(along(h.a), along(h.b)), s1 = std::max(along(h.a), along(h.b));
+      if (std::min(s1, length) - std::max(s0, 0.0) <= slack) continue;
+      for (const double s : {s0, s1})
+        if (s > slack && s < length - slack) out.emplace_back(s / length, h.key);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+  }
   // Lane through-columns: the grid points of the through columns (通し柱), decided by inputs.through_columns.
   std::set<std::pair<int, int>> throughPoints;
   // Lane frameinputs (抜-1): the 基礎パッキン under the sills (inputs.sill_packing, else the preset).
@@ -3875,6 +3903,7 @@ struct Plan {
     bool trimmed() const { return cut[0] || cut[1] || cut[2] || cut[3]; }
   };
   std::vector<StairHole> stairHoles;
+  std::map<int, std::string> stairOfHole;  // lane framefix2: by the second floor's openings in their order (the keys said that number)
   std::map<std::string, std::pair<Rect, bool>> stairHolesBefore;  // by the frame made before: the bays given or made for each stair, `whole`
   static bool sameBays(const Rect& a, const Rect& b) { return a.x0 == b.x0 && a.x1 == b.x1 && a.y0 == b.y0 && a.y1 == b.y1; }
   static constexpr double kPastStair = 300.0;
@@ -4209,6 +4238,7 @@ struct Plan {
       std::string bath;    // lane floorfound (D-24): a bathroom's (its name), as an earth floor
       bool low = false;    // lane refbuild3: a low floor (its own framing: lowFraming())
       std::array<std::optional<double>, 4> cut;  // lane framefix1: a stair's hole that ends short of the grid line (StairHole)
+      std::string stair;                         // lane framefix2: the stair it is for
     };
     std::vector<Void> holes;
     for (const Rect& r : earthFloors()) holes.push_back({1, r, true});
@@ -4226,7 +4256,7 @@ struct Plan {
       holes.push_back({floor, rect, false});
       if (floor == 2)
         for (const auto& s : stairHoles)
-          if (sameBays(s.bays, rect)) holes.back().cut = s.cut;
+          if (sameBays(s.bays, rect)) holes.back().cut = s.cut, holes.back().stair = s.stair;
     }
     // Lane framefix1: the hole's sides (mm on the grid): x0, x1, y0, y1.
     const auto sidesOf = [&](const Void& h) {
@@ -4382,6 +4412,18 @@ struct Plan {
         if (!crosses || last <= first + 1e-9) continue;
         takeOut(first, last);
       }
+      if (floorOf(p) && p.hardware.empty())  // lane framefix2
+        for (const auto& [t, hand] : handEnds(p.role, p.stage, p.key, p.from, p.to)) {
+          const double slack = 5 / std::max(1.0, p.from.Distance(p.to));
+          for (std::size_t n = 0; n < spans.size(); ++n) {
+            if (t <= spans[n].first + slack || t >= spans[n].second - slack) continue;
+            const double last = spans[n].second;
+            spans[n].second = t;
+            spans.insert(spans.begin() + static_cast<std::ptrdiff_t>(n) + 1, {t, last});
+            handsCutAt.insert(hand);
+            break;
+          }
+        }
       return spans;
     };
     const auto original = std::move(pieces);
@@ -4438,14 +4480,16 @@ struct Plan {
       const auto meet = [](const Box4& a, const Box4& b) {
         return std::max(a[0], b[0]) < std::min(a[1], b[1]) - 1 && std::max(a[2], b[2]) < std::min(a[3], b[3]) - 1;
       };
-      if (std::none_of(holes.begin(), holes.end(), [&](const Void& h) {
+      std::vector<Box4> byHand;  // lane framefix2: the boards of this one edited or deleted by hand
+      for (const Hand& h : hands)
+        if (h.width > 0 && h.role == p.role && h.stage == p.stage && (std::abs(h.a.Z() - p.from.Z()) <= 1 || openingBase(h.key) == p.key))
+          if (const Box4 box{h.a.X() - h.width / 2, h.a.X() + h.width / 2, std::min(h.a.Y(), h.b.Y()), std::max(h.a.Y(), h.b.Y())}; meet(whole, box)) byHand.push_back(box);
+      if (byHand.empty() && std::none_of(holes.begin(), holes.end(), [&](const Void& h) {
             return h.storey == 2 && std::any_of(h.cut.begin(), h.cut.end(), [](const auto& c) { return c.has_value(); }) && meet(whole, sidesOf(h));
           }))
         return false;
       std::vector<Box4> left{whole};
-      for (const auto& h : holes) {
-        if (h.storey != 2) continue;
-        const Box4 o = sidesOf(h);
+      const auto without = [&](const Box4& o, bool inside) {  // inside: the piece within it kept, as one of its own
         std::vector<Box4> next;
         for (const Box4& b : left) {
           if (!meet(b, o)) {
@@ -4455,9 +4499,14 @@ struct Plan {
           const double c0 = std::max(b[0], o[0]), c1 = std::min(b[1], o[1]);
           for (const Box4& part : {Box4{b[0], c0, b[2], b[3]}, Box4{c1, b[1], b[2], b[3]}, Box4{c0, c1, b[2], std::max(b[2], o[2])}, Box4{c0, c1, std::min(b[3], o[3]), b[3]}})
             if (part[1] - part[0] > 20 && part[3] - part[2] > 20) next.push_back(part);
+          if (inside) next.push_back({c0, c1, std::max(b[2], o[2]), std::min(b[3], o[3])});
         }
         left = std::move(next);
-      }
+      };
+      for (const auto& h : holes)
+        if (h.storey == 2) without(sidesOf(h), false);
+      for (const Box4& o : byHand) without(o, true);
+      if (left.size() == 1 && left.front() == whole) return false;
       int n = 0;
       for (const Box4& b : left) {
         Piece part = p;
@@ -4548,7 +4597,10 @@ struct Plan {
                            "基礎計画で作ります（基礎を作り直します）。");
         continue;
       }
-      const std::size_t number = n++;
+      // Lane framefix2: a stair's hole by the stair's id: by its number, an opening given before it made it another's.
+      const std::size_t count = n++;
+      const std::string number = hole.stair.empty() ? std::to_string(count) : hole.stair;
+      if (!hole.stair.empty()) stairOfHole[static_cast<int>(count)] = hole.stair;
       const auto& a = hole.area;
       const std::string ref = hole.storey == 1 ? "first_fl" : "second_fl";
       const std::string stage = hole.storey == 1 ? "1階床組" : "2階床組";
@@ -4602,10 +4654,21 @@ struct Plan {
           }
           gaps = std::move(remaining);
         }
+        // lane framefix2
+        for (const auto& [t, hand] : handEnds(hole.storey == 1 ? "floor_girder" : "floor_beam", stage, "", alongX ? gp_Pnt(low, start.Y(), z) : gp_Pnt(start.X(), low, z),
+                                              alongX ? gp_Pnt(high, start.Y(), z) : gp_Pnt(start.X(), high, z)))
+          for (std::size_t g = 0; g < gaps.size(); ++g) {
+            const double at = low + t * (high - low), last = gaps[g].second;
+            if (at <= gaps[g].first + 5 || at >= last - 5) continue;
+            gaps[g].second = at;
+            gaps.insert(gaps.begin() + static_cast<std::ptrdiff_t>(g) + 1, {at, last});
+            handsCutAt.insert(hand);
+            break;
+          }
         int part = 0;
         for (const auto& gap : gaps)
           member(hole.storey == 1 ? "floor_girder" : "floor_beam",
-                 "floor/opening/" + std::to_string(hole.storey) + "/" + std::to_string(number) + "/edge/" +
+                 "floor/opening/" + std::to_string(hole.storey) + "/" + number + "/edge/" +
                      std::to_string(edge) + "/" + std::to_string(part++),
                  alongX ? gp_Pnt(gap.first, start.Y(), z) : gp_Pnt(start.X(), gap.first, z),
                  alongX ? gp_Pnt(gap.second, start.Y(), z) : gp_Pnt(start.X(), gap.second, z), ref, ref,
@@ -4617,9 +4680,14 @@ struct Plan {
       for (int side = 0; side < 4; ++side) {
         if (!hole.cut[side]) continue;
         const double at = *hole.cut[side];
-        const std::string key = "floor/opening/" + std::to_string(hole.storey) + "/" + std::to_string(number) + "/stair_edge/" + names[side];
+        const std::string key = "floor/opening/" + std::to_string(hole.storey) + "/" + number + "/stair_edge/" + names[side];
         const gp_Pnt from = side < 2 ? gp_Pnt(at, y(a.y0), z) : gp_Pnt(side4[0], at, z), to = side < 2 ? gp_Pnt(at, y(a.y1), z) : gp_Pnt(side4[1], at, z);
-        member("floor_beam", key, from, to, ref, ref, stage);
+        std::vector<double> ends{0};  // lane framefix2
+        for (const auto& [t, hand] : handEnds("floor_beam", stage, key, from, to))
+          if (t > ends.back() + 1e-6) ends.push_back(t), handsCutAt.insert(hand);
+        ends.push_back(1);
+        for (std::size_t e = 0; e + 1 < ends.size(); ++e)
+          member("floor_beam", e == 0 ? key : key + "/" + std::to_string(e), from.Translated(gp_Vec(from, to) * ends[e]), from.Translated(gp_Vec(from, to) * ends[e + 1]), ref, ref, stage);
       }
       warnings.push_back(std::to_string(hole.storey) +
                          "階の床開口：通り芯間の概略範囲。受け梁の断面・接合・柱への荷重伝達と仕上げ後の有効"
@@ -10377,7 +10445,9 @@ std::optional<double> placeNow(const json& at, const construction::AxisMoves& m)
 json partPlace(const Piece& p, const GridSpec& grid) {
   const auto x = [&](double v) { return placeOnLines(v, grid.x); };
   const auto y = [&](double v) { return placeOnLines(v, grid.y); };
-  return json::array({p.role, p.stage, x(p.from.X()), y(p.from.Y()), std::llround(p.from.Z()), x(p.to.X()), y(p.to.Y()), std::llround(p.to.Z())});
+  json out = json::array({p.role, p.stage, x(p.from.X()), y(p.from.Y()), std::llround(p.from.Z()), x(p.to.X()), y(p.to.Y()), std::llround(p.to.Z())});
+  if (p.role == "floor_sheathing" && p.key.find("/opening/") != std::string::npos) out.push_back(std::llround(p.section.width));  // lane framefix2
+  return out;
 }
 thread_local bool tSectionsPlaced = false;  // generateFrame() called by itself with member_sections under the parts' keys now
 }  // namespace
@@ -10534,6 +10604,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     std::map<std::string, std::string> keptMoves;  // lane framefix1: the keys of the parts kept or deleted by hand, before -> now
     std::set<std::string> unplaced;                // of those, the ones with no place now (a line gone)
     bool keptByPlace = false;
+    json handPlaces = json::object();  // lane framefix2: where those at the floor openings were planned, by the keys they have now
     plan.gridKnown = [&] {
       const ObjectId was = previous.contains("grid") && previous["grid"].is_string() ? previous["grid"].get<std::string>() : ObjectId();
       if (!was.empty() && was == plan.gridId) {
@@ -10580,31 +10651,67 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (!without.empty())
         plan.warnings.push_back("要確認：通り芯が無くなったので、その通り芯で入れてあった " + without + "を外しました（ほかの通り芯には移していません）。");
       // Lane framefix1: the parts edited or deleted by hand, by the keys those places have now: a plan with nothing kept says them.
+      // Lane framefix2: with the lines as they were, those at the floor openings alone: their keys count the pieces an opening leaves
+      // ("/opening/<n>"), and a stair moved or an opening more makes those others.
       const json places = previous.value("part_places", json::object());
-      if (skipKeys.empty() || places.empty() || movesX.was.empty() || movesY.was.empty() || (movesX.sameLines() && movesY.sameLines())) return;
+      const bool same = movesX.sameLines() && movesY.sameLines();
+      const auto atOpening = [&](const std::string& key) {
+        const auto has = [](const std::string& k) { return k.find("/opening/") != std::string::npos; };
+        const auto of = plan.mergedBeams.find(key);
+        return has(key) || (of != plan.mergedBeams.end() && std::any_of(of->second.begin(), of->second.end(), has));
+      };
+      if (same ? std::none_of(skipKeys.begin(), skipKeys.end(), atOpening) : places.empty() || movesX.was.empty() || movesY.was.empty()) return;
+      const auto kept = [&](const std::string& key) { return keptKinds.count(key) > 0; };  // else deleted
+      // A fitting has no place of its own in the record: it goes with its member (its key begins with the member's).
+      std::map<std::string, std::string> ownerOf;
+      std::map<std::string, Plan::Hand> stoodAt;
+      std::vector<construction::PartPlace> stood, stands;
+      for (const auto& key : skipKeys) {
+        if (same && !atOpening(key)) continue;
+        std::string owner = key;
+        while (!places.contains(owner) && owner.find('/') != std::string::npos) owner.resize(owner.rfind('/'));
+        if (!places.contains(owner)) {
+          if (same) ownerOf[key] = key.substr(0, std::min(key.find("/fitting/"), key.find("/joint/")));  // a frame of before: by the key
+          continue;
+        }
+        ownerOf[key] = owner;
+        if (stoodAt.count(owner)) continue;
+        const json& at = places.at(owner);
+        const auto x0 = placeNow(at[2], movesX), y0 = placeNow(at[3], movesY), x1 = placeNow(at[5], movesX), y1 = placeNow(at[6], movesY);
+        if (!x0 || !y0 || !x1 || !y1) continue;
+        const Plan::Hand h{at[0].get<std::string>(), at[1].get<std::string>(), owner, gp_Pnt(*x0, *y0, at[4].get<double>()), gp_Pnt(*x1, *y1, at[7].get<double>()), at.size() > 8 ? at[8].get<double>() : 0.0};
+        stoodAt.emplace(owner, h);
+        if (h.width <= 0) stood.push_back({h.role, h.stage, h.key, h.a, h.b});
+      }
+      // "floor/opening/2/<n>/..." of a stair's hole as it is said now, by the stair: the one whose hole it stood at.
+      const std::string second = "floor/opening/2/";
+      const auto byStair = [&](const std::string& key, const Plan* made) -> std::string {
+        if (key.rfind(second, 0) != 0) return {};
+        const std::string rest = key.substr(second.size()), number = rest.substr(0, rest.find('/'));
+        if (number.empty() || number.find_first_not_of("0123456789") != std::string::npos) return key;
+        if (const auto at = stoodAt.find(key); at != stoodAt.end()) {
+          const double mx = (at->second.a.X() + at->second.b.X()) / 2, my = (at->second.a.Y() + at->second.b.Y()) / 2;
+          for (const auto& h : holesWere)
+            if (mx > plan.x(h.at("x")[0].get<int>()) - 1 && mx < plan.x(h.at("x")[1].get<int>()) + 1 && my > plan.y(h.at("y")[0].get<int>()) - 1 && my < plan.y(h.at("y")[1].get<int>()) + 1)
+              return second + h.at("stair").get<std::string>() + rest.substr(number.size());
+          return {};
+        }
+        if (!made || number.size() > 4) return {};
+        const auto of = made->stairOfHole.find(std::stoi(number));
+        return of == made->stairOfHole.end() ? std::string() : second + of->second + rest.substr(number.size());
+      };
+      for (const auto& [owner, h] : stoodAt)  // (one deleted at a stair's hole goes with the stair, wherever that is)
+        if (skipKeys.count(owner) && atOpening(owner) && (kept(owner) || byStair(owner, nullptr).empty())) plan.hands.push_back(h);
       Plan bare(*this, args, name, oldRoot != nullptr);
       bare.gridKnown = [&] { bare.inputs = plan.inputs; };
       bare.stairHolesBefore = plan.stairHolesBefore;
+      bare.hands = plan.hands;
       bare.mergeNone = true;
       bare.build();
-      std::vector<construction::PartPlace> stood, stands;
       std::set<std::string> keysNowHere;
       for (const auto& p : bare.pieces) {
         keysNowHere.insert(p.key);
         stands.push_back({p.role, p.stage, p.key, p.from, p.to});
-      }
-      // A fitting has no place of its own in the record: it goes with its member (its key begins with the member's).
-      std::map<std::string, std::string> ownerOf;
-      std::set<std::string> looked;
-      for (const auto& key : skipKeys) {
-        std::string owner = key;
-        while (!places.contains(owner) && owner.find('/') != std::string::npos) owner.resize(owner.rfind('/'));
-        if (!places.contains(owner)) continue;
-        ownerOf[key] = owner;
-        if (!looked.insert(owner).second) continue;
-        const json& at = places.at(owner);
-        const auto x0 = placeNow(at[2], movesX), y0 = placeNow(at[3], movesY), x1 = placeNow(at[5], movesX), y1 = placeNow(at[6], movesY);
-        if (x0 && y0 && x1 && y1) stood.push_back({at[0], at[1], owner, gp_Pnt(*x0, *y0, at[4].get<double>()), gp_Pnt(*x1, *y1, at[7].get<double>())});
       }
       const auto found = construction::sameParts(stood, stands, construction::AxisMoves(), construction::AxisMoves());
       std::map<std::string, std::vector<std::string>> standsFor;  // the key before -> the keys now, its own first
@@ -10613,32 +10720,85 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       for (std::size_t j = 0; j < stands.size(); ++j) {  // one cut in two by a new line: both
         if (found[j] >= 0) continue;
         for (const auto& w : stood) {
-          const auto on = [&](const gp_Pnt& p) { return std::abs(w.a.Distance(p) + p.Distance(w.b) - w.a.Distance(w.b)) < 0.5; };
-          if (w.role != stands[j].role || w.stage != stands[j].stage || w.a.Distance(w.b) < 50 || stands[j].a.Distance(stands[j].b) < 50 || !on(stands[j].a) || !on(stands[j].b)) continue;
+          const auto flat = [&](const gp_Pnt& p) { return same ? gp_Pnt(p.X(), p.Y(), 0) : p; };  // (the floor's height may be another now)
+          const gp_Pnt a = flat(w.a), b = flat(w.b), c = flat(stands[j].a), d = flat(stands[j].b);
+          const auto on = [&](const gp_Pnt& p) { return std::abs(a.Distance(p) + p.Distance(b) - a.Distance(b)) < 0.5; };
+          if (w.role != stands[j].role || w.stage != stands[j].stage || a.Distance(b) < 50 || c.Distance(d) < 50 || !on(c) || !on(d)) continue;
           standsFor[w.key].push_back(stands[j].key);
           break;
         }
       }
+      // Lane framefix2: the floor boards at an opening: what lies in the one there was.
+      for (const auto& [owner, h] : stoodAt) {
+        if (h.width <= 0) continue;
+        for (const auto& p : bare.pieces) {
+          if (p.role != h.role || p.stage != h.stage || !p.hardware.empty()) continue;
+          const double half = p.section.width / 2, x = h.a.X(), y0 = std::min(h.a.Y(), h.b.Y()), y1 = std::max(h.a.Y(), h.b.Y());
+          if (p.from.X() - half > x - h.width / 2 - 5 && p.from.X() + half < x + h.width / 2 + 5 && std::min(p.from.Y(), p.to.Y()) > y0 - 5 && std::max(p.from.Y(), p.to.Y()) < y1 + 5)
+            standsFor[owner].push_back(p.key);
+        }
+      }
+      std::set<std::string> asSaid;  // found by the key alone
+      if (same || !stoodAt.empty())
+        for (const auto& [key, owner] : ownerOf) {
+          if (standsFor.count(owner) || !atOpening(owner)) continue;
+          const auto at = stoodAt.find(owner);
+          std::string to = byStair(owner, &bare);
+          if (to.empty() && at == stoodAt.end() && same) to = owner;
+          const auto j = std::find_if(stands.begin(), stands.end(), [&](const construction::PartPlace& p) { return p.key == to; });
+          if (to.empty() || j == stands.end()) continue;
+          if (at != stoodAt.end() && kept(owner)) {  // a beam beside the one kept is another; one in it is not
+            const gp_Pnt a0(at->second.a.X(), at->second.a.Y(), 0), b0(at->second.b.X(), at->second.b.Y(), 0), a1(j->a.X(), j->a.Y(), 0), b1(j->b.X(), j->b.Y(), 0);
+            if (std::max(a0.Distance(a1), b0.Distance(b1)) > 100) continue;
+          }
+          standsFor[owner].push_back(to);
+          asSaid.insert(owner);
+        }
       std::set<std::string> skipNow;
       std::map<std::string, std::string> kindsNow;
       std::map<std::string, std::set<std::string>> mergedNow;
+      std::map<std::string, std::string> parked;
       const auto alone = [&](const std::string& key) {  // no place now: not to stand in the way of the part that has its key
-        if (!keysNowHere.count(key)) return key;
-        std::string own = key + "/kept";
-        while (keysNowHere.count(own) || skipKeys.count(own) || skipNow.count(own)) own += "+";
-        return own;
+        if (const auto it = parked.find(key); it != parked.end()) return it->second;
+        std::string own = key;
+        if (keysNowHere.count(key) || (atOpening(key) && key.find("/kept") == std::string::npos)) {
+          own += "/kept";
+          while (keysNowHere.count(own) || skipKeys.count(own) || skipNow.count(own)) own += "+";
+        }
+        return parked[key] = own;
+      };
+      const auto record = [&](const std::string& owner, const std::string& to) {
+        const auto at = stoodAt.find(owner);
+        if (at == stoodAt.end() || !atOpening(owner) || asSaid.count(owner)) return;
+        Piece p;
+        p.role = at->second.role, p.stage = at->second.stage, p.key = at->second.key, p.from = at->second.a, p.to = at->second.b;
+        json place = partPlace(p, plan.grid);
+        if (place.size() > 8) place.erase(8);
+        if (at->second.width > 0) place.push_back(std::llround(at->second.width));
+        handPlaces[to] = place;
       };
       std::set<std::string> within;  // in a beam made of several, whose place is all of it
       for (const auto& [key, others] : plan.mergedBeams)
         for (const auto& other : others)
           if (!places.contains(other)) within.insert(other);
+      const auto asWas = [&](const std::string& key) { return same && !atOpening(key); };
       for (const auto& key : skipKeys) {
+        if (asWas(key)) {
+          skipNow.insert(key);
+          if (const auto kind = keptKinds.find(key); kind != keptKinds.end()) kindsNow[key] = kind->second;
+          continue;
+        }
         if (within.count(key)) continue;
         const auto owner = ownerOf.find(key);
         if (owner != ownerOf.end() && owner->second != key) {
           const auto of = standsFor.find(owner->second);
-          const std::string to = of == standsFor.end() ? alone(key) : of->second.front() + key.substr(owner->second.size());
-          if (of == standsFor.end()) unplaced.insert(key);
+          const std::string suffix = key.substr(owner->second.size()), to = (of == standsFor.end() ? alone(owner->second) : of->second.front()) + suffix;
+          if (of == standsFor.end()) {
+            if (!same || kept(key)) unplaced.insert(key);
+            record(owner->second, alone(owner->second));
+          } else if (!kept(key) && skipKeys.count(owner->second)) {
+            for (const auto& each : of->second) skipNow.insert(each + suffix);
+          }
           if (to != key) keptMoves[key] = to;
           skipNow.insert(to);
           if (const auto kind = keptKinds.find(key); kind != keptKinds.end()) kindsNow[to] = kind->second;
@@ -10646,7 +10806,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         }
         const auto it = standsFor.find(key);
         const std::string first = it == standsFor.end() ? alone(key) : it->second.front();
-        if (it == standsFor.end()) unplaced.insert(key);
+        if (it == standsFor.end() && (!same || kept(key))) unplaced.insert(key);
+        record(key, first);
         if (first != key) keptMoves[key] = first;
         skipNow.insert(first);
         if (it != standsFor.end()) {
@@ -10658,7 +10819,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       const auto moved = [&](const std::string& key) { const auto it = keptMoves.find(key); return it == keptMoves.end() ? key : it->second; };
       for (const auto& [key, others] : plan.mergedBeams)
         for (const auto& other : others) {
-          if (within.count(other)) continue;
+          if (within.count(other) && !asWas(key)) continue;
           mergedNow[moved(key)].insert(moved(other));
           if (const auto rest = mergedNow.find(moved(other)); rest != mergedNow.end() && moved(other) != moved(key)) {
             mergedNow[moved(key)].insert(rest->second.begin(), rest->second.end());
@@ -10702,6 +10863,11 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Lane posts (D-5): every second-storey column with no column under it told and marked 上階柱 on its 受け梁.
     plan.upperColumnsOnBeams();
     plan.askedColumnsWithoutSill();  // lane houses5
+    if (!plan.handsCutAt.empty()) {  // lane framefix2
+      std::string names;
+      for (const auto& key : plan.handsCutAt) names += (names.empty() ? "" : "、") + key;
+      plan.warnings.push_back("要確認：床の開口が変わって、手で直した・消した部材（" + names + "）の続きにも部材が要るので、その端で分けて作りました。継ぎ目の下の受け方を決めます。");
+    }
     if (!keep.empty() && !plan.openings.empty())
       plan.warnings.push_back("保持した手編集部材と開口の関係は未評価です。生成計画の競合警告とは別に確認します。");
     Object root;
@@ -11089,7 +11255,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       for (std::size_t i = 0; i < was.size(); ++i)
         if (!kept[i]) {
           gone.insert(partsWere[i]);
-          if (keysHere.count(was[i].key)) keyMoves[was[i].key] = "";
+          // Lane framefix2: a piece left by an opening: its number may be another piece's the next time.
+          if (keysHere.count(was[i].key) || was[i].key.find("/opening/") != std::string::npos) keyMoves[was[i].key] = "";
         }
       // A section chosen for one part (inputs.member_sections, by its key) goes with the part: planned again under the keys now.
       const json chosen = previous.value("inputs", json::object()).value("member_sections", json::object());
@@ -11186,7 +11353,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (keptByPlace && !unplaced.empty()) {
         std::string names;
         for (const auto& key : unplaced) names += (names.empty() ? "" : "、") + key;
-        plan.warnings.push_back("要確認：通り芯が増えたか減ったかして、手で直した・消した部材のうち " + std::to_string(unplaced.size()) + " 個（" + names +
+        plan.warnings.push_back(std::string(movesX.sameLines() && movesY.sameLines() ? "要確認：階段か床の開口が変わって" : "要確認：通り芯が増えたか減ったかして") + "、手で直した・消した部材のうち " + std::to_string(unplaced.size()) + " 個（" + names +
                                 "）は、元の場所が今の計画にありません。直した部材はそのまま残し、周りの部材は計画どおりに作りました。重なりを確かめます。");
       }
       if (!keptByPlace && !skipKeys.empty() && !(movesX.sameLines() && movesY.sameLines()) && !movesX.was.empty())
@@ -11229,6 +11396,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (movesX.sameLines() && movesY.sameLines())
         for (const auto& key : skipKeys)
           if (!places.contains(key) && before.contains(key)) places[key] = before.at(key);
+      for (const auto& [key, place] : handPlaces.items()) places[key] = place;  // lane framefix2: all of it, however little is planned there now
       manifest["part_places"] = places;
     }
     if (!plan.stairHoles.empty()) manifest["stair_holes"] = plan.stairHolesNote();  // lane framefix1

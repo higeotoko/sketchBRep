@@ -6,6 +6,8 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <set>
@@ -458,4 +460,275 @@ TEST_F(FrameFix1Lines, WhatWasDoneByHandStaysToo) {
         was = now;
       }
     }
+}
+
+// Lane framefix2 (docs/lanes/codereview11.md 1 and 2; docs/lanes/framefix2.md): what was done by hand to a part at a floor opening,
+// when another opening is given or the stair is moved. The same house without the hand's change, taken along the same way, says what
+// is to be there: every point of it once, but where the part was deleted, and nothing else but the part kept.
+struct FrameFix2 : FrameFix1 {
+  Modeler plainModel;
+  api::CommandApi plainApi{plainModel};
+  std::string stair;
+  json both(const std::string& command, const json& args) {
+    const json r = json::parse(plainApi.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << "plain " << command << ": " << r.dump().substr(0, 800);
+    return ok(command, args);
+  }
+  void open(const std::string& name) {
+    m.newDocument(), plainModel.newDocument();
+    both("open", {{"path", std::string(SBR_SOURCE_DIR) + "/examples/example_" + name + ".sbr"}});
+    stair.clear();
+    for (const auto& o : m.document().objects()) {
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frameId = o.id;
+      if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "stair") stair = o.id;
+    }
+    ASSERT_FALSE(stair.empty());
+  }
+  json again(const json& inputs = json::object()) {
+    const auto args = [&](Modeler& of) {
+      return json{{"replace", frameId}, {"inputs", inputs}, {"preview", false}, {"on_modified", "preserve"}, {"expected_revision", of.history().revision()}};
+    };
+    const json r = json::parse(plainApi.execute(json{{"command", "generate_frame"}, {"args", args(plainModel)}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << r.dump().substr(0, 800);
+    return ok("generate_frame", args(m));
+  }
+  void moveStair(double dy) { both("move", {{"ids", {stair}}, {"vector", {0, dy, 0}}}); }
+  struct Timber : Part { std::string kind, section; };
+  static std::vector<Timber> floorOf(const Modeler& of) {
+    std::vector<Timber> out;
+    for (const auto& o : of.document().objects()) {
+      const auto said = [&](const char* k) { const auto it = o.attributes.find(k); return it == o.attributes.end() ? std::string() : it->second; };
+      const std::string kind = said("kind");
+      if (kind != "floor_beam" && kind != "rim_beam" && kind != "joist" && kind != "floor_sheathing") continue;
+      Timber t;
+      t.id = o.id, t.key = said("frame_key"), t.kind = kind == "rim_beam" ? "floor_beam" : kind, t.section = said("section_override");
+      Bnd_Box box = of.document().worldBounds(o);
+      box.SetGap(0);
+      box.Get(t.b[0], t.b[1], t.b[2], t.b[3], t.b[4], t.b[5]);
+      out.push_back(t);
+    }
+    return out;
+  }
+  // How many of `all` like `t` are at the point (a beam's: on its line).
+  static int at(const std::vector<Timber>& all, const Timber& t, double x, double y) {
+    return static_cast<int>(std::count_if(all.begin(), all.end(), [&](const Timber& o) {
+      if (o.kind != t.kind || std::abs(o.b[5] - t.b[5]) > 60) return false;
+      if (t.kind != "floor_sheathing" && (o.along() != t.along() || std::abs(t.along() ? o.b[1] + o.b[4] - 2 * y : o.b[0] + o.b[3] - 2 * x) > 60)) return false;
+      return x > o.b[0] && x < o.b[3] && y > o.b[1] && y < o.b[4];
+    }));
+  }
+  static void points(const Timber& t, const std::function<void(double, double)>& each) {
+    const bool board = t.kind == "floor_sheathing";
+    const auto steps = [](double a, double b, bool many) {
+      std::vector<double> out;
+      if (!many) return std::vector<double>{(a + b) / 2};
+      for (double v = a + 13; v < b - 6; v += 97) out.push_back(v);
+      return out;
+    };
+    for (const double x : steps(t.b[0], t.b[3], board || t.along()))
+      for (const double y : steps(t.b[1], t.b[4], board || !t.along())) each(x, y);
+  }
+  // `hand`: the part as it was planned.
+  void asPlanned(const Timber& hand, bool dropped) {
+    const auto now = floorOf(m), plain = floorOf(plainModel);
+    std::set<std::string> keys, bad;
+    for (const Timber& t : now)
+      if (!keys.insert(t.key).second) bad.insert("two of " + t.key);
+    const std::vector<Timber> there{hand};
+    for (const Timber& t : plain)
+      points(t, [&](double x, double y) {
+        const int n = at(now, t, x, y), want = dropped && at(there, t, x, y) ? 0 : 1;
+        // (the 受け梁 under the joint of a beam longer than its stock: none where the hand's part makes that beam two short ones)
+        if (n == 0 && t.key.rfind("support/", 0) == 0) return;
+        if (n != want) bad.insert(t.key + " " + std::to_string(n) + " for " + std::to_string(want));
+      });
+    for (const Timber& t : now)
+      points(t, [&](double x, double y) {
+        if (at(plain, t, x, y) == 0 && (dropped || at(there, t, x, y) == 0)) bad.insert(t.key + " is not in the plan");
+      });
+    std::string all;
+    for (const auto& b : bad) all += b + "\n";
+    EXPECT_EQ(all, "");
+    const auto kept = std::find_if(now.begin(), now.end(), [&](const Timber& t) { return t.id == hand.id; });
+    EXPECT_EQ(kept != now.end(), !dropped);
+    if (kept != now.end()) EXPECT_NEAR(kept->b[5], hand.b[5] - 5, 0.01);
+  }
+  // The part, edited (5 mm down) or deleted with its fittings.
+  Timber byHand(const std::function<bool(const Timber&)>& which, bool drop) {
+    const auto all = floorOf(m);
+    const auto it = std::find_if(all.begin(), all.end(), which);
+    if (it == all.end()) {
+      ADD_FAILURE() << "no such part";
+      return {};
+    }
+    if (!drop) {
+      ok("move", {{"ids", {it->id}}, {"vector", {0, 0, -5}}});
+      return *it;
+    }
+    json ids = {it->id};
+    for (const auto& o : m.document().objects())
+      if (const auto k = o.attributes.find("frame_key"); k != o.attributes.end() && k->second.rfind(it->key + "/fitting/", 0) == 0) ids.push_back(o.id), fittings.push_back(centre(o));
+    ok("delete", {{"ids", ids}});
+    return *it;
+  }
+  std::vector<gp_Pnt> fittings;  // where those deleted were
+  gp_Pnt centre(const Object& o) const {
+    const auto b = m.document().worldBounds(o);
+    return gp_Pnt((b.CornerMin().XYZ() + b.CornerMax().XYZ()) / 2);
+  }
+  int fittingsOf(const std::string& id) const {  // the fittings now by the deleted part's key, at its old ends
+    int n = 0;
+    for (const auto& o : m.document().objects())
+      if (const auto k = o.attributes.find("frame_key"); k != o.attributes.end() && k->second.rfind(id + "/fitting/", 0) == 0)
+        for (const auto& p : fittings) n += centre(o).Distance(p) < 1;
+    return n;
+  }
+};
+// 1: example F, the 受け梁 at the stair's end, then an opening of a person's: it was made twice (the key counted the openings).
+TEST_F(FrameFix2, TheBeamAtTheStairWithAnOpeningMore) {
+  for (const bool drop : {false, true}) {
+    SCOPED_TRACE(drop ? "deleted" : "edited");
+    open("f");
+    again({{"floor_openings", json::array()}});
+    const Timber beam = byHand([](const Timber& t) { return t.key.find("/stair_edge/") != std::string::npos; }, drop);
+    asPlanned(beam, drop);
+    const json more = {{"floor_openings", {{{"storey", 2}, {"x", {0, 2}}, {"y", {0, 1}}}}}};
+    for (const json& inputs : {more, json::object(), json{{"floor_openings", json::array()}}}) {
+      SCOPED_TRACE(inputs.dump());
+      const json made = again(inputs);
+      asPlanned(beam, drop);
+      EXPECT_EQ(warning(made, "元の場所が今の計画にありません"), "");
+    }
+  }
+}
+// As a frame of the version before has it: the key by the opening's number, with and without the parts' places in the record.
+TEST_F(FrameFix2, AFrameOfBeforeWithTheNumberInItsKey) {
+  for (const bool places : {true, false})
+    for (const bool drop : {false, true}) {
+      SCOPED_TRACE(std::string(places ? "places " : "keys ") + (drop ? "deleted" : "edited"));
+      open("f");
+      again({{"floor_openings", json::array()}});
+      const Timber beam = byHand([](const Timber& t) { return t.key.find("/stair_edge/") != std::string::npos; }, drop);
+      const auto path = std::filesystem::temp_directory_path() / "sbr_framefix2_before.sbr";
+      ok("save", {{"path", path.string()}});
+      json file;
+      std::ifstream(path) >> file;
+      const auto old = [&](std::string text) {
+        const std::string now = "floor/opening/2/" + stair + "/";
+        for (std::size_t at = text.find(now); at != std::string::npos; at = text.find(now, at)) text.replace(at, now.size(), "floor/opening/2/0/");
+        return text;
+      };
+      file = json::parse(old(file.dump()));
+      if (!places) {
+        const std::function<void(json&)> take = [&](json& j) {
+          if (j.is_string() && j.get<std::string>().find("\"part_places\"") != std::string::npos) {
+            json record = json::parse(j.get<std::string>());
+            record.erase("part_places");
+            j = record.dump();
+          } else if (j.is_structured()) {
+            if (j.is_object()) j.erase("part_places");
+            for (auto& each : j) take(each);
+          }
+        };
+        take(file);
+      }
+      std::ofstream(path) << file.dump();
+      ok("open", {{"path", path.string()}});
+      std::filesystem::remove(path);
+      if (!places) again();  // as it is: then it has them
+      again({{"floor_openings", {{{"storey", 2}, {"x", {0, 2}}, {"y", {0, 1}}}}}});
+      asPlanned(beam, drop);
+    }
+}
+// 2: example G, a beam the stair's hole cut, then the stair moved: the change went to the piece that had its number.
+TEST_F(FrameFix2, APieceLeftByAnOpeningWithTheStairMoved) {
+  for (const bool drop : {false, true}) {
+    SCOPED_TRACE(drop ? "deleted" : "edited");
+    fittings.clear();
+    open("g");
+    again();
+    moveStair(-M);
+    again();
+    const Timber piece = byHand([](const Timber& t) { return t.key == "floor/2/beam/9/opening/1"; }, drop);
+    if (drop) EXPECT_EQ(fittings.size(), 2u);
+    for (const double dy : {-4 * M, 0.0, 4 * M, M, -M}) {
+      SCOPED_TRACE(dy);
+      if (dy != 0) moveStair(dy);
+      again();
+      asPlanned(piece, drop);
+      for (const auto& t : floorOf(plainModel))
+        if (drop && t.key == piece.key) EXPECT_EQ(fittingsOf(piece.key), 0);
+    }
+  }
+}
+// Every piece the hole leaves, one after another: beams, joists and boards.
+TEST_F(FrameFix2, EveryPieceAtTheHole) {
+  struct Go { const char* name; double first[2], then[2]; };
+  std::set<std::string> kinds;
+  for (const Go& go : {Go{"g", {0, -M}, {0, -4 * M}}, Go{"f", {-300, 0}, {-400, 0}}, Go{"f", {0, 0}, {500, 0}}}) {
+    SCOPED_TRACE(std::string(go.name) + " " + std::to_string(go.then[0]));
+    open(go.name);
+    again();
+    if (go.first[0] != 0 || go.first[1] != 0) both("move", {{"ids", {stair}}, {"vector", {go.first[0], go.first[1], 0}}});
+    again();
+    std::vector<std::string> keys;
+    for (const auto& t : floorOf(m))
+      if (t.key.find("/opening/") != std::string::npos && t.b[5] > 2500 && t.key.rfind("floor/opening/", 0) != 0) keys.push_back(t.key), kinds.insert(t.kind);
+    std::sort(keys.begin(), keys.end());
+    EXPECT_FALSE(keys.empty());
+    for (const auto& key : keys)
+      for (const bool drop : {false, true}) {
+        SCOPED_TRACE(key + (drop ? " deleted" : " edited"));
+        const Timber piece = byHand([&](const Timber& t) { return t.key == key; }, drop);
+        both("move", {{"ids", {stair}}, {"vector", {go.then[0], go.then[1], 0}}});
+        again();
+        asPlanned(piece, drop);
+        for (int n = 0; n < 3; ++n) ASSERT_TRUE(m.undo());
+        for (int n = 0; n < 2; ++n) ASSERT_TRUE(plainModel.undo());
+      }
+  }
+  EXPECT_TRUE(kinds.count("floor_beam") && kinds.count("floor_sheathing"));
+}
+// The 受け梁 and the stair moved: the one kept stays where it is, told, and the stair has its own; the one deleted stays away.
+TEST_F(FrameFix2, TheBeamAtAStairThatWentOn) {
+  for (const bool drop : {false, true}) {
+    SCOPED_TRACE(drop ? "deleted" : "edited");
+    open("g");
+    again();
+    const Timber beam = byHand([](const Timber& t) { return t.key.find("/stair_edge/") != std::string::npos; }, drop);
+    moveStair(-M);
+    const json made = again();
+    int edges = 0;
+    for (const auto& t : floorOf(m)) edges += t.key.find("/stair_edge/") != std::string::npos;
+    EXPECT_EQ(edges, drop ? 0 : 2);
+    EXPECT_EQ(warning(made, "元の場所が今の計画にありません").empty(), drop);
+    moveStair(M);
+    again();
+    asPlanned(beam, drop);
+  }
+}
+// A section chosen for a piece goes with the piece, never to another that has its number.
+TEST_F(FrameFix2, ASectionChosenForAPiece) {
+  open("g");
+  again();
+  moveStair(-M);
+  again();
+  const std::string key = "floor/2/beam/9/opening/1", section = "TIMBER-120x330";
+  again({{"member_sections", {{key, section}}}});
+  const auto with = [&] {
+    std::vector<Timber> out;
+    for (const auto& t : floorOf(m))
+      if (t.section == section) out.push_back(t);
+    return out;
+  };
+  ASSERT_EQ(with().size(), 1u);
+  const Timber chosen = with().front();
+  for (const double dy : {-4 * M, 4 * M}) {
+    moveStair(dy);
+    again();
+    for (const auto& t : with()) {  // the same part, or none
+      EXPECT_EQ(t.id, chosen.id) << t.key;
+      EXPECT_NEAR(t.b[4], chosen.b[4], 1) << t.key;
+    }
+  }
 }
