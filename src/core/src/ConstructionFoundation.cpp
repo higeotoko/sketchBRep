@@ -6,6 +6,7 @@
 #include "sbr/KernelError.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/FoundationDeep.h"  // docs/lanes/refbuild6.md
+#include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch2.md
@@ -312,10 +313,10 @@ struct Sources {
     }
     if (mat) allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "slab_thickness", "edge_width", "edge_depth", "inner_width", "inner_depth",
                               "packing_mm", "top_z", "passages", "passages_auto", "earth_floors", "rebar", "piles",
-                              "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings", "deep_zones"});  // lane porch2, refbuild6
+                              "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings", "deep_zones", "deep_work"});  // lane porch2, refbuild6
     else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z",
                           "damp_proof_thickness", "damp_proof_top_z", "earth_floors", "passages", "passages_auto", "rebar", "piles",
-                          "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings", "deep_zones"});  // lane porch2, refbuild6
+                          "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings", "deep_zones", "deep_work"});  // lane porch2, refbuild6
     readPiles();
     need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定します（frame は generate_frame の答えの frame、架構の id です）");
     std::set<ObjectId> ids;
@@ -498,6 +499,10 @@ struct Sources {
     readEarthFloors();
     readOutdoor(d);  // lane porch2
     readDeepZones();  // lane refbuild6
+    if (inputs.contains("deep_work")) {  // lane digdetail1: kept as given, also while nothing is dug down
+      const json work = doc::normalizeDeepWork(inputs["deep_work"], mat);
+      if (work.is_null()) inputs.erase("deep_work"); else inputs["deep_work"] = work;
+    }
     // The type is part of the stored inputs so a later merge-patch cannot change it unnoticed.
     if (mat) inputs["type"]="mat";
     signature = codec::sha256Hex(rows.dump());
@@ -1352,10 +1357,14 @@ double volumeOf(const Document& d, const ObjectId& root, const Recipe& recipe) {
   const auto made=partOrNothing(d,root,"foundation_step","",recipe);
   return made ? geom::volume(made->shape) : 0.0;
 }
-struct DeepMade { json rows=json::array(), warnings=json::array(); };
+struct DeepMade { json rows=json::array(), warnings=json::array(), from=json::object(); };
 DeepMade digDown(const Document& d, const Sources& plan, const ObjectId& root, std::vector<Object>& parts) {
   DeepMade out;
   const auto loop=outline(d,plan);
+  // Lane digdetail1: what the bars and the earth are counted from (FoundationDeepWork.cpp).
+  out.from={{"outline",json::array()},{"lines",json::array()}};
+  for (const auto& p : loop) out.from["outline"].push_back({p.X(),p.Y()});
+  for (const auto& l : plan.lines) out.from["lines"].push_back({l.a.X(),l.a.Y(),l.b.X(),l.b.Y()});
   const auto [outerRuns, innerRuns]=outerAndInner(plan,loop);
   const double base=stemBase(plan), thick=plan.mat?plan.slabThickness:plan.footHeight, under=base-thick;
   struct Zone { const Sources::DeepZone* z; std::vector<DeepSide> sides; std::vector<gp_Pnt> outside, inside, wide; double low=0; std::size_t no=0; bool inner=false; };
@@ -1715,6 +1724,7 @@ json report(const Document& d, const Object& root) {
       if (u=="配筋・かぶり・定着") u="配筋の構造計算・継手と定着の位置（配筋は告示1347号の数値と比べるだけ）";
   if (manifest.contains("deep_zones")) {  // lane refbuild6
     result["deep_zones"]=manifest["deep_zones"];
+    result["deep_work"]=doc::deepWorkJson(d,root.id);  // lane digdetail1
     result["unassessed"].push_back("掘り下げた所の段差の壁が受ける土の圧力・配筋・定着・打ち継ぎ・止水");
   }
   if (modified(root,d,manifest)) { result["status"]="modified"; result["reasons"].push_back("基礎の形状・配置・構成が手編集されています"); }
@@ -1970,7 +1980,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(!plan.outdoorRows.empty()) { manifest["outdoor"]=plan.outdoorRows; manifest["outdoor_signature"]=plan.outdoorSignature; }
     // Lane refbuild6fix: made again as it is, the passages would not join the underfloor either (UnderfloorReach.cpp).
     if(plan.passageNotes.is_object() && !plan.passageNotes.value("joined",true)) manifest["underfloor_apart"]=true;
-    if(!deep.rows.empty()) manifest["deep_zones"]=deep.rows;  // lane refbuild6: as made, for the drawings and the quantities
+    if(!deep.rows.empty()) manifest["deep_zones"]=deep.rows, manifest["deep_from"]=deep.from;  // lane refbuild6: as made, for the drawings and the quantities
     if(!plan.entranceRuns.empty()) {  // lane floorfound (D-12): for the drawings
       json rows=json::array();
       for(const auto& line:plan.lines) if(plan.entranceRuns.count(line.id))

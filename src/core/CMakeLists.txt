@@ -102,6 +102,7 @@ add_library(sbr_core STATIC
   src/EarthFloor.cpp  # docs/lanes/doma.md
   src/LoweredFloor.cpp  # docs/lanes/refbuild3.md
   src/FoundationDeep.cpp  # docs/lanes/refbuild6.md
+  src/FoundationDeepWork.cpp  # docs/lanes/digdetail1.md
   src/OpeningTop.cpp  # docs/lanes/slopewin1.md
   src/Porch.cpp  # docs/lanes/porch.md
   src/FoundationOutdoor.cpp  # docs/lanes/porch2.md

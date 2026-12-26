@@ -564,6 +564,7 @@ const json& workOrder() {
          "人通口（passages）は書かなければ、要る所にアプリが補強の筋つきで足す。手で置く時は reinforcement も書く（アプリが足す時の既定は {bar: \"D13\", extend: 550, diagonal: \"D10\", anchorage: 400}：慣行の目安で、設計者が決める値）。",
          "玄関の土間 make_earth_floor は、架構と基礎の後（架構・基礎・床をまとめて直す）。架構を replace で作り直した時はもう 1 回。",
          "床が下がる室（木の床のまま）は lower_floor {room, drop}。室の一部なら先に divide_room で分ける。架構を replace で作り直しても残る。",
+         "基礎の底も掘り下げた時（lower_floor の dig）の段差の壁の配筋と余掘りは、人の値だけを generate_foundation {replace, inputs: {deep_work: {work_space_mm, bank, wall: {vertical, horizontal, layers}, haunch, anchorage, source}}} に入れる。無い値は聞くか「未入力」のままにし、推測で入れない。拾いと土の量は check_foundation か lowered_floors の deep_work、図は構造詳細図（基礎の段差の断面）。土圧・強さ・止水は未評価。",
          "外壁の下の土台は fit_walls_to_sill {} で隠れる（架構の後）。"]},
 {"title": "荷重・風・壁量・耐力壁", "commands": ["set_load_inputs", "load_inputs", "structure_assist", "set_wall_calculation", "add_bearing_walls", "check_wall_quantity", "column_table", "check_structure"],
  "how": ["structure_assist {brief: true} の suggested_wall_floors が、見付面積 wind_x_m2・wind_y_m2 と平面の範囲 plan。それを set_wall_calculation の floors へ移す。",

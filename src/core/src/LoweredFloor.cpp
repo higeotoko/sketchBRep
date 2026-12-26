@@ -14,6 +14,7 @@
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/FoundationDeep.h"
+#include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/FoundationRebar.h"
@@ -709,6 +710,10 @@ std::string loweredFloorsJson(const Document& document) {
                                               (upper ? "上の階の床の高さを変える形" : "床を上げる形") +
                                               "はまだ作れないので、床と床組は階の高さのままです（未評価）。"}});
   }
+  // Lane digdetail1: the bars and the earth of the places dug down, per foundation.
+  std::set<ObjectId> plans;
+  for (const DeepFoundation& deep : deepFoundations(document))
+    if (plans.insert(deep.plan).second) out["deep_work"].push_back(deepWorkJson(document, deep.plan));
   const std::size_t n = out["lowered_floors"].size();
   out["text"] = n ? "床を下げた室 " + std::to_string(n) + "。" : std::string("床を下げた室はありません。");
   return out.dump();

@@ -4942,7 +4942,7 @@ const std::vector<CommandDef>& commands() {
        "docs/lanes/refbuild3.md: the rooms whose timber floor was let down (lower_floor) as they are now: 'lowered_floors' [{room, name, "
        "drop, dig (mm the foundation's bottom is lower there, 0 = not), top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text]}] and "
        "'not_shaped' [{room, name, text}]: rooms with a 床の高さ no shape can be made for yet (an upper storey, a raised floor), whose "
-       "floor is still drawn at the FL; text. The problems and what is 未評価 are also told by check_drawing_set (model, kind "
+       "floor is still drawn at the FL; with a foundation dug down also deep_work [{foundation, bars, earth}] (inputs of generate_foundation deep_work); text. The problems and what is 未評価 are also told by check_drawing_set (model, kind "
        "lowered_floor). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::loweredFloorsJson(m.document())); }},
@@ -9234,6 +9234,12 @@ const std::vector<CommandDef>& commands() {
        "earth_floors [{outline:[[x,y],...], top_z, thickness (default 150), fill (default true), room}] (docs/lanes/doma.md, strip and mat: an earth floor's 土間コンクリート between the stems, its top at top_z, and the fill under it; kinds foundation_earth_floor / foundation_earth_fill; make_earth_floor fills it from a room), "
        "deep_zones [{outline:[[x,y],...], depth (10 to 1500), slope (default = depth, 0 = upright; a size for drawing), room}] (docs/lanes/refbuild6.md, strip and mat: "
        "the bottom dug down under a floor let down, the outline on the stems' centre lines; lower_floor's dig fills it from a room; null takes them away; result deep_zones with excavation_m3), "
+       "deep_work (docs/lanes/digdetail1.md, strip and mat; null takes it away; kept when the foundation is made again): the person's values for the places dug down, "
+       "never guessed: {work_space_mm (余掘りの幅), bank (法の勾配: horizontal per 1 of height, 0 upright), wall:{vertical:{bar,pitch} or \"stem\" (as rebar.vertical), "
+       "horizontal:{bar, pitch | count}, layers 1|2}, haunch:{bar,pitch} (斜めの打ち増し, mat only), anchorage (×径; else rebar.anchorage), source}. The lowered slab and "
+       "footings go by rebar (slab / footing / footing_edge / bottom, with cover_base). check_foundation and lowered_floors give deep_work {bars [{part, bar, count, each_mm, "
+       "total_m, how}], earth {shape_m3, excavation_m3, backfill_m3, surplus_m3, status, notes}}: what is not given is 未入力 with no count; the same rows are "
+       "beside the 構造詳細図（基礎の段差の断面）; the wall's earth pressure and strength stay 未評価, "
        "lane floorfound: passages_auto (default true: 人通口 added on interior stems so every underfloor compartment is reached, marked auto; result underfloor_passages); "
        "a sill cut at a 玄関 door lowers the stem there under the earth floor's concrete (result entrances), "
        "inner_stem_width (60 to 600), inner_stem_height (not over stem_height): the interior stems' own sizes, "
@@ -9296,6 +9302,7 @@ const std::vector<CommandDef>& commands() {
        "Read-only generated strip-foundation plan status, live source changes, packing gaps and exact concrete volumes. "
        "With piles (docs/lanes/pile1.md) a plan's piles {count, shaped, ids, total_length_mm, length_unknown, count_spec}. "
        "Optional foundation scopes one plan. current is recipe/geometry freshness, not a structural safety verdict. "
+       "A plan dug down under a floor let down has deep_zones and deep_work {bars, earth} (generate_foundation inputs.deep_work). "
        "Missing sources and edited outputs are reported; no model changes.",
        SCHEMA({"type":"object","properties":{"foundation":{"type":"string"}}}),
        [](doc::Modeler& m,const json& a) { auto result=json::parse(must(construction::checkFoundation(m.document(),a.dump())));
