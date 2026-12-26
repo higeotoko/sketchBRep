@@ -63,7 +63,13 @@ void type(QWidget* field, const QString& text) {
 class PanelFix1Gui : public QObject {
   Q_OBJECT
  private slots:
-  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+  void initTestCase() {
+    QStandardPaths::setTestModeEnabled(true);
+    // On Windows nothing is kept without the names; not the person's own settings.
+    QCoreApplication::setOrganizationName(QStringLiteral("SketchBRepTests"));
+    QCoreApplication::setApplicationName(QStringLiteral("panelfix1"));
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+  }
   void init() { QSettings().remove(QStringLiteral("rightColumn")); }
 
   // 4: a number.
@@ -110,8 +116,10 @@ class PanelFix1Gui : public QObject {
     shown(w);
     QVERIFY(walls(w));
     auto& m = w.modeler();
-    const auto a = m.createRoom({1500, 1500, 0}, "居間"), b = m.createRoom({4000, 4000, 0}, "台所");
-    QVERIFY(a && b);
+    QVERIFY(m.createWalls({{8000, 0, 0}, {12000, 0, 0}, {12000, 4000, 0}, {8000, 4000, 0}, {8000, 0, 0}}, 120, 2700));
+    const auto a = m.createRoom({1500, 1500, 0}, "居間"), b = m.createRoom({10000, 2000, 0}, "台所");
+    QVERIFY2(a.ok(), a.ok() ? "" : a.error().c_str());
+    QVERIFY2(b.ok(), b.ok() ? "" : b.error().c_str());
     w.setSelection({*a, *b});
     const auto field = [&] { return w.findChild<QLineEdit*>(QStringLiteral("roomsFinish_floor")); };
     QTRY_VERIFY(field() && field()->isVisible());
@@ -365,12 +373,8 @@ class PanelFix1Gui : public QObject {
     QCOMPARE(QSettings().value(key).toInt(), 620);
     w.resize(1450, 800);
     QTest::qWait(150);
-    app::RightColumn::of(&w)->showAttributes();
-    w.showPermitWorkflow();  // (the column arranged again)
-    QTest::qWait(200);
-    auto* steps = w.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));
-    QVERIFY2(qAbs(steps->width() - 620) < 12, qPrintable(QString::number(steps->width())));
-    dock = steps;
+    w.findChild<QDockWidget*>(QStringLiteral("tagsDock"))->hide();  // a panel less: the widths are given again
+    QTRY_VERIFY2(qAbs(dock->width() - 620) < 12, qPrintable(QString::number(dock->width())));
     const int before = dock->width();
     const QPoint from = line();
     QTest::mousePress(&w, Qt::LeftButton, Qt::NoModifier, from);
