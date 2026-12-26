@@ -13,6 +13,7 @@
 #include "sbr/doc/MemberCheck.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SectionDetailSheets.h"
 #include "sbr/doc/ShadowRegulation.h"
 
 using namespace sbr;
@@ -225,6 +226,15 @@ TEST_F(Houses6b, TheDampProofSlabOverDeepFootingsIsSaidAndCanBeRaised) {
   EXPECT_NEAR(top(raised, "foundation_earth_fill"), -10, 1.0);
   EXPECT_FALSE(has(raised.at("warnings").dump(), "低く")) << raised.at("warnings").dump();
   EXPECT_FALSE(has(raised.at("warnings").dump(), "ふさがります")) << raised.at("warnings").dump();
+  // The section names the fill, cut in the concrete's grey.
+  const auto cutWords = [&] {
+    draw::View cut;
+    cut.spec.frame = gp_Ax3(gp_Pnt(3.5 * M, 0, 0), gp_Dir(1, 0, 0), gp_Dir(0, 1, 0));
+    std::string all;
+    for (const auto& k : sectionDetailMarks(m.document(), cut)) all += k.text + "\n";
+    return all;
+  };
+  EXPECT_TRUE(has(cutWords(), "防湿コンクリート（土間） 60（下は埋め戻し）")) << cutWords();
   // Up over the lower edge of the passages (330 down from the stems' top at 400): told, not silent.
   const json high = generate({{"damp_proof_top_z", 150}}, raised.at("foundation"));
   EXPECT_TRUE(has(high.at("warnings").dump(), "ふさがります")) << high.at("warnings").dump();
