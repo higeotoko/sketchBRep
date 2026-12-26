@@ -9,6 +9,7 @@ add_library(sbr_ui STATIC
   RightColumn.cpp RightColumn.h FoldSection.cpp FoldSection.h CheckTable.cpp CheckTable.h DialogButtons.cpp DialogButtons.h  # lane uilayout1 (案 1・2)
   InputLinks.cpp InputLinks.h  # docs/lanes/uxreview2.md
   ElidedLabel.h ProposalWords.h  # docs/lanes/uxreview1.md
+  FieldEscape.cpp FieldEscape.h  # lane panelfix1
   NumberFields.cpp NumberFields.h  # lane persona1b (G-06・G-08・G-13)
   SiteInputDialogs.cpp SiteInputDialogs.h  # lane persona1b (F-06・F-08)
   SourceMemory.cpp SourceMemory.h  # lane trialwalk2

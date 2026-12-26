@@ -62,6 +62,8 @@ struct DrawingSetFinding {
 //                                     floor by the factors given (法第28条第1項)
 //   ventilation_short       (error)   a 24-hour ventilation unit whose effective airflow is under the sum its rooms need
 //                                     (令第20条の8 第1項第一号イ; lane auditfix2, VentilationUnits.h)
+//   braces_one_way          (warning) the single braces of a storey and direction, or of one line, all lean one way (lane gable1; a
+//                                     designer's notice, no law's rule: check_wall_quantity's brace_notices)
 //   attic_hcho_missing      (warning) a ventilation unit whose 居室 do not say how the 天井裏等 meet 告示274号 第一第三号, or say
 //                                     a way hard to meet with its kind (lane refcompare2)
 // statement_missing also tells the set without a 付近見取図 (error) and the 確認申請書's items still 未入力 (warnings; lane auditfix2).

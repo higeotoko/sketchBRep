@@ -229,6 +229,7 @@ add_executable(sbr_core_tests
   test_houses5.cpp  # docs/lanes/houses5.md
   test_houses6.cpp  # docs/lanes/houses6a.md
   test_wallpart1.cpp  # docs/lanes/wallpart1.md
+  test_gable1.cpp  # docs/lanes/gable1.md
   test_examplefix2.cpp  # docs/lanes/examplefix2.md
   test_sitefix1b.cpp  # docs/lanes/sitefix1b.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
@@ -1043,6 +1044,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_guidefix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_guidefix1 COMMAND sbr_guidefix1_gui_tests)
   set_tests_properties(gui_guidefix1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_panelfix1_gui_tests test_panelfix1_gui.cpp)  # docs/lanes/panelfix1.md
+  set_target_properties(sbr_panelfix1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_panelfix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_panelfix1 COMMAND sbr_panelfix1_gui_tests)
+  set_tests_properties(gui_panelfix1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uilayout1_gui_tests test_uilayout1_gui.cpp)  # docs/lanes/uilayout1.md
   set_target_properties(sbr_uilayout1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uilayout1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

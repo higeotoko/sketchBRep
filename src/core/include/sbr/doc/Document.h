@@ -1,6 +1,7 @@
 #pragma once
 // The document: object hierarchy, component definitions and settings.
 
+#include <atomic>
 #include <any>
 #include <array>
 #include <cstdint>
@@ -475,6 +476,20 @@ struct KeptState {
   PersistentSettings settings;
   bool operator==(const KeptState& o) const { return sequence == o.sequence && day == o.day && settings == o.settings; }
 };
+// Lane panelfix1: work on another thread told to stop (its window is closing): the next result asked for on this thread
+// ends it with KeptStopped instead of being worked out. The copy it read is thrown away with it.
+struct KeptStopped {};
+class KeptStopScope {
+ public:
+  explicit KeptStopScope(const std::atomic<bool>* stop);
+  ~KeptStopScope();
+  KeptStopScope(const KeptStopScope&) = delete;
+  KeptStopScope& operator=(const KeptStopScope&) = delete;
+  static bool asked();
+
+ private:
+  const std::atomic<bool>* before_;
+};
 class KeptResults {
  public:
   KeptResults() = default;
@@ -526,10 +541,20 @@ class Document {
     KeptResults& store = readsMarks ? keptWithMarks_ : kept_;
     if (auto found = store.find(name, now))
       if (const T* value = std::any_cast<T>(&*found)) return *value;
+    if (KeptStopScope::asked()) throw KeptStopped{};
     T value = make();
     store.put(name, now, value);
     return value;
   }
+  // Lane panelfix1: the result kept under `name` if there is one for the document as it is; nothing is worked out.
+  template <class T>
+  std::optional<T> keptAlready(const std::string& name, bool readsMarks = false) const {
+    if (auto found = (readsMarks ? keptWithMarks_ : kept_).find(name, keptState(readsMarks)))
+      if (const T* value = std::any_cast<T>(&*found)) return *value;
+    return std::nullopt;
+  }
+  // The state the kept results are for: the same while nothing they read has changed.
+  KeptState keptState(bool withMarks) const;  // lane permitspeed
 
   const std::vector<Object>& objects() const { return objects_; }
   const Object* find(const ObjectId& id) const;
@@ -679,7 +704,6 @@ class Document {
   void changed();                      // lane perf4: the model is another one now: a new stamp_
   std::uint64_t fullChangeSequence_ = 0;  // last change that affects everything
 
-  KeptState keptState(bool withMarks) const;  // lane permitspeed
   mutable KeptResults kept_, keptWithMarks_;
 };
 

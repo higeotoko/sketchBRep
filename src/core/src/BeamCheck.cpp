@@ -1497,6 +1497,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       "見る横架材：床梁・胴差・大梁・梁・桁・小屋梁・母屋・棟木。登り梁・斜めの梁は、計算せず「未評価」で並べます。根太・垂木・間柱・土台は見ていません",
       "支え：柱・束が梁の下に付く所、下に梁がある所、同じ高さの梁に突き付く端。支えの間ごとに、両端を支えた単純梁として見ます（連続梁の効きは見ない）",
       "床：梁の両側の、同じ向きの隣の梁までの半分ずつを等分布で載せました（床 ＋ 床ばり ＋ 積載。上の階の床は、下の階の天井も。1 階の床の下には天井が無いので足さない）。吹抜け・階段の所も床として数えます（多め）",
+      "小梁が大梁に載る所の床は、間の短い向きに渡る梁（同じ間なら、せいの低い方）だけが直に受け、大梁へは小梁の端の力で来ると見ました（同じ床を 2 回数えない）",
       "屋根：屋根面（勾配なり）を、いちばん近い母屋・棟木・桁が受けると見なしました（屋根 ＋ もや）。天井は、最上階では屋根の下の桁・小屋梁のうちいちばん近い梁が受けると見なしました",
       "母屋・棟木の端が、隅木・谷木に付く所も支えと見ます。その反力は、隅木・谷木を支える両側の束・柱・梁へ、近い方へ多く（てこの割合で）渡しました（隅木・谷木そのものの曲げは見ていません）",
       "柱・束は、受ける梁の反力を足して、足の下の梁に渡します。梁の上の壁は、梁の線の上に立つ壁の全部の高さ（軸組 150 N/㎡ ＋ 両面の仕上げ）、開口の分は引いていません",
@@ -1521,6 +1522,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     double x = 0, y = 0, ux = 1, uy = 0, t0 = 0, t1 = 0, z0 = 0, z1 = 0, thick = 0;
     bool square = true, alongX = true, line = true;  // along X or Y (it is in `walls` too); its line is read
     std::string roof;                                // the roof its head is cut to
+    std::optional<WallFace> face;                    // lane gable1: its own head, where that is not level
   };
   std::vector<WallLine> wallLines;
   for (const auto& o : document.objects()) {
@@ -1552,6 +1554,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       const double half = std::abs(w.ux) >= std::abs(w.uy) ? (b->x1 - b->x0) / 2 / std::max(0.5, std::abs(w.ux)) : (b->y1 - b->y0) / 2 / std::max(0.5, std::abs(w.uy));
       w.t0 = -half, w.t1 = half;
       if (!w.square && w.line) w.thick = 150;
+      if (auto face = w.line ? wallFace(document, o) : std::nullopt; face && !face->head.empty()) w.face = std::move(face);
       wallLines.push_back(w);
       if (!w.square) continue;
       if (std::min(b->x1 - b->x0, b->y1 - b->y0) > 400) continue;
@@ -1585,6 +1588,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     double roofN = 0, ceilN = 0;
     Loads wallLoad;                   // lane beamgap2: N at positions along the run, of the walls taken place by place
     std::map<std::string, std::vector<double>> wallUnknown;  // what such a wall lacks -> where on the run
+    Loads deckLoad;                   // lane gable1: a balcony's live load as for the stresses (the たわみ takes its own)
     Loads snowLoad;                   // lane member1: S (令第86条), N at positions along the run
   };
   std::vector<Run> runs;
@@ -2131,6 +2135,43 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           }
       }
   }
+  // Lane gable1: the floor of one bay goes one way where its beams stand on each other: to the pair the shorter way across, and from there
+  // to the beam they stand on (which had it a second time, straight from the floor). As near both ways: the shallower pair (小梁); as deep: half
+  // each. A bay whose beams all stand on columns is taken by each of them, as before. The part a beam of this direction takes there.
+  const auto standsOn = [&](int a, int b) {
+    // (right over a support of the other it does not load it: a corner on one post)
+    const Run &u = runs[static_cast<std::size_t>(a)], &v = runs[static_cast<std::size_t>(b)];
+    for (std::size_t s = 0; s < u.bearer.size(); ++s)
+      if (u.bearer[s] == b && std::none_of(v.sup.begin(), v.sup.end(), [&](double at) { return std::abs(at - u.bearerAt[s]) <= 100; })) return true;
+    return false;
+  };
+  const auto floorPart = [&](bool alongX, double x, double y, double z) {
+    struct Pair {
+      int low = -1, high = -1;
+      double gap = 0, depth = 0;
+    } pair[2];
+    for (int way = 0; way < 2; ++way) {
+      Pair& p = pair[way];
+      const double along = way == 0 ? x : y, across = way == 0 ? y : x;
+      for (std::size_t q = 0; q < runs.size(); ++q) {
+        const Run& r = runs[q];
+        if (r.slanted || !floorRole(r.kind) || r.alongX != (way == 0) || std::abs(r.top - z) > 200 || along < r.a || along > r.b) continue;
+        if (r.line <= across && (p.low < 0 || r.line > runs[static_cast<std::size_t>(p.low)].line)) p.low = static_cast<int>(q);
+        if (r.line > across && (p.high < 0 || r.line < runs[static_cast<std::size_t>(p.high)].line)) p.high = static_cast<int>(q);
+      }
+      if (p.low < 0 || p.high < 0) return 1.0;
+      const Run &a = runs[static_cast<std::size_t>(p.low)], &b = runs[static_cast<std::size_t>(p.high)];
+      p.gap = b.line - a.line, p.depth = std::min(a.depth, b.depth);
+    }
+    bool met = false;
+    for (const int a : {pair[0].low, pair[0].high})
+      for (const int b : {pair[1].low, pair[1].high}) met = met || standsOn(a, b) || standsOn(b, a);
+    if (!met) return 1.0;
+    const Pair &mine = pair[alongX ? 0 : 1], &other = pair[alongX ? 1 : 0];
+    if (std::abs(mine.gap - other.gap) > 1) return mine.gap < other.gap ? 1.0 : 0.0;
+    if (std::abs(mine.depth - other.depth) > 1) return mine.depth < other.depth ? 1.0 : 0.0;
+    return 0.5;
+  };
   // ---- the walls, place by place (lane beamgap2): what the plain sum of a span (a wall on the beam's line, from its foot to its
   // head) does not see. A beam the wall passes takes the wall above it; an outer wall that ends at the plates goes on up to the
   // roof (妻の三角・片流れの高い側); a wall on no beam's line is on the floor, and the beams beside it hold that.
@@ -2177,15 +2218,11 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       };
       std::vector<Cell> places;
       const auto type = construction::wallType(w.type);
-      const construction::RoofFit* cut = nullptr;
-      for (const auto& roof : fitted)
-        if (!w.roof.empty() && roof.id == w.roof) cut = &roof;
       double most = 0;
       for (int k = 0; k < cells; ++k) {
         const double t = w.t0 + (k + 0.5) * step;
         Cell c{w.x + t * w.ux, w.y + t * w.uy, w.z1, 0, 0, {}};
-        if (cut)
-          if (const int plane = cut->planeAt(c.x, c.y); plane >= 0) c.head = std::clamp(cut->planes[static_cast<std::size_t>(plane)].z(c.x, c.y), w.z0, w.z1);
+        if (w.face) c.head = std::clamp(w.face->headAt(w.face->along(c.x, c.y)), w.z0, w.z1);
         if (type && type->exterior && w.roof.empty()) {
           double up = 1e300;
           for (const auto& roof : fitted) {
@@ -2210,7 +2247,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         places.push_back(std::move(c));
       }
       const bool undrawn = most > 300;
-      bool whole = undrawn;
+      bool whole = undrawn || w.face;  // lane gable1: a sloping head, by its height at each place
       for (Cell& c : places) {
         if (!undrawn) c.from = c.to = 0;
         if (!w.square) continue;
@@ -2296,6 +2333,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   // sides of a place by the lever rule, each direction the whole. The live load is there as the floor's between those beams (令第85条の表
   // （八）: a balcony takes the numbers of （一）); a beam that takes no floor gets it here.
   std::vector<std::string> lostBalconies;
+  std::vector<std::pair<construction::RoofFitLoop, double>> decks;  // lane gable1: where a balcony is, and its floor's top
   {
     const json others = json::parse(document.settings().seismicInputs, nullptr, false);
     std::optional<double> weight;
@@ -2320,6 +2358,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       } else if (const auto z0 = made.is_object() && made.contains("min") && made.at("min").is_array() && made.at("min").size() == 3 ? std::optional<double>(made.at("min")[2].get<double>()) : std::nullopt; z0 && number("top")) {
         top = *number("top") + box->z0 - *z0, thick = number("thickness").value_or(thick);
       }
+      decks.emplace_back(outline, top);
       const auto near = [&](const Run& r) { return !r.slanted && beamRole(r.kind) && r.top >= top - thick - 300 && r.top <= top + 100; };
       const double cell = 100;
       double whole = 0, lost = 0;
@@ -2336,7 +2375,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
             if (!weight) r.wallUnknown["バルコニー「" + o.name + "」の床と手すりの重さが入っていません（令第84条の表に行がありません。「建物の重さと地震力」の窓の「バルコニーの床と手すり」に、値 N/㎡ と出典を入れます）"].push_back(at);
             else r.wallLoad.emplace_back(at, *weight * area * part);
             if (floorRole(r.kind)) return;
-            if (live.known) r.wallLoad.emplace_back(at, live.value * area * part);
+            if (live.known) r.deckLoad.emplace_back(at, live.value * area * part);
             else r.wallUnknown["床の積載荷重が未入力です"].push_back(at);
           };
           for (const bool alongX : {true, false}) {
@@ -2442,6 +2481,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     std::string sizeText;
     double columnsN = 0, wallsN = 0, floorN = 0, liveN = 0, width = 0, roofN = 0;
     bool hangRules = false;  // the largest moment is that of an end past its last support
+    double sagLeft = 0, sagRight = 0;                   // lane gable1: the reactions under the たわみ's loads
     double snowLeft = 0, snowRight = 0;                 // lane member1: S's reactions; G + P + a S below
     std::array<double, 3> snowMoment{}, snowShear{};
     std::string timber;
@@ -2464,6 +2504,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       if (std::find(w.missing.begin(), w.missing.end(), m) == w.missing.end()) w.missing.push_back(m);
     };
     Loads dead, liveU, carried;  // dead: N at x; liveU: per 1 N/m2; carried: points
+    Loads carriedSag;            // lane gable1: carried, with the たわみ's own live load all the way down
     // Lane beamgap1: what is on an end past the run's first / last support (posts, beams, walls, the floor) was dropped, and the roof
     // there was put on the support with no moment. A load F at `past` mm out gives F x past at the support (a cantilever's moment; G + P
     // and S apart) and F (1 + past / L) to it. (The lift at the other support is not taken off.)
@@ -2499,7 +2540,12 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     // walls on the line
     for (const auto& [x, n] : r.wallLoad) {
       const double pos = x + r.a - from;
-      if ((pos >= 0 || firstSpan) && (pos < L || lastSpan)) put(carried, pos, n, &hang), w.wallsN += n;
+      if ((pos >= 0 || firstSpan) && (pos < L || lastSpan)) put(carried, pos, n, &hang), put(carriedSag, pos, n, nullptr), w.wallsN += n;
+    }
+    for (const auto& [x, n] : r.deckLoad) {
+      const double pos = x + r.a - from;
+      if ((pos >= 0 || firstSpan) && (pos < L || lastSpan))
+        put(carried, pos, n, &hang), put(carriedSag, pos, live.value > 0 ? n * deflectionLive / live.value : n, nullptr), w.wallsN += n;
     }
     for (const auto& [what, where] : r.wallUnknown)
       for (const double x : where)
@@ -2526,12 +2572,12 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         }
       if (!out.known || !in.known) continue;
       const double perMm = (150 + out.value + in.value) * (wall.box.z1 - wall.box.z0) / 1e6;
-      if (b - a > 1) uniform(carried, a - from, b - from, perMm, L), w.wallsN += perMm * (b - a);
-      for (const auto& [c, e] : past) put(carried, (c + e) / 2, perMm * (e - c), &hang), w.wallsN += perMm * (e - c);
+      if (b - a > 1) uniform(carried, a - from, b - from, perMm, L), uniform(carriedSag, a - from, b - from, perMm, L), w.wallsN += perMm * (b - a);
+      for (const auto& [c, e] : past) put(carried, (c + e) / 2, perMm * (e - c), &hang), put(carriedSag, (c + e) / 2, perMm * (e - c), nullptr), w.wallsN += perMm * (e - c);
     }
     // what a support of another run gets from the spans on both sides of it (nothing: not worked out)
-    const auto reactionAt = [&](std::size_t k, std::size_t s) -> std::optional<std::pair<double, double>> {
-      double reaction = 0, snowReaction = 0;
+    const auto reactionAt = [&](std::size_t k, std::size_t s) -> std::optional<std::array<double, 3>> {
+      double reaction = 0, snowReaction = 0, sagReaction = 0;
       // Lane codereview1: held in one place only, it is not worked out and its load is not known; so with an end that is not worked out.
       bool ok = !spans[k].empty() && runs[k].sup.front() - runs[k].a <= kEndMm && runs[k].b - runs[k].sup.back() <= kEndMm;
       for (const int side : {-1, 0}) {  // the span left of the support, the span right of it
@@ -2544,9 +2590,10 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         }
         reaction += side == -1 ? u.right : u.left;
         snowReaction += side == -1 ? u.snowRight : u.snowLeft;
+        sagReaction += side == -1 ? u.sagRight : u.sagLeft;
       }
       if (!ok) return std::nullopt;
-      return std::make_pair(reaction, snowReaction);
+      return std::array<double, 3>{reaction, snowReaction, sagReaction};
     };
     for (const HipLoad& h : hipLoads[i]) {  // lane beamgap3: through a hip / valley rafter
       if ((h.at < from - 1e-9 && !firstSpan) || (h.at >= to && !lastSpan)) continue;
@@ -2555,8 +2602,10 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         noteAt("隅木・谷木を通って来る母屋・棟木の荷重が出せません", h.at - from);
         continue;
       }
-      if (got->first > 0) put(carried, h.at - from, got->first * h.share, &hang), w.columnsN += got->first * h.share;
-      if (got->second > 0) put(snowOn, h.at - from, got->second * h.share, &hangSnow);
+      const auto [reaction, snowReaction, sagReaction] = *got;
+      if (reaction > 0) put(carried, h.at - from, reaction * h.share, &hang), w.columnsN += reaction * h.share;
+      if (snowReaction > 0) put(snowOn, h.at - from, snowReaction * h.share, &hangSnow);
+      if (sagReaction > 0) put(carriedSag, h.at - from, sagReaction * h.share, nullptr);
     }
     // what stands on it: posts and beams whose reaction lands here
     for (std::size_t k = 0; k < runs.size(); ++k) {
@@ -2570,7 +2619,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           noteAt("この梁に載る柱・梁の荷重が出せません", at - from);
           continue;
         }
-        const auto [reaction, snowReaction] = *got;
+        const auto [reaction, snowReaction, sagReaction] = *got;
+        if (sagReaction > 0) put(carriedSag, at - from, sagReaction, nullptr);
         if (reaction > 0) put(carried, at - from, reaction, &hang), w.columnsN += reaction;  // (told apart from the walls: load_kn had them twice)
         if (snowReaction > 0) put(snowOn, at - from, snowReaction, &hangSnow);
       }
@@ -2616,21 +2666,63 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       if (w.width > 0 && ceilingBelow && !ceiling.known) note("天井の重さ：天井に当たる令第84条の行が決まっていません（せっこうボード張の行は表にありません）");
       if ((beamRow || chosen) && live.known && (w.width <= 0 || !ceilingBelow || ceiling.known)) {
         const double d = (high ? floorUpper : floor).value + (w.width > 0 && ceilingBelow ? ceiling.value : 0) + (chosen ? beamChosen.value : beamRow->value);
-        uniform(dead, 0, L, d * w.width / 1e6, L);
-        uniform(liveU, 0, L, 1.0 * w.width / 1e6, L);
-        w.floorN = d * w.width / 1e6 * L;
-        w.liveN = live.value * w.width / 1e6 * L;
+        // Lane gable1: the width it takes straight from the floor at a place (from the span's start), cut where beams across begin.
+        bool once = true;  // (a span that would be left with nothing at all takes its own width, as a bay on columns: 0 % is no answer)
+        // A balcony's place has its own floor's weight (wallLoad above), so of the floor's rows it takes the 床ばり only; on an end past the
+        // supports a side counts where the beam beside it goes that far too, or a floor is there.
+        const double deckDead = chosen ? beamChosen.value : beamRow->value;
+        const auto floorOn = [&](double pos) {
+          std::pair<double, double> on{0, 0};  // the width, mm; the dead load, N/mm x 1e6
+          const double at = from + pos;
+          for (const double beam : {below, above}) {
+            if (std::abs(beam) > 1e299) continue;
+            const double cross = r.line + (beam - r.line) / 4, x = r.alongX ? at : cross, y = r.alongX ? cross : at;
+            if ((pos < 0 || pos > L) && !floorAt(x, y, r.top) &&
+                std::none_of(runs.begin(), runs.end(), [&](const Run& o) {
+                  return !o.slanted && floorRole(o.kind) && o.alongX == r.alongX && std::abs(o.top - r.top) <= 200 && std::abs(o.line - beam) <= 1 && at > o.a - 60 && at < o.b + 60;
+                }))
+              continue;
+            const double wide = std::abs(beam - r.line) / 2 * (once ? floorPart(r.alongX, x, y, r.top) : 1.0);
+            const bool deck = std::any_of(decks.begin(), decks.end(), [&](const auto& k) { return std::abs(k.second - r.top) <= 600 && inside(k.first, x, y); }) && !floorAt(x, y, r.top);
+            on.first += wide, on.second += wide * (deck ? deckDead : d);
+          }
+          return on;
+        };
+        std::vector<double> cuts{0, L};
+        for (const Run& other : runs) {
+          if (other.slanted || !floorRole(other.kind) || std::abs(other.top - r.top) > 200) continue;
+          if (other.alongX != r.alongX) cuts.push_back(other.line - from);
+          else cuts.push_back(other.a - from), cuts.push_back(other.b - from);
+        }
+        std::sort(cuts.begin(), cuts.end());
+        if (w.columnsN + w.wallsN + w.roofN <= 1e-6) {
+          double any = 0;
+          for (std::size_t c = 1; c < cuts.size(); ++c)
+            if (std::min(L, cuts[c]) - std::max(0.0, cuts[c - 1]) > 0.5) any += floorOn((std::max(0.0, cuts[c - 1]) + std::min(L, cuts[c])) / 2).first;
+          once = any > 0;
+        }
+        for (std::size_t c = 1; c < cuts.size(); ++c) {
+          const double x0 = std::max(0.0, cuts[c - 1]), x1 = std::min(L, cuts[c]);
+          if (x1 - x0 < 0.5) continue;
+          const auto [wide, weight] = floorOn((x0 + x1) / 2);
+          if (wide <= 0) continue;
+          uniform(dead, x0, x1, weight / 1e6, L);
+          uniform(liveU, x0, x1, 1.0 * wide / 1e6, L);
+          w.floorN += weight / 1e6 * (x1 - x0);
+          w.liveN += live.value * wide / 1e6 * (x1 - x0);
+        }
         for (const auto& [x0, x1] : ends) {  // lane beamgap1: the floor goes on over the end
-          const double area = w.width * (x1 - x0) / 1e6;
+          const auto [wide, weight] = floorOn((x0 + x1) / 2);
+          const double area = wide * (x1 - x0) / 1e6, deadN = weight * (x1 - x0) / 1e6;
           if (area <= 0) continue;
           onFloor = true;
-          put(dead, (x0 + x1) / 2, d * area, &hang);
+          put(dead, (x0 + x1) / 2, deadN, &hang);
           onFloor = false;
           w.past[x0 < 0 ? 0 : 1].push_back({(x1 - x0) / 2, live.value * area, 1.0});
           put(liveU, (x0 + x1) / 2, area, nullptr);
           hang[x0 < 0 ? 0 : 1] += live.value * area * (x1 - x0) / 2;
           hangN[x0 < 0 ? 0 : 1] += live.value * area;
-          w.floorN += d * area, w.liveN += live.value * area;
+          w.floorN += deadN, w.liveN += live.value * area;
         }
       }
       if (w.width <= 0) {
@@ -2650,12 +2742,13 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     }
     Loads stress = dead, sag = dead;
     stress.insert(stress.end(), carried.begin(), carried.end());
-    sag.insert(sag.end(), carried.begin(), carried.end());
+    sag.insert(sag.end(), carriedSag.begin(), carriedSag.end());
     for (const auto& [x, perUnit] : liveU) {
       stress.emplace_back(x, perUnit * live.value);
       sag.emplace_back(x, perUnit * deflectionLive);
     }
-    const Forces f = forces(stress, L);
+    const Forces f = forces(stress, L), g = forces(sag, L);
+    w.sagLeft = g.left, w.sagRight = g.right;
     w.shear = spanShear(stress, L, hang, hangN);
     w.left = f.left, w.right = f.right, w.moment = std::max({f.moment, hang[0], hang[1]});
     w.hangRules = w.moment > f.moment * (1 + 1e-9);
@@ -2841,6 +2934,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       BeamLine line;
       line.pieces = r.pieces, line.lacks = roofMissing[i];
       for (const auto& [at, n] : r.wallLoad) line.placed.emplace_back(at + r.a, n);
+      for (const auto& [at, n] : r.deckLoad) line.placed.emplace_back(at + r.a, n);
       for (const auto& [at, n] : r.roofLoad) line.roof.emplace_back(at + r.a, n);
       for (const auto& [what, where] : r.wallUnknown)
         for (const double at : where) line.unknown[what].push_back(at + r.a);

@@ -4,6 +4,7 @@
 // split in two (the work lists beside the attributes); the form chosen and the widths dragged are kept. What a closed or a
 // narrower column leaves always goes to the 3D view (Qt gave it to the column beside).
 
+#include <utility>
 #include <vector>
 
 #include <QObject>
@@ -79,6 +80,7 @@ class RightColumn : public QObject {
   bool two_ = false, shownTwo_ = false;
   int leftWidth_ = 0;  // while the column is arranged
   int aboutWidth_ = 0, workWidth_ = 0;  // dragged; 0: the first ones
+  std::vector<std::pair<QPointer<PanelDock>, int>> pressed_;  // lane panelfix1: the widths when the button went down
   bool settling_ = false, arranging_ = false, dragged_ = false;
   QString picked_;
 };
