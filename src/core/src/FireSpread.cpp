@@ -256,7 +256,8 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
                           (row.fireCertification.empty() ? std::string() : "（" + row.fireCertification + "）") + "。製品資料で照合";
           else if (applies) {
             result.status = State::EquipmentMissing;
-            result.note = "防火設備が未入力（法第61条：延焼のおそれのある部分の開口）";
+            result.note = std::string("防火設備が未入力（法第61条：延焼のおそれのある部分の開口）") +
+                          (row.cover.empty() && row.fittingType != "shutter" ? "" : "。シャッター・雨戸が付くだけでは防火設備としない（製品資料で確認）");  // lane fittings1
           }
         } else {
           result.status = State::BeyondStudiedLines;

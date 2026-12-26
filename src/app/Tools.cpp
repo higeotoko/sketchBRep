@@ -1481,6 +1481,8 @@ QString fittingLabel(const doc::Document& document, const doc::ObjectId& host, c
   if (type == "swing_unequal") return QObject::tr("親子開き・%1").arg(way);
   if (type == "folding") return QObject::tr("折れ戸・%1").arg(way);
   if (type == "sliding_single") return QObject::tr("片引き");
+  if (type == "sliding_pocket") return QObject::tr("引込み戸");  // lane fittings1
+  if (type == "sliding_triple") return QObject::tr("3枚引き戸");
   return {};
 }
 }  // namespace
@@ -1504,7 +1506,8 @@ void DoorSwingTool::cancel() {
 }
 
 std::optional<DoorSwingTool::Pick> DoorSwingTool::pickAt(const ToolEvent& e) const {
-  static const std::set<std::string> choosable = {"swing_single", "swing_double", "swing_unequal", "folding", "sliding_single"};
+  static const std::set<std::string> choosable = {"swing_single", "swing_double", "swing_unequal", "folding", "sliding_single",
+                                                  "sliding_pocket", "sliding_triple"};  // lane fittings1
   doc::Modeler& m = host_.modeler();
   const snap::Ray ray = host_.viewport().rayAt(e.pos);
   if (std::abs(ray.direction.Z()) < 1e-9) return std::nullopt;
@@ -1521,6 +1524,7 @@ std::optional<DoorSwingTool::Pick> DoorSwingTool::pickAt(const ToolEvent& e) con
       if (!fittings.contains(op.id) || std::abs(op.normal.Z()) > 1e-6) continue;
       const nlohmann::json& fit = fittings.at(op.id);
       if (!fit.is_object() || !choosable.count(fit.value("type", std::string()))) continue;
+      if (fit.value("slide", std::string()) == "both" || fit.value("fold", std::string()) == "both") continue;  // lane fittings1: no side to choose
       // Where the ray meets the plan through the opening (at most 1000 up).
       const double z = op.bottom + std::min(1000.0, op.height / 2);
       const double t = (z - ray.origin.Z()) / ray.direction.Z();
@@ -2324,7 +2328,9 @@ bool OpeningTool::place(const Target& t, bool chooseWay) {
   if (!said.empty()) status += QStringLiteral("。") + QString::fromStdString(said);
   if (!t.frameNote.isEmpty()) status += QObject::tr("。注意：%1").arg(t.frameNote);  // lane smallfix6
   choosing_.reset();
-  if (chooseWay && fitting.is_object() && !draw::fittingWays(fitting.value("type", std::string())).empty()) {
+  if (chooseWay && fitting.is_object() && !draw::fittingWays(fitting.value("type", std::string())).empty() &&
+      fitting.value("type", std::string()) != "shutter" && fitting.value("slide", std::string()) != "both" &&  // lane fittings1: no side to choose
+      fitting.value("fold", std::string()) != "both") {
     // placeOpeningAt appends the new opening to the host's ordered openings.
     if (const auto list = host_.modeler().openings(*r); list && !list->empty()) {
       choosing_ = std::make_pair(*r, list->back().id);

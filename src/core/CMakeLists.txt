@@ -30,6 +30,7 @@ add_library(sbr_core STATIC
   src/PanelWalls.cpp  # lane facepanel (M-7)
   src/ConstructionAssist.cpp
   src/OpeningSymbols.cpp
+  src/FittingExtras.cpp  # docs/lanes/fittings1.md
   src/RoomRegions.cpp
   src/WallJunctions.cpp
   src/TrimExtend.cpp  # lane trimedit

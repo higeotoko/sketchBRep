@@ -79,6 +79,7 @@ add_library(sbr_ui STATIC
   ShowThingsUi.cpp  # docs/lanes/uxwalk3.md
   PanelFrameRows.cpp  # docs/lanes/gui2.md (docs/453 §2.3)
   DwgConverter.cpp DwgConverter.h
+  FittingExtrasRow.cpp FittingExtrasRow.h  # docs/lanes/fittings1.md
   PropertiesPanel.cpp PropertiesPanel.h
   MaterialsPanel.cpp MaterialsPanel.h
   MaterialEditor.cpp MaterialEditor.h

@@ -3236,6 +3236,14 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
         {"掃き出し窓 1690×2000", 1690, 2000, 0, R"({"type":"sliding_double"})"},
         {"はめ殺し窓 600×600・腰 1200", 600, 600, 1200, R"({"type":"window"})"},
         {"開口だけ 900×2100", 900, 2100, 0, R"({"type":"none"})"},
+        // Lane fittings1: no sizes of ours: the opening's as they are set (a width of 0), from the floor.
+        {"シャッター 巻き上げ（車庫など）", 0, 0, 0, R"({"type":"shutter","form":"roll"})"},
+        {"オーバーヘッドドア（車庫など）", 0, 0, 0, R"({"type":"shutter","form":"overhead"})"},
+        {"引込み戸", 0, 0, 0, R"({"type":"sliding_pocket","slide":"left"})"},
+        {"3枚引き戸", 0, 0, 0, R"({"type":"sliding_triple","slide":"left"})"},
+        {"3枚引違い戸", 0, 0, 0, R"({"type":"sliding_triple","slide":"both"})"},
+        {"折れ戸 両側へたたむ（収納など）", 0, 0, 0, R"({"type":"folding","fold":"both","swing":"out"})"},
+        {"壁の点検口", 0, 0, -1, R"({"type":"hatch"})"},
     };
     auto* fittingKind = new QComboBox(bar);
     fittingKind->setObjectName(QStringLiteral("architectureOpeningFitting"));
@@ -3309,13 +3317,13 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
       OpeningTool::Settings s = openingTool_->settings();
       s.sash.clear();  // docs/lanes/sash.md: a kind and size, not a product
       s.sashLabel.clear();
-      s.width = p.width;
-      s.height = p.height;
-      s.sill = p.sill;
+      if (p.width > 0) s.width = p.width, s.height = p.height;
+      if (p.sill >= 0) s.sill = p.sill;
       s.fitting = p.fitting;
       openingTool_->setSettings(s);
       activateTool(ToolId::Opening);
-      setStatus(tr("%1：平面の壁をクリック").arg(fittingKind->itemText(index)));
+      setStatus(p.width > 0 ? tr("%1：平面の壁をクリック").arg(fittingKind->itemText(index))
+                            : tr("%1（%2。大きさは「1600,2100」のように入力で変更）：平面の壁をクリック").arg(fittingKind->itemText(index), openingTool_->settingsText()));
     });
     // The fitting types registered in the model (docs/171), from the opening button's menu: the
     // kind and sizes, at the opening tool's size.
