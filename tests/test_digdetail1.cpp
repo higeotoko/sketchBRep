@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/ConstructionSet.h"
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationDeepWork.h"
 #include "sbr/doc/Modeler.h"
@@ -180,11 +181,11 @@ TEST_F(DigDetail1, TheBarsOfAMatByHand) {
                       {"haunch", {{"bar", "D13"}, {"pitch", 200}}}, {"anchorage", 40}}}});
   const json w = work();
   // The slab: 1820+150 by 3640+150, 70 in from each face: 1830 by 3650. The long bars over 1830: ceil(9.15)+1 = 11; the short: ceil(18.25)+1 = 20.
-  json b = bar(w, "掘り下げた耐圧盤（長い方の向き）");
+  json b = bar(w, "掘り下げた耐圧盤・長い向き");
   EXPECT_EQ(b.at("count"), 11) << w.dump();
   EXPECT_EQ(b.at("each_mm"), 3650);
   EXPECT_NEAR(b.at("total_m").get<double>(), 40.2, 0.051);  // 40.15
-  b = bar(w, "掘り下げた耐圧盤（短い方の向き）");
+  b = bar(w, "掘り下げた耐圧盤・短い向き");
   EXPECT_EQ(b.at("count"), 20);
   EXPECT_NEAR(b.at("total_m").get<double>(), 36.6, 1e-6);
   // Round it 2 x (1820 + 3640) = 10.92 m: 4 corners, between them 10 spaces (9 bars) and 19 spaces (18 bars) twice: 58, two rows.
@@ -312,6 +313,108 @@ TEST_F(DigDetail1, TheLayersUnderIt) {
   EXPECT_EQ(cell("砕石など"), text);
   std::snprintf(text, sizeof text, "%.2f m²", z.areaM2 + z.slopeAreaM2);
   EXPECT_EQ(cell("防湿シート"), text);
+}
+
+// A place that is not a rectangle, against the net of its two halves.
+TEST_F(DigDetail1, TheEarthOfAnLShapedPlace) {
+  for (const bool mat : {true, false}) {
+    m.newDocument();
+    house({{"type", mat ? "mat" : "strip"}}, mat ? std::vector<std::array<int, 4>>{} : std::vector<std::array<int, 4>>{{4, 2, 4, 4}, {2, 0, 2, 2}, {2, 2, 4, 2}});
+    json place = zone(4, 0, 6, 4, 500, 500);
+    place["outline"] = json::array({{2 * M, 0}, {6 * M, 0}, {6 * M, 4 * M}, {4 * M, 4 * M}, {4 * M, 2 * M}, {2 * M, 2 * M}});
+    dig({{"deep_zones", json::array({place})}, {"deep_work", {{"work_space_mm", 300}, {"bank", 0.5}}}});
+    const json e = work().at("earth");
+    ASSERT_EQ(e.at("status"), "計算") << e.dump();
+    const double read = net({{4 * M, 0, 6 * M, 4 * M, 500, 500}, {2 * M, 0, 4 * M, 2 * M, 500, 500}}, mat, 300, 0.5, 0);
+    if (mat) EXPECT_NEAR(e.at("excavation_m3").get<double>(), read, 0.01 * read + 0.02) << e.dump();
+    else EXPECT_GT(e.at("excavation_m3").get<double>(), e.at("shape_m3").get<double>());  // (the net has no footing between the halves left out)
+  }
+}
+
+// By the floor let down (lower_floor's dig): the values stay with the foundation however the floor is changed; restore_floor
+// takes the numbers away.
+TEST_F(DigDetail1, WithTheFloorLetDown) {
+  house({{"type", "mat"}});
+  ok("create_wall", {{"points", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}, {0, 0}})}, {"type", "exterior_siding"}, {"height", 2700}, {"base", fl}});
+  ok("create_slab", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"top", fl}, {"thickness", 24}});
+  const std::string living = ok("create_room", {{"at", {M, M}}, {"base", fl}, {"name", "LIVING"}}).at("id");
+  const std::string sunk = ok("divide_room", {{"points", json::array({{4 * M, 0}, {4 * M, 4 * M}})}, {"base", fl}, {"name", "PIT"}, {"at", {5 * M, 2 * M}}}).at("room");
+  for (const auto& id : {living, sunk}) ok("set_room_finish", {{"id", id}, {"ceiling_height", 2400}});
+  const json given = {{"work_space_mm", 300}, {"bank", 0.5}, {"wall", {{"horizontal", {{"bar", "D10"}, {"count", 3}}}}}};
+  ok("lower_floor", {{"room", sunk}, {"drop", 600}, {"dig", true}});
+  dig({{"deep_work", given}});
+  const json w = work();
+  EXPECT_EQ(w.at("earth").at("status"), "計算") << w.dump();
+  EXPECT_EQ(ok("lowered_floors").at("deep_work").at(0), w);
+  ok("lower_floor", {{"room", sunk}, {"drop", 300}});
+  EXPECT_LT(work().at("earth").at("excavation_m3").get<double>(), w.at("earth").at("excavation_m3").get<double>());
+  EXPECT_EQ(bar(work(), "段差の壁の横筋").at("count"), 3);
+  ok("lower_floor", {{"room", sunk}, {"drop", 600}});
+  EXPECT_EQ(work(), w);
+  // The frame made again with the same inputs.
+  ok("generate_frame", {{"replace", frame}, {"inputs", json::object()}, {"preview", false}, {"expected_revision", m.history().revision()}});
+  EXPECT_EQ(work().at("earth"), w.at("earth"));
+  ok("restore_floor", {{"room", sunk}});
+  EXPECT_FALSE(ok("check_foundation").at("plans").at(0).contains("deep_work"));
+  EXPECT_FALSE(ok("lowered_floors").contains("deep_work"));
+  ok("undo");
+  EXPECT_EQ(work(), w);
+}
+
+// The section's bars lie in the concrete; F2 is on the plan with no sill over the step; the sheets are the structure's, and the
+// 提出用 set has no earth.
+TEST_F(DigDetail1, OnTheSheets) {
+  for (const bool mat : {true, false}) {
+    m.newDocument();
+    house({{"type", mat ? "mat" : "strip"}, {"rebar", {{"bottom", {{"bar", "D13"}, {"count", 1}}}, {"cover_base", 70}, {"cover_stem", 40}}}});
+    dig({{"deep_zones", json::array({zone(4, 0, 6, 4, 600, 600)})},
+         {"deep_work", {{"work_space_mm", 300}, {"anchorage", 40}, {"wall", {{"vertical", {{"bar", "D13"}, {"pitch", 200}}}, {"horizontal", {{"bar", "D10"}, {"pitch", 200}}}, {"layers", 2}}}}}});
+    const auto step = foundationStepDetailView(m.document(), true);
+    ASSERT_TRUE(step.has_value());
+    const double low = deepFoundations(m.document()).at(0).baseZ;
+    int legs = 0, dots = 0;
+    for (const auto& i : step->items) {
+      if (i.kind != draw::Item::Kind::Polyline) continue;
+      dots += i.closed && i.points.size() == 12;
+      if (i.closed || i.points.size() != 3) continue;
+      ++legs;
+      EXPECT_LT(i.points[0].Y(), low);
+      EXPECT_GT(i.points[0].X(), mat ? -75.0 : -225.0);
+      if (!mat) EXPECT_LT(i.points[0].X(), 225.0);
+    }
+    EXPECT_EQ(legs, 2);
+    EXPECT_GE(dots, 8);  // 4 rows on 2 faces
+    int said = 0;
+    for (const auto& n : step->calculationNotes) said += has(n, "真っすぐには入りません");
+    EXPECT_LE(said, 1);
+
+    draw::ViewSpec spec;
+    spec.kind = draw::ViewKind::Plan;
+    spec.framingPreset = "foundation";
+    spec.paperScale = 50;
+    spec.workInFull = true;
+    spec.frame = gp_Ax3(gp_Pnt(0, 0, fl - 100), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0));
+    const auto plan = draw::makeView(m.document(), spec);
+    ASSERT_TRUE(bool(plan));
+    std::string text;
+    for (const auto& i : plan->items) text += i.text + "\n";
+    EXPECT_TRUE(has(text, "F2")) << text;
+
+    for (const std::string purpose : {std::string("submit"), std::string(kConstructionPurpose)}) {
+      DrawingSetSpec set;
+      set.purpose = purpose;
+      const auto made = drawingSet(m.document(), set);
+      ASSERT_TRUE(bool(made));
+      bool bars = false, earth = false;
+      for (std::size_t k = 0; k < made->names.size(); ++k) {
+        const bool b = has(made->names[k], "基礎の段差の配筋表"), e = has(made->names[k], "基礎の段差の土と地業の量");
+        bars = bars || b, earth = earth || e;
+        if ((b || e) && purpose == kConstructionPurpose) EXPECT_EQ(made->numbers[k].rfind("S-", 0), 0u) << made->numbers[k];
+      }
+      EXPECT_EQ(earth, purpose == kConstructionPurpose);
+      EXPECT_TRUE(bars) << purpose;
+    }
+  }
 }
 
 // The table, the words and the AI's answer have one number; the inputs stay when made again; taken away, nothing of it is left.

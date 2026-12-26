@@ -725,8 +725,8 @@ std::vector<DeepBar> deepBars(const Document& document, const ObjectId& id) {
           put(part, slab, b.count * layers, b.each, b.total * layers,
               std::string("外の面からかぶり ") + plain(*cover) + " を引き、間隔以下で割る" + (layers == 2 ? "。上下 2 段" : "") + (b.each > 0 ? "" : "。長さは所ごとに違う"));
         };
-        lay("掘り下げた耐圧盤（長い方の向き）", u);
-        if (slab.value("both_ways", false)) lay("掘り下げた耐圧盤（短い方の向き）", {-u.y, u.x});
+        lay("掘り下げた耐圧盤・長い向き", u);
+        if (slab.value("both_ways", false)) lay("掘り下げた耐圧盤・短い向き", {-u.y, u.x});
       }
     } else {
       const json footing = p.rebar.value("footing", json()), edge = p.rebar.value("footing_edge", json());
@@ -743,14 +743,14 @@ std::vector<DeepBar> deepBars(const Document& document, const ObjectId& id) {
       }
       if (!edge.is_object()) missing("掘り下げた底盤の両端の筋", "未入力：底盤の両端の鉄筋（配筋の入力）");
       else if (!p.known) missing("掘り下げた底盤の両端の筋", kAgain);
-      else put("掘り下げた底盤の両端の筋", edge, 2, 0, 2 * round, "2 本 × 底盤の芯の長さ " + decimals(round / 1000, 2) + " m。重ね・定着は入れていない");
+      else put("掘り下げた底盤の両端の筋", edge, 2, 0, 2 * round, "2 本 × 底盤の芯の長さ " + decimals(round / 1000, 2) + " m。重ね・定着は含まない");
     }
     // The main bar in the concrete under the walls: down with it.
     if (const json bottom = p.rebar.value("bottom", json()); !bottom.is_object()) missing("段差の壁の下の主筋", "未入力：立上りの下部の主筋（配筋の入力）");
     else if (!p.known) missing("段差の壁の下の主筋", kAgain);
     else {
       const int n = bottom.value("count", 1);
-      put("段差の壁の下の主筋", bottom, n, 0, n * round, std::to_string(n) + " 本 × 壁の芯の長さ " + decimals(round / 1000, 2) + " m。重ね・定着は入れていない");
+      put("段差の壁の下の主筋", bottom, n, 0, n * round, std::to_string(n) + " 本 × 壁の芯の長さ " + decimals(round / 1000, 2) + " m。重ね・定着は含まない");
     }
     // The step's walls: only what is given for them.
     const auto fixed = [&](const json& bar) { return anchorage ? *anchorage * diameter(bar) : 0.0; };
@@ -771,8 +771,8 @@ std::vector<DeepBar> deepBars(const Document& document, const ObjectId& id) {
     else {
       const int rows = bar.contains("count") ? bar.at("count").get<int>() : spaces(depth, bar.at("pitch").get<double>()) + 1;
       put("段差の壁の横筋", bar, rows * layers, 0, rows * layers * round,
-          (bar.contains("count") ? std::to_string(rows) + " 段" : "段差の上と下に 1 段ずつ、その間を間隔以下で割って " + std::to_string(rows) + " 段") +
-              std::string(layers == 2 ? " × 2 列" : "") + " × 壁の芯の長さ " + decimals(round / 1000, 2) + " m。重ね・定着は入れていない" + layerWords);
+          (bar.contains("count") ? std::to_string(rows) + " 段" : "上と下に 1 段、間を間隔以下で割り " + std::to_string(rows) + " 段") +
+              std::string(layers == 2 ? " × 2 列" : "") + " × 壁の芯の長さ " + decimals(round / 1000, 2) + " m。重ね・定着は含まない" + layerWords);
     }
     if (place.deep.slope <= 0 || !place.deep.inner) continue;
     if (!p.mat) {
@@ -907,7 +907,7 @@ std::string deepBarWords(const Document& document, const ObjectId& id) {
 
 draw::Table deepBarTable(const Document& document) {
   draw::Table t;
-  t.title = "掘り下げた所の鉄筋（拾い）";
+  t.title = "基礎の段差の配筋表（鉄筋の拾い）";
   t.headers = {"所", "部位", "鉄筋", "本数", "1 本の長さ mm", "延べ長さ m", "数え方"};
   std::string source;
   for (const ObjectId& id : dugPlans(document)) {
@@ -925,7 +925,7 @@ draw::Table deepBarTable(const Document& document) {
 
 draw::Table deepEarthTable(const Document& document) {
   draw::Table t;
-  t.title = "掘り下げた所の土と地業の量（ふだんの基礎より増える分）";
+  t.title = "基礎の段差の土と地業の量（ふだんより増える分）";
   t.headers = {"項目", "量", "数え方"};
   const SpecInputs inputs = specInputsOf(document);
   const auto plans = dugPlans(document);
@@ -940,7 +940,7 @@ draw::Table deepEarthTable(const Document& document) {
       area += d.areaM2 + d.slopeAreaM2;
       t.rows.push_back({head + "根切り（" + nameOf(d) + "）", cubic(d.excavationM3), "コンクリートの形どおり、余掘りを含まない"});
     }
-    if (e.beddingM3 > 0) t.rows.push_back({head + "根切り（斜めの面の地業の分）", cubic(e.beddingM3), "斜めの面の面積 × 地業の厚さ。底の下の分は、ふだんの基礎と同じなので増えない"});
+    if (e.beddingM3 > 0) t.rows.push_back({head + "根切り（斜めの面の地業の分）", cubic(e.beddingM3), "斜めの面の面積 × 地業の厚さ（底の下の分は増えない）"});
     const std::string open = !e.why.empty() ? "未評価" : "未入力";
     std::string how = (e.workSpace ? "余掘りの幅 " + whole(*e.workSpace) : std::string("余掘りの幅 未入力")) + "、" + (e.bank ? "法 1：" + plain(*e.bank) + "（高さ：水平）" : std::string("法 未入力"));
     if (!e.why.empty()) how = e.why;
@@ -1006,8 +1006,10 @@ void drawDeepBars(const Document& document, draw::View& view, const DeepFoundati
     view.items.push_back(std::move(l));
   };
   const auto spot = [&](double u, double v, double d) {
+    // An outline: a fill has the grey of the concrete's cut on a sheet.
     Item c;
-    c.kind = Item::Kind::Fill;
+    c.kind = Item::Kind::Polyline;
+    c.closed = true;
     c.pen = Pen::Visible;
     const double r = std::max(d / 2, 8.0);
     for (int k = 0; k < 12; ++k) c.points.push_back(gp_Pnt2d(u + r * std::cos(k * M_PI / 6), v + r * std::sin(k * M_PI / 6)));
@@ -1046,18 +1048,23 @@ void drawDeepBars(const Document& document, draw::View& view, const DeepFoundati
   if (layers == 2) faces = {-(s.half - cs - dv / 2), s.half - cs - dv / 2};
   if (vertical.is_object()) {
     any = true;
+    bool tall = false, wideLeg = false;
+    const double a = anchorage ? *anchorage * dv : 0.0;
     for (const double u : faces) {
-      const double a = anchorage ? *anchorage * dv : 0.0;
-      // Down into the concrete under the wall as far as its cover, the rest of the anchorage along it; up into the stem.
+      // Down into the concrete under the wall as far as its cover, the rest of the anchorage along it; up into the stem. In a
+      // mat both turn into the lowered slab (the other side is the slope, or the ground outside); in a footing, each its own way.
       const double down = std::min(a, std::max(0.0, s.thick + s.beam - cb)), top = std::min(s.base + a, s.stemTop - cs);
+      const double way = !p.mat && u < 0 ? -1 : 1, leg = std::min(a - down, std::max(0.0, (p.mat ? s.right : s.wide - cb) - way * u));
       std::vector<gp_Pnt2d> line;
-      if (a - down > 1) line.push_back(gp_Pnt2d(u + (u < 0 ? -1 : 1) * (a - down), s.low - down));
+      if (leg > 1) line.push_back(gp_Pnt2d(u + way * leg, s.low - down));
       line.push_back(gp_Pnt2d(u, s.low - down));
       line.push_back(gp_Pnt2d(u, top));
       bent(std::move(line));
-      if (a > 0 && s.base + a > s.stemTop - cs + 1)
-        view.calculationNotes.push_back("要確認：段差の壁の縦筋の定着 " + whole(a) + " mm は、立上りの高さの中に真っすぐには入りません（納まりは設計で決めます）。");
+      tall = tall || (a > 0 && s.base + a > s.stemTop - cs + 1);
+      wideLeg = wideLeg || (!p.mat && leg < a - down - 1);
     }
+    if (tall) view.calculationNotes.push_back("要確認：段差の壁の縦筋の定着 " + whole(a) + " mm は、立上りの高さの中に真っすぐには入りません（納まりは設計で決めます）。");
+    if (wideLeg) view.calculationNotes.push_back("要確認：段差の壁の縦筋の定着 " + whole(a) + " mm は、底盤の幅の中で曲げても入りきりません（納まりは設計で決めます）。");
     label(faces.back(), s.low + (s.base - s.low) * 0.3, "段差の壁の縦筋 " + shown(vertical) + (layers == 2 ? " ダブル" : ""));
   } else open.push_back("段差の壁の縦筋");
   if (across.is_object()) {
@@ -1088,7 +1095,7 @@ void drawDeepBars(const Document& document, draw::View& view, const DeepFoundati
   for (const std::string& o : open) names += (names.empty() ? "" : "・") + o;
   if (any) {
     view.calculationNotes.push_back("鉄筋は基礎計画の入力から描いています（位置は、かぶり厚さの入力" +
-                                    std::string(p.rebar.contains("cover_stem") && p.rebar.contains("cover_base") ? "" : "。無い所は描くための目安：壁 40・底盤 60 mm") + "）。本数と長さは表「掘り下げた所の鉄筋（拾い）」。");
+                                    std::string(p.rebar.contains("cover_stem") && p.rebar.contains("cover_base") ? "" : "。無い所は描くための目安：壁 40・底盤 60 mm") + "）。本数と長さは表「基礎の段差の配筋表（鉄筋の拾い）」。");
     if (!names.empty()) view.calculationNotes.push_back("未入力（描いていません）：" + names + "。構造の設計で決めて入れます。");
   } else view.calculationNotes.push_back("鉄筋は描いていません：段差の所の配筋・定着は 未入力（構造の設計で決めます）。");
 }
