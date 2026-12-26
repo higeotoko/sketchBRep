@@ -13008,6 +13008,19 @@ Status Modeler::fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectI
     if (!current) return Status::failure("Object not found");
     if (current->locked) return Status::failure("'" + current->name + "' is locked");
     Object wall = *current;
+    // Lane houses6b (D-8): fitted to another roof before: from its own height again. As tall as that roof made it and cut by
+    // this one alone, it stood up through that roof (the wall between a house and its lean-to, up to the ridge).
+    if (const auto was = wall.attributes.find(kTopRoof); was != wall.attributes.end() && was->second != roofId)
+      if (const auto own = wall.attributes.find(kHeightBefore); own != wall.attributes.end())
+        if (const auto band = wallBand(document_, wall)) {
+          Recipe recipe = band->recipe;
+          auto& push = std::get<ExtrudeOp>(recipe.modifiers.front());
+          push.distance = std::copysign(std::strtod(own->second.c_str(), nullptr), push.distance);
+          if (std::abs(push.distance) > 1.0) {
+            if (band->path.empty()) wall.recipe = std::move(recipe);
+            else replaceOperand(wall.recipe, band->path, 0, std::move(recipe));
+          }
+        }
     wall.attributes[kTopRoof] = roofId;
     wall.attributes.erase(kTopLevel);  // its top is the roof's now
     if (!fitWallToRoof(document_, wall, cut.value(), document_.regenContext()))
@@ -13645,6 +13658,9 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
     const gp_Pnt foot = std::get<RectangleProfile>(band->recipe.base).plane.origin.Transformed(band->toWorld);
     if (foot.Z() >= roof.height - 1.0) continue;  // stands on or above the bearing height: another storey
     if (storey && foot.Z() < *storey - 1.0 && band->z1 < roof.height - 1.0) continue;  // a storey further down
+    // Lane houses6b (D-8): nor one fitted to a higher roof already (the wall a lean-to stands against: its top is that roof's).
+    if (const auto fitted = o.attributes.find(kTopRoof); fitted != o.attributes.end() && fitted->second != roofId)
+      if (const auto other = storedRoof(document_, fitted->second); other && roofInFrame(other->first, other->second).height > roof.height + 1.0) continue;
     const gp_Pnt mid = band->start.Translated(gp_Vec(band->dir) * (band->length / 2));
     if (within(mid) && !carriesAWall(*band)) out.push_back(o.id);
   }

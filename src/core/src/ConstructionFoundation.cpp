@@ -2,6 +2,7 @@
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FoundationPiles.h"
 #include "sbr/Codec.h"
+#include "GroundWork.h"  // lane houses6b: dampProofUnderGround
 #include "sbr/KernelError.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/FoundationDeep.h"  // docs/lanes/refbuild6.md
@@ -91,6 +92,8 @@ struct Sources {
   double padWidth=0,padDepth=0,padHeight=0;
   std::string signature, key;
   double top=0, stemWidth=0, stemHeight=0, footWidth=0, footHeight=0, packing=0, slabThickness=0, edgeWidth=0, edgeDepth=0, innerWidth=0, innerDepth=0;
+  // Lane houses6b (C-4): how far over the footings' top the 防湿コンクリート lies (damp_proof_top_z; 0: on the footings).
+  double dampRaise=0;
   double dampProof=0;  // docs/lanes/smallfix3.md: 防湿コンクリート (土間) inside a strip foundation, its thickness (0 = none)
   // Lane porch2 (例題I 抜-6): the interior stems' own width and height (0: as the outer ones'); the runs found interior
   // (set when the outline is known).
@@ -209,7 +212,7 @@ struct Sources {
       f.top=e["top_z"].get<double>(); need(std::isfinite(f.top) && std::abs(f.top)<1e9, "土間の上端が範囲外です");
       f.thickness=dimension(e,"thickness",150);
       need(!e.contains("fill") || e["fill"].is_boolean(), "fillはtrue/falseです"); f.fill=e.value("fill",true);
-      const double floor=top-stemHeight+(mat?0:dampProof);
+      const double floor=top-stemHeight+(mat?0:dampRaise+dampProof);
       need(f.top-f.thickness>=floor-1e-6, mat ? "土間コンクリートの下端が耐圧盤の上端より下になります。土間の高さ・厚さか、立上りの高さを直します"
                                              : "土間コンクリートの下端が底盤（防湿コンクリート）の上端より下になります。土間の高さ・厚さか、立上りの高さを直します");
       json row={{"outline",points},{"top_z",f.top},{"thickness",f.thickness},{"fill",f.fill}};
@@ -311,7 +314,7 @@ struct Sources {
                               "packing_mm", "top_z", "passages", "passages_auto", "earth_floors", "rebar", "piles",
                               "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings", "deep_zones"});  // lane porch2, refbuild6
     else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z",
-                          "damp_proof_thickness", "earth_floors", "passages", "passages_auto", "rebar", "piles",
+                          "damp_proof_thickness", "damp_proof_top_z", "earth_floors", "passages", "passages_auto", "rebar", "piles",
                           "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings", "deep_zones"});  // lane porch2, refbuild6
     readPiles();
     need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定します（frame は generate_frame の答えの frame、架構の id です）");
@@ -481,6 +484,17 @@ struct Sources {
       need(std::isfinite(top) && std::abs(top)<1e9, "基礎天端が範囲外です");
     }
     inputs["stem_width"]=stemWidth; inputs["stem_height"]=stemHeight; inputs["packing_mm"]=packing;
+    if (inputs.contains("damp_proof_top_z")) {
+      if (!(dampProof > 0)) inputs.erase("damp_proof_top_z");  // the slab taken out: its height goes with it
+      else {
+        need(inputs["damp_proof_top_z"].is_number(), "damp_proof_top_z（防湿コンクリートの上端の高さmm）は数です");
+        const double at = inputs["damp_proof_top_z"].get<double>();
+        need(std::isfinite(at) && at >= top-stemHeight+dampProof-1e-6 && at < top, "防湿コンクリートの上端は、底盤の上端＋厚さ以上、基礎天端より下にします");
+        dampRaise = std::max(0.0, at-dampProof-(top-stemHeight));
+        need(dampRaise < 1e-6 || !inputs.contains("deep_zones") || inputs["deep_zones"].empty(),
+             "防湿コンクリートの高さの指定（damp_proof_top_z）は、基礎の底を掘り下げた所がある基礎では未対応です");
+      }
+    }
     readEarthFloors();
     readOutdoor(d);  // lane porch2
     readDeepZones();  // lane refbuild6
@@ -667,7 +681,7 @@ Object slab(const Document& d, const Sources& plan, const ObjectId& root, const 
 // stems from the footing's top (the stems' bottom) up by its thickness, the stems taken out of it so no concrete is
 // counted twice. A steel floor post stands on it (工程 8「土台・柱の支え」 finds concrete under the post).
 Object dampProofSlab(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>& loop) {
-  std::vector<gp_Pnt> points; const double bottom=stemBase(plan);
+  std::vector<gp_Pnt> points; const double bottom=stemBase(plan)+plan.dampRaise;
   for (auto p : loop) { p.SetZ(bottom); points.push_back(p); }
   Recipe prism; prism.base=PolygonProfile{points}; prism.modifiers.push_back(ExtrudeOp{plan.dampProof});
   BooleanFeature cut; cut.kind=BooleanKind::Subtract;
@@ -675,11 +689,23 @@ Object dampProofSlab(const Document& d, const Sources& plan, const ObjectId& roo
   cut.operands.push_back(operand(stemsOf(plan, bottom, plan.dampProof, plan.dampProof)));
   return part(d, root, "foundation_damp_proof", "防湿コンクリート（土間・計画）", Recipe{cut,{}});
 }
+// Lane houses6b (C-4): the fill between the footings' top and a 防湿コンクリート laid higher (damp_proof_top_z).
+Object dampProofFill(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>& loop) {
+  std::vector<gp_Pnt> points; const double bottom=stemBase(plan);
+  for (auto p : loop) { p.SetZ(bottom); points.push_back(p); }
+  Recipe prism; prism.base=PolygonProfile{points}; prism.modifiers.push_back(ExtrudeOp{plan.dampRaise});
+  BooleanFeature cut; cut.kind=BooleanKind::Subtract;
+  cut.operands.push_back(operand(std::move(prism)));
+  cut.operands.push_back(operand(stemsOf(plan, bottom, plan.dampRaise, plan.dampRaise)));
+  Object fill=part(d, root, "foundation_earth_fill", "防湿コンクリートの下の埋め戻し（計画）", Recipe{cut,{}});
+  fill.attributes["material_class"]="fill";
+  return fill;
+}
 // Lane doma (docs/428 P0'): an earth floor's concrete (土間コンクリート) and the fill under it, between the stems (the
 // stems taken out of both, so no concrete is counted twice and nothing runs under a sill).
 std::vector<Object> earthFloorParts(const Document& d, const Sources& plan, const ObjectId& root) {
   std::vector<Object> out;
-  const double floor=stemBase(plan)+(plan.mat?0:plan.dampProof);
+  const double floor=stemBase(plan)+(plan.mat?0:plan.dampRaise+plan.dampProof);
   for (const auto& f : plan.earthFloors) {
     const auto between=[&](double base, double height) {
       std::vector<gp_Pnt> points; for (auto p : f.outline) { p.SetZ(base); points.push_back(p); }
@@ -1864,7 +1890,11 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
         parts.push_back(matStems(document_,plan,root.id,loop?&*loop:nullptr));
       }
       parts.push_back(network(document_,plan,root.id,true));
-      if(plan.dampProof>0) parts.push_back(dampProofSlab(document_,plan,root.id,outline(document_,plan)));
+      if(plan.dampProof>0) {
+        const auto loop=outline(document_,plan);
+        parts.push_back(dampProofSlab(document_,plan,root.id,loop));
+        if(plan.dampRaise>1.0) parts.push_back(dampProofFill(document_,plan,root.id,loop));
+      }
     }
     DeepMade deep;
     if(!plan.deepZones.empty()) deep=digDown(document_,plan,root.id,parts);  // lane refbuild6
@@ -1950,8 +1980,12 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     }
     r["warnings"]={"布基礎の計画形状です。地盤・構造・配筋・開口等は未照査。寸法の初期値は設計値ではありません。",
       "対象は指定した土台下のみ。床束下の束石・土台のない耐力壁下・べた基礎は別途計画します。"};
-    if(plan.dampProof>0) r["warnings"].push_back("防湿コンクリートは立上りの外周の内側を、底盤の上から厚さ分だけ埋める計画形状です。"
-      "下の砕石・防湿フィルム・地盤面との高さの関係は確認していません。");
+    if(plan.dampProof>0) {
+      r["warnings"].push_back(std::string("防湿コンクリートは立上りの外周の内側を、")+(plan.dampRaise>1.0?"指定した上端の高さで":"底盤の上から")+
+        "厚さ分だけ埋める計画形状です。下の砕石・防湿フィルムは確認していません。");
+      // Lane houses6b (C-4): deep footings (a frost depth) take the slab on them under the ground: a pit under the floor.
+      if(const std::string low=doc::dampProofUnderGround(document_,plan.top-plan.stemHeight+plan.dampRaise+plan.dampProof);!low.empty()) r["warnings"].push_back(low);
+    }
     if(!carried.empty()) {
       r["carried"]=carried;
       r["warnings"].push_back("作り直す前の基礎に入れてあった断熱（基礎断熱）・外皮の入力を、新しい部品に引き継ぎました（"+std::to_string(carried.size())+

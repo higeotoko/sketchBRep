@@ -196,3 +196,59 @@ TEST_F(Houses6b, ANeighboursSideIsMatchedInPlan) {
   EXPECT_NEAR((*edge)[1].Z(), geometry->vertices[2].Z(), 1e-9);  // the outline's own points come back
   EXPECT_FALSE(geometry->matchEdge(gp_Pnt(12000, 0, 0), gp_Pnt(12000, 13000, 0)));
 }
+
+// C-4: deep footings (a frost depth) took the 防湿コンクリート on them far under the ground, and nothing said it. It can be laid
+// higher, on a fill, and the sheet's note says which.
+TEST_F(Houses6b, TheDampProofSlabOverDeepFootingsIsSaidAndCanBeRaised) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 561}}}}});
+  const json made = frame({{"x_bays", 4}, {"y_bays", 4}, {"storeys", 1}});
+  json inputs = {{"type", "strip"}, {"frame", made.at("frame")}, {"top_z", 400}, {"stem_height", 1000}, {"damp_proof_thickness", 60}};
+  const auto generate = [&](const json& change, const json& replace = json()) {
+    json args = {{"inputs", change}, {"preview", false}, {"expected_revision", m.history().revision()}};
+    if (!replace.is_null()) args["replace"] = replace;
+    return ok("generate_foundation", args);
+  };
+  const auto top = [&](const json& r, const char* kind) {
+    double x0, y0, z0, x1, y1, z1;
+    const Object* o = m.document().find(r.at("quantities").at(kind).at("ids").at(0).get<std::string>());
+    m.document().worldBounds(*o).Get(x0, y0, z0, x1, y1, z1);
+    return z1;
+  };
+  const json deep = generate(inputs);
+  EXPECT_NEAR(top(deep, "foundation_damp_proof"), -540, 1.0);
+  EXPECT_TRUE(has(deep.at("warnings").dump(), "GL より 540 mm 低く")) << deep.at("warnings").dump();
+  EXPECT_FALSE(deep.at("quantities").contains("foundation_earth_fill"));
+  const json raised = generate({{"damp_proof_top_z", 50}}, deep.at("foundation"));
+  EXPECT_NEAR(top(raised, "foundation_damp_proof"), 50, 1.0);
+  EXPECT_NEAR(top(raised, "foundation_earth_fill"), -10, 1.0);
+  EXPECT_FALSE(has(raised.at("warnings").dump(), "低く")) << raised.at("warnings").dump();
+  // The slab taken out takes its height with it.
+  const json none = generate({{"damp_proof_thickness", nullptr}}, raised.at("foundation"));
+  EXPECT_FALSE(none.at("quantities").contains("foundation_damp_proof"));
+  EXPECT_FALSE(none.at("quantities").contains("foundation_earth_fill"));
+}
+
+// D-8: the wall between a house and its lean-to, fitted to the main roof and then to the lean-to's, stood up through the main
+// roof to its ridge's height.
+TEST_F(Houses6b, AWallBetweenAHouseAndItsLeanToStaysUnderTheMainRoof) {
+  constexpr double base = 561, plate = 3561;
+  const json walls = ok("create_wall", {{"points", {{0, 6 * M}, {10 * M, 6 * M}}}, {"type", "interior_board"}, {"base", base}, {"height", plate - base}});
+  std::string wall;
+  for (const Object& o : m.document().objects())
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "wall") wall = o.id;
+  ASSERT_FALSE(wall.empty()) << walls.dump();
+  const std::string main = ok("create_roof", {{"outline", {{0, 0}, {10 * M, 0}, {10 * M, 6 * M}, {0, 6 * M}}}, {"kind", "hip"}, {"height", plate}, {"pitch", 4}, {"eave", 600}}).at("id");
+  const std::string lean = ok("create_roof", {{"outline", {{0, 6 * M}, {10 * M, 6 * M}, {10 * M, 8 * M}, {0, 8 * M}}}, {"kind", "shed"}, {"fall", {0, 1}},
+                                              {"wall_sides", {0}}, {"height", base + 2200}, {"pitch", 1.5}, {"eave", 450}}).at("id");
+  const auto top = [&] {
+    double x0, y0, z0, x1, y1, z1;
+    m.document().worldBounds(*m.document().find(wall)).Get(x0, y0, z0, x1, y1, z1);
+    return z1;
+  };
+  ok("fit_walls_to_roof", {{"roof", main}});
+  EXPECT_LT(top(), plate + 100);
+  EXPECT_TRUE(m.wallsUnderRoof(lean).empty());  // the main roof's
+  ok("fit_walls_to_roof", {{"roof", lean}, {"walls", {wall}}});  // named: still not up through the main roof
+  EXPECT_LT(top(), plate + 100);
+  EXPECT_EQ(m.wallsUnderRoof(main).size(), 1u);  // and the main roof takes it back
+}

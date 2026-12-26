@@ -263,7 +263,7 @@ def services():
 
 
 def energy():
-    inside = [q for n, q in R.items() if n != "車庫"]
+    inside = [q for n, q in R.items() if n not in ("車庫", "押入")]  # 押入は置く物が無い（1 室でも無いと全部断られる）
     return [
         call("set_energy_route", {"route": "spec", "region": 7, "source": F}),
         call("make_ceilings", {"rooms": list(R.values())}, save="ceil"),

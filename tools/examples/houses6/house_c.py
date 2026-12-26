@@ -221,7 +221,7 @@ def structure():
 
 
 STRIP = {"type": "strip", "frame": "$frame.frame", "stem_width": 150, "stem_height": TOP + 750 - 150, "footing_width": 600, "footing_thickness": 150,
-         "damp_proof_thickness": 60,
+         "damp_proof_thickness": 60, "damp_proof_top_z": 60,
          "rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1}, "vertical": {"bar": "D10", "pitch": 200, "hook": True},
                    "web": {"bar": "D10", "count": 4}, "footing": {"bar": "D10", "pitch": 200}, "footing_edge": {"bar": "D10"}, "grade": "SD295",
                    "concrete_fc": 24, "slump": 18, "cover_stem": 40, "cover_base": 60, "source": F}}

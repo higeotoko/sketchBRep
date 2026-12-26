@@ -3194,6 +3194,7 @@
     "footing_width": 600,
     "footing_thickness": 150,
     "damp_proof_thickness": 60,
+    "damp_proof_top_z": 60,
     "rebar": {
      "top": {
       "bar": "D13",
@@ -3242,6 +3243,7 @@
     "footing_width": 600,
     "footing_thickness": 150,
     "damp_proof_thickness": 60,
+    "damp_proof_top_z": 60,
     "rebar": {
      "top": {
       "bar": "D13",

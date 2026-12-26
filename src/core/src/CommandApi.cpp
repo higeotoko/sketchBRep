@@ -4809,7 +4809,7 @@ const std::vector<CommandDef>& commands() {
        "Walls made by create_wall stand up to the underside of 'roof' (create_roof): made tall enough, then cut "
        "to it (gable-end walls get their triangle). 'walls': ids, or omit for the walls on the roof's outline (lane "
        "persona1a: the outer and gable-end walls, their line within 300 mm of an outline side, starting below its bearing "
-       "height; the partitions inside stay at their height unless named). They stay walls (length, type, openings "
+       "height, not fitted to a higher roof already; the partitions inside stay at their height unless named). They stay walls (length, type, openings "
        "editable) and are fitted again when the roof or the wall changes or moves. Refused, with nothing "
        "changed, for a wall reshaped by hand or wholly above the roof. One undo step.",
        SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}, "walls": {"type": "array", "items": {"type": "string"}}},
@@ -9240,6 +9240,8 @@ const std::vector<CommandDef>& commands() {
        "post_footings:[{at:[x,y],top_z,width:600,depth:400}] (footings of posts outside the house; planning sizes, not design values), "
        "damp_proof_thickness (mm, 0 or absent = none; docs/lanes/smallfix3.md): a 防湿コンクリート (土間) filling the outer outline of "
        "the stems from the footing top, the stems taken out (the sills must form one closed loop); steel floor posts stand on it. "
+       "damp_proof_top_z (world mm): its top laid higher than on the footings, on a fill (deep footings, a frost depth: else the "
+       "underfloor is a pit below the ground; omitted = on the footings; not together with a dug place). "
        "top_z optional world elevation; omitted = sill bottom minus packing. Sources must be horizontal, coplanar rectangular sills. "
        "Unions intersections per layer for net concrete volume. Preview by default; apply requires expected_revision or atomic proposal/batch. "
        "replace regenerates a plan; edited outputs need on_modified:replace. Identical re-runs do not duplicate a plan. "

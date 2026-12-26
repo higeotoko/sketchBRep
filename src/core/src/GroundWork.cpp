@@ -61,14 +61,27 @@ std::optional<double> heightOn(const draw::View& view, double z) {
 }
 }  // namespace
 
-std::vector<FoundationDepth> foundationDepths(const Document& document) {
-  std::vector<FoundationDepth> all;
-  const std::vector<Plan> plans = plansOf(document);
-  if (plans.empty()) return all;
+namespace {
+std::optional<double> groundLineOf(const Document& document) {
   std::optional<double> ground = groundLevelStudy(document).glZ;
   if (!ground)
     for (const FloorLevel& l : document.settings().levels)
       if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) ground = l.elevation;
+  return ground;
+}
+}  // namespace
+
+std::string dampProofUnderGround(const Document& document, double top) {
+  const auto ground = groundLineOf(document);
+  if (!ground || top > *ground - 1.0) return {};
+  return "防湿コンクリート（土間）の上端が GL より " + mm(std::round(*ground - top)) + " mm 低く、床下が地面より低くなります（要確認：上端の高さを決めます）。";
+}
+
+std::vector<FoundationDepth> foundationDepths(const Document& document) {
+  std::vector<FoundationDepth> all;
+  const std::vector<Plan> plans = plansOf(document);
+  if (plans.empty()) return all;
+  const std::optional<double> ground = groundLineOf(document);
   for (const Plan& plan : plans) {
   const json& in = plan.inputs;
   FoundationDepth out;
@@ -133,8 +146,19 @@ std::string groundWorkNote(const Document& document) {
   // Lane drawreview5: the thin slab under the floor by name (a strip's, on its footing).
   std::string damp;
   if (plan.value("type", std::string("strip")) == "strip" && plan.contains("damp_proof_thickness") && plan.at("damp_proof_thickness").is_number() &&
-      plan.at("damp_proof_thickness").get<double>() > 0)
-    damp = "床下の防湿コンクリート（土間）：厚さ " + mm(plan.at("damp_proof_thickness").get<double>()) + " mm（底盤の上）。";
+      plan.at("damp_proof_thickness").get<double>() > 0) {
+    const double thick = plan.at("damp_proof_thickness").get<double>();
+    // Lane houses6b (C-4): where it lies: on the footings, or higher on a fill (damp_proof_top_z).
+    const auto depth = foundationDepth(document);
+    const bool raised = plan.contains("damp_proof_top_z") && plan.at("damp_proof_top_z").is_number();
+    const double top = raised ? plan.at("damp_proof_top_z").get<double>() : depth ? depth->base + thick : 0.0;
+    std::string where = "底盤の上";
+    if (raised && depth && top - thick > depth->base + 1.0) {
+      where = "埋め戻しの上";
+      if (depth->ground) where += "、上端 GL" + std::string(top < *depth->ground - 0.5 ? "-" : "+") + mm(std::round(std::abs(top - *depth->ground)));
+    }
+    damp = "床下の防湿コンクリート（土間）：厚さ " + mm(thick) + " mm（" + where + "）。" + (depth ? dampProofUnderGround(document, top) : std::string());
+  }
   return "基礎の下（地業）：" + words + (words.find("未入力") == std::string::npos ? "" : "。未入力の物は、施工の前に決めて「特記仕様書の入力」に入れます") + "。" + damp;
 }
 
