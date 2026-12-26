@@ -246,6 +246,7 @@ add_executable(sbr_core_tests
   test_interior1.cpp  # docs/lanes/interior1.md
   test_furniture1.cpp  # docs/lanes/furniture1.md
   test_roofparts1.cpp  # docs/lanes/roofparts1.md
+  test_roofparts2.cpp  # docs/lanes/roofparts1.md (その 2)
   test_stair.cpp
   test_schedules.cpp
   test_command_api_files.cpp

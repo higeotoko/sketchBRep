@@ -29,7 +29,7 @@ std::string kindLabel(const std::string& kind) {
       {"roof_gutter", "軒樋"}, {"downspout", "竪樋"},   {"snow_guard", "雪止め"}, {"skylight", "トップライト"}, {"ridge_vent", "換気棟"},  // docs/lanes/roofparts1.md
       {"porch", "ポーチ"},     {"canopy", "庇"},        {"baywindow", "出窓"},   {"anchor_bolt", "アンカーボルト"},
       // docs/lanes/uxreview1.md: the rest of a timber frame, as its preview counts them
-      {"girder", "大梁"},      {"roof_beam", "小屋梁"}, {"sloped_beam", "登り梁"}, {"eave_arm", "軒の腕木"}, {"hip_rafter", "隅木"},
+      {"girder", "大梁"},      {"roof_beam", "小屋梁"}, {"sloped_beam", "登り梁"}, {"eave_arm", "軒の腕木"}, {"verge_arm", "けらばの腕木"}, {"fascia", "鼻隠し"}, {"roof_sheathing", "野地板"}, {"hip_rafter", "隅木"},
       {"valley_rafter", "谷木"}, {"blocking", "転び止め"}, {"horizontal_brace", "火打梁"}, {"roof_nuki", "小屋貫"},
       {"roof_sway_brace", "桁行筋かい"}, {"floor_post", "床束"}, {"floor_girder", "大引"}, {"floor_sheathing", "床合板"},
       {"joint", "継手"},       {"column_connection", "柱頭・柱脚の金物"}, {"beam_end_plate", "梁端の金物"},

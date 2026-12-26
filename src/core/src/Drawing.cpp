@@ -4,6 +4,7 @@
 #include "sbr/ConstructionQuantity.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/ConstructionRoofFit.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofparts1
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
 #include <nlohmann/json.hpp>
@@ -573,6 +574,8 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
     // Lane readfix (見直し 8): a wall's 間柱 are of the 軸組図, not of a roof's framing (the short ones over a 下屋 were marked
     // on the 下屋伏図 as if they were its members).
     if (role == "stud") return false;
+    // Lane roofparts1: the 野地板 lies over the whole framing (the beams would read as hidden lines under it): told in the notes.
+    if (role == "roof_sheathing") return false;
   }
   // docs/260 (owner 2026-11-22 "書かないようにする"): a plan at 1:50 or larger (1:20...) leaves out
   // the site's outline: drawn, it took the paper (at 1:20 the drawing did not fit A1).
@@ -3567,7 +3570,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             // Lane structdraw (A-6): a frame member cut (土台・桁・胴差・梁・柱・垂木 ...) is structural timber: its cut
             // crossed as the legend's 構造用の木材の切り口 (it was a grey fill, the wall's core crossed instead).
             static const std::set<std::string> kTimber = {"sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam",
-                                                          "roof_beam", "rafter", "purlin", "ridge", "sloped_beam", "eave_arm", "column",
+                                                          "roof_beam", "rafter", "purlin", "ridge", "sloped_beam", "eave_arm", "verge_arm", "fascia", "column",
                                                           "through_column", "stud", "roof_post", "hip_rafter", "valley_rafter",
                                                           "roof_nuki", "roof_sway_brace"};  // lane sway1
             // Lane draw3 (製図レビュー その3 N-2: one sign for one thing): on a floor plan the columns and studs the cut passes
@@ -3578,7 +3581,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                         (k->second == "column" || k->second == "through_column" || k->second == "stud");
             if (kTimber.count(k->second) && !markedBySymbol) {
               // the main members a × over the cut (5), the auxiliary ones one diagonal (4) (建築工事標準詳細図 p.3)
-              static const std::set<std::string> kAuxiliary = {"stud", "joist", "rafter", "eave_arm", "blocking", "roof_post", "roof_nuki", "roof_sway_brace"};
+              static const std::set<std::string> kAuxiliary = {"stud", "joist", "rafter", "eave_arm", "verge_arm", "fascia", "blocking", "roof_post", "roof_nuki", "roof_sway_brace"};
               acrossOf = [](const gp_Pnt&) { return 0.0; };
               bands.push_back({-1.0, 1.0, kAuxiliary.count(k->second) ? 4 : 5});
             }
@@ -6750,6 +6753,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation") addPileMarks(document, spec, proj, view);  // lane pile2
   doc::addFloorHoleMarks(document, spec, proj.toLocal, view);  // lane drawlabels (D-22): the stairwell crossed and named
   detail::addSlopedBeamMarks(document, spec, drawn, view);  // lane nobori3: the 登り梁's fall, ridge line, tops and pitch
+  if (spec.kind == ViewKind::Plan && spec.framingPreset == "roof" && (spec.roles.empty() || !spec.withoutRoles))  // lane roofparts1
+    for (const auto& line : construction::roofPartLines(document, spec.roofZone))
+      view.calculationNotes.push_back(line.name + "：" + line.words + (line.role == "roof_sheathing" ? "。板は描いていない（下の材が読めるように）。割付け・水平構面の強さは未評価。" : "。強さ・留め付けは未評価。"));
   detail::addFloorFramingMarks(document, spec, drawn, view);  // lane floorfound (D-18・D-24): sills, columns, joints
   detail::addPostMarks(document, spec, view);  // lane posts (D-5・D-15・D-16): 上階柱・受け梁, through columns, 跳ね出し
   detail::addStructureColumnMarks(document, spec, view);  // lane structdraw (A-1・A-2): columns, hold-down anchors
@@ -7313,7 +7319,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
     }
     static const std::set<std::string> kInRows = {"joist", "rafter", "stud", "floor_girder", "floor_post", "purlin",
-                                                  "roof_post", "sloped_beam", "eave_arm", "blocking", "floor_sheathing",
+                                                  "roof_post", "sloped_beam", "eave_arm", "verge_arm", "blocking", "floor_sheathing",
                                                   "roof_nuki", "roof_sway_brace"};  // lane sway1
     for (const int axis : {0, 1}) {
       const auto along = [&](std::size_t k) { return axis == 0 ? marks[k].at.X() : marks[k].at.Y(); };
@@ -7336,7 +7342,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             sideBySide = marks[row[k]].body.empty() || hi - lo < step - 1.0;
             // Lane drawreview5 (例題K 「OB02 大引 @3640」): on a plan a long member lying along the row is in one line with the
             // next (a gap between them), not beside it: the step is no pitch.
-            static const std::set<std::string> kLong = {"joist", "rafter", "floor_girder", "purlin", "sloped_beam", "eave_arm"};
+            static const std::set<std::string> kLong = {"joist", "rafter", "floor_girder", "purlin", "sloped_beam", "eave_arm", "verge_arm"};
             if (sideBySide && spec.kind == ViewKind::Plan && kLong.count(marks[row[k]].role)) {
               double lo2 = 1e300, hi2 = -1e300;
               for (const gp_Pnt2d& p : marks[row[k]].body) lo2 = std::min(lo2, axis == 0 ? p.Y() : p.X()), hi2 = std::max(hi2, axis == 0 ? p.Y() : p.X());

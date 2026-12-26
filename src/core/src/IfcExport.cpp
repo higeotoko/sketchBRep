@@ -307,6 +307,9 @@ const ElementKind* elementKind(const std::string& kind) {
       {"joist", {"IFCBEAM", "JOIST"}},
       {"rafter", {"IFCMEMBER", "RAFTER"}},
       {"eave_arm", {"IFCMEMBER", "RAFTER"}},  // lane refbuild5
+      {"verge_arm", {"IFCMEMBER", "RAFTER"}},  // lane roofparts1
+      {"fascia", {"IFCMEMBER", "USERDEFINED", "FASCIA"}},
+      {"roof_sheathing", {"IFCPLATE", "SHEET"}},
       {"hip_rafter", {"IFCMEMBER", "RAFTER"}},
       {"valley_rafter", {"IFCMEMBER", "RAFTER"}},
       {"rafter_hanger", {"IFCMEMBER", "MEMBER"}},
@@ -1197,6 +1200,8 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
       int material = 0;
       std::string materialName;
       if (kind == "floor_sheathing") material = materialOf(materialName = "床合板（規格は未入力）", "wood");
+      else if (kind == "roof_sheathing" || (kind == "fascia" && !attribute(o, "part_material").empty()))  // lane roofparts1: as given
+        material = materialOf(materialName = attribute(o, "part_material").empty() ? std::string("野地板（種類は未入力）") : attribute(o, "part_material"), "wood");
       else if (materialClass == "timber" || (materialClass.empty() && timberGiven(kind) && design && sawn(design->section)))
         material = timberOf(kind), materialName = "timber:" + kind;  // lane codereview2: not the line's number: the GlobalIds stay
       else if (materialClass == "steel") material = materialOf(materialName = "鋼材（鋼種は未入力）", "steel");

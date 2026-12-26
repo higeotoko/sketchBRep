@@ -2957,6 +2957,7 @@ draw::Table materialTableOf(const Document& document) {
   std::vector<std::pair<std::string, std::string>> order;
   int unclassified = 0;  // lane codereview3: said in the notes
   std::map<std::pair<std::string, std::string>, std::pair<std::string, int>> grouped;  // -> (role name, count)
+  std::map<std::pair<std::string, std::string>, std::string> ownMaterial;  // lane roofparts1: 野地板・鼻隠し, given with the part
   for (const auto& row : report.at("rows")) {
     const std::string role = row.value("role", std::string());
     if (role == "unclassified") {
@@ -2965,6 +2966,7 @@ draw::Table materialTableOf(const Document& document) {
     }
     const std::string section = row.value("section", std::string());
     const auto key = std::make_pair(role, section);
+    if (const std::string own = row.value("part_material", std::string()); !own.empty()) ownMaterial[key] = own;  // lane roofparts1
     auto [it, fresh] = grouped.try_emplace(key, row.value("role_name", role), 0);
     if (fresh) order.push_back(key);
     it->second.second += row.value("count", 0);
@@ -2973,8 +2975,8 @@ draw::Table materialTableOf(const Document& document) {
   // (as roles.json lists them; the parsed object would sort the keys)
   std::map<std::string, std::size_t> rank;
   for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
-                           "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "eave_arm", "blocking", "horizontal_brace", "brace",
-                           "roof_post", "roof_nuki", "roof_sway_brace", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "rafter_hanger", "lintel", "window_sill"})
+                           "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "eave_arm", "verge_arm", "blocking", "horizontal_brace", "brace",
+                           "roof_post", "roof_nuki", "roof_sway_brace", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "rafter_hanger", "fascia", "roof_sheathing", "lintel", "window_sill"})
     rank.emplace(role, rank.size());
   std::stable_sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
     const auto ra = rank.count(a.first) ? rank.at(a.first) : rank.size();
@@ -2985,6 +2987,10 @@ draw::Table materialTableOf(const Document& document) {
   for (const auto& key : order) {
     const auto& [name, count] = grouped.at(key);
     const auto* m = lookup(key.first);
+    if (const auto own = ownMaterial.find(key); own != ownMaterial.end() && (!m || m->role == "default")) {  // lane roofparts1
+      t.rows.push_back({name, key.second, std::to_string(count), own->second, "未入力", "", "", "架構の入力（roof_parts）"});
+      continue;
+    }
     if (!m) ++missing;
     t.rows.push_back({name, key.second, std::to_string(count), m ? m->material : "未入力", m ? (m->grade.empty() ? "未入力" : m->grade) : "未入力",
                       m ? m->moisture : "", m ? m->treatment : "", m ? m->source : ""});
@@ -13651,6 +13657,10 @@ std::vector<SlopedBeamJoint> slopedBeamJoints(const Document& document) {
       ++ends[{2, "軒の腕木", "桁に載せ、登り梁の側面に添える", attribute(o, "arm_hardware")}];
       continue;
     }
+    if (attribute(o, "kind") == "verge_arm") {  // lane roofparts1
+      ++ends[{2, "けらばの腕木", "妻の登り梁に載せ、内側の登り梁に突き付け", attribute(o, "arm_hardware")}];
+      continue;
+    }
     if (attribute(o, "kind") != "sloped_beam") continue;
     const auto add = [&](bool low) {
       const std::string end = attribute(o, low ? "low_end" : "high_end");
@@ -13869,7 +13879,7 @@ draw::Table specificationTable(const Document& document) {
     t.rows.push_back({members, "木造の部材", "モデルに木造架構の部材がありません", "未入力", "使用構造材料一覧表"});
   for (const auto& r : materials.rows) {
     if (r.size() < 5) continue;
-    std::string text = r[1] + " mm　" + r[2] + (r[0].find("合板") != std::string::npos || r[0].find("野地板") != std::string::npos ? " 枚　" : " 本　") + r[3];
+    std::string text = r[1] + " mm　" + r[2] + (r[0].find("野地板") != std::string::npos ? " 面　" : r[0].find("合板") != std::string::npos ? " 枚　" : " 本　") + r[3];
     if (r[4] != "未入力") text += "　" + r[4];
     const bool differs = r[0] == "床下地合板" && namedThicknessDiffers(r[1], r[3] + " " + r[4]);  // lane drawsmall3
     if (differs) text += "（名前の厚さと部材の厚さが違う）";

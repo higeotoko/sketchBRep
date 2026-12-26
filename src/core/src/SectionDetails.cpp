@@ -32,6 +32,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionQuantity.h"  // lane drawlabels (D-20)
+#include "sbr/ConstructionRoofParts.h"  // lane roofparts1
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/BayWindow.h"  // lane sheeteyes2
@@ -991,7 +992,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   {
     std::map<std::string, std::pair<double, std::pair<gp_Pnt2d, std::string>>> nearest;
     static const std::set<std::string> kNamed = {"sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam",
-                                                 "roof_beam", "rafter", "purlin", "sloped_beam", "eave_arm"};
+                                                 "roof_beam", "rafter", "purlin", "sloped_beam", "eave_arm", "verge_arm", "fascia"};
     if (const auto taken = construction::takeOff(document)) {
       const auto report = nlohmann::json::parse(*taken, nullptr, false);
       for (const auto& part : report.is_object() ? report.value("parts", nlohmann::json::array()) : nlohmann::json::array()) {
@@ -1041,6 +1042,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   for (const Storey& st : storeys)  // lane refbuild3
     if (const Object* marker = st.room ? document.find(st.room->id) : nullptr; marker && loweredFloorOf(document, *marker))
       view.calculationNotes.push_back("室「" + st.room->name + "」の高さの寸法は、下げた床の上から（階の FL ではない）。");
+  // Lane roofparts1: the 野地板・鼻隠し・けらばの腕木 of the frame, in the 小屋伏図's words.
+  if (roof)
+    for (const auto& line : construction::roofPartLines(document)) view.calculationNotes.push_back(line.name + "（架構の部材）：" + line.words + "。");
   const double core = across((wall.outer + wall.inner) / 2);
 
   // The table: the build-ups (the model's types), insulation and the rooms' finishes.
