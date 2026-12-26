@@ -60,6 +60,7 @@
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/SitePassage.h"  // lane refcompare1
+#include "sbr/doc/WorkHeights.h"  // lane detailrest1
 #include "sbr/doc/WorkSetWords.h"  // lane sitefix3
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -12514,6 +12515,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (PartialDetail& d : details) kept.push_back(Planned{d.name, std::nullopt, std::nullopt, {}, std::move(d.view), d.scale});
       kept.push_back(Planned{table.title, std::nullopt, std::move(table), {}});
     }
+    for (draw::Table table : {heightTable(document), floorChangeTable(document)})  // lane detailrest1
+      if (!table.rows.empty()) kept.push_back(Planned{table.title, std::nullopt, table, {}});
     for (Planned& t : tablesApart)
       if (std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.name; })) kept.push_back(std::move(t));
     if (airTable)  // lane refcompare5: the openings to the outside once, in the 換気・空調 機器表
