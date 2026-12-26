@@ -154,6 +154,7 @@ add_executable(sbr_core_tests
   test_porch.cpp  # docs/lanes/porch.md
   test_porch2.cpp  # docs/lanes/porch2.md
   test_smallfix6.cpp  # docs/lanes/smallfix6.md
+  test_mockreview3.cpp  # docs/lanes/mockreview3.md
   test_gridframe.cpp  # docs/lanes/gridframe.md
   test_draftfix.cpp  # docs/lanes/draftfix.md
   test_draftfix2.cpp  # docs/lanes/draftfix2.md

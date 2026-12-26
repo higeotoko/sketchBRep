@@ -789,6 +789,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const RoomInfo* room = nullptr;
     RoomFinish finish;
     std::optional<double> ceiling;  // world z of the ceiling's underside
+    std::optional<double> atFace;      // lane mockreview3 (例題N): the same at the wall's inside face
     std::optional<double> slopedHere;  // lane nobori4: a sloped ceiling's underside over the cut (world z)
     std::optional<double> average;     // lane auditfix1: the sloped ceiling's average height (令第21条第2項), mm from the floor
     const Object* ceilingObject = nullptr;  // lane houses2: that body (its insulation)
@@ -824,6 +825,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       st.slopedHere = slopedCeilingHere(document, *st.room, st.finish, inside);  // lane nobori4
       if (st.slopedHere) {
         st.ceiling = *st.slopedHere;
+        // Lane mockreview3 (例題N): `inside` is 600 mm in from the wall, and its height was written as the inside face's (2,913 for
+        // the 2,673 of the 換気 sheet's 低い所). The face itself is the outline's edge: run out to it from two points just inside.
+        const auto inBy = [&](double by) { return slopedCeilingHere(document, *st.room, st.finish, cut.point.Translated(outward * (wall.inner - by))); };
+        if (const auto one = inBy(1.0), two = inBy(2.0); one && two) st.atFace = 2.0 * *one - *two;
         if (const auto whole = slopedCeiling(document, *st.room, st.finish)) st.average = whole->average;
       }
     }
@@ -838,6 +843,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     low.ceilingObject = up.ceilingObject;
     low.ceilingBody = up.ceilingBody;
     low.slopedHere = up.slopedHere;
+    low.atFace = up.atFace;
     low.average = std::nullopt;
     low.openAbove = true;
     low.ceilingRoom = up.room->id;
@@ -845,6 +851,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     up.room = nullptr;
     up.ceiling = std::nullopt;
     up.slopedHere = std::nullopt;
+    up.atFace = std::nullopt;
   }
   const double face = across(wall.inner);  // the wall's inner face on the drawing
   for (const Storey& st : storeys) {
@@ -1201,7 +1208,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const auto word = [](const std::string& w) { return w.empty() ? std::string("未入力") : w; };
     // One row for each of the floor, the walls and the ceiling (on one row the words ran into the next columns).
     t.rows.push_back({"仕上げ（" + it->room->name + "・" + it->level + "）", "床：" + word(f.floor), "",
-                      it->slopedHere && it->average ? "天井高 平均 " + mm(*it->average) + "（勾配天井。外壁の内側の面で " + mm(*it->ceiling - it->floor) + "）"  // lane sheeteyes2 (例題N)
+                      it->slopedHere && it->average ? "天井高 平均 " + mm(*it->average) + "（勾配天井" + (it->atFace ? "。外壁の内側の面で " + mm(*it->atFace - it->floor) : std::string()) + "）"  // lane sheeteyes2 (例題N)
                       : it->ceiling                 ? (it->openAbove ? "吹抜けの天井まで " : "天井高 ") + mm(*it->ceiling - it->floor)
                                                     : "天井高 未入力"});
     // Lane reviewfix1 (review10 §2 の 8): under a 吹抜け the height here is the void's: called 天井高 it was not the room's own
