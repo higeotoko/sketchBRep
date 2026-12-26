@@ -5242,7 +5242,7 @@
      "kind": "floor_hatch",
      "position": [
       5460,
-      6370,
+      6025,
       630
      ]
     },
@@ -7159,7 +7159,8 @@
     ]
    ],
    "floor_offset": -180,
-   "thickness": 150
+   "thickness": 150,
+   "finish": "300角磁器タイル（例題の作り）"
   },
   "save": "doma"
  },

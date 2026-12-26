@@ -1,0 +1,17 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_n}"}},
+ {"tool": "change_device", "args": {"id": "29374089-7346-4db2-b4ab-09e3d859bd3b", "duct": "φ150 亜鉛鉄板（西の外壁へ。架空）"}, "note": "レンジフードから西の壁までのダクト"},
+ {"tool": "generate_foundation", "args": {"replace": "55ff56aa-8d7f-4a24-a474-ef26158227ce", "inputs": {"passages": [{"at": [2730, 3640], "height": 330, "width": 600, "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}, "preview": true}, "save": "p1"},
+ {"tool": "generate_foundation", "args": {"replace": "55ff56aa-8d7f-4a24-a474-ef26158227ce", "inputs": {"passages": [{"at": [2730, 3640], "height": 330, "width": 600, "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}, "preview": false, "expected_revision": "$p1.apply.expected_revision"}, "note": "人通口を、柱とアンカーボルトの無い所へ"},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_n}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

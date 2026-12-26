@@ -3733,7 +3733,8 @@
    "id": "$hood.id",
    "hood": "i",
    "flow_m3h": 450,
-   "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題F）"
+   "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題F）",
+   "duct": "φ150 亜鉛鉄板（西の外壁へ。架空）"
   }
  },
  {
@@ -3938,7 +3939,7 @@
    "kind": "floor_hatch",
    "position": [
     5460,
-    4550,
+    4205,
     600
    ]
   }
@@ -4710,7 +4711,7 @@
     "passages": [
      {
       "at": [
-       1365.0,
+       2730,
        3640
       ],
       "reinforcement": {
@@ -4763,7 +4764,7 @@
     "passages": [
      {
       "at": [
-       1365.0,
+       2730,
        3640
       ],
       "reinforcement": {
@@ -4956,7 +4957,8 @@
     ]
    ],
    "floor_offset": -180,
-   "thickness": 150
+   "thickness": 150,
+   "finish": "300角タイル（架空）"
   },
   "save": "doma"
  },
