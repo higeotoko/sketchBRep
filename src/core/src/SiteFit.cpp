@@ -160,7 +160,10 @@ void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
     f.at = under.parts.front().at;
     f.ids = under.parts.front().roomIds;
     f.text = "床下点検口が 1 か所も入力されていない（床下は " + std::to_string(under.parts.size()) + " つに分かれている）";
+    const bool dug = std::any_of(under.parts.begin(), under.parts.end(), [](const UnderfloorPart& p) { return p.dug; });
     f.todo = under.parts.size() == 1 ? "床下点検口を 1 か所以上置きます"
+             : dug || !under.remakingJoins  // lane refbuild6fix: making it again would say the same
+                 ? std::string(dug ? "掘り下げた所の周りには人通口を足せない" : "人通口の自動ではつながらない") + "ので、分かれた床下ごとに床下点検口を足します"
                                      : "床下点検口を置き、ほかの床下へは人通口でつなぎます（基礎を作り直すと、人通口の自動で全部の床下をつなぎます）";
     out.push_back(std::move(f));
     return;
@@ -172,7 +175,10 @@ void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
     f.at = p.at;
     f.ids = p.roomIds;
     f.text = place(p) + "へ、床下点検口からも人通口からも入れない";
-    f.todo = "基礎を作り直すと、人通口の自動で床下を全部つなぎます。ここに床下点検口を置くか、土間で埋める作りなら土間を入力します";
+    f.todo = p.dug ? "掘り下げた所の周りには人通口を足せないので、ここに床下点検口を足します"
+             : !under.remakingJoins
+                 ? "基礎を作り直しても、人通口の自動ではつながりません。ここに床下点検口を足すか、人通口の位置を指定します。土間で埋める作りなら土間を入力します"
+                 : "基礎を作り直すと、人通口の自動で床下を全部つなぎます。ここに床下点検口を置くか、土間で埋める作りなら土間を入力します";
     out.push_back(std::move(f));
   }
 }

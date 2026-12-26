@@ -16,6 +16,8 @@
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/UnderfloorReach.h"
 
 namespace sbr::doc {
 namespace {
@@ -251,6 +253,47 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
       result["foundations"].push_back(line);
     }
   }
+}
+
+// Lane refbuild6fix: how the underfloor is gone round, before and after: the 人通口 made by themselves and the parts nobody gets
+// into. The dug place takes the passages out of the stems round it, and with them the way to what lies behind it.
+struct Crawl {
+  std::size_t added = 0;
+  UnderfloorReach under;
+};
+Crawl crawlOf(const Document& d) {
+  Crawl out;
+  for (const Object& o : d.objects())
+    if (const auto stored = o.attributes.find("foundation_plan"); stored != o.attributes.end())
+      out.added += foundationPassageRows(json::parse(stored->second, nullptr, false), true).size();
+  out.under = underfloorReach(d);
+  return out;
+}
+void tellCrawl(const Crawl& before, const Document& now, json& result) {
+  const Crawl after = crawlOf(now);
+  const auto was = underfloorUnreached(before.under), shut = underfloorUnreached(after.under);
+  json parts = json::array();
+  std::string places;
+  for (const UnderfloorPart& p : shut) {
+    const bool had = !p.dug && std::any_of(was.begin(), was.end(), [&](const UnderfloorPart& q) { return q.roomIds == p.roomIds && q.at.Distance(p.at) < 200; });
+    std::string name;
+    for (std::size_t k = 0; k < p.rooms.size() && k < 3; ++k) name += (k ? "・「" : "「") + p.rooms[k] + "」";
+    if (p.rooms.size() > 3) name += "ほか";
+    if (name.empty()) name = "室名の無い所";
+    parts.push_back({{"rooms", p.rooms}, {"room_ids", p.roomIds}, {"at", {std::round(p.at.X()), std::round(p.at.Y())}},
+                     {"area_m2", std::round(p.areaMm2 / 1e4) / 100}, {"dug", p.dug}, {"new", !had}});
+    if (!had) places += (places.empty() ? "" : "、") + name + (p.dug ? "（掘り下げた所）" : "");
+  }
+  std::string text;
+  if (after.added < before.added)
+    text = "自動の人通口が " + std::to_string(before.added) + " か所から " + std::to_string(after.added) + " か所に減りました（掘り下げた所の周りの立上りには足せません）。";
+  if (!places.empty()) text += "床下でつながらなくなり、入れなくなる所：" + places + "。それぞれに床下点検口を足します（要確認）。";
+  if (after.under.overLowered > 0)
+    text += "位置を決めて入れた人通口のうち " + std::to_string(after.under.overLowered) +
+            " か所は、穴が下げた床に掛かる（床の横か上に出る）ので、決めた高さでは床下へ通れません。基礎の入力から外すか、位置を変えます（要確認）。";
+  result["underfloor"] = {{"passages_before", before.added}, {"passages_after", after.added}, {"parts", after.under.parts.size()},
+                          {"hatches", after.under.hatches}, {"passages_over_the_floor", after.under.overLowered}, {"unreached", parts}, {"text", text}};
+  if (!text.empty()) result["notes"].push_back(text);
 }
 
 // The lowered floor itself, the step's nosing and the upright boards round the drop.
@@ -500,6 +543,8 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
 
   json result = {{"room", roomId}, {"name", s.name}, {"drop", drop}, {"top_z", s.top()},
                  {"area_m2", std::round(std::abs(area2(s.outline)) / 2 / 1e4) / 100}, {"notes", json::array()}};
+  std::optional<Crawl> crawl;
+  if (s.dig > 0) crawl = crawlOf(m.document());
   const int openBefore = m.history().groupDepth();
   m.history().beginGroup("Lower Floor");
   try {
@@ -523,6 +568,7 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
     return R::failure(e.what());
   }
   m.history().endGroup();
+  if (crawl) tellCrawl(*crawl, m.document(), result);
   if (s.ceilingAdded > 0)
     result["notes"].push_back("天井はそのままの高さなので、この室の天井高は " + mm(finish.ceilingHeight) + " mm になりました。");
   else if (finish.ceilingHeight > 0)
@@ -600,7 +646,8 @@ std::string loweredFloorsJson(const Document& document) {
         problems.push_back("下げた床の板の高さが、室の床の高さと違います（階の高さが変わった）。" + again);
     const Framing f = framingOf(document, s);
     if (f.ordinary > 0)
-      problems.push_back("下げた床の所に、階の高さの床組が " + std::to_string(f.ordinary) + " 本残っています（下げた床の床組は未評価）。" + again);
+      problems.push_back("下げた床の所に、階の高さの床組が " + std::to_string(f.ordinary) + " 本残っています（下げた床の床組は未評価）。" +
+                         (f.own > 0 ? "作り直しても残る時は、架構の外で入れた大引・根太なので、選んで消すか切ります。" : again));
     if (f.own > 0) {
       auto low = concreteUnder(document, s.outline, s.floorZ);
       if (low)

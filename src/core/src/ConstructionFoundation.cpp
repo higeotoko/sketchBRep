@@ -512,6 +512,15 @@ std::string rootStamp(const Object& root, const Document& d) {
   Object world = root; world.attributes.erase(kManifest); world.transform = d.worldTransform(root);
   return construction::frameFingerprint(world);
 }
+// What a person puts on a part that is no change of its shape: the insulation (基礎断熱, set_insulation) with whether it meets the
+// outside air (insulation_exposure), and the envelope inputs (set_envelope_inputs). A plan with them is not "modified", so a plan
+// made again takes them over without asking: one list for both (lane refbuild6fix: the exposure was in the one and not the other).
+// Everything else set by hand (another attribute, a name, a paint, a tag, hidden) makes the plan "modified": asked about first.
+constexpr const char* kPersonKeys[]={"insulation","envelope","insulation_exposure"};
+Object withoutPersonKeys(Object part) {
+  for (const char* key : kPersonKeys) part.attributes.erase(key);
+  return part;
+}
 bool modified(const Object& root, const Document& d, const json& manifest) {
   if (rootStamp(root,d) != manifest.at("root_stamp")) return true;
   const auto children = d.subtree(root.id);
@@ -523,8 +532,7 @@ bool modified(const Object& root, const Document& d, const json& manifest) {
     // set_envelope_inputs; docs/lanes/energy3.md) are inputs on the part, not a change of the foundation's shape: they do
     // not make the plan "modified".
     // Lane houses2: and the insulation's exposure (外気に接する部分, set_insulation; lane energyext).
-    Object part = *o; part.attributes.erase("insulation"); part.attributes.erase("envelope"); part.attributes.erase("insulation_exposure");
-    if (construction::frameFingerprint(part) != stamp) return true;
+    if (construction::frameFingerprint(withoutPersonKeys(*o)) != stamp) return true;
   }
   return false;
 }
@@ -1159,7 +1167,10 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
   std::set<int> apart; for (int k=0;k<count;++k) if (area[static_cast<std::size_t>(k)]>=0.25e6) apart.insert(root(k));
   plan.autoRows=added;  // lane bugfix1 (review 1): the plan's record, not its inputs
   plan.passageNotes={{"compartments",real},{"added",added},{"joined",apart.size()<=1},{"reinforcement",reinforcement},{"reinforcement_from",reinforcementFrom}};
-  if (apart.size()>1)
+  if (apart.size()>1 && !plan.deepZones.empty())  // lane refbuild6fix: no wider place to look for: the way in is a hatch
+    plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" が、掘り下げた所で "+std::to_string(apart.size())+
+                              " つに分かれます（掘り下げた所の周りの立上りには、人通口を足しません）。分かれた床下ごとに床下点検口を足します";
+  else if (apart.size()>1)
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" のうち、人通口でつなげない区画があります（内部の立上りに柱を避けた幅 "+
                               std::to_string(std::lround(width))+" の場所がありません）。人通口の位置を指定します";
   else
@@ -1453,7 +1464,9 @@ DeepMade digDown(const Document& d, const Sources& plan, const ObjectId& root, s
     const Zone& zone=zones[i];
     const double floor=volumeOf(d,root,cutBy(column(zone.outside,0,1000),columnsOf(&Zone::outside,i,-10,1010)))/1000;
     double outside=0, sloped=0, step=0;
+    double lowest=zone.low-thick;  // lane refbuild6fix: the lowest of what was made here (根入れ部, 地中梁, the slope's end)
     for (const auto& o : made) {
+      if (o.attributes.at(doc::kFoundationDeep)==std::to_string(zone.no)) lowest=std::min(lowest,geom::exactBounds(o.shape).CornerMin().Z());
       if (o.attributes.at(doc::kFoundationDeep)!=std::to_string(zone.no) || o.attributes.at("kind")!=doc::kFoundationStep) continue;
       step=geom::volume(o.shape);
       outside=volumeOf(d,root,cutBy(o.recipe,{column(zone.outside,floorOfAll,plan.top)}));
@@ -1476,7 +1489,7 @@ DeepMade digDown(const Document& d, const Sources& plan, const ObjectId& root, s
     json corners=json::array(); for (const auto& p : zone.z->outline) corners.push_back({p.X(),p.Y()});
     const auto r3=[](double v){return std::round(v*1000)/1000;};
     json row={{"no",zone.no},{"room",zone.z->room},{"outline",corners},{"depth",zone.z->depth},{"slope",zone.z->slope},
-              {"top_z",zone.low+(plan.mat?0:plan.dampProof)},{"base_z",zone.low},{"bottom_z",zone.low-thick-(withEdge&&std::any_of(zone.sides.begin(),zone.sides.end(),[](const DeepSide& s){return s.outer;})?plan.edgeDepth:0)},
+              {"top_z",zone.low+(plan.mat?0:plan.dampProof)},{"base_z",zone.low},{"bottom_z",r3(lowest)},
               {"plan_area_m2",r3(floor/1e6)},{"slope_area_m2",r3(sloped/1e6)},{"step_m3",r3(step/1e9)},
               {"excavation_m3",r3((floor*zone.z->depth+outside+(i==0?bands:0))/1e9)}};
     row["inner_side"]=zone.inner;
@@ -1884,18 +1897,23 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     // Matched by kind, in the order the parts are made (the stems are one part; earth floors keep their order).
     json carried=json::array();
     if(old) {
+      // (lane refbuild6fix: a part of a place dug down only with that room's own)
+      const auto slot=[](const Object& o) {
+        const auto value=[&](const char* key) { const auto it=o.attributes.find(key); return it==o.attributes.end()?std::string():it->second; };
+        return value("kind")+(o.attributes.count(doc::kFoundationDeep)?"/deep/"+value("foundation_deep_room"):std::string());
+      };
       std::map<std::string,std::vector<const Object*>> before;
       for(const auto& id:document_.subtree(old->id)) {
         const Object* o=document_.find(id); if(!o || o->id==old->id) continue;
-        const auto kind=o->attributes.find("kind"); if(kind!=o->attributes.end()) before[kind->second].push_back(o);
+        if(o->attributes.count("kind")) before[slot(*o)].push_back(o);
       }
       for(auto& [kind,list]:before) std::sort(list.begin(),list.end(),[&](const Object* a,const Object* b){return document_.indexOf(a->id)<document_.indexOf(b->id);});
       std::map<std::string,std::size_t> seen;
       for(auto& part:parts) {
-        const std::string kind=part.attributes.at("kind"); const std::size_t n=seen[kind]++;
-        const auto list=before.find(kind); if(list==before.end() || n>=list->second.size()) continue;
+        const std::string kind=part.attributes.at("kind"), own=slot(part); const std::size_t n=seen[own]++;
+        const auto list=before.find(own); if(list==before.end() || n>=list->second.size()) continue;
         json keys=json::array();
-        for(const char* key:{"insulation","envelope"}) {
+        for(const char* key:kPersonKeys) {
           const auto value=list->second[n]->attributes.find(key);
           if(value==list->second[n]->attributes.end() || part.attributes.count(key)) continue;
           part.attributes[key]=value->second; keys.push_back(key);
@@ -1914,6 +1932,8 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       manifest["inner_top_z"]=stemBase(plan)+plan.innerHeightOf();
     }
     if(!plan.outdoorRows.empty()) { manifest["outdoor"]=plan.outdoorRows; manifest["outdoor_signature"]=plan.outdoorSignature; }
+    // Lane refbuild6fix: made again as it is, the passages would not join the underfloor either (UnderfloorReach.cpp).
+    if(plan.passageNotes.is_object() && !plan.passageNotes.value("joined",true)) manifest["underfloor_apart"]=true;
     if(!deep.rows.empty()) manifest["deep_zones"]=deep.rows;  // lane refbuild6: as made, for the drawings and the quantities
     if(!plan.entranceRuns.empty()) {  // lane floorfound (D-12): for the drawings
       json rows=json::array();
@@ -1922,8 +1942,8 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       manifest["entrances"]=rows;
     }
     if(plan.pads) {manifest["source_tops"]=sourceTops;for(const auto& value:sourceTops) if(std::abs(value.get<double>()-plan.top)>.000001) manifest["top_z"]=nullptr;}
-    for(const auto& part:parts) {manifest["roles"][part.id]=part.attributes.at("kind");Object bare=part;bare.attributes.erase("insulation");bare.attributes.erase("envelope");bare.attributes.erase("insulation_exposure");  // as modified() compares them
-      manifest["parts"][part.id]=construction::frameFingerprint(bare);}
+    for(const auto& part:parts) {manifest["roles"][part.id]=part.attributes.at("kind");
+      manifest["parts"][part.id]=construction::frameFingerprint(withoutPersonKeys(part));}  // as modified() compares them
     manifest["root_stamp"]=construction::frameFingerprint(root);
     root.attributes[kManifest]=manifest.dump();
     Command command; command.name="Generate Foundation Plan";

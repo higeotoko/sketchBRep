@@ -16,8 +16,10 @@
 #include <gp_Pln.hxx>
 #include <nlohmann/json.hpp>
 
+#include "EarthFloorParts.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Modeler.h"
 
@@ -105,16 +107,40 @@ UnderfloorReach underfloorReach(const Document& document) {
         for (std::size_t i = static_cast<std::size_t>(std::max(0.0, std::floor((hits[k] - x0) / kCell))); i < W && cx(i) <= hits[k + 1]; ++i)
           if (cx(i) >= hits[k]) part[j * W + i] = kShut;
     }
-  // The 人通口 open.
+  // The 人通口 open. Not one that the boards of a floor let down there stand in the way of: less than the height it was given is left.
+  const auto deep = deepFoundations(document);
+  std::vector<double> boards(deep.size(), 1e300);
+  for (const Object& o : document.objects()) {
+    if (deep.empty()) break;
+    if (o.isContainer() || o.shape.IsNull() || floorparts::attribute(document, o, "kind") != "floor_sheathing") continue;
+    const std::string room = floorparts::attribute(document, o, "lowered_floor_room");
+    for (std::size_t k = 0; k < deep.size(); ++k)
+      if (!room.empty() && deep[k].room == room) boards[k] = std::min(boards[k], document.worldBounds(o).CornerMin().Z());
+  }
+  const auto overLowered = [&](const json& plan, const ObjectId& root, const json& p, double px, double py) {
+    const bool fromTop = p.contains("from") ? p.at("from") == "top" : plan.at("inputs").value("type", std::string("strip")) != "mat";
+    for (std::size_t k = 0; k < deep.size(); ++k) {
+      if (deep[k].plan != root || deep[k].outline.size() < 3 || floorparts::toOutline(deep[k].outline, px, py) > 100) continue;
+      const bool top = fromTop && plan.contains("top_z") && plan.at("top_z").is_number();
+      if (boards[k] < (top ? plan.at("top_z").get<double>() : deep[k].baseZ + deep[k].depth + p.value("height", 330.0)) - 1) return true;
+    }
+    return false;
+  };
   for (const Object& root : document.objects()) {
     const std::string stored = attr(root, "foundation_plan");
     if (stored.empty() || !document.isVisible(root.id)) continue;
     const json plan = json::parse(stored, nullptr, false);
     if (!plan.is_object() || !plan.contains("inputs")) continue;
+    const json& in = plan.at("inputs");
+    if (plan.value("underfloor_apart", false) || (in.contains("passages_auto") && in.at("passages_auto") == false)) out.remakingJoins = false;
     const double stem = plan.at("inputs").value("stem_width", 150.0);
     for (const json& p : foundationPassageRows(plan)) {
       if (!p.is_object() || !p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
       const double px = p.at("at")[0], py = p.at("at")[1], ax = p.at("along")[0], ay = p.at("along")[1], w = p.value("width", 600.0);
+      if (overLowered(plan, root.id, p, px, py)) {
+        ++out.overLowered;
+        continue;
+      }
       for (std::size_t j = 0; j < H; ++j)
         for (std::size_t i = 0; i < W; ++i) {
           const double dx = cx(i) - px, dy = cy(j) - py;
@@ -163,6 +189,7 @@ UnderfloorReach underfloorReach(const Document& document) {
     double least = 1e300;
     for (const std::size_t c : cells[k])  // (its middle may be outside a bent one)
       if (const double d = std::hypot(cx(c % W) - mx, cy(c / W) - my); d < least) least = d, p.at = gp_Pnt(cx(c % W), cy(c / W), top);
+    p.dug = std::any_of(deep.begin(), deep.end(), [&](const DeepFoundation& z) { return z.outline.size() >= 3 && inside(z.outline, p.at.X(), p.at.Y()); });
     std::vector<std::pair<double, const RoomInfo*>> over;
     for (const RoomInfo& r : rooms) {
       if (!r.closed || r.centre.size() < 3 || r.at.Z() > lowest + 600.0 || r.at.Z() < lowest - 600.0) continue;
@@ -182,6 +209,15 @@ UnderfloorReach underfloorReach(const Document& document) {
     out.parts.push_back(std::move(p));
   }
   std::stable_sort(out.parts.begin(), out.parts.end(), [](const UnderfloorPart& a, const UnderfloorPart& b) { return a.areaMm2 > b.areaMm2; });
+  return out;
+}
+std::vector<UnderfloorPart> underfloorUnreached(const UnderfloorReach& under) {
+  std::vector<UnderfloorPart> out;
+  std::size_t main = 0;
+  while (main + 1 < under.parts.size() && under.parts[main].dug) ++main;
+  if (!under.parts.empty() && under.parts[main].dug) main = 0;
+  for (std::size_t k = 0; k < under.parts.size(); ++k)
+    if (under.hatches > 0 ? under.parts[k].hatches == 0 : k != main) out.push_back(under.parts[k]);
   return out;
 }
 }  // namespace sbr::doc

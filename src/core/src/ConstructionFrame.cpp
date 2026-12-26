@@ -3560,11 +3560,63 @@ struct Plan {
     }
     if (holes.empty()) return;
     auto floorOf = [](const Piece& p) { return p.stage == "1階床組" ? 1 : p.stage == "2階床組" ? 2 : 0; };
+    // Lane refbuild6fix: a bent room's low floor is several rectangles, and what stands on the line two of them meet in is in
+    // neither: a 大引 on the line of the room's re-entrant side ran on over the low floor, at the storey's height. By the bays of
+    // that line with the room on both sides.
+    const auto lowRooms = lowFloors();
+    const auto seams = [&](const Piece& p, const std::function<void(double, double)>& take) {
+      if (lowRooms.size() < 2 || floorOf(p) != 1) return;
+      const auto line = [](double v, int n, const auto& of) {
+        for (int k = 0; k <= n; ++k)
+          if (std::abs(of(k) - v) < 1e-6) return k;
+        return -1;
+      };
+      const auto xs = [&](int k) { return x(k); };
+      const auto ys = [&](int k) { return y(k); };
+      std::set<std::string> rooms;
+      for (const LowFloor& f : lowRooms) rooms.insert(f.room);
+      const double dx = p.to.X() - p.from.X(), dy = p.to.Y() - p.from.Y();
+      const int i = std::abs(dx) < 1e-6 ? line(p.from.X(), nx, xs) : -1, j = std::abs(dy) < 1e-6 ? line(p.from.Y(), ny, ys) : -1;
+      for (const std::string& room : rooms) {
+        const auto low = [&](int a, int b) { return lowCell(lowRooms, room, a, b); };
+        if (std::abs(dx) < 1e-6 && std::abs(dy) < 1e-6) {  // a post: every bay it stands at is the room's
+          const auto at = [](double v, int n, const auto& of) {
+            int k = 0;
+            while (k + 1 < n && of(k + 1) <= v + 1e-6) ++k;
+            return k;
+          };
+          const int a = i >= 0 ? i : at(p.from.X(), nx, xs), b = j >= 0 ? j : at(p.from.Y(), ny, ys);
+          if (low(a, b) && (i < 0 || low(a - 1, b)) && (j < 0 || low(a, b - 1)) && (i < 0 || j < 0 || low(a - 1, b - 1))) take(0, 1);
+        } else if (j >= 0) {
+          for (int k = 0; k < nx; ++k)
+            if (low(k, j - 1) && low(k, j)) take((x(k) - p.from.X()) / dx, (x(k + 1) - p.from.X()) / dx);
+        } else if (i >= 0) {
+          for (int k = 0; k < ny; ++k)
+            if (low(i - 1, k) && low(i, k)) take((y(k) - p.from.Y()) / dy, (y(k + 1) - p.from.Y()) / dy);
+        }
+      }
+    };
     // Clip design axes, not B-reps: retain shared, editable member recipes.
     // A beam on an aperture boundary remains an edge support. The opening is
     // specified between grid axes; its finished clear width is not certified.
     auto intervals = [&](const Piece& p) {
       std::vector<std::pair<double, double>> spans{{0, 1}};
+      const auto takeOut = [&spans](double first, double last) {
+        std::vector<std::pair<double, double>> remaining;
+        for (const auto& span : spans) {
+          if (last <= span.first || first >= span.second)
+            remaining.push_back(span);
+          else {
+            if (first > span.first + 1e-9) remaining.emplace_back(span.first, first);
+            if (last < span.second - 1e-9) remaining.emplace_back(last, span.second);
+          }
+        }
+        spans = std::move(remaining);
+      };
+      seams(p, [&](double a, double b) {
+        a = std::clamp(a, 0.0, 1.0), b = std::clamp(b, 0.0, 1.0);
+        if (std::abs(a - b) > 1e-9) takeOut(std::min(a, b), std::max(a, b));
+      });
       for (const auto& hole : holes) {
         if (hole.storey != floorOf(p)) continue;
         double first = 0, last = 1;
@@ -3583,16 +3635,7 @@ struct Plan {
           }
         }
         if (!crosses || last <= first + 1e-9) continue;
-        std::vector<std::pair<double, double>> remaining;
-        for (const auto& span : spans) {
-          if (last <= span.first || first >= span.second)
-            remaining.push_back(span);
-          else {
-            if (first > span.first + 1e-9) remaining.emplace_back(span.first, first);
-            if (last < span.second - 1e-9) remaining.emplace_back(last, span.second);
-          }
-        }
-        spans = std::move(remaining);
+        takeOut(first, last);
       }
       return spans;
     };
