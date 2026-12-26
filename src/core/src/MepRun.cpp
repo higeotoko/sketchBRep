@@ -262,6 +262,7 @@ Status changePipeRun(Modeler& modeler, const ObjectId& id, const PipeRunChange& 
 
 RouteProposal proposePipeRoutes(const Document& document, const std::vector<std::string>& systems) {
   RouteProposal out;
+  out.systems = systems;
   const auto wanted = [&](const char* s) { return systems.empty() || std::find(systems.begin(), systems.end(), s) != systems.end(); };
   const auto floors = floorsOf(document);
   const PlumbingData given = plumbingOf(document);
@@ -376,7 +377,9 @@ Result<std::vector<ObjectId>> applyPipeRoutes(Modeler& modeler, const RoutePropo
   using R = Result<std::vector<ObjectId>>;
   std::vector<ObjectId> old;
   for (const PipeRun& r : pipeRunsIn(modeler.document()))
-    if (r.proposed) old.push_back(r.id);
+    if (r.proposed && (proposal.systems.empty() ||
+                       std::find(proposal.systems.begin(), proposal.systems.end(), r.system) != proposal.systems.end()))
+      old.push_back(r.id);
   modeler.history().beginGroup("Pipe Routes");
   if (!old.empty())
     if (const Status ok = modeler.remove(old); !ok) {

@@ -8823,7 +8823,8 @@ const std::vector<CommandDef>& commands() {
        }},
       {"apply_pipe_routes",
        "Lane mep1 段 2: propose_pipe_routes written as runs (one undo step); the runs proposed before and not changed "
-       "since are taken away first (the person's stay). 'systems' as propose_pipe_routes. Lane sheets3 (製図レビュー3 S-1): "
+       "since are taken away first (the person's stay). 'systems' as propose_pipe_routes: only those are taken away and "
+       "drawn again, the other systems' runs stay. Lane sheets3 (製図レビュー3 S-1): "
        "'drain_slope' (e.g. \"1/100\", the person's choice: the law gives no figure) is given to the drain runs written "
        "(they are level as proposed: their slope was 未入力 on the 計算書). Returns the ids and notes.",
        SCHEMA({"type": "object", "properties": {"systems": {"type": "array", "items": {"type": "string"}},

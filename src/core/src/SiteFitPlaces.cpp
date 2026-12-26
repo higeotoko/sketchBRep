@@ -120,7 +120,7 @@ void hatchFits(const Document& document, std::vector<SiteFit>& out) {
     for (const std::string& w : crossed) words += (words.empty() ? "" : "・") + w;
     add(out, "hatch_over_framing", d.position,
         "床下点検口 " + gridPlace(document, d.position) + " の真下に" + words + "が通る（開口を " + whole(2 * half) + " 角" + (given > 0 ? "" : "とみて") + "）",
-        best ? "いちばん近い空いた所は（" + whole(best->X()) + ", " + whole(best->Y()) + "）で、" + whole(least) + " mm ずらすと当たりません（根太は切って受け材を入れます。change_device の position）"
+        best ? "いちばん近い空いた所は（" + whole(best->X()) + ", " + whole(best->Y()) + "）で、" + whole(least) + " mm ずらすと当たりません（根太は切って受け材を入れます）"
              : "この室の近くに、" + whole(2 * half) + " 角の空いた所がありません。別の室に置くか、大引・床束の割り付けを変えます",
         std::move(ids));
   }
@@ -199,7 +199,7 @@ void hoodFits(const Document& document, std::vector<SiteFit>& out) {
     if (wall < kBeside || wall > 1e200) continue;
     add(out, "hood_off_wall", d.position,
         "レンジフード（" + gridPlace(document, d.position) + "）の中心から、排気を出す壁まで " + whole(wall) + " mm あり、間のダクトが未入力",
-        "ダクトの材料・径・通る所を入れるか（change_device の duct）、こんろと一緒に壁のそばへ寄せます", {d.id});
+        "ダクトの材料・径・通る所を入れるか、こんろと一緒に壁のそばへ寄せます", {d.id});
   }
 }
 

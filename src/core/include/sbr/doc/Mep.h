@@ -292,10 +292,12 @@ Status changePipeRun(Modeler& modeler, const ObjectId& id, const PipeRunChange& 
 // `systems`: the ones wanted (empty: all). Nothing is written.
 struct RouteProposal {
   std::vector<PipeRunInput> runs;
+  std::vector<std::string> systems;  // the ones asked for (empty: all)
   std::vector<std::string> notes;
 };
 RouteProposal proposePipeRoutes(const Document& document, const std::vector<std::string>& systems = {});
-// The proposal written (one undo step): the runs proposed before and not changed since are taken away first.
+// The proposal written (one undo step): the runs proposed before and not changed since are taken away first, of the
+// systems asked for only (the water proposed before stays when only the drain is proposed again).
 Result<std::vector<ObjectId>> applyPipeRoutes(Modeler& modeler, const RouteProposal& proposal);
 
 // The drain's calculation sheet (表一（十）「排水のための配管設備の容量及び傾斜並びにそれらの算出方法」). Neither 令第
