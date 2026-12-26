@@ -14,6 +14,8 @@
 #include <TopoDS.hxx>
 #include <gp_Vec.hxx>
 
+#include "ToldBeside.h"
+
 namespace sbr::draw {
 namespace {
 using json = nlohmann::json;
@@ -415,5 +417,12 @@ std::vector<std::string> fittingProblems(const doc::Document& document, const do
     if (members > 0) out.push_back(what + "に、柱・間柱・筋かいが " + std::to_string(members) + " 本あります（要確認。部材は動かしていません）");
   }
   return out;
+}
+
+std::string takeTold() {
+  std::string words;
+  for (const std::string& t : toldBeside()) words += (words.empty() ? "" : "。") + t;
+  toldBeside().clear();
+  return words;
 }
 }  // namespace sbr::draw

@@ -1445,6 +1445,7 @@ std::optional<PartialDetail> entrance(const Details& d) {
     std::optional<Maker> foot;
     for (const OpeningRow& r : openingSchedule(d.document).rows) {
       // (One a little up its wall is a 窓 in the schedule; a way in all the same when it opens at the earth floor.)
+      if (r.fittingType == "shutter" || r.fittingType == "hatch") continue;  // lane detailfix1: a garage's shutter is no 玄関の戸
       if (r.inner || foot || (r.kind != "door" && ((r.fitting.find("開き") == std::string::npos && r.fitting.find("引") == std::string::npos) || std::abs(r.bottom - e.top()) > 100.0))) continue;
       const Object* host = d.document.find(r.host);
       if (!host || std::abs(r.bottom - e.top()) > 400.0) continue;
@@ -1640,10 +1641,7 @@ std::optional<PartialDetail> stair(const Details& d) {
     if (!low.make()) continue;
     low.members(gp_Pnt2d(0, 0), kMembers);
     const std::string fl = level->name, fl2 = above->name;
-    char riser[32];
-    std::snprintf(riser, sizeof riser, "%g", std::round(r * 10.0) / 10.0);
-    char going[32];
-    std::snprintf(going, sizeof going, "%g", std::round(g * 10.0) / 10.0);
+    const std::string riser = stairTenth(r), going = stairTenth(g);  // lane detailfix1: as the table under it
     for (int k = 0; k < shown; ++k)
       low.dimension(gp_Pnt2d(-0.0, r * k), gp_Pnt2d(0.0, r * (k + 1)), gp_Vec2d(-10.0 * scale, 0), std::string(k == 0 ? "蹴上 " : "") + riser);
     for (int k = 0; k < shown; ++k)

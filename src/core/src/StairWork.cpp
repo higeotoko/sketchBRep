@@ -19,13 +19,16 @@ namespace {
 using draw::placing::thousands;
 
 // To the tenth, without a 「.0」.
-std::string tenth(double v) {
+}  // namespace
+std::string stairTenth(double v) {
   char text[32];
   std::snprintf(text, sizeof text, "%.1f", v);
   std::string s = text;
   if (s.size() > 2 && s.compare(s.size() - 2, 2, ".0") == 0) return thousands(v);
   return s;
 }
+namespace {
+std::string tenth(double v) { return stairTenth(v); }
 }  // namespace
 
 std::vector<StairFlight> stairFlights(const geom::StairSpec& spec) {

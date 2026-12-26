@@ -63,4 +63,7 @@ std::vector<std::string> fittingNotes(const doc::Document& document, const std::
                                       std::optional<std::pair<double, double>> storey, std::optional<gp_Dir> towards);
 // What is in the way of a 引込み戸's pocket or a 戸袋: the wall's end, another opening, a column. For a person to check.
 std::vector<std::string> fittingProblems(const doc::Document& document, const doc::ObjectId& wall, const std::string& openingId);
+// Lane detailfix1: what the edits since the last call took away and nobody named, for the screen (the AI's answers have them
+// as notes); empties the list. Call it before an edit too.
+std::string takeTold();
 }  // namespace sbr::draw

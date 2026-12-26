@@ -4318,7 +4318,8 @@ const std::vector<CommandDef>& commands() {
        "a door may have \"transom\": mm (欄間付き: fixed glass over the leaves, from the opening's top; 0 = none; the "
        "schedule says 欄間付き). point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
        "normal); left / right as seen from the side a door opens to, or from the cut side for sliding doors. "
-       "\"none\" removes it. One undo step; combine with place_openings in a batch.",
+       "\"none\" removes it. Another type takes away what was given for the former fitting (glass, ventilation, U, 防火設備, product, "
+       "hardware; the notes name them): give the new one's after it. One undo step; combine with place_openings in a batch.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "fitting": {"type": "object"}},
                "required": ["host", "fitting"]}),

@@ -74,8 +74,10 @@ class Fittings1Gui : public QObject {
     QApplication::processEvents();
     // 引込み戸 and its 上吊り; its pocket past the wall's end is said here.
     QVERIFY(m.moveOpening(*host, 1, gp_Vec(-1900, 0, 0)));
+    QVERIFY(m.setOpeningMarks(*host, {1}, std::nullopt, "仮-123"));  // lane detailfix1: the window's product goes with the window, said on the screen
     choose(w.findChild<QComboBox*>(QStringLiteral("openingFitting1")), QStringLiteral("引込み戸"));
     QTRY_COMPARE(fitting(m, *host).value("type", std::string()), std::string("sliding_pocket"));
+    QTRY_VERIFY2(w.statusText().contains(QStringLiteral("前の建具の値（品番）を外しました")), qPrintable(w.statusText()));
     QApplication::processEvents();
     auto* hung = w.findChild<QCheckBox*>(QStringLiteral("openingHung1"));
     QVERIFY(hung);

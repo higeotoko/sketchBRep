@@ -40,11 +40,21 @@ std::string signedMm(double v) {
   for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) s.insert(static_cast<std::size_t>(i), ",");
   return (tenth > 0 ? "+" : "-") + s + (rest == ".0" ? "" : rest);
 }
+// To the millimetre, as the elevations write the building's own heights.
+std::string wholeMm(double v) { return signedMm(static_cast<double>(std::llrint(v))); }
 std::string orNot(const std::string& s) { return s.empty() ? std::string("未入力") : s; }
+// In plan.
+bool within(const std::vector<gp_Pnt>& o, const gp_Pnt& p) {
+  bool in = false;
+  for (std::size_t i = 0, j = o.size() - 1; i < o.size(); j = i++)
+    if ((o[i].Y() > p.Y()) != (o[j].Y() > p.Y()) && p.X() < (o[j].X() - o[i].X()) * (p.Y() - o[i].Y()) / (o[j].Y() - o[i].Y()) + o[i].X()) in = !in;
+  return in;
+}
 struct Height {
   std::string name;
   double z = 0;
   std::string note;
+  bool whole = false;  // lane detailfix1: to the millimetre on the elevations: here too
 };
 }  // namespace
 
@@ -75,13 +85,13 @@ draw::Table heightTable(const Document& document) {
   const ShadowMeasure measure = shadowMeasure(document);
   const std::string ground = measure.groundName.find("算出") != std::string::npos ? std::string("平均地盤面") : measure.groundName;  // as the sections name it
   if (measure.known && !measure.groundUnknown) {
-    if (measure.heightMm) all.push_back({"最高の高さ", measure.groundZ + *measure.heightMm, ground + "から " + signedMm(*measure.heightMm).substr(1)});
+    if (measure.heightMm) all.push_back({"最高の高さ", measure.groundZ + *measure.heightMm, ground + "から " + wholeMm(*measure.heightMm).substr(1), true});
     if (measure.eaveMm) {
       const double z = measure.groundZ + *measure.eaveMm;
-      const std::string from = "軒の高さ：" + ground + "から " + signedMm(*measure.eaveMm).substr(1);
+      const std::string from = "軒の高さ：" + ground + "から " + wholeMm(*measure.eaveMm).substr(1);
       const auto same = std::find_if(all.begin(), all.end(), [&](const Height& h) { return std::abs(h.z - z) < 0.5 && h.name.find("桁") != std::string::npos; });
       if (same != all.end()) same->note = from;
-      else all.push_back({"軒桁の上端", z, from});
+      else all.push_back({"軒桁の上端", z, from, true});
     }
     if (std::abs(measure.groundZ - *gl) > 0.5) all.push_back({ground, measure.groundZ, "接地外周の測点から"});
   }
@@ -111,7 +121,14 @@ draw::Table heightTable(const Document& document) {
     std::vector<double> bottoms;
     for (const FoundationDepth& f : foundationDepths(document))
       if (std::none_of(bottoms.begin(), bottoms.end(), [&](double z) { return std::abs(z - f.bottom) < 0.5; })) bottoms.push_back(f.bottom);
-    for (const double z : bottoms) all.push_back({"基礎の下端", z, z < *gl ? "根入れ深さ " + signedMm(*gl - z).substr(1) : std::string()});
+    const auto lowest = lowestGroundZ(document);
+    for (const double z : bottoms) {
+      std::string words = z < *gl ? "根入れ深さ " + signedMm(*gl - z).substr(1) : std::string();
+      if (!words.empty() && lowest && *lowest < *gl - 1.0)  // lane detailfix1: as the foundation's section says it
+        words += "（GL から）。地盤の低い所（GL" + signedMm(*lowest - *gl) + "）では " +
+                 (*lowest >= z ? signedMm(*lowest - z).substr(std::abs(*lowest - z) < 0.25 ? 0 : 1) : "基礎の底が地盤より " + signedMm(z - *lowest).substr(1) + " 高い");
+      all.push_back({"基礎の下端", z, words});
+    }
     if (std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) { return isDeepPart(o) && document.isVisible(o.id); }))
       out.notes.push_back("掘り下げた所の基礎の下端は、この表に入れていません（基礎の図によります）。");
   }
@@ -124,9 +141,10 @@ draw::Table heightTable(const Document& document) {
   out.headers.push_back("備考");
   for (const Height& h : all) {
     std::vector<std::string> row{h.name};
-    if (apart) row.push_back(signedMm(h.z - datum));
-    row.push_back(signedMm(h.z - *gl));
-    row.push_back(signedMm(h.z - *fl));
+    const auto from = [&](double origin) { return h.whole ? wholeMm(h.z - origin) : signedMm(h.z - origin); };
+    if (apart) row.push_back(from(datum));
+    row.push_back(from(*gl));
+    row.push_back(from(*fl));
     row.push_back(h.note);
     out.rows.push_back(std::move(row));
   }
@@ -145,44 +163,67 @@ draw::Table floorChangeTable(const Document& document) {
   for (const RoomRow& r : schedule.rows) rows[r.id] = &r;
   const auto roomAt = [&](const gp_Pnt& p) -> const RoomInfo* {
     for (const RoomInfo& r : rooms) {
-      const auto& o = r.centre.size() >= 3 ? r.centre : r.inner;
-      if (!r.closed || o.size() < 3 || std::abs(r.at.Z() - p.Z()) > 600.0) continue;
-      bool in = false;
-      for (std::size_t i = 0, j = o.size() - 1; i < o.size(); j = i++)
-        if ((o[i].Y() > p.Y()) != (o[j].Y() > p.Y()) &&
-            p.X() < (o[j].X() - o[i].X()) * (p.Y() - o[i].Y()) / (o[j].Y() - o[i].Y()) + o[i].X())
-          in = !in;
-      if (in) return &r;
+      if (!r.closed || std::abs(r.at.Z() - p.Z()) > 600.0) continue;
+      if (within(r.centre.size() >= 3 ? r.centre : r.inner, p)) return &r;
     }
     return nullptr;
   };
-  const auto tell = [&](const RoomInfo& a, const RoomInfo& b, const std::string& border) {
-    const auto ra = rows.find(a.id), rb = rows.find(b.id);
-    if (ra == rows.end() || rb == rows.end()) return;
-    const double step = rb->second->floorOffset.value_or(0.0) - ra->second->floorOffset.value_or(0.0);
-    const std::string &fa = ra->second->floor, &fb = rb->second->floor;
+  // Lane detailfix1: the floor under a point, not its room's one height: an earth floor (土間), the whole room or a part of it,
+  // is at its own top and has its own finish; a lowered room's is on its row (床の高さ).
+  struct Floor {
+    std::string level, name, finish;
+    double z = 0;
+  };
+  const std::vector<EarthFloorShape> earth = earthFloorsIn(document);
+  const auto floorAt = [&](const RoomInfo& r, const gp_Pnt& p) -> std::optional<Floor> {
+    const auto row = rows.find(r.id);
+    if (row == rows.end()) return std::nullopt;
+    Floor f{row->second->level, r.name, row->second->floor, r.at.Z() + row->second->floorOffset.value_or(0.0)};
+    for (const EarthFloorShape& e : earth) {
+      if (e.room != r.id || (!e.whole && !within(e.outline, p))) continue;
+      f.z = r.at.Z() + e.floorOffset;
+      if (!e.whole) f.name = earthFloorRowName(e), f.finish = e.finish;
+      break;
+    }
+    return f;
+  };
+  const auto tell = [&](const RoomInfo& ra, const gp_Pnt& pa, const RoomInfo& rb, const gp_Pnt& pb, const std::string& border) {
+    const auto a = floorAt(ra, pa), b = floorAt(rb, pb);
+    if (!a || !b) return;
+    const double step = b->z - a->z;
+    const std::string &fa = a->finish, &fb = b->finish;
     if (fa == fb && std::abs(step) < 0.5) return;
-    out.rows.push_back({levelLabel(document, ra->second->level), a.name + "／" + b.name, border, fa == fb ? orNot(fa) + "（同じ）" : orNot(fa) + "／" + orNot(fb),
-                        std::abs(step) < 0.5 ? std::string("なし") : b.name + "が " + signedMm(step), "未入力"});
+    out.rows.push_back({levelLabel(document, a->level), a->name + "／" + b->name, border, fa == fb ? orNot(fa) + "（同じ）" : orNot(fa) + "／" + orNot(fb),
+                        std::abs(step) < 0.5 ? std::string("なし") : b->name + "が " + signedMm(step), "未入力"});
   };
   for (const OpeningRow& o : openingSchedule(document).rows) {
     if (!o.inner || o.kind == "window" || std::abs(o.sill) > 300.0) continue;
     const gp_Vec n(o.normal);
     const gp_Pnt at(o.center.X(), o.center.Y(), o.storeyZ());
-    const RoomInfo *a = roomAt(at.Translated(n * 150.0)), *b = roomAt(at.Translated(n * -(o.depth + 150.0)));
-    if (!a || !b || a == b) continue;
-    tell(*a, *b, o.kind == "door" ? orNot(o.mark) + (o.fitting.empty() ? "" : " " + o.fitting) : std::string("開口（建具なし）") + (o.mark.empty() ? "" : " " + o.mark));
+    const gp_Pnt pa = at.Translated(n * 150.0), pb = at.Translated(n * -(o.depth + 150.0));
+    const RoomInfo *a = roomAt(pa), *b = roomAt(pb);
+    if (!a || !b) continue;  // (the same room on both sides: its earth floor and its raised one may be)
+    tell(*a, pa, *b, pb, o.kind == "door" ? orNot(o.mark) + (o.fitting.empty() ? "" : " " + o.fitting) : std::string("開口（建具なし）") + (o.mark.empty() ? "" : " " + o.mark));
   }
   std::set<std::pair<std::string, std::string>> met;
   for (const RoomInfo& r : rooms)
     for (const RoomInfo::OpenTo& to : r.openTo) {
       if (!to.at || !met.insert(std::minmax(r.id, to.id)).second) continue;
       for (const RoomInfo& other : rooms)
-        if (other.id == to.id) tell(r, other, "壁なし（部屋の境の線）");
+        if (other.id == to.id) {
+          // On each side of the line, a little into the room.
+          const auto side = [&](const RoomInfo& room) {
+            for (const auto& [x, y] : {std::pair{150.0, 0.0}, std::pair{-150.0, 0.0}, std::pair{0.0, 150.0}, std::pair{0.0, -150.0}, std::pair{110.0, 110.0},
+                                       std::pair{-110.0, 110.0}, std::pair{110.0, -110.0}, std::pair{-110.0, -110.0}})
+              if (const gp_Pnt p(to.at->X() + x, to.at->Y() + y, room.at.Z()); roomAt(p) == &room) return p;
+            return *to.at;
+          };
+          tell(r, side(r), other, side(other), "壁なし（部屋の境の線）");
+        }
     }
   std::stable_sort(out.rows.begin(), out.rows.end(), [](const auto& a, const auto& b) { return a[0] < b[0]; });
   if (out.rows.empty()) return out;
-  out.notes.push_back("床の仕上げか高さが変わる所だけの表です。段差は部屋の床の高さ（モデルの入力）の差で、仕上げの厚さの違いは含みません。");
+  out.notes.push_back("床の仕上げか高さが変わる所だけの表です。段差は床の高さ（モデルの値。土間はコンクリートの上端）の差で、仕上げの厚さの違いは含みません。");
   out.notes.push_back("見切り材・敷居の形と品番はモデルに無いので未入力です。決めてから、下地の高さと合わせます。");
   return out;
 }

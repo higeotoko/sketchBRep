@@ -7369,10 +7369,57 @@ void forgetOpeningValues(Object& object, const std::string& key, const std::vect
   std::size_t gone = 0;
   for (const char* name : names) gone += all.at(key).erase(name);
   if (gone > 0)
-    tellBeside("「" + object.name + "」の開口の窓が変わったので、前の窓に入れてあった値（換気に有効な面積・排煙の割合）を消しました。set_opening_daylight・set_opening_smoke で入れ直します");
+    tellBeside("「" + object.name + "」の開口の大きさが変わったので、前の大きさで入れてあった値（換気に有効な面積）を外しました。入れ直します（set_opening_daylight）");
   if (all.at(key).empty()) all.erase(key);
   if (all.empty()) object.attributes.erase(stored);
   else stored->second = all.dump();
+}
+
+// Lane detailfix1 (docs/lanes/detailfix1.md): the opening's fitting became one of another kind (`next`; "none": taken away):
+// what was given for the former fitting alone goes with it: its glass, its openable parts, its U, its papers as 防火設備, its
+// product and that product's choice, its hardware; between a window, a door, a shutter and a hatch its material, finish and
+// 網戸 too. What belongs to the place stays: the size, the mark, the 採光補正係数, the veranda, a note, a cover the new one can
+// have. Told once for each wall.
+void forgetFormerFitting(Object& object, const std::string& key, const nlohmann::json& before, const nlohmann::json& next, double sill) {
+  std::vector<std::string> gone;
+  const auto drop = [&](const char* attribute, const std::vector<std::pair<const char*, const char*>>& names, bool whole = false) {
+    const auto stored = object.attributes.find(attribute);
+    if (stored == object.attributes.end()) return;
+    nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+    if (!all.is_object() || !all.contains(key) || !all.at(key).is_object()) return;
+    nlohmann::json& one = all.at(key);
+    bool any = false;
+    for (const auto& [name, words] : names) {
+      const auto it = one.find(name);
+      if (it == one.end()) continue;
+      const bool empty = it->is_string() && it->get<std::string>().empty();
+      one.erase(it);
+      any = true;
+      if (!empty && *words && std::find(gone.begin(), gone.end(), words) == gone.end()) gone.push_back(words);
+    }
+    if (!any && !whole) return;
+    if (whole || one.empty() || (one.size() == 1 && one.contains("mark") && one.at("mark") == "")) all.erase(key);
+    if (all.empty()) object.attributes.erase(stored);
+    else stored->second = all.dump();
+  };
+  const std::string was = before.value("type", std::string()), now = next.value("type", std::string());
+  const auto part = [&](const std::string& type) {
+    return type == "shutter" || type == "hatch" || type == "none" ? type : std::string(draw::doorFitting(type, sill) ? "door" : "window");
+  };
+  drop("opening_daylight", {{"glass_m2", "ガラスの面積"}, {"ventilation_m2", "換気に有効な面積"}, {"smoke_ratio", "排煙の割合"}, {"smoke_basis", ""}});
+  drop("opening_performance", {{"u", "熱貫流率・ガラスなどの性能"}}, true);
+  drop("opening_fire", {{"spec", "防火設備の記録"}}, true);
+  drop("opening_marks", {{"product", "品番"}});
+  drop("opening_sash", {{"product", "選んだ製品"}}, true);
+  if (part(was) != part(now)) drop("opening_joinery", {{"material", "材質"}, {"finish", "仕上げ"}, {"hardware", "金物"}, {"screen", "網戸"}});
+  else drop("opening_joinery", {{"hardware", "金物"}});
+  if (now != "none" && before.contains("cover") && !next.contains("cover") && !draw::takesCover(now))
+    gone.push_back(before.value("cover", std::string()) == "amado" ? "雨戸" : "窓シャッター");
+  if (gone.empty()) return;
+  std::string list;
+  for (const std::string& g : gone) list += (list.empty() ? "" : "・") + g;
+  tellBeside("「" + object.name + "」の開口の建具の種類が変わったので、前の建具の値（" + list +
+             "）を外しました。新しい建具の値は入れ直します（元に戻すと、前の値も戻ります）");
 }
 
 // Lane sillwall (docs/lanes/sillwall.md): how far a wall's skirt past the sill hangs below its foot (0: none).
@@ -7785,8 +7832,10 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
   for (const std::size_t index : targets) {
     const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
     if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
-    if (const auto was = all.find(openingKey(*it)); was != all.end() && was->is_object() && was->value("type", std::string()) != value.at("type").get<std::string>())
-      forgetOpeningValues(object, openingKey(*it), {"ventilation_m2", "smoke_ratio", "smoke_basis"});
+    if (const auto was = all.find(openingKey(*it)); was != all.end() && was->is_object() && was->value("type", std::string()) != value.at("type").get<std::string>()) {
+      const auto info = std::find_if(list->begin(), list->end(), [&](const auto& o) { return o.index == index; });
+      forgetFormerFitting(object, openingKey(*it), *was, value, info == list->end() ? 0.0 : info->sill);
+    }
     if (value.at("type") == "none") {
       all.erase(openingKey(*it));
     } else {
@@ -8206,16 +8255,25 @@ ChangeSet fittingsOfType(const Document& document, const std::string& name,
     nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
     if (!all.is_object()) continue;
     bool any = false;
+    Object object = o;
+    std::optional<std::vector<Modeler::OpeningInfo>> list;
     for (auto& [key, fitting] : all.items()) {
       if (!fitting.is_object() || fitting.value("type_name", std::string()) != name) continue;
       if (const auto next = rewrite(fitting)) {
+        if (fitting.value("type", std::string()) != next->value("type", std::string())) {  // lane detailfix1: the type is of another kind now
+          if (!list) {
+            const auto read = Modeler::openingsIn(document, o.id);
+            list = read ? *read : std::vector<Modeler::OpeningInfo>{};
+          }
+          const auto info = std::find_if(list->begin(), list->end(), [&, id = key](const auto& op) { return op.id == id; });
+          forgetFormerFitting(object, key, fitting, *next, info == list->end() ? 0.0 : info->sill);
+        }
         fitting = *next;
         any = true;
         ++count;
       }
     }
     if (!any) continue;
-    Object object = o;
     object.attributes["opening_fittings"] = all.dump();
     changes.modify(object);
   }

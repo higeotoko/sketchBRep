@@ -15,6 +15,7 @@
 #include "MainWindow.h"
 #include "StepNames.h"  // lane gui3
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
+#include "sbr/FittingExtras.h"  // lane detailfix1
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/doc/EarthFloor.h"  // lane housefix2
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
@@ -7222,26 +7223,36 @@ bool MainWindow::setWallTypeOfWalls(const doc::ObjectId& id, const std::string& 
   return true;
 }
 
+namespace {
+// Lane detailfix1: what the edit took away besides (the former fitting's values), after its own words.
+QString toldWords() {
+  const std::string told = draw::takeTold();
+  return told.empty() ? QString() : QStringLiteral("。") + QString::fromStdString(told);
+}
+}  // namespace
+
 bool MainWindow::registerFittingType(const doc::ObjectId& host, int index, const QString& fitting, const QString& name) {
+  draw::takeTold();
   const auto changed = modeler_.defineFittingType(name.toStdString(), fitting.toStdString(), host, static_cast<std::size_t>(std::max(index, 1)));
   if (!changed) {
     reportError(tr("建具の型を登録できません: %1").arg(userMessage(QString::fromStdString(changed.error()))));
     refreshPanels();
     return false;
   }
-  setStatus(tr("建具の型「%1」を登録しました（この型の建具 %2 か所。Ctrl+Z で戻せます）").arg(name).arg(*changed));
+  setStatus(tr("建具の型「%1」を登録しました（この型の建具 %2 か所。Ctrl+Z で戻せます）").arg(name).arg(*changed) + toldWords());
   refreshPanels();
   return true;
 }
 
 bool MainWindow::setOpeningFitting(const doc::ObjectId& host, int index, const QString& fitting) {
   if (index < 1) return false;
+  draw::takeTold();
   const Status s = modeler_.setOpeningFittings(host, {static_cast<std::size_t>(index)}, fitting.toStdString());
   if (!s) {
     reportError(tr("開口の建具を設定できません: %1").arg(QString::fromStdString(s.message())));
     return false;
   }
-  setStatus(tr("開口 %1 の建具を設定しました（平面の切断表示と平面図に記号が出ます）").arg(index));
+  setStatus(tr("開口 %1 の建具を設定しました（平面の切断表示と平面図に記号が出ます）").arg(index) + toldWords());
   return true;
 }
 
