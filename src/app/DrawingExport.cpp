@@ -1,4 +1,5 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "Messages.h"
 #include "LeftJobs.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionQuantity.h"
@@ -977,10 +978,10 @@ void DrawingDialog::showPreview() {
   if (computing()) notes << tr("図を計算しています…（その間も設定を変えられます）");
   if (!error_.isEmpty()) notes << error_;
   if (view_) {
-    for (const std::string& n : view_->notes) notes << QString::fromStdString(n);
+    for (const std::string& n : view_->notes) notes << sheetNote(n);
   }
   if (sheet_) {
-    for (const std::string& n : sheet_->notes) notes << QString::fromStdString(n);
+    for (const std::string& n : sheet_->notes) notes << sheetNote(n);
     notes.prepend(tr("%1 横・1:%2").arg(QString::fromStdString(sheet_->paper)).arg(sheet_->scale));
     // docs/365: say so when there are words that can be moved.
     if (labelMover_ && std::any_of(sheet_->items.begin(), sheet_->items.end(), [](const draw::Item& i) { return !i.labelKey.empty(); }))

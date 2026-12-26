@@ -9928,7 +9928,7 @@ void MainWindow::showSiteGroundDialog() {
   }
   if (!linked.empty()) {
     const auto id = QString::fromStdString(linked);
-    if (building->findData(id) < 0) building->addItem(tr("以前の建物を参照できません [%1]").arg(id), id);
+    if (building->findData(id) < 0) building->addItem(tr("以前の建物を参照できません（消えたか、入れ替わりました）"), id);
     building->setCurrentIndex(building->findData(id));
   }
   if (selectedBuilding.empty() && !previous) selectedBuilding = doc.frameOnSiteGround(outline);  // lane guidefix1 (不具合 18)

@@ -379,7 +379,7 @@ Seen Hands::settle() {
       if (!s.busy) return s;
     }
     const double waited = std::chrono::duration<double>(Clock::now() - start).count();
-    if (!told && waited > kSlow && !s.progress) {
+    if (!told && !cancelled && waited > kSlow && !s.progress) {
       told = true;
       stackOfThisProcess();
       std::string why;
@@ -900,6 +900,10 @@ void Hands::random(unsigned seed, int steps) {
     const bool dirty = !wasClean_;
     asked_ = false;
     take({{"op", "close"}});  // the last: asked when there is something to lose
+    for (int i = 0; i < 40 && !ended_ && !asked_; ++i) {  // the ✕ may still wait behind a picture being drawn
+      pause(200);
+      if (settle().closed) ended_ = true;
+    }
     if (!ended_ && !dirty) found("CLOSE", "nothing to save, and it does not close: " + look().modalTitle);
     if (!ended_ && dirty && !asked_) found("LOST", "no question on closing");
   }

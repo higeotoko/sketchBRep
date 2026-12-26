@@ -18,6 +18,7 @@
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
+#include "InputLinks.h"
 #include "MainWindow.h"
 #include "Viewport.h"
 #include "sbr/StructureFixes.h"
@@ -169,7 +170,7 @@ void MainWindow::showStructureFixesDialog() {
         item->setData(0, Qt::UserRole, QString());
       }
     QStringList notes;
-    for (const json& t : res.value("notes", json::array())) notes << QString::fromStdString(t.get<std::string>());
+    for (const json& t : res.value("notes", json::array())) notes << withoutAiWords(QString::fromStdString(t.get<std::string>()));
     message->setText(res.value("ngs", json::array()).empty()
                          ? tr("満たさない所（NG）はありません（未評価の所は「架構チェック」で見ます）。")
                          : tr("NG %1 件、直し案 %2。%3").arg(res.value("fails_before", 0)).arg(proposals->size()).arg(notes.join(QStringLiteral(" "))));

@@ -1,5 +1,6 @@
 #include "Messages.h"
 #include "CrashLog.h"
+#include "InputLinks.h"
 #include "ListNames.h"
 
 #include <QObject>
@@ -375,7 +376,7 @@ QString withoutEnglish(const QString& text) {
 }  // namespace
 
 QString userMessage(const QString& text) {
-  QString out = withPartNames(text);
+  QString out = withoutAiWords(withPartNames(text));
   bool known = false;
   // docs/262: which opening it runs into, in Japanese as a whole ("The opening would overlap opening 2").
   static const QRegularExpression overlap(QStringLiteral("The opening would overlap opening (\\d+)"));
@@ -427,6 +428,17 @@ QString reasonWords(const QString& text) {
 QString kernelReason(const QString& text) {
   const QString said = reasonWords(text);
   return said.isEmpty() || said == cannotBeDone() ? QString() : QStringLiteral("： ") + said;
+}
+
+QString sheetNote(const std::string& note) {
+  const QString text = QString::fromStdString(note);
+  static const QRegularExpression fits(QStringLiteral("^The (drawing and its tables|drawings?|table) do(?:es)? not fit on ([A-Za-z0-9]+)"));
+  if (const auto m = fits.match(text); m.hasMatch())
+    return (m.captured(1) == QStringLiteral("table") ? QObject::tr("表が %1 の紙に入りきらず、枠からはみ出します") :
+            QObject::tr("この縮尺では、図面が %1 の紙に入りきりません。縮尺を小さくするか、紙を大きくします")).arg(m.captured(2));
+  if (text.startsWith(QStringLiteral("Hidden lines could not"))) return QObject::tr("隠れる線を計算できない所があり、隠れるはずの線も出ています");
+  if (text.startsWith(QStringLiteral("Road clearance could not"))) return QObject::tr("道路斜線の余裕を計算できませんでした");
+  return withoutAiWords(text);
 }
 
 }  // namespace sbr::app

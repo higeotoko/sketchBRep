@@ -5,9 +5,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QProgressDialog>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QTreeWidget>
+#include "DrawingSetWait.h"
 #include "InputLinks.h"
 #include "LeftJobs.h"
 #include "ListNames.h"
@@ -211,6 +214,27 @@ class UiFuzz1Gui : public QObject {
     QVERIFY(again.sheet() && !again.computing());
   }
 
+  // A window that needs the whole set (省エネ適判の図書の照合): made on the side, with 中止 (29 s with no answer on 例題F).
+  void aSetMadeForAWindowCanBeStopped() {
+    doc::Modeler m;
+    QVERIFY(m.generateFrame(R"({"inputs":{"x_bays":8,"y_bays":6,"storeys":2,"stock_length":3000}})"));
+    bool asked = false;
+    QTimer stop;
+    connect(&stop, &QTimer::timeout, this, [&] {
+      auto* wait = qobject_cast<QProgressDialog*>(QApplication::activeModalWidget());
+      if (!wait || asked) return;
+      asked = true;
+      wait->cancel();
+    });
+    stop.start(10);
+    const auto set = app::drawingSetWithWait(nullptr, m.document(), doc::DrawingSetSpec{});
+    QVERIFY(asked ? !set : set && set->ok());
+    stop.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(app::jobsLeft() == 0, 120000);
+    const auto whole = app::drawingSetWithWait(nullptr, m.document(), doc::DrawingSetSpec{});
+    QVERIFY(whole && whole->ok() && !(*whole)->sheets.empty());
+  }
+
   // The tables of the wall quantity with inputs it cannot be worked out of: said, not an internal error.
   void theTablesOfWrongWallInputsAreSaid() {
     doc::Modeler m;
@@ -252,6 +276,9 @@ class UiFuzz1Gui : public QObject {
     QVERIFY(app::userMessage(QStringLiteral("保存できません: /home/a/my house of two storeys.sbr")).contains(QStringLiteral("my house of two storeys.sbr")));
     QVERIFY(app::kernelReason(QStringLiteral("BRep_API: command not done")).isEmpty());
     QVERIFY(app::kernelReason(QStringLiteral("The loop is not closed")).contains(QStringLiteral("閉じていません")));
+    QCOMPARE(app::withoutAiWords(QStringLiteral("レベルの名前です（get_levels の name。例：2FL）")), QStringLiteral("レベルの名前です（例：2FL）"));
+    QCOMPARE(app::withoutAiWords(QStringLiteral("（未評価。入れると照合します：set_column_joints）")), QStringLiteral("（未評価。入れると照合します）"));
+    QVERIFY(!app::sheetNote("The drawing does not fit on A3 at this scale").contains(english));
     QCOMPARE(app::withoutAiWords(QStringLiteral("1 つにしてから使います（AI なら generate_frame の replace）")), QStringLiteral("1 つにしてから使います"));
   }
 };

@@ -43,8 +43,8 @@ QString refusal(const QString& why) {
   static const std::map<QString, QString> fields = {
       {QStringLiteral("height_m"), QObject::tr("階の高さ")}, {QStringLiteral("height_mm"), QObject::tr("高さ")},
       {QStringLiteral("base_ratio"), QObject::tr("基準倍率")}, {QStringLiteral("ratio"), QObject::tr("倍率")},
-      {QStringLiteral("weight_kn"), QObject::tr("重さ")}, {QStringLiteral("clear_height_mm"), QObject::tr("内法の高さ")}};
-  static const QRegularExpression field(QStringLiteral("\\b([a-z]+(?:_[a-z]+)*)は有限の(正|非負)の値が必要です"));
+      {QStringLiteral("wind_coefficient_cm_m2"), QObject::tr("風係数 cm/m²")}, {QStringLiteral("weight_kn"), QObject::tr("重さ")}, {QStringLiteral("clear_height_mm"), QObject::tr("内法の高さ")}};
+  static const QRegularExpression field(QStringLiteral("\\b([a-z]+(?:_[a-z0-9]+)*)は有限の(正|非負)の値が必要です"));
   QString out = withoutAiWords(why);
   if (const auto m = field.match(out); m.hasMatch()) {
     const auto name = fields.find(m.captured(1));

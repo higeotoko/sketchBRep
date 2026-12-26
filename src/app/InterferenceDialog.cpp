@@ -1,5 +1,6 @@
 // Lane smalltools (docs/lanes/smalltools.md): see InterferenceDialog.h.
 #include "InterferenceDialog.h"
+#include "ListNames.h"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRep_Builder.hxx>
@@ -46,7 +47,10 @@ void addBoxEdges(BRep_Builder& builder, TopoDS_Compound& into, const json& bound
 QString nameOf(const doc::Document& d, const std::string& id, const std::string& name) {
   std::string label;
   if (const doc::Object* o = d.find(id)) doc::similarKey(d, *o, doc::SimilarBy::Kind, &label);
+  if (const doc::Object* o = d.find(id); o && o->attributes.count("kind") && label == o->attributes.at("kind")) label.clear();  // no word for it
   if (name.empty()) return QString::fromStdString(label);
+  // Lane uifuzz1: a part of a frame by what it is and where (「通し柱 6/6/1」).
+  if (const QString said = withPartNames(QString::fromStdString(name)); label.empty() || said != QString::fromStdString(name)) return said;
   return QStringLiteral("%1（%2）").arg(QString::fromStdString(name), QString::fromStdString(label));
 }
 }  // namespace

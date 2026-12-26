@@ -1,5 +1,6 @@
 // Lane f6 (docs/lanes/f6.md): the paper's layout finished by hand, on the screen (SheetLayoutDialog.h).
 #include "SheetLayoutDialog.h"
+#include "Messages.h"
 #include "LeftJobs.h"
 
 #include <QAction>
@@ -757,7 +758,7 @@ struct SheetLayoutDialog::Impl {
     if (!message.isEmpty()) lines << message;
     if (const draw::Sheet* s = sheet()) {
       lines << QStringLiteral("%1 横・1:%2　手で仕上げた字：%3").arg(QString::fromStdString(s->paper)).arg(s->scale).arg(byHand(*s));
-      for (const std::string& n : s->notes) lines << QString::fromStdString(n);
+      for (const std::string& n : s->notes) lines << sheetNote(n);
     }
     status->setText(lines.join(QStringLiteral("\n")));
     status->setStyleSheet(failed ? QStringLiteral("color: #b00020;") : running && stale ? QStringLiteral("color: #c25e00;") : QString());
