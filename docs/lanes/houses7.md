@@ -80,4 +80,4 @@
 - 計算テスト（`tests/test_houses7.cpp`）6 件：合格。E-4 は、直しを外すと落ちる事も確かめた。
 - 例題の答え比べ（`check_examples.py`、8 軒、E-4 まで入った版）：全部「同じ」、落ちた物 0。`examples_expected.json` は変わらない。
 - `tools/lint/portable_cpp.py`：0 件。
-- 計算テストの全件：（確認中。まだ流れていない）
+- 計算テストの全件：3170 件のうち合格 3143・失敗 0・飛ばした物 27（外のファイルや SketchUp SDK が要る物、速さの計測など、この環境では流れない物）。図の見本（`golden_sheets.json`）も変わらない。流した後に変えたのは `test_houses7.cpp` の形だけで、その 6 件は新しい版で合格。
