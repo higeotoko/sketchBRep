@@ -115,7 +115,9 @@ class UiFuzz1Gui : public QObject {
     shown(w);
     QVERIFY(w.modeler().createWalls({{0, 0, 0}, {5460, 0, 0}, {5460, 5460, 0}, {0, 5460, 0}, {0, 0, 0}}, 120, 2700));
     w.showPermitWorkflow();
-    auto* panel = w.findChild<app::PermitWorkflowPanel*>();
+    app::PermitWorkflowPanel* panel = nullptr;  // no Q_OBJECT: not to be asked of findChild
+    for (auto* child : w.findChildren<QWidget*>())
+      if (auto* p = dynamic_cast<app::PermitWorkflowPanel*>(child)) panel = p;
     auto* phases = w.findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"));
     auto* checks = w.findChild<QTreeWidget*>(QStringLiteral("permitWorkflowChecks"));
     auto* next = w.findChild<QLabel*>(QStringLiteral("permitWorkflowNext"));
