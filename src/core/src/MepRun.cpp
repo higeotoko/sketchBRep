@@ -375,11 +375,15 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
 
 Result<std::vector<ObjectId>> applyPipeRoutes(Modeler& modeler, const RouteProposal& proposal) {
   using R = Result<std::vector<ObjectId>>;
+  // The pipe from the main to the meter and the valve ("service") is proposed with the water, so it goes with it.
+  const auto asked = [&](const std::string& system) {
+    const auto& s = proposal.systems;
+    const auto has = [&](const std::string& w) { return std::find(s.begin(), s.end(), w) != s.end(); };
+    return s.empty() || has(system) || (system == "service" && has("water"));
+  };
   std::vector<ObjectId> old;
   for (const PipeRun& r : pipeRunsIn(modeler.document()))
-    if (r.proposed && (proposal.systems.empty() ||
-                       std::find(proposal.systems.begin(), proposal.systems.end(), r.system) != proposal.systems.end()))
-      old.push_back(r.id);
+    if (r.proposed && asked(r.system)) old.push_back(r.id);
   modeler.history().beginGroup("Pipe Routes");
   if (!old.empty())
     if (const Status ok = modeler.remove(old); !ok) {
