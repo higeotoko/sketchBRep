@@ -1329,6 +1329,12 @@ struct SheetLayoutDialog::Impl {
     if (key != sideClosedFor) sideClosedFor.clear();
     wordBox->setEnabled(any);
     wordBox->setVisible(any);
+    // The word's box first; under the check while there are overlaps to go through (「次の重なり」 stays under the pointer).
+    if (auto* column = qobject_cast<QVBoxLayout*>(wordBox->parentWidget()->layout()))
+      if (const int place = total() > 0 ? 2 : 1; column->indexOf(wordBox) != place) {
+        column->removeWidget(wordBox);
+        column->insertWidget(place, wordBox);
+      }
     if (!any) {
       word->setText(QStringLiteral("字をクリックして選びます。\nつかんで動かすと、そこに置けます。"));
       text->setPlainText(QString());

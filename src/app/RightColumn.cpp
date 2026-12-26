@@ -200,6 +200,7 @@ void RightColumn::arrange(PanelDock* front) {
   for (PanelDock* d : about)
     if (!aboutFront && shownTwo_ && d->objectName() == QStringLiteral("propertiesDock")) aboutFront = d;
   if (!workFront && shownTwo_ && !work.empty()) workFront = work.front();
+  if (const QDockWidget* left = leftDock(); left && leftWidth_ == 0) leftWidth_ = window_->isVisible() ? left->width() : left->sizeHint().width();
   window_->setUpdatesEnabled(false);
   const auto tabs = [&](const std::vector<PanelDock*>& list) {
     if (list.empty()) return;
@@ -224,10 +225,17 @@ void RightColumn::arrange(PanelDock* front) {
   QTimer::singleShot(0, this, [this, front = QPointer<PanelDock>(front)] {
     if (front && !front->isHidden() && !front->isFloating()) front->raise();
     giveWidths();
+    leftWidth_ = 0;
     updateStrips();
     fitWindowToScreen(window_);
   });
   updateStrips();
+}
+
+QDockWidget* RightColumn::leftDock() const {
+  for (QDockWidget* d : window_->findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly))
+    if (window_->dockWidgetArea(d) == Qt::LeftDockWidgetArea && !d->isHidden() && !d->isFloating()) return d;
+  return nullptr;
 }
 
 void RightColumn::giveWidths() {
@@ -239,6 +247,9 @@ void RightColumn::giveWidths() {
   const int most = std::max(kFirstAbout, window_->width() / (shownTwo_ ? 3 : 2));
   if (!about.empty()) docks << about.front(), widths << std::min(aboutWidth, most);
   if (!work.empty() && (shownTwo_ || about.empty())) docks << work.front(), widths << std::min(shownTwo_ ? workWidth : aboutWidth, most);
+  // The left side keeps its columns of tools (leftWidth_: from before this arrangement): the new column pressed them into one.
+  if (!docks.isEmpty())
+    if (QDockWidget* d = leftDock()) docks << d, widths << std::max(d->width(), leftWidth_);
   if (!docks.isEmpty()) window_->resizeDocks(docks, widths, Qt::Horizontal);
   for (QTabBar* bar : window_->findChildren<QTabBar*>(QString(), Qt::FindDirectChildrenOnly)) {
     bar->setElideMode(Qt::ElideNone);

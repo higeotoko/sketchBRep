@@ -10,6 +10,7 @@
 #include <QPointer>
 #include <QString>
 
+class QDockWidget;
 class QLabel;
 class QMainWindow;
 class QToolButton;
@@ -67,6 +68,7 @@ class RightColumn : public QObject {
   std::vector<PanelDock*> docked(bool work) const;
   void arrange(PanelDock* front);
   void giveWidths();
+  QDockWidget* leftDock() const;
   void settle();        // later, once: the widths given again (a column closed)
   void keepWidths();    // the ones just dragged
   void updateStrips();
@@ -75,6 +77,7 @@ class RightColumn : public QObject {
   QMainWindow* window_;
   std::vector<Member> members_;
   bool two_ = false, shownTwo_ = false;
+  int leftWidth_ = 0;  // while the column is arranged
   int aboutWidth_ = 0, workWidth_ = 0;  // dragged; 0: the first ones
   bool settling_ = false, arranging_ = false, dragged_ = false;
   QString picked_;

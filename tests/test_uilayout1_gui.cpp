@@ -110,8 +110,15 @@ class GuiUiLayout1 : public QObject {
   void oneColumnAndTheViewTakesTheRest() {
     MainWindow window;
     QVERIFY(shown(window, 1280, 700));
+    // The tools at the left keep their columns.
+    auto* tools = window.findChild<QDockWidget*>(QStringLiteral("toolsPalette"));
+    QVERIFY(tools);
+    window.resizeDocks({tools}, {tools->sizeHint().width()}, Qt::Horizontal);
+    QTest::qWait(50);
+    const int toolsWidth = tools->width();
     window.showPermitWorkflow();
     QTest::qWait(120);
+    QCOMPARE(tools->width(), toolsWidth);
     auto* steps = dock(window, "permitWorkflowDock");
     auto* attributes = dock(window, "propertiesDock");
     QVERIFY(steps && attributes);
@@ -334,6 +341,7 @@ class GuiUiLayout1 : public QObject {
     for (int i = 0; i < dialog.pages() && dialog.issuesOnSheet() > 0; ++i) dialog.showPage(i);
     if (dialog.issuesOnSheet() > 0) QSKIP("every paper has overlaps");
     QVERIFY(!panel->isVisible());
+    shot(QStringLiteral("sheet"));
     std::string key;
     for (const auto& item : dialog.sheet()->items)
       if (!item.labelKey.empty() && dialog.wordOnCanvas(item.labelKey)) key = item.labelKey;
@@ -342,12 +350,14 @@ class GuiUiLayout1 : public QObject {
     const int canvas = dialog.canvas()->width();
     QTest::mouseClick(badge, Qt::LeftButton);
     QVERIFY(panel->isVisible());
+    shot(QStringLiteral("sheet_panel"));
     QCOMPARE(*dialog.wordOnCanvas(key), before);
     QCOMPARE(dialog.canvas()->width(), canvas);
     QTest::mouseClick(badge, Qt::LeftButton);
     QVERIFY(!panel->isVisible());
     QTest::mouseClick(dialog.canvas(), Qt::LeftButton, Qt::NoModifier, before);
     QVERIFY(!dialog.selectedKey().empty());
+    shot(QStringLiteral("sheet_word"));
     QVERIFY(panel->isVisible());
     QVERIFY2(!panel->geometry().contains(before), "on the word taken");
     QCOMPARE(*dialog.wordOnCanvas(key), before);
