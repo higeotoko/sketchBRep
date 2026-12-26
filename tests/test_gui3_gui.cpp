@@ -603,6 +603,11 @@ class Gui3 : public QObject {
     QVERIFY(frame.contains("frame"));
     QVERIFY(ok("generate_foundation", {{"inputs", {{"frame", frame.at("frame")}, {"type", "mat"}}}, {"preview", false},
                                        {"expected_revision", m.history().revision()}}).contains("foundation"));
+    // Lane refbuild6fix: a second room beside it, so that the underfloor is cut in two: told in the same window.
+    double floor = 0;
+    for (const auto& r : doc::Modeler::roomsIn(m.document()))
+      if (r.id == s.room) floor = r.at.Z();
+    QVERIFY(ok("divide_room", {{"points", {{4 * 910, 0}, {4 * 910, 7 * 910}}}, {"base", floor}, {"name", "B"}}).contains("room"));
     s.window.setSelection({s.room});
     auto* action = s.window.findChild<QAction*>(QStringLiteral("lowerFloorAction"));
     QVERIFY(action);
@@ -639,6 +644,7 @@ class Gui3 : public QObject {
     QVERIFY(asked);
     QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
     QVERIFY2(told.contains(QStringLiteral("根切り")), qPrintable(told));
+    QVERIFY2(told.contains(QStringLiteral("入れなくなる所")), qPrintable(told));  // lane refbuild6fix
     QCOMPARE(m.history().undoCount(), steps + 1);
     QCOMPARE(doc::loweredFloorsIn(m.document()).at(0).dig, 600.0);
     ok("undo", nlohmann::json::object());

@@ -137,14 +137,12 @@ UnderfloorReach underfloorReach(const Document& document) {
     for (const json& p : foundationPassageRows(plan)) {
       if (!p.is_object() || !p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
       const double px = p.at("at")[0], py = p.at("at")[1], ax = p.at("along")[0], ay = p.at("along")[1], w = p.value("width", 600.0);
-      if (overLowered(plan, root.id, p, px, py)) {
-        ++out.overLowered;
-        continue;
-      }
+      const bool shut = overLowered(plan, root.id, p, px, py);  // (a hole at the stem's foot is in the plan cut above: shut again)
+      out.overLowered += shut;
       for (std::size_t j = 0; j < H; ++j)
         for (std::size_t i = 0; i < W; ++i) {
           const double dx = cx(i) - px, dy = cy(j) - py;
-          if (std::abs(dx * ax + dy * ay) < w / 2 && std::abs(dy * ax - dx * ay) < stem / 2 + kCell) part[j * W + i] = kOpen;
+          if (std::abs(dx * ax + dy * ay) < w / 2 && std::abs(dy * ax - dx * ay) < stem / 2 + (shut ? 0.0 : kCell)) part[j * W + i] = shut ? kShut : kOpen;
         }
     }
   }

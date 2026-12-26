@@ -44,6 +44,10 @@ struct RefBuild6Fix : testing::Test {
     return r.value("result", json::object());
   }
   static bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+  static std::string plain(std::string text) {
+    text.erase(std::remove(text.begin(), text.end(), ','), text.end());
+    return text;
+  }
   static json line(std::vector<std::array<double, 2>> p) {
     json out = json::array();
     for (const auto& q : p) out.push_back({q[0] * M, q[1] * M});
@@ -130,9 +134,10 @@ struct RefBuild6Fix : testing::Test {
     for (const auto& z : zones) {
       EXPECT_NEAR(z.bottomZ, lowest(z.no), 0.01);
       const std::string words = "下端は GL−" + std::to_string(std::llround(ground - lowest(z.no)));
-      EXPECT_TRUE(has(drawn, words)) << words << "\n" << drawn;
-      EXPECT_TRUE(has(section, words)) << words << "\n" << section;
-      EXPECT_TRUE(has(table, words)) << words << "\n" << table;
+      // (the drawings write a figure with its comma)
+      EXPECT_TRUE(has(plain(drawn), words)) << words << "\n" << drawn;
+      EXPECT_TRUE(has(plain(section), words)) << words << "\n" << section;
+      EXPECT_TRUE(has(plain(table), words)) << words << "\n" << table;
     }
   }
   std::vector<SiteFit> fits(const std::string& kind) const {
