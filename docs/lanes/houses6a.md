@@ -73,7 +73,7 @@
 - 飛ばした 27 件は、環境変数やファイルを渡した時だけ動く物（速さの計測、Jw_cad の見本など）と、SketchUp の部品が要る物。
 - `GoldenSheets` は通過。`tests/data/golden_sheets.json` は変わらない。
 - 足したテスト：`Houses6.*` 4 件。通過。
-- 例題 8 軒の点検（`check_examples.py`）は流している途中。結果はまだ書いていない。
+- 例題 8 軒の点検（`tools/examples/check_examples.py`、CI と同じ条件）：8 軒の .sbr と、台本から組み直した 7 軒とも「同じ」。落ちた物 0。`tests/data/examples_expected.json` は変わらない。重い確かめ（`--full`）は流していない。
 
 ## 6. 確かめていない事
 
