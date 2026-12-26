@@ -5097,15 +5097,22 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
   std::vector<TableSize> sizes;
   std::string title;
   double needW = 0.0, needH = 0.0;
-  for (const Table& t : given) {
-    tables.push_back(withWrappedNotes(t));
-    if (tables.back().headers.empty()) return R::failure("The table has no columns");
-    sizes.push_back(tableSize(tables.back()));
-    title += (title.empty() ? "" : "・") + tables.back().title;
-    needW = std::max(needW, sizes.back().w);
-    needH += sizes.back().h + (sizes.size() > 1 ? kBetween : 0.0);
-  }
+  const auto measure = [&](bool wrapNotes) {
+    tables.clear(), sizes.clear();
+    needW = needH = 0.0;
+    for (const Table& t : given) {
+      tables.push_back(wrapNotes ? withWrappedNotes(t) : t);
+      sizes.push_back(tableSize(tables.back()));
+      needW = std::max(needW, sizes.back().w);
+      needH += sizes.back().h + (sizes.size() > 1 ? kBetween : 0.0);
+    }
+  };
+  measure(true);
   if (tables.empty()) return R::failure("The table has no columns");
+  for (const Table& t : tables) {
+    if (t.headers.empty()) return R::failure("The table has no columns");
+    title += (title.empty() ? "" : "・") + t.title;
+  }
   // Lane refbuild1: the columns of one table (fitTableColumns) next to each other.
   const bool columns = tables.size() > 1 && std::all_of(tables.begin() + 1, tables.end(), [&](const Table& t) {
     return t.headers == tables.front().headers && t.title.size() > kContinued.size() &&
@@ -5129,7 +5136,15 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
     if (spec.paper != "auto" && spec.paper != p.name) continue;
     double x0, y0, x1, y1;
     area(p, x0, y0, x1, y1);
-    const bool fits = needW <= x1 - x0 - 2 * kPad && needH <= y1 - y0 - 2 * kPad;
+    const auto fitting = [&] { return needW <= x1 - x0 - 2 * kPad && needH <= y1 - y0 - 2 * kPad; };
+    bool fits = fitting();
+    // Lane examplefix4 (例題N, 仕様表（4/4）・耐力壁仕様一覧): the notes were in lines for this paper already (fitTable); the
+    // sheets' numbers written since made the table narrower, and the notes in more lines for it ran off the frame.
+    if (!fits && spec.paper != "auto" && !columns) {
+      measure(false);
+      fits = fitting();
+      if (!fits) measure(true);
+    }
     if (spec.paper != "auto" || fits) {
       paper = &p;
       if (!fits) {
