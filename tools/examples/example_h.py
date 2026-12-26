@@ -772,7 +772,7 @@ def build(path: str) -> list[dict]:
         dev("undercut", [3640, 4095, FL2 + 100], [-1, 0]),    # 主寝室 → ホール
         dev("undercut", [3640, 5005, FL2 + 100], [-1, 0]),    # 洋室① → ホール
         dev("undercut", [910, 5005, FL2 + 100], [-1, 0]),     # ホール → トイレ
-        dev("floor_hatch", [5460, 6370, FL1]),
+        dev("floor_hatch", [5460, 6025, FL1]),
         dev("water_heater", [W + 500, 8000, 0]),
     ]
     c += [call("place_fixture", {"product": p, "position": list(pos), **({"mirrored": True} if m else {})})
@@ -886,7 +886,7 @@ def build(path: str) -> list[dict]:
         call("set_attic_storages", ATTIC),
         # 玄関の土間（熊本 0-7：FL−180）。玄関の扉の内の X3.5〜X6・Y10.5〜Y12（框の線、熊本 0-6）。厚さ 150 は例題の作り。
         call("make_earth_floor", {"room": room_id("rHALL"), "outline": [[XA, 8645], [XB, 8645], [XB, YE], [XA, YE]],
-                                  "floor_offset": -180, "thickness": 150}, save="doma"),
+                                  "floor_offset": -180, "thickness": 150, "finish": "300角磁器タイル（例題の作り）"}, save="doma"),
         # 基礎より先に土間にする（べた基礎を後で作る。基礎の土間コンクリートは earth_floors で同じ範囲を渡す）。
         # 熊本 0-3：鉄筋コンクリート造べた基礎。立上り 150、地上高さ 450、根入れ 300、底盤 150（立上りは底盤の上 600）。
         call("generate_foundation", {"inputs": mat, "preview": True}, save="fd"),

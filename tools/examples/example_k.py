@@ -146,8 +146,8 @@ ROAD_Z = -100
 DRAINAGE = {
     "points": [
         {"kind": "sewage_basin", "at": [-800, 4500], "name": "No.1"}, {"kind": "sewage_basin", "at": [-800, 10700], "name": "No.2"},
-        {"kind": "sewage_basin", "at": [9900, 8800], "name": "No.3"}, {"kind": "sewage_basin", "at": [9900, 10900], "name": "No.4"},
-        {"kind": "sewage_basin", "at": [5900, 10900], "name": "No.5"}, {"kind": "sewage_basin", "at": [4300, 12400], "name": "最終汚水桝"},
+        {"kind": "sewage_basin", "at": [9900, 8800], "name": "No.3"}, {"kind": "sewage_basin", "at": [9900, 11600], "name": "No.4"},
+        {"kind": "sewage_basin", "at": [5900, 11600], "name": "No.5"}, {"kind": "sewage_basin", "at": [4300, 12400], "name": "最終汚水桝"},
         {"kind": "public_basin", "at": [4300, 13500], "note": "公共汚水桝（架空）"},
         {"kind": "rain_basin", "at": [-1100, -900], "name": "雨水浸透桝1"}, {"kind": "rain_basin", "at": [4500, -900], "name": "雨水浸透桝2"},
         {"kind": "rain_basin", "at": [10200, 2700], "name": "雨水浸透桝3"}, {"kind": "rain_basin", "at": [700, 11400], "name": "雨水浸透桝4"},
@@ -155,7 +155,7 @@ DRAINAGE = {
         {"kind": "downspout", "at": [W + 100, p(4) - 100], "name": "3"}, {"kind": "downspout", "at": [-100, D + 100], "name": "4"}],
     "routes": [
         {"kind": "sewage", "points": [[-800, 4500], [-800, 10700], [-800, 12400], [4300, 12400], [4300, 13500]], "pipe": "VUφ100", "slope": "1/50"},
-        {"kind": "sewage", "points": [[9900, 8800], [9900, 10900], [5900, 10900], [4300, 12400]], "pipe": "VUφ100", "slope": "1/50"},
+        {"kind": "sewage", "points": [[9900, 8800], [9900, 11600], [5900, 11600], [4300, 12400]], "pipe": "VUφ100", "slope": "1/50"},
         *[{"kind": "rain", "points": [a, b], "pipe": "VUφ100", "slope": "1/100"} for a, b in (
             ([-100, -100], [-1100, -900]), ([p(4) + 100, -100], [4500, -900]), ([W + 100, p(4) - 100], [10200, 2700]), ([-100, D + 100], [700, 11400]))]],
     "sewers": [{"points": [[X0 - 1000, 16000], [X1 + 1000, 16000]], "label": "公共下水道（分流式・汚水）φ200（架空）"}],
@@ -335,7 +335,7 @@ def build(path):
         *first_floor_slab(OUT1, FL1),
         *foundation_calls(),
         call("make_earth_floor", {"room": R1["玄関・ホール"], "outline": [[p(2), p(9)], [p(4), p(9)], [p(4), D], [p(2), D]],
-                                  "floor_offset": -180, "thickness": 150}, save="doma"),
+                                  "floor_offset": -180, "thickness": 150, "finish": "300角タイル（架空）"}, save="doma"),
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
                                                        "load_kn": 9.0, "source": F}], "use": "鋼製束（架空）"}),
         call("make_porch", {"at": [p(3), D], "width": 1820, "depth": 1200, "canopy": {"depth": 900, "extra": 450},
@@ -377,7 +377,7 @@ def build(path):
 SIDE2 = {"X": [p(4) * p(2.75) / 1e6, p(8) * p(2.75) / 1e6], "Y": [p(2) * p(11) / 1e6, p(2) * p(7) / 1e6]}
 MAT = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 550, "slab_thickness": 150,
        # 人通口：自動だと耐力壁の柱のそばのボルトに当たる 2 区画と、柱が片側にしか無い所を選ぶ階段の下は、置く所を決める
-       "passages": [{"at": q, **PASSAGE} for q in ([p(6), 9460], [p(1), 4910], [p(2), p(8.5)])]}
+       "passages": [{"at": q, **PASSAGE} for q in ([p(6), 9460], [p(1), 4910], [p(2), 7640])]}
 REBAR = {"rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
                    "vertical": {"bar": "D10", "pitch": 200, "hook": True}, "web": {"bar": "D10", "count": 1},
                    "slab": {"bar": "D13", "pitch": 200, "both_ways": True, "layers": 1}, "grade": "SD295", "concrete_fc": 24, "slump": 18,

@@ -475,7 +475,7 @@ def build(path: str) -> list[dict]:
         call("place_device", {"kind": "range_hood", "position": [x(1), x(4) - 335, FL1 + 2100], "airflow": [-1, 0],
                               "note": "FL+2100（亜鉛鉄板）"}, save="hood"),
         call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 450,
-                               "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題F）"}),
+                               "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題F）", "duct": "φ150 亜鉛鉄板（西の外壁へ。架空）"}),
         dev("supply_vent", [3935, 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
         dev("supply_vent", [W1 - 150, 340, FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
         dev("supply_vent", [150, 3025, FL2 + 2100], [1, 0], "100φ・防火覆い付 FL+2100"),
@@ -493,7 +493,7 @@ def build(path: str) -> list[dict]:
         dev("undercut", [5460, x(4), FL2 + 100], [0, 1]),
         dev("undercut", [W2, 1820, FL1 + 100], [-1, 0]),
         dev("undercut", [x(4), 5005, FL2 + 100], [1, 0]),
-        dev("floor_hatch", [x(6), x(5), FL1]),
+        dev("floor_hatch", [x(6), 4205, FL1]),
         dev("water_heater", [2275, D + 300, FL1 + 400]),
     ]
     # 10b. 水回りの器具（docs/lanes/fixtures.md：LIXIL、サイズ違いだけ）。人がツールバーの「水回り」でサイズを選び、室の中を
@@ -551,14 +551,14 @@ def build(path: str) -> list[dict]:
                       "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "footing": {"bar": "D10", "pitch": 300},
                       "footing_edge": {"bar": "D10"}, "grade": "SD295", "concrete_fc": 24, "slump": 18,
                       "cover_stem": 40, "cover_base": 60, "source": F},
-            "passages": [{"at": [x(1.5), x(4)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}},
+            "passages": [{"at": [x(3), x(4)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}},
              save="fdR"),
         call("generate_foundation", {"replace": "$fdA.foundation", "preview": False, "expected_revision": "$fdR.revision", "inputs": {
             "rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
                       "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "footing": {"bar": "D10", "pitch": 300},
                       "footing_edge": {"bar": "D10"}, "grade": "SD295", "concrete_fc": 24, "slump": 18,
                       "cover_stem": 40, "cover_base": 60, "source": F},
-            "passages": [{"at": [x(1.5), x(4)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}}),
+            "passages": [{"at": [x(3), x(4)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}}),
         call("foundation_ground_table", stop=False),
         # docs/lanes/permit-gaps.md：架構の床束（鋼製束・未選定）に使う製品。構造・材料の入力 › 鋼製束 と同じ入力（値も製品も架空）。
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
@@ -590,7 +590,7 @@ def build(path: str) -> list[dict]:
         # 土間コンクリートの厚さ 150 は架空。床組を抜き、周りに土台・立上り、土間コンクリート、上がり框。架構と基礎は同じ入力で
         # 作り直される（1 手）。画面では、床に長方形を描いて選び、ツール › 基礎 ›「土間にする」。
         call("make_earth_floor", {"room": "$rGEN.id", "outline": [[x(10), x(5)], [x(12), x(5)], [x(12), x(7)], [x(10), x(7)]],
-                                  "floor_offset": -180, "thickness": 150}, save="doma"),
+                                  "floor_offset": -180, "thickness": 150, "finish": "300角タイル（架空）"}, save="doma"),
         # docs/lanes/porch.md（docs/428 §4 の 6）：玄関の扉（東の外壁、Y=5460）の前のポーチ。ひさし型（庇 出 1,000、柱なし）、
         # 幅 1,820・奥行 910（熊本県の作成例のポーチの奥行と同じ数字）、床は扉の奥の土間に合わせる（GL+420＝FL−180）、
         # 段は自動（蹴上 140 の 2 段）。仕上げの 300 角タイルは熊本の作成例の書き方で、値は架空。庇の出が 1 m 未満なので

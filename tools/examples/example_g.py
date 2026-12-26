@@ -250,9 +250,9 @@ DRAINAGE = {
         {"kind": "sewage_basin", "at": [-1500, 4550], "name": "No.1"},
         {"kind": "sewage_basin", "at": [-1500, 10200], "name": "No.2"},
         {"kind": "sewage_basin", "at": [4095, 10200], "name": "No.3"},
-        {"kind": "sewage_basin", "at": [12800, 10200], "name": "No.4"},
-        {"kind": "sewage_basin", "at": [12800, 7000], "name": "No.5"},
-        {"kind": "sewage_basin", "at": [12800, 1820], "name": "No.6"},
+        {"kind": "sewage_basin", "at": [13800, 10200], "name": "No.4"},
+        {"kind": "sewage_basin", "at": [13800, 7000], "name": "No.5"},
+        {"kind": "sewage_basin", "at": [13800, 1820], "name": "No.6"},
         {"kind": "public_basin", "at": [16400, 7000], "note": "φ150（架空）"},
         {"kind": "rain_basin", "at": [12800, -1500], "name": "雨水浸透桝1"},
         {"kind": "rain_basin", "at": [-1500, -1500], "name": "雨水浸透桝2"},
@@ -263,9 +263,9 @@ DRAINAGE = {
         {"kind": "downspout", "at": [W + 100, YB + 100], "name": "3"},
     ],
     "routes": [
-        {"kind": "sewage", "points": [[-1500, 4550], [-1500, 10200], [4095, 10200], [12800, 10200], [12800, 7000],
+        {"kind": "sewage", "points": [[-1500, 4550], [-1500, 10200], [4095, 10200], [13800, 10200], [13800, 7000],
                                       [16400, 7000]], "pipe": "VUφ100", "slope": "1/100"},
-        {"kind": "sewage", "points": [[12800, 1820], [12800, 7000]], "pipe": "VUφ100", "slope": "1/100"},
+        {"kind": "sewage", "points": [[13800, 1820], [13800, 7000]], "pipe": "VUφ100", "slope": "1/100"},
         {"kind": "rain", "points": [[W + 100, -100], [12800, -1500]], "pipe": "VUφ100", "slope": "1/100"},
         {"kind": "rain", "points": [[-100, -100], [-1500, -1500]], "pipe": "VUφ100", "slope": "1/100"},
         {"kind": "rain", "points": [[W + 100, YB + 100], [11930, 7800]], "pipe": "VUφ100", "slope": "1/100"},
@@ -531,7 +531,7 @@ def build(path: str) -> list[dict]:
         dev("undercut", [X2, 3640, FL1 + 100], [-1, 0]),  # ホール → LDK
         dev("undercut", [8190, x(3), FL2 + 100], [0, 1]),
         dev("undercut", [10465, x(3), FL2 + 100], [0, 1]),
-        dev("floor_hatch", [6825, 3640, FL1]),
+        dev("floor_hatch", [6825, 3295, FL1]),
         dev("water_heater", [10465, YB + 300, FL1 + 400]),
     ]
     # 10b. 水回りの器具（docs/lanes/fixtures.md：LIXIL、サイズ違いだけ）。人がツールバーの「水回り」でサイズを選び、室の中を
@@ -629,14 +629,14 @@ def build(path: str) -> list[dict]:
                       "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "footing": {"bar": "D10", "pitch": 300},
                       "footing_edge": {"bar": "D10"}, "grade": "SD295", "concrete_fc": 24, "slump": 18,
                       "cover_stem": 40, "cover_base": 60, "source": F},
-            "passages": [{"at": [x(8), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}},
+            "passages": [{"at": [x(7.5), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}},
              save="fdR"),
         call("generate_foundation", {"replace": "$fdA.foundation", "preview": False, "expected_revision": "$fdR.revision", "inputs": {
             "rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
                       "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "footing": {"bar": "D10", "pitch": 300},
                       "footing_edge": {"bar": "D10"}, "grade": "SD295", "concrete_fc": 24, "slump": 18,
                       "cover_stem": 40, "cover_base": 60, "source": F},
-            "passages": [{"at": [x(8), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}}),
+            "passages": [{"at": [x(7.5), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}}),
         call("foundation_ground_table", stop=False),
         # docs/lanes/permit-gaps.md：架構の床束（鋼製束・未選定）に使う製品。構造・材料の入力 › 鋼製束 と同じ入力（値も製品も架空）。
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
@@ -668,7 +668,7 @@ def build(path: str) -> list[dict]:
         # 土間コンクリートの厚さ 150 は架空。床組を抜き、周りに土台・立上り、土間コンクリート、上がり框。架構と基礎は同じ入力で
         # 作り直される（1 手）。画面では、床に長方形を描いて選び、ツール › 基礎 ›「土間にする」。
         call("make_earth_floor", {"room": "$rGEN.id", "outline": [[x(11), x(3)], [x(13), x(3)], [x(13), x(5)], [x(11), x(5)]],
-                                  "floor_offset": -180, "thickness": 150}, save="doma"),
+                                  "floor_offset": -180, "thickness": 150, "finish": "300角タイル（架空）"}, save="doma"),
         # docs/lanes/porch.md（docs/428 §4 の 6）：玄関の扉（東の外壁、Y=3640）の前のポーチ。ひさし型で、前の両角に柱（105 角）、
         # 庇 出 1,500（柱の外の出は 1 m 未満）。神奈川県取扱基準 図2-9：柱の中心線で囲まれた部分が建築面積に入る
         # （床面積には入れない）。幅 2,000・奥行 910・段は自動。値は架空。
