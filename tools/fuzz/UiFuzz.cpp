@@ -23,8 +23,11 @@
 #include <sstream>
 #include <thread>
 
-#ifndef _WIN32
-#include <unistd.h>
+#ifdef __linux__
+#include <cxxabi.h>
+#include <dlfcn.h>
+#include <execinfo.h>
+#include <unistd.h>  // portable-ok: Linux only
 #endif
 
 #include <QAbstractButton>
@@ -37,6 +40,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QDockWidget>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
@@ -52,6 +56,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextEdit>
@@ -71,6 +76,21 @@
 #include "sbr/KernelError.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
+
+#ifdef __linux__
+// Where the last exception was thrown: by the time the event loop catches it, its stack is gone.
+namespace {
+thread_local void* gThrownAt[40];
+thread_local int gThrownDepth = 0;
+}  // namespace
+extern "C" void __cxa_throw(void* what, void* type, void (*destroy)(void*)) {
+  gThrownDepth = backtrace(gThrownAt, 40);
+  using Throw = void (*)(void*, void*, void (*)(void*));
+  static const Throw real = reinterpret_cast<Throw>(dlsym(RTLD_NEXT, "__cxa_throw"));
+  real(what, type, destroy);
+  std::abort();
+}
+#endif
 
 using nlohmann::json;
 using namespace sbr;
@@ -96,6 +116,27 @@ void found(const std::string& kind, std::string what) {
   if (!gSaid.insert(kind + str(qs(what).replace(numbers, QStringLiteral("#")))).second) return;
   std::fprintf(stderr, "FIND %s | step %d | %s\n", kind.c_str(), gStep.load(), what.substr(0, 900).c_str());
   std::fflush(stderr);
+}
+
+void sayWhereThrown() {
+#ifdef __linux__
+  char** names = backtrace_symbols(gThrownAt, gThrownDepth);
+  for (int i = 1, shown = 0; names && i < gThrownDepth && shown < 14; ++i) {
+    std::string name = names[i];
+    const auto open = name.find('('), plus = name.find('+', open);
+    if (open == std::string::npos || plus == std::string::npos) continue;
+    name = name.substr(open + 1, plus - open - 1);
+    int status = 0;
+    if (char* plain = abi::__cxa_demangle(name.c_str(), nullptr, nullptr, &status)) {
+      name = plain;
+      std::free(plain);
+    }
+    if (name.empty() || name.rfind("Q", 0) == 0) continue;
+    std::fprintf(stderr, "    thrown under %s\n", name.substr(0, 150).c_str());
+    ++shown;
+  }
+  std::free(names);
+#endif
 }
 
 void stackOfThisProcess() {
@@ -132,6 +173,7 @@ class FuzzApplication : public QApplication {
       failure = e.what();
     }
     found("EXCEPTION", failure + " (" + receiver->metaObject()->className() + " " + str(receiver->objectName()) + ")");
+    sayWhereThrown();
     if (afterFailure) afterFailure();
     return false;
   }
@@ -573,7 +615,7 @@ void Hands::words() {
       if (!top->isVisible() || qobject_cast<QFileDialog*>(top)) continue;
       see(top, QStringLiteral("title"), top->windowTitle());
       for (QWidget* c : top->findChildren<QWidget*>()) {
-        if (!c->isVisible()) continue;
+        if (!c->isVisible() || c->window() != top) continue;
         const QString name = c->objectName();
         if (auto* l = qobject_cast<QLabel*>(c)) see(top, name, l->textFormat() == Qt::PlainText ? l->text() : QString(l->text()).remove(QRegularExpression(QStringLiteral("<[^>]*>"))));
         else if (auto* b = qobject_cast<QAbstractButton*>(c)) see(top, name, b->text());
@@ -606,7 +648,7 @@ void Hands::check(const json& step) {
     if (!wasClean_ && !asked_) found("LOST", "closed with changes and no question");
     return;
   }
-  if (op == "esc2" && !s.modal && !s.popup && !s.selecting) found("ESC", s.tool + " after Esc twice (focus " + s.focus + ")");
+  if (op == "esc2" && !wasUnderway_ && !s.modal && !s.popup && !s.selecting) found("ESC", s.tool + " after Esc twice (focus " + s.focus + ")");
   words();
   // The model: read when it changed, and now and then when it says it did not.
   ++sinceText_;
@@ -768,7 +810,7 @@ json Hands::choose() {
   if (r < 0.68) return {{"op", "type"}, {"text", one(numbersTyped()) + (unit() < 0.8 ? "\n" : "")}};
   if (r < 0.72) return {{"op", "esc2"}};
   if (r < 0.73) return {{"op", "resize"}, {"w", 700 + below(900)}, {"h", 450 + below(500)}};
-  if (r < 0.735) return {{"op", "close"}};
+  if (r < 0.733 && !s.clean) return {{"op", "close"}};
   if (r < 0.83) return chooseInWindow(s);  // a panel's or a toolbar's
   // The menus, the tools among them.
   std::vector<std::string> tools, others, files;
@@ -880,6 +922,10 @@ int main(int argc, char** argv) {
     window.resize(1400, 900);
     window.show();
     window.startNewProject();
+    QObject::connect(&window.viewport(), &app::Viewport::toolFailed, [](const QString& why) {
+      found("TOOL_FAILED", str(why));
+      sayWhereThrown();
+    });
     Hands hands(&window, seed, folder);
     std::thread work([&] {
       if (replaying) {

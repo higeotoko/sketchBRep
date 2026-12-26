@@ -382,6 +382,7 @@ class MainWindow : public QMainWindow, public ToolHost {
 
  protected:
   void closeEvent(QCloseEvent* event) override;
+  void keyPressEvent(QKeyEvent* event) override;  // lane uifuzz1
   bool eventFilter(QObject* watched, QEvent* event) override;
   void rememberRecentFile(const QString& path);
   void fillRecentFilesMenu(QMenu* menu);

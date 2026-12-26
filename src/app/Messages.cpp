@@ -372,4 +372,10 @@ QString userMessage(const QString& text) {
   return out;
 }
 
+QString kernelReason(const QString& text) {
+  static const QRegularExpression japanese(QStringLiteral("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]"));
+  const QString said = userMessage(text);
+  return japanese.match(said).hasMatch() ? QStringLiteral("： ") + said : QString();
+}
+
 }  // namespace sbr::app

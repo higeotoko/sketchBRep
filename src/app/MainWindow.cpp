@@ -728,8 +728,9 @@ void MainWindow::buildUi() {
     menu->deleteLater();
   });
   connect(viewport_, &Viewport::toolFailed, this, [this](const QString& message) {
+    noteActivity(QStringLiteral("tool failed: ") + message);  // lane uifuzz1: the kernel's words are for the bug report
     reportError(tr("形の計算でエラーが起きたので、操作をやり直せる状態に戻しました（モデルは変わっていません）%1")
-                    .arg(message.isEmpty() ? QString() : QStringLiteral("： ") + message));
+                    .arg(kernelReason(message)));
   });
   connect(measurement_, &QLineEdit::returnPressed, this, &MainWindow::commitMeasurement);
   connect(measurement_, &QLineEdit::textEdited, this, [this] {
@@ -9640,6 +9641,17 @@ void MainWindow::export3dmFile(const QString& path) {
   } else {
     statusBar()->showMessage(tr("3DM を書き出しました（正確な NURBS、タグはレイヤ）: %1").arg(path), 5000);
   }
+}
+
+void MainWindow::keyPressEvent(QKeyEvent* event) {
+  // Lane uifuzz1: Esc with the cursor in a panel, the measurement box or on a button did nothing: the tool could not be left
+  // until the view was clicked, which draws. What has no use of its own for Esc hands it on to here.
+  if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
+    viewport_->setFocus();
+    emit viewport_->escapePressed();
+    return;
+  }
+  QMainWindow::keyPressEvent(event);
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
