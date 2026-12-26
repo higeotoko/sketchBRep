@@ -177,7 +177,7 @@ TEST_F(EnergyFix, TheFoundationsInsulationIsTheSameOnEverySheet) {
   cut.insulation = true;
   const auto section = draw::makeView(m.document(), cut);
   ASSERT_TRUE(section) << section.error();
-  EXPECT_TRUE(anyHas(section->calculationNotes, "基礎の断熱　押出法ポリスチレンフォーム 3種bA 50 mm（内張り）（2 個）"));
+  EXPECT_TRUE(anyHas(section->calculationNotes, "基礎の断熱　押出法ポリスチレンフォーム 3種bA 50 mm（内張り）（この断面で切る物 2 個）"));
   // docs/467 §5: a plain section draws it too, a band 50 mm thick on the inner face of either outer stem, and the 省エネ仕様の
   // 表 has its row.
   cut.insulation = false;

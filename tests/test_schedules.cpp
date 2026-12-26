@@ -4402,7 +4402,7 @@ TEST_F(Schedules, InsulationSectionsMarkWallsAndFloors) {
     if (r.host == south && (windowX < 0 || r.center.X() < windowX)) windowX = r.center.X();
   ASSERT_GT(windowX, 1000.0 + 800.0);  // x = 1000 is clear of the first window (1600 wide)
   EXPECT_EQ(marks(1000, &notes), 1);
-  EXPECT_TRUE(has(notes, "波線：壁の断熱　グラスウール 16K 100 mm（充填）（1 個）"));
+  EXPECT_TRUE(has(notes, "波線：壁の断熱　グラスウール 16K 100 mm（充填）（この断面で切る物 1 個）"));
   // Through a window: under its sill and over its head.
   EXPECT_EQ(marks(windowX), 2);
   // The floor: along it at half its depth.
@@ -4412,7 +4412,7 @@ TEST_F(Schedules, InsulationSectionsMarkWallsAndFloors) {
   ASSERT_FALSE(slab.empty());
   ok("set_insulation", {{"ids", {slab}}, {"material", "押出法ポリスチレンフォーム"}, {"thickness_mm", 50}, {"source", "架空のカタログ"}});
   EXPECT_EQ(marks(1000, &notes), 2);
-  EXPECT_TRUE(has(notes, "波線：床の断熱　押出法ポリスチレンフォーム 50 mm（1 個）"));
+  EXPECT_TRUE(has(notes, "波線：床の断熱　押出法ポリスチレンフォーム 50 mm（この断面で切る物 1 個）"));
   {
     sbr::draw::ViewSpec spec = sbr::draw::sectionView(gp_Pnt(1000, 3000, 0), gp_Dir(-1, 0, 0));
     spec.insulation = true;
