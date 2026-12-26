@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -248,5 +249,188 @@ TEST_F(SiteFix1b, WhatIsOfferedMakesNothingElseWorse) {
     EXPECT_EQ(passages().size(), 2u);
     m.undo();
     EXPECT_EQ(siteFits(m.document()).size(), before);
+  }
+}
+
+// Lane sitefix1fix (docs/lanes/sitefix1b.md §8): a frame whose record is another version's: made again, its timbers are cut elsewhere.
+// Here only the record's 定尺 is another: what is drawn stays, as in a file saved before.
+namespace {
+struct SiteFix1c : SiteFix1b {
+  std::string frame;
+  std::string make(double stock) {
+    return frame = made("generate_frame", {{"inputs", {{"x_bays", 12}, {"y_bays", 4}, {"storeys", 2}, {"stock_length", stock}}}}).at("frame");
+  }
+  void recordStock(double stock) {
+    Object root = *m.document().find(frame);
+    auto& group = std::get<GroupNode>(root.recipe.base);
+    json manifest = json::parse(group.constructionFrame);
+    manifest["inputs"]["stock_length"] = stock;
+    group.constructionFrame = manifest.dump();
+    m.document().replace(root);
+  }
+  // The joints of the 胴差 on the south (y0) or the north side: where along it, and its top.
+  std::vector<gp_Pnt> joints(bool north = false) const {
+    std::vector<gp_Pnt> out;
+    for (const auto& o : m.document().objects())
+      if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "joint" && !o.shape.IsNull()) {
+        const Bnd_Box b = m.document().worldBounds(o);
+        const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+        if ((north ? lo.Y() > 4 * M - 200 : hi.Y() < 200) && lo.Z() > 2500 && lo.Z() < 3800) out.push_back({(lo.X() + hi.X()) / 2, north ? 4 * M : 0, hi.Z()});
+      }
+    std::sort(out.begin(), out.end(), [](const gp_Pnt& a, const gp_Pnt& b) { return a.X() < b.X(); });
+    return out;
+  }
+  void post(const gp_Pnt& on) {
+    Modeler::MemberSpec s;
+    s.start = {on.X(), on.Y(), on.Z()}, s.end = {on.X(), on.Y(), on.Z() + 2500};
+    s.section.width = s.section.depth = 105;
+    s.role = "column", s.materialClass = "timber";
+    ASSERT_TRUE(m.createMember(s));
+  }
+  int parts(const std::string& kind) const {
+    const auto& all = m.document().objects();
+    return static_cast<int>(std::count_if(all.begin(), all.end(), [&](const Object& o) { const auto k = o.attributes.find("kind"); return k != o.attributes.end() && k->second == kind; }));
+  }
+};
+}  // namespace
+
+// Two of a kind in one row (posts on two joints of the 胴差): the frame made again clears the one and leaves the other. Fewer of the
+// kind is not 「直る」: what was chosen is still there. (3,000: joints at 2,880 / 5,610 / 8,340; 6,000: at 5,610 only.)
+TEST_F(SiteFix1c, FewerOfAKindIsNotTheOneChosenPutRight) {
+  make(3000);
+  const auto was = joints();
+  ASSERT_EQ(was.size(), 3u);
+  post(was[0]), post(was[1]);
+  recordStock(6000);
+  ASSERT_EQ(count("joint_under_post"), 1);
+  const json row = read("joint_under_post");
+  EXPECT_TRUE(row.at("proposal").is_null()) << row.dump();
+  EXPECT_TRUE(has(row.value("why", std::string()), "同じ所が残りました")) << row.dump();
+  EXPECT_FALSE(run("apply_site_fit_fix", {{"fit", row.at("fit")}}).value("ok", true));
+  EXPECT_EQ(joints().size(), 3u);
+}
+
+// Both of them cleared, but a joint now under a third post: the same thing at a new place, though there are fewer than before.
+TEST_F(SiteFix1c, TheSameAtANewPlaceIsNotPutRight) {
+  make(3000);
+  const auto was = joints();
+  ASSERT_EQ(was.size(), 3u);
+  post(was[0]), post(was[1]), post({3790, 0, was[0].Z()});  // 4,000: joints at 3,790 / 7,430
+  recordStock(4000);
+  const json row = read("joint_under_post");
+  EXPECT_TRUE(row.at("proposal").is_null()) << row.dump();
+  EXPECT_TRUE(has(row.value("why", std::string()), "動いた先でまた同じ事")) << row.dump();
+}
+
+// Two hatches over the framing, a line each: the one chosen is put right, the other stays as it is.
+TEST_F(SiteFix1c, OfTwoHatchesTheOneChosenMoves) {
+  const std::string level = made("generate_frame", {{"inputs", {{"x_bays", 8}, {"y_bays", 4}, {"storeys", 1}}}}).at("levels").at("first_fl");
+  double fl = 0;
+  for (const auto& l : m.levels())
+    if (l.id == level) fl = l.elevation;
+  ok("create_wall", {{"points", {{0, 0}, {8 * M, 0}, {8 * M, 4 * M}, {0, 4 * M}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2400}, {"base", fl}});
+  ok("create_room", {{"at", {2 * M, 3 * M}}, {"base", fl}, {"name", "LDK"}});
+  const std::string one = ok("place_device", {{"kind", "floor_hatch"}, {"position", {2 * M, 2 * M, fl}}}).at("id");
+  const std::string two = ok("place_device", {{"kind", "floor_hatch"}, {"position", {6 * M, 2 * M, fl}}}).at("id");
+  ASSERT_EQ(count("hatch_over_framing"), 2);
+  const auto fits = siteFits(m.document());
+  const auto keys = siteFitKeys(fits);
+  std::string second;
+  for (std::size_t i = 0; i < fits.size(); ++i)
+    if (fits[i].kind == "hatch_over_framing" && fits[i].ids.front() == two) second = keys[i];
+  const gp_Pnt first = deviceAt(one), was = deviceAt(two);
+  ok("apply_site_fit_fix", {{"fit", second}});
+  EXPECT_EQ(count("hatch_over_framing"), 1);
+  EXPECT_LT(deviceAt(one).Distance(first), 0.01);
+  EXPECT_GT(deviceAt(two).Distance(was), 100);
+}
+
+// What the frame made again changes beside the one chosen is said, by kind: how many, and which are elsewhere; and it is so once put in.
+TEST_F(SiteFix1c, WhatElseChangesInTheFrameIsSaid) {
+  make(3000);
+  post(joints().front());
+  recordStock(6000);
+  const json row = read("joint_under_post");
+  ASSERT_TRUE(row.at("proposal").is_object()) << row.dump();
+  std::string changes;
+  for (const auto& c : row.at("proposal").at("changes")) changes += c.get<std::string>() + "\n";
+  const int jointsWere = parts("joint"), rims = parts("rim_beam"), sills = parts("sill"), bolts = parts("anchor_bolt");
+  EXPECT_FALSE(has(changes, "_")) << changes;  // no kind's own name before a person
+  ok("apply_site_fit_fix", {{"fit", row.at("fit")}});
+  EXPECT_EQ(count("joint_under_post"), 0);
+  ASSERT_NE(parts("joint"), jointsWere);
+  ASSERT_NE(parts("sill"), sills);
+  const auto told = [&](const std::string& name, int was, int now, const std::string& unit) {
+    const std::string words = name + " " + std::to_string(was) + " → " + std::to_string(now) + unit;
+    EXPECT_EQ(has(changes, words), was != now) << words << "\n" << changes;
+  };
+  told("継手", jointsWere, parts("joint"), " か所");
+  told("土台", sills, parts("sill"), " 本");
+  told("胴差", rims, parts("rim_beam"), " 本");  // as many: not said
+  told("アンカーボルト", bolts, parts("anchor_bolt"), " 本");
+  EXPECT_TRUE(has(changes, "位置か大きさが変わります")) << changes;
+  m.undo();
+  EXPECT_EQ(parts("joint"), jointsWere);
+}
+
+// A value a person put on a part of the frame: said when the part moves, and no proposal when the part would be gone.
+TEST_F(SiteFix1c, WhatAPersonGaveIsNotLostUnsaid) {
+  make(3000);
+  post(joints().front());
+  recordStock(6000);
+  std::map<std::string, std::string> marks;  // the south sill's timbers, by key
+  for (const auto& o : m.document().objects())
+    if (const auto k = o.attributes.find("frame_key"); k != o.attributes.end() && k->second.rfind("sill/y0/", 0) == 0 && o.attributes.at("kind") == "sill") marks[k->second] = o.id;
+  ASSERT_GE(marks.size(), 2u);
+  const auto changes = [&] {
+    const json row = read("joint_under_post");
+    std::string all = row.value("why", std::string());
+    if (row.at("proposal").is_object())
+      for (const auto& c : row.at("proposal").at("changes")) all += c.get<std::string>() + "\n";
+    return std::pair<bool, std::string>(row.at("proposal").is_object(), all);
+  };
+  EXPECT_FALSE(has(changes().second, "人が入れた"));
+  ok("set_frame_joints", {{"ids", {marks.begin()->second}}, {"spec", "koshikake_kama_kasugai"}});  // the first: longer after
+  auto now = changes();
+  EXPECT_TRUE(now.first) << now.second;
+  EXPECT_TRUE(has(now.second, "人が入れた値の付く材が動きます：継手の形・緊結 1 件")) << now.second;
+  ok("set_frame_joints", {{"ids", {marks.rbegin()->second}}, {"spec", "koshikake_kama_kasugai"}});  // the last one: not there after
+  now = changes();
+  EXPECT_FALSE(now.first) << now.second;
+  EXPECT_TRUE(has(now.second, "消えます（継手の形・緊結 1 件）")) << now.second;
+  m.undo();
+  EXPECT_TRUE(changes().first);
+  ok("save_selection", {{"name", "南の土台"}, {"ids", {marks.begin()->second}}});  // by its id: the timbers made again have new ones
+  now = changes();
+  EXPECT_FALSE(now.first) << now.second;
+  EXPECT_TRUE(has(now.second, "名前を付けた選択 1 件")) << now.second;
+}
+
+// The insulation a person put on the foundation, its exposure too: with a proposal it is all there after; else said why there is none.
+TEST_F(SiteFix1c, TheFoundationsInsulationIsKeptOrSaid) {
+  make(3000);
+  made("generate_foundation", {{"inputs", {{"frame", frame}}}});
+  post(joints().front());
+  recordStock(6000);
+  const auto kept = [&](const char* key) {
+    int n = 0;
+    for (const auto& o : m.document().objects()) n += o.attributes.count("foundation_owner") && o.attributes.count(key);
+    return n;
+  };
+  for (const auto& o : m.document().objects())
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "foundation_stem") {
+      Object stem = o;
+      stem.attributes["insulation"] = "[]", stem.attributes["insulation_exposure"] = "outside";
+      m.document().replace(stem);
+      break;
+    }
+  const int was = kept("insulation_exposure");
+  ASSERT_EQ(was, 1);
+  const json row = read("joint_under_post");
+  if (row.at("proposal").is_null()) {
+    EXPECT_TRUE(has(row.at("why"), "外気に接する部分 1 件")) << row.dump();
+  } else {
+    ok("apply_site_fit_fix", {{"fit", row.at("fit")}});
+    EXPECT_EQ(kept("insulation_exposure"), was);
   }
 }

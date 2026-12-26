@@ -5,6 +5,9 @@
 // told is gone and nothing else is worse: the other things told, stage 3's rows, the frame's fails, the foundation's state and
 // the 人通口 against the guide's example. What has no one answer (a kitchen before a door, a drain under the steps) is not
 // offered: it says so. Nothing changes until apply.
+// Lane sitefix1fix: gone is that very one (its kind and its place), not one fewer of its kind. A frame of another version made again is
+// cut elsewhere: how many of each kind and which are elsewhere is said in `changes`; with a value a person put on a part that would be
+// gone there is no proposal.
 #include <string>
 #include <vector>
 
