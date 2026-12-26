@@ -84,6 +84,7 @@ std::string fixOf(const std::string& message, const std::string& reason) {
     return "選んだ行がこの部材に合いません。属性パネルで選び直します（frame_joints で選べる行が読めます）";
   if (reason == "joint_fastening_unverified")
     return "この継手の緊結は、法・告示（平12建告1460号 第三号）の字では決められない行です。表の他の行（ボルト締・かすがい打・込み栓打・金物の製品）を選びます";
+  if (reason == "walls_left_out") return "数えていない壁の訳を直すと決まります。足りない時は、数えられる耐力壁を足しても決まります";  // lane wallpart1
   if (reason == "insufficient_design_information") return "足りない情報を入れると評価できます";
   return "";
 }
@@ -100,6 +101,7 @@ json standingChecks(const doc::Document& d, const json& frame, const json& suppo
   json fails = json::array(), open = json::array(), passes = json::array();
   std::map<std::pair<std::string, std::string>, json> openGroups;  // (rule, reason) -> row
   std::map<std::string, json> passGroups;                          // rule -> row
+  int withoutSome = 0;  // lane wallpart1: 壁量 rows enough with a wall left out
   const auto add = [&](const std::string& rule, const std::string& status, const std::string& reason, const std::string& message,
                        const json& targets, const json& at) {
     const auto item = itemOf(rule);
@@ -117,13 +119,15 @@ json standingChecks(const doc::Document& d, const json& frame, const json& suppo
       }
       it->second["fix"] = fixOf(message, reason);
     } else if (status == "pass") {
+      if (rule == "LAT-01" && message.find("数えていない壁") != std::string::npos) ++withoutSome;  // lane wallpart1
       if (includePass) {
         passes.push_back(std::move(row));
         return;
       }
       auto [it, fresh] = passGroups.try_emplace(rule, row);
       if (!fresh) it->second["count"] = it->second["count"].get<int>() + 1;
-      it->second["message"] = std::string(item.item) + "：" + std::to_string(it->second["count"].get<int>()) + " 件 満たす（形・入力した範囲の確かめ）";
+      it->second["message"] = std::string(item.item) + "：" + std::to_string(it->second["count"].get<int>()) + " 件 満たす（形・入力した範囲の確かめ）" +
+                              (rule == "LAT-01" && withoutSome > 0 ? "。うち " + std::to_string(withoutSome) + " 件は、数えていない壁を除いて足りる（壁の名前と訳は壁量の行）" : "");
       it->second["targets"] = json::array();
       it->second["at"] = json::array();
     }

@@ -2239,9 +2239,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     out.push_back({"壁量", "未評価", "壁量の比較を読めません。", {}, true});
     return out;
   }
-  const auto stateOf = [](const std::string& status) -> std::string {
-    return status == "pass" ? "参考値内" : status == "fail" ? "要確認" : "未評価";
-  };
+  const auto stateOf = [](const nlohmann::json& row) { return construction::wallRowState(row, "参考値内", "要確認"); };  // lane wallpart1
   const auto metres = [](const nlohmann::json& v) { return v.is_number() ? number(v.get<double>(), 2) + " m" : std::string("—"); };
   const auto directionName = [](const std::string& d) { return d.empty() ? std::string() : d + " 方向"; };
   // The walls counted for a storey and direction (to select them).
@@ -2307,7 +2305,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
                      wallsOf(floor, direction), true});
       continue;
     }
-    out.push_back({name + " " + directionName(direction) + "の壁量", stateOf(status), details + stale + rough, wallsOf(floor, direction),
+    out.push_back({name + " " + directionName(direction) + "の壁量", stateOf(row), details + stale + rough, wallsOf(floor, direction),
                    status != "pass"});
   }
   for (const auto& row : report.value("quarter_balance", nlohmann::json::array())) {
@@ -2329,7 +2327,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     for (const auto& d : row.value("input_differs", nlohmann::json::array())) stale += "\n" + d.get<std::string>();
     if (!stale.empty()) details += "\n入力がモデルと違います（形を変えた後、入れ直していない？）：" + stale;
     const bool pass = status == "pass" && stale.empty();
-    out.push_back({name + " " + directionName(direction) + "の四分割", status == "pass" && !pass ? std::string("要確認") : stateOf(status),
+    out.push_back({name + " " + directionName(direction) + "の四分割", status == "pass" && !pass ? std::string("要確認") : stateOf(row),
                    details.empty() ? "—" : details, wallsOf(floor, direction), !pass});
   }
   // Lane loads: the lean-to's weight (下屋の重さ): the person's value and the sum from the model (令第84条), both shown;
@@ -9862,9 +9860,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     const auto num = [](const nlohmann::json& j, const char* key, int decimals) {
       return j.is_object() && j.contains(key) && j.at(key).is_number() ? number(j.at(key).get<double>(), decimals) : std::string();
     };
-    const auto state = [](const std::string& s) {
-      return s == "pass" ? std::string("参考値内") : s == "fail" ? std::string("要確認") : std::string("未評価");
-    };
+    const auto state = [](const nlohmann::json& row) { return construction::wallRowState(row, "参考値内", "要確認"); };  // lane wallpart1
     const auto reasons = [](const nlohmann::json& row) {
       std::string text;
       for (const auto& r : row.value("reasons", nlohmann::json::array()))
@@ -10020,6 +10016,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         if (row.contains("semi_rule") && row.at("semi_rule").is_string())
           t.notes.push_back(row.value("name", std::string()) + " " + row.value("direction", std::string()) + " 方向：" + row.at("semi_rule").get<std::string>() +
                             "（耐力壁 " + cm(row, "bearing_m") + " cm、必要壁量 " + cm(row, "required_m") + " cm。告示1100号 第三 第1項一号）");
+      for (const auto& f : inputs.value("floors", nlohmann::json::array()))  // lane wallpart1: the walls not in this table
+        if (f.is_object() && f.contains("id") && f.at("id").is_string())
+          if (const std::string left = construction::leftOutNote(report, f.at("id").get<std::string>()); !left.empty())
+            t.notes.push_back(f.value("name", f.at("id").get<std::string>()) + "　" + left);
       return t;
     }
     if (which == 7) {
@@ -10060,9 +10060,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           cm(row, "required_m"), cm(row, "existing_m"),
                           // lane persona3a (K-04): inputs that differ from the model are looked at, not 参考値内
                           (row.contains("input_differs") || shortfall != shortfalls.end()) && row.value("status", std::string()) == "pass" ? std::string("要確認")
-                                                                                                         : state(row.value("status", std::string())),
+                                                                                                         : state(row),
                           // Lane drawlabels (D-28「理由が空欄」): what the 照合 is, when no reason was given.
-                          !reasons(row).empty()                              ? reasons(row)
+                          !reasons(row).empty()                              ? reasons(row) + (shortfall != shortfalls.end() && shortfall->toConfirm  // lane wallpart1
+                                                                                                   ? "／見付面積を算定図の区画の和にすると要確認（表の下）" : "")
                           : shortfall != shortfalls.end()                    ? std::string("見付面積を算定図の区画の和にすると不足（表の下）")
                           : row.value("status", std::string()) == "pass"     ? std::string("存在壁量 ≧ 必要壁量（地震・風の大きい方）")
                           : row.value("status", std::string()) == "fail"     ? std::string("存在壁量が必要壁量に足りない")
@@ -10109,7 +10110,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                               ? num(w, "ratio", 2)
                               : num(w, "ratio", 1),
                           num(w, "height_factor", 2), cm(w, "effective_m"),
-                          w.value("status", std::string()) == "evaluated" ? "計算に入れた" : "未評価",
+                          w.value("status", std::string()) == "evaluated" ? "計算に入れた" : "数えていない",  // lane wallpart1
                           why.empty() ? w.value("conditions", std::string()) : why});
       }
     } else {
@@ -10132,7 +10133,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                             num(s, "existing_m", 2), beside(s, "ratio", 1), first ? beside(row, "wall_ratio", 0.5) : "",
                             !first ? std::string()
                             : row.contains("input_differs") && row.value("status", std::string()) == "pass" ? std::string("要確認")  // lane codereview3
-                                                                                                            : state(row.value("status", std::string())),
+                                                                                                            : state(row),
                             (first ? row.value("basis", std::string()) + (reasons(row).empty() ? "" : "／" + reasons(row)) : std::string()) +
                                 (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis")  // docs/467 §5
                                      ? (first ? "／" : "") + firstLine(s.value("lw_basis", std::string()))
@@ -10141,7 +10142,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         }
         if (first)
           t.rows.push_back({row.value("name", std::string()), row.value("direction", std::string()), "", "", "", "", "", "",
-                            state(row.value("status", std::string())), reasons(row)});
+                            state(row), reasons(row)});
       }
     }
     if (report.is_object()) t.notes.push_back(report.value("notice", std::string()));

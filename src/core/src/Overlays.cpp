@@ -122,7 +122,7 @@ void wallsOverlay(const Document& d, Overlay& out) {
     return;
   }
   // 壁量: one item per storey and direction, with its walls as lines.
-  std::map<std::pair<std::string, std::string>, std::size_t> rowItem;
+  std::map<std::pair<std::string, std::string>, std::size_t> rowItem, leftItem;  // (leftItem: lane wallpart1)
   // Lane persona4 (ペルソナ再点検 N4-01): the rows whose inputs differ from the model (the house changed after they were given,
   // input_differs: stage 7 says 要確認) are not graded by the old figures (they showed 余裕あり in green): grey, with why.
   std::map<std::pair<std::string, std::string>, std::string> stale;
@@ -149,7 +149,7 @@ void wallsOverlay(const Document& d, Overlay& out) {
                                                                             : std::string());
     } else if (status == "not_evaluated" || required < 0 || existing < 0) {
       item.grading.least = "unknown";
-      item.detail = "未評価：" + joined(row.value("reasons", json::array()));
+      item.detail = (construction::wallRowToConfirm(row) ? "要確認：" : "未評価：") + joined(row.value("reasons", json::array()));  // lane wallpart1
     } else {
       const double usage = existing > 0 ? required / existing : 1e9;
       item.usage = existing > 0 ? std::optional<double>(usage) : std::nullopt;
@@ -159,17 +159,28 @@ void wallsOverlay(const Document& d, Overlay& out) {
       const bool beyond = required > existing + 1e-10;  // lane wallsafe1: 1.004 is not 「1.00」
       item.detail = "必要壁量 " + besideLimit(required, existing, 2, beyond) + " m ÷ 存在壁量 " + besideLimit(existing, required, 2, beyond) + " m" +
                     (existing > 0 ? " ＝ " + besideLimit(usage, 1, 2, beyond) : std::string("（存在壁量 0）")) +
-                    (row.contains("semi_rule") ? "。" + row.value("semi_rule", std::string()) : std::string());
+                    (row.contains("semi_rule") ? "。" + row.value("semi_rule", std::string()) : std::string()) +
+                    (row.contains("walls_left_out") ? "。" + joined(row.value("reasons", json::array())) : std::string());  // lane wallpart1
     }
     rowItem[{floor, direction}] = out.items.size();
     out.items.push_back(std::move(item));
+    if (row.contains("walls_left_out")) {  // lane wallpart1: grey, not in the colour of the walls that count
+      OverlayItem left;
+      left.group = "壁量";
+      left.label = floor + " " + direction + " 方向の数えていない壁";
+      left.grading.least = "unknown";
+      for (const auto& w : row.at("walls_left_out")) left.detail += (left.detail.empty() ? "" : "／") + w.value("text", std::string());
+      leftItem[{floor, direction}] = out.items.size();
+      out.items.push_back(std::move(left));
+    }
   }
   for (const auto& w : wq.value("walls", json::array())) {
     const std::string floor = w.value("floor", std::string());
     const auto it = rowItem.find({floor, w.value("direction", std::string())});
     if (it == rowItem.end() || !w.contains("start") || !w.contains("end") || !w["start"].is_array() || !w["end"].is_array())
       continue;
-    OverlayItem& item = out.items[it->second];
+    const auto leftOut = leftItem.find(it->first);
+    OverlayItem& item = out.items[leftOut != leftItem.end() && w.value("status", std::string()) != "evaluated" ? leftOut->second : it->second];
     const double z = storeyElevation(d, floor);
     item.lines.push_back({gp_Pnt(w["start"][0].get<double>(), w["start"][1].get<double>(), z),
                           gp_Pnt(w["end"][0].get<double>(), w["end"][1].get<double>(), z)});
@@ -193,7 +204,7 @@ void wallsOverlay(const Document& d, Overlay& out) {
         item.detail = staleText(old->second);
       } else if (status == "not_evaluated" || ratio < 0) {
         item.grading.least = "unknown";
-        item.detail = "未評価：" + joined(row.value("reasons", json::array()));
+        item.detail = (construction::wallRowToConfirm(row) ? "要確認：" : "未評価：") + joined(row.value("reasons", json::array()));
       } else {
         const std::optional<double> usage = ratio > 0 ? std::optional<double>(1.0 / ratio) : std::nullopt;
         item.usage = usage;

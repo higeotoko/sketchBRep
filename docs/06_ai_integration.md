@@ -298,6 +298,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 `check_wall_quantity` は `quarter_balance`（四分割法：階・方向ごとの側端部分の必要・存在・充足率、壁率比、判定）と `quarter_balance_basis` も返す。入力は `floors[].plan:{x:[min,max],y:[min,max]}`（任意で `side_areas_m2`）。下屋・一部だけ上階が載る側端部分は未評価。[詳細](76_quarter_balance.md)。
 
+数えていない壁（[wallpart1](lanes/wallpart1.md)、docs/406 その 33）：数えてよいか決められない耐力壁は 0 として比べ、`rows[]` に `walls_left_out {id, place, spec, reasons, text}` と `state_text` を足す。除いても足りれば `status: pass`（足りる（数えていない壁 n 枚を除いて））、足りなければ `status: not_evaluated`＋`to_confirm: true`（要確認）と `shortage_m`。その階・方向の `quarter_balance` は `to_confirm`、その壁に付く柱の `column_n_values` は未評価。
+
 壁量の入力の確かめ：`set_wall_calculation` に `eccentricity {checked, basis, rows: [{floor, direction, ratio}]}`（告示1100号 第四ただし書き。全部の階・両方向が 0.3 以下で四分割法の行が合格・`exempt`。足りない・超える時は `eccentricity_note`）と、`column_size.notch_checked`・`notch_basis`（令43条4項を人が確かめた事）。`column_table` に `article43`（`paragraph2`：地階を除く階数・1 階の 13.5 cm 未満の柱、`paragraph4`：行ごとの所要断面積とその 1/3・確かめた事）（[wallrates](lanes/wallrates.md)）。`check_wall_quantity` は壁に `floor_receiver`（別表第四の項・倍率・根拠）（[wallrates2](lanes/wallrates2.md)）。入力の床面積がモデルと違えば `model_differs`、見付面積の概算と違えば `wind_estimates`、行に `input_differs`・`input_notes`（[persona3a](lanes/persona3a.md)）。準耐力壁等の 1/2 は地震の必要壁量と比べる。N 値の準耐力壁等 0 は、各階・各方向とも 1/2 以下の時だけ（結果の `semi_walls_as_zero`）（[bugfix1](lanes/bugfix1.md)）。
 
 地盤・鉄筋・コンクリートの許容応力度と接地圧（[ground2](lanes/ground2.md)）：`set_ground_stress {ground?, rebar?, concrete?, loads?}` は、令93条の表の地盤の種類、土質試験・平板載荷試験の値、短期の値、液状化のおそれ、鉄筋の種類、設計基準強度、建物と基礎の重さを出典つきで入れる（書いた区分だけ置き換え、null で消す。1 回の元に戻す）。`ground_stress` は、地盤（令93条・平13国交告1113号 第2 の (1)〜(3)項）・鉄筋（令90条・平12建告2464号）・コンクリート（令91条・平12建告1450号）の長期と短期の許容応力度、モデルの布基礎・べた基礎の底の面積、接地圧と地盤の許容応力度の比べを返す。どれも参考値で、足りない物は名指しして合計を出さない。底盤・立上りの検定は無い。

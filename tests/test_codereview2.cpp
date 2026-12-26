@@ -157,19 +157,21 @@ TEST_F(CodeReview2, AHiddenBraceThroughADoorIsStillNotCounted) {
                   {"walls", {wall("a", "X", {0, 0}, {M, 0}), wall("b", "X", {5 * M, 4 * M}, {6 * M, 4 * M}), wall("c", "Y", {0, 0}, {0, M}),
                              wall("d", "Y", {6 * M, 3 * M}, {6 * M, 4 * M})}}}}});
   ok("place_openings", {{"host", made.at("ids")[3]}, {"face_normal", {0, -1, 0}}, {"at", {0.5 * M, 0, fl + 1000}}, {"width", 700}, {"height", 2000}, {"sill", 0}});
-  const auto status = [&] {
+  // Lane wallpart1 (docs/406 その 33): the row is worked out without that wall and names it.
+  const auto leftOut = [&] {
     const json q = ok("check_wall_quantity");
     for (const auto& r : q.at("rows"))
-      if (r.at("direction") == "X") return r.at("status").get<std::string>();
+      if (r.at("direction") == "X" && r.contains("walls_left_out") && r.at("walls_left_out").size() == 1)
+        return r.at("walls_left_out")[0].at("id").get<std::string>();
     return std::string();
   };
-  EXPECT_EQ(status(), "not_evaluated");
+  EXPECT_EQ(leftOut(), "a");
   json braces = json::array();
   for (const Object& o : m.document().objects())
     if (o.attributes.count("kind") && o.attributes.at("kind") == "brace") braces.push_back(o.id);
   ASSERT_FALSE(braces.empty());
   ok("hide", {{"ids", braces}});
-  EXPECT_EQ(status(), "not_evaluated");
+  EXPECT_EQ(leftOut(), "a");
 }
 
 // permit_checks with no arguments: what is not filled in yet is told, not counted as settled.

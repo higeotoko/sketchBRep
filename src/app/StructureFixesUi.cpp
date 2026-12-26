@@ -216,7 +216,8 @@ void MainWindow::showStructureFixesDialog() {
     QStringList rows;
     for (const json& w : res.value("wall_quantity", json::array()))
       rows << tr("%1階 %2 %3/%4 m%5").arg(text(w, "floor"), text(w, "direction"), m2(w.value("existing_m", json())), m2(w.value("required_m", json())),
-                                         w.value("status", std::string()) == "pass" ? QStringLiteral("○") : QStringLiteral("×"));
+                                         w.contains("state_text") ? tr("：%1").arg(text(w, "state_text"))  // lane wallpart1
+                                         : w.value("status", std::string()) == "pass" ? QStringLiteral("○") : QStringLiteral("×"));
     QStringList joints;
     for (const json& w : res.value("hardware", json::array()))
       for (const json& h : w.value("joints", json::array()))

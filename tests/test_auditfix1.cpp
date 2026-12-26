@@ -226,7 +226,7 @@ TEST_F(AuditFix1, TheFloorAreaRatioIsNotTheRoadsAlone) {
   EXPECT_EQ(item(), "80 %");
 }
 
-// A-4 (令第46条第1項・第4項): a brace whose bay has a door cut in it afterwards: its wall is not counted, the storey is no pass,
+// A-4 (令第46条第1項・第4項): a brace whose bay has a door cut in it afterwards: its wall is not counted, the storey is told without it,
 // and check_drawing_set tells it as an error; the door taken away, all as before.
 TEST_F(AuditFix1, ABraceThroughADoorIsNotCounted) {
   const auto br = [](int i, int j, int u, int v) { return json{{"storey", 1}, {"from", {i, j}}, {"to", {u, v}}}; };
@@ -262,7 +262,12 @@ TEST_F(AuditFix1, ABraceThroughADoorIsNotCounted) {
   EXPECT_EQ(errors(), 0);
   ok("place_openings", {{"host", made.at("ids")[3]}, {"face_normal", {0, -1, 0}}, {"at", {0.5 * M, 0, fl + 1000}}, {"width", 700}, {"height", 2000}, {"sill", 0}});
   const json x = row("X");
-  EXPECT_EQ(x.at("status"), "not_evaluated") << x.dump();
+  // Lane wallpart1 (docs/406 その 33): the row is worked out without that wall, and says so; its balance is 要確認.
+  EXPECT_EQ(x.at("status"), "pass") << x.dump();
+  EXPECT_NEAR(x.at("existing_m").get<double>(), 1.82, 1e-9) << x.dump();
+  EXPECT_EQ(x.at("state_text"), "足りる（数えていない壁 1 枚を除いて）") << x.dump();
+  for (const auto& q : ok("check_wall_quantity").at("quarter_balance"))
+    if (q.at("direction") == "X") EXPECT_TRUE(q.value("to_confirm", false)) << q.dump();
   EXPECT_TRUE(has(x.dump(), "開口")) << x.dump();
   EXPECT_EQ(row("Y").at("status"), "pass");
   const auto through = membersThroughOpenings(m.document());

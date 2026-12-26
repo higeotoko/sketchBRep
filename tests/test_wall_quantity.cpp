@@ -183,7 +183,9 @@ TEST_F(WallQuantity, UnconfirmedSpecificationsAndIncompleteWallsRemainUnknown) {
   auto in = sample();
   in["walls"][0]["verified"] = false;
   auto r = report(in);
-  EXPECT_TRUE(r["rows"][0]["existing_m"].is_null());
+  // Lane wallpart1 (docs/406 その 33): the wall is 0 there, and the row is to be confirmed, not told short.
+  EXPECT_EQ(r["rows"][0]["existing_m"], 0.0) << r["rows"][0].dump();
+  EXPECT_TRUE(r["rows"][0].value("to_confirm", false));
   EXPECT_TRUE(r["walls"][0]["effective_m"].is_null());
   EXPECT_EQ(r["rows"][0]["status"], "not_evaluated");
   in = sample();
