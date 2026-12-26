@@ -7,7 +7,10 @@
 #include <map>
 #include <set>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <Bnd_Box.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionFrame.h"
@@ -508,6 +511,7 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
     const auto line = construction::wallReferenceLine(o, document);
     if (!b || !line) continue;
     if (o.attributes.count("sill_skirt")) b->z0 = std::max(b->z0, line->Location().Z());  // lane sillwall: from its foot
+    const auto face = wallFace(document, o);
     const gp_Pnt p0 = line->Location();
     const gp_Dir dir = line->Direction();
     if (std::abs(dir.Z()) > 1e-6) continue;
@@ -537,18 +541,20 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
       if (in0 - t0 > 1) outside.emplace_back(t0, in0);
       if (t1 - in1 > 1) outside.emplace_back(in1, t1);
     }
-    double length = 0;
+    double length = 0, area = 0;
     for (const auto& [a, c] : outside) {
       const double mx = p0.X() + dir.X() * (a + c) / 2, my = p0.Y() + dir.Y() * (a + c) / 2;
       for (const auto& roof : roofs)
         if (roof.planeAt(mx, my) >= 0 && b->z0 < roof.bearing - 300) {
           length += c - a;
+          if (const double middle = (b->z0 + std::clamp(roof.bearing, b->z0, b->z1)) / 2; face && !face->head.empty()) area += face->areaM2(a, c, middle, b->z1);  // lane gable1
+          else area += (c - a) * (b->z1 - b->z0) / 2 / 1e6;
           break;
         }
     }
     if (length <= 1) continue;
     auto& sum = byType[attr(o, "wall_type")];
-    sum.areaM2 += length * (b->z1 - b->z0) / 2 / 1e6;
+    sum.areaM2 += area;
     ++sum.walls;
   }
   const auto* frame = loadTableRow("wall_frame");
@@ -730,26 +736,141 @@ int seismicStoreyAt(const std::vector<SeismicStorey>& storeys, double z) {
   return at;
 }
 
+double WallFace::headAt(double t) const {
+  if (head.empty()) return z1;
+  const Piece* at = &head.front();
+  for (const Piece& p : head)
+    if (p.from <= t) at = &p;
+  return at->high + at->slope * (std::clamp(t, at->from, at->to) - at->from);
+}
+double WallFace::lowestHead() const {
+  double low = z1;
+  for (const Piece& p : head) low = std::min({low, p.high, p.high + p.slope * (p.to - p.from)});
+  return low;
+}
+double WallFace::areaM2(double from, double to, double low, double high) const {
+  from = std::max(from, t0), to = std::min(to, t1), low = std::max(low, z0);
+  if (to <= from || high <= low) return 0.0;
+  if (head.empty()) return (to - from) * std::max(0.0, std::min(high, z1) - low) / 1e6;
+  double sum = 0;
+  for (const Piece& p : head) {
+    const double a = std::max(from, &p == &head.front() ? t0 : p.from), b = std::min(to, &p == &head.back() ? t1 : p.to);
+    if (b <= a) continue;
+    std::vector<double> cuts{a, b};  // where the head passes `low` and `high`: straight between them
+    if (std::abs(p.slope) > 1e-9)
+      for (const double z : {low, high})
+        if (const double t = p.from + (z - p.high) / p.slope; t > a && t < b) cuts.push_back(t);
+    std::sort(cuts.begin(), cuts.end());
+    const auto tall = [&](double t) { return std::max(0.0, std::min(high, p.high + p.slope * (t - p.from)) - low); };
+    for (std::size_t i = 1; i < cuts.size(); ++i) sum += (cuts[i] - cuts[i - 1]) * tall((cuts[i] + cuts[i - 1]) / 2);
+  }
+  return sum / 1e6;
+}
+
+std::optional<WallFace> wallFace(const Document& document, const Object& wall) {
+  const auto b = boxOf(document, wall);
+  const auto line = construction::wallReferenceLine(wall, document);
+  if (!b || !line || std::abs(line->Direction().Z()) > 1e-6) return std::nullopt;
+  WallFace f;
+  f.px = line->Location().X(), f.py = line->Location().Y(), f.ux = line->Direction().X(), f.uy = line->Direction().Y();
+  f.z0 = b->z0, f.z1 = b->z1;
+  if (wall.attributes.count("sill_skirt"))
+    if (const auto foot = Modeler::wallFootZ(document, wall)) f.z0 = std::max(f.z0, *foot);
+  f.t0 = 1e300, f.t1 = -1e300;
+  double c0 = 1e300, c1 = -1e300;
+  const auto across = [&](double x, double y) { return (x - f.px) * f.uy - (y - f.py) * f.ux; };
+  for (const double x : {b->x0, b->x1})
+    for (const double y : {b->y0, b->y1}) {
+      f.t0 = std::min(f.t0, f.along(x, y)), f.t1 = std::max(f.t1, f.along(x, y));
+      c0 = std::min(c0, across(x, y)), c1 = std::max(c1, across(x, y));
+    }
+  if (std::min(std::abs(f.ux), std::abs(f.uy)) > 1e-3) return f;  // (its box is wider than it is: level, as before)
+  // The edges of its two faces, seen along the thickness: the highest over each place is the head there.
+  struct Edge {
+    double t0, z0, t1, z1;
+  };
+  std::vector<Edge> edges[2];
+  std::vector<double> cuts{f.t0, f.t1};
+  const double middle = (c0 + c1) / 2;
+  for (TopExp_Explorer e(document.worldShape(wall), TopAbs_EDGE); e.More(); e.Next()) {
+    const BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));
+    const int steps = c.GetType() == GeomAbs_Line ? 1 : 12;
+    gp_Pnt p = c.Value(c.FirstParameter());
+    for (int k = 1; k <= steps; ++k) {
+      const gp_Pnt q = c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * k / steps);
+      const double a = f.along(p.X(), p.Y()), d = f.along(q.X(), q.Y()), s = across(p.X(), p.Y()) - middle, u = across(q.X(), q.Y()) - middle;
+      cuts.push_back(a), cuts.push_back(d);
+      if (std::abs(a - d) > 0.5 && s * u > 0) edges[s > 0].push_back(a < d ? Edge{a, p.Z(), d, q.Z()} : Edge{d, q.Z(), a, p.Z()});
+      p = q;
+    }
+  }
+  std::sort(cuts.begin(), cuts.end());
+  const auto highest = [&](double t) {
+    double sum = 0;
+    int n = 0;
+    for (const auto& side : edges) {
+      double z = -1e300;
+      for (const Edge& e : side)
+        if (t >= e.t0 && t <= e.t1) z = std::max(z, e.z0 + (e.z1 - e.z0) * (t - e.t0) / (e.t1 - e.t0));
+      if (z > f.z0) sum += z, ++n;
+    }
+    return n ? std::optional<double>(sum / n) : std::nullopt;
+  };
+  double low = 1e300, high = -1e300;
+  std::vector<bool> open;  // nothing over that place: an opening through the head
+  for (std::size_t i = 1; i < cuts.size(); ++i) {
+    const double a = cuts[i - 1], c = cuts[i];
+    if (c - a < 0.5) continue;
+    const auto za = highest(a + (c - a) / 4), zc = highest(c - (c - a) / 4);
+    const double slope = za && zc ? (*zc - *za) / ((c - a) / 2) : 0.0, at = za && zc ? *za - slope * (c - a) / 4 : 0.0;
+    f.head.push_back({a, c, at, slope});
+    open.push_back(!za || !zc);
+  }
+  const auto level = [&] {
+    low = 1e300, high = -1e300;
+    for (std::size_t i = 0; i < f.head.size(); ++i)
+      if (!open[i]) {
+        const double other = f.head[i].high + f.head[i].slope * (f.head[i].to - f.head[i].from);
+        low = std::min({low, f.head[i].high, other}), high = std::max({high, f.head[i].high, other});
+      }
+    return high - low < 1.0;
+  };
+  if (!level())
+    if (const auto list = Modeler::openingsIn(document, wall.id); list.ok()) {
+      for (const auto& o : list.value()) {
+        const double t = f.along(o.center.X(), o.center.Y());
+        for (std::size_t i = 0; i < f.head.size(); ++i) {
+          const double m = (f.head[i].from + f.head[i].to) / 2;
+          if (std::abs(m - t) < o.along / 2 && !open[i] && f.head[i].high + f.head[i].slope * (m - f.head[i].from) <= o.bottom + o.height + 1) open[i] = true;
+        }
+      }
+      for (std::size_t i = 0; i < f.head.size(); ++i) {  // straight on over them
+        if (!open[i]) continue;
+        std::size_t to = i;
+        while (to + 1 < f.head.size() && open[to + 1]) ++to;
+        const bool before = i > 0, after = to + 1 < f.head.size();
+        if (!before && !after) return f.head.clear(), f;
+        const double last = before ? f.head[i - 1].high + f.head[i - 1].slope * (f.head[i - 1].to - f.head[i - 1].from) : f.head[to + 1].high;
+        const double next = after ? f.head[to + 1].high : last, from = f.head[i].from, length = f.head[to].to - from;
+        for (std::size_t k = i; k <= to; ++k)
+          f.head[k].slope = (next - last) / length, f.head[k].high = last + f.head[k].slope * (f.head[k].from - from), open[k] = false;
+      }
+    }
+  if (level()) f.head.clear();  // (an ordinary wall: its box, as before)
+  return f;
+}
+
 std::vector<SeismicWallShare> seismicWallShares(const Document& document, const std::vector<SeismicStorey>& storeys) {
   std::vector<SeismicWallShare> out;
   const std::size_t n = storeys.size();
+  std::map<ObjectId, double> bearings;
+  for (const auto& roof : construction::roofsToFit(document, gp_Trsf())) bearings[roof.id] = roof.bearing;
   for (const auto& o : document.objects()) {
     if (attr(o, "kind") != "wall") continue;
     auto b = boxOf(document, o);
-    const auto line = construction::wallReferenceLine(o, document);
-    if (!b || !line) continue;
-    if (o.attributes.count("sill_skirt"))
-      if (const auto foot = Modeler::wallFootZ(document, o)) b->z0 = std::max(b->z0, *foot);
-    const gp_Pnt p0 = line->Location();
-    const gp_Dir dir = line->Direction();
-    if (std::abs(dir.Z()) > 1e-6) continue;
-    double t0 = 1e300, t1 = -1e300;
-    for (const double x : {b->x0, b->x1})
-      for (const double y : {b->y0, b->y1}) {
-        const double t = (x - p0.X()) * dir.X() + (y - p0.Y()) * dir.Y();
-        t0 = std::min(t0, t);
-        t1 = std::max(t1, t);
-      }
+    const auto face = b ? wallFace(document, o) : std::nullopt;
+    if (!face) continue;
+    b->z0 = face->z0;
     // A wall drawn through storeys (more than 300 mm past the floor above) is taken storey by storey, not as one tall
     // wall of its lowest one.
     double from = b->z0;
@@ -764,12 +885,16 @@ std::vector<SeismicWallShare> seismicWallShares(const Document& document, const 
       const auto s = static_cast<std::size_t>(at);
       const bool through = s + 1 < n && b->z1 > storeys[s + 1].elevation + 300;
       const double to = through ? storeys[s + 1].elevation : b->z1;
-      const double half = (t1 - t0) * (to - from) / 2 / 1e6;
-      from = std::max(from, to);
-      if (half > 0) {
-        out.push_back({o.id, s, false, half});
-        if (s >= 1) out.push_back({o.id, s - 1, true, half});
+      // Lane gable1: the storey's height goes up to the eaves; what a sloping head has over them (the 妻's triangle) is all the upper half's.
+      double tall = to;
+      if (!through && !face->head.empty()) {
+        const auto roof = bearings.find(attr(o, "top_roof"));
+        tall = std::clamp(roof != bearings.end() ? roof->second : face->lowestHead(), from, to);
       }
+      const double middle = (from + tall) / 2, lower = face->areaM2(face->t0, face->t1, from, middle), upper = face->areaM2(face->t0, face->t1, middle, to);
+      from = std::max(from, to);
+      if (upper > 0) out.push_back({o.id, s, false, upper});
+      if (s >= 1 && lower > 0) out.push_back({o.id, s - 1, true, lower});
       if (!through) break;
     }
   }
@@ -938,9 +1063,9 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
   return json{{"storeys", list},
               {"how", "申請 › 構造・材料の入力 › 荷重 で、表の行か、値 N/㎡ と出典を入れます（AI では set_load_inputs）"},
               {"not_included", "入れていない物：桁・小屋梁・小屋束などの小屋組の横架材（屋根の行は「下地及びたるき」まで、もやは別の行）、建具（窓・戸）、断熱材、"
-                               "設備（太陽光パネルなど）、バルコニー・ポーチ、1階の床（基礎が負担）。入れる時は 壁量 の窓の「その他の荷重 kN」に値と出典を入れます"},
+                               "設備（太陽光パネルなど）、バルコニー・ポーチ、軒の高さから屋根までの描いていない妻の壁（「壁を屋根に合わせる」で壁を屋根まで上げると入ります）、1階の床（基礎が負担）。入れる時は 壁量 の窓の「その他の荷重 kN」に値と出典を入れます"},
               {"reading", "階への分け方：屋根はその屋根が載る階、天井はその階、2階より上の床（床ばり・積載）は下の階、壁は高さの上半分をその階・下半分を下の階"
-                          "（1階の下半分は基礎。階をまたぐ壁は階ごとに切って分ける）。開口は壁の面積から引いていません（多め）"},
+                          "（屋根まで斜めに上がる壁は、壁の形のとおりの面積で、軒の高さまでを半分で分け、その上の三角はその階。1階の下半分は基礎。階をまたぐ壁は階ごとに切って分ける）。開口は壁の面積から引いていません（多め）"},
               {"basis", loadTableBasis()}}
       .dump();
 }

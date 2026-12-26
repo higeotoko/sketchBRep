@@ -4862,6 +4862,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                               : "この階の耐力壁は、壁量の計算の入力にありません");
     // Lane wallpart1 (docs/406 その 33): the walls left out, by name, on the storey's own sheet.
     if (const std::string left = construction::leftOutNote(report, spec.bracingFloor); !left.empty()) view.calculationNotes.push_back(left);
+    if (!jointsOnly)  // lane gable1: the single braces that all lean one way
+      for (const auto& row : report.value("brace_notices", nlohmann::json::array()))
+        if (row.value("floor", std::string()) == spec.bracingFloor) view.calculationNotes.push_back(row.value("sheet_text", std::string()));  // (its reason and proposal made the drawing smaller: the check has them)
   }
 
   // docs/247: the words in the insulation ranges, placed after the room tags (so they keep clear of them).

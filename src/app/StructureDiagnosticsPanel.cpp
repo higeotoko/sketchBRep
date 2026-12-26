@@ -277,6 +277,7 @@ void StructureDiagnosticsPanel::populate() {
     QString note = text(wall.value("notice", std::string()));
     if (wall.value("stale_table", false)) note += tr("\n係数表の確認から1年以上たっています。最新の基準を確認します。");
     if (wall.contains("display_note")) note += QStringLiteral("\n") + text(wall["display_note"].get<std::string>());
+    if (const std::string braces = construction::braceNote(wall, ""); !braces.empty()) note = text(braces) + QStringLiteral("\n") + note;  // lane gable1
     wallNotice_->setText(note);
   }
   // Lane uilayout1 (案 4): the marks of one reason one after another.

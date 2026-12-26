@@ -147,7 +147,8 @@ TEST_F(Balcony3, ItsWeightIsOnTheBeamsUnderIt) {
   const double before = worst(front, "load") + worst(beams[0], "load");
   balcony();
   weight(600);
-  EXPECT_NEAR(worst(front, "load") + worst(beams[0], "load") - before, 600 * 4.0 * 0.91 / 1000, 0.06);
+  // Lane gable1: its own weight comes, and the floor's 340 and the ceiling's 150 N/m2, there till now over the 4.0 x 0.9 m, go.
+  EXPECT_NEAR(worst(front, "load") + worst(beams[0], "load") - before, (600 * 4.0 * 0.91 - (340 + 150) * 4.0 * 0.9) / 1000, 0.06);
 }
 
 TEST_F(Balcony3, WithNoWeightGivenTheBeamsAreNotWithin) {

@@ -31,6 +31,9 @@ std::string wallRowState(const nlohmann::json& row, const char* pass, const char
 void carryLeftOut(const nlohmann::json& from, nlohmann::json& to);
 std::string leftOutWords(const nlohmann::json& row);  // the outcome and the walls left out, one text ("" without one)
 std::string leftOutNote(const nlohmann::json& report, const std::string& floor);
+// Lane gable1: the report's brace_notices [{status 要確認, scope storey | line, floor, direction, upper_end, walls, text, sheet_text
+// (its first sentences, for the 耐力壁配置図), proposal {turn_walls, text}}]: single braces that all lean one way. The texts of a storey ("" floor: all), a line each; "" without one.
+std::string braceNote(const nlohmann::json& report, const std::string& floor);
 // Lane lawsafe1: the wall calculation's floors are given from the lowest (the storey numbers of their names, else ids, going
 // up; one with no number is not looked at). The storeys' weights are summed, and the N values and the Wd read, in this order.
 bool wallFloorsInOrder(const nlohmann::json& floors);
