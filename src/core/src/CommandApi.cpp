@@ -4925,7 +4925,9 @@ const std::vector<CommandDef>& commands() {
        "whose 大引 would reach the concrete is refused with the largest drop. Not made yet, so refused: a room of "
        "an upper storey, a floor over the FL, two lowered rooms parted only by a room line. An outline off the frame's grid leaves "
        "the frame as it is, told as off_grid (未評価). Returns top_z, area_m2, floor, frames, foundations, steps, checks [{item, "
-       "status 要確認 | 未評価, text}] (段差, 床束の高さ, 戸の所の段差...), problems, notes, text. Call it again after the walls, the "
+       "status 要確認 | 未評価, text}] (段差, 床束の高さ, 戸の所の段差...), problems, notes, text; with 'dig' also underfloor "
+       "{passages_before, passages_after (人通口 made by themselves), passages_over_the_floor (given ones that come out beside or over the lowered floor), parts, hatches, unreached [{rooms, at, area_m2, dug, new}], text}: "
+       "the underfloor nobody gets into, each to have a 床下点検口 (place_device floor_hatch). Call it again after the walls, the "
        "frame or the foundation change. lowered_floors reads it back; restore_floor takes it away.",
        SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "drop": {"type": "number"},
                "keep_ceiling": {"type": "boolean"}, "step": {"type": "boolean"}, "frame": {"type": "boolean"},
