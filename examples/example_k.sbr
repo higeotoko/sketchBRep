@@ -16134,7 +16134,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"fan_m3h\":150.0,\"fan_unit\":\"1階 第3種換気（洗面脱衣室の排気機 150 m³/h）\",\"kind\":\"dwelling\",\"vent_capacity\":\"obvious\",\"vent_capacity_basis\":\"壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（例題K））\",\"vent_method\":\"type3\",\"vent_pressure\":\"f3star\",\"ventilation\":\"window\"}",
-    "room_finish": "{\"ceiling\":\"杉板張り\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"木製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"薄畳 12\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"畳寄せ\",\"use\":\"和室\",\"wall\":\"珪藻土塗り\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"杉板張り\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"木製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"薄畳 12\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"畳寄せ\",\"use\":\"和室\",\"wall\":\"珪藻土塗り\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -16180,7 +16180,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"杉板張り\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"木製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"薄畳 12\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"畳寄せ\",\"use\":\"床の間\",\"wall\":\"珪藻土塗り\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"杉板張り\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"木製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"薄畳 12\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"畳寄せ\",\"use\":\"床の間\",\"wall\":\"珪藻土塗り\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -16226,7 +16226,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -16272,7 +16272,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"fan_m3h\":150.0,\"fan_unit\":\"1階 第3種換気（洗面脱衣室の排気機 150 m³/h）\",\"kind\":\"dwelling\",\"vent_capacity\":\"obvious\",\"vent_capacity_basis\":\"壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（例題K））\",\"vent_method\":\"type3\",\"vent_pressure\":\"f3star\",\"ventilation\":\"window\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"木製巾木\",\"use\":\"居間・食事室・台所\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"木製巾木\",\"use\":\"居間・食事室・台所\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -16318,7 +16318,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\",\"ventilation\":\"equipment\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"クッションフロア\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"ソフト巾木 H60\",\"use\":\"便所\",\"wall\":\"ビニルクロス\",\"wall_base\":\"耐水せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"クッションフロア\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"ソフト巾木 H60\",\"use\":\"便所\",\"wall\":\"ビニルクロス\",\"wall_base\":\"耐水せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -16365,7 +16365,7 @@
     "earth_floor_shape": "{\"fill\":true,\"finish\":\"300角タイル（架空）\",\"floor_offset\":-180.0,\"outline\":[[1820.0,8190.0],[3640.0,8190.0],[3640.0,10010.0],[1820.0,10010.0]],\"step\":true,\"thickness\":150.0,\"whole\":false}",
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"木製巾木\",\"use\":\"玄関・廊下・階段\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"木製巾木\",\"use\":\"玄関・廊下・階段\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -16411,7 +16411,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -16457,7 +16457,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\",\"ventilation\":\"equipment\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"クッションフロア\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"ソフト巾木 H60\",\"use\":\"洗面所\",\"wall\":\"ビニルクロス\",\"wall_base\":\"耐水せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"クッションフロア\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"ソフト巾木 H60\",\"use\":\"洗面所\",\"wall\":\"ビニルクロス\",\"wall_base\":\"耐水せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -16503,7 +16503,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"fan_m3h\":100.0,\"fan_unit\":\"浴室換気扇（架空）\",\"kind\":\"none\",\"ventilation\":\"equipment\"}",
-    "room_finish": "{\"ceiling\":\"システムバス\",\"ceiling_height\":2200.0,\"fittings\":\"木製建具\",\"floor\":\"システムバス\",\"use\":\"浴室\",\"wall\":\"システムバス\"}"
+    "room_finish": "{\"ceiling\":\"システムバス\",\"ceiling_height\":2200.0,\"fittings\":\"木製建具\",\"floor\":\"システムバス\",\"floor_offset\":0.0,\"use\":\"浴室\",\"wall\":\"システムバス\"}"
    },
    "color": [
     0.86,
@@ -16549,7 +16549,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -21220,7 +21220,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -21266,7 +21266,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"fan_m3h\":100.0,\"fan_unit\":\"2階 第3種換気（トイレの排気機 100 m³/h）\",\"kind\":\"dwelling\",\"vent_capacity\":\"obvious\",\"vent_capacity_basis\":\"壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（例題K））\",\"vent_method\":\"type3\",\"vent_pressure\":\"f3star\",\"ventilation\":\"window\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"木製巾木\",\"use\":\"寝室\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"木製巾木\",\"use\":\"寝室\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -21312,7 +21312,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"木製巾木\",\"use\":\"廊下・階段\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"木製巾木\",\"use\":\"廊下・階段\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -21358,7 +21358,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"use\":\"吹抜け\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor_offset\":0.0,\"use\":\"吹抜け\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -21404,7 +21404,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -21450,7 +21450,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\",\"ventilation\":\"equipment\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"クッションフロア\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"ソフト巾木 H60\",\"use\":\"便所\",\"wall\":\"ビニルクロス\",\"wall_base\":\"耐水せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"クッションフロア\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"ソフト巾木 H60\",\"use\":\"便所\",\"wall\":\"ビニルクロス\",\"wall_base\":\"耐水せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -21496,7 +21496,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"kind\":\"none\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"なし\",\"fittings\":\"木製建具\",\"floor\":\"合板\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"雑巾摺り\",\"use\":\"収納\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -21542,7 +21542,7 @@
    "attributes": {
     "kind": "room",
     "room_daylight": "{\"fan_m3h\":100.0,\"fan_unit\":\"2階 第3種換気（トイレの排気機 100 m³/h）\",\"kind\":\"dwelling\",\"vent_capacity\":\"obvious\",\"vent_capacity_basis\":\"壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（例題K））\",\"vent_method\":\"type3\",\"vent_pressure\":\"f3star\",\"ventilation\":\"window\"}",
-    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"skirting\":\"木製巾木\",\"use\":\"寝室\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
+    "room_finish": "{\"ceiling\":\"ビニルクロス\",\"ceiling_base\":\"せっこうボード 9.5mm\",\"ceiling_height\":2400.0,\"cornice\":\"樹脂製廻り縁\",\"fittings\":\"木製建具\",\"floor\":\"フローリング\",\"floor_base\":\"構造用合板 24mm\",\"floor_offset\":0.0,\"skirting\":\"木製巾木\",\"use\":\"寝室\",\"wall\":\"ビニルクロス\",\"wall_base\":\"せっこうボード 12.5mm\"}"
    },
    "color": [
     0.86,
@@ -22416,6 +22416,7 @@
     "device_flow": "400",
     "device_flow_source": "架空の製品資料（例題K）",
     "device_note": "150φ FL+2100",
+    "device_outside_guard": "ベントキャップ（雨水の浸入を防ぐ形・ガラリ付き）（架空（例題K））",
     "kind": "device"
    },
    "color": [
@@ -22463,6 +22464,7 @@
     "device": "supply_vent",
     "device_airflow": "0.000000 1.000000",
     "device_note": "100φ FL+2100",
+    "device_outside_guard": "深形フード・防虫網（架空（例題K））",
     "kind": "device"
    },
    "color": [
@@ -22510,6 +22512,7 @@
     "device": "supply_vent",
     "device_airflow": "0.000000 1.000000",
     "device_note": "100φ FL+2100",
+    "device_outside_guard": "深形フード・防虫網（架空（例題K））",
     "kind": "device"
    },
    "color": [
@@ -22557,6 +22560,7 @@
     "device": "supply_vent",
     "device_airflow": "0.000000 1.000000",
     "device_note": "100φ FL+2100",
+    "device_outside_guard": "深形フード・防虫網（架空（例題K））",
     "kind": "device"
    },
    "color": [
@@ -22604,6 +22608,7 @@
     "device": "supply_vent",
     "device_airflow": "0.000000 -1.000000",
     "device_note": "100φ FL+2100",
+    "device_outside_guard": "深形フード・防虫網（架空（例題K））",
     "kind": "device"
    },
    "color": [
@@ -22651,6 +22656,7 @@
     "device": "exhaust_fan",
     "device_airflow": "0.000000 1.000000",
     "device_note": "24h 100φ 150 m³/h FL+2100",
+    "device_outside_guard": "深形フード・防虫網（架空（例題K））",
     "kind": "device"
    },
    "color": [
@@ -22698,6 +22704,7 @@
     "device": "exhaust_fan",
     "device_airflow": "0.000000 1.000000",
     "device_note": "浴室 100φ 100 m³/h",
+    "device_outside_guard": "深形フード・防虫網（架空（例題K））",
     "kind": "device"
    },
    "color": [
@@ -22745,6 +22752,7 @@
     "device": "exhaust_fan",
     "device_airflow": "-1.000000 0.000000",
     "device_note": "便所 100φ",
+    "device_outside_guard": "深形フード・防虫網（架空（例題K））",
     "kind": "device"
    },
    "color": [
@@ -22792,6 +22800,7 @@
     "device": "exhaust_fan",
     "device_airflow": "0.000000 1.000000",
     "device_note": "24h 100φ 100 m³/h FL+2100",
+    "device_outside_guard": "深形フード・防虫網（架空（例題K））",
     "kind": "device"
    },
    "color": [
@@ -134505,7 +134514,7 @@
  ],
  "permitConfirmations": "{}",
  "plumbing": "{\"drain_basis\":{\"name\":\"例題の仮の基準（架空。実際は申請先の排水設備の指針による）\",\"slopes\":[{\"max_diameter\":75.0,\"min_slope\":\"1/50\"},{\"max_diameter\":150.0,\"min_slope\":\"1/100\"}],\"source\":\"架空（例題K）\"},\"electrical\":{\"service\":\"架空引込み\",\"source\":\"架空（例題K）\",\"supply\":\"単相3線式 100V/200V\"},\"materials\":[{\"diameter\":\"20φ\",\"material\":\"水道用ポリエチレン二層管\",\"place\":\"屋外埋設\",\"source\":\"架空（例題K）\",\"system\":\"service\"},{\"diameter\":\"13・16φ\",\"material\":\"架橋ポリエチレン管\",\"measure\":\"保温材付き（防露）\",\"place\":\"床下・壁内\",\"source\":\"架空（例題K）\",\"system\":\"water\"},{\"diameter\":\"13・16φ\",\"material\":\"架橋ポリエチレン管\",\"measure\":\"保温材付き\",\"place\":\"床下・壁内\",\"source\":\"架空（例題K）\",\"system\":\"hot_water\"},{\"diameter\":\"100φ\",\"material\":\"硬質ポリ塩化ビニル管（VU）\",\"place\":\"屋外埋設\",\"source\":\"架空（例題K）\",\"system\":\"drain\"},{\"diameter\":\"40・50・75φ\",\"material\":\"硬質ポリ塩化ビニル管（VP）\",\"place\":\"床下・PS\",\"source\":\"架空（例題K）\",\"system\":\"drain\"},{\"diameter\":\"50φ\",\"material\":\"硬質ポリ塩化ビニル管（VP）\",\"place\":\"PS・壁内\",\"source\":\"架空（例題K）\",\"system\":\"vent\"}],\"spec\":{\"backflow\":\"水栓は有効な吐水口空間を確保する\",\"corrosion\":\"地中埋設の金属管なし（樹脂管）\",\"freeze\":\"屋外露出部の給水管に保温材を巻く\",\"gas_joint\":\"該当なし（ガスを使わない。オール電化）\",\"gas_overflow\":\"該当なし（ガスを使わない。オール電化）\",\"safety_device\":\"給湯機の逃し弁・減圧弁（製品の標準）\",\"tank_rust\":\"該当なし（給水タンクを設けない直結給水のため）\",\"trap\":\"器具トラップの封水深 50〜100 mm（製品）\",\"water_hammer\":\"給水管に水撃防止器を設ける\"}}",
- "projectOutline": "{\"address\":\"埼玉県さいたま市浦和区架空町2番3\",\"city_planning\":\"urbanization\",\"client\":\"架空 建築主K\",\"contractor\":\"未定\",\"designated_coverage\":\"50\",\"designated_far\":\"100\",\"designer\":\"架空設計事務所\",\"energy_plan\":\"not_required\",\"ext_balcony\":\"床 FRP防水、手すり アルミ製 H1,100\",\"ext_fascia\":\"窯業系 破風板 厚18mm\",\"ext_foundation\":\"鉄筋コンクリート造べた基礎\",\"ext_gutter\":\"軒樋 塩ビ製 120角、縦樋 塩ビ製 φ60\",\"ext_porch\":\"300角タイル貼り\",\"ext_shutter\":\"なし\",\"ext_soffit\":\"ケイ酸カルシウム板 厚12mm\",\"finish_date\":\"2027-12-20\",\"fire_zone\":\"article22\",\"form_building_above\":\"2\",\"form_building_below\":\"0\",\"form_building_other\":\"0\",\"form_designer_authority\":\"埼玉県知事\",\"form_designer_grade\":\"second\",\"form_designer_name\":\"架空 設計者K\",\"form_designer_number\":\"00004\",\"form_supervisor_authority\":\"埼玉県知事\",\"form_supervisor_grade\":\"second\",\"form_supervisor_name\":\"架空 監理者K\",\"form_supervisor_number\":\"00003\",\"height_limit\":\"10\",\"main_use\":\"一戸建ての住宅\",\"other_laws\":{\"apps\":{\"development\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"farmland\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"felling\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"fill\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"river_basin\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"septic\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"sewer\":{\"note\":\"排水設備の計画の確認（架空（例題K））\",\"status\":\"needed\"},\"water\":{\"note\":\"給水装置工事の申込み（架空（例題K））\",\"status\":\"needed\"}},\"scope\":{\"farmland\":\"no\",\"hazard\":\"none\",\"method\":\"timber_frame\"}},\"other_zones\":\"法第22条区域\",\"power_frequency\":\"50\",\"project_name\":\"架空住宅K新築工事\",\"region_values\":{\"confirmed\":{\"energy_zone\":{\"source\":\"平成28年国交省告示第265号 別表第10\",\"value\":6.0,\"where\":\"埼玉県さいたま市\"},\"seismic_z\":{\"source\":\"昭和55年建設省告示第1793号 第1\",\"value\":1.0,\"where\":\"埼玉県さいたま市\"}},\"formers\":{\"wind_v0\":\"浦和市\"},\"formers_of\":\"11100\"},\"residence\":\"埼玉県さいたま市浦和区架空町2番3号\",\"review_exception\":\"no\",\"scenic_district\":\"指定なし\",\"source\":\"架空の都市計画図（例題K）\",\"start_date\":\"2027-06-01\",\"structural_method\":\"specification\",\"structural_review\":\"not_required\",\"structure\":\"木造\",\"supervisor\":\"架空設計事務所\",\"supply_drainage\":\"汚水雑排水〜下水道本管\",\"supply_gas\":\"なし（オール電化）\",\"supply_hot_water\":\"電気ヒートポンプ給湯機（エコキュート）より\",\"supply_water\":\"給水本管より\",\"use_code\":\"08010\",\"wall_setback\":\"1.0\",\"work_kind\":\"new\"}",
+ "projectOutline": "{\"address\":\"埼玉県さいたま市浦和区架空町2番3\",\"city_planning\":\"urbanization\",\"client\":\"架空 建築主K\",\"contractor\":\"未定\",\"designated_coverage\":\"50\",\"designated_far\":\"100\",\"designer\":\"架空設計事務所\",\"energy_plan\":\"not_required\",\"ext_balcony\":\"床 FRP防水、手すり アルミ製 H1,100\",\"ext_canopy\":\"木下地 ガルバリウム鋼板張り（架空（例題K））\",\"ext_fascia\":\"窯業系 破風板 厚18mm\",\"ext_foundation\":\"鉄筋コンクリート造べた基礎\",\"ext_gutter\":\"軒樋 塩ビ製 120角、縦樋 塩ビ製 φ60\",\"ext_porch\":\"300角タイル貼り\",\"ext_shutter\":\"なし\",\"ext_soffit\":\"ケイ酸カルシウム板 厚12mm\",\"finish_date\":\"2027-12-20\",\"fire_zone\":\"article22\",\"form_building_above\":\"2\",\"form_building_below\":\"0\",\"form_building_other\":\"0\",\"form_designer_authority\":\"埼玉県知事\",\"form_designer_grade\":\"second\",\"form_designer_name\":\"架空 設計者K\",\"form_designer_number\":\"00004\",\"form_supervisor_authority\":\"埼玉県知事\",\"form_supervisor_grade\":\"second\",\"form_supervisor_name\":\"架空 監理者K\",\"form_supervisor_number\":\"00003\",\"height_limit\":\"10\",\"main_use\":\"一戸建ての住宅\",\"other_laws\":{\"apps\":{\"development\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"farmland\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"felling\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"fill\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"river_basin\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"septic\":{\"note\":\"架空（例題K）\",\"status\":\"none\"},\"sewer\":{\"note\":\"排水設備の計画の確認（架空（例題K））\",\"status\":\"needed\"},\"water\":{\"note\":\"給水装置工事の申込み（架空（例題K））\",\"status\":\"needed\"}},\"scope\":{\"farmland\":\"no\",\"hazard\":\"none\",\"method\":\"timber_frame\"}},\"other_zones\":\"法第22条区域\",\"power_frequency\":\"50\",\"project_name\":\"架空住宅K新築工事\",\"region_values\":{\"confirmed\":{\"energy_zone\":{\"source\":\"平成28年国交省告示第265号 別表第10\",\"value\":6.0,\"where\":\"埼玉県さいたま市\"},\"seismic_z\":{\"source\":\"昭和55年建設省告示第1793号 第1\",\"value\":1.0,\"where\":\"埼玉県さいたま市\"}},\"formers\":{\"wind_v0\":\"浦和市\"},\"formers_of\":\"11100\"},\"residence\":\"埼玉県さいたま市浦和区架空町2番3号\",\"review_exception\":\"no\",\"scenic_district\":\"指定なし\",\"source\":\"架空の都市計画図（例題K）\",\"start_date\":\"2027-06-01\",\"structural_method\":\"specification\",\"structural_review\":\"not_required\",\"structure\":\"木造\",\"supervisor\":\"架空設計事務所\",\"supply_drainage\":\"汚水雑排水〜下水道本管\",\"supply_gas\":\"なし（オール電化）\",\"supply_hot_water\":\"電気ヒートポンプ給湯機（エコキュート）より\",\"supply_water\":\"給水本管より\",\"use_code\":\"08010\",\"wall_setback\":\"1.0\",\"work_kind\":\"new\"}",
  "recipes": [],
  "scenes": [],
  "sectionDisplay": {

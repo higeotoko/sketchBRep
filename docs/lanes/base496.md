@@ -14,8 +14,13 @@
 | detailfix1（detailrest1・fittings1 を含む） | 部分詳細図・高さの表・共通の注、シャッターなどの建具 |
 | uifix3・uilayout1 | 画面の直し 10 件（docs/406 その 34） |
 | gable1 | 壁の荷重の形、梁の床の 2 度数え、片筋かいの向きの知らせ |
+| panelfix1・panelfix2 | 右の列と工程のパネル、野地板の値の食い違い、深基礎の表 |
+| lowerfix1 | 床を下げる機能の直し（天井の板、消えた室、柱の頭、器具） |
+| framefix2 | 開口・階段を変えても、手で直した部材が二重にならない |
+| gable2 | 梁の検討の危険側 3 件、床の面積の見張り、描いていない妻の壁 |
+| examplefix4 | 例題 7 軒の台本（保存まで済み。I は触っていない）、仕様表のはみ出し |
 
-待ち：framefix2、lowerfix1、panelfix1、gable2、examplefix4。見直し：codereview11（重い 0・中 5）、codereview12。
+見直し：codereview11（重い 0・中 5・軽い 6）、codereview12（重い 1・中 3・軽い 4）。重い・中は全部直した。
 
 ## 合流で直した事
 
