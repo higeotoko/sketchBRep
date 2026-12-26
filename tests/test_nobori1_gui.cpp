@@ -32,9 +32,9 @@ void whenDialog(const QString& name, std::function<void(QDialog*)> step) {
   });
   timer->start(50);
 }
-// The question to raise the roof is answered yes (counted); any other box is told and closed.
-void answerBoxes(QString* said, int* raised) {
-  auto* timer = new QTimer;
+// The question to raise the roof is answered yes (counted); any other box is told and closed. The timer is the test's
+// own and ends with it: one left from the test before answered the next one's question (and counted it nowhere).
+void answerBoxes(QTimer* timer, QString* said, int* raised) {
   QObject::connect(timer, &QTimer::timeout, [said, raised] {
     if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
       if (box->windowTitle() == QStringLiteral("登り梁を桁に載せる")) {
@@ -94,7 +94,8 @@ class NoboriGui : public QObject {
     const std::string roof = r.at("result").at("id");
     QString boxes;
     int raised = 0;
-    answerBoxes(&boxes, &raised);
+    QTimer answers;
+    answerBoxes(&answers, &boxes, &raised);
     QString wrong = QStringLiteral("the dialog did not open");
     whenDialog(QStringLiteral("timberFrameDialog"), [&](QDialog* dialog) {
       auto* nobori = dialog->findChild<QToolButton*>(QStringLiteral("timberFraming_main_noboribari"));
@@ -183,7 +184,8 @@ class NoboriGui : public QObject {
     const std::string roof = r.at("result").at("id");
     QString boxes;
     int raised = 0;
-    answerBoxes(&boxes, &raised);
+    QTimer answers;
+    answerBoxes(&answers, &boxes, &raised);
     bool seen = false;
     whenDialog(QStringLiteral("timberFrameDialog"), [&](QDialog* dialog) {
       auto* wagoya = dialog->findChild<QToolButton*>(QStringLiteral("timberFraming_main_wagoya"));
