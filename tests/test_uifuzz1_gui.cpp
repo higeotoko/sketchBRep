@@ -1,12 +1,16 @@
 // Lane uifuzz1 (docs/lanes/uifuzz1.md): what the screen used at random came upon, each as its shortest steps.
 #include <QtTest/QtTest>
 #include <QApplication>
+#include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QTreeWidget>
 #include "InputLinks.h"
 #include "MainWindow.h"
 #include "Messages.h"
+#include "PermitWorkflowPanel.h"
 #include "Tools.h"
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
@@ -103,6 +107,34 @@ class UiFuzz1Gui : public QObject {
       QCoreApplication::processEvents();
     }
     w.viewport().unlockView();
+  }
+
+  // A stage of 申請図の工程 that takes long to read: the screen goes on, and its rows come when they are read.
+  void aStageThatTakesLongDoesNotStopTheScreen() {
+    app::MainWindow w;
+    shown(w);
+    QVERIFY(w.modeler().createWalls({{0, 0, 0}, {5460, 0, 0}, {5460, 5460, 0}, {0, 5460, 0}, {0, 0, 0}}, 120, 2700));
+    w.showPermitWorkflow();
+    auto* panel = w.findChild<app::PermitWorkflowPanel*>();
+    auto* phases = w.findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"));
+    auto* checks = w.findChild<QTreeWidget*>(QStringLiteral("permitWorkflowChecks"));
+    auto* next = w.findChild<QLabel*>(QStringLiteral("permitWorkflowNext"));
+    QVERIFY(panel && phases && checks && next && panel->isVisible());
+    panel->setOpening(0, 0);  // every stage read on the side, none waited for
+    phases->setCurrentRow(10);
+    QVERIFY(panel->showsOldRows());
+    QCOMPARE(checks->topLevelItemCount(), 0);
+    QVERIFY2(next->text().contains(QStringLiteral("読んでいます")), qPrintable(next->text()));
+    phases->setCurrentRow(7);  // another one before the first is read: the last chosen is the one shown
+    QTRY_VERIFY_WITH_TIMEOUT(!panel->showsOldRows() && !panel->reading(), 30000);
+    const int rows = checks->topLevelItemCount();
+    QVERIFY(rows > 0 && checks->isEnabled());
+    panel->setOpening(60000, 0);  // waited for: there at once, the same rows
+    phases->setCurrentRow(6);
+    QVERIFY(!panel->showsOldRows() && checks->topLevelItemCount() > 0);
+    phases->setCurrentRow(7);
+    QVERIFY(!panel->showsOldRows());
+    QCOMPARE(checks->topLevelItemCount(), rows);
   }
 
   // The core's English does not reach the person; the names and paths a person gave stay.

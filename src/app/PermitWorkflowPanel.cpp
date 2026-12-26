@@ -157,7 +157,7 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   layout->addLayout(right, 0, 1);
   layout->setColumnStretch(1, 1);
 
-  connect(phases_, &QListWidget::currentRowChanged, this, [this] { refresh(); });
+  connect(phases_, &QListWidget::currentRowChanged, this, [this] { stageChosen(); });
   connect(checks_, &QTreeWidget::currentItemChanged, this, [this] { showSelectedCheck(); });
   connect(edit_, &QPushButton::clicked, this, [this, open] {
     const int index = checks_->indexOfTopLevelItem(checks_->currentItem());
@@ -1161,6 +1161,9 @@ void PermitWorkflowPanel::refresh() {
   rows_ = made->rows;
   canPreview_ = made->canPreview;
   stale_ = false;
+  confirm_->setEnabled(true);
+  openedMeanwhile_ = false;
+  readAt_[phase] = document_.sequence();
   checks_->setEnabled(true);
   edit_->setEnabled(true);
   fix_->setEnabled(true);
@@ -1254,6 +1257,7 @@ void PermitWorkflowPanel::modelChanged() {
     refresh();
     return;
   }
+  snapshot_.reset();  // lane uifuzz1: of the model before
   if (job_.valid()) {
     jobAgain_ = true;
   } else {
@@ -1268,11 +1272,56 @@ void PermitWorkflowPanel::modelChanged() {
   }
 }
 
+// Lane uifuzz1 (docs/lanes/uifuzz1.md): on a whole house opening stage 11 took 8-14 s on the screen's thread, and nothing
+// answered meanwhile. It is read on the side as after an edit; what is ready within `openWaitMs_` shows at once, as before,
+// and else the list says it is being read and the person goes on (another stage, the model).
+void PermitWorkflowPanel::stageChosen() {
+  const int phase = phases_->currentRow();
+  if (phase < 0) return;
+  const auto read = readAt_.find(phase);
+  const bool known = read != readAt_.end() && read->second == document_.sequence();
+  if (known || !isVisible() || document_.objects().size() < smallModel_) {
+    refresh();
+    return;
+  }
+  if (job_.valid()) {
+    openedMeanwhile_ = jobPhase_ != phase;
+  } else {
+    startJob(phase);
+    if (job_.wait_for(std::chrono::milliseconds(openWaitMs_)) == std::future_status::ready) {
+      jobDone();
+      return;
+    }
+  }
+  // The rows of the stage before are not this one's: none until it is read.
+  stale_ = true;
+  previousPhase_ = -1;
+  rows_.clear();
+  nextRow_ = -1;
+  {
+    const QSignalBlocker block(checks_);
+    checks_->clear();
+  }
+  showSelectedCheck();
+  checks_->setEnabled(false);
+  edit_->setEnabled(false);
+  fix_->setEnabled(false);
+  confirm_->setEnabled(false);
+  preview_->hide();
+  confirmation_->clear();
+  next_->setText(translated("この工程を読んでいます…（続けて操作できます）"));
+}
+
 void PermitWorkflowPanel::startJob(int phase) {
-  auto snapshot = std::make_shared<const doc::Document>(document_);
+  // The same model as the job before: the same copy, with what was worked out of it (stages share the checks).
+  if (!snapshot_ || snapshotSequence_ != document_.sequence()) {
+    snapshot_ = std::make_shared<const doc::Document>(document_);
+    snapshotSequence_ = document_.sequence();
+  }
+  auto snapshot = snapshot_;
   jobPhase_ = phase;
   jobSequence_ = document_.sequence();
-  jobAgain_ = false;
+  jobAgain_ = openedMeanwhile_ = false;
   ++jobsStarted_;
   job_ = std::async(std::launch::async, [snapshot, phase] {
     return Job{read(*snapshot, phase), readMarks(*snapshot)};
@@ -1284,6 +1333,7 @@ void PermitWorkflowPanel::jobDone() {
   jobPoll_->stop();
   Job done = job_.get();
   readCost_[jobPhase_] = done.made->readMs;
+  if (document_.sequence() != snapshotSequence_) snapshot_.reset();
   if (!jobAgain_ && document_.sequence() == jobSequence_) {
     // Still the model it read: kept with the document, as if read here.
     const auto made = done.made;
@@ -1295,8 +1345,8 @@ void PermitWorkflowPanel::jobDone() {
   }
   const int phase = phases_->currentRow();
   if (phase < 0 || !isVisible()) return;
-  if (jobAgain_ || document_.sequence() != jobSequence_) {
-    startJob(phase);  // changed again meanwhile: read the latest
+  if (jobAgain_ || document_.sequence() != jobSequence_ || (openedMeanwhile_ && phase != jobPhase_)) {
+    startJob(phase);  // changed again (or another stage chosen) meanwhile: read the latest
     return;
   }
   if (phase == jobPhase_ || stale_) refresh();  // another stage chosen meanwhile was read on the spot
