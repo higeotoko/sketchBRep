@@ -23,6 +23,7 @@
 #include <nlohmann/json.hpp>
 
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "AiBridge.h"
 #include "FrameWave1Rows.h"  // lane gui2
 #include "MainWindow.h"
@@ -1183,11 +1184,8 @@ void MainWindow::changeFrameMemberSections(const std::vector<doc::ObjectId>& pie
   dialog.setWindowTitle(tr("架構の部材の断面（作り直しても残す）"));
   auto* layout = new QVBoxLayout(&dialog);
   const QString roleName = roles.contains(role) ? QString::fromStdString(roles.at(role).value("name", role)) : QString::fromStdString(role);
-  auto* intro = new QLabel(tr("選んだ %1 本（%2 など）の断面を、架構の入力として持ちます。\n"
-                              "架構を作り直してもこの断面で作られ、下の柱・束・間柱は梁の下端まで伸び縮みします。\n"
-                              "断面の安全性（たわみ・曲げ）は照査していません。")
-                               .arg(static_cast<qulonglong>(pieces.size())).arg(roleName), &dialog);
-  intro->setWordWrap(true);
+  auto* intro = new DetailNote(tr("選んだ %1 本（%2 など）の断面を入れます。断面の安全性（たわみ・曲げ）は照査していません。").arg(static_cast<qulonglong>(pieces.size())).arg(roleName),
+                             tr("断面は、架構の入力として持ちます。架構を作り直してもこの断面で作られ、下の柱・束・間柱は梁の下端まで伸び縮みします。"), &dialog);
   layout->addWidget(intro);
   auto* choice = new QComboBox(&dialog);
   choice->setObjectName(QStringLiteral("frameMemberSection"));

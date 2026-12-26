@@ -4,6 +4,7 @@
 // the comparison with 令第62条の8 / 令第61条 shows as the values are typed. Kept with Modeler::setSiteFences (one undo
 // step); the AI does the same with set_site_fences.
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "MainWindow.h"
 #include "TableColumns.h"
 
@@ -130,8 +131,8 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
   dialog.setObjectName(QStringLiteral("siteFenceDialog"));
   dialog.setWindowTitle(tr("塀"));
   auto* layout = new QVBoxLayout(&dialog);
-  layout->addWidget(new QLabel(tr("「塀」の道具で敷地をクリックして描くか、線を描いて選び「選んだ線から足す」で塀にします。一覧で塀を選び、下で構造・高さなどを選びます。\n"
-                                  "高さは塀の足元の低い側の地盤から（擁壁の上は擁壁の天端から）測ります。照合は令第62条の8・令第61条の値との照らし合わせで、構造の安全の判定ではありません。")));
+  layout->addWidget(new DetailNote(tr("照合は令第62条の8・令第61条の値との照らし合わせで、構造の安全の判定ではありません。"),
+                             tr("「塀」の道具で敷地をクリックして描くか、線を描いて選び「選んだ線から足す」で塀にします。一覧で塀を選び、下で構造・高さなどを選びます。\n高さは塀の足元の低い側の地盤から（擁壁の上は擁壁の天端から）測ります。")));
   auto* list = new QTableWidget(0, 4);
   list->setObjectName(QStringLiteral("siteFenceList"));
   list->setHorizontalHeaderLabels({tr("長さ・位置（x,y; x,y …）"), tr("構造"), tr("状態"), tr("照合")});

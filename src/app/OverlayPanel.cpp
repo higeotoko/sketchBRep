@@ -1,6 +1,7 @@
 // Lane visual1 (docs/lanes/visual1.md): 表示 › 重ねて見せる.
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "OverlayPanel.h"
+#include "MeaningColors.h"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -25,7 +26,7 @@ namespace sbr::app {
 namespace {
 QString text(const std::string& s) { return QString::fromStdString(s); }
 QColor qcolor(const std::array<int, 3>& c) { return QColor(c[0], c[1], c[2]); }
-Quantity_Color occ(const std::array<int, 3>& c) { return Quantity_Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, Quantity_TOC_RGB); }
+Quantity_Color occ(const std::array<int, 3>& c) { return Quantity_Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, Quantity_TOC_sRGB); }  // as the legend shows it
 QString gradeWords(const std::string& grade) {
   if (grade == "ample") return QStringLiteral("余裕あり");
   if (grade == "low") return QStringLiteral("少ない");
@@ -33,6 +34,13 @@ QString gradeWords(const std::string& grade) {
   if (grade == "unknown") return QStringLiteral("入力不足");
   if (grade == "surface") return QStringLiteral("面");
   return text(grade);  // 未入力 / 要確認 / 規定外
+}
+// The mark in the legend's patch and before the words of the list: never the colour alone.
+QString gradeMark(const std::string& grade) {
+  if (grade == "ample") return meaningMark(Meaning::Good);
+  if (grade == "short" || grade == "規定外") return meaningMark(Meaning::Bad);
+  if (grade == "unknown") return meaningMark(Meaning::Unrated);
+  return grade == "surface" ? QStringLiteral("&nbsp;") : meaningMark(Meaning::Attention);
 }
 }  // namespace
 
@@ -55,7 +63,7 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   lowFrom_->setSingleStep(0.05);
   lowFrom_->setDecimals(2);
   lowFrom_->setValue(0.9);
-  lowFrom_->setToolTip(tr("この値を超えて 1.00 以下を「少ない」（黄）にします。計算は変わりません"));
+  lowFrom_->setToolTip(tr("この値を超えて 1.00 以下を「少ない」（橙）にします。計算は変わりません"));
   top->addWidget(lowFrom_);
   top->addWidget(new QLabel(tr("を超える時"), content));
   layout->addLayout(top);
@@ -68,7 +76,7 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   nearMm_->setDecimals(0);
   nearMm_->setSuffix(QStringLiteral(" mm"));
   nearMm_->setValue(1000);
-  nearMm_->setToolTip(tr("制限面・延焼の帯までがこの距離以内を「近い」（黄）にします。計算は変わりません"));
+  nearMm_->setToolTip(tr("制限面・延焼の帯までがこの距離以内を「近い」（橙）にします。計算は変わりません"));
   nearRow->addWidget(nearMm_);
   nearRow->addWidget(new QLabel(tr("以内"), content));
   nearRow->addStretch(1);
@@ -195,8 +203,9 @@ void OverlayPanel::populate() {
     delete item;
   }
   for (const auto& row : overlay_.legend) {
-    auto* line = new QLabel(QStringLiteral("<span style=\"background:%1; border:1px solid #555;\">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;%2")
-                                .arg(qcolor(row.rgb).name(), text(row.words).toHtmlEscaped()));
+    const QColor patch = qcolor(row.rgb);
+    auto* line = new QLabel(QStringLiteral("<span style=\"background:%1; color:%2;\">&nbsp;&nbsp;%3&nbsp;&nbsp;</span>&nbsp;%4")
+                                .arg(patch.name(), inkOn(patch).name(), gradeMark(row.grade), text(row.words).toHtmlEscaped()));
     line->setObjectName(QStringLiteral("overlayLegend_") + text(row.grade));
     legend_->addWidget(line);
   }
@@ -219,9 +228,9 @@ void OverlayPanel::populate() {
     const QStringList cells{words, text(i.group), text(i.label), QString::fromUtf8(usage), detail};
     for (int c = 0; c < cells.size(); ++c) {
       auto* cell = new QTableWidgetItem(cells[c]);
-      if (c == 0) {  // the grade's colour, its words in black (readable on the pale colours)
+      if (c == 0) {  // the grade's colour, its words in the black or white that reads on it
         cell->setBackground(qcolor(doc::overlayColor(i.grade)));
-        cell->setForeground(QColor(20, 20, 20));
+        cell->setForeground(inkOn(qcolor(doc::overlayColor(i.grade))));
       }
       cell->setToolTip(text(i.detail));
       table_->setItem(r, c, cell);
@@ -271,7 +280,7 @@ void OverlayPanel::light(int row) {
   }
   // As a check's row lights its members (lane nobori2): in a strong colour of its own, so a white (余裕あり) one shows.
   const auto& i = overlay_.items[static_cast<std::size_t>(row)];
-  const Quantity_Color lit(0.10, 0.45, 0.95, Quantity_TOC_RGB);
+  const Quantity_Color lit = meaningShape(Meaning::Guide);
   std::vector<std::pair<TopoDS_Shape, Quantity_Color>> shapes;
   const auto& d = window_->modeler().document();
   for (const auto& id : i.targets)

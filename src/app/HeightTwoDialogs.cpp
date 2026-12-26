@@ -27,6 +27,7 @@
 #include <cmath>
 
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
@@ -471,9 +472,10 @@ void MainWindow::showShadowConditionsDialog() {
     filling = true;
     const doc::Document& document = modeler_.document();
     const doc::ShadowRegulationResult r = doc::shadowRegulationCheck(document);
-    const QString color = r.result == "対象外" ? QStringLiteral("#2e7d32") : r.result == "対象" ? QStringLiteral("#c62828") : QStringLiteral("#e65100");
+    // 対象 is not 「足りない」: a study is needed, the person's to do.
+    const Meaning meaning = r.result == "対象外" ? Meaning::Aside : Meaning::Attention;
     result->setText(QStringLiteral("<span style='font-size:16pt; font-weight:bold; color:%1'>%2</span><br>%3")
-                        .arg(color, q(r.state).toHtmlEscaped(), q(r.summary).toHtmlEscaped()));
+                        .arg(meaningText(meaning).name(), marked(meaning, q(r.state)).toHtmlEscaped(), q(r.summary).toHtmlEscaped()));
     const auto& m = r.measure;
     measure->setText(tr("軒の高さ %1・高さ %2・地階を除く階数 %3（%4から）")
                          .arg(m.eaveMm ? tr("%1 m").arg(*m.eaveMm / 1000, 0, 'f', 2) : tr("未測定"),

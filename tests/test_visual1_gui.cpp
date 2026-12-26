@@ -115,10 +115,10 @@ class Visual1Gui : public QObject {
     // 余裕あり in a pale green (white could not be told from the white model), in the legend and the table alike.
     auto* ample = panel->findChild<QLabel*>(QStringLiteral("overlayLegend_ample"));
     QVERIFY(ample);
-    QVERIFY2(ample->text().contains(QStringLiteral("#96d796")), qPrintable(ample->text()));
+    QVERIFY2(ample->text().contains(QStringLiteral("#8fd19e")), qPrintable(ample->text()));
     for (int r = 0; r < table->rowCount(); ++r)
       if (panel->overlay().items[static_cast<std::size_t>(r)].grade == "ample")
-        QCOMPARE(table->item(r, 0)->background().color(), QColor(150, 215, 150));
+        QCOMPARE(table->item(r, 0)->background().color(), QColor(143, 209, 158));
     // Opened again over the unchanged model: the colours it has, nothing worked out (11 s on 例題H).
     const long long beforeReopen = doc::overlayRuns();
     panel->close();

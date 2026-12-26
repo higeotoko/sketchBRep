@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include "PropertiesPanel.h"
+#include "MeaningColors.h"
 #include "sbr/BearingWall.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/ConstructionRoofParts.h"
@@ -44,7 +45,7 @@ bool PropertiesPanel::addWallFrameStaleRow(const doc::Modeler& modeler, const do
     auto* label = new QLabel(message);
     label->setObjectName(QStringLiteral("wallFrameStale"));
     label->setWordWrap(true);
-    label->setStyleSheet(QStringLiteral("color: #b35900;"));
+    showMeaning(label, Meaning::Attention);
     label->setToolTip(tr("AI の frame_from_walls の stale と同じ読み。変わった入力：%1")
                           .arg(QString::fromStdString(f.value("changed", json::array()).dump())));
     form_->addRow(label);
@@ -72,7 +73,7 @@ void PropertiesPanel::addRoofFrameStaleRow(const doc::Modeler& modeler, const st
     auto* label = new QLabel(tr("⚠ %1").arg(QString::fromStdString(off.text)));
     label->setObjectName(QStringLiteral("roofFrameStale"));
     label->setWordWrap(true);
-    label->setStyleSheet(QStringLiteral("color: #b35900;"));
+    showMeaning(label, Meaning::Attention);
     form_->addRow(label);
     auto* remake = new QPushButton(tr("今の屋根で架構を作り直す"));
     remake->setObjectName(QStringLiteral("roofFrameStaleRemake"));
@@ -135,7 +136,7 @@ void PropertiesPanel::addFrameMemberRows(const doc::Modeler& modeler, const std:
     label->setObjectName(QStringLiteral("frameMemberNote"));
     label->setProperty("code", QString::fromStdString(n.value("code", std::string())));
     label->setWordWrap(true);
-    if (status == "要確認") label->setStyleSheet(QStringLiteral("color: #b35900;"));
+    if (const auto meaning = meaningOfState(QString::fromStdString(status))) showMeaning(label, *meaning);  // 「［要確認］」 in its words
     form_->addRow(label);
   }
   // the bearing walls these members were made for: 耐力壁を外す
@@ -290,11 +291,11 @@ void PropertiesPanel::addColumnJointRows(const doc::Modeler& modeler, const std:
   else if (missing > 0) verdict = tr("照合：未評価（金物が未入力の端 %1 か所）").arg(missing);
   else if (ok > 0) verdict = tr("照合：OK（付けた金物が要る接合方法以上）");
   else verdict = tr("照合：未評価（N値を求められない柱。柱頭柱脚金物算定表の理由）");
-  auto* check = new QLabel(verdict);
+  const Meaning meaning = ng > 0 ? Meaning::Bad : missing > 0 ? Meaning::Attention : ok > 0 ? Meaning::Good : Meaning::Unrated;
+  auto* check = new QLabel(marked(meaning, verdict));
   check->setObjectName(QStringLiteral("columnJointCheck"));
   check->setWordWrap(true);
-  if (ng > 0) check->setStyleSheet(QStringLiteral("color: #c00000; font-weight: bold;"));
-  else if (missing > 0) check->setStyleSheet(QStringLiteral("color: #b35900;"));
+  showMeaning(check, meaning, ng > 0 ? QStringLiteral("font-weight: bold;") : QString());
   form_->addRow(check);
   // One click to put what the N value needs at every end of the selected columns (marks only, never a product).
   json need = json::object();

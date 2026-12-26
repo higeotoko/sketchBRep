@@ -1,4 +1,5 @@
 #include "StructureDiagnosticsPanel.h"
+#include "MeaningColors.h"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -46,12 +47,19 @@ TopoDS_Shape outline(const gp_Pnt& lo, const gp_Pnt& hi) {
   for (TopExp_Explorer e(BRepPrimAPI_MakeBox(lo, hi).Shape(), TopAbs_EDGE); e.More(); e.Next()) builder.Add(edges, e.Current());
   return edges;
 }
-Quantity_Color rgb(double r, double g, double b) { return Quantity_Color(r, g, b, Quantity_TOC_RGB); }
-Quantity_Color tone(const std::string& status) {
-  if (status == "pass") return rgb(.16, .66, .32);
-  if (status == "reference") return rgb(.55, .55, .55);  // lane otherlaw2: 参考 (neither green nor red)
-  if (status == "fail" || status == "missing" || status == "interference") return rgb(.90, .20, .16);
-  return rgb(.96, .64, .10);
+// Lane uifix3: 未評価 is grey (not orange): nothing is asked of the shape there, the calculation is not made yet.
+Meaning meaningOf(const std::string& status) {
+  if (status == "pass") return Meaning::Good;
+  if (status == "reference") return Meaning::Aside;  // lane otherlaw2: 参考 (neither green nor red)
+  if (status == "fail" || status == "missing" || status == "interference") return Meaning::Bad;
+  if (status == "gap" || status == "partial" || status == "ambiguous" || status == "confirm") return Meaning::Attention;
+  return Meaning::Unrated;
+}
+Quantity_Color tone(const std::string& status) { return meaningShape(meaningOf(status)); }
+// A row of the wall quantity as the panel says it: 要確認 apart from 未評価.
+std::string rowStatus(const json& row) {
+  const std::string status = row.value("status", std::string("not_evaluated"));
+  return status != "pass" && status != "fail" && status != "reference" && construction::wallRowToConfirm(row) ? "confirm" : status;
 }
 }  // namespace
 
@@ -70,7 +78,7 @@ StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
   status_->setObjectName(QStringLiteral("structureStatus"));
   status_->setWordWrap(true);
   layout->addWidget(status_);
-  overlay_ = new QCheckBox(tr("画面に重ねて表示（緑：足りている／赤：不足・支えなし／橙：未評価・要確認）"), content);
+  overlay_ = new QCheckBox(tr("画面に重ねて表示（✓ 緑：足りている／✕ 赤：不足・支えなし／! 橙：要確認／? 灰：未評価）"), content);
   overlay_->setObjectName(QStringLiteral("structureOverlay"));
   overlay_->setChecked(true);
   layout->addWidget(overlay_);
@@ -98,6 +106,7 @@ StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
   walls_->setHorizontalHeaderLabels({tr("階"), tr("方向"), tr("存在／必要"), tr("判定")});
   walls_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   walls_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+  walls_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);  // lane uifix3: 「✓ 足りている」 whole
   walls_->setMaximumHeight(170);
   layout->addWidget(walls_);
   layout->addWidget(new QLabel(tr("四分割法（側端部分の壁量充足率と壁率比）"), content));
@@ -209,9 +218,8 @@ void StructureDiagnosticsPanel::populate() {
         bar->setValue(0);
         bar->setFormat(tr("未評価（入力不足）"));
       }
-      const auto c = tone(status);
-      bar->setStyleSheet(QStringLiteral("QProgressBar::chunk{background:rgb(%1,%2,%3);}")
-                             .arg(int(c.Red() * 255)).arg(int(c.Green() * 255)).arg(int(c.Blue() * 255)));
+      // Lane uifix3: the pale ground, so that the theme's own words read on it (white on a light green on a dark theme did not).
+      bar->setStyleSheet(QStringLiteral("QProgressBar::chunk{background:%1;}").arg(meaningGround(meaningOf(rowStatus(row))).name()));
       walls_->setCellWidget(i, 2, bar);
       // lane wallpart1: 要確認, or enough with the walls left out told
       auto* judged = new QTableWidgetItem(construction::wallRowToConfirm(row) ? tr("要確認")
@@ -221,6 +229,7 @@ void StructureDiagnosticsPanel::populate() {
       for (const auto& reason : row.value("reasons", json::array())) reasons << text(reason.get<std::string>());
       if (row.contains("uncounted_walls")) reasons << text(row.at("uncounted_walls").value("text", std::string()));
       judged->setToolTip(reasons.join(QStringLiteral("\n")));
+      showMeaning(judged, meaningOf(rowStatus(row)));
       walls_->setItem(i, 3, judged);
     }
     for (const auto& row : wall.value("quarter", json::array())) {
@@ -244,6 +253,7 @@ void StructureDiagnosticsPanel::populate() {
       for (const auto& reason : row.value("reasons", json::array())) reasons << text(reason.get<std::string>());
       if (row.contains("uncounted_walls")) reasons << text(row.at("uncounted_walls").value("text", std::string()));
       judged->setToolTip(reasons.join(QStringLiteral("\n")));
+      showMeaning(judged, meaningOf(rowStatus(row)));
       quarter_->setItem(i, 4, judged);
     }
     QString note = text(wall.value("notice", std::string()));
@@ -260,6 +270,7 @@ void StructureDiagnosticsPanel::populate() {
     QStringList ids;
     for (const auto& id : m.value("targets", json::array())) ids << text(id.get<std::string>());
     first->setData(Qt::UserRole, ids);
+    showMeaning(first, meaningOf(status));
     markers_->setItem(i, 0, first);
     markers_->setItem(i, 1, new QTableWidgetItem(frameRow ? tr("架構チェック") : tr("基礎までの支持先")));
     markers_->setItem(i, 2, new QTableWidgetItem(text(m.value("rule", std::string()))));
@@ -295,7 +306,7 @@ void StructureDiagnosticsPanel::drawOverlay() {
           const double z = s.value("z", 0.0) + 2;
           if (x1 - x0 < 1 || y1 - y0 < 1) continue;
           const auto band = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, z), gp::DZ()), x0, x1, y0, y1).Face();
-          shapes.push_back({band, tone(row.value("status", std::string("not_evaluated")))});
+          shapes.push_back({band, tone(rowStatus(row))});
         }
     const auto& d = window_->modeler().document();
     for (const auto& m : r.at("markers")) {

@@ -1,5 +1,7 @@
 // Lane f6 (docs/lanes/f6.md): the paper's layout finished by hand, on the screen (SheetLayoutDialog.h).
 #include "SheetLayoutDialog.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
+#include "MeaningColors.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -340,10 +342,10 @@ class Canvas : public QWidget {
     p.drawPixmap(0, 0, picture_);
     p.setRenderHint(QPainter::Antialiasing);
     const double s = scaleOfSheet();
-    // What is by hand: a small orange corner on the word.
+    // What is by hand: a small blue corner on the word (nothing to put right: a pointer, not a warning).
     if (marks) {
       p.setPen(Qt::NoPen);
-      p.setBrush(QColor(0xf2, 0x8c, 0x1e));
+      p.setBrush(meaningFill(Meaning::Guide));
       for (const draw::Item& i : sheet->items) {
         if (i.kind != draw::Item::Kind::Text || !i.byHand || i.labelKey.empty() || i.labelLine != 0 || i.text.empty()) continue;
         const QRectF r = toWidget(boxOf(i, s));
@@ -363,8 +365,10 @@ class Canvas : public QWidget {
         const IssueMark& m = (*issues)[static_cast<std::size_t>(n)];
         const bool taken = n == currentIssue;
         if (!m.box.empty()) {
-          p.setPen(QPen(QColor(0xd0, 0x1f, 0x2e), taken ? 2.0 : 1.2, taken ? Qt::SolidLine : Qt::DashLine));
-          p.setBrush(QColor(0xd0, 0x1f, 0x2e, taken ? 36 : 18));
+          QColor red = meaningFill(Meaning::Bad);
+          p.setPen(QPen(red, taken ? 2.0 : 1.2, taken ? Qt::SolidLine : Qt::DashLine));
+          red.setAlpha(taken ? 36 : 18);
+          p.setBrush(red);
           p.drawRect(toWidget(m.box).adjusted(-2, -2, 2, 2));
         }
         const QPointF c = issueAt(n);
@@ -375,7 +379,7 @@ class Canvas : public QWidget {
           p.drawEllipse(c, r + 3, r + 3);
         }
         p.setPen(QPen(Qt::white, 1.5));
-        p.setBrush(QColor(0xd0, 0x1f, 0x2e));
+        p.setBrush(meaningFill(Meaning::Bad));
         p.drawEllipse(c, r, r);
         p.setPen(Qt::white);
         p.drawText(QRectF(c - QPointF(r, r), QSizeF(2 * r, 2 * r)), Qt::AlignCenter, QString::number(n + 1));
@@ -756,7 +760,8 @@ struct SheetLayoutDialog::Impl {
       for (const std::string& n : s->notes) lines << QString::fromStdString(n);
     }
     status->setText(lines.join(QStringLiteral("\n")));
-    status->setStyleSheet(failed ? QStringLiteral("color: #b00020;") : running && stale ? QStringLiteral("color: #c25e00;") : QString());
+    if (failed || (running && stale)) showMeaning(status, failed ? Meaning::Bad : Meaning::Attention);
+    else showNoMeaning(status);
     const QString title = QStringLiteral("図面一式（プレビュー・重なりの手直し・書き出し）");
     q->setWindowTitle(running && stale ? title + QStringLiteral("　― 古い図（描き直し中）") : title);
   }
@@ -980,8 +985,8 @@ struct SheetLayoutDialog::Impl {
       if (n) marks += QStringLiteral("　✎%1").arg(n);
       auto* item = new QListWidgetItem(QStringLiteral("%1　%2%3")
                                            .arg(QString::fromStdString(set->numbers[i]), QString::fromStdString(set->names[i]), marks));
-      if (k) item->setForeground(QColor(0xc0, 0x1a, 0x28));
-      else if (n) item->setForeground(QColor(0xc2, 0x5e, 0x00));
+      if (k) item->setForeground(meaningText(Meaning::Bad));
+      else if (n) item->setForeground(meaningText(Meaning::Guide));
       QStringList tip;
       if (k) tip << QStringLiteral("字の重なりなど %1 件（赤い丸の所）").arg(k);
       if (n) tip << QStringLiteral("手で仕上げた字が %1 つあります").arg(n);
@@ -1034,15 +1039,14 @@ struct SheetLayoutDialog::Impl {
     canvas->currentIssue = currentIssue;
     if (left == 0) {
       issuesLabel->setText(QStringLiteral("重なりは残っていません ✓"));
-      issuesLabel->setStyleSheet(QStringLiteral("color: #1b7f3b; font-weight: bold; font-size: 15px;"));
+      showMeaning(issuesLabel, Meaning::Good, QStringLiteral("font-weight: bold; font-size: 15px;"));
     } else {
-      issuesLabel->setText(QStringLiteral("残り %1 件").arg(left));
-      issuesLabel->setStyleSheet(QStringLiteral("color: #c01a28; font-weight: bold; font-size: 15px;"));
+      issuesLabel->setText(QStringLiteral("⚠ 残り %1 件").arg(left));
+      showMeaning(issuesLabel, Meaning::Bad, QStringLiteral("font-weight: bold; font-size: 15px;"));
     }
     if (barIssues) {
       barIssues->setText(left == 0 ? QStringLiteral("✓ 重なりなし") : QStringLiteral("⚠ 重なり %1 件").arg(left));
-      barIssues->setStyleSheet(left == 0 ? QStringLiteral("color: #1b7f3b; font-weight: bold;")
-                                         : QStringLiteral("color: #c01a28; font-weight: bold;"));
+      showMeaning(barIssues, left == 0 ? Meaning::Good : Meaning::Bad, QStringLiteral("font-weight: bold;"));
       barIssues->setToolTip(left == 0 ? QStringLiteral("点検で見つかった字の重なりは、全部直っています")
                                       : QStringLiteral("書き出す前に、紙の上の赤い丸の所を直せます（右の「次の重なり」）"));
     }
@@ -1521,12 +1525,12 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   bar->addWidget(pdf);
   bar->addWidget(files);
 
-  auto* hint = new QLabel(QStringLiteral(
-      "紙を確かめて直してから、右上のボタンで書き出します。赤い丸＝字の重なり（押すとその字をつかみます）。字をつかんで空いている所へ動かすと、丸が消えて残りの数が減ります。"
-      "どの字も、青く光る所をつかめば動かせます（矢印キーで 0.5 mm、Shift で 5 mm）。図の名前をつかむと図ごと、表の題名で表ごと。"
-      "ホイールで拡大、右ボタンのドラッグで紙を動かし、何も無い所のダブルクリックで全体に戻ります。"));
+  auto* hint = new DetailNote(
+      QStringLiteral("赤い丸＝字の重なり。字をつかんで空いている所へ動かすと消えます。直したら、右上のボタンで書き出します。"),
+      QStringLiteral("赤い丸を押すと、その字をつかみます。どの字も、青く光る所をつかめば動かせます（矢印キーで 0.5 mm、Shift で 5 mm）。\n"
+                     "図の名前をつかむと図ごと、表の題名で表ごと。\n"
+                     "ホイールで拡大、右ボタンのドラッグで紙を動かし、何も無い所のダブルクリックで全体に戻ります。"));
   hint->setObjectName(QStringLiteral("sheetLayoutHint"));
-  hint->setWordWrap(true);
   all->addWidget(hint);
   auto* row = new QHBoxLayout;
   all->addLayout(row, 1);

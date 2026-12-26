@@ -14501,7 +14501,7 @@ void GuiPhase1::toolsMenuIsGroupedAndProposalBarIsReadable() {
   QVERIFY(rectangle);QTest::keyClick(f.vp,Qt::Key_R);QVERIFY(rectangle->isChecked());
   QTest::keyClick(f.vp,Qt::Key_Space);
   auto* label=f.window.findChild<QLabel*>(QStringLiteral("proposalSummary"));QVERIFY(label);
-  auto* bar=label->parentWidget();QVERIFY(bar->styleSheet().contains(QStringLiteral("#1d4ed8")));
+  auto* bar=label->parentWidget();QVERIFY(bar->styleSheet().contains(QStringLiteral("#1a5fb4")));
   QVERIFY(bar->styleSheet().contains(QStringLiteral("QLabel#proposalSummary { color: #ffffff")));
   QVERIFY(bar->testAttribute(Qt::WA_StyledBackground));
 }
