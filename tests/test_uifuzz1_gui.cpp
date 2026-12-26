@@ -1,6 +1,7 @@
 // Lane uifuzz1 (docs/lanes/uifuzz1.md): what the screen used at random came upon, each as its shortest steps.
 #include <QtTest/QtTest>
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -8,12 +9,16 @@
 #include <QStandardPaths>
 #include <QTreeWidget>
 #include "InputLinks.h"
+#include "LeftJobs.h"
+#include "ListNames.h"
 #include "MainWindow.h"
 #include "Messages.h"
 #include "PermitWorkflowPanel.h"
+#include "SheetLayoutDialog.h"
 #include "Tools.h"
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 using namespace sbr;
 using ToolId = app::MainWindow::ToolId;
 
@@ -109,6 +114,21 @@ class UiFuzz1Gui : public QObject {
     w.viewport().unlockView();
   }
 
+  // A circle pulled towards the horizon: hundreds of km. Shown (it took all the memory, and the program was ended).
+  void aCircleToTheHorizonIsShown() {
+    app::MainWindow w;
+    shown(w);
+    for (const double radius : {5.0e8, 5.0e9}) {
+      QElapsedTimer clock;
+      clock.start();
+      QVERIFY(w.modeler().createCircle(geom::SketchPlane::ground(), radius));
+      w.viewport().syncNow();
+      w.setSelection({w.modeler().document().objects().back().id});
+      QCoreApplication::processEvents();
+      QVERIFY2(clock.elapsed() < 15000, qPrintable(QString::number(clock.elapsed())));
+    }
+  }
+
   // A stage of 申請図の工程 that takes long to read: the screen goes on, and its rows come when they are read.
   void aStageThatTakesLongDoesNotStopTheScreen() {
     app::MainWindow w;
@@ -161,6 +181,54 @@ class UiFuzz1Gui : public QObject {
         QVERIFY2(!said.contains(QRegularExpression(QStringLiteral("[a-z]+_[a-z]+|[a-z]+/"))), qPrintable(said));
       }
     QVERIFY(parts > 0);
+  }
+
+  // 図面一式 closed while its sheets are being made: gone at once (it waited for them all, 17-74 s on a whole house).
+  void theDrawingSetIsLeftWhileItIsMade() {
+    doc::Modeler m;
+    QVERIFY(m.generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":2,"stock_length":3000}})"));
+    QElapsedTimer whole;
+    whole.start();
+    {
+      app::SheetLayoutDialog made(m, doc::DrawingSetSpec{});
+      made.refreshNow();
+      QVERIFY(made.sheet());
+    }
+    const auto all = whole.elapsed();
+    QVERIFY(m.createWalls({{0, -3000, 0}, {5460, -3000, 0}}, 120, 2700));  // made again from here
+    QElapsedTimer closing;
+    {
+      app::SheetLayoutDialog left(m, doc::DrawingSetSpec{});
+      left.show();
+      QTest::qWait(100);
+      QVERIFY(left.computing());
+      closing.start();
+    }
+    QVERIFY2(closing.elapsed() < std::max<qint64>(500, all / 4), qPrintable(QStringLiteral("%1 of %2 ms").arg(closing.elapsed()).arg(all)));
+    QTRY_VERIFY_WITH_TIMEOUT(app::jobsLeft() == 0, 120000);
+    app::SheetLayoutDialog again(m, doc::DrawingSetSpec{});  // and made whole when opened again
+    again.refreshNow();
+    QVERIFY(again.sheet() && !again.computing());
+  }
+
+  // The tables of the wall quantity with inputs it cannot be worked out of: said, not an internal error.
+  void theTablesOfWrongWallInputsAreSaid() {
+    doc::Modeler m;
+    const auto all = [&] {
+      for (const int which : {7, 8, 9, 12, 13}) QVERIFY(!doc::scheduleTable(m.document(), which).notes.empty());
+    };
+    all();
+    QVERIFY(m.createWalls({{0, 0, 0}, {5460, 0, 0}, {5460, 5460, 0}, {0, 5460, 0}, {0, 0, 0}}, 120, 2700));
+    // No table of ratios chosen yet (null): the usual start; 「表」 and 図面一式 stopped with an internal error.
+    const Status set = m.setWallCalculation(R"({"height_m":6,"floors":[{"id":"1","name":"1階"}],"walls":[]})");
+    QVERIFY2(set.ok(), set.message().c_str());
+    all();
+  }
+
+  void thePartsAreNamedInSentences() {
+    QCOMPARE(app::withPartNames(QStringLiteral("'sill sill/inner/x3/6-10/0'：分けません。through_column column/0/0/1")),
+             QStringLiteral("'土台 x3/6-10/0'：分けません。通し柱 0/0/1"));
+    QCOMPARE(app::withPartNames(QStringLiteral("/home/a/my file/b.sbr に and/or")), QStringLiteral("/home/a/my file/b.sbr に and/or"));
   }
 
   // The core's English does not reach the person; the names and paths a person gave stay.

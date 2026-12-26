@@ -118,6 +118,32 @@ TopoDS_Edge straightEdge(const gp_Pnt& a, const gp_Pnt& b) {
   return BRepBuilderAPI_MakeEdge(gp_Lin(a, some ? gp_Dir(gp_Vec(a, b)) : gp::DX()), 0.0, some ? length : 1e-6).Edge();
 }
 
+// Lane uifuzz1: how finely a shape is drawn. A circle pulled towards the horizon is hundreds of km across; its face drawn to
+// 1 mm took 10 GB and the program was ended. Up to 1 km as set; wider, a millionth of the size (nothing of it is seen).
+double deflectionFor(const TopoDS_Shape& shape, double set) {
+  double widest = 0.0;
+  for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    if (BRep_Tool::Degenerated(edge)) continue;
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() == GeomAbs_Line) continue;
+    if (curve.GetType() == GeomAbs_Circle) {
+      widest = std::max(widest, 2.0 * curve.Circle().Radius() * std::min(1.0, std::abs(curve.LastParameter() - curve.FirstParameter())));
+    } else {
+      Bnd_Box box;
+      BRepBndLib::Add(edge, box);
+      if (!box.IsVoid() && !box.IsOpen()) widest = std::max(widest, box.CornerMin().Distance(box.CornerMax()));
+    }
+  }
+  return widest > 1e6 ? std::max(set, widest * 1e-6) : set;
+}
+void drawFinely(const Handle(AIS_Shape)& ais, double set) {
+  if (const double d = deflectionFor(ais->Shape(), set); d > set) {
+    ais->Attributes()->SetTypeOfDeflection(Aspect_TOD_ABSOLUTE);
+    ais->Attributes()->SetMaximalChordialDeviation(d);
+  }
+}
+
 // Sky above the horizon, ground below (SketchUp's default style), drawn in
 // screen pixels behind everything. `horizon` counts rows from the top.
 class Backdrop : public AIS_InteractiveObject {
@@ -185,6 +211,7 @@ Handle(Graphic3d_ShaderProgram) selectionDotsProgram() {
 
 Handle(AIS_Shape) makeSelectionDots(const TopoDS_Shape& faces) {
   Handle(AIS_Shape) dots = new AIS_Shape(faces);
+  drawFinely(dots, 1.0);
   const Handle(Prs3d_Drawer)& drawer = dots->Attributes();
   drawer->SetFaceBoundaryDraw(Standard_False);
   drawer->SetupOwnShadingAspect();
@@ -981,7 +1008,11 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
         world.Form() == gp_Identity ? proto.display : proto.display.Moved(TopLoc_Location(world));
   } else {
     entry.displayShape = display::makeDisplayCopy(entry.canonicalWorld);
-    if (!soft.empty()) display::smoothAcrossSoftEdges(entry.displayShape, soft, quality_);  // lane intersect
+    if (!soft.empty()) {  // lane intersect
+      display::DisplayQuality quality = quality_;
+      quality.linearDeflection = deflectionFor(entry.displayShape, quality.linearDeflection);
+      display::smoothAcrossSoftEdges(entry.displayShape, soft, quality);
+    }
   }
   entry.displayFaces.Clear();
   entry.canonicalFaces.Clear();
@@ -998,6 +1029,7 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
   // the cheaper AIS_Shape).
   Handle(AIS_Shape) ais = !faceColorsOf(object).empty() ? Handle(AIS_Shape)(new AIS_ColoredShape(entry.displayShape))
                                                         : new AIS_Shape(entry.displayShape);
+  drawFinely(ais, quality_.linearDeflection);
   if (object.kind() == doc::ObjectKind::Curve) {
     ais->SetColor(Quantity_NOC_BLACK);
     ais->SetWidth(2.0);
@@ -1031,6 +1063,7 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
       }
     }
     entry.edgeOverlay = new AIS_Shape(shown);
+    drawFinely(entry.edgeOverlay, quality_.linearDeflection);
     entry.edgeOverlay->SetColor(Quantity_NOC_BLACK);
     entry.edgeOverlay->SetWidth(1.5);
   }
@@ -2748,6 +2781,7 @@ void Viewport::setHighlightedElements(const std::vector<ElementRef>& elements) {
   }
   if (anyEdge) {
     highlightEdges_ = new AIS_Shape(edges);
+    drawFinely(highlightEdges_, quality_.linearDeflection);
     highlightEdges_->SetColor(rgb(0.1, 0.35, 0.95));
     highlightEdges_->SetWidth(3.0);
     highlightEdges_->SetZLayer(Graphic3d_ZLayerId_Top);
@@ -2824,6 +2858,7 @@ void Viewport::setPreview(const TopoDS_Shape& shape, bool solid, bool unclipped)
   preview_.Nullify();
   if (!shape.IsNull()) {
     preview_ = new AIS_Shape(shape);
+    drawFinely(preview_, quality_.linearDeflection);
     if (unclipped) {
       Handle(Graphic3d_SequenceOfHClipPlane) planes = new Graphic3d_SequenceOfHClipPlane;
       planes->SetOverrideGlobal(true);

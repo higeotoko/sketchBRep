@@ -1,4 +1,5 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "LeftJobs.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionQuantity.h"
 #include <nlohmann/json.hpp>
@@ -710,8 +711,8 @@ void DrawingDialog::layoutChanged() { timer_->start(); }
 
 DrawingDialog::~DrawingDialog() {
   // A view still being made works on the dialog's own copy of the model:
-  // wait for it (hidden line removal cannot be stopped half way).
-  if (job_.valid()) job_.wait();
+  // it ends by itself (hidden line removal cannot be stopped half way; lane uifuzz1: the screen waited for it).
+  leaveJob(std::move(job_));
 }
 
 bool DrawingDialog::computing() const { return job_.valid(); }

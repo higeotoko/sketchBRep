@@ -1,5 +1,6 @@
 #include "Messages.h"
 #include "CrashLog.h"
+#include "ListNames.h"
 
 #include <QObject>
 #include <QRegularExpression>
@@ -374,7 +375,7 @@ QString withoutEnglish(const QString& text) {
 }  // namespace
 
 QString userMessage(const QString& text) {
-  QString out = text;
+  QString out = withPartNames(text);
   bool known = false;
   // docs/262: which opening it runs into, in Japanese as a whole ("The opening would overlap opening 2").
   static const QRegularExpression overlap(QStringLiteral("The opening would overlap opening (\\d+)"));

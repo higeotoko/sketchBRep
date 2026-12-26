@@ -154,7 +154,7 @@ extern "C" void onCrash(int sig) {
 }
 
 // How deep the event loop is: 1 while only the main loop runs. (As main.cpp's SafeApplication; what it would report is a find.)
-int gDepth = 0;
+thread_local int gDepth = 0;  // other threads have events of their own
 class FuzzApplication : public QApplication {
  public:
   using QApplication::QApplication;
@@ -382,7 +382,13 @@ Seen Hands::settle() {
     if (!told && waited > kSlow && !s.progress) {
       told = true;
       stackOfThisProcess();
-      found("SLOW", "busy without a way to stop: " + line(now_));
+      std::string why;
+      ask([&] {
+        if (app::GuiProgress::busy()) why += " working";
+        if (w_->modeler().history().inGroup()) why += " in one undo step";
+        if (gDepth > 1) why += " loop " + std::to_string(gDepth);
+      });
+      found("SLOW", "busy without a way to stop (" + why + " ): " + line(now_));
     }
     if (!cancelled && s.progress && waited > 25) {  // the person gives up: 中止
       cancelled = true;
@@ -588,8 +594,23 @@ void Hands::leaveWindows() {
       if (QWidget* m = QApplication::activeModalWidget()) QWindowSystemInterface::handleCloseEvent(m->windowHandle());
     });
     after = settle();
+    // What was pressed may still wait for the end of something long (a drawing being made before it is written).
+    for (int i = 0; i < 50 && after.modals == before.modals && after.modalTitle == before.modalTitle; ++i) {
+      pause(200);
+      after = settle();
+    }
+    if (!after.modal && !after.popup) return;
     const bool gone = after.modals != before.modals || after.modalTitle != before.modalTitle;
-    found(gone ? "ESC_WINDOW" : "STUCK", before.modalClass + " 「" + before.modalTitle + "」" + (gone ? " does not go with Esc (its ✕ works)" : " does not go with Esc nor its ✕") + ", focus " + before.focus);
+    std::string over;
+    ask([&] {
+      if (QWidget* t = QApplication::activeModalWidget())
+        over = std::string(t->isEnabled() ? "" : ", disabled") + (t->isActiveWindow() ? "" : ", not active") + ", loop " + std::to_string(gDepth);
+      QWindow* m = QGuiApplication::modalWindow();
+      QWidget* seen = QApplication::activeModalWidget();
+      if (seen && m != seen->windowHandle()) over += std::string(", Qt holds ") + (m ? str(m->objectName() + QLatin1Char(' ') + m->title()) + (m->isVisible() ? " (seen)" : " (not seen)") : "none") + " over it";
+    });
+    found(gone ? "ESC_WINDOW" : "STUCK", before.modalClass + " 「" + before.modalTitle + "」" + (gone ? " does not go with Esc (its ✕ works)" : " does not go with Esc nor its ✕") + ", focus " + before.focus + over);
+    if (!gone) stackOfThisProcess();
     if (!gone)
       ask([] {
         if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) d->done(0);
@@ -604,7 +625,7 @@ std::string insideWords(const QString& said) {
   static const QRegularExpression address(QStringLiteral("https?://[A-Za-z0-9._~/?#=&%+:-]+"));
   const QString text = QString(said).remove(address);  // where a rule is published: not the program's words
   if (text.size() < 4) return {};
-  if (text.startsWith(QStringLiteral("保存しました")) || text.contains(QStringLiteral("already exists")) || text.contains(QStringLiteral("File not found"))) return {};  // a path; Qt's own file window (Windows has its own)
+  if (text.startsWith(QStringLiteral("保存しました")) || text.contains(QStringLiteral("を書き出しました: ")) || text.contains(QStringLiteral("Directory not found")) || text.contains(QStringLiteral("already exists")) || text.contains(QStringLiteral("File not found"))) return {};  // a path; Qt's own file window (Windows has its own)
   static const QRegularExpression inside(QStringLiteral(
       "json\\.exception|basic_string|map::at|vector::|\\bstd::|\\bsto[id]\\b|bad_alloc|bad optional|Standard_|gp_[A-Z]|TopoDS|BRep_|NCollection|unknown error|internal error|"
       "\\b[a-z]+[a-z0-9]*(_[a-z0-9]+)+\\b|[0-9a-f]{8}-[0-9a-f]{4}-|\\bnan\\b|\\binf\\b"));

@@ -1,4 +1,5 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "LeftJobs.h"
 #include "WindowFit.h"  // lane persona1b
 #include "SiteInputDialogs.h"  // lane persona1b
 #include "SourceMemory.h"  // lane trialwalk2
@@ -354,6 +355,7 @@ MainWindow::~MainWindow() {
   }
   stopRecipeVerification();
   if (autosaveThread_.joinable()) autosaveThread_.join();
+  waitForLeftJobs();
   QFile::remove(recoveryFile_ + QStringLiteral(".part"));
   geom::setProgressIndicator(nullptr);
   // A normal end leaves no recovery file behind (a crash does).

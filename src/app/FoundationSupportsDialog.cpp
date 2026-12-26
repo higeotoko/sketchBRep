@@ -1,4 +1,5 @@
 #include "FoundationSupportsDialog.h"
+#include "ListNames.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionFoundation.h"
 #include <BRep_Builder.hxx>
@@ -89,9 +90,9 @@ void FoundationSupportsDialog::refresh() {
     const int row=table_->rowCount();table_->insertRow(row);QStringList names,gaps,coverage,notes;
     if(!own["reason"].get<std::string>().empty()) notes<<QString::fromStdString(own["reason"]);
     // Lane supports2: an upper storey's column: its way down (the beam, the columns under it), as it was traced.
-    else if(own.value("upper",false) && own.contains("path")) notes<<tr("上の階の柱：%1").arg(QString::fromStdString(own["path"].get<std::string>()));
+    else if(own.value("upper",false) && own.contains("path")) notes<<tr("上の階の柱：%1").arg(withPartNames(QString::fromStdString(own["path"].get<std::string>())));
     const auto append=[&](const json& candidate,bool via) {
-      names<<(via?tr("経由：%1"):QStringLiteral("%1")).arg(QString::fromStdString(candidate["name"]));
+      names<<(via?tr("経由：%1"):QStringLiteral("%1")).arg(withPartNames(QString::fromStdString(candidate["name"])));
       gaps<<QString::number(candidate["gap_mm"].get<double>(),'f',2);
       coverage<<QString::number(candidate["coverage_ratio"].get<double>()*100,'f',1);
       if(!candidate["plan_status"].is_null() && candidate["plan_status"]!="current") notes<<tr("参照した基礎計画に変更あり・再確認が必要");
@@ -103,7 +104,7 @@ void FoundationSupportsDialog::refresh() {
     }
     const bool found=own["path_status"]=="geometry_detected";if(found) ++complete;
     const QString path=found?tr("形状の経路あり（耐力未照査）"):own["path_status"]=="not_evaluated"?tr("未評価"):tr("要確認");
-    const QStringList values{QString::fromStdString(own["name"]),role(own["role"]),state(own["status"]),
+    const QStringList values{withPartNames(QString::fromStdString(own["name"])),role(own["role"]),state(own["status"]),
       names.join("\n"),gaps.join("\n"),coverage.join("\n"),path,notes.join("\n")};
     for(int column=0;column<values.size();++column) {auto* item=new QTableWidgetItem(values[column]);item->setToolTip(values[column]);table_->setItem(row,column,item);}
   }
@@ -112,7 +113,7 @@ void FoundationSupportsDialog::refresh() {
     .arg(data["incomplete"]==true?tr("計算上限に達したため未確認が残ります。"):tr("構造の合否ではありません。"))
     .arg(data["unassessed_supports"].size()));
   QStringList unassessed;
-  for(const auto& item:data["unassessed_supports"]) unassessed<<QString::fromStdString(item["name"])+QStringLiteral("：")+QString::fromStdString(item["reason"]);
+  for(const auto& item:data["unassessed_supports"]) unassessed<<withPartNames(QString::fromStdString(item["name"]))+QStringLiteral("：")+QString::fromStdString(item["reason"]);
   status_->setToolTip(unassessed.join(QStringLiteral("\n")));
 }
 void FoundationSupportsDialog::highlight(bool support) {
