@@ -635,7 +635,7 @@ void namedParts(Maker& m) {
 }
 std::string orNot(const std::string& s) { return s.empty() ? std::string("未入力") : s; }
 const std::set<std::string> kMembers{"sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin",
-                                     "lintel", "window_sill", "floor_sheathing"};
+                                     "lintel", "window_sill", "floor_sheathing", "fascia"};
 
 // ---- 軒先 ----
 std::optional<PartialDetail> eave(const Details& d) {

@@ -7121,7 +7121,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           }
         }
       view.members.push_back({pointed, mark + " " + part.at("section").get<std::string>(), std::move(body), role,
-                              part.value("role_name", role), materialOf(role)});
+                              part.value("role_name", role),
+                              part.contains("part_material") ? part.at("part_material").get<std::string>() : materialOf(role)});  // lane roofparts1
       {  // lane structdraw (C-2)
         const auto& r = markRows[mark];
         std::string lengths;

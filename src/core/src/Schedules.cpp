@@ -2988,7 +2988,7 @@ draw::Table materialTableOf(const Document& document) {
     const auto& [name, count] = grouped.at(key);
     const auto* m = lookup(key.first);
     if (const auto own = ownMaterial.find(key); own != ownMaterial.end() && (!m || m->role == "default")) {  // lane roofparts1
-      t.rows.push_back({name, key.second, std::to_string(count), own->second, "未入力", "", "", "架構の入力（roof_parts）"});
+      t.rows.push_back({name, key.second, std::to_string(count), own->second, "未入力", "", "", "架構の入力"});
       continue;
     }
     if (!m) ++missing;

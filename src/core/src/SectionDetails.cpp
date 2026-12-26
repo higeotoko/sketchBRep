@@ -1013,6 +1013,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         if ((!seenBehind.count(o->id) && (alongLo > 1.0 || alongHi < -1.0)) || outHi < wall.inner - kInside || outLo > wall.outer + 1200.0)
           continue;  // lane structdraw (B-1): or the 登り梁 seen behind the cut
         double mid = (std::max(outLo, wall.inner - kInside) + std::min(outHi, wall.outer)) / 2;
+        if (role == "fascia") mid = (outLo + outHi) / 2;  // lane roofparts1: out at the eave
         const double distance = std::abs(mid - (wall.outer + wall.inner) / 2);
         // A member running out past the wall (a 垂木 under the eaves) named there, just outside the wall, at its height
         // there (a sloping one lower to the outside): inside, the roof's pitch is written along it.

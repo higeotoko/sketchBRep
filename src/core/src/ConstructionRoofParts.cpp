@@ -406,7 +406,7 @@ void boards(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber>& 
           const double d = std::hypot(b.x - a.x, b.y - a.y);
           // The board's top lies downhill of its underside: kept inside the line there (a 谷, the eave).
           double by = std::max(0.0, -(normal.X() * -(b.y - a.y) + normal.Y() * (b.x - a.x)) / d * lay.thickness);
-          if (in.onUpperWall && in.onUpperWall(gp_Pnt(a.x, a.y, 0), gp_Pnt(b.x, b.y, 0))) by += in.wallHalf;
+          if (in.onUpperWall && in.onUpperWall(gp_Pnt(a.x, a.y, 0), gp_Pnt(b.x, b.y, 0))) by += in.wallHalf + .01;  // (.01: the outline is rounded)
           inset.push_back(by);
         }
         whole.insert(i == outer ? whole.begin() : whole.end(), insetLoop(l, inset));
@@ -523,15 +523,23 @@ void fascias(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber>&
         if (std::abs(std::abs(turn) - 1) < 1e-3) more = turn > 0 ? choice.thickness : -choice.thickness;
         else ++odd;
       }
+    // Running up to the upper storey's wall (a 下屋's hipped or gable end): stopped at that wall's face.
+    double begin = 0;
+    const auto intoWall = [&](const gp_Pnt& p) {
+      return in.onUpperWall && in.onUpperWall(p.Translated(gp_Vec(-f.gx, -f.gy, 0) * choice.thickness), p);
+    };
+    if (intoWall(eave.start)) begin = in.wallHalf;
+    if (intoWall(eave.end)) more = -in.wallHalf;
+    if (begin > 0 || more == -in.wallHalf) row["stopped_at_wall"] = true;
     // Stations from the eave's start: its direction is that of falling u.
     std::vector<double> stations;
     for (const auto& a : held[e]) stations.push_back(eave.u1 - a.u);
     std::sort(stations.begin(), stations.end());
     const double end = length + more;
-    double gap = std::max(stations.front(), length - stations.back());
+    double gap = std::max(stations.front() - begin, std::min(end, length) - stations.back());
     for (std::size_t i = 0; i + 1 < stations.size(); ++i) gap = std::max(gap, stations[i + 1] - stations[i]);
     // The joints on the 垂木's middles (標準仕様書 10.4.1(1)(ｲ) 継手位置は、垂木心), no piece longer than the stock.
-    std::vector<double> cuts{0};
+    std::vector<double> cuts{begin};
     while (end - cuts.back() > in.stock + .5) {
       double at = -1, spare = -1;
       for (const double s : stations) {
@@ -566,7 +574,7 @@ void fascias(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber>&
       out.parts.push_back(std::move(b));
       ++pieces;
     }
-    total += end;
+    total += end - begin;
     widest = std::max(widest, gap);
     // The 垂木 behind it are cut plumb at the eave's line (they end square to their fall otherwise and only touch the
     // board at their top): run on by what the cut takes away.

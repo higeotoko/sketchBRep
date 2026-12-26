@@ -17,6 +17,9 @@
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PartialDetails.h"
+#include "sbr/doc/SectionDetails.h"
+#include "sbr/doc/SiteFit.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -317,6 +320,62 @@ TEST_F(RoofParts2, TheDrawingsAndTheTables) {
   EXPECT_EQ(rowsOf["fascia"].at("section"), "24×180");
   EXPECT_EQ(rowsOf["fascia"].at("role_name"), "鼻隠し");
   EXPECT_EQ(rowsOf["verge_arm"].at("section"), "45×105");
+}
+
+// 下屋: its hipped roof ends at the upper storey's wall: the boards and the 鼻隠し stop at that wall's face, and stand in nothing.
+TEST_F(RoofParts2, ALeanToAgainstTheUpperWall) {
+  const json first = frame({{"x_bays", 8}, {"y_bays", 8}, {"storeys", 2}, {"roof", "gable"}, {"ridge_axis", "x"}, {"eave_projection", 0},  // (0: the 下屋's
+                            // 妻の間柱 take the upper roof's overhanging 垂木 for their own: docs/lanes/roofparts1.md, 残り)
+                            {"first_floor", {{"outline", json::array({{0, 0}, {8, 0}, {8, 4}, {6, 4}, {6, 8}, {2, 8}, {2, 4}, {0, 4}})}}},
+                            {"second_floor", {{"x", {0, 8}}, {"y", {0, 4}}}}});
+  double second = 0;
+  for (const auto& l : m.levels())
+    if (l.id == first.at("levels").at("second_fl").get<std::string>()) second = l.elevation;
+  ASSERT_GT(second, 2000);
+  call("create_roof", {{"outline", json::array({{2 * M, 4 * M}, {6 * M, 4 * M}, {6 * M, 8 * M}, {2 * M, 8 * M}})},
+                       {"kind", "hip"}, {"wall_sides", {0}}, {"height", second}, {"pitch", 4}, {"eave", 750}});
+  frame();
+  const int fails = count(rows("COM-01"), "fail");
+  const json r = frame({{"roof_parts", {{"sheathing", kBoards}, {"fascia", kFascia}}}});
+  int stopped = 0;
+  for (const auto& note : r.at("roof_parts"))
+    for (const auto& e : note.at("fascia").at("eaves")) stopped += e.value("stopped_at_wall", false);
+  EXPECT_EQ(stopped, 2) << r.at("roof_parts").dump().substr(0, 1500);
+  for (const char* role : {"fascia", "roof_sheathing"})
+    for (const Object* p : parts(role)) {
+      double x0, y0, z0, x1, y1, z1;
+      m.document().worldBounds(*p).Get(x0, y0, z0, x1, y1, z1);
+      EXPECT_GT(y0, 4 * M + 50) << p->name;
+    }
+  EXPECT_EQ(fails, 0);
+  EXPECT_EQ(count(rows("COM-01"), "fail"), 0) << rows("COM-01").dump().substr(0, 900);
+}
+
+// 矩計図 and 部分詳細図（軒先）: the same parts named with their sizes; the note of what is not drawn leaves the 鼻隠し out.
+TEST_F(RoofParts2, TheDetailDrawings) {
+  house("gable", false);
+  call("create_wall", {{"points", json::array({{0, 0}, {8 * M, 0}, {8 * M, 6 * M}, {0, 6 * M}, {0, 0}})}, {"height", 3300}, {"thickness", 150}});
+  const auto said = [&] {
+    std::string all = absentEavesNote(m.document());
+    for (const auto& d : kanabakariDrawings(m.document())) {
+      for (const auto& n : d.view.notes) all += n + "\n";
+      for (const auto& n : d.view.calculationNotes) all += n + "\n";
+    }
+    return all;
+  };
+  const std::string before = said();
+  EXPECT_NE(before.find("鼻隠しと破風"), std::string::npos) << before;
+  EXPECT_EQ(before.find("野地板（架構の部材）"), std::string::npos);
+  frame({{"roof_parts", {{"sheathing", kBoards}, {"fascia", kFascia}}}});
+  const std::string after = said();
+  EXPECT_NE(after.find("野地板（架構の部材）"), std::string::npos) << after;
+  EXPECT_NE(after.find("鼻隠し（架構の部材）"), std::string::npos) << after;
+  EXPECT_EQ(after.find("鼻隠しと破風"), std::string::npos) << after;
+  bool eave = false;
+  for (const auto& d : partialDetails(m.document()))
+    for (const auto& row : d.table.rows)
+      for (const auto& cell : row) eave |= cell.find("24×180") != std::string::npos;
+  EXPECT_TRUE(eave);
 }
 
 // What is not given is asked for, not made up.
