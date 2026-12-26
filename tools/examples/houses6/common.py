@@ -46,12 +46,12 @@ def mat(src, **more):
                       "concrete_fc": 24, "slump": 18, "cover_stem": 40, "cover_base": 60, "source": src}}
 
 
-def papers(src, fans, coolers):
+def papers(src, fans, coolers, fan_rooms):
     """設備・材料・地盤・仕様の入力（形に関わらない物）。"""
     return [
         call("set_equipment", {"items": [
             {"kind": "ventilation", "name": "壁付け換気扇（架空）", "model": "架空の品番", "value": "比消費電力 0.3 W/(m3/h)", "count": fans,
-             "location": "浴室・便所・洗面 壁付け", "control": "24時間連続運転（一部壁スイッチ）", "source": src},
+             "location": fan_rooms + " 壁付け", "control": "24時間連続運転（一部壁スイッチ）", "source": src},
             {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "count": 1, "location": "屋外", "control": "リモコン", "source": src},
             {"kind": "heating_cooling", "name": "ルームエアコン", "value": "エネルギー消費効率の区分（い）", "count": coolers, "location": "各居室 壁掛け",
              "control": "リモコン", "source": src},

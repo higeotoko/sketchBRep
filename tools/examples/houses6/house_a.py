@@ -42,12 +42,12 @@ ROOMS1 = [
         op("洗面 北", "north", at=3, sill=1200, fit=mado("mado-07407")), op("洗面 入口", to="LDK", at=3.5, size=(720, 2000), fit=SLIDE1)]),
 ]
 ROOMS2 = [
-    room("主寝室", (0, 0, 4, 5), "寝室", ch=3000, ventilation=FAN2, **HAB, openings=[
-        op("主寝室 南", "south", at=1, sill=900, fit=mado("mado-11911")), op("主寝室 南2", "south", at=3, sill=900, fit=mado("mado-11911")),
+    room("主寝室", (0, 0, 4, 4), "寝室", ch=3000, ventilation=FAN2, **HAB, openings=[
+        op("主寝室 南", "south", at=2, sill=900, fit=mado("mado-16511")),
         op("主寝室 東", "east", at=2, sill=900, fit=mado("mado-16511")), op("主寝室 西", "west", at=3, sill=900, fit=mado("mado-16511")),
         op("主寝室 入口", to="2階ホール", at=3.5, size=(720, 2000), fit=SLIDE1), op("WIC 入口", to="WIC", at=1.5, fit=DOOR)]),
-    room("WIC", (0, 5, 3, 7), "収納", "closet", openings=[op("WIC 西", "west", at=6, sill=1300, fit=mado("mado-07407"))]),
-    room("2階ホール", [(3, 5), (4, 5), (4, 6), (7, 6), (7, 7), (3, 7)], "廊下", at=(3.5, 6), openings=[]),
+    room("WIC", (0, 4, 3, 7), "収納", "closet", openings=[op("WIC 西", "west", at=6, sill=1300, fit=mado("mado-07407"))]),
+    room("2階ホール", [(3, 4), (4, 4), (4, 6), (7, 6), (7, 7), (3, 7)], "廊下", at=(3.5, 6), openings=[]),
     room("納戸", (4, 5, 7, 6), "収納", "closet", openings=[
         op("納戸 南", "south", at=6, sill=1300, fit=mado("mado-07407")), op("納戸 入口", "north", to="2階ホール", at=6, fit=CLOSET)]),
     room("子供室1", (0, 7, 4, 9), "寝室", ventilation=FAN2, **HAB, openings=[
@@ -66,24 +66,25 @@ R2 = {r["name"]: f"$s2.rooms.{i}.id" for i, r in enumerate(ROOMS2)}
 FRAME = {
     "roof": "gable", "roof_pitch": 4, "foundation_top": 400, "first_floor_board": 24, "finish_thickness": 12,
     "first_floor_system": "joistless", "second_floor_system": "joistless", "omit_columns_in_openings": True,
+    "columns": [{"at": [2, 4], "storey": 2}],  # 棟木を受ける（主寝室と WIC の境。無いと棟木の支点の間が 4,550 mm で、令84条の表 4 m を越える）
     "roof_framing": "noboribari", "noboribari": {"eave_joint": "arms", "eave_arm_hardware": "未選定（設計で決める）"},
     "sections": {"sill": "TIMBER-120x120", "floor_sheathing": "PLYWOOD-24", "column": "TIMBER-120x120", "through_column": "TIMBER-120x120",
                  "floor_beam": "TIMBER-120x300", "rim_beam": "TIMBER-120x300", "eave_beam": "TIMBER-120x240", "roof_beam": "TIMBER-120x240",
                  "sloped_beam": "TIMBER-120x180", "eave_arm": "TIMBER-90x90"},
 }
 
-P, S, X = "plywood_n50_150", "brace_45x90", "brace_cross_45x90"
+P, H, S, X = "plywood_n50_150", "plywood_cn50_75_9", "brace_45x90", "brace_cross_45x90"
 BEARING = [
     # 入隅の両側（数えない壁になる）
     *[(n, P, a, b) for n in (1, 2) for a, b in (((4, 4), (4, 5)), ((4, 5), (5, 5)))],
     # 1 階
-    (1, P, (0, 0), (1, 0)), (1, P, (3, 0), (4, 0)), (1, P, (0, 9), (1, 9)), (1, P, (1, 9), (2, 9)), (1, P, (5, 9), (6, 9)), (1, P, (6, 9), (7, 9)),
+    (1, H, (0, 0), (1, 0)), (1, H, (3, 0), (4, 0)), (1, P, (0, 9), (1, 9)), (1, P, (1, 9), (2, 9)), (1, P, (5, 9), (6, 9)), (1, P, (6, 9), (7, 9)),
     (1, P, (7, 9), (8, 9)), (1, P, (8, 9), (9, 9)),
     (1, X, (0, 7), (1, 7)), (1, X, (7, 7), (6, 7)),
     (1, P, (0, 0), (0, 1)), (1, P, (0, 1), (0, 2)), (1, P, (0, 4), (0, 5)), (1, P, (0, 8), (0, 9)), (1, P, (4, 0), (4, 1)), (1, P, (9, 5), (9, 6)), (1, P, (9, 8), (9, 9)),
     (1, S, (5, 7), (5, 8)), (1, S, (5, 9), (5, 8)), (1, S, (7, 9), (7, 8)),
     # 2 階
-    (2, P, (0, 9), (1, 9)), (2, P, (3, 9), (4, 9)), (2, P, (5, 9), (6, 9)), (2, P, (8, 9), (9, 9)), (2, S, (0, 5), (1, 5)), (2, S, (6, 7), (5, 7)),
+    (2, P, (0, 9), (1, 9)), (2, P, (3, 9), (4, 9)), (2, P, (5, 9), (6, 9)), (2, P, (8, 9), (9, 9)), (2, S, (0, 4), (1, 4)), (2, P, (0, 0), (1, 0)), (2, P, (3, 0), (4, 0)), (2, S, (6, 7), (5, 7)),
     (2, P, (0, 0), (0, 1)), (2, P, (0, 4), (0, 5)), (2, P, (0, 8), (0, 9)), (2, P, (4, 0), (4, 1)), (2, P, (9, 5), (9, 6)), (2, P, (9, 8), (9, 9)),
 ]
 
@@ -137,14 +138,14 @@ DRAINAGE = {
         {"kind": "sewage_basin", "at": [-900, 9000], "name": "No.1"}, {"kind": "sewage_basin", "at": [4100, 9300], "name": "No.2"},
         {"kind": "sewage_basin", "at": [-900, 5400], "name": "No.3"}, {"kind": "sewage_basin", "at": [-900, -3500], "name": "最終汚水桝"},
         {"kind": "public_basin", "at": [-900, -4900], "note": "公共汚水桝（架空）"},
-        {"kind": "rain_basin", "at": [4800, 3300], "name": "雨水浸透桝1"}, {"kind": "rain_basin", "at": [9500, 4000], "name": "雨水浸透桝2"},
+        {"kind": "rain_basin", "at": [4300, 2000], "name": "雨水浸透桝1"}, {"kind": "rain_basin", "at": [9500, 4000], "name": "雨水浸透桝2"},
         {"kind": "rain_basin", "at": [9300, 9500], "name": "雨水浸透桝3"}, {"kind": "rain_basin", "at": [-1300, 700], "name": "雨水浸透桝4"},
         {"kind": "downspout", "at": [p(4) + 150, 300], "name": "1"}, {"kind": "downspout", "at": [p(9) - 300, p(5) - 150], "name": "2"},
         {"kind": "downspout", "at": [p(9) - 300, p(9) + 150], "name": "3"}, {"kind": "downspout", "at": [-150, 300], "name": "4"}],
     "routes": [
         {"kind": "sewage", "points": [[4100, 9300], [-900, 9000], [-900, 5400], [-900, -3500], [-900, -4900]], "pipe": "VUφ100", "slope": "1/50"},
         *[{"kind": "rain", "points": [a, b], "pipe": "VUφ100", "slope": "1/100"} for a, b in (
-            ([p(4) + 150, 300], [4800, 3300]), ([p(9) - 300, p(5) - 150], [9500, 4000]), ([p(9) - 300, p(9) + 150], [9300, 9500]), ([-150, 300], [-1300, 700]))]],
+            ([p(4) + 150, 300], [4300, 2000]), ([p(9) - 300, p(5) - 150], [9500, 4000]), ([p(9) - 300, p(9) + 150], [9300, 9500]), ([-150, 300], [-1300, 700]))]],
     "sewers": [{"points": [[-1800, -7000], [10200, -7000]], "label": "公共下水道（分流式・汚水）φ200（架空）"}],
     "no_retaining_wall": True, "rain_outlet": "敷地内浸透（雨水浸透桝 4 か所）", "source": F}
 
@@ -188,13 +189,13 @@ def devices():
     d += [device("supply_vent", x, y, z, a, s) for x, y, z, a in (
         (p(4) - 150, p(0.5), h1, [-1, 0]), (p(9) - 150, p(5.5), h1, [-1, 0]), (150, p(0.5), h2, [1, 0]), (150, p(8.7), h2, [1, 0]), (p(9) - 150, p(5.5), h2, [-1, 0]))]
     d += [device("undercut", x, y, z, a, "アンダーカット 10mm") for x, y, z, a in (
-        (p(4), p(6.5), FL1, [1, 0]), (p(7), p(6.5), FL1, [-1, 0]), (p(4.5), p(7), FL1, [0, 1]), (p(3.5), p(5), FL2, [0, 1]), (p(3.5), p(7), FL2, [0, -1]),
+        (p(4), p(6.5), FL1, [1, 0]), (p(7), p(6.5), FL1, [-1, 0]), (p(4.5), p(7), FL1, [0, 1]), (p(3.5), p(4), FL2, [0, 1]), (p(3.5), p(7), FL2, [0, -1]),
         (p(7), p(6.5), FL2, [-1, 0]), (p(4.5), p(7), FL2, [0, 1]))]
     return d
 
 
 def services():
-    return [*papers(F, 3, 4), call("place_device", {"devices": devices()}, save="dev"),
+    return [*papers(F, 3, 4, "浴室・便所・2階便所"), call("place_device", {"devices": devices()}, save="dev"),
             call("place_fixture", {"fixtures": [{"product": a, "position": list(q)} for a, q in FIXTURES]}),
             *pipe_materials(F), call("apply_daylight_factors", {})]
 

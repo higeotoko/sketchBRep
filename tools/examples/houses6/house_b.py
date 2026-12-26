@@ -16,10 +16,10 @@ from common import (CEILING, FL1, bearing, call, device, earth_floor_insulation,
 from house_kit import DOOR, ENTRANCE, FOLD, OPEN, SLIDE1, first_floor_slab, mado, op, room
 
 F = "架空（houses6 家B）"
-FL2, PLATE = FL1 + 2950, FL1 + 2950 + 2600
+FL2, PLATE = FL1 + 2950, FL1 + 2950 + 2700
 DROP = 600
 OUT, UP, LOW = mm([(0, 0), (11, 0), (11, 6), (0, 6)]), mm([(7, 0), (11, 0), (11, 6), (7, 6)]), mm([(0, 0), (7, 0), (7, 6), (0, 6)])
-SITE = [[-3000, -5000], [12500, -5000], [12500, 7500], [-3000, 7500]]
+SITE = [[-3000, -5000], [12500, -5000], [12500, 7700], [-3000, 7700]]
 FAN1 = fan("1階 第3種換気（便所の排気機 120 m³/h）", 120, f"壁付けの換気扇でダクトがほぼ無い（{F}）")
 FAN2 = fan("2階 第3種換気（2階ホールの排気機 60 m³/h）", 60, f"壁付けの換気扇でダクトがほぼ無い（{F}）")
 HAB = {"daylight": "dwelling", "vent": "window"}
@@ -27,7 +27,7 @@ HAB = {"daylight": "dwelling", "vent": "window"}
 ROOMS1 = [
     room("食堂・台所", [(0, 0), (7, 0), (7, 3), (4, 3), (4, 6), (0, 6)], "居間・食堂・台所", ch=2400, ventilation=FAN1, at=(5.5, 1.5), **HAB, openings=[
         op("居間 南", "south", at=2, sill=300, fit=mado("mado-16513")), op("居間 北", "north", at=2, sill=900, fit=mado("mado-16511")),
-        op("食堂 南", "south", at=5.5, fit=mado("terrace-16520")), op("食堂 入口", to="ホール", at=5.5, fit=DOOR)]),
+        op("食堂 南", "south", at=5, fit=mado("terrace-16520")), op("食堂 入口", to="ホール", at=4.6, fit=DOOR)]),
     room("玄関", (7, 0, 9, 2), "玄関", openings=[
         op("玄関", "south", at=8, fit=ENTRANCE), op("上がり口", to="ホール", at=8, size=(1650, 2200), fit=OPEN)]),
     room("ホール", [(7, 2), (9, 2), (9, 4), (4, 4), (4, 3), (7, 3)], "廊下", at=(8, 3), openings=[]),
@@ -39,7 +39,7 @@ ROOMS1 = [
     room("浴室", (5, 4, 7, 6), "浴室", "bath", ch=2150, openings=[
         op("浴室 北", "north", at=6, sill=1000, fit=mado("mado-07407")), op("浴室 入口", to="洗面脱衣室", at=4.5, size=(750, 1900), fit=FOLD)]),
     room("洗面脱衣室", (7, 4, 9, 6), "洗面脱衣室", "wet", openings=[
-        op("洗面 北", "north", at=8.5, sill=1200, fit=mado("mado-07407")), op("洗面 入口", to="ホール", at=7.6, size=(720, 2000), fit=SLIDE1)]),
+        op("洗面 北", "north", at=8.5, sill=1200, fit=mado("mado-07407")), op("洗面 入口", to="ホール", at=7.5, size=(720, 2000), fit=SLIDE1)]),
     room("書庫", (9, 4, 11, 6), "収納", "closet", openings=[
         op("書庫 東", "east", at=4.5, sill=1300, fit=mado("mado-07407")), op("書庫 入口", to="洗面脱衣室", at=5, size=(720, 2000), fit=SLIDE1)]),
 ]
@@ -71,7 +71,7 @@ BEARING = [
     *[(1, P, (0, k), (0, k + 1)) for k in (0, 5)], *[(1, P, (11, k), (11, k + 1)) for k in (1, 2, 3, 5)],
     (1, S, (4, 4), (4, 5)), (1, S, (4, 6), (4, 5)), (1, X, (7, 0), (7, 1)), (1, X, (7, 5), (7, 6)), (1, S, (9, 4), (9, 3)),
     *[(2, P, (i, 0), (i + 1, 0)) for i in (7, 10)], *[(2, P, (i, 6), (i + 1, 6)) for i in (7, 10)],
-    *[(2, P, (11, k), (11, k + 1)) for k in (1, 3, 5)], *[(2, P, (7, k), (7, k + 1)) for k in (0, 3, 5)],
+    *[(2, P, (11, k), (11, k + 1)) for k in (1, 3, 5)], *[(2, P, (7, k), (7, k + 1)) for k in (0, 5)],  # X8 の Y4〜Y5 は、下屋の棟木が面材に入って壁量に数えられないので入れない
 ]
 
 
@@ -94,9 +94,9 @@ def site():
     ]
 
 
-def sloped_window(y, height):
-    """西の妻壁の、屋根なりの窓。腰は 1FL+900、屋根の下 350。"""
-    return {"at": [0, y, FL1 + 1200], "width": 1200, "height": height, "sill": 900, "top_under": "roof", "top_clearance": 350, "face_normal": [-1, 0, 0],
+def sloped_window(y):
+    """西の妻壁の三角の所の、屋根なりの高窓（桁の天端＝2FL の上に載る。桁をまたぐ窓は架構の答えが「桁が横切る」と言う）。"""
+    return {"at": [0, y, FL2 + 200], "width": 700, "height": 500, "sill": FL2 + 120 - FL1, "top_under": "roof", "top_clearance": 350, "face_normal": [-1, 0, 0],
             "fitting": {"type": "window"}}
 
 
@@ -119,7 +119,7 @@ def shape():
         call("create_roof", {"outline": LOW, "kind": "gable", "gable_sides": [1, 3], "wall_sides": [1], "height": FL2, "pitch": 4, "eave": 600, "gable_eave": 450}, save="lean"),
         call("set_roof_type", {"ids": ["$roof.id", "$lean.id"], "type": "metal_standing_seam"}),
         call("fit_walls_to_roof", {"roof": "$roof.id"}), call("fit_walls_to_roof", {"roof": "$lean.id"}), call("flash_roof", {"id": "$lean.id"}),
-        call("place_openings", sloped_window(p(1.75), 2000), save="win1"), call("place_openings", sloped_window(p(4.25), 2000), save="win2"),
+        call("place_openings", sloped_window(p(2.5)), save="win1"), call("place_openings", sloped_window(p(3.5)), save="win2"),
         call("divide_room", {"points": [[p(4), 0], [p(4), p(3)]], "base": FL1, "name": "居間", "at": [p(2), p(3)]}, save="living"),
         call("set_room_finish", {"id": "$living.room", "use": "居間", "floor": "フローリング", "floor_base": "構造用合板 24mm", "skirting": "木製巾木", "wall": "ビニルクロス",
                                  "wall_base": "せっこうボード 12.5mm", "ceiling": "ビニルクロス", "ceiling_base": "せっこうボード 9.5mm", "cornice": "樹脂製廻り縁",
@@ -170,7 +170,7 @@ def outside():
 
 
 FIXTURES = [("lidea-1616", (p(6), p(5), FL1)), ("piara-750", (p(8.5), p(5.6), FL1)), ("pf-6464", (p(7.5), p(5.5), FL1)),
-            ("satis-s", (p(4.5), p(5.4), FL1)), ("sierra-wall-2250", (p(6.6), p(1.5), FL1))]
+            ("satis-s", (p(4.5), p(5.4), FL1)), ("sierra-wall-2250", (p(6.6), p(1.4), FL1))]
 
 
 def devices():
@@ -178,11 +178,11 @@ def devices():
     more = {"flow_source": F}
     d = [device("smoke_detector", *q, mount="ceiling") for q in ((p(9), p(1), c2), (p(9), p(5), c2), (p(8), p(3), c2))]
     d += [device("heat_detector", p(6), p(1.5), FL1 + 3000, mount="ceiling"),
-          device("cooking_appliance", p(6.6), p(1), FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
+          device("cooking_appliance", p(6.6), 500, FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
           # わざと壁から離して置く：site_fit_fixes が壁のそばへ動かす案を出すかを見る
-          device("range_hood", p(6.3), p(1.2), h1, [0, -1], "150φ FL+2100", flow_m3h=400, **more),
+          device("range_hood", p(6.6), p(1), h1, [0, -1], "150φ FL+2100", flow_m3h=400, **more),
           device("exhaust_fan", p(4.8), p(6) - 150, h1, [0, 1], "24h 100φ 120 m³/h", flow_m3h=120, **more),
-          device("exhaust_fan", 150 + p(7), p(3.5), h2, [-1, 0], "24h 100φ 60 m³/h", flow_m3h=60, **more),
+          device("exhaust_fan", 150 + p(7), p(3.75), h2, [-1, 0], "24h 100φ 60 m³/h", flow_m3h=60, **more),
           device("exhaust_fan", p(6.7), p(6) - 150, FL1 + 2000, [0, 1], "浴室 100φ 100 m³/h", flow_m3h=100, **more),
           # わざと大引の上に置く：site_fit_fixes が空いた所へ動かす案を出すかを見る
           device("floor_hatch", p(8), p(5), FL1, note="600×600"), device("ceiling_hatch", p(8), p(2.6), FL2 + 2400, note="450×450"),
@@ -190,14 +190,14 @@ def devices():
           device("stop_valve", 6000, -4000, 0, note="20φ（架空）"), device("service_point", p(11) + 200, p(5), FL2 + 2200, note="架空引込み"),
           device("power_meter", p(11) + 150, p(4.5), FL1 + 1200), device("distribution_board", p(7) + 100, p(3.7), FL1 + 1900, note="主幹 60A（架空）")]
     d += [device("supply_vent", x, y, z, a, s) for x, y, z, a in (
-        (150, p(0.4), h1, [1, 0]), (p(6.5), 150, h1, [0, 1]), (p(11) - 150, p(0.3), h2, [-1, 0]), (p(11) - 150, p(5.7), h2, [-1, 0]))]
+        (150, p(0.4), h1, [1, 0]), (p(6.3), 150, h1, [0, 1]), (p(11) - 150, p(1.5), h2, [-1, 0]), (p(11) - 150, p(5.7), h2, [-1, 0]))]
     d += [device("undercut", x, y, z, a, "アンダーカット 10mm") for x, y, z, a in (
-        (p(5.5), p(3), FL1, [0, 1]), (p(4.5), p(4), FL1, [0, 1]), (p(8.5), p(2), FL2, [0, 1]), (p(8.5), p(4), FL2, [0, -1]))]
+        (p(4.6), p(3), FL1, [0, 1]), (p(4.5), p(4), FL1, [0, 1]), (p(8.5), p(2), FL2, [0, 1]), (p(8.5), p(4), FL2, [0, -1]))]
     return d
 
 
 def services():
-    return [*papers(F, 3, 3), call("place_device", {"devices": devices()}, save="dev"),
+    return [*papers(F, 3, 3, "浴室・便所・2階ホール"), call("place_device", {"devices": devices()}, save="dev"),
             call("place_fixture", {"fixtures": [{"product": a, "position": list(q)} for a, q in FIXTURES]}),
             *pipe_materials(F), call("apply_daylight_factors", {})]
 
@@ -209,6 +209,7 @@ def ground_floor():
         # 掘らずに下げると断る事を見てから、掘り下げる
         call("lower_floor", {"room": "$living.room", "drop": DROP}, save="refused", stop=False),
         call("lower_floor", {"room": "$living.room", "drop": DROP, "dig": True}, save="low"),
+        call("place_device", {"devices": [device("floor_hatch", p(2.5), p(1.5), FL1 - DROP, note="600×600")]}),  # 掘り下げた所の床下へ入る口
         call("create_stair", {"path": [[p(4) - 700, p(2)], [p(4) - 100, p(2)]], "base": FL1 - DROP, "top": FL1, "width": 1200, "risers": 3, "style": "block"}, save="step"),
         call("fit_walls_to_sill", {}),
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700, "load_kn": 9.0, "source": F}],
@@ -224,7 +225,7 @@ def strength():
               for i in (0, 1)]
     return [
         call("structure_assist", {"brief": True}, save="sa"),
-        call("set_wall_calculation", {"inputs": {"height_m": 7.6, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": F, "floors": floors}}),
+        call("set_wall_calculation", {"inputs": {"height_m": 7.7, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": F, "floors": floors}}),
         *bearing(BEARING, F),
     ]
 

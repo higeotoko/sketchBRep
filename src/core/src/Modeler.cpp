@@ -13636,14 +13636,33 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   // The storey under the roof (docs/158): the highest level below its bearing height. Walls of
   // the storeys further down are not "under" it (fitted, they would stand up through the storeys
   // between), unless they reach the bearing height themselves (walls through several storeys).
+  // Lane houses6a: a 下屋 raised a little over the upper floor (for its 登り梁) is still over the storey below. The upper
+  // storey's wall beside it starts less than a metre below its bearing height and is itself (as drawn, not as fitted) well
+  // above that; such a level counts only where a low wall of that storey (小屋裏) stands on it.
+  const auto footOf = [](const WallBand& band) { return std::get<RectangleProfile>(band.recipe.base).plane.origin.Transformed(band.toWorld); };
+  const auto beside = [&](const Object& o, const WallBand& band, double foot) {
+    if (foot < roof.height - 1000.0) return false;
+    double top = band.z1;
+    if (const auto drawn = o.attributes.find(kHeightBefore); drawn != o.attributes.end()) top = foot + std::atof(drawn->second.c_str());
+    return top > roof.height + 500.0;
+  };
+  const auto standsOn = [&](double level) {
+    for (const Object& o : document_.objects())
+      if (const auto band = wallBand(document_, o))
+        if (const double foot = footOf(*band).Z(); std::abs(foot - level) < 1.0 && !beside(o, *band, foot) &&
+                                                   within(band->start.Translated(gp_Vec(band->dir) * (band->length / 2))))
+          return true;
+    return false;
+  };
   std::optional<double> storey;
   for (const FloorLevel& l : document_.settings().levels)
-    if (l.elevation < roof.height - 1.0 && (!storey || l.elevation > *storey)) storey = l.elevation;
+    if (l.elevation < roof.height - 1.0 && (!storey || l.elevation > *storey) && (l.elevation < roof.height - 1000.0 || standsOn(l.elevation)))
+      storey = l.elevation;
   for (const Object& o : document_.objects()) {
     const auto band = wallBand(document_, o);
     if (!band) continue;
-    const gp_Pnt foot = std::get<RectangleProfile>(band->recipe.base).plane.origin.Transformed(band->toWorld);
-    if (foot.Z() >= roof.height - 1.0) continue;  // stands on or above the bearing height: another storey
+    const gp_Pnt foot = footOf(*band);
+    if (foot.Z() >= roof.height - 1.0 || beside(o, *band, foot.Z())) continue;  // stands on or above the bearing height: another storey
     if (storey && foot.Z() < *storey - 1.0 && band->z1 < roof.height - 1.0) continue;  // a storey further down
     const gp_Pnt mid = band->start.Translated(gp_Vec(band->dir) * (band->length / 2));
     if (within(mid) && !carriesAWall(*band)) out.push_back(o.id);

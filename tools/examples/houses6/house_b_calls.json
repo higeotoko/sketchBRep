@@ -70,11 +70,11 @@
     ],
     [
      12500,
-     7500
+     7700
     ],
     [
      -3000,
-     7500
+     7700
     ]
    ],
    "source": "架空（houses6 家B）"
@@ -160,7 +160,7 @@
     },
     {
      "name": "桁天端",
-     "elevation": 6126
+     "elevation": 6226
     }
    ]
   }
@@ -261,7 +261,7 @@
        "name": "食堂 南",
        "sill": 0,
        "side": "south",
-       "at": 5005,
+       "at": 4550,
        "sash": {
         "product": "lixil-thermos2h-sliding-zairai-terrace-16520",
         "frame": "ブリッジ枠",
@@ -272,7 +272,7 @@
        "name": "食堂 入口",
        "sill": 0,
        "to": "ホール",
-       "at": 5005,
+       "at": 4186,
        "sash": {
         "product": "lixil-interior-rashissa-door-standard-hata-07720"
        }
@@ -636,7 +636,7 @@
        "name": "洗面 入口",
        "sill": 0,
        "to": "ホール",
-       "at": 6916,
+       "at": 6825,
        "width": 720,
        "height": 2000,
        "fitting": {
@@ -1107,7 +1107,7 @@
    ],
    "kind": "gable",
    "ridge": "long",
-   "height": 6126,
+   "height": 6226,
    "pitch": 4,
    "eave": 600,
    "gable_eave": 450
@@ -1183,12 +1183,12 @@
   "args": {
    "at": [
     0,
-    1592.5,
-    1776
+    2275,
+    3726
    ],
-   "width": 1200,
-   "height": 2000,
-   "sill": 900,
+   "width": 700,
+   "height": 500,
+   "sill": 3070,
    "top_under": "roof",
    "top_clearance": 350,
    "face_normal": [
@@ -1207,12 +1207,12 @@
   "args": {
    "at": [
     0,
-    3867.5,
-    1776
+    3185,
+    3726
    ],
-   "width": 1200,
-   "height": 2000,
-   "sill": 900,
+   "width": 700,
+   "height": 500,
+   "sill": 3070,
    "top_under": "roof",
    "top_clearance": 350,
    "face_normal": [
@@ -1640,26 +1640,26 @@
      ],
      "end": [
       12500,
-      7500,
+      7700,
       0
      ]
     },
     {
      "start": [
       12500,
-      7500,
+      7700,
       0
      ],
      "end": [
       -3000,
-      7500,
+      7700,
       0
      ]
     },
     {
      "start": [
       -3000,
-      7500,
+      7700,
       0
      ],
      "end": [
@@ -1695,26 +1695,26 @@
      ],
      [
       12500,
-      7500,
+      7700,
       0
      ]
     ],
     [
      [
       12500,
-      7500,
+      7700,
       0
      ],
      [
       -3000,
-      7500,
+      7700,
       0
      ]
     ],
     [
      [
       -3000,
-      7500,
+      7700,
       0
      ],
      [
@@ -1801,7 +1801,7 @@
      "model": "架空の品番",
      "value": "比消費電力 0.3 W/(m3/h)",
      "count": 3,
-     "location": "浴室・便所・洗面 壁付け",
+     "location": "浴室・便所・2階ホール 壁付け",
      "control": "24時間連続運転（一部壁スイッチ）",
      "source": "架空（houses6 家B）"
     },
@@ -2085,7 +2085,7 @@
      "kind": "cooking_appliance",
      "position": [
       6006,
-      910,
+      500,
       1426
      ],
      "fuel": "electric",
@@ -2094,8 +2094,8 @@
     {
      "kind": "range_hood",
      "position": [
-      5733,
-      1092,
+      6006,
+      910,
       2676
      ],
      "flow_m3h": 400,
@@ -2125,7 +2125,7 @@
      "kind": "exhaust_fan",
      "position": [
       6520,
-      3185,
+      3412.5,
       5626
      ],
      "flow_m3h": 60,
@@ -2238,7 +2238,7 @@
     {
      "kind": "supply_vent",
      "position": [
-      5915,
+      5733,
       150,
       2676
      ],
@@ -2252,7 +2252,7 @@
      "kind": "supply_vent",
      "position": [
       9860,
-      273,
+      1365,
       5626
      ],
      "airflow": [
@@ -2277,7 +2277,7 @@
     {
      "kind": "undercut",
      "position": [
-      5005,
+      4186,
       2730,
       576
      ],
@@ -2370,7 +2370,7 @@
      "product": "sierra-wall-2250",
      "position": [
       6006,
-      1365,
+      1274,
       576
      ]
     }
@@ -2598,6 +2598,22 @@
   "save": "low"
  },
  {
+  "tool": "place_device",
+  "args": {
+   "devices": [
+    {
+     "kind": "floor_hatch",
+     "position": [
+      2275,
+      1365,
+      -24
+     ],
+     "note": "600×600"
+    }
+   ]
+  }
+ },
+ {
   "tool": "create_stair",
   "args": {
    "path": [
@@ -2665,7 +2681,7 @@
   "tool": "set_wall_calculation",
   "args": {
    "inputs": {
-    "height_m": 7.6,
+    "height_m": 7.7,
     "co_designated": false,
     "wind_coefficient_cm_m2": 50,
     "input_basis": "架空（houses6 家B）",
@@ -3063,19 +3079,6 @@
      "storey": 2,
      "from": [
       6370,
-      2730
-     ],
-     "to": [
-      6370,
-      3640
-     ],
-     "verified": true
-    },
-    {
-     "kind": "plywood_n50_150",
-     "storey": 2,
-     "from": [
-      6370,
       4550
      ],
      "to": [
@@ -3454,19 +3457,6 @@
      "to": [
       6370,
       910
-     ],
-     "verified": true
-    },
-    {
-     "kind": "plywood_n50_150",
-     "storey": 2,
-     "from": [
-      6370,
-      2730
-     ],
-     "to": [
-      6370,
-      3640
      ],
      "verified": true
     },

@@ -731,6 +731,11 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
       const auto& levels = document.settings().levels;
       const auto next = std::upper_bound(levels.begin(), levels.end(), floor + tolerance::kLinear,
           [](double z, const FloorLevel& level) { return z < level.elevation; });
+      double under = next != levels.end() ? next->elevation : 1e300;
+      // Lane houses6a: under a 勾配天井 the room goes up to it: a 高窓 of the gable wall over the 桁 (over the next level) lights it.
+      if (const Object* marker = document.find(room.id))
+        if (const RoomFinish finish = roomFinishOf(*marker); finish.slopedCeiling)
+          if (const auto sloped = slopedCeiling(document, room, finish)) under = std::max(under, sloped->highest);
       for (const auto& wall : room.walls) {
         const auto openings = byWall.find(wall);
         if (openings == byWall.end()) continue;
@@ -739,7 +744,7 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
         for (std::size_t i : openings->second) {
           const auto& opening = out.openings[i];
           if (opening.storeyZ() < floor - tolerance::kLinear ||
-              (next != levels.end() && opening.bottom + opening.height * scale > next->elevation + tolerance::kLinear) ||
+              opening.bottom + opening.height * scale > under + tolerance::kLinear ||
               !facesRoomSegment(room, opening, scale)) continue;
           // docs/lanes/permit-gaps.md: a door in an inner wall gives no daylight or air from outside (法 28 条).
           (opening.inner ? row.innerIndices : row.openingIndices).push_back(i);

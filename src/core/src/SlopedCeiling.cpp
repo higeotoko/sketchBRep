@@ -186,14 +186,16 @@ std::optional<SlopedCeiling> slopedCeiling(const Document& document, const RoomI
   cx /= room.inner.size(), cy /= room.inner.size();
   TopoDS_Shape remaining = planFace(loop);
   if (remaining.IsNull()) return std::nullopt;
-  // The floor level over the room (a storey's FL, not the eaves' or the like): roofs bearing at or over it are another storey's.
+  // The floor level over the room (a storey's FL, not the eaves' or the like): roofs bearing well over it are another storey's (a
+  // storey's roof bears a storey's height over its floor). Lane houses6a: a 下屋 bears at that level, or some 100 to 400 mm over it
+  // when it is raised for its 登り梁・腕木 (roof_adjust): its room was told that no roof is over it.
   double ceilingOfStorey = 1e300;
   for (const FloorLevel& l : document.settings().levels)
     if (isFloorLevelName(l.name) && l.elevation > out.floorZ + 1800.0) ceilingOfStorey = std::min(ceilingOfStorey, l.elevation);
   const std::vector<construction::RoofFit> roofs = construction::roofsToFit(document, gp_Trsf());
   std::vector<Plane> planes;
   for (const auto& roof : roofs) {
-    if (roof.bearing <= out.floorZ + 1000.0 || roof.bearing >= ceilingOfStorey) continue;
+    if (roof.bearing <= out.floorZ + 1000.0 || roof.bearing >= ceilingOfStorey + 1000.0) continue;
     for (const auto& plane : roof.planes) planes.push_back({&roof, &plane, beamDrop(document, plane), plane.z(cx, cy)});
   }
   std::sort(planes.begin(), planes.end(), [](const Plane& x, const Plane& y) { return x.zAt < y.zAt; });

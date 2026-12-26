@@ -696,20 +696,9 @@
        "name": "主寝室 南",
        "sill": 900,
        "side": "south",
-       "at": 910,
+       "at": 1820,
        "sash": {
-        "product": "lixil-thermos2h-sliding-zairai-mado-11911",
-        "frame": "ブリッジ枠",
-        "glass": 0
-       }
-      },
-      {
-       "name": "主寝室 南2",
-       "sill": 900,
-       "side": "south",
-       "at": 2730,
-       "sash": {
-        "product": "lixil-thermos2h-sliding-zairai-mado-11911",
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
         "frame": "ブリッジ枠",
         "glass": 0
        }
@@ -761,7 +750,7 @@
       0,
       0,
       3640,
-      4550
+      3640
      ],
      "ventilation": {
       "fan_unit": "2階 第3種換気（2階便所の排気機 120 m³/h）",
@@ -806,7 +795,7 @@
      ],
      "rect": [
       0,
-      4550,
+      3640,
       2730,
       6370
      ]
@@ -834,11 +823,11 @@
      "points": [
       [
        2730,
-       4550
+       3640
       ],
       [
        3640,
-       4550
+       3640
       ],
       [
        3640,
@@ -1380,6 +1369,15 @@
     "first_floor_system": "joistless",
     "second_floor_system": "joistless",
     "omit_columns_in_openings": true,
+    "columns": [
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     }
+    ],
     "roof_framing": "noboribari",
     "noboribari": {
      "eave_joint": "arms",
@@ -1419,6 +1417,15 @@
     "first_floor_system": "joistless",
     "second_floor_system": "joistless",
     "omit_columns_in_openings": true,
+    "columns": [
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     }
+    ],
     "roof_framing": "noboribari",
     "noboribari": {
      "eave_joint": "arms",
@@ -1454,6 +1461,15 @@
     "first_floor_system": "joistless",
     "second_floor_system": "joistless",
     "omit_columns_in_openings": true,
+    "columns": [
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     }
+    ],
     "roof_framing": "noboribari",
     "noboribari": {
      "eave_joint": "arms",
@@ -1571,8 +1587,8 @@
     {
      "kind": "rain_basin",
      "at": [
-      4800,
-      3300
+      4300,
+      2000
      ],
      "name": "雨水浸透桝1"
     },
@@ -1669,8 +1685,8 @@
        300
       ],
       [
-       4800,
-       3300
+       4300,
+       2000
       ]
      ],
      "pipe": "VUφ100",
@@ -1915,7 +1931,7 @@
      "model": "架空の品番",
      "value": "比消費電力 0.3 W/(m3/h)",
      "count": 3,
-     "location": "浴室・便所・洗面 壁付け",
+     "location": "浴室・便所・2階便所 壁付け",
      "control": "24時間連続運転（一部壁スイッチ）",
      "source": "架空（houses6 家A）"
     },
@@ -2462,7 +2478,7 @@
      "kind": "undercut",
      "position": [
       3185,
-      4550,
+      3640,
       3526
      ],
      "airflow": [
@@ -2900,7 +2916,7 @@
      "verified": true
     },
     {
-     "kind": "plywood_n50_150",
+     "kind": "plywood_cn50_75_9",
      "storey": 1,
      "from": [
       0,
@@ -2913,7 +2929,7 @@
      "verified": true
     },
     {
-     "kind": "plywood_n50_150",
+     "kind": "plywood_cn50_75_9",
      "storey": 1,
      "from": [
       2730,
@@ -3216,11 +3232,37 @@
      "storey": 2,
      "from": [
       0,
-      4550
+      3640
      ],
      "to": [
       910,
-      4550
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      2730,
+      0
+     ],
+     "to": [
+      3640,
+      0
      ],
      "verified": true
     },
@@ -3377,7 +3419,7 @@
      "verified": true
     },
     {
-     "kind": "plywood_n50_150",
+     "kind": "plywood_cn50_75_9",
      "storey": 1,
      "from": [
       0,
@@ -3390,7 +3432,7 @@
      "verified": true
     },
     {
-     "kind": "plywood_n50_150",
+     "kind": "plywood_cn50_75_9",
      "storey": 1,
      "from": [
       2730,
@@ -3693,11 +3735,37 @@
      "storey": 2,
      "from": [
       0,
-      4550
+      3640
      ],
      "to": [
       910,
-      4550
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      2730,
+      0
+     ],
+     "to": [
+      3640,
+      0
      ],
      "verified": true
     },
