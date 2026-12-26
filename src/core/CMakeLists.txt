@@ -10,6 +10,7 @@ add_library(sbr_core STATIC
   src/ConstructionFoundation.cpp
   src/FoundationSupports.cpp
   src/Loads.cpp
+  src/UndrawnWalls.cpp  # docs/lanes/gable2.md
   src/SeismicLoad.cpp  # docs/lanes/seismic1.md
   src/WindLoad.cpp  # docs/lanes/wind1.md
   src/BeamCheck.cpp

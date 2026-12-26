@@ -1163,6 +1163,8 @@ void WallQuantityDialog::refreshNow() {
         for (const auto& x : m.value("missing", json::array()))
           text += tr("　モデルの荷重に足りない物：") + display(x) + QStringLiteral("\n");
         const json w = row.value("seismic_weight", json::object());
+        if (route == "model" || route == "none")  // lane gable2
+          for (const auto& x : w.value("undrawn_walls", json::array())) text += QStringLiteral("　") + display(x) + QStringLiteral("\n");
         if (w.contains("reading") && route == "model") text += QStringLiteral("　") + display(w.at("reading")) + QStringLiteral("\n");
         if (w.contains("not_included") && route == "model") text += QStringLiteral("　") + display(w.at("not_included")) + QStringLiteral("\n");
       }

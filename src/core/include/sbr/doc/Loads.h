@@ -133,6 +133,10 @@ struct SeismicWallShare {
   std::size_t storey = 0;
   bool fromAbove = false;
   double areaM2 = 0.0;
+  // Lane gable2: the outer wall up to the roof that is not drawn over this one (UndrawnWalls.h), all of it the storey's. With
+  // `lacks`: what could not be worked out, in words, areaM2 0.
+  bool undrawn = false;
+  std::string lacks;
 };
 std::vector<SeismicWallShare> seismicWallShares(const Document& document, const std::vector<SeismicStorey>& storeys);
 

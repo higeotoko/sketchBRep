@@ -201,9 +201,9 @@ TEST_F(Seismic1, AMissingWeightIsNamedAndNoTotalIsGiven) {
   EXPECT_NE(r.at("missing").dump().find("壁の断熱材（グラスウール 105 mm"), std::string::npos) << r.at("missing").dump();
   r = ok("set_seismic_inputs", {{"others", {{"insulation_wall", {{"value", 20}, {"source", kFake}}}}}});
   EXPECT_EQ(r.at("status"), "ok") << r.at("missing").dump();
-  // The same m2 as the walls'.
+  // The same m2 as the walls' (lane gable2: the gables not drawn too).
   const json& s2 = r.at("storeys")[1];
-  EXPECT_NEAR(part(s2, "壁の断熱材").at("amount").get<double>(), part(s2, "壁").at("amount").get<double>(), 0.01);
+  EXPECT_NEAR(part(s2, "壁の断熱材").at("amount").get<double>(), part(s2, "壁").at("amount").get<double>() + part(s2, "壁（描いていない妻の壁）").at("amount").get<double>(), 0.01);
 }
 
 // 下屋: its roof, its ceiling and its 小屋組 are the 1st storey's, though its 小屋束 stands above the 2nd floor's level.

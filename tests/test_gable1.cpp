@@ -217,13 +217,10 @@ TEST_F(Gable1House, AGablesTriangleIsATriangleAndAllOfTheUpperStorey) {
   house(true);
   expected(0.02, true);
 }
-// Not drawn up to the roof, the triangle is not in the sum, and the answer says so.
-TEST_F(Gable1House, AGableNotDrawnIsSaidToBeLeftOut) {
+// Not drawn up to the roof, the triangles are added all the same (lane gable2; more in tests/test_gable2.cpp).
+TEST_F(Gable1House, AGableNotDrawnIsAdded) {
   house(false);
-  expected(0.02, false);
-  std::vector<SeismicStorey> storeys(2);
-  storeys[0].elevation = fl1, storeys[1].elevation = fl2;
-  EXPECT_NE(json::parse(seismicStoreyLoads(m.document(), storeys)).at("not_included").get<std::string>().find("描いていない妻の壁"), std::string::npos);
+  expected(0.02, true);
 }
 
 // Σwi given by the person is what the calculation uses, whatever the walls' shapes are.
