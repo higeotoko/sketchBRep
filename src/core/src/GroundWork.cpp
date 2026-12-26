@@ -162,13 +162,14 @@ std::string groundWorkNote(const Document& document) {
   return "基礎の下（地業）：" + words + (words.find("未入力") == std::string::npos ? "" : "。未入力の物は、施工の前に決めて「特記仕様書の入力」に入れます") + "。" + damp;
 }
 
-void addFoundationDepth(const Document& document, draw::View& view, std::optional<double> side, double away) {
-  const auto depth = foundationDepth(document);
+void addFoundationDepth(const Document& document, draw::View& view, std::optional<double> side, double away, const DeepFoundation* here) {
+  auto depth = foundationDepth(document);
   if (depth && foundationDepthsDiffer(document)) {  // lane codereview4: which of them this drawing cuts is not read here
     view.calculationNotes.push_back("根入れ深さ・基礎の下端：深さか種類の違う基礎が 2 つ以上あるので、この図には書いていません（基礎の詳細図・基礎伏図）。");
     return;
   }
   for (std::string& note : deepFoundationNotes(document)) view.calculationNotes.push_back(std::move(note));  // lane refbuild6
+  if (depth && here) depth->bottom = here->bottomZ;  // lane drawsmall4 (掘り下げた例題Nの矩計図: the depth of the place beside it)
   if (!depth || !depth->ground || depth->bottom > *depth->ground - 1.0) return;
   const auto bottom = heightOn(view, depth->bottom), ground = heightOn(view, *depth->ground);
   if (!bottom || !ground) return;
@@ -192,7 +193,7 @@ void addFoundationDepth(const Document& document, draw::View& view, std::optiona
   if (!view.levels.empty()) {
     draw::LevelMark mark;
     mark.v = *bottom;
-    mark.name = deepFoundations(document).empty() ? "基礎の下端" : "基礎の下端（掘り下げの外）";  // lane refbuild6
+    mark.name = here ? "基礎の下端（掘り下げた所）" : deepFoundations(document).empty() ? "基礎の下端" : "基礎の下端（掘り下げの外）";  // lane refbuild6
     mark.elevation = view.levels.front().elevation + (*bottom - view.levels.front().v);
     view.levels.push_back(mark);
   }

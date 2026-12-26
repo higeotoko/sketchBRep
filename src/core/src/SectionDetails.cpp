@@ -490,7 +490,8 @@ std::string foundationType(const Document& document) {
 
 // Lane structdraw (C-5): the foundation named with its sizes as the plan gives them (立上り・底盤 / 耐圧盤), the bars in the
 // foundation's detail.
-std::string foundationWords(const Document& document) {
+// Lane drawsmall4: `here`: where it is dug down, the 立上り is that much taller (掘り下げた例題N: 「高さ 600」 at one 900 high).
+std::string foundationWords(const Document& document, const DeepFoundation* here) {
   for (const Object& root : document.objects()) {
     const auto stored = root.attributes.find("foundation_plan");
     if (stored == root.attributes.end()) continue;
@@ -500,9 +501,10 @@ std::string foundationWords(const Document& document) {
     const std::string type = in.value("type", std::string("strip"));
     if (type == "pads") return "独立基礎";
     const double sw = in.value("stem_width", 150.0), sh = in.value("stem_height", type == "mat" ? 400.0 : 600.0);
-    std::string words = (type == "mat" ? "べた基礎" : "布基礎") + std::string("　立上り 幅 ") + mm(sw) + "・高さ " + mm(sh);
+    std::string words = (type == "mat" ? "べた基礎" : "布基礎") + std::string("　立上り 幅 ") + mm(sw) + "・高さ " + mm(sh + (here ? here->depth : 0.0));
     if (type == "mat") words += "　耐圧盤 厚 " + mm(in.value("slab_thickness", 150.0));
     else words += "　底盤 幅 " + mm(in.value("footing_width", 450.0)) + "・厚 " + mm(in.value("footing_thickness", 150.0));
+    if (here) words += std::string("（ここは") + (type == "mat" ? "耐圧盤" : "底盤") + "を " + mm(here->depth) + " 下げる）";
     return words;
   }
   return "基礎";
@@ -617,6 +619,11 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   }
   out.view = std::move(*made);
   draw::View& view = out.view;
+  // Lane drawsmall4: the place dug down just inside the wall, when the cut goes through one.
+  const std::vector<DeepFoundation> dugPlaces = deepFoundations(document);
+  const DeepFoundation* here = nullptr;
+  for (const DeepFoundation& d : dugPlaces)
+    if (d.outline.size() >= 3 && inOutline(d.outline, cut.point.Translated(outward * (wall.inner - 600.0)))) here = &d;
   const double sp = scale;  // model mm per paper mm
   std::set<ObjectId> seenBehind;  // lane structdraw (B-1)
   {
@@ -772,7 +779,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     if (ground && highest > *ground + 1.0)
       view.dimensions.push_back({gp_Pnt2d(left, at(*ground)), gp_Pnt2d(left, at(highest)), gp_Vec2d(-24.0 * sp, 0),
                                  "最高の高さ " + mm(highest - *ground)});
-    if (symbols) addFoundationDepth(document, view, left, -8.0 * sp);  // lane refcompare3: the construction set's
+    if (symbols) addFoundationDepth(document, view, left, -8.0 * sp, here);  // lane refcompare3: the construction set's
   }
 
   // Inside: per storey, the room the cut runs through (its name, its ceiling height) and the cut window's sill and head.
@@ -1163,6 +1170,11 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       // lane houses2: open there (a void): the slab's box runs over the place, the slab does not
       bool open = false;
       for (std::size_t i = 0; i + 1 < storeys.size(); ++i) open = open || (storeys[i].openAbove && std::abs(storeys[i + 1].floor - top) < 300.0);
+      // Lane drawsmall4 (掘り下げた例題N: 「床（1FL）」 led to the FL's line, where no floor is): nor is the storey's floor over
+      // the place where it is let down.
+      if (!slab->attributes.count("lowered_floor_room"))
+        for (const LoweredFloorShape& low : loweredFloorsIn(document))
+          open = open || (std::abs(low.floorZ - top) < std::min(300.0, low.drop / 2) && inOutline(low.outline, cut.point.Translated(outward * (wall.inner - 1100.0))));
       if (open) continue;
       std::string level;
       for (const FloorLevel& l : floors)
@@ -1265,7 +1277,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     t.rows.push_back({"", "寸法・配筋は基礎・土台伏図" + (detail.empty() ? std::string() : "と" + detail) + "による", "", ""});
     const std::string insulated = foundationInsulationWithScope(document);  // lane energyfix: 基礎断熱
     if (!insulated.empty()) t.rows.push_back({"", "基礎断熱（立上り）", "", insulated});
-    if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document));  // lane structdraw (C-5): with its sizes
+    if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document, here));  // lane structdraw (C-5): with its sizes
     if (baseTop && !insulated.empty()) {  // docs/467 §5: to the insulation drawn, not to the concrete
       const gp_Pnt2d* band = nullptr;
       for (const gp_Pnt2d& p : view.stemInsulationAt)

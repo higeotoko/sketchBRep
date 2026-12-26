@@ -2499,6 +2499,18 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             for (const double t : {0.35, 0.65, 0.2, 0.8})
               if (pts[i].Distance(pts[i + 1]) > 6.0 * sp) view.bracingMarks.back().seenAt.push_back(pts[i].Translated(gp_Vec2d(pts[i], pts[i + 1]) * t));
       }
+      std::vector<gp_Pnt2d> siteOutline;  // lane drawsmall4
+      for (const gp_Pnt& v : boundary->vertices) siteOutline.push_back(proj.uv(v));
+      std::vector<std::vector<gp_Pnt2d>> roadBands;  // each road over its width, a little past the site
+      for (const auto& r : document.siteRoadEdges(*boundary)) {
+        gp_Vec along(r.edge[0], r.edge[1]);
+        along.SetZ(0);
+        if (r.road->widthMm <= 0 || along.Magnitude() < 1.0) continue;
+        along.Normalize();
+        const gp_Vec out = doc::detail::siteOutward(boundary->vertices, r.edge[0], r.edge[1]) * r.road->widthMm;
+        const gp_Pnt a = r.edge[0].Translated(along * -3000.0), b = r.edge[1].Translated(along * 3000.0);
+        roadBands.push_back({proj.uv(a), proj.uv(b), proj.uv(b.Translated(out)), proj.uv(a.Translated(out))});
+      }
       for (const auto& point : drainage.points) {
         const gp_Pnt2d c = uv(point.at);
         const double r = 1.6 * sp;
@@ -2545,6 +2557,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           text += std::string(" 管底 ") + level;
         }
         view.bracingMarks.push_back(View::BracingMark::led(c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), c, text, view.markTextHeight));  // lane draftfix2 (A-7)
+        // Lane drawsmall4: one of the site's own (the public one is at the road anyhow): its words in the road say so.
+        bool inSite = false;
+        for (std::size_t i = 0, j = siteOutline.size() - 1; i < siteOutline.size(); j = i++)
+          if ((siteOutline[i].Y() > c.Y()) != (siteOutline[j].Y() > c.Y()) &&
+              c.X() < (siteOutline[j].X() - siteOutline[i].X()) * (c.Y() - siteOutline[i].Y()) / (siteOutline[j].Y() - siteOutline[i].Y()) + siteOutline[i].X())
+            inSite = !inSite;
+        if (inSite && (point.kind == "sewage_basin" || point.kind == "rain_basin") && !roadBands.empty()) {
+          view.bracingMarks.back().notIn = roadBands;
+          view.bracingMarks.back().longer = text + "（敷地内）";
+        }
       }
       // Lane septic (docs/lanes/septic.md): the septic tank where it is (its size when given, else a mark), crossed, with
       // its name, people and where its water goes (表一（四） 配置図「浄化槽の位置及び…放流水の放流先又は放流方法」).
@@ -5236,8 +5258,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           // its height, where it is not the GL and there is room for the words
           const double from = std::max(std::min(a.X(), b.X()), u0), to = std::min(std::max(a.X(), b.X()), u1), z = ground.line[i].Y();
           if (std::abs(ground.line[i + 1].Y() - z) >= 1.0 || std::abs(z - *gl) < 1.0 || to - from < 6.0 * sp) continue;
-          const gp_Pnt2d on((from + to) / 2, a.Y());
-          view.bracingMarks.push_back(View::BracingMark::led(on.Translated(gp_Vec2d(0, -4.5 * sp)), on, "地盤 " + heightWords(z - siteDatumZ(document)), 2.5));
+          // Lane drawsmall4 (例題E・F・G・N 矩計図: 「地盤 +31」 beside the footing, its leader lost under other words): on a short
+          // piece at the drawing's edge, at the end away from the building, right under the line.
+          const bool atLeft = spec.window && from < u0 + 1.0, atRight = spec.window && to > u1 - 1.0;
+          const bool brief = atLeft != atRight && to - from < 40.0 * sp;
+          const gp_Pnt2d on(brief ? (atLeft ? from + 8.0 * sp : to - 8.0 * sp) : (from + to) / 2, a.Y());
+          view.bracingMarks.push_back(View::BracingMark::led(on.Translated(gp_Vec2d(0, (brief ? -2.6 : -4.5) * sp)), on, "地盤 " + heightWords(z - siteDatumZ(document)), 2.5));
         }
         if (drawn && !ground.note.empty()) view.calculationNotes.push_back(ground.note);
       }

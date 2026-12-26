@@ -1063,6 +1063,26 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
   if (!study.configured || study.changed || study.bases.empty() || study.floors.empty()) return out;
   auto floors = study.floors;
   std::sort(floors.begin(), floors.end(), [](const auto& a, const auto& b) { return a.z < b.z; });
+  // Lane drawsmall4 (例題E・N: the 1階 3 m range on the 北立面図 was missing at the corner): where one outer wall stops at the
+  // inner side of the other (a butt corner), the front goes on over that other's end to the building's corner.
+  struct End {
+    ObjectId id;
+    double nx, ny;
+    std::vector<gp_Pnt> corners;
+  };
+  std::vector<End> ends;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "wall" || !document.isVisible(o.id)) continue;
+    const auto type = construction::wallType(attr(o, "wall_type"));
+    if (!type || !type->exterior) continue;
+    const auto normal = Modeler::exteriorWallNormal(document, o);
+    const TopoDS_Shape shape = normal ? document.worldShape(o) : TopoDS_Shape();
+    const double nl = normal ? std::hypot(normal->X(), normal->Y()) : 0.0;
+    if (shape.IsNull() || nl < 1e-6) continue;
+    End e{o.id, normal->X() / nl, normal->Y() / nl, {}};
+    for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) e.corners.push_back(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())));
+    ends.push_back(std::move(e));
+  }
   for (const Object& o : document.objects()) {
     if (attr(o, "kind") != "wall" || !document.isVisible(o.id)) continue;
     const auto type = construction::wallType(attr(o, "wall_type"));
@@ -1112,6 +1132,19 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
       return upper.back().second;
     };
     const auto at = [&](double s, double z) { return gp_Pnt(nx * outer + ax * s, ny * outer + ay * s, z); };
+    const double own0 = s0, own1 = s1;
+    for (const End& e : ends) {
+      if (e.id == o.id || std::abs(e.nx * nx + e.ny * ny) > 0.02) continue;  // square to this one
+      double os0 = 1e300, os1 = -1e300, reach = -1e300, oz0 = 1e300, oz1 = -1e300;
+      for (const gp_Pnt& p : e.corners) {
+        const double s = p.X() * ax + p.Y() * ay;
+        os0 = std::min(os0, s), os1 = std::max(os1, s), reach = std::max(reach, p.X() * nx + p.Y() * ny);
+        oz0 = std::min(oz0, p.Z()), oz1 = std::max(oz1, p.Z());
+      }
+      if (std::abs(reach - outer) > 10.0 || oz0 > z0 + 600.0) continue;  // its end is in this front, as low as it
+      if (std::abs(os0 - own1) < 10.0 && oz1 > topAt(own1) - 600.0) s1 = std::max(s1, os1);
+      if (std::abs(os1 - own0) < 10.0 && oz1 > topAt(own0) - 600.0) s0 = std::min(s0, os0);
+    }
     for (std::size_t f = 0; f < floors.size(); ++f) {
       // The storey's band of heights: from its floor (the lowest from below everything) to the next floor.
       const double lo = std::max(z0, f == 0 ? -std::numeric_limits<double>::infinity() : floors[f].z);
