@@ -37,8 +37,8 @@ def src(letter):
 # ---- 累積荷重 ----
 # 柱の小径の Wd（N/m²）。1階 =（1階の Σw + 積載の差 0.7 kN/m² × 2階の床面積）÷ 1階の床面積、2階 = 2階の Σw ÷ 2階の床面積（例題 K と同じ式）。
 # Σw は流した後の check_wall_quantity の lw_model.sum_kn、床面積は area_model_m2。
-WD = {"e": (3399, 931), "g": (2225, 1189), "n": (2998, 1265)}
-LEAN_TO = {"g": 46.37, "n": 26.5}  # 上に 2 階の無い 1 階（下屋）の床面積 = 1階 − 2階
+WD = {"e": (3399, 931), "f": (2837, 1057), "g": (2225, 1189), "n": (2998, 1265)}
+LEAN_TO = {"f": 26.5, "g": 46.37, "n": 26.5}  # 上に 2 階の無い 1 階（下屋）の床面積 = 1階 − 2階
 
 
 def wall_quantity(letter):
@@ -187,7 +187,7 @@ def house_e():
 
 
 def house_f():
-    return [*frame("f", note=REMAKE), *old_plumbing("f", FAN, "LDK・2階ホール 壁付け（給気口は各居室）", "24時間連続運転", (12, 28)), *plumbing("f")]
+    return [*frame("f", note=REMAKE), *wall_quantity("f"), *old_plumbing("f", FAN, "LDK・2階ホール 壁付け（給気口は各居室）", "24時間連続運転", (12, 28)), *plumbing("f")]
 
 
 def house_g():
