@@ -73,6 +73,18 @@ void placeReviewDock(QMainWindow* window, QDockWidget* dock, QDockWidget* proper
     if (other != dock && other != properties && other->isVisible() && !other->isFloating() &&
         window->dockWidgetArea(other) == Qt::RightDockWidgetArea && other->property("sbrReviewDock").toBool())
       beside = other;
+  if (properties && !dock->property("sbrReviewDock").toBool())
+    // Lane uifix3: closed with ✕, its column went to the properties beside it and the 3D stayed as narrow (the right side keeps
+    // its width). The properties keep the width they had, so the 3D gets it back.
+    QObject::connect(dock, &QDockWidget::visibilityChanged, properties, [window, dock, properties](bool visible) {
+      if (visible || !dock->isHidden() || !properties || !properties->isVisible() || dock->isFloating() || properties->isFloating()) return;
+      for (QDockWidget* other : window->findChildren<QDockWidget*>())
+        if (other != dock && other->property("sbrReviewDock").toBool() && !other->isHidden() && !other->isFloating()) return;
+      const int width = properties->width();
+      QTimer::singleShot(0, properties, [window, properties, width] {
+        if (properties->isVisible() && !properties->isFloating()) window->resizeDocks({properties}, {width}, Qt::Horizontal);
+      });
+    });
   dock->setProperty("sbrReviewDock", true);
   // Lane uxreview1 (A-1): added across (Qt::Horizontal) for its own column. splitDockWidget(properties, dock) put both inside
   // the properties' tab group (属性｜タグ｜マテリアル), as a tab with no tab to press: neither could be seen or brought back.

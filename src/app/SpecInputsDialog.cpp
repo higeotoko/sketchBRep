@@ -2,6 +2,8 @@
 // the person adds, and what the sheet still says 未入力 of with the window each is given in (opened from here). OK keeps the
 // first two with the project (doc::setSpecInputs, one undo step).
 #include "MainWindow.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
+#include "MeaningColors.h"
 
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -56,8 +58,8 @@ void MainWindow::showSpecInputsDialog() {
   dialog.setObjectName(QStringLiteral("specInputsDialog"));
   dialog.setWindowTitle(tr("特記仕様書の入力"));
   auto* layout = new QVBoxLayout(&dialog);
-  layout->addWidget(note(tr("実施図の「特記仕様書」に出る言葉のうち、ほかに入れる所が無い物をここで入れます。壁・屋根・基礎・設備などは、元の窓で入れた値が"
-                            "そのまま出ます（3 つめのタブに、まだ未入力の行と入れる窓があります）。")));
+  layout->addWidget(new DetailNote(tr("実施図の「特記仕様書」に出る言葉のうち、ほかに入れる所が無い物を入れます。"),
+                             tr("壁・屋根・基礎・設備などは、元の窓で入れた値がそのまま出ます（3 つめのタブに、まだ未入力の行と入れる窓があります）。")));
   auto* tabs = new QTabWidget;
   tabs->setObjectName(QStringLiteral("specInputsTabs"));
   layout->addWidget(tabs, 1);
@@ -183,7 +185,7 @@ void MainWindow::showSpecInputsDialog() {
 
   auto* error = note({});
   error->setObjectName(QStringLiteral("specInputsError"));
-  error->setStyleSheet(QStringLiteral("color:#d03030"));
+  showMeaning(error, Meaning::Bad);
   error->hide();
   layout->addWidget(error);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);

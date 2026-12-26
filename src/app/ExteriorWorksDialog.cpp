@@ -3,6 +3,7 @@
 // 「選んだ線・輪郭から足す」; then its finish and sizes. Kept with Modeler::setExteriorWorks (one undo step); the AI does the
 // same with set_exterior_works. 塀 and ます have windows of their own (their inputs are drawn on the 外構図 too).
 #include "MainWindow.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "NumberFields.h"
 #include "TableColumns.h"
 
@@ -107,9 +108,8 @@ void MainWindow::showExteriorWorksDialog() {
   dialog.setObjectName(QStringLiteral("exteriorWorksDialog"));
   dialog.setWindowTitle(tr("外構"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* lead = new QLabel(tr("実施図の「外構図」と「外構表」に出る物です。敷地に線や輪郭を描いて選んでから開き、種類を選んで足します。"
-                             "塀・ます・擁壁・ポーチは、それぞれの入力から外構図に出ます（ここには入れません）。確認申請の図面は変わりません。"));
-  lead->setWordWrap(true);
+  auto* lead = new DetailNote(tr("実施図の「外構図」「外構表」に出る物です。確認申請の図面は変わりません。"),
+                             tr("敷地に線や輪郭を描いて選んでから開き、種類を選んで足します。\n塀・ます・擁壁・ポーチは、それぞれの入力から外構図に出ます（ここには入れません）。"));
   layout->addWidget(lead);
   auto* list = new QTableWidget(0, 5);
   list->setObjectName(QStringLiteral("exteriorList"));

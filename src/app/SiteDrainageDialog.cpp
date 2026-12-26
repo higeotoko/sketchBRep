@@ -2,6 +2,7 @@
 // a table each, rows added by hand or from the lines the person drew and selected (each selected line becomes a pipe, a
 // sewer main or a retaining wall; its corners can become basins). Kept with Modeler::setSiteDrainage (one undo step).
 #include "MainWindow.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "TableColumns.h"  // docs/lanes/uifix.md
 
 #include <QCheckBox>
@@ -102,8 +103,8 @@ void MainWindow::showSiteDrainageDialog() {
   dialog.setObjectName(QStringLiteral("siteDrainageDialog"));
   dialog.setWindowTitle(tr("配置図の排水・擁壁"));
   auto* layout = new QVBoxLayout(&dialog);
-  layout->addWidget(new QLabel(tr("配置図に描く、ます・排水管（上流から下流へ）・公共下水道・擁壁を入れます。\n"
-                                  "位置は mm（x,y; x,y …）。線を描いて選んでおくと「選んだ線から足す」で入ります。")));
+  layout->addWidget(new DetailNote(tr("配置図に描く、ます・排水管・公共下水道・擁壁を入れます。"),
+                             tr("排水管は上流から下流へ。位置は mm（x,y; x,y …）。\n線を描いて選んでおくと「選んだ線から足す」で入ります。")));
   auto* tabs = new QTabWidget;
   layout->addWidget(tabs);
 

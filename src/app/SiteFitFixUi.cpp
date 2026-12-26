@@ -7,15 +7,20 @@
 #include <QMessageBox>
 #include <QScopedValueRollback>
 #include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <Bnd_Box.hxx>
 #include <Quantity_Color.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS_Shape.hxx>
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "Viewport.h"
 #include "sbr/SiteFitFix.h"
+#include "sbr/doc/Modeler.h"
 #include "sbr/doc/SiteFit.h"
 
 namespace sbr::app {
@@ -23,7 +28,7 @@ using json = nlohmann::json;
 
 namespace {
 // The thing told first (the hatch, the hood) and what it runs into are in one colour, where its thing would go in the preview's blue.
-const Quantity_Color kThere(0.95, 0.30, 0.05, Quantity_TOC_sRGB), kGoes(0.10, 0.45, 0.95, Quantity_TOC_sRGB);
+const Quantity_Color kThere = meaningShape(Meaning::Bad), kGoes = meaningShape(Meaning::Guide);
 }  // namespace
 
 void MainWindow::clearSiteFitLight(bool always) {
@@ -57,13 +62,29 @@ void MainWindow::showSiteFitPlace(const std::string& key) {
     if (b.CornerMin().X() > at.X() + kRound || b.CornerMax().X() < at.X() - kRound || b.CornerMin().Y() > at.Y() + kRound || b.CornerMax().Y() < at.Y() - kRound) continue;
     low = std::min(low, b.CornerMin().Z()), high = std::max(high, b.CornerMax().Z());
   }
+  // Lane uifix3: a room told (「床が厚すぎる」) is a name with no shape: nothing was lit though the words said so. Its floor is, then.
+  std::vector<std::pair<TopoDS_Shape, Quantity_Color>> lit;
+  for (const auto& id : there)
+    if (const TopoDS_Shape shape = modeler_.document().worldShape(id); !shape.IsNull() && TopExp_Explorer(shape, TopAbs_EDGE).More())
+      lit.emplace_back(shape, kThere);
+  const bool roomsOnly = lit.empty();
+  for (const doc::RoomInfo& room : doc::Modeler::roomsIn(modeler_.document())) {
+    if (!roomsOnly || std::find(there.begin(), there.end(), room.id) == there.end()) continue;
+    const auto& outline = room.innerKnown && room.inner.size() >= 3 ? room.inner : room.centre;
+    if (outline.size() < 3) continue;
+    BRepBuilderAPI_MakePolygon around;
+    for (const auto& p : outline) around.Add(gp_Pnt(p.X(), p.Y(), room.at.Z()));
+    around.Close();
+    if (!around.IsDone()) continue;
+    BRepBuilderAPI_MakeFace floor(around.Wire(), Standard_True);
+    if (!floor.IsDone()) continue;
+    lit.emplace_back(floor.Shape(), kThere);
+    low = std::min(low, room.at.Z()), high = std::max(high, room.at.Z());
+  }
   if (low > high) {  // a room's marker far from it, nothing there with a shape: what is told, all of it
     if (!there.empty()) viewport_->fitObjects(there);
     return;
   }
-  std::vector<std::pair<TopoDS_Shape, Quantity_Color>> lit;
-  for (const auto& id : there)
-    if (const TopoDS_Shape shape = modeler_.document().worldShape(id); !shape.IsNull()) lit.emplace_back(shape, kThere);
   if (fit.kind == "hatch_over_framing" || fit.kind == "hood_off_wall")  // the device's own mark is small: its place as a ball too
     lit.emplace_back(BRepPrimAPI_MakeSphere(at, 60).Shape(), kThere);
   if (hasPendingProposal() && fit.to) lit.emplace_back(BRepPrimAPI_MakeSphere(*fit.to, 60).Shape(), kGoes);
@@ -75,7 +96,8 @@ void MainWindow::showSiteFitPlace(const std::string& key) {
   box.Add(gp_Pnt(at.X() - kRound, at.Y() - kRound, low));
   box.Add(gp_Pnt(at.X() + kRound, at.Y() + kRound, std::min(high, low + 3 * kRound)));
   viewport_->fitBox(box);
-  setStatus(QString::fromStdString(doc::siteFitTitle(modeler_.document(), fit)) + tr("：色の付いた物が、当たっている物です"));
+  setStatus(QString::fromStdString(doc::siteFitTitle(modeler_.document(), fit)) +
+            (lit.empty() ? QString() : tr("：色の付いた物が、当たっている物です")));
 }
 
 void MainWindow::previewSiteFitFix(const std::string& key) {

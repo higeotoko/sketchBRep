@@ -19,6 +19,7 @@
 #include <nlohmann/json.hpp>
 
 #include "InputLinks.h"
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "Messages.h"
 #include "NumberFields.h"
@@ -134,7 +135,7 @@ void MainWindow::showWindLoadDialog() {
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("windMessage"));
   message->setWordWrap(true);
-  message->setStyleSheet(QStringLiteral("color: #c62828;"));
+  showMeaning(message, Meaning::Bad);
   message->hide();
   layout->addWidget(message);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);

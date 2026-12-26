@@ -1,5 +1,6 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "MaterialEditor.h"
+#include "MeaningColors.h"
 
 #include <algorithm>
 #include <cmath>
@@ -106,7 +107,7 @@ MaterialEditor::MaterialEditor(QWidget* parent) : QWidget(parent) {
   nameColumn->addLayout(nameRow);
   auto* hint = new QLabel(tr("色・テクスチャを変えても名前と ID は変わりません。塗った面はすべて変わります。"));
   hint->setWordWrap(true);
-  hint->setStyleSheet(QStringLiteral("color: gray; font-size: 9pt"));
+  showMeaning(hint, Meaning::Aside, QStringLiteral("font-size: 9pt;"));
   nameColumn->addWidget(hint);
   top->addLayout(nameColumn);
   layout->addLayout(top);

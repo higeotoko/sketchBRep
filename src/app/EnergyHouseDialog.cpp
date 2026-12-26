@@ -31,6 +31,7 @@
 #include <memory>
 
 #include "EnergyWebClient.h"
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "sbr/doc/EnergyHouse.h"
 #include "sbr/doc/EnergyWeb.h"
@@ -297,7 +298,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     missingFields->clear();
     for (const doc::HouseMissing& m : xml.missing) {
       auto* item = new QListWidgetItem(QString::fromStdString(m.words));
-      item->setForeground(QColor(176, 0, 0));
+      showMeaning(item, Meaning::Attention);
       missing->addItem(item);
       missingFields->push_back(m.field.empty() ? m.words : m.field);
     }

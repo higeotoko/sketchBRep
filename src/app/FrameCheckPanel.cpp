@@ -1,4 +1,5 @@
 #include "FrameCheckPanel.h"
+#include "MeaningColors.h"
 
 #include <chrono>
 
@@ -29,6 +30,9 @@ QString outcome(const std::string& s) {
   if (s == "fail") return QStringLiteral("満たさない");
   if (s == "not_evaluated") return QStringLiteral("未評価");
   return QStringLiteral("対象外");
+}
+Meaning meaningOf(const std::string& s) {
+  return s == "pass" ? Meaning::Good : s == "fail" ? Meaning::Bad : s == "not_evaluated" ? Meaning::Unrated : Meaning::Aside;
 }
 // Lane bugfix1 (handson 9-1): a row lacking a key the line wants is drawn with what it has (a list it lacks counts 0, a
 // number it lacks is 「—」), never thrown out of: one such row emptied the whole table before.
@@ -130,7 +134,7 @@ FrameCheckPanel::FrameCheckPanel(MainWindow* window)
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table_->setSelectionBehavior(QAbstractItemView::SelectRows);
   table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-  table_->setColumnWidth(0, 75);
+  table_->setColumnWidth(0, 100);  // the mark and 「満たさない」
   table_->setColumnWidth(1, 85);
   table_->setColumnWidth(2, 210);
   table_->setColumnWidth(3, 330);
@@ -279,6 +283,7 @@ void FrameCheckPanel::populate() {
       item->setToolTip(string(r.dump(2)));
       table_->setItem(row, col, item);
     }
+    showMeaning(table_->item(row, 0), meaningOf(state));
     table_->item(row, 0)->setData(Qt::UserRole, ids);
     // lane nobori2: what lights in 3D when the row is clicked
     table_->item(row, 0)->setData(Qt::UserRole + 1, string(state));
@@ -291,10 +296,7 @@ void FrameCheckPanel::highlightRow(int row) {
   std::vector<std::pair<TopoDS_Shape, Quantity_Color>> shapes;
   if (row >= 0 && row < table_->rowCount() && table_->item(row, 0)) {
     const auto state = table_->item(row, 0)->data(Qt::UserRole + 1).toString();
-    const Quantity_Color tone = state == QStringLiteral("fail")            ? Quantity_Color(0.95, 0.15, 0.10, Quantity_TOC_sRGB)
-                                : state == QStringLiteral("not_evaluated") ? Quantity_Color(1.00, 0.65, 0.00, Quantity_TOC_sRGB)
-                                : state == QStringLiteral("pass")          ? Quantity_Color(0.10, 0.75, 0.30, Quantity_TOC_sRGB)
-                                                                           : Quantity_Color(0.40, 0.55, 0.95, Quantity_TOC_sRGB);
+    const Quantity_Color tone = meaningShape(meaningOf(state.toStdString()));
     const auto& d = window_->modeler().document();
     for (const auto& id : table_->item(row, 0)->data(Qt::UserRole).toStringList()) {
       const auto* o = d.find(id.toStdString());
@@ -306,7 +308,7 @@ void FrameCheckPanel::highlightRow(int row) {
     for (const auto& p : points)
       if (p.is_array() && p.size() == 3)
         shapes.push_back({BRepPrimAPI_MakeSphere(gp_Pnt(p[0].get<double>(), p[1].get<double>(), p[2].get<double>()), 90).Shape(),
-                          Quantity_Color(0.95, 0.15, 0.10, Quantity_TOC_sRGB)});
+                          meaningShape(Meaning::Bad)});
   }
   highlighted_ = static_cast<int>(shapes.size());
   window_->viewport().setCheckHighlight(shapes);

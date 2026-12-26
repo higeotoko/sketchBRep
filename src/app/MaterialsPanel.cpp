@@ -1,4 +1,5 @@
 #include "MaterialsPanel.h"
+#include "MeaningColors.h"
 
 #include "BuiltinMaterialData.h"
 #include "MaterialEditor.h"
@@ -208,7 +209,7 @@ void MaterialsPanel::refresh(const doc::Document& document, const std::optional<
       }
       auto* item = new QListWidgetItem(presetIcon(i), QString::fromUtf8(p.name));
       item->setData(kPresetRole, i);
-      item->setForeground(QColor(110, 110, 110));
+      item->setForeground(meaningText(Meaning::Aside));
       list_->addItem(item);
     }
   }

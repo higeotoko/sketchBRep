@@ -55,7 +55,7 @@ void FurnishingTool::activate() {
   if (!k) return;
   host_.setMeasurement(QObject::tr("幅"), width_ ? mm0(*width_) : k->fill ? QString() : mm0(k->usual.width));
   host_.setStatus(k->fill ? QObject::tr("%1：室の中をクリック（壁から壁まで置きます。作業面の階の床）").arg(QString::fromStdString(k->label))
-                          : QObject::tr("%1：付けたい壁の近くをクリック（既定の大きさで壁に付けて置きます。数値を打つと幅。作業面の階の床）")
+                          : QObject::tr("%1：付けたい壁の近くをクリック　数値：幅\n既定の大きさで、壁に付けて置きます。高さは作業面の階の床")
                                 .arg(QString::fromStdString(k->label)));
 }
 

@@ -70,8 +70,8 @@ void EdgePointTool::activate() {
   hovered_.reset();
   lastEdge_.reset();
   host_.viewport().setPickMode(PickMode::Objects);
-  host_.setStatus(QObject::tr("辺をクリックして点を打つ（中点などにスナップ）。「/3」で辺を 3 等分、長さを打つと近い端からその距離。"
-                              "打った点は、移動ツールで Alt+クリックしてつまむと形が変わります"));
+  host_.setStatus(QObject::tr("辺をクリック：点を打つ　「/3」：3 等分　数値：端からの距離\n"
+                              "中点などに吸着します。長さは近い端から。打った点は、移動ツールで Alt+クリックしてつまむと形が変わります"));
   host_.setMeasurement(QObject::tr("距離 / 等分"), QString());
 }
 
@@ -208,8 +208,8 @@ void TrimTool::activate() {
   boundaries_ = host_.selection();
   host_.viewport().setPickMode(PickMode::Objects);
   host_.setStatus(boundaries_.empty()
-                      ? QObject::tr("線・壁・部材の、消す側をクリック（トリム）。Shift+クリックで近い端を延ばす（延長）。境界は見えている物すべて")
-                      : QObject::tr("線・壁・部材の、消す側をクリック（トリム）。Shift+クリックで延長。境界は選んだ %1 個").arg(boundaries_.size()));
+                      ? QObject::tr("クリック：消す側（トリム）　Shift+クリック：近い端を延ばす（延長）\n線・壁・部材を切ります。境界は見えている物すべて")
+                      : QObject::tr("クリック：消す側（トリム）　Shift+クリック：延長　境界：選んだ %1 個\n線・壁・部材を切ります").arg(boundaries_.size()));
 }
 
 void TrimTool::cancel() {

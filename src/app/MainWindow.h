@@ -34,6 +34,8 @@ class QPushButton;  // lane gui2
 
 namespace sbr::app {
 
+class StatusGuide;  // lane uifix3
+
 class AiBridge;
 class SnapSwitches;  // lane snaps
 class SourceMemory;  // lane trialwalk2
@@ -446,7 +448,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   struct Lit {
     std::size_t lit = 0, shapes = 0;
   };
-  Lit lightThings(const std::vector<doc::ObjectId>& ids);
+  Lit lightThings(const std::vector<doc::ObjectId>& ids, bool inTheWay = false);  // inTheWay: red, as 当たる (lane uifix3)
   QString leavePlan();
   QString bringIntoView(const std::vector<doc::ObjectId>& ids, bool always);
   void showOpeningInTheWay(const QString& target);
@@ -559,6 +561,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showChatGptConnection();
   void syncEditContext();
   void refreshScenes();
+  // Lane uifix3: the scenes' bar only while there is a scene, and never while a button is held in the 3D (it would move under it).
+  void showScenesBar();
   void refreshTags();
   void sceneMenu(int index, const QPoint& globalPos);
 
@@ -582,7 +586,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   int recoveryGeneration_ = 0;
   int autosaveMinutes_ = 5;
   int backupGenerations_ = 3;
-  QLabel* status_ = nullptr;
+  StatusGuide* status_ = nullptr;
   QLabel* measurementLabel_ = nullptr;
   // The unit of the value in the box, shown beside it (not in the box, so
   // typing never has to work around it).

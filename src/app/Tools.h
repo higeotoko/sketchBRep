@@ -25,6 +25,12 @@
 class QKeyEvent;
 
 namespace sbr::app {
+
+// Lane uifix3: `tail` (the snap, a lock) at the end of a hint's first line, the one that is shown (ToolHost::setStatus).
+inline QString hintWith(const QString& hint, const QString& tail) {
+  const auto at = hint.indexOf(QLatin1Char('\n'));
+  return at < 0 ? hint + tail : hint.left(at) + tail + hint.mid(at);
+}
 struct FacePick;
 class OpeningGrips;  // lane gui3 (OpeningGrips.h)
 class FurnishingGrips;  // lane furniture1 (FurnishingTool.h)
@@ -43,6 +49,7 @@ class ToolHost {
   virtual ~ToolHost() = default;
   virtual doc::Modeler& modeler() = 0;
   virtual Viewport& viewport() = 0;
+  // Lane uifix3: 「キー：動き」 in the first line, short enough for a narrow window; what follows a line break is behind 「もっと」.
   virtual void setStatus(const QString& text) = 0;
   virtual void setMeasurement(const QString& label, const QString& value) = 0;
   virtual void reportError(const QString& text) = 0;

@@ -1,6 +1,7 @@
 // Lane smalltools (docs/lanes/smalltools.md): see InterferenceDialog.h.
 #include "InterferenceDialog.h"
 #include "ListNames.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRep_Builder.hxx>
@@ -61,12 +62,8 @@ InterferenceDialog::InterferenceDialog(MainWindow* window)
   setWindowTitle(tr("干渉検査（立体の重なり）"));
   resize(820, 460);
   auto* layout = new QVBoxLayout(this);
-  auto* explanation = new QLabel(
-      tr("立体が重なっている所を探します。行を選ぶと 2 つの物を選び、その所へ寄ります（橙の箱が重なり）。\n"
-         "木造の架構の部材どうしは「構造の診断」（COM-01）が見るので、ここでは見ません。壁と中の部材など、わざと重ねて描く組は"
-         "表で外します（下の行にカーソルを置くと理由）。形の重なりだけで、耐力・納まりの合否ではありません。"),
-      this);
-  explanation->setWordWrap(true);
+  auto* explanation = new DetailNote(tr("立体が重なっている所を探します。形の重なりだけで、耐力・納まりの合否ではありません。"),
+                             tr("行を選ぶと 2 つの物を選び、その所へ寄ります（橙の箱が重なり）。\n木造の架構の部材どうしは「構造の診断」（COM-01）が見るので、ここでは見ません。\n壁と中の部材など、わざと重ねて描く組は表で外します（下の行にカーソルを置くと理由）。"), this);
   layout->addWidget(explanation);
   scope_ = new QLabel(this);
   scope_->setObjectName(QStringLiteral("interferenceScope"));
