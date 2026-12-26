@@ -357,6 +357,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_framefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

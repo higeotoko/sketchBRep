@@ -9446,7 +9446,7 @@ const std::vector<CommandDef>& commands() {
        "storey_height (1FL to 2FL), eave_height (the top storey's FL to 桁天端), foundation_top (over GL) (mm, where the project's "
        "levels do not say them), eave_projection, gable_projection (mm from the column axes), roof_braces:true|false (the 火打梁 at "
        "the corners of the 小屋ばり組; true the default), overhang_members:auto|off (balconies' 跳ね出し梁, bay windows' 持ち出し材), "
-       "stair_openings:auto|off (the second floor opened over a stair by itself), "
+       "stair_openings:auto|grid|off (the second floor opened over a stair by itself; auto: up to a 受け梁 at the stair's own end where that is 300 mm or more short of the grid line, also for a floor_openings rectangle that is just the stair's bays, which then goes with the stair; grid: up to the grid lines), "
        "void_openings:auto|off (and where a room of the second storey is named or used as a 吹抜け; result void_openings), panels (the bearing walls' 面材: "
        "add_bearing_wall writes them), "
        "ridge_axis:x|y,roof_pitch:4 (sun),roof_angle (degrees instead),origin:[x,y,z],grid (existing id), "

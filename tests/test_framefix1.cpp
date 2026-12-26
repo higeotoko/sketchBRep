@@ -4,6 +4,8 @@
 
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cmath>
 #include <set>
 #include <string>
 #include <vector>
@@ -12,6 +14,8 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetParts.h"
+#include "sbr/doc/SiteFit.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -210,4 +214,128 @@ TEST_F(FrameFix1, AVoidByItsUseIsNoFloorArea) {
   ASSERT_TRUE(m.setRoomFinish(over, finish));
   const double byUse = area();
   EXPECT_NEAR(byUse, with - (2 * M) * (2 * M), 1);
+}
+
+// B-5: the hole over a stair went on to the grid line past the stair's end, so there was no floor where one comes up. It ends
+// at a 受け梁 at the stair's end now, the floor past it stays, and the hole goes with the stair when that is moved.
+TEST_F(FrameFix1, AStairsHoleEndsAtTheStairAndGoesWithIt) {
+  house(json::array());
+  const double end = 3 * M + 250;  // 660 short of the line X5
+  const std::string stair = ok("create_stair", {{"path", {{250, 1.5 * M}, {end, 1.5 * M}}}, {"base", FL1}, {"rise", FL2 - FL1}, {"width", 780}}).at("id");
+  const auto look = [&](const json& made, int bay) {
+    const json note = made.at("stair_openings")[0];
+    ASSERT_EQ(note.at("x")[1], 4) << note.dump();
+    ASSERT_EQ(note.at("y"), json::array({bay, bay + 1})) << note.dump();
+    EXPECT_TRUE(note.contains("edge_beams")) << note.dump();
+    EXPECT_FALSE(warning(made, "階段の端までにしました").empty());
+    const double from = note.at("x")[0].get<int>() * M;
+    std::vector<Part> edge;
+    for (const auto& p : parts({"floor_beam"}))
+      if (p.key.find("/stair_edge/") != std::string::npos) edge.push_back(p);
+    ASSERT_EQ(edge.size(), 1u);
+    EXPECT_NEAR(edge[0].b[0], end, 1.01);  // its near side at the stair's end
+    EXPECT_NEAR(edge[0].b[4] - edge[0].b[1], M, 130);
+    const double middle = (edge[0].b[0] + edge[0].b[3]) / 2;
+    EXPECT_EQ(within(from, bay * M, end, (bay + 1) * M), "");
+    // The floor past it: boards over the whole of the strip.
+    double boards = 0;
+    for (const auto& p : parts({"floor_sheathing"}))
+      if (p.b[5] > FL2 - 200) boards += std::max(0.0, std::min(p.b[3], 4 * M) - std::max(p.b[0], middle)) * std::max(0.0, std::min(p.b[4], (bay + 1) * M) - std::max(p.b[1], bay * M));
+    EXPECT_NEAR(boards, (4 * M - middle) * M, (4 * M - middle) * M * 0.02);
+    EXPECT_EQ(failed(), "");
+  };
+  json made = frame(json::object());
+  look(made, 1);
+  const json bays = made.at("stair_openings")[0];
+  // The same bays given by hand (as the examples have them): the same.
+  made = frame({{"floor_openings", {{{"storey", 2}, {"x", bays.at("x")}, {"y", bays.at("y")}}}}});
+  EXPECT_EQ(made.at("stair_openings")[0].at("status"), "given");
+  look(made, 1);
+  for (const auto& h : floorHoles(m.document(), "second_floor"))
+    if (h.given) EXPECT_LT(h.at[2], end + 80);
+  // The stair a bay aside: the hole with it, and floor where it was.
+  ok("move", {{"ids", {stair}}, {"vector", {0, M, 0}}});
+  made = frame(json::object());
+  EXPECT_TRUE(made.at("stair_openings")[0].value("moved", false)) << made.at("stair_openings").dump();
+  look(made, 2);
+  EXPECT_NE(within(2 * M, M, 3 * M, 2 * M), "");
+  // Up to the grid lines when asked.
+  made = frame({{"stair_openings", "grid"}});
+  EXPECT_FALSE(made.at("stair_openings")[0].contains("edge_beams"));
+  EXPECT_EQ(within(3 * M, 2 * M, 4 * M, 3 * M), "");
+}
+
+// Another hole than the stair's own bays is a person's: as given.
+TEST_F(FrameFix1, AWiderHoleOverAStairIsAsGiven) {
+  house(json::array());
+  ok("create_stair", {{"path", {{250, 1.5 * M}, {3 * M + 250, 1.5 * M}}}, {"base", FL1}, {"rise", FL2 - FL1}, {"width", 780}});
+  const json made = frame({{"floor_openings", {{{"storey", 2}, {"x", {1, 4}}, {"y", {1, 3}}}}}});
+  EXPECT_FALSE(made.at("stair_openings")[0].contains("edge_beams"));
+  EXPECT_EQ(within(M, M, 4 * M, 3 * M), "");
+}
+
+// B-6: beside an earth floor a joist lay on the outer wall's line, across the front door. None there; the rest of it stays and
+// its end is on the sill of the earth floor's side.
+TEST_F(FrameFix1, NoJoistLiesAcrossTheDoorOfAnEarthFloor) {
+  for (const bool corner : {true, false}) {
+    SCOPED_TRACE(corner);
+    m.newDocument();
+    frameId.clear();
+    house(json::array());
+    const int x0 = corner ? 4 : 2;
+    const json made = frame({{"first_floor_system", "joist"}, {"earth_floors", {{{"x", {x0, x0 + 2}}, {"y", {0, 2}}}}}});
+    int beside = 0, inside = 0;
+    for (const auto& p : parts({"joist"})) {
+      if (p.b[2] > FL1 + 100) continue;
+      const bool overlaps = p.b[0] < (x0 + 2) * M + 60 && p.b[3] > x0 * M - 60 && p.b[1] < 2 * M - 70 && p.b[4] > 70;
+      const double mx = (p.b[0] + p.b[3]) / 2, my = (p.b[1] + p.b[4]) / 2;
+      const bool inner = std::abs(mx - x0 * M) < 1 || std::abs(my - 2 * M) < 1 || (!corner && std::abs(mx - (x0 + 2) * M) < 1);
+      inside += overlaps && !inner;
+      beside += !overlaps;
+    }
+    EXPECT_EQ(inside, 0);
+    EXPECT_GT(beside, 5);
+    EXPECT_TRUE(warning(made, "土間の際で止めた根太").empty()) << warning(made, "土間の際で止めた根太");
+    EXPECT_EQ(failed(), "");
+  }
+}
+
+// The examples the two were found on: as they are saved nothing changes; made again (in memory) the floor comes up to the stair
+// and no joist lies across the front door.
+TEST_F(FrameFix1, TheExamplesMadeAgain) {
+  for (const char* name : {"f", "g", "n"}) {
+    SCOPED_TRACE(name);
+    m.newDocument();
+    ok("open", {{"path", std::string(SBR_SOURCE_DIR) + "/examples/example_" + name + ".sbr"}});
+    const auto across = [&] {
+      const auto fits = siteFits(m.document());
+      return std::count_if(fits.begin(), fits.end(), [](const SiteFit& f) { return f.kind == "joist_across_entrance"; });
+    };
+    const auto past = [&] {  // how far the frame's hole goes on past the stair, at the most
+      double out = 0;
+      for (const auto& o : m.document().objects()) {
+        const auto kind = o.attributes.find("kind");
+        if (kind == o.attributes.end() || kind->second != "stair") continue;
+        Bnd_Box b = m.document().worldBounds(o);
+        b.SetGap(0);
+        double s[6];
+        b.Get(s[0], s[1], s[2], s[3], s[4], s[5]);
+        for (const auto& h : floorHoles(m.document(), "second_floor"))
+          if (h.given && h.stair) out = std::max({out, s[0] - h.at[0], s[1] - h.at[1], h.at[2] - s[3], h.at[3] - s[4]});
+      }
+      return out;
+    };
+    const auto acrossWas = across();  // (1 and 600 to 840 mm as they were saved on 2026-12-26; the saved ones may be made again)
+    const double pastWas = past();
+    RecordProperty(std::string(name) + "_was", std::to_string(acrossWas) + " " + std::to_string(pastWas));
+    for (const auto& o : m.document().objects())
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frameId = o.id;
+    ok("generate_frame", {{"replace", frameId}, {"inputs", json::object()}, {"preview", false}, {"expected_revision", m.history().revision()}});
+    EXPECT_EQ(across(), 0);
+    EXPECT_LT(past(), 300);
+    EXPECT_EQ(failed(), "");
+    ASSERT_TRUE(m.undo());
+    EXPECT_EQ(across(), acrossWas);
+    EXPECT_NEAR(past(), pastWas, 0.01);
+  }
 }

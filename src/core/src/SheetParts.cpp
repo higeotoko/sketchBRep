@@ -287,8 +287,19 @@ std::vector<std::array<double, 4>> planOpenings(const Document& document, const 
     if (!gridNode || !gridNode->grid || !wanted.is_array()) continue;
     const auto& grid = *gridNode->grid;
     const gp_Trsf w = document.worldTransform(*gridObject);
+    const auto ends = manifest.value("stair_holes", nlohmann::json::array());  // lane framefix1
     for (const auto& r : wanted) {
       if (!r.is_object() || r.value("storey", 2) != storey || !r.contains("x") || !r.contains("y")) continue;
+      // Lane framefix1: a stair's hole ends at the 受け梁 at the stair's end, not at the grid line past it.
+      if (storey == 2 && ends.is_array()) {
+        const auto own = std::find_if(ends.begin(), ends.end(), [&](const auto& e) { return e.contains("mm") && e.at("x") == r.at("x") && e.at("y") == r.at("y"); });
+        if (own != ends.end()) {
+          const auto& mm = own->at("mm");
+          const gp_Pnt a = gp_Pnt(mm[0], mm[2], 0).Transformed(w), b = gp_Pnt(mm[1], mm[3], 0).Transformed(w);
+          out.push_back({std::min(a.X(), b.X()), std::min(a.Y(), b.Y()), std::max(a.X(), b.X()), std::max(a.Y(), b.Y())});
+          continue;
+        }
+      }
       const auto offset = [](const std::vector<GridAxis>& axes, const nlohmann::json& i) -> std::optional<double> {
         if (!i.is_number_integer() || i.get<int>() < 0 || i.get<std::size_t>() >= axes.size()) return std::nullopt;
         return axes[i.get<std::size_t>()].offset;
