@@ -75,6 +75,7 @@ class PermitWorkflowPanel : public QWidget {
   void showEvent(QShowEvent* event) override;
 
   void resizeEvent(QResizeEvent* event) override;
+  bool eventFilter(QObject* watched, QEvent* event) override;  // lane panelfix1
 
  private:
   void fitColumns();

@@ -224,6 +224,7 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   checks_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
   checks_->header()->setSectionResizeMode(1, QHeaderView::Fixed);  // fitColumns
   checks_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  checks_->viewport()->installEventFilter(this);
   edit_->setObjectName(QStringLiteral("permitWorkflowEdit"));
   fix_->setObjectName(QStringLiteral("permitWorkflowFix"));
   fix_->setToolTip(translated("直す案を写しで試して、青い影で見せます。「適用」を押すまで何も変わりません"));
@@ -272,9 +273,13 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   buttons->addStretch(1);
   right->addLayout(buttons);
   right->addWidget(confirmation_);
-  right->addWidget(confirm_, 0, Qt::AlignLeft);
+  // Lane panelfix1: on one line; a line more for the list (stage 1's last row was cut on a screen at 175 %).
+  auto* marks = new QHBoxLayout;
+  marks->addWidget(confirm_);
+  marks->addStretch(1);
+  marks->addWidget(preview_);
+  right->addLayout(marks);
   right->addStretch(1);
-  right->addWidget(preview_, 0, Qt::AlignLeft);
   auto* gate = new QLabel(translated("申請用出力は保留。申請先・適用法令・必要図書の確認が残っています。"), this);
   gate->setObjectName(QStringLiteral("permitWorkflowGate"));
   gate->setWordWrap(true);
@@ -333,6 +338,13 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
 }
 
 PermitWorkflowPanel::~PermitWorkflowPanel() { leaveJobs(); }
+
+// Lane panelfix1: the list's own width changes without the panel's: its scroll bar comes and goes with the rows, after they
+// were put in. Its columns are given for the width it has.
+bool PermitWorkflowPanel::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == checks_->viewport() && event->type() == QEvent::Resize) fitColumns();
+  return QWidget::eventFilter(watched, event);
+}
 
 // Lane panelfix1: closing waited for the stage being read (8-14 s on a whole house). What reads has a copy of the model of
 // its own; it stops at the next result it asks for, and the main window waits for that much when the program ends.
