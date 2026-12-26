@@ -95,19 +95,23 @@ bool sameShapeText(const std::string& a, const std::string& b) {
   }
 }
 
-bool sameSaved(const json& a, const json& b, std::string& where) {
+// `rounded`: an answer, its lengths rounded to 0.1 mm (3624.75 read back may be the other side of the half).
+bool sameSaved(const json& a, const json& b, std::string& where, bool rounded = false) {
   if (a == b) return true;
-  if (a.is_number() && b.is_number()) return closeNumbers(a.get<double>(), b.get<double>());
+  if (a.is_number() && b.is_number()) {
+    const double l = a.get<double>(), r = b.get<double>();
+    return closeNumbers(l, r) || (rounded && std::abs(l) > 100.0 && std::abs(l - r) < 0.1001);
+  }
   if (a.is_string() && b.is_string())
     return a.get_ref<const std::string&>().find("CASCADE Topology") != std::string::npos && sameShapeText(a.get_ref<const std::string&>(), b.get_ref<const std::string&>());
   if (a.type() != b.type() || !a.is_structured() || a.size() != b.size()) return false;
   if (a.is_array()) {
     for (std::size_t i = 0; i < a.size(); ++i)
-      if (!sameSaved(a[i], b[i], where)) { where = "/" + std::to_string(i) + where; return false; }
+      if (!sameSaved(a[i], b[i], where, rounded)) { where = "/" + std::to_string(i) + where; return false; }
     return true;
   }
   for (const auto& [k, v] : a.items())
-    if (!b.contains(k) || !sameSaved(v, b[k], where)) { where = "/" + k + where; return false; }
+    if (!b.contains(k) || !sameSaved(v, b[k], where, rounded)) { where = "/" + k + where; return false; }
   return true;
 }
 
@@ -262,6 +266,7 @@ void Run::lookClosely(const std::string& command, const json& args, const std::s
   wild_ = wild_ || hasWildNumber(args);
   if (const std::string odd = oddNumbers(m_, now_, wild_, shapesSeen_); !odd.empty()) found("NUMBER", command, odd);
   const std::string asked = args.dump(-1, ' ', false, json::error_handler_t::replace);
+  if (args.is_object() && args.value("clear", json(false)) == true) return;  // asked to be taken out
   const bool sets = command.rfind("set_", 0) == 0 || asked.find("\"set_") != std::string::npos;  // (a set_ command gives the whole of its setting: what is left out is taken out)
   const Given had = givenIn(before), has = givenIn(now_);
   std::map<std::string, int> was, now, other;
@@ -278,6 +283,14 @@ void Run::lookClosely(const std::string& command, const json& args, const std::s
 
 // The frames, then the foundations, made again with the inputs they have: refused with a reason, or nothing of a person's is
 // lost, the inputs are the same, and a second time gives the same again. Then taken back.
+namespace {
+bool worked_out(const std::string& line) {  // what the frame writes on its own parts each time, by what stands on them now
+  for (const char* k : {"/carries_column", "/eave_to_verge", "/upper_column_on_beam", "/beam_over_opening", "/section_from", "/floor_beam_grade"})
+    if (line.find(k) != std::string::npos) return true;
+  return false;
+}
+}  // namespace
+
 void Run::makeAgain() {
   const std::size_t undoBefore = m_.history().undoCount();
   if (undoBefore >= 490) return;
@@ -310,7 +323,7 @@ void Run::makeAgain() {
       for (const auto& [i, t] : had.things)
         if (!t.key.empty()) generated.insert(t.kind);
       for (const std::string& line : goneBetween(had, has))
-        if (const auto at = line.find(" is gone ("); at == std::string::npos || !generated.count(line.substr(0, at))) found("REMAKE", command, line);
+        if (const auto at = line.find(" is gone ("); (at == std::string::npos || !generated.count(line.substr(0, at))) && !worked_out(line)) found("REMAKE", command, line);
       for (const std::string& line : looseEnds(before, once)) found("REMAKE", command, "loose " + line);
       if (const auto* now = m_.document().find(id)) {
         std::map<std::string, std::string> given, kept;
@@ -379,7 +392,7 @@ void Run::anotherProcess() {
     leaveOut(a);
     leaveOut(b);
     where.clear();
-    if (!sameSaved(a, b, where)) {
+    if (!sameSaved(a, b, where, true)) {
       std::string said;
       const json::json_pointer at(where);
       if (a.contains(at) && b.contains(at)) said = a.at(at).dump(-1, ' ', false, json::error_handler_t::replace).substr(0, 200) + " -> " + b.at(at).dump(-1, ' ', false, json::error_handler_t::replace).substr(0, 200);

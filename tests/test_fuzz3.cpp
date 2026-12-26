@@ -188,3 +188,74 @@ TEST(Fuzz3, TheSameCurveTwiceMakesNoSurface) {
   EXPECT_EQ(p.saved(), before);
   p.ok("create_regular_polygon", {{"center", {0, 0, 0}}, {"radius", 500}, {"sides", 8}});
 }
+
+// The grid a frame stands on was let go into loose lines by ungroup: the frame could never be made again, and nothing was said.
+TEST(Fuzz3, WhatAFrameStandsOnIsNotLetGoUnsaid) {
+  Plain p;
+  const std::string grid = p.ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", {1820, 1820}}, {"y_spacings", {1820, 1820}}}).at("grid");
+  const std::string frame = p.ok("generate_frame", {{"inputs", {{"grid", grid}}}, {"preview", false}, {"expected_revision", p.m.history().revision()}}).at("frame");
+  p.ok("generate_foundation", {{"inputs", {{"frame", frame}, {"type", "strip"}}}, {"preview", false}, {"expected_revision", p.m.history().revision()}});
+  const std::string before = p.saved();
+  const json refused = p.call("ungroup", {{"id", grid}});
+  EXPECT_FALSE(refused.value("ok", true));
+  EXPECT_NE(refused.dump().find("ほどけません"), std::string::npos) << refused.dump();
+  EXPECT_EQ(p.saved(), before);
+  // Taken away or let go on purpose: done, and said.
+  for (const json& call : {json{{"command", "delete"}, {"args", {{"ids", {grid}}}}}, json{{"command", "ungroup"}, {"args", {{"id", frame}}}}}) {
+    const json done = p.call(call.at("command"), call.at("args"));
+    EXPECT_TRUE(done.value("ok", false)) << done.dump();
+    EXPECT_NE(done.value("notes", json::array()).dump().find("作り直せなく"), std::string::npos) << done.dump().substr(0, 500);
+    ASSERT_TRUE(p.m.undo());
+    EXPECT_EQ(p.saved(), before);
+  }
+}
+
+// The grid a frame drew for itself was another one after each remake: the walls pinned to it no longer went with it.
+TEST(Fuzz3, WallsPinnedToAFramesOwnGridStayPinned) {
+  Plain p;
+  const std::string frame = p.ok("generate_frame", {{"inputs", {{"x_bays", 4}, {"y_bays", 3}}}, {"preview", false}, {"expected_revision", p.m.history().revision()}}).at("frame");
+  const std::string wall = p.ok("create_wall", {{"points", {{910, 910}, {910, 1820}}}, {"thickness", 120}, {"height", 2700}, {"base", 0}}).at("ids")[0];
+  p.ok("pin_to_grid", {{"ids", {wall}}});
+  const std::string pin = p.m.document().find(wall)->attributes.at("wall_grid_pin"), grid = json::parse(pin).at("grid");
+  ASSERT_TRUE(p.m.gridSpec(grid));
+  const json again = {{"replace", frame}, {"inputs", json::object()}, {"preview", false}};
+  const auto make = [&](json inputs) {
+    json a = again;
+    a["inputs"] = std::move(inputs), a["expected_revision"] = p.m.history().revision();
+    return p.call("generate_frame", a);
+  };
+  const std::string before = p.saved();
+  EXPECT_TRUE(make(json::object()).value("ok", false));
+  EXPECT_TRUE(p.m.gridSpec(grid));
+  EXPECT_EQ(p.m.document().find(wall)->attributes.at("wall_grid_pin"), pin);
+  ASSERT_TRUE(p.m.undo());
+  EXPECT_EQ(p.saved(), before);
+  // Other lines: it cannot stay the same grid, and what is let go of is said.
+  const json more = make({{"x_bays", 5}});
+  ASSERT_TRUE(more.value("ok", false)) << more.dump().substr(0, 400);
+  EXPECT_NE(more.value("notes", json::array()).dump().find("前の通り芯に付けてあった 1 個"), std::string::npos) << more.value("notes", json::array()).dump();
+}
+
+TEST(Fuzz3, AGridTakenAwaySaysWhatWasPinnedToIt) {
+  Plain p;
+  const std::string grid = p.ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", {1820, 1820}}, {"y_spacings", {1820, 1820}}}).at("grid");
+  const std::string wall = p.ok("create_wall", {{"points", {{1820, 0}, {1820, 1820}}}, {"thickness", 120}, {"height", 2700}, {"base", 0}}).at("ids")[0];
+  p.ok("pin_to_grid", {{"ids", {wall}}});
+  for (const json& call : {json{{"command", "delete"}, {"args", {{"ids", {grid}}}}}, json{{"command", "ungroup"}, {"args", {{"id", grid}}}}}) {
+    const json done = p.call(call.at("command"), call.at("args"));
+    EXPECT_TRUE(done.value("ok", false)) << done.dump();
+    EXPECT_NE(done.value("notes", json::array()).dump().find("付けてあった 1 個"), std::string::npos) << done.dump().substr(0, 500);
+    ASSERT_TRUE(p.m.undo());
+  }
+}
+
+// Overlaps of one volume came in the order the sweep met them, which the last digit of a place decides: the ids decide now.
+TEST(Fuzz3, OverlapsOfOneVolumeHaveOneOrder) {
+  Plain p;
+  for (int i = 5; i >= 0; --i)
+    for (const double off : {0.0, 50.0}) p.ok("create_box", {{"origin", {i * 1000.0 + off, 0, 0}}, {"width", 100}, {"depth", 100}, {"height", 100}});
+  const json clashes = p.ok("check_interference").at("clashes");
+  ASSERT_EQ(clashes.size(), 6u);
+  for (std::size_t i = 1; i < clashes.size(); ++i)
+    EXPECT_LT(clashes[i - 1].at("a").get<std::string>(), clashes[i].at("a").get<std::string>());
+}

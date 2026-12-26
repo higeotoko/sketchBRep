@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "ToldBeside.h"  // lane fuzz1
 #include "sbr/Codec.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionRoofFit.h"
@@ -9276,8 +9277,42 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       need(grid.ok(), grid.error());
       plan.gridId = grid->grid;
       plan.grid = *scratch.gridSpec(grid->grid);
+      // Lane fuzz1: with the same lines as before it is the grid it was: walls and members a person pinned to it stay pinned.
+      const auto partOf = [](const Object& o, std::map<std::string, int>& seen) {
+        const auto said = [&](const char* k) { const auto it = o.attributes.find(k); return it == o.attributes.end() ? std::string() : it->second; };
+        const std::string part = o.isContainer() ? "grid" : said("grid_part") + "/" + said("grid_axis");
+        return part + "/" + std::to_string(seen[part]++);
+      };
+      const ObjectId gridWas = previous.is_object() && previous.contains("grid") && previous["grid"].is_string() ? previous["grid"].get<std::string>() : ObjectId();
+      std::map<ObjectId, ObjectId> gridIds;  // the scratch model's id -> the one it has here
+      if (const auto* was = oldIds.count(gridWas) && !keep.count(gridWas) ? document_.find(gridWas) : nullptr) {
+        const auto* spec = gridSpec(gridWas);
+        const auto same = [](const std::vector<GridAxis>& a, const std::vector<GridAxis>& b) {
+          return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const GridAxis& l, const GridAxis& r) { return l.id == r.id; });
+        };
+        if (spec && same(spec->x, plan.grid.x) && same(spec->y, plan.grid.y)) {
+          std::map<std::string, int> seen, seenHere;
+          std::map<std::string, ObjectId> were;
+          were.emplace(partOf(*was, seenHere), gridWas);
+          for (const auto& id : document_.children(gridWas))
+            if (!keep.count(id)) were.emplace(partOf(*document_.find(id), seenHere), id);
+          for (const auto& o : scratch.document().objects())
+            if (const auto it = were.find(partOf(o, seen)); it != were.end() && reused.insert(it->second).second) gridIds[o.id] = it->second;
+        } else {
+          const auto pinned = std::count_if(document_.objects().begin(), document_.objects().end(), [&](const Object& o) {
+            const auto wall = o.attributes.find("wall_grid_pin");
+            return !oldIds.count(o.id) && ((o.gridPin && o.gridPin->grid == gridWas) || (wall != o.attributes.end() && wall->second.find(gridWas) != std::string::npos));
+          });
+          if (pinned > 0) tellBeside("通り芯の本数が変わったので、前の通り芯に付けてあった " + std::to_string(pinned) + " 個は、もう通り芯について動きません。付け直します");
+        }
+      }
+      const auto here = [&](const ObjectId& id) { const auto it = gridIds.find(id); return it == gridIds.end() ? id : it->second; };
+      const ObjectId scratchGrid = plan.gridId;
+      plan.gridId = here(scratchGrid);
       for (const auto& o : scratch.document().objects()) {
         Object copy = o;
+        copy.id = here(o.id);
+        if (copy.parent == scratchGrid) copy.parent = plan.gridId;
         if (copy.id == plan.gridId) {
           copy.parent = root.id;
           copy.transform = intoRoot * copy.transform;

@@ -6766,6 +6766,36 @@ Result<Modeler::MaterialAt> Modeler::materialAt(const ObjectId& id, const TopoDS
   return out;
 }
 
+namespace {
+// Lane fuzz1: the frames and foundations made on these (a grid, a frame) that stay when these go, and could not be made again.
+std::string madeOn(const Document& document, const std::set<ObjectId>& going) {
+  std::string out;
+  const auto uses = [&](const std::string& stored, const char* key) {
+    const nlohmann::json plan = stored.empty() ? nlohmann::json() : nlohmann::json::parse(stored, nullptr, false);
+    const nlohmann::json inputs = plan.is_object() ? plan.value("inputs", nlohmann::json::object()) : nlohmann::json();
+    return inputs.is_object() && inputs.contains(key) && inputs[key].is_string() && going.count(inputs[key].get<std::string>()) > 0;
+  };
+  for (const Object& o : document.objects()) {
+    if (going.count(o.id)) continue;
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group) continue;
+    if (uses(group->constructionFrame, "grid")) out += (out.empty() ? "" : "・") + ("架構「" + o.name + "」");
+    if (uses(attributeOf(o, "foundation_plan"), "frame")) out += (out.empty() ? "" : "・") + ("基礎「" + o.name + "」");
+  }
+  return out;
+}
+// ... and how many walls and members that stay are pinned to them.
+void tellPinned(const Document& document, const std::set<ObjectId>& going) {
+  const auto pinned = std::count_if(document.objects().begin(), document.objects().end(), [&](const Object& o) {
+    if (going.count(o.id)) return false;
+    if (o.gridPin && going.count(o.gridPin->grid)) return true;
+    const std::string wall = attributeOf(o, kWallGridPin);
+    return !wall.empty() && std::any_of(going.begin(), going.end(), [&](const ObjectId& id) { return wall.find(id) != std::string::npos; });
+  });
+  if (pinned > 0) tellBeside("この通り芯に付けてあった " + std::to_string(pinned) + " 個は、もう通り芯について動きません（取り消しで戻ります）");
+}
+}  // namespace
+
 Status Modeler::remove(const std::vector<ObjectId>& ids) {
   ChangeSet changes(document_);
   bool any = false;
@@ -6788,6 +6818,18 @@ Status Modeler::remove(const std::vector<ObjectId>& ids) {
   if (const Status grids = gridUp(document_, changes, document_.regenContext()); !grids) return grids;
   refitStairOpenings(document_, changes, document_.regenContext());  // a stair erased: its floor closes
   refitWallsToRoofs(document_, changes, document_.regenContext());   // a wall erased: its neighbours' mitres (docs/159)
+  std::set<ObjectId> going;
+  bool groups = false;
+  for (const ObjectId& id : ids)
+    for (const ObjectId& one : document_.subtree(id)) {
+      going.insert(one);
+      groups = groups || std::holds_alternative<GroupNode>(document_.find(one)->recipe.base);
+    }
+  if (groups) {
+    tellPinned(document_, going);
+    if (const std::string left = madeOn(document_, going); !left.empty())
+      tellBeside("元になる物（通り芯か架構）を消したので、" + left + "は作り直せなくなりました（取り消しで戻ります）");
+  }
   history_.execute(changes.build("Delete"));
   return Status::success();
 }
@@ -17556,6 +17598,13 @@ Result<ObjectId> Modeler::group(const std::vector<ObjectId>& ids, const std::str
 Status Modeler::ungroup(const ObjectId& groupId) {
   const Object* g = document_.find(groupId);
   if (!g || g->kind() != ObjectKind::Group) return Status::failure("Not a group");
+  const std::string left = madeOn(document_, {groupId});
+  if (!left.empty() && std::get<GroupNode>(g->recipe.base).grid)  // lane fuzz1: it was let go of without a word
+    return Status::failure("通り芯「" + g->name + "」は" + left + "が使っているので、ほどけません");
+  if (!left.empty()) tellBeside("「" + g->name + "」をほどいたので、" + left + "は作り直せなくなりました（取り消しで戻ります）");
+  if (!std::get<GroupNode>(g->recipe.base).constructionFrame.empty())
+    tellBeside("架構「" + g->name + "」をほどいたので、部材は残りますが、架構としては作り直せなくなりました（取り消しで戻ります）");
+  tellPinned(document_, {groupId});
   ChangeSet changes(document_);
   for (const ObjectId& id : document_.children(groupId)) {
     Object child = *document_.find(id);
