@@ -138,10 +138,10 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   }
   p.box(0, z0, w, z1, 0.35);
   if (type == "none" || w < 4 * kFrame || h < 4 * kFrame) return;
-  const double x0 = kFrame, x1 = w - kFrame, b = door ? z0 : z0 + kFrame;
+  const double x0 = kFrame, x1 = w - kFrame, b = door && o.sill < 1.0 ? z0 : z0 + kFrame;
   double t = z1 - kFrame;
   p.line(x0, b, x0, t), p.line(x1, b, x1, t), p.line(x0, t, x1, t);
-  if (!door) p.line(x0, b, x1, b);
+  if (b > z0) p.line(x0, b, x1, b);
   if (const double transom = f.value("transom", 0.0); transom > 0 && transom < t - b - 600.0) {
     const double bar = t - transom;
     p.line(x0, bar, x1, bar), p.line(x0, bar - kFrame, x1, bar - kFrame);
@@ -166,6 +166,23 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   } else if (type == "swing_unequal") {
     const double child = std::min(f.value("child", 300.0), w / 2 - 1.0), meet = hingeRight ? child : w - child;
     p.line(meet, b, meet, t), hung(meet, x0), hung(meet, x1);
+  } else if (type == "folding" && f.value("fold", std::string()) == "both") {  // lane fittings1
+    for (const double at : {0.25, 0.5, 0.75}) p.line(x0 + (x1 - x0) * at, b, x0 + (x1 - x0) * at, t);
+    arrow(x0 + (x1 - x0) * 0.25, -1, w / 2), arrow(x0 + (x1 - x0) * 0.75, 1, w / 2);
+  } else if (type == "shutter") {
+    const int n = f.value("form", std::string("roll")) == "overhead" ? 4 : std::max(2, static_cast<int>(std::lround((t - b) / 150.0)));
+    for (int k = 1; k < n; ++k) p.line(x0, b + (t - b) * k / n, x1, b + (t - b) * k / n);
+  } else if (type == "sliding_pocket") {
+    arrow(w / 2, f.value("slide", std::string("left")) == "right" ? 1 : -1, w);
+  } else if (type == "sliding_triple") {
+    const double each = (x1 - x0) / 3;
+    const std::string slide = f.value("slide", std::string("left"));
+    p.line(x0 + each, b, x0 + each, t), p.line(x1 - each, b, x1 - each, t);
+    if (slide != "left") arrow(x0 + each / 2, 1, each);
+    if (slide != "both") arrow(w / 2, slide == "right" ? 1 : -1, each);
+    if (slide != "right") arrow(x1 - each / 2, -1, each);
+  } else if (type == "hatch") {
+    p.line(x0, b, x1, t), p.line(x0, t, x1, b);
   } else if (type == "folding") {
     p.line(w / 2, b, w / 2, t);
     arrow(w / 2, f.value("fold", std::string("left")) == "right" ? 1 : -1, w);
@@ -276,6 +293,23 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     for (const auto& [way, n] : ways) w += (w.empty() ? "" : "、") + way + (ways.size() > 1 ? " " + std::to_string(n) : "");
     say("開き方", w);
   }
+  if (const std::string cover = f.value("cover", std::string()); !cover.empty()) {  // lane fittings1
+    std::string w = "窓シャッター";
+    if (cover == "amado") {
+      std::map<std::string, int> sides;
+      for (const OpeningRow* o : m.rows) {
+        const json its = fittingOf(document, *o);
+        const std::string side = its.value("cover_side", std::string("right"));
+        ++sides[side == "left" ? "戸袋 左" : side == "both" ? "戸袋 両側" : "戸袋 右"];
+      }
+      w = "雨戸・";
+      for (const auto& [side, n] : sides) w += (w.size() > std::string("雨戸・").size() ? "、" : "") + side + (sides.size() > 1 ? " " + std::to_string(n) : "");
+      w += "（屋外から見て）";
+    }
+    const bool given = cover == "amado" ? f.contains("case_width") && f.contains("case_depth") : f.contains("case_height") && f.contains("case_depth");
+    say("外に付く物", w + (given ? "" : cover == "amado" ? "。戸袋の寸法は未入力" : "。ケースの寸法は未入力"));
+  }
+  if (f.value("type", std::string()) == "shutter" && !(f.contains("case_height") && f.contains("case_depth"))) say("ケース", "寸法は未入力");
   if (raked) say("形", "上の辺が傾く（この形の製品があるか、開けられるかは製品で確かめる。未評価）");  // lane slopewin1
   if (!sillDrawn) {
     std::vector<std::string> sills;

@@ -4,6 +4,7 @@
 // doc::makePorch / doc::changePorch (one undo step; a canopy asked for is made in the same step) and says how it counts
 // (floor area and building area, with their sources).
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "MainWindow.h"
 #include "Messages.h"
 
@@ -83,10 +84,8 @@ void MainWindow::showPorchDialog(const doc::ObjectId& id, int openingIndex, cons
   const bool ground0 = base.type == "ground";
   dialog.setWindowTitle(current ? tr("ポーチを直す") : ground0 ? tr("段を付ける") : tr("ポーチを付ける"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("扉の前に、ポーチ（土間・タイルの床と段）または地面の段を置きます。床は地面（GL）から上端まで、段は前に並びます。"
-                             "寸法は描くための値で、法令の値ではありません。床面積・建築面積の扱いは、下のボタンを押した後に出ます。Ctrl+Z 1 回で戻せます。"),
-                          &dialog);
-  head->setWordWrap(true);
+  auto* head = new DetailNote(tr("扉の前に、ポーチか地面の段を置きます。寸法は描くための値で、法令の値ではありません。"),
+                             tr("ポーチは土間・タイルの床と段です。床は地面（GL）から上端まで、段は前に並びます。\n床面積・建築面積の扱いは、下のボタンを押した後に出ます。Ctrl+Z 1 回で戻せます。"), &dialog);
   layout->addWidget(head);
   auto* form = new QFormLayout;
   auto* kind = new QComboBox(&dialog);
@@ -291,12 +290,8 @@ void MainWindow::showSlopeDialog(const doc::ObjectId& id) {
   dialog.setObjectName(QStringLiteral("slopeDialog"));
   dialog.setWindowTitle(editing ? tr("スロープを直す") : tr("スロープを付ける"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("ポーチ「%1」（GL+%2）を踊り場にして、地面までスロープを下ろします。勾配は 1/n で、長さは高低差 × n です。"
-                             "寸法は描くための値です。法令（令26条ほか）との照らし合わせは工程 10 に出ます。Ctrl+Z 1 回で戻せます。")
-                              .arg(QString::fromStdString(landing->name))
-                              .arg(landing->topZ - landing->groundZ, 0, 'f', 0),
-                          &dialog);
-  head->setWordWrap(true);
+  auto* head = new DetailNote(tr("ポーチ「%1」（GL+%2）から地面までスロープを下ろします。寸法は描くための値です。").arg(QString::fromStdString(landing->name)).arg(landing->topZ - landing->groundZ, 0, 'f', 0),
+                             tr("ポーチを踊り場にします。勾配は 1/n で、長さは高低差 × n です。\n法令（令26条ほか）との照らし合わせは工程 10 に出ます。Ctrl+Z 1 回で戻せます。"), &dialog);
   layout->addWidget(head);
   auto* form = new QFormLayout;
   auto* side = new QComboBox(&dialog);

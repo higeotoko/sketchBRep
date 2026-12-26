@@ -18,7 +18,9 @@
 #include <cstring>
 #include <unordered_set>
 #include <QElapsedTimer>
+#include <QFontMetricsF>
 #include <QImage>
+#include <QScopedValueRollback>
 #include <Image_PixMap.hxx>
 #include <TopLoc_Location.hxx>
 #include <gp_Pnt2d.hxx>
@@ -109,6 +111,43 @@
 namespace sbr::app {
 
 namespace {
+// Lane uifuzz1 (docs/lanes/uifuzz1.md): a straight line to show. MakeEdge of two points checks its own end against the point
+// and refuses when the model is so wide (a length typed with digits too many) that the last digit is over the tolerance;
+// every redraw then failed. From the line itself nothing is checked; no length at all gives the shortest there is.
+TopoDS_Edge straightEdge(const gp_Pnt& a, const gp_Pnt& b) {
+  const double length = a.Distance(b);
+  const bool some = length > 1e-6;
+  return BRepBuilderAPI_MakeEdge(gp_Lin(a, some ? gp_Dir(gp_Vec(a, b)) : gp::DX()), 0.0, some ? length : 1e-6).Edge();
+}
+
+// Lane uifuzz1: how finely a shape is drawn. A circle pulled towards the horizon is hundreds of km across; its face drawn to
+// 1 mm took 10 GB and the program was ended. Up to 1 km as set; wider, a millionth of the size (nothing of it is seen).
+double deflectionFor(const TopoDS_Shape& shape, double set) {
+  double widest = 0.0;
+  for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    if (BRep_Tool::Degenerated(edge)) continue;
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() == GeomAbs_Line) continue;
+    if (curve.GetType() == GeomAbs_Circle) {
+      widest = std::max(widest, 2.0 * curve.Circle().Radius() * std::min(1.0, std::abs(curve.LastParameter() - curve.FirstParameter())));
+    } else {
+      Bnd_Box box;
+      BRepBndLib::Add(edge, box);
+      if (!box.IsVoid() && !box.IsOpen()) widest = std::max(widest, box.CornerMin().Distance(box.CornerMax()));
+    }
+  }
+  return widest > 1e6 ? std::max(set, widest * 1e-6) : set;
+}
+void drawFinely(const Handle(AIS_Shape)& ais, double set) {
+  if (const double d = deflectionFor(ais->Shape(), set); d > set) {
+    ais->Attributes()->SetTypeOfDeflection(Aspect_TOD_ABSOLUTE);
+    ais->Attributes()->SetMaximalChordialDeviation(d);
+  }
+}
+
+// Lane uifix3: the plan's scale on the screen (px per mm) from which the names of devices and fixtures are drawn.
+constexpr double kThingNamesFrom = 0.1;
 // Sky above the horizon, ground below (SketchUp's default style), drawn in
 // screen pixels behind everything. `horizon` counts rows from the top.
 class Backdrop : public AIS_InteractiveObject {
@@ -176,6 +215,7 @@ Handle(Graphic3d_ShaderProgram) selectionDotsProgram() {
 
 Handle(AIS_Shape) makeSelectionDots(const TopoDS_Shape& faces) {
   Handle(AIS_Shape) dots = new AIS_Shape(faces);
+  drawFinely(dots, 1.0);
   const Handle(Prs3d_Drawer)& drawer = dots->Attributes();
   drawer->SetFaceBoundaryDraw(Standard_False);
   drawer->SetupOwnShadingAspect();
@@ -382,7 +422,7 @@ void Viewport::displayAxes() {
     const gp_Pnt b = a.Translated(gp_Vec(dirs[i]) * extent);
     const gp_Pnt c = a.Translated(gp_Vec(dirs[i]) * -extent);
     for (int half = 0; half < 2; ++half) {
-      Handle(AIS_Shape) axis = new AIS_Shape(BRepBuilderAPI_MakeEdge(a, half == 0 ? b : c).Edge());
+      Handle(AIS_Shape) axis = new AIS_Shape(straightEdge(a, half == 0 ? b : c));
       axis->SetColor(kAxisColors[i]);
       axis->Attributes()->SetWireAspect(new Prs3d_LineAspect(
           kAxisColors[i], half == 0 ? Aspect_TOL_SOLID : Aspect_TOL_DOT, 1.5));
@@ -972,7 +1012,11 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
         world.Form() == gp_Identity ? proto.display : proto.display.Moved(TopLoc_Location(world));
   } else {
     entry.displayShape = display::makeDisplayCopy(entry.canonicalWorld);
-    if (!soft.empty()) display::smoothAcrossSoftEdges(entry.displayShape, soft, quality_);  // lane intersect
+    if (!soft.empty()) {  // lane intersect
+      display::DisplayQuality quality = quality_;
+      quality.linearDeflection = deflectionFor(entry.displayShape, quality.linearDeflection);
+      display::smoothAcrossSoftEdges(entry.displayShape, soft, quality);
+    }
   }
   entry.displayFaces.Clear();
   entry.canonicalFaces.Clear();
@@ -989,6 +1033,7 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
   // the cheaper AIS_Shape).
   Handle(AIS_Shape) ais = !faceColorsOf(object).empty() ? Handle(AIS_Shape)(new AIS_ColoredShape(entry.displayShape))
                                                         : new AIS_Shape(entry.displayShape);
+  drawFinely(ais, quality_.linearDeflection);
   if (object.kind() == doc::ObjectKind::Curve) {
     ais->SetColor(Quantity_NOC_BLACK);
     ais->SetWidth(2.0);
@@ -1022,6 +1067,7 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
       }
     }
     entry.edgeOverlay = new AIS_Shape(shown);
+    drawFinely(entry.edgeOverlay, quality_.linearDeflection);
     entry.edgeOverlay->SetColor(Quantity_NOC_BLACK);
     entry.edgeOverlay->SetWidth(1.5);
   }
@@ -1241,6 +1287,8 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
     context_->Remove(it->second, Standard_False);
     labels_.erase(it);
   }
+  labelsHidden_.erase(id);
+  labelsStale_ = true;
   const doc::Object* o = modeler_.document().find(id);
   if (!o || o->kind() != doc::ObjectKind::Annotation || !modeler_.document().isVisible(o->id) || hiddenInView(*o)) return;
   const auto label = doc::annotationLabel(o->recipe);
@@ -1310,6 +1358,88 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   // Selection mode -1: labels are not pickable; their lines are.
   context_->Display(text, 0, -1, Standard_False);
   labels_.emplace(o->id, text);
+}
+
+void Viewport::setAllPlanLabels(bool all) {
+  if (allPlanLabels_ == all) return;
+  allPlanLabels_ = all;
+  redraw();
+}
+
+void Viewport::layoutPlanLabels() {
+  const bool plan = workAxis() == 0 && !allPlanLabels_;
+  if (!plan && labelsHidden_.empty()) {
+    labelsStale_ = true;
+    return;
+  }
+  const Handle(Graphic3d_Camera)& camera = view_->Camera();
+  const double dpr = devicePixelRatioF(), seen = camera->ViewDimensions().Y();
+  if (seen <= 0 || glSize_.height() <= 0) return;
+  const double pixelsPerMm = glSize_.height() / seen;  // of the screen
+  const std::array<double, 5> now{plan ? 1.0 : 0.0, pixelsPerMm, dpr, camera->Up().X(), camera->Up().Y()};
+  if (!labelsStale_ && now == labelsFor_) return;  // moved sideways: nothing changes between them
+  labelsStale_ = false;
+  labelsFor_ = now;
+  std::set<doc::ObjectId> hide;
+  if (plan) {
+    const doc::Document& document = modeler_.document();
+    // From about 1:50 on the screen the names of a kitchen's and a washroom's things have room beside the room's own.
+    const bool closeBy = pixelsPerMm / dpr >= kThingNamesFrom;
+    struct Name {
+      doc::ObjectId id;
+      QRectF place;  // px, y up
+      double along;
+    };
+    std::map<std::pair<doc::ObjectId, bool>, std::vector<Name>> rows;  // a grid's X names (a row) and Y names (a column)
+    std::map<doc::ObjectId, double> rowOf;
+    const auto noteAt = [](const doc::Object& o) {
+      const auto label = doc::annotationLabel(o.recipe);
+      return label ? label->position : gp_Pnt();
+    };
+    const auto isGridName = [](const doc::Object& o) {
+      const auto part = o.attributes.find("grid_part");
+      return part != o.attributes.end() && part->second == "label";
+    };
+    for (const auto& [id, label] : labels_)
+      if (const doc::Object* o = document.find(id); o && isGridName(*o)) {
+        const auto [it, fresh] = rowOf.emplace(o->parent, noteAt(*o).Y());
+        if (!fresh) it->second = std::min(it->second, noteAt(*o).Y());
+      }
+    QFont font = this->font();
+    font.setBold(true);
+    font.setPixelSize(22);
+    const QFontMetricsF metrics(font);
+    const gp_Dir up = camera->Up(), right = camera->Direction().Crossed(up);
+    for (const auto& [id, label] : labels_) {
+      const doc::Object* o = document.find(id);
+      if (!o || isSelected(*o)) continue;  // what is picked keeps its name
+      if (isGridName(*o)) {
+        const gp_Pnt at = label->Position();
+        const gp_Vec v(gp::Origin(), at);
+        const double x = v.Dot(gp_Vec(right)) * pixelsPerMm, y = v.Dot(gp_Vec(up)) * pixelsPerMm;
+        const double w = metrics.horizontalAdvance(annotationText(id)) + 6, h = metrics.height();
+        const bool row = std::abs(noteAt(*o).Y() - rowOf[o->parent]) < 1e-6;
+        rows[{o->parent, row}].push_back({id, QRectF(x - w / 2, y - h / 2, w, h), row ? noteAt(*o).X() : noteAt(*o).Y()});
+      } else if (!closeBy && labelOfAThing(*o)) {
+        hide.insert(id);
+      }
+    }
+    // The two ends of a row always; between them each that touches neither the last one kept nor the far end.
+    for (auto& [key, names] : rows) {
+      std::sort(names.begin(), names.end(), [](const Name& a, const Name& b) { return a.along < b.along; });
+      const QRectF* last = &names.front().place;
+      for (std::size_t i = 1; i + 1 < names.size(); ++i) {
+        if (names[i].place.intersects(*last) || names[i].place.intersects(names.back().place)) hide.insert(names[i].id);
+        else last = &names[i].place;
+      }
+    }
+  }
+  for (const auto& [id, label] : labels_) {
+    const bool was = labelsHidden_.count(id) > 0, is = hide.count(id) > 0;
+    if (is && !was) context_->Erase(label, Standard_False);
+    if (was && !is) context_->Display(label, 0, -1, Standard_False);
+  }
+  labelsHidden_ = std::move(hide);
 }
 
 QString Viewport::annotationText(const doc::ObjectId& id) const {
@@ -2739,6 +2869,7 @@ void Viewport::setHighlightedElements(const std::vector<ElementRef>& elements) {
   }
   if (anyEdge) {
     highlightEdges_ = new AIS_Shape(edges);
+    drawFinely(highlightEdges_, quality_.linearDeflection);
     highlightEdges_->SetColor(rgb(0.1, 0.35, 0.95));
     highlightEdges_->SetWidth(3.0);
     highlightEdges_->SetZLayer(Graphic3d_ZLayerId_Top);
@@ -2785,9 +2916,9 @@ void Viewport::syncEditBox() {
   b.MakeCompound(edges);
   for (int u = 0; u < 2; ++u) {
     for (int v = 0; v < 2; ++v) {
-      b.Add(edges, BRepBuilderAPI_MakeEdge(corner(0, u, v), corner(1, u, v)).Edge());
-      b.Add(edges, BRepBuilderAPI_MakeEdge(corner(u, 0, v), corner(u, 1, v)).Edge());
-      b.Add(edges, BRepBuilderAPI_MakeEdge(corner(u, v, 0), corner(u, v, 1)).Edge());
+      b.Add(edges, straightEdge(corner(0, u, v), corner(1, u, v)));
+      b.Add(edges, straightEdge(corner(u, 0, v), corner(u, 1, v)));
+      b.Add(edges, straightEdge(corner(u, v, 0), corner(u, v, 1)));
     }
   }
   editBox_ = new AIS_Shape(edges);
@@ -2815,6 +2946,7 @@ void Viewport::setPreview(const TopoDS_Shape& shape, bool solid, bool unclipped)
   preview_.Nullify();
   if (!shape.IsNull()) {
     preview_ = new AIS_Shape(shape);
+    drawFinely(preview_, quality_.linearDeflection);
     if (unclipped) {
       Handle(Graphic3d_SequenceOfHClipPlane) planes = new Graphic3d_SequenceOfHClipPlane;
       planes->SetOverrideGlobal(true);
@@ -3076,6 +3208,13 @@ void Viewport::setCheckHighlight(const std::vector<std::pair<TopoDS_Shape, Quant
   if (view_.IsNull()) return;
   for (const Handle(AIS_Shape)& d : checkHighlight_) context_->Remove(d, Standard_False);
   checkHighlight_.clear();
+  // Lane uifix3: seen through what hides it, the part a section cuts away too (例題 H opens cut at B-B: the room named lay in the
+  // part cut off, and nothing was lit).
+  Handle(Graphic3d_SequenceOfHClipPlane) uncut;
+  if (!section_.IsNull()) {
+    uncut = new Graphic3d_SequenceOfHClipPlane();
+    uncut->SetOverrideGlobal(Standard_True);
+  }
   for (const auto& [shape, color] : shapes) {
     if (shape.IsNull()) continue;
     const bool solid = TopExp_Explorer(shape, TopAbs_FACE).More();
@@ -3084,6 +3223,7 @@ void Viewport::setCheckHighlight(const std::vector<std::pair<TopoDS_Shape, Quant
     d->SetWidth(4.0);
     d->SetZLayer(Graphic3d_ZLayerId_Topmost);
     if (solid) d->SetTransparency(0.35);
+    if (!uncut.IsNull()) d->SetClipPlanes(uncut);
     context_->Display(d, solid ? AIS_Shaded : AIS_WireFrame, -1, Standard_False);
     context_->Deactivate(d);
     checkHighlight_.push_back(d);
@@ -3092,6 +3232,7 @@ void Viewport::setCheckHighlight(const std::vector<std::pair<TopoDS_Shape, Quant
       e->SetColor(color);
       e->SetWidth(4.0);
       e->SetZLayer(Graphic3d_ZLayerId_Topmost);
+      if (!uncut.IsNull()) e->SetClipPlanes(uncut);
       context_->Display(e, AIS_WireFrame, -1, Standard_False);
       context_->Deactivate(e);
       checkHighlight_.push_back(e);
@@ -3159,7 +3300,7 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
     context_->Display(snapMarker_, AIS_WireFrame, -1, Standard_False);
 
     if (anchor && result.axis && anchor->Distance(result.point) > 1e-6) {
-      inferenceLine_ = new AIS_Shape(BRepBuilderAPI_MakeEdge(*anchor, result.point).Edge());
+      inferenceLine_ = new AIS_Shape(straightEdge(*anchor, result.point));
       inferenceLine_->Attributes()->SetWireAspect(
           new Prs3d_LineAspect(color, Aspect_TOL_DASH, 2.0));
       inferenceLine_->SetZLayer(Graphic3d_ZLayerId_Topmost);
@@ -3168,7 +3309,7 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
     // "From point" inference: dotted line back to the tracked point.
     if (result.referencePoint && result.referencePoint->Distance(result.point) > 1e-6) {
       referenceLine_ =
-          new AIS_Shape(BRepBuilderAPI_MakeEdge(*result.referencePoint, result.point).Edge());
+          new AIS_Shape(straightEdge(*result.referencePoint, result.point));
       referenceLine_->Attributes()->SetWireAspect(
           new Prs3d_LineAspect(color, Aspect_TOL_DOT, 1.5));
       referenceLine_->SetZLayer(Graphic3d_ZLayerId_Topmost);
@@ -3320,8 +3461,11 @@ void Viewport::leaveEvent(QEvent* event) {
   QWidget::leaveEvent(event);
 }
 
-bool Viewport::dumpImage(const QString& path) {
+bool Viewport::dumpImage(const QString& path, bool allLabels) {
   if (view_.IsNull()) return false;
+  // Lane uifix3: a picture written out keeps every name.
+  const QScopedValueRollback<bool> all(allPlanLabels_, allPlanLabels_ || allLabels);
+  if (allLabels) redraw();  // and the screen its own again
   if (interactiveRendering()) restoreRenderingQuality();
   renderNow();
   return view_->Dump(path.toUtf8().constData()) == Standard_True;
@@ -3363,6 +3507,7 @@ void Viewport::renderNow() {
     view_->MustBeResized();
   }
   updateSkyAndGround();
+  layoutPlanLabels();
   view_->Redraw();
 }
 
@@ -3688,10 +3833,10 @@ void Viewport::syncWallOutlines() {
       const auto at = [&](double s) { return p.Translated(gp_Vec(p, q) * s); };
       double from = 0.0;
       for (const auto& [d0, d1] : drop) {
-        if ((d0 - from) * length >= same) add(BRepBuilderAPI_MakeEdge(at(from), at(d0)).Edge());
+        if ((d0 - from) * length >= same) add(straightEdge(at(from), at(d0)));
         from = std::max(from, d1);
       }
-      if ((1.0 - from) * length >= same) add(BRepBuilderAPI_MakeEdge(at(from), at(1.0)).Edge());
+      if ((1.0 - from) * length >= same) add(straightEdge(at(from), at(1.0)));
     }
   }
   if (wallFloorFaces_ > 0) {
@@ -3790,7 +3935,8 @@ void Viewport::syncFittings() {
     };
     const Look looks[] = {{"frame", Quantity_Color(0.30, 0.30, 0.32, Quantity_TOC_RGB), 0.0f},
                           {"glass", Quantity_Color(0.62, 0.80, 0.92, Quantity_TOC_RGB), 0.55f},
-                          {"leaf", Quantity_Color(0.72, 0.56, 0.38, Quantity_TOC_RGB), 0.0f}};
+                          {"leaf", Quantity_Color(0.72, 0.56, 0.38, Quantity_TOC_RGB), 0.0f},
+                          {"cover", Quantity_Color(0.55, 0.55, 0.57, Quantity_TOC_RGB), 0.0f}};  // lane fittings1
     for (const std::string& wall : make) {
       WallFittings& kept = fittings_[wall];  // kept even without any: nothing to make next time
       kept.key = keys.at(wall);
@@ -4204,7 +4350,7 @@ void Viewport::refreshDatums() {
   const double depth = workOffset();
   auto at = [&](double hv, double zv) { return gp_Pnt(gp_XYZ(h.XYZ()) * hv + gp_XYZ(n.XYZ()) * depth + gp_XYZ(0, 0, zv)); };
   auto line = [&](const gp_Pnt& a, const gp_Pnt& b, const Quantity_Color& color) {
-    Handle(AIS_Shape) ais = new AIS_Shape(BRepBuilderAPI_MakeEdge(a, b).Edge());
+    Handle(AIS_Shape) ais = new AIS_Shape(straightEdge(a, b));
     ais->SetColor(color);
     ais->Attributes()->SetWireAspect(new Prs3d_LineAspect(color, Aspect_TOL_DOTDASH, 1.0));
     ais->SetInfiniteState(true);  // not part of "fit all"
@@ -4339,7 +4485,7 @@ void Viewport::syncWorkGrid() {
   builder.MakeCompound(lines);
   const gp_Trsf fromFrame = toFrame.Inverted();
   const auto add = [&](double u0, double v0, double u1, double v1) {
-    builder.Add(lines, BRepBuilderAPI_MakeEdge(gp_Pnt(u0, v0, 0).Transformed(fromFrame), gp_Pnt(u1, v1, 0).Transformed(fromFrame)).Edge());
+    builder.Add(lines, straightEdge(gp_Pnt(u0, v0, 0).Transformed(fromFrame), gp_Pnt(u1, v1, 0).Transformed(fromFrame)));
     ++workGridLines_;
   };
   for (double u = uMin; u <= uMax + 1e-6; u += step) add(u, vMin, u, vMax);

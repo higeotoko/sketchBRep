@@ -290,7 +290,8 @@ void stairHoleFits(const Document& document, std::vector<SiteFit>& out) {
       const auto rooms = Modeler::roomsIn(document);
       for (const RoomInfo& r : rooms)
         if (r.closed && r.centre.size() >= 3 && std::abs(r.at.Z() - *floor) < 300.0 && within(r.centre, x, y)) over = &r;
-      if (!over || namedAsVoid(over->name)) continue;
+      const Object* named = over ? document.find(over->id) : nullptr;
+      if (!over || isVoidRoom(over->name, named ? roomFinishOf(*named).use : std::string())) continue;
       add(out, "stair_hole_wide", gp_Pnt(x, y, *floor),
           "2 階の床の開口が階段より " + whole(wide) + " mm 大きく（" + gridPlace(document, gp_Pnt(x, y, *floor)) + " のあたり、" + whole(p[2] - p[0]) + "×" +
               whole(p[3] - p[1]) + " mm）、床伏図と断面図ではそこに床と床梁が無いのに、平面図と床面積では「" + over->name + "」の床として数えている",

@@ -448,6 +448,7 @@ std::string guideMarkdown(const std::string& system, const std::string& override
   out << "\n屋根まわりの部材（野地板 roof_sheathing・鼻隠し fascia・けらばの腕木 verge_arm）は、inputs.roof_parts で選んだ家だけに作ります"
          "（選ばない時は作らない。null で消える）。例：{\"roof_parts\": {\"sheathing\": {\"thickness\": 12}, \"fascia\": {\"thickness\": 24, \"depth\": 180}, "
          "\"verge_arms\": {\"section\": \"TIMBER-45x105\", \"spacing\": 455}}}（数は書き方の例で、すすめる値ではない）。"
+         "作った後に材料・厚さ・仕上げ・留め方を屋根ごとに（または全部そろえて）入れるのは set_roof_members、今の値は roof_members。"
          "寸法・材料・釘は人に聞いて入れます：公共建築木造工事標準仕様書 令和7年版 5.7.9・6.7.9（屋根野地）・10.4.1（鼻隠）は「特記による」で、決まった値はありません。"
          "野地板の厚さは、屋根の構成（set_roof_type）に野地板の層があれば省けます。鼻隠しの継手は垂木・登り梁の芯に置きます（同 10.4.1(1)）。"
          "けらばの腕木は登り梁の屋根だけで、選ぶと、選ばない時の「出し桁＋けらばの登り梁」の代わりになります（慣行・要確認）。"

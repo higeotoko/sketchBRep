@@ -87,7 +87,7 @@ SpecPlace specPlaceOf(const std::string& work, const std::string& item) {
       pipes{"配管設備の使用材料表・仕様書・電源の種類", "plumbing", "set_pipe_materials"}, layers{"床・屋根の種類（登録・層）", "types", "define_type"},
       insulation{"選んだ壁・床・屋根の断熱", "insulation", "set_insulation"}, rooms{"室の一覧と面積", "rooms", "set_room_finish"},
       schedules{"表（建具表・室の表・面積の表）", "schedules", "set_opening_fittings"}, walls{"壁を選んでプロパティの種類", "", "set_wall_type"},
-      roofParts{"木造架構を作る時の値（AI の generate_frame の roof_parts。画面の欄はまだ無い）", "", "generate_frame"},  // lane roofux1fix
+      roofParts{"屋根の部材（野地板・鼻隠し）", "roof_members", "set_roof_members"},  // lane roofux1fix, roofmat1
       foundation{"基礎の計画（布基礎・べた基礎）", "", "generate_foundation"}, piles{"杭（基礎ぐい）を置く・仕様", "", "set_foundation_piles"};
   for (const SpecInputField& f : specInputFields())
     if (f.work == work && f.item == item) return own;

@@ -20,6 +20,7 @@ namespace sbr::draw {
 //   sliding_bi      両引き: two leaves opening to both sides
 //   projected       すべり出し窓 (lane frameinputs, 例題I 抜-5): "pivot" vertical (縦すべり出し: "hinge" left|right, as
 //                   seen from the cut side) | horizontal (横すべり出し, hung at its top); opens outwards (the cut side).
+//   shutter / sliding_pocket / sliding_triple / hatch, "hung", "cover" (雨戸・窓シャッター): FittingExtras.h (lane fittings1)
 // Doors (a fitting other than window / projected): "transom" mm (lane frameinputs: 欄間付き扉), the height of the
 // fixed glass over the leaves, from the opening's top (a bar between; 0 = none).
 // "out" is the side the opening was cut from (its face normal), "in" the other side.
@@ -70,7 +71,7 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& document, const Sym
 // Display only: not objects of the model. A fitting with its sill on the floor is a door.
 struct FittingSolid {
   TopoDS_Shape shape;
-  std::string part;  // frame | glass | leaf
+  std::string part;  // frame | glass | leaf | sash | handle | symbol | cover (雨戸・窓シャッター)
   doc::ObjectId host;
   std::string openingId;
 };

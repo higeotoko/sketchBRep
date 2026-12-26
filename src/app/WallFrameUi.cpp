@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionFoundation.h"  // lane sameid1
 #include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
@@ -134,7 +135,7 @@ void MainWindow::setUpWallFrameStaleChip() {
   wallFrameStaleChip_->setObjectName(QStringLiteral("wallFrameStaleChip"));
   wallFrameStaleChip_->setFlat(true);
   wallFrameStaleChip_->setCursor(Qt::PointingHandCursor);
-  wallFrameStaleChip_->setStyleSheet(QStringLiteral("QPushButton { color: #b35900; font-weight: bold; padding: 0 6px; }"));
+  wallFrameStaleChip_->setStyleSheet(QStringLiteral("QPushButton { color: %1; font-weight: bold; padding: 0 6px; }").arg(meaningText(Meaning::Attention).name()));
   wallFrameStaleChip_->setText(tr("⚠ 架構が壁と合っていません（押すと作り直す）"));
   wallFrameStaleChip_->hide();
   statusBar()->addPermanentWidget(wallFrameStaleChip_);

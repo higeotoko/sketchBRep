@@ -29,6 +29,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SlopedCeiling.h"
 #include "sbr/doc/StairWork.h"
+#include "sbr/doc/WorkHeights.h"
 
 namespace sbr::doc {
 namespace {
@@ -481,6 +482,7 @@ SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::
     }
     addSectionStairs(document, scale, out.view);  // lane sitefix3 (B-13)
     if (const auto attic = atticVentOf(document)) out.view.calculationNotes.push_back("小屋裏換気：" + attic->words);  // lane housefix2
+    if (std::string note = groundUnderNote(document); !note.empty()) out.view.calculationNotes.push_back(std::move(note));  // lane detailrest1
     if (!out.view.members.empty())
       out.view.calculationNotes.push_back("R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・C 天井の記号の中身は「部位の構成表」を見ます。");
     return true;

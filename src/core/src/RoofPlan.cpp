@@ -1,5 +1,6 @@
 // 屋根伏図 (RoofPlan.h).
 #include "MarkPlacing.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofmat1
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/doc/RoofPlan.h"
 
@@ -920,6 +921,7 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
   if (unread) notes.push_back("形を直接直した屋根は、元の寸法が残っていないので出の寸法がありません。");
   if (all.curved) notes.push_back("曲がった面の屋根は、勾配を書いていません。");
   if (!bare.empty()) notes.push_back("構成が未入力で、記号の無い屋根：" + bare + "。");
+  for (const auto& line : construction::roofPartLines(document)) notes.push_back(line.name + "（架構の部材）：" + line.words + "。");  // lane roofmat1
   // What the model does not hold (docs/lanes/roofparts1.md: a part placed on a roof leaves this list).
   std::string absent;
   for (const char* kind : {"roof_gutter", "snow_guard", "skylight", "ridge_vent"})

@@ -72,9 +72,11 @@
 #include "sbr/ConstructionAssist.h"
 #include "sbr/ConstructionCheck.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/IfcExport.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofmat1
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
@@ -1390,12 +1392,14 @@ json idsResult(const std::vector<ObjectId>& v) { return json{{"ids", v}}; }
 void addJoinedWalls(const doc::Modeler& m, json& result) {
   const doc::JoinFollow& joins = m.lastJoinFollow();
   if (joins.followed > 0 || joins.carried > 0 || joins.slabs > 0 || joins.members > 0 || joins.roofs > 0 || !joins.left.empty() ||
-      joins.split > 0 || !joins.unsplit.empty() || joins.beams > 0) {
+      joins.split > 0 || !joins.unsplit.empty() || joins.beams > 0 || joins.rooms > 0 || !joins.sharedRooms.empty()) {
     result["joined_walls"] = {{"followed", joins.followed}, {"carried", joins.carried}, {"slabs", joins.slabs},
                               {"members", joins.members}, {"roofs", joins.roofs}, {"left", joins.left}};
     // Lane modeler-c: walls moved across a standing wall, parted at its faces.
     if (joins.split > 0) result["joined_walls"]["split"] = {{"walls", joins.split}, {"new_ids", joins.splitIds}};
     if (!joins.unsplit.empty()) result["joined_walls"]["unsplit"] = joins.unsplit;
+    if (joins.rooms > 0) result["joined_walls"]["rooms"] = joins.rooms;  // lane houses7
+    if (!joins.sharedRooms.empty()) result["joined_walls"]["shared_rooms"] = joins.sharedRooms;
     if (joins.beams > 0) result["joined_walls"]["beams"] = joins.beams;  // beams from wall to wall made longer / shorter
   }
 }
@@ -3208,7 +3212,8 @@ const std::vector<CommandDef>& commands() {
        "Move objects by a vector. Walls joined to a moved wall (corners, T joints made by create_wall) are made "
        "longer or shorter so the joints stay: 'joined_walls' {followed, left: [names that could not follow, e.g. "
        "an opening would be left outside], beams: beams that end in a moved wall they run across (wall to "
-       "wall), made longer / shorter}. A wall moved across a wall that stands still is parted there, one "
+       "wall), made longer / shorter, rooms: room markers the wall reached or passed, put back inside their room, "
+       "shared_rooms: [rooms now in one region with another room]}. A wall moved across a wall that stands still is parted there, one "
        "wall to each of that wall's faces, as a wall drawn across one (its openings go with their part): "
        "'joined_walls.split' {walls, new_ids: [the walls made of the far parts; the moved id keeps the near "
        "part]}; with an opening where the walls cross it stays whole and is named in 'joined_walls.unsplit' "
@@ -4304,11 +4309,21 @@ const std::vector<CommandDef>& commands() {
        "\"swing\", \"child\" leaf width 150-900, default 300) | folding (折れ戸: \"fold\": left|right, the jamb it "
        "gathers at; \"swing\") | sliding_single (\"slide\": left|right; 片引き) | "
        "sliding_double (引違い) | sliding_bi (両引き) | projected (すべり出し窓: \"pivot\": vertical (縦すべり出し, \"hinge\": "
-       "left|right seen from the cut side) | horizontal (横すべり出し); opens to the cut side; the elevation shows its mark)}; "
+       "left|right seen from the cut side) | horizontal (横すべり出し); opens to the cut side; the elevation shows its mark) | "
+       "shutter (車庫などのシャッター: \"form\": roll (巻き上げ) | overhead (オーバーヘッドドア); a door down to the floor) | "
+       "sliding_pocket (引込み戸: \"slide\": left|right, the wall the leaf goes into) | sliding_triple (3枚引き戸: \"slide\": "
+       "left|right, all to one side, | both, 3枚引違い) | hatch (壁の点検口; 床下・天井の点検口 are fixtures)}; folding also takes "
+       "\"fold\": both (half to each jamb, a closet's); sliding_single / _bi / _pocket / _triple take \"hung\": \"top\" (上吊り). "
+       "A window, or a door that swings or slides on the wall's face, may have \"cover\": shutter (窓シャッター) | amado (雨戸, \"cover_side\": left|right|both, its "
+       "戸袋 seen from outside) | none (takes it away; left out, the one there stays). It goes with the window when that is moved, "
+       "resized or copied. \"case_height\" / \"case_depth\" (シャッターのケース) and \"case_width\" / \"case_depth\" (戸袋), mm: only as "
+       "the product says; without them the drawings show signs and say 未入力. A cover is not counted as 防火設備 "
+       "(set_opening_fire_equipment, from the product's papers). 'notes' of the result: what is in the way of a pocket or 戸袋. "
        "a door may have \"transom\": mm (欄間付き: fixed glass over the leaves, from the opening's top; 0 = none; the "
        "schedule says 欄間付き). point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
        "normal); left / right as seen from the side a door opens to, or from the cut side for sliding doors. "
-       "\"none\" removes it. One undo step; combine with place_openings in a batch.",
+       "\"none\" removes it. Another type takes away what was given for the former fitting (glass, ventilation, U, 防火設備, product, "
+       "hardware; the notes name them): give the new one's after it. One undo step; combine with place_openings in a batch.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "fitting": {"type": "object"}},
                "required": ["host", "fitting"]}),
@@ -4316,7 +4331,11 @@ const std::vector<CommandDef>& commands() {
          const std::vector<std::size_t> which = openingNumbers(m, a);
          if (!arg(a, "fitting").is_object()) throw ApiError("'fitting' must be an object");
          must(m.setOpeningFittings(text(a, "host"), which, a.at("fitting").dump()));
-         return json::object();
+         json notes = json::array();  // lane fittings1
+         for (const auto& o : must(m.openings(text(a, "host"))))
+           if (which.empty() || std::find(which.begin(), which.end(), o.index) != which.end())
+             for (const std::string& n : draw::fittingProblems(m.document(), text(a, "host"), o.id)) notes.push_back(n);
+         return notes.empty() ? json::object() : json{{"notes", notes}};
        }},
       {"assign_levels",
        "Give objects (topmost of 'ids', or all top-level objects) the attribute 'key' (default \"level\") "
@@ -4680,6 +4699,38 @@ const std::vector<CommandDef>& commands() {
        "lines [{line eave / high / ridge, from, to, length_mm}]}]: where parts can go. Read only.",
        SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) { return roofparts::list(m.document(), a); }},
+      {"roof_members",
+       "docs/lanes/roofmat1.md: the 野地板・鼻隠し・けらばの腕木 a wooden frame has on each roof (of 'roof' when given): 'roofs' [{id, name, frame, "
+       "sheathing {thickness, material, finish, fixing}, fascia {thickness, depth, material, finish, fixing}, verge_arms {section, spacing, back, "
+       "hardware} (null: not made; a key left out: not entered), own (the parts with values of this roof alone), open (what is not entered yet), made "
+       "(how many stand)}], 'without_frame' (roofs no frame follows), 'candidates' (words often written, to offer the person: never a "
+       "recommendation, never to be put in unasked). Read only.",
+       SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         json out = construction::roofMembers(m.document(), a.value("roof", std::string()));
+         for (const auto& [part, keys] : {std::pair<const char*, std::vector<const char*>>{"sheathing", {"thickness", "material", "finish", "fixing"}},
+                                          {"fascia", {"thickness", "depth", "material", "finish", "fixing"}}, {"verge_arms", {"hardware"}}})
+           for (const char* key : keys) out["candidates"][part][key] = construction::roofMemberCandidates(part, key);
+         return out;
+       }},
+      {"set_roof_members",
+       "docs/lanes/roofmat1.md: 材料・厚さ・仕上げ・留め方 of the 野地板 (sheathing), 鼻隠し (fascia) and けらばの腕木 (verge_arms) of the frame over one roof "
+       "('roof'), some ('roofs' [ids]) or every roof ('all': true; needed to choose when there are two or more). Only the keys given change; null or "
+       "\"\" empties one (材料 未入力); a part null or false is not made on that roof. fascia needs thickness and depth, verge_arms section and spacing "
+       "when newly made (sizes and words are the person's: ask, never make them up). 'like': a roof id whose values are taken whole. Words alone are "
+       "written on the parts as they stand; a size makes the frame again (on_modified ask | preserve when parts were changed by hand, as in "
+       "generate_frame). One undo step. Returns 'changed' (roof ids), frame_made_again, not_made (asked for, and why it does not stand) and the roofs as roof_members gives them. The 腕木's 材料 is a 構造材's: "
+       "set_structural_materials.",
+       SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}, "roofs": {"type": "array", "items": {"type": "string"}}, "all": {"type": "boolean"},
+               "sheathing": {"type": ["object", "null", "boolean"], "properties": {"thickness": {"type": ["number", "null"]}, "material": {"type": ["string", "null"]},
+                 "finish": {"type": ["string", "null"]}, "fixing": {"type": ["string", "null"]}}},
+               "fascia": {"type": ["object", "null", "boolean"], "properties": {"thickness": {"type": "number"}, "depth": {"type": "number"},
+                 "material": {"type": ["string", "null"]}, "finish": {"type": ["string", "null"]}, "fixing": {"type": ["string", "null"]}}},
+               "verge_arms": {"type": ["object", "null", "boolean"], "properties": {"section": {"type": "string"}, "spacing": {"type": "number"},
+                 "back": {"type": ["number", "null"]}, "hardware": {"type": ["string", "null"]}}},
+               "like": {"type": "string"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]},
+               "expected_revision": {"type": "integer"}}}),
+       [](doc::Modeler& m, const json& a) { return construction::setRoofMembers(m, a); }},
       {"create_stair",
        "A stair along 'path': its walking line in plan ([x, y] or \"X1/Y1\" points), the middle of its width, from "
        "the foot of the first riser to the edge of the upper floor. Two points: a straight stair; more: it turns "
@@ -4955,7 +5006,7 @@ const std::vector<CommandDef>& commands() {
        "drop, dig (mm the foundation's bottom is lower there, 0 = not), top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text], method and misfits [text] of an upper room, room_gone (true: the room was "
        "deleted, only the frame still has it; restore_floor with that id)}] and "
        "'not_shaped' [{room, name, text}]: rooms with a 床の高さ no shape is made for (an upper room not let down yet, a raised floor), whose "
-       "floor is still drawn at the FL; text. The problems and what is 未評価 are also told by check_drawing_set (model, kind "
+       "floor is still drawn at the FL; with a foundation dug down also deep_work [{foundation, bars, earth}] (inputs of generate_foundation deep_work); text. The problems and what is 未評価 are also told by check_drawing_set (model, kind "
        "lowered_floor). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::loweredFloorsJson(m.document())); }},
@@ -6216,7 +6267,7 @@ const std::vector<CommandDef>& commands() {
        "area inside the band (令和7年国交告第992号: 天井高 2.6 m 以下は天井から下方 80 cm 以内、超えると床から 1.8 m 以上) that "
        "opens, as read from the maker (a すべり出し窓's angle and the reading used), with its 'basis' (required). For "
        "openings of 'host' ('openings': ids or indices, all when omitted). A ratio below 0 takes it away. Without it, a "
-       "すべり出し・上げ下げ・両引き・折れ戸 or an unknown 窓 inside the band stays 未判定 (引違い・片引き count half, 開き戸 all, "
+       "すべり出し・上げ下げ・両引き・折れ戸・引込み戸・3枚引き戸・シャッター or an unknown 窓 inside the band stays 未判定 (引違い・片引き count half, 開き戸 all, "
        "FIX 0). Read back with smoke_windowless_rooms. One undo step.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "ratio": {"type": "number"},
@@ -6459,7 +6510,8 @@ const std::vector<CommandDef>& commands() {
          return json{{"name", name}, {"changed", must(m.defineFittingType(name, a.at("fitting").dump(), {}, 0, openingSize))}};
        }},
       {"list_fitting_types",
-       "The fitting types registered (define_fitting_type): name, fitting and opening_size if saved.",
+       "The fitting types registered (define_fitting_type): name, fitting and opening_size if saved. 'choices': every kind there "
+       "is, as the screen offers them (label, fitting as set_opening_fittings takes it).",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          json out = json::array();
@@ -6469,7 +6521,9 @@ const std::vector<CommandDef>& commands() {
              row["opening_size"] = {{"width", size->width}, {"height", size->height}, {"sill", size->sill}};
            out.push_back(std::move(row));
          }
-         return json{{"types", out}};
+         json choices = json::array();  // lane fittings1
+         for (const auto& c : draw::fittingChoices()) choices.push_back({{"label", c.label}, {"fitting", json::parse(c.fitting)}});
+         return json{{"types", out}, {"choices", choices}};
        }},
       {"layer_quantities",
        "The quantities of the layers of walls (of a build-up), floors and roofs (of a registered type with layers), "
@@ -9248,6 +9302,18 @@ const std::vector<CommandDef>& commands() {
        "earth_floors [{outline:[[x,y],...], top_z, thickness (default 150), fill (default true), room}] (docs/lanes/doma.md, strip and mat: an earth floor's 土間コンクリート between the stems, its top at top_z, and the fill under it; kinds foundation_earth_floor / foundation_earth_fill; make_earth_floor fills it from a room), "
        "deep_zones [{outline:[[x,y],...], depth (10 to 1500), slope (default = depth, 0 = upright; a size for drawing), room}] (docs/lanes/refbuild6.md, strip and mat: "
        "the bottom dug down under a floor let down, the outline on the stems' centre lines; lower_floor's dig fills it from a room; null takes them away; result deep_zones with excavation_m3), "
+       "deep_work (docs/lanes/digdetail1.md, strip and mat; null takes it away; kept when the foundation is made again): the person's values for the places dug down, "
+       "never guessed: {work_space_mm (余掘りの幅), bank (法の勾配: horizontal per 1 of height, 0 upright), wall:{vertical:{bar,pitch} or \"stem\" (as rebar.vertical), "
+       "horizontal:{bar, pitch | count}, layers 1|2}, haunch:{bar,pitch} (斜めの打ち増し, mat only), anchorage (×径; else rebar.anchorage), source}. The lowered slab and "
+       "footings go by rebar (slab / footing / footing_edge / bottom, with cover_base). check_foundation and lowered_floors give deep_work {bars [{part, bar, count, each_mm, "
+       "total_m, how}], earth {shape_m3, excavation_m3, backfill_m3, surplus_m3, status, notes}}: what is not given is 未入力 with no count; the same rows are "
+       "beside the 構造詳細図（基礎の段差の断面）; the wall's earth pressure and strength stay 未評価, "
+       "docs/lanes/stepcrawl1.md: a 人通口 in the wall between two underfloors of different depths: passages [{at:[x,y] (on the stem over the step), from:\"step\", "
+       "width, height (both the person's: no law gives a size), sill (its lower edge over the higher side's concrete, default 0), reinforcement:{bar, extend, over, under "
+       "(横筋: how many over / under), diagonal, anchorage (mm), corner (斜め筋: how many in all), side:{bar, count (on each side)}}}]. One that does not go in is refused with "
+       "the sizes that do; when the dug place moves it goes along, or stays among the inputs not made and is told. Result and check_foundation step_passages [{no, status made|off, "
+       "between, clear_mm, passable (the lowered floor's boards may hang in it), concrete_less_m3, form_less_m2, form_more_m2, stem_bars_cut, text, why, moved_from}], its bars in "
+       "deep_work.bars (passage: no), deep_work.ways [{zone, other, by passage|open|none, passable, clear_mm}]; whether the wall or the bars are enough is 未評価, "
        "lane floorfound: passages_auto (default true: 人通口 added on interior stems so every underfloor compartment is reached, marked auto; result underfloor_passages); "
        "a sill cut at a 玄関 door lowers the stem there under the earth floor's concrete (result entrances), "
        "inner_stem_width (60 to 600), inner_stem_height (not over stem_height): the interior stems' own sizes, "
@@ -9310,6 +9376,7 @@ const std::vector<CommandDef>& commands() {
        "Read-only generated strip-foundation plan status, live source changes, packing gaps and exact concrete volumes. "
        "With piles (docs/lanes/pile1.md) a plan's piles {count, shaped, ids, total_length_mm, length_unknown, count_spec}. "
        "Optional foundation scopes one plan. current is recipe/geometry freshness, not a structural safety verdict. "
+       "A plan dug down under a floor let down has deep_zones and deep_work {bars, earth, ways} (generate_foundation inputs.deep_work), step_passages with a 人通口 in the wall of its step. "
        "Missing sources and edited outputs are reported; no model changes. A plan made from sills picked one by one whose frame has more "
        "sills since: needs_regeneration with added_sills (ids): generate_foundation {replace, inputs:{sources: the old ones and these}}.",
        SCHEMA({"type":"object","properties":{"foundation":{"type":"string"}}}),
@@ -9447,7 +9514,8 @@ const std::vector<CommandDef>& commands() {
        "storey_height (1FL to 2FL), eave_height (the top storey's FL to 桁天端), foundation_top (over GL) (mm, where the project's "
        "levels do not say them), eave_projection, gable_projection (mm from the column axes), roof_braces:true|false (the 火打梁 at "
        "the corners of the 小屋ばり組; true the default), overhang_members:auto|off (balconies' 跳ね出し梁, bay windows' 持ち出し材), "
-       "stair_openings:auto|off (the second floor opened over a stair by itself), panels (the bearing walls' 面材: "
+       "stair_openings:auto|grid|off (the second floor opened over a stair by itself; auto: up to a 受け梁 at the stair's own end where that is 300 mm or more short of the grid line, also for a floor_openings rectangle that is just the stair's bays, which then goes with the stair; grid: up to the grid lines), "
+       "void_openings:auto|off (and where a room of the second storey is named or used as a 吹抜け; result void_openings), panels (the bearing walls' 面材: "
        "add_bearing_wall writes them), "
        "ridge_axis:x|y,roof_pitch:4 (sun),roof_angle (degrees instead),origin:[x,y,z],grid (existing id), "
        "second_floor:{x:[0,10],y:[0,8]} (zero-based grid indices) or {outline:[[0,0],...]} / {rectangles:[{x,y},...]} (an L, as first_floor),columns:[[i,j],...] (or {at:[i,j],storey:1|2} for a column in that storey only), "
@@ -9491,9 +9559,10 @@ const std::vector<CommandDef>& commands() {
        "roof_sway tells made, lines and skipped. Preview, then apply, like every input), "
        "roof_parts:null|{sheathing, fascia, verge_arms} (lane roofparts1: parts of the roof made only when named, for a 和小屋 and a 登り梁 frame alike, over each create_roof roof the frame follows; "
        "sizes are the person's - ask, never make them up: 公共建築木造工事標準仕様書 令和7年版 5.7.9・6.7.9・10.4.1 leave them to the 特記 -; sheathing {thickness mm (left out: the 野地板 layer of the roof's build-up, set_roof_type), "
-       "material, fixing (free text: 釘の種類と間隔)} 野地板, role roof_sheathing, one per roof plane with its area; fascia {thickness, depth, material, fixing} 鼻隠し, role fascia, on the level eaves, plumb, jointed on the 垂木・登り梁, whose ends are cut plumb behind it "
+       "material, finish, fixing (free text: 釘の種類と間隔)} 野地板, role roof_sheathing, one per roof plane with its area; fascia {thickness, depth, material, finish, fixing} 鼻隠し, role fascia, on the level eaves, plumb, jointed on the 垂木・登り梁, whose ends are cut plumb behind it "
        "(not where they stop short of the eave: told; no 破風, none on a 片流れ's high edge); verge_arms {section (TIMBER-…), spacing (along the fall, at most), back (mm from the gable wall's line into the house, at least; left out: to the next 登り梁), hardware} "
        "けらばの腕木, role verge_arm, 登り梁 roofs only: let into the top of the gable wall's 登り梁 and butted on the one inside, in place of the けらばの登り梁＋出し桁 made by default (慣行・要確認); strength, uplift and fastening not evaluated, check_frame NOB-08. "
+       "by_roof {roof id: {sheathing, fascia, verge_arms}}: a roof with its own (whole values, false: none there), easier by set_roof_members (lane roofmat1). "
        "Kept by a frame made again (replace) with the roof's new shape; null takes them off. Result roof_parts per roof), "
        "noboribari:{spacing:910 (@), eave_joint:nosekake|watariago|ookire|arms (桁: 乗せ掛け / 渡り腮 / 大入れ蟻掛け / lane refbuild5 arms: the 登り梁 stop at the 桁's inner face and the eave is carried by 軒の腕木, role eave_arm, sections.eave_arm default TIMBER-45x105: one against the side of each 登り梁, on the 桁, out to the eave and back into the house; the roof's underside is then the arm's depth over the 桁, roof_adjust; strength and fastening not evaluated, check_frame NOB-07・NOB-05; result eave_arms), eave_arm_back:null|mm from the 桁芯 into the house (null: twice the reach out, 慣行の目安), eave_arm_hardware (free text), seat_depth:30 (渡り腮の欠き), eave_projection:null|mm from the 桁芯 (null: to the roof's eave edge), ridge_joint:on_ridge|butt (棟木に乗せる / 突き付け), purlins:none|middle|[grid names] (母屋 under the 登り梁; a 片流れ's top over the wall is always made), eave_hardware, ridge_hardware (free product text; the fastening 告示1460号 三号 asks for, check_frame NOB-05), diaphragm:hiuchi|roof_sheathing (lane nobori2: 火打ち at the 桁's outer corners of the zone, or none: the roof's boards, NOB-03 not evaluated), blocking:true|false (転び止め between the 登り梁 over the 桁・棟木・母屋 they sit on: the 振れ止め of 令46条3項, NOB-04), ridge_post_section:null|TIMBER-120x120 (lane nobori7: the section of the columns raised to the 棟木, 棟持ち柱; their 小径 (令43条) is asked of the longer height; one by one: member_sections)}. The result's zone tells raised_columns (with length and section), ridge_spans (per 棟木・母屋: supports, spans, max_span; a crossing between two supports is spanned, not unsupported), omitted_in_openings (a raised column left out in an opening). A 登り梁 is one 6 m piece (roles.json stock_length 6000): a joint mark only when longer: the ends are cut plumb (鉛直切り) and seated with a 水平切り over the 桁・棟木・母屋; the 棟木・母屋・隅木・谷木 take the sloped_beam section unless sections gives theirs. The result's noboribari lists each zone: roof_adjust (the roof height the 登り梁 sit on the 桁 at: change_roof {id, height}, then make the frame again), raised_columns, kept_ties (a 小屋梁 kept over a column with nothing else on it), unsupported, seat_conflicts. "
        "sill_packing:20 (mm, 基礎パッキン under the sills: 土台天端 = 基礎天端 + sill_packing + sill depth; a foundation made from the frame takes the same gap as its packing_mm; made again, the heights follow the levels and a differing value is told; with move_levels:true beside replace the 土台天端 and the frame's own levels above it (1FL, 2FL, 軒高) move by the difference first, what stands on them following, in the same undo step: the result's moved_levels), "
@@ -10860,6 +10929,7 @@ const std::vector<CommandDef>& commands() {
        "土間's height), sill_across_entrance (the 土台 going on under that door), kitchen_on_earth_floor. "
        "Lane sitefix3: underfloor_unreached (a part of the underfloor with no 床下点検口 in it and no 人通口 to one that has: "
        "generate_foundation's passages_auto, or a floor_hatch), underfloor_no_hatch. "
+       "Lane stepcrawl1: step_passage (a 人通口 in the wall of a foundation's step that is not made any more, or that a lowered floor's boards hang in). "
        "Lane examplefix2: hatch_over_framing (a floor_hatch over a 大引・土台・床束; the nearest free place in the text), fixture_before_door, "
        "drain_under_porch, hood_off_wall (no duct given), joint_under_post (a beam's joint at the foot of an upper post: generate_frame again). "
        "Lane upperfloor1: lowered_floor_ceiling, _beam, _column, _brace, _wall, _stair, _pipe (what a lowered floor of the second storey meets). "
@@ -11869,6 +11939,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "lowered_floors",  // docs/lanes/refbuild3.md
       "porches",  // docs/lanes/porch.md
       "roof_parts",  // docs/lanes/roofparts1.md
+      "roof_members",  // docs/lanes/roofmat1.md
       "bay_windows",  // docs/lanes/baywindow.md
       "attic_storages",  // docs/lanes/rebarloft.md
       "sheet_scales",  // lane hfinish
@@ -11891,6 +11962,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
 const std::map<std::string, std::string>& readBacks() {
   static const std::map<std::string, std::string> table = {
       {"add_roof_part", "roof_parts"}, {"change_roof_part", "roof_parts"}, {"remove_roof_part", "roof_parts"},  // docs/lanes/roofparts1.md
+      {"set_roof_members", "roof_members"},  // docs/lanes/roofmat1.md
       // shapes, edits of shapes and their placement: the object as it is now
       {"create_rectangle", "get_object"}, {"create_circle", "get_object"}, {"create_regular_polygon", "get_object"},
       {"create_arc", "get_object"}, {"create_dimension", "get_object"}, {"create_guide", "get_object"},
@@ -12715,7 +12787,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "its panels) or one of project_outline, spec_inputs, energy_route, vicinity_map, equipment, insulation (needs walls / "
        "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, site_drainage, site_fence, "
        "site_markers, site_passage, exterior_works, site_height_conditions, site_ordinance / district_plan ('part'), road_zones, "
-       "shadow_conditions, seismic_load, plumbing, energy_documents, energy_web, energy_house, roof_parts ('id' a roof), sash / "
+       "shadow_conditions, seismic_load, plumbing, energy_documents, energy_web, energy_house, roof_parts / roof_members ('id' a roof), sash / "
        "opening_performance ('host' wall id, 'index' 1-based), porch / bay_window ('id' of one, or 'host' and 'index'; "
        "porch also 'type': canopy / ground). The window is opened, pictured and closed with Cancel: nothing "
        "changes. If it does not open (e.g. nothing selected), the error gives the status bar's message.",

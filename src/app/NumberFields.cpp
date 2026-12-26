@@ -1,4 +1,5 @@
 #include "NumberFields.h"
+#include "MeaningColors.h"
 
 #include <cmath>
 
@@ -116,7 +117,7 @@ void NumberSpinBox::refuse(const QString& why) const {
   // Shown after the spin box has finished with the text (a style change inside fixup made it read the text again, and
   // fixup again, without end).
   QTimer::singleShot(0, self, [self, why] {
-    self->setStyleSheet(QStringLiteral("QDoubleSpinBox { border: 2px solid #d03030; }"));
+    self->setStyleSheet(QStringLiteral("QDoubleSpinBox { border: 2px solid %1; }").arg(meaningFill(Meaning::Bad).name()));
     // Said at the field: which one is meant is where the words are.
     QToolTip::showText(self->mapToGlobal(QPoint(0, self->height())), why, self, QRect(), 6000);
     QTimer::singleShot(4000, self, [self] { self->setStyleSheet(QString()); });

@@ -157,8 +157,8 @@ void PileTool::activate() {
     host_.setStatus(QObject::tr("杭：基礎の計画がありません。ツール › 基礎 › 杭（基礎ぐい）で基礎を選びます"));
     return;
   }
-  host_.setStatus(QObject::tr("杭：クリックで置く（薄い丸は候補：立上りの角・交点。通り芯の交点はパネルの切り替えで）。"
-                              "杭をドラッグで動かす、選んで Delete で消す。どれも Ctrl+Z で 1 回で戻ります"));
+  host_.setStatus(QObject::tr("杭：クリックで置く　ドラッグ：動かす　Delete：消す\n"
+                              "薄い丸は候補（立上りの角・交点）です。通り芯の交点は、パネルの切り替えで出します。どれも Ctrl+Z で 1 回で戻ります"));
 }
 
 void PileTool::deactivate() {

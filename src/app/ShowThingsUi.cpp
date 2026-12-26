@@ -14,13 +14,13 @@
 #include <TopoDS_Shape.hxx>
 
 #include "MainWindow.h"
+#include "MeaningColors.h"
 #include "OpeningGrips.h"
 #include "Viewport.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
 namespace {
-const Quantity_Color kThings(0.95, 0.30, 0.05, Quantity_TOC_sRGB);  // as the place of 「納まらない所」 (SiteFitFixUi.cpp)
 constexpr double kAround = 1500.0, kAround3d = 3000.0;  // mm shown round the things, so that where they are is seen too
 constexpr std::size_t kMostLit = 200;  // more than this is most of the house: selected and fitted, the first of them lit (told)
 
@@ -34,7 +34,8 @@ Bnd_Box boxOf(const doc::Document& document, const doc::ObjectId& id) {
 }  // namespace
 
 // What was lit, of how many with a shape (lane roofux1fix: the words said all of them were).
-MainWindow::Lit MainWindow::lightThings(const std::vector<doc::ObjectId>& ids) {
+MainWindow::Lit MainWindow::lightThings(const std::vector<doc::ObjectId>& ids, bool inTheWay) {
+  const Quantity_Color colour = meaningShape(inTheWay ? Meaning::Bad : Meaning::Guide);
   Lit count;
   const doc::Document& document = modeler_.document();
   std::vector<std::pair<TopoDS_Shape, Quantity_Color>> lit;
@@ -44,7 +45,7 @@ MainWindow::Lit MainWindow::lightThings(const std::vector<doc::ObjectId>& ids) {
       if (!o || o->shape.IsNull()) continue;
       ++count.shapes;
       if (lit.size() >= kMostLit) continue;
-      lit.emplace_back(document.worldShape(leaf), kThings);
+      lit.emplace_back(document.worldShape(leaf), colour);
     }
   if (lit.empty()) return count;
   count.lit = lit.size();
@@ -130,7 +131,7 @@ void MainWindow::showOpeningInTheWay(const QString& target) {
   activateTool(ToolId::Select);  // its grips and its drag are the select tool's
   setElementSelection(hole);
   bringIntoView(members, true);
-  lightThings(members);
+  lightThings(members, true);
   setStatus(left + tr("当たっている開口を選びました。属性の位置・幅を直すか、開口をドラッグして、色の付いた部材をよけます"));
 }
 
@@ -146,7 +147,7 @@ void MainWindow::setUpSectionChip() {
   sectionChip_->setObjectName(QStringLiteral("sectionCutChip"));
   sectionChip_->setFlat(true);
   sectionChip_->setCursor(Qt::PointingHandCursor);
-  sectionChip_->setStyleSheet(QStringLiteral("QPushButton { color: #b35900; font-weight: bold; padding: 0 6px; }"));
+  sectionChip_->setStyleSheet(QStringLiteral("QPushButton { color: %1; font-weight: bold; padding: 0 6px; }").arg(meaningText(Meaning::Attention).name()));
   sectionChip_->hide();
   statusBar()->addPermanentWidget(sectionChip_);
   connect(sectionChip_, &QPushButton::clicked, this, [this] {

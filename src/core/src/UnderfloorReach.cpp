@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -21,6 +22,7 @@
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/Modeler.h"
 
 namespace sbr::doc {
@@ -110,13 +112,8 @@ UnderfloorReach underfloorReach(const Document& document) {
   // The 人通口 open. Not one that the boards of a floor let down there stand in the way of: less than the height it was given is left.
   const auto deep = deepFoundations(document);
   std::vector<double> boards(deep.size(), 1e300);
-  for (const Object& o : document.objects()) {
-    if (deep.empty()) break;
-    if (o.isContainer() || o.shape.IsNull() || floorparts::attribute(document, o, "kind") != "floor_sheathing") continue;
-    const std::string room = floorparts::attribute(document, o, "lowered_floor_room");
-    for (std::size_t k = 0; k < deep.size(); ++k)
-      if (!room.empty() && deep[k].room == room) boards[k] = std::min(boards[k], document.worldBounds(o).CornerMin().Z());
-  }
+  for (std::size_t k = 0; k < deep.size(); ++k) boards[k] = loweredBoards(document, deep[k].room).value_or(1e300);
+  std::vector<char> passage(deep.empty() ? 0 : W * H, 0);  // lane stepcrawl1: the cells of an open 人通口: gone through whatever the floors do
   const auto overLowered = [&](const json& plan, const ObjectId& root, const json& p, double px, double py) {
     const bool fromTop = p.contains("from") ? p.at("from") == "top" : plan.at("inputs").value("type", std::string("strip")) != "mat";
     for (std::size_t k = 0; k < deep.size(); ++k) {
@@ -126,6 +123,7 @@ UnderfloorReach underfloorReach(const Document& document) {
     }
     return false;
   };
+  double damp = 0;  // over a strip foundation's footings: the 防湿コンクリート
   for (const Object& root : document.objects()) {
     const std::string stored = attr(root, "foundation_plan");
     if (stored.empty() || !document.isVisible(root.id)) continue;
@@ -133,22 +131,36 @@ UnderfloorReach underfloorReach(const Document& document) {
     if (!plan.is_object() || !plan.contains("inputs")) continue;
     const json& in = plan.at("inputs");
     if (plan.value("underfloor_apart", false) || (in.contains("passages_auto") && in.at("passages_auto") == false)) out.remakingJoins = false;
+    if (in.value("type", std::string("strip")) != "mat" && in.contains("damp_proof_thickness") && in.at("damp_proof_thickness").is_number())
+      damp = std::max(damp, in.at("damp_proof_thickness").get<double>());
     const json filled = plan.value("passages_shut", json::array());
     const double stem = plan.at("inputs").value("stem_width", 150.0);
+    const auto steps = stepPassages(document, root.id);
     for (const json& p : foundationPassageRows(plan)) {
       if (!p.is_object() || !p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
       const double px = p.at("at")[0], py = p.at("at")[1], ax = p.at("along")[0], ay = p.at("along")[1], w = p.value("width", 600.0);
-      const bool low = overLowered(plan, root.id, p, px, py);
+      const bool step = p.value("from", std::string()) == "step";  // lane stepcrawl1
+      const bool low = step ? std::none_of(steps.begin(), steps.end(), [&](const StepPassage& s) { return s.made && s.passable && std::hypot(s.x - px, s.y - py) < 1.0; })
+                            : overLowered(plan, root.id, p, px, py);
       const bool fill = !low && std::any_of(filled.begin(), filled.end(), [&](const json& f) {
         return std::hypot(f.at("at")[0].get<double>() - px, f.at("at")[1].get<double>() - py) < 1.0;
       });
       const bool shut = low || fill;  // (a hole at the stem's foot is in the plan cut above: shut again)
-      out.overLowered += low, out.overFill += fill;
+      out.overLowered += low && !step, out.overFill += fill;
       if (fill) out.remakingJoins = false;
       for (std::size_t j = 0; j < H; ++j)
         for (std::size_t i = 0; i < W; ++i) {
           const double dx = cx(i) - px, dy = cy(j) - py;
-          if (std::abs(dx * ax + dy * ay) < w / 2 && std::abs(dy * ax - dx * ay) < stem / 2 + (shut ? 0.0 : kCell)) part[j * W + i] = shut ? kShut : kOpen;
+          if (std::abs(dx * ax + dy * ay) < w / 2 && std::abs(dy * ax - dx * ay) < stem / 2 + (shut ? 0.0 : kCell)) {
+            part[j * W + i] = shut ? kShut : kOpen;
+            if (!passage.empty()) passage[j * W + i] = !shut;
+          }
+        }
+      if (step)
+        for (const StepPassage& s : steps) {
+          if (!s.made || std::hypot(s.x - px, s.y - py) >= 1.0) continue;
+          const int zone = std::max(s.left, s.right);
+          out.ways.push_back({root.id, zone, std::min(s.left, s.right), "passage", s.no, s.clear, s.passable, "段差の人通口 " + std::to_string(s.no) + "（" + s.places + "の間）：" + stepPassageWords(s)});
         }
     }
   }
@@ -158,6 +170,28 @@ UnderfloorReach underfloorReach(const Document& document) {
       for (std::size_t i = 0; i < W; ++i)
         if (inside(e.outline, cx(i), cy(j))) part[j * W + i] = kShut;
   }
+  // Lane stepcrawl1: over a step with no stem on it: from the higher floor up to the lower ceiling (the boards of a floor let down,
+  // else the stems' top: what is over the usual underfloor is not read). A person goes there when that is high enough.
+  std::vector<int> zoneOf(deep.empty() ? 0 : W * H, 0);  // the place dug down (its index + 1)
+  for (std::size_t c = 0; c < zoneOf.size(); ++c)
+    for (std::size_t k = 0; k < deep.size() && !zoneOf[c]; ++k)
+      if (deep[k].outline.size() >= 3 && inside(deep[k].outline, cx(c % W), cy(c / W))) zoneOf[c] = static_cast<int>(k) + 1;
+  const auto over = [&](int a, int b) {
+    const DeepFoundation& any = deep[static_cast<std::size_t>(std::max(a, b)) - 1];
+    double floor = -1e300, ceiling = top;
+    for (const int z : {a, b}) {
+      const DeepFoundation* d = z ? &deep[static_cast<std::size_t>(z) - 1] : nullptr;
+      floor = std::max(floor, d ? d->baseZ : any.baseZ + any.depth);
+      if (d) ceiling = std::min(ceiling, boards[static_cast<std::size_t>(z) - 1]);
+    }
+    return ceiling - floor - damp;
+  };
+  std::map<std::pair<int, int>, int> gaps;  // the open borders between two of them, in cells
+  const auto crosses = [&](std::size_t a, std::size_t b) {
+    if (zoneOf.empty() || zoneOf[a] == zoneOf[b] || passage[a] || passage[b]) return true;
+    ++gaps[std::minmax(zoneOf[a], zoneOf[b])];
+    return over(zoneOf[a], zoneOf[b]) >= kCrawlHeightMm - 1;
+  };
   // The parts; the first is the outside.
   int count = 0;
   std::vector<std::vector<std::size_t>> cells;
@@ -171,13 +205,30 @@ UnderfloorReach underfloorReach(const Document& document) {
       own.push_back(c);
       const std::size_t i = c % W, j = c / W;
       const auto go = [&](bool may, std::size_t to) {
-        if (may && part[to] == kOpen) part[to] = count, stack.push_back(to);
+        if (may && part[to] == kOpen && crosses(c, to)) part[to] = count, stack.push_back(to);
       };
       go(i > 0, c - 1), go(i + 1 < W, c + 1), go(j > 0, c - W), go(j + 1 < H, c + W);
     }
     cells.push_back(std::move(own));
     ++count;
   }
+  const auto nameOf = [&](int z) {
+    if (z == 0) return std::string("ふだんの床下");
+    const DeepFoundation& d = deep[static_cast<std::size_t>(z) - 1];
+    return d.roomName.empty() ? "掘り下げ " + std::to_string(d.no) : "「" + d.roomName + "」の下";
+  };
+  for (const auto& [pair, n] : gaps) {
+    if (n * kCell < 300) continue;  // the raster's crumbs at a corner
+    const DeepFoundation& d = deep[static_cast<std::size_t>(pair.second) - 1];
+    const double clear = std::max(0.0, over(pair.first, pair.second));
+    const bool passable = clear >= kCrawlHeightMm - 1;
+    out.ways.push_back({d.plan, d.no, pair.first ? deep[static_cast<std::size_t>(pair.first) - 1].no : 0, "open", 0, clear, passable,
+                        nameOf(pair.second) + "と" + nameOf(pair.first) + "の間：立上りの無い所の段差の上に残る高さ " + std::to_string(std::lround(clear)) + " mm。" +
+                            (passable ? "通れる高さがある" : "低くて通れないとした") + "（目安は長期使用構造等の基準の床下の有効高さ 330 mm。この家に掛かる義務とは限らない）"});
+  }
+  for (const DeepFoundation& d : deep)
+    if (std::none_of(out.ways.begin(), out.ways.end(), [&](const UnderfloorWay& w) { return w.plan == d.plan && (w.zone == d.no || w.other == d.no) && w.passable; }))
+      out.ways.push_back({d.plan, d.no, 0, "none", 0, 0, false, nameOf(static_cast<int>(&d - deep.data()) + 1) + "へ、隣の床下から通れる所が無い"});
   const std::vector<RoomInfo> rooms = Modeler::roomsIn(document);
   double lowest = 1e300;  // the floor over the foundation
   for (const RoomInfo& r : rooms)

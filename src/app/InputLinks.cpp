@@ -85,9 +85,9 @@ std::vector<InputPlace> inputPlacesOf(const QString& missing) {
 
 QString withoutAiWords(const QString& text) {
   QString out = text;
-  static const QRegularExpression bracket(QStringLiteral("（AI(?: (?:は|では) |：)[^（）]*）"));
-  static const QRegularExpression sentence(QStringLiteral("[。、]?AI (?:は|では) [A-Za-z_][^。）]*"));
-  static const QRegularExpression code(QStringLiteral("（(?:[a-z]+_[a-z_]+|source)(?:。([^）]*))?）"));
+  static const QRegularExpression bracket(QStringLiteral("（AI(?: (?:は|では|なら) |：)[^（）]*）"));
+  static const QRegularExpression sentence(QStringLiteral("[。、]?AI (?:は|では|なら) [A-Za-z_][^。）]*"));
+  static const QRegularExpression code(QStringLiteral("（(?:[a-z]+_[a-z_0-9]+|source)(?: の [a-z_ ・]+)?(?:。([^）]*))?）"));
   // Lane uxwalk1: 「（AI の envelope_inputs）」「、AI の set_envelope_inputs で変えます」「。AI の a・b・c）」 too.
   static const QRegularExpression ofBracket(QStringLiteral("（AI の [A-Za-z_・ {},]+(?:で[^（）]*|と同じ[^（）]*)?）"));
   static const QRegularExpression ofWords(QStringLiteral("[。、]AI の [A-Za-z_・{},]+(?: と同じ)?"));
@@ -96,6 +96,8 @@ QString withoutAiWords(const QString& text) {
   out.remove(bracket);
   out.remove(sentence);
   static const QRegularExpression keysAtEnd(QStringLiteral("。[a-z]+_[a-z_]+(?: [a-z0-9_]+)*）"));  // lane uxwalk1: keys at the end
+  static const QRegularExpression colon(QStringLiteral("：[a-z]+_[a-z_]+(?=）)"));  // lane uifuzz1: 「…照合します：set_column_joints）」
+  out.remove(colon);
   out.replace(keysAtEnd, QStringLiteral("）"));                                                    // of their brackets
   int at = 0;
   for (auto m = code.match(out, at); m.hasMatch(); m = code.match(out, at)) {  // 「（source。報告書など）」: 「（報告書など）」

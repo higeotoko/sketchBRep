@@ -1,6 +1,7 @@
 // Lane visual1 (docs/lanes/visual1.md): the colours laid over the model, from the results the app already has.
 #include "sbr/doc/Overlays.h"
 #include "sbr/LimitText.h"  // lane wallsafe1
+#include "sbr/doc/MeaningRgb.h"  // lane uifix3
 
 #include <algorithm>
 #include <atomic>
@@ -525,7 +526,7 @@ std::string gradeFor(const OverlayGrading& g, double lowFrom, double nearMm) {
 void describe(Overlay& out) {
   if (out.kind == "permit") {
     out.guide = "工程の残りの目安（行の状態のまま。基準を満たすという判定ではない）";
-    out.thresholds = "申請図の工程（permit_checks）の行の状態：規定外＝赤、要確認（未評価・未確認を含む）＝黄、未入力（未記入を含む）＝灰。それ以外の行は色を付けません";
+    out.thresholds = "申請図の工程（permit_checks）の行の状態：規定外＝赤、要確認（未評価・未確認を含む）と 未入力（未記入を含む）＝橙。それ以外の行は色を付けません";
     out.legend = {{"規定外", "規定外（参考値を外れる・食い違いを含む）", overlayColor("規定外")},
                   {"要確認", "要確認（未評価・未確認を含む）", overlayColor("要確認")},
                   {"未入力", "未入力（未記入を含む）", overlayColor("未入力")}};
@@ -534,7 +535,7 @@ void describe(Overlay& out) {
   if (out.kind == "height") {
     out.guide = "近さの目安（基準を満たすという判定ではない）";
     out.thresholds = "保存した高さの検討の制限面（半透明）と、部分のいちばん高い所の差。制限面を超える：赤、" + metresText(out.nearMm) +
-                     " 以内で下：黄（近い）、それより下：緑、出せない・要確認：灰。近さの幅は画面で変えられます（計算は変わりません）";
+                     " 以内で下：橙（近い）、それより下：緑、出せない・要確認：灰。近さの幅は画面で変えられます（計算は変わりません）";
     out.legend = nearLegend(out.nearMm, "制限面を超える", "近い", "離れている");
     for (const auto& s : out.surfaces) out.legend.push_back({"surface", s.name + "の面（半透明）", s.rgb});
     return;
@@ -542,7 +543,7 @@ void describe(Overlay& out) {
   if (out.kind == "fire") {
     out.guide = "近さの目安（基準を満たすという判定ではない）";
     out.thresholds = "延焼のおそれのある部分（1階 3 m・2階以上（あれば）5 m の帯、半透明）と、開口から基準線までの距離（延焼の画面と同じ）。帯の中：赤、帯の外 " +
-                     metresText(out.nearMm) + " 以内：黄（近い）、それより外：緑、出せない：灰";
+                     metresText(out.nearMm) + " 以内：橙（近い）、それより外：緑、出せない：灰";
     out.legend = nearLegend(out.nearMm, "帯の中（延焼のおそれのある部分）", "帯の外で近い", "離れている");
     std::vector<std::string> seen;
     for (const auto& s : out.surfaces)
@@ -570,10 +571,10 @@ const std::vector<std::pair<std::string, std::string>>& overlayKinds() {
 
 std::array<int, 3> overlayColor(const std::string& grade) {
   // 余裕あり: a pale green, not white, so it shows against the white model (lane perfoverlay, handson-pre).
-  if (grade == "ample") return {150, 215, 150};
-  if (grade == "low" || grade == "要確認") return {245, 200, 40};
-  if (grade == "short" || grade == "規定外") return {225, 45, 35};
-  return {150, 150, 150};  // unknown / 未入力
+  if (grade == "ample") return kMeaningGood.fill;
+  if (grade == "low" || grade == "要確認" || grade == "未入力") return kMeaningAttention.fill;
+  if (grade == "short" || grade == "規定外") return kMeaningBad.fill;
+  return kMeaningUnrated.fill;  // unknown
 }
 
 void regradeOverlay(Overlay& overlay, double lowFrom, double nearMm) {

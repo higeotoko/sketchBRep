@@ -628,7 +628,8 @@ std::map<std::string, std::string> wallSymbols(const std::string& report) {
   std::map<std::string, std::string> out;
   const json r = json::parse(report, nullptr, false);
   if (!r.is_object()) return out;
-  const json entries = r.value("table_snapshot", json::object()).value("entries", json::object());
+  const json table = r.contains("table_snapshot") && r.at("table_snapshot").is_object() ? r.at("table_snapshot") : json::object();  // null: no table yet
+  const json entries = table.value("entries", json::object());
   // docs/339: 耐力壁 first (by ratio), then the 準耐力壁等 (by their worked-out ratio). Lane hdraw: the 耐力壁 in capitals
   // (A, B ...), the 準耐力壁等 in small letters (a, b ...) by their kind (wallSymbolKey), as 熊本の作成例 0-10.
   std::vector<std::pair<std::pair<int, double>, std::string>> used;

@@ -106,7 +106,7 @@ std::string swingFittingName(const std::string& fittingJson, bool roomAtFace) {
     std::snprintf(text, sizeof text, "（子扉 %g）", child);
     return "親子開き " + way + (std::abs(child - 300.0) > 0.5 ? text : "");
   }
-  if (type == "folding") return "折れ戸 " + way;
+  if (type == "folding") return (f.value("fold", std::string()) == "both" ? "折れ戸 両側へたたむ・" : "折れ戸 ") + way;
   return {};
 }
 }  // namespace sbr::doc

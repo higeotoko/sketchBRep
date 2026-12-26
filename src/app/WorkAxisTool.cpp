@@ -26,7 +26,7 @@ void WorkAxisTool::activate() {
   origin_.reset();
   host_.viewport().setPickMode(PickMode::None);
   host_.setMeasurement(QObject::tr("角度"), QString());
-  host_.setStatus(QObject::tr("作業軸：新しい原点をクリック（敷地の角など）。図面と真北の向きは変わりません"));
+  host_.setStatus(QObject::tr("作業軸　クリック：新しい原点（敷地の角など）\n図面と真北の向きは変わりません"));
 }
 
 void WorkAxisTool::cancel() {
@@ -49,7 +49,7 @@ void WorkAxisTool::mousePress(const ToolEvent& e) {
   const gp_Pnt point(snap.point.X(), snap.point.Y(), 0.0);
   if (!origin_) {
     origin_ = point;
-    host_.setStatus(QObject::tr("作業軸：赤軸を向ける点をクリック（敷地の辺の先など）、または角度を入力して Enter"));
+    host_.setStatus(QObject::tr("作業軸　クリック：赤軸を向ける点　数値：角度と Enter\n敷地の辺の先などを選びます"));
     return;
   }
   if (origin_->Distance(point) <= tolerance::kMinDimension) {

@@ -8,6 +8,8 @@ add_executable(sbr_core_tests
   test_drawreview6.cpp  # lane drawreview6 (docs/lanes/drawreview6.md)
   test_drawsmall3.cpp  # lane drawsmall3 (docs/lanes/drawsmall3.md)
   test_drawsmall4.cpp  # lane drawsmall4 (docs/lanes/drawsmall4.md)
+  test_detailrest1.cpp  # lane detailrest1 (docs/lanes/detailrest1.md)
+  test_detailfix1.cpp  # lane detailfix1 (docs/lanes/detailfix1.md)
   test_sheeteyes2.cpp  # lane sheeteyes2 (docs/lanes/sheeteyes2.md)
   test_robust1.cpp  # lane robust1 (docs/lanes/robust1.md)
   test_geometry_exchange.cpp
@@ -61,6 +63,9 @@ add_executable(sbr_core_tests
   test_housefix2.cpp  # docs/lanes/housefix2.md
   test_houses3.cpp  # docs/lanes/houses3.md
   test_houses6b.cpp  # docs/lanes/houses6b.md
+  test_houses7.cpp
+  test_framefix1.cpp  # docs/lanes/framefix1.md
+  test_fittings1.cpp  # docs/lanes/fittings1.md
   test_fix1.cpp  # docs/lanes/fix1.md
   test_fix2.cpp  # docs/lanes/fix2.md
   test_fix3.cpp  # docs/lanes/fix3.md
@@ -82,6 +87,8 @@ add_executable(sbr_core_tests
   test_refbuild5.cpp  # docs/lanes/refbuild5.md
   test_refbuild6.cpp  # docs/lanes/refbuild6.md
   test_refbuild6fix.cpp  # docs/lanes/refbuild6fix.md
+  test_digdetail1.cpp  # docs/lanes/digdetail1.md
+  test_stepcrawl1.cpp  # docs/lanes/stepcrawl1.md
   test_upperfloor1.cpp  # docs/lanes/upperfloor1.md
   test_lowerfix1.cpp  # docs/lanes/lowerfix1.md
   test_houses6fix.cpp  # docs/lanes/houses6fix.md
@@ -257,6 +264,7 @@ add_executable(sbr_core_tests
   test_furniture1.cpp  # docs/lanes/furniture1.md
   test_roofparts1.cpp  # docs/lanes/roofparts1.md
   test_roofparts2.cpp  # docs/lanes/roofparts1.md (その 2)
+  test_roofmat1.cpp  # docs/lanes/roofmat1.md
   test_stair.cpp
   test_schedules.cpp
   test_command_api_files.cpp
@@ -358,6 +366,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_framefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -469,6 +478,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_ventilation_basis_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_ventilation_basis COMMAND sbr_ventilation_basis_gui_tests)
   set_tests_properties(gui_ventilation_basis PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_fittings1_gui_tests test_fittings1_gui.cpp)  # docs/lanes/fittings1.md
+  set_target_properties(sbr_fittings1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_fittings1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_fittings1 COMMAND sbr_fittings1_gui_tests)
+  set_tests_properties(gui_fittings1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_ventilation_vent2_gui_tests test_ventilation_vent2_gui.cpp)  # docs/lanes/vent2.md
   set_target_properties(sbr_ventilation_vent2_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_ventilation_vent2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -805,11 +819,26 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_sameid1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_sameid1 COMMAND sbr_sameid1_gui_tests)
   set_tests_properties(gui_sameid1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_roofmat1_gui_tests test_roofmat1_gui.cpp)  # docs/lanes/roofmat1.md
+  set_target_properties(sbr_roofmat1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_roofmat1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_roofmat1 COMMAND sbr_roofmat1_gui_tests)
+  set_tests_properties(gui_roofmat1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_uifuzz1_gui_tests test_uifuzz1_gui.cpp)  # docs/lanes/uifuzz1.md
+  set_target_properties(sbr_uifuzz1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_uifuzz1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_uifuzz1 COMMAND sbr_uifuzz1_gui_tests)
+  set_tests_properties(gui_uifuzz1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uxwalk3_gui_tests test_uxwalk3_gui.cpp)  # docs/lanes/uxwalk3.md
   set_target_properties(sbr_uxwalk3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uxwalk3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_uxwalk3 COMMAND sbr_uxwalk3_gui_tests)
   set_tests_properties(gui_uxwalk3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_uifix3_gui_tests test_uifix3_gui.cpp)  # docs/lanes/uifix3.md
+  set_target_properties(sbr_uifix3_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_uifix3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_uifix3 COMMAND sbr_uifix3_gui_tests)
+  set_tests_properties(gui_uifix3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_fix1_gui_tests test_fix1_gui.cpp)  # docs/lanes/fix1.md
   set_target_properties(sbr_fix1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_fix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -1014,6 +1043,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_guidefix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_guidefix1 COMMAND sbr_guidefix1_gui_tests)
   set_tests_properties(gui_guidefix1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_uilayout1_gui_tests test_uilayout1_gui.cpp)  # docs/lanes/uilayout1.md
+  set_target_properties(sbr_uilayout1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_uilayout1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_uilayout1 COMMAND sbr_uilayout1_gui_tests)
+  set_tests_properties(gui_uilayout1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_ux4_gui_tests test_ux4_gui.cpp)  # C9-1 (docs/lanes/ux4.md)
   set_target_properties(sbr_ux4_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_ux4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

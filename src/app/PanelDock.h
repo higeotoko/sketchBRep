@@ -22,6 +22,17 @@ class PanelDock : public QDockWidget {
  public:
   explicit PanelDock(const QString& title, QWidget* parent);
   ~PanelDock() override;
+  // Lane uilayout1: the word on its tab while docked (「属性」); its title bar and its own window keep the whole title.
+  void setTabTitle(const QString& tab);
+  const QString& fullTitle() const { return fullTitle_; }
+  // In sight: a window of its own, or the tab in front (Qt keeps a panel behind another "visible", off the window).
+  bool inFront() const;
+  // The size of its own window when it is first floated (in the column it is narrower); the one given by hand after.
+  void setFloatSize(const QSize& size) { floatSize_ = size; }
+  QSize floatSize() const { return floatSize_; }
+ signals:
+  void placed(Qt::DockWidgetArea area);     // put there by hand (dragged, or back from floating)
+  void floatChosen(bool floating);          // by its button or a double click on its title
  protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
   void hideEvent(QHideEvent* event) override;
@@ -35,7 +46,9 @@ class PanelDock : public QDockWidget {
   void dockAt(Qt::DockWidgetArea area, bool restoreTabs = false);
   QRect dockBounds() const;
   void clearPreview(bool animated = false);
+  void showTitle();
   QMainWindow* host_;
+  QString fullTitle_, tabTitle_;
   QPointer<DockPreview> preview_;
   QPointer<DockPreview> outgoingPreview_;
   QPointer<QDockWidget> tabPeer_;
@@ -43,6 +56,7 @@ class PanelDock : public QDockWidget {
   Qt::DockWidgetArea target_ = Qt::NoDockWidgetArea;
   QPoint press_, offset_;
   QRect before_;
+  QSize floatSize_;
   bool pressed_ = false;
   bool dragging_ = false;
   bool wasFloating_ = false;

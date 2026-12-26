@@ -15,6 +15,7 @@
 
 #include "CrashLog.h"
 #include "MainWindow.h"
+#include "Messages.h"
 #include "Branding.h"
 
 #ifdef _WIN32
@@ -46,6 +47,7 @@ class SafeApplication : public QApplication {
     } catch (...) {
       failure = QStringLiteral("unknown error");
     }
+    sbr::app::noteActivity(QStringLiteral("internal error: ") + failure);  // lane uifuzz1: the kernel's words, for the report
     qWarning("SketchBRep: exception in an event handler: %s", qPrintable(failure));
     try {
       if (afterFailure) afterFailure();
@@ -54,8 +56,8 @@ class SafeApplication : public QApplication {
     if (!reporting_) {
       reporting_ = true;
       QMessageBox::warning(nullptr, QStringLiteral("SketchBRep"),
-                           QObject::tr("操作中に内部エラーが起きました（%1）。モデルはそのままです。"
-                                       "念のため保存します。").arg(failure));
+                           QObject::tr("操作中に内部エラーが起きました%1。モデルはそのままです。"
+                                       "念のため保存します。").arg(sbr::app::kernelReason(failure)));
       reporting_ = false;
     }
     return false;

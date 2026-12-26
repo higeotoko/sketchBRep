@@ -28,7 +28,9 @@
 #include <nlohmann/json.hpp>
 
 #include "MainWindow.h"
+#include "MeaningColors.h"
 #include "PanelDock.h"
+#include "RightColumn.h"
 #include "PileTool.h"
 #include "Viewport.h"
 #include "sbr/ConstructionFoundation.h"
@@ -64,12 +66,6 @@ QString unitOf(const std::string& type) {
   if (type == "mm") return QStringLiteral("mm");
   if (type == "kn") return QStringLiteral("kN/本");
   if (type == "int") return QStringLiteral("本・個");
-  return {};
-}
-QColor stateColor(const std::string& state) {
-  if (state == "要確認") return QColor(200, 90, 0);
-  if (state == "未入力" || state == "未評価") return QColor(120, 120, 120);
-  if (state == "一致" || state == "入力済み") return QColor(20, 120, 50);
   return {};
 }
 }  // namespace
@@ -140,17 +136,17 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
   doc::ObjectId want = chosen;
   if (want.empty() && selection_.size() == 1) want = planOf(modeler_.document(), selection_.front());
   if (want.empty() && !pileTool_->plan().empty()) want = pileTool_->plan();
-  if (auto* existing = findChild<QDockWidget*>(kDock)) {
+  if (auto* existing = findChild<PanelDock*>(kDock)) {
     if (auto* box = existing->findChild<QComboBox*>(QStringLiteral("foundationPilesPlan")); box && !want.empty()) {
       const int i = box->findData(QString::fromStdString(want));
       if (i >= 0) box->setCurrentIndex(i);
     }
-    existing->show();
-    existing->raise();
+    rightColumn_->open(existing);
     return;
   }
   auto* dock = new PanelDock(tr("杭（基礎ぐい）"), this);
   dock->setObjectName(kDock);
+  rightColumn_->add(dock, tr("杭"), 60, RightColumn::Role::Work);  // lane uilayout1
   dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetClosable);
   auto* panel = new QWidget(dock);
   auto* layout = new QVBoxLayout(panel);
@@ -291,9 +287,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
   panelScroll->setFrameShape(QFrame::NoFrame);
   panelScroll->setWidget(panel);
   dock->setWidget(panelScroll);
-  addDockWidget(Qt::RightDockWidgetArea, dock);
-  // Opened under the other panels on the right: given most of the height (the list and the tabs read at once).
-  resizeDocks({dock}, {std::max(560, height() * 3 / 5)}, Qt::Vertical);
+  rightColumn_->open(dock);
 
   // What the panel shows, read again from the model (after any change, an undo, the AI's).
   auto stored = std::make_shared<json>(json::array());  // inputs.piles.at as stored (each pile's own length kept)
@@ -325,16 +319,16 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
     // The count: the model's against the drawings'.
     const std::size_t n = entry.at("piles").size();
     QString text = tr("本数：モデル %1 本").arg(n);
-    QString color;
+    std::optional<Meaning> meaning;
     if (entry.at("count_spec").is_number()) {
       const auto spec = entry.at("count_spec").get<std::size_t>();
       text += tr("／図書 %1 本").arg(spec);
       if (spec == n) {
-        text += tr("　一致");
-        color = QStringLiteral("#147832");
+        text += tr("　✓ 一致");
+        meaning = Meaning::Good;
       } else {
-        text += tr("　要確認（%1 本違います。図書の本数か杭の数を確かめます）").arg(spec > n ? spec - n : n - spec);
-        color = QStringLiteral("#c85a00");
+        text += tr("　! 要確認（%1 本違います。図書の本数か杭の数を確かめます）").arg(spec > n ? spec - n : n - spec);
+        meaning = Meaning::Attention;
       }
     } else {
       text += tr("／図書の本数：未入力（仕様のタブで入れると照合します）");
@@ -343,7 +337,8 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
     if (entry.at("length_unknown").get<int>() > 0) text += tr("（長さ未入力 %1 本）").arg(entry.at("length_unknown").get<int>());
     for (const auto& reason : entry.value("reasons", json::array())) text += QStringLiteral("\n") + QString::fromStdString(reason.get<std::string>());
     count->setText(text);
-    count->setStyleSheet(color.isEmpty() ? QString() : QStringLiteral("color: %1; font-weight: bold;").arg(color));
+    if (meaning) showMeaning(count, *meaning, QStringLiteral("font-weight: bold;"));
+    else showNoMeaning(count);
     // The piles.
     {
       const QSignalBlocker block(table);
@@ -377,7 +372,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
                     : QString::fromStdString(kind));
         }
         auto* over = cell(5, p.value("off_foundation", false) ? tr("無い（要確認）") : under.join(QStringLiteral("・")), false);
-        if (p.value("off_foundation", false)) over->setForeground(QColor(200, 90, 0));
+        if (p.value("off_foundation", false)) showMeaning(over, Meaning::Attention);
         cell(6, p.value("shape", false) ? tr("あり") : tr("未作成（径か長さが未入力）"), false);
       }
       table->resizeColumnsToContents();
@@ -410,10 +405,8 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
       int column = 0;
       for (const char* key : {"item", "value", "state", "basis", "note"}) {
         auto* item = new QTableWidgetItem(r.contains(key) ? valueText(r.at(key)) : QString());
-        if (std::string(key) == "state") {
-          const QColor c = stateColor(r.value("state", std::string()));
-          if (c.isValid()) item->setForeground(c);
-        }
+        if (std::string(key) == "state")
+          if (const auto m = meaningOfState(QString::fromStdString(r.value("state", std::string())))) showMeaning(item, *m);
         checks->setItem(static_cast<int>(i), column++, item);
       }
     }

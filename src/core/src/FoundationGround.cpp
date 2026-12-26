@@ -36,6 +36,7 @@ std::string number(double v) {
   return b;
 }
 std::string atLeast(bool ok) { return ok ? "規定内" : "規定外"; }
+}  // namespace
 // Lane sheetfix1 (A-12): the lowest ground touching the building (the contact perimeter's measured points), in the model's
 // heights; nullopt without them or without the datum's height.
 std::optional<double> lowestGroundZ(const Document& document) {
@@ -44,6 +45,7 @@ std::optional<double> lowestGroundZ(const Document& document) {
   if (!study.report || !boundary || !boundary->ground || !boundary->ground->datumZ) return std::nullopt;
   return *boundary->ground->datumZ + study.lowMm;
 }
+namespace {
 
 // Lane sheeteyes1: the highest one, for the 立上り's height over the ground (告示1347号 第一 第3項三号「立上り部分の高さは地上部分で」).
 std::optional<double> highestGroundZ(const Document& document) {

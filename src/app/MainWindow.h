@@ -34,6 +34,8 @@ class QPushButton;  // lane gui2
 
 namespace sbr::app {
 
+class StatusGuide;  // lane uifix3
+
 class AiBridge;
 class SnapSwitches;  // lane snaps
 class SourceMemory;  // lane trialwalk2
@@ -47,6 +49,7 @@ class HelpWindow;
 class DrawingDialog;  // lane layout
 class FrameCheckPanel;
 class StructureDiagnosticsPanel;
+class RightColumn;
 class OverlayPanel;  // lane visual1
 
 class MainWindow : public QMainWindow, public ToolHost {
@@ -164,6 +167,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showPorchDialog(const doc::ObjectId& id = {}, int openingIndex = 0, const QString& type = {});
   // docs/lanes/roofparts1.md: the parts on a roof (`id`: a roof, or a part to change).
   void showRoofPartsDialog(const doc::ObjectId& id = {});
+  void showRoofMembersDialog(const doc::ObjectId& id = {});  // docs/lanes/roofmat1.md: a roof, or a frame's part over one
+  bool setRoofMembers(const std::string& args, QString* why = nullptr);  // the same as the AI's set_roof_members; one undo step
   // docs/lanes/porch2.md: スロープを付ける (a porch's id: its landing) or スロープを直す (a slope's id).
   void showSlopeDialog(const doc::ObjectId& id);  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
   // docs/lanes/rebarloft.md: a foundation plan's rebar and 人通口 (告示1347号 第一), and the 小屋裏物置.
@@ -383,11 +388,13 @@ class MainWindow : public QMainWindow, public ToolHost {
 
  protected:
   void closeEvent(QCloseEvent* event) override;
+  void keyPressEvent(QKeyEvent* event) override;  // lane uifuzz1
   bool eventFilter(QObject* watched, QEvent* event) override;
   void rememberRecentFile(const QString& path);
   void fillRecentFilesMenu(QMenu* menu);
 
  private:
+  bool escapedIdle_ = false;  // lane uifuzz1: the last thing done was an Esc that found nothing (more) to give up
   int scheduleTab_ = -1;  // docs/lanes/energy1.md: the tab showSchedulesDialog opens on (-1: the first)
   std::string elementBasis(const doc::ObjectId& id) const;
   std::map<doc::ObjectId, std::string> elementBases_;  // per object of elements_, when selected
@@ -443,7 +450,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   struct Lit {
     std::size_t lit = 0, shapes = 0;
   };
-  Lit lightThings(const std::vector<doc::ObjectId>& ids);
+  Lit lightThings(const std::vector<doc::ObjectId>& ids, bool inTheWay = false);  // inTheWay: red, as 当たる (lane uifix3)
   QString leavePlan();
   QString bringIntoView(const std::vector<doc::ObjectId>& ids, bool always);
   void showOpeningInTheWay(const QString& target);
@@ -556,6 +563,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showChatGptConnection();
   void syncEditContext();
   void refreshScenes();
+  // Lane uifix3: the scenes' bar only while there is a scene, and never while a button is held in the 3D (it would move under it).
+  void showScenesBar();
   void refreshTags();
   void sceneMenu(int index, const QPoint& globalPos);
 
@@ -566,6 +575,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   PropertiesPanel* panel_ = nullptr;
   MaterialsPanel* materialsPanel_ = nullptr;
   QDockWidget* materialsDock_ = nullptr;
+  RightColumn* rightColumn_ = nullptr;  // lane uilayout1
   QTimer* autosaveTimer_ = nullptr;
   std::unique_ptr<QLockFile> sessionLock_;
   QString recoveryFile_;
@@ -579,7 +589,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   int recoveryGeneration_ = 0;
   int autosaveMinutes_ = 5;
   int backupGenerations_ = 3;
-  QLabel* status_ = nullptr;
+  StatusGuide* status_ = nullptr;
   QLabel* measurementLabel_ = nullptr;
   // The unit of the value in the box, shown beside it (not in the box, so
   // typing never has to work around it).

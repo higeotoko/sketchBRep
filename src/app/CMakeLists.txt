@@ -6,6 +6,7 @@ set(CMAKE_AUTOMOC ON)
 add_library(sbr_ui STATIC
   MainWindow.cpp MainWindow.h
   WindowFit.cpp WindowFit.h  # lane persona1b (U-01・U-02)
+  RightColumn.cpp RightColumn.h FoldSection.cpp FoldSection.h CheckTable.cpp CheckTable.h DialogButtons.cpp DialogButtons.h  # lane uilayout1 (案 1・2)
   InputLinks.cpp InputLinks.h  # docs/lanes/uxreview2.md
   ElidedLabel.h ProposalWords.h  # docs/lanes/uxreview1.md
   NumberFields.cpp NumberFields.h  # lane persona1b (G-06・G-08・G-13)
@@ -16,6 +17,8 @@ add_library(sbr_ui STATIC
   VicinityMapPreview.cpp VicinityMapPreview.h  # A6-4 (docs/lanes/intake.md)
   UiDriver.cpp UiDriver.h
   StatusBarStyle.cpp StatusBarStyle.h  # C9-1 (docs/lanes/ux4.md)
+  StatusGuide.cpp StatusGuide.h  # lane uifix3: 「もっと」「くわしく」
+  MeaningColors.cpp MeaningColors.h  # lane uifix3 (docs/lanes/uifix3.md)
   WorkGridUi.cpp WorkGridUi.h  # C9-1 (docs/lanes/ux4.md)
   SnapUi.cpp SnapUi.h  # lane snaps (docs/lanes/snaps.md)
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
@@ -61,6 +64,7 @@ add_library(sbr_ui STATIC
   BayWindowDialog.cpp  # docs/lanes/baywindow.md
   FurnishingTool.cpp  # docs/lanes/furniture1.md
   RoofPartsDialog.cpp  # docs/lanes/roofparts1.md
+  RoofMembersUi.cpp  # docs/lanes/roofmat1.md
   RebarLoftDialogs.cpp  # docs/lanes/rebarloft.md
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   SeismicLoadDialog.cpp SeismicLoadDialog.h  # docs/lanes/seismic1.md
@@ -79,6 +83,7 @@ add_library(sbr_ui STATIC
   ShowThingsUi.cpp  # docs/lanes/uxwalk3.md
   PanelFrameRows.cpp  # docs/lanes/gui2.md (docs/453 §2.3)
   DwgConverter.cpp DwgConverter.h
+  FittingExtrasRow.cpp FittingExtrasRow.h  # docs/lanes/fittings1.md
   PropertiesPanel.cpp PropertiesPanel.h
   MaterialsPanel.cpp MaterialsPanel.h
   MaterialEditor.cpp MaterialEditor.h
@@ -99,7 +104,8 @@ add_library(sbr_ui STATIC
   McpHttpServer.cpp McpHttpServer.h
   Messages.cpp Messages.h
   ProgressDialog.cpp ProgressDialog.h
-  DrawingExport.cpp DrawingExport.h
+  DrawingExport.cpp DrawingExport.h LeftJobs.h
+  DrawingSetWait.cpp DrawingSetWait.h  # lane uifuzz1
   SheetLayoutDialog.cpp SheetLayoutDialog.h  # lane f6 (docs/428 F6)
   DrawingSetMenu.cpp  # lane drawhub (docs/lanes/drawhub.md)
   PermitWorkflowPanel.cpp PermitWorkflowPanel.h

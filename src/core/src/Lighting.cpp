@@ -480,7 +480,7 @@ LightModel lightModel(const Document& document) {
       if (type == "swing_single" || type == "swing_unequal") {
         const bool hingeHigh = (f.value("hinge", std::string("left")) == "right") == (f.value("swing", std::string("in")) == "out");
         o.latch = hingeHigh ? -1 : 1;
-      } else if (type == "sliding_single") {
+      } else if (type == "sliding_single" || type == "sliding_pocket") {
         o.latch = f.value("slide", std::string("left")) == "right" ? -1 : 1;
       } else if (type == "folding") {
         o.latch = f.value("fold", std::string("left")) == "right" ? -1 : 1;

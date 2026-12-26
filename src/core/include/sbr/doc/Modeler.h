@@ -238,6 +238,9 @@ struct JoinFollow {
   std::vector<ObjectId> splitIds;    // the walls made of their far parts (the near part keeps the wall's id)
   std::vector<std::string> unsplit;  // names of moved walls that lie across a wall and could not be parted (an opening is in the way)
   int beams = 0;                     // beams from wall to wall made longer / shorter with a wall they end in (C2-1)
+  // Lane houses7 (F-2): rooms whose marker a moved wall reached or passed.
+  int rooms = 0;                         // markers put back inside their room
+  std::vector<std::string> sharedRooms;  // names of rooms the move left sharing a region with another room
 };
 
 class Modeler {

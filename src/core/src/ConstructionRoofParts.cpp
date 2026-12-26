@@ -1,5 +1,6 @@
 // Lane roofparts1 (docs/lanes/roofparts1.md, その 2): see ConstructionRoofParts.h.
 #include "sbr/ConstructionRoofParts.h"
+#include "sbr/ConstructionGuide.h"  // lane roofmat1: section()
 
 #include <algorithm>
 #include <cmath>
@@ -505,6 +506,7 @@ void boards(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber>& 
         b.attributes["area_m2"] = words;
         if (!choice.material.empty()) b.attributes["part_material"] = choice.material;
         if (!choice.fixing.empty()) b.attributes["part_fixing"] = choice.fixing;
+        if (!choice.finish.empty()) b.attributes["part_finish"] = choice.finish;  // lane roofmat1
         total += m2;
         list.push_back({{"key", b.key}, {"plane", k}, {"area_m2", m2}});
         out.parts.push_back(std::move(b));
@@ -628,6 +630,7 @@ void fascias(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber>&
       if (i > 0) b.attributes["joint_on"] = "垂木・登り梁の芯";
       if (!choice.material.empty()) b.attributes["part_material"] = choice.material;
       if (!choice.fixing.empty()) b.attributes["part_fixing"] = choice.fixing;
+      if (!choice.finish.empty()) b.attributes["part_finish"] = choice.finish;  // lane roofmat1
       out.parts.push_back(std::move(b));
       ++pieces;
     }
@@ -874,32 +877,31 @@ void vergeArms(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber
 }
 }  // namespace
 
-RoofPartsChoice roofPartsChoice(const json& inputs) {
-  RoofPartsChoice out;
-  if (!inputs.is_object() || !inputs.contains("roof_parts") || inputs.at("roof_parts").is_null()) return out;
-  const json& o = inputs.at("roof_parts");
-  only(o, {"sheathing", "fascia", "verge_arms"}, "roof_parts");
-  const auto given = [&](const char* key) { return o.contains(key) && !o.at(key).is_null(); };
+namespace {
+// {sheathing, fascia, verge_arms} read into `out`; false (by_roof only): none on that roof.
+void readParts(const json& o, const std::string& at, RoofPartsChoice& out) {
+  const auto given = [&](const char* key) { return o.contains(key) && !o.at(key).is_null() && !(o.at(key).is_boolean() && !o.at(key).get<bool>()); };
   if (given("sheathing")) {
     const json& s = o.at("sheathing");
-    const std::string where = "roof_parts.sheathing";
-    only(s, {"thickness", "material", "fixing"}, where);
+    const std::string where = at + ".sheathing";
+    only(s, {"thickness", "material", "fixing", "finish"}, where);
     RoofPartsChoice::Sheathing c;
     if (s.contains("thickness") && !s.at("thickness").is_null()) c.thickness = number(s, "thickness", where, "野地板の厚さ", 3, 60);
     c.material = text(s, "material", where);
     c.fixing = text(s, "fixing", where);
+    c.finish = text(s, "finish", where);
     out.sheathing = c;
   }
   if (given("fascia")) {
     const json& s = o.at("fascia");
-    const std::string where = "roof_parts.fascia";
-    only(s, {"thickness", "depth", "material", "fixing"}, where);
+    const std::string where = at + ".fascia";
+    only(s, {"thickness", "depth", "material", "fixing", "finish"}, where);
     out.fascia = RoofPartsChoice::Fascia{number(s, "thickness", where, "鼻隠しの厚さ", 5, 100), number(s, "depth", where, "鼻隠しのせい", 40, 600),
-                                         text(s, "material", where), text(s, "fixing", where)};
+                                         text(s, "material", where), text(s, "fixing", where), text(s, "finish", where)};
   }
   if (given("verge_arms")) {
     const json& s = o.at("verge_arms");
-    const std::string where = "roof_parts.verge_arms";
+    const std::string where = at + ".verge_arms";
     only(s, {"section", "spacing", "back", "hardware"}, where);
     RoofPartsChoice::VergeArms c;
     c.section = text(s, "section", where);
@@ -909,10 +911,41 @@ RoofPartsChoice roofPartsChoice(const json& inputs) {
     c.hardware = text(s, "hardware", where);
     out.vergeArms = c;
   }
+}
+}  // namespace
+
+RoofPartsChoice roofPartsChoice(const json& inputs) {
+  RoofPartsChoice out;
+  if (!inputs.is_object() || !inputs.contains("roof_parts") || inputs.at("roof_parts").is_null()) return out;
+  const json& o = inputs.at("roof_parts");
+  only(o, {"sheathing", "fascia", "verge_arms", "by_roof"}, "roof_parts");
+  readParts(o, "roof_parts", out);
+  if (o.contains("by_roof") && !o.at("by_roof").is_null()) {  // lane roofmat1
+    const json& each = o.at("by_roof");
+    need(each.is_object(), "roof_parts.by_roof must be {roof id: {sheathing, fascia, verge_arms}}");
+    for (const auto& [roof, parts] : each.items()) {
+      const std::string where = "roof_parts.by_roof." + roof;
+      only(parts, {"sheathing", "fascia", "verge_arms"}, where);
+      RoofPartsChoice c;
+      c.roof = roof;
+      c.sheathing = out.sheathing, c.fascia = out.fascia, c.vergeArms = out.vergeArms;
+      if (parts.contains("sheathing")) c.sheathing.reset();
+      if (parts.contains("fascia")) c.fascia.reset();
+      if (parts.contains("verge_arms")) c.vergeArms.reset();
+      readParts(parts, where, c);
+      out.own.push_back(std::move(c));
+    }
+  }
   return out;
 }
 
-RoofPartsOut roofPartsOver(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber>& timbers) {
+RoofPartsOut roofPartsOver(const RoofFit& fit, const RoofPartsIn& given, std::vector<RoofTimber>& timbers) {
+  RoofPartsIn in = given;  // lane roofmat1: with this roof's own parts
+  in.choice = given.choice.of(fit.id);
+  if (in.choice.vergeArms && (!given.choice.vergeArms || given.choice.vergeArms->section != in.choice.vergeArms->section)) {
+    in.armSection = construction::section(in.choice.vergeArms->section);
+    need(in.armSection.kind == geom::Section::Kind::Rectangle, "roof_parts.verge_arms.section must be a TIMBER section");
+  }
   RoofPartsOut out;
   out.note = {{"roof", fit.id}, {"roof_name", fit.name}, {"framing", in.nobori ? "noboribari" : "wagoya"}};
   if (in.choice.vergeArms) vergeArms(fit, in, timbers, out);
@@ -938,10 +971,22 @@ bool touching(const TopoDS_Shape& a, const TopoDS_Shape& b) {
 }
 }  // namespace
 
+std::string roofOfFramePart(const std::string& key) {
+  const std::string before = "roof/fit/";
+  if (key.rfind(before, 0) != 0) return {};
+  return key.substr(before.size(), key.find('/', before.size()) - before.size());
+}
+
 std::vector<RoofPartLine> roofPartLines(const doc::Document& document, const std::string& zone) {
   // per role, by what differs: the count and (野地板) the area
-  std::map<std::string, std::map<std::string, std::pair<int, double>>> found;
-  std::map<std::string, std::set<std::string>> open;
+  struct Same {
+    int count = 0;
+    double area = 0;
+    std::set<std::string> roofs;  // lane roofmat1
+  };
+  std::map<std::string, std::map<std::string, Same>> found;
+  const auto outline = doc::projectOutline(document);
+  const auto outside = outline.find("ext_fascia");  // lane roofmat1: 外部仕上表の「破風・鼻隠し」
   for (const doc::Object& o : document.objects()) {
     const std::string role = given(o, "kind");
     if ((role != "roof_sheathing" && role != "fascia" && role != "verge_arm") || given(o, "frame_key").empty() || !document.isVisible(o.id)) continue;
@@ -960,21 +1005,33 @@ std::vector<RoofPartLine> roofPartLines(const doc::Document& document, const std
       words += "、妻の壁芯から外へ " + given(o, "overhang_mm") + "／内へ " + given(o, "back_mm") + "、登り梁への留め付け " + orOpen(given(o, "arm_hardware"));
     else
       words += "、材料 " + orOpen(given(o, "part_material")) + "、釘 " + orOpen(given(o, "part_fixing"));
+    // Lane roofmat1: the 仕上げ. The boards are hidden as a rule: theirs only when given (化粧野地板).
+    if (const std::string finish = given(o, "part_finish"); !finish.empty()) words += "、仕上げ " + finish;
+    else if (role == "fascia") words += "、仕上げ " + (outside == outline.end() || outside->second.empty() ? std::string("未入力") : outside->second + "（外部仕上表）");
     auto& at = found[role][words];
-    ++at.first;
+    ++at.count;
+    at.roofs.insert(roofOfFramePart(given(o, "frame_key")));
     double area = 0;
-    if (std::sscanf(given(o, "area_m2").c_str(), "%lf", &area) == 1) at.second += area;
+    if (std::sscanf(given(o, "area_m2").c_str(), "%lf", &area) == 1) at.area += area;
   }
   std::vector<RoofPartLine> out;
   for (const auto& [role, name] : {std::pair<const char*, const char*>{"roof_sheathing", "野地板"}, {"fascia", "鼻隠し"}, {"verge_arm", "けらばの腕木"}}) {
     const auto it = found.find(role);
     if (it == found.end()) continue;
     RoofPartLine line{role, name, {}};
+    // Lane roofmat1: roofs with values of their own are told apart by their names.
+    std::set<std::string> all;
+    for (const auto& [words, at] : it->second) all.insert(at.roofs.begin(), at.roofs.end());
+    const bool named = materialWithPart(role) && it->second.size() > 1 && all.size() > 1;
     for (const auto& [words, at] : it->second) {
       char amount[48];
-      if (std::string(role) == "roof_sheathing") std::snprintf(amount, sizeof amount, "（%d 面、勾配なりに %.1f m²）", at.first, at.second);
-      else std::snprintf(amount, sizeof amount, "（%d 本）", at.first);
-      line.words += (line.words.empty() ? "" : "・") + words + amount;
+      if (std::string(role) == "roof_sheathing") std::snprintf(amount, sizeof amount, "（%d 面、勾配なりに %.1f m²）", at.count, at.area);
+      else std::snprintf(amount, sizeof amount, "（%d 本）", at.count);
+      std::string which;
+      if (named)
+        for (const auto& id : at.roofs)
+          if (const auto* roof = document.find(id)) which += (which.empty() ? "" : "・") + doc::shownName(roof->name);
+      line.words += (line.words.empty() ? "" : named ? "／" : "・") + (which.empty() ? std::string() : "［" + which + "］") + words + amount;
     }
     out.push_back(std::move(line));
   }
@@ -1147,7 +1204,7 @@ json roofsFollowed(const doc::Document& document, const std::vector<RoofFollowed
   json list = json::array();
   for (const auto& r : roofs) {
     json row = {{"id", r.fit->id}, {"level", r.level}, {"over", tenth(r.fit->bearing - r.elevation)}, {"planes", shapeOf(*r.fit)}, {"nobori", r.nobori}};
-    if (choice.sheathing) row["boards"] = boardsOf(roofLayersOf(document, r.fit->id), *choice.sheathing, r.nobori);
+    if (const auto& own = choice.of(r.fit->id); own.sheathing) row["boards"] = boardsOf(roofLayersOf(document, r.fit->id), *own.sheathing, r.nobori);
     list.push_back(std::move(row));
   }
   return {{"grid_in_frame", written(gridInRoot)}, {"roofs", list}};
@@ -1188,8 +1245,9 @@ std::vector<FrameOffRoof> framesOffTheirRoofs(const doc::Document& document) {
           else if (!found) why = "手で形を変えたか傾けたので読めない";
           else if (!same) why = "形";
           if (found && !level) why += std::string(why.empty() ? "" : "・") + "高さ";
-          if (found && choice.sheathing && was.contains("boards") &&
-              boardsOf(roofLayersOf(document, id), *choice.sheathing, was.value("nobori", false)) != was.at("boards"))
+          const RoofPartsChoice& own = choice.of(id);
+          if (found && own.sheathing && was.contains("boards") &&
+              boardsOf(roofLayersOf(document, id), *own.sheathing, was.value("nobori", false)) != was.at("boards"))
             why += std::string(why.empty() ? "" : "・") + "野地板の厚さか下の層";
           if (why.empty()) continue;
           row.roofs.push_back(id);

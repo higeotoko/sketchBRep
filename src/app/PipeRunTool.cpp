@@ -30,7 +30,7 @@ QString PipeRunTool::settingsText() const {
 }
 
 QString PipeRunTool::startText() const {
-  return QObject::tr("%1：始まりをクリック（器具・メーター・ますの近くで、つながります）。Enter かダブルクリックで終わり")
+  return QObject::tr("%1　クリック：始まり　Enter・2 回：終わり\n器具・メーター・ますの近くで、つながります")
       .arg(systemLabel(system_));
 }
 

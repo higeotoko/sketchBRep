@@ -1,4 +1,5 @@
 #include "UiDriver.h"
+#include "FoldSection.h"
 
 #include <stdexcept>
 #include <vector>
@@ -173,7 +174,8 @@ json describe(QWidget* w, const std::string& kind) {
   } else if (auto* lb = qobject_cast<QLabel*>(w)) {
     d["text"] = clipped(lb->text(), 2000);
   } else if (auto* dock = qobject_cast<QDockWidget*>(w)) {
-    d["text"] = str(dock->windowTitle());
+    const QString title = dock->property("sbrPanelTitle").toString();  // lane uilayout1: the tab has a shorter word
+    d["text"] = str(title.isEmpty() ? dock->windowTitle() : title);
   }
   return d;
 }
@@ -283,10 +285,19 @@ QWidget* find(QWidget* window, const std::string& ref) {
   }
   for (const auto& [w, kind] : all)
     if (str(w->objectName()) == ref) return w;
-  if (QWidget* named = window->findChild<QWidget*>(QString::fromStdString(ref))) return named;
+  if (QWidget* named = window->findChild<QWidget*>(QString::fromStdString(ref))) {
+    FoldSection::reveal(named);  // lane uilayout1: folded in the attributes: opened, as a person would
+    return named;
+  }
   for (const auto& [w, kind] : all)
     if (auto* b = qobject_cast<QAbstractButton*>(w))
       if (bare(b->text()) == bare(QString::fromStdString(ref))) return w;
+  for (FoldSection* fold : window->findChildren<FoldSection*>())  // lane uilayout1: a button folded in the attributes
+    for (QAbstractButton* b : fold->findChildren<QAbstractButton*>())
+      if (!fold->isHidden() && !b->text().isEmpty() && bare(b->text()) == bare(QString::fromStdString(ref))) {
+        FoldSection::reveal(b);
+        return b;
+      }
   // docs/lanes/smallrules.md: a standard button of a button box (now in Japanese) also by its English name ("Cancel",
   // "Discard", "Ok" / "OK", ...).
   for (const auto& [w, kind] : all)

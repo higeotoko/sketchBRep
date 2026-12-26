@@ -189,13 +189,14 @@ TEST_F(LawSafe1Energy, AnOuterOpeningWithoutAFittingIsNotPassedOver) {
   EXPECT_NE(statement("窓：熱貫流率 U が最大の窓"), "適");
 }
 
-// E8. The U given for one fitting is not another fitting's.
+// E8. The U given for one fitting is not another fitting's: taken away with it (lane detailfix1; it was kept, 「要確認」).
 TEST_F(LawSafe1Energy, APerformanceGivenForAnotherFittingIsSaid) {
   house("spec");
   windows();
   ASSERT_EQ(checklist("窓"), "適");
   ok("set_opening_fittings", {{"host", south}, {"fitting", {{"type", "swing_single"}, {"hinge", "left"}, {"swing", "out"}}}});
   EXPECT_EQ(checklist("窓"), "要確認");
+  EXPECT_LT(doc::openingSchedule(m.document()).rows.at(0).uValue, 0);
 }
 
 // E9. U = 0 is no value (the spin box gives 0.00 one step from 未入力).
@@ -268,7 +269,7 @@ TEST_F(LawSafe1Energy, UaOfAHouseWithNoRoofIsNotEvaluated) {
   EXPECT_EQ(ok("envelope_performance")["ua"]["status"], "meets");
 }
 
-// E8. The same on the performance route: the number stays, the row asks to look.
+// E8. The same on the performance route: no UA from the former fitting's figures (lane detailfix1).
 TEST_F(LawSafe1Energy, UaFromAnotherFittingsFiguresIsToBeLookedAt) {
   house("performance");
   insulateWallsAndFloor();
@@ -276,8 +277,8 @@ TEST_F(LawSafe1Energy, UaFromAnotherFittingsFiguresIsToBeLookedAt) {
   insulate(json::array({roof()}), "フェノールフォーム", 90, 0.020);
   ASSERT_EQ(stage9("外皮の参考計算（UA・ηAC）"), "参考値");
   ok("set_opening_fittings", {{"host", south}, {"fitting", {{"type", "swing_single"}, {"hinge", "left"}, {"swing", "out"}}}});
-  EXPECT_TRUE(ok("envelope_performance")["ua"]["value"].is_number());
-  EXPECT_EQ(stage9("外皮の参考計算（UA・ηAC）"), "要確認");
+  EXPECT_NE(ok("envelope_performance")["ua"]["status"], "meets");
+  EXPECT_NE(stage9("外皮の参考計算（UA・ηAC）"), "参考値");
   windows();  // the first fitting and its figures again
   EXPECT_EQ(stage9("外皮の参考計算（UA・ηAC）"), "参考値");
 }

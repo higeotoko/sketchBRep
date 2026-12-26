@@ -227,6 +227,8 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       }
     }
     for (const auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
+    for (const auto& line : construction::roofPartLines(document))  // lane roofmat1: the ones cut here
+      if (line.role == "roof_sheathing" || (line.role == "verge_arm") == verge) view.calculationNotes.push_back(line.name + "（架構の部材）：" + line.words + "。");
     if (nearest.count("fascia")) view.calculationNotes.push_back(construction::kEaveFlashingNote);  // lane roofux1fix
     view.calculationNotes.push_back(std::string("外壁の下は省略（全体は矩計図）。") + (verge ? "この断面は妻側です。けらばの出" : "軒の出") + "は外壁の通り芯から屋根の端まで。");
   }

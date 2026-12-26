@@ -105,9 +105,9 @@ void MirrorTool::showStatus() {
   }
   const QString mode = copy_ ? QObject::tr("コピーして映す") : QObject::tr("映す（元は残らない）");
   const QString hands = flipHands() ? QObject::tr("建具の左右も反転") : QObject::tr("建具の左右はそのまま");
-  host_.setStatus(first_ ? QObject::tr("鏡の線の 2 点目をクリック（%1 個・%2・%3）。Ctrl でコピーと切り替え")
+  host_.setStatus(first_ ? QObject::tr("クリック：鏡の線の 2 点目　Ctrl：コピーと切り替え\n今は %1 個・%2・%3")
                                .arg(targets_.size()).arg(mode, hands)
-                         : QObject::tr("鏡の線の 1 点目をクリック（%1 個・%2・%3）。Alt+クリックで平らな面を鏡に。Ctrl でコピーと切り替え")
+                         : QObject::tr("クリック：鏡の線の 1 点目　Alt+クリック：面を鏡に　Ctrl：コピーと切り替え\n今は %1 個・%2・%3")
                                .arg(targets_.size()).arg(mode, hands));
 }
 
@@ -252,10 +252,10 @@ void ArrayTool::mouseMove(const ToolEvent& e) {
   delta.SetTranslation(gp_Vec(*base_, r.point));
   if (!x_) {
     host_.viewport().setGhost(targets_, delta);
-    host_.setStatus(QObject::tr("2 点目をクリック：そこに 1 つ。続けて「5」で 5 個、「/5」で 5 等分（分布）"));
+    host_.setStatus(QObject::tr("クリック：そこに 1 つ　続けて「5」：5 個　「/5」：5 等分\n2 点目をクリックした後に数を打ちます"));
   } else if (!y_) {
     host_.viewport().setGhost(targets_, delta);
-    host_.setStatus(QObject::tr("3 点目をクリックで 2 方向目（2 次元配列）。数を打てば 1 方向目の数が変わります"));
+    host_.setStatus(QObject::tr("クリック：2 方向目（3 点目）　数値：1 方向目の数"));
   }
 }
 

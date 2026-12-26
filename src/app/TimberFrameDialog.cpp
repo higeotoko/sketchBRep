@@ -23,6 +23,7 @@
 #include <nlohmann/json.hpp>
 
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "AiBridge.h"
 #include "FrameWave1Rows.h"  // lane gui2
 #include "MainWindow.h"
@@ -745,6 +746,14 @@ void MainWindow::showTimberFrameDialog() {
                  settings);
   apertureNotice->setWordWrap(true);
   form->addRow(apertureNotice);
+  // Lane framefix1: the hole over a stair ends at the stair (a 受け梁 there), or goes to the grid lines (inputs.stair_openings).
+  const std::string stairHoles = initial.value("stair_openings", std::string("auto"));
+  auto* stairEdge = new QCheckBox(tr("階段の上の開口を、階段の端までにする（升目の途中に受け梁）"), settings);
+  stairEdge->setObjectName(QStringLiteral("timberStairEdge"));
+  stairEdge->setChecked(stairHoles != "grid");
+  stairEdge->setToolTip(tr("開口の升目が階段の端より 300 mm 以上広い時に、階段の端に受け梁を入れ、その先は床にします。階段を動かして作り直すと、\n"
+                           "開口も付いて来ます。外すと、通り芯の升目まで開けます。階段の升目と違う大きさで入れた開口は、入れたままです。"));
+  form->addRow(stairEdge);
   // Interior sills under bearing walls (grid runs), so a foundation plan can follow them.
   auto* innerSills = new QTableWidget(settings);
   innerSills->setObjectName(QStringLiteral("timberInteriorSills"));
@@ -1099,6 +1108,7 @@ void MainWindow::showTimberFrameDialog() {
   inputs["sill_joint_offset_mm"] = jointOffset->value();
   inputs["beam_joint_offset_mm"] = beamOffset->value();  // lane struct3
   inputs["beam_supports"] = beamSupports->isChecked() ? "auto" : "none";
+  if (stairEdge->isChecked() != (stairHoles != "grid")) inputs["stair_openings"] = stairEdge->isChecked() ? "auto" : "grid";  // lane framefix1
   inputs["opening_side_columns"] = sideColumns->isChecked() ? "auto" : "none";  // lane opening-columns
   {  // lane persona1a (F-12): the walls with openings now, with those the frame had
     json hosts = json::array();
@@ -1183,11 +1193,8 @@ void MainWindow::changeFrameMemberSections(const std::vector<doc::ObjectId>& pie
   dialog.setWindowTitle(tr("架構の部材の断面（作り直しても残す）"));
   auto* layout = new QVBoxLayout(&dialog);
   const QString roleName = roles.contains(role) ? QString::fromStdString(roles.at(role).value("name", role)) : QString::fromStdString(role);
-  auto* intro = new QLabel(tr("選んだ %1 本（%2 など）の断面を、架構の入力として持ちます。\n"
-                              "架構を作り直してもこの断面で作られ、下の柱・束・間柱は梁の下端まで伸び縮みします。\n"
-                              "断面の安全性（たわみ・曲げ）は照査していません。")
-                               .arg(static_cast<qulonglong>(pieces.size())).arg(roleName), &dialog);
-  intro->setWordWrap(true);
+  auto* intro = new DetailNote(tr("選んだ %1 本（%2 など）の断面を入れます。断面の安全性（たわみ・曲げ）は照査していません。").arg(static_cast<qulonglong>(pieces.size())).arg(roleName),
+                             tr("断面は、架構の入力として持ちます。架構を作り直してもこの断面で作られ、下の柱・束・間柱は梁の下端まで伸び縮みします。"), &dialog);
   layout->addWidget(intro);
   auto* choice = new QComboBox(&dialog);
   choice->setObjectName(QStringLiteral("frameMemberSection"));

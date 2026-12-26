@@ -26,6 +26,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "InputLinks.h"
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "sbr/doc/DistrictPlan.h"
@@ -292,7 +293,7 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
       for (const json& r : all.at(key))
         t += (t.isEmpty() ? QString() : QStringLiteral("\n\n")) + q("【" + r.value("state", std::string()) + "】" + r.value("item", std::string()) +
                                                                      "\n" + r.value("details", std::string()));
-    result->setText(t);
+    result->setText(withoutAiWords(t));
   };
   const auto enable = [&] {
     const bool inside = status->currentData().toString() == QLatin1String("inside");

@@ -85,6 +85,10 @@ void readOpenable(const OpeningRow& o, SmokeOpening& s) {
   } else if (t == "folding") {
     s.input = "折れ戸のたたんだ戸の残りを引いた割合" + tool;
     s.how = "折れ戸：たたんだ戸が残る幅が製品で変わる";
+  } else if (t == "shutter" || t == "sliding_pocket" || t == "sliding_triple" || t == "hatch") {  // lane fittings1
+    const std::string name = t == "shutter" ? "シャッター" : t == "hatch" ? "点検口" : t == "sliding_pocket" ? "引込み戸" : "3枚引き戸";
+    s.input = name + "の開く部分の割合" + tool;
+    s.how = name + "：数え方が条文に無い（令第116条の2は「開放できる部分」とだけ書く）";
   } else if (t == "projected") {
     s.input = "メーカーの開き角度と、それで数える割合" + tool;
     s.how = "すべり出し窓：開く角度で開放できる部分が変わる";

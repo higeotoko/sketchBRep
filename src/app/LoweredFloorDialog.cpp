@@ -2,6 +2,7 @@
 // of the rooms on it; how far down is typed; what it does to the ceiling height is shown while typing. OK runs
 // doc::lowerFloor (one undo step) and shows what was made and what is left to look at.
 #include "MainWindow.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "Messages.h"
 
 #include <QCheckBox>
@@ -51,11 +52,8 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   dialog.setObjectName(QStringLiteral("lowerFloorDialog"));
   dialog.setWindowTitle(tr("床を下げる"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("室の床を、木の床のまま一段下げます（ダウンフロアの居間など）。\n"
-                             "1 階は、周りに土台と基礎の立上りを回し、中に下げた大引・床束・厚物合板・床を入れます。室の一部だけの時は、先に"
-                             "「壁の無い所で室を分ける」で線を引きます。2 階の室は、床組の下げ方を選びます。Ctrl+Z で 1 回で戻せます。"),
-                          &dialog);
-  head->setWordWrap(true);
+  auto* head = new DetailNote(tr("室の床を、木の床のまま一段下げます（ダウンフロアの居間など）。Ctrl+Z で 1 回で戻せます。"),
+                             tr("1 階は、周りに土台と基礎の立上りを回し、中に下げた大引・床束・厚物合板・床を入れます。\n室の一部だけの時は、先に「壁の無い所で室を分ける」で線を引きます。\n2 階の室は、床組の下げ方を選びます。"), &dialog);
   layout->addWidget(head);
   auto* form = new QFormLayout;
   auto* room = new QComboBox(&dialog);

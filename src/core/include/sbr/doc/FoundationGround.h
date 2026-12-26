@@ -85,5 +85,7 @@ draw::Table foundationGroundTable(const FoundationGroundStudy& study);
 std::optional<draw::View> foundationDetailView(const Document& document);
 // Lane readfix: that drawing's title (構造詳細図（べた基礎の断面）…), for the sheets that point at it; empty when there is none.
 std::string foundationDetailTitle(const Document& document);
+// The lowest measured ground touching the building, in the model's heights; none without the points or the datum's height.
+std::optional<double> lowestGroundZ(const Document& document);
 
 }  // namespace sbr::doc

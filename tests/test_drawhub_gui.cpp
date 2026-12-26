@@ -275,8 +275,8 @@ class DrawHubGui : public QObject {
     QCOMPARE(pictures.size(), dialog.pages());
     const QImage picture(out.filePath(QStringLiteral("png/")) + pictures.front());
     QVERIFY(!picture.isNull() && picture.width() > 1500);
-    // Beside the buttons that write: what is left of the check.
-    auto* badge = dialog.findChild<QLabel*>(QStringLiteral("sheetLayoutBarIssues"));
+    // At the right end of the bar: what is left of the check.
+    auto* badge = dialog.findChild<QPushButton*>(QStringLiteral("sheetLayoutBarIssues"));
     QVERIFY(badge && !badge->text().isEmpty());
 
     // Put together otherwise (the plans on one sheet, the elevations and sections on another): fewer sheets.

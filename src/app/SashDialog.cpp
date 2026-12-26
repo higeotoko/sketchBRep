@@ -28,6 +28,7 @@
 #include <nlohmann/json.hpp>
 
 #include "MainWindow.h"
+#include "MeaningColors.h"
 #include "Tools.h"
 #include "sbr/Units.h"
 #include "sbr/doc/Modeler.h"
@@ -296,7 +297,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
   const auto showResult = [&] {
     const doc::SashResolved r = doc::resolveSash(choice());
     if (!r.refused.empty() || (!r.glass && !(r.product && r.product->interior()))) {
-      result->setText(tr("<b style='color:#b00'>入れられません：</b>%1").arg(q(r.refused).toHtmlEscaped()));
+      result->setText(meaningSpan(Meaning::Bad, marked(Meaning::Bad, tr("入れられません：")), true) + tr("%1").arg(q(r.refused).toHtmlEscaped()));
       apply->setEnabled(false);
       return;
     }
@@ -349,8 +350,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
     for (const auto& n : r.family->notes)
       if (n.find("SketchBRep") == std::string::npos && n.find('_') == std::string::npos)
         // Lane handfix: the library's pointers to SketchBRep's own records (（docs/14）) are not for the person.
-        lines << tr("<span style='color:#666'>メーカー資料の注意：%1</span>")
-                     .arg(q(n).remove(QRegularExpression(QStringLiteral("（docs/[^）]*）"))).toHtmlEscaped());
+        lines << meaningSpan(Meaning::Aside, tr("メーカー資料の注意：%1").arg(q(n).remove(QRegularExpression(QStringLiteral("（docs/[^）]*）")))));
     result->setText(lines.join(QStringLiteral("<br>")));
     apply->setEnabled(true);
     const std::string chosen = doc::sashChoiceJson(choice());

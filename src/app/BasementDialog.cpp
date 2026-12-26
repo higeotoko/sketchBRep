@@ -17,6 +17,8 @@
 #include <QVBoxLayout>
 
 #include "MainWindow.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
+#include "MeaningColors.h"
 #include "sbr/doc/Basement.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
@@ -65,10 +67,8 @@ void MainWindow::showBasementDialog() {
   auto* mark = new QPushButton(&dialog);
   mark->setObjectName(QStringLiteral("basementMarkRooms"));
   layout->addWidget(mark, 0, Qt::AlignLeft);
-  layout->addWidget(new QLabel(tr("地盤面は、地盤面算出表の区分ごとの地盤面（基準点のモデル高さ Z がある時）、無ければ算出した地盤面、それも無ければレベル「GL」。"
-                                  "区分を選ばない階は、いちばん低い区分で判定します（地階と判定されにくい側）。"
-                                  "変えるとすぐ反映します（1 回ずつ Ctrl+Z で戻せます）。"),
-                               &dialog));
+  layout->addWidget(new DetailNote(tr("区分を選ばない階は、いちばん低い区分で判定します（地階と判定されにくい側）。"),
+                             tr("地盤面は、地盤面算出表の区分ごとの地盤面（基準点のモデル高さ Z がある時）、無ければ算出した地盤面、それも無ければレベル「GL」。\n変えるとすぐ反映します（1 回ずつ Ctrl+Z で戻せます）。"), &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
@@ -111,7 +111,7 @@ void MainWindow::showBasementDialog() {
       table->setItem(row, 3, new QTableWidgetItem(j.used ? mm(j.used->depth) : tr("—")));
       table->setItem(row, 4, new QTableWidgetItem(j.used && r.ceiling > 0 ? signedMm(j.used->ceilingAbove) : tr("—")));
       auto* state = new QTableWidgetItem(q(j.state));
-      if (j.attention()) state->setForeground(Qt::red);
+      if (j.attention()) showMeaning(state, Meaning::Attention);
       table->setItem(row, 5, state);
       auto* word = new QComboBox(table);
       word->setObjectName(QStringLiteral("basementWord_%1").arg(q(r.level)));

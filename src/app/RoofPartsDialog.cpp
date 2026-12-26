@@ -3,6 +3,8 @@
 // 直す...」). Each button does its work at once (one undo step each, doc::Modeler::addRoofParts / changeRoofPart / remove);
 // the window stays open. A part put down can be moved with the move tool too: it goes to its roof's nearest line.
 #include "NumberFields.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "Messages.h"
 
@@ -57,10 +59,8 @@ void MainWindow::showRoofPartsDialog(const doc::ObjectId& id) {
   dialog.setObjectName(QStringLiteral("roofPartsDialog"));
   dialog.setWindowTitle(tr("屋根の部品"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("軒樋・竪樋・雪止め・トップライト（天窓）・換気棟を屋根に付けます。軒先や棟の線に沿って付き、屋根を直す・動かすと付いて来ます。"
-                             "寸法の初めの値は描くための値で、法令や製品の値ではありません。ボタン 1 回ごとに Ctrl+Z で戻せます。"),
-                          &dialog);
-  head->setWordWrap(true);
+  auto* head = new DetailNote(tr("屋根に部品を付けます。寸法の初めの値は描くための値で、法令や製品の値ではありません。"),
+                             tr("軒樋・竪樋・雪止め・トップライト（天窓）・換気棟です。軒先や棟の線に沿って付き、屋根を直す・動かすと付いて来ます。\nボタン 1 回ごとに Ctrl+Z で戻せます。"), &dialog);
   layout->addWidget(head);
   auto* top = new QFormLayout;
   auto* roofBox = new QComboBox(&dialog);
@@ -293,8 +293,9 @@ void MainWindow::showRoofPartsDialog(const doc::ObjectId& id) {
     }
   };
   const auto say = [&](const QString& text, bool bad) {
-    message->setText(text);
-    message->setStyleSheet(bad ? QStringLiteral("color:#b3261e") : QString());
+    message->setText(bad ? marked(Meaning::Bad, text) : text);
+    if (bad) showMeaning(message, Meaning::Bad);
+    else showNoMeaning(message);
     if (!bad) setStatus(text);
   };
   connect(roofBox, &QComboBox::currentIndexChanged, &dialog, [&] { refresh({}); });
