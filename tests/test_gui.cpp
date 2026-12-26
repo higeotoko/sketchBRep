@@ -10694,8 +10694,14 @@ void GuiPhase1::lineToolCrossingLinesMakeFace() {
     curves += o.kind() == doc::ObjectKind::Curve;
   }
   QCOMPARE(faces, 1);
-  // Clicks land on pixel-rounded ground points: within a percent.
-  QVERIFY2(std::abs(area - 2000.0 * 2000) < 0.01 * 2000.0 * 2000, qPrintable(QString::number(area)));
+  // Clicks land on pixel-rounded ground points: each side within a pixel of the ground there (lane uifix3: the view is taller
+  // by the scenes' bar now, and the four lines round another way).
+  const auto across = [&](const gp_Pnt& a, const gp_Pnt& b) {
+    const QPoint d = f.vp->toWidget(a) - f.vp->toWidget(b);
+    return a.Distance(b) / std::hypot(d.x(), d.y());  // mm of the ground in a pixel
+  };
+  const double pixel = std::max(across(gp_Pnt(1000, 3000, 0), gp_Pnt(3000, 3000, 0)), across(gp_Pnt(1000, 1000, 0), gp_Pnt(1000, 3000, 0)));
+  QVERIFY2(std::abs(area - 2000.0 * 2000) < 2 * 2000.0 * pixel, qPrintable(QStringLiteral("%1, a pixel %2 mm").arg(area).arg(pixel)));
   QCOMPARE(curves, 8);
   QVERIFY(f.window.statusText().contains(QStringLiteral("面")));
   // One undo takes back the fourth line and its face together.

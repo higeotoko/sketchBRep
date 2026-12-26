@@ -73,7 +73,7 @@ void placeReviewDock(QMainWindow* window, QDockWidget* dock, QDockWidget* proper
     if (other != dock && other != properties && other->isVisible() && !other->isFloating() &&
         window->dockWidgetArea(other) == Qt::RightDockWidgetArea && other->property("sbrReviewDock").toBool())
       beside = other;
-  if (!dock->property("sbrReviewDock").toBool())
+  if (properties && !dock->property("sbrReviewDock").toBool())
     // Lane uifix3: closed with ✕, its column went to the properties beside it and the 3D stayed as narrow (the right side keeps
     // its width). The properties keep the width they had, so the 3D gets it back.
     QObject::connect(dock, &QDockWidget::visibilityChanged, properties, [window, dock, properties](bool visible) {

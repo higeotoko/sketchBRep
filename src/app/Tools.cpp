@@ -2839,7 +2839,7 @@ QString StairTool::startText() const {
   if (settings_.spiral)
     return QObject::tr("らせん階段：中心→上がり始めをクリックして Enter: %1\n上がり始めは歩く線の上で。中心からの距離が、歩く線の半径になります")
         .arg(settingsText());
-  return QObject::tr("クリック：歩く線を上がり始めから　Enter：決める: %1\n歩く線は階段の幅の真ん中。上がり始めから上の階の床の端まで順に。曲がり角は直角です")
+  return QObject::tr("歩く線を、上がり始めから順にクリック　Enter：決める: %1\n歩く線は階段の幅の真ん中。上がり始めから上の階の床の端まで順に。曲がり角は直角です")
       .arg(settingsText());
 }
 
@@ -2923,7 +2923,7 @@ QString RoofTool::settingsText() const {
 }
 
 QString RoofTool::startText() const {
-  return QObject::tr("クリック：屋根が載る壁の外周を順に　最初の点：閉じる: %1\n軒の高さの平面で拾います。斜めの辺がある時は、寄棟で、へこんだ角の無い形だけ作れます").arg(settingsText());
+  return QObject::tr("屋根が載る壁の外周を順にクリック　最初の点：閉じる: %1\n軒の高さの平面で拾います。斜めの辺がある時は、寄棟で、へこんだ角の無い形だけ作れます").arg(settingsText());
 }
 
 QString RoofTool::finishedText(std::size_t) const {
