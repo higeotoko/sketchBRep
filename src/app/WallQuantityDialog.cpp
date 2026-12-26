@@ -1126,6 +1126,8 @@ void WallQuantityDialog::refreshNow() {
         if (!row.contains("walls_left_out") &&  // lane wallpart1: named in the row's own reasons
             w.at("floor") == row.at("floor") && w.at("direction") == row.at("direction") && !w.at("reasons").empty())
           status += " " + display(w.at("id")) + ": " + reasons(w.at("reasons"));
+      for (const auto& notice : report.at("brace_notices"))  // lane gable1
+        if (notice.at("floor") == row.at("floor") && notice.at("direction") == row.at("direction")) status += QStringLiteral(" ") + display(notice.at("text"));
       results_->setItem(r++, c, new QTableWidgetItem(status));
     }
     {  // lane lw1: where each storey's Lw came from, with its lines, or what it is missing

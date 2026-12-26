@@ -110,6 +110,22 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
 void ceilingsByVoid(std::vector<SeismicStorey>& storeys, const std::vector<double>& voidM2);
 // The storey a height is in: the highest whose floor is at or below it (100 mm allowed), or -1 under the 1st.
 int seismicStoreyAt(const std::vector<SeismicStorey>& storeys, double z);
+// Lane gable1 (docs/lanes/gable1.md): a wall as its weight is read: along its line from t0 to t1 (mm from px, py), from its foot
+// z0 to its own head, which a roof may cut on a slope (a 妻 up to the roof was weighed as the rectangle to its highest point). The
+// openings are not taken out; the head across the thickness is the mean of both faces'. Every check that weighs a wall reads this.
+struct WallFace {
+  double px = 0.0, py = 0.0, ux = 1.0, uy = 0.0;
+  double t0 = 0.0, t1 = 0.0, z0 = 0.0, z1 = 0.0;  // z1: its highest point
+  struct Piece {
+    double from = 0.0, to = 0.0, high = 0.0, slope = 0.0;  // the head: high at `from`, then by the slope
+  };
+  std::vector<Piece> head;  // empty: level at z1
+  double along(double x, double y) const { return (x - px) * ux + (y - py) * uy; }
+  double headAt(double t) const;
+  double lowestHead() const;
+  double areaM2(double from, double to, double low, double high) const;  // of the wall between two places and two heights
+};
+std::optional<WallFace> wallFace(const Document& document, const Object& wall);  // none: its line is not read
 // Each wall's halves by storey, as seismicStoreyLoads takes them (openings not taken out). fromAbove: the lower half of
 // a wall of the storey above.
 struct SeismicWallShare {

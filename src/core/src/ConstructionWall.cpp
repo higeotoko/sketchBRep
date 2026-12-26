@@ -12,6 +12,7 @@
 #include "sbr/BearingWall.h"         // lane lawsafe1: a 筋かい kind's pattern and section
 #include "sbr/LimitText.h"           // lane wallpart1
 #include "sbr/ConstructionFrame.h"   // lane lawsafe1: the frame's brace as a member
+#include "PrecutTables.h"            // lane gable1: a wall's place by the grid
 #include "AreaEvidence.h"            // lane lawsafe1: the storeys' plan extents
 #include <Bnd_Box.hxx>
 
@@ -179,6 +180,77 @@ std::string leftOutList(const json& left) {
   std::string text = "数えていない壁：";
   for (std::size_t i = 0; i < left.size(); ++i) text += (i ? "／" : "") + left[i].at("text").get<std::string>();
   return text;
+}
+// Lane gable1 (docs/lanes/gable1.md): the single braces (片掛け) that all lean one way in a storey and direction, or on one line of it
+// (told by the line only where the storey's others lean the other way). A notice for the designer, 要確認: no row's status changes.
+json braceNoticesOf(const doc::Document& d, const json& in, const std::vector<Wall>& walls) {
+  struct One {
+    const Wall* wall;
+    std::string place;
+    bool up;  // its upper end is to the larger X / Y
+  };
+  // 「X1〜X2・Y1」: from one end to the other along the wall, and its line.
+  const auto placeOf = [&](const Wall& w) {
+    std::string part[2][2];
+    for (int k = 0; k < 2; ++k) {
+      const json& p = w.result.at(k == 0 ? "start" : "end");
+      const std::string at = doc::gridPlace(d, p.at(0).get<double>(), p.at(1).get<double>());
+      const auto dot = at.find("・");
+      if (dot == std::string::npos) return at;
+      part[k][0] = at.substr(0, dot), part[k][1] = at.substr(dot + std::string("・").size());
+    }
+    return w.direction == "X" ? part[0][0] + "〜" + part[1][0] + "・" + part[0][1] : part[0][0] + "・" + part[0][1] + "〜" + part[1][1];
+  };
+  json out = json::array();
+  for (const auto& f : in.value("floors", json::array())) {
+    if (!f.is_object() || !f.contains("id")) continue;
+    const std::string floor = f.at("id").is_string() ? f.at("id").get<std::string>() : f.at("id").dump();
+    for (const std::string direction : {"X", "Y"}) {
+      std::vector<One> all;
+      for (const Wall& w : walls)
+        if (w.floor == floor && w.direction == direction && w.result.contains("brace_upper_end") && w.result.contains("start") && w.result.contains("end") && w.result.value("reasons", json::array()).empty())
+          all.push_back({&w, placeOf(w), w.result.at("brace_upper_end").get<std::string>()[0] == '+'});
+      std::stable_sort(all.begin(), all.end(), [](const One& l, const One& r) {
+        return std::abs(l.wall->line - r.wall->line) > 60 ? l.wall->line < r.wall->line : l.wall->a < r.wall->a;
+      });
+      const auto tell = [&](const std::vector<One>& group, bool storey) {
+        if (group.size() < 2 || std::any_of(group.begin(), group.end(), [&](const One& o) { return o.up != group.front().up; })) return;
+        const auto words = [](const std::vector<std::string>& places) {
+          std::string text;
+          for (std::size_t i = 0; i < places.size() && i < 8; ++i) text += (i ? "、" : "") + places[i];
+          return places.size() > 8 ? text + " ほか " + std::to_string(places.size() - 8) + " 枚" : text;
+        };
+        json ids = json::array(), turn = json::array();
+        std::vector<std::string> places, turnPlaces;
+        for (std::size_t i = 0; i < group.size(); ++i) {
+          ids.push_back(group[i].wall->result.at("id")), places.push_back(group[i].place);
+          if (i % 2) turn.push_back(group[i].wall->result.at("id")), turnPlaces.push_back(group[i].place);  // every other one, along each line
+        }
+        const std::string name = f.value("name", floor), fix = "案：" + words(turnPlaces) + " の向きを替えると " + std::to_string(group.size() - turn.size()) + " 枚と " +
+                                                              std::to_string(turn.size()) + " 枚に分かれます（替えたら柱頭・柱脚の金物を見直す）";
+        const std::string head = "要確認：" + name + " " + direction + " 方向の" + (storey ? "片筋かい " : "同じ通りの片筋かい ") + std::to_string(group.size()) + " 枚" +
+                                 (storey ? "" : "（" + words(places) + "）") + "が、すべて同じ向きです（上の端が " + direction + " の" + (group.front().up ? "大きい" : "小さい") +
+                                 "側）。設計の注意で、条文による判定ではありません。";
+        const std::string text = head + "片筋かいは押される向きで効き方が変わります（壁量の合否は変えていません）。" + fix;
+        json row = {{"status", "要確認"}, {"scope", storey ? "storey" : "line"}, {"floor", floor}, {"name", name}, {"direction", direction},
+                    {"upper_end", std::string(group.front().up ? "+" : "-") + direction}, {"walls", ids}, {"text", text}, {"sheet_text", head},
+                    {"basis", "設計の注意（条文・告示を根拠にした判定ではありません）"}, {"proposal", {{"turn_walls", turn}, {"text", fix}}}};
+        if (!storey) row["line_mm"] = group.front().wall->line;
+        out.push_back(std::move(row));
+      };
+      if (std::all_of(all.begin(), all.end(), [&](const One& o) { return o.up == all.front().up; })) {
+        tell(all, true);
+        continue;
+      }
+      for (std::size_t i = 0; i < all.size();) {
+        std::size_t to = i + 1;
+        while (to < all.size() && std::abs(all[to].wall->line - all[i].wall->line) <= 60) ++to;
+        tell({all.begin() + static_cast<std::ptrdiff_t>(i), all.begin() + static_cast<std::ptrdiff_t>(to)}, false);
+        i = to;
+      }
+    }
+  }
+  return out;
 }
 // 四分割法 (wall balance), after 平成12年建設省告示第1352号 (MLIT consolidated text, rev. 2007),
 // moved into 昭和56年建設省告示第1100号 第四 from 2025-04-01. Per storey and direction: the two side
@@ -1408,6 +1480,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         };
         const double reach = reachOf(spans);
         wall.result["frame_braces"] = found;
+        if (pattern != "cross" && lean[0].empty() != lean[1].empty()) wall.result["brace_upper_end"] = (lean[1].empty() ? "+" : "-") + wall.direction;  // lane gable1
         if (reach < wall.b - 2)
           wall.result["reasons"].push_back(
               "架構に、この区間を埋める筋かいがありません（壁量は架構の筋かいと照らして数えます。generate_frame の braces で入れます）");
@@ -2047,6 +2120,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                 {"inputs", in},
                 {"rows", rows},
                 {"walls", parts},
+                {"brace_notices", braceNoticesOf(d, in, walls)},  // lane gable1
                 {"quarter_balance", withDiffers(quarterBalance(d, in, rows, walls, blockers, attics, modelAreaOf, modelLevelOf))},
                 {"quarter_balance_basis",
                  {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
@@ -2093,6 +2167,14 @@ std::string leftOutNote(const json& report, const std::string& floor) {
     if (row.value("floor", std::string()) != floor || !row.contains("walls_left_out")) continue;
     text += (text.empty() ? "" : "　") + row.value("direction", std::string()) + " 方向の壁量：" + leftOutWords(row);
   }
+  return text;
+}
+
+std::string braceNote(const json& report, const std::string& floor) {
+  std::string text;
+  if (!report.is_object()) return text;
+  for (const auto& row : report.value("brace_notices", json::array()))
+    if (floor.empty() || row.value("floor", std::string()) == floor) text += (text.empty() ? "" : "\n") + row.value("text", std::string());
   return text;
 }
 

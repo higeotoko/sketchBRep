@@ -1375,6 +1375,13 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
               where + "の壁量に、数えていない耐力壁があります：" + construction::leftOutWords(row) + "。訳を直すか、数えられる耐力壁に替えます。その壁に付く柱の金物は要確認です。",
               where, "建築基準法施行令 第46条第4項");
         }
+      if (report.is_object())  // lane gable1: single braces that all lean one way
+        for (const auto& row : report.value("brace_notices", nlohmann::json::array())) {
+          const std::string name = row.value("name", std::string());
+          const auto plans = sheetsWhere([&](const std::string& b) { return contains(b, "耐力壁配置図") && contains(b, name); });
+          add(plans.empty() ? DrawingSetFinding::kWholeSet : plans.front(), "braces_one_way", row.value("text", std::string()),
+              name + " " + row.value("direction", std::string()) + " 方向", row.value("basis", std::string()));
+        }
     }
 
   // ---- 6d. lane review10: what the set's own tables say is outside a rule, told by the check too (例題H's 根入れ 50 mm read 「規定外」

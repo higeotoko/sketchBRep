@@ -9610,6 +9610,10 @@ const std::vector<CommandDef>& commands() {
        "side parts are over 1 without it. Lane wallpart1: short without it is not_evaluated with to_confirm:true (要確認, not told short), "
        "shortage_m and state_text; walls_left_out {id, place, spec, reasons, text} names each such wall, and column_n_values leaves the "
        "columns at it not_evaluated. "
+       "Lane gable1: brace_notices {status 要確認, scope storey|line, floor, direction, upper_end, walls, text, sheet_text, proposal {turn_walls, "
+       "text}}: single braces that all lean one way (a designer's notice, no law's rule; no row's status changes). Tell it and the "
+       "proposal; turn a brace only when the person says so (a wall of add_bearing_wall: remove_bearing_wall, then add_bearing_wall with "
+       "from and to exchanged; else the frame's braces with from and to exchanged, generate_frame). "
        "Not a building safety or code-compliance assessment. Read get_construction_guide first.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"include_csv":{"type":"boolean"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -10862,6 +10866,7 @@ const std::vector<CommandDef>& commands() {
        "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets), daylight_factor_differs / road_setback_differs / height_ground_differs / clear_height_differs (warning: a value given that the model's dimensions do not bear out), "
        "wind_area_differs (warning, lane "
        "draw6: a 見付面積算定図 whose parts drawn sum to other than the wall calculation's 見付面積 input it gives), "
+       "braces_one_way (warning, lane gable1: check_wall_quantity's brace_notices), "
        "wind_area_short (error, lane auditfix1: the same where the parts' sum turns an enough wall quantity short), "
        "member_in_opening (error, 'model', lane auditfix1: columns or braces running through a door or a window; the wall of "
        "such a brace is not counted by check_wall_quantity), "
