@@ -156,7 +156,8 @@ Result<TopoDS_Shape> buildBase(const BaseFeature& base, const RegenContext& cont
             return geom::makeMember(m.start, m.end, m.up, m.roll, m.section, m.anchor, m.cuts);
           },
           [](const RectangleProfile& r) -> Result<TopoDS_Shape> {
-            auto face = geom::makeRectangleFace(r.plane, r.width, r.height);
+            auto face = r.raked() ? geom::makeRakedRectangleFace(r.plane, r.width, r.height, r.dropStart, r.dropEnd)  // lane slopewin1
+                                  : geom::makeRectangleFace(r.plane, r.width, r.height);
             if (!face) return Result<TopoDS_Shape>::failure(face.error());
             return TopoDS_Shape(face.value());
           },
@@ -378,6 +379,25 @@ const std::vector<BooleanOperand>* operandsOf(const BaseFeature& base) {
   if (const auto* s = std::get_if<SewnFeature>(&base)) return &s->faces;
   return nullptr;
 }
+// (each shared recipe looked at once: shared inputs have very many paths)
+int depthOf(const Recipe& r, std::unordered_map<const Recipe*, int>& known) {
+  int deepest = 0;
+  const auto in = [&](const BooleanOperand& o) {
+    if (!o.recipe) return;
+    const auto it = known.find(o.recipe.get());
+    const int d = it != known.end() ? it->second : depthOf(*o.recipe, known);
+    known[o.recipe.get()] = d;
+    if (d > deepest) deepest = d;
+  };
+  if (const auto* operands = operandsOf(r.base))
+    for (const BooleanOperand& o : *operands) in(o);
+  for (const Modifier& m : r.modifiers) {
+    if (const auto* hole = std::get_if<HoleOp>(&m)) in(hole->outline);
+    if (const auto* split = std::get_if<SplitOp>(&m); split && split->curve) in(*split->curve);
+    if (const auto* imprint = std::get_if<ImprintOp>(&m)) in(imprint->edges);
+  }
+  return deepest + 1;
+}
 std::vector<BooleanOperand>* operandsOf(BaseFeature& base) {
   return const_cast<std::vector<BooleanOperand>*>(operandsOf(static_cast<const BaseFeature&>(base)));
 }
@@ -401,6 +421,11 @@ void useKeptShapes(bool on) { keptOnThisThread = on; }
 
 void rememberShape(const std::shared_ptr<const Recipe>& recipe, const TopoDS_Shape& shape) {
   if (recipe && !shape.IsNull() && !usesContext(*recipe)) keep(recipe, shape);
+}
+
+int recipeDepth(const Recipe& recipe) {
+  std::unordered_map<const Recipe*, int> known;
+  return depthOf(recipe, known);
 }
 
 Result<TopoDS_Shape> regenerate(const Recipe& recipe, const RegenContext& context) {

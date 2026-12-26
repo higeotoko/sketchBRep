@@ -1,5 +1,6 @@
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 
 #include <algorithm>
 #include <cmath>
@@ -152,20 +153,29 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
     f.lines.push_back("室の範囲（床面積）を読めないので、令第20条の3 第1項第二号・第三号は見ていません");
   } else {
     const RoomRow& room = in->room;
-    const bool kitchen = isKitchenRoom(room);
+    // Lane lawsafe1: a room with a こんろ (only such come here) is a 調理室 until the person says 「調理室以外」, whatever its name.
+    const bool kitchen = room.fireRoom != "other";
     const std::string assumed = room.fireRoom.empty()
-        ? std::string("（室名から") + (kitchen ? "調理室" : "調理室以外") + "とみなしました。室のプロパティの「火を使用する室」で選べます）"
+        ? std::string(isKitchenRoom(room) ? "（室名から" : "（こんろがあるので") + "調理室とみなしました。室のプロパティの「火を使用する室」で選べます）"
         : std::string();
-    const double floor = room.centreArea / 1e6, open = in->ventilationArea / 1e6;
+    // Lane refbuild2: with the rooms only a room_line parts from it: one room.
+    const double floor = (room.centreArea + in->openFloor) / 1e6, open = (in->ventilationArea + in->openVentilation) / 1e6;
     std::string openText = "窓などの換気の面積 " + fixed(open, 2) + "㎡";
-    if (in->ventilationMissing > 0)
-      openText += "（換気の面積が未入力の開口 " + std::to_string(in->ventilationMissing) + " か所は数えていません）";
+    const std::string written = in->openNames.empty() ? fixed(writtenRoomArea(room), 2) : fixed(floor, 2);
+    if (!in->openNames.empty()) {
+      std::string names;
+      for (const auto& n : in->openNames) names += (names.empty() ? "" : "・") + n;
+      openText += "（壁の無い線で分けた " + names + " と一つの室として、床面積 " + fixed(floor, 2) + "㎡）";
+    }
+    if (const int without = in->ventilationMissing + in->openVentilationMissing; without > 0)
+      openText += "（換気の面積が未入力の開口 " + std::to_string(without) + " か所は数えていません）";
     if (kitchen) {
       const double need = std::max(floor / 10.0, 0.8);
       const auto outline = projectOutline(document);
       const auto use = outline.find("main_use");
       const std::string mainUse = use == outline.end() ? std::string() : use->second;
-      const double total = areaTable(document).legalTotal / 1e6;
+      const AreaTable areas = areaTable(document);
+      const double total = areas.legalTotal / 1e6;
       std::vector<std::string> fails;
       if (mainUse.find("一戸建") == std::string::npos) {
         if (mainUse.find("住宅") != std::string::npos)
@@ -173,15 +183,17 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
         else
           fails.push_back(mainUse.empty() ? std::string("計画概要の主要用途が空です（一戸建ての住宅なら延べ面積で見ます）")
                                           : "主要用途「" + mainUse + "」は住宅ではありません");
-      } else if (!(total > 0) || total > 100.0 + 1e-9) {
+      } else if (total > 100.0 + 1e-9) {
         fails.push_back("延べ面積 " + fixed(total, 2) + "㎡ が 100㎡ を超えます");
+      } else if (!legalFloorKnown(areas) || !(total > 0)) {  // lane lawsafe1: a storey that cannot be read is not 0 m²
+        fails.push_back("延べ面積を出せません（床面積の無い階があります。面積の表で確かめます）");
       }
       if (heatKw > 12.0 + 1e-9) fails.push_back(heat + " が 12kW を超えます");
-      if (open + 1e-12 < need) fails.push_back(openText + " が 床面積 " + fixed(writtenRoomArea(room), 2) + "㎡ の 1/10（0.8㎡ 未満なら 0.8㎡）= " + fixed(need, 2) + "㎡ に足りません");
+      if (open + 1e-12 < need) fails.push_back(openText + " が 床面積 " + written + "㎡ の 1/10（0.8㎡ 未満なら 0.8㎡）= " + fixed(need, 2) + "㎡ に足りません");
       if (fails.empty()) {
         f.exempt = true;
         f.exemptText = "令第20条の3 第1項第二号：延べ面積 " + fixed(total, 2) + "㎡（100㎡ 以内）の一戸建ての住宅の調理室" + assumed + "で、" + heat +
-                       "（12kW 以下）、" + openText + " ≧ " + fixed(need, 2) + "㎡（床面積 " + fixed(writtenRoomArea(room), 2) +
+                       "（12kW 以下）、" + openText + " ≧ " + fixed(need, 2) + "㎡（床面積 " + written +
                        "㎡ の 1/10、0.8㎡ 以上）。換気設備は要りません（開口が換気上有効な位置かは図で確かめます）";
       } else {
         std::string line = "令第20条の3 第1項第二号（小さい住宅の調理室）に当たりません" + assumed + "：";
@@ -233,7 +245,7 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
     f.lines.push_back("レンジフード（排気フードを有する排気筒）：排気口は適当な位置でよい（イ(2) 括弧書き）。排気フードは不燃材料で造る（第2項第四号）");
   const bool fansPresent = !fans.empty() || !hoods.empty();
   if (supplies.empty()) {
-    f.lines.push_back("給気口が室にありません（place_device の supply_vent）。給気口は燃焼を妨げないように設けます（第2項第二号）。"
+    f.lines.push_back("給気口が室にありません（平面の「機器」› 給気口 で、外壁から室の中へ向けて置きます）。給気口は燃焼を妨げないように設けます（第2項第二号）。"
                       "窓・アンダーカットから給気するなら図に示します");
     // Not 要確認 by itself: with fans the supply's place and area are 適当な (イ(1)・(3)), and a window or the next room's
     // vents often serve; the line says what to show.
@@ -273,13 +285,19 @@ std::vector<PermitCheck> mechanicalVentilationStructureChecks(const Document& do
   for (const RoomRow& r : roomSchedule(document).rows)
     if ((r.daylightKind == "dwelling" || r.daylightKind == "other") && hchoRouteResult(r).mechanical) any = true;
   if (!any) return {};
+  // Lane drawpolish1: 第三号 as given, a line per kind and equipment.
+  std::string guards;
+  for (const auto& row : ventOutletRows(document)) guards += "　" + row[1] + "（" + row[3] + "、" + row[5] + " か所）\n";
+  if (!guards.empty())
+    guards = "　入力（機器の「外の口」。AI は change_device の outside_guard。機器表に出ます。書いた物が足りるかは見ていません）：\n" + guards;
   return {{"機械換気設備の構造（令第129条の2の5第2項）", "参考",
            "図・仕様書で確かめる事（令第129条の2の5第2項、e-Gov 2026-12-01 確認）：\n"
            "・第二号：給気口・排気口の位置と構造は、居室内の人が通常活動する空間の空気の分布を均等にし、著しく局部的な空気の流れを生じないようにする。\n"
-           "・第三号：給気機の外気取入口、直接外気に開放された給気口・排気口に、雨水・ねずみ・虫・ほこりなどの侵入を防ぐ設備を設ける。\n"
+           "・第三号：給気機の外気取入口、直接外気に開放された給気口・排気口に、雨水の浸入又はねずみ・虫・ほこりなどの侵入を防ぐ設備を設ける。\n" +
+               guards +
            "・第四号：直接外気に開放された給気口・排気口に換気扇を設ける時は、外気の流れで著しく換気能力が低下しない構造にする。\n"
            "・第五号：風道は空気を汚染するおそれのない材料で造る。\n"
-           "どれも入力が無く、照合していません。第一号（給気機・排気機の組合せ）は「機械換気の方式」の行です。",
+           "どれも照合はしていません。第一号（給気機・排気機の組合せ）は「機械換気の方式」の行です。",
            {}, false}};
 }
 
@@ -318,6 +336,40 @@ void addLines(std::string& to, const std::vector<std::string>& lines, std::size_
 }
 
 }  // namespace
+
+std::string AtticMeasure::label() const {
+  return unit.empty() ? (rooms.empty() ? std::string("この室") : rooms.front()) + " の換気設備" : "換気設備「" + unit + "」";
+}
+
+std::vector<AtticMeasure> atticMeasures(const Document& document) {
+  std::vector<AtticMeasure> out;
+  for (const RoomRow& r : roomSchedule(document).rows) {
+    if (!habitable(r)) continue;
+    if (!r.hchoRoute.empty())
+      if (const HchoRouteResult route = hchoRouteResult(r); !route.mechanical && route.state == "対象外") continue;  // no fan asked for
+    const auto same = std::find_if(out.begin(), out.end(), [&](const AtticMeasure& m) {
+      return !r.fanUnit.empty() && m.unit == r.fanUnit && m.method == r.ventMethod && m.pressure == r.ventPressure;
+    });
+    if (same != out.end()) {
+      same->rooms.push_back(r.name);
+      continue;
+    }
+    AtticMeasure m{r.fanUnit, r.ventMethod, r.ventPressure, {r.name}, {}};
+    m.state = m.pressure.empty() ? "未入力" : m.pressure == "positive" && m.method == "type3" ? "要確認" : "入力済み";
+    out.push_back(std::move(m));
+  }
+  return out;
+}
+
+std::string atticMeasureText(const AtticMeasure& m) {
+  if (m.pressure == "airtight") return "イ：気密性を有する材料の連続した気密層又は通気止めで、天井裏等を居室と区画する";
+  if (m.pressure == "f3star")
+    return "ロ：天井裏等の下地材・断熱材などの面材に、第一種・第二種ホルムアルデヒド発散建築材料と大臣認定の材料を使わない（F☆☆☆ 以上）";
+  if (m.pressure == "positive")
+    return m.state == "要確認" ? "要確認：居室の空気圧を天井裏等以上とする入力だが、第三種換気は居室が負圧になりやすい"
+                              : "本文：居室の空気圧を、天井裏等の空気圧以上にする";
+  return "未入力";
+}
 
 std::vector<PermitCheck> ventilationBasisChecks(const Document& document) {
   std::vector<const RoomRow*> rooms;

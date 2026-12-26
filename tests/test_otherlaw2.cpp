@@ -113,7 +113,7 @@ TEST_F(OtherLaw2H, ThreeStoreysNeedAnAllowableStressCalculation) {
     EXPECT_NE(c.value("status", ""), "fail") << c.dump().substr(0, 200);
   }
   const json check = ok(api, "check_drawing_set", {{"purpose", "submit"}});
-  EXPECT_EQ(check.value("errors", -1), 0);
+  EXPECT_EQ(test::errorsOfHouseH(check), std::vector<std::string>{});
   bool out = false;
   for (const auto& f : check.at("model")) out = out || f.value("kind", "") == "check_scope_out";
   EXPECT_TRUE(out);

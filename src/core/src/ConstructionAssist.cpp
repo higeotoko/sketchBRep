@@ -24,6 +24,7 @@
 #include <TopoDS.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/ConstructionRoofFit.h"  // lane wallsafe1
 #include "sbr/display/DisplayMesh.h"
 #include "sbr/doc/Schedules.h"  // lane bugfix5: levelNameOfFloor
 #include "AreaEvidence.h"  // lane guidefix1
@@ -80,6 +81,11 @@ struct Raster {
     const int j0 = std::max(0, static_cast<int>(std::floor((std::min({av, bv, cv}) - v0) / cell)));
     const int j1 = std::min(nv - 1, static_cast<int>(std::floor((std::max({av, bv, cv}) - v0) / cell)));
     const double s = area > 0 ? 1 : -1;
+    // base490 (例題H): a cell whose centre is on an edge (to 0.0001 mm) is filled, always: with 1e-9 of the edge's product it
+    // was in or out by the arithmetic's noise.
+    constexpr double kOnEdge = 1e-4;
+    const double t0 = -kOnEdge * std::hypot(bu - au, bv - av), t1 = -kOnEdge * std::hypot(cu - bu, cv - bv),
+                 t2 = -kOnEdge * std::hypot(au - cu, av - cv);
     for (int j = j0; j <= j1; ++j) {
       const double pv = v0 + (j + .5) * cell;
       for (int i = i0; i <= i1; ++i) {
@@ -87,7 +93,7 @@ struct Raster {
         const double e0 = s * ((bu - au) * (pv - av) - (bv - av) * (pu - au));
         const double e1 = s * ((cu - bu) * (pv - bv) - (cv - bv) * (pu - bu));
         const double e2 = s * ((au - cu) * (pv - cv) - (av - cv) * (pu - cu));
-        if (e0 >= -1e-9 && e1 >= -1e-9 && e2 >= -1e-9) bits[static_cast<std::size_t>(j) * nu + i] = 1;
+        if (e0 >= t0 && e1 >= t1 && e2 >= t2) bits[static_cast<std::size_t>(j) * nu + i] = 1;
       }
     }
   }
@@ -177,6 +183,9 @@ std::shared_ptr<const Outlines> outlinesOf(const doc::Document& d, double cell) 
         if (out->yz) out->yz->triangle(t[0].Y(), t[0].Z(), t[1].Y(), t[1].Z(), t[2].Y(), t[2].Z());
         if (out->xz) out->xz->triangle(t[0].X(), t[0].Z(), t[1].X(), t[1].Z(), t[2].X(), t[2].Z());
       }
+    for (auto* raster : {&out->yz, &out->xz})  // lane sheeteyes1
+      if (*raster)
+        for (const std::size_t at : enclosedCells((*raster)->bits, (*raster)->nu, (*raster)->nv)) (*raster)->bits[at] = 1;
     return std::shared_ptr<const Outlines>(out);
   });
 }
@@ -481,6 +490,31 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
     return Result<std::string>::failure(e.what());
   }
 }
+std::vector<std::size_t> enclosedCells(const std::vector<std::uint8_t>& filled, int nu, int nv) {
+  std::vector<std::size_t> out;
+  if (nu < 1 || nv < 1 || filled.size() != static_cast<std::size_t>(nu) * nv) return out;
+  std::vector<std::uint8_t> seen(filled);
+  std::vector<std::size_t> open;
+  const auto visit = [&](int i, int j) {
+    if (i < 0 || j < 0 || i >= nu || j >= nv) return;
+    const std::size_t at = static_cast<std::size_t>(j) * nu + i;
+    if (seen[at]) return;
+    seen[at] = 1;
+    open.push_back(at);
+  };
+  for (int i = 0; i < nu; ++i) visit(i, 0), visit(i, nv - 1);
+  for (int j = 0; j < nv; ++j) visit(0, j), visit(nu - 1, j);
+  while (!open.empty()) {
+    const std::size_t at = open.back();
+    open.pop_back();
+    const int i = static_cast<int>(at % nu), j = static_cast<int>(at / nu);
+    visit(i - 1, j), visit(i + 1, j), visit(i, j - 1), visit(i, j + 1);
+  }
+  for (std::size_t at = 0; at < seen.size(); ++at)
+    if (!seen[at]) out.push_back(at);
+  return out;
+}
+
 // Lane guidefix1 (不具合 5).
 std::vector<double> windStoreyAreas(const doc::Document& d, bool windAlongX, const std::vector<double>& cuts, double cell) {
   std::vector<double> out(cuts.size(), 0.0);
@@ -632,9 +666,52 @@ WindBodies windBodies(const doc::Document& d, double cell) {
     all.Add(bb);
   }
   if (all.IsVoid()) return out;
+  // Lane wallsafe1: walls that stop at the eaves' height leave the gable's triangle, and a 片流れ's ends and high side, open under the
+  // roof in the model: the wind met nothing there. The house is closed there: an upright face on each line the roof bears on,
+  // from the height it bears at to its underside. Where a wall goes up to the roof it is inside the wall.
+  for (const RoofFit& roof : roofsToFit(d, gp_Trsf())) {
+    if (!d.isVisible(roof.id) || roof.outline.size() < 3) continue;
+    const std::size_t n = roof.outline.size();
+    double twice = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+      const RoofFitPoint &a = roof.outline[i], &b = roof.outline[(i + 1) % n];
+      twice += a.x * b.y - b.x * a.y;
+    }
+    WindBody closed;
+    for (std::size_t i = 0; i < n; ++i) {
+      const RoofFitPoint &a = roof.outline[i], &b = roof.outline[(i + 1) % n];
+      const double length = std::hypot(b.x - a.x, b.y - a.y);
+      if (length < 1) continue;
+      const double ux = (b.x - a.x) / length, uy = (b.y - a.y) / length, in = twice > 0 ? 5.0 : -5.0;
+      const int steps = std::max(1, static_cast<int>(std::ceil(length / 50.0)));
+      std::optional<gp_Pnt> foot, top;  // the station before
+      for (int k = 0; k <= steps; ++k) {
+        const double t = length * k / steps, inner = std::clamp(t, std::min(5.0, length / 2), std::max(length - 5.0, length / 2));
+        const double x = a.x + ux * inner - uy * in, y = a.y + uy * inner + ux * in;  // just inside, where the underside is
+        const int plane = roof.planeAt(x, y);
+        const double z = plane < 0 ? roof.bearing : roof.planes[static_cast<std::size_t>(plane)].z(x, y);
+        if (plane < 0 || z < roof.bearing + 30) {
+          foot.reset();
+          top.reset();
+          continue;
+        }
+        const gp_Pnt low(a.x + ux * t, a.y + uy * t, roof.bearing), high(low.X(), low.Y(), z);
+        if (foot) {
+          closed.triangles.push_back({*foot, low, high});
+          closed.triangles.push_back({*foot, high, *top});
+        }
+        foot = low;
+        top = high;
+      }
+    }
+    if (!closed.triangles.empty()) out.bodies.push_back(std::move(closed));
+  }
   const Box w = boxOf(all);
-  out.lo = {w.x0, w.y0, w.z0};
-  out.hi = {w.x1, w.y1, w.z1};
+  // base490 (例題H): the box to 0.001 mm, the arithmetic's noise off: every place of the outlines is counted from it, and one on the
+  // half of the 5 mm they are put to (windOutlines) went either way with it (18.58 m² as built, 18.59 once saved and opened).
+  const auto noNoise = [](double v) { return std::round(v * 1e3) / 1e3; };
+  out.lo = {noNoise(w.x0), noNoise(w.y0), noNoise(w.z0)};
+  out.hi = {noNoise(w.x1), noNoise(w.y1), noNoise(w.z1)};
   return out;
 }
 

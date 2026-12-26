@@ -14,7 +14,6 @@
 // Kept in the structural specifications' JSON (PersistentSettings::structuralSpecs, key "fire"), as the
 // 構造詳細図 shows the fire construction (規則第1条の3).
 
-#include <array>
 #include <map>
 #include <string>
 #include <vector>
@@ -116,6 +115,8 @@ bool validInteriorFireClass(const std::string& fire);
 
 // 令128条の4第4項・第128条の5第6項 (the row 内装制限（火を使用する室）of stage 4).
 PermitCheck interiorFireCheck(const Document& document);
+// Lane housefix2: the kitchens with electric appliances only, and why they are not among its rooms; "" when none.
+std::string electricKitchensNote(const Document& document);
 
 // The outer walls in the 延焼のおそれのある部分 (法2条6号: 1階 3 m・2階以上 5 m from the registered fire lines).
 struct FireSpreadWall {
@@ -127,6 +128,7 @@ struct FireSpreadWall {
 struct FireSpreadWalls {
   bool configured = false;  // the fire lines are registered and current
   std::vector<FireSpreadWall> walls;
+  int unregistered = 0;  // lane lawsafe1: the sides of the site that are no fire line (the walls there are not looked at)
 };
 FireSpreadWalls fireSpreadWalls(const Document& document);
 
@@ -143,24 +145,30 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
 // Words to write on an elevation looking from `toViewer` (the side seen): on each outer wall in the 延焼のおそれの
 // ある部分 facing it, its construction as chosen; only when a construction is chosen.
 struct FireElevationLabel {
-  gp_Pnt at;
   std::string text;
-  // Lane look3: the wall it names, and other places on it its words may be led from.
-  ObjectId wall;
-  std::vector<gp_Pnt> along;
+  // Lane drawreview5: where its leader may point: on what it names (`on`: the wall, or the roof whose underside it is) and
+  // within the range (fireSpreadAreas), the largest part's middle first; none: nothing of it in the range to point at.
+  struct Place {
+    gp_Pnt at;
+    ObjectId on;
+  };
+  std::vector<Place> places;
 };
+// Lane drawreview5: the same words as a note of the drawing, when none of its places is seen: no leader to somewhere else.
+std::string fireElevationNote(const std::string& text);
 std::vector<FireElevationLabel> fireElevationLabels(const Document& document, const gp_Dir& toViewer);
 
 // docs/lanes/firedraw.md (A8-7): the 延焼のおそれのある部分 on an elevation looking from `toViewer`: on each outer wall
 // facing it, the parts of its outer face within 3 m (the 1st storey's band of heights) or 5 m (the 2nd storey and up)
 // in plan of a registered fire line (法2条6号 本文; the angle of 令和2年国交省告示第197号 (法2条6号ロ) is not used: the
-// plain distances, which 国住指第3958号 第1の3 allows). One rectangle per wall, storey band and stretch; nothing when
+// plain distances, which 国住指第3958号 第1の3 allows). One shape per wall, storey band and stretch (lane houses3: its top
+// follows a 妻 wall's slope); nothing when
 // the fire lines are not registered or have changed.
 struct FireSpreadArea {
   ObjectId wall;
   std::string level;  // the storey's name (its band of heights)
   int metres = 0;     // 3 or 5
-  std::array<gp_Pnt, 4> corners;  // on the wall's outer face: bottom left, bottom right, top right, top left (world)
+  std::vector<gp_Pnt> corners;  // on the wall's outer face: bottom left, bottom right, then along the top from the right (world)
 };
 std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_Dir& toViewer);
 

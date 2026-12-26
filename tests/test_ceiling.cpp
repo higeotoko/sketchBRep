@@ -112,6 +112,10 @@ TEST_F(Ceiling, TheConstructionSetIsItsOwnAndTheOthersStay) {
   for (std::size_t k = 0; k < work.names.size(); ++k) {
     const std::string& number = work.numbers[k];
     if (has(work.names[k], "表紙") || has(work.names[k], "図面リスト")) continue;
+    if (has(work.names[k], "着工前に確かめる事")) {  // lane sitefix3: after the list, by the list's own number
+      EXPECT_EQ(number.rfind("A-01-", 0), 0u) << number;
+      continue;
+    }
     char want[8];
     if (number.rfind("S-", 0) == 0) std::snprintf(want, sizeof want, "S-%02d", ++s);
     else if (number.rfind("A-", 0) == 0) std::snprintf(want, sizeof want, "A-%02d", ++a);
@@ -398,7 +402,8 @@ TEST_F(Ceiling, TheBuildUpsHaveOneSymbolThroughTheBuilding) {
   }
   EXPECT_TRUE(seen.count("C1") && seen.count("C2") && seen.count("FF1"));
   const auto work = set("construction");
-  ASSERT_TRUE(sheet(work, "部位の構成表"));
+  // (lane drawpolish3: with the table before it on one sheet when both are small)
+  EXPECT_TRUE(std::any_of(work.names.begin(), work.names.end(), [](const std::string& n) { return n.find("部位の構成表") != std::string::npos; }));
   const draw::Sheet* section = sheet(work, "矩計図");
   ASSERT_TRUE(section);
   EXPECT_GE(count(*section, " 天井"), 1);

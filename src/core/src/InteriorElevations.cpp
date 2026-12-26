@@ -170,12 +170,15 @@ struct Seen {
   double u0 = 0, u1 = 0;  // its edges across the view
   double bottom = 0, height = 0;
   std::string name;
+  double dropLeft = 0, dropRight = 0;  // lane slopewin1: of its top edge, as seen here
+  OpeningShape shape() const { return {u1 - u0, height, dropLeft, dropRight}; }
 };
 
 struct Made {
   draw::View view;
   double u0 = 0, u1 = 0;  // the room's extent across the view
   std::vector<Seen> openings;
+  bool hoods = false;  // lane housefix2
 };
 
 // One of the four: the model cut through the room's marker, looking `k`'s way, as far as the room's far wall face.
@@ -217,9 +220,30 @@ Result<Made> lookAt(const Document& document, const Room& r, int k, double scale
       if (u + o.width / 2 < u0 || u - o.width / 2 > u1) continue;
       if (o.bottom + o.height < r.floor || o.bottom > r.top) continue;
       out.openings.push_back({u - o.width / 2, u + o.width / 2, o.bottom, o.height, o.name});
+      if (o.shape().raked()) {  // lane slopewin1: its left and right as seen here
+        const bool same = gp_Vec(gp::DZ().Crossed(o.normal)).Dot(right) > 0;
+        out.openings.back().dropLeft = same ? o.dropLeft : o.dropRight;
+        out.openings.back().dropRight = same ? o.dropRight : o.dropLeft;
+      }
     }
   }
   std::sort(out.openings.begin(), out.openings.end(), [](const Seen& a, const Seen& b) { return a.u0 < b.u0; });
+  // Lane housefix2: the range hood on this wall (the nearest to it of the four): the plan had it, its elevation did not. Its
+  // size is not given: its middle is marked, with its name.
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    if (d.kind != "range_hood" || d.position.Z() < r.floor || d.position.Z() > r.top || !document.isVisible(d.id)) continue;
+    if (interior::nearestSide(r.outline, d.position.X(), d.position.Y()) != k) continue;  // not in the room, or another wall's
+    const double u = gp_Vec(c, gp_Pnt(d.position.X(), d.position.Y(), 0)).Dot(right), z = d.position.Z(), arm = 2.0 * scale;
+    for (const auto& [du, dz] : {std::pair{arm, 0.0}, std::pair{0.0, arm}}) {
+      draw::Item cross;
+      cross.kind = draw::Item::Kind::Line;
+      cross.pen = draw::Pen::Visible;
+      cross.points = {gp_Pnt2d(u - du, z - dz), gp_Pnt2d(u + du, z + dz)};
+      out.view.items.push_back(std::move(cross));
+    }
+    out.view.items.push_back(textItem(gp_Pnt2d(u, z + arm + 2.0 * scale), "レンジフード H=" + mm(z - r.floor), 2.5));
+    out.hoods = true;
+  }
   return out;
 }
 
@@ -264,6 +288,13 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
       v.dimensions.push_back({gp_Pnt2d(o.u0, head), gp_Pnt2d(o.u1, head), gp_Vec2d(0, 3.0 * sp), mm(o.u1 - o.u0)});
       if (o.bottom > r.floor + 50.0)
         v.dimensions.push_back({gp_Pnt2d(o.u0, r.floor), gp_Pnt2d(o.u0, o.bottom), gp_Vec2d(3.0 * sp, 0), mm(o.bottom - r.floor)});
+      if (const OpeningShape shape = o.shape(); shape.raked()) {  // lane slopewin1: the height at each end (none at a triangle's point)
+        if (shape.leftHeight() > 1.0)
+          v.dimensions.push_back({gp_Pnt2d(o.u0, o.bottom), gp_Pnt2d(o.u0, o.bottom + shape.leftHeight()), gp_Vec2d(3.0 * sp, 0), mm(shape.leftHeight())});
+        if (shape.rightHeight() > 1.0)
+          v.dimensions.push_back({gp_Pnt2d(o.u1, o.bottom), gp_Pnt2d(o.u1, o.bottom + shape.rightHeight()), gp_Vec2d(-3.0 * sp, 0), mm(shape.rightHeight())});
+        continue;
+      }
       v.dimensions.push_back({gp_Pnt2d(o.u0, o.bottom), gp_Pnt2d(o.u0, head), gp_Vec2d(3.0 * sp, 0), mm(o.height)});
     }
     v.items.push_back(textItem(gp_Pnt2d((left + rightEdge) / 2, r.floor - kBeside - 14.0 * sp), r.info.name + "　" + kLetters[k], 3.5));
@@ -319,7 +350,7 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
     if (seen[k].empty()) t.rows.push_back({face, "なし"});
     for (std::size_t i = 0; i < seen[k].size(); ++i) {
       const Seen& o = seen[k][i];
-      t.rows.push_back({i == 0 ? face : "", "幅 " + mm(o.u1 - o.u0) + " × 高さ " + mm(o.height) +
+      t.rows.push_back({i == 0 ? face : "", "幅 " + mm(o.u1 - o.u0) + " × 高さ " + (o.shape().raked() ? o.shape().heightWords() : mm(o.height)) +
                                                 (o.bottom > r.floor + 50.0 ? "（床から " + mm(o.bottom - r.floor) + "）" : "")});
     }
   }
@@ -332,10 +363,22 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
              "記載事項は、国土交通省「建築工事設計図書",
              "作成基準（令和2年改定）」の資料 (13) 展開図 に",
              "倣っています。"};
+  if (std::any_of(made.begin(), made.end(), [](const auto& one) { return one && one->hoods; })) {
+    t.notes.push_back("＋：レンジフードの中心（床からの高さ）。");
+    t.notes.push_back("大きさは未入力（製品で決める）。");
+  }
   return out;
 }
 
 }  // namespace
+
+int interior::nearestSide(const std::vector<gp_Pnt>& outline, double x, double y) {
+  std::array<double, 4> reach{};
+  for (std::size_t way = 0; way < 4; ++way)
+    while (reach[way] < 20000.0 && inOutline(outline, x + kLook[way][0] * reach[way], y + kLook[way][1] * reach[way])) reach[way] += 50.0;
+  const auto nearest = std::min_element(reach.begin(), reach.end());
+  return *nearest <= 0.0 ? -1 : static_cast<int>(nearest - reach.begin());
+}
 
 std::optional<interior::Room> interior::roomOf(const Document& document, const RoomInfo& info) { return readRoom(document, info); }
 

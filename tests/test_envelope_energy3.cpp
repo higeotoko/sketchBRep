@@ -69,6 +69,12 @@ struct Energy3Model : testing::Test {
     ok("set_envelope_inputs", {{"items", {{{"id", slab}, {"method", "rigid"}}}}});
     return slab;
   }
+  // Lane lawsafe1 E4: a roof with its insulation: UA of a house with no roof is not evaluated.
+  void insulatedRoof() {
+    const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}})["id"];
+    ok("set_insulation", {{"ids", {roof}}, {"material", "フェノールフォーム"}, {"thickness_mm", 90}, {"conductivity", 0.020},
+                       {"placement", "fill"}, {"source", "架空のカタログ"}});
+  }
   static std::vector<json> parts(const json& in, const std::string& part) {
     std::vector<json> out;
     for (const json& p : in["parts"])
@@ -115,6 +121,7 @@ TEST_F(Energy3Model, EarthFloorTopFromTheSlabAndTheFoundationWalls) {
   EXPECT_DOUBLE_EQ(byDirection["W"]["concrete_mm"].get<double>(), 150.0);
   EXPECT_EQ(byDirection["W"]["id"], stem);
 
+  insulatedRoof();
   json p = ok("envelope_performance");
   ASSERT_EQ(p["ua"]["status"], "meets") << p.dump(1);
   const auto rowOf = [&](const json& perf, const std::string& part, const std::string& direction) {
@@ -185,6 +192,7 @@ TEST_F(Energy3Model, WholeHouseFoundationInsulation) {
       EXPECT_NEAR(p["area_m2"].get<double>(), southArea + 8.0 * 0.1, 0.02);  // 8 m × 100 mm more
       EXPECT_NE(p["height_basis"].get<std::string>().find("基礎天端"), std::string::npos);
     }
+  insulatedRoof();
   const json p = ok("envelope_performance");
   EXPECT_EQ(p["ua"]["status"], "meets") << p.dump(1);
   // the row of the stem says the scope, and the person turns it to 土間床等の所だけ

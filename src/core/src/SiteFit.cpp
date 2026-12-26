@@ -22,8 +22,10 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/SheetAgreement.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/BuildUps.h"
+#include "sbr/doc/UnderfloorReach.h"
 
 namespace sbr::doc {
 namespace {
@@ -68,6 +70,10 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
     f.ids = p.bolts;
     f.text = "人通口（" + gridPlace(document, f.at) + "）の中にアンカーボルトが " + std::to_string(p.bolts.size()) + " 本あり、埋めるコンクリートがない";
     f.elsewhere = true;
+    f.todo = p.added ? (p.jointInTheWay ? "土台の継手が、置ける所をふさいでいます。架構、基礎の順に作り直すと、継手と人通口がよけます"
+                        : p.unavoidable ? "この立上りには、ボルトを避けて置ける所がありません。土台の継手か耐力壁の位置を変えるか、この区画に床下点検口を設けて人通口を外します"
+                                        : "基礎を作り直すと、ボルトを避けた所に置き直します")
+                     : "人通口を立上りに沿って " + whole(p.moveMm) + " mm ずらします（ボルトは、土台の端・継手・耐力壁の柱のそばに要るので動かしません）";
     out.push_back(std::move(f));
   }
   struct Upright {
@@ -91,17 +97,20 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
       const double x = p.at("at")[0], y = p.at("at")[1], ax = p.at("along")[0], ay = p.at("along")[1], w = p.value("width", 600.0);
       std::vector<ObjectId> columns, bolts;
       double low = 1e300, high = -1e300, nearest = 1e300;
+      double before = -1e300, after = 1e300;  // lane houses4: the uprights' near sides either side of the passage, along the stem
       for (const Upright& u : uprights) {
         const gp_Pnt c = u.box.middle();
         const double s = (c.X() - x) * ax + (c.Y() - y) * ay, t = -(c.X() - x) * ay + (c.Y() - y) * ax;
         if (std::abs(t) > stem / 2) continue;
         if (u.bolt) {
           const double beyond = std::abs(s) - w / 2;
+          if (std::abs(c.Z() - top) <= 1000) (s < 0 ? before = std::max(before, s + kPassageEdgeMm) : after = std::min(after, s - kPassageEdgeMm));
           if (std::abs(c.Z() - top) > 1000 || beyond < -1e-6 || beyond > kPassageEdgeMm - 0.5) continue;
           bolts.push_back(u.id);
           nearest = std::min(nearest, beyond);
         } else {
           const double half = (std::abs(ax) * (u.box.x1 - u.box.x0) + std::abs(ay) * (u.box.y1 - u.box.y0)) / 2;
+          if (std::abs(u.box.z0 - top) <= 600) (s < 0 ? before = std::max(before, s + half) : after = std::min(after, s - half));
           if (std::abs(u.box.z0 - top) > 600 || std::abs(s) >= w / 2 + half - 1.0) continue;
           columns.push_back(u.id);
           low = std::min(low, s - half), high = std::max(high, s + half);
@@ -124,10 +133,53 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
         f.at = at;
         f.ids = bolts;
         f.text = "人通口（" + gridPlace(document, at) + "）の縁から " + (nearest < 0.5 ? std::string("0") : whole(nearest)) + " mm の所にアンカーボルトがある（かぶりが取れない）";
-        f.todo = "人通口をボルトから離します（アプリが人通口を足す時にあける " + whole(kPassageEdgeMm) + " mm は描くための目安で、法令の値ではありません）";
+        const double room = after - before;  // lane houses4: whether a move is enough, or which width goes in
+        const std::string how = !(room < 1e6) ? std::string("人通口をボルトから離します")
+                                : room >= w - 1e-6
+                                    ? "人通口を立上りに沿って " + whole(std::ceil(std::max(before + w / 2, w / 2 - after))) + " mm ずらすと離れます（両隣の柱・ボルトの間に、幅 " + whole(std::floor(room)) + " mm まで入る）"
+                                    : "ここは両隣の柱・ボルトの間が狭く、幅 " + whole(w) + " mm では離せません。幅 " + whole(std::floor(std::max(room, 0.0))) + " mm までなら入ります。別の所に移すか、幅を小さくします";
+        f.todo = how + "（アプリが人通口を足す時にあける " + whole(kPassageEdgeMm) + " mm は描くための目安で、法令の値ではありません）";
         out.push_back(std::move(f));
       }
     }
+  }
+}
+
+// --- under the floor (lane sitefix3, B-12): the parts of it nobody gets to from a 床下点検口 ---
+void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
+  const UnderfloorReach under = underfloorReach(document);
+  if (under.parts.empty()) return;
+  const auto place = [&](const UnderfloorPart& p) {
+    std::string rooms;
+    for (std::size_t k = 0; k < p.rooms.size() && k < 3; ++k) rooms += (rooms.empty() ? "「" : "・「") + p.rooms[k] + "」";
+    return rooms.empty() ? gridPlace(document, p.at) + " の床下" : rooms + (p.rooms.size() > 3 ? "ほか" : "") + "の床下（" + gridPlace(document, p.at) + "）";
+  };
+  if (under.hatches == 0) {  // which part is entered is not known: said once, with whether they join
+    SiteFit f;
+    f.kind = "underfloor_no_hatch";
+    f.at = under.parts.front().at;
+    f.ids = under.parts.front().roomIds;
+    f.text = "床下点検口が 1 か所も入力されていない（床下は " + std::to_string(under.parts.size()) + " つに分かれている）";
+    const bool dug = std::any_of(under.parts.begin(), under.parts.end(), [](const UnderfloorPart& p) { return p.dug; });
+    f.todo = under.parts.size() == 1 ? "床下点検口を 1 か所以上置きます"
+             : dug || !under.remakingJoins  // lane refbuild6fix: making it again would say the same
+                 ? std::string(dug ? "掘り下げた所の周りには人通口を足せない" : "人通口の自動ではつながらない") + "ので、分かれた床下ごとに床下点検口を足します"
+                                     : "床下点検口を置き、ほかの床下へは人通口でつなぎます（基礎を作り直すと、人通口の自動で全部の床下をつなぎます）";
+    out.push_back(std::move(f));
+    return;
+  }
+  for (const UnderfloorPart& p : under.parts) {
+    if (p.hatches > 0) continue;
+    SiteFit f;
+    f.kind = "underfloor_unreached";
+    f.at = p.at;
+    f.ids = p.roomIds;
+    f.text = place(p) + "へ、床下点検口からも人通口からも入れない";
+    f.todo = p.dug ? "掘り下げた所の周りには人通口を足せないので、ここに床下点検口を足します"
+             : !under.remakingJoins
+                 ? "基礎を作り直しても、人通口の自動ではつながりません。ここに床下点検口を足すか、人通口の位置を指定します。土間で埋める作りなら土間を入力します"
+                 : "基礎を作り直すと、人通口の自動で床下を全部つなぎます。ここに床下点検口を置くか、土間で埋める作りなら土間を入力します";
+    out.push_back(std::move(f));
   }
 }
 
@@ -218,10 +270,11 @@ void entranceFits(const Document& document, std::vector<SiteFit>& out) {
       }
       // A sill going on across the door's width, over the earth floor.
       const gp_Vec along(-n.Y(), n.X(), 0);
-      std::vector<ObjectId> sills;
+      std::vector<ObjectId> sills, joists;
       double top = -1e300;
       for (const Object& o : document.objects()) {
-        if (attr(o, "kind") != "sill") continue;
+        const bool joist = attr(o, "kind") == "joist";  // lane drawpolish4 (例題F・G・N 1階床伏図)
+        if (attr(o, "kind") != "sill" && !joist) continue;
         const auto s = boxOf(document, o);
         if (!s || s->z1 < e.top() + 5.0 || s->z0 > e.floorZ) continue;
         double lo = 1e300, hi = -1e300, nearest = 1e300, farthest = -1e300;
@@ -233,8 +286,22 @@ void entranceFits(const Document& document, std::vector<SiteFit>& out) {
           }
         if (farthest - nearest > hi - lo || nearest > r.depth / 2 + 30.0 || farthest < -r.depth / 2 - 30.0) continue;
         if (std::min(hi, r.width / 2) - std::max(lo, -r.width / 2) < 100.0) continue;
+        if (joist) {
+          joists.push_back(o.id);
+          continue;
+        }
         sills.push_back(o.id);
         top = std::max(top, s->z1);
+      }
+      if (!joists.empty()) {
+        SiteFit f;
+        f.kind = "joist_across_entrance";
+        f.at = middle;
+        f.ids = joists;
+        f.text = "根太が " + door + " の開口を横切り、" + where + "の上を通る";
+        f.todo = "根太を土間の手前で切ります";
+        f.elsewhere = true;
+        out.push_back(std::move(f));
       }
       if (!sills.empty()) {
         SiteFit f;
@@ -249,8 +316,13 @@ void entranceFits(const Document& document, std::vector<SiteFit>& out) {
     if (e.whole) continue;  // a room that is an earth floor all over (a 土間の台所) is meant so
     std::vector<ObjectId> ids;
     std::string names;
+    // Lane houses3 (家 B-4): up to the next floor, not 2,900 up: a kitchen of the second storey (its floor 2,850 up) over the
+    // entrance was told to stand on the entrance's earth floor.
+    double most = 2900.0;
+    for (const FloorLevel& l : document.settings().levels)
+      if (isFloorLevelName(l.name) && l.elevation > e.floorZ + 1000.0) most = std::min(most, l.elevation - 300.0 - e.floorZ);
     const auto told = [&](const ObjectId& id, const gp_Pnt& p, const std::string& word) {
-      if (std::abs(p.Z() - e.floorZ) > 2900.0 || p.Z() < e.floorZ - 600.0 || !inside(e.outline, p.X(), p.Y())) return;
+      if (p.Z() - e.floorZ > most || p.Z() < e.floorZ - 600.0 || !inside(e.outline, p.X(), p.Y())) return;
       ids.push_back(id);
       if (!has(names, word)) names += (names.empty() ? "" : "・") + word;
     };
@@ -366,17 +438,22 @@ double givenThickness(const std::string& words, bool* all) {
   return sum;
 }
 
-std::vector<SiteFit> siteFits(const Document& document) {
+static std::vector<SiteFit> siteFitsMade(const Document& document) {
   std::vector<SiteFit> out;
   passageFits(document, out);
+  underfloorFits(document, out);
   floorFits(document, out);
   entranceFits(document, out);
+  siteFitsOfTheFrame(document, out);  // lane drawpolish4
+  siteFitsOfThePlaces(document, out);  // lane examplefix2
   {
     // The FL each is on: the highest at or under its floor (an earth floor and a lowered room are under theirs).
     std::vector<FloorLevel> levels = document.settings().levels;
     std::sort(levels.begin(), levels.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
     for (SiteFit& f : out) {
-      if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage") continue;
+      if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage" ||
+          f.kind.rfind("underfloor_", 0) == 0)
+        continue;
       for (const FloorLevel& l : levels)
         if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + 600.0) f.storey = floorLevelStorey(l.name);
     }
@@ -386,29 +463,98 @@ std::vector<SiteFit> siteFits(const Document& document) {
     SiteFit f;
     f.kind = "insulation_over_layer";
     f.ids = i.ids;
-    f.text = i.part + "の充填断熱「" + i.insulation + "」が、入れる層「" + i.layer + "」" + thicknessText(i.room) + " mm より " + thicknessText(i.thickness - i.room) + " mm 厚く、入らない";
+    // Lane drawreview6 (例題N 矩計図: which of the two roofs): the roofs by their names, when they are not all of them.
+    std::string which;
+    if (i.part == "屋根") {
+      std::size_t all = 0;
+      for (const Object& o : document.objects())
+        if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "roof" && !o.shape.IsNull()) ++all;
+      if (all > i.ids.size() && i.ids.size() <= 3)
+        for (const ObjectId& id : i.ids)
+          if (const Object* roof = document.find(id); roof && !roof->name.empty()) which += (which.empty() ? "" : "・") + roof->name;
+    }
+    f.text = i.part + (which.empty() ? std::string() : "（" + which + "）") + "の充填断熱「" + i.insulation + "」が、入れる層「" + i.layer + "」" + thicknessText(i.room) + " mm より " + thicknessText(i.thickness - i.room) + " mm 厚く、入らない";
     f.elsewhere = true;
     out.push_back(std::move(f));
   }
   return out;
 }
+// Lane perf7: asked for by every plan for the work and by several tables: worked out once while the model stays.
+std::vector<SiteFit> siteFits(const Document& document) {
+  return document.kept<std::vector<SiteFit>>("site_fits", [&] { return siteFitsMade(document); });
+}
 
-std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet) {
-  struct Place {
-    const char* kind;
-    std::vector<const char*> sheets;  // words in the sheets' names
-  };
-  static const std::vector<Place> places = {
-      {"column_in_passage", {"基礎・土台伏図", "基礎伏図"}},
-      {"bolt_in_passage", {"基礎・土台伏図", "基礎伏図"}},
-      {"bolt_beside_passage", {"基礎・土台伏図", "基礎伏図"}},
-      {"sill_across_entrance", {"基礎・土台伏図", "基礎伏図", "平面詳細図"}},
-      {"floor_over_level", {"部位の構成表", "矩計図", "断面詳細図", "床伏図"}},
-      {"insulation_over_layer", {"部位の構成表", "矩計図", "断面詳細図"}},
-      {"door_off_earth_floor", {"建具表", "平面詳細図"}},
-      {"kitchen_on_earth_floor", {"平面詳細図"}},
-  };
-  // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」.
+bool siteFitListed(const SiteFit& fit) { return !fit.elsewhere || fit.kind == "bolt_in_passage"; }
+
+std::vector<std::string> siteFitKeys(const std::vector<SiteFit>& fits) {
+  std::vector<std::string> out;
+  std::map<std::string, int> seen;
+  for (const SiteFit& f : fits) {
+    const std::string key = f.kind + "@" + whole(f.at.X()) + "," + whole(f.at.Y()) + "," + whole(f.at.Z());
+    const int n = ++seen[key];
+    out.push_back(n == 1 ? key : key + "#" + std::to_string(n));
+  }
+  return out;
+}
+
+std::string siteFitTitle(const Document& document, const SiteFit& fit) {
+  static const std::map<std::string, std::string> kTitles = {
+      {"column_in_passage", "人通口の上に柱"}, {"bolt_in_passage", "人通口の中にボルト"}, {"bolt_beside_passage", "人通口の縁にボルト"},
+      {"floor_over_level", "床が厚すぎる"}, {"door_off_earth_floor", "戸の下端と土間の高さ"}, {"sill_across_entrance", "戸の下を土台が横切る"},
+      {"kitchen_on_earth_floor", "台所の器具が土間の上"}, {"underfloor_unreached", "入れない床下"}, {"underfloor_no_hatch", "床下点検口が無い"},
+      {"hatch_over_framing", "床下点検口の下に材"}, {"fixture_before_door", "戸の前をふさぐ器具"}, {"drain_under_porch", "ポーチの下の排水管"},
+      {"hood_off_wall", "壁から離れたフード"}, {"joint_under_post", "上の柱の下に継手"}, {"stud_short", "間柱の長さ"}, {"short_piece", "短い材"},
+      {"over_stock", "定尺を超える材"}, {"joint_in_cantilever", "持ち出しの継手"}, {"joint_at_eaves", "軒先の継手"}, {"board_in_joists", "床板と根太の高さ"},
+      {"insulation_over_joist", "根太より厚い断熱"}, {"joist_across_entrance", "土間を横切る根太"}, {"balcony_beam_over_floor", "バルコニーの梁の高さ"},
+      {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"}};
+  const auto it = kTitles.find(fit.kind);
+  const std::string place = gridPlace(document, fit.at);
+  return (it == kTitles.end() ? std::string("納まらない所") : it->second) + (place.empty() ? "" : "（" + place + "）");
+}
+
+bool siteFitFixable(const SiteFit& fit) {
+  if (fit.kind == "hatch_over_framing" || fit.kind == "hood_off_wall") return fit.to.has_value();
+  return fit.kind == "column_in_passage" || fit.kind == "bolt_in_passage" || fit.kind == "bolt_beside_passage" || fit.kind == "joint_under_post";
+}
+
+namespace {
+struct Place {
+  const char* kind;
+  std::vector<const char*> sheets;  // words in the sheets' names
+};
+const std::vector<Place> kPlaces = {
+    {"column_in_passage", {"基礎・土台伏図", "基礎伏図"}},
+    {"bolt_in_passage", {"基礎・土台伏図", "基礎伏図"}},
+    {"bolt_beside_passage", {"基礎・土台伏図", "基礎伏図"}},
+    {"underfloor_unreached", {"基礎・土台伏図", "基礎伏図"}},
+    {"underfloor_no_hatch", {"基礎・土台伏図", "基礎伏図"}},
+    {"sill_across_entrance", {"基礎・土台伏図", "基礎伏図", "平面詳細図"}},
+    {"floor_over_level", {"部位の構成表", "矩計図", "断面詳細図", "床伏図"}},
+    {"insulation_over_layer", {"部位の構成表", "矩計図", "断面詳細図"}},
+    {"door_off_earth_floor", {"建具表", "平面詳細図"}},
+    {"kitchen_on_earth_floor", {"平面詳細図"}},
+    {"stud_short", {"部材符号表"}},
+    {"short_piece", {"部材符号表"}},
+    {"over_stock", {"部材符号表"}},
+    // Lane drawreview5: the ones whose timbers the sheet is of (makeView leaves the others' out).
+    {"joint_in_cantilever", {"床伏図", "小屋伏図", "下屋伏図"}},
+    {"joint_at_eaves", {"小屋伏図", "下屋伏図"}},
+    {"board_in_joists", {"床伏図"}},
+    {"insulation_over_joist", {"床伏図", "部位の構成表"}},
+    {"joist_across_entrance", {"床伏図"}},
+    {"balcony_beam_over_floor", {"床伏図"}},
+    {"slab_bars", {"基礎の断面"}},
+    {"vent_hole", {"平面詳細図"}},
+    {"unit_bath", {"平面詳細図"}},
+    {"device_off_wall", {"平面詳細図"}},
+    {"hatch_over_framing", {"床伏図"}},
+    {"joint_under_post", {"床伏図", "小屋伏図", "下屋伏図"}},
+    {"fixture_before_door", {"平面詳細図"}},
+    {"hood_off_wall", {"平面詳細図"}},
+    {"drain_under_porch", {"配置図", "外構図"}},
+};
+// A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」; 0: not one storey's.
+int sheetStorey(const std::string& sheet) {
   int storey = 0;
   for (const char* w : {"平面詳細図", "床伏図"})
     if (const auto at = sheet.find(w); at != std::string::npos) {
@@ -416,7 +562,37 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
       while (!name.empty() && name.back() == ' ') name.pop_back();
       storey = floorLevelStorey(name);
     }
-  const auto here = [&](const SiteFit& f) { return storey == 0 || f.storey == 0 || f.storey == storey; };
+  return storey;
+}
+bool saysKind(const Place& p, const std::string& sheet) {
+  return std::any_of(p.sheets.begin(), p.sheets.end(), [&](const char* w) {
+    return has(sheet, w) && !(std::string(w) == "配置図" && has(sheet, "耐力壁配置図"));  // lane examplefix2: the site plan only
+  });
+}
+bool onStorey(const SiteFit& f, int storey) { return storey == 0 || f.storey == 0 || f.storey == storey; }
+std::string fitNote(const std::string& all) { return "要確認（このままでは納まりません）：" + all + "。"; }
+}  // namespace
+
+bool siteFitSheet(const std::string& sheet) {
+  return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return saysKind(p, sheet); });
+}
+
+std::vector<std::string> siteFitNotesLeft(const std::vector<SiteFit>& fits, const std::vector<std::string>& sheets) {
+  std::vector<std::string> out;
+  for (const Place& p : kPlaces) {
+    std::string all;
+    for (const SiteFit& f : fits)
+      if (f.kind == p.kind && std::none_of(sheets.begin(), sheets.end(), [&](const std::string& s) {
+            return !has(s, "断面詳細図") && saysKind(p, s) && onStorey(f, sheetStorey(s));  // (that one only names the 部位の構成表)
+          }))
+        all += (all.empty() ? "" : "／") + f.text;
+    if (!all.empty()) out.push_back(fitNote(all));
+  }
+  return out;
+}
+
+std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet) {
+  const int storey = sheetStorey(sheet);
   std::vector<std::string> out;
   if (has(sheet, "断面詳細図")) {  // one line there: the whole words made the drawing smaller; the 構成表 has them
     std::string all;
@@ -426,12 +602,12 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
     if (!all.empty()) out.push_back("要確認（このままでは納まりません）：" + all + "。中身は「部位の構成表」の注にあります。");
     return out;
   }
-  for (const Place& p : places) {
-    if (std::none_of(p.sheets.begin(), p.sheets.end(), [&](const char* w) { return has(sheet, w); })) continue;
+  for (const Place& p : kPlaces) {
+    if (!saysKind(p, sheet)) continue;
     std::string all;
     for (const SiteFit& f : fits)
-      if (f.kind == p.kind && here(f)) all += (all.empty() ? "" : "／") + f.text;
-    if (!all.empty()) out.push_back("要確認（このままでは納まりません）：" + all + "。");
+      if (f.kind == p.kind && onStorey(f, storey)) all += (all.empty() ? "" : "／") + f.text;
+    if (!all.empty()) out.push_back(fitNote(all));
   }
   return out;
 }
@@ -448,7 +624,9 @@ std::string absentEavesNote(const Document& document) {
   };
   const auto parts = roofParts(document);
   const bool gutter = std::any_of(parts.begin(), parts.end(), [](const PlacedRoofPart& p) { return p.spec.kind == "roof_gutter" && p.lost.empty(); });
-  std::string words = "軒天" + given("ext_soffit") + "・鼻隠しと破風" + given("ext_fascia");
+  // Lane drawreview5: the 軒天 as the 外部仕上表 says it: the 軒裏's fire construction when no other is given.
+  const std::string eave = outline.count("ext_soffit") ? std::string() : eaveFireWords(document);
+  std::string words = "軒天" + (eave.empty() ? given("ext_soffit") : "（" + eave + "）") + "・鼻隠しと破風" + given("ext_fascia");
   if (!gutter) words += "・軒樋" + given("ext_gutter");
   return "軒先でモデルに無く、描いていない物：" + words + "。";
 }

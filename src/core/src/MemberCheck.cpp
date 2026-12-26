@@ -1,5 +1,6 @@
 // Lane member1: see sbr/doc/MemberCheck.h.
 #include "sbr/doc/MemberCheck.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 
 #include <algorithm>
 #include <cmath>
@@ -112,6 +113,7 @@ struct Snow {
   std::string region;  // general | heavy | "" (not known)
   std::optional<BeamSnow> load;
   std::string text, missing;  // missing: why S of the beams is not worked out
+  std::string regionMissing;  // why the region is not known (empty when it is)
 };
 Snow snowOf(const Document& document, const json& setting) {
   Snow out;
@@ -134,7 +136,11 @@ Snow snowOf(const Document& document, const json& setting) {
       }
     }
   }
-  if (out.region.empty()) words.push_back("多雪区域かどうかが未入力");
+  // Lane codereview3: the two values that differ are told where the members' missing inputs are, not 「未入力」 alone.
+  if (out.region.empty()) {
+    out.regionMissing = words.empty() ? "多雪区域かどうかが未入力です" : "多雪区域かどうかが決まりません：入れた垂直積雪量 " + num(depthCm, 0) + " cm と地域のデータの値が違います。どちらかを選びます";
+    if (words.empty()) words.push_back("多雪区域かどうかが未入力");
+  }
   if (depthCm > 0) words.push_back("垂直積雪量 " + num(depthCm, 0) + " cm（出典：" + stringIn(given, "source") + "）");
   else if (const SiteSnow site = siteSnow(document); site.depthM > 0) {
     depthCm = site.depthM * 100;
@@ -143,7 +149,7 @@ Snow snowOf(const Document& document, const json& setting) {
   double unit = numberIn(given, "unit_n_m2_cm").value_or(0);
   if (unit <= 0 && out.region == "general") unit = 20;
   if (unit <= 0 && out.missing.empty())
-    out.missing = out.region.empty() ? "多雪区域かどうかが未入力です（令第86条第2項）"
+    out.missing = out.region.empty() ? out.regionMissing + "（令第86条第2項）"
                                      : "多雪区域の積雪の単位荷重が未入力です（令第86条第2項ただし書：特定行政庁の規則の値。部材の検定の「積雪」に入れます）";
   if (out.missing.empty()) {
     const bool noGuards = given.contains("no_guards") && given.at("no_guards") == true;  // a file's: any kind of value
@@ -238,14 +244,14 @@ struct Tally {  // one member's cases put together
   void ratio(const std::string& label, const char* what, double r) {
     if (r <= worst) return;
     worst = r;
-    worstRow = {{"label", label}, {"what", what}, {"ratio", cut(r, 3)}};
+    worstRow = {{"label", label}, {"what", what}, {"ratio", ratioRounded(r, 3)}};
   }
   static std::string word(bool over, bool open) { return over ? "over" : open ? "not_evaluated" : "within"; }
 };
 std::string statusName(const std::string& s) { return s == "within" ? "参考値内" : s == "over" ? "参考値を外れる" : "未評価"; }
 
 json stressRow(double stress, double allowable) {
-  return {{"stress", cut(stress, 3)}, {"allowable", cut(allowable, 3)}, {"ratio", cut(stress / allowable, 3)}};
+  return {{"stress", cut(stress, 3)}, {"allowable", cut(allowable, 3)}, {"ratio", ratioRounded(stress / allowable, 3)}};
 }
 constexpr double kHair = 1e-9;
 }  // namespace
@@ -377,7 +383,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
   const Snow snow = snowOf(document, setting);
   const ColumnTimber timber = columnTimberOf(document, setting);
   const std::vector<Case> cases = casesFor(snow.region);
-  const std::string regionMissing = snow.region.empty() ? "多雪区域かどうかが未入力です（令第82条第二号の表の組合せが変わります。部材の検定の「積雪」で選びます）" : "";
+  const std::string regionMissing = snow.region.empty() ? snow.regionMissing + "（令第82条第二号の表の組合せが変わります。部材の検定の「積雪」で選びます）" : "";
   std::set<std::string> wet;
   for (const auto& k : setting.value("wet", json::array()))
     if (k.is_string()) wet.insert(k.get<std::string>());
@@ -582,7 +588,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
     if (sag >= 0) {
       double most = 0;
       for (std::size_t s = i; s < end; ++s) most = std::max(most, spans[s].sagRatio);
-      row["deflection"] = {{"status", sagOver ? "over" : sagOpen ? "not_evaluated" : most > 0 ? "within" : "not_needed"}, {"ratio", most > 0 ? json(cut(most, 3)) : json(nullptr)}, {"text", sagText}};
+      row["deflection"] = {{"status", sagOver ? "over" : sagOpen ? "not_evaluated" : most > 0 ? "within" : "not_needed"}, {"ratio", most > 0 ? json(ratioRounded(most, 3)) : json(nullptr)}, {"text", sagText}};
       if (most > 0) t.ratio("使用上の支障", "たわみ", most);
       if (sagOver) t.over = t.longOver = true;
       if (sagOpen) t.open = t.longOpen = true, add(always, "たわみ：ヤング係数が未入力です（梁の材に値と出典を入れます）");

@@ -25,7 +25,7 @@ struct SmokeOpening {
   std::size_t index = 0;
   std::string fitting;                    // for people (引違い …), empty for a plain opening
   double width = 0, bottom = 0, top = 0;  // mm; bottom / top from the room's floor
-  double inBand = 0;                      // mm: the height of the opening inside the band
+  double inBand = 0;                      // mm: the height of the opening inside the band (its mean over the width, by its shape: lane slopewin1)
   double ratio = -1;                      // the part that opens (0 to 1); below 0: not known
   std::string how;                        // how the part was read (or what is missing)
   std::string input;                      // when not known: what to give, in words (the tool too)

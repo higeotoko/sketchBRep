@@ -74,7 +74,9 @@ TEST_F(Beams2, AFloorBeamNotUnderAnUpperColumnIsWorkedOutByHand) {
   const json b = of(result, cross);
   ASSERT_TRUE(b.is_object()) << result.dump().substr(0, 800);
   EXPECT_EQ(b.at("kind"), "floor_beam");
-  EXPECT_NE(b.at("status"), "not_evaluated") << b.at("reason");
+  // (lane beamgap1: no floor, wall or beam is found on it; a load of 0 was told as within, now it is not evaluated)
+  EXPECT_EQ(b.at("status"), "not_evaluated");
+  EXPECT_NE(b.at("reason").get<std::string>().find("1 つも読めません"), std::string::npos) << b.at("reason");
   // the cross beam: 4000 long, held by the two long beams (it butts into them at the same level): one span of 4000,
   // the floor half way to the next beams on both sides: 1500 each side of x = 3000 -> 3000 wide? the nearest same-way beams are
   // none (the others run the other way), so no floor is put on it

@@ -69,6 +69,9 @@ ObjectKind Object::kind() const {
 }
 
 Status rebuild(Object& object, const RegenContext& context) {
+  // Lane fuzz2: what a file cannot hold is refused at the step that makes it, not at the save (of the whole project).
+  if (recipeDepth(object.recipe) > kMostRecipeDepth)
+    return Status::failure("'" + object.name + "': 部品の重ね合わせが 300 段を超えるので、これ以上は重ねられません（保存できなくなります）。まとめて 1 回で足し引きします");
   auto result = regenerate(object.recipe, context);
   if (!result) return result.status();
   object.shape = result.value();

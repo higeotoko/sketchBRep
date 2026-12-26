@@ -1,5 +1,6 @@
 #include "sbr/doc/Document.h"
 
+#include "SiteOutward.h"  // lane houses3
 #include "sbr/Codec.h"
 #include "sbr/geom/Operations.h"
 
@@ -71,6 +72,22 @@ TopoDS_Shape placed(const TopoDS_Shape& shape, const gp_Trsf& t) {
 
 }  // namespace
 
+bool secondParagraphRoad(const std::string& kind) {
+  if (kind.find("2項") != std::string::npos || kind.find("２項") != std::string::npos || kind.find("みなし道路") != std::string::npos) return true;
+  return kind.find("二項") != std::string::npos && kind.find("四十三条") == std::string::npos;  // 法第四十三条第二項: no 後退
+}
+
+std::string roadContactIssue(const std::vector<SiteRoadEdge>& roads) {
+  if (roads.empty() || !std::all_of(roads.begin(), roads.end(), [](const SiteRoadEdge& r) { return r.road->frontageMm > 0 && r.road->frontageMm < 2000.0; }))
+    return {};
+  return "要確認：道路に接する長さが 2 m 未満です（建築基準法第43条第1項）。同条第2項の認定・許可があるかを確かめます。";
+}
+
+bool setbackNotTaken(const SiteBoundary& site) {
+  const auto open = [](const SiteRoad& r) { return secondParagraphRoad(r.kind) && !(r.widthMm > 0); };
+  return (site.road && open(*site.road)) || std::any_of(site.otherRoads.begin(), site.otherRoads.end(), open);
+}
+
 Result<SiteBoundaryGeometry> Document::siteBoundaryGeometry(const ObjectId& id) const {
   using R = Result<SiteBoundaryGeometry>;
   const auto* object = find(id);
@@ -109,9 +126,6 @@ Result<SiteBoundaryGeometry> Document::siteBoundaryGeometry(const ObjectId& id) 
     // Lane draw5: the registered site's 法42条2項 roads entered under 4 m: the outline cut back to each one's setback line
     // (令第2条第1項第1号 ただし書); the parts beyond kept for the drawings.
     if (settings().siteBoundary && settings().siteBoundary->outline == id) {
-      gp_XY middle(0, 0);
-      for (const gp_Pnt& v : out.vertices) middle += gp_XY(v.X(), v.Y());
-      middle /= static_cast<double>(out.vertices.size());
       // The polygon's part on one side of a line (Sutherland–Hodgman): `side` > 0 kept.
       const auto clip = [](const std::vector<gp_Pnt>& poly, const std::function<double(const gp_Pnt&)>& side) {
         std::vector<gp_Pnt> kept;
@@ -138,13 +152,12 @@ Result<SiteBoundaryGeometry> Document::siteBoundaryGeometry(const ObjectId& id) 
       };
       for (const SiteRoadEdge& on : siteRoadEdges(out)) {
         const SiteRoad& road = *on.road;
-        if (road.kind.find("2項") == std::string::npos || !(road.widthMm > 0) || road.widthMm >= 4000.0) continue;
+        if (!secondParagraphRoad(road.kind) || !(road.widthMm > 0) || road.widthMm >= 4000.0) continue;
         gp_Vec2d along(on.edge[1].X() - on.edge[0].X(), on.edge[1].Y() - on.edge[0].Y());
         if (along.Magnitude() < tolerance::kLinear) continue;
         along.Normalize();
-        gp_Vec2d outward(-along.Y(), along.X());  // towards the road
-        const gp_Pnt2d edgeMiddle((on.edge[0].X() + on.edge[1].X()) / 2, (on.edge[0].Y() + on.edge[1].Y()) / 2);
-        if (outward.Dot(gp_Vec2d(gp_Pnt2d(middle), edgeMiddle)) < 0) outward.Reverse();
+        const gp_Vec outside = detail::siteOutward(out.vertices, on.edge[0], on.edge[1]);  // towards the road (lane houses3)
+        const gp_Vec2d outward(outside.X(), outside.Y());
         // The setback line: 2 m from the centre line (width / 2 out from the edge), on the site's side.
         const gp_XY onLine = gp_XY(on.edge[0].X(), on.edge[0].Y()) + outward.XY() * (road.widthMm / 2 - 2000.0);
         const auto beyond = [&](const gp_Pnt& p) { return gp_Vec2d(gp_Pnt2d(onLine), gp_Pnt2d(p.X(), p.Y())).Dot(outward); };
@@ -691,8 +704,8 @@ void Document::touch(const ObjectId& id) {
 }
 
 std::optional<std::vector<ObjectId>> Document::changedSince(std::uint64_t sequence) const {
-  if (sequence < fullChangeSequence_) return std::nullopt;
-  if (sequence >= sequence_) return std::vector<ObjectId>{};
+  if (sequence < fullChangeSequence_ || sequence > sequence_) return std::nullopt;  // (past the last: of another run)
+  if (sequence == sequence_) return std::vector<ObjectId>{};
   if (log_.empty() || log_.front().sequence > sequence + 1) return std::nullopt;
   std::vector<ObjectId> ids;
   auto it = std::lower_bound(log_.begin(), log_.end(), sequence + 1,
@@ -712,7 +725,7 @@ void Document::settingsChanged(bool affectsObjects, bool layoutOnly, bool marksO
   notify();
 }
 
-void Document::putDefinition(const ComponentDefinition& definition) {
+void Document::putDefinition(const ComponentDefinition& definition, std::optional<std::size_t> index) {
   for (ComponentDefinition& d : definitions_) {
     if (d.id == definition.id) {
       d = definition;
@@ -721,7 +734,7 @@ void Document::putDefinition(const ComponentDefinition& definition) {
       return;
     }
   }
-  definitions_.push_back(definition);
+  definitions_.insert(definitions_.begin() + static_cast<std::ptrdiff_t>(std::min(index.value_or(definitions_.size()), definitions_.size())), definition);
   ++definitionsOnly_, changed();  // lane perf4
   notify();
 }
@@ -781,7 +794,7 @@ double Document::materialOpacity(const std::string& id) const {
 
 double Document::displayOpacity(const Object& object) const { return materialOpacity(inheritedMaterial(object)); }
 
-void Document::putMaterial(const Material& material) {
+void Document::putMaterial(const Material& material, std::optional<std::size_t> index) {
   bool found = false;
   for (Material& m : materials_) {
     if (m.id == material.id) {
@@ -789,7 +802,7 @@ void Document::putMaterial(const Material& material) {
       found = true;
     }
   }
-  if (!found) materials_.push_back(material);
+  if (!found) materials_.insert(materials_.begin() + static_cast<std::ptrdiff_t>(std::min(index.value_or(materials_.size()), materials_.size())), material);
   changed();
   fullChangeSequence_ = ++sequence_;
   notify();

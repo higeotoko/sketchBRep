@@ -14,6 +14,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -153,10 +154,14 @@ const std::vector<std::pair<std::string, std::string>>& runSystems() {
   static const std::vector<std::pair<std::string, std::string>> all = [] {
     auto out = pipeSystems();
     out.push_back({"power", "電気配線"});
+    out.push_back({"duct", "ダクト"});  // lane refcompare5
+    out.push_back({"refrigerant", "冷媒管"});
     return out;
   }();
   return all;
 }
+
+bool isAirRun(const std::string& system) { return system == "duct" || system == "refrigerant"; }
 
 std::string runSystemLabel(const std::string& system) {
   for (const auto& [key, label] : runSystems())
@@ -192,11 +197,28 @@ std::vector<PipeRun> pipeRunsIn(const Document& document) {
   return out;
 }
 
+std::vector<PipeRun> serviceRunsIn(const Document& document) {
+  std::vector<PipeRun> out = pipeRunsIn(document);
+  out.erase(std::remove_if(out.begin(), out.end(), [](const PipeRun& r) { return isAirRun(r.system); }), out.end());
+  return out;
+}
+
 namespace {
+// Lane refcompare5: what a duct or a refrigerant line joins: the ventilation's devices, the air conditioners.
+std::vector<EndPoint> airEndPoints(const Document& document, const std::string& system) {
+  std::vector<EndPoint> out;
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    const LightDeviceKind* light = lightDeviceKind(d.kind);
+    const bool conditioner = light && light->group == "air";
+    const bool vent = d.kind == "exhaust_fan" || d.kind == "range_hood" || d.kind == "supply_vent";
+    if (system == "refrigerant" ? conditioner : conditioner || vent) out.push_back({d.id, d.kind, d.position.X(), d.position.Y()});
+  }
+  return out;
+}
 Status checkRun(const std::string& system, const std::vector<std::string*>& texts) {
   const auto& systems = runSystems();
   if (std::none_of(systems.begin(), systems.end(), [&](const auto& s) { return s.first == system; }))
-    return Status::failure("系統は service・water・hot_water・drain・vent・gas・power（電気配線）のどれかです: " + system);
+    return Status::failure("系統は service・water・hot_water・drain・vent・gas・power（電気配線）・duct（ダクト）・refrigerant（冷媒管）のどれかです: " + system);
   for (const std::string* t : texts)
     if (t->size() > 300 || t->find_first_of("\r\n") != std::string::npos) return Status::failure("管径・部位・勾配・備考は1行、100 字までです");
   return Status::success();
@@ -211,7 +233,7 @@ Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {
     if (points.empty() || points.back().Distance(p) > 1.0) points.push_back(p);
   if (points.size() < 2) return Result<ObjectId>::failure("経路は 2 点以上（長さのある線）で引きます");
   if (!r.slope.empty() && !slopeOf(r.slope)) return Result<ObjectId>::failure("勾配は「1/100」の形です: " + r.slope);
-  const auto ends = endPoints(modeler.document());
+  const auto ends = isAirRun(r.system) ? airEndPoints(modeler.document(), r.system) : endPoints(modeler.document());
   if (r.from.empty()) r.from = nearestEnd(ends, points.front());
   if (r.to.empty()) r.to = nearestEnd(ends, points.back());
   if (r.to == r.from) r.to.clear();
@@ -240,6 +262,7 @@ Status changePipeRun(Modeler& modeler, const ObjectId& id, const PipeRunChange& 
 
 RouteProposal proposePipeRoutes(const Document& document, const std::vector<std::string>& systems) {
   RouteProposal out;
+  out.systems = systems;
   const auto wanted = [&](const char* s) { return systems.empty() || std::find(systems.begin(), systems.end(), s) != systems.end(); };
   const auto floors = floorsOf(document);
   const PlumbingData given = plumbingOf(document);
@@ -278,10 +301,10 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
       if (f.drain.stack) {
         const auto s = devices.find(f.drain.key);
         if (s == devices.end()) continue;
-        add("drain", squarePath(f.position, gp_Pnt(s->second.position.X(), s->second.position.Y(), z), z), f.id, f.drain.key);
+        add("drain", squarePath(f.at, gp_Pnt(s->second.position.X(), s->second.position.Y(), z), z), f.id, f.drain.key);
         stackTop[f.drain.key] = std::max(stackTop.count(f.drain.key) ? stackTop[f.drain.key] : -1e9, z);
       } else if (const auto b = basinAt(f.drain.key)) {
-        add("drain", squarePath(f.position, *b, z), f.id, f.drain.key);
+        add("drain", squarePath(f.at, *b, z), f.id, f.drain.key);
       }
     }
     const PlumbingSystem system = plumbingSystem(document);
@@ -315,7 +338,7 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
     if (!source) {
       out.notes.push_back("水道メーター・止水弁が無いので、給水の案を作りませんでした");
     } else if (wanted("water")) {
-      for (const FixturePlumbing& f : fixtures) add("water", squarePath(source->position, f.position, z0), source->id, f.id);
+      for (const FixturePlumbing& f : fixtures) add("water", squarePath(source->position, f.at, z0), source->id, f.id);
       for (const Modeler::DeviceInfo& t : byKind["outdoor_tap"]) add("water", squarePath(source->position, t.position, z0), source->id, t.id);
       if (const Modeler::DeviceInfo* heater = first("water_heater"))
         add("water", squarePath(source->position, heater->position, z0), source->id, heater->id);
@@ -324,7 +347,7 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
   if (wanted("hot_water")) {
     if (const Modeler::DeviceInfo* heater = first("water_heater")) {
       for (const FixturePlumbing& f : fixtures)
-        if (f.hot) add("hot_water", squarePath(heater->position, f.position, z0), heater->id, f.id);
+        if (f.hot) add("hot_water", squarePath(heater->position, f.at, z0), heater->id, f.id);
     } else if (std::any_of(fixtures.begin(), fixtures.end(), [](const FixturePlumbing& f) { return f.hot; })) {
       out.notes.push_back("給湯器が無いので、給湯の案を作りませんでした");
     }
@@ -352,9 +375,15 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
 
 Result<std::vector<ObjectId>> applyPipeRoutes(Modeler& modeler, const RouteProposal& proposal) {
   using R = Result<std::vector<ObjectId>>;
+  // The pipe from the main to the meter and the valve ("service") is proposed with the water, so it goes with it.
+  const auto asked = [&](const std::string& system) {
+    const auto& s = proposal.systems;
+    const auto has = [&](const std::string& w) { return std::find(s.begin(), s.end(), w) != s.end(); };
+    return s.empty() || has(system) || (system == "service" && has("water"));
+  };
   std::vector<ObjectId> old;
   for (const PipeRun& r : pipeRunsIn(modeler.document()))
-    if (r.proposed) old.push_back(r.id);
+    if (r.proposed && asked(r.system)) old.push_back(r.id);
   modeler.history().beginGroup("Pipe Routes");
   if (!old.empty())
     if (const Status ok = modeler.remove(old); !ok) {

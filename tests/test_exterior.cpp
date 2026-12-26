@@ -141,10 +141,19 @@ TEST_F(Exterior, TheConstructionSetHasThePlanTheOthersNot) {
   };
   EXPECT_LT(at("配置図"), at("外構図"));
   EXPECT_LT(at("外構図"), at("平面図"));
-  // the application's sheets are as they were
+  // the application's sheets are as they were, but the site plan (and the 建築計画概要書's): lane housefix2, the works to be
+  // done stand on it, not the ones taken away, nor the 外構図's own marks
   const auto after = set("submit");
   ASSERT_EQ(after.names, before.names);
-  for (std::size_t k = 0; k < after.sheets.size(); ++k) EXPECT_EQ(words(after.sheets[k]), words(before.sheets[k])) << after.names[k];
+  for (std::size_t k = 0; k < after.sheets.size(); ++k) {
+    const std::string now = words(after.sheets[k]);
+    if (!has(after.names[k], "配置図") && !has(after.names[k], "建築計画概要書（第三面）")) {
+      EXPECT_EQ(now, words(before.sheets[k])) << after.names[k];
+      continue;
+    }
+    for (const char* part : {"駐車スペース（2 台）", "アプローチ", "樹木（"}) EXPECT_TRUE(has(now, part)) << part << "\n" << now;
+    for (const char* part : {"撤去", "舗装", "-0.450", "2%"}) EXPECT_FALSE(has(now, part)) << part << "\n" << now;
+  }
   for (const char* purpose : {"all", "submit", "keep"})
     for (const auto& n : set(purpose).names) EXPECT_FALSE(has(n, "外構")) << purpose;
 }
@@ -181,4 +190,35 @@ TEST_F(Exterior, PatternsKeepOffTheHouseAndTheSurfacesLaidOnThem) {
     EXPECT_FALSE(x > 2001 && x < 3199 && y > -5599 && y < -201) << x << "," << y;
   }
   EXPECT_GT(lines, 20);
+}
+
+// Lane drawreview5: a 室外機 stands along its wall outside it, as on the 電灯・コンセント図 (it was a quarter turn round by a wall
+// running across the sheet, and went through it).
+TEST_F(Exterior, OutdoorUnitsStandAlongTheirWalls) {
+  house();
+  ok("place_device", {{"kind", "ac_outdoor"}, {"position", {3000, -600, 0}}});
+  ok("place_device", {{"kind", "ac_outdoor"}, {"position", {-600, 3000, 0}}});
+  const auto view = draw::makeView(m.document(), doc::exteriorPlanSpec());
+  ASSERT_TRUE(view);
+  int across = 0, up = 0;
+  for (const auto& k : view->bracingMarks) {
+    if (k.text != "エアコン室外機" || !k.target) continue;
+    for (const auto& i : view->items) {
+      if (i.kind != draw::Item::Kind::Polyline || !i.closed || i.points.size() != 4) continue;
+      const gp_Pnt2d middle((i.points[0].XY() + i.points[2].XY()) / 2);
+      if (middle.Distance(*k.target) > 1.0) continue;
+      const double w = std::abs(i.points[0].X() - i.points[2].X()), h = std::abs(i.points[0].Y() - i.points[2].Y());
+      if (middle.Y() < 0) {
+        ++across;
+        EXPECT_GT(w, h) << "along the south wall";
+        EXPECT_LT(middle.Y() + h / 2, 0) << "outside it";
+      } else {
+        ++up;
+        EXPECT_GT(h, w) << "along the west wall";
+        EXPECT_LT(middle.X() + w / 2, 0) << "outside it";
+      }
+    }
+  }
+  EXPECT_EQ(across, 1);
+  EXPECT_EQ(up, 1);
 }

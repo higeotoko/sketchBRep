@@ -313,16 +313,40 @@ DRAINAGE = {
     "source": K + " 0-4 配置図・0-13 設備平面図（位置は目視）",
 }
 
+def road_y(x):
+    """道路後退線（敷地の北の辺）の y。"""
+    return round(NW_P[1] + (NE_P[1] - NW_P[1]) * (x - NW_P[0]) / (NE_P[0] - NW_P[0]))
+
+
+# レーン exinput1：新しいフェンスは、ポーチの東の壁（X6）から東だけ。熊本 0-4 の図では、その西は玄関へ上がる段と「駐車場スペース」で、
+# 道に開いている（前は端から端まで入れていて、玄関から道へ出られなかった）。
 # 塀（bay-porch-fence-decisions.md 1：熊本の配置図どおり）：北の道路後退線の既存 CB 8 段 H1,600 を撤去してフェンス H1,500 を
 # 既存 CB 2 段（H400、1 段 200）の上に。東の隣地境界の既存 CB 2 段（土圧は 2 段まで）。
 FENCES = {"fences": [
-    {"points": [NW_P[:2], NE_P[:2]], "structure": "cb_fence", "status": "new", "base_existing": True,
-     "wall_height_mm": 400, "fence_height_mm": 1500, "name": "北 フェンス", "note": "既存 CB 2 段の上に H1,500 を新設"},
+    {"points": [[XB, road_y(XB)], NE_P[:2]], "structure": "cb_fence", "status": "new", "base_existing": True,
+     "wall_height_mm": 400, "fence_height_mm": 1500, "name": "北 フェンス",
+     "note": "既存 CB 2 段の上に H1,500 を新設。西は玄関の段と駐車場の口（塀なし）"},
     {"points": [NW_P[:2], NE_P[:2]], "structure": "reinforced_cb", "status": "remove", "wall_height_mm": 1600,
-     "name": "北 既存 CB 8 段", "note": "現況 CB 8 段 H=1,600（現行基準に不適合）。完了までに撤去"},
+     "name": "北 既存 CB 8 段", "note": "現況 CB 8 段 H=1,600（現行基準に不適合）。完了までに撤去（玄関の段と駐車場の口の所は下の 2 段も）"},
     {"points": [SE_[:2], NE_P[:2]], "structure": "reinforced_cb", "status": "existing", "wall_height_mm": 400,
      "name": "東 既存 CB 2 段", "note": "土圧がかかるのは 2 段まで"}],
     "source": K + " 0-4 配置図・0-7 西側立面図"}
+
+# 敷地内の通路と主な出入口（令第128条。排煙の無窓の居室があるので、令第127条で当たる。レーン exinput1）：玄関の扉からポーチと段を
+# 通って北の道路まで、まっすぐ。有効幅 1,000 は例題の作り（ポーチの西の壁に当たらない幅。要る幅は 900）。
+# 主な出入口は入れない：アプリが玄関の外の扉（AD2）を見つけて印を描く。
+PASSAGE = {"passages": [{"points": [[2957.5, YE + 96], [2957.5, road_y(2957.5)]], "width_mm": 1000, "to": "road",
+                         "note": "玄関ポーチと段を通る"}],
+           "source": K + " 0-4 配置図（ポーチ・段の位置）。有効幅は例題の作り"}
+
+# 外構（外構図・外構表。レーン exinput1）：位置は熊本 0-4 の「駐車場スペース」（±0 の所）と、ポーチの前の段（UP）。仕上げ・厚さ・台数は例題の作り。
+EXTERIOR = {"works": [
+    {"kind": "parking", "points": [[NW_P[0], W], [XA, W], [XA, road_y(XA)], NW_P[:2]], "status": "new", "cars": 1,
+     "finish": "コンクリート直押え（例題の作り）", "thickness_mm": 120, "name": "駐車場スペース", "note": "道路と同じ高さ（±0）"},
+    {"kind": "approach", "points": [[XA, YN], [XB, YN], [XB, road_y(XB)], [XA, road_y(XA)]], "status": "new",
+     "finish": "300角磁器タイル（例題の作り）", "name": "玄関の段", "note": "道路 ±0 から建物の周り +400 へ上がる。段の数・寸法は未入力"}],
+    "none": ["gate", "gate_post"],
+    "source": K + " 0-4 配置図（位置は目視）"}
 
 # 小屋裏物置（熊本 0-6・0-7）：2 階中央の上、3.64×1.82＝6.62 m²、最高の内法高さ 1,350、平均 1.10 m、可動ハシゴ。
 ATTIC = {"items": [{"name": "小屋裏物置（ロフト）", "level": "木造架構 1 2FL", "outline": [[1820, 2730], [5460, 2730], [5460, 4550], [1820, 4550]],
@@ -603,6 +627,9 @@ def build(path: str) -> list[dict]:
         # 8. 敷地（熊本 0-4 の形、横浜の地域：記録の「敷地の決め方」）
         call("create_polygon", {"points": SITE_PTS, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": K + " 0-4 配置図の敷地の形（横浜に置いた架空の敷地）"}),
+        # 境界標（レーン sheeteyes1）：道路との境の点は金属標、隣地どうしの点はコンクリート杭（架空の測量図の決め）。
+        call("set_site_markers", {"points": [{"point": k, "marker": "metal" if k in (3, 4) else "concrete"} for k in (1, 2, 3, 4)],
+                                  "source": "架空の測量（例題H の敷地の決め）"}),
         # 熊本 0-4 の方位は数値が無い（目視で図の上から東へ約 25°）。目視の値（記録）。
         call("set_site_north", {"angle": 25, "source": K + " 0-4 配置図の方位記号（目視）", "checked_on": "2026-12-06"}),
         call("set_site_road", {"start": NW_P, "end": NE_P, "kind": "法42条2項道路（市道、架空）", "width_m": 4.0,
@@ -627,6 +654,8 @@ def build(path: str) -> list[dict]:
                                  "building": "$frame.frame", "confirm_building_placement": True}),
         call("set_site_drainage", DRAINAGE),
         call("set_site_fences", FENCES),
+        call("set_site_passage", PASSAGE),
+        call("set_exterior_works", EXTERIOR),
         call("set_vicinity_map", {"lat": 35.5560, "lon": 139.5310, "zoom": 16, "layer": "pale"}),
         # 延焼ライン：東・南・西（里道は法上の道路ではない＝隣地扱い）の境界と、北の道路の中心線。
         call("set_fire_spread_conditions", {"boundaries": [{"start": SE_, "end": NE_P}, {"start": SW_, "end": SE_},
@@ -724,15 +753,16 @@ def build(path: str) -> list[dict]:
         dev("cooking_appliance", [6680, 4900, FL1 + 850], note="ガスこんろ 都市ガス13A（熊本 0-6：Q＝8.6）", save="stove"),
         call("change_device", {"id": "$stove.id", "fuel": "city_gas", "heat": 8.6}),
         dev("range_hood", [6680, 4800, FL1 + 2100], [1, 0], "FL+2100", save="hood"),
+        call("change_device", {"id": "$hood.id", "duct": "φ150 亜鉛鉄板（東の外壁へ。架空）"}),
         call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 611.0,
                                "flow_source": K + " 0-6（設置換気扇 611.0 m³/h。製品は熊本で ○○○-△△）"}),
-        dev("supply_vent", [3400, 150, FL1 + 2100], [0, 1], "100φ"),          # 和室（熊本は床の間の西の壁。和室の南の壁に）
-        dev("supply_vent", [W - 150, 1090, FL1 + 2100], [-1, 0], "100φ"),     # 食堂・居間
+        dev("supply_vent", [3300, 150, FL1 + 2100], [0, 1], "100φ"),          # 和室（熊本は床の間の西の壁。和室の南の壁に）
+        dev("supply_vent", [W - 150, 1230, FL1 + 2100], [-1, 0], "100φ"),     # 食堂・居間
         dev("supply_vent", [W - 150, 6520, FL1 + 2100], [-1, 0], "100φ"),     # キッチン
-        dev("supply_vent", [150, 760, FL2 + 2100], [1, 0], "100φ"),           # 洋室②
+        dev("supply_vent", [150, 580, FL2 + 2100], [1, 0], "100φ"),           # 洋室②
         dev("supply_vent", [W - 150, 6600, FL2 + 2100], [-1, 0], "100φ"),     # 洋室①
-        dev("supply_vent", [W - 150, 1600, FL2 + 2100], [-1, 0], "100φ"),     # 主寝室
-        dev("exhaust_fan", [5005, YN - 150, FL1 + 2100], [0, 1], "24h 100φ 80 m³/h"),   # 1階トイレ
+        dev("supply_vent", [W - 150, 1495, FL2 + 2100], [-1, 0], "100φ"),     # 主寝室
+        dev("exhaust_fan", [4910, YN - 150, FL1 + 2200], [0, 1], "24h 100φ 80 m³/h"),   # 1階トイレ
         dev("exhaust_fan", [455, 4300, FL2 + 2100], [-1, 0], "24h 100φ 75 m³/h"),       # 2階トイレ（西）
         dev("undercut", [3185, 3640, FL1 + 100], [0, 1]),     # 和室 → ホール
         dev("undercut", [3640, 4095, FL1 + 100], [-1, 0]),    # 食堂・居間 → ホール
@@ -742,7 +772,7 @@ def build(path: str) -> list[dict]:
         dev("undercut", [3640, 4095, FL2 + 100], [-1, 0]),    # 主寝室 → ホール
         dev("undercut", [3640, 5005, FL2 + 100], [-1, 0]),    # 洋室① → ホール
         dev("undercut", [910, 5005, FL2 + 100], [-1, 0]),     # ホール → トイレ
-        dev("floor_hatch", [5460, 6370, FL1]),
+        dev("floor_hatch", [5460, 6025, FL1]),
         dev("water_heater", [W + 500, 8000, 0]),
     ]
     c += [call("place_fixture", {"product": p, "position": list(pos), **({"mirrored": True} if m else {})})
@@ -818,16 +848,16 @@ def build(path: str) -> list[dict]:
         # 1 階の北の側端（2 階が載らない）は熊本 0-11 の平屋扱いの係数 17 を lean_to_cm_m2 に。
         {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "lw_cm_m2": 35, "lw_source": LW_SOURCE, "lean_to_cm_m2": 17, "lean_to_source": K + " 0-11",
         # 見付面積は、このモデルの見付面積算定図の区画の和（熊本 0-10 表2 は 49.78・39.76、2 階 17.51・17.51 で、軒の出の違いだけ小さい）。
-         "wind_x_m2": 52.35, "wind_y_m2": 41.47,
+         "wind_x_m2": 52.34, "wind_y_m2": 41.53,
          "walls_complete": True, "plan": {"x": [0, W], "y": [0, YN]}, "side_areas_m2": "$frame.first_floor.side_areas_m2",
          # レーン hlast：柱の小径の Wd（告示1349号）。熊本 添付2 の表計算ツール「床面積当たりの荷重（柱の小径用）」の外周柱の値
          # （内部柱 3.323 より大きい方。アプリの入力は階に 1 つ）。
          "wd_n_m2": 4628, "wd_source": WD_SOURCE},
-        {"id": "2", "name": "2階", "area_m2": area_m2([(0, 0), (W, 0), (W, W), (0, W)]), "lw_cm_m2": 23, "lw_source": LW_SOURCE, "wind_x_m2": 18.63, "wind_y_m2": 18.52,
+        {"id": "2", "name": "2階", "area_m2": area_m2([(0, 0), (W, 0), (W, W), (0, W)]), "lw_cm_m2": 23, "lw_source": LW_SOURCE, "wind_x_m2": 18.64, "wind_y_m2": 18.58,
          "walls_complete": True, "plan": {"x": [0, W], "y": [0, W]},
          "wd_n_m2": 1627, "wd_source": WD_SOURCE},   # 2 階 外周柱 1.627 kN/m²（内部柱 1.202）
     ]
-    mat = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 600, "slab_thickness": 150,
+    mat = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 600, "slab_thickness": 180, "edge_depth": 200,
            "passages": [{"at": [3640, 5005], "width": 600}],
            "earth_floors": [{"outline": [[XA, 8645], [XB, 8645], [XB, YE], [XA, YE]], "top_z": FL1 - 180, "thickness": 150,
                              "room": room_id("rHALL")}]}
@@ -856,14 +886,19 @@ def build(path: str) -> list[dict]:
         call("set_attic_storages", ATTIC),
         # 玄関の土間（熊本 0-7：FL−180）。玄関の扉の内の X3.5〜X6・Y10.5〜Y12（框の線、熊本 0-6）。厚さ 150 は例題の作り。
         call("make_earth_floor", {"room": room_id("rHALL"), "outline": [[XA, 8645], [XB, 8645], [XB, YE], [XA, YE]],
-                                  "floor_offset": -180, "thickness": 150}, save="doma"),
+                                  "floor_offset": -180, "thickness": 150, "finish": "300角磁器タイル（例題の作り）"}, save="doma"),
         # 基礎より先に土間にする（べた基礎を後で作る。基礎の土間コンクリートは earth_floors で同じ範囲を渡す）。
         # 熊本 0-3：鉄筋コンクリート造べた基礎。立上り 150、地上高さ 450、根入れ 300、底盤 150（立上りは底盤の上 600）。
         call("generate_foundation", {"inputs": mat, "preview": True}, save="fd"),
         call("generate_foundation", {"inputs": mat, "preview": False, "expected_revision": "$fd.revision"}, save="fdA"),
         call("generate_foundation", {"replace": "$fdA.foundation", "preview": True, "inputs": dict(mat, **rebar)}, save="fdR"),
         call("generate_foundation", {"replace": "$fdA.foundation", "preview": False, "expected_revision": "$fdR.revision",
-                                     "inputs": dict(mat, **rebar)}),
+                                     "inputs": dict(mat, **rebar)}, save="fdB"),
+        # レーン examplefix2：Y9 通りの人通口は土台の継手にふさがれる。基礎が書き留めた所を、作り直す架構の継手がよけ、もう一度作る基礎がそこへ置く。
+        call("generate_frame", {"replace": "$frame.frame", "inputs": {}, "preview": True}, save="frJ"),
+        call("generate_frame", {"replace": "$frame.frame", "inputs": {}, "preview": False, "expected_revision": "$frJ.apply.expected_revision"}),
+        call("generate_foundation", {"replace": "$fdB.foundation", "inputs": {}, "preview": True}, save="fdJ"),
+        call("generate_foundation", {"replace": "$fdB.foundation", "inputs": {}, "preview": False, "expected_revision": "$fdJ.apply.expected_revision"}),
         call("foundation_ground_table", stop=False),
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
                                                        "load_kn": 9.0, "source": F}], "use": "鋼製束（架空）"}),

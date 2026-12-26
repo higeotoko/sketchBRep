@@ -117,7 +117,7 @@ TEST_F(Forms2H, CheckTellsMissingFromProposedAndConfirmingWritesIt) {
     return r.value("result", json::object());
   };
   const json before = check();
-  EXPECT_EQ(before.value("errors", -1), 0);
+  EXPECT_EQ(test::errorsOfHouseH(before), std::vector<std::string>{});
   ASSERT_TRUE(before.contains("form_fields_missing"));
   ASSERT_TRUE(before.contains("form_fields_proposed"));
   ASSERT_FALSE(before.at("form_fields_proposed").empty());

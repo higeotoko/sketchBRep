@@ -19,6 +19,24 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 
+std::vector<std::string> sbr::test::errorsOfHouseH(const nlohmann::json& check) {
+  std::vector<std::string> out;
+  int listed = 0;
+  const auto look = [&](const nlohmann::json& findings) {
+    for (const auto& f : findings) {
+      if (f.value("severity", std::string()) != "error") continue;
+      ++listed;
+      const std::string text = f.value("text", std::string());
+      out.push_back(f.value("kind", std::string()) + ": " + text);
+    }
+  };
+  for (const auto& sheet : check.value("sheets", nlohmann::json::array())) look(sheet.value("findings", nlohmann::json::array()));
+  look(check.value("model", nlohmann::json::array()));
+  if (check.value("errors", -1) != listed)
+    out.push_back("errors " + std::to_string(check.value("errors", -1)) + ", listed " + std::to_string(listed));
+  return out;
+}
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX

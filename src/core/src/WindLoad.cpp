@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <map>
@@ -99,6 +100,11 @@ AxisView viewAlong(const construction::WindBodies& b, int along) {
         }
       }
     }
+  {  // lane sheeteyes1: windows in line through the house: the wall's face, as the 見付面積 counts them
+    std::vector<std::uint8_t> filled(cells, 0);
+    for (std::size_t at = 0; at < cells; ++at) filled[at] = low[at].depth != std::numeric_limits<float>::max();
+    for (const std::size_t at : construction::enclosedCells(filled, nu, nz)) low[at] = high[at] = {0.0f, kWall};
+  }
   AxisView out;
   out.z0 = z0;
   out.fromLow.resize(nz);
@@ -371,7 +377,7 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
   for (int n = 1; !storeys.empty() && n <= std::stoi(storeys.back().id); ++n)
     if (std::none_of(storeys.begin(), storeys.end(), [&](const Storey& s) { return s.id == std::to_string(n) + "F"; }))
       missing.push_back(std::to_string(n) + "階の床の高さ：レベル「" + std::to_string(n) + "FL」がありません（" + storeys.back().name + "のレベルはあります）");
-  if (storeys.empty()) missing.push_back("階の床の高さ：レベル「1FL」「2FL」… がありません（ツール › 建築 のレベル）");
+  if (storeys.empty()) missing.push_back("階の床の高さ：レベル「1FL」「2FL」… がありません（ツール › 通り芯・レベル › レベル（GL・FL）を編集）");
   if (!views->any) missing.push_back("風を受ける形：見えている壁・屋根がモデルにありません");
   if (views->tooLarge) missing.push_back("風を受ける形：見えている物の広がりが大きすぎて投影できません（遠くの物を隠します）");
   bool cuts = !storeys.empty();

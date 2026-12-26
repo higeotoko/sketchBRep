@@ -1,0 +1,16 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_k}"}},
+ {"tool": "generate_foundation", "args": {"replace": "07ae86ae-9710-4eb0-9c07-c14d478278bc", "inputs": {}, "preview": true}, "save": "xb"},
+ {"tool": "generate_foundation", "args": {"replace": "07ae86ae-9710-4eb0-9c07-c14d478278bc", "inputs": {}, "preview": false, "expected_revision": "$xb.apply.expected_revision"}, "note": "べた基礎の外周の根入れ部が、外形の折れる所で一部抜けていた（lane drawreview6）。同じ入力で作り直す"},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_k}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

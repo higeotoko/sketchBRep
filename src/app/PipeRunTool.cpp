@@ -18,7 +18,7 @@ QString systemLabel(const std::string& system) { return QString::fromStdString(d
 }  // namespace
 
 double PipeRunTool::runHeight(const std::string& system, double floor, bool lowest) {
-  if (system == "power") return floor + 2400.0;
+  if (system == "power" || doc::isAirRun(system)) return floor + 2400.0;
   return floor - (lowest ? 300.0 : 150.0);
 }
 
@@ -35,6 +35,8 @@ QString PipeRunTool::startText() const {
 }
 
 QString PipeRunTool::finishedText(std::size_t) const {
+  if (doc::isAirRun(system_))  // lane refcompare5
+    return QObject::tr("%1 を引きました（実施図の換気・空調図に出ます。選んでプロパティで太さ。Ctrl+Z で戻せます）").arg(systemLabel(system_));
   return QObject::tr("%1 を引きました（給排水衛生・電気設備図に出ます。選んでプロパティで管径・勾配。Ctrl+Z で戻せます）")
       .arg(systemLabel(system_));
 }

@@ -121,6 +121,11 @@
 | go_to_scene（アプリの命令） | list_scenes |
 | create_material・update_material・duplicate_material・delete_material | list_materials |
 | paint_faces・clear_face_materials | material_at |
+| explode・paste（レーン mcpaudit1、docs/lanes/mcpaudit1.md） | list_objects |
+| rename_definition（同） | placement_parameters `definition_name` |
+| set_visible・set_curve_points（同） | get_object（`visible`、`curve_points`） |
+| change_section・remove_section・set_section_display（同） | get_section（`sections`、`display`） |
+| change_scene（アプリの命令。同） | list_scenes |
 | undo・redo・batch・edit_each | get_changes |
 
 - ファイルの命令（save・open・import_*・export_* など、`external_io`）と、画面の命令（select・set_view・ui_* など、`view_write`）は、モデルを書かないので表に入れない。

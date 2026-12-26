@@ -11,7 +11,9 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/Modeler.h"
 
 namespace sbr::doc {
 namespace {
@@ -42,9 +44,21 @@ constexpr const char* kSource1436 =
     "平成12年建設省告示第1436号（MLIT の告示の写し・平成27年改正まで）に、令和6年国交告第221号 第十条（イは改めていない）と令和7年国交告第998号 "
     "第二条（旧第三号を削り、旧第四号を第三号に繰り上げた）を当てて 2026-12-21 に確認";
 
+// Lane lawsafe1: the band of one room, mm from its own floor; `known` false when its ceiling does not tell it.
+struct Band {
+  bool known = false;
+  double low = 0, high = 0;
+};
+Band bandOf(const RoomRow& r) {
+  if (r.ceilingHeight <= 0 || (r.noCeiling && !r.ceilingSloped) || (r.ceilingSloped && r.ceilingLowest <= kBandCeiling + 1e-6)) return {};
+  if (!r.ceilingSloped && r.ceilingHeight <= kBandCeiling + 1e-6) return {true, r.ceilingHeight - kBandDepth, r.ceilingHeight};
+  return {true, kBandFloor, r.ceilingSloped ? r.ceilingHighest : r.ceilingHeight};
+}
+
 // The part of an opening that opens, from what is kept on it; below 0 with `input` when it cannot be told.
 void readOpenable(const OpeningRow& o, SmokeOpening& s) {
-  if (o.smokeRatio >= 0) {
+  // Lane lawsafe1: a FIX product opens nowhere, whatever ratio was given for the window before it.
+  if (o.smokeRatio >= 0 && o.sashWay.rfind("FIX", 0) != 0) {
     s.ratio = o.smokeRatio;
     s.how = "入れた割合 " + ratioText(o.smokeRatio) + "（根拠：" + o.smokeBasis + "）";
     return;
@@ -89,13 +103,6 @@ void readOpenable(const OpeningRow& o, SmokeOpening& s) {
   }
 }
 
-std::vector<FloorLevel> floorLevelsOf(const Document& document) {
-  std::vector<FloorLevel> out;
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name)) out.push_back(l);
-  return out;
-}
-
 SmokeReview reviewMade(const Document& document) {
   SmokeReview out;
   const RoomOpeningInputs inputs = roomOpeningInputs(document);
@@ -107,8 +114,9 @@ SmokeReview reviewMade(const Document& document) {
   const std::string use = useIt == outline.end() ? std::string() : useIt->second;
   const bool house = use.find("住宅") != std::string::npos && use.find("長屋") == std::string::npos &&
                      use.find("共同") == std::string::npos;
-  const std::size_t storeys = floorLevelsOf(document).size();
-  const double total = areaTable(document).legalTotal;
+  const std::size_t storeys = buildingStoreys(document).size();  // lane lawaudit1
+  const AreaTable areas = areaTable(document);
+  const double total = areas.legalTotal;
   std::map<ObjectId, const RoomOpeningInput*> byId;
   for (const RoomOpeningInput& e : inputs.rooms) byId[e.room.id] = &e;
 
@@ -123,11 +131,21 @@ SmokeReview reviewMade(const Document& document) {
     // The rooms joined for 法28条4項 (set_room_ventilation joined_with) are taken as such two rooms.
     std::vector<const RoomOpeningInput*> parts{&entry};
     if (!r.joinedWith.empty())
-      if (const auto it = byId.find(r.joinedWith); it != byId.end()) {
+      if (const auto it = byId.find(r.joinedWith); it != byId.end() && it->second->room.joinedWith == r.id) {  // lane lawsafe1
         parts.push_back(it->second);
         room.joined.push_back(it->second->room.name);
       }
+    // Lane refbuild2: the rooms no wall parts from it (a room_line only) are the same room.
     bool counted = true;
+    for (const RoomInfo& info : Modeler::roomsIn(document)) {
+      if (info.id != r.id) continue;
+      if (info.openUnnamed) counted = false;
+      for (const auto& to : info.openTo)
+        if (const auto it = byId.find(to.id); it != byId.end() && std::find(parts.begin(), parts.end(), it->second) == parts.end()) {
+          parts.push_back(it->second);
+          room.joined.push_back(it->second->room.name);
+        }
+    }
     for (const RoomOpeningInput* p : parts) {
       room.floor += p->room.centreArea;
       counted &= p->room.counted;
@@ -159,8 +177,15 @@ SmokeReview reviewMade(const Document& document) {
       }
     }
     std::vector<std::string> missing;
+    std::string offsets;
     for (const RoomOpeningInput* p : parts) {
-      const double floorZ = p->room.at.Z();
+      // Lane lawsafe1: from the room's own floor, and by its own ceiling (the band of the room joined to it may be another).
+      const double floorZ = p->room.at.Z() + p->room.floorOffset.value_or(0.0);
+      if (std::abs(p->room.floorOffset.value_or(0.0)) > 0.5)
+        offsets += (offsets.empty() ? "" : "、") + p->room.name + " " + (*p->room.floorOffset > 0 ? "+" : "") + mm(*p->room.floorOffset) + " mm";
+      const Band band = p == &entry ? Band{bandKnown, room.bandLow, room.bandHigh} : bandOf(p->room);
+      if (bandKnown && !band.known && !p->openingIndices.empty())
+        missing.push_back(p->room.name + "（一続きの室）：天井高（帯を決められない）");
       for (const std::size_t i : p->openingIndices) {
         if (i >= inputs.openings.size()) continue;
         const OpeningRow& o = inputs.openings[i];
@@ -174,15 +199,23 @@ SmokeReview reviewMade(const Document& document) {
         s.width = o.width;
         s.bottom = o.bottom - floorZ;
         s.top = s.bottom + o.height;
-        if (bandKnown) s.inBand = std::max(0.0, std::min(s.top, room.bandHigh) - std::max(s.bottom, room.bandLow));
-        if (bandKnown && s.inBand <= 1e-6) {
+        // Lane slopewin1: of an opening whose top is not level, its area in the band over its width (a rectangle's: the height).
+        if (band.known)
+          s.inBand = o.shape().raked() ? o.shape().areaBetween(band.low - s.bottom, band.high - s.bottom) / std::max(o.width, 1.0)
+                                       : std::max(0.0, std::min(s.top, band.high) - std::max(s.bottom, band.low));
+        if (band.known && s.inBand <= 1e-6) {
           s.ratio = 0.0;
           s.how = "帯の外（床から " + mm(s.bottom) + "〜" + mm(s.top) + " mm）";
         } else {
           readOpenable(o, s);
-          if (s.ratio < 0 && bandKnown) missing.push_back(s.mark + "：" + s.input);
+          if (s.ratio < 0 && band.known) missing.push_back(s.mark + "：" + s.input);
         }
         if (s.ratio >= 0) s.area = s.width * s.inBand * s.ratio;
+        // Lane slopewin1: the halves of a sliding pair differ under a top edge that is not level: the smaller one.
+        if (s.ratio > 0 && o.shape().raked() && o.fitting.rfind("引違い", 0) == 0) {
+          s.area = std::min(s.area, smallerHalfBetween(o.shape(), band.low - s.bottom, band.high - s.bottom));
+          s.how += (s.how.empty() ? "" : "。") + std::string("上の辺が傾くので、小さい側の障子の分で数えた（この形で開くかは製品で確かめる）");
+        }
         room.area += s.area;
         room.openings.push_back(std::move(s));
       }
@@ -209,14 +242,17 @@ SmokeReview reviewMade(const Document& document) {
       room.state = "無窓";
       room.reason = counts + "（1/50 未満）";
     }
+    if (!offsets.empty())
+      room.reason += "。床の高さが階と違う室（" + offsets + "）は、天井高を室の床からの高さとして帯を決めた（要確認）";
     // 令第126条の2 (排煙設備) for a room that is (or may be) 無窓.
     if (room.state != "無窓でない") {
       std::vector<std::string> fails, unknown;
       if (!house) (use.empty() ? unknown : fails).push_back(use.empty() ? "主要用途が入っていない" : "主要用途が「" + use + "」（一戸建ての住宅でない。長屋は住戸の床面積で人が確かめる）");
       if (storeys == 0) unknown.push_back("階（1FL・2FL…）が無い");
       else if (storeys > 2) fails.push_back("階数 " + std::to_string(storeys));
-      if (total <= 0) unknown.push_back("延べ面積が出ない");
-      else if (total > 200e6 + 1e-6) fails.push_back("延べ面積 " + m2(total) + "（200 m² 超）");
+      if (total > 200e6 + 1e-6) fails.push_back("延べ面積 " + m2(total) + "（200 m² 超）");
+      else if (total <= 0) unknown.push_back("延べ面積が出ない");
+      else if (!legalFloorKnown(areas)) unknown.push_back("床面積の出ない階があり、延べ面積が出ない");  // lane lawsafe1
       double vent = 0;
       int ventMissing = 0;
       for (const RoomOpeningInput* p : parts) {

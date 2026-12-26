@@ -50,6 +50,7 @@ struct WallSetbackResult {
   std::string zoneName, limitText;  // 「第一種低層住居専用地域」、「1.0 m（計画概要の項目）」
   std::optional<WallSetbackPart> closest;  // the walls' and columns' nearest
   std::vector<WallSetbackPart> under;      // parts nearer than the limit (walls, columns, bay windows, balconies, porches)
+  std::vector<WallSetbackPart> hiddenUnder;  // lane lawsafe1: hidden walls nearer than the limit: not in `under`, but said
   double underLengthMm = 0.0;  // 令135条の22 第一号: the walls' centre lines nearer than the limit, in plan, all storeys
   std::string summary;         // one line
   std::vector<std::string> lines;
@@ -95,8 +96,24 @@ struct RoadFloorAreaRatio {
   int item = 0;          // 第2項の号 (1, 2, 3)
   std::string zone;      // the 用途地域's code it was read by
   std::string note;      // the reading, the source, what is not looked at; why not known
+  // Lane codereview3: a wider road touches the site by less than 2 m. The paragraph does not say whether it is a 前面道路 (the 第三面's
+  // note counts 2 m or more only): the smaller limit is given, and the other reading's with 要確認.
+  std::string otherReading;                // empty: there is one reading
+  bool lengthOpen = false;                 // lane lawsafe1: the widest road's 接する長さ not given beside another road: the answer may turn on it
+  std::optional<double> otherPercent;      // its limit (none: 12 m or more, the paragraph is not applied)
 };
 RoadFloorAreaRatio roadFloorAreaRatio(const Document& document);
+// Lane houses3 (家 C-4): the 建蔽率 the plan's is compared with: the 緩和などの後の限度 of the 申請書 when given (relieved), else the
+// designated one. percent 0: neither given.
+struct CoverageLimit {
+  double percent = 0;
+  bool relieved = false;
+};
+CoverageLimit coverageLimit(const Document& document);
+// The plan's 建蔽率 over that limit, in words with what to do; empty when within it or not known.
+std::string coverageExceeded(const Document& document);
+// A limit of the ratios in %, to 2 decimals without trailing zeros (218.8, 160): 法第52条第2項 has no rounding (lane lawaudit1).
+std::string ratioLimitText(double percent);
 
 // The 設備概要 given (給水・給湯・排水・ガス) as one line for the 計画概要's notes (a row would widen the table past
 // the sheet); empty when none is given.

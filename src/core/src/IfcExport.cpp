@@ -306,6 +306,7 @@ const ElementKind* elementKind(const std::string& kind) {
       {"lintel", {"IFCBEAM", "LINTEL"}},
       {"joist", {"IFCBEAM", "JOIST"}},
       {"rafter", {"IFCMEMBER", "RAFTER"}},
+      {"eave_arm", {"IFCMEMBER", "RAFTER"}},  // lane refbuild5
       {"hip_rafter", {"IFCMEMBER", "RAFTER"}},
       {"valley_rafter", {"IFCMEMBER", "RAFTER"}},
       {"rafter_hanger", {"IFCMEMBER", "MEMBER"}},
@@ -326,6 +327,7 @@ const ElementKind* elementKind(const std::string& kind) {
       {"snow_guard", {"IFCDISCRETEACCESSORY", "USERDEFINED", "SNOW_GUARD"}},
       {"foundation_stem", {"IFCFOOTING", "FOOTING_BEAM"}},
       {"foundation_ground_beam", {"IFCFOOTING", "FOOTING_BEAM"}},
+      {"foundation_step", {"IFCFOOTING", "USERDEFINED", "FOUNDATION_STEP"}},  // lane refbuild6
       {"foundation_footing", {"IFCFOOTING", "STRIP_FOOTING"}},
       {"foundation_edge_footing", {"IFCFOOTING", "STRIP_FOOTING"}},
       {"foundation_post_footing", {"IFCFOOTING", "PAD_FOOTING"}},
@@ -340,6 +342,7 @@ const ElementKind* elementKind(const std::string& kind) {
       {"ridge_vent", {"IFCCOVERING", "USERDEFINED", "RIDGE_VENT"}},
       {"roof_gutter", {"IFCPIPESEGMENT", "GUTTER"}},
       {"downspout", {"IFCPIPESEGMENT", "RIGIDSEGMENT"}},
+      {"furnishing", {"IFCFURNITURE", "USERDEFINED", "BUILT_IN_FURNITURE"}},  // lane furniture1 (codereview2: it is a body, not a device)
       {"skylight", {"IFCWINDOW", "SKYLIGHT"}}};
   const auto found = kinds.find(kind);
   return found == kinds.end() ? nullptr : &found->second;
@@ -376,6 +379,9 @@ ElementKind deviceKind(const std::string& kind, const std::string& fuel) {
       {"outlet", {"IFCOUTLET", "POWEROUTLET"}},
       {"data_outlet", {"IFCOUTLET", "DATAOUTLET"}},
       {"tv_outlet", {"IFCOUTLET", "AUDIOVISUALOUTLET"}},
+      {"intercom_main", {"IFCCOMMUNICATIONSAPPLIANCE", "USERDEFINED", "INTERCOM_MAIN"}},  // lane refcompare5
+      {"intercom_door", {"IFCCOMMUNICATIONSAPPLIANCE", "USERDEFINED", "INTERCOM_DOOR"}},
+      {"heater_remote", {"IFCCONTROLLER", "USERDEFINED", "WATER_HEATER_REMOTE"}},
       {"ac_indoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}},
       {"ac_outdoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}}};
   if (kind == "cooking_appliance")
@@ -869,7 +875,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     const std::string head = guid("object:" + o.id) + ",$," + text(shownName(o.name)) + ",$,";
     const std::string tail = "," + ref(placement) + "," + ref(shape) + "," + text(o.id);
     int element = 0;
-    bool hasMaterial = false;
+    bool hasMaterial = false, proxy = false;
     // Its layers as materials (docs/170): a wall from its drawn line, a floor / roof from its top. One set per build-up,
     // on a type of its own.
     const auto usage = Modeler::layerUsage(document, o);
@@ -899,10 +905,11 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
       const std::string sense = usage->wall ? (usage->towardsLeft ? ".POSITIVE." : ".NEGATIVE.") : ".NEGATIVE.";
       const int use = f.add("IFCMATERIALLAYERSETUSAGE(" + ref(setId) + "," + direction + "," + sense + "," + real(usage->wall ? usage->offset : 0.0) + ",$)");
       f.add("IFCRELASSOCIATESMATERIAL(" + guid("material:" + o.id) + ",$,$,$," + refs({element}) + "," + ref(use) + ")");
-      typed(key, element, [&] {
-        const int type = f.add(std::string(typeEntity) + "(" + guid("type:" + key) + ",$," + text(usage->setName.empty() ? "Layers" : usage->setName) +
+      const std::string typeKey = key + "|" + predefined;  // lane codereview2: a gable and a shed roof of one build-up are two types
+      typed(typeKey, element, [&] {
+        const int type = f.add(std::string(typeEntity) + "(" + guid("type:" + typeKey) + ",$," + text(usage->setName.empty() ? "Layers" : usage->setName) +
                                ",$,$,$,$,$,$,." + predefined + ".)");
-        associate("type:" + key, setId, type);
+        associate("type:" + typeKey, setId, type);
         return type;
       });
       ++summary.layerSets;
@@ -974,8 +981,18 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
           const gp_Ax3 frame(corner, gp::DZ(), along);
           const std::string key = "opening:" + o.id + ":" + op.id;
           const int holePlacement = f.placement(placement, corner.Transformed(local), gp::DZ(), along.Transformed(local));
-          const int outline = f.add("IFCRECTANGLEPROFILEDEF(.AREA.,$,$," + real(op.along) + "," + real(op.height) + ")");
-          const int across = f.add("IFCAXIS2PLACEMENT3D(" + ref(f.point(op.along / 2, 0, op.height / 2)) + "," + ref(f.direction(0, 1, 0)) + "," +
+          // Lane slopewin1: a top edge that is not level: its outline (the profile's y runs down here: z = -y).
+          int outline = 0;
+          const bool raked = op.shape().raked();
+          if (raked) {
+            std::vector<int> points;
+            for (const auto& [s, z] : op.shape().outline()) points.push_back(f.point2(s, -z));
+            points.push_back(points.front());
+            outline = f.add("IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$," + ref(f.add("IFCPOLYLINE(" + refs(points) + ")")) + ")");
+          } else {
+            outline = f.add("IFCRECTANGLEPROFILEDEF(.AREA.,$,$," + real(op.along) + "," + real(op.height) + ")");
+          }
+          const int across = f.add("IFCAXIS2PLACEMENT3D(" + ref(raked ? f.point(0, 0, 0) : f.point(op.along / 2, 0, op.height / 2)) + "," + ref(f.direction(0, 1, 0)) + "," +
                                    ref(f.direction(1, 0, 0)) + ")");
           const int holeShape =
               product({f.add("IFCEXTRUDEDAREASOLID(" + ref(outline) + "," + ref(across) + "," + ref(f.direction(0, 0, 1)) + "," + real(op.depth) + ")")}, "SweptSolid");
@@ -1057,7 +1074,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
           properties(key, fill, "SketchBRep_OpeningPerformance", own);
           properties(key, fill, "Pset_ManufacturerTypeInformation", maker);
           quantities("fitting:" + key, fill, door ? "Qto_DoorBaseQuantities" : "Qto_WindowBaseQuantities",
-                     {length("Width", op.width), length("Height", op.height), area("Area", op.width * op.height)});
+                     {length("Width", op.width), length("Height", op.height), area("Area", op.shape().area())});
         }
       }
     } else if (kind == "slab") {
@@ -1181,7 +1198,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
       std::string materialName;
       if (kind == "floor_sheathing") material = materialOf(materialName = "床合板（規格は未入力）", "wood");
       else if (materialClass == "timber" || (materialClass.empty() && timberGiven(kind) && design && sawn(design->section)))
-        material = timberOf(kind), materialName = std::to_string(material);
+        material = timberOf(kind), materialName = "timber:" + kind;  // lane codereview2: not the line's number: the GlobalIds stay
       else if (materialClass == "steel") material = materialOf(materialName = "鋼材（鋼種は未入力）", "steel");
       else if (materialClass == "rc") material = materialOf(materialName = "鉄筋コンクリート（強度は未入力）", "concrete");
       else if (look) material = materialOf(materialName = look->name);
@@ -1244,7 +1261,14 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     } else {
       element = f.add("IFCBUILDINGELEMENTPROXY(" + head + word(kind) + tail + ",.NOTDEFINED.)");
       ++summary.proxies;
+      proxy = true;
     }
+    // Lane exchange2: how much there is of the solids IFC4 has no volume for (a roof, a stair, a covering, the fill), and of the parts with no
+    // class of their own, as the model's own lists count them.
+    const bool noVolumeOfItsOwn = kind == "roof" || kind == "stair" || kind == "ceiling" ||
+                                  (known && (std::string(known->entity) == "IFCCOVERING" || std::string(known->entity) == "IFCGEOGRAPHICELEMENT"));
+    if ((proxy || noVolumeOfItsOwn) && solidVolume > 1 && TopExp_Explorer(world, TopAbs_SOLID).More())
+      quantities("volume:" + o.id, element, proxy ? "Qto_BuildingElementProxyQuantities" : "SketchBRep_Quantities", {volumeOf("NetVolume", solidVolume)});
     storey.elements.push_back(element);
     written[o.id] = element;
     if (!hasMaterial && look && !look->name.empty()) associate("material:" + look->name, materialOf(look->name), element);
@@ -1339,8 +1363,8 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     std::vector<gp_Pnt> points;
     for (const gp_Pnt& p : run.points) points.push_back(p.Transformed(lowered(storey.elevation)));
     const int shape = f.add("IFCPRODUCTDEFINITIONSHAPE($,$," + refs({line3(points)}) + ")");
-    const bool cable = run.system == "power";
-    const int element = f.add(std::string(cable ? "IFCCABLESEGMENT(" : "IFCPIPESEGMENT(") + guid("object:" + o->id) + ",$," + text(shownName(o->name)) + "," + word(run.note) +
+    const bool cable = run.system == "power", duct = run.system == "duct";  // lane refcompare5
+    const int element = f.add(std::string(cable ? "IFCCABLESEGMENT(" : duct ? "IFCDUCTSEGMENT(" : "IFCPIPESEGMENT(") + guid("object:" + o->id) + ",$," + text(shownName(o->name)) + "," + word(run.note) +
                               "," + text(run.system) + "," + ref(f.placement(storey.placement, 0, 0, 0)) + "," + ref(shape) + "," + text(o->id) +
                               (cable ? ",.CABLESEGMENT.)" : ",.RIGIDSEGMENT.)"));
     storey.elements.push_back(element);
@@ -1352,7 +1376,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     say(v, "Slope", run.slope);
     if (run.proposed) tell(v, "ProposedRoute", true);  // the app's proposal, not a person's
     properties(o->id, element, "SketchBRep_PipeRun", v);
-    quantities(o->id, element, cable ? "Qto_CableSegmentBaseQuantities" : "Qto_PipeSegmentBaseQuantities", {length("Length", run.length)});
+    quantities(o->id, element, cable ? "Qto_CableSegmentBaseQuantities" : duct ? "Qto_DuctSegmentBaseQuantities" : "Qto_PipeSegmentBaseQuantities", {length("Length", run.length)});
   }
   for (const auto& [system, elements] : systems) {
     const char* type = system == "service"     ? "WATERSUPPLY"
@@ -1362,6 +1386,8 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
                        : system == "vent"      ? "VENT"
                        : system == "gas"       ? "GAS"
                        : system == "power"     ? "ELECTRICAL"
+                       : system == "duct"      ? "VENTILATION"
+                       : system == "refrigerant" ? "REFRIGERATION"
                                                : "NOTDEFINED";
     const int entity = f.add("IFCDISTRIBUTIONSYSTEM(" + guid("system:" + system) + ",$," + text(runSystemLabel(system)) + ",$," + text(system) + ",$,." + type + ".)");
     f.add("IFCRELASSIGNSTOGROUP(" + guid("rel:system:" + system) + ",$,$,$," + refs(elements) + ",$," + ref(entity) + ")");

@@ -7,11 +7,13 @@
 // scale. Each pen gets a layer of group 0 and a Jw line colour (print
 // widths set in 1/100 mm) and line type.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -98,6 +100,7 @@ struct JwPen {
   std::uint16_t layer;
   std::uint16_t group = 0;  // docs/297: group 0 is full (16 layers); the boundary is in group 1
 };
+// Lane exchange2: the line colour whose printed width (`widths` below) is the pen's own on the PDF (penWidth).
 JwPen jwPen(Pen pen) {
   switch (pen) {
     case Pen::Cut: return {5, 1, 0};
@@ -105,17 +108,17 @@ JwPen jwPen(Pen pen) {
     case Pen::Hidden: return {1, 2, 2};
     case Pen::Fill: return {9, 1, 3};
     case Pen::Grid: return {1, 5, 4};
-    case Pen::GridLabel: return {2, 1, 5};
+    case Pen::GridLabel: return {1, 1, 5};
     case Pen::Level: return {1, 5, 6};
     case Pen::Dimension: return {1, 1, 7};
-    case Pen::Text: return {2, 1, 8};
+    case Pen::Text: return {8, 1, 8};  // its lines (marks); the words: 2 (below)
     case Pen::Frame: return {6, 1, 9};
     case Pen::TitleBlock: return {3, 1, 10};
     case Pen::HeightLimit: return {4, 1, 11};
     case Pen::HeightReview: return {3, 2, 12};
     case Pen::FireLimit3: return {3, 2, 13};
-    case Pen::FireLimit5: return {4, 5, 14};
-    case Pen::FireCompartment: return {6, 7, 15};
+    case Pen::FireLimit5: return {3, 5, 14};
+    case Pen::FireCompartment: return {7, 7, 15};
     case Pen::Boundary: return {2, 5, 0, 1};
     case Pen::Ground: return {5, 1, 1, 1};  // docs/303: group 1 layer 1
     case Pen::Insulation: return {6, 1, 2, 1};  // A6-2: the 断熱ライン, group 1 layer 2
@@ -125,6 +128,39 @@ JwPen jwPen(Pen pen) {
 const char* const kLayerNames[] = {"断面", "見え掛かり", "隠れ線", "断面塗り", "通り芯", "通り芯符号",
                                    "レベル", "寸法", "文字", "図面枠", "表題欄", "高さ制限", "高さ未確認", "延焼3m", "延焼5m", "防火区画"};
 
+// Lane exchange2: the lines, words and arcs with a colour or a width of their own (the plan drawn pale under the services, the
+// pipes by what they carry) as Jw_cad's extended line colours: number 100 + n, each file giving n its colour and its
+// printed width (jwdatafmt.txt 「SXF対応拡張線色定義」, Ver.4.20 on). 0-16 are the standard's; ours from 17 to 256.
+struct OwnColors {
+  static constexpr int kFirst = 17, kLast = 256, kOffset = 100;
+  struct One {
+    int rgb;
+    std::uint32_t width;  // 1/100 mm
+  };
+  std::vector<One> list;
+  // The number to write; nothing when the item has none of its own (or the table is full): its pen's.
+  std::optional<std::uint16_t> of(const Item& i) {
+    const bool insulation = i.pen == Pen::Insulation;  // blue and 1 mm wide when the project gives nothing: no standard colour is
+    if (i.rgb < 0 && !(i.width > 0) && !insulation) return std::nullopt;
+    const One one{i.rgb >= 0 ? i.rgb : insulation ? 0x0000FF : 0, static_cast<std::uint32_t>(std::max(5L, std::lround(100 * (i.width > 0 ? i.width : penWidth(i.pen)))))};
+    std::size_t n = 0;
+    while (n < list.size() && !(list[n].rgb == one.rgb && list[n].width == one.width)) ++n;
+    if (n == list.size()) {
+      if (kFirst + static_cast<int>(n) > kLast) return std::nullopt;
+      list.push_back(one);
+    }
+    return static_cast<std::uint16_t>(kOffset + kFirst + static_cast<int>(n));
+  }
+  const One* at(int n) const {
+    return n >= kFirst && n - kFirst < static_cast<int>(list.size()) ? &list[static_cast<std::size_t>(n - kFirst)] : nullptr;
+  }
+};
+// 0xRRGGBB as Windows keeps a colour (0x00BBGGRR).
+std::uint32_t windowsColor(int rgb) {
+  const auto c = static_cast<std::uint32_t>(rgb);
+  return (c >> 16 & 0xFFu) | (c & 0xFF00u) | (c & 0xFFu) << 16;
+}
+
 int paperCode(const std::string& name) {
   if (name == "A0") return 0;
   if (name == "A1") return 1;
@@ -133,7 +169,7 @@ int paperCode(const std::string& name) {
   return 4;
 }
 
-void header(Archive& a, const Sheet& sheet) {
+void header(Archive& a, const Sheet& sheet, const OwnColors& own) {
   a.bytes("JwwData.", 8);
   a.u32(kVersion);
   a.str(sheet.title);
@@ -184,7 +220,7 @@ void header(Archive& a, const Sheet& sheet) {
     a.u32(1);
   }
   static const std::uint32_t paperColor[10] = {16777215, 0, 0, 0, 0, 0, 0, 0, 0, 12632256};
-  static const std::uint32_t widths[10] = {13, 13, 18, 25, 35, 50, 70, 18, 18, 13};
+  static const std::uint32_t widths[10] = {13, 13, 25, 25, 35, 50, 70, 38, 18, 13};
   for (int n = 0; n < 10; ++n) {
     a.u32(paperColor[n]);
     a.u32(widths[n]);
@@ -224,15 +260,19 @@ void header(Archive& a, const Sheet& sheet) {
                                            "lightgreen", "lightblue", "lavender", "lightgray", "darkgray"};
   static const std::uint32_t sxfColors[17] = {0,       0,       255,     65280,   16711680, 65535,   16711935, 16776960, 16777215,
                                               8388800, 4227264, 33023,   8437888, 16744448, 16728192, 12632256, 8421504};
-  auto sxfColor = [&](int n) -> std::uint32_t { return n < 17 ? sxfColors[n] : (n <= 32 ? 12632256u : 0u); };
+  auto sxfColor = [&](int n) -> std::uint32_t {
+    if (const auto* mine = own.at(n)) return windowsColor(mine->rgb);
+    return n < 17 ? sxfColors[n] : (n <= 32 ? 12632256u : 0u);
+  };
   for (int n = 0; n <= 256; ++n) {
     a.u32(sxfColor(n));
     a.u32(18);
   }
   for (int n = 0; n <= 256; ++n) {
-    a.str(n < 17 ? sxfNames[n] : "");
+    const auto* mine = own.at(n);
+    a.str(n < 17 ? sxfNames[n] : mine ? "SBR" + std::to_string(n) : std::string());
     a.u32(sxfColor(n));
-    a.u32(18);
+    a.u32(mine ? mine->width : 18);
     a.f64(0.18);
   }
   // SXF line types: patterns, then names and pitches (the standard ones).
@@ -311,9 +351,13 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
     std::string text;
     double size = 0, angle = 0;
     int dash = 0;  // lane hlast: the line's own dashes (Item::dash)
+    std::optional<std::uint16_t> color;  // lane exchange2: OwnColors
+    int rgb = -1;                        // a fill's own colour
   };
+  OwnColors own;
   std::vector<Element> elements;
-  for (const Item& i : detail::withPictureNotes(sheet, path)) {  // A6-4: the map as a BMP beside it
+  for (const Item& i : detail::itemsForCad(sheet, path)) {  // A6-4: the map as a BMP beside it
+    const std::size_t before = elements.size();
     switch (i.kind) {
       case Item::Kind::Line:
         elements.push_back({Element::Line, i.pen, P(i.points[0]), P(i.points[1]), {}, {}});
@@ -334,6 +378,7 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
         e.radius = i.radius / s;
         e.start = i.start;
         e.sweep = i.sweep;
+        e.dash = i.dash;
         elements.push_back(e);
         break;
       }
@@ -354,15 +399,20 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
       case Item::Kind::Fill:
         for (const auto& t : detail::triangulate(i)) {
           elements.push_back({Element::Solid, i.pen, P(t[0]), P(t[2]), P(t[1]), P(t[2])});
+          elements.back().rgb = i.rgb;
         }
         break;
     }
+    if (i.kind != Item::Kind::Fill && elements.size() > before)
+      for (std::size_t k = before; k < elements.size(); ++k) elements[k].color = own.of(i);
   }
   Archive a;
-  header(a, sheet);
+  header(a, sheet, own);
   a.count(elements.size());
   for (const Element& e : elements) {
     JwPen pen = jwPen(e.pen);
+    if (e.color) pen.color = *e.color;
+    else if (e.kind == Element::Text && e.pen == Pen::Text) pen.color = 2;
     if (e.dash == 1) pen.type = 7;  // lane hlast: 二点鎖線
     if (e.dash == 2) pen.type = 4;  // lane hlast: 点線
     if (e.dash == 3) pen.type = 3;  // lane smallfix8: 長い破線 (点線2)
@@ -401,7 +451,7 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
         // First, fourth, second and third points, then the colour (RGB).
         a.f64(e.a.X()); a.f64(e.a.Y()); a.f64(e.d.X()); a.f64(e.d.Y());
         a.f64(e.c.X()); a.f64(e.c.Y()); a.f64(e.b.X()); a.f64(e.b.Y());
-        a.u32(0x00C8C8C8);
+        a.u32(e.rgb >= 0 ? windowsColor(e.rgb) : 0x00C8C8C8u);
         break;
     }
   }

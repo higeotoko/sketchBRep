@@ -169,13 +169,15 @@ void InterferenceDialog::check(const std::vector<std::string>& ids) {
                    .arg(QString::fromStdString(a["reason"]));
   }
   const long long count = r["count"].get<long long>();
-  QString text = count == 0 ? tr("重なりは見つかりませんでした。")
+  const long long notReached = r["time_limit"]["pairs_not_checked"].get<long long>();  // lane fuzz1
+  QString text = count == 0 ? (notReached > 0 ? tr("見た範囲では、重なりは見つかりませんでした。") : tr("重なりは見つかりませんでした。"))
                             : tr("重なり %1 か所。").arg(count);
   if (r["listed"].get<long long>() < count) text += tr("（大きい順に %1 か所を表示）").arg(r["listed"].get<long long>());
   text += tr("架構の部材どうし %1 組は COM-01 へ、わざと重ねる組 %2 組は外しました。")
               .arg(r["pairs"]["covered_by_com01"].get<long long>())
               .arg(allowedPairs);
   if (!r["not_evaluated"].empty()) text += tr("形状演算ができず未評価 %1 組。").arg(r["not_evaluated"].size());
+  if (notReached > 0) text += tr("時間の上限に届き、%1 組は見ていません（未評価）。見る物をしぼって調べます。").arg(notReached);
   if (r["not_solid"].get<long long>() > 0) text += tr("閉じた立体でない物 %1 個は見ていません。").arg(r["not_solid"].get<long long>());
   status_->setText(text);
   status_->setToolTip(allowed.join(QStringLiteral("\n")));

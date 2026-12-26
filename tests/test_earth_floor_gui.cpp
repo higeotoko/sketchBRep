@@ -106,6 +106,7 @@ class EarthFloorGui : public QObject {
       auto* thickness = dialog->findChild<QLineEdit*>(QStringLiteral("earthFloorThickness"));
       offered = part && part->isEnabled() && part->isChecked() && offset && offset->text() == QStringLiteral("-180") && thickness &&
                 thickness->text() == QStringLiteral("150");
+      if (auto* finish = dialog->findChild<QLineEdit*>(QStringLiteral("earthFloorFinish"))) finish->setText(QStringLiteral("磁器質タイル 300角"));  // lane housefix2
       whenDialog(&w, QStringLiteral("earthFloorResult"), [&](QDialog* box) {
         told = static_cast<QMessageBox*>(box)->text();
         box->accept();
@@ -121,6 +122,7 @@ class EarthFloorGui : public QObject {
     auto floors = doc::earthFloorsIn(m.document());
     QCOMPARE(floors.size(), std::size_t(1));
     QVERIFY(!floors[0].whole);
+    QCOMPARE(floors[0].finish, std::string("磁器質タイル 300角"));
     QVERIFY(doc::earthFloorIssues(m.document()).empty());
 
     // 2. The room's properties say so and take it away.

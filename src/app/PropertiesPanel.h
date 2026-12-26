@@ -52,11 +52,19 @@ class PropertiesPanel : public QWidget {
                                double flowM3h, const QString& flowSource);
   // docs/lanes/fixtures.md: a sanitary fixture changed: JSON with change_fixture's keys (product, front, mirrored, refit).
   void fixtureEdited(const doc::ObjectId& id, const QString& change);
+  // Lane furniture1: a 造作 changed: JSON with change_furnishing's keys.
+  void furnishingEdited(const doc::ObjectId& id, const QString& change);
   // Lane mep1 段 2: a pipe's or a cable's run: {"system"|"size"|"place"|"slope": "..."}.
   void pipeRunEdited(const doc::ObjectId& id, const QString& change);
+  // Lane drawpolish1: what keeps rain and insects out of a ventilation device's opening to the outside.
+  void deviceOutsideGuardEdited(const doc::ObjectId& id, const QString& words);
+  // Lane refcompare5: a vent's, a fan's or a hood's product (`duct` false) or its duct's diameter.
+  void deviceAirworkEdited(const doc::ObjectId& id, bool duct, const QString& words);
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
   // Lane light1: a light, a switch, an outlet or an air conditioner (its height above the floor).
+  void lightDeviceConfirmed(const doc::ObjectId& id);  // lane refcompare4: no longer 案
+  void lightDeviceCircuitEdited(const doc::ObjectId& id, const QString& circuit, const QString& use);  // lane refcompare5
   void lightDeviceEdited(const doc::ObjectId& id, double height, int count, bool earth, bool weatherproof, const QString& product,
                          const QString& note);
   // docs/lanes/smallfix4.md (A2-4): a room's or a stair's 住宅用防災機器 exemption (equipment code, "" none; source).
@@ -64,6 +72,9 @@ class PropertiesPanel : public QWidget {
   void curvePointEdited(const doc::ObjectId& id, int index, double x, double y, double z);
   // Opening (window/door cut) `index` of a host resized.
   void openingSizeEdited(const doc::ObjectId& id, int index, double width, double height);
+  // Lane slopewin1: the top edge's height over the sill at its left and right end; or along "roof" / "ceiling".
+  void openingTopEdited(const doc::ObjectId& id, int index, double left, double right);
+  void openingTopUnderRequested(const doc::ObjectId& id, int index, const QString& under);
   // Door / window kind of one opening (plan symbol): a fitting JSON (OpeningSymbols.h).
   void openingFittingEdited(const doc::ObjectId& id, int index, const QString& fitting);
   // One opening's own mark and product number typed in (docs/109); both empty: the
@@ -122,6 +133,8 @@ class PropertiesPanel : public QWidget {
   void roomVentilationEdited(const doc::ObjectId& id, const QString& joinedWith, double fanM3h, bool joinChanged);
   // docs/213: a veranda 90 cm wide or more outside the opening (令 20 条 2 項).
   void openingVerandaEdited(const doc::ObjectId& id, int index, bool veranda);
+  // Lane reviewfix1: the area of a door's glass (m2), counted for daylight instead of the whole door; below 0: taken away.
+  void openingGlassEdited(const doc::ObjectId& id, int index, double glassM2);
   // Lane smallfix8 (docs/444): an opening without a fitting decided to have none (建具なし), or not decided.
   void openingNoFittingEdited(const doc::ObjectId& id, int index, bool noFitting);
   // docs/213: the name of the ventilation unit serving the room (empty: none).
@@ -130,6 +143,8 @@ class PropertiesPanel : public QWidget {
   // how 第1 一 is checked (calculated / obvious) and its basis; empty: not given.
   void roomVentilationBasisEdited(const doc::ObjectId& id, const QString& method, const QString& pressure,
                                   const QString& capacity, const QString& basis);
+  // Lane uxwalk1: several rooms at one time: `key` vent_method / vent_pressure / vent_capacity, the rest of each kept.
+  void roomsVentilationEdited(const std::vector<doc::ObjectId>& ids, const QString& key, const QString& value);
   // docs/lanes/vent2.md: this room's 告示273号 route (n1 / n2_1 / n2_2 / n2_3 / n2_4), its open area (m2, below 0: none),
   // its 真壁造 condition (no_boards / wood_frames) and 令第20条の3's kitchen / other; empty: not given.
   void roomVentilationRouteEdited(const doc::ObjectId& id, const QString& route, double openM2, const QString& shinkabe,
@@ -198,6 +213,8 @@ class PropertiesPanel : public QWidget {
   // Lane gui2 (docs/453 §2.3, PanelFrameRows.cpp): a timber frame's members selected: what they were made with that
   // asks to be looked at (no_head, the beams under the second storey's columns), the bearing wall they were made for
   // with 「耐力壁を外す」, and a frame made from walls that the walls no longer match with 「作り直す」.
+  void showPickedOpening();
+  bool openingToShow_ = false;  // lane uxwalk1: picked just now, its rows not in sight yet
   void fitFormToWidth();  // lane guidefix1
   void addRoomsFinishRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);  // lane guidefix1
   void addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
@@ -214,6 +231,7 @@ class PropertiesPanel : public QWidget {
   void rebuildForm(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection,
                    const QString& elementSummary);
   std::size_t focusOpening_ = 0;  // see refresh
+  std::vector<doc::ObjectId> focusSelection_;  // lane uxwalk1: what it was picked in
 
   QTreeWidget* tree_ = nullptr;
   // The tree is rebuilt only when the document changed (sequence); a
@@ -226,6 +244,7 @@ class PropertiesPanel : public QWidget {
   QLabel* attributesHeading_ = nullptr;  // lane persona1b (U-12): what is selected, by kind and name
   bool updating_ = false;
   bool detailsExpanded_ = false;  // remembered across selections
+  bool fixtureDetailsExpanded_ = false;  // lane refcompare5: a fixture's 「配管の位置・品番」, the same
   // Lane energyfix: a room's 排煙 handling chosen, its source not typed yet (kept over a refresh of the panel).
   std::pair<doc::ObjectId, QString> pendingSmoke_;
   bool placementOnly_ = false;    // component dimensions: this placement only

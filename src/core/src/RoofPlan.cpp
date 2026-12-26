@@ -1,5 +1,6 @@
 // 屋根伏図 (RoofPlan.h).
 #include "MarkPlacing.h"
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/doc/RoofPlan.h"
 
 #include <algorithm>
@@ -704,7 +705,7 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
     box.points = {c.Translated(gp_Vec2d(-h, -h)), c.Translated(gp_Vec2d(h, -h)), c.Translated(gp_Vec2d(h, h)), c.Translated(gp_Vec2d(-h, h))};
     box.legend = "竪樋の位置";
     put(std::move(box));
-    view.bracingMarks.push_back({c.Translated(gp_Vec2d(3 * h, 2 * h)), "竪樋" + (d.name.empty() ? "" : " " + d.name) + (d.note.empty() ? "" : " " + d.note), heights.mark});
+    view.bracingMarks.push_back(draw::View::BracingMark::led(c.Translated(gp_Vec2d(3 * h, 2 * h)), c, "竪樋" + (d.name.empty() ? "" : " " + d.name) + (d.note.empty() ? "" : " " + d.note), heights.mark));
     ++downspouts;
   }
 
@@ -777,11 +778,12 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
         placed = true;
         break;
       }
-      if (!placed) view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), text, height});
+      if (!placed) view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), text, height}), view.bracingMarks.back().area = true;  // lane drawpolish1: a roof's name
     }
     const double pitch = std::hypot(slope.a, slope.b);
     if (pitch < kLevel) {
       view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), "水平", heights.dimension});
+      view.bracingMarks.back().area = true;
       continue;
     }
     char text[32];
@@ -908,7 +910,11 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
 
   auto& notes = view.calculationNotes;
   notes.push_back("屋根を上から見た図です。棟・谷・軒先などの線と勾配は、屋根の形から取っています。R1・R2…は部位の構成表の記号です。");
-  if (measured) notes.push_back("軒・けらばの出は、屋根を受ける線（壁や桁の芯）から先までの水平の長さ（mm）です。");
+  if (measured) {
+    const auto lines = roofLines(document);
+    const bool verge = std::any_of(lines.begin(), lines.end(), [](const RoofLine& l) { return l.kind == RoofLineKind::Verge; });
+    notes.push_back(std::string(verge ? "軒・けらば" : "軒") + "の出は、屋根を受ける線（壁や桁の芯）から先までの水平の長さ（mm）です。");
+  }
   if (canopyMeasured) notes.push_back("庇の出は、外壁の外面から先までの水平の長さ（mm）です。");
   if (walls.empty()) notes.push_back("壁で囲まれた形が無いので、外壁の線はありません。");
   if (unread) notes.push_back("形を直接直した屋根は、元の寸法が残っていないので出の寸法がありません。");

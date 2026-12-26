@@ -385,8 +385,9 @@ PermitCheck ratioRow(const Document& document, const json& d) {
       attention = true;
     }
   };
-  one(cov, "建蔽率", areas.buildingKnown, areas.buildingArea);
-  one(far, "容積率", areas.ratioKnown, permitRatioFloorArea(document, areas) * 1e6);  // lane persona5 (C-4): as written
+  const OtherSiteBuildings others = otherSiteBuildings(document);  // lane formcheck1
+  one(cov, "建蔽率", areas.buildingKnown && others.known, areas.buildingArea + others.buildingMm2);
+  one(far, "容積率", areas.ratioKnown && others.known, permitRatioFloorArea(document, areas) * 1e6 + others.floorMm2);  // lane persona5 (C-4): as written
   details += "\n用途地域の指定の値（計画概要の項目）とも照らし、厳しい方が掛かります（法68条の8：区域の内外にわたる時は面積で按分）。"
              "緩和は見ていません。\n" + std::string(kLawBasis);
   return {kDistrictRatioItem, state, details, {}, attention};
@@ -507,7 +508,12 @@ PermitCheck wallRow(const Document& document, const json& d, const json& v) {
   }
   if (r.closest && targets.empty()) targets.push_back(r.closest->id);
   std::string state;
-  if (r.under.empty()) {
+  if (r.under.empty() && !r.hiddenUnder.empty()) {  // lane lawsafe1
+    state = "要確認";
+    details += "\n隠している壁「" + r.hiddenUnder.front().name + "」が限度に満たない（" + grouped(r.hiddenUnder.front().againstMm) +
+               " mm）：表示して確かめる。";
+    targets.assign(1, r.hiddenUnder.front().id);
+  } else if (r.under.empty()) {
     state = "参考値内";
   } else if (wallsUnder && exceptions.count("centerline_3m") && r.underLengthMm <= 3000.0 + 0.5) {
     state = "要確認";
@@ -531,6 +537,8 @@ PermitCheck wallRow(const Document& document, const json& d, const json& v) {
 
 struct HeightFigures {
   std::optional<double> heightMm, eaveMm;
+  std::optional<double> mostHeightMm;  // lane lawsafe1: with the hidden parts, from the lowest ground (ShadowMeasure)
+  bool groundUnknown = false;
   std::optional<json> clause;     // the north clause chosen by the eave
   std::string clauseText;
   double reliefMm = 0;
@@ -541,6 +549,8 @@ HeightFigures heightFigures(const Document& document, const json& v) {
   const ShadowMeasure m = shadowMeasure(document);
   if (m.known) {
     f.heightMm = m.heightMm;
+    f.mostHeightMm = m.mostHeightMm();
+    f.groundUnknown = m.groundUnknown;
     f.eaveMm = m.eaveMm;
   }
   const json north = v.value("north", json::array());
@@ -603,7 +613,15 @@ PermitCheck heightRow(const Document& document, const json& d, const json& v) {
       const bool ok = *f.heightMm <= cap + 0.5;
       details += "\n絶対高さ：" + grouped(*f.heightMm) + (ok ? " ≦ " : " ＞ ") + grouped(cap) + " mm" +
                  "（屋上部分・棟飾の不算入は見ていない：高い側で比べた）。";
-      if (!ok) worse("規定外");
+      if (!ok) {
+        worse("規定外");
+      } else if (f.groundUnknown) {  // lane lawsafe1
+        details += "\n地盤面が決まりません：GL のレベルか、建物の接地外周・高さを入れます。";
+        worse("要確認");
+      } else if (*f.mostHeightMm > cap + 0.5) {
+        details += "\n隠している部分か、いちばん低い地面・GL まで見ると高さは " + grouped(*f.mostHeightMm) + " mm：隠している部分を表示し、地盤面を確かめます。";
+        worse("要確認");
+      }
     }
   }
   if (!north.empty()) {
@@ -625,13 +643,12 @@ PermitCheck heightRow(const Document& document, const json& d, const json& v) {
         rule.slant = {RegionSlantSegment{0, b, f.clause->at("a").get<double>()}};
         rule.roadOppositeSide = false;  // 前面道路の中心線から (the half width, on the study's word)
         rule.name = "地区計画の高さの最高限度";
-        std::vector<ObjectId> parts;
+        std::vector<ObjectId> parts, hidden;  // hidden (lane lawsafe1): not compared, so said, as 高さ制限との照合 does
         for (const Object& o : document.objects()) {
           const auto it = o.attributes.find("kind");
           const std::string kind = it == o.attributes.end() ? std::string() : it->second;
-          if ((kind == "wall" || kind == "roof" || kind == "balcony" || kind == "canopy" || kind == "baywindow") && !o.shape.IsNull() &&
-              document.isVisible(o.id))
-            parts.push_back(o.id);
+          if ((kind == "wall" || kind == "roof" || kind == "balcony" || kind == "canopy" || kind == "baywindow") && !o.shape.IsNull())
+            (document.isVisible(o.id) ? parts : hidden).push_back(o.id);
         }
         const auto rows = parts.empty() ? Result<std::vector<NorthHeightPartRow>>::failure("壁・屋根がありません")
                                         : compareHeightDistrictRule(document, rule, study->boundaries, parts, study->groundZMm,
@@ -654,8 +671,9 @@ PermitCheck heightRow(const Document& document, const json& d, const json& v) {
           }
           details += "\n照らした部分 " + std::to_string(rows->size()) + "：超過 " + std::to_string(over) + "、要確認 " + std::to_string(review) +
                      "（高さの検討の地盤面・隣地境界・北側の道路の値で。北側が道路の時は道路の中心線から）。";
+          if (!hidden.empty()) details += "\n隠している部分 " + std::to_string(hidden.size()) + " は比べていません。表示して確かめます。";
           if (over > 0) worse("規定外");
-          else if (review > 0) worse("要確認");
+          else if (review > 0 || !hidden.empty()) worse("要確認");
         }
       }
     }
@@ -1119,9 +1137,10 @@ draw::Table districtCheckTable(const Document& document) {
       const AreaTable areas = areaTable(document);
       const auto area = siteAreaM2(document);
       std::string plan = "―";
-      if (area && areas.buildingKnown && areas.ratioKnown)
-        plan = permitRatioText(permitRatioPercent(document, areas.buildingArea, *area * 1e6)) + "・" +  // lane persona5 (C-4)
-               permitRatioText(permitRatioPercent(document, permitRatioFloorArea(document, areas) * 1e6, *area * 1e6));
+      const OtherSiteBuildings others = otherSiteBuildings(document);  // lane formcheck1
+      if (area && areas.buildingKnown && areas.ratioKnown && others.known)
+        plan = permitRatioText(permitRatioPercent(document, areas.buildingArea + others.buildingMm2, *area * 1e6)) + "・" +  // lane persona5 (C-4)
+               permitRatioText(permitRatioPercent(document, permitRatioFloorArea(document, areas) * 1e6 + others.floorMm2, *area * 1e6));
       t.rows.push_back({"建蔽率・容積率の最高限度", pct(c) + "・" + pct(fa), plan, stateOf(kDistrictRatioItem), "○"});
     }
   }

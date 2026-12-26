@@ -1,4 +1,6 @@
 #include "sbr/geom/Surfaces.h"
+#include "KeptArguments.h"  // lane fuzz1
+#include "sbr/geom/Measure.h"
 #include "sbr/geom/Progress.h"
 
 #include <algorithm>
@@ -44,14 +46,14 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Vertex.hxx>
 
+#include "sbr/KernelError.h"
 #include "sbr/geom/Validation.h"
 
 namespace sbr::geom {
 namespace {
 
 std::string occtMessage(const Standard_Failure& e) {
-  const char* m = e.GetMessageString();
-  return m && *m ? m : "geometry kernel error";
+  return sbr::kernelMessage(e);
 }
 
 // The curve of a face (its outline) or a curve, as one wire.
@@ -73,11 +75,12 @@ Result<TopoDS_Wire> wireOf(const TopoDS_Shape& s) {
 }
 
 // Every edge of the curves, in the order they join into one closed loop.
+// (Copies of the curves: the surface made over them writes its own curves into the edges.)
 Result<std::vector<TopoDS_Edge>> loopOf(const std::vector<TopoDS_Shape>& curves) {
   using R = Result<std::vector<TopoDS_Edge>>;
   Handle(TopTools_HSequenceOfShape) edges = new TopTools_HSequenceOfShape;
   for (const TopoDS_Shape& c : curves) {
-    for (TopExp_Explorer e(c, TopAbs_EDGE); e.More(); e.Next()) edges->Append(e.Current());
+    for (TopExp_Explorer e(workingCopy(c), TopAbs_EDGE); e.More(); e.Next()) edges->Append(e.Current());
   }
   if (edges->IsEmpty()) return R::failure("No curves");
   Handle(TopTools_HSequenceOfShape) wires;
@@ -234,7 +237,7 @@ Result<TopoDS_Shape> surfaceFromEdges(const std::vector<TopoDS_Shape>& curves) {
       BRepOffsetAPI_ThruSections ruled(Standard_False, Standard_True);
       std::vector<TopoDS_Wire> wires;
       for (const TopoDS_Shape& c : curves) {
-        auto wire = wireOf(c);
+        auto wire = wireOf(workingCopy(c));
         if (!wire) return R::failure(wire.error());
         wires.push_back(*wire);
       }
@@ -254,6 +257,8 @@ Result<TopoDS_Shape> surfaceFromEdges(const std::vector<TopoDS_Shape>& curves) {
       ruled.Build(geom::progressRange());
       if (geom::cancelled()) return R::failure(geom::kCancelledMessage);
       if (!ruled.IsDone()) return R::failure("No surface between these two curves");
+      // (lane fuzz1: the same curve twice, or two on one line: a face of no area. It was made, and nothing could be drawn beside it)
+      if (geom::area(ruled.Shape()) < 1e-3) return R::failure("The two curves lie on each other: no surface between them");
       return ruled.Shape();
     }
     auto loop = loopOf(curves);
@@ -283,13 +288,17 @@ Result<TopoDS_Shape> patchSurface(const std::vector<TopoDS_Shape>& curves) {
 }
 
 namespace {
-Result<TopoDS_Shape> tryRoundEdges(const TopoDS_Shape& solid, const std::vector<TopoDS_Edge>& edges, double size,
+Result<TopoDS_Shape> tryRoundEdges(const TopoDS_Shape& given, const std::vector<TopoDS_Edge>& picked, double size,
                                    bool chamfer) {
   using R = Result<TopoDS_Shape>;
   const char* what = chamfer ? "Chamfer" : "Fillet";
   if (!(size > 1e-6) || !std::isfinite(size)) return R::failure(std::string(what) + " size must be positive");
-  if (edges.empty()) return R::failure("No edges to " + std::string(chamfer ? "chamfer" : "round"));
+  if (picked.empty()) return R::failure("No edges to " + std::string(chamfer ? "chamfer" : "round"));
   try {
+    BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
+    const TopoDS_Shape solid = copy.Shape();
+    std::vector<TopoDS_Edge> edges;
+    for (const TopoDS_Edge& e : picked) edges.push_back(TopoDS::Edge(copy.ModifiedShape(e).Oriented(e.Orientation())));
     TopoDS_Shape out;
     if (chamfer) {
       BRepFilletAPI_MakeChamfer mk(solid);
@@ -347,10 +356,20 @@ Result<TopoDS_Shape> roundEdges(const TopoDS_Shape& solid, const std::vector<Top
   return Result<TopoDS_Shape>::failure(made.error() + hint);
 }
 
-Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& solid, const std::vector<TopoDS_Face>& open, double thickness) {
+Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& given, const std::vector<TopoDS_Face>& picked, double thickness) {
   using R = Result<TopoDS_Shape>;
   if (!(thickness > 1e-6) || !std::isfinite(thickness)) return R::failure("Shell thickness must be positive");
   try {
+    // On a copy: the offset loosens the tolerances of the shape it is given, also when it fails.
+    BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
+    const TopoDS_Shape solid = copy.Shape();
+    // Walls too thick: the kernel may say it is done and give the solid back as it was (lane sheeteyes1).
+    const auto hollowed = [&](const TopoDS_Shape& out) {
+      const double whole = std::abs(geom::volume(solid));
+      return std::abs(geom::volume(out)) < whole * (1.0 - 1e-9);
+    };
+    std::vector<TopoDS_Face> open;
+    for (const TopoDS_Face& f : picked) open.push_back(TopoDS::Face(copy.ModifiedShape(f).Oriented(f.Orientation())));
     if (open.empty()) {
       // Nothing open: a closed hollow inside (the walls all round).
       BRepOffsetAPI_MakeOffsetShape inner;
@@ -359,6 +378,7 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& solid, const std::vector<Top
       if (geom::cancelled()) return R::failure(geom::kCancelledMessage);
       if (!inner.IsDone()) return R::failure("Shell failed: the walls may be thicker than the solid allows");
       TopoDS_Shape core = inner.Shape();
+      if (core.IsNull()) return R::failure("Shell failed: no room left inside for a hollow");
       if (core.ShapeType() != TopAbs_SOLID) {
         TopExp_Explorer sh(core, TopAbs_SHELL);
         if (!sh.More()) return R::failure("Shell failed: no room left inside for a hollow");
@@ -366,11 +386,12 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& solid, const std::vector<Top
         const TopoDS_Shape made = ms.Shape();
         core = made;
       }
-      BRepAlgoAPI_Cut cut(solid, core, geom::progressRange());
+      KeptArguments<BRepAlgoAPI_Cut> cut(solid, core, geom::progressRange());
       if (geom::cancelled()) return R::failure(geom::kCancelledMessage);
       if (!cut.IsDone()) return R::failure("Shell failed: the hollow could not be cut");
       const TopoDS_Shape out = cut.Shape();
       if (!BRepCheck_Analyzer(out).IsValid()) return R::failure("Shell gave an invalid shape: try a thinner wall");
+      if (!hollowed(out)) return R::failure("Shell failed: no room left inside for a hollow");
       return out;
     }
     TopTools_ListOfShape faces;
@@ -381,7 +402,9 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& solid, const std::vector<Top
     if (geom::cancelled()) return R::failure(geom::kCancelledMessage);
     if (!mk.IsDone()) return R::failure("Shell failed: the walls may be thicker than the solid allows");
     const TopoDS_Shape out = mk.Shape();
+    if (out.IsNull()) return R::failure("Shell failed: the walls may be thicker than the solid allows");
     if (!BRepCheck_Analyzer(out).IsValid()) return R::failure("Shell gave an invalid shape: try a thinner wall");
+    if (!hollowed(out)) return R::failure("Shell failed: no room left inside for a hollow");
     return out;
   } catch (const Standard_Failure& e) {
     return R::failure("Shell failed (the walls may be too thick): " + occtMessage(e));
@@ -390,8 +413,9 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& solid, const std::vector<Top
 
 namespace {
 
-Result<TopoDS_Shape> tryRoundCorners(const TopoDS_Face& face, const std::vector<gp_Pnt>& corners, double size,
+Result<TopoDS_Shape> tryRoundCorners(const TopoDS_Face& given, const std::vector<gp_Pnt>& corners, double size,
                                      bool chamfer) {
+  const TopoDS_Face face = TopoDS::Face(workingCopy(given));
   using R = Result<TopoDS_Shape>;
   const char* what = chamfer ? "Chamfer" : "Fillet";
   TopTools_IndexedDataMapOfShapeListOfShape edgesAt;

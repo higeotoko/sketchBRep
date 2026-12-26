@@ -14,6 +14,7 @@
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/FoundationInsulation.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
 
@@ -447,4 +448,24 @@ TEST_F(EarthFloors, APlanDrawsTheStepAsOneLineAndTheEarthFloorPatterned) {
   EXPECT_NE(pattern(at100).find("網掛け"), std::string::npos) << pattern(at100);
   ok("set_room_finish", {{"id", room}, {"floor", "磁器質タイル 300角"}});
   EXPECT_NE(pattern(plan(100)).find("タイル目地 300 角"), std::string::npos) << pattern(plan(100));
+}
+
+// Lane houses2: stems insulated round the 土間 only (the floor itself insulated) are said to be so, and the side the insulation
+// is on is the 土間's; before, the sheets read 「基礎断熱工法」 and drew it along every stem.
+TEST_F(EarthFloors, InsulationRoundTheEarthFloorOnlyIsSaidSo) {
+  house();
+  entranceRoom();
+  ok("make_earth_floor", {{"room", entrance}, {"floor_offset", -180}, {"doors", false}});
+  json stems = json::array();
+  for (const auto& o : m.document().objects())
+    if (o.attributes.count("kind") && o.attributes.at("kind") == "foundation_stem") stems.push_back(o.id);
+  ASSERT_FALSE(stems.empty());
+  ok("set_insulation", {{"ids", stems}, {"material", "押出法ポリスチレンフォーム 3種bA"}, {"thickness_mm", 50}, {"conductivity", 0.028}, {"placement", "inside"}, {"source", "試し"}});
+  ok("set_insulation", {{"ids", {slabId}}, {"material", "押出法ポリスチレンフォーム 3種bA"}, {"thickness_mm", 65}, {"conductivity", 0.028}, {"placement", "fill"}, {"source", "試し"}});
+  EXPECT_TRUE(foundationInsulationForEarthOnly(m.document()));
+  EXPECT_NE(foundationInsulationWithScope(m.document()).find("土間床等のまわりだけ"), std::string::npos);
+  const auto into = intoEarthFloorAt(m.document(), gp_Pnt(5 * M, 0, 0), 200);  // the south wall: the 土間 is to the north
+  ASSERT_TRUE(into);
+  EXPECT_NEAR(into->Y(), 1, 1e-6);
+  EXPECT_FALSE(intoEarthFloorAt(m.document(), gp_Pnt(1 * M, 4 * M, 0), 200));  // the far wall has none
 }

@@ -7,9 +7,13 @@
 #include <Bnd_Box.hxx>
 #include <Bnd_OBB.hxx>
 #include <GProp_GProps.hxx>
+#include <Message_ProgressIndicator.hxx>
+#include <Message_ProgressScope.hxx>
+#include <Standard_Handle.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ListOfShape.hxx>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -45,6 +49,21 @@ bool matches(const Object& o, const std::string& matcher) {
 bool matchesAny(const Object& o, const std::vector<std::string>& matchers) {
   return std::any_of(matchers.begin(), matchers.end(), [&](const std::string& m) { return matches(o, m); });
 }
+
+// Lane fuzz1: ends one Boolean at the check's time limit (two shapes of hundreds of faces took minutes alone).
+class Deadline : public Message_ProgressIndicator {
+ public:
+  explicit Deadline(double seconds)
+      : end_(std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<long long>(std::min(seconds, 1e6) * 1000))) {}
+  Standard_Boolean UserBreak() override { return over() ? Standard_True : Standard_False; }
+  bool over() const { return std::chrono::steady_clock::now() >= end_; }
+
+ protected:
+  void Show(const Message_ProgressScope&, const Standard_Boolean) override {}
+
+ private:
+  std::chrono::steady_clock::time_point end_;
+};
 
 struct Item {
   const Object* object = nullptr;
@@ -151,6 +170,11 @@ Options optionsFromJson(const json& a) {
       throw std::runtime_error("'limit' must be a whole number of 1 or more");
     o.limit = a.at("limit").get<int>();
   }
+  if (a.contains("time_limit_s")) {
+    if (!a.at("time_limit_s").is_number() || !(a.at("time_limit_s").get<double>() > 0))
+      throw std::runtime_error("'time_limit_s' must be a number over 0 (seconds)");
+    o.timeLimitS = a.at("time_limit_s").get<double>();
+  }
   return o;
 }
 
@@ -209,7 +233,8 @@ json checkInterference(const Document& d, const Options& options) {
 
   const auto& allowances = interferenceAllowances();
   std::map<std::string, long long> allowedBy;
-  long long boxOverlap = 0, apart = 0, computed = 0, com01 = 0, allowed = 0, small = 0;
+  long long boxOverlap = 0, apart = 0, computed = 0, com01 = 0, allowed = 0, small = 0, notReached = 0;
+  double spentSeconds = 0;
   json clashes = json::array(), notEvaluated = json::array();
   struct Found {
     double volume;
@@ -253,6 +278,15 @@ json checkInterference(const Document& d, const Options& options) {
           continue;
         }
       }
+      if (spentSeconds >= options.timeLimitS) {  // lane fuzz1: house upon house took over 15 minutes
+        ++notReached;
+        continue;
+      }
+      struct Timed {
+        double& total;
+        std::chrono::steady_clock::time_point from;
+        ~Timed() { total += std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count(); }
+      } timed{spentSeconds, std::chrono::steady_clock::now()};
       ++computed;
       double volume = 0;
       Bnd_Box overlap;
@@ -274,7 +308,14 @@ json checkInterference(const Document& d, const Options& options) {
           common.SetArguments(arguments);
           common.SetTools(tools);
           common.SetNonDestructive(true);
-          common.Build();
+          // (Never less than a second: the first pair is always looked at.)
+          const Handle(Deadline) deadline = new Deadline(std::max(1.0, options.timeLimitS - spentSeconds));
+          common.Build(deadline->Start());
+          if (deadline->over() && (!common.IsDone() || common.HasErrors() || common.Shape().IsNull())) {
+            --computed;
+            ++notReached;
+            continue;
+          }
           if (!common.IsDone() || common.HasErrors()) {
             notEvaluated.push_back({{"a", oa.id}, {"b", ob.id}, {"reason", "boolean_failed"},
                                     {"message", "この 2 つの重なりの形状演算ができませんでした（未評価）"}});
@@ -312,7 +353,14 @@ json checkInterference(const Document& d, const Options& options) {
       found.push_back({volume, std::move(row)});
     }
   }
-  std::stable_sort(found.begin(), found.end(), [](const Found& l, const Found& r) { return l.volume > r.volume; });
+  // Lane fuzz1: by the volume as told, then by the ids: many are alike to the last digits, and came in another order (or not
+  // within the limit) when the same file was opened again.
+  std::stable_sort(found.begin(), found.end(), [](const Found& l, const Found& r) {
+    const double lv = std::round(l.volume), rv = std::round(r.volume);
+    if (lv != rv) return lv > rv;
+    return std::pair(l.row["a"].get_ref<const std::string&>(), l.row["b"].get_ref<const std::string&>()) <
+           std::pair(r.row["a"].get_ref<const std::string&>(), r.row["b"].get_ref<const std::string&>());
+  });
   for (std::size_t k = 0; k < found.size() && static_cast<int>(k) < options.limit; ++k) clashes.push_back(found[k].row);
   json allowedRows = json::array();
   for (const Allowance& r : allowances)
@@ -335,6 +383,12 @@ json checkInterference(const Document& d, const Options& options) {
       {"not_solid", notSolid},
       {"skipped", {{"hidden", hidden}, {"display_only", displayOnly}}},
       {"not_evaluated", notEvaluated},
+      {"time_limit",
+       {{"seconds", options.timeLimitS},
+        {"pairs_not_checked", notReached},
+        {"message", notReached == 0 ? std::string()
+                                    : "時間の上限に届き、" + std::to_string(notReached) +
+                                          " 組は見ていません（未評価）。ids で見る物をしぼるか、time_limit_s を延ばします"}}},
       {"min_volume_mm3", options.minVolume},
       {"sequence", d.sequence()},
       {"note",

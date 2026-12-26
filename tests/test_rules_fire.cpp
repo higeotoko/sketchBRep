@@ -144,7 +144,9 @@ TEST_F(RulesFire, HomeFireAlarmsByTheNationalRulesAndTheRegionsOrdinance) {
   EXPECT_TRUE(found);
 }
 
-TEST_F(RulesFire, BedroomsOnlyOnTheGroundFloorNeedTheStairFromTheTopStorey) {
+// 省令138号 第4条第2号: 「避難階から上方に数えた階数が二以上である階」 with a bedroom only on the 避難階: the stair of the 3rd
+// storey, not of a two-storey house (lane lawaudit1).
+TEST_F(RulesFire, BedroomsOnlyOnTheGroundFloorNeedTheStairFromTheThirdStorey) {
   house();
   ok("set_project_outline", {{"items", {{"region", "jp-14100"}}}});
   // 1F: a bedroom too (the LDK becomes a bedroom by its kind), 2F a study (other habitable room).
@@ -161,8 +163,28 @@ TEST_F(RulesFire, BedroomsOnlyOnTheGroundFloorNeedTheStairFromTheTopStorey) {
     stairTop = stairTop || (p.target == stair && p.basis.find("第4条第2号") != std::string::npos);
     heatOnly = heatOnly || (p.target == ldk && p.note.find("熱式だけ") != std::string::npos);
   }
-  EXPECT_TRUE(stairTop);
+  EXPECT_FALSE(stairTop);
   EXPECT_TRUE(heatOnly);
+}
+
+TEST_F(RulesFire, BedroomsOnlyOnTheGroundFloorOfAThreeStoreyHouseNeedTheTopStair) {
+  house();
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "3FL", 6000}}));
+  ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"thickness", 200}, {"height", 2800}, {"base", 6000}});
+  const std::string top = ok("create_room", {{"at", {3000, 3000}}, {"base", 6000}, {"name", "書斎"}})["id"];
+  const std::string upper = ok("create_stair", {{"path", {{7000, 500}, {7000, 4000}}}, {"rise", 3000}, {"width", 800}, {"base", 3000}})["id"];
+  const auto kind = [&](const std::string& room, const char* k) {
+    sbr::doc::RoomFinish f = sbr::doc::roomFinishOf(*modeler.document().find(room));
+    f.kind = k;
+    ASSERT_TRUE(modeler.setRoomFinish(room, f));
+  };
+  kind(ldk, "bedroom");
+  kind(bedroom, "other_habitable");
+  kind(top, "other_habitable");
+  bool stairTop = false;
+  for (const auto& p : sbr::doc::homeFireAlarms(modeler.document()).places)
+    stairTop = stairTop || (p.target == upper && p.basis.find("第4条第2号") != std::string::npos);
+  EXPECT_TRUE(stairTop);
 }
 
 TEST_F(RulesFire, YokohamasBasementGroundOrdinanceIsNotForADetachedHouse) {

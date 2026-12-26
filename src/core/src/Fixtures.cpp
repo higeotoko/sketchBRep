@@ -9,6 +9,7 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <tuple>
 
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
@@ -297,12 +298,25 @@ std::string fixtureSourceText(const FixtureFamily& f) {
 
 bool isFixture(const Object& o) { return attr(o, "kind") == "fixture" && std::holds_alternative<TextNote>(o.recipe.base); }
 
+// Lane sheeteyes2: a kitchen's sink across its width, from its middle (the plan symbol's and the services drawing's, one rule).
+std::pair<double, double> kitchenSinkAcross(const FixtureProduct& p) {
+  const double margin = 150, width = std::min(800.0, p.width * 0.3);
+  return {p.width / 2 - margin - width, p.width / 2 - margin};
+}
+
 std::vector<gp_Pnt> FixtureInfo::outline() const {
   if (!product) return {};
   const gp_Vec f(front), s(across(front));
   const double w = product->width / 2, d = product->depth / 2;
   return {position.Translated(s * w - f * d), position.Translated(-s * w - f * d), position.Translated(-s * w + f * d),
           position.Translated(s * w + f * d)};
+}
+
+gp_Pnt FixtureInfo::plumbingPoint() const {
+  if (!product || product->kind != "kitchen") return position;
+  const auto [x0, x1] = kitchenSinkAcross(*product);
+  const double d = product->depth / 2, y0 = -d + 80, y1 = std::min(d - 80, -d + 80 + 450);
+  return position.Translated(gp_Vec(across(front)) * ((mirrored ? -1.0 : 1.0) * (x0 + x1) / 2) + gp_Vec(front) * ((y0 + y1) / 2));
 }
 
 std::vector<FixtureInfo> fixturesIn(const Document& document) {
@@ -472,6 +486,9 @@ Status changeFixture(Modeler& modeler, const ObjectId& id, const FixtureChange& 
     const gp_Dir front = change.front ? gp_Dir(change.front->X(), change.front->Y(), 0) : now->front;
     change.position = now->position.Translated(gp_Vec(front) * ((product->depth - now->product->depth) / 2));
   }
+  for (const auto& words : {change.partNumber, change.accessories})
+    if (words && (words->size() > 300 || words->find_first_of("\r\n") != std::string::npos))
+      return Status::failure("品番・付属品は 1 行、300 バイトまで（漢字で約 100 字）です");
   if (change.front && std::hypot(change.front->X(), change.front->Y()) < 1e-6)
     return Status::failure("向き（front）は水平の向きです");
   CommandStack& history = modeler.history();
@@ -499,8 +516,133 @@ Status changeFixture(Modeler& modeler, const ObjectId& id, const FixtureChange& 
   }
   if (change.mirrored)
     if (Status s = modeler.setAttribute(ids, "fixture_mirror", *change.mirrored ? "1" : ""); !s) return fail(s);
+  if (change.partNumber || change.accessories) {  // lane refcompare5
+    const Object* current = modeler.document().find(id);
+    const std::string part = change.partNumber ? *change.partNumber : attr(*current, "fixture_part_number");
+    const std::string with = change.accessories ? *change.accessories : attr(*current, "fixture_accessories");
+    const std::string of = part.empty() && with.empty() ? std::string() : attr(*current, "fixture_product");
+    if (Status s = modeler.setAttribute(ids, "fixture_part_number", part); !s) return fail(s);
+    if (Status s = modeler.setAttribute(ids, "fixture_accessories", with); !s) return fail(s);
+    if (Status s = modeler.setAttribute(ids, "fixture_part_for", of); !s) return fail(s);
+  }
   history.endGroup();
   return Status::success();
+}
+
+// --- lane refcompare5: the tap, the drain and the product as ordered ------------------------
+
+namespace {
+FixtureOutlet outletOf(const std::string& kept) {  // "side back height", "-" for one not given; side in the fixture's own hand
+  FixtureOutlet out;
+  std::istringstream in(kept);
+  std::string word;
+  for (std::optional<double>* v : {&out.side, &out.back, &out.height})
+    if (in >> word && word != "-") *v = std::atof(word.c_str());
+  return out;
+}
+std::string outletKept(const FixtureOutlet& o) {
+  if (o.empty()) return {};
+  std::string out;
+  for (const std::optional<double>& v : {o.side, o.back, o.height}) {
+    char text[32] = "-";
+    if (v) std::snprintf(text, sizeof text, "%.10g", *v);
+    out += (out.empty() ? "" : " ") + std::string(text);
+  }
+  return out;
+}
+std::string plainMm(double v) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%.10g", v);
+  return text;
+}
+}  // namespace
+
+FixtureDetails fixtureDetails(const Document& document, const FixtureInfo& f) {
+  FixtureDetails out;
+  const Object* o = document.find(f.id);
+  if (!o) return out;
+  out.tap = outletOf(attr(*o, "fixture_tap"));
+  out.drain = outletOf(attr(*o, "fixture_drain"));
+  for (FixtureOutlet* p : {&out.tap, &out.drain})
+    if (f.mirrored && p->side && *p->side != 0) p->side = -*p->side;
+  const auto at = [&](const FixtureOutlet& p) -> std::optional<gp_Pnt> {
+    if (!p.side || !p.back || !f.product) return std::nullopt;
+    return f.position.Translated(gp_Vec(across(f.front)) * *p.side + gp_Vec(f.front) * (*p.back - f.product->depth / 2) +
+                                 gp_Vec(0, 0, p.height.value_or(0.0)));
+  };
+  out.tapAt = at(out.tap);
+  out.drainAt = at(out.drain);
+  out.positionSource = attr(*o, "fixture_position_source");
+  out.partNumber = attr(*o, "fixture_part_number");
+  out.accessories = attr(*o, "fixture_accessories");
+  const std::string outletsFor = attr(*o, "fixture_outlets_for"), partFor = attr(*o, "fixture_part_for");
+  out.positionsForOther = !outletsFor.empty() && outletsFor != f.productId;
+  out.partForOther = !partFor.empty() && partFor != f.productId;
+  return out;
+}
+
+Status setFixtureOutlets(Modeler& modeler, const ObjectId& id, const std::string& change) {
+  const json a = json::parse(change, nullptr, false);
+  if (!a.is_object()) return Status::failure("水栓・排水の位置は JSON の object で渡します");
+  std::optional<FixtureInfo> now;
+  for (const FixtureInfo& f : fixturesIn(modeler.document()))
+    if (f.id == id) now = f;
+  if (!now) return Status::failure("衛生器具ではありません：" + id);
+  FixtureDetails d = fixtureDetails(modeler.document(), *now);
+  const auto none = [](const json& v) { return v.is_null() || (v.is_string() && v.get<std::string>().empty()); };
+  for (const auto& [key, outlet, label] : {std::tuple<const char*, FixtureOutlet*, const char*>{"tap", &d.tap, "水栓"}, {"drain", &d.drain, "排水"}}) {
+    if (!a.contains(key)) continue;
+    const json& given = a.at(key);
+    if (none(given)) {
+      *outlet = {};
+      continue;
+    }
+    if (!given.is_object()) return Status::failure(std::string(label) + "の位置は {side_mm, back_mm" + (outlet == &d.tap ? ", height_mm" : "") + "} です");
+    for (const auto& [name, value] : given.items()) {
+      std::optional<double>* to = name == "side_mm" ? &outlet->side : name == "back_mm" ? &outlet->back
+                                  : name == "height_mm" && outlet == &d.tap ? &outlet->height : nullptr;
+      if (!to) return Status::failure(std::string(label) + "の位置に " + name + " はありません");
+      if (none(value)) {
+        to->reset();
+        continue;
+      }
+      if (!value.is_number()) return Status::failure(std::string(label) + "の位置は mm の数字です（空で未入力）");
+      const double v = value.get<double>();
+      const double low = name == "back_mm" ? -500.0 : -5000.0;
+      if (!std::isfinite(v) || v < low || v > 5000.0)
+        return Status::failure(std::string(label) + "の位置は " + plainMm(low) + "〜5000 mm です");
+      *to = v;
+    }
+  }
+  if (a.contains("position_source")) {
+    const json& s = a.at("position_source");
+    if (!none(s) && !s.is_string()) return Status::failure("位置の資料は文字です");
+    d.positionSource = none(s) ? std::string() : s.get<std::string>();
+    if (d.positionSource.size() > 300 || d.positionSource.find_first_of("\r\n") != std::string::npos)
+      return Status::failure("位置の資料は 1 行、300 バイトまで（漢字で約 100 字）です");
+  }
+  for (FixtureOutlet* p : {&d.tap, &d.drain})
+    if (now->mirrored && p->side && *p->side != 0) p->side = -*p->side;
+  const std::string tap = outletKept(d.tap), drain = outletKept(d.drain);
+  CommandStack& history = modeler.history();
+  history.beginGroup("Fixture Outlets");
+  for (const auto& [key, value] : {std::pair<const char*, std::string>{"fixture_tap", tap}, {"fixture_drain", drain},
+                                   {"fixture_position_source", d.positionSource},
+                                   {"fixture_outlets_for", tap.empty() && drain.empty() ? std::string() : now->productId}})
+    if (const Status s = modeler.setAttribute({id}, key, value); !s) {
+      history.abortGroup();
+      return s;
+    }
+  history.endGroup();
+  return Status::success();
+}
+
+std::string fixtureOutletText(const FixtureOutlet& o, bool height) {
+  if (o.empty()) return "未入力";
+  std::string out = !o.side ? "左右 未入力" : *o.side == 0 ? "芯" : (*o.side > 0 ? "右 " : "左 ") + plainMm(std::abs(*o.side));
+  out += "・背から " + (o.back ? plainMm(*o.back) : std::string("未入力"));
+  if (height) out += "・高さ " + (o.height ? plainMm(*o.height) : std::string("未入力"));
+  return out;
 }
 
 // --- the checks --------------------------------------------------------------------------
@@ -586,6 +728,31 @@ std::vector<FixtureCheck> fixtureChecks(const Document& document) {
     out.push_back(std::move(c));
   }
   return out;
+}
+
+std::string doorBehindFixture(const Document& document, const ObjectId& fixture, double clearMm, double touchMm) {
+  for (const FixtureInfo& f : fixturesIn(document)) {
+    if (f.id != fixture) continue;
+    if (!f.product || f.kind == "unit_bath") return {};
+    const std::vector<gp_Pnt> outline = f.outline();
+    if (outline.empty()) return {};
+    for (const OpeningRow& row : openingSchedule(document).rows) {
+      if (row.kind == "window" || std::abs(row.storeyZ() - f.position.Z()) > 300.0 || std::abs(row.normal.Z()) > 0.5) continue;
+      const gp_Vec out(row.normal), along(-row.normal.Y(), row.normal.X(), 0.0);
+      double s0 = 1e18, s1 = -1e18, n0 = 1e18, n1 = -1e18;
+      for (const gp_Pnt& p : outline) {
+        const gp_Vec v(p.X() - row.center.X(), p.Y() - row.center.Y(), 0.0);
+        s0 = std::min(s0, v.Dot(along)), s1 = std::max(s1, v.Dot(along));
+        n0 = std::min(n0, v.Dot(out)), n1 = std::max(n1, v.Dot(out));
+      }
+      // The opening's centre is on the face it was cut from: the wall is behind it, `depth` thick.
+      if (std::min(s1, row.width / 2) - std::max(s0, -row.width / 2) > touchMm &&
+          std::min(n1, clearMm) - std::max(n0, -row.depth - clearMm) > 50.0)
+        return (row.kind == "door" ? "戸 " : "開口 ") + row.mark;
+    }
+    return {};
+  }
+  return {};
 }
 
 std::vector<PermitCheck> fixturePlanChecks(const Document& document) {
@@ -750,7 +917,7 @@ json familyJson(const FixtureFamily& f, bool products) {
   }
   return j;
 }
-json fixtureOne(const FixtureInfo& f, const std::vector<FixtureCheck>& checks) {
+json fixtureOne(const Document& document, const FixtureInfo& f, const std::vector<FixtureCheck>& checks) {
   json j = {{"id", f.id}, {"kind", f.kind}, {"kind_label", fixtureKindLabel(f.kind)}, {"product", f.productId},
             {"position", json::array({f.position.X(), f.position.Y(), f.position.Z()})},
             {"front", json::array({f.front.X(), f.front.Y()})}, {"mirrored", f.mirrored}};
@@ -763,6 +930,10 @@ json fixtureOne(const FixtureInfo& f, const std::vector<FixtureCheck>& checks) {
   } else {
     j["stale"] = true;
   }
+  const FixtureDetails d = fixtureDetails(document, f);  // lane refcompare5
+  j["part_number"] = d.partNumber;
+  j["accessories"] = d.accessories;
+  if (d.partForOther) j["part_number_for_other_product"] = true;
   for (const FixtureCheck& c : checks)
     if (c.fixture == f.id) {
       j["room"] = c.room.empty() ? json(nullptr) : json{{"id", c.room}, {"name", c.roomName}, {"level", c.roomLevel}};
@@ -804,14 +975,14 @@ std::string fixtureCatalogJson(const std::string& kind, const std::string& produ
 std::string fixturesJson(const Document& document) {
   const auto checks = fixtureChecks(document);
   json list = json::array();
-  for (const FixtureInfo& f : fixturesIn(document)) list.push_back(fixtureOne(f, checks));
+  for (const FixtureInfo& f : fixturesIn(document)) list.push_back(fixtureOne(document, f, checks));
   return json{{"fixtures", list}}.dump();
 }
 
 std::string fixtureJson(const Document& document, const ObjectId& id) {
   const auto checks = fixtureChecks(document);
   for (const FixtureInfo& f : fixturesIn(document))
-    if (f.id == id) return fixtureOne(f, checks).dump();
+    if (f.id == id) return fixtureOne(document, f, checks).dump();
   return "null";
 }
 
@@ -899,9 +1070,9 @@ std::vector<Item> fixtureSymbol(const doc::FixtureProduct& p, const gp_Pnt2d& at
     rect(-W, -D, W, D);
     // The sink at one end (the catalog's base plan has the cooktop at the other; its place is a symbol's). The cooktop
     // itself is the device こんろ等 (docs/337: its kind and heat output go on the plan, 令第20条の3), not drawn twice here.
-    const double margin = 150, sinkW = std::min(800.0, p.width * 0.3);
+    const auto [sink0, sink1] = doc::kitchenSinkAcross(p);
     const double y0 = -D + 80, y1 = std::min(D - 80, -D + 80 + 450);
-    rounded(W - margin - sinkW, y0, W - margin, y1, 40);
+    rounded(sink0, y0, sink1, y1, 40);
     if (p.layout == "peninsula_i") poly({P(-W, y1 + 140), P(W, y1 + 140)}, false);
   } else if (p.kind == "laundry_pan") {
     rounded(-W, -D, W, D, 40);

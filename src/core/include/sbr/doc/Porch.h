@@ -92,7 +92,8 @@ struct PorchInfo {
   gp_Dir out, along;         // out from the wall; to the right seen from outside
   double behind = 0.0;       // from the face back to the wall's centre line
   double rise = 0.0;         // of each step
-  double groundZ = 0.0, topZ = 0.0;
+  double groundZ = 0.0, topZ = 0.0;  // the ground at its foot, its floor
+  double glZ = 0.0;                  // lane houses3: the design GL the drawings' 「GL+」 are from (the ground at its foot may be lower)
   double floorLevel = 0.0;   // the FL of the storey behind the door (the door's foot when unknown)
   std::string canopy;        // the canopy found over it (empty: none)
   std::vector<std::string> problems;  // what no longer matches (the door gone, the canopy gone, moved by hand)
@@ -112,6 +113,7 @@ struct PorchCount {
   ObjectId id;
   std::string name, type;
   double floorMm2 = 0.0;
+  double behind = 0.0;  // the wall's centre line they are counted from, behind its face (lane sheeteyes2)
   std::vector<std::vector<gp_Pnt>> floorParts, building;
   double buildingMm2 = 0.0;  // the cells' sum (before joining with the rest)
   std::string canopy;
@@ -137,7 +139,7 @@ std::vector<PlanRect> eavesCountedCells(const PlanRect& canopy, const std::vecto
 // behind the door when there is one, else the door's foot − 180 (the 玄関 of 熊本県's example: not a law's value); for
 // "ground", one rise under the door's foot. Returns its id.
 Result<ObjectId> makePorch(Modeler& modeler, const PorchSpec& spec);
-// Made again with `spec` (its name kept). Returns the new id.
+// Made again with `spec` (its name and id kept). Returns its id.
 Result<ObjectId> changePorch(Modeler& modeler, const ObjectId& id, const PorchSpec& spec);
 // The spec of `args` (JSON as make_porch takes it) over `base`.
 Result<PorchSpec> porchSpecFromJson(const std::string& argsJson, PorchSpec base = {});

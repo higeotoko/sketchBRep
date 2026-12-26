@@ -9,7 +9,10 @@
 //   outside it pointing at it, on the member (the big ▽ beside the member floated in the bays).
 #include <algorithm>
 #include <cmath>
+#include <cctype>
+#include <cstdlib>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -33,9 +36,11 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteFit.h"
 
 namespace sbr::draw::detail {
 namespace {
@@ -239,7 +244,7 @@ void addRoofPlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       const double pitch = std::hypot(n.X(), n.Y()) / n.Z() * 10.0;
       char words[32];
       std::snprintf(words, sizeof words, "%g/10", std::round(pitch * 10.0) / 10.0);
-      view.bracingMarks.push_back({c.Translated(side * (2.0 * paper)), words, 2.5});
+      view.bracingMarks.push_back(View::BracingMark::led(c.Translated(side * (2.0 * paper)), c, words, 2.5));
       ++planes;
     }
   }
@@ -284,34 +289,39 @@ std::vector<HoldDown> holdDownColumns(const doc::Document& document, bool* evalu
   const nlohmann::json n = nlohmann::json::parse(*made, nullptr, false);
   if (!n.is_object()) return out;
   if (evaluated) *evaluated = n.value("evaluated", 0) > 0;
-  // the first storey: the lowest of the floors the rows name (the storey's number, 1 2 ...; else by the levels' heights)
-  std::map<std::string, double> height;
-  for (const doc::FloorLevel& l : document.settings().levels) height[l.id] = l.elevation;
+  // Lane houses3 (家 D-1): the first storey by the storey the N value was worked out for (the frame's), not by reading the
+  // 壁量計算's floor id: any word may be one, and with 「1F」「2F」 the second storey was taken for the first, so the
+  // 基礎・土台伏図 said no 引き寄せ金物 is needed where four HD-B20 are.
   for (const auto& c : n.value("columns", nlohmann::json::array())) {
-    const std::string floor = c.value("floor_id", std::string());
-    if (!height.count(floor) && !floor.empty() && std::all_of(floor.begin(), floor.end(), [](char ch) { return ch >= '0' && ch <= '9'; }))
-      height[floor] = std::stod(floor);
-  }
-  std::string lowest;
-  for (const auto& c : n.value("columns", nlohmann::json::array())) {
-    const std::string floor = c.value("floor_id", std::string());
-    const double h = height.count(floor) ? height.at(floor) : 1e300;
-    if (lowest.empty() || h < (height.count(lowest) ? height.at(lowest) : 1e300)) lowest = floor;
-  }
-  for (const auto& c : n.value("columns", nlohmann::json::array())) {
-    if (!c.contains("at") || c.value("status", std::string()) != "evaluated") continue;
+    if (!c.contains("at")) continue;
     const std::string floor = c.value("floor_id", std::string());
     HoldDown h;
     h.x = c.at("at").at(0).get<double>();
     h.y = c.at("at").at(1).get<double>();
     h.floorId = floor;
-    h.firstStorey = floor == lowest;
+    h.firstStorey = c.value("storey", 0) == 1;
+    if (c.value("status", std::string()) != "evaluated") {  // lane codereview4: told, not left out
+      h.open = true;
+      out.push_back(h);
+      continue;
+    }
     h.foot = holdDownMark(c.value("foot", std::string()));
     h.head = holdDownMark(c.value("head", std::string()));
     h.mark = c.value("joint", std::string());
     if (h.foot || h.head) out.push_back(h);
   }
   return out;
+}
+
+std::string openHoldDownWords(const doc::Document& document, const std::vector<HoldDown>& columns) {
+  int count = 0;
+  std::string places;
+  for (const HoldDown& h : columns) {
+    if (!h.open || !h.firstStorey) continue;
+    if (++count <= 8) places += (places.empty() ? "" : "、") + doc::gridPlace(document, gp_Pnt(h.x, h.y, 0));
+  }
+  if (count == 0) return {};
+  return "N値が 5.6 を超えるか未評価の 1階の柱 " + std::to_string(count) + " 本（" + places + (count > 8 ? " ほか" : "") + "）";
 }
 
 void jointTick(View& view, const gp_Pnt2d& c, const gp_Vec2d& along, double halfWidth, double paper) {
@@ -377,6 +387,18 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       view.calculationNotes.push_back("床下地合板：" + (kind.empty() ? std::string("種類 未入力（構造・材料の入力）") : kind) + "　厚 " + t +
                                       " mm　くぎ・間隔 " + (nails.empty() ? std::string("未入力（構造の仕様）") : nails) +
                                       "　床の全面に張る（割付は描いていない。符号は部材符号表）。");
+      // Lane drawpolish1: the product's own thickness in its name (構造用合板 t28) beside a storey drawn with another: which
+      // one to buy cannot be read.
+      for (std::size_t p = kind.find('t'); p != std::string::npos; p = kind.find('t', p + 1)) {
+        if (p + 1 >= kind.size() || !std::isdigit(static_cast<unsigned char>(kind[p + 1])) ||
+            (p > 0 && std::isalnum(static_cast<unsigned char>(kind[p - 1]))))
+          continue;
+        const double named = std::strtod(kind.c_str() + p + 1, nullptr);
+        if (std::none_of(thick.begin(), thick.end(), [&](long v) { return std::abs(v - named) < 0.6; }))
+          view.calculationNotes.push_back("要確認：床下地合板の名前の厚さ（" + kind.substr(p, kind.find_first_not_of("0123456789.", p + 1) - p) +
+                                          "）と、この階の部材の厚さ " + t + " mm が違います。");
+        break;
+      }
     }
     if (preset == "first_floor") return;
   }
@@ -410,11 +432,24 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       }
     if (strip) {
       const Box3* south = nullptr;
-      for (const Box3& s : sills)
-        if (s.x1 - s.x0 > s.y1 - s.y0 && (!south || s.y0 < south->y0 - 1 || (s.y0 < south->y0 + 1 && s.x1 - s.x0 > south->x1 - south->x0)))
-          south = &s;
+      // Lane refbuild6: F1 is not where the foundation is dug down: the first of a sill's places that is clear of it.
+      const auto dug = doc::deepFoundations(document);
+      const auto placeOn = [&](const Box3& s, bool sloped) -> std::optional<double> {
+        for (const double f : {0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9})
+          if (const double at = s.x0 + (s.x1 - s.x0) * f + 455.0 * 0.5; at < s.x1 - 100.0 && !doc::onDeepEdge(dug, at, (s.y0 + s.y1) / 2, sloped)) return at;
+        return std::nullopt;
+      };
+      bool clear = true;  // of the sloped concrete too, where a sill has such a place
+      const auto find = [&] {
+        for (const Box3& s : sills)
+          if (s.x1 - s.x0 > s.y1 - s.y0 && (dug.empty() || placeOn(s, clear)) &&
+              (!south || s.y0 < south->y0 - 1 || (s.y0 < south->y0 + 1 && s.x1 - s.x0 > south->x1 - south->x0)))
+            south = &s;
+      };
+      find();
+      if (!south && !dug.empty()) clear = false, find();
       if (south) {
-        const double x = (south->x0 + south->x1) / 2 + 455.0 * 0.5;
+        const double x = dug.empty() ? (south->x0 + south->x1) / 2 + 455.0 * 0.5 : *placeOn(*south, clear);
         const auto uv = [&](double px, double py) {
           const gp_Pnt l = gp_Pnt(px, py, sillTop).Transformed(toLocal);
           return gp_Pnt2d(l.X(), l.Y());
@@ -455,8 +490,18 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       return std::none_of(bolts.begin(), bolts.end(), [&](const gp_Pnt2d& b) { return b.Distance(gp_Pnt2d(x, y)) < 2.3 * paper; });
     };
     int drawn = 0;
+    // Lane sheeteyes1: a bolt for each metal at the foot (「HD-B15×2」 is two): the four corners of 例題E had one each.
+    std::vector<HoldDown> each;
     for (const HoldDown& h : holds) {
       if (!h.firstStorey || !h.foot) continue;
+      int count = 1;
+      for (const auto& method : construction::jointMethods())
+        if (method.mark == h.mark)
+          if (const auto times = method.abbreviation.rfind("×"); times != std::string::npos)
+            count = std::max(1, std::atoi(method.abbreviation.c_str() + times + std::string("×").size()));
+      each.insert(each.end(), static_cast<std::size_t>(count), h);
+    }
+    for (const HoldDown& h : each) {
       const Standing* at = nullptr;
       for (const Standing& s : standing)
         if (h.x >= s.box.x0 - 1 && h.x <= s.box.x1 + 1 && h.y >= s.box.y0 - 1 && h.y <= s.box.y1 + 1) at = &s;
@@ -503,13 +548,18 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       const double r = 1.1 * paper;
       tri.points = {c.Translated(gp_Vec2d(0, r)), c.Translated(gp_Vec2d(-r * 0.87, -r * 0.5)), c.Translated(gp_Vec2d(r * 0.87, -r * 0.5))};
       view.items.push_back(std::move(tri));
+      bolts.emplace_back(spot->X(), spot->Y());  // the next one clear of it
       ++drawn;
     }
     if (drawn > 0) view.symbols.insert("hold_down_anchor");
     else if (!standing.empty())
       view.calculationNotes.push_back(!evaluated
                                           ? "ホールダウン用アンカーボルト：N値計算の結果が無いので描いていません（柱頭柱脚金物算定表）。"
-                                          : "ホールダウン用アンカーボルト：1階の柱脚に引き寄せ金物（（へ）〜（ぬ））の要る柱はありません（柱頭柱脚金物算定表）。");
+                                          : openHoldDownWords(document, holds).empty()
+                                                ? "ホールダウン用アンカーボルト：1階の柱脚に引き寄せ金物（（へ）〜（ぬ））の要る柱はありません（柱頭柱脚金物算定表）。"
+                                                : "ホールダウン用アンカーボルト：N値を評価できた 1階の柱には、引き寄せ金物（（へ）〜（ぬ））の要る柱はありません（柱頭柱脚金物算定表）。");
+    if (const std::string open = openHoldDownWords(document, holds); evaluated && !open.empty())
+      view.calculationNotes.push_back("要確認：" + open + "は、引き寄せ金物が決まっていないので △ を描いていません（柱頭柱脚金物算定表）。");
     return;
   }
   // A-2: the 2階床伏図: the columns of the storey below, under the floor (their tops within the floor's beams), and the

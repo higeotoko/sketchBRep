@@ -9,6 +9,7 @@
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetNotes.h"
@@ -120,6 +121,31 @@ TEST_F(SheetNotes, PlanNotesForStairsAndTheRoomWithFire) {
   ASSERT_NE(row(finishes, "台所"), nullptr);
   EXPECT_EQ(row(finishes, "台所")->back(), "準不燃");
   (void)kitchen;
+}
+
+// Lane drawreview5 (例題K): the plan and the 仕上げ表 judge a kitchen's 内装制限 by one rule: an electric cooker uses no fire on
+// both; a sealed one is out of the 換気 only, its 内装制限 on both.
+TEST_F(SheetNotes, TheInteriorRestrictionIsOneOnThePlanAndTheSchedule) {
+  house();
+  ASSERT_TRUE(modeler.placeDevice("cooking_appliance", gp_Pnt(3000, 2500, 850), std::nullopt, "こんろ"));
+  const std::string stove = sbr::doc::Modeler::devicesIn(modeler.document()).front().id;
+  sbr::doc::Modeler::DeviceVentilation v;
+  v.fuel = "electric";
+  ASSERT_TRUE(modeler.setDeviceVentilation(stove, v));
+  // Lane housefix2 (base490m): an electric cooker alone is not said to be outside the rule: 「要確認」, asked where it is filed.
+  EXPECT_EQ(sbr::doc::interiorFireCheck(modeler.document()).state, "要確認");
+  auto notes = sbr::doc::planSheetNotes(modeler.document(), 0.0);
+  EXPECT_TRUE(has(notes, "火を使用する設備器具が無い")) << testing::PrintToString(notes);
+  EXPECT_FALSE(has(notes, "内装制限")) << testing::PrintToString(notes);
+  EXPECT_NE(sbr::doc::scheduleTable(modeler.document(), 3).headers.back(), "内装制限");
+  v.fuel = "city_gas";
+  v.heat = 8.6;
+  v.sealed = true;
+  ASSERT_TRUE(modeler.setDeviceVentilation(stove, v));
+  notes = sbr::doc::planSheetNotes(modeler.document(), 0.0);
+  EXPECT_FALSE(has(notes, "火を使用する設備器具が無い")) << testing::PrintToString(notes);
+  EXPECT_TRUE(has(notes, "内装制限（令第128条の5第6項）")) << testing::PrintToString(notes);
+  EXPECT_EQ(sbr::doc::scheduleTable(modeler.document(), 3).headers.back(), "内装制限");
 }
 
 // Lane draftfix2 (製図レビュー A-10): the 下地・巾木・廻り縁 always (they were only when some room had one), 「―」 when not given.

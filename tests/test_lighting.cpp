@@ -103,7 +103,7 @@ bool says(const draw::Sheet& s, const std::string& part) {
 TEST_F(Lighting, KindsAreDevicesOfTheirOwnAndNotServicesOfThePermitDrawings) {
   std::set<std::string> all;
   for (const auto& [key, label] : doc::Modeler::deviceKinds()) EXPECT_TRUE(all.insert(key).second) << key;
-  EXPECT_EQ(doc::lightDeviceKinds().size(), 10u);
+  EXPECT_EQ(doc::lightDeviceKinds().size(), 13u);
   for (const doc::LightDeviceKind& k : doc::lightDeviceKinds()) {
     EXPECT_TRUE(all.count(k.key)) << k.key;
     EXPECT_FALSE(doc::isMepDeviceKind(k.key)) << k.key;

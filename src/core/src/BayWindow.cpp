@@ -1,5 +1,6 @@
 // Lane baywindow (docs/428 §4 の 5, docs/lanes/baywindow.md): the bay window (出窓). See sbr/doc/BayWindow.h.
 #include "sbr/doc/BayWindow.h"
+#include "MadeAgain.h"  // lane fuzz1
 #include "sbr/doc/PlanDetails.h"
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/Region.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 
@@ -22,6 +24,8 @@ constexpr const char* kKind = "baywindow";
 // The sources (read in this lane, 2026-12-06).
 constexpr const char* kNotice = "昭和61年4月30日 建設省住指発第115号 記 1 (10)";
 constexpr const char* kKanagawa = "神奈川県 建築基準法取扱基準（令和7年4月1日版・同年12月1日一部改訂。横浜市の取扱基準集が案内）";
+// Lane review10: with the words for a site elsewhere.
+std::string kanagawa(const Document& document) { return kKanagawa + kanagawaRuleAside(document); }
 constexpr double kMinHeight = 300.0;  // イ: 30 cm 以上
 constexpr double kMaxDepth = 500.0;   // ロ: 50 cm 以上突き出ていない
 constexpr double kFrame = 30.0, kGlass = 6.0, kGlassLines = 15.0;  // drawing sizes (as the openings' fittings)
@@ -262,9 +266,11 @@ Result<TopoDS_Shape> solidOf(const BayWindowSpec& s, const Seat& seat, const Lay
                             seat.along * (u1 - u0)));
     } else {
       // The roof's plan under a sloping plane (a wedge larger than it everywhere but at its top).
-      const double lo = l.ceilingZ - 100.0, far = reach + 2000.0;
-      const TopoDS_Shape wedge = prism({seat.at({u0 - 100.0, -100.0}, lo), seat.at({u0 - 100.0, far}, lo),
-                                        seat.at({u0 - 100.0, far}, std::max(lo + 10.0, slope(far))),
+      // Lane fuzz2: its foot goes as low as the plane does (the foot stayed and the plane was tilted up instead: the roof
+      // stood higher than its top_z and its edge thicker than its thickness).
+      const double beyond = reach + 2000.0, lo = std::min(l.ceilingZ - 100.0, slope(beyond) - 10.0);
+      const TopoDS_Shape wedge = prism({seat.at({u0 - 100.0, -100.0}, lo), seat.at({u0 - 100.0, beyond}, lo),
+                                        seat.at({u0 - 100.0, beyond}, slope(beyond)),
                                         seat.at({u0 - 100.0, -100.0}, slope(-100.0))},
                                        seat.along * (u1 - u0 + 200.0));
       const TopoDS_Shape block = upright(seat, l.roof, l.ceilingZ, top + 50.0);
@@ -311,6 +317,7 @@ Result<Stand> standOf(const Document& document, const ObjectId& host, const std:
   });
   if (it == list->end()) return R::failure("No opening '" + opening + "' in this wall");
   if (std::abs(it->normal.Z()) > 1e-6 || it->depth < 1.0) return R::failure("A bay window stands on an opening in a wall");
+  if (it->shape().raked()) return R::failure("上の辺が傾いた開口には出窓を付けられません（左右の高さを同じにしてから行います）");  // lane slopewin1
   Stand s;
   s.opening = *it;
   gp_Vec out(it->normal.X(), it->normal.Y(), 0);
@@ -540,6 +547,9 @@ Result<ObjectId> addBayWindow(Modeler& m, BayWindowSpec spec, const Object* was)
     o.attributes = was->attributes;  // what else was put on it (a tag, a material name) stays
     o.layer = was->layer;
     o.name = was->name;
+    o.material = was->material;  // lane fuzz2
+    o.color = was->color;
+    o.visible = was->visible;
   } else {
     o.name = m.freshName(!spec.name.empty() ? spec.name : "出窓");
   }
@@ -568,18 +578,15 @@ Result<ObjectId> changeBayWindow(Modeler& m, const ObjectId& id, const BayWindow
     if (const auto solid = solidOf(spec, stand->seat, *layout); !solid) return R::failure(solid.error());
   }
   const Object was = *o;
+  const auto made = madeAgain(m, was, [&] { return addBayWindow(m, spec, &was); });
+  if (!made) return R::failure(made.error());
   m.history().beginGroup("Change Bay Window");
-  if (const Status s = m.remove({id}); !s) {
-    m.history().abortGroup();
-    return R::failure(s.message());
-  }
-  const auto made = addBayWindow(m, spec, &was);
-  if (!made) {
-    m.history().abortGroup();
-    return R::failure(made.error());
-  }
+  Command change;
+  change.name = "Change Bay Window";
+  change.deltas.push_back({id, was, *made, m.document().indexOf(id)});
+  m.history().execute(std::move(change));
   m.history().endGroup();
-  return *made;
+  return id;
 }
 
 // ---- How they count ----
@@ -660,11 +667,11 @@ std::vector<BayWindowCount> bayWindowCounts(const Document& document) {
                                                        (b.spec.shelfSide == "left" ? "左" : "右") + "）：その部分を床面積に入れる"
                                                  : "(4) 棚等の独立した部分 なし";
     const std::string under = std::string("(5) 出窓の下の地袋 ") + (c.underOk ? "なし " + mark : "あり " + cross);
-    c.text = std::string(kNotice) + "：" + i + "／" + ro + "／" + ha + "\n" + kKanagawa + " p34〜35 1-2-10：(1) 下端は出窓の室内側の上面、"
+    c.text = std::string(kNotice) + "：" + i + "／" + ro + "／" + ha + "\n" + kanagawa(document) + " p34〜35 1-2-10：(1) 下端は出窓の室内側の上面、"
              "(2) 見付け面積は鉛直投影（図1-40）で測った／" + ceiling + "／" + shelf + "／" + under + "\n";
     if (c.counted) {
       c.state = "入れる";
-      c.text += "1 つ以上外れるので、床面積と建築面積に入れる " + m2(c.floorMm2) + "（建築面積：" + kKanagawa + " p57 2-2-6）。";
+      c.text += "1 つ以上外れるので、床面積と建築面積に入れる " + m2(c.floorMm2) + "（建築面積：" + kanagawa(document) + " p57 2-2-6）。";
       c.note = b.name + "：床面積・建築面積に入れる " + m2(c.floorMm2) + "（住指発第115号 1(10)・神奈川県取扱基準 1-2-10 の条件を外れる：" +
                (c.heightOk ? "" : "h=" + mm(c.h) + "＜300 ") + (c.depthOk ? "" : "d=" + mm(c.d) + "≧500 ") +
                (c.windowOk ? "" : "窓/見付け=" + percent(ratio) + "＜1/2 ") + (c.ceilingOk.value_or(true) ? "" : "天井が室の天井以上 ") +
@@ -791,8 +798,8 @@ std::vector<PermitCheck> bayWindowRoofChecks(const Document& document) {
       details += "\n";
     }
     details += c.floorMm2 > 0.0
-                   ? "建築面積に入れる " + m2(c.floorMm2) + "：床面積に算入される出窓は建築面積に算入する（" + std::string(kKanagawa) + " p57 2-2-6）。"
-                   : "建築面積に入れない：床面積に算入しない出窓（" + std::string(kKanagawa) +
+                   ? "建築面積に入れる " + m2(c.floorMm2) + "：床面積に算入される出窓は建築面積に算入する（" + kanagawa(document) + " p57 2-2-6）。"
+                   : "建築面積に入れない：床面積に算入しない出窓（" + kanagawa(document) +
                          " p57 2-2-6 の裏）。出が 50 cm 未満なので、令2条1項2号の「1 m 以上突き出た軒等」にも当たらない。";
     details += "\n屋根の寸法（立上り・厚さ・出）は描くための値で、法令の値ではない。防水・雨仕舞いの納まりは描いていない。";
     out.push_back({c.name + " の屋根・建築面積", c.floorMm2 > 0.0 ? "入れる" : "入れない", details, {c.id}});
@@ -877,7 +884,7 @@ std::string bayWindowsJson(const Document& document) {
   return json{{"bay_windows", list},
               {"text", list.empty() ? "出窓はありません（make_bay_window で、窓の開口に付けます）。"
                                     : "判定は面積の表（area_table）と工程 3・4・6・9・10 の行に入っています。根拠：" + std::string(kNotice) + "、" +
-                                          kKanagawa + " p34〜35 1-2-10・p57 2-2-6。"}}
+                                          kanagawa(document) + " p34〜35 1-2-10・p57 2-2-6。"}}
       .dump();
 }
 
@@ -933,6 +940,22 @@ std::vector<draw::Item> bayWindowItems(const Document& document, const draw::Vie
     marks.push_back(m);
   }
   return out;
+}
+
+std::string bayWindowInsulationNote(const Document& document, double floorLevel, bool plan) {
+  std::string names;
+  std::vector<OpeningRow> rows;
+  for (const BayWindowInfo& b : bayWindowsIn(document)) {
+    if (!document.isVisible(b.id) || (!std::isnan(floorLevel) && std::abs(b.floorLevel - floorLevel) > 600.0)) continue;
+    if (rows.empty()) rows = openingSchedule(document).rows;
+    std::string mark;
+    for (const OpeningRow& r : rows)
+      if (r.host == b.spec.host && r.openingId == b.openingId) mark = r.mark;
+    names += (names.empty() ? "" : "・") + b.name + (mark.empty() ? "" : "（" + mark + "）");
+  }
+  if (names.empty()) return {};
+  return names + "：出窓の床・天井・袖壁の断熱は未入力" +
+         (plan ? "。断熱ラインは外壁の通りに描いています（出窓の外へは回していません）。" : "（この表に入っていません）。");
 }
 
 // ---- For the openings' symbols, the fittings' solids and the 延焼ライン ----

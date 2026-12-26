@@ -137,10 +137,10 @@ TEST_F(Septic, TheReviewSaysWhatIsGivenAndComparesThePerformance) {
   EXPECT_EQ(review("浄化槽の処理方式").state, "入力済み");
   EXPECT_EQ(review("浄化槽の各槽の有効容量").state, "入力済み");
   EXPECT_EQ(review("浄化槽の構造").state, "入力済み");
-  // 3,000 個/mL is over 令第32条第1項第二号's 800.
+  // 3,000 CFU/mL is over 令第32条第1項第二号's 800.
   doc::MepReviewRow p = review("浄化槽の汚物処理性能");
   EXPECT_EQ(p.state, "令の値外");
-  EXPECT_NE(p.details.find("大腸菌数 800 個/mL 以下（超える）"), std::string::npos) << p.details;
+  EXPECT_NE(p.details.find("大腸菌数 800 CFU/mL 以下（超える）"), std::string::npos) << p.details;
   json t = tank();
   t["coliform"] = 500;
   septic(t);
@@ -176,14 +176,14 @@ TEST_F(Septic, TheReviewSaysWhatIsGivenAndComparesThePerformance) {
   for (const auto& r : doc::mepReview(modeler.document())) EXPECT_EQ(r.state.find("合格"), std::string::npos) << r.item;
 }
 
-// The number of people: the person's, beside the JIS A 3302-1988 house reference from the 延べ面積.
+// The number of people: the person's, beside the JIS A 3302-2000 house reference from the 延べ面積.
 TEST_F(Septic, ThePeopleAreThePersonsBesideTheReference) {
   const doc::SepticPeopleReference ref = doc::septicPeopleReference(modeler.document());
   if (ref.area > 0) {
     ASSERT_TRUE(ref.people);
-    const double expected = ref.area <= 100 ? 5.0 : ref.area > 220 ? 10.0 : 5.0 + (ref.area - 100.0) / 30.0;
+    const double expected = ref.area <= 130 ? 5.0 : 7.0;
     EXPECT_NEAR(*ref.people, expected, 1e-9);
-    EXPECT_NE(ref.words.find("JIS A 3302-1988"), std::string::npos);
+    EXPECT_NE(ref.words.find("JIS A 3302-2000"), std::string::npos);
   } else {
     EXPECT_FALSE(ref.people);
   }
@@ -221,7 +221,7 @@ TEST_F(Septic, TheSheetsShowTheTank) {
     return {"", "", ""};
   };
   EXPECT_EQ(cell("浄化槽の汚物処理性能")[1], "その他の区域・500 人以下（令第32条第1項の表）");
-  EXPECT_EQ(cell("浄化槽の汚物処理性能")[2], "令の値外");  // 3,000 個/mL
+  EXPECT_EQ(cell("浄化槽の汚物処理性能")[2], "令の値外");  // 3,000 CFU/mL
   EXPECT_EQ(cell("　BOD の除去率")[1], "90 %（65 % 以上）");
   EXPECT_EQ(cell("　BOD の除去率")[2], "令の値内");
   EXPECT_EQ(cell("　放流水の大腸菌数（同項第二号）")[2], "令の値外");

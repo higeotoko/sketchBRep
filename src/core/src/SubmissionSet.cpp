@@ -4,6 +4,7 @@
 #include "sbr/doc/AttachmentExemption.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/PermitIntake.h"
+#include "sbr/doc/SheetNotes.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -76,7 +77,7 @@ SpecificTimberReading specificTimberReading(const Document& document) {
     r.reason = "木造で構造計算をしない（仕様規定）：特定木造建築物（施行規則 第1条の3 第1項第1号イ(2)）";
   } else if (contains(structure, "木造")) {
     r.state = "要確認";
-    r.reason = "構造が「" + structure + "」：木造でない部分の伏図・軸組図は要る。どの図を外すかは設計者が決める（伏図・軸組図は提出に入れた）";
+    r.reason = "構造が「" + structure + "」：木造でない部分の伏図・軸組図は要る。どの図を外すかは設計者が決める";
   } else if (structure.empty() && timberFrame) {
     r.state = "該当";
     r.reason = "構造は未入力、モデルは木造の架構だけ・仕様規定：特定木造建築物（施行規則 第1条の3 第1項第1号イ(2)）";
@@ -107,7 +108,8 @@ RoofSwayReading roofSwayReading(const Document& document) {
 SubmissionRules::SubmissionRules(const Document& document) : timber_(specificTimberReading(document)) {
   const AttachmentExemption e = attachmentExemption(document);
   if (e.state == "適用")
-    for (const ExemptDocument& d : e.documents) exemptDocs_.push_back({d.kind, d.state});
+    for (const ExemptDocument& d : e.documents)
+      if (d.kind != "建築基準関係規定の図書") exemptDocs_.push_back({d.kind, d.state});  // its sheets are the energy row's (lane lawaudit1)
 }
 
 SheetUse SubmissionRules::use(const std::string& sheetName) const {
@@ -131,8 +133,20 @@ SheetUse SubmissionRules::use(const std::string& sheetName) const {
 }
 
 std::vector<std::string> SubmissionRules::listNotes(const std::string& purpose, const std::vector<std::string>& leftOut,
-                                                    bool framingSheets) const {
+                                                    const std::vector<std::string>& framingSheets) const {
   std::vector<std::string> notes;
+  // Lane drawreview5: only the framing sheets that are in the application set are said to be in it (a 新3号 building's go
+  // out by the exemption, whatever 「構造の確かめ方」 says).
+  const auto framingWords = [&](const std::string& where) {
+    std::string in, basis;
+    for (const std::string& s : framingSheets)
+      if (const SheetUse u = use(s); u.keepOnly) basis = u.basis;
+      else in += (in.empty() ? "" : "・") + s;
+    if (basis.empty()) return timber_.reason + "。伏図・軸組図も" + where + "に入れています。";
+    const std::string why = timber_.state == "未入力" ? timber_.reason + "。" : std::string();
+    if (in.empty()) return why + "伏図・軸組図は" + where + "に入れていません（" + basis + "）。";
+    return why + "伏図・軸組図のうち" + where + "に入れているのは " + in + " です（ほかは、" + basis + "）。";
+  };
   if (purpose == "all") {
     if (!leftOut.empty())
       notes.push_back("「区分」が保存のみの紙は、確認申請に添付しない図面です（図面一式の「出す範囲」で提出用を選ぶと外れます）。");
@@ -144,11 +158,12 @@ std::vector<std::string> SubmissionRules::listNotes(const std::string& purpose, 
     if (!leftOut.empty())
       notes.push_back("提出用：確認申請に添付しない図面を外しました（" + std::to_string(leftOut.size()) + " 枚：" + sheets +
                       "）。外した図面は保存用の図面一式にあります。");
-    if (timber_.applies() && framingSheets)
+    // Lane drawreview5: not when the 仕様表 itself is left out (新3号): nothing stands for the plans then, the exemption does.
+    if (timber_.applies() && !framingSheets.empty() && !use("仕様表").keepOnly)
       notes.push_back(timber_.reason + "。基礎伏図・各階床伏図・小屋伏図・軸組図に代えて、仕様表に部材（接合部を含む）の寸法・構造方法・"
                       "材料の種別と開口部の形状・寸法を書いています（表二（一））。");
-    else if (!timber_.applies() && framingSheets)
-      notes.push_back(timber_.reason + "。伏図・軸組図も提出用に入れています。");
+    else if (!timber_.applies() && !framingSheets.empty())
+      notes.push_back(framingWords("提出用"));
     notes.push_back(std::string("根拠：") + kSubmissionCitation + "。審査で求められる図書は確認検査機関・特定行政庁が決めます。");
     return notes;
   }
@@ -157,8 +172,65 @@ std::vector<std::string> SubmissionRules::listNotes(const std::string& purpose, 
                   "うち配置図・各階平面図・立面図・断面図・基礎伏図・各階床伏図・小屋伏図・構造詳細図と、令第46条第4項・第47条第1項に"
                   "適合することを確かめた図書（壁量・N値計算など）を、作った日から15年間保存します（建築士法 第24条の4第2項、同法施行規則 "
                   "第21条第4項・第5項）。");
-  if (framingSheets && !timber_.applies()) notes.push_back(timber_.reason + "。伏図・軸組図も提出に入れています。");
+  if (!framingSheets.empty() && !timber_.applies()) notes.push_back(framingWords("提出"));
   return notes;
+}
+
+std::string SubmissionRules::withKeptSheets(const std::string& text) const {
+  // The sheets the rules may leave out, as the notes name them (a longer name before one it holds). Not the tables that stay
+  // when their drawing goes (断熱仕様表・基礎の配筋表).
+  static const char* const names[] = {"地盤面算出表", "仕上げ表", "壁量計算表", "見付面積算定図", "耐力壁仕様一覧", "存在壁量の算定",
+                                      "柱頭柱脚金物算定表", "柱頭柱脚金物算定平面図", "使用金物一覧", "耐力壁の一覧", "耐力壁配置図",
+                                      "使用構造材料一覧表", "基礎・地盤説明書", "構造詳細図", "接合金物の一覧", "仕様表", "基礎・土台伏図",
+                                      "基礎伏図", "各階床伏図", "1階床伏図", "2階床伏図", "3階床伏図", "小屋伏図", "下屋伏図", "杭位置図", "軸組図"};
+  std::vector<std::string> gone;
+  for (const char* n : names)
+    if (contains(text, n) && use(n).keepOnly) gone.push_back(n);
+  if (gone.empty()) return text;
+  const auto endsWith = [](const std::string& s, const std::string& tail) {
+    return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
+  };
+  const auto nameAt = [&](std::size_t at) -> std::size_t {
+    for (const std::string& n : gone)
+      if (text.compare(at, n.size(), n) == 0) return n.size();
+    return 0;
+  };
+  // A word of its own: not the end of a longer name (外部仕上げ表, 杭の仕様表, X1通り軸組図).
+  const auto ownWord = [&](const std::string& before) {
+    if (before.empty()) return true;
+    std::size_t k = before.size() - 1;
+    while (k > 0 && (static_cast<unsigned char>(before[k]) & 0xC0) == 0x80) --k;
+    const std::string last = before.substr(k);
+    const unsigned char lead = static_cast<unsigned char>(last[0]);
+    if (lead >= 0xE4 && lead <= 0xE9) return false;                          // a kanji
+    if (last.size() == 3 && last >= "ァ" && last <= "ー" && last != "・") return false;  // a katakana
+    return last != "の" && last != "り";
+  };
+  const std::string kept = "保存用の", open = "「", dot = "・";
+  std::string out;
+  for (std::size_t i = 0; i < text.size();) {
+    std::size_t n = nameAt(i);
+    if (n == 0) {
+      out += text[i++];
+      continue;
+    }
+    // Said already; the regulation's own list of documents (「表二（基礎・地盤説明書）」); another set's drawing by its number
+    // (「S-4 基礎伏図」).
+    const bool quoted = endsWith(out, open);
+    const std::string before = quoted ? out.substr(0, out.size() - open.size()) : out;
+    const bool numbered = before.size() >= 2 && before.back() == ' ' && before[before.size() - 2] >= '0' && before[before.size() - 2] <= '9';
+    if (!endsWith(before, kept) && !endsWith(before, "表一（") && !endsWith(before, "表二（") && !numbered && ownWord(before))
+      out = before + kept + (quoted ? open : std::string());
+    // Names in a row (「小屋伏図・軸組図」) are said so once.
+    for (;;) {
+      out += text.substr(i, n);
+      i += n;
+      if (text.compare(i, dot.size(), dot) != 0 || (n = nameAt(i + dot.size())) == 0) break;
+      out += dot;
+      i += dot.size();
+    }
+  }
+  return out;
 }
 
 std::string withoutFramingSheets(const std::string& text) {
@@ -167,17 +239,75 @@ std::string withoutFramingSheets(const std::string& text) {
   static const std::pair<const char*, const char*> sentences[] = {
       {"寸法・配筋は基礎伏図と基礎の断面詳細図による", "寸法・配筋は基礎の断面詳細図と仕様表（基礎の構造方法・寸法）による"},
       {"寸法・配筋は基礎・土台伏図", "寸法・配筋は仕様表"},  // lane readfix: 「…と構造詳細図（べた基礎の断面）による」
-      {"断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。", "断面記号 F1：外周の立上り（建物の外周の全長）。"},
+      {"断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。", "断面記号 F1：外周の立上り（建物の外周）。"},
+      {"家の内側の立上り（基礎・土台伏図の F2 の所）", "家の内側の立上り"},  // lane refbuild6
       {"数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。",
        "数と位置は、接合金物の一覧・柱頭柱脚金物算定平面図と同じモデルによります。"},
-      {"位置は基礎・土台伏図の●", "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）"},
+      {"位置は基礎・土台伏図の印（凡例のアンカーボルト）", "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）"},
       {"定尺を超える所。位置は伏図の継手の印", "横架材の定尺を超える所に設ける（方法は仕様表の継手・仕口の構造方法）"},
+      // Lane drawreview5: the same rows as hardwareForWork (PrecutTables.cpp) writes them.
+      {"位置は基礎・土台伏図の○（凡例のアンカーボルト M12）", "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）"},
+      {"定尺を超える所。伏図に印は描いていない（位置は実施図の伏図の注）", "定尺を超える所に設ける（方法は仕様表の継手・仕口の構造方法）"},
+      {"定尺を超える所。伏図に印は描いていない", "定尺を超える所に設ける（方法は仕様表の継手・仕口の構造方法）"},  // lane sheeteyes2
+      {"基礎・土台伏図の△の柱（", "柱脚に引き寄せ金物の要る1階の柱（"},
       {"符号は伏図の符号・拾い出しと同じ。", "符号は拾い出しの符号と同じ。"},
+      {"小屋伏図・軸組図", "使用構造材料一覧表"},  // lane drawreview5: framingSpecificationRows' 振れ止め (its 小屋貫 are listed there)
   };
   std::string out = text;
   for (const auto& [from, to] : sentences)
     for (std::size_t at = out.find(from); at != std::string::npos; at = out.find(from, at + std::string(to).size()))
       out.replace(at, std::string(from).size(), to);
+  return out;
+}
+
+std::string withoutLeftOutSheets(const std::string& cell, const SubmissionRules& rules) {
+  const std::string dot = "・";
+  std::vector<std::string> names;
+  for (std::size_t at = 0; at <= cell.size();) {
+    const std::size_t end = std::min(cell.find(dot, at), cell.size());
+    names.push_back(cell.substr(at, end - at));
+    at = end + dot.size();
+  }
+  // A name with 「・」 in it (基礎・土台伏図, 構造詳細図（筋かい・継手・梁端）) is tried joined, the longest first.
+  std::string out;
+  bool any = false;
+  for (std::size_t i = 0; i < names.size();) {
+    std::string name = names[i];
+    std::size_t used = 1;
+    bool leftOut = false;
+    for (std::size_t n = std::min<std::size_t>(names.size() - i, 4); n >= 1 && !leftOut; --n) {
+      std::string joined;
+      for (std::size_t k = 0; k < n; ++k) joined += (k ? dot : std::string()) + names[i + k];
+      // several sheets are not one name: 「使用構造材料一覧表・小屋伏図」 is two
+      const auto aSheet = [](const std::string& s) {
+        for (const std::string end : {"図", "表", "一覧", "説明書", "）"})
+          if (s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0) return true;
+        return false;
+      };
+      bool one = true;
+      for (std::size_t k = 0; k + 1 < n; ++k) one = one && !aSheet(names[i + k]);
+      if (one && rules.use(joined).keepOnly) leftOut = true, used = n;
+    }
+    if (leftOut) any = true;
+    else out += (out.empty() ? "" : dot) + name;
+    i += used;
+  }
+  return !any ? cell : out.empty() ? std::string("―") : out;
+}
+
+const char* const kDetailNotAttached = "構造詳細図（添付を要しない図書）";
+
+std::string withoutLeftOutDetails(const std::string& text, const SubmissionRules& rules) {
+  const std::string open = "構造詳細図（", close = "）", kept = kDetailNotAttached;
+  std::string out = text;
+  for (std::size_t at = out.find(open); at != std::string::npos; at = out.find(open, at + open.size())) {
+    // (not 「電気設備の構造詳細図（…）」, a drawing of another name)
+    if (at >= 3 && out.compare(at - 3, 3, "の") == 0) continue;
+    const std::size_t end = out.find(close, at);
+    if (end == std::string::npos) break;
+    const std::string name = out.substr(at, end + close.size() - at);
+    if (name != kept && rules.use(name).keepOnly) out.replace(at, name.size(), kept);
+  }
   return out;
 }
 
@@ -196,7 +326,9 @@ std::string withoutProgramPlaces(std::string text) {
       continue;
     }
     const std::string inside = text.substr(open, close - open);
-    if (contains(inside, "プロパティ") || contains(inside, " › ")) {
+    // Lane housefix2: the menus' other mark (「（設備 ▸ 配管を引く）」), and 「（構造の仕様の「…」で入れる）」.
+    if (contains(inside, "プロパティ") || contains(inside, " › ") || contains(inside, " ▸ ") ||
+        (contains(inside, "構造の仕様") && contains(inside, "で入れる"))) {
       text.erase(open, close + right.size() - open);
       open = text.find(left, open);
     } else {
@@ -266,48 +398,102 @@ bool pointsAtFramingSheet(const std::string& text) {
   return std::any_of(std::begin(words), std::end(words), [&](const char* w) { return contains(text, w); });
 }
 
-std::pair<int, int> unfinishedWords(const draw::Sheet& sheet) {
+namespace {
+// The rows of the paper (baselines within 0.6 mm) with a mark: 1 未入力, 2 要確認, 4 規定外.
+// Lane drawreview5: whether a sentence (words with 「。」) sets the word at `at` as the state of what it speaks of
+// (「接合方法は 未入力（…）。」「電源周波数：未入力」「要確認：開口の上に…」) or only says what the word means (「入力が無い階は未入力。」
+// 「一部だけ覆う時は要確認、…」「未入力：値をまだ入れていない。」): by what stands right before and after it.
+bool setInSentence(const std::string& text, std::size_t at, const std::string& word) {
+  const std::string before = text.substr(0, at), after = text.substr(at + word.size());
+  const auto starts = [&](const char* w) { return after.rfind(w, 0) == 0; };
+  const auto ends = [&](const std::string& w) { return before.size() >= w.size() && before.compare(before.size() - w.size(), w.size(), w) == 0; };
+  const bool head = before.empty() || ends("。") || ends("（") || ends("　") || ends("\n");
+  if (starts("：")) return head && !starts("：値をまだ入れていない");  // the legend of the tables (DraftTables.cpp)
+  if (!(after.empty() || starts("。") || starts("（") || starts("）") || starts("　") || starts(" ") || starts("\n") || starts("です"))) return false;
+  if (contains(after.substr(0, after.find("）")), "上の行に含む")) return false;  // counted on the row above it
+  if (head || ends("：") || ends(" ")) return true;
+  if (!ends("は") && !ends("が") && !ends("も")) return false;
+  // Its subject: a case (「…が無い階」「空欄」「…の時」「…の物」) is a rule of how the sheet is written, not one thing left.
+  std::size_t from = 0;
+  for (const std::string stop : {"。", "、", "：", "（", "）", "　"})
+    if (const std::size_t k = before.rfind(stop); k != std::string::npos) from = std::max(from, k + stop.size());
+  const std::string subject = before.substr(from);
+  for (const char* general : {"無い", "ない", "空欄", "の時", "場合", "の物"})
+    if (contains(subject, general)) return false;
+  return true;
+}
+
+// The rows of the paper with a mark: the baseline, what it holds (1: 未入力, 2: 要確認, 4: 規定外).
+std::vector<std::pair<double, int>> markedRows(const draw::Sheet& sheet) {
   // Lane bugfix2 (コードレビュー 1): the marks of what is still to decide, not every word 「未入力」「要確認」 on the paper. A
-  // sentence (with 「。」) only says what the words mean (「入力の無い欄は「未入力」」「…比べ、要確認）。」), and a word in 「」 is
-  // named, not set: neither counts. A row of a table counts once (its 内容 「未入力（…）」 and its 状態 「未入力」 are one thing
+  // sentence (with 「。」) that only says what the words mean (「入力の無い欄は「未入力」」「…比べ、要確認）。」: setInSentence), and
+  // a word in 「」 (named, not set) do not count. A row of a table counts once (its 内容 「未入力（…）」 and its 状態 「未入力」 are one thing
   // left): the marks on one line of the paper (baselines within 0.6 mm) are one row.
   const auto marked = [](const std::string& text, const std::string& word) {
-    if (text.find("。") != std::string::npos) return false;
+    const bool sentence = text.find("。") != std::string::npos;
+    const std::string legend = "：値をまだ入れていない";  // the tables' own 「未入力：値をまだ入れていない」 is what the word means
     for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + word.size())) {
       const std::string before = text.substr(0, at);
       std::size_t open = 0, close = 0;
       for (std::size_t k = before.find("「"); k != std::string::npos; k = before.find("「", k + 1)) ++open;
       for (std::size_t k = before.find("」"); k != std::string::npos; k = before.find("」", k + 1)) ++close;
-      if (open <= close) return true;  // not inside 「…」
+      if (open <= close && text.compare(at + word.size(), legend.size(), legend) != 0 && (!sentence || setInSentence(text, at, word))) return true;  // not inside 「…」
     }
     return false;
   };
   const double s = sheet.scale > 0 ? sheet.scale : 1.0;
-  std::vector<std::pair<double, int>> rows;  // baseline, what it holds (1: 未入力, 2: 要確認, 3: both)
-  for (const draw::Item& i : draw::wholeWords(sheet)) {  // lane readfix: a cell of several lines is one thing left
-    const int what = (marked(i.text, "未入力") ? 1 : 0) | (marked(i.text, "要確認") ? 2 : 0);
+  std::vector<std::pair<double, int>> rows;
+  // Lane drawreview5: a drawing's note broken into lines (「注2　…」, the others set in under it: numberedNotes) read as one.
+  std::vector<draw::Item> words;
+  bool note = false;
+  for (draw::Item& i : draw::wholeWords(sheet)) {  // lane readfix: a cell of several lines is one thing left
+    const std::string mark = "注", indent = "　 ";
+    if (note && i.text.rfind(indent, 0) == 0) {
+      const std::size_t pad = i.text.find("　", indent.size());  // 「注2　」 as wide: a space, one for each figure, a space
+      words.back().text += pad == std::string::npos ? i.text : i.text.substr(pad + std::string("　").size());
+      continue;
+    }
+    note = i.text.size() > mark.size() && i.text.rfind(mark, 0) == 0 && i.text[mark.size()] >= '0' && i.text[mark.size()] <= '9';
+    words.push_back(std::move(i));
+  }
+  for (const draw::Item& i : words) {
+    // 規定外: a cell that is the state itself (「規定外」「規定外（…）」), not a legend's word.
+    const bool outside = i.text == "規定外" || i.text.rfind("規定外（", 0) == 0;
+    const int what = (marked(i.text, "未入力") ? 1 : 0) | (marked(i.text, "要確認") ? 2 : 0) | (outside ? 4 : 0);
     if (!what) continue;
     const double y = i.points.front().Y();
     auto row = std::find_if(rows.begin(), rows.end(), [&](const auto& r) { return std::abs(r.first - y) < 0.6 * s; });
     if (row == rows.end()) rows.push_back({y, what});
     else row->second |= what;
   }
+  return rows;
+}
+}  // namespace
+
+std::pair<int, int> unfinishedWords(const draw::Sheet& sheet) {
   std::pair<int, int> n{0, 0};
-  for (const auto& [y, what] : rows) {
+  for (const auto& [y, what] : markedRows(sheet)) {
     if (what & 1) ++n.first;
     else if (what & 2) ++n.second;  // a row left 未入力 is that, whatever else it says
   }
   return n;
 }
 
-std::string unfinishedCoverWords(int count) {
-  return "図面一式（確認申請の提出用・未完：未入力・要確認 " + std::to_string(count) + " か所）";
+int outsideRows(const draw::Sheet& sheet) {
+  const auto rows = markedRows(sheet);
+  return static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const auto& r) { return r.second == 4; }));
 }
 
-std::string unfinishedListNote(int count, const std::vector<std::string>& sheets) {
+std::string unfinishedKinds(bool outside) { return outside ? "「未入力」「要確認」「規定外」" : "「未入力」「要確認」"; }
+
+std::string unfinishedCoverWords(int count, bool outside) {
+  return std::string("図面一式（確認申請の提出用・未完：未入力・要確認") + (outside ? "・規定外 " : " ") + std::to_string(count) + " か所）";
+}
+
+std::string unfinishedListNote(int count, const std::vector<std::string>& sheets, bool outside) {
   std::string list;
   for (const std::string& s : sheets) list += (list.empty() ? "" : "・") + s;
-  return "未完：「未入力」「要確認」が " + std::to_string(count) + " か所（" + std::to_string(sheets.size()) +
+  return "未完：" + unfinishedKinds(outside) + "が " + std::to_string(count) + " か所（" + std::to_string(sheets.size()) +
          " 枚）残っています。申請図書に明示すべき事項（施行規則 第1条の3 第1項 表一・表二）なので、確定してから申請に使います：" +
          list + "。";
 }
@@ -339,7 +525,8 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
                    sills.empty() ? "要確認" : "モデルの値", "使用構造材料一覧表"});
     std::string bolts;
     for (const auto& r : jointHardwareTable(document).rows)
-      if (r.size() >= 4 && contains(r[1], "アンカーボルト")) bolts = r[1] + " " + r[2] + " 本（" + r[3] + "）";
+      if (r.size() >= 4 && bolts.empty() && contains(r[1], "アンカーボルト") && !contains(r[1], "M16"))  // lane housefix2: the sill's, not the hold-downs'
+        bolts = r[1] + " " + r[2] + " 本（" + r[3] + "）";
     out.push_back({sill, "土台と基礎の緊結（令第42条第2項）",
                    bolts.empty() ? std::string("モデルにアンカーボルトがありません") : bolts + "。配置の決まりは接合金物の一覧",
                    bolts.empty() ? "要確認" : "モデルの値", "接合金物の一覧・構造詳細図"});
@@ -377,8 +564,9 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
     givenIn(sill, "柱の欠き取り（令第43条第4項）", specs.columnNotch, "", "柱の欠き取り");
     const CornerColumns corners = cornerColumns(document);
     if (corners.applies)
+      // Lane sheeteyes1: the corners of a 下屋 told apart, as the 構造詳細図（仕様） does (they read as corners to be strengthened).
       out.push_back({sill, "隅柱（令第43条第5項）",
-                     "隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) + " か所" +
+                     cornerColumnWords(corners) +
                          (corners.through < corners.corners ? "。通し柱でない隅は接合部を通し柱と同等以上に（N値計算）" : ""),
                      corners.through < corners.corners ? "要確認" : "モデルの値", "構造詳細図・柱頭柱脚金物算定表"});
     if (slender > 0) {
@@ -412,23 +600,46 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
   std::string modelBraces;
   for (const auto& r : materials.rows)
     if (r.size() >= 3 && contains(r[0], "火打")) modelBraces += (modelBraces.empty() ? "" : "、") + r[0] + " " + r[1] + " mm " + r[2] + " 本";
+  // Lane review10: where they are, the 0 of a place said too (「火打梁 9 本」 read as the floors' and the roof's, all were the roof's).
+  if (!modelBraces.empty()) {
+    std::map<std::string, int> places;
+    const std::size_t storeys = buildingStoreys(document).size();
+    for (std::size_t k = 2; k <= storeys; ++k) places[std::to_string(k) + "階の床組"] = 0;
+    int roofs = 0;
+    for (const Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "horizontal_brace") continue;
+      const std::size_t floor = o.layer.find("床組");
+      if (floor == std::string::npos) ++roofs;
+      else ++places[o.layer.substr(0, floor) + "の床組"];
+    }
+    std::string where;
+    for (const auto& [place, n] : places) where += place + " " + std::to_string(n) + " 本・";
+    modelBraces += "（" + where + "小屋ばり組 " + std::to_string(roofs) + " 本）";
+  }
   if (!specs.floorNailing.empty()) braces += (braces.empty() ? "" : "。") + std::string("床下地合板のくぎ：") + specs.floorNailing;
-  out.push_back({part, "床組・小屋ばり組・小屋組の振れ止め（令第46条第3項）",
+  // Lane drawpolish3: the 振れ止め have their own row below when there is a 小屋組 (it was named in both).
+  const RoofSwayReading sway = roofSwayReading(document);
+  out.push_back({part, sway.posts > 0 ? "床組・小屋ばり組（令第46条第3項）" : "床組・小屋ばり組・小屋組の振れ止め（令第46条第3項）",
                  braces.empty() ? (modelBraces.empty() ? std::string("未入力（構造の仕様の「床組・小屋ばり組」）")
                                                        : "モデルの" + modelBraces + "。床組・小屋ばり組の仕様は未入力")
                                 : braces + (modelBraces.empty() ? std::string() : "（モデルの" + modelBraces + "）"),
                  specs.floorBracing.empty() ? (modelBraces.empty() ? "未入力" : "要確認") : "入力済み", ""});
   // Lane sheetfix1 (A-10): the 小屋組's 振れ止め by itself: 火打 are not one.
-  if (const RoofSwayReading sway = roofSwayReading(document); sway.posts > 0) {
+  if (sway.posts > 0) {
     const std::string model = "小屋貫 " + std::to_string(sway.nuki) + " 本・桁行筋かい " + std::to_string(sway.braces) + " 本";
     out.push_back({part, "小屋組の振れ止め（令第46条第3項）",
                    sway.missing() ? (sway.given ? "モデルにありません（" + model + "）。仕様の入力に記載あり（上の行）" : "モデルにありません（" + model + "）。仕様も未入力") : "モデルの" + model,
-                   !sway.missing() ? "モデルの値" : sway.given ? "要確認" : "未入力", sway.missing() ? "" : "小屋伏図・軸組図"});
+                   !sway.missing() ? "モデルの値" : sway.given ? "要確認" : "未入力", ""});
   }
   // 令第46条第4項: the walls' quantity, on the sheets that show it.
   out.push_back({part, "軸組の量と配置（令第46条第4項）", "壁量計算表・存在壁量の算定・耐力壁配置図のとおり", "", "壁量計算表・耐力壁配置図"});
   // 令第47条: the joints (the row above), the roof's.
-  given("小屋組の接合（令第47条）", specs.rafterTie, "接合金物の一覧", "垂木と軒桁の留め付け");
+  // Lane sheeteyes1: with no words given, the model's ties as the 接合金物の一覧 counts them (it read 未入力 beside that row).
+  if (const auto ties = rafterTieRows(document); specs.rafterTie.empty() && !ties.empty())
+    out.push_back({part, "小屋組の接合（令第47条）", ties[0][0] + " " + ties[0][1] + " " + ties[0][2] + "（" + ties[0][3] + "）", "要確認", "接合金物の一覧"});
+  else
+    given("小屋組の接合（令第47条）", specs.rafterTie, "接合金物の一覧", "垂木と軒桁の留め付け");
   return out;
 }
 

@@ -72,6 +72,8 @@ struct RoomCeiling {
 };
 std::vector<RoomCeiling> roomCeilings(const Document& document);
 std::optional<double> ceilingOver(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at);
+// Lane houses5: whether it hangs in a room whose storey ends under a plan cut at cutZ: that storey's plan draws it, not this one.
+bool deviceOfStoreyBelow(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at, double cutZ);
 
 // A4-4: the words on the region's 法52条5項 ordinance for the basement's row and dialog; attention when it applies.
 struct BasementOrdinance {

@@ -79,6 +79,12 @@ double surfaceResistances(const EnvelopePart& p, std::string& words) {
 
 std::string partName(const EnvelopePart& p) { return envelopeRowName(p); }
 
+// Lane lawsafe1 E12: the R given; thickness ÷ λ where that is over 5 % less (one of them was left as it was): the smaller.
+double givenResistance(const EnvelopePart& p) {
+  const double made = p.conductivity > 0 && p.thickness > 0 ? p.thickness / 1000.0 / p.conductivity : p.resistance;
+  return made < 0.95 * p.resistance ? made : p.resistance;
+}
+
 // docs/lanes/energy3.md: a 基礎壁's U as a 鉄筋コンクリート造等's part (第三節 §6.2 → §5.1.2: U = U of its one part,
 // §5.1.4 式(4)(5)): 1 ÷ (Rsi 0.11 + Rse 0.04 + the concrete's d ÷ 1.6 + the stem's insulation's R). A stem without
 // insulation is worked out as bare concrete (the larger U) and says so.
@@ -90,7 +96,7 @@ void foundationWallU(EnvelopeHeatRow& r) {
   std::string rWords;
   if (!p.material.empty()) {
     if (p.resistance > 0) {
-      rIns = p.resistance;
+      rIns = givenResistance(p);
       rWords = "断熱 R " + fixed(rIns, 2);
     } else if (p.conductivity > 0 && p.thickness > 0) {
       rIns = p.thickness / 1000.0 / p.conductivity;
@@ -118,8 +124,9 @@ void generalU(EnvelopeHeatRow& r) {
     return;
   }
   if (p.fromRoom) {
-    r.heatMissing.push_back(p.adjacent == "outside" ? "床ツールの床が無い（下が外気の床を床ツールで作って断熱を入れる）"
-                                                    : "床ツールの床が無い（1 階の床を作って断熱を入れる）");
+    r.heatMissing.push_back(p.part == "ceiling"       ? "天井が無い（天井を作って断熱を入れる。同じ屋根の下のほかの天井には断熱がある）"  // lane lawsafe1 E1
+                            : p.adjacent == "outside" ? "床ツールの床が無い（下が外気の床を床ツールで作って断熱を入れる）"
+                                                      : "床ツールの床が無い（1 階の床を作って断熱を入れる）");
     return;
   }
   if (p.material.empty()) {
@@ -130,7 +137,7 @@ void generalU(EnvelopeHeatRow& r) {
   double rIns = 0.0;
   std::string rWords;
   if (p.resistance > 0) {
-    rIns = p.resistance;
+    rIns = givenResistance(p);
     rWords = "R " + fixed(rIns, 2);
   } else if (p.conductivity > 0 && p.thickness > 0) {
     rIns = p.thickness / 1000.0 / p.conductivity;
@@ -417,6 +424,8 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
   }
   if (in.parts.empty()) out.ua.missing.push_back("外皮の部位がまだ無い（外壁・床・天井・屋根）");
   if (in.parts.empty()) out.etaAC.missing.push_back("外皮の部位がまだ無い（外壁・床・天井・屋根）");
+  out.leftOut = in.leftOut;  // lane lawsafe1 E3, E4
+  for (const std::string& s : in.leftOut) add(out.ua.missing, s), add(out.etaAC.missing, s);
   out.etaAH.missing = out.etaAC.missing;
   if (region == 8) out.etaAH.missing.push_back("8 地域は暖房期の方位係数が無い（ηAH は出さない）");
 
@@ -474,8 +483,12 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
                            (anyPartial ? "（窓の幅の一部だけの日よけも無いとした）" : "") +
                            (anyUnknownShade ? "、形から分からない時は付録B.3 の 0.51・0.93" : "") + "。");
   out.cautions.push_back("天井の上の小屋裏は、推しのまま「外気に通じる空間」（温度差係数 1.0、方位係数 0）。");
+  const auto stale = std::count_if(out.rows.begin(), out.rows.end(), [](const EnvelopeHeatRow& r) { return r.part.performanceStale; });
+  if (stale > 0)  // lane lawsafe1 E8
+    out.cautions.push_back("要確認：建具の性能 " + std::to_string(stale) + " 件は、入れた後に建具か品番が変わった（今の建具の値を入れ直す）。");
   // The same in short, for the table (its sheet keeps the notes' room on every page).
   out.shortCautions.push_back(std::string(kNotSheet) + "。計算書は国の Web プログラムの結果。どこにも送っていません。");
+  if (stale > 0) out.shortCautions.push_back(out.cautions.back());
   out.shortCautions.push_back(std::string("U は断熱材の層だけ、軸組は断熱材と同じ厚さの木材（λ 0.12）で数えた（U は大きめ）") +
                               (anyNoVent ? "。通気層の無い外壁・屋根は Rse 0.04" : "") + "。外張断熱は R×0.9。熱橋 Ψ 0（木造）。");
   if (anyEarth) out.shortCautions.push_back("土間床等の Ψ は表13・14、H 1.0。基礎壁は RC の一般部位（λ 1.6）の行、立上りの断熱が無ければ断熱なし。");
@@ -536,6 +549,16 @@ std::string envelopePerformanceSummary(const EnvelopePerformance& p) {
   return t;
 }
 
+namespace {
+// Lane lawsafe1 E11: 基準省令 第1条第1項第2号イ: 「住宅部分の増築又は改築をする場合にあっては、（２）」: the envelope by the 仕様基準 only.
+std::string partialWorkNote(const Document& document) {
+  const auto outline = projectOutline(document);
+  const auto work = outline.find("work_kind");
+  if (work == outline.end() || (work->second != "extension" && work->second != "rebuild")) return {};
+  return "要確認：増築・改築の外皮は、UA・ηAC でなく仕様基準（告示第266号 1）で確かめる（基準省令 第1条第1項第2号イ）。対象は増築・改築をする部分。";
+}
+}  // namespace
+
 draw::Table envelopePerformanceTable(const Document& document) {
   const EnvelopePerformance p = envelopePerformance(document);
   draw::Table t;
@@ -563,6 +586,7 @@ draw::Table envelopePerformanceTable(const Document& document) {
     std::string missing;
     for (const auto& m : r.heatMissing) missing += (missing.empty() ? "" : "・") + m;
     for (const auto& m : r.solarMissing) missing += (missing.empty() ? "" : "・") + m;
+    if (e.performanceStale) how = "要確認：性能を入れた後に建具が変わった" + (how.empty() ? std::string() : "／" + how);  // lane lawsafe1 E8
     if (!missing.empty()) how = "未評価：" + missing + (how.empty() ? "" : "／" + how);
     else if (!r.etaShort.empty()) how += "／" + r.etaShort;
     const std::string u = r.psi >= 0 ? "Ψ " + fixed(r.psi, 2) : r.u >= 0 ? fixed(r.u, 3) : std::string();
@@ -577,6 +601,8 @@ draw::Table envelopePerformanceTable(const Document& document) {
   }
   t.notes.push_back(envelopePerformanceSummary(p));
   if (const std::string top = envelopeTopLosses(p); !top.empty()) t.notes.push_back(top);
+  for (const std::string& s : p.leftOut) t.notes.push_back("未評価：" + s);  // lane lawsafe1 E3, E4: no row to say it on
+  if (const std::string s = partialWorkNote(document); !s.empty()) t.notes.push_back(s);
   t.notes.push_back("順は熱の逃げ（面積×U×H、土間床等は外周×Ψ×H）の大きい順。足りない値は行の「未評価：」。");
   for (const std::string& c : p.shortCautions) t.notes.push_back(c);
   t.notes.push_back("根拠：建研 技術情報（住宅）第三章 第二節 外皮性能 Ver.13（2026.04）・第三節 熱貫流率及び線熱貫流率 Ver.28"
@@ -621,9 +647,20 @@ std::vector<PermitCheck> envelopePerformanceChecks(const Document& document) {
       targets.push_back(r.part.id);
   details += "\n表は「表…」の「外皮の参考計算」（AI の envelope_performance）。正式な計算書は Web プログラムの結果です。";
   const bool notEvaluated = p.ua.status == "not_evaluated" || p.etaAC.status == "not_evaluated";
-  const bool exceeds = p.ua.status == "exceeds" || p.etaAC.status == "exceeds";
-  out.push_back({"外皮の参考計算（UA・ηAC）", notEvaluated ? "未評価" : exceeds ? "要確認" : "参考値", details, targets,
-                 notEvaluated || exceeds});
+  bool check = p.ua.status == "exceeds" || p.etaAC.status == "exceeds";
+  int stale = 0;
+  for (const EnvelopeHeatRow& r : p.rows)
+    if (r.part.performanceStale) {
+      ++stale;
+      if (std::find(targets.begin(), targets.end(), r.part.id) == targets.end()) targets.push_back(r.part.id);
+    }
+  if (stale > 0) {  // lane lawsafe1 E8: the figures stay, for the person to look at
+    details += "\n要確認：建具の性能 " + std::to_string(stale) + " 件は、入れた後に建具か品番が変わった（今の建具の値を入れ直す）。";
+    check = true;
+  }
+  if (const std::string s = partialWorkNote(document); !s.empty()) details += "\n" + s, check = true;  // lane lawsafe1 E11
+  out.push_back({"外皮の参考計算（UA・ηAC）", notEvaluated ? "未評価" : check ? "要確認" : "参考値", details, targets,
+                 notEvaluated || check});
   return out;
 }
 
@@ -642,6 +679,7 @@ json fixesFor(const EnvelopeHeatRow& r) {
   for (const std::string& m : all) {
     const auto has = [&](const char* w) { return m.find(w) != std::string::npos; };
     if (has("土間の高さ")) add(m, "set_room_finish", {{"id", e.id}, {"floor_offset", "<土間床上端 FL から mm>"}});
+    else if (has("天井を作って")) add(m, "make_ceilings", {{"rooms", {e.id}}, {"then", "set_insulation をその天井に"}});  // lane lawsafe1 E1
     else if (has("床ツールの床")) add(m, "create_slab", {{"then", "set_insulation と set_envelope_inputs（method）をその床に"}});
     else if (has("基礎の立上りが無い")) add(m, "generate_foundation", json::object());
     else if (has("地盤面")) add(m, "set_site_ground", json::object());

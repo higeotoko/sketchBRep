@@ -1,0 +1,12 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_k}"}},
+ {"tool": "set_site_markers", "args": {"points": [{"point": 1, "marker": "concrete"}, {"point": 2, "marker": "concrete"}, {"point": 3, "marker": "metal"}, {"point": 4, "marker": "metal"}], "source": "架空の地積測量図（例題K）"}, "note": "境界標の種類（架空）：求積図の境界標の表が未入力だった"},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_k}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

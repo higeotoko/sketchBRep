@@ -28,6 +28,8 @@ std::vector<std::string> unknownArguments(const json& args, const json& schema, 
 std::string refusal(const std::string& command, const std::string& why, const json& schema);
 // "[json.exception.out_of_range.403] key 'x' not found" -> "missing argument 'x'"; others without the library's prefix.
 std::string plainJsonError(const std::string& what);
+// Lane fuzz1: the same prefix taken out wherever a refusal quotes it.
+std::string withoutInsideNames(std::string said);
 
 // ---- finding a command
 // `list`: the entries of describe. {names: [...]}: those, whole; {query, limit?}: the best matches, one line each.

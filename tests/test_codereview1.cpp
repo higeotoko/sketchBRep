@@ -166,8 +166,14 @@ TEST_F(CodeReview1, SeismicARoofWithoutItsFrameIsNamed) {
   json r = ok("seismic_load");
   EXPECT_EQ(r.at("status"), "not_evaluated");
   EXPECT_NE(r.at("missing").dump().find("小屋組"), std::string::npos) << r.at("missing").dump();
-  // 0 with a source says it is in another value.
+  // Lane codereview3: 0 for every storey's 小屋組 is no answer for this one (it took a main roof's away with it); the weight given
+  // with the storey, its source saying 「小屋組」, is.
   r = ok("set_seismic_inputs", {{"others", {{"roof_frame", {{"value", 0}, {"source", kFake}}}}}});
+  EXPECT_EQ(r.at("status"), "not_evaluated");
+  const std::string storey = r.at("storeys").at(0).at("name");
+  r = ok("set_seismic_inputs", {{"storeys", {{storey, {{"extra_kn", 4.5}, {"extra_source", "計算テストの仮の値"}}}}}});
+  EXPECT_EQ(r.at("status"), "not_evaluated") << "the source does not say what it is";
+  r = ok("set_seismic_inputs", {{"storeys", {{storey, {{"extra_kn", 4.5}, {"extra_source", "小屋組の自重（計算テストの仮の値）"}}}}}});
   EXPECT_EQ(r.at("status"), "ok") << r.at("missing").dump();
 }
 // A wall that stands lower than the 1st floor (a 土間, a garage) was in no storey at all.

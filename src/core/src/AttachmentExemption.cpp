@@ -11,6 +11,7 @@
 //   建築基準法 325AC0000000201_20261124_508AC0000000023 第6条第1項・第6条の4第1項
 //   建築基準法施行令 325CO0000000338_20261124_508CO0000000355 第10条
 //   建築基準法施行規則 325M50004000040_20261101_508M60000800085 第1条の3 第1項 表一・表二、第5項 第2号 表二
+//   建築物省エネ法 427AC0000000053_20260731_508AC0000000075 第10条第2項・第11条第1項 (2026-12-24, lane lawaudit1)
 // 第5項 第2号 表二: 令第10条第3号（一戸建ての住宅）・第4号（それ以外）の建築物は、（ろ）第1項 表一の図書のうち付近見取図・
 // 配置図・各階平面図以外の図書、及び第1項 表二・表五・第4項 表一の図書のうち令第10条第3号（第4号）イ〜ハの規定に係る図書を
 // 添えることを要せず、（は）各階平面図に（に）の事項を明示することを要しない。
@@ -43,6 +44,8 @@ struct Entry {
 constexpr const char* kNot = "添付不要";
 constexpr const char* kPart = "一部添付不要";
 constexpr const char* kNeed = "添付が要る";
+constexpr const char* kEnergy = "省エネ基準の図書（建築物省エネ法）";
+constexpr const char* kRelated = "建築基準関係規定の図書";
 
 const std::vector<Entry>& entries() {
   static const char* kKept = "第5項第2号 表二（ろ）が残す図書（付近見取図・配置図・各階平面図）";
@@ -96,8 +99,12 @@ const std::vector<Entry>& entries() {
       {"建ぺい率に関する図書（建築面積求積図など）", kNeed, "法第53条は令第10条の規定に無い", kNeed, "法第53条は令第10条の規定に無い"},
       {"天空率に関する図書", kNeed, "法第56条は令第10条の規定に無い", kNeed, "法第56条は令第10条の規定に無い"},
       {"日影に関する図書", kNeed, "法第56条の2は令第10条の規定に無い", kNeed, "法第56条の2は令第10条の規定に無い"},
-      {"建築基準関係規定の図書", kNeed, "建築基準法令以外の建築基準関係規定（建築物省エネ法など）は法第6条の4 の読み替えの外", kNeed,
-       "建築基準法令以外の建築基準関係規定（建築物省エネ法など）は法第6条の4 の読み替えの外"},
+      // Lane lawaudit1: 建築物省エネ法 第10条第2項 ただし書 (no 建築基準関係規定 for these buildings) and 規則 第1条の3 第1項
+      // 表二（八十五の二） (「法第六条の四第一項第三号に掲げる建築物を除く」): the energy documents are not attached.
+      {kEnergy, kNot, "建築物省エネ法 第10条第2項 ただし書・第1項 表二（八十五の二）：法第6条の4第1項第3号の建築物は除かれている。省エネ基準に適合させる義務は残る", kNot,
+       "建築物省エネ法 第10条第2項 ただし書・第1項 表二（八十五の二）：法第6条の4第1項第3号の建築物は除かれている。省エネ基準に適合させる義務は残る"},
+      {kRelated, kPart, "省エネの図書は添付不要（上の行）。ほかの建築基準関係規定（都市計画法・水道法・下水道法など）は法第6条の4 の読み替えの外で、図書は要る", kPart,
+       "省エネの図書は添付不要（上の行）。ほかの建築基準関係規定（都市計画法・水道法・下水道法など）は法第6条の4 の読み替えの外で、図書は要る"},
   };
   return list;
 }
@@ -201,7 +208,8 @@ AttachmentExemption attachmentExemption(const Document& document, const DrawingS
 
   for (const Entry& e : entries()) {
     ExemptDocument d{e.kind, third ? e.state3 : e.state4, third ? e.basis3 : e.basis4, {}};
-    if (set) d.sheets = sheetsStandingFor(*set, d.kind);
+    // The set's sheets of the 関係規定 are the energy ones: they stand on the energy row (lane lawaudit1).
+    if (set && d.kind != kRelated) d.sheets = sheetsStandingFor(*set, d.kind);
     out.documents.push_back(std::move(d));
   }
   // Lane pile2: a house with piles: its 杭位置図 shows the piles of 令第38条 (令第3章, 第8節でない), which are 令第10条 ロ's
@@ -254,6 +262,7 @@ std::string attachmentExemptionListNote(const Document& document, const std::vec
   for (std::size_t i = 0; i < names.size() && i < numbers.size(); ++i) {
     bool any = false, all = true;
     for (const ExemptDocument& d : e.documents) {
+      if (d.kind == kRelated) continue;  // its sheets are kEnergy's
       const auto standing = sheetsStandingFor(named, d.kind);
       if (std::find(standing.begin(), standing.end(), numbers[i] + " " + names[i]) == standing.end()) continue;
       any = true;

@@ -1,0 +1,18 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "change_porch", "args": {"id": "52577fe5-adba-4dbd-96c6-8ac7efe5ad19", "depth": 300, "tread": 240}, "note": "勝手口の外の段：出を 1,200 から 780 へ（床 600→300、踏面 300→240。架空の値）。汚水管の上に載らないように"},
+ {"tool": "set_site_drainage", "args": {"no_retaining_wall": true, "points": [{"at": [8390.0, 2000.0], "kind": "sewage_basin", "name": "No.1"}, {"at": [8390.0, 5000.0], "kind": "sewage_basin", "name": "No.2"}, {"at": [8390.0, 8500.0], "kind": "sewage_basin", "name": "No.3"}, {"at": [7870.0, 11470.0], "kind": "sewage_basin", "name": "最終汚水桝"}, {"at": [7870.0, 13300.0], "kind": "public_basin", "note": "公共汚水桝（架空）"}, {"at": [8630.0, 11200.0], "kind": "rain_basin", "name": "雨水浸透桝1"}, {"at": [-1350.0, -1900.0], "kind": "rain_basin", "name": "雨水浸透桝2"}, {"at": [8630.0, -1900.0], "kind": "rain_basin", "name": "雨水浸透桝3"}, {"at": [-100.0, -100.0], "kind": "downspout", "name": "1"}, {"at": [7380.0, -100.0], "kind": "downspout", "name": "2"}, {"at": [7380.0, 11020.0], "kind": "downspout", "name": "3"}], "rain_outlet": "敷地内浸透（雨水浸透桝 3 か所）", "routes": [{"kind": "sewage", "pipe": "VUφ100", "points": [[8390.0, 2000.0], [8390.0, 5000.0], [8390.0, 8500.0], [7870.0, 11470.0], [7870.0, 13300.0]], "slope": "1/100"}, {"kind": "rain", "pipe": "VUφ100", "points": [[8630.0, -1900.0], [8630.0, 11200.0]], "slope": "1/100"}], "sewers": [{"label": "公共下水道（分流式・汚水）（架空）", "points": [[-3000.0, 14350.0], [10500.0, 14350.0]]}], "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図・0-13 設備平面図（位置は目視）"}, "note": "汚水桝 No.1〜3 と管を、段の先と雨水管の間（x 8,390）へ"},
+ {"tool": "apply_pipe_routes", "args": {"systems": ["drain"], "drain_slope": "1/50"}, "note": "屋内の排水管を、動かした桝へ引き直す（排水だけ。勾配は前と同じ）"},
+ {"tool": "porches", "args": {}, "stop_on_error": false},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_h}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

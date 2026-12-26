@@ -183,6 +183,8 @@ TEST(Readfix, SubmittedWordsLeaveOutTheProgramsPlaces) {
   EXPECT_EQ(doc::asSubmittedCalculation("未入力：値をまだ入れていない（室のプロパティで入れる）。"), "未入力：値をまだ入れていない。");
   EXPECT_EQ(doc::asSubmittedCalculation("区分が未入力の行が 3 行あります（申請 › 構造・材料の入力... の「内装材の区分」で入れます）。"), "区分が未入力の行が 3 行あります。");
   EXPECT_EQ(doc::asSubmittedCalculation("柱（120×120）は通し柱"), "柱（120×120）は通し柱");
+  // lane reviewfix1 (review10 §2 の 10・14): the menus written with 「▸」 too
+  EXPECT_EQ(doc::asSubmittedCalculation("水道メーターが未入力です（設備 ▸ 水道メーター）"), "水道メーターが未入力です");
 }
 
 // The whole of 例題H, its two sets.
@@ -272,12 +274,13 @@ TEST(Readfix, CheckerTellsAReferenceToASheetThatIsNotThere) {
   draw::Table t;
   t.title = "仕様表";
   t.headers = {"事項", "詳しくは"};
-  t.rows = {{"基礎", "基礎・地盤説明書・基礎断面詳細図"}, {"部材", "使用構造材料一覧表（A-03）"}};
+  t.rows = {{"基礎", "基礎・地盤説明書・基礎断面詳細図"}, {"部材", "使用構造材料一覧表（A-03）"}, {"筋かい", "軸組図"}};
   t.notes = {"符号の断面は「部材符号表（小屋伏図）」に書きました。", "条文の「仕様表」に当たる表です。"};
   draw::SheetSpec spec;
   spec.paper = "A3";
   for (const auto& [name, table] : {std::pair<std::string, draw::Table>{"仕様表", t}, {"基礎・地盤説明書", {"基礎・地盤説明書", {"項目"}, {{"地盤"}}, {}}},
-                                    {"使用構造材料一覧表", {"使用構造材料一覧表", {"項目"}, {{"柱"}}, {}}}}) {
+                                    {"使用構造材料一覧表", {"使用構造材料一覧表", {"項目"}, {{"柱"}}, {}}},
+                                    {"X1通り軸組図", {"X1通り軸組図", {"項目"}, {{"柱"}}, {}}}}) {  // 「軸組図」 is this one (lane houses2)
     const auto sheet = draw::tableSheet(table, spec);
     ASSERT_TRUE(sheet);
     set.sheets.push_back(*sheet);

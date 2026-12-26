@@ -101,7 +101,7 @@ TEST_F(Mcpwalk1, TheMcpAnswerCarriesTheNoteAsATextOfItsOwn) {
   const json content = reply["result"]["content"];
   ASSERT_EQ(content.size(), 2u);
   EXPECT_TRUE(json::parse(content[0]["text"].get<std::string>()).contains("hosts"));
-  EXPECT_TRUE(has(content[1]["text"], "note: 'host'"));
+  EXPECT_TRUE(has(content[1]["text"], "note: 知らない引数：'host'"));
 }
 
 TEST_F(Mcpwalk1, FromWallsAmongTheInputsMakesTheHouseDrawn) {
@@ -173,7 +173,9 @@ TEST_F(Mcpwalk1, PermitChecksWithoutArgumentsIsWhatIsLeft) {
     EXPECT_FALSE(left["stages"][i]["title"].get<std::string>().empty());
     EXPECT_EQ(left["stages"][i]["rows"].size() + left["stages"][i]["rows_settled"].get<std::size_t>(), whole["stages"][i]["rows"].size());
     for (const json& r : left["stages"][i]["rows"]) {
-      EXPECT_TRUE(r["attention"].get<bool>());
+      // (lane codereview2: and those not filled in yet, which have nothing to press on the screen)
+      const std::string state = r["state"];
+      EXPECT_TRUE(r["attention"].get<bool>() || state == "未入力" || state == "未評価" || state == "階待ち" || state == "通り芯待ち") << r.dump();
       ++rows;
     }
   }
@@ -223,6 +225,7 @@ TEST_F(Mcpwalk1, ACommandIsFoundByWords) {
   first("壁量", "check_wall_quantity", 10);
   first("roof", "create_roof", 5);
   first("採光", "apply_daylight_factors", 10);
+  first("階段の上の床を開ける", "open_floor_for_stair", 10);  // a sentence, no spaces
   const json one = ok("find_commands", {{"names", {"create_roof", "no_such"}}});
   ASSERT_EQ(one["commands"].size(), 1u);
   EXPECT_TRUE(one["commands"][0].contains("input_schema"));
@@ -308,4 +311,35 @@ TEST_F(Mcpwalk1, TheListOfToolsHasAShortForm) {
 #endif
   EXPECT_LT(brief.size() * 5, whole.size() * 3);
   EXPECT_EQ(json::parse(brief)["result"]["tools"].size(), json::parse(whole)["result"]["tools"].size());
+}
+
+// What two AIs new to the program stumbled on (the trial of the short list, docs/lanes/mcpwalk1.md §6).
+TEST_F(Mcpwalk1, WhatTheFirstTimersStumbledOn) {
+  ok("set_site_boundary", {{"points", {{-2000, -4000}, {11000, -4000}, {11000, 9000}, {-2000, 9000}}}, {"source", "測量図"}});
+  ok("set_site_road", {{"start", {-2000, -4000}}, {"end", {11000, -4000}}, {"kind", "公道"}, {"width_m", 6}, {"source", "道路台帳"}});
+  EXPECT_TRUE(has(refused("generate_foundation", {{"inputs", {{"frame", ""}, {"type", "mat"}}}}), "generate_frame"));
+  house();
+  const json all = run("permit_checks");
+  ASSERT_TRUE(all["ok"].get<bool>());
+  EXPECT_FALSE(all.contains("notes")) << all["notes"].dump();
+  for (const json& s : all["result"]["stages"])
+    for (const json& r : s["rows"]) {
+      EXPECT_LE(r["details"].get<std::string>().size(), 370u);
+      EXPECT_LE(r["targets"].size(), 5u);
+    }
+}
+
+TEST_F(Mcpwalk1, TheShortListSaysWhatACommandIsForFirst) {
+#ifndef _WIN32
+  api::McpServer server([&](const std::string& r) { return api.execute(r); }, "test");
+  setenv("SBR_MCP_SHORT_TOOLS", "1", 1);
+  const json tools = json::parse(*server.handle(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"))["result"]["tools"];
+  unsetenv("SBR_MCP_SHORT_TOOLS");
+  for (const json& t : tools) {
+    const std::string d = t["description"];
+    EXPECT_NE(d.rfind("docs/lanes/", 0), 0u) << t["name"] << d;
+    EXPECT_GT(d.size(), 10u) << t["name"];
+    EXPECT_LE(d.size(), 340u) << t["name"];
+  }
+#endif
 }

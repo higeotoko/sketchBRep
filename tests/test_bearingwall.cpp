@@ -327,6 +327,96 @@ TEST_F(BearingWall, PutInWhereShortTheWallQuantityIsMet) {
   EXPECT_LT(fails()["LAT-01"], before.count("LAT-01") ? before.at("LAT-01") : 99);
 }
 
+// Lane trialguide1: complete_when_enough ticks 「壁入力完了」 of the storey the wall went in, in the same undo step, when its
+// wall quantity and 四分割 pass in both directions; short of either, or not asked for, it stays as the person left it.
+TEST_F(BearingWall, TheStoreyIsMarkedCompleteWhenItsWallsAreEnough) {
+  house(20, 10);
+  const json given = json::parse(m.document().settings().wallCalculation);
+  // both storeys still being put in; the first storey's Y needs wind_y x 0.5 m (it has 1.82 m twice)
+  const auto inputs = [&](double windY, bool eastWall) {
+    json in = given;
+    for (auto& f : in.at("floors")) {
+      f["walls_complete"] = false;
+      f["wind_x_m2"] = 5;
+      f["wind_y_m2"] = windY;
+    }
+    if (!eastWall) {
+      json kept = json::array();
+      for (const auto& w : in.at("walls"))
+        if (w.at("id") != "d") kept.push_back(w);
+      in["walls"] = kept;
+    }
+    ok("set_wall_calculation", {{"inputs", in}});
+  };
+  const auto complete = [&](const std::string& floor) {
+    const json in = json::parse(m.document().settings().wallCalculation);
+    for (const auto& f : in.at("floors"))
+      if (f.at("id") == floor) return f.value("walls_complete", false);
+    ADD_FAILURE() << "no floor " << floor;
+    return false;
+  };
+  json args = {{"wall", interior}, {"from", "X4/Y1"}, {"to", "X4/Y2"}, {"kind", "brace_cross_45x90"}, {"verified", true}};
+
+  inputs(12, true);
+  json r = add(args);  // not asked for: as before
+  ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
+  EXPECT_FALSE(r.contains("walls_complete"));
+  EXPECT_FALSE(complete("1"));
+  ok("undo");
+
+  args["complete_when_enough"] = true;
+  r = add(args);
+  ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
+  EXPECT_EQ(r.at("walls_complete").at("marked"), json::array({"1階"})) << row("1", "Y").dump() << row("1", "X").dump();
+  EXPECT_TRUE(complete("1"));
+  EXPECT_FALSE(complete("2"));  // not the storey the wall went in
+  EXPECT_EQ(row("1", "Y").at("status"), "pass");
+  EXPECT_TRUE(r.at("walls_complete").at("not_evaluated").empty());
+  ok("undo");  // one undo step with the wall
+  EXPECT_FALSE(complete("1"));
+  EXPECT_TRUE(braces("bw1").empty());
+
+  // the same for several at once
+  json one = args;
+  one.erase("complete_when_enough");
+  r = ok("add_bearing_walls", {{"walls", json::array({one})}, {"complete_when_enough", true}, {"preview", false},
+                               {"expected_revision", m.history().revision()}});
+  EXPECT_EQ(r.at("walls_complete").at("marked"), json::array({"1階"})) << r.dump().substr(0, 2000);
+  EXPECT_TRUE(complete("1"));
+  ok("undo");
+  EXPECT_FALSE(complete("1"));
+
+  inputs(30, true);  // 15 m needed: still short
+  r = add(args);
+  ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
+  EXPECT_TRUE(r.at("walls_complete").at("marked").empty());
+  EXPECT_TRUE(r.at("walls_complete").at("balance").empty());
+  EXPECT_FALSE(complete("1"));
+  ok("undo");
+
+  // Lane trialwalk1: with no 入力根拠 nothing is worked out: told what is lacking, not left without a word.
+  inputs(12, true);
+  json unfounded = json::parse(m.document().settings().wallCalculation);
+  unfounded["input_basis"] = "";
+  ok("set_wall_calculation", {{"inputs", unfounded}});
+  r = add(args);
+  ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
+  EXPECT_TRUE(r.at("walls_complete").at("marked").empty());
+  const json lacking = r.at("walls_complete").at("not_evaluated");
+  ASSERT_EQ(lacking.size(), 1u) << lacking.dump();
+  EXPECT_EQ(lacking[0].at("name"), "1階");
+  EXPECT_NE(lacking[0].at("reasons").dump().find("入力根拠"), std::string::npos) << lacking.dump();
+  EXPECT_FALSE(complete("1"));
+  ok("undo");
+
+  inputs(8, false);  // long enough, but nothing on the east side
+  r = add(args);
+  ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
+  EXPECT_TRUE(r.at("walls_complete").at("marked").empty());
+  EXPECT_EQ(r.at("walls_complete").at("balance"), json::array({"1階"}));
+  EXPECT_FALSE(complete("1"));
+}
+
 // The second storey: a wall's storey comes from the wall drawn; the properties panel's choices list its bays.
 TEST_F(BearingWall, TheSecondStoreyAndTheChoicesOfAWall) {
   house();

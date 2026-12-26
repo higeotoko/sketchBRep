@@ -22,6 +22,7 @@ const std::map<std::string, QString>& wholeNames() {
       {"Replace From SketchUp", QStringLiteral("SketchUp から置き換え")},
       {"Update from SketchUp", QStringLiteral("SketchUp から更新")},
       {"Opening Size", QStringLiteral("開口の大きさ")},
+      {"Opening Top", QStringLiteral("開口の上の辺の傾き")},  // docs/lanes/slopewin1.md
       {"Members on Grid", QStringLiteral("通り芯に柱・梁を配置")},
       {"Place on grid", QStringLiteral("通り芯に配置")},
       {"Light switches", QStringLiteral("照明とスイッチのつなぎ")},  // lane light1
@@ -104,6 +105,8 @@ const std::map<std::string, QString>& things() {
       {"light device", QStringLiteral("照明・電気")}, {"room devices", QStringLiteral("室の照明・電気")},  // lane light1
       {"device row", QStringLiteral("照明・電気")},
       {"device ventilation", QStringLiteral("設備の換気")}, {"fixture", QStringLiteral("水回り")},
+      {"Furnishing", QStringLiteral("造作を置く")}, {"Furnishings", QStringLiteral("造作を置く")},  // lane furniture1
+      {"furnishings", QStringLiteral("造作")}, {"Change Furnishing", QStringLiteral("造作を直す")},
       {"each", QStringLiteral("それぞれ")},    {"Roof Flashing", QStringLiteral("屋根の水切り")},
       {"Roof Part", QStringLiteral("屋根の部品を置く")}, {"Roof Parts", QStringLiteral("屋根の部品を置く")},  // docs/lanes/roofparts1.md
       {"Change Roof Part", QStringLiteral("屋根の部品を直す")},

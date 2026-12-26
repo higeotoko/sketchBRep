@@ -38,7 +38,7 @@ const std::vector<SheetScaleKind>& sheetScaleKinds() {
 }
 
 const std::vector<double>& sheetScaleChoices() {
-  static const std::vector<double> choices{1, 2, 5, 10, 20, 30, 50, 100, 150, 200, 250, 300, 400, 500, 600, 1000};
+  static const std::vector<double> choices{1, 2, 5, 10, 20, 30, 50, 60, 100, 150, 200, 250, 300, 400, 500, 600, 1000};
   return choices;
 }
 

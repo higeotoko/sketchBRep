@@ -10,19 +10,26 @@
 #include <Bnd_Box.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
+#include <BRep_Tool.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
 
 #include <map>
 #include <set>
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"  // lane structdraw (A-10)
+#include "sbr/doc/BuildUps.h"  // lane drawreview5
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
+#include "sbr/doc/SheetAgreement.h"
 
 #include "ThicknessText.h"  // lane tablefix
 
@@ -76,8 +83,11 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     if (!b || b->x1 - b->x0 < b->y1 - b->y0) continue;  // a wall running along X (its face to -Y)
     if (b->x1 < roofBox.x0 || b->x0 > roofBox.x1 || b->y0 < roofBox.y0) continue;  // under the roof
     if (b->z1 < roofBox.z0 - 1500 || b->z1 > roofBox.z1) continue;                // its top near the eave
-    // The southmost such wall; of two, the taller (the one the eave stands on).
-    if (!wall || b->y0 < wallBox.y0 - 1.0 || (std::abs(b->y0 - wallBox.y0) <= 1.0 && b->z1 > wallBox.z1)) {
+    // The southmost such wall; of two, the taller (the one the eave stands on). Lane sheeteyes1: of walls on one line, compared
+    // by their middles: a window's frame proud of the lower storey's face made that wall the southmost, and the detail was cut
+    // through the 下屋 beside the eave (例題F: 「軒の出 600」 over nothing).
+    const double line = (b->y0 + b->y1) / 2, lineNow = (wallBox.y0 + wallBox.y1) / 2;
+    if (!wall || line < lineNow - 300.0 || (std::abs(line - lineNow) <= 300.0 && b->z1 > wallBox.z1 + 1.0)) {
       wall = &o;
       wallBox = *b;
     }
@@ -109,7 +119,8 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   // (a wall in the cut's plane was drawn as one cut face: the room behind the eave all the timber's cross), of its
   // openings, and of the posts standing in it (a post cut along its length is a column, not the wall); then clear of the
   // walls and openings only; else its middle.
-  double x = (wallBox.x0 + wallBox.x1) / 2;
+  const double from = std::max(wallBox.x0, roofBox.x0), to = std::min(wallBox.x1, roofBox.x1);  // lane sheeteyes1: under the roof
+  double x = (from + to) / 2;
   {
     const double y0 = roofBox.y0 - 300, y1 = wallBox.y1 + 1500;
     std::vector<std::pair<double, double>> across, openings, posts;  // (centre, half width) along X
@@ -137,7 +148,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     for (const bool withPosts : {true, false})
       for (const double f : {0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875}) {
         if (found) break;
-        const double at = wallBox.x0 + (wallBox.x1 - wallBox.x0) * f;
+        const double at = from + (to - from) * f;
         if (clearOf(at, across) && clearOf(at, openings) && (!withPosts || clearOf(at, posts))) {
           x = at;
           found = true;
@@ -169,6 +180,15 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   EnvelopeDetail out;
   out.view = std::move(*made);
   out.view.spec.title = "構造詳細図（外壁・軒先の断面）";
+  // Lane houses2: a verge is said to be one (lane codereview2: on the drawing as in its table).
+  double lowEdge = 1e300, highEdge = -1e300;
+  for (TopExp_Explorer e(roof->shape, TopAbs_VERTEX); e.More(); e.Next()) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current())).Transformed(document.worldTransform(*roof));
+    if (p.Y() > roofBox.y0 + 30.0) continue;
+    lowEdge = std::min(lowEdge, p.Z());
+    highEdge = std::max(highEdge, p.Z());
+  }
+  const bool verge = highEdge - lowEdge > 600.0;  // the edge climbs: a gable
   // Lane structdraw (A-10): a detail says what it draws (詳細図の慣行): the wall's centre line (通り芯), the eaves' reach from
   // it, the frame's members it cuts by their names and sections (as the 矩計図 names them), and that the wall goes on below.
   {
@@ -180,12 +200,12 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     axis.pen = draw::Pen::Grid;
     axis.points = {uv(core, low), uv(core, high)};
     view.items.push_back(axis);
-    view.bracingMarks.push_back({uv(core, high).Translated(gp_Vec2d(0, 3.0 * 20)), "外壁の通り芯", 2.5});
+    view.bracingMarks.push_back(draw::View::BracingMark::led(uv(core, high).Translated(gp_Vec2d(0, 3.0 * 20)), uv(core, high), "外壁の通り芯", 2.5));
     if (core - roofBox.y0 > 1.0)
       view.dimensions.push_back({uv(roofBox.y0, eaveZ), uv(core, eaveZ), gp_Vec2d(0, -std::max(0.0, eaveZ - low) * 0.5),
-                                 "軒の出 " + mm(core - roofBox.y0)});
+                                 (verge ? "けらばの出 " : "軒の出 ") + mm(core - roofBox.y0)});
     std::map<std::string, std::pair<double, std::pair<gp_Pnt2d, std::string>>> nearest;
-    static const std::set<std::string> kNamed = {"eave_beam", "rafter", "purlin", "roof_beam", "sloped_beam", "rim_beam",
+    static const std::set<std::string> kNamed = {"eave_beam", "rafter", "purlin", "roof_beam", "sloped_beam", "eave_arm", "rim_beam",
                                                  "floor_beam", "column", "through_column", "stud"};
     if (const auto taken = construction::takeOff(document)) {
       const auto report = nlohmann::json::parse(*taken, nullptr, false);
@@ -206,7 +226,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       }
     }
     for (const auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
-    view.calculationNotes.push_back("外壁の下は省略（全体は矩計図）。軒の出は外壁の通り芯から屋根の端まで。");
+    view.calculationNotes.push_back(std::string("外壁の下は省略（全体は矩計図）。") + (verge ? "この断面は妻側です。けらばの出" : "軒の出") + "は外壁の通り芯から屋根の端まで。");
   }
 
   // The table of the build-ups.
@@ -216,17 +236,46 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   const auto layers = [&](const Object& o, const std::string& part) {
     const auto usage = Modeler::layerUsage(document, o);
     if (!usage || usage->layers.empty()) {
-      t.rows.push_back({part, part == "屋根" ? "層の入力なし（屋根のプロパティの「屋根の構成」で選ぶと出ます）"
+      t.rows.push_back({part, kindOf(o) == "roof" ? "層の入力なし（屋根のプロパティの「屋根の構成」で選ぶと出ます）"
                                              : "層の入力なし（種類で層を決めると出ます）", "", ""});
       return;
     }
     const std::string insulation = Modeler::insulationText(o);
+    const std::vector<std::size_t> in = insulatedLayers(document, o);  // lane drawpolish1: beside the layer it is in
     for (std::size_t i = 0; i < usage->layers.size(); ++i)
       t.rows.push_back({i == 0 ? part + (usage->setName.empty() ? "" : "（" + usage->setName + "）") : "", usage->layers[i].name,
-                        thicknessText(usage->layers[i].thickness), i == 0 ? insulation : ""});
+                        thicknessText(usage->layers[i].thickness), i == (in.empty() ? 0 : in.front()) ? insulation : ""});
   };
   layers(*wall, "外壁");
-  layers(*roof, "屋根");
+  // Lane drawreview5: every roof build-up of the house (例題K: the 下屋's own insulation was on no row), each said where it is;
+  // one build-up: 「屋根」 alone, as before.
+  const BuildUps codes = buildUps(document);
+  const auto codeOf = [&](const Object& o) {
+    const auto it = codes.ofObject.find(o.id);
+    return it == codes.ofObject.end() ? std::string() : it->second;
+  };
+  std::vector<std::pair<const BuildUp*, const Object*>> otherRoofs;
+  std::string roofWords = "屋根";
+  bool insulationApart = false;
+  for (const BuildUp& b : codes.list) {
+    if (b.code == codeOf(*wall) || b.code == codeOf(*roof)) insulationApart = insulationApart || b.insulationApart;
+    if (b.part != "屋根" || b.code == codeOf(*roof)) continue;
+    for (const Object& o : document.objects())
+      if (codeOf(o) == b.code) {
+        otherRoofs.push_back({&b, &o});
+        insulationApart = insulationApart || b.insulationApart;
+        break;
+      }
+  }
+  const auto roofPart = [](const BuildUp& b) {
+    std::string places;
+    for (const std::string& p : b.places) places += (places.empty() ? "・" : "、") + p;
+    return "屋根" + places;
+  };
+  if (!otherRoofs.empty())
+    for (const BuildUp& b : codes.list)
+      if (b.code == codeOf(*roof)) roofWords = roofPart(b);
+  layers(*roof, roofWords);
   // docs/lanes/rooflayers.md (A3-4): the insulation of the ceilings under this roof, as a layer of its own.
   for (const ObjectId& c : insulatedCeilingsUnder(document, *roof))
     if (const Object* ceiling = document.find(c)) {
@@ -235,6 +284,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
                         layer ? thicknessText(layer->thickness) : "", layer && layer->position == "beam_top" ? "外皮（桁上断熱）" : "外皮（天井断熱）"});
       break;  // one: the table is the eave's
     }
+  for (const auto& [b, o] : otherRoofs) layers(*o, roofPart(*b));
   // docs/lanes/rooflayers.md (A8-6): the roofing and how it is fixed, from the build-up chosen for the roof.
   const construction::RoofType* roofType = roofTypeOf(*roof);
   // docs/lanes/owner-small.md: which one was used, and 要確認 when the two disagree.
@@ -244,6 +294,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     // docs/lanes/smallrules.md (A8-6): a tile roof's 平部 against the region's V0.
     const TileFastening tiles = tileFastening(document, *roof);
     for (std::size_t i = 0; i < roofType->fixing.size(); ++i) {
+      if (roofType->fixing[i].rfind("けらば：", 0) == 0 && !roofHasVerge(*roof)) continue;  // lane housefix2: a 寄棟 has none
       const bool flat = tiles.tile && roofType->fixing[i].rfind("平部：", 0) == 0;
       t.rows.push_back({i == 0 ? "屋根ふき材の取付け" : "", flat ? tiles.line : roofType->fixing[i], "",
                         flat && tiles.state == "要確認" ? "要確認" : ""});
@@ -251,8 +302,26 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   } else {
     t.rows.push_back({"屋根ふき材の取付け", "未入力（屋根のプロパティの「屋根の構成」で選ぶと、告示109号 第1 の取付けを書きます）", "", ""});
   }
-  t.rows.push_back({"軒の出", mm(std::max(0.0, bearing - roofBox.y0)) + "（外壁の通り芯から。外壁の外面から " +
-                                 mm(std::max(0.0, wallBox.y0 - roofBox.y0)) + "）", "", ""});
+  // Lane houses2: the wall's outer face from its layers (its box's edge is a window's frame proud of it: 484 for the 504), and
+  // a verge said to be one (例題K's southmost side is the gable: 「軒の出 450」 for a house whose eaves are 600).
+  double face = wallBox.y0;
+  if (const auto layers = wall->attributes.find("wall_layers"); layers != wall->attributes.end()) {
+    const auto j = nlohmann::json::parse(layers->second, nullptr, false);
+    double out = 0;
+    bool core = false;
+    if (j.is_array())
+      for (const auto& l : j) {
+        const double thickness = l.value("thickness", 0.0);
+        if (l.value("role", std::string()) == "core") {
+          out += thickness / 2, core = true;
+          break;
+        }
+        out += thickness;
+      }
+    if (core && bearing - out >= wallBox.y0 - 1.0) face = bearing - out;
+  }
+  t.rows.push_back({verge ? "けらばの出" : "軒の出", mm(std::max(0.0, bearing - roofBox.y0)) + "（外壁の通り芯から。外壁の外面から " +
+                                 mm(std::max(0.0, face - roofBox.y0)) + "）" + (verge ? "。この断面は妻側です（軒の出は矩計図・立面図）" : ""), "", ""});
   // docs/lanes/firedraw.md (A8-6): the fire construction as chosen (構造・材料の入力 › 防火の仕様, set_fire_envelope).
   const FireEnvelope fire = fireEnvelopeOf(document);
   // Lane sectab (例題H の 2 回目の比べ E・申7): nothing chosen where no rule applies (stage 10's row 対象外: a 法22条区域's eaves)
@@ -293,9 +362,14 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       text = "この壁は参考値内。ほかの外壁 " + std::to_string(review.issues.size()) + " 枚が要確認（外壁の層と防火の仕様）";
     t.rows.push_back({"外壁の層と仕様", text, "", ""});
   }
-  t.notes = {"断面はモデルの外壁と屋根を、外壁の中ほどで切った物（1:20）。層の線と切り口はモデルの種類の層から描いている。",
+  t.notes = {"層はモデルの外壁と屋根の種類から。断面は構造詳細図（外壁・軒先の断面）（1:20）。",
              "防火の仕様は構造・材料の入力の「防火の仕様」で選んだ物（層から自動では当てていない）。地域・規模による要否と延焼のおそれの"
              "ある部分の照合は、外壁・軒裏・開口部の延焼確認の表。"};
+  if (insulationApart) t.notes.push_back("外張り・内張りの断熱は層に入っていません。厚さは「断熱」の欄です。");
+  std::vector<ObjectId> shown = {roof->id, wall->id};
+  for (const auto& [b, o] : otherRoofs) shown.push_back(o->id);
+  if (const std::string over = insulationDepthWarning(document, shown); !over.empty())  // lane sheeteyes1
+    t.notes.push_back("要確認：" + over);
   if (roofType) {
     t.notes.insert(t.notes.end(), roofType->notes.begin(), roofType->notes.end());
     t.notes.push_back(construction::roofFixingBasis());

@@ -26,6 +26,9 @@ const nlohmann::json& bearingWallKinds();
 // add_bearing_wall: args {wall?, from, to | columns:[id,id], storey?, kind, kind2?, verified?, id?, height_mm?,
 // brace_section?, pattern?, frame?, preview (default true), expected_revision, on_modified}. Preview: what would be
 // made and its effect (status ok | refused, refused [{rule, reason, fix}]); apply: the same, or throws the refusal.
+// Lane trialguide1: complete_when_enough (default false; add_bearing_walls too): on apply, a storey whose walls are now enough
+// (wall quantity and 四分割, both directions) gets its walls_complete in the same undo step; answered as walls_complete
+// {marked: [names], balance: [names enough in length, not in the 四分割]}.
 nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& args);
 // remove_bearing_wall: args {id, preview, expected_revision, on_modified}: the wall, its braces, the columns and sills
 // asked for it, in one undo step.

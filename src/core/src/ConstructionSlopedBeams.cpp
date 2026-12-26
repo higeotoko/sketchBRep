@@ -67,9 +67,17 @@ std::string slopedBeams(const doc::Document& document, const std::string& frame)
     const json manifest = json::parse(g->constructionFrame, nullptr, false);
     const json inputs = manifest.is_object() ? manifest.value("inputs", json::object()) : json::object();
     const json framing = inputs.value("roof_framing", json("wagoya"));
-    json members = json::array();
+    json members = json::array(), arms = json::array();
     for (const auto& id : document.subtree(o.id)) {
       const doc::Object* part = document.find(id);
+      if (part && attribute(*part, "kind") == "eave_arm")  // lane refbuild5
+        arms.push_back({{"id", part->id},
+                        {"key", attribute(*part, "frame_key")},
+                        {"beside", attribute(*part, "arm_of")},
+                        {"overhang_mm", number(attribute(*part, "overhang_mm"))},
+                        {"back_mm", number(attribute(*part, "back_mm"))},
+                        {"low_end_top", point(attribute(*part, "low_end_top"))},
+                        {"hardware", attribute(*part, "arm_hardware")}});
       if (!part || attribute(*part, "kind") != "sloped_beam") continue;
       const std::string low = attribute(*part, "low_end"), high = attribute(*part, "high_end");
       std::string section;
@@ -101,6 +109,7 @@ std::string slopedBeams(const doc::Document& document, const std::string& frame)
                       {"roof_framing", framing},
                       {"noboribari", inputs.value("noboribari", json::object())},
                       {"count", members.size()},
+                      {"eave_arms", arms},
                       {"sloped_beams", members}});
   }
   return json{{"frames", frames},
@@ -109,7 +118,7 @@ std::string slopedBeams(const doc::Document& document, const std::string& frame)
               {"role", {{"name", role.at("name")}, {"default_section", role.at("default_section")}, {"sections", role.at("sections")}}},
               {"note", "登り梁の天端は、両端の切った所（鉛直切り）での上端の高さ（屋根の下面）。符号の頭文字は "
                        "set_construction_overrides の roles.entries.sloped_beam.mark_prefix で図面ごとに選べます。"
-                       "支え・水平構面・振れ止め・仕口の照合は check_frame NOB-01〜06。"}}
+                       "支え・水平構面・振れ止め・仕口の照合は check_frame NOB-01〜07。"}}
       .dump();
 }
 }  // namespace sbr::construction

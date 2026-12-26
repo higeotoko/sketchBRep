@@ -22,10 +22,12 @@
 #include <map>
 #include <nlohmann/json.hpp>
 
+#include "InputLinks.h"
 #include "MainWindow.h"
 #include "Messages.h"
 #include "NumberFields.h"
 #include "TableColumns.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 #include "sbr/doc/BeamCheck.h"
 #include "sbr/doc/MemberCheck.h"
 
@@ -43,14 +45,14 @@ QString caseCell(const json& c) {
   for (const char* part : {"compression", "bending", "shear"})
     if (c.contains(part) && c.at(part).is_object()) most = std::max(most, c.at(part).value("ratio", 0.0));
   const bool open = !c.at("missing").empty();
-  return most < 0 ? QStringLiteral("未評価") : QString::number(most, 'f', 2) + (open ? QStringLiteral("（未評価あり）") : QString());
+  return most < 0 ? QStringLiteral("未評価") : QString::fromStdString(besideLimit(most, 1, 2, most > 1)) + (open ? QStringLiteral("（未評価あり）") : QString());
 }
 QString detailOf(const json& m) {
   QStringList lines{q(m.value("text", std::string()))};
   const auto part = [](const json& c, const char* key, const QString& name) {
     if (!c.contains(key) || !c.at(key).is_object()) return QString();
     const json& p = c.at(key);
-    return QStringLiteral("%1 %2 / %3 ＝ %4").arg(name).arg(p.value("stress", 0.0), 0, 'f', 2).arg(p.value("allowable", 0.0), 0, 'f', 2).arg(p.value("ratio", 0.0), 0, 'f', 2);
+    return QStringLiteral("%1 %2 / %3 ＝ %4").arg(name).arg(p.value("stress", 0.0), 0, 'f', 2).arg(p.value("allowable", 0.0), 0, 'f', 2).arg(QString::fromStdString(besideLimit(p.value("ratio", 0.0), 1, 2, p.value("ratio", 0.0) > 1)));
   };
   for (const auto& c : m.at("cases")) {
     QStringList parts;
@@ -64,12 +66,12 @@ QString detailOf(const json& m) {
   }
   if (m.at("deflection").is_object()) lines << q(m.at("deflection").value("text", std::string()));
   if (m.at("timber").is_string()) lines << QStringLiteral("材：") + q(m.at("timber").get<std::string>());
-  return lines.join(QLatin1Char('\n'));
+  return wordsForPerson(lines.join(QLatin1Char('\n')));
 }
 }  // namespace
 
 void MainWindow::showMemberCheckDialog() {
-  QDialog dialog(this);
+  InputDialog dialog(this);
   dialog.setObjectName(QStringLiteral("memberCheckDialog"));
   dialog.setWindowTitle(tr("柱と梁の検定（長期・短期、参考）"));
   auto* layout = new QVBoxLayout(&dialog);
@@ -77,6 +79,12 @@ void MainWindow::showMemberCheckDialog() {
   summary->setObjectName(QStringLiteral("memberCheckSummary"));
   summary->setWordWrap(true);
   layout->addWidget(summary);
+  // Lane uxreview2: what is missing, once and with its place to press; it was in every row of the table, cut off.
+  auto* lacking = new QLabel;
+  lacking->setObjectName(QStringLiteral("memberCheckMissing"));
+  lacking->setWordWrap(true);
+  lacking->setTextInteractionFlags(Qt::TextBrowserInteraction);
+  layout->addWidget(lacking);
   auto* tabs = new QTabWidget;
   tabs->setObjectName(QStringLiteral("memberCheckTabs"));
   layout->addWidget(tabs, 1);
@@ -84,6 +92,14 @@ void MainWindow::showMemberCheckDialog() {
   // ---- the table
   auto* page = new QWidget;
   auto* pageLayout = new QVBoxLayout(page);
+  auto* show = new QComboBox;  // the few over their value were among all the rows
+  show->setObjectName(QStringLiteral("memberCheckShow"));
+  for (const char* status : {"", "over", "not_evaluated"}) show->addItem(QString(), QLatin1String(status));
+  auto* showRow = new QHBoxLayout;
+  showRow->addWidget(new QLabel(tr("見せる部材")));
+  showRow->addWidget(show);
+  showRow->addStretch(1);
+  pageLayout->addLayout(showRow);
   auto* table = new QTableWidget;
   table->setObjectName(QStringLiteral("memberCheckTable"));
   table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -120,6 +136,7 @@ void MainWindow::showMemberCheckDialog() {
   form->addRow(QString(), noGuards);
   auto* snowSource = new QLineEdit;
   snowSource->setObjectName(QStringLiteral("memberSnowSource"));
+  snowSource->setPlaceholderText(tr("例：〇〇県建築基準法施行細則（値を入れた時は必須）"));
   form->addRow(tr("積雪の値の出典"), snowSource);
   auto* columnRow = new QComboBox;
   columnRow->setObjectName(QStringLiteral("memberColumnTimber"));
@@ -216,6 +233,18 @@ void MainWindow::showMemberCheckDialog() {
       forces->setItem(r, column++, new QTableWidgetItem(f.contains(part) ? QString::number(f.at(part).get<double>(), 'g', 10) : QString()));
     forces->setItem(r, 5, new QTableWidgetItem(q(source)));
   };
+  const auto showRows = [&] {
+    const std::string only = s(show->currentData().toString());
+    int first = -1;
+    for (int r = 0; r < table->rowCount(); ++r) {
+      const bool shown = only.empty() || result.at("members").at(static_cast<std::size_t>(r)).value("status", std::string()) == only;
+      table->setRowHidden(r, !shown);
+      if (shown && first < 0) first = r;
+    }
+    if (first < 0) table->setCurrentCell(-1, -1);
+    else if (table->currentRow() < 0 || table->isRowHidden(table->currentRow())) table->setCurrentCell(first, 0);
+  };
+  QObject::connect(show, &QComboBox::currentIndexChanged, &dialog, showRows);
   const auto fill = [&] {
     result = json::parse(doc::memberChecks(modeler_.document()));
     const auto& counts = result.at("counts");
@@ -223,9 +252,36 @@ void MainWindow::showMemberCheckDialog() {
       const auto& c = counts.at(group);
       return tr("参考値内 %1・外れる %2・未評価 %3").arg(c.at("within").get<int>()).arg(c.at("over").get<int>()).arg(c.at("not_evaluated").get<int>());
     };
-    summary->setText(tr("柱：%1　梁：%2\n積雪：%3\n柱の材：%4\n%5")
-                         .arg(told("column"), told("beam"), q(result.at("snow").value("text", std::string())), q(result.at("column_timber").value("text", std::string())),
-                              q(result.value("notice", std::string()))));
+    const bool none = result.at("members").empty();
+    QStringList lines{tr("柱：%1　梁：%2").arg(told("column"), told("beam"))};
+    for (const auto& [name, part] : {std::pair(tr("積雪："), "snow"), std::pair(tr("柱の材："), "column_timber")})  // what is missing is below, once
+      if (const QString words = q(result.at(part).value("text", std::string())); !words.contains(QStringLiteral("未入力")) && !words.contains(QStringLiteral("入っていません")))
+        lines << name + words;
+    lines << q(result.value("notice", std::string()));
+    summary->setText(none ? tr("検定する柱・梁がモデルにありません。ツール › 木造 › 木造架構を作成・作り直し で架構を作るか、柱と梁を置いてから開きます。")
+                          : wordsForPerson(lines.join(QLatin1Char('\n'))));
+    std::vector<std::pair<QString, int>> lacks;  // the words, and how many members they hold back
+    int over = 0, open = 0;
+    for (const auto& m : result.at("members")) {
+      const std::string status = m.value("status", std::string());
+      over += status == "over";
+      open += status == "not_evaluated";
+      for (const auto& t : m.value("missing", json::array())) {
+        const QString words = q(t.get<std::string>());
+        const auto at = std::find_if(lacks.begin(), lacks.end(), [&](const auto& l) { return l.first == words; });
+        if (at == lacks.end()) lacks.emplace_back(words, 1);
+        else ++at->second;
+      }
+    }
+    std::stable_sort(lacks.begin(), lacks.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    QStringList missing, rest;
+    for (std::size_t i = 0; i < lacks.size() && i < 5; ++i) missing << tr("%1（%2 本）").arg(lacks[i].first).arg(lacks[i].second);
+    if (lacks.size() > 5) rest << tr("ほか %1 件は、表の行を選ぶと下に出ます。").arg(lacks.size() - 5);
+    lacking->setText(missingAsLinks(tr("足りない物（青い文字を押すと、入れる所へ行きます）："), missing, rest));
+    lacking->setVisible(!lacks.empty());
+    show->setItemText(0, tr("全部（%1）").arg(result.at("members").size()));
+    show->setItemText(1, tr("外れる部材（%1）").arg(over));
+    show->setItemText(2, tr("未評価の部材（%1）").arg(open));
     // the cases' columns: those of the region
     std::vector<std::pair<std::string, QString>> cases;
     targets = {{tr("柱（全部）"), QStringLiteral("role:column")}, {tr("通し柱（全部）"), QStringLiteral("role:through_column")}};
@@ -256,12 +312,13 @@ void MainWindow::showMemberCheckDialog() {
                         QString::number(m.value("length_mm", 0.0), 'f', 0), m.at("slenderness").is_number() ? QString::number(m.at("slenderness").get<double>(), 'f', 1) : QStringLiteral("—")};
       for (const auto& c : m.at("cases")) cells << caseCell(c);
       const auto& sag = m.at("deflection");
-      cells << (!sag.is_object() ? QStringLiteral("—") : sag.at("ratio").is_number() ? QString::number(sag.at("ratio").get<double>(), 'f', 2)
+      cells << (!sag.is_object() ? QStringLiteral("—") : sag.at("ratio").is_number() ? QString::fromStdString(besideLimit(sag.at("ratio").get<double>(), 1, 2, sag.at("ratio").get<double>() > 1))
                                                        : sag.value("status", std::string()) == "not_needed" ? tr("検証不要") : tr("未評価"));
-      cells << statusWord(m.value("status", std::string())) << q(m.value("reason", std::string()));
+      cells << statusWord(m.value("status", std::string())) << wordsForPerson(q(m.value("reason", std::string())));
       for (int c = 0; c < cells.size(); ++c) {
         auto* item = new QTableWidgetItem(cells[c]);
         if (c == cells.size() - 1) item->setToolTip(cells[c]);
+        if (c == cells.size() - 2 && m.value("status", std::string()) == "over") item->setForeground(QColor(0xb3, 0x26, 0x1e));
         table->setItem(r, c, item);
       }
       ++r;
@@ -272,7 +329,7 @@ void MainWindow::showMemberCheckDialog() {
     const int last = table->columnCount() - 1;
     if (last >= 0) table->setColumnWidth(last, std::min(table->columnWidth(last), 360));
     detail->clear();
-    if (table->rowCount() > 0) table->setCurrentCell(0, 0);
+    showRows();
   };
   const auto fillInputs = [&] {
     const json in = result.value("input", json::object());
@@ -294,6 +351,19 @@ void MainWindow::showMemberCheckDialog() {
       for (const char* load : {"gp", "s", "w", "k"})
         if (j.contains(load)) addForce(key, load, j.at(load), j.value("source", std::string()));
     fitColumnsToContents(forces);
+    dialog.keepAsSaved();
+  };
+  // The inputs alone (a row of the table picked, or what is shown, is none of them).
+  dialog.state = [&] {
+    QStringList out{region->currentText(), depth->text(), unit->text(), noGuards->isChecked() ? QStringLiteral("1") : QString(), snowSource->text(), columnRow->currentText(),
+                    lamina->currentText(), timberSource->text()};
+    for (const auto& [key, field] : strength) out << field->text();
+    for (int r = 0; r < forces->rowCount(); ++r) {
+      for (int c : {0, 1})
+        if (const auto* box = qobject_cast<QComboBox*>(forces->cellWidget(r, c))) out << box->currentData().toString();
+      for (int c = 2; c < forces->columnCount(); ++c) out << (forces->item(r, c) ? forces->item(r, c)->text() : QString());
+    }
+    return out.join(QChar(0x1f));
   };
   fill();
   fillInputs();
@@ -321,7 +391,7 @@ void MainWindow::showMemberCheckDialog() {
   QObject::connect(removeRow, &QPushButton::clicked, &dialog, [&] {
     if (forces->currentRow() >= 0) forces->removeRow(forces->currentRow());
   });
-  QObject::connect(apply, &QPushButton::clicked, &dialog, [&] {
+  dialog.apply = [&] {
     QString wrong;
     const auto number = [&](const QString& text, const QString& what) -> std::optional<double> {
       if (text.trimmed().isEmpty()) return std::nullopt;
@@ -368,18 +438,30 @@ void MainWindow::showMemberCheckDialog() {
     }
     if (!wrong.isEmpty()) {
       message->setText(wrong);
-      return;
+      return false;
     }
     const auto text = doc::memberCheckText(modeler_.document(), json{{"snow", snow}, {"column_timber", timber}, {"forces", all}}.dump());
     const Status status = text ? modeler_.setMemberCheck(*text) : Status::failure(text.error());
     if (!status) {
-      message->setText(userMessage(q(status.message())));
-      return;
+      message->setText(wordsForPerson(userMessage(q(status.message()))));
+      return false;
     }
     fill();
     fillInputs();
     message->setText(tr("入力を反映して、検定し直しました（Ctrl+Z で戻せます）"));
     tabs->setCurrentIndex(0);
+    return true;
+  };
+  QObject::connect(apply, &QPushButton::clicked, &dialog, [&] { dialog.apply(); });
+  QObject::connect(lacking, &QLabel::linkActivated, &dialog, [&](const QString& target) {
+    if (target.startsWith(QStringLiteral("field:"))) {
+      goToField(&dialog, target.mid(6));
+      return;
+    }
+    const QString why = openInputPlace(target);  // what is typed here stays in its fields
+    fill();
+    showDetail();
+    message->setText(why);
   });
   const QRect area = screen() ? screen()->availableGeometry() : QRect(0, 0, 1200, 800);
   dialog.resize(std::min(1240, area.width() * 9 / 10), std::min(780, area.height() * 9 / 10));

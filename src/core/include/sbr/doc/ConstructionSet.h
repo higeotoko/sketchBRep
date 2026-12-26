@@ -28,8 +28,11 @@ std::vector<std::string> constructionNumbers(const std::vector<std::string>& nam
 struct LeftOutSheet {
   std::string name, reason;
 };
-// The 図面リスト's notes: what the numbers' letters mean, the sheets left out by reason, what is not made yet.
-std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& leftOut);
+// The 図面リスト's notes: what the numbers' letters mean, the sheets left out by reason, the ones a trade looks for that the
+// model has no input for (`notMade`: sheetsNotMade, WorkSetWords.h), what is not made yet.
+// `furnishings`: the model has 造作 (lane furniture1).
+std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& leftOut, bool furnishings,
+                                               const std::vector<std::string>& notMade = {});
 // The cover's words: what the set is for (the permit sets' cover says the application).
 void asConstructionCover(draw::Table& cover);
 }  // namespace sbr::doc

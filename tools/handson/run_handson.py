@@ -75,13 +75,15 @@ class Mcp:
         """{'ok', 'result' (parsed JSON or text), 'text', 'images': [bytes]}"""
         msg = self.request("tools/call", {"name": tool, "arguments": args})
         res = msg.get("result", {})
-        text = "".join(c.get("text", "") for c in res.get("content", []) if c.get("type") == "text")
+        texts = [c.get("text", "") for c in res.get("content", []) if c.get("type") == "text"]
+        text = "\n".join(texts)
         images = [base64.b64decode(c["data"]) for c in res.get("content", []) if c.get("type") == "image"]
         try:
-            parsed = json.loads(text)
+            parsed = json.loads(texts[0] if texts else "")  # the answer; a note beside it ("this answer is 28 KB") comes after
         except ValueError:
             parsed = text
-        return {"ok": not res.get("isError", True) and "error" not in msg, "result": parsed, "text": text, "images": images}
+        return {"ok": not res.get("isError", True) and "error" not in msg, "result": parsed, "text": text, "images": images,
+                "notes": texts[1:]}  # said beside the answer (an argument not known ...): shown before a clipped text
 
     def close(self) -> None:
         try:

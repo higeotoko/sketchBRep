@@ -2,10 +2,12 @@
 // own: every reference must lead somewhere, the attribute counts of each entity must be those
 // of the IFC4 schema, ids must be valid and stay the same, and the solids written must have
 // the volume of the model's solids (which also proves the faces look outwards and close).
+#include <iterator>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <gtest/gtest.h>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -383,6 +385,23 @@ TEST_F(IfcExport, AHouseIsWrittenWithItsStoreysPartsAndRelations) {
   ASSERT_EQ(ifc.of("IFCSTAIR").size(), 1u);
   EXPECT_EQ(ifc.at(ifc.of("IFCSTAIR")[0]).args[8], ".QUARTER_WINDING_STAIR.");
   EXPECT_NEAR(ifc.volume(ifc.of("IFCSTAIR")[0]), volume(stair), 1e-6 * volume(stair));
+  // Lane exchange2: their volumes as quantities too, and the block's.
+  const auto told = [&](const char* type) {
+    double m3 = -1;
+    for (const int r : ifc.of("IFCRELDEFINESBYPROPERTIES")) {
+      const auto& a = ifc.at(r).args;
+      const auto to = refsIn(a[4]);
+      if (std::find(to.begin(), to.end(), ifc.of(type)[0]) == to.end()) continue;
+      const Entity& set = ifc.at(refsIn(a[5])[0]);
+      if (set.type != "IFCELEMENTQUANTITY") continue;
+      for (const int q : refsIn(set.args[5]))
+        if (ifc.at(q).type == "IFCQUANTITYVOLUME") m3 = std::stod(ifc.at(q).args[3]);
+    }
+    return m3;
+  };
+  EXPECT_NEAR(told("IFCROOF"), volume(roof) / 1e9, 1e-6);
+  EXPECT_NEAR(told("IFCSTAIR"), volume(stair) / 1e9, 1e-6);
+  EXPECT_NEAR(told("IFCBUILDINGELEMENTPROXY"), 0.125, 1e-6);
 
   // Each opening voids its own wall; the window and the door fill their openings.
   const int south = ifc.named("IFCWALL", name(walls[0])), east = ifc.named("IFCWALL", name(walls[1]));
@@ -453,7 +472,15 @@ TEST_F(IfcExport, AHouseIsWrittenWithItsStoreysPartsAndRelations) {
   ASSERT_EQ(ifc.of("IFCCOVERING").size(), 1u);
   const int covering = ifc.of("IFCCOVERING")[0];
   EXPECT_EQ(ifc.at(covering).args[8], ".CEILING.");
-  EXPECT_NEAR(ifc.volume(covering), room["area_inner"].get<double>() * 1e6 * 10, 1e-3 * room["area_inner"].get<double>() * 1e7);
+  // Lane houses2: open where the stair goes up through it (its rectangle in plan).
+  const Bnd_Box up = sbr::geom::exactBounds(modeler.document().worldShape(*modeler.document().find(stair)));
+  const double open = (up.CornerMax().X() - up.CornerMin().X()) * (up.CornerMax().Y() - up.CornerMin().Y());
+  EXPECT_GT(open, 4e6);
+  // Lane housefix1 (houses2.md §6 11): not in the corner this stair turns round (900 wide: x to 2550, y from 1450), nor over its
+  // first treads, a head's height (2,000) under the ceiling (at most three).
+  const double shut = ifc.volume(covering) / 10 - (room["area_inner"].get<double>() * 1e6 - open), corner = 1550.0 * 1050.0;
+  EXPECT_GE(shut, corner - 1000);
+  EXPECT_LE(shut, corner + 900.0 * 900.0);
   ASSERT_EQ(ifc.of("IFCRELCOVERSSPACES").size(), 1u);
   const Entity& covers = ifc.at(ifc.of("IFCRELCOVERSSPACES")[0]);
   EXPECT_EQ(refsIn(covers.args[4])[0], ifc.of("IFCSPACE")[0]);

@@ -1,5 +1,6 @@
 // Tables and tags read from the model (docs/90 G-11, docs/97 N-10 / N-11, docs/104): the door
 // and window schedule, the room schedule, areas by storey, and the marks on plans.
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
@@ -273,7 +274,7 @@ TEST(OpeningMarks, PrefixesByTheWallsSide) {
   const std::string south = outer[3];  // drawn clockwise: west, north, east, south
   ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"count", 2}, {"width", 1690}, {"height", 1170}, {"sill", 900}});
   ok("set_opening_fittings", {{"host", south}, {"openings", {1}}, {"fitting", {{"type", "sliding_double"}}}});
-  ok("set_opening_size", {{"host", south}, {"openings", {2}}, {"width", 780}, {"height", 2000}});
+  ok("set_opening_size", {{"host", south}, {"openings", {2}}, {"width", 780}, {"height", 1700}});  // (2000 from the sill at 900 was out of the wall: lane fuzz2)
   ok("place_openings", {{"host", inner}, {"face_normal", {1, 0, 0}}, {"count", 2}, {"width", 780}, {"height", 2000}, {"sill", 0}});
   ok("set_opening_fittings", {{"host", inner}, {"openings", {1}}, {"fitting", {{"type", "swing_single"}}}});
   ok("set_opening_fittings", {{"host", inner}, {"openings", {2}}, {"fitting", {{"type", "window"}}}});
@@ -597,20 +598,27 @@ TEST_F(Schedules, TheTypesOfFloorsAndRoofsAreListed) {
   ok("set_type_name", {{"ids", {slab, upper}}, {"name", "F1"}});
   ok("set_type_name", {{"ids", {roof}}, {"name", "R1"}});
   t = sbr::doc::scheduleTable(modeler.document(), 4);
-  ASSERT_EQ(t.rows.size(), 2u);
-  // Floors first: F1, 2 of them, thicknesses differ (200 and 150): said.
-  EXPECT_EQ(t.rows[0][0], "F1");
-  EXPECT_EQ(t.rows[0][1], "床");
-  EXPECT_EQ(t.rows[0][2], "2");
-  EXPECT_FALSE(t.rows[0][7].empty());
-  EXPECT_EQ(t.rows[1][0], "R1");
-  EXPECT_EQ(t.rows[1][1], "屋根");
-  EXPECT_EQ(t.rows[1][4], "4.5 寸");
-  EXPECT_TRUE(t.rows[1][7].empty());
-  ASSERT_EQ(t.notes.size(), 1u);  // every one named
+  // Floors first: F1 of two thicknesses (200 and 150), a line for each and which it is (lane housefix1, houses2.md §6 5).
+  ASSERT_EQ(t.rows.size(), 3u);
+  std::set<std::string> thick;
+  for (const std::size_t k : {0u, 1u}) {
+    EXPECT_EQ(t.rows[k][0], "F1");
+    EXPECT_EQ(t.rows[k][1], "床");
+    EXPECT_EQ(t.rows[k][2], "1");
+    EXPECT_FALSE(t.rows[k][7].empty());
+    thick.insert(t.rows[k][3]);
+  }
+  EXPECT_EQ(thick, (std::set<std::string>{"150", "200"}));
+  EXPECT_EQ(t.rows[2][0], "R1");
+  EXPECT_EQ(t.rows[2][1], "屋根");
+  EXPECT_EQ(t.rows[2][4], "4.5 寸");
+  EXPECT_TRUE(t.rows[2][7].empty());
+  ASSERT_EQ(t.notes.size(), 2u);  // every one named; why there are two lines of F1
   // Made alike: no longer mixed.
   ok("change_type", {{"name", "F1"}, {"thickness", 200}});
   t = sbr::doc::scheduleTable(modeler.document(), 4);
+  ASSERT_EQ(t.rows.size(), 2u);
+  EXPECT_EQ(t.rows[0][2], "2");
   EXPECT_EQ(t.rows[0][3], "200");
   EXPECT_TRUE(t.rows[0][7].empty());
   // In the drawing set and as a file.
@@ -1250,7 +1258,7 @@ TEST_F(Schedules, ACanopyOverADoorAndTheBuildingArea) {
     const auto steps = modeler.history().undoCount();
     const std::string again = ok("change_canopy", {{"id", id}, {"depth", 900}, {"above", 300}})["id"];
     EXPECT_EQ(modeler.history().undoCount(), steps + 1);
-    EXPECT_FALSE(modeler.document().find(id));
+    EXPECT_EQ(again, id);  // (lane fuzz1: the same canopy)
     const auto* c = modeler.document().find(again);
     ASSERT_TRUE(c);
     EXPECT_EQ(c->name, name);
@@ -1265,8 +1273,7 @@ TEST_F(Schedules, ACanopyOverADoorAndTheBuildingArea) {
     EXPECT_FALSE(call("change_canopy", {{"id", again}, {"thickness", 900}}).value("ok", true));  // too thick: as it was
     EXPECT_TRUE(modeler.document().find(again));
     ASSERT_TRUE(modeler.undo());
-    EXPECT_TRUE(modeler.document().find(id));
-    EXPECT_FALSE(modeler.document().find(again));
+    EXPECT_NE(modeler.canopySpec(id)->depth, 900);
   }
   // Refused: no such opening, a canopy too deep.
   EXPECT_FALSE(call("make_canopy", {{"host", east}, {"opening", 9}}).value("ok", true));
@@ -1316,8 +1323,7 @@ TEST_F(Schedules, ABalconyOnAWallAndTheAreas) {
   EXPECT_TRUE(said);
   // 1500 out: the building area takes it up to 1 m back from its end (500 beyond the face).
   made = ok("change_balcony", {{"id", id}, {"depth", 1500}});
-  EXPECT_FALSE(modeler.document().find(id));
-  id = made["id"];
+  EXPECT_EQ(made["id"], id);  // (lane fuzz1: the same balcony)
   table = sbr::doc::areaTable(modeler.document());
   // Lane smallfix6: inside the lines 1 m back from its ends - the front and both sides (令2条1項2号「その端から」,
   // 神奈川 図2-8): 2730 - 2 x 1000 wide.
@@ -1373,8 +1379,8 @@ TEST_F(Schedules, ABalconyOnAWallAndTheAreas) {
   const auto before = modeler.history().undoCount();
   ok("move", {{"ids", {south}}, {"vector", {0, -500, 0}}});
   ASSERT_EQ(balconies().size(), 1u);
-  EXPECT_FALSE(modeler.document().find(id));
   std::string followed = balconies().front();
+  EXPECT_EQ(followed, id);  // (lane fuzz1: the same balcony)
   EXPECT_NEAR(bounds(followed).CornerMax().Y(), -600, 1e-4);
   EXPECT_EQ(modeler.history().undoCount(), before + 1);
   ASSERT_TRUE(modeler.undo());
@@ -1996,16 +2002,19 @@ TEST_F(Schedules, ACeilingBoardIsMadeAtTheCeilingHeight) {
   // Made again at a new height: still one board (since docs/142 the board follows the new
   // height by itself; made again by hand it stays one).
   ok("set_room_finish", {{"id", room}, {"ceiling_height", 2600}});
+  const auto followed = modeler.history().undoCount();
   made = ok("make_ceilings", {{"rooms", {room}}});
+  EXPECT_EQ(modeler.history().undoCount(), followed);  // (lane fuzz1: the same board as it is: nothing changed, no step)
+  EXPECT_EQ(made["ids"][0], board);
   int boards = 0;
   for (const auto& obj : modeler.document().objects())
     if (obj.attributes.count("kind") && obj.attributes.at("kind") == "ceiling") ++boards;
   EXPECT_EQ(boards, 1);
   const auto* again = modeler.document().find(made["ids"][0].get<std::string>());
   EXPECT_NEAR(sbr::geom::exactBounds(modeler.document().worldShape(*again)).CornerMin().Z(), 2600, 1e-6);
-  ASSERT_TRUE(modeler.undo());  // making it again
   ASSERT_TRUE(modeler.undo());  // the new height (and the board that followed it)
-  EXPECT_TRUE(modeler.document().find(board));  // the first board is back
+  ASSERT_TRUE(modeler.document().find(board));
+  EXPECT_NEAR(sbr::geom::exactBounds(modeler.document().worldShape(*modeler.document().find(board))).CornerMin().Z(), 2400, 1e-6);  // as it was
 }
 
 // docs/142: a ceiling board still as made follows its room's walls and ceiling height, in the
@@ -2702,6 +2711,22 @@ TEST_F(Schedules, PermitChecksReadGridAndPlanStages) {
   const json closing = rowOf(3, "室の閉じ方");
   EXPECT_EQ(closing["state"], "要修正");
   ASSERT_EQ(closing["targets"].size(), 1u);
+}
+
+// Lane uxwalk2: a storey not made yet is told once, by its number. A frame's own level of a storey that has its rooms
+// (「木造架構 1 1FL」, at the same height or not) is not one to be made.
+TEST_F(Schedules, AStoreyWithTwoLevelsIsNotAskedForTwice) {
+  for (const double second : {0.0, 30.0}) {  // the fixture's walls and room stand on 1FL
+    const auto set = modeler.setLevels({{"", "1FL", 0}, {"", "木造架構 1 1FL", second}, {"", "2FL", 3000}, {"", "木造架構 1 2FL", 3030}, {"", "軒高", 5800}});
+    ASSERT_TRUE(set) << set.message();
+    std::vector<std::string> open;
+    const json rows = ok("permit_checks", {{"stage", 3}}).at("rows");
+    for (const json& row : rows) {
+      const std::string item = row["item"];
+      if (item.find("の平面") != std::string::npos && row["state"] == "未入力") open.push_back(item);
+    }
+    EXPECT_EQ(open, std::vector<std::string>{"2FL の平面"}) << second;
+  }
 }
 
 // docs/197: the permit workflow's stage 5 (階段): each stair against the sizes for a house's own
@@ -4378,7 +4403,7 @@ TEST_F(Schedules, InsulationSectionsMarkWallsAndFloors) {
     if (r.host == south && (windowX < 0 || r.center.X() < windowX)) windowX = r.center.X();
   ASSERT_GT(windowX, 1000.0 + 800.0);  // x = 1000 is clear of the first window (1600 wide)
   EXPECT_EQ(marks(1000, &notes), 1);
-  EXPECT_TRUE(has(notes, "波線：壁の断熱　グラスウール 16K 100 mm（充填）（1 個）"));
+  EXPECT_TRUE(has(notes, "波線：壁の断熱　グラスウール 16K 100 mm（充填）（この断面で切る物 1 個）"));
   // Through a window: under its sill and over its head.
   EXPECT_EQ(marks(windowX), 2);
   // The floor: along it at half its depth.
@@ -4388,7 +4413,7 @@ TEST_F(Schedules, InsulationSectionsMarkWallsAndFloors) {
   ASSERT_FALSE(slab.empty());
   ok("set_insulation", {{"ids", {slab}}, {"material", "押出法ポリスチレンフォーム"}, {"thickness_mm", 50}, {"source", "架空のカタログ"}});
   EXPECT_EQ(marks(1000, &notes), 2);
-  EXPECT_TRUE(has(notes, "波線：床の断熱　押出法ポリスチレンフォーム 50 mm（1 個）"));
+  EXPECT_TRUE(has(notes, "波線：床の断熱　押出法ポリスチレンフォーム 50 mm（この断面で切る物 1 個）"));
   {
     sbr::draw::ViewSpec spec = sbr::draw::sectionView(gp_Pnt(1000, 3000, 0), gp_Dir(-1, 0, 0));
     spec.insulation = true;
@@ -5064,10 +5089,12 @@ TEST_F(Schedules, CeilingInsulation) {
   ASSERT_TRUE(set);
   std::vector<std::string> texts;
   for (std::size_t i = 0; i < set->names.size(); ++i)
-    if (set->names[i] == "断熱範囲図（1FL）")
+    if (set->names[i] == "断熱範囲図（1FL）" || set->names[i] == "断熱仕様表")  // (its own sheet when the plan has no room)
       for (const auto& item : set->sheets[i].items)
         if (item.kind == sbr::draw::Item::Kind::Text) texts.push_back(item.text);
   EXPECT_NE(std::find(texts.begin(), texts.end(), "天井"), texts.end());
+  // Lane codereview3: the walls without insulation are in the table too.
+  EXPECT_NE(std::find(texts.begin(), texts.end(), "（断熱材の入力なし）"), texts.end());
   EXPECT_NE(std::find(texts.begin(), texts.end(), "R≧4.0"), texts.end());
   EXPECT_NE(std::find(texts.begin(), texts.end(), "満たす"), texts.end());
 }
@@ -5381,6 +5408,9 @@ TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
 
   // docs/363: the designer (規則1条の3 第1項第1号：設計者の氏名) from the outline, on the list and on every title block.
   EXPECT_EQ(sbr::doc::designerOnDrawings(modeler.document()), "");
+  // Lane uxwalk1: 計画概要の「設計者」 alone stands in the title blocks as on the cover.
+  ok("set_project_outline", {{"items", {{"designer", "見本設計"}}}});
+  EXPECT_EQ(sbr::doc::designerOnDrawings(modeler.document()), "見本設計");
   ok("set_project_outline", {{"items", {{"form_designer_name", "試験 設計子"}, {"form_designer_grade", "first"},
                                         {"form_designer_authority", "国土交通大臣"}, {"form_designer_number", "123456"}}}});
   const std::string designer = "一級建築士（国土交通大臣登録）第123456号　試験 設計子";
@@ -5679,6 +5709,11 @@ TEST(PermitIntake, InteriorAreasAreComparedWithTheFloorArea) {
   // A fan of 0.7 air changes or more: 0.20 × walls.
   ok("set_room_ventilation", {{"id", living}, {"fan_m3h", 0.75 * area * 2.4}});
   t = ok("interior_area_table", json::object());
+  // Lane codereview3: within on what is written, with the ceiling's finish not written yet: not 規定内.
+  EXPECT_EQ(t["rows"][0][8].get<std::string>().rfind("未評価", 0), 0u) << t["rows"][0][8];
+  ok("set_room_finish", {{"id", living}, {"ceiling", "石膏ボード"}});
+  ok("set_interior_materials", {{"items", {{{"name", "フローリング"}, {"class", "exempt"}}, {{"name", "クロス"}, {"class", "third"}}, {{"name", "石膏ボード"}, {"class", "exempt"}}}}});
+  t = ok("interior_area_table", json::object());
   EXPECT_EQ(t["rows"][0][8], "規定内");
   char expected[64];
   std::snprintf(expected, sizeof expected, "%.2f", 0.2 * walls);
@@ -5955,6 +5990,13 @@ TEST_F(Schedules, VentilationPathsFollowTheUndercuts) {
   EXPECT_TRUE(rowOf("居間").path.empty());
   EXPECT_EQ(rowOf("洗面").exhaust, 1);
   EXPECT_EQ(planRow().state, "要確認");
+  // Lane uxwalk1: vents pressed on the outer face of the wall (x = 0 and 8000 are the walls' centres) are the rooms' too.
+  ok("place_device", {{"kind", "supply_vent"}, {"position", {-50, 2000, 2100}}, {"airflow", {1, 0}}});
+  ok("place_device", {{"kind", "exhaust_fan"}, {"position", {8050, 2000, 2100}}, {"airflow", {1, 0}}});
+  EXPECT_EQ(rowOf("居間").supply, 2);
+  EXPECT_EQ(rowOf("洗面").exhaust, 2);
+  ok("undo");
+  ok("undo");
   // An undercut at the partition (x = 4000), the air going east: 居間 → 洗面.
   const std::string cut = ok("place_device", {{"kind", "undercut"}, {"position", {4000, 3000, 300}}, {"airflow", {1, 0}}})["id"];
   auto living = rowOf("居間");
@@ -6190,7 +6232,7 @@ TEST_F(Schedules, RoomTagsTooBigForTheirRoomKeepTheirNameInIt) {
   EXPECT_LT(wc->points.front().Y(), 4860);
   for (const auto& m : view->bracingMarks) EXPECT_FALSE(m.room) << m.text;  // nothing written outside
   EXPECT_TRUE(std::any_of(view->calculationNotes.begin(), view->calculationNotes.end(), [](const std::string& n) {
-    return n.rfind("室名だけを書いた室（面積・天井高は室の表）：", 0) == 0 && n.find("WC") != std::string::npos;
+    return n.rfind("室名だけを書いた室（面積は室の表、天井高は仕上げ表）：", 0) == 0 && n.find("WC") != std::string::npos;
   }));
 }
 

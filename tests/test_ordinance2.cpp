@@ -10,6 +10,8 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"
+#include "sbr/doc/ShadowRegulation.h"
+#include "sbr/doc/SheetNotes.h"
 
 using json = nlohmann::json;
 using sbr::api::CommandApi;
@@ -191,4 +193,99 @@ TEST_F(Ordinance2, CornerCutTriangleAndTheWholeHeight) {
   // A canopy-high slab over the corner (6 m up) is in the cut: no height limit in the rule.
   ok("create_slab", {{"outline", {{200, 200}, {3000, 200}, {3000, 3000}, {200, 3000}}}, {"top", 6000}, {"thickness", 150}});
   EXPECT_TRUE(sbr::doc::siteCorners(modeler.document(), *sbr::doc::regionById("jp-26"))[0].buildingInside);
+}
+
+// docs/lanes/ordinance2.md §7: a town without a file is read with its prefecture's ordinance, with the caution, and
+// never says 参考値内, nor 対象外 on the prefecture's word alone.
+TEST_F(Ordinance2, ATownWithoutAFileTakesThePrefecturesOrdinanceWithTheCaution) {
+  site(4, 4);
+  ok("set_project_outline", {{"items", {{"address", "富山県高岡市架空町1-2"}, {"main_use", "一戸建ての住宅"}}}});
+  const auto& d = modeler.document();
+  const auto find = [&](const std::string& item) {
+    for (const auto& c : sbr::doc::permitSiteChecks(d))
+      if (c.item == item) return c;
+    ADD_FAILURE() << "no row " << item;
+    return sbr::doc::PermitCheck{};
+  };
+  const std::string caution = "高岡市の条例・細則は未確認";
+  EXPECT_EQ(sbr::doc::regionOf(d), nullptr);  // the fee, the forms, the snow ... stay without a region
+  auto region = find("地域のデータ");
+  EXPECT_EQ(region.state, sbr::doc::kPrefectureOnlyState);
+  EXPECT_TRUE(region.attention);
+  EXPECT_TRUE(contains(region.details, caution) && contains(region.details, "富山県建築基準法施行条例") && contains(region.details, "角地の建蔽率")) << region.details;
+  // Not given: asked for, with the caution.
+  auto cliff = find(sbr::doc::kCliffItem);
+  EXPECT_EQ(cliff.state, "未入力");
+  EXPECT_TRUE(contains(cliff.details, caution)) << cliff.details;
+  // No cliff on the site: out of any ordinance.
+  ok("set_site_ordinance", {{"cliff", {{"is", "no"}}}, {"flag_lot", {{"is", "yes"}, {"length_mm", 15000}, {"width_mm", 2000}}}});
+  EXPECT_EQ(find(sbr::doc::kCliffItem).state, "対象外");
+  // The prefecture has no flag lot rule: the town may.
+  EXPECT_EQ(find(sbr::doc::kFlagLotItem).state, "未確認");
+  // Far from the cliff by the prefecture's rule, or a wall built: still to be checked.
+  ok("set_site_ordinance", {{"cliff", {{"is", "yes"}, {"height_mm", 3000}, {"distance_mm", 50000}, {"side", "above"}}}});
+  cliff = find(sbr::doc::kCliffItem);
+  EXPECT_EQ(cliff.state, "要確認");
+  EXPECT_TRUE(cliff.attention && contains(cliff.details, "対象外とは言いません") && contains(cliff.details, caution)) << cliff.details;
+  ok("set_site_ordinance", {{"cliff", {{"distance_mm", 1000}, {"measure", "retaining_wall"}}}});
+  cliff = find(sbr::doc::kCliffItem);
+  EXPECT_EQ(cliff.state, "要確認");
+  EXPECT_TRUE(contains(cliff.details, "参考値内とは言いません")) << cliff.details;
+  // The AI and the papers say it too.
+  const json r = ok("site_region");
+  EXPECT_TRUE(r["region"].is_null());
+  EXPECT_EQ(r["prefecture"]["id"], "jp-16");
+  EXPECT_EQ(r["prefecture"]["municipality"], "高岡市");
+  EXPECT_EQ(r["prefecture"]["items"].size(), 3u);
+  EXPECT_TRUE(contains(r["prefecture"]["caution"].get<std::string>(), caution));
+  EXPECT_TRUE(contains(ok("site_ordinance")["prefecture"]["caution"].get<std::string>(), caution));
+  // The person's 「使わない」 stands.
+  ok("set_project_outline", {{"items", {{"region", "none"}}}});
+  EXPECT_EQ(sbr::doc::ordinanceRegionOf(d), nullptr);
+}
+
+TEST_F(Ordinance2, WhichSitesTakeThePrefecture) {
+  site(4, 4);
+  const auto of = [&](const char* address) {
+    ok("set_project_outline", {{"items", {{"address", address}}}});
+    const auto p = sbr::doc::prefectureOrdinanceOf(modeler.document());
+    return p.region ? p.region->id : std::string();
+  };
+  EXPECT_EQ(of("高岡市架空町1-2"), "jp-16");          // the prefecture from the town's name
+  EXPECT_EQ(of("富山県架空市架空町1-2"), "jp-16");    // a town not in the table
+  EXPECT_EQ(of("東京都府中市架空町1-2"), "jp-13");
+  EXPECT_EQ(of("府中市架空町1-2"), "");               // 東京都 or 広島県: not guessed
+  EXPECT_EQ(of("愛知県豊田市架空町1-2"), "");         // the prefecture has no file
+  EXPECT_EQ(of("架空県架空市1-2"), "");
+  EXPECT_EQ(of("神奈川県横浜市西区架空町1-2"), "");   // its own file
+  EXPECT_EQ(of("さいたま市浦和区架空町1-2"), "");     // its own file says 未確認
+  EXPECT_EQ(of(""), "");
+  // 広島県's file has a fee, a snow depth ...: only the ordinance's keys come.
+  EXPECT_EQ(of("広島県呉市架空町1-2"), "jp-34");
+  const sbr::doc::Region* r = sbr::doc::ordinanceRegionOf(modeler.document());
+  ASSERT_TRUE(r);
+  EXPECT_TRUE(r->confirmationFees.empty());
+  for (const auto& [key, value] : r->raw)
+    EXPECT_TRUE(key == "building_ordinance" || key == "shadow_regulation" || key == "corner_coverage") << key;
+}
+
+TEST_F(Ordinance2, ThePrefecturesShadowTableIsNotTheLastWord) {
+  site(4, 4);
+  ok("set_project_outline", {{"items", {{"address", "富山県高岡市架空町1-2"}}}});
+  const auto wall = [&](double height) {
+    ok("create_wall", {{"points", {{5000, 5000}, {9000, 5000}}}, {"base", 0}, {"height", height}, {"thickness", 150}});
+    return sbr::doc::shadowRegulationCheck(modeler.document());
+  };
+  ok("set_site_height_conditions", {{"zone", "low_1"}, {"district", "none"}, {"source", "架空の都市計画図"}});
+  // Lane lawsafe1: 対象外 only where the ground, the storeys and the roof are given (a wall alone has no height yet).
+  EXPECT_EQ(wall(6000).result, "要確認");
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}, {{"name", "2FL"}, {"elevation", 3400}}}}});
+  const std::string roof = ok("create_box", {{"origin", {6000, 6000, 0}}, {"width", 1000}, {"depth", 1000}, {"height", 6500}})["id"];
+  ok("set_attribute", {{"ids", {roof}}, {"key", "kind"}, {"value", "roof"}});
+  EXPECT_EQ(sbr::doc::shadowRegulationCheck(modeler.document()).result, "対象外");  // 7 m or less: whatever the ordinance
+  const auto r = wall(8000);
+  EXPECT_NE(r.result, "対象外") << r.summary;
+  bool said = false;
+  for (const auto& l : r.lines) said = said || contains(l, "高岡市の条例・細則は未確認");
+  EXPECT_TRUE(said);
 }

@@ -102,6 +102,9 @@ struct BayWindowInfo {
 };
 std::optional<BayWindowInfo> bayWindowOf(const Document& document, const Object& object);
 std::vector<BayWindowInfo> bayWindowsIn(const Document& document);
+// Lane sheeteyes2: what the 断熱範囲図 and the 断熱仕様表 say of the bay windows (their floor, ceiling and side walls have no insulation
+// given, and are neither in the table nor round the 断熱ライン): 「出窓 1（AW3）」 of the storey at `floorLevel` (NaN: all). Empty: none.
+std::string bayWindowInsulationNote(const Document& document, double floorLevel, bool plan);
 
 // How one bay window counts.
 struct BayWindowCount {
@@ -127,7 +130,7 @@ std::vector<BayWindowCount> bayWindowCounts(const Document& document);
 
 // One undo step; nothing changes when it is refused. Returns its id.
 Result<ObjectId> makeBayWindow(Modeler& modeler, const BayWindowSpec& spec);
-// Made again with `spec` (its name kept). Returns the new id.
+// Made again with `spec` (its name and id kept). Returns its id.
 Result<ObjectId> changeBayWindow(Modeler& modeler, const ObjectId& id, const BayWindowSpec& spec);
 // The spec of `args` (JSON as make_bay_window takes it) over `base`.
 Result<BayWindowSpec> bayWindowSpecFromJson(const std::string& argsJson, BayWindowSpec base = {});

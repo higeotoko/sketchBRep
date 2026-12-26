@@ -36,6 +36,7 @@ class MirrorTool : public DrawingTool {
   static bool flipHands();
   static void setFlipHands(bool on);
   bool copying() const { return copy_; }
+  bool underway() const override { return first_.has_value(); }
 
  private:
   void run(const gp_Pnt& point, const gp_Dir& normal);

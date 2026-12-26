@@ -18,6 +18,8 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include <tuple>
+
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Tool.hxx>
 #include <TopExp.hxx>
@@ -138,8 +140,14 @@ void MainWindow::showSiteDrainageDialog() {
   };
 
   // ます
-  auto* points = table({tr("種類"), tr("x (mm)"), tr("y (mm)"), tr("名前"), tr("注記")}, "siteDrainagePoints");
-  const auto addPoint = [&](const QString& kind, double x, double y, const QString& name, const QString& note) {
+  auto* points = table({tr("種類"), tr("x (mm)"), tr("y (mm)"), tr("名前"), tr("注記"), tr("大きさ"), tr("深さ (mm)"), tr("管底 (mm)"), tr("ふた")},
+                       "siteDrainagePoints");
+  // Lane refcompare5: what the work needs of each; for the 外構図 of the construction set, none is asked for the application.
+  points->horizontalHeaderItem(5)->setToolTip(tr("例：φ150、300×300"));
+  points->horizontalHeaderItem(6)->setToolTip(tr("地盤面からますの底まで"));
+  points->horizontalHeaderItem(7)->setToolTip(tr("管の底の高さ。図面の ±0 から（下は −）。両端のますに入れると、管の勾配を出して入力した勾配と比べます"));
+  points->horizontalHeaderItem(8)->setToolTip(tr("例：樹脂、鋳鉄（車が乗る所）"));
+  const auto addPoint = [&](const QString& kind, double x, double y, const QString& name, const QString& note, const json& more = json::object()) {
     const int row = points->rowCount();
     points->insertRow(row);
     points->setCellWidget(row, 0, kindBox(pointKinds, kind));
@@ -147,10 +155,15 @@ void MainWindow::showSiteDrainageDialog() {
     setCell(points, row, 2, QString::number(y, 'f', 0));
     setCell(points, row, 3, name);
     setCell(points, row, 4, note);
+    const auto figure = [&](const char* key) { return more.contains(key) && more.at(key).is_number() ? QString::number(more.at(key).get<double>(), 'g', 10) : QString(); };
+    setCell(points, row, 5, QString::fromStdString(more.value("size", std::string())));
+    setCell(points, row, 6, figure("depth_mm"));
+    setCell(points, row, 7, figure("invert_mm"));
+    setCell(points, row, 8, QString::fromStdString(more.value("cover", std::string())));
   };
   for (const auto& p : given.value("points", json::array()))
     addPoint(QString::fromStdString(p.value("kind", std::string())), p["at"][0].get<double>(), p["at"][1].get<double>(),
-             QString::fromStdString(p.value("name", std::string())), QString::fromStdString(p.value("note", std::string())));
+             QString::fromStdString(p.value("name", std::string())), QString::fromStdString(p.value("note", std::string())), p);
   // 排水管・公共下水道・擁壁: a line each
   auto* routes = table({tr("種類"), tr("経路（上流→下流）"), tr("管"), tr("勾配")}, "siteDrainageRoutes");
   const auto addRoute = [&](const QString& kind, const QString& line, const QString& pipe, const QString& slope) {
@@ -191,7 +204,7 @@ void MainWindow::showSiteDrainageDialog() {
   // Lane septic (docs/lanes/septic.md): the septic tanks (規則第1条の3 第4項 表一（四）).
   auto* tanks = table({tr("x (mm)"), tr("y (mm)"), tr("幅 (mm)"), tr("長さ (mm)"), tr("名前"), tr("処理対象人員"),
                        tr("算出方法"), tr("型式・認定番号"), tr("処理方式"), tr("BOD 除去率 (%)"), tr("放流水 BOD (mg/L)"),
-                       tr("大腸菌数 (個/mL)"), tr("区域（令32条）"), tr("各槽の有効容量"), tr("放流先又は放流方法"),
+                       tr("大腸菌数 (CFU/mL)"), tr("区域（令32条）"), tr("各槽の有効容量"), tr("放流先又は放流方法"),
                        tr("構造詳細図（資料）"), tr("注記")},
                       "siteDrainageSeptic");
   const auto numberText = [](const json& t, const char* key) {
@@ -236,7 +249,16 @@ void MainWindow::showSiteDrainageDialog() {
     if (fromLines) {
       auto* fromButton = new QPushButton(fromLabel);
       fromButton->setObjectName(t->objectName() + QStringLiteral("FromLines"));
-      connect(fromButton, &QPushButton::clicked, &dialog, fromLines);
+      // Lane uxwalk1: with no line selected it did nothing and told nothing.
+      connect(fromButton, &QPushButton::clicked, &dialog, [&dialog, t, fromLines] {
+        const int before = t->rowCount();
+        fromLines();
+        if (auto* told = dialog.findChild<QLabel*>(QStringLiteral("siteDrainageMessage")))
+          told->setText(t->rowCount() > before
+                            ? tr("選んだ線から %1 行足しました。種類などは表で変えられます。").arg(t->rowCount() - before)
+                            : tr("線が選ばれていません。この窓を閉じ、平面で線（L）を敷地に描いて選んでから、もう一度開きます。"
+                                 "位置が分かっている時は「行を足す」で数を入れます。"));
+      });
       buttons->addWidget(fromButton);
     }
     auto* removeButton = new QPushButton(tr("選んだ行を消す"));
@@ -329,6 +351,15 @@ void MainWindow::showSiteDrainageDialog() {
                   {"at", {x, y}}};
       if (!cell(points, r, 3).isEmpty()) row["name"] = cell(points, r, 3).toStdString();
       if (!cell(points, r, 4).isEmpty()) row["note"] = cell(points, r, 4).toStdString();
+      if (!cell(points, r, 5).isEmpty()) row["size"] = cell(points, r, 5).toStdString();
+      if (!cell(points, r, 8).isEmpty()) row["cover"] = cell(points, r, 8).toStdString();
+      for (const auto& [column, key, words] : {std::tuple{6, "depth_mm", tr("深さ")}, std::tuple{7, "invert_mm", tr("管底")}}) {
+        if (cell(points, r, column).isEmpty()) continue;
+        bool okV = false;
+        const double v = cell(points, r, column).toDouble(&okV);
+        if (okV) row[key] = v;
+        else errors << tr("ます %1 行目の%2").arg(r + 1).arg(words);
+      }
       out["points"].push_back(row);
     }
     for (int r = 0; r < routes->rowCount(); ++r) {
@@ -410,6 +441,7 @@ void MainWindow::showSiteDrainageDialog() {
     }
     dialog.accept();
   });
+  dialog.resize(960, 620);  // lane uxreview2: its tables were cut at the width of the words above them
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("配置図の排水・擁壁を入れました（Ctrl+Z で戻せます）"));
 }
 

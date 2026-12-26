@@ -156,6 +156,10 @@ struct BeamSpanForces {
 };
 std::vector<BeamSpanForces> beamSpanForces(const Document& document, const std::optional<BeamSnow>& snow);
 
+// Lane reviewfix1: the N of "1/N" for a deflection ratio, with the decimals that keep one over 1/250 from reading as 250
+// (「1/250 ＞ 1/250」); 0: "∞".
+std::string sagDenominatorText(double ratio);
+
 // Lane sheetfix1 (A-4): a stretch of a roof's eave (on its bearing line) with no 桁, beam or post under it, though the roof has
 // a frame under it. insideMm: from the bearing line in to the nearest one (-1: none); overhangMm: the eave past the line.
 struct UnsupportedRoofEdge {

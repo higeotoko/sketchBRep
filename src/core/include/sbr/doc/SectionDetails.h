@@ -117,5 +117,7 @@ void markInteriorElevations(const Document& document, draw::View& plan);
 // shows, an arrow the way it looks, its name), on the plans that show a wall of that line. The 矩計図 the program
 // picks by itself is not marked (the plans of a model nobody chose anything in stay as they were).
 void markDetailDrawings(const Document& document, draw::View& plan);
+// Lane refcompare4: the same cuts at the outer side of a 平面詳細図 (View::cuts, labelled by the drawings' names).
+void markDetailCuts(const Document& document, draw::View& planDetail);
 
 }  // namespace sbr::doc

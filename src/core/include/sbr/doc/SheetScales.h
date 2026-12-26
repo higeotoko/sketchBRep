@@ -29,7 +29,7 @@ struct SheetScaleKind {
 
 // The kinds, in the order of the set.
 const std::vector<SheetScaleKind>& sheetScaleKinds();
-// The scales offered (1:n): 1, 2, 5, 10, 20, 30, 50, 100, 150, 200, 250, 300, 400, 500, 600, 1000.
+// The scales offered (1:n): 1, 2, 5, 10, 20, 30, 50, 60, 100, 150, 200, 250, 300, 400, 500, 600, 1000.
 const std::vector<double>& sheetScaleChoices();
 
 // The person's choices (kind key or sheet name -> n); what does not read is left out.

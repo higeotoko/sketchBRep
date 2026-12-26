@@ -1,4 +1,5 @@
 #include "sbr/doc/OpeningFrame.h"
+#include "KeptArguments.h"  // lane fuzz1
 
 #include <algorithm>
 #include <cmath>
@@ -78,7 +79,7 @@ OpeningFrameProbe::OpeningFrameProbe(const Document& document, const ObjectId& w
     Bnd_Box box;
     BRepBndLib::Add(member, box);
     if (box.IsVoid() || box.IsOut(bandBox)) continue;
-    BRepAlgoAPI_Common common(member, band);
+    KeptArguments<BRepAlgoAPI_Common> common(member, band);
     if (!common.IsDone() || common.HasErrors() || geom::volume(common.Shape()) < 1.0) continue;
     double a = 1e300, b = -1e300;
     for (TopExp_Explorer v(common.Shape(), TopAbs_VERTEX); v.More(); v.Next()) {
