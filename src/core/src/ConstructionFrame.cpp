@@ -3913,15 +3913,21 @@ struct Plan {
       std::vector<Rect> taken;
       for (const auto& e : all)
         if (e.is_object() && e.value("storey", 2) == 2 && e.contains("x") && e.contains("y")) taken.push_back(rectangle(e, nx, ny));
+      std::vector<Rect> persons;  // lane framefix1
+      if (const json own = inputs.value("floor_openings", json::array()); own.is_array())
+        for (const auto& e : own)
+          if (e.is_object() && e.value("storey", 2) == 2 && e.contains("x") && e.contains("y")) persons.push_back(rectangle(e, nx, ny));
       const gp_Trsf toGrid = gridWorld.Inverted();
       for (const VoidRoom& v : voidRooms(modeler.document())) {
-        double area = 0, onGrid = 0;
+        double area = 0, onGrid = 0, byPerson = 0;
         std::set<std::pair<int, int>> cells;
         bool given = false;
         for (const auto& p : v.parts) {
           const gp_Pnt a = gp_Pnt(p[0], p[1], 0).Transformed(toGrid), b = gp_Pnt(p[2], p[3], 0).Transformed(toGrid);
           const double lx0 = std::min(a.X(), b.X()), lx1 = std::max(a.X(), b.X()), ly0 = std::min(a.Y(), b.Y()), ly1 = std::max(a.Y(), b.Y());
           area += (lx1 - lx0) * (ly1 - ly0);
+          for (const Rect& t : persons)
+            byPerson += std::max(0.0, std::min(x(t.x1), lx1) - std::max(x(t.x0), lx0) - 50) * std::max(0.0, std::min(y(t.y1), ly1) - std::max(y(t.y0), ly0) - 50);
           for (int i = 0; i < nx; ++i)
             for (int j = 0; j < ny; ++j) {
               const double w = std::min(x(i + 1), lx1) - std::max(x(i), lx0), d = std::min(y(j + 1), ly1) - std::max(y(j), ly0);
@@ -3933,6 +3939,14 @@ struct Plan {
         }
         if (cells.empty() && given) continue;  // an opening is there already
         json note = {{"room", v.id}, {"name", v.name}, {"storey", 2}};
+        // Lane framefix1: a person gave an opening in this room: what is open there is that person's, never more.
+        if (byPerson > 0) {
+          note["status"] = "given_in_part";
+          voidOpeningNotes.push_back(note);
+          warnings.push_back("要確認：吹抜けの室「" + v.name + "」には、人が決めた床の開口（floor_openings）があるので、自動では広げていません。室の残りの所には床があります。"
+                             "全部を開ける時は、floor_openings の範囲を室に合わせます。");
+          continue;
+        }
         std::string where;
         while (!cells.empty()) {
           const auto [i0, j0] = *cells.begin();
@@ -3969,6 +3983,17 @@ struct Plan {
   // Lane houses7 (E-4): the beams on an opening's edge end to end where a 大梁 went through them. Where the opening took that
   // beam's one side away, it ends in this edge and holds nothing: the two ends met in the air (the framing plan says so:
   // 「突き付けになっている」). With no post under them and no beam running through there, the edge is one beam.
+  // Lane framefix1: one made of several keeps the first one's key; the others' keys are told (mergedBeams: the manifest, so that
+  // one kept by hand stands for them all when the frame is made again).
+  std::map<std::string, std::set<std::string>> mergedBefore, mergedBeams;
+  void mergedInto(const std::string& own, const std::string& other) {
+    auto all = std::move(mergedBeams[other]);
+    mergedBeams.erase(other);
+    all.insert(other);
+    mergedBeams[own].insert(all.begin(), all.end());
+  }
+  // A beam edited by hand is kept as it is: it takes no other in, and none takes it in (both kept: neither is made here).
+  bool mayMerge(const std::string& a, const std::string& b) const { return keptKeys.count(a) == keptKeys.count(b); }
   void throughAtOpeningEdge(const gp_Pnt& a, const gp_Pnt& b, const std::string& ref, const std::string& stage) {
     const bool alongX = std::abs(b.Y() - a.Y()) < 1e-6;
     const auto on = [&](const gp_Pnt& p) { return alongX ? p.X() : p.Y(); };
@@ -3989,6 +4014,7 @@ struct Plan {
         return std::min(off(p.from), off(p.to)) < line - 1 && std::max(off(p.from), off(p.to)) > line + 1;
       });
     };
+    std::set<std::string> apart;
     for (bool again = true; again;) {
       again = false;
       for (std::size_t i = 0; i < pieces.size() && !again; ++i) {
@@ -3999,6 +4025,12 @@ struct Plan {
           if (k == i || !mine(pieces[k]) || std::abs(std::min(on(pieces[k].from), on(pieces[k].to)) - end) > 1e-6) continue;
           Piece one = pieces[i];
           const Piece next = pieces[k];
+          if (!mayMerge(one.key, next.key)) {
+            if (apart.insert(one.key + "|" + next.key).second)
+              warnings.push_back("要確認：床の開口の縁の梁（" + one.key + " と " + next.key +
+                                 "）は、どちらかを手で直してあるので、1 本にまとめず分けたままにしました。継ぎ目の下に柱も梁も無いので、受け方を決めます。");
+            continue;
+          }
           if (next.section.depth > one.section.depth) one.section = next.section, one.catalog = next.catalog, one.plannedDepth = next.plannedDepth;
           (on(one.from) < on(one.to) ? one.to : one.from) = on(next.from) < on(next.to) ? next.to : next.from;
           const std::string own = one.key, other = next.key;
@@ -4007,6 +4039,7 @@ struct Plan {
             if (part(p.key, own) || part(p.key, other)) keys.erase(p.key);
           pieces.erase(std::remove_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return part(p.key, own) || part(p.key, other); }), pieces.end());
           add(one);
+          mergedInto(own, other);
           hardware("beam_end_plate", own + "/fitting/start", one.from, ref, stage);
           hardware("beam_end_plate", own + "/fitting/end", one.to, ref, stage);
           const double length = one.from.Distance(one.to);
@@ -4043,6 +4076,26 @@ struct Plan {
              other.earth ? "A floor opening must not overlap an earth floor" : "Floor openings must not overlap");
       holes.push_back({floor, rect, false});
     }
+    // Lane framefix1: openings side by side are one: nothing is made on the line between them, but under a wall of the storey.
+    std::set<std::tuple<bool, int, int>> upperWalls;  // alongX, line, bay
+    for (const auto& e : inputs.value("upper_wall_beams", json::array())) {
+      if (!e.is_object() || !e.contains("from") || !e.contains("to")) continue;
+      const auto &a = e.at("from"), &b = e.at("to");
+      if (!a.is_array() || !b.is_array() || a.size() != 2 || b.size() != 2) continue;
+      const int i = a[0], j = a[1], u = b[0], v = b[1];
+      if (j == v) for (int k = std::min(i, u); k < std::max(i, u); ++k) upperWalls.insert({true, j, k});
+      else if (i == u) for (int k = std::min(j, v); k < std::max(j, v); ++k) upperWalls.insert({false, i, k});
+    }
+    const auto openCell = [&](int storey, int i, int j) {
+      return std::any_of(holes.begin(), holes.end(), [&](const Void& h) {
+        return !h.earth && h.storey == storey && i >= h.area.x0 && i < h.area.x1 && j >= h.area.y0 && j < h.area.y1;
+      });
+    };
+    // The bay k of a grid line: 0 not at an opening, 1 an opening's edge, 2 inside one (nothing there).
+    const auto openBay = [&](int storey, bool alongX, int line, int k) {
+      const bool a = alongX ? openCell(storey, k, line - 1) : openCell(storey, line - 1, k), b = alongX ? openCell(storey, k, line) : openCell(storey, line, k);
+      return a && b && !(storey == 2 && upperWalls.count({alongX, line, k})) ? 2 : a || b ? 1 : 0;
+    };
     const auto upperLows = upperLowRooms();  // lane upperfloor1
     for (const UpperLow& f : upperLowFloors())
       for (const auto& other : holes)
@@ -4111,6 +4164,20 @@ struct Plan {
       for (const UpperLow& f : upperLows)
         if (givesWay(f, p))
           for (const auto& [a, b] : insideUpperLow(p, f.room)) takeOut(a, b);
+      if (const int storey = floorOf(p); storey > 0) {  // lane framefix1: on the line between two openings
+        const double dx = p.to.X() - p.from.X(), dy = p.to.Y() - p.from.Y();
+        const bool alongX = std::abs(dy) < 1e-6;
+        if (alongX != (std::abs(dx) < 1e-6))
+          for (int line = 0; line <= (alongX ? ny : nx); ++line) {
+            if (std::abs((alongX ? y(line) - p.from.Y() : x(line) - p.from.X())) > 1e-6) continue;
+            for (int k = 0; k < (alongX ? nx : ny); ++k) {
+              if (openBay(storey, alongX, line, k) != 2) continue;
+              const double s = alongX ? (x(k) - p.from.X()) / dx : (y(k) - p.from.Y()) / dy, t = alongX ? (x(k + 1) - p.from.X()) / dx : (y(k + 1) - p.from.Y()) / dy;
+              const double a = std::clamp(std::min(s, t), 0.0, 1.0), b = std::clamp(std::max(s, t), 0.0, 1.0);
+              if (b > a + 1e-9) takeOut(a, b);
+            }
+          }
+      }
       for (const auto& hole : holes) {
         if (hole.storey != floorOf(p)) continue;
         double first = 0, last = 1;
@@ -4256,7 +4323,17 @@ struct Plan {
         const bool alongX = std::abs(end.Y() - start.Y()) < 1e-6;
         const double low = alongX ? std::min(start.X(), end.X()) : std::min(start.Y(), end.Y());
         const double high = alongX ? std::max(start.X(), end.X()) : std::max(start.Y(), end.Y());
-        std::vector<std::pair<double, double>> gaps{{low, high}};
+        std::vector<std::pair<double, double>> gaps;
+        {  // lane framefix1: not where the opening goes on past this side
+          const int line = alongX ? (edge == 0 ? a.y0 : a.y1) : (edge == 1 ? a.x1 : a.x0);
+          for (int k = alongX ? a.x0 : a.y0; k < (alongX ? a.x1 : a.y1); ++k) {
+            if (openBay(hole.storey, alongX, line, k) == 2) continue;
+            const double s = alongX ? x(k) : y(k), t = alongX ? x(k + 1) : y(k + 1);
+            if (!gaps.empty() && std::abs(gaps.back().second - s) < 1e-6) gaps.back().second = t;
+            else gaps.emplace_back(s, t);
+          }
+          if (gaps.size() == 1 && std::abs(gaps[0].first - low) < 1e-6 && std::abs(gaps[0].second - high) < 1e-6) gaps[0] = {low, high};
+        }
         for (const auto& existing : pieces) {
           if (existing.stage != stage || !existing.hardware.empty() ||
               (existing.role != "floor_beam" && existing.role != "rim_beam" &&
@@ -4290,11 +4367,21 @@ struct Plan {
                  alongX ? gp_Pnt(gap.second, start.Y(), z) : gp_Pnt(start.X(), gap.second, z), ref, ref,
                  stage);
       }
-      if (hole.storey == 2)
-        for (int edge = 0; edge < 4; ++edge) throughAtOpeningEdge(corners[edge], corners[(edge + 1) % 4], ref, stage);
       warnings.push_back(std::to_string(hole.storey) +
                          "階の床開口：通り芯間の概略範囲。受け梁の断面・接合・柱への荷重伝達と仕上げ後の有効"
                          "寸法は未照査。保持した編集部材・柱が開口内に残る場合は別途確認します。");
+    }
+    if (std::any_of(holes.begin(), holes.end(), [](const Void& h) { return !h.earth && h.storey == 2; })) {
+      const bool joistless = inputs.value("second_floor_system", data.at("presets").at("entries").at("second_floor_system").at("value").get<std::string>()) == "joistless";
+      const double z = height("second_fl") - finish - (joistless ? sheathingThickness() : section("joist").depth);
+      for (const bool alongX : {true, false})
+        for (int line = 0; line <= (alongX ? ny : nx); ++line)
+          for (int k = 0, n = alongX ? nx : ny; k < n; ++k) {
+            if (openBay(2, alongX, line, k) != 1) continue;
+            const int first = k;
+            while (k + 1 < n && openBay(2, alongX, line, k + 1) == 1) ++k;
+            throughAtOpeningEdge(alongX ? at(first, line, z) : at(line, first, z), alongX ? at(k + 1, line, z) : at(line, k + 1, z), "second_fl", "2階床組");
+          }
     }
   }
   void roofArea(const Rect& area, const std::string& ref, const std::string& kind, const std::string& prefix,
@@ -7825,8 +7912,13 @@ struct Plan {
         const std::string place = i >= 0 && j >= 0 ? pointName(i, j) : keyNumber(q.X()) + ", " + keyNumber(q.Y());
         need(line.size() == 2 && pieces[line[0]].from.Distance(pieces[line[0]].to) + pieces[line[1]].from.Distance(pieces[line[1]].to) <= stock + 1e-6,
              "下げた床の外周の " + place + " で、周りの梁を受ける物がなくなります。その下に 1 階の柱を足す（columns）か、室の範囲を変えてから下げます");
+        if (!mayMerge(pieces[line[0]].key, pieces[line[1]].key)) {  // lane framefix1
+          warnings.push_back("要確認：下げた床の外周の " + place + " で、周りの梁を受ける物がなくなります。手で直した梁があるので、1 本に通していません。受け方を決めます。");
+          continue;
+        }
         const Piece gone = pieces[line[1]];
         Piece& one = pieces[line[0]];
+        mergedInto(one.key, gone.key);
         const auto far = [&](const Piece& p) { return p.from.Distance(q) > p.to.Distance(q) ? p.from : p.to; };
         const bool atStart = one.from.Distance(q) < 1;
         (atStart ? one.from : one.to) = far(gone);
@@ -10055,6 +10147,11 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                            }));
     }
     Plan plan(*this, args, name, oldRoot != nullptr);
+    // Lane framefix1: a beam kept (or deleted) by hand that was made of several stands for them all: none of them comes back beside it.
+    for (const auto& [key, others] : previous.value("merged_beams", json::object()).items())
+      for (const auto& other : others) plan.mergedBefore[key].insert(other.get<std::string>());
+    for (const auto& [key, others] : plan.mergedBefore)
+      if (skipKeys.count(key)) skipKeys.insert(others.begin(), others.end()), plan.mergedBeams[key] = others;
     plan.keptKeys = skipKeys;
     plan.keptKinds = keptKinds;
     plan.build();
@@ -10412,6 +10509,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       }
       manifest["roofs_followed"] = construction::roofsFollowed(document_, followed, plan.roofPartsChoice(), intoRoot * plan.gridWorld);
     }
+    if (!plan.mergedBeams.empty()) manifest["merged_beams"] = plan.mergedBeams;  // lane framefix1
     if (!plan.voidOpenings.empty()) manifest["void_openings"] = plan.voidOpenings;  // lane houses7: the framing plan, the ceilings
     if (!plan.noboriCorners.empty()) manifest["nobori_corners"] = plan.noboriCorners;  // lane nobori2: check_frame NOB-03
     // Lane gui2 (docs/453 §2.3): what a member was made with that asks to be looked at, by frame key, so that clicking
@@ -10561,6 +10659,13 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // (the preview's count) with the source and the way out; (N3-01): the parts made by hand that a frame made again keeps.
     resultJson["stair_openings"] = plan.stairOpeningNotes;
     if (!plan.voidOpeningNotes.empty()) resultJson["void_openings"] = plan.voidOpeningNotes;  // lane houses7
+    // Lane framefix1: the beams made one: the first one's id goes on, the ids of the others end here (told: what named them by id).
+    for (const auto& [key, others] : plan.mergedBeams) {
+      json row = {{"key", key}, {"of", others}, {"gone_ids", json::array()}};
+      for (const auto& other : others)
+        if (const auto it = partsWere.find(other); it != partsWere.end()) row["gone_ids"].push_back(it->second);
+      resultJson["merged_beams"].push_back(row);
+    }
     if (resultJson.contains("floor_buildup") && resultJson.at("floor_buildup").contains("foundation_rise_mm")) {
       const double rise = resultJson.at("floor_buildup").at("foundation_rise_mm").get<double>();
       if (rise < construction::kFoundationRiseMm - 0.5) {

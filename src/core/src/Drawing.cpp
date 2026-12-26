@@ -6354,7 +6354,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                          : "(FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f)) + ")");
                 }
                 if (electrical) lines.resize(1);  // lane light1: the name only
-                if (doc::namedAsVoid(r.name)) lines.resize(1);  // lane houses2: no floor there, so no area and no CH of its own
+                if (doc::isVoidRoom(r.name, r.use)) lines.resize(1);  // lane houses2: no floor there, so no area and no CH of its own
                 roomLines[r.id] = std::move(lines);
               }
             }

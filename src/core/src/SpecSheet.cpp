@@ -388,7 +388,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
           auto it = std::find_if(by.begin(), by.end(), [&](const auto& b) { return b.first == key; });
           if (it == by.end()) it = by.insert(by.end(), {key, {}});
           it->second.add(r.name);
-        } else if (!(item == "天井" && r.noCeiling) && !(item == "巾木" && (finishIsUnit(r.floor) || namedAsVoid(r.name)))) {
+        } else if (!(item == "天井" && r.noCeiling) && !(item == "巾木" && (finishIsUnit(r.floor) || isVoidRoom(r.name, r.use)))) {
           without.add(r.name);
         }
       }

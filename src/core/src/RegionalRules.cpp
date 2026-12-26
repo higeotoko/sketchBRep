@@ -98,7 +98,7 @@ bool has(const std::string& text, const char* word) { return text.find(word) != 
 // Lane lawsafe1: a room of no kind (roomKinds() has no word of its name) that is plainly none slept in: by its name, its
 // daylight kind (居室でない) or its part of the floor area ratio (車庫・備蓄倉庫 …).
 bool plainlyNotSleptIn(const std::string& name, const RoomRow* row) {
-  if (namedAsVoid(name) || (row && (row->daylightKind == "none" || (!row->ratioPart.empty() && row->ratioPart != "basement_dwelling")))) return true;
+  if (namedAsVoid(name) || (row && namedAsVoid(row->use)) || (row && (row->daylightKind == "none" || (!row->ratioPart.empty() && row->ratioPart != "basement_dwelling")))) return true;
   if (has(name, "部屋")) return false;  // 「車庫の上の部屋」
   for (const char* word : {"パントリー", "家事", "ユーティリティ", "ランドリー", "シューズ", "SIC", "SCL", "WCL", "クロゼット", "クローク", "食品庫", "土間",
                            "ポーチ", "テラス", "バルコニー", "ベランダ", "物置", "車庫", "ガレージ", "床の間", "踏込", "板の間", "広縁", "縁側", "通路",

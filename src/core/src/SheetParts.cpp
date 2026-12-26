@@ -338,7 +338,7 @@ std::vector<VoidRoom> voidRooms(const Document& document) {
   for (const RoomInfo& room : Modeler::roomsIn(document)) {
     if (!room.closed || room.centre.size() < 3) continue;
     const Object* marker = document.find(room.id);
-    if (!marker || !(namedAsVoid(room.name) || namedAsVoid(roomFinishOf(*marker).use))) continue;
+    if (!marker || !isVoidRoom(room.name, roomFinishOf(*marker).use)) continue;
     bool second = false;
     for (const FloorLevel& l : document.settings().levels) second |= floorLevelStorey(l.name) == 2 && std::abs(l.elevation - room.at.Z()) < 1.0;
     if (!second) continue;

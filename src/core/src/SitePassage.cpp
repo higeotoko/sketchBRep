@@ -258,7 +258,7 @@ SitePassageReview sitePassageReview(const Document& document) {
     if (!daylight.unknown.empty()) open.push_back("採光の無窓か決められない居室：" + daylight.unknown);
     std::string undecided;  // lane lawsafe1: as the row of 令第117条
     for (const RoomRow& r : roomSchedule(document).rows)
-      if (r.daylightKind.empty() && !namedAsVoid(r.name)) undecided += (undecided.empty() ? "" : "、") + r.name;
+      if (r.daylightKind.empty() && !isVoidRoom(r.name, r.use)) undecided += (undecided.empty() ? "" : "、") + r.name;
     if (!undecided.empty()) open.push_back("居室の区分が決まっていない室：" + undecided);
     std::string windowless, unknown;
     for (const SmokeRoom& r : smokeWindowlessReview(document).rooms) {

@@ -3123,7 +3123,7 @@ draw::Table equipmentTable(const Document& document) {
     };
     for (const RoomRow& r : all.rows) {
       const RoomKind* k = findRoomKind(r.kind);
-      if (!k && namedAsVoid(r.name)) continue;  // no floor of its own to light
+      if (!k && isVoidRoom(r.name, r.use)) continue;  // no floor of its own to light
       if (!k) ++unknown, unknownNames += (unknownNames.empty() ? "" : "・") + nameOf(r);
       else if (!k->habitable) others += (others.empty() ? "" : "・") + nameOf(r);
     }
@@ -7022,7 +7022,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
     std::vector<ObjectId> ids;
     int count = 0;
     for (const RoomRow& r : rooms) {
-      if (r.daylightKind.empty() && !namedAsVoid(r.name)) {  // lane lawsafe1: it may be a 居室: said, not left out
+      if (r.daylightKind.empty() && !isVoidRoom(r.name, r.use)) {  // lane lawsafe1: it may be a 居室: said, not left out
         undecided += (undecided.empty() ? "" : "、") + r.name;
         ids.push_back(r.id);
       }
@@ -7847,7 +7847,7 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
       };
       for (const auto& outline : Modeler::parapetOutlines(document, level.elevation)) {
         if (std::any_of(rooms.rows.begin(), rooms.rows.end(), [&](const RoomRow& r) {
-              return r.counted && onStorey(r.level, level) && insideOutline(outline, r.at) && !outdoor(r.name); })) continue;
+              return r.counted && onStorey(r.level, level) && insideOutline(outline, r.at) && !outdoor(r.name) && !isVoidRoom(r.name, r.use); })) continue;
         const auto deck = slice(outline);
         if (!deck) continue;
         std::vector<TopoDS_Shape> parts;
@@ -7972,7 +7972,7 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
         for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
           bool any = false, all = true;
           for (const RoomRow& r : rooms.rows)
-            if (r.counted && onStorey(r.level, level) && insideOutline(outline, r.at)) any = true, all = all && namedAsVoid(r.name);
+            if (r.counted && onStorey(r.level, level) && insideOutline(outline, r.at)) any = true, all = all && isVoidRoom(r.name, r.use);
           if (!any || !all) continue;
           if (const auto region = slice(outline))
             if (const auto left = geom::booleanCombine(geom::BooleanOp::Subtract, {counted, *region})) counted = left.value();
@@ -7996,7 +7996,7 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
         for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
           std::vector<std::string> names;
           for (const RoomRow& r : rooms.rows) {
-            if (!r.counted || !standsOn(r, level) || namedAsVoid(r.name)) continue;
+            if (!r.counted || !standsOn(r, level) || isVoidRoom(r.name, r.use)) continue;
             if (insideOutline(outline, r.at)) names.push_back(r.name);
           }
           if (names.empty()) continue;
@@ -8046,7 +8046,7 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
     if (r.wallsOpen) notClosed.push_back(r.level);
   // A room at no storey's height and within 1 m of none (中2階): a floor the storeys' areas do not hold.
   for (const RoomRow& r : rooms.rows) {
-    if (!r.counted || namedAsVoid(r.name)) continue;
+    if (!r.counted || isVoidRoom(r.name, r.use)) continue;
     if (std::any_of(out.rows.begin(), out.rows.end(), [&](const AreaRow& a) { return a.level == r.level || std::abs(a.elevation - r.at.Z()) < 1.0; })) continue;
     if (std::any_of(levels.begin(), levels.end(), [&](const FloorLevel& l) {
           if (l.name == r.level && atticFloorLevel(document, l)) return true;
@@ -10463,7 +10463,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       return f == 0 ? std::string("±0") : std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f));
     };
     for (const RoomRow& r : s.rows)
-      t.rows.push_back({r.name, r.level, r.use, namedAsVoid(r.name) ? std::string("―（床なし）") : r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : "",
+      t.rows.push_back({r.name, r.level, r.use, isVoidRoom(r.name, r.use) ? std::string("―（床なし）") : r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : "",
                         floorText(r.floorOffset)});
     t.notes = {"室ごとに入れた用途・仕上げ・天井高・床高です。天井高は床から mm、床高は階の FL から mm。"};  // lane draftfix2: no blank cell now
     finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
@@ -10471,7 +10471,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     for (std::size_t c = 0; c < t.headers.size(); ++c)
       if (t.headers[c] == "床の下地" || t.headers[c] == "巾木")
         for (auto& r : t.rows)
-          if (!r.empty() && namedAsVoid(r[0]) && c < r.size() && r[c].empty()) r[c] = "―";
+          if (r.size() > 2 && isVoidRoom(r[0], r[2]) && c < r.size() && r[c].empty()) r[c] = "―";
     earthFloorFinishRows(document, s, t);  // lane housefix2
     // Lane draftfix2 (製図レビュー A-10): the 下地・巾木・廻り縁 always (a 仕上げ表 shows the finish with what it is on), no
     // blank cell, the 床高 only when some room has one.
