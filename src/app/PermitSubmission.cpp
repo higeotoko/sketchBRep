@@ -1,5 +1,6 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "PermitSubmission.h"
+#include "MeaningColors.h"
 #include "PermitApplicationArea.h"
 #include "PermitForms.h"
 
@@ -100,11 +101,11 @@ void fillExemption(QLabel* summary, QTableWidget* table, const doc::AttachmentEx
     for (const auto& s : d.sheets) sheets << QString::fromStdString(s);
     const QString values[] = {QString::fromStdString(d.kind), QString::fromStdString(d.state), sheets.join(QObject::tr("・")),
                               QString::fromStdString(d.basis)};
-    const QColor back = d.state == "添付不要" ? QColor(210, 240, 210) : d.state == "一部添付不要" ? QColor(235, 245, 210) : QColor();
+    const bool notNeeded = d.state == "添付不要" || d.state == "一部添付不要";
     for (int c = 0; c < 4; ++c) {
       auto* cell = new QTableWidgetItem(values[c]);
       cell->setToolTip(values[c]);
-      if (back.isValid()) cell->setBackground(back);
+      if (notNeeded) cell->setBackground(meaningGround(Meaning::Good));
       table->setItem(i, c, cell);
     }
   }
@@ -420,17 +421,15 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
       if (!e.note.empty()) fix = (fix.isEmpty() ? QString() : fix + tr("　")) + QString::fromStdString(e.note);
       const QString values[] = {QString::fromStdString(e.form), QString::fromStdString(e.field), QString::fromStdString(e.value),
                                 QString::fromStdString(e.against), QString::fromStdString(e.state), fix};
-      const QColor back = e.state == "食い違い" ? QColor(255, 205, 205)
-                          : e.state == "未記入"  ? QColor(255, 240, 190)
-                          : e.state == "要確認"  ? QColor(255, 225, 200)
-                                                 : QColor();
+      const auto meaning = meaningOfState(QString::fromStdString(e.state));
       for (int c = 0; c < 6; ++c) {
         auto* cell = new QTableWidgetItem(values[c]);
         QString tip = values[c];
         if (c == 1 && !e.line.empty()) tip += tr("\n様式の本文の行：%1").arg(QString::fromStdString(e.line));
         if (c == 2 && !e.from.empty()) tip += tr("\nどこから：%1").arg(QString::fromStdString(e.from));
         cell->setToolTip(tip);
-        if (back.isValid()) cell->setBackground(back);
+        if (meaning && *meaning != Meaning::Good && *meaning != Meaning::Aside) cell->setBackground(meaningGround(*meaning));
+        if (c == 4 && meaning) cell->setIcon(meaningIcon(*meaning));
         sheets->setItem(i, c, cell);
       }
     }

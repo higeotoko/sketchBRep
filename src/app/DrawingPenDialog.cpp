@@ -2,6 +2,8 @@
 // along the insulation, unbroken): a colour button and its #RRGGBB, the width in mm on paper, a sample drawn as it will
 // print. OK keeps it with the project (Modeler::setInsulationLinePen, one undo step); 既定に戻す puts the default back.
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
+#include "MeaningColors.h"
 #include "MainWindow.h"
 
 #include <QColorDialog>
@@ -32,10 +34,8 @@ void MainWindow::showDrawingPenDialog() {
   dialog.setObjectName(QStringLiteral("drawingPenDialog"));
   dialog.setWindowTitle(tr("図面のペン（断熱ライン・字の高さ・引出線の角度）"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("図面一式の線と字の決まりです。断熱ライン：断熱範囲図（平面・断面）に、断熱材の位置を一続きの太線で描きます"
-                             "（熊本県の省エネ仕様基準適合説明図の記載例のとおり）。その線の色と太さ（紙の上の mm）。"
-                             "字の高さと引出線の角度は下の欄で。結果は図面一式を描き直すと見えます。案件に保存され、元に戻せます。"));
-  head->setWordWrap(true);
+  auto* head = new DetailNote(tr("図面一式の、断熱ライン・字の高さ・引出線の角度を決めます。"),
+                             tr("断熱ライン：断熱範囲図（平面・断面）に、断熱材の位置を一続きの太線で描きます（熊本県の省エネ仕様基準適合説明図の記載例のとおり）。その線の色と太さ（紙の上の mm）です。\n結果は図面一式を描き直すと見えます。案件に保存され、元に戻せます。"));
   layout->addWidget(head);
   auto* form = new QFormLayout;
   auto* colorRow = new QHBoxLayout;
@@ -88,7 +88,7 @@ void MainWindow::showDrawingPenDialog() {
   layout->addWidget(sample);
   auto* error = new QLabel(&dialog);
   error->setObjectName(QStringLiteral("drawingPenError"));
-  error->setStyleSheet(QStringLiteral("color: #b00020"));
+  showMeaning(error, Meaning::Bad);
   layout->addWidget(error);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));

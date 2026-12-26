@@ -958,11 +958,17 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   auto* preview = dock->findChild<QPushButton*>(QStringLiteral("permitWorkflowPreview"));
   QVERIFY(phases && checks && next && details && gate && edit && preview);
   QCOMPARE(phases->count(), 12);
-  const auto state = [&](int row) {
-    const auto* check = checks->topLevelItem(row);
+  // Lane uilayout1: by their names (what is asked for is listed first).
+  const auto rowOf = [&](const QString& name) -> QTreeWidgetItem* {
+    for (int i = 0; i < checks->topLevelItemCount(); ++i)
+      if (checks->topLevelItem(i)->text(0) == name) return checks->topLevelItem(i);
+    return nullptr;
+  };
+  const auto state = [&](const QString& name) {
+    const auto* check = rowOf(name);
     return check ? check->text(1) : QString{};
   };
-  QCOMPARE(state(0), QStringLiteral("未入力"));
+  QCOMPARE(state(QStringLiteral("敷地境界")), QStringLiteral("未入力"));
   QVERIFY(next->text().contains(QStringLiteral("敷地境界")));
   QVERIFY(!preview->isEnabled());
   QVERIFY(gate->text().contains(QStringLiteral("保留")));
@@ -975,7 +981,7 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   doc::SiteRoad road;
   road.source = "架空の道路資料";
   QVERIFY(modeler.setSiteRoad({gp_Pnt(0, 0, 0), gp_Pnt(10000, 0, 0)}, road));
-  QTRY_COMPARE(state(2), QStringLiteral("入力不足"));
+  QTRY_COMPARE(state(QStringLiteral("道路・接道")), QStringLiteral("入力不足"));
   road.kind = "検討用道路";
   road.widthMm = 5200;
   road.frontageMm = 9400;
@@ -988,7 +994,7 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   const doc::SiteGround ground{*outline, "BM", "架空の高さ測量",
       {{2000, 2500, -120}, {6800, 2500, 0}, {6800, 9000, 160}, {2000, 9000, 320}}};
   QVERIFY(modeler.setSiteGround(ground, house));
-  QTRY_COMPARE(state(3), QStringLiteral("参考値あり"));
+  QTRY_COMPARE(state(QStringLiteral("接地外周・高さ")), QStringLiteral("参考値あり"));
   QVERIFY(preview->isEnabled());
   bool openedPreview = false;
   QTimer::singleShot(0, &f.window, [&] {
@@ -1003,9 +1009,9 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   gp_Trsf move;
   move.SetTranslation(gp_Vec(200, 0, 0));
   QVERIFY(modeler.transform({house}, move));
-  QTRY_COMPARE(state(3), QStringLiteral("要再照合"));
+  QTRY_COMPARE(state(QStringLiteral("接地外周・高さ")), QStringLiteral("要再照合"));
   QVERIFY(next->text().contains(QStringLiteral("接地外周・高さ")));
-  checks->setCurrentItem(checks->topLevelItem(3));
+  checks->setCurrentItem(rowOf(QStringLiteral("接地外周・高さ")));
   QVERIFY(details->text().contains(QStringLiteral("保留")));
   const auto capture = qEnvironmentVariable("SBR_PERMIT_WORKFLOW_CAPTURE");
   if (!capture.isEmpty()) QVERIFY(dock->grab().save(capture));
@@ -1065,13 +1071,22 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   auto* details = dock->findChild<QLabel*>(QStringLiteral("permitWorkflowDetails"));
   auto* edit = dock->findChild<QPushButton*>(QStringLiteral("permitWorkflowEdit"));
   QVERIFY(phases && checks && details && edit);
+  // Lane uilayout1: by their names (what is asked for is listed first); the room's row begins with its name.
+  const auto rowOf = [&](const QString& name) {
+    for (int i = 0; i < checks->topLevelItemCount(); ++i)
+      if (checks->topLevelItem(i)->text(0) == name) return checks->topLevelItem(i);
+    for (int i = 0; i < checks->topLevelItemCount(); ++i)
+      if (checks->topLevelItem(i)->text(0).startsWith(name)) return checks->topLevelItem(i);
+    static QTreeWidgetItem none;
+    return &none;
+  };
   phases->setCurrentRow(3);
   QCOMPARE(checks->topLevelItemCount(), 11);  // lane refcompare1: 敷地内の通路; docs/205: and the daylight factors worked out; docs/368: the Order's 3 rows; docs/367: the interior materials
   // docs/367 (U2): the interior materials' row opens the structure inputs on its tab.
-  QCOMPARE(checks->topLevelItem(10)->text(0), QStringLiteral("内装材のホルムアルデヒドの区分"));
-  QCOMPARE(checks->topLevelItem(10)->text(1), QStringLiteral("未入力"));
-  QCOMPARE(checks->topLevelItem(6)->text(0), QStringLiteral("居室の天井の高さ"));  // docs/368
-  checks->setCurrentItem(checks->topLevelItem(10));
+  QCOMPARE(rowOf(QStringLiteral("内装材のホルムアルデヒドの区分"))->text(0), QStringLiteral("内装材のホルムアルデヒドの区分"));
+  QCOMPARE(rowOf(QStringLiteral("内装材のホルムアルデヒドの区分"))->text(1), QStringLiteral("未入力"));
+  QCOMPARE(rowOf(QStringLiteral("居室の天井の高さ"))->text(0), QStringLiteral("居室の天井の高さ"));  // docs/368
+  checks->setCurrentItem(rowOf(QStringLiteral("内装材のホルムアルデヒドの区分")));
   int openedTab = -1;
   QTimer::singleShot(100, &f.window, [&openedTab] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -1081,8 +1096,8 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   });
   edit->click();
   QTRY_COMPARE(openedTab, 1);
-  checks->setCurrentItem(checks->topLevelItem(0));
-  QCOMPARE(checks->topLevelItem(0)->text(1), QStringLiteral("入力不足"));
+  checks->setCurrentItem(rowOf(QStringLiteral("居間")));
+  QCOMPARE(rowOf(QStringLiteral("居間"))->text(1), QStringLiteral("入力不足"));
   QVERIFY(details->text().contains(QStringLiteral("開口候補 1件")));
   QVERIFY(details->text().contains(QStringLiteral("1600 × 1200 mm")));
   edit->click();
@@ -1091,22 +1106,22 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   finish.use = "居間";
   finish.ceilingHeight = 2400;
   QVERIFY(modeler.setRoomFinish(*room, finish));
-  QTRY_COMPARE(checks->topLevelItem(0)->text(1), QStringLiteral("室データあり"));
-  QCOMPARE(checks->topLevelItem(2)->text(1), QStringLiteral("未評価"));
-  QCOMPARE(checks->topLevelItem(3)->text(1), QStringLiteral("未評価"));
-  QCOMPARE(checks->topLevelItem(4)->text(1), QStringLiteral("未評価"));
+  QTRY_COMPARE(rowOf(QStringLiteral("居間"))->text(1), QStringLiteral("室データあり"));
+  QCOMPARE(rowOf(QStringLiteral("採光"))->text(1), QStringLiteral("未評価"));
+  QCOMPARE(rowOf(QStringLiteral("自然換気"))->text(1), QStringLiteral("未評価"));
+  QCOMPARE(rowOf(QStringLiteral("採光補正係数（モデルから）"))->text(1), QStringLiteral("未評価"));
   // docs/371 (U2): the summary rows select what needs the input: the wall of the opening with no
   // factor given; for the mechanical ventilation the room.
-  QCOMPARE(checks->topLevelItem(2)->text(0), QStringLiteral("採光"));
-  checks->setCurrentItem(checks->topLevelItem(2));
+  QCOMPARE(rowOf(QStringLiteral("採光"))->text(0), QStringLiteral("採光"));
+  checks->setCurrentItem(rowOf(QStringLiteral("採光")));
   QVERIFY(!edit->isHidden());
   edit->click();
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{south});
-  checks->setCurrentItem(checks->topLevelItem(3));
+  checks->setCurrentItem(rowOf(QStringLiteral("自然換気")));
   edit->click();
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{south});
-  QCOMPARE(checks->topLevelItem(5)->text(0), QStringLiteral("機械換気"));
-  checks->setCurrentItem(checks->topLevelItem(5));
+  QCOMPARE(rowOf(QStringLiteral("機械換気"))->text(0), QStringLiteral("機械換気"));
+  checks->setCurrentItem(rowOf(QStringLiteral("機械換気")));
   QVERIFY(!edit->isHidden());
   edit->click();
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{*room});
@@ -1119,9 +1134,9 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   QVERIFY(call("set_opening_daylight", {{"host", south}, {"factor", 1.0}, {"ventilation_m2", 0.1}})["ok"].get<bool>());
   QTRY_VERIFY(details->text().contains(QStringLiteral("採光：参考値を外れる")));
   QVERIFY(details->text().contains(QStringLiteral("換気：参考値を外れる")));
-  QCOMPARE(checks->topLevelItem(2)->text(1), QStringLiteral("要確認"));
+  QCOMPARE(rowOf(QStringLiteral("採光"))->text(1), QStringLiteral("要確認"));
   // docs/371: every opening has its factor now: the row selects the room.
-  checks->setCurrentItem(checks->topLevelItem(2));
+  checks->setCurrentItem(rowOf(QStringLiteral("採光")));
   edit->click();
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{*room});
   // docs/371 (U2): stage 11's line of a stage with rows left shows that stage; stage 12's 人の確認
@@ -3341,8 +3356,11 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
   const auto stair=call("create_stair",{{"path",{{1000,1000},{1000,4500}}},{"rise",3000},{"width",800},{"handrail","both"}});
   QVERIFY(stair["ok"].get<bool>());
   QTRY_VERIFY(rowOf(QStringLiteral("照らした値")));
-  checks->setCurrentItem(checks->topLevelItem(0));
-  QCOMPARE(checks->topLevelItem(0)->text(1), QStringLiteral("参考値内"));
+  QTreeWidgetItem* stairRow = nullptr;  // lane uilayout1: below what is still asked for
+  for (int i = 0; i < checks->topLevelItemCount() && !stairRow; ++i)
+    if (checks->topLevelItem(i)->text(1) == QStringLiteral("参考値内")) stairRow = checks->topLevelItem(i);
+  QVERIFY(stairRow);
+  checks->setCurrentItem(stairRow);
   QVERIFY(details->text().contains(QStringLiteral("蹴上げ")));
   edit->click();
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{stair["result"]["id"].get<std::string>()});
@@ -14501,7 +14519,7 @@ void GuiPhase1::toolsMenuIsGroupedAndProposalBarIsReadable() {
   QVERIFY(rectangle);QTest::keyClick(f.vp,Qt::Key_R);QVERIFY(rectangle->isChecked());
   QTest::keyClick(f.vp,Qt::Key_Space);
   auto* label=f.window.findChild<QLabel*>(QStringLiteral("proposalSummary"));QVERIFY(label);
-  auto* bar=label->parentWidget();QVERIFY(bar->styleSheet().contains(QStringLiteral("#1d4ed8")));
+  auto* bar=label->parentWidget();QVERIFY(bar->styleSheet().contains(QStringLiteral("#1a5fb4")));
   QVERIFY(bar->styleSheet().contains(QStringLiteral("QLabel#proposalSummary { color: #ffffff")));
   QVERIFY(bar->testAttribute(Qt::WA_StyledBackground));
 }

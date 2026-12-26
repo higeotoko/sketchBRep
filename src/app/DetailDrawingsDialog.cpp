@@ -4,6 +4,7 @@
 // the window is opened come ticked. Under it the rooms: ticked ones get a 展開図 each (their four walls a, b, c, d); none
 // ticked: none (the construction set: all the rooms, docs/lanes/interior1.md). OK keeps it with the project (Modeler::setDetailDrawings, one undo step).
 #include "MainWindow.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 
 #include <QCheckBox>
 #include <QDialog>
@@ -66,9 +67,8 @@ void MainWindow::showDetailDrawingsDialog() {
   dialog.setObjectName(QStringLiteral("detailDrawingsDialog"));
   dialog.setWindowTitle(tr("矩計図・展開図の設定"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("矩計図は、外壁を基礎から軒まで切った断面です（図面一式で立面図の次。1/30 か 1/50）。高さ・天井高・窓の腰高と内法高・"
-                             "軒の出・屋根勾配と、壁・床・屋根の層と室の仕上げを、モデルの値で描きます。"));
-  head->setWordWrap(true);
+  auto* head = new DetailNote(tr("矩計図：外壁を基礎から軒まで切った断面です（図面一式で立面図の次）。"),
+                             tr("縮尺は 1/30 か 1/50。高さ・天井高・窓の腰高と内法高・軒の出・屋根勾配と、壁・床・屋根の層と室の仕上げを、モデルの値で描きます。"));
   layout->addWidget(head);
   auto* on = new QCheckBox(tr("矩計図を図面一式に入れる"), &dialog);
   on->setObjectName(QStringLiteral("detailKanabakariOn"));
@@ -111,10 +111,8 @@ void MainWindow::showDetailDrawingsDialog() {
     item->setCheckState(ticked(c.wall) ? Qt::Checked : Qt::Unchecked);
   }
   // 展開図: the rooms. Ticked: the rooms kept with the project; with none kept, the rooms (markers) selected in the view.
-  auto* roomsHead = new QLabel(tr("展開図（室の中から四方の壁 a・b・c・d を見た図。矩計図の次。1/30 か 1/50）を描く室にチェックを付けます。"
-                                  "チェックした室ごとに 1 枚で、その階の平面図に展開記号（○に a・b・c・d）が付きます。チェックが無ければ描きません。"
-                                  "\n実施図では、チェックした室だけを 1 枚に何室もまとめて描きます。チェックが無ければ全部の室です。"));
-  roomsHead->setWordWrap(true);
+  auto* roomsHead = new DetailNote(tr("展開図を描く室にチェックを付けます。チェックが無ければ描きません（実施図では全部の室）。"),
+                             tr("展開図は、室の中から四方の壁 a・b・c・d を見た図です（矩計図の次。1/30 か 1/50）。\nチェックした室ごとに 1 枚で、その階の平面図に展開記号（○に a・b・c・d）が付きます。\n実施図では、チェックした室だけを 1 枚に何室もまとめて描きます。"));
   layout->addWidget(roomsHead);
   auto* roomList = new QListWidget(&dialog);
   roomList->setObjectName(QStringLiteral("detailElevationRooms"));

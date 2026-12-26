@@ -7,6 +7,7 @@
 //   (住指発第682号、地域の取扱い、告示1100号 第三 第2項) shown under it.
 // The AI does the same with generate_foundation (inputs.rebar / passages) and set_attic_storages.
 #include "TableColumns.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "Messages.h"
@@ -373,12 +374,8 @@ void MainWindow::showAtticStorageDialog() {
   dialog.setWindowTitle(tr("小屋裏物置（ロフト）"));
   dialog.resize(1000, 720);
   auto* layout = new QVBoxLayout(&dialog);
-  auto* notice = new QLabel(tr("小屋裏物置を置きます。範囲は、物置の床の高さに長方形（多角形）を描いて選び、「選んだ形を範囲に」で取れます。\n"
-                               "内法高さ（最高・平均）は屋根・天井の形から測って入れます（屋根を変えたら入れ直します）。\n"
-                               "照らす事：住指発第682号（1.4 m・1/2 で階にしない）、地域の取扱い（横浜市は神奈川県の取扱基準：床面積・窓 1/20・固定階段）、"
-                               "告示1100号 第三 第2項（壁量に小屋裏面積を足す。下の階にも）。"),
-                            &dialog);
-  notice->setWordWrap(true);
+  auto* notice = new DetailNote(tr("小屋裏物置を置きます。内法高さは、屋根を変えたら入れ直します。\n照らす事：住指発第682号（1.4 m・1/2）、地域の取扱い、告示1100号 第三 第2項（壁量に小屋裏面積を足す）"),
+                             tr("範囲は、物置の床の高さに長方形（多角形）を描いて選び、「選んだ形を範囲に」で取れます。\n内法高さ（最高・平均）は屋根・天井の形から測って入れます。\n住指発第682号：1.4 m・1/2 で階にしない。\n地域の取扱い：横浜市は神奈川県の取扱基準（床面積・窓 1/20・固定階段）。\n告示1100号 第三 第2項：小屋裏面積は、下の階の壁量にも足します。"), &dialog);
   layout->addWidget(notice);
   auto* table = new QTableWidget(0, 9, &dialog);
   table->setObjectName(QStringLiteral("atticTable"));

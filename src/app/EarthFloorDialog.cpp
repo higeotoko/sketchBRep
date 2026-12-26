@@ -4,6 +4,7 @@
 // then this command). The floor's height from the FL and the concrete's thickness are asked; OK runs
 // doc::makeEarthFloor (one undo step) and shows what was done and what was left with the reason.
 #include "MainWindow.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "Messages.h"
 
 #include <QCheckBox>
@@ -109,12 +110,8 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   dialog.setObjectName(QStringLiteral("earthFloorDialog"));
   dialog.setWindowTitle(tr("土間にする"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("室「%1」を土間（玄関の土間など、階の床より一段低いコンクリートの床）にします。\n"
-                             "床組（大引・根太・床板・床束）を土間の所で抜き、周りに土台と基礎の立上りを回し、土間コンクリートと上がり框を入れます。\n"
-                             "架構と基礎は同じ入力で作り直します。Ctrl+Z で 1 回で戻せます。")
-                              .arg(QString::fromStdString(room->name)),
-                          &dialog);
-  head->setWordWrap(true);
+  auto* head = new DetailNote(tr("室「%1」を土間にします。架構と基礎も作り直します（Ctrl+Z で 1 回で戻せます）。").arg(QString::fromStdString(room->name)),
+                             tr("土間は、玄関の土間など、階の床より一段低いコンクリートの床です。\n床組（大引・根太・床板・床束）を土間の所で抜き、周りに土台と基礎の立上りを回し、土間コンクリートと上がり框を入れます。\n架構と基礎は、同じ入力で作り直します。"), &dialog);
   layout->addWidget(head);
   auto* whole = new QRadioButton(tr("室ぜんぶを土間にする"), &dialog);
   whole->setObjectName(QStringLiteral("earthFloorWhole"));

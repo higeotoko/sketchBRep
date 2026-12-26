@@ -1,5 +1,7 @@
 #include "NumberFields.h"  // lane persona1b (G-13)
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "WallQuantityDialog.h"
+#include "MeaningColors.h"
 
 #include "InputLinks.h"
 #include "sbr/doc/ShadowRegulation.h"
@@ -104,13 +106,8 @@ std::optional<json> editSemiWall(QWidget* parent, const json& current) {
   dialog.setWindowTitle(QObject::tr("準耐力壁等（告示1100号 別表第十）"));
   dialog.resize(820, 420);
   auto* layout = new QVBoxLayout(&dialog);
-  auto* help = new QLabel(QObject::tr(
-      "面材は別表第二の(四)構造用合板等・(五)パーティクルボード等・(十二)せっこうボード（12mm以上、0.9）に限ります。"
-      "倍率は 面材 0.6×(は)欄の数値×高さ／内法、木ずり 0.5×高さ／内法、両面は2倍、組み合わせは和。"
-      "高さは打ち付けた高さ（腰壁と垂れ壁のように上下に離した時は「900, 400」）。高さが内法の8/10未満は腰壁・垂れ壁で、"
-      "両端の柱の間 2m 以下と、両端の柱に同じ側・同じ材料の8/10以上の壁が続くことが要ります。"
-      "幅 90cm 以上は国住指第147号の表の値（告示の本文には無い）。"));
-  help->setWordWrap(true);
+  auto* help = new DetailNote(QObject::tr("面材は別表第二の(四)・(五)・(十二)に限ります。幅 90cm 以上は国住指第147号の表の値（告示の本文には無い）。"),
+                             QObject::tr("(四)構造用合板等・(五)パーティクルボード等・(十二)せっこうボード（12mm以上、0.9）です。\n倍率は 面材 0.6×(は)欄の数値×高さ／内法、木ずり 0.5×高さ／内法、両面は2倍、組み合わせは和。\n高さは打ち付けた高さ（腰壁と垂れ壁のように上下に離した時は「900, 400」）。\n高さが内法の8/10未満は腰壁・垂れ壁で、両端の柱の間 2m 以下と、両端の柱に同じ側・同じ材料の8/10以上の壁が続くことが要ります。"));
   layout->addWidget(help);
   auto* form = new QFormLayout;
   auto* enabled = new QCheckBox(QObject::tr("この壁を準耐力壁等として壁量に入れる"));
@@ -274,13 +271,8 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   layout->setContentsMargins(0, 0, 0, 0);
   scroll->setWidget(content);
   outer->addWidget(scroll, 1);
-  auto* explanation = new QLabel(
-      tr("累積荷重 kN（その階から上の Σwi）と算定用床面積を空欄にすると、モデルの部位と 構造・材料の入力 › 荷重 の行から"
-         "Σwi と床面積を出して Lw を計算します（告示1100号 第三）。入れた値があればそちらが先です。行の決まらない部位があると未評価です。"
-         "耐力壁の指定は形状を変更しません。\n"
-         "床面積は小屋裏物置を除いた床面積（小屋裏面積はアプリが足す）、荷重はその階から上の累積kN。階は下から上の順です。"),
-      this);
-  explanation->setWordWrap(true);
+  auto* explanation = new DetailNote(tr("空の欄は、モデルから計算します（告示1100号 第三）。行の決まらない部位があると未評価です。"),
+                             tr("累積荷重 kN（その階から上の Σwi）と算定用床面積が空欄なら、モデルの部位と 構造・材料の入力 › 荷重 の行からΣwi と床面積を出して Lw を計算します。入れた値があればそちらが先です。\n耐力壁の指定は形状を変更しません。\n床面積は小屋裏物置を除いた床面積（小屋裏面積はアプリが足す）、荷重はその階から上の累積 kN。階は下から上の順です。"), this);
   layout->addWidget(explanation);
   auto* form = new QFormLayout;
   height_ = new QLineEdit(this);
@@ -377,10 +369,8 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
          "入れた値がある時は入れた値を先に使い、積み上げの値は申請図の工程 7「下屋の重さ」に並べて出します。"));
   floors_->horizontalHeaderItem(13)->setToolTip(
       tr("下屋の床面積 Af。空欄なら、この階の床面積から上の階の床面積を引いた値を使います。"));
-  fl->addWidget(new QLabel(tr("風見付面積：当該階から上の投影面積から、床上1."
-                              "35m以下を控除した値。入力した階の壁が揃ってから「壁入力完了」。\n"
-                              "平面の範囲（X・Y の最小と最大 mm）を入れると四分割法（側端部分の壁量充足率・壁率比）も計算します。"),
-                           this));
+  fl->addWidget(new DetailNote(tr("入力した階の壁が揃ってから「壁入力完了」。"),
+                             tr("風見付面積：当該階から上の投影面積から、床上1.35m以下を控除した値。\n平面の範囲（X・Y の最小と最大 mm）を入れると四分割法（側端部分の壁量充足率・壁率比）も計算します。"), this));
   fl->addWidget(floors_);
   auto* floorButtons = new QHBoxLayout;
   auto* addFloorButton = new QPushButton(tr("階を追加"), this);
@@ -392,12 +382,8 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   auto* wallPage = new QWidget(tabs);
   auto* wl = new QVBoxLayout(wallPage);
   auto* wallHelp =
-      new QLabel(tr("区間は世界XY座標mm。X/"
-                    "Yは抵抗する水平力の方向。仕様の原典・施工・接合条件を確認してから「仕様確認」。\n"
-                    "通り芯参照の区間は芯の編集に追従します。筋かい高さは横架材上端間。\n"
-                    "準耐力壁等（腰壁・垂れ壁を含む、告示1100号 別表第十）は、壁を選んで「準耐力壁等...」で材料と高さを入れます。"),
-                 this);
-  wallHelp->setWordWrap(true);
+      new DetailNote(tr("仕様の原典・施工・接合条件を確認してから「仕様確認」。"),
+                             tr("区間は世界XY座標mm。X/Yは抵抗する水平力の方向。\n通り芯参照の区間は芯の編集に追従します。筋かい高さは横架材上端間。\n準耐力壁等（腰壁・垂れ壁を含む、告示1100号 別表第十）は、壁を選んで「準耐力壁等...」で材料と高さを入れます。"), this);
   wl->addWidget(wallHelp);
   walls_ = new QTableWidget(this);
   walls_->setObjectName(QStringLiteral("wallDesignations"));
@@ -458,14 +444,9 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   columnPage_ = new QWidget(tabs);
   {
     auto* cl = new QVBoxLayout(columnPage_);
-    auto* help = new QLabel(
-        tr("柱の小径（令第43条第1項）の必要な値の出し方を選びます。\n"
-           "・第1項（初めの値）：告示1349号 第一の式 de/l = 0.027 + 22.5·Wd/l²。\n"
-           "・第2項：柱が負担する荷重の実況に応じた計算。国住指第147号の座屈の式に、荷重負担面積 Ae と圧縮基準強度 Fc を入れます。\n"
-           "Wd は「階と荷重」の「柱の小径の Wd」（無ければ 累積荷重 ÷ 算定用床面積）。荷重の実況に当たるかの判断は入力した人がします。"),
-        columnPage_);
-    help->setWordWrap(true);
-    cl->addWidget(help);
+    auto* help = new DetailNote(tr("柱の小径（令第43条第1項）の出し方を選びます。荷重の実況に当たるかの判断は、入力した人がします。"),
+                             tr("・第1項（初めの値）：告示1349号 第一の式 de/l = 0.027 + 22.5·Wd/l²。\n・第2項：柱が負担する荷重の実況に応じた計算。国住指第147号の座屈の式に、荷重負担面積 Ae と圧縮基準強度 Fc を入れます。\nWd は「階と荷重」の「柱の小径の Wd」（無ければ 累積荷重 ÷ 算定用床面積）。"), columnPage_);
+      cl->addWidget(help);
     auto* cf = new QFormLayout;
     columnRoute_ = new QComboBox(columnPage_);
     columnRoute_->setObjectName(QStringLiteral("columnSizeRoute"));
@@ -1063,6 +1044,12 @@ void WallQuantityDialog::changed() {
   status_->setText(tr("再計算中（入力は未保存）…"));
   debounce_->start();
 }
+namespace {
+Meaning meaningOfRow(const json& row) {
+  const auto& status = row.at("status");
+  return status == "pass" ? Meaning::Good : status == "fail" ? Meaning::Bad : construction::wallRowToConfirm(row) ? Meaning::Attention : Meaning::Unrated;
+}
+}  // namespace
 void WallQuantityDialog::refreshNow() {
   debounce_->stop();
   report_.clear();
@@ -1105,7 +1092,9 @@ void WallQuantityDialog::refreshNow() {
                         : construction::wallRowToConfirm(row) ? tr("要確認")  // lane wallpart1
                                                      : tr("未評価");
       if (row.contains("uncounted_walls")) verdict += " " + display(row.at("uncounted_walls").at("text"));
-      quarter_->setItem(q++, 5, new QTableWidgetItem(verdict + " " + reasons(row.at("reasons"))));
+      auto* judged = new QTableWidgetItem(verdict + " " + reasons(row.at("reasons")));
+      showMeaning(judged, meaningOfRow(row));
+      quarter_->setItem(q++, 5, judged);
     }
     results_->setRowCount(report.at("rows").size());
     int r = 0;
@@ -1128,7 +1117,9 @@ void WallQuantityDialog::refreshNow() {
         if (!row.contains("walls_left_out") &&  // lane wallpart1: named in the row's own reasons
             w.at("floor") == row.at("floor") && w.at("direction") == row.at("direction") && !w.at("reasons").empty())
           status += " " + display(w.at("id")) + ": " + reasons(w.at("reasons"));
-      results_->setItem(r++, c, new QTableWidgetItem(status));
+      auto* judged = new QTableWidgetItem(status);
+      showMeaning(judged, meaningOfRow(row));
+      results_->setItem(r++, c, judged);
     }
     {  // lane lw1: where each storey's Lw came from, with its lines, or what it is missing
       QString text;

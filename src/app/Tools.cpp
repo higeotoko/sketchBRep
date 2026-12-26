@@ -211,9 +211,11 @@ void SelectTool::activate() {
   host_.viewport().setPickMode(PickMode::Elements);
   host_.setMeasurement(QString(), QString());
   // Lane wording2 (U-12): a building's part by one click, its faces and edges with Alt.
-  host_.setStatus(QObject::tr("クリック: 壁・床・屋根・室などは物ごと、ほかは面・エッジ（Alt+クリックで面・エッジ）/ "
-                              "窓・戸はガラスや扉を押しても選べ、その奥の物は Alt+クリック / "
-                              "ダブルクリック: 隣接も選択 / トリプルクリック: オブジェクト全体 / Ctrl で追加・Shift で切替・Ctrl+Shift で除外"));
+  host_.setStatus(QObject::tr("クリック：選ぶ　Alt+クリック：面・辺だけ　2 回：となりも　3 回：全部\n"
+                              "クリック：壁・床・屋根・室などは物ごと、ほかは面・エッジを選びます\n"
+                              "Alt+クリック：壁などの面・エッジ。窓・戸はガラスや扉を押しても選べ、その奥の物も Alt+クリック\n"
+                              "ダブルクリック：となりの面・エッジも　トリプルクリック：物の全体\n"
+                              "Ctrl：足す　Shift：選ぶ・外すの切り替え　Ctrl+Shift：外す"));
 }
 
 OpeningGrips& SelectTool::openingGrips() {
@@ -1078,8 +1080,7 @@ std::optional<gp_Pnt> LineTool::pointAt(const ToolEvent& e) {
   }
   if (!r.valid()) return std::nullopt;
   host_.setStatus((points_.empty() ? QObject::tr("始点をクリック")
-                                   : QObject::tr("次の点をクリック / 始点で閉じると面を作成 / "
-                                                 "Enter・Esc・ダブルクリックで終了")) +
+                                   : QObject::tr("クリック：次の点　始点：閉じて面に　Enter・Esc・2 回：終わり")) +
                   QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]") + lockSuffix());
   return r.point;
 }
@@ -1252,7 +1253,7 @@ void PlanPolylineTool::activate() {
   host_.setMeasurement(QObject::tr("最初の点 X,Y"), QString());
   // Lane uxwalk1: the stair's and the roof's own words carry the settings already (they stood twice in the line).
   const QString start = startText(), settings = settingsText();
-  host_.setStatus(start.contains(settings) ? start : start + QStringLiteral("（") + settings + QStringLiteral("）"));
+  host_.setStatus(start.contains(settings) ? start : hintWith(start, QStringLiteral("（") + settings + QStringLiteral("）")));
 }
 
 void PlanPolylineTool::cancel() {
@@ -1301,10 +1302,9 @@ std::optional<gp_Pnt> PlanPolylineTool::pointAt(const ToolEvent& e) {
   if (!points_.empty()) p.SetZ(points_.front().Z());
   const QString start = startText(), settings = settingsText();
   const bool told = points_.empty() && start.contains(settings);  // lane uxwalk1: the settings once in the line
-  host_.setStatus((points_.empty() ? start
-                                   : QObject::tr("次の点 / 始点で閉じる / ダブルクリック・Enter で確定 / "
-                                                 "Esc で 1 点戻す")) +
-                  QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]  ") + (told ? QString() : settings) + lockSuffix());
+  host_.setStatus(hintWith((points_.empty() ? start
+                                   : QObject::tr("クリック：次の点　始点：閉じる　Enter・2 回：決める　Esc：1 点戻す")),
+                           QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]  ") + (told ? QString() : settings) + lockSuffix()));
   return p;
 }
 
@@ -1493,7 +1493,7 @@ void DoorSwingTool::activate() {
   hover_.reset();
   host_.viewport().setOpeningSymbolHidden({});
   host_.viewport().clearPreview();
-  host_.setStatus(QObject::tr("扉の横で、開く側・吊元にしたい半分にマウスを乗せると、その開き方を描きます。クリックで決めます"
+  host_.setStatus(QObject::tr("クリック：開く側・吊元にしたい半分で、開き方を決める\n扉の横で、開く側・吊元にしたい半分にマウスを乗せると、その開き方を描きます"
                               "（扉の無い開口は、先にプロパティで扉の形式を選びます）"));
 }
 
@@ -1580,7 +1580,7 @@ void DoorSwingTool::mousePress(const ToolEvent& e) {
                     : QObject::tr("開き勝手を変えられません: %1").arg(QString::fromStdString(s.message())));
 }
 
-QString WallTool::startText() const { return QObject::tr("壁の始点をクリック（ツール › 設定（壁・部材・床・開口）› 壁の設定 で寸法を変更）"); }
+QString WallTool::startText() const { return QObject::tr("クリック：壁の始点\n寸法は ツール › 設定（壁・部材・床・開口）› 壁の設定 で変えます"); }
 
 QString WallTool::finishedText(std::size_t created) const {
   return QObject::tr("壁を %1 枚作成しました（Ctrl+Z で戻せます）").arg(created);
@@ -1730,7 +1730,7 @@ std::optional<gp_Pnt> MemberTool::pointAt(const ToolEvent& e) {
   snap::SnapResult r = snapAt(e, anchor, plane);
   if (!r.valid()) return std::nullopt;
   const bool column = settings_.role == "column";
-  host_.setStatus((start_ ? (column ? QObject::tr("Enter で高さ %1 の柱 / 高さを入力 / 頂部をクリックで傾けた柱 / Esc で戻る")
+  host_.setStatus((start_ ? (column ? QObject::tr("Enter：高さ %1 の柱　数値：高さ　クリック：傾けた柱の頂部　Esc：戻る")
                                           .arg(mm(settings_.columnHeight))
                                     : QObject::tr("終点をクリック / 長さを入力 / Esc で始点からやり直し"))
                           : (column ? QObject::tr("柱の脚部をクリック") : QObject::tr("部材の始点をクリック"))) +
@@ -1777,7 +1777,7 @@ void MemberTool::place(const gp_Pnt& end) {
   start_.reset();
   current_.reset();
   host_.viewport().clearPreview();
-  host_.setStatus(QObject::tr("部材を作成しました（%1）。続けて長さを入力するとこの部材の長さを変更／次の始点をクリック")
+  host_.setStatus(QObject::tr("部材を作成しました（%1）　数値：長さを直す　クリック：次の始点")
                       .arg(settingsText()));
 }
 
@@ -1934,7 +1934,7 @@ void OpeningTool::activate() {
   narrowGridShownAt_ = -1;  // lane persona1b (F-15)
   host_.viewport().setPickMode(PickMode::Faces);
   host_.setMeasurement(QObject::tr("幅,高さ[,腰]"), QString());
-  host_.setStatus(QObject::tr("平面の壁、または3D・立面の壁面をクリック（%1。「1600,1100,900」のように入力で変更）")
+  host_.setStatus(QObject::tr("クリック：壁に開口（%1）\n平面では壁、3D・立面では壁面をクリックします。大きさは「1600,1100,900」（幅,高さ,腰）のように入力で変えます")
                       .arg(settingsText()));
 }
 
@@ -2329,7 +2329,7 @@ bool OpeningTool::place(const Target& t, bool chooseWay) {
     if (const auto list = host_.modeler().openings(*r); list && !list->empty()) {
       choosing_ = std::make_pair(*r, list->back().id);
       if (host_.viewport().lockedView() == Viewport::StandardView::Top) {
-        host_.setStatus(QObject::tr("開口をあけました。マウスを、開く側・吊元にしたい半分へ動かしてクリック（Esc でこのまま）"));
+        host_.setStatus(QObject::tr("開口をあけました。開く側の半分をクリック（Esc でこのまま）\nマウスを、開く側・吊元にしたい半分へ動かすと、その開き方を描きます"));
         return true;
       }
     }
@@ -2493,7 +2493,7 @@ void CurveTool::activate() {
   resetTracking();
   host_.viewport().setPickMode(PickMode::None);
   host_.setMeasurement(QString(), QString());
-  host_.setStatus(QObject::tr("曲線が通る点を順にクリック / 始点クリックで閉曲線 / ダブルクリック・Enter で確定"));
+  host_.setStatus(QObject::tr("クリック：曲線が通る点　始点：閉じる　Enter・2 回：決める"));
 }
 
 void CurveTool::cancel() {
@@ -2837,9 +2837,9 @@ QString StairTool::summary(const doc::StairInfo& info) {
 
 QString StairTool::startText() const {
   if (settings_.spiral)
-    return QObject::tr("らせん階段：中心をクリック、次に歩く線の上がり始め（中心からの距離が歩く線の半径）をクリックして Enter: %1")
+    return QObject::tr("らせん階段：中心→上がり始めをクリックして Enter: %1\n上がり始めは歩く線の上で。中心からの距離が、歩く線の半径になります")
         .arg(settingsText());
-  return QObject::tr("階段の歩く線（幅の真ん中）を、上がり始めから上の階の床の端まで順にクリック（曲がり角は直角。Enter で確定）: %1")
+  return QObject::tr("クリック：歩く線を上がり始めから　Enter：決める: %1\n歩く線は階段の幅の真ん中。上がり始めから上の階の床の端まで順に。曲がり角は直角です")
       .arg(settingsText());
 }
 
@@ -2923,7 +2923,7 @@ QString RoofTool::settingsText() const {
 }
 
 QString RoofTool::startText() const {
-  return QObject::tr("屋根が載る壁の外周を、軒の高さの平面で順にクリック（最初の点で閉じる。斜めの辺がある時は、寄棟で、へこんだ角の無い形だけ）: %1").arg(settingsText());
+  return QObject::tr("クリック：屋根が載る壁の外周を順に　最初の点：閉じる: %1\n軒の高さの平面で拾います。斜めの辺がある時は、寄棟で、へこんだ角の無い形だけ作れます").arg(settingsText());
 }
 
 QString RoofTool::finishedText(std::size_t) const {
@@ -3398,9 +3398,9 @@ void FixtureTool::activate() {
     return;
   }
   host_.setStatus(p->kind == "unit_bath"
-                      ? QObject::tr("%1：浴室の室の中をクリック（室いっぱいに置き、浴槽はクリックした側。作業面の階の床）")
+                      ? QObject::tr("%1：浴室の室の中をクリック\n室いっぱいに置き、浴槽はクリックした側に来ます。高さは作業面の階の床")
                             .arg(QString::fromStdString(p->label))
-                      : QObject::tr("%1：付けたい壁の近くをクリック（壁に背を付けて室の中へ向けて置きます。作業面の階の床）")
+                      : QObject::tr("%1：付けたい壁の近くをクリック\n壁に背を付けて、室の中へ向けて置きます。高さは作業面の階の床")
                             .arg(QString::fromStdString(p->label)));
 }
 
@@ -3602,8 +3602,7 @@ void ArcTool::updateStatus(const QString& snap) {
   switch (stage_) {
     case Stage::Start:
       host_.setMeasurement(QObject::tr("膨らみ"), QString());
-      host_.setStatus(QObject::tr("円弧の始点をクリック（%1 / Ctrl で切替。数値で直前の円弧の膨らみを変更）%2")
-                          .arg(mode, suffix) + planeHint());
+      host_.setStatus(hintWith(QObject::tr("クリック：円弧の始点　Ctrl：切り替え（%1）%2\n数値を打つと、直前の円弧の膨らみを変えます").arg(mode, suffix), planeHint()));
       break;
     case Stage::End:
       host_.setStatus(QObject::tr("終点をクリック、または弦の長さを入力%1").arg(suffix) + planeHint());
@@ -3960,7 +3959,7 @@ QString PolygonTool::name() const { return QObject::tr("多角形"); }
 QCursor PolygonTool::cursor() const { return toolCursor(CursorKind::Polygon); }
 
 QString PolygonTool::prompt() const {
-  return QObject::tr("%1 角形の中心をクリック（「8s」で辺の数、数値で直前の多角形の半径を変更）").arg(sides_);
+  return QObject::tr("クリック：%1 角形の中心　「8s」：辺の数\n数値を打つと、直前の多角形の半径を変えます").arg(sides_);
 }
 
 void PolygonTool::activate() {
@@ -3986,7 +3985,7 @@ void PolygonTool::cancel() {
 void PolygonTool::mouseMove(const ToolEvent& e) {
   if (!hasCentre_) {
     const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
-    host_.setStatus(prompt() + QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]") + planeHint());
+    host_.setStatus(hintWith(prompt(), QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]") + planeHint()));
     return;
   }
   plane_ = standingPlane(e, start_);
@@ -4126,7 +4125,7 @@ geom::SketchPlane RectangleTool::planeFor(const ToolEvent& e) {
 void RectangleTool::mouseMove(const ToolEvent& e) {
   if (!hasCorner_) {
     const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
-    host_.setStatus(QObject::tr("最初の角をクリック（位置を X,Y で入力もできます。矢印キーで面の向きを固定）  [%1]").arg(snapLabel(r.kind)));
+    host_.setStatus(QObject::tr("クリック：最初の角　X,Y：位置　矢印キー：面の向き  [%1]\n位置は X,Y の数字でも入れられます。矢印キーで、描く面の向きを固定します").arg(snapLabel(r.kind)));
     return;
   }
   plane_ = planeFor(e);
@@ -4207,7 +4206,7 @@ void RectangleTool::commit(double u, double v) {
     recent_.mark(host_.modeler());
   }
   reset();
-  host_.setStatus(QObject::tr("最初の角をクリック（寸法を入力すると直前の矩形を変更。次の角の位置は [X,Y] と入力）"));
+  host_.setStatus(QObject::tr("クリック：最初の角　数値：直前の矩形を直す\n次の角の位置は [X,Y] と入力します"));
 }
 
 // Lane guidefix1 (docs/lanes/guide2.md 不具合 13): the first corner by numbers, [X,Y] of the model (as SketchUp's), or X,Y
@@ -4235,7 +4234,7 @@ bool RectangleTool::cornerAt(const QString& text) {
   lastCreated_.reset();
   u_ = v_ = 0.0;
   host_.setMeasurement(QObject::tr("寸法 (幅,奥行)"), QString());
-  host_.setStatus(QObject::tr("最初の角を X %1, Y %2 に決めました。幅,奥行 を入力して Enter、または対角の点をクリック")
+  host_.setStatus(QObject::tr("最初の角 X %1, Y %2。幅,奥行 と Enter、または対角をクリック")
                       .arg(mm(*(*at)[0]), mm(*(*at)[1])));
   return true;
 }
@@ -4877,8 +4876,10 @@ void MoveTool::activate() {
   resetState();
   host_.viewport().setPickMode(PickMode::Objects);
   host_.setMeasurement(QObject::tr("距離"), QString());
-  host_.setStatus(QObject::tr("基点をクリック（未選択ならクリックした対象を移動、穴の内側の面・ふちなら開口だけ移動、Alt+クリックで角・辺・面をつかんで形を変える）") +
-                  copySuffix());
+  host_.setStatus(hintWith(QObject::tr("クリック：基点　Alt+クリック：角・辺・面をつかむ\n"
+                                       "何も選んでいない時は、クリックした物を動かします。穴の内側の面・ふちなら、開口だけを動かします\n"
+                                       "Alt+クリックでは、角・辺・面をつかんで形を変えます"),
+                           copySuffix()));
 }
 
 void MoveTool::resetState() {
@@ -5005,7 +5006,7 @@ void MoveTool::mouseMove(const ToolEvent& e) {
                    : Result<TopoDS_Shape>::failure("");
     if (moved) {
       host_.viewport().setPreview(moved.value(), true);
-      host_.setStatus(QObject::tr("面を横へ移動（まわりの面がついてくる）: クリックで確定、または距離を入力") + lockSuffix());
+      host_.setStatus(QObject::tr("面を横へ移動 クリック：決める　数値：距離（まわりの面もついてくる）") + lockSuffix());
     } else {
       host_.viewport().clearPreview();
       host_.setStatus(QObject::tr("ここには動かせません: %1").arg(userMessage(QString::fromStdString(moved.error()))) +
@@ -5017,7 +5018,7 @@ void MoveTool::mouseMove(const ToolEvent& e) {
     // Preview the slab the face sweeps through.
     const double d = gp_Vec(base_, current_).Dot(gp_Vec(stretchNormal_));
     host_.setMeasurement(QObject::tr("距離"), mm(d));
-    host_.setStatus(QObject::tr("面を移動（ソリッドを伸縮）: クリックで確定、または距離を入力（↓ で法線の固定を外すと横へも動かせる）"));
+    host_.setStatus(QObject::tr("面を移動（伸縮） クリック：決める　数値：距離　↓：横へも\n↓ で面の向き（法線）の固定を外すと、横へも動かせます"));
     if (std::abs(d) > tolerance::kMinDimension) {
       BRepPrimAPI_MakePrism prism(stretch_->second, gp_Vec(stretchNormal_) * d, Standard_True);
       host_.viewport().setPreview(prism.IsDone() ? prism.Shape() : TopoDS_Shape(), true);
@@ -5923,7 +5924,7 @@ QCursor OffsetTool::cursor() const { return toolCursor(CursorKind::Offset); }
 void OffsetTool::activate() {
   host_.viewport().setPickMode(PickMode::Faces);
   host_.setMeasurement(QObject::tr("オフセット距離"), QString());
-  host_.setStatus(QObject::tr("オフセットする面をクリック（ソリッドの面なら面上に内側の輪郭を作成）"));
+  host_.setStatus(QObject::tr("クリック：オフセットする面\n立体の面なら、面の上に内側の輪郭を作ります"));
 }
 
 void OffsetTool::cancel() { reset(); }
@@ -6467,7 +6468,7 @@ void ComponentAxesTool::mouseMove(const ToolEvent& e) {
   if (origin_->Distance(r.point) > tolerance::kMinDimension) {
     host_.viewport().setPreview(BRepBuilderAPI_MakeEdge(*origin_, r.point).Edge());
   }
-  host_.setStatus(QObject::tr("赤軸を向ける点をクリック（Enter: 向きはそのまま / Esc: 原点を選び直す）"));
+  host_.setStatus(QObject::tr("クリック：赤軸を向ける点　Enter：向きはそのまま　Esc：原点から"));
 }
 
 void ComponentAxesTool::mousePress(const ToolEvent& e) {
@@ -6513,11 +6514,11 @@ void PasteTool::activate() {
   resetTracking();
   host_.viewport().setPickMode(PickMode::None);
   if (opening_) {
-    host_.setStatus(QObject::tr("開口 %1 を貼る壁の位置をクリック（同じ壁なら壁に沿って、別の壁ならそこを中心に。腰高は同じ。Esc で中止）")
+    host_.setStatus(QObject::tr("クリック：開口 %1 を貼る壁の位置　Esc：やめる\n同じ壁なら壁に沿って、別の壁ならそこを中心に貼ります。腰高は同じです")
                         .arg(opening_->index));
     return;
   }
-  host_.setStatus(QObject::tr("貼り付ける位置をクリック（コピーした物の左下手前の角が吸着点に来ます、Esc で中止）"));
+  host_.setStatus(QObject::tr("クリック：貼り付ける位置　Esc：やめる\nコピーした物の左下手前の角が、クリックした点に来ます"));
 }
 
 // Where a copied opening goes: looking straight down (a plan), the cursor at the opening's own
@@ -6604,8 +6605,9 @@ void ScaleTool::activate() {
   buildBox();
   if (box_) {
     showBox(std::nullopt);
-    host_.setStatus(QObject::tr("グリップをクリックして伸縮（面の中央 = 1 方向、辺の中央 = 2 方向、角 = 全体）。"
-                                "Shift で比率保持の切替、Ctrl で中心基準。グリップ以外をクリックすると基準点を使う拡大縮小"));
+    host_.setStatus(QObject::tr("グリップをクリック：伸縮　Shift：比率　Ctrl：中心から\n"
+                                "グリップは、面の中央＝1 方向、辺の中央＝2 方向、角＝全体。Shift で比率を保つかを切り替えます\n"
+                                "グリップ以外をクリックすると、基準点を使う拡大縮小"));
   } else {
     host_.setStatus(QObject::tr("大きさを変える物をクリック（つまみが出ます）"));
   }
@@ -7355,7 +7357,7 @@ QCursor EraserTool::cursor() const { return toolCursor(CursorKind::Eraser); }
 void EraserTool::activate() {
   host_.viewport().setPickMode(PickMode::Elements);
   host_.setMeasurement(QString(), QString());
-  host_.setStatus(QObject::tr("線をクリックで消す（交点から交点まで）/ 面をクリックで部材ごと削除 / Shift+クリックで線を隠す"));
+  host_.setStatus(QObject::tr("線をクリック：線を消す　面をクリック：部材ごと消す　Shift+クリック：線を隠す\n線は、交点から交点までが消えます"));
 }
 
 void EraserTool::cancel() {
@@ -7435,7 +7437,7 @@ void EraserTool::mouseMove(const ToolEvent& e) {
   }
   const TopoDS_Shape shape = vp.elementShape(*picked);
   const EdgeAction action = actionFor(*picked, shape.IsNull() ? TopoDS_Edge() : TopoDS::Edge(shape));
-  const QString hide = QObject::tr("／ Shift+クリックで線を隠す");
+  const QString hide = QObject::tr("　Shift+クリック：隠す");
   switch (action) {
     case EdgeAction::Piece:
       host_.setStatus(QObject::tr("クリックでこの線を消す（交点・接点から次の交点・接点まで）"));
@@ -7449,7 +7451,7 @@ void EraserTool::mouseMove(const ToolEvent& e) {
     case EdgeAction::Corner:
       // Say (and show) what goes with it before it happens.
       vp.setHighlightedElements(vp.withNeighbours(*picked));
-      host_.setStatus(QObject::tr("クリックでこの辺と、ここで接する面（強調表示）を消します。形は開いたままになります") + hide);
+      host_.setStatus(QObject::tr("クリック：この辺と、光っている面を消す（形は開いたままになります）") + hide);
       break;
     case EdgeAction::None: host_.setStatus(QObject::tr("クリックで削除")); break;
   }
@@ -7860,7 +7862,7 @@ void FollowMeTool::mouseMove(const ToolEvent& e) {
     if (o && o->kind() == doc::ObjectKind::Solid && picked->type == TopAbs_FACE) {
       host_.setStatus(QObject::tr("この面の輪郭を一周させます（巾木・笠木など）"));
     } else {
-      host_.setStatus(QObject::tr("断面につながる辺をなぞって経路を示し、終点でクリック（ソリッドの面のクリックで輪郭を一周、Esc で中止）"));
+      host_.setStatus(QObject::tr("断面につながる辺をなぞり、終点でクリック　Esc：やめる\n立体の面をクリックすると、面の輪郭を一周します"));
     }
   }
 }
@@ -7893,7 +7895,7 @@ void FollowMeTool::mousePress(const ToolEvent& e) {
     buildNetwork();
     traced_.clear();
     host_.viewport().setHighlightedElements({*picked});
-    host_.setStatus(QObject::tr("断面につながる辺をなぞって経路を示し、終点でクリック（ソリッドの面のクリックで輪郭を一周、Esc で中止）"));
+    host_.setStatus(QObject::tr("断面につながる辺をなぞり、終点でクリック　Esc：やめる\n立体の面をクリックすると、面の輪郭を一周します"));
     return;
   }
   // The traced path: made as previewed.
@@ -7942,12 +7944,12 @@ void PaintTool::activate() {
   host_.setMeasurement(QString(), QString());
   if (!chosen_) {
     host_.showMaterials();
-    host_.setStatus(QObject::tr("右の「マテリアル」パネルでマテリアルをクリックして選んでから、面をクリックして塗ります"
-                                "（定番から選ぶとそのまま追加されます）"));
+    host_.setStatus(QObject::tr("右の「マテリアル」で選んでから、面をクリックして塗る\n"
+                                "定番から選ぶと、そのまま追加されます"));
     return;
   }
-  host_.setStatus(QObject::tr("%1：クリックで面に / Ctrl+クリックで部材全体 / Alt+クリックでマテリアルを拾う"
-                              "（マテリアルは右の「マテリアル」パネルで選ぶ）")
+  host_.setStatus(QObject::tr("%1　クリック：面に　Ctrl+クリック：部材全体　Alt+クリック：拾う\n"
+                              "マテリアルは右の「マテリアル」パネルで選びます")
                       .arg(materialName()));
 }
 
@@ -8155,7 +8157,7 @@ QString SurfaceTool::prompt() const {
     case Kind::Chamfer: {
       const QString now = QString::number(size_, 'g', 6) + QStringLiteral(" mm");
       if (mode_ == Mode::Lines) {
-        return QObject::tr("もう 1 本の線をクリック（残す側をクリック。%1 %2、0 で角をつなぐだけ）").arg(sizeLabel(), now);
+        return QObject::tr("クリック：もう 1 本の線の、残す側（%1 %2、0 で角だけ）").arg(sizeLabel(), now);
       }
       if (mode_ == Mode::Face) {
         const std::size_t c = corners().size();
@@ -8163,7 +8165,7 @@ QString SurfaceTool::prompt() const {
         return QObject::tr("角 %1 か所。%2を入力して Enter（今: %3）").arg(c).arg(sizeLabel(), now);
       }
       if (n == 0) {
-        return QObject::tr("辺・面・線をクリック（%1 %2。立体の面はまわりの辺、平らな面は全部の角、線は 2 本で）")
+        return QObject::tr("クリック：辺・面・線（%1 %2）\n立体の面はまわりの辺、平らな面は全部の角、線は 2 本で角になります")
             .arg(sizeLabel(), now);
       }
       return QObject::tr("辺 %1 本。%2を入力して Enter（今: %3）").arg(n).arg(sizeLabel(), now);
@@ -8460,7 +8462,7 @@ void SurfaceTool::refresh() {
     if (ready) previewError_ = QString::fromStdString(made.error());
   }
   QString status = prompt();
-  if (!previewError_.isEmpty()) status += QObject::tr(" ｜ まだ作れません: %1").arg(previewError_);
+  if (!previewError_.isEmpty()) status = hintWith(status, QObject::tr(" ｜ まだ作れません: %1").arg(previewError_));
   host_.setStatus(status);
 }
 
@@ -8468,7 +8470,7 @@ void SurfaceTool::mousePress(const ToolEvent& e) {
   QString why;
   const auto p = pickAt(e, &why);
   if (!p) {
-    if (!why.isEmpty()) host_.setStatus(prompt() + QObject::tr(" ｜ %1").arg(why));
+    if (!why.isEmpty()) host_.setStatus(hintWith(prompt(), QObject::tr(" ｜ %1").arg(why)));
     return;
   }
   recent_.clear();  // a new input: a value typed now is for it

@@ -18,7 +18,9 @@
 #include <cstring>
 #include <unordered_set>
 #include <QElapsedTimer>
+#include <QFontMetricsF>
 #include <QImage>
+#include <QScopedValueRollback>
 #include <Image_PixMap.hxx>
 #include <TopLoc_Location.hxx>
 #include <gp_Pnt2d.hxx>
@@ -109,6 +111,8 @@
 namespace sbr::app {
 
 namespace {
+// Lane uifix3: the plan's scale on the screen (px per mm) from which the names of devices and fixtures are drawn.
+constexpr double kThingNamesFrom = 0.1;
 // Sky above the horizon, ground below (SketchUp's default style), drawn in
 // screen pixels behind everything. `horizon` counts rows from the top.
 class Backdrop : public AIS_InteractiveObject {
@@ -1241,6 +1245,8 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
     context_->Remove(it->second, Standard_False);
     labels_.erase(it);
   }
+  labelsHidden_.erase(id);
+  labelsStale_ = true;
   const doc::Object* o = modeler_.document().find(id);
   if (!o || o->kind() != doc::ObjectKind::Annotation || !modeler_.document().isVisible(o->id) || hiddenInView(*o)) return;
   const auto label = doc::annotationLabel(o->recipe);
@@ -1310,6 +1316,88 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   // Selection mode -1: labels are not pickable; their lines are.
   context_->Display(text, 0, -1, Standard_False);
   labels_.emplace(o->id, text);
+}
+
+void Viewport::setAllPlanLabels(bool all) {
+  if (allPlanLabels_ == all) return;
+  allPlanLabels_ = all;
+  redraw();
+}
+
+void Viewport::layoutPlanLabels() {
+  const bool plan = workAxis() == 0 && !allPlanLabels_;
+  if (!plan && labelsHidden_.empty()) {
+    labelsStale_ = true;
+    return;
+  }
+  const Handle(Graphic3d_Camera)& camera = view_->Camera();
+  const double dpr = devicePixelRatioF(), seen = camera->ViewDimensions().Y();
+  if (seen <= 0 || glSize_.height() <= 0) return;
+  const double pixelsPerMm = glSize_.height() / seen;  // of the screen
+  const std::array<double, 5> now{plan ? 1.0 : 0.0, pixelsPerMm, dpr, camera->Up().X(), camera->Up().Y()};
+  if (!labelsStale_ && now == labelsFor_) return;  // moved sideways: nothing changes between them
+  labelsStale_ = false;
+  labelsFor_ = now;
+  std::set<doc::ObjectId> hide;
+  if (plan) {
+    const doc::Document& document = modeler_.document();
+    // From about 1:50 on the screen the names of a kitchen's and a washroom's things have room beside the room's own.
+    const bool closeBy = pixelsPerMm / dpr >= kThingNamesFrom;
+    struct Name {
+      doc::ObjectId id;
+      QRectF place;  // px, y up
+      double along;
+    };
+    std::map<std::pair<doc::ObjectId, bool>, std::vector<Name>> rows;  // a grid's X names (a row) and Y names (a column)
+    std::map<doc::ObjectId, double> rowOf;
+    const auto noteAt = [](const doc::Object& o) {
+      const auto label = doc::annotationLabel(o.recipe);
+      return label ? label->position : gp_Pnt();
+    };
+    const auto isGridName = [](const doc::Object& o) {
+      const auto part = o.attributes.find("grid_part");
+      return part != o.attributes.end() && part->second == "label";
+    };
+    for (const auto& [id, label] : labels_)
+      if (const doc::Object* o = document.find(id); o && isGridName(*o)) {
+        const auto [it, fresh] = rowOf.emplace(o->parent, noteAt(*o).Y());
+        if (!fresh) it->second = std::min(it->second, noteAt(*o).Y());
+      }
+    QFont font = this->font();
+    font.setBold(true);
+    font.setPixelSize(22);
+    const QFontMetricsF metrics(font);
+    const gp_Dir up = camera->Up(), right = camera->Direction().Crossed(up);
+    for (const auto& [id, label] : labels_) {
+      const doc::Object* o = document.find(id);
+      if (!o || isSelected(*o)) continue;  // what is picked keeps its name
+      if (isGridName(*o)) {
+        const gp_Pnt at = label->Position();
+        const gp_Vec v(gp::Origin(), at);
+        const double x = v.Dot(gp_Vec(right)) * pixelsPerMm, y = v.Dot(gp_Vec(up)) * pixelsPerMm;
+        const double w = metrics.horizontalAdvance(annotationText(id)) + 6, h = metrics.height();
+        const bool row = std::abs(noteAt(*o).Y() - rowOf[o->parent]) < 1e-6;
+        rows[{o->parent, row}].push_back({id, QRectF(x - w / 2, y - h / 2, w, h), row ? noteAt(*o).X() : noteAt(*o).Y()});
+      } else if (!closeBy && labelOfAThing(*o)) {
+        hide.insert(id);
+      }
+    }
+    // The two ends of a row always; between them each that touches neither the last one kept nor the far end.
+    for (auto& [key, names] : rows) {
+      std::sort(names.begin(), names.end(), [](const Name& a, const Name& b) { return a.along < b.along; });
+      const QRectF* last = &names.front().place;
+      for (std::size_t i = 1; i + 1 < names.size(); ++i) {
+        if (names[i].place.intersects(*last) || names[i].place.intersects(names.back().place)) hide.insert(names[i].id);
+        else last = &names[i].place;
+      }
+    }
+  }
+  for (const auto& [id, label] : labels_) {
+    const bool was = labelsHidden_.count(id) > 0, is = hide.count(id) > 0;
+    if (is && !was) context_->Erase(label, Standard_False);
+    if (was && !is) context_->Display(label, 0, -1, Standard_False);
+  }
+  labelsHidden_ = std::move(hide);
 }
 
 QString Viewport::annotationText(const doc::ObjectId& id) const {
@@ -3076,6 +3164,13 @@ void Viewport::setCheckHighlight(const std::vector<std::pair<TopoDS_Shape, Quant
   if (view_.IsNull()) return;
   for (const Handle(AIS_Shape)& d : checkHighlight_) context_->Remove(d, Standard_False);
   checkHighlight_.clear();
+  // Lane uifix3: seen through what hides it, the part a section cuts away too (例題 H opens cut at B-B: the room named lay in the
+  // part cut off, and nothing was lit).
+  Handle(Graphic3d_SequenceOfHClipPlane) uncut;
+  if (!section_.IsNull()) {
+    uncut = new Graphic3d_SequenceOfHClipPlane();
+    uncut->SetOverrideGlobal(Standard_True);
+  }
   for (const auto& [shape, color] : shapes) {
     if (shape.IsNull()) continue;
     const bool solid = TopExp_Explorer(shape, TopAbs_FACE).More();
@@ -3084,6 +3179,7 @@ void Viewport::setCheckHighlight(const std::vector<std::pair<TopoDS_Shape, Quant
     d->SetWidth(4.0);
     d->SetZLayer(Graphic3d_ZLayerId_Topmost);
     if (solid) d->SetTransparency(0.35);
+    if (!uncut.IsNull()) d->SetClipPlanes(uncut);
     context_->Display(d, solid ? AIS_Shaded : AIS_WireFrame, -1, Standard_False);
     context_->Deactivate(d);
     checkHighlight_.push_back(d);
@@ -3092,6 +3188,7 @@ void Viewport::setCheckHighlight(const std::vector<std::pair<TopoDS_Shape, Quant
       e->SetColor(color);
       e->SetWidth(4.0);
       e->SetZLayer(Graphic3d_ZLayerId_Topmost);
+      if (!uncut.IsNull()) e->SetClipPlanes(uncut);
       context_->Display(e, AIS_WireFrame, -1, Standard_False);
       context_->Deactivate(e);
       checkHighlight_.push_back(e);
@@ -3320,8 +3417,11 @@ void Viewport::leaveEvent(QEvent* event) {
   QWidget::leaveEvent(event);
 }
 
-bool Viewport::dumpImage(const QString& path) {
+bool Viewport::dumpImage(const QString& path, bool allLabels) {
   if (view_.IsNull()) return false;
+  // Lane uifix3: a picture written out keeps every name.
+  const QScopedValueRollback<bool> all(allPlanLabels_, allPlanLabels_ || allLabels);
+  if (allLabels) redraw();  // and the screen its own again
   if (interactiveRendering()) restoreRenderingQuality();
   renderNow();
   return view_->Dump(path.toUtf8().constData()) == Standard_True;
@@ -3363,6 +3463,7 @@ void Viewport::renderNow() {
     view_->MustBeResized();
   }
   updateSkyAndGround();
+  layoutPlanLabels();
   view_->Redraw();
 }
 

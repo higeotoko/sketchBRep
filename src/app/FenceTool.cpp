@@ -29,7 +29,7 @@ QCursor FenceTool::cursor() const { return toolCursor(CursorKind::Pencil); }
 QString FenceTool::settingsText() const { return QObject::tr("終えると塀の画面で構造・高さを選びます"); }
 
 QString FenceTool::startText() const {
-  return QObject::tr("塀の線の点を敷地でクリック。Enter かダブルクリックで終わり（最初の点をクリックで一周）");
+  return QObject::tr("クリック：塀の線の点　Enter・2 回：終わり　最初の点：一周");
 }
 
 QString FenceTool::finishedText(std::size_t) const {

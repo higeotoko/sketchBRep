@@ -65,13 +65,13 @@ void LightTool::activate() {
   host_.viewport().setPickMode(PickMode::None);
   host_.viewport().clearPreview();
   if (kind_.empty()) {
-    host_.setStatus(QObject::tr("室に合わせて置く：室の中をクリックすると、照明・スイッチ・コンセント・エアコンの案を出します（まだ置きません）"));
+    host_.setStatus(QObject::tr("室に合わせて置く：室の中をクリック（まだ置きません）\n照明・スイッチ・コンセント・エアコンの案を出します"));
     return;
   }
   host_.setStatus(onWall(kind_)
-                      ? QObject::tr("%1：付けたい壁の近くをクリック（壁の面に付きます）。壁に沿ってドラッグすると並べて置けます").arg(labelOf(kind_))
+                      ? QObject::tr("%1：付けたい壁の近くをクリック　ドラッグ：並べる\n壁の面に付きます。壁に沿ってドラッグすると、並べて置けます").arg(labelOf(kind_))
                   : kind_ == "ac_outdoor" ? QObject::tr("%1：外壁の外側をクリック（壁に背を向けて地面に置きます）").arg(labelOf(kind_))
-                                          : QObject::tr("%1：室の中をクリック（天井に付きます）。ドラッグすると並べて置けます").arg(labelOf(kind_)));
+                                          : QObject::tr("%1：室の中をクリック　ドラッグ：並べる\n天井に付きます").arg(labelOf(kind_)));
 }
 
 void LightTool::cancel() {

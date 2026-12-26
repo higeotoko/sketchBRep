@@ -1,4 +1,5 @@
 #include "PermitWorkflowPanel.h"
+#include "MeaningColors.h"
 
 #include <algorithm>
 #include <iterator>
@@ -133,7 +134,7 @@ class PhaseDelegate : public QStyledItemDelegate {
       if (QFontMetrics(font).horizontalAdvance(left) + 6 + o.fontMetrics.horizontalAdvance(name) > rest.width())
         left = left.section(QLatin1Char(' '), 0, 0) + (left.contains(QLatin1Char(' ')) ? QLatin1Char(' ') + left.section(QLatin1Char(' '), -1) : QString());
       painter->setFont(font);
-      QColor colour = selected ? plain : kind == 0 ? QColor(0xb3, 0x59, 0x00) : plain;
+      QColor colour = selected ? plain : meaningText(kind == 0 ? Meaning::Attention : kind == 1 ? Meaning::Unrated : Meaning::Good);
       if (index.data(kTallyOldRole).toBool()) colour.setAlpha(110);
       painter->setPen(colour);
       painter->drawText(rest, Qt::AlignRight | Qt::AlignVCenter, left);
@@ -195,6 +196,7 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   checks_->setHeaderLabels({translated("項目"), translated("状態")});
   checks_->setRootIsDecorated(false);
   checks_->setUniformRowHeights(true);
+  checks_->setIconSize(QSize(14, 14));  // lane uifix3: the state's mark
   // Lane uxwalk1: 7 of 16 rows showed over an empty half of the panel; the list takes the free height, no more than its rows.
   checks_->setMinimumHeight(120);
   checks_->header()->setStretchLastSection(false);
@@ -1314,7 +1316,7 @@ void PermitWorkflowPanel::fitColumns() {
   int state = 60;
   for (int i = 0; i < checks_->topLevelItemCount(); ++i) {
     const auto* item = checks_->topLevelItem(i);
-    state = std::max(state, QFontMetrics(item->font(1)).horizontalAdvance(item->text(1)) + 12);
+    state = std::max(state, QFontMetrics(item->font(1)).horizontalAdvance(item->text(1)) + checks_->iconSize().width() + 16);
   }
   checks_->header()->resizeSection(1, std::min(state, checks_->viewport()->width() * 45 / 100));
 }
@@ -1376,6 +1378,8 @@ void PermitWorkflowPanel::refresh() {
     auto* item = new QTreeWidgetItem(checks_, {row.item, row.state});
     item->setToolTip(0, row.item);  // docs/lanes/uxreview1.md: 「道路…」「敷地…」 were told apart only by opening them
     item->setToolTip(1, row.state);
+    if (const auto meaning = meaningOfState(row.state)) showMeaning(item, 1, *meaning);
+    else if (row.attention) showMeaning(item, 1, Meaning::Attention);
     if (row.attention) {
       QFont weight = checks_->font();
       weight.setBold(true);

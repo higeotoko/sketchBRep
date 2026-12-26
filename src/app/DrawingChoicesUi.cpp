@@ -4,6 +4,7 @@
 // scales, the site plan's outer sizes and the levels' ±0 (doc::drawingChoiceKinds). Each change is one undo step; the
 // dialog draws the sheet again at once.
 #include "MainWindow.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 
 #include <cmath>
 
@@ -26,9 +27,8 @@ void MainWindow::showSectionDrawingsDialog() {
   dialog.setObjectName(QStringLiteral("sectionDrawingsDialog"));
   dialog.setWindowTitle(tr("図面一式に出す断面"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("印を付けた縦の断面を全部、図面一式の断面図（A-A、B-B…）にします。印が無い時は今カットしている断面、"
-                             "それも無い時は建物の中ほどの A-A・B-B です。断面は 表示 › 断面 で作って保存します。"));
-  head->setWordWrap(true);
+  auto* head = new DetailNote(tr("印を付けた縦の断面を、図面一式の断面図（A-A、B-B…）にします。"),
+                             tr("印が無い時は今カットしている断面、それも無い時は建物の中ほどの A-A・B-B です。\n断面は 表示 › 断面 で作って保存します。"));
   layout->addWidget(head);
   std::vector<std::pair<std::size_t, QCheckBox*>> boxes;
   for (std::size_t i = 0; i < planes.size(); ++i) {

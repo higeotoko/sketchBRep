@@ -104,7 +104,7 @@ void CheckTable::fit() {
     const int column = narrow_[i];
     int want = horizontalHeaderItem(column) ? horizontalHeader()->fontMetrics().horizontalAdvance(horizontalHeaderItem(column)->text()) + 14 : 40;
     for (int row = 0; row < rowCount(); ++row)
-      if (!isRowHidden(row) && item(row, column)) want = std::max(want, QFontMetrics(font()).horizontalAdvance(item(row, column)->text()) + 12);
+      if (!isRowHidden(row) && item(row, column)) want = std::max(want, QFontMetrics(font()).horizontalAdvance(item(row, column)->text()) + 12 + (item(row, column)->icon().isNull() ? 0 : iconSize().width() + 4));
     want = std::min(want, left * 2 / 5);
     setColumnWidth(column, want);
     left -= want;

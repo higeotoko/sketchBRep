@@ -18,6 +18,8 @@
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "Viewport.h"
 #include "sbr/ConstructionWall.h"  // lane wallpart1
@@ -66,11 +68,8 @@ void MainWindow::showStructureFixesDialog() {
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(tr("直し案（構造の NG）"));
   auto* layout = new QVBoxLayout(dialog);
-  auto* intro = new QLabel(tr("構造の確かめで満たさない所（NG）ごとに、直し案を写しのモデルで試して、効果と一緒に並べます。"
-                              "入れる案にチェックを付けて「効果を確かめる」、良ければ「青いプレビューで見る」→ 上の「適用」。"
-                              "適用するまで何も変わりません。柱・梁を太くする案は出しません（壁・柱・接合の案だけ）。"),
-                           dialog);
-  intro->setWordWrap(true);
+  auto* intro = new DetailNote(tr("満たさない所（NG）ごとの直し案です。「適用」するまで、モデルは変わりません。"),
+                             tr("直し案は写しのモデルで試して、効果と一緒に並べます。\n入れる案にチェックを付けて「効果を確かめる」、良ければ「青いプレビューで見る」→ 上の「適用」。\n柱・梁を太くする案は出しません（壁・柱・接合の案だけ）。"), dialog);
   layout->addWidget(intro);
   auto* tree = new QTreeWidget(dialog);
   tree->setObjectName(QStringLiteral("structureFixesTree"));
@@ -166,7 +165,7 @@ void MainWindow::showStructureFixesDialog() {
     for (const json& n : res.value("not_proposed", json::array()))
       if (ngs.count(n.value("ng", std::string()))) {
         auto* item = new QTreeWidgetItem(ngs.at(n.value("ng", std::string())), {tr("案なし：%1").arg(text(n, "why")), text(n, "fix")});
-        item->setForeground(0, Qt::gray);
+        showMeaning(item, 0, Meaning::Aside);
         item->setData(0, Qt::UserRole, QString());
       }
     QStringList notes;

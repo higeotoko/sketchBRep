@@ -1,6 +1,7 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "ElidedLabel.h"
 #include "PropertiesPanel.h"
+#include "MeaningColors.h"
 
 #include "FlowRow.h"  // lane uxwalk1
 #include "FoldSection.h"  // lane uilayout1
@@ -485,12 +486,32 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
   fitFormToWidth();
   if (picked) {
     // The rows are laid out later (from a short form, the bar has no way to go yet): when its range grows too.
+    // Lane uifix3: on a large house that took longer than the 300 ms given (例題 H), and the panel stayed at the wall's rows. Now
+    // until it has stood at the heading for three looks, 3 s at most; a person who scrolls meanwhile is left alone.
     openingToShow_ = true;
-    QTimer::singleShot(0, this, &PropertiesPanel::showPickedOpening);
-    QTimer::singleShot(300, this, [this] {
-      showPickedOpening();
+    if (auto* before = findChild<QTimer*>(QStringLiteral("openingToShowTimer"))) {
+      before->stop();
+      before->setObjectName(QString());
+      before->deleteLater();
+    }
+    auto* looks = new QTimer(this);
+    looks->setObjectName(QStringLiteral("openingToShowTimer"));
+    connect(looks, &QTimer::timeout, this, [this, looks, tries = 0, stood = 0, last = -1]() mutable {
+      const auto* heading = formHost_->findChild<QLabel*>(QStringLiteral("openingFocus"));
+      auto* scroll = findChild<QScrollArea*>(QStringLiteral("attributesScroll"));
+      const int y = heading ? heading->mapTo(formHost_, QPoint(0, 0)).y() : 0;
+      const bool moved = scroll && stood > 0 && y == last && scroll->verticalScrollBar()->value() != std::min(y, scroll->verticalScrollBar()->maximum());
+      if (!moved) showPickedOpening();
+      const bool there = scroll && y > 0 && scroll->verticalScrollBar()->maximum() > 0;
+      stood = there && y == last ? stood + 1 : 0;
+      last = y;
+      if (!moved && stood < 3 && ++tries < 30) return;
       openingToShow_ = false;
+      looks->stop();
+      looks->deleteLater();
     });
+    looks->start(100);
+    QTimer::singleShot(0, this, &PropertiesPanel::showPickedOpening);
   }
 }
 
@@ -2781,10 +2802,10 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     form_->addRow(tr("工法・断熱の位置"), method);
   }
   if (o->kind() == doc::ObjectKind::Shell) {
-    auto* hint = new QLabel(tr("開いた形状です（面を消した状態）。描く・塗る・面を消すはそのまま続けられます。"
+    auto* hint = new QLabel(tr("! 開いた形状です（面を消した状態）。描く・塗る・面を消すはそのまま続けられます。"
                                "押し出し・ブール演算は「編集 > 穴をふさぐ」でソリッドに戻してから"));
     hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("QLabel { color: #8a5a00; }"));
+    showMeaning(hint, Meaning::Attention);
     form_->addRow(hint);
   }
   inSection("base");
@@ -3480,7 +3501,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     if (own > 0) {
       auto* note = new QLabel(tr("＊ この配置だけの寸法 %1 件（共通寸法を変えてもこの配置は変わりません）").arg(own));
       note->setWordWrap(true);
-      note->setStyleSheet(QStringLiteral("color: #8a5a00; font-size: 9pt"));
+      showMeaning(note, Meaning::Guide, QStringLiteral("font-size: 9pt;"));
       form_->addRow(note);
     }
     if (ref.mirrored) form_->addRow(new QLabel(tr("この配置は鏡像です")));
@@ -4231,7 +4252,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   detailsForm->addRow(tr("履歴"), recipe);
   auto* idLabel = new QLabel(QString::fromStdString(o->id));
   idLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  idLabel->setStyleSheet(QStringLiteral("color: gray; font-size: 9pt"));
+  showMeaning(idLabel, Meaning::Aside, QStringLiteral("font-size: 9pt;"));
   detailsForm->addRow(tr("ID"), idLabel);
 }
 

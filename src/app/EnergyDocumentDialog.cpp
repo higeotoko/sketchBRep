@@ -14,6 +14,7 @@
 #include <QVBoxLayout>
 
 #include "MainWindow.h"
+#include "MeaningColors.h"
 #include "sbr/doc/EnergyDocuments.h"
 #include "sbr/doc/Schedules.h"
 
@@ -63,9 +64,9 @@ void MainWindow::showEnergyDocumentReview() {
     const doc::EnergyDocumentRow& row = review.rows[static_cast<std::size_t>(r)];
     for (int c = 0; c < static_cast<int>(t.rows[r].size()); ++c) {
       auto* item = new QTableWidgetItem(QString::fromStdString(t.rows[r][c]));
-      if (c == 3) {  // the state: 抜け red, 明示あり green, the rest as they are
-        if (row.state == "missing") item->setForeground(QBrush(QColor(0xc0, 0x20, 0x20)));
-        else if (row.state == "shown") item->setForeground(QBrush(QColor(0x20, 0x80, 0x30)));
+      if (c == 3) {  // the state: 抜け orange (still to be written), 明示あり green, the rest as they are
+        if (row.state == "missing") showMeaning(item, Meaning::Attention);
+        else if (row.state == "shown") showMeaning(item, Meaning::Good);
       }
       if (!row.fix.empty()) item->setToolTip(QString::fromStdString(row.fix));
       table->setItem(r, c, item);

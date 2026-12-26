@@ -172,7 +172,11 @@ class SiteFix1bGui : public QObject {
     QVERIFY(!w.hasPendingProposal());
     QCOMPARE(w.modeler().history().revision(), revision);
     // every other line of the list has no 「直す...」
-    p.checks->setCurrentItem(p.checks->topLevelItem(0));
+    for (int i = 0; i < p.checks->topLevelItemCount(); ++i)  // (lane uilayout1: the first may be the hood's own now)
+      if (!p.checks->topLevelItem(i)->text(0).startsWith(QStringLiteral("壁から離れたフード"))) {
+        p.checks->setCurrentItem(p.checks->topLevelItem(i));
+        break;
+      }
     QVERIFY(!p.fix->isVisible());
   }
 };
