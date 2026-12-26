@@ -4,6 +4,7 @@
 // three as one undo step (the AI's set_pipe_materials, set_plumbing_spec and set_electrical_service do the same), and
 // the review of 表一 (mep_review) shows below as it was when opened.
 #include "MainWindow.h"
+#include "InputLinks.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -118,7 +119,7 @@ void MainWindow::showPlumbingDialog() {
   for (const doc::MepReviewRow& r : doc::mepReview(document))
     review += tr("%1%2：%3（%4）\n").arg(r.number.empty() ? QString() : QString::fromStdString(r.number) + QStringLiteral(" "),
                                        QString::fromStdString(r.item), QString::fromStdString(r.state), QString::fromStdString(r.details));
-  auto* reviewLabel = new QLabel(tr("表一の明示事項（開いた時点。入力の有無だけで、審査の合否ではありません）：\n") + review);
+  auto* reviewLabel = new QLabel(tr("表一の明示事項（開いた時点。入力の有無だけで、審査の合否ではありません）：\n") + withoutAiWords(review));
   reviewLabel->setObjectName(QStringLiteral("mepReview"));
   reviewLabel->setWordWrap(true);
   column->addWidget(reviewLabel);

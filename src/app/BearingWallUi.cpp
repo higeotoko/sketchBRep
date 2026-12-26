@@ -150,7 +150,7 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
 bool MainWindow::putBearingWalls(const std::string& listJson) {
   json args = {{"walls", json::parse(listJson)}, {"preview", true}, {"complete_when_enough", true}};
   const auto refused = [this](const QString& why, bool wallInputs = false) {
-    const QString text = tr("耐力壁をまとめて入れられません（何も変えていません）\n%1").arg(why);
+    const QString text = tr("耐力壁をまとめて入れられません（何も変えていません）\n%1").arg(withoutAiWords(why));
     reportError(text);
     auto* box = new QMessageBox(QMessageBox::Information, tr("耐力壁を入れられません"), text, QMessageBox::NoButton, this);
     box->setObjectName(QStringLiteral("bearingWallsRefusedBox"));
@@ -261,7 +261,7 @@ void MainWindow::showBearingWallDialog() {
   if (choices.at("intervals").empty()) {
     QMessageBox::information(this, tr("耐力壁を入れる"),
                              choices.contains("problem")
-                                 ? QString::fromStdString(choices.at("problem").get<std::string>())
+                                 ? withoutAiWords(QString::fromStdString(choices.at("problem").get<std::string>()))
                                  : tr("架構の柱の間にある壁が見つかりません。平面でその階を出すか、壁（何枚でも）か柱を 2 本選んでから使います。"));
     return;
   }

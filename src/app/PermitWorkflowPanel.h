@@ -115,6 +115,7 @@ class PermitWorkflowPanel : public QWidget {
   void modelChanged();   // lane perfviewport: worked out on a copy, the old rows marked until then
   void jobDone();
   void startJob(int phase);
+  void stageChosen();  // lane uifuzz1: a stage opened, read on the side when it takes long
   void showSelectedCheck();
   void showConfirmations(int phase);
   std::shared_ptr<const Marks> marks();
@@ -149,7 +150,16 @@ class PermitWorkflowPanel : public QWidget {
   std::map<int, qint64> readCost_;  // ms the last reading of each stage took
   qint64 backgroundFromMs_ = 150;   // slower than this: read on another thread after an edit
   std::shared_ptr<const Marks> marks_;
+  // Lane uifuzz1: the copy the jobs read (kept while the model is the same), when each stage was last read, how long a stage
+  // being opened is waited for, and the size of a model read on the spot.
+  std::shared_ptr<const doc::Document> snapshot_;
+  std::uint64_t snapshotSequence_ = 0;
+  std::map<int, std::uint64_t> readAt_;
+  bool openedMeanwhile_ = false;  // another stage chosen while the job ran
+  int openWaitMs_ = 2000;
+  std::size_t smallModel_ = 300;
  public:
+  void setOpening(int waitMs, std::size_t smallModel) { openWaitMs_ = waitMs, smallModel_ = smallModel; }  // for the tests
   bool showsOldRows() const { return stale_; }  // for the tests
   bool reading() const { return job_.valid(); }
   std::uint64_t jobsStarted() const { return jobsStarted_; }

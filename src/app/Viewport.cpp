@@ -109,6 +109,41 @@
 namespace sbr::app {
 
 namespace {
+// Lane uifuzz1 (docs/lanes/uifuzz1.md): a straight line to show. MakeEdge of two points checks its own end against the point
+// and refuses when the model is so wide (a length typed with digits too many) that the last digit is over the tolerance;
+// every redraw then failed. From the line itself nothing is checked; no length at all gives the shortest there is.
+TopoDS_Edge straightEdge(const gp_Pnt& a, const gp_Pnt& b) {
+  const double length = a.Distance(b);
+  const bool some = length > 1e-6;
+  return BRepBuilderAPI_MakeEdge(gp_Lin(a, some ? gp_Dir(gp_Vec(a, b)) : gp::DX()), 0.0, some ? length : 1e-6).Edge();
+}
+
+// Lane uifuzz1: how finely a shape is drawn. A circle pulled towards the horizon is hundreds of km across; its face drawn to
+// 1 mm took 10 GB and the program was ended. Up to 1 km as set; wider, a millionth of the size (nothing of it is seen).
+double deflectionFor(const TopoDS_Shape& shape, double set) {
+  double widest = 0.0;
+  for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    if (BRep_Tool::Degenerated(edge)) continue;
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() == GeomAbs_Line) continue;
+    if (curve.GetType() == GeomAbs_Circle) {
+      widest = std::max(widest, 2.0 * curve.Circle().Radius() * std::min(1.0, std::abs(curve.LastParameter() - curve.FirstParameter())));
+    } else {
+      Bnd_Box box;
+      BRepBndLib::Add(edge, box);
+      if (!box.IsVoid() && !box.IsOpen()) widest = std::max(widest, box.CornerMin().Distance(box.CornerMax()));
+    }
+  }
+  return widest > 1e6 ? std::max(set, widest * 1e-6) : set;
+}
+void drawFinely(const Handle(AIS_Shape)& ais, double set) {
+  if (const double d = deflectionFor(ais->Shape(), set); d > set) {
+    ais->Attributes()->SetTypeOfDeflection(Aspect_TOD_ABSOLUTE);
+    ais->Attributes()->SetMaximalChordialDeviation(d);
+  }
+}
+
 // Sky above the horizon, ground below (SketchUp's default style), drawn in
 // screen pixels behind everything. `horizon` counts rows from the top.
 class Backdrop : public AIS_InteractiveObject {
@@ -176,6 +211,7 @@ Handle(Graphic3d_ShaderProgram) selectionDotsProgram() {
 
 Handle(AIS_Shape) makeSelectionDots(const TopoDS_Shape& faces) {
   Handle(AIS_Shape) dots = new AIS_Shape(faces);
+  drawFinely(dots, 1.0);
   const Handle(Prs3d_Drawer)& drawer = dots->Attributes();
   drawer->SetFaceBoundaryDraw(Standard_False);
   drawer->SetupOwnShadingAspect();
@@ -382,7 +418,7 @@ void Viewport::displayAxes() {
     const gp_Pnt b = a.Translated(gp_Vec(dirs[i]) * extent);
     const gp_Pnt c = a.Translated(gp_Vec(dirs[i]) * -extent);
     for (int half = 0; half < 2; ++half) {
-      Handle(AIS_Shape) axis = new AIS_Shape(BRepBuilderAPI_MakeEdge(a, half == 0 ? b : c).Edge());
+      Handle(AIS_Shape) axis = new AIS_Shape(straightEdge(a, half == 0 ? b : c));
       axis->SetColor(kAxisColors[i]);
       axis->Attributes()->SetWireAspect(new Prs3d_LineAspect(
           kAxisColors[i], half == 0 ? Aspect_TOL_SOLID : Aspect_TOL_DOT, 1.5));
@@ -972,7 +1008,11 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
         world.Form() == gp_Identity ? proto.display : proto.display.Moved(TopLoc_Location(world));
   } else {
     entry.displayShape = display::makeDisplayCopy(entry.canonicalWorld);
-    if (!soft.empty()) display::smoothAcrossSoftEdges(entry.displayShape, soft, quality_);  // lane intersect
+    if (!soft.empty()) {  // lane intersect
+      display::DisplayQuality quality = quality_;
+      quality.linearDeflection = deflectionFor(entry.displayShape, quality.linearDeflection);
+      display::smoothAcrossSoftEdges(entry.displayShape, soft, quality);
+    }
   }
   entry.displayFaces.Clear();
   entry.canonicalFaces.Clear();
@@ -989,6 +1029,7 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
   // the cheaper AIS_Shape).
   Handle(AIS_Shape) ais = !faceColorsOf(object).empty() ? Handle(AIS_Shape)(new AIS_ColoredShape(entry.displayShape))
                                                         : new AIS_Shape(entry.displayShape);
+  drawFinely(ais, quality_.linearDeflection);
   if (object.kind() == doc::ObjectKind::Curve) {
     ais->SetColor(Quantity_NOC_BLACK);
     ais->SetWidth(2.0);
@@ -1022,6 +1063,7 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
       }
     }
     entry.edgeOverlay = new AIS_Shape(shown);
+    drawFinely(entry.edgeOverlay, quality_.linearDeflection);
     entry.edgeOverlay->SetColor(Quantity_NOC_BLACK);
     entry.edgeOverlay->SetWidth(1.5);
   }
@@ -2739,6 +2781,7 @@ void Viewport::setHighlightedElements(const std::vector<ElementRef>& elements) {
   }
   if (anyEdge) {
     highlightEdges_ = new AIS_Shape(edges);
+    drawFinely(highlightEdges_, quality_.linearDeflection);
     highlightEdges_->SetColor(rgb(0.1, 0.35, 0.95));
     highlightEdges_->SetWidth(3.0);
     highlightEdges_->SetZLayer(Graphic3d_ZLayerId_Top);
@@ -2785,9 +2828,9 @@ void Viewport::syncEditBox() {
   b.MakeCompound(edges);
   for (int u = 0; u < 2; ++u) {
     for (int v = 0; v < 2; ++v) {
-      b.Add(edges, BRepBuilderAPI_MakeEdge(corner(0, u, v), corner(1, u, v)).Edge());
-      b.Add(edges, BRepBuilderAPI_MakeEdge(corner(u, 0, v), corner(u, 1, v)).Edge());
-      b.Add(edges, BRepBuilderAPI_MakeEdge(corner(u, v, 0), corner(u, v, 1)).Edge());
+      b.Add(edges, straightEdge(corner(0, u, v), corner(1, u, v)));
+      b.Add(edges, straightEdge(corner(u, 0, v), corner(u, 1, v)));
+      b.Add(edges, straightEdge(corner(u, v, 0), corner(u, v, 1)));
     }
   }
   editBox_ = new AIS_Shape(edges);
@@ -2815,6 +2858,7 @@ void Viewport::setPreview(const TopoDS_Shape& shape, bool solid, bool unclipped)
   preview_.Nullify();
   if (!shape.IsNull()) {
     preview_ = new AIS_Shape(shape);
+    drawFinely(preview_, quality_.linearDeflection);
     if (unclipped) {
       Handle(Graphic3d_SequenceOfHClipPlane) planes = new Graphic3d_SequenceOfHClipPlane;
       planes->SetOverrideGlobal(true);
@@ -3159,7 +3203,7 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
     context_->Display(snapMarker_, AIS_WireFrame, -1, Standard_False);
 
     if (anchor && result.axis && anchor->Distance(result.point) > 1e-6) {
-      inferenceLine_ = new AIS_Shape(BRepBuilderAPI_MakeEdge(*anchor, result.point).Edge());
+      inferenceLine_ = new AIS_Shape(straightEdge(*anchor, result.point));
       inferenceLine_->Attributes()->SetWireAspect(
           new Prs3d_LineAspect(color, Aspect_TOL_DASH, 2.0));
       inferenceLine_->SetZLayer(Graphic3d_ZLayerId_Topmost);
@@ -3168,7 +3212,7 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
     // "From point" inference: dotted line back to the tracked point.
     if (result.referencePoint && result.referencePoint->Distance(result.point) > 1e-6) {
       referenceLine_ =
-          new AIS_Shape(BRepBuilderAPI_MakeEdge(*result.referencePoint, result.point).Edge());
+          new AIS_Shape(straightEdge(*result.referencePoint, result.point));
       referenceLine_->Attributes()->SetWireAspect(
           new Prs3d_LineAspect(color, Aspect_TOL_DOT, 1.5));
       referenceLine_->SetZLayer(Graphic3d_ZLayerId_Topmost);
@@ -3688,10 +3732,10 @@ void Viewport::syncWallOutlines() {
       const auto at = [&](double s) { return p.Translated(gp_Vec(p, q) * s); };
       double from = 0.0;
       for (const auto& [d0, d1] : drop) {
-        if ((d0 - from) * length >= same) add(BRepBuilderAPI_MakeEdge(at(from), at(d0)).Edge());
+        if ((d0 - from) * length >= same) add(straightEdge(at(from), at(d0)));
         from = std::max(from, d1);
       }
-      if ((1.0 - from) * length >= same) add(BRepBuilderAPI_MakeEdge(at(from), at(1.0)).Edge());
+      if ((1.0 - from) * length >= same) add(straightEdge(at(from), at(1.0)));
     }
   }
   if (wallFloorFaces_ > 0) {
@@ -4204,7 +4248,7 @@ void Viewport::refreshDatums() {
   const double depth = workOffset();
   auto at = [&](double hv, double zv) { return gp_Pnt(gp_XYZ(h.XYZ()) * hv + gp_XYZ(n.XYZ()) * depth + gp_XYZ(0, 0, zv)); };
   auto line = [&](const gp_Pnt& a, const gp_Pnt& b, const Quantity_Color& color) {
-    Handle(AIS_Shape) ais = new AIS_Shape(BRepBuilderAPI_MakeEdge(a, b).Edge());
+    Handle(AIS_Shape) ais = new AIS_Shape(straightEdge(a, b));
     ais->SetColor(color);
     ais->Attributes()->SetWireAspect(new Prs3d_LineAspect(color, Aspect_TOL_DOTDASH, 1.0));
     ais->SetInfiniteState(true);  // not part of "fit all"
@@ -4339,7 +4383,7 @@ void Viewport::syncWorkGrid() {
   builder.MakeCompound(lines);
   const gp_Trsf fromFrame = toFrame.Inverted();
   const auto add = [&](double u0, double v0, double u1, double v1) {
-    builder.Add(lines, BRepBuilderAPI_MakeEdge(gp_Pnt(u0, v0, 0).Transformed(fromFrame), gp_Pnt(u1, v1, 0).Transformed(fromFrame)).Edge());
+    builder.Add(lines, straightEdge(gp_Pnt(u0, v0, 0).Transformed(fromFrame), gp_Pnt(u1, v1, 0).Transformed(fromFrame)));
     ++workGridLines_;
   };
   for (double u = uMin; u <= uMax + 1e-6; u += step) add(u, vMin, u, vMax);

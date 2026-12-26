@@ -1,4 +1,7 @@
 #include "Messages.h"
+#include "CrashLog.h"
+#include "InputLinks.h"
+#include "ListNames.h"
 
 #include <QObject>
 #include <QRegularExpression>
@@ -15,6 +18,14 @@ struct Entry {
 const Entry kEntries[] = {
     {"give 'height' (the walls' height, mm): there is no level above this storey to stop at",
      "この階の上にレベルが無いので、壁の高さが決まりません。「壁の高さ」に mm で入れるか、レベル（軒高など）を足します"},
+    // Lane uifuzz1
+    {"Nothing to trim or extend: the object is not there", "相手の線がもうありません。線を選び直します"},
+    {"The selected edges are not connected: the path breaks off at", "選んだ線が途中で切れています。つながった 1 本の道筋になるように選び直します"},
+    {"Shell failed: no room left inside for a hollow", "この厚みでは中が残りません。厚みを小さくします"},
+    {"Shell failed", "この厚みでは中空にできません。厚みを小さくするか、開ける面を選び直します"},
+    {"Fillet failed", "この半径では丸められません。半径を小さくするか、辺を選び直します"},
+    {"Chamfer failed", "この幅では面取りできません。幅を小さくするか、辺を選び直します"},
+    {"brace must be on one grid line", "筋かいは、1 本の通り芯の上に置きます。通り芯に合わない筋かいがあります"},
     {"There are no walls", "壁がまだありません。壁を描いてから押します"},
     {"Cannot open BRep file", "BREPファイルを開けません。保存先やファイルを確認します"},
     {"Not a SketchBRep file", "SketchBRep のファイルではありません"},
@@ -335,10 +346,37 @@ bool hasJapanese(const QString& s) {
   return false;
 }
 
+QString cannotBeDone() { return QObject::tr("いまの選び方や値では、この操作はできません"); }
+
+// What is still English after the table (the core says over 800 things in English): not for the person. In the middle of a
+// Japanese sentence it is left out; alone, a plain word that it cannot be done stands for it. The names and paths a person
+// gave (in 「」, or with a / in them) stay. The whole goes to the log of recent actions, for the bug report.
+QString withoutEnglish(const QString& text) {
+  static const QRegularExpression run(QStringLiteral("[\\x20-\\x7e]+"));
+  static const QRegularExpression sentence(QStringLiteral("[A-Za-z][A-Za-z'-]*(?: [a-z'(][A-Za-z'),;-]*){2,}|: ?[A-Z][a-z]+ [a-z]+"));
+  QString out;
+  int at = 0;
+  bool dropped = false;
+  for (auto it = run.globalMatch(text); it.hasNext();) {
+    const auto m = it.next();
+    out += text.mid(at, m.capturedStart() - at);
+    at = static_cast<int>(m.capturedEnd());
+    const QString words = m.captured();
+    const bool named = out.endsWith(QStringLiteral("「")) || out.endsWith(QStringLiteral("『")) || words.contains(QLatin1Char('/')) || words.contains(QLatin1Char('\\'));
+    if (named || !sentence.match(words).hasMatch()) out += words;
+    else dropped = true;
+  }
+  if (!dropped) return text;
+  out += text.mid(at);
+  static const QRegularExpression colon(QStringLiteral("[:：] *(?=（|$)"));
+  out.remove(colon);
+  return out.trimmed();
+}
+
 }  // namespace
 
 QString userMessage(const QString& text) {
-  QString out = text;
+  QString out = withoutAiWords(withPartNames(text));
   bool known = false;
   // docs/262: which opening it runs into, in Japanese as a whole ("The opening would overlap opening 2").
   static const QRegularExpression overlap(QStringLiteral("The opening would overlap opening (\\d+)"));
@@ -364,12 +402,43 @@ QString userMessage(const QString& text) {
   // Recipe step prefix ("Step 2: ...") -> which step failed.
   static const QRegularExpression step(QStringLiteral("Step (\\d+): "));
   out.replace(step, QObject::tr("手順 \\1 で: "));
+  if (!known && !hasJapanese(text) && text.contains(QRegularExpression(QStringLiteral("[A-Za-z]{3}")))) {
+    noteActivity(QStringLiteral("refused: ") + text);  // lane uifuzz1
+    out = cannotBeDone();
+  } else if (const QString plain = withoutEnglish(out); plain != out) {
+    noteActivity(QStringLiteral("refused: ") + text);
+    out = hasJapanese(plain) ? plain : cannotBeDone();
+  }
+  // Where it is, said in the English left out: kept.
+  static const QRegularExpression place(QStringLiteral("\\(-?[0-9.]+, -?[0-9.]+(?:, -?[0-9.]+)?\\)"));
+  if (const auto at = place.match(text); at.hasMatch() && !out.contains(at.captured()))
+    out += QObject::tr("（場所 %1）").arg(at.captured());
   if (known || !hasJapanese(text)) {
     if (!out.contains(QObject::tr("モデルは変更されていません"))) {
       out += QObject::tr("（モデルは変更されていません）");
     }
   }
   return out;
+}
+
+QString reasonWords(const QString& text) {
+  return userMessage(text).remove(QObject::tr("（モデルは変更されていません）"));
+}
+
+QString kernelReason(const QString& text) {
+  const QString said = reasonWords(text);
+  return said.isEmpty() || said == cannotBeDone() ? QString() : QStringLiteral("： ") + said;
+}
+
+QString sheetNote(const std::string& note) {
+  const QString text = QString::fromStdString(note);
+  static const QRegularExpression fits(QStringLiteral("^The (drawing and its tables|drawings?|table) do(?:es)? not fit on ([A-Za-z0-9]+)"));
+  if (const auto m = fits.match(text); m.hasMatch())
+    return (m.captured(1) == QStringLiteral("table") ? QObject::tr("表が %1 の紙に入りきらず、枠からはみ出します") :
+            QObject::tr("この縮尺では、図面が %1 の紙に入りきりません。縮尺を小さくするか、紙を大きくします")).arg(m.captured(2));
+  if (text.startsWith(QStringLiteral("Hidden lines could not"))) return QObject::tr("隠れる線を計算できない所があり、隠れるはずの線も出ています");
+  if (text.startsWith(QStringLiteral("Road clearance could not"))) return QObject::tr("道路斜線の余裕を計算できませんでした");
+  return withoutAiWords(text);
 }
 
 }  // namespace sbr::app

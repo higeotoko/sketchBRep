@@ -1,5 +1,7 @@
 // Lane f6 (docs/lanes/f6.md): the paper's layout finished by hand, on the screen (SheetLayoutDialog.h).
 #include "SheetLayoutDialog.h"
+#include "Messages.h"
+#include "LeftJobs.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -613,8 +615,11 @@ struct Fresh {
   };
   std::mutex mutex;
   std::vector<One> sheets;
+  std::atomic<bool> left{false};  // lane uifuzz1: the window was closed
   std::atomic<int> made{0};  // lane persona1b (U-19): sheets drawn so far, for the window to say how far it is
 };
+
+struct Left {};  // lane uifuzz1: thrown out of the making when the window is gone
 
 // A sheet's fingerprint: its small picture is painted again only when this changes.
 std::size_t fingerprint(const draw::Sheet& s) {
@@ -753,7 +758,7 @@ struct SheetLayoutDialog::Impl {
     if (!message.isEmpty()) lines << message;
     if (const draw::Sheet* s = sheet()) {
       lines << QStringLiteral("%1 横・1:%2　手で仕上げた字：%3").arg(QString::fromStdString(s->paper)).arg(s->scale).arg(byHand(*s));
-      for (const std::string& n : s->notes) lines << QString::fromStdString(n);
+      for (const std::string& n : s->notes) lines << sheetNote(n);
     }
     status->setText(lines.join(QStringLiteral("\n")));
     status->setStyleSheet(failed ? QStringLiteral("color: #b00020;") : running && stale ? QStringLiteral("color: #c25e00;") : QString());
@@ -804,24 +809,33 @@ struct SheetLayoutDialog::Impl {
     auto snapshot = std::make_shared<const doc::Document>(modeler.document());
     fresh = std::make_shared<Fresh>();
     replacedNow = 0;
-    job = std::async(std::launch::async, [snapshot, spec = spec, fresh = fresh] {
+    // Lane uifuzz1: the job's own copy of what the spec only points to (it may go on after the window is closed).
+    auto evidence = spec.heightEvidence ? std::make_shared<const doc::HeightLimitEvidence>(*spec.heightEvidence) : nullptr;
+    job = std::async(std::launch::async, [snapshot, spec = spec, fresh = fresh, evidence] {
       Made made;
       // Lane perfdrawings2: each sheet as it is finished, checked, for the window to show in place of the old one.
       std::map<std::string, std::vector<draw::SheetFinding>> checked;
       doc::DrawingSetSpec making = spec;
+      making.heightEvidence = evidence.get();
       making.onSheet = [&](const std::string& number, const std::string& name, const draw::Sheet& sheet) {
+        if (fresh->left) throw Left{};
         std::vector<draw::SheetFinding> found = draw::checkSheet(sheet, 500);
         checked[number + "|" + name] = found;
         std::lock_guard<std::mutex> lock(fresh->mutex);
         fresh->sheets.push_back({number, name, sheet, std::move(found)});
         ++fresh->made;
       };
-      auto s = doc::drawingSet(*snapshot, making);
-      if (!s) {
-        made.error = s.error();
-        return made;
+      try {
+        auto s = doc::drawingSet(*snapshot, making);
+        if (!s) {
+          made.error = s.error();
+          return made;
+        }
+        made.set = std::move(s.value());
+      } catch (const Left&) {
+        return made;  // nobody waits for it
       }
-      made.set = std::move(s.value());
+      if (fresh->left) return made;
       for (std::size_t i = 0; i < made.set->sheets.size(); ++i) {  // lane drawhub
         const auto before = checked.find(made.set->numbers[i] + "|" + made.set->names[i]);
         made.findings.push_back(before != checked.end() ? std::move(before->second) : draw::checkSheet(made.set->sheets[i], 500));
@@ -1839,7 +1853,9 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
 }
 
 SheetLayoutDialog::~SheetLayoutDialog() {
-  if (d->running && d->job.valid()) d->job.wait();
+  if (!d->running || !d->job.valid()) return;
+  if (d->fresh) d->fresh->left = true;  // lane uifuzz1: no further than the sheet being made
+  leaveJob(std::move(d->job));
 }
 
 bool SheetLayoutDialog::computing() const { return d->running; }

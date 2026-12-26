@@ -1,4 +1,5 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "DrawingSetWait.h"
 #include "PermitSubmission.h"
 #include "PermitApplicationArea.h"
 #include "PermitForms.h"
@@ -471,11 +472,11 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     refresh();
   });
   QObject::connect(inspect, &QPushButton::clicked, &dialog, [&] {
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto restore = qScopeGuard([] { QApplication::restoreOverrideCursor(); });
     auto currentSpec = spec;
     if (document.sequence() != openedAt) currentSpec.heightEvidence = nullptr;
-    const auto set = doc::drawingSet(document, currentSpec);
+    const auto waited = drawingSetWithWait(&dialog, document, currentSpec);
+    if (!waited) return;  // 中止
+    const auto& set = *waited;
     checkedModel = true;
     drawings.clear();
     drawingError.clear();

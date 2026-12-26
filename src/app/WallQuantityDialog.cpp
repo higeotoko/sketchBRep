@@ -10,6 +10,7 @@
 #include "sbr/doc/BeamCheck.h"    // lane colsize: 告示1452号 rows (Fc)
 #include "sbr/doc/ColumnCheck.h"  // lane colsize: the 柱の小径
 
+#include <map>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -37,6 +38,23 @@
 
 namespace sbr::app {
 namespace {
+// Lane uifuzz1: why it is not worked out, the field by its name on the screen (「height_mは有限の正の値が必要です」).
+QString refusal(const QString& why) {
+  static const std::map<QString, QString> fields = {
+      {QStringLiteral("height_m"), QObject::tr("階の高さ")}, {QStringLiteral("height_mm"), QObject::tr("高さ")},
+      {QStringLiteral("base_ratio"), QObject::tr("基準倍率")}, {QStringLiteral("ratio"), QObject::tr("倍率")},
+      {QStringLiteral("wind_coefficient_cm_m2"), QObject::tr("風係数 cm/m²")}, {QStringLiteral("weight_kn"), QObject::tr("重さ")}, {QStringLiteral("clear_height_mm"), QObject::tr("内法の高さ")}};
+  static const QRegularExpression field(QStringLiteral("\\b([a-z]+(?:_[a-z0-9]+)*)は有限の(正|非負)の値が必要です"));
+  QString out = withoutAiWords(why);
+  if (const auto m = field.match(out); m.hasMatch()) {
+    const auto name = fields.find(m.captured(1));
+    out.replace(m.capturedStart(), m.capturedLength(),
+                (name == fields.end() ? QObject::tr("数の欄") : name->second) +
+                    (m.captured(2) == QStringLiteral("正") ? QObject::tr("には 0 より大きい数を入れます") : QObject::tr("には 0 以上の数を入れます")));
+  }
+  return out;
+}
+
 using json = nlohmann::json;
 QString display(const json& v) {
   return v.is_null() ? QString() : QString::fromStdString(v.is_string() ? v.get<std::string>() : v.dump());
@@ -700,25 +718,25 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
       construction::normalizeWallInputs(json{{"table_snapshot", t}}.dump());
       useTable(t.dump());
     } catch (const std::exception& e) {
-      status_->setText(QString::fromUtf8(e.what()));
+      status_->setText(refusal(QString::fromUtf8(e.what())));
     }
   });
   connect(apply, &QPushButton::clicked, this, [this] {
     const auto s = applyInputs();
-    if (!s) status_->setText(QString::fromStdString(s.message()));
+    if (!s) status_->setText(refusal(QString::fromStdString(s.message())));
   });
   connect(reloadButton, &QPushButton::clicked, this, &WallQuantityDialog::reload);
   connect(exportButton, &QPushButton::clicked, this, [this] {
     const auto path = QFileDialog::getSaveFileName(this, tr("壁量比較表"), {}, tr("CSV (*.csv)"));
     if (!path.isEmpty()) {
       const auto s = exportCsv(path);
-      if (!s) status_->setText(QString::fromStdString(s.message()));
+      if (!s) status_->setText(refusal(QString::fromStdString(s.message())));
     }
   });
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   connect(buttons, &QDialogButtonBox::accepted, this, [this] {
     const auto s = applyInputs();
-    if (!s) status_->setText(QString::fromStdString(s.message()));
+    if (!s) status_->setText(refusal(QString::fromStdString(s.message())));
     else QDialog::accept();
   });
   for (auto* b : findChildren<QPushButton*>()) {
@@ -774,7 +792,7 @@ void WallQuantityDialog::useTable(const std::string& table) {
         tr("係数表を切り替えました。各壁の施工・接合条件を確認し直します（入力は未保存）。"));
   } catch (const std::exception& e) {
     filling_ = false;
-    status_->setText(QString::fromUtf8(e.what()));
+    status_->setText(refusal(QString::fromUtf8(e.what())));
   }
 }
 void WallQuantityDialog::addWall(const std::string& value) {
@@ -1161,7 +1179,7 @@ void WallQuantityDialog::refreshNow() {
         tr("開いた時のモデルと、ここの入力での比較です。「保存」でモデルに入り、ファイルの保存・元に戻す・架構チェックに"
            "効きます。"));
   } catch (const std::exception& e) {
-    status_->setText(QString::fromUtf8(e.what()));
+    status_->setText(refusal(QString::fromUtf8(e.what())));
   }
 }
 // Lane colsize: the columns' required sizes with the inputs being edited (only while the tab is shown: it takes off the frame).
@@ -1220,7 +1238,7 @@ void WallQuantityDialog::reject() {
     if (answer == QMessageBox::Save) {
       const auto s = applyInputs();
       if (!s) {
-        status_->setText(QString::fromStdString(s.message()));
+        status_->setText(refusal(QString::fromStdString(s.message())));
         return;
       }
     }

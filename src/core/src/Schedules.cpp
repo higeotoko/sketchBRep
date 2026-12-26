@@ -9884,7 +9884,9 @@ draw::Table scheduleTableMade(const Document& document, int which) {
   } else if (which == 7 || which == 8 || which == 9 || which == 12 || which == 13) {
     // docs/208: the wall quantity forms, from the same calculation as check_wall_quantity.
     const auto made = construction::checkWallQuantity(document);
-    const nlohmann::json report = made ? nlohmann::json::parse(*made, nullptr, false) : nlohmann::json();
+    nlohmann::json report = made ? nlohmann::json::parse(*made, nullptr, false) : nlohmann::json();
+    const bool worked = report.is_object();
+    if (!worked) report = nlohmann::json::object();  // lane uifuzz1: inputs it cannot be worked out of (a height of 0): no rows, said below
     const nlohmann::json inputs = report.is_object() ? report.value("inputs", nlohmann::json::object()) : nlohmann::json::object();
     std::map<std::string, nlohmann::json> floors;
     for (const auto& f : inputs.value("floors", nlohmann::json::array()))
@@ -9899,8 +9901,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         if (r.is_string()) text += (text.empty() ? "" : "／") + r.get<std::string>();
       return text;
     };
-    const nlohmann::json entries = report.is_object() ? report.value("table_snapshot", nlohmann::json::object()).value("entries", nlohmann::json::object())
-                                                      : nlohmann::json::object();
+    const bool table = report.contains("table_snapshot") && report.at("table_snapshot").is_object();  // null: no table chosen yet
+    const nlohmann::json entries = table ? report.at("table_snapshot").value("entries", nlohmann::json::object()) : nlohmann::json::object();
     // docs/332: lengths of wall in cm, as 令第46条 gives the coefficients (cm/m2) and the MLIT manual's 壁量判定 writes them.
     const auto cm = [](const nlohmann::json& j, const char* key) {
       return j.is_object() && j.contains(key) && j.at(key).is_number() ? number(j.at(key).get<double>() * 100, 2) : std::string();
@@ -10214,7 +10216,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
           std::none_of(quarters.begin(), quarters.end(), [&](const nlohmann::json& q) { return withAttic(q.value("strips", nlohmann::json::array())); }))
         t.notes.push_back("小屋裏物置の小屋裏面積 a は側端部分に掛かる分だけを足す（告示1100号 第四 一号）。この建物の小屋裏物置はどの側端部分にも掛からないので、足す分は無い");
     }
-    if (report.is_object()) t.notes.push_back(report.value("notice", std::string()));
+    if (worked) t.notes.push_back(report.value("notice", std::string()));
+    else t.notes.push_back("未評価：壁量の計算の入力に足りない所か合わない所があり、計算できません。");
     t.notes.push_back("建物全体の安全・法適合の判定ではありません。入力は壁量の計算の入力（ツール › 木造 › 木造の壁量...）のとおりです。");
   } else if (which == 6) {
     // docs/207: daylight and ventilation of the rooms (法 28 条, 令 19・20 条; docs/203, 205).

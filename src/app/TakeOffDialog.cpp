@@ -1,4 +1,5 @@
 #include "TakeOffDialog.h"
+#include "LeftJobs.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -107,7 +108,7 @@ TakeOffDialog::TakeOffDialog(const doc::Document& document, QWidget* parent)
   changed();
 }
 TakeOffDialog::~TakeOffDialog() {
-  if (job_.valid()) job_.wait();
+  leaveJob(std::move(job_));  // lane uifuzz1
 }
 std::string TakeOffDialog::options() const {
   json tags = json::array();

@@ -1,4 +1,5 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "LeftJobs.h"
 #include "WindowFit.h"  // lane persona1b
 #include "SiteInputDialogs.h"  // lane persona1b
 #include "SourceMemory.h"  // lane trialwalk2
@@ -354,6 +355,7 @@ MainWindow::~MainWindow() {
   }
   stopRecipeVerification();
   if (autosaveThread_.joinable()) autosaveThread_.join();
+  waitForLeftJobs();
   QFile::remove(recoveryFile_ + QStringLiteral(".part"));
   geom::setProgressIndicator(nullptr);
   // A normal end leaves no recovery file behind (a crash does).
@@ -728,8 +730,9 @@ void MainWindow::buildUi() {
     menu->deleteLater();
   });
   connect(viewport_, &Viewport::toolFailed, this, [this](const QString& message) {
+    noteActivity(QStringLiteral("tool failed: ") + message);  // lane uifuzz1: the kernel's words are for the bug report
     reportError(tr("形の計算でエラーが起きたので、操作をやり直せる状態に戻しました（モデルは変わっていません）%1")
-                    .arg(message.isEmpty() ? QString() : QStringLiteral("： ") + message));
+                    .arg(kernelReason(message)));
   });
   connect(measurement_, &QLineEdit::returnPressed, this, &MainWindow::commitMeasurement);
   connect(measurement_, &QLineEdit::textEdited, this, [this] {
@@ -745,10 +748,17 @@ void MainWindow::buildUi() {
       return;
     }
     if (active_ && active_->stepBack()) {  // one stage back first
+      escapedIdle_ = !active_->underway();
       refreshConstraints();
       return;
     }
     if (active_ == pasteTool_.get()) {  // nothing pasted: back to selecting
+      activateTool(ToolId::Select);
+      return;
+    }
+    // Lane uifuzz1 (docs/lanes/uifuzz1.md): Esc again with nothing left to give up: back to the selection tool. Every other
+    // tool kept itself for ever, and a person who did not know the arrow button had no way out of it.
+    if (active_ && active_ != selectTool_.get() && escapedIdle_) {
       activateTool(ToolId::Select);
       return;
     }
@@ -757,7 +767,12 @@ void MainWindow::buildUi() {
       active_->activate();
     }
     refreshConstraints();
+    escapedIdle_ = true;
   });
+  // Anything done with the tool in between: the next Esc is the first one again.
+  connect(viewport_, &Viewport::toolInput, this, [this] { escapedIdle_ = false; });
+  connect(viewport_, &Viewport::measurementChar, this, [this] { escapedIdle_ = false; });
+  connect(viewport_, &Viewport::measurementText, this, [this] { escapedIdle_ = false; });
   connect(viewport_, &Viewport::focusRequested, this, [this](const QPoint&) {
     if (!focusOnDoubleClick_->isChecked()) return;
     if (selection_.empty()) {
@@ -4924,6 +4939,7 @@ void MainWindow::rejectProposal() {
 }
 
 void MainWindow::activateTool(ToolId id) {
+  escapedIdle_ = false;  // lane uifuzz1
   // docs/lanes/uxreview1.md: an error of the step before hid the new tool's guidance for 8 seconds (one of this very step stays).
   if (errorShown_.isValid() && errorShown_.elapsed() > 300) statusBar()->clearMessage();
   if (active_) {
@@ -7192,7 +7208,7 @@ void MainWindow::showOpeningsDialog() {
 void MainWindow::tellLoads(const QString& note) {
   if (note.isEmpty()) return;
   if (auto* old = findChild<QMessageBox*>(QStringLiteral("loadsNoteBox"))) delete old;  // the last one's words are of before
-  auto* box = new QMessageBox(QMessageBox::Information, tr("入れてあった荷重"), note, QMessageBox::NoButton, this);
+  auto* box = new QMessageBox(QMessageBox::Information, tr("入れてあった荷重"), withoutAiWords(note), QMessageBox::NoButton, this);
   box->setObjectName(QStringLiteral("loadsNoteBox"));
   box->setAttribute(Qt::WA_DeleteOnClose);
   box->setWindowModality(Qt::NonModal);
@@ -7924,7 +7940,7 @@ void MainWindow::showSchedulesDialog() {
     return table;
   };
   auto note = [&](const char* name, const QString& text) {
-    auto* label = new QLabel(text);
+    auto* label = new QLabel(withoutAiWords(text));
     label->setObjectName(QLatin1String(name));
     label->setWordWrap(true);
     return label;
@@ -9647,6 +9663,17 @@ void MainWindow::export3dmFile(const QString& path) {
   }
 }
 
+void MainWindow::keyPressEvent(QKeyEvent* event) {
+  // Lane uifuzz1: Esc with the cursor in a panel, the measurement box or on a button did nothing: the tool could not be left
+  // until the view was clicked, which draws. What has no use of its own for Esc hands it on to here.
+  if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
+    viewport_->setFocus();
+    emit viewport_->escapePressed();
+    return;
+  }
+  QMainWindow::keyPressEvent(event);
+}
+
 void MainWindow::closeEvent(QCloseEvent* event) {
   if (maybeSave()) {
     event->accept();
@@ -9919,7 +9946,7 @@ void MainWindow::showSiteGroundDialog() {
   }
   if (!linked.empty()) {
     const auto id = QString::fromStdString(linked);
-    if (building->findData(id) < 0) building->addItem(tr("以前の建物を参照できません [%1]").arg(id), id);
+    if (building->findData(id) < 0) building->addItem(tr("以前の建物を参照できません（消えたか、入れ替わりました）"), id);
     building->setCurrentIndex(building->findData(id));
   }
   if (selectedBuilding.empty() && !previous) selectedBuilding = doc.frameOnSiteGround(outline);  // lane guidefix1 (不具合 18)
