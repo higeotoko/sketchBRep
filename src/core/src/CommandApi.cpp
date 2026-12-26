@@ -9627,7 +9627,7 @@ const std::vector<CommandDef>& commands() {
        "Replace timber wall calculation inputs and pin coefficient-table snapshot in project; one undo. "
        "(floors, from the lowest up: 'id' is a name of your own, e.g. \"1\" or \"1F\"; the order says which storey it is.) "
        "inputs: {height_m,co_designated:bool,wind_coefficient_cm_m2,input_basis,frame?,"
-       "floors:[{id,name,area_m2,weight_kn,wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,lean_to_source? (where that value is from: written on the sheets),"
+       "floors:[{id,name,area_m2,weight_kn,weight_source? (where that Σwi is from: written on the 壁量計算表),wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,lean_to_source? (where that value is from: written on the sheets),"
        "lean_to_weight_kn?,lean_to_area_m2?,lw_cm_m2?,lw_source?,wd_n_m2?,wd_source?}] (area_m2 without the 小屋裏物置: set_attic_storages adds their 小屋裏面積 itself; "
        "lw_cm_m2: the storey's 階の床面積に乗ずる数値 Lw given as it is - from the 表計算ツール or a 早見表 - with lw_source saying where "
        "it is from: used instead of working Lw out from weight_kn, and written as the person's value; weight_kn may then be left out; "

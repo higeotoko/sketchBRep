@@ -259,8 +259,10 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
                      upper->at("area_m2").is_number()) {
             leanArea = f.at("area_m2").get<double>() - upper->at("area_m2").get<double>();
             char text[160];
-            std::snprintf(text, sizeof text, "この階の床面積 %.2fm² − 上の階の床面積 %.2fm²", f.at("area_m2").get<double>(),
-                          upper->at("area_m2").get<double>());
+            // Lane mockreview3: 79.498, as the 求積図 (79.50 was not the 79.49 of the other sheets).
+            const double here = f.at("area_m2").get<double>(), over = upper->at("area_m2").get<double>();
+            const auto places = [](double v) { return std::abs(v * 100 - std::round(v * 100)) > 1e-4 ? 3 : 2; };
+            std::snprintf(text, sizeof text, "この階の床面積 %.*fm² − 上の階の床面積 %.*fm²", places(here), here, places(over), over);
             areaBasis = text;
           }
           const bool weight = f.contains("lean_to_weight_kn") && f.at("lean_to_weight_kn").is_number() &&
@@ -705,7 +707,7 @@ std::string normalizeWallInputs(const std::string& input) {
   if (!in.contains("floors")) in["floors"] = json::array();
   require(in.at("floors").is_array() && in.at("floors").size() <= 2, "床の指定は1〜2階が対象です");
   for (const auto& f : in.at("floors")) {
-    keys(f, {"id", "name", "area_m2", "weight_kn", "wind_x_m2", "wind_y_m2", "walls_complete", "plan", "side_areas_m2",
+    keys(f, {"id", "name", "area_m2", "weight_kn", "weight_source", "wind_x_m2", "wind_y_m2", "walls_complete", "plan", "side_areas_m2",
              "lean_to_cm_m2", "lean_to_source", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source",
              "extra_kn", "extra_source", "snow_kn", "snow_source", "performance_extra_m2", "performance_extra_source"});
     // Lane lw1: what the model's loads do not have (その他の荷重 kN: 横架材・断熱材・設備など; 積雪荷重 kN when the option is
@@ -722,6 +724,9 @@ std::string normalizeWallInputs(const std::string& input) {
     // docs/467 §5: where the 下屋's value given is from; not asked for (projects saved before have none): the sheets say 未入力.
     require(!f.contains("lean_to_source") || f.at("lean_to_source").is_null() || f.at("lean_to_source").is_string(),
             "lean_to_source は出典の文字です");
+    // Lane mockreview3: where the Σwi given is from, as lean_to_source (not asked for: the sheets say 未入力).
+    require(!f.contains("weight_source") || f.at("weight_source").is_null() || f.at("weight_source").is_string(),
+            "weight_source は出典の文字です");
     // Lane hfinish (docs/438): the storey's Wd (N/m², 告示1349号 第一 the 柱の小径's 「当該階が負担する単位面積当たりの固定
     // 荷重と積載荷重の和」) given as it is, with where it is from, as Lw is: used instead of weight_kn ÷ area_m2.
     if (number(f, "wd_n_m2")) {
@@ -1660,9 +1665,10 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             lines.push_back(line);
             std::snprintf(line, sizeof line, "C0 = %.1f（令第88条第2項%s）", co, in.at("co_designated").get<bool>() ? "ただし書の区域" : "");
             lines.push_back(line);
-            std::snprintf(line, sizeof line, "Afi = %.2f m²%s", af, atticOf[i] > 0 ? "（床面積＋小屋裏面積、告示1100号 第三 第2項）" : number(f, "area_m2") ? "（入力の値 area_m2）" : "（モデルの法の床面積）");
+            const int afPlaces = std::abs(af * 100 - std::round(af * 100)) > 1e-4 ? 3 : 2;  // lane mockreview3: 66.248 as the 求積図, not 66.25
+            std::snprintf(line, sizeof line, "Afi = %.*f m²%s", afPlaces, af, atticOf[i] > 0 ? "（床面積＋小屋裏面積、告示1100号 第三 第2項）" : number(f, "area_m2") ? "（入力の値 area_m2）" : "（モデルの法の床面積）");
             lines.push_back(line);
-            std::snprintf(line, sizeof line, "Lw = Ai·C0·Σwi / (0.0196·Afi) = %.3f × %.1f × %.1f / (0.0196 × %.2f) = %.2f cm/m²%s", ai, co, *weights[i], af, raw,
+            std::snprintf(line, sizeof line, "Lw = Ai·C0·Σwi / (0.0196·Afi) = %.3f × %.1f × %.1f / (0.0196 × %.*f) = %.2f cm/m²%s", ai, co, *weights[i], afPlaces, af, raw,
                           roundUp ? "（法ではない（安全側の選び方）：1 cm/m² 単位に切り上げ）" : "（端数は丸めない：告示に丸めの決まりは無い）");
             lines.push_back(line);
             return json{{"lw", lw}, {"lw_unrounded", raw}, {"ai", ai}, {"alpha", alpha}, {"period", period}, {"co", co}, {"af", af}, {"lines", lines}};
@@ -1752,7 +1758,11 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               row["lw_route"] = weightFrom[i] == "given" ? "given_weight" : "model";
               json lines = json::array();
               if (weightFrom[i] == "given")
-                lines.push_back("Σwi = " + kn(*weightOf[i]) + " kN（入力の値 weight_kn。人の値が先。モデルの荷重からは " +
+                lines.push_back("Σwi = " + kn(*weightOf[i]) + " kN（入力の値 weight_kn、出典：" +
+                                (f.contains("weight_source") && f.at("weight_source").is_string() && !f.at("weight_source").get<std::string>().empty()
+                                     ? f.at("weight_source").get<std::string>()
+                                     : std::string("未入力")) +
+                                "。人の値が先。モデルの荷重からは " +
                                 (sumOf[i] ? kn(*sumOf[i]) + " kN" : std::string("出ていません")) + "）");
               else {
                 std::string sum;

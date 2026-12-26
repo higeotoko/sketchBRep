@@ -3204,8 +3204,12 @@ draw::Table insulationSpecTable(const Document& document) {
   for (const InsulationDepthIssue& i : insulationDepthIssues(document))
     if (!i.layer.empty()) tooThick.insert(i.ids.begin(), i.ids.end());
   // Lane drawreview6 (例題E A-66: 「満たす」 of a floor the 1階床伏図 says it does not go in): the joists it is between, of the frame.
+  std::vector<std::string> floorsTooThick;  // lane mockreview3: why, under the table (the row said it does not fit, the notes only the roof's)
   for (const SiteFit& f : siteFits(document))
-    if (f.kind == "insulation_over_joist" && !f.ids.empty()) tooThick.insert(f.ids.front());
+    if (f.kind == "insulation_over_joist" && !f.ids.empty()) {
+      tooThick.insert(f.ids.front());
+      if (std::find(floorsTooThick.begin(), floorsTooThick.end(), f.text) == floorsTooThick.end()) floorsTooThick.push_back(f.text);
+    }
   std::set<ObjectId> overAir;  // lane lawsafe1 E5: floors the shape has over the outside air, not told apart by the person
   for (const EnvelopePart& p : envelopeInputs(document).parts)
     if (p.part == "floor" && p.adjacent == "outside") overAir.insert(p.id);
@@ -3316,6 +3320,7 @@ draw::Table insulationSpecTable(const Document& document) {
                       "「その他の部分」かが未入力の物は両方の値と比べ、高い方の値以上なら満たす、間なら要確認、低い方の値未満なら不足とする。");
   if (const std::string over = insulationDepthWarning(document); !over.empty())  // lane energyfix
     t.notes.push_back("要確認：" + over);
+  for (const std::string& why : floorsTooThick) t.notes.push_back("要確認：" + why);
   if (!rows.empty())  // lane sheeteyes2
     if (std::string bays = bayWindowInsulationNote(document, std::nan(""), false); !bays.empty()) t.notes.push_back(std::move(bays));
   // docs/lanes/rooflayers.md (A3-4): 天井断熱 is 充填 (告示266号: 天井にあっては天井面); 桁上断熱 is 外張断熱 (同 備考1: 屋根
@@ -7300,7 +7305,7 @@ std::string readerWords(const Document& document, std::string s) {
   // The input keys said as what they are, the key itself kept after them where the AI's way is named (「AI では …」).
   static const std::vector<std::pair<std::string, std::string>> keys{
       {"lean_to_cm_m2", "下屋の必要壁量（cm/m²）"}, {"wd_n_m2", "柱の小径の Wd"}, {"wd_source", "Wd の出典"},
-      {"side_areas_m2", "側端部分の床面積"},      {"lean_to_source", "下屋の必要壁量の出典"},      {"foundation_edge_footing", "基礎の端の布基礎"}};
+      {"side_areas_m2", "側端部分の床面積"},      {"lean_to_source", "下屋の必要壁量の出典"},      {"weight_source", "Σwi の出典"},      {"foundation_edge_footing", "基礎の端の布基礎"}};
   for (const auto& [key, said] : keys) {
     if (s.find(key) == std::string::npos) continue;
     std::string done;
@@ -10049,6 +10054,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       const std::string windCoefficient = num(inputs, "wind_coefficient_cm_m2", 0);
       const auto shortfalls = windAreaShortfalls(document);  // lane auditfix1 (審査 A-1)
       bool roundedProduct = false;  // lane reviewfix1 (review10 §2 の 13)
+      bool cutArea = false;         // lane mockreview3
       for (const auto& row : report.value("rows", nlohmann::json::array())) {
         const std::string id = row.value("floor", std::string()), direction = row.value("direction", std::string());
         if (id.empty()) {  // lane lawsafe1: a storey the inputs do not have
@@ -10074,8 +10080,18 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         // Lane houses3 (家 B-9・C-10): no area given: the model's, that the 必要壁量 is reckoned with (the cell was empty).
         const bool modelArea = !floor.contains("area_m2") && row.contains("area_used_m2");
         if (modelArea && direction == "X")
-          t.notes.push_back(row.value("name", id) + "：床面積 " + num(row, "area_used_m2", 2) + " m² はモデルの階の床面積（壁量計算の床面積は未入力）");
-        t.rows.push_back({row.value("name", id), direction, modelArea ? num(row, "area_used_m2", 2) : num(floor, "area_m2", 2), coefficient, cm(row, "earthquake_m"),
+          t.notes.push_back(row.value("name", id) + "：床面積 " + permitArea(document, row.at("area_used_m2").get<double>() * 1e6) + " はモデルの階の床面積（壁量計算の床面積は未入力）");
+        // Lane mockreview3 (例題E・N: 66.25 here, 66.24 on every other sheet): the storey's area as the permit's papers write it
+        // (permitArea); the reckoning keeps the area before it was cut, said under the table.
+        const nlohmann::json& areaFrom = modelArea ? row : floor;
+        const char* areaKey = modelArea ? "area_used_m2" : "area_m2";
+        std::string areaCell = num(areaFrom, areaKey, 2);
+        if (areaFrom.contains(areaKey) && areaFrom.at(areaKey).is_number()) {
+          const double m2 = areaFrom.at(areaKey).get<double>();
+          areaCell = permitArea(document, m2 * 1e6, false);
+          if (std::abs(m2 * 100 - std::round(m2 * 100)) > 1e-4) cutArea = true;
+        }
+        t.rows.push_back({row.value("name", id), direction, areaCell, coefficient, cm(row, "earthquake_m"),
                           num(floor, direction == "X" ? "wind_x_m2" : "wind_y_m2", 2), windCoefficient, cm(row, "wind_m"),
                           cm(row, "required_m"), cm(row, "existing_m"),
                           // lane persona3a (K-04): inputs that differ from the model are looked at, not 参考値内
@@ -10103,9 +10119,18 @@ draw::Table scheduleTableMade(const Document& document, int which) {
           for (const auto& l : row.value("lw_lines", nlohmann::json::array()))
             if (l.is_string()) t.notes.push_back("　" + l.get<std::string>());
         }
-        if (row.value("lw_route", std::string()) == "given_weight" && direction == "X")
-          t.notes.push_back(row.value("name", id) + "：地震の係数 Lw は入力の Σwi（累積荷重 " + num(floor, "weight_kn", 1) + " kN）から告示1100号 第三の式で計算");
+        // Lane mockreview3: the Σwi given with where it is from (the figure all of Lw rests on), and the formula's lines (α, T, Ai,
+        // Lw) as for the model's: 26.18 cm/m² could not be followed from the sheet.
+        if (row.value("lw_route", std::string()) == "given_weight" && direction == "X") {
+          const std::string from = floor.contains("weight_source") && floor.at("weight_source").is_string() ? floor.at("weight_source").get<std::string>() : std::string();
+          t.notes.push_back(row.value("name", id) + "：地震の係数 Lw は入力の Σwi（累積荷重 " + num(floor, "weight_kn", 1) + " kN、出典：" +
+                            (from.empty() ? std::string("未入力。固定荷重・積載荷重の内訳を添える") : from) + "）から告示1100号 第三の式で計算");
+          const auto lines = row.value("lw_lines", nlohmann::json::array());
+          for (std::size_t k = 1; k < lines.size(); ++k)  // (the first says the given Σwi again)
+            if (lines[k].is_string()) t.notes.push_back("　" + lines[k].get<std::string>());
+        }
       }
+      if (cutArea) t.notes.push_back("床面積は求積図・面積の表と同じ書き方（" + permitAreaRule(document) + "）。計算は書く前の値による。");
       if (roundedProduct)
         t.notes.push_back("地震の必要壁量は、丸める前の床面積と係数を掛けた値（書いた値どうしの掛け算とは、最後の桁が違うことがある）");
     } else if (which == 8) {
@@ -10163,6 +10188,14 @@ draw::Table scheduleTableMade(const Document& document, int which) {
           t.rows.push_back({row.value("name", std::string()), row.value("direction", std::string()), "", "", "", "", "", "",
                             state(row.value("status", std::string())), reasons(row)});
       }
+      // Lane mockreview3 (例題H: a on the 壁量計算表 and none here, read as left out): the 小屋裏面積 is over no side part.
+      const auto withAttic = [](const nlohmann::json& rows) {
+        return std::any_of(rows.begin(), rows.end(), [](const nlohmann::json& r) { return r.contains("attic_m2"); });
+      };
+      const nlohmann::json quarters = report.value("quarter_balance", nlohmann::json::array());
+      if (!quarters.empty() && withAttic(report.value("rows", nlohmann::json::array())) &&
+          std::none_of(quarters.begin(), quarters.end(), [&](const nlohmann::json& q) { return withAttic(q.value("strips", nlohmann::json::array())); }))
+        t.notes.push_back("小屋裏物置の小屋裏面積 a は側端部分に掛かる分だけを足す（告示1100号 第四 一号）。この建物の小屋裏物置はどの側端部分にも掛からないので、足す分は無い");
     }
     if (report.is_object()) t.notes.push_back(report.value("notice", std::string()));
     t.notes.push_back("建物全体の安全・法適合の判定ではありません。入力は壁量の計算の入力（ツール › 木造 › 木造の壁量...）のとおりです。");
