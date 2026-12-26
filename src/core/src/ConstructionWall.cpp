@@ -1487,7 +1487,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     const json lwOptions = in.value("lw_options", json::object());
     const bool roundUp = lwOptions.value("round_up", false), performanceArea = lwOptions.value("performance_area", false),
                snowOption = lwOptions.value("snow", false);
-    std::vector<double> modelAreaOf(floors.size(), -1.0), voidOf(floors.size(), 0.0);
+    std::vector<double> modelAreaOf(floors.size(), -1.0), uncutAreaOf(floors.size(), -1.0), voidOf(floors.size(), 0.0);
     std::optional<doc::ShadowMeasure> modelHeight;  // lane houses6b (C-5): the 最高の高さ, measured once
     std::vector<std::string> modelLevelOf(floors.size());
     std::vector<std::optional<double>> ownOf(floors.size()), sumOf(floors.size());  // the model's w and Σw (kN)
@@ -1519,6 +1519,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         }
         counted.push_back(storey->elevation);
         modelAreaOf[i] = std::round(storey->legalFloor / 1e4) / 100;
+        uncutAreaOf[i] = storey->legalFloor / 1e6;
         modelLevelOf[i] = storey->level;
         voidOf[i] = storey->voidArea / 1e6;
         const double area = number(f, "area_m2") ? f.at("area_m2").get<double>() : modelAreaOf[i];
@@ -1600,6 +1601,11 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             }
           }
         if (!number(f, "area_m2") && modelAreaOf[i] > 0) row["area_used_m2"] = modelAreaOf[i];  // lane houses3: the model's, for the table
+        // Lane mockreview3 (例題E・N): the area used is the model's own, rounded (66.25 of 66.248): the model's before rounding, for
+        // the table to write it as the other sheets do (66.24).
+        if (const double used = number(f, "area_m2") ? f.at("area_m2").get<double>() : modelAreaOf[i];
+            uncutAreaOf[i] > 0 && std::abs(used - uncutAreaOf[i]) > 1e-6 && std::abs(used - uncutAreaOf[i]) < 0.0051)
+          row["area_model_m2"] = uncutAreaOf[i];
         row["bearing_m"] = bearing;  // docs/339
         row["semi_m"] = semi;
         row["known_existing_m"] = existing;

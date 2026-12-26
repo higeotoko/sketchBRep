@@ -135,3 +135,25 @@ TEST_F(Mockreview3, AFloorHoleWiderThanItsStairIsSaid) {
   id = frame(4);
   EXPECT_TRUE(wide().empty());
 }
+
+// 例題E: the person gave the storey's area rounded (66.25 of the model's 66.248): the table writes the 66.24 of the 求積図, and says
+// what it reckoned with. An area that is another one stays as given.
+TEST_F(Mockreview3, TheWallTableWritesARoundedAreaAsTheModels) {
+  ASSERT_TRUE(m.setLevels({{"", "1FL", 500}, {"", "RFL", 3300}}));
+  ok("create_wall", {{"points", {{0, 0}, {8281, 0}, {8281, 8000}, {0, 8000}, {0, 0}}}, {"thickness", 120}, {"height", 2700}, {"base", 500}});
+  ok("create_slab", {{"outline", {{0, 0}, {8281, 0}, {8281, 8000}, {0, 8000}}}, {"top", 500}, {"thickness", 24}});
+  const auto table = [&](double area) {
+    ok("set_wall_calculation", {{"inputs", {{"height_m", 5}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "計算テストの仮想入力"},
+        {"floors", json::array({{{"id", "1F"}, {"name", "1階"}, {"area_m2", area}, {"weight_kn", 100}, {"wind_x_m2", 20}, {"wind_y_m2", 20}, {"walls_complete", true}}})},
+        {"walls", json::array()}}}});
+    const draw::Table t = scheduleTable(m.document(), 7);
+    std::string s = t.rows.at(0).at(2) + "\n";
+    for (const auto& n : t.notes) s += n + "\n";
+    return s;
+  };
+  std::string s = table(66.25);
+  EXPECT_EQ(s.substr(0, s.find('\n')), "66.24") << s;
+  EXPECT_NE(s.find("計算の値は四捨五入した 66.25"), std::string::npos) << s;
+  s = table(70.0);
+  EXPECT_EQ(s.substr(0, s.find('\n')), "70.00") << s;
+}

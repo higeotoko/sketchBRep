@@ -10080,14 +10080,17 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         // Lane houses3 (家 B-9・C-10): no area given: the model's, that the 必要壁量 is reckoned with (the cell was empty).
         const bool modelArea = !floor.contains("area_m2") && row.contains("area_used_m2");
         if (modelArea && direction == "X")
-          t.notes.push_back(row.value("name", id) + "：床面積 " + permitArea(document, row.at("area_used_m2").get<double>() * 1e6) + " はモデルの階の床面積（壁量計算の床面積は未入力）");
+          t.notes.push_back(row.value("name", id) + "：床面積 " + permitArea(document, row.value("area_model_m2", row.at("area_used_m2").get<double>()) * 1e6) + " はモデルの階の床面積（壁量計算の床面積は未入力）");
         // Lane mockreview3 (例題E・N: 66.25 here, 66.24 on every other sheet): the storey's area as the permit's papers write it
         // (permitArea); the reckoning keeps the area before it was cut, said under the table.
         const nlohmann::json& areaFrom = modelArea ? row : floor;
         const char* areaKey = modelArea ? "area_used_m2" : "area_m2";
         std::string areaCell = num(areaFrom, areaKey, 2);
         if (areaFrom.contains(areaKey) && areaFrom.at(areaKey).is_number()) {
-          const double m2 = areaFrom.at(areaKey).get<double>();
+          const double used = areaFrom.at(areaKey).get<double>(), m2 = row.value("area_model_m2", used);
+          if (direction == "X" && permitArea(document, m2 * 1e6, false) != permitArea(document, used * 1e6, false))
+            t.notes.push_back(row.value("name", id) + "：床面積 " + permitArea(document, m2 * 1e6) + "（求積図と同じ。端数を切る前は " + number(m2, 3) +
+                              " m²）。計算の値は四捨五入した " + number(used, 2) + " m²");
           areaCell = permitArea(document, m2 * 1e6, false);
           if (std::abs(m2 * 100 - std::round(m2 * 100)) > 1e-4) cutArea = true;
         }
