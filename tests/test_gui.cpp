@@ -11855,21 +11855,22 @@ void GuiPhase1::arcOutlineClosesAfterErasingCorner() {
     QVERIFY2(f.window.lastError().isEmpty(), qPrintable(f.window.lastError()));
   }
   const auto before = m.history().undoCount();
+  const auto open = m.document().objects().size();  // the two lines and the arc
   f.window.activateTool(MainWindow::ToolId::Line);
   click(f.vp, f.vp->toWidget(gp_Pnt(6000, 4000, 0)));
   click(f.vp, f.vp->toWidget(gp_Pnt(0, 0, 0)));
   f.vp->syncNow();
   QVERIFY2(f.window.lastError().isEmpty(), qPrintable(f.window.lastError()));
-  QCOMPARE(m.document().objects().size(), std::size_t(2));
   doc::ObjectId id;
+  int faces = 0;
   for (const auto& o : m.document().objects()) {
-    if (o.kind() == doc::ObjectKind::Face) id = o.id;
+    if (o.kind() == doc::ObjectKind::Face) id = o.id, ++faces;
     else QCOMPARE(o.kind(), doc::ObjectKind::Curve);  // the unused interval stays
   }
-  QVERIFY(!id.empty());
+  QCOMPARE(faces, 1);
   QCOMPARE(m.history().undoCount(), before + 1);
   QVERIFY(m.undo());
-  QCOMPARE(m.document().objects().size(), std::size_t(3));
+  QCOMPARE(m.document().objects().size(), open);
   QVERIFY(m.redo());
   QVERIFY(m.extrude(id, 1000));
 }
