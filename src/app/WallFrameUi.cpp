@@ -12,6 +12,7 @@
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "sbr/ConstructionFoundation.h"  // lane sameid1
 #include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/FrameMemberNotes.h"  // lane gui2
 
@@ -152,6 +153,36 @@ void MainWindow::setUpWallFrameStaleChip() {
   statusBar()->addPermanentWidget(roofFrameStaleChip_);
   connect(roofFrameStaleChip_, &QPushButton::clicked, this, &MainWindow::remakeFrameOffRoof);
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkRoofFrameStale);
+  // Lane sameid1: a foundation made from sills picked one by one, and more sills since.
+  foundationSillsChip_ = new QPushButton(tr("⚠ 基礎の無い土台が増えました（押すと足して作り直す）"), this);
+  foundationSillsChip_->setObjectName(QStringLiteral("foundationSillsChip"));
+  foundationSillsChip_->setFlat(true);
+  foundationSillsChip_->setCursor(Qt::PointingHandCursor);
+  foundationSillsChip_->setStyleSheet(wallFrameStaleChip_->styleSheet());
+  foundationSillsChip_->hide();
+  statusBar()->addPermanentWidget(foundationSillsChip_);
+  connect(foundationSillsChip_, &QPushButton::clicked, this, [this] {
+    const auto all = construction::foundationSillsAdded(modeler_.document());
+    if (all.empty() || !addSillsToFoundation(all.front().foundation)) setStatus(tr("基礎は今の土台に合っています"));
+  });
+  connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkFoundationSills);
+}
+
+void MainWindow::checkFoundationSills() {
+  QStringList told;
+  for (const auto& more : construction::foundationSillsAdded(modeler_.document()))
+    told << tr("基礎「%1」：選びに入っていない土台が %2 本増えました（下に基礎がありません）。").arg(QString::fromStdString(more.name)).arg(more.sills.size());
+  foundationSillsChip_->setVisible(!told.isEmpty());
+  foundationSillsChip_->setToolTip(told.join(QStringLiteral("\n")) + tr("\n押すと、その土台を足した基礎をプレビューします（「適用」で確定、Ctrl+Z で 1 回で戻せます）。"));
+}
+
+bool MainWindow::addSillsToFoundation(const std::string& foundation) {
+  for (const auto& more : construction::foundationSillsAdded(modeler_.document())) {
+    if (more.foundation != foundation) continue;
+    if (!previewFoundation(json::parse(more.args).at("inputs").dump(), more.foundation)) reportError(lastError_);
+    return true;
+  }
+  return false;
 }
 
 void MainWindow::checkRoofFrameStale() {

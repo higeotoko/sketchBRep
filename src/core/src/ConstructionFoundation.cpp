@@ -1,5 +1,6 @@
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionFrame.h"
+#include "sbr/FrameMemberNotes.h"  // lane sameid1: frameRootOf
 #include "sbr/FoundationPiles.h"
 #include "sbr/Codec.h"
 #include "GroundWork.h"  // lane houses6b: dampProofUnderGround
@@ -1698,6 +1699,48 @@ json withoutAddedPassages(json inputs) {
   if (dropped && given.empty()) inputs.erase("passages"); else inputs["passages"]=given;
   return inputs;
 }
+// Lane sameid1: a plan made from sills picked one by one: the sills of the same frame that it does not take, and which frame.
+// std::nullopt: not such a plan, or its sills are not all of one frame.
+struct SillsBeside { ObjectId frame; std::vector<ObjectId> ids; };
+std::optional<SillsBeside> sillsBeside(const Document& d, const json& in) {
+  if (!in.contains("sources") || !in["sources"].is_array() || in["sources"].empty() || in.value("type",std::string("strip"))=="pads") return std::nullopt;
+  std::set<ObjectId> picked; SillsBeside out;
+  for (const auto& s : in["sources"]) {
+    if (!s.is_string()) return std::nullopt;
+    const auto frame=construction::frameRootOf(d,s.get<std::string>());
+    if (frame.empty() || (!out.frame.empty() && out.frame!=frame)) return std::nullopt;
+    out.frame=frame; picked.insert(s.get<std::string>());
+  }
+  for (const auto& id : d.subtree(out.frame)) {
+    const auto* o=d.find(id);
+    if (o && attr(*o,d,"kind")=="sill" && attr(*o,d,"display_only")!="true" && !picked.count(id)) out.ids.push_back(id);
+  }
+  return out;
+}
+// Of those the ones that were not there when the plan was made (its record sills_beside) and that no other plan takes; a plan
+// of an earlier version kept none.
+std::vector<ObjectId> sillsAdded(const Document& d, const ObjectId& own, const json& manifest) {
+  std::vector<ObjectId> out;
+  if (!manifest.contains("sills_beside") || !manifest["sills_beside"].is_array()) return out;
+  std::set<ObjectId> known;
+  for (const auto& id : manifest["sills_beside"]) if (id.is_string()) known.insert(id.get<std::string>());
+  const auto now=sillsBeside(d,manifest.at("inputs"));
+  if (!now) return out;
+  for (const auto& id : now->ids) if (!known.count(id)) out.push_back(id);
+  if (out.empty()) return out;
+  std::set<ObjectId> taken;
+  for (const auto& other : d.objects()) {
+    const auto stored=other.attributes.find(kManifest);
+    if (other.id==own || stored==other.attributes.end()) continue;
+    const json plan=json::parse(stored->second,nullptr,false);
+    if (!plan.is_object() || !plan.contains("inputs") || plan["inputs"].value("type",std::string("strip"))=="pads") continue;
+    if (plan["inputs"].contains("frame") && plan["inputs"]["frame"]==now->frame) return {};  // the whole frame's: it says so itself
+    if (plan["inputs"].contains("sources") && plan["inputs"]["sources"].is_array())
+      for (const auto& id : plan["inputs"]["sources"]) if (id.is_string()) taken.insert(id.get<std::string>());
+  }
+  out.erase(std::remove_if(out.begin(),out.end(),[&](const ObjectId& id){return taken.count(id)>0;}),out.end());
+  return out;
+}
 json report(const Document& d, const Object& root) {
   const auto manifest=json::parse(root.attributes.at(kManifest));
   json result={{"foundation",root.id},{"name",root.name},{"inputs",withoutAddedPassages(manifest.at("inputs"))},
@@ -1723,6 +1766,12 @@ json report(const Document& d, const Object& root) {
     if (source.signature!=manifest.at("source_signature")) {
       if (result["status"]=="current") result["status"]="needs_regeneration";
       result["reasons"].push_back("参照土台が変更されています。基礎を作り直します");
+    }
+    if (const auto added=sillsAdded(d,root.id,manifest); !added.empty()) {  // lane sameid1
+      if (result["status"]=="current") result["status"]="needs_regeneration";
+      result["added_sills"]=added;
+      result["reasons"].push_back("選びに入っていない土台が "+std::to_string(added.size())+" 本増えました（下に基礎がありません）。土台を足して基礎を作り直します"
+                                  "（足さない時は、同じ選びのまま作り直すと、この知らせは消えます）");
     }
     // Lane porch2: the porches' posts and floors the outdoor footings were made from.
     if (source.outdoorSignature!=manifest.value("outdoor_signature",std::string())) {
@@ -1798,13 +1847,35 @@ json frameFoundationEntry(const doc::Document& d, const doc::Object& root, const
       e["why"]="基礎が手で直されています。作り直すと手の直しが消えるので、基礎の画面（布基礎計画）で確かめてから作り直します";
     else { e["regenerable"]=true; e["args"]={{"replace",root.id}}; }
   } else if (by=="sources") {
-    e["why"]="土台を 1 本ずつ選んで作った基礎です。架構を作り直すと土台が別の物になるので、基礎の画面で土台を選び直して作り直します";
+    e["why"]="土台を 1 本ずつ選んで作った基礎です。架構を作り直すと土台が別の物になる事があるので、基礎の画面で土台を選び直して作り直します";
+    if (r.contains("added_sills")) {  // lane sameid1
+      json sources=in.at("sources"); for (const auto& id : r["added_sills"]) sources.push_back(id);
+      e["added_sills"]=r["added_sills"];
+      e["why"]="選びに入っていない土台が "+std::to_string(r["added_sills"].size())+" 本増えました（下に基礎がありません）。土台を足して作り直します（add_args）";
+      e["add_args"]={{"replace",root.id},{"inputs",{{"sources",sources}}}};
+    }
   } else {
     e["why"]="床束・柱を選んで作った束石です。架構を作り直すと床束・柱が別の物になるので、基礎の画面で選び直して作り直します";
   }
   return e;
 }
 }  // namespace
+
+std::vector<FoundationSillsAdded> foundationSillsAdded(const doc::Document& document) {
+  std::vector<FoundationSillsAdded> out;
+  for (const auto& root : document.objects()) {
+    const auto stored=root.attributes.find(kManifest);
+    if (stored==root.attributes.end() || stored->second.find("\"sills_beside\"")==std::string::npos) continue;
+    try {
+      const auto manifest=json::parse(stored->second);
+      auto added=sillsAdded(document,root.id,manifest);
+      if (added.empty()) continue;
+      json sources=manifest.at("inputs").at("sources"); for (const auto& id : added) sources.push_back(id);
+      out.push_back({root.id,root.name,std::move(added),json{{"replace",root.id},{"inputs",{{"sources",sources}}}}.dump()});
+    } catch (const std::exception&) {}
+  }
+  return out;
+}
 
 std::string foundationsOnFrame(const doc::Document& document, const std::string& frame) {
   json out=json::array();
@@ -1962,6 +2033,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     }
     json manifest={{"version",1},{"inputs",plan.inputs},{"source_key",plan.key},{"source_signature",plan.signature},
                    {"roles",json::object()},{"top_z",plan.top},{"parts",json::object()}};
+    if(const auto beside=sillsBeside(document_,plan.inputs)) manifest["sills_beside"]=beside->ids;  // lane sameid1
     if(!plan.autoRows.empty()) manifest["auto_passages"]=plan.autoRows;  // lane bugfix1 (review 1)
     if(!plan.passageChecks.empty()) manifest["passage_checks"]=plan.passageChecks;  // lane found2
     if(!plan.pads) manifest["defaults_version"]=2;  // lane bugfix1: made with passages_auto's default true

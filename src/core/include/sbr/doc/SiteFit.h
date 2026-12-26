@@ -18,6 +18,7 @@
 //   fixture_before_door    a fixture within 300 mm of a door's wall, over 150 mm or more of its width (an opening without a leaf is not one)
 //   drain_under_porch      a drain (set_site_drainage) under a porch's floor or steps
 //   hood_off_wall          a レンジフード over 350 mm from the wall it blows to, with no duct given
+//   stair_hole_wide        the frame's floor hole 300 mm or more past the stair in it, where the plan has a room's floor
 //   joint_under_post       a 胴差・床梁・桁's joint at the foot of a post standing on it
 // Lane drawpolish4 (SiteFitWork.cpp), for the construction set's sheets only:
 //   stud_short, short_piece, over_stock, joint_in_cantilever, joint_at_eaves   the frame's timbers as they are to be cut

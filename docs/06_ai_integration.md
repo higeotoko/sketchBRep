@@ -298,6 +298,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 `check_wall_quantity` は `quarter_balance`（四分割法：階・方向ごとの側端部分の必要・存在・充足率、壁率比、判定）と `quarter_balance_basis` も返す。入力は `floors[].plan:{x:[min,max],y:[min,max]}`（任意で `side_areas_m2`）。下屋・一部だけ上階が載る側端部分は未評価。[詳細](76_quarter_balance.md)。
 
+数えていない壁（[wallpart1](lanes/wallpart1.md)、docs/406 その 33）：数えてよいか決められない耐力壁は 0 として比べ、`rows[]` に `walls_left_out {id, place, spec, reasons, text}` を足す。除いても足りれば `status: pass`＋`uncounted_walls {ids, reasons, text}`、足りなければ `status: not_evaluated`＋`to_confirm: true`（要確認）・`shortage_m`・`state_text`。`quarter_balance` は、除いても両側端とも充足率が 1 を超える時だけ `pass`＋`uncounted_walls`、ほかは `to_confirm`。その壁に付く柱の `column_n_values` は未評価。
+
 壁量の入力の確かめ：`set_wall_calculation` に `eccentricity {checked, basis, rows: [{floor, direction, ratio}]}`（告示1100号 第四ただし書き。全部の階・両方向が 0.3 以下で四分割法の行が合格・`exempt`。足りない・超える時は `eccentricity_note`）と、`column_size.notch_checked`・`notch_basis`（令43条4項を人が確かめた事）。`column_table` に `article43`（`paragraph2`：地階を除く階数・1 階の 13.5 cm 未満の柱、`paragraph4`：行ごとの所要断面積とその 1/3・確かめた事）（[wallrates](lanes/wallrates.md)）。`check_wall_quantity` は壁に `floor_receiver`（別表第四の項・倍率・根拠）（[wallrates2](lanes/wallrates2.md)）。入力の床面積がモデルと違えば `model_differs`、見付面積の概算と違えば `wind_estimates`、行に `input_differs`・`input_notes`（[persona3a](lanes/persona3a.md)）。準耐力壁等の 1/2 は地震の必要壁量と比べる。N 値の準耐力壁等 0 は、各階・各方向とも 1/2 以下の時だけ（結果の `semi_walls_as_zero`）（[bugfix1](lanes/bugfix1.md)）。
 
 地盤・鉄筋・コンクリートの許容応力度と接地圧（[ground2](lanes/ground2.md)）：`set_ground_stress {ground?, rebar?, concrete?, loads?}` は、令93条の表の地盤の種類、土質試験・平板載荷試験の値、短期の値、液状化のおそれ、鉄筋の種類、設計基準強度、建物と基礎の重さを出典つきで入れる（書いた区分だけ置き換え、null で消す。1 回の元に戻す）。`ground_stress` は、地盤（令93条・平13国交告1113号 第2 の (1)〜(3)項）・鉄筋（令90条・平12建告2464号）・コンクリート（令91条・平12建告1450号）の長期と短期の許容応力度、モデルの布基礎・べた基礎の底の面積、接地圧と地盤の許容応力度の比べを返す。どれも参考値で、足りない物は名指しして合計を出さない。底盤・立上りの検定は無い。
@@ -449,3 +451,5 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 屋根が変わった知らせ（[docs/lanes/roofux1fix.md](lanes/roofux1fix.md)）：架構を作った後に屋根の形・高さ（野地板を選んだ架構では板の厚さと下の層も）が変わると、`check_frame` の MOD-03 が不合格になり、`take_off` の `stale_frames` にも出る。`generate_frame {replace}` で消える。合っている時と、前の版の架構では何も言わない。
 
 建具の種類と、窓の雨戸・シャッター（[docs/lanes/fittings1.md](lanes/fittings1.md)）：`set_opening_fittings` の `fitting.type` に `shutter`（`form` roll | overhead）・`sliding_pocket`（引込み戸）・`sliding_triple`（3枚引き戸、`slide` both は 3枚引違い）・`hatch`（壁の点検口）、`folding` に `fold: "both"`（両側へたたむ）、引戸に `hung: "top"`（上吊り）。窓と、開き・引違いなどの戸には `cover` shutter（窓シャッター）| amado（雨戸、`cover_side` は屋外から見た戸袋の側）| none。書かなければ今の物が残る。`case_height`・`case_depth`・`case_width` は製品が決まった時だけ入れる（既定値は無い。無い時は図に「未入力」と出る）。結果の `notes` は、引込み戸の壁の中や戸袋に当たる物。画面と同じ一覧は `list_fitting_types` の `choices`。
+
+作り直しても同じ部材（[docs/lanes/sameid1.md](lanes/sameid1.md)）：`generate_frame {replace}` は、通り芯が増えた・減った・動いた時も、同じ場所の部材の id を残し、部材に付けた物を一緒に動かす。筋かいなど、番号で覚えた入力も同じ通り芯に残る。答えの `same_parts {kept, new, gone}` は部材の数、`let_go {selections, followers}` は部材が無くなって外れた選択と付いた物（`warnings` にも名前が出る）。`check_foundation` の `added_sills` は、土台を選んで作った基礎に入っていない、後から増えた土台。

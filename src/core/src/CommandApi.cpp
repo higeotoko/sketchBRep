@@ -9315,7 +9315,8 @@ const std::vector<CommandDef>& commands() {
        "Read-only generated strip-foundation plan status, live source changes, packing gaps and exact concrete volumes. "
        "With piles (docs/lanes/pile1.md) a plan's piles {count, shaped, ids, total_length_mm, length_unknown, count_spec}. "
        "Optional foundation scopes one plan. current is recipe/geometry freshness, not a structural safety verdict. "
-       "Missing sources and edited outputs are reported; no model changes.",
+       "Missing sources and edited outputs are reported; no model changes. A plan made from sills picked one by one whose frame has more "
+       "sills since: needs_regeneration with added_sills (ids): generate_foundation {replace, inputs:{sources: the old ones and these}}.",
        SCHEMA({"type":"object","properties":{"foundation":{"type":"string"}}}),
        [](doc::Modeler& m,const json& a) { auto result=json::parse(must(construction::checkFoundation(m.document(),a.dump())));
          result["revision"]=m.history().revision();return result; }},
@@ -9506,6 +9507,9 @@ const std::vector<CommandDef>& commands() {
        "preview defaults true: scratch copy, no changes; returns revision. Apply with preview:false and "
        "expected_revision from preview. One undo. replace: a prior frame group; edited/added/deleted parts "
        "require a user decision; on_modified:preserve keeps them and skips their generated counterparts. "
+       "A part standing where one stood, seen from the grid lines, is the same object (its id; lane sameid1: a line added or taken away "
+       "beside it changes nothing, a line moved takes it along with what follows it); same_parts counts kept / new / gone, let_go names the "
+       "saved selections and followers whose part is gone (also in warnings). "
        "With replace, the result's foundations lists the foundation plans made from the frame's old sills/posts "
        "(docs/lanes/smallfix4.md: by frame|sources|pads, status after, regenerable, args for generate_foundation) and a "
        "warning tells each one to make again (stage 8 says 土台が変わりました); the foundation is never remade here: "
@@ -9618,7 +9622,11 @@ const std::vector<CommandDef>& commands() {
        "Lane framecheck: when the model has a timber frame (inputs.frame scopes it), a brace wall (spec, or spec2, a brace "
        "entry) counts only if the frame's braces on its line in its storey fill its interval and each has a column at both "
        "ends (建築基準法施行令 第45条第3項・平12建告1460号 第一号; check_frame BRC-01); otherwise the wall has a reason "
-       "(walls[].frame_braces lists those found) and its storey and direction stay not_evaluated. "
+       "(walls[].frame_braces lists those found) and its storey and direction stay not_evaluated, unless the walls counted are "
+       "enough without it (any wall not counted is taken as 0): then pass, with rows[].uncounted_walls {ids, reasons, text} to be told; quarter_balance[] the same, only where both "
+       "side parts are over 1 without it. Lane wallpart1: short without it is not_evaluated with to_confirm:true (要確認, not told short), "
+       "shortage_m and state_text; walls_left_out {id, place, spec, reasons, text} names each such wall, and column_n_values leaves the "
+       "columns at it not_evaluated. "
        "Not a building safety or code-compliance assessment. Read get_construction_guide first.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"include_csv":{"type":"boolean"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -9644,7 +9652,7 @@ const std::vector<CommandDef>& commands() {
        "Replace timber wall calculation inputs and pin coefficient-table snapshot in project; one undo. "
        "(floors, from the lowest up: 'id' is a name of your own, e.g. \"1\" or \"1F\"; the order says which storey it is.) "
        "inputs: {height_m,co_designated:bool,wind_coefficient_cm_m2,input_basis,frame?,"
-       "floors:[{id,name,area_m2,weight_kn,wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,lean_to_source? (where that value is from: written on the sheets),"
+       "floors:[{id,name,area_m2,weight_kn,weight_source? (where that Σwi is from: written on the 壁量計算表),wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,lean_to_source? (where that value is from: written on the sheets),"
        "lean_to_weight_kn?,lean_to_area_m2?,lw_cm_m2?,lw_source?,wd_n_m2?,wd_source?}] (area_m2 without the 小屋裏物置: set_attic_storages adds their 小屋裏面積 itself; "
        "lw_cm_m2: the storey's 階の床面積に乗ずる数値 Lw given as it is - from the 表計算ツール or a 早見表 - with lw_source saying where "
        "it is from: used instead of working Lw out from weight_kn, and written as the person's value; weight_kn may then be left out; "
