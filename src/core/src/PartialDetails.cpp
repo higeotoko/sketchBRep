@@ -775,6 +775,9 @@ std::optional<PartialDetail> eave(const Details& d) {
     }
     t.notes.push_back("軒裏・鼻隠し・雨樋・換気の部材は、モデルにある物だけを描いています。防火の仕様は「外壁・屋根の構成」。");
     view.calculationNotes.push_back("一点鎖線：外壁の通り芯。層の名前と厚さはモデルの種類から。");
+    // Lane roofux1fix: the roofing ends at the roof's edge, on the back of the 鼻隠し: its top edge is bare on the drawing.
+    if (std::any_of(d.parts.begin(), d.parts.end(), [](const auto& part) { return part.value("role", std::string()) == "fascia"; }))
+      view.calculationNotes.push_back(construction::kEaveFlashingNote);
     view.keyPlan = sectionKeyPlan(d.document, m.spec, "a");
     out.view = std::move(view);
     extent(out.view);

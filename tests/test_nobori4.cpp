@@ -326,6 +326,17 @@ TEST_F(SlopedCeilingTest, TheDrawingsShowTheSlopedCeiling) {
   std::string levels;
   for (const auto& l : m.levels()) levels += l.name + "=" + std::to_string(l.elevation) + " ";
   EXPECT_TRUE(sloped) << seen << " | " << levels;
+  // Lane mockreview3 (模擬審査 3 回目、例題N): its 仕上げ row's height at the wall's inside face is the ceiling's lowest there (the
+  // eaves' side), not the one 600 mm further in (2,913 for 2,673).
+  const std::string lowest = mm(c.at("lowest").get<double>());
+  std::string finishes;
+  bool atFace = false;
+  for (const auto& d : kanabakariDrawings(m.document()))
+    for (const auto& r : d.table.rows)
+      for (const auto& cell : r)
+        if (cell.find("外壁の内側の面で ") != std::string::npos)
+          finishes += cell + " / ", atFace |= cell.find("外壁の内側の面で " + lowest + "）") != std::string::npos;
+  EXPECT_TRUE(atFace) << lowest << " | " << finishes;
   // 断面図
   const auto set = drawingSet(m.document(), DrawingSetSpec{});
   ASSERT_TRUE(set) << set.error();

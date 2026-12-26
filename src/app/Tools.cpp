@@ -212,6 +212,7 @@ void SelectTool::activate() {
   host_.setMeasurement(QString(), QString());
   // Lane wording2 (U-12): a building's part by one click, its faces and edges with Alt.
   host_.setStatus(QObject::tr("クリック: 壁・床・屋根・室などは物ごと、ほかは面・エッジ（Alt+クリックで面・エッジ）/ "
+                              "窓・戸はガラスや扉を押しても選べ、その奥の物は Alt+クリック / "
                               "ダブルクリック: 隣接も選択 / トリプルクリック: オブジェクト全体 / Ctrl で追加・Shift で切替・Ctrl+Shift で除外"));
 }
 
@@ -382,6 +383,8 @@ void SelectTool::mousePress(const ToolEvent& e) {
         if (selectedOpeningOf(host_) != under) host_.setElementSelection(hole);
         sinceDoubleClick_.invalidate();
         openingGrips().armMove(e, under->first, under->second);
+        if (!host_.viewport().planCut())  // lane roofux1fix: what is seen through the glass has its own way
+          host_.setStatus(QObject::tr("開口を選びました。ガラスや扉の奥に見えている物を選ぶ時は Alt+クリックです"));
         return;
       }
       if (!hole.empty()) {

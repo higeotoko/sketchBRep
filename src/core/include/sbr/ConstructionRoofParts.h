@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/geom/Section.h"
@@ -91,5 +92,31 @@ struct VergeArmRow {
   nlohmann::json measured;
 };
 std::vector<VergeArmRow> vergeArmRows(const doc::Document& document);
+
+// Lane roofux1fix: the 鼻隠し and the 野地板 are no structural timber: their material is the one given with them (roof_parts), never the
+// 使用構造材料's (its 「それ以外」 read 「すぎ E70」 on a 鼻隠し).
+inline constexpr const char* kEaveFlashingNote = "軒先の水切り・屋根材の出は描いていない（屋根材は屋根の端で止めてある。鼻隠しの上端の納まりは水切りの製品で決める）。";
+inline bool materialWithPart(const std::string& role) { return role == "fascia" || role == "roof_sheathing"; }
+
+// Lane roofux1fix (docs/lanes/roofux1fix.md): a frame made to a roof stays as it was when the roof changes (its eave, its kind, a
+// トップライト, its build-up): the 小屋組, the 野地板, the 鼻隠し and their quantities are the old roof's. What the frame followed is kept
+// with it (its record's "roofs_followed": each roof's underside from the frame's grid, its height over the level it bears at, and with
+// 野地板 the thicknesses that place them), and compared with the roofs as they stand.
+struct RoofFollowed {
+  const RoofFit* fit;
+  std::string level;     // the frame's level the roof bears at: eave_top | second_fl
+  double elevation = 0;  // of it
+  bool nobori = false;
+};
+nlohmann::json roofsFollowed(const doc::Document& document, const std::vector<RoofFollowed>& roofs, const RoofPartsChoice& choice,
+                             const gp_Trsf& gridInRoot);
+struct FrameOffRoof {
+  std::string frame, name;            // the frame's group
+  std::vector<std::string> roofs;     // the changed ones' ids
+  std::vector<std::string> changed;   // each in words
+  std::string text;                   // for a person
+};
+// The frames whose roofs changed since they were made. A frame made before this was kept says nothing.
+std::vector<FrameOffRoof> framesOffTheirRoofs(const doc::Document& document);
 
 }  // namespace sbr::construction

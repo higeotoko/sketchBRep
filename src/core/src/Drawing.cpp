@@ -2499,6 +2499,18 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             for (const double t : {0.35, 0.65, 0.2, 0.8})
               if (pts[i].Distance(pts[i + 1]) > 6.0 * sp) view.bracingMarks.back().seenAt.push_back(pts[i].Translated(gp_Vec2d(pts[i], pts[i + 1]) * t));
       }
+      std::vector<gp_Pnt2d> siteOutline;  // lane drawsmall4
+      for (const gp_Pnt& v : boundary->vertices) siteOutline.push_back(proj.uv(v));
+      std::vector<std::vector<gp_Pnt2d>> roadBands;  // each road over its width, a little past the site
+      for (const auto& r : document.siteRoadEdges(*boundary)) {
+        gp_Vec along(r.edge[0], r.edge[1]);
+        along.SetZ(0);
+        if (r.road->widthMm <= 0 || along.Magnitude() < 1.0) continue;
+        along.Normalize();
+        const gp_Vec out = doc::detail::siteOutward(boundary->vertices, r.edge[0], r.edge[1]) * r.road->widthMm;
+        const gp_Pnt a = r.edge[0].Translated(along * -3000.0), b = r.edge[1].Translated(along * 3000.0);
+        roadBands.push_back({proj.uv(a), proj.uv(b), proj.uv(b.Translated(out)), proj.uv(a.Translated(out))});
+      }
       for (const auto& point : drainage.points) {
         const gp_Pnt2d c = uv(point.at);
         const double r = 1.6 * sp;
@@ -2545,6 +2557,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           text += std::string(" 管底 ") + level;
         }
         view.bracingMarks.push_back(View::BracingMark::led(c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), c, text, view.markTextHeight));  // lane draftfix2 (A-7)
+        // Lane drawsmall4: one of the site's own (the public one is at the road anyhow): its words in the road say so.
+        bool inSite = false;
+        for (std::size_t i = 0, j = siteOutline.size() - 1; i < siteOutline.size(); j = i++)
+          if ((siteOutline[i].Y() > c.Y()) != (siteOutline[j].Y() > c.Y()) &&
+              c.X() < (siteOutline[j].X() - siteOutline[i].X()) * (c.Y() - siteOutline[i].Y()) / (siteOutline[j].Y() - siteOutline[i].Y()) + siteOutline[i].X())
+            inSite = !inSite;
+        if (inSite && (point.kind == "sewage_basin" || point.kind == "rain_basin") && !roadBands.empty()) {
+          view.bracingMarks.back().notIn = roadBands;
+          view.bracingMarks.back().longer = text + "（敷地内）";
+        }
       }
       // Lane septic (docs/lanes/septic.md): the septic tank where it is (its size when given, else a mark), crossed, with
       // its name, people and where its water goes (表一（四） 配置図「浄化槽の位置及び…放流水の放流先又は放流方法」).
@@ -4810,7 +4832,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                               "の側端 必要" + metresOf("required_m") + " 存在" + metresOf("existing_m");
           if (strip.contains("required_m") && strip.at("required_m").is_number() && strip.contains("existing_m") &&
               strip.at("existing_m").is_number())
-            words += strip.at("existing_m").get<double>() + 1e-9 >= strip.at("required_m").get<double>() ? "　充足" : "　不足";
+            words += construction::wallRowToConfirm(row) ? "　要確認"  // lane wallpart1: a wall left out may turn it either way
+                     : strip.at("existing_m").get<double>() + 1e-9 >= strip.at("required_m").get<double>() ? "　充足" : "　不足";
           view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), words, 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
           // docs/lanes/struct2 (A1-9): the ground of the side part's floor area (its 区画 and the formula) and of its need.
           if (strip.contains("area_basis"))
@@ -4828,6 +4851,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                         ? "金物の記号だけを書いています。壁記号・室・四分割の側端部分は耐力壁配置図にあります。　破線：壁量に入れていない壁"
                                     : walls > 0 ? "脇の英字は耐力壁の壁記号（仕様・倍率・長さは耐力壁仕様一覧と存在壁量の算定の表）　破線：壁量に入れていない壁、四分割の側端部分"
                                               : "この階の耐力壁は、壁量の計算の入力にありません");
+    // Lane wallpart1 (docs/406 その 33): the walls left out, by name, on the storey's own sheet.
+    if (const std::string left = construction::leftOutNote(report, spec.bracingFloor); !left.empty()) view.calculationNotes.push_back(left);
   }
 
   // docs/247: the words in the insulation ranges, placed after the room tags (so they keep clear of them).
@@ -5236,8 +5261,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           // its height, where it is not the GL and there is room for the words
           const double from = std::max(std::min(a.X(), b.X()), u0), to = std::min(std::max(a.X(), b.X()), u1), z = ground.line[i].Y();
           if (std::abs(ground.line[i + 1].Y() - z) >= 1.0 || std::abs(z - *gl) < 1.0 || to - from < 6.0 * sp) continue;
-          const gp_Pnt2d on((from + to) / 2, a.Y());
-          view.bracingMarks.push_back(View::BracingMark::led(on.Translated(gp_Vec2d(0, -4.5 * sp)), on, "地盤 " + heightWords(z - siteDatumZ(document)), 2.5));
+          // Lane drawsmall4 (例題E・F・G・N 矩計図: 「地盤 +31」 beside the footing, its leader lost under other words): on a short
+          // piece at the drawing's edge, at the end away from the building, right under the line.
+          const bool atLeft = spec.window && from < u0 + 1.0, atRight = spec.window && to > u1 - 1.0;
+          const bool brief = atLeft != atRight && to - from < 40.0 * sp;
+          const gp_Pnt2d on(brief ? (atLeft ? from + 8.0 * sp : to - 8.0 * sp) : (from + to) / 2, a.Y());
+          view.bracingMarks.push_back(View::BracingMark::led(on.Translated(gp_Vec2d(0, (brief ? -2.6 : -4.5) * sp)), on, "地盤 " + heightWords(z - siteDatumZ(document)), 2.5));
         }
         if (drawn && !ground.note.empty()) view.calculationNotes.push_back(ground.note);
       }
@@ -7060,9 +7089,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     std::map<std::string, std::vector<std::string>> openingLetters;
     const auto materials = doc::Modeler::structuralMaterialsOf(document);
     const auto materialOf = [&](const std::string& role) {
+      if (construction::materialWithPart(role)) return std::string();  // lane roofux1fix
       for (const auto& m : materials)
         if (m.role == role) return m.material;
-      if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return std::string();  // lane houses2: 「それ以外」 is the timber's
+      if (role == "wall_panel" || role == "floor_sheathing") return std::string();  // lane houses2: 「それ以外」 is the timber's
       for (const auto& m : materials)
         if (m.role == "default") return m.material;
       return std::string();
@@ -7075,9 +7105,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (part.contains("length_mm") && part.at("length_mm").is_number()) r.second.insert(std::lround(part.at("length_mm").get<double>()));
     }
     const auto gradeOf = [&](const std::string& role) {
+      if (construction::materialWithPart(role)) return std::string("—");  // no structural grade
       for (const auto& m : materials)
         if (m.role == role) return m.grade;
-      if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return std::string();
+      if (role == "wall_panel" || role == "floor_sheathing") return std::string();
       for (const auto& m : materials)
         if (m.role == "default") return m.grade;
       return std::string();

@@ -1,8 +1,11 @@
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
+#include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/doc/BayWindow.h"  // lane slopewin1
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
 #include "KeptArguments.h"  // lane fuzz1
+#include "MadeAgain.h"  // lane fuzz1
+#include "ToldBeside.h"  // lane fuzz1
 #include "WallShapes.h"  // lane perf6
 #include "sbr/doc/RoofPartsJson.h"
 #include "TrimWall.h"  // lane trimedit
@@ -1110,6 +1113,16 @@ Status Modeler::setLevels(std::vector<FloorLevel> levels) {
       return Status::failure("A level's basement is \"\", \"yes\" or \"no\"");
     if (l.id.empty()) l.id = "L" + std::to_string(next++);
     if (!ids.insert(l.id).second) return Status::failure("Level ids must be unique");
+  }
+  // Lane fuzz1: a generated frame is made again on its own levels: with one of them gone it never could be.
+  for (const Object& o : document_.objects()) {
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group || group->constructionFrame.empty()) continue;
+    const nlohmann::json frame = nlohmann::json::parse(group->constructionFrame, nullptr, false);
+    if (!frame.is_object() || !frame.contains("levels") || !frame["levels"].is_object()) continue;
+    for (const FloorLevel& l : document_.settings().levels)
+      if (!ids.count(l.id) && std::any_of(frame["levels"].begin(), frame["levels"].end(), [&](const nlohmann::json& of) { return of == l.id; }))
+        return Status::failure("レベル「" + l.name + "」は架構「" + o.name + "」が使っているので消せません。高さだけ変えるか、先に架構を消します");
   }
   std::stable_sort(levels.begin(), levels.end(),
                    [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
@@ -5309,6 +5322,8 @@ Status Modeler::setStructuralMaterials(const std::vector<StructuralMaterial>& it
     const std::string where = "材料 " + std::to_string(i + 1) + ": ";
     if (m.role != "default" && !roles.contains(m.role))
       return Status::failure(where + "部位は木造の部材の役割（sill, column, beam など get_construction_guide の roles）か default です");
+    if (construction::materialWithPart(m.role))  // lane roofux1fix
+      return Status::failure(where + "鼻隠し（fascia）・野地板（roof_sheathing）は構造材ではありません。材料は架構の屋根まわりの部材（generate_frame の roof_parts の material）に入れます");
     if (!seen.insert(m.role).second) return Status::failure(where + "同じ部位が2回あります: " + m.role);
     if (m.material.empty()) return Status::failure(where + "材料（樹種等）が要ります");
     for (const std::string* text : {&m.material, &m.grade, &m.source, &m.moisture, &m.treatment})
@@ -6754,6 +6769,36 @@ Result<Modeler::MaterialAt> Modeler::materialAt(const ObjectId& id, const TopoDS
   return out;
 }
 
+namespace {
+// Lane fuzz1: the frames and foundations made on these (a grid, a frame) that stay when these go, and could not be made again.
+std::string madeOn(const Document& document, const std::set<ObjectId>& going) {
+  std::string out;
+  const auto uses = [&](const std::string& stored, const char* key) {
+    const nlohmann::json plan = stored.empty() ? nlohmann::json() : nlohmann::json::parse(stored, nullptr, false);
+    const nlohmann::json inputs = plan.is_object() ? plan.value("inputs", nlohmann::json::object()) : nlohmann::json();
+    return inputs.is_object() && inputs.contains(key) && inputs[key].is_string() && going.count(inputs[key].get<std::string>()) > 0;
+  };
+  for (const Object& o : document.objects()) {
+    if (going.count(o.id)) continue;
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group) continue;
+    if (uses(group->constructionFrame, "grid")) out += (out.empty() ? "" : "・") + ("架構「" + o.name + "」");
+    if (uses(attributeOf(o, "foundation_plan"), "frame")) out += (out.empty() ? "" : "・") + ("基礎「" + o.name + "」");
+  }
+  return out;
+}
+// ... and how many walls and members that stay are pinned to them.
+void tellPinned(const Document& document, const std::set<ObjectId>& going) {
+  const auto pinned = std::count_if(document.objects().begin(), document.objects().end(), [&](const Object& o) {
+    if (going.count(o.id)) return false;
+    if (o.gridPin && going.count(o.gridPin->grid)) return true;
+    const std::string wall = attributeOf(o, kWallGridPin);
+    return !wall.empty() && std::any_of(going.begin(), going.end(), [&](const ObjectId& id) { return wall.find(id) != std::string::npos; });
+  });
+  if (pinned > 0) tellBeside("この通り芯に付けてあった " + std::to_string(pinned) + " 個は、もう通り芯について動きません（取り消しで戻ります）");
+}
+}  // namespace
+
 Status Modeler::remove(const std::vector<ObjectId>& ids) {
   ChangeSet changes(document_);
   bool any = false;
@@ -6776,6 +6821,18 @@ Status Modeler::remove(const std::vector<ObjectId>& ids) {
   if (const Status grids = gridUp(document_, changes, document_.regenContext()); !grids) return grids;
   refitStairOpenings(document_, changes, document_.regenContext());  // a stair erased: its floor closes
   refitWallsToRoofs(document_, changes, document_.regenContext());   // a wall erased: its neighbours' mitres (docs/159)
+  std::set<ObjectId> going;
+  bool groups = false;
+  for (const ObjectId& id : ids)
+    for (const ObjectId& one : document_.subtree(id)) {
+      going.insert(one);
+      groups = groups || std::holds_alternative<GroupNode>(document_.find(one)->recipe.base);
+    }
+  if (groups) {
+    tellPinned(document_, going);
+    if (const std::string left = madeOn(document_, going); !left.empty())
+      tellBeside("元になる物（通り芯か架構）を消したので、" + left + "は作り直せなくなりました（取り消しで戻ります）");
+  }
   history_.execute(changes.build("Delete"));
   return Status::success();
 }
@@ -7300,7 +7357,10 @@ void forgetOpeningValues(Object& object, const std::string& key, const std::vect
   if (stored == object.attributes.end()) return;
   nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
   if (!all.is_object() || !all.contains(key) || !all.at(key).is_object()) return;
-  for (const char* name : names) all.at(key).erase(name);
+  std::size_t gone = 0;
+  for (const char* name : names) gone += all.at(key).erase(name);
+  if (gone > 0)
+    tellBeside("「" + object.name + "」の開口の窓が変わったので、前の窓に入れてあった値（換気に有効な面積・排煙の割合）を消しました。set_opening_daylight・set_opening_smoke で入れ直します");
   if (all.at(key).empty()) all.erase(key);
   if (all.empty()) object.attributes.erase(stored);
   else stored->second = all.dump();
@@ -8375,22 +8435,6 @@ void keepWhatWasPutOn(const Object& was, Object& made) {
   for (const auto& [key, value] : was.attributes)
     if (key != "top_level" && key != "base_level" && key != "ceiling_made" && key != "ceiling_shape") made.attributes.emplace(key, value);
 }
-
-// A canopy made again as `now`: the same, and the porches that name it name the new one.
-void canopyTakesOver(const Document& document, ChangeSet& changes, const Object& was, const ObjectId& now) {
-  Object canopy = *document.find(now);
-  keepWhatWasPutOn(was, canopy);
-  changes.modify(canopy);
-  for (const Object& o : document.objects()) {
-    if (attributeOf(o, "kind") != "porch") continue;
-    nlohmann::json j = nlohmann::json::parse(attributeOf(o, "porch"), nullptr, false);
-    if (!j.is_object() || !j.contains("spec") || !j["spec"].is_object() || j["spec"].value("canopy", std::string()) != was.id) continue;
-    j["spec"]["canopy"] = now;
-    Object porch = o;
-    porch.attributes["porch"] = j.dump();
-    changes.modify(porch);
-  }
-}
 }  // namespace
 
 Result<ObjectId> Modeler::changeCanopy(const ObjectId& id, const CanopySpec& spec) {
@@ -8406,21 +8450,14 @@ Result<ObjectId> Modeler::changeCanopy(const ObjectId& id, const CanopySpec& spe
                           std::find_if(list->begin(), list->end(), [&](const OpeningInfo& x) { return x.id == openingId; });
   if (!list || op == list->end()) return R::failure("Its opening is gone: make the canopy again");
   const std::size_t index = op->index;
-  history_.beginGroup("Change Canopy");
-  if (const Status s = remove({id}); !s) {
-    history_.abortGroup();
-    return R::failure(s.message());
-  }
-  const auto made = makeCanopy(host, index, spec);
-  if (!made) {
-    history_.abortGroup();  // the old one back
-    return R::failure(made.error());
-  }
+  const auto made = madeAgain(*this, was, [&] { return makeCanopy(host, index, spec); });
+  if (!made) return R::failure(made.error());
+  Object again = *made;
+  keepWhatWasPutOn(was, again);
   ChangeSet changes(document_);
-  canopyTakesOver(document_, changes, was, *made);
+  changes.modify(again);
   history_.execute(changes.build("Change Canopy"));
-  history_.endGroup();
-  return *made;
+  return id;
 }
 
 Result<int> Modeler::changeOpeningType(const std::string& mark, const OpeningTypeChange& change) {
@@ -13602,6 +13639,144 @@ std::vector<ObjectId> Modeler::wallsFittedToRoof(const ObjectId& roof) const {
   return out;
 }
 
+namespace {
+// Lane houses6fix: how near the wall's line is to a side of a plan outline that runs with it, all of its middle: under it.
+bool onOutline(const std::vector<gp_Pnt>& poly, const WallBand& band) {
+  const gp_Pnt mid = band.start.Translated(gp_Vec(band.dir) * (band.length / 2));
+  for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+    const gp_Vec2d ab(poly[i].X() - poly[j].X(), poly[i].Y() - poly[j].Y());
+    const double length = ab.Magnitude();
+    if (length < 1.0 || std::abs(ab.X() * band.dir.X() + ab.Y() * band.dir.Y()) < 0.999 * length) continue;
+    const gp_Vec2d at(mid.X() - poly[j].X(), mid.Y() - poly[j].Y());
+    if (std::abs(at.Crossed(ab)) / length < 300.0 && at.Dot(ab) > 0 && at.Dot(ab) < length * length) return true;
+  }
+  return false;
+}
+// The outlines of the roofs that bear higher than `roof`.
+std::vector<std::vector<gp_Pnt>> higherRoofs(const Document& document, const geom::RoofSpec& roof, const ObjectId& id) {
+  std::vector<std::vector<gp_Pnt>> out;
+  for (const Object& o : document.objects()) {
+    if (o.id == id || attributeText(o, "kind") != "roof") continue;
+    if (const auto other = Modeler::roofSpecIn(document, o.id); other && other->height > roof.height + 1.0 && other->outline.size() >= 3) out.push_back(other->outline);
+  }
+  return out;
+}
+gp_Pnt wallFoot(const WallBand& band) { return std::get<RectangleProfile>(band.recipe.base).plane.origin.Transformed(band.toWorld); }
+// The wall's top over its foot as drawn, not as fitted to a roof.
+double drawnTop(const WallBand& band, double foot) {
+  const auto drawn = band.object->attributes.find(kHeightBefore);
+  return drawn == band.object->attributes.end() ? band.z1 : foot + std::atof(drawn->second.c_str());
+}
+bool insideOutline(const std::vector<gp_Pnt>& poly, const geom::PlanPoint& p) {
+  bool in = false;
+  for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+    if ((poly[i].Y() > p.y) != (poly[j].Y() > p.y) &&
+        p.x < (poly[j].X() - poly[i].X()) * (p.y - poly[i].Y()) / (poly[j].Y() - poly[i].Y()) + poly[i].X())
+      in = !in;
+  return in;
+}
+// Lane houses6fix: the storey a roof is of when it bears less than a metre over that storey's floor (小屋裏 2 階), told by where the
+// walls stand and not by how high they are drawn: Modeler::roofOwnFloor, wallsUnderRoof, roofSidesAtWalls, storeyShapesAbove.
+struct RoofStorey {
+  std::optional<double> floor;
+  std::vector<gp_Pnt> outline;
+  std::vector<std::vector<gp_Pnt>> higher;  // the outlines of the roofs that bear higher
+  geom::RoomRegions rooms;                  // what the walls of that floor enclose
+  double lowest = 1e300, bearing = 0;       // the lowest top (as drawn) of its walls on the outline
+
+  static constexpr double kIn = 500;  // how far off a side it is asked which side a room is on
+  bool room(const gp_Pnt& p) const { return geom::regionAt(rooms, {p.X(), p.Y()}).has_value(); }
+  bool underHigher(const WallBand& w) const {
+    return std::any_of(higher.begin(), higher.end(), [&](const auto& other) { return onOutline(other, w); });
+  }
+
+  RoofStorey(const Document& document, const geom::RoofSpec& roof, const ObjectId& id) : bearing(roof.height) {
+    if (roof.outline.size() < 3) return;
+    std::vector<std::pair<double, WallBand>> walls;  // all, by their feet
+    std::vector<double> floors;                      // the feet less than a metre under the roof's bearing height
+    for (const Object& o : document.objects())
+      if (auto band = wallBand(document, o)) {
+        const double foot = wallFoot(*band).Z();
+        walls.emplace_back(foot, std::move(*band));
+        if (foot < bearing - 1.0 && foot >= bearing - 1000.0 && std::none_of(floors.begin(), floors.end(), [&](double z) { return std::abs(z - foot) < 1.0; }))
+          floors.push_back(foot);
+      }
+    if (floors.empty()) return;
+    higher = higherRoofs(document, roof, id);
+    for (const gp_Pnt& p : roof.outline)  // as the roof numbers its sides (roofSidesAtWalls)
+      if (const gp_Pnt flat(p.X(), p.Y(), 0); outline.empty() || outline.back().Distance(flat) > 0.01) outline.push_back(flat);
+    if (outline.size() > 1 && outline.front().Distance(outline.back()) <= 0.01) outline.pop_back();
+    if (outline.size() < 3) return;
+    std::sort(floors.begin(), floors.end(), std::greater<double>());
+    for (const double z : floors) {
+      std::vector<geom::PlanWall> plan;
+      for (const auto& [foot, w] : walls)
+        if (std::abs(foot - z) <= 1.0) {
+          const gp_Pnt end = w.start.Translated(gp_Vec(w.dir) * w.length);
+          plan.push_back({{w.start.X(), w.start.Y()}, {end.X(), end.Y()}, w.right, w.leftExt});
+        }
+      rooms = geom::roomRegions(plan);
+      lowest = 1e300;
+      double all = 0, stood = 0, below = 0;
+      for (std::size_t k = 0; k < outline.size(); ++k) {
+        if (std::find(roof.wallSides.begin(), roof.wallSides.end(), static_cast<int>(k)) != roof.wallSides.end()) continue;
+        const gp_Pnt &a = outline[k], &b = outline[(k + 1) % outline.size()];
+        const gp_Vec along(a, b);
+        const double length = along.Magnitude();
+        if (length < 1.0) continue;
+        all += length;
+        gp_Vec in(-along.Y() / length, along.X() / length, 0);
+        const gp_Pnt mid = a.Translated(along * 0.5);
+        if (const gp_Pnt near1 = mid.Translated(in * 1.0); !insideOutline(outline, {near1.X(), near1.Y()})) in.Reverse();
+        // The parts of the side with a wall of this floor under them, and with one of a storey further down.
+        std::vector<std::pair<double, double>> here, under;
+        for (const auto& [foot, w] : walls) {
+          const bool same = std::abs(foot - z) <= 1.0;
+          if ((!same && foot > z) || std::abs(along.Dot(gp_Vec(w.dir))) < 0.999 * length) continue;
+          const gp_Vec to(a, gp_Pnt(w.start.X(), w.start.Y(), 0));
+          if (along.Crossed(to).Magnitude() / length > 300.0 || (same && underHigher(w))) continue;
+          const double s0 = to.Dot(along) / length, s1 = s0 + w.length * gp_Vec(w.dir).Dot(along) / length;
+          const double from = std::max(0.0, std::min(s0, s1)), until = std::min(length, std::max(s0, s1));
+          if (until <= from) continue;
+          (same ? here : under).emplace_back(from, until);
+          if (same) lowest = std::min(lowest, drawnTop(w, foot));
+        }
+        const auto on = [](const auto& parts, double s) { return std::any_of(parts.begin(), parts.end(), [&](const auto& p) { return p.first <= s && s <= p.second; }); };
+        const int steps = std::max(1, static_cast<int>(std::ceil(length / 100.0)));
+        for (int i = 0; i < steps; ++i) {
+          const double s = (i + 0.5) * length / steps, piece = length / steps;
+          const gp_Pnt at = a.Translated(along * (s / length));
+          const bool inside = room(at.Translated(in * kIn));
+          // (a wall with its room only on the other side is the storey's beside the roof: a 下屋 in the bend of an upper storey)
+          if (on(here, s) && (inside || !room(at.Translated(in * -kIn)))) stood += piece;
+          else if (!inside && !rooms.regions.empty() && !on(here, s) && on(under, s)) below += piece;
+        }
+      }
+      // (below: the storey's rooms stop short of a side the storey further down goes on to: a lower roof drawn on under them)
+      if (all > 0 && stood > 0.51 * all && below < 600.0) {
+        floor = z;
+        return;
+      }
+    }
+  }
+
+  // Whether the wall is this storey's, so not one standing higher than the roof, whatever it is drawn to. Not under a higher roof, nor
+  // the wall to a further part of the same floor when it is drawn well above the others (a whole storey beside a 小屋裏).
+  bool owns(const WallBand& w) const {
+    const double foot = wallFoot(w).Z();
+    if (!floor || foot < *floor - 1.0 || foot >= bearing - 1.0 || underHigher(w)) return false;
+    if (drawnTop(w, foot) <= lowest + 500.0 || !onOutline(outline, w)) return true;
+    const gp_Pnt mid = w.start.Translated(gp_Vec(w.dir) * (w.length / 2));
+    const gp_Pnt l = mid.Translated(gp_Vec(w.left) * kIn), r = mid.Translated(gp_Vec(w.left) * -kIn);
+    return room(insideOutline(outline, {l.X(), l.Y()}) ? r : l) == false;
+  }
+};
+}  // namespace
+
+std::optional<double> Modeler::roofOwnFloor(const Document& document, const geom::RoofSpec& roof, const ObjectId& id) {
+  return RoofStorey(document, roof, id).floor;
+}
+
 std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   std::vector<ObjectId> out;
   const auto stored = storedRoof(document_, roofId);
@@ -13652,17 +13827,18 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   // Lane houses6a: a 下屋 raised a little over the upper floor (for its 登り梁) is still over the storey below. The upper
   // storey's wall beside it starts less than a metre below its bearing height and is itself (as drawn, not as fitted) well
   // above that; such a level counts only where a low wall of that storey (小屋裏) stands on it.
-  const auto footOf = [](const WallBand& band) { return std::get<RectangleProfile>(band.recipe.base).plane.origin.Transformed(band.toWorld); };
-  const auto beside = [&](const Object& o, const WallBand& band, double foot) {
-    if (foot < roof.height - 1000.0) return false;
-    double top = band.z1;
-    if (const auto drawn = o.attributes.find(kHeightBefore); drawn != o.attributes.end()) top = foot + std::atof(drawn->second.c_str());
-    return top > roof.height + 500.0;
+  // Lane houses6fix: not by the walls' heights alone. A 小屋裏 storey's walls drawn well over the roof's bearing height were taken for
+  // the upper storey beside a 下屋, and the storey below went up through its floor: where most of the outline has walls of that
+  // storey under it, the roof is that storey's, however high they are drawn. (A wall under a higher roof is still that roof's.)
+  const RoofStorey own(document_, roof, roofId);
+  const auto footOf = [](const WallBand& band) { return wallFoot(band); };
+  const auto beside = [&](const WallBand& band, double foot) {
+    return foot >= roof.height - 1000.0 && drawnTop(band, foot) > roof.height + 500.0 && !own.owns(band);
   };
   const auto standsOn = [&](double level) {
     for (const Object& o : document_.objects())
       if (const auto band = wallBand(document_, o))
-        if (const double foot = footOf(*band).Z(); std::abs(foot - level) < 1.0 && !beside(o, *band, foot) &&
+        if (const double foot = footOf(*band).Z(); std::abs(foot - level) < 1.0 && !beside(*band, foot) &&
                                                    within(band->start.Translated(gp_Vec(band->dir) * (band->length / 2))))
           return true;
     return false;
@@ -13671,12 +13847,15 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   for (const FloorLevel& l : document_.settings().levels)
     if (l.elevation < roof.height - 1.0 && (!storey || l.elevation > *storey) && (l.elevation < roof.height - 1000.0 || standsOn(l.elevation)))
       storey = l.elevation;
+  if (own.floor && (!storey || *own.floor > *storey)) storey = own.floor;  // (its floor need not be in the levels)
   for (const Object& o : document_.objects()) {
     const auto band = wallBand(document_, o);
     if (!band) continue;
     const gp_Pnt foot = footOf(*band);
-    if (foot.Z() >= roof.height - 1.0 || beside(o, *band, foot.Z())) continue;  // stands on or above the bearing height: another storey
-    if (storey && foot.Z() < *storey - 1.0 && band->z1 < roof.height - 1.0) continue;  // a storey further down
+    if (foot.Z() >= roof.height - 1.0 || beside(*band, foot.Z())) continue;  // stands on or above the bearing height: another storey
+    double top = band->z1;  // lane houses6fix: as drawn (one raised to a roof is no wall through the storeys for that)
+    if (const auto drawn = o.attributes.find(kHeightBefore); drawn != o.attributes.end()) top = std::min(top, foot.Z() + std::atof(drawn->second.c_str()));
+    if (storey && foot.Z() < *storey - 1.0 && top < roof.height - 1.0) continue;  // a storey further down
     // Lane houses6b (D-8): nor one fitted to a higher roof already (the wall a lean-to stands against: its top is that roof's).
     if (const auto fitted = o.attributes.find(kTopRoof); fitted != o.attributes.end() && fitted->second != roofId)
       if (const auto other = storedRoof(document_, fitted->second); other && roofInFrame(other->first, other->second).height > roof.height + 1.0) continue;
@@ -13698,9 +13877,11 @@ std::vector<int> Modeler::roofSidesAtWalls(const geom::RoofSpec& roof) const {
   const std::size_t n = points.size();
   if (n < 3) return out;
   // Walls that stand well above the roof's bearing height and start no more than a metre above it.
+  // Lane houses6fix: not those of the storey the roof is itself of (小屋裏 2 階), however high they are drawn.
+  const RoofStorey own(document_, roof, {});
   std::vector<WallBand> walls;
   for (const Object& o : document_.objects())
-    if (const auto band = wallBand(document_, o); band && band->z1 > roof.height + 500.0 && band->z0 < roof.height + 1000.0) walls.push_back(*band);
+    if (const auto band = wallBand(document_, o); band && band->z1 > roof.height + 500.0 && band->z0 < roof.height + 1000.0 && !own.owns(*band)) walls.push_back(*band);
   for (std::size_t k = 0; k < n; ++k) {
     const gp_Pnt &a = points[k], &b = points[(k + 1) % n];
     const double length = a.Distance(b);
@@ -13738,11 +13919,12 @@ std::vector<int> Modeler::roofSidesAtWalls(const geom::RoofSpec& roof) const {
 std::vector<std::vector<gp_Pnt>> Modeler::storeyShapesAbove(const geom::RoofSpec& roof, const ObjectId& roofId) const {
   // The walls docs/161 counts as standing higher: well above the roof's bearing height, starting
   // no more than a metre above it. Not the walls standing up to this roof itself (their bands
-  // reach its ridge).
+  // reach its ridge), nor (lane houses6fix) those of the storey it is of (小屋裏 2 階), however high they are drawn.
+  const RoofStorey own(document_, roof, roofId);
   std::vector<geom::PlanWall> plan;
   for (const Object& o : document_.objects()) {
     const auto band = wallBand(document_, o);
-    if (!band || !(band->z1 > roof.height + 500.0 && band->z0 < roof.height + 1000.0)) continue;
+    if (!band || !(band->z1 > roof.height + 500.0 && band->z0 < roof.height + 1000.0) || own.owns(*band)) continue;
     if (const auto fitted = o.attributes.find(kTopRoof); !roofId.empty() && fitted != o.attributes.end() && fitted->second == roofId) continue;
     const gp_Pnt end = band->start.Translated(gp_Vec(band->dir) * band->length);
     plan.push_back({{band->start.X(), band->start.Y()}, {end.X(), end.Y()}, band->right, band->leftExt});
@@ -14645,18 +14827,10 @@ Result<ObjectId> Modeler::changeBalcony(const ObjectId& id, const BalconySpec& s
   if (const auto place = balconyPlace(document_, spec); !place) return R::failure(place.error());
   const Object was = *b;
   const gp_Trsf inParent = document_.parentTransform(*b).Inverted();  // (it is made in world coordinates)
-  history_.beginGroup("Change Balcony");
-  if (const Status s = remove({id}); !s) {
-    history_.abortGroup();
-    return R::failure(s.message());
-  }
-  const auto made = createBalcony(spec);
-  if (!made) {
-    history_.abortGroup();
-    return R::failure(made.error());
-  }
+  const auto made = madeAgain(*this, was, [&] { return createBalcony(spec); });
+  if (!made) return R::failure(made.error());
   // Its name, and what else was put on it (its tag, its material, its group: lane fuzz2), stay.
-  Object again = *document_.find(*made);
+  Object again = *made;
   again.name = was.name;
   again.layer = was.layer;
   again.material = was.material;
@@ -14671,8 +14845,7 @@ Result<ObjectId> Modeler::changeBalcony(const ObjectId& id, const BalconySpec& s
   ChangeSet changes(document_);
   changes.modify(again);
   history_.execute(changes.build("Change Balcony"));
-  history_.endGroup();
-  return *made;
+  return id;
 }
 
 RoomInfo Modeler::roomAt(const gp_Pnt& at) const { return regionInfo(document_, at); }
@@ -14891,6 +15064,16 @@ std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const 
   }
   return out;
 }
+// Lane fuzz1: the board just made is the one that was there before (`was`, taken away in this same step), at its place in the
+// list: what follows the ceiling or names it by its id keeps it when a wall moves.
+Command ceilingStays(const Document& document, const ObjectId& made, Object board, const Object& was, std::optional<std::size_t> place) {
+  board.id = was.id;
+  Command command;
+  command.name = "Ceiling";
+  command.deltas.push_back({made, *document.find(made), std::nullopt, document.indexOf(made)});
+  command.deltas.push_back({board.id, std::nullopt, std::move(board), place});
+  return command;
+}
 }  // namespace
 
 Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& rooms) {
@@ -14925,6 +15108,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       old.push_back(o.id);
     }
     const std::optional<Object> before = old.empty() ? std::nullopt : std::optional<Object>(*document_.find(old.front()));
+    const auto place = old.empty() ? std::nullopt : document_.indexOf(old.front());
     if (!old.empty()) {
       if (const Status gone = remove(old); !gone) {
         history_.abortGroup();
@@ -14947,7 +15131,12 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
                                                         {"highest", std::round(sloped->highest)},
                                                         {"volume", std::round(sloped->volume / 1e6)}}
                                              .dump();
-      if (before) keepWhatWasPutOn(*before, board);  // lane fuzz2: its insulation, a material, a tag
+      if (before) {
+        keepWhatWasPutOn(*before, board);  // lane fuzz2: its insulation, a material, a tag
+        history_.execute(ceilingStays(document_, *made, std::move(board), *before, place));
+        out.made.push_back(before->id);
+        continue;
+      }
       ChangeSet changes(document_);
       changes.modify(board);
       history_.execute(changes.build("Ceiling"));
@@ -15003,7 +15192,12 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     if (!holes.empty()) made_["holes"] = holes;  // as looked at, also when none of the room was under them (codereview3)
     if (openVolume > 1e3) made_["open_volume"] = openVolume;
     board.attributes["ceiling_made"] = made_.dump();
-    if (before) keepWhatWasPutOn(*before, board);
+    if (before) {
+      keepWhatWasPutOn(*before, board);
+      history_.execute(ceilingStays(document_, madeId, std::move(board), *before, place));
+      out.made.push_back(before->id);
+      continue;
+    }
     ChangeSet changes(document_);
     changes.modify(board);
     history_.execute(changes.build("Ceiling"));
@@ -15084,13 +15278,15 @@ void Modeler::followCeilings(const Command& step) {
     bool ok = true;
     for (const Canopy& c : canopies) {
       const Object was = *document_.find(c.id);
-      const auto made = remove({c.id}) ? makeCanopy(c.host, c.index, c.spec) : Result<ObjectId>::failure("");
+      const auto made = madeAgain(*this, was, [&] { return makeCanopy(c.host, c.index, c.spec); });
       if (!made) {
         ok = false;
         break;
       }
+      Object again = *made;
+      keepWhatWasPutOn(was, again);
       ChangeSet changes(document_);
-      canopyTakesOver(document_, changes, was, *made);
+      changes.modify(again);
       history_.execute(changes.build("Canopies Follow"));
     }
     if (ok) history_.endGroup();
@@ -17585,6 +17781,13 @@ Result<ObjectId> Modeler::group(const std::vector<ObjectId>& ids, const std::str
 Status Modeler::ungroup(const ObjectId& groupId) {
   const Object* g = document_.find(groupId);
   if (!g || g->kind() != ObjectKind::Group) return Status::failure("Not a group");
+  const std::string left = madeOn(document_, {groupId});
+  if (!left.empty() && std::get<GroupNode>(g->recipe.base).grid)  // lane fuzz1: it was let go of without a word
+    return Status::failure("通り芯「" + g->name + "」は" + left + "が使っているので、ほどけません");
+  if (!left.empty()) tellBeside("「" + g->name + "」をほどいたので、" + left + "は作り直せなくなりました（取り消しで戻ります）");
+  if (!std::get<GroupNode>(g->recipe.base).constructionFrame.empty())
+    tellBeside("架構「" + g->name + "」をほどいたので、部材は残りますが、架構としては作り直せなくなりました（取り消しで戻ります）");
+  tellPinned(document_, {groupId});
   ChangeSet changes(document_);
   for (const ObjectId& id : document_.children(groupId)) {
     Object child = *document_.find(id);

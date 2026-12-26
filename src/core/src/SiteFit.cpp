@@ -149,6 +149,9 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
 void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
   const UnderfloorReach under = underfloorReach(document);
   if (under.parts.empty()) return;
+  // Lane houses6fix: the 防湿コンクリート in the way of the 人通口: they are there, too low to go through.
+  const std::string fill = under.overFill > 0 ? "防湿コンクリートの上端（damp_proof_top_z）が人通口 " + std::to_string(under.overFill) +
+                                                    " か所をふさぎ、残る高さが足りません。上端を下げるか、人通口の高さ・位置を直します。又は" : std::string();
   const auto place = [&](const UnderfloorPart& p) {
     std::string rooms;
     for (std::size_t k = 0; k < p.rooms.size() && k < 3; ++k) rooms += (rooms.empty() ? "「" : "・「") + p.rooms[k] + "」";
@@ -163,7 +166,7 @@ void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
     const bool dug = std::any_of(under.parts.begin(), under.parts.end(), [](const UnderfloorPart& p) { return p.dug; });
     f.todo = under.parts.size() == 1 ? "床下点検口を 1 か所以上置きます"
              : dug || !under.remakingJoins  // lane refbuild6fix: making it again would say the same
-                 ? std::string(dug ? "掘り下げた所の周りには人通口を足せない" : "人通口の自動ではつながらない") + "ので、分かれた床下ごとに床下点検口を足します"
+                 ? !fill.empty() ? fill + "、分かれた床下ごとに床下点検口を足します" : std::string(dug ? "掘り下げた所の周りには人通口を足せない" : "人通口の自動ではつながらない") + "ので、分かれた床下ごとに床下点検口を足します"
                                      : "床下点検口を置き、ほかの床下へは人通口でつなぎます（基礎を作り直すと、人通口の自動で全部の床下をつなぎます）";
     out.push_back(std::move(f));
     return;
@@ -176,6 +179,7 @@ void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
     f.ids = p.roomIds;
     f.text = place(p) + "へ、床下点検口からも人通口からも入れない";
     f.todo = p.dug ? "掘り下げた所の周りには人通口を足せないので、ここに床下点検口を足します"
+             : !fill.empty() ? fill + "、ここに床下点検口を足します"
              : !under.remakingJoins
                  ? "基礎を作り直しても、人通口の自動ではつながりません。ここに床下点検口を足すか、人通口の位置を指定します。土間で埋める作りなら土間を入力します"
                  : "基礎を作り直すと、人通口の自動で床下を全部つなぎます。ここに床下点検口を置くか、土間で埋める作りなら土間を入力します";
@@ -506,7 +510,8 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"hood_off_wall", "壁から離れたフード"}, {"joint_under_post", "上の柱の下に継手"}, {"stud_short", "間柱の長さ"}, {"short_piece", "短い材"},
       {"over_stock", "定尺を超える材"}, {"joint_in_cantilever", "持ち出しの継手"}, {"joint_at_eaves", "軒先の継手"}, {"board_in_joists", "床板と根太の高さ"},
       {"insulation_over_joist", "根太より厚い断熱"}, {"joist_across_entrance", "土間を横切る根太"}, {"balcony_beam_over_floor", "バルコニーの梁の高さ"},
-      {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"}};
+      {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
+      {"stair_hole_wide", "階段より大きい床の開口"}};
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
   return (it == kTitles.end() ? std::string("納まらない所") : it->second) + (place.empty() ? "" : "（" + place + "）");
@@ -548,6 +553,7 @@ const std::vector<Place> kPlaces = {
     {"unit_bath", {"平面詳細図"}},
     {"device_off_wall", {"平面詳細図"}},
     {"hatch_over_framing", {"床伏図"}},
+    {"stair_hole_wide", {"床伏図"}},
     {"joint_under_post", {"床伏図", "小屋伏図", "下屋伏図"}},
     {"fixture_before_door", {"平面詳細図"}},
     {"hood_off_wall", {"平面詳細図"}},

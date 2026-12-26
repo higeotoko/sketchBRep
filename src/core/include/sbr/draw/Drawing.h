@@ -390,6 +390,9 @@ struct View {
     std::vector<gp_Pnt2d> alongIt;
     // Lane drawsmall3: the words said instead when they find no place close to their point (with the name of what they are of).
     std::string longer;
+    // Lane drawsmall4: areas (view units) the named thing is not in (a site plan's roads): words that come to stand in one
+    // say `longer` (a basin of the site named in the road).
+    std::vector<std::vector<gp_Pnt2d>> notIn;
     // Lane ceiling1: what its leader points at when the words are moved away from `at` (a fitting's centre); `at` when not set.
     std::optional<gp_Pnt2d> target;
     // Lane workfix1: with `room`, a 天井伏図's room too small for its words: led out from one of these points in the room by

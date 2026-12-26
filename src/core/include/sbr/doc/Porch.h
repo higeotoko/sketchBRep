@@ -124,6 +124,9 @@ struct PorchCount {
 // an end).
 using PlanTest = std::function<bool(double, double)>;
 std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& inBuilding);
+// The wall's centre line behind `face` (the lines the areas are counted by), probed at the offsets `at` along it; nothing
+// when the plan cannot be read there (lane sheeteyes2; the balconies too, lane mockreview3).
+std::optional<double> centreLineBehind(const gp_Pnt& face, const gp_Vec& out, const gp_Vec& along, const std::vector<double>& at, const PlanTest& inBuilding);
 // A canopy no porch takes: the part inside the lines 1 m back from its ends (令2条1項2号, 神奈川 図2-8). Empty when none.
 std::vector<std::vector<gp_Pnt>> canopyCounted(const Document& document, const Object& canopy, const PlanTest& inBuilding);
 
@@ -139,7 +142,7 @@ std::vector<PlanRect> eavesCountedCells(const PlanRect& canopy, const std::vecto
 // behind the door when there is one, else the door's foot − 180 (the 玄関 of 熊本県's example: not a law's value); for
 // "ground", one rise under the door's foot. Returns its id.
 Result<ObjectId> makePorch(Modeler& modeler, const PorchSpec& spec);
-// Made again with `spec` (its name kept). Returns the new id.
+// Made again with `spec` (its name and id kept). Returns its id.
 Result<ObjectId> changePorch(Modeler& modeler, const ObjectId& id, const PorchSpec& spec);
 // The spec of `args` (JSON as make_porch takes it) over `base`.
 Result<PorchSpec> porchSpecFromJson(const std::string& argsJson, PorchSpec base = {});

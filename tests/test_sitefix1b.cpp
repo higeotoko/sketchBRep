@@ -400,9 +400,9 @@ TEST_F(SiteFix1c, WhatAPersonGaveIsNotLostUnsaid) {
   EXPECT_TRUE(has(now.second, "消えます（継手の形・緊結 1 件）")) << now.second;
   m.undo();
   EXPECT_TRUE(changes().first);
-  ok("save_selection", {{"name", "南の土台"}, {"ids", {marks.begin()->second}}});  // by its id: the timbers made again have new ones
+  ok("save_selection", {{"name", "南の土台"}, {"ids", {marks.begin()->second}}});  // by its id: the timber made again is the same one (lane fuzz1)
   now = changes();
-  EXPECT_FALSE(now.first) << now.second;
+  EXPECT_TRUE(now.first) << now.second;
   EXPECT_TRUE(has(now.second, "名前を付けた選択 1 件")) << now.second;
 }
 

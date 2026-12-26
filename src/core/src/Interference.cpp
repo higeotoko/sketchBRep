@@ -353,7 +353,14 @@ json checkInterference(const Document& d, const Options& options) {
       found.push_back({volume, std::move(row)});
     }
   }
-  std::stable_sort(found.begin(), found.end(), [](const Found& l, const Found& r) { return l.volume > r.volume; });
+  // Lane fuzz1: by the volume as told, then by the ids: many are alike to the last digits, and came in another order (or not
+  // within the limit) when the same file was opened again.
+  std::stable_sort(found.begin(), found.end(), [](const Found& l, const Found& r) {
+    const double lv = std::round(l.volume), rv = std::round(r.volume);
+    if (lv != rv) return lv > rv;
+    return std::pair(l.row["a"].get_ref<const std::string&>(), l.row["b"].get_ref<const std::string&>()) <
+           std::pair(r.row["a"].get_ref<const std::string&>(), r.row["b"].get_ref<const std::string&>());
+  });
   for (std::size_t k = 0; k < found.size() && static_cast<int>(k) < options.limit; ++k) clashes.push_back(found[k].row);
   json allowedRows = json::array();
   for (const Allowance& r : allowances)

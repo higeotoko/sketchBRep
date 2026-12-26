@@ -7,6 +7,7 @@ add_executable(sbr_core_tests
   test_sheeteyes1.cpp  # lane sheeteyes1 (docs/lanes/sheeteyes1.md)
   test_drawreview6.cpp  # lane drawreview6 (docs/lanes/drawreview6.md)
   test_drawsmall3.cpp  # lane drawsmall3 (docs/lanes/drawsmall3.md)
+  test_drawsmall4.cpp  # lane drawsmall4 (docs/lanes/drawsmall4.md)
   test_sheeteyes2.cpp  # lane sheeteyes2 (docs/lanes/sheeteyes2.md)
   test_robust1.cpp  # lane robust1 (docs/lanes/robust1.md)
   test_geometry_exchange.cpp
@@ -82,6 +83,7 @@ add_executable(sbr_core_tests
   test_refbuild6.cpp  # docs/lanes/refbuild6.md
   test_refbuild6fix.cpp  # docs/lanes/refbuild6fix.md
   test_digdetail1.cpp  # docs/lanes/digdetail1.md
+  test_houses6fix.cpp  # docs/lanes/houses6fix.md
   test_bwspeed.cpp  # docs/lanes/bwspeed.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
   test_wallframe2.cpp  # docs/lanes/wallframe2.md (M-6 の残り)
@@ -113,7 +115,8 @@ add_executable(sbr_core_tests
   test_found2.cpp  # docs/lanes/found2.md (人通口の手引きとの照合・独立基礎の接地圧)
   test_beams3.cpp  # docs/lanes/beams3.md (横架材の検討表・母屋の支え)
   test_calls1.cpp  # docs/lanes/calls1.md (lists in one call)
-  test_fuzz1.cpp ../tools/fuzz/Sequence.cpp  # docs/lanes/fuzz1.md (commands one after another)
+  test_fuzz1.cpp ../tools/fuzz/Sequence.cpp ../tools/fuzz/Watch.cpp  # docs/lanes/fuzz1.md (commands one after another)
+  test_fuzz3.cpp  # docs/lanes/fuzz1.md, second round (what a command did without a word)
   test_fuzz2.cpp  # docs/lanes/fuzz2.md (what the reading of the commands found)
   test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
   test_mcpaudit1.cpp  # docs/lanes/mcpaudit1.md (what only the screen could do)
@@ -152,6 +155,7 @@ add_executable(sbr_core_tests
   test_porch.cpp  # docs/lanes/porch.md
   test_porch2.cpp  # docs/lanes/porch2.md
   test_smallfix6.cpp  # docs/lanes/smallfix6.md
+  test_mockreview3.cpp  # docs/lanes/mockreview3.md
   test_gridframe.cpp  # docs/lanes/gridframe.md
   test_draftfix.cpp  # docs/lanes/draftfix.md
   test_draftfix2.cpp  # docs/lanes/draftfix2.md
@@ -215,6 +219,7 @@ add_executable(sbr_core_tests
   test_codereview5.cpp  # docs/lanes/codereview5.md
   test_houses5.cpp  # docs/lanes/houses5.md
   test_houses6.cpp  # docs/lanes/houses6a.md
+  test_wallpart1.cpp  # docs/lanes/wallpart1.md
   test_examplefix2.cpp  # docs/lanes/examplefix2.md
   test_sitefix1b.cpp  # docs/lanes/sitefix1b.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
@@ -788,6 +793,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_sitefix1b_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_sitefix1b COMMAND sbr_sitefix1b_gui_tests)
   set_tests_properties(gui_sitefix1b PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_roofux1fix_gui_tests test_roofux1fix_gui.cpp)  # docs/lanes/roofux1fix.md
+  set_target_properties(sbr_roofux1fix_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_roofux1fix_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_roofux1fix COMMAND sbr_roofux1fix_gui_tests)
+  set_tests_properties(gui_roofux1fix PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uxwalk3_gui_tests test_uxwalk3_gui.cpp)  # docs/lanes/uxwalk3.md
   set_target_properties(sbr_uxwalk3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uxwalk3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

@@ -532,10 +532,10 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
   const json q = parsed(checkWallQuantity(target.document()));
   for (const auto& r : q.value("rows", json::array()))
     rows.push_back({{"floor", r.value("floor", json())}, {"direction", r.value("direction", json())}, {"required_m", r.value("required_m", json())},
-                    {"existing_m", r.value("existing_m", json())}, {"status", r.value("status", json())}});
+                    {"existing_m", r.value("existing_m", json())}, {"status", r.value("status", json())}}), carryLeftOut(r, rows.back());
   json quarter = json::array();
   for (const auto& r : q.value("quarter_balance", json::array()))
-    quarter.push_back({{"floor", r.value("floor", json())}, {"direction", r.value("direction", json())}, {"status", r.value("status", json())}});
+    quarter.push_back({{"floor", r.value("floor", json())}, {"direction", r.value("direction", json())}, {"status", r.value("status", json())}}), carryLeftOut(r, quarter.back());
   if (!preview) kept() = Kept{};
   step(100, "終わりました");
   return {{"preview", preview}, {"applied", applied}, {"fails_before", before}, {"fails_after", after}, {"wall_quantity", rows},

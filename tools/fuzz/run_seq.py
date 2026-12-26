@@ -39,7 +39,7 @@ def part(index, spec):
                 ran, accepted = ran + int(m[1]), accepted + int(m[2])
             elif line.startswith("FIND "):
                 kind, command, _, what = line[5:].split(" | ", 3)
-                finds.append((f"{kind} | {command} | {same(what)[:150]}", index, case, line))
+                finds.append((f"{kind} | {command} | {same(what.split(' <= ')[0])[:150]}", index, case, line))
         if done.returncode == 0:
             break
         try:

@@ -3,6 +3,7 @@
 // {from_walls: true}, through the AI bridge: previewed, then applied as one undo step). A frame already there is made
 // again from the walls (replace, hand edits kept). What cannot be made is told with the reason and how to put it right;
 // nothing is changed then.
+#include <QMessageBox>
 #include <QScopedValueRollback>
 #include <QPushButton>
 #include <QStatusBar>
@@ -11,6 +12,7 @@
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/FrameMemberNotes.h"  // lane gui2
 
 namespace sbr::app {
@@ -140,6 +142,56 @@ void MainWindow::setUpWallFrameStaleChip() {
   wallFrameStaleTimer_->setSingleShot(true);
   wallFrameStaleTimer_->setInterval(700);
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkWallFrameStale);
+  // Lane roofux1fix: the roof changed since the frame was made (the walls' words do not say it).
+  roofFrameStaleChip_ = new QPushButton(tr("⚠ 屋根が変わりました（押すと架構を作り直す）"), this);
+  roofFrameStaleChip_->setObjectName(QStringLiteral("roofFrameStaleChip"));
+  roofFrameStaleChip_->setFlat(true);
+  roofFrameStaleChip_->setCursor(Qt::PointingHandCursor);
+  roofFrameStaleChip_->setStyleSheet(wallFrameStaleChip_->styleSheet());
+  roofFrameStaleChip_->hide();
+  statusBar()->addPermanentWidget(roofFrameStaleChip_);
+  connect(roofFrameStaleChip_, &QPushButton::clicked, this, &MainWindow::remakeFrameOffRoof);
+  connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkRoofFrameStale);
+}
+
+void MainWindow::checkRoofFrameStale() {
+  QStringList told;
+  for (const auto& off : construction::framesOffTheirRoofs(modeler_.document()))
+    told << QStringLiteral("%1：%2").arg(QString::fromStdString(off.name), QString::fromStdString(off.text));
+  roofFrameStaleChip_->setVisible(!told.isEmpty());
+  roofFrameStaleChip_->setToolTip(told.join(QStringLiteral("\n")) +
+                                  tr("\n押すと、架構を作った時と同じ入力で、今の屋根に合わせた架構をプレビューします（手で直した部材は残せます。Ctrl+Z で 1 回で戻せます）"));
+}
+
+void MainWindow::remakeFrameOffRoof() {
+  const auto offs = construction::framesOffTheirRoofs(modeler_.document());
+  if (offs.empty()) {
+    setStatus(tr("架構は今の屋根に合っています"));
+    return;
+  }
+  const std::string frame = offs.front().frame;
+  int frames = 0;
+  bool fromWalls = false;
+  for (const auto& o : modeler_.document().objects())
+    if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) {
+      ++frames;
+      if (o.id == frame) {
+        const json manifest = json::parse(g->constructionFrame, nullptr, false);
+        fromWalls = manifest.is_object() && manifest.value("inputs", json::object()).contains("from_walls");
+      }
+    }
+  if (frames == 1 && fromWalls) {  // the walls are read again too, as its own button does
+    makeFrameFromWalls();
+    return;
+  }
+  if (previewTimberFrame("{}", frame)) return;
+  if (lastError_.contains(QStringLiteral("requires_decision"))) {
+    const auto keep = QMessageBox::question(this, tr("手で編集した部材があります"),
+                                            tr("手で編集・追加・削除した部材を保持して、残りを作り直しますか？"),
+                                            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (keep != QMessageBox::Yes || previewTimberFrame("{}", frame, true)) return;
+  }
+  reportError(lastError_);
 }
 
 void MainWindow::checkWallFrameStale() {

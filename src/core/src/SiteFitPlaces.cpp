@@ -2,6 +2,7 @@
 // before a door, a drain under the porch, a hood away from the wall it blows through, a beam's joint under a post of the storey
 // over it. Found from the model for any house, and told with the place that is free where one can be worked out. See SiteFit.h.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -16,6 +17,8 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PlanPlaces.h"
 #include "sbr/doc/Porch.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetParts.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFit.h"
 #include "sbr/doc/VentOutlets.h"
@@ -243,6 +246,60 @@ void jointFits(const Document& document, std::vector<SiteFit>& out) {
         kBeams.at(kind) + "の継手が、上の階の柱の足元に当たる：" + f.text + (count[kind] > 4 ? " ほか" : ""),
         "架構を作り直すと、上の柱を避けた所で継ぎます。ほかに継ぐ所が無い時は、定尺を変えるか、下に柱を足します", std::move(f.ids));
 }
+// --- the frame's hole over a stair, wider than the stair ---
+// Lane mockreview3 (模擬審査 3 回目、例題G・N): the hole goes by the grid's bays and the stair does not: past the stair's end there
+// is no floor and no beam on the 2階床伏図 and the sections, and floor on the 平面図 and in the 床面積.
+constexpr double kHoleOverStair = 300.0;  // the wall and the clearance beside a stair are not told
+bool within(const std::vector<gp_Pnt>& outline, double x, double y) {
+  bool in = false;
+  for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+    const gp_Pnt &a = outline[i], &b = outline[j];
+    if ((a.Y() > y) != (b.Y() > y) && x < (b.X() - a.X()) * (y - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
+  }
+  return in;
+}
+void stairHoleFits(const Document& document, std::vector<SiteFit>& out) {
+  std::optional<double> floor;
+  for (const FloorLevel& l : document.settings().levels)
+    if (floorLevelStorey(l.name) == 2 && (!floor || l.elevation < *floor)) floor = l.elevation;
+  if (!floor) return;
+  for (const FloorHole& hole : floorHoles(document, "second_floor")) {
+    if (!hole.stair || !hole.given) continue;
+    const auto& h = hole.at;
+    std::optional<Box> stairs;  // all of them in this hole
+    std::vector<ObjectId> ids;
+    for (const Object& o : document.objects()) {
+      if (attr(o, "kind") != "stair") continue;
+      const auto b = boxOf(document, o);
+      if (!b || !b->meets(h[0], h[1], h[2], h[3]) || b->z0 > *floor - 600.0 || b->z1 < *floor - 600.0) continue;
+      if (!stairs) stairs = b;
+      stairs->x0 = std::min(stairs->x0, b->x0), stairs->y0 = std::min(stairs->y0, b->y0);
+      stairs->x1 = std::max(stairs->x1, b->x1), stairs->y1 = std::max(stairs->y1, b->y1);
+      ids.push_back(o.id);
+    }
+    if (!stairs) continue;
+    const std::array<std::array<double, 4>, 4> past = {{{h[0], h[1], stairs->x0, h[3]}, {stairs->x1, h[1], h[2], h[3]},
+                                                       {h[0], h[1], h[2], stairs->y0}, {h[0], stairs->y1, h[2], h[3]}}};
+    for (std::size_t k = 0; k < past.size(); ++k) {
+      const auto& p = past[k];
+      const double wide = k < 2 ? p[2] - p[0] : p[3] - p[1];
+      if (wide < kHoleOverStair) continue;
+      const double x = (p[0] + p[2]) / 2, y = (p[1] + p[3]) / 2;
+      // Only where the 平面図 has floor: a room of that storey that is not a void.
+      const RoomInfo* over = nullptr;
+      const auto rooms = Modeler::roomsIn(document);
+      for (const RoomInfo& r : rooms)
+        if (r.closed && r.centre.size() >= 3 && std::abs(r.at.Z() - *floor) < 300.0 && within(r.centre, x, y)) over = &r;
+      if (!over || namedAsVoid(over->name)) continue;
+      add(out, "stair_hole_wide", gp_Pnt(x, y, *floor),
+          "2 階の床の開口が階段より " + whole(wide) + " mm 大きく（" + gridPlace(document, gp_Pnt(x, y, *floor)) + " のあたり、" + whole(p[2] - p[0]) + "×" +
+              whole(p[3] - p[1]) + " mm）、床伏図と断面図ではそこに床と床梁が無いのに、平面図と床面積では「" + over->name + "」の床として数えている",
+          "床の開口を階段の端までにして受け梁を入れるか、開けたままにするなら吹抜けの室に分けます（床面積も変わります）", ids);
+      out.back().workOnly = false;  // the application's sheets differ from each other too
+      out.back().storey = 2;
+    }
+  }
+}
 }  // namespace
 
 void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out) {
@@ -251,5 +308,6 @@ void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out) {
   drainFits(document, out);
   hoodFits(document, out);
   jointFits(document, out);
+  stairHoleFits(document, out);
 }
 }  // namespace sbr::doc

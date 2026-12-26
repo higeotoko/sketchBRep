@@ -490,7 +490,8 @@ std::string foundationType(const Document& document) {
 
 // Lane structdraw (C-5): the foundation named with its sizes as the plan gives them (立上り・底盤 / 耐圧盤), the bars in the
 // foundation's detail.
-std::string foundationWords(const Document& document) {
+// Lane drawsmall4: `here`: where it is dug down, the 立上り is that much taller (掘り下げた例題N: 「高さ 600」 at one 900 high).
+std::string foundationWords(const Document& document, const DeepFoundation* here) {
   for (const Object& root : document.objects()) {
     const auto stored = root.attributes.find("foundation_plan");
     if (stored == root.attributes.end()) continue;
@@ -500,9 +501,10 @@ std::string foundationWords(const Document& document) {
     const std::string type = in.value("type", std::string("strip"));
     if (type == "pads") return "独立基礎";
     const double sw = in.value("stem_width", 150.0), sh = in.value("stem_height", type == "mat" ? 400.0 : 600.0);
-    std::string words = (type == "mat" ? "べた基礎" : "布基礎") + std::string("　立上り 幅 ") + mm(sw) + "・高さ " + mm(sh);
+    std::string words = (type == "mat" ? "べた基礎" : "布基礎") + std::string("　立上り 幅 ") + mm(sw) + "・高さ " + mm(sh + (here ? here->depth : 0.0));
     if (type == "mat") words += "　耐圧盤 厚 " + mm(in.value("slab_thickness", 150.0));
     else words += "　底盤 幅 " + mm(in.value("footing_width", 450.0)) + "・厚 " + mm(in.value("footing_thickness", 150.0));
+    if (here) words += std::string("（ここは") + (type == "mat" ? "耐圧盤" : "底盤") + "を " + mm(here->depth) + " 下げる）";
     return words;
   }
   return "基礎";
@@ -617,6 +619,11 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   }
   out.view = std::move(*made);
   draw::View& view = out.view;
+  // Lane drawsmall4: the place dug down just inside the wall, when the cut goes through one.
+  const std::vector<DeepFoundation> dugPlaces = deepFoundations(document);
+  const DeepFoundation* here = nullptr;
+  for (const DeepFoundation& d : dugPlaces)
+    if (d.outline.size() >= 3 && inOutline(d.outline, cut.point.Translated(outward * (wall.inner - 600.0)))) here = &d;
   const double sp = scale;  // model mm per paper mm
   std::set<ObjectId> seenBehind;  // lane structdraw (B-1)
   {
@@ -772,7 +779,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     if (ground && highest > *ground + 1.0)
       view.dimensions.push_back({gp_Pnt2d(left, at(*ground)), gp_Pnt2d(left, at(highest)), gp_Vec2d(-24.0 * sp, 0),
                                  "最高の高さ " + mm(highest - *ground)});
-    if (symbols) addFoundationDepth(document, view, left, -8.0 * sp);  // lane refcompare3: the construction set's
+    if (symbols) addFoundationDepth(document, view, left, -8.0 * sp, here);  // lane refcompare3: the construction set's
   }
 
   // Inside: per storey, the room the cut runs through (its name, its ceiling height) and the cut window's sill and head.
@@ -782,6 +789,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const RoomInfo* room = nullptr;
     RoomFinish finish;
     std::optional<double> ceiling;  // world z of the ceiling's underside
+    std::optional<double> atFace;      // lane mockreview3 (例題N): the same at the wall's inside face
     std::optional<double> slopedHere;  // lane nobori4: a sloped ceiling's underside over the cut (world z)
     std::optional<double> average;     // lane auditfix1: the sloped ceiling's average height (令第21条第2項), mm from the floor
     const Object* ceilingObject = nullptr;  // lane houses2: that body (its insulation)
@@ -817,6 +825,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       st.slopedHere = slopedCeilingHere(document, *st.room, st.finish, inside);  // lane nobori4
       if (st.slopedHere) {
         st.ceiling = *st.slopedHere;
+        // Lane mockreview3 (例題N): `inside` is 600 mm in from the wall, and its height was written as the inside face's (2,913 for
+        // the 2,673 of the 換気 sheet's 低い所). The face itself is the outline's edge: run out to it from two points just inside.
+        const auto inBy = [&](double by) { return slopedCeilingHere(document, *st.room, st.finish, cut.point.Translated(outward * (wall.inner - by))); };
+        if (const auto one = inBy(1.0), two = inBy(2.0); one && two) st.atFace = 2.0 * *one - *two;
         if (const auto whole = slopedCeiling(document, *st.room, st.finish)) st.average = whole->average;
       }
     }
@@ -831,6 +843,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     low.ceilingObject = up.ceilingObject;
     low.ceilingBody = up.ceilingBody;
     low.slopedHere = up.slopedHere;
+    low.atFace = up.atFace;
     low.average = std::nullopt;
     low.openAbove = true;
     low.ceilingRoom = up.room->id;
@@ -838,6 +851,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     up.room = nullptr;
     up.ceiling = std::nullopt;
     up.slopedHere = std::nullopt;
+    up.atFace = std::nullopt;
   }
   const double face = across(wall.inner);  // the wall's inner face on the drawing
   for (const Storey& st : storeys) {
@@ -1163,6 +1177,11 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       // lane houses2: open there (a void): the slab's box runs over the place, the slab does not
       bool open = false;
       for (std::size_t i = 0; i + 1 < storeys.size(); ++i) open = open || (storeys[i].openAbove && std::abs(storeys[i + 1].floor - top) < 300.0);
+      // Lane drawsmall4 (掘り下げた例題N: 「床（1FL）」 led to the FL's line, where no floor is): nor is the storey's floor over
+      // the place where it is let down.
+      if (!slab->attributes.count("lowered_floor_room"))
+        for (const LoweredFloorShape& low : loweredFloorsIn(document))
+          open = open || (std::abs(low.floorZ - top) < std::min(300.0, low.drop / 2) && inOutline(low.outline, cut.point.Translated(outward * (wall.inner - 1100.0))));
       if (open) continue;
       std::string level;
       for (const FloorLevel& l : floors)
@@ -1189,7 +1208,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const auto word = [](const std::string& w) { return w.empty() ? std::string("未入力") : w; };
     // One row for each of the floor, the walls and the ceiling (on one row the words ran into the next columns).
     t.rows.push_back({"仕上げ（" + it->room->name + "・" + it->level + "）", "床：" + word(f.floor), "",
-                      it->slopedHere && it->average ? "天井高 平均 " + mm(*it->average) + "（勾配天井。外壁の内側の面で " + mm(*it->ceiling - it->floor) + "）"  // lane sheeteyes2 (例題N)
+                      it->slopedHere && it->average ? "天井高 平均 " + mm(*it->average) + "（勾配天井" + (it->atFace ? "。外壁の内側の面で " + mm(*it->atFace - it->floor) : std::string()) + "）"  // lane sheeteyes2 (例題N)
                       : it->ceiling                 ? (it->openAbove ? "吹抜けの天井まで " : "天井高 ") + mm(*it->ceiling - it->floor)
                                                     : "天井高 未入力"});
     // Lane reviewfix1 (review10 §2 の 8): under a 吹抜け the height here is the void's: called 天井高 it was not the room's own
@@ -1265,7 +1284,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     t.rows.push_back({"", "寸法・配筋は基礎・土台伏図" + (detail.empty() ? std::string() : "と" + detail) + "による", "", ""});
     const std::string insulated = foundationInsulationWithScope(document);  // lane energyfix: 基礎断熱
     if (!insulated.empty()) t.rows.push_back({"", "基礎断熱（立上り）", "", insulated});
-    if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document));  // lane structdraw (C-5): with its sizes
+    if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document, here));  // lane structdraw (C-5): with its sizes
     if (baseTop && !insulated.empty()) {  // docs/467 §5: to the insulation drawn, not to the concrete
       const gp_Pnt2d* band = nullptr;
       for (const gp_Pnt2d& p : view.stemInsulationAt)

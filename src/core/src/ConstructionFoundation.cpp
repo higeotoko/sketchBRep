@@ -1942,6 +1942,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     // set_envelope_inputs). They were lost before (the stems came back bare, and stage 9 lost the foundation's row).
     // Matched by kind, in the order the parts are made (the stems are one part; earth floors keep their order).
     json carried=json::array();
+    std::set<ObjectId> sameParts;
     if(old) {
       // (lane refbuild6fix: a part of a place dug down only with that room's own)
       const auto slot=[](const Object& o) {
@@ -1958,6 +1959,8 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       for(auto& part:parts) {
         const std::string kind=part.attributes.at("kind"), own=slot(part); const std::size_t n=seen[own]++;
         const auto list=before.find(own); if(list==before.end() || n>=list->second.size()) continue;
+        // Lane fuzz1: the same object, for what names it by its id (one of its kind; of several, which is which is not known).
+        if(list->second.size()==1) { part.id=list->second[n]->id; sameParts.insert(part.id); }
         json keys=json::array();
         for(const char* key:kPersonKeys) {
           const auto value=list->second[n]->attributes.find(key);
@@ -1982,6 +1985,25 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(plan.passageNotes.is_object() && !plan.passageNotes.value("joined",true)) manifest["underfloor_apart"]=true;
     if(!deep.rows.empty()) manifest["deep_zones"]=deep.rows, manifest["deep_from"]=deep.from;  // lane refbuild6: as made, for the drawings and the quantities
     if(!deep.rows.empty()) for(const auto& part:parts) manifest["deep_from"]["parts"][part.id]=doc::deepPartMade(part.shape);  // lane digdetail1: changed by hand since?
+    // Lane houses6b (C-4): the 人通口 the raised slab closes, wholly or in part (its clear height is less than the plan's).
+    // Lane houses6fix: those left lower than they were given (330 at most is asked for: the plan's own size) are no way under the
+    // floor: kept with the plan (UnderfloorReach.cpp).
+    int closed=0; json shutPassages=json::array();
+    if(plan.dampProof>0 && plan.dampRaise>1.0) for(const auto& p:plan.passages){
+      const Sill* run=nullptr; double nearest=1e300;
+      for(const auto& line:plan.lines){
+        const gp_Vec axis(line.a,line.b); const double length=axis.Magnitude();
+        const double s=std::clamp(gp_Vec(line.a,gp_Pnt(p.x,p.y,line.a.Z())).Dot(axis)/length,0.0,length);
+        const double distance=gp_Pnt(p.x,p.y,line.a.Z()).Distance(line.a.Translated(axis*(s/length)));
+        if(distance<nearest){nearest=distance;run=&line;}
+      }
+      const double slabTop=plan.top-plan.stemHeight+plan.dampRaise+plan.dampProof;
+      const double base=stemBase(plan), runTop=run&&plan.innerRuns.count(run->id)?base+plan.innerHeightOf():plan.top;
+      const double bottom=p.fromTop?runTop-p.height:base, left=bottom+p.height-std::max(bottom,slabTop);
+      if(bottom<slabTop-1.0) ++closed;
+      if(left<std::min(p.height,330.0)-1.0) shutPassages.push_back({{"at",{p.x,p.y}},{"clear_mm",std::max(0.0,std::round(left))}});
+    }
+    if(!shutPassages.empty()) manifest["passages_shut"]=shutPassages;
     if(!plan.entranceRuns.empty()) {  // lane floorfound (D-12): for the drawings
       json rows=json::array();
       for(const auto& line:plan.lines) if(plan.entranceRuns.count(line.id))
@@ -1997,10 +2019,13 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(old) {
       auto ids=document_.subtree(old->id);
       std::sort(ids.begin(),ids.end(),[&](const auto& a,const auto& b){return document_.indexOf(a)>document_.indexOf(b);});
-      for(const auto& id:ids) if(id!=root.id) command.deltas.push_back({id,*document_.find(id),std::nullopt,document_.indexOf(id)});
+      for(const auto& id:ids) if(id!=root.id && !sameParts.count(id)) command.deltas.push_back({id,*document_.find(id),std::nullopt,document_.indexOf(id)});
     }
     command.deltas.push_back({root.id,old?std::optional<Object>(*old):std::nullopt,root,old?document_.indexOf(root.id):std::nullopt});
-    for(const auto& part:parts) command.deltas.push_back({part.id,std::nullopt,part,std::nullopt});
+    for(const auto& part:parts) {
+      const bool same=sameParts.count(part.id)>0;
+      command.deltas.push_back({part.id,same?std::optional<Object>(*document_.find(part.id)):std::nullopt,part,same?document_.indexOf(part.id):std::nullopt});
+    }
     // Finish measurements and the result before the one model mutation.
     // A geometry/measurement failure must leave no partial foundation behind.
     json r={{"foundation",root.id},{"name",root.name},{"inputs",plan.inputs},{"status","current"},
@@ -2021,21 +2046,9 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       r["warnings"].push_back(std::string("防湿コンクリートは立上りの外周の内側を、")+(plan.dampRaise>1.0?"指定した上端の高さで":"底盤の上から")+
         "厚さ分だけ埋める計画形状です。下の砕石・防湿フィルムは確認していません。");
       // Lane houses6b (C-4): deep footings (a frost depth) take the slab on them under the ground: a pit under the floor.
-      // Lane houses6b (C-4): the 人通口 the raised slab closes, wholly or in part (its clear height is less than the plan's).
-      int closed=0; const double slabTop=plan.top-plan.stemHeight+plan.dampRaise+plan.dampProof;
-      if(plan.dampRaise>1.0) for(const auto& p:plan.passages){
-        const Sill* run=nullptr; double nearest=1e300;
-        for(const auto& line:plan.lines){
-          const gp_Vec axis(line.a,line.b); const double length=axis.Magnitude();
-          const double s=std::clamp(gp_Vec(line.a,gp_Pnt(p.x,p.y,line.a.Z())).Dot(axis)/length,0.0,length);
-          const double distance=gp_Pnt(p.x,p.y,line.a.Z()).Distance(line.a.Translated(axis*(s/length)));
-          if(distance<nearest){nearest=distance;run=&line;}
-        }
-        const double base=stemBase(plan), runTop=run&&plan.innerRuns.count(run->id)?base+plan.innerHeightOf():plan.top;
-        if((p.fromTop?runTop-p.height:base)<slabTop-1.0) ++closed;
-      }
       if(closed>0) r["warnings"].push_back("防湿コンクリートの上端が人通口の下端より高く、人通口が "+std::to_string(closed)+
-        " か所、全部又は一部ふさがります（damp_proof_top_z か人通口の高さ・fromを見直します）");
+        " か所、全部又は一部ふさがります（damp_proof_top_z か人通口の高さ・fromを見直します）"+
+        (shutPassages.empty()?std::string():"。うち "+std::to_string(shutPassages.size())+" か所は残る高さが足りないので、床下の通り道に数えません"));
       if(const std::string low=doc::dampProofUnderGround(document_,plan.top-plan.stemHeight+plan.dampRaise+plan.dampProof);!low.empty()) r["warnings"].push_back(low);
     }
     if(!carried.empty()) {

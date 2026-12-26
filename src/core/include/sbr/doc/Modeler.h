@@ -946,6 +946,11 @@ class Modeler {
   // Walls made by the wall tool whose line lies within the roof's outline (or on it) and that
   // start below its bearing height: what "fit the walls under this roof" means.
   std::vector<ObjectId> wallsUnderRoof(const ObjectId& roof) const;
+  // Lane houses6fix (docs/lanes/houses6fix.md): the floor of the storey a roof is of when it bears less than a metre over it (小屋裏
+  // 2 階): the height the walls start from that stand under most of the roof's outline (its sides against higher walls, and the walls
+  // under a higher roof, not counted). Nothing: the roof is not told by this (a 下屋 a little over the upper floor, a lower roof drawn
+  // on under the upper storey, or any roof a storey's height over its floor).
+  static std::optional<double> roofOwnFloor(const Document& document, const geom::RoofSpec& roof, const ObjectId& id = {});
   // docs/161: the sides of this roof outline (world coordinates; side i from corner i to i + 1)
   // that lie along a wall standing well above the roof's bearing height: where a lower roof
   // ends against the upper storey. What RoofSpec::wallSides is meant to hold.
@@ -1324,7 +1329,7 @@ class Modeler {
   Result<ObjectId> addMadeObject(Object object, const std::string& commandName) { return addObject(std::move(object), commandName); }
   std::string freshName(const std::string& base) const { return uniqueName(base); }
   // A canopy's sizes as made (docs/154), and made again with other sizes over the same opening
-  // (its name kept; a new id, returned). One undo step. Refused when its opening is gone.
+  // (its name and id kept). One undo step. Refused when its opening is gone.
   // A balcony on a wall (バルコニー, docs/97 N-03, docs/163): a floor out from one face of a wall
   // made by the wall tool, with a rail on its three other sides, as one solid. Attribute kind =
   // balcony, host, and `balcony` (its sizes, and where it stands out from the wall's line: for the
@@ -1371,7 +1376,7 @@ class Modeler {
   Result<std::pair<double, int>> balconyNear(const ObjectId& wall, const gp_Pnt& at) const;
   Result<ObjectId> createBalcony(const BalconySpec& spec);
   Result<BalconySpec> balconySpec(const ObjectId& id) const;
-  // Made again with other sizes (its name kept; a new id, returned). One undo step.
+  // Made again with other sizes (its name and id kept). One undo step.
   Result<ObjectId> changeBalcony(const ObjectId& id, const BalconySpec& spec);
   Result<CanopySpec> canopySpec(const ObjectId& id) const;
   Result<ObjectId> changeCanopy(const ObjectId& id, const CanopySpec& spec);

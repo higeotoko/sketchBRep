@@ -124,6 +124,7 @@
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/WindLoad.h"  // lane wind1
 #include "CommandHelp.h"  // lane mcpwalk1
+#include "ToldBeside.h"  // lane fuzz1
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include "sbr/geom/FaceRef.h"
@@ -5043,7 +5044,7 @@ const std::vector<CommandDef>& commands() {
        }},
       {"change_porch",  // docs/lanes/porch.md
        "docs/lanes/porch.md: a porch (make_porch) made again with other values: 'id', and any of make_porch's values "
-       "(the others kept; 'top' / 'ground' null: back to the defaults). Its name stays; a new id is returned. One undo step.",
+       "(the others kept; 'top' / 'ground' null: back to the defaults). It stays the same object (its name and id). One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const doc::Object* o = m.document().find(text(a, "id"));
@@ -5165,7 +5166,7 @@ const std::vector<CommandDef>& commands() {
       {"change_bay_window",  // docs/lanes/baywindow.md
        "docs/lanes/baywindow.md: a bay window (make_bay_window) made again with other values: 'id', and any of "
        "make_bay_window's values (the others kept; 'room_ceiling' null: back to the room's own). After its opening or "
-       "wall changed, 'id' alone builds it again on the opening as it is now. Its name stays; a new id is returned. One "
+       "wall changed, 'id' alone builds it again on the opening as it is now. It stays the same object (its name and id). One "
        "undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
@@ -6409,7 +6410,7 @@ const std::vector<CommandDef>& commands() {
       {"change_balcony",
        "A balcony made by create_balcony with other sizes or on another place of its wall: any of the words of "
        "create_balcony but 'host'; and (lane persona3a) 'waterproof' (防水, e.g. FRP防水 2層) and 'drain' (排水, e.g. ドレン・"
-       "オーバーフロー管), words as given, said on the plans and by the permit checks' stage 6. It is made again (its name kept): the new id is returned. One undo step.",
+       "オーバーフロー管), words as given, said on the plans and by the permit checks' stage 6. It is made again as the same object (its name and id kept). One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "array"}, "along": {"type": "number"},
                "side": {"type": "integer"}, "width": {"type": "number"}, "depth": {"type": "number"}, "top": {"type": "number"},
                "thickness": {"type": "number"}, "rail": {"type": "string"}, "rail_height": {"type": "number"},
@@ -6463,7 +6464,8 @@ const std::vector<CommandDef>& commands() {
        "docs/172: per part and layer name and thickness, how many elements, area (m2: each element's volume over "
        "its thickness, openings out, roofs along the slope) and volume (m3). An estimate: corners' differences "
        "between the outer and inner layers are not looked at. 'sheet_metal' (when roofs have flashings, flash_roof): "
-       "雨押さえ and 谷板金 by their sizes, how many roofs and length_m along the roof. include_csv adds UTF-8 CSV (BOM).",
+       "雨押さえ and 谷板金 by their sizes, how many roofs and length_m along the roof. A roof's 野地板 layer and the 野地板 of a frame made with "
+       "roof_parts.sheathing (take_off role roof_sheathing) are the same boards: count one of them (told in notes). include_csv adds UTF-8 CSV (BOM).",
        SCHEMA({"type": "object", "properties": {"include_csv": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          const doc::LayerQuantities q = doc::layerQuantities(m.document());
@@ -7037,7 +7039,7 @@ const std::vector<CommandDef>& commands() {
       {"set_structural_materials",
        "docs/291: the structural timber's material and grade per member role, as the person gives them (the whole "
        "list replaced; [] takes all away): 'items' [{role (a timber role of get_construction_guide, e.g. sill, column, "
-       "stud, floor_beam, brace, rafter, or 'default' for every role not given), material (樹種等, required), grade "
+       "stud, floor_beam, brace, rafter, or 'default' for every role not given; not fascia / roof_sheathing: theirs is generate_frame roof_parts' material), material (樹種等, required), grade "
        "(等級・規格, e.g. \"E70 機械等級区分 JAS\"), moisture (含水率, e.g. \"D20\"), treatment (防腐・防蟻の措置, e.g. "
        "\"加圧注入 K3\"), source}] (docs/373: moisture and treatment). Only what the person said: never guess a species or grade. "
        "One undo step. structural_material_table reads the 使用構造材料一覧表 (also in the drawing set).",
@@ -9573,6 +9575,7 @@ const std::vector<CommandDef>& commands() {
        "Read-only timber quantities grouped by role, section and design length. Counts placements (not shared definitions or solids). "
        "within scopes a group, tags filters leaf tags, visible_only defaults false. stock_length overrides the reference length. "
        "Unknown or edited member sizes remain not_evaluated/null. Design volume and actual shape volume are separate. "
+       "stale_frames: the frames counted whose roofs changed since they were made (check_frame MOD-03): their roof parts are the old roof's until made again. "
        "Stock equivalents/lower bounds are not cutting or procurement plans. include_csv returns UTF-8 CSV. Marks are numbered over the whole model (lane drawmarks, B-05): a member has the same mark on every drawing and in every take-off, whatever its filters.",
        SCHEMA({"type":"object","properties":{"system":{"type":"string","enum":["timber"]},"within":{"type":"string"},
          "tags":{"type":"array","items":{"type":"string"}},"visible_only":{"type":"boolean"},
@@ -9605,7 +9608,11 @@ const std::vector<CommandDef>& commands() {
        "Lane framecheck: when the model has a timber frame (inputs.frame scopes it), a brace wall (spec, or spec2, a brace "
        "entry) counts only if the frame's braces on its line in its storey fill its interval and each has a column at both "
        "ends (建築基準法施行令 第45条第3項・平12建告1460号 第一号; check_frame BRC-01); otherwise the wall has a reason "
-       "(walls[].frame_braces lists those found) and its storey and direction stay not_evaluated. "
+       "(walls[].frame_braces lists those found) and its storey and direction stay not_evaluated, unless the walls counted are "
+       "enough without it (any wall not counted is taken as 0): then pass, with rows[].uncounted_walls {ids, reasons, text} to be told; quarter_balance[] the same, only where both "
+       "side parts are over 1 without it. Lane wallpart1: short without it is not_evaluated with to_confirm:true (要確認, not told short), "
+       "shortage_m and state_text; walls_left_out {id, place, spec, reasons, text} names each such wall, and column_n_values leaves the "
+       "columns at it not_evaluated. "
        "Not a building safety or code-compliance assessment. Read get_construction_guide first.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"include_csv":{"type":"boolean"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -9631,7 +9638,7 @@ const std::vector<CommandDef>& commands() {
        "Replace timber wall calculation inputs and pin coefficient-table snapshot in project; one undo. "
        "(floors, from the lowest up: 'id' is a name of your own, e.g. \"1\" or \"1F\"; the order says which storey it is.) "
        "inputs: {height_m,co_designated:bool,wind_coefficient_cm_m2,input_basis,frame?,"
-       "floors:[{id,name,area_m2,weight_kn,wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,lean_to_source? (where that value is from: written on the sheets),"
+       "floors:[{id,name,area_m2,weight_kn,weight_source? (where that Σwi is from: written on the 壁量計算表),wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,lean_to_source? (where that value is from: written on the sheets),"
        "lean_to_weight_kn?,lean_to_area_m2?,lw_cm_m2?,lw_source?,wd_n_m2?,wd_source?}] (area_m2 without the 小屋裏物置: set_attic_storages adds their 小屋裏面積 itself; "
        "lw_cm_m2: the storey's 階の床面積に乗ずる数値 Lw given as it is - from the 表計算ツール or a 早見表 - with lw_source saying where "
        "it is from: used instead of working Lw out from weight_kn, and written as the person's value; weight_kn may then be left out; "
@@ -9702,6 +9709,8 @@ const std::vector<CommandDef>& commands() {
        "軒の腕木 (eave_arm) on the 桁 and along a 登り梁's side inside (else fail), its run back under twice its reach out not_evaluated. "
        "Lane roofparts1, NOB-08 each けらばの腕木 (verge_arm) on the gable wall's 登り梁 and against the one inside (else fail; a 登り梁 let in with no arm left: fail), "
        "its run back under twice its reach out not_evaluated. "
+       "Lane roofux1fix, MOD-03 a roof the frame was made to that changed since (its shape or height; with roof_parts.sheathing the 野地板's thickness or the layers "
+       "under it): fail roof_changed, required.fix generate_frame {replace}; no row when they fit, nor for a frame made before this was kept. "
        "Lane sway1, SWAY-01 the 小屋組's 振れ止め (令46条3項), per frame with 小屋束 (roof_post): when the frame's inputs.roof_sway.route "
        "is notice691_3 (the person's word that the 小屋ばり組 is made as 平28国交告691号 第三号, 令和5年国交告第229号), each 小屋束 longer "
        "than 600 mm (第三号ホ: the vertical distance between the 横架材 it touches) with no 小屋貫 (roof_nuki) / 桁行筋かい "
@@ -10113,15 +10122,22 @@ const std::vector<CommandDef>& commands() {
          return json{{"objects", out}};
        }},
       {"set_levels",
-       "Replace the levels: 'levels' [{id (keep a level; leave out for a new one), name, elevation (world z, "
-       "mm)}]; levels not listed are taken away. Members placed on a grid with levels (place_members_on_grid "
+       "Replace the levels: 'levels' [{id (keep a level; leave out for a new one; without it a level of the same name is kept), "
+       "name, elevation (world z, mm)}]; levels not listed are taken away (refused for one a generated frame stands on). Members placed on a grid with levels (place_members_on_grid "
        "base_level / top_level) and walls / slabs on levels (attach_to_levels) move with their levels. One "
        "undo step. Returns the levels.",
        SCHEMA({"type": "object", "properties": {"levels": {"type": "array"}}, "required": ["levels"]}),
        [](doc::Modeler& m, const json& a) {
          std::vector<doc::FloorLevel> levels;
+         std::set<std::string> given;
+         for (const json& l : arg(a, "levels")) given.insert(textOr(l, "id", ""));
          for (const json& l : arg(a, "levels")) {
-           const std::string id = textOr(l, "id", "");
+           std::string id = textOr(l, "id", "");
+           // Lane fuzz1: [{name, elevation}] without ids was all new levels: the walls and the frames let go of theirs, and
+           // the frame could not be made again.
+           if (id.empty())
+             for (const doc::FloorLevel& x : m.levels())
+               if (x.name == text(l, "name") && !given.count(x.id)) id = x.id;
            const auto kept = std::find_if(m.levels().begin(), m.levels().end(), [&](const doc::FloorLevel& x) { return x.id == id; });
            if (!id.empty() && kept == m.levels().end()) throw ApiError("no level with id '" + id + "'");
            doc::FloorLevel level{id, text(l, "name"), number(l, "elevation")};
@@ -12447,7 +12463,10 @@ std::string CommandApi::execute(const std::string& requestJson) {
   // Lane fuzz1: refused, everything is as it was, also when the command had recorded steps before it failed.
   const bool trial = !inGroup && !modeler_.history().inTrial();
   if (trial) modeler_.history().beginTrial();
+  toldBeside().clear();
   json result = run(Context{modeler_, options_, extensions_, *this}, request, 0);
+  if (result.value("ok", false))
+    for (const std::string& note : toldBeside()) sayBeside(note);  // lane fuzz1
   // Lane modeler-c (C1-1): roofs cut by the upper storey, cut again because its walls changed in this edit.
   if (modeler_.recutRoofsSerial() != recutRoofs && result.value("ok", false) && result.contains("result") && result["result"].is_object())
     result["result"]["roofs_cut_again"] = modeler_.lastRecutRoofs();

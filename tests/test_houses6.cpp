@@ -290,7 +290,30 @@ struct Houses6Made : Houses6 {
   }
 };
 
-TEST_F(Houses6Made, AnLOnEaveArms) { make("a", [](json&) {}); }
+TEST_F(Houses6Made, AnLOnEaveArms) {
+  make("a", [](json&) {});
+  if (HasFailure()) return;
+  // a wall of the 入隅 is not counted on each storey both ways: said beside 「enough」 where the others are enough without it (the owner,
+  // 2026-12-26); where they are not (1階 Y, a wall is put in for it later) neither enough nor short
+  const json quantity = ok("check_wall_quantity");
+  ASSERT_EQ(quantity.at("rows").size(), 4u);
+  int enough = 0;
+  for (const auto& r : quantity.at("rows")) {
+    const bool over = r.at("known_existing_m").get<double>() >= r.at("required_m").get<double>();
+    enough += over;
+    EXPECT_EQ(r.at("status"), over ? "pass" : "not_evaluated") << r.dump().substr(0, 500);
+    EXPECT_EQ(r.value("uncounted_walls", json::object()).value("ids", json::array()).size(), over ? 1u : 0u) << r.dump().substr(0, 500);
+  }
+  EXPECT_EQ(enough, 3);
+  // the 四分割 the same, only where both its side parts are over 1 without it
+  ASSERT_EQ(quantity.at("quarter_balance").size(), 4u);
+  for (const auto& q : quantity.at("quarter_balance")) {
+    ASSERT_EQ(q.at("strips").size(), 2u);
+    const bool over = q.at("strips").at(0).at("ratio").get<double>() > 1 && q.at("strips").at(1).at("ratio").get<double>() > 1;
+    EXPECT_EQ(q.at("status"), over ? "pass" : "not_evaluated") << q.dump().substr(0, 500);
+    EXPECT_EQ(q.contains("uncounted_walls"), over) << q.dump().substr(0, 500);
+  }
+}
 
 // 家 B with the washroom's door 91 mm off the middle of its bay, as it was at first: its post stands beside the corner's column, and
 // the 人通口 the foundation makes of itself was under that post, each time it was made again.
@@ -306,5 +329,8 @@ TEST_F(Houses6Made, ASunkLivingRoomAndAPostNearTheEndOfAStem) {
   if (HasFailure()) return;
   for (const auto& r : ok("site_fit_fixes").at("fits")) EXPECT_NE(r.at("kind"), "column_in_passage") << r.dump();
   const json quantity = ok("check_wall_quantity");
+  // Lane houses6fix: the 2nd storey's sheets beside the 下屋 stand a bay in from the corners, whose 火打 went through them (a hole in
+  // the sheet, of which the notice says nothing: not evaluated).
   for (const auto& r : quantity.at("rows")) EXPECT_EQ(r.at("status"), "pass") << r.dump().substr(0, 500);
+  for (const auto& w : quantity.at("walls")) EXPECT_FALSE(has(w.dump(), "火打が当たって")) << w.dump().substr(0, 800);
 }

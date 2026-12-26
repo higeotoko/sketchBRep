@@ -1037,6 +1037,12 @@ std::vector<WindAreaShortfall> windAreaShortfalls(const Document& document) {
                         "存在壁量 %.0f cm で不足（令第46条第4項）",
                         name.c_str(), direction.c_str(), w.usedM2, w.partsM2, std::ceil(w.requiredM * 100 - 1e-6), std::floor(w.existingM * 100 + 1e-6));
           w.text = text;
+          if (row.contains("walls_left_out")) {  // lane wallpart1 (docs/406 その 33): not told short without a wall that may count
+            w.toConfirm = true;
+            if (const auto at = w.text.find(" cm で不足（"); at != std::string::npos)
+              w.text.replace(at, std::string(" cm で不足（").size(),
+                             " cm（数えていない壁 " + std::to_string(row.at("walls_left_out").size()) + " 枚を除く）で、要確認（");
+          }
           out.push_back(std::move(w));
         }
       }

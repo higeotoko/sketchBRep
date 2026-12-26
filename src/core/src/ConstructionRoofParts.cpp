@@ -26,6 +26,8 @@
 
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConvexOverlap.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::construction {
 namespace {
@@ -132,7 +134,8 @@ RoofFitLoop insetLoop(const RoofFitLoop& l, const std::vector<double>& inset) {
 
 // Loops (the outer first, the material on the left) whose holes touch or cross the outer edge make no face (a wing's roof
 // starting at the eave of the main one): the holes there made 1 mm larger, cut through the edge. The faces left, as loops.
-std::vector<std::vector<RoofFitLoop>> openedAtTouches(const std::vector<RoofFitLoop>& loops) {
+// `off` (lane roofux1fix): a part of the plan with no board, taken off too.
+std::vector<std::vector<RoofFitLoop>> openedAtTouches(const std::vector<RoofFitLoop>& loops, const RoofFitLoop& off = {}) {
   const auto near_ = [&](const RoofFitPoint& p, const RoofFitLoop& l) {
     for (std::size_t i = 0; i < l.size(); ++i) {
       const auto &a = l[i], &b = l[(i + 1) % l.size()];
@@ -153,6 +156,7 @@ std::vector<std::vector<RoofFitLoop>> openedAtTouches(const std::vector<RoofFitL
     if (at) touching.push_back(insetLoop(loops[i], std::vector<double>(loops[i].size(), 1.0)));
     else inside.push_back(loops[i]);
   }
+  if (!off.empty()) touching.push_back(off);
   if (touching.empty()) return {loops};
   const auto faceOf = [](const RoofFitLoop& l) {
     BRepBuilderAPI_MakePolygon wire;
@@ -268,11 +272,25 @@ struct Lay {
   bool rafterLayerOnly = false;   // 登り梁 with a 垂木 layer over them that the frame does not make
   std::string basis;
 };
+using Layers = std::vector<std::pair<std::string, double>>;  // from the top
+std::size_t boardLayer(const Layers& layers) {  // its size: none
+  std::size_t at = 0;
+  while (at < layers.size() && layers[at].first.find("野地板") == std::string::npos) ++at;
+  return at;
+}
+double layersUnder(const Layers& layers, std::size_t at, bool nobori, bool* rafterLayer) {
+  double sum = 0;
+  for (std::size_t i = at + 1; i < layers.size(); ++i) {
+    const bool rafters = layers[i].first.rfind("垂木", 0) == 0;
+    if (rafters && !nobori) continue;  // the 垂木 themselves
+    sum += layers[i].second;
+    if (rafterLayer) *rafterLayer |= rafters;
+  }
+  return sum;
+}
 Lay layOf(const RoofFit& fit, const RoofPartsIn& in, std::vector<std::string>& warnings) {
   Lay lay;
-  std::size_t at = in.layers.size();
-  for (std::size_t i = 0; i < in.layers.size() && at == in.layers.size(); ++i)
-    if (in.layers[i].first.find("野地板") != std::string::npos) at = i;
+  const std::size_t at = boardLayer(in.layers);
   const bool layered = at < in.layers.size();
   if (in.choice.sheathing->thickness) {
     lay.thickness = *in.choice.sheathing->thickness;
@@ -287,14 +305,7 @@ Lay layOf(const RoofFit& fit, const RoofPartsIn& in, std::vector<std::string>& w
     lay.basis = "roof_type";
     need(lay.thickness >= 1, "屋根「" + fit.name + "」の構成の野地板の層に厚さがありません");
   }
-  lay.off = in.rafterDepth;
-  if (layered)
-    for (std::size_t i = at + 1; i < in.layers.size(); ++i) {
-      const bool rafters = in.layers[i].first.rfind("垂木", 0) == 0;
-      if (rafters && !in.nobori) continue;  // the 垂木 themselves
-      lay.off += in.layers[i].second;
-      lay.rafterLayerOnly |= rafters;
-    }
+  lay.off = in.rafterDepth + layersUnder(in.layers, at, in.nobori, &lay.rafterLayerOnly);
   if (in.roofThickness > 0 && lay.off + lay.thickness > in.roofThickness + .5)
     warnings.push_back("要確認：屋根「" + fit.name + "」の野地板の上の面が、屋根の厚さ（" + mm(in.roofThickness) + " mm）より " +
                        mm(lay.off + lay.thickness - in.roofThickness) +
@@ -325,8 +336,7 @@ struct SideOf {
 // A 垂木 ending on a 隅棟 is cut square there: the corner of its top past the line stands in the next plane's boards. Taken off
 // along their underside (its 配付け to the 隅木 is not modelled).
 void trimAtHips(const RoofFit& fit, const RoofPartsIn& in, double off, std::vector<RoofTimber>& timbers) {
-  if (in.nobori) return;  // the 登り梁 stop at the 隅木's face
-  for (std::size_t k = 0; k < fit.planes.size(); ++k) {
+  for (std::size_t k = 0; !in.nobori && k < fit.planes.size(); ++k) {  // (the 登り梁 stop at the 隅木's face)
     const auto& plane = fit.planes[k];
     const Fall f(plane);
     if (f.s < 1e-6) continue;
@@ -349,25 +359,28 @@ void trimAtHips(const RoofFit& fit, const RoofPartsIn& in, double off, std::vect
       }
     }
   }
-  // A 谷木 ending at a 棟 or at the roof's edge: the corners of its square ends are over the planes falling away there.
+  // A 谷木 (lane roofux1fix: of a 登り梁 roof too) ending at a 棟 or at the roof's edge: the corners of its square ends are over the planes falling away there.
   for (RoofTimber& r : timbers) {
     if (r.role != "valley_rafter" || r.key.rfind(in.prefix + "/", 0) != 0) continue;
     const gp_Pnt &low = r.from.Z() < r.to.Z() ? r.from : r.to, &high = r.from.Z() < r.to.Z() ? r.to : r.from;
     const double run = std::hypot(high.X() - low.X(), high.Y() - low.Y());
     if (run < 1) continue;
+    const double rise = high.Z() - low.Z();
+    // of a 登り梁 roof it is cut plumb at its lower end and drawn that much longer (ConstructionFrame.cpp sloped())
+    const double plumb = in.nobori ? r.section.depth * rise / std::hypot(run, rise) : 0;
     Fall f(RoofFitPlane{});
     f.gx = (high.X() - low.X()) / run, f.gy = (high.Y() - low.Y()) / run;
     const double u0 = f.u(high.X(), high.Y());
     const SideOf own(r, f);
     std::vector<geom::MemberCut> cuts;
     for (const auto& [to, side] : {std::pair{-1.0, -1.0}, {-1.0, 0.0}, {-1.0, 1.0}, {1.0, -1.0}, {1.0, 0.0}, {1.0, 1.0}}) {
-      const double end = to > 0 ? f.t(high.X(), high.Y()) : f.t(low.X(), low.Y());
+      const double end = to > 0 ? f.t(high.X(), high.Y()) : f.t(low.X(), low.Y()) + plumb;
       const double u = u0 + side * r.section.width / 2;
       const int k = fit.planeAt(f.x(u, end - .5 * to), f.y(u, end - .5 * to));
       if (k < 0) continue;
       const auto& p = fit.planes[static_cast<std::size_t>(k)];
       const auto under = [&](double t) { return p.z(f.x(u, t), f.y(u, t)) + off * std::sqrt(1 + p.slope() * p.slope()); };
-      if ((to > 0 ? high : low).Z() <= under(end) + .05) continue;
+      if ((to > 0 ? high.Z() : low.Z() + plumb * rise / run) <= under(end) + .05) continue;
       const double in0 = 2 * r.section.width + 50, t0 = to > 0 ? end - in0 : end - 50, t1 = to > 0 ? end + 50 : end + in0;
       cuts.push_back({own.at(t0, under(t0)), own.at(t1, under(t1)), own.at(t1, under(t1) + 300), own.at(t0, under(t0) + 300)});
     }
@@ -378,16 +391,52 @@ void trimAtHips(const RoofFit& fit, const RoofPartsIn& in, double off, std::vect
   }
 }
 
+// Lane roofux1fix: where the boards of a plane come down on the 桁 along its eave (the plan station of the fall): a roof whose
+// underside is at or under the 桁's top there (登り梁 let into the 桁, 大入れ). Boards run on past it would stand in the 桁.
+std::optional<double> stopOnGirder(const RoofFit& fit, const RoofFitPlane& plane, double off, const std::vector<RoofTimber>& timbers) {
+  static const std::set<std::string> girders = {"eave_beam", "rim_beam", "roof_beam"};
+  const Fall f(plane);
+  const auto at = [&](double t) { return plane.z(f.x(0, t), f.y(0, t)); };
+  std::optional<double> stop;
+  for (const auto& p : timbers) {
+    if (!girders.count(p.role) || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
+    const double dx = p.to.X() - p.from.X(), dy = p.to.Y() - p.from.Y(), run = std::hypot(dx, dy);
+    if (run < 1 || std::abs(dx * f.gx + dy * f.gy) / run > 1e-4) continue;
+    const double t = f.t(p.from.X(), p.from.Y()), half = p.section.width / 2, top = p.from.Z();
+    if (std::abs(at(t) - fit.bearing) > f.s * p.section.width + 1) continue;  // not the one the eave bears on
+    const double under = at(t) + off / f.cosT;
+    if (under - f.s * half >= top - .5 || under + f.s * half < top - p.section.depth) continue;  // over it, or wholly under it
+    const double u0 = f.u(p.from.X(), p.from.Y()), u1 = f.u(p.to.X(), p.to.Y());
+    bool below = false;  // the plane is over it
+    for (const auto& [a, b] : plane.clip(f.x(0, t), f.y(0, t), -f.gy, f.gx)) below |= std::min(b, std::max(u0, u1)) - std::max(a, std::min(u0, u1)) > 50;
+    if (!below) continue;
+    const double here = std::min(t + (top - under) / f.s, t + half);
+    stop = std::max(stop.value_or(here), here);
+  }
+  return stop;
+}
+
 void boards(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber>& timbers, RoofPartsOut& out) {
   const auto& choice = *in.choice.sheathing;
   const Lay lay = layOf(fit, in, out.warnings);
   trimAtHips(fit, in, lay.off, timbers);
   double total = 0;
-  json list = json::array();
+  json list = json::array(), stopped = json::array();
   for (std::size_t k = 0; k < fit.planes.size(); ++k) {
     const auto& plane = fit.planes[k];
     const Fall f(plane);
     if (f.s < 1e-6) continue;
+    RoofFitLoop bare;  // the eave past the 桁 the boards come down on
+    if (const auto stop = stopOnGirder(fit, plane, lay.off, timbers)) {
+      double u0 = 1e300, u1 = -1e300, t0 = 1e300;
+      for (const auto& face : plane.faces)
+        for (const auto& loop : face)
+          for (const auto& q : loop) u0 = std::min(u0, f.u(q.x, q.y)), u1 = std::max(u1, f.u(q.x, q.y)), t0 = std::min(t0, f.t(q.x, q.y));
+      if (*stop > t0 + 1) {
+        for (const auto& [u, t] : {std::pair{u0 - 100, t0 - 100}, {u1 + 100, t0 - 100}, {u1 + 100, *stop}, {u0 - 100, *stop}}) bare.push_back({f.x(u, t), f.y(u, t)});
+        stopped.push_back({{"plane", k}, {"short_mm", std::round(*stop - t0)}, {"reason", "屋根の下面が桁の上端より低く、板が桁に当たる"}});
+      }
+    }
     const gp_Vec normal(-f.gx * f.sinT, -f.gy * f.sinT, f.cosT);
     std::size_t n = 0;  // the plane's boards
     for (const auto& face : plane.faces) {
@@ -412,7 +461,7 @@ void boards(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber>& 
         whole.insert(i == outer ? whole.begin() : whole.end(), insetLoop(l, inset));
       }
       if (whole.empty()) continue;
-      for (const auto& loops : openedAtTouches(whole)) {
+      for (const auto& loops : openedAtTouches(whole, bare)) {
         if (loops.empty() || area2(loops.front()) < 2e4) continue;
         // The board as a section (its outline on the slope) as long as it is thick.
         const auto onUnder = [&](const RoofFitPoint& p) { return gp_Pnt(p.x, p.y, plane.z(p.x, p.y) + lay.off / f.cosT); };
@@ -465,6 +514,14 @@ void boards(const RoofFit& fit, const RoofPartsIn& in, std::vector<RoofTimber>& 
   out.note["sheathing"] = {{"status", list.empty() ? "not_made" : "made"}, {"thickness", lay.thickness}, {"thickness_from", lay.basis},
                            {"under_mm", std::round(lay.off * 10) / 10}, {"area_m2", std::round(total * 100) / 100}, {"boards", list},
                            {"material", choice.material}, {"fixing", choice.fixing}, {"strength", "not_evaluated"}};
+  if (!stopped.empty()) {
+    out.note["sheathing"]["eaves_not_made"] = stopped;
+    double most = 0;
+    for (const auto& s : stopped) most = std::max(most, s.at("short_mm").get<double>());
+    out.warnings.push_back("要確認：屋根「" + fit.name + "」の軒 " + std::to_string(stopped.size()) + " か所は、野地板を桁の上で止め、軒先まで作っていません（水平に " +
+                           mm(most) + " mm 手前まで）：屋根の下面が桁の上端より低く（登り梁の大入れなど）、板が桁に当たるためです。桁から外の軒には、板を受ける材もありません。" +
+                           "軒先まで作るには、桁との仕口（noboribari.eave_joint）を乗せ掛け・渡り腮・腕木（arms）にします。");
+  }
   std::string open;
   if (choice.material.empty()) open += "種類（合板なら接着の程度）";
   if (choice.fixing.empty()) open += (open.empty() ? "" : "・") + std::string("釘の種類と間隔");
@@ -997,6 +1054,159 @@ std::vector<VergeArmRow> vergeArmRows(const doc::Document& document) {
     out.push_back(std::move(row));
   }
   return out;
+}
+
+// ---- 屋根が変わった (lane roofux1fix, docs/lanes/roofux1fix.md) ----
+namespace {
+Layers roofLayersOf(const doc::Document& document, const std::string& roof) {
+  Layers out;
+  if (const auto* o = document.find(roof))
+    if (const auto usage = doc::Modeler::layerUsage(document, *o))
+      for (const auto& layer : usage->layers) out.emplace_back(layer.name, layer.thickness);
+  return out;
+}
+double tenth(double v) { return std::round(v * 10) / 10; }
+// A roof's underside: per plane its loops, the points [x, y, over the bearing height].
+json shapeOf(const RoofFit& fit) {
+  json planes = json::array();
+  for (const auto& plane : fit.planes) {
+    json loops = json::array();
+    for (const auto& face : plane.faces)
+      for (const auto& loop : face) {
+        json points = json::array();
+        for (const auto& p : loop) points.push_back({tenth(p.x), tenth(p.y), tenth(plane.z(p.x, p.y) - fit.bearing)});
+        loops.push_back(points);
+      }
+    planes.push_back(loops);
+  }
+  return planes;
+}
+json boardsOf(const Layers& layers, const RoofPartsChoice::Sheathing& choice, bool nobori) {
+  const std::size_t at = boardLayer(layers);
+  const double thickness = choice.thickness ? *choice.thickness : at < layers.size() ? layers[at].second : 0;
+  return {{"thickness", tenth(thickness)}, {"under", tenth(layersUnder(layers, at, nobori, nullptr))}};
+}
+using Points = std::vector<std::vector<gp_Pnt>>;  // a plane's loops
+// Every corner of `a` on the edges of `b`, within 1 mm (an edge read in two parts is the same edge).
+bool cornersOn(const Points& a, const Points& b) {
+  for (const auto& loop : a)
+    for (const gp_Pnt& p : loop) {
+      bool on = false;
+      for (const auto& other : b)
+        for (std::size_t i = 0; i < other.size() && !on; ++i) {
+          const gp_Pnt &q = other[i], &r = other[(i + 1) % other.size()];
+          const gp_Vec along(q, r);
+          const double d2 = along.SquareMagnitude(), t = d2 > 0 ? std::clamp(gp_Vec(q, p).Dot(along) / d2, 0.0, 1.0) : 0;
+          on = p.Distance(q.Translated(along * t)) <= 1.0;
+        }
+      if (!on) return false;
+    }
+  return true;
+}
+std::vector<Points> planesOf(const json& shape) {
+  std::vector<Points> out;
+  for (const auto& loops : shape) {
+    Points plane;
+    for (const auto& loop : loops) {
+      std::vector<gp_Pnt> points;
+      for (const auto& p : loop) points.emplace_back(p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<double>());
+      if (!points.empty()) plane.push_back(std::move(points));
+    }
+    out.push_back(std::move(plane));
+  }
+  return out;
+}
+bool sameShape(const json& then, const json& now) {
+  const auto a = planesOf(then), b = planesOf(now);
+  if (a.size() != b.size()) return false;
+  std::vector<char> used(b.size(), 0);
+  for (const auto& plane : a) {
+    bool found = false;
+    for (std::size_t i = 0; i < b.size() && !found; ++i)
+      if (!used[i] && plane.size() == b[i].size() && cornersOn(plane, b[i]) && cornersOn(b[i], plane)) used[i] = 1, found = true;
+    if (!found) return false;
+  }
+  return true;
+}
+json written(const gp_Trsf& t) {
+  json out = json::array();
+  for (int r = 1; r <= 3; ++r)
+    for (int c = 1; c <= 4; ++c) out.push_back(t.Value(r, c));
+  return out;
+}
+gp_Trsf readTrsf(const json& v) {
+  std::array<double, 12> a{};
+  for (std::size_t i = 0; i < 12; ++i) a[i] = v.at(i).get<double>();
+  gp_Trsf t;
+  t.SetValues(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]);
+  return t;
+}
+}  // namespace
+
+json roofsFollowed(const doc::Document& document, const std::vector<RoofFollowed>& roofs, const RoofPartsChoice& choice, const gp_Trsf& gridInRoot) {
+  json list = json::array();
+  for (const auto& r : roofs) {
+    json row = {{"id", r.fit->id}, {"level", r.level}, {"over", tenth(r.fit->bearing - r.elevation)}, {"planes", shapeOf(*r.fit)}, {"nobori", r.nobori}};
+    if (choice.sheathing) row["boards"] = boardsOf(roofLayersOf(document, r.fit->id), *choice.sheathing, r.nobori);
+    list.push_back(std::move(row));
+  }
+  return {{"grid_in_frame", written(gridInRoot)}, {"roofs", list}};
+}
+
+std::vector<FrameOffRoof> framesOffTheirRoofs(const doc::Document& document) {
+  return document.kept<std::vector<FrameOffRoof>>("roofux1fix:frames_off_their_roofs", [&] {
+    std::vector<FrameOffRoof> out;
+    for (const doc::Object& o : document.objects()) {
+      const auto* group = std::get_if<doc::GroupNode>(&o.recipe.base);
+      if (!group || group->constructionFrame.find("\"roofs_followed\"") == std::string::npos) continue;
+      try {
+        const json manifest = json::parse(group->constructionFrame);
+        const json &kept = manifest.at("roofs_followed"), &inputs = manifest.at("inputs");
+        // The house moved, turned or raised as a whole is the same: read from its grid, or (a grid of its own, left there) from its group.
+        std::vector<gp_Trsf> places;
+        if (const auto* grid = document.find(manifest.value("grid", std::string()))) places.push_back(document.worldTransform(*grid));
+        places.push_back(document.worldTransform(o) * readTrsf(kept.at("grid_in_frame")));
+        std::vector<std::vector<RoofFit>> now;
+        for (const auto& at : places) now.push_back(roofsToFit(document, at.Inverted()));
+        const RoofPartsChoice choice = roofPartsChoice(inputs);
+        FrameOffRoof row{o.id, doc::shownName(o.name), {}, {}, {}};
+        for (const auto& was : kept.at("roofs")) {
+          const std::string id = was.at("id").get<std::string>();
+          std::string name = "屋根", why;
+          if (const auto* roof = document.find(id)) name = doc::shownName(roof->name);
+          bool found = false, same = false, level = true;
+          for (const auto& fits : now)
+            for (const auto& fit : fits)
+              if (fit.id == id) {
+                found = true;
+                same |= sameShape(was.at("planes"), shapeOf(fit));
+                const std::string key = manifest.at("levels").value(was.at("level").get<std::string>(), std::string());
+                for (const auto& l : document.settings().levels)
+                  if (l.id == key) level = std::abs(fit.bearing - l.elevation - was.at("over").get<double>()) <= 1.0;
+              }
+          if (!document.find(id)) why = "消した";
+          else if (!found) why = "手で形を変えたか傾けたので読めない";
+          else if (!same) why = "形";
+          if (found && !level) why += std::string(why.empty() ? "" : "・") + "高さ";
+          if (found && choice.sheathing && was.contains("boards") &&
+              boardsOf(roofLayersOf(document, id), *choice.sheathing, was.value("nobori", false)) != was.at("boards"))
+            why += std::string(why.empty() ? "" : "・") + "野地板の厚さか下の層";
+          if (why.empty()) continue;
+          row.roofs.push_back(id);
+          row.changed.push_back("「" + name + "」（" + why + "）");
+        }
+        if (row.roofs.empty()) continue;
+        std::string names;
+        for (const auto& c : row.changed) names += (names.empty() ? "" : "、") + c;
+        row.text = "屋根が変わりました。架構を作り直します。変わった屋根：" + names + "。小屋組" +
+                   (choice.sheathing ? "・野地板" : "") + (choice.fascia ? "・鼻隠し" : "") + (choice.vergeArms ? "・けらばの腕木" : "") +
+                   "とその数量は、前の屋根の物のままです。";
+        out.push_back(std::move(row));
+      } catch (const std::exception&) {  // a record that cannot be read says nothing
+      }
+    }
+    return out;
+  });
 }
 
 }  // namespace sbr::construction

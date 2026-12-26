@@ -73,8 +73,8 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     const auto guide = nlohmann::json::parse(construction::guideData("timber"), nullptr, false);
     if (guide.is_object() && guide.contains("roles") && guide["roles"].contains("entries"))
       for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
-                               "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "eave_arm", "blocking", "horizontal_brace", "brace",
-                               "roof_post", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "lintel", "window_sill"})
+                               "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "eave_arm", "verge_arm", "blocking", "horizontal_brace", "brace",
+                               "roof_post", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "lintel", "window_sill"})  // (鼻隠し・野地板: no structural timber, lane roofux1fix)
         if (guide["roles"]["entries"].contains(role))
           roles.push_back({role, q(guide["roles"]["entries"][role].value("name", std::string(role)))});
   }
@@ -88,6 +88,8 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     materials->insertRow(row);
     auto* role = new QComboBox;
     for (const auto& [key, name] : roles) role->addItem(name, q(key));
+    // Lane roofux1fix: a role this list has not (given by the AI) stays itself: it read 「ほかの部材すべて」 and was kept so.
+    if (!m.role.empty() && role->findData(q(m.role)) < 0) role->addItem(q(m.role), q(m.role));
     if (const int at = role->findData(q(m.role)); at >= 0) role->setCurrentIndex(at);
     materials->setCellWidget(row, 0, role);
     materials->setItem(row, 1, new QTableWidgetItem(q(m.material)));

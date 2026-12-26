@@ -37,7 +37,7 @@ namespace {
 using namespace doc;
 using json = nlohmann::json;
 constexpr const char* kVersion = "construction-check-1";
-const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01", "MOD-02", "TMB-01", "TMB-02",
+const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01", "MOD-02", "MOD-03", "TMB-01", "TMB-02",
                                          "TMB-03", "TMB-04", "LAT-01", "LAT-02", "LAT-03", "SEC-01",
                                          // lane nobori2: the 登り梁
                                          "NOB-01", "NOB-02", "NOB-03", "NOB-04", "NOB-05", "NOB-06", "NOB-07", "NOB-08",
@@ -920,6 +920,17 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             emit("MOD-02", {id}, "fail", "allocation_member_missing", "割付に記録した部材が削除されています",
                  {{"missing_id", target}});
       }
+    // Lane roofux1fix, MOD-03: the roofs the frame was made to, changed since. Nothing is said of a frame that fits them (nor of one
+    // made before they were kept with it).
+    if (wanted.count("MOD-03"))
+      for (const auto& off : framesOffTheirRoofs(d)) {
+        if (!scope.empty() && scope != off.frame) continue;
+        std::vector<std::string> targets{off.frame};
+        for (const auto& id : off.roofs)
+          if (d.find(id)) targets.push_back(id);
+        emit("MOD-03", targets, "fail", "roof_changed", off.text, {{"roofs", off.roofs}, {"changed", off.changed}},
+             {{"tolerance", 1.0}, {"unit", "mm"}, {"fix", {{"command", "generate_frame"}, {"replace", off.frame}}}});
+      }
     // ---- Lane nobori2 (docs/406 その 22, docs/lanes/nobori2.md): the 登り梁 (sloped_beam) ----
     // NOB-01 both ends carried; NOB-02 the 棟木・母屋 under them carried at the grid crossings; NOB-03 the level
     // frame (令46条3項・平28国交告691号) with the 品確法 roof-face row for reference; NOB-04 振れ止め (令46条3項);
@@ -1724,13 +1735,14 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
         auto describe = [&](const json& row) {
           auto message = row.at("floor").get<std::string>() + " " + row.at("direction").get<std::string>();
           for (const auto& reason : row.at("reasons")) message += "／" + reason.get<std::string>();
+          if (row.contains("uncounted_walls")) message += "／" + row.at("uncounted_walls").at("text").get<std::string>();
           return message;
         };
         if (wanted.count("LAT-01"))
           for (const auto& row : report.at("rows")) {
             const auto status = row.at("status").get<std::string>();
             emit("LAT-01", {}, status,
-                 status == "not_evaluated" ? "wall_inputs_incomplete" : "wall_quantity_comparison",
+                 wallRowToConfirm(row) ? "walls_left_out" : status == "not_evaluated" ? "wall_inputs_incomplete" : "wall_quantity_comparison",  // lane wallpart1
                  describe(row) + " " + report.at("notice").get<std::string>(), row);
             annotate();
           }
@@ -1741,7 +1753,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             auto message = describe(row);
             if (row.contains("basis")) message += "／" + row.at("basis").get<std::string>();
             emit("LAT-02", {}, status,
-                 status == "not_evaluated" ? "quarter_inputs_incomplete" : "quarter_balance_comparison",
+                 wallRowToConfirm(row) ? "walls_left_out" : status == "not_evaluated" ? "quarter_inputs_incomplete" : "quarter_balance_comparison",
                  message + " " + report.at("notice").get<std::string>(), row);
             annotate();
             results.back()["quarter_basis"] = report.at("quarter_balance_basis");
@@ -2121,12 +2133,12 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
     // An empty selection cannot earn a green rule result.
     if (selectedCount == 0)
       for (const auto& rule : wanted)
-        if (rule.rfind("LAT-", 0) != 0 && rule != "SEC-01" && rule != "TMB-04")
+        if (rule.rfind("LAT-", 0) != 0 && rule != "SEC-01" && rule != "TMB-04" && rule != "MOD-03")
           emit(rule, {}, "not_applicable", "no_timber_members", "対象となる木材がありません");
     for (const auto& rule : wanted) {
       const bool present =
           std::any_of(results.begin(), results.end(), [&](const json& r) { return r.at("rule") == rule; });
-      if (!present)
+      if (!present && rule != "MOD-03")  // (lane roofux1fix: said only when a roof changed)
         emit(rule, {}, "not_applicable", "no_applicable_members", "このルールの対象となる部材がありません");
     }
     json counts = {{"pass", 0}, {"fail", 0}, {"not_evaluated", 0}, {"not_applicable", 0}};

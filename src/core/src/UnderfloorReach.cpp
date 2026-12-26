@@ -133,12 +133,18 @@ UnderfloorReach underfloorReach(const Document& document) {
     if (!plan.is_object() || !plan.contains("inputs")) continue;
     const json& in = plan.at("inputs");
     if (plan.value("underfloor_apart", false) || (in.contains("passages_auto") && in.at("passages_auto") == false)) out.remakingJoins = false;
+    const json filled = plan.value("passages_shut", json::array());
     const double stem = plan.at("inputs").value("stem_width", 150.0);
     for (const json& p : foundationPassageRows(plan)) {
       if (!p.is_object() || !p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
       const double px = p.at("at")[0], py = p.at("at")[1], ax = p.at("along")[0], ay = p.at("along")[1], w = p.value("width", 600.0);
-      const bool shut = overLowered(plan, root.id, p, px, py);  // (a hole at the stem's foot is in the plan cut above: shut again)
-      out.overLowered += shut;
+      const bool low = overLowered(plan, root.id, p, px, py);
+      const bool fill = !low && std::any_of(filled.begin(), filled.end(), [&](const json& f) {
+        return std::hypot(f.at("at")[0].get<double>() - px, f.at("at")[1].get<double>() - py) < 1.0;
+      });
+      const bool shut = low || fill;  // (a hole at the stem's foot is in the plan cut above: shut again)
+      out.overLowered += low, out.overFill += fill;
+      if (fill) out.remakingJoins = false;
       for (std::size_t j = 0; j < H; ++j)
         for (std::size_t i = 0; i < W; ++i) {
           const double dx = cx(i) - px, dy = cy(j) - py;
