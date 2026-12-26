@@ -8,6 +8,7 @@
 #include <QMainWindow>
 #include <QScopedValueRollback>
 #include <QScrollArea>
+#include <QLayout>
 #include <QSettings>
 #include <QTabBar>
 #include <QTimer>
@@ -204,6 +205,10 @@ void RightColumn::arrange(PanelDock* front) {
   window_->setUpdatesEnabled(false);
   const auto tabs = [&](const std::vector<PanelDock*>& list) {
     if (list.empty()) return;
+    // Out of their places first: Qt 6.12 (Windows) leaves a panel that is a tab already where it is (tabifyDockWidget did
+    // nothing, and the list stood in a column beside); the older one moved it.
+    if (QLayout* places = window_->layout())
+      for (PanelDock* d : list) places->removeWidget(d);
     window_->addDockWidget(Qt::RightDockWidgetArea, list.front(), Qt::Horizontal);
     for (std::size_t i = 1; i < list.size(); ++i) window_->tabifyDockWidget(list.front(), list[i]);
   };
