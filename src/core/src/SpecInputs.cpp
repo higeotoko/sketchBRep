@@ -87,6 +87,7 @@ SpecPlace specPlaceOf(const std::string& work, const std::string& item) {
       pipes{"配管設備の使用材料表・仕様書・電源の種類", "plumbing", "set_pipe_materials"}, layers{"床・屋根の種類（登録・層）", "types", "define_type"},
       insulation{"選んだ壁・床・屋根の断熱", "insulation", "set_insulation"}, rooms{"室の一覧と面積", "rooms", "set_room_finish"},
       schedules{"表（建具表・室の表・面積の表）", "schedules", "set_opening_fittings"}, walls{"壁を選んでプロパティの種類", "", "set_wall_type"},
+      roofParts{"木造架構を作る時の値（AI の generate_frame の roof_parts。画面の欄はまだ無い）", "", "generate_frame"},  // lane roofux1fix
       foundation{"基礎の計画（布基礎・べた基礎）", "", "generate_foundation"}, piles{"杭（基礎ぐい）を置く・仕様", "", "set_foundation_piles"};
   for (const SpecInputField& f : specInputFields())
     if (f.work == work && f.item == item) return own;
@@ -95,7 +96,7 @@ SpecPlace specPlaceOf(const std::string& work, const std::string& item) {
     return has(item, "地盤") ? ground : has(item, "杭") ? piles : item == "床下の換気" ? specs : item == "基礎" ? foundation : ground;
   if (work == "木工事") {
     static const std::set<std::string> ways = {"軸組の構造方法", "継手・仕口", "垂木と軒桁の留め付け", "床下地合板のくぎと間隔", "外壁の軸組の下地（腐りやすい部分）", "防腐・防蟻"};
-    return ways.count(item) ? specs : item == "床の構造" ? layers : timber;
+    return ways.count(item) ? specs : item == "床の構造" ? layers : item == "野地板" || item == "鼻隠し" ? roofParts : timber;
   }
   if (work == "屋根工事") return item == "屋根の構成" ? layers : item == "屋根ふき材" ? specs : item == "竪樋" ? SpecPlace{"配置図の排水・擁壁", "drainage", "set_site_drainage"} : outline;
   if (work == "外装工事") return item == "外壁の構成" ? walls : outline;

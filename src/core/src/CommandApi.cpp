@@ -6463,7 +6463,8 @@ const std::vector<CommandDef>& commands() {
        "docs/172: per part and layer name and thickness, how many elements, area (m2: each element's volume over "
        "its thickness, openings out, roofs along the slope) and volume (m3). An estimate: corners' differences "
        "between the outer and inner layers are not looked at. 'sheet_metal' (when roofs have flashings, flash_roof): "
-       "雨押さえ and 谷板金 by their sizes, how many roofs and length_m along the roof. include_csv adds UTF-8 CSV (BOM).",
+       "雨押さえ and 谷板金 by their sizes, how many roofs and length_m along the roof. A roof's 野地板 layer and the 野地板 of a frame made with "
+       "roof_parts.sheathing (take_off role roof_sheathing) are the same boards: count one of them (told in notes). include_csv adds UTF-8 CSV (BOM).",
        SCHEMA({"type": "object", "properties": {"include_csv": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          const doc::LayerQuantities q = doc::layerQuantities(m.document());
@@ -7037,7 +7038,7 @@ const std::vector<CommandDef>& commands() {
       {"set_structural_materials",
        "docs/291: the structural timber's material and grade per member role, as the person gives them (the whole "
        "list replaced; [] takes all away): 'items' [{role (a timber role of get_construction_guide, e.g. sill, column, "
-       "stud, floor_beam, brace, rafter, or 'default' for every role not given), material (樹種等, required), grade "
+       "stud, floor_beam, brace, rafter, or 'default' for every role not given; not fascia / roof_sheathing: theirs is generate_frame roof_parts' material), material (樹種等, required), grade "
        "(等級・規格, e.g. \"E70 機械等級区分 JAS\"), moisture (含水率, e.g. \"D20\"), treatment (防腐・防蟻の措置, e.g. "
        "\"加圧注入 K3\"), source}] (docs/373: moisture and treatment). Only what the person said: never guess a species or grade. "
        "One undo step. structural_material_table reads the 使用構造材料一覧表 (also in the drawing set).",
@@ -9566,6 +9567,7 @@ const std::vector<CommandDef>& commands() {
        "Read-only timber quantities grouped by role, section and design length. Counts placements (not shared definitions or solids). "
        "within scopes a group, tags filters leaf tags, visible_only defaults false. stock_length overrides the reference length. "
        "Unknown or edited member sizes remain not_evaluated/null. Design volume and actual shape volume are separate. "
+       "stale_frames: the frames counted whose roofs changed since they were made (check_frame MOD-03): their roof parts are the old roof's until made again. "
        "Stock equivalents/lower bounds are not cutting or procurement plans. include_csv returns UTF-8 CSV. Marks are numbered over the whole model (lane drawmarks, B-05): a member has the same mark on every drawing and in every take-off, whatever its filters.",
        SCHEMA({"type":"object","properties":{"system":{"type":"string","enum":["timber"]},"within":{"type":"string"},
          "tags":{"type":"array","items":{"type":"string"}},"visible_only":{"type":"boolean"},
@@ -9695,6 +9697,8 @@ const std::vector<CommandDef>& commands() {
        "軒の腕木 (eave_arm) on the 桁 and along a 登り梁's side inside (else fail), its run back under twice its reach out not_evaluated. "
        "Lane roofparts1, NOB-08 each けらばの腕木 (verge_arm) on the gable wall's 登り梁 and against the one inside (else fail; a 登り梁 let in with no arm left: fail), "
        "its run back under twice its reach out not_evaluated. "
+       "Lane roofux1fix, MOD-03 a roof the frame was made to that changed since (its shape or height; with roof_parts.sheathing the 野地板's thickness or the layers "
+       "under it): fail roof_changed, required.fix generate_frame {replace}; no row when they fit, nor for a frame made before this was kept. "
        "Lane sway1, SWAY-01 the 小屋組's 振れ止め (令46条3項), per frame with 小屋束 (roof_post): when the frame's inputs.roof_sway.route "
        "is notice691_3 (the person's word that the 小屋ばり組 is made as 平28国交告691号 第三号, 令和5年国交告第229号), each 小屋束 longer "
        "than 600 mm (第三号ホ: the vertical distance between the 横架材 it touches) with no 小屋貫 (roof_nuki) / 桁行筋かい "

@@ -9,6 +9,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
@@ -220,7 +221,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     };
     std::vector<std::pair<std::string, Member>> members;
     for (const auto& r : materials.rows) {
-      if (r.size() < 5) continue;
+      if (r.size() < 5 || r[0] == "野地板") continue;  // (below, in the drawings' words)
       auto it = std::find_if(members.begin(), members.end(), [&](const auto& m) { return m.first == r[0]; });
       if (it == members.end()) it = members.insert(members.end(), {r[0], {}});
       it->second.sections.add(r[1]);
@@ -230,6 +231,8 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     for (const auto& [name, m] : members)
       w.row(name, (m.made.joined("、") == kOpen ? "樹種・等級 " + kOpen : m.made.joined("、")) + "　" + m.sections.joined("・") + " mm", {"使用構造材料一覧表"});
   }
+  for (const auto& line : construction::roofPartLines(document))  // lane roofux1fix
+    if (construction::materialWithPart(line.role)) w.row(line.name, line.words, {"小屋伏図", "矩計図"});
   w.row("軸組の構造方法", specs.frameMethod, {"耐力壁仕様一覧", "仕様表"});
   w.row("継手・仕口", specs.joints, {"使用金物一覧", "仕様表"});
   w.row("垂木と軒桁の留め付け", specs.rafterTie, {"接合金物の一覧"});

@@ -1,5 +1,6 @@
 #include "WorkMarks.h"
 #include "PrecutTables.h"  // lane housefix1
+#include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/doc/SheetParts.h"
 
 #include <Bnd_Box.hxx>
@@ -178,7 +179,7 @@ draw::Table memberMarkTable(draw::View& view) {
   };
   std::map<std::string, Row> rows;  // symbol -> its row; ordered as the symbols (letters, then number)
   std::vector<std::string> order;
-  bool noMaterial = false, beamDepths = false, spaced = false;
+  bool noMaterial = false, noPartMaterial = false, beamDepths = false, spaced = false;
   for (draw::View::MemberMark& m : view.members) {
     const std::size_t space = m.text.find(' ');
     if (space == std::string::npos) continue;  // a symbol only already
@@ -206,7 +207,7 @@ draw::Table memberMarkTable(draw::View& view) {
     spaced = spaced || m.spacing > 0.0;
     if (!pitch.empty() && std::find(it->second.pitches.begin(), it->second.pitches.end(), pitch) == it->second.pitches.end())
       it->second.pitches.push_back(pitch);
-    noMaterial = noMaterial || m.material.empty();
+    if (m.material.empty()) (construction::materialWithPart(m.role) ? noPartMaterial : noMaterial) = true;  // lane roofux1fix
     m.text = symbol;
     // Lane structdraw (A-3): on a 伏図 a beam's depth by its mark (「G06 240」), as precut plans write it: the 架構 read
     // without the table.
@@ -243,6 +244,7 @@ draw::Table memberMarkTable(draw::View& view) {
   }
   t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、名称・断面（幅×せい）・樹種等・間隔（@）をこの表にまとめました。"};
   if (noMaterial) t.notes.push_back("樹種等の「未入力」：構造・材料の入力（使用構造材料）にその部位の材料がありません。");
+  if (noPartMaterial) t.notes.push_back("鼻隠し・野地板の樹種等の「未入力」：架構の屋根まわりの部材（roof_parts）に材料がありません。");
   if (spaced) t.notes.push_back("間柱・大引の間隔は、となりに立つ柱・間柱、となりの大引・土台までの芯々です（割り付けの間隔。端の半端は書いていません）。");
   if (beamDepths) t.notes.push_back("伏図の梁・桁の符号の後の数は梁せい（mm）です。");
   return t;

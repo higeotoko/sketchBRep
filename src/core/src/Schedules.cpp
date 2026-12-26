@@ -133,6 +133,7 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/LimitText.h"  // lane wallsafe1
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/ConstructionGuide.h"
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Modeler.h"
@@ -2956,7 +2957,7 @@ draw::Table materialTableOf(const Document& document) {
     for (const auto& m : given)
       if (m.role == role) return &m;
     // Lane houses2: 「それ以外」 is the timber's: a sheet (耐力壁の面材) read 「すぎ・無等級」 from it.
-    if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return nullptr;
+    if (role == "wall_panel" || role == "floor_sheathing") return nullptr;
     for (const auto& m : given)
       if (m.role == "default") return &m;
     return nullptr;
@@ -2968,6 +2969,7 @@ draw::Table materialTableOf(const Document& document) {
   std::map<std::pair<std::string, std::string>, std::string> ownMaterial;  // lane roofparts1: 野地板・鼻隠し, given with the part
   for (const auto& row : report.at("rows")) {
     const std::string role = row.value("role", std::string());
+    if (role == "fascia") continue;  // lane roofux1fix: no structural timber (仕様表・特記仕様書 have it)
     if (role == "unclassified") {
       unclassified += row.value("count", 0);
       continue;
@@ -2992,13 +2994,16 @@ draw::Table materialTableOf(const Document& document) {
     return ra < rb;
   });
   int missing = 0;
+  bool noBoards = false;
   for (const auto& key : order) {
     const auto& [name, count] = grouped.at(key);
-    const auto* m = lookup(key.first);
-    if (const auto own = ownMaterial.find(key); own != ownMaterial.end() && (!m || m->role == "default")) {  // lane roofparts1
-      t.rows.push_back({name, key.second, std::to_string(count), own->second, "未入力", "", "", "架構の入力"});
+    if (construction::materialWithPart(key.first)) {  // lane roofparts1, roofux1fix: the 野地板, as given with it
+      const auto own = ownMaterial.find(key);
+      noBoards |= own == ownMaterial.end();
+      t.rows.push_back({name, key.second, std::to_string(count), own == ownMaterial.end() ? std::string("未入力") : own->second, "—", "", "", "架構の入力"});
       continue;
     }
+    const auto* m = lookup(key.first);
     if (!m) ++missing;
     t.rows.push_back({name, key.second, std::to_string(count), m ? m->material : "未入力", m ? (m->grade.empty() ? "未入力" : m->grade) : "未入力",
                       m ? m->moisture : "", m ? m->treatment : "", m ? m->source : ""});
@@ -3016,6 +3021,8 @@ draw::Table materialTableOf(const Document& document) {
     for (const std::string& s : otherThickness) sizes += (sizes.empty() ? "" : "、") + s;
     t.notes.push_back("要確認：床下地合板の名前の厚さと、部材の厚さが違う物があります（" + sizes + "）。どちらの厚さにするか決めてください。");
   }
+  if (noBoards) t.notes.push_back("野地板の材料が未入力です（架構の屋根まわりの部材 roof_parts に入れます）。");
+  for (const auto& off : construction::framesOffTheirRoofs(document)) t.notes.push_back("要確認：" + off.text);  // lane roofux1fix
   if (unclassified > 0) t.notes.push_back("要確認：部位（用途）の分からない木材 " + std::to_string(unclassified) + " 個は、この表に入っていません（部材の種類を入れます）。");
   if (missing > 0) t.notes.push_back("材料が未入力の部位が " + std::to_string(missing) + " 行あります（申請 › 構造・材料の入力... の「使用構造材料」で入れます）。");
   return t;
@@ -8790,6 +8797,11 @@ LayerQuantities layerQuantities(const Document& document) {
     return rank(a.part) < rank(b.part);
   });
   out.notes.push_back("面積は、部材の体積を厚さで割った値（開口の分は引いてある。屋根は勾配なりの面積）。体積は、その面積に層の厚さを掛けた値。");
+  // Lane roofux1fix: a frame's 野地板 (inputs.roof_parts) and the roof's 野地板 layer are one thing, in this table and in the take-off.
+  if (std::any_of(out.rows.begin(), out.rows.end(), [](const LayerQuantityRow& r) { return r.part == "屋根" && r.name.find("野地板") != std::string::npos; }) &&
+      std::any_of(document.objects().begin(), document.objects().end(),
+                  [](const Object& o) { return attribute(o, "kind") == "roof_sheathing" && !attribute(o, "frame_key").empty(); }))
+    out.notes.push_back("屋根の「野地板」の行は、木材の拾い出しの「野地板」（架構の部材）と同じ板。両方を足さない（どちらか 1 つで数える）。");
   out.notes.push_back("壁の角で、外側の層が内側の層より長い分（入隅・出隅の差）は見ていない。概算として使います（ロス・割付は入っていない）。");
   out.notes.push_back("同じ部材に同じ層が 2 枚ある時（石膏ボード両面など）は、面積を 2 回数え、部材の数は 1 つ。");
   if (out.withoutLayers > 0)
@@ -13926,13 +13938,16 @@ draw::Table specificationTable(const Document& document) {
   if (materials.rows.empty())
     t.rows.push_back({members, "木造の部材", "モデルに木造架構の部材がありません", "未入力", "使用構造材料一覧表"});
   for (const auto& r : materials.rows) {
-    if (r.size() < 5) continue;
-    std::string text = r[1] + " mm　" + r[2] + (r[0].find("野地板") != std::string::npos ? " 面　" : r[0].find("合板") != std::string::npos ? " 枚　" : " 本　") + r[3];
+    if (r.size() < 5 || r[0] == "野地板") continue;  // (below, in the drawings' words)
+    std::string text = r[1] + " mm　" + r[2] + (r[0].find("合板") != std::string::npos ? " 枚　" : " 本　") + r[3];
     if (r[4] != "未入力") text += "　" + r[4];
     const bool differs = r[0] == "床下地合板" && namedThicknessDiffers(r[1], r[3] + " " + r[4]);  // lane drawsmall3
     if (differs) text += "（名前の厚さと部材の厚さが違う）";
     t.rows.push_back({members, r[0], text, r[3] == "未入力" ? "未入力" : differs ? "要確認" : "入力済み", "使用構造材料一覧表"});
   }
+  for (const auto& line : construction::roofPartLines(document))  // lane roofux1fix: one sentence, as on the 小屋伏図・矩計図
+    if (construction::materialWithPart(line.role))
+      t.rows.push_back({members, line.name, line.words, line.words.find("未入力") == std::string::npos ? "入力済み" : "未入力", "小屋伏図・矩計図"});
   const StructuralSpecs specs = structuralSpecsOf(document);
   t.rows.push_back({members, "軸組等の構造方法（令第46条）", specs.frameMethod.empty() ? "未入力" : specs.frameMethod,
                     specs.frameMethod.empty() ? "未入力" : "入力済み", "構造詳細図（仕様）・耐力壁仕様一覧"});

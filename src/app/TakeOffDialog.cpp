@@ -174,6 +174,9 @@ void TakeOffDialog::populate() {
                         .arg(display(totals.at("known_design_volume_m3"), 6))
                         .arg(display(totals.at("known_net_volume_m3"), 6))
                         .arg(report.at("excluded").size()));
+  for (const auto& f : report.value("stale_frames", json::array()))  // lane roofux1fix
+    summary_->setText(summary_->text() + QStringLiteral("\n") + tr("⚠ %1：%2").arg(QString::fromStdString(f.value("name", std::string())),
+                                                                                  QString::fromStdString(f.value("text", std::string()))));
   table_->setRowCount(0);
   for (const auto& row : report.at("rows")) {
     const QStringList cells = {

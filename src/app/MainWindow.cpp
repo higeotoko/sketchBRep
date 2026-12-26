@@ -1532,6 +1532,7 @@ void MainWindow::buildUi() {
     QTimer::singleShot(0, this, [this, id] { removeBearingWall(id.toStdString()); });
   });
   // Lane wallframe (M-6): 壁から架構を作る from the properties panel (walls selected).
+  connect(panel_, &PropertiesPanel::roofFrameRequested, this, [this] { QTimer::singleShot(0, this, [this] { remakeFrameOffRoof(); }); });  // lane roofux1fix
   connect(panel_, &PropertiesPanel::wallFrameRequested, this, [this](const QString& options) {
     QTimer::singleShot(0, this, [this, options] { makeFrameFromWalls(options); });
   });

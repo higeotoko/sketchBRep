@@ -108,6 +108,7 @@ class PropertiesPanel : public QWidget {
   // Lane wallframe (M-6): 壁から架構を作る for the walls drawn (generate_frame from_walls); lane wallframe2: with the
   // choices of the row (from_walls options as JSON: interior_studs, opening_side_columns).
   void wallFrameRequested(const QString& options);
+  void roofFrameRequested();  // lane roofux1fix: the frame made again to its changed roof
   // Lane gui2 (docs/453 §2.3): 耐力壁を外す - the bearing wall `id` (remove_bearing_wall: its braces, 面材, end columns
   // and sills, one undo step).
   void bearingWallRemoveRequested(const QString& id);
@@ -225,6 +226,7 @@ class PropertiesPanel : public QWidget {
   void addHostedBearingWallRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
   // A frame made from walls that no longer match them: the row saying so (with the button to make it again when
   // `button`). Returns whether it was stale.
+  void addRoofFrameStaleRow(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);  // lane roofux1fix
   bool addWallFrameStaleRow(const doc::Modeler& modeler, const doc::ObjectId& frame, bool button);
   // Walls selected and a frame made from walls they no longer match: said first (above the wall's other rows).
   void addWallsStaleRow(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);

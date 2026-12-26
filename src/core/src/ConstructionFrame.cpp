@@ -6251,6 +6251,24 @@ struct Plan {
             const double f = (spots[n].first - before->first) / (after->first - before->first);
             head = before->second + f * (after->second - before->second);
           }
+          // Lane roofux1fix: with 野地板 chosen, not over the roof's own underside there: a height read between two far-off members
+          // (along an L's eave), or that of another roof's eave over this one, took it up through the roof and its boards. Without
+          // them the frame is as it was.
+          if (roofPartsChoice().sheathing) {
+            const geom::Section own = section(spots[n].second ? "roof_post" : "stud");
+            const double wide = std::max(own.width, own.depth) / 2, less = spots[n].second ? 0 : own.width / 2 * pitch;
+            const gp_Pnt middle = at2(spots[n].first);
+            for (const auto& framed : framedRoofs) {
+              if (framed.lower != zone.lower) continue;
+              const int here = framed.fit->planeAt(middle.X(), middle.Y());
+              if (here < 0 || (over[n].under && *head < framed.fit->planes[static_cast<std::size_t>(here)].z(middle.X(), middle.Y()) + 50)) continue;
+              for (const auto& [i, j] : {std::pair{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
+                const double px = middle.X() + i * (spots[n].second || !s.alongX ? wide : own.width / 2);
+                const double py = middle.Y() + j * (spots[n].second || s.alongX ? wide : own.width / 2);
+                if (const int k = framed.fit->planeAt(px, py); k >= 0) head = std::min(*head, framed.fit->planes[static_cast<std::size_t>(k)].z(px, py) + less);
+              }
+            }
+          }
           if (*head - z < 100) continue;
           const gp_Pnt p = at2(spots[n].first);
           // Lane houses6a: a window in the triangle (傾いた窓・高窓): nothing stands inside it. The part over its まぐさ stands
@@ -9640,6 +9658,14 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                      {"definitions", json::object()},
                      {"keys", json::object()},
                      {"suppressed_keys", skipKeys}};
+    if (!plan.framedRoofs.empty()) {  // lane roofux1fix: the roofs it follows, to tell when they change
+      std::vector<construction::RoofFollowed> followed;
+      for (const auto& r : plan.framedRoofs) {
+        const char* level = r.lower ? "second_fl" : "eave_top";
+        followed.push_back({r.fit, level, plan.height(level), r.nobori});
+      }
+      manifest["roofs_followed"] = construction::roofsFollowed(document_, followed, plan.roofPartsChoice(), intoRoot * plan.gridWorld);
+    }
     if (!plan.noboriCorners.empty()) manifest["nobori_corners"] = plan.noboriCorners;  // lane nobori2: check_frame NOB-03
     // Lane gui2 (docs/453 §2.3): what a member was made with that asks to be looked at, by frame key, so that clicking
     // the member shows why (frame_member_notes, the properties panel's 「この部材の知らせ」).

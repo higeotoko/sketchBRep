@@ -17,6 +17,7 @@
 #include "PropertiesPanel.h"
 #include "sbr/BearingWall.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/ConstructionRoofParts.h"
 #include "sbr/FrameMemberNotes.h"
 #include "sbr/doc/Modeler.h"
 
@@ -58,6 +59,28 @@ bool PropertiesPanel::addWallFrameStaleRow(const doc::Modeler& modeler, const do
     return true;
   }
   return false;
+}
+
+// Lane roofux1fix: a roof changed since the frame under it was made, or a part of that frame, selected.
+void PropertiesPanel::addRoofFrameStaleRow(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection) {
+  if (selection.empty() || selection.size() > 200) return;
+  for (const auto& off : construction::framesOffTheirRoofs(modeler.document())) {
+    if (std::none_of(selection.begin(), selection.end(), [&](const doc::ObjectId& id) {
+          return id == off.frame || std::find(off.roofs.begin(), off.roofs.end(), id) != off.roofs.end() || modeler.document().isAncestor(off.frame, id);
+        }))
+      continue;
+    auto* label = new QLabel(tr("⚠ %1").arg(QString::fromStdString(off.text)));
+    label->setObjectName(QStringLiteral("roofFrameStale"));
+    label->setWordWrap(true);
+    label->setStyleSheet(QStringLiteral("color: #b35900;"));
+    form_->addRow(label);
+    auto* remake = new QPushButton(tr("今の屋根で架構を作り直す"));
+    remake->setObjectName(QStringLiteral("roofFrameStaleRemake"));
+    remake->setToolTip(tr("架構を作った時と同じ入力で、今の屋根に合わせて作り直します（プレビューを見てから「適用」。Ctrl+Z で 1 回で戻せます）"));
+    connect(remake, &QPushButton::clicked, this, [this] { emit roofFrameRequested(); });
+    form_->addRow(remake);
+    return;
+  }
 }
 
 void PropertiesPanel::addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection) {

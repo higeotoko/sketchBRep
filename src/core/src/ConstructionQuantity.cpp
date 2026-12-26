@@ -13,6 +13,7 @@
 
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionRoofParts.h"
 #include "sbr/KernelError.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/geom/Measure.h"
@@ -384,7 +385,12 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
       part["mark"] = marks.at(part.at("group_key"));
       part.erase("group_key");
     }
+    json stale = json::array();  // lane roofux1fix: the frames counted whose roofs changed since
+    for (const auto& off : framesOffTheirRoofs(d))
+      if (within.empty() || within == off.frame || d.isAncestor(within, off.frame) || d.isAncestor(off.frame, within))
+        stale.push_back({{"frame", off.frame}, {"name", off.name}, {"text", off.text}});
     return json{{"system", "timber"},
+                {"stale_frames", stale},
                 {"version", "take-off-1"},
                 {"rows", rows},
                 {"parts", parts},
@@ -434,7 +440,9 @@ std::string takeOffCsv(const std::string& text) {
     values.push_back(data.at("scope").dump());
     values.push_back(data.at("source").dump());
     values.push_back(data.at("version"));
-    values.push_back(data.at("notice").get<std::string>() + " " + data.at("quantity_notes").dump());
+    std::string stale;
+    for (const auto& f : data.value("stale_frames", json::array())) stale += "要確認：" + f.value("text", std::string()) + " ";
+    values.push_back(stale + data.at("notice").get<std::string>() + " " + data.at("quantity_notes").dump());
     for (std::size_t i = 0; i < values.size(); ++i) {
       if (i) out << ',';
       out << csv(values[i]);

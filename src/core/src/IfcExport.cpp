@@ -1,4 +1,5 @@
 #include "sbr/doc/RegionalRules.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/doc/IfcExport.h"
 
 #include <algorithm>
@@ -1201,8 +1202,8 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
       int material = 0;
       std::string materialName;
       if (kind == "floor_sheathing") material = materialOf(materialName = "床合板（規格は未入力）", "wood");
-      else if (kind == "roof_sheathing" || (kind == "fascia" && !attribute(o, "part_material").empty()))  // lane roofparts1: as given
-        material = materialOf(materialName = attribute(o, "part_material").empty() ? std::string("野地板（種類は未入力）") : attribute(o, "part_material"), "wood");
+      else if (construction::materialWithPart(kind) && !attribute(o, "frame_key").empty())  // lane roofparts1: as given
+        material = materialOf(materialName = attribute(o, "part_material").empty() ? std::string(kind == "fascia" ? "鼻隠し" : "野地板") + "（材料は未入力）" : attribute(o, "part_material"), "wood");
       else if (materialClass == "timber" || (materialClass.empty() && timberGiven(kind) && design && sawn(design->section)))
         material = timberOf(kind), materialName = "timber:" + kind;  // lane codereview2: not the line's number: the GlobalIds stay
       else if (materialClass == "steel") material = materialOf(materialName = "鋼材（鋼種は未入力）", "steel");
