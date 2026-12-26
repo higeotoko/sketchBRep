@@ -3,7 +3,7 @@
  "houses": {
   "e": {
    "saved": {
-    "sheets": 113,
+    "sheets": 115,
     "errors": {},
     "error_texts": [],
     "warnings": {
@@ -19,7 +19,7 @@
     "wall_quantity": {
      "1X": "pass 存在 25.48 必要 21.14",
      "1Y": "pass 存在 29.12 必要 28.03",
-     "2X": "pass 存在 10.92 必要 10.37",
+     "2X": "pass 存在 10.92 必要 8.63",
      "2Y": "pass 存在 14.56 必要 14.38"
     },
     "n_values": {
@@ -122,23 +122,22 @@
   },
   "f": {
    "saved": {
-    "sheets": 106,
+    "sheets": 107,
     "errors": {},
     "error_texts": [],
     "warnings": {
      "check_scope_unanswered": 1,
      "insulation_over_layer": 1,
-     "line_through_text": 1,
+     "line_through_text": 2,
      "other_law_unanswered": 1,
      "passage_guide": 1,
-     "stair_hole_wide": 1,
      "statement_missing": 1
     },
     "wall_quantity": {
-     "1X": "pass 存在 32.76 必要 23.47",
+     "1X": "pass 存在 32.76 必要 20.64",
      "1Y": "pass 存在 36.40 必要 27.44",
-     "2X": "pass 存在 21.84 必要 12.22",
-     "2Y": "pass 存在 18.20 必要 12.22"
+     "2X": "pass 存在 21.84 必要 8.64",
+     "2Y": "pass 存在 18.20 必要 11.76"
     },
     "n_values": {
      "status": "evaluated",
@@ -171,7 +170,7 @@
       "入力済み": 11,
       "参考": 1,
       "参考値内": 3,
-      "要確認": 2
+      "要確認": 1
      },
      "4": {
       "参考": 1,
@@ -224,8 +223,8 @@
       "入力なし": 1,
       "入力済み": 1,
       "未評価": 1,
-      "残り 1": 2,
-      "残り 2": 2,
+      "残り 1": 3,
+      "残り 2": 1,
       "残り 3": 1,
       "残りなし": 5
      },
@@ -365,15 +364,15 @@
      "check_scope_unanswered": 1,
      "height_ground_differs": 1,
      "insulation_over_layer": 1,
+     "line_through_text": 1,
      "other_law_unanswered": 1,
-     "stair_hole_wide": 1,
-     "statement_missing": 2
+     "statement_missing": 1
     },
     "wall_quantity": {
-     "1X": "pass 存在 54.60 必要 24.49",
+     "1X": "pass 存在 54.60 必要 19.75",
      "1Y": "pass 存在 47.32 必要 25.30",
-     "2X": "pass 存在 29.12 必要 11.74",
-     "2Y": "pass 存在 29.12 必要 11.74"
+     "2X": "pass 存在 29.12 必要 6.20",
+     "2Y": "pass 存在 29.12 必要 9.19"
     },
     "n_values": {
      "status": "evaluated",
@@ -404,8 +403,7 @@
       "入れない": 2,
       "入力済み": 11,
       "参考": 1,
-      "参考値内": 3,
-      "要確認": 1
+      "参考値内": 3
      },
      "4": {
       "参考": 1,
@@ -458,9 +456,9 @@
       "入力なし": 1,
       "入力済み": 1,
       "未評価": 1,
-      "残り 1": 4,
+      "残り 1": 3,
       "残り 2": 1,
-      "残りなし": 5
+      "残りなし": 6
      },
      "12": {
       "保留": 1,
@@ -1120,7 +1118,7 @@
     "errors": {},
     "error_texts": [],
     "warnings": {
-     "line_through_text": 2,
+     "line_through_text": 1,
      "statement_missing": 2
     },
     "wall_quantity": {
@@ -1549,7 +1547,7 @@
   },
   "n": {
    "saved": {
-    "sheets": 122,
+    "sheets": 123,
     "errors": {},
     "error_texts": [],
     "warnings": {
@@ -1559,13 +1557,12 @@
      "line_through_text": 1,
      "other_law_unanswered": 1,
      "passage_guide": 1,
-     "stair_hole_wide": 1,
      "statement_missing": 1
     },
     "wall_quantity": {
-     "1X": "pass 存在 32.76 必要 23.47",
+     "1X": "pass 存在 32.76 必要 21.22",
      "1Y": "pass 存在 36.40 必要 28.13",
-     "2X": "pass 存在 21.84 必要 12.25",
+     "2X": "pass 存在 21.84 必要 9.48",
      "2Y": "pass 存在 18.20 必要 12.45"
     },
     "n_values": {
@@ -1599,7 +1596,7 @@
       "入力済み": 11,
       "参考": 1,
       "参考値内": 3,
-      "要確認": 2
+      "要確認": 1
      },
      "4": {
       "参考": 1,
@@ -1653,8 +1650,7 @@
       "入力なし": 1,
       "入力済み": 1,
       "未評価": 1,
-      "残り 1": 2,
-      "残り 2": 1,
+      "残り 1": 3,
       "残り 3": 2,
       "残りなし": 5
      },
