@@ -144,6 +144,13 @@ void send(QWidget* w, QEvent::Type type, const QPoint& pos, Qt::MouseButton butt
   QApplication::sendEvent(w, &event);
 }
 
+// Where a point of the model is in a picture of the view: in the screen's pixels, not in the widget's (docs/lanes/dpi175.md).
+QPoint inPicture(const Viewport* vp, const gp_Pnt& p) {
+  const auto at = vp->project(p);
+  const double ratio = vp->devicePixelRatioF();
+  return QPoint(qRound(at.x * ratio), qRound(at.y * ratio));
+}
+
 void move(QWidget* w, const QPoint& pos) {
   send(w, QEvent::MouseMove, pos, Qt::NoButton, Qt::NoButton);
 }
@@ -10901,7 +10908,7 @@ void GuiPhase1::selectionDotsKeepTheMaterialColour() {
   QVERIFY(f.vp->dumpImage(path));
   const QImage shot(path);
   // Around the middle of the front face: mostly the red material, some blue dots.
-  const QPoint c = f.vp->toWidget(gp_Pnt(0, -1000, 1000));
+  const QPoint c = inPicture(f.vp, gp_Pnt(0, -1000, 1000));
   int reddish = 0, blue = 0;
   for (int dy = -8; dy < 8; ++dy) {
     for (int dx = -8; dx < 8; ++dx) {
@@ -10931,7 +10938,7 @@ void GuiPhase1::selectionOutlineOnOnePlacementOnly() {
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("sbr_dots_one.png"));
     if (!f.vp->dumpImage(path)) return -1;
     const QImage shot(path);
-    const QPoint c = f.vp->toWidget(p);
+    const QPoint c = inPicture(f.vp, p);
     int blue = 0;
     for (int dy = -8; dy < 8; ++dy) {
       for (int dx = -8; dx < 8; ++dx) {
@@ -10982,7 +10989,7 @@ void GuiPhase1::paintedFaceFollowsItsMaterial() {
     f.vp->syncNow();
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("sbr_painted.png"));
     if (!f.vp->dumpImage(path)) return QColor();
-    return QImage(path).pixelColor(f.vp->toWidget(p));
+    return QImage(path).pixelColor(inPicture(f.vp, p));
   };
   const gp_Pnt front(0, -1000, 1000);
   QColor c = colourAt(front);
@@ -11074,7 +11081,7 @@ void GuiPhase1::movedObjectsPickWhereTheyAre() {
     const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("sbr_moved.png"));
     if (!f.vp->dumpImage(path)) return -1;
     const QImage shot(path);
-    const QPoint c = f.vp->toWidget(p);
+    const QPoint c = inPicture(f.vp, p);
     int blue = 0;
     for (int dy = -8; dy < 8; ++dy) {
       for (int dx = -8; dx < 8; ++dx) {

@@ -221,15 +221,33 @@ std::vector<QStringList> rowsOfTable(const QString& text) {
   return out;
 }
 
+// Lane dpi175: also from a cell being written in (double-clicked, or after a drag on the picture): its editor took the whole
+// table into the one cell. A text that is no table still goes into the cell as usual.
 class PasteRows : public QObject {
  public:
-  PasteRows(QObject* parent, std::function<bool(const QString&)> paste) : QObject(parent), paste_(std::move(paste)) {}
-  bool eventFilter(QObject*, QEvent* event) override {
-    return event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->matches(QKeySequence::Paste) &&
-           paste_(QApplication::clipboard()->text());
+  PasteRows(QObject* parent, QTableWidget* table, std::function<bool(const QString&)> paste)
+      : QObject(parent), table_(table), paste_(std::move(paste)) {
+    table_->installEventFilter(this);
+    table_->viewport()->installEventFilter(this);  // the editors are its children
+  }
+  bool eventFilter(QObject* of, QEvent* event) override {
+    if (of == table_->viewport()) {
+      if (event->type() == QEvent::ChildAdded)
+        if (QObject* child = static_cast<QChildEvent*>(event)->child(); child->isWidgetType()) child->installEventFilter(this);
+      return false;
+    }
+    if (event->type() != QEvent::KeyPress || !static_cast<QKeyEvent*>(event)->matches(QKeySequence::Paste)) return false;
+    const QString text = QApplication::clipboard()->text();
+    if (rowsOfTable(text).empty()) return false;
+    if (of != table_) {  // the editor goes first, or its words would be written over the pasted ones
+      QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+      QApplication::sendEvent(of, &escape);
+    }
+    return paste_(text);
   }
 
  private:
+  QTableWidget* table_;
   std::function<bool(const QString&)> paste_;
 };
 
@@ -365,7 +383,7 @@ void MainWindow::showLayoutStoreyDialog() {
     });
   });
   // Ctrl+V on the table: rows copied from another table, from the row chosen on.
-  table->installEventFilter(new PasteRows(dialog, [=](const QString& text) {
+  new PasteRows(dialog, table, [=](const QString& text) {
     const auto rows = rowsOfTable(text);
     if (rows.empty()) return false;
     int at = std::max(0, table->currentRow());
@@ -377,7 +395,7 @@ void MainWindow::showLayoutStoreyDialog() {
     }
     if (!blankRow(table->rowCount() - 1)) addRow();
     return true;
-  }));
+  });
   auto* picture = new LayoutPicture(dialog);
   for (const doc::Object& o : modeler_.document().objects()) {  // the grid, when it stands square to the axes
     const doc::GridSpec* grid = modeler_.gridSpec(o.id);

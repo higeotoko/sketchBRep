@@ -154,6 +154,9 @@ class Viewport : public QWidget {
   // edge snaps.
   std::optional<std::pair<gp_Pnt, gp_Dir>> faceAt(const QPoint& pos) const;
   void setPickMode(PickMode mode);
+  // How far beside a line it is still picked (device pixels, without OCCT's own 3), for a display's scale.
+  static int pickToleranceFor(double pixelRatio);
+  int pickTolerance() const { return pickTolerance_; }
   std::optional<FacePick> pickFace(const QPoint& pos);
   // Direction the camera looks in.
   gp_Dir viewDirection() const;
@@ -543,6 +546,9 @@ class Viewport : public QWidget {
   Handle(AIS_Shape) makeDisplay(const doc::Object& object, Entry& entry);
   void removeDisplay(Entry& entry);
   QPoint devicePos(const QPoint& logical) const;
+  int faceUnder(const QPoint& pos) const;  // among what the selector just picked
+  void fitPickTolerance();
+  int pickTolerance_ = -1;
   void orbit(const QPoint& delta);
   std::optional<StandardView> lockedView_;
   bool perspectiveBeforeLock_ = true;

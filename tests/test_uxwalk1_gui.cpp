@@ -1174,6 +1174,9 @@ class GuiUxWalk1 : public QObject {
     auto* d = w.findChild<QDialog*>(s8("layoutStoreyDialog"));
     QVERIFY(d);
     auto* rooms = d->findChild<QTableWidget*>(s8("layoutStoreyRooms"));
+    // Windows brings a new window forward a moment later; until then Ctrl+V is the main window's own 「貼り付け」.
+    d->activateWindow();
+    QTRY_VERIFY(QApplication::activeWindow() != &w);
     QVERIFY(put(s8("| 室名 | 用途 | 西 | 南 | 東 | 北 | 開口 |\n|---|---|---|---|---|---|---|\n| 居間 | 居間 | 0 | 0 | 3640 | 3640 | `南 窓 1650` |\n"
                                           "| 寝室 | 寝室 | 3640 | 0 | 7280 | 3640 | 居間へ 戸 |\n")));
     rooms->setCurrentCell(0, 0);
@@ -1188,6 +1191,31 @@ class GuiUxWalk1 : public QObject {
     QTest::keyClick(rooms, Qt::Key_V, Qt::ControlModifier);
     QCOMPARE(rooms->item(2, 0)->text(), s8("納戸"));
     QCOMPARE(rooms->item(2, 5)->text(), s8("3640"));
+    // In a cell being written in: the rows, not all of them in the one cell; a word that is no table goes into the cell.
+    const auto editor = [rooms](int row) {
+      rooms->setCurrentCell(row, 0);
+      rooms->editItem(rooms->item(row, 0));
+      return rooms->viewport()->findChild<QLineEdit*>();
+    };
+    const int before = rooms->rowCount();
+    auto* line = editor(2);
+    QVERIFY(line);
+    line->setText(s8("書きかけ"));
+    QTest::keyClick(line, Qt::Key_V, Qt::ControlModifier);
+    QCOMPARE(rooms->rowCount(), before);
+    QCOMPARE(rooms->item(2, 0)->text(), s8("納戸"));
+    QCOMPARE(rooms->item(2, 5)->text(), s8("3640"));
+    QTRY_VERIFY(!rooms->viewport()->findChild<QLineEdit*>());
+    QCOMPARE(rooms->item(2, 0)->text(), s8("納戸"));
+    QVERIFY(put(s8("物置")));
+    line = editor(2);
+    QVERIFY(line);
+    line->selectAll();
+    QTest::keyClick(line, Qt::Key_V, Qt::ControlModifier);
+    QCOMPARE(line->text(), s8("物置"));
+    QTest::keyClick(line, Qt::Key_Escape);
+    QTRY_VERIFY(!rooms->viewport()->findChild<QLineEdit*>());
+    QCOMPARE(rooms->item(2, 0)->text(), s8("納戸"));
     d->findChild<QPushButton*>(s8("layoutStoreyPreview"))->click();
     const QString message = d->findChild<QLabel*>(s8("layoutStoreyMessage"))->text();
     QVERIFY2(message.contains(s8("内壁 2 本")), qPrintable(message));

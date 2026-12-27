@@ -1064,6 +1064,16 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_ux4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_ux4 COMMAND sbr_ux4_gui_tests)
   set_tests_properties(gui_ux4 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  # What the cursor picks at the display's scales (docs/lanes/dpi175.md); the machine's own scale is left out.
+  add_executable(sbr_dpi175_gui_tests test_dpi175_gui.cpp)
+  set_target_properties(sbr_dpi175_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_dpi175_gui_tests PRIVATE sbr_ui Qt6::Test)
+  foreach(scale IN ITEMS 1 1.25 1.5 1.75 2)
+    string(REPLACE "." "_" scale_name "${scale}")
+    add_test(NAME gui_dpi175_${scale_name} COMMAND sbr_dpi175_gui_tests)
+    set_tests_properties(gui_dpi175_${scale_name} PROPERTIES LABELS gui
+      ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA};QT_ENABLE_HIGHDPI_SCALING=0;QT_FONT_DPI=96;QT_SCALE_FACTOR=${scale}")
+  endforeach()
   add_executable(sbr_gui_tests test_gui.cpp ${PROJECT_SOURCE_DIR}/src/app/branding.qrc
                                ${PROJECT_SOURCE_DIR}/assets/materials/builtin/integration/materials.qrc)
   set_target_properties(sbr_gui_tests PROPERTIES AUTOMOC ON AUTORCC ON)
