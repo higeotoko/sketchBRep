@@ -282,6 +282,15 @@ std::vector<std::array<double, 4>> planOpenings(const Document& document, const 
     // Lane houses7 (E-3): and those the frame made itself under a 吹抜け's room.
     if (const auto made = manifest.value("void_openings", nlohmann::json::array()); wanted.is_array() && made.is_array())
       for (const auto& r : made) wanted.push_back(r);
+    // Lane stairfix1: and those it made itself over a stair: only the ones given were read, so the plans, the ceilings and the
+    // checks took the stair's own extent where the frame has whole bays open.
+    if (const auto over = manifest.value("stair_holes", nlohmann::json::array()); wanted.is_array() && over.is_array())
+      for (const auto& r : over)
+        if (r.is_object() && r.contains("x") && r.contains("y") &&
+            std::none_of(wanted.begin(), wanted.end(), [&](const auto& w) {
+              return w.is_object() && w.value("storey", 2) == 2 && w.contains("x") && w.contains("y") && w.at("x") == r.at("x") && w.at("y") == r.at("y");
+            }))
+          wanted.push_back({{"storey", 2}, {"x", r.at("x")}, {"y", r.at("y")}});
     const Object* gridObject = manifest.at("grid").is_string() ? document.find(manifest.at("grid").get<std::string>()) : nullptr;
     const auto* gridNode = gridObject ? std::get_if<GroupNode>(&gridObject->recipe.base) : nullptr;
     if (!gridNode || !gridNode->grid || !wanted.is_array()) continue;
@@ -342,6 +351,15 @@ std::vector<FloorHole> floorHoles(const Document& document, const std::string& p
   for (const auto& s : stairs)
     if (std::none_of(holes.begin(), holes.end(), [&](const auto& h) { return meet(s, h); })) out.push_back({s, true, false});
   return out;
+}
+
+std::optional<std::array<double, 4>> frameHoleOver(const Document& document, const std::array<double, 4>& need) {
+  constexpr double kTol = 60.0;  // the frame rounds to its bays with 50
+  for (const FloorHole& hole : floorHoles(document, "second_floor")) {
+    const auto& h = hole.at;
+    if (hole.given && need[0] > h[0] - kTol && need[1] > h[1] - kTol && need[2] < h[2] + kTol && need[3] < h[3] + kTol) return h;
+  }
+  return std::nullopt;
 }
 
 std::vector<VoidRoom> voidRooms(const Document& document) {

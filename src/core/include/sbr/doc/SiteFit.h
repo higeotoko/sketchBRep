@@ -20,6 +20,9 @@
 //   drain_under_porch      a drain (set_site_drainage) under a porch's floor or steps
 //   hood_off_wall          a レンジフード over 350 mm from the wall it blows to, with no duct given
 //   stair_hole_wide        the frame's floor hole 300 mm or more past the stair in it, where the plan has a room's floor
+// Lane stairfix1 (docs/lanes/stairfix1.md):
+//   stair_hole_floor       a slab, or a wall on it, 300 mm or more inside the frame's hole over a stair: no beam is under it
+//   stair_meets_frame      the steps of a stair (not its handrail) in a beam, a column or a wall, with how far
 //   joint_under_post       a 胴差・床梁・桁's joint at the foot of a post standing on it
 // Lane upperfloor1 (LoweredFloor.h upperFloorMisfits), what a lowered floor of the second storey meets:
 //   lowered_floor_ceiling, lowered_floor_beam, lowered_floor_brace, lowered_floor_wall, lowered_floor_stair, lowered_floor_pipe

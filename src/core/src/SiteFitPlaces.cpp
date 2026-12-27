@@ -8,9 +8,18 @@
 #include <optional>
 #include <set>
 
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
+#include <Standard_Failure.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
 #include <nlohmann/json.hpp>
 
+#include "KeptArguments.h"
 #include "PrecutTables.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Fixtures.h"
@@ -22,6 +31,8 @@
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFit.h"
 #include "sbr/doc/VentOutlets.h"
+#include "sbr/geom/Measure.h"
+#include "sbr/geom/Stair.h"
 
 namespace sbr::doc {
 namespace {
@@ -301,6 +312,154 @@ void stairHoleFits(const Document& document, std::vector<SiteFit>& out) {
     }
   }
 }
+
+// Lane stairfix1 (例題K): the frame's hole over a stair has no beam in it. A slab left there (it was opened over the treads alone)
+// or a wall stood on it is on nothing, and the 平面図 shows a floor the 床伏図 does not have. stair_hole_wide does not see it: the
+// hole is no larger than the stair, which turns and lies under that floor.
+void stairHoleFloorFits(const Document& document, std::vector<SiteFit>& out) {
+  constexpr double kEdge = 130.0;  // half a wall and the stair's clearance, at the hole's sides
+  std::optional<double> floor;
+  for (const FloorLevel& l : document.settings().levels)
+    if (floorLevelStorey(l.name) == 2 && (!floor || l.elevation < *floor)) floor = l.elevation;
+  if (!floor) return;
+  for (const FloorHole& hole : floorHoles(document, "second_floor")) {
+    const auto& h = hole.at;
+    if (!hole.stair || !hole.given || h[2] - h[0] < 2 * kEdge + 1 || h[3] - h[1] < 2 * kEdge + 1) continue;
+    for (const Object& o : document.objects()) {
+      const std::string kind = attr(o, "kind");
+      if (kind != "slab" && kind != "wall") continue;
+      const auto b = boxOf(document, o);
+      if (!b || !b->meets(h[0], h[1], h[2], h[3])) continue;
+      if (kind == "wall") {
+        if (std::abs(b->z0 - *floor) > 100.0) continue;
+        // Its length and its middle line, inside the hole; one on the hole's side stands on the beam there.
+        const bool alongX = b->x1 - b->x0 > b->y1 - b->y0;
+        const double run = alongX ? std::min(b->x1, h[2]) - std::max(b->x0, h[0]) : std::min(b->y1, h[3]) - std::max(b->y0, h[1]);
+        const double middle = alongX ? (b->y0 + b->y1) / 2 : (b->x0 + b->x1) / 2;
+        const double in = std::min(middle - (alongX ? h[1] : h[0]), (alongX ? h[3] : h[2]) - middle);
+        if (run < kHoleOverStair || in < kHoleOverStair) continue;
+        const gp_Pnt at(alongX ? (std::max(b->x0, h[0]) + std::min(b->x1, h[2])) / 2 : middle, alongX ? middle : (std::max(b->y0, h[1]) + std::min(b->y1, h[3])) / 2, *floor);
+        add(out, "stair_hole_floor", at,
+            "2 階の壁「" + o.name + "」（" + gridPlace(document, at) + " のあたり、長さ " + whole(run) + " mm）が、床伏図で階段の開口にしている所に、縁から " + whole(in) +
+                " mm 入って立っていて、下に受ける梁が無い",
+            "壁を開口の縁の梁の上へ移すか、床伏図の開口を小さくして壁の下に受け梁を入れます", {o.id});
+      } else {
+        if (b->z1 < *floor - 400.0 || b->z1 > *floor + 50.0) continue;
+        try {
+          KeptArguments<BRepAlgoAPI_Common> common(document.worldShape(o), BRepPrimAPI_MakeBox(gp_Pnt(h[0] + kEdge, h[1] + kEdge, b->z0 - 1.0), gp_Pnt(h[2] - kEdge, h[3] - kEdge, b->z1 + 1.0)).Shape());
+          if (!common.IsDone()) continue;
+          for (TopExp_Explorer e(common.Shape(), TopAbs_SOLID); e.More(); e.Next()) {
+            const Bnd_Box left = geom::exactBounds(e.Current());
+            if (left.IsVoid()) continue;
+            const gp_Pnt lo = left.CornerMin(), hi = left.CornerMax(), at((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, *floor);
+            if (hi.X() - lo.X() < kHoleOverStair || hi.Y() - lo.Y() < kHoleOverStair) continue;
+            add(out, "stair_hole_floor", at,
+                "2 階の床の板「" + o.name + "」が、床伏図で階段の開口にしている所に " + whole(hi.X() - lo.X()) + "×" + whole(hi.Y() - lo.Y()) + " mm 残っていて（" +
+                    gridPlace(document, at) + " のあたり）、下に受ける梁が無い",
+                "床を階段に合わせて開け直すか（open_floor_for_stair）、床伏図の開口を小さくして受け梁を入れます", {o.id});
+          }
+        } catch (const Standard_Failure&) {
+        }
+      }
+    }
+  }
+}
+
+// Lane stairfix1 (例題E・K): the steps end on the grid line, where the beam's middle is: the last of them is in the beam and in the
+// wall on it. The handrail is left out (it is fixed to the walls), and what is under the steps too: a stair drawn as one block is
+// full down to the floor, and a wall of the store under it stands in that, not in the steps.
+void stairMeetsFits(const Document& document, std::vector<SiteFit>& out) {
+  constexpr double kIn = 10.0;  // less is a finish board's clearance (例題G: 5 mm): it touches
+  static const std::map<std::string, std::string> kNames{{"floor_beam", "床梁"}, {"rim_beam", "胴差"}, {"beam", "梁"}, {"eave_beam", "桁"}, {"floor_girder", "大引"},
+                                                         {"sill", "土台"}, {"column", "柱"}, {"through_column", "通し柱"}, {"stud", "間柱"}, {"brace", "筋かい"}, {"wall", "壁"}};
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "stair") continue;
+    const auto b = boxOf(document, o);
+    auto spec = stairInWorld(document, o);
+    if (!b || !spec) continue;
+    spec->handrail = "none";
+    spec->newels = false;
+    const auto made = geom::makeStair(*spec);
+    if (!made) continue;
+    struct Step {
+      TopoDS_Shape body;
+      Bnd_Box box;
+    };
+    std::vector<Step> steps;
+    const double deep = spec->thickness + (spec->style == "boards" && !spec->riserBoards ? 0.0 : made->riser);
+    for (const auto& t : made->treads) {
+      if (t.outline.size() < 3) continue;
+      BRepBuilderAPI_MakePolygon ring;
+      for (const gp_Pnt& p : t.outline) ring.Add(p.Translated(gp_Vec(0, 0, -deep)));
+      ring.Close();
+      if (!ring.IsDone()) continue;
+      BRepBuilderAPI_MakeFace face(ring.Wire(), Standard_True);
+      if (!face.IsDone()) continue;
+      const TopoDS_Shape body = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, deep)).Shape();
+      steps.push_back({body, geom::exactBounds(body)});
+    }
+    struct Meet {
+      std::string name;
+      double in = 0.0, high = 0.0;
+      gp_Pnt at;
+      ObjectId id;
+    };
+    std::vector<Meet> meets;
+    double back = 0.0;  // the steps' end short of all of them at the top, along the way up
+    const gp_Pnt end = spec->path.back(), before = spec->path.size() > 1 ? spec->path[spec->path.size() - 2] : end;
+    const bool line = spec->shape == "line", alongX = std::abs(end.X() - before.X()) > std::abs(end.Y() - before.Y());
+    for (const Object& p : document.objects()) {
+      const auto name = kNames.find(attr(p, "kind"));
+      if (name == kNames.end()) continue;
+      const auto q = boxOf(document, p);
+      if (!q || std::min(q->x1, b->x1) - std::max(q->x0, b->x0) < kIn || std::min(q->y1, b->y1) - std::max(q->y0, b->y0) < kIn || std::min(q->z1, b->z1) - std::max(q->z0, b->z0) < kIn) continue;
+      try {
+        const TopoDS_Shape part = document.worldShape(p);
+        const Bnd_Box partBox = document.worldBounds(p);
+        // By the step: a wall under both flights is met at the foot and at the top, and not between them. The one most in is told.
+        Meet m;
+        for (std::size_t n = 0; n < steps.size(); ++n) {
+          const Step& s = steps[n];
+          if (s.box.IsOut(partBox)) continue;
+          KeptArguments<BRepAlgoAPI_Common> common(s.body, part);
+          if (!common.IsDone() || geom::volume(common.Shape()) < 1000.0) continue;  // 1 cm3
+          const Bnd_Box box = geom::exactBounds(common.Shape());
+          if (box.IsVoid()) continue;
+          const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+          const double dx = hi.X() - lo.X(), dy = hi.Y() - lo.Y(), dz = hi.Z() - lo.Z();
+          if (std::min({dx, dy, dz}) < kIn) continue;
+          if (std::min(dx, dy) * dz > m.in * m.high) {
+            m.at = gp_Pnt((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
+            m.in = std::min(dx, dy), m.high = dz;
+          }
+          if (!line || n + 1 != steps.size() || (alongX ? dx > dy : dy > dx)) continue;  // (a wall beside it is not at its end)
+          const double e = alongX ? end.X() : end.Y(), from = alongX ? before.X() : before.Y();
+          const double inner = e > from ? (alongX ? lo.X() : lo.Y()) : (alongX ? hi.X() : hi.Y()), outer = e > from ? (alongX ? hi.X() : hi.Y()) : (alongX ? lo.X() : lo.Y());
+          if (std::abs(outer - e) < 1.0) back = std::max(back, std::abs(e - inner));
+        }
+        if (m.in <= 0.0) continue;
+        m.name = attr(p, "kind") == "wall" ? "壁「" + p.name + "」" : name->second + "（" + whole(std::min(q->x1 - q->x0, q->y1 - q->y0)) + "×" + whole(q->z1 - q->z0) + "）";
+        if (attr(p, "kind") == "column" || attr(p, "kind") == "through_column" || attr(p, "kind") == "stud") m.name = name->second;
+        m.id = p.id;
+        meets.push_back(std::move(m));
+      } catch (const Standard_Failure&) {
+      }
+    }
+    if (meets.empty()) continue;
+    std::stable_sort(meets.begin(), meets.end(), [](const Meet& a, const Meet& c) { return a.in * a.high > c.in * c.high; });
+    std::string all;
+    std::vector<ObjectId> ids{o.id};
+    for (std::size_t i = 0; i < meets.size(); ++i) {
+      ids.push_back(meets[i].id);
+      if (i < 4) all += (i ? "、" : "") + meets[i].name + "に横 " + whole(meets[i].in) + " mm・縦 " + whole(meets[i].high) + " mm";
+    }
+    if (meets.size() > 4) all += "、ほか " + std::to_string(meets.size() - 4) + " 本";
+    const std::string place = gridPlace(document, meets.front().at);
+    add(out, "stair_meets_frame", meets.front().at, "「" + o.name + "」の段が、" + all + " 食い込んでいる" + (place.empty() ? "" : "（いちばん大きい所は " + place + " のあたり）"),
+        back >= 1.0 ? "階段の上の端を " + whole(std::ceil(back - 1e-6)) + " mm 手前にして、最後の段が梁と壁の面で終わるようにします（段の踏面か、下の端の位置も変わります）"
+                    : "階段の位置・幅を直して、段を梁・柱・壁の面で止めます", ids);
+  }
+}
 }  // namespace
 
 void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out) {
@@ -310,5 +469,9 @@ void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out) {
   hoodFits(document, out);
   jointFits(document, out);
   stairHoleFits(document, out);
+  stairHoleFloorFits(document, out);
+  for (SiteFit& f : out)
+    if (f.kind == "stair_hole_floor") f.workOnly = false, f.storey = 2;  // the application's sheets differ from each other too
+  stairMeetsFits(document, out);
 }
 }  // namespace sbr::doc
