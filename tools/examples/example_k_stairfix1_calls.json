@@ -1,0 +1,16 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_k}"}},
+ {"tool": "change_stair", "args": {"id": "847e1806-2397-4c41-b7ad-7e1af7a52701", "path": [[1300, 5525], [1300, 7735], [520, 7735], [520, 5525]]}, "note": "階段の両方の端を、床梁と壁の面（Y7 通りの 65 mm 北）で止める。床の板の穴は、架構の開口（X1〜X3・Y7〜Y10）と同じになる"},
+ {"tool": "stretch", "args": {"region": {"min": [800, 6350, 3400], "max": [1950, 6600, 4700]}, "vector": [0, -1012, 0], "ids": ["c9cbf41c-5d7e-4a59-a97c-98774b55a7b1", "82c1efec-ae3f-42e3-9b04-fca363ac7780"]}, "note": "2 階の開口の縁の腰壁を、開口の縁の梁（Y7 通り）の上へ。2 度目は動かす物が無い（断りが出てよい）", "stop_on_error": false},
+ {"tool": "stair_info", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_k}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

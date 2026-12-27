@@ -4827,7 +4827,9 @@ const std::vector<CommandDef>& commands() {
       {"open_floor_for_stair",
        "Opens the floors over a stair (slabs made by create_slab): the plan of every tread with less than "
        "'headroom' (default 2000) up to the slab's underside. 'slabs': ids, or omit for every slab whose thickness "
-       "holds the stair's top. The slab stays a slab; the opening follows the stair and the slab, and closes when "
+       "holds the stair's top. Where a timber frame has its own hole over the stair (floor_openings, or the one it made), the slab is "
+       "opened as that hole is, whole: the framing plan, the plans, the ceiling and the slab have one opening, and it goes with the "
+       "frame when that is made again. The slab stays a slab; the opening follows the stair and the slab, and closes when "
        "the stair is deleted. Refused when no such slab lies over it. One undo step.",
        SCHEMA({"type": "object", "properties": {"stair": {"type": "string"}, "slabs": {"type": "array", "items": {"type": "string"}},
                                                 "headroom": {"type": "number"}}, "required": ["stair"]}),

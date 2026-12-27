@@ -65,6 +65,7 @@ add_executable(sbr_core_tests
   test_houses6b.cpp  # docs/lanes/houses6b.md
   test_houses7.cpp
   test_framefix1.cpp  # docs/lanes/framefix1.md
+  test_stairfix1.cpp  # docs/lanes/stairfix1.md
   test_fittings1.cpp  # docs/lanes/fittings1.md
   test_fix1.cpp  # docs/lanes/fix1.md
   test_fix2.cpp  # docs/lanes/fix2.md

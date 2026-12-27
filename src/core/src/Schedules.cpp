@@ -7973,6 +7973,22 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
               if (const auto whole = slice(low.outline)) s = whole;
         if (!s) continue;
         floorParts.push_back(*s);
+        // Lane stairfix1: what the slab is open for a stair is the stair's, floor in the area (the gaps beside its treads too, now
+        // that it is open as the frame is), but for a 吹抜け in the same hole.
+        if (const auto* cut = std::get_if<BooleanFeature>(&o.recipe.base))
+          for (const BooleanOperand& op : cut->operands) {
+            const auto* tool = op.id.rfind("stair:", 0) == 0 && op.recipe ? std::get_if<ImportedShape>(&op.recipe->base) : nullptr;
+            if (!tool || tool->shape.IsNull()) continue;
+            const TopoDS_Shape hole = BRepBuilderAPI_Transform(tool->shape, document.worldTransform(o), Standard_True).Shape();
+            const Bnd_Box at = geom::exactBounds(hole);
+            if (at.IsVoid()) continue;
+            const gp_Pnt lo = at.CornerMin(), hi = at.CornerMax();
+            bool open = false;
+            for (const VoidRoom& v : voidRooms(document))
+              for (const auto& p : v.parts) open = open || (p[0] < hi.X() - 1 && p[2] > lo.X() + 1 && p[1] < hi.Y() - 1 && p[3] > lo.Y() + 1);
+            if (open) continue;
+            if (const auto of = sliceOf(hole, (lo.Z() + hi.Z()) / 2)) floorParts.push_back(*of);
+          }
         if (step && enclosedSlice)  // told, when some of it is within the walls
           if (KeptArguments<BRepAlgoAPI_Common> common(*enclosedSlice, *s); common.IsDone() && !common.HasErrors() && geom::volume(common.Shape()) > 1e4) {
             char high[32];

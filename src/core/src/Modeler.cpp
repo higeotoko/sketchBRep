@@ -13325,10 +13325,27 @@ std::optional<Recipe> stairHole(const Document& document, const Object& slab, co
   if (!stored || !slabLevels(document, slab, bottom, top)) return std::nullopt;
   double headroom = 2000.0;
   if (const auto it = stair.attributes.find(kStairHeadroom); it != stair.attributes.end()) headroom = std::atof(it->second.c_str());
-  const auto tool = geom::stairOpening(stairInFrame(stored->first, stored->second), bottom, top, headroom);
+  const geom::StairSpec world = stairInFrame(stored->first, stored->second);
+  const auto tool = geom::stairOpening(world, bottom, top, headroom);
   if (!tool) return std::nullopt;
+  TopoDS_Shape open = tool.value();
+  // Lane stairfix1 (例題K): the frame has no beam and no board in its hole over the stair: the slab is open there too, not only
+  // over the treads that want it.
+  // (The hole is a box along the axes: not for a stair in a house that is turned.)
+  bool square = true;
+  for (std::size_t i = 1; world.shape == "line" && i < world.path.size(); ++i)
+    square = square && std::min(std::abs(world.path[i].X() - world.path[i - 1].X()), std::abs(world.path[i].Y() - world.path[i - 1].Y())) < 1.0;
+  if (const Bnd_Box need = geom::exactBounds(open); square && !need.IsVoid()) {
+    const gp_Pnt lo = need.CornerMin(), hi = need.CornerMax();
+    std::optional<double> second;
+    for (const FloorLevel& l : document.settings().levels)
+      if (floorLevelStorey(l.name) == 2 && (!second || l.elevation < *second)) second = l.elevation;
+    if (second && std::abs(world.base + world.rise - *second) < 300.0)
+      if (const auto h = frameHoleOver(document, {lo.X(), lo.Y(), hi.X(), hi.Y()}))
+        open = BRepPrimAPI_MakeBox(gp_Pnt((*h)[0], (*h)[1], bottom - 10.0), gp_Pnt((*h)[2], (*h)[3], top + 10.0)).Shape();
+  }
   Recipe hole;
-  hole.base = ImportedShape{BRepBuilderAPI_Transform(tool.value(), document.worldTransform(slab).Inverted(), Standard_True).Shape(),
+  hole.base = ImportedShape{BRepBuilderAPI_Transform(open, document.worldTransform(slab).Inverted(), Standard_True).Shape(),
                             "stair-opening"};
   return hole;
 }
@@ -13367,6 +13384,22 @@ bool setSlabHole(Object& slab, const std::string& id, const char* label, std::op
   }
   slab.faceMaterials.clear();
   slab.hiddenEdges.clear();
+  return true;
+}
+
+// Lane stairfix1: is the slab's opening for the stair other than `hole` (as stairHole makes it now)?
+bool stairHoleDiffers(const Object& slab, const ObjectId& stairId, const Recipe& hole) {
+  const auto* cut = std::get_if<BooleanFeature>(&slab.recipe.base);
+  if (!cut) return true;
+  for (const BooleanOperand& op : cut->operands) {
+    if (op.id != kStairHole + stairId || !op.recipe) continue;
+    const auto* was = std::get_if<ImportedShape>(&op.recipe->base);
+    const auto* now = std::get_if<ImportedShape>(&hole.base);
+    if (!was || !now || was->shape.IsNull() || now->shape.IsNull()) return true;
+    const Bnd_Box a = geom::exactBounds(was->shape), b = geom::exactBounds(now->shape);
+    return a.IsVoid() || b.IsVoid() || a.CornerMin().Distance(b.CornerMin()) > 0.5 || a.CornerMax().Distance(b.CornerMax()) > 0.5 ||
+           std::abs(geom::volume(was->shape) - geom::volume(now->shape)) > 1000.0;
+  }
   return true;
 }
 
@@ -13652,8 +13685,11 @@ Result<std::vector<ObjectId>> Modeler::openFloorForStair(const ObjectId& stairId
     const auto already = stairsOpening(*current);
     const bool had = std::find(already.begin(), already.end(), stairId) != already.end();
     if (had && attributeText(*document_.find(stairId), kStairHeadroom) == text) {
-      opened.push_back(id);  // open already, for this headroom
-      continue;
+      const auto now = stairHole(document_, *current, stair);
+      if (!now || !stairHoleDiffers(*current, stairId, *now)) {
+        opened.push_back(id);  // open already, for this headroom (lane stairfix1: and as the frame's hole is)
+        continue;
+      }
     }
     // Lane fuzz2: compared with the floor without this stair's opening (a smaller headroom makes the opening smaller).
     Object closed = *current;
@@ -15369,8 +15405,46 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
   return out;
 }
 
+// Lane stairfix1: a slab opened for a stair goes with the frame's hole over it, when a step changed the frame or the stair.
+void Modeler::followStairHoles(const Command& step) {
+  const bool relevant = std::any_of(step.deltas.begin(), step.deltas.end(), [](const ObjectDelta& d) {
+    for (const auto* o : {d.before ? &*d.before : nullptr, d.after ? &*d.after : nullptr}) {
+      if (!o) continue;
+      const auto* group = std::get_if<GroupNode>(&o->recipe.base);
+      if (attributeOf(*o, "kind") == "stair" || (group && !group->constructionFrame.empty())) return true;
+    }
+    return false;
+  });
+  if (!relevant) return;
+  ChangeSet changes(document_);
+  bool any = false;
+  for (const Object& o : document_.objects()) {
+    if (o.locked || attributeOf(o, "kind") != "slab") continue;
+    Object slab = o;
+    bool differs = false;
+    for (const ObjectId& stairId : stairsOpening(o)) {
+      const Object* stair = document_.find(stairId);
+      if (!stair) continue;
+      auto hole = stairHole(document_, slab, *stair);
+      if (!hole || !stairHoleDiffers(slab, stairId, *hole)) continue;
+      differs |= setStairHole(slab, stairId, std::move(hole));
+    }
+    if (!differs || !rebuild(slab, document_.regenContext()) || slab.shape.IsNull()) continue;
+    changes.modify(slab);
+    any = true;
+  }
+  if (!any) return;
+  followingCeilings_ = true;
+  const bool wasAmending = history_.amending();
+  history_.beginAmend();  // into the step just recorded
+  history_.execute(changes.build("Open Floor For Stair"));
+  if (!wasAmending) history_.endAmend();
+  followingCeilings_ = false;
+}
+
 void Modeler::followCeilings(const Command& step) {
   if (followingCeilings_) return;
+  followStairHoles(step);
   // Only a step that changed walls or rooms (or their finishes) moves ceilings.
   bool relevant = false;
   for (const ObjectDelta& d : step.deltas) {

@@ -59,6 +59,10 @@ struct FloorHole {
   bool given = false;  // lane housefix1: a hole of the frame's floor; else the stair's own extent (no hole is given)
 };
 std::vector<FloorHole> floorHoles(const Document& document, const std::string& preset);
+// Lane stairfix1: the one opening over a stair is the frame's: its hole ({x0, y0, x1, y1}, world) that has all of `need` (the
+// plan the stair wants open there) in it. The slab's opening and, with it, the ceiling's and the plans' go by it. None: no
+// frame, no hole there, or one the stair is not in any more (the frame is still to be made again).
+std::optional<std::array<double, 4>> frameHoleOver(const Document& document, const std::array<double, 4>& need);
 // Lane houses7 (E-3): the rooms of the second storey that are a 吹抜け by their name or use (doc::namedAsVoid), closed by
 // walls: the rectangles ({x0, y0, x1, y1}, world) their outline on the wall lines is made of. A frame has no floor there, the
 // storey under it no ceiling. An outline not along the axes gives none (`parts` empty).
