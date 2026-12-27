@@ -430,7 +430,18 @@ std::vector<DrainCalcRow> drainCalculation(const Document& document) {
     DrainCalcRow row;
     row.run = r.id;
     row.section = endName(ends, r.from) + " → " + endName(ends, r.to);
-    if (!r.points.empty()) row.level = floors[static_cast<std::size_t>(storeyIndex(floors, r.points.front().Z()))].first;
+    if (!r.points.empty()) {
+      // base500 (drawreview7, 例題K): the storey its level-going part lies under the floor of, not the one its top starts in (the stack's own
+      // run, from the 2nd storey's pipe down to the ます, was told as the 2nd storey's).
+      constexpr double kUnderFloor = 500.0;
+      double z = r.points.front().Z();
+      for (std::size_t i = 1; i < r.points.size(); ++i)
+        if (std::hypot(r.points[i].X() - r.points[i - 1].X(), r.points[i].Y() - r.points[i - 1].Y()) >= 1.0) {
+          z = std::min(z, r.points[i].Z() + kUnderFloor);
+          break;
+        }
+      row.level = floors[static_cast<std::size_t>(storeyIndex(floors, z))].first;
+    }
     row.size = r.size;
     row.slope = r.slope;
     row.diameter = diameterOf(r.size);

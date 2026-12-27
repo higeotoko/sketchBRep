@@ -17,7 +17,7 @@ namespace sbr::construction {
 std::string memberJointKey(const doc::Object& o);
 // The member a selected object stands for: itself, or the member a joint mark is on (nullptr: neither).
 const doc::Object* jointMember(const doc::Document& d, const doc::Object& o);
-// "cross_brace" for a 筋かい, else "splice".
+// "cross_brace" for a 筋かい, "beam_seat" for a column (base500: what carries a beam its head does not reach), else "splice".
 std::string jointUse(const std::string& role);
 // The joint_specs rows (with the project's overrides of the construction tables).
 nlohmann::json jointSpecs(const doc::Document& d);
@@ -34,7 +34,7 @@ std::optional<JointChoice> jointChoice(const nlohmann::json& specs, const nlohma
 Result<std::string> frameJointsText(const doc::Document& d, const nlohmann::json& input);
 // The input with these objects' members (wholeRole: their roles) given `spec`; "" takes the choice away.
 Result<std::string> frameJointsWith(const doc::Document& d, const std::vector<doc::ObjectId>& ids, const std::string& spec,
-                                    const std::string& product, const std::string& source, bool wholeRole);
+                                    const std::string& product, const std::string& source, bool wholeRole, double capacityKn = 0);
 // The table, the input and, for these objects, what each takes now (MCP frame_joints and the properties panel).
 nlohmann::json frameJointsReport(const doc::Document& d, const std::vector<doc::ObjectId>& ids = {});
 }  // namespace sbr::construction

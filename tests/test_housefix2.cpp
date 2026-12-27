@@ -206,7 +206,18 @@ TEST_F(Housefix2, ThePipeOfAnUpperToiletIsOnItsStorey) {
     return std::count_if(v.bracingMarks.begin(), v.bracingMarks.end(), [&](const auto& k) { return has(k.text, word); });
   };
   const draw::View upper = view(floors.at("2FL")), lower = view(floors.at("1FL"));
-  EXPECT_GE(count(upper, "立上り"), 1);
+  EXPECT_GE(count(upper, "下の階から立上り"), 1);
+  // base500: the sheet under it says where that pipe goes on to, and the stack's own run down there is that storey's.
+  EXPECT_GE(count(lower, "上の階へ"), 1);
+  EXPECT_EQ(count(lower, "下の階"), 0);
+  int fromStack = 0;
+  for (const auto& r : drainCalculation(m.document())) {
+    const bool stack = r.section.find("排水立て管") == 0, toStack = r.section.find("→ 排水立て管") != std::string::npos;
+    fromStack += stack;
+    if (stack) EXPECT_TRUE(has(r.level, "1FL")) << r.section << r.level;
+    if (toStack) EXPECT_TRUE(has(r.level, "2FL")) << r.section << r.level;
+  }
+  EXPECT_GE(fromStack, 1);
   EXPECT_TRUE(std::any_of(upper.items.begin(), upper.items.end(), [](const draw::Item& i) { return has(i.legend, "給水"); }));
   std::size_t basins = 0;
   for (const DrainBasin& b : drainBasins(m.document()))

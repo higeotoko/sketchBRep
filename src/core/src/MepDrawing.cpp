@@ -621,7 +621,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       double longest = 0;
       gp_Pnt2d mid;
       PipeWords along{runSystemLabel(r.system), {}, style.rgb, {}};
-      bool any = false, riser = false;
+      bool any = false, riser = false, toldStorey = false;
       // The line is broken where words are (a room's name, a symbol's letters), as if they were written on white.
       const auto writeBroken = [&](const gp_Pnt2d& pa, const gp_Pnt2d& pb) {
         std::vector<std::pair<double, double>> inside;
@@ -711,11 +711,46 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
             return pa.X() > box.first.X() - r && pa.X() < box.second.X() + r && pa.Y() > box.first.Y() - r && pa.Y() < box.second.Y() + r;
           });
           const bool onDevice = std::any_of(deviceAt.begin(), deviceAt.end(), [&](const gp_Pnt2d& c) { return c.Distance(pa) < 2.5 * unit; });
-          if (onSymbol || onDevice) continue;
-          if ((aIn || bIn || (std::min(a.Z(), b.Z()) < lowest && std::max(a.Z(), b.Z()) >= nextFloor)) && !riser) {
-            for (draw::Item& i2 : draw::mepSymbol("mep_mark:drain", pa, unit * 1.2)) {
-              i2.rgb = style.rgb;
-              view.items.push_back(std::move(i2));
+          const bool here = aIn || bIn || (std::min(a.Z(), b.Z()) < lowest && std::max(a.Z(), b.Z()) >= nextFloor);
+          // base500: a supply that goes on up beside the PS or under a fixture has no ○ of its own, and is still told.
+          const bool supply = r.system == "water" || r.system == "hot_water" || r.system == "service" || r.system == "gas";
+          const bool hiddenRise = (onSymbol || onDevice) && supply && here && std::max(a.Z(), b.Z()) >= nextFloor;
+          if ((onSymbol || onDevice) && !hiddenRise) continue;
+          if (here && (!riser || (supply && !toldStorey && std::max(a.Z(), b.Z()) >= nextFloor))) {
+            if (!hiddenRise)
+              for (draw::Item& i2 : draw::mepSymbol("mep_mark:drain", pa, unit * 1.2)) {
+                i2.rgb = style.rgb;
+                view.items.push_back(std::move(i2));
+              }
+            // base500 (drawreview7, 例題K の 2 階の便器の給水管): a ○ whose pipe goes on to the storey over this one, or comes from under it, says so.
+            const bool pipe = r.system != "power";
+            if (const bool up = std::max(a.Z(), b.Z()) >= nextFloor, down = std::min(a.Z(), b.Z()) < lowest; pipe && (up || down) && !toldStorey) {
+              toldStorey = true;
+              const std::string word = up && down ? "上下の階へ" : up ? "上の階へ" : "下の階へ";
+              // Two pipes going up side by side (例題H の給水と給湯) are told once.
+              if (std::any_of(view.bracingMarks.begin(), view.bracingMarks.end(),
+                              [&](const auto& k) { return k.text == word && k.target && k.target->Distance(pa) < 4.0 * unit; })) {
+                riser = true;
+                continue;
+              }
+              const double half = 2.6 * markHeight * unit, tall = markHeight * unit;
+              gp_Pnt2d place(pa.X(), pa.Y() - 2.8 * unit);
+              for (const auto& [dx, dy] : std::vector<std::pair<double, double>>{{0, -2.8}, {0, 2.8}, {5.5, 0}, {-5.5, 0}, {5.5, -4}, {-5.5, -4}, {5.5, 4}, {-5.5, 4}}) {
+                const gp_Pnt2d c(pa.X() + dx * unit, pa.Y() + dy * unit);
+                if (std::any_of(wordBoxes.begin(), wordBoxes.end(), [&](const auto& box) {
+                      return c.X() + half > box.first.X() && c.X() - half < box.second.X() && c.Y() + tall > box.first.Y() && c.Y() - tall < box.second.Y();
+                    }))
+                  continue;
+                place = c;
+                break;
+              }
+              draw::View::BracingMark mark;
+              mark.at = place;
+              mark.target = pa;
+              mark.text = word;
+              mark.height = markHeight;
+              view.bracingMarks.push_back(mark);
+              wordBoxes.push_back({gp_Pnt2d(place.X() - half, place.Y() - tall), gp_Pnt2d(place.X() + half, place.Y() + tall)});
             }
             riser = true;
             any = true;
@@ -731,7 +766,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       // Lane housefix2: an end at a fixture of this storey: a pipe that only comes up (or goes down) there had nothing on this
       // storey's sheet, its ○ being under the fixture's marks (例題K: the 2nd storey 便器's 給水管). Its ○ goes beside them and a
       // line joins the two; a run drawn level here is joined from its end to the mark it is for.
-      bool upright = false;
+      bool upright = false, fromBelow = false;
       if (r.points.size() > 1 && (r.system == "water" || r.system == "service" || r.system == "hot_water" || r.system == "drain")) {
         const auto join = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
           draw::Item line = style;
@@ -778,6 +813,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           mid = gp_Pnt2d(ring.X(), ring.Y() - 2.4 * unit);
           longest = std::max(longest, gap);
           any = upright = true;
+          fromBelow = std::min(end.Z(), next.Z()) < lowest;
         }
       }
       if (any)
@@ -786,7 +822,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       if (!any) continue;
       ++runs;
       std::string words = r.size;
-      if (upright) words = (words.empty() ? "" : words + " ") + std::string(r.system == "drain" ? "立下り" : "立上り");
+      if (upright) words = (words.empty() ? "" : words + " ") + std::string(r.system == "drain" ? (fromBelow ? "下の階へ立下り" : "立下り") : fromBelow ? "下の階から立上り" : "立上り");
       if (!r.slope.empty()) words += (words.empty() ? "" : " ") + std::string("i=") + r.slope;
       if (spec.workInFull) {
         along.words = words;

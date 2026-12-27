@@ -166,6 +166,29 @@ TEST_F(Beams2, TheMembersOfARoofTakeTheRoofSurface) {
   EXPECT_TRUE(result.at("by_storey").is_object());
 }
 
+// base500 (docs/lanes/compare3.md 4): a long beam of a roof read 「以内」 with nothing said of its sag. Its size is told, no verdict made.
+TEST_F(Beams2, ALongRoofBeamTellsItsSagWithoutAVerdict) {
+  const auto roof = ok("create_roof", {{"outline", json::array({{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}})}, {"kind", "shed"}, {"height", 3000},
+                                       {"pitch", 3}, {"eave", 400}, {"gable_eave", 300}, {"fall", {0, 1}}}).at("id");
+  ok("set_roof_type", {{"ids", json::array({roof})}, {"type", "metal_standing_seam"}});
+  const auto purlin = member("purlin", {0, 2000, 3500}, {6000, 2000, 3500}, 105, 105);
+  for (double x : {0.0, 6000.0}) member("roof_post", {x, 2000, 3000}, {x, 2000, 3500 - 105}, 105);
+  ok("set_beam_timber", {{"roles", {{"default", {{"row", "ungraded/sugi"}}}}}});
+  const json without = of(all(), purlin);
+  EXPECT_FALSE(without.contains("roof_sag")) << without.dump().substr(0, 600);
+  EXPECT_NE(without.at("text").get<std::string>().find("ヤング係数を入れると"), std::string::npos) << without.at("text");
+  ok("set_beam_timber", {{"roles", {{"default", {{"row", "ungraded/sugi"}, {"e", 7000}, {"e_source", "試験の例"}}}}}});
+  const json result = all(), p = of(result, purlin);
+  ASSERT_TRUE(p.contains("roof_sag")) << p.dump().substr(0, 800);
+  // an even load: 5wL^4/384EI = 10 sigma L^2 / (48 E h), twice for the creep; the roof's cells make it not quite even
+  const double sigma = p.at("worst_span").at("bending").at("stress").get<double>(), L = p.at("worst_span").at("span_mm").get<double>();
+  const double byHand = 2 * 10 * sigma * L * L / (48 * 7000 * 105), told = p.at("roof_sag").at("mm").get<double>();
+  EXPECT_NEAR(told, byHand, byHand * 0.03);
+  ASSERT_GT(told, L / 250);
+  EXPECT_EQ(p.at("status"), without.at("status")) << "the size makes no verdict";
+  EXPECT_NE(result.at("assumptions").dump().find("たわみの大きい屋根の梁 1 本（要確認）"), std::string::npos) << result.at("assumptions").dump();
+}
+
 // The stage 8 row and the drawing check name the NG beams; check_beams is a tool.
 TEST_F(Beams2, TheStageTheDrawingCheckAndTheToolNameTheBeams) {
   floorFrame(120);

@@ -1595,14 +1595,14 @@ void MainWindow::buildUi() {
   // Lane frame238 (B): the joint (継手の形・緊結) or the cross brace's reinforcement for the selected members.
   connect(panel_, &PropertiesPanel::frameJointChosen, this,
           [this](const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product, const QString& source,
-                 bool wholeRole) {
-            QTimer::singleShot(0, this, [this, ids, spec, product, source, wholeRole] {
+                 bool wholeRole, double capacityKn) {
+            QTimer::singleShot(0, this, [this, ids, spec, product, source, wholeRole, capacityKn] {
               const auto text = construction::frameJointsWith(modeler_.document(), ids, spec.toStdString(),
-                                                              product.toStdString(), source.toStdString(), wholeRole);
+                                                              product.toStdString(), source.toStdString(), wholeRole, capacityKn);
               const Status s = text ? modeler_.setFrameJointsText(*text) : Status::failure(text.error());
               if (!s) reportError(tr("継手・補強を選べません: %1").arg(userMessage(QString::fromStdString(s.message()))));
               else setStatus(spec.isEmpty() ? tr("継手・補強の選びを外しました（Ctrl+Z で戻せます）")
-                                            : tr("継手・補強を決めました（%1。架構チェックの COM-03・COM-01 が読みます。Ctrl+Z で戻せます）")
+                                            : tr("継手・補強を決めました（%1。架構チェックの COM-03・COM-01 と、梁の検討が読みます。Ctrl+Z で戻せます）")
                                                   .arg(wholeRole ? tr("同じ役割の全部") : tr("%1 本").arg(ids.size())));
               refreshPanels();
             });

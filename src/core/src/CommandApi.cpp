@@ -7893,7 +7893,7 @@ const std::vector<CommandDef>& commands() {
       {"frame_joints",
        "docs/lanes/frame238.md (B): the joints' form and fastening (継手の形・緊結, 令47条1項) and the cross braces' "
        "reinforcement (たすき掛けの補強, 令45条4項ただし書) one may choose: specs (checks.json joint_specs: id, name, use "
-       "splice | cross_brace, roles, needs product / source, status pass | not_evaluated, basis), the input (roles, members "
+       "splice | cross_brace | beam_seat, roles, needs product / source / capacity_kn, status pass | not_evaluated, basis), the input (roles, members "
        "by frame_key) and, for 'ids' (members or joint marks), what each takes now and the rows it may take. Read only.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}}}),
        [](doc::Modeler& m, const json& a) {
@@ -7909,10 +7909,12 @@ const std::vector<CommandDef>& commands() {
        "Or 'input' {roles: {role: {spec, product?, source?}}, members: {frame_key: {...}}} replaces the whole input. A 継手 "
        "row (use splice) is read by COM-03 for a member longer than the stock whose joint marks cut every piece within it "
        "(no choice: not_evaluated; a pass row: pass, the strength not computed); a たすき掛け row (use cross_brace, on "
-       "either brace) by COM-01's cross_brace crossings. Kept by frame_key, so it stays when the frame is made again. "
+       "either brace) by COM-01's cross_brace crossings; a 受け金物 row (use beam_seat, on a column whose head stops short of the "
+       "beam over it, as after lower_floor; one column at a time) by check_beams: the beam is held there and the long-term force "
+       "is compared with 'capacity_kn' (長期の許容耐力 of the product's own document: never guess it). Kept by frame_key, so it stays when the frame is made again. "
        "One undo step.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "spec": {"type": "string"},
-                   "product": {"type": "string"}, "source": {"type": "string"}, "whole_role": {"type": "boolean"},
+                   "product": {"type": "string"}, "source": {"type": "string"}, "capacity_kn": {"type": "number"}, "whole_role": {"type": "boolean"},
                    "input": {"type": "object"}}}),
        [](doc::Modeler& m, const json& a) {
          Result<std::string> joints = std::string();
@@ -7923,7 +7925,7 @@ const std::vector<CommandDef>& commands() {
            std::vector<ObjectId> ids;
            for (const auto& id : a.at("ids")) ids.push_back(id.get<std::string>());
            joints = construction::frameJointsWith(m.document(), ids, text(a, "spec"), textOr(a, "product", ""),
-                                                  textOr(a, "source", ""), a.value("whole_role", false));
+                                                  textOr(a, "source", ""), a.value("whole_role", false), a.value("capacity_kn", 0.0));
          }
          if (!joints) throw ApiError(joints.error());
          if (const auto done = m.setFrameJointsText(*joints); !done) throw ApiError(done.message());
@@ -12040,6 +12042,15 @@ json runBatch(const Context& c, const json& args, int depth) {
   if (m.history().revision() != before && m.history().lastCommand()) {
     changes = doc::summarize(*m.history().lastCommand());
   }
+  if (args.value("brief", false)) {
+    // base500 (docs/lanes/compare3.md): a house made in one batch answered 400 KB. The steps read each other whole, above.
+    for (std::size_t i = 0; i < results.size(); ++i)
+      if (results[i].contains("result")) results[i]["result"] = help::briefStep(list[i].value("command", std::string()), std::move(results[i]["result"]));
+    json counts = changesJson(changes);
+    for (auto& [key, value] : counts.items())
+      if (value.is_array() || value.is_object()) value = value.size();
+    return json{{"results", results}, {"changes", counts}, {"left_out", {"the ids of what changed (counts are kept): get_changes gives them"}}};
+  }
   return json{{"results", results}, {"changes", changesJson(changes)}};
 }
 
@@ -12516,7 +12527,7 @@ std::string CommandApi::execute(const std::string& requestJson) {
   std::string text = answerText(result);
   // Lane mcpwalk1: beside the answer, not in it.
   constexpr std::size_t kLongAnswer = 24 * 1024;
-  if (text.size() > kLongAnswer && !saidShort && help::hasBrief(command) && !(request.contains("args") && request["args"].is_object() && request["args"].contains("brief")))
+  if (text.size() > kLongAnswer && !saidShort && (command == "batch" || help::hasBrief(command)) && !(request.contains("args") && request["args"].is_object() && request["args"].contains("brief")))
     beside.notes.push_back("this answer is " + std::to_string(text.size() / 1024) + " KB; 'brief': true answers short");
   if (beside.notes.empty()) return text;
   result["notes"] = beside.notes;
@@ -12635,13 +12646,16 @@ std::string CommandApi::schemaJson() const {
                   {"description",
                    "Run several commands as ONE undo step. atomic (default true): if a step fails, every "
                    "step is reverted. A string \"$N.field\" in a later step is replaced by that field of "
-                   "step N's result (1-based), e.g. \"$1.id\" or \"$2.ids.0\"."},
+                   "step N's result (1-based), e.g. \"$1.id\" or \"$2.ids.0\". A step here needs no preview call of its own and no "
+                   "expected_revision (generate_frame, generate_foundation): a whole house can be one batch. 'brief': true answers short: "
+                   "ids, numbers and every warning of each step, the long lists by their size ('left_out')."},
                   {"input_schema",
                    {{"type", "object"},
                     {"properties",
                      {{"commands", {{"type", "array"}, {"items", {{"type", "object"}}}}},
                       {"name", {{"type", "string"}}},
                       {"atomic", {{"type", "boolean"}}},
+                      {"brief", {{"type", "boolean"}}},
                       {"expected_revision", {{"type", "integer"}}}}},
                     {"required", {"commands"}}}}});
   // docs/lanes/mcp-thick.md: what a batch / edit_each did reads back as the changes of the step (each step's own

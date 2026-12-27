@@ -55,6 +55,7 @@
 #include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
+#include "sbr/doc/BeamCheck.h"  // base500: columnHeadShort
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
 #include "BearingWallKindRows.h"  // lane gui2
 #include <memory>  // lane facepanel
@@ -718,10 +719,24 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       for (const auto& c : s.at("choices")) allowed.insert(c.get<std::string>());
     }
     if (allowed.empty()) return;
-    const bool brace = use == "cross_brace";
-    auto* title = new QLabel(brace ? tr("<b>たすき掛けの補強</b>") : tr("<b>継手の形・緊結</b>"));
+    const bool brace = use == "cross_brace", seat = use == "beam_seat";
+    // base500: a column's 受け金物: only where its head stops short of the beam over it (床を下げた時), or where one was given.
+    double shortBy = 0;
+    if (seat) {
+      if (selection.size() != 1) return;
+      shortBy = doc::columnHeadShort(d, selection.front());
+      if (shortBy <= 0 && current == std::set<std::string>{std::string()}) return;
+    }
+    auto* title = new QLabel(brace ? tr("<b>たすき掛けの補強</b>") : seat ? tr("<b>柱の頭の受け金物</b>") : tr("<b>継手の形・緊結</b>"));
     title->setObjectName(QStringLiteral("partTitle"));
     form_->addRow(title);
+    if (seat) {
+      auto* gap = new QLabel(shortBy > 0 ? tr("柱の頭が、上の梁の下端より %1 mm 低い所にあります。金物か受け材で受ける時に入れます。").arg(shortBy, 0, 'f', 0)
+                                         : tr("柱の頭は梁に届いています。この受け金物は使われていません。"));
+      gap->setObjectName(QStringLiteral("beamSeatGap"));
+      gap->setWordWrap(true);
+      form_->addRow(gap);
+    }
     auto* combo = new QComboBox;
     combo->setObjectName(QStringLiteral("frameJointSpec"));
     combo->addItem(tr("（未入力）"), QString());
@@ -737,10 +752,11 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     }
     if (current.size() == 1) combo->setCurrentIndex(std::max(0, combo->findData(QString::fromStdString(*current.begin()))));
     else combo->setCurrentIndex(-1);  // the selected members take different ones
-    combo->setToolTip(brace ? tr("たすき掛けの筋かいの交差の補強（令45条4項ただし書）。表の行から選びます。耐力は計算しません")
+    combo->setToolTip(seat ? tr("この柱で梁を受ける金物・受け材。梁の検討が支えに数え、掛かる長期の力を許容耐力と比べます")
+                      : brace ? tr("たすき掛けの筋かいの交差の補強（令45条4項ただし書）。表の行から選びます。耐力は計算しません")
                             : tr("定尺より長い部材の継手の形と緊結（令47条1項）。表の行から選びます。耐力は計算しません。"
                                  "継手の目印を選んでも、その部材に入ります"));
-    form_->addRow(brace ? tr("補強") : tr("継手"), combo);
+    form_->addRow(brace ? tr("補強") : seat ? tr("受け方") : tr("継手"), combo);
     auto* product = new QLineEdit;
     product->setObjectName(QStringLiteral("frameJointProduct"));
     product->setPlaceholderText(tr("金物の製品名（その行で要る時）"));
@@ -753,28 +769,41 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     }
     form_->addRow(tr("製品"), product);
     form_->addRow(tr("資料"), source);
+    auto* capacity = new QDoubleSpinBox;
+    capacity->setObjectName(QStringLiteral("frameJointCapacity"));
+    capacity->setRange(0, 1000);
+    capacity->setDecimals(2);
+    capacity->setSuffix(QStringLiteral(" kN"));
+    capacity->setSpecialValueText(tr("（未入力）"));
+    capacity->setToolTip(tr("長期の許容耐力。製品の資料にある値を入れます"));
+    capacity->setValue(picked.front().value("capacity_kn", 0.0));
+    if (seat) form_->addRow(tr("長期の許容耐力"), capacity);
+    else capacity->setParent(this), capacity->hide();
     auto* whole = new QCheckBox(tr("同じ役割の部材の全部に（部材ごとの選びが先）"));
     whole->setObjectName(QStringLiteral("frameJointWholeRole"));
     form_->addRow(whole);
+    if (seat) whole->hide();
     auto* apply = new QPushButton(tr("決める"));
     apply->setObjectName(QStringLiteral("frameJointApply"));
     form_->addRow(apply);
-    const auto ready = [combo, product, source, apply, needs] {
+    const auto ready = [combo, product, source, capacity, seat, apply, needs] {
       const QString id = combo->currentData().toString();
       const bool need = needs.count(id) && needs.at(id);
       product->setEnabled(need);
       source->setEnabled(need);
-      apply->setEnabled(combo->currentIndex() >= 0 && (!need || (!product->text().trimmed().isEmpty() && !source->text().trimmed().isEmpty())));
+      capacity->setEnabled(need);
+      apply->setEnabled(combo->currentIndex() >= 0 && (!need || ((!seat || capacity->value() > 0) && !product->text().trimmed().isEmpty() && !source->text().trimmed().isEmpty())));
     };
     ready();
     connect(product, &QLineEdit::textChanged, this, ready);
     connect(source, &QLineEdit::textChanged, this, ready);
+    connect(capacity, &QDoubleSpinBox::valueChanged, this, ready);
     const std::vector<doc::ObjectId> ids = selection;
-    const auto send = [this, ids, combo, product, source, whole, needs] {
+    const auto send = [this, ids, combo, product, source, capacity, seat, whole, needs] {
       const QString id = combo->currentData().toString();
       const bool need = needs.count(id) && needs.at(id);
       emit frameJointChosen(ids, id, need ? product->text().trimmed() : QString(), need ? source->text().trimmed() : QString(),
-                            whole->isChecked());
+                            whole->isChecked() && !seat, need && seat ? capacity->value() : 0.0);
     };
     // A row that needs nothing more is chosen at once; one with a product waits for 決める.
     connect(combo, &QComboBox::activated, this, [combo, needs, send, ready] {

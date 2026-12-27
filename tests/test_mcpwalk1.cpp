@@ -268,6 +268,30 @@ TEST_F(Mcpwalk1, LongAnswersHaveAShortForm) {
   }
 }
 
+// base500 (docs/lanes/compare3.md): the frame and the foundation in one batch, with no preview of their own, answered short.
+TEST_F(Mcpwalk1, ABatchAnswersShortAndItsStepsReadEachOtherWhole) {
+  house();
+  const auto step = [](const char* name, json args) { return json{{"command", name}, {"args", std::move(args)}}; };
+  json steps = json::array();
+  steps.push_back(step("generate_frame", {{"from_walls", true}, {"inputs", {{"roof", "gable"}}}, {"preview", false}}));
+  steps.push_back(step("generate_foundation", {{"inputs", {{"frame", "$1.frame"}, {"type", "mat"}}}, {"preview", false}}));
+  steps.push_back(step("list_objects", json::object()));
+  steps.push_back(step("rename", {{"id", "$3.objects.0.id"}, {"name", "短い答え"}}));  // of a list the short answer leaves out
+  const json whole = run("batch", {{"commands", steps}});
+  ASSERT_TRUE(whole.value("ok", false)) << whole.dump().substr(0, 900);
+  EXPECT_TRUE(has(whole.value("notes", json::array()).dump(), "'brief': true"));
+  const int objects = whole["result"]["changes"]["added"].size();
+  ok("undo");
+  const json brief = ok("batch", {{"commands", steps}, {"brief", true}});
+  EXPECT_LT(brief.dump().size() * 8, whole.dump().size());
+  EXPECT_EQ(brief["changes"]["added"], objects) << "the same house, its changes counted";
+  ASSERT_EQ(brief["results"].size(), 4u);
+  EXPECT_TRUE(brief["results"][0]["result"]["frame"].is_string());
+  EXPECT_TRUE(brief["results"][1]["result"]["foundation"].is_string());
+  EXPECT_EQ(brief["results"][0]["result"].value("warnings", json()).size(), whole["result"]["results"][0]["result"].value("warnings", json()).size());
+  EXPECT_TRUE(brief["results"][2]["result"].contains("left_out"));
+}
+
 TEST_F(Mcpwalk1, TheWallCalculationIsChangedInPart) {
   const json floors = {{{"id", "1F"}, {"name", "1階"}, {"wind_x_m2", 30}, {"wind_y_m2", 40}, {"walls_complete", true}},
                        {{"id", "2F"}, {"name", "2階"}, {"wind_x_m2", 15}, {"wind_y_m2", 20}, {"walls_complete", true}}};

@@ -151,6 +151,45 @@ TEST_F(BeamEnd1, AColumnHoldsOnlyWhatItReaches) {
   EXPECT_NE(made().at("assumptions").dump().find("成の大きい梁の下端"), std::string::npos);
 }
 
+// base500: a 受け金物 the person gives to that column (its product, its document and what it carries) makes it a support, and the force on it
+// is compared: the middle support of two equal spans, each worked out as simple, takes half of all the floor on the girder.
+TEST_F(BeamEnd1, ASeatGivenToTheColumnHoldsTheBeamAsFarAsItCarries) {
+  house(-600, -910, 0, false);
+  member("column", {1820, 0, 540}, {1820, 0, 2500}, 120, 120);  // 200 mm short: too far to be read as under it
+  ObjectId column;
+  for (const auto& o : m.document().objects())
+    if (const auto b = m.document().worldBounds(o); !b.IsVoid() && o.attributes.count("kind") && o.attributes.at("kind") == "column" && std::abs(b.CornerMax().Z() - 2500) < 1) column = o.id;
+  ASSERT_FALSE(column.empty());
+  EXPECT_NEAR(columnHeadShort(m.document(), column), 200, 0.1);
+  spans(3640);
+  json seat = {{"ids", {column}}, {"spec", "beam_seat_hardware"}, {"product", "架空の受け金物 U"}, {"source", kTest}};
+  const auto refused = [&](const json& args) {
+    const json r = json::parse(api.execute(json{{"command", "set_frame_joints"}, {"args", args}}.dump()));
+    EXPECT_FALSE(r.value("ok", true)) << r.dump();
+    return r.value("error", std::string());
+  };
+  EXPECT_NE(refused(seat).find("許容耐力"), std::string::npos) << "never held up by a product whose strength is not known";
+  const double force = kQ * 0.91 * 1.82 / 1000;  // kN
+  seat["capacity_kn"] = force * 1.02;
+  json all = seat;
+  all["whole_role"] = true;
+  EXPECT_NE(refused(all).find("1 か所ずつ"), std::string::npos);
+  ok("set_frame_joints", seat);
+  spans(1820);
+  json b = one();
+  ASSERT_EQ(b.at("seats").size(), 1u) << b.dump();
+  EXPECT_NEAR(b.at("seats")[0].at("force_kn").get<double>(), force, force * 0.01);
+  EXPECT_EQ(b.at("seats")[0].at("status"), "within");
+  EXPECT_NE(made().at("assumptions").dump().find("架空の受け金物 U"), std::string::npos);
+  seat["capacity_kn"] = force * 0.98;
+  ok("set_frame_joints", seat);
+  b = one();
+  EXPECT_EQ(b.at("status"), "over") << b.dump();
+  EXPECT_NE(b.at("fix").get<std::string>().find("受け金物"), std::string::npos);
+  ok("set_frame_joints", {{"ids", {column}}, {"spec", ""}});
+  spans(3640);
+}
+
 // codereview13: a beam 120 x 240, 7,280 long, on two columns, the beams on both its sides let down by the same. Never less stress than
 // when they are not let down, or a reason told; and never a support in the middle.
 TEST_F(BeamEnd1, BothSidesLetDownGiveNoSupport) {

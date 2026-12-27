@@ -122,7 +122,7 @@ class PropertiesPanel : public QWidget {
   // and sills, one undo step).
   void bearingWallRemoveRequested(const QString& id);
   void frameJointChosen(const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product,
-                        const QString& source, bool wholeRole);
+                        const QString& source, bool wholeRole, double capacityKn);
   // A slab's / roof's type name typed in, and the others of its name made like it (docs/134).
   void typeNameEdited(const doc::ObjectId& id, const QString& name);
   void typeMatched(const doc::ObjectId& id);

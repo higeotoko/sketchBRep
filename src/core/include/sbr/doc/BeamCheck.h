@@ -133,6 +133,9 @@ std::string upperColumnBeamChecks(const Document& document);
 // not) with max_span_known, and long_span {span_mm, supports_found, spans, text} when a span over 4 m could not be worked out
 // (told by its length, not a verdict); the result has unsupported_roof_edges.
 std::string allBeamChecks(const Document& document);
+// base500: how far (mm) the column's head stops below the foot of a beam over it, 0 where it reaches one or none is near (400 mm): where
+// the properties panel offers a 受け金物.
+double columnHeadShort(const Document& document, const ObjectId& column);
 
 // Lane member1 (docs/lanes/member1.md): the same beams and spans as allBeamChecks (one working, the same numbers), as forces for
 // 令第82条's combinations: G+P as the long-term check has it, and with the snow of the roofs (令第86条) added a times.

@@ -9417,6 +9417,7 @@ draw::Table beamReviewTable(const Document& document, draw::Table* missingFirst 
       shear = n1(w.at("shear").value("stress", 0.0)) + "/" + n1(w.at("shear").value("allowable", 0.0));
       if (w.value("deflection_open", false)) sag = "ヤング係数が未入力";
       else if (w.contains("deflection_ratio") && w.at("deflection_ratio").is_number()) sag = "1/250 の " + besideLimit(w.at("deflection_ratio").get<double>() * 100, 100, 0, w.at("deflection_ratio").get<double>() > 1) + "%";
+      else if (const auto roof = b.value("roof_sag", nlohmann::json::object()); roof.contains("ratio_denominator")) sag = "参考 1/" + number(roof.at("ratio_denominator").get<double>(), 0);  // base500
       else sag = w.value("deflection", std::string()).find("対象外") != std::string::npos ? "対象外" : "検証不要";
     }
     if (status == "over") why = b.value("fix", std::string()).size() > 90 ? "直し方 ※" + std::to_string(noteNumber(b.value("fix", std::string()), true)) : b.value("fix", std::string());

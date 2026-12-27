@@ -319,6 +319,15 @@
         "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第1条第3号（構造耐力上主要な部分：小屋組・床版）・第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）。釘打ちの継手で存在応力を伝えるかは告示に決まりが無く慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
       },
       {
+        "id": "beam_seat_hardware",
+        "name": "柱の頭と梁の間の受け金物・受け材（製品）",
+        "use": "beam_seat",
+        "roles": ["column", "through_column"],
+        "needs": ["product", "source", "capacity_kn"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第47条第1項（構造耐力上主要な部分である継手又は仕口は、その部分の存在応力を伝えるように緊結）。床を下げた時など、柱の頭が梁の下端に届かない所を、金物か受け材で受ける。製品名・資料と、資料にある長期の許容耐力（kN）を要る物とし、梁の検討が、その支えに掛かる長期の力と比べる。取り付けの方法と、短期・引抜きの力は見ていない（慣行・要確認）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
         "id": "cross_brace_hardware",
         "name": "たすき掛けの交差部の補強（金物・製品）",
         "use": "cross_brace",

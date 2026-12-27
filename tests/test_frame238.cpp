@@ -298,7 +298,7 @@ TEST_F(Frame238, TheJointTableHasABasisForEveryRow) {
   const auto& rows = guide.at("checks").at("joint_specs").at("entries");
   ASSERT_GE(rows.size(), 5u);
   for (const auto& e : rows) {
-    EXPECT_TRUE(e.at("use") == "splice" || e.at("use") == "cross_brace") << e.dump();
+    EXPECT_TRUE(e.at("use") == "splice" || e.at("use") == "cross_brace" || e.at("use") == "beam_seat") << e.dump();
     EXPECT_NE(e.at("basis").at("url").get<std::string>().find("laws.e-gov.go.jp"), std::string::npos) << e.dump();
     const std::string text = e.at("basis").at("text");
     EXPECT_TRUE(text.find("第47条第1項") != std::string::npos || text.find("第45条第4項") != std::string::npos) << e.dump();

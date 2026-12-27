@@ -6,6 +6,8 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -84,6 +86,50 @@ class Frame238Gui : public QObject {
     QVERIFY(m.undo());
     QCOMPARE(construction::frameJointsInput(m.document()).at("members").at(key).at("spec").get<std::string>(),
              std::string("koshikake_kama_bolt"));
+    QVERIFY(m.undo());
+    QVERIFY(!construction::frameJointsInput(m.document()).at("members").contains(key));
+  }
+
+  // base500: a column whose head stops short of the beam over it takes a 受け金物: 決める waits for what it carries too. One that reaches: no rows.
+  void aShortColumnTakesASeat() {
+    app::MainWindow w;
+    auto& m = w.modeler();
+    const auto made = [&](const char* role, gp_Pnt a, gp_Pnt b, double depth) {
+      doc::Modeler::MemberSpec s;
+      s.start = a, s.end = b, s.section.width = 120, s.section.depth = depth, s.role = role, s.materialClass = "timber";
+      if (std::abs(a.Z() - b.Z()) < 1) s.up = gp::DZ(), s.anchor.up = 1;
+      const auto r = m.createMember(s);
+      return r ? *r : doc::ObjectId();
+    };
+    made("floor_beam", {0, 0, 3000}, {3640, 0, 3000}, 240);
+    const auto reaches = made("column", {0, 0, 0}, {0, 0, 2760}, 120), stops = made("column", {1820, 0, 0}, {1820, 0, 2660}, 120);
+    QVERIFY(!reaches.empty() && !stops.empty());
+    w.setSelection({reaches});
+    QApplication::processEvents();
+    QVERIFY(!w.findChild<QComboBox*>(QStringLiteral("frameJointSpec")));
+    w.setSelection({stops});
+    QApplication::processEvents();
+    auto* combo = w.findChild<QComboBox*>(QStringLiteral("frameJointSpec"));
+    auto* product = w.findChild<QLineEdit*>(QStringLiteral("frameJointProduct"));
+    auto* source = w.findChild<QLineEdit*>(QStringLiteral("frameJointSource"));
+    auto* capacity = w.findChild<QDoubleSpinBox*>(QStringLiteral("frameJointCapacity"));
+    auto* apply = w.findChild<QPushButton*>(QStringLiteral("frameJointApply"));
+    auto* gap = w.findChild<QLabel*>(QStringLiteral("beamSeatGap"));
+    QVERIFY(combo && product && source && capacity && apply && gap);
+    QVERIFY(gap->text().contains(QStringLiteral("100 mm")));
+    const int row = combo->findData(QStringLiteral("beam_seat_hardware"));
+    QVERIFY(row > 0);
+    combo->setCurrentIndex(row);
+    emit combo->activated(row);
+    product->setText(QStringLiteral("架空の受け金物 U"));
+    source->setText(QStringLiteral("架空のカタログ p.3"));
+    QVERIFY(!apply->isEnabled());
+    capacity->setValue(12.5);
+    QVERIFY(apply->isEnabled());
+    apply->click();
+    const std::string key = construction::memberJointKey(*m.document().find(stops));
+    QTRY_VERIFY(construction::frameJointsInput(m.document()).at("members").contains(key));
+    QCOMPARE(construction::frameJointsInput(m.document()).at("members").at(key).at("capacity_kn").get<double>(), 12.5);
     QVERIFY(m.undo());
     QVERIFY(!construction::frameJointsInput(m.document()).at("members").contains(key));
   }

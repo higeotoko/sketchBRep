@@ -348,6 +348,25 @@ json brief(const std::string& command, json result) {
   return out;
 }
 
+json briefStep(const std::string& command, json result) {
+  if (!result.is_object()) return result;
+  if (hasBrief(command) && !result.contains("left_out")) result = brief(command, std::move(result));
+  // What a person or an AI has to act on is never cut.
+  static const std::set<std::string> kept = {"warnings", "warning", "missing", "notes", "notice", "notices", "unassessed", "unresolved", "error", "status", "reason"};
+  constexpr std::size_t kMost = 240;
+  result.erase("left_out");
+  json out = json::object(), left = json::array();
+  for (const auto& [key, value] : result.items()) {
+    if (kept.count(key) || !(value.is_array() || value.is_object() || value.is_string()) || value.dump().size() <= kMost) {
+      out[key] = value;
+      continue;
+    }
+    left.push_back(value.is_string() ? key : key + " (" + std::to_string(value.size()) + ")");
+  }
+  if (!left.empty()) out["left_out"] = left;
+  return out;
+}
+
 // ---- refusals and arguments ------------------------------------------------------------------------------------------
 
 std::string argumentLine(const std::string& command, const json& schema) {

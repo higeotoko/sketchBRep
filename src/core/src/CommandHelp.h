@@ -18,6 +18,9 @@ bool hasBrief(const std::string& command);
 void addBrief(json& entry);
 // The short form of `command`'s answer; what it left out is named in "left_out".
 json brief(const std::string& command, json result);
+// base500: one step's answer inside a batch {brief: true}: the short form above where there is one, then ids, numbers, short words and
+// everything that warns; a long list or table is told by its size.
+json briefStep(const std::string& command, json result);
 
 // ---- refusals and arguments
 // "set_site_ground takes: outline (string), datum (string, required), ..."

@@ -210,14 +210,14 @@ void validate(const json& data) {
       const std::string id = e.at("id");
       require(ids.insert(id).second, id + ": the same id twice");
       const std::string use = e.value("use", std::string()), status = e.value("status", std::string());
-      require(use == "splice" || use == "cross_brace", id + ": use must be splice or cross_brace");
+      require(use == "splice" || use == "cross_brace" || use == "beam_seat", id + ": use must be splice, cross_brace or beam_seat");
       require(e.contains("roles") && e.at("roles").is_array() && !e.at("roles").empty(), id + ": roles must name roles");
       for (const auto& r : e.at("roles")) require(r.is_string() && roles.contains(r.get<std::string>()), id + ": unknown role");
       require(status == "pass" || status == "not_evaluated", id + ": status must be pass or not_evaluated");
       require(status != "not_evaluated" || (e.value("reason", std::string()).size() && e.value("message", std::string()).size()),
               id + ": a not_evaluated entry needs reason and message");
       require(!e.contains("needs") || e.at("needs").is_array(), id + ": needs must be a list");
-      for (const auto& n : e.value("needs", json::array())) require(n == "product" || n == "source", id + ": needs product or source");
+      for (const auto& n : e.value("needs", json::array())) require(n == "product" || n == "source" || n == "capacity_kn", id + ": needs product, source or capacity_kn");
       require(e.contains("basis") && e.at("basis").is_object() && e.at("basis").value("text", std::string()).size() &&
                   e.at("basis").value("type", std::string()).size(),
               id + ": basis needs type and text");
@@ -418,7 +418,7 @@ std::string guideMarkdown(const std::string& system, const std::string& override
   }
   // Lane frame238 (B): the joints and reinforcements one may choose (set_frame_joints; the properties panel).
   if (data.at("checks").contains("joint_specs")) {
-    out << "\n継手の形・緊結とたすき掛けの補強の表（set_frame_joints で部材か役割ごとに選ぶ。COM-03・COM-01 が読む）：\n";
+    out << "\n継手の形・緊結、たすき掛けの補強、柱の頭の受け金物の表（set_frame_joints で部材か役割ごとに選ぶ。COM-03・COM-01・check_beams が読む）：\n";
     for (const auto& e : data.at("checks").at("joint_specs").at("entries"))
       out << "- `" << cell(e.at("id")) << "` " << cell(e.at("name")) << "（" << cell(e.at("use")) << "・" << cell(e.at("status"))
           << "）。根拠：" << cell(e.at("basis").at("text")) << "\n";

@@ -29,6 +29,10 @@ bool listed(const json& e, const std::string& role) {
 std::string lacking(const json& e, const json& given) {
   for (const auto& need : e.value("needs", json::array())) {
     const std::string k = need.get<std::string>();
+    if (k == "capacity_kn") {
+      if (given.contains(k) && given.at(k).is_number() && given.at(k).get<double>() > 0) continue;
+      return e.at("name").get<std::string>() + "には長期の許容耐力（kN。資料にある値）が要ります";
+    }
     if (given.value(k, std::string()).empty())
       return e.at("name").get<std::string>() + "には" + (k == "product" ? "製品名" : "資料（カタログ・認定書など）") + "が要ります";
   }
@@ -63,7 +67,9 @@ const doc::Object* jointMember(const doc::Document& d, const doc::Object& o) {
   return &o;
 }
 
-std::string jointUse(const std::string& role) { return role == "brace" ? "cross_brace" : "splice"; }
+std::string jointUse(const std::string& role) {
+  return role == "brace" ? "cross_brace" : role == "column" || role == "through_column" ? "beam_seat" : "splice";
+}
 
 json jointSpecs(const doc::Document& d) {
   const auto patch = d.settings().constructionOverrides.find("timber");
@@ -91,7 +97,7 @@ std::optional<JointChoice> jointChoice(const json& specs, const json& input, con
     if (const json* e = row(specs, spec)) {
       c.entry = *e;
       if (e->value("use", std::string()) != use)
-        c.problem = e->at("name").get<std::string>() + "は" + (use == "cross_brace" ? "たすき掛けの補強" : "継手") + "の行ではありません";
+        c.problem = e->at("name").get<std::string>() + "は" + (use == "cross_brace" ? "たすき掛けの補強" : use == "beam_seat" ? "柱の頭の受け金物" : "継手") + "の行ではありません";
       else if (!listed(*e, role))
         c.problem = e->at("name").get<std::string>() + "は、この役割（" + role + "）の行ではありません";
       else
@@ -122,6 +128,8 @@ Result<std::string> frameJointsText(const doc::Document& d, const json& input) {
       if (!e) return R::failure(key + "：継手の表（joint_specs）に無い行です: " + spec + "（frame_joints で選べる行が読めます）");
       if (std::string(group) == "roles" && !listed(*e, key))
         return R::failure(key + "：" + e->at("name").get<std::string>() + "は、この役割の行ではありません");
+      if (std::string(group) == "roles" && e->value("use", std::string()) == "beam_seat")
+        return R::failure(e->at("name").get<std::string>() + "は、柱を選んで 1 か所ずつ入れます（役割の全部には入れられません）");
       json kept = {{"spec", spec}};
       for (const char* text : {"product", "source"}) {
         if (!given.contains(text)) continue;
@@ -129,7 +137,10 @@ Result<std::string> frameJointsText(const doc::Document& d, const json& input) {
         if (!given.at(text).get<std::string>().empty()) kept[text] = given.at(text);
       }
       for (const auto& [k, v] : given.items())
-        if (k != "spec" && k != "product" && k != "source") return R::failure(key + "：分からない項目です: " + k);
+        if (k == "capacity_kn") {
+          if (!v.is_number() || v.get<double>() < 0 || v.get<double>() > 1000) return R::failure(key + "：許容耐力は 0 より大きく 1,000 までの kN です");
+          if (e->value("use", std::string()) == "beam_seat") kept[k] = v;
+        } else if (k != "spec" && k != "product" && k != "source") return R::failure(key + "：分からない項目です: " + k);
       if (const std::string lack = lacking(*e, kept); !lack.empty()) return R::failure(key + "：" + lack);
       out[group][key] = kept;
     }
@@ -138,7 +149,7 @@ Result<std::string> frameJointsText(const doc::Document& d, const json& input) {
 }
 
 Result<std::string> frameJointsWith(const doc::Document& d, const std::vector<doc::ObjectId>& ids, const std::string& spec,
-                                    const std::string& product, const std::string& source, bool wholeRole) {
+                                    const std::string& product, const std::string& source, bool wholeRole, double capacityKn) {
   using R = Result<std::string>;
   if (ids.empty()) return R::failure("部材（か継手の目印）を選びます");
   json input = frameJointsInput(d);
@@ -153,7 +164,7 @@ Result<std::string> frameJointsWith(const doc::Document& d, const std::vector<do
     const std::string role = attr(*m, "kind");
     if (e && e->value("use", std::string()) != jointUse(role))
       return R::failure(e->at("name").get<std::string>() + "は" + roleName(d, role) + "には選べません" +
-                        (role == "brace" ? "（筋かいはたすき掛けの補強の行）" : "（筋かいの補強の行です）"));
+                        (role == "brace" ? "（筋かいはたすき掛けの補強の行）" : jointUse(role) == "beam_seat" ? "（柱は受け金物の行）" : e->value("use", std::string()) == "beam_seat" ? "（柱の行です）" : "（筋かいの補強の行です）"));
     if (e && !listed(*e, role)) return R::failure(e->at("name").get<std::string>() + "は" + roleName(d, role) + "の行ではありません");
     const std::string key = wholeRole ? role : memberJointKey(*m);
     if (!done.insert(key).second) continue;
@@ -165,6 +176,7 @@ Result<std::string> frameJointsWith(const doc::Document& d, const std::vector<do
     json given = {{"spec", spec}};
     if (!product.empty()) given["product"] = product;
     if (!source.empty()) given["source"] = source;
+    if (capacityKn > 0) given["capacity_kn"] = capacityKn;
     group[key] = given;
   }
   return frameJointsText(d, input);
@@ -189,6 +201,7 @@ json frameJointsReport(const doc::Document& d, const std::vector<doc::ObjectId>&
       item["where"] = c->where;
       if (c->input.contains("product")) item["product"] = c->input.at("product");
       if (c->input.contains("source")) item["source"] = c->input.at("source");
+      if (c->input.contains("capacity_kn")) item["capacity_kn"] = c->input.at("capacity_kn");
       if (!c->problem.empty()) item["problem"] = c->problem;
     }
     selected.push_back(item);
@@ -197,7 +210,7 @@ json frameJointsReport(const doc::Document& d, const std::vector<doc::ObjectId>&
           {"input", input},
           {"selected", selected},
           {"note",
-           "継手（use: splice）は COM-03、たすき掛けの補強（use: cross_brace）は COM-01 が読みます。部材の入力が役割の入力より"
+           "継手（use: splice）は COM-03、たすき掛けの補強（use: cross_brace）は COM-01、柱の頭の受け金物（use: beam_seat）は梁の検討（check_beams）が読みます。部材の入力が役割の入力より"
            "先。行の status が pass なら表の組として満たす（存在応力・耐力は計算していない）、not_evaluated は根拠を e-Gov の原文で"
            "照らせない行です。"}};
 }
