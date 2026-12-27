@@ -388,6 +388,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   bool importJwwFile(const QString& path);
   static QString describe3dmReport(const geom::Import3dmReport& report);
 
+  bool fitBearingWalls();
  protected:
   void closeEvent(QCloseEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;  // lane uifuzz1
@@ -429,6 +430,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   bool putBearingWalls(const std::string& listJson);  // lane guidefix1: several places, one undo step
   // Lane gui2 (docs/453 §2.3): remove_bearing_wall through the AI bridge (previewed, then one undo step).
   bool removeBearingWall(const std::string& id);
+  // Lane wallmove1 (BearingWallUi.cpp): the bearing walls the walls drawn no longer hold, each put on its wall (or taken out), shown
+  // first and then done in one undo step: fit_bearing_walls. False: nothing to do, or given up.
   void showBearingWallDialog();
   // Lane wallframe (M-6): the timber frame from the walls drawn (WallFrameUi.cpp): generate_frame {from_walls}, the
   // frame there made again (replace, keeping hand edits), previewed then applied as one undo step.
@@ -612,6 +615,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   QPushButton* roofFrameStaleChip_ = nullptr;
   void checkRoofFrameStale();
   void remakeFrameOffRoof();
+  // Lane wallmove1: bearing walls (筋かい・面材) with no wall drawn under them any more.
+  QPushButton* bearingWallsOffChip_ = nullptr;
+  void checkBearingWallsOff();
   // Lane sameid1: sills more than the foundation made from picked ones has (WallFrameUi.cpp).
   QPushButton* foundationSillsChip_ = nullptr;
   void checkFoundationSills();

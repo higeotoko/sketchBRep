@@ -234,6 +234,7 @@ add_executable(sbr_core_tests
   test_gable2.cpp  # docs/lanes/gable2.md
   test_beamend1.cpp  # docs/lanes/beamend1.md
   test_lowerfix2.cpp  # docs/lanes/lowerfix2.md
+  test_wallmove1.cpp  # docs/lanes/wallmove1.md
   test_examplefix2.cpp  # docs/lanes/examplefix2.md
   test_sitefix1b.cpp  # docs/lanes/sitefix1b.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
@@ -372,7 +373,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
 set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_framefix1.cpp test_frame_beam_supports.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-set_source_files_properties(test_gable2.cpp test_beamend1.cpp test_lowerfix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_gable2.cpp test_beamend1.cpp test_lowerfix2.cpp test_wallmove1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -885,6 +886,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_gui2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_gui2 COMMAND sbr_gui2_gui_tests)
   set_tests_properties(gui_gui2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_wallmove1_gui_tests test_wallmove1_gui.cpp)  # docs/lanes/wallmove1.md
+  set_target_properties(sbr_wallmove1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_wallmove1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_wallmove1 COMMAND sbr_wallmove1_gui_tests)
+  set_tests_properties(gui_wallmove1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_gui3_gui_tests test_gui3_gui.cpp)  # docs/lanes/gui3.md
   set_target_properties(sbr_gui3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_gui3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

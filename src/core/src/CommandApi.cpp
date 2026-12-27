@@ -8088,6 +8088,23 @@ const std::vector<CommandDef>& commands() {
            throw ApiError(e.what());
          }
        }},
+      {"fit_bearing_walls",
+       "Lane wallmove1: put the bearing walls that the drawn walls no longer hold (check_wall_quantity's walls_off: the wall was moved, "
+       "deleted, made shorter, or an opening put in it) right, in one undo step: each goes to its wall with its braces, 面材, columns, "
+       "土台 and studs (on a grid line there already, the old line moved with it, or a new line), or is taken out where no wall is left. "
+       "Parts put right by hand stay (on_modified preserve by default). 'walls': only these ids; 'to' {id: drawn wall's id}: which wall it "
+       "goes to (when an item's action is 'choose'); 'remove': [ids] to take out instead. preview defaults true: items {id, action "
+       "move|move_line|remove|choose|refused, text}, effect {rows before/after, new_fails}; apply with preview:false and expected_revision.",
+       SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "string"}}, "to": {"type": "object"},
+                   "remove": {"type": "array", "items": {"type": "string"}}, "frame": {"type": "string"}, "preview": {"type": "boolean"},
+                   "expected_revision": {"type": "integer"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::fitBearingWalls(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
       {"bearing_walls",
        "Lane bearingwall (M-5): read back the bearing walls put in by add_bearing_wall: per wall its id, storey, from/to "
        "(grid crossings), start/end, kind (kind2), pattern single|cross|panel, brace_section, columns_added, verified, "
@@ -9698,6 +9715,9 @@ const std::vector<CommandDef>& commands() {
        "side parts are over 1 without it. Lane wallpart1: short without it is not_evaluated with to_confirm:true (要確認, not told short), "
        "shortage_m and state_text; walls_left_out {id, place, spec, reasons, text} names each such wall, and column_n_values leaves the "
        "columns at it not_evaluated. "
+       "Lane wallmove1: a wall whose drawn wall was moved, deleted, made shorter or given an opening is not counted: walls_off "
+       "{id, kind no_wall|opening, floor, direction, place, text} (left out when there is none). Tell it; fit_bearing_walls puts it "
+       "right when the person says so. "
        "Lane gable1: brace_notices {status 要確認, scope storey|line, floor, direction, upper_end, walls, text, sheet_text, proposal {turn_walls, "
        "text}}: single braces that all lean one way (a designer's notice, no law's rule; no row's status changes). Tell it and the "
        "proposal; turn a brace only when the person says so (a wall of add_bearing_wall: remove_bearing_wall, then add_bearing_wall with "
@@ -12074,7 +12094,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
-      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
+      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"fit_bearing_walls", "check_wall_quantity"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_wind_load", "wind_load"},  // docs/lanes/wind1.md
       {"set_ground_stress", "ground_stress"},  // docs/lanes/ground2.md
@@ -12614,7 +12634,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
   }
   const std::string name = request["command"].get<std::string>();
   if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" ||
-      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "add_frame_column" || name == "add_bearing_walls") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
+      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "add_frame_column" || name == "add_bearing_walls") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;

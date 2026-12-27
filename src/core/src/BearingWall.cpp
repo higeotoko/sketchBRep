@@ -21,6 +21,7 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/FrameBraces.h"
 #include "sbr/PanelWalls.h"
+#include "sbr/WallSupport.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/Modeler.h"
 
@@ -51,8 +52,8 @@ json refusalsJson(const std::vector<Refusal>& list) {
   for (const auto& r : list) out.push_back({{"rule", r.rule}, {"reason", r.reason}, {"fix", r.fix}});
   return out;
 }
-std::string refusalText(const std::vector<Refusal>& list) {
-  std::string text = "耐力壁を入れられません（何も変えていません）。";
+std::string refusalText(const std::vector<Refusal>& list, const std::string& head = "耐力壁を入れられません（何も変えていません）。") {
+  std::string text = head;
   for (const auto& r : list) text += "［" + r.rule + "］" + r.reason + " 直し方：" + r.fix + "　";
   return text;
 }
@@ -788,6 +789,8 @@ json generate(doc::Modeler& target, const std::string& root, const json& inputs,
     if (why.find("requires_decision") != std::string::npos)
       refuse("FRAME", "架構に手で直した部材があります（作り直すと消えるか残すかを決める必要があります）：" + why,
              "残すなら on_modified: \"preserve\" を付けて入れます");
+    if (why.find("Column is outside the frame") != std::string::npos)  // lane wallmove1
+      refuse("FRAME", "架構を作り直せません：柱を立てる所が架構の範囲（1 階・2 階の形）の外になります", "壁を架構の範囲の中に置くか、架構の範囲を決め直してから、もう一度");
     refuse("FRAME", "架構を作り直せません：" + why, "区間・階を確かめます（架構の範囲の外、筋かいの途中に出隅・入隅など）");
   }
   return json::parse(*done);
@@ -1225,6 +1228,564 @@ nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& a) {
     throw;
   }
   out["preview"] = false;
+  return withRevision(out, m);
+}
+
+// ---- Lane wallmove1 (docs/lanes/wallmove1.md): the bearing walls put on the walls drawn now, in one step ----
+namespace {
+// An index in the plan of the frame: along its X lines or its Y lines, by the family a wall's own line is of.
+int lineOf(const json& p, bool alongX) { return p.at(alongX ? 1 : 0).get<int>(); }
+int placeOn(const json& p, bool alongX) { return p.at(alongX ? 0 : 1).get<int>(); }
+json pointOf(int along, int line, bool alongX) { return alongX ? json::array({along, line}) : json::array({line, along}); }
+bool isPoint(const json& p) { return p.is_array() && p.size() == 2 && p[0].is_number_integer() && p[1].is_number_integer(); }
+
+struct FitItem {
+  std::string id, floor, action, text;  // move | move_line | remove | choose | refused
+  json candidates = json::array();
+  int storey = 1;
+  WallSpan span;
+  bool alongX = true;                   // in the frame's plan
+  std::optional<DrawnWall> to;
+  std::optional<std::pair<int, int>> from, until;  // its ends on the grid as it was
+  double offset = 0;                    // of the wall's line now, in the grid's plan
+  std::string lineId;                   // the grid line it goes to
+};
+struct FitPlan {
+  Frame frame;
+  std::vector<FitItem> items;
+  std::optional<doc::GridSpec> grid;  // when a line is moved or added
+  json inputs = json::object(), walls;
+  bool any = false;
+};
+bool holds(const DrawnWall& w, const WallSpan& s, double line, double z0, double z1, bool partial) {
+  WallInterval at;
+  at.alongX = s.direction == "X", at.line = line, at.a = s.a, at.b = s.b, at.z0 = z0, at.z1 = z1, at.partial = partial;
+  return wallMissing({w}, at).empty();
+}
+
+FitPlan fitPlan(const doc::Modeler& m, const json& a) {
+  const Document& d = m.document();
+  const auto checked = checkWallQuantity(d);
+  if (!checked) refuse("WALLS", "壁量の計算を読めません：" + checked.error(), "木造 › 木造の壁量... の窓で入力を確かめます");
+  const json report = json::parse(*checked);
+  const json off = report.value("walls_off", json::array());
+  FitPlan p;
+  p.walls = savedWalls(d);
+  if (off.empty()) return p;
+  std::string frameId = a.value("frame", std::string());
+  if (frameId.empty() && p.walls.contains("frame") && p.walls.at("frame").is_string() && d.find(p.walls.at("frame").get<std::string>()))
+    frameId = p.walls.at("frame").get<std::string>();
+  p.frame = frameOf(m, frameId);
+  const Frame& f = p.frame;
+  std::set<std::string> only, drop;
+  if (a.contains("walls")) for (const auto& id : a.at("walls")) only.insert(id.get<std::string>());
+  if (a.contains("remove")) for (const auto& id : a.at("remove")) drop.insert(id.get<std::string>());
+  const json to = a.value("to", json::object());
+  std::set<std::string> offIds;
+  for (const auto& o : off) offIds.insert(o.at("id").get<std::string>());
+  for (const auto* asked : {&only, &drop})
+    for (const auto& id : *asked)
+      if (!offIds.count(id)) refuse("INPUT", "耐力壁「" + id + "」は、描いた壁と合っています（または無い id です）", "check_wall_quantity の walls_off の id を渡します");
+  std::map<std::string, int> storeyOf;
+  {
+    int n = 0;
+    const json floors = p.walls.value("floors", json::array());
+    for (const auto& fl : floors) storeyOf[fl.value("id", std::string())] = ++n;
+  }
+  const std::vector<DrawnWall> drawn = drawnWalls(d);
+  // Whether the frame has its own parts under or in the wall there already (a 土台 all along the interval, an upright inside it): a
+  // wall that was there when the frame was made, not the one that moved.
+  const auto framed = [&](const DrawnWall& wall, const WallSpan& s, double z0, double z1) {
+    for (const auto& o : d.objects()) {
+      const std::string kind = attr(o, "kind");
+      const bool sill = kind == "sill", upright = kind == "stud" || kind == "column" || kind == "through_column" || kind == "opening_stud";
+      if ((!sill && !upright) || attr(o, "frame_key").empty()) continue;
+      const Bnd_Box box = d.worldBounds(o);
+      if (box.IsVoid()) continue;
+      double x0, y0, b0, x1, y1, b1;
+      box.Get(x0, y0, b0, x1, y1, b1);
+      const double a0 = wall.alongX ? x0 : y0, a1 = wall.alongX ? x1 : y1, middle = wall.alongX ? (y0 + y1) / 2 : (x0 + x1) / 2;
+      if (middle < wall.across0 || middle > wall.across1) continue;
+      if (sill && b1 < z0 + 100 && b1 > z0 - 300 && a0 < s.a + 160 && a1 > s.b - 160) return true;
+      if (upright && std::min(b1, z1) - std::max(b0, z0) > (z1 - z0) / 2 && a0 > s.a + 100 && a1 < s.b - 100) return true;
+    }
+    return false;
+  };
+  std::map<std::string, json> entries;
+  std::vector<WallSpan> spans;
+  for (const auto& w : p.walls.at("walls")) {
+    entries[w.value("id", std::string())] = w;
+    spans.push_back(spanOf(m, w));
+  }
+  for (const auto& o : off) {
+    FitItem it;
+    it.id = o.at("id").get<std::string>(), it.floor = o.at("floor").get<std::string>();
+    if (!only.empty() && !only.count(it.id)) continue;
+    const std::string place = o.at("name").get<std::string>() + "・" + o.at("place").get<std::string>() + " の耐力壁 " + it.id;
+    const json& w = entries.at(it.id);
+    it.storey = storeyOf.count(it.floor) ? storeyOf.at(it.floor) : 1;
+    it.span = spanOf(m, w);
+    if (it.storey > f.storeys || !it.span.ok) {
+      it.action = "refused", it.text = place + "：架構の階か位置と対応しないので、直せません（木造の壁量の窓で直します）";
+      p.items.push_back(it);
+      continue;
+    }
+    const double z0 = f.base(it.storey), z1 = f.top(it.storey);
+    const bool worldX = it.span.direction == "X";
+    const auto world = [&](double along, double line) { return worldX ? gp_Pnt(along, line, 0) : gp_Pnt(line, along, 0); };
+    it.from = f.index(world(it.span.a, it.span.line)), it.until = f.index(world(it.span.b, it.span.line));
+    {
+      const gp_Pnt l0 = world(it.span.a, it.span.line).Transformed(f.local), l1 = world(it.span.b, it.span.line).Transformed(f.local);
+      it.alongX = std::abs(l1.X() - l0.X()) > std::abs(l1.Y() - l0.Y());
+    }
+    const auto remove = [&](const std::string& why) {
+      it.action = "remove";
+      it.text = place + " を外します（" + why + "。その筋かい・面材も外れます）";
+    };
+    if (drop.count(it.id)) {
+      remove("選んだ通り");
+    } else if (o.at("kind") == "opening") {
+      remove(o.at("reason").get<std::string>() + "。開口を動かして残すなら、外さずに開口の方を直します");
+    } else {
+      bool partial = false;
+      for (const auto& r : report.at("walls"))
+        if (r.value("id", std::string()) == it.id) partial = r.value("semi_part", std::string()) == "腰壁・垂れ壁";
+      std::vector<const DrawnWall*> found, others;  // others: near it, but there before it too
+      const std::string wanted = to.contains(it.id) ? to.at(it.id).get<std::string>() : std::string();
+      const std::string host = w.contains("bearing_wall") ? w.at("bearing_wall").value("host", std::string()) : std::string();
+      for (const auto& wall : drawn) {
+        if (wall.alongX != worldX || !holds(wall, it.span, wall.line, z0, z1, partial)) continue;
+        if (!wanted.empty() ? wall.id != wanted : false) continue;
+        // Another wall of the calculation stands on it there already.
+        const bool taken = std::any_of(spans.begin(), spans.end(), [&](const WallSpan& s) {
+          return s.ok && s.id != it.id && !offIds.count(s.id) && s.floor == it.floor && s.direction == it.span.direction && s.line >= wall.across0 - 1 &&
+                 s.line <= wall.across1 + 1 && std::min(s.b, it.span.b) - std::max(s.a, it.span.a) > 1;
+        });
+        if (taken) continue;
+        if (wall.id == host) {  // the wall it was put in on
+          found = {&wall};
+          break;
+        }
+        if (wanted.empty() && std::abs(wall.line - it.span.line) > 1000) continue;
+        (wanted.empty() && framed(wall, it.span, z0, z1) ? others : found).push_back(&wall);
+      }
+      const auto candidate = [&](const DrawnWall* c) {
+        it.candidates.push_back({{"id", c->id}, {"name", c->name}, {"away_mm", std::llround(std::abs(c->line - it.span.line))}});
+      };
+      if (found.size() != 1)
+        for (const auto* c : others) candidate(c);
+      if (!wanted.empty() && found.empty()) refuse("INPUT", "壁「" + wanted + "」は、耐力壁 " + it.id + " の区間を受けられません（平行でない・短い・もう耐力壁がある）", "別の壁を選びます");
+      if (found.size() > 1) {
+        it.action = "choose";
+        std::string names;
+        for (const auto* c : found) {
+          candidate(c);
+          names += (names.empty() ? "「" : "、「") + c->name + "」（" + mm(std::abs(c->line - it.span.line)) + " mm）";
+        }
+        it.text = place + "：移す先の壁が決まりません。近くの平行な壁：" + names + "。どれかを選ぶか、外します";
+      } else if (found.empty()) {
+        remove(o.at("reason").get<std::string>());
+      } else {
+        it.action = "move", it.to = *found.front();
+        const gp_Pnt at = world(it.span.a, it.to->line).Transformed(f.local);
+        it.offset = it.alongX ? at.Y() : at.X();
+        it.text = place + " を、壁「" + it.to->name + "」へ " + mm(std::abs(it.to->line - it.span.line)) + " mm 移します";
+        if (!it.from || !it.until) it.text += "（通り芯の交点に無いので、壁量の計算だけ）";
+      }
+    }
+    p.items.push_back(it);
+  }
+
+  // The grid lines: one there already, the old one moved (nothing drawn is left on it), or a new one beside it.
+  doc::GridSpec grid = f.grid;
+  bool gridChanged = false;
+  std::map<std::string, std::vector<std::string>> added;  // family -> names of the new lines (no column of their own)
+  for (auto& it : p.items) {
+    if (it.action != "move" || !it.from || !it.until || !it.lineId.empty()) continue;
+    const auto& was = it.alongX ? f.grid.y : f.grid.x;
+    auto& axes = it.alongX ? grid.y : grid.x;
+    const auto old = static_cast<std::size_t>(it.alongX ? it.from->second : it.from->first);
+    const bool worldX = it.span.direction == "X";
+    const auto together = [&](const FitItem& o) {
+      return o.from && o.until && o.alongX == it.alongX && static_cast<std::size_t>(o.alongX ? o.from->second : o.from->first) == old;
+    };
+    // A line there already that the wall stands on.
+    const doc::GridAxis* there = nullptr;
+    for (const auto& ax : axes) {
+      if (ax.id == was[old].id) continue;
+      const double line = it.to->line + (ax.offset - it.offset);
+      if (std::abs(ax.offset - it.offset) > 200 || !holds(*it.to, it.span, line, f.base(it.storey), f.top(it.storey), true)) continue;
+      if (!there || std::abs(ax.offset - it.offset) < std::abs(there->offset - it.offset)) there = &ax;
+    }
+    if (there) {
+      it.lineId = there->id;
+      it.text += "（通り芯 " + there->name + " の上）";
+      continue;
+    }
+    bool used = false;  // by a wall drawn, in any storey
+    for (const auto& wall : drawn)
+      used = used || (wall.alongX == worldX && wall.across0 <= it.span.line && wall.across1 >= it.span.line);
+    bool same = std::all_of(p.items.begin(), p.items.end(), [&](const FitItem& o) {
+      return !together(o) || o.action == "remove" || (o.action == "move" && std::abs(o.offset - it.offset) <= 1);
+    });
+    for (const auto& s : spans)  // one asked about by itself: the others on the line stay
+      if (s.ok && offIds.count(s.id) && s.direction == it.span.direction && std::abs(s.line - it.span.line) < 1 &&
+          std::none_of(p.items.begin(), p.items.end(), [&](const FitItem& o) { return o.id == s.id; }))
+        same = false;
+    const bool between = (old == 0 || it.offset > was[old - 1].offset + 10) && (old + 1 >= was.size() || it.offset < was[old + 1].offset - 10);
+    if (!used && same && between) {
+      for (auto& ax : axes)
+        if (ax.id == was[old].id) ax.offset = it.offset;
+      gridChanged = true;
+      for (auto& o : p.items)
+        if (together(o) && o.action == "move")
+          o.action = "move_line", o.lineId = was[old].id, o.text += "（通り芯 " + was[old].name + " に残る壁が無いので、通り芯ごと動かします）";
+      continue;
+    }
+    if (old == 0 || old + 1 == was.size()) {
+      it.action = "refused";
+      it.text += "：できません。架構の外周の通り芯 " + was[old].name + " の一部の壁だけが動いているので、架構の範囲（1 階・2 階の形）を決め直して作り直します";
+      continue;
+    }
+    std::string name;
+    {  // "Y6a": after the line before it
+      const doc::GridAxis* before = nullptr;
+      for (const auto& ax : was)
+        if (ax.offset < it.offset && (!before || ax.offset > before->offset)) before = &ax;
+      const std::string head = before ? before->name : (it.alongX ? "Y0" : "X0");
+      for (char c = 'a'; c <= 'z'; ++c) {
+        name = head + c;
+        if (std::none_of(axes.begin(), axes.end(), [&](const auto& ax) { return ax.name == name; })) break;
+      }
+    }
+    const std::string id = "a" + std::to_string(grid.nextId++);
+    axes.push_back({id, name, it.offset});
+    std::sort(axes.begin(), axes.end(), [](const auto& l, const auto& r) { return l.offset < r.offset; });
+    added[it.alongX ? "y" : "x"].push_back(name);
+    gridChanged = true;
+    it.lineId = id;
+    it.text += "（通り芯 " + name + " を足します）";
+  }
+  if (gridChanged) p.grid = grid;
+
+  // The frame's inputs, by the lines' numbers after.
+  std::map<int, int> nowX, nowY;
+  const auto numbers = [](const auto& was, const auto& now, std::map<int, int>& out) {
+    for (std::size_t i = 0; i < was.size(); ++i)
+      for (std::size_t k = 0; k < now.size(); ++k)
+        if (now[k].id == was[i].id) out[static_cast<int>(i)] = static_cast<int>(k);
+  };
+  numbers(f.grid.x, grid.x, nowX), numbers(f.grid.y, grid.y, nowY);
+  const auto moved = [&](const json& pt) {
+    const int i = pt[0], j = pt[1];
+    return json::array({nowX.count(i) ? nowX.at(i) : i, nowY.count(j) ? nowY.at(j) : j});
+  };
+  const char* const kinds[] = {"braces", "panels", "columns", "interior_sills", "interior_studs"};
+  std::map<std::string, json> lists;
+  for (const char* key : kinds) {
+    json list = f.inputs.contains(key) && f.inputs.at(key).is_array() ? f.inputs.at(key) : json::array();
+    for (auto& e : list) {
+      if (isPoint(e)) e = moved(e);
+      else if (e.is_object())
+        for (const char* k : {"at", "from", "to"})
+          if (e.contains(k) && isPoint(e.at(k))) e[k] = moved(e.at(k));
+    }
+    lists[key] = list;
+  }
+  const std::map<std::string, json> before = lists;
+  const auto worldOf = [&](const json& pt) {
+    gp_Pnt q(grid.x.at(pt[0].get<std::size_t>()).offset, grid.y.at(pt[1].get<std::size_t>()).offset, 0);
+    return q.Transformed(f.world);
+  };
+  // Whether a wall drawn stands at the place, in the storey (only those along `alongX`'s direction, or any).
+  const auto wallAt = [&](const gp_Pnt& q, int storey, std::optional<bool> worldX) {
+    return std::any_of(drawn.begin(), drawn.end(), [&](const DrawnWall& w) {
+      if (worldX && w.alongX != *worldX) return false;
+      const double along = w.alongX ? q.X() : q.Y(), across = w.alongX ? q.Y() : q.X();
+      return w.z1 > f.base(storey) + 300 && w.z0 < (f.base(storey) + f.top(storey)) / 2 && along >= w.a - 1 && along <= w.b + 1 && across >= w.across0 - 1 &&
+             across <= w.across1 + 1;
+    });
+  };
+  for (auto& it : p.items) {
+    const bool gone = it.action == "remove";
+    if (!gone && it.action != "move") continue;
+    if (!it.from || !it.until) continue;
+    const json from = moved(json::array({it.from->first, it.from->second})), until = moved(json::array({it.until->first, it.until->second}));
+    const int line = lineOf(from, it.alongX), lo = std::min(placeOn(from, it.alongX), placeOn(until, it.alongX)),
+              hi = std::max(placeOn(from, it.alongX), placeOn(until, it.alongX));
+    int next = line;
+    const auto& axes = it.alongX ? grid.y : grid.x;
+    for (std::size_t k = 0; k < axes.size(); ++k)
+      if (!gone && axes[k].id == it.lineId) next = static_cast<int>(k);
+    const auto within = [&](const json& e) {  // a brace or sheet of this interval
+      if (!e.is_object() || !e.contains("from") || !e.contains("to") || !isPoint(e.at("from")) || !isPoint(e.at("to"))) return false;
+      if (e.contains("wall") && e.at("wall").is_string()) return e.at("wall") == it.id;
+      return e.value("storey", 1) == it.storey && lineOf(e.at("from"), it.alongX) == line && lineOf(e.at("to"), it.alongX) == line &&
+             std::min(placeOn(e.at("from"), it.alongX), placeOn(e.at("to"), it.alongX)) >= lo && std::max(placeOn(e.at("from"), it.alongX), placeOn(e.at("to"), it.alongX)) <= hi;
+    };
+    const auto put = [&](json& e, const char* k) { e[k] = pointOf(placeOn(e.at(k), it.alongX), next, it.alongX); };
+    for (const char* key : {"braces", "panels"}) {
+      json list = json::array();
+      for (json e : lists[key]) {
+        if (within(e)) {
+          if (gone) continue;
+          put(e, "from"), put(e, "to");
+        }
+        list.push_back(e);
+      }
+      lists[key] = list;
+    }
+    const bool worldX = it.span.direction == "X";
+    const auto reached = [&](int k) {  // along the wall that moved
+      const gp_Pnt q = worldOf(pointOf(k, line, it.alongX));
+      const double along = worldX ? q.X() : q.Y();
+      return !gone && along >= it.to->a - 160 && along <= it.to->b + 160;
+    };
+    json columns = json::array();
+    const auto addColumn = [&](const json& c) {
+      if (std::find(columns.begin(), columns.end(), c) == columns.end()) columns.push_back(c);
+    };
+    for (const json& c : lists["columns"]) {
+      const json at = isPoint(c) ? c : c.is_object() && c.contains("at") ? c.at("at") : json();
+      const int storey = c.is_object() ? c.value("storey", 0) : 0;
+      const bool own = c.is_object() && c.contains("wall") && c.at("wall") == it.id;
+      if (own && gone) continue;
+      if (!isPoint(at) || lineOf(at, it.alongX) != line || (storey != 0 && storey != it.storey) || (!own && !reached(placeOn(at, it.alongX)))) {
+        addColumn(c);
+        continue;
+      }
+      json there = c.is_object() ? c : json{{"at", at}};
+      there["at"] = pointOf(placeOn(at, it.alongX), next, it.alongX);
+      if (storey == 0 && f.storeys == 2) there["storey"] = it.storey;
+      const gp_Pnt q = worldOf(at);
+      const bool stays = !own && wallAt(q, it.storey, std::nullopt);
+      if (stays) addColumn(c);
+      else if (!own && storey == 0 && f.storeys == 2) addColumn({{"at", at}, {"storey", 3 - it.storey}});
+      addColumn(there);
+    }
+    lists["columns"] = columns;
+    if (!gone && !lists["panels"].empty())  // a 面材 wall's ends: the new line has no column of its own
+      for (const int k : {lo, hi}) {
+        const json at = pointOf(k, next, it.alongX);
+        const bool panel = std::any_of(lists["panels"].begin(), lists["panels"].end(), [&](const json& e) { return within(e) || (e.value("wall", std::string()) == it.id); });
+        if (panel && std::none_of(columns.begin(), columns.end(), [&](const json& c) { return (isPoint(c) ? c : c.value("at", json())) == at; }))
+          lists["columns"].push_back({{"at", at}, {"storey", it.storey}});
+      }
+    for (const char* key : {"interior_sills", "interior_studs"}) {
+      const bool sills = std::string(key) == "interior_sills";
+      if (sills && it.storey != 1) continue;
+      json list = json::array();
+      for (const json& e : lists[key]) {
+        const bool own = e.is_object() && e.contains("wall") && e.at("wall") == it.id;
+        if (own && gone) continue;
+        if (!e.is_object() || !isPoint(e.value("from", json())) || !isPoint(e.value("to", json())) || lineOf(e.at("from"), it.alongX) != line ||
+            lineOf(e.at("to"), it.alongX) != line || (!sills && e.value("storey", 0) != it.storey) || gone) {
+          list.push_back(e);
+          continue;
+        }
+        const int s0 = std::min(placeOn(e.at("from"), it.alongX), placeOn(e.at("to"), it.alongX)),
+                  s1 = std::max(placeOn(e.at("from"), it.alongX), placeOn(e.at("to"), it.alongX));
+        for (int k = s0, start = s0; k < s1; ++k) {
+          const auto goes = [&](int b) {
+            if (own) return true;
+            const gp_Pnt q0 = worldOf(pointOf(b, line, it.alongX)), q1 = worldOf(pointOf(b + 1, line, it.alongX));
+            return reached(b) && reached(b + 1) && !wallAt(gp_Pnt((q0.X() + q1.X()) / 2, (q0.Y() + q1.Y()) / 2, 0), it.storey, worldX);
+          };
+          if (k + 1 < s1 && goes(k + 1) == goes(k)) continue;
+          json part = e;
+          const int to1 = goes(k) ? next : line;
+          part["from"] = pointOf(start, to1, it.alongX), part["to"] = pointOf(k + 1, to1, it.alongX);
+          list.push_back(part);
+          start = k + 1;
+        }
+      }
+      lists[key] = list;
+    }
+  }
+  for (const auto& [key, list] : lists)
+    if (list != before.at(key) || (p.grid && !list.empty())) p.inputs[key] = list;
+  if (p.grid) {
+    p.inputs["grid"] = f.manifest.at("grid");
+    if (!added.empty()) {
+      json secondary = f.inputs.contains("secondary_axes") && f.inputs.at("secondary_axes").is_object() ? f.inputs.at("secondary_axes") : json::object();
+      for (const char* family : {"x", "y"}) {
+        json list = json::array();
+        const json was = secondary.value(family, json::array());
+        const auto& now = family[0] == 'x' ? nowX : nowY;
+        for (const auto& s : was) list.push_back(s.is_number_integer() && now.count(s.get<int>()) ? json(now.at(s.get<int>())) : s);
+        if (added.count(family))
+          for (const auto& name : added.at(family)) list.push_back(name);
+        if (!list.empty()) secondary[family] = list;
+      }
+      p.inputs["secondary_axes"] = secondary;
+    }
+  }
+
+  // The walls of the calculation.
+  json walls = json::array();
+  for (json w : p.walls.at("walls")) {
+    const std::string id = w.value("id", std::string());
+    const auto it = std::find_if(p.items.begin(), p.items.end(), [&](const FitItem& i) { return i.id == id; });
+    if (it != p.items.end() && it->action == "remove") {
+      p.any = true;
+      continue;
+    }
+    if (it != p.items.end() && (it->action == "move" || it->action == "move_line")) {
+      p.any = true;
+      double line = it->to->line;
+      const auto& axes = it->alongX ? grid.y : grid.x;
+      const auto axis = std::find_if(axes.begin(), axes.end(), [&](const auto& ax) { return ax.id == it->lineId; });
+      if (axis != axes.end()) line += axis->offset - it->offset;
+      const bool worldX = it->span.direction == "X";
+      const json start = w.value("start", json());
+      const bool turned = start.is_array() && start.size() >= 2 && std::abs(start[worldX ? 0 : 1].get<double>() - it->span.b) < 1;
+      const double s0 = turned ? it->span.b : it->span.a, s1 = turned ? it->span.a : it->span.b;
+      for (const char* k : {"grid", "start_axes", "end_axes"}) w.erase(k);
+      w["start"] = worldX ? json::array({s0, line}) : json::array({line, s0});
+      w["end"] = worldX ? json::array({s1, line}) : json::array({line, s1});
+      if (w.contains("bearing_wall")) {
+        w["bearing_wall"]["host"] = it->to->id;
+        if (axis != axes.end())
+          for (const char* k : {"from", "to"}) {
+            const auto at = f.named(w.at("bearing_wall").value(k, std::string()));
+            if (at) w["bearing_wall"][k] = it->alongX ? f.grid.x.at(at->first).name + "/" + axis->name : axis->name + "/" + f.grid.y.at(at->second).name;
+          }
+      }
+    }
+    walls.push_back(w);
+  }
+  p.walls["walls"] = walls;
+  return p;
+}
+
+json putFit(doc::Modeler& target, const FitPlan& p, const json& a, json& foundations) {
+  json how = a;
+  if (!how.contains("on_modified")) how["on_modified"] = "preserve";  // parts put right by hand stay (framefix2, lowerfix2)
+  // A frame of before lane sameid1 / framefix1 has no record of its lines and of its parts' places: made as it is once first, so
+  // that what its inputs and the parts put right by hand name by the lines' numbers goes with the lines.
+  json hosts = json::object();  // a wall deleted since is no wall with openings of the frame's any more
+  if (const json was = p.frame.inputs.value("opening_hosts", json::array()); was.is_array()) {
+    json left = json::array();
+    for (const auto& h : was)
+      if (h.is_string() && target.document().find(h.get<std::string>())) left.push_back(h);
+    if (left != was) hosts["opening_hosts"] = left;
+  }
+  if (p.grid && !(p.frame.manifest.contains("grid_lines") && p.frame.manifest.contains("part_places"))) generate(target, p.frame.id, hosts, how);
+  if (p.grid) {
+    const std::string gridId = p.frame.manifest.at("grid").get<std::string>();
+    // A line that goes where its wall is already must not take the walls pinned to it along once more: let go, and pinned again there.
+    std::vector<doc::ObjectId> pinned;
+    for (const auto& it : p.items) {
+      if (it.action != "move_line") continue;
+      for (const doc::Object& o : target.document().objects())
+        if (const std::string pin = attr(o, "wall_grid_pin"); pin.find("\"" + it.lineId + "\"") != std::string::npos && pin.find(gridId) != std::string::npos &&
+                                                              std::find(pinned.begin(), pinned.end(), o.id) == pinned.end())
+          pinned.push_back(o.id);
+    }
+    if (!pinned.empty())
+      if (const auto loose = target.unpinFromGrid(pinned); !loose) refuse("GRID", "壁の通り芯への留めを外せません：" + loose.error(), "壁のロックを外してから、もう一度");
+    if (const auto done = target.setGrid(gridId, *p.grid); !done) refuse("GRID", "通り芯を直せません：" + done.message(), "通り芯を直してから、もう一度");
+    if (!pinned.empty()) target.pinToGrid(pinned, gridId);  // those whose ends are on crossings
+  }
+  json told = json::array();  // what the frame made again asks a person to look at
+  if (!p.inputs.empty()) {
+    json inputs = p.inputs;
+    inputs.update(hosts);
+    const json made = makeFrame(target, p.frame.id, inputs, how, foundations);
+    for (const auto& w : made.value("warnings", json::array()))
+      if (w.is_string() && w.get<std::string>().rfind("要確認", 0) == 0) told.push_back(w);
+  }
+  if (const auto done = target.setWallCalculation(p.walls.dump()); !done)
+    refuse("WALLS", "壁量の計算に入れられません：" + done.message(), "木造 › 木造の壁量... の窓で入力を確かめます");
+  // What was moved has to stand on its wall now.
+  const auto after = checkWallQuantity(target.document());
+  const json report = after ? json::parse(*after) : json::object();
+  for (const auto& o : report.value("walls_off", json::array()))
+    for (const auto& it : p.items)
+      if (it.id == o.value("id", std::string()) && (it.action == "move" || it.action == "move_line"))
+        refuse("WALLS", "移した耐力壁がまだ壁と合いません：" + o.value("text", std::string()), "壁の位置を通り芯に合わせるか、耐力壁を外して入れ直します");
+  return told;
+}
+}  // namespace
+
+nlohmann::json fitBearingWalls(doc::Modeler& m, const nlohmann::json& a) {
+  const bool preview = a.value("preview", true);
+  if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision())
+    throw std::runtime_error("The model changed; preview again");
+  json out = {{"preview", preview}, {"items", json::array()}};
+  FitPlan p;
+  try {
+    p = fitPlan(m, a);
+  } catch (const Refused& r) {
+    if (!preview) throw std::runtime_error(refusalText(r.list, "耐力壁を今の壁に合わせられません（何も変えていません）。"));
+    out["status"] = "refused", out["refused"] = refusalsJson(r.list);
+    return withRevision(out, m);
+  }
+  if (p.items.empty()) {
+    out["status"] = "nothing", out["text"] = "描いた壁と合わない耐力壁はありません";
+    return withRevision(out, m);
+  }
+  std::set<std::pair<std::string, std::string>> rows;
+  int undecided = 0;
+  for (const auto& it : p.items) {
+    json row = {{"id", it.id}, {"floor", it.floor}, {"direction", it.span.direction}, {"action", it.action}, {"text", it.text}};
+    if (it.to) row["to_wall"] = it.to->id;
+    if (!it.candidates.empty()) row["candidates"] = it.candidates;
+    out["items"].push_back(row);
+    rows.insert({it.floor, it.span.direction});
+    undecided += it.action == "choose" || it.action == "refused";
+  }
+  out["undecided"] = undecided;
+  if (!p.any) {
+    if (!preview) throw std::runtime_error("移す先が決まらないので、何も変えていません。" + p.items.front().text);
+    out["status"] = "refused";
+    out["refused"] = json::array();
+    for (const auto& it : p.items) out["refused"].push_back({{"rule", "WALLS"}, {"reason", it.text}, {"fix", "移す先の壁（to）か、外す耐力壁（remove）を選びます"}});
+    return withRevision(out, m);
+  }
+  const auto effect = [&](const Document& before, const Document& after, const json& foundations) {
+    out["effect"] = {{"rows", json::array()}, {"foundations_remade", foundations}};
+    for (const auto& [floor, direction] : rows)
+      out["effect"]["rows"].push_back({{"floor", floor}, {"direction", direction}, {"before", quantityOf(before, floor, direction, "").value("row", json())},
+                                       {"after", quantityOf(after, floor, direction, "").value("row", json())}});
+  };
+  if (preview) {
+    doc::Modeler scratch;
+    scratch.copyFrom(m);
+    json foundations = json::array();
+    try {
+      if (const json told = putFit(scratch, p, a, foundations); !told.empty()) out["frame_warnings"] = told;
+      effect(m.document(), scratch.document(), foundations);
+      const json more = diffFails(failsOf(m.document()), failsOf(scratch.document()));
+      json& fails = out["effect"]["new_fails"] = json::array();
+      for (const auto& row : more)  // the pairs themselves say it: not the sum of them
+        if (row.value("reason_code", std::string()) != "collisions_found") fails.push_back(row);
+    } catch (const Refused& r) {
+      out["status"] = "refused", out["refused"] = refusalsJson(r.list);
+      return withRevision(out, m);
+    }
+    out["status"] = "ok";
+    out["apply"] = {{"preview", false}, {"expected_revision", m.history().revision()}};
+    return withRevision(out, m);
+  }
+  if (!a.contains("expected_revision") && !m.history().inGroup())
+    throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
+  const Document before = m.document();
+  const int openBefore = m.history().groupDepth();
+  m.history().beginGroup("耐力壁を今の壁に合わせる");
+  try {
+    json foundations = json::array();
+    if (const json told = putFit(m, p, a, foundations); !told.empty()) out["frame_warnings"] = told;
+    m.history().endGroup();
+    effect(before, m.document(), foundations);
+  } catch (const Refused& r) {
+    m.history().abortTo(openBefore);
+    throw std::runtime_error(refusalText(r.list, "耐力壁を今の壁に合わせられません（何も変えていません）。"));
+  } catch (...) {
+    m.history().abortTo(openBefore);
+    throw;
+  }
+  out["status"] = "ok";
   return withRevision(out, m);
 }
 

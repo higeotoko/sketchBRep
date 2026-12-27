@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -392,6 +393,116 @@ bool MainWindow::removeBearingWall(const std::string& id) {
                .arg(QString::fromStdString(wall.at("bearing_wall").value("from", std::string())))
                .arg(QString::fromStdString(wall.at("bearing_wall").value("to", std::string())));
   setStatus(text + tr("（筋かい・面材・入れた時に足した柱と土台・壁量の壁も）。Ctrl+Z で戻せます"));
+  refreshPanels();
+  return true;
+}
+
+// Lane wallmove1 (docs/lanes/wallmove1.md): 耐力壁を今の壁に合わせる. What fit_bearing_walls would do is shown a line for each bearing
+// wall, with what else could be done with it (another wall near it, taken out, left as it is), then done in one undo step.
+bool MainWindow::fitBearingWalls() {
+  const auto run = [this](const json& args) {
+    return json::parse(aiBridge_->executeForPerson(json{{"command", "fit_bearing_walls"}, {"args", args}}.dump()));
+  };
+  const auto refused = [this](const std::string& why) {
+    reportError(tr("耐力壁を今の壁に合わせられません（何も変えていません）\n%1").arg(withoutAiWords(QString::fromStdString(why))));
+    return false;
+  };
+  const auto whyOf = [](const json& r) {
+    std::string text;
+    const json refusals = r.value("refused", json::array());
+    for (const auto& x : refusals)
+      text += (text.empty() ? "" : "\n") + x.value("reason", std::string()) + (x.value("fix", std::string()).empty() ? "" : "\n直し方：" + x.value("fix", std::string()));
+    return text;
+  };
+  const json first = run({{"preview", true}});
+  if (!first.value("ok", false)) return refused(first.value("error", std::string()));
+  const json shown = first.at("result");
+  const json items = shown.value("items", json::array());
+  if (items.empty()) {
+    if (shown.value("status", std::string()) == "refused") return refused(whyOf(shown));
+    setStatus(tr("耐力壁は今の壁に合っています"));
+    return false;
+  }
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("fitBearingWallsDialog"));
+  dialog.setWindowTitle(tr("耐力壁を今の壁に合わせる"));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* head = new QLabel(tr("描いた壁と合わない耐力壁が %1 枚あります。筋かい・面材・柱・壁量の計算を、下のとおり一度に直します"
+                             "（手で直した部材は残します。Ctrl+Z で 1 回で戻せます）。").arg(items.size()), &dialog);
+  head->setWordWrap(true);
+  layout->addWidget(head);
+  auto* area = new QScrollArea(&dialog);
+  area->setWidgetResizable(true);
+  area->setFrameShape(QFrame::NoFrame);
+  auto* page = new QWidget(area);
+  auto* rows = new QVBoxLayout(page);
+  std::vector<QComboBox*> ways;
+  for (const auto& it : items) {
+    auto* line = new QLabel(QString::fromStdString(it.value("text", std::string())), page);
+    line->setWordWrap(true);
+    line->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    rows->addWidget(line);
+    auto* way = new QComboBox(page);
+    way->setObjectName(QStringLiteral("fitWay_") + QString::fromStdString(it.at("id").get<std::string>()));
+    const std::string action = it.value("action", std::string());
+    if (action == "move" || action == "move_line") way->addItem(tr("この壁へ移す"), QStringLiteral("as_said"));
+    const json candidates = it.value("candidates", json::array());
+    for (const auto& c : candidates)
+      way->addItem(tr("壁「%1」（%2 mm）へ移す").arg(QString::fromStdString(c.value("name", std::string()))).arg(c.value("away_mm", 0)),
+                   QStringLiteral("to:") + QString::fromStdString(c.at("id").get<std::string>()));
+    if (action == "remove") way->addItem(tr("外す"), QStringLiteral("as_said"));
+    else way->addItem(tr("外す"), QStringLiteral("remove"));
+    way->addItem(tr("そのまま残す（壁量には数えません）"), QStringLiteral("leave"));
+    if (action == "choose" || action == "refused") way->setCurrentIndex(way->count() - 1);  // not decided for the person
+    rows->addWidget(way);
+    ways.push_back(way);
+  }
+  rows->addStretch();
+  area->setWidget(page);
+  layout->addWidget(area, 1);
+  if (shown.value("status", std::string()) == "refused") {
+    auto* why = new QLabel(withoutAiWords(QString::fromStdString(whyOf(shown))), &dialog);
+    why->setObjectName(QStringLiteral("fitBearingWallsRefused"));
+    why->setWordWrap(true);
+    layout->addWidget(why);
+  }
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("合わせる"));
+  buttons->button(QDialogButtonBox::Cancel)->setText(tr("やめる"));
+  layout->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  dialog.resize(620, std::min(620, 200 + 80 * static_cast<int>(items.size())));
+  if (dialog.exec() != QDialog::Accepted) return false;
+  json args = {{"preview", true}, {"walls", json::array()}, {"remove", json::array()}, {"to", json::object()}};
+  for (std::size_t i = 0; i < ways.size(); ++i) {
+    const std::string id = items[i].at("id").get<std::string>(), way = ways[i]->currentData().toString().toStdString();
+    if (way == "leave") continue;
+    args["walls"].push_back(id);
+    if (way == "remove") args["remove"].push_back(id);
+    if (way.rfind("to:", 0) == 0) args["to"][id] = way.substr(3);
+  }
+  if (args.at("walls").empty()) {
+    setStatus(tr("何も変えていません"));
+    return false;
+  }
+  const json preview = run(args);
+  if (!preview.value("ok", false)) return refused(preview.value("error", std::string()));
+  if (preview.at("result").value("status", std::string()) != "ok") return refused(whyOf(preview.at("result")));
+  args["preview"] = false;
+  args["expected_revision"] = preview.at("result").at("revision");
+  const json done = run(args);
+  if (!done.value("ok", false)) return refused(done.value("error", std::string()));
+  QStringList short_;
+  const json effect = done.at("result").value("effect", json::object()).value("rows", json::array());
+  for (const auto& r : effect) {
+    const json after = r.value("after", json::object());
+    if (after.is_object() && after.value("status", std::string()) != "pass")
+      short_ << tr("%1 %2 方向の壁量は%3").arg(QString::fromStdString(after.value("name", std::string())), QString::fromStdString(after.value("direction", std::string())),
+                                              after.value("status", std::string()) == "fail" ? tr("足りません") : tr("未評価です"));
+  }
+  setStatus(tr("耐力壁 %1 枚を今の壁に合わせました").arg(args.at("walls").size()) + (short_.isEmpty() ? QString() : QStringLiteral("。") + short_.join(QStringLiteral("、"))) +
+            tr("。Ctrl+Z で戻せます"));
   refreshPanels();
   return true;
 }

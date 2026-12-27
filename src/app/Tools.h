@@ -1487,6 +1487,8 @@ class TransformTool : public DrawingTool {
   // The targets' shadow placed by `delta`, with that of the walls that go along (lane modeler-c) - which on a big model
   // comes a moment later, when the mouse stays (lane perf6, FollowGhost.h). `status`: the status line, told whether walls go along.
   void showGhost(const gp_Trsf& delta, std::function<QString(bool)> status);
+  // Lane wallmove1: a whole timber frame is among what is moved: said while it moves and after; empty when none is.
+  QString wholeFrameNote() const;
 
   std::vector<doc::ObjectId> targets_;
   // Edges selected on their own (one edge of a line, a face or a solid):
@@ -1539,6 +1541,7 @@ class MoveTool : public TransformTool {
   // that one next, instead of moving the first again.
   std::vector<doc::ObjectId> takenByClick_;
   void letGoOfTheLast(const ToolEvent& e);
+  void wholesAsObjects();  // lane wallmove1
   bool moving_ = false;
   gp_Pnt base_;
   gp_Pnt current_;

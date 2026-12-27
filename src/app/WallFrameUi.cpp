@@ -16,6 +16,7 @@
 #include "sbr/ConstructionFoundation.h"  // lane sameid1
 #include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/FrameMemberNotes.h"  // lane gui2
+#include "sbr/WallSupport.h"  // lane wallmove1
 
 namespace sbr::app {
 using json = nlohmann::json;
@@ -154,6 +155,16 @@ void MainWindow::setUpWallFrameStaleChip() {
   statusBar()->addPermanentWidget(roofFrameStaleChip_);
   connect(roofFrameStaleChip_, &QPushButton::clicked, this, &MainWindow::remakeFrameOffRoof);
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkRoofFrameStale);
+  // Lane wallmove1: the wall under a 筋かい was moved, deleted or cut.
+  bearingWallsOffChip_ = new QPushButton(tr("⚠ 耐力壁が今の壁と合っていません（押すと直し方を見る）"), this);
+  bearingWallsOffChip_->setObjectName(QStringLiteral("bearingWallsOffChip"));
+  bearingWallsOffChip_->setFlat(true);
+  bearingWallsOffChip_->setCursor(Qt::PointingHandCursor);
+  bearingWallsOffChip_->setStyleSheet(wallFrameStaleChip_->styleSheet());
+  bearingWallsOffChip_->hide();
+  statusBar()->addPermanentWidget(bearingWallsOffChip_);
+  connect(bearingWallsOffChip_, &QPushButton::clicked, this, [this] { fitBearingWalls(); });
+  connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkBearingWallsOff);
   // Lane sameid1: a foundation made from sills picked one by one, and more sills since.
   foundationSillsChip_ = new QPushButton(tr("⚠ 基礎の無い土台が増えました（押すと足して作り直す）"), this);
   foundationSillsChip_->setObjectName(QStringLiteral("foundationSillsChip"));
@@ -167,6 +178,15 @@ void MainWindow::setUpWallFrameStaleChip() {
     if (all.empty() || !addSillsToFoundation(all.front().foundation)) setStatus(tr("基礎は今の土台に合っています"));
   });
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkFoundationSills);
+}
+
+void MainWindow::checkBearingWallsOff() {
+  const auto told = construction::bearingWallsOff(modeler_.document());
+  bearingWallsOffChip_->setVisible(!told.empty());
+  QStringList lines;
+  for (const auto& w : told) lines << QString::fromStdString(w);
+  bearingWallsOffChip_->setToolTip(lines.join(QStringLiteral("\n")) +
+                                   tr("\n壁量には数えていません。押すと、耐力壁（筋かい・面材）を今の壁に合わせる案を見せます（Ctrl+Z で 1 回で戻せます）"));
 }
 
 void MainWindow::checkFoundationSills() {

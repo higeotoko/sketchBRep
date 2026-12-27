@@ -33,6 +33,13 @@ nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& args);
 // remove_bearing_wall: args {id, preview, expected_revision, on_modified}: the wall, its braces, the columns and sills
 // asked for it, in one undo step.
 nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& args);
+// Lane wallmove1 (docs/lanes/wallmove1.md): fit_bearing_walls: args {walls?: [ids], to?: {id: drawn wall id}, remove?: [ids], frame?,
+// preview (default true), expected_revision, on_modified (default preserve)}: the walls of the calculation that the walls drawn no
+// longer hold (check_wall_quantity's walls_off), put right in one undo step: each goes with its wall (its 筋かい・面材, the columns,
+// 土台 and studs that stood under it; on a grid line that is there, the old line moved, or a new one), or is taken out where no wall
+// is left. One with two walls it could go to is not decided here (action choose). items [{id, action move | move_line | remove |
+// choose | refused, text, to_wall?, candidates?}].
+nlohmann::json fitBearingWalls(doc::Modeler& m, const nlohmann::json& args);
 // Lane fix1: add_frame_column: args {at ("X3/Y2" or [x, y]), storey (1|2), frame?, preview (default true),
 // expected_revision, on_modified}: one column of the frame at a grid crossing (inputs.columns), previewed with what it
 // fixes (fails_fixed) and refused when it brings a new fail of check_structure.

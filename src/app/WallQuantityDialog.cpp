@@ -567,6 +567,24 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   reloadButton->setToolTip(tr("モデルに保存した入力を読み直します（ここで変えて保存していない入力は消えます）"));
   auto* exportButton = new QPushButton(tr("比較表CSV..."), this);
   bottom->addWidget(reloadButton);
+  // Lane wallmove1: shown when a bearing wall has no wall drawn under it any more.
+  fitWalls_ = new QPushButton(tr("耐力壁を今の壁に合わせる..."), this);
+  fitWalls_->setObjectName(QStringLiteral("wallQuantityFit"));
+  fitWalls_->setToolTip(tr("壁が動いた・消えた・開口が掛かった耐力壁を、今の壁へ移すか外します（筋かい・面材・柱も一緒に。Ctrl+Z で 1 回で戻せます）"));
+  fitWalls_->hide();
+  connect(fitWalls_, &QPushButton::clicked, this, [this] {
+    bool changed = true;  // a cell that cannot be read: changed too
+    try {
+      changed = inputs() != savedInputs_;
+    } catch (const std::exception&) {
+    }
+    if (changed) {
+      status_->setText(tr("ここで変えた入力がまだ保存されていません。「保存」を押してから、耐力壁を今の壁に合わせます。"));
+      return;
+    }
+    if (window_->fitBearingWalls()) reload();
+  });
+  bottom->addWidget(fitWalls_);
   bottom->addWidget(exportButton);
   bottom->addStretch(1);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel, this);
@@ -1088,6 +1106,9 @@ void WallQuantityDialog::refreshNow() {
                           tr("四分割法の根拠: %1（%2）")
                               .arg(display(report.at("quarter_balance_basis").at("source")),
                                    display(report.at("quarter_balance_basis").at("note"))));
+    const std::string off = construction::wallsOffNote(report);  // lane wallmove1: before all the rest
+    fitWalls_->setVisible(!off.empty());
+    if (!off.empty()) notice_->setPlainText(QString::fromStdString(off) + QStringLiteral("\n") + notice_->toPlainText());
     const auto& quarter = report.at("quarter_balance");
     quarter_->setRowCount(quarter.size());
     int q = 0;

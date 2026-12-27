@@ -179,6 +179,7 @@ add_library(sbr_core STATIC
   src/Roofing.cpp  # docs/lanes/owner-small.md
   src/ConstructionQuantity.cpp
   src/ConstructionWall.cpp
+  src/WallSupport.cpp
   src/ConstructionNValue.cpp
   src/ConstructionJointTable.cpp
   src/ConstructionWallBays.cpp
