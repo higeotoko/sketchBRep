@@ -641,7 +641,7 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {3, "給気口・排気機の位置", "place_device"}, {3, "給気・排気能力の確かめ方", "set_room_ventilation"},
       {3, "機械換気の方式", "set_room_ventilation"}, {3, "居室の空気圧", "set_room_ventilation"},
       {3, "火を使用する設備器具", "change_device"}, {3, "衛生器具", "place_fixture"}, {3, "開口を通る", "move_opening"},
-      {3, "開口", "set_opening_fittings"},
+      {3, "開口", "set_opening_fittings"}, {3, "建具の型・寸法と製品", "change_opening_type"},
       {4, "内装制限", "set_interior_materials"}, {4, "室に入らない開口", "create_room"}, {4, "居室の天井の高さ", "set_room_finish"},
       {4, "排煙上の無窓居室", "set_room_smoke"}, {4, "便所の採光・換気", "set_room_ventilation"}, {4, "*（", "set_room_daylight"},
       {5, "階段の上の床の開口", "open_floor_for_stair"}, {5, "階段", "create_stair"}, {5, "*階段", "change_stair"},

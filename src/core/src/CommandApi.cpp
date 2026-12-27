@@ -2454,9 +2454,11 @@ json permitChecksOne(doc::Modeler& m, const json& a) {
   const int stage = a.at("stage").get<int>();
   if (stage < 1 || stage > 12) throw std::runtime_error("stage must be 1 to 12");
   json rows = json::array();
-  for (const auto& c : doc::permitChecks(m.document(), stage))
+  for (const auto& c : doc::permitChecks(m.document(), stage)) {
     rows.push_back({{"item", c.item}, {"state", c.state}, {"details", c.details}, {"targets", c.targets},
                     {"attention", c.attention}});
+    if (!c.summary.empty()) rows.back()["summary"] = c.summary;  // lane comparefix1
+  }
   for (json& row : rows)  // lane mcpwalk1: the screen's place is in the details; the command beside it
     if (const std::string command = help::permitRowCommand(stage, row["item"]); !command.empty()) row["command"] = command;
   const auto mark = doc::permitConfirmation(m.document(), stage);
@@ -6564,8 +6566,14 @@ const std::vector<CommandDef>& commands() {
        "out), in every wall, takes 'width' / 'height' (centre and sill kept), 'fitting' (an object as "
        "set_opening_fittings; {\"type\":\"none\"} for none) and 'product', whichever are given. Or 'like': "
        "{host, opening}: the others of that opening's mark take its size, fitting and product. All or nothing "
-       "(refused where one would not fit), one undo step. Returns how many changed.",
-       SCHEMA({"type": "object", "properties": {"mark": {"type": "string"}, "width": {"type": "number"},
+       "(refused where one would not fit), one undo step. Returns how many changed. "
+       "Lane comparefix1: 'type_name' (list_fitting_types; or fitting {type_name} without a type) gives them a registered type "
+       "with its size and product: a type named after a catalog product puts that product on whole (size, 品番, performance, "
+       "防火設備), another type its registered size; 'said' tells the sizes before and after, also of a size typed by hand. "
+       "'only': {host, opening}: that opening alone, in place of 'mark' (with type_name). 'misfits': where type, size and "
+       "catalog product do not agree afterwards.",
+       SCHEMA({"type": "object", "properties": {"mark": {"type": "string"}, "type_name": {"type": "string"},
+               "only": {"type": "object"}, "width": {"type": "number"},
                "height": {"type": "number"}, "fitting": {"type": "object"}, "product": {"type": "string"},
                "like": {"type": "object"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -6577,12 +6585,50 @@ const std::vector<CommandDef>& commands() {
            if (which.size() != 1) throw ApiError("'like': one opening");
            return json{{"changed", must(m.matchOpeningType(host, which.front()))}};
          }
+         // Lane comparefix1: which openings, by id (their mark can change with the type).
+         std::vector<std::pair<ObjectId, std::string>> which;
+         if (a.contains("only")) {
+           const json& only = a.at("only");
+           if (!only.is_object() || a.contains("mark")) throw ApiError("'only': {host, opening}, in place of 'mark'");
+           const std::string host = text(only, "host");
+           const auto numbers = openingNumbers(m, json{{"host", host}, {"openings", json::array({only.value("opening", json())})}});
+           const auto list = m.openings(host);
+           if (numbers.size() != 1 || !list) throw ApiError("'only': one opening");
+           for (const auto& o : *list)
+             if (o.index == numbers.front()) which.emplace_back(host, o.id);
+         } else {
+           const std::string mark = text(a, "mark");
+           for (const auto& r : doc::openingSchedule(m.document()).rows)
+             if (r.mark == mark) which.emplace_back(r.host, r.openingId);
+         }
+         const auto answer = [&](json out) {
+           json misfits = json::array();
+           for (const auto& f : doc::openingProductMisfits(m.document()))
+             if (std::find(which.begin(), which.end(), std::pair<ObjectId, std::string>(f.host, f.openingId)) != which.end()) misfits.push_back(f.text);
+           if (!misfits.empty()) out["misfits"] = misfits;
+           return out;
+         };
+         const bool named = a.contains("fitting") && a.at("fitting").is_object() && a.at("fitting").contains("type_name") && !a.at("fitting").contains("type");
+         if (a.contains("type_name") && a.contains("fitting")) throw ApiError("Give 'type_name' or 'fitting', not both");
+         if (named || a.contains("type_name")) {
+           if (which.empty()) throw ApiError("No openings have the mark '" + text(a, "mark") + "'");
+           doc::FittingTypeGiven given;
+           if (a.contains("width")) given.width = number(a, "width");
+           if (a.contains("height")) given.height = number(a, "height");
+           if (a.contains("product")) given.product = text(a, "product");
+           if (named) given.hands = a.at("fitting").dump();
+           std::string said;
+           if (const Status s = doc::applyFittingType(m, which, named ? text(a.at("fitting"), "type_name") : text(a, "type_name"), given, &said); !s)
+             throw ApiError(s.message());
+           return answer(json{{"changed", which.size()}, {"said", said}});
+         }
+         if (a.contains("only")) throw ApiError("'only' goes with 'type_name'");
          doc::Modeler::OpeningTypeChange change;
          if (a.contains("width")) change.width = number(a, "width");
          if (a.contains("height")) change.height = number(a, "height");
          if (a.contains("fitting")) change.fitting = a.at("fitting").dump();
          if (a.contains("product")) change.product = text(a, "product");
-         return json{{"changed", must(m.changeOpeningType(text(a, "mark"), change))}};
+         return answer(json{{"changed", must(m.changeOpeningType(text(a, "mark"), change))}});
        }},
       {"opening_schedule",
        "The door and window schedule read from the walls as they are now. 'types': one line per mark (AW1.. "

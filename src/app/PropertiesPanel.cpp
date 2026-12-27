@@ -3757,12 +3757,20 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         fittingType->addItem(QString::fromStdString(name), QString::fromStdString(name));
         if (name == currentType) fittingType->setCurrentIndex(fittingType->count() - 1);
       }
-      fittingType->setToolTip(tr("登録した建具の型。選ぶと、その型の種類と寸法（枠・扉・ガラス）になります。吊元・開き勝手は、この開口のまま。"
+      fittingType->setToolTip(tr("登録した建具の型。選ぶと、その型の種類と寸法になります。カタログの製品の型なら、開口の幅・高さと製品（品番・性能）もそろいます。"
+                                 "吊元・開き勝手は、この開口のまま。"
                                  "型を登録し直すと、その型の建具が全部の壁で直ります。種類や寸法を手で変えると、型から外れます"));
       fittingType->setEnabled(!o->locked && !modeler.fittingTypes().empty());
-      connect(fittingType, &QComboBox::activated, this, [this, id, index, fittingType, current, currentType] {
+      // Lane comparefix1: the type it has, chosen again, gives its size back to an opening resized by hand.
+      bool resized = false;
+      if (const auto size = currentType.empty() ? std::nullopt : modeler.fittingOpeningSize(currentType))
+        if (const auto list = modeler.openings(id))
+          for (const auto& other : *list)
+            if (static_cast<int>(other.index) == index)
+              resized = std::abs(other.width - size->width) > 0.5 || std::abs(other.height - size->height) > 0.5;
+      connect(fittingType, &QComboBox::activated, this, [this, id, index, fittingType, current, currentType, resized] {
         const std::string chosen = fittingType->currentData().toString().toStdString();
-        if (chosen == currentType) return;
+        if (chosen == currentType && !resized) return;
         nlohmann::json next;
         if (chosen.empty()) {
           next = current;

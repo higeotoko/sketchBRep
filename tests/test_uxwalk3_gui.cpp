@@ -215,6 +215,9 @@ class UxWalk3Gui : public QObject {
     run(w, "set_section", {{"origin", {3 * M, 0, 0}}, {"normal", {1, 0, 0}}});
     QTRY_VERIFY(chip->isVisible());
     QVERIFY2(chip->text().contains(QStringLiteral("切って表示中")), qPrintable(chip->text()));
+    QVERIFY2(chip->text().contains(QStringLiteral("外す")), qPrintable(chip->text()));
+    // Lane comparefix1: over the view, not at the foot of the window.
+    QVERIFY(chip->mapTo(&w, QPoint(0, 0)).y() < w.viewport().mapTo(&w, QPoint(0, 0)).y());
     chip->click();
     QVERIFY(chip->isHidden());
     QVERIFY(!w.modeler().document().settings().sectionDisplay.cuts);

@@ -15,6 +15,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sbr/Types.h"
@@ -141,6 +142,27 @@ std::string sashHandFitting(const std::string& fittingType, const std::string& h
 std::string sashHandOf(const std::string& fitting);
 // Takes the record of the product away (the values it gave stay, as typed values).
 Status clearSash(Modeler& modeler, const ObjectId& host, std::size_t index);
+
+// Lane comparefix1 (docs/lanes/comparefix1.md): openings given another fitting type by its name, their size and product going
+// with it, as one undo step. A type named after a catalog product (applySash names them so): that product, whole, with the glass
+// of the opening's former product (of the same family) or of another opening with the product; when neither can be taken, the
+// product's size and 品番, and the former product's values go. Another type: the size registered with it, and a product of the
+// catalog the opening has stays and is told as not matching. The opening's own hands, middle and sill stay.
+// `given`: a width, a height, a fitting's hands or a 品番 of one's own on top. `said`: what was done, sizes typed by hand named.
+struct FittingTypeGiven {
+  std::optional<double> width, height;
+  std::optional<std::string> product;
+  std::string hands;  // JSON: hinge, swing, slide, fold ... ; empty: the opening's own
+};
+Status applyFittingType(Modeler& modeler, const std::vector<std::pair<ObjectId, std::string>>& openings, const std::string& type,
+                        const FittingTypeGiven& given = {}, std::string* said = nullptr);
+
+// Openings whose fitting type, size and catalog product do not say the same thing, each in words.
+struct OpeningProductMisfit {
+  ObjectId host;
+  std::string openingId, text;
+};
+std::vector<OpeningProductMisfit> openingProductMisfits(const Document& document);
 
 // What an opening was given from the catalog: the choice and the values, as kept ("opening_sash").
 struct OpeningSash {

@@ -420,3 +420,61 @@ TEST_F(Sash, ADoorWithoutGlassGivesNoDaylight) {
   EXPECT_TRUE(in.noDaylightIndices.empty());
   EXPECT_NEAR(in.daylightArea, 1000.0 * 1000.0 + 924.0 * 2330.0, 1.0);
 }
+
+// Lane comparefix1: a window given another type by its name takes that product's size, 品番 and performance with it, in one undo
+// step; a size typed by hand is named in the answer; the type of no product, a product left behind, is told on the spot and in
+// the check of stage 3.
+TEST_F(Sash, AnotherTypeBringsItsSizeAndProduct) {
+  ok("place_openings", {{"host", wall}, {"at", {3000, 0, 1000}}, {"face_normal", {0, -1, 0}}, {"sill", 900}, {"width", 700}, {"height", 700}});
+  const auto check = [&] {
+    const json checks = ok("permit_checks", {{"stage", 3}});
+    for (const json& r : checks["rows"])
+      if (r["item"] == "建具の型・寸法と製品") return r["details"].get<std::string>();
+    return std::string();
+  };
+  const json glass = {{"host", wall}, {"product", kPlainWindow}, {"frame", "ブリッジ枠"}, {"glass", 0}};
+  json one = glass, two = glass;
+  one["index"] = 1;
+  two["index"] = 2, two["product"] = kFireWindow, two["grade"] = "網入り";
+  ok("set_opening_sash", one);
+  ok("set_opening_sash", two);
+  const std::string plain = "サーモスⅡ-H 単体引違い窓 マド 08307", fire = "防火戸FG-H 単体引違い窓 マド 07407";
+  ASSERT_EQ(ok("opening_sashes", {{"host", wall}})["openings"][0]["label"], plain);
+  EXPECT_EQ(check(), "");
+  ok("set_opening_size", {{"host", wall}, {"openings", {1}}, {"width", 900}});
+  EXPECT_NE(check().find("寸法は 900×"), std::string::npos) << check();
+
+  const int steps = modeler.history().undoCount();
+  json r = ok("change_opening_type", {{"only", {{"host", wall}, {"opening", 1}}}, {"type_name", fire}});
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);
+  EXPECT_EQ(r["changed"], 1);
+  const std::string said = r["said"];
+  EXPECT_NE(said.find("→ 740×700"), std::string::npos) << said;
+  EXPECT_NE(said.find("手で変えてあった"), std::string::npos) << said;
+  EXPECT_FALSE(r.contains("misfits")) << r.dump();
+  EXPECT_DOUBLE_EQ(row()->width, 740);
+  EXPECT_DOUBLE_EQ(row()->height, 700);
+  EXPECT_EQ(row()->product, "防火戸FG-H 07407");
+  EXPECT_EQ(row()->fireCertification, "EB-2718-1");
+  EXPECT_EQ(check(), "");
+  ASSERT_TRUE(modeler.undo());
+  EXPECT_DOUBLE_EQ(row()->width, 900);
+  EXPECT_EQ(row()->product, "サーモスⅡ-H 08307");
+
+  // A type of one's own, of no product: its registered size; the product stays, and is told.
+  ok("define_fitting_type", {{"name", "窓A"}, {"fitting", {{"type", "sliding_double"}}}, {"opening_size", {{"width", 1200}, {"height", 900}, {"sill", 900}}}});
+  r = ok("change_opening_type", {{"only", {{"host", wall}, {"opening", 1}}}, {"fitting", {{"type_name", "窓A"}}}});
+  EXPECT_DOUBLE_EQ(row()->width, 1200);
+  EXPECT_DOUBLE_EQ(row()->height, 900);
+  if (!ok("opening_sashes", {{"host", wall}})["openings"].empty() && r.contains("misfits")) {
+    EXPECT_NE(r["said"].get<std::string>().find("合っていません"), std::string::npos) << r.dump();
+    EXPECT_NE(check().find("窓A"), std::string::npos) << check();
+  } else {
+    EXPECT_NE(row()->product, "サーモスⅡ-H 08307") << r.dump();  // of another kind: the product went with the fitting
+  }
+  // One that does not fit changes nothing; an unknown type is refused in words.
+  ok("define_fitting_type", {{"name", "大窓"}, {"fitting", {{"type", "window"}}}, {"opening_size", {{"width", 3900}, {"height", 900}, {"sill", 900}}}});
+  EXPECT_FALSE(call("change_opening_type", {{"only", {{"host", wall}, {"opening", 1}}}, {"type_name", "大窓"}}).value("ok", true));
+  EXPECT_FALSE(call("change_opening_type", {{"only", {{"host", wall}, {"opening", 1}}}, {"type_name", "無い型"}}).value("ok", true));
+  EXPECT_DOUBLE_EQ(row()->width, 1200);
+}

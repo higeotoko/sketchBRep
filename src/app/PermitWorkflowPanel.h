@@ -87,6 +87,7 @@ class PermitWorkflowPanel : public QWidget {
     bool attention = false;
     QString target;
     QString fix;  // lane sitefix1b: the second button 「直す...」, its key; empty: none
+    QString summary = {};  // lane comparefix1: a long row in one line (doc::PermitCheck::summary)
   };
   // Lane uilayout1 (案 3): the rows in the order a person takes them, and how many of each a stage has.
   enum class Group { Need, Open, Done, Aside };
@@ -153,6 +154,10 @@ class PermitWorkflowPanel : public QWidget {
   int nextRow_ = -1;
   QTreeWidget* checks_;
   QLabel* details_;
+  // Lane comparefix1: a long row's first words, and the button that shows all of it (details_, whole, hidden until then).
+  QLabel* brief_ = nullptr;
+  QToolButton* more_ = nullptr;
+  QString openedItem_;  // the row shown whole
   QPushButton* edit_;
   QPushButton* fix_;  // lane sitefix1b
   QPushButton* preview_;

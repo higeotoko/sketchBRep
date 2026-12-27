@@ -14302,6 +14302,20 @@ void GuiPhase1::openingFittingFromPanelShowsInPlanCut() {
     QTRY_VERIFY(!fitting().contains("type_name"));
     QCOMPARE(fitting().value("type",std::string()),std::string("swing_single"));
     QVERIFY(m.undo());
+    // Lane comparefix1: a type chosen brings its size with it (one undo step), and the size typed by hand is told.
+    const double own=m.openings(*host)->front().width;
+    QVERIFY(m.setOpeningSize(*host,{1},own-60.0,std::nullopt));
+    QApplication::processEvents();
+    const auto before2=m.history().undoCount();
+    type=f.window.findChild<QComboBox*>(QStringLiteral("openingFittingType1"));QVERIFY(type);
+    type->setCurrentIndex(type->findText(QStringLiteral("SD-1")));
+    emit type->activated(type->currentIndex());
+    QTRY_COMPARE(m.openings(*host)->front().width,own);
+    QCOMPARE(m.history().undoCount(),before2+1);
+    QCOMPARE(fitting().value("hinge",std::string()),std::string("right"));
+    QVERIFY2(f.window.statusText().contains(QStringLiteral("手で変えてあった")),qPrintable(f.window.statusText()));
+    QVERIFY(m.undo());
+    QVERIFY(m.undo());
     QVERIFY(m.undo());
   }
   f.vp->syncNow();

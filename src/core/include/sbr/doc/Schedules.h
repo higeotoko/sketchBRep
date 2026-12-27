@@ -373,6 +373,9 @@ struct PermitCheck {
     bool fixable = false;  // SiteFitFix.h can be asked for a proposal
   };
   std::vector<Part> parts;
+  // Lane comparefix1: a long row in one line, for the screen's first line and the AI (empty: its first lines say it). Not among
+  // what a person's mark is kept against (permitStageFingerprint).
+  std::string summary;
 };
 // Lane refcompare1: the 居室 without windows for daylight (令第116条の2第1項第一号: under 1/20 of the floor), and the ones that
 // cannot be told (a factor missing), by name joined with 「、」.

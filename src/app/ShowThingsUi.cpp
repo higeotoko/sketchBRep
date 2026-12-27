@@ -6,9 +6,12 @@
 #include <cmath>
 
 #include <QAction>
+#include <QApplication>
 #include <QListWidget>
 #include <QPushButton>
 #include <QStatusBar>
+#include <QTimer>
+#include <QToolBar>
 #include <Bnd_Box.hxx>
 #include <Quantity_Color.hxx>
 #include <TopoDS_Shape.hxx>
@@ -149,7 +152,16 @@ void MainWindow::setUpSectionChip() {
   sectionChip_->setCursor(Qt::PointingHandCursor);
   sectionChip_->setStyleSheet(QStringLiteral("QPushButton { color: %1; font-weight: bold; padding: 0 6px; }").arg(meaningText(Meaning::Attention).name()));
   sectionChip_->hide();
-  statusBar()->addPermanentWidget(sectionChip_);
+  // Lane comparefix1: over the view (it was at the bottom right, and a house opened cut was taken for a broken one); the bar is
+  // there only while a section cuts.
+  auto* bar = new QToolBar(tr("断面で切って表示中"), this);
+  bar->setObjectName(QStringLiteral("sectionCutBar"));
+  bar->setMovable(false);
+  bar->toggleViewAction()->setVisible(false);  // not one to be put away by hand
+  bar->addWidget(sectionChip_);
+  addToolBarBreak(Qt::TopToolBarArea);
+  addToolBar(Qt::TopToolBarArea, bar);
+  bar->hide();
   connect(sectionChip_, &QPushButton::clicked, this, [this] {
     if (sectionVisibleAction_ && sectionVisibleAction_->isChecked()) sectionVisibleAction_->trigger();
     refreshSectionChip();
@@ -164,8 +176,19 @@ void MainWindow::refreshSectionChip() {
   if (settings.sectionDisplay.cuts)
     for (const auto& s : settings.sections)
       if (s.active) names << QString::fromStdString(s.name);
+  auto* bar = findChild<QToolBar*>(QStringLiteral("sectionCutBar"));
+  if (bar && bar->isHidden() != names.isEmpty()) {
+    // As the scenes' bar: the view does not change its size under a drag.
+    if (QApplication::mouseButtons() != Qt::NoButton) {
+      QTimer::singleShot(50, this, &MainWindow::refreshSectionChip);
+      return;
+    }
+    bar->setVisible(!names.isEmpty());
+  }
+  // Its action first: a hidden one also turns the button off.
+  if (bar) bar->actions().constFirst()->setVisible(!names.isEmpty());
   sectionChip_->setVisible(!names.isEmpty());
-  sectionChip_->setText(tr("断面 %1 で切って表示中 ✕").arg(names.join(QStringLiteral("・"))));
+  sectionChip_->setText(tr("断面 %1 で切って表示中です［外す］").arg(names.join(QStringLiteral("・"))));
   sectionChip_->setToolTip(tr("断面の手前側は隠れています。押すと全体を表示します（断面は消えません）"));
 }
 

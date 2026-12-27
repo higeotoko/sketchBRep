@@ -462,6 +462,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 建具の種類を替えた時の値（[docs/lanes/detailfix1.md](lanes/detailfix1.md)）：`set_opening_fittings`・`change_opening_type`・型の登録し直しで種類（`type`）が変わると、前の建具だけの値（ガラスの面積、換気の面積、排煙の割合、熱貫流率などの性能、防火設備、品番と選んだ製品、金物。窓・戸・シャッター・点検口をまたぐ時は材質・仕上げ・網戸も）を外し、何を外したかを `notes` に出す。位置・大きさ・符号・採光補正係数・縁側・備考・付けられる雨戸は残る。新しい建具の値は、種類を替えた**後**に入れる。
 
+型を名前で替える（[docs/lanes/comparefix1.md](lanes/comparefix1.md)）：`change_opening_type {mark, type_name}`、1 か所だけなら `{only: {host, opening}, type_name}`。カタログの製品の型なら、幅・高さ・品番・性能・防火設備もその製品の物になる。ほかの型は、型に登録した寸法になる。`said` に前と後の寸法（手で変えてあった寸法も）、`misfits` に型・寸法・製品の合わない所を返す。`set_opening_fittings` は寸法も製品も変えない。申請の点検の段階 3 に「建具の型・寸法と製品」の行が出る。`permit_checks` の長い行には、1 行にまとめた `summary` が付く。
+
 作り直しても同じ部材（[docs/lanes/sameid1.md](lanes/sameid1.md)）：`generate_frame {replace}` は、通り芯が増えた・減った・動いた時も、同じ場所の部材の id を残し、部材に付けた物を一緒に動かす。筋かいなど、番号で覚えた入力も同じ通り芯に残る。答えの `same_parts {kept, new, gone}` は部材の数、`let_go {selections, followers}` は部材が無くなって外れた選択と付いた物（`warnings` にも名前が出る）。`check_foundation` の `added_sills` は、土台を選んで作った基礎に入っていない、後から増えた土台。
 
 耐力壁を今の壁に合わせる（[docs/lanes/wallmove1.md](lanes/wallmove1.md)）：描いた壁が動いた・消えた・短くなった・開口が掛かった耐力壁は、`check_wall_quantity` の `walls_off`（場所と訳）に出て、壁量に数えない。`fit_bearing_walls` は、まず案（`items`・`candidates`・`refused`・`effect.new_fails`）を返し、`preview: false` と `expected_revision` で入れる（1 回の Undo）。黙って筋かいを動かさない。
