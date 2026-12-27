@@ -78,6 +78,8 @@
 #include <Prs3d_LineAspect.hxx>
 #include <Prs3d_PointAspect.hxx>
 #include <Prs3d_ShadingAspect.hxx>
+#include <IntCurvesFace_Intersector.hxx>
+#include <SelectMgr_Filter.hxx>
 #include <SelectMgr_ViewerSelector.hxx>
 #include <StdSelect_BRepOwner.hxx>
 #include <StdSelect_ViewerSelector3d.hxx>
@@ -403,7 +405,7 @@ void Viewport::initViewer() {
   drawer->SetMaximalChordialDeviation(quality_.linearDeflection);
   drawer->SetDeviationAngle(quality_.angularDeflection);
   context_->SetDisplayMode(AIS_Shaded, Standard_False);
-  context_->SetPixelTolerance(static_cast<int>(6 * devicePixelRatioF()));
+  fitPickTolerance();
 
   const Handle(Prs3d_Drawer)& hover = context_->HighlightStyle(Prs3d_TypeOfHighlight_LocalDynamic);
   hover->SetColor(rgb(1.0, 0.75, 0.1));
@@ -450,6 +452,18 @@ void Viewport::resizeEvent(QResizeEvent*) {
   if (!view_.IsNull()) view_->MustBeResized();
   hideSnapTip();  // placed for the old size; back on the next move
   redraw();
+}
+
+// Lane dpi175: how far beside a line it is still picked. OCCT adds a line's own 3 pixels to this, of the screen and not of the
+// scaled ones, so that the reach shrank as the display was enlarged (9 pixels in all at 100 %, 7.4 at 175 %).
+int Viewport::pickToleranceFor(double pixelRatio) { return static_cast<int>(std::lround(9.0 * pixelRatio)) - 3; }
+
+// Set again as the window comes to a screen of another scale, not at the start only.
+void Viewport::fitPickTolerance() {
+  const int now = pickToleranceFor(devicePixelRatioF());
+  if (now == pickTolerance_) return;
+  pickTolerance_ = now;
+  context_->SetPixelTolerance(now);
 }
 
 QPoint Viewport::devicePos(const QPoint& logical) const {
@@ -2487,6 +2501,51 @@ bool Viewport::freshen(const doc::ObjectId& id) {
   return behind;
 }
 
+namespace {
+// Lets the context take one owner only: what is chosen among those under the cursor is what lights up.
+class OnlyThisOwner : public SelectMgr_Filter {
+  DEFINE_STANDARD_RTTI_INLINE(OnlyThisOwner, SelectMgr_Filter)
+ public:
+  explicit OnlyThisOwner(const Handle(SelectMgr_EntityOwner)& owner) : owner_(owner) {}
+  Standard_Boolean IsOk(const Handle(SelectMgr_EntityOwner)& owner) const override { return owner == owner_; }
+
+ private:
+  Handle(SelectMgr_EntityOwner) owner_;
+};
+}  // namespace
+
+// Lane dpi175: the selector takes everything within some pixels of the cursor, the nearest first, and a face is as wide as a
+// line to it: with the cursor on a box's top, 3 to 5 pixels in from its front edge, the front face was taken (it comes nearer).
+// The face the cursor's own ray meets first, among those just picked; 0 when it meets none (the cursor is beside them).
+int Viewport::faceUnder(const QPoint& pos) const {
+  const Handle(StdSelect_ViewerSelector3d)& selector = context_->MainSelector();
+  const snap::Ray ray = rayAt(pos);
+  const gp_Lin line(ray.origin, ray.direction);
+  int found = 0;
+  double nearest = 1e300;
+  for (int k = 1; k <= selector->NbPicked(); ++k) {
+    const Handle(StdSelect_BRepOwner) owner = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(k));
+    if (owner.IsNull() || owner->Shape().ShapeType() != TopAbs_FACE) continue;
+    const auto id = idOf(Handle(AIS_InteractiveObject)::DownCast(owner->Selectable()));
+    const auto entry = id ? entries_.find(*id) : entries_.end();
+    if (entry == entries_.end()) continue;
+    const TopoDS_Face face = TopoDS::Face(owner->Shape().Moved(TopLoc_Location(entry->second.shown)));
+    if (BRep_Tool::Surface(face).IsNull()) continue;
+    try {
+      IntCurvesFace_Intersector meets(face, 1e-4);
+      meets.Perform(line, 0.0, 1.0e9);
+      if (!meets.IsDone()) continue;
+      for (int i = 1; i <= meets.NbPnt(); ++i) {
+        if (meets.WParameter(i) >= nearest || cutAway(meets.Pnt(i))) continue;
+        nearest = meets.WParameter(i);
+        found = k;
+      }
+    } catch (const Standard_Failure&) {
+    }
+  }
+  return found;
+}
+
 std::optional<FacePick> Viewport::pickFace(const QPoint& pos) {
   if (view_.IsNull() || pickMode_ != PickMode::Faces) return std::nullopt;
   takeInChanges();
@@ -2498,8 +2557,9 @@ std::optional<FacePick> Viewport::pickFace(const QPoint& pos) {
   // Among faces at (nearly) the same depth, prefer bare profiles: a
   // rectangle drawn on a wall must win over the wall face it lies on.
   const Handle(StdSelect_ViewerSelector3d)& selector = context_->MainSelector();
-  int chosen = 0;
+  int chosen = faceUnder(pos);
   for (int i = 1; i <= selector->NbPicked(); ++i) {
+    if (i == chosen) continue;
     Handle(StdSelect_BRepOwner) owner = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(i));
     if (owner.IsNull() || owner->Shape().ShapeType() != TopAbs_FACE) continue;
     if (chosen == 0) {
@@ -2532,6 +2592,12 @@ std::optional<FacePick> Viewport::pickFace(const QPoint& pos) {
   // Keep the orientation of the canonical face (outward normal).
   pick.face = TopoDS::Face(entry.canonicalFaces(index));
   pick.point = selector->PickedPoint(chosen);
+  if (context_->DetectedOwner() != owner) {  // the face taken is the one that lights up
+    const Handle(SelectMgr_Filter) only = new OnlyThisOwner(owner);
+    context_->AddFilter(only);
+    context_->MoveTo(p.x(), p.y(), view_, Standard_False);
+    context_->RemoveFilter(only);
+  }
   return pick;
 }
 
@@ -2731,12 +2797,17 @@ std::optional<ElementRef> Viewport::pickElement(const QPoint& pos, bool throughF
       if (!other.IsNull() && other->Priority() > owner->Priority() && selector->PickedData(k).ZLayerPosition == layer) owner = other;
     }
   }
+  const bool plain = !throughFaces && !xRay();
+  int under = 0;
+  if (plain && owner->Shape().ShapeType() == TopAbs_FACE && (under = faceUnder(pos)) > 0)
+    owner = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(under));
   auto id = idOf(Handle(AIS_InteractiveObject)::DownCast(owner->Selectable()));
   if (!id) return std::nullopt;
+  const Handle(StdSelect_BRepOwner) seen = owner;
   // Lane guidefix1 (docs/lanes/guide2.md 不具合 15): edges come before faces, also those behind them, so a press on a wall or
   // the roof took a stud or a rafter nobody sees. What is picked of a frame, hidden behind another object's face, gives way
   // to the face under the cursor. X-ray shows what is behind, and Alt (SelectTool) picks what lies there: both as before.
-  if (!throughFaces && !xRay()) {
+  if (plain && under == 0) {  // (a face the cursor's ray meets first has nothing before it)
     const doc::Document& d = modeler_.document();
     const auto rootOf = [&](const doc::ObjectId& of) { return d.find(d.rootOf(of)); };
     const doc::Object* frame = rootOf(*id);
@@ -2777,6 +2848,26 @@ std::optional<ElementRef> Viewport::pickElement(const QPoint& pos, bool throughF
           if (!id) return std::nullopt;
         }
       }
+    }
+  }
+  // Lane dpi175: an edge behind its face as seen (a top's far side) was taken from outside only, and a cursor on the very line
+  // gave the face as soon as it was rounded inwards, the more often the larger the display's scale. On the line, it is the edge.
+  // Beside the face, within reach, too: what the cursor is nearest to there is the face's edge.
+  if (plain && owner == seen && owner->Shape().ShapeType() == TopAbs_FACE) {
+    double nearest = under > 0 ? 1.5 : 1e300;  // logical pixels
+    const TopoDS_Shape face = owner->Shape();
+    for (int k = 1; k <= selector->NbPicked(); ++k) {
+      const Handle(StdSelect_BRepOwner) edge = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(k));
+      if (edge.IsNull() || edge->Shape().ShapeType() != TopAbs_EDGE || idOf(Handle(AIS_InteractiveObject)::DownCast(edge->Selectable())) != id) continue;
+      const snap::ScreenPoint at = project(selector->PickedPoint(k));
+      const double away = std::hypot(at.x - pos.x(), at.y - pos.y());
+      if (away >= nearest) continue;
+      for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
+        if (e.Current().IsSame(edge->Shape())) {
+          nearest = away;
+          owner = edge;
+          break;
+        }
     }
   }
   if (freshen(*id)) return pickElement(pos, throughFaces);
@@ -3496,6 +3587,7 @@ void Viewport::restoreRenderingQuality() {
 
 void Viewport::renderNow() {
   if (view_.IsNull()) return;
+  fitPickTolerance();
   // OCCT talks to the window system through its own connection, which can
   // see Qt's geometry changes late (e.g. right after show) without another
   // resize event following. Compare with the real native size on each redraw.
