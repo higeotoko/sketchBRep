@@ -791,6 +791,10 @@ json generate(doc::Modeler& target, const std::string& root, const json& inputs,
              "残すなら on_modified: \"preserve\" を付けて入れます");
     if (why.find("Column is outside the frame") != std::string::npos)  // lane wallmove1
       refuse("FRAME", "架構を作り直せません：柱を立てる所が架構の範囲（1 階・2 階の形）の外になります", "壁を架構の範囲の中に置くか、架構の範囲を決め直してから、もう一度");
+    if (why.find("An interior sill must lie on one grid line inside the frame") != std::string::npos)
+      refuse("FRAME", "架構を作り直せません：内部の土台が架構の範囲（1 階の形）の外に出ます", "壁を架構の範囲の中に置くか、架構の範囲を決め直します");
+    if (why.find("brace must be on one grid line") != std::string::npos || why.find("Upper brace is outside second floor") != std::string::npos)
+      refuse("FRAME", "架構を作り直せません：筋かいの区間が、架構の範囲（1 階・2 階の形）の外に出ます", "壁を架構の範囲の中に置くか、架構の範囲を決め直します");
     refuse("FRAME", "架構を作り直せません：" + why, "区間・階を確かめます（架構の範囲の外、筋かいの途中に出隅・入隅など）");
   }
   return json::parse(*done);
@@ -1556,7 +1560,7 @@ FitPlan fitPlan(const doc::Modeler& m, const json& a) {
       }
       json there = c.is_object() ? c : json{{"at", at}};
       there["at"] = pointOf(placeOn(at, it.alongX), next, it.alongX);
-      if (storey == 0 && f.storeys == 2) there["storey"] = it.storey;
+      if (storey == 0) there["storey"] = it.storey;  // (an object needs its storey, in a one-storey house too)
       const gp_Pnt q = worldOf(at);
       const bool stays = !own && wallAt(q, it.storey, std::nullopt);
       if (stays) addColumn(c);

@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -134,6 +135,30 @@ class WallMove1Gui : public QObject {
   }
 
   // Clicked, then the Move tool: it goes as a thing.
+  // What the frame would not pass any more is said with the ways, before anything is changed.
+  void theWaysSayWhatWouldNotPass() {
+    app::MainWindow w;
+    w.resize(1500, 950);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    call(w, "open", {{"path", std::string(SBR_SOURCE_DIR) + "/examples/example_h.sbr"}});
+    std::string host;
+    for (const auto& o : w.modeler().document().objects())
+      if (o.name == "壁 8") host = o.id;
+    QVERIFY(!host.empty());
+    call(w, "move", {{"ids", {host}}, {"vector", {0, 455, 0}}});
+    const auto steps = w.modeler().history().undoCount();
+    QString said;
+    whenDialog(QStringLiteral("fitBearingWallsDialog"), [&](QDialog* d) {
+      if (auto* label = d->findChild<QLabel*>(QStringLiteral("fitBearingWallsFails"))) said = label->text();
+      d->grab().save(QStringLiteral("wallmove1_fit.png"));
+      d->reject();
+    });
+    w.findChild<QAction*>(QStringLiteral("fitBearingWallsAction"))->trigger();
+    QVERIFY2(said.contains(QStringLiteral("部材のぶつかり")), qPrintable(said));
+    QCOMPARE(w.modeler().history().undoCount(), steps);
+  }
+
   void aWallSelectedFirstIsMovedWhole() {
     app::MainWindow w;
     House h;

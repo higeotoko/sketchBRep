@@ -889,6 +889,7 @@ if(SBR_BUILD_APP)
   add_executable(sbr_wallmove1_gui_tests test_wallmove1_gui.cpp)  # docs/lanes/wallmove1.md
   set_target_properties(sbr_wallmove1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_wallmove1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  target_compile_definitions(sbr_wallmove1_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   add_test(NAME gui_wallmove1 COMMAND sbr_wallmove1_gui_tests)
   set_tests_properties(gui_wallmove1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_gui3_gui_tests test_gui3_gui.cpp)  # docs/lanes/gui3.md

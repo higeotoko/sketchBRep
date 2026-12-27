@@ -271,6 +271,20 @@ TEST_F(WallMove1, AnOuterSideTakesItsLineAlong) {
   for (std::size_t i = 0; i < before.size(); ++i) EXPECT_NEAR(after[i], before[i], 1.0);
 }
 
+// A one-storey house: the columns moved along are given their storey (the frame refused them without one).
+TEST_F(WallMove1, AnInnerWallOfAOneStoreyHouse) {
+  ok("open", {{"path", std::string(SBR_SOURCE_DIR) + "/examples/example_j.sbr"}});
+  std::string host;
+  for (const Object& o : m.document().objects())
+    if (o.name == "壁 12") host = o.id;
+  ASSERT_FALSE(host.empty());
+  ok("move", {{"ids", {host}}, {"vector", {-910, 0, 0}}});
+  ASSERT_TRUE(quantity().contains("walls_off"));
+  const json done = fit();
+  EXPECT_EQ(done.at("status"), "ok") << done.dump().substr(0, 1500);
+  EXPECT_FALSE(quantity().contains("walls_off"));
+}
+
 // The houses given out: nothing moved, nothing said.
 TEST_F(WallMove1, TheExampleHousesSayNothingNew) {
   for (const char* name : {"e", "f", "g", "h", "j", "k", "n"}) {

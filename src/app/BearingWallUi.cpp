@@ -16,6 +16,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <vector>
 #include <Bnd_Box.hxx>
@@ -465,6 +466,24 @@ bool MainWindow::fitBearingWalls() {
     why->setObjectName(QStringLiteral("fitBearingWallsRefused"));
     why->setWordWrap(true);
     layout->addWidget(why);
+  }
+  // What the frame made again would not pass any more (a post at the wall's end in a window), as the ways stand now.
+  const json fails = shown.value("effect", json::object()).value("new_fails", json::array());
+  if (!fails.empty()) {
+    QStringList lines;
+    int count = 0;
+    std::map<std::string, int> told;
+    for (const auto& f : fails) {
+      const int n = f.value("count", 1);
+      count += n;
+      told[f.value("item", std::string()) + (f.value("fix", std::string()).empty() ? "" : "（" + f.value("fix", std::string()) + "）")] += n;
+    }
+    for (const auto& [text, n] : told) lines << tr("・%1：%2 か所").arg(withoutAiWords(QString::fromStdString(text))).arg(n);
+    if (lines.size() > 6) lines = lines.mid(0, 6) << tr("・ほか");
+    auto* more = new QLabel(tr("要確認：上のとおりに直すと、架構の点検で新しく合わなくなる所が %1 か所あります。\n%2").arg(count).arg(lines.join(QStringLiteral("\n"))), &dialog);
+    more->setObjectName(QStringLiteral("fitBearingWallsFails"));
+    more->setWordWrap(true);
+    layout->addWidget(more);
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   buttons->button(QDialogButtonBox::Ok)->setText(tr("合わせる"));
