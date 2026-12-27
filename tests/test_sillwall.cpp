@@ -3,17 +3,20 @@
 // skirt follows the wall; walls drawn before the frame are told and fitted by fit_walls_to_sill.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <iostream>
 #include <cmath>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <vector>
 
 #include <Bnd_Box.hxx>
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/draw/Drawing.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -103,6 +106,38 @@ TEST_F(SillWall, OuterWallsDrawnOverSillsComeDownFromTheStart) {
   // An inner wall type is left alone.
   const json inner = walls(fl, "interior_board");
   for (const auto& id : inner) EXPECT_NEAR(box(id.get<std::string>())[2], fl, 0.01);
+}
+
+// base503: at a detail's scale the wall's 柱・間柱 layer goes on down from its foot at the FL to the 土台 it stands on (it was a
+// white gap there); at 1:100 the wall is drawn as it is.
+TEST_F(SillWall, TheStudsAreDrawnDownToTheSill) {
+  const double fl = level(frame(), "first_fl");
+  walls(fl);
+  double top = -1e300;
+  for (const auto& o : m.document().objects())
+    if (o.attributes.count("kind") && o.attributes.at("kind") == "sill" && !o.shape.IsNull()) top = std::max(top, m.document().worldBounds(o).CornerMax().Z());
+  ASSERT_GT(fl - top, 10.0);
+  auto spec = draw::sectionView(gp_Pnt(1.5 * M, 2 * M, fl), gp_Dir(1, 0, 0));
+  for (const double scale : {20.0, 100.0}) {
+    spec.hatchScale = scale;
+    const auto view = draw::makeView(m.document(), spec);
+    ASSERT_TRUE(view);
+    const double at = -view->spec.frame.Location().Z();
+    std::vector<double> xs;  // the uprights from the sill's top to the wall's foot
+    for (const auto& i : view->items) {
+      if (i.points.size() != 2 || i.pen != draw::Pen::Visible || std::abs(i.points[0].X() - i.points[1].X()) > 0.01) continue;
+      const double lo = std::min(i.points[0].Y(), i.points[1].Y()), hi = std::max(i.points[0].Y(), i.points[1].Y());
+      if (std::abs(lo - (top + at)) < 0.1 && std::abs(hi - (fl + at)) < 0.1) xs.push_back(i.points[0].X());
+    }
+    std::sort(xs.begin(), xs.end());
+    if (scale > 50.0) {
+      EXPECT_TRUE(xs.empty());
+      continue;
+    }
+    ASSERT_EQ(xs.size(), 4u);  // the two faces of the 柱・間柱 of the two walls cut
+    EXPECT_NEAR(xs[1] - xs[0], 105.0, 0.1);
+    EXPECT_NEAR(xs[3] - xs[2], 105.0, 0.1);
+  }
 }
 
 // Walls drawn before the frame: told as open (by wall_sill_fits and the drawing check), fitted by the command,

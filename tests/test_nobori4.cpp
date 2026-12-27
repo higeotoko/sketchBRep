@@ -12,6 +12,7 @@
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/draw/Drawing.h"
@@ -195,6 +196,34 @@ TEST_F(SlopedCeilingTest, AGableOfSlopedBeams) {
   ASSERT_NE(ceiling(), nullptr);
   EXPECT_NEAR(m.document().worldBounds(*ceiling()).CornerMin().Z(), fl + 2400, 1e-6);
   EXPECT_EQ(ofKind("ceiling").size(), 1u);
+}
+
+// base503 (例題N 主寝室): the 平面図 and the 平面詳細図 tell a 勾配天井's height as its average (the first said it as a flat one's, the
+// second not at all); flat again: the height typed.
+TEST_F(SlopedCeilingTest, ThePlansTellItsAverageHeight) {
+  house(8, 6, "gable", "noboribari", json::object(), "slate_nobori");
+  const auto words = [&](bool detail) {
+    draw::ViewSpec plan = draw::planView(fl + 1100);
+    plan.depth = 1500;
+    plan.excludeTags = planExcludedTags();
+    std::string all;
+    const auto take = [&](const draw::View& view) {
+      for (const auto& i : view.items) all += i.text + "\n";
+    };
+    if (detail) {
+      for (const auto& s : planDetailSheets(m.document(), plan, "1FL 平面詳細図", 50, "A3")) take(s.view);
+    } else if (const auto view = draw::makeView(m.document(), plan)) {
+      take(*view);
+    }
+    return all;
+  };
+  call("set_room_finish", {{"id", room}, {"ceiling_shape", "sloped"}});
+  EXPECT_NE(words(false).find("(平均CH"), std::string::npos) << words(false);
+  EXPECT_NE(words(true).find("平均CH="), std::string::npos) << words(true);
+  call("set_room_finish", {{"id", room}, {"ceiling_shape", "flat"}, {"ceiling_height", 2400}});
+  EXPECT_NE(words(false).find("(CH2400)"), std::string::npos) << words(false);
+  EXPECT_NE(words(true).find("CH=2,400"), std::string::npos) << words(true);
+  EXPECT_EQ(words(true).find("平均"), std::string::npos);
 }
 
 // A 片流れ of 和小屋 (垂木 on 母屋): no 登り梁, the ceiling under the roof's underside (the 垂木 layer's bottom).

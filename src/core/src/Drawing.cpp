@@ -522,6 +522,21 @@ std::vector<std::pair<double, double>> timbersAcross(const doc::Document& d, con
   return out;
 }
 
+// base503: the top of the 土台 under a wall's foot at a plan point (none within 400 mm: nothing).
+std::optional<double> sillTopUnder(const doc::Document& d, const gp_Pnt& p, double foot) {
+  std::optional<double> top;
+  for (const doc::Object& o : d.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "sill" || o.shape.IsNull() || o.attributes.count("display_only") || !d.isVisible(o.id)) continue;
+    const Bnd_Box b = d.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    if (p.X() < lo.X() - 1 || p.X() > hi.X() + 1 || p.Y() < lo.Y() - 1 || p.Y() > hi.Y() + 1) continue;
+    if (hi.Z() < foot + 1 && hi.Z() > foot - 400.0) top = std::max(top.value_or(-1e300), hi.Z());
+  }
+  return top;
+}
+
 // Lane draftfix: the 上がり框 drawn as one line (the step's edge), as plans at 1:50 and 1:100 draw it.
 bool stepAsOneLine(const ViewSpec& spec) {
   return spec.kind == ViewKind::Plan && doc::storeyPlan(spec) && (spec.paperScale <= 0 || spec.paperScale > 30.0);
@@ -3540,6 +3555,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // docs/173: the bands of its layers on the cut, as an affine function of the world point.
         std::vector<HatchBand> bands;
         std::function<double(const gp_Pnt&)> acrossOf;
+        std::optional<std::array<double, 2>> studs;  // base503: the wall's 柱・間柱 layer, across the wall
         // docs/lanes/rooflayers.md: a roof's depth below each of its slopes (each affine); the cut is hatched slope by
         // slope, each over the part of the cut where that slope is the nearest.
         std::vector<std::function<double(const gp_Pnt&)>> acrossSlopes;
@@ -3575,6 +3591,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 if (pattern == 2 && (spec.kind == ViewKind::Plan || spec.kind == ViewKind::Section) && framedStuds) pattern = 0;
                 if (pattern == 2 && smallSection) pattern = 0;
                 bands.push_back({std::min(e[k], e[k + 1]), std::max(e[k], e[k + 1]), pattern});
+                if (detailHatch && spec.kind == ViewKind::Section && std::abs(n.Z()) < 1e-6 && layers[k].value("role", std::string()) == "core")
+                  studs = {std::min(e[k], e[k + 1]), std::max(e[k], e[k + 1])};
               }
               std::sort(bands.begin(), bands.end(), [](const HatchBand& l, const HatchBand& r) { return l.lo < r.lo; });
             }
@@ -3658,6 +3676,29 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               hatchFace(faceFill.front(), c0, cu, cv, drawnBands, 1.5 * spec.hatchScale, hatches);
               for (const HatchBand& band : bands)
                 if (band.pattern != 0) view.hatchPatterns.insert(band.pattern);  // docs/326: for the legend
+              // base503 (例題 7 軒の矩計図・浴室まわり: a white gap between the wall's foot at the FL and the 土台): the wall's body
+              // starts at the FL, its 柱・間柱 stand on the 土台: that layer goes on down to it.
+              if (const auto foot = studs && std::abs(cv) < 1e-9 && std::abs(cu) > 0.5 ? doc::Modeler::wallFootZ(document, o) : std::nullopt) {
+                double u0 = ((*studs)[0] - c0) / cu, u1 = ((*studs)[1] - c0) / cu;
+                if (u0 > u1) std::swap(u0, u1);
+                const double v = proj.uv(plane.Location()).Y() - plane.Location().Z() + *foot, um = (u0 + u1) / 2;
+                const Item& cutFace = faceFill.front();
+                // (this face of the cut stands on the foot there: not one over an opening)
+                bool stands = false;
+                for (std::size_t k = 0; k < cutFace.points.size(); ++k) {
+                  const gp_Pnt2d &a = cutFace.points[k], &b = cutFace.points[(k + 1) % cutFace.points.size()];
+                  stands = stands || (std::abs(a.Y() - v) < 0.5 && std::abs(b.Y() - v) < 0.5 && std::min(a.X(), b.X()) < um && std::max(a.X(), b.X()) > um);
+                }
+                const auto top = stands ? sillTopUnder(document, gp_Pnt(um, v, 0).Transformed(toWorld), *foot) : std::nullopt;
+                if (const double down = top ? *foot - *top : 0.0; down > 1.0) {
+                  Item strip = cutFace;
+                  strip.holes.clear();
+                  strip.points = {gp_Pnt2d(u0, v - down), gp_Pnt2d(u1, v - down), gp_Pnt2d(u1, v), gp_Pnt2d(u0, v)};
+                  if (spec.fill) fills.push_back(std::move(strip));
+                  hatches.push_back(line(Pen::Visible, gp_Pnt2d(u0, v - down), gp_Pnt2d(u0, v)));
+                  hatches.push_back(line(Pen::Visible, gp_Pnt2d(u1, v - down), gp_Pnt2d(u1, v)));
+                }
+              }
             } else if (!bands.empty() && !acrossSlopes.empty() && !faceFill.empty()) {
               // docs/lanes/rooflayers.md: slope by slope, over the part of the cut nearest that slope.
               const gp_Trsf toWorld = proj.toLocal.Inverted();
@@ -6400,7 +6441,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                   return std::string(buf);
                 };
                 std::vector<std::string> lines{r.name, "(" + doc::permitArea(document, r.centreArea) + ")"};  // lane ifix (誤-2)
-                if (r.ceilingHeight > 0) lines.push_back("(CH" + fixed(r.ceilingHeight, 0) + ")");
+                if (r.ceilingHeight > 0) lines.push_back((r.ceilingSloped ? "(平均CH" : "(CH") + fixed(r.ceilingHeight, 0) + ")");  // base503: a 勾配天井's is its average
                 // docs/321: the room's floor from the storey's FL, when the person gave it (FL±0, FL-180).
                 if (r.floorOffset) {
                   const long long f = std::llround(*r.floorOffset);

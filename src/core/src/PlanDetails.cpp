@@ -41,6 +41,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SheetParts.h"
+#include "sbr/doc/SlopedCeiling.h"
 #include "sbr/doc/StairWork.h"
 #include "sbr/draw/SheetCheck.h"
 
@@ -692,7 +693,10 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     const auto code = codes.floorOf.find(r.info.id);
     if (code != codes.floorOf.end()) under.push_back(code->second);
     else if (!isVoidRoom(r.info.name, r.finish.use)) noFinish.insert(r.info.name);  // lane drawreview7: a void has no floor
-    if (r.finish.ceilingHeight > 0) under.push_back("CH=" + thousands(r.finish.ceilingHeight));
+    // base503 (例題N 主寝室: no height at all under its 勾配天井): the average, as the sections and the 展開図 write it.
+    if (const auto slope = r.finish.slopedCeiling ? slopedCeiling(document, r.info, r.finish) : std::nullopt)
+      under.push_back((slope->highest - slope->lowest < 1.0 ? "CH=" : "平均CH=") + thousands(slope->average));
+    else if (r.finish.ceilingHeight > 0) under.push_back("CH=" + thousands(r.finish.ceilingHeight));
     // (A part of the room as an earth floor has its own FL written in it.)
     const bool partEarth = std::any_of(earth.begin(), earth.end(), [&](const EarthFloorShape& f) { return f.room == r.info.id && !f.whole; });
     if (r.finish.floorOffset && !partEarth) {
