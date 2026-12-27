@@ -528,7 +528,7 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"floor_over_level", "床が厚すぎる"}, {"door_off_earth_floor", "戸の下端と土間の高さ"}, {"sill_across_entrance", "戸の下を土台が横切る"},
       {"kitchen_on_earth_floor", "台所の器具が土間の上"}, {"underfloor_unreached", "入れない床下"}, {"underfloor_no_hatch", "床下点検口が無い"},
       {"hatch_over_framing", "床下点検口の下に材"}, {"fixture_before_door", "戸の前をふさぐ器具"}, {"drain_under_porch", "ポーチの下の排水管"},
-      {"hood_off_wall", "壁から離れたフード"}, {"joint_under_post", "上の柱の下に継手"}, {"stud_short", "間柱の長さ"}, {"short_piece", "短い材"},
+      {"hood_off_wall", "壁から離れたフード"}, {"joint_under_post", "上の柱の下に継手"}, {"column_through_beam", "梁を貫く柱"}, {"header_off_beam", "受け梁と上の梁のずれ"}, {"stud_short", "間柱の長さ"}, {"short_piece", "短い材"},
       {"over_stock", "定尺を超える材"}, {"joint_in_cantilever", "持ち出しの継手"}, {"joint_at_eaves", "軒先の継手"}, {"board_in_joists", "床板と根太の高さ"},
       {"insulation_over_joist", "根太より厚い断熱"}, {"joist_across_entrance", "土間を横切る根太"}, {"balcony_beam_over_floor", "バルコニーの梁の高さ"},
       {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
@@ -581,6 +581,8 @@ const std::vector<Place> kPlaces = {
     {"stair_hole_floor", {"床伏図"}},  // lane stairfix1
     {"stair_meets_frame", {"平面詳細図"}},
     {"joint_under_post", {"床伏図", "小屋伏図", "下屋伏図"}},
+    {"column_through_beam", {"床伏図", "小屋伏図", "下屋伏図"}},  // lane framefix3
+    {"header_off_beam", {"床伏図", "小屋伏図", "下屋伏図"}},
     {"fixture_before_door", {"平面詳細図"}},
     {"hood_off_wall", {"平面詳細図"}},
     {"drain_under_porch", {"配置図", "外構図"}},
