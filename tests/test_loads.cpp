@@ -200,7 +200,10 @@ TEST_F(Loads, TheLeanTosWeightIsSummedFromTheModel) {
 
 // The 四分割 takes the sum when the person gave no weight; the person's value comes first and both are shown.
 TEST_F(Loads, TheQuarterBalanceUsesTheSumAndThePersonsValueComesFirst) {
-  leanToModel();
+  const json made = leanToModel();
+  // Lane wallmove1: the wall the left braces stand in (a bearing wall with no wall drawn is not counted).
+  ok("create_wall", {{"points", json::array({{0, 8 * M}, {0, 0}})}, {"type", "exterior_lath_mortar"},
+                     {"height", made.at("fl2").get<double>() - made.at("fl1").get<double>()}, {"base", made.at("fl1")}});
   const double leanArea = 4 * M * 8 * M / 1e6, upperArea = 8 * M * 8 * M / 1e6;
   const auto wall = [](std::string id, json a, json b) {
     return json{{"id", id}, {"floor", "1"}, {"direction", "Y"}, {"spec", "brace_45x90"}, {"start", a}, {"end", b}, {"height_mm", 2800}, {"verified", true}};

@@ -366,6 +366,19 @@ std::optional<std::pair<doc::ObjectId, std::size_t>> planOpeningAt(ToolHost& hos
   return found;
 }
 
+// Lane wallmove1: in a plan, a post or a 筋かい drawn in a wall lay over it, and the click meant for the wall took the whole frame:
+// the wall under the cursor, when what was picked is a frame's. Alt picks the frame as before.
+std::optional<doc::ObjectId> planWallOverFrame(ToolHost& host, const ToolEvent& e, const doc::ObjectId& picked) {
+  const auto cut = host.viewport().planCut();
+  if (!cut || (e.modifiers & Qt::AltModifier) || !host.viewport().inFrame(picked)) return std::nullopt;
+  const snap::Ray ray = host.viewport().rayAt(e.pos);
+  if (std::abs(ray.direction.Z()) <= 1e-6) return std::nullopt;
+  const auto wall = host.modeler().wallAt(ray.origin.Translated(gp_Vec(ray.direction) * ((*cut - ray.origin.Z()) / ray.direction.Z())));
+  if (!wall || !host.modeler().document().isVisible(*wall) || addressedIn(host.modeler().document(), *wall, host.editingGroup()) != *wall)
+    return std::nullopt;
+  return wall;
+}
+
 doc::ObjectId SelectTool::target(const doc::ObjectId& leaf) const {
   return addressedIn(host_.modeler().document(), leaf, host_.editingGroup());
 }
@@ -403,7 +416,9 @@ void SelectTool::mousePress(const ToolEvent& e) {
       }
     }
   }
-  const auto picked = host_.viewport().pickElement(e.pos, e.modifiers & Qt::AltModifier);
+  auto picked = host_.viewport().pickElement(e.pos, e.modifiers & Qt::AltModifier);
+  if (picked)  // lane wallmove1: the wall, before the posts and braces drawn in it
+    if (const auto wall = planWallOverFrame(host_, e, picked->objectId)) picked = ElementRef{*wall};
   // Lane gui3 (hands-on report 4-1): in a plan, a click in a room (on nothing, its floor, a grid line or its marker)
   // picks the room, so its name and finishes are one click away (the grid's lines run over the rooms' labels).
   if (!(e.modifiers & Qt::AltModifier) && host_.viewport().planCut()) {
@@ -4827,7 +4842,19 @@ void TransformTool::showGhost(const gp_Trsf& delta, std::function<QString(bool)>
   if (copy_) follow_.stop();
   else along = follow_.at(host_.modeler(), targets_, delta).value_or(TopoDS_Shape());
   host_.viewport().setGhost(targets_, delta, along);
-  host_.setStatus(ghostStatus_(!along.IsNull()));
+  const QString whole = copy_ ? QString() : wholeFrameNote();  // lane wallmove1
+  host_.setStatus((whole.isEmpty() ? QString() : whole + QStringLiteral(" ｜ ")) + ghostStatus_(!along.IsNull()));
+}
+
+QString TransformTool::wholeFrameNote() const {
+  const doc::Document& d = host_.modeler().document();
+  for (const doc::ObjectId& id : targets_) {
+    const doc::Object* o = d.find(id);
+    const auto* group = o ? std::get_if<doc::GroupNode>(&o->recipe.base) : nullptr;
+    if (group && !group->constructionFrame.empty())
+      return QObject::tr("架構「%1」をまるごと%2します（柱・梁・筋かいの全部。壁・床・屋根は一緒に動きません）").arg(QString::fromStdString(o->name), name());
+  }
+  return {};
 }
 
 bool TransformTool::commit(const gp_Trsf& delta, int count) {
@@ -4871,6 +4898,8 @@ bool TransformTool::commit(const gp_Trsf& delta, int count) {
     }
     // Walls joined to the moved ones: say what happened to them.
     joinNote_ = joinFollowText(m.lastJoinFollow());
+    if (const QString whole = wholeFrameNote(); !whole.isEmpty())  // lane wallmove1
+      joinNote_ = whole + QObject::tr("。壁を動かすつもりだった時は Ctrl+Z で戻します") + (joinNote_.isEmpty() ? QString() : QStringLiteral(" ｜ ") + joinNote_);
     if (!joinNote_.isEmpty()) host_.setStatus(joinNote_);
   }
   last_ = Last{targets_, edgeTargets_, elementTargets_, delta, copy_, count};
@@ -5445,17 +5474,40 @@ void MoveTool::letGoOfTheLast(const ToolEvent& e) {
       host_.setSelection(wall);
     }
   }
-  const auto picked = host_.viewport().pickObject(e.pos);
+  auto picked = host_.viewport().pickObject(e.pos);
   if (!picked) return;  // a base point in free space: the same one again
+  if (const auto wall = planWallOverFrame(host_, e, *picked)) picked = wall;  // lane wallmove1
   const doc::ObjectId addressed = addressedIn(host_.modeler().document(), *picked, host_.editingGroup());
   if (addressed.empty() || std::find(takenByClick_.begin(), takenByClick_.end(), addressed) != takenByClick_.end()) return;
   takenByClick_.clear();
   host_.setSelection({});
 }
 
+// Lane wallmove1 (docs/lanes/compare2.md §2 2): a wall picked by one click is held as all its faces and edges: read as corners to
+// reshape, the wall selected first and then moved was refused (「ソリッドが閉じなくなる」). All of a thing is the thing.
+void MoveTool::wholesAsObjects() {
+  const auto elements = host_.elementSelection();
+  if (elements.size() < 2) return;
+  std::vector<doc::ObjectId> ids = host_.wholeSelection();
+  std::vector<std::pair<doc::ObjectId, std::size_t>> counts;
+  for (const ElementRef& el : elements) {
+    const auto it = std::find_if(counts.begin(), counts.end(), [&](const auto& c) { return c.first == el.objectId; });
+    if (it == counts.end()) counts.push_back({el.objectId, 1});
+    else ++it->second;
+  }
+  for (const auto& [id, count] : counts) {
+    const auto all = host_.viewport().allElements(id);
+    if (count < all.size() || std::any_of(all.begin(), all.end(), [&](const ElementRef& el) { return std::find(elements.begin(), elements.end(), el) == elements.end(); }))
+      return;  // a part of it: its faces and corners are meant
+    ids.push_back(id);
+  }
+  host_.setSelection(ids);
+}
+
 void MoveTool::mousePress(const ToolEvent& e) {
   if (!moving_) {
     letGoOfTheLast(e);
+    if (!(e.modifiers & Qt::AltModifier)) wholesAsObjects();
     // Faces / edges selected on their own: what a Ctrl copy copies
     // (ARR-01, SEL-01); the owners are not moved or copied whole.
     captureTargets();
@@ -5520,7 +5572,8 @@ void MoveTool::mousePress(const ToolEvent& e) {
     }
     targets_ = host_.selection();
     if (targets_.empty()) {
-      if (const auto picked = host_.viewport().pickObject(e.pos)) {
+      if (auto picked = host_.viewport().pickObject(e.pos)) {
+        if (const auto wall = planWallOverFrame(host_, e, *picked)) picked = wall;  // lane wallmove1
         // What a click selects at this editing level (UX-03): inside a
         // group being edited, its child holding the picked shape; outside
         // it, nothing (leave the group first).

@@ -2281,6 +2281,19 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
       if (r.is_string()) text += "\n" + r.get<std::string>();
     return text;
   };
+  // Lane wallmove1: bearing walls the walls drawn no longer hold (moved, deleted, shorter, an opening put in): told first, though the
+  // storey may be enough without them.
+  if (const auto off = report.find("walls_off"); off != report.end() && !off->empty()) {
+    std::string text;
+    std::vector<ObjectId> braces;
+    std::set<std::string> ids;
+    for (const auto& w : *off) text += (text.empty() ? "" : "\n") + w.at("text").get<std::string>(), ids.insert(w.at("id").get<std::string>());
+    for (const auto& o : document.objects())
+      if (const auto of = o.attributes.find("bearing_wall"); of != o.attributes.end() && ids.count(of->second)) braces.push_back(o.id);
+    out.push_back({"描いた壁と合わない耐力壁", "要確認",
+                   text + "\n壁量・四分割には数えていません。すること：耐力壁を今の壁に合わせる（筋かい・面材・柱・壁量の計算を一度に直します）か、壁・開口を元の位置に戻します",
+                   braces, true});
+  }
   for (const auto& row : report.value("rows", nlohmann::json::array())) {
     const std::string floor = row.value("floor", std::string()), direction = row.value("direction", std::string());
     const std::string status = row.value("status", std::string("not_evaluated"));

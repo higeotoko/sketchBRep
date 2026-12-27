@@ -54,6 +54,7 @@ class WallQuantityDialog : public QDialog {
   QLabel* columnFcFromMaterials_ = nullptr;
   QTableWidget* columnResults_ = nullptr;
   QTableWidget *floors_, *walls_, *results_, *quarter_ = nullptr;
+  class QPushButton* fitWalls_ = nullptr;  // lane wallmove1
   QLabel* status_;
   QTextBrowser* notice_;
   QTimer *debounce_, *poll_;

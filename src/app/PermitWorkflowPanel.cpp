@@ -1295,6 +1295,11 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("木造の壁量を開く..."), Action::MenuCommand, c.attention, QStringLiteral("wallQuantityAction")});
       continue;
     }
+    if (stage == 7 && c.item == "描いた壁と合わない耐力壁") {  // lane wallmove1
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("耐力壁を今の壁に合わせる..."), Action::MenuCommand, c.attention, QStringLiteral("fitBearingWallsAction")});
+      continue;
+    }
     // Lane uxwalk1: a storey's 壁量 with no bearing wall yet: the walls they go into are selected (the storey's outer walls,
     // on its floor), and the properties beside show 「選んだ壁へまとめて入れる...」.
     if (!select && quantityRow && !wallsIn) {

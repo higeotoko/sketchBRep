@@ -1,4 +1,5 @@
 #include "sbr/ConstructionWall.h"
+#include "sbr/WallSupport.h"
 #include "sbr/doc/Loads.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane houses6b (C-5): the model's 最高の高さ
 #include "sbr/doc/SeismicLoad.h"  // lane wallsafe1: the storeys left out of the weight
@@ -155,6 +156,7 @@ json leftOutWall(const json& in, const json& result) {
       const std::string from = w.at("bearing_wall").value("from", std::string()), to = w.at("bearing_wall").value("to", std::string());
       if (!from.empty() && !to.empty()) place = from + "〜" + to;
     }
+  if (result.contains("place")) place = result.at("place").get<std::string>();  // lane wallmove1
   if (place.empty() && result.contains("start") && result.contains("end")) {
     const auto at = [](const json& p) {
       return "(" + std::to_string(std::llround(p.at(0).get<double>())) + ", " + std::to_string(std::llround(p.at(1).get<double>())) + ")";
@@ -168,6 +170,35 @@ json leftOutWall(const json& in, const json& result) {
   for (const auto& r : result.at("reasons")) why += (why.empty() ? "" : "、") + r.get<std::string>();
   out["text"] = result.at("id").get<std::string>() + "（" + place + "）：" + why;
   return out;
+}
+// 「X1〜X2・Y1」: from one end to the other along the wall, and its line.
+std::string placeOf(const doc::Document& d, const Wall& w) {
+  std::string part[2][2];
+  for (int k = 0; k < 2; ++k) {
+    const json& p = w.result.at(k == 0 ? "start" : "end");
+    const std::string at = doc::gridPlace(d, p.at(0).get<double>(), p.at(1).get<double>());
+    const auto dot = at.find("・");
+    if (dot == std::string::npos) return at;
+    part[k][0] = at.substr(0, dot), part[k][1] = at.substr(dot + std::string("・").size());
+  }
+  return w.direction == "X" ? part[0][0] + "〜" + part[1][0] + "・" + part[0][1] : part[0][0] + "・" + part[0][1] + "〜" + part[1][1];
+}
+// Lane wallmove1: the walls the drawn walls no longer hold (moved, deleted, shorter, an opening put in), for the notices and the
+// one step that puts them right (fit_bearing_walls).
+json wallsOffOf(const doc::Document& d, const json& in, const std::vector<Wall>& walls) {
+  json off = json::array();
+  for (const auto& w : walls) {
+    const char* kind = w.result.contains("no_drawn_wall") ? "no_wall" : w.result.contains("through_opening") || w.result.contains("panel_opening") ? "opening" : nullptr;
+    if (!kind || !w.result.contains("start") || !w.result.contains("end")) continue;
+    const std::string place = placeOf(d, w), why = w.result.contains("no_drawn_wall") ? w.result.at("no_drawn_wall").get<std::string>()
+                                                   : "耐力壁の区間に開口（" + w.result.at(w.result.contains("through_opening") ? "through_opening" : "panel_opening").get<std::string>() + "）があります";
+    std::string name = w.floor;
+    for (const auto& f : in.at("floors"))
+      if (f.value("id", std::string()) == w.floor) name = f.value("name", w.floor);
+    off.push_back({{"id", w.result.at("id")}, {"kind", kind}, {"floor", w.floor}, {"name", name}, {"direction", w.direction}, {"place", place}, {"reason", why},
+                   {"text", name + " " + w.direction + " 方向の耐力壁 " + w.result.at("id").get<std::string>() + "（" + place + "）：" + why}});
+  }
+  return off;
 }
 // The walls of one storey and direction left out, in their order.
 json leftOutOf(const json& in, const std::vector<Wall>& walls, const json& floor, const std::string& direction) {
@@ -189,18 +220,6 @@ json braceNoticesOf(const doc::Document& d, const json& in, const std::vector<Wa
     std::string place;
     bool up;  // its upper end is to the larger X / Y
   };
-  // 「X1〜X2・Y1」: from one end to the other along the wall, and its line.
-  const auto placeOf = [&](const Wall& w) {
-    std::string part[2][2];
-    for (int k = 0; k < 2; ++k) {
-      const json& p = w.result.at(k == 0 ? "start" : "end");
-      const std::string at = doc::gridPlace(d, p.at(0).get<double>(), p.at(1).get<double>());
-      const auto dot = at.find("・");
-      if (dot == std::string::npos) return at;
-      part[k][0] = at.substr(0, dot), part[k][1] = at.substr(dot + std::string("・").size());
-    }
-    return w.direction == "X" ? part[0][0] + "〜" + part[1][0] + "・" + part[0][1] : part[0][0] + "・" + part[0][1] + "〜" + part[1][1];
-  };
   json out = json::array();
   for (const auto& f : in.value("floors", json::array())) {
     if (!f.is_object() || !f.contains("id")) continue;
@@ -209,7 +228,7 @@ json braceNoticesOf(const doc::Document& d, const json& in, const std::vector<Wa
       std::vector<One> all;
       for (const Wall& w : walls)
         if (w.floor == floor && w.direction == direction && w.result.contains("brace_upper_end") && w.result.contains("start") && w.result.contains("end") && w.result.value("reasons", json::array()).empty())
-          all.push_back({&w, placeOf(w), w.result.at("brace_upper_end").get<std::string>()[0] == '+'});
+          all.push_back({&w, placeOf(d, w), w.result.at("brace_upper_end").get<std::string>()[0] == '+'});
       std::stable_sort(all.begin(), all.end(), [](const One& l, const One& r) {
         return std::abs(l.wall->line - r.wall->line) > 60 ? l.wall->line < r.wall->line : l.wall->a < r.wall->a;
       });
@@ -1002,7 +1021,9 @@ std::string normalizeWallInputs(const std::string& input) {
 static Result<std::string> checkWallQuantityMade(const doc::Document& d, const std::string& options) {
   try {
     const json opt = json::parse(options);
-    keys(opt, {"inputs", "as_of", "frame", "include_csv"});
+    keys(opt, {"inputs", "as_of", "frame", "include_csv", "support_only"});
+    // Lane wallmove1: only the walls against the drawn walls (bearingWallsOff, asked after each edit): {walls_off}.
+    const bool supportOnly = opt.value("support_only", false);
     const json in = json::parse(
         normalizeWallInputs(opt.contains("inputs") ? opt.at("inputs").dump() : d.settings().wallCalculation));
     const json& table = in.at("table_snapshot");
@@ -1251,7 +1272,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     // names them "<frame> 1FL", "<frame> 2FL"): a brace whose lower end is from 400 mm under that floor's level to
     // 400 mm under the next floor's is in it. Without such levels, the braces' lower ends grouped by height (400 mm
     // apart at least), lowest first, matched to the floors in their order (bottom to top).
-    if (hasTimberFrame(d, scoped ? frame : std::string())) {
+    if (!supportOnly && hasTimberFrame(d, scoped ? frame : std::string())) {
       const auto braces = frameBraces(d, scoped ? frame : std::string());
       std::vector<double> storeyFeet;
       {
@@ -1537,11 +1558,74 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           const double middle = alongX ? r.center.X() : r.center.Y();
           if (across < -r.depth - 50 || across > 50 || r.center.Z() < *z0 - 1 || (z1 && r.center.Z() >= *z1)) continue;
           if (std::min(middle + r.width / 2, wall.b) - std::max(middle - r.width / 2, wall.a) <= 1) continue;
+          wall.result["panel_opening"] = r.hostName;  // lane wallmove1
           wall.result["reasons"].push_back("面材の壁の区間に開口（" + r.hostName + "）があります。耐力壁として数えません（開口か壁の区間を動かします。小さい開口の扱いは要確認）");
           break;
         }
       }
     }
+    // Lane wallmove1 (docs/lanes/wallmove1.md): every wall of the calculation (筋かい・面材・準耐力壁等) against the walls drawn: one
+    // whose wall was moved, deleted, made shorter or lowered stayed counted where it was, told as enough. Compared in a
+    // storey where any wall is drawn; one with none (a frame alone, or not drawn yet) keeps the person's word, but for a wall
+    // put in on a drawn one (its host). A 準耐力壁 (not a 腰壁・垂れ壁) with an opening in
+    // its interval is not counted either: its boards are not whole there.
+    {
+      const auto drawn = drawnWalls(d);
+      const auto& list = in.at("floors");
+      std::vector<std::optional<double>> base(list.size());
+      std::optional<double> eaves;  // the frame's 桁天端, over the last storey
+      for (const auto& l : d.settings().levels)
+        if (l.name.find("桁天端") != std::string::npos && (!eaves || l.elevation > *eaves)) eaves = l.elevation;
+      for (std::size_t k = 0; k < list.size(); ++k) {
+        const std::string id = list[k].value("id", std::string());
+        int n = doc::floorLevelStorey(list[k].value("name", id));
+        if (n == 0) n = doc::floorLevelStorey(id + "FL");
+        for (const auto& l : d.settings().levels)
+          if (n != 0 && doc::floorLevelStorey(l.name) == n && (!base[k] || l.elevation < *base[k])) base[k] = l.elevation;
+      }
+      std::optional<std::vector<doc::OpeningRow>> openings;  // read only when a 準耐力壁 asks
+      std::size_t entry = 0;
+      for (Wall& wall : walls) {
+        const json& given = in.at("walls")[entry++];
+        if (!wall.geometric) continue;
+        const auto at = std::find_if(list.begin(), list.end(), [&](const json& f) { return f.value("id", std::string()) == wall.floor; });
+        if (at == list.end()) continue;
+        const auto k = static_cast<std::size_t>(at - list.begin());
+        if (!base[k]) continue;
+        WallInterval where;
+        where.alongX = wall.direction == "X", where.line = wall.line, where.a = wall.a, where.b = wall.b, where.z0 = *base[k];
+        if (k + 1 < list.size()) where.z1 = base[k + 1];
+        else if (eaves && *eaves > *base[k] + 1500) where.z1 = eaves;
+        where.partial = wall.result.value("semi_part", std::string()) == "腰壁・垂れ壁";
+        const bool drawnHere = std::any_of(drawn.begin(), drawn.end(), [&](const DrawnWall& w) {
+          return w.z1 > where.z0 + 300 && w.z0 < where.z0 + (where.z1 ? *where.z1 - where.z0 : 2400) / 2;
+        });
+        if (!drawnHere && !(given.contains("bearing_wall") && given.at("bearing_wall").value("host", json()).is_string())) continue;
+        if (const std::string why = wallMissing(drawn, where); !why.empty()) {
+          wall.result["no_drawn_wall"] = why;
+          wall.result["place"] = placeOf(d, wall);
+          wall.result["reasons"].push_back(why + "。耐力壁として数えません");
+          continue;
+        }
+        if (where.partial || (!wall.semi && !supportOnly)) continue;  // (a brace's: with the frame's braces, above)
+        if (!openings) openings = doc::openingSchedule(d).rows;
+        for (const doc::OpeningRow& r : *openings) {
+          const bool alongX = where.alongX;
+          if (r.width <= 0 || std::abs(alongX ? r.normal.X() : r.normal.Y()) > 1e-3 || std::abs(r.normal.Z()) > 1e-6) continue;
+          const double across = alongX ? (wall.line - r.center.Y()) * r.normal.Y() : (wall.line - r.center.X()) * r.normal.X();
+          const double middle = alongX ? r.center.X() : r.center.Y();
+          if (across < -r.depth - 50 || across > 50 || r.center.Z() < where.z0 - 1 || (where.z1 && r.center.Z() >= *where.z1)) continue;
+          if (std::min(middle + r.width / 2, wall.b) - std::max(middle - r.width / 2, wall.a) <= 1) continue;
+          const std::string why = "準耐力壁の区間に開口（" + r.hostName + "）があります";
+          if (wall.result.contains("panel_opening")) break;
+          wall.result["panel_opening"] = r.hostName;
+          wall.result["place"] = placeOf(d, wall);
+          wall.result["reasons"].push_back(why + "。準耐力壁として数えません（腰壁・垂れ壁なら、高さを入れ直します）");
+          break;
+        }
+      }
+    }
+    if (supportOnly) return json{{"walls_off", wallsOffOf(d, in, walls)}}.dump();
     // Two designations on the same physical interval cannot earn twice the
     // resistance, even with different specifications or reversed endpoints.
     for (std::size_t i = 0; i < walls.size(); ++i)
@@ -1726,7 +1810,10 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               if (w.result.contains("through_opening"))  // lane auditfix1
                 uncountedWhy.push_back("筋かいが開口（" + w.result.at("through_opening").get<std::string>() + "）の中を通る耐力壁があり、数えていません"),
                     throughOpenings += "。" + uncountedWhy.back().get<std::string>();
-              else
+              else if (w.result.contains("no_drawn_wall")) {  // lane wallmove1: where each is, in the list after the words
+                const json why = "描いた壁と合わない耐力壁があり、数えていません（耐力壁を今の壁に合わせます）";
+                if (std::find(uncountedWhy.begin(), uncountedWhy.end(), why) == uncountedWhy.end()) uncountedWhy.push_back(why);
+              } else
                 uncountedWhy.push_back("未評価の耐力壁があります（内訳参照）");
             } else {
               existing += w.result.at("effective_m").get<double>();
@@ -2120,6 +2207,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     if (!scoped) blockers.push_back("計算対象の架構が異なるか削除されました");
     if (!inOrder) blockers.push_back(kFloorOrder);
     if (in.value("input_basis", std::string()).empty()) blockers.push_back("荷重・面積・区域の入力根拠が未記入です");
+    const json off = wallsOffOf(d, in, walls);  // lane wallmove1: said only when there are any: a model where nothing moved answers as before
     json out = {{"system", "timber"},
                 {"checker_version", kVersion},
                 {"as_of", date},
@@ -2143,6 +2231,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                 {"complete", complete},
                 {"comparison_tolerance_m", 1e-10},
                 {"unassessed", {"準耐力壁等の脆性的な破壊の確認（入力の確認のみ）", "下屋の重さ・平屋としての必要壁量（入力の値のまま）", "断面", "基礎"}}};
+    if (!off.empty()) out["walls_off"] = off;
     return out.dump();
   } catch (const std::exception& e) {
     return Result<std::string>::failure(e.what());
@@ -2174,6 +2263,13 @@ std::string leftOutNote(const json& report, const std::string& floor) {
     if (row.value("floor", std::string()) != floor || !row.contains("walls_left_out")) continue;
     text += (text.empty() ? "" : "　") + row.value("direction", std::string()) + " 方向の壁量：" + leftOutWords(row);
   }
+  return text;
+}
+
+std::string wallsOffNote(const json& report) {
+  std::string text;
+  if (!report.is_object() || !report.contains("walls_off")) return text;
+  for (const auto& w : report.at("walls_off")) text += (text.empty() ? "" : "\n") + ("要確認：" + w.at("text").get<std::string>());
   return text;
 }
 
