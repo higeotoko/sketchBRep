@@ -152,6 +152,32 @@ TEST_F(SmallFix, FireRangeWordsFindAClearPlaceWhenTheSidesAreTaken) {
   EXPECT_TRUE(leader);
 }
 
+// base498: notes taller than the room a sheet has beside one row: on sheets of their own at the end, nothing off the paper.
+TEST_F(SmallFix, NotesTooManyForTheTablesSheetHaveTheirOwn) {
+  draw::Table t;
+  t.title = "横架材の検討表";
+  t.headers = {"位置", "判定"};
+  for (int r = 0; r < 60; ++r) t.rows.push_back({"X" + std::to_string(r), "内"});
+  std::string longNote;
+  for (int k = 0; k < 40; ++k) longNote += "注記の文。荷重の出典と含む物を長く書く。";
+  for (int k = 0; k < 12; ++k) t.notes.push_back(std::to_string(k) + " " + longNote);
+  draw::SheetSpec spec;
+  spec.paper = "A3";
+  const auto pages = draw::fitTable(t, spec);
+  std::size_t rows = 0, notes = 0;
+  for (std::size_t i = 0; i < pages.size(); ++i) {
+    EXPECT_EQ(pages[i].title, t.title + "（" + std::to_string(i + 1) + "/" + std::to_string(pages.size()) + "）");
+    (pages[i].headers == t.headers ? rows : notes) += pages[i].rows.size();
+    const auto sheet = draw::tableSheet(pages[i], spec);
+    ASSERT_TRUE(sheet);
+    EXPECT_FALSE(sheet->overflows) << pages[i].title;
+    EXPECT_EQ(draw::fitTable(pages[i], spec).size(), 1u);
+  }
+  EXPECT_EQ(rows, 60u);
+  EXPECT_EQ(notes, 12u);
+  EXPECT_LE(pages.size(), 8u);  // (a row a sheet before)
+}
+
 // (4) A table wider than the paper with many rows and long notes (as example F's 柱頭柱脚金物算定表): its pages are
 // numbered once through it (（1/N）〜（N/N）), and each page fitted again (as the drawing set does) stays one page, its
 // title as it was (example F had 「（3/3）（1/2）」「（3/3）（2/2）」).

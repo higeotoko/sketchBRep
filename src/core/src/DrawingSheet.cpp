@@ -5380,6 +5380,23 @@ std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
     pages.insert(pages.begin() + static_cast<std::ptrdiff_t>(k), std::make_move_iterator(again.begin()), std::make_move_iterator(again.end()));
     k += n - 1;
   }
+  // base498 (例題H の横架材の検討表): notes too many for the room under even one row ran off the paper's foot. They are a table
+  // of their own then, on the last sheets, and the rows' last sheet says so.
+  static const std::string kNotesApart = "注は、この表の終わりの紙にあります";
+  if (!given.notes.empty() && given.notes != std::vector<std::string>{kNotesApart} &&
+      std::any_of(pages.begin(), pages.end(), [&](const Table& t) { return !t.notes.empty() && !tableFits(t, availW, availH); })) {
+    Table rows = given, notes;
+    rows.notes = {kNotesApart};
+    notes.title = given.title;
+    notes.headers = {"注"};
+    for (const std::string& n : given.notes) {
+      std::string cell;
+      for (const std::string& l : wrapCell(withoutLineFeeds(paperWords(n)), std::min(300.0, availW) - 2 * kCellPad)) cell += (cell.empty() ? "" : "\n") + l;
+      if (!cell.empty()) notes.rows.push_back({cell});
+    }
+    pages = fitTable(rows, spec);
+    splitTableToFit(notes, availW, availH, 0, pages);
+  }
   if (pages.size() > 1)
     for (std::size_t i = 0; i < pages.size(); ++i)
       pages[i].title = given.title + "（" + std::to_string(i + 1) + "/" + std::to_string(pages.size()) + "）";

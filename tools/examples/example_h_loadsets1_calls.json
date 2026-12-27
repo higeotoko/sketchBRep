@@ -1,0 +1,17 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "set_load_inputs", "args": {"keep_others": true, "parts": {"roof:slate": {"row": "src_roof_slate"}, "wall_out:exterior_siding": {"row": "src_wall_siding_ply9"}, "wall_in:exterior_siding": {"row": "src_wall_board_125"}, "wall_out:interior_board": {"row": "src_wall_board_125"}, "wall_in:interior_board": {"row": "src_wall_board_125"}, "ceiling": {"row": "src_ceiling_board_95"}, "purlin": {"row": "src_roof_frame"}}}, "note": "架空の値をやめ、公的な資料の行にする（loadsets1）。床は今のまま（令第84条 板張）"},
+ {"tool": "add_frame_column", "args": {"at": [2730, 3640], "storey": 1, "preview": true}, "save": "xc"},
+ {"tool": "add_frame_column", "args": {"at": [2730, 3640], "storey": 1, "preview": false, "expected_revision": "$xc.revision"}, "note": "1 階の柱：和室の北の壁と納戸の東の壁がぶつかる角。2 階床梁の支えの間が 5,460 → 3,640 mm になる", "stop_on_error": false},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_upper_column_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "check_structure", "args": {}, "stop_on_error": false},
+ {"tool": "check_foundation", "args": {}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_h}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
