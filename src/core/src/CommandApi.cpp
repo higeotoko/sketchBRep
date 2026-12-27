@@ -41,6 +41,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingSetCheck.h"
+#include "sbr/doc/EditEffects.h"  // lane effects1
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
@@ -96,6 +97,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <iterator>
@@ -11110,290 +11112,15 @@ const std::vector<CommandDef>& commands() {
              tally(f.severity);
              ++total;
            }
-         if (wanted.empty())
-           for (const auto& f : construction::membersThroughRoofs(m.document())) {
-             model.push_back({{"kind", "frame_through_roof"}, {"severity", doc::drawingFindingSeverity("frame_through_roof")}, {"text", f.text},
-                              {"roof", f.roof}, {"members", f.members}, {"most_mm", std::round(f.most * 10) / 10}});
-             tally(doc::drawingFindingSeverity("frame_through_roof"));
-             ++total;
-           }
-         // Lane sillwall: outer walls over a sill that do not come down past it: the sill shows in elevations.
+         // Lane effects1: what is found of the model alone, with no sheet looked at: the same list for the effects of an edit.
          if (wanted.empty()) {
-           std::vector<doc::ObjectId> open;
-           for (const auto& f : doc::Modeler::wallSillFits(m.document()))
-             if (f.status == "open") open.push_back(f.wall);
-           if (!open.empty()) {
-             model.push_back({{"kind", "wall_above_sill"},
-                              {"text", "外壁 " + std::to_string(open.size()) + " 枚が、下の土台まで下りていません。立面図・断面図で、基礎の上の土台がむき出しに見えます。"
-                                       "ツール › 基礎 › 「外壁を土台まで下ろす（水切り）」で下ろします"},
-                              {"walls", open}, {"severity", doc::drawingFindingSeverity("wall_above_sill")}});
-             tally(doc::drawingFindingSeverity("wall_above_sill"));
+           const json found = json::parse(doc::drawingSetModelFindings(m.document()));
+           for (const json& f : found) {
+             tally(f.at("severity").get<std::string>());
              ++total;
+             model.push_back(f);
            }
          }
-         // Lane doma: an earth floor (a room's floor under the FL) that is no shape yet, or out of date.
-         if (wanted.empty()) {
-           const auto issues = doc::earthFloorIssues(m.document());
-           if (!issues.empty()) {
-             std::string joined;
-             for (const std::string& t : issues) joined += (joined.empty() ? "" : "\n") + t;
-             model.push_back({{"kind", "earth_floor_not_shaped"}, {"severity", doc::drawingFindingSeverity("earth_floor_not_shaped")},
-                              {"text", joined}, {"count", issues.size()}});
-             tally(doc::drawingFindingSeverity("earth_floor_not_shaped"));
-             ++total;
-           }
-         }
-         // Lane refbuild3: a lowered floor out of date, or a part of it not evaluated.
-         if (wanted.empty()) {
-           const auto issues = doc::loweredFloorIssues(m.document());
-           if (!issues.empty()) {
-             std::string joined;
-             for (const std::string& t : issues) joined += (joined.empty() ? "" : "\n") + t;
-             model.push_back({{"kind", "lowered_floor"}, {"severity", doc::drawingFindingSeverity("lowered_floor")},
-                              {"text", joined}, {"count", issues.size()}});
-             tally(doc::drawingFindingSeverity("lowered_floor"));
-             ++total;
-           }
-         }
-         // docs/467 §6: an opening wider than the clear width between its columns (the frame kept them at its edges and said
-         // so when it was made; the sheets show the door over the columns).
-         if (wanted.empty()) {
-           std::map<std::string, int> columnsIn;  // "host index" -> how many columns it runs into
-           for (const doc::Object& o : m.document().objects())
-             if (const auto it = o.attributes.find("opening_edge_in_column"); it != o.attributes.end()) ++columnsIn[it->second];
-           if (!columnsIn.empty())
-             for (const doc::OpeningRow& r : doc::openingSchedule(m.document()).rows) {
-               const auto it = columnsIn.find(r.host + " " + std::to_string(r.index));
-               if (it == columnsIn.end()) continue;
-               model.push_back({{"kind", "opening_over_column"}, {"severity", "warning"}, {"ids", {r.host}}, {"opening", r.openingId},
-                                {"columns", it->second},
-                                {"text", "開口 " + (r.mark.empty() ? r.hostName : r.mark) + "（幅 " + std::to_string(std::lround(r.width)) +
-                                             "）の縁が、脇の柱 " + std::to_string(it->second) +
-                                             " 本に掛かります。柱の内法に収まる幅にするか、開口か柱の位置を動かします"}});
-               tally("warning");
-               ++total;
-             }
-         }
-         // Lane auditfix1 (審査 A-4): columns and braces running through a door or a window: the sheets show both, and a brace
-         // there cannot be a 耐力壁's. (The studs are the stage 3 row's.)
-         if (wanted.empty()) {
-           std::map<std::string, std::vector<const doc::OpeningMember*>> byOpening;
-           const doc::OpeningMembers through = doc::membersThroughOpenings(m.document());
-           for (const auto& one : through.members)
-             if (!one.edge && one.kind != "stud") byOpening[one.hostName + " の " + one.opening].push_back(&one);
-           for (const auto& [where, members] : byOpening) {
-             json ids = json::array();
-             std::string columns, braces;
-             for (const auto* one : members) {
-               ids.push_back(one->id);
-               std::string& list = one->kind == "brace" ? braces : columns;
-               list += (list.empty() ? "" : "・") + one->name;
-             }
-             std::string text = "開口（" + where + "）の中を";
-             if (!columns.empty()) text += "柱（" + columns + "）";
-             if (!braces.empty()) text += std::string(columns.empty() ? "" : "と") + "筋かい（" + braces + "）";
-             text += "が通っています。" + std::string(braces.empty() ? "" : "この筋かいの壁は耐力壁に数えていません（壁量計算表・耐力壁の一覧は未評価）。") +
-                     "開口か、柱・筋かいの位置を動かします";
-             model.push_back({{"kind", "member_in_opening"}, {"severity", doc::drawingFindingSeverity("member_in_opening")}, {"ids", ids},
-                              {"text", text}, {"basis", "建築基準法施行令 第46条第1項・第4項（釣合い良く配置した軸組）、第47条第1項"}});
-             tally(doc::drawingFindingSeverity("member_in_opening"));
-             ++total;
-           }
-         }
-         // Lane drawcheck §12 (ペルソナ 2 G-02): a roof, a canopy, a balcony past the site's boundary (法第44条 on a road's side).
-         if (wanted.empty())
-           for (const doc::SiteOverhang& o : doc::siteOverhangs(m.document())) {
-             const std::string severity = o.road ? "error" : "warning";
-             model.push_back({{"kind", "over_site_boundary"}, {"severity", severity}, {"text", doc::siteOverhangText(o)},
-                              {"part", o.part}, {"edge", o.edge + 1}, {"road", o.road}, {"over_mm", std::round(o.overMm)},
-                              {"basis", o.road ? "建築基準法 第44条第1項（道路内の建築制限）" : "建築基準法施行令 第1条第一号（敷地）"}});
-             tally(severity);
-             ++total;
-           }
-         // Lane frame5 (N1-01・G-09): a 基礎天端 under GL+300 (告示1347号 第一 第3項三号); a stair whose floor above is closed.
-         if (wanted.empty()) {
-           for (const auto& issue : construction::foundationRiseIssues(m.document())) {
-             model.push_back({{"kind", "foundation_rise_short"}, {"severity", "warning"}, {"text", construction::foundationRiseText(issue)},
-                              {"frame", issue.frameId}, {"rise_mm", std::round(issue.rise)}, {"shortfall_mm", std::round(issue.shortfall)},
-                              {"basis", "平成12年建設省告示第1347号 第一 第3項三号（布基礎は第4項一号）"}});
-             tally("warning");
-             ++total;
-           }
-           // Lane sheetfix1 (A-5, A-6): bolts standing in a 人通口; the 人通口 that do not fit the guide's example.
-           for (const auto& c : doc::passageBoltClashes(m.document())) {
-             model.push_back({{"kind", "bolt_in_passage"}, {"severity", "warning"},
-                              {"text", c.plan + " の" + (c.added ? "足した" : "") + "人通口（" + std::to_string(std::llround(c.x)) + ", " + std::to_string(std::llround(c.y)) +
-                                           "）の中に、アンカーボルトが " + std::to_string(c.bolts.size()) + " 本立ちます。" +
-                                           (c.jointInTheWay ? "土台の継手が、置ける所（" + std::to_string(std::llround(c.freeX)) + ", " + std::to_string(std::llround(c.freeY)) +
-                                                             "）をふさいでいます。架構を作り直すと継手がそこをよけ、続けて基礎を作り直すと人通口がそこへ移ります。"
-                                            : c.unavoidable ? "この立上りには、決まった位置のボルト（土台の端・継手・耐力壁の柱のそば）を避けて置ける所がありません。土台の継手か耐力壁の位置を変えるか、"
-                                                         "この区画に床下点検口を設けて人通口を外します。"
-                                            : c.added ? "基礎を作り直すとボルトを避けた所に置き直します。"
-                                                    : "人通口を立上りに沿って " + std::to_string(std::llround(c.moveMm)) + " mm ずらします（土台の端・継手・耐力壁の柱のそばのボルトは位置の決まりが先です。"
-                                                      "それ以外のボルトは、架構を作り直すと人通口を避けます）。")},
-                              {"at", {std::round(c.x), std::round(c.y)}}, {"bolts", c.bolts}, {"auto", c.added}, {"move_mm", c.moveMm}});
-             tally("warning");
-             ++total;
-           }
-           if (const auto guide = doc::passageGuideReport(m.document()); guide.ng + guide.undecided > 0) {
-             model.push_back({{"kind", "passage_guide"}, {"severity", "warning"}, {"text", guide.text}, {"passages", guide.passages},
-                              {"basis", doc::kPassageBasis}});
-             tally("warning");
-             ++total;
-           }
-           // Lane frame5b (N3-02): a wall no frame member is near (a wall drawn after the frame, or left out of its plan).
-           for (const auto& w : construction::wallsWithoutFrame(m.document())) {
-             model.push_back({{"kind", "wall_without_frame"}, {"severity", "warning"},
-                              {"text", "壁「" + w.name + "」の所に、木造架構「" + w.frame + "」の柱・土台・間柱がありません（壁が架構の範囲から約 " +
-                                           std::to_string(static_cast<long long>(std::llround(w.beyond))) +
-                                           " mm 外にあります）。伏図・金物の図にも出ません。「壁から架構を作る」で作り直して範囲を壁の全部に合わせます。"},
-                              {"wall", w.wall}, {"frame", w.frameId}, {"beyond_mm", std::round(w.beyond)}});
-             tally("warning");
-             ++total;
-           }
-           // Lane beams2: a 横架材 over its long-term allowable stress (参考値) is named: the beam, what it carries, the way out.
-           {
-             const json all = json::parse(doc::allBeamChecks(m.document()), nullptr, false);
-             // Lane sheetfix1: the long spans not worked out (A-3, one warning) and the eaves with nothing under them (A-4).
-             if (all.is_object()) {
-               json longOnes = json::array();
-               double most = 0;
-               for (const auto& b : all.value("beams", json::array()))
-                 if (b.contains("long_span")) {
-                   const double mm = b.at("long_span").value("span_mm", 0.0);
-                   longOnes.push_back({{"beam", b.value("id", std::string())}, {"storey", b.value("storey", std::string())}, {"name", b.value("name", std::string())},
-                                       {"axis", b.value("axis", std::string())}, {"line_mm", b.value("line_mm", 0.0)}, {"span_mm", mm}, {"supports_found", b.at("long_span").value("supports_found", true)}});
-                   most = std::max(most, mm);
-                 }
-               if (!longOnes.empty()) {
-                 model.push_back({{"kind", "beam_long_span"}, {"severity", "warning"},
-                                  {"text", "支えの間が 4 m を超える横架材 " + std::to_string(longOnes.size()) + " 本を計算できていません（いちばん長い所 " +
-                                               std::to_string(std::llround(most)) + " mm）。長さだけを知らせています（4 m は目安で、法令の限度ではありません）。"
-                                               "途中に柱を足すか、荷重と梁の材を入れて計算します（構造・材料の入力）。"},
-                                  {"beams", longOnes}});
-                 tally("warning");
-                 ++total;
-               }
-               for (const auto& e : all.value("unsupported_roof_edges", json::array())) {
-                 json f = e;
-                 f["kind"] = "roof_edge_unsupported";
-                 f["severity"] = "warning";
-                 model.push_back(f);
-                 tally("warning");
-                 ++total;
-               }
-             }
-             if (all.is_object())
-               for (const auto& b : all.value("beams", json::array()))
-                 if (b.value("status", std::string()) == "over") {
-                   model.push_back({{"kind", "beam_over"}, {"severity", "warning"}, {"text", "横架材「" + b.value("name", std::string()) + "」（" + b.value("storey", std::string()) + "）が参考の照合で許容を超えます：" + b.value("text", std::string())},
-                                    {"beam", b.value("id", std::string())}, {"basis", "令第82条・第89条（長期の許容応力度）・告示第1452号・第1459号の参考の照合（構造計算書ではありません）"}});
-                   tally("warning");
-                   ++total;
-                 }
-           }
-           for (const auto& issue : doc::Modeler::stairFloorIssues(m.document())) {
-             model.push_back({{"kind", "stair_floor_closed"}, {"severity", "warning"},
-                              {"text", "階段「" + issue.name + "」が着く階の床を床の部材 " + std::to_string(issue.closing) +
-                                           " 枚が塞いでいます（開口が無く、2 階平面図に階段が描かれません）。架構を作り直すと階段の範囲を床の開口にします"
-                                           "（スラブは open_floor_for_stair）。"},
-                              {"stair", issue.stair}, {"closing", issue.closing}, {"closers", issue.closers}});
-             tally("warning");
-             ++total;
-           }
-         }
-         // Lane drawcheck §12 (ペルソナ 2 G-05): in a 防火地域 / 準防火地域, the openings in the 延焼のおそれのある部分 with no
-         // 防火設備 given (法第61条), and those whose storey could not be read (not compared at all).
-         if (wanted.empty()) {
-           const auto fire = doc::fireSpreadStudy(m.document(), false, true);
-           json missing = json::array(), unread = json::array();
-           for (const auto& r : fire.openings) {
-             if (r.status == doc::FireSpreadStudy::Status::EquipmentMissing) missing.push_back(r.row.mark.empty() ? r.row.host : r.row.mark);
-             if (r.status == doc::FireSpreadStudy::Status::Unchecked && r.note == "開口の所属階を確認")
-               unread.push_back(r.row.mark.empty() ? r.row.host : r.row.mark);
-           }
-           if (!missing.empty()) {
-             model.push_back({{"kind", "fire_equipment_missing"}, {"severity", "warning"},
-                              {"text", "延焼のおそれのある部分の外壁の開口 " + std::to_string(missing.size()) +
-                                           " か所に防火設備が未入力です（防火地域・準防火地域：建築基準法 第61条）。開口を選んで防火設備を入れます。"
-                                           "表「外壁・軒裏・開口部の延焼確認」に「防火設備が未入力」と出ています。"},
-                              {"openings", missing}, {"basis", "建築基準法 第61条"}});
-             tally("warning");
-             ++total;
-           }
-           // Lane bugfix2 (コードレビュー 15): the storeys not read from the levels' names: nothing compared, said so.
-           if (fire.configured && fire.floors.empty() && !m.document().settings().levels.empty()) {
-             model.push_back({{"kind", "fire_levels_unread"}, {"severity", "warning"},
-                              {"text", "延焼のおそれのある部分の照合で、階（1 階の床・2 階の床）をレベルの名前から読めませんでした（「1FL」「1階」などの名前に"
-                                       "します。同じ高さに 2 つ、1 階が無い時も読めません）。開口と外壁の照合をしていません。"}});
-             tally("warning");
-             ++total;
-           }
-           if (!unread.empty()) {
-             model.push_back({{"kind", "fire_opening_unread"}, {"severity", "warning"},
-                              {"text", "開口 " + std::to_string(unread.size()) + " か所の階を読めず、延焼のおそれのある部分の照合をしていません"
-                                       "（開口が載る壁の階と、開口の高さを確かめます）。"},
-                              {"openings", unread}});
-             tally("warning");
-             ++total;
-           }
-         }
-         // Lane persona3a: what the sheets say differently of the same house after it was changed. K-02: rooms without
-         // a floor (counted as floor, the 求積図・計画概要 and stage 3 say it); K-04: the wall quantity's inputs no longer
-         // the model's; K-09: one mark over openings of different product numbers.
-         if (wanted.empty()) {
-           for (const doc::AreaRow& r : doc::areaTable(m.document()).rows) {
-             if (r.roomsWithoutFloor.empty()) continue;
-             std::string names;
-             for (const auto& n : r.roomsWithoutFloor) names += (names.empty() ? "" : "・") + n;
-             model.push_back({{"kind", "room_without_floor"}, {"severity", doc::drawingFindingSeverity("room_without_floor")}, {"level", r.level}, {"rooms", r.roomsWithoutFloor},
-                              {"area_m2", std::round(r.roomsWithoutFloorArea / 1e4) / 100},
-                              {"text", r.level + "：床（スラブ）の無い室 " + names + "。面積の表・求積図・計画概要では床として数えています。"
-                                       "床ならスラブツールで床を描き、吹抜けなら室を外します"}});
-             ++total;
-             tally("warning");
-           }
-           for (const doc::InputDiffer& d : doc::inputDiffers(m.document())) {
-             model.push_back({{"kind", d.kind}, {"severity", "warning"}, {"text", d.text}});
-             tally("warning");
-             ++total;
-           }
-           if (m.document().settings().wallCalculation != "{}")
-             if (const auto made = construction::checkWallQuantity(m.document())) {
-               const json report = json::parse(*made, nullptr, false);
-               if (report.is_object() && !report.value("model_differs", json::array()).empty()) {
-                 std::string text;
-                 for (const auto& d : report.at("model_differs")) text += (text.empty() ? "" : "\n") + d.value("text", std::string());
-                 model.push_back({{"kind", "wall_inputs_differ"}, {"severity", doc::drawingFindingSeverity("wall_inputs_differ")}, {"differs", report.at("model_differs")},
-                                  {"text", "壁量の計算の入力がモデルと違います（壁量計算表・見付面積算定図）：\n" + text}});
-                 ++total;
-             tally("warning");
-               }
-             }
-           for (const doc::OpeningTypeRow& t : doc::openingSchedule(m.document()).types) {
-             if (t.products.empty()) continue;
-             std::string list;
-             for (const auto& p : t.products) list += (list.empty() ? "" : "・") + p;
-             model.push_back({{"kind", "mark_over_products"}, {"severity", doc::drawingFindingSeverity("mark_over_products")}, {"mark", t.mark}, {"products", t.products},
-                              {"text", t.mark + "：同じ符号に品番の違う開口 " + list + "（建具表には 1 つしか出ません）"}});
-             ++total;
-             tally("warning");
-           }
-         }
-         if (wanted.empty())  // lane energyfix: inputs that contradict one another on the sheets, or are missing there
-           for (const doc::SheetAgreementFinding& f : doc::sheetAgreementFindings(m.document())) {
-             model.push_back({{"kind", f.kind}, {"severity", doc::drawingFindingSeverity(f.kind)}, {"text", f.text}, {"ids", f.ids}});
-             ++total;
-             tally("warning");
-           }
-         if (wanted.empty())  // lane sitefix1: what does not fit when the house is built as drawn
-           for (const doc::SiteFit& f : doc::siteFits(m.document())) {
-             if (f.elsewhere) continue;
-             model.push_back({{"kind", f.kind}, {"severity", "warning"}, {"text", f.text + "。" + f.todo + "。"}, {"ids", f.ids},
-                              {"at", {std::round(f.at.X()), std::round(f.at.Y())}}});
-             ++total;
-             tally("warning");
-           }
          json result{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
                      {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
          // Lane forms1: the 確認申請書・建築計画概要書's items still 未入力 (the application and kept sets print the forms).
@@ -12599,6 +12326,84 @@ std::string numberOutOfRange(const json& v, const std::string& key) {
   return {};
 }
 
+// ---- lane effects1 (docs/lanes/effects1.md): what an edit did to the checks ----
+constexpr const char* kEffectsWords =
+    "what the edit did to the checks, in the answer's 'effects': 'added' (problems more), 'gone' (problems less) and 'changed' (another "
+    "state or other figures), each {id, title, stage, before, after, where, text (with how to put it right), was / is (the lines that differ), "
+    "command, ids}, with counts and 'not_looked_at'. true: permit_checks' stages 1-9 (check_wall_quantity's rows are stage 7's) and what "
+    "check_drawing_set finds of the model, a few seconds on a whole house; \"stages\": also what stages 7 and 10 draw; \"all\": also the "
+    "drawing set made and looked over (a minute or so). Read once for a whole batch, wherever in it it is given. Left out: nothing is read and the "
+    "edit takes as long as it did. The first call reads the model before the edit too; the next one has that already.";
+
+// 'effects' of a request, taken out of its arguments (and out of a batch's steps: read once, for the whole). none: not asked.
+std::optional<doc::EffectLevel> takeEffects(json& request, std::string& problem) {
+  if (!request.is_object() || !request.contains("args") || !request["args"].is_object()) return std::nullopt;
+  std::optional<doc::EffectLevel> level;
+  const auto take = [&](json& args) {
+    const auto it = args.find("effects");
+    if (it == args.end()) return;
+    const json v = *it;
+    args.erase(it);
+    std::optional<doc::EffectLevel> one;
+    if (v == true || v == "quick") one = doc::EffectLevel::Quick;
+    else if (v == "stages") one = doc::EffectLevel::Stages;
+    else if (v == "all") one = doc::EffectLevel::All;
+    else if (v != false && !v.is_null()) problem = "'effects' is true, \"stages\" or \"all\"";
+    if (one && (!level || *one > *level)) level = one;
+  };
+  json& args = request["args"];
+  take(args);
+  const std::string name = request.contains("command") && request["command"].is_string() ? request["command"].get<std::string>() : std::string();
+  if ((name == "batch" || name == "edit_each") && args.contains("commands") && args["commands"].is_array())
+    for (json& step : args["commands"])
+      if (step.is_object() && step.contains("args") && step["args"].is_object()) take(step["args"]);
+  return level;
+}
+
+// The first `most` bytes, cut between characters.
+std::string firstOf(const std::string& s, std::size_t most) {
+  if (s.size() <= most) return s;
+  std::size_t end = most;
+  while (end > 0 && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80) --end;
+  return s.substr(0, end) + "…";
+}
+
+json effectsJson(const doc::EditEffects& e, const char* level, double ms) {
+  constexpr std::size_t kMost = 15;     // of each list
+  constexpr std::size_t kText = 480, kLine = 240;
+  const auto rowJson = [&](const doc::EffectRow& r, bool words) {
+    json j = {{"id", r.id}, {"check", r.source}, {"title", r.title}, {"after", r.state}};
+    if (r.stage > 0) {
+      j["stage"] = r.stage;
+      if (const std::string command = help::permitRowCommand(r.stage, r.title.substr(0, r.title.find("："))); !command.empty()) j["command"] = command;
+    }
+    if (!r.where.empty()) j["where"] = r.where;
+    if (words) j["text"] = firstOf(r.text, kText);
+    if (!r.ids.empty()) j["ids"] = std::vector<doc::ObjectId>(r.ids.begin(), r.ids.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(r.ids.size(), 5)));
+    return j;
+  };
+  const auto changeJson = [&](const doc::EffectChange& c, bool words) {
+    json j = rowJson(c.after, words);
+    j["before"] = c.before.state;
+    json was = json::array(), is = json::array();
+    for (const auto& l : c.was) was.push_back(firstOf(l, kLine));
+    for (const auto& l : c.is) is.push_back(firstOf(l, kLine));
+    j["was"] = was, j["is"] = is;
+    return j;
+  };
+  json added = json::array(), gone = json::array(), changed = json::array();
+  for (const auto& c : e.worse) if (added.size() < kMost) added.push_back(changeJson(c, true));
+  for (const auto& r : e.added)
+    if (added.size() < kMost) added.push_back(rowJson(r, true)), added.back()["before"] = nullptr;
+  for (const auto& r : e.gone)
+    if (gone.size() < kMost) gone.push_back(rowJson(r, false)), gone.back()["before"] = r.state, gone.back()["after"] = nullptr;
+  for (const auto& c : e.better) if (gone.size() < kMost) gone.push_back(changeJson(c, false));
+  for (const auto& c : e.changed) if (changed.size() < kMost) changed.push_back(changeJson(c, false));
+  return json{{"level", level}, {"counts", {{"added", e.more()}, {"gone", e.less()}, {"changed", e.changed.size()}}},
+              {"added", added}, {"gone", gone}, {"changed", changed}, {"not_looked_at", e.notLooked}, {"read_ms", std::llround(ms)},
+              {"note", "the checks' answers compared, before and after; not a judgement, and nothing is said of what is in not_looked_at"}};
+}
+
 // The answer as text: a broken byte in it (a path, another program's name) must not take the program down.
 std::string answerText(const json& answer) { return answer.dump(-1, ' ', false, json::error_handler_t::replace); }
 
@@ -12620,6 +12425,26 @@ std::string CommandApi::execute(const std::string& requestJson) {
   if (request.is_object() && request.contains("args"))
     if (const std::string key = numberOutOfRange(request["args"], "args"); !key.empty())
       return answerText({{"ok", false}, {"error", "'" + key + "': a number out of range (at most 2147483647)"}});
+  // Lane effects1: read before the edit (at once when the last answer read it), and again after it.
+  std::string effectsProblem;
+  const std::optional<doc::EffectLevel> wantsEffects = takeEffects(request, effectsProblem);
+  if (!effectsProblem.empty()) return answerText({{"ok", false}, {"error", effectsProblem}});
+  const bool edits = wantsEffects && effectOf(answerText(request)) == Effect::ModelWrite;
+  std::shared_ptr<const doc::EffectReading> effectsBefore;
+  std::string effectsUnread;
+  const auto readForEffects = [&]() -> std::shared_ptr<const doc::EffectReading> {
+    try {
+      return doc::readEffects(modeler_.document(), *wantsEffects);
+    } catch (const std::exception& e) {
+      effectsUnread = e.what();
+    } catch (const Standard_Failure& e) {
+      effectsUnread = sbr::kernelMessage(e);
+    }
+    return nullptr;
+  };
+  const auto effectsFrom = std::chrono::steady_clock::now();
+  if (edits) effectsBefore = readForEffects();
+  double effectsMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - effectsFrom).count();
   const bool inGroup = modeler_.history().inGroup();
   saidShort = false;
   NotesScope beside;  // lane mcpwalk1
@@ -12648,6 +12473,21 @@ std::string CommandApi::execute(const std::string& requestJson) {
     if (result.value("ok", false)) result = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
   }
   if (trial) modeler_.history().endTrial(result.value("ok", false));
+  if (wantsEffects && result.value("ok", false)) {  // lane effects1
+    json said;
+    if (!edits) {
+      said = {{"none", "nothing compared: this call only reads, or is of the view or of files"}};
+    } else {
+      const auto from = std::chrono::steady_clock::now();
+      const auto after = effectsBefore ? readForEffects() : nullptr;
+      effectsMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+      const char* level = *wantsEffects == doc::EffectLevel::Quick ? "quick" : *wantsEffects == doc::EffectLevel::Stages ? "stages" : "all";
+      if (after) said = effectsJson(doc::compareEffects(*effectsBefore, *after), level, effectsMs);
+      else said = {{"level", level}, {"not_looked_at", {"全部（読めませんでした：" + effectsUnread + "）"}}};
+    }
+    if (result.contains("result") && result["result"].is_object()) result["result"]["effects"] = std::move(said);
+    else result["effects"] = std::move(said);
+  }
   if (!result.value("ok", false) && result.contains("error") && result["error"].is_string())
     result["error"] = help::withoutInsideNames(result["error"].get<std::string>());  // lane fuzz1
   const std::string command = commandName(request);
@@ -12788,6 +12628,15 @@ std::string CommandApi::schemaJson() const {
   // command has its read_back).
   for (json& entry : list)
     if (entry["name"] == "batch" || entry["name"] == "edit_each") entry["read_back"] = "get_changes";
+  // Lane effects1: every command that changes the model takes it; said in full where several edits are made at once.
+  for (json& entry : list) {
+    if (entry["effect"] != "model_write") continue;
+    json& effects = entry["input_schema"]["properties"]["effects"];
+    effects = {{"enum", {true, false, "stages", "all"}}};
+    if (entry["name"] != "batch") continue;
+    effects["description"] = kEffectsWords;
+    entry["description"] = entry["description"].get<std::string>() + " 'effects': true (on every command that changes the model): what the edit did to the checks.";
+  }
   return list.dump();
 }
 

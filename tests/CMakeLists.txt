@@ -47,6 +47,7 @@ add_executable(sbr_core_tests
   test_frame_joints.cpp
   test_frame_rim_eave_runs.cpp
   test_frame_beam_supports.cpp
+  test_effects1.cpp
   test_frame_opening_side_columns.cpp  # A1-11 (docs/lanes/opening-columns.md)
   test_framegen.cpp  # docs/lanes/framegen.md
   test_drawmarks.cpp  # docs/lanes/drawmarks.md
@@ -668,6 +669,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_permitspeed_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_permitspeed COMMAND sbr_permitspeed_gui_tests)
   set_tests_properties(gui_permitspeed PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_effects1_gui_tests test_effects1_gui.cpp)  # docs/lanes/effects1.md
+  set_target_properties(sbr_effects1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_effects1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_effects1 COMMAND sbr_effects1_gui_tests)
+  set_tests_properties(gui_effects1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_perfviewport_gui_tests test_perfviewport_gui.cpp)  # lane perfviewport (docs/lanes/perfviewport.md)
   set_target_properties(sbr_perfviewport_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_perfviewport_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

@@ -128,6 +128,17 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - **設定も原子的**: タグの表示・断面・シーンは Undo 履歴に載る（1 操作 = 1 Undo）。`batch` が途中で失敗すると、形状と一緒にこれらも実行前に戻り、未保存フラグ・Undo 数・`revision` も変わらない
 - **変更セット**: `batch` の結果の `changes` と `preview` の `changes` は、実行で記録された Undo 1 手分の差分そのもの（`added` / `removed` / `modified[{id, aspects}]` / `definitions` / `settings`）。aspects は `geometry` / `placement`（回転を含む全行列）/ `visibility` / `attributes`（名前・タグ・色）/ `hierarchy`。提案（`propose`）のゴーストと件数も同じ変更セットから作り、適用時に結果と照合する
 
+### 直した後の点検の差：`effects`（[docs/lanes/effects1.md](lanes/effects1.md)、2026-12-27）
+
+モデルを変える命令（`effect` が `model_write` の物）の `args` に `effects` を付けると、答えの `effects` に、その変更で点検の答えがどう変わったかが付く。付けなければ何も読まず、速さは今までと同じ。
+
+- `true`：図を描かずに読める物。`permit_checks` の工程 1〜9（壁量は工程 7 の行）と、`check_drawing_set` の `model` の点検。
+- `"stages"`：工程 7 の見付面積の照らし合わせと工程 10 も読む（画面の工程のパネルと同じ範囲）。`"all"`：図面一式も作って点検する（一番重い）。
+- 答え：`counts`（added・gone・changed の数）、`added`（増えた問題）・`gone`（消えた問題）・`changed`（状態か値が変わった行）。行は `id`・`title`・`stage`・`before`／`after`（状態の言葉。無かった・無くなった物は null）・`where`（通り芯の場所）・`text`（直し方の言葉があればそれも）・`was`／`is`（違う行だけ、3 行まで）・`command`・`ids`。1 つの一覧は 15 行まで（全部の数は `counts`）。
+- `not_looked_at`：その範囲で見ていない物と、読めなかった物。ここにある物は「変わらない」とは言っていない。
+- `batch` では、中のどの手順に付けても、全体で最後に 1 回だけ。初めの 1 回は変更の前も読むので長い。続けて付ければ、前の答えで読んだ物を使う。
+- 点検の答えの比べで、合否の判断ではない。
+
 ### 書いた物を読み返す（docs/lanes/mcp-thick.md、2026-12-03）
 
 - **書く命令には、必ず読み返しの命令がある。** `describe` の `model_write` の各要素に `read_back`（読み返しの命令の名前）が付く。MCP の道具の説明の最後にも「Read back with ○○.」と出る。足し忘れると `tests/test_mcp_thick.cpp` が落ちる。

@@ -34,6 +34,7 @@
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QToolButton>
+#include <QMenu>
 
 #include "CrashLog.h"
 #include "InputLinks.h"
@@ -66,6 +67,12 @@ namespace sbr::app {
 namespace {
 
 QString translated(const char* text) { return QCoreApplication::translate("PermitWorkflowPanel", text); }
+// Lane effects1: a row's name; what the model's checks find has none for a person: the beginning of what it says.
+QString effectTitle(const doc::EffectRow& r) {
+  if (r.stage > 0) return QString::fromStdString(r.title);
+  const QString text = QString::fromStdString(r.text).section(QLatin1Char('\n'), 0, 0).section(QStringLiteral("。"), 0, 0);
+  return text.size() > 44 ? text.left(43) + QStringLiteral("…") : text;
+}
 
 QString metres(double mm) { return QString::number(mm / 1000.0, 'f', 3) + QStringLiteral(" m"); }
 
@@ -105,11 +112,13 @@ QString whyNotRead(int phase) {
 // not known here is 「未評価」, never 「済み」.
 PermitWorkflowPanel::Group PermitWorkflowPanel::groupOf(const Check& row) {
   if (row.attention) return Group::Need;
-  static const std::set<QString> aside{translated("対象外"), translated("参考"), translated("参考値"), translated("参考（以上）"), translated("試算"),
-                                       translated("該当なし"), translated("該当部位なし"), translated("なし"), translated("計算値"), translated("照合(参考)")};
-  static const std::set<QString> done{translated("参考値内"), translated("参考値以上"), translated("参考値あり"), translated("確認材料あり"),
-                                      translated("照合資料あり"), translated("適合"), translated("足りる"), translated("満たす"), translated("あり"),
-                                      translated("不要（入力）"), translated("OK")};
+  // Lane effects1: the words are the core's (EditEffects.h): the effects of an edit count the rows the same way.
+  static const auto words = [](const std::vector<std::string>& states) {
+    std::set<QString> out;
+    for (const std::string& s : states) out.insert(translated(s.c_str()));
+    return out;
+  };
+  static const std::set<QString> aside = words(doc::permitAsideStates()), done = words(doc::permitDoneStates());
   if (aside.count(row.state)) return Group::Aside;
   if (done.count(row.state) || row.state.endsWith(translated("済み"))) return Group::Done;
   return Group::Open;
@@ -235,6 +244,17 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   confirm_->setObjectName(QStringLiteral("permitWorkflowConfirm"));
 
   auto* right = new QVBoxLayout;
+  open_ = open;  // lane effects1
+  effects_ = new QToolButton(this);
+  effects_->setObjectName(QStringLiteral("permitWorkflowEffects"));
+  effects_->setAutoRaise(true);
+  effects_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+  effects_->setPopupMode(QToolButton::InstantPopup);
+  effects_->setMenu(new QMenu(effects_));
+  effects_->menu()->setToolTipsVisible(true);
+  effects_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);  // its words never widen the column
+  effects_->hide();
+  right->addWidget(effects_);
   right->addWidget(next_);
   // Lane uxwalk3: the words named the next row, and with another row selected nothing led there.
   goNext_->setObjectName(QStringLiteral("permitWorkflowGoNext"));
@@ -373,6 +393,7 @@ void PermitWorkflowPanel::leaveJobs() {
   refreshTimer_->stop();
   leaveJob(std::move(job_));
   leaveJob(std::move(count_));
+  leaveJob(std::move(effectsJob_));
 }
 
 std::shared_ptr<const PermitWorkflowPanel::Made> PermitWorkflowPanel::keptRows(int phase) const {
@@ -401,6 +422,7 @@ void PermitWorkflowPanel::bringCopy(std::shared_ptr<doc::Document>& copy, doc::K
 // a mark, or a word moved on a drawing, leaves the others).
 void PermitWorkflowPanel::markCountsOld() {
   changedAt_.restart();
+  if (effects_->isVisibleTo(this) && !(effectsState_ == document_.keptState(false))) effects_->setEnabled(false);  // of the model before
   for (const auto& [phase, tally] : tallies_) {
     auto* item = phases_->item(phase);
     if (item->data(kTallyOldRole).toBool() || keptRows(phase)) continue;
@@ -438,7 +460,12 @@ void PermitWorkflowPanel::setTally(int phase, const Tally& tally) {
 // once the model has rested for a while, and only with the panel in front; never while the stage shown is being read. The rows
 // are kept with the document, so a stage opened next is there at once.
 void PermitWorkflowPanel::countStages() {
-  if (!inSight() || counted()) return;
+  if (!inSight()) return;
+  // Lane effects1: the copy is being read for the effects: not touched until that ends.
+  if (effectsJob_.valid() || counted()) {
+    readEffects();
+    return;
+  }
   if (job_.valid() || refreshTimer_->isActive()) {
     countTimer_->start(500);
     return;
@@ -471,6 +498,7 @@ void PermitWorkflowPanel::countStages() {
   if (next >= phases_->count()) {
     countSequence_ = document_.sequence();
     countsOld_ = false;
+    countTimer_->start(60);  // lane effects1
     return;
   }
   // Lane panelfix1: not while the person goes on editing.
@@ -490,6 +518,151 @@ void PermitWorkflowPanel::countStages() {
   countTimer_->start(60);
 }
 
+// Lane effects1 (docs/lanes/effects1.md): once every stage is counted, the rows the AI's 'effects' gives are read from the same
+// copy (what the stages worked out is kept with it) and compared with the ones of the time before.
+void PermitWorkflowPanel::readEffects() {
+  if (effectsJob_.valid()) {
+    if (effectsJob_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+      countTimer_->start(60);
+      return;
+    }
+    std::shared_ptr<const doc::EffectReading> read;
+    try {
+      read = effectsJob_.get();
+    } catch (...) {  // told to stop, or the kernel: nothing is said of this edit
+    }
+    if (effectsJobState_ == document_.keptState(false)) {
+      effectsSequence_ = document_.sequence();
+      effectsState_ = effectsJobState_;
+      if (read && effectsRead_) effectsShown_ = doc::compareEffects(*effectsRead_, *read);
+      else effectsShown_ = {};
+      effectsRead_ = read;
+      showEffects();
+    }
+    if (!counted() || effectsSequence_ != document_.sequence()) countTimer_->start(60);  // edited meanwhile
+    return;
+  }
+  if (effectsSequence_ == document_.sequence()) return;
+  // Another file: nothing of the one before to compare with.
+  if (!effectsAnchor_.empty() && !document_.find(effectsAnchor_)) {
+    const auto& rows = effectsRead_ ? effectsRead_->rows : std::vector<doc::EffectRow>{};
+    if (std::none_of(rows.begin(), rows.end(), [&](const doc::EffectRow& r) {
+          return std::any_of(r.ids.begin(), r.ids.end(), [&](const doc::ObjectId& id) { return document_.find(id) != nullptr; });
+        }))
+      effectsRead_.reset();
+  }
+  effectsAnchor_ = document_.objects().empty() ? doc::ObjectId() : document_.objects().front().id;
+  auto now = document_.keptState(false);
+  if (effectsRead_ && effectsState_ == now) {  // a mark, a word moved on a drawing, or an edit taken back
+    effectsSequence_ = document_.sequence();
+    effects_->setEnabled(true);
+    return;
+  }
+  if (job_.valid() || refreshTimer_->isActive() || (changedAt_.isValid() && changedAt_.elapsed() < countAfterMs_)) {
+    countTimer_->start(500);
+    return;
+  }
+  bringCopy(countDocument_, countDocumentState_, document_);
+  effectsJobState_ = std::move(now);
+  effectsJob_ = std::async(std::launch::async, [snapshot = std::shared_ptr<const doc::Document>(countDocument_), stop = stop_] {
+    const doc::KeptStopScope scope(stop.get());
+    return doc::readEffects(*snapshot, doc::EffectLevel::Stages);
+  });
+  countTimer_->start(60);
+}
+
+void PermitWorkflowPanel::showEffects() {
+  const doc::EditEffects& e = effectsShown_;
+  QMenu* menu = effects_->menu();
+  menu->clear();
+  effects_->setEnabled(true);
+  if (e.none()) {
+    effects_->hide();
+    return;
+  }
+  QStringList words;
+  if (e.more()) words << translated("増えた %1").arg(e.more());
+  if (e.less()) words << translated("消えた %1").arg(e.less());
+  if (!e.changed.empty()) words << translated("変わった %1").arg(e.changed.size());
+  effects_->setText(translated("さっきの変更で　%1").arg(words.join(QStringLiteral("・"))));
+  effects_->setToolTip(translated("前に数えた時のモデルと、工程 1〜10 の項目とモデルの点検を比べた違いです。押すと一覧が出て、選んだ物の場所へ行きます。"
+                                  "\n見ていない物：図面一式の紙の点検。法令の適否の判断ではありません"));
+  QFont font = effects_->font();
+  font.setBold(e.more() > 0);
+  effects_->setFont(font);
+  constexpr int kMost = 12;  // of each, in the menu
+  const auto section = [&](const QString& title, std::size_t count) {
+    if (!count) return;
+    if (!menu->isEmpty()) menu->addSeparator();
+    auto* head = menu->addAction(title + QStringLiteral("　%1").arg(count));  // (addSection's words are not drawn on Windows)
+    QFont bold = menu->font();
+    bold.setBold(true);
+    head->setFont(bold);
+    head->setEnabled(false);
+  };
+  int put = 0;
+  const auto line = [&](const doc::EffectRow& r, const QString& states, const QString& tip) {
+    if (++put > kMost) return;
+    QString text = r.stage > 0 ? translated("工程 %1　").arg(r.stage) : QString();
+    text += effectTitle(r);
+    if (!r.where.empty()) text += QStringLiteral("（%1）").arg(QString::fromStdString(r.where));
+    text += QStringLiteral("　") + states;
+    text = QFontMetrics(menu->font()).elidedText(text, Qt::ElideMiddle, 520);
+    auto* action = menu->addAction(text.replace(QLatin1Char('&'), QStringLiteral("&&")));
+    action->setToolTip(tip.left(700));
+    connect(action, &QAction::triggered, this, [this, r] { goToEffect(r); });
+  };
+  const auto rest = [&](std::size_t count) {
+    if (count > kMost) menu->addAction(translated("ほか %1").arg(count - kMost))->setEnabled(false);
+    put = 0;
+  };
+  const auto change = [&](const doc::EffectChange& c) {
+    QStringList tip;
+    for (const auto& l : c.was) tip << translated("前：") + QString::fromStdString(l);
+    for (const auto& l : c.is) tip << translated("今：") + QString::fromStdString(l);
+    const QString before = QString::fromStdString(c.before.state), after = QString::fromStdString(c.after.state);
+    line(c.after, before == after ? after : before + QStringLiteral(" → ") + after, tip.join(QLatin1Char('\n')));
+  };
+  const auto row = [&](const doc::EffectRow& r) { line(r, QString::fromStdString(r.state), QString::fromStdString(r.text)); };
+  section(translated("増えた"), e.more());
+  for (const auto& c : e.worse) change(c);
+  for (const auto& r : e.added) row(r);
+  rest(e.more());
+  section(translated("消えた"), e.less());
+  for (const auto& r : e.gone) row(r);
+  for (const auto& c : e.better) change(c);
+  rest(e.less());
+  section(translated("値や状態が変わった"), e.changed.size());
+  for (const auto& c : e.changed) change(c);
+  rest(e.changed.size());
+  effects_->show();
+}
+
+// To its stage and its row, and its things selected and brought into view.
+void PermitWorkflowPanel::goToEffect(const doc::EffectRow& row) {
+  if (row.stage > 0) {
+    phases_->setCurrentRow(row.stage - 1);
+    QString item = QString::fromStdString(row.title);
+    const auto find = [&](const QString& name) {
+      return std::find_if(rows_.begin(), rows_.end(), [&](const Check& c) { return c.item == name || c.item.startsWith(name); });
+    };
+    auto at = find(item);
+    if (at == rows_.end() && item.contains(QStringLiteral("："))) {  // a place of a row of several: shown by its own name
+      at = find(item.section(QStringLiteral("："), 1));
+      if (at == rows_.end()) at = find(item.section(QStringLiteral("："), 0, 0));
+    }
+    if (at != rows_.end())
+      if (auto* shown = checks_->topLevelItem(static_cast<int>(std::distance(rows_.begin(), at)))) {
+        checks_->setCurrentItem(shown);
+        checks_->scrollToItem(shown);
+      }
+  }
+  QStringList ids;
+  for (const doc::ObjectId& id : row.ids)
+    if (document_.find(id)) ids << QString::fromStdString(id);
+  if (!ids.isEmpty()) open_(Action::ShowObjects, ids.join(QLatin1Char('\n')));
+}
+
 // The rows of a group shown or folded, and its head's words.
 void PermitWorkflowPanel::showGroup(Group group, bool on) {
   for (int i = 0; i < checks_->topLevelItemCount(); ++i)
@@ -504,7 +677,7 @@ void PermitWorkflowPanel::showEvent(QShowEvent* event) {
 }
 
 void PermitWorkflowPanel::broughtToFront() {
-  if (!counted()) countTimer_->start(countAfterMs_);
+  if (!counted() || !effectsKnown()) countTimer_->start(countAfterMs_);
   if ((readSequence_ == document_.sequence() && !stale_) || job_.valid() || refreshTimer_->isActive()) return;
   refreshTimer_->start(0);  // once it is laid out in front
 }
