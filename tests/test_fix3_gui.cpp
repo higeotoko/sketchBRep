@@ -44,7 +44,9 @@ void house(doc::Modeler& m, api::CommandApi& api) {
   call(api, "create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})}, {"type", "exterior_siding"},
                             {"height", fl2 - fl1}, {"base", fl1}});
   call(api, "create_wall", {{"points", json::array({{3 * M, 0}, {3 * M, 4 * M}})}, {"type", "interior_board"}, {"height", fl2 - fl1}, {"base", fl1}});
-  call(api, "create_wall", {{"points", json::array({{6 * M, 4 * M}, {0, 4 * M}})}, {"type", "exterior_siding"}, {"height", 2600}, {"base", fl2}});
+  // All four sides (lane wallmove1): a brace with no wall drawn on its line is not counted, nor its columns' N values.
+  call(api, "create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})}, {"type", "exterior_siding"},
+                            {"height", 2600}, {"base", fl2}});
   const auto floor = [](std::string id, double weight) {
     return json{{"id", id}, {"name", id + "階"}, {"area_m2", 19.87}, {"weight_kn", weight}, {"wind_x_m2", 12}, {"wind_y_m2", 12},
                 {"walls_complete", true}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}};
