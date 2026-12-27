@@ -1213,6 +1213,8 @@ std::string upperColumnBeamChecks(const Document& document) {
   for (const auto& c : columns) lowestFoot = std::min(lowestFoot, c.box.z0);
   // Lane loads1: the parts the table does not name (化粧スレート・サイディング・せっこうボード・天井) are READ as the nearest row
   // (Loads.cpp readingRow): told here, and in the result's "readings", so that nobody takes them for the table's own word.
+  // Lane loadsets1: the loads chosen from a public document, with it: they stay with the numbers.
+  for (const auto& t : chosenLoadSources(document)) assumptions.push_back("選んだ荷重の組　" + t);
   json readings = json::array();
   for (const auto& part : json::parse(loadInputsReport(document)).value("parts", json::array()))
     if (part.value("from", std::string()) == "reading") readings.push_back({{"key", part.value("key", std::string())}, {"label", part.value("label", std::string())}, {"text", part.value("text", std::string())}});
@@ -2604,6 +2606,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   // Lane beamgap1: the upper floors' own row (the columns' check takes it; here the 1st floor's was taken for every floor).
   LoadValue floorUpper = loadValueFor(document, "floor_upper");
   if (!floorUpper.known) floorUpper = floor;
+  // Lane loadsets1: the loads chosen from a public document, with it: they stay with the numbers.
+  for (const auto& t : chosenLoadSources(document)) assumptions.push_back("選んだ荷重の組　" + t);
   const double deflectionLive = live.from == "given" ? live.value : 600;
   assumptions.push_back(live.from == "given" ? "積載荷重は入力の値を、応力にもたわみにも使いました"
                                              : "積載荷重：応力は令第85条の表（一）（い）1,800 N/㎡（大ばりと読めば（ろ）1,300 N/㎡ を使える所を、多めに）、たわみは告示第1459号 第二 一 により（は）600 N/㎡");

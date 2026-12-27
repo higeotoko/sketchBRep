@@ -29,6 +29,12 @@ struct LoadRow {
   double value = 0.0;  // N/m2
   std::string per;     // 屋根面 | 天井面 | 床面 | 壁面
   std::string note;    // 備考
+  // Lane loadsets1 (docs/lanes/loadsets1.md): a row the order's table does not have (化粧スレート, サイディング, せっこうボード, ...),
+  // read from a public document. Never taken by itself: only when a person or the AI chooses it. Empty source: the order's own row.
+  std::string source = {};    // the document, its version and the place in it
+  std::string url = {};
+  std::string includes = {};  // what the value holds
+  std::string excludes = {};  // what it does not
 };
 // The rows for timber buildings of 令第84条's table, and 令第85条 (一)(い) (a dwelling's rooms, for the floor).
 const std::vector<LoadRow>& loadTableRows();
@@ -63,6 +69,22 @@ BuildUpLoads loadsForBuildUp(const Document& document, const std::vector<ObjectI
 // default | none, n_m2, text}], "table": [rows], "basis"}: every part the model has (its roofs' and walls' types, the
 // ceiling, the floor), what it takes now and why. For the screen and the AI.
 std::string loadInputsReport(const Document& document);
+
+// Lane loadsets1: the rows that seem to fit a part, from the model's own layers and finishes, the likeliest first, each with why.
+// Only shown: a part keeps standing without a value until one is chosen. `note`: why there is none, where that is worth saying.
+struct LoadCandidate {
+  std::string row, why;
+};
+struct LoadCandidates {
+  std::vector<LoadCandidate> rows;
+  std::string note;
+};
+LoadCandidates loadCandidates(const Document& document, const std::string& key);
+// The chosen rows that are read from a public document (not from the order), as lines for the calculations' own notes.
+std::vector<std::string> chosenLoadSources(const Document& document);
+// What choosing `text` (loadInputsText's) would do to the beams, nothing changed: {"beams" (check_beams), "upper_column_beams":
+// {"now": counts, "then": counts, "settled": how many are no longer 未評価}, "still_missing": [{text, beams}]}.
+std::string loadInputsTrial(const Document& document, const std::string& text);
 
 // Lane beamcheck: what one part takes now (loadInputsReport's row for a key) and its label; and a roof's もや: how
 // many purlins / ridges the frame has under it and the widest spacing of their supports (mm).

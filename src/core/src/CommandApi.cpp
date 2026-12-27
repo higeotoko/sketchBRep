@@ -187,6 +187,26 @@ std::string text(const json& args, const char* key) {
   if (!v.is_string()) throw ApiError(std::string("'") + key + "' must be a string");
   return v.get<std::string>();
 }
+// Lane loadsets1: the loads' inputs' text for `parts` {key: {row} | {n_m2, source} | null}, over what stands when `keep`.
+std::string loadChoicesText(const doc::Document& document, const json& parts, bool keep) {
+  if (!parts.is_object()) throw ApiError("parts は {部位: {row} か {n_m2, source}} の object です");
+  std::vector<std::pair<std::string, doc::LoadChoice>> choices;
+  if (keep)
+    for (const auto& given : doc::loadInputsOf(document))
+      if (!parts.contains(given.first)) choices.push_back(given);
+  for (const auto& [key, j] : parts.items()) {
+    if (keep && j.is_null()) continue;  // taken back
+    if (!j.is_object()) throw ApiError(key + ": {row} か {n_m2, source} の object です");
+    doc::LoadChoice c;
+    c.row = j.value("row", std::string());
+    if (j.contains("n_m2") && !j.at("n_m2").is_null()) c.value = number(j, "n_m2");
+    c.source = j.value("source", std::string());
+    choices.emplace_back(key, c);
+  }
+  const auto checked = doc::loadInputsText(choices);
+  if (!checked) throw ApiError(checked.error());
+  return *checked;
+}
 
 std::string textOr(const json& args, const char* key, const std::string& fallback) {
   return args.contains(key) ? text(args, key) : fallback;
@@ -7725,34 +7745,34 @@ const std::vector<CommandDef>& commands() {
        "instead of the row read from the frame's spacing / span). A part not named goes back to its "
        "default (a row only where the table's words name what the model has: 瓦→瓦ぶき, 金属板→薄鉄板ぶき, ラスモルタル→"
        "鉄網モルタル塗, the floor's live load→令85条(一)(い)) or to none. A value needs its source (a product's document): never "
-       "make one up, and never give a row's value under another name. Used by the lean-to's weight (check_wall_quantity "
+       "make one up, and never give a row's value under another name. Lane loadsets1: rows with a source of their own (化粧スレート, "
+       "サイディング, せっこうボード, ...: load_inputs table[].source / url / includes / excludes) come from public documents, not the "
+       "order; load_inputs parts[].candidates names those that seem to fit: the person decides. 'keep_others': true changes "
+       "only the parts named ({key: null} takes one back). Used by the lean-to's weight (check_wall_quantity "
        "quarter_balance[].lean_to_load, permit_checks stage 7), the storeys' Σwi for Lw (check_wall_quantity rows[].seismic_weight, "
        "lane lw1) and the steel floor posts' loads (floor_post_loads, stage 8). "
        "One undo step.",
-       SCHEMA({"type": "object", "properties": {"parts": {"type": "object"}}, "required": ["parts"]}),
+       SCHEMA({"type": "object", "properties": {"parts": {"type": "object"}, "keep_others": {"type": "boolean"}}, "required": ["parts"]}),
        [](doc::Modeler& m, const json& a) {
-         if (!a.at("parts").is_object()) throw ApiError("parts は {部位: {row} か {n_m2, source}} の object です");
-         std::vector<std::pair<std::string, doc::LoadChoice>> choices;
-         for (const auto& [key, j] : a.at("parts").items()) {
-           if (!j.is_object()) throw ApiError(key + ": {row} か {n_m2, source} の object です");
-           doc::LoadChoice c;
-           c.row = j.value("row", std::string());
-           if (j.contains("n_m2") && !j.at("n_m2").is_null()) c.value = number(j, "n_m2");
-           c.source = j.value("source", std::string());
-           choices.emplace_back(key, c);
-         }
-         const auto checked = doc::loadInputsText(choices);
-         if (!checked) throw ApiError(checked.error());
-         if (const auto done = m.setLoadInputs(*checked); !done) throw ApiError(done.message());
-         return json{{"parts", choices.size()}};
+         const std::string text = loadChoicesText(m.document(), a.at("parts"), a.value("keep_others", false));
+         if (const auto done = m.setLoadInputs(text); !done) throw ApiError(done.message());
+         return json{{"parts", doc::loadInputsOf(m.document()).size()}};
        }},
       {"load_inputs",
        "docs/lanes/loads.md: the loads' inputs as they stand: every part the model has (its roofs' and walls' types, the "
        "ceiling, the floor) with key, label, the table rows it may take, what it takes now (from: given | default | none), "
-       "its N/m2 and how it reads; the table (令84条・85条, the rows for timber buildings) and where it is read from. Read "
-       "only.",
-       SCHEMA({"type": "object", "properties": {}}),
-       [](doc::Modeler& m, const json&) { return json::parse(doc::loadInputsReport(m.document())); }},
+       "its N/m2 and how it reads; the table (令84条・85条, the rows for timber buildings) and where it is read from. Lane "
+       "loadsets1: the table also has rows from public documents, each with source, url, includes and excludes; "
+       "parts[].candidates [{row, why}] are the rows that seem to fit the model's layers (nothing is taken until "
+       "set_load_inputs), candidates_note why there is none. 'try' {key: {row} | {n_m2, source} | null} (the other parts as "
+       "they stand) adds 'trial': what choosing them would do to check_beams and check_upper_column_beams (now, then, "
+       "settled: no longer not_evaluated) and still_missing. Read only.",
+       SCHEMA({"type": "object", "properties": {"try": {"type": "object"}}}),
+       [](doc::Modeler& m, const json& a) {
+         json out = json::parse(doc::loadInputsReport(m.document()));
+         if (a.contains("try")) out["trial"] = json::parse(doc::loadInputsTrial(m.document(), loadChoicesText(m.document(), a.at("try"), true)));
+         return out;
+       }},
       {"set_wind_load",
        "docs/lanes/wind1.md: the inputs of the wind pressure (令第87条・告示1454号): 'roughness' (地表面粗度区分 I, II, III or IV: "
        "only on the person's word, I / II / IV being zones of the 特定行政庁's rules; never chosen from the look of the "

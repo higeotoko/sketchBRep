@@ -19,6 +19,7 @@
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/RoofTypes.h"
 #include "sbr/WallTypes.h"
+#include "sbr/doc/BeamCheck.h"  // lane loadsets1
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/UndrawnWalls.h"  // lane gable2
 
@@ -129,6 +130,7 @@ Value valueOf(const std::vector<std::pair<std::string, LoadChoice>>& given, cons
   Value out;
   out.from = "none";
   const auto rowText = [](const LoadRow& r) {
+    if (!r.source.empty()) return r.name + " " + num(r.value, 0) + " N/㎡（選んだ荷重の組。出典：" + r.source + "）";  // lane loadsets1
     return (r.group == "live" || r.group == "live_seismic" ? "令第85条 " : "令第84条 ") + r.part + " " + r.name + " " + num(r.value, 0) + " N/㎡";
   };
   for (const auto& [k, c] : given)
@@ -251,6 +253,8 @@ const std::vector<LoadRow>& loadTableRows() {
   // 法令 API (https://laws.e-gov.go.jp/api/2/law_data/325CO0000000338?elm=MainProvision-Article_84 and
   // .../api/1/articles;lawId=325CO0000000338;article=85), revision 325CO0000000338_20261101_508CO0000000284 (令和8年
   // 政令第284号, in force 2026-11-01), on 2026-12-04. The rows of コンクリート造 (floor and wall finishes) are left out.
+  static const std::string tool = "大阪府内建築行政連絡協議会「壁量等手計算支援ツール（大連協版）」Ver.1.01（2026-09-03）荷重表 ", toolUrl = "https://www.cac-osaka.jp/information/2026/09/03-110154.html";
+  static const std::string howtec = "日本住宅・木材技術センター「壁量等の基準（令和7年施行）に対応した表計算ツール」ver1.2 解説 ", howtecUrl = "https://www.howtec.or.jp/publics/index/411/";
   static const std::vector<LoadRow> rows = {
       {"roof_tile", "roof", "屋根", "瓦ぶき（ふき土がない場合）", 640, "屋根面", "下地及びたるきを含み、もやを含まない。"},
       {"roof_tile_earth", "roof", "屋根", "瓦ぶき（ふき土がある場合）", 980, "屋根面", "下地及びたるきを含み、もやを含まない。"},
@@ -280,6 +284,20 @@ const std::vector<LoadRow>& loadTableRows() {
       // Lane lw1: 令第85条第1項の表 (一)(は), read again from https://laws.e-gov.go.jp/api/2/law_data/325CO0000000338?elm=MainProvision-Article_85
       // (revision 325CO0000000338_20261124_508CO0000000355) on 2026-12-21: 「地震力を計算する場合」 六〇〇.
       {"live_dwelling_seismic", "live_seismic", "（一）住宅の居室、住宅以外の建築物における寝室又は病室", "（は）地震力を計算する場合", 600, "床面", ""},
+      // Lane loadsets1 (docs/lanes/loadsets1.md): what the order's table has no row for, from two public documents opened and read on
+      // 2026-12-27. Each value is the document's own; a row of two parts says both in its name. Never chosen by itself.
+      {"src_roof_slate", "roof", "屋根", "スレート屋根（スレートぶき）", 440, "屋根面", "", tool + "No.2" + "／" + howtec + "表1-3", toolUrl + "　" + howtecUrl, "下地、たるき", "もや、小屋組、天井、断熱材"},
+      {"src_roof_frame", "purlin", "小屋組", "小屋組（もや・桁行つなぎ材を含む）", 200, "屋根面", "", tool + "No.1〜3" + "／" + howtec + "表1-3", toolUrl + "　" + howtecUrl, "もや、小屋組、桁行つなぎ材", "屋根の仕上げ・下地・たるき、天井"},
+      {"src_ceiling_board_95", "ceiling", "天井", "せっこうボード 9.5 mm（天井吊り材 50 ＋ ボード 80）", 130, "天井面", "", tool + "No.1〜3", toolUrl, "天井吊り材、せっこうボード 1 枚", "断熱材、仕上げ材（クロスなど）"},
+      {"src_ceiling_board_125", "ceiling", "天井", "せっこうボード 12.5 mm（天井吊り材 50 ＋ ボード 100）", 150, "天井面", "", tool + "No.1〜3（吊り材）・材料の表（ボード）", toolUrl, "天井吊り材、せっこうボード 1 枚", "断熱材、仕上げ材（クロスなど）"},
+      {"src_ceiling_board_95x2", "ceiling", "天井", "せっこうボード 9.5 mm 2 枚（天井吊り材 50 ＋ ボード 160）", 210, "天井面", "", tool + "No.4〜6", toolUrl, "天井吊り材、せっこうボード 2 枚", "断熱材、仕上げ材（クロスなど）"},
+      {"src_floor_ply24", "floor", "床（木造の床）", "構造用合板 24 mm（根太なし）150 ＋ フローリング 12 mm 90", 240, "床面", "", tool + "No.14", toolUrl, "構造用合板、フローリング", "床ばり、下の階の天井、断熱材"},
+      {"src_wall_siding_ply9", "wall_finish", "壁（木造の建築物の壁の仕上げ）", "窯業系サイディング 350 ＋ 構造用合板 9 mm 70", 420, "壁面", "", tool + "No.33・36（サイディング）・材料の表（合板）", toolUrl, "サイディング、その下地、構造用合板", "軸組、内側のボード、断熱材"},
+      {"src_wall_siding", "wall_finish", "壁（木造の建築物の壁の仕上げ）", "窯業系サイディング", 350, "壁面", "", tool + "No.33・36" + "／" + howtec + "表1-5", toolUrl + "　" + howtecUrl, "サイディング、その下地", "軸組、構造用合板、内側のボード、断熱材"},
+      {"src_wall_metal", "wall_finish", "壁（木造の建築物の壁の仕上げ）", "金属板張", 250, "壁面", "", tool + "No.34" + "／" + howtec + "表1-5", toolUrl + "　" + howtecUrl, "金属板張（下地を含むかは資料に書いていない）", "軸組、内側のボード、断熱材"},
+      {"src_wall_board_95", "wall_finish", "壁（木造の建築物の壁の仕上げ）", "せっこうボード 9.5 mm（片面）", 80, "壁面", "", tool + "材料の表", toolUrl, "せっこうボード 1 枚", "軸組、下地、仕上げ材（クロスなど）"},
+      {"src_wall_board_125", "wall_finish", "壁（木造の建築物の壁の仕上げ）", "せっこうボード 12.5 mm（片面）", 100, "壁面", "", tool + "材料の表", toolUrl, "せっこうボード 1 枚", "軸組、下地、仕上げ材（クロスなど）"},
+      {"src_wall_board_15", "wall_finish", "壁（木造の建築物の壁の仕上げ）", "せっこうボード 15 mm（片面）", 120, "壁面", "", tool + "材料の表", toolUrl, "せっこうボード 1 枚", "軸組、下地、仕上げ材（クロスなど）"},
   };
   return rows;
 }
@@ -393,6 +411,109 @@ BuildUpLoads loadsForBuildUp(const Document& document, const std::vector<ObjectI
   return out;
 }
 
+// Lane loadsets1 (docs/lanes/loadsets1.md).
+LoadCandidates loadCandidates(const Document& document, const std::string& key) {
+  LoadCandidates out;
+  const auto has = [](const std::vector<construction::WallLayer>& layers, const std::string& word) {
+    return std::any_of(layers.begin(), layers.end(), [&](const auto& l) { return l.name.find(word) != std::string::npos; });
+  };
+  if (key.rfind("roof:", 0) == 0) {
+    const auto* type = construction::roofType(key.substr(5));
+    if (type && has(type->layers, "化粧スレート"))
+      out.rows.push_back({"src_roof_slate", "屋根の構成が化粧スレート葺き。2 つの資料とも、スレート屋根に令第84条の「厚形スレートぶき」の値を使っている（薄い製品には重め）"});
+    return out;
+  }
+  const bool outer = key.rfind("wall_out:", 0) == 0;
+  if (outer || key.rfind("wall_in:", 0) == 0) {
+    const auto type = construction::wallType(key.substr(outer ? 9 : 8));
+    if (!type || type->layers.empty()) return out;
+    const construction::WallLayer& face = outer ? type->layers.front() : type->layers.back();
+    const std::string layers = "壁の種類の層が" + face.name + " " + num(face.thickness, face.thickness == std::floor(face.thickness) ? 0 : 1) + " mm";
+    if (face.name == "窯業系サイディング") {
+      if (has(type->layers, "構造用合板")) out.rows.push_back({"src_wall_siding_ply9", layers + " で、構造用合板の層もある"});
+      out.rows.push_back({"src_wall_siding", layers + "（構造用合板を入れない時）"});
+    } else if (face.name == "金属サイディング") {
+      out.note = "金属サイディングは、資料の値が「金属板張 250」と「金属系サイディングだけ 50」に分かれるので、候補を出しません。製品の資料の値と出典を入れるか、「金属板張」を選びます";
+    } else if (face.name == "石膏ボード") {
+      for (const auto& [thick, row] : {std::pair<double, const char*>{9.5, "src_wall_board_95"}, {12.5, "src_wall_board_125"}, {15.0, "src_wall_board_15"}})
+        if (std::abs(face.thickness - thick) < 0.1) out.rows.push_back({row, layers});
+    }
+    return out;
+  }
+  if (key == "ceiling") {
+    int cloth = 0, board = 0, rooms = 0;
+    bool thin = true, twice = false;
+    for (const auto& o : document.objects()) {
+      if (attr(o, "kind") != "room") continue;
+      const RoomFinish f = roomFinishOf(o);
+      const std::string words = f.ceiling + " " + f.ceilingBase;
+      if (f.noCeiling || words == " ") continue;
+      ++rooms;
+      const auto says = [&](const char* w) { return words.find(w) != std::string::npos; };
+      if (says("石膏ボード") || says("せっこうボード") || says("石こうボード") || says("プラスターボード")) {
+        ++board;
+        thin = thin && says("9.5") && !says("12.5");
+        twice = twice || says("2枚") || says("２枚") || says("2 枚") || says("二重");
+      } else if (says("クロス")) {
+        ++cloth;
+      }
+    }
+    if (2 * (board + cloth) <= rooms || rooms == 0) return out;
+    if (board > 0 && twice && thin) out.rows.push_back({"src_ceiling_board_95x2", "天井の下地が、せっこうボード 9.5 mm の 2 枚張り"});
+    else if (board > 0 && twice) out.note = "せっこうボード 2 枚張りで 9.5 mm でない天井は、資料に値がありません。値と出典を入れます";
+    else if (board > 0 && cloth == 0 && thin) out.rows.push_back({"src_ceiling_board_95", "天井の下地が、せっこうボード 9.5 mm"});
+    else {
+      const std::string why = "天井の仕上げの多くがクロスか、せっこうボード。下地の厚さがそろって入っていないので、";
+      out.rows.push_back({"src_ceiling_board_125", why + "重い方の 12.5 mm を先に出す"});
+      out.rows.push_back({"src_ceiling_board_95", why + "9.5 mm と分かっている時"});
+    }
+    return out;
+  }
+  if (key == "purlin") {
+    double widest = 0;
+    for (const auto& roof : construction::roofsToFit(document, gp_Trsf())) widest = std::max(widest, roofPurlinSupports(document, roof).second);
+    if (widest > 4000 + 1)
+      out.rows.push_back({"src_roof_frame", "もやの支点間の距離が " + num(widest, 0) + " mm で、令第84条のもやの行（4 m 以下）に当たらない。小屋組の全部の値なので、もやだけより重い"});
+  }
+  return out;
+}
+
+std::vector<std::string> chosenLoadSources(const Document& document) {
+  std::vector<std::string> out;
+  for (const auto& [key, c] : loadInputsOf(document))
+    if (const auto* r = loadTableRow(c.row); r && !r->source.empty())
+      out.push_back(labelOf(key).substr(0, labelOf(key).find("（選ぶ時だけ")) + "：" + r->name + " " + num(r->value, 0) + " N/㎡（含む物：" + r->includes + "。含まない物：" + r->excludes + "。出典：" + r->source + "）");
+  return out;
+}
+
+std::string loadInputsTrial(const Document& document, const std::string& text) {
+  Document then = document;
+  then.settings().loadInputs = text;
+  json out = json::object();
+  std::map<std::string, int> lacks;
+  const auto compare = [&](const char* name, std::string (*check)(const Document&), bool told) {
+    const json before = json::parse(check(document)), after = json::parse(check(then));
+    std::map<std::string, std::string> was;
+    for (const auto& b : before.value("beams", json::array())) was[b.value("id", std::string())] = b.value("status", std::string());
+    int settled = 0;
+    for (const auto& b : after.value("beams", json::array())) {
+      const bool open = b.value("status", std::string()) == "not_evaluated";
+      if (!open && was[b.value("id", std::string())] == "not_evaluated") ++settled;
+      if (open && told)
+        for (const auto& m : b.value("missing", json::array())) ++lacks[m.get<std::string>()];
+    }
+    out[name] = {{"now", before.value("counts", json::object())}, {"then", after.value("counts", json::object())}, {"settled", settled}};
+  };
+  compare("beams", allBeamChecks, true);
+  compare("upper_column_beams", upperColumnBeamChecks, false);
+  std::vector<std::pair<std::string, int>> order(lacks.begin(), lacks.end());
+  std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+  json still = json::array();
+  for (const auto& [m, n] : order) still.push_back({{"text", m}, {"beams", n}});
+  out["still_missing"] = still;
+  return out.dump();
+}
+
 std::string loadInputsReport(const Document& document) {
   const auto given = loadInputsOf(document);
   std::vector<std::string> keys;
@@ -427,7 +548,14 @@ std::string loadInputsReport(const Document& document) {
     json choice = nullptr;
     if (v.from != "none")
       choice = !v.choice.row.empty() ? json{{"row", v.choice.row}} : json{{"n_m2", v.choice.value}, {"source", v.choice.source}};
+    json fits = json::array();
+    const LoadCandidates candidates = loadCandidates(document, key);
+    for (const auto& c : candidates.rows) fits.push_back({{"row", c.row}, {"why", c.why}});
+    if (const auto* r = loadTableRow(v.choice.row); r && !r->source.empty() && choice.is_object())
+      choice["source"] = r->source, choice["url"] = r->url, choice["includes"] = r->includes, choice["excludes"] = r->excludes;
     parts.push_back({{"key", key},
+                     {"candidates", fits},
+                     {"candidates_note", candidates.note},
                      {"label", labelOf(key)},
                      {"group", groupOf(key)},
                      {"rows", rows},
@@ -437,8 +565,11 @@ std::string loadInputsReport(const Document& document) {
                      {"text", v.known ? v.text : "未入力（表の行か、値 N/㎡ と出典を入れます）"}});
   }
   json table = json::array();
-  for (const auto& r : loadTableRows())
-    table.push_back({{"id", r.id}, {"group", r.group}, {"part", r.part}, {"name", r.name}, {"n_m2", r.value}, {"per", r.per}, {"note", r.note}});
+  for (const auto& r : loadTableRows()) {
+    json row = {{"id", r.id}, {"group", r.group}, {"part", r.part}, {"name", r.name}, {"n_m2", r.value}, {"per", r.per}, {"note", r.note}};
+    if (!r.source.empty()) row["source"] = r.source, row["url"] = r.url, row["includes"] = r.includes, row["excludes"] = r.excludes;  // lane loadsets1
+    table.push_back(std::move(row));
+  }
   return json{{"parts", parts}, {"table", table}, {"basis", loadTableBasis()}}.dump();
 }
 

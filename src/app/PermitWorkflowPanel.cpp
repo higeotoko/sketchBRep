@@ -1222,12 +1222,11 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
     }
     // Lane beamcheck: the beams under the upper columns: to the structure inputs' 梁の材 / 荷重 tabs.
     if (stage == 8 && (c.item == "上の階の柱を受ける梁（参考）" || c.item == "横架材の検討（全部・参考）")) {  // lane beams3: the row of every 横架材 too
-      const bool noTimber = c.details.find("梁の材（樹種・等級）が入っていません") != std::string::npos ||
-                            c.details.find("ヤング係数が入っていません") != std::string::npos;
-      const bool noLoad = c.details.find("令第84条の行が決まっていません") != std::string::npos;
+      const bool noLoad = c.details.find("令第84条の行が決まっていません") != std::string::npos ||
+                          c.details.find("令第84条の表（4 m 以下まで）に行がありません") != std::string::npos;
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
-                       noLoad && !noTimber ? translated("荷重を入れる") : translated("梁の材を入れる"), Action::StructureInputs, c.attention,
-                       noLoad && !noTimber ? QStringLiteral("7") : QStringLiteral("8")});
+                       noLoad ? translated("荷重を入れる") : translated("梁の材を入れる"), Action::StructureInputs, c.attention,
+                       noLoad ? QStringLiteral("7\nloadInputsTable") : QStringLiteral("8")});  // lane loadsets1: the loads first, at the part without one
       continue;
     }
     // docs/lanes/permit-gaps.md: the 鋼製束 products: to the structure inputs' 鋼製束 tab.
