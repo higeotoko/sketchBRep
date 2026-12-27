@@ -21,6 +21,7 @@
 
 #include "KeptArguments.h"
 #include "PrecutTables.h"
+#include "sbr/doc/CeilingHeight.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
@@ -365,6 +366,99 @@ void stairHoleFloorFits(const Document& document, std::vector<SiteFit>& out) {
   }
 }
 
+// Lane stairfix1: a stair's steps as bodies, each its tread with the riser under it and the board's thickness: from the underside
+// of the steps up. Not the handrail, and not what a stair drawn as one block is filled with down to the floor.
+struct Step {
+  TopoDS_Shape body;
+  Bnd_Box box;
+};
+std::vector<Step> stepsOf(const geom::StairSpec& given) {
+  std::vector<Step> steps;
+  geom::StairSpec spec = given;
+  spec.handrail = "none";
+  spec.newels = false;
+  const auto made = geom::makeStair(spec);
+  if (!made) return steps;
+  const double deep = spec.thickness + (spec.style == "boards" && !spec.riserBoards ? 0.0 : made->riser);
+  for (const auto& t : made->treads) {
+    if (t.outline.size() < 3) continue;
+    BRepBuilderAPI_MakePolygon ring;
+    for (const gp_Pnt& p : t.outline) ring.Add(p.Translated(gp_Vec(0, 0, -deep)));
+    ring.Close();
+    if (!ring.IsDone()) continue;
+    BRepBuilderAPI_MakeFace face(ring.Wire(), Standard_True);
+    if (!face.IsDone()) continue;
+    const TopoDS_Shape body = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, deep)).Shape();
+    steps.push_back({body, geom::exactBounds(body)});
+  }
+  return steps;
+}
+
+// Lane stairfix1 (例題H): a store under the upper part of a stair, with a flat ceiling given as high as the other rooms': the steps
+// come through it. The room the stair starts from (and a 階段室) has the stair in it, not over it, and its ceiling is open there.
+void stairOverCeilingFits(const Document& document, std::vector<SiteFit>& out) {
+  constexpr double kIn = 10.0;
+  const auto rooms = Modeler::roomsIn(document);
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "stair" || !document.isVisible(o.id)) continue;
+    const auto spec = stairInWorld(document, o);
+    if (!spec) continue;
+    const auto steps = stepsOf(*spec);
+    if (steps.empty()) continue;
+    const gp_Pnt lo0 = steps.front().box.CornerMin(), hi0 = steps.front().box.CornerMax();
+    const double footX = (lo0.X() + hi0.X()) / 2, footY = (lo0.Y() + hi0.Y()) / 2;
+    for (const RoomInfo& room : rooms) {
+      const Object* marker = document.find(room.id);
+      if (!marker || !room.closed || std::abs(room.at.Z() - spec->base) > 600.0) continue;
+      const RoomFinish finish = roomFinishOf(*marker);
+      if (finish.noCeiling || finish.slopedCeiling || finish.ceilingHeight <= 0.0) continue;
+      const std::string called = room.name + " " + finish.use;
+      const bool store = called.find("階段下") != std::string::npos || called.find("階段の下") != std::string::npos;
+      if (!store && called.find("階段") != std::string::npos) continue;
+      const auto& ring = room.innerKnown && room.inner.size() >= 3 ? room.inner : room.centre;
+      if (ring.size() < 3) continue;
+      bool foot = false;
+      for (std::size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++)
+        if ((ring[i].Y() > footY) != (ring[j].Y() > footY) &&
+            footX < (ring[j].X() - ring[i].X()) * (footY - ring[i].Y()) / (ring[j].Y() - ring[i].Y()) + ring[i].X())
+          foot = !foot;
+      if (foot) continue;
+      const double floor = room.at.Z() + finish.floorOffset.value_or(0.0), ceiling = ceilingUndersideZ(room.at.Z(), finish.floorOffset, finish.ceilingHeight);
+      try {
+        BRepBuilderAPI_MakePolygon line;
+        for (const gp_Pnt& p : ring) line.Add(gp_Pnt(p.X(), p.Y(), floor));
+        line.Close();
+        if (!line.IsDone()) continue;
+        BRepBuilderAPI_MakeFace face(line.Wire(), Standard_True);
+        if (!face.IsDone()) continue;
+        const TopoDS_Shape space = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, ceiling - floor)).Shape();  // up to its ceiling
+        const Bnd_Box spaceBox = geom::exactBounds(space);
+        double in = 0.0;
+        gp_Pnt at;
+        for (const Step& s : steps) {
+          if (s.box.IsOut(spaceBox)) continue;
+          KeptArguments<BRepAlgoAPI_Common> common(s.body, space);
+          if (!common.IsDone() || geom::volume(common.Shape()) < 1000.0) continue;  // 1 cm3
+          const Bnd_Box box = geom::exactBounds(common.Shape());
+          if (box.IsVoid()) continue;
+          const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+          if (std::min(hi.X() - lo.X(), hi.Y() - lo.Y()) < kIn || ceiling - lo.Z() <= std::max(in, kIn)) continue;
+          in = ceiling - lo.Z(), at = gp_Pnt((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, lo.Z());
+        }
+        if (in <= 0.0) continue;
+        const std::string low = whole(std::floor(ceiling - in - floor + 1e-6));
+        add(out, "stair_through_ceiling", at,
+            "「" + o.name + "」の下の室「" + room.name + "」の天井（CH " + whole(finish.ceilingHeight) + "）が、上を通る段と最大 " + whole(in) +
+                " mm 当たり、平らに張れない（いちばん低い段の裏は床から " + low + " mm、" + gridPlace(document, at) + " のあたり）",
+            "天井なし（段の裏が天井）にするか、天井の高さを " + low + " mm 以下にします（戸の高さも合わせます）", {room.id, o.id});
+        for (const FloorLevel& l : document.settings().levels)  // on its own storey's ceiling plan
+          if (isFloorLevelName(l.name) && std::abs(l.elevation - room.at.Z()) < 1.0) out.back().storey = floorLevelStorey(l.name);
+      } catch (const Standard_Failure&) {
+      }
+    }
+  }
+}
+
 // Lane stairfix1 (例題E・K): the steps end on the grid line, where the beam's middle is: the last of them is in the beam and in the
 // wall on it. The handrail is left out (it is fixed to the walls), and what is under the steps too: a stair drawn as one block is
 // full down to the floor, and a wall of the store under it stands in that, not in the steps.
@@ -375,29 +469,9 @@ void stairMeetsFits(const Document& document, std::vector<SiteFit>& out) {
   for (const Object& o : document.objects()) {
     if (attr(o, "kind") != "stair") continue;
     const auto b = boxOf(document, o);
-    auto spec = stairInWorld(document, o);
+    const auto spec = stairInWorld(document, o);
     if (!b || !spec) continue;
-    spec->handrail = "none";
-    spec->newels = false;
-    const auto made = geom::makeStair(*spec);
-    if (!made) continue;
-    struct Step {
-      TopoDS_Shape body;
-      Bnd_Box box;
-    };
-    std::vector<Step> steps;
-    const double deep = spec->thickness + (spec->style == "boards" && !spec->riserBoards ? 0.0 : made->riser);
-    for (const auto& t : made->treads) {
-      if (t.outline.size() < 3) continue;
-      BRepBuilderAPI_MakePolygon ring;
-      for (const gp_Pnt& p : t.outline) ring.Add(p.Translated(gp_Vec(0, 0, -deep)));
-      ring.Close();
-      if (!ring.IsDone()) continue;
-      BRepBuilderAPI_MakeFace face(ring.Wire(), Standard_True);
-      if (!face.IsDone()) continue;
-      const TopoDS_Shape body = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, deep)).Shape();
-      steps.push_back({body, geom::exactBounds(body)});
-    }
+    const std::vector<Step> steps = stepsOf(*spec);
     struct Meet {
       std::string name;
       double in = 0.0, high = 0.0;
@@ -473,5 +547,6 @@ void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out) {
   for (SiteFit& f : out)
     if (f.kind == "stair_hole_floor") f.workOnly = false, f.storey = 2;  // the application's sheets differ from each other too
   stairMeetsFits(document, out);
+  stairOverCeilingFits(document, out);
 }
 }  // namespace sbr::doc

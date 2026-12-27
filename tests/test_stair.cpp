@@ -210,6 +210,41 @@ TEST(Stair, AUTurnIsTwoTurnsAboutOnePointOrAHalfLanding) {
   EXPECT_EQ(solids(wide->solid), 1);
 }
 
+// Lane stairfix2 (例題H): a wall of 130 stands between the two flights: one half landing over both squares and what is between them,
+// not a tread of 135 there. A part long enough for a tread (150) is one, as before.
+TEST(Stair, AHalfLandingRunsOnPastTheWallBetweenTheFlights) {
+  StairSpec spec = along({gp_Pnt(1755, 915, 0), gp_Pnt(0, 915, 0), gp_Pnt(0, 0, 0), gp_Pnt(1755, 0, 0)});
+  spec.rise = 2940;
+  spec.width = 780;
+  spec.risers = 14;
+  spec.turns = {1};
+  spec.handrail = "both";
+  const auto made = makeStair(spec);
+  ASSERT_TRUE(made) << made.error();
+  EXPECT_EQ(made->landings, 1);
+  EXPECT_EQ(made->flights, 2);
+  ASSERT_EQ(made->treads.size(), 13u);
+  EXPECT_EQ(state(*made, "going"), "ok");
+  int found = 0;
+  for (const auto& t : made->treads) {
+    if (t.kind != "landing") continue;
+    ++found;
+    double x0 = 1e300, x1 = -1e300, y0 = 1e300, y1 = -1e300;
+    for (const gp_Pnt& p : t.outline) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+    EXPECT_NEAR(x0, -390, 1e-6);
+    EXPECT_NEAR(x1, 390, 1e-6);
+    EXPECT_NEAR(y0, -390, 1e-6);
+    EXPECT_NEAR(y1, 1305, 1e-6);
+  }
+  EXPECT_EQ(found, 1);
+  spec.path[0].SetY(930);
+  spec.path[1].SetY(930);
+  const auto wide = makeStair(spec);
+  ASSERT_TRUE(wide) << wide.error();
+  EXPECT_EQ(wide->landings, 2);
+  EXPECT_EQ(wide->flights, 3);
+}
+
 TEST(Stair, WhatCannotBeBuiltIsRefusedWithTheReason) {
   auto error = [](const StairSpec& s) {
     const auto made = makeStair(s);

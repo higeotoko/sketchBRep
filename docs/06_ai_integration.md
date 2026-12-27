@@ -256,7 +256,7 @@ DWG は GUI から ODA File Converter で変換する。
 4段階の結果、対象ID、理由コード、測定値と単位、必要値と出典、検査器の版、検査時のrevisionを返す。
 例：`{"command":"check_frame","args":{"rules":["MOD-01","TMB-01"]}}`。
 
-階段の上の開口（[stairfix1](lanes/stairfix1.md)）：架構が階段の上に開けた穴が、ただ 1 つの開口。`open_floor_for_stair` で開けた床の板と天井は、その穴と同じ大きさになり、架構を作り直すと付いて来る。`check_drawing_set` の `model` に、`stair_hole_floor`（開口の中に残った床の板・壁）と `stair_meets_frame`（階段の段が梁・柱・壁に食い込む長さ。`text` に mm、直し方に階段の端を何 mm 手前にするか）が出る。
+階段の上の開口（[stairfix1](lanes/stairfix1.md)）：架構が階段の上に開けた穴が、ただ 1 つの開口。`open_floor_for_stair` で開けた床の板と天井は、その穴と同じ大きさになり、架構を作り直すと付いて来る。`check_drawing_set` の `model` に、`stair_hole_floor`（開口の中に残った床の板・壁）と `stair_meets_frame`（階段の段が梁・柱・壁に食い込む長さ。`text` に mm、直し方に階段の端を何 mm 手前にするか）、`stair_through_ceiling`（階段の下の室の平らな天井に段が当たる最大の mm と、段の裏の床からの高さ。直し方は `set_room_finish` の `ceiling_height: 0`・`no_ceiling: true` か、低い天井高）が出る。
 
 床の開口（[framefix1](lanes/framefix1.md)）：`generate_frame` の `stair_openings` は `auto`（既定：階段の上の開口を階段の端までにし、升目の途中に受け梁。階段を動かして作り直すと付いて来る）・`grid`（通り芯の升目まで）・`off`。答えの `stair_openings` に受け梁の位置 `edge_beams`、`merged_beams` に 1 本にまとめた梁と終わる id（`gone_ids`）、`void_openings` の `given_in_part` は人の開口が一部だけの吹抜け。
 

@@ -151,11 +151,14 @@ Result<Layout> layout(const StairSpec& spec) {
     if (flight[i] < -0.01)
       return L::failure("Part " + std::to_string(i + 1) + " of the stair's line is shorter than the turns at its ends need (" +
                         std::to_string(static_cast<int>(std::lround((i > 0 ? half : 0.0) + (i < corners ? half : 0.0)))) + " for this width)");
-    if (flight[i] < 1.0) flight[i] = 0.0;
+    // Lane stairfix2 (例題H): a stair that turns back round a wall (100 to 145 thick) has its two flights that far apart. What is
+    // left between the two landings is no tread (a house's is 150 or more, 令23条1項ただし書き): the landing runs on over it.
+    const bool gap = i > 0 && i < corners && turns[i - 1] == 1 && turns[i] == 1 && flight[i] < 150.0 - 1e-6;
+    if (flight[i] < 1.0 || gap) flight[i] = 0.0;
     else ++out.flights;
     flightTotal += flight[i];
   }
-  // Two landings with nothing between them are one landing (a U-turn's half landing).
+  // Two landings with nothing between them, or less than a tread, are one landing (a U-turn's half landing).
   auto joined = [&](std::size_t j) { return j > 0 && turns[j] == 1 && turns[j - 1] == 1 && flight[j] == 0.0; };
   int cornerTreads = 0;
   for (std::size_t j = 0; j < corners; ++j) cornerTreads += joined(j) ? 0 : turns[j];
@@ -196,9 +199,10 @@ Result<Layout> layout(const StairSpec& spec) {
     if (turns[i] == 1) {
       if (joined(i)) {
         // One landing over both squares.
-        const V2 c = (pts[i] + v) * 0.5;  // the squares touch: their centres are a width apart
+        const V2 c = (pts[i] + v) * 0.5;
+        const double run = len[i] / 2 + half;  // half its length: the squares touch, or the wall between the flights is between them
         Tread& landing = out.treads.back();
-        landing.outline = {c - d * w - left * half, c + d * w - left * half, c + d * w + left * half, c - d * w + left * half};
+        landing.outline = {c - d * run - left * half, c + d * run - left * half, c + d * run + left * half, c - d * run + left * half};
         continue;
       }
       out.treads.push_back({{v - d * half - left * half, v + d * half - left * half, v + d * half + left * half, v - d * half + left * half},
