@@ -13177,7 +13177,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       if (fixedPaper && laid && laid->overflows && p.view && p.view->kind == draw::ViewKind::Elevation && p.view->roadSlant &&
           p.name.rfind(kSlantSheet, 0) != 0) {
         Planned study;
-        study.name = kSlantSheet + "（" + p.name.substr(0, p.name.rfind("立面図")) + "）";
+        study.name = kSlantSheet + "（" + p.name.substr(0, p.name.rfind("立面図")) + "から見る）";  // base502: 「（東）」 read as the road's name
         study.view = *p.view;
         study.view->title = study.name;
         study.scaleKind = p.scaleKind;

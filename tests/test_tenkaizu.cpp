@@ -177,6 +177,32 @@ TEST_F(Tenkaizu, TheFourWallsOfTheRoomFromTheModel) {
   EXPECT_EQ((*row(t, "d の開口部"))[1], "なし");
 }
 
+// base502: the far wall's window keeps its panes, which stand past the depth the view sees (just past the wall's face): the
+// stiles where a 引違い's two panes meet, in the window's middle.
+TEST_F(Tenkaizu, TheFarWallsWindowKeepsItsPanes) {
+  ok("set_opening_fittings", {{"host", south1}, {"fitting", {{"type", "sliding_double"}}}});
+  ok("set_detail_drawings", {{"elevation_rooms", {living}}});
+  const auto drawings = sbr::doc::interiorElevationDrawings(modeler.document());
+  ASSERT_EQ(drawings.size(), 1u);
+  std::vector<double> uprights;
+  for (const Item& i : drawings[0].view.items) {
+    if (i.pen != sbr::draw::Pen::Visible || i.points.size() != 2 || std::abs(i.points[0].X() - i.points[1].X()) > 0.1) continue;
+    const double length = std::abs(i.points[0].Y() - i.points[1].Y());
+    if (length > 800.0 && length < 1101.0) uprights.push_back(i.points[0].X());
+  }
+  // The window by its frame's two sides, 1650 apart; between them, in the middle, the panes'.
+  int windows = 0;
+  bool meet = false;
+  for (const double left : uprights)
+    for (const double right : uprights) {
+      if (std::abs(right - left - 1650.0) > 1.0) continue;
+      ++windows;
+      for (const double x : uprights) meet = meet || std::abs(x - (left + right) / 2) < 60.0;
+    }
+  EXPECT_GT(windows, 0);
+  EXPECT_TRUE(meet);
+}
+
 // In the drawing set after the 矩計図, on A3, nothing in the way of anything; the 展開記号 on that storey's plan only.
 TEST_F(Tenkaizu, InTheDrawingSetWithItsMarkOnThePlan) {
   ok("set_detail_drawings", {{"elevation_rooms", {living, bedroom}}});

@@ -1514,6 +1514,22 @@ std::optional<PartialDetail> entrance(const Details& d) {
         m.view.members.push_back({gp_Pnt2d(face - 200.0, v - 30.0), "ポーチ" + (p.spec.finish.empty() ? std::string() : "（" + p.spec.finish + "）")});
         if (std::abs(p.topZ - e.top()) > 0.5) m.dimension(gp_Pnt2d(face - 60.0, std::min(v, -drop)), gp_Pnt2d(face - 60.0, std::max(v, -drop)), gp_Vec2d(-6.0 * scale, 0), mm(std::abs(p.topZ - e.top())));
         t.rows.push_back({"ポーチの高さ", fl + signedMm(p.topZ - e.floorZ) + (std::abs(p.topZ - e.top()) < 0.5 ? "（土間と同じ高さ）" : "（土間から " + signedMm(p.topZ - e.top()) + "）") + "、水勾配 未入力"});
+        // base502 (drawreview7): it stands against the wall's face, and the 立上り under the wall is further in: what fills that is no input.
+        std::optional<double> stem, back;  // (its own solid's back: `behind` is to the wall's centre line, the siding not in it)
+        if (const Object* solid = d.document.find(p.id))
+          for (const auto& run : outlineOf(d.document, *solid, m.spec.frame).along(false, v - 10.0)) back = std::max(back.value_or(run.second), run.second);
+        for (const Object& o : d.document.objects()) {
+          if (attr(o, "kind") != "foundation_stem" || !d.document.isVisible(o.id)) continue;
+          const Outline shape = outlineOf(d.document, o, m.spec.frame);
+          for (const double level_ : {v - 10.0, m.vOf(p.groundZ) + 10.0})
+            for (const auto& run : shape.along(false, level_))
+              if (back && run.first > *back - 1.0 && run.first < *back + 300.0) stem = std::min(stem.value_or(run.first), run.first);
+        }
+        if (stem && *stem - *back > 3.0) {
+          const std::string open = "ポーチと基礎の立上りの間のすき間 " + mm(*stem - *back) + " の埋め方（目地など）は 未入力";
+          t.rows.push_back({"ポーチと基礎の間", open});
+          m.view.calculationNotes.push_back(open + "。");
+        }
       }
       if (!porch) t.rows.push_back({"ポーチの高さ", "未入力（戸の外にポーチ・段がモデルに無い）"});
       foot.emplace(std::move(m));

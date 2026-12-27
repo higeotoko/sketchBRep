@@ -3779,6 +3779,23 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       fittings = made;
       if (ofModel) store->others.put(fittingsKey, std::any(fittings), store->run);
     }
+    // base502 (例題K の矩計図): the openings wholly past the depth the view sees: their wall ends there, and the window stood
+    // in the air. By the opening, and a wall's thickness past the depth: a 展開図 sees to just past the far wall's face,
+    // and its windows' panes stand further in.
+    std::set<std::pair<std::string, std::string>> pastDepth;
+    if (cutting && keepDepth < big) {
+      constexpr double kInWall = 200.0;
+      std::map<std::pair<std::string, std::string>, double> front;
+      for (const FittingSolid& f : fittings->solids) {
+        Bnd_Box local;
+        BRepBndLib::Add(f.shape.Moved(TopLoc_Location(proj.toLocal)), local);
+        if (local.IsVoid()) continue;
+        const auto [it, first] = front.emplace(std::make_pair(f.host, f.openingId), local.CornerMax().Z());
+        if (!first) it->second = std::max(it->second, local.CornerMax().Z());
+      }
+      for (const auto& [opening, z] : front)
+        if (z < -keepDepth - kInWall) pastDepth.insert(opening);
+    }
     for (std::size_t k = 0; k < fittings->solids.size(); ++k) {
       const FittingSolid& f = fittings->solids[k];
       Bnd_Box local;
@@ -3807,6 +3824,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         continue;
       }
       if (cutting && uz1 > kOnPlane) continue;
+      if (pastDepth.count({f.host, f.openingId})) continue;
       seenParts.push_back({store ? std::optional<keys::Key>(fittings->keys[k]) : std::nullopt, TopoDS_Shape(), f.shape});
     }
   }

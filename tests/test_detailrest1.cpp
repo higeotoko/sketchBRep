@@ -103,6 +103,8 @@ TEST_F(DetailRest1, TheEntranceIsCutAtItsDoorAndAtItsStep) {
   EXPECT_EQ(cell(d->table, "土間の仕上げ"), "タイル（架空）");
   EXPECT_TRUE(has(cell(d->table, "ポーチの高さ"), "（土間から -20）")) << cell(d->table, "ポーチの高さ");
   EXPECT_TRUE(has(cell(d->table, "戸の下端"), "（土間と同じ高さ）")) << cell(d->table, "戸の下端");
+  // base502: the porch stands on the wall's face, the 立上り further in: the space between them is said, not left as if it were filled.
+  EXPECT_TRUE(has(cell(d->table, "ポーチと基礎の間"), "埋め方（目地など）は 未入力")) << w;
 }
 
 // The balcony's floor against the room's and the window's foot onto it; its waterproofing as given, else 未入力.

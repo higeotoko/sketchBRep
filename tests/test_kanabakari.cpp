@@ -294,6 +294,26 @@ TEST_F(Kanabakari, DrawnFromTheModelThroughTheWallTheProgramPicks) {
   EXPECT_EQ(row(t, "基礎"), nullptr);  // no foundation in the model: not written
 }
 
+// base502 (例題K): the view sees 300 mm behind its cut; a window past that, with a sill of its own, stood in the air in the window cut.
+TEST_F(Kanabakari, AWindowPastTheDepthSeenIsNotDrawn) {
+  ok("place_openings", {{"host", south2}, {"face_normal", {0, -1, 0}}, {"at", {500, 0, 4950}}, {"sill", 1300}, {"width", 600}, {"height", 700}});
+  ok("set_opening_fittings", {{"host", south2}, {"fitting", {{"type", "sliding_double"}}}});
+  const auto drawings = sbr::doc::kanabakariDrawings(modeler.document());
+  ASSERT_EQ(drawings.size(), 1u);
+  const auto& view = drawings[0].view;
+  EXPECT_NEAR(drawings[0].cut.point.X(), 1820, 1.0);
+  const double sill = 4600.0 - view.spec.frame.Location().Z();
+  int cutLines = 0;
+  for (const Item& i : view.items) {
+    if (i.points.size() != 2) continue;
+    const double y = i.points[0].Y();
+    if (i.pen == sbr::draw::Pen::Cut) ++cutLines;
+    // Its sill (4600), level: no line of the building is there.
+    if (i.pen == sbr::draw::Pen::Visible && std::abs(i.points[1].Y() - y) < 0.5) EXPECT_GT(std::abs(y - sill), 1.0);
+  }
+  EXPECT_GT(cutLines, 10);
+}
+
 // In the drawing set: after the elevations, on A3 at its own scale, with nothing on the sheet in the way of anything.
 TEST_F(Kanabakari, InTheDrawingSetAfterTheElevations) {
   const auto set = sbr::doc::drawingSet(modeler.document(), {});
