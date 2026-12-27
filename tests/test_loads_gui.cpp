@@ -16,6 +16,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTreeWidget>
+#include <cmath>
 #include <functional>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
@@ -156,6 +157,113 @@ class LoadsGui : public QObject {
     // One undo step takes the tab's inputs back.
     QVERIFY(m.undo());
     QCOMPARE(m.document().settings().loadInputs, std::string("{}"));
+  }
+
+  // Lane loadsets1: a beam without its loads leads, by one press, to the 荷重 tab at the part that lacks one; the candidates go into
+  // the table by one button, with their source and what they do to the beams; nothing is kept before OK; a value written over one is
+  // the person's own again.
+  void aBeamWithoutLoadsLeadsToTheCandidates() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const auto ok = [&api](const std::string& command, const json& args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", json());
+    };
+    const auto member = [&](const char* role, gp_Pnt a, gp_Pnt b, double width, double depth) {
+      doc::Modeler::MemberSpec s;
+      s.start = a, s.end = b, s.section.width = width, s.section.depth = depth, s.role = role, s.materialClass = "timber";
+      if (std::abs(a.Z() - b.Z()) < 1e-6) s.up = gp::DZ(), s.anchor.up = 1;
+      const auto id = m.createMember(s);
+      return id ? *id : std::string();
+    };
+    const auto sill = member("sill", {0, 0, 540}, {6000, 0, 540}, 120, 120);
+    QVERIFY(m.generateFoundation(json{{"inputs", {{"sources", {sill}}}}}.dump()));
+    member("column", {1000, 0, 540}, {1000, 0, 2700}, 105, 105);
+    member("column", {5000, 0, 540}, {5000, 0, 2700}, 105, 105);
+    member("rim_beam", {0, 0, 3000}, {6000, 0, 3000}, 120, 300);
+    QVERIFY(!member("column", {2000, 0, 3000}, {2000, 0, 5600}, 105, 105).empty());
+    const json roof = ok("create_roof", {{"outline", json::array({{0, -1500}, {6000, -1500}, {6000, 1500}, {0, 1500}})}, {"kind", "shed"},
+                                         {"height", 5600}, {"pitch", 3}, {"eave", 600}, {"gable_eave", 400}, {"fall", {0, 1}}});
+    ok("set_roof_type", {{"ids", json::array({roof.at("id")})}, {"type", "slate"}});
+    ok("set_load_inputs", {{"parts", {{"ceiling", {{"row", "ceiling_board"}}}}}});
+    // The beam's timber is given, so that only the roof's load is lacking.
+    ok("set_beam_timber", {{"roles", {{"default", {{"row", "machine/beimatsu/E110"}, {"e", 11000}, {"e_source", "GUI テストの仮の値"}}}}}});
+
+    w.findChild<QAction*>(QStringLiteral("permitWorkflowAction"))->trigger();
+    auto* dock = w.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));
+    QVERIFY(dock);
+    auto* phases = dock->findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"));
+    auto* checks = dock->findChild<QTreeWidget*>(QStringLiteral("permitWorkflowChecks"));
+    auto* edit = dock->findChild<QPushButton*>(QStringLiteral("permitWorkflowEdit"));
+    QVERIFY(phases && checks && edit);
+    phases->setCurrentRow(0);
+    phases->setCurrentRow(7);
+    QTreeWidgetItem* item = nullptr;
+    for (int i = 0; i < checks->topLevelItemCount(); ++i)
+      if (checks->topLevelItem(i)->text(0) == QStringLiteral("上の階の柱を受ける梁（参考）")) item = checks->topLevelItem(i);
+    QVERIFY(item);
+    checks->setCurrentItem(item);
+    QVERIFY2(edit->text().contains(QStringLiteral("荷重を入れる")), qPrintable(edit->text()));
+
+    QString at, about, chosen, effect;
+    bool kept = false;
+    const auto roofRow = [](QTableWidget* t) {
+      for (int r = 0; r < t->rowCount(); ++r)
+        if (t->item(r, 0)->data(Qt::UserRole).toString() == QStringLiteral("roof:slate")) return r;
+      return -1;
+    };
+    whenDialog(QStringLiteral("structureInputsDialog"), [&](QDialog* dialog) {
+      auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("loadInputsTable"));
+      auto* fill = dialog->findChild<QPushButton*>(QStringLiteral("loadCandidatesButton"));
+      auto* source = dialog->findChild<QLabel*>(QStringLiteral("loadSource"));
+      auto* does = dialog->findChild<QLabel*>(QStringLiteral("loadEffect"));
+      if (!table || !fill || !source || !does || roofRow(table) < 0) return dialog->reject();
+      at = table->item(table->currentRow(), 0)->data(Qt::UserRole).toString();
+      about = source->text();
+      auto* combo = qobject_cast<QComboBox*>(table->cellWidget(roofRow(table), 1));
+      const bool open = combo->currentData().toString().isEmpty();
+      fill->click();
+      chosen = combo->currentData().toString();
+      kept = !open || m.document().settings().loadInputs.find("src_") != std::string::npos;  // before OK
+      for (int i = 0; i < 100 && !does->text().contains(QStringLiteral("未評価 1 → 0")); ++i) QTest::qWait(50);
+      effect = does->text();
+      about += QStringLiteral(" / ") + source->text();
+      dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    });
+    edit->click();
+    QCOMPARE(at, QStringLiteral("roof:slate"));
+    QCOMPARE(chosen, QStringLiteral("src_roof_slate"));
+    QVERIFY(!kept);
+    QVERIFY2(about.contains(QStringLiteral("候補：スレート屋根")) && about.contains(QStringLiteral("出典：大阪府内建築行政連絡協議会")) &&
+                 about.contains(QStringLiteral("含まない物：")) && about.contains(QStringLiteral("https://")),
+             qPrintable(about));
+    QVERIFY2(effect.contains(QStringLiteral("上の階の柱を受ける梁 1 本：未評価 1 → 0")), qPrintable(effect));
+    QCOMPARE(json::parse(m.document().settings().loadInputs).at("parts").at("roof:slate").at("row").get<std::string>(), std::string("src_roof_slate"));
+
+    // Written over by hand: one's own value, which needs its own source.
+    QString said;
+    whenDialog(QStringLiteral("structureInputsDialog"), [&](QDialog* dialog) {
+      auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("loadInputsTable"));
+      auto* okButton = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+      const int r = roofRow(table);
+      table->item(r, 2)->setText(QStringLiteral("400"));
+      chosen = qobject_cast<QComboBox*>(table->cellWidget(r, 1))->currentData().toString();
+      okButton->click();
+      said = dialog->findChild<QLabel*>(QStringLiteral("structureInputsMessage"))->text();
+      if (!dialog->isVisible()) return;
+      table->item(r, 3)->setText(QStringLiteral("GUI テストの仮の値"));
+      okButton->click();
+    });
+    w.findChild<QAction*>(QStringLiteral("structureInputsAction"))->trigger();
+    QCOMPARE(chosen, QStringLiteral("custom"));
+    QVERIFY2(said.contains(QStringLiteral("出典")), qPrintable(said));
+    const json part = json::parse(m.document().settings().loadInputs).at("parts").at("roof:slate");
+    QVERIFY(!part.contains("row"));
+    QCOMPARE(part.at("n_m2").get<double>(), 400.0);
   }
 };
 

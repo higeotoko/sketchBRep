@@ -572,6 +572,11 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   loadTable->setObjectName(QStringLiteral("loadInputsTable"));
   loadTable->setHorizontalHeaderLabels({tr("部位"), tr("固定荷重・積載荷重（表の行を選ぶ）"), tr("自分の値 N/㎡"), tr("値の出典（自分の値の時は必須）")});
   loadTable->horizontalHeader()->setStretchLastSection(true);
+  const auto fits = [](const nlohmann::json& part, const std::string& row) {
+    for (const auto& c : part.value("candidates", nlohmann::json::array()))
+      if (c.value("row", std::string()) == row) return true;
+    return false;
+  };
   for (int r = 0; r < static_cast<int>(loadParts.size()); ++r) {
     const auto& p = loadParts[static_cast<std::size_t>(r)];
     auto* label = new QTableWidgetItem(q(p.value("label", std::string())));
@@ -591,7 +596,9 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     for (const auto& id : p.value("rows", nlohmann::json::array()))
       for (const auto& row : loadsBefore.value("table", nlohmann::json::array()))
         if (row.value("id", std::string()) == id.get<std::string>())
-          combo->addItem(q(row.value("name", std::string()) + " " + std::to_string(static_cast<int>(row.value("n_m2", 0.0))) + " N/㎡"),
+          // lane loadsets1: a row of a public document is marked, and so is one that seems to fit the model's layers
+          combo->addItem(q((fits(p, id.get<std::string>()) ? "候補：" : "") + row.value("name", std::string()) + " " +
+                           std::to_string(static_cast<int>(row.value("n_m2", 0.0))) + " N/㎡" + (row.contains("source") ? "（出典つき）" : "")),
                          q(id.get<std::string>()));
     combo->addItem(tr("自分の値を入れる（右の値と出典）"), QStringLiteral("custom"));
     const bool given = p.value("from", std::string()) == "given" && p.contains("choice") && p.at("choice").is_object();
@@ -622,8 +629,118 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
     box->addWidget(new DetailNote(tr("屋根・壁などの、面積あたりの荷重です（令第84条・第85条の表）。未入力の部位がある間は、下屋の重さは積み上げず、梁も未評価です。"),
-                             tr("下屋の重さ（工程 7 の四分割の下屋の必要壁量）、鋼製束 1 本の負担、上の階の柱を受ける梁（工程 8）に使います。\n表の行を選びます。表に行が無い物（化粧スレート・サイディング・せっこうボード・板状の天井）は、未入力のままにします。近い行を選ぶか、製品の資料の値と出典を入れます。\n足りない物は工程 7・8 に出します。")));
+                             tr("下屋の重さ（工程 7 の四分割の下屋の必要壁量）、鋼製束 1 本の負担、上の階の柱を受ける梁（工程 8）に使います。\n表の行を選びます。表に行が無い物（化粧スレート・サイディング・せっこうボードなど）は、公的な資料から読んだ「出典つき」の行を選ぶか、製品の資料の値と出典を入れます。選ぶまでは未入力のままです。\n足りない物は工程 7・8 に出します。")));
+    // Lane loadsets1 (docs/lanes/loadsets1.md): the likely rows of the public documents put into the parts without a load, by one
+    // button (seen in the table, kept only by OK); the source of the row under the cursor; and what the table as it stands
+    // would do to the beams.
+    auto* bar = new QHBoxLayout;
+    auto* fill = new QPushButton(tr("未入力の部位に候補を入れる"));
+    fill->setObjectName(QStringLiteral("loadCandidatesButton"));
+    fill->setToolTip(tr("屋根の構成・壁の種類・天井の仕上げから、当たりそうな出典つきの荷重を表に入れます。\nOK を押すまで決まりません。1 つずつ選び直せます。"));
+    auto* effect = note(QString());
+    effect->setObjectName(QStringLiteral("loadEffect"));
+    bar->addWidget(fill);
+    bar->addWidget(effect, 1);
+    box->addLayout(bar);
     box->addWidget(loadTable, 1);
+    auto* about = note(QString());
+    about->setObjectName(QStringLiteral("loadSource"));
+    about->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    box->addWidget(about);
+    const auto chosenOf = [loadTable](int r) {
+      const auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(r, 1));
+      return combo ? combo->currentData().toString().toStdString() : std::string();
+    };
+    const auto tellSource = [this, loadTable, loadsBefore, loadParts, chosenOf, about] {
+      const int r = loadTable->currentRow();
+      if (r < 0 || r >= static_cast<int>(loadParts.size())) return about->clear();
+      const auto& p = loadParts[static_cast<std::size_t>(r)];
+      const std::string chosen = chosenOf(r);
+      std::string out;
+      for (const auto& row : loadsBefore.value("table", nlohmann::json::array()))
+        if (!chosen.empty() && row.value("id", std::string()) == chosen && row.contains("source"))
+          out = "出典：" + row.value("source", std::string()) + "\n含む物：" + row.value("includes", std::string()) + "　含まない物：" + row.value("excludes", std::string()) +
+                "\n" + row.value("url", std::string());
+      if (chosen.empty() && p.value("from", std::string()) == "none") {
+        for (const auto& c : p.value("candidates", nlohmann::json::array()))
+          for (const auto& row : loadsBefore.value("table", nlohmann::json::array()))
+            if (row.value("id", std::string()) == c.value("row", std::string()))
+              out += (out.empty() ? "候補：" : "\n候補：") + row.value("name", std::string()) + "　" + c.value("why", std::string());
+        if (out.empty()) out = p.value("candidates_note", std::string());
+      }
+      about->setText(out.empty() ? QString() : q(p.value("label", std::string()) + "\n" + out));
+    };
+    const auto now = [loadTable, chosenOf] {  // the table as it stands; a value without its source is not counted
+      std::vector<std::pair<std::string, doc::LoadChoice>> choices;
+      for (int r = 0; r < loadTable->rowCount(); ++r) {
+        const std::string chosen = chosenOf(r);
+        if (chosen.empty()) continue;
+        doc::LoadChoice c;
+        if (chosen == "custom") {
+          bool isNumber = false;
+          c.value = QString::fromStdString(cell(loadTable, r, 2)).toDouble(&isNumber);
+          c.source = cell(loadTable, r, 3);
+          if (!isNumber || c.source.empty()) continue;
+        } else {
+          c.row = chosen;
+        }
+        choices.emplace_back(loadTable->item(r, 0)->data(Qt::UserRole).toString().toStdString(), c);
+      }
+      return doc::loadInputsText(choices);
+    };
+    const auto tellEffect = [this, now, effect] {
+      const auto text = now();
+      if (!text) return effect->clear();
+      const auto trial = nlohmann::json::parse(doc::loadInputsTrial(modeler_.document(), *text));
+      const auto line = [&](const char* key, const QString& name) {
+        const auto part = trial.value(key, nlohmann::json::object());
+        const auto n = [&](const char* when, const char* state) { return part.value(when, nlohmann::json::object()).value(state, 0); };
+        const int all = n("now", "within") + n("now", "over") + n("now", "not_evaluated");
+        if (all == 0) return QString();
+        return tr("%1 %2 本：未評価 %3 → %4、以内 %5 → %6、超える %7 → %8")
+            .arg(name).arg(all).arg(n("now", "not_evaluated")).arg(n("then", "not_evaluated")).arg(n("now", "within")).arg(n("then", "within"))
+            .arg(n("now", "over")).arg(n("then", "over"));
+      };
+      QStringList lines{line("beams", tr("横架材")), line("upper_column_beams", tr("上の階の柱を受ける梁"))};
+      lines.removeAll(QString());
+      effect->setText(lines.isEmpty() ? tr("架構の梁が無いので、変わる本数はありません。") : tr("この表で OK にすると（いま → 後）\n") + lines.join(QLatin1Char('\n')));
+    };
+    auto* later = new QTimer(&dialog);  // the beams are worked out once the hand rests, and only with this tab in front
+    later->setSingleShot(true);
+    later->setInterval(400);
+    QObject::connect(later, &QTimer::timeout, page, [page, tellEffect] {
+      if (page->isVisible()) tellEffect();
+    });
+    QObject::connect(tabs, &QTabWidget::currentChanged, later, [later] { later->start(); });
+    QObject::connect(loadTable, &QTableWidget::itemChanged, later, [later] { later->start(); });
+    QObject::connect(loadTable, &QTableWidget::currentCellChanged, page, [tellSource] { tellSource(); });
+    for (int r = 0; r < loadTable->rowCount(); ++r)
+      if (auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(r, 1)))
+        QObject::connect(combo, &QComboBox::currentIndexChanged, page, [loadTable, later, tellSource, r] {
+          loadTable->setCurrentCell(r, 0);
+          tellSource();
+          later->start();
+        });
+    int toFill = 0, first = -1;
+    for (int r = 0; r < loadTable->rowCount(); ++r) {
+      const auto& p = loadParts[static_cast<std::size_t>(r)];
+      const bool open = p.value("from", std::string()) == "none";
+      if (open && !p.value("candidates", nlohmann::json::array()).empty()) ++toFill;
+      const std::string key = p.value("key", std::string());
+      const bool needed = key == "ceiling" || key.rfind("roof:", 0) == 0 || key.rfind("wall_", 0) == 0 || !p.value("candidates", nlohmann::json::array()).empty();
+      if (open && needed && first < 0) first = r;  // the first part whose lack stops a beam
+    }
+    fill->setEnabled(toFill > 0);
+    QObject::connect(fill, &QPushButton::clicked, page, [loadTable, loadParts, chosenOf] {
+      for (int r = 0; r < loadTable->rowCount(); ++r) {
+        const auto& p = loadParts[static_cast<std::size_t>(r)];
+        const auto candidates = p.value("candidates", nlohmann::json::array());
+        if (p.value("from", std::string()) != "none" || candidates.empty() || !chosenOf(r).empty()) continue;
+        if (auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(r, 1))) combo->setCurrentIndex(combo->findData(q(candidates.front().value("row", std::string()))));
+      }
+    });
+    if (loadTable->rowCount() > 0) loadTable->setCurrentCell(std::max(0, first), 0);
+    later->start();
     box->addWidget(note(q(loadsBefore.value("basis", std::string()))));
     box->addWidget(note(tr("壁は、軸組（令第84条 150 N/㎡）に両面の仕上げを足します。仕上げが無い面は「自分の値」に 0 と、その事を出典に書きます。"
                            "人が入れた下屋の重さ（木造の壁量の「下屋の重さ kN」）がある時は、そちらを先に使い、積み上げの値も並べて出します。")));

@@ -101,7 +101,11 @@ TEST_F(Loads, TheTableIsTheArticles) {
   EXPECT_EQ(value("wall_komai"), 830);
   EXPECT_EQ(value("live_dwelling_floor"), 1800);
   EXPECT_EQ(value("live_dwelling_seismic"), 600);  // lane lw1: 令第85条 (一)(は) 地震力を計算する場合
-  EXPECT_EQ(loadTableRows().size(), 26u);
+  // lane loadsets1: the article's rows are these 26; every other row says which public document it is from.
+  std::size_t article = 0;
+  for (const auto& r : loadTableRows())
+    if (r.source.empty()) ++article;
+  EXPECT_EQ(article, 26u);
   EXPECT_EQ(loadTableRow("roof_thin_steel")->per, "屋根面");
   EXPECT_NE(loadTableBasis().find("第84条"), std::string::npos);
   EXPECT_NE(loadTableBasis().find("e-Gov"), std::string::npos);
@@ -121,7 +125,11 @@ TEST_F(Loads, InputsAreARowOrAValueWithItsSource) {
   EXPECT_EQ(part("ceiling").value("from", std::string()), "none");
   EXPECT_EQ(part("floor").value("from", std::string()), "none");
   EXPECT_EQ(part("floor_live").value("n_m2", 0.0), 1800);
-  EXPECT_EQ(part("ceiling").at("rows").size(), 6u);
+  const json ceilingRows = part("ceiling").at("rows");
+  std::size_t ceilings = 0;  // the article's; the public documents' rows (lane loadsets1) come after them
+  for (const auto& id : ceilingRows)
+    if (loadTableRow(id.get<std::string>())->source.empty()) ++ceilings;
+  EXPECT_EQ(ceilings, 6u);
   // Refused, with what to give instead; the model is as it was.
   const auto revision = m.history().revision();
   EXPECT_NE(refused("set_load_inputs", {{"parts", {{"ceiling", {{"row", "roof_tile"}}}}}}).find("ceiling_board"), std::string::npos);
