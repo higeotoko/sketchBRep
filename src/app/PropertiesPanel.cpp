@@ -2301,11 +2301,11 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           }
         }
         // docs/lanes/smallrules.md (A2-4): a room with no ceiling (the roof's underside is its ceiling).
-        auto* noCeiling = new QCheckBox(tr("天井なし（屋根の下面が天井）"));
+        auto* noCeiling = new QCheckBox(tr("天井なし（屋根か階段の下面が天井）"));
         noCeiling->setObjectName(QStringLiteral("roomFinish_no_ceiling"));
         noCeiling->setChecked(finish.noCeiling);
         noCeiling->setEnabled(!o->locked && finish.ceilingHeight <= 0);
-        noCeiling->setToolTip(tr("天井を張らない室（勾配天井・小屋裏を見せる室など）。住宅用防災機器の位置は、感知器の真上の屋根の下面を天井として照らし、"
+        noCeiling->setToolTip(tr("天井を張らない室（勾配天井・小屋裏を見せる室・階段の下の物入など）。住宅用防災機器の位置は、感知器の真上の屋根の下面を天井として照らし、"
                                  "要確認にします（総務省令第138号 第7条第2号。勾配の時の測り方は所轄の消防と確かめる）。天井高があると選べません"));
         connect(noCeiling, &QCheckBox::clicked, this, [this, id](bool on) {
           emit roomFinishEdited(id, QStringLiteral("no_ceiling"), QString(), on ? 1.0 : 0.0);

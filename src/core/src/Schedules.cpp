@@ -10565,7 +10565,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       return f == 0 ? std::string("±0") : std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f));
     };
     for (const RoomRow& r : s.rows)
-      t.rows.push_back({r.name, r.level, r.use, isVoidRoom(r.name, r.use) ? std::string("―（床なし）") : r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : "",
+      t.rows.push_back({r.name, r.level, r.use, isVoidRoom(r.name, r.use) ? std::string("―（床なし）") : r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : r.noCeiling ? "天井なし" : "",
                         floorText(r.floorOffset)});
     t.notes = {"室ごとに入れた用途・仕上げ・天井高・床高です。天井高は床から mm、床高は階の FL から mm。"};  // lane draftfix2: no blank cell now
     finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
@@ -14633,7 +14633,7 @@ std::string roomScheduleCsv(const RoomSchedule& schedule) {
               r.closed ? (r.innerKnown ? number(r.innerArea / 1e6, 2) : "未評価") : "",
               r.closed && r.innerKnown ? number(r.innerPerimeter / 1e3, 2) : "",
               r.counted ? "閉じている" : !r.closed ? "閉じていない" : "ほかの室と同じ場所", r.use, r.floor, r.wall, r.ceiling,
-              r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : ""});
+              r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : r.noCeiling ? "天井なし" : ""});
   }
   csv.line({"合計（閉じている室だけ）", "", number(schedule.centreTotal / 1e6, 2),
             schedule.innerMissing == 0 ? number(schedule.innerTotal / 1e6, 2) : "未評価（内法が出ない室があります）", "", ""});

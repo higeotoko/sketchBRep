@@ -22,6 +22,7 @@
 //   stair_hole_wide        the frame's floor hole 300 mm or more past the stair in it, where the plan has a room's floor
 // Lane stairfix1 (docs/lanes/stairfix1.md):
 //   stair_hole_floor       a slab, or a wall on it, 300 mm or more inside the frame's hole over a stair: no beam is under it
+//   stair_through_ceiling  a room under a stair (not the one it starts in) with a flat ceiling the steps come through
 //   stair_meets_frame      the steps of a stair (not its handrail) in a beam, a column or a wall, with how far
 //   joint_under_post       a 胴差・床梁・桁's joint at the foot of a post standing on it
 //   column_through_beam    lane framefix3: a column whose foot is under the top of a beam that runs on past it (how far it is in it)
