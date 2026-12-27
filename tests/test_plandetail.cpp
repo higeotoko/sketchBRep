@@ -316,7 +316,7 @@ TEST_F(PlanDetail, WhatTheModelLacksIsSaidNotDrawn) {
   const auto sheets = made();
   ASSERT_EQ(sheets.size(), 1u);
   const draw::View& v = sheets[0].view;
-  EXPECT_TRUE(noted(v, "構成が未入力の外壁・内壁"));
+  EXPECT_TRUE(noted(v, "構成が未入力の内壁・外壁"));
   EXPECT_TRUE(noted(v, "床の仕上げが未入力の室：居間"));
   EXPECT_FALSE(noted(v, "吹抜け"));  // lane drawreview7: a void has no floor to give
   EXPECT_FALSE(noted(v, "建具表"));
