@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -124,12 +125,13 @@ static BuildUps buildUpsMade(const Document& document) {
         if (part.kind == std::string("slab")) {
           // Lane drawreview5 (例題E: the 1FL's 24 mm board was in no table): its thickness and place; what it is made of is not given.
           const double thick = std::round((z1 - z0) * 10.0) / 10.0;
-          auto it = std::find_if(out.bareFloors.begin(), out.bareFloors.end(), [&](const BuildUp& b) { return std::abs(b.thickness - thick) < 0.05; });
+          auto it = std::find_if(out.bareFloors.begin(), out.bareFloors.end(), [&](const BuildUp& b) { return std::abs(b.thickness - thick) < 0.05 && (b.layers.rfind("構成 未入力", 0) == 0) == floorBoardsOf(document, o).empty(); });
           if (it == out.bareFloors.end()) {
             BuildUp b;
             b.code = "―";
             b.part = part.words;
-            b.layers = "構成 未入力（モデルの床板の厚さ " + figure(thick) + "）";
+            const std::string boards = floorBoardsOf(document, o);
+            b.layers = boards.empty() ? "構成 未入力（モデルの床板の厚さ " + figure(thick) + "）" : boards;
             b.thickness = thick;
             b.insulation = Modeler::insulationText(o);
             it = out.bareFloors.insert(out.bareFloors.end(), std::move(b));
@@ -204,6 +206,34 @@ static BuildUps buildUpsMade(const Document& document) {
   for (BuildUp& b : ceilingRows) out.list.push_back(std::move(b));
   return out;
 }
+std::string floorBoardsOf(const Document& document, const Object& slab) {
+  if (kindOf(slab) != "slab") return {};
+  const Bnd_Box box = document.worldBounds(slab);
+  if (box.IsVoid()) return {};
+  const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+  std::optional<double> top;  // the boards'
+  for (const Object& o : document.objects()) {
+    if (kindOf(o) != "floor_sheathing" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const gp_Pnt l = b.CornerMin(), h = b.CornerMax();
+    if (std::min(h.X(), hi.X()) - std::max(l.X(), lo.X()) < 100.0 || std::min(h.Y(), hi.Y()) - std::max(l.Y(), lo.Y()) < 100.0) continue;
+    if (h.Z() < lo.Z() + 0.6 || l.Z() > hi.Z() - 0.6) continue;               // another storey's
+    if (std::abs(l.Z() - lo.Z()) > 0.6 || h.Z() > hi.Z() + 0.6 || (top && std::abs(*top - h.Z()) > 0.6)) return {};
+    top = h.Z();
+  }
+  if (!top) return {};
+  // Over the boards up to the storey's FL (its finished face): the finish. Up to another height it is not known.
+  const double over = hi.Z() - *top;
+  if (over > 0.6 && std::none_of(document.settings().levels.begin(), document.settings().levels.end(),
+                                 [&](const FloorLevel& l) { return isFloorLevelName(l.name) && std::abs(l.elevation - hi.Z()) < 0.6; }))
+    return {};
+  std::string words = "床下地合板（架構）", kind;
+  for (const auto& given : Modeler::structuralMaterialsOf(document))
+    if (given.role == "floor_sheathing") kind = given.material + (given.grade.empty() ? "" : " " + given.grade);
+  return words + (kind.empty() ? "（種類 未入力）" : "：" + kind) + " " + figure(*top - lo.Z()) + (over > 0.6 ? "＋FL までの仕上げ " + figure(over) : std::string());
+}
+
 BuildUps buildUps(const Document& document) {  // lane perf7: worked out once while the model stays
   return document.kept<BuildUps>("build_ups", [&] { return buildUpsMade(document); });
 }

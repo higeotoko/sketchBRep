@@ -13,6 +13,7 @@
 
 namespace sbr::doc {
 class Document;
+struct Object;
 
 struct BuildUp {
   std::string code, part;     // "W1", 「外壁」
@@ -32,6 +33,10 @@ struct BuildUps {
   std::vector<BuildUp> bareFloors;           // lane drawreview5: the floor slabs with none, by thickness (no symbol)
 };
 BuildUps buildUps(const Document& document);
+// base499: what a floor slab with no layers is known to be made of: the frame's 床下地合板 lying in the slab's own thickness and
+// filling it from its underside, and the finish over them up to the FL (「床下地合板（架構）：構造用合板 特類 2級 12＋FL までの仕上げ 12」).
+// Empty when there is none, or they do not fill it so.
+std::string floorBoardsOf(const Document& document, const Object& slab);
 // The rooms' ceiling symbols alone (the 天井伏図's), numbered through the building from the lowest storey.
 std::map<ObjectId, std::string> ceilingCodes(const Document& document);
 // 部位の構成表; no rows without a build-up.

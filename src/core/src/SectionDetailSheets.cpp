@@ -375,9 +375,10 @@ std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document,
   return out;
 }
 
-std::vector<Item> sectionKeyPlan(const Document& document, const draw::ViewSpec& section, const std::string& label) {
+std::vector<Item> sectionKeyPlan(const Document& document, const draw::ViewSpec& section, const std::string& label,
+                                 std::optional<double> onFloor) {
   std::vector<Item> out;
-  // The lowest storey the walls stand on.
+  // The lowest storey the walls stand on; or the storey the caller tells (a balcony's: base499, 例題H showed the 1FL's plan).
   double foot = 1e300;
   std::vector<const Object*> walls;
   for (const Object& o : document.objects())
@@ -388,6 +389,7 @@ std::vector<Item> sectionKeyPlan(const Document& document, const draw::ViewSpec&
       foot = std::min(foot, b.CornerMin().Z());
     }
   if (walls.empty()) return out;
+  if (onFloor) foot = *onFloor;
   std::string storey;
   double floor = foot, nearest = 1e300;
   for (const FloorLevel& l : document.settings().levels)

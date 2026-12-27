@@ -1187,7 +1187,12 @@ std::optional<Item> insulationZigzag(const gp_Pnt2d& a, const gp_Pnt2d& b, doubl
 std::vector<std::string> insulationPlaceNotes(const std::set<std::string>& places) {
   std::vector<std::string> out;
   if (places.count("layer")) out.push_back("仕様（層）に断熱の層がある物は、その層の中に描いています");
-  if (places.count("core")) out.push_back("充填の断熱は、仕様（層）の柱・間柱・垂木・根太の層の中に描いています");
+  // base499 (drawreview7, 例題F・N: the floor's insulation is drawn between the 大引, and this said 「根太の層の中」 for the roof's): only
+  // the timbers of the parts it was put in the layer of.
+  std::string timbers;
+  for (const auto& [part, words] : {std::pair{"壁", "柱・間柱"}, std::pair{"屋根", "垂木"}, std::pair{"床", "根太"}, std::pair{"天井", "下地"}})
+    if (places.count(std::string("core/") + part)) timbers += (timbers.empty() ? "" : "・") + std::string(words);
+  if (!timbers.empty()) out.push_back("充填の断熱は、仕様（層）の" + timbers + "の層の中に描いています");
   if (places.count("middle")) out.push_back("仕様（層）で位置の分からない断熱は、厚さの中ほどに描いた印です（層の位置ではありません）");
   // docs/lanes/rooflayers.md (A3-4): a ceiling's insulation as a layer of its own.
   if (places.count("members")) out.push_back("床の充填断熱は、床の板の下、大引・根太などの間に描いています");  // lane housefix1
@@ -3494,7 +3499,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                   layerLines.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
                 }, openingSide);
             }
-            insulationPlaces.insert(place);
+            insulationPlaces.insert(place == "core" ? "core/" + part : place);
             if (layerLines.size() > before) insulationMarked[part][band->text].insert(o.id);
             else insulationNotMarked.insert(part + "：" + band->text);
           }
@@ -4888,7 +4893,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.items.push_back(std::move(*zigzag));
       insulationPieces.push_back({proj.uv(run.a), proj.uv(run.b), run.wall});  // A6-2
       walls[run.text].insert(run.wall);
-      places.insert(run.place);
+      places.insert(run.place == "core" ? "core/壁" : run.place);
     }
     // docs/221, docs/222: the insulated floor of this storey and the roof seen from it, as ranges the
     // way the examples for 省エネ drawings show them: the outline and a cross (×) over it, thin, with

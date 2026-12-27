@@ -343,6 +343,42 @@ void jointTick(View& view, const gp_Pnt2d& c, const gp_Vec2d& along, double half
   view.items.push_back(std::move(flag));
 }
 
+// base499 (drawreview7: a stair's edge beam 332 mm off X8, G05 of 例題G 133 mm, with no dimension on any sheet): a beam that lies on no
+// grid line nor halfway between two is given its distance from the nearest one, at its middle, once for a line.
+void offGridBeamDimensions(const doc::Document& document, const ViewSpec& spec, View& view) {
+  gp_Trsf local;
+  local.SetTransformation(spec.frame);
+  std::set<std::pair<int, long>> told;
+  for (const doc::Object& o : document.objects()) {
+    const std::string kind = attribute(o, "kind");
+    if ((kind != "floor_beam" && kind != "rim_beam") || !inScope(document, spec, o)) continue;
+    if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
+    const auto b = boxOf(document, o);
+    if (!b) continue;
+    const gp_Pnt p = gp_Pnt(b->x0, b->y0, b->z1).Transformed(local), q = gp_Pnt(b->x1, b->y1, b->z1).Transformed(local);
+    const double w = std::abs(q.X() - p.X()), h = std::abs(q.Y() - p.Y());
+    if (std::min(w, h) > 200.0 || std::max(w, h) < 400.0) continue;  // askew, or no beam's length
+    const bool alongU = w > h;
+    const gp_Pnt2d mid((p.X() + q.X()) / 2, (p.Y() + q.Y()) / 2);
+    const double at = alongU ? mid.Y() : mid.X();
+    std::vector<double> lines;
+    for (const GridMark& g : view.grids)
+      if (g.inPlan && (alongU ? std::abs(g.direction.Y()) : std::abs(g.direction.X())) < 1e-6) lines.push_back(alongU ? g.point.Y() : g.point.X());
+    std::sort(lines.begin(), lines.end());
+    if (lines.empty()) continue;
+    double nearest = lines.front();
+    bool halfway = false;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+      if (std::abs(lines[i] - at) < std::abs(nearest - at)) nearest = lines[i];
+      if (i > 0) halfway = halfway || std::abs((lines[i - 1] + lines[i]) / 2 - at) < 5.0;
+    }
+    const double off = std::abs(at - nearest);
+    if (halfway || off < 5.0 || !told.insert({alongU ? 1 : 0, std::lround(at)}).second) continue;
+    const gp_Pnt2d a = alongU ? gp_Pnt2d(mid.X(), nearest) : gp_Pnt2d(nearest, mid.Y());
+    view.dimensions.push_back({a, mid, gp_Vec2d(0, 0), std::to_string(std::lround(off))});
+  }
+}
+
 void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec, View& view) {
   if (spec.kind != ViewKind::Plan || spec.pilePlan) return;
   const std::string& preset = spec.framingPreset;
@@ -408,6 +444,7 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       }
     }
     if (preset == "first_floor") return;
+    offGridBeamDimensions(document, spec, view);
   }
   if (preset == "roof") {
     addRoofPlanMarks(document, spec, view);  // C-4

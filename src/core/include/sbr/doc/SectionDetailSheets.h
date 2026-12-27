@@ -3,6 +3,7 @@
 // 部位の構成表's symbols (BuildUps.h), a small key plan of where it is cut. Everything is the model's: a part with no symbol or
 // not in the model has no leader.
 #pragma once
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,5 +29,6 @@ SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::
 std::vector<draw::View::MemberMark> cutBraceMarks(const Document& document, const gp_Ax3& frame);
 std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document, const draw::View& view);
 // The key plan (paper mm, its top right corner at (0, 0)): the lowest storey's walls as cut, the section's line, the way it looks.
-std::vector<draw::Item> sectionKeyPlan(const Document& document, const draw::ViewSpec& section, const std::string& label);
+std::vector<draw::Item> sectionKeyPlan(const Document& document, const draw::ViewSpec& section, const std::string& label,
+                                       std::optional<double> onFloor = std::nullopt);
 }  // namespace sbr::doc

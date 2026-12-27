@@ -531,6 +531,10 @@ void layerRows(const Document& document, const Object& o, const std::string& par
   if (!usage || usage->layers.empty()) {
     const auto b = boxOf(document, o);
     std::string size;
+    if (const std::string boards = floorBoardsOf(document, o); b && !boards.empty()) {  // base499
+      t.rows.push_back({part, boards, oneDecimal(b->z1 - b->z0), insulation});
+      return;
+    }
     if (b && kindOf(o) == "slab") size = "（厚さ " + mm(b->z1 - b->z0) + "）";
     // Lane drawlabels (D-20): what to do, not a bare 「層の入力なし」.
     // Lane structdraw (C-5): the drawing's words, not the app's guidance.
@@ -1199,7 +1203,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
           }
       layerRows(document, *slab, part, t);
       if (const auto boards = boardsUnder.find(slab->id); boards != boardsUnder.end())
-        if (const auto usage = Modeler::layerUsage(document, *slab); !usage || usage->layers.empty()) t.rows.push_back({"", boards->second[0], boards->second[1], boards->second[2].empty() ? "上の床の厚さの内" : boards->second[2]});
+        if (const auto usage = Modeler::layerUsage(document, *slab); (!usage || usage->layers.empty()) && (floorBoardsOf(document, *slab).empty() || !boards->second[2].empty())) t.rows.push_back({"", boards->second[0], boards->second[1], boards->second[2].empty() ? "上の床の厚さの内" : boards->second[2]});
       callout(face + 1100.0, top - 20.0, withLayers(*slab, part, false));
     }
   }

@@ -7,7 +7,11 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include <Bnd_Box.hxx>
+#include <optional>
+
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/Schedules.h"
@@ -98,10 +102,55 @@ TEST_F(DetailFix1, OnlyTheDoorOntoTheEarthPartHasTheStep) {
   ok("make_earth_floor", {{"room", entrance}, {"floor_offset", -180}, {"finish", "モルタル（架空）"},
                           {"outline", json::array({{4 * M, 0}, {6 * M, 0}, {6 * M, 1.5 * M}, {4 * M, 1.5 * M}})}});
   const auto t = floorChangeTable(m.document());
-  ASSERT_EQ(t.rows.size(), 1u) << "the door at the raised part changes nothing";
+  ASSERT_EQ(t.rows.size(), 2u) << "the door at the raised part changes nothing";
+  // base499: the earth floor's edge inside the room, where no door is.
+  EXPECT_TRUE(has(t.rows[1][1], "玄関（土間）／玄関") && has(t.rows[1][2], "上がり框") && has(t.rows[1][4], "+180")) << t.rows[1][1] << t.rows[1][2] << t.rows[1][4];
   EXPECT_TRUE(has(t.rows[0][1], "玄関（土間）")) << t.rows[0][1];
   EXPECT_TRUE(has(t.rows[0][3], "モルタル（架空）")) << t.rows[0][3];
   EXPECT_TRUE(has(t.rows[0][4], "180")) << t.rows[0][4];
+}
+
+// base499: a wall moved by a millimetre leaves no opening without its room (the outline's corners join walls that near, and its side
+// was then a little off the wall's direction).
+TEST_F(DetailFix1, AWallMovedAMillimetreLosesNoOpening) {
+  house();
+  ASSERT_TRUE(roomOpeningInputs(m.document()).unmatched.empty());
+  std::vector<std::string> walls;
+  for (const Object& o : m.document().objects())
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "wall") walls.push_back(o.id);
+  for (const std::string& wall : walls)
+    for (const json& by : {json{1, 0, 0}, json{0, 1, 0}, json{-0.6, 0, 0}, json{0, -0.9, 0}}) {
+      const json moved = json::parse(api.execute(json{{"command", "move"}, {"args", {{"ids", {wall}}, {"vector", by}}}}.dump()));
+      if (!moved.value("ok", false)) continue;
+      EXPECT_TRUE(roomOpeningInputs(m.document()).unmatched.empty()) << by.dump();
+      ok("undo");
+    }
+}
+
+// base499: a floor slab that is the frame's 床下地合板 itself is told as that; one thicker than the boards is still not given.
+TEST_F(DetailFix1, AFloorThatIsTheFramesBoardsIsToldAsThem) {
+  house();
+  std::optional<Bnd_Box> board;
+  std::string slab;
+  for (const Object& o : m.document().objects()) {
+    const auto k = o.attributes.find("kind");
+    if (k == o.attributes.end()) continue;
+    if (k->second == "floor_sheathing" && !board) board = m.document().worldBounds(o);
+    if (k->second == "slab") slab = o.id;
+  }
+  ASSERT_TRUE(board && !slab.empty());
+  const double top = board->CornerMax().Z(), thick = top - board->CornerMin().Z();
+  const auto words = [&](double thickness) {
+    ok("delete", {{"ids", {slab}}});
+    slab = ok("create_slab", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"top", top}, {"thickness", thickness}}).at("id");
+    std::string all;
+    for (const auto& r : buildUpTable(m.document()).rows)
+      if (r[1] == "床の構造") all += r[2];
+    return all;
+  };
+  EXPECT_TRUE(has(words(thick), "床下地合板（架構）")) << words(thick);
+  EXPECT_FALSE(has(words(thick), "構成 未入力"));
+  EXPECT_TRUE(has(words(thick + 15), "構成 未入力")) << words(thick + 15);
 }
 
 // A shutter on the entrance's earth floor is not told as the 玄関の戸; the door beside it is.

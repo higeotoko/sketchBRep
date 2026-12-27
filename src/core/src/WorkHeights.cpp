@@ -222,6 +222,26 @@ draw::Table floorChangeTable(const Document& document) {
           tell(r, side(r), other, side(other), "壁なし（部屋の境の線）");
         }
     }
+  // base499 (drawreview7: 「玄関の上がり框が表に無い」): the edge of an earth floor that is a part of its room, once: no wall, no door
+  // and no line of the rooms is there.
+  for (const EarthFloorShape& e : earth) {
+    if (e.whole) continue;
+    const auto room = std::find_if(rooms.begin(), rooms.end(), [&](const RoomInfo& r) { return r.id == e.room; });
+    if (room == rooms.end()) continue;
+    bool told = false;
+    for (std::size_t i = 0; i < e.outline.size() && !told; ++i) {
+      const gp_Pnt &p = e.outline[i], &q = e.outline[(i + 1) % e.outline.size()];
+      const gp_Vec along(p, q);
+      if (along.Magnitude() < 300.0) continue;
+      const gp_Pnt mid((p.X() + q.X()) / 2, (p.Y() + q.Y()) / 2, room->at.Z());
+      const gp_Vec out150 = gp_Vec(along.Y(), -along.X(), 0) * (150.0 / along.Magnitude());  // counter-clockwise: the outside
+      const gp_Pnt outside = mid.Translated(out150);
+      if (roomAt(outside) != &*room || within(e.outline, outside)) continue;
+      const std::size_t before = out.rows.size();
+      tell(*room, mid.Translated(-out150), *room, outside, "土間の縁（上がり框。壁・建具なし）");
+      told = out.rows.size() > before;
+    }
+  }
   std::stable_sort(out.rows.begin(), out.rows.end(), [](const auto& a, const auto& b) { return a[0] < b[0]; });
   if (out.rows.empty()) return out;
   out.notes.push_back("床の仕上げか高さが変わる所だけの表です。段差は床の高さ（モデルの値。土間はコンクリートの上端）の差で、仕上げの厚さの違いは含みません。");

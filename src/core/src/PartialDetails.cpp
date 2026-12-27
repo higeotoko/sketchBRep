@@ -388,8 +388,22 @@ struct Maker {
       // Lane housefix2: nor the crosses of the floors' and the ceilings' ranges (a room's diagonals, over a window's jamb).
       return i.pen == Pen::Insulation || i.legend.find("断熱の範囲（×印）") != std::string::npos;
     }), view.items.end());
-    for (const auto& k : view.bracingMarks)
-      if (shown(k.at)) view.members.push_back({k.at, k.text});
+    for (const auto& k : view.bracingMarks) {
+      if (!shown(k.at)) continue;
+      // base499 (例題F 土台まわり: 「地盤 +70」 written in the footing, its leader out of the empty ground): led to what it names, not to
+      // where its words were first put; the ground told from the GL, the one height these sheets mark it by (+70 was from the
+      // site's ±0, which is not on them, and stood under the GL's line).
+      gp_Pnt2d at = k.target.value_or(k.at);
+      std::string words = k.text;
+      if (words.rfind("地盤 ", 0) == 0 && spec.kind == draw::ViewKind::Section)
+        if (d.gl) {
+          const long off = std::lround(at.Y() - vOf(*d.gl));
+          words = "地盤 GL" + (off == 0 ? std::string("±0") : (off > 0 ? "+" : "-") + std::to_string(std::abs(off)));
+          const double left = at.X() - (*spec.window)[0], right = (*spec.window)[2] - at.X();
+          at.SetX(at.X() + (left < right ? -left : right) * 0.5);  // the part of the line out from the foundation
+        }
+      view.members.push_back({at, words});
+    }
     view.bracingMarks.clear();
     insulationOffMembers();
     return true;
@@ -465,11 +479,21 @@ struct Maker {
       if (std::abs((r.first + r.second) / 2 - nearTo) < std::abs((run.first + run.second) / 2 - nearTo)) run = r;
     const gp_Pnt2d mid = upright ? gp_Pnt2d(at, (run.first + run.second) / 2) : gp_Pnt2d((run.first + run.second) / 2, at);
     if (!usage || usage->layers.empty()) {
-      view.members.push_back({mid, part + "：構成 未入力（厚さ " + thicknessText(run.second - run.first) + "）"});
+      const std::string boards = floorBoardsOf(d.document, o);  // base499: the structure's sheets name them
+      view.members.push_back({mid, part + "：" + (boards.empty() ? "構成 未入力（厚さ " + thicknessText(run.second - run.first) + "）" : boards)});
       // Lane drawpolish4 (例題E〜N 土台まわり): the insulation drawn under the boards has its name too.
-      if (const std::string insulation = Modeler::insulationText(o); !insulation.empty() && !upright && part.rfind("床", 0) == 0)
-        view.members.push_back({gp_Pnt2d(mid.X(), run.first - 20.0), "断熱：" + insulation});
-      missing.push_back(part);
+      if (const std::string insulation = Modeler::insulationText(o); !insulation.empty() && upright && part.rfind("床", 0) == 0) {
+        // base499: `upright` is the way the layers are met (up a floor's thickness): the name was never written; and in the band drawn.
+        double v = run.first - 20.0;
+        const DrawnOnce once = drawnOnce(d.document);
+        const auto given = nlohmann::json::parse(attr(o, "insulation"), nullptr, false);
+        if (const auto floor = once.floors.find(o.id); floor != once.floors.end() && floor->second.onMembers && given.is_object()) {
+          const double thick = given.contains("thickness_mm") && given.at("thickness_mm").is_number() && given.at("thickness_mm").get<double>() > 0 ? given.at("thickness_mm").get<double>() : 45.0;
+          v = vOf(floor->second.insulationTop(thick)) - thick / 2;
+        }
+        view.members.push_back({gp_Pnt2d(mid.X(), v), "断熱：" + insulation});
+      }
+      if (boards.empty()) missing.push_back(part);
       return;
     }
     std::string heading = d.codeOf(o) + part + "（" + order + "）";
@@ -1560,8 +1584,13 @@ std::optional<PartialDetail> balcony(const Details& d) {
     namedParts(m);
     m.view.members.erase(std::remove_if(m.view.members.begin(), m.view.members.end(), [](const auto& k) { return k.text == "バルコニー"; }), m.view.members.end());
     const double vt = top - floor;
-    const std::string waterproof = balconyWaterproof(d.document, o), drain = b.value("drain", std::string());
-    m.view.members.push_back({gp_Pnt2d(outer + depth * 0.45, vt - thickness / 2), "バルコニーの床 厚 " + mm(thickness) + "（防水：" + orNot(waterproof) + "）"});
+    const std::string waterproof = balconyWaterproof(d.document, o);
+    std::string ofFloor = waterproof;
+    // base499 (例題E: 「防水：床 FRP防水、手すり壁 外壁と同じ仕上げ（…）」): the floor's name tells the floor's waterproofing only.
+    if (const auto rest = ofFloor.find("、手すり"); rest != std::string::npos && rest > 0) ofFloor.erase(rest);
+    if (ofFloor.rfind("床 ", 0) == 0) ofFloor.erase(0, std::string("床 ").size());
+    const std::string drain = b.value("drain", std::string());
+    m.view.members.push_back({gp_Pnt2d(outer + depth * 0.45, vt - thickness / 2), "バルコニーの床 厚 " + mm(thickness) + "（防水：" + orNot(ofFloor) + "）"});
     const std::string railWords = rail == "wall" ? "手すり壁" : rail == "none" || rail.empty() ? "" : "手すり";
     if (!railWords.empty()) {
       m.view.members.push_back({rail == "wall" ? gp_Pnt2d(outer + 40.0, vt + railHeight * 0.6) : gp_Pnt2d(outer + 25.0, vt + railHeight - 25.0), railWords});
@@ -1610,7 +1639,7 @@ std::optional<PartialDetail> balcony(const Details& d) {
     if (b.value("posts", 0) > 0) t.rows.push_back({"柱", std::to_string(b.value("posts", 0)) + " 本　" + mm(b.value("post_size", 0.0)) + " 角"});
     t.notes.push_back("バルコニーの床はモデルの一枚の板のとおりに描いています。床の下地・防水の層と立上り・笠木・水切り・手すりの取付けはモデルに無いので描いていません。");
     m.view.calculationNotes.push_back("一点鎖線：外壁の通り芯。" + std::string(onto ? "出入りの建具の所で切った断面。" : "") + "高さは手すりも床の板の上端から（防水・仕上げの厚さは含まない）。");
-    m.view.keyPlan = sectionKeyPlan(d.document, m.spec, "a");
+    m.view.keyPlan = sectionKeyPlan(d.document, m.spec, "a", floor);
     out.view = std::move(m.view);
     extent(out.view);
     return out;

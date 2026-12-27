@@ -200,6 +200,15 @@ QString useOfName(const QString& name) {
 // rules left out. Empty when the words are no table.
 std::vector<QStringList> rowsOfTable(const QString& text) {
   std::vector<QStringList> out;
+  // base499: one column of a spreadsheet has no tab in it: more than one line is its cells, an empty one between them too.
+  if (!text.contains(QLatin1Char('\t')) && !text.contains(QLatin1Char('|'))) {
+    QStringList lines = QString(text).remove(QLatin1Char('\r')).split(QLatin1Char('\n'));
+    while (!lines.isEmpty() && lines.back().trimmed().isEmpty()) lines.removeLast();
+    if (lines.size() < 2) return {};
+    if (lines.front().trimmed() == QStringLiteral("室名")) lines.removeFirst();
+    for (const QString& line : lines) out.push_back({line.trimmed()});
+    return out;
+  }
   static const QRegularExpression rule(QStringLiteral("^[|:\\-\\s]+$"));
   for (QString line : text.split(QLatin1Char('\n'))) {
     line.remove(QLatin1Char('\r'));

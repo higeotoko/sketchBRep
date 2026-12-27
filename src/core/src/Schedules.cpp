@@ -655,7 +655,10 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
 
 bool facesRoomSegment(const RoomInfo& room, const OpeningRow& opening, double scale) {
   const double halfWidth = opening.width * scale / 2;
-  const double maxOffset = opening.depth * scale + tolerance::kLinear;
+  // base499 (a wall moved 1 mm: 「室に入らない開口」 of windows nobody touched, in any house): the outline's corners join walls up to
+  // 1 mm apart (RoomRegions), so a side may lean that much between its ends, and stand that much off the wall it is of.
+  constexpr double kJoined = 1.0;
+  const double maxOffset = opening.depth * scale + kJoined + tolerance::kLinear;
   const double nx = opening.normal.X(), ny = opening.normal.Y();
   for (std::size_t i = 0; i < room.centre.size(); ++i) {
     const auto& a = room.centre[i];
@@ -663,12 +666,12 @@ bool facesRoomSegment(const RoomInfo& room, const OpeningRow& opening, double sc
     const double dx = b.X() - a.X(), dy = b.Y() - a.Y();
     const double length = std::hypot(dx, dy);
     if (length <= tolerance::kLinear ||
-        std::abs(dx * nx + dy * ny) > length * tolerance::kAngular) continue;
+        std::abs(dx * nx + dy * ny) > std::max(length * tolerance::kAngular, std::min(2 * kJoined, length * 0.01) + tolerance::kLinear)) continue;
     const double px = opening.center.X() - a.X(), py = opening.center.Y() - a.Y();
     const double along = (px * dx + py * dy) / length;
     const double offset = std::abs(px * dy - py * dx) / length;
-    if (offset <= maxOffset && along - halfWidth >= -tolerance::kLinear &&
-        along + halfWidth <= length + tolerance::kLinear) return true;
+    if (offset <= maxOffset && along - halfWidth >= -kJoined - tolerance::kLinear &&
+        along + halfWidth <= length + kJoined + tolerance::kLinear) return true;
   }
   return false;
 }

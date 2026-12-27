@@ -1216,6 +1216,15 @@ class GuiUxWalk1 : public QObject {
     QTest::keyClick(line, Qt::Key_Escape);
     QTRY_VERIFY(!rooms->viewport()->findChild<QLineEdit*>());
     QCOMPARE(rooms->item(2, 0)->text(), s8("納戸"));
+    // base499: one column of a spreadsheet, from the cell chosen down; an empty cell in it keeps the others in their rows.
+    QVERIFY(put(s8("居間\r\n\r\n物入\r\n")));
+    rooms->setCurrentCell(0, 0);
+    QTest::keyClick(rooms, Qt::Key_V, Qt::ControlModifier);
+    QCOMPARE(rooms->item(2, 0)->text(), s8("物入"));
+    QCOMPARE(rooms->item(1, 0)->text(), QString());
+    QCOMPARE(rooms->item(2, 5)->text(), s8("3640"));
+    QCOMPARE(rooms->rowCount(), before);
+    rooms->item(1, 0)->setText(s8("寝室"));
     d->findChild<QPushButton*>(s8("layoutStoreyPreview"))->click();
     const QString message = d->findChild<QLabel*>(s8("layoutStoreyMessage"))->text();
     QVERIFY2(message.contains(s8("内壁 2 本")), qPrintable(message));
