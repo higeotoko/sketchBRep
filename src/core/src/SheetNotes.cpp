@@ -728,6 +728,36 @@ std::string porchFinishWords(const Document& document) {
   return finishes.empty() ? std::string() : finishes.joined();
 }
 
+namespace {
+std::string ownWaterproof(const Object& balcony) {
+  const json b = json::parse(attr(balcony, "balcony"), nullptr, false);
+  return b.is_object() ? b.value("waterproof", std::string()) : std::string();
+}
+std::string outlineBalcony(const Document& document) {
+  const auto outline = projectOutline(document);
+  const auto it = outline.find("ext_balcony");
+  return it == outline.end() ? std::string() : it->second;
+}
+}  // namespace
+
+std::string balconyWaterproof(const Document& document, const Object& balcony) {
+  if (const std::string own = ownWaterproof(balcony); !own.empty()) return own;
+  const std::string words = outlineBalcony(document);
+  return words.find("防水") == std::string::npos ? std::string() : words;
+}
+
+std::string balconyFinishWords(const Document& document) {
+  if (const std::string words = outlineBalcony(document); !words.empty()) return words;
+  Words made;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "balcony") continue;
+    const std::string own = ownWaterproof(o);
+    if (own.empty()) return {};
+    made.add(own);
+  }
+  return made.joined();
+}
+
 draw::Table exteriorFinishTable(const Document& document) {
   draw::Table t;
   t.title = "外部仕上表";
@@ -767,7 +797,9 @@ draw::Table exteriorFinishTable(const Document& document) {
   if (const std::string porch = porchFinishWords(document); given("ext_porch").empty() && !porch.empty())
     t.rows.push_back({"ポーチ", porch, "ポーチの仕上げ"});
   else word("ポーチ", "ext_porch", f.hasPorch);
-  word("ベランダ・バルコニー", "ext_balcony", f.hasBalcony);
+  if (const std::string own = balconyFinishWords(document); given("ext_balcony").empty() && !own.empty())  // lane drawreview7
+    t.rows.push_back({"ベランダ・バルコニー", own, "バルコニーの防水"});
+  else word("ベランダ・バルコニー", "ext_balcony", f.hasBalcony);
   t.notes = {"モデルの屋根・外壁の構成と建具、計画概要の項目（外部仕上げ）から作った表です。防火の仕様は外壁・軒裏・開口部の延焼確認の表にあります。"};
   return t;
 }

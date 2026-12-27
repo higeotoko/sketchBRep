@@ -362,7 +362,7 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
           std::string areaBasis;
           if (f.contains("lean_to_area_m2") && f.at("lean_to_area_m2").is_number() && f.at("lean_to_area_m2").get<double>() > 0) {
             leanArea = f.at("lean_to_area_m2").get<double>();
-            areaBasis = "入力の値 lean_to_area_m2";
+            areaBasis = "入力の値（下屋の床面積）";  // lane drawreview7: the field's own name was printed
           } else if (f.contains("area_m2") && upper->contains("area_m2") && f.at("area_m2").is_number() &&
                      upper->at("area_m2").is_number()) {
             leanArea = f.at("area_m2").get<double>() - upper->at("area_m2").get<double>();

@@ -511,7 +511,9 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
       for (const gp_Vec& way : ways)
         for (const Room& r : rooms)
           if (!room && r.outline.size() >= 3 && inside(r.outline, d.position.X() + way.X() * 250.0, d.position.Y() + way.Y() * 250.0)) room = &r;
-      if (!room) {
+      // Lane drawreview7 (例題K 玄関の外の壁付け照明 in 「玄関・ホール」): one whose front is to no room is outdoors.
+      const auto facing = fronts.find(d.id);
+      if (!room && (facing == fronts.end() || !facing->second)) {
         std::set<const Room*> beside;
         for (const auto& [dx, dy] : {std::pair{250.0, 0.0}, std::pair{-250.0, 0.0}, std::pair{0.0, 250.0}, std::pair{0.0, -250.0}})
           for (const Room& r : rooms)

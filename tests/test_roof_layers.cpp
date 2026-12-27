@@ -13,6 +13,7 @@
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/EnvelopeDetails.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
@@ -225,6 +226,17 @@ TEST_F(RoofLayers, CeilingInsulationIsALayerOfItsOwn) {
   const auto beam = rowsFrom(detail->table, "桁上の断熱");
   ASSERT_EQ(beam.size(), 1u);
   EXPECT_EQ(beam[0][3], "外皮（桁上断熱）");
+
+  // Lane drawreview7 (例題J・K 軒先まわり 「屋根の断熱 未入力」): the partial detail reads that ceiling's too.
+  bool eave = false;
+  for (const auto& d : sbr::doc::partialDetails(modeler.document()))
+    for (const auto& r : d.table.rows) {
+      EXPECT_NE(r[0], "屋根の断熱");
+      if (r[0] != "桁上の断熱") continue;
+      eave = true;
+      EXPECT_NE(r[1].find("押出法ポリスチレンフォーム 3種 100 mm"), std::string::npos) << r[1];
+    }
+  EXPECT_TRUE(eave);
 
   // The energy documents: the roof counted through the ceiling; the table 天井（桁上） against 屋根又は天井 外張 4.0 (6 地域).
   const std::string site = ok("create_polygon", {{"points", {{-2000, -5000, 0}, {9000, -5000, 0}, {9000, 4000, 0}, {-2000, 4000, 0}}}})["id"];

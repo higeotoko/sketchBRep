@@ -278,6 +278,41 @@ TEST_F(Mep, TheDrawingSetHasTheServicesSheets) {
   EXPECT_GT(system.maxU, system.minU);
 }
 
+// Lane drawreview7 (例題E・F・N 電気設備の構造詳細図): with the 引込み given and nothing placed, the sheet drew 「配電線」 alone and no
+// longer said that the 受電点, the 電力量計 and the 分電盤 are missing.
+TEST_F(Mep, TheWiringSaysWhatIsNotPlaced) {
+  ok("set_electrical_service", {{"supply", "単相3線式 100V/200V"}, {"service", "架空引込み"}, {"source", "架空"}});
+  const auto said = [&] {
+    std::string all;
+    for (const draw::Item& i : doc::electricalDetailView(modeler.document(), 100).items)
+      if (i.kind == draw::Item::Kind::Text) all += i.text + "|";
+    return all;
+  };
+  EXPECT_NE(said().find("受電点・電力量計・分電盤 未入力"), std::string::npos) << said();
+  ok("place_device", {{"kind", "distribution_board"}, {"position", {200, 2000, 1800}}});
+  EXPECT_NE(said().find("受電点・電力量計 未入力"), std::string::npos) << said();
+  ok("place_device", {{"kind", "power_meter"}, {"position", {-100, 2000, 1800}}});
+  ok("place_device", {{"kind", "service_point"}, {"position", {-100, 2000, 3000}}});
+  EXPECT_EQ(said().find("未入力"), std::string::npos) << said();
+}
+
+// Lane drawreview7 (例題E・F・G・K・N 配管設備の使用材料表): a 排水管 row given took the 配置図's 雨水管 off the table with the 汚水管.
+TEST_F(Mep, TheRainPipeStaysBesideTheDrains) {
+  ok("set_site_drainage", {{"points", {{{"kind", "downspout"}, {"at", {-300, -300}}, {"name", "1"}}, {{"kind", "rain_basin"}, {"at", {-2500, 1000}}, {"name", "雨水1"}}}},
+                           {"routes", {{{"kind", "rain"}, {"points", {{-300, -300}, {-2500, 1000}}}, {"pipe", "VUφ100"}}}},
+                           {"rain_outlet", "敷地内浸透"}, {"source", "架空の台帳"}});
+  const auto rain = [&] {
+    int n = 0;
+    for (const auto& r : doc::pipeMaterialTable(modeler.document()).rows) n += r[0] == "雨水管";
+    return n;
+  };
+  EXPECT_EQ(rain(), 1);
+  ok("set_pipe_materials", {{"rows", {{{"system", "drain"}, {"material", "硬質ポリ塩化ビニル管"}, {"place", "屋外埋設"}}}}});
+  EXPECT_EQ(rain(), 1);
+  ok("set_pipe_materials", {{"rows", {{{"system", "drain"}, {"material", "硬質ポリ塩化ビニル管"}, {"place", "屋外の雨水"}}}}});
+  EXPECT_EQ(rain(), 0);
+}
+
 TEST(MepEmpty, AModelWithoutServicesHasNoServicesSheets) {
   doc::Modeler modeler;
   ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}}));
