@@ -35,10 +35,12 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/Porch.h"  // lane detailrest1
+#include "sbr/doc/RoofLayers.h"  // lane drawreview7
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetailSheets.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SheetAgreement.h"
+#include "sbr/doc/SheetNotes.h"  // lane drawreview7
 #include "sbr/doc/StairWork.h"  // lane detailrest1
 
 #include "GroundWork.h"
@@ -766,7 +768,12 @@ std::optional<PartialDetail> eave(const Details& d) {
     t.rows.push_back({"軒の出", mm(-u0) + "（外壁の通り芯から）"});
     for (const auto& line : construction::roofPartLines(d.document))  // lane roofparts1: the frame's own parts
       if (line.role != "verge_arm") t.rows.push_back({line.name, line.words});
-    t.rows.push_back({"屋根の断熱", orNot(Modeler::insulationText(*roof))});
+    // Lane drawreview7: a roof over an insulated ceiling has none of its own: that ceiling's, as the 外壁・屋根の構成 has it.
+    const std::vector<ObjectId> insulated = Modeler::insulationText(*roof).empty() ? insulatedCeilingsUnder(d.document, *roof) : std::vector<ObjectId>();
+    if (const Object* ceiling = insulated.empty() ? nullptr : d.document.find(insulated.front()))
+      t.rows.push_back({ceilingInsulationPosition(*ceiling) == "beam_top" ? "桁上の断熱" : "天井の断熱", orNot(Modeler::insulationText(*ceiling))});
+    else
+      t.rows.push_back({"屋根の断熱", orNot(Modeler::insulationText(*roof))});
     t.rows.push_back({"外壁の断熱", orNot(Modeler::insulationText(*w->object))});
     if (room) {
       const RoomFinish f = d.finishOf(*room);
@@ -1553,7 +1560,7 @@ std::optional<PartialDetail> balcony(const Details& d) {
     namedParts(m);
     m.view.members.erase(std::remove_if(m.view.members.begin(), m.view.members.end(), [](const auto& k) { return k.text == "バルコニー"; }), m.view.members.end());
     const double vt = top - floor;
-    const std::string waterproof = b.value("waterproof", std::string()), drain = b.value("drain", std::string());
+    const std::string waterproof = balconyWaterproof(d.document, o), drain = b.value("drain", std::string());
     m.view.members.push_back({gp_Pnt2d(outer + depth * 0.45, vt - thickness / 2), "バルコニーの床 厚 " + mm(thickness) + "（防水：" + orNot(waterproof) + "）"});
     const std::string railWords = rail == "wall" ? "手すり壁" : rail == "none" || rail.empty() ? "" : "手すり";
     if (!railWords.empty()) {

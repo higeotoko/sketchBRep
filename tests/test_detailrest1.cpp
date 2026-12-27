@@ -7,9 +7,11 @@
 #include <string>
 
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/WorkHeights.h"
 
 using namespace sbr;
@@ -120,11 +122,37 @@ TEST_F(DetailRest1, TheBalconyIsCutThroughTheWindowOntoIt) {
   EXPECT_TRUE(has(w, "出 910")) << w;
   EXPECT_EQ(cell(d->table, "床から建具の下端まで"), "120");
   EXPECT_EQ(cell(d->table, "床の防水"), "未入力");
+  // Lane drawreview7 (例題E): the 外部仕上げ's word for the balcony is its 防水 when it names one, on every sheet.
+  ok("set_project_outline", {{"items", {{"ext_balcony", "タイル（架空）"}}}});
+  EXPECT_EQ(balconyWaterproof(m.document(), *m.document().find(id)), "");
+  ok("set_project_outline", {{"items", {{"ext_balcony", "FRP防水 外部（架空）"}}}});
+  all = partialDetails(m.document());
+  d = find(all, kBalcony);
+  ASSERT_TRUE(d);
+  EXPECT_EQ(cell(d->table, "床の防水"), "FRP防水 外部（架空）");
+  ok("set_project_outline", {{"items", {{"ext_balcony", ""}}}});
+  EXPECT_EQ(balconyFinishWords(m.document()), "");
   ok("change_balcony", {{"id", id}, {"waterproof", "FRP防水（架空）"}});
+  EXPECT_EQ(balconyFinishWords(m.document()), "FRP防水（架空）");
   all = partialDetails(m.document());
   d = find(all, kBalcony);
   ASSERT_TRUE(d);
   EXPECT_EQ(cell(d->table, "床の防水"), "FRP防水（架空）");
+}
+
+// Lane drawreview7 (例題K): a wall's light whose front is outdoors is no room's in the 天井の器具表, as in the 照明の表; one that
+// faces in is its room's.
+TEST_F(DetailRest1, ALightFacingOutIsNoRooms) {
+  house();
+  const auto roomOf = [&](const std::string& id) {
+    for (const auto& f : ceilingFittings(m.document(), draw::planView(fl + 1000.0)))
+      if (f.id == id) return f.room;
+    return std::string("(none)");
+  };
+  const std::string out = ok("place_device", {{"kind", "wall_light"}, {"position", {5 * M, -65, fl + 2000}}, {"front", {0, -1}}}).at("id");
+  const std::string in = ok("place_device", {{"kind", "wall_light"}, {"position", {4.5 * M, 65, fl + 2000}}, {"front", {0, 1}}}).at("id");
+  EXPECT_EQ(roomOf(out), "");
+  EXPECT_EQ(roomOf(in), "玄関");
 }
 
 // The stair from floor to floor: its risers and treads as they are; one from no floor is not told as the storeys' stair.

@@ -1,0 +1,13 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_g}"}},
+ {"tool": "change_device", "args": {"id": "50bb465f-2f68-4cba-b00f-78b27f5b04de", "product": "架空の品番（例題）"}, "note": "換気扇の品番：機器表の型番と同じ"},
+ {"tool": "change_device", "args": {"id": "6d6d775d-78f6-4fc5-9ab3-009776ead2a1", "product": "架空の品番（例題）"}, "note": "換気扇の品番：機器表の型番と同じ"},
+ {"tool": "change_device", "args": {"id": "7ed993b4-f9f3-4d34-b870-2278a977aec3", "product": "架空の品番（例題）"}, "note": "換気扇の品番：機器表の型番と同じ"},
+ {"tool": "set_project_outline", "args": {"items": {"supply_water": "水道本管（配水管）から引込み、直結（架空（例題G））", "supply_hot_water": "潜熱回収型給湯器（ガス）（架空（例題G））", "supply_drainage": "汚水・雑排水は公共下水道（架空（例題G））", "supply_gas": "都市ガス（架空（例題G））"}}, "note": "給水・給湯・排水の方法、ガス"},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_g}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

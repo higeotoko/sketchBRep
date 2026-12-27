@@ -34,6 +34,11 @@ draw::Table specificationLawTable(const Document& document);
 // 24: 接合金物の一覧's row for the rafters and the eave beams (垂木と軒桁：ひねり金物等), when the frame has both.
 std::vector<std::vector<std::string>> rafterTieRows(const Document& document);
 
+// Lane drawreview7: one balcony's 防水: its own words, else the 外部仕上げ's (計画概要 ext_balcony) when they name a 防水. "" when
+// neither does. And the 外部仕上げ's word for the balconies: the outline's, else their own 防水 when every one has it.
+std::string balconyWaterproof(const Document& document, const Object& balcony);
+std::string balconyFinishWords(const Document& document);
+
 // 15: the finish schedule's (仕上げ表) columns 床の下地・巾木・壁の下地・天井の下地・廻り縁 (each only when some room has one)
 // and 内装制限 (準不燃, the rooms the stage 4 row 内装制限（火を使用する室）names), added to the table made from `rooms`.
 void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, draw::Table& table);

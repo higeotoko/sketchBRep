@@ -27343,6 +27343,7 @@
     "device_airflow": "0.000000 1.000000",
     "device_note": "24h 100φ 80 m³/h",
     "device_outside_guard": "深形フード・防虫網（架空（例題H））",
+    "device_product": "架空の品番（例題）",
     "kind": "device"
    },
    "color": [
@@ -27391,6 +27392,7 @@
     "device_airflow": "-1.000000 0.000000",
     "device_note": "24h 100φ 75 m³/h",
     "device_outside_guard": "深形フード・防虫網（架空（例題H））",
+    "device_product": "架空の品番（例題）",
     "kind": "device"
    },
    "color": [

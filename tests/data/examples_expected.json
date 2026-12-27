@@ -600,6 +600,7 @@
      "other_law_unanswered": 1,
      "passage_guide": 1,
      "smoke_handling_missing": 2,
+     "stair_meets_frame": 1,
      "statement_missing": 2
     },
     "wall_quantity": {
@@ -733,6 +734,7 @@
      "other_law_unanswered": 1,
      "passage_guide": 1,
      "smoke_handling_missing": 2,
+     "stair_meets_frame": 1,
      "statement_missing": 2
     },
     "wall_quantity": {
@@ -1437,6 +1439,8 @@
     "error_texts": [],
     "warnings": {
      "line_through_text": 2,
+     "stair_hole_floor": 1,
+     "stair_meets_frame": 1,
      "statement_missing": 2
     },
     "wall_quantity": {
@@ -1478,7 +1482,7 @@
       "参考": 1,
       "参考値内": 3,
       "数えない": 1,
-      "要確認": 1
+      "要確認": 2
      },
      "4": {
       "参考値内": 7,
@@ -1530,8 +1534,8 @@
       "なし": 1,
       "入力済み": 1,
       "未評価": 1,
-      "残り 1": 4,
-      "残り 2": 1,
+      "残り 1": 3,
+      "残り 2": 2,
       "残りなし": 5
      },
      "12": {

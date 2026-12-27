@@ -11,6 +11,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/SpecSheet.h"
 #include "sbr/draw/SheetCheck.h"
 
@@ -278,6 +279,22 @@ TEST_F(SpecWords, AnEmptyModelHasNoneAndAnUntouchedHouseSaysNotGiven) {
   // Points only to sheets the set has.
   EXPECT_EQ(cell(t, "一般", "工期（予定）", 3), "計画概要");
   EXPECT_EQ(cell(t, "基礎工事", "地盤の調査", 3), "");
+}
+
+// Lane drawreview7 (例題E〜N): what another sheet says is not asked for here: a void's floor, the frame's rafter ties and the
+// balconies' own 防水.
+TEST_F(SpecWords, WhatTheOtherSheetsSayIsNotAskedForHere) {
+  const auto f = ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
+  double fl = 0;
+  for (const auto& l : m.levels())
+    if (l.id == f.at("levels").at("first_fl").get<std::string>()) fl = l.elevation;
+  walls(0, 0, 5460, 3640, fl, 2700);
+  ok("create_room", {{"at", {2730, 1820}}, {"base", fl}, {"name", "吹抜け"}});
+  const auto t = table();
+  EXPECT_EQ(cell(t, "内装工事", "床").find("吹抜け"), std::string::npos) << cell(t, "内装工事", "床");
+  const auto ties = doc::rafterTieRows(m.document());
+  ASSERT_EQ(ties.size(), 1u);
+  EXPECT_EQ(cell(t, "木工事", "垂木と軒桁の留め付け"), "ひねり金物等 " + ties[0][2] + "（製品未選定）");
 }
 
 TEST_F(SpecWords, WhatIsGivenIsReadFromWhereItIsAndTheBuildUpsByTheirSymbols) {

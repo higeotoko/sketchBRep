@@ -207,16 +207,21 @@ draw::Table pipeMaterialTable(const Document& document) {
   if (t.rows.empty())
     for (const char* key : {"water", "hot_water", "drain", "vent"}) t.rows.push_back({pipeSystemLabel(key), "―", "未入力", "―", "―", "―"});
   // Lane auditfix2 (審査の目 B-15): the outdoor drains' pipe as the 配置図 writes it (the site's drainage), when no 排水管 row says it.
+  // Lane drawreview7 (例題E・F・G・K・N): the 雨水管 is another pipe: a 排水管 row (the 汚水's) does not say it, unless it names 雨水.
   {
+    const auto drainRow = [&](bool rain) {
+      return std::any_of(d.materials.begin(), d.materials.end(), [&](const PipeMaterial& m) {
+        return m.system == "drain" && (!rain || (m.place + m.material + m.measure).find("雨水") != std::string::npos);
+      });
+    };
     std::vector<std::string> outdoors;
     const SiteDrainage site = siteDrainageOf(document);
     for (const DrainageRoute& r : site.routes) {
       const std::string w = drainageRouteName(r.kind) + "\n" + r.pipe;
-      if (!r.pipe.empty() && std::find(outdoors.begin(), outdoors.end(), w) == outdoors.end()) outdoors.push_back(w);
+      if (!r.pipe.empty() && !drainRow(r.kind == "rain") && std::find(outdoors.begin(), outdoors.end(), w) == outdoors.end()) outdoors.push_back(w);
     }
-    if (std::none_of(d.materials.begin(), d.materials.end(), [](const PipeMaterial& m) { return m.system == "drain"; }))
-      for (const std::string& w : outdoors)
-        t.rows.push_back({w.substr(0, w.find('\n')), "屋外（配置図）", w.substr(w.find('\n') + 1), "―", "―", site.source.empty() ? "―" : site.source});
+    for (const std::string& w : outdoors)
+      t.rows.push_back({w.substr(0, w.find('\n')), "屋外（配置図）", w.substr(w.find('\n') + 1), "―", "―", site.source.empty() ? "―" : site.source});
   }
   t.notes.push_back(std::string("配管設備に用いる材料の種別（") + kBasis + "（十）「配管設備の使用材料表」）。人が入れた値のまま。");
   t.notes.push_back("材料・管径の適否は照らしていません（令第129条の2の4・告示の構造方法は設計者が確かめる）。");
@@ -366,7 +371,13 @@ draw::View electricalDetailView(const Document& document, double scale) {
   const PlumbingSystem s = plumbingSystem(document);
   const PlumbingData d = plumbingOf(document);
   std::vector<SystemNode> nodes = s.electrical;
-  if (nodes.empty()) nodes.push_back({"grid", "", "main", "配電線（電気事業者）", "受電点・電力量計・分電盤 未入力", false});
+  if (nodes.empty()) nodes.push_back({"grid", "", "main", "配電線（電気事業者）", "", false});
+  // Lane drawreview7: what the title goes through and is not placed, whatever else is given (引込み alone hid them all).
+  std::string missing;
+  for (const auto& [kind, name] : {std::pair{"service", "受電点"}, std::pair{"meter", "電力量計"}, std::pair{"board", "分電盤"}})
+    if (std::none_of(nodes.begin(), nodes.end(), [&, k = std::string(kind)](const SystemNode& n) { return n.kind == k; }))
+      missing += (missing.empty() ? "" : "・") + std::string(name);
+  if (!missing.empty()) nodes.front().note = missing + " 未入力";
   const double bottom = drawTree(view, nodes, 0, 0, scale, "受電設備の電気配線（配電線 → 受電点 → 電力量計 → 分電盤）");
   frame(view, scale, 200, bottom);
   view.calculationNotes.push_back(std::string("電気設備の構造詳細図（") + kBasis + "（五））：受電設備の電気配線の状況。"
