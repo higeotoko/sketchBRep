@@ -1,4 +1,5 @@
 // docs/lanes/rules-fire.md (A2-4・A4-4). See RegionalRules.h.
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/RegionalRules.h"
 
 #include "sbr/doc/SlopedCeiling.h"
@@ -474,7 +475,7 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
   std::vector<Beam> beams;
   for (const Object& o : document.objects()) {
     const auto k = o.attributes.find("kind");
-    if (k == o.attributes.end() || !isBeamRole(k->second) || o.isContainer() || !document.isVisible(o.id)) continue;
+    if (k == o.attributes.end() || !isBeamRole(k->second) || o.isContainer() || !counted(document, o)) continue;
     const Bnd_Box box = document.worldBounds(o);
     if (!box.IsVoid()) beams.push_back({box});
   }

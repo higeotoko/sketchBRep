@@ -1,4 +1,5 @@
 // docs/lanes/height2.md (A4-3 の (1)): is the building under the 日影規制 (法56条の2) at all? See ShadowRegulation.h.
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/ShadowRegulation.h"
 
 #include <algorithm>
@@ -289,7 +290,7 @@ ShadowMeasure shadowMeasure(const Document& document) {
 std::optional<double> eaveBeamTopZ(const Document& document, ObjectId* part) {
   std::optional<double> best;
   for (const Object& o : document.objects()) {
-    if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (o.shape.IsNull() || !counted(document, o)) continue;
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || kind->second != "eave_beam") continue;
     const Bnd_Box b = document.worldBounds(o);

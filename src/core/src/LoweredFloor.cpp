@@ -25,6 +25,7 @@
 #include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteFit.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/UnderfloorReach.h"
@@ -564,6 +565,87 @@ UpperFraming upperFramingOf(const Document& d, const LoweredFloorShape& s) {
   }
   return out;
 }
+// Lane lowerfix2: the floor's members changed by hand (the frame keeps them as they are) that lie at another height than the plan's now,
+// and those of a floor let down that is no more where it was. Never moved nor taken away here: told.
+struct LeftByHand {
+  const Object* part = nullptr;
+  ObjectId room;                // the lowered floor it was made for ("": none)
+  bool put = false;             // that floor is back at the storey's height
+  std::optional<double> off;    // mm over (+) or under (-) the plan's height; none: the plan has no such member
+};
+std::vector<LeftByHand> leftByHand(const Document& d) {
+  std::vector<LeftByHand> out;
+  static const std::set<std::string> kinds = {"floor_beam", "rim_beam", "joist", "floor_sheathing", "floor_girder", "floor_post"};
+  std::map<ObjectId, json> levels;     // by the frame
+  std::map<ObjectId, std::set<std::string>> let;  // the rooms let down in it
+  for (const Object& o : d.objects()) {
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group || group->constructionFrame.empty()) continue;
+    const json manifest = json::parse(group->constructionFrame, nullptr, false);
+    if (!manifest.is_object()) continue;
+    levels[o.id] = manifest.value("hand_levels", json::object());
+    let[o.id];
+    for (const auto& e : manifest.value("inputs", json::object()).value("low_floors", json::array()))
+      if (e.is_object()) let[o.id].insert(e.value("room", std::string()));
+  }
+  if (levels.empty()) return out;
+  for (const Object& o : d.objects()) {
+    if (o.isContainer() || o.shape.IsNull() || !kinds.count(attribute(d, o, "kind"))) continue;
+    const std::string key = attribute(d, o, "frame_key");
+    if (key.empty()) continue;
+    const auto frame = std::find_if(levels.begin(), levels.end(), [&](const auto& f) { return d.isAncestor(f.first, o.id); });
+    if (frame == levels.end()) continue;
+    LeftByHand r{&o, attribute(d, o, kLowRoom), false, std::nullopt};
+    r.put = !r.room.empty() && !let.at(frame->first).count(r.room);
+    if (const auto at = frame->second.find(key); !r.put && at != frame->second.end()) {
+      r.off = d.worldBounds(o).CornerMax().Z() - at->get<double>();
+      if (std::abs(*r.off) <= 10) continue;  // a little to one side: the person's own
+    } else if (!r.put && (r.room.empty() || key.find("/kept") == std::string::npos)) {
+      continue;
+    }
+    out.push_back(r);
+  }
+  return out;
+}
+std::string leftNames(const Document& d, const std::vector<const LeftByHand*>& list) {
+  static const std::map<std::string, std::string> names = {{"floor_beam", "床梁"}, {"rim_beam", "胴差"}, {"joist", "根太"},
+                                                           {"floor_sheathing", "床の板"}, {"floor_girder", "大引"}, {"floor_post", "床束"}};
+  std::string out;
+  for (std::size_t i = 0; i < list.size() && i < 5; ++i) {
+    const Bnd_Box b = d.worldBounds(*list[i]->part);
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    const auto& off = list[i]->off;
+    out += (i ? "、" : "") + gridPlace(d, gp_Pnt((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, hi.Z())) + "の" + names.at(attribute(d, *list[i]->part, "kind")) +
+           (off ? "（" + mm(std::abs(*off)) + " mm " + (*off > 0 ? "高い" : "低い") + "）" : std::string());
+  }
+  return out + (list.size() > 5 ? " ほか" : "");
+}
+// Of a floor put back at the storey's height.
+std::string putBackWords(const Document& d, const std::vector<const LeftByHand*>& list) {
+  return "床を元の高さに戻しましたが、下げた時の床組のうち手で直した " + std::to_string(list.size()) + " 本が、下げた高さに残っています：" + leftNames(d, list) +
+         "。元の高さの床組は別に作ってあります。選んで消すか、残すなら、ほかの材と重ならない高さに合わせます。";
+}
+// Of a floor as it is let down now, or of the storey's own.
+std::string otherHeightWords(const Document& d, const std::vector<const LeftByHand*>& list) {
+  std::string out;
+  std::vector<const LeftByHand*> off, none;
+  for (const LeftByHand* r : list) (r->off ? off : none).push_back(r);
+  if (!off.empty())
+    out += "手で直した床組 " + std::to_string(off.size()) + " 本が、今の計画の高さと違います：" + leftNames(d, off) + "。選んで消すか（消した所は、作り直しても空いたままです）、計画の高さに合わせます。";
+  if (!none.empty()) out += "手で直した床組 " + std::to_string(none.size()) + " 本は、今の下げ方の計画に無い材です：" + leftNames(d, none) + "。選んで消すか、周りの材と重ならない高さに合わせます。";
+  return out;
+}
+// What to say once a floor is put back.
+void tellPutBack(const Document& d, const ObjectId& room, json& result) {
+  const auto all = leftByHand(d);
+  std::vector<const LeftByHand*> mine, others;
+  for (const LeftByHand& r : all) {
+    if (r.put && r.room == room) mine.push_back(&r);
+    else if (!r.put && r.room.empty() && *r.off < 0) others.push_back(&r);  // one brought down with the floor
+  }
+  if (!mine.empty()) result["notes"].push_back("要確認：" + putBackWords(d, mine));
+  if (!others.empty()) result["notes"].push_back("要確認：" + otherHeightWords(d, others));
+}
 const std::set<std::string>& framingKinds() {
   static const std::set<std::string> kinds = {"floor_girder", "joist", "floor_sheathing", "floor_post"};
   return kinds;
@@ -776,6 +858,7 @@ Result<std::string> restoreGone(Modeler& m, const LoweredFloorGone& g, bool pres
     result["floors_closed"] = *closed;
     bool unused = false;
     remakeLow(m, s.room, nullptr, s.upper(), true, true, preserve, result, unused);
+    tellPutBack(m.document(), s.room, result);  // lane lowerfix2
   } catch (const std::exception& e) {
     m.history().abortTo(openBefore);
     return R::failure(e.what());
@@ -990,6 +1073,7 @@ Result<std::string> restoreFloor(Modeler& m, const std::string& argsJson) {
     result["floors_closed"] = *closed;
     bool unused = false;
     remakeLow(m, roomId, nullptr, kept->upper(), true, true, preserve, result, unused);
+    tellPutBack(m.document(), roomId, result);  // lane lowerfix2
   } catch (const std::exception& e) {
     m.history().abortTo(openBefore);
     return R::failure(e.what());
@@ -1009,6 +1093,7 @@ std::string loweredFloorsJson(const Document& document) {
   const auto shapes = loweredFloorsIn(document);
   std::vector<OpeningRow> openings;
   if (!shapes.empty()) openings = openingSchedule(document).rows;
+  const std::vector<LeftByHand> left = leftByHand(document);  // lane lowerfix2
   for (const LoweredFloorShape& s : shapes) {
     have.insert(s.room);
     json problems = json::array(), checks = json::array();
@@ -1028,6 +1113,10 @@ std::string loweredFloorsJson(const Document& document) {
     for (const ObjectId& id : slabs)
       if (std::abs(document.worldBounds(*document.find(id)).CornerMax().Z() - s.top()) > 1.0)
         problems.push_back("下げた床の板の高さが、室の床の高さと違います（階の高さが変わった）。" + again);
+    std::vector<const LeftByHand*> byHand;  // lane lowerfix2 (one of the storey's own height within the room is told below)
+    for (const LeftByHand& r : left)
+      if (!r.put && r.room == s.room) byHand.push_back(&r);
+    if (!byHand.empty()) problems.push_back(otherHeightWords(document, byHand));
     json misfits = json::array();
     if (s.upper()) {  // lane upperfloor1
       const UpperFraming u = upperFramingOf(document, s);
@@ -1109,6 +1198,33 @@ std::string loweredFloorsJson(const Document& document) {
                               "restore_floor（room: " + g.shape.room + "）で戻します。"})}};
     if (g.shape.upper()) row["method"] = g.shape.method, row["misfits"] = json::array();
     out["lowered_floors"].push_back(row);
+  }
+  // Lane lowerfix2: what is left of a floor put back, and the members of the storey's own height that lie elsewhere.
+  {
+    std::map<ObjectId, std::vector<const LeftByHand*>> put;
+    std::vector<const LeftByHand*> others;
+    for (const LeftByHand& r : left) {
+      if (r.put) {
+        put[r.room].push_back(&r);
+        continue;
+      }
+      if (!r.room.empty()) continue;
+      const Bnd_Box b = document.worldBounds(*r.part);
+      const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+      if (std::none_of(shapes.begin(), shapes.end(), [&](const LoweredFloorShape& s) {
+            return hi.Z() > s.top() - 500 && hi.Z() < s.floorZ + 500 && (inside(s.outline, (lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2) || runsThrough(document, *r.part, s.outline));
+          }))
+        others.push_back(&r);
+    }
+    const auto row = [&](const ObjectId& room, const std::vector<const LeftByHand*>& list, const std::string& text) {
+      const Object* marker = room.empty() ? nullptr : document.find(room);
+      json ids = json::array();
+      for (const LeftByHand* r : list) ids.push_back(r->part->id);
+      const std::string name = marker ? marker->name : std::string();
+      out["not_shaped"].push_back({{"room", room}, {"name", name}, {"by_hand", ids}, {"text", (name.empty() ? std::string() : "室「" + name + "」：") + text}});
+    };
+    for (const auto& [room, list] : put) row(room, list, putBackWords(document, list));
+    if (!others.empty()) row({}, others, otherHeightWords(document, others));
   }
   // Lane refbuild6: a place still dug down with no floor let down over it (its room deleted).
   for (const DeepFoundation& deep : deepFoundations(document))

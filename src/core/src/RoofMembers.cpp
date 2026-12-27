@@ -400,7 +400,7 @@ std::string fasciaFinishWords(const doc::Document& document) {
   std::set<std::string> roofs;
   bool open = false;
   for (const doc::Object& o : document.objects()) {
-    if (attribute(o, "kind") != "fascia" || attribute(o, "frame_key").empty() || !document.isVisible(o.id)) continue;
+    if (attribute(o, "kind") != "fascia" || attribute(o, "frame_key").empty()) continue;  // (shown or hidden: lane lowerfix2)
     const std::string roof = roofOfFramePart(attribute(o, "frame_key")), finish = attribute(o, "part_finish");
     roofs.insert(roof);
     open = open || finish.empty();
@@ -423,7 +423,7 @@ std::vector<std::string> eaveBoardsFireLines(const doc::Document& document) {
   // 設ける等 …」. The one clause of a 軒裏 that asks anything of the 野地板 (告示1359号 第2 names none but through 準耐火構造).
   std::map<std::string, std::set<std::pair<double, std::string>>> found;
   for (const doc::Object& o : document.objects()) {
-    if (attribute(o, "kind") != "roof_sheathing" || attribute(o, "frame_key").empty() || !document.isVisible(o.id)) continue;
+    if (attribute(o, "kind") != "roof_sheathing" || attribute(o, "frame_key").empty()) continue;  // (shown or hidden: lane lowerfix2)
     double thickness = 0;
     try {
       thickness = std::stod(attribute(o, "thickness_mm"));

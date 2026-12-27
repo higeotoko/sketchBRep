@@ -5000,14 +5000,17 @@ const std::vector<CommandDef>& commands() {
       {"restore_floor",
        "docs/lanes/refbuild3.md: the lowered floor of 'room' (lower_floor) back at the storey's FL: its 床の高さ and ceiling height as "
        "before, the floors closed, the frames and foundations made again without it. One undo step. A room that is gone while the frame still "
-       "has its lowered floor (lowered_floors: room_gone) is given by the same id. 'on_modified' as lower_floor.",
+       "has its lowered floor (lowered_floors: room_gone) is given by the same id. 'on_modified' as lower_floor. "
+       "Parts of the floor changed by hand that are left at another height than the plan's now are told in 'notes' (they are never "
+       "deleted: delete them or bring them to the height).",
        SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}, "required": ["room"]}),
        [](doc::Modeler& m, const json& a) { return json::parse(must(doc::restoreFloor(m, a.dump()))); }},
       {"lowered_floors",
        "docs/lanes/refbuild3.md: the rooms whose timber floor was let down (lower_floor) as they are now: 'lowered_floors' [{room, name, "
        "drop, dig (mm the foundation's bottom is lower there, 0 = not), top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text], method and misfits [text] of an upper room, room_gone (true: the room was "
        "deleted, only the frame still has it; restore_floor with that id)}] and "
-       "'not_shaped' [{room, name, text}]: rooms with a 床の高さ no shape is made for (an upper room not let down yet, a raised floor), whose "
+       "'not_shaped' [{room, name, text, by_hand (ids: parts changed by hand while the floor was down, left there after restore_floor, or "
+       "at another height than the plan's)}]: rooms with a 床の高さ no shape is made for (an upper room not let down yet, a raised floor), whose "
        "floor is still drawn at the FL; with a foundation dug down also deep_work [{foundation, bars, earth}] (inputs of generate_foundation deep_work); text. The problems and what is 未評価 are also told by check_drawing_set (model, kind "
        "lowered_floor). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
@@ -9504,6 +9507,7 @@ const std::vector<CommandDef>& commands() {
        "between the supports found under or at the ends of each beam with span / depth. Storeys from the "
        "levels named 1FL, 2FL... or 'storeys' [{id, fl}]. A beam is judged only against span_depth_limit "
        "with its limit_basis. suggested_wall_floors repeats the floor figures in set_wall_calculation form. "
+       "The frame's and the foundation's parts are read shown or hidden; anything else hidden is left out. "
        "No loads, joints, sections or compliance. Changes nothing.",
        SCHEMA({"type":"object","properties":{"storeys":{"type":"array","items":{"type":"object"}},
          "cell_mm":{"type":"number"},"wind_cut_mm":{"type":"number"},"floor_band_mm":{"type":"number"},

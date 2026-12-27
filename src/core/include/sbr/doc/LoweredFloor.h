@@ -67,7 +67,8 @@ Result<std::string> lowerFloor(Modeler& modeler, const std::string& argsJson);
 // {room, on_modified?}: the floor back at the FL (the frames and foundations made again without it); a room that is gone too.
 Result<std::string> restoreFloor(Modeler& modeler, const std::string& argsJson);
 // {lowered_floors: [{room, room_gone? (true: only the frame still has it), name, drop, top_z, area_m2, floor, girders, posts, steps, checks: [{item, status, text}],
-// problems: [text]}], not_shaped: [{room, name, text}], text}.
+// problems: [text]}], not_shaped: [{room, name, text, by_hand? (lane lowerfix2:
+// ids of the parts changed by hand left at another height than the plan's)}], text}.
 std::string loweredFloorsJson(const Document& document);
 // Lane upperfloor1: the three ways in the drawings' words ("" for another).
 std::string loweredFloorWay(const std::string& method);

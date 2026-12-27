@@ -21,6 +21,7 @@
 
 #include "KeptArguments.h"
 #include "PrecutTables.h"
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
@@ -47,7 +48,7 @@ struct Box {
   bool meets(double ax, double ay, double bx, double by) const { return ax < x1 - 1.0 && bx > x0 + 1.0 && ay < y1 - 1.0 && by > y0 + 1.0; }
 };
 std::optional<Box> boxOf(const Document& document, const Object& o) {
-  if (o.shape.IsNull() || !document.isVisible(o.id)) return std::nullopt;
+  if (o.shape.IsNull() || !counted(document, o)) return std::nullopt;
   const Bnd_Box b = document.worldBounds(o);
   if (b.IsVoid()) return std::nullopt;
   const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();

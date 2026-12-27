@@ -1,4 +1,5 @@
 // Lane sitefix1 (docs/lanes/sitefix1.md): what does not fit when built as drawn. See SiteFit.h.
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/SiteFit.h"
 
 #include <algorithm>
@@ -151,7 +152,7 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
 void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
   // Lane stepcrawl1: a 人通口 in the wall of a step that is not one: not made any more, or the boards of the lowered floor in it.
   for (const Object& root : document.objects()) {
-    if (!root.attributes.count("foundation_plan") || !document.isVisible(root.id)) continue;
+    if (!root.attributes.count("foundation_plan") || !counted(document, root)) continue;
     for (const StepPassage& p : stepPassages(document, root.id)) {
       if (p.made && p.passable) continue;
       SiteFit f;

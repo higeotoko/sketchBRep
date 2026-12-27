@@ -1002,7 +1002,7 @@ std::vector<RoofPartLine> roofPartLines(const doc::Document& document, const std
   const auto outside = outline.find("ext_fascia");  // lane roofmat1: 外部仕上表の「破風・鼻隠し」
   for (const doc::Object& o : document.objects()) {
     const std::string role = given(o, "kind");
-    if ((role != "roof_sheathing" && role != "fascia" && role != "verge_arm") || given(o, "frame_key").empty() || !document.isVisible(o.id)) continue;
+    if ((role != "roof_sheathing" && role != "fascia" && role != "verge_arm") || given(o, "frame_key").empty()) continue;  // (shown or hidden: lane lowerfix2)
     if (!zone.empty() && (given(o, "roof_zone") == "lower") != (zone == "lower")) continue;
     std::string size;
     if (role == "roof_sheathing") {

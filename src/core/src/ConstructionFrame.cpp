@@ -758,7 +758,9 @@ struct Plan {
   };
   std::vector<Hand> hands;
   std::set<std::string> handsCutAt;
-  static std::string openingBase(const std::string& key) { return key.substr(0, key.find("/opening/")); }
+  // Lane lowerfix2: a part of a floor let down ("<the part it is cut from>/low/<mm>", "floor/low/...", "floor/low2/...").
+  static bool lowKey(const std::string& key) { return key.find("/low/") != std::string::npos || key.find("/low2/") != std::string::npos; }
+  static std::string openingBase(const std::string& key) { return lowKey(key) ? key : key.substr(0, key.find("/opening/")); }
   // The ends of those that lie on a-b, within it (0 to 1, in order).
   std::vector<std::pair<double, std::string>> handEnds(const std::string& role, const std::string& stage, const std::string& key, const gp_Pnt& a, const gp_Pnt& b) const {
     std::vector<std::pair<double, std::string>> out;
@@ -10757,6 +10759,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     std::set<std::string> unplaced;                // of those, the ones with no place now (a line gone)
     bool keptByPlace = false;
     json handPlaces = json::object();  // lane framefix2: where those at the floor openings were planned, by the keys they have now
+    json handLevels = json::object();  // lane lowerfix2: the height (world mm) the plan has now for the parts by hand of a floor let down
     plan.gridKnown = [&] {
       const ObjectId was = previous.contains("grid") && previous["grid"].is_string() ? previous["grid"].get<std::string>() : ObjectId();
       if (!was.empty() && was == plan.gridId) {
@@ -10804,11 +10807,12 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         plan.warnings.push_back("要確認：通り芯が無くなったので、その通り芯で入れてあった " + without + "を外しました（ほかの通り芯には移していません）。");
       // Lane framefix1: the parts edited or deleted by hand, by the keys those places have now: a plan with nothing kept says them.
       // Lane framefix2: with the lines as they were, those at the floor openings alone: their keys count the pieces an opening leaves
-      // ("/opening/<n>"), and a stair moved or an opening more makes those others.
+      // ("/opening/<n>"), and a stair moved or an opening more makes those others. Lane lowerfix2: those of a floor let down too
+      // ("/low/<mm>"): the floor put back, such a piece has its old key again, or no place.
       const json places = previous.value("part_places", json::object());
       const bool same = movesX.sameLines() && movesY.sameLines();
       const auto atOpening = [&](const std::string& key) {
-        const auto has = [](const std::string& k) { return k.find("/opening/") != std::string::npos; };
+        const auto has = [](const std::string& k) { return k.find("/opening/") != std::string::npos || Plan::lowKey(k); };
         const auto of = plan.mergedBeams.find(key);
         return has(key) || (of != plan.mergedBeams.end() && std::any_of(of->second.begin(), of->second.end(), has));
       };
@@ -10865,7 +10869,14 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         keysNowHere.insert(p.key);
         stands.push_back({p.role, p.stage, p.key, p.from, p.to});
       }
-      const auto found = construction::sameParts(stood, stands, construction::AxisMoves(), construction::AxisMoves());
+      auto found = construction::sameParts(stood, stands, construction::AxisMoves(), construction::AxisMoves());
+      // Lane lowerfix2: a part planned in a floor let down is none of the floor at the storey's height, whatever lies over it.
+      const auto sameFloor = [](const std::string& key, double z, const std::string& now, double zNow) {
+        return !Plan::lowKey(key) || Plan::lowKey(now) || std::abs(z - zNow) <= 5;
+      };
+      for (std::size_t j = 0; j < stands.size(); ++j)
+        if (found[j] >= 0)
+          if (const auto& w = stood[static_cast<std::size_t>(found[j])]; !sameFloor(w.key, w.a.Z(), stands[j].key, stands[j].a.Z())) found[j] = -1;
       std::map<std::string, std::vector<std::string>> standsFor;  // the key before -> the keys now, its own first
       for (std::size_t j = 0; j < stands.size(); ++j)
         if (found[j] >= 0) standsFor[stood[static_cast<std::size_t>(found[j])].key].push_back(stands[j].key);
@@ -10876,6 +10887,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
           const gp_Pnt a = flat(w.a), b = flat(w.b), c = flat(stands[j].a), d = flat(stands[j].b);
           const auto on = [&](const gp_Pnt& p) { return std::abs(a.Distance(p) + p.Distance(b) - a.Distance(b)) < 0.5; };
           if (w.role != stands[j].role || w.stage != stands[j].stage || a.Distance(b) < 50 || c.Distance(d) < 50 || !on(c) || !on(d)) continue;
+          if (!sameFloor(w.key, w.a.Z(), stands[j].key, stands[j].a.Z())) continue;
           standsFor[w.key].push_back(stands[j].key);
           break;
         }
@@ -10884,7 +10896,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       for (const auto& [owner, h] : stoodAt) {
         if (h.width <= 0) continue;
         for (const auto& p : bare.pieces) {
-          if (p.role != h.role || p.stage != h.stage || !p.hardware.empty()) continue;
+          if (p.role != h.role || p.stage != h.stage || !p.hardware.empty() || !sameFloor(owner, h.a.Z(), p.key, p.from.Z())) continue;
           const double half = p.section.width / 2, x = h.a.X(), y0 = std::min(h.a.Y(), h.b.Y()), y1 = std::max(h.a.Y(), h.b.Y());
           if (p.from.X() - half > x - h.width / 2 - 5 && p.from.X() + half < x + h.width / 2 + 5 && std::min(p.from.Y(), p.to.Y()) > y0 - 5 && std::max(p.from.Y(), p.to.Y()) < y1 + 5)
             standsFor[owner].push_back(p.key);
@@ -10978,6 +10990,12 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
             mergedNow.erase(moved(other));
           }
         }
+      for (const auto& [owner, now] : standsFor) {  // lane lowerfix2
+        if (!kept(owner)) continue;
+        const auto j = std::find_if(stands.begin(), stands.end(), [&](const construction::PartPlace& p) { return p.key == now.front(); });
+        if (j != stands.end() && (Plan::lowKey(owner) || Plan::lowKey(j->key) || previous.value("hand_levels", json::object()).contains(owner)))
+          handLevels[j->key] = (j->a.Z() >= j->b.Z() ? j->a : j->b).Transformed(plan.gridWorld).Z();
+      }
       keptByPlace = true;
       skipKeys = std::move(skipNow);
       keptKinds = std::move(kindsNow);
@@ -11505,7 +11523,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (keptByPlace && !unplaced.empty()) {
         std::string names;
         for (const auto& key : unplaced) names += (names.empty() ? "" : "、") + key;
-        plan.warnings.push_back(std::string(movesX.sameLines() && movesY.sameLines() ? "要確認：階段か床の開口が変わって" : "要確認：通り芯が増えたか減ったかして") + "、手で直した・消した部材のうち " + std::to_string(unplaced.size()) + " 個（" + names +
+        const bool low = std::any_of(unplaced.begin(), unplaced.end(), Plan::lowKey);  // lane lowerfix2
+        plan.warnings.push_back(std::string(movesX.sameLines() && movesY.sameLines() ? low ? "要確認：階段・床の開口か、下げた床が変わって" : "要確認：階段か床の開口が変わって" : "要確認：通り芯が増えたか減ったかして") + "、手で直した・消した部材のうち " + std::to_string(unplaced.size()) + " 個（" + names +
                                 "）は、元の場所が今の計画にありません。直した部材はそのまま残し、周りの部材は計画どおりに作りました。重なりを確かめます。");
       }
       if (!keptByPlace && !skipKeys.empty() && !(movesX.sameLines() && movesY.sameLines()) && !movesX.was.empty())
@@ -11550,6 +11569,21 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
           if (!places.contains(key) && before.contains(key)) places[key] = before.at(key);
       for (const auto& [key, place] : handPlaces.items()) places[key] = place;  // lane framefix2: all of it, however little is planned there now
       manifest["part_places"] = places;
+    }
+    // Lane lowerfix2: the parts by hand of a floor that is or was let down, and the height the plan has for them now (LoweredFloor.cpp tells
+    // the ones that lie elsewhere). One of the storey's own height too: put down with the room, it has to come up with it again.
+    const auto lowAsked = [](const json& in) { return in.contains("low_floors") && in.at("low_floors").is_array() && !in.at("low_floors").empty(); };
+    if (lowAsked(plan.inputs) || lowAsked(previous.value("inputs", json::object())) || previous.contains("hand_levels")) {
+      const json& places = manifest.at("part_places");
+      for (const auto& [key, role] : keptKinds) {
+        if (handLevels.contains(key) || Plan::lowKey(key) || !places.contains(key) || places.at(key).size() < 8) continue;
+        const double was = places.at(key)[4].get<double>();
+        const auto p = std::find_if(plan.pieces.begin(), plan.pieces.end(), [&](const Piece& q) {
+          return q.role == role && q.stage == places.at(key)[1] && q.hardware.empty() && !Plan::lowKey(q.key) && std::abs(q.from.Z() - q.to.Z()) < 1e-6 && std::abs(q.from.Z() - was) <= 1;
+        });
+        if (p != plan.pieces.end()) handLevels[key] = p->from.Transformed(plan.gridWorld).Z();
+      }
+      if (!handLevels.empty()) manifest["hand_levels"] = handLevels;
     }
     if (!plan.stairHoles.empty()) manifest["stair_holes"] = plan.stairHolesNote();  // lane framefix1
     if (!plan.mergedBeams.empty()) manifest["merged_beams"] = plan.mergedBeams;  // lane framefix1

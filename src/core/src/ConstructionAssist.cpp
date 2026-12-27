@@ -1,3 +1,4 @@
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/ConstructionAssist.h"
 
 #include <algorithm>
@@ -259,7 +260,7 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
     std::vector<std::pair<const doc::Object*, Box>> slabs;
     std::vector<Member> members;
     for (const auto& o : d.objects()) {
-      if (o.isContainer() || !d.isVisible(o.id) || o.layer == "Grid") continue;
+      if (o.isContainer() || !doc::counted(d, o) || o.layer == "Grid") continue;
       const auto shape = d.worldShape(o);
       if (shape.IsNull()) continue;
       const Bnd_Box bb = d.worldBounds(o);
@@ -299,7 +300,7 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
       out["building_top_z"] = round1(w.z1);
     }
     out["wind"] = wind;
-    out["wind_basis"] = "見える面・立体を鉛直面に投影した外形の面積（セル" + std::to_string(static_cast<int>(cell)) +
+    out["wind_basis"] = "見える面・立体（架構と基礎の部材は隠していても入れます）を鉛直面に投影した外形の面積（セル" + std::to_string(static_cast<int>(cell)) +
                         "mm）。各階の床面＋" + std::to_string(static_cast<int>(cut)) +
                         "mm以下を除く。X＝X方向の力を受ける面（YZ面への投影）。通り芯は除外。";
 
@@ -656,7 +657,7 @@ WindBodies windBodies(const doc::Document& d, double cell) {
   WindBodies out;
   Bnd_Box all;
   for (const auto& o : d.objects()) {
-    if (o.isContainer() || !d.isVisible(o.id) || o.layer == "Grid") continue;
+    if (o.isContainer() || !doc::counted(d, o) || o.layer == "Grid") continue;
     const auto shape = d.worldShape(o);
     if (shape.IsNull()) continue;
     const Bnd_Box bb = d.worldBounds(o);

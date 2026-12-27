@@ -25,7 +25,8 @@ std::string figure(double v) {
   std::snprintf(text, sizeof text, "%g", std::round(v * 10) / 10);
   return text;
 }
-// The boards a frame has made over each roof (all its planes alike: they are given roof by roof).
+// The boards a frame has made over each roof (all its planes alike: they are given roof by roof), shown or hidden (lane lowerfix2: with
+// the frame's tag off the tables went back to the layer's figure without a word).
 struct Board {
   double thickness = 0;
   std::string material;
@@ -35,7 +36,7 @@ Boards boardsOver(const Document& document) {
   return document.kept<Boards>("panelfix2:roof_boards", [&] {
     Boards out;
     for (const Object& o : document.objects()) {
-      if (attr(o, "kind") != "roof_sheathing" || !document.isVisible(o.id)) continue;
+      if (attr(o, "kind") != "roof_sheathing") continue;
       const std::string roof = construction::roofOfFramePart(attr(o, "frame_key"));
       const double thickness = std::strtod(attr(o, "thickness_mm").c_str(), nullptr);
       if (!roof.empty() && thickness > 0) out.try_emplace(roof, Board{thickness, attr(o, "part_material")});
