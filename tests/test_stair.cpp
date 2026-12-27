@@ -6,7 +6,9 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <TopExp_Explorer.hxx>
 
 #include "sbr/api/CommandApi.h"
@@ -237,6 +239,12 @@ TEST(Stair, AHalfLandingRunsOnPastTheWallBetweenTheFlights) {
     EXPECT_NEAR(y1, 1305, 1e-6);
   }
   EXPECT_EQ(found, 1);
+  // The rails go round the wall's end (it is from x 390 on, y 390 to 525), not through it and not in a point.
+  EXPECT_TRUE(BRepCheck_Analyzer(made->solid).IsValid());
+  const TopoDS_Shape wall = BRepPrimAPI_MakeBox(gp_Pnt(391, 392, 0), gp_Pnt(1755, 523, 4500)).Shape();
+  BRepAlgoAPI_Common in(made->solid, wall);
+  ASSERT_TRUE(in.IsDone());
+  EXPECT_LT(sbr::geom::volume(in.Shape()), 1.0);
   spec.path[0].SetY(930);
   spec.path[1].SetY(930);
   const auto wide = makeStair(spec);

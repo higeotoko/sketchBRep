@@ -39,6 +39,10 @@ struct Tread {
   std::string kind;
   double going = 0.0;
   int step = 0;  // 1 = the first tread
+  // Lane stairfix2: a landing round the end of the wall between the two flights: which side that is on (+1 left, -1 right, looking
+  // up), where the flights end there, and the ways on (up the first flight, across the landing). 0: not one.
+  int wallSide = 0;
+  V2 endBelow, startAbove, ahead, across;
 };
 
 struct Layout {
@@ -200,6 +204,13 @@ Result<Layout> layout(const StairSpec& spec) {
       if (joined(i)) {
         // One landing over both squares.
         const V2 c = (pts[i] + v) * 0.5;
+        if (len[i] > w + 1.0 && dir[i - 1].dot(next) < 0) {
+          Tread& round = out.treads.back();
+          const V2 p = dir[i - 1];
+          round.wallSide = V2{-p.y, p.x}.dot(d) > 0 ? 1 : -1;
+          round.endBelow = pts[i] - p * half + d * half, round.startAbove = v + next * half - d * half;
+          round.ahead = p, round.across = d;
+        }
         const double run = len[i] / 2 + half;  // half its length: the squares touch, or the wall between the flights is between them
         Tread& landing = out.treads.back();
         landing.outline = {c - d * run - left * half, c + d * run - left * half, c + d * run + left * half, c - d * run + left * half};
@@ -296,7 +307,28 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side) {
   }
   std::vector<double> stations;
   std::vector<bool> atTurn(turns.size(), false);
+  const Tread* before = nullptr;
   for (const Tread& t : l.treads) {
+    const Tread* below = before;
+    before = &t;
+    // Lane stairfix2: at the inside of a landing round a wall's end the rail goes round it, up to the next tread's front.
+    if (t.wallSide == side) {
+      const V2 a = t.endBelow - t.across * kRailInset, b = t.startAbove + t.across * kRailInset, on = t.ahead * kRailInset;
+      const double way = 2 * kRailInset + (b - a).length(), z = spec.base + l.riser * t.step + spec.handrailHeight;
+      const double s = nearest(t.endBelow).station;
+      const auto put = [&](const V2& q, double gone) {
+        axis.emplace_back(q.x, q.y, z + l.riser * gone / way);
+        stations.push_back(s);
+      };
+      put(a, 0.0), put(a + on, kRailInset), put(b + on, way - kRailInset);
+      continue;
+    }
+    if (below && below->wallSide == side) {
+      const V2 b = below->startAbove + below->across * kRailInset;
+      axis.emplace_back(b.x, b.y, spec.base + l.riser * t.step + spec.handrailHeight);
+      stations.push_back(nearest(below->startAbove).station);
+      continue;
+    }
     // The corner on that side nearest the foot.
     std::optional<V2> corner;
     double first = 1e300;
