@@ -2251,7 +2251,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
   return out;
 }
 
-std::vector<PermitCheck> permitBraceChecks(const Document& document) {
+std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn) {
   std::vector<PermitCheck> out;
   const auto made = construction::checkWallQuantity(document);
   if (!made) {
@@ -2315,7 +2315,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     for (const auto& d : row.value("input_notes", nlohmann::json::array()))
       rough += "\n参考：" + d.get<std::string>() + "（差が大きい：入力を確かめる。概算は粗いので、これだけでは要確認にしない）";
     if (status == "pass")  // lane auditfix1 (審査 A-1)
-      if (const auto shorts = windAreaShortfalls(document);
+      if (const auto shorts = drawn ? windAreaShortfalls(document) : decltype(windAreaShortfalls(document)){};
           std::any_of(shorts.begin(), shorts.end(), [&](const auto& s) { return s.floor == floor && s.direction == direction; })) {
         std::string words;
         for (const auto& s : shorts)
@@ -7267,7 +7267,7 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
 }
 
 namespace {
-std::vector<PermitCheck> permitChecksMade(const Document& document, int stage) {
+std::vector<PermitCheck> permitChecksMade(const Document& document, int stage, bool drawn) {
   static const char* const names[] = {"permit stage ?", "permit stage 1", "permit stage 2", "permit stage 3", "permit stage 4",
                                       "permit stage 5", "permit stage 6", "permit stage 7", "permit stage 8", "permit stage 9",
                                       "permit stage 10", "permit stage 11", "permit stage 12"};
@@ -7279,7 +7279,7 @@ std::vector<PermitCheck> permitChecksMade(const Document& document, int stage) {
     case 4: return permitRoomChecks(document);
     case 5: return permitStairChecks(document);
     case 6: return permitRoofChecks(document);
-    case 7: return permitBraceChecks(document);
+    case 7: return permitBraceChecks(document, drawn);
     case 8: return permitFoundationChecks(document);
     case 9: return permitEnergyChecks(document);
     case 10: return permitElevationChecks(document);
@@ -7292,11 +7292,11 @@ std::vector<PermitCheck> permitChecksMade(const Document& document, int stage) {
 
 // Lane permitspeed: kept with the document while it is the same (Document::kept): the rows of a stage do not change unless
 // the model does. Stage 12 reads the marks of stages 1-11 (人の確認): a mark given or taken makes it again, not the others.
-std::vector<PermitCheck> permitStageRows(const Document& document, int stage) {
+std::vector<PermitCheck> permitStageRows(const Document& document, int stage, bool drawn) {
   return document.kept<std::vector<PermitCheck>>(
-      "permit_stage_rows:" + std::to_string(stage),
+      "permit_stage_rows:" + std::to_string(stage) + (drawn || stage != 7 ? "" : ":undrawn"),
       [&] {
-        std::vector<PermitCheck> rows = permitChecksMade(document, stage);
+        std::vector<PermitCheck> rows = permitChecksMade(document, stage, drawn);
         // Lane persona4 (U-05): the screen's rows (the 工程 panel reads these) without the AI's tools: 「（AI では …）」.
         for (PermitCheck& r : rows) r.details = withoutToolHints(std::move(r.details));
         // Lane codereview3: here, for the screen, the counts of stages 11 and 12 and the marks too (permitChecks alone had it).
@@ -7358,12 +7358,12 @@ std::string readerWords(const Document& document, std::string s) {
   return s;
 }
 
-std::vector<PermitCheck> permitChecks(const Document& document, int stage) {
+std::vector<PermitCheck> permitChecks(const Document& document, int stage, bool drawn) {
   // Lane hlast (例題H の 3 回目の比べ 見2): the rows in the reader's words, as the paper (the app's own names, input keys
   // and a lone frame's name were left in the rows: 「Wall 8」「lean_to_cm_m2」「木造架構 1 1FL」).
   // Lane permitspeed: kept with the document as the stage's rows are (the marks ask for them on every refresh).
-  return document.kept<std::vector<PermitCheck>>("permit_checks:" + std::to_string(stage), [&] {
-    std::vector<PermitCheck> rows = permitStageRows(document, stage);
+  return document.kept<std::vector<PermitCheck>>("permit_checks:" + std::to_string(stage) + (drawn || stage != 7 ? "" : ":undrawn"), [&] {
+    std::vector<PermitCheck> rows = permitStageRows(document, stage, drawn);
     for (PermitCheck& r : rows) {
       r.item = readerWords(document, r.item);
       r.details = readerWords(document, r.details);

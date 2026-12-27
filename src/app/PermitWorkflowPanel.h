@@ -13,6 +13,7 @@
 #include <QElapsedTimer>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/EditEffects.h"
 #include "sbr/doc/Schedules.h"
 
 #include <QWidget>
@@ -193,6 +194,8 @@ class PermitWorkflowPanel : public QWidget {
   bool counted() const { return countSequence_ == document_.sequence() && !countsOld_; }
   void setCountAfterMs(int ms) { countAfterMs_ = ms; }  // for the tests
   bool reading() const { return job_.valid(); }
+  bool effectsKnown() const { return !effectsJob_.valid() && effectsSequence_ == document_.sequence(); }  // for the tests
+  const doc::EditEffects& effectsShown() const { return effectsShown_; }                                   // for the tests
   bool counting() const { return count_.valid(); }                   // for the tests
   std::uint64_t countsStarted() const { return countsStarted_; }     // for the tests: stages read to be counted
   // For the tests: run before a stage is read, on the thread that reads it.
@@ -220,6 +223,19 @@ class PermitWorkflowPanel : public QWidget {
   QElapsedTimer changedAt_;                // since the last change of the document
   bool countsOld_ = false;
   int countAfterMs_ = 1500;
+  // Lane effects1: what the last edits did to the checks, read behind the stages' counts from the same copy, and told in a line
+  // over the stage: 「さっきの変更で　増えた 2・消えた 1・変わった 3」; pressed, the rows, each to its place.
+  void readEffects();
+  void showEffects();
+  void goToEffect(const doc::EffectRow& row);
+  std::function<void(Action, const QString&)> open_;
+  QToolButton* effects_ = nullptr;
+  std::future<std::shared_ptr<const doc::EffectReading>> effectsJob_;
+  doc::KeptState effectsJobState_, effectsState_;  // of the reading under way; of the last one
+  std::shared_ptr<const doc::EffectReading> effectsRead_;
+  std::uint64_t effectsSequence_ = ~std::uint64_t{0};
+  doc::EditEffects effectsShown_;
+  doc::ObjectId effectsAnchor_;
   QTimer* countTimer_ = nullptr;
 };
 
