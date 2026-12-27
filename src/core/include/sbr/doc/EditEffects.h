@@ -32,7 +32,7 @@ struct EffectRow {
   int stage = 0;       // of permit_checks; 0: none
   std::string title;   // the row's item, the finding's kind, the sheet's name
   std::string state;   // the row's own words (要確認, 参考値内 …)
-  std::string where;   // the grid lines of its things, when they are few
+  std::string where;   // the grid lines of its things, when they are one or two
   std::string text;    // what it says, with how it is put right where the check says so
   std::vector<ObjectId> ids;
   int rank = 0;        // 0 nothing to do (参考値内, 済み, 対象外 …), 1 not evaluated, 2 to look at or to put right

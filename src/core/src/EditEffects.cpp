@@ -28,7 +28,7 @@ constexpr const char* kSheets = "check_drawing_set";
 
 // The grid lines of a row's things, when they are few enough to be a place.
 std::string placeOf(const Document& document, const std::vector<ObjectId>& ids) {
-  if (ids.empty() || ids.size() > 4) return {};
+  if (ids.empty() || ids.size() > 2) return {};
   std::string out;
   std::set<std::string> said;
   for (const ObjectId& id : ids) {

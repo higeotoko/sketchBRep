@@ -566,7 +566,7 @@ void PermitWorkflowPanel::showEffects() {
   if (e.more()) words << translated("増えた %1").arg(e.more());
   if (e.less()) words << translated("消えた %1").arg(e.less());
   if (!e.changed.empty()) words << translated("変わった %1").arg(e.changed.size());
-  effects_->setText(translated("さっきの変更で　%1").arg(words.join(QStringLiteral("・"))) + QStringLiteral("  ▾"));
+  effects_->setText(translated("さっきの変更で　%1").arg(words.join(QStringLiteral("・"))));
   effects_->setToolTip(translated("前に数えた時のモデルと、工程 1〜10 の項目とモデルの点検を比べた違いです。押すと一覧が出て、選んだ物の場所へ行きます。"
                                   "\n見ていない物：図面一式の紙の点検。法令の適否の判断ではありません"));
   QFont font = effects_->font();
@@ -574,7 +574,13 @@ void PermitWorkflowPanel::showEffects() {
   effects_->setFont(font);
   constexpr int kMost = 12;  // of each, in the menu
   const auto section = [&](const QString& title, std::size_t count) {
-    if (count) menu->addSection(title + QStringLiteral("　%1").arg(count));
+    if (!count) return;
+    if (!menu->isEmpty()) menu->addSeparator();
+    auto* head = menu->addAction(title + QStringLiteral("　%1").arg(count));  // (addSection's words are not drawn on Windows)
+    QFont bold = menu->font();
+    bold.setBold(true);
+    head->setFont(bold);
+    head->setEnabled(false);
   };
   int put = 0;
   const auto line = [&](const doc::EffectRow& r, const QString& states, const QString& tip) {
