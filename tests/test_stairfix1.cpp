@@ -11,6 +11,7 @@
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetParts.h"
 #include "sbr/doc/SiteFit.h"
 #include "sbr/geom/Measure.h"
@@ -164,4 +165,39 @@ TEST_F(StairFix1, StepsInABeamAreSaid) {
   m.undo();
   ok("create_wall", {{"points", {{130, 3 * M}, {M, 3 * M}}}, {"thickness", 105}, {"base", FL1}, {"height", 1800}});
   EXPECT_TRUE(told("stair_meets_frame").empty()) << told("stair_meets_frame")[0].text;
+}
+
+// 例題H: a store of its own walls under the way back up, its ceiling as high as the hall's: told with how far. With no ceiling, or one
+// under the lowest step: nothing. The hall the stair starts in is not one.
+TEST_F(StairFix1, ACeilingUnderTheStepsIsSaid) {
+  house(2 * M + 65);
+  ok("create_wall", {{"points", {{0, 0}, {6 * M, 0}, {6 * M, 6 * M}, {0, 6 * M}, {0, 0}}}, {"thickness", 120}, {"base", FL1}, {"height", FL2 - FL1}});
+  ok("create_wall", {{"points", {{0, 2 * M + 200}, {M, 2 * M + 200}, {M, 4 * M}, {0, 4 * M}}}, {"thickness", 100}, {"base", FL1}, {"height", FL2 - FL1}});
+  const json hall = ok("create_room", {{"at", {4 * M, M}}, {"base", FL1}, {"name", "ホール"}}).at("id");
+  const json store = ok("create_room", {{"at", {M / 2, 3 * M}}, {"base", FL1}, {"name", "物入"}}).at("id");
+  ok("set_room_finish", {{"id", hall}, {"ceiling_height", 2400}});
+  EXPECT_TRUE(told("stair_through_ceiling").empty());
+  ok("set_room_finish", {{"id", store}, {"ceiling_height", 2400}});
+  const auto fits = told("stair_through_ceiling");
+  ASSERT_EQ(fits.size(), 1u);
+  EXPECT_EQ(fits[0].ids.at(0), store.get<std::string>());
+  const auto number = [&](const std::string& after) {
+    const auto at = fits[0].text.find(after);
+    return at == std::string::npos ? -1.0 : std::stod(fits[0].text.substr(at + after.size()));
+  };
+  const double in = number("最大 "), low = number("床から ");
+  EXPECT_GT(in, 300.0) << fits[0].text;
+  EXPECT_NEAR(in + low, 2400.0, 1.0) << fits[0].text;
+  EXPECT_FALSE(siteFitNotes(siteFits(m.document()), "1FL 天井伏図").empty());
+  EXPECT_TRUE(siteFitNotes(siteFits(m.document()), "2FL 天井伏図").empty());
+  ok("set_room_finish", {{"id", store}, {"ceiling_height", low}});
+  EXPECT_TRUE(told("stair_through_ceiling").empty());
+  ok("set_room_finish", {{"id", store}, {"ceiling_height", low + 50}});
+  EXPECT_EQ(told("stair_through_ceiling").size(), 1u);
+  ok("set_room_finish", {{"id", store}, {"ceiling_height", 0}, {"no_ceiling", true}});
+  EXPECT_TRUE(told("stair_through_ceiling").empty());
+  // Its height is 「天井なし」 in the finishes' table, not a thing still to be given.
+  bool said = false;
+  for (const auto& row : scheduleTable(m.document(), 3).rows) said |= row[0] == "物入" && std::find(row.begin(), row.end(), "天井なし") != row.end();
+  EXPECT_TRUE(said);
 }

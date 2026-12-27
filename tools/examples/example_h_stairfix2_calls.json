@@ -1,0 +1,18 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "change_stair", "args": {"id": "91909dad-18f4-4eea-a6c2-dc4b54454bed", "path": [[2210, 6830], [455, 6830], [455, 5915], [2210, 5915]]}, "note": "階段の後半を 135 mm 南へ。2 本の間に壁 17 が立つ。折り返しは壁の分だけ長い 1 つの踊り場（踏面 227.5 のまま）"},
+ {"tool": "place_openings", "args": {"host": "cab7381e-752f-4064-909e-d029bac8a0e6", "at": [455, 6435, 2700], "face_normal": [0, 1, 0], "width": 780, "height": 1710, "sill": 1230}, "note": "踊り場の所だけ、壁 17 を踊り場の裏で止める。2 度目はもう開いている（断りが出てよい）", "stop_on_error": false},
+ {"tool": "set_opening_no_fitting", "args": {"host": "cab7381e-752f-4064-909e-d029bac8a0e6", "no_fitting": true}, "note": "建具の無い開口（踊り場が通る所）"},
+ {"tool": "set_room_finish", "args": {"id": "5aa14120-acf8-489b-bafa-07858a53eb1d", "ceiling_height": 0, "no_ceiling": true, "ceiling": "天井なし（階段下）", "ceiling_base": "なし", "cornice": "なし"}, "note": "1 階の階段下の物入：平らな天井（CH 2,400）をやめ、段の裏のままにする"},
+ {"tool": "stair_info", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_h}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
