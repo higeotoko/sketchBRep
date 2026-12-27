@@ -19,6 +19,7 @@
 
 #include "PrecutTables.h"
 #include "ThicknessText.h"
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
@@ -474,7 +475,7 @@ void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out) {
   std::vector<Member> members;
   for (const Object& o : document.objects()) {
     Member m{&o, attr(o, "kind")};
-    if (!kKinds.count(m.kind) || o.shape.IsNull() || !document.isVisible(o.id) || attr(o, "display_only") == "true") continue;
+    if (!kKinds.count(m.kind) || o.shape.IsNull() || !counted(document, o) || attr(o, "display_only") == "true") continue;
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid()) continue;
     for (int k = 0; k < 3; ++k) m.lo[k] = b.CornerMin().Coord(k + 1), m.hi[k] = b.CornerMax().Coord(k + 1);
@@ -504,7 +505,7 @@ std::string innerStudsNote(const Document& document) {
   bool frame = false;
   for (const Object& o : document.objects()) {
     const std::string kind = attr(o, "kind"), key = attr(o, "frame_key");
-    if (o.shape.IsNull() || !document.isVisible(o.id) || attr(o, "display_only") == "true") continue;
+    if (o.shape.IsNull() || !counted(document, o) || attr(o, "display_only") == "true") continue;
     frame = frame || (!key.empty() && (kind == "column" || kind == "through_column"));
     if (kind != "stud" || key.rfind("opening/", 0) == 0) continue;  // (an opening's まぐさ受け is no wall's 間柱)
     if (const Bnd_Box b = document.worldBounds(o); !b.IsVoid()) studs.push_back(b);

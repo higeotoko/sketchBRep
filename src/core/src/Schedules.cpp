@@ -1,5 +1,6 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perf5: the workers
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
@@ -1785,7 +1786,7 @@ OpeningMembers membersThroughOpenings(const Document& document) {
     const bool brace = kind == "brace";
     if (kind != "column" && kind != "through_column" && kind != "stud" && !brace) continue;
     // Lane codereview2: a brace hidden (its tag off) is still counted by the 壁量, so it is looked at here too.
-    if (o.shape.IsNull() || (!brace && !document.isVisible(o.id))) continue;
+    if (o.shape.IsNull() || (!brace && !counted(document, o))) continue;
     ++out.looked;
     const Bnd_Box box = document.worldBounds(o);
     if (box.IsVoid()) continue;

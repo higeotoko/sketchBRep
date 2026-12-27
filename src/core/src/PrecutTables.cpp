@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 
 #include "DrawingInternal.h"
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/Document.h"
@@ -80,7 +81,7 @@ std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& docum
   };
   std::map<std::string, std::vector<gp_Pnt>> out;
   for (const Object& o : document.objects()) {
-    if (attr(o, "kind") != "joint" || !document.isVisible(o.id)) continue;
+    if (attr(o, "kind") != "joint" || !counted(document, o)) continue;
     const std::string key = attr(o, "frame_key");
     const auto at = key.find("/joint/");
     const auto p = middleOf(document, o);

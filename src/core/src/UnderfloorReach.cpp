@@ -1,4 +1,5 @@
 // Lane sitefix3 (docs/lanes/sitefix3.md): see UnderfloorReach.h.
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/UnderfloorReach.h"
 
 #include <algorithm>
@@ -80,7 +81,7 @@ UnderfloorReach underfloorReach(const Document& document) {
   std::vector<std::vector<Segment>> stems;
   double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300, top = -1e300;
   for (const Object& o : document.objects()) {
-    if (attr(o, "kind") != "foundation_stem" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (attr(o, "kind") != "foundation_stem" || o.shape.IsNull() || !counted(document, o)) continue;
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid()) continue;
     const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
@@ -126,7 +127,7 @@ UnderfloorReach underfloorReach(const Document& document) {
   double damp = 0;  // over a strip foundation's footings: the 防湿コンクリート
   for (const Object& root : document.objects()) {
     const std::string stored = attr(root, "foundation_plan");
-    if (stored.empty() || !document.isVisible(root.id)) continue;
+    if (stored.empty() || !counted(document, root)) continue;
     const json plan = json::parse(stored, nullptr, false);
     if (!plan.is_object() || !plan.contains("inputs")) continue;
     const json& in = plan.at("inputs");

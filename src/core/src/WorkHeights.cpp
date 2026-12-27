@@ -1,4 +1,5 @@
 // Lane detailrest1 (docs/lanes/detailrest1.md). See WorkHeights.h.
+#include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/WorkHeights.h"
 
 #include <algorithm>
@@ -129,7 +130,7 @@ draw::Table heightTable(const Document& document) {
                  (*lowest >= z ? signedMm(*lowest - z).substr(std::abs(*lowest - z) < 0.25 ? 0 : 1) : "基礎の底が地盤より " + signedMm(z - *lowest).substr(1) + " 高い");
       all.push_back({"基礎の下端", z, words});
     }
-    if (std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) { return isDeepPart(o) && document.isVisible(o.id); }))
+    if (std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) { return isDeepPart(o) && counted(document, o); }))
       out.notes.push_back("掘り下げた所の基礎の下端は、この表に入れていません（基礎の図によります）。");
   }
   std::stable_sort(all.begin(), all.end(), [](const Height& a, const Height& b) { return a.z > b.z + 1e-6; });
