@@ -535,7 +535,7 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
       {"lowered_floor_ceiling", "下げた床の下の天井"}, {"lowered_floor_beam", "下げた梁を受ける梁の成"}, {"lowered_floor_column", "下げた梁と 1 階の柱"}, {"lowered_floor_wall", "下げた床に出る下の壁"}, {"lowered_floor_brace", "下げた梁と筋かい"},
       {"lowered_floor_stair", "下げた床と階段の着く高さ"}, {"lowered_floor_pipe", "下げた床と配管"},
-      {"stair_hole_wide", "階段より大きい床の開口"}, {"stair_hole_floor", "階段の開口の中の床と壁"}, {"stair_meets_frame", "階段の段と梁・壁の食い込み"}, {"step_passage", "段差の人通口"}};
+      {"stair_hole_wide", "階段より大きい床の開口"}, {"stair_hole_floor", "階段の開口の中の床と壁"}, {"stair_meets_frame", "階段の段と梁・壁の食い込み"}, {"stair_through_ceiling", "階段と下の室の天井"}, {"step_passage", "段差の人通口"}};
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
   return (it == kTitles.end() ? std::string("納まらない所") : it->second) + (place.empty() ? "" : "（" + place + "）");
@@ -581,6 +581,7 @@ const std::vector<Place> kPlaces = {
     {"stair_hole_wide", {"床伏図"}},
     {"stair_hole_floor", {"床伏図"}},  // lane stairfix1
     {"stair_meets_frame", {"平面詳細図"}},
+    {"stair_through_ceiling", {"天井伏図"}},
     {"joint_under_post", {"床伏図", "小屋伏図", "下屋伏図"}},
     {"column_through_beam", {"床伏図", "小屋伏図", "下屋伏図"}},  // lane framefix3
     {"header_off_beam", {"床伏図", "小屋伏図", "下屋伏図"}},
@@ -598,7 +599,7 @@ const std::vector<Place> kPlaces = {
 // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」; 0: not one storey's.
 int sheetStorey(const std::string& sheet) {
   int storey = 0;
-  for (const char* w : {"平面詳細図", "床伏図"})
+  for (const char* w : {"平面詳細図", "床伏図", "天井伏図"})
     if (const auto at = sheet.find(w); at != std::string::npos) {
       std::string name = sheet.substr(0, at);
       while (!name.empty() && name.back() == ' ') name.pop_back();
