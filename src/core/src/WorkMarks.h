@@ -16,7 +16,7 @@
 
 namespace sbr::draw {
 // Lane houses2: the walls' insulation zigzag from a to b (Drawing.cpp), for the 矩計図's ceiling. Nothing when shorter than 1 mm.
-std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale);
+std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale, const std::string& text);
 }  // namespace sbr::draw
 
 namespace sbr::doc {

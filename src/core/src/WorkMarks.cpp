@@ -6,6 +6,7 @@
 #include <cmath>
 #include <map>
 #include <optional>
+#include <set>
 
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -29,6 +30,7 @@
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/Mep.h"
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Schedules.h"
 
@@ -479,6 +481,37 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
   for (std::string& note : deepFoundationNotes(document)) notes.push_back(std::move(note));  // lane refbuild6
 
   addFoundationWords(document, spec, manifest, sills, top, notes, s);  // lane precut1
+
+  // base501 (drawreview7, 例題F・N: 「貫通」 on no sheet): the pipes that cross a stem under its sill, by the grid; a sleeve is cast with the stem.
+  // The drains by their places (the widest, and the ones with a fall); the thin ones counted: their list alone took another sheet.
+  std::map<std::string, std::set<std::string>> through;
+  std::set<std::pair<int, std::pair<long, long>>> thin;
+  for (const PipeRun& run : serviceRunsIn(document)) {
+    if (run.system == "power") continue;
+    for (std::size_t i = 0; i + 1 < run.points.size(); ++i) {
+      const gp_Pnt &a = run.points[i], &b = run.points[i + 1];
+      const gp_Pnt2d p = s.uv(a.X(), a.Y(), a.Z()), q = s.uv(b.X(), b.Y(), b.Z());
+      for (const SillLine& l : lines) {
+        const double pa = l.family == 0 ? p.Y() : p.X(), qa = l.family == 0 ? q.Y() : q.X();  // across the stem
+        if ((pa - l.c) * (qa - l.c) >= 0) continue;
+        const double t = (l.c - pa) / (qa - pa);
+        const double at = l.family == 0 ? p.X() + (q.X() - p.X()) * t : p.Y() + (q.Y() - p.Y()) * t;
+        if (at < l.lo || at > l.hi || a.Z() + (b.Z() - a.Z()) * t > top - 100.0) continue;  // off the stem, or in the sill or over it
+        if (std::any_of(l.spans.begin(), l.spans.end(), [&](const auto& w) { return at > w.first + kSame && at < w.second - kSame; })) continue;  // a 人通口
+        if (spec.window && !s.here(l.family == 0 ? gp_Pnt2d(at, l.c) : gp_Pnt2d(l.c, at))) continue;
+        if (run.system == "drain")
+          through[runSystemLabel(run.system) + (run.size.empty() ? "" : " " + run.size)].insert(s.nameAt(1 - l.family, l.c) + " の " + s.nameAt(l.family, at));
+        else
+          thin.insert({l.family, {std::lround(l.c), std::lround(at)}});
+      }
+    }
+  }
+  if (!through.empty() || !thin.empty()) {
+    std::string told;
+    for (const auto& [pipe, places] : through) told += (told.empty() ? "" : "／") + pipe + " " + joinedWords({places.begin(), places.end()}, 20, "、");
+    if (!thin.empty()) told += (told.empty() ? "給水・給湯・ガスの管 " : "／ほかに給水・給湯・ガスの管 ") + std::to_string(thin.size()) + " か所";
+    notes.push_back("配管が基礎の立上りを貫通する所：" + told + "。経路は設備図、スリーブと補強は 未入力。");
+  }
   addJointPlaces(document, spec, view, s, {"sill"}, true);
 
   // F1 on an inner stem too: the same section, or its own figure beside it.

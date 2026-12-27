@@ -1248,7 +1248,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         band.closed = true;
         band.points = {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};
         view.items.push_back(std::move(band));
-        if (auto zigzag = draw::insulationMark(gp_Pnt2d(u0, (v0 + v1) / 2), gp_Pnt2d(u1, (v0 + v1) / 2), layer->thickness, spec.paperScale)) {
+        if (auto zigzag = draw::insulationMark(gp_Pnt2d(u0, (v0 + v1) / 2), gp_Pnt2d(u1, (v0 + v1) / 2), layer->thickness, spec.paperScale, Modeler::insulationText(*it->ceilingObject))) {
           zigzag->width = 0.13;
           view.items.push_back(std::move(*zigzag));
         }

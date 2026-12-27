@@ -82,6 +82,10 @@ TEST_F(Polish4, ABoardInTheJoistsAndAFanAwayFromTheWallsAreTold) {
     if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "slab") slabs.push_back(o.id);
   ok("set_insulation", {{"ids", slabs}, {"material", "押出法ポリスチレンフォーム 3種"}, {"thickness_mm", 65}, {"conductivity", 0.028}, {"placement", "fill"}, {"source", "確認用"}});
   EXPECT_EQ(of("insulation_over_joist").size(), 1u);
+  // base501: the 矩計図 names that insulation, and says it does not go in.
+  std::string onSection;
+  for (const std::string& n : siteFitNotes(siteFits(m.document()), "矩計図")) onSection += n;
+  EXPECT_TRUE(has(onSection, "根太の高さ") && has(onSection, "24 mm 重なる")) << onSection;
   ok("create_wall", {{"points", {{0, 0}, {3000, 0}}}, {"thickness", 120}, {"base", 600}, {"height", 2400}});
   ASSERT_TRUE(m.placeDevice("exhaust_fan", gp_Pnt(1000, 60, 2700), gp_Dir(0, -1, 0), ""));
   EXPECT_TRUE(of("device_off_wall").empty());

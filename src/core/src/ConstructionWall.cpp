@@ -2003,6 +2003,17 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                 for (const auto& p : ownParts[i])
                   if (p.value("kn", 0.0) > 0) sum += (sum.empty() ? "" : " ＋ ") + p.value("part", std::string()) + " " + kn(p.value("kn", 0.0));
                 lines.push_back("この階の重さ w = " + sum + " ＝ " + kn(*ownOf[i]) + " kN（令第84条・第85条（は）の行 × モデルの面積）");
+                // base501 (drawreview7: 「壁」 three times over, of no wall, N/㎡ nor ㎡): each part's own figures, under the sum.
+                std::string each;
+                for (const auto& p : ownParts[i])
+                  if (p.value("kn", 0.0) > 0 && p.value("unit_n_m2", 0.0) > 0 && p.value("area_m2", 0.0) > 0) {
+                    const std::string part = p.value("part", std::string()), name = p.value("name", std::string());
+                    char unit[32];
+                    std::snprintf(unit, sizeof unit, "%.0f", p.value("unit_n_m2", 0.0));
+                    each += (each.empty() ? "" : "／") + (name.rfind(part, 0) == 0 || name.empty() ? std::string() : part + " ") + (name.empty() ? part : name) + " " +
+                            unit + " N/㎡ × " + kn(p.value("area_m2", 0.0)) + "㎡";
+                  }
+                if (!each.empty()) lines.push_back("w の内訳：" + each);
                 lines.push_back("Σwi = " + kn(*sumOf[i]) + " kN（この階から上の w の和。告示1100号 第三「当該階が地震時に負担する固定荷重と積載荷重の和」）");
               }
               for (const auto& l : m->at("lines")) lines.push_back(l);

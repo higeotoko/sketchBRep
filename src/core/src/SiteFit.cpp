@@ -569,8 +569,8 @@ const std::vector<Place> kPlaces = {
     // Lane drawreview5: the ones whose timbers the sheet is of (makeView leaves the others' out).
     {"joint_in_cantilever", {"床伏図", "小屋伏図", "下屋伏図"}},
     {"joint_at_eaves", {"小屋伏図", "下屋伏図"}},
-    {"board_in_joists", {"床伏図"}},
-    {"insulation_over_joist", {"床伏図", "部位の構成表"}},
+    {"board_in_joists", {"床伏図", "矩計図"}},  // base501: the 矩計図 draws and names both (例題 E・F・N)
+    {"insulation_over_joist", {"床伏図", "部位の構成表", "矩計図"}},
     {"joist_across_entrance", {"床伏図"}},
     {"balcony_beam_over_floor", {"床伏図"}},
     {"slab_bars", {"基礎の断面"}},
@@ -640,7 +640,8 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
   if (has(sheet, "断面詳細図")) {  // one line there: the whole words made the drawing smaller; the 構成表 has them
     std::string all;
     for (const SiteFit& f : fits)
-      for (const auto& [kind, name] : {std::pair{"floor_over_level", "床の厚さ"}, std::pair{"insulation_over_layer", "充填断熱の厚さ"}})
+      for (const auto& [kind, name] : {std::pair{"floor_over_level", "床の厚さ"}, std::pair{"insulation_over_layer", "充填断熱の厚さ"},
+                                      std::pair{"insulation_over_joist", "床の断熱の厚さ"}})
         if (f.kind == kind && !has(all, name)) all += (all.empty() ? "" : "・") + std::string(name);
     if (!all.empty()) out.push_back("要確認（このままでは納まりません）：" + all + "。中身は「部位の構成表」の注にあります。");
     return out;

@@ -178,6 +178,8 @@ TEST_F(Lw1, ThePersonsValuesWinAndTheModelsIsShownBeside) {
   for (const auto& n : scheduleTable(m.document(), 7).notes) notes += n + "\n";
   EXPECT_NE(notes.find("モデルの荷重から計算"), std::string::npos) << notes;
   EXPECT_NE(notes.find("Σwi ="), std::string::npos) << notes;
+  EXPECT_NE(notes.find("w の内訳："), std::string::npos) << notes;  // base501: which wall, N/㎡ and ㎡
+  EXPECT_NE(notes.find("の壁の上半分"), std::string::npos) << notes;
   EXPECT_NE(notes.find("Ai = "), std::string::npos) << notes;
   // MCP reads it back the same.
   const json mcp = ok("check_wall_quantity");

@@ -184,6 +184,34 @@ TEST_F(Housefix2, APartsEarthFloorHasItsFinish) {
   EXPECT_FALSE(has(row(), "磁器質タイル"));
 }
 
+// base501 (例題F): the drains through the strip foundation's stems are told, with what is not given.
+TEST_F(Housefix2, ThePipesThroughTheFoundationAreTold) {
+  open("f");
+  auto spec = *draw::framingView(m.document(), "foundation", "", false, {});
+  spec.paperScale = 50;
+  spec.workInFull = true;
+  const auto v = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(v) << (v ? "" : v.error());
+  std::string note;
+  for (const std::string& n : v->calculationNotes)
+    if (n.rfind("配管が基礎の立上りを貫通する所：", 0) == 0) note = n;
+  EXPECT_NE(note.find("X1 の Y8"), std::string::npos) << note;
+  EXPECT_NE(note.find("排水"), std::string::npos) << note;
+  EXPECT_NE(note.find("補強は 未入力"), std::string::npos) << note;
+}
+
+// base501: the foam round the foundation is not drawn, nor told in the legend, as the fibre's.
+TEST_F(Housefix2, TheFoundationsFoamIsNotTheFibresZigzag) {
+  open("h");
+  draw::ViewSpec spec = draw::sectionView(gp_Pnt(1400, 2000, 0), gp_Dir(-1, 0, 0));
+  spec.paperScale = 30;
+  spec.hatchScale = 30;
+  const auto v = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(v) << (v ? "" : v.error());
+  EXPECT_FALSE(v->stemInsulationAt.empty());
+  EXPECT_TRUE(v->hatchPatterns.count(6));
+}
+
 // 9: a pipe that only comes up to a fixture is on that storey's sheet, and the basins the drains go to are on the lowest one's.
 TEST_F(Housefix2, ThePipeOfAnUpperToiletIsOnItsStorey) {
   open("k");

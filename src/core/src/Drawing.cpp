@@ -1165,7 +1165,16 @@ void addUnderfloorVents(const doc::Document& document, const ViewSpec& spec, con
 // `thickness` wide: swinging 30 % of it (10 at least), a peak every 50 % (20 at least; docs/219:
 // and 1.2 mm on paper at 1:scale when the scale is known). Nothing when shorter than 1.
 constexpr double kZigzagPaperPitch = 1.2;  // mm on paper
-std::optional<Item> insulationZigzag(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale) {
+// The insulation's row in the legend: only for a mark in the part of the section the sheet shows (例題K 窓まわり: the floor's foam, off it).
+bool inWindow(const ViewSpec& spec, const gp_Pnt2d& a, const gp_Pnt2d& b) {
+  if (!spec.window) return true;
+  const auto& w = *spec.window;
+  return std::max(a.X(), b.X()) > w[0] && std::min(a.X(), b.X()) < w[2] && std::max(a.Y(), b.Y()) > w[1] && std::min(a.Y(), b.Y()) < w[3];
+}
+int insulationPatternOf(const std::string& words);
+// base501 (drawreview7: 例題E・F・H の基礎・床の押出法 drawn as the fibre's zigzag): a foam (`text`, the insulation's own words) is the grid of
+// the 発泡系: the zigzag there and back.
+std::optional<Item> insulationZigzag(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale, const std::string& text) {
   const gp_Vec2d along(a, b);
   const double length = along.Magnitude();
   if (length < 1.0) return std::nullopt;
@@ -1180,6 +1189,9 @@ std::optional<Item> insulationZigzag(const gp_Pnt2d& a, const gp_Pnt2d& b, doubl
     const double side = i == 0 || i == steps ? 0.0 : (i % 2 == 1 ? amplitude : -amplitude);
     zigzag.points.push_back(a.Translated(unit * (length * i / steps) + across * side));
   }
+  if (insulationPatternOf(text) == 6)
+    for (int i = steps - 1; i >= 0; --i)
+      zigzag.points.push_back(a.Translated(unit * (length * i / steps) + across * (i == 0 ? 0.0 : i % 2 == 1 ? -amplitude : amplitude)));
   return zigzag;
 }
 
@@ -1603,7 +1615,9 @@ std::string formatMm(double v) {
 
 }  // namespace
 
-std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale) { return insulationZigzag(a, b, thickness, scale); }
+std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale, const std::string& text) {
+  return insulationZigzag(a, b, thickness, scale, text);
+}
 
 namespace detail {
 double levelDatumZ(const doc::Document& document) { return siteDatumZ(document); }  // lane nobori6
@@ -3416,7 +3430,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               }
               bool any = false;
               for (const auto& [p, q] : pieces)
-                if (auto z = insulationZigzag(proj.uv(p), proj.uv(q), band->thickness, spec.paperScale)) layerLines.push_back(std::move(*z)), any = true;
+                if (auto z = insulationZigzag(proj.uv(p), proj.uv(q), band->thickness, spec.paperScale, band->text)) layerLines.push_back(std::move(*z)), any = true;
+              if (const int pattern = insulationPatternOf(band->text); any && pattern != 0 && inWindow(spec, proj.uv(a), proj.uv(b))) view.hatchPatterns.insert(pattern);
               if (any) insulationPieces.push_back({proj.uv(a), proj.uv(b), o.id});  // A6-2
             };
             if (band->middle) {
@@ -3459,8 +3474,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               const auto members = doc::membersInBand(document, proj.toLocal, z0, z1);
               const auto bay = [&](double a, double b) {
                 if (b - a < 30.0) return;
-                if (auto z = insulationZigzag(gp_Pnt2d(a, (v0 + v1) / 2), gp_Pnt2d(b, (v0 + v1) / 2), thickness, spec.paperScale))
+                if (auto z = insulationZigzag(gp_Pnt2d(a, (v0 + v1) / 2), gp_Pnt2d(b, (v0 + v1) / 2), thickness, spec.paperScale, band->text)) {
                   layerLines.push_back(std::move(*z));
+                  if (const int pattern = insulationPatternOf(band->text); pattern != 0 && inWindow(spec, gp_Pnt2d(a, v0), gp_Pnt2d(b, v1))) view.hatchPatterns.insert(pattern);
+                }
                 if (asked > 0.0) layerLines.push_back(line(Pen::Visible, gp_Pnt2d(a, v0), gp_Pnt2d(b, v0)));
               };
               for (const auto& s : joined) {
@@ -4888,7 +4905,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const auto below = detail::lowerStoreyWalls(document, spec);  // lane tablefix 1: counted on their own storey's sheet
     for (const auto& run : doc::Modeler::insulationRuns(document, z)) {
       if (below.count(run.wall)) continue;
-      auto zigzag = insulationZigzag(proj.uv(run.a), proj.uv(run.b), run.thickness, spec.paperScale);
+      auto zigzag = insulationZigzag(proj.uv(run.a), proj.uv(run.b), run.thickness, spec.paperScale, run.text);
       if (!zigzag) continue;
       view.items.push_back(std::move(*zigzag));
       insulationPieces.push_back({proj.uv(run.a), proj.uv(run.b), run.wall});  // A6-2
@@ -5041,6 +5058,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             outOfWindow = true;  // a detail of another part of the section
             return;
           }
+          if (const int pattern = insulationPatternOf(s.text); pattern != 0) view.hatchPatterns.insert(pattern);
           if (!spec.insulation) {
             Item band;  // thin, with the walls' zigzag in it (the 断熱ライン's pen read as a line of its own)
             band.kind = Item::Kind::Polyline;
@@ -5050,7 +5068,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double h = s.thickness / 2;
             band.points = {gp_Pnt2d(u - h, face[1]), gp_Pnt2d(u + h, face[1]), gp_Pnt2d(u + h, face[2]), gp_Pnt2d(u - h, face[2])};
             view.items.push_back(std::move(band));
-            if (auto zigzag = insulationZigzag(gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.thickness, spec.paperScale)) {
+            if (auto zigzag = insulationZigzag(gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.thickness, spec.paperScale, s.text)) {
               zigzag->width = 0.13;
               view.items.push_back(std::move(*zigzag));
             }
@@ -5058,7 +5076,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             marked = true;
             return;
           }
-          auto zigzag = insulationZigzag(gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.thickness, spec.paperScale);
+          auto zigzag = insulationZigzag(gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.thickness, spec.paperScale, s.text);
           if (!zigzag) return;
           view.items.push_back(std::move(*zigzag));
           insulationPieces.push_back({gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.id});
