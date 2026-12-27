@@ -1,0 +1,14 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_n}"}},
+ {"tool": "generate_frame", "args": {"replace": "7314b561-48ad-48b8-a02a-5506e41e61fe", "on_modified": "preserve", "inputs": {}, "preview": true}, "save": "xf"},
+ {"tool": "generate_frame", "args": {"replace": "7314b561-48ad-48b8-a02a-5506e41e61fe", "on_modified": "preserve", "inputs": {}, "preview": false, "expected_revision": "$xf.apply.expected_revision"}, "note": "架構の作り直し：受け梁の端を、上を渡る梁に合わせる（framefix3）"},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_n}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
