@@ -23,6 +23,7 @@
 #include "sbr/FittingExtras.h"  // lane detailfix1
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/doc/EarthFloor.h"  // lane housefix2
+#include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/Loads.h"  // lane guidefix1
 #include "sbr/doc/Region.h"
@@ -551,7 +552,7 @@ void MainWindow::buildUi() {
   viewBarLayout->setSpacing(0);
   const std::pair<QString, std::optional<Viewport::StandardView>> viewButtons[] = {
       {tr("3D"), std::nullopt},
-      {tr("平面"), Viewport::StandardView::Top},
+      {tr("上から"), Viewport::StandardView::Top},  // lane comparefix1: 「平面」 was taken for the floor plan
       {tr("正面"), Viewport::StandardView::Front},
       {tr("右側面"), Viewport::StandardView::Right},  // lane wording2 (U-07): as the menu 平面・立面モード says them
       {tr("背面"), Viewport::StandardView::Back},
@@ -567,7 +568,10 @@ void MainWindow::buildUi() {
     b->setObjectName(QStringLiteral("viewButton%1").arg(v ? static_cast<int>(*v) : 0));
     b->setProperty("view", v ? static_cast<int>(*v) : 0);
     b->setStyleSheet(QStringLiteral("QToolButton { padding: 0 5px; } QToolButton:checked { color: white; background: %1; }").arg(meaningSolid(Meaning::Guide).name()));
-    b->setToolTip(v ? tr("%1を平行投影で固定（中ボタンのドラッグは画面移動）").arg(label) : tr("3D に戻る (Alt+0)"));
+    b->setToolTip(!v ? tr("3D に戻る (Alt+0)")
+                  : *v == Viewport::StandardView::Top
+                      ? tr("3D を真上から見て、平行投影で固定（中ボタンのドラッグは画面移動）。間取りの平面は「平面で描く」から階を選びます")
+                      : tr("%1を平行投影で固定（中ボタンのドラッグは画面移動）").arg(label));
     const auto view = v;
     connect(b, &QToolButton::clicked, this, [this, view] {
       if (view) viewport_->lockView(*view);
@@ -661,7 +665,7 @@ void MainWindow::buildUi() {
   connect(viewport_, &Viewport::viewLockChanged, this, [this, viewBarButtons] {
     const auto locked = viewport_->lockedView();
     static const std::map<Viewport::StandardView, const char*> names = {
-        {Viewport::StandardView::Top, "平面"},     {Viewport::StandardView::Front, "正面"},
+        {Viewport::StandardView::Top, "上からの向き"}, {Viewport::StandardView::Front, "正面"},
         {Viewport::StandardView::Right, "右側面"}, {Viewport::StandardView::Back, "背面"},
         {Viewport::StandardView::Left, "左側面"}};
     const int pressed = locked ? static_cast<int>(*locked) : 0;
@@ -2431,7 +2435,7 @@ void MainWindow::buildMenus() {
   QMenu* fixedViews = view->addMenu(tr("平面・立面モード（平行投影で固定）"));
   fixedViews->setObjectName(QStringLiteral("fixedViewsMenu"));
   const ViewEntry fixed[] = {
-      {tr("平面"), "Alt+1", Viewport::StandardView::Top},   {tr("正面"), "Alt+2", Viewport::StandardView::Front},
+      {tr("上から"), "Alt+1", Viewport::StandardView::Top},   {tr("正面"), "Alt+2", Viewport::StandardView::Front},
       {tr("右側面"), "Alt+3", Viewport::StandardView::Right}, {tr("背面"), "Alt+4", Viewport::StandardView::Back},
       {tr("左側面"), "Alt+5", Viewport::StandardView::Left}};
   for (const ViewEntry& v : fixed) {
@@ -7374,6 +7378,23 @@ bool MainWindow::registerFittingType(const doc::ObjectId& host, int index, const
 bool MainWindow::setOpeningFitting(const doc::ObjectId& host, int index, const QString& fitting) {
   if (index < 1) return false;
   draw::takeTold();
+  // Lane comparefix1: a type chosen by its name: the opening's size and product go with it.
+  const nlohmann::json given = nlohmann::json::parse(fitting.toStdString(), nullptr, false);
+  if (given.is_object() && given.contains("type_name") && given.at("type_name").is_string() && !given.contains("type")) {
+    std::string id, said;
+    if (const auto list = modeler_.openings(host))
+      for (const auto& o : *list)
+        if (static_cast<int>(o.index) == index) id = o.id;
+    doc::FittingTypeGiven hands;
+    hands.hands = fitting.toStdString();
+    const Status changed = doc::applyFittingType(modeler_, {{host, id}}, given.at("type_name").get<std::string>(), hands, &said);
+    if (!changed) {
+      reportError(tr("開口の型を替えられません（何も変えていません）: %1").arg(userMessage(QString::fromStdString(changed.message()))));
+      return false;
+    }
+    setStatus(QString::fromStdString(said) + toldWords());
+    return true;
+  }
   const Status s = modeler_.setOpeningFittings(host, {static_cast<std::size_t>(index)}, fitting.toStdString());
   if (!s) {
     reportError(tr("開口の建具を設定できません: %1").arg(QString::fromStdString(s.message())));

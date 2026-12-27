@@ -1838,6 +1838,41 @@ OpeningMembers membersThroughOpenings(const Document& document) {
 }
 
 
+namespace {
+// Lane comparefix1: 「横架材 113 本のうち 43 本が未評価：…19 本、…21 本」. The reasons without what they have in brackets, the ones to
+// be given first; one that only follows from another beam (「…荷重が出せません」) last.
+std::string beamSummary(const std::string& what, const std::string& unit, int total, int over, int unknown, const std::map<std::string, int>& reasons) {
+  const std::string all = what + " " + std::to_string(total) + " " + unit;
+  if (over == 0 && unknown == 0) return all + "とも参考値の内です。";
+  std::string text = all + "のうち ";
+  if (over > 0) text += std::to_string(over) + " " + unit + "が参考値を超え" + (unknown > 0 ? "、" : "ています");
+  if (unknown > 0) text += std::to_string(unknown) + " " + unit + "が未評価";
+  std::vector<std::pair<std::string, int>> list;
+  const auto plain = [](const std::string& s) {
+    std::string out;
+    int depth = 0;
+    for (std::size_t i = 0; i < s.size();) {
+      if (s.compare(i, 3, "（") == 0) ++depth, i += 3;
+      else if (depth > 0 && s.compare(i, 3, "）") == 0) --depth, i += 3;
+      else {
+        if (depth == 0) out += s[i];
+        ++i;
+      }
+    }
+    return out;
+  };
+  for (const auto& [why, n] : reasons)
+    if (!why.empty()) list.emplace_back(plain(why), n);
+  const auto follows = [](const std::string& s) { return s.find("荷重が出せません") != std::string::npos; };
+  std::stable_sort(list.begin(), list.end(), [&](const auto& a, const auto& b) {
+    return follows(a.first) != follows(b.first) ? !follows(a.first) : a.second > b.second;
+  });
+  for (std::size_t i = 0; i < list.size() && i < 3; ++i) text += (i == 0 ? "：" : "、") + list[i].first + " " + std::to_string(list[i].second) + " " + unit;
+  if (list.size() > 3) text += "、ほかの訳 " + std::to_string(list.size() - 3) + " つ";
+  return text + "。";
+}
+}  // namespace
+
 std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const AreaTable areas = areaTable(document);
@@ -2022,6 +2057,21 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     if (!words.empty()) out.push_back({"納まらない所（基礎・床・玄関）", "要確認", words, ids, true, std::move(parts)});
   }
   addPlanPlaceChecks(document, out);  // lane houses5
+  {  // Lane comparefix1: a fitting type, a size and a catalog product that do not say the same thing.
+    const auto misfits = openingProductMisfits(document);
+    std::string words;
+    std::vector<ObjectId> walls;
+    for (std::size_t i = 0; i < misfits.size(); ++i) {
+      if (i < 12) words += misfits[i].text + "\n";
+      if (std::find(walls.begin(), walls.end(), misfits[i].host) == walls.end()) walls.push_back(misfits[i].host);
+    }
+    if (misfits.size() > 12) words += "ほか " + std::to_string(misfits.size() - 12) + " か所\n";
+    if (!misfits.empty())
+      out.push_back({"建具の型・寸法と製品", "要確認",
+                     words + "建具表と性能は製品の値で出るので、このままでは図の寸法と合いません。\nすること：開口の「型」か「サッシ...」で選び直すか、製品を外します"
+                             "（AI は change_opening_type の type_name・set_opening_sash）。",
+                     walls, true});
+  }
   // docs/334: the devices the plan is to show where they are (規則第1条の3 表1 の平面図).
   {
     int smoke = 0, heat = 0, supply = 0, exhaust = 0, cooking = 0;
@@ -2658,6 +2708,7 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
         for (const auto& a : beams.value("assumptions", nlohmann::json::array())) words += "\n・" + a.get<std::string>();
         words += "\n" + beams.value("basis", std::string());
         out.push_back({"上の階の柱を受ける梁（参考）", over > 0 ? "参考値を外れる" : unknown > 0 ? "未評価" : "参考値内", words, targets, over > 0 || unknown > 0});
+        out.back().summary = beamSummary("上の階の柱を受ける梁", "か所", static_cast<int>(list.size()), over, unknown, reasons);
       }
     }
     // Lane beams2: every 横架材, as a reference (the same loads and strengths as the row above).
@@ -2701,6 +2752,8 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
         for (const auto& a : all.value("assumptions", nlohmann::json::array())) words += "\n・" + a.get<std::string>();
         words += "\n" + all.value("basis", std::string());
         out.push_back({"横架材の検討（全部・参考）", over > 0 ? "参考値を外れる" : unknown > 0 ? "未評価" : snowOut ? "要確認" : "参考値内", words, targets, over > 0 || unknown > 0 || snowOut});
+        out.back().summary = beamSummary("横架材", "本", static_cast<int>(list.size()), over, unknown, reasons) +
+                             (snowOut ? "積雪は入れていません。" : "");
       }
     }
     // docs/lanes/permit-gaps.md: the 鋼製束: which product each takes, and what to do when none is chosen.

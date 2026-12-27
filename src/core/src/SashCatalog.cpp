@@ -684,6 +684,212 @@ std::vector<OpeningSash> openingSashes(const Document& document, const ObjectId&
   return out;
 }
 
+namespace {
+std::string sizeText(double w, double h) { return std::to_string(std::llround(w)) + "×" + std::to_string(std::llround(h)); }
+std::string typeLabel(const SashProduct& p) { return clip(p.label, 120); }  // the name applySash registers the type under
+// The catalog's one product a type is named after (nullptr: none, or more than one).
+const SashProduct* productOfType(const std::string& type) {
+  const SashProduct* found = nullptr;
+  for (const SashFamily& f : sashCatalog())
+    for (const SashProduct& p : f.products)
+      if (typeLabel(p) == type) {
+        if (found) return nullptr;
+        found = &p;
+      }
+  return found;
+}
+std::string typeOf(const Object& host, const std::string& key) {
+  const nlohmann::json all = attributeJson(host, "opening_fittings");
+  if (!all.contains(key) || !all.at(key).is_object()) return {};
+  const auto name = all.at(key).find("type_name");
+  return name != all.at(key).end() && name->is_string() ? name->get<std::string>() : std::string();
+}
+std::string misfitText(const Object& host, const Modeler::OpeningInfo& o, const OpeningSash* sash) {
+  if (o.shape().raked()) return {};
+  const std::string key = o.id.empty() ? std::to_string(o.index) : o.id, type = typeOf(host, key);
+  const std::string at = "「" + host.name + "」の開口 " + std::to_string(o.index);
+  const auto off = [&](double w, double h) { return std::abs(o.width - w) > 0.5 || std::abs(o.height - h) > 0.5; };
+  if (sash && !sash->stale) {
+    const SashResolved r = resolveSash(sash->choice);
+    if (!r.product) return {};
+    std::string text;
+    if (!type.empty() && type != typeLabel(*r.product)) text = "型は「" + type + "」、製品は「" + r.product->label + "」";
+    if (off(r.width, r.height))
+      text += (text.empty() ? "製品は「" + r.product->label + "」" : std::string()) + "。寸法は " + sizeText(o.width, o.height) + "、製品の寸法は " +
+              sizeText(r.width, r.height);
+    return text.empty() ? text : at + "：" + text;
+  }
+  if (sash || type.empty()) return {};
+  const SashProduct* p = productOfType(type);
+  if (!p || !(p->w > 0) || !(p->h > 0) || !off(p->w, p->h) || !(p->W > 0 && p->H > 0 && off(p->W, p->H))) return {};
+  return at + "：型は製品「" + p->label + "」の名前で、寸法は " + sizeText(o.width, o.height) + "、製品の寸法は " + sizeText(p->w, p->h) + "（製品は選ばれていない）";
+}
+}  // namespace
+
+std::vector<OpeningProductMisfit> openingProductMisfits(const Document& document) {
+  std::vector<OpeningProductMisfit> out;
+  for (const Object& o : document.objects()) {
+    if (!o.attributes.count("opening_fittings") && !o.attributes.count(kAttribute)) continue;
+    const auto list = Modeler::openingsIn(document, o.id);
+    if (!list) continue;
+    const auto sashes = openingSashes(document, o.id);
+    for (const auto& op : *list) {
+      const auto sash = std::find_if(sashes.begin(), sashes.end(), [&](const OpeningSash& s) { return s.index == op.index; });
+      if (std::string text = misfitText(o, op, sash == sashes.end() ? nullptr : &*sash); !text.empty()) out.push_back({o.id, op.id, std::move(text)});
+    }
+  }
+  return out;
+}
+
+Status applyFittingType(Modeler& modeler, const std::vector<std::pair<ObjectId, std::string>>& targets, const std::string& type,
+                        const FittingTypeGiven& given, std::string* said) {
+  if (targets.empty()) return Status::failure("開口を選びます");
+  if (!modeler.fittingTypes().count(type)) return Status::failure("建具の型「" + type + "」は登録されていません（型の一覧は list_fitting_types）");
+  for (const std::optional<double>& d : {given.width, given.height})
+    if (d && !(*d > 0)) return Status::failure("An opening's width and height must be positive");
+  nlohmann::json hands = nlohmann::json::object();
+  if (!given.hands.empty()) {
+    hands = nlohmann::json::parse(given.hands, nullptr, false);
+    if (!hands.is_object()) return Status::failure("A fitting is a JSON object, e.g. {\"type\":\"window\"}");
+    hands.erase("type_name");
+  }
+  // The product as chosen for another opening of the model.
+  std::optional<SashChoice> elsewhere;
+  for (const Object& o : modeler.document().objects()) {
+    if (elsewhere || !o.attributes.count(kAttribute)) continue;
+    for (const OpeningSash& s : openingSashes(modeler.document(), o.id))
+      if (const SashProduct* p = s.stale ? nullptr : sashProduct(s.choice.product); p && typeLabel(*p) == type) {
+        elsewhere = s.choice;
+        break;
+      }
+  }
+  const SashProduct* product = elsewhere ? sashProduct(elsewhere->product) : productOfType(type);
+  const SashFamily* family = nullptr;
+  if (product) sashProduct(product->id, &family);
+  std::string words;
+  CommandStack& history = modeler.history();
+  history.beginGroup("Change Opening Type");
+  const auto fail = [&](const Status& s) {
+    history.abortGroup();
+    return s;
+  };
+  for (const auto& [host, id] : targets) {
+    const Object* object = modeler.document().find(host);
+    if (!object) return fail(Status::failure("Object not found"));
+    if (object->locked) return fail(Status::failure("'" + object->name + "' is locked"));
+    const auto list = modeler.openings(host);
+    if (!list) return fail(list.status());
+    const auto it = std::find_if(list->begin(), list->end(), [&, wanted = id](const Modeler::OpeningInfo& o) { return o.id == wanted; });
+    if (it == list->end()) return fail(Status::failure("No opening '" + id + "' in this object"));
+    const Modeler::OpeningInfo was = *it;
+    const std::string formerType = typeOf(*object, was.id);
+    std::optional<OpeningSash> former;
+    for (const OpeningSash& s : openingSashes(modeler.document(), host))
+      if (s.index == was.index) former = s;
+    // The size the opening had been given with its former product or type: another one now was typed by hand.
+    std::optional<std::pair<double, double>> usual;
+    if (const SashResolved r = former && !former->stale ? resolveSash(former->choice) : SashResolved{}; r.product) usual = {r.width, r.height};
+    else if (const auto size = formerType.empty() ? std::nullopt : modeler.fittingOpeningSize(formerType)) usual = {size->width, size->height};
+
+    nlohmann::json own = hands;
+    own["type_name"] = type;
+    if (const nlohmann::json all = attributeJson(*object, "opening_fittings"); all.contains(was.id) && all.at(was.id).is_object())
+      for (const char* hand : {"hinge", "swing", "slide", "fold", "cover_side"})
+        if (all.at(was.id).contains(hand) && !own.contains(hand)) own[hand] = all.at(was.id).at(hand);
+    std::string how, more;
+    if (product) {
+      std::vector<std::pair<SashChoice, std::string>> tries;
+      if (former && !former->stale) {
+        const SashFamily* its = nullptr;
+        sashProduct(former->choice.product, &its);
+        if (its == family) {
+          SashChoice c = former->choice;
+          c.product = product->id;
+          tries.emplace_back(c, former->choice.product == product->id ? "" : "前の製品のガラスのまま");
+        }
+      }
+      if (elsewhere) tries.emplace_back(*elsewhere, "ガラスは、この製品を使っているほかの開口と同じ");
+      SashChoice bare;
+      bare.product = product->id;
+      tries.emplace_back(bare, "");
+      bool whole = false;
+      for (auto& [choice, glass] : tries) {
+        choice.hand.clear();
+        if (!resolveSash(choice).refused.empty()) continue;
+        std::string way;
+        if (const Status s = applySash(modeler, host, was.index, choice, &way); !s) return fail(s);
+        how = "製品「" + product->label + "」の寸法・品番・性能";
+        more = glass + (glass.empty() || way.empty() ? "" : "。") + way;
+        whole = true;
+        break;
+      }
+      if (!whole) {
+        if (was.shape().raked()) return fail(Status::failure("開口 " + std::to_string(was.index) + " は上の辺が傾いています。このカタログの寸法は四角の窓の物なので、当てていません"));
+        const bool outer = former && former->choice.size == "outer";
+        const double w = outer ? product->W : product->w, h = outer ? product->H : product->h;
+        if (!(w > 0) || !(h > 0)) return fail(Status::failure("この製品の寸法がカタログにありません"));
+        if (std::abs(was.width - w) > 0.5 || std::abs(was.height - h) > 0.5)
+          if (const Status s = modeler.setOpeningSize(host, {was.index}, w, h); !s) return fail(s);
+        // The former product's values are not this one's.
+        if (former)
+          if (const Status s = clearSash(modeler, host, was.index); !s) return fail(s);
+        if (const Status s = modeler.setOpeningMarks(host, {was.index}, std::nullopt, clip(product->productNo, 120)); !s) return fail(s);
+        const Object* now = modeler.document().find(host);
+        if (now && attributeJson(*now, "opening_performance").contains(was.id))
+          if (const Status s = modeler.setOpeningPerformance(host, {was.index}, -1.0, "", "", -1.0, -1.0, ""); !s) return fail(s);
+        now = modeler.document().find(host);
+        if (now && attributeJson(*now, "opening_fire").contains(was.id))
+          if (const Status s = modeler.setOpeningFireEquipment(host, {was.index}, "", "", ""); !s) return fail(s);
+        if (const Status s = modeler.setOpeningFittings(host, {was.index}, own.dump()); !s) return fail(s);
+        how = "製品「" + product->label + "」の寸法・品番";
+        more = "ガラスと枠が決まっていないので、性能・防火設備は未入力です。「サッシ...」（set_opening_sash）で選びます";
+      }
+    } else {
+      const auto size = modeler.fittingOpeningSize(type);
+      if (size && !was.shape().raked()) {
+        if (std::abs(was.width - size->width) > 0.5 || std::abs(was.height - size->height) > 0.5)
+          if (const Status s = modeler.setOpeningSize(host, {was.index}, size->width, size->height); !s) return fail(s);
+        how = "型に登録した寸法";
+      } else {
+        more = was.shape().raked() ? "上の辺が傾いているので、寸法は変えていません" : "この型には寸法が登録されていないので、寸法は変えていません";
+      }
+      if (const Status s = modeler.setOpeningFittings(host, {was.index}, own.dump()); !s) return fail(s);
+    }
+    if (given.width || given.height)
+      if (const Status s = modeler.setOpeningSize(host, {was.index}, given.width, given.height); !s) return fail(s);
+    if (given.product)
+      if (const Status s = modeler.setOpeningMarks(host, {was.index}, std::nullopt, *given.product); !s) return fail(s);
+
+    const auto after = modeler.openings(host);
+    if (!after) return fail(after.status());
+    const auto now = std::find_if(after->begin(), after->end(), [&](const Modeler::OpeningInfo& o) { return o.id == was.id; });
+    if (now == after->end()) return fail(Status::failure("No opening " + std::to_string(was.index)));
+    std::string line = "開口 " + std::to_string(was.index) + " を型「" + type + "」にしました";
+    if (std::abs(now->width - was.width) > 0.5 || std::abs(now->height - was.height) > 0.5) {
+      line += "：幅×高さ " + sizeText(was.width, was.height) + " → " + sizeText(now->width, now->height) + "（" +
+              (given.width || given.height ? std::string("指定の寸法") : how) + "。中心と、床からの高さ " + std::to_string(std::llround(was.sill)) + " はそのまま）";
+      if (usual && (std::abs(usual->first - was.width) > 0.5 || std::abs(usual->second - was.height) > 0.5))
+        line += "。前の寸法 " + sizeText(was.width, was.height) + " は手で変えてあった物（前の型・製品は " + sizeText(usual->first, usual->second) +
+                "）で、残していません。戻す時は取り消し（Ctrl+Z）か、幅・高さを入れ直します";
+    } else if (!how.empty()) {
+      line += "（" + how + "。寸法は " + sizeText(now->width, now->height) + " のまま）";
+    }
+    if (!more.empty()) line += "。" + more;
+    const Object* hostNow = modeler.document().find(host);
+    std::optional<OpeningSash> sash;
+    for (const OpeningSash& s : openingSashes(modeler.document(), host))
+      if (s.index == now->index) sash = s;
+    if (hostNow)
+      if (const std::string off = misfitText(*hostNow, *now, sash ? &*sash : nullptr); !off.empty())
+        line += "。要確認：製品と合っていません（" + off + "）。「サッシ...」（set_opening_sash）で選び直すか外します";
+    if (targets.size() <= 4 || words.empty()) words += (words.empty() ? "" : "\n") + line;
+  }
+  history.endGroup();
+  if (targets.size() > 4) words += "\nほか " + std::to_string(targets.size() - 1) + " か所も同じ型にしました";
+  if (said) *said = words;
+  return Status::success();
+}
+
 std::string sashCatalogJson(const std::string& family, const std::string& product, bool all) {
   nlohmann::json out = nlohmann::json::object();
   if (!product.empty()) {

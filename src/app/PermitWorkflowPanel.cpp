@@ -266,7 +266,25 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   };
   done_ = fold("permitWorkflowDone", Group::Done);
   aside_ = fold("permitWorkflowAside", Group::Aside);
+  brief_ = new QLabel(this);
+  brief_->setObjectName(QStringLiteral("permitWorkflowBrief"));
+  brief_->setWordWrap(true);
+  brief_->setTextFormat(Qt::PlainText);
+  brief_->hide();
+  more_ = new QToolButton(this);
+  more_->setObjectName(QStringLiteral("permitWorkflowMore"));
+  more_->setAutoRaise(true);
+  more_->setCheckable(true);
+  more_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  more_->hide();
+  connect(more_, &QToolButton::clicked, this, [this](bool on) {
+    const int index = checks_->indexOfTopLevelItem(checks_->currentItem());
+    openedItem_ = on && index >= 0 ? rows_[static_cast<std::size_t>(index)].item : QString();
+    showSelectedCheck();
+  });
+  right->addWidget(brief_);
   right->addWidget(details_);
+  right->addWidget(more_, 0, Qt::AlignLeft);
   auto* buttons = new QHBoxLayout;
   buttons->addWidget(edit_);
   buttons->addWidget(fix_);
@@ -1382,6 +1400,10 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                      select ? translated("モデルで %1 個を選択").arg(ids.size()) : QString(),
                      select ? Action::SelectObjects : Action::None, c.attention, ids.join(QLatin1Char('\n'))});
   }
+  for (const auto& c : checks)  // lane comparefix1
+    if (!c.summary.empty())
+      for (Check& row : rows_)
+        if (row.item == QString::fromStdString(c.item)) row.summary = QString::fromStdString(c.summary);
   // docs/367 (U2): the structure's inputs on the screen: materials and specifications at stage 7, the ground at 8.
   if (stage == 7) {
     const auto materials = doc::Modeler::structuralMaterialsOf(document_);
@@ -1756,17 +1778,57 @@ void PermitWorkflowPanel::showConfirmations(int phase) {
   confirmation_->setText(text);
 }
 
+namespace {
+// Lane comparefix1: the first words of a long row (empty: it is short, shown whole): its summary, or its first lines, and what
+// to do.
+QString briefOf(const QString& details, const QString& summary) {
+  const QStringList lines = details.split(QLatin1Char('\n'));
+  if (lines.size() <= 8 && details.size() <= 600) return {};
+  QStringList out;
+  if (!summary.isEmpty()) out << summary;
+  else {
+    qsizetype letters = 0;
+    for (const QString& line : lines) {
+      if (!out.isEmpty() && (out.size() >= 3 || letters + line.size() > 200)) break;
+      out << line;
+      letters += line.size();
+    }
+    if (out.front().size() > 260)  // one line that is long itself: its first sentence
+      if (const auto stop = out.front().indexOf(QStringLiteral("。")); stop > 0) out.front().truncate(stop + 1);
+  }
+  for (const QString& line : lines)
+    if (line.startsWith(QStringLiteral("すること：")) && !out.contains(line)) {
+      const auto stop = line.indexOf(QStringLiteral("。"));
+      out << (stop > 0 ? line.left(stop + 1) : line);
+      break;
+    }
+  return out.join(QLatin1Char('\n'));
+}
+}  // namespace
+
 void PermitWorkflowPanel::showSelectedCheck() {
   const int index = checks_->indexOfTopLevelItem(checks_->currentItem());
   goNext_->setVisible(nextRow_ >= 0 && index != nextRow_);
   if (index < 0) {
     details_->clear();
+    brief_->hide();
+    more_->hide();
     edit_->hide();
     fix_->hide();
     return;
   }
   const auto& check = rows_[index];
   details_->setText(withoutAiWords(check.details));  // lane uxwalk1: 「（AI は set_district_plan）」 is not for a person
+  const QString brief = briefOf(details_->text(), check.summary);
+  const bool whole = brief.isEmpty() || openedItem_ == check.item;
+  if (openedItem_ != check.item) openedItem_.clear();
+  brief_->setText(brief);
+  brief_->setVisible(!whole);
+  details_->setVisible(whole);
+  more_->setVisible(!brief.isEmpty());
+  more_->setChecked(whole);
+  more_->setArrowType(whole ? Qt::DownArrow : Qt::RightArrow);
+  more_->setText(whole ? translated("畳む") : translated("くわしく（全部で %1 行）").arg(details_->text().count(QLatin1Char('\n')) + 1));
   edit_->setText(check.button);
   edit_->setVisible(check.action != Action::None);
   fix_->setVisible(!check.fix.isEmpty());

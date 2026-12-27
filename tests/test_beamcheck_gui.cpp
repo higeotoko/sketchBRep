@@ -14,6 +14,7 @@
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <functional>
 #include <nlohmann/json.hpp>
@@ -101,6 +102,15 @@ class BeamCheckGui : public QObject {
     QVERIFY2(details->text().contains(QStringLiteral("梁の材（樹種・等級）が入っていません")) && details->text().contains(QStringLiteral("構造計算書ではありません")),
              qPrintable(details->text()));
     QVERIFY2(edit->isEnabled() && edit->text().contains(QStringLiteral("梁の材を入れる")), qPrintable(edit->text()));
+    // Lane comparefix1: a long row is one line first (how many, for what), all of it behind a button.
+    auto* brief = dock->findChild<QLabel*>(QStringLiteral("permitWorkflowBrief"));
+    auto* more = dock->findChild<QToolButton*>(QStringLiteral("permitWorkflowMore"));
+    QVERIFY(brief && more && !brief->isHidden() && details->isHidden());
+    QVERIFY2(brief->text().startsWith(QStringLiteral("上の階の柱を受ける梁 1 か所のうち 1 か所が未評価：")), qPrintable(brief->text()));
+    more->click();
+    QVERIFY(brief->isHidden() && !details->isHidden());
+    more->click();
+    QVERIFY(!brief->isHidden() && details->isHidden());
 
     bool seen = false;
     QString said;
