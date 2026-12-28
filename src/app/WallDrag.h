@@ -37,6 +37,7 @@ class WallDrag {
   struct Grab {
     doc::ObjectId wall;
     gp_Pnt line;  // on the wall's line, at the plan's cut
+    gp_Vec half;  // from the middle of its line to its end
     gp_Vec across;
     gp_Pnt held;
     QPoint pressed;

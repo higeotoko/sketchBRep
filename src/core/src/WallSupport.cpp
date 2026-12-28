@@ -57,6 +57,80 @@ std::vector<std::string> bearingWallsOff(const doc::Document& d) {
   return out;
 }
 
+std::vector<BearingBand> bearingBands(const doc::Document& d) {
+  std::vector<BearingBand> out;
+  const std::string& saved = d.settings().wallCalculation;
+  if (saved.empty() || saved == "{}" || drawnWalls(d).empty()) return out;
+  const auto made = checkWallQuantity(d, R"({"support_only":true})");
+  const nlohmann::json report = made ? nlohmann::json::parse(*made, nullptr, false) : nlohmann::json();
+  if (!report.is_object() || !report.contains("bands")) return out;
+  for (const auto& w : report.at("bands")) {
+    BearingBand band;
+    band.alongX = w.at("along_x").get<bool>(), band.line = w.at("line").get<double>();
+    band.a = w.at("a").get<double>(), band.b = w.at("b").get<double>();
+    band.z0 = w.at("z0").get<double>(), band.z1 = w.at("z1").get<double>(), band.off = w.at("off").get<bool>();
+    out.push_back(band);
+  }
+  return out;
+}
+
+std::vector<doc::ObjectId> membersOutsideWalls(const doc::Document& d) {
+  struct Box {
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  };
+  const auto boxOf = [&](const doc::Object& o) -> std::optional<Box> {
+    const Bnd_Box b = d.worldBounds(o);
+    if (b.IsVoid()) return std::nullopt;
+    Box r;
+    b.Get(r.x0, r.y0, r.z0, r.x1, r.y1, r.z1);
+    return r;
+  };
+  // A wall askew is read by the box round it: rather a member too few than one told wrongly.
+  std::vector<Box> walls;
+  for (const auto& o : d.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "wall" || o.isContainer()) continue;
+    if (const auto b = boxOf(o)) walls.push_back(*b);
+  }
+  std::vector<doc::ObjectId> out;
+  if (walls.empty()) return out;
+  struct Loose {
+    doc::ObjectId id;
+    double x = 0, y = 0, z = 0;
+  };
+  std::vector<Loose> off, columns;
+  for (const auto& o : d.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || !o.attributes.count("frame_key")) continue;
+    const std::string& k = kind->second;
+    const bool column = k == "column" || k == "through_column";
+    if (!column && k != "stud" && k != "opening_stud" && k != "brace" && k != "lintel" && k != "window_sill") continue;
+    const auto b = boxOf(o);
+    if (!b) continue;
+    const Loose at{o.id, (b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, (b->z0 + b->z1) / 2};
+    bool storey = false, held = false;  // a storey with no wall drawn is a frame alone
+    for (const Box& w : walls) {
+      if (at.z < w.z0 - 1 || at.z > w.z1 + 1) continue;
+      storey = true;
+      if (at.x > w.x0 - kEndGap && at.x < w.x1 + kEndGap && at.y > w.y0 - 1 && at.y < w.y1 + 1) held = true;
+      if (at.y > w.y0 - kEndGap && at.y < w.y1 + kEndGap && at.x > w.x0 - 1 && at.x < w.x1 + 1) held = true;
+      if (held) break;
+    }
+    if (!storey || held) continue;
+    (column ? columns : off).push_back(at);
+  }
+  for (const Loose& m : off) out.push_back(m.id);
+  for (const Loose& c : columns)
+    for (const Loose& m : off) {
+      if (std::abs(c.z - m.z) > 1500) continue;
+      const double dx = std::abs(c.x - m.x), dy = std::abs(c.y - m.y);
+      if ((dx > 60 || dy > 1000) && (dy > 60 || dx > 1000)) continue;
+      out.push_back(c.id);
+      break;
+    }
+  return out;
+}
+
 std::string wallMissing(const std::vector<DrawnWall>& walls, const WallInterval& at) {
   const double height = at.z1 ? *at.z1 - at.z0 : 2400;
   std::vector<std::pair<double, double>> spans, low;

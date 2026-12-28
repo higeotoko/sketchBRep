@@ -2514,6 +2514,17 @@ void MainWindow::buildMenus() {
     viewport_->setAllPlanLabels(on);
     QSettings().setValue(QStringLiteral("view/allPlanLabels"), on);
   });
+  // docs/lanes/uiwin2.md
+  QAction* wallColors = view->addAction(tr("平面の壁を種類で色分けする（外壁・間仕切り・耐力壁）"));
+  wallColors->setObjectName(QStringLiteral("wallColorsAction"));
+  wallColors->setCheckable(true);
+  wallColors->setChecked(QSettings().value(QStringLiteral("view/wallColors"), true).toBool());
+  wallColors->setToolTip(tr("画面だけの色です。図面には出ません"));
+  viewport_->setWallColors(wallColors->isChecked());
+  connect(wallColors, &QAction::toggled, this, [this](bool on) {
+    viewport_->setWallColors(on);
+    QSettings().setValue(QStringLiteral("view/wallColors"), on);
+  });
   // The sun's date, time and place (docs/82_sun_position): shown live while
   // the dialog is open (in the realistic display), kept on OK.
   view->addAction(tr("太陽の位置（日時・場所）..."), this, [this, realistic] {

@@ -1564,6 +1564,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         }
       }
     }
+    json bands = json::array();
     // Lane wallmove1 (docs/lanes/wallmove1.md): every wall of the calculation (筋かい・面材・準耐力壁等) against the walls drawn: one
     // whose wall was moved, deleted, made shorter or lowered stayed counted where it was, told as enough. Compared in a
     // storey where any wall is drawn; one with none (a frame alone, or not drawn yet) keeps the person's word, but for a wall
@@ -1597,6 +1598,9 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         if (k + 1 < list.size()) where.z1 = base[k + 1];
         else if (eaves && *eaves > *base[k] + 1500) where.z1 = eaves;
         where.partial = wall.result.value("semi_part", std::string()) == "腰壁・垂れ壁";
+        if (supportOnly)
+          bands.push_back({{"wall", entry - 1}, {"along_x", where.alongX}, {"line", where.line}, {"a", std::min(where.a, where.b)}, {"b", std::max(where.a, where.b)},
+                           {"z0", where.z0}, {"z1", where.z1 ? *where.z1 : where.z0 + 2400}});
         const bool drawnHere = std::any_of(drawn.begin(), drawn.end(), [&](const DrawnWall& w) {
           return w.z1 > where.z0 + 300 && w.z0 < where.z0 + (where.z1 ? *where.z1 - where.z0 : 2400) / 2;
         });
@@ -1625,7 +1629,14 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         }
       }
     }
-    if (supportOnly) return json{{"walls_off", wallsOffOf(d, in, walls)}}.dump();
+    if (supportOnly) {
+      for (auto& b : bands) {  // docs/lanes/uiwin2.md
+        const json& r = walls[b.at("wall").get<std::size_t>()].result;
+        b["off"] = r.contains("no_drawn_wall") || r.contains("through_opening") || r.contains("panel_opening");
+        b.erase("wall");
+      }
+      return json{{"walls_off", wallsOffOf(d, in, walls)}, {"bands", bands}}.dump();
+    }
     // Two designations on the same physical interval cannot earn twice the
     // resistance, even with different specifications or reversed endpoints.
     for (std::size_t i = 0; i < walls.size(); ++i)

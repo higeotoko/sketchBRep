@@ -39,4 +39,16 @@ struct WallInterval {
 std::string wallMissing(const std::vector<DrawnWall>& walls, const WallInterval& at);
 // The bearing walls the walls drawn no longer hold, a line each (the wall quantity's walls_off): for the screen, after an edit.
 std::vector<std::string> bearingWallsOff(const doc::Document& d);
+// docs/lanes/uiwin2.md: the same intervals as places in the model (筋かい・面材・準耐力壁等), for the colours in a plan and on what
+// no longer fits. off: no drawn wall holds it, or an opening is cut in it.
+struct BearingBand {
+  bool alongX = true;
+  double line = 0, a = 0, b = 0;
+  double z0 = 0, z1 = 0;
+  bool off = false;
+};
+std::vector<BearingBand> bearingBands(const doc::Document& d);
+// The studs, braces, lintels and sills of a frame that stand in no drawn wall (its wall was moved or deleted), and the columns
+// in one line beside them. A column alone in a room is meant to stand there: not told.
+std::vector<doc::ObjectId> membersOutsideWalls(const doc::Document& d);
 }  // namespace sbr::construction

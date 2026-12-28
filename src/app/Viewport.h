@@ -240,6 +240,19 @@ class Viewport : public QWidget {
   void setSelectedRoomArea(const TopoDS_Shape& area);
   bool selectedRoomAreaShown() const { return !selectedRoom_.empty(); }
   std::size_t overlayShapeCount() const { return overlay_.size(); }
+  // docs/lanes/uiwin2.md: marks over the model that a part of the screen keeps by its own name (what no longer fits the walls; a
+  // wall's drag): each name its own, so that one does not put out another's. Never picked; empty clears.
+  void setMarks(const std::string& name, const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
+  std::size_t markCount(const std::string& name) const;
+  // docs/lanes/uiwin2.md: the walls of a plan in the colour of what they are (外壁・間仕切り・耐力壁), with the words in the corner.
+  struct BearingFace {
+    TopoDS_Shape face;  // lying in the foot of its wall
+    double z0 = 0, z1 = 0;
+  };
+  void setWallColors(bool on);
+  bool wallColors() const { return wallColors_; }
+  void setBearingFaces(std::vector<BearingFace> faces);
+  const std::vector<std::string>& wallLegend() const { return wallLegendWords_; }
   // A plan of one level: hide everything above `z` (world mm), like a floor plan's cut, without
   // touching the model. Picking and snapping skip the hidden part. nullopt removes it; leaving the
   // plan view (3D or an elevation) removes it too.
@@ -690,6 +703,11 @@ class Viewport : public QWidget {
   std::vector<Handle(AIS_Shape)> roles_;
   std::vector<Handle(AIS_Shape)> diagnostics_;
   std::vector<Handle(AIS_Shape)> overlay_;  // lane visual1
+  std::map<std::string, std::vector<Handle(AIS_Shape)>> marks_;
+  bool wallColors_ = true;
+  std::vector<BearingFace> bearingFaces_;
+  std::vector<Handle(AIS_InteractiveObject)> wallTints_;
+  std::vector<std::string> wallLegendWords_;
   std::vector<Handle(AIS_Shape)> selectedRoom_;  // lane wording2
   std::vector<Handle(AIS_Shape)> checkHighlight_;  // lane nobori2
   void setFireReviewShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes,

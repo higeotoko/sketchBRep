@@ -902,6 +902,7 @@ if(SBR_BUILD_APP)
   add_executable(sbr_uiwin1_gui_tests test_uiwin1_gui.cpp)  # docs/lanes/uiwin1.md
   set_target_properties(sbr_uiwin1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uiwin1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  target_compile_definitions(sbr_uiwin1_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   add_test(NAME gui_uiwin1 COMMAND sbr_uiwin1_gui_tests)
   set_tests_properties(gui_uiwin1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_gui3_gui_tests test_gui3_gui.cpp)  # docs/lanes/gui3.md

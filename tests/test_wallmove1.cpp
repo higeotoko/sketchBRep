@@ -293,6 +293,11 @@ TEST_F(WallMove1, TheExampleHousesSayNothingNew) {
     const auto clock = std::chrono::steady_clock::now();
     EXPECT_TRUE(construction::bearingWallsOff(m.document()).empty());  // the status bar asks this after each edit
     std::printf("[ %s ] %.0f ms\n", name, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clock).count());
+    // docs/lanes/uiwin2.md: the colours on what no longer fits: nothing here; each bearing wall has its place.
+    for (const auto& id : construction::membersOutsideWalls(m.document())) ADD_FAILURE() << m.document().find(id)->name;
+    const auto bands = construction::bearingBands(m.document());
+    EXPECT_FALSE(bands.empty());
+    for (const auto& band : bands) EXPECT_FALSE(band.off);
     const json all = quantity();
     EXPECT_FALSE(all.contains("walls_off")) << all.value("walls_off", json()).dump().substr(0, 800);
     ASSERT_FALSE(all.at("walls").empty());
@@ -313,6 +318,10 @@ TEST_F(WallMove1, AnInnerWallOfExampleH) {
   ok("move", {{"ids", {host}}, {"vector", {0, -455, 0}}});
   EXPECT_LT(counted("1", "X"), before - 5);
   EXPECT_EQ(quantity().at("walls_off").size(), 4u);
+  // docs/lanes/uiwin2.md: what stayed behind, where it stands.
+  const auto bands = construction::bearingBands(m.document());
+  EXPECT_EQ(std::count_if(bands.begin(), bands.end(), [](const auto& b) { return b.off; }), 4);
+  EXPECT_FALSE(construction::membersOutsideWalls(m.document()).empty());
   const json done = fit();
   EXPECT_EQ(done.at("status"), "ok") << done.dump().substr(0, 1500);
   EXPECT_FALSE(quantity().contains("walls_off"));

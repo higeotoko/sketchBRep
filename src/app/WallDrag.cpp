@@ -5,9 +5,11 @@
 
 #include <QLineF>
 
+#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Trsf.hxx>
 
+#include "MeaningColors.h"
 #include "Viewport.h"
 #include "sbr/Units.h"
 #include "sbr/doc/Modeler.h"
@@ -57,6 +59,7 @@ bool WallDrag::arm(const ToolEvent& e, const doc::ObjectId& id) {
   g.wall = id;
   g.line = gp_Pnt((line->first.X() + line->second.X()) / 2, (line->first.Y() + line->second.Y()) / 2, held->Z());
   g.across = gp_Vec(-along.Y(), along.X(), 0.0);
+  g.half = along * (line->first.Distance(line->second) / 2);
   g.held = *held;
   g.pressed = e.pos;
   std::optional<double> nearestGrid;
@@ -125,6 +128,20 @@ void WallDrag::show(const Grab& g) {
   const gp_Trsf by = shift(g.across * g.t);
   const TopoDS_Shape along = follow_.at(host_.modeler(), {g.wall}, by).value_or(TopoDS_Shape());
   host_.viewport().setGhost({g.wall}, by, along);
+  // Where it was, how far it went, and the line it holds to (longer than the wall, so that it is seen beside it).
+  std::vector<std::pair<TopoDS_Shape, Quantity_Color>> marks;
+  const auto mark = [&](const gp_Pnt& a, const gp_Pnt& b, const Quantity_Color& color) {
+    if (a.Distance(b) > 1.0) marks.emplace_back(BRepBuilderAPI_MakeEdge(a, b).Edge(), color);
+  };
+  const Quantity_Color guide = meaningShape(Meaning::Guide), was = meaningShape(Meaning::Unrated);
+  const gp_Pnt now = g.line.Translated(g.across * g.t);
+  mark(g.line.Translated(g.half * -1.0), g.line.Translated(g.half), was);
+  mark(g.line, now, guide);
+  if (!g.snapped.isEmpty()) {
+    const gp_Vec past = g.half + g.half.Normalized() * 1500.0;
+    mark(now.Translated(past * -1.0), now.Translated(past), guide);
+  }
+  host_.viewport().setMarks("walldrag", marks);
   host_.setMeasurement(QObject::tr("距離"), mm0(std::abs(g.t)));
   host_.setStatus(QObject::tr("壁を動かす：%1%2。離すと決まります。Shift で吸い付かせない。Esc でやめる")
                       .arg(mm0(std::abs(g.t)), g.snapped.isEmpty() ? QString() : QObject::tr("（%1）").arg(g.snapped)));
@@ -145,6 +162,7 @@ bool WallDrag::mouseMove(const ToolEvent& e) {
 void WallDrag::cancel() {
   if (dragging()) {
     follow_.stop();
+    host_.viewport().setMarks("walldrag", {});
     host_.viewport().clearPreview();
     host_.viewport().hideSnap();
     host_.setMeasurement(QString(), QString());
@@ -173,6 +191,7 @@ bool WallDrag::mouseRelease(const ToolEvent&) {
   if (!g.dragging) return true;  // a click: it stays selected
   if (std::abs(g.t) > 0.5) follow_.settle(shift(g.across * g.t));
   follow_.stop();
+  host_.viewport().setMarks("walldrag", {});
   host_.viewport().clearPreview();
   host_.viewport().hideSnap();
   if (std::abs(g.t) <= 0.5) {

@@ -5,6 +5,7 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QMouseEvent>
+#include <QAction>
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -77,6 +78,44 @@ class UiWin1Gui : public QObject {
   Q_OBJECT
  private slots:
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+  // docs/lanes/uiwin2.md: a plan tells its walls apart; a wall dragged off its frame leaves that in orange, and undo puts it out.
+  void aPlanTellsItsWallsAndWhatIsOff() {
+    app::MainWindow w;
+    w.resize(1500, 950);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QVERIFY(w.openFile(QStringLiteral(SBR_SOURCE_DIR "/examples/example_h.sbr")));
+    std::string level, wall;
+    double z = 0;
+    for (const auto& l : w.modeler().document().settings().levels)
+      if (l.name.find("1FL") != std::string::npos) level = l.name, z = l.elevation;
+    run(w, "ui_plan", {{"level", level}});
+    QTRY_COMPARE_WITH_TIMEOUT(w.viewport().wallLegend(), (std::vector<std::string>{"外壁", "間仕切り", "耐力壁"}), 8000);
+    QCOMPARE(w.viewport().markCount("offwalls"), std::size_t{0});
+    auto* colours = w.findChild<QAction*>(QStringLiteral("wallColorsAction"));
+    QVERIFY(colours && colours->isChecked());
+    colours->trigger();
+    QVERIFY(w.viewport().wallLegend().empty());
+    colours->trigger();
+    for (const auto& o : w.modeler().document().objects())
+      if (o.name == "壁 8") wall = o.id;
+    const auto line = doc::Modeler::wallReferenceLine(w.modeler().document(), *w.modeler().document().find(wall));
+    QVERIFY(line);
+    const gp_Pnt at(line->first.X() * 0.7 + line->second.X() * 0.3, line->first.Y(), z + 1100);
+    w.viewport().fitAll();
+    click(w.viewport(), at);
+    QCOMPARE(w.selection(), std::vector<doc::ObjectId>{wall});
+    const QPoint from = w.viewport().toWidget(at), to = w.viewport().toWidget(at.Translated(gp_Vec(0, -455, 0)));
+    send(w.viewport(), QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+    for (int i = 1; i <= 4; ++i) send(w.viewport(), QEvent::MouseMove, from + (to - from) * i / 4, Qt::NoButton, Qt::LeftButton);
+    QVERIFY(w.viewport().markCount("walldrag") >= 2);
+    send(w.viewport(), QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+    QCOMPARE(w.viewport().markCount("walldrag"), std::size_t{0});
+    QTRY_VERIFY_WITH_TIMEOUT(w.viewport().markCount("offwalls") > 0, 8000);
+    QVERIFY(w.modeler().undo());
+    QTRY_COMPARE_WITH_TIMEOUT(w.viewport().markCount("offwalls"), std::size_t{0}, 8000);
+  }
 
   void aFileOpensWholeAndAPlanIsNotCut() {
     app::MainWindow w;

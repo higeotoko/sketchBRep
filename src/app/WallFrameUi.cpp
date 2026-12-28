@@ -9,6 +9,11 @@
 #include <QStatusBar>
 #include <QString>
 #include <nlohmann/json.hpp>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <Standard_Failure.hxx>
+#include <TopoDS_Face.hxx>
 
 #include <QGuiApplication>
 
@@ -167,6 +172,8 @@ void MainWindow::setUpWallFrameStaleChip() {
   statusBar()->addPermanentWidget(bearingWallsOffChip_);
   connect(bearingWallsOffChip_, &QPushButton::clicked, this, [this] { fitBearingWalls(); });
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkBearingWallsOff);
+  connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::showWallsAndWhatIsOff);
+  connect(viewport_, &Viewport::viewLockChanged, this, [this] { QTimer::singleShot(0, this, &MainWindow::showWallsAndWhatIsOff); });
   // Lane sameid1: a foundation made from sills picked one by one, and more sills since.
   foundationSillsChip_ = new QPushButton(tr("⚠ 基礎の無い土台が増えました（押すと足して作り直す）"), this);
   foundationSillsChip_->setObjectName(QStringLiteral("foundationSillsChip"));
@@ -180,6 +187,50 @@ void MainWindow::setUpWallFrameStaleChip() {
     if (all.empty() || !addSillsToFoundation(all.front().foundation)) setStatus(tr("基礎は今の土台に合っています"));
   });
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkFoundationSills);
+}
+
+// docs/lanes/uiwin2.md: what the walls left behind in the colour of 「要確認」 where it stands (the bar at the bottom said it in
+// words alone), and the bearing walls' places for the colours of a plan.
+void MainWindow::showWallsAndWhatIsOff() {
+  const doc::Document& d = modeler_.document();
+  std::vector<Viewport::BearingFace> faces;
+  std::vector<std::pair<TopoDS_Shape, Quantity_Color>> off;
+  const Quantity_Color orange = meaningShape(Meaning::Attention);
+  const auto cut = viewport_->planCut();
+  try {
+    const auto bands = construction::bearingBands(d);
+    const auto walls = bands.empty() ? std::vector<construction::DrawnWall>() : construction::drawnWalls(d);
+    for (const auto& b : bands) {
+      if (b.b - b.a < 1 || b.z1 - b.z0 < 1) continue;
+      const auto at = [&](double along, double across, double z) { return b.alongX ? gp_Pnt(along, across, z) : gp_Pnt(across, along, z); };
+      if (b.off) {
+        if (cut && (*cut < b.z0 || *cut > b.z1)) continue;
+        const gp_Pnt p = at(b.a, b.line - 52.5, b.z0), q = at(b.b, b.line + 52.5, b.z1);
+        off.emplace_back(BRepPrimAPI_MakeBox(p, q).Shape(), orange);
+        continue;
+      }
+      for (const auto& w : walls) {
+        if (w.alongX != b.alongX || b.line < w.across0 - 1 || b.line > w.across1 + 1 || w.z1 < b.z0 + 300 || w.z0 > (b.z0 + b.z1) / 2) continue;
+        const double from = std::max(w.a, b.a), to = std::min(w.b, b.b), z = w.z0 + 2.0;
+        if (to - from < 1) continue;
+        BRepBuilderAPI_MakePolygon line(at(from, w.across0, z), at(to, w.across0, z), at(to, w.across1, z), at(from, w.across1, z), true);
+        faces.push_back({BRepBuilderAPI_MakeFace(line.Wire(), true).Face(), b.z0, b.z1});
+      }
+    }
+    for (const auto& id : construction::membersOutsideWalls(d)) {
+      const doc::Object* o = d.find(id);
+      if (!o || !d.isVisible(id)) continue;
+      const Bnd_Box box = d.worldBounds(*o);
+      if (cut && (box.CornerMin().Z() > *cut || box.CornerMax().Z() < *cut)) continue;
+      off.emplace_back(d.worldShape(*o), orange);
+    }
+  } catch (const std::exception&) {
+    faces.clear(), off.clear();
+  } catch (const Standard_Failure&) {
+    faces.clear(), off.clear();
+  }
+  viewport_->setBearingFaces(std::move(faces));
+  viewport_->setMarks("offwalls", off);
 }
 
 void MainWindow::checkBearingWallsOff() {

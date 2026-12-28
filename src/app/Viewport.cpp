@@ -61,6 +61,7 @@
 #include <Aspect_DisplayConnection.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <gp_Pln.hxx>
 #include <Graphic3d_SequenceOfHClipPlane.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -1369,7 +1370,10 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
     if (!box.IsVoid()) at.SetZ(std::max(at.Z(), box.CornerMax().Z() - box.GetGap() + 50.0));
     text->SetPosition(at);
   }
-  text->SetZLayer(room || thing ? Graphic3d_ZLayerId_Default : Graphic3d_ZLayerId_TopOSD);
+  // docs/lanes/uiwin2.md: and a grid line's name in 3D (they showed through the roof and the walls), a little over the ground.
+  const bool gridBehind = part != o->attributes.end() && !planCutZ_ && !selected;
+  if (gridBehind) text->SetPosition(at.Translated(gp_Vec(0, 0, 60.0)));
+  text->SetZLayer(room || thing || gridBehind ? Graphic3d_ZLayerId_Default : Graphic3d_ZLayerId_TopOSD);
   // Selection mode -1: labels are not pickable; their lines are.
   context_->Display(text, 0, -1, Standard_False);
   labels_.emplace(o->id, text);
@@ -3076,6 +3080,8 @@ void Viewport::setPreview(const TopoDS_Shape& shape, bool solid, bool unclipped)
       preview_->SetClipPlanes(planes);
       preview_->SetPolygonOffsets(Aspect_POM_Fill, -1.0f, -2.0f);
       preview_->Attributes()->SetFaceBoundaryDraw(true);
+    } else if (planCutZ_ && !wallCutPlanes_.IsNull()) {
+      preview_->SetClipPlanes(wallCutPlanes_);  // docs/lanes/uiwin2.md: cut open as the walls are (its cut was filled black)
     }
     if (solid) {
       preview_->SetColor(rgb(0.55, 0.7, 0.95));
@@ -3300,6 +3306,54 @@ void Viewport::setOverlayShapes(const std::vector<std::pair<TopoDS_Shape, Quanti
       overlay_.push_back(e);
     }
   }
+  redraw();
+}
+
+void Viewport::setMarks(const std::string& name, const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes) {
+  if (view_.IsNull()) return;
+  auto& mine = marks_[name];
+  if (mine.empty() && shapes.empty()) return;
+  for (const Handle(AIS_Shape)& d : mine) context_->Remove(d, Standard_False);
+  mine.clear();
+  for (const auto& [shape, color] : shapes) {
+    if (shape.IsNull()) continue;
+    const bool face = TopExp_Explorer(shape, TopAbs_FACE).More();
+    for (const bool lines : {false, true}) {
+      if (!lines && !face) continue;
+      Handle(AIS_Shape) d = new AIS_Shape(shape);
+      d->SetColor(color);
+      d->SetWidth(face ? 1.6 : 3.0);
+      d->SetZLayer(Graphic3d_ZLayerId_Topmost);
+      if (!lines) {
+        d->SetTransparency(0.35);
+        d->Attributes()->SetFaceBoundaryDraw(Standard_False);
+      }
+      if (planCutZ_ && !wallCutPlanes_.IsNull()) d->SetClipPlanes(wallCutPlanes_);
+      context_->Display(d, lines ? AIS_WireFrame : AIS_Shaded, -1, Standard_False);
+      context_->Deactivate(d);
+      mine.push_back(d);
+    }
+  }
+  redraw();
+}
+
+std::size_t Viewport::markCount(const std::string& name) const {
+  const auto it = marks_.find(name);
+  return it == marks_.end() ? 0 : it->second.size();
+}
+
+void Viewport::setWallColors(bool on) {
+  if (wallColors_ == on) return;
+  wallColors_ = on;
+  syncWallOutlines();
+  redraw();
+}
+
+void Viewport::setBearingFaces(std::vector<BearingFace> faces) {
+  if (faces.empty() && bearingFaces_.empty()) return;
+  bearingFaces_ = std::move(faces);
+  if (!planCutZ_ || !wallColors_) return;
+  syncWallOutlines();
   redraw();
 }
 
@@ -3806,6 +3860,9 @@ void Viewport::syncWallOutlines() {
       shown->Nullify();
     }
   }
+  for (const auto& t : wallTints_) context_->Remove(t, Standard_False);
+  wallTints_.clear();
+  wallLegendWords_.clear();
   wallOutlineEdges_ = 0;
   wallFloorFaces_ = 0;
   if (!planCutZ_) return;
@@ -3816,9 +3873,11 @@ void Viewport::syncWallOutlines() {
   const gp_Pln cut(gp_Pnt(0, 0, *planCutZ_), gp::DZ());
   gp_Trsf down;
   down.SetTranslation(gp_Vec(0, 0, -1.0));
-  TopoDS_Compound compound, floors;
+  TopoDS_Compound compound, floors, outside;
   BRep_Builder builder;
   builder.MakeCompound(compound);
+  builder.MakeCompound(outside);
+  bool anyOutside = false, anyInside = false;
   builder.MakeCompound(floors);
   // docs/195: each wall's cut lines with its build-up (its layers; none for a wall of a plain
   // thickness), so that where two walls of one build-up touch (a corner, mitred or butted, or two
@@ -3883,7 +3942,11 @@ void Viewport::syncWallOutlines() {
     const WallCutCache& c = kept[id];
     if (c.edges.empty()) continue;  // not cut here
     for (const TopoDS_Shape& f : c.feet) {
+      const auto type = o->attributes.find("wall_type");
+      const bool exterior = type != o->attributes.end() && type->second.rfind("exterior", 0) == 0;
       builder.Add(floors, f);
+      if (wallColors_ && exterior) builder.Add(outside, f);
+      (exterior ? anyOutside : anyInside) = true;
       ++wallFloorFaces_;
     }
     cuts.push_back(WallCut{c.layers, c.edges});
@@ -3971,6 +4034,61 @@ void Viewport::syncWallOutlines() {
     wallFloors_->Attributes()->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
     context_->Display(wallFloors_, AIS_Shaded, -1, Standard_False);
     context_->Deactivate(wallFloors_);
+  }
+  if (wallColors_ && wallFloorFaces_ > 0) {
+    const Quantity_Color slate = rgb(0.42, 0.50, 0.56), violet = rgb(0.60, 0.42, 0.92);
+    const auto tint = [&](const TopoDS_Shape& faces, const Quantity_Color& color) {
+      Handle(AIS_Shape) t = new AIS_Shape(faces);
+      t->SetColor(color);
+      t->Attributes()->SetFaceBoundaryDraw(Standard_False);
+      t->Attributes()->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
+      t->SetTransparency(0.45);
+      t->SetZLayer(Graphic3d_ZLayerId_Topmost);  // a sill lies over the foot of an outside wall
+      context_->Display(t, AIS_Shaded, -1, Standard_False);
+      context_->Deactivate(t);
+      wallTints_.push_back(t);
+    };
+    TopoDS_Compound bearing;
+    builder.MakeCompound(bearing);
+    bool anyBearing = false;
+    for (const BearingFace& b : bearingFaces_)
+      if (*planCutZ_ > b.z0 && *planCutZ_ < b.z1) builder.Add(bearing, b.face), anyBearing = true;
+    if (anyOutside) tint(outside, slate);
+    if (anyBearing) tint(bearing, violet);
+    // The words of the colours in the corner of the view: they turn and move with nothing.
+    std::vector<std::pair<std::string, Quantity_Color>> words;
+    if (anyOutside) words.emplace_back("外壁", slate);
+    if (anyInside) words.emplace_back(anyOutside ? "間仕切り" : "壁", Quantity_Color(Quantity_NOC_WHITE));
+    if (anyBearing) words.emplace_back("耐力壁", violet);
+    if (words.size() > 1) {
+      const double dpr = devicePixelRatioF(), patch = 14 * dpr, line = 22 * dpr, left = 14 * dpr;
+      const Handle(Graphic3d_TransformPers) corner = new Graphic3d_TransformPers(Graphic3d_TMF_2d, Aspect_TOTP_LEFT_UPPER);
+      double y = -14 * dpr - patch;
+      for (const auto& [word, color] : words) {
+        BRepBuilderAPI_MakePolygon box(gp_Pnt(left, y, 0), gp_Pnt(left + patch, y, 0), gp_Pnt(left + patch, y + patch, 0), gp_Pnt(left, y + patch, 0), Standard_True);
+        Handle(AIS_Shape) square = new AIS_Shape(BRepBuilderAPI_MakeFace(box.Wire(), Standard_True).Face());
+        square->SetColor(color);
+        square->Attributes()->SetFaceBoundaryDraw(Standard_True);
+        square->Attributes()->SetFaceBoundaryAspect(new Prs3d_LineAspect(Quantity_NOC_BLACK, Aspect_TOL_SOLID, 1.0));
+        square->Attributes()->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
+        square->SetTransformPersistence(corner);
+        square->SetZLayer(Graphic3d_ZLayerId_TopOSD);
+        context_->Display(square, AIS_Shaded, -1, Standard_False);
+        wallTints_.push_back(square);
+        Handle(AIS_TextLabel) text = new AIS_TextLabel();
+        text->SetText(TCollection_ExtendedString(word.c_str(), Standard_True));
+        text->SetPosition(gp_Pnt(left + patch + 6 * dpr, y + patch / 2, 0));
+        text->SetHeight(14);
+        text->SetColor(Quantity_NOC_BLACK);
+        text->SetVJustification(Graphic3d_VTA_CENTER);
+        text->SetTransformPersistence(corner);
+        text->SetZLayer(Graphic3d_ZLayerId_TopOSD);
+        context_->Display(text, 0, -1, Standard_False);
+        wallTints_.push_back(text);
+        wallLegendWords_.push_back(word);
+        y -= line;
+      }
+    }
   }
   if (wallOutlineEdges_ == 0) return;
   wallOutlines_ = new AIS_Shape(compound);

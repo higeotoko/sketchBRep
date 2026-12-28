@@ -624,6 +624,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane wallmove1: bearing walls (筋かい・面材) with no wall drawn under them any more.
   QPushButton* bearingWallsOffChip_ = nullptr;
   void checkBearingWallsOff();
+  void showWallsAndWhatIsOff();  // docs/lanes/uiwin2.md
   // Lane sameid1: sills more than the foundation made from picked ones has (WallFrameUi.cpp).
   QPushButton* foundationSillsChip_ = nullptr;
   void checkFoundationSills();
