@@ -339,20 +339,25 @@ draw::View plumbingSystemView(const Document& document, double scale) {
     bottom = std::min(bottom, drawTree(view, s.rain, 140, drainBottom - 10, scale, "雨水（竪樋 → 雨水ます → 放流先。下から上へ流れる）"));
   // The gas, when there is any.
   std::vector<SystemNode> gas;
+  const std::vector<ObjectId> burning = gasHeaters(document);  // base504
+  bool heated = false;
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document))
-    if (d.kind == "gas_meter" || d.kind == "gas_cock") {
+    if (d.kind == "water_heater" && std::find(burning.begin(), burning.end(), d.id) != burning.end()) {
+      heated = true;
+      gas.push_back({d.id, "", "heater", "給湯器（ガス）", "", false});
+    } else if (d.kind == "gas_meter" || d.kind == "gas_cock") {
       std::string label;
       for (const auto& [key, words] : Modeler::deviceKinds())
         if (key == d.kind) label = words;
       gas.push_back({d.id, "", d.kind, d.note.empty() ? label : label + "（" + d.note + "）", "", false});
     }
-  if (!gas.empty()) {
+  if (std::any_of(gas.begin(), gas.end(), [](const SystemNode& n) { return n.kind != "heater"; })) {
     std::string meter;
     for (const SystemNode& n : gas)
       if (n.kind == "gas_meter" && meter.empty()) meter = n.id;
     for (SystemNode& n : gas)
-      if (n.kind == "gas_cock") n.parent = meter;
-    bottom = std::min(drawTree(view, gas, 0, bottom - 10, scale, "ガス（ガスメーター → ガス栓）"), bottom);
+      if (n.kind == "gas_cock" || n.kind == "heater") n.parent = meter;
+    bottom = std::min(drawTree(view, gas, 0, bottom - 10, scale, heated ? "ガス（ガスメーター → ガス栓・給湯器）" : "ガス（ガスメーター → ガス栓）"), bottom);
   }
   frame(view, scale, 280, bottom);
   view.calculationNotes.push_back(std::string("配管設備の系統図（") + kBasis +

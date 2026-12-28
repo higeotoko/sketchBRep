@@ -352,9 +352,16 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
       out.notes.push_back("給湯器が無いので、給湯の案を作りませんでした");
     }
   }
-  if (wanted("gas"))
-    if (const Modeler::DeviceInfo* meter = first("gas_meter"))
+  if (wanted("gas")) {
+    const std::vector<ObjectId> burning = gasHeaters(document);  // base504: the 給湯器 that burn gas, beside the cocks
+    if (const Modeler::DeviceInfo* meter = first("gas_meter")) {
       for (const Modeler::DeviceInfo& c : byKind["gas_cock"]) add("gas", squarePath(meter->position, c.position, z0), meter->id, c.id);
+      for (const Modeler::DeviceInfo& h : byKind["water_heater"])
+        if (std::find(burning.begin(), burning.end(), h.id) != burning.end()) add("gas", squarePath(meter->position, h.position, z0), meter->id, h.id);
+    } else if (!burning.empty()) {
+      out.notes.push_back("給湯器はガスですが、ガスメーターが無いので、ガスの案を作りませんでした");
+    }
+  }
   // The electricity: the service point to the meter, the meter to each board, at the board's storey's FL+2,400.
   if (wanted("power")) {
     const Modeler::DeviceInfo* service = first("service_point");

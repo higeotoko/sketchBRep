@@ -247,6 +247,41 @@ TEST_F(Mep, TheSystemAndTheReviewFollowTheConnections) {
   EXPECT_GE(back["rows"].size(), 10u);
 }
 
+// base504: a 給湯器 that burns gas, by the words given for the hot water: the gas goes to it, on the routes and on the system's sheet;
+// with no meter, or with gas pipes that leave it out, it is told. An エコキュート beside a gas cooker takes none.
+TEST_F(Mep, TheGasGoesToAGasWaterHeater) {
+  const std::string heater = ok("place_device", {{"kind", "water_heater"}, {"position", {7400, 3000, 0}}})["id"];
+  const auto notes = [&] {
+    std::string all;
+    for (const auto& n : doc::plumbingSystem(modeler.document()).notes) all += n + "\n";
+    return all;
+  };
+  const auto runs = [&] {
+    int n = 0;
+    for (const auto& r : doc::proposePipeRoutes(modeler.document(), {"gas"}).runs) n += r.to == heater;
+    return n;
+  };
+  EXPECT_TRUE(doc::gasHeaters(modeler.document()).empty());  // nothing said: not guessed
+  ok("set_project_outline", {{"items", {{"supply_hot_water", "潜熱回収型給湯器（ガス）"}}}});
+  EXPECT_NE(notes().find("ガスメーターの位置が未入力"), std::string::npos);
+  EXPECT_EQ(runs(), 0);
+  const std::string meter = ok("place_device", {{"kind", "gas_meter"}, {"position", {7600, 4000, 0}}})["id"];
+  const std::string cock = ok("place_device", {{"kind", "gas_cock"}, {"position", {5000, 5300, 600}}})["id"];
+  EXPECT_EQ(notes().find("給湯器はガス"), std::string::npos) << notes();  // no gas pipe is drawn yet
+  ok("set_pipe_run", {{"system", "gas"}, {"points", {{7600, 4000, 0}, {5000, 5300, 0}}}, {"from", meter}, {"to", cock}});
+  EXPECT_NE(notes().find("給湯器へのガス管"), std::string::npos) << notes();
+  EXPECT_EQ(runs(), 1);
+  ok("apply_pipe_routes", {{"systems", {"gas"}}});
+  EXPECT_EQ(notes().find("給湯器はガス"), std::string::npos) << notes();
+  std::string sheet;
+  for (const auto& i : doc::plumbingSystemView(modeler.document(), 1).items) sheet += i.text + "\n";
+  EXPECT_NE(sheet.find("ガス栓・給湯器"), std::string::npos);
+  EXPECT_NE(sheet.find("給湯器（ガス）"), std::string::npos);
+  ok("set_project_outline", {{"items", {{"supply_hot_water", "電気ヒートポンプ給湯機（エコキュート）"}, {"supply_gas", "都市ガス"}}}});
+  EXPECT_TRUE(doc::gasHeaters(modeler.document()).empty());
+  EXPECT_EQ(runs(), 0);
+}
+
 // The drawing set has the services sheets when the model has any services (a plan per storey, the system, the
 // electricity's detail, the two tables), each marked as of the submission set; a model with none has none.
 TEST_F(Mep, TheDrawingSetHasTheServicesSheets) {

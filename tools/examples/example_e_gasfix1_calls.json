@@ -1,0 +1,13 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "place_device", "args": {"kind": "gas_meter", "position": [7300, 7800, 0], "note": "都市ガス（架空）"}},
+ {"tool": "place_device", "args": {"kind": "gas_cock", "position": [200, 640, 1150]}},
+ {"tool": "set_pipe_materials", "args": {"rows": [{"system": "service", "place": "屋外埋設", "material": "水道用ポリエチレン二層管", "source": "架空（例題E）", "diameter": "20φ"}, {"system": "water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "source": "架空（例題E）", "diameter": "13・16φ", "measure": "保温材付き（防露）"}, {"system": "hot_water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "source": "架空（例題E）", "diameter": "13・16φ", "measure": "保温材付き"}, {"system": "drain", "place": "屋外埋設", "material": "硬質ポリ塩化ビニル管（VU）", "source": "架空（例題E）", "diameter": "75・100φ"}, {"system": "drain", "place": "床下", "material": "硬質ポリ塩化ビニル管（VP）", "source": "架空（例題E）", "diameter": "40・50・75φ"}, {"system": "vent", "place": "壁内", "material": "硬質ポリ塩化ビニル管（VP）", "source": "架空（例題E）", "diameter": "50φ"}, {"system": "gas", "place": "屋外・床下", "material": "ガス用ポリエチレン管・フレキ管（ガス事業者の指定品）", "source": "架空（例題E）"}]}, "note": "屋外の排水管に、描いてある 75φ を足す"},
+ {"tool": "apply_pipe_routes", "args": {"systems": ["gas"]}, "note": "ガス管：メーターからガス栓と給湯器へ"},
+ {"tool": "set_equipment", "args": {"items": [{"kind": "ventilation", "name": "第3種換気（架空）", "count": 3, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)", "source": "架空のカタログ（品番も架空の品番（例題））", "location": "LDK・主寝室・洗面・浴室 壁付け（給気口は各居室）", "control": "24時間連続運転（洗面・浴室は壁スイッチ）"}, {"kind": "hot_water", "name": "潜熱回収型給湯器（架空）", "count": 1, "value": "モード熱効率 83.7%", "source": "架空のカタログ", "location": "屋外 外壁", "control": "リモコン（湯温）"}, {"kind": "heating_cooling", "name": "ルームエアコン（架空）", "count": 4, "value": "エネルギー消費効率の区分（い）", "source": "架空のカタログ", "location": "各居室 壁掛け", "control": "リモコン（温度・運転モード）"}, {"kind": "lighting", "name": "LED 照明（架空）", "count": 1, "value": "全てLED", "source": "架空のカタログ", "location": "各室 天井", "control": "壁スイッチ（入切）"}]}, "note": "エアコン：居室は 4 室（LDK・和室・主寝室・子供室）"},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

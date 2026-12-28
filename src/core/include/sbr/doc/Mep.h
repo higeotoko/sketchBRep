@@ -183,6 +183,9 @@ struct PlumbingSystem {
   std::string end;                     // 配管設備の末端の連結先 (公共下水道 …); empty: not given
 };
 PlumbingSystem plumbingSystem(const Document& document);
+// base504: the 給湯器 placed that burn gas, as the words given for the hot water say (its own note, the 給湯の方法, the 機器表): a gas
+// pipe goes to them too. Words that name an electric one with the gas (エコキュート) are not taken for gas.
+std::vector<ObjectId> gasHeaters(const Document& document);
 
 // ---- what is given against 表一 and the manual's checklist 11-1..11-5
 

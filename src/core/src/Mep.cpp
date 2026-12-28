@@ -521,6 +521,22 @@ Status setFixturePlumbing(Modeler& modeler, const ObjectId& fixture, const std::
 
 // ---- the system
 
+std::vector<ObjectId> gasHeaters(const Document& document) {
+  std::string all;
+  const json outline = json::parse(document.settings().projectOutline, nullptr, false);
+  if (outline.is_object() && outline.contains("supply_hot_water") && outline.at("supply_hot_water").is_string()) all = outline.at("supply_hot_water").get<std::string>();
+  for (const auto& e : Modeler::equipmentOf(document))
+    if (e.kind == "hot_water") all += "\n" + e.name;
+  const auto gas = [](const std::string& words) {
+    const auto has = [&](const char* w) { return words.find(w) != std::string::npos; };
+    return (has("ガス") || has("ｶﾞｽ")) && (has("ハイブリッド") || !(has("エコキュート") || has("ヒートポンプ") || has("電気温水")));
+  };
+  std::vector<ObjectId> out;
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document))
+    if (d.kind == "water_heater" && (gas(d.note) || (d.note.find("電気") == std::string::npos && gas(all)))) out.push_back(d.id);
+  return out;
+}
+
 PlumbingSystem plumbingSystem(const Document& document) {
   PlumbingSystem s;
   const auto fixtures = fixturePlumbing(document);
@@ -648,6 +664,20 @@ PlumbingSystem plumbingSystem(const Document& document) {
         s.rain.push_back({"rain_basin", "rain_end", "basin", many("雨水ます", rain.basins), "", false});
       s.rain.push_back({"downspout", rain.basinsAreOutlet() ? "rain_end" : "rain_basin", "drain", many("竪樋", rain.downspouts), "", false});
     }
+  // base504: a gas 給湯器 with no gas to it on the sheets.
+  if (const auto burning = gasHeaters(document); !burning.empty()) {
+    if (mepPoints(document, "gas_meter").empty()) {
+      s.notes.push_back("給湯器はガスですが、ガスメーターの位置が未入力です（設備 ▸ ガスメーター）");
+    } else {
+      bool any = false, reached = false;
+      for (const PipeRun& r : pipeRunsIn(document)) {
+        if (r.system != "gas") continue;
+        any = true;
+        for (const ObjectId& id : burning) reached = reached || r.from == id || r.to == id;
+      }
+      if (any && !reached) s.notes.push_back("給湯器はガスですが、給湯器へのガス管の経路が未入力です（配管の経路の案で足せます）");
+    }
+  }
   // The electricity.
   const auto service = mepPoints(document, "service_point");
   const auto power = mepPoints(document, "power_meter");
