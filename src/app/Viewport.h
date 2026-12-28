@@ -436,6 +436,8 @@ class Viewport : public QWidget {
   bool labelShown(const doc::ObjectId& id) const { return labels_.count(id) > 0 && labelsHidden_.count(id) == 0; }
   // Where a name is on the screen (device pixels, y up from the model's origin); empty when not drawn. Only a plan's.
   QRectF labelPlace(const doc::ObjectId& id) const;
+  // The room whose name, as written in the plan, is under the cursor.
+  std::optional<doc::ObjectId> roomNameAt(const QPoint& pos);
   std::vector<QRectF> openingTagRects() const;
   bool labelOnTop(const doc::ObjectId& id) const {
     const auto it = labels_.find(id);

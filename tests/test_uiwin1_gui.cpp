@@ -309,15 +309,31 @@ class UiWin1Gui : public QObject {
         for (std::size_t k = i + 1; k < tags.size(); ++k) 
           if (tags[i].intersects(tags[k])) ++over, qWarning() << floor << "two marks" << tags[i] << tags[k];
       QCOMPARE(over, 0);
-      // The room is picked by its name.
+      // Every room is picked by its name.
       const QPointF origin = v.toWidget(gp_Pnt(0, 0, 0));
       const double dpr = v.devicePixelRatioF();
-      const QPointF at = v.labelPlace(one).center() / dpr;
       w.activateTool(app::MainWindow::ToolId::Select);
-      const QPoint on(qRound(origin.x() + at.x()), qRound(origin.y() - at.y()));
-      send(v, QEvent::MouseButtonPress, on, Qt::LeftButton, Qt::LeftButton);
-      send(v, QEvent::MouseButtonRelease, on, Qt::LeftButton, Qt::NoButton);
-      QCOMPARE(w.wholeSelection(), std::vector<doc::ObjectId>{one});
+      QStringList others;
+      for (const auto& o : document.objects()) {
+        if (attribute(w, o.id, "kind") != "room") continue;
+        for (const double t : {0.2, 0.5, 0.8}) {
+          w.setSelection({});
+          v.syncNow();
+          v.renderNow();
+          const QRectF r = v.labelPlace(o.id);
+          if (r.isNull()) continue;
+          const QPointF at(r.left() + r.width() * t, r.center().y());
+          const QPoint on(qRound(origin.x() + at.x() / dpr), qRound(origin.y() - at.y() / dpr));
+          send(v, QEvent::MouseButtonPress, on, Qt::LeftButton, Qt::LeftButton);
+          send(v, QEvent::MouseButtonRelease, on, Qt::LeftButton, Qt::NoButton);
+          if (w.wholeSelection() == std::vector<doc::ObjectId>{o.id}) continue;
+          QString got = QStringLiteral("nothing");
+          std::string id = !w.wholeSelection().empty() ? w.wholeSelection().front() : !w.elementSelection().empty() ? w.elementSelection().front().objectId : std::string();
+          if (const auto* f = id.empty() ? nullptr : document.find(id)) got = QString::fromStdString(f->name + " / " + attribute(w, id, "kind"));
+          others << QStringLiteral("%1 %2 at %3: %4").arg(QString::fromUtf8(level), v.annotationText(o.id)).arg(t).arg(got);
+        }
+      }
+      QVERIFY2(others.isEmpty(), qPrintable(others.join(QStringLiteral("; "))));
     }
   }
 

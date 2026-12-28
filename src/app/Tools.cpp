@@ -407,6 +407,17 @@ void SelectTool::mousePress(const ToolEvent& e) {
   wallDrag().cancel();
   if (!(e.modifiers & Qt::AltModifier)) {
     if (mode == Mode::Replace && (openingGrips().pressGrip(e) || furnishingGrips().pressGrip(e))) return;
+    // docs/lanes/uiwin4.md: a room's name is the room, whatever is drawn under it (the bath, a pipe, a wall behind a long name).
+    if (const auto named = host_.viewport().roomNameAt(e.pos); named && target(*named) == *named) {
+      beforeElements_ = host_.elementSelection();
+      beforeWhole_ = host_.wholeSelection();
+      boxStart_ = e.pos;
+      boxMode_ = mode;
+      boxOverElement_ = true;
+      sinceDoubleClick_.invalidate();
+      apply({}, {*named}, mode);
+      return;
+    }
     if (const auto under = openingUnderCursor(host_, e)) {
       const std::vector<ElementRef> hole = openingHoleFaces(host_, under->first, under->second);
       if (!hole.empty() && mode == Mode::Replace) {

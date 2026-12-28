@@ -1630,6 +1630,19 @@ std::vector<QRectF> Viewport::openingTagRects() const {
   return out;
 }
 
+std::optional<doc::ObjectId> Viewport::roomNameAt(const QPoint& pos) {
+  if (view_.IsNull() || !planCutZ_ || workAxis() != 0) return std::nullopt;
+  layoutPlanLabels();  // where the next frame shows them: a press can come before it is drawn
+  if (labelsFor_[1] <= 0.0) return std::nullopt;
+  const Handle(Graphic3d_Camera)& camera = view_->Camera();
+  const gp_Dir up = camera->Up(), right = camera->Direction().Crossed(up);
+  const gp_Vec v(gp::Origin(), rayAt(pos).origin);
+  const QPointF at(v.Dot(gp_Vec(right)) * labelsFor_[1], v.Dot(gp_Vec(up)) * labelsFor_[1]);
+  for (const auto& [id, outline] : roomOutlines_)
+    if (labelPlace(id).contains(at)) return id;
+  return std::nullopt;
+}
+
 // The cross at the point of a note is left out where the note has a mark of its own: a grid's name, and in a plan a room's name and
 // the things drawn at their size (docs/lanes/uiwin4.md: a cross stood in the middle of every room's area).
 void Viewport::syncNoteMarks() {
