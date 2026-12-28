@@ -150,6 +150,13 @@ class UiWin1Gui : public QObject {
     QVERIFY(other.modeler().document().settings().sections.front().active);  // still the one chosen
     for (const gp_Pnt& p : {gp_Pnt(0, 0, 0), gp_Pnt(6 * M, 4 * M, 2700), gp_Pnt(6 * M, 0, 0), gp_Pnt(0, 4 * M, 0)})
       QVERIFY(other.viewport().rect().contains(other.viewport().toWidget(p)));
+    // docs/lanes/uiwin3.md: opened by the AI, the same.
+    app::MainWindow byAi;
+    shown(byAi);
+    run(byAi, "open", {{"path", path.toStdString()}});
+    QVERIFY(!byAi.viewport().cutAway(away));
+    for (const gp_Pnt& p : {gp_Pnt(0, 0, 0), gp_Pnt(6 * M, 4 * M, 2700), gp_Pnt(6 * M, 0, 0), gp_Pnt(0, 4 * M, 0)})
+      QVERIFY(byAi.viewport().rect().contains(byAi.viewport().toWidget(p)));
   }
 
   void aSelectedWallIsDragged() {
@@ -202,7 +209,8 @@ class UiWin1Gui : public QObject {
       click(w.viewport(), b);
       QTest::keyClick(&w.viewport(), Qt::Key_Return);
       for (const auto& o : w.modeler().document().objects())
-        if (!before.count(o.id) && attribute(w, o.id, "kind") == "wall") return attribute(w, o.id, "wall_type");
+        if (!before.count(o.id) && attribute(w, o.id, "kind") == "wall")  // docs/lanes/uiwin3.md: and it is the one selected
+          return w.wholeSelection() == std::vector<doc::ObjectId>{o.id} ? attribute(w, o.id, "wall_type") : std::string("not selected");
       return std::string("none");
     };
     QCOMPARE(QString::fromStdString(draw({2 * M, 2 * M, 0}, {2 * M, 4 * M, 0})), QStringLiteral("interior_board"));
@@ -223,6 +231,15 @@ class UiWin1Gui : public QObject {
       if (const auto list = w.modeler().openings(o.id); list)
         for (const auto& op : *list) found |= std::abs(op.along - 1690) < 1 && std::abs(op.height - 1170) < 1;
     QVERIFY2(found, qPrintable(w.statusText()));
+    QVERIFY(!w.statusText().contains(QStringLiteral("。。")));
+    // docs/lanes/uiwin3.md: the wall it is in is selected; a kind picked now is for the next wall, not for this one.
+    QCOMPARE(w.wholeSelection().size(), std::size_t{1});
+    const std::string host = w.wholeSelection().front(), was = attribute(w, host, "wall_type");
+    auto* kind = w.findChild<QComboBox*>(QStringLiteral("architectureWallType"));
+    const int board = kind->findData(QStringLiteral("interior_board"));
+    kind->setCurrentIndex(board);
+    emit kind->activated(board);
+    QCOMPARE(attribute(w, host, "wall_type"), was);
     QVERIFY(w.findChild<QToolButton*>(QStringLiteral("architectureDoor")));
   }
 

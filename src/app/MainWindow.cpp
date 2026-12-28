@@ -3286,7 +3286,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     bar->addWidget(flip);
     auto apply = [this, kind, flip](bool flipped) {
       // Walls selected (not drawing): the picker changes them; 外⇄内 turns their outside round.
-      if (active_ != wallTool_.get() && !kind->currentData().toString().isEmpty()) {
+      // Only with the select tool: a wall is also selected after a window is put in it (docs/lanes/uiwin3.md).
+      if (active_ == selectTool_.get() && !kind->currentData().toString().isEmpty()) {
         std::vector<doc::ObjectId> walls;
         for (const doc::ObjectId& s : selection_) {
           const doc::Object* o = modeler_.document().find(s);
@@ -4925,6 +4926,10 @@ void MainWindow::buildAiBridge() {
               // Lane persona1b (K-20): opened by the AI, the window says which file it is (it stayed 「無題」).
               currentPath_ = QString::fromStdString(modeler_.loadedPath());
               updateTitle();
+              if (command == QStringLiteral("open")) {  // docs/lanes/uiwin3.md: seen as when a person opens it
+                leaveSectionCut();
+                showOpened();
+              }
             }
             if (ok) {
               // docs/254: a person's actions done by the AI (ui_*) and reads leave the tool's own words
@@ -9244,23 +9249,14 @@ bool MainWindow::openFile(const QString& path) {
     reportError(tr("開けませんでした: %1").arg(QString::fromStdString(s.message())));
     return false;
   }
-  // docs/lanes/uiwin1.md: a house opened is seen whole: saved cut by a section, it opened with its front half gone. The section
-  // stays as it was chosen (表示 › 断面 › 断面カットを表示); how it is looked at is no change to the file.
-  bool wasCut = false;
-  if (auto& settings = modeler_.document().settings(); settings.sectionDisplay.cuts && std::any_of(settings.sections.begin(), settings.sections.end(), [](const auto& p) { return p.active; })) {
-    settings.sectionDisplay.cuts = false;
-    wasCut = true;
-  }
+  const bool wasCut = leaveSectionCut();
   startRecipeVerification();
   sources_->clear();
   combinedHeightDraft_.reset();
   currentPath_ = path;
   rememberRecentFile(path);
   setSelection({});
-  viewport_->syncNow();
-  viewport_->restoreCamera(modeler_.document().settings().camera);
-  viewport_->fitWhenCropped();
-  perspectiveAction_->setChecked(modeler_.document().settings().camera.perspective);
+  showOpened();
   refreshScenes();
   if (!warnings.empty()) {
     QStringList lines;
@@ -9272,6 +9268,22 @@ bool MainWindow::openFile(const QString& path) {
   activateTool(ToolId::Select);
   if (wasCut) setStatus(tr("全体を表示して開きました（保存した時の断面で切るには：表示 › 断面 › 断面カットを表示）"));
   return true;
+}
+
+bool MainWindow::leaveSectionCut() {
+  // docs/lanes/uiwin1.md: a house opened is seen whole: saved cut by a section, it opened with its front half gone. The section
+  // stays as it was chosen (表示 › 断面 › 断面カットを表示); how it is looked at is no change to the file.
+  auto& settings = modeler_.document().settings();
+  if (!settings.sectionDisplay.cuts || std::none_of(settings.sections.begin(), settings.sections.end(), [](const auto& p) { return p.active; })) return false;
+  settings.sectionDisplay.cuts = false;
+  return true;
+}
+
+void MainWindow::showOpened() {
+  viewport_->syncNow();
+  viewport_->restoreCamera(modeler_.document().settings().camera);
+  viewport_->fitWhenCropped();
+  perspectiveAction_->setChecked(modeler_.document().settings().camera.perspective);
 }
 
 void MainWindow::startRecipeVerification() {

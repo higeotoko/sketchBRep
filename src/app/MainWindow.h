@@ -678,6 +678,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   bool verifying_ = false;
   QStringList recipeWarnings_;
   void startRecipeVerification();
+  bool leaveSectionCut();  // docs/lanes/uiwin1.md: a file opened is not shown cut; whether it was
+  void showOpened();       // its own camera, or all of it when that leaves a part out
   void stopRecipeVerification();
   // Elements picked (their owners become the object selection), without
   // refreshing the panels.

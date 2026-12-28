@@ -1715,6 +1715,7 @@ Result<std::size_t> WallTool::commit(const std::vector<gp_Pnt>& points, bool clo
                                                       settings_.outsideRight);
   modeler.setMitreNewWalls(was);
   if (!walls) return Result<std::size_t>::failure(walls.error());
+  host_.setSelection(*walls);  // docs/lanes/uiwin3.md: what was made is in the panel at once, as a roof is
   return walls->size();
 }
 
@@ -2436,7 +2437,12 @@ bool OpeningTool::place(const Target& t, bool chooseWay) {
   }
   QString status = QObject::tr("開口をあけました（%1）。続けて入力するとこの開口の大きさを変更").arg(settingsText());
   if (!said.empty()) status += QStringLiteral("。") + QString::fromStdString(said);
-  if (!t.frameNote.isEmpty()) status += QObject::tr("。注意：%1").arg(t.frameNote);  // lane smallfix6
+  if (!t.frameNote.isEmpty()) {  // lane smallfix6
+    QString note = t.frameNote;
+    while (note.endsWith(QStringLiteral("。"))) note.chop(1);
+    status += QObject::tr("。注意：%1").arg(note);
+  }
+  host_.setSelection({*r});  // docs/lanes/uiwin3.md: its wall, with the opening's size, is in the panel at once
   choosing_.reset();
   if (chooseWay && fitting.is_object() && !draw::fittingWays(fitting.value("type", std::string())).empty() &&
       fitting.value("type", std::string()) != "shutter" && fitting.value("slide", std::string()) != "both" &&  // lane fittings1: no side to choose
