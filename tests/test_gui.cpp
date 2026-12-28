@@ -14199,7 +14199,7 @@ void GuiPhase1::planLevelCutsAboveAndSillToolDrawsOnSillTop() {
   auto* pick=f.window.findChild<QAction*>(QStringLiteral("architectureLevel_")+QString::fromStdString(firstId));QVERIFY(pick);
   pick->trigger();
   QVERIFY(f.vp->planCut().has_value());QCOMPARE(*f.vp->planCut(),firstZ+1100);
-  QVERIFY(levelButton->text().contains(QStringLiteral("切断")));
+  QVERIFY(levelButton->toolTip().contains(QStringLiteral("切断")));
   const auto capture=qEnvironmentVariable("SBR_PLAN_CAPTURE");
   if(!capture.isEmpty()) {f.vp->syncNow();f.vp->fitAll();QTest::qWait(50);f.window.exportImage(capture+QStringLiteral("-1fl.png"));}
   QCOMPARE(serializeDocument(m.document()),before);  // a view setting only

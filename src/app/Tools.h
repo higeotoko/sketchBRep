@@ -352,6 +352,8 @@ class PlanPolylineTool : public DrawingTool {
   // Preview shape for the points so far (+ the cursor point).
   virtual TopoDS_Shape previewShape(const std::vector<gp_Pnt>& points) const = 0;
   virtual bool closesOnFinish() const { return false; }
+  // docs/lanes/uiwin4.md: a point here is the last one, without Enter (a wall drawn up to another).
+  virtual bool endsAt(const gp_Pnt&) const { return false; }
   std::optional<gp_Pln> workingPlane() const override;
 
   std::vector<gp_Pnt> points_;
@@ -400,6 +402,7 @@ class WallTool : public PlanPolylineTool {
   QString finishedText(std::size_t created) const override;
   Result<std::size_t> commit(const std::vector<gp_Pnt>& points, bool closed) override;
   TopoDS_Shape previewShape(const std::vector<gp_Pnt>& points) const override;
+  bool endsAt(const gp_Pnt& p) const override;
 
  private:
   // The foot's height: the first point's, else the plan's floor (the level drawn on), else the work plane's.

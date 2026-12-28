@@ -10,6 +10,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QRectF>
 #include <nlohmann/json.hpp>
 #include "AiBridge.h"
 #include "MainWindow.h"
@@ -215,6 +216,109 @@ class UiWin1Gui : public QObject {
     };
     QCOMPARE(QString::fromStdString(draw({2 * M, 2 * M, 0}, {2 * M, 4 * M, 0})), QStringLiteral("interior_board"));
     QCOMPARE(QString::fromStdString(draw({7 * M, 0, 0}, {7 * M, 2 * M, 0})), QStringLiteral("exterior_siding"));
+  }
+
+  // docs/lanes/uiwin4.md: from wall to wall in two clicks; an end in the open goes on until it meets one.
+  void aWallIsDoneWhereItMeetsAnother() {
+    app::MainWindow w;
+    shown(w);
+    house(w);
+    plan(w);
+    const auto walls = [&] {
+      int n = 0;
+      for (const auto& o : w.modeler().document().objects()) n += attribute(w, o.id, "kind") == "wall";
+      return n;
+    };
+    const int before = walls();
+    w.activateTool(app::MainWindow::ToolId::Wall);
+    click(w.viewport(), {2 * M, 2 * M, 0});
+    click(w.viewport(), {2 * M, 4 * M, 0});
+    QCOMPARE(walls(), before + 1);
+    click(w.viewport(), {5 * M, 4 * M, 0});
+    click(w.viewport(), {5 * M, 1 * M, 0});  // in the open: not done
+    QCOMPARE(walls(), before + 1);
+    click(w.viewport(), {6 * M, 1 * M, 0});  // the outside wall
+    QCOMPARE(walls(), before + 3);
+    QVERIFY(w.modeler().undo());
+    QCOMPARE(walls(), before + 1);
+  }
+
+  // The lists of the toolbar only while they are of use, and the tools keep their places.
+  void theToolbarShowsWhatIsOfUse() {
+    app::MainWindow w;
+    shown(w);
+    const std::string inner = house(w);
+    plan(w);
+    w.activateTool(app::MainWindow::ToolId::Select);
+    w.setSelection({});
+    auto* kind = w.findChild<QComboBox*>(QStringLiteral("architectureWallType"));
+    auto* fitting = w.findChild<QComboBox*>(QStringLiteral("architectureOpeningFitting"));
+    auto* roof = w.findChild<QToolButton*>(QStringLiteral("architectureRoof"));
+    QApplication::processEvents();
+    QVERIFY(!kind->isVisible() && !fitting->isVisible() && roof->isVisible());
+    const QPoint at = roof->pos();
+    w.activateTool(app::MainWindow::ToolId::Wall);
+    QTRY_VERIFY(kind->isVisible() && !fitting->isVisible());
+    w.activateTool(app::MainWindow::ToolId::Opening);
+    QTRY_VERIFY(!kind->isVisible() && fitting->isVisible());
+    QCOMPARE(roof->pos(), at);
+    w.activateTool(app::MainWindow::ToolId::Select);
+    w.setSelection({inner});  // its own kind in the list
+    QTRY_VERIFY(kind->isVisible());
+    QCOMPARE(kind->currentData().toString(), QStringLiteral("interior_board"));
+    w.setSelection({});
+    QTRY_VERIFY(!kind->isVisible());
+  }
+
+  // A plan's names: a half bay's in a second row, the rooms' and the openings' off one another and off the symbols.
+  void aPlansNamesKeepOffOneAnother() {
+    app::MainWindow w;
+    w.resize(1500, 950);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QVERIFY(w.openFile(QStringLiteral(SBR_SOURCE_DIR "/examples/example_h.sbr")));
+    const auto& document = w.modeler().document();
+    for (const char* floor : {"1FL", "2FL"}) {
+      std::string level;
+      for (const auto& l : document.settings().levels)
+        if (l.name.find(floor) != std::string::npos) level = l.name;
+      run(w, "ui_plan", {{"level", level}});
+      w.setSelection({});
+      auto& v = w.viewport();
+      v.fitAll();
+      v.syncNow();
+      v.renderNow();
+      std::vector<QRectF> rooms;
+      std::string one;
+      for (const auto& o : document.objects()) {
+        const auto part = o.attributes.find("grid_part");
+        if (part != o.attributes.end() && part->second == "label")
+          QVERIFY2(v.labelShown(o.id), qPrintable(v.annotationText(o.id)));
+        if (attribute(w, o.id, "kind") == "room")
+          if (const QRectF r = v.labelPlace(o.id); !r.isNull()) rooms.push_back(r), one = o.id;
+      }
+      QVERIFY(rooms.size() >= 4);
+      const auto tags = v.openingTagRects();
+      int over = 0;
+      for (std::size_t i = 0; i < rooms.size(); ++i) {
+        for (std::size_t k = i + 1; k < rooms.size(); ++k) over += rooms[i].intersects(rooms[k]);
+        for (const auto& t : tags)
+          if (rooms[i].intersects(t)) ++over, qWarning() << floor << "a room's name and a mark" << rooms[i] << t;
+      }
+      for (std::size_t i = 0; i < tags.size(); ++i)
+        for (std::size_t k = i + 1; k < tags.size(); ++k) 
+          if (tags[i].intersects(tags[k])) ++over, qWarning() << floor << "two marks" << tags[i] << tags[k];
+      QCOMPARE(over, 0);
+      // The room is picked by its name.
+      const QPointF origin = v.toWidget(gp_Pnt(0, 0, 0));
+      const double dpr = v.devicePixelRatioF();
+      const QPointF at = v.labelPlace(one).center() / dpr;
+      w.activateTool(app::MainWindow::ToolId::Select);
+      const QPoint on(qRound(origin.x() + at.x()), qRound(origin.y() - at.y()));
+      send(v, QEvent::MouseButtonPress, on, Qt::LeftButton, Qt::LeftButton);
+      send(v, QEvent::MouseButtonRelease, on, Qt::LeftButton, Qt::NoButton);
+      QCOMPARE(w.wholeSelection(), std::vector<doc::ObjectId>{one});
+    }
   }
 
   void aWindowAtOnePress() {

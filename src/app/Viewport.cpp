@@ -19,6 +19,8 @@
 #include <unordered_set>
 #include <QElapsedTimer>
 #include <QFontMetricsF>
+#include <QLineF>
+#include <QPolygonF>
 #include <QImage>
 #include <QScopedValueRollback>
 #include <Image_PixMap.hxx>
@@ -1304,6 +1306,8 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
     labels_.erase(it);
   }
   labelsHidden_.erase(id);
+  labelsMoved_.erase(id);
+  labelBase_.erase(id);
   labelsStale_ = true;
   const doc::Object* o = modeler_.document().find(id);
   if (!o || o->kind() != doc::ObjectKind::Annotation || !modeler_.document().isVisible(o->id) || hiddenInView(*o)) return;
@@ -1377,6 +1381,7 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   // Selection mode -1: labels are not pickable; their lines are.
   context_->Display(text, 0, -1, Standard_False);
   labels_.emplace(o->id, text);
+  labelBase_[o->id] = text->Position();
 }
 
 void Viewport::setAllPlanLabels(bool all) {
@@ -1386,8 +1391,8 @@ void Viewport::setAllPlanLabels(bool all) {
 }
 
 void Viewport::layoutPlanLabels() {
-  const bool plan = workAxis() == 0 && !allPlanLabels_;
-  if (!plan && labelsHidden_.empty()) {
+  const bool plan = workAxis() == 0;
+  if (!plan && labelsHidden_.empty() && labelsMoved_.empty()) {
     labelsStale_ = true;
     return;
   }
@@ -1395,13 +1400,15 @@ void Viewport::layoutPlanLabels() {
   const double dpr = devicePixelRatioF(), seen = camera->ViewDimensions().Y();
   if (seen <= 0 || glSize_.height() <= 0) return;
   const double pixelsPerMm = glSize_.height() / seen;  // of the screen
-  const std::array<double, 5> now{plan ? 1.0 : 0.0, pixelsPerMm, dpr, camera->Up().X(), camera->Up().Y()};
+  const std::array<double, 5> now{plan ? (allPlanLabels_ ? 2.0 : 1.0) : 0.0, pixelsPerMm, dpr, camera->Up().X(), camera->Up().Y()};
   if (!labelsStale_ && now == labelsFor_) return;  // moved sideways: nothing changes between them
   labelsStale_ = false;
   labelsFor_ = now;
   std::set<doc::ObjectId> hide;
+  std::map<doc::ObjectId, gp_Pnt> moved;
   if (plan) {
     const doc::Document& document = modeler_.document();
+    const auto base = [&](const doc::ObjectId& id) { return labelBase_.at(id); };
     // From about 1:50 on the screen the names of a kitchen's and a washroom's things have room beside the room's own.
     const bool closeBy = pixelsPerMm / dpr >= kThingNamesFrom;
     struct Name {
@@ -1431,34 +1438,217 @@ void Viewport::layoutPlanLabels() {
     const gp_Dir up = camera->Up(), right = camera->Direction().Crossed(up);
     for (const auto& [id, label] : labels_) {
       const doc::Object* o = document.find(id);
-      if (!o || isSelected(*o)) continue;  // what is picked keeps its name
+      if (!o) continue;
       if (isGridName(*o)) {
-        const gp_Pnt at = label->Position();
-        const gp_Vec v(gp::Origin(), at);
+        const gp_Vec v(gp::Origin(), base(id));
         const double x = v.Dot(gp_Vec(right)) * pixelsPerMm, y = v.Dot(gp_Vec(up)) * pixelsPerMm;
         const double w = metrics.horizontalAdvance(annotationText(id)) + 6, h = metrics.height();
         const bool row = std::abs(noteAt(*o).Y() - rowOf[o->parent]) < 1e-6;
         rows[{o->parent, row}].push_back({id, QRectF(x - w / 2, y - h / 2, w, h), row ? noteAt(*o).X() : noteAt(*o).Y()});
-      } else if (!closeBy && labelOfAThing(*o)) {
+      } else if (!closeBy && !allPlanLabels_ && !isSelected(*o) && labelOfAThing(*o)) {
         hide.insert(id);
       }
     }
-    // The two ends of a row always; between them each that touches neither the last one kept nor the far end.
+    // The two ends of a row always; between them each that touches neither the last one kept nor the far end. The others in a
+    // second row outside it (docs/lanes/uiwin4.md: X3.5 between X3 and X4), and those that touch there too are left out.
+    std::vector<double> gridAlong;  // the heights on the screen of the grid's lines along the words
     for (auto& [key, names] : rows) {
+      if (!key.second)
+        for (const Name& n : names) gridAlong.push_back(n.place.center().y());
       std::sort(names.begin(), names.end(), [](const Name& a, const Name& b) { return a.along < b.along; });
       const QRectF* last = &names.front().place;
+      double widest = 0;
+      for (const Name& n : names) widest = std::max(widest, n.place.width());
+      const gp_Vec out = (key.second ? gp_Vec(0, -1, 0) : gp_Vec(-1, 0, 0)).Transformed(document.worldTransform(*document.find(names.front().id)));
+      const double by = (key.second ? names.front().place.height() : widest) + 4;
+      const QPointF aside(out.Dot(gp_Vec(right)) * by, out.Dot(gp_Vec(up)) * by);
+      std::optional<QRectF> second;
       for (std::size_t i = 1; i + 1 < names.size(); ++i) {
-        if (names[i].place.intersects(*last) || names[i].place.intersects(names.back().place)) hide.insert(names[i].id);
-        else last = &names[i].place;
+        if (!names[i].place.intersects(*last) && !names[i].place.intersects(names.back().place)) {
+          last = &names[i].place;
+          continue;
+        }
+        const QRectF there = names[i].place.translated(aside);
+        const doc::Object* o = document.find(names[i].id);
+        if (second && there.intersects(*second) && !allPlanLabels_ && !isSelected(*o)) {
+          hide.insert(names[i].id);
+          continue;
+        }
+        second = there;
+        moved[names[i].id] = base(names[i].id).Translated(out * (by / pixelsPerMm));
       }
     }
+
+    // docs/lanes/uiwin4.md: the openings' marks and the rooms' names off one another and off what the plan draws.
+    const auto onScreen = [&](const gp_Pnt& p) {
+      const gp_Vec v(gp::Origin(), p);
+      return QPointF(v.Dot(gp_Vec(right)) * pixelsPerMm, v.Dot(gp_Vec(up)) * pixelsPerMm);
+    };
+    const auto meets = [](const QRectF& r, const QLineF& l) {  // the line clipped to the rectangle (Liang-Barsky)
+      double from = 0, to = 1;
+      const double dx = l.dx(), dy = l.dy();
+      const double p[] = {-dx, dx, -dy, dy}, q[] = {l.x1() - r.left(), r.right() - l.x1(), l.y1() - r.top(), r.bottom() - l.y1()};
+      for (int k = 0; k < 4; ++k) {
+        if (std::abs(p[k]) < 1e-9) {
+          if (q[k] < 0) return false;
+          continue;
+        }
+        const double t = q[k] / p[k];
+        if (p[k] < 0) from = std::max(from, t);
+        else to = std::min(to, t);
+        if (from > to) return false;
+      }
+      return true;
+    };
+    std::vector<QLineF> lines;
+    lines.reserve(planLines_.size());
+    for (const auto& [a, b] : planLines_) lines.emplace_back(onScreen(a), onScreen(b));
+    std::vector<QRectF> taken;
+    for (std::size_t i = 0; i < openingTags_.size(); ++i) {
+      const OpeningTagPlace& at = openingTagPlaces_[i];
+      const QFontMetricsF small(labelFont(13));
+      const double w = small.horizontalAdvance(openingTagTexts_[i]) + 4, h = 15;
+      double least = 1e300;
+      gp_Pnt best;
+      QRectF place;
+      const gp_Vec along = gp_Vec(0, 0, 1).Crossed(at.normal);
+      for (const auto& [off, side] : {std::pair{300.0, 0.0}, {-400.0, 0.0}, {500.0, 0.0}, {300.0, 350.0}, {300.0, -350.0}, {-600.0, 0.0}, {-400.0, 350.0},
+                                      {-400.0, -350.0}, {700.0, 0.0}}) {
+        const gp_Pnt p = at.centre.Translated(at.normal * off + along * side);
+        const QPointF s = onScreen(p);
+        const QRectF r(s.x() - w / 2, s.y() - h / 2, w, h);
+        double cost = (std::abs(off) + std::abs(side)) / 1000.0;
+        for (const QRectF& other : taken) cost += other.intersects(r) ? 100 : 0;
+        for (const QLineF& l : lines) cost += meets(r, l) ? 1 : 0;
+        if (cost < least) least = cost, best = p, place = r;
+      }
+      if (openingTags_[i]->Position().Distance(best) > 1e-6) {
+        openingTags_[i]->SetPosition(best);
+        context_->Redisplay(openingTags_[i], Standard_False);
+      }
+      taken.push_back(place);
+    }
+    for (const auto& [id, label] : labels_)
+      if (const doc::Object* o = document.find(id); o && closeBy && labelOfAThing(*o) && onPlanStorey(base(id).Z())) taken.push_back(labelRect(id, base(id), pixelsPerMm));
+    for (const auto& [id, outline] : roomOutlines_) {
+      if (!labels_.count(id) || outline.size() < 3) continue;
+      const QRectF here = labelRect(id, base(id), pixelsPerMm);
+      QPolygonF room;
+      for (const gp_Pnt& p : outline) room << onScreen(p);
+      const QRectF round = room.boundingRect();
+      std::vector<QLineF> inRoom;
+      for (const QLineF& l : lines)
+        if (meets(round, l)) inRoom.push_back(l);
+      const auto cost = [&](const QRectF& r) {
+        double c = 0;
+        for (const QPointF& corner : {r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight()})
+          c += room.containsPoint(corner, Qt::OddEvenFill) ? 0 : 400;
+        for (const QRectF& other : taken) c += other.intersects(r) ? 600 : 0;  // words on words are the worst
+        int crossed = 0;
+        for (const QLineF& l : inRoom) crossed += meets(r, l);
+        if (crossed > 0) c += 150 + 10 * std::min(crossed, 10);
+        for (const double y : gridAlong) c += y > r.top() && y < r.bottom() ? 25 : 0;
+        return c;
+      };
+      double least = cost(here);
+      QPointF by;
+      if (least > 0) {
+        constexpr double step = 3;
+        const int across = std::min(60, static_cast<int>(round.width() / step)), high = std::min(60, static_cast<int>(round.height() / step));
+        for (int i = -across; i <= across; ++i)
+          for (int j = -high; j <= high; ++j) {
+            const QPointF d(i * step, j * step);
+            const double away = std::hypot(d.x(), d.y()) * 0.5;
+            if (away >= least) continue;
+            if (const double c = cost(here.translated(d)) + away; c < least) least = c, by = d;
+          }
+      }
+      taken.push_back(here.translated(by));
+      if (!by.isNull())
+        moved[id] = base(id).Translated(gp_Vec(right) * (by.x() / pixelsPerMm) + gp_Vec(up) * (by.y() / pixelsPerMm));
+    }
   }
+  for (const auto& [id, label] : labels_) {
+    const auto to = moved.find(id);
+    if (to == moved.end() && !labelsMoved_.count(id)) continue;
+    const gp_Pnt at = to == moved.end() ? labelBase_.at(id) : to->second;
+    if (label->Position().Distance(at) < 1e-6) continue;
+    label->SetPosition(at);
+    context_->Redisplay(label, Standard_False);
+  }
+  labelsMoved_.clear();
+  for (const auto& [id, at] : moved) labelsMoved_.insert(id);
   for (const auto& [id, label] : labels_) {
     const bool was = labelsHidden_.count(id) > 0, is = hide.count(id) > 0;
     if (is && !was) context_->Erase(label, Standard_False);
     if (was && !is) context_->Display(label, 0, -1, Standard_False);
   }
   labelsHidden_ = std::move(hide);
+}
+
+QFont Viewport::labelFont(int pixels) const {
+  QFont font = this->font();
+  font.setPixelSize(pixels);
+  return font;
+}
+
+// The words of a name at `at`, in device pixels along the screen (y up).
+QRectF Viewport::labelRect(const doc::ObjectId& id, const gp_Pnt& at, double pixelsPerMm) const {
+  const Handle(Graphic3d_Camera)& camera = view_->Camera();
+  const gp_Dir up = camera->Up(), right = camera->Direction().Crossed(up);
+  const QFontMetricsF metrics(labelFont(15));
+  double w = 0;
+  const auto label = labels_.at(id);
+  const QStringList rows = QString::fromUtf16(reinterpret_cast<const char16_t*>(label->Text().ToExtString()), label->Text().Length()).split(QLatin1Char('\n'));
+  for (const QString& row : rows) {
+    double wide = 0;  // the view's font has kana as wide as they are high (the window's own is narrower)
+    for (const QChar c : row) wide += c.unicode() >= 0x2E80 ? 15.0 : metrics.horizontalAdvance(c);
+    w = std::max(w, wide);
+  }
+  const gp_Vec v(gp::Origin(), at);
+  const double x = v.Dot(gp_Vec(right)) * pixelsPerMm, y = v.Dot(gp_Vec(up)) * pixelsPerMm;
+  constexpr double line = 17;  // the last row stands on the point, the others over it
+  return QRectF(x - w / 2 - 4, y - 6, w + 8, line * rows.size() + 4);
+}
+
+QRectF Viewport::labelPlace(const doc::ObjectId& id) const {
+  const auto it = labels_.find(id);
+  if (it == labels_.end() || labelsHidden_.count(id) || workAxis() != 0 || (planCutZ_ && !onPlanStorey(labelBase_.at(id).Z()))) return {};
+  return labelRect(id, it->second->Position(), labelsFor_[1]);
+}
+
+std::vector<QRectF> Viewport::openingTagRects() const {
+  std::vector<QRectF> out;
+  const Handle(Graphic3d_Camera)& camera = view_->Camera();
+  const gp_Dir up = camera->Up(), right = camera->Direction().Crossed(up);
+  const QFontMetricsF metrics(labelFont(13));
+  for (std::size_t i = 0; i < openingTags_.size(); ++i) {
+    const gp_Vec v(gp::Origin(), openingTags_[i]->Position());
+    const double w = metrics.horizontalAdvance(openingTagTexts_[i]) + 4;
+    out.emplace_back(v.Dot(gp_Vec(right)) * labelsFor_[1] - w / 2, v.Dot(gp_Vec(up)) * labelsFor_[1] - 7.5, w, 15);
+  }
+  return out;
+}
+
+// The cross at the point of a note is left out where the note has a mark of its own: a grid's name, and in a plan a room's name and
+// the things drawn at their size (docs/lanes/uiwin4.md: a cross stood in the middle of every room's area).
+void Viewport::syncNoteMarks() {
+  const doc::Document& document = modeler_.document();
+  for (auto& [id, entry] : entries_) {
+    if (entry.erased || entry.ais.IsNull()) continue;
+    const doc::Object* o = document.find(id);
+    if (!o || o->kind() != doc::ObjectKind::Annotation || !labels_.count(id)) continue;
+    const auto part = o->attributes.find("grid_part"), kind = o->attributes.find("kind");
+    const bool gridName = part != o->attributes.end() && part->second == "label";
+    const bool marked = gridName || (planCutZ_ && kind != o->attributes.end() && (kind->second == "room" || planSymbolOf_.count(id)));
+    const Aspect_TypeOfMarker want = marked ? Aspect_TOM_EMPTY : Aspect_TOM_PLUS;
+    const Handle(Prs3d_Drawer)& drawer = entry.ais->Attributes();
+    if (drawer->PointAspect()->Aspect()->Type() == want) continue;
+    Quantity_Color color(Quantity_NOC_GRAY20);
+    entry.ais->Color(color);
+    drawer->SetPointAspect(new Prs3d_PointAspect(want, color, 1.0));
+    context_->Redisplay(entry.ais, Standard_False);
+  }
 }
 
 QString Viewport::annotationText(const doc::ObjectId& id) const {
@@ -4116,7 +4306,13 @@ void Viewport::syncRoomTags() {
     if (o && kind != o->attributes.end() && kind->second == "room") any = true;
   }
   roomTags_.clear();
+  roomOutlines_.clear();
+  labelsStale_ = true;
   if (!any) return;
+  if (planCutZ_)
+    for (const doc::RoomInfo& r : doc::Modeler::roomsIn(modeler_.document()))
+      if (labels_.count(r.id) && onPlanStorey(r.at.Z()))  // not the names of the storey above, cut away
+        roomOutlines_[r.id] = r.innerKnown && r.inner.size() >= 3 ? r.inner : r.centre;
   for (const doc::RoomRow& r : doc::roomSchedule(modeler_.document()).rows) {
     roomTags_[r.id] = doc::roomTagText(r);
     const auto it = labels_.find(r.id);
@@ -4225,8 +4421,11 @@ void Viewport::syncOpeningSymbols() {
   for (const Handle(AIS_TextLabel)& tag : openingTags_) context_->Remove(tag, Standard_False);
   openingTags_.clear();
   openingTagTexts_.clear();
+  openingTagPlaces_.clear();
+  planLines_.clear();
+  planSymbolOf_.clear();
   syncRoomTags();
-  if (!planCutZ_) return;
+  if (!planCutZ_) return syncNoteMarks();
   // The marks of the openings the plan cuts through, as in the schedule (docs/104).
   for (const doc::OpeningRow& r : doc::openingSchedule(modeler_.document()).rows) {
     const doc::Object* host = modeler_.document().find(r.host);
@@ -4243,6 +4442,7 @@ void Viewport::syncOpeningSymbols() {
     context_->Display(tag, 0, -1, Standard_False);
     openingTags_.push_back(tag);
     openingTagTexts_.push_back(QString::fromStdString(r.mark));
+    openingTagPlaces_.push_back({gp_Pnt(r.center.X(), r.center.Y(), *planCutZ_ - 1.0), gp_Vec(r.normal)});
   }
   // Just under the cut (it would clip lines lying on it), drawn over the caps.
   draw::SymbolOptions options;
@@ -4298,6 +4498,7 @@ void Viewport::syncOpeningSymbols() {
       } else if (const auto device = o.attributes.find("device"); device != o.attributes.end() && device->second != doc::kCeilingHatchKind) {
         items = draw::deviceSymbol(device->second, gp_Pnt2d(at.X(), at.Y()), planWay(o, "device_airflow", gp_Vec2d(1, 0), world), 50.0);  // as on a 1/50 sheet
       }
+      if (!items.empty()) planSymbolOf_.insert(o.id);
       for (const draw::Item& item : items) {
         if (item.kind == draw::Item::Kind::Line || item.kind == draw::Item::Kind::Polyline || item.kind == draw::Item::Kind::Fill) {
           for (std::size_t i = 1; i < item.points.size(); ++i) line(item.points[i - 1], item.points[i]);
@@ -4313,11 +4514,18 @@ void Viewport::syncOpeningSymbols() {
       }
     }
   }
+  syncNoteMarks();
   if (edges.empty()) return;
   TopoDS_Compound compound;
   BRep_Builder builder;
   builder.MakeCompound(compound);
-  for (const TopoDS_Edge& e : edges) builder.Add(compound, e);
+  for (const TopoDS_Edge& e : edges) {
+    builder.Add(compound, e);
+    const BRepAdaptor_Curve curve(e);
+    const int pieces = curve.GetType() == GeomAbs_Line ? 1 : 8;
+    const double first = curve.FirstParameter(), step = (curve.LastParameter() - first) / pieces;
+    for (int i = 0; i < pieces; ++i) planLines_.emplace_back(curve.Value(first + step * i), curve.Value(first + step * (i + 1)));
+  }
   openingSymbols_ = new AIS_Shape(compound);
   openingSymbols_->SetColor(Quantity_Color(0.05, 0.05, 0.08, Quantity_TOC_RGB));
   openingSymbols_->SetWidth(1.6);

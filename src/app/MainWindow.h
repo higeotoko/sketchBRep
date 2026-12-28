@@ -413,6 +413,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void commitMeasurement();
   void showGridDialog();
   void buildArchitectureToolbar(QMenu* viewMenu);
+  void showBarOptions();  // docs/lanes/uiwin4.md
+  std::vector<QAction*> wallBarOptions_, openingBarOptions_;
   void showTimberFrameDialog();
   void showFoundationDialog();
   void showFoundationPadsDialog();

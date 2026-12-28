@@ -3122,7 +3122,6 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   auto* level = new QToolButton(bar);
   level->setObjectName(QStringLiteral("architecturePlanLevel"));
   level->setPopupMode(QToolButton::InstantPopup);
-  level->setToolTip(tr("レベルを選んで平面で描く。吸着点も選んだ高さにそろえます。高さは作業面から変更できます"));
   auto* menu = new QMenu(level);
   level->setMenu(menu);
   auto showPlane = [this, level] {
@@ -3130,10 +3129,16 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     const QString height = QString::fromStdString(units::formatLength(viewport_->workOffset(), 0));
     // lane persona1a (U-16): a frame's own level by its label (「木造架構 1 1FL」 → 「1FL」)
     const QString name = QString::fromStdString(doc::levelLabel(modeler_.document(), viewport_->workOffsetName().toStdString()));
-    QString text = plan ? tr("平面: %1").arg(name.isEmpty() ? height : tr("%1（%2）").arg(name, height)) : tr("平面で描く");
-    if (plan && viewport_->planCut())
-      text += tr("　FL+%1 で切断").arg(QString::fromStdString(units::formatLength(*viewport_->planCut() - viewport_->workOffset(), 0)));
-    level->setText(text);
+    // docs/lanes/uiwin4.md: the level alone on the button; its height and the cut's in the tip (they took a fifth of the row).
+    level->setText(plan ? tr("平面 %1").arg(name.isEmpty() ? height : name) : tr("平面で描く"));
+    QString tip = tr("レベルを選んで平面で描く。吸着点も選んだ高さにそろえます。高さは作業面から変更できます");
+    if (plan) {
+      QString now = tr("今：%1").arg(name.isEmpty() ? height : tr("%1（%2）").arg(name, height));
+      if (viewport_->planCut())
+        now += tr("　FL+%1 で切断").arg(QString::fromStdString(units::formatLength(*viewport_->planCut() - viewport_->workOffset(), 0)));
+      tip = now + QLatin1Char('\n') + tip;
+    }
+    level->setToolTip(tip);
   };
   connect(viewport_, &Viewport::viewLockChanged, this, showPlane);
   connect(viewport_, &Viewport::workPlaneChanged, this, showPlane);
@@ -3266,8 +3271,11 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     bar->addWidget(button);
   };
   drawing(ToolId::Wall, QStringLiteral("architectureWall"), &MainWindow::showWallSettingsDialog);
+  // docs/lanes/uiwin4.md: what a wall or an opening is made as, at the end of the row and only while it is of use (showBarOptions):
+  // the tools keep their places, and half the row was lists not in use.
+  std::vector<QWidget*> wallOptions, openingOptions;
   {
-    // The wall kind, right by the wall button: a timber build-up drawn on the column centre
+    // The wall kind: a timber build-up drawn on the column centre
     // line (outside / inside from the line), or the plain thickness of the settings.
     auto* kind = new QComboBox(bar);
     kind->setObjectName(QStringLiteral("architectureWallType"));
@@ -3277,13 +3285,14 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     kind->setToolTip(tr("木造の壁の仕様。柱心の線で描くと、外側・内側の仕上げの厚みが付きます（数値は作図の目安）。"
                         "外壁は進む向きの左が外。閉じた外周は自動で外向き"));
     kind->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    bar->addWidget(kind);
+    kind->setPlaceholderText(tr("（壁ごとに違う仕様）"));
+    wallOptions.push_back(kind);
     auto* flip = new QToolButton(bar);
     flip->setObjectName(QStringLiteral("architectureWallFlip"));
     flip->setText(tr("外⇄内"));
     flip->setCheckable(true);
     flip->setToolTip(tr("外側を進む向きの右にする（開いた線の外壁で、外と内が逆の時）"));
-    bar->addWidget(flip);
+    wallOptions.push_back(flip);
     auto apply = [this, kind, flip](bool flipped) {
       // Walls selected (not drawing): the picker changes them; 外⇄内 turns their outside round.
       // Only with the select tool: a wall is also selected after a window is put in it (docs/lanes/uiwin3.md).
@@ -3322,9 +3331,9 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   drawing(ToolId::Slab, QStringLiteral("architectureSlab"), &MainWindow::showSlabSettingsDialog);
   drawing(ToolId::Opening, QStringLiteral("architectureOpening"), &MainWindow::showOpeningSettingsDialog);
   findChild<QToolButton*>(QStringLiteral("architectureOpening"))->setToolTip(
-      tr("開口（窓・ドア）: 平面の壁、または3D・立面の壁面をクリック。引違い窓・片開きドアなどは右の「建具を選ぶ」から。右の矢印から幅・高さ・腰高を設定"));
+      tr("開口（窓・ドア）: 平面の壁、または3D・立面の壁面をクリック。引違い窓・片開きドアなどは、押すと帯の右の端に出る「建具を選ぶ」から。右の矢印から幅・高さ・腰高を設定"));
   {
-    // docs/189: the fitting to put in, right by the opening button: choosing one sets the size and
+    // docs/189: the fitting to put in: choosing one sets the size and
     // the kind and takes the opening tool (a click on a wall puts the opening and the fitting in,
     // then the mouse chooses the way a door opens).
     struct Preset {
@@ -3359,7 +3368,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     fittingKind->setToolTip(tr("建具の形式と開口寸法を設定します。開口寸法が未登録の型は、今の開口寸法で使います。"
                                "壁をクリックして配置し、開き方のある扉はマウスを動かしてもう一度クリック"));
     fittingKind->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    QAction* fittingAction = bar->addWidget(fittingKind);
+    openingOptions.push_back(fittingKind);
     // docs/lanes/sash.md: a catalog product for the openings to come, the usual ones first; a click on a wall then puts
     // the opening at the product's size with the product on it (one undo step).
     auto* sashButton = new QToolButton(bar);
@@ -3373,7 +3382,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     sashMenu->setObjectName(QStringLiteral("architectureSashMenu"));
     sashButton->setMenu(sashMenu);
     connect(sashMenu, &QMenu::aboutToShow, this, [this, sashMenu] { fillSashMenu(sashMenu); });
-    bar->addWidget(sashButton);
+    openingOptions.push_back(sashButton);
     auto applyType = [this](const std::string& name) {
       const auto registered = modeler_.fittingTypes();
       const auto type = registered.find(name);
@@ -3414,15 +3423,17 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
       picker->setCurrentIndex(selectedType.isEmpty() ? selectedStandard : std::max(0, picker->findData(selectedType)));
     });
     // docs/lanes/uiwin1.md: a window, a door at one press (「開口」 alone makes a bare hole): the usual ones of the list.
-    const struct { const char* name; QString word, tip; int index; } usual[] = {
-        {"architectureWindow", tr("窓"), tr("引違い窓 1690×1170・腰 900 を置きます：平面の壁をクリック。ほかの窓は右の一覧から"), 7},
-        {"architectureDoor", tr("戸"), tr("片開きドア 800×2000 を置きます：平面の壁をクリックし、開く側へマウスを動かしてもう一度クリック。ほかの戸は右の一覧から"), 1}};
+    const struct { const char* name; CursorKind icon; QString word, tip; int index; } usual[] = {
+        {"architectureWindow", CursorKind::Window, tr("窓"), tr("引違い窓 1690×1170・腰 900 を置きます：平面の壁をクリック。ほかの窓は、押すと帯の右の端に出る一覧から"), 7},
+        {"architectureDoor", CursorKind::Door, tr("戸"), tr("片開きドア 800×2000 を置きます：平面の壁をクリックし、開く側へマウスを動かしてもう一度クリック。ほかの戸は、押すと帯の右の端に出る一覧から"), 1}};
     for (const auto& one : usual) {
       auto* button = new QToolButton(bar);
       button->setObjectName(QLatin1String(one.name));
       button->setText(one.word);
+      button->setIcon(toolIcon(one.icon));
+      button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
       button->setToolTip(one.tip);
-      bar->insertWidget(fittingAction, button);
+      bar->addWidget(button);
       connect(button, &QToolButton::clicked, this, [fittingKind, index = one.index] {
         fittingKind->setCurrentIndex(index);
         emit fittingKind->activated(index);
@@ -3482,7 +3493,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   }
   {
     // Roof (docs/90 G-08): only here, not in the drawing palette.
-    auto* roof = new QAction(tr("屋根"), this);
+    auto* roof = new QAction(toolIcon(CursorKind::Roof), tr("屋根"), this);
     roof->setObjectName(QStringLiteral("architectureRoofAction"));
     roof->setCheckable(true);
     connect(roof, &QAction::triggered, this, [this] { activateTool(ToolId::Roof); });
@@ -3492,6 +3503,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setObjectName(QStringLiteral("architectureRoof"));
     roof->setToolTip(tr("屋根: 軒の高さの平面で、屋根が載る壁の外周を順にクリック。右の矢印から種類・勾配・軒の出を設定"));
     button->setDefaultAction(roof);
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button->setPopupMode(QToolButton::MenuButtonPopup);
     button->setToolTip(tr("屋根: 軒の高さの平面で、屋根が載る壁の外周を順にクリック。右の矢印から種類・勾配・軒の出を設定"));
     auto* options = new QMenu(button);
@@ -3503,7 +3515,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   }
   {
     // Stair (docs/90 G-09): only here, not in the drawing palette.
-    auto* stair = new QAction(tr("階段"), this);
+    auto* stair = new QAction(toolIcon(CursorKind::Stair), tr("階段"), this);
     stair->setObjectName(QStringLiteral("architectureStairAction"));
     stair->setCheckable(true);
     connect(stair, &QAction::triggered, this, [this] { activateTool(ToolId::Stair); });
@@ -3513,6 +3525,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setObjectName(QStringLiteral("architectureStair"));
     stair->setToolTip(tr("階段: 下の階の平面で、歩く線（幅の真ん中）を上がり始めから順にクリックして Enter。右の矢印から形と寸法"));
     button->setDefaultAction(stair);
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button->setPopupMode(QToolButton::MenuButtonPopup);
     button->setToolTip(tr("階段: 下の階の平面で、歩く線（幅の真ん中）を上がり始めから順にクリックして Enter。"
                           "曲がり角は踊り場か回り段。右の矢印から幅・段数・回り方を設定"));
@@ -3524,7 +3537,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   }
   {
     // Room (docs/90 G-07): only here, not in the drawing palette.
-    auto* room = new QAction(tr("室"), this);
+    auto* room = new QAction(toolIcon(CursorKind::Room), tr("室"), this);
     room->setObjectName(QStringLiteral("architectureRoomAction"));
     room->setCheckable(true);
     connect(room, &QAction::triggered, this, [this] { activateTool(ToolId::Room); });
@@ -3534,6 +3547,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setObjectName(QStringLiteral("architectureRoom"));
     room->setToolTip(tr("室: 壁で囲まれた所をクリック。壁芯・内法の面積が出ます。右の矢印から、壁の無い所で室を分ける・室の一覧"));
     button->setDefaultAction(room);
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button->setPopupMode(QToolButton::MenuButtonPopup);
     button->setToolTip(tr("室: 壁で囲まれた所をクリック。壁芯・内法の面積が出ます。右の矢印から、壁の無い所で室を分ける・室の一覧"));
     auto* options = new QMenu(button);
@@ -3559,7 +3573,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   {
     // docs/367 (U1): the devices the plans show (給気口・換気扇・感知器…), chosen from the button's menu and put with a
     // click (or a drag the way the air goes). The button itself puts the last kind chosen.
-    auto* device = new QAction(tr("機器"), this);
+    auto* device = new QAction(toolIcon(CursorKind::Device), tr("機器"), this);
     device->setObjectName(QStringLiteral("architectureDeviceAction"));
     device->setCheckable(true);
     connect(device, &QAction::triggered, this, [this] { activateTool(ToolId::Device); });
@@ -3570,6 +3584,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     device->setToolTip(tr("機器: 給気口・換気扇・レンジフード・感知器・天井点検口・こんろなど（右の矢印で種類）。"
                           "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
     button->setDefaultAction(device);
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button->setPopupMode(QToolButton::MenuButtonPopup);
     button->setToolTip(tr("機器: 給気口・換気扇・レンジフード・感知器・天井点検口・こんろなど（右の矢印で種類）。"
                           "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
@@ -3604,6 +3619,14 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     }
     button->setMenu(kinds);
     bar->addWidget(button);
+  }
+  {
+    auto* line = bar->addSeparator();
+    for (auto* w : wallOptions) wallBarOptions_.push_back(bar->addWidget(w));
+    for (auto* w : openingOptions) openingBarOptions_.push_back(bar->addWidget(w));
+    wallBarOptions_.push_back(line);
+    openingBarOptions_.push_back(line);
+    showBarOptions();
   }
   // Lane handfix (handson-pre §3 の 3): the rest on a second row. On one row, a plan's level and cut buttons pushed
   // 水回り・塀・杭・土台・柱・梁 into the toolbar's overflow (…), where the status bar's "▼" could not be seen.
@@ -5147,6 +5170,7 @@ void MainWindow::activateTool(ToolId id) {
   }
   viewport_->setTool(active_);
   viewport_->setToolCursor(active_->cursor());
+  showBarOptions();
   userTyping_ = false;
   noteActivity(QStringLiteral("tool: ") + active_->name());
   active_->activate();
@@ -5284,6 +5308,38 @@ void MainWindow::setSelection(const std::vector<doc::ObjectId>& ids) {
   viewport_->setSelection(ids);
   refreshPanels();
   showPropertiesTab();
+}
+
+// docs/lanes/uiwin4.md: the lists of the architecture toolbar, while they are of use: the walls' with the wall tool, or with walls
+// selected (it shows theirs, and changes them); the openings' with the opening tool.
+void MainWindow::showBarOptions() {
+  if (wallBarOptions_.empty()) return;
+  std::set<std::string> types;
+  const bool selecting = active_ && active_ == selectTool_.get();
+  if (selecting)
+    for (const doc::ObjectId& id : selection_)
+      if (const doc::Object* o = modeler_.document().find(id); o && o->attributes.count("kind") && o->attributes.at("kind") == "wall") {
+        const auto type = o->attributes.find("wall_type");
+        types.insert(type == o->attributes.end() ? std::string() : type->second);
+      }
+  const bool drawing = active_ && active_ == wallTool_.get();
+  const bool walls = drawing || !types.empty(), openings = active_ && active_ == openingTool_.get();
+  if (walls) {
+    auto* kind = findChild<QComboBox*>(QStringLiteral("architectureWallType"));
+    auto* flip = findChild<QToolButton*>(QStringLiteral("architectureWallFlip"));
+    const std::string type = drawing ? wallTool_->settings().type : types.size() == 1 ? *types.begin() : std::string("?");
+    kind->setCurrentIndex(kind->findData(QString::fromStdString(type)));  // several kinds: none of them
+    flip->setEnabled(!type.empty() && type != "?");
+  }
+  // What goes first: both at once would ask for more room than the row has.
+  const auto show = [](const std::vector<QAction*>& actions, bool on) {
+    for (QAction* a : actions)
+      if (a->isVisible() != on) a->setVisible(on);
+  };
+  if (!walls) show(wallBarOptions_, false);
+  if (!openings) show(openingBarOptions_, false);
+  if (walls) show(wallBarOptions_, true);
+  if (openings) show(openingBarOptions_, true);
 }
 
 // docs/lanes/uiwin1.md: a thing clicked in the view brings its attributes over the stages (「属性を見る」 had to be pressed each time);
@@ -5568,6 +5624,7 @@ void MainWindow::refreshTags() {
 void MainWindow::refreshPanels() {
   clearSiteFitLight(false);
   if (selectTool_ && active_ == selectTool_.get()) selectTool_->selectionChanged();  // lane uxwalk3
+  showBarOptions();
   refreshTags();
   if (materialsPanel_) {
     materialsPanel_->refresh(modeler_.document(), paintTool_->hasMaterial()
@@ -10351,7 +10408,7 @@ void MainWindow::showSiteGroundDialog() {
 void MainWindow::startNewProject(bool wallToo) {
   if (auto* kind = wallToo ? findChild<QComboBox*>(QStringLiteral("architectureWallType")) : nullptr) {
     const int siding = kind->findData(QStringLiteral("exterior_siding"));
-    if (siding >= 0 && kind->currentIndex() != siding) {
+    if (siding >= 0 && (kind->currentIndex() != siding || wallTool_->settings().type != "exterior_siding")) {
       kind->setCurrentIndex(siding);
       emit kind->activated(siding);  // as the person's pick: the wall tool takes it (and becomes the tool)
     }

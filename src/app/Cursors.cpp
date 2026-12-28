@@ -128,6 +128,23 @@ QPainterPath symbol(CursorKind kind) {
     case CursorKind::Stretch:  // lane stretch: a dashed window and an arrow pulling out of it
       p.addRect(3, 6, 10, 12); p.moveTo(10, 12); p.lineTo(21, 12);
       p.moveTo(17, 8); p.lineTo(21, 12); p.lineTo(17, 16); break;
+    // docs/lanes/uiwin4.md: the tools of the building's toolbar.
+    case CursorKind::Window:  // two sashes
+      p.addRect(QRectF(3, 5, 18, 14)); p.moveTo(12, 5); p.lineTo(12, 19);
+      p.moveTo(6, 12); p.lineTo(9, 12); p.moveTo(15, 12); p.lineTo(18, 12); break;
+    case CursorKind::Door:  // as a plan has it: the leaf and its swing
+      p.moveTo(5, 20); p.lineTo(5, 4); p.arcMoveTo(QRectF(-11, 4, 32, 32), 90); p.arcTo(QRectF(-11, 4, 32, 32), 90, -90);
+      p.moveTo(2, 20); p.lineTo(5, 20); p.moveTo(21, 20); p.lineTo(23, 20); break;
+    case CursorKind::Roof:
+      p.moveTo(2, 13); p.lineTo(12, 4); p.lineTo(22, 13);
+      p.moveTo(5, 11); p.lineTo(5, 20); p.lineTo(19, 20); p.lineTo(19, 11); break;
+    case CursorKind::Stair:
+      p.moveTo(2, 20); p.lineTo(7, 20); p.lineTo(7, 15); p.lineTo(12, 15); p.lineTo(12, 10);
+      p.lineTo(17, 10); p.lineTo(17, 5); p.lineTo(22, 5); break;
+    case CursorKind::Room:  // a space and its name
+      p.addRect(QRectF(3, 4, 18, 16)); p.moveTo(8, 10); p.lineTo(16, 10); p.moveTo(9.5, 14); p.lineTo(14.5, 14); break;
+    case CursorKind::Device:
+      p.addEllipse(QPointF(12, 12), 8, 8); p.addEllipse(QPointF(12, 12), 3, 3); break;
   }
   return p;
 }

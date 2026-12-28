@@ -1379,6 +1379,8 @@ void PlanPolylineTool::mouseMove(const ToolEvent& e) {
     host_.setMeasurement(QObject::tr("長さ"), mm(points_.back().Distance(*current_)));
     if (points_.size() >= 2 && current_->Distance(points_.front()) < 1e-6) {
       host_.setStatus(QObject::tr("クリックで閉じて作成します"));
+    } else if (current_->Distance(points_.back()) >= tolerance::kMinDimension && endsAt(*current_)) {
+      host_.setStatus(QObject::tr("クリックで、この壁までの壁を作ります"));
     }
   }
   updatePreview();
@@ -1401,6 +1403,10 @@ void PlanPolylineTool::addPoint(const gp_Pnt& p) {
     return;
   }
   points_.push_back(p);
+  if (points_.size() >= 2 && endsAt(p)) {
+    finish(false);
+    return;
+  }
   resetLock();
   updatePreview();
 }
@@ -1460,7 +1466,7 @@ void PlanPolylineTool::applyMeasurement(const QString& text) {
     addPoint(point);
     current_ = points_.empty() ? std::nullopt : std::optional<gp_Pnt>(point);
     updatePreview();
-    if (points_.empty()) return;  // back on the first point: closed and made
+    if (points_.empty()) return;  // back on the first point, or on a wall: made
     host_.setMeasurement(QObject::tr("長さ"), QString());
     host_.setStatus(QObject::tr("%1 点目を X %2, Y %3 に決めました。次の点をクリックするか、位置 X,Y（または方向を示して長さ）を入力します。Enter で確定")
                         .arg(points_.size())
@@ -1649,7 +1655,7 @@ void DoorSwingTool::mousePress(const ToolEvent& e) {
                     : QObject::tr("開き勝手を変えられません: %1").arg(QString::fromStdString(s.message())));
 }
 
-QString WallTool::startText() const { return QObject::tr("クリック：壁の始点\n寸法は ツール › 設定（壁・部材・床・開口）› 壁の設定 で変えます"); }
+QString WallTool::startText() const { return QObject::tr("クリック：壁の始点。ほかの壁か始点に当てると、そこで出来上がり（途中で終える時は 2 回クリックか Enter）\n寸法は ツール › 設定（壁・部材・床・開口）› 壁の設定 で変えます"); }
 
 QString WallTool::finishedText(std::size_t created) const {
   if (madeInside_)
@@ -1692,6 +1698,25 @@ bool insideTheHouse(const doc::Document& document, const std::vector<gp_Pnt>& po
   return any;
 }
 }  // namespace
+
+// docs/lanes/uiwin4.md: on the line of a wall standing at that height: the wall drawn is done there (two clicks from wall to wall).
+bool WallTool::endsAt(const gp_Pnt& p) const {
+  const doc::Document& document = host_.modeler().document();
+  for (const doc::Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "wall" || !document.isVisible(o.id)) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid() || box.CornerMin().Z() > p.Z() + 100.0 || box.CornerMax().Z() < p.Z() + 100.0) continue;
+    const auto line = doc::Modeler::wallReferenceLine(document, o);
+    if (!line) continue;
+    const gp_Pnt a(line->first.X(), line->first.Y(), 0), b(line->second.X(), line->second.Y(), 0), at(p.X(), p.Y(), 0);
+    const gp_Vec along(a, b);
+    if (along.Magnitude() < 1.0) continue;
+    const double t = std::clamp(gp_Vec(a, at).Dot(along) / along.SquareMagnitude(), 0.0, 1.0);
+    if (at.Distance(a.Translated(along * t)) <= 60.0) return true;  // within the width of its core
+  }
+  return false;
+}
 
 std::string WallTool::typeFor(const std::vector<gp_Pnt>& points, bool closed) const {
   if (closed || points.size() < 2 || settings_.type.rfind("exterior", 0) != 0) return settings_.type;

@@ -154,7 +154,7 @@ class UiFix3Gui : public QObject {
     w.viewport().syncNow();
     const auto count = [&] { return std::count_if(xs.begin(), xs.end(), [&](const auto& id) { return w.viewport().labelShown(id); }); };
 
-    planAcross(w, 60000, 5 * M, 4 * M);
+    planAcross(w, 150000, 5 * M, 4 * M);  // docs/lanes/uiwin4.md: nearer, a second row holds them all
     QVERIFY(!w.viewport().labelShown(hatch));
     QVERIFY(count() < 13);
     QVERIFY(count() >= 2);
@@ -192,7 +192,7 @@ class UiFix3Gui : public QObject {
     planAcross(w, 4000, 4 * M, 2 * M);
     QVERIFY(w.viewport().labelShown(hatch));
     QCOMPARE(count(), 13);
-    planAcross(w, 60000, 5 * M, 4 * M);
+    planAcross(w, 150000, 5 * M, 4 * M);  // docs/lanes/uiwin4.md: nearer, a second row holds them all
     QVERIFY(!w.viewport().labelShown(hatch));
     w.viewport().unlockView();
     w.viewport().setStandardView(app::Viewport::StandardView::Iso);

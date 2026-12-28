@@ -19,6 +19,8 @@
 #include <QCursor>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFont>
+#include <QRectF>
 #include <memory>
 #include <QPoint>
 #include <QTimer>
@@ -432,6 +434,9 @@ class Viewport : public QWidget {
   void setAllPlanLabels(bool all);
   bool allPlanLabels() const { return allPlanLabels_; }
   bool labelShown(const doc::ObjectId& id) const { return labels_.count(id) > 0 && labelsHidden_.count(id) == 0; }
+  // Where a name is on the screen (device pixels, y up from the model's origin); empty when not drawn. Only a plan's.
+  QRectF labelPlace(const doc::ObjectId& id) const;
+  std::vector<QRectF> openingTagRects() const;
   bool labelOnTop(const doc::ObjectId& id) const {
     const auto it = labels_.find(id);
     return it != labels_.end() && it->second->ZLayer() == Graphic3d_ZLayerId_TopOSD;
@@ -629,6 +634,21 @@ class Viewport : public QWidget {
   void layoutPlanLabels();
   std::set<doc::ObjectId> labelsHidden_;
   bool allPlanLabels_ = false, labelsStale_ = true;
+  // docs/lanes/uiwin4.md: where each name was put, the names moved from there (a grid's name to a second row, a room's off what is
+  // drawn in it), what they keep off (the plan's symbols, two ends each) and the rooms' outlines.
+  std::map<doc::ObjectId, gp_Pnt> labelBase_;
+  std::set<doc::ObjectId> labelsMoved_;
+  std::vector<std::pair<gp_Pnt, gp_Pnt>> planLines_;
+  std::map<doc::ObjectId, std::vector<gp_Pnt>> roomOutlines_;
+  struct OpeningTagPlace {
+    gp_Pnt centre;
+    gp_Vec normal;
+  };
+  std::vector<OpeningTagPlace> openingTagPlaces_;
+  void syncNoteMarks();
+  std::set<doc::ObjectId> planSymbolOf_;  // the fixtures and devices drawn at their size
+  QFont labelFont(int pixels) const;
+  QRectF labelRect(const doc::ObjectId& id, const gp_Pnt& at, double pixelsPerMm) const;
   std::array<double, 5> labelsFor_{};
   Handle(Graphic3d_ClipPlane) section_;
   // Plan view of a chosen level: everything above this height is cut away (view only).
