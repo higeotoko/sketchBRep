@@ -1049,8 +1049,9 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
                                                         : new AIS_Shape(entry.displayShape);
   drawFinely(ais, quality_.linearDeflection);
   if (object.kind() == doc::ObjectKind::Curve) {
+    const auto its = object.attributes.find("kind");
     ais->SetColor(Quantity_NOC_BLACK);
-    ais->SetWidth(2.0);
+    ais->SetWidth(its != object.attributes.end() && its->second == "pipe_run" ? 1.0 : 2.0);
   } else if (object.kind() == doc::ObjectKind::Annotation) {
     ais->SetColor(Quantity_NOC_GRAY20);
     ais->SetWidth(1.0);
@@ -1257,7 +1258,7 @@ void Viewport::syncSection() {
   }
   const doc::SectionPlane* active = nullptr;
   for (const doc::SectionPlane& p : modeler_.document().settings().sections) {
-    if (p.active && display.cuts) active = &p;
+    if (p.active && display.cuts && !planCutZ_) active = &p;  // docs/lanes/uiwin1.md: a plan is whole (half of it was gone)
   }
   std::array<double, 6> key{};
   if (active) {
@@ -1314,7 +1315,7 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   const auto kindOf = o->attributes.find("kind");
   // Lane uxwalk1: in a plan its symbol is drawn, and the product's whole name (「シエラS 壁付 I 型 間口 2100」) lay over the
   // room's and the next fixture's: 「キッチン」 (the whole name is in the properties and the list).
-  std::string shown = roomTag != roomTags_.end() ? roomTag->second : label->text;
+  std::string shown = roomTag != roomTags_.end() ? roomTagShown(roomTag->second) : label->text;
   if (planCutZ_ && kindOf != o->attributes.end() && kindOf->second == "fixture")
     if (const auto id2 = o->attributes.find("fixture_product"); id2 != o->attributes.end())
       if (const doc::FixtureProduct* product = doc::fixtureProduct(id2->second))
@@ -1459,6 +1460,7 @@ void Viewport::layoutPlanLabels() {
 QString Viewport::annotationText(const doc::ObjectId& id) const {
   const auto it = labels_.find(id);
   if (it == labels_.end()) return {};
+  if (const auto tag = roomTags_.find(id); tag != roomTags_.end()) return QString::fromStdString(tag->second);
   return QString::fromUtf16(reinterpret_cast<const char16_t*>(it->second->Text().ToExtString()),
                             it->second->Text().Length());
 }
@@ -1781,7 +1783,11 @@ bool Viewport::syncObject(const doc::ObjectId& id) {
     locked = a->locked;
   }
   const doc::Color shown = document.displayColor(*o);
-  Quantity_Color color = o->kind() == doc::ObjectKind::Curve        ? Quantity_Color(Quantity_NOC_BLACK)
+  // docs/lanes/uiwin1.md: a pipe's run thin and light: black and as thick as the walls' lines it lay over the plan.
+  const auto its = o->attributes.find("kind");
+  const bool pipe = o->kind() == doc::ObjectKind::Curve && its != o->attributes.end() && its->second == "pipe_run";
+  Quantity_Color color = pipe                                       ? rgb(0.42, 0.55, 0.68)
+                         : o->kind() == doc::ObjectKind::Curve      ? Quantity_Color(Quantity_NOC_BLACK)
                          : o->kind() == doc::ObjectKind::Annotation ? Quantity_Color(Quantity_NOC_GRAY20)
                          // Lane trialwalk2: a grid line in the grid's own dark grey (GRAY50 put over it was lost on the ground in 3D).
                          : o->kind() == doc::ObjectKind::Guide      ? (o->layer == "Grid" ? Quantity_Color(0.35, 0.35, 0.40, Quantity_TOC_RGB)
@@ -2767,7 +2773,7 @@ std::optional<double> Viewport::nearestUnder(const QPoint& pos, const doc::Objec
 bool Viewport::cutAway(const gp_Pnt& p) const {
   if (planCutZ_ && p.Z() > *planCutZ_) return true;
   const auto& settings = modeler_.document().settings();
-  if (settings.sectionDisplay.cuts)
+  if (settings.sectionDisplay.cuts && !planCutZ_)
     for (const auto& s : settings.sections)
       if (s.active && gp_Vec(gp_Pnt(s.origin[0], s.origin[1], s.origin[2]), p).Dot(gp_Vec(s.normal[0], s.normal[1], s.normal[2])) > 0) return true;
   return false;
@@ -2929,7 +2935,7 @@ TopoDS_Shape Viewport::elementShape(const ElementRef& element) const {
 void Viewport::setHighlightedElements(const std::vector<ElementRef>& elements) {
   highlighted_ = elements;
   if (view_.IsNull()) return;
-  for (Handle(AIS_Shape)* overlay : {&highlightFaces_, &highlightEdges_}) {
+  for (Handle(AIS_Shape)* overlay : {&highlightFaces_, &highlightEdges_, &highlightCut_}) {
     if (!overlay->IsNull()) context_->Remove(*overlay, Standard_False);
     overlay->Nullify();
   }
@@ -2957,6 +2963,32 @@ void Viewport::setHighlightedElements(const std::vector<ElementRef>& elements) {
     highlightFaces_ = makeSelectionDots(faces);
     highlightFaces_->SetZLayer(Graphic3d_ZLayerId_Top);
     context_->Display(highlightFaces_, AIS_Shaded, -1, Standard_False);
+  }
+  // docs/lanes/uiwin1.md: in a plan a wall is cut open, and only thin lines told which one was selected: its cut filled.
+  if (planCutZ_ && !elements.empty()) {
+    std::map<doc::ObjectId, int> count;
+    for (const ElementRef& e : elements) ++count[e.objectId];
+    TopoDS_Compound cut;
+    builder.MakeCompound(cut);
+    bool any = false;
+    for (const auto& [id, n] : count) {
+      const auto it = entries_.find(id);
+      const auto feet = wallCutCache_.find(id);
+      if (it == entries_.end() || feet == wallCutCache_.end() || n < it->second.displayFaces.Extent() + it->second.displayEdges.Extent()) continue;
+      for (const TopoDS_Shape& f : feet->second.feet) {
+        builder.Add(cut, f);
+        any = true;
+      }
+    }
+    if (any) {
+      highlightCut_ = new AIS_Shape(cut);
+      highlightCut_->SetColor(rgb(0.1, 0.45, 1.0));
+      highlightCut_->SetTransparency(0.45);
+      highlightCut_->Attributes()->SetFaceBoundaryDraw(Standard_False);
+      highlightCut_->Attributes()->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
+      highlightCut_->SetZLayer(Graphic3d_ZLayerId_Topmost);  // over the wall's white foot, the studs and the floor
+      context_->Display(highlightCut_, AIS_Shaded, -1, Standard_False);
+    }
   }
   if (anyEdge) {
     highlightEdges_ = new AIS_Shape(edges);
@@ -3730,6 +3762,7 @@ void Viewport::setPlanCut(std::optional<double> z) {
   std::vector<doc::ObjectId> named;
   for (const auto& [id, label] : labels_) named.push_back(id);
   for (const doc::ObjectId& id : named) syncLabel(id);
+  if (!highlighted_.empty()) setHighlightedElements(std::vector<ElementRef>(highlighted_));  // the walls' filling is a plan's
   redraw();
 }
 
@@ -3948,6 +3981,14 @@ void Viewport::syncWallOutlines() {
   context_->Deactivate(wallOutlines_);
 }
 
+std::string Viewport::roomTagShown(const std::string& tag) const {
+  // docs/lanes/uiwin1.md: in a plan the area under the name, as the plan drawings write it (in one line a small room's
+  // name ran over its walls).
+  const auto gap = tag.rfind("  ");
+  if (!planCutZ_ || gap == std::string::npos) return tag;
+  return tag.substr(0, gap) + "\n" + tag.substr(gap + 2);
+}
+
 void Viewport::syncRoomTags() {
   // Only when a room is shown: its area follows the walls, whatever was edited.
   bool any = false;
@@ -3962,7 +4003,7 @@ void Viewport::syncRoomTags() {
     roomTags_[r.id] = doc::roomTagText(r);
     const auto it = labels_.find(r.id);
     if (it == labels_.end()) continue;
-    it->second->SetText(TCollection_ExtendedString(roomTags_[r.id].c_str(), Standard_True));
+    it->second->SetText(TCollection_ExtendedString(roomTagShown(roomTags_[r.id]).c_str(), Standard_True));
     context_->Redisplay(it->second, Standard_False);
   }
 }
@@ -4641,6 +4682,20 @@ void Viewport::fitAll() {
   view_->FitAll(box, 0.08, Standard_False);
   view_->ZFitAll();
   redraw();
+}
+
+void Viewport::fitWhenCropped() {
+  if (view_.IsNull()) return;
+  Bnd_Box box;
+  for (const auto& [id, entry] : entries_)
+    if (const doc::Object* o = modeler_.document().find(id); o && o->kind() != doc::ObjectKind::Guide && o->kind() != doc::ObjectKind::Annotation)
+      box.Add(geom::exactBounds(entry.canonicalWorld));
+  if (box.IsVoid()) return;
+  const gp_Pnt a = box.CornerMin(), b = box.CornerMax();
+  for (int i = 0; i < 8; ++i) {
+    const snap::ScreenPoint p = project(gp_Pnt(i & 1 ? b.X() : a.X(), i & 2 ? b.Y() : a.Y(), i & 4 ? b.Z() : a.Z()));
+    if (p.x < 0 || p.y < 0 || p.x > width() || p.y > height()) return fitAll();
+  }
 }
 
 bool Viewport::fitWhenOutOfView(const doc::ObjectId& id) {

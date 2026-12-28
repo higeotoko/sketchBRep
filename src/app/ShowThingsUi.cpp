@@ -162,6 +162,7 @@ void MainWindow::setUpSectionChip() {
   addToolBarBreak(Qt::TopToolBarArea);
   addToolBar(Qt::TopToolBarArea, bar);
   bar->hide();
+  connect(viewport_, &Viewport::viewLockChanged, this, [this] { QTimer::singleShot(0, this, &MainWindow::refreshSectionChip); });
   connect(sectionChip_, &QPushButton::clicked, this, [this] {
     if (sectionVisibleAction_ && sectionVisibleAction_->isChecked()) sectionVisibleAction_->trigger();
     refreshSectionChip();
@@ -173,7 +174,7 @@ void MainWindow::refreshSectionChip() {
   if (!sectionChip_) return;
   const auto& settings = modeler_.document().settings();
   QStringList names;
-  if (settings.sectionDisplay.cuts)
+  if (settings.sectionDisplay.cuts && !viewport_->planCut())  // docs/lanes/uiwin1.md: a plan is not cut by it
     for (const auto& s : settings.sections)
       if (s.active) names << QString::fromStdString(s.name);
   auto* bar = findChild<QToolBar*>(QStringLiteral("sectionCutBar"));

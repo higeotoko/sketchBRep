@@ -2,6 +2,7 @@
 #include "sbr/ConstructionGuide.h"
 #include "Tools.h"
 #include "FurnishingTool.h"  // lane furniture1
+#include "WallDrag.h"
 #include "OpeningGrips.h"  // lane gui3
 #include "sbr/WallTypes.h"
 #include <chrono>
@@ -230,6 +231,13 @@ FurnishingGrips& SelectTool::furnishingGrips() {
   return *furnishingGrips_;
 }
 
+WallDrag& SelectTool::wallDrag() {
+  if (!wallDrag_) wallDrag_ = std::make_shared<WallDrag>(host_, recent_);
+  return *wallDrag_;
+}
+
+bool SelectTool::underway() const { return wallDrag_ && wallDrag_->dragging(); }
+
 void SelectTool::deactivate() {
   cancel();
   openingGrips().clear();
@@ -244,11 +252,13 @@ void SelectTool::selectionChanged() {
 }
 
 void SelectTool::applyMeasurement(const QString& text) {
+  if (wallDrag().applyMeasurement(text)) return;
   if (!host_.wholeSelection().empty() && selectedFurnishingOf(host_) && furnishingGrips().applyMeasurement(text)) return;
   openingGrips().applyMeasurement(text);
 }
 
 void SelectTool::mouseMove(const ToolEvent& e) {
+  if (wallDrag().mouseMove(e)) return;
   // Lane codereview2: the view has one set of grips: those of what was selected before go first, and what is selected shows its own.
   if (furnishingGrips().stale()) {
     furnishingGrips().clear();
@@ -370,7 +380,9 @@ std::optional<std::pair<doc::ObjectId, std::size_t>> planOpeningAt(ToolHost& hos
 // the wall under the cursor, when what was picked is a frame's. Alt picks the frame as before.
 std::optional<doc::ObjectId> planWallOverFrame(ToolHost& host, const ToolEvent& e, const doc::ObjectId& picked) {
   const auto cut = host.viewport().planCut();
-  if (!cut || (e.modifiers & Qt::AltModifier) || !host.viewport().inFrame(picked)) return std::nullopt;
+  // docs/lanes/uiwin1.md: and the grid line it stands on (a click on the middle of a wall took the whole grid).
+  if (!cut || (e.modifiers & Qt::AltModifier)) return std::nullopt;
+  if (!host.viewport().inFrame(picked) && !host.modeler().gridSpec(host.modeler().document().rootOf(picked))) return std::nullopt;
   const snap::Ray ray = host.viewport().rayAt(e.pos);
   if (std::abs(ray.direction.Z()) <= 1e-6) return std::nullopt;
   const auto wall = host.modeler().wallAt(ray.origin.Translated(gp_Vec(ray.direction) * ((*cut - ray.origin.Z()) / ray.direction.Z())));
@@ -392,6 +404,7 @@ void SelectTool::mousePress(const ToolEvent& e) {
   // without Ctrl / Shift also takes it to drag along its wall; on a grip of the selected one, to drag that end.
   openingGrips().cancel();
   furnishingGrips().cancel();
+  wallDrag().cancel();
   if (!(e.modifiers & Qt::AltModifier)) {
     if (mode == Mode::Replace && (openingGrips().pressGrip(e) || furnishingGrips().pressGrip(e))) return;
     if (const auto under = openingUnderCursor(host_, e)) {
@@ -512,7 +525,13 @@ void SelectTool::mousePress(const ToolEvent& e) {
                                              "roof_gutter", "downspout", "snow_guard", "skylight", "ridge_vent"};  // docs/lanes/roofparts1.md
     if (const auto k = owner->attributes.find("kind"); k != owner->attributes.end() && parts.count(k->second)) {
       sinceDoubleClick_.invalidate();
+      if (mode == Mode::Replace && wallDrag().arm(e, picked->objectId)) {  // selected already: a drag moves it
+        boxStart_.reset();
+        return;
+      }
       apply(host_.viewport().allElements(picked->objectId), {}, mode);
+      if (mode == Mode::Replace && k->second == "wall" && host_.viewport().planCut())
+        host_.setStatus(QObject::tr("壁を選びました。もう一度押してそのままドラッグすると動かせます（通り芯に吸い付きます）"));
       return;
     }
   }
@@ -528,6 +547,7 @@ void SelectTool::mousePress(const ToolEvent& e) {
 }
 
 void SelectTool::cancel() {
+  wallDrag().cancel();
   openingGrips().cancel();
   furnishingGrips().cancel();
   boxStart_.reset();
@@ -535,6 +555,12 @@ void SelectTool::cancel() {
 }
 
 void SelectTool::mouseRelease(const ToolEvent& e) {
+  release(e);
+  host_.clickedInView();
+}
+
+void SelectTool::release(const ToolEvent& e) {
+  if (wallDrag().mouseRelease(e)) return;
   if (openingGrips().mouseRelease(e)) return;
   if (furnishingGrips().mouseRelease(e)) return;  // lane furniture1
   if (!boxStart_) return;
@@ -1626,7 +1652,50 @@ void DoorSwingTool::mousePress(const ToolEvent& e) {
 QString WallTool::startText() const { return QObject::tr("クリック：壁の始点\n寸法は ツール › 設定（壁・部材・床・開口）› 壁の設定 で変えます"); }
 
 QString WallTool::finishedText(std::size_t created) const {
+  if (madeInside_)
+    return QObject::tr("室内なので、内壁（石膏ボード両面）で %1 枚作りました。外壁にする時は、壁を選んで上の一覧から仕様を選びます（Ctrl+Z で戻せます）").arg(created);
   return QObject::tr("壁を %1 枚作成しました（Ctrl+Z で戻せます）").arg(created);
+}
+
+namespace {
+// docs/lanes/uiwin1.md: whether a line drawn lies inside the house: the outside walls standing at that height go round the middle of
+// each of its segments (met an odd number of times whichever way one looks; an outline still open does not).
+bool insideTheHouse(const doc::Document& document, const std::vector<gp_Pnt>& points) {
+  std::vector<std::pair<gp_Pnt, gp_Pnt>> round;
+  const double z = points.front().Z() + 100.0;
+  for (const doc::Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind"), type = o.attributes.find("wall_type");
+    if (kind == o.attributes.end() || kind->second != "wall" || type == o.attributes.end() || type->second.rfind("exterior", 0) != 0) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid() || box.CornerMin().Z() > z || box.CornerMax().Z() < z) continue;
+    if (const auto line = doc::Modeler::wallReferenceLine(document, o)) round.push_back(*line);
+  }
+  if (round.size() < 3) return false;
+  bool any = false;
+  for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+    if (points[i].Distance(points[i + 1]) < 1.0) continue;
+    const double x = (points[i].X() + points[i + 1].X()) / 2, y = (points[i].Y() + points[i + 1].Y()) / 2;
+    for (const auto& [dx, dy] : {std::pair{1.0, 0.0137}, {-1.0, 0.0171}, {0.0193, 1.0}, {0.0149, -1.0}}) {
+      int met = 0;
+      for (const auto& [a, b] : round) {
+        const double ex = b.X() - a.X(), ey = b.Y() - a.Y(), den = dx * ey - dy * ex;
+        if (std::abs(den) < 1e-9) continue;
+        const double ax = a.X() - x, ay = a.Y() - y;
+        const double t = (ax * ey - ay * ex) / den, u = (ax * dy - ay * dx) / den;
+        if (std::hypot(ex, ey) > 1.0 && t > -1.0 && t < 1.0 && u >= 0.0 && u <= 1.0) return false;  // on the outside wall itself
+        if (t > 0.0 && u >= 0.0 && u < 1.0) ++met;
+      }
+      if (met % 2 == 0) return false;
+    }
+    any = true;
+  }
+  return any;
+}
+}  // namespace
+
+std::string WallTool::typeFor(const std::vector<gp_Pnt>& points, bool closed) const {
+  if (closed || points.size() < 2 || settings_.type.rfind("exterior", 0) != 0) return settings_.type;
+  return insideTheHouse(host_.modeler().document(), points) ? "interior_board" : settings_.type;
 }
 
 Result<std::size_t> WallTool::commit(const std::vector<gp_Pnt>& points, bool closed) {
@@ -1638,9 +1707,11 @@ Result<std::size_t> WallTool::commit(const std::vector<gp_Pnt>& points, bool clo
   modeler.setMitreNewWalls(settings_.mitre);
   // Lane guifix4: up to the level just above (createWalls puts the top on the level it reaches).
   const double height = heightAt(pts.front().Z()).first;
+  const std::string type = typeFor(points, closed);
+  madeInside_ = type != settings_.type;
   auto walls = settings_.type.empty()
                    ? host_.modeler().createWalls(pts, settings_.thickness, height, settings_.justification)
-                   : host_.modeler().createTypedWalls(pts, height, settings_.type, settings_.core,
+                   : host_.modeler().createTypedWalls(pts, height, type, settings_.core,
                                                       settings_.outsideRight);
   modeler.setMitreNewWalls(was);
   if (!walls) return Result<std::size_t>::failure(walls.error());
@@ -1656,7 +1727,7 @@ TopoDS_Shape WallTool::previewShape(const std::vector<gp_Pnt>& pts) const {
   double t = settings_.thickness;
   double o = settings_.justification < 0 ? 0.0 : settings_.justification > 0 ? -t : -t / 2;
   if (!settings_.type.empty()) {
-    if (const auto type = construction::wallType(settings_.type, settings_.core)) {
+    if (const auto type = construction::wallType(typeFor(pts, false), settings_.core)) {
       // While drawing: the outside to the left (or right) of the line; a closed outline is
       // turned outwards on commit.
       t = type->thickness();

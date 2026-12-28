@@ -337,6 +337,7 @@ class Viewport : public QWidget {
   void setPerspective(bool perspective);
   bool isPerspective() const;
   void fitAll();
+  void fitWhenCropped();  // docs/lanes/uiwin1.md: a file opened zoomed in on a part of the house
   // Plan / elevation mode (docs/44, like Rhino's Top / Front views): a
   // fixed parallel view. Orbiting pans instead, and a point clicked in
   // empty space lands on the view's own work plane (plan: the ground;
@@ -721,6 +722,7 @@ class Viewport : public QWidget {
   std::vector<QString> openingTagTexts_;
   std::map<doc::ObjectId, std::string> roomTags_;
   void syncRoomTags();
+  std::string roomTagShown(const std::string& tag) const;
   void syncWallCuts();
   // The plan cut's line through each wall (walls are cut open, without a cap).
   void syncWallOutlines();
@@ -783,6 +785,7 @@ class Viewport : public QWidget {
   gp_Pnt snapTipPoint_;
   mutable QPoint snapCursor_;  // the cursor of the last snap() query
   Handle(AIS_Shape) highlightFaces_;
+  Handle(AIS_Shape) highlightCut_;  // docs/lanes/uiwin1.md
   Handle(AIS_Shape) highlightEdges_;
   std::vector<ElementRef> highlighted_;
   QCursor toolCursor_;

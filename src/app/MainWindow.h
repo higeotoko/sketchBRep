@@ -72,6 +72,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void setSelection(const std::vector<doc::ObjectId>& ids) override;
   void setElementSelection(const std::vector<ElementRef>& elements) override;
   void setMixedSelection(const std::vector<ElementRef>& elements, const std::vector<doc::ObjectId>& whole) override;
+  void clickedInView() override;
+  bool stagesBehind_ = false;  // docs/lanes/uiwin1.md
   std::vector<doc::ObjectId> wholeSelection() const override;
   std::vector<ElementRef> elementSelection() const override { return elements_; }
   // The opening whose hole the picked faces belong to, when they are all faces of one opening
@@ -615,6 +617,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   QPushButton* roofFrameStaleChip_ = nullptr;
   void checkRoofFrameStale();
   void remakeFrameOffRoof();
+  // docs/lanes/uiwin1.md: a roof changed in the properties takes the frame under it along (one undo step), when nothing of the
+  // frame was changed by hand and it matched the house before.
+  bool frameCanFollowRoof() const;
+  void followRoofWithFrame();
   // Lane wallmove1: bearing walls (筋かい・面材) with no wall drawn under them any more.
   QPushButton* bearingWallsOffChip_ = nullptr;
   void checkBearingWallsOff();

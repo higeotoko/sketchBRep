@@ -1,0 +1,245 @@
+// docs/lanes/uiwin1.md: what was lost to the other tool on the screen (docs/lanes/compare5.md §4): a file opened is seen whole, a plan
+// is not cut by a section, a selected wall is dragged, a roof takes its frame along, an inner wall inside the house, a window at one press.
+#include <QtTest/QtTest>
+#include <QApplication>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QToolButton>
+#include <nlohmann/json.hpp>
+#include "AiBridge.h"
+#include "MainWindow.h"
+#include "PanelDock.h"
+#include "Viewport.h"
+#include "sbr/doc/Modeler.h"
+using namespace sbr;
+using json = nlohmann::json;
+
+namespace {
+constexpr double M = 910;
+json run(app::MainWindow& w, const std::string& command, json args = json::object()) {
+  const json r = json::parse(w.aiBridge()->execute(json{{"command", command}, {"args", args}}.dump()));
+  if (!r.value("ok", false)) qWarning("%s: %s", command.c_str(), r.dump().substr(0, 600).c_str());
+  return r.value("result", json::object());
+}
+void shown(app::MainWindow& w) {
+  w.resize(1600, 950);
+  w.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&w));
+}
+void send(app::Viewport& v, QEvent::Type type, const QPoint& at, Qt::MouseButton button, Qt::MouseButtons down) {
+  QMouseEvent e(type, QPointF(at), v.mapToGlobal(QPointF(at)), button, down, Qt::NoModifier);
+  QApplication::sendEvent(&v, &e);
+}
+void click(app::Viewport& v, const gp_Pnt& p) {
+  const QPoint at = v.toWidget(p);
+  send(v, QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton);
+  send(v, QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton);
+  send(v, QEvent::MouseButtonRelease, at, Qt::LeftButton, Qt::NoButton);
+  QTest::qWait(QApplication::doubleClickInterval() + 20);
+}
+void drag(app::Viewport& v, const gp_Pnt& from, const gp_Pnt& to) {
+  const QPoint a = v.toWidget(from), b = v.toWidget(to);
+  send(v, QEvent::MouseMove, a, Qt::NoButton, Qt::NoButton);
+  send(v, QEvent::MouseButtonPress, a, Qt::LeftButton, Qt::LeftButton);
+  for (int i = 1; i <= 4; ++i) send(v, QEvent::MouseMove, a + (b - a) * i / 4, Qt::NoButton, Qt::LeftButton);
+  send(v, QEvent::MouseButtonRelease, b, Qt::LeftButton, Qt::NoButton);
+  QTest::qWait(QApplication::doubleClickInterval() + 20);
+}
+double middleY(app::MainWindow& w, const std::string& id) {
+  const Bnd_Box b = w.modeler().document().worldBounds(*w.modeler().document().find(id));
+  return (b.CornerMin().Y() + b.CornerMax().Y()) / 2;
+}
+std::string attribute(app::MainWindow& w, const std::string& id, const char* key) {
+  const auto* o = w.modeler().document().find(id);
+  const auto it = o ? o->attributes.find(key) : std::map<std::string, std::string>::const_iterator{};
+  return o && it != o->attributes.end() ? it->second : std::string();
+}
+// Outside walls round 6 x 4 bays, and one inside on Y = 2 bays; in the plan of the ground.
+std::string house(app::MainWindow& w) {
+  run(w, "set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 2700}}}}});
+  run(w, "create_grid", {{"x_spacings", {M, M, M, M, M, M}}, {"y_spacings", {M, M, M, M}}});
+  run(w, "create_wall", {{"points", {{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2700}});
+  return run(w, "create_wall", {{"points", {{0, 2 * M}, {4 * M, 2 * M}}}, {"type", "interior_board"}, {"height", 2700}}).at("ids")[0];
+}
+void plan(app::MainWindow& w) {
+  run(w, "ui_plan", {{"level", "1FL"}});
+  w.viewport().fitAll();
+  w.viewport().syncNow();
+  QTest::qWait(50);
+}
+}  // namespace
+
+class UiWin1Gui : public QObject {
+  Q_OBJECT
+ private slots:
+  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+  void aFileOpensWholeAndAPlanIsNotCut() {
+    app::MainWindow w;
+    shown(w);
+    house(w);
+    doc::SectionPlane cut;
+    cut.name = "B-B";
+    cut.origin = {3 * M, 0, 0};
+    cut.normal = {1, 0, 0};
+    cut.active = true;
+    w.modeler().document().settings().sections.push_back(cut);
+    w.modeler().setSectionVisible(true);
+    w.viewport().syncNow();
+    const gp_Pnt away(5 * M, 2 * M, 500);
+    QVERIFY(w.viewport().cutAway(away));
+    plan(w);
+    QVERIFY(!w.viewport().cutAway(away));  // a plan is whole
+    auto* chip = w.findChild<QPushButton*>(QStringLiteral("sectionCutChip"));
+    QTRY_VERIFY(chip && !chip->isVisible());
+    w.viewport().unlockView();
+    QVERIFY(w.viewport().cutAway(away));  // and back in 3D the section cuts as it did
+    QTRY_VERIFY(chip->isVisible());
+    w.viewport().fitObjects({w.modeler().document().objects().back().id});  // zoomed in on a part
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("cut.sbr"));
+    QVERIFY(w.saveFile(path));
+    app::MainWindow other;
+    shown(other);
+    QVERIFY(other.openFile(path));
+    QVERIFY(!other.viewport().cutAway(away));
+    QVERIFY(other.modeler().history().isClean());
+    QVERIFY(other.modeler().document().settings().sections.front().active);  // still the one chosen
+    for (const gp_Pnt& p : {gp_Pnt(0, 0, 0), gp_Pnt(6 * M, 4 * M, 2700), gp_Pnt(6 * M, 0, 0), gp_Pnt(0, 4 * M, 0)})
+      QVERIFY(other.viewport().rect().contains(other.viewport().toWidget(p)));
+  }
+
+  void aSelectedWallIsDragged() {
+    app::MainWindow w;
+    shown(w);
+    const std::string inner = house(w);
+    plan(w);
+    w.activateTool(app::MainWindow::ToolId::Select);
+    auto& v = w.viewport();
+    const gp_Pnt on(1.5 * M, 2 * M, 1100);
+    const auto steps = w.modeler().history().undoCount();
+    click(v, on);
+    QCOMPARE(w.selection(), std::vector<doc::ObjectId>{inner});
+    QCOMPARE(w.modeler().history().undoCount(), steps);
+    drag(v, on, on.Translated(gp_Vec(120, M + 25, 0)));  // near Y4: on it, and only across the wall
+    QVERIFY2(std::abs(middleY(w, inner) - 3 * M) < 0.5, qPrintable(QString::number(middleY(w, inner))));
+    QCOMPARE(w.selection(), std::vector<doc::ObjectId>{inner});
+    QCOMPARE(w.modeler().history().undoCount(), steps + 1);
+    w.modeler().undo();
+    QVERIFY(std::abs(middleY(w, inner) - 2 * M) < 0.5);
+    // A distance typed after: the same step.
+    w.setSelection({});
+    click(v, on);
+    drag(v, on, on.Translated(gp_Vec(0, M, 0)));
+    QTest::keyClicks(&v, QStringLiteral("600"));
+    QTest::keyClick(&v, Qt::Key_Return);
+    QVERIFY2(std::abs(middleY(w, inner) - 2 * M - 600) < 0.5, qPrintable(QString::number(middleY(w, inner))));
+    QCOMPARE(w.modeler().history().undoCount(), steps + 1);
+    // Not selected: a drag from it is a box of selection as before.
+    w.modeler().undo();
+    w.setSelection({});
+    drag(v, on, on.Translated(gp_Vec(0, 400, 0)));
+    QVERIFY(std::abs(middleY(w, inner) - 2 * M) < 0.5);
+  }
+
+  void insideTheHouseItIsAnInnerWall() {
+    app::MainWindow w;
+    shown(w);
+    house(w);
+    plan(w);
+    const auto draw = [&](const gp_Pnt& a, const gp_Pnt& b) {
+      std::set<std::string> before;
+      for (const auto& o : w.modeler().document().objects()) before.insert(o.id);
+      auto* kind = w.findChild<QComboBox*>(QStringLiteral("architectureWallType"));
+      const int siding = kind->findData(QStringLiteral("exterior_siding"));
+      kind->setCurrentIndex(siding);
+      w.setSelection({});
+      emit kind->activated(siding);
+      click(w.viewport(), a);
+      click(w.viewport(), b);
+      QTest::keyClick(&w.viewport(), Qt::Key_Return);
+      for (const auto& o : w.modeler().document().objects())
+        if (!before.count(o.id) && attribute(w, o.id, "kind") == "wall") return attribute(w, o.id, "wall_type");
+      return std::string("none");
+    };
+    QCOMPARE(QString::fromStdString(draw({2 * M, 2 * M, 0}, {2 * M, 4 * M, 0})), QStringLiteral("interior_board"));
+    QCOMPARE(QString::fromStdString(draw({7 * M, 0, 0}, {7 * M, 2 * M, 0})), QStringLiteral("exterior_siding"));
+  }
+
+  void aWindowAtOnePress() {
+    app::MainWindow w;
+    shown(w);
+    house(w);
+    plan(w);
+    auto* button = w.findChild<QToolButton*>(QStringLiteral("architectureWindow"));
+    QVERIFY(button && button->isVisible());
+    QTest::mouseClick(button, Qt::LeftButton);
+    click(w.viewport(), {3 * M, 0, 1100});
+    bool found = false;
+    for (const auto& o : w.modeler().document().objects())
+      if (const auto list = w.modeler().openings(o.id); list)
+        for (const auto& op : *list) found |= std::abs(op.along - 1690) < 1 && std::abs(op.height - 1170) < 1;
+    QVERIFY2(found, qPrintable(w.statusText()));
+    QVERIFY(w.findChild<QToolButton*>(QStringLiteral("architectureDoor")));
+  }
+
+  // 工程 in front: a click in the view brings the attributes, a click on nothing brings 工程 back.
+  void whatIsClickedShowsItsAttributes() {
+    app::MainWindow w;
+    shown(w);
+    house(w);
+    w.showPermitWorkflow();
+    plan(w);
+    w.activateTool(app::MainWindow::ToolId::Select);
+    QTest::qWait(100);
+    auto* steps = w.findChild<app::PanelDock*>(QStringLiteral("permitWorkflowDock"));
+    auto* attributes = w.findChild<app::PanelDock*>(QStringLiteral("propertiesDock"));
+    QVERIFY(steps && attributes && steps->inFront());
+    click(w.viewport(), {1.5 * M, 2 * M, 1100});
+    QTRY_VERIFY(attributes->inFront());
+    click(w.viewport(), {9 * M, -1 * M, 1100});
+    QTRY_VERIFY(steps->inFront());
+  }
+
+  void aRoofTakesItsFrameAlong() {
+    app::MainWindow w;
+    shown(w);
+    const json first = run(w, "generate_frame", {{"inputs", {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"}}}, {"preview", false}, {"expected_revision", w.modeler().history().revision()}});
+    double plate = 0;
+    for (const auto& l : w.modeler().levels())
+      if (l.id == first.at("levels").at("eave_top").get<std::string>()) plate = l.elevation;
+    run(w, "create_roof", {{"outline", {{0, 0}, {8 * M, 0}, {8 * M, 6 * M}, {0, 6 * M}}}, {"kind", "gable"}, {"height", plate}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 455}});
+    std::string roof;
+    for (const auto& o : w.modeler().document().objects())
+      if (attribute(w, o.id, "kind") == "roof") roof = o.id;
+    run(w, "generate_frame", {{"replace", first.at("frame")}, {"inputs", json::object()}, {"preview", false}, {"expected_revision", w.modeler().history().revision()}});
+    const auto top = [&] {
+      double z = 0;
+      for (const auto& o : w.modeler().document().objects())
+        if (o.attributes.count("frame_key") && !o.shape.IsNull()) z = std::max(z, w.modeler().document().worldBounds(o).CornerMax().Z());
+      return z;
+    };
+    const double before = top();
+    const auto steps = w.modeler().history().undoCount();
+    auto* chip = w.findChild<QPushButton*>(QStringLiteral("roofFrameStaleChip"));
+    w.setSelection({roof});
+    auto* pitch = w.findChild<QDoubleSpinBox*>(QStringLiteral("roofSize_pitch"));
+    QVERIFY(pitch);
+    pitch->setValue(5);
+    emit pitch->editingFinished();
+    QTRY_VERIFY2_WITH_TIMEOUT(top() > before + 200, qPrintable(w.statusText() + w.lastError()), 20000);
+    QCOMPARE(w.modeler().history().undoCount(), steps + 1);
+    QTest::qWait(1500);
+    QVERIFY(chip->isHidden());
+    w.modeler().undo();
+    QVERIFY(std::abs(top() - before) < 0.5);
+    QTest::qWait(1500);
+    QVERIFY(chip->isHidden());
+  }
+};
+QTEST_MAIN(UiWin1Gui)
+#include "test_uiwin1_gui.moc"

@@ -33,7 +33,8 @@ inline QString hintWith(const QString& hint, const QString& tail) {
 }
 struct FacePick;
 class OpeningGrips;  // lane gui3 (OpeningGrips.h)
-class FurnishingGrips;  // lane furniture1 (FurnishingTool.h)
+class FurnishingGrips;
+class WallDrag;  // lane furniture1 (FurnishingTool.h)
 
 class Viewport;
 struct ElementRef;
@@ -80,6 +81,8 @@ class ToolHost {
   virtual void beginTextEntry(const QString& label, const QString& text) {
     setMeasurement(label, text);
   }
+  // docs/lanes/uiwin1.md: the select tool's click in the view is over (something is selected, or nothing is any more).
+  virtual void clickedInView() {}
   // The paint tool picked up a material (Alt+click): the panel follows.
   virtual void materialPicked(const std::string&) {}
   // Brings the material library into view (paint tool without a material).
@@ -209,6 +212,8 @@ class SelectTool : public Tool {
   void applyMeasurement(const QString& text) override;
   // Lane uxwalk3: something else (or an opening) selected: the grips of the opening selected, at once.
   void selectionChanged();
+  bool underway() const override;  // a wall being dragged
+  bool drawsByDragging() const override { return false; }
 
   // Windows SketchUp: no key replaces the selection, Ctrl adds only, Shift
   // toggles, Ctrl+Shift removes only - for clicks and boxes alike.
@@ -242,6 +247,10 @@ class SelectTool : public Tool {
   // Lane furniture1: a 造作 dragged, its grips.
   std::shared_ptr<FurnishingGrips> furnishingGrips_;
   FurnishingGrips& furnishingGrips();
+  // docs/lanes/uiwin1.md: the wall selected, dragged across its line in a plan.
+  std::shared_ptr<WallDrag> wallDrag_;
+  void release(const ToolEvent& e);
+  WallDrag& wallDrag();
 };
 
 // Shared inference handling (Shift lock, arrow-key axis locks).
@@ -396,6 +405,9 @@ class WallTool : public PlanPolylineTool {
   // The foot's height: the first point's, else the plan's floor (the level drawn on), else the work plane's.
   double planZ() const;
   QString heightText() const;
+  // docs/lanes/uiwin1.md: the outside wall chosen, drawn inside the house: the inner wall.
+  std::string typeFor(const std::vector<gp_Pnt>& points, bool closed) const;
+  bool madeInside_ = false;
   Settings settings_;
 };
 

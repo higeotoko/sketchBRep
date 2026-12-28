@@ -1276,10 +1276,13 @@ void MainWindow::buildUi() {
                 }
               }
               else return;
+              const bool frameFollows = frameCanFollowRoof();
               const Status s = modeler_.changeRoof(id, spec);
               if (!s) {
                 reportError(tr("屋根を変更できません: %1").arg(userMessage(QString::fromStdString(s.message()))));
                 refreshPanels();
+              } else if (frameFollows) {
+                followRoofWithFrame();
               }
             });
           });
@@ -3344,7 +3347,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     fittingKind->setToolTip(tr("建具の形式と開口寸法を設定します。開口寸法が未登録の型は、今の開口寸法で使います。"
                                "壁をクリックして配置し、開き方のある扉はマウスを動かしてもう一度クリック"));
     fittingKind->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    bar->addWidget(fittingKind);
+    QAction* fittingAction = bar->addWidget(fittingKind);
     // docs/lanes/sash.md: a catalog product for the openings to come, the usual ones first; a click on a wall then puts
     // the opening at the product's size with the product on it (one undo step).
     auto* sashButton = new QToolButton(bar);
@@ -3398,6 +3401,21 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
       }
       picker->setCurrentIndex(selectedType.isEmpty() ? selectedStandard : std::max(0, picker->findData(selectedType)));
     });
+    // docs/lanes/uiwin1.md: a window, a door at one press (「開口」 alone makes a bare hole): the usual ones of the list.
+    const struct { const char* name; QString word, tip; int index; } usual[] = {
+        {"architectureWindow", tr("窓"), tr("引違い窓 1690×1170・腰 900 を置きます：平面の壁をクリック。ほかの窓は右の一覧から"), 7},
+        {"architectureDoor", tr("戸"), tr("片開きドア 800×2000 を置きます：平面の壁をクリックし、開く側へマウスを動かしてもう一度クリック。ほかの戸は右の一覧から"), 1}};
+    for (const auto& one : usual) {
+      auto* button = new QToolButton(bar);
+      button->setObjectName(QLatin1String(one.name));
+      button->setText(one.word);
+      button->setToolTip(one.tip);
+      bar->insertWidget(fittingAction, button);
+      connect(button, &QToolButton::clicked, this, [fittingKind, index = one.index] {
+        fittingKind->setCurrentIndex(index);
+        emit fittingKind->activated(index);
+      });
+    }
     connect(fittingKind, &QComboBox::activated, this, [this, fittingKind, applyType, standardCount](int index) {
       if (index >= standardCount) {
         const QString name = fittingKind->itemData(index).toString();
@@ -5250,6 +5268,23 @@ void MainWindow::setSelection(const std::vector<doc::ObjectId>& ids) {
   viewport_->setSelection(ids);
   refreshPanels();
   showPropertiesTab();
+}
+
+// docs/lanes/uiwin1.md: a thing clicked in the view brings its attributes over the stages (「属性を見る」 had to be pressed each time);
+// clicked away, the stages are back. The lists of a check stay (one goes through them by clicking their things).
+void MainWindow::clickedInView() {
+  QTimer::singleShot(0, this, [this] {
+    auto* stages = findChild<PanelDock*>(QStringLiteral("permitWorkflowDock"));
+    if (!stages || stages->isHidden() || stages->isFloating()) {
+      stagesBehind_ = false;
+    } else if (!selection_.empty() && stages->inFront() && rightColumn_->workInFront()) {
+      rightColumn_->showAttributes();
+      stagesBehind_ = true;
+    } else if (selection_.empty() && stagesBehind_) {
+      stages->raise();
+      stagesBehind_ = false;
+    }
+  });
 }
 
 void MainWindow::showPropertiesTab() {
@@ -9198,6 +9233,13 @@ bool MainWindow::openFile(const QString& path) {
     reportError(tr("開けませんでした: %1").arg(QString::fromStdString(s.message())));
     return false;
   }
+  // docs/lanes/uiwin1.md: a house opened is seen whole: saved cut by a section, it opened with its front half gone. The section
+  // stays as it was chosen (表示 › 断面 › 断面カットを表示); how it is looked at is no change to the file.
+  bool wasCut = false;
+  if (auto& settings = modeler_.document().settings(); settings.sectionDisplay.cuts && std::any_of(settings.sections.begin(), settings.sections.end(), [](const auto& p) { return p.active; })) {
+    settings.sectionDisplay.cuts = false;
+    wasCut = true;
+  }
   startRecipeVerification();
   sources_->clear();
   combinedHeightDraft_.reset();
@@ -9206,6 +9248,7 @@ bool MainWindow::openFile(const QString& path) {
   setSelection({});
   viewport_->syncNow();
   viewport_->restoreCamera(modeler_.document().settings().camera);
+  viewport_->fitWhenCropped();
   perspectiveAction_->setChecked(modeler_.document().settings().camera.perspective);
   refreshScenes();
   if (!warnings.empty()) {
@@ -9216,6 +9259,7 @@ bool MainWindow::openFile(const QString& path) {
   updateTitle();
   // Lane uxwalk1: a model opened is looked at first: a click to see something must not draw a rectangle on it.
   activateTool(ToolId::Select);
+  if (wasCut) setStatus(tr("全体を表示して開きました（保存した時の断面で切るには：表示 › 断面 › 断面カットを表示）"));
   return true;
 }
 

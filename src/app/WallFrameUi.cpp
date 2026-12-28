@@ -10,6 +10,8 @@
 #include <QString>
 #include <nlohmann/json.hpp>
 
+#include <QGuiApplication>
+
 #include "AiBridge.h"
 #include "MeaningColors.h"
 #include "MainWindow.h"
@@ -244,6 +246,50 @@ void MainWindow::remakeFrameOffRoof() {
     if (keep != QMessageBox::Yes || previewTimberFrame("{}", frame, true)) return;
   }
   reportError(lastError_);
+}
+
+bool MainWindow::frameCanFollowRoof() const {
+  if (!construction::framesOffTheirRoofs(modeler_.document()).empty()) return false;
+  try {
+    for (const auto& f : construction::wallFramesStale(modeler_).value("frames", json::array()))
+      if (f.value("stale", false)) return false;  // it would take the walls' changes too: asked for by its own button
+  } catch (const std::exception&) {
+    return false;
+  }
+  return true;
+}
+
+void MainWindow::followRoofWithFrame() {
+  const auto offs = construction::framesOffTheirRoofs(modeler_.document());
+  if (offs.size() != 1) return;
+  const doc::Object* frame = modeler_.document().find(offs.front().frame);
+  const auto* group = frame ? std::get_if<doc::GroupNode>(&frame->recipe.base) : nullptr;
+  if (!group) return;
+  const json manifest = json::parse(group->constructionFrame, nullptr, false);
+  // 登り梁 ask for the roof's height, which is the person's to answer.
+  if (!manifest.is_object() || !manifest.value("inputs", json::object()).value("noboribari", json::array()).empty()) return;
+  const json command = {{"command", "generate_frame"},
+                        {"args", {{"system", "timber"}, {"recipe", "post_beam_2storey"}, {"inputs", json::object()},
+                                  {"replace", offs.front().frame}, {"preview", false},
+                                  {"expected_revision", modeler_.history().revision()}}}};
+  const bool waiting = QGuiApplication::overrideCursor() == nullptr;
+  if (waiting) QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+  modeler_.history().beginAmend();  // the roof and its frame: one step to take back
+  std::string answer;
+  try {
+    answer = aiBridge_->executeForPerson(command.dump());
+  } catch (const std::exception&) {
+  }
+  modeler_.history().endAmend();
+  if (waiting) QGuiApplication::restoreOverrideCursor();
+  const json response = json::parse(answer, nullptr, false);
+  // Refused (a member changed by hand...): the roof is changed and the notice with its button is there, as before.
+  if (!response.is_object() || !response.value("ok", false)) return;
+  // Of what it tells only what is to be done next: the foundation is not made again by itself.
+  QString foundation;
+  for (const auto& w : response.value("result", json::object()).value("warnings", json::array()))
+    if (w.is_string() && w.get<std::string>().find("作り直す前の土台から作られています") != std::string::npos) foundation = QString::fromStdString(w.get<std::string>());
+  setStatus(tr("屋根を変え、小屋組も合わせて作り直しました（Ctrl+Z 1 回で両方戻ります）") + (foundation.isEmpty() ? QString() : tr("。") + foundation));
 }
 
 void MainWindow::checkWallFrameStale() {
