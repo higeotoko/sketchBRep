@@ -226,8 +226,9 @@ TEST_P(ReadfixExampleH, SheetsReadAndPointAtSheetsThatAreThere) {
         if (static const std::regex vnkq(R"(N·K·Q = ([0-9]+) × ([0-9.]+) = ([0-9.]+))"); std::regex_search(w.text, f, vnkq))
           EXPECT_NEAR(std::stod(f[1]) * std::stod(f[2]), std::stod(f[3]), 0.0501) << w.text;
       }
-      // 1. the sheets of a table all have its row names
-      if (set->names[i].rfind("横架材の検討表（", 0) == 0 && !has(set->names[i], "足りない入力")) {
+      // 1. the sheets of a table all have its row names (base498: notes too many for a sheet are a table of their own, headed 注)
+      const bool notesOnly = has(all, "\n注\n") && !has(all, "\n判定\n");
+      if (set->names[i].rfind("横架材の検討表（", 0) == 0 && !has(set->names[i], "足りない入力") && !notesOnly) {
         EXPECT_TRUE(has(all, "\n位置\n")) << where;
         EXPECT_TRUE(has(all, "\n理由・直し方\n")) << where;
         EXPECT_FALSE(has(all, "-0〜")) << where;  // 7
