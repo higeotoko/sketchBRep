@@ -5970,7 +5970,7 @@
  ],
  "districtPlan": "{\"agreement\":{\"source\":{\"title\":\"架空の地番のため照合していない（例題の前提）\"},\"status\":\"outside\"},\"district\":{\"source\":{\"title\":\"架空の地番のため照合していない（例題の前提）\"},\"status\":\"outside\"}}",
  "elementTypes": "{\"ジエスタ2防火戸 k2仕様 片開き 924×2330\":{\"fitting\":{\"type\":\"swing_single\"},\"opening_size\":{\"height\":2330.0,\"sill\":0.0,\"width\":924.0},\"part\":\"fitting\"},\"ラシッサ 標準ドア 旗丁番 07720\":{\"fitting\":{\"type\":\"swing_single\"},\"opening_size\":{\"height\":2023.0,\"sill\":0.0,\"width\":778.0},\"part\":\"fitting\"},\"屋根 金属板 立平葺き\":{\"layers\":[{\"name\":\"金属板（立平葺き）\",\"thickness\":0.4},{\"name\":\"下葺き材（ルーフィング）\",\"thickness\":1.0},{\"name\":\"野地板（構造用合板）\",\"thickness\":12.0},{\"name\":\"垂木（小屋組）\",\"thickness\":60.0}],\"part\":\"roof\",\"thickness\":73.4},\"防火戸FG-H シャッター付引違い窓（手動） テラス 25620\":{\"fitting\":{\"type\":\"sliding_double\"},\"opening_size\":{\"height\":2000.0,\"sill\":0.0,\"width\":2560.0},\"part\":\"fitting\"},\"防火戸FG-H シャッター付引違い窓（手動） マド 25613\":{\"fitting\":{\"type\":\"sliding_double\"},\"opening_size\":{\"height\":1300.0,\"sill\":900.0,\"width\":2560.0},\"part\":\"fitting\"},\"防火戸FG-H 単体引違い窓 テラス 16520\":{\"fitting\":{\"type\":\"sliding_double\"},\"opening_size\":{\"height\":2000.0,\"sill\":0.0,\"width\":1650.0},\"part\":\"fitting\"},\"防火戸FG-H 単体引違い窓 マド 07411\":{\"fitting\":{\"type\":\"sliding_double\"},\"opening_size\":{\"height\":1100.0,\"sill\":900.0,\"width\":740.0},\"part\":\"fitting\"},\"防火戸FG-H 単体引違い窓 マド 07809\":{\"fitting\":{\"type\":\"sliding_double\"},\"opening_size\":{\"height\":900.0,\"sill\":1200.0,\"width\":780.0},\"part\":\"fitting\"},\"防火戸FG-H 単体引違い窓 マド 16511\":{\"fitting\":{\"type\":\"sliding_double\"},\"opening_size\":{\"height\":1100.0,\"sill\":900.0,\"width\":1650.0},\"part\":\"fitting\"}}",
- "equipment": "[{\"control\":\"24時間連続運転（洗面・浴室は壁スイッチ）\",\"count\":3,\"kind\":\"ventilation\",\"location\":\"LDK・主寝室・洗面・浴室 壁付け（給気口は各居室）\",\"model\":\"架空の品番（例題）\",\"name\":\"第3種換気（架空）\",\"source\":\"架空のカタログ（品番も架空の品番（例題））\",\"value\":\"比消費電力 0.3 W/(m3/h)\"},{\"control\":\"リモコン（湯温）\",\"count\":1,\"kind\":\"hot_water\",\"location\":\"屋外 外壁\",\"name\":\"潜熱回収型給湯器（架空）\",\"source\":\"架空のカタログ\",\"value\":\"モード熱効率 83.7%\"},{\"control\":\"リモコン（温度・運転モード）\",\"count\":3,\"kind\":\"heating_cooling\",\"location\":\"各居室 壁掛け\",\"name\":\"ルームエアコン（架空）\",\"source\":\"架空のカタログ\",\"value\":\"エネルギー消費効率の区分（い）\"},{\"control\":\"壁スイッチ（入切）\",\"count\":1,\"kind\":\"lighting\",\"location\":\"各室 天井\",\"name\":\"LED 照明（架空）\",\"source\":\"架空のカタログ\",\"value\":\"全てLED\"}]",
+ "equipment": "[{\"control\":\"24時間連続運転（洗面・浴室は壁スイッチ）\",\"count\":3,\"kind\":\"ventilation\",\"location\":\"LDK・主寝室・洗面・浴室 壁付け（給気口は各居室）\",\"model\":\"架空の品番（例題）\",\"name\":\"第3種換気（架空）\",\"source\":\"架空のカタログ（品番も架空の品番（例題））\",\"value\":\"比消費電力 0.3 W/(m3/h)\"},{\"control\":\"リモコン（湯温）\",\"count\":1,\"kind\":\"hot_water\",\"location\":\"屋外 外壁\",\"name\":\"潜熱回収型給湯器（架空）\",\"source\":\"架空のカタログ\",\"value\":\"モード熱効率 83.7%\"},{\"control\":\"リモコン（温度・運転モード）\",\"count\":4,\"kind\":\"heating_cooling\",\"location\":\"各居室 壁掛け\",\"name\":\"ルームエアコン（架空）\",\"source\":\"架空のカタログ\",\"value\":\"エネルギー消費効率の区分（い）\"},{\"control\":\"壁スイッチ（入切）\",\"count\":1,\"kind\":\"lighting\",\"location\":\"各室 天井\",\"name\":\"LED 照明（架空）\",\"source\":\"架空のカタログ\",\"value\":\"全てLED\"}]",
  "floorPostProducts": "{\"products\":[{\"adjust_max_mm\":700.0,\"adjust_min_mm\":200.0,\"load_kn\":9.0,\"name\":\"鋼製束（架空）\",\"source\":\"架空（通し確認用の例題E）\"}],\"use\":\"鋼製束（架空）\"}",
  "format": "SketchBRep",
  "foundationGround": "{}",
@@ -86757,10 +86757,234 @@
     0.0
    ],
    "visible": true
+  },
+  {
+   "attributes": {
+    "device": "gas_meter",
+    "device_note": "都市ガス（架空）",
+    "kind": "device"
+   },
+   "color": [
+    0.86,
+    0.86,
+    0.84
+   ],
+   "geometry": {
+    "shape": 302,
+    "volume": 0.0
+   },
+   "id": "968a90d6-57df-4047-992c-49176dfb91f9",
+   "layer": "Annotations",
+   "name": "ガスメーター 1",
+   "recipe": {
+    "base": {
+     "position": [
+      7300.0,
+      7800.0,
+      0.0
+     ],
+     "text": "ガスメーター",
+     "type": "text"
+    },
+    "modifiers": []
+   },
+   "transform": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "visible": true
+  },
+  {
+   "attributes": {
+    "device": "gas_cock",
+    "kind": "device"
+   },
+   "color": [
+    0.86,
+    0.86,
+    0.84
+   ],
+   "geometry": {
+    "shape": 303,
+    "volume": 0.0
+   },
+   "id": "d6f70a34-4457-4171-b364-a79009e2b4bf",
+   "layer": "Annotations",
+   "name": "ガス栓 1",
+   "recipe": {
+    "base": {
+     "position": [
+      200.0,
+      640.0,
+      1150.0
+     ],
+     "text": "ガス栓",
+     "type": "text"
+    },
+    "modifiers": []
+   },
+   "transform": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "visible": true
+  },
+  {
+   "attributes": {
+    "kind": "pipe_run",
+    "pipe_from": "968a90d6-57df-4047-992c-49176dfb91f9",
+    "pipe_proposed": "1",
+    "pipe_system": "gas",
+    "pipe_to": "d6f70a34-4457-4171-b364-a79009e2b4bf"
+   },
+   "color": [
+    0.86,
+    0.86,
+    0.84
+   ],
+   "geometry": {
+    "shape": 304,
+    "volume": 0.0
+   },
+   "id": "ef0e9e0b-3a76-4fba-ba36-a555c89d4f92",
+   "layer": "Services",
+   "name": "ガス管 1",
+   "recipe": {
+    "base": {
+     "points": [
+      [
+       7300.0,
+       7800.0,
+       0.0
+      ],
+      [
+       7300.0,
+       7800.0,
+       300.0
+      ],
+      [
+       200.0,
+       7800.0,
+       300.0
+      ],
+      [
+       200.0,
+       640.0,
+       300.0
+      ],
+      [
+       200.0,
+       640.0,
+       1150.0
+      ]
+     ],
+     "type": "polyline"
+    },
+    "modifiers": []
+   },
+   "transform": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "visible": true
+  },
+  {
+   "attributes": {
+    "kind": "pipe_run",
+    "pipe_from": "968a90d6-57df-4047-992c-49176dfb91f9",
+    "pipe_proposed": "1",
+    "pipe_system": "gas",
+    "pipe_to": "87819121-2210-4f04-a2a2-e20bbe132f43"
+   },
+   "color": [
+    0.86,
+    0.86,
+    0.84
+   ],
+   "geometry": {
+    "shape": 305,
+    "volume": 0.0
+   },
+   "id": "73f4661b-2cb1-4b0f-aa0f-85ddfab9ea40",
+   "layer": "Services",
+   "name": "ガス管 2",
+   "recipe": {
+    "base": {
+     "points": [
+      [
+       7300.0,
+       7800.0,
+       0.0
+      ],
+      [
+       7300.0,
+       7800.0,
+       300.0
+      ],
+      [
+       8200.0,
+       7800.0,
+       300.0
+      ],
+      [
+       8200.0,
+       7800.0,
+       1000.0
+      ]
+     ],
+     "type": "polyline"
+    },
+    "modifiers": []
+   },
+   "transform": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "visible": true
   }
  ],
  "permitConfirmations": "{}",
- "plumbing": "{\"drain_basis\":{\"name\":\"例題の仮の基準（架空。実際は申請先・自治体の排水設備の指針による）\",\"slopes\":[{\"max_diameter\":75.0,\"min_slope\":\"1/50\"},{\"max_diameter\":150.0,\"min_slope\":\"1/100\"}],\"source\":\"架空（例題E）\"},\"electrical\":{\"service\":\"架空引込み\",\"source\":\"架空（例題E）\",\"supply\":\"単相3線式 100V/200V\"},\"materials\":[{\"diameter\":\"20φ\",\"material\":\"水道用ポリエチレン二層管\",\"place\":\"屋外埋設\",\"source\":\"架空（例題E）\",\"system\":\"service\"},{\"diameter\":\"13・16φ\",\"material\":\"架橋ポリエチレン管\",\"measure\":\"保温材付き（防露）\",\"place\":\"床下・壁内\",\"source\":\"架空（例題E）\",\"system\":\"water\"},{\"diameter\":\"13・16φ\",\"material\":\"架橋ポリエチレン管\",\"measure\":\"保温材付き\",\"place\":\"床下・壁内\",\"source\":\"架空（例題E）\",\"system\":\"hot_water\"},{\"diameter\":\"100φ\",\"material\":\"硬質ポリ塩化ビニル管（VU）\",\"place\":\"屋外埋設\",\"source\":\"架空（例題E）\",\"system\":\"drain\"},{\"diameter\":\"40・50・75φ\",\"material\":\"硬質ポリ塩化ビニル管（VP）\",\"place\":\"床下\",\"source\":\"架空（例題E）\",\"system\":\"drain\"},{\"diameter\":\"50φ\",\"material\":\"硬質ポリ塩化ビニル管（VP）\",\"place\":\"壁内\",\"source\":\"架空（例題E）\",\"system\":\"vent\"},{\"material\":\"ガス用ポリエチレン管・フレキ管（ガス事業者の指定品）\",\"place\":\"屋外・床下\",\"source\":\"架空（例題E）\",\"system\":\"gas\"}],\"spec\":{\"backflow\":\"水栓は有効な吐水口空間を確保する（架空（例題E））\",\"corrosion\":\"地中埋設の金属管なし（樹脂管）（架空（例題E））\",\"freeze\":\"屋外露出部の給水管に保温材を巻く（架空（例題E））\",\"gas_joint\":\"ねじ接合（ガス事業者の施工）（架空（例題E））\",\"gas_overflow\":\"マイコンメーター（ガスメーター）による（架空（例題E））\",\"safety_device\":\"給湯器に逃し弁・過熱防止装置（製品の標準）（架空（例題E））\",\"tank_rust\":\"該当なし（給水タンクを設けない直結給水のため）（架空（例題E））\",\"trap\":\"器具トラップの封水深 50〜100 mm（製品）（架空（例題E））\",\"water_hammer\":\"給水管に水撃防止器を設ける（架空（例題E））\"}}",
+ "plumbing": "{\"drain_basis\":{\"name\":\"例題の仮の基準（架空。実際は申請先・自治体の排水設備の指針による）\",\"slopes\":[{\"max_diameter\":75.0,\"min_slope\":\"1/50\"},{\"max_diameter\":150.0,\"min_slope\":\"1/100\"}],\"source\":\"架空（例題E）\"},\"electrical\":{\"service\":\"架空引込み\",\"source\":\"架空（例題E）\",\"supply\":\"単相3線式 100V/200V\"},\"materials\":[{\"diameter\":\"20φ\",\"material\":\"水道用ポリエチレン二層管\",\"place\":\"屋外埋設\",\"source\":\"架空（例題E）\",\"system\":\"service\"},{\"diameter\":\"13・16φ\",\"material\":\"架橋ポリエチレン管\",\"measure\":\"保温材付き（防露）\",\"place\":\"床下・壁内\",\"source\":\"架空（例題E）\",\"system\":\"water\"},{\"diameter\":\"13・16φ\",\"material\":\"架橋ポリエチレン管\",\"measure\":\"保温材付き\",\"place\":\"床下・壁内\",\"source\":\"架空（例題E）\",\"system\":\"hot_water\"},{\"diameter\":\"75・100φ\",\"material\":\"硬質ポリ塩化ビニル管（VU）\",\"place\":\"屋外埋設\",\"source\":\"架空（例題E）\",\"system\":\"drain\"},{\"diameter\":\"40・50・75φ\",\"material\":\"硬質ポリ塩化ビニル管（VP）\",\"place\":\"床下\",\"source\":\"架空（例題E）\",\"system\":\"drain\"},{\"diameter\":\"50φ\",\"material\":\"硬質ポリ塩化ビニル管（VP）\",\"place\":\"壁内\",\"source\":\"架空（例題E）\",\"system\":\"vent\"},{\"material\":\"ガス用ポリエチレン管・フレキ管（ガス事業者の指定品）\",\"place\":\"屋外・床下\",\"source\":\"架空（例題E）\",\"system\":\"gas\"}],\"spec\":{\"backflow\":\"水栓は有効な吐水口空間を確保する（架空（例題E））\",\"corrosion\":\"地中埋設の金属管なし（樹脂管）（架空（例題E））\",\"freeze\":\"屋外露出部の給水管に保温材を巻く（架空（例題E））\",\"gas_joint\":\"ねじ接合（ガス事業者の施工）（架空（例題E））\",\"gas_overflow\":\"マイコンメーター（ガスメーター）による（架空（例題E））\",\"safety_device\":\"給湯器に逃し弁・過熱防止装置（製品の標準）（架空（例題E））\",\"tank_rust\":\"該当なし（給水タンクを設けない直結給水のため）（架空（例題E））\",\"trap\":\"器具トラップの封水深 50〜100 mm（製品）（架空（例題E））\",\"water_hammer\":\"給水管に水撃防止器を設ける（架空（例題E））\"}}",
  "projectOutline": "{\"address\":\"横浜市中区架空町1番1\",\"city_planning\":\"urbanization\",\"client\":\"横浜 架空\",\"contractor\":\"未定\",\"designated_coverage\":\"50\",\"designated_far\":\"100\",\"designer\":\"架空設計事務所\",\"energy_plan\":\"not_required\",\"ext_balcony\":\"床 FRP防水、手すり壁 外壁と同じ仕上げ（架空（例題E））\",\"ext_canopy\":\"木下地 ガルバリウム鋼板張り（架空（例題E））\",\"ext_fascia\":\"木下地 ガルバリウム鋼板巻き（架空（例題E））\",\"ext_foundation\":\"鉄筋コンクリート造布基礎 打放し（架空（例題E））\",\"ext_gutter\":\"軒樋 塩ビ製 120角、縦樋 塩ビ製 φ60（架空（例題E））\",\"ext_soffit\":\"せっこうボード 厚12.5mm＋ガルバリウム鋼板張り（架空（例題E））\",\"finish_date\":\"2027-10-31\",\"fire_zone\":\"quasi_fire\",\"form_building_above\":\"2\",\"form_building_below\":\"0\",\"form_building_other\":\"0\",\"form_client_address\":\"横浜市中区架空町1番2\",\"form_client_kana\":\"ヨコハマ カクウ\",\"form_designer_authority\":\"神奈川県知事\",\"form_designer_grade\":\"second\",\"form_designer_name\":\"架空 設計者\",\"form_designer_number\":\"00000\",\"form_supervisor_authority\":\"神奈川県知事\",\"form_supervisor_grade\":\"second\",\"form_supervisor_name\":\"架空 監理者\",\"form_supervisor_number\":\"00001\",\"height_limit\":\"10\",\"main_use\":\"一戸建ての住宅\",\"other_laws\":{\"apps\":{\"septic\":{\"note\":\"公共ますへ流す（架空（例題E））\",\"status\":\"none\"},\"sewer\":{\"note\":\"排水設備の計画の確認（架空（例題E））\",\"status\":\"needed\"},\"water\":{\"note\":\"給水装置工事の申込み（架空（例題E））\",\"status\":\"needed\"}},\"scope\":{\"method\":\"timber_frame\"}},\"power_frequency\":\"50\",\"project_name\":\"架空住宅新築工事\",\"source\":\"架空の登記事項証明書・都市計画図\",\"start_date\":\"2027-04-01\",\"structural_review\":\"not_required\",\"structure\":\"木造\",\"supervisor\":\"架空設計事務所\",\"supply_drainage\":\"汚水・雑排水は公共下水道（架空（例題E））\",\"supply_gas\":\"都市ガス（架空（例題E））\",\"supply_hot_water\":\"潜熱回収型給湯器（ガス）（架空（例題E））\",\"supply_water\":\"水道本管（配水管）から引込み、直結（架空（例題E））\",\"use_code\":\"08010\",\"use_district\":\"low_1\",\"wall_setback\":\"none\",\"work_kind\":\"new\"}",
  "recipes": [],
  "scenes": [],
@@ -87978,6 +88202,22 @@
   },
   {
    "brep": "\nCASCADE Topology V3, (c) Open Cascade\nLocations 0\nCurve2ds 0\nCurves 3\n1 7807.5 6820 600 0 0 -1 \n1 7807.5 6820 300 1 0 0 \n1 10500 6820 300 0 1 0 \nPolygon3D 0\nPolygonOnTriangulations 0\nSurfaces 0\nTriangulations 0\n\nTShapes 8\nVe\n1e-07\n7807.5 6820 600\n0 0\n\n0101101\n*\nVe\n1e-07\n7807.5 6820 300\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  1 0 0 300\n0\n\n0101000\n+8 0 -7 0 *\nVe\n1e-07\n10500 6820 300\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  2 0 0 2692.5\n0\n\n0101000\n+7 0 -5 0 *\nVe\n1e-07\n10500 9200 300\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  3 0 0 2380\n0\n\n0101000\n+5 0 -3 0 *\nWi\n\n1101000\n+6 0 +4 0 +2 0 *\n\n+1 0 ",
+   "volume": 0.0
+  },
+  {
+   "brep": "\nCASCADE Topology V3, (c) Open Cascade\nLocations 0\nCurve2ds 0\nCurves 0\nPolygon3D 0\nPolygonOnTriangulations 0\nSurfaces 0\nTriangulations 0\n\nTShapes 1\nVe\n1e-07\n7300 7800 0\n0 0\n\n1101101\n*\n\n+1 0 ",
+   "volume": 0.0
+  },
+  {
+   "brep": "\nCASCADE Topology V3, (c) Open Cascade\nLocations 0\nCurve2ds 0\nCurves 0\nPolygon3D 0\nPolygonOnTriangulations 0\nSurfaces 0\nTriangulations 0\n\nTShapes 1\nVe\n1e-07\n200 640 1150\n0 0\n\n1101101\n*\n\n+1 0 ",
+   "volume": 0.0
+  },
+  {
+   "brep": "\nCASCADE Topology V3, (c) Open Cascade\nLocations 0\nCurve2ds 0\nCurves 4\n1 7300 7800 0 0 0 1 \n1 7300 7800 300 -1 0 0 \n1 200 7800 300 0 -1 0 \n1 200 640 300 0 0 1 \nPolygon3D 0\nPolygonOnTriangulations 0\nSurfaces 0\nTriangulations 0\n\nTShapes 10\nVe\n1e-07\n7300 7800 0\n0 0\n\n0101101\n*\nVe\n1e-07\n7300 7800 300\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  1 0 0 300\n0\n\n0101000\n+10 0 -9 0 *\nVe\n1e-07\n200 7800 300\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  2 0 0 7100\n0\n\n0101000\n+9 0 -7 0 *\nVe\n1e-07\n200 640 300\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  3 0 0 7160\n0\n\n0101000\n+7 0 -5 0 *\nVe\n1e-07\n200 640 1150\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  4 0 0 850\n0\n\n0101000\n+5 0 -3 0 *\nWi\n\n1101000\n+8 0 +6 0 +4 0 +2 0 *\n\n+1 0 ",
+   "volume": 0.0
+  },
+  {
+   "brep": "\nCASCADE Topology V3, (c) Open Cascade\nLocations 0\nCurve2ds 0\nCurves 3\n1 7300 7800 0 0 0 1 \n1 7300 7800 300 1 0 0 \n1 8200 7800 300 0 0 1 \nPolygon3D 0\nPolygonOnTriangulations 0\nSurfaces 0\nTriangulations 0\n\nTShapes 8\nVe\n1e-07\n7300 7800 0\n0 0\n\n0101101\n*\nVe\n1e-07\n7300 7800 300\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  1 0 0 300\n0\n\n0101000\n+8 0 -7 0 *\nVe\n1e-07\n8200 7800 300\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  2 0 0 900\n0\n\n0101000\n+7 0 -5 0 *\nVe\n1e-07\n8200 7800 1000\n0 0\n\n0101101\n*\nEd\n 1e-07 1 1 0\n1  3 0 0 700\n0\n\n0101000\n+5 0 -3 0 *\nWi\n\n1101000\n+6 0 +4 0 +2 0 *\n\n+1 0 ",
    "volume": 0.0
   }
  ],
