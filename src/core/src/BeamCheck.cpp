@@ -951,6 +951,14 @@ const std::string& countedLoadsText() {
       "荷重の値が無い梁、受ける梁が読めない荷重のある梁は「未評価」にします";
   return text;
 }
+// base505: the shares taken off for the 仕口. Not a law's: published by the prefectures, read in their own text on 2026-12-28.
+const std::string& jointLossBasis() {
+  static const std::string text =
+      "判定には入れていない参考の数字です。減らし方は法令の値ではなく、群馬県林業試験場ほか「群馬県産横架材スパン表（第２版）」（平成27年10月）7・8頁の割合："
+      "梁が片側に付く所と上から欠く所は 10%、両側は 20%、両側と上の柱が重なりせいが 240 mm 未満なら 30%、大入れ蟻掛けの端の有効断面積は幅 105 mm で 40%（表は 40〜50%）、幅 120 mm で 60%"
+      "（側面の 10%・20% は、栃木県・宮城県のスパン表も同じ）。梁受け金物を使う時は、その資料の値で確かめます";
+  return text;
+}
 const std::string& uncountedLoadsText() {
   static const std::string text =
       "「以内」で数えていない荷重：積雪・風・地震、桁・小屋梁・束・隅木・谷木の重さ、断熱材、太陽光パネルなどの設備、小屋裏物置、庇・出窓・階段、重い家具。"
@@ -3105,6 +3113,9 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   int longSpans = 0;
   std::vector<std::string> seatsTold;
   std::vector<std::pair<double, std::string>> roofSags;  // base500: over 1/250, the floor beams' figure
+  int jointSeen = 0, jointOpen = 0;                       // base505: the beams looked at with the 仕口 taken off, and the ends with no share
+  std::pair<double, std::string> jointMost{0, ""};
+  std::vector<std::pair<double, std::string>> jointCuts;  // base505: over with the 仕口 taken off, though not without
   std::map<std::string, int> counts;
   std::map<std::string, std::map<std::string, int>> byKind, byStorey;
   json rows = json::array();
@@ -3254,6 +3265,82 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           roofSags.emplace_back(part, head + (r.slanted ? std::string() : (r.alongX ? "（Y " : "（X ") + num(r.line, 0) + "）") + " 支えの間 " + num(most->L, 0) + " mm で " + num(most->roofSagMm, 0) + " mm（1/" + num(1 / part, 0) + "）");
       }
     }
+    // base505 (compare3: SumiCAD takes the 仕口 off, SketchBRep said nothing of them): what the cuts of the 仕口 make of the ratios, beside
+    // the verdict, never in it. The shares are those the prefectures' published span tables use (jointLossBasis).
+    {
+      json worstCut;
+      double cutMost = 0, endMost = 0;
+      json endCut;
+      for (std::size_t j = 0; j < spans[i].size(); ++j) {
+        const Span& w = spans[i][j];
+        if (!w.known || r.slanted || r.width <= 0) continue;
+        struct Cut {
+          double at;
+          bool low = false, high = false, top = false;
+        };
+        std::vector<Cut> cuts;
+        for (std::size_t k = 0; k < runs.size(); ++k) {
+          if (k == i) continue;
+          const Run& u = runs[k];
+          for (std::size_t s = 0; s < u.bearer.size(); ++s) {
+            if (u.bearer[s] != static_cast<int>(i)) continue;
+            const double at = u.bearerAt[s];
+            if (at < r.sup[j] + 60 || at > r.sup[j + 1] - 60) continue;
+            auto it = std::find_if(cuts.begin(), cuts.end(), [&](const Cut& c) { return std::abs(c.at - at) <= 150; });
+            if (it == cuts.end()) it = cuts.insert(cuts.end(), Cut{at});
+            if (u.bottom >= r.top - 1 || (!u.slanted && u.alongX == r.alongX)) it->top = true;  // a post's ほぞ, or what lies on it
+            else if (u.slanted) it->low = true;                                              // (its side is not read: one)
+            else {
+              it->low = it->low || u.a < r.line - r.width / 2 - 60;
+              it->high = it->high || u.b > r.line + r.width / 2 + 60;
+            }
+          }
+        }
+        for (const Cut& c : cuts) {
+          const int sides = (c.low ? 1 : 0) + (c.high ? 1 : 0);
+          double loss = 0.1 * sides + (c.top ? 0.1 : 0.0);
+          if (sides == 2 && c.top && r.depth >= 240) loss = 0.2;  // the table's 30 % is for a depth under 240 mm
+          if (loss <= 0) continue;
+          const double ratio = w.ratio / (1 - loss);
+          if (ratio <= cutMost) continue;
+          cutMost = ratio;
+          const std::string what = sides == 2 ? (c.top ? "両側の梁と上の柱・束など" : "両側の梁") : sides == 1 ? (c.top ? "片側の梁と上の柱・束など" : "片側の梁") : "上の柱・束など";
+          worstCut = {{"at_mm", std::round(c.at)}, {"loss", loss}, {"what", what}, {"span_mm", std::round(w.L)}, {"bending_ratio", ratioRounded(w.sigma / w.fb / (1 - loss), 2)},
+                      {"shear_ratio", ratioRounded(w.tau / w.fs / (1 - loss), 2)}, {"deflection_ratio", w.sagRatio > 0 ? json(ratioRounded(w.sagRatio / (1 - loss), 2)) : json(nullptr)},
+                      {"ratio", ratioRounded(ratio, 2)}, {"over", ratio > 1 + 1e-9}};
+        }
+        // the end that butts into another beam: the part of it the other beam holds
+        for (const int end : {0, 1}) {
+          const std::size_t s = j + static_cast<std::size_t>(end);
+          const int b = r.bearer[s];
+          if (b < 0 || r.bottom >= runs[static_cast<std::size_t>(b)].top - 1 || runs[static_cast<std::size_t>(b)].alongX == r.alongX) continue;
+          const double share = r.width >= 120 - 0.5 ? 0.6 : r.width >= 105 - 0.5 ? 0.4 : 0.0;
+          if (share <= 0) {
+            if (endCut.is_null()) endCut = {{"ratio", nullptr}, {"over", false}, {"text", "幅 105 mm 未満の梁の仕口は、表に値が無いので未評価"}};
+            continue;
+          }
+          const double force = end == 0 ? w.left : w.right, ratio = 1.5 * force / (share * r.width * r.depth) / w.fs;
+          if (ratio <= endMost) continue;
+          endMost = ratio;
+          endCut = {{"at_mm", std::round(r.sup[s])}, {"force_kn", std::round(force) / 1000}, {"area_share", share}, {"ratio", ratioRounded(ratio, 2)}, {"over", ratio > 1 + 1e-9}};
+        }
+      }
+      if (!worstCut.is_null() || !endCut.is_null()) {
+        const bool overCut = !worstCut.is_null() && worstCut.at("over").get<bool>(), overEnd = !endCut.is_null() && endCut.at("over").get<bool>();
+        row["joint_loss"] = {{"cut", worstCut}, {"end", endCut}, {"over", overCut || overEnd}};
+        if (status != "over" && (cutMost > 0 || endMost > 0)) ++jointSeen;
+        if (!endCut.is_null() && endCut.at("ratio").is_null()) ++jointOpen;
+        if (status != "over" && std::max(cutMost, endMost) > jointMost.first)
+          jointMost = {std::max(cutMost, endMost), head + (r.alongX ? "（Y " : "（X ") + num(r.line, 0) + "）の" + (endMost > cutMost ? "端の仕口のせん断" : "欠かれた断面")};
+        if (status != "over" && (overCut || overEnd)) {
+          std::string told = head + (r.alongX ? "（Y " : "（X ") + num(r.line, 0) + "）";
+          if (overCut) told += " 断面を " + num(worstCut.at("loss").get<double>() * 100, 0) + "% 減らすと許容の " + besideLimit(cutMost * 100, 100, 0, true) + "%（" + worstCut.at("what").get<std::string>() + "）";
+          if (overEnd) told += std::string(overCut ? "、" : " ") + "端の仕口のせん断が許容の " + besideLimit(endMost * 100, 100, 0, true) + "%";
+          row["joint_loss"]["text"] = told;
+          jointCuts.emplace_back(std::max(cutMost, endMost), told);
+        }
+      }
+    }
     // Lane sheetfix1 (A-3): a long span is told by its length even when it could not be worked out (a missing load). Not a verdict.
     {
       json over = json::array();
@@ -3331,6 +3418,15 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     for (std::size_t k = 0; k < std::min<std::size_t>(roofSags.size(), 4); ++k) list += (list.empty() ? "" : "、") + roofSags[k].second;
     assumptions.push_back("たわみの大きい屋根の梁 " + std::to_string(roofSags.size()) + " 本（要確認）：" + list + (roofSags.size() > 4 ? " ほか" : "") +
                           "。床の梁の限度 1/250（告示第1459号）と比べた知らせで、屋根の梁に当たる法令の限度ではありません。支えを足すか、せいを上げると小さくなります");
+  }
+  const std::string jointLeft = jointOpen > 0 ? "幅 105 mm 未満の梁の端 " + std::to_string(jointOpen) + " 本は、割合が無いので見ていません。" : "";
+  if (jointCuts.empty() && jointSeen > 0)
+    assumptions.push_back("仕口の欠きを入れても、判定で超えていない梁のうち計算できた " + std::to_string(jointSeen) + " 本は許容以内です（いちばん大きいのは " + jointMost.second + " で許容の " + besideLimit(jointMost.first * 100, 100, 0, false) + "%）。" + jointLeft + jointLossBasis());
+  if (!jointCuts.empty()) {
+    std::sort(jointCuts.begin(), jointCuts.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::string list;
+    for (std::size_t k = 0; k < std::min<std::size_t>(jointCuts.size(), 4); ++k) list += (list.empty() ? "" : "、") + jointCuts[k].second;
+    assumptions.push_back("仕口の欠きを入れると許容を超える梁 " + std::to_string(jointCuts.size()) + " 本（要確認）：" + list + (jointCuts.size() > 4 ? " ほか" : "") + "。" + jointLeft + jointLossBasis());
   }
   if (longSpans > 0)
     assumptions.push_back("支えの間が " + num(kLongSpanMm / 1000, 0) + " m を超えて計算できなかった梁 " + std::to_string(longSpans) +

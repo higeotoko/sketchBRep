@@ -189,6 +189,53 @@ TEST_F(Beams2, ALongRoofBeamTellsItsSagWithoutAVerdict) {
   EXPECT_NE(result.at("assumptions").dump().find("たわみの大きい屋根の梁 1 本（要確認）"), std::string::npos) << result.at("assumptions").dump();
 }
 
+// base505: what the 仕口 take off is told beside the verdict: 10 % for a beam on one side, 20 % for both; the end's area by its width.
+TEST_F(Beams2, TheCutsOfTheJointsAreToldBesideTheVerdict) {
+  floorFrame();
+  // the middle cross beam carries one small beam on one side, then on both
+  const auto one = member("floor_beam", {3000, 2000, 3000}, {6000, 2000, 3000}, 105, 240);
+  for (double x : {0.0, 6000.0}) member("column", {x, 2000, 540}, {x, 2000, 2760}, 105);
+  json b = of(all(), cross);
+  ASSERT_TRUE(b.contains("joint_loss")) << b.dump().substr(0, 900);
+  EXPECT_NEAR(b.at("joint_loss").at("cut").at("loss").get<double>(), 0.1, 1e-9);
+  const json small = of(all(), one);
+  ASSERT_TRUE(small.contains("joint_loss")) << small.dump().substr(0, 900);
+  const json end = small.at("joint_loss").at("end");
+  EXPECT_NEAR(end.at("area_share").get<double>(), 0.4, 1e-9) << "105 mm wide";
+  const double fs = small.at("worst_span").at("shear").at("allowable").get<double>();
+  EXPECT_NEAR(end.at("ratio").get<double>(), 1.5 * end.at("force_kn").get<double>() * 1000 / (0.4 * 105 * 240) / fs, 0.011);
+  member("floor_beam", {0, 2000, 3000}, {3000, 2000, 3000}, 105, 240);
+  b = of(all(), cross);
+  const json cut = b.at("joint_loss").at("cut");
+  EXPECT_NEAR(cut.at("loss").get<double>(), 0.2, 1e-9);
+  EXPECT_NE(all().at("assumptions").dump().find("仕口の欠きを入れると許容を超える梁 2 本"), std::string::npos) << "the ends of the two 105 mm wide beams";
+  m.newDocument();
+  floorFrame(390);
+  member("floor_beam", {3000, 2000, 3000}, {6000, 2000, 3000}, 120, 390);
+  member("column", {6000, 2000, 540}, {6000, 2000, 2610}, 105);
+  EXPECT_NE(all().at("assumptions").dump().find("仕口の欠きを入れても、判定で超えていない梁のうち計算できた"), std::string::npos) << all().at("assumptions").dump();
+  EXPECT_NEAR(cut.at("bending_ratio").get<double>(), b.at("worst_span").at("bending").at("ratio").get<double>() / 0.8, 0.015);
+}
+// It never changes the verdict; only a beam the cuts put over is named, with where the shares are from.
+TEST_F(Beams2, ABeamOnlyTheCutsPutOverIsNamedAndKeepsItsVerdict) {
+  bool seen = false;
+  for (double depth = 120; depth <= 300 && !seen; depth += 5) {
+    m.newDocument();
+    floorFrame(depth);
+    member("floor_beam", {0, 2000, 3000}, {3000, 2000, 3000}, 105, depth);
+    member("floor_beam", {3000, 2000, 3000}, {6000, 2000, 3000}, 105, depth);
+    for (double x : {0.0, 6000.0}) member("column", {x, 2000, 540}, {x, 2000, 3000 - depth}, 105);
+    const json result = all(), b = of(result, cross);
+    if (b.at("status") != "within" || !b.contains("joint_loss") || !b.at("joint_loss").contains("text")) continue;
+    seen = true;
+    EXPECT_TRUE(b.at("joint_loss").at("over").get<bool>());
+    const std::string told = result.at("assumptions").dump();
+    EXPECT_NE(told.find("仕口の欠きを入れると許容を超える梁"), std::string::npos) << told;
+    EXPECT_NE(told.find("群馬県産横架材スパン表"), std::string::npos);
+  }
+  EXPECT_TRUE(seen);
+}
+
 // The stage 8 row and the drawing check name the NG beams; check_beams is a tool.
 TEST_F(Beams2, TheStageTheDrawingCheckAndTheToolNameTheBeams) {
   floorFrame(120);

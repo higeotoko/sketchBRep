@@ -9436,6 +9436,9 @@ draw::Table beamReviewTable(const Document& document, draw::Table* missingFirst 
         }
       }
     }
+    if (const auto cut = b.value("joint_loss", nlohmann::json::object()); cut.contains("text")) {  // base505: not in the verdict
+      why = "仕口の欠きで超える（要確認）" + std::string(why.empty() ? "" : "。") + why;
+    }
     if (b.contains("long_span")) {  // A-3: the length in the cell, the rest once in the notes
       anyLong = true;
       why = "支えの間 " + groupedMm(b.at("long_span").value("span_mm", 0.0)) + " mm（4 m 超）" + (why.empty() ? "" : "。") + why;

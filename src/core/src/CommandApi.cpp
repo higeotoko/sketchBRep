@@ -8212,6 +8212,8 @@ const std::vector<CommandDef>& commands() {
        "max_span_mm the widest distance between supports, worked out or not (max_span_known); long_span when it is over 4 m and could not be "
        "worked out (told by its length, never a verdict); a run ends where another beam passes through or the depth changes; "
        "unsupported_roof_edges[]: eaves with no 桁 or post under them; "
+       "joint_loss (not in status): the ratios with the 仕口 taken off: cut {loss, ratio, over} where beams butt in or posts stand, end {area_share, "
+       "ratio, over} where its end butts into a beam, by the prefectures' span tables; text when only that puts it over; "
        "counts; by_kind and by_storey counts; assumptions. Nothing feeds the 壁量 judgement. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::allBeamChecks(m.document())); }},
