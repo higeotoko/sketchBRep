@@ -238,6 +238,8 @@ std::optional<Shape> shapeOf(const Item& i, double scale, bool furniture = false
       const double lo = std::min(w, h), hi = std::max(w, h);
       // a square standing on its corner (◇) is a square too: its extents are equal
       s.form = lo > 0 && hi / lo <= 1.6 ? "square" : "oblong";
+      // base506 (例題H 天井伏図): a board's cut face, 0.17 mm wide on paper: as thin as a pen's line, no symbol
+      if (s.filled && lo < 0.3) return std::nullopt;
     } else
       s.form = "polygon" + std::to_string(corners);
   } else

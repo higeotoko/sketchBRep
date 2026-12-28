@@ -102,6 +102,23 @@ void put(DrawingSet& set, const std::string& name, draw::Sheet sheet) {
 
 }  // namespace
 
+// base506: a filled strip as thin as a line (a board's cut face between two posts) is no mark; a real filled oblong is.
+TEST(DrawCheck, ABoardsCutFaceIsNoMark) {
+  const auto told = [](double wide) {
+    DrawingSet set;
+    draw::Sheet plan = paper();
+    Item strip = mark("oblong", 150, 200, 50, 1.0);
+    strip.kind = Item::Kind::Fill;
+    strip.points = {{150 * 50.0, 200 * 50.0}, {(150 + wide) * 50, 200 * 50.0}, {(150 + wide) * 50, 201.4 * 50}, {150 * 50.0, 201.4 * 50}};
+    plan.items.push_back(strip);
+    legend(plan, {{"ring", "換気扇"}});
+    put(set, "1FL 天井伏図", plan);
+    return found(set, "mark_not_in_legend").size();
+  };
+  EXPECT_EQ(told(0.17), 0u);
+  EXPECT_EQ(told(0.5), 1u);
+}
+
 // A-5: a mark whose shape no legend sample has (the 小屋束 ○ with an oblong sample), and the oblong sample drawn nowhere.
 TEST(DrawCheck, AMarkTheLegendHasNoSampleOfIsFound) {
   DrawingSet set;
