@@ -415,6 +415,17 @@ class MainWindow : public QMainWindow, public ToolHost {
   void buildArchitectureToolbar(QMenu* viewMenu);
   void showBarOptions();  // docs/lanes/uiwin4.md
   std::vector<QAction*> wallBarOptions_, openingBarOptions_;
+  // docs/lanes/compare8.md: the sizes of the roof / the opening selected, in the same place; and a number typed with a roof
+  // selected is its pitch.
+  bool keepingOpening(const doc::ObjectId& host, int index, const std::function<bool()>& change);
+  void makeSizeBar(QToolBar* bar);
+  void showSizeBar(bool selecting);
+  std::optional<doc::ObjectId> selectedRoof() const;
+  bool typedRoofPitch(const QString& text);
+  std::vector<QAction*> roofSizeBar_, openingSizeBar_;
+  doc::ObjectId sizeBarObject_;
+  int sizeBarOpening_ = 0;
+  bool pitchInBox_ = false;
   void showTimberFrameDialog();
   void showFoundationDialog();
   void showFoundationPadsDialog();

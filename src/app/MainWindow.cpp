@@ -1,3 +1,4 @@
+#include "OpeningGrips.h"
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "LeftJobs.h"
 #include "DialogButtons.h"
@@ -34,6 +35,8 @@
 #include "sbr/doc/IfcExport.h"
 #include "sbr/WallTypes.h"
 #include "sbr/OpeningSymbols.h"
+#include <TopExp.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
 #include <QTabWidget>
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/JoineryElevations.h"  // lane refcompare5
@@ -1908,7 +1911,7 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::openingPlaced, this,
           [this](const doc::ObjectId& id, int index, double offset, double sill) {
             QTimer::singleShot(0, this, [this, id, index, offset, sill] {
-              if (!placeOpening(id, index, offset, sill)) refreshPanels();
+              if (!keepingOpening(id, index, [&] { return placeOpening(id, index, offset, sill); })) refreshPanels();
             });
           });
   connect(panel_, &PropertiesPanel::openingRemoved, this, [this](const doc::ObjectId& id, int index) {
@@ -1919,13 +1922,13 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::openingSizeEdited, this,
           [this](const doc::ObjectId& id, int index, double width, double height) {
             QTimer::singleShot(0, this, [this, id, index, width, height] {
-              if (!resizeOpening(id, index, width, height)) refreshPanels();
+              if (!keepingOpening(id, index, [&] { return resizeOpening(id, index, width, height); })) refreshPanels();
             });
           });
   // Lane slopewin1 (docs/lanes/slopewin1.md): its top edge not level.
   connect(panel_, &PropertiesPanel::openingTopEdited, this, [this](const doc::ObjectId& id, int index, double left, double right) {
     QTimer::singleShot(0, this, [this, id, index, left, right] {
-      if (!slopeOpening(id, index, left, right)) refreshPanels();
+      if (!keepingOpening(id, index, [&] { return slopeOpening(id, index, left, right); })) refreshPanels();
     });
   });
   connect(panel_, &PropertiesPanel::openingTopUnderRequested, this, [this](const doc::ObjectId& id, int index, const QString& under) {
@@ -3626,6 +3629,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     for (auto* w : openingOptions) openingBarOptions_.push_back(bar->addWidget(w));
     wallBarOptions_.push_back(line);
     openingBarOptions_.push_back(line);
+    makeSizeBar(bar);
     showBarOptions();
   }
   // Lane handfix (handson-pre §3 の 3): the rest on a second row. On one row, a plan's level and cut buttons pushed
@@ -5252,6 +5256,7 @@ std::pair<QString, QString> splitUnit(const QString& label, const QString& value
   if (!numeric.match(v).hasMatch()) return {value, QString()};
   if (unit.isEmpty()) {
     if (label.contains(QObject::tr("角度"))) unit = QStringLiteral("°");
+    else if (label == QObject::tr("勾配")) unit = QObject::tr("寸");  // the roof selected (showSizeBar)
     else if (label.contains(QObject::tr("倍率")) || label.contains(QObject::tr("テキスト"))) unit.clear();
     else unit = QStringLiteral("mm");
   }
@@ -5325,7 +5330,7 @@ void MainWindow::showBarOptions() {
   if (wallBarOptions_.empty()) return;
   std::set<std::string> types;
   const bool selecting = active_ && active_ == selectTool_.get();
-  if (selecting)
+  if (selecting && !selectedOpening())  // a window selected: its own sizes (showSizeBar), not its wall's kind
     for (const doc::ObjectId& id : selection_)
       if (const doc::Object* o = modeler_.document().find(id); o && o->attributes.count("kind") && o->attributes.at("kind") == "wall") {
         const auto type = o->attributes.find("wall_type");
@@ -5349,6 +5354,132 @@ void MainWindow::showBarOptions() {
   if (!openings) show(openingBarOptions_, false);
   if (walls) show(wallBarOptions_, true);
   if (openings) show(openingBarOptions_, true);
+  showSizeBar(selecting);
+}
+
+void MainWindow::makeSizeBar(QToolBar* bar) {
+  const auto field = [&](std::vector<QAction*>& row, NumberSpinBox* spin, const char* name, const QString& prefix, const QString& tip) {
+    spin->setObjectName(QLatin1String(name));
+    spin->setPrefix(prefix);
+    spin->setToolTip(tip);
+    spin->setKeyboardTracking(false);
+    row.push_back(bar->addWidget(spin));
+    return spin;
+  };
+  roofSizeBar_.push_back(bar->addSeparator());
+  auto* pitch = new NumberSpinBox(NumberSpinBox::Kind::Plain, bar);
+  pitch->setDecimals(2);
+  pitch->setSingleStep(0.5);
+  pitch->setSuffix(tr(" 寸"));
+  pitch->setRange(0.1, 30.0);
+  field(roofSizeBar_, pitch, "barRoofPitch", tr("勾配 "), tr("選んだ屋根の勾配（4 寸 = 4/10）。ここを押さなくても、屋根を選んで数字と Enter で変わります"));
+  auto* eave = makeLengthField(0, bar);
+  eave->setRange(0, 1e5);
+  field(roofSizeBar_, eave, "barRoofEave", tr("軒の出 "), tr("選んだ屋根の、外周の線から軒先まで（水平）"));
+  openingSizeBar_.push_back(bar->addSeparator());
+  auto* width = makeLengthField(1, bar);
+  auto* height = makeLengthField(1, bar);
+  width->setRange(1, 1e5);
+  height->setRange(1, 1e5);
+  field(openingSizeBar_, width, "barOpeningWidth", tr("幅 "), tr("選んだ窓・戸の開口の幅"));
+  field(openingSizeBar_, height, "barOpeningHeight", tr("高さ "), tr("選んだ窓・戸の開口の高さ"));
+  // As the fields of 属性 do it: the same signals, so the frame follows the roof and one undo step takes both back.
+  const auto roof = [this](NumberSpinBox* spin, const char* key) {
+    connect(spin, &QDoubleSpinBox::editingFinished, this, [this, spin, key] {
+      if (sizeBarObject_.empty() || sizeBarOpening_) return;
+      const auto info = modeler_.roofInfo(sizeBarObject_);
+      if (!info) return;
+      const double had = QLatin1String(key) == QLatin1String("pitch") ? info->spec.pitch : info->spec.eave;
+      if (std::abs(spin->value() - had) > 0.005) emit panel_->roofEdited(sizeBarObject_, QLatin1String(key), spin->value(), QString());
+    });
+  };
+  roof(pitch, "pitch");
+  roof(eave, "eave");
+  const auto opening = [this, width, height] {
+    if (sizeBarObject_.empty() || !sizeBarOpening_) return;
+    const auto all = modeler_.openings(sizeBarObject_);
+    if (!all) return;
+    for (const auto& o : *all)
+      if (static_cast<int>(o.index) == sizeBarOpening_ && (std::abs(width->value() - o.width) > 0.05 || std::abs(height->value() - o.height) > 0.05))
+        emit panel_->openingSizeEdited(sizeBarObject_, sizeBarOpening_, width->value(), height->value());
+  };
+  connect(width, &QDoubleSpinBox::editingFinished, this, opening);
+  connect(height, &QDoubleSpinBox::editingFinished, this, opening);
+}
+
+std::optional<doc::ObjectId> MainWindow::selectedRoof() const {
+  if (selection_.size() != 1) return std::nullopt;
+  const doc::Object* o = modeler_.document().find(selection_.front());
+  if (!o || !o->attributes.count("kind") || o->attributes.at("kind") != "roof") return std::nullopt;
+  if (!elements_.empty()) {  // a click takes a part with all its faces: that is the roof; one face of it (Alt) is not
+    TopTools_IndexedMapOfShape faces;
+    TopExp::MapShapes(o->shape, TopAbs_FACE, faces);
+    const auto picked = std::count_if(elements_.begin(), elements_.end(), [](const ElementRef& e) { return e.type == TopAbs_FACE; });
+    if (picked < faces.Extent()) return std::nullopt;
+  }
+  return o->id;
+}
+
+void MainWindow::showSizeBar(bool selecting) {
+  const auto fill = [this](const char* name, double value, bool enabled) {
+    auto* spin = findChild<NumberSpinBox*>(QLatin1String(name));
+    const QSignalBlocker block(spin);
+    spin->setValue(value);
+    spin->setEnabled(enabled);
+  };
+  const auto show = [](const std::vector<QAction*>& actions, bool on) {
+    for (QAction* a : actions)
+      if (a->isVisible() != on) a->setVisible(on);
+  };
+  sizeBarObject_.clear();
+  sizeBarOpening_ = 0;
+  bool roofs = false, openings = false;
+  double pitch = 0;
+  if (const auto id = selecting ? selectedRoof() : std::nullopt) {
+    if (const auto info = modeler_.roofInfo(*id)) {
+      const bool free = !modeler_.document().find(*id)->locked;
+      pitch = info->spec.pitch;
+      fill("barRoofPitch", pitch, free);
+      fill("barRoofEave", info->spec.eave, free);
+      sizeBarObject_ = *id;
+      roofs = true;
+    }
+  } else if (const auto at = selecting && !elements_.empty() ? selectedOpeningOf(*this) : std::nullopt) {
+    if (const auto all = modeler_.openings(at->first))
+      for (const auto& o : *all)
+        if (o.index == at->second) {
+          const doc::Object* host = modeler_.document().find(at->first);
+          fill("barOpeningWidth", o.width, host && !host->locked);
+          fill("barOpeningHeight", o.height, host && !host->locked);
+          sizeBarObject_ = at->first;
+          sizeBarOpening_ = static_cast<int>(at->second);
+          openings = true;
+        }
+  }
+  if (!roofs) show(roofSizeBar_, false);
+  if (!openings) show(openingSizeBar_, false);
+  if (roofs) show(roofSizeBar_, true);
+  if (openings) show(openingSizeBar_, true);
+  // The box below says what a number typed now is for.
+  if (roofs) {
+    setMeasurement(tr("勾配"), QString::number(pitch, 'g', 4));
+    pitchInBox_ = true;
+  } else if (pitchInBox_) {
+    pitchInBox_ = false;
+    if (selecting) setMeasurement(QString(), QString());
+  }
+}
+
+bool MainWindow::typedRoofPitch(const QString& text) {
+  const auto id = active_ == selectTool_.get() ? selectedRoof() : std::nullopt;
+  if (!id) return false;
+  const auto value = numberFromText(text);
+  if (!value || *value < 0.1 || *value > 30.0) {
+    reportError(tr("屋根の勾配を寸で入れます（0.1～30）。4 寸なら 4: %1").arg(text));
+    return true;
+  }
+  emit panel_->roofEdited(*id, QStringLiteral("pitch"), *value, QString());
+  return true;
 }
 
 // docs/lanes/uiwin1.md: a thing clicked in the view brings its attributes over the stages (「属性を見る」 had to be pressed each time);
@@ -8644,6 +8775,23 @@ void MainWindow::showRoomsDialog() {
   dialog.exec();
 }
 
+// docs/lanes/compare8.md: a size of the opening selected changed: it is selected still (its faces are new ones, and the selection fell
+// back to the wall), so that the next size can be given.
+bool MainWindow::keepingOpening(const doc::ObjectId& host, int index, const std::function<bool()>& change) {
+  std::string opening;
+  if (const auto at = selectedOpeningOf(*this); at && at->first == host && static_cast<int>(at->second) == index)
+    if (const auto all = modeler_.openings(host))
+      for (const auto& o : *all)
+        if (static_cast<int>(o.index) == index) opening = o.id;
+  if (!change()) return false;
+  if (opening.empty()) return true;
+  viewport_->syncNow();
+  const auto now = modeler_.openingIndices(host, {opening});
+  if (!now || now->empty()) return true;
+  if (const std::vector<ElementRef> hole = openingHoleFaces(*this, host, now->front()); !hole.empty()) setElementSelection(hole);
+  return true;
+}
+
 bool MainWindow::resizeOpening(const doc::ObjectId& host, int index, double width, double height) {
   if (index < 1) return false;  // numbered from 1
   const Status s = modeler_.setOpeningSize(host, {static_cast<std::size_t>(index)}, width, height);
@@ -8759,6 +8907,10 @@ void MainWindow::commitMeasurement() {
     return;
   }
   if (text.isEmpty() || !active_) return;
+  if (typed && typedRoofPitch(text)) {
+    viewport_->setFocus();
+    return;
+  }
   viewport_->toolCall([&] { active_->applyMeasurement(text); });
   refreshConstraints();
   viewport_->setFocus();
