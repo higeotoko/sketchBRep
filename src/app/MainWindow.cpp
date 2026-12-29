@@ -77,6 +77,7 @@
 #include "TrimTools.h"       // lane trimedit
 #include "MirrorTools.h"      // lane mirror
 #include "StretchTools.h"     // lane stretch
+#include <QDateTime>
 #include <QTemporaryDir>
 
 #include <filesystem>
@@ -353,6 +354,25 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   updateTitle();
   startSession();
 }
+
+namespace {
+// base513: where the pictures and drawing sets answered over MCP are written: a folder of this app alone. Two apps at
+// work at once (or two books of the structure) used to clear and fill the same folder, and one got the other's PDF.
+// The folder stays after the app is closed (the caller may still read it); folders a week old are cleared.
+QString answerFile(const QString& name) {
+  static const QString own = [] {
+    QDir temp(QDir::tempPath());
+    const QString mine = QStringLiteral("sketchbrep-answers-%1").arg(QCoreApplication::applicationPid());
+    const QDateTime old = QDateTime::currentDateTime().addDays(-7);
+    for (const QFileInfo& left : temp.entryInfoList({QStringLiteral("sketchbrep-answers-*")}, QDir::Dirs | QDir::NoSymLinks))
+      if (left.fileName() != mine && left.lastModified() < old) QDir(left.filePath()).removeRecursively();
+    return temp.filePath(mine);
+  }();
+  QDir().mkpath(own);
+  return QDir(own).filePath(name);
+}
+
+}  // namespace
 
 MainWindow::~MainWindow() {
   if (sectionDock_ && sectionDock_->isFloating())
@@ -3998,7 +4018,7 @@ QPixmap grabWithView(QWidget* window, Viewport* view) {
   QPixmap picture = window->grab();
   if (!view || !view->isVisible() || view->window() != window) return picture;
   view->syncNow();
-  const QString file = QDir(QDir::tempPath()).filePath(QStringLiteral("sketchbrep-view-for-window.png"));
+  const QString file = answerFile(QStringLiteral("view-for-window.png"));
   if (!view->dumpImage(file)) return picture;
   const QImage shown(file);
   QFile::remove(file);
@@ -4103,7 +4123,7 @@ void MainWindow::buildAiBridge() {
   };
   handlers["capture_view"] = [this](const std::string&) {
     viewport_->syncNow();
-    const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("sketchbrep-view.png"));
+    const QString path = answerFile(QStringLiteral("view.png"));
     if (!viewport_->dumpImage(path)) throw std::runtime_error("the view could not be captured");
     return json{{"image_path", QDir::toNativeSeparators(path).toStdString()}}.dump();
   };
@@ -4132,7 +4152,7 @@ void MainWindow::buildAiBridge() {
     if (a.contains("sheet") && a["sheet"].is_string() && !a.value("pdf", false)) {
       const auto one = doc::drawingSetSheet(modeler_.document(), spec, a["sheet"].get<std::string>());
       if (one && !one->whole) {
-        QDir folder(QDir(QDir::tempPath()).filePath(QStringLiteral("sketchbrep-drawing-set")));
+        QDir folder(answerFile(QStringLiteral("drawing-set")));
         if (folder.exists()) folder.removeRecursively();
         if (!QDir().mkpath(folder.path())) throw std::runtime_error("the folder for the drawings could not be made");
         const draw::Sheet& sheet = one->sheet;
@@ -4167,7 +4187,7 @@ void MainWindow::buildAiBridge() {
     }
     const auto set = doc::drawingSet(modeler_.document(), spec);
     if (!set) throw std::runtime_error(set.error());
-    QDir dir(QDir(QDir::tempPath()).filePath(QStringLiteral("sketchbrep-drawing-set")));
+    QDir dir(answerFile(QStringLiteral("drawing-set")));
     if (dir.exists()) dir.removeRecursively();
     if (!QDir().mkpath(dir.path())) throw std::runtime_error("the folder for the drawings could not be made");
     std::string wanted;
@@ -4233,7 +4253,7 @@ void MainWindow::buildAiBridge() {
   handlers["capture_window"] = [this](const std::string& args) {
     const json a = args.empty() ? json::object() : json::parse(args);
     const std::string target = a.value("window", std::string("main"));
-    const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("sketchbrep-window.png"));
+    const QString path = answerFile(QStringLiteral("window.png"));
     QFile::remove(path);
     if (target == "main") {
       QApplication::processEvents();
@@ -4365,7 +4385,7 @@ void MainWindow::buildAiBridge() {
     debugOnly();
     const json a = args.empty() ? json::object() : json::parse(args);
     QWidget* w = windowOf(a);
-    const QString path = QDir(QDir::tempPath()).filePath(QStringLiteral("sketchbrep-ui.png"));
+    const QString path = answerFile(QStringLiteral("ui.png"));
     if (!grabWithView(w, viewport_).save(path)) throw std::runtime_error("the window could not be captured");
     return json{{"title", w->windowTitle().toStdString()}, {"image_path", QDir::toNativeSeparators(path).toStdString()}}.dump();
   };

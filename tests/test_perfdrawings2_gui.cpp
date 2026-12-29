@@ -114,6 +114,9 @@ void PerfDrawings2Gui::oneSheetAskedForIsMadeAlone() {
   QCOMPARE(one["sheets"].size(), std::size_t(1));
   QCOMPARE(one["sheet"]["name"].get<std::string>(), std::string("1FL 平面図"));
   QVERIFY(QFileInfo::exists(QString::fromStdString(one["image_path"].get<std::string>())));
+  // base513: in a folder of this app alone, so that two apps at work do not take each other's drawings.
+  QVERIFY(QString::fromStdString(one["image_path"].get<std::string>())
+              .contains(QStringLiteral("sketchbrep-answers-%1").arg(QCoreApplication::applicationPid())));
   bool named = false;
   for (const auto& text : one["sheet"]["texts"]) named = named || text.get<std::string>().find("居間") != std::string::npos;
   QVERIFY(named);
