@@ -176,6 +176,8 @@ SiteFences siteFencesFromJson(const std::string& text) {
     s.noButtress = f.value("no_buttress", false);
     s.buttressSpacingMm = f.value("buttress_spacing_mm", 0.0);
     s.buttressProjectionMm = f.value("buttress_projection_mm", 0.0);
+    s.buttressHeightMm = f.value("buttress_height_mm", 0.0);
+    s.footingWidthMm = f.value("footing_width_mm", 0.0);
     s.barDiameterMm = f.value("bar_diameter_mm", 0.0);
     s.barSpacingMm = f.value("bar_spacing_mm", 0.0);
     s.edgeBars = f.value("edge_bars", false);
@@ -219,7 +221,8 @@ Result<std::string> normalizeSiteFences(const std::string& text) {
       const std::vector<std::pair<const char*, double>> sizes = {
           {"wall_height_mm", 10000}, {"fence_height_mm", 10000}, {"thickness_mm", 2000},
           {"buttress_spacing_mm", 50000}, {"buttress_projection_mm", 5000}, {"bar_diameter_mm", 100},
-          {"bar_spacing_mm", 5000}, {"footing_depth_mm", 5000}, {"embedment_mm", 5000}};
+          {"bar_spacing_mm", 5000}, {"footing_depth_mm", 5000}, {"embedment_mm", 5000},
+          {"footing_width_mm", 5000}, {"buttress_height_mm", 10000}};
       for (const auto& [key, max] : sizes) {
         if (!f.contains(key) || f.at(key).is_null()) continue;
         if (!f.at(key).is_number()) return R::failure(at + key + " は数（mm）で入れます");
@@ -240,8 +243,12 @@ Result<std::string> normalizeSiteFences(const std::string& text) {
         return R::failure(at + "base_existing（CB 部分が既存）は cb_fence（補強CB造＋フェンス）だけに入れます");
       if (row.value("calculated", false) && !isBlock(structure))
         return R::failure(at + "構造計算で確かめた（令第62条の8 ただし書）は補強CB造の塀だけに入れます");
-      if (row.value("no_buttress", false) && (row.contains("buttress_spacing_mm") || row.contains("buttress_projection_mm")))
-        return R::failure(at + "控壁なしの時は、控壁の間隔・突出を入れません");
+      if (row.value("no_buttress", false) && (row.contains("buttress_spacing_mm") || row.contains("buttress_projection_mm") || row.contains("buttress_height_mm")))
+        return R::failure(at + "控壁なしの時は、控壁の間隔・突出・高さを入れません");
+      if (row.contains("footing_width_mm") && row.contains("thickness_mm") && row["footing_width_mm"].get<double>() < row["thickness_mm"].get<double>())
+        return R::failure(at + "基礎の幅が壁の厚さより狭くなっています");
+      if (row.contains("buttress_height_mm") && row.contains("wall_height_mm") && row["buttress_height_mm"].get<double>() > row["wall_height_mm"].get<double>())
+        return R::failure(at + "控壁の高さが壁の高さより高くなっています");
       const auto anchor = f.value("bar_anchor", std::string());
       if (!anchor.empty() && anchor != "hook" && anchor != "40d")
         return R::failure(at + "鉄筋の末端は hook（かぎ掛け）・40d（縦筋を径の 40 倍以上基礎に定着）です");
@@ -495,9 +502,10 @@ std::vector<std::vector<std::string>> fenceSpecificationRows(const Document& doc
                     h > 0 ? mm(h) + "（" + (f.onRetainingWall ? "擁壁の天端から" : "低い側の地盤から") + "）" : "未入力", "", sheet});
     std::string buttress;
     if (f.noButtress) buttress = "控え壁なし";
-    else if (f.buttressSpacingMm > 0 || f.buttressProjectionMm > 0)
+    else if (f.buttressSpacingMm > 0 || f.buttressProjectionMm > 0 || f.buttressHeightMm > 0)
       buttress = "間隔 " + (f.buttressSpacingMm > 0 ? mm(f.buttressSpacingMm) : std::string("未入力")) + "・突出 " +
-                 (f.buttressProjectionMm > 0 ? mm(f.buttressProjectionMm) : std::string("未入力"));
+                 (f.buttressProjectionMm > 0 ? mm(f.buttressProjectionMm) : std::string("未入力")) +
+                 (f.buttressHeightMm > 0 ? "・高さ " + mm(f.buttressHeightMm) : std::string());
     else buttress = "未入力";
     if (block && low) buttress += "（高さ 1.2 m 以下：第5号を除く）";
     rows.push_back({part, "控壁", buttress, "", ""});
@@ -525,6 +533,7 @@ std::vector<std::vector<std::string>> fenceSpecificationRows(const Document& doc
     } else {
       footing = "根入れ " + (f.embedmentMm > 0 ? mm(f.embedmentMm) : std::string("未入力"));
     }
+    if (f.footingWidthMm > 0) footing += "・幅 " + mm(f.footingWidthMm);
     rows.push_back({part, "基礎", footing, "", ""});
   }
   return rows;

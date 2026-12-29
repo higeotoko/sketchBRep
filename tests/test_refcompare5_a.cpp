@@ -155,9 +155,10 @@ TEST_F(RefCompare5A, TheFixtureTableIsForOrdering) {
 TEST_F(RefCompare5A, TheServicesPlanSaysWhatIsAtItsPlace) {
   house();
   EXPECT_TRUE(has(words(set("construction"), "設備図"), "立ち上げの位置ではない"));
-  const auto texts = [](const doc::DrawingSet& s) {
+  const auto texts = [](const doc::DrawingSet& s, bool services) {  // the services plan, or every other sheet
     std::string out;
     for (std::size_t i = 0; i < s.names.size(); ++i) {
+      if (has(s.names[i], "設備図") != services) continue;
       out += s.names[i] + "\n";
       for (const Item& t : s.sheets[i].items) {
         out += t.text;
@@ -166,13 +167,17 @@ TEST_F(RefCompare5A, TheServicesPlanSaysWhatIsAtItsPlace) {
     }
     return out;
   };
-  const std::string submitted = texts(set("submit"));
+  const auto before = set("submit");
   for (const std::string& id : {pan, toilet})
     ok("set_fixture_plumbing", {{"id", id}, {"tap", {{"side_mm", 100}, {"back_mm", 0}}}, {"drain", {{"side_mm", 0}, {"back_mm", 150}}}});
   const auto work = set("construction");
   EXPECT_FALSE(has(words(work, "設備図"), "立ち上げの位置ではない"));
   EXPECT_TRUE(has(words(work, "設備図"), "その位置に描いた"));
-  EXPECT_EQ(texts(set("submit")), submitted);  // the application's sheets do not know of them
+  // Lane detailrest2: the application's services plan has them in the same place; no other sheet of it changes.
+  const auto after = set("submit");
+  EXPECT_FALSE(texts(before, true).empty());
+  EXPECT_NE(texts(after, true), texts(before, true));
+  EXPECT_EQ(texts(after, false), texts(before, false));
   // the walls under it are light, the fixtures are not
   bool sheet = false;
   for (std::size_t i = 0; i < work.names.size(); ++i)

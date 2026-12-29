@@ -262,41 +262,146 @@ void moveRunEnd(std::vector<gp_Pnt>& run, bool start, const gp_Pnt& to, bool hei
   if (start) std::reverse(run.begin(), run.end());
 }
 
-Status followFixtureOutlets(Modeler& modeler, const FixturePlumbing& before) {
-  std::optional<FixturePlumbing> now;
-  for (FixturePlumbing& f : fixturePlumbing(modeler.document()))
-    if (f.id == before.id) now = std::move(f);
-  if (!now) return Status::success();
-  std::vector<std::pair<ObjectId, std::vector<gp_Pnt>>> moved;
-  for (const PipeRun& r : pipeRunsIn(modeler.document())) {
-    const bool drain = isDrainSide(r.system);
-    if ((!drain && !isSupplySide(r.system)) || r.points.size() < 2) continue;
-    const auto& was = drain ? before.details.drainAt : before.details.tapAt;
-    const auto& is = drain ? now->details.drainAt : now->details.tapAt;
-    if (!was && !is) continue;
-    const gp_Pnt to = drain ? now->drainEnd() : now->tapEnd();
-    const bool height = !is || drain || now->details.tap.height.has_value();
+namespace {
+// Where a run of `system` joins the thing: its tap or drain when given, its middle, a kitchen's sink.
+struct JoinPlaces {
+  std::optional<gp_Pnt> outlet;
+  gp_Pnt middle, sink;
+};
+std::optional<JoinPlaces> joinPlaces(const Object& o, const gp_Trsf& world, const std::string& system) {
+  const auto* note = std::get_if<TextNote>(&o.recipe.base);
+  if (!note) return std::nullopt;
+  const gp_Pnt at = note->position.Transformed(world);
+  JoinPlaces out{std::nullopt, at, at};
+  if (!isFixture(o)) return out;
+  const FixtureInfo f = fixtureOf(o, world);
+  out.sink = f.plumbingPoint();
+  const FixtureDetails details = fixtureDetails(o, f);
+  if (isDrainSide(system)) out.outlet = details.drainAt;
+  else if (isSupplySide(system)) out.outlet = details.tapAt;
+  return out;
+}
+}  // namespace
+
+std::vector<Object> runsFollowing(const Document& document, const Command& step) {
+  std::vector<Object> out;
+  std::map<ObjectId, const ObjectDelta*> changed;
+  bool relevant = false;
+  for (const ObjectDelta& d : step.deltas) {
+    changed[d.id] = &d;
+    if (!d.before) continue;
+    const std::string kind = attrOf(*d.before, "kind");
+    relevant = relevant || kind == "fixture" || kind == "device" || std::holds_alternative<GroupNode>(d.before->recipe.base);
+  }
+  if (!relevant) return out;
+  const auto was = [&](const ObjectId& id) -> const Object* {
+    const auto it = changed.find(id);
+    return it == changed.end() ? document.find(id) : it->second->before ? &*it->second->before : nullptr;
+  };
+  // The thing and where it was, when the step changed it or a group it is in.
+  const auto before = [&](const ObjectId& id, const std::string& system) -> std::optional<JoinPlaces> {
+    const Object* o = was(id);
+    if (!o) return std::nullopt;
+    bool touched = changed.count(id) > 0;
+    gp_Trsf world = o->transform;
+    int guard = 0;
+    for (const Object* up = was(o->parent); up && guard++ < 1000; up = was(up->parent)) {
+      touched = touched || changed.count(up->id) > 0;
+      world = up->transform * world;
+    }
+    return touched ? joinPlaces(*o, world, system) : std::nullopt;
+  };
+  for (const PipeRun& r : pipeRunsIn(document)) {
+    const Object* own = document.find(r.id);
+    if (!own || own->locked || r.points.size() < 2) continue;
+    Object run = *own;
     std::vector<gp_Pnt> points = r.points;
+    bool moved = false, cut = false;
     for (const bool start : {true, false}) {
-      if ((start ? r.from : r.to) != before.id) continue;
+      const ObjectId& key = start ? r.from : r.to;
+      if (key.empty()) continue;
+      const Object* now = document.find(key);
+      if (!now) {
+        const auto gone = changed.find(key);
+        if (gone == changed.end() || !gone->second->before) continue;  // (a basin, by its number)
+        run.attributes.erase(start ? "pipe_from" : "pipe_to");
+        cut = true;
+        continue;
+      }
+      const auto old = before(key, r.system);
+      const auto here = old ? joinPlaces(*now, document.worldTransform(*now), r.system) : std::nullopt;
+      if (!here) continue;
       const gp_Pnt end = start ? points.front() : points.back();
       const auto at = [&](const gp_Pnt& p) { return std::hypot(p.X() - end.X(), p.Y() - end.Y()) < 2.0; };
-      // (the person's own end, elsewhere on the fixture, stays)
-      if ((was && at(*was)) || (is && (at(before.position) || at(before.at)))) moveRunEnd(points, start, to, height);
+      // The place it was at, and that place now. Moved together with it, the end is there already.
+      std::optional<std::pair<gp_Pnt, gp_Pnt>> go;
+      if (old->outlet && at(*old->outlet)) go = {*old->outlet, here->outlet.value_or(here->sink)};
+      else if (at(old->sink)) go = {old->sink, here->outlet.value_or(here->sink)};
+      else if (at(old->middle)) go = {old->middle, here->outlet.value_or(here->middle)};
+      if (!go) continue;
+      const auto& [from, to] = *go;
+      const bool height = std::abs(end.Z() - from.Z()) < 2.0;
+      if (at(to) && (!height || std::abs(to.Z() - from.Z()) < 1e-6)) continue;
+      moveRunEnd(points, start, to, height);
+      moved = true;
     }
-    bool same = points.size() == r.points.size();
-    for (std::size_t i = 0; same && i < points.size(); ++i) same = points[i].Distance(r.points[i]) < 1e-6;
-    if (!same) moved.push_back({r.id, std::move(points)});
+    if (moved) {
+      bool same = points.size() == r.points.size();
+      for (std::size_t i = 0; same && i < points.size(); ++i) same = points[i].Distance(r.points[i]) < 1e-6;
+      moved = !same;
+    }
+    if (moved) {
+      const gp_Trsf local = document.worldTransform(*own).Inverted();
+      for (gp_Pnt& p : points) p.Transform(local);
+      std::get<PolylineCurve>(run.recipe.base).points = std::move(points);
+    }
+    if (moved || cut) out.push_back(std::move(run));
   }
-  if (moved.empty()) return Status::success();
-  modeler.history().beginGroup("Fixture Outlets");
-  for (const auto& [id, points] : moved)
-    if (const Status s = modeler.setTaggedPolyline(id, points, {}, "Edit Pipe Run"); !s) {
-      modeler.history().abortGroup();
-      return s;
+  return out;
+}
+
+int runsCutLoose(const Command& step) {
+  std::set<ObjectId> gone;
+  for (const ObjectDelta& d : step.deltas)
+    if (d.before && !d.after) gone.insert(d.id);
+  int count = 0;
+  for (const ObjectDelta& d : step.deltas) {
+    if (!d.before || !d.after || !isPipeRun(*d.after)) continue;
+    const auto lost = [&](const char* key) { return gone.count(attrOf(*d.before, key)) > 0 && attrOf(*d.after, key).empty(); };
+    count += lost("pipe_from") || lost("pipe_to");
+  }
+  return count;
+}
+
+std::string runsCutLooseText(int count) {
+  return count == 0 ? std::string()
+                    : "消した器具につないであった配管・配線が " + std::to_string(count) + " 本残っています（端はその場所のまま、つながりは外しました。取り消しで戻ります）";
+}
+
+bool rejoinCopiedRun(const Document& document, Object& run, const std::map<ObjectId, ObjectId>& copyOf) {
+  if (!isPipeRun(run)) return false;
+  const std::string system = attrOf(run, "pipe_system");
+  const auto& points = std::get<PolylineCurve>(run.recipe.base).points;
+  if (points.empty()) return false;
+  const gp_Trsf world = document.worldTransform(run);
+  std::optional<std::vector<EndPoint>> ends;
+  bool changed = false;
+  for (const auto& [key, end] : {std::pair{"pipe_from", points.front()}, std::pair{"pipe_to", points.back()}}) {
+    const std::string joined = attrOf(run, key);
+    if (joined.empty()) continue;
+    std::string now;
+    if (const auto it = copyOf.find(joined); it != copyOf.end()) {
+      now = it->second;
+    } else {
+      if (!ends) ends = isAirRun(system) ? airEndPoints(document, system) : endPoints(document, system);
+      now = nearestEnd(*ends, end.Transformed(world));
     }
-  modeler.history().endGroup();
-  return Status::success();
+    if (now == joined) continue;
+    if (now.empty()) run.attributes.erase(key);
+    else run.attributes[key] = now;
+    changed = true;
+  }
+  return changed;
 }
 
 Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {

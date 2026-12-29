@@ -4344,7 +4344,8 @@ const std::vector<CommandDef>& commands() {
        "the product says; without them the drawings show signs and say 未入力. A cover is not counted as 防火設備 "
        "(set_opening_fire_equipment, from the product's papers). 'notes' of the result: what is in the way of a pocket or 戸袋. "
        "a door may have \"transom\": mm (欄間付き: fixed glass over the leaves, from the opening's top; 0 = none; the "
-       "schedule says 欄間付き). point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
+       "schedule says 欄間付き). Sizes in mm, each optional: \"frame\" 枠の見付, \"frame_depth\" 枠の見込み, \"reveal\" ちり (the frame out of the "
+       "room's finish, 0 flush), \"leaf\" 戸の厚さ, \"glass\", \"sash\" 框の見付; the 部分詳細図 says 未入力 of those not given. point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
        "normal); left / right as seen from the side a door opens to, or from the cut side for sliding doors. "
        "\"none\" removes it. Another type takes away what was given for the former fitting (glass, ventilation, U, 防火設備, product, "
        "hardware; the notes name them): give the new one's after it. One undo step; combine with place_openings in a batch.",
@@ -7376,8 +7377,8 @@ const std::vector<CommandDef>& commands() {
        "status new 新設 / existing 既存 (not compared) / remove 撤去, base_existing (cb_fence: the block part is existing), "
        "wall_height_mm (the block or masonry part, from the lower side's ground at the fence's foot; on a retaining wall from "
        "its top), fence_height_mm (the fence part; a fence alone: its height), thickness_mm, no_buttress or "
-       "buttress_spacing_mm and buttress_projection_mm (控壁), bar_diameter_mm and bar_spacing_mm (壁内の縦横の鉄筋), "
-       "edge_bars (壁頂・基礎の横筋と端部・隅角部の縦筋を配置), bar_anchor hook / 40d, footing_depth_mm (基礎の丈), "
+       "buttress_spacing_mm, buttress_projection_mm and buttress_height_mm (控壁), bar_diameter_mm and bar_spacing_mm (壁内の縦横の鉄筋), "
+       "edge_bars (壁頂・基礎の横筋と端部・隅角部の縦筋を配置), bar_anchor hook / 40d, footing_depth_mm (基礎の丈), footing_width_mm (基礎の幅: the 塀・門の断面図 draws it), "
        "embedment_mm (根入れ), block_class A / B / C, calculated (令62条の8 ただし書: checked by structural calculation), "
        "on_retaining_wall, name, note}] or 'none': true (塀なし), and 'source' (optional). Sizes 0 or left out: not given "
        "(入力不足 for a new fence that needs them). A comparison with the 令's values, never a structural approval. One undo "
@@ -7389,12 +7390,13 @@ const std::vector<CommandDef>& commands() {
          return json::parse(m.document().settings().siteFences);
        }},
       {"set_exterior_works",  // lane exterior1
-       "The works outside the building for the construction set's 外構図, its 外構表 and its 塀・門の断面図 (the new 塀 of set_site_fences, 門柱 and "
+       "The works outside the building for the construction set's 外構図, its 外構表 and its 塀・門の断面図 (the 塀 of set_site_fences, an existing one in thin lines, 門柱 and "
        "門扉 by their sizes given; what is not given is 未入力); two heights near each other give the arrow of the ground's fall with 1/n (docs/lanes/exterior1.md, detailrest2.md; all replaced; "
        "{} takes them away): 'works' [{kind gate 門扉 (its two ends) / gate_post 門柱 (a line, or a closed outline) / parking "
        "駐車スペース / approach アプローチ / paving 舗装 / planting 植栽帯 (outlines of 3 points or more) / tree 樹木 (points, one "
        "tree each), points [[x, y], ...] mm, status new 新設 / existing 既存 / remove 撤去, finish 仕上げ・材料・樹種, height_mm "
-       "(門扉・門柱・樹木), thickness_mm (門柱・舗装), spread_mm 葉張り (樹木), cars 台数 (駐車), slope (words, e.g. 2%), fall "
+       "(門扉・門柱・樹木), thickness_mm (門柱・舗装), of a 門柱 also footing_width_mm 基礎の幅, footing_depth_mm 丈, embedment_mm 根入れ, "
+       "bar_diameter_mm and bar_spacing_mm 鉄筋, spread_mm 葉張り (樹木), cars 台数 (駐車), slope (words, e.g. 2%), fall "
        "[[x, y] high, [x, y] low] the way the surface falls, name, note}], 'heights' [{at [x, y], height_mm from the "
        "drawings' ±0, existing (true: 現況, else 計画高), name}], 'none' [kinds the person checked there is none of] and "
        "'source' (optional). Not here: 塀 (set_site_fences), ます・排水管・擁壁 (set_site_drainage), porches, steps and slopes "

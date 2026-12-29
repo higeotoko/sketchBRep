@@ -148,7 +148,8 @@ Outline outlineOf(const Document& document, const Object& o, const gp_Ax3& frame
 struct FittingHere {
   std::vector<draw::FittingSolid> solids;
   std::vector<std::pair<gp_Pnt, gp_Pnt>> symbol;  // the plan symbol's lines (its arcs in short pieces)
-  std::string words;  // 「枠の見付 30（入力）、ガラスの厚さ 未入力」
+  std::string words;  // 「枠の見付 30、ガラスの厚さ 未入力」
+  std::string face, depth, reveal;  // the frame's, as given ("" when not)
 };
 FittingHere fittingHere(const Document& document, const OpeningRow& row, double z) {
   FittingHere out;
@@ -158,7 +159,7 @@ FittingHere fittingHere(const Document& document, const OpeningRow& row, double 
   for (draw::FittingSolid& s : draw::fittingSolids(document, &only))
     if (s.openingId == row.openingId && s.part != "symbol" && s.part != "handle") out.solids.push_back(std::move(s));
   draw::SymbolOptions symbols;
-  symbols.z = z, symbols.only = &only;
+  symbols.z = z;  // of every wall: a door beside this one has its symbol in the piece too (例題H, three lines under a post)
   for (const TopoDS_Edge& e : draw::openingSymbols(document, symbols)) {
     const BRepAdaptor_Curve curve(e);
     const int pieces = curve.GetType() == GeomAbs_Line ? 1 : 32;
@@ -170,6 +171,10 @@ FittingHere fittingHere(const Document& document, const OpeningRow& row, double 
   const auto has = [&](const char* part) { return std::any_of(out.solids.begin(), out.solids.end(), [&](const auto& s) { return s.part == part; }); };
   for (const auto& [part, key, name] : {std::tuple{"frame", "frame", "枠の見付"}, std::tuple{"sash", "sash", "框の見付"}, std::tuple{"leaf", "leaf", "戸の厚さ"}, std::tuple{"glass", "glass", "ガラスの厚さ"}})
     if (has(part)) out.words += (out.words.empty() ? "" : "、") + std::string(name) + " " + (own.contains(key) && own.at(key).is_number() ? mm(own.at(key).get<double>()) : "未入力");
+  for (const auto& [key, to] : {std::pair{"frame", &out.face}, std::pair{"frame_depth", &out.depth}, std::pair{"reveal", &out.reveal}})
+    if (own.contains(key) && own.at(key).is_number()) *to = mm(own.at(key).get<double>());
+  if (!out.depth.empty()) out.words += (out.words.empty() ? "" : "、") + std::string("枠の見込み ") + out.depth;
+  if (!out.reveal.empty()) out.words += (out.words.empty() ? "" : "、") + std::string("ちり ") + out.reveal;
   return out;
 }
 
@@ -1201,7 +1206,7 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
     m.members(gp_Pnt2d(0, 0), {"column", "through_column", "stud"});
     const auto& win = *m.spec.window;
     // Lane detailrest2: the frame, the leaf and the glass cut, as the two sections beside have them, not the storey plan's symbol.
-    if (!fitting.solids.empty()) {
+    {
       // On one of the symbol's lines: the view has cut them at its breaks.
       const auto ofSymbol = [&](const gp_Pnt2d& p) {
         return std::any_of(fitting.symbol.begin(), fitting.symbol.end(), [&](const auto& s) {
@@ -1260,7 +1265,8 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
   view.calculationNotes.push_back(inner ? "一点鎖線：壁の通り芯。戸の中ほどは省略（破断線）。戸の幅と高さは、モデルの壁の開口の大きさ。"
                                         : "一点鎖線：外壁の通り芯。窓の中ほどは省略（破断線）。層の名前と厚さはモデルの種類から。");
   if (!fitting.words.empty())  // lane detailrest2
-    view.calculationNotes.push_back("建具：" + fitting.words + (fitting.words.find("未入力") == std::string::npos ? "" : "（未入力の物は位置を示す形で描いた）") + "。枠の見込みは壁の厚さで描いた。");
+    view.calculationNotes.push_back("建具：" + fitting.words + (fitting.words.find("未入力") == std::string::npos ? "" : "（未入力の物は位置を示す形で描いた）") +
+                                    (fitting.depth.empty() ? "。枠の見込みは壁の厚さで描いた。" : !inner && !fitting.reveal.empty() ? "。" : "。枠は壁の厚さのまん中に描いた。"));
   view.keyPlan = sectionKeyPlan(d.document, top.spec, "a");
   draw::Table& t = out.table;
   t.title = inner ? "室内の戸まわりの仕様" : "窓まわりの仕様";
@@ -1286,7 +1292,10 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
       return u0 < 100.0 && u1 > -100.0 && s0 < 0 && s1 > 0;
     });
     if (!over) t.rows.push_back({"戸の上の下地（まぐさ）", "未入力（モデルに無い）"});
-    t.rows.push_back({"枠（材・見付・見込み・ちり）", "未入力"});
+    const auto part = [](const char* name, const std::string& value) { return std::string(name) + " " + (value.empty() ? "未入力" : value); };
+    t.rows.push_back({"枠（材・見付・見込み・ちり）", fitting.face.empty() && fitting.depth.empty() && fitting.reveal.empty()
+                                                          ? std::string("未入力")
+                                                          : "材 未入力・" + part("見付", fitting.face) + "・" + part("見込み", fitting.depth) + "・" + part("ちり", fitting.reveal)});
     t.rows.push_back({"丁番・引手・錠・戸当たり", "未入力"});
     if (!fitting.words.empty()) t.rows.push_back({"枠と戸の寸法（入力）", fitting.words});
     t.notes.push_back("枠は位置を示す四角で、断面の形（戸当たり・決り）ではありません。ケーシング・戸の下のすき間・敷居の形はモデルに無いので描いていません（建具の姿図と、建具店の納まり図によります）。");

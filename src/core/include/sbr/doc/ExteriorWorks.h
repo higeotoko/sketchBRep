@@ -31,6 +31,8 @@ struct ExteriorWork {
   std::string finish;        // 仕上げ・材料・樹種, as given
   double heightMm = 0;       // 門扉・門柱・樹木: its height; 0 not given
   double thicknessMm = 0;    // 門柱 (a line) / 舗装の厚さ
+  double footingWidthMm = 0, footingDepthMm = 0, embedmentMm = 0;  // 門柱: 基礎の幅・丈・根入れ (lane detailrest2)
+  double barDiameterMm = 0, barSpacingMm = 0;                      // 門柱: 鉄筋の径・間隔
   double spreadMm = 0;       // 樹木: 葉張り (the crown's diameter)
   int cars = 0;              // 駐車スペース: 台数
   std::string slope;         // the surface's fall as given (e.g. 2%, 1/50)

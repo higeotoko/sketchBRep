@@ -3641,7 +3641,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       connect(kind, &QComboBox::activated, this, [this, id, index, kind, current] {
         nlohmann::json next = nlohmann::json::parse(kind->currentData().toString().toStdString());
         if (next.value("type", std::string("none")) != "none")
-          for (const char* key : {"frame", "leaf", "glass", "hinge", "swing", "slide", "fold", "child", "pivot", "transom", "hung"})
+          for (const char* key : {"frame", "leaf", "glass", "sash", "frame_depth", "reveal", "hinge", "swing", "slide", "fold", "child", "pivot", "transom", "hung"})
             if (current.contains(key)) next[key] = current.at(key);
         if (next.value("type", std::string()) == "folding" && !next.contains("fold") && current.contains("hinge"))
           next["fold"] = current.at("hinge");
@@ -3782,6 +3782,34 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                                                          "建具表の種類に「欄間付き」と出ます"));
       }
       sizesRow->setObjectName(QStringLiteral("openingSizes%1").arg(index));
+      // Lane detailrest2: the frame's depth and its ちり, for the construction set's details: 「未入力」 until a person gives them (0 is
+      // a ちり: flush with the finish).
+      auto* frameRow = new QWidget;
+      frameRow->setObjectName(QStringLiteral("openingFrameSizes%1").arg(index));
+      auto* fh = new QHBoxLayout(frameRow);
+      fh->setContentsMargins(0, 0, 0, 0);
+      for (const auto& [key, open, low, high, prefix, tip] : std::vector<std::tuple<const char*, double, double, double, QString, QString>>{
+               {"frame_depth", 9, 10, 500, tr("見込み "), tr("枠の見込み（壁の厚さの向きの奥行き）。入れると 3D・断面・部分詳細図の枠がこの奥行きになります。いちばん下まで下げると未入力")},
+               {"reveal", -1, 0, 100, tr("ちり "), tr("ちり（室内の仕上げの面から枠が出る長さ。0 は面一）。部分詳細図に出ます。いちばん下まで下げると未入力")}}) {
+        auto* spin = lengthSpin(open);
+        spin->setRange(open, high);
+        spin->setDecimals(1);
+        spin->setSpecialValueText(prefix + tr("未入力"));
+        spin->setValue(current.value(key, open));
+        spin->setPrefix(prefix);
+        spin->setObjectName(QStringLiteral("opening_%1_%2").arg(QLatin1String(key)).arg(index));
+        spin->setToolTip(tip);
+        spin->setEnabled(fitted);
+        connect(spin, &QDoubleSpinBox::editingFinished, this, [this, id, index, spin, k = std::string(key), least = low, before = spin->value(), current] {
+          if (std::abs(spin->value() - before) < 1e-9) return;
+          nlohmann::json next = current;
+          if (spin->value() < least) next.erase(k);
+          else next[k] = spin->value();
+          next.erase("type_name");
+          emit openingFittingEdited(id, index, QString::fromStdString(next.dump()));
+        });
+        fh->addWidget(spin);
+      }
       // Its fitting type (docs/171): one registered by name, or this one registered.
       auto* typeRow = new QWidget;
       auto* typeLine = new QHBoxLayout(typeRow);
@@ -4045,6 +4073,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (focusOpening_ > 0) lines->addWidget(place);  // lane uilayout1: 幅・高さ, then 床から, first of all
       if (topRow) lines->addWidget(topRow);  // lane slopewin1
       lines->addWidget(sizesRow);
+      lines->addWidget(frameRow);
       // Lane fittings1: 雨戸・窓シャッター, 上吊り. Off its fitting type (docs/171) only where the type itself says a cover.
       bool typeSays = false;
       if (const auto types = modeler.fittingTypes(); !currentType.empty() && types.count(currentType)) {

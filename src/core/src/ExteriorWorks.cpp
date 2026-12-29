@@ -122,6 +122,11 @@ ExteriorWorks exteriorWorksFromJson(const std::string& text) {
     e.heightMm = w.value("height_mm", 0.0);
     e.thicknessMm = w.value("thickness_mm", 0.0);
     e.spreadMm = w.value("spread_mm", 0.0);
+    e.footingWidthMm = w.value("footing_width_mm", 0.0);
+    e.footingDepthMm = w.value("footing_depth_mm", 0.0);
+    e.embedmentMm = w.value("embedment_mm", 0.0);
+    e.barDiameterMm = w.value("bar_diameter_mm", 0.0);
+    e.barSpacingMm = w.value("bar_spacing_mm", 0.0);
     e.cars = w.value("cars", 0);
     e.slope = w.value("slope", std::string());
     if (w.contains("fall")) {
@@ -159,7 +164,8 @@ Result<std::string> normalizeExteriorWorks(const std::string& text) {
     for (const auto& w : j.at("works")) {
       std::string at = "外構 " + std::to_string(++n) + "：";
       if (!w.is_object()) return R::failure(at + "各行は {kind, points, finish, ...} です");
-      static const std::set<std::string> known{"kind", "status", "points", "finish", "height_mm", "thickness_mm", "spread_mm", "cars", "slope", "fall", "name", "note"};
+      static const std::set<std::string> known{"kind", "status", "points", "finish", "height_mm", "thickness_mm", "spread_mm", "cars", "slope", "fall", "name", "note",
+                                               "footing_width_mm", "footing_depth_mm", "embedment_mm", "bar_diameter_mm", "bar_spacing_mm"};
       for (const auto& [key, value] : w.items())
         if (!known.count(key)) return R::failure(at + "「" + key + "」という項目はありません");
       const auto kind = lineOf(w, "kind", 40), status = lineOf(w, "status", 40);
@@ -188,9 +194,11 @@ Result<std::string> normalizeExteriorWorks(const std::string& text) {
         double most;
         bool fits;
       };
-      const bool area = exteriorKindIsArea(*kind);
+      const bool area = exteriorKindIsArea(*kind), post = *kind == "gate_post";
       for (const Size& s : {Size{"height_mm", 30000, !area}, Size{"thickness_mm", 2000, *kind != "tree" && *kind != "gate"},
-                            Size{"spread_mm", 30000, *kind == "tree"}, Size{"cars", 100, *kind == "parking"}}) {
+                            Size{"spread_mm", 30000, *kind == "tree"}, Size{"cars", 100, *kind == "parking"},
+                            Size{"footing_width_mm", 5000, post}, Size{"footing_depth_mm", 5000, post}, Size{"embedment_mm", 5000, post},
+                            Size{"bar_diameter_mm", 100, post}, Size{"bar_spacing_mm", 5000, post}}) {
         if (!w.contains(s.key) || w.at(s.key).is_null()) continue;
         if (!w.at(s.key).is_number()) return R::failure(at + s.key + " は数で入れます");
         const double v = w.at(s.key).get<double>();
@@ -337,6 +345,12 @@ draw::Table exteriorTable(const Document& document) {
     std::string note = w.name;
     if (w.kind == "parking") join(note, w.cars > 0 ? std::to_string(w.cars) + " 台" : asIs ? "" : "台数 未入力", "　");
     if (w.kind == "parking" || w.kind == "approach" || w.kind == "paving") join(note, !w.slope.empty() ? "勾配 " + w.slope : asIs ? "" : "勾配 未入力", "　");
+    if (w.kind == "gate_post") {  // lane detailrest2: what is given of its footing and bars
+      for (const auto& [value, name] : {std::pair{w.footingWidthMm, "基礎の幅 "}, std::pair{w.footingDepthMm, "基礎の丈 "}, std::pair{w.embedmentMm, "根入れ "}})
+        if (value > 0) join(note, name + mm(value), "　");
+      if (w.barDiameterMm > 0 || w.barSpacingMm > 0)
+        join(note, "鉄筋 径 " + (w.barDiameterMm > 0 ? mm(w.barDiameterMm) : std::string("未入力")) + "＠" + (w.barSpacingMm > 0 ? mm(w.barSpacingMm) : std::string("未入力")), "　");
+    }
     join(note, w.note, "　");
     t.rows.push_back({marks[i], exteriorKindName(w.kind) + (gone ? "（撤去）" : w.status == "existing" ? "（既存）" : ""),
                       w.finish.empty() ? open : w.finish, exteriorSizeText(w), sizes.empty() ? "―" : sizes, note.empty() ? "―" : note});
@@ -349,8 +363,10 @@ draw::Table exteriorTable(const Document& document) {
     if (f.structure == "fence" || f.structure == "cb_fence")
       join(sizes, f.fenceHeightMm > 0 ? (f.structure == "cb_fence" ? "フェンス H=" : "H=") + mm(f.fenceHeightMm) : "H 未入力", "　");
     if (f.thicknessMm > 0) join(sizes, "t=" + mm(f.thicknessMm), "　");
+    if (f.footingWidthMm > 0) join(note, "基礎の幅 " + mm(f.footingWidthMm), "　");
     if (f.footingDepthMm > 0) join(note, "基礎の丈 " + mm(f.footingDepthMm), "　");
     if (f.embedmentMm > 0) join(note, "根入れ " + mm(f.embedmentMm), "　");
+    if (f.buttressHeightMm > 0) join(note, "控壁の高さ " + mm(f.buttressHeightMm), "　");
     join(note, f.note, "　");
     t.rows.push_back({"塀" + std::to_string(i + 1), "塀（" + fenceStatusName(f.status) + "）", fenceStructureName(f.structure),
                       "長さ " + mm(length(f.points)), sizes.empty() ? "―" : sizes, note.empty() ? "―" : note});

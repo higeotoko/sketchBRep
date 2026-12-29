@@ -82,6 +82,8 @@ struct FixtureInfo {
   gp_Pnt plumbingPoint() const;
 };
 std::vector<FixtureInfo> fixturesIn(const Document& document);
+// One of them, of an object as it was or is, put at `world` (lane detailrest2: before a change, no longer in the document).
+FixtureInfo fixtureOf(const Object& object, const gp_Trsf& world);
 bool isFixture(const Object& object);
 
 // Where a product goes when the person clicks at `pick` (world, on a floor): in the closed room around it, a unit bath
@@ -127,6 +129,7 @@ struct FixtureDetails {
   bool positionsForOther = false, partForOther = false;  // given before the product was changed: to be looked at again
 };
 FixtureDetails fixtureDetails(const Document& document, const FixtureInfo& fixture);
+FixtureDetails fixtureDetails(const Object& object, const FixtureInfo& fixture);
 // `change` (JSON): "tap" {side_mm, back_mm, height_mm}, "drain" {side_mm, back_mm}, "position_source". Keys left out stay; null
 // (or "") takes that one away. One undo step.
 Status setFixtureOutlets(Modeler& modeler, const ObjectId& id, const std::string& change);

@@ -3713,6 +3713,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const std::size_t first = items.size();
     dimension(items, d.a, d.b, d.offset, d.text, s, view.dimensionTextHeight);  // lane hdraw: the project's size
     if (items.size() == first || items.back().kind != Item::Kind::Text || items.back().points.empty()) continue;
+    if (d.text.empty()) {  // lane detailrest2: its value is led out already, one of the view's own words
+      items.pop_back();
+      continue;
+    }
     dimensionValues.push_back({items.size() - 1, gp_Pnt2d((d.a.XY() + d.b.XY()) / 2 + d.offset.XY())});
     if (view.spec.electricalInFull) {
       spanValues.push_back({items.size() - 1, first});

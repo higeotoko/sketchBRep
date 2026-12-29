@@ -188,6 +188,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
   noButtress->setObjectName(QStringLiteral("siteFenceNoButtress"));
   auto* buttressSpacing = size("siteFenceButtressSpacing", 50000);
   auto* buttressProjection = size("siteFenceButtressProjection", 5000);
+  auto* buttressHeight = size("siteFenceButtressHeight", 10000);
   auto* barDiameter = size("siteFenceBarDiameter", 100);
   barDiameter->setSingleStep(1);
   auto* barSpacing = size("siteFenceBarSpacing", 5000);
@@ -198,6 +199,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
   anchor->addItem(tr("未入力"), QString());
   anchor->addItem(tr("かぎ状に折り曲げてかぎ掛け"), QStringLiteral("hook"));
   anchor->addItem(tr("縦筋を径の 40 倍以上基礎に定着"), QStringLiteral("40d"));
+  auto* footingWidth = size("siteFenceFootingWidth", 5000);
   auto* footing = size("siteFenceFootingDepth", 5000);
   auto* embedment = size("siteFenceEmbedment", 5000);
   auto* blockClass = new QComboBox;
@@ -222,10 +224,12 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
   form->addRow(QString(), noButtress);
   form->addRow(tr("控壁の間隔"), buttressSpacing);
   form->addRow(tr("控壁の突出（基礎の部分）"), buttressProjection);
+  form->addRow(tr("控壁の高さ"), buttressHeight);
   form->addRow(tr("鉄筋の径"), barDiameter);
   form->addRow(tr("壁内の鉄筋の間隔（縦横）"), barSpacing);
   form->addRow(QString(), edgeBars);
   form->addRow(tr("鉄筋の末端"), anchor);
+  form->addRow(tr("基礎の幅"), footingWidth);
   form->addRow(tr("基礎の丈"), footing);
   form->addRow(tr("基礎の根入れの深さ"), embedment);
   form->addRow(tr("ブロックの種別"), blockClass);
@@ -303,12 +307,13 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
   const auto enableFields = [=] {
     const QString s = structure->currentData().toString();
     const bool wall = s != QLatin1String("fence"), block = s == QLatin1String("reinforced_cb") || s == QLatin1String("cb_fence");
-    for (QWidget* w : std::vector<QWidget*>{wallHeight, thickness, noButtress, embedment}) w->setEnabled(wall);
+    for (QWidget* w : std::vector<QWidget*>{wallHeight, thickness, noButtress, embedment, footingWidth}) w->setEnabled(wall);
     for (QWidget* w : std::vector<QWidget*>{barDiameter, barSpacing, edgeBars, anchor, footing, blockClass, calculated}) w->setEnabled(block);
     fenceHeight->setEnabled(s == QLatin1String("fence") || s == QLatin1String("cb_fence"));
     baseExisting->setEnabled(s == QLatin1String("cb_fence"));
     buttressSpacing->setEnabled(wall && !noButtress->isChecked());
     buttressProjection->setEnabled(wall && !noButtress->isChecked());
+    buttressHeight->setEnabled(wall && !noButtress->isChecked());
   };
   const auto load = [=](int at) {
     *loading = true;
@@ -325,6 +330,8 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
     noButtress->setChecked(r.value("no_buttress", false));
     buttressSpacing->setValue(r.value("buttress_spacing_mm", 0.0));
     buttressProjection->setValue(r.value("buttress_projection_mm", 0.0));
+    buttressHeight->setValue(r.value("buttress_height_mm", 0.0));
+    footingWidth->setValue(r.value("footing_width_mm", 0.0));
     barDiameter->setValue(r.value("bar_diameter_mm", 0.0));
     barSpacing->setValue(r.value("bar_spacing_mm", 0.0));
     edgeBars->setChecked(r.value("edge_bars", false));
@@ -365,6 +372,8 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
     flag("no_buttress", noButtress);
     put("buttress_spacing_mm", buttressSpacing);
     put("buttress_projection_mm", buttressProjection);
+    put("buttress_height_mm", buttressHeight);
+    put("footing_width_mm", footingWidth);
     put("bar_diameter_mm", barDiameter);
     put("bar_spacing_mm", barSpacing);
     flag("edge_bars", edgeBars);
@@ -392,7 +401,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
     connect(box, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, store);
   for (QCheckBox* box : {baseExisting, noButtress, edgeBars, calculated, onWall}) connect(box, &QCheckBox::toggled, &dialog, store);
   for (QDoubleSpinBox* box : {wallHeight, fenceHeight, thickness, buttressSpacing, buttressProjection, barDiameter, barSpacing,
-                              footing, embedment})
+                              footing, embedment, footingWidth, buttressHeight})
     connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, store);
   connect(name, &QLineEdit::textEdited, &dialog, store);
   connect(note, &QLineEdit::textEdited, &dialog, store);

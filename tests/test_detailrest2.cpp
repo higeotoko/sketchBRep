@@ -15,6 +15,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteFence.h"
 
 using namespace sbr;
 using nlohmann::json;
@@ -164,25 +165,135 @@ TEST_F(DetailRest2Pipes, ARunDrawnToTheFixtureEndsAtItsTap) {
   at(runOf("drain")["points"].front(), 950, 2900, -300);
 }
 
-TEST_F(DetailRest2Pipes, ThePermitsPlanStaysAsItWas) {
+TEST_F(DetailRest2Pipes, TheTapsAndThePipesAreInOnePlaceOnEverySheet) {
+  house();
+  outlets();
+  ok("apply_pipe_routes");
+  const auto view = [&](bool full) {
+    draw::ViewSpec spec = draw::planView(1100);
+    spec.depth = 1500, spec.mep = true, spec.paperScale = 50;
+    spec.workInFull = full;
+    const auto made = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(made) << made.error();
+    return made ? *made : draw::View{};
+  };
+  // The drain's own mark, and an end of a pipe, at (800, 3170); the tap's at (1100, 3320).
+  const auto near = [](const draw::View& v, double x, double y) {
+    int n = 0;
+    for (const Item& i : v.items)
+      for (const auto& p : i.points) n += std::hypot(p.X() - x, p.Y() - y) < 1.5;
+    return n;
+  };
+  for (const bool full : {false, true}) {
+    const auto v = view(full);
+    EXPECT_GT(near(v, 800, 3170), 0) << full;
+    EXPECT_GT(near(v, 1100, 3320), 0) << full;
+  }
+}
+
+// ---- the pipes go with the fixture
+TEST_F(DetailRest2Pipes, ThePipesGoWithTheFixtureMoved) {
+  house();
+  outlets();
+  ok("apply_pipe_routes");
+  const json water = runOf("water")["points"], drain = runOf("drain")["points"];
+  const int undo = m.history().undoCount();
+  ok("move", {{"ids", {pan}}, {"vector", {500, -700, 0}}});
+  EXPECT_EQ(m.history().undoCount(), undo + 1);
+  at(runOf("drain")["points"].front(), 1300, 2470, 0);
+  at(runOf("water")["points"].back(), 1600, 2620, 1200);
+  EXPECT_EQ(runOf("water")["points"].front(), water.front());  // the meter's end stays
+  EXPECT_EQ(runOf("drain")["points"].back(), drain.back());
+  square(runOf("water")["points"]);
+  square(runOf("drain")["points"]);
+  EXPECT_TRUE(runOf("water")["proposed"].get<bool>());
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(runOf("water")["points"], water);
+  EXPECT_EQ(runOf("drain")["points"], drain);
+  ASSERT_TRUE(m.redo());
+  at(runOf("drain")["points"].front(), 1300, 2470, 0);
+  // Turned a quarter about its middle: the drain was 200 to its left and 170 behind.
+  ASSERT_TRUE(m.undo());
+  ok("change_fixture", {{"id", pan}, {"front", {1, 0}}});
+  const auto now = doc::fixturePlumbing(m.document()).front();
+  at(runOf("drain")["points"].front(), now.drainEnd().X(), now.drainEnd().Y(), 0);
+  at(runOf("water")["points"].back(), now.tapEnd().X(), now.tapEnd().Y(), 1200);
+  EXPECT_GT(std::hypot(now.drainEnd().X() - 800, now.drainEnd().Y() - 3170), 100);
+  square(runOf("drain")["points"]);
+  ASSERT_TRUE(m.undo());
+  // Moved with its pipes: once, not twice.
+  const std::string run = runOf("drain")["id"];
+  ok("move", {{"ids", {pan, run}}, {"vector", {300, 0, 0}}});
+  at(runOf("drain")["points"].front(), 1100, 3170, 0);
+  at(runOf("drain")["points"].back(), drain.back()[0].get<double>() + 300, drain.back()[1], drain.back()[2]);
+}
+
+TEST_F(DetailRest2Pipes, AFixtureInAGroupTakesItsPipesAndAnEndElsewhereStays) {
+  house();
+  ok("apply_pipe_routes");  // no place given: from the middle
+  const auto other = ok("place_fixture", {{"product", "pf-6464"}, {"position", {2500, 3000, 0}}, {"front", {0, -1}}});
+  (void)other;
+  std::vector<std::string> ids;
+  for (const auto& f : doc::fixturesIn(m.document())) ids.push_back(f.id);
+  ASSERT_EQ(ids.size(), 2u);
+  const std::string group = *m.group(ids);
+  ok("move", {{"ids", {group}}, {"vector", {0, -400, 0}}});
+  at(runOf("drain")["points"].front(), 1000, 2600, 0);
+  at(runOf("water")["points"].back(), 1000, 2600, 0);
+  // An end the person put elsewhere on the fixture stays there.
+  ok("set_pipe_run", {{"id", runOf("drain")["id"]}, {"points", {{900, 2500, -300}, {900, 1500, -300}, {-900, 1500, -300}}}});
+  ok("move", {{"ids", {group}}, {"vector", {0, 200, 0}}});
+  at(runOf("drain")["points"].front(), 900, 2500, -300);
+  at(runOf("water")["points"].back(), 1000, 2800, 0);
+  // The other end, at the meter, goes with the meter.
+  ok("move", {{"ids", {meter}}, {"vector", {-300, 0, 0}}});
+  EXPECT_NEAR(runOf("water")["points"].front()[0].get<double>(), -1200, 0.5);
+  square(runOf("water")["points"]);
+}
+
+TEST_F(DetailRest2Pipes, ACopyHasItsOwnPipes) {
+  house();
+  outlets();
+  ok("apply_pipe_routes");
+  const std::string run = runOf("drain")["id"];
+  ok("copy_array", {{"ids", {pan, run}}, {"vector", {1500, 0, 0}}, {"count", 1}});
+  std::string copied;
+  for (const auto& f : doc::fixturesIn(m.document()))
+    if (f.id != pan) copied = f.id;
+  ASSERT_FALSE(copied.empty());
+  const auto of = [&](const std::string& fixture) {
+    for (const doc::PipeRun& r : doc::pipeRunsIn(m.document()))
+      if (r.system == "drain" && r.from == fixture) return r;
+    ADD_FAILURE() << fixture;
+    return doc::PipeRun{};
+  };
+  EXPECT_EQ(of(pan).id, run);
+  EXPECT_NEAR(of(copied).points.front().X(), 2300, 0.5);
+  EXPECT_TRUE(of(copied).to.empty());  // 1500 off the ます it went to
+  ok("move", {{"ids", {copied}}, {"vector", {100, 0, 0}}});
+  EXPECT_NEAR(of(copied).points.front().X(), 2400, 0.5);
+  EXPECT_NEAR(of(pan).points.front().X(), 800, 0.5);
+  // The fixture alone: the pipes stay the first one's.
+  ok("copy_array", {{"ids", {pan}}, {"vector", {0, -1500, 0}}, {"count", 1}});
+  EXPECT_EQ(of(pan).id, run);
+  EXPECT_NEAR(of(pan).points.front().Y(), 3170, 0.5);
+}
+
+TEST_F(DetailRest2Pipes, AFixtureErasedTellsOfThePipesLeft) {
   house();
   ok("apply_pipe_routes");
-  const auto lines = [&](const char* purpose) {
-    std::string out;
-    const auto of = set(purpose);
-    for (std::size_t i = 0; i < of.names.size(); ++i)
-      if (has(of.names[i], "給排水"))
-        for (const Item& t : of.sheets[i].items) {
-          out += std::to_string(static_cast<int>(t.kind)) + t.text;
-          for (const auto& p : t.points) out += " " + std::to_string(std::lround(p.X() * 100)) + "," + std::to_string(std::lround(p.Y() * 100));
-          out += "\n";
-        }
-    return out;
-  };
-  const std::string before = lines("submit");
-  ASSERT_FALSE(before.empty());
-  outlets();
-  EXPECT_EQ(lines("submit"), before);
+  const json before = runOf("water");
+  const int undo = m.history().undoCount();
+  const json r = run("delete", {{"ids", {pan}}});
+  ASSERT_TRUE(r.value("ok", false)) << r.dump();
+  EXPECT_TRUE(has(r.dump(), "2 本残っています")) << r.dump();
+  EXPECT_EQ(m.history().undoCount(), undo + 1);
+  EXPECT_EQ(runOf("water")["to"], "");
+  EXPECT_EQ(runOf("water")["points"], before["points"]);
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(runOf("water"), before);
+  // Erased with its pipes: nothing is left to tell of.
+  EXPECT_FALSE(has(run("delete", {{"ids", {pan, before["id"], runOf("drain")["id"]}}}).dump(), "残っています"));
 }
 
 TEST_F(DetailRest2Stair, AnOpeningForTheLandingHasNoMark) {
@@ -263,32 +374,99 @@ TEST_F(DetailRest2Outside, TheSectionsAreOfTheSizesGivenAlone) {
   EXPECT_TRUE(doc::exteriorSectionSheets(m.document()).empty());
   json full = wall(-2900), old = wall(12900), low = wall(12000);
   full["footing_depth_mm"] = 350, full["embedment_mm"] = 300, full["bar_diameter_mm"] = 10, full["bar_spacing_mm"] = 400;
-  old["status"] = "existing";
+  old["status"] = "existing", old["wall_height_mm"] = 900;
+  json bare = old;
+  bare.erase("thickness_mm");
   low.erase("thickness_mm");
-  ok("set_site_fences", {{"fences", {full, old, low, wall(12500), wall(11500)}}});
+  ok("set_site_fences", {{"fences", {full, old, low, wall(12500), wall(11500), bare}}});
   ok("set_exterior_works", {{"works", {{{"kind", "gate"}, {"points", {{2000, -5800}, {3200, -5800}}}, {"height_mm", 1100}},
                                        {{"kind", "gate_post"}, {"points", {{3300, -5800}, {4500, -5800}}}, {"thickness_mm", 150}},
                                        {{"kind", "gate_post"}, {"points", {{5300, -5800}, {6500, -5800}}}, {"thickness_mm", 150}, {"height_mm", 1400}}}}});
   const auto sheets = doc::exteriorSectionSheets(m.document());
-  ASSERT_EQ(sheets.size(), 1u);
+  ASSERT_FALSE(sheets.empty());
+  draw::View all = sheets[0].view;
+  for (std::size_t k = 1; k < sheets.size(); ++k) {
+    const draw::View& v = sheets[k].view;
+    all.items.insert(all.items.end(), v.items.begin(), v.items.end());
+    all.dimensions.insert(all.dimensions.end(), v.dimensions.begin(), v.dimensions.end());
+    all.objects += v.objects;
+  }
   EXPECT_EQ(sheets[0].scale, 20.0);
-  EXPECT_EQ(sheets[0].view.objects, 5);  // 塀1, 塀3, 塀4・塀5 (one drawing), the 門扉, the 門柱 with its height
+  EXPECT_EQ(all.objects, 6);  // 塀1, 塀2 (既存), 塀3, 塀4・塀5 (one drawing), the 門扉, the 門柱 with its height
   std::string said, sizes, notes;
-  for (const Item& i : sheets[0].view.items)
+  for (const Item& i : all.items)
     if (i.kind == Item::Kind::Text) said += i.text + "\n";
-  for (const auto& d : sheets[0].view.dimensions) sizes += d.text + ";";
-  for (const auto& n : sheets[0].view.calculationNotes) notes += n + "\n";
+  for (const auto& d : all.dimensions) sizes += d.text + ";";
+  for (const auto& n : all.calculationNotes) notes += n + "\n";
   EXPECT_TRUE(has(said, "塀1　")) << said;
   EXPECT_TRUE(has(said, "塀4・塀5　")) << said;
-  EXPECT_FALSE(has(said, "塀2")) << said;  // existing
+  EXPECT_TRUE(has(said, "塀2　補強CB造（既存）")) << said;
+  EXPECT_FALSE(has(said + notes, "塀6")) << said;  // existing without its thickness: neither drawn nor asked for
+  int thin = 0;
+  for (const Item& i : all.items) thin += i.pen == draw::Pen::Visible && std::abs(i.width - 0.18) < 1e-9;
+  EXPECT_EQ(thin, 3);  // its two faces and its top
   EXPECT_TRUE(has(said, "径 10＠400")) << said;
   EXPECT_TRUE(has(said, "基礎の幅")) << said;  // never drawn by a usual width
   EXPECT_TRUE(has(said, "未入力：厚さ")) << said;
-  EXPECT_TRUE(has(sizes, "根入れ 300;") && has(sizes, "丈 350;") && has(sizes, "1,200;") && has(sizes, "1,100;") && has(sizes, "1,400;")) << sizes;
+  EXPECT_TRUE(has(sizes, "1,200;") && has(sizes, "1,100;") && has(sizes, "1,400;")) << sizes;
+  // A value with no room on its line is led out, level with the middle of what it measures: the 300 under the ground.
+  double under = 1e9;
+  for (const Item& i : all.items)
+    if (i.kind == Item::Kind::Text && i.text == "根入れ 300") under = i.points.front().Y();
+  EXPECT_TRUE(has(sizes, "丈 350;") && has(said, "120\n")) << said;
+  EXPECT_LT(under, 1e8);
+  for (const auto& d : all.dimensions)
+    if (d.text.empty() && std::abs(std::abs(d.a.Y() - d.b.Y()) - 300) < 0.1) EXPECT_NEAR((d.a.Y() + d.b.Y()) / 2, under, 0.1);
+  for (const Item& i : all.items)
+    if (i.kind == Item::Kind::Text)
+      for (const char* first : {"・", "、", "）", "＠"}) EXPECT_NE(i.text.rfind(first, 0), 0u) << i.text;
   EXPECT_TRUE(has(notes, "描いていない物")) << notes;  // the 門柱 without its height
   // On the construction set after the 外構図, never on the permit's.
   EXPECT_TRUE(has(words(set("construction"), "塀・門の断面図"), "塀4・塀5"));
   EXPECT_TRUE(words(set("submit"), "塀・門の断面図").empty());
+}
+// The inputs that were 「未入力」 with nowhere to give them.
+TEST_F(DetailRest2Outside, TheFootingsWidthTheButtressAndThePostsFooting) {
+  house();
+  json full = wall(-2900);
+  full["footing_depth_mm"] = 350, full["embedment_mm"] = 300, full["buttress_spacing_mm"] = 3400, full["buttress_projection_mm"] = 240;
+  const json post = {{"kind", "gate_post"}, {"points", {{3300, -5800}, {4500, -5800}}}, {"thickness_mm", 150}, {"height_mm", 1400}};
+  const auto said = [&] {
+    std::string out;
+    for (const auto& s : doc::exteriorSectionSheets(m.document())) {
+      for (const Item& i : s.view.items)
+        if (i.kind == Item::Kind::Text) out += i.text;  // (as one: a line may be broken anywhere)
+      for (const auto& d : s.view.dimensions) out += ";" + d.text;
+    }
+    return out;
+  };
+  const auto rows = [&] {
+    std::string out;
+    for (const auto& r : doc::exteriorTable(m.document()).rows) out += r.back() + "\n";
+    return out;
+  };
+  ok("set_site_fences", {{"fences", {full}}});
+  ok("set_exterior_works", {{"works", {post}}});
+  EXPECT_TRUE(has(said(), "基礎の幅（端は")) << said();
+  EXPECT_TRUE(has(said(), "控壁の高さ")) << said();
+  EXPECT_TRUE(has(said(), "未入力：基礎・鉄筋・中の構造")) << said();
+  full["footing_width_mm"] = 400, full["buttress_height_mm"] = 1000;
+  json given = post;
+  given["footing_width_mm"] = 450, given["footing_depth_mm"] = 200, given["embedment_mm"] = 350, given["bar_diameter_mm"] = 13, given["bar_spacing_mm"] = 200;
+  const json fences = ok("set_site_fences", {{"fences", {full}}});
+  EXPECT_EQ(fences["fences"][0]["footing_width_mm"], 400);
+  ok("set_exterior_works", {{"works", {given}}});
+  EXPECT_FALSE(has(said(), "基礎の幅")) << said();
+  EXPECT_TRUE(has(said(), "高さ 1,000")) << said();
+  EXPECT_TRUE(has(said(), "400") && has(said(), "450") && has(said(), "径 13＠200") && has(said(), "未入力：中の構造")) << said();
+  EXPECT_TRUE(has(rows(), "基礎の幅 400") && has(rows(), "控壁の高さ 1,000") && has(rows(), "基礎の幅 450") && has(rows(), "鉄筋 径 13＠200")) << rows();
+  std::string spec;
+  for (const auto& r : doc::fenceSpecificationRows(m.document())) spec += r[2] + "\n";
+  EXPECT_TRUE(has(spec, "・幅 400") && has(spec, "・高さ 1,000")) << spec;
+  // Refused in words.
+  full["footing_width_mm"] = 100;
+  EXPECT_FALSE(run("set_site_fences", {{"fences", {full}}}).value("ok", true));
+  EXPECT_FALSE(run("set_exterior_works", {{"works", {{{"kind", "gate"}, {"points", {{0, 0}, {900, 0}}}, {"footing_width_mm", 300}}}}}).value("ok", true));
 }
 TEST_F(DetailRest2Outside, TheGroundFallsBetweenTheHeightsGiven) {
   house();
@@ -363,4 +541,22 @@ TEST_F(DetailRest2, TheJambsHaveTheFrameAndTheLeafOfTheModel) {
   }
   EXPECT_EQ(frames, 4);
   EXPECT_EQ(leaves, 2);
+  // The frame's depth and its ちり, once given: drawn that deep, and said.
+  const auto cell = [&] {
+    for (const auto& r : d->table.rows)
+      if (has(r[0], "見込み・ちり")) return r[1];
+    return std::string();
+  };
+  EXPECT_EQ(cell(), "材 未入力・見付 24・見込み 未入力・ちり 未入力");
+  fit({{"type", "swing_single"}, {"frame", 24}, {"leaf", 36}, {"frame_depth", 160}, {"reveal", 10}});
+  d = door();
+  ASSERT_TRUE(d);
+  EXPECT_EQ(cell(), "材 未入力・見付 24・見込み 160・ちり 10");
+  EXPECT_FALSE(has(note(), "枠の見込みは壁の厚さで描いた")) << note();
+  int deep = 0;
+  for (const Item& i : d->view.items)
+    if (i.kind == Item::Kind::Line && i.pen == draw::Pen::Cut && i.points.size() == 2)
+      deep += std::abs(std::abs(i.points[0].Y() - i.points[1].Y()) - 160) < 0.1 && std::abs(i.points[0].X() - i.points[1].X()) < 0.1;
+  EXPECT_GE(deep, 2);
+  EXPECT_FALSE(run("set_opening_fittings", {{"host", wall}, {"openings", {1}}, {"fitting", {{"type", "swing_single"}, {"frame_depth", 3}}}}).value("ok", true));
 }

@@ -481,6 +481,7 @@ Modeler::Modeler() : history_(document_) {
     noteEditedWalls(step);
     followCeilings(step);
     followRoofCuts(step);
+    followPipes(step);
   });
 }
 
@@ -3915,6 +3916,7 @@ Result<Modeler::Settled> Modeler::settleOverlaps(const std::vector<ObjectId>& id
   for (const ObjectId& id : ids) {
     const Object* o = document_.find(id);
     if (!o || o->locked || !document_.isVisible(id) || importedCurveBatch(*o)) continue;
+    if (isPipeRun(*o)) continue;  // lane detailrest2: two pipes along one line are two pipes, never one line with what it lies on taken off
     const ObjectKind kind = o->kind();
     Status s = Status::success();
     if (kind == ObjectKind::Curve) s = settleLine(id, out);
@@ -3947,7 +3949,7 @@ Status Modeler::settleLine(const ObjectId& id, Settled& out) {
   std::vector<TopoDS_Edge> curved;
   std::vector<ObjectId> loose;
   for (const Object& o : document_.objects()) {
-    if (o.id == id || o.parent != line.parent || o.shape.IsNull() || document_.worldBounds(o).IsOut(reach)) continue;
+    if (o.id == id || o.parent != line.parent || o.shape.IsNull() || isPipeRun(o) || document_.worldBounds(o).IsOut(reach)) continue;
     const ObjectKind k = o.kind();
     if (k != ObjectKind::Curve && k != ObjectKind::Face && k != ObjectKind::Shell && k != ObjectKind::Solid) continue;
     if (!document_.isVisible(o.id)) continue;
@@ -15452,6 +15454,27 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
   return out;
 }
 
+// Lane detailrest2: the pipes joined to a fixture go with it, however it was moved, in the same step.
+void Modeler::followPipes(const Command& step) {
+  if (followingPipes_) return;
+  ChangeSet changes(document_);
+  int count = 0;
+  for (Object& run : runsFollowing(document_, step)) {
+    if (!rebuild(run, document_.regenContext())) continue;
+    changes.modify(run);
+    ++count;
+  }
+  if (count == 0) return;
+  followingPipes_ = true;
+  const bool wasAmending = history_.amending();
+  history_.beginAmend();  // into the step just recorded
+  history_.execute(changes.build("Edit Pipe Run"));
+  if (!wasAmending) history_.endAmend();
+  followingPipes_ = false;
+  if (const Command* whole = history_.lastCommand())
+    if (const std::string left = runsCutLooseText(runsCutLoose(*whole)); !left.empty()) tellBeside(left);
+}
+
 // Lane stairfix1: a slab opened for a stair goes with the frame's hole over it, when a step changed the frame or the stair.
 void Modeler::followStairHoles(const Command& step) {
   const bool relevant = std::any_of(step.deltas.begin(), step.deltas.end(), [](const ObjectDelta& d) {
@@ -17987,6 +18010,7 @@ void Modeler::refollowCopies(const std::map<ObjectId, ObjectId>& copyOf, const s
       Object o = balcony ? *balcony : *c;
       const ObjectId hostWas = attributeText(o, "host");
       bool named = renameReferences(o, copyOf);
+      named = rejoinCopiedRun(document_, o, copyOf) || named;  // lane detailrest2
       if (const auto host = copyOf.find(hostWas); named && host != copyOf.end())
         if (const Object *a = document_.find(hostWas), *b = document_.find(host->second); a && b)
           movePlaceMade(document_, o, document_.worldTransform(*b) * document_.worldTransform(*a).Inverted());

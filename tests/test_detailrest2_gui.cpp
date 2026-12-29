@@ -7,7 +7,11 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QLabel>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QLineEdit>
+#include <QMouseEvent>
+#include <QTableWidget>
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTabWidget>
@@ -15,7 +19,9 @@
 #include <functional>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
+#include "Viewport.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 using namespace sbr;
 using json = nlohmann::json;
@@ -27,11 +33,11 @@ class DetailRest2Gui : public QObject {
     if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
     return r.value("result", json());
   }
-  static void whenDialog(QObject* owner, std::function<void(QDialog*)> step) {
+  static void whenDialog(QObject* owner, std::function<void(QDialog*)> step, const QString& name = QStringLiteral("foundationRebarDialog")) {
     auto* timer = new QTimer(owner);
-    connect(timer, &QTimer::timeout, owner, [timer, step] {
+    connect(timer, &QTimer::timeout, owner, [timer, step, name] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!dialog || dialog->objectName() != QStringLiteral("foundationRebarDialog")) return;
+      if (!dialog || dialog->objectName() != name) return;
       timer->stop();
       timer->deleteLater();
       step(dialog);
@@ -122,6 +128,121 @@ class DetailRest2Gui : public QObject {
     w.setSelection({wall});
     QTRY_VERIFY(w.findChild<QLabel*>(QStringLiteral("openingForStair1")));
     QVERIFY(w.findChild<QCheckBox*>(QStringLiteral("openingNoFitting1"))->isHidden());
+  }
+
+  // Moved with the mouse, a fixture takes its pipes along in one undo step; erased, the status bar tells of the pipes left.
+  void aFixtureMovedByTheMouseTakesItsPipes() {
+    app::MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    ok(api, "set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -600}}, {{"name", "1FL"}, {"elevation", 0}}}}});
+    ok(api, "create_wall", {{"points", {{0, 0}, {3640, 0}, {3640, 3640}, {0, 3640}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2700}});
+    ok(api, "place_fixture", {{"product", "pf-6464"}, {"position", {1000, 2500, 0}}, {"front", {0, -1}}});
+    const std::string pan = doc::fixturesIn(m.document()).front().id;
+    ok(api, "set_pipe_run", {{"system", "drain"}, {"points", {{1000, 2500, 0}, {1000, 2500, -300}, {-900, 2500, -300}}}});
+    auto& v = w.viewport();
+    v.lockView(app::Viewport::StandardView::Top);
+    v.setPlanCut(1100);
+    v.fitAll();
+    v.syncNow();
+    QTest::qWait(50);
+    w.setSelection({pan});
+    w.activateTool(app::MainWindow::ToolId::Move);
+    const auto steps = m.history().undoCount();
+    const auto click = [&](const gp_Pnt& p) {
+      const QPointF at = v.toWidget(p);
+      QMouseEvent e(QEvent::MouseMove, at, v.mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+      QApplication::sendEvent(&v, &e);
+      QTest::mouseClick(&v, Qt::LeftButton, {}, at.toPoint());
+      QTest::qWait(QApplication::doubleClickInterval() + 20);
+    };
+    click(gp_Pnt(1000, 2500, 0));
+    click(gp_Pnt(2000, 1500, 0));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const gp_Pnt now = doc::fixturesIn(m.document()).front().position;
+    QVERIFY(now.Distance(gp_Pnt(1000, 2500, 0)) > 500);
+    const auto run = [&] { return doc::pipeRunsIn(m.document()).front(); };
+    QVERIFY(run().points.front().Distance(now) < 1.0);
+    QVERIFY(run().points.back().Distance(gp_Pnt(-900, 2500, -300)) < 1.0);
+    QVERIFY(m.undo());
+    QVERIFY(run().points.front().Distance(gp_Pnt(1000, 2500, 0)) < 1.0);
+    w.activateTool(app::MainWindow::ToolId::Select);
+    w.setSelection({pan});
+    for (QAction* a : w.findChildren<QAction*>())
+      if (a->shortcuts().contains(QKeySequence(QKeySequence::Delete)) && a->text() == QStringLiteral("削除")) {
+        a->trigger();
+        break;
+      }
+    QVERIFY2(w.statusText().contains(QStringLiteral("1 本残っています")), qPrintable(w.statusText()));
+    QVERIFY(run().from.empty());
+  }
+
+  // The fields for what was 「未入力」 with nowhere to give it: in the windows of the 塀 and the 外構, and in a door's rows.
+  void whatWasNotGivenHasItsFields() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    ok(api, "set_site_fences", {{"fences", {{{"points", {{0, 0}, {5000, 0}}}, {"structure", "reinforced_cb"}, {"wall_height_mm", 1200}, {"thickness_mm", 120}}}}});
+    ok(api, "set_exterior_works", {{"works", {{{"kind", "gate_post"}, {"points", {{0, 500}, {900, 500}}}, {"thickness_mm", 150}, {"height_mm", 1400}},
+                                              {{"kind", "tree"}, {"points", {{0, 900}}}}}}});
+    const auto box = [](QDialog* d, const char* name) { return d->findChild<QDoubleSpinBox*>(QString::fromLatin1(name)); };
+    QString open;
+    whenDialog(&w, [&](QDialog* d) {
+      open = box(d, "siteFenceFootingWidth")->text();
+      box(d, "siteFenceFootingWidth")->setValue(400);
+      box(d, "siteFenceButtressHeight")->setValue(1000);
+      d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    }, QStringLiteral("siteFenceDialog"));
+    w.findChild<QAction*>(QStringLiteral("siteFenceAction"))->trigger();
+    QCOMPARE(open, QStringLiteral("未入力"));
+    const json fences = json::parse(m.document().settings().siteFences);
+    QCOMPARE(fences["fences"][0].value("footing_width_mm", 0.0), 400.0);
+    QCOMPARE(fences["fences"][0].value("buttress_height_mm", 0.0), 1000.0);
+    bool post = false, tree = true;
+    whenDialog(&w, [&](QDialog* d) {
+      post = !box(d, "exteriorFootingWidth")->isHidden();
+      box(d, "exteriorFootingWidth")->setValue(450);
+      box(d, "exteriorFootingDepth")->setValue(200);
+      box(d, "exteriorEmbedment")->setValue(350);
+      box(d, "exteriorBarDiameter")->setValue(13);
+      box(d, "exteriorBarSpacing")->setValue(200);
+      if (qEnvironmentVariableIsSet("SBR_SHOT2")) d->grab().save(qEnvironmentVariable("SBR_SHOT2"));
+      d->findChild<QTableWidget*>(QStringLiteral("exteriorList"))->setCurrentCell(1, 0);
+      tree = !box(d, "exteriorFootingWidth")->isHidden();
+      d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    }, QStringLiteral("exteriorWorksDialog"));
+    w.findChild<QAction*>(QStringLiteral("exteriorWorksAction"))->trigger();
+    QVERIFY(post && !tree);  // a 門柱's only
+    const json works = json::parse(m.document().settings().exteriorWorks);
+    QCOMPARE(QString::fromStdString(works["works"][0].dump()),
+             QString::fromStdString(json({{"kind", "gate_post"}, {"status", "new"}, {"points", {{0.0, 500.0}, {900.0, 500.0}}}, {"height_mm", 1400.0}, {"thickness_mm", 150.0},
+                                          {"footing_width_mm", 450.0}, {"footing_depth_mm", 200.0}, {"embedment_mm", 350.0}, {"bar_diameter_mm", 13.0}, {"bar_spacing_mm", 200.0}}).dump()));
+    // A door's frame.
+    const std::string wall = ok(api, "create_wall", {{"points", {{0, 2000}, {3000, 2000}}}, {"type", "interior_board"}, {"height", 2700}}).at("ids").at(0);
+    ok(api, "place_openings", {{"host", wall}, {"at", {1500, 2000, 1000}}, {"width", 780}, {"height", 2000}, {"sill", 0}});
+    ok(api, "set_opening_fittings", {{"host", wall}, {"openings", {1}}, {"fitting", {{"type", "swing_single"}}}});
+    w.setSelection({wall});
+    const auto field = [&](const char* key) { return w.findChild<QDoubleSpinBox*>(QStringLiteral("opening_%1_1").arg(QLatin1String(key))); };
+    const auto give = [&](const char* key, double v) {
+      QTRY_VERIFY(field(key));
+      field(key)->setValue(v);
+      emit field(key)->editingFinished();
+      QTest::qWait(400);  // (the panel is made again)
+    };
+    QTRY_VERIFY(field("frame_depth"));
+    QVERIFY2(field("frame_depth")->text().contains(QStringLiteral("未入力")) && field("reveal")->text().contains(QStringLiteral("未入力")), qPrintable(field("reveal")->text()));
+    give("frame_depth", 160);
+    give("reveal", 0);  // flush: given
+    const auto kept = [&] { return json::parse(m.document().find(wall)->attributes.at("opening_fittings")).begin().value(); };
+    QCOMPARE(kept().value("frame_depth", 0.0), 160.0);
+    QVERIFY(kept().contains("reveal"));
+    give("frame_depth", 0);
+    QVERIFY(!kept().contains("frame_depth"));
   }
 };
 

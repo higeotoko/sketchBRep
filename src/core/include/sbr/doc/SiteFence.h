@@ -35,10 +35,12 @@ struct SiteFence {
   double thicknessMm = 0;      // the block (masonry) part's thickness
   bool noButtress = false;     // 控壁なし (given)
   double buttressSpacingMm = 0, buttressProjectionMm = 0;
+  double buttressHeightMm = 0;  // lane detailrest2
   double barDiameterMm = 0, barSpacingMm = 0;  // 壁内の鉄筋（縦横）: 径・間隔
   bool edgeBars = false;       // 壁頂・基礎の横筋、端部・隅角部の縦筋を配置した
   std::string barAnchor;       // hook 末端をかぎ掛け / 40d 縦筋を径の 40 倍以上基礎に定着
   double footingDepthMm = 0;   // 基礎の丈
+  double footingWidthMm = 0;   // 基礎の幅 (lane detailrest2)
   double embedmentMm = 0;      // 基礎の根入れの深さ
   std::string blockClass;      // A / B / C（建築用コンクリートブロックの種別）
   bool calculated = false;     // 令第62条の8 ただし書：構造計算で確かめた

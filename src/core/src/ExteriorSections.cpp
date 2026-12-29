@@ -1,7 +1,8 @@
-// Lane detailrest2 (docs/lanes/detailrest2.md): the construction set's 塀・門の断面図 (1:20): each new 塀 (SiteFence.h) and 門柱
+// Lane detailrest2 (docs/lanes/detailrest2.md): the construction set's 塀・門の断面図 (1:20): each 塀 (SiteFence.h; an existing one in thin lines) and 門柱
 // cut across, each 門扉 from its front, by the sizes a person gave and nothing more. What is not given (a footing's width, a
 // buttress's height, a fence's posts) is told as 未入力, never drawn by a usual size. See ExteriorWorks.h.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -21,6 +22,7 @@ using draw::placing::thousands;
 using draw::placing::wordWidth;
 
 constexpr double kWords = 2.5, kName = 3.0, kLine = 4.2, kSide = 26.0, kBetween = 8.0;  // mm on paper
+constexpr double kClear = 4.0;  // what a value on its line needs beside it: the ends' strokes, the ground's hatching
 constexpr double kPaperWidth = 374.0, kPaperHeight = 193.0;  // A3's drawing less the notes and the caption (as JoineryElevations.cpp)
 
 struct Cell {
@@ -34,6 +36,8 @@ struct Cell {
     std::string k = title;
     for (const std::string& s : said) k += "|" + s;
     for (const auto& d : dims) k += "|" + d.text;
+    for (const Item& i : items)
+      if (i.kind == Item::Kind::Text) k += "|" + i.text;  // a short dimension's value, led out
     return k;
   }
 };
@@ -65,8 +69,35 @@ struct Page {
     line(x, z0, x, m - s), line(x, m - s, x + s, m), line(x + s, m, x - s, m), line(x - s, m, x, m + s), line(x, m + s, x, z1);
   }
 };
-void upright(Cell& c, double x, double z0, double z1, double off, const std::string& words = {}) {
-  c.dims.push_back({gp_Pnt2d(x, z0), gp_Pnt2d(x, z1), gp_Vec2d(off, 0), words.empty() ? thousands(std::abs(z1 - z0)) : words});
+// A dimension whose value has no room on its line: the line alone, and the value led out level from the line's middle, away from
+// what is measured (a footing's 300 written past the line's end was read as a height over the ground).
+void upright(Cell& c, double x, double z0, double z1, double off, double sp, const std::string& given = {}) {
+  const std::string words = given.empty() ? thousands(std::abs(z1 - z0)) : given;
+  const double wide = wordWidth(words, kWords) * sp, side = off < 0 ? -1.0 : 1.0;
+  const bool fits = std::abs(z1 - z0) > wide + kClear * sp;
+  c.dims.push_back({gp_Pnt2d(x, z0), gp_Pnt2d(x, z1), gp_Vec2d(off, 0), fits ? words : std::string()});
+  double reach = std::abs(x + off) + 2.0 * sp;
+  if (!fits) {
+    const double from = x + off, to = from + side * 2.5 * sp, z = (z0 + z1) / 2;
+    Page{c.items}.line(from, z, to, z);
+    c.items.push_back(draw::placing::word(Pen::Text, gp_Pnt2d(to + side * 0.6 * sp, z), words, kWords));
+    c.items.back().hAlign = side > 0 ? 0 : 2;
+    c.items.back().vAlign = 1;
+    reach = std::abs(to) + 0.6 * sp + wide;
+  }
+  double& edge = side > 0 ? c.right : c.left;
+  edge = std::max(edge, reach + 1.0 * sp);
+}
+void level(Cell& c, double x0, double x1, double z, double off, double sp) {  // the value past the line's right end
+  const std::string words = thousands(x1 - x0);
+  const double wide = wordWidth(words, kWords) * sp;
+  const bool fits = x1 - x0 > wide + kClear * sp;
+  c.dims.push_back({gp_Pnt2d(x0, z), gp_Pnt2d(x1, z), gp_Vec2d(0, off), fits ? words : std::string()});
+  if (fits) return;
+  Page{c.items}.line(x1, z + off, x1 + 1.5 * sp, z + off);
+  c.items.push_back(draw::placing::word(Pen::Text, gp_Pnt2d(x1 + 2.1 * sp, z + off), words, kWords));
+  c.items.back().hAlign = 0;
+  c.items.back().vAlign = 1;
 }
 void ground(Cell& c, double half, double left, double right, double sp) {
   Page p{c.items};
@@ -77,60 +108,74 @@ void ground(Cell& c, double half, double left, double right, double sp) {
   }
 }
 
-// `sp`: the scale. Nothing when its height is not given.
+// `sp`: the scale. Nothing when its height is not given. An existing one (the owner's choice, detailrest2 ③): in thin lines, by the
+// sizes given; nothing of it is asked for.
 std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
   const bool walled = f.structure != "fence", fenced = f.structure == "fence" || f.structure == "cb_fence";
   if ((walled && f.wallHeightMm <= 0) || (f.structure == "fence" && f.fenceHeightMm <= 0)) return std::nullopt;
   Cell c;
   Page p{c.items};
-  c.title = fenceStructureName(f.structure);
+  const bool existing = f.status == "existing";
+  if (existing && walled && f.thicknessMm <= 0) return std::nullopt;
+  const double pen = existing || f.baseExisting ? 0.18 : 0.5, fencePen = existing ? 0.18 : 0.35;
+  c.title = fenceStructureName(f.structure) + (existing ? "（既存）" : "");
   const double t = walled ? f.thicknessMm : 0, half = t / 2, wallTop = walled ? f.wallHeightMm : 0;
   const double top = wallTop + (fenced ? f.fenceHeightMm : 0);
   c.left = c.right = kSide * sp;
   c.top = top;
   std::vector<std::string> open;
-  // The footing: its top and bottom as given; its width is not, so its two ends are left broken.
+  // The footing: its top and bottom as given; without its width its two ends are left broken.
   const bool footing = f.embedmentMm > 0 && f.footingDepthMm > 0;
   const double footTop = -(f.embedmentMm - f.footingDepthMm), footBottom = -f.embedmentMm;
-  const double footHalf = half + 8.0 * sp;
+  const bool wide = footing && f.footingWidthMm > 0;
+  const double footHalf = wide ? std::max(f.footingWidthMm / 2, half) : half + 8.0 * sp;
+  if (wide) c.left = c.right = std::max(kSide * sp, footHalf + 14.0 * sp);
   if (walled) {
     const double from = footing ? std::min(footTop, wallTop) : 0.0;
     if (t > 0) {
-      p.line(-half, from, -half, wallTop, 0.5), p.line(half, from, half, wallTop, 0.5), p.line(-half, wallTop, half, wallTop, 0.5);
-      c.dims.push_back({gp_Pnt2d(-half, wallTop), gp_Pnt2d(half, wallTop), gp_Vec2d(0, (fenced ? -6.0 : 4.0) * sp), thousands(t)});
+      p.line(-half, from, -half, wallTop, pen), p.line(half, from, half, wallTop, pen), p.line(-half, wallTop, half, wallTop, pen);
+      level(c, -half, half, wallTop, (fenced ? -6.0 : 4.0) * sp, sp);
     } else {
-      p.line(0, from, 0, wallTop, 0.5);  // no thickness: its middle only
+      p.line(0, from, 0, wallTop, pen);  // no thickness: its middle only
       open.push_back("厚さ");
     }
     if (!footing) p.broken(0, -4.0 * sp, 0, sp);
   }
   if (footing) {
-    p.line(-footHalf, footTop, footTop < 1.0 ? -half : footHalf, footTop, 0.5);
-    if (footTop < 1.0) p.line(half, footTop, footHalf, footTop, 0.5);
-    p.line(-footHalf, footBottom, footHalf, footBottom, 0.5);
-    p.broken(-footHalf, footBottom, footTop, sp), p.broken(footHalf, footBottom, footTop, sp);
-    upright(c, footHalf, footBottom, 0, 6.0 * sp, "根入れ " + thousands(f.embedmentMm));
-    upright(c, -footHalf, footBottom, footTop, -6.0 * sp, "丈 " + thousands(f.footingDepthMm));
+    p.line(-footHalf, footTop, footTop < 1.0 ? -half : footHalf, footTop, pen);
+    if (footTop < 1.0) p.line(half, footTop, footHalf, footTop, pen);
+    p.line(-footHalf, footBottom, footHalf, footBottom, pen);
     c.bottom = footBottom;
-    open.push_back("基礎の幅（端は描いていない）");
+    if (wide) {
+      p.line(-footHalf, footBottom, -footHalf, footTop, pen), p.line(footHalf, footBottom, footHalf, footTop, pen);
+      level(c, -footHalf, footHalf, footBottom, -5.0 * sp, sp);
+      c.bottom -= 6.0 * sp;
+    } else {
+      p.broken(-footHalf, footBottom, footTop, sp), p.broken(footHalf, footBottom, footTop, sp);
+      open.push_back("基礎の幅（端は描いていない）");
+    }
+    upright(c, footHalf, footBottom, 0, 6.0 * sp, sp, "根入れ " + thousands(f.embedmentMm));
+    upright(c, -footHalf, footBottom, footTop, -6.0 * sp, sp, "丈 " + thousands(f.footingDepthMm));
   } else {
     c.bottom = -4.0 * sp;
     if (f.embedmentMm > 0) c.said.push_back("基礎の根入れ " + thousands(f.embedmentMm));
     if (f.footingDepthMm > 0) c.said.push_back("基礎の丈 " + thousands(f.footingDepthMm));
+    if (f.footingWidthMm > 0) c.said.push_back("基礎の幅 " + thousands(f.footingWidthMm));
     open.push_back(f.embedmentMm > 0 ? "基礎の丈" : f.footingDepthMm > 0 ? "基礎の根入れ" : "基礎");
   }
   if (fenced) {
-    p.line(0, f.structure == "cb_fence" ? wallTop : 0, 0, top, 0.35, Pen::Visible, 1);
-    p.line(-1.5 * sp, top, 1.5 * sp, top, 0.35);
+    p.line(0, f.structure == "cb_fence" ? wallTop : 0, 0, top, fencePen, Pen::Visible, 1);
+    p.line(-1.5 * sp, top, 1.5 * sp, top, fencePen);
     open.push_back("フェンスの支柱と製品");
   }
-  ground(c, footing && footTop > 1.0 ? footHalf : half, c.left, c.right, sp);
+  const double groundEdge = kSide * sp;  // (the words led out go on past it)
+  ground(c, footing && footTop > 1.0 ? footHalf : half, std::max(groundEdge, footHalf + 4.0 * sp), std::max(groundEdge, footHalf + 4.0 * sp), sp);
   if (walled && fenced) {
-    upright(c, footing ? footHalf : half, wallTop, top, 6.0 * sp, "フェンス " + thousands(f.fenceHeightMm));
-    if (f.fenceHeightMm > 0) upright(c, footing ? -footHalf : -half, 0, top, footing ? -12.0 * sp : -16.0 * sp);
-    upright(c, footing ? footHalf : half, 0, wallTop, 6.0 * sp, thousands(wallTop));
+    upright(c, footing ? footHalf : half, wallTop, top, 6.0 * sp, sp, "フェンス " + thousands(f.fenceHeightMm));
+    if (f.fenceHeightMm > 0) upright(c, footing ? -footHalf : -half, 0, top, footing ? -12.0 * sp : -16.0 * sp, sp);
+    upright(c, footing ? footHalf : half, 0, wallTop, 6.0 * sp, sp);
   } else {
-    upright(c, footing ? footHalf : half, 0, top, 6.0 * sp);  // over the 根入れ, in one line
+    upright(c, footing ? footHalf : half, 0, top, 6.0 * sp, sp);  // over the 根入れ, in one line
   }
   // The bars: the upright one in the middle, the level ones at their distance from the wall's top down.
   if (walled && t > 0 && f.barDiameterMm > 0 && f.barSpacingMm > 0) {
@@ -148,14 +193,17 @@ std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
     if (f.barAnchor == "hook") c.said.push_back("鉄筋の末端：かぎ掛け");
     else if (f.barAnchor == "40d") c.said.push_back("縦筋の定着：径の 40 倍以上");
     if (f.noButtress) c.said.push_back("控壁：なし");
-    else if (f.buttressSpacingMm > 0 || f.buttressProjectionMm > 0)
+    else if (f.buttressSpacingMm > 0 || f.buttressProjectionMm > 0 || f.buttressHeightMm > 0) {
       c.said.push_back("控壁" + (f.buttressSpacingMm > 0 ? " ＠" + thousands(f.buttressSpacingMm) : std::string()) +
-                       (f.buttressProjectionMm > 0 ? " 突出 " + thousands(f.buttressProjectionMm) : std::string()) + "（この断面には描いていない）");
+                       (f.buttressProjectionMm > 0 ? " 突出 " + thousands(f.buttressProjectionMm) : std::string()) +
+                       (f.buttressHeightMm > 0 ? " 高さ " + thousands(f.buttressHeightMm) : std::string()) + "（この断面には描いていない）");
+      if (f.buttressHeightMm <= 0 && !f.baseExisting) open.push_back("控壁の高さ");
+    }
     else if (!f.baseExisting) open.push_back("控壁の有無");
     if (!f.blockClass.empty()) c.said.push_back("ブロックの種別：" + f.blockClass);
   }
   if (f.onRetainingWall) c.said.push_back("地面の線は擁壁の天端");
-  if (!open.empty()) {
+  if (!open.empty() && !existing) {
     std::string words;
     for (const std::string& o : open) words += (words.empty() ? "" : "・") + o;
     c.said.push_back("未入力：" + words);
@@ -177,8 +225,8 @@ std::optional<Cell> workCell(const ExteriorWork& w, double sp) {
     p.box(-wide / 2, 0, wide / 2, w.heightMm, 0.35);
     c.left = wide / 2 + 6.0 * sp, c.right = wide / 2 + 14.0 * sp;
     ground(c, 0, c.left, c.right, sp);
-    c.dims.push_back({gp_Pnt2d(-wide / 2, w.heightMm), gp_Pnt2d(wide / 2, w.heightMm), gp_Vec2d(0, 4.0 * sp), thousands(wide)});
-    upright(c, wide / 2, 0, w.heightMm, 6.0 * sp);
+    level(c, -wide / 2, wide / 2, w.heightMm, 4.0 * sp, sp);
+    upright(c, wide / 2, 0, w.heightMm, 6.0 * sp, sp);
     c.said.push_back("仕上げ：" + (w.finish.empty() ? std::string("未入力") : w.finish));
     c.said.push_back("未入力：割付・開く向き・柱と地面のすき（製品図による）");
     return c;
@@ -192,25 +240,73 @@ std::optional<Cell> workCell(const ExteriorWork& w, double sp) {
       if (const double s = std::hypot(w.points[i + 1][0] - w.points[i][0], w.points[i + 1][1] - w.points[i][1]); s > 1.0) t = std::min(t, s);
   }
   if (t <= 0 || t > 1e299) return std::nullopt;
-  c.left = c.right = std::max(kSide * sp, t / 2 + 14.0 * sp);
-  p.line(-t / 2, 0, -t / 2, w.heightMm, 0.5), p.line(t / 2, 0, t / 2, w.heightMm, 0.5), p.line(-t / 2, w.heightMm, t / 2, w.heightMm, 0.5);
-  p.broken(-t / 2, -4.0 * sp, 0, sp), p.broken(t / 2, -4.0 * sp, 0, sp);
-  ground(c, t / 2, c.left, c.right, sp);
-  c.dims.push_back({gp_Pnt2d(-t / 2, w.heightMm), gp_Pnt2d(t / 2, w.heightMm), gp_Vec2d(0, 4.0 * sp), thousands(t)});
-  upright(c, t / 2, 0, w.heightMm, 8.0 * sp);
+  // The footing by what is given of it, as a 塀's: with its depth and 根入れ it is drawn, its ends broken without its width.
+  const bool footing = w.footingDepthMm > 0 && w.embedmentMm > 0, wide = footing && w.footingWidthMm > 0;
+  const double half = t / 2, footTop = w.footingDepthMm - w.embedmentMm, footBottom = -w.embedmentMm;
+  const double footHalf = !footing ? half : wide ? std::max(w.footingWidthMm / 2, half) : half + 8.0 * sp;
+  c.left = c.right = std::max(kSide * sp, footHalf + 14.0 * sp);
+  const double from = footing ? std::min(footTop, w.heightMm) : 0.0;
+  p.line(-half, from, -half, w.heightMm, 0.5), p.line(half, from, half, w.heightMm, 0.5), p.line(-half, w.heightMm, half, w.heightMm, 0.5);
+  std::string open;
+  const auto missing = [&](const char* what) { open += (open.empty() ? "" : "・") + std::string(what); };
+  if (footing) {
+    p.line(-footHalf, footTop, footTop < 1.0 ? -half : footHalf, footTop, 0.5);
+    if (footTop < 1.0) p.line(half, footTop, footHalf, footTop, 0.5);
+    p.line(-footHalf, footBottom, footHalf, footBottom, 0.5);
+    c.bottom = footBottom;
+    if (wide) {
+      p.line(-footHalf, footBottom, -footHalf, footTop, 0.5), p.line(footHalf, footBottom, footHalf, footTop, 0.5);
+      level(c, -footHalf, footHalf, footBottom, -5.0 * sp, sp);
+      c.bottom -= 6.0 * sp;
+    } else {
+      p.broken(-footHalf, footBottom, footTop, sp), p.broken(footHalf, footBottom, footTop, sp);
+      missing("基礎の幅（端は描いていない）");
+    }
+    upright(c, footHalf, footBottom, 0, 8.0 * sp, sp, "根入れ " + thousands(w.embedmentMm));
+    upright(c, -footHalf, footBottom, footTop, -6.0 * sp, sp, "丈 " + thousands(w.footingDepthMm));
+  } else {
+    p.broken(-half, -4.0 * sp, 0, sp), p.broken(half, -4.0 * sp, 0, sp);
+    if (w.footingWidthMm <= 0 && w.footingDepthMm <= 0 && w.embedmentMm <= 0) {
+      missing("基礎");
+    } else {
+      for (const auto& [value, name] : {std::pair{w.footingWidthMm, "基礎の幅"}, std::pair{w.footingDepthMm, "基礎の丈"}, std::pair{w.embedmentMm, "基礎の根入れ"}})
+        if (value > 0) c.said.push_back(std::string(name) + " " + thousands(value));
+        else missing(name);
+    }
+  }
+  const double groundEdge = std::max(kSide * sp, footHalf + 4.0 * sp);
+  ground(c, footing && footTop > 1.0 ? footHalf : half, groundEdge, groundEdge, sp);
+  level(c, -half, half, w.heightMm, 4.0 * sp, sp);
+  upright(c, footHalf, 0, w.heightMm, 8.0 * sp, sp);
   c.said.push_back("仕上げ：" + (w.finish.empty() ? std::string("未入力") : w.finish));
-  c.said.push_back("未入力：基礎・鉄筋・中の構造");
+  if (w.barDiameterMm > 0 || w.barSpacingMm > 0)
+    c.said.push_back("鉄筋 径 " + (w.barDiameterMm > 0 ? thousands(w.barDiameterMm) : std::string("未入力")) + "＠" + (w.barSpacingMm > 0 ? thousands(w.barSpacingMm) : std::string("未入力")) + "（位置は描いていない）");
+  else missing("鉄筋");
+  missing("中の構造");
+  c.said.push_back("未入力：" + open);
   return c;
 }
 
-std::vector<std::string> wrapped(const std::string& text, double width) {  // by characters: Japanese has no spaces
+// By characters (Japanese has no spaces), a number whole; what must not begin a line (「・」「、」「）」) hangs on the one before.
+std::vector<std::string> wrapped(const std::string& text, double width) {
   std::vector<std::string> out;
   std::string line;
+  const auto digit = [&](std::size_t p) { return p < text.size() && (std::isdigit(static_cast<unsigned char>(text[p])) || text[p] == ',' || text[p] == '.'); };
   for (std::size_t p = 0; p < text.size();) {
     std::size_t next = p + 1;
-    while (next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
-    if (!line.empty() && wordWidth(line + text.substr(p, next - p), kWords) > width) out.push_back(line), line.clear();
-    line += text.substr(p, next - p);
+    if (digit(p))
+      while (digit(next)) ++next;
+    else
+      while (next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
+    const std::string piece = text.substr(p, next - p);
+    const bool hangs = piece == "・" || piece == "、" || piece == "。" || piece == "）" || piece == "＠" || piece == "：";
+    if (!line.empty() && !hangs && wordWidth(line + piece, kWords) > width) {
+      const std::string opening = "（";  // nor does a line end with one
+      const bool left = line.size() > opening.size() && line.compare(line.size() - opening.size(), opening.size(), opening) == 0;
+      out.push_back(left ? line.substr(0, line.size() - opening.size()) : line);
+      line = left ? opening : std::string();
+    }
+    if (!(line.empty() && piece == " ")) line += piece;
     p = next;
   }
   if (!line.empty()) out.push_back(line);
@@ -244,7 +340,8 @@ std::vector<ExteriorSectionSheet> exteriorSectionSheets(const Document& document
       cells.push_back(std::move(*made));
     };
     for (std::size_t i = 0; i < fences.fences.size(); ++i)
-      if (fences.fences[i].status == "new") put("塀" + std::to_string(i + 1), fenceCell(fences.fences[i], sp));
+      if (const SiteFence& f = fences.fences[i]; f.status != "remove")
+        if (auto made = fenceCell(f, sp); made || f.status == "new") put("塀" + std::to_string(i + 1), std::move(made));
     for (std::size_t i = 0; i < works.works.size(); ++i)
       if (const ExteriorWork& w = works.works[i]; w.status == "new" && (w.kind == "gate" || w.kind == "gate_post")) put(marks[i], workCell(w, sp));
     if (std::all_of(cells.begin(), cells.end(), [&](const Cell& c) { return (c.top - c.bottom) / sp < 120.0 && (c.left + c.right) / sp < kPaperWidth; })) break;

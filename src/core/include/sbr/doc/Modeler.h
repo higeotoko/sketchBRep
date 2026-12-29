@@ -2175,6 +2175,8 @@ class Modeler {
   std::vector<std::string> editedWalls_;
   std::size_t editedWallsSerial_ = 0;
   bool followingCeilings_ = false;
+  void followPipes(const Command& step);  // lane detailrest2: the ends of the runs joined to a fixture or a device
+  bool followingPipes_ = false;
   bool keepWallJoins_ = true;
   bool mitreNewWalls_ = false;
   JoinFollow lastJoins_;
