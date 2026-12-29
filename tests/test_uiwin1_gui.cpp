@@ -4,6 +4,9 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QLineEdit>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <QMouseEvent>
 #include <QAction>
 #include <QPushButton>
@@ -427,6 +430,85 @@ class UiWin1Gui : public QObject {
     QVERIFY(std::abs(top() - before) < 0.5);
     QTest::qWait(1500);
     QVERIFY(chip->isHidden());
+
+    // docs/lanes/compare8.md: selected, "5" and Enter is enough; or the field in the toolbar, at the first press.
+    w.activateTool(app::MainWindow::ToolId::Select);
+    w.setSelection({});
+    run(w, "set_view", {{"view", "iso"}});
+    w.viewport().fitAll();
+    w.viewport().syncNow();
+    QTest::qWait(300);
+    click(w.viewport(), gp_Pnt(4 * M, 1.5 * M, plate + 0.4 * 1.5 * M + 100));  // as a person does: all its faces are picked
+    QCOMPARE(w.selection(), std::vector<doc::ObjectId>{roof});
+    auto* bar = w.findChild<QDoubleSpinBox*>(QStringLiteral("barRoofPitch"));
+    auto* box = w.findChild<QLineEdit*>(QStringLiteral("measurementBox"));
+    QTRY_VERIFY(bar && bar->isVisible());
+    QCOMPARE(bar->value(), 4.0);
+    QCOMPARE(box->text(), QStringLiteral("4"));
+    QTest::keyClick(&w.viewport(), Qt::Key_5);
+    QTest::keyClick(&w.viewport(), Qt::Key_Return);
+    QTRY_VERIFY2_WITH_TIMEOUT(top() > before + 200, qPrintable(w.statusText() + w.lastError()), 20000);
+    QCOMPARE(w.modeler().history().undoCount(), steps + 1);
+    QTRY_COMPARE(bar->value(), 5.0);
+    w.modeler().undo();
+    QTRY_COMPARE(bar->value(), 4.0);
+    QTest::keyClick(&w.viewport(), Qt::Key_9);  // 99: no roof is that steep; nothing changes
+    QTest::keyClick(&w.viewport(), Qt::Key_9);
+    QTest::keyClick(&w.viewport(), Qt::Key_Return);
+    QTest::qWait(200);
+    QVERIFY(w.lastError().contains(QStringLiteral("勾配")));
+    QCOMPARE(w.modeler().history().undoCount(), steps);
+    bar->setValue(4.5);
+    emit bar->editingFinished();
+    QTRY_COMPARE_WITH_TIMEOUT(w.modeler().roofInfo(roof)->spec.pitch, 4.5, 20000);
+    w.setSelection({});
+    QTRY_VERIFY(!bar->isVisible());
+    QVERIFY(box->text().isEmpty());
+    QTest::keyClick(&w.viewport(), Qt::Key_6);  // nothing selected: nobody's pitch
+    QTest::keyClick(&w.viewport(), Qt::Key_Return);
+    QTest::qWait(200);
+    QCOMPARE(w.modeler().roofInfo(roof)->spec.pitch, 4.5);
+  }
+
+  // A window selected: its width and height in the toolbar.
+  void anOpeningSelectedShowsItsSizeAbove() {
+    app::MainWindow w;
+    shown(w);
+    const std::string inner = house(w);
+    run(w, "place_openings", {{"host", inner}, {"at", {2 * M, 2 * M, 1000}}, {"width", 800}, {"height", 2000}, {"sill", 0}});
+    const auto all = w.modeler().openings(inner);
+    QVERIFY(all && all->size() == 1);
+    plan(w);
+    w.activateTool(app::MainWindow::ToolId::Select);
+    std::vector<app::ElementRef> faces;
+    const auto* o = w.modeler().document().find(inner);
+    int n = 0;
+    for (TopExp_Explorer e(o->shape, TopAbs_FACE); e.More(); e.Next()) {
+      ++n;
+      app::ElementRef f;
+      f.objectId = inner, f.type = TopAbs_FACE, f.index = n;
+      const TopoDS_Shape s = w.viewport().elementShape(f);
+      if (!s.IsNull() && w.modeler().openingOfFace(inner, TopoDS::Face(s))) faces.push_back(f);
+    }
+    QVERIFY(!faces.empty());
+    w.setElementSelection(faces);
+    auto* width = w.findChild<QDoubleSpinBox*>(QStringLiteral("barOpeningWidth"));
+    auto* height = w.findChild<QDoubleSpinBox*>(QStringLiteral("barOpeningHeight"));
+    QTRY_VERIFY(width && width->isVisible() && height->isVisible());
+    QVERIFY(!w.findChild<QComboBox*>(QStringLiteral("architectureWallType"))->isVisible());
+    QCOMPARE(width->value(), 800.0);
+    QCOMPARE(height->value(), 2000.0);
+    width->setValue(700);
+    emit width->editingFinished();
+    QTRY_COMPARE(w.modeler().openings(inner)->front().width, 700.0);
+    QTRY_VERIFY(width->isVisible() && height->isVisible());  // still the one selected
+    QCOMPARE(width->value(), 700.0);
+    height->setValue(1900);
+    emit height->editingFinished();
+    QTRY_COMPARE(w.modeler().openings(inner)->front().height, 1900.0);
+    QCOMPARE(w.modeler().openings(inner)->front().width, 700.0);
+    w.setSelection({});
+    QTRY_VERIFY(!width->isVisible());
   }
 };
 QTEST_MAIN(UiWin1Gui)
