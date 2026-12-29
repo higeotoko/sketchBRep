@@ -75,6 +75,9 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepAlgoAPI_Section.hxx>
+#include <IntCurveSurface_TransitionOnCurve.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
@@ -10790,6 +10793,35 @@ std::optional<Modeler::InsulationBand> Modeler::insulationBand(const Document& d
   return band;
 }
 
+// base511: where line [p, p + dir * length] runs outside `shape` (spans along it, in mm). A wall fitted to a roof stands only
+// partly at the height of a plan: one whose end reached past its lean-to's roof had its layers drawn over that roof, all along.
+static std::vector<std::pair<double, double>> outsideAlong(const TopoDS_Shape& shape, const gp_Pnt& p, const gp_Dir& dir, double length) {
+  IntCurvesFace_ShapeIntersector through;
+  through.Load(shape, 1e-6);
+  through.Perform(gp_Lin(p, dir), -1e6, 1e6);
+  std::vector<std::pair<double, int>> met;  // along, +1 going in / -1 coming out
+  for (int i = 1; through.IsDone() && i <= through.NbPnt(); ++i) {
+    const auto way = through.Transition(i);
+    if (way != IntCurveSurface_Tangent) met.emplace_back(through.WParameter(i), way == IntCurveSurface_In ? 1 : -1);
+  }
+  std::sort(met.begin(), met.end());
+  std::vector<std::pair<double, double>> out;
+  double from = 0.0;
+  std::optional<double> in;
+  for (const auto& [at, way] : met) {
+    if (way > 0) {
+      if (!in) in = at;
+      continue;
+    }
+    if (!in) continue;
+    if (*in > from + 1.0 && from < length) out.emplace_back(from, std::min(*in, length));
+    from = std::max(from, at);
+    in.reset();
+  }
+  if (from < length - 1.0) out.emplace_back(from, length);
+  return out;
+}
+
 std::vector<std::pair<gp_Pnt, gp_Pnt>> Modeler::wallLayerLines(const Document& document, double z,
                                                                const std::set<ObjectId>& only) {
   std::vector<std::pair<gp_Pnt, gp_Pnt>> out;
@@ -10889,12 +10921,27 @@ std::vector<std::pair<gp_Pnt, gp_Pnt>> Modeler::wallLayerLines(const Document& d
         const double a = across[k];
         // The wall's own ends moved to the mitre (a run starting / ending at an opening stays).
         const double s0 = r0 <= 1e-6 ? endAt[k][0] : r0, s1 = r1 >= w.length - 1e-6 ? endAt[k][1] : r1;
-        if (s1 - s0 < 1e-6) continue;
-        gp_Pnt p0 = w.start.Translated(gp_Vec(w.dir) * s0 + gp_Vec(w.left) * a);
-        gp_Pnt p1 = w.start.Translated(gp_Vec(w.dir) * s1 + gp_Vec(w.left) * a);
-        p0.SetZ(z);
-        p1.SetZ(z);
-        out.emplace_back(p0, p1);
+        const auto add = [&](double from, double to) {
+          if (to - from < 1e-6) return;
+          gp_Pnt p0 = w.start.Translated(gp_Vec(w.dir) * from + gp_Vec(w.left) * a);
+          gp_Pnt p1 = w.start.Translated(gp_Vec(w.dir) * to + gp_Vec(w.left) * a);
+          p0.SetZ(z);
+          p1.SetZ(z);
+          out.emplace_back(p0, p1);
+        };
+        double from = s0;
+        if (w.object->attributes.count("top_roof")) {
+          gp_Pnt line = w.start.Translated(gp_Vec(w.left) * a);
+          line.SetZ(z);
+          for (const auto& [g0, g1] : outsideAlong(document.worldShape(*w.object), line, w.dir, w.length)) {
+            // Past the mitre at an end the line stops short already; into a T it goes on past the wall's own end.
+            const bool first = g0 <= 1e-6, last = g1 >= w.length - 1e-6;
+            if ((first && g1 <= s0 + 1.0) || (last && g0 >= s1 - 1.0) || g1 <= from || g0 >= s1) continue;
+            add(from, first ? from : g0);
+            from = last ? s1 : g1;
+          }
+        }
+        add(from, s1);
       }
     }
   }

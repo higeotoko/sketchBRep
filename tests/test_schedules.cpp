@@ -2099,6 +2099,23 @@ TEST_F(Schedules, CeilingsOfACopiedStoreyFollowTheirOwnRooms) {
   for (const auto* b : now) EXPECT_GT(sbr::geom::volume(modeler.document().worldShape(*b)), lower + 2.5e6 * 10);
 }
 
+// base511: 例題H's wall of the lean-to reaches 65 mm past the roof it is fitted to, up to 8 mm over the plan of 2FL: the lines of its
+// layers ran over that roof, in the plan on the screen and in the drawing.
+TEST(WallLayerLines, OnlyWhereTheWallStandsAtTheCut) {
+  sbr::doc::Modeler modeler;
+  CommandApi api{modeler};
+  const json opened = json::parse(api.execute(json{{"command", "open"}, {"args", {{"path", std::string(SBR_SOURCE_DIR) + "/examples/example_h.sbr"}}}}.dump()));
+  ASSERT_TRUE(opened.value("ok", false)) << opened.dump();
+  const auto northOf = [&](double z, double y) {
+    double length = 0;
+    for (const auto& [a, b] : sbr::doc::Modeler::wallLayerLines(modeler.document(), z))
+      if (std::max(a.Y(), b.Y()) > y) length += a.Distance(b);
+    return length;
+  };
+  EXPECT_LT(northOf(4669, 7400), 1.0);
+  EXPECT_GT(northOf(1729, 7400), 20000.0);  // on its own storey as before
+}
+
 // docs/124: the lines between the layers of a wall of a build-up, in a plan cut.
 TEST(WallLayerLines, ALineBetweenEachTwoLayersBrokenAtOpenings) {
   sbr::doc::Modeler modeler;

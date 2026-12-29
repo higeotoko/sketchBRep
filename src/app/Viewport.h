@@ -244,6 +244,7 @@ class Viewport : public QWidget {
   std::size_t overlayShapeCount() const { return overlay_.size(); }
   // docs/lanes/uiwin2.md: marks over the model that a part of the screen keeps by its own name (what no longer fits the walls; a
   // wall's drag): each name its own, so that one does not put out another's. Never picked; empty clears.
+  std::size_t noteCrosses() const;  // the notes drawn with a cross at their point
   void setMarks(const std::string& name, const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
   std::size_t markCount(const std::string& name) const;
   // docs/lanes/uiwin2.md: the walls of a plan in the colour of what they are (外壁・間仕切り・耐力壁), with the words in the corner.

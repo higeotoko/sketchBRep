@@ -92,7 +92,7 @@ class UiWin1Gui : public QObject {
     for (const auto& l : w.modeler().document().settings().levels)
       if (l.name.find("1FL") != std::string::npos) level = l.name, z = l.elevation;
     run(w, "ui_plan", {{"level", level}});
-    QTRY_COMPARE_WITH_TIMEOUT(w.viewport().wallLegend(), (std::vector<std::string>{"外壁", "間仕切り", "耐力壁"}), 8000);
+    QTRY_COMPARE_WITH_TIMEOUT(w.viewport().wallLegend(), (std::vector<std::string>{"外壁", "間仕切り", "筋かいや面材の耐力壁"}), 8000);
     QCOMPARE(w.viewport().markCount("offwalls"), std::size_t{0});
     auto* colours = w.findChild<QAction*>(QStringLiteral("wallColorsAction"));
     QVERIFY(colours && colours->isChecked());
@@ -288,6 +288,7 @@ class UiWin1Gui : public QObject {
       v.fitAll();
       v.syncNow();
       v.renderNow();
+      QCOMPARE(v.noteCrosses(), std::size_t{0});  // base511: nor the lights and meters of the other storey
       std::vector<QRectF> rooms;
       std::string one;
       for (const auto& o : document.objects()) {
@@ -379,6 +380,17 @@ class UiWin1Gui : public QObject {
     QTRY_VERIFY(attributes->inFront());
     click(w.viewport(), {9 * M, -1 * M, 1100});
     QTRY_VERIFY(steps->inFront());
+  }
+
+  // base511: the drawing set is one press away, and it says its key.
+  void theDrawingSetHasAButton() {
+    app::MainWindow w;
+    shown(w);
+    auto* button = w.findChild<QToolButton*>(QStringLiteral("architectureSheets"));
+    QVERIFY(button && button->isVisible());
+    QCOMPARE(button->defaultAction(), w.findChild<QAction*>(QStringLiteral("sheetLayoutAction")));
+    QCOMPARE(button->text(), QStringLiteral("図面一式"));
+    QVERIFY(button->toolTip().contains(QStringLiteral("Ctrl+Shift+P")));
   }
 
   void aRoofTakesItsFrameAlong() {

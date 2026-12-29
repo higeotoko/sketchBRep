@@ -144,7 +144,7 @@ void MainWindow::setUpWallFrameStaleChip() {
   wallFrameStaleChip_->setFlat(true);
   wallFrameStaleChip_->setCursor(Qt::PointingHandCursor);
   wallFrameStaleChip_->setStyleSheet(QStringLiteral("QPushButton { color: %1; font-weight: bold; padding: 0 6px; }").arg(meaningText(Meaning::Attention).name()));
-  wallFrameStaleChip_->setText(tr("⚠ 架構が壁と合っていません（押すと作り直す）"));
+  wallFrameStaleChip_->setText(tr("⚠ 架構を壁に合わせる"));
   wallFrameStaleChip_->hide();
   statusBar()->addPermanentWidget(wallFrameStaleChip_);
   connect(wallFrameStaleChip_, &QPushButton::clicked, this, [this] { makeFrameFromWalls(); });
@@ -153,7 +153,7 @@ void MainWindow::setUpWallFrameStaleChip() {
   wallFrameStaleTimer_->setInterval(700);
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkWallFrameStale);
   // Lane roofux1fix: the roof changed since the frame was made (the walls' words do not say it).
-  roofFrameStaleChip_ = new QPushButton(tr("⚠ 屋根が変わりました（押すと架構を作り直す）"), this);
+  roofFrameStaleChip_ = new QPushButton(tr("⚠ 架構を屋根に合わせる"), this);
   roofFrameStaleChip_->setObjectName(QStringLiteral("roofFrameStaleChip"));
   roofFrameStaleChip_->setFlat(true);
   roofFrameStaleChip_->setCursor(Qt::PointingHandCursor);
@@ -163,7 +163,7 @@ void MainWindow::setUpWallFrameStaleChip() {
   connect(roofFrameStaleChip_, &QPushButton::clicked, this, &MainWindow::remakeFrameOffRoof);
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkRoofFrameStale);
   // Lane wallmove1: the wall under a 筋かい was moved, deleted or cut.
-  bearingWallsOffChip_ = new QPushButton(tr("⚠ 耐力壁が今の壁と合っていません（押すと直し方を見る）"), this);
+  bearingWallsOffChip_ = new QPushButton(tr("⚠ 耐力壁を壁に合わせる"), this);
   bearingWallsOffChip_->setObjectName(QStringLiteral("bearingWallsOffChip"));
   bearingWallsOffChip_->setFlat(true);
   bearingWallsOffChip_->setCursor(Qt::PointingHandCursor);
@@ -175,7 +175,7 @@ void MainWindow::setUpWallFrameStaleChip() {
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::showWallsAndWhatIsOff);
   connect(viewport_, &Viewport::viewLockChanged, this, [this] { QTimer::singleShot(0, this, &MainWindow::showWallsAndWhatIsOff); });
   // Lane sameid1: a foundation made from sills picked one by one, and more sills since.
-  foundationSillsChip_ = new QPushButton(tr("⚠ 基礎の無い土台が増えました（押すと足して作り直す）"), this);
+  foundationSillsChip_ = new QPushButton(tr("⚠ 基礎を土台に合わせる"), this);
   foundationSillsChip_->setObjectName(QStringLiteral("foundationSillsChip"));
   foundationSillsChip_->setFlat(true);
   foundationSillsChip_->setCursor(Qt::PointingHandCursor);

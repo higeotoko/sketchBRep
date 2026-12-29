@@ -3802,6 +3802,15 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setText(tr("重ねて見せる"));
     bar->addWidget(button);
   }
+  if (auto* sheets = findChild<QAction*>(QStringLiteral("sheetLayoutAction"))) {  // base511: only in the ファイル menu before
+    group("sheets", tr("図面"));
+    auto* button = new QToolButton(bar);
+    button->setObjectName(QStringLiteral("architectureSheets"));
+    button->setDefaultAction(sheets);
+    button->setText(tr("図面一式"));
+    button->setToolTip(tr("図面一式（%1）: 全部の紙を見て確かめ、PDF・DXF・JWW・画像で書き出します").arg(sheets->shortcut().toString(QKeySequence::NativeText)));
+    bar->addWidget(button);
+  }
 }
 
 void MainWindow::showHelp(const QString& topic) {

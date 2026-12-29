@@ -1653,7 +1653,10 @@ void Viewport::syncNoteMarks() {
     if (!o || o->kind() != doc::ObjectKind::Annotation || !labels_.count(id)) continue;
     const auto part = o->attributes.find("grid_part"), kind = o->attributes.find("kind");
     const bool gridName = part != o->attributes.end() && part->second == "label";
-    const bool marked = gridName || (planCutZ_ && kind != o->attributes.end() && (kind->second == "room" || planSymbolOf_.count(id)));
+    const auto at = labelBase_.find(id);
+    // Those of the storeys not looked at are not drawn (base511: the lights and meters below stood as crosses in the rooms above).
+    const bool away = planCutZ_ && !gridName && at != labelBase_.end() && !onPlanStorey(at->second.Z());
+    const bool marked = gridName || away || (planCutZ_ && kind != o->attributes.end() && (kind->second == "room" || planSymbolOf_.count(id)));
     const Aspect_TypeOfMarker want = marked ? Aspect_TOM_EMPTY : Aspect_TOM_PLUS;
     const Handle(Prs3d_Drawer)& drawer = entry.ais->Attributes();
     if (drawer->PointAspect()->Aspect()->Type() == want) continue;
@@ -1662,6 +1665,17 @@ void Viewport::syncNoteMarks() {
     drawer->SetPointAspect(new Prs3d_PointAspect(want, color, 1.0));
     context_->Redisplay(entry.ais, Standard_False);
   }
+}
+
+std::size_t Viewport::noteCrosses() const {
+  std::size_t n = 0;
+  for (const auto& [id, entry] : entries_) {
+    if (entry.erased || entry.ais.IsNull()) continue;
+    const doc::Object* o = modeler_.document().find(id);
+    if (!o || o->kind() != doc::ObjectKind::Annotation || !labels_.count(id)) continue;
+    if (entry.ais->Attributes()->PointAspect()->Aspect()->Type() == Aspect_TOM_PLUS) ++n;
+  }
+  return n;
 }
 
 QString Viewport::annotationText(const doc::ObjectId& id) const {
@@ -3525,8 +3539,9 @@ void Viewport::setMarks(const std::string& name, const std::vector<std::pair<Top
       if (!lines && !face) continue;
       Handle(AIS_Shape) d = new AIS_Shape(shape);
       d->SetColor(color);
-      d->SetWidth(face ? 1.6 : 3.0);
-      d->SetZLayer(Graphic3d_ZLayerId_Topmost);
+      d->SetWidth(face ? (planCutZ_ ? 1.6 : 2.4) : 3.0);
+      // In 3D only the lines show through what stands before them: filled too, a wall at the back hung before the roof.
+      if (lines || planCutZ_) d->SetZLayer(Graphic3d_ZLayerId_Topmost);
       if (!lines) {
         d->SetTransparency(0.35);
         d->Attributes()->SetFaceBoundaryDraw(Standard_False);
@@ -4262,7 +4277,7 @@ void Viewport::syncWallOutlines() {
     std::vector<std::pair<std::string, Quantity_Color>> words;
     if (anyOutside) words.emplace_back("外壁", slate);
     if (anyInside) words.emplace_back(anyOutside ? "間仕切り" : "壁", Quantity_Color(Quantity_NOC_WHITE));
-    if (anyBearing) words.emplace_back("耐力壁", violet);
+    if (anyBearing) words.emplace_back("筋かいや面材の耐力壁", violet);
     if (words.size() > 1) {
       const double dpr = devicePixelRatioF(), patch = 14 * dpr, line = 22 * dpr, left = 14 * dpr;
       const Handle(Graphic3d_TransformPers) corner = new Graphic3d_TransformPers(Graphic3d_TMF_2d, Aspect_TOTP_LEFT_UPPER);
