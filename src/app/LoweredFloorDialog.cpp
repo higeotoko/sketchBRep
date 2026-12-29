@@ -22,6 +22,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/FoundationDeep.h"  // lane detailrest2
 #include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SiteFit.h"
@@ -240,9 +241,17 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   auto* places = box.addButton(tr("納まらない所を見る"), QMessageBox::ActionRole);
   places->setObjectName(QStringLiteral("lowerFloorPlaces"));
   places->setVisible(!doc::siteFits(document).empty());
+  // Lane detailrest2: the foundation dug down has its own values to give (the wall's rebar, how it is dug): from here to them.
+  doc::ObjectId dugPlan;
+  for (const doc::DeepFoundation& d : doc::deepFoundations(document))
+    if (d.room == chosen()) dugPlan = d.plan;
+  auto* deeper = box.addButton(tr("掘り下げた所の配筋と余掘りを入れる..."), QMessageBox::ActionRole);
+  deeper->setObjectName(QStringLiteral("lowerFloorDeepWork"));
+  deeper->setVisible(!dugPlan.empty());
   box.setDefaultButton(QMessageBox::Ok);
   box.exec();
   if (box.clickedButton() == places) showPermitStage(3);
+  if (box.clickedButton() == deeper) showFoundationRebarDialog(dugPlan, true);
 }
 
 // Lane lowerfix1: a frame with parts changed by hand: kept, and the rest made again? (As when the frame itself is made again.)

@@ -38,6 +38,7 @@
 namespace sbr::doc {
 
 class Document;
+struct Command;
 class Modeler;
 
 // ---- the points (device kinds; Modeler::deviceKinds lists them after the docs/334 ones)
@@ -149,6 +150,9 @@ struct FixturePlumbing {
   bool reheat = false;  // a unit bath with a water heater: 追焚き
   DrainTarget drain;
   FixtureDetails details;  // lane refcompare5: where its tap and drain come up, its product as ordered
+  // Lane detailrest2: where a pipe to its tap and one from its drain end: the place given, else as before (`at`).
+  gp_Pnt tapEnd() const { return details.tapAt.value_or(at); }
+  gp_Pnt drainEnd() const { return details.drainAt.value_or(at); }
 };
 // The drainage points that take a fixture's drain (汚水ます・公共ます・マンホール; not 雨水ます), with their names.
 struct DrainBasin {
@@ -277,7 +281,19 @@ struct PipeRunInput {
   std::string size, place, slope, note, from, to;
   bool proposed = false;
 };
-// A run drawn (or proposed); its ends joined to what is within 400 mm of them in plan when from / to are not given.
+// Lane detailrest2: the end of a run (the first point when `start`) moved in plan to `to`, its riser there with it and the legs
+// before kept square. A riser's top takes the height of `to` when `height`. A run with no length in plan stays.
+void moveRunEnd(std::vector<gp_Pnt>& points, bool start, const gp_Pnt& to, bool height);
+// The runs joined to a fixture (or a device: a heater, a meter) that `step` moved, turned, mirrored or gave other places: an end
+// that was at its tap (drain), its middle or its sink goes to where that is now; an end put elsewhere by a person stays. Joined to
+// one the step deleted: the end stays where it is, joined to nothing. As they shall be, not yet rebuilt; nothing locked.
+std::vector<Object> runsFollowing(const Document& document, const Command& step);
+// How many runs `step` left joined to nothing at an end, and that in words ("" for none), for the screen and the AI's notes.
+int runsCutLoose(const Command& step);
+std::string runsCutLooseText(int count);
+// A copied run: its ends join the copies of what they joined (`copyOf`), or what is there now, or nothing. Whether it changed.
+bool rejoinCopiedRun(const Document& document, Object& run, const std::map<ObjectId, ObjectId>& copyOf);
+// A run drawn (or proposed); an end joined to a fixture whose tap (drain) has a place given goes there. Its ends joined to what is within 400 mm of them in plan when from / to are not given.
 // One undo step. Refused in words.
 Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& run);
 struct PipeRunChange {

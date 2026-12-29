@@ -176,7 +176,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/lanes/porch2.md: スロープを付ける (a porch's id: its landing) or スロープを直す (a slope's id).
   void showSlopeDialog(const doc::ObjectId& id);  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
   // docs/lanes/rebarloft.md: a foundation plan's rebar and 人通口 (告示1347号 第一), and the 小屋裏物置.
-  void showFoundationRebarDialog(const doc::ObjectId& plan = {});
+  void showFoundationRebarDialog(const doc::ObjectId& plan = {}, bool dug = false);  // `dug`: at 「掘り下げた所」 (lane detailrest2)
   // Lane pile3 (docs/lanes/pile3.md, PilePanel.cpp): a foundation plan's piles: the panel beside the view (配置・仕様・照合),
   // the tool that puts / moves / takes them away on the view, the right-click menu's entry, Delete on the chosen pile,
   // and the line the foundation dialog shows.

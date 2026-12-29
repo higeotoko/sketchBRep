@@ -209,7 +209,7 @@ void roomFinishForWork(const Document& document, draw::Table& table) {
     return static_cast<std::size_t>(std::find(table.headers.begin(), table.headers.end(), name) - table.headers.begin());
   };
   const std::size_t none = table.headers.size(), name = column("室名"), use = column("用途"), floor = column("床"), base = column("床の下地"),
-                    ceiling = column("天井"), height = column("天井高"), level = column("床高"), skirting = column("巾木");
+                    ceiling = column("天井"), height = column("天井高"), level = column("床高"), skirting = column("巾木"), wall = column("壁");
   if (name == none || floor == none || ceiling == none) return;
   // Lane housemerge1: the schedule has the parts' earth floors already (earthFloorFinishRows): made again below with the
   // construction set's words, so there is one row and one note of each.
@@ -236,6 +236,7 @@ void roomFinishForWork(const Document& document, draw::Table& table) {
     std::vector<std::string> row = table.rows[i];
     row.resize(none);
     point(row[floor], codes.floorOf, rooms[i].id);
+    if (wall != none) point(row[wall], codes.wallOf, rooms[i].id);  // lane detailrest2
     point(row[ceiling], codes.ceilingOf, rooms[i].id);
     rows.push_back(row);
     const Object* marker = document.find(rooms[i].id);
@@ -260,7 +261,7 @@ void roomFinishForWork(const Document& document, draw::Table& table) {
     rows.push_back(std::move(part));
   }
   table.rows = std::move(rows);
-  if (pointed) table.notes.push_back("FF・C の記号は「部位の構成表」の床の仕上げ・天井の記号で、詳細図の印と同じ。");
+  if (pointed) table.notes.push_back("FF・WF・C の記号は「部位の構成表」の床の仕上げ・壁の仕上げ・天井の記号で、詳細図の印と同じ。");
   if (earth) table.notes.push_back("「（土間）」の行：室の一部の土間。「同上」はその室と同じ。天井高は土間の床から。");
 }
 

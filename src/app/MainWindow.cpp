@@ -5664,7 +5664,7 @@ QString MainWindow::elementSummary() const {
     QString text = tr("開口 %1").arg(opening);
     for (const doc::OpeningRow& r : doc::openingSchedule(modeler_.document()).rows)
       if (r.host == selection_.front() && r.index == opening)
-        text = tr("開口 %1（%2  %3 × %4）").arg(opening).arg(QString::fromStdString(r.mark)).arg(r.width, 0, 'f', 0).arg(r.height, 0, 'f', 0);
+        text = tr("開口 %1（%2  %3 × %4）").arg(opening).arg(r.forStair ? tr("階段が通る所") : QString::fromStdString(r.mark)).arg(r.width, 0, 'f', 0).arg(r.height, 0, 'f', 0);
     return text;
   }
   if (elements_.empty()) return {};
@@ -8322,7 +8322,9 @@ void MainWindow::showScheduleTab(int which) {
 
 void MainWindow::showSchedulesDialog() {
   const doc::Document& document = modeler_.document();
-  const doc::OpeningSchedule openings = doc::openingSchedule(document);
+  doc::OpeningSchedule openings = doc::openingSchedule(document);
+  openings.rows.erase(std::remove_if(openings.rows.begin(), openings.rows.end(), [](const doc::OpeningRow& r) { return r.forStair; }),
+                      openings.rows.end());  // lane detailrest2: not in the 建具表
   const doc::RoomSchedule rooms = doc::roomSchedule(document);
   const doc::AreaTable areas = doc::areaTable(document);
   QDialog dialog(this);
@@ -9075,6 +9077,8 @@ void MainWindow::deleteSelection() {
   if (outcome->openings > 0) status = tr("開口を %1 つふさぎました（壁はそのまま。ほかの開口の建具・寸法は変わりません）").arg(outcome->openings);
   if (!outcome->lines.empty()) status += tr("（面の輪郭は線として残っています）");
   if (outcome->merged > 0) status += tr("（%1 本の線を消して面をつなげました）").arg(outcome->merged);
+  if (const auto* step = modeler_.history().lastCommand())  // lane detailrest2: pipes left without their fixture
+    if (const auto left = doc::runsCutLooseText(doc::runsCutLoose(*step)); !left.empty()) status += tr("。%1").arg(QString::fromStdString(left));
   if (opened) status += tr("。開いた形状はそのまま編集を続けられます（編集 > 穴をふさぐ でソリッドに戻すこともできます）");
   setStatus(status);
 }

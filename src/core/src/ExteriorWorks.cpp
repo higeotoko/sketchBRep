@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <set>
 
 #include <nlohmann/json.hpp>
@@ -121,6 +122,11 @@ ExteriorWorks exteriorWorksFromJson(const std::string& text) {
     e.heightMm = w.value("height_mm", 0.0);
     e.thicknessMm = w.value("thickness_mm", 0.0);
     e.spreadMm = w.value("spread_mm", 0.0);
+    e.footingWidthMm = w.value("footing_width_mm", 0.0);
+    e.footingDepthMm = w.value("footing_depth_mm", 0.0);
+    e.embedmentMm = w.value("embedment_mm", 0.0);
+    e.barDiameterMm = w.value("bar_diameter_mm", 0.0);
+    e.barSpacingMm = w.value("bar_spacing_mm", 0.0);
     e.cars = w.value("cars", 0);
     e.slope = w.value("slope", std::string());
     if (w.contains("fall")) {
@@ -158,7 +164,8 @@ Result<std::string> normalizeExteriorWorks(const std::string& text) {
     for (const auto& w : j.at("works")) {
       std::string at = "外構 " + std::to_string(++n) + "：";
       if (!w.is_object()) return R::failure(at + "各行は {kind, points, finish, ...} です");
-      static const std::set<std::string> known{"kind", "status", "points", "finish", "height_mm", "thickness_mm", "spread_mm", "cars", "slope", "fall", "name", "note"};
+      static const std::set<std::string> known{"kind", "status", "points", "finish", "height_mm", "thickness_mm", "spread_mm", "cars", "slope", "fall", "name", "note",
+                                               "footing_width_mm", "footing_depth_mm", "embedment_mm", "bar_diameter_mm", "bar_spacing_mm"};
       for (const auto& [key, value] : w.items())
         if (!known.count(key)) return R::failure(at + "「" + key + "」という項目はありません");
       const auto kind = lineOf(w, "kind", 40), status = lineOf(w, "status", 40);
@@ -187,9 +194,11 @@ Result<std::string> normalizeExteriorWorks(const std::string& text) {
         double most;
         bool fits;
       };
-      const bool area = exteriorKindIsArea(*kind);
+      const bool area = exteriorKindIsArea(*kind), post = *kind == "gate_post";
       for (const Size& s : {Size{"height_mm", 30000, !area}, Size{"thickness_mm", 2000, *kind != "tree" && *kind != "gate"},
-                            Size{"spread_mm", 30000, *kind == "tree"}, Size{"cars", 100, *kind == "parking"}}) {
+                            Size{"spread_mm", 30000, *kind == "tree"}, Size{"cars", 100, *kind == "parking"},
+                            Size{"footing_width_mm", 5000, post}, Size{"footing_depth_mm", 5000, post}, Size{"embedment_mm", 5000, post},
+                            Size{"bar_diameter_mm", 100, post}, Size{"bar_spacing_mm", 5000, post}}) {
         if (!w.contains(s.key) || w.at(s.key).is_null()) continue;
         if (!w.at(s.key).is_number()) return R::failure(at + s.key + " は数で入れます");
         const double v = w.at(s.key).get<double>();
@@ -336,6 +345,12 @@ draw::Table exteriorTable(const Document& document) {
     std::string note = w.name;
     if (w.kind == "parking") join(note, w.cars > 0 ? std::to_string(w.cars) + " 台" : asIs ? "" : "台数 未入力", "　");
     if (w.kind == "parking" || w.kind == "approach" || w.kind == "paving") join(note, !w.slope.empty() ? "勾配 " + w.slope : asIs ? "" : "勾配 未入力", "　");
+    if (w.kind == "gate_post") {  // lane detailrest2: what is given of its footing and bars
+      for (const auto& [value, name] : {std::pair{w.footingWidthMm, "基礎の幅 "}, std::pair{w.footingDepthMm, "基礎の丈 "}, std::pair{w.embedmentMm, "根入れ "}})
+        if (value > 0) join(note, name + mm(value), "　");
+      if (w.barDiameterMm > 0 || w.barSpacingMm > 0)
+        join(note, "鉄筋 径 " + (w.barDiameterMm > 0 ? mm(w.barDiameterMm) : std::string("未入力")) + "＠" + (w.barSpacingMm > 0 ? mm(w.barSpacingMm) : std::string("未入力")), "　");
+    }
     join(note, w.note, "　");
     t.rows.push_back({marks[i], exteriorKindName(w.kind) + (gone ? "（撤去）" : w.status == "existing" ? "（既存）" : ""),
                       w.finish.empty() ? open : w.finish, exteriorSizeText(w), sizes.empty() ? "―" : sizes, note.empty() ? "―" : note});
@@ -348,8 +363,10 @@ draw::Table exteriorTable(const Document& document) {
     if (f.structure == "fence" || f.structure == "cb_fence")
       join(sizes, f.fenceHeightMm > 0 ? (f.structure == "cb_fence" ? "フェンス H=" : "H=") + mm(f.fenceHeightMm) : "H 未入力", "　");
     if (f.thicknessMm > 0) join(sizes, "t=" + mm(f.thicknessMm), "　");
+    if (f.footingWidthMm > 0) join(note, "基礎の幅 " + mm(f.footingWidthMm), "　");
     if (f.footingDepthMm > 0) join(note, "基礎の丈 " + mm(f.footingDepthMm), "　");
     if (f.embedmentMm > 0) join(note, "根入れ " + mm(f.embedmentMm), "　");
+    if (f.buttressHeightMm > 0) join(note, "控壁の高さ " + mm(f.buttressHeightMm), "　");
     join(note, f.note, "　");
     t.rows.push_back({"塀" + std::to_string(i + 1), "塀（" + fenceStatusName(f.status) + "）", fenceStructureName(f.structure),
                       "長さ " + mm(length(f.points)), sizes.empty() ? "―" : sizes, note.empty() ? "―" : note});
@@ -794,6 +811,47 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
     (h.existing ? existing : planned) = true;
     mark(text, c);
   }
+  // Lane detailrest2: the ground's fall between each height and the one nearest to it (計画高 with 計画高, 現況 with 現況): an arrow
+  // to the lower, with the fall their heights give. Not through the building, nor on a surface whose own fall is given.
+  bool fallen = false;
+  {
+    std::set<std::pair<std::size_t, std::size_t>> pairs;
+    const auto open = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      for (int k = 0; k <= 40; ++k) {
+        const gp_Pnt2d p(a.XY() + (b.XY() - a.XY()) * (k / 40.0));
+        if (std::any_of(solid.begin(), solid.end(), [&](const Loop& l) { return insideLoop(l, p); })) return false;
+      }
+      return true;
+    };
+    for (std::size_t i = 0; i < works.heights.size(); ++i) {
+      std::optional<std::size_t> nearest;
+      double least = 1e300;
+      const gp_Pnt2d a = uv(works.heights[i].at[0], works.heights[i].at[1]);
+      for (std::size_t j = 0; j < works.heights.size(); ++j) {
+        if (j == i || works.heights[j].existing != works.heights[i].existing) continue;
+        const gp_Pnt2d b = uv(works.heights[j].at[0], works.heights[j].at[1]);
+        if (const double d = a.Distance(b); d >= 300.0 && d < least - 1.0 && open(a, b)) least = d, nearest = j;
+      }
+      if (nearest) pairs.insert(std::minmax(i, *nearest));
+    }
+    for (const auto& [i, j] : pairs) {
+      const bool down = works.heights[i].heightMm > works.heights[j].heightMm;
+      const ExteriorHeight &high = works.heights[down ? i : j], &low = works.heights[down ? j : i];
+      const double drop = high.heightMm - low.heightMm;
+      const gp_Pnt2d a = uv(high.at[0], high.at[1]), b = uv(low.at[0], low.at[1]);
+      const double run = a.Distance(b);
+      if (drop < 1.0) continue;
+      const gp_Pnt2d middle((a.XY() + b.XY()) / 2);
+      bool own = false;  // a surface there with the fall a person drew
+      for (std::size_t k = 0; k < works.works.size(); ++k)
+        own = own || (works.works[k].fall && loops[k].size() > 2 && insideLoop(loops[k], middle));
+      if (own) continue;
+      const gp_Vec2d half = gp_Vec2d(a, b) * (std::min(0.3, 6.0 * sp / run));
+      if (2 * half.Magnitude() >= 3.0 * sp) arrow(middle.Translated(-half), middle.Translated(half));  // (shorter: its fall in words)
+      mark("1/" + std::to_string(std::llround(run / drop)), middle);
+      fallen = true;
+    }
+  }
 
   // Lane refcompare4: the services' things outside the building (the meters, the taps, the heater, the outdoor units), so that
   // they are seen with the parking, the fences and the ways round the house.
@@ -845,6 +903,8 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
     notes.push_back("○と数字：" + std::string(planned ? "計画高" : "") + (existing ? std::string(planned ? "、" : "") + "( ) は現況の高さ" : "") + "（" + datum + "からの高さ m）");
   else
     notes.push_back("計画高：未入力");
+  if (fallen) notes.push_back("地面の矢印と 1/n：近い 2 点の高さの差と距離から出した勾配（矢の先が低い。人が入れた勾配ではない）");
+  if (const auto sections = exteriorSectionSheets(document); !sections.empty()) notes.push_back("塀・門の断面は「" + std::string(kExteriorSectionTitle) + "」");
   std::string none, open;
   const auto join = [](std::string& to, const std::string& more) { to += (to.empty() ? "" : "・") + more; };
   for (const auto& [code, name] : exteriorKinds()) {

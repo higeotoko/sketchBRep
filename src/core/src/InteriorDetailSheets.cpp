@@ -1039,6 +1039,12 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
       out.unplaced.push_back(run.code);
   }
 
+  // Lane detailrest2: the walls' finish, once on each face (what the wall is made of is its own ring; the room's head has both).
+  if (const auto c = house.codes.wallOf.find(r.info.id); c != house.codes.wallOf.end()) {
+    const double size = ringSize(c->second), h = 5.0 * sp;
+    if (const auto at = board.place(size, h, {look.u0, floor, look.u1, top}, gp_Pnt2d((look.u0 + look.u1) / 2, floor + (top - floor) * 0.4))) board.mark(*at, c->second, size, h);
+  }
+
   // Its name under it, and its box.
   const std::string letter = std::string(kLetters[look.side]) + (look.number > 1 ? std::to_string(look.number) : "");
   const std::string caption = r.info.name + "　" + letter;
@@ -1080,7 +1086,7 @@ std::vector<std::string> headOf(const House& house, const Room& r, const std::se
   std::string made;
   for (const std::string& w : walls) made += (made.empty() ? "" : "・") + w;
   if (bareWall || walls.empty()) made += (made.empty() ? "" : "・") + std::string("構成 ") + kOpen;
-  out.push_back("壁 " + made + " 仕上 " + (r.finish.wall.empty() ? kOpen : r.finish.wall + "（下地 " + given(r.finish.wallBase) + "）"));
+  out.push_back("壁 " + made + " 仕上 " + code(house.codes.wallOf));  // lane detailrest2: by its symbol, as the floor and the ceiling
   if (!r.finish.noCeiling) out.push_back("天井 " + code(house.codes.ceilingOf));
   if (!noFloor || !r.finish.skirting.empty()) out.push_back("巾木 " + given(r.finish.skirting));
   if (!r.finish.noCeiling) out.push_back("廻り縁 " + given(r.finish.cornice));
@@ -1428,7 +1434,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         v.minU = box.x0, v.minV = box.y0, v.maxU = box.x1, v.maxV = box.y1;
         v.calculationNotes.push_back(std::string("a・b・c・d は室の中から見る向き（a：平面図の上、b：右、c：下、d：左）。") +
                                      (more ? "a2・b2 などは、同じ向きの奥や手前にある別の壁。" : ""));
-        v.calculationNotes.push_back("○の W・FF・C の中身は「部位の構成表」、開口の符号は「建具表」を見ます。");
+        v.calculationNotes.push_back("○の W（壁の構成）・WF（壁の仕上げ）・FF・C の中身は「部位の構成表」、開口の符号は「建具表」を見ます。");
         // Lane refcompare3, drawpolish4: a sign's note is on the sheets the sign is on; the rest is on the storey's last.
         const auto drawn = [&](std::initializer_list<const char*> starts) {
           return std::any_of(v.items.begin(), v.items.end(), [&](const Item& i) {

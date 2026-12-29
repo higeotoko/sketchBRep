@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
@@ -319,25 +320,26 @@ gp_Pnt FixtureInfo::plumbingPoint() const {
   return position.Translated(gp_Vec(across(front)) * ((mirrored ? -1.0 : 1.0) * (x0 + x1) / 2) + gp_Vec(front) * ((y0 + y1) / 2));
 }
 
+FixtureInfo fixtureOf(const Object& o, const gp_Trsf& w) {
+  FixtureInfo f;
+  f.id = o.id;
+  f.productId = attr(o, "fixture_product");
+  f.kind = attr(o, "fixture");
+  f.product = fixtureProduct(f.productId);
+  f.position = std::get<TextNote>(o.recipe.base).position.Transformed(w);
+  double x = 0, y = -1;
+  if (std::sscanf(attr(o, "fixture_front").c_str(), "%lf %lf", &x, &y) == 2 && std::hypot(x, y) > 1e-9) {
+    const gp_Dir d = gp_Dir(x, y, 0).Transformed(w);
+    if (std::hypot(d.X(), d.Y()) > 1e-9) f.front = gp_Dir(d.X(), d.Y(), 0);
+  }
+  f.mirrored = attr(o, "fixture_mirror") == "1";
+  return f;
+}
+
 std::vector<FixtureInfo> fixturesIn(const Document& document) {
   std::vector<FixtureInfo> out;
-  for (const Object& o : document.objects()) {
-    if (!isFixture(o)) continue;
-    FixtureInfo f;
-    f.id = o.id;
-    f.productId = attr(o, "fixture_product");
-    f.kind = attr(o, "fixture");
-    f.product = fixtureProduct(f.productId);
-    const gp_Trsf w = document.worldTransform(o);
-    f.position = std::get<TextNote>(o.recipe.base).position.Transformed(w);
-    double x = 0, y = -1;
-    if (std::sscanf(attr(o, "fixture_front").c_str(), "%lf %lf", &x, &y) == 2 && std::hypot(x, y) > 1e-9) {
-      const gp_Dir d = gp_Dir(x, y, 0).Transformed(w);
-      if (std::hypot(d.X(), d.Y()) > 1e-9) f.front = gp_Dir(d.X(), d.Y(), 0);
-    }
-    f.mirrored = attr(o, "fixture_mirror") == "1";
-    out.push_back(std::move(f));
-  }
+  for (const Object& o : document.objects())
+    if (isFixture(o)) out.push_back(fixtureOf(o, document.worldTransform(o)));
   return out;
 }
 
@@ -558,9 +560,13 @@ std::string plainMm(double v) {
 }  // namespace
 
 FixtureDetails fixtureDetails(const Document& document, const FixtureInfo& f) {
-  FixtureDetails out;
   const Object* o = document.find(f.id);
-  if (!o) return out;
+  return o ? fixtureDetails(*o, f) : FixtureDetails{};
+}
+
+FixtureDetails fixtureDetails(const Object& object, const FixtureInfo& f) {
+  FixtureDetails out;
+  const Object* o = &object;
   out.tap = outletOf(attr(*o, "fixture_tap"));
   out.drain = outletOf(attr(*o, "fixture_drain"));
   for (FixtureOutlet* p : {&out.tap, &out.drain})
@@ -624,6 +630,7 @@ Status setFixtureOutlets(Modeler& modeler, const ObjectId& id, const std::string
   for (FixtureOutlet* p : {&d.tap, &d.drain})
     if (now->mirrored && p->side && *p->side != 0) p->side = -*p->side;
   const std::string tap = outletKept(d.tap), drain = outletKept(d.drain);
+  // (Lane detailrest2: the pipes joined to it go with its tap and drain, in the same step: Modeler::followPipes.)
   CommandStack& history = modeler.history();
   history.beginGroup("Fixture Outlets");
   for (const auto& [key, value] : {std::pair<const char*, std::string>{"fixture_tap", tap}, {"fixture_drain", drain},

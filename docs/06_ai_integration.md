@@ -146,7 +146,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 屋根の部品（docs/lanes/roofparts1.md）：`add_roof_part`（軒樋 roof_gutter・竪樋 downspout・雪止め snow_guard・トップライト skylight・換気棟 ridge_vent を屋根に置く。`all` ですべての軒先、`from_drainage` で配置図の竪樋から）・`change_roof_part`（渡したキーだけ直す）・`remove_roof_part`・`roof_parts`（読む：置いた物と、部品が付く線）。`site_info` の `roof_downspouts` は、屋根に置いた竪樋（`set_site_drainage` には持たない）。
 - 新しく足した読み返し（どれも読むだけ）：
   - `site_info`：敷地の命令が入れた物を、命令の名前の下に、その命令と同じキーで返す。`boundary`（set_site_boundary）・`roads`（set_site_road、`first` が前面道路）・`north`（set_site_north）・`zone`（set_site_zone）・`height_conditions`（set_site_height_conditions）・`energy_route`（set_energy_route）・`ground`（set_site_ground と set_ground_zones）・`drainage`（set_site_drainage）・`fire_spread_conditions`・`vicinity_map`（set_vicinity_map）・`exterior`（set_exterior_works）・`passage`（set_site_passage）。無い物は null。
-  - `set_exterior_works`（docs/lanes/exterior1.md）：外構（`works`：門扉・門柱・駐車・アプローチ・舗装・植栽帯・樹木、`heights`：計画高・現況高、`none`：「無い」と決めた種類、`source`）。渡したキーだけを入れ替える（`works` はその全部）。読み返しは `site_info` の `exterior`。実施図（`purpose: construction`）の「外構図」「外構表」に出る。塀・ます・排水・擁壁・浄化槽・ポーチは、それぞれの命令の入力から描く。
+  - `set_exterior_works`（docs/lanes/exterior1.md）：外構（`works`：門扉・門柱・駐車・アプローチ・舗装・植栽帯・樹木、`heights`：計画高・現況高、`none`：「無い」と決めた種類、`source`）。渡したキーだけを入れ替える（`works` はその全部）。読み返しは `site_info` の `exterior`。実施図（`purpose: construction`）の「外構図」「外構表」と「塀・門の断面図」（塀・門柱・門扉、入れた寸法だけ。既存の塀は薄い線）に出る。門柱は `footing_width_mm`・`footing_depth_mm`・`embedment_mm`（基礎の幅・丈・根入れ）と `bar_diameter_mm`・`bar_spacing_mm`（鉄筋）も。塀（`set_site_fences`）の基礎の幅は `footing_width_mm`、控壁の高さは `buttress_height_mm`。枠の見込みとちりは `set_opening_fittings` の `frame_depth`・`reveal`（室内の仕上げの面から、0 は面一）。どれも入れなければ「未入力」。近い 2 点の計画高（現況高どうしも）の差から、地面の勾配の矢印と 1/n が出る。塀・ます・排水・擁壁・浄化槽・ポーチは、それぞれの命令の入力から描く。
   - `set_site_markers`（docs/lanes/refcompare2.md）：敷地境界の点ごとの境界標（杭）の種類（`points`：`point` 1 = K1 か `at`、`marker`、`note`）と確認資料。測量図などで確かめた物だけ入れる（無い点は「未入力」）。敷地面積求積図の「境界の点と辺」の表に出る。読み返しは `site_info` の `markers`（辺の名前・長さ・接する所も返す）。
   - `site_passage`・`set_site_passage`（docs/lanes/refcompare1.md）：敷地内の通路（令第128条。`passages`：出口から道までの線・有効幅・備考）と主な出入口（`entrance`、無ければ玄関の外の扉）。読む方は、令第127条で当たるか・要る幅・候補の線も返す。幅はアプリが推さない。配置図に出る。
   - `fire_spread_conditions`：延焼の基準線を set_fire_spread_conditions と同じキー（`boundaries` [{start, end}]・`parallel_road_confirmed`・`source`）で。読んだ物をそのまま書き戻しても何も変わらない。
@@ -425,6 +425,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 ## 換気・空調（換気・空調図）
 
 実施図だけの図（階ごと）と「換気・空調 機器表」。`change_device`（`place_device` も）の `product`（品番）・`duct`（ダクトや穴の径、例 `100φ`）・`flow_m3h` を給気口・換気扇・レンジフードに。`set_pipe_run` の `system` に `duct`（ダクト）・`refrigerant`（冷媒管。室内機から室外機まで引くと、その組が図に出る）。入れていない値は「未入力」と出る。
+
+配管と器具（[docs/lanes/detailrest2.md](lanes/detailrest2.md)）：器具や設備の点を `move`・`rotate`・`change_fixture`・`change_device`・グループごとの移動などで動かすと、つないだ配管（`list_pipe_runs` の `from`／`to`）の端が同じ 1 回の Undo で付いて行く。人がほかで止めた端は残る。`copy_array` などで配管も一緒に写すと、写しどうしがつながる。`delete` で器具を消すと、残った配管の本数を `notes` に出し、その端の `from`／`to` は空になる。
 
 ## 画面の操作（人と AI が同じ画面）
 

@@ -58,7 +58,9 @@ Result<std::string> normalizeFitting(const std::string& text) {
   };
   // Lane frameinputs: "transom" (欄間, a door's), 0 = none.
   static const Size sizes[] = {{"frame", 10.0, 200.0}, {"leaf", 10.0, 100.0}, {"glass", 3.0, 30.0}, {"sash", 10.0, 100.0},
-                               {"transom", 0.0, 1500.0}};
+                               {"transom", 0.0, 1500.0},
+                               // Lane detailrest2: 枠の見込み and ちり (out of the room's finish): nothing is taken for them when left out.
+                               {"frame_depth", 10.0, 500.0}, {"reveal", 0.0, 100.0}};
   for (const auto& [key, unused] : in.items()) {
     if (key == "type" || key == "hinge" || key == "swing" || key == "slide" || key == "fold" || key == "child" ||
         key == "pivot" || isFittingExtraKey(key))
@@ -77,6 +79,7 @@ Result<std::string> normalizeFitting(const std::string& text) {
       if (key == s.key) size = &s;
     if (!size) return Result<std::string>::failure("Unknown fitting field: " + key);
     const json& v = in.at(key);
+    if (v.is_null() && (key == "frame_depth" || key == "reveal")) continue;  // not given (any more)
     if (!v.is_number() || !(v.get<double>() >= size->low && v.get<double>() <= size->high))
       return Result<std::string>::failure(std::string("A fitting's ") + key + " is " + std::to_string(static_cast<int>(size->low)) +
                                           " to " + std::to_string(static_cast<int>(size->high)));
@@ -399,6 +402,16 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       };
       const FittingPlace place = fittingPlace(d, host, o);  // lane fittings1
       extraOutside(*it, place, add);
+      // Lane detailrest2: how deep the frame is, when given: in the middle of the wall, or by its ちり from an outer wall's inside.
+      double fd0 = 0, fd1 = t;
+      if (const double depth = it->value("frame_depth", 0.0); depth > 0) {
+        fd0 = (t - depth) / 2;
+        if (it->contains("reveal") && doc::Modeler::exteriorWallNormal(d, host)) {
+          const double reveal = it->value("reveal", 0.0);
+          fd0 = place.outside ? t + reveal - depth : -reveal;
+        }
+        fd1 = fd0 + depth;
+      }
       // Lane slopewin1: under a top edge that is not level: a frame of the same shape and its glass (the leaf of a door), a
       // meeting stile in the middle of a pair. How it opens in this shape is the product's to say (not drawn).
       if (o.shape().raked()) {
@@ -417,12 +430,12 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           return made.IsDone() ? made.Shape() : TopoDS_Shape();
         };
         const auto inside = o.shape().outline(kFrame, door ? 0.0 : kFrame);
-        const TopoDS_Shape whole = prism(o.shape().outline(), 0, t);
+        const TopoDS_Shape whole = prism(o.shape().outline(), fd0, fd1);
         auto hole = inside;
         if (door)
           for (auto& p : hole)
             if (p.second < 0.01) p.second = -1.0;
-        const TopoDS_Shape open = prism(hole, -1, t + 1);
+        const TopoDS_Shape open = prism(hole, fd0 - 1, fd1 + 1);
         if (!whole.IsNull() && !open.IsNull()) {
           KeptArguments<BRepAlgoAPI_Cut> ring(whole, open);
           if (ring.IsDone()) add(ring.Shape(), "frame");
@@ -447,7 +460,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         const double in0 = outer ? -w / 2 + side : -w / 2, in1 = outer ? w / 2 - side : w / 2;
         const double iz0 = outer ? z0 + sill : z0, iz1 = outer ? z0 + h - head : z0 + h;
         if (in1 - in0 > 50.0 && iz1 - iz0 > 50.0) {
-          const double front = outer ? 0.0 : -10.0, back = outer ? t : 0.0;  // on the wall's face, or lining the opening
+          const double front = outer ? fd0 : -10.0, back = outer ? fd1 : 0.0;  // on the wall's face, or lining the opening
           const TopoDS_Shape ringOuter = box(in0 - side, in1 + side, iz0 - sill, iz1 + head, front, back);
           const TopoDS_Shape ringInner = box(in0, in1, iz0 - (sill > 0 ? 0.0 : 1.0), iz1, front - 1.0, back + 1.0);
           if (!ringOuter.IsNull() && !ringInner.IsNull()) {
@@ -469,8 +482,8 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       }
       // The frame: the opening's lining, less what is inside it.
       const double iw = w - 2 * kFrame, bottom = door && o.sill < 1.0 ? 0.0 : kFrame, ih = h - kFrame - bottom;
-      const TopoDS_Shape outer = box(-w / 2, w / 2, z0, z0 + h, 0, t);
-      const TopoDS_Shape inner = box(-iw / 2, iw / 2, z0 + bottom - (bottom < 1.0 ? 1.0 : 0.0), z0 + bottom + ih, -1, t + 1);
+      const TopoDS_Shape outer = box(-w / 2, w / 2, z0, z0 + h, fd0, fd1);
+      const TopoDS_Shape inner = box(-iw / 2, iw / 2, z0 + bottom - (bottom < 1.0 ? 1.0 : 0.0), z0 + bottom + ih, fd0 - 1, fd1 + 1);
       if (!outer.IsNull() && !inner.IsNull()) {
         KeptArguments<BRepAlgoAPI_Cut> frame(outer, inner);
         if (frame.IsDone()) add(frame.Shape(), "frame");
@@ -529,7 +542,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       if (const double transom = it->value("transom", 0.0); transom > 0) {
         const double bar = zi1 - std::min(transom, zi1 - zi0 - 600.0);
         if (bar < zi1 - kFrame - 10 && bar - kFrame > zi0 + 600) {
-          add(box(-iw / 2, iw / 2, bar - kFrame, bar, 0, t), "frame");
+          add(box(-iw / 2, iw / 2, bar - kFrame, bar, fd0, fd1), "frame");
           add(box(-iw / 2, iw / 2, bar, zi1, mid - kPane / 2, mid + kPane / 2), "glass");
           top = bar - kFrame;
         }

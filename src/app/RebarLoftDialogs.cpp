@@ -28,13 +28,19 @@
 #include <QRegularExpression>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QTabWidget>
+#include <QTabBar>
 #include <QTextBrowser>
+#include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/FoundationStepPassage.h"
+#include "sbr/doc/FoundationDeepWork.h"  // lane detailrest2
 #include "sbr/doc/AtticStorage.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationGround.h"
@@ -68,7 +74,7 @@ QDoubleSpinBox* numberBox(QWidget* parent, const QString& name, double value, do
 QString text(const json& j, const char* key) { return j.contains(key) && j.at(key).is_string() ? QString::fromStdString(j.at(key).get<std::string>()) : QString(); }
 }  // namespace
 
-void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
+void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug) {
   // The strip and mat plans (pads have no rebar here).
   std::vector<std::pair<doc::ObjectId, std::string>> plans;
   for (const doc::Object& o : modeler_.document().objects()) {
@@ -100,7 +106,19 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
   for (int i = 0; i < planBox->count(); ++i)
     if (planBox->itemData(i).toString().toStdString() == chosen || (chosen.empty() && selection_.size() == 1 && planBox->itemData(i).toString().toStdString() == selection_[0]))
       planBox->setCurrentIndex(i);
-  form->addRow(tr("基礎計画"), planBox);
+  auto* planRow = new QFormLayout;
+  planRow->addRow(tr("基礎計画"), planBox);
+  layout->addLayout(planRow);
+  // Lane detailrest2: the places dug down have a page of their own, there only while the plan has one.
+  auto* pages = new QTabWidget(&dialog);
+  pages->setObjectName(QStringLiteral("rebarPages"));
+  auto* usualPage = new QWidget(pages);
+  auto* usualLayout = new QVBoxLayout(usualPage);
+  auto* deepPage = new QWidget(&dialog);
+  deepPage->setObjectName(QStringLiteral("rebarDeepPage"));
+  deepPage->hide();
+  pages->addTab(usualPage, tr("配筋・人通口"));
+  layout->addWidget(pages);
   // 立上り
   auto* top = barBox(&dialog, QStringLiteral("rebarTopBar"));
   auto* topCount = new QSpinBox(&dialog);
@@ -164,7 +182,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
   form->addRow(tr("かぶり厚さ（立上り・底盤）"), row({coverStem, coverBase}));
   form->addRow(tr("継手の重ね長さ"), lap);
   form->addRow(tr("配筋の出典"), source);
-  layout->addLayout(form);
+  usualLayout->addLayout(form);
   // 人通口
   auto* passageBox = new QGroupBox(tr("人通口（立上りを切る所。位置は内部の立上りの上の点）"), &dialog);
   auto* passageLayout = new QVBoxLayout(passageBox);
@@ -187,10 +205,68 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
   examplePassage->setObjectName(QStringLiteral("rebarExamplePassage"));
   examplePassage->setToolTip(tr("国交省 審査マニュアル 図3-35 の補強の例の値です（法の値ではありません）。空の補強の欄に入れます"));
   passageLayout->addLayout(row({addPassage, removePassage, examplePassage}));
-  layout->addWidget(passageBox);
+  usualLayout->addWidget(passageBox);
   auto* example = new QPushButton(tr("配筋に作成例の値を入れる（熊本県の作成例・審査マニュアル。法の値ではありません）"), &dialog);
   example->setObjectName(QStringLiteral("rebarExample"));
-  layout->addWidget(example);
+  usualLayout->addWidget(example);
+  // 掘り下げた所 (inputs.deep_work): an empty field is 未入力, never a usual value; 0 is a value.
+  auto* deepLayout = new QVBoxLayout(deepPage);
+  auto* deepHead = new QLabel(tr("掘り下げた所の段差の壁の鉄筋と、土を掘る形です。空の欄は「未入力」のままにします。\n"
+                                 "壁が土の圧力に足りるか、掘り方が安全かは見ていません（未評価）。"), deepPage);
+  deepHead->setWordWrap(true);
+  deepLayout->addWidget(deepHead);
+  auto* deepForm = new QFormLayout;
+  const auto field = [&](const QString& name, const QString& hint, const QString& tip) {
+    auto* line = new QLineEdit(deepPage);
+    line->setObjectName(name);
+    line->setPlaceholderText(hint);
+    line->setToolTip(tip);
+    line->setMaximumWidth(220);
+    return line;
+  };
+  auto* wallUp = barBox(deepPage, QStringLiteral("deepVerticalBar"));
+  auto* wallUpPitch = field(QStringLiteral("deepVerticalPitch"), tr("間隔 mm"), tr("縦筋の間隔（mm）"));
+  auto* wallAsStem = new QCheckBox(tr("立上りの縦の補強筋と同じ"), deepPage);
+  wallAsStem->setObjectName(QStringLiteral("deepVerticalAsStem"));
+  auto* wallAcross = barBox(deepPage, QStringLiteral("deepHorizontalBar"));
+  auto* wallBy = new QComboBox(deepPage);
+  wallBy->setObjectName(QStringLiteral("deepHorizontalBy"));
+  wallBy->addItem(tr("間隔 mm"), QStringLiteral("pitch"));
+  wallBy->addItem(tr("段数"), QStringLiteral("count"));
+  auto* wallAcrossPitch = field(QStringLiteral("deepHorizontalPitch"), tr("数"), tr("横筋の間隔（mm）か段数。左で選びます"));
+  auto* wallLayers = new QComboBox(deepPage);
+  wallLayers->setObjectName(QStringLiteral("deepLayers"));
+  wallLayers->addItem(tr("未入力"), 0);
+  wallLayers->addItem(tr("シングル"), 1);
+  wallLayers->addItem(tr("ダブル"), 2);
+  auto* slopeBar = barBox(deepPage, QStringLiteral("deepHaunchBar"));
+  auto* slopePitch = field(QStringLiteral("deepHaunchPitch"), tr("間隔 mm"), tr("斜めの打ち増しに沿う鉄筋の間隔（mm）"));
+  auto* hold = field(QStringLiteral("deepAnchorage"), tr("例：径の何倍か"), tr("段差の壁と斜めの鉄筋の定着の長さ（鉄筋の径の何倍か）"));
+  auto* deepSource = new QLineEdit(deepPage);
+  deepSource->setObjectName(QStringLiteral("deepSource"));
+  deepSource->setPlaceholderText(tr("例：構造詳細図（設計者）"));
+  auto* workSpace = field(QStringLiteral("deepWorkSpace"), tr("未入力"), tr("コンクリートの一番下の外から、掘る底の端までの幅（mm）。0 も入れられます"));
+  auto* bank = field(QStringLiteral("deepBank"), tr("未入力"), tr("高さ 1 に対して水平に広がる長さ。垂直に掘るなら 0、45 度なら 1"));
+  deepForm->addRow(tr("段差の壁の縦筋"), row({wallUp, wallUpPitch, wallAsStem}));
+  deepForm->addRow(tr("段差の壁の横筋"), row({wallAcross, wallBy, wallAcrossPitch}));
+  deepForm->addRow(tr("段差の壁の配筋の列"), row({wallLayers}));
+  auto* slopeLabel = new QLabel(tr("斜めの打ち増しの斜め筋"), deepPage);
+  auto* slopeRow = new QWidget(deepPage);
+  slopeRow->setLayout(row({slopeBar, slopePitch}));
+  slopeRow->layout()->setContentsMargins(0, 0, 0, 0);
+  deepForm->addRow(slopeLabel, slopeRow);
+  deepForm->addRow(tr("定着の長さ（径の倍数）"), row({hold}));
+  deepForm->addRow(tr("値の出どころ"), deepSource);
+  deepForm->addRow(tr("余掘りの幅（mm）"), row({workSpace}));
+  deepForm->addRow(tr("法（のり）の勾配　1："), row({bank}));
+  deepLayout->addLayout(deepForm);
+  auto* earth = new QLabel(deepPage);
+  earth->setObjectName(QStringLiteral("deepEarth"));
+  earth->setWordWrap(true);
+  earth->setTextFormat(Qt::PlainText);
+  earth->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  deepLayout->addWidget(earth);
+  deepLayout->addStretch(1);
   auto* report = new QTextBrowser(&dialog);
   report->setObjectName(QStringLiteral("rebarReport"));
   layout->addWidget(report, 1);
@@ -212,6 +288,60 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
     return json::parse(root->attributes.at("foundation_plan"), nullptr, false).value("inputs", json());
   };
   const auto isMat = [&] { return inputsOf().value("type", std::string("strip")) == "mat"; };
+  // Lane detailrest2: what the page of the places dug down says. Every key is named (null: taken away). `wrong`: what cannot be read.
+  const auto deepOf = [&](QString& wrong) {
+    json work = {{"wall", nullptr}, {"haunch", nullptr}, {"work_space_mm", nullptr}, {"bank", nullptr}, {"anchorage", nullptr}, {"source", nullptr}};
+    const auto number = [&](QLineEdit* line, const QString& what) -> json {
+      const QString s = line->text().trimmed();
+      if (s.isEmpty()) return nullptr;
+      bool good = false;
+      const double v = s.toDouble(&good);
+      if (!good && wrong.isEmpty()) wrong = tr("%1 は数値で入れます").arg(what);
+      return good ? json(v) : json();
+    };
+    const auto barred = [&](QComboBox* bar, QLineEdit* by, const char* key, const QString& what) -> json {
+      const std::string name = bar->currentText().trimmed().toStdString();
+      json value = number(by, what);
+      if (name.empty() && value.is_null()) return nullptr;
+      if ((name.empty() || value.is_null()) && wrong.isEmpty()) wrong = tr("%1 は、鉄筋と数の両方を入れます").arg(what);
+      if (key == std::string("count") && value.is_number()) {
+        if (value.get<double>() != std::floor(value.get<double>()) && wrong.isEmpty()) wrong = tr("%1 の段数は整数で入れます").arg(what);
+        value = static_cast<int>(std::clamp(value.get<double>(), -1.0, 1000.0));
+      }
+      return {{"bar", name}, {key, value}};
+    };
+    json wall = {{"vertical", wallAsStem->isChecked() ? json("stem") : barred(wallUp, wallUpPitch, "pitch", tr("段差の壁の縦筋"))}, {"horizontal", nullptr}, {"layers", nullptr}};
+    const bool byCount = wallBy->currentData().toString() == QStringLiteral("count");
+    wall["horizontal"] = barred(wallAcross, wallAcrossPitch, byCount ? "count" : "pitch", tr("段差の壁の横筋"));
+    if (wall["horizontal"].is_object()) wall["horizontal"][byCount ? "pitch" : "count"] = nullptr;
+    if (wallLayers->currentData().toInt() > 0) wall["layers"] = wallLayers->currentData().toInt();
+    work["wall"] = wall;
+    if (isMat()) work["haunch"] = barred(slopeBar, slopePitch, "pitch", tr("斜め筋"));
+    work["anchorage"] = number(hold, tr("定着の長さ"));
+    if (!deepSource->text().trimmed().isEmpty()) work["source"] = deepSource->text().trimmed().toStdString();
+    work["work_space_mm"] = number(workSpace, tr("余掘りの幅"));
+    work["bank"] = number(bank, tr("法の勾配"));
+    return work;
+  };
+  const auto showEarth = [&] {
+    if (pages->count() < 2) return;
+    json only = json::object();  // the two the earth is counted from; what the rebar's fields hold is no matter here
+    QString words;
+    for (const auto& [line, key, most, what] : {std::tuple{workSpace, "work_space_mm", 3000.0, tr("余掘りの幅")}, std::tuple{bank, "bank", 5.0, tr("法の勾配")}}) {
+      const QString s = line->text().trimmed();
+      if (s.isEmpty()) continue;
+      bool good = false;
+      const double v = s.toDouble(&good);
+      if (good && v >= 0 && v <= most) only[key] = v;
+      else words += tr("%1 は 0〜%2 の数で入れます。").arg(what).arg(most);
+    }
+    if (words.isEmpty()) {
+      const doc::DeepEarth e = doc::deepEarthWith(modeler_.document(), planBox->currentData().toString().toStdString(), only);
+      words = tr("この入力での土の量（ふだんの基礎より増える分）：\n%1").arg(QString::fromStdString(doc::deepEarthLine(e)));
+      if (e.digM3 && e.reachMm > 0) words += tr("\n掘る端は、地面で基礎のコンクリートから %1 mm 外まで広がります。").arg(e.reachMm, 0, 'f', 0);
+    }
+    earth->setText(words);
+  };
   const auto refreshReport = [&] {
     const std::string name = planBox->currentText().toStdString();
     QStringList lines;
@@ -225,6 +355,8 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
     for (const doc::StepPassage& p : doc::stepPassages(modeler_.document(), plan))
       lines << tr("段差の人通口 %1：%2").arg(p.no).arg(QString::fromStdString(doc::stepPassageWords(p)));
     if (!doc::stepPassages(modeler_.document(), plan).empty()) lines << QString::fromUtf8(doc::kStepPassageUnjudged);
+    for (const doc::DeepBar& b : doc::deepBars(modeler_.document(), plan))  // lane detailrest2: the taking-off of what is given
+      if (b.given) lines << tr("%1 %2：%3 %4 本、延べ %5 m").arg(QString::fromStdString(b.place), QString::fromStdString(b.part), QString::fromStdString(b.bar)).arg(b.count).arg(b.totalM, 0, 'f', 1);
     report->setPlainText(lines.join(QStringLiteral("\n")));
   };
   const auto load = [&] {
@@ -258,6 +390,36 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
     coverBase->setValue(r.value("cover_base", 0.0));
     lap->setValue(r.value("lap", 0.0));
     source->setText(text(r, "source"));
+    // Lane detailrest2: the page of the places dug down, with what is kept.
+    const doc::ObjectId plan = planBox->currentData().toString().toStdString();
+    const auto places = doc::deepFoundations(modeler_.document());
+    const bool any = std::any_of(places.begin(), places.end(), [&](const doc::DeepFoundation& d) { return d.plan == plan; });
+    if (any && pages->count() < 2) pages->addTab(deepPage, tr("掘り下げた所"));
+    if (!any && pages->count() > 1) pages->removeTab(1), deepPage->hide();
+    pages->tabBar()->setVisible(any);
+    if (any && dug) pages->setCurrentWidget(deepPage);
+    dug = false;
+    {
+      const json work = in.value("deep_work", json::object()), wall = work.value("wall", json::object());
+      const auto figure = [](const json& j, const char* key) { return j.is_object() && j.contains(key) && j.at(key).is_number() ? QString::number(j.at(key).get<double>(), 'g', 8) : QString(); };
+      const json up = wall.value("vertical", json()), across = wall.value("horizontal", json::object()), slope = work.value("haunch", json::object());
+      wallAsStem->setChecked(up.is_string());
+      wallUp->setCurrentText(up.is_object() ? text(up, "bar") : QString());
+      wallUpPitch->setText(figure(up, "pitch"));
+      wallUp->setEnabled(!up.is_string()), wallUpPitch->setEnabled(!up.is_string());
+      wallAcross->setCurrentText(text(across, "bar"));
+      wallBy->setCurrentIndex(across.contains("count") ? 1 : 0);
+      wallAcrossPitch->setText(figure(across, across.contains("count") ? "count" : "pitch"));
+      wallLayers->setCurrentIndex(wall.value("layers", 0));
+      slopeBar->setCurrentText(text(slope, "bar"));
+      slopePitch->setText(figure(slope, "pitch"));
+      deepForm->setRowVisible(slopeRow, mat);
+      hold->setText(figure(work, "anchorage"));
+      deepSource->setText(text(work, "source"));
+      workSpace->setText(figure(work, "work_space_mm"));
+      bank->setText(figure(work, "bank"));
+    }
+    showEarth();
     passages->setRowCount(0);
     for (const auto& p : in.value("passages", json::array())) {
       if (p.value("auto", false)) continue;  // lane bugfix1: an added one (a plan saved before kept it here) is not given
@@ -284,6 +446,12 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
     refreshReport();
   };
   connect(planBox, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, [&] { load(); });
+  connect(wallAsStem, &QCheckBox::toggled, &dialog, [&](bool on) { wallUp->setEnabled(!on), wallUpPitch->setEnabled(!on); });
+  auto* later = new QTimer(&dialog);  // counted once the typing rests: the ground is cut out of solids
+  later->setSingleShot(true);
+  later->setInterval(250);
+  connect(later, &QTimer::timeout, &dialog, showEarth);
+  for (QLineEdit* line : {workSpace, bank}) connect(line, &QLineEdit::textEdited, &dialog, [later] { later->start(); });
   connect(addPassage, &QPushButton::clicked, &dialog, [&] {
     const int k = passages->rowCount();
     passages->insertRow(k);
@@ -398,6 +566,15 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
     bool any = false;
     for (const auto& [k, v] : r.items()) any |= !v.is_null();
     json in = {{"rebar", any ? r : json()}, {"passages", list.empty() ? json() : list}};
+    if (pages->count() > 1) {  // lane detailrest2
+      QString wrong;
+      in["deep_work"] = deepOf(wrong);
+      if (!wrong.isEmpty()) {
+        pages->setCurrentWidget(deepPage);
+        reportError(tr("掘り下げた所：%1").arg(wrong));
+        return;
+      }
+    }
     const json args = {{"replace", planBox->currentData().toString().toStdString()}, {"inputs", in}};
     const auto made = modeler_.generateFoundation(args.dump());
     if (!made) {

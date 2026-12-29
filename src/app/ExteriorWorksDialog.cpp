@@ -168,6 +168,13 @@ void MainWindow::showExteriorWorksDialog() {
   finish->setPlaceholderText(tr("例：土間コンクリート 刷毛引き、洗い出し平板、樹種"));
   auto* height = size("exteriorHeight", 30000, QStringLiteral(" mm"));
   auto* thickness = size("exteriorThickness", 2000, QStringLiteral(" mm"));
+  // Lane detailrest2: a 門柱's footing and bars, for the 塀・門の断面図.
+  const std::vector<std::tuple<const char*, NumberSpinBox*, QString>> postSizes{
+      {"footing_width_mm", size("exteriorFootingWidth", 5000, QStringLiteral(" mm")), tr("基礎の幅")},
+      {"footing_depth_mm", size("exteriorFootingDepth", 5000, QStringLiteral(" mm")), tr("基礎の丈")},
+      {"embedment_mm", size("exteriorEmbedment", 5000, QStringLiteral(" mm")), tr("基礎の根入れの深さ")},
+      {"bar_diameter_mm", size("exteriorBarDiameter", 100, QStringLiteral(" mm")), tr("鉄筋の径")},
+      {"bar_spacing_mm", size("exteriorBarSpacing", 5000, QStringLiteral(" mm")), tr("鉄筋の間隔")}};
   auto* spread = size("exteriorSpread", 30000, QStringLiteral(" mm"));
   auto* cars = size("exteriorCars", 100, tr(" 台"));
   auto* slope = edit("exteriorSlope");
@@ -187,6 +194,7 @@ void MainWindow::showExteriorWorksDialog() {
   form->addRow(tr("仕上げ・材料・樹種"), finish);
   form->addRow(tr("高さ"), height);
   form->addRow(tr("厚さ"), thickness);
+  for (const auto& [key, box, label] : postSizes) form->addRow(label, box);
   form->addRow(tr("葉張り（枝の広がりの径）"), spread);
   form->addRow(tr("台数"), cars);
   form->addRow(tr("勾配"), slope);
@@ -302,6 +310,7 @@ void MainWindow::showExteriorWorksDialog() {
     height->setEnabled(!area);
     thickness->setEnabled(k != "tree" && k != "gate" && k != "planting");
     spread->setEnabled(k == "tree");
+    for (const auto& [key, box, label] : postSizes) form->setRowVisible(box, k == "gate_post"), box->setEnabled(k == "gate_post");
     cars->setEnabled(k == "parking");
     for (QWidget* w : std::vector<QWidget*>{slope, fall, fallFromLine}) w->setEnabled(area);
   };
@@ -318,6 +327,7 @@ void MainWindow::showExteriorWorksDialog() {
     height->setValue(r.value("height_mm", 0.0));
     thickness->setValue(r.value("thickness_mm", 0.0));
     spread->setValue(r.value("spread_mm", 0.0));
+    for (const auto& [key, box, label] : postSizes) box->setValue(r.value(key, 0.0));
     cars->setValue(r.value("cars", 0.0));
     slope->setText(words("slope"));
     fall->setText(pointsText(r.value("fall", json::array())));
@@ -338,6 +348,8 @@ void MainWindow::showExteriorWorksDialog() {
     for (const auto& [key, box] : std::vector<std::pair<const char*, QDoubleSpinBox*>>{
              {"height_mm", height}, {"thickness_mm", thickness}, {"spread_mm", spread}, {"cars", cars}})
       if (box->isEnabled() && box->value() > 0) r[key] = box->value();
+    for (const auto& [key, box, label] : postSizes)
+      if (box->isEnabled() && box->value() > 0) r[key] = box->value();
     for (const auto& [key, field] : std::vector<std::pair<const char*, QLineEdit*>>{{"finish", finish}, {"slope", slope}, {"name", name}, {"note", note}})
       if (field->isEnabled() && !field->text().trimmed().isEmpty()) r[key] = field->text().trimmed().toStdString();
     if (fall->isEnabled())
@@ -350,6 +362,7 @@ void MainWindow::showExteriorWorksDialog() {
   for (QComboBox* box : {kind, status}) connect(box, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, store);
   for (QDoubleSpinBox* box : std::vector<QDoubleSpinBox*>{height, thickness, spread, cars})
     connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, store);
+  for (const auto& [key, box, label] : postSizes) connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, store);
   const QString noLines = tr("先に敷地に線や輪郭を描き、選んでから開きます（今は選ばれていません）。");
   connect(fromLines, &QPushButton::clicked, &dialog, [=, &picked] {
     if (picked.empty()) {

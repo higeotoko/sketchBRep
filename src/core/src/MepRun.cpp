@@ -103,9 +103,17 @@ struct EndPoint {
   std::string key, name;
   double x = 0, y = 0;
 };
-std::vector<EndPoint> endPoints(const Document& document) {
+bool isDrainSide(const std::string& system) { return system == "drain" || system == "vent"; }
+bool isSupplySide(const std::string& system) { return system == "water" || system == "hot_water" || system == "service"; }
+// `system`: also where a fixture's tap (drain) for it is, when given: a bath's is farther from its middle than an end joins.
+std::vector<EndPoint> endPoints(const Document& document, const std::string& system = {}) {
   std::vector<EndPoint> out;
-  for (const FixtureInfo& f : fixturesIn(document)) out.push_back({f.id, fixtureKindLabel(f.kind), f.position.X(), f.position.Y()});
+  for (const FixtureInfo& f : fixturesIn(document)) {
+    out.push_back({f.id, fixtureKindLabel(f.kind), f.position.X(), f.position.Y()});
+    if (!isDrainSide(system) && !isSupplySide(system)) continue;
+    const FixtureDetails details = fixtureDetails(document, f);
+    if (const auto& p = isDrainSide(system) ? details.drainAt : details.tapAt) out.push_back({f.id, fixtureKindLabel(f.kind), p->X(), p->Y()});
+  }
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
     if (mepSystemOf(d.kind).empty()) continue;
     std::string label = d.kind;
@@ -225,6 +233,177 @@ Status checkRun(const std::string& system, const std::vector<std::string*>& text
 }
 }  // namespace
 
+void moveRunEnd(std::vector<gp_Pnt>& run, bool start, const gp_Pnt& to, bool height) {
+  if (run.size() < 2) return;
+  if (start) std::reverse(run.begin(), run.end());
+  const auto flat = [](const gp_Pnt& a, const gp_Pnt& b) { return gp_Vec(b.X() - a.X(), b.Y() - a.Y(), 0); };
+  const gp_Pnt end = run.back();
+  std::size_t first = run.size();
+  while (first > 0 && flat(run[first - 1], end).Magnitude() < 1.0) --first;
+  if (first > 0) {
+    const gp_Vec move = flat(end, to), last = flat(run[first - 1], end);
+    const bool riser = run.size() - first > 1;
+    for (std::size_t k = first; k < run.size(); ++k) run[k].Translate(move);
+    if (riser && height) run.back().SetZ(to.Z());
+    // A leg along an axis stays so: the corner before it goes along, or a new one is put in.
+    const bool alongX = std::abs(last.Y()) < 1.0, alongY = std::abs(last.X()) < 1.0;
+    const gp_Vec across = alongX ? gp_Vec(0, move.Y(), 0) : alongY ? gp_Vec(move.X(), 0, 0) : gp_Vec();
+    if (across.Magnitude() >= 1.0) {
+      const gp_Vec before = first >= 2 ? flat(run[first - 2], run[first - 1]) : gp_Vec();
+      const bool corner = before.Magnitude() >= 1.0 && std::abs(before.Dot(last)) < 1e-6 * before.Magnitude() * last.Magnitude() + 1e-9;
+      if (corner) run[first - 1].Translate(across);
+      else run.insert(run.begin() + static_cast<std::ptrdiff_t>(first), run[first].Translated(-across));
+    }
+    std::vector<gp_Pnt> kept;
+    for (const gp_Pnt& p : run)
+      if (kept.empty() || kept.back().Distance(p) > 1.0) kept.push_back(p);
+    if (kept.size() >= 2) run = std::move(kept);
+  }
+  if (start) std::reverse(run.begin(), run.end());
+}
+
+namespace {
+// Where a run of `system` joins the thing: its tap or drain when given, its middle, a kitchen's sink.
+struct JoinPlaces {
+  std::optional<gp_Pnt> outlet;
+  gp_Pnt middle, sink;
+};
+std::optional<JoinPlaces> joinPlaces(const Object& o, const gp_Trsf& world, const std::string& system) {
+  const auto* note = std::get_if<TextNote>(&o.recipe.base);
+  if (!note) return std::nullopt;
+  const gp_Pnt at = note->position.Transformed(world);
+  JoinPlaces out{std::nullopt, at, at};
+  if (!isFixture(o)) return out;
+  const FixtureInfo f = fixtureOf(o, world);
+  out.sink = f.plumbingPoint();
+  const FixtureDetails details = fixtureDetails(o, f);
+  if (isDrainSide(system)) out.outlet = details.drainAt;
+  else if (isSupplySide(system)) out.outlet = details.tapAt;
+  return out;
+}
+}  // namespace
+
+std::vector<Object> runsFollowing(const Document& document, const Command& step) {
+  std::vector<Object> out;
+  std::map<ObjectId, const ObjectDelta*> changed;
+  bool relevant = false;
+  for (const ObjectDelta& d : step.deltas) {
+    changed[d.id] = &d;
+    if (!d.before) continue;
+    const std::string kind = attrOf(*d.before, "kind");
+    relevant = relevant || kind == "fixture" || kind == "device" || std::holds_alternative<GroupNode>(d.before->recipe.base);
+  }
+  if (!relevant) return out;
+  const auto was = [&](const ObjectId& id) -> const Object* {
+    const auto it = changed.find(id);
+    return it == changed.end() ? document.find(id) : it->second->before ? &*it->second->before : nullptr;
+  };
+  // The thing and where it was, when the step changed it or a group it is in.
+  const auto before = [&](const ObjectId& id, const std::string& system) -> std::optional<JoinPlaces> {
+    const Object* o = was(id);
+    if (!o) return std::nullopt;
+    bool touched = changed.count(id) > 0;
+    gp_Trsf world = o->transform;
+    int guard = 0;
+    for (const Object* up = was(o->parent); up && guard++ < 1000; up = was(up->parent)) {
+      touched = touched || changed.count(up->id) > 0;
+      world = up->transform * world;
+    }
+    return touched ? joinPlaces(*o, world, system) : std::nullopt;
+  };
+  for (const PipeRun& r : pipeRunsIn(document)) {
+    const Object* own = document.find(r.id);
+    if (!own || own->locked || r.points.size() < 2) continue;
+    Object run = *own;
+    std::vector<gp_Pnt> points = r.points;
+    bool moved = false, cut = false;
+    for (const bool start : {true, false}) {
+      const ObjectId& key = start ? r.from : r.to;
+      if (key.empty()) continue;
+      const Object* now = document.find(key);
+      if (!now) {
+        const auto gone = changed.find(key);
+        if (gone == changed.end() || !gone->second->before) continue;  // (a basin, by its number)
+        run.attributes.erase(start ? "pipe_from" : "pipe_to");
+        cut = true;
+        continue;
+      }
+      const auto old = before(key, r.system);
+      const auto here = old ? joinPlaces(*now, document.worldTransform(*now), r.system) : std::nullopt;
+      if (!here) continue;
+      const gp_Pnt end = start ? points.front() : points.back();
+      const auto at = [&](const gp_Pnt& p) { return std::hypot(p.X() - end.X(), p.Y() - end.Y()) < 2.0; };
+      // The place it was at, and that place now. Moved together with it, the end is there already.
+      std::optional<std::pair<gp_Pnt, gp_Pnt>> go;
+      if (old->outlet && at(*old->outlet)) go = {*old->outlet, here->outlet.value_or(here->sink)};
+      else if (at(old->sink)) go = {old->sink, here->outlet.value_or(here->sink)};
+      else if (at(old->middle)) go = {old->middle, here->outlet.value_or(here->middle)};
+      if (!go) continue;
+      const auto& [from, to] = *go;
+      const bool height = std::abs(end.Z() - from.Z()) < 2.0;
+      if (at(to) && (!height || std::abs(to.Z() - from.Z()) < 1e-6)) continue;
+      moveRunEnd(points, start, to, height);
+      moved = true;
+    }
+    if (moved) {
+      bool same = points.size() == r.points.size();
+      for (std::size_t i = 0; same && i < points.size(); ++i) same = points[i].Distance(r.points[i]) < 1e-6;
+      moved = !same;
+    }
+    if (moved) {
+      const gp_Trsf local = document.worldTransform(*own).Inverted();
+      for (gp_Pnt& p : points) p.Transform(local);
+      std::get<PolylineCurve>(run.recipe.base).points = std::move(points);
+    }
+    if (moved || cut) out.push_back(std::move(run));
+  }
+  return out;
+}
+
+int runsCutLoose(const Command& step) {
+  std::set<ObjectId> gone;
+  for (const ObjectDelta& d : step.deltas)
+    if (d.before && !d.after) gone.insert(d.id);
+  int count = 0;
+  for (const ObjectDelta& d : step.deltas) {
+    if (!d.before || !d.after || !isPipeRun(*d.after)) continue;
+    const auto lost = [&](const char* key) { return gone.count(attrOf(*d.before, key)) > 0 && attrOf(*d.after, key).empty(); };
+    count += lost("pipe_from") || lost("pipe_to");
+  }
+  return count;
+}
+
+std::string runsCutLooseText(int count) {
+  return count == 0 ? std::string()
+                    : "消した器具につないであった配管・配線が " + std::to_string(count) + " 本残っています（端はその場所のまま、つながりは外しました。取り消しで戻ります）";
+}
+
+bool rejoinCopiedRun(const Document& document, Object& run, const std::map<ObjectId, ObjectId>& copyOf) {
+  if (!isPipeRun(run)) return false;
+  const std::string system = attrOf(run, "pipe_system");
+  const auto& points = std::get<PolylineCurve>(run.recipe.base).points;
+  if (points.empty()) return false;
+  const gp_Trsf world = document.worldTransform(run);
+  std::optional<std::vector<EndPoint>> ends;
+  bool changed = false;
+  for (const auto& [key, end] : {std::pair{"pipe_from", points.front()}, std::pair{"pipe_to", points.back()}}) {
+    const std::string joined = attrOf(run, key);
+    if (joined.empty()) continue;
+    std::string now;
+    if (const auto it = copyOf.find(joined); it != copyOf.end()) {
+      now = it->second;
+    } else {
+      if (!ends) ends = isAirRun(system) ? airEndPoints(document, system) : endPoints(document, system);
+      now = nearestEnd(*ends, end.Transformed(world));
+    }
+    if (now == joined) continue;
+    if (now.empty()) run.attributes.erase(key);
+    else run.attributes[key] = now;
+    changed = true;
+  }
+  return changed;
+}
+
 Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {
   PipeRunInput r = given;
   if (const Status ok = checkRun(r.system, {&r.size, &r.place, &r.slope, &r.note}); !ok) return Result<ObjectId>::failure(ok.message());
@@ -233,10 +412,22 @@ Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {
     if (points.empty() || points.back().Distance(p) > 1.0) points.push_back(p);
   if (points.size() < 2) return Result<ObjectId>::failure("経路は 2 点以上（長さのある線）で引きます");
   if (!r.slope.empty() && !slopeOf(r.slope)) return Result<ObjectId>::failure("勾配は「1/100」の形です: " + r.slope);
-  const auto ends = isAirRun(r.system) ? airEndPoints(modeler.document(), r.system) : endPoints(modeler.document());
+  const auto ends = isAirRun(r.system) ? airEndPoints(modeler.document(), r.system) : endPoints(modeler.document(), r.system);
   if (r.from.empty()) r.from = nearestEnd(ends, points.front());
   if (r.to.empty()) r.to = nearestEnd(ends, points.back());
   if (r.to == r.from) r.to.clear();
+  // Lane detailrest2: joined to a fixture whose tap (drain) has a place given: from there, not from the middle of the fixture.
+  if (isDrainSide(r.system) || isSupplySide(r.system))
+    for (const FixtureInfo& f : fixturesIn(modeler.document())) {
+      if (f.id != r.from && f.id != r.to) continue;
+      const FixtureDetails details = fixtureDetails(modeler.document(), f);
+      const auto& at = isDrainSide(r.system) ? details.drainAt : details.tapAt;
+      if (!at) continue;
+      const bool start = f.id == r.from;
+      const gp_Pnt end = start ? points.front() : points.back(), sink = f.plumbingPoint();
+      const auto near400 = [&](const gp_Pnt& p) { return std::hypot(p.X() - end.X(), p.Y() - end.Y()) <= 400.0; };
+      if (near400(*at) || near400(f.position) || near400(sink)) moveRunEnd(points, start, *at, isDrainSide(r.system) || details.tap.height.has_value());
+    }
   return modeler.createTaggedPolyline(points, runSystemLabel(r.system), "Services",
                                       {{"kind", "pipe_run"}, {"pipe_system", r.system}, {"pipe_size", r.size},
                                        {"pipe_place", r.place}, {"pipe_slope", r.slope}, {"pipe_note", r.note},
@@ -301,10 +492,10 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
       if (f.drain.stack) {
         const auto s = devices.find(f.drain.key);
         if (s == devices.end()) continue;
-        add("drain", squarePath(f.at, gp_Pnt(s->second.position.X(), s->second.position.Y(), z), z), f.id, f.drain.key);
+        add("drain", squarePath(f.drainEnd(), gp_Pnt(s->second.position.X(), s->second.position.Y(), z), z), f.id, f.drain.key);
         stackTop[f.drain.key] = std::max(stackTop.count(f.drain.key) ? stackTop[f.drain.key] : -1e9, z);
       } else if (const auto b = basinAt(f.drain.key)) {
-        add("drain", squarePath(f.at, *b, z), f.id, f.drain.key);
+        add("drain", squarePath(f.drainEnd(), *b, z), f.id, f.drain.key);
       }
     }
     const PlumbingSystem system = plumbingSystem(document);
@@ -338,7 +529,7 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
     if (!source) {
       out.notes.push_back("水道メーター・止水弁が無いので、給水の案を作りませんでした");
     } else if (wanted("water")) {
-      for (const FixturePlumbing& f : fixtures) add("water", squarePath(source->position, f.at, z0), source->id, f.id);
+      for (const FixturePlumbing& f : fixtures) add("water", squarePath(source->position, f.tapEnd(), z0), source->id, f.id);
       for (const Modeler::DeviceInfo& t : byKind["outdoor_tap"]) add("water", squarePath(source->position, t.position, z0), source->id, t.id);
       if (const Modeler::DeviceInfo* heater = first("water_heater"))
         add("water", squarePath(source->position, heater->position, z0), source->id, heater->id);
@@ -347,7 +538,7 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
   if (wanted("hot_water")) {
     if (const Modeler::DeviceInfo* heater = first("water_heater")) {
       for (const FixturePlumbing& f : fixtures)
-        if (f.hot) add("hot_water", squarePath(heater->position, f.at, z0), heater->id, f.id);
+        if (f.hot) add("hot_water", squarePath(heater->position, f.tapEnd(), z0), heater->id, f.id);
     } else if (std::any_of(fixtures.begin(), fixtures.end(), [](const FixturePlumbing& f) { return f.hot; })) {
       out.notes.push_back("給湯器が無いので、給湯の案を作りませんでした");
     }

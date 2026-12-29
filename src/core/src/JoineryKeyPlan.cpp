@@ -214,6 +214,7 @@ std::vector<std::vector<OpeningRow>> openingsByStorey(const Document& document, 
   if (floorPlans.empty()) return out;
   std::map<std::size_t, std::set<std::string>> past;
   for (const OpeningRow& r : openingSchedule(document).rows) {
+    if (r.forStair) continue;  // lane detailrest2
     std::size_t storey = 0, lowest = 0;
     bool found = false;
     for (std::size_t k = 0; k < floorPlans.size(); ++k) {

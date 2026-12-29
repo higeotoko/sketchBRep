@@ -463,8 +463,9 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   for (const FixturePlumbing& f : fixturePlumbing(document)) {
     if (f.position.Z() < lowest || f.position.Z() >= nextFloor) continue;
     gp_Pnt2d at = uv(f.at);
-    // Lane refcompare5: on the construction set, what the person gave the place of stands there, never moved.
-    const auto tapAt = spec.workInFull ? f.details.tapAt : std::nullopt, drainAt = spec.workInFull ? f.details.drainAt : std::nullopt;
+    // Lane refcompare5: what the person gave the place of stands there, never moved; on the permit's sheet too (lane detailrest2:
+    // one thing in one place on every sheet).
+    const auto &tapAt = f.details.tapAt, &drainAt = f.details.drainAt;
     if (!tapAt || !drainAt) ++unplaced;
     if (tapAt || drainAt) ++givenPlaces;
     if ((tapAt || drainAt) && f.details.positionsForOther) ++otherProduct;

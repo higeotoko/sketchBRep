@@ -93,6 +93,46 @@ bool outsideStairOf(const Document& document, const geom::StairSpec& stair, doub
   return reached && std::abs(*reached - floorZ) < 1.0;
 }
 
+bool openingOfStair(const Document& document, const gp_Pnt& centre, const gp_Dir& normal, double depth, double width, double height,
+                    double bottom, double sill) {
+  if (sill < 300.0 || width < 1.0 || std::abs(normal.Z()) > 1e-6) return false;
+  // Every stair's treads once for all the openings.
+  struct Tread {
+    std::vector<gp_Pnt> outline;
+    double top = 0;
+  };
+  const auto treads = document.kept<std::vector<Tread>>("stair_treads_in_world", [&] {
+    std::vector<Tread> out;
+    for (const Object& o : document.objects()) {
+      const auto spec = stairInWorld(document, o);
+      if (!spec) continue;
+      const auto shape = geom::makeStair(*spec);
+      if (!shape) continue;
+      for (std::size_t i = 0; i < shape->treads.size(); ++i)
+        if (shape->treads[i].outline.size() >= 3)
+          out.push_back({shape->treads[i].outline, spec->base + shape->riser * static_cast<double>(i + 1)});
+    }
+    return out;
+  });
+  const gp_Vec along = gp_Vec(normal).Crossed(gp_Vec(0, 0, 1));
+  const gp_Pnt middle = centre.Translated(gp_Vec(normal) * (-depth / 2));
+  constexpr int kSteps = 40;
+  int through = 0;
+  for (int k = 0; k < kSteps; ++k) {
+    const gp_Pnt p = middle.Translated(along * (width * ((k + 0.5) / kSteps - 0.5)));
+    through += std::any_of(treads.begin(), treads.end(), [&](const Tread& t) {
+      if (t.top < bottom - 1.0 || t.top > std::min(bottom + 500.0, bottom + height)) return false;
+      bool in = false;
+      for (std::size_t i = 0, j = t.outline.size() - 1; i < t.outline.size(); j = i++) {
+        const gp_Pnt &a = t.outline[i], &b = t.outline[j];
+        if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
+      }
+      return in;
+    });
+  }
+  return through * 10 >= kSteps * 9;
+}
+
 std::string riserWords(const geom::StairSpec& spec) {
   const auto shape = geom::makeStair(spec);
   if (!shape) return {};

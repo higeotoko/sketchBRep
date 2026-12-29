@@ -413,7 +413,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       w.row("土間の床", (e.finish.empty() ? kOpen : e.finish) + "＋下地 土間コンクリート " + figure(e.thickness) + "、巾木 " +
                             (e.skirting.empty() ? kOpen : e.skirting) + "（" + e.name + "、FL" + step + "）", {"仕上げ表"});
     }
-    finish("壁", "", nullptr, [](const RoomRow& r) { return r.wall.empty() ? std::string() : r.wallBase.empty() && finishIsUnit(r.wall) ? r.wall : r.wall + "＋下地 " + (r.wallBase.empty() ? kOpen : r.wallBase); });
+    finish("壁", "壁の仕上げ", &ups.wallOf, {});  // lane detailrest2: by its symbol, as the floors and the ceilings
     finish("天井", "天井", &ups.ceilingOf, {});
     finish("巾木", "", nullptr, [](const RoomRow& r) { return r.skirting; });
     ownRows("内装工事");
@@ -465,7 +465,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
   std::size_t open = 0;
   for (const auto& r : t.rows) open += r[2].find(kOpen) != std::string::npos;
   t.notes = {"モデルと設定に入っている値を、工事の種別ごとに集めた表です。値は元の所で直すと、ここも変わります。",
-             "記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・C 天井）の中身は部位の構成表にあります。"};
+             "記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・WF 室の壁の仕上げ・C 天井）の中身は部位の構成表にあります。"};
   if (open)
     t.notes.push_back("未入力のある行：" + std::to_string(open) + "。工事の前に決めて入れます。入れる所は「特記仕様書の入力」の窓に、行ごとに出ます。");
   t.notes.push_back("この表に無い施工の方法・品質の基準は、書いていません。");

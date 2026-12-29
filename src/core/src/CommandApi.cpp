@@ -4344,7 +4344,8 @@ const std::vector<CommandDef>& commands() {
        "the product says; without them the drawings show signs and say 未入力. A cover is not counted as 防火設備 "
        "(set_opening_fire_equipment, from the product's papers). 'notes' of the result: what is in the way of a pocket or 戸袋. "
        "a door may have \"transom\": mm (欄間付き: fixed glass over the leaves, from the opening's top; 0 = none; the "
-       "schedule says 欄間付き). point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
+       "schedule says 欄間付き). Sizes in mm, each optional: \"frame\" 枠の見付, \"frame_depth\" 枠の見込み, \"reveal\" ちり (the frame out of the "
+       "room's finish, 0 flush), \"leaf\" 戸の厚さ, \"glass\", \"sash\" 框の見付; the 部分詳細図 says 未入力 of those not given. point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
        "normal); left / right as seen from the side a door opens to, or from the cut side for sliding doors. "
        "\"none\" removes it. Another type takes away what was given for the former fitting (glass, ventilation, U, 防火設備, product, "
        "hardware; the notes name them): give the new one's after it. One undo step; combine with place_openings in a batch.",
@@ -6664,7 +6665,8 @@ const std::vector<CommandDef>& commands() {
        "openings given one mark by hand differ in kind, fitting, size or product (the line shows the first). "
        "Lane persona3a: 'fixed' marks kept by fix_opening_marks; 'products': a worked-out mark over openings of "
        "different product numbers (or some without), as 'product (count)'. An outer wall's opening with a room of its "
-       "storey on both sides is inner (WD / WW). "
+       "storey on both sides is inner (WD / WW). 'for_stair': openings cut in an inner wall for a stair's landing or treads to go "
+       "through (no fitting, no mark): no mark and no line; set_opening_mark makes one an ordinary opening. "
        "include_csv: true adds UTF-8 CSV (BOM) with Japanese headings.",
        SCHEMA({"type": "object", "properties": {"include_csv": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -6680,17 +6682,23 @@ const std::vector<CommandDef>& commands() {
            if (t.shape().raked()) types.back()["top"] = {{"left", t.shape().leftHeight()}, {"right", t.shape().rightHeight()}};  // lane slopewin1
            total += t.count;
          }
+         json forStair = json::array();  // lane detailrest2
+         std::vector<doc::OpeningRow> rows;
          for (const auto& r : s.rows)
+           if (r.forStair) forStair.push_back({{"host", r.host}, {"host_name", r.hostName}, {"id", r.openingId}, {"index", r.index}});
+           else rows.push_back(r);
+         for (const auto& r : rows)
            openings.push_back({{"mark", r.mark}, {"kind", r.kind}, {"fitting", r.fitting}, {"width", r.width},
                                {"height", r.height}, {"sill", r.sill}, {"host", r.host}, {"host_name", r.hostName},
                                {"id", r.openingId}, {"index", r.index}, {"level", r.level}, {"own_mark", r.ownMark},
                                {"product", r.product}, {"fixed", r.fixedMark},
                                {"center", {r.center.X(), r.center.Y(), r.center.Z()}}});
-         for (std::size_t i = 0; i < s.rows.size(); ++i)  // lane refcompare5: as set_joinery_spec takes it, only where given
-           for (const auto& [key, words] : {std::pair{"material", &s.rows[i].material}, std::pair{"finish", &s.rows[i].finish}, std::pair{"hardware", &s.rows[i].hardware},
-                                            std::pair{"screen", &s.rows[i].screen}, std::pair{"note", &s.rows[i].joineryNote}})
+         for (std::size_t i = 0; i < rows.size(); ++i)  // lane refcompare5: as set_joinery_spec takes it, only where given
+           for (const auto& [key, words] : {std::pair{"material", &rows[i].material}, std::pair{"finish", &rows[i].finish}, std::pair{"hardware", &rows[i].hardware},
+                                            std::pair{"screen", &rows[i].screen}, std::pair{"note", &rows[i].joineryNote}})
              if (!words->empty()) openings[i]["joinery"][key] = *words;
          json result{{"types", types}, {"openings", openings}, {"count", total}};
+         if (!forStair.empty()) result["for_stair"] = forStair;
          if (a.value("include_csv", false)) result["csv"] = doc::openingScheduleCsv(s);
          return result;
        }},
@@ -7369,8 +7377,8 @@ const std::vector<CommandDef>& commands() {
        "status new 新設 / existing 既存 (not compared) / remove 撤去, base_existing (cb_fence: the block part is existing), "
        "wall_height_mm (the block or masonry part, from the lower side's ground at the fence's foot; on a retaining wall from "
        "its top), fence_height_mm (the fence part; a fence alone: its height), thickness_mm, no_buttress or "
-       "buttress_spacing_mm and buttress_projection_mm (控壁), bar_diameter_mm and bar_spacing_mm (壁内の縦横の鉄筋), "
-       "edge_bars (壁頂・基礎の横筋と端部・隅角部の縦筋を配置), bar_anchor hook / 40d, footing_depth_mm (基礎の丈), "
+       "buttress_spacing_mm, buttress_projection_mm and buttress_height_mm (控壁), bar_diameter_mm and bar_spacing_mm (壁内の縦横の鉄筋), "
+       "edge_bars (壁頂・基礎の横筋と端部・隅角部の縦筋を配置), bar_anchor hook / 40d, footing_depth_mm (基礎の丈), footing_width_mm (基礎の幅: the 塀・門の断面図 draws it), "
        "embedment_mm (根入れ), block_class A / B / C, calculated (令62条の8 ただし書: checked by structural calculation), "
        "on_retaining_wall, name, note}] or 'none': true (塀なし), and 'source' (optional). Sizes 0 or left out: not given "
        "(入力不足 for a new fence that needs them). A comparison with the 令's values, never a structural approval. One undo "
@@ -7382,11 +7390,13 @@ const std::vector<CommandDef>& commands() {
          return json::parse(m.document().settings().siteFences);
        }},
       {"set_exterior_works",  // lane exterior1
-       "The works outside the building for the construction set's 外構図 and its 外構表 (docs/lanes/exterior1.md; all replaced; "
+       "The works outside the building for the construction set's 外構図, its 外構表 and its 塀・門の断面図 (the 塀 of set_site_fences, an existing one in thin lines, 門柱 and "
+       "門扉 by their sizes given; what is not given is 未入力); two heights near each other give the arrow of the ground's fall with 1/n (docs/lanes/exterior1.md, detailrest2.md; all replaced; "
        "{} takes them away): 'works' [{kind gate 門扉 (its two ends) / gate_post 門柱 (a line, or a closed outline) / parking "
        "駐車スペース / approach アプローチ / paving 舗装 / planting 植栽帯 (outlines of 3 points or more) / tree 樹木 (points, one "
        "tree each), points [[x, y], ...] mm, status new 新設 / existing 既存 / remove 撤去, finish 仕上げ・材料・樹種, height_mm "
-       "(門扉・門柱・樹木), thickness_mm (門柱・舗装), spread_mm 葉張り (樹木), cars 台数 (駐車), slope (words, e.g. 2%), fall "
+       "(門扉・門柱・樹木), thickness_mm (門柱・舗装), of a 門柱 also footing_width_mm 基礎の幅, footing_depth_mm 丈, embedment_mm 根入れ, "
+       "bar_diameter_mm and bar_spacing_mm 鉄筋, spread_mm 葉張り (樹木), cars 台数 (駐車), slope (words, e.g. 2%), fall "
        "[[x, y] high, [x, y] low] the way the surface falls, name, note}], 'heights' [{at [x, y], height_mm from the "
        "drawings' ±0, existing (true: 現況, else 計画高), name}], 'none' [kinds the person checked there is none of] and "
        "'source' (optional). Not here: 塀 (set_site_fences), ます・排水管・擁壁 (set_site_drainage), porches, steps and slopes "
@@ -8979,7 +8989,8 @@ const std::vector<CommandDef>& commands() {
        "(電気配線) / duct (ダクト) / refrigerant (冷媒管; drawn from an indoor unit to its outdoor unit it says they go together), 'points' [[x,y,z]…] (world mm, 2 or more; a pipe under the floor is usually FL−300 on the lowest "
        "storey; a fall from the first point to the last is the drain's slope as drawn), and optional 'size' (\"100φ\"), "
        "'place' (床下・壁内 …), 'slope' (\"1/100\"), 'note', 'from' / 'to' (a fixture's or a device's id, or basin:N; not "
-       "given: what is within 400 mm of the line's ends). With 'id': the keys given change (the run is then the person's, "
+       "given: what is within 400 mm of the line's ends). An end joined to a fixture whose tap (a supply) or drain has its place given "
+       "(set_fixture_plumbing) is put there, and goes with it when the place is changed. With 'id': the keys given change (the run is then the person's, "
        "no longer a proposal). One undo step. Drawn on the services plans only (duct and refrigerant: on the construction set's 換気・空調図 only). list_pipe_runs reads them.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"},
                "system": {"type": "string", "enum": ["service", "water", "hot_water", "drain", "vent", "gas", "power", "duct", "refrigerant"]},

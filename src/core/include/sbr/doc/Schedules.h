@@ -76,6 +76,10 @@ struct OpeningRow {
   std::string noDaylight;
   // Lane smallfix8 (docs/444): decided to have no fitting (建具なし, Modeler::setOpeningNoFitting): not "要確認" at 工程 3.
   bool noFitting = false;
+  // Lane detailrest2 (StairWork.h, openingOfStair): cut in an inner wall for a stair's landing or treads to go through, not one a
+  // person goes through or looks through: no mark, no line in the schedule, not on the 建具 plans. Still an opening of the wall for
+  // the braces, the panels and the fire checks. One given a mark by hand stays an ordinary one.
+  bool forStair = false;
   // Lane smoke2 (docs/lanes/smoke2.md): the fitting's kind as kept ("sliding_double", "projected" ...; empty: none), the
   // catalog product's way of opening when it has one (「FIX（開かない）」「上げ下げ」…), and what a person gave for 排煙
   // (令116条の2第1項第二号): the part of the opening's area inside the band that opens (0 to 1; below 0: not given) and

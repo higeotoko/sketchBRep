@@ -483,7 +483,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
         for (std::size_t q = 0; q + 1 < p.size(); ++q) toldAcross.push_back({w.at(p[q], 0), w.at(p[q + 1], 0)});
       } else {
         for (const Hole& h : holes)
-          if (h.wall == k && h.from >= p.front() - kSame && h.to <= p.back() + kSame) noPlace.insert(h.row->mark);
+          if (h.wall == k && h.from >= p.front() - kSame && h.to <= p.back() + kSame && !h.row->mark.empty()) noPlace.insert(h.row->mark);
         if (std::none_of(holes.begin(), holes.end(), [&](const Hole& h) { return h.wall == k; })) noPlace.insert("壁の中の柱");
       }
     }
@@ -708,14 +708,23 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
       double name;
     };
     std::vector<Layout> layouts;
-    std::string one;
-    for (const std::string& u : under) one += (one.empty() ? "" : " ") + u;
-    std::vector<std::string> stacked{r.info.name};
-    stacked.insert(stacked.end(), under.begin(), under.end());
-    layouts.push_back({one.empty() ? std::vector<std::string>{r.info.name} : std::vector<std::string>{r.info.name, one}, heights.room});
-    layouts.push_back({stacked, heights.room});
-    layouts.push_back({stacked, 2.5});
-    if (!one.empty()) layouts.push_back({{r.info.name + " " + one}, 2.5});
+    // Lane detailrest2: with the walls' finish after the floor's; where that finds no place, without it (it is in the 仕上げ表).
+    const auto wallCode = codes.wallOf.find(r.info.id);
+    std::string all;
+    for (const bool withWall : {true, false}) {
+      if (withWall && wallCode == codes.wallOf.end()) continue;
+      std::vector<std::string> words = under;
+      if (withWall) words.insert(words.begin() + (code != codes.floorOf.end() ? 1 : 0), wallCode->second);
+      std::string one;
+      for (const std::string& u : words) one += (one.empty() ? "" : " ") + u;
+      if (all.empty()) all = one;
+      std::vector<std::string> stacked{r.info.name};
+      stacked.insert(stacked.end(), words.begin(), words.end());
+      layouts.push_back({one.empty() ? std::vector<std::string>{r.info.name} : std::vector<std::string>{r.info.name, one}, heights.room});
+      layouts.push_back({stacked, heights.room});
+      layouts.push_back({stacked, 2.5});
+      if (!one.empty()) layouts.push_back({{r.info.name + " " + one}, 2.5});
+    }
     if (code != codes.floorOf.end()) layouts.push_back({{r.info.name, code->second}, 2.5});
     layouts.push_back({{r.info.name}, 2.5});
     const std::vector<gp_Pnt2d>& outline = r.inner.size() >= 3 ? r.inner : r.centre;
@@ -747,10 +756,10 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
         }
     }
     if (best) {
-      if (used + 2 >= layouts.size() && !under.empty()) noName.insert(r.info.name + "（" + one + "）");  // the name alone, or without its CH
+      if (used + 2 >= layouts.size() && !under.empty()) noName.insert(r.info.name + "（" + all + "）");  // the name alone, or without its CH
       keep(std::move(*best));
     } else {
-      view.bracingMarks.push_back({r.at, r.info.name + (one.empty() ? "" : " " + one), 2.5, false, true, false, {}, {}});  // led out by the sheet's layout
+      view.bracingMarks.push_back({r.at, r.info.name + (all.empty() ? "" : " " + all), 2.5, false, true, false, {}, {}});  // led out by the sheet's layout
     }
   }
 
@@ -996,6 +1005,8 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   std::string points;
   if (anyWall) points += "○の W…は壁";
   if (anyFloor) points += std::string(points.empty() ? "" : "、") + "FF…は床";
+  if (std::any_of(rooms.begin(), rooms.end(), [&](const RoomHere& r) { return codes.wallOf.count(r.info.id) > 0; }))  // lane detailrest2
+    points += std::string(points.empty() ? "" : "、") + "WF…は室の壁の仕上げ";
   if (!points.empty()) points += "の構成の記号（部位の構成表）。";
   if (!holes.empty()) points += "開口の符号は建具表と同じです。";
   if (!points.empty()) view.calculationNotes.push_back(points);
