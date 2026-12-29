@@ -29,6 +29,7 @@ struct BuildUps {
   std::map<ObjectId, std::string> ofObject;  // a roof, a wall, a slab -> its symbol
   std::map<ObjectId, std::string> floorOf;   // a room (its marker) -> its floor finish's
   std::map<ObjectId, std::string> ceilingOf; // a room -> its ceiling's
+  std::map<ObjectId, std::string> wallOf;    // lane detailrest2: a room -> its walls' finish's (WF1; what the wall is made of is W1)
   std::vector<std::string> bare;             // the parts there are with no build-up given: 「内壁（1FL）」
   std::vector<BuildUp> bareFloors;           // lane drawreview5: the floor slabs with none, by thickness (no symbol)
 };

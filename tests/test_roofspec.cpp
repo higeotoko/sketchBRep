@@ -319,7 +319,7 @@ TEST_F(SpecWords, WhatIsGivenIsReadFromWhereItIsAndTheBuildUpsByTheirSymbols) {
   EXPECT_EQ(cell(t, "外装工事", "外壁の構成", 3), "部位の構成表");
   EXPECT_EQ(cell(t, "断熱工事", "壁"), "記号 W1　R=2.76 m2K/W");
   EXPECT_EQ(cell(t, "内装工事", "床"), "記号 FF1");
-  EXPECT_EQ(cell(t, "内装工事", "壁"), "ビニルクロス＋下地 未入力（居間）");
+  EXPECT_EQ(cell(t, "内装工事", "壁"), "記号 WF1");  // lane detailrest2
   EXPECT_EQ(cell(t, "内装工事", "天井"), "未入力：居間");
   EXPECT_EQ(cell(t, "内装工事", "巾木", 3), "仕上げ表");
   EXPECT_EQ(cell(t, "設備工事", "給水管"), "床下：架橋ポリエチレン管 13");

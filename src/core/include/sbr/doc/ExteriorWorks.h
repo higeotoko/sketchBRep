@@ -89,4 +89,13 @@ draw::Table exteriorTable(const Document& document);
 inline constexpr const char* kExteriorBasinTitle = "外構のますの表";
 inline constexpr const char* kExteriorPipeFallTitle = "外構の排水管の勾配の表";
 std::vector<draw::Table> exteriorDrainageTables(const Document& document);
+// Lane detailrest2 (ExteriorSections.cpp): the new 塀 and 門柱 cut across and the 門扉 from their front, at 1:20, by the sizes given
+// alone; the same section once for all it is of. No sheet when none has its height.
+inline constexpr const char* kExteriorSectionTitle = "塀・門の断面図";
+struct ExteriorSectionSheet {
+  std::string name;
+  draw::View view;
+  double scale = 20.0;
+};
+std::vector<ExteriorSectionSheet> exteriorSectionSheets(const Document& document);
 }  // namespace sbr::doc

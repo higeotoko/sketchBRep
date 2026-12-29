@@ -3686,6 +3686,13 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       // permit stage 3 does not ask about it again. Only while it has no fitting.
       if (currentKind == "none") {
         const auto decided = marks.find(op.id);
+        // Lane detailrest2: cut for a stair to go through: said so (it has no mark and no line in the 建具表), nothing to decide.
+        if (decided != marks.end() && decided->second->forStair) {
+          auto* stair = new QLabel(tr("階段が通る所"));
+          stair->setObjectName(QStringLiteral("openingForStair%1").arg(index));
+          stair->setToolTip(tr("階段の踊り場や段が通るためにあけた所です。建具表と図の記号には出しません。建具を選ぶか符号を入れると、ふつうの開口になります"));
+          h->addWidget(stair);
+        }
         auto* bare = new QCheckBox(tr("建具なし"));
         bare->setObjectName(QStringLiteral("openingNoFitting%1").arg(index));
         bare->setChecked(decided != marks.end() && decided->second->noFitting);
@@ -3694,6 +3701,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                             "建具を選ぶと印は外れます"));
         connect(bare, &QCheckBox::clicked, this, [this, id, index](bool on) { emit openingNoFittingEdited(id, index, on); });
         h->addWidget(bare);
+        if (decided != marks.end() && decided->second->forStair) bare->hide();
       }
       row->setObjectName(QStringLiteral("opening%1").arg(index));
       // Its fitting's sizes (docs/157): the frame's face, a door leaf, the glass (3D and elevations).

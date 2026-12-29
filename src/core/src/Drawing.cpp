@@ -4304,6 +4304,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         Item mark;
         mark.kind = Item::Kind::Text;
         mark.pen = Pen::Text;
+        if (r.forStair) continue;  // lane detailrest2
         mark.points = {proj.uv(gp_Pnt(r.center.X(), r.center.Y(), symbols.z).Translated(gp_Vec(r.normal) * 300.0))};
         mark.text = r.mark;
         mark.height = 2.5;

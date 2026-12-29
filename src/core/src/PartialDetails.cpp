@@ -26,6 +26,7 @@
 
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionRoofParts.h"  // lane roofparts1
+#include "sbr/OpeningSymbols.h"  // lane detailrest2
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"  // lane detailrest1
@@ -107,15 +108,10 @@ struct Outline {
     return out;
   }
 };
-Outline outlineOf(const Document& document, const Object& o, const gp_Ax3& frame) {
+Outline outlineOf(const TopoDS_Shape& shape, const gp_Ax3& frame) {
   Outline out;
   try {
     BRepAlgoAPI_Section cut;  // the arguments stay as they are (CLAUDE.md: the model's shapes are shared)
-    TopoDS_Shape shape = document.worldShape(o);
-    if (attr(o, "kind") == "slab") {  // lane housefix1: as the sections draw it, not under a unit bath
-      const DrawnOnce once = drawnOnce(document);
-      if (const auto floor = once.floors.find(o.id); floor != once.floors.end()) shape = floor->second.open;
-    }
     cut.Init1(shape);
     cut.Init2(gp_Pln(frame));
     cut.SetNonDestructive(true);
@@ -138,6 +134,42 @@ Outline outlineOf(const Document& document, const Object& o, const gp_Ax3& frame
   } catch (const Standard_Failure&) {
     out.sides.clear();
   }
+  return out;
+}
+Outline outlineOf(const Document& document, const Object& o, const gp_Ax3& frame) {
+  TopoDS_Shape shape = document.worldShape(o);
+  if (attr(o, "kind") == "slab") {  // lane housefix1: as the sections draw it, not under a unit bath
+    const DrawnOnce once = drawnOnce(document);
+    if (const auto floor = once.floors.find(o.id); floor != once.floors.end()) shape = floor->second.open;
+  }
+  return outlineOf(shape, frame);
+}
+// Lane detailrest2: the frame, the leaf and the glass of one opening as the model has them, and which of their sizes a person gave.
+struct FittingHere {
+  std::vector<draw::FittingSolid> solids;
+  std::vector<std::pair<gp_Pnt, gp_Pnt>> symbol;  // the plan symbol's lines (its arcs in short pieces)
+  std::string words;  // 「枠の見付 30（入力）、ガラスの厚さ 未入力」
+};
+FittingHere fittingHere(const Document& document, const OpeningRow& row, double z) {
+  FittingHere out;
+  const Object* host = document.find(row.host);
+  if (!host) return out;
+  const std::set<std::string> only{row.host};
+  for (draw::FittingSolid& s : draw::fittingSolids(document, &only))
+    if (s.openingId == row.openingId && s.part != "symbol" && s.part != "handle") out.solids.push_back(std::move(s));
+  draw::SymbolOptions symbols;
+  symbols.z = z, symbols.only = &only;
+  for (const TopoDS_Edge& e : draw::openingSymbols(document, symbols)) {
+    const BRepAdaptor_Curve curve(e);
+    const int pieces = curve.GetType() == GeomAbs_Line ? 1 : 32;
+    const auto at = [&](int k) { return curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / pieces); };
+    for (int k = 0; k < pieces; ++k) out.symbol.push_back({at(k), at(k + 1)});
+  }
+  const json all = json::parse(attr(*host, "opening_fittings"), nullptr, false);
+  const json own = all.is_object() ? all.value(row.openingId, json::object()) : json::object();
+  const auto has = [&](const char* part) { return std::any_of(out.solids.begin(), out.solids.end(), [&](const auto& s) { return s.part == part; }); };
+  for (const auto& [part, key, name] : {std::tuple{"frame", "frame", "枠の見付"}, std::tuple{"sash", "sash", "框の見付"}, std::tuple{"leaf", "leaf", "戸の厚さ"}, std::tuple{"glass", "glass", "ガラスの厚さ"}})
+    if (has(part)) out.words += (out.words.empty() ? "" : "、") + std::string(name) + " " + (own.contains(key) && own.at(key).is_number() ? mm(own.at(key).get<double>()) : "未入力");
   return out;
 }
 
@@ -1135,6 +1167,7 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
   // (Lane slopewin1: under both ends of a top edge that is not level.)
   const double lowEnd = std::min(best->shape().leftHeight(), best->shape().rightHeight());
   const double cutZ = best->bottom + (lowEnd > 100.0 ? lowEnd : best->height) / 2;
+  const FittingHere fitting = fittingHere(d.document, row, cutZ);
   const gp_Dir right(w.in.Crossed(gp_Vec(0, 0, 1)));
   const auto jamb = [&](double sign) {
     const gp_Pnt corner = w.a.Translated(w.along * (s + sign * best->width / 2));
@@ -1167,6 +1200,31 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
     m.view.symbols.clear();
     m.members(gp_Pnt2d(0, 0), {"column", "through_column", "stud"});
     const auto& win = *m.spec.window;
+    // Lane detailrest2: the frame, the leaf and the glass cut, as the two sections beside have them, not the storey plan's symbol.
+    if (!fitting.solids.empty()) {
+      // On one of the symbol's lines: the view has cut them at its breaks.
+      const auto ofSymbol = [&](const gp_Pnt2d& p) {
+        return std::any_of(fitting.symbol.begin(), fitting.symbol.end(), [&](const auto& s) {
+          const gp_Pnt2d a = m.uv(s.first), b = m.uv(s.second);
+          const gp_Vec2d ab(a, b);
+          const double t = ab.SquareMagnitude() > 1e-9 ? std::clamp(gp_Vec2d(a, p).Dot(ab) / ab.SquareMagnitude(), 0.0, 1.0) : 0.0;
+          return a.Translated(ab * t).Distance(p) < 1.5;
+        });
+      };
+      m.view.items.erase(std::remove_if(m.view.items.begin(), m.view.items.end(), [&](const Item& i) {
+        return i.pen == Pen::Visible && i.width <= 0 && i.kind != Item::Kind::Fill && i.points.size() >= 2 && ofSymbol(i.points.front()) && ofSymbol(i.points.back());
+      }), m.view.items.end());
+      for (const draw::FittingSolid& s : fitting.solids)
+        for (auto [p, q] : outlineOf(s.shape, m.spec.frame).sides) {
+          // Up to the break, along the wall's line.
+          if (p.X() > q.X()) std::swap(p, q);
+          const double lo = win[0], hi = win[2];
+          if (q.X() < lo || p.X() > hi) continue;
+          const auto to = [&](double u) { return gp_Pnt2d(u, p.Y() + (q.Y() - p.Y()) * (u - p.X()) / (q.X() - p.X())); };
+          const gp_Pnt2d a0 = p.X() < lo ? to(lo) : p, b0 = q.X() > hi ? to(hi) : q;
+          m.view.items.push_back(lineOf(Pen::Cut, a0, b0));
+        }
+    }
     if (inner)  // the leaf's swing goes far out of the piece
       m.view.items.erase(std::remove_if(m.view.items.begin(), m.view.items.end(), [&](const Item& i) {
         if (i.kind == Item::Kind::Arc && i.radius > 200.0) return true;
@@ -1201,6 +1259,8 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
   title(du + kInto + 7.0 * sp, jv - kOut - 40.0 - 12.0 * sp, inner ? "縦枠まわり（平面）　戸の幅 " + mm(best->width) : "縦枠まわり（平面。下が外）　窓の幅 " + mm(best->width));
   view.calculationNotes.push_back(inner ? "一点鎖線：壁の通り芯。戸の中ほどは省略（破断線）。戸の幅と高さは、モデルの壁の開口の大きさ。"
                                         : "一点鎖線：外壁の通り芯。窓の中ほどは省略（破断線）。層の名前と厚さはモデルの種類から。");
+  if (!fitting.words.empty())  // lane detailrest2
+    view.calculationNotes.push_back("建具：" + fitting.words + (fitting.words.find("未入力") == std::string::npos ? "" : "（未入力の物は位置を示す形で描いた）") + "。枠の見込みは壁の厚さで描いた。");
   view.keyPlan = sectionKeyPlan(d.document, top.spec, "a");
   draw::Table& t = out.table;
   t.title = inner ? "室内の戸まわりの仕様" : "窓まわりの仕様";
@@ -1228,15 +1288,17 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
     if (!over) t.rows.push_back({"戸の上の下地（まぐさ）", "未入力（モデルに無い）"});
     t.rows.push_back({"枠（材・見付・見込み・ちり）", "未入力"});
     t.rows.push_back({"丁番・引手・錠・戸当たり", "未入力"});
-    t.notes.push_back("枠・ケーシング・戸の下のすき間・敷居の形はモデルに無いので描いていません（建具の姿図と、建具店の納まり図によります）。");
+    if (!fitting.words.empty()) t.rows.push_back({"枠と戸の寸法（入力）", fitting.words});
+    t.notes.push_back("枠は位置を示す四角で、断面の形（戸当たり・決り）ではありません。ケーシング・戸の下のすき間・敷居の形はモデルに無いので描いていません（建具の姿図と、建具店の納まり図によります）。");
     out.view = std::move(view);
     extent(out.view);
     return out;
   }
   t.rows.push_back({"ガラス", orNot(best->glass)});
+  if (!fitting.words.empty()) t.rows.push_back({"枠・框・ガラスの寸法（入力）", fitting.words});
   if (!best->fireSpec.empty()) t.rows.push_back({"防火設備", best->fireSpec});
   t.rows.push_back({"外壁の断熱", orNot(Modeler::insulationText(*w.object))});
-  t.notes.push_back("サッシの枠の断面の形、防水紙・防水テープ・シーリング、額縁の納まりはモデルに無いので描いていません（サッシの製造者の納まり図によります）。");
+  t.notes.push_back("サッシの枠と框は位置を示す四角です。製品の断面の形、防水紙・防水テープ・シーリング、額縁の納まりはモデルに無いので描いていません（サッシの製造者の納まり図によります）。");
   out.view = std::move(view);
   extent(out.view);
   return out;

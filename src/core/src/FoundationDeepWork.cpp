@@ -1018,9 +1018,11 @@ DeepBar stepStemCut(const Document& document, const ObjectId& id, int passage) {
   return b;
 }
 
-DeepEarth deepEarth(const Document& document, const ObjectId& id) {
+std::string deepEarthLine(const DeepEarth& e) { return e.any ? earthShort(e) : std::string(); }
+
+namespace {
+DeepEarth earthOf(const Document& document, const ObjectId& id, const std::optional<Plan>& plan) {
   DeepEarth e;
-  const auto plan = planOf(document, id);
   if (!plan) return e;
   const Plan& p = *plan;
   e.any = true;
@@ -1058,7 +1060,7 @@ DeepEarth deepEarth(const Document& document, const ObjectId& id) {
       // Kept by what it is made from: many drawings and tables ask for it.
       static std::mutex guard;
       static std::map<std::string, double> known;
-      std::string key = p.root->attributes.at("foundation_plan") + "/" + decimals(*ground + laid, 4);
+      std::string key = p.root->attributes.at("foundation_plan") + "/" + decimals(*ground + laid, 4) + "/" + decimals(room, 3) + "/" + decimals(bank, 5);
       for (const Object& o : document.objects())
         if (const auto owner = o.attributes.find("foundation_owner"); owner != o.attributes.end() && owner->second == id && !o.shape.IsNull())
           key += "/" + decimals(geom::roughVolume(document.worldShape(o)), 0);
@@ -1098,6 +1100,13 @@ DeepEarth deepEarth(const Document& document, const ObjectId& id) {
   if (!p.mat) e.notes.push_back("布基礎の家の内側の地面は、底盤の上端の高さとしています。");
   e.notes.push_back("残土は、掘った土を全部埋戻しに使えるとした時の、残りの量です。土の量は地山（掘る前）の体積で、ほぐれて増える分・締め固める分は掛けていません。");
   return e;
+}
+}  // namespace
+DeepEarth deepEarth(const Document& document, const ObjectId& id) { return earthOf(document, id, planOf(document, id)); }
+DeepEarth deepEarthWith(const Document& document, const ObjectId& id, const json& work) {
+  auto plan = planOf(document, id);
+  if (plan) plan->work = work.is_object() ? work : json::object();
+  return earthOf(document, id, plan);
 }
 
 std::string deepEarthWords(const Document& document, const DeepFoundation& deep) {

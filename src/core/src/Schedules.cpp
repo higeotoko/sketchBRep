@@ -8,6 +8,7 @@
 #include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/CeilingHeight.h"
 #include "KeptArguments.h"  // lane fuzz1
+#include "sbr/doc/StairWork.h"  // lane detailrest2
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/doc/PermitApplication.h"  // lane forms1
@@ -432,6 +433,9 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       row.bottom = op.bottom;
       row.normal = op.normal;
       row.depth = op.depth;
+      if (row.kind == "opening" && row.inner && !row.ownMark && row.fireSpec.empty() &&
+          openingOfStair(document, op.center, op.normal, op.depth, op.width, op.height, op.bottom, op.sill))
+        row.forStair = row.noFitting = true;  // lane detailrest2: no mark, no line in the schedule
       out.rows.push_back(std::move(row));
     }
   }
@@ -506,7 +510,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
     }
   }
   for (OpeningRow& r : out.rows) {
-    if (r.ownMark) continue;
+    if (r.ownMark || r.forStair) continue;
     const auto fixed = fixedMarks.find(keyOf(r));
     if (fixed == fixedMarks.end()) continue;
     r.mark = fixed->second;
@@ -521,7 +525,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
   std::map<Key, OpeningTypeRow> types;
   std::map<Key, std::map<std::string, int>> productsOf;  // lane persona3a (K-09)
   for (const OpeningRow& r : out.rows) {
-    if (r.ownMark) continue;
+    if (r.ownMark || r.forStair) continue;
     ++productsOf[keyOf(r)][r.product];
     const bool first = !types.count(keyOf(r));
     OpeningTypeRow& t = types[keyOf(r)];
@@ -12714,6 +12718,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       plan.chosenScale = sheetScaleFor(chosenScales, plan.scaleKind, plan.name, spec.scale, &plan.scaleGiven);
       plan.scale = plan.chosenScale;
       kept.push_back(std::move(plan));
+      for (ExteriorSectionSheet& s : exteriorSectionSheets(document))  // lane detailrest2
+        kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
     }
     {
       std::vector<std::string> names;  // what the 特記仕様書 may point to: the set's sheets and the tables on them
@@ -14678,7 +14684,8 @@ std::string openingScheduleCsv(const OpeningSchedule& schedule) {
   csv.line({});
   csv.line({"符号", "種類", "建具", "幅(mm)", "高さ(mm)", "腰高(mm)", "階", "壁", "壁の中の番号", "品番"});
   for (const OpeningRow& r : schedule.rows)
-    csv.line({r.mark, kindName(r.kind), r.fitting, number(r.width, 0), r.shape().heightWords(), number(r.sill, 0), r.level, r.hostName,
+    if (!r.forStair)
+      csv.line({r.mark, kindName(r.kind), r.fitting, number(r.width, 0), r.shape().heightWords(), number(r.sill, 0), r.level, r.hostName,
               std::to_string(r.index), r.product});
   csv.line({});
   csv.line({"注", "符号は、手で決めたものはそのまま、ほかは種類・建具・幅・高さ・防火設備が同じ開口に同じものを付けています（モデルから毎回読み直します）。"});

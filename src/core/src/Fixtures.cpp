@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
@@ -624,12 +625,20 @@ Status setFixtureOutlets(Modeler& modeler, const ObjectId& id, const std::string
   for (FixtureOutlet* p : {&d.tap, &d.drain})
     if (now->mirrored && p->side && *p->side != 0) p->side = -*p->side;
   const std::string tap = outletKept(d.tap), drain = outletKept(d.drain);
+  std::optional<FixturePlumbing> before;  // lane detailrest2: the pipes joined to it go with its tap and drain
+  for (FixturePlumbing& f : fixturePlumbing(modeler.document()))
+    if (f.id == id) before = std::move(f);
   CommandStack& history = modeler.history();
   history.beginGroup("Fixture Outlets");
   for (const auto& [key, value] : {std::pair<const char*, std::string>{"fixture_tap", tap}, {"fixture_drain", drain},
                                    {"fixture_position_source", d.positionSource},
                                    {"fixture_outlets_for", tap.empty() && drain.empty() ? std::string() : now->productId}})
     if (const Status s = modeler.setAttribute({id}, key, value); !s) {
+      history.abortGroup();
+      return s;
+    }
+  if (before)
+    if (const Status s = followFixtureOutlets(modeler, *before); !s) {
       history.abortGroup();
       return s;
     }

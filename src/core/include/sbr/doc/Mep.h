@@ -149,6 +149,9 @@ struct FixturePlumbing {
   bool reheat = false;  // a unit bath with a water heater: 追焚き
   DrainTarget drain;
   FixtureDetails details;  // lane refcompare5: where its tap and drain come up, its product as ordered
+  // Lane detailrest2: where a pipe to its tap and one from its drain end: the place given, else as before (`at`).
+  gp_Pnt tapEnd() const { return details.tapAt.value_or(at); }
+  gp_Pnt drainEnd() const { return details.drainAt.value_or(at); }
 };
 // The drainage points that take a fixture's drain (汚水ます・公共ます・マンホール; not 雨水ます), with their names.
 struct DrainBasin {
@@ -277,7 +280,13 @@ struct PipeRunInput {
   std::string size, place, slope, note, from, to;
   bool proposed = false;
 };
-// A run drawn (or proposed); its ends joined to what is within 400 mm of them in plan when from / to are not given.
+// Lane detailrest2: the end of a run (the first point when `start`) moved in plan to `to`, its riser there with it and the legs
+// before kept square. A riser's top takes the height of `to` when `height`. A run with no length in plan stays.
+void moveRunEnd(std::vector<gp_Pnt>& points, bool start, const gp_Pnt& to, bool height);
+// The runs joined to a fixture that end where its tap and drain were (`before`: fixturePlumbing's row before a change), or in its
+// middle, put to where they are now. One undo step (none when nothing moves).
+Status followFixtureOutlets(Modeler& modeler, const FixturePlumbing& before);
+// A run drawn (or proposed); an end joined to a fixture whose tap (drain) has a place given goes there. Its ends joined to what is within 400 mm of them in plan when from / to are not given.
 // One undo step. Refused in words.
 Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& run);
 struct PipeRunChange {

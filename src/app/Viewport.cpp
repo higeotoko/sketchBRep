@@ -4458,7 +4458,7 @@ void Viewport::syncOpeningSymbols() {
   for (const doc::OpeningRow& r : doc::openingSchedule(modeler_.document()).rows) {
     const doc::Object* host = modeler_.document().find(r.host);
     if (!host || !modeler_.document().isVisible(host->id) || hiddenInView(*host)) continue;
-    if (*planCutZ_ < r.bottom || *planCutZ_ >= r.bottom + r.height) continue;
+    if (r.forStair || *planCutZ_ < r.bottom || *planCutZ_ >= r.bottom + r.height) continue;  // lane detailrest2: forStair has no mark
     Handle(AIS_TextLabel) tag = new AIS_TextLabel();
     tag->SetText(TCollection_ExtendedString(r.mark.c_str(), Standard_True));
     tag->SetPosition(gp_Pnt(r.center.X(), r.center.Y(), *planCutZ_ - 1.0).Translated(gp_Vec(r.normal) * 300.0));

@@ -471,6 +471,9 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     // Lane sheeteyes2: a run drawn to a kitchen's middle ends at its sink, but not where the person gave the tap's or the
     // drain's own place.
     if (f.at.Distance(f.position) > 1.0 && (!tapAt || !drainAt)) fixtureEnds.push_back({uv(f.position), at, !tapAt, !drainAt});
+    // Lane detailrest2: the permit's sheet has the marks in the fixture's middle, as before: its pipes end there too.
+    if (!spec.workInFull && f.details.tapAt) fixtureEnds.push_back({uv(*f.details.tapAt), at, true, false});
+    if (!spec.workInFull && f.details.drainAt) fixtureEnds.push_back({uv(*f.details.drainAt), at, false, true});
     // The taps and the drain side by side at the fixture's centre (the fixture's own symbol is drawn by the plan); moved
     // off the words there (例題I: the bath's marks on the room's name 浴室), the first place near that is clear.
     if (!tapAt || !drainAt || f.reheat) {

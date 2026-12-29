@@ -166,7 +166,8 @@ static BuildUps buildUpsMade(const Document& document) {
   // The rooms' floor finishes and ceilings.
   const auto rooms = roomsUpwards(document);
   std::map<std::string, std::size_t> floors, ceilings;
-  std::vector<BuildUp> ceilingRows;
+  std::vector<BuildUp> ceilingRows, wallRows;
+  std::map<std::string, std::size_t> wallFinishes;  // lane detailrest2
   out.ceilingOf = ceilingCodes(document);
   const auto withBase = [](const std::string& finish, const std::string& base) {
     if (base.empty() && finishIsUnit(finish)) return finish + "（下地なし：製品で納める）";  // lane refcompare4: as the 仕上げ表
@@ -190,6 +191,20 @@ static BuildUps buildUpsMade(const Document& document) {
       once(out.list[it->second].places, room.name);
       out.floorOf[room.id] = out.list[it->second].code;
     }
+    if (!f.wall.empty()) {  // lane detailrest2
+      const std::string key = f.wall + "|" + f.wallBase;
+      auto it = wallFinishes.find(key);
+      if (it == wallFinishes.end()) {
+        BuildUp b;
+        b.code = "WF" + std::to_string(wallFinishes.size() + 1);
+        b.part = "壁の仕上げ";
+        b.layers = withBase(f.wall, f.wallBase);
+        it = wallFinishes.emplace(key, wallRows.size()).first;
+        wallRows.push_back(std::move(b));
+      }
+      once(wallRows[it->second].places, room.name);
+      out.wallOf[room.id] = wallRows[it->second].code;
+    }
     if (const auto code = out.ceilingOf.find(room.id); code != out.ceilingOf.end()) {
       auto it = ceilings.find(code->second);
       if (it == ceilings.end()) {
@@ -203,6 +218,7 @@ static BuildUps buildUpsMade(const Document& document) {
       once(ceilingRows[it->second].places, room.name);
     }
   }
+  for (BuildUp& b : wallRows) out.list.push_back(std::move(b));
   for (BuildUp& b : ceilingRows) out.list.push_back(std::move(b));
   return out;
 }
@@ -246,11 +262,11 @@ draw::Table buildUpTable(const Document& document) {
   if (all.list.empty()) return t;
   // Lane drawreview5: the floors without a build-up after those with one (before the rooms' finishes).
   std::vector<BuildUp> list = all.list;
-  list.insert(std::find_if(list.begin(), list.end(), [](const BuildUp& b) { return b.part == "床の仕上げ" || b.part == "天井"; }), all.bareFloors.begin(), all.bareFloors.end());
+  list.insert(std::find_if(list.begin(), list.end(), [](const BuildUp& b) { return b.part == "床の仕上げ" || b.part == "壁の仕上げ" || b.part == "天井"; }), all.bareFloors.begin(), all.bareFloors.end());
   for (const BuildUp& b : list)
     t.rows.push_back({b.code, b.part, (b.name.empty() ? "" : "【" + b.name + "】") + b.layers, b.thickness > 0 ? figure(b.thickness) : "—",
                       b.insulation.empty() ? "—" : b.insulation, b.places.empty() ? "—" : joined(b.places)});
-  t.notes.push_back("矩計図・天井伏図は、この表の記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・C 天井）で部位を指します。"
+  t.notes.push_back("矩計図・天井伏図は、この表の記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・WF 室の壁の仕上げ・C 天井）で部位を指します。"
                     "基礎伏図の F1 などは基礎の断面の記号で、この表の記号ではありません。");
   // Lane drawreview5 (例題K: R2 with 90 mm outside read 73.4 as R1): said, the sum stays the layers'.
   std::vector<std::string> apart;

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <set>
 
 #include <nlohmann/json.hpp>
@@ -794,6 +795,47 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
     (h.existing ? existing : planned) = true;
     mark(text, c);
   }
+  // Lane detailrest2: the ground's fall between each height and the one nearest to it (計画高 with 計画高, 現況 with 現況): an arrow
+  // to the lower, with the fall their heights give. Not through the building, nor on a surface whose own fall is given.
+  bool fallen = false;
+  {
+    std::set<std::pair<std::size_t, std::size_t>> pairs;
+    const auto open = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      for (int k = 0; k <= 40; ++k) {
+        const gp_Pnt2d p(a.XY() + (b.XY() - a.XY()) * (k / 40.0));
+        if (std::any_of(solid.begin(), solid.end(), [&](const Loop& l) { return insideLoop(l, p); })) return false;
+      }
+      return true;
+    };
+    for (std::size_t i = 0; i < works.heights.size(); ++i) {
+      std::optional<std::size_t> nearest;
+      double least = 1e300;
+      const gp_Pnt2d a = uv(works.heights[i].at[0], works.heights[i].at[1]);
+      for (std::size_t j = 0; j < works.heights.size(); ++j) {
+        if (j == i || works.heights[j].existing != works.heights[i].existing) continue;
+        const gp_Pnt2d b = uv(works.heights[j].at[0], works.heights[j].at[1]);
+        if (const double d = a.Distance(b); d >= 300.0 && d < least - 1.0 && open(a, b)) least = d, nearest = j;
+      }
+      if (nearest) pairs.insert(std::minmax(i, *nearest));
+    }
+    for (const auto& [i, j] : pairs) {
+      const bool down = works.heights[i].heightMm > works.heights[j].heightMm;
+      const ExteriorHeight &high = works.heights[down ? i : j], &low = works.heights[down ? j : i];
+      const double drop = high.heightMm - low.heightMm;
+      const gp_Pnt2d a = uv(high.at[0], high.at[1]), b = uv(low.at[0], low.at[1]);
+      const double run = a.Distance(b);
+      if (drop < 1.0) continue;
+      const gp_Pnt2d middle((a.XY() + b.XY()) / 2);
+      bool own = false;  // a surface there with the fall a person drew
+      for (std::size_t k = 0; k < works.works.size(); ++k)
+        own = own || (works.works[k].fall && loops[k].size() > 2 && insideLoop(loops[k], middle));
+      if (own) continue;
+      const gp_Vec2d half = gp_Vec2d(a, b) * (std::min(0.3, 6.0 * sp / run));
+      if (2 * half.Magnitude() >= 3.0 * sp) arrow(middle.Translated(-half), middle.Translated(half));  // (shorter: its fall in words)
+      mark("1/" + std::to_string(std::llround(run / drop)), middle);
+      fallen = true;
+    }
+  }
 
   // Lane refcompare4: the services' things outside the building (the meters, the taps, the heater, the outdoor units), so that
   // they are seen with the parking, the fences and the ways round the house.
@@ -845,6 +887,8 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
     notes.push_back("○と数字：" + std::string(planned ? "計画高" : "") + (existing ? std::string(planned ? "、" : "") + "( ) は現況の高さ" : "") + "（" + datum + "からの高さ m）");
   else
     notes.push_back("計画高：未入力");
+  if (fallen) notes.push_back("地面の矢印と 1/n：近い 2 点の高さの差と距離から出した勾配（矢の先が低い。人が入れた勾配ではない）");
+  if (const auto sections = exteriorSectionSheets(document); !sections.empty()) notes.push_back("塀・門の断面は「" + std::string(kExteriorSectionTitle) + "」");
   std::string none, open;
   const auto join = [](std::string& to, const std::string& more) { to += (to.empty() ? "" : "・") + more; };
   for (const auto& [code, name] : exteriorKinds()) {

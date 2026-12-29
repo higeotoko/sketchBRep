@@ -37,6 +37,12 @@ std::string stairWorkNote(const std::string& name, const geom::StairSpec& spec);
 // comes up to the storey at `floorZ` (the lowest floor its top is not above by more than 400): told on that storey's sheets.
 bool outsideStairOf(const Document& document, const geom::StairSpec& stair, double floorZ);
 
+// Lane detailrest2: whether an opening of a wall is there for a stair to go through it (the wall between two flights stopping
+// under the landing): it starts 300 or more over the wall's foot, and along 9 tenths of its width a landing or treads go
+// through the wall, their tops within 500 over its lowest edge.
+bool openingOfStair(const Document& document, const gp_Pnt& centre, const gp_Dir& normal, double depth, double width, double height,
+                    double bottom, double sill);
+
 // Beside each stair the section cuts, its risers as one dimension; the note with the rest.
 void addSectionStairs(const Document& document, double scale, draw::View& view);
 }  // namespace sbr::doc
