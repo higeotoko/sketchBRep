@@ -74,6 +74,7 @@ struct SiteFit {
   bool elsewhere = false;  // told by another check already
   bool workOnly = false;   // lane examplefix2: for the work: on the construction set's sheets and in the check, not on the application's
   std::optional<gp_Pnt> to;  // lane sitefix1b: where its thing would go, when that can be worked out (SiteFitFix.h tries it first)
+  std::string table, row;  // lane codereview15: the table a row of which says it in its own words, and that row's first cell
   int storey = 0;          // the storey it is on (floorLevelStorey: 1, 2 …); 0: not of one storey, or not known
 };
 std::vector<SiteFit> siteFits(const Document& document);
