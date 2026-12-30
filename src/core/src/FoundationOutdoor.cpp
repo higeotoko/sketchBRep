@@ -170,7 +170,7 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
       ink.groundMark(P(from, gl), P(to, gl));
     };
     double lowest = gl, start = 0, u = 0, highest = floorTop;
-    const double names = U(48), gap = U(8), terraceNames = U(48);
+    const double names = U(60), gap = U(8), terraceNames = U(48);
     const double floorOver = U(16);
     if (firstPost) {
       const double w = firstPost->value("width", 600.0), bottom = firstPost->value("bottom_z", gl - 400.0), top = firstPost->value("top_z", gl);
@@ -209,7 +209,7 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
       const double t = terrace.value("thickness", 150.0), ew = terrace.value("edge_width", 150.0), ed = std::max(0.0, terrace.value("edge_depth", 250.0));
       const double top = firstTerrace->value("top_z", gl), bottom = top - t;
       if (!firstPost) start = -U(26);
-      const double span = std::clamp(U(372 - 6) + start - u - gap - terraceNames, ew + U(20), 1200.0);
+      const double span = std::clamp(U(372 - 46) + start - u - gap - terraceNames, ew + U(20), 1200.0);
       std::vector<draw::SectionInk::Name> all;
       if (floorTop > top + 1.0) {
         const draw::Loop floor{P(u, top), P(u + span, top), P(u + span, floorTop), P(u, floorTop)};
@@ -230,15 +230,16 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
       ground(line - U(5), u);
       upright(u, bottom, top, line);
       if (ed > 0) upright(u, bottom - ed, bottom, line), dim(P(u, bottom - ed), P(u + ew, bottom - ed), gp_Vec2d(0, -U(9)));
-      if (floorTop > top + 1.0) upright(u, top, floorTop, line);
+      if (floorTop > top + 1.0 && !firstPost) upright(u, top, floorTop, line);  // (else beside the post)
       ink.names(all, u + span + gap, terraceNames, std::max(floorTop, top) + U(6), bottom - ed - U(4));
       ink.words(P(u, bottom - ed - U(17)), "テラス基礎", 0, 1, 3.5);
       lowest = std::min(lowest, bottom - ed);
       end = u + span + gap + terraceNames;
     }
     view.items = ink.take();
-    view.levels.push_back({gl, "GL", 0.0});
-    if (floorTop > gl + 1.0) view.levels.push_back({floorTop, "床の上端", floorTop - gl});
+    const double zero = setLevelDatum(document, view);  // the set's one ±0
+    view.levels.push_back({gl, "GL", gl - zero});
+    if (floorTop > gl + 1.0) view.levels.push_back({floorTop, "床の上端", floorTop - zero});
     *width = end - start + U(44), *height = highest - lowest + U(26);
     return view;
   };

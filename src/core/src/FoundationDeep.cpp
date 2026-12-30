@@ -220,7 +220,7 @@ std::optional<BarDetail> foundationStepDetail(const Document& document, bool wor
     if (d->mat) {
       if (d->inner) {
         ink.words(P(left + U(2), base + U(3)), "ふだんの耐圧盤");
-        if (d->slope > 0) ink.words(P(-wide - d->slope / 2 - U(3), under - d->depth / 2 - U(3) - (works ? U(10) : 0)), "斜めの打ち増し", 2);
+        if (d->slope > 0) name(-wide - d->slope * 0.1, under - d->depth * 0.45, "斜めの打ち増し");
       }
       name(right - U(3), low - thick * 0.4, "掘り下げた耐圧盤");
     } else {
@@ -253,20 +253,20 @@ std::optional<BarDetail> foundationStepDetail(const Document& document, bool wor
     // (the lowered side's: on the right of the wall, inside the place dug down)
     const double beside = half + U(9);
     upright(half, low, base, beside);
-    if (d->mat) upright(right, foot, low, right - U(14));
+    if (d->mat) upright(beside - U(4), foot, low, beside);
     else upright(-wide, foot, low, tier);
     if (beamDepth > 0) upright(wide, foot - beamDepth, foot, wide + U(6));
     dim(P(-half, stemTop), P(half, stemTop), gp_Vec2d(0, U(8)));
     const double widths = lowest - U(8);
-    if (d->mat && d->inner && d->slope > 0) dim(P(-wide - d->slope, under), P(-wide, under), gp_Vec2d(0, widths - under));
+    if (d->mat && d->inner && d->slope > 0) dim(P(-wide - d->slope, lowest), P(-wide, lowest), gp_Vec2d(0, widths - lowest));
     if (!d->mat || beamDepth > 0) dim(P(-wide, foot - beamDepth), P(wide, foot - beamDepth), gp_Vec2d(0, widths - foot + beamDepth));
     ink.names(names, right + gap, namesWide, stemTop + U(4), lowest - U(2));
     view.items = ink.take();
-    const double zero = depth && depth->ground ? *depth->ground : 0.0;
+    const double zero = setLevelDatum(document, view);  // the set's one ±0
     view.levels.push_back({stemTop, "基礎天端", stemTop - zero});
     view.levels.push_back({base, d->mat ? "ふだんの耐圧盤の上端" : "ふだんの底盤の上端", base - zero});
     view.levels.push_back({low, d->mat ? "掘り下げた耐圧盤の上端" : "掘り下げた底盤の上端", low - zero});
-    if (depth && depth->ground) view.levels.push_back({*depth->ground, "GL", 0.0});
+    if (depth && depth->ground) view.levels.push_back({*depth->ground, "GL", *depth->ground - zero});
     *width = right + gap + namesWide - (tier - U(4)) + heights, *height = stemTop + U(14) - (widths - U(4));
     if (works) {
       if (d->inner) notes.push_back("断面記号 F2：掘り下げた所の周りの、家の内側の立上り（基礎・土台伏図の F2 の所）。左がふだんの基礎、右が掘り下げた所。");

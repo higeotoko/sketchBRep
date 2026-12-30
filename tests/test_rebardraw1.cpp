@@ -285,6 +285,11 @@ TEST_F(RebarDraw1, TheStepAndItsPassage) {
       again({{"deep_work", work}, {"passages", passage({{"bar", "D13"}, {"extend", 500}, {"diagonal", "D10"}, {"anchorage", 400}, {"over", 1}, {"under", mat ? 1 : 2}, {"corner", 4}, {"side", {{"bar", "D13"}, {"count", 1}}}})}});
       sheet(doc::foundationStepDetailView(m.document(), true), name);
       faults(doc::foundationStepDetail(m.document(), true), name);
+      // Every bar given is there, and what is named is drawn.
+      const auto made = doc::foundationStepDetail(m.document(), true);
+      for (const std::string role : {"vertical", "bottom", "across", mat ? "slab_across" : "footing"})
+        EXPECT_TRUE(std::any_of(made->bars.begin(), made->bars.end(), [&](const doc::StemBar& b) { return b.role == role; })) << name << " " << role;
+      EXPECT_FALSE(has(said(made->view), "その分は描いていません")) << name;
       sheet(doc::stepPassageDetailView(m.document()), name);
       faults(doc::stepPassageDetail(m.document()), name + " passage");
     }

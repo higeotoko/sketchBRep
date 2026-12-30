@@ -1095,7 +1095,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     }
     view.items = ink.take();
     // The heights, in the column on the left.
-    const double zero = gl.value_or(0.0);
+    const double zero = setLevelDatum(document, view);  // the set's one ±0
     const auto level = [&](double z, const std::string& name) {
       const bool same = std::any_of(view.levels.begin(), view.levels.end(), [&](const draw::LevelMark& m) { return m.name == name && std::abs(m.v - z) < 0.5; });
       if (!same) view.levels.push_back({z, name, z - zero});
@@ -1153,7 +1153,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     if (fits) break;
   }
   draw::View view = std::move(made->view);
-  view.calculationNotes = notes;
+  view.calculationNotes.insert(view.calculationNotes.begin(), notes.begin(), notes.end());  // (before what the drawing itself told)
   view.calculationNotes.push_back("各寸法と平成12年建設省告示第1347号の数値との照合は、基礎・地盤説明書に示します。");
   // Lane structdraw (C-6): the section's mark, as the 基礎・土台伏図 marks where it is cut.
   // Lane submitset (模擬審査 S-4): the interior stems' figure is on this paper only when their size is their own

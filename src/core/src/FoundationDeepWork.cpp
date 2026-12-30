@@ -1240,20 +1240,32 @@ DeepBarShapes deepBarShapes(const Document& document, const DeepFoundation& deep
   const double foot = s.low - s.thick, beamFoot = foot - s.beam;
   const auto anchorage = anchorageOf(p);
   std::vector<StemBar> cuts, sides;
-  bool left = false;  // something did not go in
+  std::set<std::string> left;  // what did not go in
   const auto put = [&](const char* role, draw::BarShape shape) {
     const auto clash = [&](const StemBar& b) { return barsClash(b.shape, shape); };
     if (shape.outline.empty() || draw::barCover(shape, concrete, edges) < 0 || std::any_of(cuts.begin(), cuts.end(), clash) || std::any_of(sides.begin(), sides.end(), clash)) return false;
     (shape.cut ? cuts : sides).push_back({role, std::move(shape)});
     return true;
   };
+  const std::map<std::string, std::string> roleWords{{"vertical", "段差の壁の縦筋"}, {"bottom", "下端主筋"}, {"across", "段差の壁の横筋"}, {"haunch", "斜め筋"}, {"slab", "底盤筋"}, {"slab_across", "底盤筋"}, {"footing", "底盤筋"}};
+  // The bend round the bottom bar: as given, else as wide as that bar.
+  const bool bendGiven = p.rebar.contains("bend");
+  const auto radius = [&](const std::string& role, double dia) {
+    if (bendGiven) return p.rebar.at("bend").get<double>() / 2 * dia;
+    const json low = role == "vertical" ? p.rebar.value("bottom", json()) : json();
+    return low.is_object() ? diameter(low) / 2 : dia;
+  };
   const auto bent = [&](const char* role, const json& bar, std::vector<gp_Pnt2d> points) {
     draw::BarPath path;
     const auto b = parseRebarBar(bar.value("bar", std::string()));
-    path.dia = diameter(bar), path.deformed = !b || b->deformed, path.points = std::move(points), path.bendRadius = (p.rebar.contains("bend") ? p.rebar.at("bend").get<double>() / 2 : 1.0) * path.dia;
-    if (!put(role, draw::barFromSide(path, ribs))) left = true;
+    path.dia = diameter(bar), path.deformed = !b || b->deformed, path.points = std::move(points), path.bendRadius = radius(role, path.dia);
+    if (!put(role, draw::barFromSide(path, ribs))) left.insert(roleWords.at(role));
   };
-  const auto name = [&](double u, double v, const std::string& words) { out.names.push_back({gp_Pnt2d(u, v), words}); };
+  // Only what is drawn has a name.
+  const auto name = [&](const std::string& role, double u, double v, const std::string& words) {
+    const auto is = [&](const StemBar& b) { return b.role == role; };
+    if (std::any_of(cuts.begin(), cuts.end(), is) || std::any_of(sides.begin(), sides.end(), is)) out.names.push_back({gp_Pnt2d(u, v), words});
+  };
   std::vector<std::string> open;
   bool any = false;
   const int layers = wall.value("layers", 1);
@@ -1285,18 +1297,18 @@ DeepBarShapes deepBarShapes(const Document& document, const DeepFoundation& deep
     }
     if (tall) notes.push_back("要確認：段差の壁の縦筋の定着 " + whole(a) + " mm は、立上りの高さの中に真っすぐには入りません（納まりは設計で決めます）。");
     if (wideLeg) notes.push_back("要確認：段差の壁の縦筋の定着 " + whole(a) + " mm は、底盤の幅の中で曲げても入りきりません（納まりは設計で決めます）。");
-    name(faces.back(), s.low + (s.base - s.low) * 0.3, "段差の壁の縦筋 " + shown(vertical) + (layers == 2 ? " ダブル" : wall.contains("layers") ? "" : "（列は未入力）"));
+    name("vertical", faces.back(), s.low + (s.base - s.low) * 0.3, "段差の壁の縦筋 " + shown(vertical) + (layers == 2 ? " ダブル" : wall.contains("layers") ? "" : "（列は未入力）"));
   } else open.push_back("段差の壁の縦筋");
   if (bottom.is_object()) {
     any = true;
     // On the feet, against the wall's inner bar.
     const double d = diameter(bottom), v = vertical.is_object() ? legV + (dv + d) / 2 : beamFoot + cb + d / 2 + (!p.mat && base.is_object() ? db : 0.0);
     const int n = bottom.value("count", 1);
-    const double u0 = vertical.is_object() ? faces.front() + (dv + d) / 2 : n > 1 ? -(s.half - cs - d / 2) : 0.0;
-    const double u1 = layers == 2 && vertical.is_object() ? faces.back() - (dv + d) / 2 : vertical.is_object() ? std::max(s.half - cs - d / 2, u0 + (n - 1) * 2 * d) : s.half - cs - d / 2;
+    const double u0 = vertical.is_object() ? faces.front() + dv / 2 + std::max(d / 2, radius("vertical", dv)) : n > 1 ? -(s.half - cs - d / 2) : 0.0;
+    const double u1 = layers == 2 && vertical.is_object() ? std::max(u0, faces.back() - (dv + d) / 2) : vertical.is_object() ? std::max(s.half - cs - d / 2, u0 + (n - 1) * 2 * d) : s.half - cs - d / 2;
     for (int k = 0; k < n; ++k)
-      if (!put("bottom", draw::barCut({n > 1 ? u0 + (u1 - u0) * k / (n - 1) : u0, v}, d))) left = true;
-    name(u0, v, "下端主筋 " + std::to_string(n) + "-" + shown(bottom));
+      if (!put("bottom", draw::barCut({n > 1 ? u0 + (u1 - u0) * k / (n - 1) : u0, v}, d))) left.insert(roleWords.at("bottom"));
+    name("bottom", u0, v, "下端主筋 " + std::to_string(n) + "-" + shown(bottom));
   } else open.push_back("下部の主筋");
   if (across.is_object()) {
     any = true;
@@ -1304,9 +1316,9 @@ DeepBarShapes deepBarShapes(const Document& document, const DeepFoundation& deep
     const int rows = across.contains("count") ? across.at("count").get<int>() : spaces(depth, across.at("pitch").get<double>()) + 1;
     for (const double u : faces)
       for (int k = 0; k < rows; ++k)
-        if (!put("across", draw::barCut({u + (u < 0 ? 1 : -1) * (dv + d) / 2, rows == 1 ? s.low + depth / 2 : s.low + depth * k / (rows - 1)}, d))) left = true;
+        if (!put("across", draw::barCut({u + (u < 0 ? 1 : -1) * (dv + d) / 2, rows == 1 ? s.low + depth / 2 : s.low + depth * k / (rows - 1)}, d))) left.insert(roleWords.at("across"));
     const int seen = rows > 2 ? rows - 2 : 0;
-    name(faces.back() + (faces.back() < 0 ? 1 : -1) * (dv + d) / 2, s.low + depth * (rows > 1 ? static_cast<double>(seen) / (rows - 1) : 0.5),
+    name("across", faces.back() + (faces.back() < 0 ? 1 : -1) * (dv + d) / 2, s.low + depth * (rows > 1 ? static_cast<double>(seen) / (rows - 1) : 0.5),
          "段差の壁の横筋 " + shown(across) + (across.contains("count") ? " " + std::to_string(rows) + " 段" : ""));
   } else open.push_back("段差の壁の横筋");
   // The sloped concrete's bar: its ends level with the slabs' lower bars.
@@ -1320,7 +1332,7 @@ DeepBarShapes deepBarShapes(const Document& document, const DeepFoundation& deep
       const auto level = [&](double v) { return gp_Pnt2d(on.X() + along.X() / along.Y() * (v - on.Y()), v); };
       const gp_Pnt2d p0 = level(foot + cb + d / 2), p1 = level(foot + deep.depth + cb + d / 2);
       bent("haunch", b, {gp_Pnt2d(std::min(p0.X() + a, s.right), p0.Y()), p0, p1, gp_Pnt2d(std::max(p1.X() - a, s.left), p1.Y())});
-      name((p0.X() + p1.X()) / 2, (p0.Y() + p1.Y()) / 2, "斜め筋 " + shown(b));
+      name("haunch", (p0.X() + p1.X()) / 2, (p0.Y() + p1.Y()) / 2, "斜め筋 " + shown(b));
     } else open.push_back("斜めの打ち増しの斜め筋");
   }
   // The lowered slab's (footing's), and the usual slab's on the other side.
@@ -1341,7 +1353,7 @@ DeepBarShapes deepBarShapes(const Document& document, const DeepFoundation& deep
             });
             if (!clear && shift == 0.0) continue;
             for (draw::BarShape& one : all)
-              if (!put("slab_across", std::move(one))) left = true;
+              if (!put("slab_across", std::move(one))) left.insert(roleWords.at("slab_across"));
             break;
           }
         }
@@ -1351,10 +1363,10 @@ DeepBarShapes deepBarShapes(const Document& document, const DeepFoundation& deep
       double at = 0;
       for (const StemBar& b : cuts)
         if (b.role == "slab_across") at = std::max(at, b.shape.centre[0].X());
-      name(at, foot + cb + (both ? 1.5 : 0.5) * db, "底盤筋 " + shown(base) + (both ? " 縦横" : "") + (base.value("layers", 1) == 2 ? " ダブル" : " シングル"));
+      name(both ? "slab_across" : "slab", at, foot + cb + (both ? 1.5 : 0.5) * db, "底盤筋 " + shown(base) + (both ? " 縦横" : "") + (base.value("layers", 1) == 2 ? " ダブル" : " シングル"));
     } else {
       bent("footing", base, {gp_Pnt2d(-s.wide + cb, foot + cb + db / 2), gp_Pnt2d(s.wide - cb, foot + cb + db / 2)});
-      name(s.wide * 0.6, foot + cb + db / 2, "底盤筋 " + shown(base));
+      name("footing", s.wide * 0.6, foot + cb + db / 2, "底盤筋 " + shown(base));
     }
   } else open.push_back("底盤の補強筋");
   if (!anchorage) open.push_back("定着");
@@ -1365,7 +1377,10 @@ DeepBarShapes deepBarShapes(const Document& document, const DeepFoundation& deep
   if (any) {
     notes.push_back("鉄筋は基礎計画の入力から描いています（位置は、かぶり厚さの入力" +
                     std::string(p.rebar.contains("cover_stem") && p.rebar.contains("cover_base") ? "" : "。無い所は描くための目安：壁 40・底盤 60 mm") + "）。本数と長さは表「基礎の段差の配筋表（鉄筋の拾い）」。");
-    if (left) notes.push_back("要確認：入力の寸法・かぶりのままではコンクリートの中に納まらない、または重なる鉄筋があります（その分は描いていません。納まりは設計で決めます）。");
+    std::string dropped;
+    for (const std::string& l : left) dropped += (dropped.empty() ? "" : "・") + l;
+    if (!left.empty()) notes.push_back("要確認：" + dropped + " に、入力の寸法・かぶりのままではコンクリートの中に納まらない、または重なる物があります（その分は描いていません。納まりは設計で決めます）。");
+    if (!bendGiven && vertical.is_object()) notes.push_back("鉄筋の曲げの内法は 未入力 です（図の曲げは絵のための形で、数字は示していません）。");
     if (!names.empty()) notes.push_back("未入力（描いていません）：" + names + "。構造の設計で決めて入れます。");
   } else notes.push_back("鉄筋は描いていません：段差の所の配筋・定着は 未入力（構造の設計で決めます）。");
   out.bars = std::move(cuts);

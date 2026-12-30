@@ -8,6 +8,7 @@
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
+#include "DrawingInternal.h"
 #include "GroundWork.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/SpecInputs.h"
@@ -153,10 +154,10 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
     name(u, low + (high - low) * 0.42, barWords(rebar, "vertical"));
   }
   if (const StemBar* s = bars.find("slab_across")) {
-    const StemBar* far = s;
+    const StemBar* last = s;
     for (const StemBar& b : bars.bars)
-      if (b.role == "slab_across" && b.shape.centre[0].X() > far->shape.centre[0].X()) far = &b;
-    name(far->shape.centre[0].X(), far->shape.centre[0].Y(), barWords(rebar, "slab"));
+      if (b.role == "slab_across" && b.shape.centre[0].X() > last->shape.centre[0].X()) last = &b;
+    name(last->shape.centre[0].X(), last->shape.centre[0].Y(), barWords(rebar, "slab"));
   }
   if (const StemBar* s = bars.find("footing")) name(c + p.footing * 0.28, s->shape.centre[0].Y(), barWords(rebar, "footing"));
 
@@ -282,10 +283,19 @@ void drawLayers(SectionInk& ink, const std::vector<gp_Pnt2d>& underside, const s
   });
 }
 
+double setLevelDatum(const Document& document, draw::View& view) {
+  const double zero = draw::detail::levelDatumZ(document);
+  const auto depth = foundationDepth(document);
+  const auto& site = document.settings().siteBoundary;
+  if (depth && depth->ground && std::abs(*depth->ground - zero) > 0.5)
+    view.calculationNotes.push_back("高さの ±0 は GL ではなく、" + (site && site->ground && !site->ground->datum.empty() ? site->ground->datum : std::string("ほかの図面と同じ基準点")) + " です（ほかの図面と同じ）。");
+  return zero;
+}
+
 bool fitsA3(double width, double height, double scale, const std::vector<std::string>& notes) {
   double lines = 0;
   for (const std::string& n : notes) lines += 1 + std::floor(draw::inkTextWidth(n, 1.0) / 85.0);
-  return width / scale <= 420.0 - 10 - 20 - 16 && height / scale + 9 <= 297.0 - 10 - 46 - 16 - lines * 4.0;
+  return width / scale <= 420.0 - 10 - 20 - 16 && height / scale <= 297.0 - 10 - 46 - 16 - lines * 4.0;
 }
 
 }  // namespace sbr::doc

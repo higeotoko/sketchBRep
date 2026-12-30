@@ -213,13 +213,11 @@ TEST_F(Rebar, StripFootingBarsOnlyOverTwoHundredFortyAndPassagesCutFromTheTop) {
   // Lane houses2: its bars stay in the stem's concrete (the 45° ones ran out over the top).
   {
     double lowest = 1e300, highest = -1e300;
-    for (const auto& i : detail->items)
-      if (i.closed && i.pen == draw::Pen::Cut)
-        for (const auto& p : i.points) lowest = std::min(lowest, p.Y()), highest = std::max(highest, p.Y());
-    ASSERT_LT(lowest, highest);
     // Lane rebardraw1: the bars are shapes now: none out of the concrete, in the opening or through another.
     const auto made = foundationPassageDetail(m.document());
     ASSERT_TRUE(made);
+    for (const auto& p : made->concrete) lowest = std::min(lowest, p.Y()), highest = std::max(highest, p.Y());
+    ASSERT_LT(lowest, highest);
     EXPECT_GE(std::count_if(made->bars.begin(), made->bars.end(), [](const auto& b) { return b.role == "diagonal"; }), 2);
     for (const auto& f : barFaults(*made)) ADD_FAILURE() << f;
     for (const auto& b : made->bars)

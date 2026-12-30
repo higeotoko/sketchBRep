@@ -60,6 +60,9 @@ double layersDepth(const std::vector<GroundLayer>& layers);
 // The layers under a stepped or sloped underside (left to right), upright faces left out; their names at the right end.
 void drawLayers(draw::SectionInk& ink, const std::vector<gp_Pnt2d>& underside, const std::vector<GroundLayer>& layers, std::vector<draw::SectionInk::Name>& names);
 
+// The height the drawing set's levels are written from (its one ±0), told in the view's notes when it is not the GL.
+double setLevelDatum(const Document& document, draw::View& view);
+
 // The bars' names as given: 「縦筋 D10@300（フックつき）」.
 std::string barWords(const nlohmann::json& rebar, const std::string& role);
 

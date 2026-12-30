@@ -82,11 +82,11 @@ bool SectionInk::holds(const Mask& m, const gp_Pnt2d& p) {
 }
 
 std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> SectionInk::shown(const gp_Pnt2d& a, const gp_Pnt2d& b, const Mask* within) const {
-  std::vector<const Mask*> near;
+  std::vector<const Mask*> around;
   const double x0 = std::min(a.X(), b.X()), x1 = std::max(a.X(), b.X()), y0 = std::min(a.Y(), b.Y()), y1 = std::max(a.Y(), b.Y());
   for (const Mask& m : masks_)
-    if (x1 >= m.x0 && x0 <= m.x1 && y1 >= m.y0 && y0 <= m.y1) near.push_back(&m);
-  if (near.empty() && !within) return {{a, b}};
+    if (x1 >= m.x0 && x0 <= m.x1 && y1 >= m.y0 && y0 <= m.y1) around.push_back(&m);
+  if (around.empty() && !within) return {{a, b}};
   std::vector<double> at{0.0, 1.0};
   const gp_Vec2d d(a, b);
   const auto meet = [&](const Loop& l) {
@@ -99,7 +99,7 @@ std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> SectionInk::shown(const gp_Pnt2d& a, 
       if (t > 0 && t < 1 && u > -1e-9 && u < 1 + 1e-9) at.push_back(t);
     }
   };
-  for (const Mask* m : near) meet(m->loop);
+  for (const Mask* m : around) meet(m->loop);
   if (within) meet(within->loop);
   std::sort(at.begin(), at.end());
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> out;
@@ -108,7 +108,7 @@ std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> SectionInk::shown(const gp_Pnt2d& a, 
   for (std::size_t k = 0; k + 1 < at.size(); ++k) {
     if (at[k + 1] - at[k] < 1e-9) continue;
     const gp_Pnt2d mid = point((at[k] + at[k + 1]) / 2);
-    const bool seen = (!within || holds(*within, mid)) && std::none_of(near.begin(), near.end(), [&](const Mask* m) { return holds(*m, mid); });
+    const bool seen = (!within || holds(*within, mid)) && std::none_of(around.begin(), around.end(), [&](const Mask* m) { return holds(*m, mid); });
     if (seen && from < 0) from = at[k];
     if (!seen && from >= 0) out.push_back({point(from), point(at[k])}), from = -1;
   }

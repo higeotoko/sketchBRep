@@ -285,6 +285,7 @@ BarDetail stepPassageAt(const json& in, const StepPassage& p, int count, double 
   } else open.push_back("脇の縦筋");
   for (const StemBar& b : made.bars) ink.bar(b.shape);
   ink.line(Pen::Cut, P(-half, 0), P(half, 0), 0.5);
+  ink.fill(made.hole, 0xFFFFFF);
   ink.body(made.hole, draw::SectionInk::Material::None);
   if (high > 1) {  // behind the wall
     ink.line(Pen::Hidden, P(-half, high), P(half, high));
@@ -306,8 +307,12 @@ BarDetail stepPassageAt(const json& in, const StepPassage& p, int count, double 
   upright(o0, o1, tier), upright(o1, top, tier);
   upright(-thick, 0, tier - U(9)), upright(0, top, tier - U(9));
   view.dimensions.push_back({P(-w, o1), P(w, o1), gp_Vec2d(0, top + U(8) - o1), whole(p.width)});
-  if (rf.contains("over") && rf.contains("extend") && rf.at("over").get<int>() > 0 && top - o1 > 2 * cover)
-    closeDimension(ink, P(-w * 0.5, o1), P(-w * 0.5, o1 + cover), P(-w * 0.5 + U(2), o1 + cover / 2), coverWords(cover, coverGiven), 0);
+  if (rf.contains("bar") && rf.contains("over") && rf.contains("extend") && rf.at("over").get<int>() > 0) {
+    if (top - o1 < 2 * cover + dia(rf.at("bar").get<std::string>()) - 0.5) {
+      if (coverGiven)
+        view.calculationNotes.push_back("要確認：開口の上に残るコンクリートは " + whole(top - o1) + " mm で、横筋の両側にかぶり " + whole(cover) + " mm を取れません（横筋は残りの真ん中に描いています。納まりは設計で決めます）。");
+    } else closeDimension(ink, P(-w * 0.5, o1), P(-w * 0.5, o1 + cover), P(-w * 0.5 + U(2), o1 + cover / 2), coverWords(cover, coverGiven), 0);
+  }
   ink.names(names, half + gap, namesWide, top + U(4), -thick - U(4));
   view.items = ink.take();
   *width = 2 * half + gap + namesWide + left, *height = top + thick + U(28);

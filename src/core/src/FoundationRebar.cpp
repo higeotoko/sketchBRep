@@ -569,7 +569,17 @@ BarDetail passageDetail(const Plan& plan, const json& p, double scale, double* w
       if (rest > 1.0) points.push_back(Q(rise + rest, off + rise));
       put("diagonal", rf.at("diagonal"), std::move(points));
     }
-    names.push_back({P(w + back * 0.6, edge + way * (off - back * 0.6)), "斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " + (anchorage ? fmt(*anchorage) : std::string("未入力")) + "）"});
+    // (named where the 腹筋 does not run along the leader)
+    double part = 0.6;
+    if (const int n = rebar.is_object() && rebar.contains("web") && rebar.at("web").is_object() ? std::max(1, rebar.at("web").value("count", 1)) : 0; n > 0) {
+      double most = -1;
+      for (const double one : {0.6, 0.45, 0.75, 0.3}) {
+        double clear = 1e300;
+        for (int k = 1; k <= n; ++k) clear = std::min(clear, std::abs(edge + way * (off - back * one) - sh * k / (n + 1)));
+        if (clear > most + 1 && most < U(3)) most = clear, part = one;
+      }
+    }
+    names.push_back({P(w + back * part, edge + way * (off - back * part)), "斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " + (anchorage ? fmt(*anchorage) : std::string("未入力")) + "）"});
     if (rest > 1.0)
       view.calculationNotes.push_back("要確認：開口の" + std::string(fromTop ? "下" : "上") + "に残るコンクリートは " + fmt(std::round(room)) +
                                       " mm で、斜め筋の定着 " + fmt(*anchorage) + " mm は 45° のまま入りません。かぶりの所で水平に折って描いています（納まりは設計で決めます）。");
@@ -619,7 +629,7 @@ BarDetail passageDetail(const Plan& plan, const json& p, double scale, double* w
   for (const StemBar& b : made.bars) ink.bar(b.shape);
   // The slab's (footing's) top, in front of the opening too.
   ink.line(Pen::Cut, P(-half, 0), P(half, 0), fromTop ? 0.25 : 0.5);
-  if (!made.hole.empty()) ink.body(made.hole, draw::SectionInk::Material::None);
+  if (!made.hole.empty()) ink.fill(made.hole, 0xFFFFFF), ink.body(made.hole, draw::SectionInk::Material::None);
   for (const std::size_t k : made.open) ink.breakLine(made.concrete[k], made.concrete[(k + 1) % made.concrete.size()]);
   ink.body(made.concrete, draw::SectionInk::Material::Concrete, made.open);
   ink.groundMark(P(-half, -thick), P(half, -thick));
@@ -634,8 +644,10 @@ BarDetail passageDetail(const Plan& plan, const json& p, double scale, double* w
   upright(-half, 0, fromTop ? o0 : o1, tier);
   view.dimensions.push_back({P(-w, edge), P(w, edge), gp_Vec2d(0, (fromTop ? -thick - U(8) : sh + U(8)) - edge), fmt(2 * w)});
   if (rf.contains("bar")) {
-    const double d = diaOf(rf.at("bar")), v = edge + way * std::min(cs, room / 2 - d / 2), u = -w * 0.5;
-    closeDimension(ink, P(u, std::min(edge, v)), P(u, std::max(edge, v)), P(u + U(2), (edge + v) / 2), coverWords(cs, cover), 0);
+    const double d = diaOf(rf.at("bar")), v = edge + way * cs, u = -w * 0.5;
+    if (cover && room < 2 * cs + d - 0.5)
+      view.calculationNotes.push_back("要確認：開口の" + std::string(fromTop ? "下" : "上") + "に残るコンクリートは " + fmt(std::round(room)) + " mm で、横筋の両側にかぶり " + fmt(cs) + " mm を取れません（横筋は残りの真ん中に描いています。納まりは設計で決めます）。");
+    else if (room >= 2 * cs + d - 0.5) closeDimension(ink, P(u, std::min(edge, v)), P(u, std::max(edge, v)), P(u + U(2), (edge + v) / 2), coverWords(cs, cover), 0);
   }
   ink.names(names, half + gap, namesWide, sh + U(4), -thick - U(4));
   view.items = ink.take();
