@@ -4271,6 +4271,7 @@ void MainWindow::buildAiBridge() {
       }
       out["sheet"] = sheet;
     }
+    out["used"] = used;
     return out.dump();
   };
   // docs/241: a picture of the main window or of one of its windows as the user sees it (the

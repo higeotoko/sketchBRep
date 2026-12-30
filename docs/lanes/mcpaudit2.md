@@ -126,10 +126,14 @@
 
 ## 6. 試験
 
-**途中**：
-- core の `Mcpaudit*` 21 件と、GUI の `gui_mcpaudit2` 11 件は合格。core の全件と、関係する GUI 試験 51 本は流している途中。
-- GUI は offscreen だと MainWindow を出した所で落ちるので、CI と同じ Xvfb（xcb）で流した。
-- `portable_cpp.py` は 0 件。
+手元の Linux（この枝を組み立てた物）で流した。CI の結果は見ていない。
+
+- **計算テスト済み**：core 全件 3449 件。落ちたのは、命令の数を 33 と決めていた 1 件だけ（2 つ足したので 35 に直し、流し直して合格）。27 件は前からの条件で飛ばされる物。新しい試験は `tests/test_mcpaudit2.cpp`。
+- **GUI 自動確認済み**：変えた窓に関係する 51 本（`gui_mcpaudit1`・`gui_mcpaudit2`・`sbr_gui_tests` を含む）。落ちたのは `structureInputsFromTheScreen` の 1 項目だけ。構造の入力は「3 つの頁を変えると取り消し 3 回」という前の決まりを確かめていた。1 回の操作は取り消し 1 回にしたので、試験をそちらに直し、流し直して合格。
+- GUI は offscreen だと MainWindow を出した所で落ちるので、CI と同じ Xvfb（xcb）で流した。関係しない GUI 試験は流していない。
+- 右クリックの「面ごとに塗った素材を外す」と、設備・工程の新しいボタンは、押す所からの試験は無い（開く窓と中の処理は試験がある）。
+- `python3 tools/lint/portable_cpp.py` は 0 件。
+- Windows 実機確認（人の操作）：していない。
 
 ## 7. 残り
 

@@ -232,6 +232,36 @@ class GuiMcpAudit2 : public QObject {
     w.modeler().history().markClean();
   }
 
+  void theSetSaysItsPaperAndName() {
+    MainWindow w;
+    w.show();
+    site(w);
+    wall(w);
+    const json r = good(w, "render_drawing_set", {{"sheet", 1}, {"paper", "A2"}, {"project", "丘の家"}});
+    QCOMPARE(QString::fromStdString(r["used"].dump()), QString::fromStdString(json({{"paper", "A2"}, {"project", "丘の家"}}).dump()));
+    QVERIFY(!call(w, "render_drawing_set", {{"sheet", 1}, {"paper", "B5"}}).value("ok", true));
+    w.modeler().history().markClean();
+  }
+
+  void aFittingTypesRegistrationIsTakenAway() {
+    MainWindow w;
+    w.show();
+    const std::string id = wall(w, true);
+    const auto named = w.modeler().defineFittingType("居間の窓", R"({"type": "sliding_double"})", id, 1);
+    QVERIFY2(named.ok(), named.ok() ? "" : named.error().c_str());
+    const auto before = w.modeler().history().undoCount();
+    w.setSelection({id});
+    QTest::qWait(300);
+    auto* drop = w.findChild<QPushButton*>(QStringLiteral("openingRemoveFittingType1"));
+    QVERIFY(drop && drop->isEnabled());
+    drop->click();
+    QTRY_VERIFY(w.modeler().fittingTypes().count("居間の窓") == 0);
+    QCOMPARE(w.modeler().history().undoCount(), before + 1);
+    QVERIFY(w.modeler().history().undo());
+    QCOMPARE(w.modeler().fittingTypes().count("居間の窓"), std::size_t(1));
+    w.modeler().history().markClean();
+  }
+
   void theFacesPaintIsTakenAwayInOneStep() {
     MainWindow w;
     w.show();
