@@ -3543,7 +3543,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         const auto clashes = doc::pipeClashes(document, id);
         QStringList lines;
         for (const doc::PipeClash& c : clashes)
-          lines << QStringLiteral("・") + QString::fromStdString(doc::pipeClashWords(c)) + tr("：") + QString::fromStdString(c.decide);
+          lines << QStringLiteral("・") + QString::fromStdString(c.name() + " " + doc::pipeClashWords(c)) + tr("：") + QString::fromStdString(c.decide);
         auto* hits = new QLabel(clashes.empty() ? tr("基礎の立上り・柱・梁・耐力壁に当たる所は見つかりません")
                                                 : tr("要確認：構造に当たる所 %1 か所\n%2").arg(clashes.size()).arg(lines.join(QLatin1Char('\n'))));
         hits->setObjectName(QStringLiteral("pipeRunClashes"));

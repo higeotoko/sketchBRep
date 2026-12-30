@@ -89,24 +89,23 @@ TEST_F(CodeReview15, AStemsClashAndItsSleeveSayOneThing) {
   auto hits = stems();
   ASSERT_EQ(hits.size(), 1u);
   ASSERT_EQ(pipeSleeves(m.document()).sleeves.size(), 1u);
-  EXPECT_TRUE(has(hits[0].decide, "S1")) << hits[0].decide;
+  EXPECT_EQ(hits[0].name(), "S1");  // (lane drawfix2: by the number of the sleeves' table)
   EXPECT_TRUE(has(hits[0].decide, "径と補強筋")) << hits[0].decide;
   EXPECT_TRUE(has(review(), "要確認|")) << review();
+  EXPECT_EQ(ok("list_pipe_runs").at("clashes").at(0).at("no"), "S1");
 
   ok("set_pipe_run", {{"id", drain}, {"sleeve", "150φ"}});
-  EXPECT_TRUE(has(stems()[0].decide, "150φ") && has(stems()[0].decide, "の補強筋を決めて")) << stems()[0].decide;
+  ASSERT_EQ(stems().size(), 1u);
+  EXPECT_TRUE(has(stems()[0].decide, "補強筋を")) << stems()[0].decide;
   EXPECT_FALSE(has(stems()[0].decide, "径と補強筋")) << stems()[0].decide;
 
+  // Both given: no more a row of what is to be decided; the sleeves' own table has it, and the review still asks for the
+  // structure's designer, never told as a pass.
   ok("set_pipe_run", {{"id", drain}, {"sleeve_bars", "斜め 4-D13"}});
-  const std::string given = stems()[0].decide;
-  EXPECT_TRUE(has(given, "S1") && has(given, "150φ") && has(given, "斜め 4-D13")) << given;
-  EXPECT_FALSE(has(given, "未入力")) << given;
-  EXPECT_TRUE(has(given, "構造の設計者")) << given;
-  EXPECT_TRUE(has(pipeClashTable(m.document()).rows.at(0).back(), "斜め 4-D13"));
-  // What is still to be decided is counted apart from what is given; never told as a pass.
-  EXPECT_TRUE(has(review(), "スリーブを入力済み 1")) << review();
+  EXPECT_TRUE(stems().empty());
+  EXPECT_TRUE(has(pipeSleeveTable(m.document()).rows.at(0).at(7), "斜め 4-D13"));
+  EXPECT_TRUE(has(review(), "要確認|") && has(review(), "スリーブを入力済み 1") && has(review(), "構造の設計者")) << review();
   EXPECT_FALSE(has(review(), "合格") || has(review(), "適合")) << review();
-  EXPECT_EQ(ok("list_pipe_runs").at("clashes").at(0).at("sleeve"), "S1");
 }
 
 // 「着工前に確かめる事」: what is near a sleeve names the sheet its row is on, and a sleeve not yet decided is one line there, not one

@@ -655,6 +655,10 @@ bool siteFitSheet(const std::string& sheet) {
   return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return saysKind(p, sheet); });
 }
 
+bool siteFitBelongs(const SiteFit& fit, const std::string& sheet) {
+  return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return p.kind == fit.kind && saysKind(p, sheet) && onStorey(fit, sheetStorey(sheet)); });
+}
+
 std::vector<std::string> siteFitNotesLeft(const std::vector<SiteFit>& fits, const std::vector<std::string>& sheets) {
   std::vector<std::string> out;
   for (const Place& p : kPlaces) {

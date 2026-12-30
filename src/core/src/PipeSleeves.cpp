@@ -303,13 +303,74 @@ std::optional<double> topOver(const Document& document, double z) {
 }
 }  // namespace
 
+std::string numbersTogether(const std::string& letter, std::vector<int> numbers) {
+  std::sort(numbers.begin(), numbers.end());
+  numbers.erase(std::unique(numbers.begin(), numbers.end()), numbers.end());
+  std::string out;
+  for (std::size_t i = 0; i < numbers.size();) {
+    std::size_t to = i + 1;
+    while (to < numbers.size() && numbers[to] == numbers[to - 1] + 1) ++to;
+    if (to - i < 3) to = i + 1;  // two are named each
+    out += (out.empty() ? "" : "・") + letter + std::to_string(numbers[i]) + (to - i > 1 ? "〜" + letter + std::to_string(numbers[to - 1]) : std::string());
+    i = to;
+  }
+  return out;
+}
+
+namespace {
+// 「S12」 -> its letter and its number; nothing else is one (「C05」 is a timber's mark).
+std::optional<std::pair<std::string, int>> numbered(const std::string& name) {
+  for (const std::string letter : {"S", "当"}) {
+    if (name.rfind(letter, 0) != 0 || name.size() == letter.size() || name.size() > letter.size() + 4 || name[letter.size()] == '0') continue;
+    if (std::all_of(name.begin() + static_cast<std::ptrdiff_t>(letter.size()), name.end(), [](unsigned char c) { return std::isdigit(c) != 0; }))
+      return std::pair{letter, std::stoi(name.substr(letter.size()))};
+  }
+  return std::nullopt;
+}
+}  // namespace
+
+std::vector<std::string> namesTogether(const std::vector<std::string>& names) {
+  std::map<std::string, std::vector<int>> of;
+  for (const std::string& n : names)
+    if (const auto one = numbered(n)) of[one->first].push_back(one->second);
+  std::vector<std::string> out;
+  std::set<std::string> told;
+  for (const std::string& n : names) {
+    const auto one = numbered(n);
+    if (!one) out.push_back(n);
+    else if (told.insert(one->first).second) out.push_back(numbersTogether(one->first, of[one->first]));
+  }
+  return out;
+}
+
+std::vector<int> sleevesNamed(const std::string& words) {
+  std::vector<int> out;
+  const std::string to = "〜", dot = "・";
+  for (std::size_t at = 0; at < words.size();) {
+    const std::size_t end = std::min(words.find(dot, at), words.size());
+    const std::string part = words.substr(at, end - at);
+    at = end + dot.size();
+    const std::size_t range = part.find(to);
+    const auto a = numbered(part.substr(0, range));
+    if (!a || a->first != "S") continue;
+    int last = a->second;
+    if (range != std::string::npos) {
+      const auto b = numbered(part.substr(range + to.size()));
+      if (!b || b->first != "S") continue;
+      last = b->second;
+    }
+    for (int k = a->second; k <= last; ++k) out.push_back(k);
+  }
+  return out;
+}
+
 PipeSleeves pipeSleeves(const Document& document) {
   return document.kept<PipeSleeves>("pipe_sleeves", [&] { return made(document); });
 }
 
 draw::Table pipeSleeveTable(const Document& document) {
   draw::Table out;
-  out.title = kPipeSleeveTitle;
+  out.title = kSleeveTableTitle;
   const PipeSleeves all = pipeSleeves(document);
   if (all.sleeves.empty()) return out;
   out.headers = {"番号", "管", "貫く所", "位置（通り芯から）", "芯の高さ（GL から）", "基礎天端から", "スリーブの径", "補強筋", "要確認"};
@@ -363,18 +424,30 @@ std::string pipeSleevesJson(const Document& document) {
   return json{{"sleeves", sleeves}, {"in_concrete", inside}}.dump();
 }
 
+namespace {
+// What is near a sleeve, without how near (the table has it): the rows of 「着工前に確かめる事」.
+std::string closeKind(const std::string& words) {
+  const auto begins = [&](const char* w) { return words.rfind(w, 0) == 0; };
+  if (begins("人通口の端から")) return "人通口の端に近い（目安 " + thousands(kSleevePassageMm) + " mm）";
+  if (begins("柱の脇から")) return "柱の脇に近い（目安 " + thousands(kSleeveColumnMm) + " mm）";
+  if (begins("アンカーボルトから")) return "アンカーボルトに近い（目安 " + thousands(kSleeveBoltMm) + " mm）";
+  return words;
+}
+}  // namespace
+
 void siteFitsOfTheSleeves(const Document& document, std::vector<SiteFit>& out) {
   const PipeSleeves all = pipeSleeves(document);
   for (const PipeSleeve& s : all.sleeves) {
     if (s.close.empty()) continue;
     SiteFit f;
     f.kind = "sleeve_near";
-    f.table = kPipeSleeveTitle, f.row = s.name();
     f.at = s.at;
     f.ids = s.runs;
     f.text = "基礎を貫く配管 " + s.name() + "（" + gridPlace(document, s.at.X(), s.at.Y()) + "、" + joined(s.pipes, "・") + "）：" + joined(s.close, "・");
     f.todo = "配管の線を動かすか、スリーブの径と補強筋を決めて入れます（近さはこの図の目安で、法令の値ではありません）";
     f.workOnly = true;
+    f.name = s.name(), f.table = kSleeveTableTitle;
+    for (const std::string& c : s.close) addOnce(f.kinds, std::string(kSleeveTableTitle) + "：" + closeKind(c));
     out.push_back(std::move(f));
   }
   for (const PipeInConcrete& p : all.inside) {
@@ -386,6 +459,8 @@ void siteFitsOfTheSleeves(const Document& document, std::vector<SiteFit>& out) {
              (p.ends ? std::string("で終わっている") : "を " + thousands(p.length) + " mm 通っている");
     f.todo = "配管の線を基礎のコンクリートの外へ動かします";
     f.workOnly = true;
+    f.kinds = {"配管の線が、基礎の" + p.part + (p.ends ? "の中で終わっている" : "の中を通っている")};
+    f.name = p.pipe + "（" + gridPlace(document, p.at.X(), p.at.Y()) + "）";
     out.push_back(std::move(f));
   }
 }

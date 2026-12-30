@@ -43,6 +43,8 @@ struct WorkPaper {
   std::vector<const draw::Table*> tables;  // on the sheet
   const draw::Sheet* sheet = nullptr;      // its words (those not of its tables are read too)
 };
+// Lane drawfix2: a sheet's words, a note's lines as one, without its number (「注5　…」).
+std::vector<std::string> notesWhole(const draw::Sheet& sheet);
 draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vector<SiteFit>& fits);
 
 // `sheets` as above. Whole sentences, for the 図面リスト's notes.

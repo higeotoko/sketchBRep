@@ -25,6 +25,11 @@ inline std::string thousands(double v) {
   for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) s.insert(static_cast<std::size_t>(i), ",");
   return (n < 0 ? "-" : "") + s;
 }
+// 「447.5」, 「455」: a pitch as it is, to the tenth of a millimetre (lane drawfix2: one writing for the marks, the notes, the table).
+inline std::string tenths(double v) {
+  const long long n = std::llround(v * 10.0);
+  return std::to_string(n / 10) + (n % 10 ? "." + std::to_string(std::llabs(n % 10)) : "");
+}
 inline double wordWidth(const std::string& s, double height) {  // as the sheet's layout and check estimate it
   double n = 0;
   for (const char ch : s) {
@@ -297,7 +302,8 @@ inline bool insideBox(const std::vector<Item>& items, const Box2& limit, double 
 
 // A few words by a point: beside it, or led back to it with a short line, the nearest clear place within `reach` paper mm.
 inline std::optional<std::vector<Item>> placeWordNear(const gp_Pnt2d& at, const std::string& words, double height, const Ground& ground, double sp,
-                                                      double reach, const std::function<bool(const std::vector<Item>&)>& within) {
+                                                      double reach, const std::function<bool(const std::vector<Item>&)>& within,
+                                                      int crossing = 1000) {  // the most lines its own may cross (6: along one)
   const double half = wordWidth(words, height) / 2;
   Box2 area;
   area.add(at);
@@ -319,7 +325,7 @@ inline std::optional<std::vector<Item>> placeWordNear(const gp_Pnt2d& at, const 
       }
       if (within && !within(mark)) continue;
       const auto crossed = tryPlace(mark, around, sp, 0.3);
-      if (!crossed || own + *crossed * 3.0 >= cost) continue;
+      if (!crossed || *crossed > crossing || own + *crossed * 3.0 >= cost) continue;
       cost = own + *crossed * 3.0;
       best = std::move(mark);
     }
