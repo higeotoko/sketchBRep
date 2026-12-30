@@ -1385,7 +1385,9 @@ std::vector<PartialDetail> windows(const Details& d) {
     const OpeningRow* row;
     double s, away;
   };
-  std::map<SashWay, Found> best;
+  using Kind = std::pair<SashWay, bool>;  // a 引違い down to the floor (掃き出し) by itself
+  std::map<Kind, Found> best;
+  std::map<Kind, std::vector<const OpeningRow*>> same;
   std::set<std::string> seen;
   for (const Wall& w : d.walls) {
     const double from = gp_Vec(w.a, w.at).Dot(w.along);
@@ -1405,22 +1407,27 @@ std::vector<PartialDetail> windows(const Details& d) {
     if (!seen.insert(w.object->id).second) continue;
     for (const OpeningRow& r : rows) {
       if (r.host != w.object->id || (r.kind != "window" && r.kind != "door") || bay(r)) continue;
-      const auto way = detail::sashWayHere(d.document, *w.object, r);
+      const auto floor = d.levelAt(r.bottom);
+      const RoomInfo* room = r.kind == "door" ? d.roomAt(w.a.Translated(w.along * sOf(r) + w.in * 600.0), floor ? floor->elevation : r.bottom) : nullptr;
+      const auto way = detail::sashWayHere(d.document, *w.object, r, room ? room->name : std::string());
       if (!way) continue;
-      const double s = sOf(r), away = std::abs(s - from) + (r.kind == "window" && r.sill <= 300.0 && *way == SashWay::Sliding ? 1e6 : 0.0);
-      const auto at = best.find(*way);
-      if (at == best.end() || (at->second.wall == &w && away < at->second.away) || (at->second.away >= 1e6 && away < 1e6)) best[*way] = {&w, &r, s, away};
+      const Kind kind{*way, *way == SashWay::Sliding && r.sill < 1.0};
+      same[kind].push_back(&r);
+      const double s = sOf(r), away = std::abs(s - from);
+      const auto at = best.find(kind);
+      if (at == best.end() || (at->second.wall == &w && away < at->second.away)) best[kind] = {&w, &r, s, away};
     }
   }
   std::vector<PartialDetail> out;
-  for (const SashWay way : {SashWay::Sliding, SashWay::Fixed, SashWay::Casement, SashWay::Awning, SashWay::Hung, SashWay::GlassDoor, SashWay::EntranceDoor}) {
-    const auto at = best.find(way);
+  for (const Kind& kind : {Kind{SashWay::Sliding, false}, Kind{SashWay::Fixed, false}, Kind{SashWay::Casement, false}, Kind{SashWay::Awning, false}, Kind{SashWay::Hung, false},
+                           Kind{SashWay::Sliding, true}, Kind{SashWay::GlassDoor, false}, Kind{SashWay::EntranceDoor, false}}) {
+    const auto at = best.find(kind);
     if (at == best.end()) continue;
     const Wall& w = *at->second.wall;
     const OpeningRow& row = *at->second.row;
     const double s = at->second.s;
     const auto level = d.levelAt(row.bottom);
-    detail::WindowPlace place{w.object, &row, w.a, w.along, w.in, s, {}, {}};
+    detail::WindowPlace place{w.object, &row, w.a, w.along, w.in, s, {}, {}, same[kind]};
     const gp_Pnt middle = w.a.Translated(w.along * s);
     if (const RoomInfo* room = d.roomAt(middle.Translated(w.in * 600.0), level ? level->elevation : row.bottom)) place.room = (level ? level->name + " " : std::string()) + room->name;
     if (level) {
@@ -1429,7 +1436,7 @@ std::vector<PartialDetail> windows(const Details& d) {
     }
     auto made = detail::windowDetail(detail::DetailContext{d.document, d.parts}, place);
     if (!made) continue;
-    if (!out.empty()) made->name = std::string(kPartialDetailTitle) + "（窓まわり：" + detail::sashWayName(way) + "）";
+    if (!out.empty() || (row.kind == "door" && !kind.second)) made->name = std::string(kPartialDetailTitle) + "（窓まわり：" + detail::sashWayName(kind.first, kind.second) + "）";
     const gp_Pnt cut = w.a.Translated(w.along * (s + row.width * 0.25));
     draw::ViewSpec spec = d.section(gp_Pnt(cut.X(), cut.Y(), row.bottom + row.height / 2), w.in, made->scale);
     made->view.keyPlan = sectionKeyPlan(d.document, spec, "a");

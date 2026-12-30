@@ -305,13 +305,15 @@ SashSection standard(const SashAsk& ask, bool upright) {
       const bool solid = ask.way == SashWay::EntranceDoor;
       const double out = s.depth - 5.0, thick = solid ? 40.0 : leafDepth(g), stop = out - thick - 3.0;
       const double wide = solid ? 0.0 : 70.0;  // the stile's
-      const double a0 = 16.0, a0Sill = ask.toFloor ? 30.0 : 19.0;
+      const double a0 = 16.0, a0Sill = ask.toFloor ? 48.0 : 19.0;  // at a floor clear of it
       for (const End& e : {upright ? sill : low, high}) {
         const bool atSill = upright && e.side == SashSide::Low;
         const std::vector<Plate> stops{{0.0, 27.0, stop - kMetal, stop}, {27.0 - kMetal, 27.0, stop - kMetal, stop + 1.5}};
-        if (atSill) sillBody({{16.0, 40.0, stop - kMetal, stop}, {38.0, 40.0, 25.0, stop}});
+        if (atSill && ask.toFloor)  // closed over, level with the floors on both sides; the stop stands up from it
+          sillBody({{16.0, 57.0, stop - kMetal, stop}, {38.0, 40.0, 25.0, s.depth - 2.0}, {11.0, 40.0, s.depth - 2.0 - kMetal, s.depth - 2.0}});
+        else if (atSill) sillBody({{16.0, 40.0, stop - kMetal, stop}, {38.0, 40.0, 25.0, stop}});
         else frameEnd(m, e, e.side == SashSide::High ? s.insetHigh : s.insetLow, stops);
-        m.add(e, SashRole::Gasket, -1, SashMaterial::Rubber, {{atSill ? 33.0 : 22.0, atSill ? 38.0 : 26.0, stop, stop + 3.0}});
+        m.add(e, SashRole::Gasket, -1, SashMaterial::Rubber, {{atSill ? (ask.toFloor ? 51.0 : 33.0) : 22.0, atSill ? (ask.toFloor ? 56.0 : 38.0) : 26.0, stop, stop + 3.0}});
         if (!solid) rail(m, e, SashRole::Leaf, 0, g, atSill ? a0Sill : a0, 0.0, (atSill ? a0Sill : a0) + wide, (atSill ? a0Sill : a0) + wide + 9.0, out);
       }
       const double from = upright ? foot + a0Sill : a0, to = s.span - a0;

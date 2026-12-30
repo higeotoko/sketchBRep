@@ -124,9 +124,10 @@ struct WindowPlace {
   gp_Vec along, in;    // along it, and into the room
   double s = 0;        // the window's middle along it
   std::string room, heights;
+  std::vector<const OpeningRow*> same;  // every opening of an outer wall that opens the same way
 };
-std::optional<SashWay> sashWayHere(const Document& document, const Object& wall, const OpeningRow& row);  // none: no sash
-const char* sashWayName(SashWay way);
+std::optional<SashWay> sashWayHere(const Document& document, const Object& wall, const OpeningRow& row, const std::string& room);  // none: no sash
+const char* sashWayName(SashWay way, bool toFloor);
 std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPlace& p);
 void setRow(draw::Table& t, const std::string& part, const std::string& words);  // changed, or added
 }  // namespace sbr::doc::detail
