@@ -5059,6 +5059,7 @@ void MoveTool::resetState() {
   moving_ = false;
   stretch_.reset();
   corners_.reset();
+  if (opening_) frameFollow_.clear(host_.viewport());  // lane guide2
   opening_.reset();
   planCursor_.reset();
   copy_ = false;
@@ -5116,6 +5117,7 @@ void MoveTool::mouseMove(const ToolEvent& e) {
                                    : QObject::tr("（面内を自由に。←→で壁沿い、↑で上下）");
     if (d.Magnitude() <= tolerance::kMinDimension) {
       host_.viewport().clearPreview();
+      frameFollow_.clear(host_.viewport());
       host_.setStatus((copy_ ? QObject::tr("開口 %1 をコピー［コピー］: 置く先をクリック、または距離を入力")
                              : QObject::tr("開口 %1 を移動: 動かす先をクリック、または距離を入力（Ctrl でコピー）"))
                           .arg(opening_->index) + keys);
@@ -5128,17 +5130,22 @@ void MoveTool::mouseMove(const ToolEvent& e) {
       // In a plan, over another wall: the copy goes into that wall (docs/119).
       const auto other = planCursor_ ? host_.modeler().wallAt(*planCursor_) : std::nullopt;
       if (other && *other != opening_->host) {
+        frameFollow_.clear(host_.viewport());
         host_.setStatus(QObject::tr("開口 %1 を %2 へコピー［コピー］: クリックで、この位置を真ん中にあけます（同じ腰高）")
                             .arg(opening_->index)
                             .arg(objectName(host_, *other)) + keys);
         return;
       }
     }
+    const QString along = frameFollow_.show(host_.viewport(), host_.modeler(), opening_->host, opening_->index, copy_, [&](doc::Modeler::OpeningInfo& o) {
+      const gp_Vec inFace = gp_Vec(opening_->along) * d.Dot(gp_Vec(opening_->along)) + gp_Vec(gp::DZ()) * d.Z();
+      o.center.Translate(inFace), o.bottom += d.Z();
+    });
     if (copy_) {
       host_.setStatus(QObject::tr("開口 %1 をコピー［コピー］: クリックで確定、または距離を入力。続けて「*3」で同じ間隔に 3 つ（左端から %2 ／ 腰高 %3）  [%4]")
                           .arg(opening_->index)
                           .arg(mm(opening_->offset + d.Dot(gp_Vec(opening_->along))), mm(opening_->sill + d.Z()),
-                               snapLabel(r.kind)) + keys);
+                               snapLabel(r.kind)) + along + keys);
       return;
     }
     const Status possible = host_.modeler().canMoveOpening(opening_->host, opening_->index, d);
@@ -5146,7 +5153,7 @@ void MoveTool::mouseMove(const ToolEvent& e) {
       host_.setStatus(QObject::tr("開口 %1 を移動: クリックで確定、または距離を入力（左端から %2 ／ 腰高 %3）  [%4]")
                           .arg(opening_->index)
                           .arg(mm(opening_->offset + d.Dot(gp_Vec(opening_->along))), mm(opening_->sill + d.Z()),
-                               snapLabel(r.kind)) + keys);
+                               snapLabel(r.kind)) + along + keys);
     } else {
       host_.setStatus(QObject::tr("ここには動かせません: %1").arg(userMessage(QString::fromStdString(possible.message()))) + keys);
     }

@@ -520,6 +520,7 @@ void OpeningGrips::cancel() {
   if (grab_ && grab_->dragging) {
     host_.viewport().hideSnap();
     host_.viewport().setPreview(TopoDS_Shape());
+    follow_.clear(host_.viewport());
     host_.setMeasurement(QString(), QString());
   }
   grab_.reset();
@@ -547,6 +548,10 @@ void OpeningGrips::preview(const Grab& g) {
                                   : openingBox(g.center, g.normal, g.along, g.bottom, g.height, g.depth, from, to),
                               true);
   const doc::Modeler& m = host_.modeler();
+  const QString along = follow_.show(host_.viewport(), m, g.host, g.index, false, [&](doc::Modeler::OpeningInfo& o) {  // lane guide2
+    o.center.Translate(gp_Vec(g.along) * ((from + to) / 2));
+    o.along = o.width = to - from;
+  });
   const auto info = infoOf(m, g.host, g.index);
   const QString name = QObject::tr("開口 %1").arg(g.index);
   if (g.end == 0) {
@@ -554,15 +559,15 @@ void OpeningGrips::preview(const Grab& g) {
                                                           : m.canMoveOpening(g.host, g.index, gp_Vec(g.along) * g.t);
     const double offset = info ? info->offset + g.t : g.t;
     host_.setMeasurement(QObject::tr("距離"), mm0(std::abs(g.t)));
-    host_.setStatus(can ? QObject::tr("%1 を壁に沿って %2 動かす（壁の端から %3）%4。離すと決まります。Esc でやめる")
-                              .arg(name, mm0(g.t), mm0(offset), snapNote(g.snapped))
+    host_.setStatus(can ? QObject::tr("%1 を壁に沿って %2 動かす（壁の端から %3）%4%5。離すと決まります。Esc でやめる")
+                              .arg(name, mm0(g.t), mm0(offset), snapNote(g.snapped), along)
                         : QObject::tr("%1 はそこへは動かせません：%2")
                               .arg(name, userMessage(QString::fromStdString(can.message()))));
   } else {
     const double width = g.width + (g.end < 0 ? -g.t : g.t);
     host_.setMeasurement(QObject::tr("幅"), mm0(width));
-    host_.setStatus(QObject::tr("%1 の幅 %2 → %3（%4の端を動かし、反対の端はそのまま）%5。離すと決まります。Esc でやめる")
-                        .arg(name, mm0(g.width), mm0(width), g.end < 0 ? QObject::tr("左") : QObject::tr("右"), snapNote(g.snapped)));
+    host_.setStatus(QObject::tr("%1 の幅 %2 → %3（%4の端を動かし、反対の端はそのまま）%5%6。離すと決まります。Esc でやめる")
+                        .arg(name, mm0(g.width), mm0(width), g.end < 0 ? QObject::tr("左") : QObject::tr("右"), snapNote(g.snapped), along));
   }
 }
 
@@ -609,6 +614,7 @@ Status OpeningGrips::commit(const Grab& g, double t) {
   if (width < kMinWidth - tolerance::kLinear) return Status::failure("The opening would be too narrow");
   const gp_Vec shift = gp_Vec(g.along) * (t / 2);
   const bool growing = width > g.width;
+  return m.asOneOpeningEdit(g.host, "Opening Size", [&]() -> Status {  // lane guide2: the frame follows the end as it is let go
   doc::CommandStack& history = m.history();
   history.beginGroup("Opening Size");
   Status s = Status::success();
@@ -629,6 +635,7 @@ Status OpeningGrips::commit(const Grab& g, double t) {
   }
   history.endGroup();
   return s;
+  });
 }
 
 void OpeningGrips::reselect(const doc::ObjectId& hostId, const std::string& id) {
@@ -650,6 +657,7 @@ bool OpeningGrips::mouseRelease(const ToolEvent& e) {
     return true;
   }
   host_.viewport().setPreview(TopoDS_Shape());
+  follow_.clear(host_.viewport());
   host_.viewport().hideSnap();
   if (std::abs(g.t) < 0.5) {
     host_.setMeasurement(QString(), QString());

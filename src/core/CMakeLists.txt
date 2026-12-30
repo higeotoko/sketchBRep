@@ -181,6 +181,7 @@ add_library(sbr_core STATIC
   src/DrawingSetCheck.cpp  # lane drawcheck
   src/DrawingSetModel.cpp  # lane effects1
   src/EditEffects.cpp  # lane effects1
+  src/OpeningFollow.cpp  # lane guide2
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyDesignStatement.cpp  # docs/lanes/energydoc.md

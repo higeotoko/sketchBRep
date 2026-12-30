@@ -140,6 +140,7 @@
 #include "AuditReads.h"
 #include "KeptInputs.h"  // lane mcpaudit2
 #include "ToldBeside.h"  // lane fuzz1
+#include "sbr/doc/OpeningFollow.h"  // lane guide2
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include "sbr/geom/FaceRef.h"
@@ -4181,8 +4182,8 @@ const std::vector<CommandDef>& commands() {
        "Resize the rectangular openings of 'host' ('openings': ids or numbers from list_openings, default all) to "
        "'width' and/or 'height' (mm). The horizontal centre and the sill stay put ('keep': \"sill\", "
        "default) or the centre stays ('keep': \"center\"). Stays parametric; one undo step. For many walls "
-       "use edit_each with host \"$id\".",
-       SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
+       "use edit_each with host \"$id\". The frame beside it follows (see move_opening 'frame_followed'; 'frame_follows': false leaves it).",
+       SCHEMA({"type": "object", "properties": {"frame_follows": {"type": "boolean"}, "host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "width": {"type": "number"},
                "height": {"type": "number"}, "keep": {"enum": ["sill", "center"]}}, "required": ["host"]}),
        [](doc::Modeler& m, const json& a) {
@@ -4204,8 +4205,8 @@ const std::vector<CommandDef>& commands() {
        "(採光・換気・排煙・外皮), 立面・断面・展開・姿図, IFC and the frame's まぐさ (generate_frame again) take the shape as it is. "
        "Refused where it would come over the wall's own top, onto another opening or under a bay window. Whether a sash is "
        "made, or opens, in this shape is not said (未評価); a catalog product is not put on it. One undo step. Returns "
-       "'openings': [{index, left, right, area_m2}].",
-       SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
+       "'openings': [{index, left, right, area_m2}]. The frame beside it follows (see move_opening 'frame_followed'; 'frame_follows': false leaves it).",
+       SCHEMA({"type": "object", "properties": {"frame_follows": {"type": "boolean"}, "host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "left": {"type": "number", "minimum": 0},
                "right": {"type": "number", "minimum": 0}, "under": {"enum": ["roof", "ceiling"]}, "clearance": {"type": "number", "minimum": 0}},
                "required": ["host"]}),
@@ -4250,8 +4251,8 @@ const std::vector<CommandDef>& commands() {
        "'to_host' (another wall) and 'at': [x, y] or [x, y, z], where along that wall it is centred (same sill "
        "height; cut from the side facing the way the original does). 'count' (default 1) copies along 'by' "
        "repeatedly (an array). Refused, with nothing changed, where a copy would not fit or would overlap. One "
-       "undo step. Returns the new ids.",
-       SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
+       "undo step. Returns the new ids. The frame beside it follows (see move_opening 'frame_followed'; 'frame_follows': false leaves it).",
+       SCHEMA({"type": "object", "properties": {"frame_follows": {"type": "boolean"}, "host": {"type": "string"},
                "opening": {"type": ["string", "integer"]},
                "by": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                "to_host": {"type": "string"}, "at": {"type": "array", "items": {"type": "number"}},
@@ -4289,8 +4290,8 @@ const std::vector<CommandDef>& commands() {
        "'by': [dx, dy, dz] (world mm; only the part along the wall and up / down counts) or 'offset' and / "
        "or 'sill_height' as list_openings reports them (from the wall's left end seen from the cut side, "
        "and above the wall's bottom). The opening keeps its id, size and fitting; it must stay inside the "
-       "wall and clear of the other openings (otherwise nothing changes). One undo step.",
-       SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
+       "wall and clear of the other openings (otherwise nothing changes). One undo step. The columns at its sides, まぐさ, 窓台 and 間柱 follow in the same step, sizes set by hand kept, nothing generated again: 'frame_followed' = {moved, added, removed, stays (columns that must not move, with why), proposals, notes, checks}; 'frame_follows': false leaves the frame.",
+       SCHEMA({"type": "object", "properties": {"frame_follows": {"type": "boolean"}, "host": {"type": "string"},
                "opening": {"type": ["string", "integer"]},
                "by": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                "offset": {"type": "number"}, "sill_height": {"type": "number"}},
@@ -4318,8 +4319,8 @@ const std::vector<CommandDef>& commands() {
       {"delete_openings",
        "Remove openings of 'host' ('openings': ids or numbers from list_openings): the wall is whole again "
        "there. Their fittings go with them; the other openings keep their ids, sizes and fittings (their "
-       "numbers shift). One undo step.",
-       SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
+       "numbers shift). One undo step. The frame beside it follows (see move_opening 'frame_followed'; 'frame_follows': false leaves it).",
+       SCHEMA({"type": "object", "properties": {"frame_follows": {"type": "boolean"}, "host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}, "minItems": 1}},
                "required": ["host", "openings"]}),
        [](doc::Modeler& m, const json& a) {
@@ -6626,8 +6627,8 @@ const std::vector<CommandDef>& commands() {
        "with its size and product: a type named after a catalog product puts that product on whole (size, 品番, performance, "
        "防火設備), another type its registered size; 'said' tells the sizes before and after, also of a size typed by hand. "
        "'only': {host, opening}: that opening alone, in place of 'mark' (with type_name). 'misfits': where type, size and "
-       "catalog product do not agree afterwards.",
-       SCHEMA({"type": "object", "properties": {"mark": {"type": "string"}, "type_name": {"type": "string"},
+       "catalog product do not agree afterwards. The frame beside it follows (see move_opening 'frame_followed'; 'frame_follows': false leaves it).",
+       SCHEMA({"type": "object", "properties": {"frame_follows": {"type": "boolean"}, "mark": {"type": "string"}, "type_name": {"type": "string"},
                "only": {"type": "object"}, "width": {"type": "number"},
                "height": {"type": "number"}, "fitting": {"type": "object"}, "product": {"type": "string"},
                "like": {"type": "object"}}}),
@@ -10600,8 +10601,8 @@ const std::vector<CommandDef>& commands() {
        "{direction x|y|along, shift_mm (the least move into a bay with no column or brace, as wide as it), width_mm, "
        "centre_shift_mm}, text}; the opening is placed anyway (told, never refused or moved). docs/lanes/slopewin1.md: "
        "'top_left' / 'top_right' (mm over the sill), or 'top_under' \"roof\" / \"ceiling\" with 'top_clearance': the new "
-       "openings' top edge not level, as set_opening_top, in the same step ('height' may be left out with both heights).",
-       SCHEMA({"type": "object", "properties": {
+       "openings' top edge not level, as set_opening_top, in the same step ('height' may be left out with both heights). The frame beside it follows (see move_opening 'frame_followed'; 'frame_follows': false leaves it).",
+       SCHEMA({"type": "object", "properties": {"frame_follows": {"type": "boolean"}, 
          "host": {"type": "string"}, "face_normal": {"type": "array", "items": {"type": "number"}},
          "count": {"type": "integer"}, "width": {"type": "number"}, "height": {"type": "number"},
          "sill": {"type": "number"}, "spacing": {"type": "number"},
@@ -12425,6 +12426,16 @@ std::string advisedRefusal(const Context& c, const std::string& name, const std:
   return help::refusal(name, help::advised(why, request.value("args", json::object()), schema, model), schema);
 }
 
+// Lane guide2: 'frame_follows': false of a command on openings: the frame beside them stays for this command.
+struct FrameFollows {
+  doc::Modeler& modeler;
+  const bool was;
+  FrameFollows(doc::Modeler& m, const json& args) : modeler(m), was(m.frameFollows()) {
+    if (args.contains("frame_follows") && args.at("frame_follows") == false) modeler.setFrameFollows(false);
+  }
+  ~FrameFollows() { modeler.setFrameFollows(was); }
+};
+
 json run(const Context& c, const json& request, int depth) {
   json schema = json::object();  // of the command found, for a refusal to say what it takes
   std::string name;
@@ -12452,6 +12463,7 @@ json run(const Context& c, const json& request, int depth) {
     for (const CommandDef& def : commands()) {
       if (name != def.name) continue;
       schema = argumentsOf(def);
+      const FrameFollows follows(c.modeler, args);  // lane guide2
       return json{{"ok", true}, {"result", runKnown(name, def.description, schema, args, known, [&](const json& a) { return def.run(c.modeler, a); })}};
     }
     for (const CommandApi::Extension& e : c.extensions) {
@@ -12576,6 +12588,40 @@ json effectsJson(const doc::EditEffects& e, const char* level, double ms) {
               {"note", "the checks' answers compared, before and after; not a judgement, and nothing is said of what is in not_looked_at"}};
 }
 
+// Lane guide2: what of the frame went along with the openings, each edit's after another, and what of the frame's checks is
+// another answer now (against the model before the first of them).
+json frameFollowedJson(const doc::Modeler& m, const std::vector<doc::Modeler::FrameFollowed>& followed, bool checks) {
+  json out = json::object();
+  std::string words;
+  for (const auto& f : followed) {
+    const json one = json::parse(doc::followJson(*f.plan));
+    if (out.empty()) out = one;
+    else
+      for (const auto& [key, value] : one.items()) {
+        if (value.is_array() && out.contains(key)) out[key].insert(out[key].end(), value.begin(), value.end());
+        else if (key == "fittings") out[key] = out.value(key, 0) + value.get<int>();
+        else if (!value.is_array()) out[key] = value;
+      }
+    const std::string said = doc::followWords(*f.plan);
+    if (!said.empty() && words.size() < 4000) words += (words.empty() ? "" : "\n") + said;
+  }
+  out["text"] = words;
+  if (checks) {
+    const auto from = std::chrono::steady_clock::now();
+    try {
+      const auto changed = doc::compareFrameChecks(*followed.front().before, m.document());
+      const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+      out["checks"] = effectsJson(changed, "frame (stages 7 and 8)", ms);
+      out["checks"]["text"] = doc::frameCheckWords(changed);
+    } catch (const std::exception& e) {
+      out["checks"] = {{"not_looked_at", {std::string("壁量・筋かい・金物・梁の点検（読めませんでした：") + e.what() + "）"}}};
+    } catch (const Standard_Failure& e) {
+      out["checks"] = {{"not_looked_at", {"壁量・筋かい・金物・梁の点検（読めませんでした：" + sbr::kernelMessage(e) + "）"}}};
+    }
+  }
+  return out;
+}
+
 // The answer as text: a broken byte in it (a path, another program's name) must not take the program down.
 std::string answerText(const json& answer) { return answer.dump(-1, ' ', false, json::error_handler_t::replace); }
 
@@ -12625,6 +12671,7 @@ std::string CommandApi::execute(const std::string& requestJson) {
   const bool trial = !inGroup && !modeler_.history().inTrial();
   if (trial) modeler_.history().beginTrial();
   toldBeside().clear();
+  modeler_.takeFrameFollowed();  // lane guide2: of this command alone
   json result = run(Context{modeler_, options_, extensions_, *this}, request, 0);
   if (result.value("ok", false))
     for (const std::string& note : toldBeside()) sayBeside(note);  // lane fuzz1
@@ -12645,6 +12692,8 @@ std::string CommandApi::execute(const std::string& requestJson) {
     if (result.value("ok", false)) result = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
   }
   if (trial) modeler_.history().endTrial(result.value("ok", false));
+  if (const auto followed = modeler_.takeFrameFollowed(); !followed.empty() && result.value("ok", false) && result.contains("result") && result["result"].is_object())
+    result["result"]["frame_followed"] = frameFollowedJson(modeler_, followed, !wantsEffects);  // lane guide2
   if (wantsEffects && result.value("ok", false)) {  // lane effects1
     json said;
     if (!edits) {
