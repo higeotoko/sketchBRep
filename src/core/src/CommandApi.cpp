@@ -43,6 +43,7 @@
 #include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
 #include "sbr/doc/EnergyHouse.h"  // docs/lanes/energy5.md
 #include "sbr/doc/EnergyHouseCandidates.h"  // docs/lanes/energy6.md
+#include "sbr/doc/EnergyHouseHistory.h"  // docs/lanes/energy6.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingSetCheck.h"
@@ -6231,6 +6232,29 @@ const std::vector<CommandDef>& commands() {
          must(doc::takeHouseCandidates(m, fields, &taken));
          return json{{"taken", taken}};
        }},
+      {"energy_house_history",  // docs/lanes/energy6.md §3
+       "A3-2 段3: the last results of the 一次エネ as sent (up to 10, run 0 the last): when, version, BEI, the design energy by "
+       "use, the equipment fields and the envelope's values of that moment. 'comparison': run 'before' (default 1) against run "
+       "'after' (0): line (BEI 前回 → 今回), results, fields, conditions (before, after, change). 'stale': words when something "
+       "changed after the last send — say it; the new BEI is not known before a send, never estimate it.",
+       SCHEMA({"type": "object", "properties": {"before": {"type": "integer"}, "after": {"type": "integer"}}}),
+       [](doc::Modeler& m, const json& a) {
+         const int before = a.value("before", 1), after = a.value("after", 0);
+         if (before < 0 || after < 0) throw ApiError("'before' and 'after' are run numbers (0 the last)");
+         return json::parse(doc::houseHistoryJson(m.document(), static_cast<std::size_t>(before), static_cast<std::size_t>(after)));
+       }},
+      {"restore_energy_house",  // docs/lanes/energy6.md §3
+       "A3-2 段3: put the 一次エネ equipment fields back as they were at 'run' of energy_house_history (0: the last sent), one "
+       "undo step. The envelope, the rooms and the last result stay; the drawings keep the last result sent. Read back with "
+       "energy_house_info.",
+       SCHEMA({"type": "object", "properties": {"run": {"type": "integer"}}, "required": ["run"]}),
+       [](doc::Modeler& m, const json& a) {
+         const int run = a.at("run").get<int>();
+         if (run < 0) throw ApiError("'run' is a run number of energy_house_history (0 the last)");
+         std::string words;
+         must(doc::restoreHouseRun(m, static_cast<std::size_t>(run), &words));
+         return json{{"message", words}};
+       }},
       {"export_house_xml",  // docs/lanes/energy5.md: the same XML in a file (nothing is sent)
        "A3-2 段3: write the 一次エネ (住宅版) XML (energy_house_info's 'xml', with the declaration, UTF-8) to 'path' (.xml). "
        "Written as it is even with inputs missing ('missing' lists them). Nothing is sent anywhere.",
@@ -11884,7 +11908,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "energy_document_review",  // docs/lanes/energy3.md
       "energy_web_info",  // docs/lanes/energy4.md
       "energy_house_info",  // docs/lanes/energy5.md
-      "energy_house_candidates",  // docs/lanes/energy6.md
+      "energy_house_candidates", "energy_house_history",  // docs/lanes/energy6.md
       "spec_inputs",  // docs/lanes/interior1.md
       "finish_materials", "beam_holes",  // lane finishspec1
       "check_interference", "saved_selections"};  // lane smalltools
@@ -11978,7 +12002,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_room_ventilation", "room_opening_inputs"}, {"set_ventilation_calc", "ventilation_calc"},
       {"set_envelope_inputs", "envelope_inputs"},  // docs/lanes/energy1.md
       {"send_envelope_xml", "energy_web_info"},  // docs/lanes/energy4.md (the app's command: keeps the result)
-      {"take_energy_house_candidates", "energy_house_info"},  // docs/lanes/energy6.md
+      {"take_energy_house_candidates", "energy_house_info"}, {"restore_energy_house", "energy_house_info"},  // docs/lanes/energy6.md
       {"set_energy_house", "energy_house_info"}, {"send_house_xml", "energy_house_info"},  // docs/lanes/energy5.md
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},

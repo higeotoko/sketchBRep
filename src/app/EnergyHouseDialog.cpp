@@ -38,6 +38,7 @@
 #include "MainWindow.h"
 #include "sbr/doc/EnergyHouse.h"
 #include "sbr/doc/EnergyHouseCandidates.h"
+#include "sbr/doc/EnergyHouseHistory.h"
 #include "sbr/doc/EnergyWeb.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Schedules.h"
@@ -287,13 +288,46 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
 
   auto* resultBox = new QGroupBox(tr("結果（Web プログラム）"));
   auto* resultLayout = new QVBoxLayout(resultBox);
-  auto* result = new QTableWidget(0, 2);
+  // docs/lanes/energy6.md §3: 「前回 → 今回」, whether the last is old, which earlier one it is compared with
+  auto* change = new QLabel;
+  change->setObjectName(QStringLiteral("energyHouseChange"));
+  change->setWordWrap(true);
+  QFont large = bold;
+  large.setPointSizeF(large.pointSizeF() * 1.25);
+  change->setFont(large);
+  resultLayout->addWidget(change);
+  auto* stale = new QLabel;
+  stale->setObjectName(QStringLiteral("energyHouseStale"));
+  stale->setWordWrap(true);
+  resultLayout->addWidget(stale);
+  auto* runRow = new QWidget;
+  auto* runLayout = new QHBoxLayout(runRow);
+  runLayout->setContentsMargins(0, 0, 0, 0);
+  auto* runs = new QComboBox;
+  runs->setObjectName(QStringLiteral("energyHouseRuns"));
+  runs->setToolTip(tr("送った結果は最近の %1 回分が残ります").arg(doc::kHouseRunsKept));
+  auto* restore = new QPushButton(tr("設備をこの時に戻す"));
+  restore->setObjectName(QStringLiteral("energyHouseRestore"));
+  restore->setAutoDefault(false);
+  restore->setToolTip(tr("設備の欄だけを、選んだ結果を送った時に戻します（1 回の元に戻す）。外皮と室は今のモデルのままです"));
+  runLayout->addWidget(new QLabel(tr("くらべる相手")));
+  runLayout->addWidget(runs, 1);
+  runLayout->addWidget(restore);
+  resultLayout->addWidget(runRow);
+  auto* result = new QTableWidget(0, 4);
   result->setObjectName(QStringLiteral("energyHouseResult"));
-  result->setHorizontalHeaderLabels({tr("項目"), tr("値")});
+  result->setHorizontalHeaderLabels({tr("項目"), tr("今回"), tr("前回"), tr("増減")});
   result->setEditTriggers(QAbstractItemView::NoEditTriggers);
   result->horizontalHeader()->setStretchLastSection(true);
-  result->setMaximumHeight(140);
-  resultLayout->addWidget(result);
+  result->setMaximumHeight(170);
+  auto* resultSides = new QHBoxLayout;
+  resultSides->addWidget(result, 3);
+  auto* changed = new QListWidget;  // what was changed between the two
+  changed->setObjectName(QStringLiteral("energyHouseChanged"));
+  changed->setMaximumHeight(170);
+  changed->setWordWrap(true);
+  resultSides->addWidget(changed, 2);
+  resultLayout->addLayout(resultSides);
   auto* resultNote = new QLabel;
   resultNote->setObjectName(QStringLiteral("energyHouseResultNote"));
   resultNote->setWordWrap(true);
@@ -424,7 +458,71 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     return true;
   };
   auto missingFields = std::make_shared<std::vector<std::string>>();
-  const auto refresh = [this, summary, send, missingLabel, missing, missingFields, notes, info, xmlText, result, resultNote,
+  // docs/lanes/energy6.md §3: the last result, beside the earlier one chosen
+  const auto showResult = [this, change, stale, runs, runRow, restore, result, changed] {
+    const std::vector<doc::HouseRun> all = doc::houseRuns(modeler_.document());
+    const auto choice = static_cast<std::size_t>(std::max(0, runs->currentData().toInt()));
+    const bool compared = !all.empty() && choice > 0 && choice < all.size();
+    const doc::HouseComparison c = compared ? doc::compareHouseRuns(all[choice], all.front()) : doc::HouseComparison{};
+    const auto words = [](const std::string& s) { return s.empty() ? QStringLiteral("―") : QString::fromStdString(s); };
+    change->setText(compared ? QString::fromStdString(c.line) : all.empty() ? QString() : tr("BEI %1").arg(words(all.front().value("BEI_gn_du"))));
+    change->setVisible(!all.empty());
+    runRow->setVisible(!all.empty());
+    restore->setEnabled(choice < all.size() && all[choice].spec.has_value());
+    const QString old = QString::fromStdString(doc::staleHouseResult(modeler_.document()));
+    stale->setText(old);
+    stale->setVisible(!old.isEmpty());
+    showMeaning(stale, Meaning::Attention);
+    result->setRowCount(0);
+    result->setColumnHidden(2, !compared);
+    result->setColumnHidden(3, !compared);
+    const auto add = [&](const QString& label, const QString& now, const QString& before, const QString& by, bool lower, bool plain) {
+      const int row = result->rowCount();
+      result->insertRow(row);
+      const QStringList cells{label, now, before, by};
+      for (int i = 0; i < cells.size(); ++i) result->setItem(row, i, new QTableWidgetItem(cells[i]));
+      if (!plain && (by.startsWith(QLatin1Char('+')) || by.startsWith(QLatin1Char('-'))))
+        showMeaning(result->item(row, 3), (by.startsWith(QLatin1Char('-')) == lower) ? Meaning::Good : Meaning::Attention);
+    };
+    const auto withUnit = [&](const std::string& v, const std::string& unit) {
+      return words(v) + (v.empty() || unit.empty() ? QString() : QStringLiteral(" ") + QString::fromStdString(unit));
+    };
+    if (compared) {
+      for (const doc::HouseChange& h : c.results)  // less is better; a deduction: more is; the standard: neither
+        add(QString::fromStdString(h.label), withUnit(h.after, h.unit), withUnit(h.before, h.unit), QString::fromStdString(h.change),
+            h.key.rfind("E_S_", 0) != 0, h.key == "E_ST_gn_du_GJ_WO");
+    } else if (!all.empty()) {
+      for (const doc::HouseResultLine& l : doc::houseResultLines())
+        if (const std::string v = all.front().value(l.key); !v.empty()) add(QString::fromStdString(l.label), withUnit(v, l.unit), {}, {}, true, true);
+    }
+    result->resizeColumnsToContents();
+    changed->clear();
+    changed->setVisible(compared);
+    if (!compared) return;
+    for (const auto* list : {&c.fields, &c.conditions})
+      for (const doc::HouseChange& h : *list)
+        changed->addItem(tr("%1：%2 → %3").arg(QString::fromStdString(h.label), h.before.empty() ? tr("（空）") : QString::fromStdString(h.before),
+                                               h.after.empty() ? tr("（空）") : QString::fromStdString(h.after)));
+    if (changed->count() == 0 && c.notes.empty()) changed->addItem(tr("変えた欄はありません"));
+    for (const std::string& n : c.notes) changed->addItem(tr("注：") + QString::fromStdString(n));
+  };
+  const auto fillRuns = [this, runs] {  // the earlier one stays chosen while it is there; else the one before the last
+    const std::vector<doc::HouseRun> all = doc::houseRuns(modeler_.document());
+    const QString chosen = runs->currentData(Qt::UserRole + 1).toString();
+    const QSignalBlocker block(runs);
+    runs->clear();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      const QString at = QString::fromStdString(all[i].sentAt).left(16).replace(QLatin1Char('T'), QLatin1Char(' '));
+      runs->addItem(tr("%1%2　BEI %3").arg(i == 0 ? tr("今回（最後に送った結果）") : i == 1 ? tr("前回 ") : QString(), at,
+                                           QString::fromStdString(all[i].value("BEI_gn_du"))),
+                    static_cast<int>(i));
+      runs->setItemData(static_cast<int>(i), QString::fromStdString(all[i].sentAt), Qt::UserRole + 1);
+    }
+    const int at = chosen.isEmpty() ? -1 : runs->findData(chosen, Qt::UserRole + 1);
+    runs->setCurrentIndex(at > 0 ? at : all.size() > 1 ? 1 : all.empty() ? -1 : 0);
+  };
+  connect(runs, &QComboBox::activated, &dialog, showResult);
+  const auto refresh = [this, summary, send, missingLabel, missing, missingFields, notes, info, xmlText, resultNote, fillRuns, showResult,
                         candidates, showHints] {
     const doc::Document& document = modeler_.document();
     const doc::HouseXml xml = doc::energyHouseXml(document);
@@ -460,23 +558,26 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
                                       : tr("まだ無い（先に外皮を送る）")));
     xmlText->setPlainText(QString::fromStdString(xml.house));
     const auto record = doc::houseWebRecord(document);
-    result->setRowCount(0);
-    if (record)
-      for (const doc::HouseResultLine& l : doc::houseResultLines()) {
-        const auto it = record->values.find(l.key);
-        if (it == record->values.end()) continue;
-        const int row = result->rowCount();
-        result->insertRow(row);
-        result->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(l.label)));
-        result->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(it->second + (l.unit.empty() ? "" : " " + l.unit))));
-      }
-    result->resizeColumnsToContents();
+    fillRuns();
+    showResult();
     resultNote->setText(!record ? tr("まだ送っていません。結果は計画概要（省エネ計算の結果・一次エネ）と申請図の工程 9 に残ります。")
                                 : tr("%1\n%2")
                                       .arg(QString::fromStdString(doc::houseWebResultLine(*record)))
                                       .arg(record->hash == xml.hash ? tr("今のモデルと設備の値で送った結果です。")
                                                                     : tr("送った後に変わりました（古い結果）。送り直すか、XML を書き出します。")));
   };
+  connect(restore, &QPushButton::clicked, &dialog, [this, runs, store, load, refresh, &dialog] {
+    if (!store()) return;  // what was being chosen is a step of its own: 元に戻す gives it back
+    std::string words;
+    if (const Status s = doc::restoreHouseRun(modeler_, static_cast<std::size_t>(std::max(0, runs->currentData().toInt())), &words); !s) {
+      QMessageBox::information(&dialog, tr("一次エネの設備"), QString::fromStdString(s.message()));
+      return;
+    }
+    load();
+    refresh();
+    refreshPanels();
+    setStatus(QString::fromStdString(words));
+  });
   load();
   refresh();
 
@@ -545,6 +646,11 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     QApplication::restoreOverrideCursor();
     refresh();
     if (done.result.ok && done.message.empty()) {
+      const std::vector<doc::HouseRun> all = doc::houseRuns(modeler_.document());
+      if (const std::string line = all.size() > 1 ? doc::compareHouseRuns(all[1], all[0]).line : std::string(); !line.empty()) {
+        setStatus(tr("Web プログラムの結果：%1。計画概要・工程 9 に残しました").arg(QString::fromStdString(line)));
+        return;
+      }
       setStatus(tr("Web プログラムの結果を受け取りました：BEI %1（%2）。計画概要・工程 9 に残しました")
                     .arg(QString::fromStdString(done.result.text("BEI_gn_du")), QString::fromStdString(done.result.text("STATUS_gn_p"))));
       return;

@@ -12,6 +12,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/EnergyHouse.h"
 #include "sbr/doc/EnergyHouseCandidates.h"
+#include "sbr/doc/EnergyHouseHistory.h"
 #include "sbr/doc/EnergyWeb.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -427,4 +428,121 @@ TEST_F(EnergyHouse6, CandidatesForTheEquipmentAdded) {
   EXPECT_EQ(c["cg.unit"]["value"], "SOFC");
   EXPECT_EQ(c["hw.type"]["value"], "Cogeneration");
   EXPECT_EQ(c["heating.method"]["value"], "Central");
+}
+
+// ---- §3: the results kept, one against the other
+
+namespace {
+HouseWebResult answer(const char* bei, const char* total, const char* heat, const char* water, const char* pv = "0") {
+  return parseHouseWebResult(200, std::string("<response><BEI_gn_du>") + bei + "</BEI_gn_du><STATUS_gn_p>達成</STATUS_gn_p><E_T_gn_du_GJ_WO>" + total +
+                                      "</E_T_gn_du_GJ_WO><E_ST_gn_du_GJ_WO>34.4</E_ST_gn_du_GJ_WO><E_H>" + heat + "</E_H><E_C>5634</E_C><E_W>" + water +
+                                      "</E_W><E_S_PV_h>" + pv + "</E_S_PV_h><ProgramVersion>3.11.0</ProgramVersion></response>", "");
+}
+std::string changed(const std::vector<HouseChange>& list, const std::string& key) {
+  for (const HouseChange& c : list)
+    if (c.key == key) return c.before + " → " + c.after + " (" + c.change + ")";
+  return "";
+}
+}  // namespace
+
+TEST_F(EnergyHouse6, TheResultBeforeAndNow) {
+  const auto send = [&](const HouseWebResult& r, const std::string& at) {
+    ASSERT_TRUE(r.ok) << r.error;
+    ASSERT_TRUE(recordHouseWebResult(modeler, energyHouseXml(modeler.document()), r, at, kHouseEvalUrl));
+  };
+  EXPECT_TRUE(ok("energy_house_history")["runs"].empty());
+  EXPECT_FALSE(call("restore_energy_house", {{"run", 0}}).value("ok", true));
+  spec({{"hw.type", "GasClassic"}, {"hw.install", "TapAndBath"}, {"hw.efficiency_type", "Mode"}, {"hw.jis_efficiency", "80"}});
+  const auto steps = modeler.history().undoCount();
+  send(answer("0.86", "29.6", "13383", "20000"), "2026-12-30T09:00:00");
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);  // the result and the run: one step
+  json h = ok("energy_house_history");
+  EXPECT_TRUE(h["comparison"].is_null());
+  EXPECT_TRUE(h["last_is_current"].get<bool>());
+  EXPECT_EQ(h["stale"], "");
+  // changed, not sent: old, what was changed is said, no BEI is told for it
+  spec({{"hw.type", "GasLatentHeatRecovery"}, {"hw.jis_efficiency", "92.5"}});
+  h = ok("energy_house_history");
+  EXPECT_FALSE(h["last_is_current"].get<bool>());
+  const std::string stale = h["stale"];
+  EXPECT_TRUE(has(stale, "この結果は古い")) << stale;
+  EXPECT_TRUE(has(stale, "80 % → 92.5 %") || has(stale, "80 → 92.5")) << stale;
+  EXPECT_TRUE(has(stale, "送るまで分かりません"));
+  EXPECT_TRUE(has(stage9()["国の Web プログラム（一次エネ）"]["details"], "この結果は古い"));
+  EXPECT_EQ(stage9()["国の Web プログラム（一次エネ）"]["state"], "古い結果");
+  EXPECT_TRUE(has(projectOutline(modeler.document()).at("energy_house_result"), "BEI 0.86"));
+  // sent: before and now
+  send(answer("0.79", "27.2", "13383", "17600", "1200"), "2026-12-30T10:00:00");
+  h = ok("energy_house_history");
+  ASSERT_EQ(h["runs"].size(), 2u);
+  EXPECT_EQ(h["comparison"]["line"], "BEI 前回 0.86 → 今回 0.79（0.07 下がった＝良くなった）");
+  const HouseComparison c = compareHouseRuns(houseRuns(modeler.document())[1], houseRuns(modeler.document())[0]);
+  EXPECT_EQ(changed(c.results, "E_W"), "20000 → 17600 (-2400)");
+  EXPECT_EQ(changed(c.results, "E_H"), "13383 → 13383 (±0)");
+  EXPECT_EQ(changed(c.results, "E_S_PV_h"), "0 → 1200 (+1200)");
+  EXPECT_EQ(changed(c.results, "E_S_sell"), "");
+  ASSERT_EQ(c.fields.size(), 2u);
+  EXPECT_TRUE(has(changed(c.fields, "hw.type"), "ガス従来型"));
+  EXPECT_TRUE(c.conditions.empty());
+  // the first setting back: one step, the last result stays the last sent, and the earlier same content is said
+  const auto before = modeler.history().undoCount();
+  EXPECT_TRUE(has(ok("restore_energy_house", {{"run", 1}})["message"], "BEI 0.86"));
+  EXPECT_EQ(modeler.history().undoCount(), before + 1);
+  EXPECT_EQ(energyHouseSpec(modeler.document()).at("hw.type"), "GasClassic");
+  EXPECT_TRUE(has(projectOutline(modeler.document()).at("energy_house_result"), "BEI 0.79"));
+  EXPECT_TRUE(has(staleHouseResult(modeler.document()), "同じ内容で送った結果が前にあります"));
+  EXPECT_FALSE(call("restore_energy_house", {{"run", 1}}).value("ok", true));  // already so
+  ASSERT_TRUE(modeler.undo());
+  EXPECT_EQ(energyHouseSpec(modeler.document()).at("hw.type"), "GasLatentHeatRecovery");
+  EXPECT_EQ(staleHouseResult(modeler.document()), "");
+  // the same content again takes its own place; the rooms changed: a condition; ten are kept
+  send(answer("0.79", "27.2", "13383", "17600", "1200"), "2026-12-30T11:00:00");
+  EXPECT_EQ(houseRuns(modeler.document()).size(), 2u);
+  ok("set_room_finish", {{"id", bed}, {"kind", "toilet"}});
+  EXPECT_TRUE(has(staleHouseResult(modeler.document()), "その他の居室の床面積")) << staleHouseResult(modeler.document());
+  for (int i = 0; i < 12; ++i) {
+    spec({{"hw.jis_efficiency", std::to_string(81 + i)}});
+    send(answer("0.80", "27.5", "13000", "17000"), "2026-12-31T0" + std::to_string(i % 10) + ":00:00");
+  }
+  EXPECT_EQ(houseRuns(modeler.document()).size(), kHouseRunsKept);
+  EXPECT_EQ(houseRuns(modeler.document()).front().spec->at("hw.jis_efficiency"), "92");
+  EXPECT_EQ(houseWebRecord(modeler.document())->sentAt, houseRuns(modeler.document()).front().sentAt);
+}
+
+// A file of the version before: its one result and its fields stay, and it is the first 「前回」.
+TEST_F(EnergyHouse6, AFileOfTheVersionBefore) {
+  spec({{"hw.type", "GasClassic"}, {"hw.install", "TapAndBath"}, {"hw.efficiency_type", "Mode"}, {"hw.jis_efficiency", "80"}});
+  const std::string hash = energyHouseXml(modeler.document()).hash;
+  const auto old = [&](const std::string& h) {
+    json j = {{"sent_at", "2026-12-20T09:00:00"}, {"url", kHouseEvalUrl}, {"version", "3.11.0"}, {"output_date", ""}, {"hash", h},
+              {"values", {{"BEI_gn_du", "0.86"}, {"STATUS_gn_p", "達成"}, {"E_H", "13383"}, {"E_T_gn_du_GJ_WO", "29.6"}}}};
+    ASSERT_TRUE(modeler.setProjectOutlineData("energy_house_web", j.dump(), "energy_house_result", "一次エネ BEI 0.86", "Old"));
+  };
+  old(hash);
+  const std::string path = ::testing::TempDir() + "/house_energy6.sbr";
+  ok("save", {{"path", path}});
+  ok("open", {{"path", path}});
+  EXPECT_EQ(energyHouseSpec(modeler.document()).at("hw.type"), "GasClassic");
+  ASSERT_EQ(houseRuns(modeler.document()).size(), 1u);
+  EXPECT_EQ(houseRuns(modeler.document())[0].value("BEI_gn_du"), "0.86");
+  EXPECT_EQ(staleHouseResult(modeler.document()), "");
+  // its fields were still the ones sent when one is changed: kept with it, in the change's own step
+  const auto steps = modeler.history().undoCount();
+  spec({{"hw.jis_efficiency", "92"}});
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);
+  ASSERT_TRUE(recordHouseWebResult(modeler, energyHouseXml(modeler.document()), answer("0.79", "27.2", "13383", "17600"), "2026-12-30T10:00:00", kHouseEvalUrl));
+  json c = ok("energy_house_history")["comparison"];
+  EXPECT_TRUE(has(c["line"], "前回 0.86 → 今回 0.79"));
+  ASSERT_EQ(c["fields"].size(), 1u);
+  ok("restore_energy_house", {{"run", 1}});
+  EXPECT_EQ(energyHouseSpec(modeler.document()).at("hw.jis_efficiency"), "80");
+  // sent from another content: the numbers compare, the fields cannot be known, and it cannot be put back
+  ok("open", {{"path", path}});
+  old("other");
+  ASSERT_TRUE(recordHouseWebResult(modeler, energyHouseXml(modeler.document()), answer("0.79", "27.2", "13383", "17600"), "2026-12-30T10:00:00", kHouseEvalUrl));
+  c = ok("energy_house_history")["comparison"];
+  EXPECT_TRUE(has(c["line"], "前回 0.86 → 今回 0.79"));
+  EXPECT_TRUE(c["fields"].empty());
+  EXPECT_FALSE(c["notes"].empty());
+  EXPECT_FALSE(call("restore_energy_house", {{"run", 1}}).value("ok", true));
 }

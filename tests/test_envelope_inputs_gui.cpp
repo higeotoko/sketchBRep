@@ -714,6 +714,58 @@ class EnvelopeInputsGui : public QObject {
     QCOMPARE(doc::energyHouseSpec(m.document()).at("heating.ldk.kind"), std::string("hotwater_floor"));
   }
 
+  // docs/lanes/energy6.md §3: the last result beside the one before (前回 → 今回, by use, what was changed); a change after it
+  // makes it old in words; the earlier setting back is one undo step.
+  void energyHouseBeforeAndNow() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    energyHouse(m);
+    const auto send = [&](const char* bei, const char* water, const char* at) {
+      const auto r = doc::parseHouseWebResult(200, std::string("<response><BEI_gn_du>") + bei + "</BEI_gn_du><STATUS_gn_p>達成</STATUS_gn_p><E_H>13383</E_H><E_W>" +
+                                                       water + "</E_W><ProgramVersion>3.11.0</ProgramVersion></response>", "");
+      return static_cast<bool>(doc::recordHouseWebResult(m, doc::energyHouseXml(m.document()), r, at, doc::kHouseEvalUrl));
+    };
+    ok(m, "set_energy_house", {{"items", {{"hw.type", "GasClassic"}, {"hw.install", "TapAndBath"}, {"hw.jis_efficiency", "80"}}}});
+    QVERIFY(send("0.86", "20000", "2026-12-30T09:00:00"));
+    ok(m, "set_energy_house", {{"items", {{"hw.type", "GasLatentHeatRecovery"}, {"hw.jis_efficiency", "92"}}}});
+    QVERIFY(send("0.79", "17600", "2026-12-30T10:00:00"));
+    const auto steps = m.history().undoCount();
+    QString line, water, changes, before, after;
+    bool applied = false, done = false;
+    auto* equipment = w.findChild<QAction*>(QStringLiteral("equipmentAction"));
+    onModal(QStringLiteral("equipmentDialog"), [&](QDialog* d) {
+      onModal(QStringLiteral("energyHouseDialog"), [&](QDialog* h) {
+        auto* stale = h->findChild<QLabel*>(QStringLiteral("energyHouseStale"));
+        line = h->findChild<QLabel*>(QStringLiteral("energyHouseChange"))->text();
+        auto* result = h->findChild<QTableWidget*>(QStringLiteral("energyHouseResult"));
+        for (int r = 0; r < result->rowCount(); ++r)
+          if (result->item(r, 0)->text() == QStringLiteral("給湯")) water = result->item(r, 2)->text() + QLatin1Char('|') + result->item(r, 1)->text() + QLatin1Char('|') + result->item(r, 3)->text();
+        auto* list = h->findChild<QListWidget*>(QStringLiteral("energyHouseChanged"));
+        for (int i = 0; i < list->count(); ++i) changes += list->item(i)->text() + QLatin1Char('\n');
+        before = stale->isHidden() ? QString() : stale->text();
+        h->findChild<QPushButton*>(QStringLiteral("energyHouseRestore"))->click();
+        applied = h->findChild<QComboBox*>(QStringLiteral("energyHouse_hw.type"))->currentData().toString() == QStringLiteral("GasClassic");
+        after = stale->isHidden() ? QString() : stale->text();
+        h->reject();
+        done = true;
+      }, 200, d);
+      d->findChild<QPushButton*>(QStringLiteral("equipmentEnergyHouse"))->click();
+    });
+    equipment->trigger();
+    QTRY_VERIFY(done);
+    QVERIFY2(line.contains(QStringLiteral("前回 0.86 → 今回 0.79")), qPrintable(line));
+    QCOMPARE(water, QStringLiteral("20000 MJ/年|17600 MJ/年|-2400"));
+    QVERIFY2(changes.contains(QStringLiteral("給湯熱源機")) && changes.contains(QStringLiteral("→")), qPrintable(changes));
+    QVERIFY2(before.isEmpty(), qPrintable(before));
+    QVERIFY(applied);
+    QVERIFY2(after.contains(QStringLiteral("この結果は古い")) && after.contains(QStringLiteral("BEI 0.86")), qPrintable(after));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(m.undo());
+    QCOMPARE(doc::energyHouseSpec(m.document()).at("hw.type"), std::string("GasLatentHeatRecovery"));
+  }
+
  private:
   static json ok(doc::Modeler& m, const std::string& command, const json& args) {
     api::CommandApi api{m};

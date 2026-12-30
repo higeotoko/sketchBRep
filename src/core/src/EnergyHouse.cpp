@@ -19,6 +19,7 @@
 
 #include "EnergyWebText.h"
 #include "sbr/doc/EnergyHouseCandidates.h"
+#include "sbr/doc/EnergyHouseHistory.h"
 #include "sbr/doc/EnergyWeb.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
@@ -670,7 +671,12 @@ Status setEnergyHouseSpec(Modeler& modeler, const std::map<std::string, std::str
   }
   json j = json::object();
   for (const auto& [key, value] : spec) j[key] = value;
-  return modeler.setProjectOutlineData("energy_house", j.dump(), "", "", "Energy House");
+  modeler.history().beginGroup("Energy House");  // docs/lanes/energy6.md §3
+  Status s = keepFieldsOfOldResult(modeler);
+  if (s) s = modeler.setProjectOutlineData("energy_house", j.dump(), "", "", "Energy House");
+  if (s) modeler.history().endGroup();
+  else modeler.history().abortGroup();
+  return s;
 }
 
 HouseXml energyHouseXml(const Document& document) {
@@ -1249,8 +1255,20 @@ Status recordHouseWebResult(Modeler& modeler, const HouseXml& xml, const HouseWe
   for (const auto& [k, v] : values.items()) record.values[k] = v.get<std::string>();
   const json j = {{"sent_at", sentAt}, {"url", url}, {"version", record.version}, {"output_date", result.text("OutputDate")},
                   {"hash", xml.hash}, {"values", values}};
-  return modeler.setProjectOutlineData("energy_house_web", j.dump(), "energy_house_result", houseWebResultLine(record),
-                                       "Energy House Result");
+  // docs/lanes/energy6.md §3: with the fields and the envelope's values of the moment, for 「前回 → 今回」
+  HouseRun run = houseRunNow(modeler.document());
+  run.sentAt = sentAt;
+  run.version = record.version;
+  run.values = record.values;
+  if (run.hash != xml.hash) run.spec.reset(), run.conditions.clear();  // sent from another state than this one
+  run.hash = xml.hash;
+  modeler.history().beginGroup("Energy House Result");
+  Status s = addHouseRun(modeler, run);
+  if (s) s = modeler.setProjectOutlineData("energy_house_web", j.dump(), "energy_house_result", houseWebResultLine(record),
+                                           "Energy House Result");
+  if (s) modeler.history().endGroup();
+  else modeler.history().abortGroup();
+  return s;
 }
 
 std::vector<PermitCheck> energyHouseChecks(const Document& document) {
@@ -1280,7 +1298,7 @@ std::vector<PermitCheck> energyHouseChecks(const Document& document) {
     state = !current ? "古い結果" : fails ? "要確認" : "結果あり";
     attention = !current || fails;
     details = "Web プログラム：" + houseWebResultLine(*record);
-    if (!current) details += "\n送った後にモデルか設備の入力が変わりました。送り直すか、XML を書き出します。";
+    if (!current) details += "\n" + staleHouseResult(document) + "\nすること：送り直すか、XML を書き出します。";
     if (fails) details += "\n省エネ基準に適合していません（Web プログラムの判定）。";
   }
   const auto outline = projectOutline(document);
@@ -1354,6 +1372,7 @@ std::string energyHouseJson(const Document& document, bool withXml, bool allFiel
     out["last_result"] = {{"sent_at", record->sentAt}, {"url", record->url}, {"version", record->version},
                           {"output_date", record->outputDate}, {"current", record->hash == xml.hash},
                           {"line", houseWebResultLine(*record)}, {"values", values}};
+    if (record->hash != xml.hash) out["last_result"]["stale"] = staleHouseResult(document);
   } else {
     out["last_result"] = nullptr;
   }
