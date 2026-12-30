@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <set>
 
 #include <BRepBndLib.hxx>
@@ -55,18 +56,40 @@ struct Hit {
   double inside = 0;  // of the centre line; 0: only the pipe's side
 };
 
+// A member's solid, with what looks into it: made once for all the pipes' legs (lane codereview15).
+struct Body {
+  TopoDS_Shape solid;
+  Bnd_Box box;
+  std::unique_ptr<IntCurvesFace_ShapeIntersector> cut{};
+  std::unique_ptr<BRepClass3d_SolidClassifier> in{};
+};
+std::vector<Body> bodiesOf(const TopoDS_Shape& shape) {
+  std::vector<Body> out;
+  for (TopExp_Explorer e(shape, TopAbs_SOLID); e.More(); e.Next()) {
+    Body b;
+    b.solid = e.Current();
+    BRepBndLib::Add(b.solid, b.box);
+    out.push_back(std::move(b));
+  }
+  return out;
+}
+
 // The parts of a–b inside the solid.
-void insideOf(const gp_Pnt& a, const gp_Pnt& b, const TopoDS_Shape& solid, std::vector<Hit>& out) {
+void insideOf(const gp_Pnt& a, const gp_Pnt& b, Body& body, std::vector<Hit>& out) {
   const double length = a.Distance(b);
   const gp_Dir dir(gp_Vec(a, b));
-  IntCurvesFace_ShapeIntersector cut;
-  cut.Load(solid, 1e-6);
+  if (!body.cut) {
+    body.cut = std::make_unique<IntCurvesFace_ShapeIntersector>();
+    body.cut->Load(body.solid, 1e-6);
+    body.in = std::make_unique<BRepClass3d_SolidClassifier>(body.solid);
+  }
+  IntCurvesFace_ShapeIntersector& cut = *body.cut;
   cut.Perform(gp_Lin(a, dir), 0.0, length);
   std::vector<double> ts{0.0, length};
   if (cut.IsDone())
     for (int i = 1; i <= cut.NbPnt(); ++i) ts.push_back(cut.WParameter(i));
   std::sort(ts.begin(), ts.end());
-  BRepClass3d_SolidClassifier in(solid);
+  BRepClass3d_SolidClassifier& in = *body.in;
   for (std::size_t i = 1; i < ts.size(); ++i) {
     if (ts[i] - ts[i - 1] <= kInside) continue;
     const gp_Pnt middle = a.Translated(gp_Vec(dir) * ((ts[i] + ts[i - 1]) / 2));
@@ -75,26 +98,20 @@ void insideOf(const gp_Pnt& a, const gp_Pnt& b, const TopoDS_Shape& solid, std::
   }
 }
 
-std::vector<Hit> hitsIn(const std::vector<gp_Pnt>& points, double radius, const TopoDS_Shape& shape) {
+std::vector<Hit> hitsIn(const std::vector<gp_Pnt>& points, double radius, std::vector<Body>& solids) {
   std::vector<Hit> out;
-  std::vector<std::pair<TopoDS_Shape, Bnd_Box>> solids;
-  for (TopExp_Explorer e(shape, TopAbs_SOLID); e.More(); e.Next()) {
-    Bnd_Box b;
-    BRepBndLib::Add(e.Current(), b);
-    solids.push_back({e.Current(), b});
-  }
   for (std::size_t i = 1; i < points.size(); ++i) {
     const gp_Pnt &a = points[i - 1], &b = points[i];
     if (a.Distance(b) < 1e-3) continue;
     Bnd_Box leg;
     leg.Add(a), leg.Add(b);
     leg.Enlarge(std::max(radius, 0.1));
-    for (const auto& [solid, box] : solids) {
-      if (box.IsOut(leg)) continue;
+    for (Body& body : solids) {
+      if (body.box.IsOut(leg)) continue;
       const std::size_t before = out.size();
-      insideOf(a, b, solid, out);
+      insideOf(a, b, body, out);
       if (out.size() > before || radius <= kInside) continue;
-      BRepExtrema_DistShapeShape gap(BRepBuilderAPI_MakeEdge(a, b).Edge(), solid);
+      BRepExtrema_DistShapeShape gap(BRepBuilderAPI_MakeEdge(a, b).Edge(), body.solid);
       if (gap.IsDone() && gap.NbSolution() > 0 && gap.Value() < radius - kInside) out.push_back({gap.PointOnShape1(1), 0});
     }
   }
@@ -145,7 +162,8 @@ void withTheSleeve(PipeClash& c, const PipeSleeves& all) {
   const std::string given = of->sleeve + (c.sleeveGiven ? "・" : "") + of->bars;
   c.decide = "スリーブ " + c.sleeve + (given.empty() ? "" : "（" + given + "）");
   if (c.sleeveGiven) c.decide += " を入力済み。通してよいかは構造の設計者が確かめる";
-  else c.decide += std::string(" の") + (given.empty() ? "径と補強筋" : of->bars.empty() ? "補強筋" : "径") + "が未入力。決めて入れる。または道を変える";
+  // (Not 「未入力」: the row of the sleeves' table has the word, and 「着工前に確かめる事」 would tell it twice.)
+  else c.decide += std::string(" の") + (given.empty() ? "径と補強筋" : of->bars.empty() ? "補強筋" : "径") + "を決めて入れる（表「基礎を貫くスリーブ」）。または道を変える";
 }
 
 std::vector<PipeClash> found(const Document& document, const ObjectId& only) {
@@ -194,12 +212,12 @@ std::vector<PipeClash> found(const Document& document, const ObjectId& only) {
     if (kind == memberKinds().end()) continue;
     const Bnd_Box box = document.worldBounds(o);
     if (box.IsVoid()) continue;
-    TopoDS_Shape shape;
+    std::vector<Body> bodies;
     for (const Way& w : ways) {
       if (box.IsOut(w.box)) continue;
-      if (shape.IsNull()) shape = document.worldShape(o);
-      if (shape.IsNull()) break;
-      add(w, kind->second.clash, kind->second.word, o.id, hitsIn(w.run->points, w.radius, shape));
+      if (bodies.empty()) bodies = bodiesOf(document.worldShape(o));
+      if (bodies.empty()) break;
+      add(w, kind->second.clash, kind->second.word, o.id, hitsIn(w.run->points, w.radius, bodies));
     }
   }
   // The bearing walls of the wall calculation, between the faces of the wall drawn there; none drawn there: not told here (the

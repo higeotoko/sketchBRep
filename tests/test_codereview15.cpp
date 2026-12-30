@@ -14,12 +14,15 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/PipeSleeves.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SiteFit.h"
+#include "sbr/doc/WorkSetWords.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -91,7 +94,7 @@ TEST_F(CodeReview15, AStemsClashAndItsSleeveSayOneThing) {
   EXPECT_TRUE(has(review(), "要確認|")) << review();
 
   ok("set_pipe_run", {{"id", drain}, {"sleeve", "150φ"}});
-  EXPECT_TRUE(has(stems()[0].decide, "150φ") && has(stems()[0].decide, "補強筋が未入力")) << stems()[0].decide;
+  EXPECT_TRUE(has(stems()[0].decide, "150φ") && has(stems()[0].decide, "の補強筋を決めて")) << stems()[0].decide;
   EXPECT_FALSE(has(stems()[0].decide, "径と補強筋")) << stems()[0].decide;
 
   ok("set_pipe_run", {{"id", drain}, {"sleeve_bars", "斜め 4-D13"}});
@@ -104,6 +107,29 @@ TEST_F(CodeReview15, AStemsClashAndItsSleeveSayOneThing) {
   EXPECT_TRUE(has(review(), "スリーブを入力済み 1")) << review();
   EXPECT_FALSE(has(review(), "合格") || has(review(), "適合")) << review();
   EXPECT_EQ(ok("list_pipe_runs").at("clashes").at(0).at("sleeve"), "S1");
+}
+
+// 「着工前に確かめる事」: what is near a sleeve names the sheet its row is on, and a sleeve not yet decided is one line there, not one
+// of each table.
+TEST_F(CodeReview15, BeforeTheWorkEachSleeveIsToldOnceWithItsSheet) {
+  frame();
+  const double z = top() - 200;
+  pipe("water", {{910, -600, z}, {910, 700, z}}, {{"size", "20A"}});  // under a column
+  const draw::Table sleeves = pipeSleeveTable(m.document()), clashes = pipeClashTable(m.document());
+  ASSERT_EQ(sleeves.rows.size(), 1u);
+  ASSERT_FALSE(clashes.rows.empty());
+  std::vector<WorkPaper> papers(2);
+  papers[0].number = "S-11", papers[0].name = sleeves.title, papers[0].tables = {&sleeves};
+  papers[1].number = "M-06", papers[1].name = clashes.title, papers[1].tables = {&clashes};
+  int near = 0, open = 0;
+  for (const auto& r : beforeWorkTable(papers, siteFits(m.document())).rows) {
+    // (the line's own open end, 「どこから → どこへ」, is another thing)
+    if (!has(r[1], "柱の真下") && !(r[0] == "未入力" && (has(r[1], "スリーブ") || has(r[1], "決める事")))) continue;
+    ++(r[0] == "未入力" ? open : near);
+    EXPECT_EQ(r[3], "S-11") << r[1];
+  }
+  EXPECT_EQ(near, 1);
+  EXPECT_EQ(open, 1);
 }
 
 // A line that ends in the stem is no sleeve: both say to take it out of the concrete.
@@ -130,6 +156,60 @@ TEST_F(CodeReview15, TheSleevesAreToldWithTheFoundationHidden) {
   ok("set_visible", {{"ids", {foundation}}, {"visible", false}});
   EXPECT_EQ(stems().size(), 2u);
   EXPECT_EQ(pipeSleeveTable(m.document()).rows, rows);
+}
+
+// ---- the small things of a wall (fitout1) and the edge of the stair's opening (workset2)
+
+// A paper holder is no guard: with one put in the middle of the open edge, the place was told no more (both halves are short).
+TEST_F(CodeReview15, APaperHolderIsNoGuardAtTheStairsEdge) {
+  ASSERT_TRUE(loadDocument(m.document(), std::string(SBR_SOURCE_DIR) + "/examples/example_n.sbr"));
+  const auto edge = [&] {
+    std::string out;
+    for (const SiteFit& f : siteFits(m.document()))
+      if (f.kind == "stair_edge_open") out += f.text + "\n";
+    return out;
+  };
+  const std::string before = edge();
+  gp_Pnt at;
+  for (const SiteFit& f : siteFits(m.document()))
+    if (f.kind == "stair_edge_open") at = f.at;
+  ASSERT_FALSE(before.empty());
+  doc::FurnishingInput in;
+  in.kind = "paper_holder", in.position = at, in.front = gp_Dir(1, 0, 0);
+  const auto made = placeFurnishing(m, in);
+  ASSERT_TRUE(made) << made.error();
+  EXPECT_EQ(edge(), before);
+  // A guard put there is one.
+  ok("delete", {{"ids", {*made}}});
+  in = {};
+  in.kind = "guard", in.position = at, in.front = gp_Dir(1, 0, 0);
+  const auto guard = placeFurnishing(m, in);
+  ASSERT_TRUE(guard) << guard.error();
+  EXPECT_NE(edge(), before);
+}
+
+// ---- the application's sheets
+
+// How a bar is bent is the work's: the construction set asks for it, the application's sheet says it is not shown (and is not one
+// 「未完」 more for it). The cover, which the law asks for, is asked for on both.
+TEST_F(CodeReview15, HowTheBarsAreBentIsAskedForOnTheConstructionSetOnly) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -600}}, {{"name", "1FL"}, {"elevation", 0}}}}});
+  const json f = ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
+  const auto notes = [&](const json& rebar, bool works) {
+    json in{{"type", "strip"}, {"frame", f.at("frame")}, {"rebar", rebar}};
+    if (!foundation.empty()) ok("delete", {{"ids", {foundation}}});
+    foundation = ok("generate_foundation", {{"inputs", in}, {"preview", false}, {"expected_revision", m.history().revision()}}).at("foundation");
+    std::string missing, all;
+    const auto view = foundationDetailView(m.document(), works);
+    if (!view) return std::pair{missing, all};
+    for (const std::string& n : view->calculationNotes) (has(n, "未入力：") ? missing : all) += n + "\n";
+    return std::pair{missing, all};
+  };
+  json rebar{{"top", {{"bar", "D13"}, {"count", 1}}}, {"bottom", {{"bar", "D13"}, {"count", 1}}}, {"vertical", {{"bar", "D10"}, {"pitch", 300}, {"hook", true}}}};
+  EXPECT_TRUE(has(notes(rebar, true).first, "かぶり") && has(notes(rebar, true).first, "曲げの内法"));
+  EXPECT_TRUE(has(notes(rebar, false).first, "かぶり"));
+  EXPECT_FALSE(has(notes(rebar, false).first, "曲げの内法")) << notes(rebar, false).first;
+  EXPECT_TRUE(has(notes(rebar, false).second, "曲げの内法")) << notes(rebar, false).second;
 }
 
 // ---- a door's parts

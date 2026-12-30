@@ -506,6 +506,8 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       for (const auto& h : t->headers) cells.insert(oneLine(h));
       for (const auto& note : t->notes) cells.insert(oneLine(note));
       for (const auto& row : t->rows) {
+        for (const SiteFit& f : fits)  // lane codereview15
+          if (!f.table.empty() && f.table == title && !row.empty() && oneLine(row[0]) == f.row) addOnce(rowOf(check, "要確認", f.text).sheets, p.number);
         // The row by the last of its key cells (区分 is not one: the next names it).
         const std::size_t keys = std::max<std::size_t>(!t->headers.empty() && t->headers[0] == "区分" ? 2 : 1, t->keyColumns);
         std::string label;

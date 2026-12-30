@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <utility>
@@ -44,10 +45,15 @@ std::string partName(const std::string& kind) {
   const auto it = names.find(kind);
   return it == names.end() ? std::string() : it->second;
 }
+struct Ready {  // lane codereview15: made once for a body, not for every leg of every pipe (例題 H: 0.8 s)
+  IntCurvesFace_ShapeIntersector cut;
+  std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>> solids;
+};
 struct Concrete {
   std::string name;
   TopoDS_Shape shape;
   Bnd_Box box;
+  mutable std::shared_ptr<Ready> ready{};
 };
 std::vector<Concrete> concreteOf(const Document& document) {
   std::vector<Concrete> out;
@@ -68,6 +74,15 @@ struct Span {
 std::vector<Span> spansIn(const std::vector<gp_Pnt>& points, const std::vector<Concrete>& all) {
   std::vector<Span> spans;
   double done = 0;
+  const auto ready = [](const Concrete& c) -> Ready& {
+    if (!c.ready) {
+      c.ready = std::make_shared<Ready>();
+      c.ready->cut.Load(c.shape, 1e-4);
+      for (TopExp_Explorer solid(c.shape, TopAbs_SOLID); solid.More(); solid.Next())
+        c.ready->solids.push_back(std::make_unique<BRepClass3d_SolidClassifier>(solid.Current()));
+    }
+    return *c.ready;
+  };
   for (std::size_t i = 0; i + 1 < points.size(); ++i) {
     const gp_Pnt &a = points[i], &b = points[i + 1];
     const double length = a.Distance(b);
@@ -78,8 +93,7 @@ std::vector<Span> spansIn(const std::vector<gp_Pnt>& points, const std::vector<C
     line.Enlarge(1.0);
     for (const Concrete& c : all) {
       if (c.box.IsOut(line)) continue;
-      IntCurvesFace_ShapeIntersector cut;
-      cut.Load(c.shape, 1e-4);
+      IntCurvesFace_ShapeIntersector& cut = ready(c).cut;
       cut.Perform(gp_Lin(a, d), 0.0, length);
       std::vector<double> at{0.0, length};
       if (cut.IsDone())
@@ -88,10 +102,9 @@ std::vector<Span> spansIn(const std::vector<gp_Pnt>& points, const std::vector<C
       for (std::size_t k = 1; k < at.size(); ++k) {
         if (at[k] - at[k - 1] < 0.5) continue;
         const gp_Pnt middle = a.Translated(gp_Vec(d) * ((at[k] + at[k - 1]) / 2));
-        for (TopExp_Explorer solid(c.shape, TopAbs_SOLID); solid.More(); solid.Next()) {
-          const TopoDS_Shape body = solid.Current();
-          BRepClass3d_SolidClassifier in(body, middle, 1e-3);
-          if (in.State() != TopAbs_IN) continue;
+        for (const auto& in : ready(c).solids) {
+          in->Perform(middle, 1e-3);
+          if (in->State() != TopAbs_IN) continue;
           spans.push_back({done + at[k - 1], done + at[k], {c.name}});
           break;
         }
@@ -296,7 +309,7 @@ PipeSleeves pipeSleeves(const Document& document) {
 
 draw::Table pipeSleeveTable(const Document& document) {
   draw::Table out;
-  out.title = "基礎を貫くスリーブ";
+  out.title = kPipeSleeveTitle;
   const PipeSleeves all = pipeSleeves(document);
   if (all.sleeves.empty()) return out;
   out.headers = {"番号", "管", "貫く所", "位置（通り芯から）", "芯の高さ（GL から）", "基礎天端から", "スリーブの径", "補強筋", "要確認"};
@@ -356,6 +369,7 @@ void siteFitsOfTheSleeves(const Document& document, std::vector<SiteFit>& out) {
     if (s.close.empty()) continue;
     SiteFit f;
     f.kind = "sleeve_near";
+    f.table = kPipeSleeveTitle, f.row = s.name();
     f.at = s.at;
     f.ids = s.runs;
     f.text = "基礎を貫く配管 " + s.name() + "（" + gridPlace(document, s.at.X(), s.at.Y()) + "、" + joined(s.pipes, "・") + "）：" + joined(s.close, "・");

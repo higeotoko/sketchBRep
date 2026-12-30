@@ -52,6 +52,7 @@ struct PipeSleeves {
 PipeSleeves pipeSleeves(const Document& document);  // kept with the document
 
 // 「基礎を貫くスリーブ」, beside the construction set's 基礎・土台伏図; no rows without one.
+inline constexpr const char* kPipeSleeveTitle = "基礎を貫くスリーブ";
 draw::Table pipeSleeveTable(const Document& document);
 // 「基礎を貫く所：S1（X4・Y1 立上り）…」 for one run's window; "" when it goes through none.
 std::string pipeSleeveWords(const Document& document, const ObjectId& run);
