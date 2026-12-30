@@ -13914,9 +13914,10 @@ void GuiPhase1::structureInputsFromTheScreen() {
     if (auto* joint = dialog->findChild<QLineEdit*>(QStringLiteral("specOtherColumnJoint"))) joint->setText(QStringLiteral("短ほぞ差し・かすがい打ち"));  // lane housefix2
     if (auto* attic = dialog->findChild<QLineEdit*>(QStringLiteral("specAtticVent"))) attic->setText(QStringLiteral("軒裏給気・棟排気"));
     // lane jointdraw1: the anchor bolts
-    for (const auto& [name, value] : {std::pair{"specAnchorEmbed", "300"}, std::pair{"specAnchorWasher", "W6.0×60"}, std::pair{"specHoldDownDia", "20"},
-                                      std::pair{"specHoldDownEmbed", "480"}, std::pair{"specHoldDownOffset", "100"}})
-      if (auto* field = dialog->findChild<QLineEdit*>(QString::fromLatin1(name))) field->setText(QString::fromUtf8(value));
+    for (const auto& [name, value] : {std::pair{"specAnchorEmbed", 300.0}, std::pair{"specHoldDownEmbed", 480.0}, std::pair{"specHoldDownOffset", 100.0}})
+      if (auto* field = dialog->findChild<QDoubleSpinBox*>(QString::fromLatin1(name))) field->setValue(value);
+    if (auto* washer = dialog->findChild<QLineEdit*>(QStringLiteral("specAnchorWasher"))) washer->setText(QStringLiteral("W6.0×60"));
+    if (auto* dia = dialog->findChild<QComboBox*>(QStringLiteral("specHoldDownDia"))) dia->setCurrentIndex(dia->findData(20.0));
     buttons->button(QDialogButtonBox::Ok)->click();
     if (dialog->isVisible()) {  // refused: say why and do not wait
       if (message) qWarning() << message->text();

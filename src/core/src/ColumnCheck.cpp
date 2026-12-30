@@ -445,7 +445,7 @@ StructuralSpecs structuralSpecsOf(const Document& document) {
 
 bool anchorWasherSize(const std::string& text, double* thick, double* wide) {
   std::string t = text;
-  for (const char* times : {"×", "✕", "X"})
+  for (const char* times : {"×", "\xE2\x9C\x95", "X"})
     for (std::size_t at; (at = t.find(times)) != std::string::npos;) t.replace(at, std::string(times).size(), "x");
   const auto from = t.find_first_of("0123456789");
   const auto by = t.find('x', from == std::string::npos ? 0 : from);
