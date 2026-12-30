@@ -46,7 +46,10 @@ struct DrawFix3 : testing::Test {
     const json sills = cross ? json{{{"from", {4, 0}}, {"to", {4, 4}}}, {{"from", {0, 2}}, {"to", {6, 2}}}} : json{{{"from", {4, 0}}, {"to", {4, 2}}}, {{"from", {0, 2}}, {"to", {4, 2}}}};
     const json f = ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"interior_sills", sills}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
     inputs["frame"] = f.at("frame"), inputs["passages_auto"] = false;
-    if (!inputs.contains("rebar")) inputs["rebar"] = kBars;
+    if (!inputs.contains("rebar")) {
+      inputs["rebar"] = kBars;
+      inputs["rebar"].erase(inputs.at("type") == "mat" ? "footing" : "slab");
+    }
     plan = ok("generate_foundation", {{"inputs", inputs}, {"preview", false}, {"expected_revision", m.history().revision()}}).at("foundation");
   }
   double top() { return json::parse(m.document().find(plan)->attributes.at("foundation_plan")).at("top_z").get<double>(); }
