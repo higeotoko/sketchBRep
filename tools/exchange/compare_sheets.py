@@ -30,7 +30,7 @@ def pdf_lines(path):
     out = collections.defaultdict(list)
     with pdfplumber.open(path) as p:
         page = p.pages[0]
-        w, h = float(page.width) * MM, float(page.height) * MM
+        w, h = round(float(page.width) * MM), round(float(page.height) * MM)  # PDF の紙は整数ポイント（A3 は 420.16 mm）。まん中は本来の紙で
         for kind in (page.lines, page.curves, page.rects):
             for o in kind:
                 if not o.get("stroke"): continue
@@ -48,13 +48,15 @@ def key(*v):
 
 
 def nearest(table, k):
-    """0.1 mm の丸めの隣も含めて、同じ所の PDF の線を全部。"""
+    """0.1 mm の丸めの隣も（無ければ 2 つ隣も）含めて、同じ所の PDF の線を全部。"""
     (ax, ay), (bx, by) = k
-    out = []
-    for q in itertools.product((-0.1, 0, 0.1), repeat=4):
-        a, b = (round(ax + q[0], 1), round(ay + q[1], 1)), (round(bx + q[2], 1), round(by + q[3], 1))
-        out += table.get((min(a, b), max(a, b)), [])
-    return out
+    for near in ((-0.1, 0, 0.1), (-0.2, -0.1, 0, 0.1, 0.2)):  # 丸めの境目では、0.1 mm の差が 2 目盛りに見える
+        out = []
+        for q in itertools.product(near, repeat=4):
+            a, b = (round(ax + q[0], 1), round(ay + q[1], 1)), (round(bx + q[2], 1), round(by + q[3], 1))
+            out += table.get((min(a, b), max(a, b)), [])
+        if out: return out
+    return []
 
 
 def shade(c): return "黒" if max(c) < 64 else "灰" if max(c) - min(c) < 32 else "色"
@@ -64,6 +66,7 @@ FLAGS = {a for a in sys.argv[1:] if a.startswith("-")}
 total = collections.Counter()
 for folder in [a for a in sys.argv[1:] if not a.startswith("-")]:
     for f in sorted(pathlib.Path(folder).glob("*.pdf")):
+        if not f.with_suffix(".dxf").exists(): continue  # 一式の PDF（set.pdf）
         total["枚"] += 1
         table, w, h, said = pdf_lines(f)
         d, j = dxf(f.with_suffix(".dxf")), jww(f.with_suffix(".jww"))

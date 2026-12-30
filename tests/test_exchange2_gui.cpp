@@ -26,7 +26,12 @@ QByteArray bytesOf(const QString& path) {
   QFile f(path);
   return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
-void slab(MainWindow& w, const char* name) { QVERIFY(w.modeler().createRectangle(geom::SketchPlane::ground(), 500, 400, name).ok()); }
+void slab(MainWindow& w, const char* name) {  // beside the ones before: laid over one another they would become one
+  geom::SketchPlane plane = geom::SketchPlane::ground();
+  static int count = 0;
+  plane.origin = gp_Pnt(1000.0 * ++count, 0, 0);
+  QVERIFY(w.modeler().createRectangle(plane, 500, 400, name).ok());
+}
 // Presses `button` in the question about a changed file; false in `asked` when it never came.
 void answer(const QString& button, bool& asked) {
   QTimer::singleShot(300, qApp, [button, &asked] {
