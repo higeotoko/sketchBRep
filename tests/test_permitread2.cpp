@@ -186,8 +186,12 @@ TEST_F(PermitRead2, TheEnergyStatementNamesTheSheetTheLightsAreOn) {
     if (r.size() < 6) continue;
     const bool light = r[1].rfind("照明設備", 0) == 0, cooler = r[1] == "暖房設備" || r[1] == "冷房設備", fan = r[1] == "換気設備";
     lights += light, air += cooler, fans += fan;
-    if (light || cooler) EXPECT_FALSE(has(r[5], "平面図")) << r[1] << r[5];
-    if (fan) EXPECT_TRUE(has(r[5], "各階平面図")) << r[5];  // (its fans and inlets are on them)
+    if (light || cooler) {
+      EXPECT_FALSE(has(r[5], "平面図")) << r[1] << r[5];
+    }
+    if (fan) {
+      EXPECT_TRUE(has(r[5], "各階平面図")) << r[5];  // (its fans and inlets are on them)
+    }
   }
   EXPECT_EQ(lights, 1);
   EXPECT_EQ(air, 2);
