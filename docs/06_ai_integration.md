@@ -491,3 +491,9 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 作り直しても同じ部材（[docs/lanes/sameid1.md](lanes/sameid1.md)）：`generate_frame {replace}` は、通り芯が増えた・減った・動いた時も、同じ場所の部材の id を残し、部材に付けた物を一緒に動かす。筋かいなど、番号で覚えた入力も同じ通り芯に残る。答えの `same_parts {kept, new, gone}` は部材の数、`let_go {selections, followers}` は部材が無くなって外れた選択と付いた物（`warnings` にも名前が出る）。`check_foundation` の `added_sills` は、土台を選んで作った基礎に入っていない、後から増えた土台。
 
 耐力壁を今の壁に合わせる（[docs/lanes/wallmove1.md](lanes/wallmove1.md)）：描いた壁が動いた・消えた・短くなった・開口が掛かった耐力壁は、`check_wall_quantity` の `walls_off`（場所と訳）に出て、壁量に数えない。`fit_bearing_walls` は、まず案（`items`・`candidates`・`refused`・`effect.new_fails`）を返し、`preview: false` と `expected_revision` で入れる（1 回の Undo）。黙って筋かいを動かさない。
+
+外構の設備・舗装の層・地面の勾配（[docs/lanes/exterior3.md](lanes/exterior3.md)、実施図だけ）：
+- `place_device` の `kind` に `gate_light` 門灯・`garden_light` 庭園灯・`site_outlet` 外のコンセント（回路・品番・防雨形は今までの照明・コンセントと同じ）、`nameplate` 表札・`mailbox` ポスト・`ground_tap` 散水栓（`product`・`note`・`height`・`front`）。`position` が門柱・塀から 600 mm 以内ならその面に、無ければ地面に置く。`height` は地面から。`intercom_door`・`outlet`・`wall_light`・`security_camera` も門柱の近くなら同じ。直す時は `change_device`、読む時は `list_devices`。
+- `set_exterior_works` の `works` に `apron` 犬走り（壁に沿った線と `width_mm`。線の右側へ広がる）・`carport`・`shed`・`cycle_shed`。舗装の類には `bed`・`bed_mm`・`base`・`base_mm`・`curb`・`curb_width_mm`・`curb_height_mm`・`joint`・`joint_width_mm`・`joint_spacing_mm`。`slopes` `[{from, to}]` は、勾配を表に出したい `heights` の 2 点。
+- `set_site_drainage` の `points` に `top_mm`（ますの天端、図面の ±0 から）。管底は 1 つ分かれば、管の `slope` と長さから他を計算して「（計算）」と出す。
+- 実施図の前に `check_drawing_set`：逆に流れる排水管・管底と勾配の食い違い・ますの深さと管底・建物へ下がる地面・建築物かどうかの確認。

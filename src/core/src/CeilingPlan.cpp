@@ -31,6 +31,7 @@
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
@@ -494,7 +495,8 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
   const auto tops = roomCeilings(document);
   for (const LightDevice& l : lightDevicesIn(document)) fronts[l.id] = l.front;
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
-    if (const LightDeviceKind* light = lightDeviceKind(d.kind); light && (light->group == "switch" || light->group == "outlet")) continue;
+    if (const LightDeviceKind* light = lightDeviceKind(d.kind); light && (light->group == "switch" || light->group == "outlet" || light->place == "site")) continue;
+    if (isSiteDeviceKind(d.kind)) continue;  // lane exterior3
     const double z = deviceStoreyZ(tops, d.position);  // lane houses6a: under a 勾配天井 higher than the next floor
     if (z < storey.floor - 1.0 || z >= storey.next || !document.isVisible(d.id)) continue;
     const Room* room = nullptr;

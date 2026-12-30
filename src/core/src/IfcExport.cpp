@@ -394,6 +394,12 @@ ElementKind deviceKind(const std::string& kind, const std::string& fuel) {
       {"furniture_outlet", {"IFCOUTLET", "POWEROUTLET"}},
       {"phone_outlet", {"IFCOUTLET", "TELEPHONEOUTLET"}},
       {"security_camera", {"IFCAUDIOVISUALAPPLIANCE", "CAMERA"}},
+      {"gate_light", {"IFCLIGHTFIXTURE", "POINTSOURCE"}},  // lane exterior3
+      {"garden_light", {"IFCLIGHTFIXTURE", "POINTSOURCE"}},
+      {"site_outlet", {"IFCOUTLET", "POWEROUTLET"}},
+      {"nameplate", {"IFCBUILDINGELEMENTPROXY", "USERDEFINED", "NAMEPLATE"}},
+      {"mailbox", {"IFCBUILDINGELEMENTPROXY", "USERDEFINED", "MAILBOX"}},
+      {"ground_tap", {"IFCVALVE", "FAUCET"}},
       {"ac_indoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}},
       {"ac_outdoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}}};
   if (kind == "cooking_appliance")

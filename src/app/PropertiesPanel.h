@@ -49,6 +49,7 @@ class PropertiesPanel : public QWidget {
   void definitionRenamed(const std::string& definitionId, const QString& name);
   void annotationTextEdited(const doc::ObjectId& id, const QString& text);
   // docs/385 (U6): a device's position (world mm), the way its air goes (degrees from +X; NaN: none) and its note.
+  void siteDeviceProductEdited(const doc::ObjectId& id, const QString& product);  // lane exterior3
   void deviceEdited(const doc::ObjectId& id, double x, double y, double z, double airflowDegrees, const QString& note);
   // docs/395 (A2-1): a cooking appliance's fuel, heat (0: not given) and sealed; a hood's form and a hood's or a fan's
   // effective airflow (0: not given) with its source.

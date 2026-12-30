@@ -158,6 +158,7 @@
 #include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/PartialDetails.h"  // lane exterior1
 #include "sbr/doc/BeamHoles.h"
@@ -12754,12 +12755,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       Planned plan{kExteriorPlanTitle, exteriorPlanSpec(), std::nullopt, {}};
       if (draw::Table table = exteriorTable(document); !table.rows.empty()) plan.beside.push_back(std::move(table));
       for (draw::Table& table : exteriorDrainageTables(document)) plan.beside.push_back(std::move(table));  // lane refcompare5
+      for (draw::Table table : {exteriorDeviceTable(document), exteriorGroundTable(document)})  // lane exterior3
+        if (!table.rows.empty()) plan.beside.push_back(std::move(table));
       plan.scaleKind = scaleKindOf(*plan.view);
       plan.chosenScale = sheetScaleFor(chosenScales, plan.scaleKind, plan.name, spec.scale, &plan.scaleGiven);
       plan.scale = plan.chosenScale;
       kept.push_back(std::move(plan));
-      for (ExteriorSectionSheet& s : exteriorSectionSheets(document))  // lane detailrest2
-        kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
+      for (auto* sheets : {&exteriorSectionSheets, &exteriorPavingSheets})  // lane detailrest2, lane exterior3
+        for (ExteriorSectionSheet& s : sheets(document)) kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
     }
     {
       std::vector<std::string> names;  // what the 特記仕様書 may point to: the set's sheets and the tables on them

@@ -59,7 +59,7 @@ bool isMepDeviceKind(const std::string& kind) {
 std::string mepSystemOf(const std::string& kind) {
   for (const MepDeviceKind& m : mepDeviceKinds())
     if (m.key == kind) return m.system;
-  return kind == "water_heater" ? "plumbing" : std::string();
+  return kind == "water_heater" || kind == "ground_tap" ? "plumbing" : std::string();  // (lane exterior3: 散水栓, ExteriorDevices.h)
 }
 
 std::string mepSystemLabel(const std::string& system) {
