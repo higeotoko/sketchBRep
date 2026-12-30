@@ -132,7 +132,9 @@ TEST(DrawSpeed1, StepsGoInTurns) {
       EXPECT_EQ(draw::memo::current(), store.get());
       wait();
       {
+        here(-1);  // (waits for the one making it: hands the turn on too)
         const draw::detail::Making making(key);
+        here(+1);
         if (!store->others.find(key, store->run)) {
           wait();
           ++madeOfIt;
@@ -205,7 +207,7 @@ TEST(DrawSpeed1, TheSetIsTheSameInTurnsAndThroughAChange) {
     return made(d, newDrawingSetCache());
   };
   const std::string one = alone(1);
-  EXPECT_NE(one.find("部分詳細図"), std::string::npos) << one;
+  EXPECT_NE(one.find("断面詳細図"), std::string::npos) << one;
   EXPECT_NE(one.find("展開図"), std::string::npos);
   EXPECT_TRUE(alone(3) == one);
   EXPECT_EQ(serializeDocument(d), model) << "the model's shapes are not changed by drawing them";
