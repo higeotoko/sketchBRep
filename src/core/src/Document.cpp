@@ -845,6 +845,7 @@ thread_local const std::atomic<bool>* keptStop = nullptr;
 }
 KeptStopScope::KeptStopScope(const std::atomic<bool>* stop) : before_(keptStop) { keptStop = stop; }
 KeptStopScope::~KeptStopScope() { keptStop = before_; }
+const std::atomic<bool>* KeptStopScope::current() { return keptStop; }
 bool KeptStopScope::asked() { return keptStop && keptStop->load(); }
 
 // Lane permitspeed: the document's state for the results kept with it (KeptResults): its sequence counts every change of

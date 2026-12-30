@@ -1,5 +1,6 @@
 // Lane perfdrawings3 (docs/lanes/perfdrawings3.md): see DrawHiddenJobs.h.
 #include "DrawHiddenJobs.h"
+#include "DrawTogether.h"  // lane drawspeed1
 
 #include <cerrno>
 #include <cstdint>
@@ -509,6 +510,7 @@ struct WorkerPool::Impl {
   bool closing = false;
   std::vector<std::thread> runners;
   int serial = 0;
+  std::size_t answers = 0;  // lane drawspeed1
 
   std::filesystem::path folder;
 
@@ -543,6 +545,7 @@ struct WorkerPool::Impl {
         std::lock_guard<std::mutex> l(lock);
         task->answer = std::move(answer);
         task->done = true;
+        ++answers;
       }
       answered.notify_all();
     }
@@ -601,6 +604,43 @@ std::string WorkerPool::answer(const Ticket& task) {
   return workedOut(task->job);
 }
 
+bool WorkerPool::answered(const Ticket& task) {
+  std::lock_guard<std::mutex> l(impl_->lock);
+  return task->done;
+}
+std::size_t WorkerPool::inLine() {
+  std::lock_guard<std::mutex> l(impl_->lock);
+  return impl_->first.size() + impl_->tasks.size();
+}
+std::size_t WorkerPool::answers() {
+  std::lock_guard<std::mutex> l(impl_->lock);
+  return impl_->answers;
+}
+void WorkerPool::help(std::size_t seen) {
+  Ticket task;
+  {
+    std::unique_lock<std::mutex> l(impl_->lock);
+    if (impl_->answers != seen) return;
+    std::deque<Ticket>* line = nullptr;
+    std::deque<Ticket>::iterator at;
+    for (auto* some : {&impl_->first, &impl_->tasks})
+      for (auto it = some->begin(); it != some->end(); ++it)
+        if (!line || (*it)->job.size() < (*at)->job.size()) line = some, at = it;
+    if (!line) {
+      impl_->answered.wait(l, [&] { return impl_->answers != seen; });
+      return;
+    }
+    task = *at;
+    line->erase(at);
+    task->begun = true;
+  }
+  std::string answer = workedOut(task->job);
+  std::lock_guard<std::mutex> l(impl_->lock);
+  task->answer = std::move(answer);
+  task->done = true;
+  ++impl_->answers;
+}
+
 std::string WorkerPool::jobOf(const Ticket& task) { return std::move(task->job); }
 
 WorkerPool* workersOf(memo::Store& store) {
@@ -616,6 +656,12 @@ WorkerPool* workersOf(memo::Store& store) {
 
 std::vector<std::string> workedOutAll(WorkerPool* workers, std::vector<std::string> jobs) {
   std::vector<std::string> answers(jobs.size());
+  if (stepOf(workers)) {  // lane drawspeed1: a step of the set: the others go on meanwhile
+    std::vector<WorkerPool::Ticket> tickets;
+    for (std::string& job : jobs) tickets.push_back(workers->submit(std::move(job), true));
+    for (std::size_t k = 0; k < tickets.size(); ++k) answers[k] = answerInTurn(*workers, tickets[k]);
+    return answers;
+  }
   if (!workers || jobs.size() < 2) {
     for (std::size_t k = 0; k < jobs.size(); ++k) {
       answers[k] = workedOut(jobs[k]);
