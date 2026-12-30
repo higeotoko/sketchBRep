@@ -464,7 +464,7 @@ std::string guideMarkdown(const std::string& system, const std::string& override
         << "／条件: " << cell(spec.at("conditions")) << "\n";
   out << "\nset_wall_calculation {inputs} で入力・係数表の写しを保存しUndoできます。"
          "check_wall_quantity {include_csv:true} は読み取り専用。"
-         "floorsは下階から順に、area_m2は算定用床面積、weight_knは上階を含めた累積荷重、"
+         "floorsは下階から順に、area_m2は算定用床面積、weight_knは上階を含めた累積荷重（地震用。床の積載は令第85条の表の（は）。柱の小径のWdは（ろ）に直して出す）、"
          "wind_x_m2/wind_y_m2は床上1.35m以下を控除した見付面積です。"
          "height_m、co_designated（C0指定区域か）、wind_coefficient_cm_m2、input_basisを明示します。"
          "wallsはid、floor、direction、spec、start/endのXY座標mm、筋かいのheight_mm、verifiedを持ちます。高さ3200mm超の筋かいは柱間隔bay_mmも必要です（無ければ未評価）。"

@@ -556,6 +556,15 @@ bool samePlace(std::string a, std::string b) {
     if (endsIn(*s, round)) s->erase(s->size() - round.size());
   return !a.empty() && !b.empty() && (has(a, b) || has(b, a));
 }
+// Whether a label's only 「未入力」 is why what it names is drawn as the usual example.
+bool standsInFor(const worklist::Label& label) {
+  const std::string why = "未入力のため標準の例";
+  std::string text;
+  for (const std::string& l : label.lines) text += l + " ";
+  bool found = false;
+  for (std::size_t at = text.find(why); at != std::string::npos; at = text.find(why, at)) text.erase(at, why.size()), found = true;
+  return found && !leftOpen(text);
+}
 // Whether the words of a drawing's label are read as its thing and what is open of it, not as a sentence or a note.
 bool asLabel(const worklist::Label& label) {
   std::string text;
@@ -801,6 +810,13 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     std::multiset<std::string> read;
     const std::string place = drawingPlace(p.name);
     for (worklist::Label label : worklist::labelsOf(*p.sheet)) {
+      // Lane drawfix4: 「六角ナット M12・角座金 W4.5×40（未入力のため標準の例）」 is drawn at a size and says why; what is open is the row of
+      // the table that asks for it. Read whole here, or its first line alone became a row (「…（未入力のた」).
+      if (standsInFor(label)) {
+        for (const auto* lines : {&label.lines, &label.drawn})
+          for (const std::string& line : *lines) read.insert(unspaced(line));
+        continue;
+      }
       if (!asLabel(label) || cells.count(label.lines.front())) continue;
       if (label.lines.size() == 1 && ofTable(label.lines.front(), sheetSubject(p.name))) continue;
       for (const std::string& line : label.lines) label.drawn.push_back(line);

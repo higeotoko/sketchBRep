@@ -18,6 +18,7 @@
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 (Fc)
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Modeler.h"  // lane lawaudit3: the rooms' uses
 #include "sbr/doc/Schedules.h"
 #include "sbr/draw/HardwareShapes.h"  // lane jointdraw1
 
@@ -275,6 +276,135 @@ ColumnSizeRoute columnSizeRouteOf(const Document& document) {
 // there are any, the 構造詳細図's specifications, the 柱の小径's table; 0.6 s each on 例題H): kept with the document while
 // it is the same (Document::kept).
 static std::vector<ColumnRow> columnRowsMade(const Document& document);
+
+// ---- Lane lawaudit3: the floors' live load for the columns (令第85条第1項の表, read on 2026-12-31 from
+// https://laws.e-gov.go.jp/api/2/law_data/325CO0000000338?elm=MainProvision-Article_85, revision 325CO0000000338_20261124_508CO0000000355).
+namespace {
+constexpr double kSeismicLive = 600;  // （一）（は）: what the app's own Σwi has, and what a Σwi given is taken to have
+struct LiveRow {
+  const char* name;
+  double column;  // （ろ）
+};
+LiveRow liveRow(const ColumnLiveRead& read, bool crowd, bool shop) {
+  switch (read.row) {
+    case 2: return {"（二）事務室", 1800};
+    case 3: return {"（三）教室", 2100};
+    case 4: return {"（四）店舗の売場", 2400};
+    case 5: return read.fixedSeats ? LiveRow{"（五）客席・集会室（固定席）", 2600} : LiveRow{"（五）客席・集会室（その他）", 3200};
+    case 6: return {"（六）自動車車庫", 3900};
+    case 7: return crowd ? LiveRow{"（七）廊下・玄関・階段", 3200} : LiveRow{"（一）住宅の室", 1300};
+    case 8: return shop ? LiveRow{"（八）バルコニー（学校・店舗）", 2400} : LiveRow{"（一）住宅の室", 1300};
+    default: return {"（一）住宅の室", 1300};
+  }
+}
+std::string plain(double v, const char* format) {
+  char text[48];
+  std::snprintf(text, sizeof text, format, v);
+  return text;
+}
+}  // namespace
+
+ColumnLiveRead columnLiveRead(const std::string& name, const std::string& use, const std::string& kind) {
+  const std::string all = name + "　" + use;
+  const auto has = [&](std::initializer_list<const char*> words) {
+    return std::any_of(words.begin(), words.end(), [&](const char* w) { return all.find(w) != std::string::npos; });
+  };
+  if (has({"吹抜", "吹き抜"})) return {0, false};
+  // Not in the table (第1項: 実況に応じて計算する; 第3項: 倉庫業): asked for before the words below, which some of them hold.
+  if (has({"飲食店", "喫茶", "レストラン", "美容", "理容", "診療", "診察", "処置室", "待合", "工場", "作業場", "倉庫業", "書庫", "機械室", "体育", "道場"})) return {-1, false};
+  // Two of them in one name: the heavier.
+  if (has({"車庫", "ガレージ", "カーポート", "駐車"})) return {6, false};
+  if (has({"劇場", "映画館", "演芸場", "観覧場", "公会堂", "集会", "客席"})) return {5, has({"固定席"})};
+  if (has({"売場", "売り場", "店舗", "百貨店"})) return {4, false};
+  if (has({"教室"})) return {3, false};
+  if (has({"事務", "オフィス"})) return {2, false};
+  if (has({"バルコニー", "ベランダ", "屋上"})) return {8, false};
+  // A dwelling's room by its use when one is written (a name kept from before does not make up for a use that cannot be read), else by its name.
+  const std::string& own = use.empty() ? name : use;
+  const std::string read = kind.empty() ? guessRoomKind(own, "") : kind;
+  if (read == "hall" || read == "entrance") return {7, false};
+  if (!read.empty() && read != "other") return {1, false};
+  // The rest of a dwelling's rooms; the table has no row of its own for them.
+  const auto says = [&](std::initializer_list<const char*> words) {
+    return std::any_of(words.begin(), words.end(), [&](const char* w) { return own.find(w) != std::string::npos; });
+  };
+  if (says({"床の間", "押し入れ", "物置", "客間", "居室", "食事", "家事", "家族", "食品庫", "パントリー", "土間", "シューズ", "下足", "ロフト", "小屋裏", "仏間", "茶の間", "縁側", "広縁",
+           "サンルーム", "趣味", "勉強", "学習", "予備室", "前室", "洗濯", "ランドリー", "ユーティリティ", "脱衣", "子供", "子ども", "病室", "主室", "室内干", "物干", "スタディ", "ワークスペース", "ファミリー",
+           "フリースペース", "ヌック", "畳", "住宅", "住戸", "ポーチ", "配管", "パイプ", "PS"}))
+    return {1, false};
+  // No use written at all: the app's house. A use written that is none of these is not guessed at.
+  return {use.empty() ? 1 : -1, false};
+}
+
+std::vector<ColumnLive> columnLives(const Document& document) {
+  std::vector<double> at;
+  for (const FloorLevel& l : storeysAboveGround(document)) at.push_back(l.elevation);
+  std::vector<ColumnLive> out(at.size());
+  if (at.empty()) return out;
+  struct Room {
+    std::size_t storey;
+    std::string name;
+    double m2;
+    ColumnLiveRead read;
+  };
+  std::vector<Room> rooms;
+  bool crowd = false, shop = false;  // （三）〜（五） in the building; （三）・（四）
+  for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    const Object* marker = document.find(r.id);
+    const RoomFinish finish = marker ? roomFinishOf(*marker) : RoomFinish{};
+    const std::string use = finish.use.empty() ? finish.useName : finish.useName.empty() ? finish.use : finish.use + "　" + finish.useName;
+    const ColumnLiveRead read = columnLiveRead(r.name, use, finish.kind);
+    crowd |= read.row >= 3 && read.row <= 5, shop |= read.row == 3 || read.row == 4;
+    std::size_t storey = at.size();
+    for (std::size_t i = 0; i < at.size(); ++i)
+      if (at[i] <= r.at.Z() + 500) storey = i;
+    if (storey < at.size() && read.row != 0) rooms.push_back({storey, use.empty() ? r.name : r.name + "（" + use + "）", r.closed ? r.centreArea / 1e6 : 0.0, read});
+  }
+  for (const Room& r : rooms) {
+    ColumnLive& live = out[r.storey];
+    if (r.read.row < 0) {
+      live.missing += (live.missing.empty() ? "" : "・") + r.name;
+      continue;
+    }
+    const LiveRow row = liveRow(r.read, crowd, shop);
+    auto found = std::find_if(live.uses.begin(), live.uses.end(), [&](const ColumnLiveUse& u) { return u.row == row.name; });
+    if (found == live.uses.end()) found = live.uses.insert(live.uses.end(), ColumnLiveUse{row.name, row.column, 0, ""});
+    found->m2 += r.m2;
+    found->rooms += (found->rooms.empty() ? "" : "・") + r.name;
+  }
+  for (ColumnLive& live : out)
+    if (!live.missing.empty()) live.missing = "室「" + live.missing + "」の用途が令第85条の表に読めないので、柱の計算の積載荷重が決まりません（室の用途を直すか、柱の小径の Wd を出典つきで直に入れます）";
+  return out;
+}
+
+double columnLiveMoreKn(const ColumnLive& live, double seismicNm2, double floorM2, std::string* words) {
+  const std::string seismic = plain(seismicNm2, "%.0f");
+  double heaviest = live.uses.empty() ? 1300 : 0;
+  std::string row = "（一）住宅の室";
+  for (const ColumnLiveUse& u : live.uses)
+    if (u.column > heaviest) heaviest = u.column, row = u.row;
+  const auto more = [&](double column) { return std::max(0.0, column - seismicNm2); };
+  const auto part = [&](const std::string& name, double column, double m2) {
+    return "令第85条の表" + name + "（ろ）" + plain(column, "%.0f") + " − 地震用 " + seismic + " ＝ " + plain(more(column), "%.0f") + " N/m² × " + plain(m2, "%.2f") + " m²";
+  };
+  if (live.uses.size() <= 1) {
+    if (words) *words = part(row, heaviest, floorM2);
+    return more(heaviest) * floorM2 / 1000;
+  }
+  double kn = 0, seen = 0;
+  std::string said;
+  for (const ColumnLiveUse& u : live.uses) {
+    if (u.m2 <= 0) continue;
+    kn += more(u.column) * u.m2 / 1000, seen += u.m2;
+    said += (said.empty() ? "" : " ＋ ") + part(u.row, u.column, u.m2);
+  }
+  if (const double rest = floorM2 - seen; rest > 0.005) {
+    kn += more(heaviest) * rest / 1000;
+    said += (said.empty() ? "" : " ＋ ") + part(row, heaviest, rest) + "（室に入らない床。重い方で）";
+  }
+  if (words) *words = said;
+  return kn;
+}
 std::vector<ColumnRow> columnRows(const Document& document) {
   return document.kept<std::vector<ColumnRow>>("column_rows", [&] { return columnRowsMade(document); });
 }
@@ -291,7 +421,9 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
   for (const FloorLevel& l : storeysAboveGround(document)) above.push_back(l.elevation);
   // docs/323: each storey's Wd (N/m²) from the wall calculation: its cumulative weight over its area.
   std::vector<std::optional<double>> wd;
+  std::vector<bool> weighed;  // lane lawaudit3: worked out from weight_kn
   std::vector<std::string> wdSource;  // lane hfinish: where a Wd given as it is is from (empty: worked out)
+  std::vector<std::string> wdBasis, wdMissing;  // lane lawaudit3
   const auto wall = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
   if (wall.is_object() && wall.contains("floors") && wall.at("floors").is_array() && construction::wallFloorsInOrder(wall.at("floors")))
     for (const auto& f : wall.at("floors")) {
@@ -300,17 +432,65 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
       if (f.contains("weight_kn") && f.at("weight_kn").is_number() && f.contains("area_m2") && f.at("area_m2").is_number() &&
           f.at("area_m2").get<double>() > 0)
         value = f.at("weight_kn").get<double>() * 1000.0 / f.at("area_m2").get<double>();
+      weighed.push_back(value.has_value());
       // Lane hfinish (docs/438): Wd given as it is (with its source) wins.
       if (f.contains("wd_n_m2") && f.at("wd_n_m2").is_number() && f.at("wd_n_m2").get<double>() > 0) {
         value = f.at("wd_n_m2").get<double>();
         source = f.value("wd_source", std::string());
+        weighed.back() = false;
       }
       wd.push_back(value);
       wdSource.push_back(source);
     }
+  // Lane lawaudit3 (docs/406 その 41): weight_kn is the seismic one (床の積載は 令第85条の表の（は）). A column's Wd has （ろ） in its
+  // place: the difference over every floor above, as from_model does. The person's own Wd is not touched, nor the Σwi of Lw.
+  wdBasis.resize(wd.size()), wdMissing.resize(wd.size());
+  const bool ofModel = std::any_of(wdSource.begin(), wdSource.end(), construction::columnWdIsFromModel);
+  if (ofModel || std::any_of(weighed.begin(), weighed.end(), [](bool w) { return w; })) {
+    const auto& given = wall.at("floors");
+    const std::vector<ColumnLive> lives = wd.size() > 1 ? columnLives(document) : std::vector<ColumnLive>();
+    std::optional<AreaTable> areas;
+    const auto numberOf = [](const nlohmann::json& f, const char* key) {
+      return f.contains(key) && f.at(key).is_number() ? std::optional<double>(f.at(key).get<double>()) : std::nullopt;
+    };
+    const auto nameOf = [&](std::size_t k) {
+      return given[k].contains("name") && given[k].at("name").is_string() ? given[k].at("name").get<std::string>() : std::to_string(k + 1) + "階";
+    };
+    for (std::size_t i = 0; i < wd.size(); ++i) {
+      if (!weighed[i] && !construction::columnWdIsFromModel(wdSource[i])) continue;
+      double more = 0;
+      std::string words;
+      for (std::size_t k = i + 1; k < wd.size(); ++k) {
+        const ColumnLive live = k < lives.size() ? lives[k] : ColumnLive{};
+        if (!live.missing.empty()) wdMissing[i] += (wdMissing[i].empty() ? "" : "。") + nameOf(k) + "の" + live.missing;
+        if (!weighed[i]) continue;
+        std::optional<double> m2 = numberOf(given[k], "area_m2");
+        if (!m2 && k < above.size()) {
+          if (!areas) areas = areaTable(document);
+          for (const AreaRow& r : areas->rows)
+            if (r.legalKnown && r.enclosedKnown && std::abs(r.elevation - above[k]) < 1.0) m2 = std::round(r.legalFloor / 1e4) / 100;
+        }
+        if (!m2 || *m2 <= 0) {
+          wdMissing[i] += (wdMissing[i].empty() ? "" : "。") + nameOf(k) + "の床面積が無いので、柱の計算の積載荷重に直せません（算定用床面積を入れます）";
+          continue;
+        }
+        std::string part;
+        more += columnLiveMoreKn(live, kSeismicLive, *m2, &part);
+        words += " ＋ " + nameOf(k) + "の床の積載の差（" + part + "）";
+      }
+      if (!wdMissing[i].empty()) {
+        if (weighed[i]) wd[i].reset();
+        continue;
+      }
+      if (!weighed[i]) continue;
+      const double weight = *numberOf(given[i], "weight_kn"), area = *numberOf(given[i], "area_m2");
+      wd[i] = (weight + more) * 1000.0 / area;
+      wdBasis[i] = "（累積荷重 " + plain(weight, "%.2f") + " kN（壁量計算＝地震用）" + (words.empty() ? "。上に床が無いので積載の差は無し" : words) + "）÷ 床面積 " + plain(area, "%.2f") + " m² ＝ " + plain(*wd[i], "%.0f") + " N/m²";
+    }
+  }
   // Lane codereview16: a Wd set_wall_calculation {from_model} wrote is of the model of that day. A heavier one now is taken in its
   // place (the columns looked enough by the old), and with no weight to hold it to there is none; the person's own stays.
-  if (std::any_of(wdSource.begin(), wdSource.end(), construction::columnWdIsFromModel)) {
+  if (ofModel) {
     const auto now = construction::columnWdFromModel(document);
     for (std::size_t i = 0; i < wd.size(); ++i) {
       if (!construction::columnWdIsFromModel(wdSource[i])) continue;
@@ -345,6 +525,7 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
     row.distanceMm = distance;
     row.slenderness = distance / (std::min(p.width, p.depth) / std::sqrt(12.0));
     row.route = route.route;
+    if (place >= 1 && place <= wd.size()) row.wdBasis = wdBasis[place - 1], row.wdMissing = wdMissing[place - 1];  // lane lawaudit3
     if (place >= 1 && place <= wd.size() && wd[place - 1]) {
       row.wdNm2 = wd[place - 1];
       row.wdSource = wdSource[place - 1];
@@ -376,7 +557,7 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows, const ColumnSizeRout
     std::snprintf(lambda, sizeof lambda, "%.1f", r.slenderness);
     if (r.wdNm2) std::snprintf(wd, sizeof wd, "%.0f%s", *r.wdNm2, r.wdSource.empty() ? "" : "（入力）");
     if (r.requiredMm) std::snprintf(need, sizeof need, "%.1f", *r.requiredMm);
-    const std::string first = !r.requiredMm ? "未入力" : std::min(r.widthMm, r.depthMm) + 1e-9 >= *r.requiredMm ? "規定内" : "規定外";
+    const std::string first = !r.wdNm2 && !r.wdMissing.empty() ? "未評価" : !r.requiredMm ? "未入力" : std::min(r.widthMm, r.depthMm) + 1e-9 >= *r.requiredMm ? "規定内" : "規定外";
     t.rows.push_back({r.storey > 0 ? std::to_string(r.storey) + "階" : "", r.role, section, std::to_string(r.count), distance, ratio,
                       lambda, r.slenderness <= 150.0 + 1e-9 ? "規定内" : "規定外", wd, need, first});
   }
@@ -388,7 +569,8 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows, const ColumnSizeRout
                            "適切に評価して計算する場合）による。告示の本文（447号 新旧対照表 p.36）で確認（2026-12-08）。")
              : std::string("令第43条第1項：平成12年建設省告示第1349号 第一（令和6年国土交通省告示第447号で新設、令和7年4月施行）の "
                            "de/l = 0.027 + 22.5·Wd/l²。告示の本文（447号 新旧対照表 p.36）で確認（2026-12-01）。積雪荷重を含まないことは国住指第147号による。"),
-      "Wd は壁量計算の入力（その階が負担する重さ ÷ その階の床面積）から。Wd を直に入れた階（壁量計算の階の"
+      "Wd は壁量計算の入力から：（その階が負担する重さ ＋ 上の階の床の積載の差）÷ その階の床面積。壁量計算の重さは地震用で、床の積載は"
+      "令第85条の表の（は）（住宅の居室 600 N/m²）。柱の小径用は同じ表の（ろ）（大ばり・柱・基礎。住宅の居室 1,300 N/m²）に直します。Wd を直に入れた階（壁量計算の階の"
       "「柱の小径の Wd」、出典つき）はその値で、「（入力）」と書きました。入力が無い階は未入力。",
       "告示1349号 第一のただし書きで、壁が柱に取り付く場合のその壁の方向の小径は除かれるが、その壁の条件は示されていない"
       "（国住指第147号：今後解説等で示す予定）ため、ここでは除かずに小さい辺で照合しています。",
@@ -421,6 +603,14 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows, const ColumnSizeRout
   for (const ColumnRow& r : rows)
     if (!r.wdSource.empty()) given[r.storey] = r.wdSource;
   for (const auto& [storey, source] : given) t.notes.push_back(std::to_string(storey) + "階の Wd（入力）の出典：" + source);
+  // Lane lawaudit3: how the Wd worked out were made, and why a storey has none.
+  std::map<int, std::string> made, missing;
+  for (const ColumnRow& r : rows) {
+    if (r.wdNm2 && r.wdSource.empty() && !r.wdBasis.empty()) made[r.storey] = r.wdBasis;
+    if (!r.wdNm2 && !r.wdMissing.empty()) missing[r.storey] = r.wdMissing;
+  }
+  for (const auto& [storey, basis] : made) t.notes.push_back(std::to_string(storey) + "階の Wd の内訳：" + basis);
+  for (const auto& [storey, why] : missing) t.notes.push_back(std::to_string(storey) + "階の Wd は未評価：" + why);
   return t;
 }
 

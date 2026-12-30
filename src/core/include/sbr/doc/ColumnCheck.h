@@ -19,6 +19,29 @@
 namespace sbr::doc {
 class Document;
 
+// Lane lawaudit3 (docs/406 その 41): the live load a column carries is 令第85条第1項の表 （ろ） (大ばり・柱・基礎), not the （は） (地震力)
+// the wall quantity's Σwi has. What the rooms of a storey are in that table: one entry a row of it, its rooms' floor area with it.
+struct ColumnLiveUse {
+  std::string row;      // "（一）住宅の居室など"
+  double column = 0;    // （ろ） N/m2
+  double m2 = 0;        // the closed rooms of it (壁芯); 0: not known
+  std::string rooms;    // their names
+};
+struct ColumnLive {
+  std::vector<ColumnLiveUse> uses;  // empty: no room there, read as a dwelling's （一）
+  std::string missing;              // a room whose use is not one of the table's: no Wd
+};
+// What a room is by its name and use: the row (empty with `unread` false: nothing to count, a 吹抜け).
+struct ColumnLiveRead {
+  int row = 1;  // 1..6; 7: 廊下・玄関・階段, 8: 屋上広場・バルコニー (each by the building's other rooms); 0: not counted; -1: not in the table
+  bool fixedSeats = false;
+};
+ColumnLiveRead columnLiveRead(const std::string& name, const std::string& use, const std::string& kind);
+// Of each storey above ground, from the lowest up.
+std::vector<ColumnLive> columnLives(const Document& document);
+// （ろ） − `seismicNm2` over a floor of `floorM2` (kN), and how it was made. A part of the floor in no room is taken as the heaviest.
+double columnLiveMoreKn(const ColumnLive& live, double seismicNm2, double floorM2, std::string* words = nullptr);
+
 struct ColumnRow {
   int storey = 0;        // docs/323: 1 = the lowest storey (by the …FL levels); 0: not known
   std::string role;      // 柱 / 通し柱
@@ -28,6 +51,9 @@ struct ColumnRow {
   double slenderness = 0;  // distance / (min side / sqrt 12)
   std::optional<double> wdNm2;       // docs/323: the storey's Wd from the wall calculation
   std::string wdSource;              // lane hfinish: where the Wd given as it is is from (empty: worked out)
+  // Lane lawaudit3 (docs/406 その 41): how a Wd worked out from weight_kn was made (the seismic weight, with the floors' live load
+  // put to the columns' column of 令第85条), and why there is none (未評価) though the weight is given.
+  std::string wdBasis, wdMissing;
   std::optional<double> requiredMm;  // 0.027 l + 22.5 Wd / l (第1項) or the buckling formula (第2項)
   // Lane colsize (docs/406 その 19): which way the 柱の小径 is worked out: "notice" (第1項) or "actual_load" (第2項, the
   // buckling formula of 国住指第147号 with Ae and Fc); with "actual_load" its range: 1 (de/l ≥ 1/8.66), 2, 3 (de/l < 1/28.87).

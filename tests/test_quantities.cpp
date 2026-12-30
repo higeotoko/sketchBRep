@@ -489,7 +489,8 @@ TEST_F(Quantities, FoundationDetailFindsTheFrameSill) {
   EXPECT_TRUE(sill);
 }
 
-// docs/323: 令43条1項 by de = 0.027 l + 22.5 Wd / l, Wd from the wall calculation's weight over area.
+// docs/323: 令43条1項 by de = 0.027 l + 22.5 Wd / l, Wd from the wall calculation's weight over area; lane lawaudit3 (docs/406 その 41): with the
+// upper floor's live load as the columns' (1,300) in place of the seismic 600: (160 + 0.7 x 40) / 40.
 TEST_F(Quantities, ColumnTableComparesTheRequiredDiameter) {
   frame();
   sbr::api::CommandApi api(m);
@@ -503,7 +504,7 @@ TEST_F(Quantities, ColumnTableComparesTheRequiredDiameter) {
   for (const auto& r : rows) {
     if (!r.wdNm2) continue;
     compared = true;
-    EXPECT_DOUBLE_EQ(*r.wdNm2, r.storey == 1 ? 4000.0 : 2000.0);
+    EXPECT_DOUBLE_EQ(*r.wdNm2, r.storey == 1 ? 4700.0 : 2000.0);
     EXPECT_NEAR(*r.requiredMm, 0.027 * r.distanceMm + 22.5 * *r.wdNm2 / r.distanceMm, 1e-9);
   }
   EXPECT_TRUE(compared);

@@ -4429,7 +4429,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // Lane draftfix: and an earth floor's pattern (tile joints, hatch), cleared round the words written on it.
       // Lane drawpolish4 (立面図の「道路境界線」、天井伏図の器具の寸法): in the construction set a dimension's line, or one seen,
       // that does run through words stops at them too (a tick or a mark's own stroke is left whole).
-      if ((view.spec.workInFull || view.spec.forWork) && (item.pen == Pen::Dimension || item.pen == Pen::Visible) &&
+      // Lane drawfix4: a dimension's line in every drawing of every set (one rule; one seen only in the construction set).
+      if ((item.pen == Pen::Dimension || ((view.spec.workInFull || view.spec.forWork) && item.pen == Pen::Visible)) &&
           item.kind == Item::Kind::Line && item.points.size() == 2 && item.points[0].Distance(item.points[1]) > 3.0 * s) {
         const auto through = clearOfText(item.points[0], item.points[1], words, s, -0.2);
         if (through.size() != 1 || !through.front().first.IsEqual(item.points[0], 1e-9) || !through.front().second.IsEqual(item.points[1], 1e-9)) {
