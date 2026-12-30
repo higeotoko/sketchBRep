@@ -1,10 +1,12 @@
 #include "sbr/geom/Collada.h"
+#include "sbr/FileWrite.h"
 #include "sbr/InputGuard.h"
 #include "sbr/KernelError.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -168,8 +170,7 @@ Status writeCollada(const std::vector<ColladaPart>& parts, const std::string& pa
     }
     if (geometries.empty()) return Status::failure("Nothing to export (no faces or lines)");
 
-    std::ofstream out(path, std::ios::binary);
-    if (!out) return Status::failure("Cannot write " + path);
+    std::ostringstream out;
     out << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
         << "<COLLADA xmlns=\"http://www.collada.org/2005/11/COLLADASchema\" version=\"1.4.1\">\n"
         << " <asset><contributor><authoring_tool>SketchBRep</authoring_tool></contributor>"
@@ -229,8 +230,7 @@ Status writeCollada(const std::vector<ColladaPart>& parts, const std::string& pa
     }
     out << " </visual_scene></library_visual_scenes>\n <scene><instance_visual_scene url=\"#scene\"/></scene>\n"
         << "</COLLADA>\n";
-    if (!out) return Status::failure("Cannot write " + path);
-    return Status::success();
+    return writeWholeFile(path, out.str());
   } catch (const Standard_Failure& e) {
     return Status::failure(std::string("COLLADA export failed: ") + sbr::kernelMessage(e));
   }
@@ -878,7 +878,7 @@ Result<std::vector<ColladaPart>> readCollada(const std::string& path, ColladaRep
   using R = Result<std::vector<ColladaPart>>;
   ColladaReport local;
   ColladaReport& report = reportOut ? *reportOut : local;
-  std::ifstream in(path, std::ios::binary);
+  std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
   if (!in) return R::failure("Cannot open " + path);
   std::stringstream buffer;
   buffer << in.rdbuf();

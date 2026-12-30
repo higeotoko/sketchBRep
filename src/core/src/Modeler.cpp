@@ -18425,6 +18425,7 @@ Result<ObjectId> Modeler::boolean(BooleanKind kind, const std::vector<ObjectId>&
 
 void Modeler::newDocument() {
   loadedPath_.clear();  // lane mcpaudit1: no file is open any more
+  filesSeen_.clear();
   activeGroup_.clear();
   history_.clear();
   document_.clear();
@@ -18442,9 +18443,36 @@ Status Modeler::saveCopy(const std::string& path) const {
   return saveDocument(document_, path);
 }
 
-Status Modeler::save(const std::string& path, int backups, std::string* backupProblem) {
-  const Status saved = saveDocument(document_, path, backups, backupProblem);
-  if (saved) history_.markClean();
+namespace {
+std::string fullPath(const std::string& path) {
+  std::error_code ec;
+  const auto p = std::filesystem::weakly_canonical(std::filesystem::u8path(path), ec);
+  return ec ? path : p.u8string();
+}
+}  // namespace
+
+std::optional<FileStamp> Modeler::fileSeen(const std::string& path) const {
+  const auto it = filesSeen_.find(fullPath(path));
+  return it == filesSeen_.end() ? std::nullopt : std::optional<FileStamp>(it->second);
+}
+
+void Modeler::expectFile(const std::string& path, const FileStamp& stamp) { filesSeen_[fullPath(path)] = stamp; }
+
+bool Modeler::changedOnDisk(const std::string& path) const {
+  const auto seen = fileSeen(path);
+  return seen && changedSince(path, *seen);
+}
+
+Status Modeler::save(const std::string& path, int backups, std::string* backupProblem, bool overChanged) {
+  if (!overChanged && changedOnDisk(path))
+    return Status::failure("「" + path + "」は、ここで開いた（保存した）後に、ほかのウィンドウかアプリが書き替えています。"
+                           "上書きすると、その変更が消えます。まだ何も書いていません。別の名前で保存して、2 つを見くらべます");
+  FileStamp stamp;
+  const Status saved = saveDocument(document_, path, backups, backupProblem, &stamp);
+  if (saved) {
+    history_.markClean();
+    expectFile(path, stamp);
+  }
   return saved;
 }
 
@@ -18812,10 +18840,13 @@ Status Modeler::load(const std::string& path, std::vector<std::string>* warnings
   // Lane perfprobe: checking the recipes against the stored shapes only gives warnings; with nobody to read them (the AI's
   // open, sbr_cli) it is not done (3-4 s on 例題H). The stored shapes are what is kept either way, and a shape that cannot
   // be read is still made from its recipe.
-  const Status status = loadDocument(loaded, path, warnings, verifyRecipes && warnings);
+  FileStamp stamp;
+  const Status status = loadDocument(loaded, path, warnings, verifyRecipes && warnings, &stamp);
   laps("read");
   if (!status) return status;
   loadedPath_ = path;
+  filesSeen_.clear();
+  expectFile(path, stamp);
   activeGroup_.clear();
   history_.clear();
   document_.clear();

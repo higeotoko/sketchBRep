@@ -1,8 +1,10 @@
 #include "sbr/geom/ShapeIO.h"
+#include "sbr/FileWrite.h"
 #include "sbr/KernelError.h"
 
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <locale>
 #include <mutex>
 #include <type_traits>
@@ -54,12 +56,10 @@ Status writeBrep(const TopoDS_Shape& shape,const std::string& path) {
   Standard_CLocaleSentry locale;
   try {
     if(!BRepCheck_Analyzer(shape).IsValid())return Status::failure("Cannot export invalid BRep geometry");
-    std::ofstream file(std::filesystem::u8path(path),std::ios::binary|std::ios::trunc);
-    if(!file)return Status::failure("Could not write BRep file: "+path);
+    std::ostringstream file(std::ios::binary);
     file.imbue(std::locale::classic());
     BRepTools::Write(shape,file,Standard_False,Standard_False,TopTools_FormatVersion_CURRENT);
-    file.close();
-    return file ? Status::success() : Status::failure("Could not finish writing BRep file: "+path);
+    return writeWholeFile(path,file.str());
   }catch(const Standard_Failure& e){return Status::failure(std::string("BRep export failed: ")+sbr::kernelMessage(e));}
    catch(const std::exception& e){return Status::failure(std::string("BRep export failed: ")+e.what());}
 }
@@ -93,10 +93,9 @@ Status writeIges(const TopoDS_Shape& shape,const std::string& path) {
     IGESControl_Writer writer("MM",1);
     const auto copy=BRepBuilderAPI_Copy(shape,Standard_True,Standard_False).Shape();
     if(!writer.AddShape(copy))return Status::failure("IGES geometry transfer failed");
-    std::ofstream file(std::filesystem::u8path(path),std::ios::binary|std::ios::trunc);
-    if(!file)return Status::failure("Could not write IGES file: "+path);
-    file.imbue(std::locale::classic());const bool written=writer.Write(file);file.close();
-    return written&&file ? Status::success() : Status::failure("Could not finish writing IGES file: "+path);
+    std::ostringstream file(std::ios::binary);
+    file.imbue(std::locale::classic());const bool written=writer.Write(file);
+    return written ? writeWholeFile(path,file.str()) : Status::failure("IGES geometry transfer failed");
   }catch(const Standard_Failure& e){return Status::failure(std::string("IGES export failed: ")+sbr::kernelMessage(e));}
    catch(const std::exception& e){return Status::failure(std::string("IGES export failed: ")+e.what());}
 }

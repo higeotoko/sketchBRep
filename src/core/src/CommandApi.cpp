@@ -88,6 +88,8 @@
 #include "sbr/WallTypes.h"  // lane layout1
 #include "sbr/FrameMemberNotes.h"  // lane gui2
 #include "sbr/InputGuard.h"  // lane robust1
+#include "sbr/FileWrite.h"
+#include "sbr/doc/NativeFormat.h"
 #include "sbr/KernelError.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
@@ -6145,10 +6147,7 @@ const std::vector<CommandDef>& commands() {
          if (path.size() < 4 || (path.substr(path.size() - 4) != ".xml" && path.substr(path.size() - 4) != ".XML"))
            throw ApiError("The path must end in .xml");
          const doc::EnvelopeXml xml = doc::envelopeXml(m.document());
-         std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
-         if (!file) throw ApiError("could not write " + path);
-         file << xml.file;
-         if (!file) throw ApiError("could not write " + path);
+         must(writeWholeFile(path, xml.file));
          return json{{"path", path}, {"rows_written", xml.written()}, {"rows", xml.rows.size()}, {"missing", xml.missing},
                      {"complete", xml.complete()}, {"version", doc::kEnergyWebVersion}};
        }},
@@ -6188,10 +6187,7 @@ const std::vector<CommandDef>& commands() {
          if (path.size() < 4 || (path.substr(path.size() - 4) != ".xml" && path.substr(path.size() - 4) != ".XML"))
            throw ApiError("The path must end in .xml");
          const doc::HouseXml xml = doc::energyHouseXml(m.document());
-         std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
-         if (!file) throw ApiError("could not write " + path);
-         file << xml.file;
-         if (!file) throw ApiError("could not write " + path);
+         must(writeWholeFile(path, xml.file));
          json missing = json::array();
          for (const auto& x : xml.missing) missing.push_back(x.words);
          return json{{"path", path}, {"complete", xml.complete()}, {"missing", missing}};
@@ -10726,11 +10722,22 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json&) { return json{{"undone", m.undo()}}; }},
       {"redo", "Redo the last undone step.", SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json{{"redone", m.redo()}}; }},
-      {"save", "Save the project (.sbr).",
-       SCHEMA({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
+      {"save",  // docs/lanes/exchange2.md: never over another's work without a word
+       "Save the project (.sbr). A file changed by someone else since it was opened or saved here is refused (their work would "
+       "go): save under another name, or 'overwrite': true once the person says so. A file replaced that was not opened "
+       "here, or with 'overwrite', stays beside it as <path>.bak1 ('kept').",
+       SCHEMA({"type": "object", "properties": {"path": {"type": "string"}, "overwrite": {"type": "boolean"}}, "required": ["path"]}),
        [](doc::Modeler& m, const json& a) {
-         must(m.save(text(a, "path")));
-         return json::object();
+         const std::string path = text(a, "path");
+         std::error_code error;
+         const bool over = a.value("overwrite", false);
+         const bool keep = std::filesystem::is_regular_file(std::filesystem::u8path(path), error) && (!m.fileSeen(path) || (over && m.changedOnDisk(path)));
+         std::string problem;
+         must(m.save(path, keep ? 1 : 0, &problem, over));
+         json out = json::object();
+         if (keep && problem.empty()) out["kept"] = doc::backupPath(path, 1);
+         if (!problem.empty()) out["warnings"] = json::array({problem});
+         return out;
        }},
       {"save_copy",
        "Save a copy of the model as a new .sbr file at 'path' (full path, the folder must exist). Never "

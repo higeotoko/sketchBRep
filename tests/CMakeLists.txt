@@ -282,6 +282,7 @@ add_executable(sbr_core_tests
   test_ifc_export.cpp
   test_exchange1.cpp  # docs/lanes/exchange1.md
   test_exchange2.cpp  # docs/lanes/exchange2.md
+  test_exchange2_files.cpp  # docs/lanes/exchange2.md (second round)
   test_level_attachment.cpp
   test_wall_types.cpp
   test_structural_diagnostics.cpp
@@ -659,6 +660,15 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_f6_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_f6 COMMAND sbr_f6_gui_tests)
   set_tests_properties(gui_f6 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  # docs/lanes/exchange2.md: files saved, recovered and written out.
+  add_executable(sbr_exchange2_gui_tests test_exchange2_gui.cpp)
+  set_target_properties(sbr_exchange2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_exchange2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_exchange2 COMMAND sbr_exchange2_gui_tests)
+  set_tests_properties(gui_exchange2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  # Every sheet of a set as PDF, DXF and JWW, to be read by other programs (tools/exchange/check_sheets.py). Built when asked for.
+  add_executable(sbr_write_sheets EXCLUDE_FROM_ALL ${PROJECT_SOURCE_DIR}/tools/exchange/write_sheets.cpp)
+  target_link_libraries(sbr_write_sheets PRIVATE sbr_ui nlohmann_json::nlohmann_json)
   add_executable(sbr_drawhub_gui_tests test_drawhub_gui.cpp)  # lane drawhub (docs/lanes/drawhub.md)
   set_target_properties(sbr_drawhub_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_drawhub_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

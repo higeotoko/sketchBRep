@@ -16,6 +16,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
 
+#include "sbr/FileWrite.h"
 #include "sbr/doc/CommandStack.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationGround.h"
@@ -2062,7 +2063,13 @@ class Modeler {
   // --- files --------------------------------------------------------------
   void newDocument();
   // `backups`: how many of the versions before are kept beside the file (doc::saveDocument).
-  Status save(const std::string& path, int backups = 0, std::string* backupProblem = nullptr);
+  // A file changed by another window (or put there by another program) since it was opened or saved here is not written over
+  // unless `overChanged`: the other's work would go (docs/lanes/exchange2.md).
+  Status save(const std::string& path, int backups = 0, std::string* backupProblem = nullptr, bool overChanged = false);
+  bool changedOnDisk(const std::string& path) const;
+  // The file as last opened or saved here (none: not touched), and the same told from outside (a recovered work's own file).
+  std::optional<FileStamp> fileSeen(const std::string& path) const;
+  void expectFile(const std::string& path, const FileStamp& stamp);
   // A copy of the model in a new .sbr file (docs/111): never over a file that is there, and the
   // document stays as it is (not marked saved; the user's own file is untouched).
   Status saveCopy(const std::string& path) const;
@@ -2138,6 +2145,7 @@ class Modeler {
 
  private:
   std::string loadedPath_;  // lane persona1b (K-20)
+  std::map<std::string, FileStamp> filesSeen_;  // by the path in full
   Clipboard heldClipboard_;  // lane mcpaudit1
   // Those of `ids` that are slabs take `change`'s thickness, roofs its values; no group of its own.
   Status applyElementValues(const std::vector<ObjectId>& ids, const ElementTypeChange& change);

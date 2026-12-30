@@ -1,7 +1,9 @@
 #include "sbr/geom/Rhino3dm.h"
+#include "sbr/FileWrite.h"
 #include "sbr/KernelError.h"
 
 #include <memory>
+#include <filesystem>
 #include <sstream>
 
 namespace sbr::geom {
@@ -554,6 +556,15 @@ std::string geometryKind(const ON_Geometry& g) {
 
 bool rhino3dmAvailable() { return true; }
 
+namespace {
+// docs/lanes/exchange2.md: openNURBS opens a narrow name in the PC's code page on Windows: a folder named in Japanese was not found.
+#ifdef _WIN32
+std::wstring onPath(const std::string& utf8) { return std::filesystem::u8path(utf8).wstring(); }
+#else
+const std::string& onPath(const std::string& utf8) { return utf8; }
+#endif
+}  // namespace
+
 Status write3dm(const std::vector<NamedShape>& parts, const std::string& path) {
   initOpenNurbs();
   try {
@@ -618,10 +629,13 @@ Status write3dm(const std::vector<NamedShape>& parts, const std::string& path) {
     if (written == 0) return Status::failure("Nothing to export");
     ON_wString log;
     ON_TextLog textLog(log);
-    if (!model.Write(path.c_str(), 0, &textLog)) {
-      return Status::failure("Could not write 3DM file: " + toUtf8(log));
+    NewFile file(path);
+    if (const Status ready = file.ready(); !ready) return ready;
+    if (!model.Write(onPath(file.temp()).c_str(), 0, &textLog)) {
+      const Status why = file.failed(1);
+      return log.IsEmpty() ? why : Status::failure(why.message() + "\n" + toUtf8(log));
     }
-    return Status::success();
+    return file.commit();
   } catch (const Standard_Failure& e) {
     return Status::failure(std::string("3DM export failed: ") + sbr::kernelMessage(e));
   }
@@ -636,7 +650,7 @@ Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport
     ONX_Model model;
     ON_wString log;
     ON_TextLog textLog(log);
-    if (!model.Read(path.c_str(), &textLog)) {
+    if (!model.Read(onPath(path).c_str(), &textLog)) {
       return Result<std::vector<NamedShape>>::failure("Could not read 3DM file: " + path);
     }
     const double metersPerUnit = model.m_settings.m_ModelUnitsAndTolerances.m_unit_system.MetersPerUnit(1.0);

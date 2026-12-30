@@ -8,9 +8,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 
 #include "DrawingInternal.h"
+#include "sbr/FileWrite.h"
 
 namespace sbr::draw::detail {
 namespace {
@@ -59,10 +59,7 @@ bool writeBmp(const Item& picture, const std::string& path) {
     }
     for (; written < stride; ++written) b += '\0';
   }
-  std::ofstream f(std::filesystem::u8path(path), std::ios::binary);
-  if (!f) return false;
-  f.write(b.data(), static_cast<std::streamsize>(b.size()));
-  return static_cast<bool>(f);
+  return writeWholeFile(path, b).ok();
 }
 
 std::vector<Item> withPictureNotes(const Sheet& sheet, const std::string& path) {

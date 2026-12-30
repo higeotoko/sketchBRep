@@ -11,6 +11,7 @@
 #include <memory>
 #include <set>
 #include <unordered_map>
+#include <chrono>
 #include <vector>
 #include <sstream>
 
@@ -1900,40 +1901,41 @@ void shiftBackups(const std::string& path, int generations) {
   }
 }
 
-Status saveDocument(const Document& document, const std::string& path, int backups, std::string* backupProblem) {
+// What a program ended in the middle of a save left beside the file ("house.sbr.1a2b3c4d-1.tmp"): gone with a later save. Not
+// a young one: another window may be writing it now.
+void removeHalfWritten(const fs::path& target) {
   std::error_code ec;
-  fs::path target = fs::u8path(path);
-  // A link stays a link: the file it names is written, not the link replaced by a file of its own.
-  if (fs::is_symlink(target, ec)) {
-    const fs::path real = fs::weakly_canonical(target, ec);
-    if (!ec) target = real;
+  const std::string name = target.filename().u8string() + ".";
+  std::vector<fs::path> old;
+  for (fs::directory_iterator it(target.has_parent_path() ? target.parent_path() : fs::path("."), ec), end; !ec && it != end; it.increment(ec)) {
+    const std::string file = it->path().filename().u8string();
+    const bool half = file.size() > name.size() + 4 && file.compare(0, name.size(), name) == 0 &&
+                      (file.compare(file.size() - 4, 4, ".tmp") == 0 || file.find(".tmp.bak", name.size()) != std::string::npos);
+    std::error_code time;
+    if (half && fs::file_time_type::clock::now() - fs::last_write_time(it->path(), time) > std::chrono::hours(1) && !time) old.push_back(it->path());
   }
-  fs::path temp = target;
-  temp += ".tmp";
-  // Whatever goes wrong before the last step, the file that is there stays, and nothing half-written beside it.
-  const auto failed = [&](const std::string& why) {
-    std::error_code ignored;
-    fs::remove(temp, ignored);
-    return Status::failure(why);
-  };
+  for (const fs::path& p : old) fs::remove(p, ec);
+}
+
+Status saveDocument(const Document& document, const std::string& path, int backups, std::string* backupProblem, FileStamp* stamp) {
+  // Whatever goes wrong before the last step, the file that is there stays, and nothing half-written beside it (NewFile).
+  // Its name is this save's own: two windows saving one file wrote into the same "<path>.tmp".
+  NewFile file(path);
+  const std::string temp = file.temp();
+  std::string text;
   try {
     if (const std::string why = notWritable(document); !why.empty()) return Status::failure(why);
-    std::string text = serializeDocument(document);
-    {
-      std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-      if (!out) return Status::failure("Cannot write " + path);
-      out << text;
-      out.close();
-      if (!out) return failed("Write failed for " + path);
-    }
+    if (const Status s = file.ready(); !s) return s;
+    text = serializeDocument(document);
+    if (const Status s = file.write(text); !s) return s;
     // On the disk before it takes the old file's place: a power cut must not leave the new name on an empty file.
-    if (!flushToDisk(temp.u8string())) return failed("Write failed for " + path + " (the disk did not take it)");
+    if (!flushToDisk(temp)) return file.failed(1);
     // Verify what actually reached the disk before replacing the old file.
     // One copy of the file read back at a time (a stream buffer and copies
     // of it held the text up to four times over while checking).
     std::string written;
     {
-      std::ifstream in(temp, std::ios::binary | std::ios::ate);
+      std::ifstream in(fs::u8path(temp), std::ios::binary | std::ios::ate);
       const std::streamoff size = in ? static_cast<std::streamoff>(in.tellg()) : -1;
       if (size >= 0) {
         written.resize(static_cast<std::size_t>(size));
@@ -1944,46 +1946,46 @@ Status saveDocument(const Document& document, const std::string& path, int backu
     }
     const bool same = written == text;
     std::string().swap(text);  // not needed any more
-    if (!same) return failed("Verification of saved data failed");
+    if (!same) return Status::failure("「" + path + "」に書いた中身が、読み直すと違います。元のファイルはそのままです。別の場所に保存します");
     // Structure and stored geometry read back; recipes are not re-run here
     // (that is what loading does), so saving a large model stays quick.
     Document check;
     const Status parsed = deserializeDocument(written, check, nullptr, false);
-    if (!parsed) return failed("Verification of saved data failed: " + parsed.message());
+    if (!parsed) return Status::failure("Verification of saved data failed: " + parsed.message());
+    if (stamp) *stamp = stampOf(temp, written);
   } catch (const Standard_Failure& e) {
-    return failed("Cannot write " + path + ": " + kernelMessage(e));
+    return Status::failure("Cannot write " + path + ": " + kernelMessage(e));
   } catch (const std::exception& e) {  // no memory left, ...
-    return failed("Cannot write " + path + ": " + e.what());
+    return Status::failure("Cannot write " + path + ": " + e.what());
   }
   // The versions before only move on once the new one is in its place (lane fuzz2: also when the replacing itself fails,
   // a file held open or read-only): saves that fail one after another would push every older version out.
+  const fs::path target = file.target();
+  std::error_code ec;
   fs::path before;
   if (backups > 0 && fs::is_regular_file(target, ec)) {
-    before = target;
-    before += ".bak.tmp";
+    before = fs::u8path(temp + ".bak");
     std::error_code copied;
     fs::copy_file(target, before, fs::copy_options::overwrite_existing, copied);
     if (copied) {
-      if (backupProblem) *backupProblem = "Cannot keep a backup of " + path + ": " + copied.message();
+      if (backupProblem) *backupProblem = "保存はしましたが、前の版（.bak1）を残せませんでした：" + fileTrouble(copied);
       fs::remove(before, ec);
       before.clear();
     }
   }
-  fs::rename(temp, target, ec);
-  if (ec) {
-    const std::string why = ec.message();
+  if (const Status placed = file.commit(); !placed) {
     if (!before.empty()) fs::remove(before, ec);
-    return failed("Cannot replace " + path + ": " + why);
+    if (backupProblem) backupProblem->clear();  // nothing was saved: one reason is enough
+    return placed;
   }
   if (!before.empty()) {
     const std::string name = target.u8string();
     shiftBackups(name, backups);
     fs::rename(before, fs::u8path(backupPath(name, 1)), ec);
-    if (ec && backupProblem) *backupProblem = "Cannot keep a backup of " + path + ": " + ec.message();
+    if (ec && backupProblem) *backupProblem = "保存はしましたが、前の版（.bak1）を残せませんでした：" + fileTrouble(ec);
+    if (ec) fs::remove(before, ec);
   }
-#ifndef _WIN32
-  if (target.has_parent_path()) (void)flushToDisk(target.parent_path().u8string());  // the new name itself
-#endif
+  removeHalfWritten(target);
   return Status::success();
 }
 
@@ -1998,7 +2000,7 @@ Status rotateBackups(const std::string& path, int generations) {
   shiftBackups(path, generations);
   fs::copy_file(current, fs::u8path(backupPath(path, 1)), fs::copy_options::overwrite_existing, ec);
   if (ec) {
-    const std::string why = ec.message();
+    const std::string why = fileTrouble(ec);
     fs::remove(fs::u8path(backupPath(path, 1)), ec);  // a half copy (a full disk) is not a version to go back to
     return Status::failure("Cannot keep a backup of " + path + ": " + why);
   }
@@ -2018,13 +2020,21 @@ std::optional<std::string> checkRecipe(const Object& object, const RegenContext&
 }
 
 Status loadDocument(Document& document, const std::string& path,
-                    std::vector<std::string>* warnings, bool regenerate) {
-  std::ifstream in(fs::u8path(path), std::ios::binary);
-  if (!in) return Status::failure("Cannot open " + path);
+                    std::vector<std::string>* warnings, bool regenerate, FileStamp* stamp) {
+  std::error_code ec;
+  const fs::path file = fs::u8path(path);
+  if (fs::is_directory(file, ec)) return Status::failure("「" + path + "」はフォルダです");
+  std::ifstream in(file, std::ios::binary);
+  if (!in)
+    return Status::failure(fs::exists(file, ec) ? "「" + path + "」を開けません。ほかのアプリが使っているか、読む許可がありません"
+                                                : "「" + path + "」がありません。移したか、名前を変えたか、消したファイルでないか確かめます");
   std::stringstream buffer;
   buffer << in.rdbuf();
-  const Status read = deserializeDocument(buffer.str(), document, warnings, regenerate);
-  std::error_code ec;
+  const std::string text = buffer.str();
+  if (const auto size = fs::file_size(file, ec); !ec && text.size() < size)  // a drive gone, a file of the cloud not here yet
+    return Status::failure("「" + path + "」を終わりまで読めませんでした。ドライブやネットワークのつながりを確かめて、もう一度開きます");
+  if (stamp) *stamp = stampOf(path, text);
+  const Status read = deserializeDocument(text, document, warnings, regenerate);
   if (!read && fs::exists(fs::u8path(backupPath(path, 1)), ec))  // lane robust1: the way back
     return Status::failure(read.message() + "\n前に保存した版が残っています: " + backupPath(path, 1) + "（名前の終わりを .sbr にして写すと開けます）");
   return read;
