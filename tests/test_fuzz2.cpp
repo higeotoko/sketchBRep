@@ -18,6 +18,7 @@
 #include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
 
+#include "TestHelpers.h"
 #include "../tools/fuzz/Sequence.h"
 #include "../tools/fuzz/Symbols.h"
 #include "sbr/BearingWall.h"
@@ -1090,7 +1091,7 @@ TEST(Fuzz2, AFileThatCannotBeReplacedKeepsItsOlderVersions) {
     std::getline(in, text);
     EXPECT_EQ(text, "version " + std::to_string(k));
   }
-  EXPECT_FALSE(fs::exists(fs::u8path(path + ".tmp")));
+  EXPECT_TRUE(sbr::test::halfWritten(path).empty());
 }
 
 // Abnormal numbers in a file (camera without an up direction, colour 5, section without a direction) are accepted;

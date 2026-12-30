@@ -268,7 +268,7 @@ TEST(Robust1, WhatCannotBeSaidInTheFileIsNamedAndTheOldFileStays) {
   ASSERT_FALSE(s.ok());
   EXPECT_NE(s.message().find("'Slab'"), std::string::npos) << s.message();
   EXPECT_EQ(readAll(path), before);
-  EXPECT_FALSE(fs::exists(path + ".tmp"));
+  EXPECT_TRUE(test::halfWritten(path).empty());
 }
 
 TEST(Robust1, SavesThatFailDoNotPushTheOlderVersionsOut) {
@@ -306,7 +306,7 @@ TEST(Robust1, APlaceThatCannotBeWrittenLeavesNothingHalfDone) {
   const std::string folder = test::tempPath("robust1_folder.sbr");
   fs::create_directories(folder + "/in");  // a folder in the file's place: the last step fails
   EXPECT_FALSE(m.save(folder).ok());
-  EXPECT_FALSE(fs::exists(folder + ".tmp"));
+  EXPECT_TRUE(test::halfWritten(folder).empty());
   EXPECT_FALSE(m.history().isClean());
   fs::remove_all(folder);
 }
@@ -322,31 +322,37 @@ TEST(Robust1, AProgramKilledWhileSavingLeavesAWholeFile) {
   const std::string a = readAll(path);
   ASSERT_TRUE(large.save(path).ok());
   const std::string b = readAll(path);
+  // Each writes over what the other saved: said yes to, or the save asks first (docs/lanes/exchange2.md).
+  EXPECT_FALSE(small.save(path).ok());
+  const auto over = [&](Modeler& m) { return m.save(path, 0, nullptr, true).ok(); };
   int cut = 0;
   for (int n = 0; n < 25; ++n) {
-    fs::remove(path + ".tmp");
+    for (const fs::path& p : test::halfWritten(path)) fs::remove(p);
     const pid_t child = fork();
     ASSERT_GE(child, 0);
     if (child == 0) {
       for (;;) {
-        (void)small.save(path);
-        (void)large.save(path);
+        over(small);
+        over(large);
       }
     }
     // Stopped once a save is seen under way, a little later each time (a time alone, on a busy machine, may fall before
     // the first save writes anything).
-    for (int w = 0; w < 200000 && !fs::exists(path + ".tmp"); ++w) usleep(100);
+    for (int w = 0; w < 200000 && test::halfWritten(path).empty(); ++w) usleep(100);
     usleep(static_cast<useconds_t>(n * 300));
     kill(child, SIGKILL);
     int status = 0;
     waitpid(child, &status, 0);
     const std::string now = readAll(path);
     ASSERT_TRUE(now == a || now == b) << n << ": " << now.size() << " bytes";
-    cut += fs::exists(path + ".tmp") ? 1 : 0;
+    cut += test::halfWritten(path).empty() ? 0 : 1;
   }
   EXPECT_GT(cut, 0);  // some were really stopped in the middle
-  EXPECT_TRUE(small.save(path).ok());  // and what they left is not in the way
-  EXPECT_FALSE(fs::exists(path + ".tmp"));
+  EXPECT_TRUE(over(small));  // and what they left is not in the way
+  // A young one may be another window's save under way: it stays. An old one goes with the next save.
+  for (const fs::path& p : test::halfWritten(path)) fs::last_write_time(p, fs::file_time_type::clock::now() - std::chrono::hours(2));
+  EXPECT_TRUE(over(small));
+  EXPECT_TRUE(test::halfWritten(path).empty());
 }
 
 TEST(Robust1, AFullDiskLeavesTheOldFile) {
@@ -361,7 +367,7 @@ TEST(Robust1, AFullDiskLeavesTheOldFile) {
     std::signal(SIGXFSZ, SIG_IGN);  // past the limit a write fails, as on a full disk
     const rlimit limit{4096, 4096};
     setrlimit(RLIMIT_FSIZE, &limit);
-    _exit(m.save(path).ok() ? 1 : fs::exists(path + ".tmp") ? 2 : 0);
+    _exit(m.save(path).ok() ? 1 : !test::halfWritten(path).empty() ? 2 : 0);
   }
   int status = 0;
   waitpid(child, &status, 0);

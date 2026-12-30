@@ -23,7 +23,7 @@ TEST(NativeFormat, SaveLoadKeepsDimensionsRecipeAndIds) {
   const std::string path = test::tempPath("project.sbr");
   ASSERT_TRUE(m.save(path).ok());
   EXPECT_TRUE(m.history().isClean());
-  EXPECT_FALSE(std::filesystem::exists(path + ".tmp"));
+  EXPECT_TRUE(test::halfWritten(path).empty());
 
   Modeler loaded;
   std::vector<std::string> warnings;
