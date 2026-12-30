@@ -131,7 +131,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
     root = roots.front();
   } else if (roots.empty()) {
     refuse("FRAME", "木造架構がありません（耐力壁は架構の筋かい・柱と一緒に入れます）",
-           "壁を選んで属性パネルの「壁から架構を作る」か、木造 › 木造架構を作成・作り直し... で架構を作ってから入れます（AI は generate_frame）");
+           "壁を選んで属性パネルの「壁から架構を作る」か、ツール › 木造 › 木造架構を作成・作り直し... で架構を作ってから入れます（AI は generate_frame）");
   } else {
     refuse("FRAME", "木造架構が " + std::to_string(roots.size()) + " つあります", "frame に架構のグループの id を渡します");
   }
@@ -141,7 +141,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
   const std::string gridId = f.manifest.value("grid", std::string());
   const auto* spec = m.gridSpec(gridId);
   const auto* gridObject = d.find(gridId);
-  if (!spec || !gridObject) refuse("FRAME", "架構の通り芯が見つかりません", "木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
+  if (!spec || !gridObject) refuse("FRAME", "架構の通り芯が見つかりません", "ツール › 木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
   f.grid = *spec;
   const auto order = [](auto& list) {
     std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.offset < b.offset; });
@@ -155,7 +155,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
     for (const auto& l : d.settings().levels)
       if (id.is_string() && l.id == id.get<std::string>()) f.level[key] = l.elevation;
   for (const char* key : {"sill_top", "eave_top"})
-    if (!f.level.count(key)) refuse("FRAME", "架構の高さ（" + std::string(key) + "）が見つかりません", "木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
+    if (!f.level.count(key)) refuse("FRAME", "架構の高さ（" + std::string(key) + "）が見つかりません", "ツール › 木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
   f.storeys = f.level.count("second_fl") ? 2 : 1;
   return f;
 }

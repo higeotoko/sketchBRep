@@ -1113,6 +1113,7 @@ struct SheetLayoutDialog::Impl {
       showMeaning(issuesLabel, Meaning::Bad, QStringLiteral("font-weight: bold; font-size: 15px;"));
     }
     if (barIssues) {
+      barIssues->show();
       barIssues->setText(left == 0 ? QStringLiteral("✓ 重なりなし") : QStringLiteral("⚠ 重なり %1 件").arg(left));
       barIssues->setAccessibleName(QStringLiteral("字の重なり・この紙の縮尺の欄を出す・しまう"));
       barIssues->setStyleSheet(QStringLiteral("color: %1; font-weight: bold;").arg(meaningText(left == 0 ? Meaning::Good : Meaning::Bad).name()));
@@ -1608,6 +1609,7 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->barIssues->setCheckable(true);
   d->barIssues->setAutoDefault(false);
   bar->addWidget(d->barIssues);
+  d->barIssues->hide();  // lane guide2: an empty button until the sheets are checked
   connect(d->barIssues, &QPushButton::clicked, this, [this] { d->toggleSide(); });
 
   auto* hint = new DetailNote(
@@ -1639,6 +1641,8 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->nextPage = new QPushButton(QStringLiteral("次の紙 ▶"));
   d->nextPage->setObjectName(QStringLiteral("sheetLayoutNextPage"));
   d->nextPage->setAutoDefault(false);
+  d->prevPage->setEnabled(false);  // lane guide2: no sheet yet
+  d->nextPage->setEnabled(false);
   d->pageLabel = new QLabel;
   d->pageLabel->setObjectName(QStringLiteral("sheetLayoutPage"));
   d->pageLabel->setAlignment(Qt::AlignCenter);

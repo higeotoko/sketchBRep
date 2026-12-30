@@ -14,9 +14,13 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QSysInfo>
+#include <QRegularExpression>
+#include <QScrollBar>
+#include <QTextBlock>
 #include <QTextBrowser>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <algorithm>
 
 #include "CrashLog.h"
 
@@ -27,11 +31,18 @@ struct TopicFile {
   const char* id;
   const char* file;
 };
-const TopicFile kTopics[] = {{"start", "01_start.md"},       {"keys", "02_keys.md"},
+const TopicFile kTopics[] = {{"index", "00_index.md"},       {"start", "01_start.md"},
+                             {"checks", "09_checks.md"},     {"limits", "10_limits.md"},
+                             {"keys", "02_keys.md"},
                              {"drawing", "03_drawing.md"},   {"modeling", "04_modeling.md"},
                              {"architecture", "05_architecture.md"}, {"drawings", "06_drawings.md"},
                              {"exchange", "07_exchange.md"}, {"trouble", "08_trouble.md"},
                              {"construction_timber", nullptr}};
+// Lane guide2: "壁 開口" finds the topics that say both.
+QStringList wordsOf(const QString& text) {
+  static const QRegularExpression space(QStringLiteral("\\s+"), QRegularExpression::UseUnicodePropertiesOption);  // the full-width space too
+  return text.split(space, Qt::SkipEmptyParts);
+}
 }  // namespace
 
 HelpWindow::HelpWindow(QWidget* parent) : QDialog(parent) {
@@ -57,7 +68,7 @@ HelpWindow::HelpWindow(QWidget* parent) : QDialog(parent) {
   auto* layout = new QVBoxLayout(this);
   search_ = new QLineEdit(this);
   search_->setObjectName(QStringLiteral("helpSearch"));
-  search_->setPlaceholderText(tr("ヘルプ内を検索（例: フィレット、JWW、Ctrl）"));
+  search_->setPlaceholderText(tr("ヘルプ内を検索（例: 窓、JWW、基礎 配筋）"));
   search_->setClearButtonEnabled(true);
   layout->addWidget(search_);
   auto* splitter = new QSplitter(this);
@@ -69,7 +80,12 @@ HelpWindow::HelpWindow(QWidget* parent) : QDialog(parent) {
   }
   text_ = new QTextBrowser(splitter);
   text_->setObjectName(QStringLiteral("helpText"));
-  text_->setOpenExternalLinks(true);
+  // Lane guide2: the index's links ("help:topic#heading") stay in this window; the others go to the browser.
+  text_->setOpenLinks(false);
+  connect(text_, &QTextBrowser::anchorClicked, this, [this](const QUrl& url) {
+    if (url.scheme() == QLatin1String("help")) followLink(url);
+    else QDesktopServices::openUrl(url);
+  });
   splitter->addWidget(list_);
   splitter->addWidget(text_);
   splitter->setStretchFactor(1, 1);
@@ -85,11 +101,11 @@ HelpWindow::HelpWindow(QWidget* parent) : QDialog(parent) {
     for (const Topic& t : topics_) {
       if (t.id == id) text_->setMarkdown(t.markdown);
     }
-    if (!search_->text().trimmed().isEmpty()) text_->find(search_->text().trimmed());
+    if (const QStringList words = wordsOf(search_->text()); !words.isEmpty()) text_->find(words.first());
   });
   connect(search_, &QLineEdit::textChanged, this, &HelpWindow::search);
   resize(900, 640);
-  if (list_->count() > 0) list_->setCurrentRow(0);
+  showTopic(QStringLiteral("start"));
 }
 
 void HelpWindow::setConstructionOverrides(const std::string& patch) {
@@ -121,19 +137,41 @@ bool HelpWindow::showTopic(const QString& id) {
   return false;
 }
 
+bool HelpWindow::showHeading(const QString& heading) {
+  for (QTextBlock block = text_->document()->begin(); block.isValid(); block = block.next()) {
+    if (block.blockFormat().headingLevel() < 1 || !block.text().startsWith(heading)) continue;
+    // From the end, so that the heading comes to the top of the view, not to its lower edge.
+    text_->moveCursor(QTextCursor::End);
+    text_->setTextCursor(QTextCursor(block));
+    text_->verticalScrollBar()->setValue(text_->verticalScrollBar()->value() + text_->cursorRect().top() - 8);
+    return true;
+  }
+  return false;
+}
+
+bool HelpWindow::followLink(const QUrl& url) {
+  search_->clear();
+  search(QString());  // what was searched for may leave the topic out of the list
+  if (!showTopic(url.path())) return false;
+  const QString heading = url.fragment(QUrl::FullyDecoded);
+  return heading.isEmpty() || showHeading(heading);
+}
+
 QString HelpWindow::currentTopic() const {
   return list_->currentItem() ? list_->currentItem()->data(Qt::UserRole).toString() : QString();
 }
 
 void HelpWindow::search(const QString& text) {
-  const QString needle = text.trimmed();
+  const QStringList words = wordsOf(text);
+  const QString needle = words.value(0);
   QListWidgetItem* firstShown = nullptr;
   for (int i = 0; i < list_->count(); ++i) {
     QListWidgetItem* item = list_->item(i);
     const QString id = item->data(Qt::UserRole).toString();
     bool match = needle.isEmpty();
     for (const Topic& t : topics_) {
-      if (t.id == id && !match) match = t.markdown.contains(needle, Qt::CaseInsensitive);
+      if (t.id != id || match) continue;
+      match = std::all_of(words.begin(), words.end(), [&t](const QString& w) { return t.markdown.contains(w, Qt::CaseInsensitive); });
     }
     item->setHidden(!match);
     if (match && !firstShown) firstShown = item;

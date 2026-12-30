@@ -1566,7 +1566,7 @@ struct Plan {
       for (auto it = throughPoints.begin(); it != throughPoints.end();) {
         if (!braceInner[1].count(*it) && !braceInner[2].count(*it)) { ++it; continue; }
         need(spec.is_string(), "通し柱 " + pointName(it->first, it->second) +
-                                   "（through_columns）は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、通し柱から外します");
+                                   " は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、通し柱から外します（AI は through_columns）");
         demoted += (demoted.empty() ? "" : "・") + pointName(it->first, it->second);
         it = throughPoints.erase(it);
       }
@@ -1752,7 +1752,7 @@ struct Plan {
       // between a brace's ends in one storey only, its part in the other storey is made (a brace's end there).
       const bool first = (mask & 1) && !braceInner[1].count({i, j}), second = (mask & 2) && above && !braceInner[2].count({i, j});
       need(first || second,
-           "columns の柱 " + pointName(i, j) + " は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、columns から外します");
+           "柱 " + pointName(i, j) + " は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、柱の指定から外します（AI は columns）");
       given.emplace(i, j);
       asked[{i, j}] |= mask;
     }
