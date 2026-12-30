@@ -218,6 +218,49 @@ std::string loadChoicesText(const doc::Document& document, const json& parts, bo
   return *checked;
 }
 
+// Lane wallsfirst2: a gable roof over an L, T or U as it came out: the sides a gable stands at, and where two of them meet at one
+// corner (each wing's ridge run to the end of the plan). The lower ridge then comes out of the other wing's slope there and nothing
+// under it carries it: said, with the gable_sides that make a hip of the corner. Empty for a plain rectangle.
+json roofGableEnds(const geom::RoofSpec& spec, const TopoDS_Shape& solid) {
+  const std::size_t n = spec.outline.size();
+  if (spec.kind != "gable" || n < 5 || solid.IsNull()) return json();
+  double area = 0;
+  for (std::size_t i = 0; i < n; ++i) area += spec.outline[i].X() * spec.outline[(i + 1) % n].Y() - spec.outline[(i + 1) % n].X() * spec.outline[i].Y();
+  std::vector<bool> gable(n, false);
+  for (TopExp_Explorer v(solid, TopAbs_VERTEX); v.More(); v.Next()) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+    if (p.Z() < spec.height + 1.0) continue;  // the ridges' ends stand above the walls' tops, the eaves below them
+    for (std::size_t i = 0; i < n; ++i) {
+      const gp_Pnt &a = spec.outline[i], &b = spec.outline[(i + 1) % n];
+      const double length = std::hypot(b.X() - a.X(), b.Y() - a.Y());
+      if (length < 1.0) continue;
+      const double along = ((p.X() - a.X()) * (b.X() - a.X()) + (p.Y() - a.Y()) * (b.Y() - a.Y())) / length;
+      double out = ((p.X() - a.X()) * (b.Y() - a.Y()) - (p.Y() - a.Y()) * (b.X() - a.X())) / length;
+      if (area < 0) out = -out;
+      if (std::abs(out - spec.gableEave) < 1.0 && along > 1.0 && along < length - 1.0) gable[i] = true;
+    }
+  }
+  std::vector<bool> crossed(n, false);
+  json sides = json::array(), corners = json::array(), rest = json::array();
+  for (std::size_t i = 0; i < n; ++i) {
+    if (gable[i]) sides.push_back(i);
+    if (gable[i] && gable[(i + 1) % n]) {
+      crossed[i] = crossed[(i + 1) % n] = true;
+      corners.push_back({spec.outline[(i + 1) % n].X(), spec.outline[(i + 1) % n].Y()});
+    }
+  }
+  if (sides.empty()) return json();
+  json out = {{"sides", sides}};
+  if (corners.empty()) return out;
+  for (std::size_t i = 0; i < n; ++i)
+    if (gable[i] && !crossed[i]) rest.push_back(i);
+  out["crossed_corners"] = corners;
+  out["to_confirm"] = "同じ角の 2 辺に妻が並んでいます。低い方の棟が、もう一方の棟の屋根の斜面から角の近くで突き出し、その棟を受ける材が無くなりがちです（check_structure の COM-02）。"
+                      "角を隅棟で納めるなら、屋根を消して try を足してもう 1 回作ります。どちらの形にするかは人が決めます";
+  if (!rest.empty()) out["try"] = {{"gable_sides", rest}};
+  return out;
+}
+
 std::string textOr(const json& args, const char* key, const std::string& fallback) {
   return args.contains(key) ? text(args, key) : fallback;
 }
@@ -4571,7 +4614,8 @@ const std::vector<CommandDef>& commands() {
        "level. Wall tops are not cut to it. 'cut_by_upper_storey': true cuts it at once by the storey standing "
        "higher inside its outline (as cut_roof_by_upper_storey; 'cut': how many roofs it became, 0 when there was "
        "nothing to cut it by; a roof cut this way and still one roof is cut again when that storey's walls are "
-       "moved or erased). One undo step.",
+       "moved or erased). Lane wallsfirst2: a gable roof over an L, T or U answers gable_ends {sides, crossed_corners, try}: where "
+       "two gables stand at one corner of the plan, 'try' has the gable_sides that make a hip of that corner. One undo step.",
        SCHEMA({"type": "object", "properties": {
          "outline": {"type": "array"}, "grid": {"type": "object"}, "kind": {"enum": ["gable", "hip", "shed"]},
          "height": {"type": "number"}, "pitch": {"type": "number"}, "eave": {"type": "number"},
@@ -4598,6 +4642,8 @@ const std::vector<CommandDef>& commands() {
          json result = roofJson(must(m.roofInfo(id)));
          result["id"] = id;
          if (cutNow) result["cut"] = cut;
+         if (const doc::Object* o = m.document().find(id))
+           if (const json seen = roofGableEnds(spec, o->shape); !seen.empty()) result["gable_ends"] = seen;  // lane wallsfirst2
          return result;
        }},
       {"sloped_beams",
@@ -7811,10 +7857,51 @@ const std::vector<CommandDef>& commands() {
        "only the parts named ({key: null} takes one back). Used by the lean-to's weight (check_wall_quantity "
        "quarter_balance[].lean_to_load, permit_checks stage 7), the storeys' Σwi for Lw (check_wall_quantity rows[].seismic_weight, "
        "lane lw1) and the steel floor posts' loads (floor_post_loads, stage 8). "
+       "Lane wallsfirst2: 'suggested': true takes, for every part with nothing chosen, the first of its candidates (the row that fits "
+       "the wall's, ceiling's layers best), what is there and 'parts' winning; the answer lists what was taken (filled, to show "
+       "the person) and what is left to choose (left: the floors, with the rows they may take). "
        "One undo step.",
-       SCHEMA({"type": "object", "properties": {"parts": {"type": "object"}, "keep_others": {"type": "boolean"}}, "required": ["parts"]}),
+       SCHEMA({"type": "object", "properties": {"parts": {"type": "object"}, "keep_others": {"type": "boolean"}, "suggested": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
-         const std::string text = loadChoicesText(m.document(), a.at("parts"), a.value("keep_others", false));
+         if (a.value("suggested", false)) {
+           json parts = a.value("parts", json::object()), filled = json::array(), left = json::array();
+           if (!parts.is_object()) throw ApiError("parts は {部位: {row} か {n_m2, source}} の object です");
+           const json now = json::parse(doc::loadInputsReport(m.document()));
+           std::map<std::string, json> rows;
+           for (const json& r : now.value("table", json::array())) rows[r.value("id", std::string())] = r;
+           const auto words = [&](const std::string& row) {
+             const auto it = rows.find(row);
+             return json{{"row", row}, {"name", it == rows.end() ? std::string() : it->second.value("name", std::string())},
+                         {"n_m2", it == rows.end() ? json() : it->second.value("n_m2", json())}};
+           };
+           for (const json& q : now.value("parts", json::array())) {
+             const std::string key = q.value("key", std::string());
+             if (!q.value("choice", json()).is_null() || parts.contains(key)) continue;
+             if (key == "purlin" || key == "floor_beam_upper") continue;  // read from the frame unless chosen
+             const json candidates = q.value("candidates", json::array());
+             if (candidates.empty()) {
+               json may = json::array();
+               for (const json& r : q.value("rows", json::array())) may.push_back(words(r.get<std::string>()));
+               left.push_back({{"key", key}, {"label", q.value("label", std::string())}, {"rows", may}});
+               continue;
+             }
+             const std::string row = candidates.at(0).value("row", std::string());
+             parts[key] = {{"row", row}};
+             json said = words(row);
+             said["key"] = key, said["label"] = q.value("label", std::string());
+             if (candidates.size() > 1) {
+               json others = json::array();
+               for (std::size_t i = 1; i < candidates.size(); ++i) others.push_back(candidates.at(i).value("row", std::string()));
+               said["others"] = others;
+             }
+             filled.push_back(said);
+           }
+           const std::string text = loadChoicesText(m.document(), parts, true);
+           if (const auto done = m.setLoadInputs(text); !done) throw ApiError(done.message());
+           return json{{"parts", doc::loadInputsOf(m.document()).size()}, {"filled", filled}, {"left", left},
+                       {"to_confirm", "filled は、壁・天井の層から読んだ候補の先頭です。実際の仕上げに合うかを人が確かめます。left は parts で選びます"}};
+         }
+         const std::string text = loadChoicesText(m.document(), arg(a, "parts"), a.value("keep_others", false));
          if (const auto done = m.setLoadInputs(text); !done) throw ApiError(done.message());
          return json{{"parts", doc::loadInputsOf(m.document()).size()}};
        }},
@@ -9976,12 +10063,32 @@ const std::vector<CommandDef>& commands() {
        "brace part (reduced for height) plus the 面材等 part, 7 at most; the report names it 'spec+spec2' and lists both "
        "in 'specs'; column_n_values takes the parts as they are (brace_ratio, other_ratio, not capped). The earlier form, "
        "a custom table entry with brace:true and combined:{brace,other}, is still read. "
+       "Lane wallsfirst2: 'from_model': true writes the floors itself (id, name, plan, wind_x_m2 and wind_y_m2 as structure_assist reads "
+       "them, no area_m2: the model's 法の床面積), height_m (the top above the level named GL) and input_basis, keeping the rest of what "
+       "is there and the walls; 'inputs' then holds only what the model does not say (co_designated, wind_coefficient_cm_m2, ...) and "
+       "wins over the model's. The answer's from_model lists what was read, and to_give what only a person can say. Call it "
+       "again after the roof, a balcony or a porch changed. "
        "Read check_wall_quantity to see resulting report. Null inputs remain unknown, never zero. "
        "Lane mcpwalk1: wind_x_m2 / wind_y_m2 and plan of each floor come from structure_assist's suggested_wall_floors; its "
        "area_m2 is the slabs' (no 土間, bath or stair): leave area_m2 out for the model's 法の床面積. 'merge': true changes only "
        "the keys given (a floor or a wall by its id, null takes a key away) and keeps the rest; without it the whole is replaced.",
-       SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"merge":{"type":"boolean"}},"required":["inputs"]}),
+       SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"merge":{"type":"boolean"},"from_model":{"type":"boolean"}}}),
        [](doc::Modeler& m, const json& a) {
+         if (a.value("from_model", false)) {  // lane wallsfirst2
+           json read;
+           try {
+             must(m.setWallCalculation(construction::wallInputsFromModel(m.document(), a.value("inputs", json::object()), read).dump()));
+           } catch (const std::runtime_error& e) {
+             throw ApiError(e.what());
+           }
+           json report = json::parse(must(construction::checkWallQuantity(m.document())));
+           for (json& g : read["to_give"])  // the figures of the table in force, to ask with
+             if (g.value("key", std::string()) == "wind_coefficient_cm_m2" && report.value("table_snapshot", json()).is_object())
+               g["table"] = report.at("table_snapshot").value("wind", json());
+           report["from_model"] = read;
+           report["revision"] = m.history().revision();
+           return report;
+         }
          const json& given = arg(a, "inputs");
          must(m.setWallCalculation((a.value("merge", false) ? mergedWallInputs(m, given) : given).dump()));
          json report = json::parse(must(construction::checkWallQuantity(m.document())));

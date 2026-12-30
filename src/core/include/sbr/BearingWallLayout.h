@@ -16,11 +16,14 @@
 
 #include <nlohmann/json.hpp>
 
-namespace sbr::doc { class Modeler; }
+namespace sbr::doc { class Modeler; class Document; }
 
 namespace sbr::construction {
 // args: outer / inner: the wall kinds to use on outer / inner walls, weakest first: an id of add_bearing_wall's kinds, or
 // {kind, kind2?, panel?, panel2?}; kinds: the same for both; storeys?: [1, 2]; margin (default 1: times what is required);
 // verified (default true); complete_when_enough; frame; preview (default true), expected_revision, on_modified.
 nlohmann::json layoutBearingWalls(doc::Modeler& m, const nlohmann::json& args, const std::function<void(const std::string&)>& step = {});
+// set_wall_calculation {from_model: true}: the wall calculation's inputs with the floors (plan, 見付面積), the height and their basis
+// read from the model, over what is there, `given` winning. `read`: {read: [...], to_give: [...]}.
+nlohmann::json wallInputsFromModel(const doc::Document& d, const nlohmann::json& given, nlohmann::json& read);
 }  // namespace sbr::construction

@@ -8718,7 +8718,9 @@ struct Plan {
                                line->name + " 通り・幅 " + std::to_string(std::llround(o.width)) + "）：" + dir + " 方向に " +
                                (mm > 0 ? "+" : "-") + std::to_string(std::llabs(mm)) + " mm 動かすと、通り芯 " +
                                axes[best->first].name + "・" + axes[best->second].name + " の柱の間に収まります。";
+      const gp_Vec by = gp_Vec(alongX ? shift : 0, alongX ? 0 : shift, 0).Transformed(gridWorld);  // lane wallsfirst2: move_opening's, as it takes it
       alignmentNotes.push_back({{"opening", o.host},
+                                {"args", {{"host", o.host}, {"opening", o.index}, {"by", {std::round(by.X()), std::round(by.Y()), 0}}}},
                                 {"index", o.index},
                                 {"storey", o.storey},
                                 {"line", line->name},

@@ -1,6 +1,8 @@
 // Lane wallsfirst2 (see BearingWallLayout.h).
 #include "sbr/BearingWallLayout.h"
 
+#include "sbr/ConstructionAssist.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -18,6 +20,7 @@
 #include "sbr/WallTypes.h"
 #include "sbr/doc/HouseWords.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::construction {
 namespace {
@@ -138,7 +141,7 @@ std::vector<Bay> freeBays(doc::Modeler& m, json& taken) {
         if (!s || !e || !seen.insert(std::to_string(b.storey) + b.from + "|" + b.to).second) continue;
         b.label = iv.value("label", b.from + "〜" + b.to);
         if (iv.contains("blocked")) {
-          taken.push_back({{"storey", b.storey}, {"direction", s->second == e->second ? "X" : "Y"}, {"from", b.from}, {"to", b.to}, {"why", iv.at("blocked")}});
+          taken.push_back({{"storey", b.storey}, {"direction", s->second == e->second ? "X" : "Y"}, {"from", b.from}, {"to", b.to}, {"line", s->second == e->second ? s->second : s->first}, {"why", iv.at("blocked")}});
           continue;
         }
         b.args = iv.at("args");
@@ -250,35 +253,60 @@ void fill(Demand& q, std::vector<Bay>& bays, const std::vector<Kind>& outer, con
   }
 }
 
+// The four-part method's row as a yes or no: its own status, else (the walls' input not marked complete yet, which leaves every row
+// 未評価 though the layout is all there will be) its side parts' figures. nullopt: they cannot be read.
+std::optional<bool> balanced(const json& r) {
+  const std::string status = r.value("status", std::string());
+  if (status == "pass") return true;
+  if (status == "fail") return false;
+  std::vector<double> ratios;
+  for (const json& s : r.value("strips", json::array()))
+    if (const auto ratio = numberIn(s, "ratio")) ratios.push_back(*ratio);
+  if (ratios.size() != 2) return std::nullopt;
+  const double small = std::min(ratios[0], ratios[1]), large = std::max(ratios[0], ratios[1]);
+  return small > 1 || (large > 0 && small / large >= 0.5);
+}
+
+std::optional<double> existingOf(const json& r) {
+  const auto have = numberIn(r, "existing_m");
+  return have ? have : numberIn(r, "known_existing_m");
+}
+
 json shortOf(const doc::Document& d, const json& quantity, const json& taken, const std::set<int>& storeys) {
   json out = json::array();
   std::vector<std::string> floors;
-  const auto add = [&](const json& r, const std::string& text) {
+  const auto add = [&](const json& r, const std::string& text, const std::vector<std::array<double, 2>>& strips) {
     const std::string floor = r.value("floor", std::string()), direction = r.value("direction", std::string());
     const int storey = static_cast<int>(std::find(floors.begin(), floors.end(), floor) - floors.begin()) + 1;
     if (!storeys.empty() && !storeys.count(storey)) return;
     json at = json::array();
     for (const json& t : taken)
-      if (t.value("storey", 0) == storey && t.value("direction", std::string()) == direction && at.size() < 8)
+      if (t.value("storey", 0) == storey && t.value("direction", std::string()) == direction && at.size() < 8 &&
+          (strips.empty() || std::any_of(strips.begin(), strips.end(), [&](const auto& s) { return t.value("line", 0.0) >= s[0] - 1 && t.value("line", 0.0) <= s[1] + 1; })))
         at.push_back(t.value("from", std::string()) + "〜" + t.value("to", std::string()) + "（" + t.value("why", std::string()) + "）");
     out.push_back({{"text", text},
                    {"bays_taken", at},
-                   {"fix", "倍率の大きい種類を outer・inner の後ろに足すか、開口を動かして・狭くして区間を空けるか、壁を描き足します（どれにするかは人が決めます）"}});
+                   {"fix", "bays_taken の区間が使えていません。開口をずらす（generate_frame の opening_alignment の args を move_opening へ。その後 generate_frame {replace} と layout_bearing_walls）・狭くする、倍率の大きい種類を outer・inner の後ろに足す、壁を描き足す、のどれかです（どれにするかは人が決めます）"}});
   };
   for (const json& r : quantity.value("rows", json::array())) {
     const std::string floor = r.value("floor", std::string());
     if (std::find(floors.begin(), floors.end(), floor) == floors.end()) floors.push_back(floor);
-    const auto need = numberIn(r, "required_m"), have = numberIn(r, "existing_m");
+    const auto need = numberIn(r, "required_m"), have = existingOf(r);
     if (need && have && *have < *need - 1e-9)
-      add(r, r.value("name", floor) + " " + r.value("direction", std::string()) + " 方向の壁量：存在 " + two(*have) + " m ＜ 必要 " + two(*need) + " m（あと " + two(*need - *have) + " m）");
+      add(r, r.value("name", floor) + " " + r.value("direction", std::string()) + " 方向の壁量：存在 " + two(*have) + " m ＜ 必要 " + two(*need) + " m（あと " + two(*need - *have) + " m）", {});
   }
   for (const json& r : quantity.value("quarter_balance", json::array())) {
-    if (r.value("status", std::string()) != "fail") continue;
+    if (balanced(r).value_or(true)) continue;
     std::string sides;
+    std::vector<std::array<double, 2>> strips;
+    const int across = r.value("direction", std::string()) == "X" ? 1 : 0;
     for (const json& s : r.value("strips", json::array()))
-      if (const auto ratio = numberIn(s, "ratio"); ratio && *ratio < 1)
+      if (const auto ratio = numberIn(s, "ratio"); ratio && *ratio <= 1) {
+        if (const json rect = s.value("rect", json()); rect.is_array() && rect.size() == 2)
+          strips.push_back({std::min(rect[0][across].get<double>(), rect[1][across].get<double>()), std::max(rect[0][across].get<double>(), rect[1][across].get<double>())});
         sides += (sides.empty() ? "" : "・") + stripSideWord(d, r.value("direction", std::string()), s.value("side", std::string())) + " " + two(*ratio);
-    add(r, r.value("name", r.value("floor", std::string())) + " " + r.value("direction", std::string()) + " 方向の四分割法：側端の壁量充足率 " + sides + "（両側とも 1 を超えるか、壁率比 0.5 以上）");
+      }
+    add(r, r.value("name", r.value("floor", std::string())) + " " + r.value("direction", std::string()) + " 方向の四分割法：側端の壁量充足率 " + sides + "（両側とも 1 を超えるか、壁率比 0.5 以上）", strips);
   }
   return out;
 }
@@ -287,7 +315,7 @@ json rowsOf(const json& quantity) {
   json out = json::array();
   for (const json& r : quantity.value("rows", json::array())) {
     json row = {{"floor", r.value("name", r.value("floor", std::string()))}, {"direction", r.value("direction", json())}, {"required_m", r.value("required_m", json())},
-                {"existing_m", r.value("existing_m", json())}, {"status", r.value("status", json())}};
+                {"existing_m", existingOf(r) ? json(*existingOf(r)) : json()}, {"status", r.value("status", json())}};
     if (r.value("status", std::string()) == "not_evaluated") row["reasons"] = r.value("reasons", json::array());
     for (const json& q : quantity.value("quarter_balance", json::array())) {
       if (q.value("floor", json()) != r.value("floor", json()) || q.value("direction", json()) != r.value("direction", json())) continue;
@@ -327,7 +355,7 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
   say("壁量・四分割法を読んでいます");
   const json before = readQuantity(d);
   if (before.value("rows", json::array()).empty())
-    throw std::runtime_error("壁量の計算の入力（階）がまだありません。structure_assist {brief: true} の suggested_wall_floors を set_wall_calculation の floors に入れてから呼びます");
+    throw std::runtime_error("壁量の計算の入力（階）がまだありません。set_wall_calculation {from_model: true, inputs: {co_designated, wind_coefficient_cm_m2}} で、階・見付面積・高さをモデルから入れてから呼びます");
   json fallback = json::array({"brace_45x90", "brace_cross_45x90"});
   const bool given = a.contains("kinds") || a.contains("outer") || a.contains("inner");
   if (!given) {
@@ -514,5 +542,63 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
   answer["revision"] = m.history().revision();
   answer["text"] = std::to_string(walls.size()) + " 枚の耐力壁を入れました" + (short_.empty() ? "" : "。まだ足りない所は short");
   return answer;
+}
+
+json wallInputsFromModel(const doc::Document& d, const json& given, json& read) {
+  if (!given.is_object()) throw std::runtime_error("inputs は object です");
+  const auto assist = structureAssist(d, "{}");
+  if (!assist) throw std::runtime_error(assist.error());
+  const json seen = json::parse(*assist);
+  const json suggested = seen.value("suggested_wall_floors", json::array());
+  if (suggested.empty()) throw std::runtime_error("階が読めません。レベル 1FL・2FL（set_levels）と、囲まれた壁か床を先に作ります");
+  json out = json::parse(d.settings().wallCalculation, nullptr, false);
+  if (!out.is_object()) out = json::object();
+  const auto round2 = [](double v) { return std::round(v * 100) / 100; };
+  json told = json::array();
+
+  // The floors in their order: what the person gave of a floor stays, the shape's figures are read again.
+  const json before = out.value("floors", json::array());
+  json floors = json::array();
+  for (std::size_t i = 0; i < suggested.size(); ++i) {
+    const json& s = suggested[i];
+    json f = i < before.size() && before.size() == suggested.size() ? before[i] : json{{"id", s.at("id")}, {"name", s.at("name")}, {"walls_complete", false}};
+    for (const char* key : {"plan", "wind_x_m2", "wind_y_m2"})
+      if (s.contains(key)) f[key] = s.at(key);
+    told.push_back(f.value("name", std::string()) + "：平面の範囲、見付面積 X " + s.value("wind_x_m2", json()).dump() + " ㎡・Y " + s.value("wind_y_m2", json()).dump() + " ㎡");
+    floors.push_back(f);
+  }
+  out["floors"] = floors;
+  if (!out.contains("walls")) out["walls"] = json::array();
+
+  // The height: the top of the building above the level named GL.
+  std::optional<double> ground;
+  for (const auto& level : d.settings().levels)
+    if (doc::isGroundLevelName(level.name)) ground = level.elevation;
+  if (seen.contains("building_top_z") && seen.at("building_top_z").is_number() && ground) {
+    out["height_m"] = round2((seen.at("building_top_z").get<double>() - *ground) / 1000);
+    told.push_back("建物の高さ " + out["height_m"].dump() + " m（GL から、いちばん高い所まで）");
+  }
+  if (out.value("input_basis", std::string()).empty()) out["input_basis"] = "階・平面の範囲・見付面積・高さはモデルの形から";
+
+  // What is given wins; the floors by id, a key at a time.
+  json rest = given;
+  if (rest.contains("floors")) {
+    for (const json& g : rest.at("floors")) {
+      bool found = false;
+      for (json& f : out["floors"])
+        if (g.is_object() && f.value("id", std::string()) == g.value("id", std::string())) f.merge_patch(g), found = true;
+      if (!found) throw std::runtime_error("floors の id が、モデルの階にありません：" + g.dump());
+    }
+    rest.erase("floors");
+  }
+  out.merge_patch(rest);
+
+  json give = json::array();
+  if (!out.contains("co_designated") || !out.at("co_designated").is_boolean())
+    give.push_back({{"key", "co_designated"}, {"what", "地盤が著しく軟弱な区域（令第88条第2項ただし書）に指定された所か。true / false（特定行政庁の指定を人が確かめる）"}});
+  if (!out.contains("wind_coefficient_cm_m2") || !out.at("wind_coefficient_cm_m2").is_number())
+    give.push_back({{"key", "wind_coefficient_cm_m2"}, {"what", "見付面積に乗ずる数値（cm/㎡）。特定行政庁が、風の強い区域として指定・規則で定めた所かどうかで変わる（表は get_construction_guide wall_tables の wind）"}});
+  read = {{"read", told}, {"to_give", give}};
+  return out;
 }
 }  // namespace sbr::construction

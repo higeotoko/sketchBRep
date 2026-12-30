@@ -209,6 +209,31 @@ json shortBearing(json r, json& left) {
   return r;
 }
 
+// Lane wallsfirst2: the candidates alone (the choices of region and the ordinances' data are 9 KB, the same each time).
+json shortRegion(json r, json& left) {
+  for (const char* key : {"choices", "items", "layers"}) leave(r, key, left);
+  if (r.contains("candidates") && r["candidates"].is_array()) {
+    for (json& c : r["candidates"])
+      for (const char* key : {"source", "region_data", "verification", "url"}) c.erase(key);
+    left.push_back("candidates[].source");
+  }
+  return r;
+}
+
+json shortRooms(json r, json& left) {
+  if (r.contains("rooms") && r["rooms"].is_array() && !r["rooms"].empty()) {
+    r["rooms"] = onlyEach(r["rooms"], {"id", "name", "level", "at", "closed", "problem", "area_centre", "area_inner"});
+    left.push_back("rooms[] outlines and finishes");
+  }
+  return r;
+}
+
+json shortLoads(json r, json& left) {
+  leave(r, "table", left);
+  if (r.contains("parts") && r["parts"].is_array()) r["parts"] = onlyEach(r["parts"], {"key", "label", "from", "choice", "n_m2", "rows", "candidates"});
+  return r;
+}
+
 json shortQuantity(json r, json& left) {
   shortWallQuantity(r, left);
   leave(r, "inputs", left);
@@ -296,6 +321,10 @@ const std::map<std::string, std::pair<Short, const char*>>& shorts() {
       {"layout_bearing_walls", {shortBearing, "each wall's joints by mark only"}},
       {"add_bearing_walls", {shortBearing, "each wall's joints by mark only"}},
       {"check_wall_quantity", {shortQuantity, "the rows' totals without the coefficient table and the inputs"}},
+      {"list_rooms", {shortRooms, "id, name, level, closed, problem and the areas"}},
+      {"load_inputs", {shortLoads, "the parts without the table; the rows by id"}},
+      {"site_region", {shortRegion, "the values' candidates without the region's ordinances"}},
+      {"set_site_region", {shortRegion, "the accepted values and what is still to choose"}},
       {"set_wall_calculation", {shortQuantity, "the rows' totals without the coefficient table and the inputs"}},
       {"roof_types", {shortRoofs, "id, name, roofing and thickness"}},
       {"permit_checks", {shortPermit, "only the rows left to do (attention)"}},
@@ -617,11 +646,10 @@ const json& workOrder() {
          "掘り下げた所と隣の床下の間を人が通る口は、generate_foundation {replace, inputs: {passages: [今ある行…, {at: [x, y], from: \"step\", width, height, sill, reinforcement}]}}。幅・高さ・位置は人に聞く（法令に決まった値は見つかっていない）。passages は配列ごと入れ替わるので、今ある行も一緒に書く。入らない時は断り、入る寸法を言う。通れるかは check_foundation の step_passages（passable・clear_mm）と deep_work.ways。補強の本数は入れた分だけ数える。",
          "外壁の下の土台は fit_walls_to_sill {} で隠れる（架構の後）。"]},
 {"title": "荷重・風・壁量・耐力壁", "commands": ["set_load_inputs", "load_inputs", "structure_assist", "set_wall_calculation", "layout_bearing_walls", "add_bearing_walls", "fit_bearing_walls", "check_wall_quantity", "column_table", "check_structure"],
- "how": ["structure_assist {brief: true} の suggested_wall_floors が、見付面積 wind_x_m2・wind_y_m2 と平面の範囲 plan。それを set_wall_calculation の floors へ移す。",
-         "area_m2 は書かない（法の床面積をモデルから使う）。suggested_wall_floors の area_m2 は、壁が閉じた階なら同じ法の床面積、閉じない階は床の板の面積で少ない。",
-         "先に set_load_inputs で重さの出典を入れると、階の床面積に乗ずる数値 Lw がモデルから出る。",
+ "how": ["set_wall_calculation {from_model: true, inputs: {co_designated, wind_coefficient_cm_m2}} が、階・平面の範囲・見付面積・高さをモデルから入れる。人に聞く値は答えの to_give。",
+         "重さは set_load_inputs {suggested: true, parts: {floor, floor_upper}}：壁・天井の層に合う候補を入れ、選んだ行を filled で返す（人に見せる）。床の行は人が選ぶ。入れると、階の床面積に乗ずる数値 Lw がモデルから出る。",
          "weight_kn と area_m2 を省いた時、柱の小径の Wd は未入力のまま：floors の wd_n_m2 と wd_source で入れる。壁量の答え check_wall_quantity の Σwi（kN）は地震用の積載 600 N/m² で出した重さなので、1 階は、2 階の床の積載の差（令85条の表（ろ）1,300 − （は）600 ＝ 700 N/m²）× 2 階の床面積を足してから、その階の床面積で割る。",
-         "見付面積は呼んだ時の形の値。後で庇・ポーチ・バルコニー・屋根を変えたら、structure_assist をもう 1 回呼んで入れ直す。",
+         "見付面積は呼んだ時の形の値。後で庇・ポーチ・バルコニー・屋根を変えたら、set_wall_calculation {from_model: true} をもう 1 回呼ぶ（入れた値と壁は残る）。",
          "耐力壁は layout_bearing_walls {} が、空いている壁の区間から、壁量と四分割法が足りる配置をまとめて考える（まず見るだけ。apply を足すと入る）。使う耐力壁の種類（筋かい・面材）は人が決めるので、outer・inner で渡すか、答えの to_confirm を人に見せる。",
          "1 か所ずつ決める時は add_bearing_walls 1 回でまとめて。通りの名前は X1/Y3 の形。どちらも基礎は作り直される。",
          "一部だけ直す時は set_wall_calculation {inputs, merge: true}。"]},
@@ -672,11 +700,11 @@ preview が既定の命令は、1 回目の答えの `apply` を足して同じ�
 
 0. **前に要る物**：`set_levels`（GL・1FL・2FL・桁天端）、閉じた壁、室（階段の所も）、屋根、2 階の床と階段の穴、`fit_walls_to_roof`。バルコニー・下屋・庇・ポーチの屋根も先に作る（重さと見付面積に効く）。
 1. **架構**：`generate_frame {from_walls: true, inputs: {roof, roof_pitch, ridge_axis, stock_length}}`。屋根の形は描いた屋根と同じ物。
-   - 答えの `opening_alignment` は、開口をずらすと柱に納まる寸法。ずらすのは意匠なので、人に見せてから `move_opening`、その後 `replace` で作り直す。
+   - 答えの `opening_alignment` は、開口をずらすと柱に納まる寸法。先に直すと耐力壁の区間が増える（狭い家で効く）。ずらすのは意匠なので、人に見せてから、その行の `args` を `move_opening` へ（`batch` でまとめて）、その後 `replace` で作り直す。
    - バルコニーが跳ね出しで長い材が要る・開口の上で受けられないと出たら、受け柱（`change_balcony {id, posts: 2〜}`）か開口の位置を人に聞いて決め、作り直す。
 2. **基礎**：`generate_foundation {inputs: {frame, type, rebar}}`。その後、玄関は `make_earth_floor`、外壁の下は `fit_walls_to_sill {}`。
-3. **重さ**：`set_load_inputs`（屋根・外壁・床・天井の重さと出典）。`load_inputs` が候補と足りない物を教える。
-4. **壁量の入力**：`structure_assist {brief: true}` の `suggested_wall_floors` から `wind_x_m2`・`wind_y_m2`・`plan` を `set_wall_calculation {inputs: {floors: [...], …}}` へ移す。`area_m2` は書かない（法の床面積をモデルから使う）。風の値 `site_region` の風速と、根拠 `input_basis` も入れる。
+3. **重さ**：`set_load_inputs {suggested: true, parts: {floor: {row}, floor_upper: {row}}}`。壁・天井・屋根は層に合う行の候補が入り、答えの `filled` を人に見せる。床の行（`left` に選べる行が出る）は人が選ぶ。
+4. **壁量の入力**：`set_wall_calculation {from_model: true, inputs: {co_designated, wind_coefficient_cm_m2}, brief: true}`。階・平面の範囲・見付面積・高さはモデルから入る。2 つの区域の値は特定行政庁の指定なので人に聞く（`to_give`）。
 5. **耐力壁**：`layout_bearing_walls {outer: [...], inner: [...], complete_when_enough: true}`。
    - 種類（筋かい・面材）は人が決める。書かない時は筋かい 45×90 で考え、`to_confirm` でそう言う。
    - `status: "short"` は、空いている壁が足りない階と方向。`short` に、あと何 m と、開口が取っている区間が出る。強い種類を足す・開口を狭める・壁を足すのは、人に聞く。
