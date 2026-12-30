@@ -44,6 +44,7 @@
 #include "sbr/doc/SheetNotes.h"  // lane drawreview7
 #include "sbr/doc/StairWork.h"  // lane detailrest1
 
+#include "DetailSheet.h"  // lane partdetail2
 #include "GroundWork.h"
 #include "ThicknessText.h"
 
@@ -1922,6 +1923,18 @@ std::vector<PartialDetail> partialDetails(const Document& document) {
   if (d.walls.empty()) return out;
   for (auto* make : {&eave, &window, &sill, &entrance, &bath, &balcony, &stair, &innerDoor})
     if (auto made = (*make)(d)) out.push_back(std::move(*made));
+  // Lane partdetail2: the stair, the step and the decks part by part (StairDetails, StepDetails, DeckDetails).
+  const detail::DetailContext parts{document, d.parts};
+  const auto named = [&](const char* what) -> PartialDetail* {
+    for (PartialDetail& x : out)
+      if (x.name == std::string(kPartialDetailTitle) + "（" + what + "）") return &x;
+    return nullptr;
+  };
+  std::vector<PartialDetail> more;
+  for (PartialDetail& x : detail::stepDetails(parts, named("玄関まわり"))) more.push_back(std::move(x));
+  for (PartialDetail& x : detail::deckDetails(parts, named("バルコニーまわり"))) more.push_back(std::move(x));
+  if (PartialDetail* drawn = named("階段")) detail::refineStair(parts, *drawn, more);
+  for (PartialDetail& x : more) out.push_back(std::move(x));
   return out;
 }
 
