@@ -9,6 +9,7 @@ add_executable(sbr_core_tests
   test_permitreview2.cpp  # lane permitreview2 (docs/lanes/permitreview2.md)
   test_drawsmall3.cpp  # lane drawsmall3 (docs/lanes/drawsmall3.md)
   test_drawsmall4.cpp  # lane drawsmall4 (docs/lanes/drawsmall4.md)
+  test_partdetail2.cpp  # docs/lanes/partdetail2.md
   test_detailrest1.cpp  # lane detailrest1 (docs/lanes/detailrest1.md)
   test_detailfix1.cpp  # lane detailfix1 (docs/lanes/detailfix1.md)
   test_sheeteyes2.cpp  # lane sheeteyes2 (docs/lanes/sheeteyes2.md)
@@ -996,6 +997,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_pile3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_pile3 COMMAND sbr_pile3_gui_tests)
   set_tests_properties(gui_pile3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_partdetail2_gui_tests test_partdetail2_gui.cpp)  # docs/lanes/partdetail2.md
+  set_target_properties(sbr_partdetail2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_partdetail2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_partdetail2 COMMAND sbr_partdetail2_gui_tests)
+  set_tests_properties(gui_partdetail2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_detailrest2_gui_tests test_detailrest2_gui.cpp)  # docs/lanes/detailrest2.md
   set_target_properties(sbr_detailrest2_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_detailrest2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

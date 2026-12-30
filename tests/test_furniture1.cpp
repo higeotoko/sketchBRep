@@ -137,7 +137,8 @@ TEST_F(Furniture, EveryKindIsMadeAtItsUsualSize) {
     EXPECT_GT(props.Mass(), 0) << k.key;
   }
   EXPECT_EQ(keys, (std::set<std::string>{"entrance_storage", "counter", "shelf", "closet", "hanger_pipe", "washstand", "kitchen", "handrail",
-                                         "paper_holder", "towel_bar", "mirror", "laundry_bar", "curtain_rail", "niche", "guard", "stair_guard"}));  // lane fitout1
+                                         "paper_holder", "towel_bar", "mirror", "laundry_bar", "curtain_rail", "niche", "guard", "stair_guard",
+                                         "entrance_platform"}));  // lane fitout1, partdetail2
   EXPECT_EQ(ok("furnishing_catalog")["kinds"].size(), keys.size());
 }
 

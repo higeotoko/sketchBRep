@@ -29,6 +29,7 @@
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
+#include "sbr/doc/DetailInputs.h"  // lane partdetail2
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
@@ -8857,7 +8858,7 @@ const std::vector<CommandDef>& commands() {
        "docs/lanes/furniture1.md: the kinds of 造作 (built-in furniture) place_furnishing makes: entrance_storage 玄関収納 / counter "
        "カウンター / shelf 棚 / closet 押入の中段・枕棚 / hanger_pipe ハンガーパイプ / washstand 洗面台（造作） / kitchen キッチン（造作） / "
        "handrail 手すり; lane fitout1: paper_holder 紙巻器 / towel_bar タオル掛け / mirror 鏡 / laundry_bar 物干し金物 / curtain_rail "
-       "カーテンレール / niche ニッチ (into its wall) / guard 手すり・柵（吹抜け） / stair_guard 手すり・柵（階段の上り口）: label, usual (the sizes used when none are given: a guide for drawing, not law or product values), "
+       "カーテンレール / niche ニッチ (into its wall) / guard 手すり・柵（吹抜け） / stair_guard 手すり・柵（階段の上り口） / entrance_platform 式台 (before the 上がり框 nearest, its heights from the earth floor): label, usual (the sizes used when none are given: a guide for drawing, not law or product values), "
        "wall_to_wall, needs_backing (its wall usually needs 下地の補強), mount_is (what 'mount' measures). A maker's kitchen or "
        "washbasin is place_fixture's; a stair's own handrail is the stair's. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
@@ -8879,7 +8880,7 @@ const std::vector<CommandDef>& commands() {
        "2nd floor nearest 'position'; drawn on the 断面詳細図 too. 'furnishings': [{...}] places many in ONE call and "
        "ONE undo step (all or none). Answers as list_furnishings for it with 'placed_as' in words.",
        SCHEMA({"type": "object", "properties": {"kind": {"type": "string", "enum": ["entrance_storage", "counter", "shelf", "closet",
-               "hanger_pipe", "washstand", "kitchen", "handrail", "paper_holder", "towel_bar", "mirror", "laundry_bar", "curtain_rail", "niche", "guard", "stair_guard"]},
+               "hanger_pipe", "washstand", "kitchen", "handrail", "paper_holder", "towel_bar", "mirror", "laundry_bar", "curtain_rail", "niche", "guard", "stair_guard", "entrance_platform"]},
                "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                "front": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
                "width": {"type": "number"}, "depth": {"type": "number"}, "height": {"type": "number"}, "mount": {"type": "number"},
@@ -8915,6 +8916,24 @@ const std::vector<CommandDef>& commands() {
        "玄関 with none. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::furnishingsJson(m.document())); }},
+      // Lane partdetail2 (docs/lanes/partdetail2.md): the materials and sizes of the 部分詳細図's parts.
+      {"set_detail_inputs",
+       "docs/lanes/partdetail2.md: the 納まり (materials, thicknesses, how the parts meet) of ONE part of the house for the 実施図's "
+       "部分詳細図: 'id' a stair, a room with an earth floor (its 上がり框 and 土間), a balcony, or a floor that is a roof deck (parapets round it, "
+       "no roof over it). 'values' {key: number | text | null}: the keys of detail_inputs (lengths in mm, slopes n of 1/n); null or \"\" takes "
+       "one away; keys left out stay. What is not given is 未入力 on the drawings: do not invent it. One undo step, refused as a whole. "
+       "Not read by any check of the law or the structure. Answers as detail_inputs for it.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "values": {"type": "object"}}, "required": ["id", "values"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string id = a.at("id").get<std::string>();
+         if (const Status s = doc::setDetailInputs(m, id, a.at("values").dump()); !s) throw ApiError(s.message());
+         return json::parse(doc::detailInputsJson(m.document(), id));
+       }},
+      {"detail_inputs",
+       "docs/lanes/partdetail2.md: the parts of the house that have 納まり to give (set_detail_inputs): each with its fields (key, label, kind mm / "
+       "ratio / choice / words, least, most, hint, choices, value, given), what the model has already (model) and what is 未入力 (missing). 'id': one only. Read only.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) { return json::parse(doc::detailInputsJson(m.document(), a.value("id", std::string()))); }},
       // Lane mep1 (docs/lanes/mep1.md): the building services drawings' inputs and their review.
       {"set_pipe_materials",
        "Lane mep1: the 配管設備の使用材料表 (規則1条の3 第4項 表一（十）「配管設備に用いる材料の種別」), the whole list "
@@ -11827,6 +11846,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
       "furnishing_catalog", "list_furnishings",  // lane furniture1
+      "detail_inputs",  // lane partdetail2
       "room_device_proposal",  // lane light1
       "house_device_proposal",  // lane refcompare4
       "list_circuits", "circuit_proposal",  // lane refcompare5
@@ -11911,6 +11931,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"create_wall", "get_object"}, {"set_wall_type", "get_object"}, {"mitre_wall_corners", "get_object"},
       {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"},
       {"fit_walls_to_sill", "wall_sill_fits"}, {"release_walls_from_sill", "wall_sill_fits"},  // docs/lanes/sillwall.md
+      {"set_detail_inputs", "detail_inputs"},  // docs/lanes/partdetail2.md
       {"make_earth_floor", "earth_floors"}, {"remove_earth_floor", "earth_floors"}, {"set_earth_floor_finish", "earth_floors"},  // docs/lanes/doma.md, housefix2
       {"lower_floor", "lowered_floors"}, {"restore_floor", "lowered_floors"},  // docs/lanes/refbuild3.md
       {"make_porch", "porches"}, {"change_porch", "porches"}, {"make_slope", "porches"},  // docs/lanes/porch.md, porch2

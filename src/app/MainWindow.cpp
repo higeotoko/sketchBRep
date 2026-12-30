@@ -72,6 +72,7 @@
 #include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
 #include "SnapUi.h"  // lane snaps (docs/lanes/snaps.md)
 #include "JoinerySpecDialog.h"  // lane refcompare5
+#include "DetailInputsDialog.h"  // lane partdetail2
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include "FenceTool.h"       // lane smallfix6
 #include "PipeRunTool.h"     // lane mep1 段 2
@@ -939,6 +940,14 @@ void MainWindow::buildUi() {
       const Status s = input ? doc::changeFurnishing(modeler_, id, *input, &said) : Status::failure(input.error());
       if (!s) reportError(tr("造作を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
       else setStatus(said.empty() ? tr("造作を変えました（Ctrl+Z で戻せます）") : tr("造作を置き直しました：%1（Ctrl+Z で戻せます）").arg(QString::fromStdString(said)));
+      refreshPanels();
+    });
+  });
+  connect(panel_, &PropertiesPanel::detailInputsRequested, this, [this](const doc::ObjectId& id) {  // lane partdetail2
+    QTimer::singleShot(0, this, [this, id] {
+      const QString done = askDetailInputs(this, modeler_, id);
+      if (done.isEmpty()) return;
+      setStatus(done);
       refreshPanels();
     });
   });
