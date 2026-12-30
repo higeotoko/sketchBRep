@@ -1,4 +1,5 @@
 #include "sbr/ConstructionRoofParts.h"  // lane roofmat1
+#include "WorkedAhead.h"  // lane guispeed1
 #include "sbr/ConstructionGuide.h"
 #include "Tools.h"
 #include "FurnishingTool.h"  // lane furniture1
@@ -4972,6 +4973,7 @@ QString TransformTool::wholeFrameNote() const {
 
 bool TransformTool::commit(const gp_Trsf& delta, int count) {
   doc::Modeler& m = host_.modeler();
+  const BusyCursor busy(m.document());  // lane guispeed1
   if (copy_) follow_.stop();
   else follow_.settle(delta);
   joinNote_.clear();

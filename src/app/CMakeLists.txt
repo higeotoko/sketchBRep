@@ -111,6 +111,7 @@ add_library(sbr_ui STATIC
   ProgressDialog.cpp ProgressDialog.h
   DrawingExport.cpp DrawingExport.h LeftJobs.h
   DrawingSetWait.cpp DrawingSetWait.h  # lane uifuzz1
+  WorkedAhead.cpp WorkedAhead.h WindowsAhead.cpp WindowsAhead.h  # lane guispeed1
   SheetLayoutDialog.cpp SheetLayoutDialog.h  # lane f6 (docs/428 F6)
   DrawingSetMenu.cpp  # lane drawhub (docs/lanes/drawhub.md)
   PermitWorkflowPanel.cpp PermitWorkflowPanel.h

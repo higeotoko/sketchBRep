@@ -1,10 +1,11 @@
 // How long the window keeps a person waiting on a whole house, one thing at a time (docs/lanes/guispeed1.md): opening,
 // selecting, dragging a window and a wall, a wall's length, undo, storeys, the lists, the checks, a row to its place, autosave.
 //
-//   sbr_gui_speed <house.sbr> [--rounds 3] [--only words] [--json out.json]
+//   sbr_gui_speed <house.sbr> [--rounds 3] [--only regex] [--json out.json]
 //
-// Three numbers for each, in ms: `back` until the call or the click returned with the view drawn, `stuck` the longest the
-// window took nothing in on the way (the back included), `done` until all that followed was over. Needs a screen
+// For each, in ms: `back` until the call or the click returned with the view drawn, `stuck` the longest the window took nothing
+// in on the way (while a wait is said on the screen, with its 中止, it does take things in), `own` the same without the drawing of the view (a machine without a graphics card draws it
+// many times slower than the owner's), `done` until all that followed was over, `draws` how often the view was drawn. Needs a screen
 // (Linux: xvfb-run -s "-screen 0 1600x1000x24").
 #include <QAbstractButton>
 #include <QAction>
@@ -15,8 +16,10 @@
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTableWidget>
+#include <QProgressDialog>
 #include <QTimer>
 #include <QTreeWidget>
 
@@ -47,7 +50,7 @@ double since(const QElapsedTimer& t) { return static_cast<double>(t.nsecsElapsed
 
 struct Row {
   std::string name;
-  std::vector<double> back, stuck, done;
+  std::vector<double> back, stuck, own, done, draws;
   double limit = 100.0;
 };
 std::vector<Row> rows;
@@ -60,12 +63,12 @@ double middle(std::vector<double> v) {
 }
 double longest(const std::vector<double>& v) { return v.empty() ? 0.0 : *std::max_element(v.begin(), v.end()); }
 
-bool wanted(const char* name) { return only.isEmpty() || QString::fromUtf8(name).contains(only); }
+bool wanted(const char* name) { return only.isEmpty() || QRegularExpression(only).match(QString::fromUtf8(name)).hasMatch(); }
 
 Row& rowOf(const char* name, double limit) {
   for (Row& r : rows)
     if (r.name == name) return r;
-  rows.push_back({name, {}, {}, {}, limit});
+  rows.push_back({name, {}, {}, {}, {}, {}, limit});
   return rows.back();
 }
 
@@ -74,16 +77,33 @@ void send(QWidget* w, QEvent::Type type, const QPoint& pos, Qt::MouseButton butt
   QApplication::sendEvent(w, &event);
 }
 
-// Events until nothing took more than 2 ms for `quiet` ms (at the most 60 s): {the longest of them, when the last ended}.
-std::pair<double, double> settle(const QElapsedTimer& from, double quiet = 250.0) {
-  double stuck = 0.0, last = since(from);
-  while (since(from) - last < quiet && since(from) < 60000.0) {
+Viewport* view = nullptr;
+
+struct Took {
+  double back = 0.0, stuck = 0.0, own = 0.0, done = 0.0, draws = 0.0;
+  Viewport::Drawn at = view->drawn();
+  void block(double ms) {  // the window took nothing in for this long
+    const Viewport::Drawn now = view->drawn();
+    stuck = std::max(stuck, ms), own = std::max(own, ms - (now.ms - at.ms)), draws += now.times - at.times;
+    at = now;
+  }
+};
+
+// Events until nothing took more than 2 ms for `quiet` ms (at the most 8 s). SBR_GUI_SPEED_LIVE=1 tells each as it goes.
+void settle(const QElapsedTimer& from, Took& took, double quiet = 250.0) {
+  took.done = since(from);
+  while (since(from) - took.done < quiet && since(from) < 8000.0) {
     const double before = since(from);
     QApplication::processEvents(QEventLoop::AllEvents);
     const double after = since(from);
-    if (after - before > 2.0) stuck = std::max(stuck, after - before), last = after;
+    if (after - before > 2.0) took.block(after - before), took.done = after;
   }
-  return {stuck, last};
+}
+void settle() {
+  QElapsedTimer t;
+  t.start();
+  Took took;
+  settle(t, took);
 }
 void rest(int ms) {
   QElapsedTimer t;
@@ -91,45 +111,73 @@ void rest(int ms) {
   while (t.elapsed() < ms) QApplication::processEvents(QEventLoop::AllEvents, 5);
 }
 
+void keep(const char* name, double limit, const Took& t) {
+  static const bool live = qEnvironmentVariableIsSet("SBR_GUI_SPEED_LIVE");
+  Row& r = rowOf(name, limit);
+  r.back.push_back(t.back), r.stuck.push_back(t.stuck), r.own.push_back(t.own), r.done.push_back(t.done), r.draws.push_back(t.draws);
+  if (live) std::printf("%-42s %9.1f %9.1f %9.1f %9.1f %5.0f\n", name, t.back, t.stuck, t.own, t.done, t.draws), std::fflush(stdout);
+}
+
+// While a wait is said on the screen (WorkedAhead.h) the program takes things in: each stretch between two beats is one block.
+struct Beat {
+  Took& took;
+  const QElapsedTimer& from;
+  double last = 0.0;
+  QTimer timer;
+  Beat(Took& to, const QElapsedTimer& clock) : took(to), from(clock) {
+    QObject::connect(&timer, &QTimer::timeout, [this] { beat(); });
+    timer.start(5);
+  }
+  void beat() {
+    const double now = since(from);
+    took.block(now - last), last = now;
+  }
+};
+
 void timed(Viewport& vp, const char* name, const std::function<void()>& work, double limit = 100.0) {
+  Took took;
   QElapsedTimer t;
   t.start();
-  work();
-  vp.repaint();
-  const double back = since(t);
-  const auto [stuck, done] = settle(t);
-  Row& r = rowOf(name, limit);
-  r.back.push_back(back), r.stuck.push_back(std::max(back, stuck)), r.done.push_back(done);
+  {
+    Beat beat(took, t);
+    work();
+    vp.repaint();
+    beat.beat();
+    took.back = since(t);
+  }
+  settle(t, took);
+  keep(name, limit, took);
 }
 
 // A window that holds the program till it is closed: opened, drawn; `inside` works on it, then it is closed.
 void window(const char* name, const std::function<void()>& open, const std::function<void(QDialog*)>& inside = {}) {
   QElapsedTimer t;
   bool seen = false;
-  double back = 0.0;
+  Took took;
+  t.start();
+  Beat beat(took, t);
   QTimer timer;
   QObject::connect(&timer, &QTimer::timeout, [&] {
     auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-    if (!d || !d->isVisible()) return;
+    if (!d || !d->isVisible() || qobject_cast<QProgressDialog*>(d)) return;  // the wait is not the window
     if (seen) return d->reject();  // what opened over it
     seen = true;
     timer.stop();
     d->repaint();
-    back = since(t);
-    const auto [stuck, done] = settle(t, 100.0);
-    Row& r = rowOf(name, 100.0);
-    r.back.push_back(back), r.stuck.push_back(std::max(back, stuck)), r.done.push_back(done);
+    beat.beat(), beat.timer.stop();
+    took.back = since(t);
+    settle(t, took, 100.0);
+    keep(name, 100.0, took);
     const QPointer<QDialog> kept = d;
     if (inside) inside(d);
     if (kept && kept->isVisible()) kept->reject();
     timer.start(50);
   });
   timer.start(0);
-  t.start();
   open();
   timer.stop();
   if (!seen) std::printf("(not opened: %s)\n", name);
-  settle(t);
+  settle();
 }
 }  // namespace
 
@@ -150,6 +198,7 @@ int main(int argc, char** argv) {
   w.show();
   rest(300);
   Viewport& vp = w.viewport();
+  view = &vp;
   auto& m = w.modeler();
   bool opened = false;
   timed(vp, "open the file", [&] { opened = w.openFile(file); });
@@ -162,13 +211,13 @@ int main(int argc, char** argv) {
   };
   std::printf("%s: %zu things\n", qPrintable(file), m.document().objects().size());
 
-  // The wall with the most openings whose length can be changed, a beam, a room, and a window.
+  // The wall with the most openings, a beam, a room, and a window.
   std::vector<doc::ObjectId> walls;
   doc::ObjectId beam, room;
   for (const doc::Object& o : m.document().objects()) {
     const std::string kind = kindOf(o);
     if (kind == "wall" && !o.shape.IsNull()) walls.push_back(o.id);
-    if (kind == "beam" && beam.empty()) beam = o.id;
+    if (kind == "floor_beam" && beam.empty()) beam = o.id;
     if (kind == "room" && room.empty()) room = o.id;
   }
   const auto openings = doc::openingSchedule(m.document()).rows;
@@ -198,6 +247,7 @@ int main(int argc, char** argv) {
   rest(300);
 
   for (int k = 0; k < rounds; ++k) {
+    if (wanted("draw the view")) timed(vp, "draw the view (nothing changed)", [] {}, 33.0);
     if (wanted("turn the view (a step)"))
       for (int s = 0; s < 4; ++s)
         timed(vp, "turn the view (a step)", [&] {
@@ -242,9 +292,7 @@ int main(int argc, char** argv) {
       if (!on) continue;
       w.showPlanAt(on->elevation, QString::fromStdString(on->name));
       vp.fitAll();
-      QElapsedTimer t;
-      t.start();
-      settle(t);
+      settle();
       const gp_Vec along = gp_Vec(0, 0, 1).Crossed(gp_Vec(r.normal));
       const gp_Pnt mid = r.center.Translated(gp_Vec(r.normal) * (-r.depth / 2));
       const auto at = [&](double d) { return vp.toWidget(gp_Pnt(mid.XYZ() + along.XYZ() * d)); };
@@ -264,8 +312,8 @@ int main(int argc, char** argv) {
         timed(vp, "drag a window: undo", undo);
       } else {  // another thing took the press, or there was no room: not one of the numbers
         for (Row& x : rows) {
-          if (x.name == "drag a window: a step") x.back = kept.back, x.stuck = kept.stuck, x.done = kept.done;
-          if (x.name == "drag a window: let go" || x.name == "drag a window: the press") x.back.pop_back(), x.stuck.pop_back(), x.done.pop_back();
+          if (x.name == "drag a window: a step") x = kept;
+          if (x.name == "drag a window: let go" || x.name == "drag a window: the press") x.back.pop_back(), x.stuck.pop_back(), x.own.pop_back(), x.done.pop_back(), x.draws.pop_back();
         }
       }
       rest(500);
@@ -332,9 +380,7 @@ int main(int argc, char** argv) {
         break;
       }
     }
-    QElapsedTimer t;
-    t.start();
-    settle(t);
+    settle();
   };
   const auto lengthen = [&](const char* change, const char* back, const char* again) {
     findResized();
@@ -354,12 +400,14 @@ int main(int argc, char** argv) {
     for (int k = 0; k < rounds; ++k) lengthen("a wall's length", "a wall's length: undo", "a wall's length: redo");
 
   // Storeys.
-  const doc::FloorLevel* first = nullptr;
+  std::vector<doc::FloorLevel> floors;
+  for (const auto& l : levels)
+    if (doc::isFloorLevelName(l.name)) floors.push_back(l);
+  std::stable_sort(floors.begin(), floors.end(), [](const auto& a, const auto& b) { return a.elevation < b.elevation; });
+  const doc::FloorLevel* first = floors.empty() ? nullptr : &floors.front();
   const doc::FloorLevel* second = nullptr;
-  for (const auto& l : levels) {
-    if (l.name.rfind("1F", 0) == 0) first = &l;
-    if (l.name.rfind("2F", 0) == 0) second = &l;
-  }
+  for (const auto& l : floors)
+    if (first && !second && l.elevation > first->elevation + 1000) second = &l;
   if (first && second && wanted("storey"))
     for (int k = 0; k < rounds; ++k) {
       timed(vp, "storey: the 1st floor's plan", [&] { w.showPlanAt(first->elevation, QStringLiteral("1FL")); });
@@ -384,9 +432,7 @@ int main(int argc, char** argv) {
   const auto touch = [&] {
     if (beam.empty()) return;
     m.setAttribute({beam}, "guispeed", std::to_string(m.history().undoCount()));
-    QElapsedTimer t;
-    t.start();
-    settle(t);
+    settle();
   };
   const auto lists = [&](const char* fresh, const char* again, const std::function<void()>& open, const std::function<void(QDialog*)>& inside = {}) {
     if (!wanted(fresh)) return;
@@ -435,7 +481,10 @@ int main(int argc, char** argv) {
     auto* permit = w.findChild<PermitWorkflowPanel*>();
     auto* stages = w.findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"));
     const auto read = [&] {
-      while (permit && (permit->reading() || permit->counting() || !permit->counted())) rest(20);
+      // The stage shown; the others are counted behind it for minutes, on another thread: not waited for.
+      QElapsedTimer t;
+      t.start();
+      while (permit && permit->reading() && t.elapsed() < 15000) rest(20);
       rest(200);
     };
     if (permit && stages) {
@@ -466,12 +515,12 @@ int main(int argc, char** argv) {
     }
 
   nlohmann::json out = {{"file", file.toStdString()}, {"things", m.document().objects().size()}, {"rows", nlohmann::json::array()}};
-  std::printf("%-42s %9s %9s %9s %9s  (ms, the middle of n)\n", "", "back", "stuck", "worst", "done");
+  std::printf("%-42s %9s %9s %9s %9s %9s %5s  (ms, the middle of n)\n", "", "back", "stuck", "own", "worst own", "done", "draws");
   for (const Row& r : rows) {
-    const double stuck = middle(r.stuck);
-    std::printf("%-42s %9.1f %9.1f %9.1f %9.1f  n=%zu%s\n", r.name.c_str(), middle(r.back), stuck, longest(r.stuck), middle(r.done), r.stuck.size(),
-                stuck > r.limit ? "  OVER" : "");
-    out["rows"].push_back({{"name", r.name}, {"back", middle(r.back)}, {"stuck", stuck}, {"worst", longest(r.stuck)}, {"done", middle(r.done)}, {"n", r.stuck.size()}, {"limit", r.limit}});
+    const double own = middle(r.own);
+    std::printf("%-42s %9.1f %9.1f %9.1f %9.1f %9.1f %5.0f  n=%zu%s\n", r.name.c_str(), middle(r.back), middle(r.stuck), own, longest(r.own), middle(r.done),
+                middle(r.draws), r.own.size(), own > r.limit ? "  OVER" : "");
+    out["rows"].push_back({{"name", r.name}, {"back", middle(r.back)}, {"stuck", middle(r.stuck)}, {"own", own}, {"worst", longest(r.own)}, {"done", middle(r.done)}, {"draws", middle(r.draws)}, {"n", r.own.size()}, {"limit", r.limit}});
   }
   std::printf("in all %.1f s\n", since(whole) / 1e3);
   if (!json.isEmpty()) {

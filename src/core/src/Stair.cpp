@@ -590,6 +590,22 @@ std::vector<gp_Pnt> walkingLine(const StairSpec& spec) {
   return out;
 }
 
+// Lane guispeed1: the treads alone, as makeStair gives them (no body is made: 0.1 s for each edit of 例題H).
+Result<std::vector<StairTread>> stairTreads(const StairSpec& spec, double& riser) {
+  const auto made = layout(spec);
+  if (!made) return Result<std::vector<StairTread>>::failure(made.error());
+  riser = made->riser;
+  std::vector<StairTread> out;
+  for (const Tread& t : made->treads) {
+    StairTread tread;
+    for (const V2& p : t.outline) tread.outline.emplace_back(p.x, p.y, spec.base + made->riser * t.step);
+    tread.kind = t.kind;
+    tread.going = t.going;
+    out.push_back(std::move(tread));
+  }
+  return out;
+}
+
 Result<StairShape> makeStair(const StairSpec& spec) {
   const auto made = layout(spec);
   if (!made) return R::failure(made.error());

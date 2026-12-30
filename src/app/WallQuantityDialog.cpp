@@ -1,6 +1,7 @@
 #include "NumberFields.h"  // lane persona1b (G-13)
 #include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "WallQuantityDialog.h"
+#include "WindowsAhead.h"  // lane guispeed1
 #include "MeaningColors.h"
 
 #include "InputLinks.h"
@@ -870,9 +871,12 @@ void WallQuantityDialog::addWall(const std::string& value) {
   });
 }
 void WallQuantityDialog::reload() {
+  const doc::Document& live = window_->modeler().document();
+  auto ahead = wallQuantityAhead(snapshot_ ? static_cast<QWidget*>(this) : window_, live);  // lane guispeed1: said and stoppable
+  if (!ahead && snapshot_) return;  // stopped: as it was
   filling_ = true;
   revision_ = window_->modeler().history().revision();
-  snapshot_ = std::make_shared<const doc::Document>(window_->modeler().document());
+  snapshot_ = ahead && ahead.get() != &live ? std::move(ahead) : std::make_shared<const doc::Document>(live);  // a copy in any case
   const auto in = json::parse(construction::normalizeWallInputs(snapshot_->settings().wallCalculation));
   table_ = in.at("table_snapshot").dump();
   frame_ = in.value("frame", std::string());
