@@ -216,11 +216,11 @@ TEST_F(Workset3, TheFloorsSymbolIsAtAFloor) {
       const gp_Pnt2d foot = items[k].points[0];
       if (items[k].points[1].Y() < foot.Y()) continue;  // the ceiling's
       ++feet;
+      // The boards' top as cut, under the finish: over the hole there is only the floor's own line.
       const bool floor = std::any_of(items.begin(), items.end(), [&](const Item& i) {
-        if (i.kind != Item::Kind::Fill || i.points.size() == 12) return false;
-        double x0 = 1e9, x1 = -1e9, y1 = -1e9;
-        for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
-        return x0 <= foot.X() && x1 >= foot.X() && y1 > foot.Y() - 30.0 && y1 < foot.Y() + 30.0;
+        if (i.kind != Item::Kind::Line || i.pen != draw::Pen::Cut) return false;
+        const gp_Pnt2d &p = i.points[0], &q = i.points[1];
+        return std::max(p.Y(), q.Y()) < foot.Y() - 3.0 && std::min(p.Y(), q.Y()) > foot.Y() - 30.0 && std::min(p.X(), q.X()) <= foot.X() && std::max(p.X(), q.X()) >= foot.X();
       });
       EXPECT_TRUE(floor) << sheet.name << " x " << foot.X();
     }

@@ -1114,13 +1114,14 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     v.items.push_back(std::move(dot));
     board.mark(*at, code, size, h);
   };
-  // Lane workset3: where the drawing has a level line at z (`cut`: the edge of a filled cut, as of the floor's boards), as intervals of [look.u0, look.u1].
+  // Lane workset3: where the drawing has a level line at z (`cut`: the floor's boards cut, their fill or their line under it), as intervals of [look.u0, look.u1].
   const auto drawnAt = [&](double z, double within, bool cut) {
     std::vector<std::pair<double, double>> drawn;
     for (const Item& i : v.items)
-      if (cut ? i.kind == Item::Kind::Fill : i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline)
-        for (std::size_t k = 0; k + 1 < i.points.size() + (i.closed || cut ? 1 : 0); ++k)
-          if (const gp_Pnt2d &a = i.points[k], &b = i.points[(k + 1) % i.points.size()]; std::abs(a.Y() - z) < within && std::abs(b.Y() - z) < within && std::abs(a.X() - b.X()) > 1.0)
+      if (cut ? i.kind == Item::Kind::Fill || i.pen == Pen::Cut : i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline)
+        for (std::size_t k = 0; k + 1 < i.points.size() + (i.closed || i.kind == Item::Kind::Fill ? 1 : 0); ++k)
+          if (const gp_Pnt2d &a = i.points[k], &b = i.points[(k + 1) % i.points.size()]; std::abs(a.Y() - z) < within && std::abs(b.Y() - z) < within && std::abs(a.X() - b.X()) > 1.0 &&
+              (!cut || i.kind == Item::Kind::Fill || std::max(a.Y(), b.Y()) < z - 3.0))  // (a line at the floor is over the hole too)
             drawn.push_back({std::min(a.X(), b.X()), std::max(a.X(), b.X())});
     return drawn.empty() ? drawn : without(look.u0, look.u1, without(look.u0, look.u1, drawn));
   };
