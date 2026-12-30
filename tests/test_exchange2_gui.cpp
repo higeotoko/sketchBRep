@@ -152,9 +152,11 @@ class Exchange2Gui : public QObject {
     QVERIFY(MainWindow::findRecoverable().empty());
   }
 
-#ifndef _WIN32
   // The disk full as the work is recovered: the recovery file was thrown away though no new one could be written.
   void aRecoveryFileStaysWhenItCannotBeWrittenAgain() {
+#ifdef _WIN32  // (moc reads no _WIN32: the slot is there on every system)
+    QSKIP("a limit on the size of a file is set with setrlimit");
+#else
     {
       MainWindow w;
       slab(w, "Unsaved");
@@ -175,9 +177,13 @@ class Exchange2Gui : public QObject {
     QVERIFY(QFile::exists(found.front().file));
     QVERIFY(w.autosaveNow());
     MainWindow::discardRecovery(found.front());
+#endif
   }
 
   void aPdfThatDoesNotFitOnTheDiskLeavesTheOneBefore() {
+#ifdef _WIN32  // (moc reads no _WIN32: the slot is there on every system)
+    QSKIP("a limit on the size of a file is set with setrlimit");
+#else
     const QString path = work_.filePath(QStringLiteral("一式.pdf"));
     QVERIFY(app::writePdf(sheet(420, 297, "前の版"), path).ok());
     const QByteArray before = bytesOf(path);
@@ -191,8 +197,8 @@ class Exchange2Gui : public QObject {
     QVERIFY(!s.ok());
     QCOMPARE(bytesOf(path), before);
     QCOMPARE(QDir(work_.path()).entryList({QStringLiteral("*.tmp")}).size(), 0);
-  }
 #endif
+  }
 
   void aPdfHasEachSheetsOwnPaper() {
     const QString path = work_.filePath(QStringLiteral("papers.pdf"));
