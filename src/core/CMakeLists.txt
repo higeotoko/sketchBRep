@@ -79,6 +79,7 @@ add_library(sbr_core STATIC
   src/SectionDetails.cpp
   src/InteriorElevations.cpp
   src/SpecInputs.cpp  # docs/lanes/interior1.md
+  src/StandardSpecs.cpp src/StandardSpecsApi.cpp  # docs/lanes/stdspec1.md
   src/Furnishing.cpp  # lane furniture1: the 造作 (docs/lanes/furniture1.md)
   src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
   src/JoineryElevations.cpp  # lane refcompare4: the 建具の姿図
@@ -301,6 +302,15 @@ add_custom_command(OUTPUT ${SBR_NATIONAL_VALUES_CPP}
           -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake
   DEPENDS ${SBR_NATIONAL_VALUES} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake)
 target_sources(sbr_core PRIVATE ${SBR_NATIONAL_VALUES_CPP})
+
+# Lane stdspec1 (docs/lanes/stdspec1.md): the standard specifications with where each was read.
+set(SBR_STANDARD_SPECS ${PROJECT_SOURCE_DIR}/assets/standards/standard_specs.json)
+set(SBR_STANDARD_SPECS_CPP ${CMAKE_CURRENT_BINARY_DIR}/StandardSpecsData.cpp)
+add_custom_command(OUTPUT ${SBR_STANDARD_SPECS_CPP}
+  COMMAND ${CMAKE_COMMAND} -DINPUT=${SBR_STANDARD_SPECS} -DOUTPUT=${SBR_STANDARD_SPECS_CPP} -DNAME=kStandardSpecs
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake
+  DEPENDS ${SBR_STANDARD_SPECS} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake)
+target_sources(sbr_core PRIVATE ${SBR_STANDARD_SPECS_CPP})
 
 # docs/lanes/sash.md: the sash catalog (assets/sash/*.json, made by tools/sash/import_wood_sash_library.py) is a data
 # folder, not built in (owner 2026-12-04: 人に配る時に外せるよう別のデータファイルに): the ZIP has it as sash\ beside the

@@ -294,9 +294,13 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   auto* roofing = new QLineEdit(q(specs.roofing));
   roofing->setObjectName(QStringLiteral("specRoofing"));
   auto* frameMethod = new QLineEdit(q(specs.frameMethod));
+  frameMethod->setObjectName(QStringLiteral("specFrameMethod"));
   auto* joints = new QLineEdit(q(specs.joints));
+  joints->setObjectName(QStringLiteral("specJoints"));
   auto* wallBase = new QLineEdit(q(specs.wallBase));
+  wallBase->setObjectName(QStringLiteral("specWallBase"));
   auto* decay = new QLineEdit(q(specs.decay));
+  decay->setObjectName(QStringLiteral("specDecay"));
   auto* specSource = new QLineEdit(q(specs.source));
   specSource->setObjectName(QStringLiteral("specSource"));
   specSource->setPlaceholderText(tr("何か入れた時は必須（仕様書・設計図書の名前など）"));

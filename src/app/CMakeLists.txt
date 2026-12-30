@@ -58,6 +58,7 @@ add_library(sbr_ui STATIC
   DistrictPlanDialog.cpp  # lane district
   SashDialog.cpp  # docs/lanes/sash.md
   SpecInputsDialog.cpp  # docs/lanes/interior1.md
+  StandardSpecsDialog.cpp  # docs/lanes/stdspec1.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md
   LoweredFloorDialog.cpp  # docs/lanes/refbuild3.md

@@ -49,6 +49,7 @@
 #include "sbr/doc/IntakeSheets.h"
 #include "HeightTwoApi.h"  // docs/lanes/height2.md
 #include "RoofPartsApi.h"  // docs/lanes/roofparts1.md
+#include "StandardSpecsApi.h"  // docs/lanes/stdspec1.md
 #include "sbr/Interference.h"  // lane smalltools
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "PointRef.h"  // docs/lanes/pointref.md
@@ -8528,6 +8529,27 @@ const std::vector<CommandDef>& commands() {
          for (const auto& [key, value] : doc::projectOutline(m.document())) out[key] = value;
          return json{{"items", std::move(out)}};
        }},
+      {"standard_specs",  // docs/lanes/stdspec1.md
+       "What the drawings say 未入力 of, with the standard specifications that can fill it. 'open' [{drawing, what, where, sheets, "
+       "field, window, command, state (standard: one row fits / choose: several / person: a person decides, 'why'), choices "
+       "[{row, value, unit, source (name, edition, clause, page), url, read, standing (public_standard / association / manufacturer "
+       "/ example), note}], not_usable (rows that do not fit here with 'problem'; law_minimum: the law's least, to compare "
+       "with, never a recommendation)}], 'extras' (inputs written on the sheets only when given, with a row), 'standards_in' (the "
+       "values put in this way), 'counts'. 'purpose' construction (default) or submit. Makes that whole drawing set to look at: a minute or "
+       "two. Read only. Show the person the choices and their sources; put in with apply_standard_specs what they choose.",
+       SCHEMA({"type": "object", "properties": {"purpose": {"enum": ["construction", "submit"]}}}),
+       [](doc::Modeler& m, const json& a) { return standardspecs::list(m.document(), a); }},
+      {"apply_standard_specs",  // docs/lanes/stdspec1.md
+       "Put standard specifications into the inputs that are empty: 'items' [{row}] (rows of standard_specs' choices, one for an "
+       "input) or 'all': true (every 未入力 with exactly one row that fits; those with several are left to choose). All or none, one "
+       "undo step. Only when the person asked for standard values; never a value over one given. Each keeps a mark of its source: "
+       "the drawings' notes say 標準の仕様による値, and typing over it takes the mark away. Returns 'applied' [{field, label, "
+       "value, row, source, url, standing}], 'left' (as standard_specs' open) and 'left_counts'. 'purpose' as standard_specs; 'left': "
+       "false: without what is left (no drawing set made: at once).",
+       SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
+               "row": {"type": "string"}, "field": {"type": "string"}}, "required": ["row"]}}, "all": {"type": "boolean"},
+               "purpose": {"enum": ["construction", "submit"]}, "left": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) { return standardspecs::apply(m, a); }},
       {"spec_inputs",  // docs/lanes/interior1.md
        "The 特記仕様書's own inputs (the construction set's sheet of specifications): what no other command keeps. 'items' "
        "[{key, work, item, words (\"\" when not given), hint, always}] (仮設工事: temp_scaffold, temp_protection, temp_power, "
@@ -11793,6 +11815,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "energy_web_info",  // docs/lanes/energy4.md
       "energy_house_info",  // docs/lanes/energy5.md
       "spec_inputs",  // docs/lanes/interior1.md
+      "standard_specs",  // docs/lanes/stdspec1.md
       "check_interference", "saved_selections"};  // lane smalltools
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
@@ -11920,7 +11943,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_district_plan", "district_plan"}, {"set_building_agreement", "district_plan"},  // lane district
       {"set_opening_sash", "opening_sashes"},  // docs/lanes/sash.md
       // drawings
-      {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_drawing_choices", "drawing_choices"}, {"set_detail_drawings", "detail_drawings"}, {"set_spec_inputs", "spec_inputs"},
+      {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_drawing_choices", "drawing_choices"}, {"set_detail_drawings", "detail_drawings"}, {"set_spec_inputs", "spec_inputs"}, {"apply_standard_specs", "standard_specs"},
       {"set_label_position", "drawing_labels"},
       {"save_selection", "saved_selections"}, {"remove_saved_selection", "saved_selections"},  // lane smalltools
   };

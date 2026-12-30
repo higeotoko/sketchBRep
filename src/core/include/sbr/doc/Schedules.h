@@ -1033,6 +1033,11 @@ struct DrawingSetSpec {
   // last, of all the others), nor with combineViews (the shared sheets are put together at the end).
   std::function<void(const std::string& number, const std::string& name, const draw::Sheet& sheet)> onSheet;
 };
+// Lane stdspec1: an 未入力 of the construction (or the application) set as its sheets say it, by the thing it is of.
+struct OpenInput {
+  std::string what, table, column;  // what: the words, or 「表の「列」」
+  std::vector<std::string> where, sheets;
+};
 struct DrawingSet {
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> numbers, names;  // per sheet
@@ -1052,6 +1057,7 @@ struct DrawingSet {
     std::optional<double> usedM2;
   };
   std::vector<WindArea> windAreas;
+  std::vector<OpenInput> openInputs;  // lane stdspec1 (StandardSpecs.h): the 未入力 of the construction and the application set
 };
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& spec);
 // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet of the set, by its number (A-08), its name (1FL 平面図) or
