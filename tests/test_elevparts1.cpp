@@ -62,6 +62,7 @@ struct ElevParts1 : testing::Test {
   draw::View elevation(int side, bool parts) {
     draw::ViewSpec spec = draw::elevationView(m.document(), side);
     spec.paperScale = 100;
+    spec.heightDims = true;  // as the drawing set: the marks of the elevation come with its heights
     spec.outerParts = parts;
     const auto v = draw::makeView(m.document(), spec);
     EXPECT_TRUE(v) << (v ? "" : v.error());
@@ -107,10 +108,10 @@ TEST_F(ElevParts1, WhatIsOnTheOuterWallsIsDrawnAndNamed) {
 // One far from every outer wall has no place on an elevation: told, not drawn.
 TEST_F(ElevParts1, OneWithNoWallByItIsToldInANote) {
   house();
-  ok("place_device", {{"kind", "ac_outdoor"}, {"position", {3000, -4000, -600}}});
+  ok("place_device", {{"kind", "water_meter"}, {"position", {3000, -4000, -600}}});
   const auto v = elevation(0, true);
-  EXPECT_TRUE(has(all(v), "描いていない物：エアコンの室外機")) << all(v);
-  EXPECT_TRUE(std::none_of(v.bracingMarks.begin(), v.bracingMarks.end(), [](const auto& b) { return has(b.text, "室外機"); }));
+  EXPECT_TRUE(has(all(v), "描いていない物：水道メーター")) << all(v);
+  EXPECT_TRUE(std::none_of(v.bracingMarks.begin(), v.bracingMarks.end(), [](const auto& b) { return has(b.text, "水道メーター"); }));
 }
 
 TEST_F(ElevParts1, APipeThroughTheStemIsASleeveWithItsPlace) {
@@ -241,8 +242,9 @@ TEST_F(ElevParts1, TheTopsAreInTheListOfHeights) {
   ok("create_wall", {{"points", {{0, 0}, {5460, 0}, {5460, 3640}, {0, 3640}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2700}});
   auto r = row("防湿コンクリートの上端");
   ASSERT_GE(r.size(), 3u);
-  const long at = std::lround(top() - 600 + 60);
-  EXPECT_EQ(r[2], at == 0 ? "±0" : (at < 0 ? "-" : "+") + std::string(std::abs(at) >= 1000 ? std::to_string(std::abs(at) / 1000) + "," : "") +
-                                       (std::abs(at) >= 1000 ? std::to_string(1000 + std::abs(at) % 1000).substr(1) : std::to_string(std::abs(at))));
+  // The stem's foot and the 60 over it, from the GL (-600).
+  const long at = std::lround(top() - 600 + 60 + 600);
+  EXPECT_LT(at, 0);
+  EXPECT_EQ(r[2], std::to_string(at));
   EXPECT_TRUE(row("耐圧盤の上端").empty());
 }
