@@ -203,7 +203,7 @@ TEST_F(DrawFix2b, TheApplicationsCheckCountsItsOwn) {
   ASSERT_TRUE(std::any_of(fits.begin(), fits.end(), [](const SiteFit& f) { return f.kind == "sleeve_near" && f.workOnly; }));
   const auto count = [&](const char* purpose) {
     int n = 0;
-    for (const json& f : ok("check_drawing_set", {{"purpose", purpose}, {"content", false}}).at("model")) n += f.value("kind", "") == "sleeve_near";
+    for (const json& f : ok("check_drawing_set", {{"purpose", purpose}}).at("model")) n += f.value("kind", "") == "sleeve_near";
     return n;
   };
   EXPECT_EQ(count("submit"), 0);
@@ -226,10 +226,10 @@ TEST_F(DrawFix2b, HeightsAreOfTheStoreyAThingIsIn) {
 TEST_F(DrawFix2b, TheDownspoutsSizeIsTheFinishes) {
   levels();
   ok("create_wall", {{"points", {{0, 0}, {6370, 0}, {6370, 3640}, {0, 3640}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 5600}});
-  ok("set_site_drainage", {{"points", {{{"kind", "downspout"}, {"at", {300, -80}}}}}});
+  ok("set_site_drainage", {{"points", {{{"kind", "downspout"}, {"at", {300, -80}}}}}, {"source", "架空"}});
   EXPECT_TRUE(has(elevation(), "竪樋（太さ・上の端 未入力）"));
   const auto size = [&](const std::string& words) {
-    ok("set_project_outline", {{"ext_gutter", words}});
+    ok("set_project_outline", {{"items", {{"ext_gutter", words}}}});
     return downspoutSize(m.document(), siteDrainageOf(m.document()).points.at(0));
   };
   EXPECT_EQ(size("軒樋 塩ビ製 120角、縦樋 塩ビ製 φ60（架空）"), "φ60");
