@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "sbr/Types.h"
+#include "sbr/doc/SpecClauses.h"
 
 namespace sbr::doc {
 class Document;
@@ -24,8 +25,9 @@ struct SpecInputRow {  // a row the person adds: any work, any item no other pla
 };
 struct SpecInputs {
   std::map<std::string, std::string> items;  // a field's key -> the words
-  std::vector<SpecInputRow> rows;
-  bool operator==(const SpecInputs& o) const { return items == o.items && rows == o.rows; }
+  std::vector<SpecInputRow> rows;            // a row may also have a SpecClause's work and item: that item in the person's own words
+  SpecChoices clauses;                       // lane finishspec1: the sentences chosen of the usual items, with their blanks
+  bool operator==(const SpecInputs& o) const { return items == o.items && rows == o.rows && clauses == o.clauses; }
 };
 SpecInputs specInputsOf(const Document& document);
 // The whole of them, in one undo step. Refused with nothing changed: an unknown key, words of more than one line or 100

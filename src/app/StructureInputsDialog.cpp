@@ -34,6 +34,7 @@
 #include "TableColumns.h"  // docs/lanes/uifix.md
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
+#include "BeamHolesPage.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/FoundationGround.h"
@@ -820,6 +821,8 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
                              tr("集成材は、等級の行とラミナの樹種（いちばん右）を選びます。曲げには、梁せいに応じた寸法調整係数を自動で乗じます。\n単板積層材（LVL）は、等級の行を選び、せん断 Fs の値と出典を入れます。\n表に無い材は「自分の値を入れる」で、曲げ Fb・せん断 Fs の基準強度と出典を入れます。\nヤング係数は令・告示第1452号に値が無いので、材の規格や設計の規準の値を出典つきで入れます。たわみの検証が要るのは、梁せい÷支えの間 が 1/12 以下の梁です。")));
     tabs->addTab(page, tr("梁の材"));
   }
+  const BeamHolesPage holes = beamHolesPage(doc::beamHolesOf(document));  // lane finishspec1
+  tabs->addTab(holes.widget, tr("梁の孔"));
 
   // docs/lanes/uifix.md: each column as wide as its header and its widest cell or choice (at 175 % the roles' and
   // the headers' words were cut), the rest of the width to the last column.
@@ -996,6 +999,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);
     if (status && !groundSame) status = modeler_.setFoundationGround(g);
     if (status && !specsSame) status = modeler_.setStructuralSpecs(sp);
+    if (status && !(holes.given() == doc::beamHolesOf(modeler_.document()))) status = doc::setBeamHoles(modeler_, holes.given());  // lane finishspec1
     if (status) {  // docs/382: the joint products, when changed
       std::vector<doc::Modeler::JointProduct> givenProducts;
       for (int r = 0; r < products->rowCount(); ++r) {

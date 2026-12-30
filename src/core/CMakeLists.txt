@@ -79,6 +79,10 @@ add_library(sbr_core STATIC
   src/SectionDetails.cpp
   src/InteriorElevations.cpp
   src/SpecInputs.cpp  # docs/lanes/interior1.md
+  src/FinishMaterials.cpp  # docs/lanes/finishspec1.md
+  src/BuildUpPictures.cpp
+  src/SpecClauses.cpp
+  src/BeamHoles.cpp
   src/Furnishing.cpp  # lane furniture1: the 造作 (docs/lanes/furniture1.md)
   src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
   src/JoineryElevations.cpp  # lane refcompare4: the 建具の姿図

@@ -26,6 +26,7 @@
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Roofing.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/FinishMaterials.h"
 #include "sbr/doc/SpecInputs.h"
 #include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/SheetNotes.h"
@@ -157,6 +158,14 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       const auto it = own.items.find(f.key);
       const std::string words = it == own.items.end() ? std::string() : it->second;
       if (f.always || !words.empty()) w.row(f.item, words);
+    }
+    // Lane finishspec1: the usual items, by the sentences chosen (SpecClauses.h). None chosen, and none of the person's own: 未入力.
+    for (const SpecClause& c : specClauses()) {
+      if (c.work != work || (work == "基礎工事" && !ground.hasFoundation)) continue;
+      bool said = std::any_of(own.rows.begin(), own.rows.end(), [&](const SpecInputRow& r) { return r.work == work && r.item == c.item; });
+      for (const SpecSentence& s : c.sentences)
+        if (const auto it = own.clauses.find(s.key); it != own.clauses.end()) w.row(c.item, specSentenceWords(s, it->second)), said = true;
+      if (!said) w.row(c.item, "");
     }
     for (const SpecInputRow& r : own.rows)
       if (r.work == work) w.row(r.item, r.words);
@@ -416,6 +425,9 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     finish("壁", "壁の仕上げ", &ups.wallOf, {});  // lane detailrest2: by its symbol, as the floors and the ceilings
     finish("天井", "天井", &ups.ceilingOf, {});
     finish("巾木", "", nullptr, [](const RoomRow& r) { return r.skirting; });
+    if (const FinishCount products = finishCount(document); products.all > 0)  // lane finishspec1
+      w.row(kFinishProductsItem, products.open == 0 ? "仕上材の一覧による" : kOpen + "のある材：" + std::to_string(products.open) + "（全 " + std::to_string(products.all) + "）",
+            {kFinishMaterialsTitle});
     ownRows("内装工事");
   }
 

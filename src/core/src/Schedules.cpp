@@ -159,7 +159,10 @@
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/PartialDetails.h"  // lane exterior1
+#include "sbr/doc/BeamHoles.h"
+#include "sbr/doc/BuildUpPictures.h"
 #include "sbr/doc/BuildUps.h"
+#include "sbr/doc/FinishMaterials.h"
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/SpecSheet.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
@@ -11763,6 +11766,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   if (spec.purpose == kConstructionPurpose && !enough())
     if (draw::Table parts = buildUpTable(document); !parts.rows.empty()) planned.push_back({parts.title, std::nullopt, std::move(parts), {}});
+  if (spec.purpose == kConstructionPurpose && !enough()) {  // lane finishspec1
+    for (BuildUpPicture& p : buildUpPictures(document)) planned.push_back({p.name, std::nullopt, std::nullopt, {}, std::move(p.view), p.scale});
+    if (draw::Table made = finishMaterialTable(document); !made.rows.empty()) planned.push_back({made.title, std::nullopt, std::move(made), {}});
+  }
   // A6-6 (docs/lanes/kanabakari.md): the 矩計図 after the elevations, at 1:30 or 1:50, its build-ups beside it.
   if (!enough())
   for (auto& k : kanabakariDrawings(document, spec.paper, spec.purpose == kConstructionPurpose)) {
@@ -12399,7 +12406,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // docs/311: the 構造詳細図's specifications when the model has timber columns or any are given.
   if (!enough())
   if (!columnRows(document).empty() || !structuralSpecsOf(document).empty()) {
-    const auto table = structuralSpecTable(document);
+    auto table = structuralSpecTable(document);
+    if (construction) addBeamHoleRows(document, table);  // lane finishspec1
     planned.push_back({table.title, std::nullopt, table, {}});
   }
   // docs/373 (A1-6): the frame's joints and hardware.

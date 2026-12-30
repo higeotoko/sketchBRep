@@ -192,3 +192,8 @@
 {"command": "set_attribute", "args": {"ids": ["@object:3"], "key": "kind", "value": "wall"}}
 {"command": "set_attribute", "args": {"ids": ["@object:3"], "key": "note", "value": "{}"}}
 {"command": "clear_guides", "args": {}}
+{"command": "finish_materials", "args": {}}
+{"command": "set_finish_materials", "args": {"materials": [{"symbol": "WF1", "maker": "架空の会社", "product": "XX-1", "color": "架空の色"}, {"symbol": "C1", "only": "C1", "color": "架空の色 2"}]}}
+{"command": "set_spec_inputs", "args": {"clauses": {"erection_plumb": {"count": "4", "tilt": "架空の限度"}, "warranty_contract": true}}}
+{"command": "beam_holes", "args": {}}
+{"command": "set_beam_holes", "args": {"size": "径 77 まで（架空）", "source": "架空の指示書"}}

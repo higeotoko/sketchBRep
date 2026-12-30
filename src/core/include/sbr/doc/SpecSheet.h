@@ -12,6 +12,7 @@ namespace sbr::doc {
 class Document;
 
 inline constexpr char kSpecSheetTitle[] = "特記仕様書";
+inline constexpr char kFinishProductsItem[] = "仕上材の製品・色";  // 内装工事's row that points to the 仕上材の一覧
 // The columns: 工事・項目・仕様・詳しくは. `sheets`: the names of the set's sheets and tables; the last column names only
 // those that are among them. No rows for a model with no building in it.
 draw::Table specSheetTable(const Document& document, const std::vector<std::string>& sheets);

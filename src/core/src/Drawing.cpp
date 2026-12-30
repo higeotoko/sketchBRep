@@ -3,6 +3,7 @@
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"
 #include "KeptArguments.h"  // lane fuzz1
+#include "LayerMarks.h"  // lane finishspec1
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/ConstructionRoofParts.h"  // lane roofparts1
 #include "sbr/ConstructionGuide.h"
@@ -1629,6 +1630,24 @@ std::string formatMm(double v) {
 }
 
 }  // namespace
+
+std::vector<Item> layerMarks(double x0, double y0, double x1, double y1, bool upright, const std::vector<LayerBand>& layers, double scale,
+                             std::set<int>& patterns) {  // lane finishspec1
+  std::vector<HatchBand> bands;
+  double d = 0.0;
+  for (const LayerBand& l : layers) {
+    const int filled = l.filled.empty() ? 0 : insulationPatternOf(l.filled) ? insulationPatternOf(l.filled) : 3;
+    bands.push_back({d, d + l.thickness, hatchPattern(l.name, l.role, filled, true)});
+    if (bands.back().pattern != 0) patterns.insert(bands.back().pattern);
+    d += l.thickness;
+  }
+  Item face;
+  face.kind = Item::Kind::Fill;
+  face.points = {gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y0), gp_Pnt2d(x1, y1), gp_Pnt2d(x0, y1)};
+  std::vector<Item> out;
+  hatchFace(face, upright ? -x0 : y1, upright ? 1.0 : 0.0, upright ? 0.0 : -1.0, bands, 1.5 * scale, out);
+  return out;
+}
 
 std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale, const std::string& text) {
   return insulationZigzag(a, b, thickness, scale, text);

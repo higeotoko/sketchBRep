@@ -4,6 +4,7 @@
 #include "MainWindow.h"
 #include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "MeaningColors.h"
+#include "SpecClausesPage.h"
 
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -136,6 +137,8 @@ void MainWindow::showSpecInputsDialog() {
   go->setAutoDefault(false);
   thirdLayout->addWidget(go, 0, Qt::AlignLeft);
   tabs->addTab(third, QString());
+  const SpecClausesPage clauses = specClausesPage(now.clauses);  // lane finishspec1
+  tabs->addTab(clauses.widget, tr("決まった項目（文を選ぶ）"));
   const auto refill = [this, open, tabs] {
     const auto missing = doc::specOpenRows(modeler_.document());
     open->setRowCount(static_cast<int>(missing.size()));
@@ -152,12 +155,14 @@ void MainWindow::showSpecInputsDialog() {
     tabs->setTabText(2, tr("未入力の行（%1）").arg(open->rowCount()));
   };
   refill();
-  const auto goTo = [this, open, tabs, refill, items, editors] {
+  const auto goTo = [this, open, tabs, refill, items, editors, clauses] {
     const int row = open->currentRow();
     if (row < 0) return;
     const QString screen = open->item(row, 0)->data(Qt::UserRole).toString();
     const QString work = open->item(row, 0)->text(), name = open->item(row, 1)->text();
     if (screen == QStringLiteral("spec_inputs")) {  // lane uxreview2: to the item itself, not only its tab
+      tabs->setCurrentIndex(3);
+      if (clauses.show(work, name)) return;
       tabs->setCurrentIndex(0);
       for (int i = 0; i < items->rowCount(); ++i)
         if (items->item(i, 0)->text() == work && items->item(i, 1)->text() == name) {
@@ -167,7 +172,8 @@ void MainWindow::showSpecInputsDialog() {
         }
       return;
     }
-    if (screen == QStringLiteral("outline")) showProjectOutlineDialog(outlineKeyOf(name));
+    if (screen == QStringLiteral("finish_materials")) showFinishMaterialsDialog();
+    else if (screen == QStringLiteral("outline")) showProjectOutlineDialog(outlineKeyOf(name));
     else if (screen.startsWith(QStringLiteral("structure:"))) showStructureInputsDialog(screen.mid(10).toInt());
     else if (screen == QStringLiteral("equipment")) showEquipmentDialog();
     else if (screen == QStringLiteral("plumbing")) showPlumbingDialog();
@@ -196,6 +202,7 @@ void MainWindow::showSpecInputsDialog() {
   connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
     if (auto* on = dialog.focusWidget()) on->clearFocus();  // a cell still being written
     doc::SpecInputs asked;
+    asked.clauses = clauses.chosen();
     for (std::size_t i = 0; i < fields.size(); ++i)
       if (const QString words = editors[i]->text().trimmed(); !words.isEmpty()) asked.items[fields[i].key] = words.toStdString();
     for (int i = 0; i < rows->rowCount(); ++i) {
