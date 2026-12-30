@@ -517,8 +517,9 @@ std::optional<Piece> cutModel(const DetailContext& c, const gp_Pnt& at, const gp
   s.roles.assign(leaveOut.begin(), leaveOut.end());
   s.withoutRoles = !leaveOut.empty();
   auto made = draw::makeView(c.document, s);
-  if (!made) return std::nullopt;
   out.sheet.k = scale;
+  if (!made) out.sheet.view.spec = s;
+  if (!made) return out;  // nothing else of the model there (the middle of a stair by itself): the parts are drawn alone
   out.sheet.view = std::move(*made);
   draw::View& v = out.sheet.view;
   v.notes.clear(), v.calculationNotes.clear(), v.members.clear(), v.dimensions.clear(), v.bracingMarks.clear();

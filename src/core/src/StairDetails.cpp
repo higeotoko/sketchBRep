@@ -74,6 +74,13 @@ std::vector<Points> sideBoard(const geom::StairSpec& stair, const Parts& p, cons
   if (out.empty() && other && !p.sideKnown) return sideBoard(stair, p, middle, !left, false);
   return out;
 }
+// The board's height at the section's middle: this flight's alone (another flight's board may stand over it).
+std::vector<Span> ownRun(const std::vector<Points>& board, double tread) {
+  std::vector<Span> runs = alongCut(board, true, 0.0);
+  const auto off = [&](const Span& r) { return std::max({0.0, r.lo + tread, -tread - r.hi}); };
+  const auto it = std::min_element(runs.begin(), runs.end(), [&](const Span& a, const Span& b) { return off(a) < off(b); });
+  return it == runs.end() ? std::vector<Span>{} : std::vector<Span>{*it};
+}
 // The bodies of the frame and the floors cut there: what stands before a board seen beyond.
 std::vector<Points> before(const DetailContext& c, const Piece& p) {
   std::vector<Points> out;
@@ -192,7 +199,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
 
     // ---- A: the foot ----
     const Flight f = flight(lowF);
-    const int shown = std::min(lowF.treads, 2);
+    const int shown = std::min(lowF.treads, f.g > 320 ? 1 : 2);  // both parts on the A3's width
     const double right = f.g * shown + std::min(f.g * 0.45, 110.0);
     const double base = stair->base + f.r * static_cast<double>(first);
     const Window wa{-330.0, -300.0, right, f.r * shown + (rail ? stair->handrailHeight : 0.0) + 130.0};
@@ -307,6 +314,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     }
     Sheet all;
     all.k = kScale;
+    all.view.spec = a->spec;  // a section's sheet: its key plan goes to a free corner
     const auto keyA = sectionKeyPlan(c.document, a->spec, "a");
     const double rightA = a->sheet.extent()[2], bottomA = wa[1];
     all.append(std::move(a->sheet));
@@ -372,7 +380,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       return fr;
     }(), true);
     const auto boardB = p.sideKnown && !sideOn(stair->stringer, true) ? sideBoard(*stair, p, draw::sectionView(gp_Pnt(mid.X(), mid.Y(), top), gp_Dir(upA.Crossed(gp_Vec(0, 0, 1)))).frame, false) : boardA;
-    const auto cutRun = alongCut(boardB, true, 0.0);  // the board's height at the cut
+    const auto cutRun = ownRun(boardB, p.tread);  // the board's height at the cut
     double highest = 0;
     // Beyond: the next riser and tread.
     if (at + 1 < lowF.treads) {
@@ -467,9 +475,9 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     Sheet d;
     d.k = kScale;
     const double g = f.g, r = f.r;
-    if (!boardB.empty()) {
+    if (!cutRun.empty()) {
       const double slope = r / g;
-      const auto run = alongCut(boardB, true, 0.0);
+      const auto run = ownRun(boardB, p.tread);
       const double hi = run.back().hi, lo = run.front().lo;
       const auto edge = [&](double v0, double u) { return v0 + u * slope; };
       gp_Pnt2d boardMid;
@@ -535,15 +543,20 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       d.dim(-g * 0.5, r, g * 0.5, r, 0, 9.0 * kMm, "踏面 " + stairTenth(g));
       d.dim(-g * 0.5, 0, -g * 0.5, r, -(11.0 * kMm), 0, stairTenth(r));
       const auto ce = s.extent();
-      const auto de = d.extent();
-      double big = 2.0;  // 1:5 when the paper has the room
-      if (ce[2] - ce[0] + (de[2] - de[0]) * big + 64.0 * kMm > 3700.0) big = 1.0;
-      d.enlarge(big);
-      const auto now = d.extent();
-      d.column(now[2] + 11.0 * kMm, true, now[3]);
-      d.title((now[0] + now[2]) / 2, now[1] - 12.0 * kMm, std::string(p.cut ? "d ささら桁と踏板（姿）" : "d 側板の内側（姿）") + (big > 1 ? "　縮尺 1:5" : ""));
-      const auto e2 = d.extent();
-      d.move(ce[2] + 12.0 * kMm - e2[0], (ce[1] + ce[3]) / 2 - (e2[1] + e2[3]) / 2);
+      // At 1:5 when the paper has the room, else at the drawing's own scale.
+      const auto placed = [&](double big) {
+        Sheet q = d;
+        q.enlarge(big);
+        const auto now = q.extent();
+        q.column(now[2] + 11.0 * kMm, true, now[3]);
+        q.title((now[0] + now[2]) / 2, now[1] - 12.0 * kMm, std::string(p.cut ? "d ささら桁と踏板（姿）" : "d 側板の内側（姿）") + (big > 1 ? "　縮尺 1:5" : ""));
+        const auto e2 = q.extent();
+        q.move(ce[2] + 12.0 * kMm - e2[0], (ce[1] + ce[3]) / 2 - (e2[1] + e2[3]) / 2);
+        return q;
+      };
+      Sheet q = placed(2.0);
+      if (q.extent()[2] - ce[0] > 365.0 * kMm) q = placed(1.0);
+      d = std::move(q);
       s.append(std::move(d));
     }
     two.view.calculationNotes.push_back("c は下から " + std::to_string(first + static_cast<std::size_t>(at) + 1) + " 段目の踏板の真ん中を、上る向きに見た断面。d は側板を階段の内側から見た姿。「未入力」と書いた部品は、標準的な組み方で描いた例です（大きさは読み取りません）。");

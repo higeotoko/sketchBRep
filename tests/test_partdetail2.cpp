@@ -38,8 +38,9 @@ struct PartDetail2 : testing::Test {
     EXPECT_FALSE(r.value("ok", true)) << command;
     return r.value("error", std::string());
   }
+  json f;
   void frame(int storeys) {
-    const json f = ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", storeys}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
+    f = ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", storeys}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
     for (const auto& l : m.levels()) {
       if (l.id == f.at("levels").at("first_fl").get<std::string>()) fl = l.elevation;
       if (has(l.name, "2FL")) second = l.elevation;
@@ -53,8 +54,11 @@ struct PartDetail2 : testing::Test {
   }
   std::string entrance() {
     ok("create_slab", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"top", fl}, {"thickness", 24}});
-    ok("create_wall", {{"points", json::array({{4 * M, 0}, {4 * M, 2 * M}, {6 * M, 2 * M}})}, {"type", "interior_board"}, {"height", 2700}, {"base", fl}});
+    const std::string inner =
+        ok("create_wall", {{"points", json::array({{4 * M, 0}, {4 * M, 2 * M}, {6 * M, 2 * M}})}, {"type", "interior_board"}, {"height", 2700}, {"base", fl}}).at("ids")[0];
+    ok("place_openings", {{"host", inner}, {"face_normal", {-1, 0, 0}}, {"at", {4 * M, M, fl + 1000}}, {"width", 1200}, {"height", 2000}, {"sill", 0}});
     const std::string id = ok("create_room", {{"at", {5 * M, M}}, {"base", fl}, {"name", "玄関"}}).at("id");
+    ok("generate_foundation", {{"inputs", {{"frame", f.at("frame")}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
     ok("make_earth_floor", {{"room", id}, {"floor_offset", -180}});
     return id;
   }
@@ -139,7 +143,7 @@ TEST_F(PartDetail2, TheStairsPartsAreTheGivenOnes) {
   std::string w = words(*d);
   EXPECT_TRUE(has(w, "踏板 厚 未入力　材 未入力")) << w;
   EXPECT_TRUE(has(w, "側板 厚 未入力")) << w;
-  EXPECT_TRUE(has(w, "床梁")) << "the beam it lands on: " << w;
+  EXPECT_TRUE(has(w, "床小梁")) << "the beam it lands on: " << w;
   d = find(kSides);
   ASSERT_TRUE(d);
   fits(*d);
@@ -180,13 +184,16 @@ TEST_F(PartDetail2, TheModelsOwnSizesAreNotAskedAgain) {
 // A stair that turns has its side board in both sections.
 TEST_F(PartDetail2, AStairThatTurnsHasItsSideBoardToo) {
   frame(2);
-  stair({{"path", json::array({{3700, 3200}, {1600, 3200}, {1600, 2280}, {3700, 2280}})}, {"width", 800}, {"risers", 14}});
+  stair({{"path", json::array({{4000, 3200}, {1600, 3200}, {1600, 2280}, {4000, 2280}})}, {"width", 800}, {"risers", 18}});
   const auto* d = find(kStair);
   ASSERT_TRUE(d);
   fits(*d);
   const std::string w = words(*d);
   EXPECT_TRUE(has(w, "側板 厚 未入力")) << w;
   EXPECT_TRUE(has(w, "側板の上の端")) << w;
+  d = find(kSides);  // (the upper flight's board is not taken for this one's: it would run off the paper)
+  ASSERT_TRUE(d);
+  fits(*d);
 }
 
 // The step: the frame's sizes from the model, the layers over the concrete as given; the platform where its back goes.
@@ -207,7 +214,7 @@ TEST_F(PartDetail2, TheStepAndItsPlatform) {
   EXPECT_TRUE(has(w, "仕上げまで 140")) << w;
   EXPECT_TRUE(has(w, "架空材")) << w;
   EXPECT_FALSE(has(w, "式台")) << w;
-  const json placed = ok("place_furnishing", {{"kind", "entrance_platform"}, {"position", {5 * M, 1.5 * M, fl}}});
+  const json placed = ok("place_furnishing", {{"kind", "entrance_platform"}, {"position", {4.3 * M, M, fl}}});
   const std::string platform = placed.at("id");
   double x0, y0, z0, x1, y1, z1;
   m.document().worldBounds(*m.document().find(platform)).Get(x0, y0, z0, x1, y1, z1);
@@ -217,17 +224,18 @@ TEST_F(PartDetail2, TheStepAndItsPlatform) {
   EXPECT_TRUE(has(w, "式台")) << w;
   ok("undo");
   EXPECT_FALSE(has(words(*find(kStep)), "式台"));
-  // No earth floor, no step for it.
+  // No earth floor near: it stands where it was put, and says why.
   Modeler bare;
   api::CommandApi other{bare};
-  EXPECT_FALSE(json::parse(other.execute(R"({"command":"place_furnishing","args":{"kind":"entrance_platform","position":[0,0,0]}})")).value("ok", true));
+  const std::string said = other.execute(R"({"command":"place_furnishing","args":{"kind":"entrance_platform","position":[0,0,0]}})");
+  EXPECT_TRUE(has(said, "上がり框") && has(said, "その場に置きます")) << said;
 }
 
 // The balcony: the fall, the upstands and the coping as given; what the opening's foot leaves no room for is asked about.
 TEST_F(PartDetail2, TheBalconysWaterproofingAndRailing) {
   for (const char* rail : {"wall", "bars"}) {
     SCOPED_TRACE(rail);
-    ok("new_document");
+    ok("new_document", {{"discard", true}});
     frame(1);
     const std::string id = balcony(rail);
     const auto* d = find(kBalcony);
@@ -237,7 +245,7 @@ TEST_F(PartDetail2, TheBalconysWaterproofingAndRailing) {
     EXPECT_TRUE(has(w, "水勾配 未入力")) << w;
     EXPECT_TRUE(has(w, "防水の立上り（建具の下） 未入力")) << w;
     EXPECT_TRUE(has(w, std::string(rail) == "wall" ? "笠木 未入力" : "手すりの取付け 未入力")) << w;
-    EXPECT_EQ(cell(*d, "水勾配"), "未入力、流す側 未入力");
+    EXPECT_EQ(cell(*d, "水勾配"), "未入力");
     ok("set_detail_inputs", {{"id", id}, {"values", {{"slope", 50}, {"slope_to", "out"}, {"upstand_opening", 110}, {"upstand_wall", 250}, {"coping_material", "架空の笠木"}, {"rail_fixing", "架空のボルト"}}}});
     d = find(kBalcony);
     w = words(*d);
@@ -289,7 +297,13 @@ TEST_F(PartDetail2, OnlyTheConstructionSet) {
     DrawingSetSpec spec;
     spec.purpose = purpose;
     int found = 0;
-    for (const auto& e : drawingSet(m.document(), spec)) found += has(e.name, "階段の側板と手すり");
+    const auto set = drawingSet(m.document(), spec);
+    ASSERT_TRUE(set) << set.error();
+    for (std::size_t i = 0; i < set->names.size(); ++i)
+      if (has(set->names[i], "階段の側板と手すり")) {
+        ++found;
+        EXPECT_FALSE(set->sheets[i].overflows);
+      }
     EXPECT_EQ(found > 0, std::string(purpose) == "construction") << purpose;
   }
 }

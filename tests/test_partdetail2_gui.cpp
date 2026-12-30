@@ -72,8 +72,9 @@ class PartDetail2Gui : public QObject {
       if (const QByteArray to = qgetenv("SBR_SHOT"); !to.isEmpty()) d->grab().save(QString::fromLocal8Bit(to));
       okay->click();
     });
-    button->click();
-    QVERIFY(wrong.contains(QStringLiteral("踏板の厚さ")));
+    button->click();  // (its window opens from the event loop)
+    QTRY_VERIFY(m.history().undoCount() > steps);
+    QVERIFY2(wrong.contains(QStringLiteral("は数で入れます")), qPrintable(wrong));
     QVERIFY(stayed);
     QCOMPARE(m.history().undoCount(), steps + 1);
     const auto values = doc::detailValuesOf(*m.document().find(id));
@@ -89,6 +90,7 @@ class PartDetail2Gui : public QObject {
       d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     });
     button->click();
+    QTRY_VERIFY(!kept.isEmpty());
     QCOMPARE(kept, QStringLiteral("30"));
     QCOMPARE(m.history().undoCount(), steps + 1);
   }
