@@ -57,9 +57,10 @@ enum class Pen {
   FireCompartment,
   Boundary,  // docs/297: the site's boundary (thick dash-dot: heavier than the reference lines, not a wall)
   Ground,    // docs/303: the ground line (GL) in elevations and sections (extra thick, solid)
-  Insulation  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン, a coloured thick line along the insulation, unbroken
+  Insulation,  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン, a coloured thick line along the insulation, unbroken
+  Hatch       // lane marks1: the materials' marks in the cuts (thin), in a layer of their own
 };
-constexpr int kPenCount = 19;
+constexpr int kPenCount = 20;
 const char* penLayerName(Pen pen);  // layer names in DXF ("CUT", ...)
 
 struct Item {
@@ -126,8 +127,9 @@ inline constexpr const char* kCeilingPatternLegend = "天井の仕上の模様�
 // Not a pattern: the other words keep off these lines, and the sheet check counts them.
 inline constexpr const char* kUnderlayLegend = "下図の線：";
 inline bool isUnderlay(const Item& item) { return item.legend.rfind(kUnderlayLegend, 0) == 0; }
+// Lane marks1: and the materials' marks in the cuts.
 inline bool isFloorPattern(const Item& item) {
-  return item.legend.rfind(kFloorPatternLegend, 0) == 0 || item.legend.rfind(kCeilingPatternLegend, 0) == 0;
+  return item.pen == Pen::Hatch || item.legend.rfind(kFloorPatternLegend, 0) == 0 || item.legend.rfind(kCeilingPatternLegend, 0) == 0;
 }
 
 // docs/365: the key of a movable word: the drawing's title, the kind of word (member, mark, room), the words and the

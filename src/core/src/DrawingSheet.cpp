@@ -18,6 +18,7 @@
 #include "sbr/draw/Drawing.h"
 
 #include "DrawMemo.h"  // lane perfdrawings2
+#include "MaterialMark.h"  // lane marks1
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/DrawingStyle.h"  // lane hdraw
@@ -2024,12 +2025,9 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
     }
   // docs/326: the cut layers' hatching drawn on the sheet: a small cut box hatched the same way, after the lines.
   std::vector<std::pair<int, std::string>> hatches;
-  if (hatchPatterns.count(2)) hatches.push_back({2, "構造用の木材の切り口（柱・間柱の層）"});
-  if (hatchPatterns.count(5)) hatches.push_back({38, "構造材の切り口（柱・梁・桁・土台など）"});  // lane structdraw (建築工事標準詳細図 p.3)
-  if (hatchPatterns.count(4)) hatches.push_back({39, "補助構造材の切り口（間柱・根太・垂木など）"});
-  if (hatchPatterns.count(1)) hatches.push_back({1, "合板・野地板・面材の切り口（積層の線）"});
-  if (hatchPatterns.count(3)) hatches.push_back({29, "断熱材（繊維系）"});  // lane structdraw (A-6)
-  if (hatchPatterns.count(6)) hatches.push_back({40, "断熱材（発泡系。材料名は引出線の字）"});
+  constexpr int kMarkCode = 60;  // lane marks1: the materials' marks (MaterialMark.h), kMarkCode + the pattern
+  for (const int pattern : markPatterns())
+    if (hatchPatterns.count(pattern)) hatches.push_back({kMarkCode + pattern, markName(markOfPattern(pattern))});
   if (symbols.count("through_column")) hatches.push_back({3, "通し柱"});  // docs/327: a ringed column
   if (symbols.count("column_cut")) hatches.push_back({13, "管柱"});         // docs/340: a crossed square
   if (symbols.count("stud_cut")) hatches.push_back({14, "間柱"});           // docs/340: one diagonal
@@ -2214,7 +2212,6 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
     for (std::size_t h = 0; h < hatches.size(); ++h) {
       const std::size_t k = rows.size() + h;
       const auto [x, y] = at(k);
-      const double y0 = y - 1.4, y1 = y + 1.4;
       if (hatches[h].first == 20) {  // lane pile2: the pile's mark as drawn (⊕)
         for (Item& i : doc::pileMark(P(x + sample / 2, y), s)) items.push_back(std::move(i));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
@@ -2473,44 +2470,9 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
-      if (hatches[h].first == 38 || hatches[h].first == 39 || hatches[h].first == 40 || hatches[h].first == 1) {
-        // lane structdraw: × over a cut, one diagonal, a diagonal grid, the stacked lines of a sheet
-        const double hw = hatches[h].first == 1 || hatches[h].first == 40 ? sample / 2 : 1.4;
-        const double cx = x + sample / 2;
-        Item box;
-        box.kind = Item::Kind::Polyline;
-        box.pen = Pen::Cut;
-        box.closed = true;
-        box.points = {P(cx - hw, y0), P(cx + hw, y0), P(cx + hw, y1), P(cx - hw, y1)};
-        items.push_back(box);
-        if (hatches[h].first == 38 || hatches[h].first == 39) items.push_back(line(Pen::Visible, P(cx - hw, y0), P(cx + hw, y1)));
-        if (hatches[h].first == 38) items.push_back(line(Pen::Visible, P(cx - hw, y1), P(cx + hw, y0)));
-        if (hatches[h].first == 1)
-          for (const double f : {1.0 / 3.0, 2.0 / 3.0}) items.push_back(line(Pen::Visible, P(cx - hw, y0 + (y1 - y0) * f), P(cx + hw, y0 + (y1 - y0) * f)));
-        if (hatches[h].first == 40)
-          for (double u = cx - hw - 3.0; u < cx + hw; u += 1.0) {
-            for (const double sgn : {1.0, -1.0}) {
-              const double ua = std::max(u, cx - hw), ub = std::min(u + (y1 - y0), cx + hw);
-              if (ub <= ua) continue;
-              const double va = sgn > 0 ? y0 + (ua - u) : y1 - (ua - u), vb = sgn > 0 ? y0 + (ub - u) : y1 - (ub - u);
-              items.push_back(line(Pen::Visible, P(ua, va), P(ub, vb)));
-            }
-          }
-        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
-        continue;
-      }
-      if (hatches[h].first == 29) {  // lane structdraw (A-6): the insulation's zigzag in its band
-        Item box;
-        box.kind = Item::Kind::Polyline;
-        box.pen = Pen::Cut;
-        box.closed = true;
-        box.points = {P(x, y0), P(x + sample, y0), P(x + sample, y1), P(x, y1)};
-        items.push_back(box);
-        Item zig;
-        zig.kind = Item::Kind::Polyline;
-        zig.pen = Pen::Visible;
-        for (int k = 0; k <= 10; ++k) zig.points.push_back(P(x + sample * k / 10.0, k % 2 == 0 ? y0 + 0.3 : y1 - 0.3));
-        items.push_back(std::move(zig));
+      if (hatches[h].first > kMarkCode && hatches[h].first < 500) {  // lane marks1: as the drawings have it
+        for (Item& i : markSample(markOfPattern(hatches[h].first - kMarkCode), (x + (sample - 10) / 2) * s, (y - 1.9) * s, (x + (sample + 10) / 2) * s, (y + 1.9) * s, s))
+          items.push_back(std::move(i));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -2547,33 +2509,6 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
-      Item box;
-      box.kind = Item::Kind::Polyline;
-      box.pen = Pen::Cut;
-      box.closed = true;
-      box.points = {P(x, y0), P(x + sample, y0), P(x + sample, y1), P(x, y1)};
-      items.push_back(box);
-      // 45-degree strokes 1.5 mm apart (as the cut layers on the sheet), both ways for timber.
-      for (double u = x - 3.0; u < x + sample; u += 1.5) {
-        const auto clipped = [&](double ua, double va, double ub, double vb) {
-          // Clip the segment to the box (x..x+sample, y0..y1) along its own direction.
-          double t0 = 0, t1 = 1;
-          const double du = ub - ua, dv = vb - va;
-          for (const auto& [p, q] : {std::pair<double, double>{-du, ua - x}, {du, x + sample - ua}, {-dv, va - y0}, {dv, y1 - va}}) {
-            if (std::abs(p) < 1e-12) {
-              if (q < 0) return;
-              continue;
-            }
-            const double t = q / p;
-            if (p < 0) t0 = std::max(t0, t);
-            else t1 = std::min(t1, t);
-          }
-          if (t1 > t0) items.push_back(line(Pen::Visible, P(ua + du * t0, va + dv * t0), P(ua + du * t1, va + dv * t1)));
-        };
-        clipped(u, y0, u + (y1 - y0), y1);
-        if (hatches[h].first == 2) clipped(u, y1, u + (y1 - y0), y0);
-      }
-      items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
     }
     // the rows written on two lines (above): their words as two lines, the second in the place under the first
     for (std::size_t k = 0; k < words.size(); ++k) {
@@ -3992,10 +3927,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // words) and of the marks that cannot stop at it (the ● of a column or bolt, a circle), over lines only, which stop
     // at its box: a crowded roof framing plan put "B09 120×240" on a "910".
     // Lane drawmarks (M-8): and of the cut sections (the cut pen): a word's blank over one took its side away (the 「冂」).
+    // Lane marks1: and of a section's at a detail's scale (their grey fill stood for them, before their materials had marks).
+    const bool cutsKept = memberRule || (view.spec.kind == ViewKind::Section && view.spec.hatchScale > 0.0 && view.spec.hatchScale <= kMarkedScale);
     std::vector<Item> wordsAndCuts;
     if (!found)
       for (const Item& i : items)
-        if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc || (i.pen == Pen::Cut && memberRule) ||
+        if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc || (i.pen == Pen::Cut && cutsKept) ||
             (memberRule && i.kind == Item::Kind::Polyline && i.closed &&
              (i.points.size() >= 12 || i.points.size() == 3)))  // docs/467 §5: a ring drawn as a polygon; lane drawreview6: a △ (M16)
           wordsAndCuts.push_back(i);

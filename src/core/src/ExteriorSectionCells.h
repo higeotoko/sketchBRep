@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "MarkPlacing.h"
+#include "MaterialMark.h"
 #include "sbr/doc/ExteriorWorks.h"
 #include "sbr/draw/Drawing.h"
 
@@ -22,6 +23,7 @@ inline constexpr double kClear = 4.0;  // what a value on its line needs beside 
 inline constexpr double kPaperWidth = 374.0, kPaperHeight = 193.0;  // A3's drawing less the notes and the caption (as JoineryElevations.cpp)
 
 struct Cell {
+  bool concrete = false;        // its mark is drawn (the legend)
   std::string marks, title;     // 「塀1・塀3」, what it is
   std::vector<Item> items;      // x 0: the middle of the wall; z 0: the ground
   std::vector<draw::DimensionMark> dims;
@@ -61,8 +63,20 @@ struct Page {
   }
   // An edge that is not known: a zigzag across the end of what goes on.
   void broken(double x, double z0, double z1, double sp) {
-    const double m = (z0 + z1) / 2, s = std::min(1.2 * sp, (z1 - z0) / 4);
-    line(x, z0, x, m - s), line(x, m - s, x + s, m), line(x + s, m, x - s, m), line(x - s, m, x, m + s), line(x, m + s, x, z1);
+    across({x, z0}, {x, z1}, sp);
+  }
+  void across(const gp_Pnt2d& a, const gp_Pnt2d& b, double sp) {  // (MaterialMark.h, within the edge: other lines end at it)
+    std::vector<gp_Pnt2d> l = draw::breakLineOf(a, b, sp);
+    if (l.empty()) return;
+    l.front() = a, l.back() = b;
+    for (std::size_t k = 0; k + 1 < l.size(); ++k) line(l[k].X(), l[k].Y(), l[k + 1].X(), l[k + 1].Y(), draw::kMarkWidth);
+  }
+  void mark(const std::vector<gp_Pnt2d>& loop, draw::MarkOf material, double sp) {
+    for (Item& i : draw::markItems(draw::materialMark({loop}, material, sp))) items.push_back(std::move(i));
+  }
+  void ground(double x0, double z, double x1, double sp) {
+    line(x0, z, x1, z, 0.5, Pen::Ground);
+    for (Item& i : draw::markItems(draw::groundMark({{x0, z}, {x1, z}}, sp))) items.push_back(std::move(i));
   }
 };
 // A dimension whose value has no room on its line: the line alone, and the value led out level from the line's middle, away from
@@ -99,8 +113,7 @@ inline void ground(Cell& c, double half, double left, double right, double sp) {
   Page p{c.items};
   for (const auto& [a, b] : {std::pair{-left, -half}, std::pair{half, right}}) {
     if (b - a < 1.0) continue;
-    p.line(a, 0, b, 0, 0.35);
-    for (double x = a + 1.0 * sp; x < b - 0.5 * sp; x += 2.5 * sp) p.line(x, 0, x - 1.0 * sp, -1.0 * sp);
+    p.ground(a, 0, b, sp);
   }
 }
 
@@ -160,7 +173,9 @@ inline void layOut(std::vector<Cell>& cells, double sp, std::vector<ExteriorSect
     for (std::size_t k = next; k < end; ++k) {
       Cell& c = cells[k];
       const gp_Vec2d by(x + c.left, groundAt);
+      if (c.concrete) v.hatchPatterns.insert(draw::patternOf(draw::MarkOf::Concrete));
       for (Item i : c.items) {
+        if (i.pen == Pen::Ground) v.hatchPatterns.insert(draw::patternOf(draw::MarkOf::Ground));
         for (gp_Pnt2d& p : i.points) p.Translate(by);
         v.items.push_back(std::move(i));
       }

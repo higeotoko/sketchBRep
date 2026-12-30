@@ -284,7 +284,7 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
               if (ya > yb) std::swap(ya, yb);
             }
             if (yb >= y0 && ya <= y1) {
-              ++count;
+              count += i.pen == draw::Pen::Cut ? 2 : 1;  // lane marks1: a cut body stands in the way more than a line beyond (its grey fill was counted)
               break;
             }
           }

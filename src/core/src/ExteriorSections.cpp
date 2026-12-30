@@ -10,6 +10,7 @@
 
 #include "ExteriorSectionCells.h"
 #include "MarkPlacing.h"
+#include "MaterialMark.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ExteriorWorks.h"
 #include "sbr/doc/SiteDrainage.h"  // lane detailrest3
@@ -57,6 +58,8 @@ std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
     p.line(-footHalf, footTop, footTop < 1.0 ? -half : footHalf, footTop, pen);
     if (footTop < 1.0) p.line(half, footTop, footHalf, footTop, pen);
     p.line(-footHalf, footBottom, footHalf, footBottom, pen);
+    p.mark({{-footHalf, footBottom}, {footHalf, footBottom}, {footHalf, footTop}, {-footHalf, footTop}}, draw::MarkOf::Concrete, sp);
+    c.concrete = true;
     c.bottom = footBottom;
     if (wide) {
       p.line(-footHalf, footBottom, -footHalf, footTop, pen), p.line(footHalf, footBottom, footHalf, footTop, pen);
@@ -79,7 +82,7 @@ std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
   if (fenced && !fence) open.push_back("フェンスの高さ");  // lane codereview14: 「フェンス 0」
   if (fence) {
     // (Lane detailrest3: a fence alone goes down to its footing, whose top may be under the ground.)
-    p.line(0, f.structure == "cb_fence" ? wallTop : footing ? std::min(footTop, 0.0) : 0, 0, top, fencePen, Pen::Visible, 1);
+    p.line(0, f.structure == "cb_fence" ? wallTop : footing ? std::min(footTop, 0.0) : 0, 0, top, fencePen);
     p.line(-1.5 * sp, top, 1.5 * sp, top, fencePen);
   }
   if (fenced && footing && !walled) {
@@ -142,11 +145,8 @@ std::optional<Cell> retainingCell(const RetainingWall& w, double sp) {
   p.line(0, foot, 0, w.heightMm, pen);
   p.line(back, w.heightMm, 0, w.heightMm, pen);
   p.broken(back, w.heightMm - 9.0 * sp, w.heightMm, sp);
-  const double m = foot;  // the foot's break lies across it
-  p.line(back, m, back / 2 - 1.0 * sp, m), p.line(back / 2 - 1.0 * sp, m, back / 2 - 0.4 * sp, m + 1.0 * sp),
-      p.line(back / 2 - 0.4 * sp, m + 1.0 * sp, back / 2 + 0.4 * sp, m - 1.0 * sp), p.line(back / 2 + 0.4 * sp, m - 1.0 * sp, back / 2 + 1.0 * sp, m), p.line(back / 2 + 1.0 * sp, m, 0, m);
-  p.line(0, 0, edge, 0, 0.35);
-  for (double x = 1.0 * sp; x < edge - 0.5 * sp; x += 2.5 * sp) p.line(x, 0, x - 1.0 * sp, -1.0 * sp);
+  p.across({back, foot}, {0, foot}, sp);  // the foot's break lies across it
+  p.ground(0, 0, edge, sp);
   p.line(-edge, w.heightMm, back, w.heightMm, 0.18, Pen::Visible, 1);
   upright(c, 0, 0, w.heightMm, 8.0 * sp, sp);
   if (!w.note.empty()) c.said.push_back("備考：" + w.note);
@@ -198,6 +198,8 @@ std::optional<Cell> workCell(const ExteriorWork& w, double sp) {
     p.line(-footHalf, footTop, footTop < 1.0 ? -half : footHalf, footTop, 0.5);
     if (footTop < 1.0) p.line(half, footTop, footHalf, footTop, 0.5);
     p.line(-footHalf, footBottom, footHalf, footBottom, 0.5);
+    p.mark({{-footHalf, footBottom}, {footHalf, footBottom}, {footHalf, footTop}, {-footHalf, footTop}}, draw::MarkOf::Concrete, sp);
+    c.concrete = true;
     c.bottom = footBottom;
     if (wide) {
       p.line(-footHalf, footBottom, -footHalf, footTop, 0.5), p.line(footHalf, footBottom, footHalf, footTop, 0.5);

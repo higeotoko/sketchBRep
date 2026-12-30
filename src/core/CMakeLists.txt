@@ -74,6 +74,7 @@ add_library(sbr_core STATIC
   src/FoundationRebar.cpp  # docs/lanes/rebarloft.md
   src/FoundationSections.cpp  # docs/lanes/rebardraw1.md
   src/FoundationSectionDraw.cpp  # docs/lanes/rebardraw1.md
+  src/MaterialMark.cpp  # docs/lanes/marks1.md
   src/SectionInk.cpp  # docs/lanes/rebardraw1.md
   src/RebarShapes.cpp  # docs/lanes/rebardraw1.md
   src/HardwareShapes.cpp  # docs/lanes/jointdraw1.md
@@ -89,7 +90,6 @@ add_library(sbr_core STATIC
   src/AtticStorage.cpp  # docs/lanes/rebarloft.md
   src/JointDetails.cpp
   src/JointFigures.cpp  # docs/lanes/jointdraw1.md
-  src/HardwareShapes.cpp
   src/EnvelopeDetails.cpp
   src/SectionDetails.cpp
   src/InteriorElevations.cpp

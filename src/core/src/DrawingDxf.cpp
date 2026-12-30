@@ -37,6 +37,7 @@ int penColor(Pen pen) {
     case Pen::FireCompartment: return 134;
     case Pen::Boundary: return 7;
     case Pen::Ground: return 7;
+    case Pen::Hatch: return 8;  // lane marks1
     case Pen::Insulation: return 5;  // A6-2: blue (the line's own colour on each entity)
   }
   return 7;
