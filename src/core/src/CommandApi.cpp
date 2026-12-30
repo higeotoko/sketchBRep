@@ -8357,7 +8357,7 @@ const std::vector<CommandDef>& commands() {
        "the person's choice: the answer's to_confirm says so. 'margin' 1..3 (default 1: times what is required), 'storeys' "
        "[1, 2], 'verified' (default true), 'complete_when_enough' (sets walls_complete). preview defaults true: walls (storey, line, "
        "from, to, kind), rows (required / existing after, both side parts), short (how much is missing where the bays do not "
-       "suffice, and which openings take them), refused, hardware (N value). Apply: the same call with 'apply' of the "
+       "suffice, and which openings take them), walls_not_read (a wall whose bays could not be read, and why), refused, hardware (N value). Apply: the same call with 'apply' of the "
        "answer (preview:false, expected_revision); one undo step. The rest one by one: add_bearing_walls, remove_bearing_wall.",
        SCHEMA({"type": "object", "properties": {"outer": {"type": "array"}, "inner": {"type": "array"}, "kinds": {"type": "array"},
                    "storeys": {"type": "array", "items": {"type": "integer"}}, "margin": {"type": "number"}, "verified": {"type": "boolean"},

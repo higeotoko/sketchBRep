@@ -13801,6 +13801,13 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
       try {
         KeptArguments<BRepAlgoAPI_Common> common(document.worldShape(p), hole);
         if (!common.IsDone()) continue;
+        // Lane shapes3 (E-5): the frame's hole goes by its lines and lets a floor stand up to 50 mm into the part with no headroom
+        // (ConstructionFrame floorOpeningsAll): no wider strip is a floor over the stair, or making the frame again never ended it.
+        Bnd_Box left;
+        BRepBndLib::AddOptimal(common.Shape(), left, false, false);
+        if (left.IsVoid()) continue;
+        const gp_Pnt l0 = left.CornerMin(), l1 = left.CornerMax();
+        if (std::min(l1.X() - l0.X(), l1.Y() - l0.Y()) <= 51.0) continue;
         if (geom::volume(common.Shape()) > 20000.0) {  // 20 cm3
           ++closing;
           closers.push_back(p.id);

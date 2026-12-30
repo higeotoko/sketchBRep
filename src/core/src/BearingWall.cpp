@@ -458,7 +458,11 @@ Resolved resolve(const doc::Modeler& m, const json& a) {
       const Bnd_Box b = d.worldBounds(*r.wall);
       double x0, y0, z0, x1, y1, z1;
       b.Get(x0, y0, z0, x1, y1, z1);
-      const auto inside = [&](const gp_Pnt& p) { return p.X() > x0 - 60 && p.X() < x1 + 60 && p.Y() > y0 - 60 && p.Y() < y1 + 60; };
+      // Lane shapes3 (B-2): a wall stops at the face of the one it meets, half that one's thickness short of the crossing (65 for an
+      // inner wall of 130): with 60 allowed there the whole wall was refused, and layout_bearing_walls left it out without a word.
+      const bool alongX = std::abs(dir.X()) > std::abs(dir.Y());
+      const double ax = alongX ? 160 : 60, ay = alongX ? 60 : 160;
+      const auto inside = [&](const gp_Pnt& p) { return p.X() > x0 - ax && p.X() < x1 + ax && p.Y() > y0 - ay && p.Y() < y1 + ay; };
       on = off(pa) < 60 && off(pb) < 60 && inside(pa) && inside(pb);
     }
     if (!on)

@@ -71,3 +71,53 @@ struct House {
   }
 };
 }  // namespace
+
+namespace {
+// What every one of the houses has to come out as: every call through, the areas as worked out by hand, no failed rule in the frame.
+void checkHouse(House& h, const std::string& name, double building, double floors) {
+  h.make(name);
+  EXPECT_EQ(h.failed, "");
+  const json area = h.ok("area_table");
+  EXPECT_NEAR(area.value("building_area", 0.0), building, 0.01);
+  EXPECT_NEAR(area.value("total_legal_floor", 0.0), floors, 0.01);
+  const json frame = h.ok("check_frame", {{"brief", true}});
+  std::string told;
+  for (const auto& r : frame.value("results", json::array()))
+    if (r.value("status", std::string()) == "fail" && told.size() < 1500) told += r.dump() + "\n";
+  EXPECT_EQ(frame.at("counts").value("fail", -1), 0) << told;
+  for (const auto& r : h.ok("check_wall_quantity").at("rows"))
+    EXPECT_NE(r.value("status", std::string()), "fail") << r.dump().substr(0, 600);
+}
+}  // namespace
+
+// L 字に小さい 2 階、斜めの敷地と 2 つの道路
+TEST(Shapes3, HouseA) {
+  House h;
+  checkHouse(h, "a", 61.28, 96.06);
+}
+// T 字に小さい 2 階、床を下げた室 2 つ
+TEST(Shapes3, HouseB) {
+  House h;
+  checkHouse(h, "b", 59.62, 86.12);
+}
+// 1,000 の割付、段違いの片流れ
+TEST(Shapes3, HouseC) {
+  House h;
+  checkHouse(h, "c", 56.0, 112.0);
+}
+// 天井の高い居間、坂の敷地
+TEST(Shapes3, HouseD) {
+  House h;
+  checkHouse(h, "d", 63.76, 98.54);
+}
+// 間口 3.7 m
+TEST(Shapes3, HouseE) {
+  House h;
+  checkHouse(h, "e", 38.85, 77.7);
+  EXPECT_TRUE(Modeler::stairFloorIssues(h.m.document()).empty());  // the hole the frame made for the stair is a hole
+}
+// 平屋のコの字
+TEST(Shapes3, HouseF) {
+  House h;
+  checkHouse(h, "f", 79.50, 79.50);
+}

@@ -248,3 +248,19 @@ TEST_F(Layout1, AnOuterWallIsSplitWhereAsked) {
   EXPECT_NE(refused.value("error", std::string()).find("split_at"), std::string::npos) << refused.dump();
   EXPECT_EQ(walls(), 6);
 }
+
+// Lane shapes3 (B-2): a wall that stops at the face of a thick one it meets (its end 65 or more short of the crossing) was refused
+// as "not on" its own bays, and layout_bearing_walls left it out without a word.
+TEST_F(Layout1, AWallStoppingAtAnothersFaceTakesABearingWall) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 600}}, {{"name", "桁天端"}, {"elevation", 3400}}}}});
+  const json out = ok("create_wall", {{"points", json::array({{0, 0}, {0, 3640}, {7280, 3640}, {7280, 0}, {0, 0}})}, {"type", "exterior_siding"}, {"base", 600}, {"height", 2800}});
+  const json in = ok("create_wall", {{"points", json::array({{3705, 1820}, {7215, 1820}})}, {"type", "interior_board"}, {"base", 600}, {"height", 2800}});
+  ok("create_wall", {{"points", json::array({{3640, 65}, {3640, 3575}})}, {"type", "interior_board"}, {"base", 600}, {"height", 2800}});
+  const json seen = ok("generate_frame", {{"from_walls", true}});
+  ok("generate_frame", {{"from_walls", true}, {"preview", false}, {"expected_revision", seen.value("revision", -1)}});
+  const std::string wall = in.at("ids").at(0);
+  const json r = ok("add_bearing_wall", {{"wall", wall}, {"from", json::array({3640, 1820})}, {"to", json::array({4550, 1820})}, {"kind", "brace_45x90"}});
+  EXPECT_EQ(r.dump().find("の上にありません"), std::string::npos) << r.dump().substr(0, 800);  // (the calculation's floors are asked for first)
+  const json whole = ok("add_bearing_wall", {{"wall", wall}, {"kind", "brace_45x90"}});
+  EXPECT_EQ(whole.dump().find("の上にありません"), std::string::npos) << whole.dump().substr(0, 800);
+}
