@@ -327,7 +327,8 @@ TEST_F(Houses6Made, ASunkLivingRoomAndAPostNearTheEndOfAStem) {
   });
   EXPECT_EQ(doors, 1);
   if (HasFailure()) return;
-  for (const auto& r : ok("site_fit_fixes").at("fits")) EXPECT_NE(r.at("kind"), "column_in_passage") << r.dump();
+  const auto of330 = ok("site_fit_fixes");
+  for (const auto& r : of330.at("fits")) EXPECT_NE(r.at("kind"), "column_in_passage") << r.dump();
   const json quantity = ok("check_wall_quantity");
   // Lane houses6fix: the 2nd storey's sheets beside the 下屋 stand a bay in from the corners, whose 火打 went through them (a hole in
   // the sheet, of which the notice says nothing: not evaluated).

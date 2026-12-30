@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/BearingWallLayout.h"  // lane codereview16
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionWall.h"  // lane lawsafe1: the order of the floors
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
@@ -307,6 +308,21 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
       wd.push_back(value);
       wdSource.push_back(source);
     }
+  // Lane codereview16: a Wd set_wall_calculation {from_model} wrote is of the model of that day. A heavier one now is taken in its
+  // place (the columns looked enough by the old), and with no weight to hold it to there is none; the person's own stays.
+  if (std::any_of(wdSource.begin(), wdSource.end(), construction::columnWdIsFromModel)) {
+    const auto now = construction::columnWdFromModel(document);
+    for (std::size_t i = 0; i < wd.size(); ++i) {
+      if (!construction::columnWdIsFromModel(wdSource[i])) continue;
+      if (i >= now.size() || !now[i]) {
+        wd[i].reset(), wdSource[i].clear();
+      } else if (*now[i] > *wd[i] + 0.5) {
+        char words[400];
+        std::snprintf(words, sizeof words, "今のモデルの重さから（入力した時の %.0f N/m² より重くなったので、今の %.0f で計算。壁量の計算の入力も入れ直す）", *wd[i], *now[i]);
+        wd[i] = now[i], wdSource[i] = words;
+      }
+    }
+  }
   const ColumnSizeRoute route = columnSizeRouteOf(document);  // lane colsize
   std::map<std::tuple<int, std::string, long long, long long, long long>, ColumnRow> groups;
   for (const ColumnPart& p : columnParts(document)) {

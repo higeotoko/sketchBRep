@@ -326,7 +326,7 @@ FenceCheck fenceCheck(const SiteFence& f) {
       return;
     }
     if (!ok) over = true;
-    c.lines.push_back(no + " " + what + " " + value + "（" + need + "）　" + (ok ? "適合" : "規定外"));
+    c.lines.push_back(no + " " + what + " " + value + "（" + need + "）　" + (ok ? "令の値内" : "規定外"));
   };
   if (block) {
     const std::string law = "令第62条の8";

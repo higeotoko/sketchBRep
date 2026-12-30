@@ -5,6 +5,7 @@
 // 'effects' argument use these same functions (docs/90 B-09). A comparison of the checks' answers, never a judgement of the
 // building; what was not read is named (EffectReading::notLooked).
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -64,6 +65,15 @@ struct EditEffects {
   bool none() const { return more() + less() + changed.size() == 0; }
 };
 EditEffects compareEffects(const EffectReading& before, const EffectReading& after);
+
+// Lane guide2 (OpeningFollow.h): the rows of the frame's checks alone (stages 7 and 8: 壁量, 筋かい, 四分割, 柱頭・柱脚の金物, the
+// beams under the upper columns, the members' sizes), before and after an opening took a part of the frame along. In words for
+// the screen: what became a problem, what is one no more, what has other figures; or that nothing of them changed.
+// Both are read at once, each on a thread of its own; `stop`: told to stop (KeptStopped is thrown).
+EditEffects compareFrameChecks(const Document& before, const Document& after, const std::atomic<bool>* stop = nullptr);
+// What was read of `from` holds for `to`, the same model: the model after one edit is the one before the next.
+void carryFrameChecks(const Document& from, const Document& to);
+std::string frameCheckWords(const EditEffects& effects, std::size_t most = 3);
 
 // How a row of permit_checks counts by its state: 0, 1 or 2 as EffectRow::rank. The words of the 工程 panel's groups.
 const std::vector<std::string>& permitDoneStates();

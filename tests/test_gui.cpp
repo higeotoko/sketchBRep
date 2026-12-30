@@ -13199,18 +13199,18 @@ void GuiPhase1::helpWindowAndCrashLog() {
   HelpWindow* help = f.window.helpWindow();
   QVERIFY(help);
   QVERIFY(help->isVisible());
-  QCOMPARE(help->topicIds().size(), 9);
+  QCOMPARE(help->topicIds().size(), 12);
   QCOMPARE(help->currentTopic(), QStringLiteral("keys"));
   auto* text = help->findChild<QTextBrowser*>(QStringLiteral("helpText"));
   QVERIFY(text);
   QVERIFY(text->toPlainText().contains(QStringLiteral("プッシュ/プル")));
   help->search(QStringLiteral("JWW"));
   QVERIFY(help->visibleTopicCount() >= 1);
-  QVERIFY(help->visibleTopicCount() < 9);
+  QVERIFY(help->visibleTopicCount() < 12);
   help->search(QStringLiteral("zzzz-not-in-help"));
   QCOMPARE(help->visibleTopicCount(), 0);
   help->search(QString());
-  QCOMPARE(help->visibleTopicCount(), 9);
+  QCOMPARE(help->visibleTopicCount(), 12);
   QVERIFY(help->showTopic(QStringLiteral("construction_timber")));
   // Lane persona1b (F-04): the help's guide names the sections (105×105), not their ids (TIMBER-105x105).
   QVERIFY(text->toPlainText().contains(QStringLiteral("105×105")));

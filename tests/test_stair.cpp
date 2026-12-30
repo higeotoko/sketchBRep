@@ -825,7 +825,7 @@ TEST_F(Stairs, AHandrailIsChangedOnTheStairAndKept) {
 }
 
 // docs/351: under a slab too (open_floor_for_stair), the plan of the floor the stair comes up to shows it only through
-// the opening, with "下" and no "上".
+// the opening, with neither "下" (lane marks1) nor "上".
 TEST_F(Stairs, UpperPlanShowsTheStairThroughTheSlabOpeningOnly) {
   ok("create_stair", {{"path", {{1000, 1000}, {3730, 1000}}}, {"rise", 2800}, {"open_floor", true}});
   sbr::draw::ViewSpec view = sbr::draw::planView(2800 + 1100);
@@ -852,6 +852,6 @@ TEST_F(Stairs, UpperPlanShowsTheStairThroughTheSlabOpeningOnly) {
   }
   EXPECT_EQ(underSlab, 0);
   EXPECT_GT(inOpening, 0);
-  EXPECT_TRUE(down);
+  EXPECT_FALSE(down);  // lane marks1: the arrow runs up on every floor, so no "下"
   EXPECT_FALSE(up);
 }

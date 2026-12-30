@@ -12,6 +12,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SectionDetails.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -305,5 +306,72 @@ TEST_F(PartDetail2, OnlyTheConstructionSet) {
         EXPECT_FALSE(set->sheets[i].overflows);
       }
     EXPECT_EQ(found > 0, std::string(purpose) == "construction") << purpose;
+  }
+}
+
+// Lane drawfix3: a handrail is told in one way on every sheet, its diameter only when given; no bracket on a wall that is not there.
+TEST_F(PartDetail2, AHandrailAndItsWall) {
+  frame(2);
+  const std::string id = stair();
+  std::string w = words(*find(kStair)) + words(*find(kSides));
+  EXPECT_FALSE(has(w, "径 35")) << "a size nobody gave: " << w;
+  EXPECT_TRUE(has(w, "手すり 径 未入力")) << w;
+  EXPECT_FALSE(has(w, "手すりの受け 未入力")) << "a bracket in the air: " << w;
+  EXPECT_TRUE(has(w, "この側に壁が無い")) << w;
+  ok("create_wall", {{"points", json::array({{200, 3 * M + 470}, {3700, 3 * M + 470}})}, {"type", "interior_board"}, {"height", 2 * 2700}, {"base", fl}});
+  ok("create_wall", {{"points", json::array({{200, 3 * M - 470}, {3700, 3 * M - 470}})}, {"type", "interior_board"}, {"height", 2 * 2700}, {"base", fl}});
+  ok("set_detail_inputs", {{"id", id}, {"values", {{"handrail_diameter", 32}}}});
+  const auto* d = find(kStair);
+  w = words(*d);
+  EXPECT_TRUE(has(w, "手すり 径 32")) << w;
+  EXPECT_TRUE(has(w, "手すりの受け 未入力")) << w;
+  EXPECT_FALSE(has(w, "この側に壁が無い")) << w;
+  EXPECT_TRUE(has(cell(*d, "手すり"), "径 32")) << cell(*d, "手すり");
+  EXPECT_FALSE(has(cell(*d, "手すり"), "径 未入力")) << cell(*d, "手すり");
+}
+
+// Lane drawfix3: an opening's foot nearer the deck than the basis: how much is short is said, nothing passed or failed.
+TEST_F(PartDetail2, TheRoomUnderAnOpeningIsToldAsItIs) {
+  for (const auto& [top, said] : std::vector<std::pair<double, std::string>>{{-80, "まで 100：参考 120 に 20 足りない"}, {-40, "まで 60：参考 120 に 60 足りない"}, {-200, ""}}) {
+    SCOPED_TRACE(top);
+    ok("new_document", {{"discard", true}});
+    frame(1);
+    const std::string wall = ok("place_openings", {{"face_normal", {0, -1, 0}}, {"at", {2 * M, 0, fl + 1000}}, {"width", 1650}, {"height", 2000}, {"sill", 220}})["host"];
+    ok("set_opening_fittings", {{"host", wall}, {"fitting", {{"type", "sliding_double"}}}});
+    ok("create_balcony", {{"host", wall}, {"at", {2 * M, -500}}, {"width", 2730}, {"depth", 910}, {"top", fl + top}, {"rail", "wall"}, {"rail_height", 1100}});
+    const auto* d = find(kBalcony);
+    ASSERT_TRUE(d);
+    const std::string is = cell(*d, "防水の立上り（建具の下）");
+    EXPECT_TRUE(has(is, "未入力")) << is;
+    if (said.empty()) EXPECT_FALSE(has(is, "足りない")) << is;
+    else EXPECT_TRUE(has(is, said)) << is;
+    EXPECT_EQ(has(words(*d), "足りない"), !said.empty());
+  }
+}
+
+// Lane drawfix3: the gap under a sill is the packing on every section that shows it, by its own height and kind.
+TEST_F(PartDetail2, ThePackingUnderTheSill) {
+  for (const double gap : {20.0, 35.0}) {
+    SCOPED_TRACE(gap);
+    ok("new_document", {{"discard", true}});
+    f = ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"sill_packing", gap}, {"interior_sills", {{{"from", {4, 0}}, {"to", {4, 2}}}}}}},
+                              {"preview", false}, {"expected_revision", m.history().revision()}});
+    for (const auto& l : m.levels())
+      if (l.id == f.at("levels").at("first_fl").get<std::string>()) fl = l.elevation;
+    ok("create_wall", {{"points", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}, {0, 0}})}, {"type", "exterior_siding"}, {"height", 2900}, {"base", fl - 200}});
+    entrance();
+    const std::string want = "基礎パッキン " + std::to_string(static_cast<int>(gap));
+    EXPECT_TRUE(has(words(*find(kStep)), want)) << words(*find(kStep));
+    const auto* d = find("部分詳細図（土台まわり）");
+    ASSERT_TRUE(d);
+    const auto named = [&](const std::string& what) { return std::any_of(d->view.members.begin(), d->view.members.end(), [&](const auto& x) { return x.text == what; }); };
+    EXPECT_TRUE(named(want));
+    const auto sections = kanabakariDrawings(m.document());  // the 矩計図
+    ASSERT_FALSE(sections.empty());
+    for (const auto& k : sections)
+      EXPECT_TRUE(std::any_of(k.view.members.begin(), k.view.members.end(), [&](const auto& x) { return x.text == want; })) << k.name;
+    ok("set_structural_specs", {{"underfloor_vent", "airtight"}, {"source", "架空の設計図書"}});
+    d = find("部分詳細図（土台まわり）");
+    EXPECT_TRUE(named("気密パッキン " + std::to_string(static_cast<int>(gap))));
   }
 }

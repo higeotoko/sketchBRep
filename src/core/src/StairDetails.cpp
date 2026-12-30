@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -18,9 +19,9 @@ namespace sbr::doc::detail {
 namespace {
 constexpr double kScale = 10.0;
 struct Parts {  // the sizes drawn; not given: as usually built, never written as a figure
-  double tread = 30, riser = 6, side = 36, housing = 12, groove = 5;
+  double tread = 30, riser = 6, side = 36, housing = 12, groove = 5, rail = 35;
   bool risers = true, cut = false;
-  std::optional<double> treadGiven, riserGiven, sideGiven, housingGiven, grooveGiven, pitch;
+  std::optional<double> treadGiven, riserGiven, sideGiven, housingGiven, grooveGiven, pitch, railGiven;
   std::string treadWords, riserWords_, sideWords, fixing, sideFixing, foot, edge, railWords, bracket, backing;
   bool risersKnown = false, sideKnown = false;
 };
@@ -47,6 +48,7 @@ Parts partsOf(const geom::StairSpec& s, const DetailValues& v) {
   p.foot = v.words("foot_support"), p.edge = v.words("top_edge");
   p.railWords = v.words("handrail_material"), p.bracket = v.words("handrail_bracket"), p.backing = v.words("handrail_backing");
   p.pitch = v.number("bracket_pitch");
+  p.railGiven = v.number("handrail_diameter"), p.rail = p.railGiven.value_or(p.rail);
   return p;
 }
 bool sideOn(const std::string& which, bool left) { return which == "both" || which == (left ? "left" : "right"); }
@@ -99,10 +101,13 @@ std::vector<Points> before(const DetailContext& c, const Piece& p) {
 struct Flight {
   double g = 0, r = 0, nosing = 0, width = 0;
   double railTop = 0;  // over the nosings; 0: none
+  double rail = 35;    // its thickness as drawn
 };
 // Seen beyond (or before the cut, dash-dotted): the board and the rail with its brackets, in the piece's window.
+// `held`: whether a wall is there for a bracket under the rail's middle at (u, v); `open`: where one would be and there is none.
 void sideAndRail(Sheet& s, const Piece& piece, const std::vector<Points>& board, const Flight& f, bool railHere, bool sideHere, double noseU, double noseV, bool foot, const Window& w,
-                 const std::vector<Points>& front, std::optional<double> pitch, gp_Pnt2d* railAt, gp_Pnt2d* bracketAt, gp_Pnt2d* boardAt) {
+                 const std::vector<Points>& front, std::optional<double> pitch, const std::function<bool(double, double)>& held, gp_Pnt2d* railAt, std::optional<gp_Pnt2d>* bracketAt,
+                 std::optional<gp_Pnt2d>* open, gp_Pnt2d* boardAt) {
   (void)piece;
   const std::size_t from = s.view.items.size();
   for (const Points& loop : board) {
@@ -123,7 +128,7 @@ void sideAndRail(Sheet& s, const Piece& piece, const std::vector<Points>& board,
     }
   }
   if (f.railTop > 0) {
-    const double slope = f.r / f.g, d = 35.0, tall = d * std::sqrt(1 + slope * slope);
+    const double slope = f.r / f.g, d = f.rail, tall = d * std::sqrt(1 + slope * slope);
     const auto top = [&](double u) { return noseV + (u - noseU) * slope + f.railTop; };
     // From the first nosing to the last, as the model's.
     const double a = foot ? std::max(w[0], noseU) : w[0], b = foot ? w[2] : std::min(w[2], noseU);
@@ -136,11 +141,15 @@ void sideAndRail(Sheet& s, const Piece& piece, const std::vector<Points>& board,
     for (double u = noseU + 60; u < w[2] - 60; u += step) {
       if (u < w[0] + 60) continue;
       const double v = top(u) - tall;
+      if (!held(u, v + tall / 2)) {  // lane drawfix3: no bracket on a wall that is not there
+        *open = gp_Pnt2d(u, v);
+        continue;
+      }
       // its plate on the wall under the rail, the arm up to it, the screws
       s.slab({gp_Pnt2d(u - 18, v - 75), gp_Pnt2d(u + 18, v - 75), gp_Pnt2d(u + 18, v - 15), gp_Pnt2d(u - 18, v - 15)}, kMetal);
       s.circle(u, v - 60, 4, kThin), s.circle(u, v - 30, 4, kThin);
       s.line(u - 7, v - 22, u - 7, v + slope * -7, kMetal), s.line(u + 7, v - 22, u + 7, v + slope * 7, kMetal);
-      if (bracketAt) *bracketAt = gp_Pnt2d(u, v - 45);
+      *bracketAt = gp_Pnt2d(u, v - 45);
     }
     for (const std::size_t e : {std::size_t{0}, std::size_t{2}}) {
       Points edge{rail[e], rail[e + 1]};
@@ -161,7 +170,7 @@ std::string pairs(const std::string& a, const std::string& b) { return a + "、"
 // Section along: treads from..to (their index from the piece's first nosing), the riser before each; `top`: the last riser goes to the floor.
 void tread(Sheet& s, const Parts& p, const Flight& f, double front, double over) {
   const double u0 = front - f.nosing, u1 = front + f.g;
-  s.timberEnd(u0, over - p.tread, u1, over);
+  s.finishEnd(u0, over - p.tread, u1, over);
 }
 void riser(Sheet& s, const Parts& p, double front, double low, double high, double into) {
   if (p.risers) s.plywood(front, low, front + p.riser, high + into);
@@ -192,8 +201,17 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     const bool sideLeft = !p.sideKnown || sideOn(stair->stringer, true);
     const StairFlight &lowF = flights.front(), &topF = flights.back();
     const auto flight = [&](const StairFlight& x) {
-      return Flight{x.going > 0 ? x.going : x.length / x.treads, made->riser, stair->nosing, stair->width, rail ? stair->handrailHeight : 0.0};
+      return Flight{x.going > 0 ? x.going : x.length / x.treads, made->riser, stair->nosing, stair->width, rail ? stair->handrailHeight : 0.0, p.rail};
     };
+    // Lane drawfix3: the wall behind a rail, asked in one way for every section of the stair: `along` the flight from `from` (its height `z`).
+    const auto railWall = [&](const gp_Pnt2d& from, const gp_Vec2d& along, double z, double u, double v, bool left) {
+      const gp_Vec right(along.Y(), -along.X(), 0);
+      const gp_Ax3 across = draw::sectionView(gp_Pnt(from.X() + along.X() * u, from.Y() + along.Y() * u, z), gp_Dir(right.Crossed(gp_Vec(0, 0, 1)))).frame;
+      const double sign = left ? -1 : 1;
+      return wallBeside(c, across, v - 45, sign * (stair->width / 2 - 40.0), left ? -1 : 1, 260.0);
+    };
+    const std::string railName = "手すり 径 " + given(p.railGiven);
+    const std::vector<std::string> noWall{"手すりの支え 未入力", "（この側に壁が無い）"};
     const std::string fl = level->name, fl2 = above->name;
     const double kMm = kScale;
 
@@ -208,9 +226,11 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     if (!a) return;
     {
       Sheet& s = a->sheet;
-      gp_Pnt2d railAt, bracketAt, boardAt;
+      gp_Pnt2d railAt, boardAt;
+      std::optional<gp_Pnt2d> bracketAt, openAt;
+      const auto held = [&](double u, double v) { return railWall(lowF.from, lowF.along, base, u, v, railLeft).has_value(); };
       const auto board = sideBoard(*stair, p, a->spec.frame, sideLeft);
-      sideAndRail(s, *a, board, f, railLeft, sideLeft, -f.nosing, f.r, true, {wa[0], first == 0 ? 0.0 : wa[1], wa[2], wa[3]}, before(c, *a), p.pitch, &railAt, &bracketAt, &boardAt);
+      sideAndRail(s, *a, board, f, railLeft, sideLeft, -f.nosing, f.r, true, {wa[0], first == 0 ? 0.0 : wa[1], wa[2], wa[3]}, before(c, *a), p.pitch, held, &railAt, &bracketAt, &openAt, &boardAt);
       // From the top down: a riser goes into the groove of the tread over it, and behind the tread under it.
       const bool more_ = lowF.treads > shown;
       for (int n = shown; n >= 0; --n) {
@@ -251,8 +271,9 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         s.name(boardAt.X(), boardAt.Y(), std::move(lines));
       }
       if (rail) {
-        s.name(railAt.X(), railAt.Y(), {"手すり 径 35" + std::string(railLeft ? "" : "（手前側）"), "材 " + given(p.railWords)});
-        s.name(bracketAt.X(), bracketAt.Y(), {"手すりの受け " + given(p.bracket), "間隔 " + given(p.pitch)});
+        s.name(railAt.X(), railAt.Y(), {railName + std::string(railLeft ? "" : "（手前側）"), "材 " + given(p.railWords)});
+        if (openAt) s.name(openAt->X(), openAt->Y(), noWall);
+        if (bracketAt) s.name(bracketAt->X(), bracketAt->Y(), {"手すりの受け " + given(p.bracket), "間隔 " + given(p.pitch)});
       }
       nameMembers(c, *a, gp_Pnt2d(0, 0));
       nameFloor(c, *a, base, {-200.0, 60.0});
@@ -278,9 +299,11 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       b = cutModel(c, gp_Pnt(end.X(), end.Y(), above->elevation), gp_Vec(topF.along.X(), topF.along.Y(), 0), kScale, wb, stair->width / 2 - 5, {"stair", "room"});
       if (b) {
         Sheet& s = b->sheet;
-        gp_Pnt2d railAt, bracketAt, boardAt;
+        gp_Pnt2d railAt, boardAt;
+        std::optional<gp_Pnt2d> bracketAt, openAt;
+        const auto held = [&](double u, double v) { return railWall(end, topF.along, above->elevation, u, v, railLeft).has_value(); };
         const auto board = sideBoard(*stair, p, b->spec.frame, sideLeft);
-        sideAndRail(s, *b, board, e, railLeft, sideLeft, -e.nosing, 0, false, {wb[0], wb[1], std::min(wb[2], 60.0), wb[3]}, before(c, *b), p.pitch, &railAt, &bracketAt, &boardAt);
+        sideAndRail(s, *b, board, e, railLeft, sideLeft, -e.nosing, 0, false, {wb[0], wb[1], std::min(wb[2], 60.0), wb[3]}, before(c, *b), p.pitch, held, &railAt, &bracketAt, &openAt, &boardAt);
         for (int n = 0; n <= down; ++n) {
           const double u = -e.g * n, over = -e.r * n;
           riser(s, p, u, over - e.r - (n == down ? 0 : p.tread), over - p.tread, p.groove);
@@ -295,7 +318,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         }
         // The floor's own edge: a board like a tread, its back lapped with the floor's boards.
         const double wide = 105.0;
-        s.timberEnd(-e.nosing, -p.tread, wide, 0);
+        s.finishEnd(-e.nosing, -p.tread, wide, 0);
         s.path({gp_Pnt2d(wide, -p.tread / 2), gp_Pnt2d(wide + 12, -p.tread / 2)}, false, kSeen);
         s.screw(wide * 0.6, 0, 0, -1, p.tread + 45);
         s.name(wide * 0.45, -p.tread * 0.4, {"上りきりの框（段鼻） " + given(p.edge)});
@@ -358,7 +381,10 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     setRow(t, "踏板の差し込み・留め方", (p.cut ? std::string("ささら桁の上に乗せる") : "差し込み " + given(p.housingGiven)) + "、留め方 " + given(p.fixing));
     setRow(t, "側板の留め方", given(p.sideFixing));
     setRow(t, "上り始めの受け・上りきりの框", pairs("受け材 " + given(p.foot), "框 " + given(p.edge)));
-    if (rail) setRow(t, "手すりの受け", given(p.bracket) + "、間隔 " + given(p.pitch) + "、下地 " + given(p.backing) + "、手すりの材 " + given(p.railWords));
+    if (rail) {
+      setRow(t, "手すり", "段鼻から " + figure(stair->handrailHeight) + "（" + (stair->handrail == "both" ? "両側" : stair->handrail == "left" ? "上がって左" : "上がって右") + "）、径 " + given(p.railGiven) + "、材 " + given(p.railWords));
+      setRow(t, "手すりの受け", given(p.bracket) + "、間隔 " + given(p.pitch) + "、下地 " + given(p.backing));
+    }
     t.notes.erase(std::remove_if(t.notes.begin(), t.notes.end(), [](const std::string& n) { return n.find("描いていません") != std::string::npos; }), t.notes.end());
     t.notes.push_back("踏板・蹴込み板・側板の姿は、標準的な組み方（側板の溝に差す・ささら桁に乗せる）の例です。割付と留め方は階段の施工図で決めます。");
 
@@ -418,8 +444,8 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         if (thick > 0 && !cutRun.empty()) s.screw(sign * inner, (cutRun.back().hi + 0.0) / 2 + 8, sign, 0, p.side + thick);
       }
       if (rail && sideOn(stair->handrail, left)) {
-        const double axis = sign * (half - 60.0), v = stair->handrailHeight + f.r / 2 + f.nosing * f.r / f.g - 17.5 * std::sqrt(1 + f.r * f.r / f.g / f.g);
-        const auto by = wallBeside(c, x->spec.frame, v - 45, sign * (half - 40.0), left ? -1 : 1, 260.0);
+        const double axis = sign * (half - 60.0), v = stair->handrailHeight + f.r / 2 + f.nosing * f.r / f.g - p.rail / 2 * std::sqrt(1 + f.r * f.r / f.g / f.g);
+        const auto by = railWall(mid, lowF.along, top, 0, v, left);
         if (by) {
           const double face = by->near;
           // the plate on the wall, the arm out and up under the rail
@@ -442,11 +468,12 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         } else {
           // no wall on that side: what carries the rail is not known
           s.path({gp_Pnt2d(axis - 15, 0), gp_Pnt2d(axis - 15, v - 17), gp_Pnt2d(axis + 15, v - 17), gp_Pnt2d(axis + 15, 0)}, false, 0.18, 1);
-          s.name(axis, v * 0.6, {"手すりの支え 未入力", "（この側に壁が無い）"});
+          s.name(axis, v * 0.6, noWall);
         }
-        s.circle(axis, v, 17.5, kHeavy);
-        s.line(axis - 12.4, v - 12.4, axis + 12.4, v + 12.4, kThin), s.line(axis - 12.4, v + 12.4, axis + 12.4, v - 12.4, kThin);
-        s.name(axis, v + 12, {"手すり 径 35", "材 " + given(p.railWords)});
+        s.circle(axis, v, p.rail / 2, kHeavy);
+        const double q = p.rail / 2 * std::sqrt(0.5);
+        s.line(axis - q, v - q, axis + q, v + q, kThin), s.line(axis - q, v + q, axis + q, v - q, kThin);
+        s.name(axis, v + 12, {railName, "材 " + given(p.railWords)});
       }
       // names go to the nearer column: the left half's now
       if (left) {
@@ -533,7 +560,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         d.breaks(s0, -p.tread - r, s0, low + s0 * slope), d.breaks(s1, r - p.tread, s1, low + s1 * slope);
         for (const double u : {-g * 0.5, g * 0.5}) {
           const double over_ = u < 0 ? 0 : r, to = u < 0 ? g * 0.5 : s1;
-          d.timberEnd(u - f.nosing, over_ - p.tread, to, over_);
+          d.finishEnd(u - f.nosing, over_ - p.tread, to, over_);
           d.screw(u + g * 0.3, over_, 0, -1, p.tread + 45), d.screw(u + g * 0.62, over_, 0, -1, p.tread + 45);
           if (p.risers) d.plywood(u, over_ - r, u + p.riser, over_ - p.tread);
         }

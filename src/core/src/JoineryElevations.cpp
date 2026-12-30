@@ -2,6 +2,7 @@
 #include "sbr/doc/JoineryElevations.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <set>
 
@@ -42,8 +43,25 @@ std::vector<std::string> broken(const std::string& text, double width) {  // `wi
   for (std::size_t p = 0; p < text.size();) {
     std::size_t next = p + 1;
     while (next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
-    if (!line.empty() && wordsWidth(line + text.substr(p, next - p), kWords) > width) out.push_back(line), line.clear();
-    line += text.substr(p, next - p);
+    // Lane workset3 (例題E AD3: 「LI」「XIL」): a word or a number of the Latin letters is not cut, unless it is a line long.
+    const auto latin = [&](std::size_t at) { return at < text.size() && (std::isalnum(static_cast<unsigned char>(text[at])) || text[at] == '.' || text[at] == '-'); };
+    if (latin(p)) {
+      std::size_t end = next;
+      while (latin(end)) ++end;
+      if ((p == 0 || !latin(p - 1)) && wordsWidth(text.substr(p, end - p), kWords) <= width) next = end;
+    }
+    const std::string piece = text.substr(p, next - p);
+    // Lane workset3 (例題H WD3: a line began with 「、」): what closes the word before hangs on its line.
+    static const std::set<std::string> closing = {"、", "。", "・", "）", "」", "】", "，", "．", "：", ")", ","};
+    if (!line.empty() && !closing.count(piece) && wordsWidth(line + piece, kWords) > width) {
+      // (例題E AD3: a line ended with 「（」): what opens the next word goes with it.
+      std::string opens;
+      for (const char* const o : {"（", "「", "【", "("})
+        if (const std::size_t n = std::string(o).size(); line.size() > n && line.compare(line.size() - n, n, o) == 0) opens = o;
+      line.resize(line.size() - opens.size());
+      out.push_back(line), line = opens;
+    }
+    line += piece;
     p = next;
   }
   if (!line.empty()) out.push_back(line);
@@ -150,7 +168,9 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   }
   const double mid = (b + t) / 2;
   // The lines of a hung leaf meet at the side it hangs on.
-  const auto hung = [&](double free, double hinge) { p.line(free, b, hinge, mid), p.line(free, t, hinge, mid); };
+  // (lane marks1: dashed, as a sign of how it opens and not an edge)
+  const auto sign = [&](double x, double z, double x2, double z2) { p.line(x, z, x2, z2).dash = 3; };
+  const auto hung = [&](double free, double hinge) { sign(free, b, hinge, mid), sign(free, t, hinge, mid); };
   const auto arrow = [&](double x, double way, double room) {
     const double half = std::min(room * 0.3, 5.0 * sp), head = std::min(half, 1.6 * sp);
     p.line(x - way * half, mid, x + way * half, mid);
@@ -197,7 +217,7 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   } else if (type == "sliding_bi") {
     p.line(w / 2, b, w / 2, t), arrow((x0 + w / 2) / 2, -1, w / 2), arrow((x1 + w / 2) / 2, 1, w / 2);
   } else if (type == "projected") {
-    if (f.value("pivot", std::string("vertical")) == "horizontal") p.line(x0, b, w / 2, t), p.line(x1, b, w / 2, t);
+    if (f.value("pivot", std::string("vertical")) == "horizontal") sign(x0, b, w / 2, t), sign(x1, b, w / 2, t);
     else f.value("hinge", std::string("left")) == "right" ? hung(x0, x1) : hung(x1, x0);
   } else if (type == "window" && o.sashWay.rfind("FIX", 0) == 0) {
     p.word(w / 2, mid, "FIX", kWords, 1);

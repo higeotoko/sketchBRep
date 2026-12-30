@@ -62,6 +62,7 @@ add_library(sbr_ui STATIC
   SpecInputsDialog.cpp  # docs/lanes/interior1.md
   FinishMaterialsDialog.cpp SheetTable.cpp SheetTable.h  # docs/lanes/finishspec1.md
   SpecClausesPage.cpp SpecClausesPage.h BeamHolesPage.cpp BeamHolesPage.h
+  StandardSpecsDialog.cpp  # docs/lanes/stdspec1.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md
   LoweredFloorDialog.cpp  # docs/lanes/refbuild3.md
@@ -95,6 +96,7 @@ add_library(sbr_ui STATIC
   MaterialEditor.cpp MaterialEditor.h
   Tools.cpp Tools.h
   OpeningGrips.cpp OpeningGrips.h  # lane gui3 (docs/lanes/gui3.md)
+  OpeningFollowUi.cpp OpeningFollowUi.h  # lane guide2
   WallDrag.cpp WallDrag.h  # docs/lanes/uiwin1.md
   StepNames.cpp StepNames.h  # lane gui3
   ListNames.cpp ListNames.h  # lane guifix4 (docs/lanes/guifix4.md)
@@ -113,6 +115,7 @@ add_library(sbr_ui STATIC
   ProgressDialog.cpp ProgressDialog.h
   DrawingExport.cpp DrawingExport.h LeftJobs.h
   DrawingSetWait.cpp DrawingSetWait.h  # lane uifuzz1
+  WorkedAhead.cpp WorkedAhead.h WindowsAhead.cpp WindowsAhead.h  # lane guispeed1
   SheetLayoutDialog.cpp SheetLayoutDialog.h  # lane f6 (docs/428 F6)
   DrawingSetMenu.cpp  # lane drawhub (docs/lanes/drawhub.md)
   PermitWorkflowPanel.cpp PermitWorkflowPanel.h

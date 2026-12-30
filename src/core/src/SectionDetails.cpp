@@ -1,5 +1,7 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
 #include "GroundWork.h"
+#include "SillPacking.h"  // lane drawfix3
+#include "MaterialMark.h"
 #include "ThicknessText.h"  // lane drawreview5
 #include "WorkMarks.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
@@ -41,6 +43,7 @@
 #include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/Document.h"
+#include "sbr/doc/DrawnOnce.h"  // lane workset3
 #include "sbr/doc/DrawingStyle.h"  // lane drawcheck (模擬審査 S-3)
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/GroundLevel.h"
@@ -1051,6 +1054,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       }
     }
     for (const auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
+    if (const auto packing = detail::drawSillPacking(document, spec.frame, view, *spec.window, sp, gp_Pnt2d(across((wall.outer + wall.inner) / 2), at(m.building.z0))))
+      view.members.push_back({packing->at, packing->words});
     if (symbols)  // lane drawpolish1: the braces cut in the outer wall
       for (auto& brace : cutBraceMarks(document, spec.frame))
         if (std::abs(brace.at.X() - across((wall.outer + wall.inner) / 2)) < 200.0) view.members.push_back(std::move(brace));
@@ -1205,6 +1210,41 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       if (const auto boards = boardsUnder.find(slab->id); boards != boardsUnder.end())
         if (const auto usage = Modeler::layerUsage(document, *slab); (!usage || usage->layers.empty()) && (floorBoardsOf(document, *slab).empty() || !boards->second[2].empty())) t.rows.push_back({"", boards->second[0], boards->second[1], boards->second[2].empty() ? "上の床の厚さの内" : boards->second[2]});
       callout(face + 1100.0, top - 20.0, withLayers(*slab, part, false));
+      // Lane workset3 (例題K: 65 mm of 充填 insulation in the floor's name and nowhere on the 矩計図): one that is in none of the
+      // floor's layers is between the 大引・根太 under its boards, where the other drawings of the floor have it.
+      const auto given = nlohmann::json::parse(slab->attributes.count("insulation") ? slab->attributes.at("insulation") : std::string(), nullptr, false);
+      const double thick = given.is_object() && given.contains("thickness_mm") && given.at("thickness_mm").is_number() ? given.at("thickness_mm").get<double>() : 0.0;
+      const std::string placement = given.is_object() ? given.value("placement", std::string()) : std::string();
+      if (thick > 1.0 && (placement.empty() || placement == "fill") && insulatedLayers(document, *slab).empty()) {
+        const DrawnOnce once = drawnOnce(document);
+        const auto floor = once.floors.find(slab->id);
+        const bool bath = floor != once.floors.end() && std::any_of(floor->second.bathAreas.begin(), floor->second.bathAreas.end(), [&](const std::vector<gp_Pnt>& a) { return inOutline(a, inside); });
+        if (floor != once.floors.end() && floor->second.onMembers && !bath) {
+          const double z1 = floor->second.insulationTop(thick), z0 = z1 - thick;
+          gp_Trsf toLocal;
+          toLocal.SetTransformation(spec.frame);
+          const double end = across(wall.inner - kInside);
+          const auto bay = [&](double a, double b) {
+            if (b - a < 30.0) return;
+            draw::Item under;  // its lower face (the boards and the timbers have the others)
+            under.kind = draw::Item::Kind::Line;
+            under.pen = draw::Pen::Visible;
+            under.width = 0.13;
+            under.points = {gp_Pnt2d(a, at(z0)), gp_Pnt2d(b, at(z0))};
+            view.items.push_back(std::move(under));
+            for (draw::Item& i : draw::insulationMark(gp_Pnt2d(a, at((z0 + z1) / 2)), gp_Pnt2d(b, at((z0 + z1) / 2)), thick, spec.paperScale, Modeler::insulationText(*slab)))
+              view.items.push_back(std::move(i));
+            if (const int pattern = draw::patternOf(draw::insulationMarkOf(Modeler::insulationText(*slab))); pattern != 0) view.hatchPatterns.insert(pattern);
+          };
+          double from = face;
+          for (const auto& m : membersInBand(document, toLocal, z0, z1)) {
+            if (m[1] <= from || m[0] >= end) continue;
+            bay(from, m[0]);
+            from = m[1];
+          }
+          bay(from, end);
+        }
+      }
     }
   }
   for (auto it = storeys.rbegin(); it != storeys.rend(); ++it) {
@@ -1250,6 +1290,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         view.items.push_back(std::move(band));
         for (draw::Item& i : draw::insulationMark(gp_Pnt2d(u0, (v0 + v1) / 2), gp_Pnt2d(u1, (v0 + v1) / 2), layer->thickness, spec.paperScale, Modeler::insulationText(*it->ceilingObject)))
           view.items.push_back(std::move(i));
+        if (const int pattern = draw::patternOf(draw::insulationMarkOf(Modeler::insulationText(*it->ceilingObject))); pattern != 0) view.hatchPatterns.insert(pattern);
       }
       const auto code = symbols ? symbols->ceilingOf.find(it->openAbove ? it->ceilingRoom : it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
       // Lane sitefix1 (B-3): further in on the construction set's: at 600 the 軒桁's words stand under the ceiling, and the

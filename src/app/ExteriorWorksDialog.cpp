@@ -485,6 +485,11 @@ void MainWindow::showExteriorWorksDialog() {
     }
     for (const auto& [code, box] : none)
       if (box->isChecked()) out["none"].push_back(code);
+    for (const json& code : noneGiven) {  // lane codereview16: checked by the AI's command, no box here: kept while there is none
+      if (!doc::exteriorKindOnlyWhenPlanned(code.get<std::string>())) continue;
+      const json works = out.value("works", json::array());
+      if (std::none_of(works.begin(), works.end(), [&](const json& w) { return w.value("kind", std::string()) == code; })) out["none"].push_back(code);
+    }
     if (!source->text().trimmed().isEmpty()) out["source"] = source->text().trimmed().toStdString();
     if (const auto done = modeler_.setExteriorWorks(out.dump()); !done) {
       message->setText(text(done.message()));

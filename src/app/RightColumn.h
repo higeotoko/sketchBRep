@@ -64,6 +64,7 @@ class RightColumn : public QObject {
     int order = 0;
     Role role = Role::About;
     QPointer<QWidget> strip;
+    QPointer<PanelDock> from;  // lane guide2: in front when this one was opened: back in front when it closes
     bool left = false;  // lane panelfix2: hidden when the column was last arranged: not a tab of it yet
   };
   Member* memberOf(const PanelDock* dock);
@@ -74,6 +75,7 @@ class RightColumn : public QObject {
   void settle();        // later, once: the widths given again (a column closed)
   void keepWidths();    // the ones just dragged
   void updateStrips();
+  void backTo(PanelDock* from);
   void wrap(Member& m);
 
   QMainWindow* window_;
@@ -84,6 +86,8 @@ class RightColumn : public QObject {
   std::vector<std::pair<QPointer<PanelDock>, int>> pressed_;  // lane panelfix1: the widths when the button went down
   bool settling_ = false, arranging_ = false, dragged_ = false;
   QString picked_;
+  QPointer<PanelDock> back_;        // comes back in front as soon as nothing else is opened
+  const QObject* front_ = nullptr;  // the panel that came in front last (compared only)
 };
 
 }  // namespace sbr::app

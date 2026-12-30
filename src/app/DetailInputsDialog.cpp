@@ -6,11 +6,14 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -21,6 +24,7 @@
 #include "Messages.h"
 #include "sbr/doc/DetailInputs.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/StandardSpecs.h"
 
 namespace sbr::app {
 namespace {
@@ -78,10 +82,45 @@ QString askDetailInputs(QWidget* parent, doc::Modeler& modeler, const doc::Objec
     const doc::DetailField* field;
     QLineEdit* edit = nullptr;
     QComboBox* box = nullptr;
-    QString before;
+    QString before, standard, row = {};  // standard: the value put there from a row of the 標準の仕様, and that row
     QString now() const { return edit ? edit->text().trimmed() : box->currentData().toString(); }
   };
   std::vector<Row> rows;
+  rows.reserve(fields.size());  // (the buttons keep their row's place)
+  const std::string family = "detail." + doc::detailPartName(doc::detailPartOf(modeler.document(), *object)) + ".";
+  // Lane stdspec2: the field with 「標準...」 beside it where the table of standards has a row: it only fills the field; it goes in,
+  // with its source, by 「納まりを決める」.
+  const auto withStandards = [&](QWidget* field, const doc::DetailField& f, std::size_t at) -> QWidget* {
+    const auto choices = doc::standardChoices(modeler.document(), family + f.key + "#" + id);
+    if (choices.empty()) return field;
+    auto* both = new QWidget;
+    auto* line = new QHBoxLayout(both);
+    line->setContentsMargins(0, 0, 0, 0);
+    line->addWidget(field, 1);
+    auto* button = new QToolButton;
+    button->setObjectName(QStringLiteral("detailStandard_") + QString::fromStdString(f.key));
+    button->setText(tr("標準..."));
+    button->setToolTip(tr("標準の仕様の候補から選びます。出所が残り、図の注に出ます"));
+    button->setPopupMode(QToolButton::InstantPopup);
+    auto* menu = new QMenu(button);
+    menu->setToolTipsVisible(true);
+    for (const doc::StandardChoice& c : choices) {
+      const QString value = QString::fromStdString(c.row.value), unit = QString::fromStdString(c.row.unit), confirm = QString::fromStdString(c.row.confirm);
+      auto* action = menu->addAction(value + (unit.isEmpty() ? QString() : QStringLiteral(" ") + unit) + (confirm.isEmpty() ? QString() : QStringLiteral("　― ") + confirm) +
+                                     QStringLiteral("　［%1 %2］").arg(QString::fromStdString(doc::standardStandingWords(c.row.standing)), QString::fromStdString(c.row.origin())));
+      action->setToolTip(QString::fromStdString(c.problem.empty() ? c.row.note : c.problem));
+      action->setEnabled(c.problem.empty());
+      QObject::connect(action, &QAction::triggered, &dialog, [&rows, at, value, row = QString::fromStdString(c.row.id)] {
+        Row& r = rows[at];
+        if (r.edit) r.edit->setText(value);
+        else r.box->setCurrentIndex(std::max(0, r.box->findData(value)));
+        r.standard = value, r.row = row;
+      });
+    }
+    button->setMenu(menu);
+    line->addWidget(button);
+    return both;
+  };
   std::string group;
   for (const doc::DetailField& f : fields) {
     if (f.group != group) {
@@ -98,14 +137,14 @@ QString askDetailInputs(QWidget* parent, doc::Modeler& modeler, const doc::Objec
       for (const auto& [value, label] : f.choices) row.box->addItem(QString::fromStdString(label), QString::fromStdString(value));
       row.box->setCurrentIndex(std::max(0, row.box->findData(row.before)));
       row.box->setToolTip(hint);
-      form->addRow(QString::fromStdString(f.label), row.box);
+      form->addRow(QString::fromStdString(f.label), withStandards(row.box, f, rows.size()));
     } else {
       row.edit = new QLineEdit(row.before);
       row.edit->setObjectName(name);
       row.edit->setPlaceholderText(hint.isEmpty() ? tr("未入力") : hint);
       row.edit->setToolTip(figure(f) ? tr("%1〜%2。%3").arg(f.least).arg(f.most).arg(hint) : hint);
       row.edit->setMinimumWidth(300);
-      form->addRow(QString::fromStdString(f.label), row.edit);
+      form->addRow(QString::fromStdString(f.label), withStandards(row.edit, f, rows.size()));
     }
     rows.push_back(row);
   }
@@ -124,8 +163,14 @@ QString askDetailInputs(QWidget* parent, doc::Modeler& modeler, const doc::Objec
   int changed = 0;
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
     nlohmann::json change = nlohmann::json::object();
+    std::vector<doc::StandardPick> picks;
     for (const Row& r : rows) {
       const QString now = r.now();
+      if (!r.row.isEmpty() && now == r.standard) {  // as the row has it: with its source (over one there was: that goes first)
+        if (!r.before.isEmpty()) change[r.field->key] = nullptr;
+        picks.push_back({family + r.field->key + "#" + id, r.row.toStdString()});
+        continue;
+      }
       if (now == r.before) continue;
       if (now.isEmpty()) {
         change[r.field->key] = nullptr;
@@ -142,12 +187,21 @@ QString askDetailInputs(QWidget* parent, doc::Modeler& modeler, const doc::Objec
         change[r.field->key] = now.toStdString();
       }
     }
-    if (!change.empty()) {
-      if (const Status s = doc::setDetailInputs(modeler, id, change.dump()); !s) {
+    if (!change.empty() || !picks.empty()) {
+      auto& history = modeler.history();
+      const int before = history.groupDepth();
+      history.beginGroup("Detail Inputs");
+      Status s = change.empty() ? Status::success() : doc::setDetailInputs(modeler, id, change.dump());
+      if (s && !picks.empty()) s = doc::applyStandards(modeler, picks);
+      if (!s) {
+        history.abortTo(before);
         QMessageBox::warning(&dialog, dialog.windowTitle(), userMessage(QString::fromStdString(s.message())));
         return;
       }
-      changed = static_cast<int>(change.size());
+      history.endGroup();
+      changed = static_cast<int>(change.size() + picks.size());
+      for (const doc::StandardPick& p : picks)
+        if (change.contains(p.field.substr(family.size(), p.field.find('#') - family.size()))) --changed;  // one field, not two
     }
     dialog.accept();
   });

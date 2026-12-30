@@ -2,8 +2,10 @@
 #include "sbr/doc/EditEffects.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <future>
 #include <iterator>
 #include <map>
 #include <set>
@@ -295,4 +297,75 @@ EditEffects compareEffects(const EffectReading& before, const EffectReading& aft
     if (std::find(out.notLooked.begin(), out.notLooked.end(), n) == out.notLooked.end()) out.notLooked.push_back("前のモデルの " + n);
   return out;
 }
+// Lane guide2.
+namespace {
+constexpr const char* kFrame = "edit_effects:frame";
+std::shared_ptr<const EffectReading> frameReading(const Document& document) {
+  return document.kept<std::shared_ptr<const EffectReading>>(kFrame, [&]() -> std::shared_ptr<const EffectReading> {
+    const auto from = std::chrono::steady_clock::now();
+    auto out = std::make_shared<EffectReading>();
+    for (const int stage : {7, 8}) {
+      const std::size_t before = out->rows.size();
+      const auto unread = [&](const std::string& why) {
+        out->rows.resize(before);
+        out->notLooked.push_back("工程 " + std::to_string(stage) + "（読めませんでした：" + why + "）");
+        out->unread.push_back("stage" + std::to_string(stage) + "|");
+      };
+      try {
+        stageRows(document, stage, false, out->rows);
+      } catch (const KeptStopped&) {
+        throw;
+      } catch (const std::exception& e) {
+        unread(e.what());
+      } catch (const Standard_Failure&) {
+        unread("形の計算で止まりました");
+      }
+    }
+    out->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+    return out;
+  });
+}
+}  // namespace
+
+void carryFrameChecks(const Document& from, const Document& to) {
+  if (const auto read = from.keptAlready<std::shared_ptr<const EffectReading>>(kFrame))
+    to.kept<std::shared_ptr<const EffectReading>>(kFrame, [&] { return *read; });
+}
+
+EditEffects compareFrameChecks(const Document& before, const Document& after, const std::atomic<bool>* stop) {
+  auto was = std::async(std::launch::async, [&before, stop] {  // the two are models of their own
+    const KeptStopScope scope(stop);
+    return frameReading(before);
+  });
+  const KeptStopScope scope(stop);
+  const auto is = frameReading(after);
+  return compareEffects(*was.get(), *is);
+}
+
+std::string frameCheckWords(const EditEffects& e, std::size_t most) {
+  if (e.none())
+    return e.notLooked.empty() ? "壁量・筋かい・柱の上下の金物・梁の点検は、動かす前と同じです"
+                               : "壁量・筋かい・柱の上下の金物・梁の点検に、読めなかった所があります（未評価）";
+  std::string words;
+  const auto put = [&](const char* head, const std::vector<std::string>& titles) {
+    if (titles.empty()) return;
+    words += (words.empty() ? "" : "。") + std::string(head);
+    for (std::size_t i = 0; i < titles.size() && i < most; ++i) words += (i ? "、" : "") + titles[i];
+    if (titles.size() > most) words += " ほか " + std::to_string(titles.size() - most) + " 件";
+  };
+  const auto name = [](const EffectRow& r, const std::string& state) {
+    return "「" + r.title + "」" + (r.where.empty() ? "" : "（" + r.where + "）") + (state.empty() ? "" : " " + state);
+  };
+  std::vector<std::string> more, less, other;
+  for (const auto& r : e.added) more.push_back(name(r, r.state));
+  for (const auto& c : e.worse) more.push_back(name(c.after, c.before.state == c.after.state ? c.after.state : c.before.state + " → " + c.after.state));
+  for (const auto& r : e.gone) less.push_back(name(r, ""));
+  for (const auto& c : e.better) less.push_back(name(c.after, c.after.state));
+  for (const auto& c : e.changed) other.push_back(name(c.after, c.before.state == c.after.state ? "" : c.before.state + " → " + c.after.state));
+  put("点検で、見る所が増えました：", more);
+  put("見る所が減りました：", less);
+  put("値や中身が変わりました：", other);
+  return words;
+}
+
 }  // namespace sbr::doc

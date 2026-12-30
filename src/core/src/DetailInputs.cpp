@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <map>
 
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
@@ -12,6 +11,7 @@
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/StandardSpecs.h"
 
 namespace sbr::doc {
 namespace {
@@ -60,6 +60,7 @@ std::vector<DetailField> stairFields(const geom::StairSpec& s) {
   f.push_back(words("stringer_fixing", "側板の留め方", "例：間柱に木ねじ", side));
   f.push_back(words("foot_support", "上り始めの下の受け材", "例：大引 105 角を足す", ends));
   f.push_back(words("top_edge", "上りきりの框（段鼻）", "例：踏板と同じ材", ends));
+  f.push_back(mm("handrail_diameter", "手すりの径", 20, 80, "丸い棒の太さ", rail));
   f.push_back(words("handrail_material", "手すりの材", "例：タモ集成材", rail));
   f.push_back(words("handrail_bracket", "手すりの受け", "例：鋼製ブラケット", rail));
   f.push_back(mm("bracket_pitch", "受けの間隔", 100, 2000, "受け金物の芯から芯", rail));
@@ -175,6 +176,31 @@ std::string detailPartLabel(DetailPart part) {
   return {};
 }
 
+std::string detailPartName(DetailPart part) {
+  switch (part) {
+    case DetailPart::Stair: return "stair";
+    case DetailPart::Entrance: return "entrance";
+    case DetailPart::Balcony: return "balcony";
+    case DetailPart::RoofDeck: return "roof_deck";
+    case DetailPart::None: break;
+  }
+  return {};
+}
+std::vector<DetailField> allDetailFields(DetailPart part) {
+  switch (part) {
+    case DetailPart::Stair: {  // one of neither boards nor side boards in the model: it is asked for all of them
+      geom::StairSpec bare;
+      bare.style.clear(), bare.stringer.clear();
+      return stairFields(bare);
+    }
+    case DetailPart::Entrance: return entranceFields();
+    case DetailPart::Balcony: return deckFields(false);
+    case DetailPart::RoofDeck: return deckFields(true);
+    case DetailPart::None: break;
+  }
+  return {};
+}
+
 std::vector<DetailField> detailFields(const Document& document, const Object& object) {
   switch (detailPartOf(document, object)) {
     case DetailPart::Stair: return stairFields(*stairInWorld(document, object));
@@ -281,12 +307,20 @@ std::string detailInputsJson(const Document& document, const ObjectId& id) {
         row["choices"] = json::object();
         for (const auto& [value, label] : f.choices) row["choices"][value] = label;
       }
-      if (!given) missing.push_back(f.label);
+      if (!given) {
+        missing.push_back(f.label);
+        json rows = json::array();
+        for (const StandardChoice& c : standardChoices(document, "detail." + detailPartName(part) + "." + f.key + "#" + o.id)) {
+          if (!c.problem.empty()) continue;
+          rows.push_back({{"row", c.row.id}, {"value", c.row.value}, {"unit", c.row.unit}, {"source", c.row.origin()}, {"url", c.row.url}, {"standing", c.row.standing}});
+          if (!c.row.confirm.empty()) rows.back()["confirm"] = c.row.confirm;
+        }
+        if (!rows.empty()) row["standards"] = std::move(rows);
+      }
       fields.push_back(std::move(row));
     }
     for (const auto& [label, value] : detailModelValues(document, o)) model[label] = value;
-    static const std::map<DetailPart, std::string> names{{DetailPart::Stair, "stair"}, {DetailPart::Entrance, "entrance"}, {DetailPart::Balcony, "balcony"}, {DetailPart::RoofDeck, "roof_deck"}};
-    parts.push_back({{"id", o.id}, {"name", o.name}, {"part", names.at(part)}, {"label", detailPartLabel(part)}, {"fields", fields}, {"model", model}, {"missing", missing}});
+    parts.push_back({{"id", o.id}, {"name", o.name}, {"part", detailPartName(part)}, {"label", detailPartLabel(part)}, {"fields", fields}, {"model", model}, {"missing", missing}});
   }
   return json{{"parts", parts}}.dump();
 }

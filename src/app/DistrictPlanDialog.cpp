@@ -255,7 +255,7 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
     auto* row = new QHBoxLayout;
     row->addWidget(notification);
     row->addWidget(notificationMonth);
-    itemsForm->addRow(tr("行為の届出（法58条の2）"), row);
+    itemsForm->addRow(tr("行為の届出（都市計画法58条の2）"), row);
   }
   // Lane district2 (条例第11条): the site across the district's edge or two subareas, and the line to draw on the site plan.
   auto* straddle = combo(itemsGroup, "districtStraddle", {{tr("またがらない（敷地の全部がこの地区）"), {}},

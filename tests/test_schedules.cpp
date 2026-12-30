@@ -2318,7 +2318,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     }
     return out;
   };
-  // Plan 1:100 (lane draw4: a wall one 木造壁 there, JIS A 0150 付表2 の 1/100 程度; at a detail's scale, 1:50 or finer, the
+  // Plan 1:100 (lane marks1: smaller than 1:50 a wall is its two lines, nothing in it; at a detail's scale, 1:50 or finer, the
   // core of spaced members is crossed only where the frame's members are cut): along the south wall (x 300..5700), the
   // exterior is below y 0 (its line on the core's middle).
   const auto plan = diagonals(sbr::draw::planView(1100), 100);
@@ -2343,7 +2343,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     EXPECT_LE(y1, 52.5 + 1e-6);
     EXPECT_GE(y0, -95.5 + 16 + 18 - 1e-6) << "the batten (18) and the siding (16) are not hatched";
   }
-  EXPECT_GT(core, 8);  // lane draw4: at 1:100 (150 apart)
+  EXPECT_EQ(core, 0);  // lane marks1
   // lane structdraw (建築工事標準詳細図 p.3: the diagonal is the 化粧材's): the plywood as stacked lines along it, no diagonal
   EXPECT_EQ(ply, 0);
   {
@@ -2358,25 +2358,26 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
         ++stacked;
     EXPECT_GE(stacked, 2) << "the plywood's stacked lines (9 mm outside the core)";
   }
-  // 1:200: the same pattern, twice as far apart.
-  const auto coarse = diagonals(sbr::draw::planView(1100), 200);
-  EXPECT_LT(coarse.size(), plan.size());
+  EXPECT_TRUE(diagonals(sbr::draw::planView(1100), 200).empty());
   // Without a scale (the screen): none.
   EXPECT_TRUE(diagonals(sbr::draw::planView(1100), 0).empty());
-  // docs/326: the sheet's legend shows both hatchings drawn (timber crossed, plywood single).
+  // docs/326: the sheet's legend shows the hatchings drawn, and only those.
   {
     sbr::draw::ViewSpec spec = sbr::draw::planView(1100);
     spec.hatchScale = 100;
     const auto view = sbr::draw::makeView(modeler.document(), spec);
     ASSERT_TRUE(view);
-    EXPECT_EQ(view->hatchPatterns, (std::set<int>{2}));
+    EXPECT_EQ(view->hatchPatterns, (std::set<int>{}));  // lane marks1: none in a plan at 1:100
     spec.hatchScale = 20;  // lane marks1: the plywood's from 1:10
     EXPECT_EQ(sbr::draw::makeView(modeler.document(), spec)->hatchPatterns, (std::set<int>{}));
     spec.hatchScale = 10;
-    EXPECT_EQ(sbr::draw::makeView(modeler.document(), spec)->hatchPatterns, (std::set<int>{1}));
+    const auto close = sbr::draw::makeView(modeler.document(), spec);
+    ASSERT_TRUE(close);
+    EXPECT_EQ(close->hatchPatterns, (std::set<int>{1}));
     sbr::draw::SheetSpec sheetSpec;
-    sheetSpec.scale = 100;
-    const auto sheet = sbr::draw::layoutSheet(*view, sheetSpec);
+    sheetSpec.scale = 10;
+    sheetSpec.paper = "A1";
+    const auto sheet = sbr::draw::layoutSheet(*close, sheetSpec);
     ASSERT_TRUE(sheet);
     int named = 0;
     for (const auto& item : sheet->items)

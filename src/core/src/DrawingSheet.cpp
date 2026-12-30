@@ -19,6 +19,7 @@
 
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "MaterialMark.h"  // lane marks1
+#include "DrawingInternal.h"
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/DrawingStyle.h"  // lane hdraw
@@ -1491,7 +1492,10 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       const double cot = 1.0 / std::tan(angle * M_PI / 180.0);
       const double w = textWidth(label.text, label.height) * scale;
       gp_Pnt2d tip = mark.target.value_or(mark.at);  // lane drawpolish1: on what the words name
-      const double own = (mark.target ? 1.2 : 0.8) * scale;  // its own symbol's lines there
+      double own = (mark.target ? 1.2 : 0.8) * scale;  // its own symbol's lines there
+      for (const Item& i : items)  // lane marks1: a ます is a square: out through its side or its corner
+        if (i.kind == Item::Kind::Polyline && i.closed && i.points.size() == 4 && i.points[0].Distance(i.points[2]) < 5.0 * scale && insidePolygon(tip, i.points))
+          own = std::max(own, i.points[0].Distance(i.points[2]) / 2 + 0.1 * scale);
       bool done = false;
       std::vector<gp_Pnt2d> tips{tip};  // lane drawpolish3: a pipe's, then its other places
       tips.insert(tips.end(), mark.seenAt.begin(), mark.seenAt.end());
@@ -2101,7 +2105,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   // its × in the large ring, no □ (the □ is a column standing on the plan's floor; none stands over the 桁)
   if (symbols.count("frame_through_below")) hatches.push_back({38, "通し柱（下の階の柱の×を囲む大きい○）"});
   if (symbols.count("roof_fall")) hatches.push_back({31, "屋根の流れ（矢印は下り）・勾配、軒先・棟（破線）"});  // lane structdraw (C-4)
-  if (symbols.count("foundation_section_mark")) hatches.push_back({32, "基礎の断面記号（F1：構造詳細図）"});  // lane structdraw (C-6)
+  if (const bool two = symbols.count("foundation_section_mark_2") > 0; two || symbols.count("foundation_section_mark"))
+    hatches.push_back({32, two ? "基礎の断面記号（F1・F2：構造詳細図）" : "基礎の断面記号（F1：構造詳細図）"});  // lane structdraw (C-6)
   if (symbols.count("hold_down_anchor"))  // lane structdraw (A-1)
     hatches.push_back({26, "アンカーボルト M" + std::to_string(sizes.count("hold_down_dia") ? static_cast<int>(sizes.at("hold_down_dia")) : 16) + "（引き寄せ金物用。柱脚に（へ）〜（ぬ）の要る1階の柱）"});
   if (symbols.count("through_column_elevation")) hatches.push_back({25, "通し柱（土台から桁まで1本。胴差・床梁は柱の横に差す）"});  // lane posts (D-15)
@@ -2206,7 +2211,29 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
           items.push_back(std::move(head));
         }
       }
-      items.push_back(std::move(sampleLine));
+      // Lane marks1: a line with strokes, a letter or a second line of its own, as drawn.
+      if (sampleLine.dash >= 5 && sampleLine.dash <= 8) {
+        for (Item& i : pipeLine(sampleLine, P(x, y), P(x + sample, y), s)) items.push_back(std::move(i));
+      } else {
+        const std::string& said = rows[k].second;
+        const auto stroke = [&](double xa, double ya, double xb, double yb) {
+          Item i = sampleLine;
+          i.points = {P(xa, ya), P(xb, yb)};
+          items.push_back(std::move(i));
+        };
+        if (said == detail::kRetainingWallLegend)
+          for (double t = x + 1.5; t < x + sample; t += 2.0) items.push_back(line(Pen::Visible, P(t, y), P(t - 0.6, y + 1.2)));
+        if (said == detail::kFenceLegend)
+          for (double t = x + 0.75; t < x + sample; t += 1.5) stroke(t, y - 0.6, t, y + 0.6);
+        if (said == detail::kBlockWallLegend) {
+          for (const double off : {-0.6, 0.6}) stroke(x, y + off, x + sample, y + off);
+          items.push_back(text(Pen::Text, P(x + sample + 2, y), said, 2.5, 0, 1));
+          continue;
+        }
+        if (said == detail::kDrainRouteLegend)
+          for (const double side : {0.7, -0.7}) stroke(x + sample, y, x + sample - 2.0, y + side);
+        items.push_back(std::move(sampleLine));
+      }
       items.push_back(text(Pen::Text, P(x + sample + 2, y), rows[k].second, 2.5, 0, 1));
     }
     for (std::size_t h = 0; h < hatches.size(); ++h) {
@@ -3928,11 +3955,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // at its box: a crowded roof framing plan put "B09 120×240" on a "910".
     // Lane drawmarks (M-8): and of the cut sections (the cut pen): a word's blank over one took its side away (the 「冂」).
     // Lane marks1: and of a section's at a detail's scale (their grey fill stood for them, before their materials had marks).
-    const bool cutsKept = memberRule || (view.spec.kind == ViewKind::Section && view.spec.hatchScale > 0.0 && view.spec.hatchScale <= kMarkedScale);
+    const bool cutsKept = memberRule || (view.spec.kind == ViewKind::Section && view.spec.hatchScale > 0.0 && view.spec.hatchScale <= kMarkedScale) ||
+                          (view.floorPlan && std::max(view.spec.hatchScale, view.spec.paperScale) > kMarkedScale && !doc::planDetail(view.spec));
     std::vector<Item> wordsAndCuts;
     if (!found)
       for (const Item& i : items)
         if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc || (i.pen == Pen::Cut && cutsKept) ||
+            (view.spec.kind == ViewKind::SitePlan && isNumberBox(i, s)) ||  // lane marks1: a ます (its square, as its circle was)
             (memberRule && i.kind == Item::Kind::Polyline && i.closed &&
              (i.points.size() >= 12 || i.points.size() == 3)))  // docs/467 §5: a ring drawn as a polygon; lane drawreview6: a △ (M16)
           wordsAndCuts.push_back(i);
@@ -5077,7 +5106,10 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
     if (spec.paper != "auto" && spec.paper != p.name) continue;
     double x0, y0, x1, y1;
     area(p, x0, y0, x1, y1);
-    const auto fitting = [&] { return needW <= x1 - x0 - 2 * kPad && needH <= y1 - y0 - 2 * kPad; };
+    // Lane drawfix2 (例題H 高さの一覧・床の見切りの表: a half empty sheet each): several one under the other that stay left of the
+    // title block go down beside it.
+    const bool besideTitle = spec.frame && tables.size() > 1 && !columns && needW <= x1 - kTitleW - 4 - x0 - kPad;
+    const auto fitting = [&] { return needW <= x1 - x0 - 2 * kPad && needH <= y1 - (besideTitle ? kMargin : y0) - 2 * kPad; };
     bool fits = fitting();
     // Lane examplefix4 (例題N, 仕様表（4/4）・耐力壁仕様一覧): the notes were in lines for this paper already (fitTable); the
     // sheets' numbers written since made the table narrower, and the notes in more lines for it ran off the frame.

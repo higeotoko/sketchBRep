@@ -41,8 +41,14 @@
 //   rafter_span            a rafter's span between its supports 1.5 times the roof's usual one or more (a 母屋 left out)
 //   beam_over_receiver     a 下屋's 小屋梁 higher than the 胴差 or 床梁 it goes into
 //   ceiling_hatch_beam     a 天井点検口 with a beam within 450 mm over it that leaves less than 400 mm open
+//   ceiling_hatch_light    (lane workset3) a light in the ceiling whose middle is less than 75 mm from a 天井点検口's edge
 //   stair_edge_open        600 mm or more of a stair hole's edge on the second floor with no wall and no rail (not where the stair comes up)
 //   tatami_thickness, ceiling_at_beams, insulation_no_layer   a thickness that is not given or has no place
+// Lane worklist1 (SiteFitOutside.cpp), for the construction set's sheets and the check only; the distances and the sizes taken are the
+// drawing's guide, no law's nor maker's:
+//   outdoor_unit_meets     a 室外機・給湯器・メーター over a step or a porch, a ます's cover or a 竪樋; `to`: along its wall, clear of them
+//   pipe_through_steps     a pipe (set_pipe_run) in a porch's, a stair's or a balcony's body, or 200 mm or more under a porch
+//   ceiling_light_framing  a downlight's middle under 75 mm from a wall's or a post's face, or a beam within 100 mm over it; `to`: in its room
 // and, already told by the check under its own name, for the sheets only:
 //   bolt_in_passage (FoundationRebar.h), insulation_over_layer (SheetAgreement.h)
 
@@ -74,13 +80,17 @@ struct SiteFit {
   bool elsewhere = false;  // told by another check already
   bool workOnly = false;   // lane examplefix2: for the work: on the construction set's sheets and in the check, not on the application's
   std::optional<gp_Pnt> to;  // lane sitefix1b: where its thing would go, when that can be worked out (SiteFitFix.h tries it first)
-  std::string table, row;  // lane codereview15: the table a row of which says it in its own words, and that row's first cell
+  // Lane drawfix2, for 「着工前に確かめる事」: the ones of one kind are one row there (`kinds`: the row's words, one of each kind it
+  // is of; empty: a row of its own) with their names (`name`: 「S3」); `table`: the title of the table they are rows of.
+  std::vector<std::string> kinds = {};
+  std::string name = {}, table = {};
   int storey = 0;          // the storey it is on (floorLevelStorey: 1, 2 …); 0: not of one storey, or not known
 };
 std::vector<SiteFit> siteFits(const Document& document);
 void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out);  // its part of SiteFitWork.cpp
 void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out);  // SiteFitPlaces.cpp
 void siteFitsOfTheFraming(const Document& document, std::vector<SiteFit>& out);  // lane workset2: SiteFitFraming.cpp
+void siteFitsOfTheOutside(const Document& document, std::vector<SiteFit>& out);  // lane worklist1: SiteFitOutside.cpp
 
 // Lane sitefix1b: one line for each in stage 3's list (the ones another check's row tells left out, but not a bolt in a 人通口:
 // no row had it); a name for it that lasts while it is there (its kind and its place); a short title; and whether the program can
@@ -95,6 +105,8 @@ bool siteFitFixable(const SiteFit& fit);
 std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet);
 // Whether a sheet of this name has any of them to say.
 bool siteFitSheet(const std::string& sheet);
+// Whether a sheet of this name is one for its kind (its storey's, when it is one storey's).
+bool siteFitBelongs(const SiteFit& fit, const std::string& sheet);
 // The notes of the fits none of `sheets` says (the application set has no 平面詳細図, 部位の構成表 or, of some houses, 伏図).
 std::vector<std::string> siteFitNotesLeft(const std::vector<SiteFit>& fits, const std::vector<std::string>& sheets);
 

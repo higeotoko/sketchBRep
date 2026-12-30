@@ -137,9 +137,10 @@ std::vector<Clear> clearSizes(const std::vector<gp_Pnt2d>& poly, const gp_Vec2d&
   return kept;
 }
 
-std::string joined(const std::set<std::string>& names) {
+// Lane workset3: rooms by 「、」, a room being 「玄関・ホール」.
+std::string joined(const std::set<std::string>& names, const char* by = "・") {
   std::string s;
-  for (const std::string& n : names) s += (s.empty() ? "" : "・") + n;
+  for (const std::string& n : names) s += (s.empty() ? "" : by) + n;
   return s;
 }
 }  // namespace
@@ -748,7 +749,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     else if (r.finish.ceilingHeight > 0) under.push_back("CH=" + thousands(r.finish.ceilingHeight));
     // (A part of the room as an earth floor has its own FL written in it.)
     const bool partEarth = std::any_of(earth.begin(), earth.end(), [&](const EarthFloorShape& f) { return f.room == r.info.id && !f.whole; });
-    if (r.finish.floorOffset && !partEarth) {
+    if (r.finish.floorOffset && !partEarth && !isVoidRoom(r.info.name, r.finish.use)) {  // lane workset3: a void has no floor to be at a height
       const long long f = std::llround(*r.finish.floorOffset);
       under.push_back(f == 0 ? std::string("FL±0") : "FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f)));
     }
@@ -1074,7 +1075,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   // (Lane refcompare4: marked on this plan too.)
   if (rings || !noRing.empty())
     view.calculationNotes.push_back(std::string("室の中の大きい○は展開図の図番と見る向き（a：この図の上の壁、b：右、c：下、d：左。どの室も同じ）。") +
-                                    (noRing.empty() ? "" : "○を書く場所が無い室：" + joined(noRing) + "。"));
+                                    (noRing.empty() ? "" : "○を書く場所が無い室：" + joined(noRing, "、") + "。"));
   if (!made.empty()) view.calculationNotes.push_back("造…は造作の符号（造作の図・造作表・展開図と同じ）。");
   {  // lane fitout1
     std::vector<FurnishingInfo> of;
@@ -1092,9 +1093,9 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   if (uncodedOuter) bare.insert("外壁");
   if (uncodedInner) bare.insert("内壁");
   if (!bare.empty()) view.calculationNotes.push_back("構成が未入力の" + joined(bare) + "があります（層と記号なし）。");
-  if (!noFinish.empty()) view.calculationNotes.push_back("床の仕上げが未入力の室：" + joined(noFinish));
-  if (!noSize.empty()) view.calculationNotes.push_back("内法を書いていない寸法がある室（輪郭が閉じていない、または書く場所が無い）：" + joined(noSize));
-  if (!noName.empty()) view.calculationNotes.push_back("室に書ききれないもの：" + joined(noName));
+  if (!noFinish.empty()) view.calculationNotes.push_back("床の仕上げが未入力の室：" + joined(noFinish, "、"));
+  if (!noSize.empty()) view.calculationNotes.push_back("内法を書いていない寸法がある室（輪郭が閉じていない、または書く場所が無い）：" + joined(noSize, "、"));
+  if (!noName.empty()) view.calculationNotes.push_back("室に書ききれないもの：" + joined(noName, "、"));
   if (!noPlace.empty()) view.calculationNotes.push_back("位置の寸法を書く場所が無いもの：" + joined(noPlace));
   if (!noWall.empty()) view.calculationNotes.push_back("記号を書く場所が無い壁がある構成：" + joined(noWall));
   if (!noMark.empty()) view.calculationNotes.push_back("符号を書く場所が無い開口：" + joined(noMark));

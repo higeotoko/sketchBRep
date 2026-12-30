@@ -463,7 +463,8 @@ double givenThickness(const std::string& words, bool* all) {
 
 // Lane exterior3 (ExteriorGround.cpp): of the site, on no storey.
 static bool exteriorFit(const std::string& kind) {
-  return kind == "drain_uphill" || kind == "drain_slope_differs" || kind == "basin_depth" || kind == "ground_to_building" || kind == "exterior_building";
+  return kind == "drain_uphill" || kind == "drain_slope_differs" || kind == "basin_depth" || kind == "ground_to_building" || kind == "exterior_building" ||
+         kind == "outdoor_unit_meets" || kind == "pipe_through_steps";  // lane worklist1
 }
 static std::vector<SiteFit> siteFitsMade(const Document& document) {
   std::vector<SiteFit> out;
@@ -475,6 +476,7 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
   siteFitsOfThePlaces(document, out);  // lane examplefix2
   siteFitsOfTheSleeves(document, out);  // lane elevparts1
   siteFitsOfTheFraming(document, out);  // lane workset2
+  siteFitsOfTheOutside(document, out);  // lane worklist1
   siteFitsOfTheExterior(document, out);  // lane exterior3
   for (UpperFloorMisfit& w : upperFloorMisfits(document)) {  // lane upperfloor1 (told by the lowered floors' own check already)
     SiteFit f;
@@ -489,8 +491,10 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
       if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage" ||
           f.kind == "sleeve_near" || f.kind == "pipe_in_foundation" || f.kind.rfind("underfloor_", 0) == 0 || exteriorFit(f.kind))
         continue;
+      // Lane workset3 (例題K: the 1FL's hatch told on the 2FL's 天井伏図): a ceiling is over its floor, often within 600 mm of the next one.
+      const double over = f.kind.rfind("ceiling_", 0) == 0 ? -1.0 : 600.0;
       for (const FloorLevel& l : levels)
-        if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + 600.0) f.storey = floorLevelStorey(l.name);
+        if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + over) f.storey = floorLevelStorey(l.name);
     }
   }
   for (const InsulationDepthIssue& i : insulationDepthIssues(document)) {
@@ -549,15 +553,16 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"drain_uphill", "逆に流れる排水管"}, {"drain_slope_differs", "管底と勾配の食い違い"}, {"basin_depth", "ますの深さと管底"},  // lane exterior3
       {"ground_to_building", "建物へ下がる地面"}, {"exterior_building", "建築物かどうかの確認"},
       {"column_short", "通る梁に届かない柱"}, {"stud_no_top", "上に受けの無い間柱"}, {"opening_no_post", "端に受けの無いまぐさ・窓台"}, {"stub_beam", "通し柱から持ち出す短い梁"},  // lane workset2
-      {"rafter_span", "垂木を受ける間隔"}, {"beam_over_receiver", "受ける梁より高い梁"}, {"ceiling_hatch_beam", "天井点検口の上に梁"}, {"stair_edge_open", "階段の開口の縁の手すり"},
-      {"tatami_thickness", "畳の厚さ"}, {"ceiling_at_beams", "勾配天井の板の厚さ"}, {"insulation_no_layer", "断熱を入れる層"}};
+      {"rafter_span", "垂木を受ける間隔"}, {"beam_over_receiver", "受ける梁より高い梁"}, {"ceiling_hatch_beam", "天井点検口の上に梁"}, {"ceiling_hatch_light", "天井点検口に近い照明"}, {"stair_edge_open", "階段の開口の縁の手すり"},
+      {"tatami_thickness", "畳の厚さ"}, {"ceiling_at_beams", "勾配天井の板の厚さ"}, {"insulation_no_layer", "断熱を入れる層"},
+      {"outdoor_unit_meets", "外の機器と段・ます・竪樋"}, {"pipe_through_steps", "ポーチ・階段・デッキを通る配管"}, {"ceiling_light_framing", "照明の穴と壁・柱・梁"}};  // lane worklist1
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
   return (it == kTitles.end() ? std::string("納まらない所") : it->second) + (place.empty() ? "" : "（" + place + "）");
 }
 
 bool siteFitFixable(const SiteFit& fit) {
-  if (fit.kind == "hatch_over_framing" || fit.kind == "hood_off_wall") return fit.to.has_value();
+  if (fit.kind == "hatch_over_framing" || fit.kind == "hood_off_wall" || fit.kind == "outdoor_unit_meets" || fit.kind == "ceiling_light_framing") return fit.to.has_value();
   return fit.kind == "column_in_passage" || fit.kind == "bolt_in_passage" || fit.kind == "bolt_beside_passage" || fit.kind == "joint_under_post";
 }
 
@@ -623,10 +628,14 @@ const std::vector<Place> kPlaces = {
     {"rafter_span", {"小屋伏図", "下屋伏図"}},
     {"beam_over_receiver", {"下屋伏図", "小屋伏図"}},
     {"ceiling_hatch_beam", {"天井伏図"}},
+    {"ceiling_hatch_light", {"天井伏図"}},  // lane workset3
     {"stair_edge_open", {"平面詳細図"}},
     {"tatami_thickness", {"部位の構成表", "矩計図"}},
     {"ceiling_at_beams", {"天井伏図", "矩計図"}},
     {"insulation_no_layer", {"部位の構成表", "矩計図"}},
+    {"outdoor_unit_meets", {"配置図", "外構図"}},  // lane worklist1
+    {"pipe_through_steps", {"設備図", "外構図"}},
+    {"ceiling_light_framing", {"天井伏図"}},
 };
 // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」; 0: not one storey's.
 int sheetStorey(const std::string& sheet) {
@@ -645,6 +654,22 @@ bool saysKind(const Place& p, const std::string& sheet) {
   });
 }
 bool onStorey(const SiteFit& f, int storey) { return storey == 0 || f.storey == 0 || f.storey == storey; }
+// Lane worklist1: the ones with a row's words (SiteFit::kinds) once, with the names of all that are so (a plan with ten downlights by a
+// wall said its sentence ten times).
+std::string fitsTogether(const std::vector<const SiteFit*>& fits) {
+  std::string all;
+  std::vector<std::pair<std::string, std::string>> kinds;
+  for (const SiteFit* f : fits) {
+    if (f->kinds.empty() || f->name.empty()) all += (all.empty() ? "" : "／") + f->text;
+    for (const std::string& k : f->name.empty() ? std::vector<std::string>{} : f->kinds) {
+      auto it = std::find_if(kinds.begin(), kinds.end(), [&](const auto& one) { return one.first == k; });
+      if (it == kinds.end()) kinds.push_back({k, f->name});
+      else it->second += "、" + f->name;
+    }
+  }
+  for (const auto& [kind, names] : kinds) all += (all.empty() ? "" : "／") + kind + "：" + names;
+  return all;
+}
 std::string fitNote(const std::string& all) { return "要確認（このままでは納まりません）：" + all + "。"; }
 }  // namespace
 
@@ -652,15 +677,20 @@ bool siteFitSheet(const std::string& sheet) {
   return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return saysKind(p, sheet); });
 }
 
+bool siteFitBelongs(const SiteFit& fit, const std::string& sheet) {
+  return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return p.kind == fit.kind && saysKind(p, sheet) && onStorey(fit, sheetStorey(sheet)); });
+}
+
 std::vector<std::string> siteFitNotesLeft(const std::vector<SiteFit>& fits, const std::vector<std::string>& sheets) {
   std::vector<std::string> out;
   for (const Place& p : kPlaces) {
-    std::string all;
+    std::vector<const SiteFit*> here;
     for (const SiteFit& f : fits)
       if (f.kind == p.kind && std::none_of(sheets.begin(), sheets.end(), [&](const std::string& s) {
             return !has(s, "断面詳細図") && saysKind(p, s) && onStorey(f, sheetStorey(s));  // (that one only names the 部位の構成表)
           }))
-        all += (all.empty() ? "" : "／") + f.text;
+        here.push_back(&f);
+    const std::string all = fitsTogether(here);
     if (!all.empty()) out.push_back(fitNote(all));
   }
   return out;
@@ -680,9 +710,10 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
   }
   for (const Place& p : kPlaces) {
     if (!saysKind(p, sheet)) continue;
-    std::string all;
+    std::vector<const SiteFit*> here;
     for (const SiteFit& f : fits)
-      if (f.kind == p.kind && onStorey(f, storey)) all += (all.empty() ? "" : "／") + f.text;
+      if (f.kind == p.kind && onStorey(f, storey)) here.push_back(&f);
+    const std::string all = fitsTogether(here);
     if (!all.empty()) out.push_back(fitNote(all));
   }
   return out;

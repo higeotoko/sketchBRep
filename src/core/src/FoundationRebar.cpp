@@ -108,7 +108,7 @@ std::vector<Plan> plansOf(const Document& document) {
     if (type == "pads") continue;
     json all = in;  // lane bugfix1 (review 1): with the added 人通口 (the plan's record)
     if (const json rows = foundationPassageRows(manifest); !rows.empty()) all["passages"] = rows;
-    if (manifest.contains("passage_checks")) all["passage_checks"] = manifest.at("passage_checks");  // lane found2
+    if (manifest.contains("passage_checks")) all["passage_checks"] = foundationPassageChecks(document, root);  // lane found2
     out.push_back({root.name.empty() ? std::string("基礎") : root.name, all, type == "mat"});
   }
   return out;
@@ -859,14 +859,15 @@ json passageRecord(const json& manifest, const json& passage) {
     if (c.contains("at") && std::abs(c["at"][0].get<double>() - passage["at"][0].get<double>()) < 1 && std::abs(c["at"][1].get<double>() - passage["at"][1].get<double>()) < 1) return c;
   return json();
 }
-// Every 人通口 of the plans in the model, with its plan's name and record.
-template <class Fn> void eachPassage(const Document& document, const Fn& fn) {
+// Every 人通口 of the plans in the model, with its plan's name and record; `withChecks`: its passage_checks as the columns stand now.
+template <class Fn> void eachPassage(const Document& document, bool withChecks, const Fn& fn) {
   for (const Object& root : document.objects()) {
     const auto stored = root.attributes.find("foundation_plan");
     if (stored == root.attributes.end()) continue;
-    const json manifest = json::parse(stored->second, nullptr, false);
+    json manifest = json::parse(stored->second, nullptr, false);
     if (!manifest.is_object() || !manifest.contains("inputs")) continue;
     const json rows = foundationPassageRows(manifest);
+    if (withChecks && !rows.empty() && manifest.contains("passage_checks")) manifest["passage_checks"] = foundationPassageChecks(document, root);
     for (const auto& p : rows)
       if (p.is_object() && p.contains("at") && p.at("at").is_array() && p.at("at").size() == 2 && p.contains("along"))
         fn(root.name.empty() ? std::string("基礎") : root.name, manifest, p);
@@ -888,7 +889,7 @@ std::vector<PassageBolts> passageBoltClashes(const Document& document) {
     bolts.push_back({o.id, (b.CornerMin().X() + b.CornerMax().X()) / 2, (b.CornerMin().Y() + b.CornerMax().Y()) / 2, (b.CornerMin().Z() + b.CornerMax().Z()) / 2});
   }
   std::vector<PassageBolts> out;
-  eachPassage(document, [&](const std::string& plan, const json& manifest, const json& p) {
+  eachPassage(document, false, [&](const std::string& plan, const json& manifest, const json& p) {
     const double x = p["at"][0], y = p["at"][1], ax = p["along"][0], ay = p["along"][1], w = p.value("width", 600.0);
     const double stem = manifest.at("inputs").value("stem_width", 150.0), top = manifest.value("top_z", 0.0);
     PassageBolts row{plan, x, y, w, p.value("auto", false), {}, p.value("bolts_unavoidable", false)};
@@ -912,7 +913,7 @@ std::vector<PassageBolts> passageBoltClashes(const Document& document) {
 PassageGuideReport passageGuideReport(const Document& document) {
   PassageGuideReport r;
   std::string lines;
-  eachPassage(document, [&](const std::string&, const json& manifest, const json& p) {
+  eachPassage(document, true, [&](const std::string&, const json& manifest, const json& p) {
     const json c = passageRecord(manifest, p);
     ++r.total;
     const std::string st = c.is_object() ? c.value("status", std::string()) : std::string("undecided");
@@ -937,7 +938,7 @@ draw::Table foundationPassageTable(const Document& document) {
   t.headers = {"基礎", "位置 (mm)", "入れ方", "幅", "柱の間隔", "柱から", "補強", "中のボルト", "照合", "理由・直し方"};
   const auto clashes = passageBoltClashes(document);
   std::vector<std::string> reasons;  // each once in the notes, by its number in the cells
-  eachPassage(document, [&](const std::string& plan, const json& manifest, const json& p) {
+  eachPassage(document, true, [&](const std::string& plan, const json& manifest, const json& p) {
     const json c = passageRecord(manifest, p);
     const double x = p["at"][0], y = p["at"][1];
     const auto part = [&](const char* name) {

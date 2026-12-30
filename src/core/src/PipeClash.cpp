@@ -16,6 +16,7 @@
 #include <TopoDS_Shape.hxx>
 #include <gp_Lin.hxx>
 
+#include "DrainHeights.h"
 #include "WorkMarks.h"
 #include "sbr/WallSupport.h"
 #include "sbr/doc/Document.h"
@@ -54,6 +55,7 @@ std::string attrOf(const Object& o, const char* key) {
 struct Hit {
   gp_Pnt at;
   double inside = 0;  // of the centre line; 0: only the pipe's side
+  gp_Vec way{0, 0, 0};  // of the leg, for a side alone
 };
 
 // A member's solid, with what looks into it: made once for all the pipes' legs (lane codereview15).
@@ -112,7 +114,7 @@ std::vector<Hit> hitsIn(const std::vector<gp_Pnt>& points, double radius, std::v
       insideOf(a, b, body, out);
       if (out.size() > before || radius <= kInside) continue;
       BRepExtrema_DistShapeShape gap(BRepBuilderAPI_MakeEdge(a, b).Edge(), body.solid);
-      if (gap.IsDone() && gap.NbSolution() > 0 && gap.Value() < radius - kInside) out.push_back({gap.PointOnShape1(1), 0});
+      if (gap.IsDone() && gap.NbSolution() > 0 && gap.Value() < radius - kInside) out.push_back({gap.PointOnShape1(1), 0, gp_Vec(a, b).Normalized()});
     }
   }
   return out;
@@ -145,32 +147,11 @@ std::optional<Hit> insideBox(const gp_Pnt& a, const gp_Pnt& b, const gp_Pnt& lo,
   return Hit{a.Translated(gp_Vec(a, b) * ((t0 + t1) / 2)), inside};
 }
 
-// Lane codereview15: a stem's place and the sleeve through it are one thing, told in one way (the table of the sleeves has the
-// diameter and the bars). A line that ends in the stem or runs on along it is no sleeve: it is to come out of the concrete.
-void withTheSleeve(PipeClash& c, const PipeSleeves& all) {
-  if (c.kind != "stem" || c.inside <= 0) return;  // only its side is in: no way through
-  const auto here = [&](const gp_Pnt& at, double length) { return at.Distance(c.at) <= (length + c.inside) / 2 + kSleeveSameMm; };
-  const PipeSleeve* of = nullptr;
-  for (const PipeSleeve& s : all.sleeves)
-    if (std::find(s.runs.begin(), s.runs.end(), c.run) != s.runs.end() && here(s.at, s.length) && (!of || s.at.Distance(c.at) < of->at.Distance(c.at))) of = &s;
-  if (!of) {
-    if (std::any_of(all.inside.begin(), all.inside.end(), [&](const PipeInConcrete& p) { return p.run == c.run && here(p.at, p.length); }))
-      c.decide = "管の線を基礎のコンクリートの外へ動かす";
-    return;
-  }
-  c.sleeve = of->name(), c.sleeveGiven = !of->sleeve.empty() && !of->bars.empty();
-  const std::string given = of->sleeve + (c.sleeveGiven ? "・" : "") + of->bars;
-  c.decide = "スリーブ " + c.sleeve + (given.empty() ? "" : "（" + given + "）");
-  if (c.sleeveGiven) c.decide += " を入力済み。通してよいかは構造の設計者が確かめる";
-  // (Not 「未入力」: the row of the sleeves' table has the word, and 「着工前に確かめる事」 would tell it twice.)
-  else c.decide += std::string(" の") + (given.empty() ? "径と補強筋" : of->bars.empty() ? "補強筋" : "径") + "を決めて入れる（表「基礎を貫くスリーブ」）。または道を変える";
-}
-
-std::vector<PipeClash> found(const Document& document, const ObjectId& only) {
+std::vector<PipeClash> allClashes(const Document& document) {
   std::vector<PipeClash> out;
   std::vector<PipeRun> runs;
   for (PipeRun& r : serviceRunsIn(document))
-    if (r.system != "power" && r.points.size() > 1 && (only.empty() || r.id == only)) runs.push_back(std::move(r));
+    if (r.system != "power" && r.points.size() > 1) r.points = drainHeights(document, r).points, runs.push_back(std::move(r));  // lane drawfix3: as the sleeves
   if (runs.empty()) return out;
   // What a run's ends are called.
   std::map<std::string, std::string> names;
@@ -194,15 +175,47 @@ std::vector<PipeClash> found(const Document& document, const ObjectId& only) {
     w.box.Enlarge(std::max(w.radius, 0.1));
     ways.push_back(w);
   }
+  const PipeSleeves all = pipeSleeves(document);
+  const std::vector<PipeSleeve>& sleeves = all.sleeves;
+  std::map<int, ObjectId> stemOf;  // a sleeve's number -> the stem it goes through
   const auto add = [&](const Way& w, const std::string& kind, const std::string& member, const ObjectId& id, std::vector<Hit> hits) {
-    for (const Hit& h : merged(std::move(hits))) {
+    // Lane codereview16: a leg that turns along the stem after its hole, its side in the concrete, is not the hole's: a place of its own.
+    std::vector<Hit> beside;
+    if (kind == "stem")
+      for (auto h = hits.begin(); h != hits.end();) {
+        const bool own = h->inside == 0 && std::any_of(sleeves.begin(), sleeves.end(), [&](const PipeSleeve& s) {
+          return std::find(s.runs.begin(), s.runs.end(), w.run->id) != s.runs.end() && s.at.Distance(h->at) <= s.length / 2 + kApart && std::abs(gp_Vec(s.way).Dot(h->way)) < 0.9;
+        });
+        if (own) beside.push_back(*h), h = hits.erase(h);
+        else ++h;
+      }
+    std::vector<Hit> places = merged(std::move(hits));
+    const std::size_t holes = places.size();
+    for (const Hit& h : merged(std::move(beside))) places.push_back(h);
+    for (std::size_t n = 0; n < places.size(); ++n) {
+      const Hit& h = places[n];
+      if (kind == "stem" && n < holes) {  // lane drawfix2: a hole the foundation's table has a number for is told below, once
+        const auto hole = std::find_if(sleeves.begin(), sleeves.end(), [&](const PipeSleeve& s) {
+          return std::find(s.runs.begin(), s.runs.end(), w.run->id) != s.runs.end() && s.at.Distance(h.at) <= (s.length + h.inside) / 2 + kSleeveSameMm;
+        });
+        if (hole != sleeves.end()) {
+          stemOf.emplace(hole->no, id);
+          continue;
+        }
+      }
       PipeClash c;
-      c.run = w.run->id, c.member = id, c.kind = kind, c.memberWords = member;
+      c.run = w.run->id, c.runs = {w.run->id}, c.member = id, c.kind = kind, c.memberWords = member;
       c.pipe = runSystemLabel(w.run->system) + (w.run->size.empty() ? "" : " " + w.run->size);
       c.way = nameOf(w.run->from) + " → " + nameOf(w.run->to);
       c.place = gridPlace(document, h.at), c.height = heightFromFloor(document, h.at.Z());
       c.at = h.at, c.inside = h.inside, c.sized = w.radius > 0;
       c.decide = toDecide(kind);
+      // Lane codereview15: a line that ends in the stem or runs on along it is no sleeve: it is to come out of the concrete.
+      if (kind == "stem" && std::any_of(all.inside.begin(), all.inside.end(), [&](const PipeInConcrete& p) {
+            return p.run == w.run->id && p.at.Distance(h.at) <= (p.length + h.inside) / 2 + kSleeveSameMm;
+          }))
+        c.decide = "管の線を基礎のコンクリートの外へ動かす";
+      if (n >= holes) c.decide = "管の線を基礎のコンクリートの外へ動かす";
       out.push_back(std::move(c));
     }
   };
@@ -243,24 +256,46 @@ std::vector<PipeClash> found(const Document& document, const ObjectId& only) {
         if (const auto hit = insideBox(w.run->points[i - 1], w.run->points[i], lo, hi)) hits.push_back(*hit);
     add(w, "bearing_wall", "耐力壁", {}, std::move(hits));
   }
+  for (const PipeSleeve& s : sleeves) {
+    const auto stem = stemOf.find(s.no);
+    if (stem == stemOf.end() || s.decided()) continue;
+    PipeClash c;
+    c.sleeve = s.no, c.member = stem->second, c.kind = "stem", c.memberWords = "基礎の立上り";
+    c.runs = s.runs, c.run = s.runs.front(), c.sized = true;
+    std::vector<std::string> pipes, routes;
+    for (const Way& w : ways) {
+      if (std::find(s.runs.begin(), s.runs.end(), w.run->id) == s.runs.end()) continue;
+      const std::string pipe = runSystemLabel(w.run->system) + (w.run->size.empty() ? "" : " " + w.run->size), way = nameOf(w.run->from) + " → " + nameOf(w.run->to);
+      if (std::find(pipes.begin(), pipes.end(), pipe) == pipes.end()) pipes.push_back(pipe);
+      if (std::find(routes.begin(), routes.end(), way) == routes.end()) routes.push_back(way);
+      c.sized = c.sized && w.radius > 0;
+    }
+    for (const std::string& p : pipes) c.pipe += (c.pipe.empty() ? "" : "・") + p;
+    for (const std::string& w : routes) c.way += (c.way.empty() ? "" : "／") + w;
+    c.place = gridPlace(document, s.at), c.height = s.open.empty() ? heightInStorey(document, s.at.Z()) : "未入力（" + s.open + "）";  // from the GL, as the sleeves' table
+    c.at = s.at, c.inside = s.length;
+    c.decide = std::string(s.sleeve.empty() && s.bars.empty() ? "スリーブの径と補強筋" : s.sleeve.empty() ? "スリーブの径" : "補強筋") + "を基礎の図で決める。または道を変える";
+    out.push_back(std::move(c));
+  }
   static const std::vector<std::string> order{"stem", "beam", "column", "bearing_wall"};
   const auto rank = [&](const PipeClash& c) { return std::find(order.begin(), order.end(), c.kind) - order.begin(); };
   std::stable_sort(out.begin(), out.end(), [&](const PipeClash& a, const PipeClash& b) {
+    if (a.sleeve != b.sleeve) return a.sleeve > 0 && (b.sleeve == 0 || a.sleeve < b.sleeve);
     return rank(a) != rank(b) ? rank(a) < rank(b) : a.memberWords != b.memberWords ? a.memberWords < b.memberWords : a.pipe != b.pipe ? a.pipe < b.pipe : a.place < b.place;
   });
-  for (std::size_t i = 0; i < out.size(); ++i) out[i].number = static_cast<int>(i) + 1;
-  if (std::any_of(out.begin(), out.end(), [](const PipeClash& c) { return c.kind == "stem"; })) {
-    const PipeSleeves sleeves = pipeSleeves(document);
-    for (PipeClash& c : out) withTheSleeve(c, sleeves);
-  }
+  int number = 0;
+  for (PipeClash& c : out)
+    if (c.sleeve == 0) c.number = ++number;
   return out;
 }
 }  // namespace
 
-// (Lane codereview15: kept: the set asks for all of them once a storey, the table and the review again.)
+// Lane drawfix2: one run's have the numbers the sheets have (they were counted from 当1 again).
 std::vector<PipeClash> pipeClashes(const Document& document, const ObjectId& only) {
-  if (!only.empty()) return found(document, only);
-  return document.kept<std::vector<PipeClash>>("pipe_clashes", [&] { return found(document, {}); });
+  std::vector<PipeClash> all = document.kept<std::vector<PipeClash>>("pipe_clashes", [&] { return allClashes(document); });
+  if (!only.empty())
+    all.erase(std::remove_if(all.begin(), all.end(), [&](const PipeClash& c) { return std::find(c.runs.begin(), c.runs.end(), only) == c.runs.end(); }), all.end());
+  return all;
 }
 
 std::string pipeClashWords(const PipeClash& c) {
@@ -270,19 +305,25 @@ std::string pipeClashWords(const PipeClash& c) {
 std::string pipeClashSummary(const std::vector<PipeClash>& clashes, std::size_t most) {
   std::string out;
   for (std::size_t i = 0; i < clashes.size() && i < most; ++i)
-    out += (i ? "、" : "") + std::string("当") + std::to_string(clashes[i].number) + " " + clashes[i].pipe + "と" + pipeClashWords(clashes[i]);
+    out += (i ? "、" : "") + clashes[i].name() + " " + clashes[i].pipe + "と" + pipeClashWords(clashes[i]);
   if (clashes.size() > most) out += "、ほか " + std::to_string(clashes.size() - most) + " か所";
   return out;
 }
 
 std::string pipeClashGroups(const std::vector<PipeClash>& clashes) {
+  // Lane drawfix2: a pipe and what it meets once, with all its numbers (the sleeves are numbered by their places).
+  std::vector<std::pair<std::string, std::vector<std::string>>> groups;
+  for (const PipeClash& c : clashes) {
+    const std::string words = c.pipe + "と" + c.memberWords;
+    auto it = std::find_if(groups.begin(), groups.end(), [&](const auto& g) { return g.first == words; });
+    if (it == groups.end()) it = groups.insert(groups.end(), {words, {}});
+    it->second.push_back(c.name());
+  }
   std::string out;
-  for (std::size_t i = 0; i < clashes.size();) {
-    std::size_t to = i + 1;
-    while (to < clashes.size() && clashes[to].pipe == clashes[i].pipe && clashes[to].memberWords == clashes[i].memberWords && clashes[to].number == clashes[to - 1].number + 1) ++to;
-    out += (i ? "、" : "") + clashes[i].pipe + "と" + clashes[i].memberWords + "（当" + std::to_string(clashes[i].number) +
-           (to - i > 1 ? (to - i > 2 ? "〜" : "・") + std::string("当") + std::to_string(clashes[to - 1].number) : "") + "）";
-    i = to;
+  for (const auto& [words, names] : groups) {
+    std::string numbers;
+    for (const std::string& n : namesTogether(names)) numbers += (numbers.empty() ? "" : "・") + n;
+    out += (out.empty() ? "" : "、") + words + "（" + numbers + "）";
   }
   return out;
 }
@@ -291,15 +332,18 @@ draw::Table pipeClashTable(const Document& document) {
   draw::Table t;
   t.title = kPipeClashTitle;
   t.headers = {"番号", "管", "どこから → どこへ", "当たる物", "位置", "高さ（管の芯）", "決める事"};
-  bool open = false;
+  bool open = false, sleeves = false;
   for (const PipeClash& c : pipeClashes(document)) {
     open = open || !c.sized;
-    t.rows.push_back({"当" + std::to_string(c.number), c.pipe, c.way, c.memberWords + (c.inside > 0 ? "" : "（管の側面が掛かる）"), c.place,
+    sleeves = sleeves || c.sleeve > 0;
+    t.rows.push_back({c.name(), c.pipe, c.way, c.memberWords + (c.inside > 0 ? "" : "（管の側面が掛かる）"), c.place,
                       c.height.empty() ? "―" : c.height, c.decide});
   }
   if (t.rows.empty()) return t;
   t.notes.push_back("描いた配管の道筋が、モデルの基礎の立上り・柱・横架材・耐力壁（壁量計算の区間）の中を通る所。番号は設備図の印と同じ。道は自動では変えていない。");
   t.notes.push_back("通してよいか・穴の大きさ・補強は、この表では決めていない（未評価）。保温材・継手の太さは見ていない。電気の配線・ダクト・冷媒管は対象外。");
+  if (sleeves)
+    t.notes.push_back(std::string("S の番号は、基礎・土台伏図と表「") + kSleeveTableTitle + "」の番号と同じ穴。径と補強筋の両方が決まった穴は、この表に載せない。");
   if (open) t.notes.push_back("管径が未入力の管は、管の芯の線だけで見た。");
   return t;
 }

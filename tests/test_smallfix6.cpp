@@ -119,9 +119,16 @@ TEST_F(Smallfix6, ColumnsAndBracesInAnOpeningAreToldWithTheNearestClearBay) {
   EXPECT_NE(row["text"].get<std::string>().find("筋かい 1 本"), std::string::npos);
   EXPECT_NE(row["text"].get<std::string>().find("X 方向に -1,73"), std::string::npos) << row["text"];
   EXPECT_EQ(m.openings(wall)->size(), 1u);
-  // Over the grid-line column at 5460: told; in a clear bay: nothing said.
+  // Over the grid-line column at 5460, which holds nothing: taken out and said so (lane guide2), back with the one undo.
   r = ok("place_openings", {{"host", wall}, {"face_normal", {0, -1, 0}}, {"at", {5460, -60, 900}}, {"width", 800},
                             {"height", 1200}, {"sill", 900}});
+  EXPECT_FALSE(r.contains("members_in_opening")) << r.dump();
+  ASSERT_TRUE(r.contains("frame_followed")) << r.dump();
+  EXPECT_NE(r["frame_followed"]["text"].get<std::string>().find("外しました"), std::string::npos) << r.dump();
+  ok("undo");
+  // The frame asked to stay: the column told; in a clear bay: nothing said.
+  r = ok("place_openings", {{"host", wall}, {"face_normal", {0, -1, 0}}, {"at", {5460, -60, 900}}, {"width", 800},
+                            {"height", 1200}, {"sill", 900}, {"frame_follows", false}});
   ASSERT_TRUE(r.contains("members_in_opening"));
   EXPECT_EQ(r["members_in_opening"][0]["members_in_opening"][0]["kind"], "column");
   EXPECT_EQ(r["members_in_opening"][0]["opening"], 2);

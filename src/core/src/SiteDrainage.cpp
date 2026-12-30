@@ -1,6 +1,7 @@
 #include "sbr/doc/SiteDrainage.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <set>
@@ -11,6 +12,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
 namespace {
@@ -342,6 +344,43 @@ SiteDrainage siteDrainageOf(const Document& document) {
     if (p.spec.kind == "downspout" && p.lost.empty() && p.foot && p.ground)
       d.points.push_back({"downspout", {std::round(p.foot->X()), std::round(p.foot->Y())}, p.spec.mark, p.words(), p.id});
   return d;
+}
+
+namespace {
+// The sizes a pipe's words say: 「φ60」「60φ」 as 「φ60」, 「60角」 as 「60角」, each once.
+std::set<std::string> pipeSizes(const std::string& words) {
+  std::set<std::string> out;
+  const auto digit = [&](std::size_t i) { return i < words.size() && std::isdigit(static_cast<unsigned char>(words[i])) != 0; };
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    if (!digit(i) || (i > 0 && (digit(i - 1) || words[i - 1] == '.'))) continue;
+    std::size_t to = i;
+    while (digit(to)) ++to;
+    const std::string number = words.substr(i, to - i);
+    const auto before = [&](const std::string& w) { return i >= w.size() && words.compare(i - w.size(), w.size(), w) == 0; };
+    const auto after = [&](const std::string& w) { return words.compare(to, w.size(), w) == 0; };
+    if (number.size() > 3 || number[0] == '0') continue;
+    if (before("φ") || before("Φ") || before("φ ") || after("φ") || after("Φ")) out.insert("φ" + number);
+    else if (after("角") || after("□") || before("□")) out.insert(number + "角");
+  }
+  return out;
+}
+}  // namespace
+
+std::string downspoutSize(const Document& document, const DrainagePoint& point) {
+  for (const std::string& own : {point.size, point.note})
+    if (const auto sizes = pipeSizes(own); sizes.size() == 1) return *sizes.begin();
+  const auto outline = projectOutline(document);
+  const auto it = outline.find("ext_gutter");
+  if (it == outline.end()) return {};
+  const std::string& words = it->second;
+  std::set<std::string> sizes;
+  for (const std::string name : {"縦樋", "竪樋", "たて樋", "縦どい", "竪どい", "たてどい"})
+    for (std::size_t at = words.find(name); at != std::string::npos; at = words.find(name, at + name.size())) {
+      std::size_t end = words.size();
+      for (const std::string other : {"軒樋", "軒どい", "のきどい", "谷樋", "這樋", "はい樋", "呼び樋", "集水", "（"}) end = std::min(end, words.find(other, at));
+      sizes.merge(pipeSizes(words.substr(at, end - at)));
+    }
+  return sizes.size() == 1 ? *sizes.begin() : std::string();
 }
 
 Result<std::string> normalizeSiteDrainage(const std::string& text) {

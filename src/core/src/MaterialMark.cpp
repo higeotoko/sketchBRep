@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 namespace sbr::draw {
 namespace {
@@ -140,6 +141,20 @@ MarkOf insulationMarkOf(const std::string& words) {
   return MarkOf::None;
 }
 
+MarkOf finishMarkOf(const std::string& words) {
+  const auto has = [&](std::initializer_list<const char*> all) { return std::any_of(all.begin(), all.end(), [&](const char* w) { return words.find(w) != std::string::npos; }); };
+  if (has({"ボード", "クロス", "カーペット", "塩ビ", "ビニル", "コンクリート"})) return MarkOf::None;  // (boards and sheets of other things: by name only)
+  if (has({"防水層", "FRP防水", "ＦＲＰ防水", "防湿", "防水シート", "防水紙", "ルーフィング"})) return MarkOf::Sheet;
+  if (has({"畳"})) return MarkOf::Tatami;
+  if (has({"モルタル", "左官", "漆喰", "しっくい", "珪藻土", "プラスター"})) return MarkOf::Plaster;
+  if (has({"フロアタイル"})) return MarkOf::None;
+  if (has({"タイル", "大理石", "御影石", "石貼", "石張"})) return MarkOf::Tile;
+  if (has({"フローリング", "羽目板", "縁甲板", "無垢板", "化粧材"})) return MarkOf::TimberFinish;
+  return MarkOf::None;
+}
+
+double markWidth(MarkOf material) { return material == MarkOf::TimberLayer ? 0.25 : material == MarkOf::Plaster ? 0.2 : material == MarkOf::Sheet ? 0.35 : 0; }
+
 MarkLines materialMark(const std::vector<MarkLoop>& loops, MarkOf material, double scale, const gp_Vec2d& along) {
   MarkLines out;
   if (loops.empty() || loops.front().size() < 3 || !(scale > 0)) return out;
@@ -209,6 +224,37 @@ MarkLines materialMark(const std::vector<MarkLoop>& loops, MarkOf material, doub
       break;
     }
     case MarkOf::Packing: slants(loops, true, 1, 0, 0.85 * scale, 0.02 * scale, out); break;
+    case MarkOf::TimberFinish:
+    case MarkOf::Tile:
+      if (thicknessOf(loop) >= 0.8 * scale) slants(loops, true, 1, 0, 0.8 * scale, shortest, out);
+      break;
+    case MarkOf::Plaster: {
+      // Dots 1.2 apart, every other row between those over it; one row in the middle of a thin coat.
+      const Straight s(loop, run());
+      const double step = 1.2 * scale, thick = s.v1 - s.v0, dot = 0.2 * scale;
+      if (thick < 1e-6 || (s.t1 - s.t0) / step > 20000) break;
+      const int rows = std::max(1, static_cast<int>(std::floor(thick / step)));
+      for (int r = 0; r < rows; ++r) {
+        const double v = s.v0 + thick * (r + 0.5) / rows, shift = r % 2 ? step / 2 : 0;
+        for (double k = std::floor(s.t0 / step); k * step < s.t1; ++k) segment(loops, s.at(k * step + shift, v), s.at(k * step + shift + dot, v), dot * 0.9, out);
+      }
+      break;
+    }
+    case MarkOf::Tatami: {
+      const Straight s(loop, run());
+      const double step = 1.0 * scale, thick = s.v1 - s.v0, wave = 0.25 * scale;
+      if (thick < 1e-6 || (s.t1 - s.t0) / step > 20000) break;
+      const int turns = std::max(2, static_cast<int>(std::lround(thick / (1.2 * scale))));
+      for (double k = std::floor(s.t0 / step); k * step < s.t1; ++k)
+        for (int i = 0; i < turns; ++i)
+          segment(loops, s.at(k * step + (i % 2 ? wave : -wave), s.v0 + thick * i / turns), s.at(k * step + (i % 2 ? -wave : wave), s.v0 + thick * (i + 1) / turns), 0.02 * scale, out);
+      break;
+    }
+    case MarkOf::Sheet: {
+      const Straight s(loop, run());
+      segment(loops, s.at(s.t0 - scale, (s.v0 + s.v1) / 2), s.at(s.t1 + scale, (s.v0 + s.v1) / 2), shortest, out);
+      break;
+    }
   }
   return out;
 }
@@ -298,6 +344,11 @@ constexpr Named kNamed[] = {
     {1, MarkOf::Plywood, "合板・野地板・面材の切り口（積層の線）"},
     {3, MarkOf::Fibre, "断熱材（繊維系）"},
     {6, MarkOf::Board, "断熱材（板状・発泡系。材料名は引出線の字）"},
+    {12, MarkOf::Plaster, "モルタル・左官の切り口"},
+    {13, MarkOf::TimberFinish, "化粧の木材の切り口（細かい斜線）"},
+    {14, MarkOf::Tile, "石・タイルの切り口（名前は引出線の字）"},
+    {15, MarkOf::Tatami, "畳"},
+    {16, MarkOf::Sheet, "防水層・防湿シート（太線）"},
 };
 }  // namespace
 
@@ -344,9 +395,10 @@ std::vector<Item> markSample(MarkOf material, double x0, double y0, double x1, d
   box.kind = Item::Kind::Polyline;
   box.pen = Pen::Cut;
   box.closed = true;
-  box.width = material == MarkOf::Fibre || material == MarkOf::Board || material == MarkOf::Gravel || material == MarkOf::Plywood ? 0.25 : 0;
+  box.width = material == MarkOf::Fibre || material == MarkOf::Board || material == MarkOf::Gravel || material == MarkOf::Plywood || patternOf(material) >= 12 ? 0.25 : 0;
+  if (material == MarkOf::Sheet) y0 = (y0 + y1) / 2 - 0.5 * scale, y1 = y0 + 1.0 * scale;
   box.points = {gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y0), gp_Pnt2d(x1, y1), gp_Pnt2d(x0, y1)};
-  out = markItems(materialMark({box.points}, material, scale), material == MarkOf::TimberLayer ? 0.25 : 0);
+  out = markItems(materialMark({box.points}, material, scale), markWidth(material));
   out.push_back(std::move(box));
   return out;
 }

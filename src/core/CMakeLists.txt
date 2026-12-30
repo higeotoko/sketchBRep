@@ -26,6 +26,8 @@ add_library(sbr_core STATIC
   src/WallFrame.cpp  # lane wallframe (M-6)
   src/LayoutStorey.cpp  # lane layout1
   src/StructureFixes.cpp  # lane fix1
+  src/BearingWallLayout.cpp  # lane wallsfirst2
+  src/DeviceFit.cpp  # lane wallsfirst2
   src/SiteFitFix.cpp  # docs/lanes/sitefix1b.md
   src/FrameMemberNotes.cpp  # lane gui2 (docs/453 §2.3)
   src/PanelWalls.cpp  # lane facepanel (M-7)
@@ -50,11 +52,13 @@ add_library(sbr_core STATIC
   src/SiteFit.cpp  # lane sitefix1
   src/SiteFitWork.cpp  # lane drawpolish4
   src/SiteFitFraming.cpp  # lane workset2
+  src/SiteFitOutside.cpp  # docs/lanes/worklist1.md
   src/SiteFitPlaces.cpp  # lane examplefix2
   src/VentOutlets.cpp  # lane drawpolish1
   src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
   src/StairWork.cpp  # lane sitefix3: 階段の寸法
   src/WorkHeights.cpp  # lane detailrest1: 高さの一覧・床の見切りの表
+  src/WorkSetLabels.cpp  # docs/lanes/worklist1.md
   src/WorkSetWords.cpp  # lane sitefix3: 実施図の参照と未照査・未入力の一覧
   src/SmokeWindowless.cpp  # docs/lanes/smoke2.md
   src/FireSpread.cpp
@@ -85,6 +89,7 @@ add_library(sbr_core STATIC
   src/RebarOpenings.cpp  # docs/lanes/rebarcorner1.md
   src/RebarEarthFloors.cpp  # docs/lanes/rebarcorner1.md
   src/RebarList.cpp  # docs/lanes/rebarcorner1.md
+  src/FoundationStems.cpp src/DrainHeights.cpp src/SillPacking.cpp  # docs/lanes/drawfix3.md
   src/FoundationPiles.cpp  # docs/lanes/pile1.md
   src/PileSheets.cpp  # docs/lanes/pile2.md
   src/AtticStorage.cpp  # docs/lanes/rebarloft.md
@@ -98,6 +103,7 @@ add_library(sbr_core STATIC
   src/BuildUpPictures.cpp
   src/SpecClauses.cpp
   src/BeamHoles.cpp
+  src/StandardSpecs.cpp src/StandardSpecsApi.cpp  # docs/lanes/stdspec1.md
   src/Furnishing.cpp  # lane furniture1: the 造作 (docs/lanes/furniture1.md)
   src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
   src/FitoutMarks.cpp src/FinishLaying.cpp  # docs/lanes/fitout1.md
@@ -183,12 +189,15 @@ add_library(sbr_core STATIC
   src/DrawingSetCheck.cpp  # lane drawcheck
   src/DrawingSetModel.cpp  # lane effects1
   src/EditEffects.cpp  # lane effects1
+  src/OpeningFollow.cpp  # lane guide2
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyDesignStatement.cpp  # docs/lanes/energydoc.md
   src/ConstructionGuidePeople.cpp  # docs/lanes/persona1b.md (F-04)
   src/EnergyWeb.cpp  # docs/lanes/energy4.md
   src/EnergyHouse.cpp  # docs/lanes/energy5.md
+  src/EnergyHouseCandidates.cpp
+  src/EnergyHouseHistory.cpp  # docs/lanes/energy6.md
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   src/DrawingStyle.cpp  # A6-2 (docs/lanes/drawsmall.md)
   src/WorkGrid.cpp  # C9-1 (docs/lanes/ux4.md)
@@ -329,6 +338,15 @@ add_custom_command(OUTPUT ${SBR_NATIONAL_VALUES_CPP}
           -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake
   DEPENDS ${SBR_NATIONAL_VALUES} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake)
 target_sources(sbr_core PRIVATE ${SBR_NATIONAL_VALUES_CPP})
+
+# Lane stdspec1 (docs/lanes/stdspec1.md): the standard specifications with where each was read.
+set(SBR_STANDARD_SPECS ${PROJECT_SOURCE_DIR}/assets/standards/standard_specs.json)
+set(SBR_STANDARD_SPECS_CPP ${CMAKE_CURRENT_BINARY_DIR}/StandardSpecsData.cpp)
+add_custom_command(OUTPUT ${SBR_STANDARD_SPECS_CPP}
+  COMMAND ${CMAKE_COMMAND} -DINPUT=${SBR_STANDARD_SPECS} -DOUTPUT=${SBR_STANDARD_SPECS_CPP} -DNAME=kStandardSpecs
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake
+  DEPENDS ${SBR_STANDARD_SPECS} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake)
+target_sources(sbr_core PRIVATE ${SBR_STANDARD_SPECS_CPP})
 
 # docs/lanes/sash.md: the sash catalog (assets/sash/*.json, made by tools/sash/import_wood_sash_library.py) is a data
 # folder, not built in (owner 2026-12-04: 人に配る時に外せるよう別のデータファイルに): the ZIP has it as sash\ beside the

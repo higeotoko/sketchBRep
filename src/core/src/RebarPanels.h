@@ -36,9 +36,7 @@ struct Plan {
   std::optional<double> length(const char* key, double dia) const;
   std::string lengthWords(const char* what, const char* key, double dia) const;  // 「重ね 40d＝520」「重ね 未入力」
   double bend(double dia) const;     // the bends' inner radius, as the sections draw it
-  bool isOuter(double width) const { return std::abs(width - outer.stem) <= std::abs(width - inner.stem); }
-  const StemPiece& piece(double width) const { return isOuter(width) ? outer : inner; }
-  const StemBars& made(double width) const { return isOuter(width) ? outerBars : innerBars; }
+  // (lane drawfix3: which of the two a stem is, is asked of the concrete, FoundationStems.h; never of its width)
 };
 std::vector<Plan> plansWithBars(const Document& document);
 // How deep the bars of a role lie from the stem's face on the 縦筋's side, in the section.

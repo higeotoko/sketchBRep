@@ -15,6 +15,7 @@
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "sbr/doc/SpecInputs.h"
@@ -53,7 +54,7 @@ QLabel* note(const QString& text) {
 }
 }  // namespace
 
-void MainWindow::showSpecInputsDialog() {
+void MainWindow::showSpecInputsDialog(const QString& focusKey) {
   const doc::SpecInputs now = doc::specInputsOf(modeler_.document());
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("specInputsDialog"));
@@ -221,6 +222,15 @@ void MainWindow::showSpecInputsDialog() {
     dialog.accept();
   });
   dialog.resize(860, 620);
+  if (!focusKey.isEmpty())  // lane stdspec1: opened at one of the items
+    QTimer::singleShot(0, &dialog, [&] {
+      for (std::size_t i = 0; i < fields.size(); ++i)
+        if (q(fields[i].key) == focusKey) {
+          items->setCurrentCell(static_cast<int>(i), 2);
+          items->scrollToItem(items->item(static_cast<int>(i), 0));
+          editors[i]->setFocus(Qt::OtherFocusReason);
+        }
+    });
   if (dialog.exec() != QDialog::Accepted || !changed) return;
   setStatus(tr("特記仕様書の入力を決めました（Ctrl+Z で戻せます）"));
   refreshPanels();

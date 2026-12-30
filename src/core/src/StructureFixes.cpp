@@ -264,10 +264,18 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
     double length = 0, effective = 0;
     std::optional<std::pair<double, double>> mid;
   };
+  // Lane wallsfirst2: the storey of a floor of the wall calculation by its place in the floors (an id like "F1" was read as storey 0).
+  const auto storeyOfFloor = [&](const std::string& floor) {
+    std::vector<std::string> order;
+    for (const auto& r : quantity.value("rows", json::array()))
+      if (const std::string id = r.value("floor", std::string()); std::find(order.begin(), order.end(), id) == order.end()) order.push_back(id);
+    const auto it = std::find(order.begin(), order.end(), floor);
+    return it == order.end() ? 0 : static_cast<int>(it - order.begin()) + 1;
+  };
   const auto fixesOf = [&](int storey, const std::string& direction, const std::vector<const Bay*>& set) {
     json fixes = json::array();
     for (const Ng& n : ngs) {
-      if (std::atoi(n.floor.c_str()) != storey || n.direction != direction || n.need <= 0) continue;
+      if (storeyOfFloor(n.floor) != storey || n.direction != direction || n.need <= 0) continue;
       double add = 0;
       for (const Bay* b : set)
         if (n.rule == "LAT-01" || (n.rect && b->mid && inRect(*n.rect, *b->mid))) add += b->effective;
@@ -284,7 +292,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
   step(75, "直し案を数えています");
   for (const Ng& ng : ngs) {
     if (ng.rule == "LAT-01" || ng.rule == "LAT-02") {
-      const int storey = std::atoi(ng.floor.c_str());
+      const int storey = storeyOfFloor(ng.floor);
       const json row = rowOf(ng.floor, ng.direction);
       const double rowHave = row.value("existing_m", 0.0), rowNeed = row.value("required_m", 0.0);
       for (const std::string& kind : kinds) {

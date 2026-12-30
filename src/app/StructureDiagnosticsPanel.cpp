@@ -1,4 +1,5 @@
 #include "StructureDiagnosticsPanel.h"
+#include "WindowsAhead.h"  // lane guispeed1
 #include "MeaningColors.h"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -185,7 +186,14 @@ void StructureDiagnosticsPanel::clearDrawing() {
 }
 
 void StructureDiagnosticsPanel::refresh() {
-  const auto r = construction::structuralDiagnostics(window_->modeler().document());
+  const auto ahead = diagnosticsAhead(window_, window_->modeler().document());  // lane guispeed1
+  if (!ahead) {
+    result_.clear();
+    status_->setText(tr("診断を中止しました。「モデルから更新」で診断し直します。"));
+    populate();
+    return;
+  }
+  const auto r = keptDiagnostics(*ahead);
   if (!r) {
     result_.clear();
     status_->setText(tr("診断できません: %1").arg(text(r.error())));

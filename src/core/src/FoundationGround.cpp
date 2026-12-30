@@ -12,6 +12,7 @@
 
 #include "FoundationSectionDraw.h"  // lane rebardraw1
 #include "GroundWork.h"
+#include "SillPacking.h"  // lane drawfix3
 #include "sbr/doc/FoundationInsulation.h"  // lane houses2
 
 #include "sbr/doc/ColumnCheck.h"  // docs/lanes/sheetnotes.md: the packing's kind
@@ -760,7 +761,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     {
       json all = in;  // lane bugfix1 (review 1): with the added 人通口 (the plan's record, not its inputs)
       if (const json passages = foundationPassageRows(manifest); !passages.empty()) all["passages"] = passages;
-      if (manifest.contains("passage_checks")) all["passage_checks"] = manifest.at("passage_checks");  // lane found2
+      if (manifest.contains("passage_checks")) all["passage_checks"] = foundationPassageChecks(document, root);  // lane found2
       addFoundationRebarRows(document, all, part, rows);
     }
     addFoundationOutdoorRows(document, manifest, part, rows);  // lane porch2
@@ -904,8 +905,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
   }
   {
     // docs/lanes/sheetnotes.md: its kind as given (構造の仕様 › 床下の換気: 気密パッキン for an insulated foundation).
-    const std::string vent = structuralSpecsOf(document).underfloorVent;
-    parts.packingName = std::string(vent == "airtight" ? "気密パッキン" : vent == "packing" ? "基礎パッキン（換気）" : "基礎パッキン") + " " + mm(packing);
+    parts.packingName = detail::packingKind(document) + " " + mm(packing);
   }
   // docs/lanes/sheetnotes.md (熊本 0-3 基礎断面詳細図): the stems' insulation as given (set_insulation on the foundation's stems).
   for (const Object& o : document.objects()) {
@@ -1089,7 +1089,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       dim(P(c - inner.stem / 2, inner.top), P(c + inner.stem / 2, inner.top), gp_Vec2d(0, seat - inner.top + U(12)));
       pitchOf(made.innerBars, -1e300, std::min(under - laid - U(8), widths));
       ink.names(innerNames, c + each + gap, namesInner, head, foots + U(6));
-      ink.words(P(c - each, foots - U(6)), "内部の立上り", 0, 1, 3.5);
+      ink.words(P(c - each, foots - U(6)), std::string("内部の立上り") + (works ? "（断面記号 F1 内部の立上り）" : ""), 0, 1, 3.5);  // lane drawfix2: as the plan marks it
       end = c + each + gap + namesInner;
       made.inner = true;
     }

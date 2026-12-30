@@ -12,7 +12,9 @@
 #include "../src/core/src/FoundationSectionDraw.h"
 #include "../src/core/src/MaterialMark.h"
 #include "../src/core/src/SectionInk.h"
+#include "sbr/OpeningSymbols.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/draw/Drawing.h"
 
@@ -170,6 +172,20 @@ TEST(Marks1, WhatIsInFrontAndTheWordsStopTheMarks) {
   }
 }
 
+TEST(Marks1, TheSillsBoltIsDrawnToItsBentEnd) {
+  draw::SectionInk ink(10);
+  doc::drawAnchorBolt(ink, 0, {12, 100, 700}, 600);
+  double foot = -1e300, low = 1e300;
+  for (const Item& i : ink.take())
+    if (i.pen == Pen::Visible)
+      for (const gp_Pnt2d& p : i.points) {
+        low = std::min(low, p.Y());
+        if (p.Y() < 113) foot = std::max(foot, p.X());
+      }
+  EXPECT_NEAR(low, 100, 1e-6);
+  EXPECT_NEAR(foot, 6 + 50, 1e-6);
+}
+
 TEST(Marks1, ACutAtOneToFiftyIsMarkedAndAtOneToAHundredOnlyOutlined) {
   doc::Modeler m;
   api::CommandApi api{m};
@@ -198,5 +214,136 @@ TEST(Marks1, ACutAtOneToFiftyIsMarkedAndAtOneToAHundredOnlyOutlined) {
       EXPECT_EQ(fills, 0);
       EXPECT_EQ(view->hatchPatterns, std::set<int>{7});
     }
+  }
+}
+
+namespace {
+struct Marks1Model : testing::Test {
+  doc::Modeler modeler;
+  sbr::api::CommandApi api{modeler};
+  json ok(const std::string& command, json args = json::object()) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump();
+    return r.value("result", json());
+  }
+};
+// The closed squares `side` wide round `c`, and the rings of `r` there.
+int squares(const std::vector<Item>& items, double side) {
+  return static_cast<int>(std::count_if(items.begin(), items.end(), [&](const Item& i) {
+    return i.kind == Item::Kind::Polyline && i.closed && i.points.size() == 4 && std::abs(i.points[0].Distance(i.points[1]) - side) < 1e-6 &&
+           std::abs(i.points[1].Distance(i.points[2]) - side) < 1e-6;
+  }));
+}
+int rings(const std::vector<Item>& items, double r) {
+  return static_cast<int>(std::count_if(items.begin(), items.end(), [&](const Item& i) { return i.kind == Item::Kind::Arc && std::abs(i.radius - r) < 1e-6; }));
+}
+int texts(const std::vector<Item>& items, const std::string& words) {
+  return static_cast<int>(std::count_if(items.begin(), items.end(), [&](const Item& i) { return i.kind == Item::Kind::Text && i.text == words; }));
+}
+}  // namespace
+
+TEST(Marks1, EachPipeHasItsOwnLine) {
+  const auto of = [](const char* system, double mm = 40) { return draw::pipeLine(draw::pipeStyle(system), {0, 0}, {mm * 50, 0}, 50); };
+  EXPECT_EQ(draw::itemDashes(draw::pipeStyle("water")).size(), 4u) << "a chain line";
+  EXPECT_TRUE(draw::itemDashes(draw::pipeStyle("hot_water")).empty()) << "unbroken";
+  EXPECT_EQ(draw::itemDashes(draw::pipeStyle("vent")).size(), 2u);
+  int strokes = 0;
+  for (const Item& i : of("hot_water")) strokes += std::abs(i.points[0].X() - i.points[1].X()) < 1e-6 && std::abs(i.points[0].Distance(i.points[1]) - 1.6 * 50) < 1e-6;
+  EXPECT_EQ(strokes, 3) << "one about every 12 mm";
+  EXPECT_EQ(texts(of("vent"), "V"), 1);
+  EXPECT_EQ(texts(of("gas"), "G"), 1);
+  EXPECT_EQ(texts(of("service"), "M"), 1);
+  EXPECT_EQ(of("vent", 5).size(), 1u) << "no room for its letter";
+  // The line is open round the letter: nothing white is laid over it.
+  for (const Item& i : of("gas"))
+    if (i.kind == Item::Kind::Line) EXPECT_FALSE(i.points[0].X() < 800 && i.points[1].X() > 800);
+}
+
+TEST_F(Marks1Model, ABasinIsTheSameOnEverySheet) {
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 120}, {"height", 2800}});
+  ok("place_fixture", {{"product", "amage-tank"}, {"position", {600, 500, 0}}});
+  const std::string site = ok("create_polygon", {{"points", {{-3000, -3000, 0}, {11000, -3000, 0}, {11000, 9000, 0}, {-3000, 9000, 0}}}})["id"];
+  ok("set_site_boundary", {{"outline", site}, {"source", "架空"}});
+  ok("set_site_drainage", {{"points", {{{"kind", "sewage_basin"}, {"at", {-600, 300}}, {"name", "No.1"}}, {{"kind", "rain_basin"}, {"at", {500, 6500}}},
+                                       {{"kind", "public_basin"}, {"at", {7800, -1500}}}, {{"kind", "downspout"}, {"at", {-200, 5400}}}}},
+                           {"source", "架空（例題）"}});
+  draw::ViewSpec spec = draw::sitePlanView();
+  spec.paperScale = 100;
+  const auto plan = draw::makeView(modeler.document(), spec);
+  ASSERT_TRUE(plan) << plan.error();
+  EXPECT_EQ(squares(plan->items, 320), 3);
+  EXPECT_EQ(rings(plan->items, 160), 1) << "the 汚水ます's alone";
+  EXPECT_EQ(rings(plan->items, 80), 1) << "the 竪樋";
+  EXPECT_EQ(texts(plan->items, "公"), 1);
+  for (const char* kind : {"sewage_basin", "rain_basin", "public_basin", "downspout"}) EXPECT_TRUE(plan->symbols.count("mep_mark:" + std::string(kind))) << kind;
+  const auto system = doc::plumbingSystemView(modeler.document(), 1);
+  EXPECT_EQ(squares(system.items, 3.2), 2) << "the 汚水ます and the 公共ます";
+  EXPECT_EQ(rings(system.items, 1.6), 1);
+  EXPECT_EQ(texts(system.items, "公"), 1);
+  EXPECT_TRUE(std::none_of(system.items.begin(), system.items.end(), [](const Item& i) { return i.pen == Pen::Hidden; })) << "no pipe is a hidden line";
+}
+
+TEST_F(Marks1Model, AWallAtOneToAHundredIsItsTwoLines) {
+  ok("create_wall", {{"points", {{0, 0}, {5460, 0}}}, {"type", "exterior_siding"}, {"height", 2700}});
+  draw::ViewSpec spec = draw::planView(1100);
+  spec.fill = true;
+  const auto lines = [&](double scale) {
+    spec.hatchScale = spec.paperScale = scale;
+    const auto v = draw::makeView(modeler.document(), spec);
+    EXPECT_TRUE(v) << v.error();
+    if (scale > 50) {
+      EXPECT_TRUE(v->hatchPatterns.empty());
+      EXPECT_TRUE(std::none_of(v->items.begin(), v->items.end(), [](const Item& i) { return i.kind == Item::Kind::Fill || i.pen == Pen::Hatch; }));
+    }
+    return std::count_if(v->items.begin(), v->items.end(), [](const Item& i) { return i.kind == Item::Kind::Line && std::abs(i.points[0].X() - i.points[1].X()) > 5000; });
+  };
+  const auto detail = lines(50), small = lines(100);
+  EXPECT_EQ(small, 2);
+  EXPECT_GT(detail, small);
+}
+
+TEST_F(Marks1Model, TheStairIsWalkedUpOnBothPlans) {
+  ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 120}, {"height", 5600}});
+  ok("create_slab", {{"outline", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}}}, {"top", 2900}, {"thickness", 24}});
+  const std::string stair = ok("create_stair", {{"path", {{1000, 4500}, {4500, 4500}}}, {"rise", 2900}, {"width", 780}})["id"];
+  ok("open_floor_for_stair", {{"stair", stair}});
+  for (const double floor : {0.0, 2900.0}) {
+    draw::ViewSpec spec = draw::planView(floor + 1100);
+    spec.depth = 1500, spec.paperScale = 100;
+    const auto v = draw::makeView(modeler.document(), spec);
+    ASSERT_TRUE(v) << v.error();
+    const auto ring = std::find_if(v->items.begin(), v->items.end(), [](const Item& i) { return i.kind == Item::Kind::Arc && std::abs(i.radius - 75) < 1e-6; });
+    if (floor == 0.0) {
+      ASSERT_NE(ring, v->items.end());
+      EXPECT_NEAR(ring->centre.X(), 1000, 1.0) << "where it begins";
+    } else {
+      EXPECT_EQ(ring, v->items.end()) << "its foot is under this floor's boards";
+    }
+    // The head's two strokes run back from its tip, towards the foot.
+    int head = 0;
+    for (const Item& i : v->items)
+      if (i.kind == Item::Kind::Line && std::abs(i.points[0].Distance(i.points[1]) - 200) < 1e-6 && std::abs(i.points[0].Y() - 4500) < 1.0) head += i.points[1].X() < i.points[0].X() - 100;
+    EXPECT_EQ(head, 2) << floor;
+    for (const auto& m : v->bracingMarks) EXPECT_NE(m.text, "下");
+  }
+}
+
+TEST_F(Marks1Model, ASlidingPairHasNoArrows) {
+  const std::string wall = ok("create_wall", {{"points", {{0, 0}, {5460, 0}}}, {"thickness", 120}, {"height", 2700}})["ids"][0];
+  ok("place_openings", {{"host", wall}, {"at", {2700, 0, 1000}}, {"face_normal", {0, -1, 0}}, {"width", 1650}, {"height", 1100}, {"sill", 900}, {"fitting", {{"type", "sliding_double"}}}});
+  draw::SymbolOptions o;
+  o.z = 1100;
+  EXPECT_EQ(draw::openingSymbols(modeler.document(), o).size(), 9u) << "two leaves and the short line where they meet";
+}
+
+TEST(Marks1, AFinishIsKnownByItsName) {
+  for (const auto& [words, mark] : {std::pair{"モルタル塗り", MarkOf::Plaster}, std::pair{"漆喰", MarkOf::Plaster}, std::pair{"磁器質タイル", MarkOf::Tile}, std::pair{"フロアタイル", MarkOf::None},
+                                    std::pair{"石膏ボード", MarkOf::None}, std::pair{"畳", MarkOf::Tatami}, std::pair{"FRP防水", MarkOf::Sheet}, std::pair{"防湿コンクリート", MarkOf::None},
+                                    std::pair{"フローリング", MarkOf::TimberFinish}})
+    EXPECT_EQ(draw::finishMarkOf(words), mark) << words;
+  for (const MarkOf m : {MarkOf::Plaster, MarkOf::Tile, MarkOf::Tatami, MarkOf::Sheet, MarkOf::TimberFinish}) {
+    EXPECT_FALSE(draw::materialMark({box(0, 0, 1000, 60)}, m, 10).empty()) << draw::markName(m);
+    EXPECT_EQ(draw::markOfPattern(draw::patternOf(m)), m);
   }
 }

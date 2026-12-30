@@ -250,8 +250,9 @@ TEST_F(Sitefix2, InnerWallsHaveNoPatternOfInsulation) {
   };
   const int before = lines(spec);
   spec.workInFull = true;
-  EXPECT_GT(before, 0) << "at 1:75 the framing's pattern was drawn";
-  EXPECT_LT(lines(spec), before);
+  // Lane marks1: at 1:75 neither set's wall has a pattern; only the × of the cut members (two at most) is left.
+  EXPECT_LE(before, 4);
+  EXPECT_EQ(lines(spec), before);
 }
 
 // B-8: a fitting on a wall from the nearest grid line (Y4 + 250), on the 平面詳細図 and the 天井伏図.

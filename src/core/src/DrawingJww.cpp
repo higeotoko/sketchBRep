@@ -116,7 +116,7 @@ JwPen jwPen(Pen pen) {
     case Pen::HeightLimit: return {4, 1, 11};
     case Pen::HeightReview: return {3, 2, 12};
     case Pen::FireLimit3: return {3, 2, 13};
-    case Pen::FireLimit5: return {3, 5, 14};
+    case Pen::FireLimit5: return {3, 7, 14};  // lane marks1: 二点鎖線
     case Pen::FireCompartment: return {7, 7, 15};
     case Pen::Boundary: return {2, 5, 0, 1};
     case Pen::Ground: return {5, 1, 1, 1};  // docs/303: group 1 layer 1
@@ -415,7 +415,10 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
     else if (e.kind == Element::Text && e.pen == Pen::Text) pen.color = 2;
     if (e.dash == 1) pen.type = 7;  // lane hlast: 二点鎖線
     if (e.dash == 2) pen.type = 4;  // lane hlast: 点線
-    if (e.dash == 3) pen.type = 3;  // lane smallfix8: 長い破線 (点線2)
+    if (e.dash == 3 || e.dash == 6 || e.dash == 7) pen.type = 3;  // lane smallfix8: 長い破線 (点線2)
+    if (e.dash == 4 || e.dash == 8) pen.type = 5;  // lane marks1: 一点鎖線
+    if (e.dash == 5) pen.type = 1;
+    if (e.dash == 9) pen.type = 2;
     switch (e.kind) {
       case Element::Line:
         a.object("CDataSen");

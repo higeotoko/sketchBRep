@@ -8,6 +8,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gp_Ax1.hxx>
@@ -43,6 +44,7 @@ struct FireCompartmentBoundary;
 struct FireCompartmentEquipment;
 struct FireEnvelope;  // docs/lanes/fire.md
 struct DetailDrawings;  // docs/lanes/kanabakari.md
+struct FollowPlan;      // lane guide2: OpeningFollow.h
 
 struct ObjectSummary {
   ObjectId id;
@@ -259,6 +261,20 @@ class Modeler {
   Document& document() { return document_; }
   const Document& document() const { return document_; }
   CommandStack& history() { return history_; }
+
+  // Lane guide2 (OpeningFollow.h): moving, resizing, adding or removing an opening takes the columns at its sides, its
+  // まぐさ・窓台 and the studs it cuts along, in the same undo step; what cannot give way is told. On from the start.
+  bool frameFollows() const { return frameFollows_; }
+  void setFrameFollows(bool on) { frameFollows_ = on; }
+  // Several edits of a wall's openings as one: the frame is looked at once, after the last of them.
+  Status asOneOpeningEdit(const ObjectId& host, const std::string& name, const std::function<Status()>& edit);
+  // What went along since it was last asked (each edit's), with the model before the first for the checks' comparison.
+  struct FrameFollowed {
+    ObjectId host;
+    std::shared_ptr<const FollowPlan> plan;
+    std::shared_ptr<const Document> before;
+  };
+  std::vector<FrameFollowed> takeFrameFollowed() { return std::exchange(frameFollowed_, {}); }
 
   // --- creation -----------------------------------------------------------
   Result<ObjectId> createRectangle(const geom::SketchPlane& plane, double width, double height,
@@ -1744,6 +1760,13 @@ class Modeler {
   // `fitting`, as one undo step.
   Result<ObjectId> withFitting(const ObjectId& host, const std::string& fitting,
                                const std::function<Result<ObjectId>()>& cut);
+  // Lane guide2: `edit` with the frame following the openings of `host`, unless one round it already sees to that.
+  template <class R>
+  R followed(const ObjectId& host, const std::string& name, const std::function<R()>& edit);
+  bool followsNow() const { return frameFollows_ && followDepth_ == 0; }
+  bool frameFollows_ = true;
+  int followDepth_ = 0;
+  std::vector<FrameFollowed> frameFollowed_;
   // Walls along `points`, each the band [o, o + thickness] to the left of its segment, tagged
   // kind = wall plus `attributes`; one undo step.
   Result<std::vector<ObjectId>> createWallBands(std::vector<gp_Pnt> points, double thickness, double height, double o,

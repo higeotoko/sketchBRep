@@ -193,7 +193,7 @@ std::vector<double> penDashes(Pen pen) {
     case Pen::Hidden: return {1.5, 0.75};
     case Pen::HeightReview: return {2.0, 1.0};
     case Pen::FireLimit3: return {5.0, 1.2};
-    case Pen::FireLimit5: return {5.0, 1.2, 0.5, 1.2};
+    case Pen::FireLimit5: return {5.0, 1.2, 0.5, 1.2, 0.5, 1.2};  // lane marks1: two dots, not the boundary's chain line
     case Pen::FireCompartment: return {6.0, 1.0, 0.45, 1.0, 0.45, 1.0};
     case Pen::Grid:
     case Pen::Level: return {8.0, 1.0, 0.5, 1.0};  // dash-dot
@@ -205,7 +205,10 @@ std::vector<double> penDashes(Pen pen) {
 std::vector<double> itemDashes(const Item& item) {  // lane hlast
   if (item.dash == 1) return {6.0, 1.0, 0.45, 1.0, 0.45, 1.0};  // 二点鎖線
   if (item.dash == 2) return {0.4, 0.8};                         // 点線
-  if (item.dash == 3) return {4.0, 1.2};                         // lane smallfix8: 長い破線 (地区計画の壁面の位置の限度の線)
+  if (item.dash == 3 || item.dash == 6 || item.dash == 7) return {4.0, 1.2};  // lane smallfix8: 長い破線 (地区計画の壁面の位置の限度の線); marks1: 通気・ガス
+  if (item.dash == 4 || item.dash == 8) return {4.0, 0.8, 0.5, 0.8};          // lane marks1: 一点鎖線 (給水・引込み)
+  if (item.dash == 5) return {};                                              // lane marks1: 実線 (給湯; its strokes are lines of their own)
+  if (item.dash == 9) return {2.4, 0.9};                                      // lane marks1: 破線 (外壁後退ライン)
   return penDashes(item.pen);
 }
 
@@ -1526,7 +1529,7 @@ void hatchFace(const Item& fill, double a0, double au, double av, const std::vec
     if (area.empty()) continue;
     const MarkLines lines = materialMark(area, material, scale, g > 1e-9 ? gp_Vec2d(-av / g, au / g) : gp_Vec2d(0, 0));
     if (std::any_of(lines.begin(), lines.end(), [&](const auto& l) { return !spec || inWindow(*spec, l.first, l.second); })) patterns.insert(band.pattern);
-    for (Item& i : markItems(lines, material == MarkOf::TimberLayer ? 0.25 : 0)) out.push_back(std::move(i));
+    for (Item& i : markItems(lines, markWidth(material))) out.push_back(std::move(i));
   }
 }
 
@@ -1556,6 +1559,8 @@ int hatchPattern(const std::string& name, const std::string& role, int filled = 
   if (timber) return filled ? filled : 2;
   for (const char* word : {"合板", "野地板", "面材"})
     if (name.find(word) != std::string::npos) return 1;
+  if (detail)
+    if (const MarkOf m = finishMarkOf(name); m != MarkOf::None) return patternOf(m);  // lane marks1
   if (detail && name.find("コンクリート") != std::string::npos) {  // lane marks1 (blocks, panels and forms are not)
     for (const char* word : {"ブロック", "パネル", "気泡", "型枠", "板"})
       if (name.find(word) != std::string::npos) return 0;
@@ -1574,6 +1579,15 @@ int concretePatternOf(const doc::Object& o) {
   static const std::set<std::string> kReinforced = {"foundation_stem", "foundation_footing", "foundation_slab", "foundation_edge_footing", "foundation_ground_beam",
                                                     "foundation_pad", "foundation_step", "foundation_post_footing", "foundation_terrace", "foundation_earth_floor", "porch"};
   return kReinforced.count(kind->second) ? 7 : 0;
+}
+// Lane marks1: the marks that need 1:10 or larger: the sheets' lines and the finishes'.
+bool fineMark(int pattern) {
+  const MarkOf m = markOfPattern(pattern);
+  return m == MarkOf::Plywood || m == MarkOf::Plaster || m == MarkOf::TimberFinish || m == MarkOf::Tile || m == MarkOf::Tatami || m == MarkOf::Sheet;
+}
+// Lane marks1: a plan too small for a wall's layers (1:75, 1:100): its two faces with the posts between them, nothing filled.
+bool plainWalls(const ViewSpec& spec) {
+  return spec.kind == ViewKind::Plan && !doc::planDetail(spec) && std::max(spec.hatchScale, spec.paperScale) > kMarkedScale;
 }
 int filledInsulation(const doc::Object& o) {
   const std::string text = doc::Modeler::insulationText(o);
@@ -1597,6 +1611,7 @@ std::vector<Item> layerMarks(double x0, double y0, double x1, double y1, bool up
   for (const LayerBand& l : layers) {
     const int filled = l.filled.empty() ? 0 : insulationPatternOf(l.filled) ? insulationPatternOf(l.filled) : 3;
     bands.push_back({d, d + l.thickness, hatchPattern(l.name, l.role, filled, true)});
+    if (scale > 10.0 && bands.back().pattern != 1 && fineMark(bands.back().pattern)) bands.back().pattern = 0;  // lane marks1
     d += l.thickness;
   }
   Item face;
@@ -2458,6 +2473,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       };
       for (const auto& wall : drainage.walls) {
         const auto pts = polyline(wall.points, Pen::Cut);
+        view.items.back().legend = detail::kRetainingWallLegend;  // lane marks1
         // ticks on the left of the line (the side it holds up), as retaining walls are drawn
         for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
           gp_Vec2d along(pts[i], pts[i + 1]);
@@ -2480,14 +2496,32 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.bracingMarks.push_back(View::BracingMark::led(at.Translated(-left * (2.0 * sp)), at, text, 2.5));
       }
       for (const auto& sewer : drainage.sewers) {
-        const auto pts = polyline(sewer.points, Pen::Grid);
+        const auto pts = polyline(sewer.points, Pen::Visible);
+        view.items.back().dash = 4;  // lane marks1: a thick chain line (the grids' and the centre lines' are thin)
+        view.items.back().width = 0.5;
+        view.items.back().legend = detail::kSewerLegend;
         const auto [at, angle, left] = middle(pts);
         (void)angle;
         view.bracingMarks.push_back(View::BracingMark::led(at.Translated(left * (2.0 * sp)), at,
                                                                sewer.label.empty() ? std::string("公共下水道") : sewer.label, 2.5));
       }
       for (const auto& route : drainage.routes) {
-        const auto pts = polyline(route.points, Pen::Visible);
+        auto pts = polyline(route.points, Pen::Visible);
+        // Lane marks1: from the edge of the one sign to the edge of the other (a line through 「公」 or a ×, else).
+        for (const bool end : {false, true}) {
+          gp_Pnt2d& tip = end ? pts.back() : pts.front();
+          const gp_Vec2d d(tip, end ? pts[pts.size() - 2] : pts[1]);
+          for (const auto& point : drainage.points) {
+            if (uv(point.at).Distance(tip) > 1.0 || d.Magnitude() < 1e-6) continue;
+            const double m = d.Magnitude(), edge = point.kind == "downspout" ? 0.8 * sp
+                                                 : point.kind == "manhole" ? 1.6 * sp
+                                                                           : 1.6 * sp * m / std::max(std::abs(d.X()), std::abs(d.Y()));
+            if (m > edge + 2.0 * sp) tip.Translate(d * (edge / m));
+            break;
+          }
+        }
+        view.items.back().points = pts;
+        view.items.back().legend = detail::kDrainRouteLegend;
         // the way the water goes: an arrowhead at the downstream end
         const gp_Pnt2d tip = pts.back(), from = pts[pts.size() - 2];
         gp_Vec2d back(tip, from);
@@ -2528,31 +2562,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const auto& point : drainage.points) {
         const gp_Pnt2d c = uv(point.at);
         const double r = 1.6 * sp;
-        // Lane rule13b: a 竪樋 is a small square at the wall (the rain's way starts there), 「竪」 and its name beside it.
+        // Lane marks1: each kind's own sign, the same on every sheet and in the legend (mepSymbol).
+        const std::string sign = "mep_mark:" + point.kind;
+        for (Item& i : mepSymbol(sign, c, sp)) view.items.push_back(std::move(i));
+        view.symbols.insert(sign);
+        if (point.kind == "public_basin")  // the lines stop at its 「公」 (a dimension's, the 道路境界線's)
+          view.blanks.push_back({c.Translated(gp_Vec2d(-1.4, -1.4) * sp), c.Translated(gp_Vec2d(1.4, 1.4) * sp)});
+        // Lane rule13b: a 竪樋 at the wall (the rain's way starts there), 「竪」 and its name beside it.
         if (point.kind == "downspout") {
           const double h = 0.8 * sp;
-          Item box;
-          box.kind = Item::Kind::Polyline;
-          box.pen = Pen::Visible;
-          box.closed = true;
-          box.points = {c.Translated(gp_Vec2d(-h, -h)), c.Translated(gp_Vec2d(h, -h)), c.Translated(gp_Vec2d(h, h)), c.Translated(gp_Vec2d(-h, h))};
-          view.items.push_back(box);
           std::string text = "竪" + (point.name.empty() ? std::string() : " " + point.name);
           if (!point.note.empty()) text += " " + point.note;
           view.bracingMarks.push_back(View::BracingMark::led(c.Translated(gp_Vec2d(h * 3.0, h * 2.0)), c, text, view.markTextHeight));
           continue;
-        }
-        Item circle;
-        circle.kind = Item::Kind::Arc;
-        circle.pen = Pen::Visible;
-        circle.centre = c;
-        circle.radius = r;
-        circle.start = 0;
-        circle.sweep = 2 * M_PI;
-        view.items.push_back(circle);
-        if (point.kind == "public_basin") {  // a double circle
-          circle.radius = r * 1.35;
-          view.items.push_back(circle);
         }
         // its kind and name beside it, where clear (the pipes run through the basins' centres)
         const std::string mark = point.kind == "sewage_basin" ? "汚" : point.kind == "rain_basin" ? "雨" :
@@ -2582,12 +2604,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           view.bracingMarks.back().longer = text + "（敷地内）";
         }
       }
-      // Lane septic (docs/lanes/septic.md): the septic tank where it is (its size when given, else a mark), crossed, with
+      // Lane septic (docs/lanes/septic.md): the septic tank where it is (its size when given, else a mark), with
       // its name, people and where its water goes (表一（四） 配置図「浄化槽の位置及び…放流水の放流先又は放流方法」).
       const int tanks = static_cast<int>(drainage.septicTanks.size());
       for (int k = 0; k < tanks; ++k) {
         const doc::SepticTank& t = drainage.septicTanks[static_cast<std::size_t>(k)];
-        const double hw = t.widthMm > 0 ? t.widthMm / 2 : 2.0 * sp, hl = t.lengthMm > 0 ? t.lengthMm / 2 : 1.2 * sp;
+        const double hw = t.widthMm > 0 ? t.widthMm / 2 : 4.4 * sp, hl = t.lengthMm > 0 ? t.lengthMm / 2 : 1.7 * sp;
         Item box;
         box.kind = Item::Kind::Polyline;
         box.pen = Pen::Visible;
@@ -2595,8 +2617,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         box.points = {uv({t.at[0] - hw, t.at[1] - hl}), uv({t.at[0] + hw, t.at[1] - hl}), uv({t.at[0] + hw, t.at[1] + hl}),
                       uv({t.at[0] - hw, t.at[1] + hl})};
         view.items.push_back(box);
-        view.items.push_back(line(Pen::Visible, box.points[0], box.points[2]));
-        view.items.push_back(line(Pen::Visible, box.points[1], box.points[3]));
+        // Lane marks1: its name in it, not a cross (the crossed box is the 雨水ます).
+        if (hw >= 4.2 * sp && hl >= 1.6 * sp)
+          for (Item& i : mepSymbol("mep_mark:septic_tank", uv(t.at), sp))
+            if (i.kind == Item::Kind::Text) view.items.push_back(std::move(i));
+        view.symbols.insert("mep_mark:septic_tank");
         std::string text = doc::septicTankLabel(t, k, tanks);
         if (t.people) {
           char buf[32];
@@ -2607,18 +2632,6 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.bracingMarks.push_back(View::BracingMark::led(uv({t.at[0], t.at[1] + hl}).Translated(gp_Vec2d(0, 2.5 * sp)), uv({t.at[0], t.at[1] + hl}), text,
                                                                view.markTextHeight));
       }
-      std::string legend = "排水：";
-      std::set<std::string> kinds;
-      for (const auto& p : drainage.points) kinds.insert(p.kind);
-      for (const char* k : {"sewage_basin", "rain_basin", "public_basin", "manhole", "downspout"})
-        if (kinds.count(k))
-          legend += std::string(legend.size() > 9 ? "　" : "") +
-                    (std::string(k) == "sewage_basin" ? "○汚 " : std::string(k) == "rain_basin" ? "○雨 " :
-                     std::string(k) == "public_basin" ? "◎公 " : std::string(k) == "downspout" ? "□竪 " : "○M ") + doc::drainagePointName(k);
-      if (!drainage.routes.empty()) legend += "　実線と矢印：排水管と流れる向き";
-      if (!drainage.sewers.empty()) legend += "　一点鎖線：公共下水道";
-      if (tanks > 0) legend += "　対角線の四角：浄化槽（法第31条第2項）";
-      if (legend != "排水：") view.calculationNotes.push_back(legend);
       if (drainage.disposal == "septic") {
         std::string words = "汚水の処理：浄化槽";
         for (int k = 0; k < tanks; ++k) {
@@ -2632,8 +2645,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.calculationNotes.push_back("汚水の処理：公共下水道");
       }
       (void)words;
-      if (!drainage.walls.empty()) view.calculationNotes.push_back("太線とひげ：擁壁（ひげの側が高い）");
-      else if (drainage.noRetainingWall) view.calculationNotes.push_back("擁壁：なし");
+      if (drainage.walls.empty() && drainage.noRetainingWall) view.calculationNotes.push_back("擁壁：なし");
       view.calculationNotes.push_back("排水・擁壁の根拠：" + drainage.source);
     }
     // Lane rule13b (規則第1条の3 表一（い）配置図「…ためますその他これらに類する施設の位置及び排出経路」): the rain's way from
@@ -2657,7 +2669,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.items.push_back(l);
         return l.points;
       };
-      bool removed = false, fence = false, wall = false;
+      bool removed = false;
       for (const auto& f : fences.fences) {
         const bool gone = f.status == "remove";
         const bool wallExisting = f.status == "existing" || (f.structure == "cb_fence" && f.baseExisting);
@@ -2666,19 +2678,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::vector<gp_Pnt2d> centre;
         for (const auto& p : f.points) centre.push_back(uv(p));
         if (f.structure != "fence") {
-          wall = true;
           // the wall's two faces (at least 1 mm apart on paper, so they read as two lines)
           const double half = std::max(f.thicknessMm > 0 ? f.thicknessMm / 2 : 75.0, 0.5 * sp);
           const auto side = doc::offsetFenceLine(f.points, half), other = doc::offsetFenceLine(f.points, -half);
           polyline(side, wallPen);
+          view.items.back().legend = detail::kBlockWallLegend;  // lane marks1
           polyline(other, wallPen);
+          view.items.back().legend = detail::kBlockWallLegend;
           // the ends closed
           view.items.push_back(line(wallPen, uv(side.front()), uv(other.front())));
           view.items.push_back(line(wallPen, uv(side.back()), uv(other.back())));
         }
         if (f.structure == "fence" || f.structure == "cb_fence") {
-          fence = true;
-          if (f.structure == "fence") polyline(f.points, fencePen);
+          if (f.structure == "fence") polyline(f.points, fencePen), view.items.back().legend = detail::kFenceLegend;
           // ticks across the line, about every 1.5 mm on paper
           for (std::size_t i = 0; i + 1 < centre.size(); ++i) {
             gp_Vec2d along(centre[i], centre[i + 1]);
@@ -2689,6 +2701,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             for (double d = 0.75 * sp; d < length; d += 1.5 * sp) {
               const gp_Pnt2d p = centre[i].Translated(along * d);
               view.items.push_back(line(fencePen, p.Translated(left * (0.6 * sp)), p.Translated(-left * (0.6 * sp))));
+              view.items.back().legend = detail::kFenceLegend;
             }
           }
         }
@@ -2723,10 +2736,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           view.bracingMarks.push_back(View::BracingMark::led(mid.Translated(right * (2.5 * sp)), mid, mark + doc::fenceLabel(f), 2.5));
         }
       }
-      std::string legend = "塀：";
-      if (wall) legend += "二重線＝ブロック等の塀（壁の厚さ）";
-      if (fence) legend += std::string(wall ? "、" : "") + "線を横切るひげ＝フェンス";
-      legend += "。太線 新設・細線 既存" + std::string(removed ? "・破線と× 撤去" : "") +
+      std::string legend = "塀：太線 新設・細線 既存" + std::string(removed ? "・破線と× 撤去" : "") +
                 "。高さは塀の足元の低い側の地盤（擁壁の上は天端）から";
       view.calculationNotes.push_back(legend);
       if (!fences.source.empty()) view.calculationNotes.push_back("塀の根拠：" + fences.source);
@@ -3540,6 +3550,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // Lane marks1: where the materials have their marks nothing is filled with grey (they are read in black and white).
         const bool markedCut = spec.hatchScale > 0.0 && (spec.kind == ViewKind::Section ? spec.hatchScale <= kMarkedScale : spec.kind == ViewKind::Plan && spec.hatchScale <= 20.0);
         const int concrete = markedCut ? concretePatternOf(o) : 0;
+        const bool plainWall = plainWalls(spec) && o.attributes.count("kind") && o.attributes.at("kind") == "wall";
         if (spec.hatchScale > 0.0) {
           const bool detailHatch = spec.hatchScale <= 50.0 ||  // lane draw4: a detail's scale (1:50 or finer)
                                    (spec.workInFull && (spec.mep || spec.framingPreset == doc::kCeilingPlanPreset));  // lane sitefix2 (B-6)
@@ -3612,6 +3623,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 d += l.thickness;
               }
             }
+          } else if (const auto board = o.attributes.find("kind"); !usage && markedCut && std::abs(n.Z()) < 0.5 && board != o.attributes.end() &&
+                                                                   board->second == "floor_sheathing") {
+            // Lane marks1: the floor's plywood cut upright: the sheets' lines (at 1:10 and larger, below).
+            const Bnd_Box box = geom::exactBounds(worldCopy());
+            const double top = box.CornerMax().Z();
+            acrossOf = [top](const gp_Pnt& w) { return top - w.Z(); };
+            bands.push_back({0.0, top - box.CornerMin().Z(), patternOf(MarkOf::Plywood)});
           } else if (const auto k = o.attributes.find("kind"); !usage && k != o.attributes.end() && o.attributes.count("frame_key") &&
                                                                  !o.attributes.count("display_only")) {
             // Lane structdraw (A-6): a frame member cut (土台・桁・胴差・梁・柱・垂木 ...) is structural timber: its cut
@@ -3633,14 +3651,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               acrossOf = [](const gp_Pnt&) { return 0.0; };
               bands.push_back({-1.0, 1.0, kAuxiliary.count(k->second) ? 4 : 5});
             }
+          } else if (markedCut && k != o.attributes.end() && (k->second == "entrance_step" || (k->second == "stair" && doc::stairInWorld(document, o) && doc::stairInWorld(document, o)->style == "boards"))) {
+            // Lane marks1: the 上がり框, and a stair of boards: what is seen of them is finished wood.
+            acrossOf = [](const gp_Pnt&) { return 0.0; };
+            bands.push_back({-1.0, 1.0, patternOf(MarkOf::TimberFinish)});
           } else if (!usage && concrete != 0) {
             acrossOf = [](const gp_Pnt&) { return 0.0; };
             bands.push_back({-1.0, 1.0, concrete});
           }
-          // The sheets' lines only where there is room for them between a sheet's two faces (1:10 and larger).
+          // The sheets' lines only where there is room for them between a sheet's two faces (1:10 and larger); lane marks1:
+          // the finishes' marks too.
           if (spec.hatchScale > 10.0)
             for (HatchBand& b : bands)
-              if (b.pattern == 1) b.pattern = 0;
+              if (fineMark(b.pattern)) b.pattern = 0;
+          if (plainWall) bands.clear();
         }
         // The cut areas: faces of the kept part on the plane (solids only).
         if ((spec.fill || !bands.empty()) && (kind == doc::ObjectKind::Solid || kind == doc::ObjectKind::Instance)) {
@@ -3744,7 +3768,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 }
               }
             }
-            if (spec.fill && !markedCut)
+            if (spec.fill && !markedCut && !plainWall)
               for (Item& f : faceFill) fills.push_back(std::move(f));
           }
         }
@@ -4100,6 +4124,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     SymbolOptions symbols;
     symbols.z = spec.frame.Location().Z();
     symbols.only = &drawn;
+    if (spec.paperScale > 0) symbols.paper = spec.paperScale;  // lane marks1
     for (const TopoDS_Edge& e : openingSymbols(document, symbols))
       addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, view.items);
     // Lane drawfix2 (docs/453 D-8): every opening of the storey is on its plan. The ones the cut does not pass through
@@ -4123,7 +4148,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // openings cut open through the cut (the model's layer lines stop at the openings the cut passes only).
     // Not on a bracing plan (docs/333: its walls are single lines): it draws no bodies, so `drawn` is empty there, which
     // wallLayerLines takes as every wall (例題H A-53: the layers of all of them, a 下屋's reaching past the floor too).
-    const auto layerEdges = spec.bracingFloor.empty() ? doc::Modeler::wallLayerLines(document, symbols.z, drawn)
+    const auto layerEdges = spec.bracingFloor.empty() && !plainWalls(spec) ? doc::Modeler::wallLayerLines(document, symbols.z, drawn)
                                                       : std::vector<std::pair<gp_Pnt, gp_Pnt>>{};
     for (const auto& [a, b] : layerEdges) {
       std::vector<std::pair<double, double>> gaps;  // along a→b, 0..1
@@ -4171,9 +4196,30 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (const Bnd_Box box = document.worldBounds(of); !box.IsVoid()) out = {uv(box.CornerMin()), uv(box.CornerMax())};
         return out;
       };
-      // docs/351: a stair coming up to this floor (its top under the cut, the floor's boards round it): its walking
-      // line where the stairwell shows it, an arrow head at its lower end pointing down the stair, and "下" by the top,
-      // as plans of an upper floor mark the stair going down. The foot's "上" belongs to the floor below.
+      // Lane marks1: the walking line from the foot up, a small open ring where it begins and its head where it goes to.
+      const auto stairWalk = [&](const std::vector<std::pair<gp_Pnt, gp_Pnt>>& way, bool foot) {
+        const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0, ring = foot ? 0.75 * paper : 0.0;
+        for (std::size_t i = 0; i < way.size(); ++i) {
+          gp_Pnt2d a = uv(way[i].first);
+          const gp_Pnt2d b = uv(way[i].second);
+          const gp_Vec2d d(a, b);
+          if (i == 0 && foot && d.Magnitude() > ring + 1.0) {
+            Item start;
+            start.kind = Item::Kind::Arc;
+            start.pen = Pen::Visible;
+            start.centre = a;
+            start.radius = ring;
+            start.sweep = 2 * M_PI;
+            view.items.push_back(std::move(start));
+            a.Translate(d.Normalized() * ring);
+          }
+          view.items.push_back(line(Pen::Visible, a, b));
+          if (i + 1 != way.size() || d.Magnitude() < 1e-9) continue;
+          for (const double turn : {0.45, -0.45}) view.items.push_back(line(Pen::Visible, b, b.Translated(d.Normalized().Rotated(turn) * (-2.0 * paper))));
+        }
+      };
+      // docs/351: a stair coming up to this floor (its top under the cut, the floor's boards round it): its walking line where
+      // the stairwell shows it. "上" by the foot belongs to the floor below.
       const std::vector<FloorCover> cover = stair->base + stair->rise < symbols.z
                                                 ? floorCover(document, stair->base + stair->rise, symbols.z)
                                                 : std::vector<FloorCover>{};
@@ -4197,40 +4243,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             }
           }
         }
-        for (const auto& [a, b] : seen) view.items.push_back(line(Pen::Visible, uv(a), uv(b)));
-        if (!seen.empty()) {
-          const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
-          const auto& [low, next] = seen.front();
-          gp_Vec2d down(uv(next), uv(low));
-          if (down.Magnitude() > 1e-9) {
-            down.Normalize();
-            const gp_Pnt2d tip = uv(low);
-            for (const double turn : {0.45, -0.45}) {
-              const gp_Vec2d back = down.Rotated(turn).Reversed() * (2.0 * paper);
-              view.items.push_back(line(Pen::Visible, tip, gp_Pnt2d(tip.XY() + back.XY())));
-            }
-          }
-          if (spec.annotations) {
-            const gp_Pnt top = seen.back().second, before = seen.back().first;
-            gp_Vec2d up(uv(before), uv(top));
-            Item word;
-            word.kind = Item::Kind::Text;
-            word.pen = Pen::Text;
-            const gp_Vec2d side = up.Magnitude() > 1e-9 ? gp_Vec2d(-up.Y(), up.X()).Normalized() : gp_Vec2d(1, 0);
-            const gp_Vec2d back = up.Magnitude() > 1e-9 ? up.Normalized().Reversed() : gp_Vec2d(0, 0);
-            word.points = {gp_Pnt2d(uv(top).XY() + back.XY() * (3.0 * paper) + side.XY() * (2.0 * paper))};
-            // docs/369: close by where clear (over the treads it ran through their lines), as an opening's mark
-            View::BracingMark down{word.points.front(), "下", 2.5, true};
-            down.target = gp_Pnt2d(uv(top).XY() + back.XY() * (3.0 * paper));  // lane drawpolish1: on the stair's line
-            if (spec.workInFull || spec.forWork) down.on = onTreads(o);
-            view.bracingMarks.push_back(std::move(down));
-          }
-        }
+        // Lane marks1: as on the storey below: the ring where it begins, the head where it comes up; the way is always up.
+        if (!seen.empty()) stairWalk(seen, seen.front().first.Distance(marks->walk.front()) < 25.0);
         continue;
       }
-      for (std::size_t i = 1; i < marks->walk.size(); ++i)
-        view.items.push_back(line(Pen::Visible, uv(marks->walk[i - 1]), uv(marks->walk[i])));
-      for (const auto& [a, b] : marks->arrow) view.items.push_back(line(Pen::Visible, uv(a), uv(b)));
+      std::vector<std::pair<gp_Pnt, gp_Pnt>> way;
+      for (std::size_t i = 1; i < marks->walk.size(); ++i) way.emplace_back(marks->walk[i - 1], marks->walk[i]);
+      stairWalk(way, true);
       for (std::size_t i = 1; i < marks->breakLine.size(); ++i)
         view.items.push_back(line(Pen::Visible, uv(marks->breakLine[i - 1]), uv(marks->breakLine[i])));
       // Lane drawfix2 (docs/453 D-10): the stair past the break line (over the cut) in the hidden pen, its treads and
@@ -4247,6 +4266,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         up.kind = Item::Kind::Text;
         up.pen = Pen::Text;
         up.points = {uv(marks->label)};
+        // Lane marks1: before the foot, past the ring where the walking line begins.
+        if (marks->walk.size() >= 2)
+          if (const gp_Vec2d d(uv(marks->walk[0]), uv(marks->walk[1])); d.Magnitude() > 1.0)
+            up.points = {uv(marks->walk[0]).Translated(d.Normalized() * (-3.0 * (spec.paperScale > 0 ? spec.paperScale : 100.0)))};
         // docs/369: close by where clear (over the treads it ran through their lines), as an opening's mark
         View::BracingMark mark{up.points.front(), "上", 2.5, true};
         // lane drawfix2 (D-10): by its own stair (within 600 of its plan), not wherever a clear place is (例題N: over
@@ -6652,6 +6675,38 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             return false;
           };
           if (tryAs(one)) continue;
+          // Lane marks1 (例題E 1 階 洗面・浴室, its 床下点検口 in the way of four lines): the name with its area under it, before the
+          // name alone.
+          if (b.count > 2) {
+            const auto shortened = [&] {
+              const std::vector<Item> kept(view.items.begin() + static_cast<std::ptrdiff_t>(b.first), view.items.begin() + static_cast<std::ptrdiff_t>(b.first + b.count));
+              for (int ring = 0; ring <= 16; ++ring)
+                for (int i = -ring; i <= ring; ++i)
+                  for (int j = -ring; j <= ring; ++j) {
+                    if (std::max(std::abs(i), std::abs(j)) != ring) continue;
+                    bool clear = true;
+                    std::vector<Item> two{kept[0], kept[1]};
+                    for (Item& t : two) {
+                      t.points.front().SetCoord(t.points.front().X() + i * step, t.points.front().Y() + j * step);
+                      clear = clear && textFitsInside(t, outline->second, sp, 0.3) && textIsClear(t, others, sp, 0.8) && !(byWallLines.count(b.room) && onAnotherRoom(t));
+                    }
+                    if (!clear) continue;
+                    view.items[b.first] = two[0], view.items[b.first + 1] = two[1];
+                    for (std::size_t k = b.first + 2; k < b.first + b.count; ++k) view.items[k].text.clear();
+                    return true;
+                  }
+              return false;
+            };
+            if (shortened()) {
+              const std::string note = "天井高・床の高さを書く場所が無い室（仕上げ表）：";
+              const auto of = names.find(b.room);
+              const std::string name = of != names.end() && !of->second.empty() ? of->second : view.items[b.first].text;
+              auto it = std::find_if(view.calculationNotes.begin(), view.calculationNotes.end(), [&](const std::string& n) { return n.rfind(note, 0) == 0; });
+              if (it == view.calculationNotes.end()) view.calculationNotes.push_back(note + name);
+              else if (it->find(name) == std::string::npos) *it += "・" + name;
+              continue;
+            }
+          }
           // Lane sheeteyes2 (例題J の平面図の注3 「クローゼット・クローゼット」): these tags are placed more than once, and the
           // first line may hold the area and the height already ("クローゼット (0.83 m²) (CH2400)"): the room's own name.
           const auto named = names.find(b.room);
@@ -7600,10 +7655,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             int most = 0;
             for (const auto& [by, n] : next)
               if (n > most && static_cast<double>(by) < step + 1.0) every = static_cast<double>(by), most = n;
+            if (most > 0) {  // lane drawfix2: as they are, not to the millimetre (the 割付's note beside said 447.5 for 448)
+              double sum = 0;
+              int n = 0;
+              for (std::size_t k = start; k <= end; ++k)
+                for (const double by : beside[row[k]][static_cast<std::size_t>(axis)])
+                  if (std::abs(by - every) < 0.6) sum += by, ++n;
+              if (n > 0) every = sum / n;
+            }
             if (!next.empty()) one.spacing = every;
-            char pitch[32];
-            std::snprintf(pitch, sizeof pitch, " @%.0f", every);
-            one.text += pitch;
+            one.text += " @" + placing::tenths(every);
             view.members.push_back(one);
             for (std::size_t k = start; k <= end; ++k) done[row[k]] = true;
             start = end + 1;
@@ -7723,9 +7784,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             View::MemberMark one = marks[row[row.size() / 2]];
             char text[96];
             if (low == high)
-              std::snprintf(text, sizeof text, "R%02d%s @%.0f", low, parsed[first].section.c_str(), step);
+              std::snprintf(text, sizeof text, "R%02d%s @%s", low, parsed[first].section.c_str(), placing::tenths(step).c_str());
             else
-              std::snprintf(text, sizeof text, "R%02d ほか%s @%.0f", low, parsed[first].section.c_str(), step);
+              std::snprintf(text, sizeof text, "R%02d ほか%s @%s", low, parsed[first].section.c_str(), placing::tenths(step).c_str());
             one.text = text;
             view.members.push_back(one);
             break;
@@ -7946,12 +8007,8 @@ std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, cons
     ring(P(-0.8, -0.5), 0.45);
     ring(P(0.8, -0.5), 0.45);
     ring(P(0, 0.55), 0.45);
-  } else if (kind == "floor_hatch") {
-    // Lane draw3 (製図レビュー その3 N-2: one sign for one thing on a sheet): a lid in the floor, a square in the hidden pen
-    // (破線) with no cross; the crossed square ⊠ is the 管柱's (docs/340).
-    box(1.5, 1.5);
-    out.back().pen = Pen::Hidden;
-  } else if (kind == doc::kCeilingHatchKind) {
+  } else if (kind == "floor_hatch" || kind == doc::kCeilingHatchKind) {
+    // (lane marks1: the floor's as the ceiling's; it was a dashed square)
     // Lane ceiling1: 点検口 is a crossed square (建築工事設計図書作成基準 令和2年改定 別表1), here in its frame: the crossed square
     // alone is the 管柱's on these sheets (docs/340).
     box(1.5, 1.5);

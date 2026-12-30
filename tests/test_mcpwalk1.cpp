@@ -3,6 +3,7 @@
 // that could not be deleted from a wall with mitred corners, a stair's opened slab still said to be closed.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -288,7 +289,21 @@ TEST_F(Mcpwalk1, ABatchAnswersShortAndItsStepsReadEachOtherWhole) {
   ASSERT_EQ(brief["results"].size(), 4u);
   EXPECT_TRUE(brief["results"][0]["result"]["frame"].is_string());
   EXPECT_TRUE(brief["results"][1]["result"]["foundation"].is_string());
-  EXPECT_EQ(brief["results"][0]["result"].value("warnings", json()).size(), whole["result"]["results"][0]["result"].value("warnings", json()).size());
+  // Every warning is kept; the columns left out in openings, a line each before, are one line naming them all (lane wallsfirst2).
+  const json kept = brief["results"][0]["result"].value("warnings", json::array());
+  const std::string words = kept.dump();
+  const std::string omitted = "開口の中の柱を省きました: ";
+  std::size_t others = 0;
+  for (const json& w : whole["result"]["results"][0]["result"].value("warnings", json::array())) {
+    const std::string line = w.get<std::string>();
+    if (line.rfind(omitted, 0) == 0) {
+      EXPECT_TRUE(has(words, line.substr(omitted.size(), line.find(" / ") - omitted.size()))) << line;
+    } else {
+      ++others;
+      EXPECT_NE(std::find(kept.begin(), kept.end(), w), kept.end()) << line;
+    }
+  }
+  EXPECT_LE(kept.size(), others + 1);
   EXPECT_TRUE(brief["results"][2]["result"].contains("left_out"));
 }
 

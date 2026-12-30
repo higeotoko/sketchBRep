@@ -202,7 +202,7 @@ struct Storey {
 };
 }  // namespace
 
-Result<std::string> structureAssist(const doc::Document& d, const std::string& options) {
+static Result<std::string> structureAssistMade(const doc::Document& d, const std::string& options) {
   try {
     const json opt = json::parse(options);
     require(opt.is_object(), "options must be an object");
@@ -714,6 +714,13 @@ WindBodies windBodies(const doc::Document& d, double cell) {
   out.lo = {noNoise(w.x0), noNoise(w.y0), noNoise(w.z0)};
   out.hi = {noNoise(w.x1), noNoise(w.y1), noNoise(w.z1)};
   return out;
+}
+
+// Lane guispeed1: once while the document stays the same (Document::kept: its changes counted, its settings), as the wall quantity
+// asks it again for each number typed in its window (1 s on 例題H). The document's own number, which the answer tells, is counted
+// with it: the hand work on the drawings' papers moves that one alone.
+Result<std::string> structureAssist(const doc::Document& d, const std::string& options) {
+  return d.kept<Result<std::string>>("structure_assist:" + std::to_string(d.sequence()) + ":" + options, [&] { return structureAssistMade(d, options); });
 }
 
 }  // namespace sbr::construction

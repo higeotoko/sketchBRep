@@ -356,6 +356,7 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       for (const doc::RoomInfo& there : roomsThere)
         if (!there.id.empty() && std::abs(there.at.Z() - base) < 50.0 && inOutline(there.at.X(), there.at.Y(), plan.regions()[r].outline)) {
           row["kept"] = there.id;
+          if (there.name != regions[r].name) row["renamed_from"] = there.name;  // lane wallsfirst2: the plan's name was passed over without a word
           break;
         }
     }
@@ -469,6 +470,7 @@ json layoutStorey(doc::Modeler& m, const json& a) {
         id = step({{"command", "create_room"}, {"args", {{"at", row.at("at")}, {"base", base}, {"name", regions[r].name}}}}).value("id", std::string());
       }
       row["id"] = id;
+      if (row.contains("renamed_from")) step({{"command", "rename"}, {"args", {{"id", id}, {"name", regions[r].name}}}});
       json finish = room.value("finish", json::object());
       if (room.contains("use")) finish["use"] = room.at("use");
       if (!finish.empty()) {

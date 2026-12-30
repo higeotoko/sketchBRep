@@ -274,14 +274,22 @@ class UiWin1Gui : public QObject {
   }
 
   // A plan's names: a half bay's in a second row, the rooms' and the openings' off one another and off the symbols.
+  // A storey in each row: QtTest gives one row 300 s, and both together came over it on a slow CI machine.
+  void aPlansNamesKeepOffOneAnother_data() {
+    QTest::addColumn<QString>("storey");
+    QTest::newRow("1FL") << QStringLiteral("1FL");
+    QTest::newRow("2FL") << QStringLiteral("2FL");
+  }
   void aPlansNamesKeepOffOneAnother() {
+    QFETCH(QString, storey);
+    const std::string storeyName = storey.toStdString();
     app::MainWindow w;
     w.resize(1500, 950);
     w.show();
     QVERIFY(QTest::qWaitForWindowExposed(&w));
     QVERIFY(w.openFile(QStringLiteral(SBR_SOURCE_DIR "/examples/example_h.sbr")));
     const auto& document = w.modeler().document();
-    for (const char* floor : {"1FL", "2FL"}) {
+    for (const char* floor : {storeyName.c_str()}) {
       std::string level;
       for (const auto& l : document.settings().levels)
         if (l.name.find(floor) != std::string::npos) level = l.name;

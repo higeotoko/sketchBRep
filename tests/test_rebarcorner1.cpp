@@ -68,6 +68,10 @@ struct RebarCorner1 : testing::Test {
       const std::string which = what + " " + s.view.spec.title;
       draw::SheetSpec spec;
       spec.scale = s.view.spec.paperScale, spec.paper = "A3", spec.frame = true;
+      // Lane marks1: where a cut is drawn the legend has the concrete's mark (a sheet of the slab from above alone has no cut).
+      if (std::any_of(s.view.items.begin(), s.view.items.end(), [](const auto& i) { return i.text.find("切った形") != std::string::npos; }))
+        EXPECT_TRUE(s.view.hatchPatterns.count(7)) << which << ": the concrete's mark in the legend";
+      EXPECT_TRUE(std::none_of(s.view.items.begin(), s.view.items.end(), [](const auto& i) { return i.kind == draw::Item::Kind::Fill && i.rgb == 0xFFFFFF; })) << which;
       const auto made = draw::layoutSheet(s.view, spec);
       EXPECT_TRUE(bool(made)) << which << ": " << made.error();
       if (!made) continue;
@@ -181,14 +185,14 @@ TEST_F(RebarCorner1, TheSleevesAndThePassageAreCutWithTheirBars) {
     house({{"type", type}, {"rebar", with(mat ? kMat : kStrip, kLengths)}, {"stem_height", 600}, {"passages", json::array({passage})}});
     const double z = top() - 300;
     const auto pipe = [&](double x, json more) {
-      json a = {{"system", "drain"}, {"points", {{x, -1000, z}, {x, 700, z}}}, {"size", "100φ"}};
+      json a = {{"system", "drain"}, {"points", {{x, -1000, z - 20}, {x, 700, z + 14}}}, {"size", "100φ"}};  // (lane drawfix3: with its fall)
       a.update(more);
       ok("set_pipe_run", a);
     };
     pipe(1300, {{"sleeve", "150φ"}, {"sleeve_bars", "斜め 4-D13・縦 2-D13・横 2-D10"}});
     pipe(2200, json::object());
     pipe(4100, {{"sleeve", "150φ"}, {"sleeve_bars", "既製の補強リング"}});
-    ok("set_pipe_run", {{"system", "drain"}, {"points", {{4800, -1000, z + 270}, {4800, 700, z + 270}}}, {"size", "100φ"}});  // out of the stem's top
+    ok("set_pipe_run", {{"system", "drain"}, {"points", {{4800, -1000, z + 250}, {4800, 700, z + 284}}}, {"size", "100φ"}});  // out of the stem's top
     const std::string said = sheets(std::string(type) + "_open");
     EXPECT_TRUE(has(said, "スリーブ S4 は、立上りの中に全部は入らない")) << said;
     for (const char* part : {"人通口の縦の断面", "開口の横筋 D13", "斜め 4-D13", "縦 2-D13", "補強筋 未入力", "スリーブの径 未入力", "既製の補強リング", "S1（", "S2（", "S3（"})

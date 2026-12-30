@@ -204,7 +204,7 @@ TEST_F(DrawFix2, StairIsTheSameOnBothPlans) {
       EXPECT_GE(b.hi.Y(), 4500 + 390 + 500);
     }
   EXPECT_TRUE(up);
-  // The storey above: the same stair (no part of it over its cut), its 「下」.
+  // The storey above: the same stair (no part of it over its cut).
   const auto upper = draw::makeView(m.document(), plan(2900));
   ASSERT_TRUE(upper);
   EXPECT_TRUE(std::none_of(upper->items.begin(), upper->items.end(), [](const draw::Item& i) { return i.legend == "切断位置より上の階段"; }));

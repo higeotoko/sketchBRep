@@ -19,6 +19,7 @@
 namespace sbr::doc {
 class Document;
 struct SiteFit;
+struct OpenInput;
 
 inline constexpr const char* kBeforeWorkTitle = "着工前に確かめる事";
 // The framing plans' stamp in the construction set: what it has always said, and where the rest is.
@@ -43,7 +44,10 @@ struct WorkPaper {
   std::vector<const draw::Table*> tables;  // on the sheet
   const draw::Sheet* sheet = nullptr;      // its words (those not of its tables are read too)
 };
-draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vector<SiteFit>& fits);
+// Lane drawfix2: a sheet's words, a note's lines as one, without its number (「注5　…」).
+std::vector<std::string> notesWhole(const draw::Sheet& sheet);
+// Lane stdspec1: `open`: the 未入力 of it by what each is of (StandardSpecs.h), each column of a table by itself.
+draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vector<SiteFit>& fits, std::vector<OpenInput>* open = nullptr);
 
 // `sheets` as above. Whole sentences, for the 図面リスト's notes.
 std::vector<std::string> sheetsNotMade(const Document& document, const std::vector<std::string>& sheets);

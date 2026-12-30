@@ -103,7 +103,7 @@ class PerfViewportGui : public QObject {
     QVERIFY(m.undo());
     vp.syncNow();
     settle();
-    QCOMPARE(vp.fittingWallBuilds(), builds + 2);
+    QCOMPARE(vp.fittingWallBuilds(), builds + 1);  // lane guispeed1: undone, those from before come back (made again until then)
     QCOMPARE(vp.fittingSolidCount(), solids);
 
     // X-ray: the see-through only (no fittings made, every shown object half see-through), and back.

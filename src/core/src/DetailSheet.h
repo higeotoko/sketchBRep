@@ -1,8 +1,8 @@
 // Lane partdetail2 (docs/lanes/partdetail2.md): what the 部分詳細図 of the stair, the 上がり框 and the decks are drawn with: the
 // model cut there (draw::makeView, without the thing drawn part by part), and over it the parts at their real thickness: a
 // timber's end with its cross, a board along its grain, concrete, mortar, a waterproofing's layer. Names stand in one column at
-// each side, their leaders not crossing (as lane jointdraw1's figures). When lane marks1's shared hatches are here, `concrete`,
-// `mortar` and `timberEnd` are the places to use them.
+// each side, their leaders not crossing (as lane jointdraw1's figures). The materials' marks are MaterialMark.h's (lane marks1), and
+// the legend is told of each one drawn.
 #pragma once
 
 #include <array>
@@ -18,6 +18,7 @@
 #include <gp_Vec.hxx>
 #include <nlohmann/json.hpp>
 
+#include "MaterialMark.h"
 #include "sbr/doc/DetailInputs.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/PartialDetails.h"
@@ -69,6 +70,8 @@ struct Sheet {
   void clear(const Points& loop, std::size_t from = 0);  // what is behind it taken out
   void clear(double u0, double v0, double u1, double v1, std::size_t from = 0);
   void timberEnd(double u0, double v0, double u1, double v1, bool example = false);  // cut across; `example`: dash-dotted, not decided
+  void finishEnd(double u0, double v0, double u1, double v1);                       // 化粧材 cut across: a tread, a 框, a deck's board
+  void mark(const Points& loop, draw::MarkOf material);                             // the material's mark alone, in the loop
   void board(double u0, double v0, double u1, double v1, double width = kHeavy);     // cut along: its outline and grain
   void plywood(double u0, double v0, double u1, double v1);                         // its plies
   void slab(const Points& loop, double width = kHeavy);                             // an outline alone, what is behind it out

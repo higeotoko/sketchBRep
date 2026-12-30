@@ -14,6 +14,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SepticTank.h"
+#include "sbr/doc/PipeSleeves.h"
 #include "sbr/doc/SiteDrainage.h"
 
 namespace sbr::doc {
@@ -543,7 +544,8 @@ PlumbingSystem plumbingSystem(const Document& document) {
   const auto meters = mepPoints(document, "water_meter");
   const auto valves = mepPoints(document, "stop_valve");
   const auto heaters = mepPoints(document, "water_heater");
-  const auto taps = mepPoints(document, "outdoor_tap");
+  auto taps = mepPoints(document, "outdoor_tap");
+  for (auto& t : mepPoints(document, "ground_tap")) taps.push_back(std::move(t));  // lane codereview16: 散水栓 (lane exterior3)
   const auto fixtureName = [](const FixturePlumbing& f) {
     std::string name = f.label;
     if (!f.room.empty()) name += "（" + (f.level.empty() ? std::string() : f.level + " ") + f.room + "）";
@@ -760,10 +762,14 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
   // Lane detailrest3: the pipes drawn against the structure.
   if (const auto runs = serviceRunsIn(document); std::any_of(runs.begin(), runs.end(), [](const PipeRun& r) { return r.system != "power"; })) {
     const auto clashes = pipeClashes(document);
-    const auto given = std::count_if(clashes.begin(), clashes.end(), [](const PipeClash& c) { return c.sleeveGiven; });  // lane codereview15
-    out.push_back({"", "配管と、基礎の立上り・柱・梁・耐力壁の当たり", "設備図（実施図）・" + std::string(kPipeClashTitle), clashes.empty() ? "未評価" : "要確認",
-                   clashes.empty() ? "描いた配管の道筋に、当たる所は見つからなかった（保温材・継手は見ていない）"
-                                   : std::to_string(clashes.size()) + " か所" + (given ? "（うち基礎のスリーブを入力済み " + std::to_string(given) + "）" : "") + "：" + pipeClashSummary(clashes, 12) + "。通してよいかは構造の設計者が決める。道は自動では変えない"});
+    // Lanes codereview15, drawfix2: the sleeves with their diameter and bars given are no more in the table: told by their count.
+    const PipeSleeves holes = pipeSleeves(document);
+    const auto given = std::count_if(holes.sleeves.begin(), holes.sleeves.end(), [](const PipeSleeve& s) { return s.decided(); });
+    const std::string told = given ? "基礎のスリーブを入力済み " + std::to_string(given) + " か所" : std::string();
+    out.push_back({"", "配管と、基礎の立上り・柱・梁・耐力壁の当たり", "設備図（実施図）・" + std::string(kPipeClashTitle), clashes.empty() && !given ? "未評価" : "要確認",
+                   clashes.empty() && given ? told + "。ほかに当たる所は見つからなかった（保温材・継手は見ていない）。通してよいかは構造の設計者が決める"
+                   : clashes.empty() ? "描いた配管の道筋に、当たる所は見つからなかった（保温材・継手は見ていない）"
+                                   : std::to_string(clashes.size()) + " か所" + (given ? "（ほかに" + told + "）" : "") + "：" + pipeClashSummary(clashes, 12) + "。通してよいかは構造の設計者が決める。道は自動では変えない"});
   }
   // 11-4 配管設備の末端の連結先.
   {

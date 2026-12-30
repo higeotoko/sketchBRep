@@ -389,7 +389,7 @@ TEST_F(Parts, TheDrawingsAndTheSpecificationHaveThem) {
   EXPECT_EQ(note(some, "モデルに無い"), "モデルに無いので描いていない物：雪止め・換気棟。");
   EXPECT_EQ(legends(some)["軒樋"], 2);
   EXPECT_EQ(legends(some)["トップライト"], 6);  // its outline and its cross, two of them
-  EXPECT_EQ(legends(some)["竪樋の位置"], 1);
+  EXPECT_TRUE(some.symbols.count("mep_mark:downspout"));  // lane marks1
   EXPECT_TRUE(named(some, "トップライト　780×980（2 か所）"));
   EXPECT_TRUE(named(some, "軒樋　半丸 105・硬質塩ビ"));
   EXPECT_EQ(legends(some)["屋根の外形（軒先・けらばなど）"], legends(none)["屋根の外形（軒先・けらばなど）"]);

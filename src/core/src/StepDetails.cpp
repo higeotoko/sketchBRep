@@ -1,6 +1,7 @@
 // Lane partdetail2 (docs/lanes/partdetail2.md): the 上がり框・土間・式台, 1:5: the step cut across, its board, the panel under it, the
 // floor behind, the earth floor's concrete, bed and finish, the 式台 where one is placed (the 造作 itself, cut).
 #include "DetailSheet.h"
+#include "SillPacking.h"  // lane drawfix3
 
 #include <algorithm>
 #include <cmath>
@@ -107,8 +108,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
         if (kind == "foundation_earth_fill") {
           if (!run.empty()) {
             const double lo = std::max(run.front().lo, w[1]), hi = run.front().hi;
-            for (double u = w[0] + 40; u < std::min(-half, w[0] + 400); u += 75)  // the ground's mark
-              for (int n = 0; n < 3; ++n) s.line(u + n * 9.0, hi - 6, u + n * 9.0 - 14, hi - 22, kGrain);
+            s.mark({gp_Pnt2d(w[0], lo), gp_Pnt2d(-half, lo), gp_Pnt2d(-half, hi), gp_Pnt2d(w[0], hi)}, draw::MarkOf::Earth);
             if (hi - lo > 15) s.name(w[0] + 120, (lo + hi) / 2, {"埋め戻し（地業は基礎の図）"});
           }
           continue;
@@ -145,7 +145,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
       s.name(face + 7, (under + over) / 2, {"框の下の板（幕板） " + given(panelWords)});
     }
     // The step's board, whole at its size in the model, laid into the floor's edge.
-    s.timberEnd(-half, -tall, half, 0);
+    s.finishEnd(-half, -tall, half, 0);
     const double r = 5;  // its nose a little round
     s.clear(-half - 1, -r, -half + r, 1);
     Points nose;
@@ -185,17 +185,24 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
           s.path({gp_Pnt2d(b[0], foot(b[1])), gp_Pnt2d(b[2], foot(b[1])), gp_Pnt2d(b[2], b[3]), gp_Pnt2d(b[0], b[3])}, true, kSeen);
           s.name((b[0] + b[2]) / 2, (foot(b[1]) + b[3]) / 2, {"式台の受け " + given(v.words("platform_support"))});
         } else {
-          s.timberEnd(b[0], foot(b[1]), b[2], b[3]);
+          s.finishEnd(b[0], foot(b[1]), b[2], b[3]);
           if (b[2] - b[0] > b[3] - b[1]) front = b[0], topV = b[3], thick = b[3] - b[1];
         }
       }
       if (thick > 0) {
         s.name(front + 90, topV - thick / 2, {platform->label + "（" + platform->spec.mark + "） 踏板 厚 " + figure(thick), "材 " + given(platform->spec.material), "仕上げ " + given(platform->spec.finish)});
         s.dim(front, topV, -half, topV, 0, topV < -60 ? (30 - topV + 9 * kScale) : 9 * kScale, "式台の出 " + figure(-half - front));
-        s.dim(front, over, front, topV, -(6.0 * kScale), 0, tileGiven && bedGiven ? figure(topV - over) : std::string("仕上げから 未入力"));
+        s.dim(front, over, front, topV, -(6.0 * kScale), 0, tileGiven && bedGiven ? figure(topV - over) : std::string("仕上げの厚さ 未入力"));
       }
     }
     nameMembers(c, *cut, gp_Pnt2d(0, -120));
+    // Lane drawfix3: the stem under the step by its name, and where the earth floor's concrete stands over its top.
+    if (const auto gaps = sillGaps(c.document, cut->spec.frame); !gaps.empty()) {
+      const auto& g = *std::min_element(gaps.begin(), gaps.end(), [](const auto& a, const auto& b) { return std::abs(a.u0 + a.u1) < std::abs(b.u0 + b.u1); });
+      const double v = std::max(g.v0 - 70, w[1] + 15), over_ = -drop - g.v0;
+      if (std::abs(g.u0 + g.u1) / 2 < 200 && v < g.v0)
+        s.name((g.u0 + g.u1) / 2, v, {std::string("基礎の立上り") + (over_ > 1 ? "（天端は土間コンクリートの上端より " + figure(std::round(over_)) + " 低い）" : "")});
+    }
     nameFloor(c, *cut, e.floorZ, {half + 200.0, half + 120.0, half + 280.0});
     s.breaks(w[2], -60, w[2], 14);
     // Left column: what is over the earth floor; right: the rest.

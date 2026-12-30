@@ -28,6 +28,7 @@ class ExteriorGui : public QObject {
  private slots:
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
   void theDialogPutsTheWorksIn();
+  void theDialogKeepsWhatItDoesNotShow();  // lane codereview16
   void thePassageGoesInFromTheSelectedLine();  // lane refcompare1
   void theMarkersGoInByPoint();  // lane refcompare2
 };
@@ -88,6 +89,32 @@ void ExteriorGui::theDialogPutsTheWorksIn() {
   QCOMPARE(given.none, std::vector<std::string>{"gate"});
   QVERIFY(modeler.undo());
   QVERIFY(doc::exteriorWorksOf(modeler.document()).empty());
+}
+
+// Lane codereview16: a kind with no box here (carport ...) that was checked as 無い by the AI's command: OK in the dialog dropped it.
+void ExteriorGui::theDialogKeepsWhatItDoesNotShow() {
+  MainWindow window;
+  window.resize(1280, 860);
+  window.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&window));
+  auto& modeler = window.modeler();
+  const auto done = modeler.setExteriorWorks(R"({"none": ["gate", "carport", "shed"]})");
+  QVERIFY2(done, done.message().c_str());
+  const auto before = doc::exteriorWorksOf(modeler.document()).none;
+  QCOMPARE(before.size(), std::size_t(3));
+  bool pressed = false;
+  QTimer::singleShot(0, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("exteriorSource"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (source && buttons) source->setText(QStringLiteral("打合せ図")), buttons->button(QDialogButtonBox::Ok)->click(), pressed = true;
+    if (dialog->isVisible()) dialog->reject();
+  });
+  window.findChild<QAction*>(QStringLiteral("exteriorWorksAction"))->trigger();
+  QVERIFY(pressed);
+  QCOMPARE(doc::exteriorWorksOf(modeler.document()).source, std::string("打合せ図"));
+  QCOMPARE(doc::exteriorWorksOf(modeler.document()).none, before);
 }
 
 // Lane refcompare1 (docs/lanes/refcompare1.md): 敷地内の通路・主な出入口: the selected line, its width; a wrong width is told.

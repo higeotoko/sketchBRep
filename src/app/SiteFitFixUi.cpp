@@ -85,7 +85,7 @@ void MainWindow::showSiteFitPlace(const std::string& key) {
     if (!there.empty()) viewport_->fitObjects(there);
     return;
   }
-  if (fit.kind == "hatch_over_framing" || fit.kind == "hood_off_wall")  // the device's own mark is small: its place as a ball too
+  if (fit.kind == "hatch_over_framing" || fit.kind == "hood_off_wall" || fit.kind == "outdoor_unit_meets" || fit.kind == "pipe_through_steps" || fit.kind == "ceiling_light_framing")  // the device's own mark is small: its place as a ball too
     lit.emplace_back(BRepPrimAPI_MakeSphere(at, 60).Shape(), kThere);
   if (hasPendingProposal() && fit.to) lit.emplace_back(BRepPrimAPI_MakeSphere(*fit.to, 60).Shape(), kGoes);
   viewport_->setCheckHighlight(lit);

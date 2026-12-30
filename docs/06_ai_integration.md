@@ -102,7 +102,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 部材（[docs/40](40_members_stage_a.md)）: `list_sections`（鋼材カタログ1,204断面の検索。完全一致 `exact` と部分一致 `matches` を分け、種類 `family`・ページ `limit/offset`。無い規格を別サイズへ置き換えない）, `create_member`（カタログIDか長方形・H形の寸法で、2点間か始点＋長さ・方向に部材を作る。配置基準 anchor、断面の向き up・回転 roll、任意の用途 `role`→`kind`、材料種別 `material_class`）, `member_info`（今の編集項目・値・根拠。加工後の長さは形状から測った値を返し、生成時の値を現在値として返さない）, `change_member`（カタログ交換・独自寸法・直径・絶対長さ・回転・基準を1操作でまとめて変更。壁は厚さ（描いた線を保つ）・高さ・長さ、スラブは厚さ（既定で上面を保つ）。加工が再適用できなければ何も変えずに理由を返す。同じIDのまま）
 - 追従（[docs/42](42_follow.md)）: `set_follow`（`ids` を `host` に追従させる。`host: null` で解除。頼まれた物だけ、位置と向きだけ。手で動かしても解除しない。自分自身・包含関係・循環は断る）。`get_object` は `follow: {host, state}` を返す
   - 同じ操作は GUI からも使える: 壁ツール（`W`）、スラブツール（`Shift+W`）、開口ツール（`O`）、ツール › 開口を等間隔に配置、ツール › 通り芯・レベル › 階を割り当て、整列、プロパティパネルの開口サイズ。AI が作った壁を人が手で直す・その逆が同じ Modeler 経由で混ざっても Undo の順序は 1 本
-- 建築の意図: `list_openings`（壁などの開口一覧：番号・幅・高さ・中心・窓台の高さ）, `set_opening_size`（開口の幅・高さを変更。既定は横の中心と窓台を保ち、`keep: "center"` で中心を保つ。パラメトリックのまま。全部の壁なら `edit_each` で `host: "$id"`）, `assign_levels`（`levels: [{name, elevation}]` から各オブジェクトの一番下の高さで `level` 属性を付ける。どの階より下の物は返すだけで変えない）, `align`（外接箱の min/max/center を x/y/z 方向で値か最初の物にそろえる）
+- 建築の意図: `list_openings`（壁などの開口一覧：番号・幅・高さ・中心・窓台の高さ）, `set_opening_size`（開口の幅・高さを変更。既定は横の中心と窓台を保ち、`keep: "center"` で中心を保つ。パラメトリックのまま。全部の壁なら `edit_each` で `host: "$id"`）。**開口を変える命令（`move_opening`・`set_opening_size`・`set_opening_top`・`copy_opening`・`delete_openings`・`place_openings`・`change_opening_type`）は、両脇の柱・まぐさ・窓台・間柱も同じ 1 手で直す**（骨組みは作り直さない。手で決めた太さ・材・金物は残る）。答えの `frame_followed` に、動いた・足した・外した部材、動かせない柱と訳（`stays`）、案（`proposals`・`move_along_mm`・`width_mm`）、壁量・筋かい・金物・梁の点検の変化（`checks`）。骨組みを残す時は `frame_follows: false`（docs/lanes/guide2.md）, `assign_levels`（`levels: [{name, elevation}]` から各オブジェクトの一番下の高さで `level` 属性を付ける。どの階より下の物は返すだけで変えない）, `align`（外接箱の min/max/center を x/y/z 方向で値か最初の物にそろえる）
 - まとめて編集: `edit_each`（`where` に query_objects と同じ条件、`commands` の中の `"$id"` が各対象・`"$index"` が順番。`expect_count` で「何個のつもりか」を渡すと、ずれていたら何も変えずに拒否。全体で Undo 1 回、1 件でも失敗したら全部戻す。preview / propose の中でも使える）, `place_on_grid`（柱などを通り芯 X*/Y* の交点にコピー。`x`・`y`・`skip` で範囲指定、同じ名前の通り芯が 2 本あれば曖昧として拒否）
 - `preview`: コマンド列を一時コピーで試して差分（追加・変更・削除）を返す。本体は無変更。返された `revision` を `batch` の `expected_revision` に渡すと、その間にモデルが変わっていた場合は適用を拒否
 - アプリ起動中のみ `propose` / `proposal_status`: 提案を半透明で表示し、ユーザーが「適用／却下」を選ぶ（AI が勝手に確定しない）
@@ -383,9 +383,12 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 実施図の展開図と特記仕様書の入力（[docs/lanes/interior1.md](lanes/interior1.md)）：`purpose` が `construction` の一式には、`set_detail_drawings` の `elevation_rooms` が空でも全部の室の展開図が入る（室を選んであればその室だけ。1/50 で 1 枚に何室も）。`spec_inputs`（読む：`items`・`rows`・`missing`＝特記仕様書でまだ「未入力」の行と、それを入れる窓・命令）と `set_spec_inputs`（`items` {key: 言葉}・`rows` [{work, item, words}] は全体の置き換え）。ほかに置き場所のある行は、その命令の名前を付けて断る。基礎の下は `ground_base`（地業）・`ground_blinding`（捨てコンクリート）・`ground_damp`（防湿シート）。空は「未入力」、前の 2 つは「厚 60」のように厚さがあれば実施図の基礎の断面にも描く（[docs/lanes/refcompare3.md](lanes/refcompare3.md)）。
 
-仕上材の製品（[docs/lanes/finishspec1.md](lanes/finishspec1.md)、実施図の「仕上材の一覧」）：`finish_materials`（読む：家で使っている材 `materials`・使われなくなった `unused`・材ごとの `missing`）と `set_finish_materials {materials: [{material または symbol, maker, product, color, size, coat, note}]}`。何十件でも 1 回・1 undo。送らない欄は残り、"" は消す。同じ材は 1 度入れれば全部の図に出る。`only`（記号）はその所だけ別の製品、`together: true` で戻す。`from` は仕上げの名前を変えた時の移し替え、`remove: true` は消す。**人が言っていないメーカー・品番・色を書かない**（空は「未入力」）。
+仕上材の製品（[docs/lanes/finishspec1.md](lanes/finishspec1.md)、実施図の「仕上材の一覧」）：`finish_materials`（読む：家で使っている材 `materials`・使われなくなった `unused`・材ごとの `missing`＝その材に要る欄だけ。クロスの大きさ、畳・タイル・塩ビの塗装は聞かない。名前の「厚 12」「H60」は読む）と `set_finish_materials {materials: [{material または symbol, maker, product, color, size, coat, note}]}`。何十件でも 1 回・1 undo。送らない欄は残り、"" は消す。同じ材は 1 度入れれば全部の図に出る。`only`（記号）はその所だけ別の製品、`together: true` で戻す。`from` は仕上げの名前を変えた時の移し替え、`remove: true` は消す。**人が言っていないメーカー・品番・色を書かない**（空は「未入力」）。
 
 特記仕様書の決まった項目：`spec_inputs` の `clauses`（項目ごとの文と欄）を読み、`set_spec_inputs {clauses: {erection_plumb: {count: "…", tilt: "…"}, warranty_contract: true, …}}` で選ぶ（`false` で外す）。空いた欄は「未入力」のまま図に出る。梁の孔の決まり：`beam_holes`・`set_beam_holes {size, height, ends, spacing, forbidden, strengthening, source}`。値は構造を決めた人の物だけで、`source`（出所）が要る。どちらも「ふつうの値」を提案しない。
+
+標準の仕様で未入力を埋める（[docs/lanes/stdspec1.md](lanes/stdspec1.md)）：`standard_specs`（読むだけ。`purpose`：`construction` 既定／`submit`。`open`＝図に「未入力」と出ている物を図面の種類ごとに：`state` が `standard` 候補 1 つ／`choose` 候補 2 つ以上／`person` 人が決める（`why` に理由、`window`・`command` に入れる所）、`choices` に行の id・値・出所・条や頁・位置づけ。`extras`＝入れた時だけ図に出る欄、`standards_in`＝今 標準で入っている値）と `apply_standard_specs`（`items` [{row, field}] か `all`: true＝候補が 1 つの物だけ全部。元に戻す 1 回。もう値のある欄と法令の最低の行は断る。答えは `applied`・`left`・`left_counts`。`left`: false で残りを数えない＝速い）。人に見せて選んでもらってから入れる。
+部位の納まり・人通口の補強・掘り下げた所の余掘りにも入る（[docs/lanes/stdspec2.md](lanes/stdspec2.md)）：部位は `detail.<部位>.<項目>#<id>`。`items` に `id` を付けるとその部位だけ、付けなければ空いている同じ部位の全部。`detail_inputs` の各項目の `standards` が候補。`confirm` の付いた行はモデルから分からない条件（フックの角度、根太の間隔、土の種類など）なので、`all` では入らない。人に確かめて選ぶ。
 
 提出用・保存用（[docs/lanes/submitset.md](lanes/submitset.md)）：`export_drawing_set`・`render_drawing_set`・`check_drawing_set` の `purpose`（`all` 既定／`submit` 提出用：特定木造建築物の伏図・軸組図、新3号の添付を要しない図書を外して図番を振り直す／`keep` 保存用：全部、図面リストに「区分」）。`set_project_outline` の `structural_method`（`specification` 仕様規定／`calculation` 構造計算。木造で仕様規定なら特定木造建築物）。`set_structural_specs` の `beam_notch`（令44条）・`brace_notch`（令45条4項）・`floor_bracing`（令46条3項）は、仕様表の「部材（伏図・軸組図の事項）」の行に出る。
 
@@ -474,6 +477,16 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - 断る時の文：足りない引数の名前と、その命令が受け取る引数の一覧を言う。
 - `set_site_boundary` の `points`、`set_site_ground` の `outline` の省略：外周の線を先に描かなくてよい。`set_wall_calculation` の `merge: true`：渡した所だけ直す。
 - 環境変数 `SBR_MCP_SHORT_TOOLS=1`：`tools/list` の説明を始めの 1 文ほどに短くする（一覧の全部は約 500 KB）。続きは `find_commands {names}`。
+
+### 壁だけから架構と申請図まで（[docs/lanes/wallsfirst2.md](lanes/wallsfirst2.md)、2026-12-30）
+
+- 順番は `get_construction_guide {system: timber, section: walls_to_frame}`。preview の答えの `apply` を足して同じ引数でもう 1 回呼ぶと入る。
+- `set_load_inputs {suggested: true, parts?}`：壁・天井・屋根の層に合う荷重の行を入れ、`filled` と、人が選ぶ `left` を返す。
+- `set_wall_calculation {from_model: true, inputs}`：階・範囲・見付面積・高さ・柱の小径の Wd をモデルから。人に聞く物は `from_model.to_give`、細い柱は `from_model.columns_too_thin`。
+- `layout_bearing_walls {outer?, inner?, complete_when_enough?, preview, expected_revision}`：壁量と四分割法が足りる耐力壁の配置。足りない時は `status: short` と理由。入れた後の `next` は基礎を作り直す命令。
+- `fit_devices {ids?, alarms?, preview, expected_revision}`：換気の穴を柱・間柱・筋かい・窓からずらし、足りない住宅用火災警報器を足す案。段・ます・竪樋に重なる外の機器を壁に沿ってずらし、壁・柱・梁に近いダウンライトを室の中でずらす案も出す（近さと機器の大きさはこの図の目安）。こんろと一緒の換気扇は `left` に残す。
+- `apply_daylight_factors {ventilation: true}`：窓の開き方から換気に有効な面積も入れる。決められない窓は `left`。
+- `check_drawing_set` の `form_fields_to_give`：申請書の未入力の欄を、`set_project_outline` のキーで返す。
 
 軒の腕木（[docs/lanes/refbuild5.md](lanes/refbuild5.md)）：`generate_frame` の `noboribari {eave_joint:"arms"}` で、登り梁を桁の内側で止め、軒は桁の上の腕木（`eave_arm`、登り梁の側面に添える）で受ける。`eave_arm_back`（mm、null は出る長さの 2 倍＝慣行の目安）・`eave_arm_hardware`・`sections.eave_arm`。結果の `noboribari[].eave_arms`、読むのは `sloped_beams`。点検は `check_frame` の NOB-07（形だけ。強さ・吹き上げ・留め付けは未評価）。
 

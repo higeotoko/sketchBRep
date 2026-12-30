@@ -334,7 +334,7 @@ TEST_F(Precut1, RoofPlanHasTheTopsAndTheOverhangs) {
 // The 床下点検口 on the 1階床伏図, and the 大引 or 根太 right under it.
 TEST_F(Precut1, FloorHatchIsOnTheFloorFramingWithWhatItCuts) {
   const std::string n = notes(framing("first_floor", true));
-  EXPECT_TRUE(has(n, "床下点検口（破線の□。大きさは記号）の中心：X6・Y3")) << n;
+  EXPECT_TRUE(has(n, "床下点検口（二重の□に×。大きさは記号）の中心：X6・Y3")) << n;
   bool girder = false;
   for (const doc::Object& o : document().objects()) {
     if (attr(o, "kind") != "floor_girder" && attr(o, "kind") != "joist" && attr(o, "kind") != "sill") continue;
