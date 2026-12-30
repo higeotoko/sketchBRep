@@ -66,6 +66,7 @@
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/FinishLaying.h"  // lane fitout1
 #include "sbr/doc/Furnishing.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md  // docs/lanes/fixtures.md
 #include "sbr/doc/PipeSleeves.h"  // lane elevparts1
@@ -2995,8 +2996,11 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       for (QCheckBox* box : {earth, proof}) connect(box, &QCheckBox::clicked, this, changed);
       for (QLineEdit* line : {product, note}) connect(line, &QLineEdit::editingFinished, this, changed);
       if (kind->place == "wall") {
-        form_->addRow(d.guide ? tr("床からの高さ（目安のまま）") : tr("床からの高さ"), height);
+        const bool post = !room && doc::standFaceAt(rooms.stands, d.position, 100.0);  // lane exterior3: on a 門柱: from the ground
+        form_->addRow(post ? (d.guide ? tr("地面からの高さ（目安のまま）") : tr("地面からの高さ")) : d.guide ? tr("床からの高さ（目安のまま）") : tr("床からの高さ"), height);
         if (d.guide) height->setToolTip(QString::fromStdString(kind->basis));
+      } else if (kind->place == "site") {  // lane exterior3
+        form_->addRow(d.guide ? tr("地面からの高さ（目安のまま）") : tr("地面からの高さ"), height);
       } else {
         height->setParent(this), height->hide(), height->deleteLater();
       }
@@ -3081,6 +3085,18 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (angle) form_->addRow(tr("空気の向き"), angle);
       form_->addRow(tr("注記"), note);
       // Lane drawpolish1 (令第129条の2の5第2項第三号): the opening to the outside.
+      if (doc::isSiteDeviceKind(info.kind)) {  // lane exterior3
+        const auto has = o->attributes.find("device_product");
+        const QString before = has == o->attributes.end() ? QString() : QString::fromStdString(has->second);
+        auto* edit = new QLineEdit(before);
+        edit->setObjectName(QStringLiteral("deviceProduct"));
+        edit->setPlaceholderText(tr("未入力（メーカー・品番）"));
+        edit->setToolTip(tr("実施図の外構図の「外の設備の表」に出ます"));
+        connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, before] {
+          if (edit->text().trimmed() != before) emit siteDeviceProductEdited(id, edit->text().trimmed());
+        });
+        form_->addRow(tr("品番"), edit);
+      }
       if (doc::opensOutside(info.kind)) {
         const auto given = o->attributes.find("device_outside_guard");
         const QString was = given == o->attributes.end() ? QString() : QString::fromStdString(given->second);

@@ -19,6 +19,7 @@
 #include "sbr/InputGuard.h"  // lane robust1
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
@@ -4629,6 +4630,7 @@ const std::vector<std::pair<std::string, std::string>>& Modeler::deviceKinds() {
     auto out = kinds;
     for (const MepDeviceKind& k : mepDeviceKinds()) out.push_back({k.key, k.label});
     for (const LightDeviceKind& k : lightDeviceKinds()) out.push_back({k.key, k.label});  // lane light1 (Lighting.h)
+    for (const SiteDeviceKind& k : siteDeviceKinds()) out.push_back({k.key, k.label});  // lane exterior3 (ExteriorDevices.h)
     return out;
   }();
   return all;
@@ -4653,7 +4655,8 @@ Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& pos
   if (found == kinds.end())
     return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut, cooking_appliance, ceiling_hatch"
                                      " or (lane mep1) service_point, power_meter, distribution_board, water_meter, stop_valve, outdoor_tap, drain_stack, vent_pipe, trap, cleanout, gas_meter, gas_cock"
-                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor, intercom_main, intercom_door, heater_remote, switch_dimmer, switch_motion, floor_outlet, furniture_outlet, phone_outlet, security_camera");
+                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor, intercom_main, intercom_door, heater_remote, switch_dimmer, switch_motion, floor_outlet, furniture_outlet, phone_outlet, security_camera"
+                                     " or (lane exterior3) gate_light, garden_light, site_outlet, nameplate, mailbox, ground_tap");
   if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Result<ObjectId>::failure(problem);
   // docs/337: a cooking appliance is shown with its kind and heat output (規則第1条の3 表1: かまど、こんろその他設備器具の
   // 位置、種別及び発熱量), which its note carries.

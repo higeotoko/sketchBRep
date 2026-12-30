@@ -22,6 +22,7 @@
 #include "MarkPlacing.h"
 #include "WorkMarks.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
@@ -126,7 +127,8 @@ const std::map<std::string, Kind>& wallKinds() {
       {"water_meter", {"水道メーター", "水", true}},  {"service_point", {"受電点", "受", false}},
       {"outdoor_tap", {"屋外水栓", "栓", false}},     {"outlet", {"外部コンセント", "コ", false}},
       {"wall_light", {"外部の灯り", "灯", false}},    {"intercom_door", {"インターホン子機", "イ", false}},
-      {"security_camera", {"防犯カメラ", "カ", false}}};  // lane codereview15
+      {"security_camera", {"防犯カメラ", "カ", false}},  // lane codereview15
+      {"nameplate", {"表札", "札", false}},           {"mailbox", {"ポスト", "ポ", false}}};  // lane exterior3
   return kinds;
 }
 
@@ -209,7 +211,7 @@ void wallParts(const doc::Document& document, const std::vector<Face>& faces, st
       if (cost < nearest) nearest = cost, face = &f;
     }
     if (!face) {
-      if (hung) continue;  // of a room
+      if (hung || doc::isSiteDeviceKind(d.kind)) continue;  // of a room; lane exterior3: at the gate
       if (!rooms) rooms = doc::lightModel(document);
       if (!rooms->roomAt(d.position)) untold.push_back({std::string(kind->second.name) + "：外壁のそばに無い（位置は設備図・外構図）", std::nullopt});
       continue;

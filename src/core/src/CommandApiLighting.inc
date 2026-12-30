@@ -44,7 +44,7 @@ json placeLightOne(doc::Modeler& m, const json& a, const doc::LightModel& model)
     const doc::LightFit fit = must(doc::fitLightDevice(model, in.kind, lightPick(model, at), lightHeight(a)));
     in.position = fit.position;
     in.front = fit.front;
-    in.guide = !a.contains("height") && doc::lightDeviceKind(in.kind)->place == "wall";
+    in.guide = !a.contains("height") && (doc::lightDeviceKind(in.kind)->place == "wall" || fit.height > 1.0 && doc::lightDeviceKind(in.kind)->place == "site");  // (lane exterior3)
     out["placed_as"] = fit.said;
     out["height"] = fit.height;
   }

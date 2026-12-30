@@ -365,6 +365,7 @@ add_executable(sbr_core_tests
   test_ceiling.cpp  # 実施図の一式・天井伏図 (docs/lanes/ceiling1.md)
   test_workdraw.cpp  # lane workdraw1 (docs/lanes/workdraw1.md)
   test_exterior.cpp  # lane exterior1
+  test_exterior3.cpp  # lane exterior3 (docs/lanes/exterior3.md)
   test_refcompare1.cpp  # docs/lanes/refcompare1.md
   test_refcompare2.cpp  # docs/lanes/refcompare2.md
   test_refcompare3.cpp  # docs/lanes/refcompare3.md
@@ -1074,6 +1075,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_exterior_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_exterior COMMAND sbr_exterior_gui_tests)
   set_tests_properties(gui_exterior PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_exterior3_gui_tests test_exterior3_gui.cpp)  # lane exterior3 (docs/lanes/exterior3.md)
+  set_target_properties(sbr_exterior3_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_exterior3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_exterior3 COMMAND sbr_exterior3_gui_tests)
+  set_tests_properties(gui_exterior3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_trimedit_gui_tests test_trimedit_gui.cpp)  # lane trimedit (docs/lanes/trimedit.md)
   set_target_properties(sbr_trimedit_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_trimedit_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

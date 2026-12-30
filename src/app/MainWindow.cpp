@@ -75,6 +75,8 @@
 #include "DetailInputsDialog.h"  // lane partdetail2
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include "FenceTool.h"       // lane smallfix6
+#include "ExteriorTool.h"    // lane exterior3
+#include "sbr/doc/ExteriorDevices.h"
 #include "PipeRunTool.h"     // lane mep1 段 2
 #include "LightTool.h"       // lane light1
 #include "PileTool.h"        // lane pile3
@@ -295,6 +297,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     showSiteFenceDialog({line});
     refreshPanels();
   });
+  exteriorTool_ = std::make_unique<ExteriorTool>(*this);  // lane exterior3
   pileTool_ = std::make_unique<PileTool>(*this);  // lane pile3 (docs/lanes/pile3.md)
   pipeRunTool_ = std::make_unique<PipeRunTool>(*this);  // lane mep1 段 2
   lightTool_ = std::make_unique<LightTool>(*this);  // lane light1 (docs/lanes/light1.md)
@@ -3640,7 +3643,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
                           "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
     auto* kinds = new QMenu(button);
     for (const auto& [key, label] : doc::Modeler::deviceKinds()) {
-      if (doc::isMepDeviceKind(key) || doc::isLightDeviceKind(key)) continue;  // lane mep1: under 設備; lane light1: 照明・電気
+      if (doc::isMepDeviceKind(key) || doc::isLightDeviceKind(key) || doc::isSiteDeviceKind(key)) continue;  // lane exterior3: 外構; lane mep1: under 設備; lane light1: 照明・電気
       const std::string kind = key;
       if (kind == doc::kCeilingHatchKind) {  // lane ceiling1: its size first (the drawing shows it at its size)
         auto* sizes = kinds->addMenu(QString::fromStdString(label));
@@ -3822,6 +3825,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Fence)] = fence;
     bar->addAction(fence);
   }
+  addExteriorToolbarButton(bar);  // lane exterior3
   group("structure", tr("構造"));
   addPileToolbarButton(bar);  // lane ifix (pile3 の聞く事 5)
   for (const char* entry : {"sill", "column", "beam"}) {
@@ -5225,6 +5229,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Fixture: active_ = fixtureTool_.get(); break;  // docs/lanes/fixtures.md
     case ToolId::Furnishing: active_ = furnishingTool_.get(); break;  // docs/lanes/furniture1.md
     case ToolId::Fence: active_ = fenceTool_.get(); break;  // lane smallfix6
+    case ToolId::Exterior: active_ = exteriorTool_.get(); break;  // lane exterior3
     case ToolId::PipeRun: active_ = pipeRunTool_.get(); break;  // lane mep1 段 2
     case ToolId::Pile: active_ = pileTool_.get(); break;  // lane pile3
     case ToolId::Light: active_ = lightTool_.get(); break;  // lane light1
@@ -8962,7 +8967,7 @@ void MainWindow::commitMeasurement() {
   // Enter without typing finishes a wall run / slab outline (the box only
   // shows the current length then).
   if (!typed && (active_ == lineTool_.get() || active_ == wallTool_.get() || active_ == slabTool_.get() || active_ == roofTool_.get() || active_ == stairTool_.get() ||
-                 active_ == memberTool_.get() || active_ == fenceTool_.get() || active_ == pipeRunTool_.get() ||
+                 active_ == memberTool_.get() || active_ == fenceTool_.get() || active_ == exteriorTool_.get() || active_ == pipeRunTool_.get() ||
                  dynamic_cast<SurfaceTool*>(active_))) {
     viewport_->toolCall([&] { active_->applyMeasurement(QString()); });
     refreshConstraints();
