@@ -15,6 +15,7 @@
 - [通り芯](<help:architecture#通り芯>)　／　[レベル（床の高さ）](<help:architecture#レベル>)
 - [平面で描く階を選ぶ](<help:architecture#平面の階を選ぶ>)
 - [壁・床・窓・戸](<help:architecture#壁・床・開口・部材>)
+- [窓を動かすと柱が付いて来る](<help:architecture#窓・戸と柱（骨組みが付いて来る）>)
 - [建具の枠まわり（枠の材・敷居・ケーシング）](<help:checks#建具の枠まわり>)
 - [屋根](<help:architecture#屋根>)　／　[階段](<help:architecture#階段>)　／　[室](<help:architecture#室>)
 - [水回り](<help:architecture#水回り>)　／　[造作（棚・収納・手すり）](<help:architecture#造作>)

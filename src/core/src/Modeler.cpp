@@ -5,6 +5,9 @@
 #include "sbr/doc/Furnishing.h"  // lane codereview15
 #include "sbr/doc/CeilingHeight.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/EditEffects.h"
+#include "sbr/WallFrame.h"
+#include "sbr/doc/OpeningFollow.h"
 #include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
 #include "KeptArguments.h"  // lane fuzz1
 #include "MadeAgain.h"  // lane fuzz1
@@ -591,6 +594,87 @@ Status Modeler::commitModified(Object object, const std::string& commandName) {
   history_.execute(Command{
       commandName, {ObjectDelta{object.id, *current, object, document_.indexOf(object.id)}}, {}});
   return Status::success();
+}
+
+// --- the frame goes along with the openings (lane guide2) ---------------------
+
+template <class R>
+R Modeler::followed(const ObjectId& host, const std::string& name, const std::function<R()>& edit) {
+  struct Depth {
+    int& n;
+    explicit Depth(int& d) : n(d) { ++n; }
+    ~Depth() { --n; }
+  } depth(followDepth_);
+  const auto fromWalls = [&]() -> std::vector<std::string> {
+    try {
+      return construction::framesInStepWithWalls(*this);
+    } catch (const std::exception&) {
+    } catch (const Standard_Failure&) {
+    }
+    return {};
+  };
+  // Read before the edit: it changes the wall alone.
+  const auto before = openings(host);
+  std::optional<OpeningFollow> frame;
+  if (before) frame.emplace(document_, host);
+  if (!frame || !frame->any()) return edit();
+  // (of several edits told together, the model before the first)
+  auto was = frameFollowed_.empty() ? nullptr : frameFollowed_.front().before;
+  if (!was) {
+    was = std::make_shared<const Document>(document_);
+    carryFrameChecks(document_, *was);
+  }
+  const auto inStep = fromWalls();
+  history_.beginGroup(name);
+  const auto edited = [&]() -> R {
+    try {
+      return edit();
+    } catch (...) {
+      history_.abortGroup();
+      throw;
+    }
+  };
+  R result = edited();
+  if (!result) {
+    history_.abortGroup();
+    return result;
+  }
+  const auto after = openings(host);
+  // (the wall's last opening gone: there is nothing left to list)
+  const std::vector<OpeningInfo> now = after ? *after : std::vector<OpeningInfo>{};
+  auto plan = std::make_shared<FollowPlan>();
+  const auto left = [&] {  // the opening's own edit is never lost for the frame's sake (docs/90 B-08)
+    *plan = FollowPlan{};
+    plan->notes.push_back("骨組みは付いて来られませんでした（形の計算で止まりました）。前のままです");
+  };
+  try {
+    *plan = frame->plan(*before, now);
+    if (auto command = followCommand(document_, host, *plan, *before, now)) history_.execute(std::move(*command));
+    // A frame made from the walls: all that had to go along went, so it is in step with them still (nothing to make again).
+    if (!inStep.empty() && std::none_of(plan->stays.begin(), plan->stays.end(), [](const FollowStay& s) { return s.inTheWay; })) {
+      const auto still = fromWalls();
+      for (const auto& id : inStep) {
+        if (std::find(still.begin(), still.end(), id) != still.end()) continue;
+        const Object* current = document_.find(id);
+        const std::string record = current ? construction::frameRecordInStep(*this, id) : std::string();
+        if (record.empty()) continue;
+        Object next = *current;
+        std::get<GroupNode>(next.recipe.base).constructionFrame = record;
+        history_.execute(Command{"Frame And Walls", {ObjectDelta{id, *current, next, document_.indexOf(id)}}, {}});
+      }
+    }
+  } catch (const std::exception&) {
+    left();
+  } catch (const Standard_Failure&) {
+    left();
+  }
+  history_.endGroup();
+  if (!plan->empty()) frameFollowed_.push_back({host, std::move(plan), std::move(was)});
+  return result;
+}
+
+Status Modeler::asOneOpeningEdit(const ObjectId& host, const std::string& name, const std::function<Status()>& edit) {
+  return followsNow() ? followed<Status>(host, name, edit) : edit();
 }
 
 // --- creation -----------------------------------------------------------------
@@ -7638,6 +7722,7 @@ void openSkirtAtDoors(const Document& document, Object& wall, const RegenContext
 }  // namespace
 
 Status Modeler::moveOpening(const ObjectId& hostId, std::size_t index, const gp_Vec& worldDelta) {
+  if (followsNow()) return followed<Status>(hostId, "Move Opening", [&] { return moveOpening(hostId, index, worldDelta); });  // lane guide2
   auto moved = withOpeningMoved(document_, hostId, index, worldDelta);
   if (!moved) return moved.status();
   openSkirtAtDoors(document_, moved.value(), document_.regenContext());
@@ -7687,6 +7772,7 @@ std::optional<gp_Dir> wallLeftSide(const Document& document, const Object& o);
 
 Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t index, const gp_Vec& worldDelta,
                                          const std::optional<ObjectId>& target) {
+  if (followsNow()) return followed<Result<std::string>>(target.value_or(hostId), "Copy Opening", [&] { return copyOpening(hostId, index, worldDelta, target); });  // lane guide2
   using R = Result<std::string>;
   const auto list = openings(hostId);
   if (!list) return R::failure(list.status().message());
@@ -7790,6 +7876,7 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
 }
 
 Status Modeler::removeOpenings(const ObjectId& hostId, const std::vector<std::size_t>& indices) {
+  if (followsNow()) return followed<Status>(hostId, "Remove Opening", [&] { return removeOpenings(hostId, indices); });  // lane guide2
   const Object* current = document_.find(hostId);
   if (!current) return Status::failure("Object not found");
   if (current->locked) return Status::failure("The object is locked");
@@ -8657,8 +8744,9 @@ Result<int> Modeler::changeOpeningType(const std::string& mark, const OpeningTyp
   for (const auto& [host, of] : byHost) {
     auto indices = openingIndices(host, of.ids);
     if (!indices) return fail(indices.error());
+    if (const Status sized = asOneOpeningEdit(host, "Change Opening Type", [&]() -> Status {  // lane guide2: the frame follows once
     if (change.width || change.height)
-      if (const Status s = setOpeningSize(host, *indices, change.width, change.top ? std::nullopt : change.height); !s) return fail(s.message());
+      if (const Status s = setOpeningSize(host, *indices, change.width, change.top ? std::nullopt : change.height); !s) return s;
     if (change.top) {  // lane slopewin1
       std::vector<std::size_t> other;
       const auto now = openings(host);
@@ -8668,8 +8756,10 @@ Result<int> Modeler::changeOpeningType(const std::string& mark, const OpeningTyp
               (std::abs(o.shape().leftHeight() - change.top->first) > 1e-6 || std::abs(o.shape().rightHeight() - change.top->second) > 1e-6))
             other.push_back(o.index);
       if (!other.empty())
-        if (const Status s = setOpeningTop(host, other, change.top->first, change.top->second); !s) return fail(s.message());
+        if (const Status s = setOpeningTop(host, other, change.top->first, change.top->second); !s) return s;
     }
+    return Status::success();
+    }); !sized) return fail(sized.message());
     if (change.fitting) {
       indices = openingIndices(host, of.ids);
       if (!indices) return fail(indices.error());
@@ -16192,6 +16282,7 @@ Status openingsStand(const Document& document_, const Object& was, const Object&
 
 Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::size_t>& indices,
                                std::optional<double> width, std::optional<double> height, bool keepCenter) {
+  if (followsNow()) return followed<Status>(hostId, "Opening Size", [&] { return setOpeningSize(hostId, indices, width, height, keepCenter); });  // lane guide2
   for (const std::optional<double>& d : {width, height}) {
     if (d && (!std::isfinite(*d) || *d < tolerance::kMinDimension)) {
       return Status::failure("Opening sizes must be positive");
@@ -16246,6 +16337,7 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
 
 // Lane slopewin1.
 Status Modeler::setOpeningTop(const ObjectId& hostId, const std::vector<std::size_t>& indices, double left, double right) {
+  if (followsNow()) return followed<Status>(hostId, "Opening Top", [&] { return setOpeningTop(hostId, indices, left, right); });  // lane guide2
   for (const double d : {left, right})
     if (!std::isfinite(d) || d < 0) return Status::failure("開口の左右の高さは 0 以上の mm で指定します");
   if (left < 1.0) left = 0.0;
@@ -17401,6 +17493,7 @@ Result<ObjectId> Modeler::placeOpeningAt(const ObjectId& hostId, const gp_Dir& f
 
 Result<ObjectId> Modeler::withFitting(const ObjectId& hostId, const std::string& fitting,
                                       const std::function<Result<ObjectId>()>& cut) {
+  if (followsNow()) return followed<Result<ObjectId>>(hostId, "Opening", [&] { return withFitting(hostId, fitting, cut); });  // lane guide2
   using R = Result<ObjectId>;
   const auto checked = draw::normalizeFitting(fitting);
   if (!checked) return R::failure(checked.status().message());
@@ -17446,6 +17539,7 @@ Result<ObjectId> Modeler::placeOpenings(const ObjectId& hostId, const gp_Dir& fa
 Result<ObjectId> Modeler::cutOpenings(const ObjectId& hostId, const gp_Dir& faceNormal, int count, double width,
                                       double height, double sill, std::optional<double> spacing,
                                       std::optional<gp_Pnt> at) {
+  if (followsNow()) return followed<Result<ObjectId>>(hostId, "Opening", [&] { return cutOpenings(hostId, faceNormal, count, width, height, sill, spacing, at); });  // lane guide2
   using R = Result<ObjectId>;
   if (count < 1 || count > 200) return R::failure("Give 1 to 200 openings");
   if (!(width > tolerance::kMinDimension) || !(height > tolerance::kMinDimension) || sill < 0) {
