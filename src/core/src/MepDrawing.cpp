@@ -721,6 +721,11 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           // base500: a supply that goes on up beside the PS or under a fixture has no ○ of its own, and is still told.
           const bool supply = r.system == "water" || r.system == "hot_water" || r.system == "service" || r.system == "gas";
           const bool hiddenRise = (onSymbol || onDevice) && supply && here && std::max(a.Z(), b.Z()) >= nextFloor;
+          // Lane codereview14: beside one told already (the hot beside the cold: its word lies over this one): told with it, no second ○.
+          const bool toldBeside = supply && here && std::any_of(view.bracingMarks.begin(), view.bracingMarks.end(), [&](const auto& k) {
+            return k.target && k.target->Distance(pa) < 4.0 * unit && (k.text == "上の階へ" || k.text == "下の階へ" || k.text == "上下の階へ");
+          });
+          if (onSymbol && toldBeside && !hiddenRise) riser = any = true;
           if ((onSymbol || onDevice) && !hiddenRise) continue;
           if (here && (!riser || (supply && !toldStorey && std::max(a.Z(), b.Z()) >= nextFloor))) {
             if (!hiddenRise)
@@ -736,7 +741,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
               // Two pipes going up side by side (例題H の給水と給湯) are told once.
               if (std::any_of(view.bracingMarks.begin(), view.bracingMarks.end(),
                               [&](const auto& k) { return k.text == word && k.target && k.target->Distance(pa) < 4.0 * unit; })) {
-                riser = true;
+                riser = any = true;  // (lane codereview14: `any` too: 「立上り」 was written beside it)
                 continue;
               }
               const double half = 2.6 * markHeight * unit, tall = markHeight * unit;

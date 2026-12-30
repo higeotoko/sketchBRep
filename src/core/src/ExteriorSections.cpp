@@ -163,16 +163,18 @@ std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
     if (f.footingWidthMm > 0) c.said.push_back("基礎の幅 " + thousands(f.footingWidthMm));
     open.push_back(f.embedmentMm > 0 ? "基礎の丈" : f.footingDepthMm > 0 ? "基礎の根入れ" : "基礎");
   }
-  if (fenced) {
+  const bool fence = fenced && f.fenceHeightMm > 0;
+  if (fenced && !fence) open.push_back("フェンスの高さ");  // lane codereview14: 「フェンス 0」
+  if (fence) {
     p.line(0, f.structure == "cb_fence" ? wallTop : 0, 0, top, fencePen, Pen::Visible, 1);
     p.line(-1.5 * sp, top, 1.5 * sp, top, fencePen);
-    open.push_back("フェンスの支柱と製品");
   }
+  if (fenced) open.push_back("フェンスの支柱と製品");
   const double groundEdge = kSide * sp;  // (the words led out go on past it)
   ground(c, footing && footTop > 1.0 ? footHalf : half, std::max(groundEdge, footHalf + 4.0 * sp), std::max(groundEdge, footHalf + 4.0 * sp), sp);
-  if (walled && fenced) {
+  if (walled && fence) {
     upright(c, footing ? footHalf : half, wallTop, top, 6.0 * sp, sp, "フェンス " + thousands(f.fenceHeightMm));
-    if (f.fenceHeightMm > 0) upright(c, footing ? -footHalf : -half, 0, top, footing ? -12.0 * sp : -16.0 * sp, sp);
+    upright(c, footing ? -footHalf : -half, 0, top, footing ? -12.0 * sp : -16.0 * sp, sp);
     upright(c, footing ? footHalf : half, 0, wallTop, 6.0 * sp, sp);
   } else {
     upright(c, footing ? footHalf : half, 0, top, 6.0 * sp, sp);  // over the 根入れ, in one line

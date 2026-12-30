@@ -1249,6 +1249,7 @@ struct FitItem {
   int storey = 1;
   WallSpan span;
   bool alongX = true;                   // in the frame's plan
+  bool semi = false;                    // a 準耐力壁等
   std::optional<DrawnWall> to;
   std::optional<std::pair<int, int>> from, until;  // its ends on the grid as it was
   double offset = 0;                    // of the wall's line now, in the grid's plan
@@ -1328,7 +1329,7 @@ FitPlan fitPlan(const doc::Modeler& m, const json& a) {
     const std::string place = o.at("name").get<std::string>() + "・" + o.at("place").get<std::string>() + " の耐力壁 " + it.id;
     const json& w = entries.at(it.id);
     it.storey = storeyOf.count(it.floor) ? storeyOf.at(it.floor) : 1;
-    it.span = spanOf(m, w);
+    it.span = spanOf(m, w), it.semi = w.contains("semi");
     if (it.storey > f.storeys || !it.span.ok) {
       it.action = "refused", it.text = place + "：架構の階か位置と対応しないので、直せません（木造の壁量の窓で直します）";
       p.items.push_back(it);
@@ -1524,6 +1525,7 @@ FitPlan fitPlan(const doc::Modeler& m, const json& a) {
     const auto within = [&](const json& e) {  // a brace or sheet of this interval
       if (!e.is_object() || !e.contains("from") || !e.contains("to") || !isPoint(e.at("from")) || !isPoint(e.at("to"))) return false;
       if (e.contains("wall") && e.at("wall").is_string()) return e.at("wall") == it.id;
+      if (it.semi) return false;  // lane codereview14: a 準耐力壁's are named; the brace beside it is the 耐力壁's, which counts it
       return e.value("storey", 1) == it.storey && lineOf(e.at("from"), it.alongX) == line && lineOf(e.at("to"), it.alongX) == line &&
              std::min(placeOn(e.at("from"), it.alongX), placeOn(e.at("to"), it.alongX)) >= lo && std::max(placeOn(e.at("from"), it.alongX), placeOn(e.at("to"), it.alongX)) <= hi;
     };

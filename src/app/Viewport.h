@@ -477,6 +477,7 @@ class Viewport : public QWidget {
   void contextMenuRequested(const QPoint& pos);
   // The plan / elevation mode started, switched or ended.
   void viewLockChanged();
+  void storeyShownChanged();  // lane codereview14: another storey (or all) shown
   void roadHeightPlaneChanged(bool visible);
   // The fixed view's work plane moved (setWorkOffset).
   void workPlaneChanged();

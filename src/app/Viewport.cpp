@@ -4647,6 +4647,7 @@ void Viewport::showStorey(std::optional<StoreyShown> storey) {
     if (outsideStorey(o, before) != outsideStorey(o, storey_)) guidesChanged |= syncObject(o.id);
   if (guidesChanged) pushGuides();
   redraw();
+  emit storeyShownChanged();
 }
 
 bool Viewport::belowPlanFloor(const doc::Object& o) const {

@@ -231,6 +231,11 @@ class PermitWorkflowPanel : public QWidget {
   // Lane effects1: what the last edits did to the checks, read behind the stages' counts from the same copy, and told in a line
   // over the stage: 「さっきの変更で　増えた 2・消えた 1・変わった 3」; pressed, the rows, each to its place.
   void readEffects();
+ public:
+  // Lane codereview14: another model is open now: its first reading is compared with nothing (a file opened was told as an edit).
+  void forgetEffects();
+
+ private:
   void showEffects();
   void goToEffect(const doc::EffectRow& row);
   std::function<void(Action, const QString&)> open_;

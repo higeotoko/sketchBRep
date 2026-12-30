@@ -354,8 +354,9 @@ json briefStep(const std::string& command, json result) {
   // What a person or an AI has to act on is never cut.
   static const std::set<std::string> kept = {"warnings", "warning", "missing", "notes", "notice", "notices", "unassessed", "unresolved", "error", "status", "reason"};
   constexpr std::size_t kMost = 240;
-  result.erase("left_out");
   json out = json::object(), left = json::array();
+  if (const auto before = result.find("left_out"); before != result.end() && before->is_array()) left = *before;  // lane codereview14: brief's own
+  result.erase("left_out");
   for (const auto& [key, value] : result.items()) {
     if (kept.count(key) || !(value.is_array() || value.is_object() || value.is_string()) || value.dump().size() <= kMost) {
       out[key] = value;

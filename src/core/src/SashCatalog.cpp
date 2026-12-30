@@ -798,6 +798,16 @@ Status applyFittingType(Modeler& modeler, const std::vector<std::pair<ObjectId, 
         if (all.at(was.id).contains(hand) && !own.contains(hand)) own[hand] = all.at(was.id).at(hand);
     std::string how, more;
     if (product) {
+      // Lane codereview14: the hands given go on the opening first: applySash keeps the opening's own (a product that opens one way
+      // only still wins), and dropped those given without a word.
+      if (nlohmann::json asked = attributeJson(*object, "opening_fittings").value(was.id, nlohmann::json::object()); asked.is_object() && !hands.empty()) {
+        if (!asked.contains("type")) asked = nlohmann::json::parse(product->fitting, nullptr, false);
+        if (asked.is_object() && asked.contains("type")) {
+          asked.erase("type_name");
+          asked.update(hands);
+          if (const Status s = modeler.setOpeningFittings(host, {was.index}, asked.dump()); !s) return fail(s);
+        }
+      }
       std::vector<std::pair<SashChoice, std::string>> tries;
       if (former && !former->stale) {
         const SashFamily* its = nullptr;

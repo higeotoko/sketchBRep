@@ -1673,7 +1673,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     std::string shortPosts;           // lane beamend1: the columns under it whose heads stop short of it, no support
     struct Seat {
       double at = 0, gap = 0, capacityN = 0;
-      std::string product, source;
+      std::string product, source, column;
     };
     std::vector<Seat> seats;          // base500: such a column with a 受け金物 the person gave: a support, its force compared
     bool slanted = false;
@@ -1870,10 +1870,13 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   // base500: the 受け金物 given to a column (set_frame_joints, use beam_seat).
   const json jointInput = construction::frameJointsInput(document);
   const json jointRows = jointInput.at("members").empty() ? json::array() : construction::jointSpecs(document);
+  std::set<std::string> sharedSeats;  // lane codereview14: a column copied with its number: whose the hardware is cannot be told
   const auto seatOf = [&](const Piece& p) -> std::optional<json> {
     const Object* o = jointInput.at("members").empty() ? nullptr : document.find(p.id);
     if (!o) return std::nullopt;
-    const auto c = construction::jointChoice(jointRows, jointInput, construction::memberJointKey(*o), p.kind, "beam_seat");
+    const auto c = construction::jointChoice(jointRows, jointInput, construction::columnJointKey(document, jointInput, *o), p.kind, "beam_seat");
+    if (!c)
+      if (const int more = construction::columnsSharingSeat(document, jointInput, *o); more > 0) sharedSeats.insert(construction::memberJointKey(*o));
     return c && c->problem.empty() ? std::optional<json>(c->input) : std::nullopt;
   };
   std::vector<const Piece*> adrift;  // lane beamgap1: the posts of the upper floors that hold a beam up and stand on nothing
@@ -1899,7 +1902,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
             if (under || head == 2) shortHeads[i].emplace_back(at, gap);
             continue;
           }
-          r.seats.push_back({at, gap, seat->at("capacity_kn").get<double>() * 1000, seat->value("product", std::string()), seat->value("source", std::string())});
+          r.seats.push_back({at, gap, seat->at("capacity_kn").get<double>() * 1000, seat->value("product", std::string()), seat->value("source", std::string()), p.id});
           const auto [seatBearer, seatBearerAt] = bearerOf(p, static_cast<int>(i), adrift);
           found.emplace_back(at, seatBearer, seatBearerAt, 0);
           continue;
@@ -3112,6 +3115,27 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   // ---- the rows
   int longSpans = 0;
   std::vector<std::string> seatsTold;
+  // The force of one beam on a 受け金物 of its: the reactions of the spans on both sides; none when it cannot be worked out.
+  const auto seatForce = [&](std::size_t i, const Run::Seat& seat) -> std::optional<double> {
+    const Run& r = runs[i];
+    if (!r.noSupport.empty() || r.sup.empty() || r.sup.front() - r.a > kEndMm || r.b - r.sup.back() > kEndMm || !r.shortPosts.empty()) return std::nullopt;
+    for (std::size_t s = 0; s < r.sup.size(); ++s) {
+      if (std::abs(r.sup[s] - seat.at) > 60) continue;
+      double force = 0;
+      if (s > 0) {
+        const Span& w = work(i, s - 1);
+        if (!w.known) return std::nullopt;
+        force += w.right;
+      }
+      if (s < spans[i].size()) {
+        const Span& w = work(i, s);
+        if (!w.known) return std::nullopt;
+        force += w.left;
+      }
+      return force;
+    }
+    return std::nullopt;
+  };
   std::vector<std::pair<double, std::string>> roofSags;  // base500: over 1/250, the floor beams' figure
   int jointSeen = 0, jointOpen = 0;                       // base505: the beams looked at with the 仕口 taken off, and the ends with no share
   std::pair<double, std::string> jointMost{0, ""};
@@ -3187,25 +3211,30 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       }
       // base500: the force on each 受け金物 (the reactions of the spans on both sides) against what its own document allows.
       for (const Run::Seat& seat : r.seats) {
+        if (std::none_of(r.sup.begin(), r.sup.end(), [&](double at) { return std::abs(at - seat.at) <= 60; })) continue;
+        // Lane codereview14: of every beam the same hardware holds (two that cross over the column), not each against the whole of it.
         double force = 0;
-        bool known = ofRun.empty(), on = false;
-        for (std::size_t s = 0; s < r.sup.size(); ++s) {
-          if (std::abs(r.sup[s] - seat.at) > 60) continue;
-          on = true;
-          if (s > 0) known = known && spans[i][s - 1].known, force += spans[i][s - 1].right;
-          if (s < spans[i].size()) known = known && spans[i][s].known, force += spans[i][s].left;
-          break;
-        }
-        if (!on) continue;
+        bool known = true;
+        int held = 0;
+        const auto own = seatForce(i, seat);
+        for (std::size_t k = 0; k < runs.size(); ++k)
+          for (const Run::Seat& other : runs[k].seats) {
+            if (other.column != seat.column) continue;
+            ++held;
+            const auto one = seatForce(k, other);
+            known = known && one.has_value(), force += one.value_or(0);
+          }
         const bool over = known && force > seat.capacityN * (1 + 1e-9);
         const std::string told = "受け金物「" + seat.product + "」（" + placeOf(r, seat.at) + "、柱の頭は " + num(seat.gap, 0) + " mm 下）：" +
-                                 (known ? "長期の力 " + num(force / 1000, 2) + (over ? " ＞ " : " ≦ ") + "許容耐力 " + num(seat.capacityN / 1000, 2) + " kN（資料：" + seat.source + "）"
+                                 (known ? "長期の力 " + num(force / 1000, 2) + (held > 1 ? "（この金物に載る梁 " + std::to_string(held) + " 本の計）" : std::string()) + (over ? " ＞ " : " ≦ ") + "許容耐力 " + num(seat.capacityN / 1000, 2) + " kN（資料：" + seat.source + "）"
                                         : std::string("掛かる力が出せないので、許容耐力と比べていません"));
         row["seats"].push_back({{"at_mm", std::round(seat.at)}, {"product", seat.product}, {"source", seat.source}, {"gap_mm", std::round(seat.gap)}, {"capacity_kn", seat.capacityN / 1000},
                                 {"force_kn", known ? json(std::round(force) / 1000) : json(nullptr)}, {"status", !known ? "not_evaluated" : over ? "over" : "within"}, {"text", told}});
+        if (held > 1) row["seats"].back()["own_force_kn"] = own ? json(std::round(*own) / 1000) : json(nullptr);
         seatsTold.push_back(told);
         seatOver = seatOver || over;
       }
+      const bool beamOver = anyOver;  // lane codereview14: the beam's own is told beside the hardware's
       anyOver = anyOver || seatOver;
       if (anyOver) status = "over";
       else if (!missing.empty() || anyOpen) status = "not_evaluated";
@@ -3226,7 +3255,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         if (seatOver) {
           row["fix"] = "直し方：受け金物を許容耐力の大きい物に替える、または柱を梁の下端まで伸ばす";
           text += "。" + row["fix"].get<std::string>();
-        } else if (anyOver) {
+        }
+        if (beamOver) {
           double need = std::ceil(std::max(std::sqrt(6 * w.moment / (r.width * w.fb)), 1.5 * w.shear / (r.width * w.fs)) / 30.0) * 30.0;
           if (w.sizeTable)  // lane wood2: the Fb of 集成材 falls with the depth
             for (const double fbOne = w.fb / glulamSizeFactor(w.sizeTable, r.depth);
@@ -3236,8 +3266,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
                                 ? "直し方：せいを " + num(need, 0) + " mm 以上にする（幅 " + num(r.width, 0) + " mm のまま。いまは " + num(r.depth, 0) + " mm）、または支えの間 " + num(w.L, 0) +
                                       " mm の途中に柱・束・梁を足して短くする、または基準強度の高い材を梁の材で選ぶ"
                                 : "直し方：せいを上げる、または支えの間を短くする、またはヤング係数の高い材を梁の材で選ぶ";
-          row["fix"] = fix;
-          text += "。" + fix;
+          row["fix"] = seatOver ? row["fix"].get<std::string>() + "。梁も超えています。" + fix : fix;
+          text += seatOver ? "。梁も超えています。" + fix : "。" + fix;
         }
         row["text"] = text;
       }
@@ -3407,6 +3437,9 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   json kindJson = json::object(), storeyJson = json::object();
   for (const auto& [k, c] : byKind) kindJson[k] = countsJson(c);
   for (const auto& [k, c] : byStorey) storeyJson[k] = countsJson(c);
+  if (!sharedSeats.empty())
+    assumptions.push_back("受け金物を入れた柱と同じ番号の柱がほかにもあります（柱か架構を写した時の物。" + std::to_string(sharedSeats.size()) +
+                          " 種類）。どの柱の金物か決められないので、どれも支えに数えていません（要確認。受け金物のある柱を選んで、1 か所ずつ入れ直します）");
   if (!seatsTold.empty()) {
     std::string list;
     for (const auto& s : seatsTold) list += (list.empty() ? "" : "／") + s;

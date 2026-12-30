@@ -15,6 +15,12 @@
 
 namespace sbr::construction {
 std::string memberJointKey(const doc::Object& o);
+// Lane codereview14: a column's, for its 受け金物: the copy of a column (or of its frame) has the same frame_key, and the hardware given to
+// the one held a beam over the other. A key that names one column stays; else each column's own id. One given by its id is read by it
+// after the copy is gone too.
+std::string columnJointKey(const doc::Document& d, const nlohmann::json& input, const doc::Object& column);
+// How many columns besides this one have the 受け金物 kept by the key they share (0: none is kept by it, or it is this one's alone).
+int columnsSharingSeat(const doc::Document& d, const nlohmann::json& input, const doc::Object& column);
 // The member a selected object stands for: itself, or the member a joint mark is on (nullptr: neither).
 const doc::Object* jointMember(const doc::Document& d, const doc::Object& o);
 // "cross_brace" for a 筋かい, "beam_seat" for a column (base500: what carries a beam its head does not reach), else "splice".
