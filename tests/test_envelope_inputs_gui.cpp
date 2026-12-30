@@ -645,6 +645,75 @@ class EnvelopeInputsGui : public QObject {
     QCOMPARE(spec.at("heating.ldk.rac_efficiency"), std::string("I"));
   }
 
+  // docs/lanes/energy6.md §2: only the fields what is chosen asks for are in the window; choosing brings the others; a
+  // missing one is reached by its row; the values go in at once.
+  void energyHouseShowsOnlyWhatIsAsked() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    energyHouse(m);
+    auto* equipment = w.findChild<QAction*>(QStringLiteral("equipmentAction"));
+    QVERIFY(equipment);
+    QStringList wrong;
+    QString tabs;
+    bool done = false;
+    onModal(QStringLiteral("equipmentDialog"), [&](QDialog* d) {
+      onModal(QStringLiteral("energyHouseDialog"), [&](QDialog* h) {
+        const auto shown = [&](const char* key) {
+          auto* e = h->findChild<QWidget*>(QStringLiteral("energyHouse_") + QString::fromLatin1(key));
+          return e && !e->parentWidget()->isHidden();
+        };
+        const auto want = [&](const char* key, bool yes) {
+          if (shown(key) != yes) wrong << QString::fromLatin1(key) + (yes ? QStringLiteral(" not shown") : QStringLiteral(" shown"));
+        };
+        const auto choose = [&](const char* key, const char* code) {
+          auto* box = h->findChild<QComboBox*>(QStringLiteral("energyHouse_") + QString::fromLatin1(key));
+          const int i = box ? box->findData(QString::fromLatin1(code)) : -1;
+          if (i < 0) {
+            wrong << QStringLiteral("no choice ") + QString::fromLatin1(key);
+            return;
+          }
+          box->setCurrentIndex(i);
+          emit box->activated(i);
+        };
+        auto* tab = h->findChild<QTabWidget*>(QStringLiteral("energyHouseTabs"));
+        for (int i = 0; i < tab->count(); ++i) tabs += tab->tabText(i) + QLatin1Char(' ');
+        want("heating.source.type", false), want("heating.central.vav", false), want("cg.unit", false), want("shw.type", false);
+        choose("heating.ldk.kind", "hotwater_floor");
+        want("heating.source.type", true), want("heating.ldk.upward_rate", true), want("heating.ldk.rac_efficiency", false);
+        want("heating.source.pipe", false);
+        choose("heating.source.type", "GasLatentHeatRecovery");
+        want("heating.source.pipe", true), want("heating.source.exchanger", false);
+        choose("heating.method", "Central");
+        want("heating.ldk.kind", false), want("heating.source.type", false), want("heating.central.vav", true), want("heating.central.rated_power", false);
+        choose("heating.central.spec", "InputRatedOnly");
+        want("heating.central.rated_power", true), want("heating.central.middle_power", false);
+        choose("heating.method", "Individual");
+        want("heating.ldk.kind", true), want("heating.central.vav", false);
+        choose("cg.use", "yes"), choose("cg.unit", "GEC");
+        want("cg.p.RatedPower", true), want("cg.unit_number", false);
+        h->findChild<QPushButton*>(QStringLiteral("energyHouseApply"))->click();
+        auto* missing = h->findChild<QListWidget*>(QStringLiteral("energyHouseMissing"));
+        bool reached = false;
+        for (int i = 0; i < missing->count(); ++i)
+          if (missing->item(i)->text().contains(QStringLiteral("定格発電出力"))) {
+            emit missing->itemDoubleClicked(missing->item(i));
+            reached = tab->tabText(tab->currentIndex()) == QStringLiteral("コージェネ");
+          }
+        if (!reached) wrong << QStringLiteral("the missing row does not go to its tab");
+        h->reject();
+        done = true;
+      }, 200, d);
+      d->findChild<QPushButton*>(QStringLiteral("equipmentEnergyHouse"))->click();
+    });
+    equipment->trigger();
+    QTRY_VERIFY(done);
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(QStringLiteral("; "))));
+    QVERIFY2(tabs.contains(QStringLiteral("太陽熱給湯")) && tabs.contains(QStringLiteral("空気集熱")), qPrintable(tabs));
+    QCOMPARE(doc::energyHouseSpec(m.document()).at("heating.ldk.kind"), std::string("hotwater_floor"));
+  }
+
  private:
   static json ok(doc::Modeler& m, const std::string& command, const json& args) {
     api::CommandApi api{m};

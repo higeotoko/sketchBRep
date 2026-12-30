@@ -25,7 +25,8 @@ struct HouseCandidate {
   std::string source;        // where it was read (機器表 2 行目「…」の性能値 …)
   std::string why;           // the rule, when it is more than the words themselves; may be empty
   std::string now;           // the field's value as given; "" none
-  bool differs() const { return !now.empty() && now != value; }
+  bool asked = true;         // the field is one that what is chosen asks for (houseFieldApplies); if not, its value is not used
+  bool differs() const { return asked && !now.empty() && now != value; }
   bool isNew() const { return now.empty(); }
 };
 struct HouseOpenPoint {

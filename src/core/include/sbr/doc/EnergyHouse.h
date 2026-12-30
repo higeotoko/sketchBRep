@@ -7,6 +7,8 @@
 //
 // The free-text equipment list (機器表, docs/224) stays as it is (the drawings); these fields are what the program asks.
 // Sending is the app's (a person's button after the preview; the AI with 'confirm': true), as energy4's envelope.
+// docs/lanes/energy6.md §2: the hot water heating, the central air conditioner, the solar water heater, the cogeneration
+// and the air based solar system too; the fields come and go with what is chosen (houseFieldApplies).
 // What the specification does not settle is refused in words ("未確認") rather than guessed.
 
 #include <map>
@@ -36,6 +38,10 @@ const std::vector<HouseField>& houseFields();
 const HouseField* houseField(const std::string& key);
 // A value in the words the window shows (a choice's label, several joined with ・, a number with its unit); "" : 未入力.
 std::string houseValueText(const HouseField& field, const std::string& value);
+
+// docs/lanes/energy6.md §2: whether what is chosen (`spec`: key -> value, kept or still in the window) asks for this field.
+// A field that is not asked for keeps its value and is not written to the XML.
+bool houseFieldApplies(const std::string& key, const std::map<std::string, std::string>& spec);
 
 // The fields as given (key -> value; only fields of houseFields()).
 std::map<std::string, std::string> energyHouseSpec(const Document& document);
@@ -88,6 +94,6 @@ Status recordHouseWebResult(Modeler& modeler, const HouseXml& xml, const HouseWe
 std::vector<PermitCheck> energyHouseChecks(const Document& document);
 // The AI's read (energy_house_info): the fields with their values and choices, what is missing (field, words), the
 // floor areas and the envelope's values used, the XML, the last result.
-std::string energyHouseJson(const Document& document, bool withXml = true);
+std::string energyHouseJson(const Document& document, bool withXml = true, bool allFields = false);
 
 }  // namespace sbr::doc

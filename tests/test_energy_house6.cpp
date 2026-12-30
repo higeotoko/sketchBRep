@@ -209,3 +209,222 @@ TEST_F(EnergyHouse6, TheListAndTheFieldsDisagree) {
   for (const char* w : {"24 時間換気", "照明の行が無い", "太陽光発電の行が無い", "主たる居室の「ルームエアコンディショナー」の行が無い"}) EXPECT_TRUE(has(lacks, w)) << w << "\n" << lacks;
   EXPECT_EQ(Modeler::equipmentOf(modeler.document()).size(), 1u);
 }
+
+// ---- §2: the equipment added, each as the specification's own example or table has it
+
+// Hot water heating: the radiators, the heat source, and only the fields what is chosen asks for.
+TEST_F(EnergyHouse6, HotWaterHeating) {
+  spec({{"heating.ldk.kind", "hotwater_floor"}, {"heating.other.kind", "none"}});
+  EXPECT_TRUE(missing().count("heating.ldk.upward_rate"));
+  EXPECT_TRUE(missing().count("heating.source.type"));
+  spec({{"heating.ldk.area_rate", "60"}, {"heating.ldk.upward_rate", "70"}, {"heating.ldk.open_space", "Input"}, {"heating.ldk.area_rate_net", "75"},
+        {"heating.source.type", "GasLatentHeatRecovery"}, {"heating.source.efficiency", "87"}, {"heating.source.pipe", "Insulated"},
+        {"heating.source.pipe_space", "AllInsulatedCompartment"}, {"heating.source.low_power", "Evaluate"}});
+  std::string x = house();
+  EXPECT_TRUE(has(x, "<HotWaterFloorHeatingRadiator Zone=\"LDK\" AreaRate=\"60.0\" UpwardHeatFlowRate=\"70\" InputOpenCeilingSpace=\"Input\" AreaRateWithoutOpenCeilingSpace=\"75.0\"/>")) << x;
+  EXPECT_TRUE(has(x, "<HotwaterHeatSource Type=\"GasLatentHeatRecovery\" Efficiency=\"87.0\" Pipe=\"Insulated,AllInsulatedCompartment\" LowPowerMode=\"Evaluate\"/>")) << x;
+  // a radiator in the other rooms too: no low power mode (§3.12, the guide); radiators have the zone only
+  spec({{"heating.other.kind", "panel"}});
+  x = house();
+  EXPECT_TRUE(has(x, "<PanelRadiator Zone=\"Other\"/>"));
+  EXPECT_FALSE(has(x, "LowPowerMode"));
+  // the ground source's exchanger; the source without its pipe is missing
+  spec({{"heating.source.type", "GeothermalHeatPump"}, {"heating.source.exchanger", "Type3"}, {"heating.source.pipe", ""}, {"heating.source.pipe_space", ""}});
+  EXPECT_TRUE(missing().count("heating.source.pipe"));
+  spec({{"heating.source.pipe", "Normal"}, {"heating.ldk.kind", "fan_convector"}});
+  EXPECT_TRUE(has(house(), "<FanConvectorRadiator Zone=\"LDK\"/>"));
+  EXPECT_TRUE(has(house(), "<HotwaterHeatSource Type=\"GeothermalHeatPump\" HeatExchanger=\"Type3\" Pipe=\"Normal\"/>")) << house();
+  // the others: an air conditioner's floor heating, a pellet stove; no radiator left: no heat source
+  spec({{"heating.ldk.kind", "floor_rac"}, {"heating.ldk.floor_pipe", "Insulated"}, {"heating.ldk.open_space", "NotInput"}, {"heating.other.kind", "pellet"},
+        {"heating.other.pellet_capacity", "12.5"}, {"heating.other.pellet_efficiency", "63.7"}, {"heating.other.pellet_ignition", "155"}, {"heating.other.pellet_steady", "134"}});
+  x = house();
+  EXPECT_TRUE(has(x, "<FloorHeatingWithRAC Zone=\"LDK\" AreaRate=\"60.0\" UpwardHeatFlowRate=\"70\" Pipe=\"Insulated\" InputOpenCeilingSpace=\"NotInput\"/>")) << x;
+  EXPECT_TRUE(has(x, "<PelletStove Zone=\"Other\" Capacity=\"12.5\" Efficiency=\"63.7\" IgnitionEnergy=\"155\" SteadyPower=\"134\"/>")) << x;
+  EXPECT_FALSE(has(x, "HotwaterHeatSource"));
+}
+
+// §3.3-3.4, §3.18: the central air conditioner, its test values, and what the guide asks of the rest.
+TEST_F(EnergyHouse6, CentralAirConditioner) {
+  spec({{"heating.method", "Central"}, {"cooling.method", "Central"}, {"zone.ldk.wind", "5"}, {"zone.other.wind", "0"}, {"heating.ldk.kind", "room_ac"},
+        {"heating.central.vav", "Installed"}, {"heating.central.duct", "AllInsulatedCompartment"}, {"heating.central.ventilation", "NotInstalled"},
+        {"heating.central.spec", "InputRatedOnly"}, {"heating.central.rated_power", "333"}, {"heating.central.rated_capacity", "10000"},
+        {"heating.central.rated_air", "222"}, {"heating.central.rated_fan", "111"}, {"heating.central.design_air_input", "Input"}, {"heating.central.design_air", "444"},
+        {"cooling.central.vav", "NotInstalled"}, {"cooling.central.duct", "NotAllInsulatedCompartment"}, {"cooling.central.ventilation", "Installed"},
+        {"cooling.central.spec", "NotInput"}, {"cooling.central.design_air_input", "NotInput"}});
+  const std::string x = house();
+  EXPECT_TRUE(has(x, "<Heating Type=\"Central\">\n    <ElectricHeatPumpCentralHeating VAV=\"Installed\" Duct=\"AllInsulatedCompartment\" GeneralVentilation=\"NotInstalled\" "
+                     "InputSpec=\"InputRatedOnly\" RatedPower=\"333\" RatedCapacity=\"10000\" RatedAirVolume=\"222.0\" RatedFanPower=\"111\" "
+                     "InputDesignAirVolume=\"Input\" DesignAirVolume=\"444.0\"/>")) << x;
+  EXPECT_TRUE(has(x, "<ElectricHeatPumpCentralCooling VAV=\"NotInstalled\" Duct=\"NotAllInsulatedCompartment\" GeneralVentilation=\"Installed\" InputSpec=\"NotInput\" "
+                     "InputDesignAirVolume=\"NotInput\"/>")) << x;
+  EXPECT_FALSE(has(x, "RoomAirConditioningHeating"));
+  EXPECT_TRUE(missing().count("zone.ldk.wind"));  // no cross ventilation with the whole dwelling cooled
+  EXPECT_TRUE(missing().count("vent.type"));
+  EXPECT_FALSE(missing().count("heating.other.kind"));
+  spec({{"zone.ldk.wind", "0"}, {"vent.type", "DuctVentilation1"}, {"vent.sfp", "0.7"}});
+  EXPECT_FALSE(missing().count("zone.ldk.wind"));
+  EXPECT_FALSE(missing().count("vent.sfp"));
+  // out of the table's range: refused
+  EXPECT_FALSE(call("set_energy_house", {{"items", {{"heating.central.rated_capacity", "900"}}}}).value("ok", true));
+}
+
+// §5.2-5.4: the water heaters that heat the rooms too, the hybrids, a heat pump by its number or its values.
+TEST_F(EnergyHouse6, WaterHeaters) {
+  spec({{"hw.type", "IntegratedGasLatentHeatRecovery"}, {"hw.install", "TapAndBath"}, {"hw.efficiency_type", "Mode"}, {"hw.jis_efficiency", "92.5"},
+        {"heating.ldk.kind", "panel"}, {"heating.other.kind", "none"}, {"heating.source.type", "GasClassic"}, {"heating.source.pipe", "Insulated"}});
+  EXPECT_TRUE(missing().count("hw.heating_efficiency"));
+  EXPECT_TRUE(missing().count("heating.source.type"));  // the heat source is the integrated one
+  spec({{"hw.heating_efficiency", "87"}, {"heating.source.type", "Integrated"}});
+  EXPECT_FALSE(missing().count("heating.source.type"));
+  EXPECT_TRUE(has(house(), "<WaterHeater Install=\"TapAndBath\" Type=\"IntegratedGasLatentHeatRecovery\" EfficiencyType=\"Mode\" JISEfficiency=\"92.5\" HeatingJISEfficiency=\"87.0\"/>")) << house();
+  spec({{"hw.type", "GasClassic"}});
+  EXPECT_TRUE(missing().count("hw.type"));  // the other way round
+  // hybrids: by the refrigerant, by number, by the values; the bath's function is not asked
+  spec({{"heating.ldk.kind", "none"}, {"hw.type", "Hybrid"}, {"hw.refrigerant", "HFC"}});
+  EXPECT_TRUE(missing().count("hw.tank_capacity"));
+  EXPECT_FALSE(missing().count("hw.jis_efficiency"));
+  spec({{"hw.tank_capacity", "Large"}});
+  EXPECT_TRUE(has(house(), "Type=\"Hybrid\" HeatPumpUnit=\"HFC\" TankCapacity=\"Large\"/>")) << house();
+  EXPECT_FALSE(missing().count("hw.bath_function"));
+  EXPECT_TRUE(has(house(), "<Bath Function=\"BathReheating\""));
+  spec({{"hw.refrigerant", "Propane"}});
+  EXPECT_TRUE(has(house(), "HeatPumpUnit=\"Propane\"/>"));
+  spec({{"hw.type", "Gas_Hybrid"}, {"hw.hybrid_spec", "Number"}, {"hw.heat_pump_unit", "HP-1"}, {"hw.tank_unit", "TU-1"}, {"hw.backup_boiler", "BB-1"}});
+  EXPECT_TRUE(has(house(), "Type=\"Gas_Hybrid\" HeatPumpUnit=\"HP-1\" TankUnit=\"TU-1\" BackupBoiler=\"BB-1\"/>")) << house();
+  spec({{"hw.type", "Hybrid"}, {"hw.hybrid_spec", "Parameters"}, {"hw.hybrid.a_HP", "0.7048"}, {"hw.hybrid.theta_ex_min_HP", "-7"}});
+  EXPECT_TRUE(missing().count("hw.hybrid.b_HP"));
+  EXPECT_TRUE(has(house(), "<HybridParameters a_HP=\"0.7048\" theta_ex_min_HP=\"-7.0000\"/>\n    </WaterHeater>")) << house();
+  spec({{"hw.type", "Hybrid_Hybrid"}, {"hw.hybrid_class", "Small"}});
+  EXPECT_TRUE(has(house(), "Type=\"Hybrid_Hybrid\" TankCapacity=\"Small\"/>"));
+  spec({{"hw.type", "Hybrid_Gas"}, {"hw.tank_place", "Outside"}});
+  EXPECT_TRUE(has(house(), "Type=\"Hybrid_Gas\" TankPlace=\"Outside\"/>"));
+  // a heat pump: its number instead of the JIS value; its values; the daytime heating's detail
+  spec({{"hw.type", "ElectricHeatPump"}, {"hw.hp_spec", "Number"}, {"hw.system_number", "S-1"}});
+  EXPECT_FALSE(missing().count("hw.daytime_heating"));
+  EXPECT_TRUE(has(house(), "Type=\"ElectricHeatPump\" SystemNumber=\"S-1\" HeatPumpUnit=\"HP-1\" TankUnit=\"TU-1\"/>")) << house();
+  spec({{"hw.hp_spec", "Parameters"}, {"hw.hp.P_HP_imd_std_test", "0.983"}});
+  EXPECT_TRUE(has(house(), "<ElectricHeatPumpParameters P_HP_imd_std_test=\"0.983\""));
+  spec({{"hw.hp_spec", ""}, {"hw.jis_efficiency", "3.8"}, {"hw.daytime_heating", "Evaluate"}, {"hw.daytime_spec", "Input"}, {"hw.daytime_control", "EndTimeControl"}, {"hw.daytime_rate", "60"}});
+  EXPECT_TRUE(has(house(), "JISEfficiency=\"3.8\" DaytimeHeating=\"Evaluate\" InputDaytimeHeatingSpec=\"Input\" DaytimeHeatingControl=\"EndTimeControl\" DaytimePowerRate=\"60\"/>")) << house();
+}
+
+// §5.5-5.8: the solar water heater, and what it cannot go with.
+TEST_F(EnergyHouse6, SolarWaterHeater) {
+  spec({{"hw.type", "GasLatentHeatRecovery"}, {"hw.install", "TapAndBath"}, {"shw.use", "yes"}, {"shw.type", "SolarSystem"}, {"shw.connection", "ConnectionUnit"},
+        {"shw.area", "3"}, {"shw.direction", "East165"}, {"shw.angle", "20"}, {"shw.tank", "150"}});
+  EXPECT_TRUE(missing().count("pv.solar_level"));
+  spec({{"pv.solar_level", "A3"}});
+  EXPECT_TRUE(has(house(), "AnnualSolarLevel=\"A3\""));
+  EXPECT_TRUE(has(house(), "<SolarWaterHeater Type=\"SolarSystem\" HotWaterConnectionType=\"ConnectionUnit\" Area=\"3.00\" Direction=\"East165\" Angle=\"20\" TankCapacity=\"150\"/>")) << house();
+  spec({{"shw.connection", "PreHeat"}});
+  EXPECT_TRUE(missing().count("shw.connection"));
+  // open: into the bath tub, its tap; its values as a child
+  spec({{"shw.type", "OpenSolarWaterHeater"}, {"shw.tap", "ShowerAndBathtubTap"}, {"shw.spec", "Parameters"}, {"shw.open.b_0", "0.74"}, {"shw.open.b_1", "8.55"},
+        {"shw.open.g_htm", "0.19"}, {"shw.open.eta_r_tank", "85.5"}, {"shw.open.UA_tank", "4.8"}});
+  EXPECT_FALSE(missing().count("shw.connection"));
+  EXPECT_TRUE(has(house(), "HotWaterConnectionType=\"DirectToBathtub\" SolarWaterTap=\"ShowerAndBathtubTap\""));
+  EXPECT_TRUE(has(house(), "<OpenSolarWaterHeaterParameters b_0=\"0.74\" b_1=\"8.55\" g_htm=\"0.190\" eta_r_tank=\"85.5\" UA_tank=\"4.80\"/>\n    </SolarWaterHeater>")) << house();
+  spec({{"hw.type", "ElectricHeater"}});
+  EXPECT_TRUE(missing().count("shw.type"));  // the tub's way: gas and oil only
+  spec({{"hw.type", "ElectricHeatPump"}, {"shw.type", "EnclosedSolarWaterHeater"}, {"shw.connection", "PreHeat"}});
+  EXPECT_TRUE(missing().count("shw.use"));
+}
+
+// §7.3-7.4: the cogeneration by its kind, its number, its values (the table's spelling).
+TEST_F(EnergyHouse6, Cogeneration) {
+  spec({{"cg.use", "yes"}, {"cg.unit", "PEFC"}, {"hw.type", "GasClassic"}});
+  EXPECT_TRUE(missing().count("hw.type"));
+  spec({{"hw.type", "Cogeneration"}, {"hw.install", "TapAndBath"}});
+  EXPECT_FALSE(missing().count("hw.type"));
+  EXPECT_TRUE(has(house(), "<CogenerationUnit PowerUnit=\"PEFC\"/>")) << house();
+  EXPECT_TRUE(has(house(), "<WaterHeater Install=\"TapAndBath\" Type=\"Cogeneration\"/>"));
+  spec({{"cg.unit", "Number"}, {"cg.unit_number", "PU-1"}, {"cg.tank_unit", "TU-1"}, {"cg.backup_boiler", "BB-1"}, {"cg.reverse", "ReversePowerFlow"}});
+  EXPECT_TRUE(has(house(), "<CogenerationUnit ReversePowerFlow=\"ReversePowerFlow\" PowerUnit=\"PU-1\" TankUnit=\"TU-1\" BackupBoiler=\"BB-1\"/>")) << house();
+  spec({{"cg.unit", "GEC"}});
+  EXPECT_TRUE(missing().count("cg.p.RatedPower"));  // GEC needs its values
+  EXPECT_TRUE(missing().count("cg.p.PUVirtualFuelCoeff_a_DHW"));
+  spec({{"cg.unit", "SOFC"}, {"cg.spec", "Parameters"}, {"cg.boiler_type", "GasLatentHeatRecovery"}, {"cg.exhaust", "No"}, {"cg.has_reverse", "No"},
+        {"cg.p.PUExhaustHeatEfficnecyCoeff_a_PU", "0.0028"}, {"cg.p.PUVirtualGenCoeff_b", "-6.5572"}, {"cg.p.RatedPower", "700"}});
+  EXPECT_FALSE(missing().count("cg.p.PUVirtualFuelCoeff_a_DHW"));
+  const std::string x = house();
+  EXPECT_TRUE(has(x, "<CogenerationUnitParameters BackupBoilerType=\"GasLatentHeatRecovery\" UseExhaust=\"No\" HasReversePowerFlow=\"No\" PUVirtualGenCoeff_b=\"-6.5572\" "
+                     "PUExhaustHeatEfficnecyCoeff_a_PU=\"0.002800\" RatedPower=\"700\"/>\n  </CogenerationUnit>")) << x;
+}
+
+// §8.1-8.2: the air based solar system, its groups, and what it cannot go with; §3.1's and §4.1's added attributes.
+TEST_F(EnergyHouse6, AirBasedSolarAndTheRest) {
+  spec({{"air.use", "yes"}, {"air.direction", "EastWest15"}, {"air.fan_pv", "Photovoltaic"}, {"air.fan", "DC"}, {"air.hotwater", "None"}, {"air.fan_volume", "1"},
+        {"air.target", "UnderFloor"}, {"air.floor_rate", "70"}, {"air.floor_insulation", "Insulated"}, {"air.1.area", "1"}, {"air.1.angle", "30"},
+        {"air.1.intercept", "0.1"}, {"air.1.slope", "-2"}, {"air.1.flow", "0.0107"}, {"air.2.area", "2"}});
+  EXPECT_TRUE(missing().count("air.2.angle"));
+  EXPECT_FALSE(missing().count("air.3.angle"));
+  const std::string x = house();
+  EXPECT_TRUE(has(x, "<AirBasedSolarSystem Direction=\"EastWest15\" FanPhotovoltaicType=\"Photovoltaic\" FanType=\"DC\" HotwaterHeating=\"None\" FanAirVolume=\"1.0\" "
+                     "AirSupplyTarget=\"UnderFloor\" UnderFloorAreaRate=\"70\" UnderFloorInsulation=\"Insulated\">\n"
+                     "    <AirBasedSolarPanel Area=\"1.0\" Angle=\"30\" Intercept=\"0.1\" Slope=\"-2.0\" MassFlowRate=\"0.0107\"/>")) << x;
+  EXPECT_FALSE(missing().count("air.use"));
+  spec({{"heating.ldk.kind", "electric_floor"}});
+  EXPECT_TRUE(missing().count("air.use"));
+  spec({{"heating.ldk.kind", "none"}, {"air.hotwater", "HotwaterHeating"}, {"hw.type", "ElectricHeatPump"}});
+  EXPECT_TRUE(missing().count("air.pump_pv"));
+  EXPECT_TRUE(missing().count("air.use"));
+  EXPECT_TRUE(noted("空気集熱"));
+  // the envelope's and the ventilation's
+  spec({{"air.use", ""}, {"envelope.method", "IndcSpecStandard"}, {"envelope.heat_storage", "None"}, {"envelope.underfloor", "AlwaysOn"}, {"envelope.underfloor_rate", "70"},
+        {"envelope.underfloor_insulation", "Insulated"}, {"vent.type", "DuctVentilation1"}, {"vent.heat_exchanger", "HeatExchanger"}, {"vent.hx_efficiency", "65"}, {"vent.hx_leak", "1"}});
+  EXPECT_TRUE(missing().count("vent.hx_bal"));
+  spec({{"vent.hx_bal", "0.9"}});
+  EXPECT_TRUE(has(house(), "<Envelope EvaluationMethod=\"IndcSpecStandard\" HeatStorage=\"None\" UnderFloorVentilation=\"AlwaysOn\" UnderFloorVentilationAreaRate=\"70\" UnderFloorInsulation=\"Insulated\"/>")) << house();
+  EXPECT_TRUE(has(house(), "HeatExchangerEfficiency=\"65\" HeatExchangerBal=\"0.90\" HeatExchangerLeak=\"1.00\"")) << house();
+}
+
+// Whatever is missing is a field that is asked for; the AI's list has only those, or all; an old file's choices give the
+// same XML as before (energy5's test has it word by word), so a result kept there stays current.
+TEST_F(EnergyHouse6, OnlyTheFieldsAsked) {
+  const std::vector<json> choices = {json::object(), {{"heating.method", "Central"}, {"heating.central.spec", "InputRatedAndMiddle"}, {"heating.central.design_air_input", "Input"}},
+                                     {{"heating.method", ""}, {"heating.ldk.kind", "floor_rac"}, {"heating.other.kind", "panel"}, {"heating.source.type", "Cogeneration"}, {"cg.use", "yes"}, {"cg.unit", "GEC"}},
+                                     {{"cg.unit", "Number"}, {"heating.ldk.kind", "pellet"}, {"hw.type", "Cogeneration"}},
+                                     {{"hw.type", "Hybrid"}, {"hw.hybrid_spec", "Parameters"}, {"shw.use", "yes"}, {"shw.type", "SolarSystem"}, {"shw.spec", "Parameters"}},
+                                     {{"hw.type", "ElectricHeatPump"}, {"hw.hp_spec", "Number"}, {"shw.type", "EnclosedSolarWaterHeater"}, {"shw.spec", "Number"}},
+                                     {{"air.use", "yes"}, {"air.hotwater", "HotwaterHeating"}, {"air.target", "UnderFloor"}, {"air.2.area", "3"}, {"pv.use", "yes"}, {"pv.3.capacity", "2"}},
+                                     {{"light.main.kind", "LED"}, {"light.other.kind", "LED"}, {"light.non.kind", "LED"}, {"vent.heat_exchanger", "HeatExchanger"}, {"envelope.underfloor", "AlwaysOn"}}};
+  for (const json& c : choices) {
+    spec(c);
+    const auto now = energyHouseSpec(modeler.document());
+    for (const HouseMissing& m : energyHouseXml(modeler.document()).missing)
+      if (!m.field.empty()) EXPECT_TRUE(houseFieldApplies(m.field, now)) << m.field << "\n" << c.dump();
+  }
+  spec({{"pv.use", "no"}, {"air.use", "no"}, {"cg.use", "no"}, {"shw.use", "no"}});
+  json info = ok("energy_house_info", {{"xml", false}});
+  std::set<std::string> keys;
+  for (const json& f : info["fields"]) keys.insert(f["key"]);
+  EXPECT_FALSE(keys.count("cg.p.RatedPower"));
+  EXPECT_FALSE(keys.count("pv.1.capacity"));
+  EXPECT_TRUE(keys.count("cg.use"));
+  EXPECT_EQ(ok("energy_house_info", {{"xml", false}, {"all_fields", true}})["fields"].size(), houseFields().size());
+  EXPECT_EQ(info["fields"].size() + info["fields_not_asked"].get<std::size_t>(), houseFields().size());
+  // every key once
+  std::set<std::string> all;
+  for (const HouseField& f : houseFields()) EXPECT_TRUE(all.insert(f.key).second) << f.key;
+}
+
+// The equipment added comes from the list too.
+TEST_F(EnergyHouse6, CandidatesForTheEquipmentAdded) {
+  equipment({{{"kind", "heating_cooling"}, {"name", "温水床暖房"}, {"location", "LDK"}},
+             {{"kind", "hot_water"}, {"name", "ガス潜熱回収型給湯温水暖房機"}, {"value", "モード熱効率 92.5%"}},
+             {{"kind", "solar_hot_water"}, {"name", "ソーラーシステム"}, {"value", "集熱面積 4.0 m²・200 L"}}});
+  auto c = byField(ok("energy_house_candidates"), "candidates");
+  EXPECT_EQ(c["heating.ldk.kind"]["value"], "hotwater_floor");
+  EXPECT_EQ(c["hw.type"]["value"], "IntegratedGasLatentHeatRecovery");
+  EXPECT_EQ(c["heating.source.type"]["value"], "Integrated");
+  EXPECT_EQ(c["shw.type"]["value"], "SolarSystem");
+  EXPECT_EQ(c["shw.area"]["value"], "4");
+  EXPECT_EQ(c["shw.tank"]["value"], "200");
+  EXPECT_TRUE(byField(ok("energy_house_candidates"), "undecided").count("heating.ldk.upward_rate"));
+  equipment({{{"kind", "hot_water"}, {"name", "エネファーム"}, {"value", "SOFC"}}, {{"kind", "heating_cooling"}, {"name", "全館空調（ヒートポンプ式・ダクト式セントラル）"}}});
+  c = byField(ok("energy_house_candidates"), "candidates");
+  EXPECT_EQ(c["cg.use"]["value"], "yes");
+  EXPECT_EQ(c["cg.unit"]["value"], "SOFC");
+  EXPECT_EQ(c["hw.type"]["value"], "Cogeneration");
+  EXPECT_EQ(c["heating.method"]["value"], "Central");
+}

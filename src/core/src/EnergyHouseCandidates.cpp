@@ -135,6 +135,7 @@ struct Reader {
     if (const auto it = spec.find(field); it != spec.end()) c.now = it->second;
     // the same number written otherwise is the same value
     if (f->kind == "number" && !c.now.empty() && std::abs(std::atof(c.now.c_str()) - std::atof(value.c_str())) < 1e-9) c.now = value;
+    c.asked = houseFieldApplies(field, spec);
     out.candidates.push_back(std::move(c));
   }
   // Said only while the field has no value: a person who has given it has settled it.
@@ -197,9 +198,10 @@ struct Reader {
   }
 
   // ---- 暖房・冷房
-  // 評価の優先順位 (1 first), the guide's table; 0: none of them.
+  // 評価の優先順位 (1 first), the guide's table (a pellet stove among others is taken); 0: none of them.
   static int heatingRank(const std::string& kind) {
-    static const std::vector<std::string> order = {"electric_storage", "electric_floor", "ff", "room_ac"};
+    static const std::vector<std::string> order = {"pellet", "electric_storage", "electric_floor", "fan_convector", "floor_rac",
+                                                   "hotwater_floor", "ff", "panel", "room_ac"};
     const auto it = std::find(order.begin(), order.end(), kind);
     return it == order.end() ? 0 : static_cast<int>(it - order.begin()) + 1;
   }
@@ -210,6 +212,11 @@ struct Reader {
   // The kinds a row can be, for heating ("": not one the words settle).
   static std::string heatingKind(const Thing& t) {
     if (isRoomAc(t)) return has(t.text, "冷房専用") ? "" : "room_ac";
+    if (has(t.text, "ペレットストーブ")) return "pellet";
+    if (has(t.text, "ファンコンベクター")) return "fan_convector";
+    if (any(t.text, {"パネルラジエーター", "パネルヒーター", "温水パネル"})) return any(t.text, {"電気パネル", "電気式"}) ? "" : "panel";
+    if (has(t.text, "床暖房") && has(t.text, "エアコンディショナー付")) return "floor_rac";
+    if (has(t.text, "温水") && has(t.text, "床暖房")) return "hotwater_floor";
     if (any(t.text, {"FF暖房", "FF式", "FFヒーター", "FFストーブ"})) return "ff";
     if (has(t.text, "蓄熱暖房")) return has(t.text, "電気") || !any(t.text, {"温水", "ガス"}) ? "electric_storage" : "";
     if (has(t.text, "床暖房") && any(t.text, {"電気", "ヒーター式", "PTC"}) && !has(t.text, "温水")) return "electric_floor";
@@ -279,14 +286,42 @@ struct Reader {
         placed.push_back(std::move(t));
       }
     }
+    // A row that is only the hot water heating's heat source (温水暖房専用の熱源機): not a zone's device.
+    const auto isSource = [](const Thing& t) { return any(t.text, {"温水暖房機", "温水暖房用熱源機", "温水暖房専用", "床暖房専用熱源機"}); };
+    // The central air conditioner for the whole dwelling
+    std::vector<const Thing*> centrals, sourceRows;
+    for (const Thing* t : rows) {
+      if (any(t->text, {"全館空調", "全館冷暖房", "ダクト式セントラル", "セントラル空調"})) centrals.push_back(t);
+      else if (isSource(*t)) sourceRows.push_back(t);
+    }
+    if (!centrals.empty())
+      for (const std::string use : {"heating", "cooling"}) {
+        if (any(centrals.front()->text, {use == "heating" ? "冷房専用" : "暖房専用"})) continue;
+        const std::string& s = centrals.front()->text;
+        if (has(s, "ヒートポンプ") && has(s, "ダクト") && !has(s, "マルチ")) take(use + ".method", "Central", sources(centrals), "ヒートポンプ式でダクト式、室内機が 1 台の物（入力の手引き）");
+        else
+          open(use + ".method", "ヒートポンプ式のダクト式セントラル空調機か（室外機 1 台に室内機 2 台以上のマルチや、ヒートポンプ式でない物は「居室のみ」の「その他」になる＝入力の手引き）",
+               sources(centrals));
+      }
+    if (!sourceRows.empty()) {
+      const std::string& s = sourceRows.front()->text;
+      const bool gas = any(s, {"ガス", "LPG", "エコジョーズ"}), oil = any(s, {"石油", "灯油", "エコフィール"});
+      const bool latent = any(s, {"潜熱回収", "エコジョーズ", "エコフィール"}), classic = has(s, "従来型");
+      if (sourceRows.size() == 1 && has(s, "地中熱")) take("heating.source.type", "GeothermalHeatPump", sources(sourceRows));
+      else if (sourceRows.size() == 1 && has(s, "ヒートポンプ") && !gas) take("heating.source.type", "ElectricHeatPump", sources(sourceRows));
+      else if (sourceRows.size() == 1 && gas != oil && latent != classic)
+        take("heating.source.type", std::string(gas ? "Gas" : "Oil") + (latent ? "LatentHeatRecovery" : "Classic"), sources(sourceRows));
+      else open("heating.source.type", "熱源機の燃料（ガス・石油・電気ヒートポンプ・地中熱）と、潜熱回収型か従来型か", sources(sourceRows));
+    }
     for (const std::string use : {"heating", "cooling"}) {
+      if (!centrals.empty()) continue;
       const bool heating = use == "heating";
       for (const auto& [zone, group] : {std::pair<std::string, std::string>{"ldk", "main"}, {"other", "other"}}) {
         const std::string p = use + "." + zone + ".";
         std::map<std::string, std::vector<const Thing*>> kinds;
         std::vector<const Thing*> unknown;
         const auto look = [&](const Thing& t) {
-          if (!t.groups.count(group)) return;
+          if (!t.groups.count(group) || isSource(t)) return;
           std::string kind = heating ? heatingKind(t) : (isRoomAc(t) && !has(t.text, "暖房専用") ? "room_ac" : "");
           if (!kind.empty()) kinds[kind].push_back(&t);
           else if (heating ? !has(t.text, "冷房専用") : heatingKind(t).empty() && !any(t.text, {"暖房", "ストーブ", "パネルラジエーター"})) unknown.push_back(&t);
@@ -311,6 +346,10 @@ struct Reader {
           if (best.empty() || heatingRank(kind) < heatingRank(best)) best = kind;
         const auto& of = kinds.at(best);
         take(p + "kind", best, sources(of), kinds.size() > 1 ? "違う機器が複数ある時は、評価の優先順位が先の機器を選ぶ（入力の手引き）" : "");
+        if (heating && (best == "panel" || best == "hotwater_floor" || best == "fan_convector"))
+          open("heating.source.type", "温水をつくる熱源機がどれか（温水暖房専用・給湯との一体型・コージェネレーション）", sources(of));
+        if (best == "hotwater_floor" || best == "floor_rac" || best == "electric_floor")
+          open(p + "upward_rate", "床の断熱から求める上面放熱率（国の「床暖房の上面放熱率の簡易計算ツール」）", sources(of));
         if (best == "room_ac") roomAcs(use, zone, of);
         if (best == "ff") {
           std::optional<double> worst;
@@ -433,12 +472,11 @@ struct Reader {
   // ---- 給湯
   static std::string waterHeater(const std::string& s, std::string* lacking) {
     const bool gas = any(s, {"ガス", "LPG", "プロパン", "エコジョーズ"}), oil = any(s, {"石油", "灯油", "エコフィール"});
+    const bool heats = any(s, {"温水暖房", "給湯暖房", "暖房給湯", "一体型"});
+    if (any(s, {"コージェネ", "コジェネ", "エネファーム", "燃料電池"})) return "Cogeneration";
     if (any(s, {"ハイブリッド", "併用型"})) {
-      *lacking = "ハイブリッド給湯機は、このアプリの給湯熱源機にまだ無い";
-      return {};
-    }
-    if (any(s, {"コージェネ", "コジェネ", "エネファーム", "燃料電池"})) {
-      *lacking = "コージェネレーションは、このアプリの給湯熱源機にまだ無い";
+      if (any(s, {"給湯専用", "給湯のみ"})) return "Hybrid";
+      *lacking = "ハイブリッド（ヒートポンプ・ガス併用）が給湯専用か温水暖房と一体か。一体なら、暖房と給湯のそれぞれを何で沸かすか（カタログの区分）";
       return {};
     }
     if (any(s, {"エコキュート", "ヒートポンプ"})) return "ElectricHeatPump";
@@ -452,10 +490,13 @@ struct Reader {
       *lacking = "潜熱回収型（エコジョーズなど）か従来型か";
       return {};
     }
+    if (heats) return gas ? (latent ? "IntegratedGasLatentHeatRecovery" : "IntegratedGasClassic") : (latent ? "IntegratedOilLatentHeatRecovery" : "IntegratedOil");
     return std::string(gas ? "Gas" : "Oil") + (latent ? "LatentHeatRecovery" : "Classic");
   }
   static int waterHeaterRank(const std::string& type) {  // 給湯機の評価の順位
-    static const std::vector<std::string> order = {"ElectricHeater", "GasClassic", "OilClassic", "GasLatentHeatRecovery", "OilLatentHeatRecovery", "ElectricHeatPump"};
+    // cogeneration first, then what heats the rooms too (its own table), then the water heaters
+    static const std::vector<std::string> order = {"Cogeneration", "IntegratedOil", "IntegratedGasClassic", "IntegratedOilLatentHeatRecovery",
+                                                   "IntegratedGasLatentHeatRecovery", "ElectricHeater", "GasClassic", "OilClassic", "GasLatentHeatRecovery", "OilLatentHeatRecovery", "ElectricHeatPump"};
     return static_cast<int>(std::find(order.begin(), order.end(), type) - order.begin());
   }
 
@@ -490,7 +531,28 @@ struct Reader {
     }
     if (heater) {
       take("hw.type", type, heater->from, several ? "違う給湯機が複数ある時は、評価の順位が先の機器を選ぶ（入力の手引き）" : "");
-      if (type.rfind("Gas", 0) == 0 || type.rfind("Oil", 0) == 0) {
+      const bool one = type.rfind("Integrated", 0) == 0;
+      const bool radiators = [&] {
+        for (const char* key : {"heating.ldk.kind", "heating.other.kind"}) {
+          const HouseCandidate* c = out.of(key);
+          const auto it = spec.find(key);
+          const std::string v = it != spec.end() ? it->second : c ? c->value : std::string();
+          if (v == "panel" || v == "hotwater_floor" || v == "fan_convector") return true;
+        }
+        return false;
+      }();
+      if (one && radiators) {
+        take("heating.source.type", "Integrated", heater->from, "給湯と温水暖房が 1 台の熱源機");
+        out.open.erase(std::remove_if(out.open.begin(), out.open.end(), [](const HouseOpenPoint& o) { return o.field == "heating.source.type"; }), out.open.end());
+      }
+      if (one) open("hw.heating_efficiency", "カタログの暖房部の熱効率（%）", heater->from);
+      if (type == "Cogeneration") {
+        take("cg.use", "yes", heater->from);
+        if (any(heater->text, {"PEFC", "固体高分子"})) take("cg.unit", "PEFC", heater->from);
+        else if (any(heater->text, {"SOFC", "固体酸化物"})) take("cg.unit", "SOFC", heater->from);
+        else open("cg.unit", "燃料電池の種類（PEFC か SOFC）。カタログで確かめる", heater->from);
+      }
+      if (one || type.rfind("Gas", 0) == 0 || type.rfind("Oil", 0) == 0) {
         bool percent = false;
         std::optional<double> v = after(heater->text, "モード熱効率", &percent);
         std::string how = v ? "Mode" : "";
@@ -743,6 +805,32 @@ struct Reader {
     }
   }
 
+  // ---- 太陽熱（液体集熱の給湯・空気集熱）
+  void solarHeat() {
+    for (const Thing& t : things) {
+      if (has(t.text, "空気集熱")) {
+        take("air.use", "yes", t.from);
+        continue;
+      }
+      if (t.kind != "solar_hot_water") continue;
+      take("shw.use", "yes", t.from);
+      if (any(t.text, {"ソーラーシステム", "強制循環"})) take("shw.type", "SolarSystem", t.from);
+      else if (any(t.text, {"密閉形", "密閉型", "直圧式"})) take("shw.type", "EnclosedSolarWaterHeater", t.from);
+      else if (any(t.text, {"開放形", "開放型", "落とし込み"})) take("shw.type", "OpenSolarWaterHeater", t.from);
+      else open("shw.type", "太陽熱温水器の種類（開放形・密閉形（直圧式）・ソーラーシステム）", t.from);
+      std::optional<double> area = before(t.text, "M2");
+      if (!area) area = before(t.text, "㎡");
+      if (!area) area = before(t.text, "M²");
+      if (area && *area > 0) take("shw.area", number(*area), t.from + "の性能値");
+      else open("shw.area", "集熱面積（m²）", t.from);
+      if (const auto litres = before(t.text, "L"); litres && *litres >= 1 && *litres <= 1000) take("shw.tank", number(std::round(*litres)), t.from + "の性能値");
+      else open("shw.tank", "貯湯タンクの容量（L）", t.from);
+      open("shw.direction", "集熱器の向き（屋根の流れの方位）。機器表の文字からは決めない", t.from);
+      open("shw.angle", "集熱器の傾き。機器表の文字からは決めない", t.from);
+      open("pv.solar_level", "年間の日射地域区分（A1〜A5。市町村ごとの表）", t.from);
+    }
+  }
+
   // ---- 太陽光
   void photovoltaic() {
     std::vector<const Thing*> rows;
@@ -830,6 +918,17 @@ struct Reader {
           lack("lighting", "照明の行の制御方法に、調光が無い（一次エネの欄では「採用する」）");
       }
     }
+    if (value("shw.use") == "yes" && rowsOf("solar_hot_water").empty()) lack("solar_hot_water", "太陽熱給湯の行が無い");
+    for (const auto& [key, word] : {std::pair<std::string, std::string>{"cg.use", "コージェネレーション"}, {"air.use", "空気集熱"}})
+      if (value(key) == "yes" &&
+          std::none_of(things.begin(), things.end(), [&, w = word](const Thing& t) { return has(t.text, w) || (w != "空気集熱" && any(t.text, {"エネファーム", "燃料電池", "コジェネ"})); }))
+        lack("other", word + "の行が無い");
+    for (const char* use : {"heating", "cooling"})
+      if (value(std::string(use) + ".method") == "Central" &&
+          std::none_of(hc.begin(), hc.end(), [](const Thing* t) { return any(t->text, {"全館", "セントラル"}); })) {
+        lack("heating_cooling", "ダクト式セントラル空調機の行が無い");
+        break;
+      }
     if (value("pv.use") == "yes" && rowsOf("solar").empty()) lack("solar", "太陽光発電の行が無い");
   }
 
@@ -839,6 +938,7 @@ struct Reader {
     ventilation();
     hotWater();
     lighting();
+    solarHeat();
     photovoltaic();
     listLacks();
     std::map<std::string, std::size_t> order;

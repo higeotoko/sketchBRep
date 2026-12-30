@@ -1,5 +1,5 @@
 // docs/lanes/energy5.md (A3-2 段3 の続き): one window for the 一次エネルギー消費量 (住宅版) — the equipment as the national
-// web program's own choices (one tab per part: 基本・外皮, 暖房, 冷房, 換気, 給湯, 照明, 太陽光), what is still missing (a
+// web program's own choices (one tab per part: 基本・外皮, 暖房, 冷房, 換気, 給湯, 照明, 太陽光, 太陽熱給湯, コージェネ, 空気集熱; only the fields what is chosen asks for), what is still missing (a
 // double click goes to the field, or to the screen that gives it), the two ways (send to the API after a yes; write
 // the XML), and the answer (BEI, 達成, the energy by use). The owner: "直感的にわかりやすいように".
 #include <QApplication>
@@ -69,6 +69,8 @@ void setEditorValue(QWidget* editor, const std::string& value) {
 // docs/lanes/energy6.md §1: under a field, what the equipment list says of it (with the button that puts it in), or what
 // would settle it.
 struct HouseHint {
+  QFormLayout* form = nullptr;
+  QWidget* cell = nullptr;  // the field's: shown while what is chosen asks for it (houseFieldApplies)
   QWidget* row = nullptr;
   QLabel* words = nullptr;
   QPushButton* take = nullptr;
@@ -242,6 +244,8 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     cellLayout->setSpacing(2);
     cellLayout->addWidget(editor);
     HouseHint hint;
+    hint.form = forms[f.section];
+    hint.cell = cell;
     hint.row = new QWidget;
     auto* hintLayout = new QHBoxLayout(hint.row);
     hintLayout->setContentsMargins(0, 0, 0, 4);
@@ -317,6 +321,13 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   // docs/lanes/energy6.md §1: the candidates against what the editors say now (kept or not yet)
   auto candidates = std::make_shared<doc::HouseCandidates>();
   const auto showHints = [candidates, hints, editors, listWords, takeAll] {
+    std::map<std::string, std::string> chosen;  // §2: what is chosen asks for only some of the fields
+    for (const auto& [key, editor] : editors)
+      if (const std::string v = editorValue(editor); !v.empty()) chosen[key] = v;
+    for (const auto& [key, hint] : hints) {
+      const bool asked = doc::houseFieldApplies(key, chosen);
+      if (hint.form->isRowVisible(hint.cell) != asked) hint.form->setRowVisible(hint.cell, asked);
+    }
     int fresh = 0, differs = 0;
     for (const auto& [key, hint] : hints) {
       const std::string now = editorValue(editors.at(key));
@@ -325,7 +336,8 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
       const bool number = f && f->kind == "number";
       const bool same = c && (now == c->value || (number && !now.empty() && QString::fromStdString(now).toDouble() == QString::fromStdString(c->value).toDouble()));
       if (c && !same) {
-        ++(now.empty() ? fresh : differs);
+        if (now.empty()) ++fresh;
+        else if (doc::houseFieldApplies(key, chosen)) ++differs;
         hint.words->setText((now.empty() ? tr("機器表から：%1　― %2%3") : tr("! 違います。機器表から：%1　― %2%3"))
                                 .arg(QString::fromStdString(c->text), QString::fromStdString(c->source),
                                      c->why.empty() ? QString() : tr("。%1").arg(QString::fromStdString(c->why))));
@@ -442,8 +454,8 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
                       .arg(in.floors.otherM2, 0, 'f', 2)
                       .arg(in.floors.totalM2, 0, 'f', 2)
                       .arg(doc::energyHouseSpec(document).count("envelope.method") &&
-                                   doc::energyHouseSpec(document).at("envelope.method") == "SpecStandard"
-                               ? tr("仕様基準により評価（外皮の値は送らない）")
+                                   doc::energyHouseSpec(document).at("envelope.method") != "Real"
+                               ? tr("仕様基準・誘導仕様基準により評価（外皮の値は送らない）")
                            : envelope ? QString::fromStdString(doc::energyWebResultLine(*envelope))
                                       : tr("まだ無い（先に外皮を送る）")));
     xmlText->setPlainText(QString::fromStdString(xml.house));
@@ -516,7 +528,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     if (!xml.complete()) return;
     QMessageBox ask(QMessageBox::Question, tr("Web プログラムへ送る"),
                     tr("次の値を国の Web プログラム（API）へ送ります。よいですか？\n\n送り先：%1\n送る物：床面積の区分・地域・外皮の値（外皮の Web "
-                       "プログラムの結果）・暖冷房・換気・給湯・照明・太陽光の選択。名前は「住宅」だけ（工事名・住所・人の名前は送らない）\n\n%2")
+                       "プログラムの結果）・暖冷房・換気・給湯・照明・太陽光・太陽熱・コージェネレーションの選択。名前は「住宅」だけ（工事名・住所・人の名前は送らない）\n\n%2")
                         .arg(energyHouseUrl())
                         .arg(QString::fromUtf8(doc::energyWebCredit())),
                     QMessageBox::NoButton, &dialog);

@@ -6180,17 +6180,21 @@ const std::vector<CommandDef>& commands() {
       {"energy_house_info",  // docs/lanes/energy5.md: 一次エネ（住宅版）の設備・XML・結果
        "A3-2 段3: the 一次エネルギー消費量 (住宅版) for the national web program. 'fields': every input as the program's "
        "choices (key such as heating.ldk.kind, section, label, kind choice / multi / number / text, choices code -> label, "
-       "value as given), 'missing' (field to give and the words; field \"\" is elsewhere: the rooms' kinds, the region, "
+       "value as given; only the ones that what is chosen asks for: choose first — heating.ldk.kind hotwater_floor brings "
+       "heating.source.*, heating.method Central heating.central.*, shw.use / cg.use / air.use yes their own —, 'all_fields': "
+       "true lists every one), 'missing' (field to give and the words; field \"\" is elsewhere: the rooms' kinds, the region, "
        "the envelope program's result), can_send, notes, floor_areas (from the rooms' kinds), the XML ('xml': false "
        "leaves it out; the envelope's values are the envelope program's result from send_envelope_xml, never the "
        "reference calculation), url, the credit and 'last_result' (BEI, 達成 / 非達成, the design and standard energy, "
        "version, sent_at, current). Nothing is sent by this command.",
-       SCHEMA({"type": "object", "properties": {"xml": {"type": "boolean"}}}),
-       [](doc::Modeler& m, const json& a) { return json::parse(doc::energyHouseJson(m.document(), a.value("xml", true))); }},
+       SCHEMA({"type": "object", "properties": {"xml": {"type": "boolean"}, "all_fields": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         return json::parse(doc::energyHouseJson(m.document(), a.value("xml", true), a.value("all_fields", false)));
+       }},
       {"set_energy_house",  // docs/lanes/energy5.md
        "A3-2 段3: the 一次エネ equipment as the national web program's choices: 'items' {key: value} with the keys and "
        "values of energy_house_info.fields (e.g. heating.ldk.kind room_ac, heating.ldk.compressor Variable, vent.type "
-       "WallMount2or3, hw.type GasLatentHeatRecovery, hw.tap.kitchen \"SavingA,SavingC\", light.main.kind LED, pv.use no). "
+       "WallMount2or3, hw.type GasLatentHeatRecovery, hw.tap.kitchen \"SavingA,SavingC\", light.main.kind LED, pv.use no, shw.use / cg.use / air.use yes). "
        "\"\" takes a value away. One undo step; refused as a whole when one key or value does not fit. Read back with "
        "energy_house_info. The free-text equipment list for the drawings stays set_equipment.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "object", "additionalProperties": {"type": "string"}}},
