@@ -95,6 +95,7 @@ add_library(sbr_ui STATIC
   MaterialEditor.cpp MaterialEditor.h
   Tools.cpp Tools.h
   OpeningGrips.cpp OpeningGrips.h  # lane gui3 (docs/lanes/gui3.md)
+  OpeningFollowUi.cpp OpeningFollowUi.h  # lane guide2
   WallDrag.cpp WallDrag.h  # docs/lanes/uiwin1.md
   StepNames.cpp StepNames.h  # lane gui3
   ListNames.cpp ListNames.h  # lane guifix4 (docs/lanes/guifix4.md)

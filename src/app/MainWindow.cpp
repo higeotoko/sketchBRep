@@ -397,6 +397,7 @@ MainWindow::~MainWindow() {
   stopRecipeVerification();
   if (autosaveThread_.joinable()) autosaveThread_.join();
   if (permitWorkflow_) permitWorkflow_->leaveJobs();  // lane panelfix1: told to stop before they are waited for
+  stopFrameChecks();  // lane guide2
   waitForLeftJobs();
   QFile::remove(recoveryFile_ + QStringLiteral(".part"));
   geom::setProgressIndicator(nullptr);
@@ -730,6 +731,7 @@ void MainWindow::buildUi() {
   constraintLabel_->hide();
   statusBar()->addPermanentWidget(constraintLabel_);
   setUpWallFrameStaleChip();  // lane gui2
+  setUpFrameFollowChip();     // lane guide2
   setUpSectionChip();  // lane uxwalk3
   // Lane snaps (docs/lanes/snaps.md, owner 2026-12-11): one small スナップ button (all on / off; ▾ the kinds), kept
   // as an app setting; the view snaps only to the kinds left on.
@@ -2859,6 +2861,14 @@ void MainWindow::buildMenus() {
   QMenu* timber = tools->addMenu(tr("木造"));
   timber->setObjectName(QStringLiteral("timberToolsMenu"));
   timber->addAction(tr("木造架構を作成・作り直し..."), this, &MainWindow::showTimberFrameDialog)->setObjectName(QStringLiteral("timberFrameAction"));
+  {  // lane guide2
+    QAction* follow = timber->addAction(tr("窓・戸に、脇の柱を付いて来させる"));
+    follow->setObjectName(QStringLiteral("frameFollowsAction"));
+    follow->setCheckable(true);
+    follow->setChecked(modeler_.frameFollows());
+    follow->setToolTip(tr("窓・戸を動かす・大きさを変える・足す・消す時に、両脇の柱・まぐさ・窓台・間柱も一緒に直します。外すと、骨組みはそのまま残ります"));
+    connect(follow, &QAction::toggled, this, [this](bool on) { modeler_.setFrameFollows(on); });
+  }
   timber->addAction(tr("木材の拾い出し..."), this, &MainWindow::showTakeOffDialog)
       ->setObjectName(QStringLiteral("takeOffAction"));
   timber->addSeparator();
@@ -5774,6 +5784,7 @@ void MainWindow::onDocumentChanged() {
                        .arg(QString::fromStdString(modeler_.history().undoName()))
                        .arg(loggedRevision_));
     }
+    frameFollowed();  // lane guide2
     // docs/90 G-10 (lane modeler-c): a wall edited into a shape that is a wall no longer: said once.
     if (modeler_.editedWallsSerial() != shownEditedWalls_) {
       shownEditedWalls_ = modeler_.editedWallsSerial();

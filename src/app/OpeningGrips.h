@@ -17,6 +17,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 
+#include "OpeningFollowUi.h"
 #include "Tools.h"
 
 namespace sbr::app {
@@ -105,6 +106,7 @@ class OpeningGrips {
   int hot_ = -1;
   bool cornersShown_ = false;  // lane slopewin1
   bool cursorSet_ = false;
+  OpeningGhost follow_;  // lane guide2
 };
 
 }  // namespace sbr::app

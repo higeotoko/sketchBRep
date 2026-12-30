@@ -269,7 +269,8 @@ TEST_F(AuditFix1, ABraceThroughADoorIsNotCounted) {
   ASSERT_TRUE(x.contains("uncounted_walls")) << x.dump();
   EXPECT_EQ(x.at("uncounted_walls").at("ids"), json::array({"a"}));
   EXPECT_TRUE(has(x.at("uncounted_walls").at("text").get<std::string>(), "筋かいが開口")) << x.dump();
-  for (const auto& q : ok("check_wall_quantity").at("quarter_balance"))  // lane wallpart1: its balance is 要確認
+  const auto of272 = ok("check_wall_quantity");
+  for (const auto& q : of272.at("quarter_balance"))  // lane wallpart1: its balance is 要確認
     if (q.at("direction") == "X") EXPECT_TRUE(q.value("to_confirm", false)) << q.dump();
   EXPECT_EQ(row("Y").at("status"), "pass");
   const auto through = membersThroughOpenings(m.document());

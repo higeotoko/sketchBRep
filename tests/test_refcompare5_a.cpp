@@ -122,7 +122,8 @@ TEST_F(RefCompare5A, OnlyWhatIsGivenIsKeptAndReadBack) {
   EXPECT_FALSE(run("set_fixture_plumbing", {{"id", pan}, {"hot", "yes"}, {"tap", {{"side_mm", 99999}}}}).value("ok", true));
   EXPECT_EQ(m.history().undoCount(), undo);
   EXPECT_EQ(doc::fixtureOutletText(details(pan).tap, true), "左右 未入力・背から 未入力・高さ 1200");
-  for (const json& f : ok("plumbing_info")["fixtures"])
+  const auto of125 = ok("plumbing_info");
+  for (const json& f : of125["fixtures"])
     if (f["id"] == pan) EXPECT_FALSE(f["hot_given"].get<bool>());
   ok("set_fixture_plumbing", {{"id", pan}, {"tap", nullptr}, {"position_source", ""}});
   EXPECT_TRUE(details(pan).tap.empty());

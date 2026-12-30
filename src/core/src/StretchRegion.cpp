@@ -493,6 +493,12 @@ Result<Modeler::StretchPlan> Modeler::stretchRegion(const StretchRequest& reques
     ~Restore() { flag = was; }
   } restore{keepWallJoins_, keep};
   const std::string name = "Stretch";
+  // Lane guide2: the frame's parts are in the region or not as the person drew it; the openings take none along.
+  struct Alone {
+    int& n;
+    explicit Alone(int& d) : n(d) { ++n; }
+    ~Alone() { --n; }
+  } alone(followDepth_);
   history_.beginGroup(name);
   auto fail = [&](const std::string& who, const std::string& why) {
     history_.abortGroup();

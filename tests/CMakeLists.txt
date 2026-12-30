@@ -246,6 +246,7 @@ add_executable(sbr_core_tests
   test_gable2.cpp  # docs/lanes/gable2.md
   test_beamend1.cpp  # docs/lanes/beamend1.md
   test_loadsets1.cpp  # docs/lanes/loadsets1.md
+  test_openingfollow.cpp  # docs/lanes/guide2.md (3 回目)
   test_lowerfix2.cpp  # docs/lanes/lowerfix2.md
   test_wallmove1.cpp  # docs/lanes/wallmove1.md
   test_examplefix2.cpp  # docs/lanes/examplefix2.md
@@ -406,7 +407,7 @@ set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_
 set_source_files_properties(test_houses3_made.cpp test_houses6.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_wallsafe1.cpp test_lawsafe1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
-set_source_files_properties(test_workset2.cpp test_codereview15.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_workset2.cpp test_codereview15.cpp test_openingfollow.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_workset3.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.
@@ -958,6 +959,12 @@ if(SBR_BUILD_APP)
   target_compile_definitions(sbr_uiwin5_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   add_test(NAME gui_uiwin5 COMMAND sbr_uiwin5_gui_tests)
   set_tests_properties(gui_uiwin5 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_openingfollow_gui_tests test_openingfollow_gui.cpp)  # docs/lanes/guide2.md (3 回目)
+  set_target_properties(sbr_openingfollow_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_openingfollow_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  target_compile_definitions(sbr_openingfollow_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+  add_test(NAME gui_openingfollow COMMAND sbr_openingfollow_gui_tests)
+  set_tests_properties(gui_openingfollow PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_guide2_gui_tests test_guide2_gui.cpp)  # docs/lanes/guide2.md
   set_target_properties(sbr_guide2_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_guide2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
