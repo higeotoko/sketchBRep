@@ -16,12 +16,14 @@
 #include <QScreen>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
 
+#include "DialogButtons.h"
 #include "InputLinks.h"
 #include "MeaningColors.h"
 #include "MainWindow.h"
@@ -200,6 +202,12 @@ void MainWindow::showMemberCheckDialog() {
   message->setWordWrap(true);
   layout->addWidget(message);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+  // Lane uiwin5: from a row of the table to the member (nothing led there), and Enter in a field puts the inputs in (it added a row).
+  auto* place = buttons->addButton(tr("この部材を見る"), QDialogButtonBox::ActionRole);
+  place->setObjectName(QStringLiteral("memberCheckPlace"));
+  place->setToolTip(tr("窓を閉じて、表で選んだ部材をモデルで選び、寄って色を付けます。この窓をもう一度開くと、同じ部材の行に戻ります"));
+  markMain(place);
+  for (auto* b : {addRow, addPicked, removeRow}) b->setAutoDefault(false);
   layout->addWidget(buttons);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
@@ -378,6 +386,34 @@ void MainWindow::showMemberCheckDialog() {
   };
   showDetail();
   QObject::connect(table, &QTableWidget::itemSelectionChanged, &dialog, showDetail);
+  const auto atPage = [=] {  // each page has its own thing for Enter
+    const bool checks = tabs->currentIndex() == 0;
+    place->setVisible(checks);
+    (checks ? place : apply)->setDefault(true);
+  };
+  atPage();
+  QObject::connect(tabs, &QTabWidget::currentChanged, &dialog, atPage);
+  const auto placeReady = [&] { place->setEnabled(table->currentRow() >= 0); };
+  placeReady();
+  QObject::connect(table, &QTableWidget::itemSelectionChanged, &dialog, placeReady);
+  if (rowShown_.first == table->objectName() && rowShown_.second < table->rowCount()) {
+    table->selectRow(rowShown_.second);
+    table->scrollToItem(table->item(rowShown_.second, 0), QAbstractItemView::PositionAtCenter);
+    rowShown_ = {};
+  }
+  QObject::connect(place, &QPushButton::clicked, &dialog, [&] {
+    const int r = table->currentRow();
+    if (r < 0 || r >= static_cast<int>(result.at("members").size())) return;
+    const json& m = result.at("members").at(static_cast<std::size_t>(r));
+    std::vector<doc::ObjectId> ids;
+    for (const auto& id : m.value("ids", json::array())) ids.push_back(id.get<std::string>());
+    if (ids.empty() && m.contains("id") && m.at("id").is_string()) ids.push_back(m.at("id").get<std::string>());
+    const std::pair<QString, int> from{table->objectName(), r};
+    dialog.reject();  // asks when inputs are not put in yet
+    if (dialog.isVisible()) return;
+    rowShown_ = from;
+    QTimer::singleShot(0, this, [this, ids] { showThings(ids, true); });
+  });
   QObject::connect(addRow, &QPushButton::clicked, &dialog, [&] {
     addForce("role:column", "gp", json::object(), "");
     fitColumnsToContents(forces);

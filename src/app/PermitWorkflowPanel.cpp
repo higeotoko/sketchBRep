@@ -1678,7 +1678,14 @@ void PermitWorkflowPanel::refresh() {
   previousPhase_ = phase;
   rows_ = made->rows;
   // Lane uilayout1 (案 3): what is asked for first, then what is not evaluated, done, not asked; in each as it was.
-  std::stable_sort(rows_.begin(), rows_.end(), [](const Check& a, const Check& b) { return groupOf(a) < groupOf(b); });
+  std::stable_sort(rows_.begin(), rows_.end(), [](const Check& a, const Check& b) {
+    // Lane uiwin5: of the rows still open, those truly 未評価 before those that only tell something (塀の「既存」「撤去」…).
+    const auto rank = [](const Check& row) {
+      const Group group = groupOf(row);
+      return static_cast<int>(group) * 2 + (group == Group::Open && meaningOfState(row.state) != Meaning::Unrated ? 1 : 0);
+    };
+    return rank(a) < rank(b);
+  });
   setTally(phase, tallyOf(rows_));
   canPreview_ = made->canPreview;
   stale_ = false;

@@ -559,6 +559,13 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   status_ = new QLabel(this);
   status_->setWordWrap(true);
   status_->setObjectName(QStringLiteral("wallQuantityStatus"));
+  // Lane uiwin5: the verdicts in sight with the inputs (their tables are under the fold): each in its colour, a press goes to them.
+  verdict_ = new QLabel(this);
+  verdict_->setObjectName(QStringLiteral("wallQuantityVerdict"));
+  verdict_->setWordWrap(true);
+  verdict_->hide();
+  connect(verdict_, &QLabel::linkActivated, this, [this, scroll](const QString& to) { scroll->ensureWidgetVisible(to == QStringLiteral("quarter") ? quarter_ : results_, 0, 40); });
+  outer->addWidget(verdict_);
   outer->addWidget(status_);
   // Lane persona1b (U-03・U-14): as the other windows - the main ones at the right (保存して閉じる｜保存｜キャンセル),
   // reading again and the CSV apart at the left; no button of the window as the default (Enter in a field adds no storey); the box makes 保存して閉じる so, as the other windows' OK.
@@ -1091,6 +1098,7 @@ void WallQuantityDialog::refreshNow() {
   report_.clear();
   results_->setRowCount(0);
       if (quarter_) quarter_->setRowCount(0);
+  verdict_->hide();
   if (window_->modeler().history().revision() != revision_) {
     status_->setText(tr("モデルが変わりました。「モデルから読み直す」を押します。"));
     return;
@@ -1193,6 +1201,20 @@ void WallQuantityDialog::refreshNow() {
     }
     showColumns();  // lane colsize
     fitResults();
+    {  // lane uiwin5
+      const auto line = [&](const QString& name, const char* target, const json& rows) {
+        QStringList said;
+        for (const auto& row : rows) {
+          const Meaning meaning = meaningOfRow(row);
+          const QString word = meaning == Meaning::Good ? tr("足りる") : meaning == Meaning::Bad ? tr("足りない") : meaning == Meaning::Attention ? tr("要確認") : tr("未評価");
+          said << tr("%1 %2").arg(display(row.at("name"))).arg(display(row.at("direction"))).toHtmlEscaped() + QStringLiteral(" ") + meaningSpan(meaning, marked(meaning, word), meaning == Meaning::Bad);
+        }
+        return said.isEmpty() ? QString() : QStringLiteral("<a href='%1'>%2</a>：%3").arg(QLatin1String(target), name, said.join(QStringLiteral("　")));
+      };
+      const QStringList lines{line(tr("壁量"), "results", report.at("rows")), line(tr("四分割"), "quarter", quarter)};
+      verdict_->setText(lines.filter(QStringLiteral("<")).join(QStringLiteral("　　")));
+      verdict_->setVisible(!verdict_->text().isEmpty());
+    }
     status_->setText(
         tr("開いた時のモデルと、ここの入力での比較です。「保存」でモデルに入り、ファイルの保存・元に戻す・架構チェックに"
            "効きます。"));
@@ -1217,6 +1239,7 @@ void WallQuantityDialog::showColumns() {
           c.wdNm2 ? QString::number(*c.wdNm2, 'f', 0) : tr("未入力"), c.requiredMm ? QString::number(*c.requiredMm, 'f', 1) : tr("未入力"),
           !c.requiredMm ? tr("未入力") : std::min(c.widthMm, c.depthMm) + 1e-9 >= *c.requiredMm ? tr("規定内") : tr("規定外")};
       for (int k = 0; k < cells.size(); ++k) columnResults_->setItem(r, k, new QTableWidgetItem(cells[k]));
+      showMeaning(columnResults_->item(r, 6), cells[6] == tr("規定内") ? Meaning::Good : cells[6] == tr("規定外") ? Meaning::Bad : Meaning::Attention);  // lane uiwin5
       ++r;
     }
   } catch (const std::exception&) {

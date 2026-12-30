@@ -31,10 +31,15 @@ class QTabBar;
 class QTableWidget;
 class QListWidget;
 class QPushButton;  // lane gui2
+class QDialog;
+class QDialogButtonBox;
+class QTabWidget;
+class Bnd_Box;
 
 namespace sbr::app {
 
 class StatusGuide;  // lane uifix3
+struct RowPlace;  // lane uiwin5 (RowPlaces.h)
 
 class AiBridge;
 class SnapSwitches;  // lane snaps
@@ -400,6 +405,7 @@ class MainWindow : public QMainWindow, public ToolHost {
 
  private:
   bool escapedIdle_ = false;  // lane uifuzz1: the last thing done was an Esc that found nothing (more) to give up
+  std::pair<QString, int> rowShown_;  // lane uiwin5: the table and the row 「この場所を見る」 left from
   int scheduleTab_ = -1;  // docs/lanes/energy1.md: the tab showSchedulesDialog opens on (-1: the first)
   std::string elementBasis(const doc::ObjectId& id) const;
   std::map<doc::ObjectId, std::string> elementBases_;  // per object of elements_, when selected
@@ -473,6 +479,12 @@ class MainWindow : public QMainWindow, public ToolHost {
   Lit lightThings(const std::vector<doc::ObjectId>& ids, bool inTheWay = false);  // inTheWay: red, as 当たる (lane uifix3)
   QString leavePlan();
   QString bringIntoView(const std::vector<doc::ObjectId>& ids, bool always);
+  // Lane uiwin5 (RowPlaces.cpp): from a row of a window's list to its thing, and back to the row.
+  void lightShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
+  QString bringBoxIntoView(const Bnd_Box& box, bool always);
+  void showRowPlace(const RowPlace& place);
+  void showMarkedRow(const doc::ObjectId& host, const TopoDS_Shape& marker);  // a review panel's row: the view goes only when it is not seen
+  QPushButton* addShowPlace(QDialog* dialog, QDialogButtonBox* buttons, QTabWidget* tabs = nullptr);
   void showOpeningInTheWay(const QString& target);
   void showPermitStage(int stage);  // 申請図の工程 at a stage (1-12), its first row still open
   void setUpSectionChip();

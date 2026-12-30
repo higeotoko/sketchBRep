@@ -5,6 +5,7 @@
 #include "WindowFit.h"  // lane persona1b
 #include "PanelDock.h"
 #include "RightColumn.h"  // lane uilayout1
+#include "RowPlaces.h"  // lane uiwin5
 #include "SiteInputDialogs.h"  // lane persona1b
 #include "SourceMemory.h"  // lane trialwalk2
 #include "TakeOffDialog.h"
@@ -6932,7 +6933,7 @@ void MainWindow::showOpeningSettingsDialog() {
   form->addRow(tr("上の辺"), top);
   {  // docs/lanes/sash.md: the size from a catalog product (the usual ones first)
     auto* row = new QHBoxLayout;
-    auto* product = new QLabel(current.sash.empty()
+    auto* product = new TallLabel(current.sash.empty()
                                    ? tr("（なし：幅・高さだけの開口）")
                                    : tr("製品「%1」（幅・高さ・建具を変えると製品は外れます）").arg(QString::fromStdString(current.sashLabel)),
                                &dialog);
@@ -8739,7 +8740,8 @@ void MainWindow::showSchedulesDialog() {
   });
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
-  dialog.resize(760, 520);
+  arrangeSchedules(&dialog, tabs);  // lane uiwin5
+  addShowPlace(&dialog, buttons, tabs);
   dialog.exec();
 }
 
@@ -8793,7 +8795,10 @@ void MainWindow::showRoomsDialog() {
   connect(table, &QTableWidget::cellClicked, this, [this, rooms](int row, int) {
     if (row >= 0 && row < static_cast<int>(rooms.size())) setSelection({rooms[static_cast<std::size_t>(row)].id});
   });
-  dialog.resize(560, 360);
+  markStates(table);  // lane uiwin5
+  auto* show = addShowPlace(&dialog, buttons);
+  connect(table, &QTableWidget::cellDoubleClicked, show, [show] { show->click(); });
+  dialog.resize(640, 520);
   dialog.exec();
 }
 
@@ -12003,7 +12008,7 @@ void MainWindow::showFireSpreadReview() {
       table->setItem(row, 2, new QTableWidgetItem(cells[4].empty() ? QStringLiteral("—") : QString::fromStdString(cells[4]) + tr(" m")));
       table->setItem(row, 3, new QTableWidgetItem(QString::fromStdString(cells[6])));
     }
-    table->resizeColumnsToContents();
+    markStates(table);  // lane uiwin5
     overlay();
   };
   connect(edit, &QPushButton::clicked, this, &MainWindow::editFireSpreadConditions);
@@ -12012,7 +12017,11 @@ void MainWindow::showFireSpreadReview() {
   connect(this, &MainWindow::fireReviewModelChanged, panel, refresh);
   connect(table, &QTableWidget::currentCellChanged, panel, [this, table, study, overlay] {
     const int row = table->currentRow();
-    if (row >= 0 && row < static_cast<int>(study->openings.size())) setSelection({study->openings[static_cast<std::size_t>(row)].row.host});
+    if (row >= 0 && row < static_cast<int>(study->openings.size())) {
+      const auto& entry = study->openings[static_cast<std::size_t>(row)];
+      setSelection({entry.row.host});
+      showMarkedRow(entry.row.host, entry.marker);  // lane uiwin5
+    }
     overlay();
   });
   dock->setWidget(panel);

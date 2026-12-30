@@ -169,7 +169,10 @@ void MainWindow::showFireCompartmentReview() {
     update();
   };
   connect(table, &QTableWidget::currentCellChanged, panel, [this, current, update] {
-    if (const auto* row = current()) setSelection({row->host});
+    if (const auto* row = current()) {
+      setSelection({row->host});
+      showMarkedRow(row->host, row->marker);  // lane uiwin5
+    }
     update();
   });
   connect(display, &QCheckBox::toggled, panel, refresh);

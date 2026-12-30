@@ -273,6 +273,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
   buttons->button(QDialogButtonBox::Close)->setText(tr("閉じる"));
   auto* apply = buttons->addButton(tr("適用"), QDialogButtonBox::ApplyRole);
+  apply->setDefault(true);  // lane uiwin5: Enter in a field added a 人通口
   apply->setObjectName(QStringLiteral("rebarApply"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
