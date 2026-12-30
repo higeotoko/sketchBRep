@@ -3136,7 +3136,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         boundsKey = boundsKeyOf(*bodyKey);
         boundsKept = store->bounds.find(boundsKey, store->run);
       }
-      if (!boundsKept) world = BRepBuilderAPI_Copy(source, true, false).Shape();
+      // Lane drawspeed1: a body with a key is measured by the copy kept for the set (below), not by one more for each view.
+      if (!boundsKept && !bodyKey) world = BRepBuilderAPI_Copy(source, true, false).Shape();
       // docs/351: in the plan of the floor a stair comes up to, its part under that floor's boards is not seen.
       if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9) {
         const auto kindOf = o.attributes.find("kind");
@@ -3182,7 +3183,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if ((*boundsKept)[0] == 0.0)
         local.Update((*boundsKept)[1], (*boundsKept)[2], (*boundsKept)[3], (*boundsKept)[4], (*boundsKept)[5], (*boundsKept)[6]);
     } else {
-      const BoxBefore box = boxBefore(world);
+      const BoxBefore box = boxBefore(world.IsNull() ? copyOf(*bodyKey, source) : world);
       if (box[0] == 0.0) local.Update(box[1], box[2], box[3], box[4], box[5], box[6]);
       if (store && bodyKey && !stairOnPlan(o)) store->bounds.put(boundsKey, box, store->run);
     }
