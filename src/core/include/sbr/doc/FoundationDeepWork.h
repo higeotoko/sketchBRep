@@ -60,6 +60,9 @@ DeepEarth deepEarth(const Document& document, const ObjectId& plan);
 // Lane detailrest2: the same with other inputs.deep_work (not yet applied), and in one line: as the window shows them while typed.
 DeepEarth deepEarthWith(const Document& document, const ObjectId& plan, const nlohmann::json& work);
 std::string deepEarthLine(const DeepEarth& earth);
+// Lane stdspec2: from the GL to the bottom of what is laid under the deepest concrete dug down, mm; none: nothing dug, no GL, or
+// the thickness of the blinding or the gravel is not given.
+std::optional<double> deepDigMm(const Document& document);
 
 // The plan's earth in one line, after the words of its last place (deepQuantityWords); "" for another place.
 std::string deepEarthWords(const Document& document, const DeepFoundation& deep);

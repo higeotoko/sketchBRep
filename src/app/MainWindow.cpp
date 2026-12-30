@@ -4344,6 +4344,7 @@ void MainWindow::buildAiBridge() {
         {"project_outline", [this] { showProjectOutlineDialog(); }},
         {"spec_inputs", [this] { showSpecInputsDialog(); }},  // docs/lanes/interior1.md
         {"finish_materials", [this] { showFinishMaterialsDialog(); }},  // docs/lanes/finishspec1.md
+        {"standard_specs", [this] { showStandardSpecsDialog(); }},  // docs/lanes/stdspec1.md
         {"energy_route", [this] { showEnergyRouteDialog(); }},
         {"vicinity_map", [this] { showVicinityMapDialog(); }},
         {"equipment", [this] { showEquipmentDialog(); }},
@@ -13713,6 +13714,7 @@ void MainWindow::showSheetLayoutDialog(int arrangement) {  // lane f6 (docs/428 
   hub.detail = [this] { showDetailDrawingsDialog(); };
   hub.specInputs = [this] { showSpecInputsDialog(); };
   hub.finishMaterials = [this] { showFinishMaterialsDialog(); };
+  hub.standardSpecs = [this] { showStandardSpecsDialog(); };  // lane stdspec1
   hub.singleDrawing = [this] { showDrawingDialog(); };
   hub.sitePlan = [this] { showSitePlanPreview(); };
   hub.areaEvidence = [this] { showAreaEvidence(); };

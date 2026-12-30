@@ -2196,6 +2196,12 @@ json foundationPassageChecks(const Document& d, const Object& root) {
     return rows.dump(-1,' ',false,json::error_handler_t::replace);
   }));
 }
+bool foundationChangedByHand(const Document& document, const Object& root) {
+  const auto kept=root.attributes.find(kManifest);
+  if(kept==root.attributes.end()) return false;
+  const json manifest=json::parse(kept->second,nullptr,false);
+  return !manifest.is_object() || !manifest.contains("root_stamp") || !manifest.contains("parts") || modified(root,document,manifest);
+}
 Result<std::string> Modeler::generateFoundation(const std::string& text) {
   try {
     const auto args=json::parse(text);

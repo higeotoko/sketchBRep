@@ -569,7 +569,7 @@ bool asLabel(const worklist::Label& label) {
 }
 }  // namespace
 
-draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vector<SiteFit>& fits) {
+draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vector<SiteFit>& fits, std::vector<OpenInput>* open) {
   // Lane drawfix2: the tables' columns with something open: what the drawings' own words say again of them is not a second row.
   std::map<std::string, std::vector<std::string>> openColumns;  // a table's title -> their headers
   std::map<std::string, std::set<std::string>> rowNames;        // ... -> its cells: what a drawing's label begins with (「ダウンライト」)
@@ -896,6 +896,8 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     }
     group->erase(std::remove_if(group->begin(), group->end(), [](const Left& l) { return l.state.empty(); }), group->end());
   }
+  if (open)  // lane stdspec1
+    for (const Left& l : missing) open->push_back({l.what, l.table, l.column, l.where, l.sheets});
   // A table's columns open in the very same rows are one line (仕上げ表の「床の下地・巾木・壁の下地」).
   for (auto* group : {&check, &missing})
     for (std::size_t i = 0; i < group->size(); ++i) {

@@ -32,6 +32,9 @@ enum class DetailPart { None, Stair, Entrance, Balcony, RoofDeck };
 // nothing over it (roofDeckIds).
 DetailPart detailPartOf(const Document& document, const Object& object);
 std::string detailPartLabel(DetailPart part);
+std::string detailPartName(DetailPart part);  // stair / entrance / balcony / roof_deck, as detail_inputs' "part"
+// Every field an object of the part can have (detailFields: those this one has). Lane stdspec2.
+std::vector<DetailField> allDetailFields(DetailPart part);
 std::vector<DetailField> detailFields(const Document& document, const Object& object);
 // What the model has already, in words: {label, value}.
 std::vector<std::pair<std::string, std::string>> detailModelValues(const Document& document, const Object& object);
@@ -46,7 +49,8 @@ DetailValues detailValuesOf(const Object& object);
 // `valuesJson`: {key: number | text | null}; null or "" takes one away, a key not named stays. Refused as a whole when one is
 // wrong. One undo step.
 Status setDetailInputs(Modeler& modeler, const ObjectId& id, const std::string& valuesJson);
-// {parts: [{id, name, part, label, fields: [{key, label, kind, unit, least, most, hint, choices, group, value, given}], model, missing}]}; `id` empty: all.
+// {parts: [{id, name, part, label, fields: [{key, label, kind, unit, least, most, hint, choices, group, value, given,
+// standards (of one not given: the rows of standard_specs that fit)}], model, missing}]}; `id` empty: all.
 std::string detailInputsJson(const Document& document, const ObjectId& id = {});
 
 // The floors that are roof decks: a slab over the first storey with two parapets (walls under 1,500 high) or more on its

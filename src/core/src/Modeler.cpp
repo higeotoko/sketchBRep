@@ -27,6 +27,7 @@
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/StandardSpecs.h"  // lane stdspec1
 #include "sbr/doc/SheetAgreement.h"  // lane drawpolish1
 #include "sbr/doc/SheetParts.h"
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
@@ -488,6 +489,7 @@ Modeler::Modeler() : history_(document_) {
     followCeilings(step);
     followRoofCuts(step);
     followPipes(step);
+    dropTypedOverMarks(*this);  // lane stdspec1
   });
 }
 

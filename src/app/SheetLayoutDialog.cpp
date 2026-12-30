@@ -1584,6 +1584,8 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
       ->setObjectName(QStringLiteral("sheetLayoutSpecInputs"));
   drawnMenu->addAction(QStringLiteral("仕上材の一覧（実施図のメーカー・品番・色）..."), this, [this] { d->openAndRemake(d->hub.finishMaterials); })
       ->setObjectName(QStringLiteral("sheetLayoutFinishMaterials"));
+  drawnMenu->addAction(QStringLiteral("未入力と標準の仕様（まとめて入れる）..."), this, [this] { d->openAndRemake(d->hub.standardSpecs); })
+      ->setObjectName(QStringLiteral("sheetLayoutStandardSpecs"));  // lane stdspec1
   d->drawnButton->setMenu(drawnMenu);
   bar->addWidget(d->drawnButton);
   // The drawings one by one (not the set).
@@ -2002,6 +2004,7 @@ void SheetLayoutDialog::setHub(DrawingSetHub hub) {
   offer("sheetLayoutDetail", bool(d->hub.detail));
   offer("sheetLayoutSpecInputs", bool(d->hub.specInputs));
   offer("sheetLayoutFinishMaterials", bool(d->hub.finishMaterials));
+  offer("sheetLayoutStandardSpecs", bool(d->hub.standardSpecs));
   offer("sheetLayoutSingle", bool(d->hub.singleDrawing));
   offer("sheetLayoutSitePlan", bool(d->hub.sitePlan));
   offer("sheetLayoutAreaEvidence", bool(d->hub.areaEvidence));
