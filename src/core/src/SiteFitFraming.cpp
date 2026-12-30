@@ -19,6 +19,7 @@
 #include "sbr/doc/Counted.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetAgreement.h"
@@ -313,6 +314,8 @@ void stairEdgeFits(const Document& document, std::vector<SiteFit>& out) {
     const std::string kind = attr(o, "kind");
     // a wall, a low one too; a rail or a counter put there as a furnishing
     if ((kind != "wall" && kind != "furnishing") || !document.isVisible(o.id) || o.shape.IsNull()) continue;
+    // Not a paper holder, a mirror ... (lane codereview15): one in the middle of an open edge halved it, or left it out.
+    if (const auto f = kind == "furnishing" ? furnishingOf(document, o.id) : std::nullopt; f && furnishingSmall(f->spec.kind)) continue;
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid() || b.CornerMin().Z() > *floor + kLow || b.CornerMax().Z() < *floor + kLow) continue;
     guards.push_back({{b.CornerMin().X(), b.CornerMin().Y()}, {b.CornerMax().X(), b.CornerMax().Y()}});

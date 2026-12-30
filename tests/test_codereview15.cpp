@@ -14,6 +14,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
@@ -130,6 +131,36 @@ TEST_F(CodeReview15, TheSleevesAreToldWithTheFoundationHidden) {
   ok("set_visible", {{"ids", {foundation}}, {"visible", false}});
   EXPECT_EQ(stems().size(), 2u);
   EXPECT_EQ(pipeSleeveTable(m.document()).rows, rows);
+}
+
+// ---- the small things of a wall (fitout1) and the edge of the stair's opening (workset2)
+
+// A paper holder is no guard: with one put in the middle of the open edge, the place was told no more (both halves are short).
+TEST_F(CodeReview15, APaperHolderIsNoGuardAtTheStairsEdge) {
+  ASSERT_TRUE(loadDocument(m.document(), std::string(SBR_SOURCE_DIR) + "/examples/example_n.sbr"));
+  const auto edge = [&] {
+    std::string out;
+    for (const SiteFit& f : siteFits(m.document()))
+      if (f.kind == "stair_edge_open") out += f.text + "\n";
+    return out;
+  };
+  const std::string before = edge();
+  gp_Pnt at;
+  for (const SiteFit& f : siteFits(m.document()))
+    if (f.kind == "stair_edge_open") at = f.at;
+  ASSERT_FALSE(before.empty());
+  doc::FurnishingInput in;
+  in.kind = "paper_holder", in.position = at, in.front = gp_Dir(1, 0, 0);
+  const auto made = placeFurnishing(m, in);
+  ASSERT_TRUE(made) << made.error();
+  EXPECT_EQ(edge(), before);
+  // A guard put there is one.
+  ok("delete", {{"ids", {*made}}});
+  in = {};
+  in.kind = "guard", in.position = at, in.front = gp_Dir(1, 0, 0);
+  const auto guard = placeFurnishing(m, in);
+  ASSERT_TRUE(guard) << guard.error();
+  EXPECT_NE(edge(), before);
 }
 
 // ---- a door's parts
