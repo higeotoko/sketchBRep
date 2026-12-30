@@ -266,6 +266,7 @@ TEST_F(RefBuild6, TheDrawingsAndTheQuantitiesSayIt) {
     if (!v) return out;
     for (const auto& n : v->calculationNotes) out += n + "\n";
     for (const auto& b : v->bracingMarks) out += b.text + "\n";
+    for (const auto& i : v->items) out += i.text + "\n";
     for (const auto& d : v->dimensions) out += d.text + "\n";
     return out;
   };

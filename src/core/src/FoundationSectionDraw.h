@@ -57,6 +57,9 @@ void drawStem(draw::SectionInk& ink, const StemPiece& piece, const StemBars& bar
 void drawOutside(draw::SectionInk& ink, const StemPiece& piece, const StemParts& parts, double from, bool dug);
 double layersDepth(const std::vector<GroundLayer>& layers);
 
+// The layers under a stepped or sloped underside (left to right), upright faces left out; their names at the right end.
+void drawLayers(draw::SectionInk& ink, const std::vector<gp_Pnt2d>& underside, const std::vector<GroundLayer>& layers, std::vector<draw::SectionInk::Name>& names);
+
 // The bars' names as given: 「縦筋 D10@300（フックつき）」.
 std::string barWords(const nlohmann::json& rebar, const std::string& role);
 

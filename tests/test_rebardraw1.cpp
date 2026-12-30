@@ -3,12 +3,21 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include "../src/core/src/SectionInk.h"
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/FoundationDeep.h"
+#include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/FoundationSections.h"
+#include "sbr/doc/FoundationStepPassage.h"
+#include "sbr/doc/Modeler.h"
 #include "sbr/draw/RebarShapes.h"
 
 using namespace sbr;
@@ -173,4 +182,127 @@ TEST(FoundationSections, WhatIsNotGivenIsToldAndNotMadeUp) {
   r = kMat, r["anchorage"] = 40, r["bend"] = 3, r["hook_tail"] = 4;
   EXPECT_TRUE(doc::stemBars(matOuter(), r).unset.empty());
   EXPECT_TRUE(doc::stemBars(matOuter(), json()).bars.empty());
+}
+
+// The names' leaders do not cross, whatever the order the parts were named in.
+TEST(SectionInk, TheLeadersDoNotCross) {
+  draw::SectionInk ink(10);
+  std::vector<draw::SectionInk::Name> names;
+  for (int k = 0; k < 14; ++k) names.push_back({gp_Pnt2d((k * 389) % 900, (k * 577) % 1100), "名前" + std::to_string(k)});
+  ink.names(names, 1000, 500, 1100, 0);
+  const auto& all = ink.leaders();
+  ASSERT_EQ(all.size(), names.size());
+  const auto side = [](const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& c) { return (b.X() - a.X()) * (c.Y() - a.Y()) - (b.Y() - a.Y()) * (c.X() - a.X()); };
+  for (std::size_t i = 0; i < all.size(); ++i)
+    for (std::size_t j = i + 1; j < all.size(); ++j)
+      for (std::size_t p = 0; p + 1 < all[i].size(); ++p)
+        for (std::size_t q = 0; q + 1 < all[j].size(); ++q) {
+          const auto &a = all[i][p], &b = all[i][p + 1], &c = all[j][q], &d = all[j][q + 1];
+          EXPECT_FALSE(side(a, b, c) * side(a, b, d) < -1e-6 && side(c, d, a) * side(c, d, b) < -1e-6) << i << " " << j;
+        }
+}
+
+namespace {
+constexpr double M = 910;
+struct RebarDraw1 : testing::Test {
+  doc::Modeler m;
+  api::CommandApi api{m};
+  std::string plan;
+  json ok(const std::string& command, const json& args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 1500);
+    return r.value("result", json::object());
+  }
+  void house(json inputs, bool dug) {
+    m.newDocument();
+    const json f = ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"interior_sills", {{{"from", {4, 0}}, {"to", {4, 4}}}}}}},
+                                         {"preview", false}, {"expected_revision", m.history().revision()}});
+    inputs["frame"] = f.at("frame"), inputs["passages_auto"] = false;
+    plan = ok("generate_foundation", {{"inputs", inputs}, {"preview", false}, {"expected_revision", m.history().revision()}}).at("foundation");
+    if (!dug) return;
+    const json zone = {{"outline", {{4 * M, 0}, {6 * M, 0}, {6 * M, 4 * M}, {4 * M, 4 * M}}}, {"depth", 600}, {"slope", 600}};
+    again({{"deep_zones", json::array({zone})}});
+  }
+  void again(const json& inputs) {
+    ok("generate_foundation", {{"replace", plan}, {"inputs", inputs}, {"preview", false}, {"expected_revision", m.history().revision()}});
+  }
+  static json passage(json reinforcement) {
+    return json::array({{{"at", {4 * M, 2 * M}}, {"from", "step"}, {"width", 600}, {"height", 300}, {"sill", 20}, {"reinforcement", std::move(reinforcement)}}});
+  }
+  // On A3 at its own scale; no word under 2.5 mm; the names said; SBR_REBARDRAW: a folder to save the models in, to look at.
+  void sheet(const std::optional<draw::View>& view, const std::string& what, double scale = 10) {
+    ASSERT_TRUE(view.has_value()) << what;
+    EXPECT_DOUBLE_EQ(view->spec.paperScale, scale) << what;
+    draw::SheetSpec spec;
+    spec.scale = view->spec.paperScale, spec.paper = "A3", spec.frame = true;
+    const auto made = draw::layoutSheet(*view, spec);
+    ASSERT_TRUE(bool(made)) << what << ": " << made.error();
+    EXPECT_EQ(made->paper, "A3") << what;
+    EXPECT_DOUBLE_EQ(made->scale, scale) << what;
+    for (const auto& i : view->items)
+      if (i.kind == draw::Item::Kind::Text) EXPECT_GE(i.height, 2.5) << what << ": " << i.text;
+    if (const char* out = std::getenv("SBR_REBARDRAW")) EXPECT_TRUE(m.save(std::string(out) + "/" + what + ".sbr"));
+  }
+  static void faults(const std::optional<doc::BarDetail>& made, const std::string& what) {
+    ASSERT_TRUE(made.has_value()) << what;
+    EXPECT_FALSE(made->bars.empty()) << what;
+    for (const auto& f : doc::barFaults(*made)) ADD_FAILURE() << what << " " << f;
+  }
+  static std::string said(const draw::View& v) {
+    std::string out;
+    for (const auto& i : v.items) out += i.text + "\n";
+    for (const auto& n : v.calculationNotes) out += n + "\n";
+    return out;
+  }
+  static bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+};
+}  // namespace
+
+TEST_F(RebarDraw1, TheSectionsGoOnA3AtOneToTen) {
+  for (const bool mat : {true, false})
+    for (const bool given : {true, false}) {
+      json in = {{"type", mat ? "mat" : "strip"}};
+      if (given) in["rebar"] = mat ? kMat : kStrip;
+      const std::string name = std::string(mat ? "mat" : "strip") + (given ? "" : "_none");
+      house(in, false);
+      for (const bool works : {true, false}) sheet(doc::foundationDetailView(m.document(), works), name);
+      const std::string submitted = said(*doc::foundationDetailView(m.document(), false)), works = said(*doc::foundationDetailView(m.document(), true));
+      for (const char* word : {"砕石", "捨てコン", "根切り"}) EXPECT_FALSE(has(submitted, word)) << name << word;
+      EXPECT_TRUE(has(works, "未入力")) << name;  // the laid layers' thicknesses are nobody's
+      if (!given) EXPECT_FALSE(has(submitted, "かぶり 40")) << name;
+    }
+}
+
+TEST_F(RebarDraw1, TheStepAndItsPassage) {
+  const json wall = {{"vertical", {{"bar", "D13"}, {"pitch", 200}}}, {"horizontal", {{"bar", "D10"}, {"pitch", 200}}}};
+  for (const bool mat : {true, false})
+    for (const int layers : {1, 2}) {
+      const std::string name = std::string(mat ? "step_mat" : "step_strip") + std::to_string(layers);
+      json rebar = mat ? kMat : kStrip, work = {{"wall", wall}, {"anchorage", 40}};
+      work["wall"]["layers"] = layers;
+      if (mat) work["haunch"] = {{"bar", "D13"}, {"pitch", 200}};
+      house({{"type", mat ? "mat" : "strip"}, {"rebar", rebar}}, true);
+      again({{"deep_work", work}, {"passages", passage({{"bar", "D13"}, {"extend", 500}, {"diagonal", "D10"}, {"anchorage", 400}, {"over", 1}, {"under", mat ? 1 : 2}, {"corner", 4}, {"side", {{"bar", "D13"}, {"count", 1}}}})}});
+      sheet(doc::foundationStepDetailView(m.document(), true), name);
+      faults(doc::foundationStepDetail(m.document(), true), name);
+      sheet(doc::stepPassageDetailView(m.document()), name);
+      faults(doc::stepPassageDetail(m.document()), name + " passage");
+    }
+  // Nothing given: no bar, no number of one; said.
+  house({{"type", "mat"}}, true);
+  const auto bare = doc::foundationStepDetail(m.document(), false);
+  ASSERT_TRUE(bare.has_value());
+  EXPECT_TRUE(bare->bars.empty());
+  EXPECT_TRUE(has(said(bare->view), "鉄筋は描いていません"));
+}
+
+TEST_F(RebarDraw1, TheOrdinaryPassage) {
+  for (const bool mat : {true, false})
+    for (const double height : {400.0, 600.0}) {
+      const std::string name = std::string(mat ? "pass_mat" : "pass_strip") + std::to_string(static_cast<int>(height));
+      house({{"type", mat ? "mat" : "strip"}, {"stem_height", height}, {"rebar", mat ? kMat : kStrip}}, false);
+      again({{"passages", {{{"at", {4 * M, 2 * M}}, {"width", 600}, {"height", 330}, {"reinforcement", {{"bar", "D13"}, {"extend", 550}, {"diagonal", "D10"}, {"anchorage", 400}}}}}}});
+      sheet(doc::foundationPassageDetailView(m.document()), name);
+      faults(doc::foundationPassageDetail(m.document()), name);
+    }
 }

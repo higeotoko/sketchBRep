@@ -103,8 +103,11 @@ void addFoundationRebarRows(const Document& document, const nlohmann::json& inpu
 
 // 基礎の配筋表 beside the section detail (rows only when the first strip or mat plan has rebar).
 draw::Table foundationRebarTable(const Document& document);
-// 構造詳細図（人通口まわりの補強）: the stem in elevation at the first 人通口 given a reinforcement, at 1:30.
+// 構造詳細図（人通口まわりの補強）: the stem in elevation at the first 人通口 given a reinforcement, at its view's
+// spec.paperScale (1:10 where it goes on A3: lane rebardraw1).
 std::optional<draw::View> foundationPassageDetailView(const Document& document);
+struct BarDetail;  // FoundationSections.h: with the bars it is drawn from
+std::optional<BarDetail> foundationPassageDetail(const Document& document);
 
 // Stage 8 (基礎): per strip or mat plan, its rebar against the notice, 令73・74・79 for reference, the 人通口.
 std::vector<PermitCheck> foundationRebarChecks(const Document& document);

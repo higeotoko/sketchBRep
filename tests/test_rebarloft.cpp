@@ -16,6 +16,7 @@
 #include "sbr/doc/AtticStorage.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/FoundationSections.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"
@@ -135,7 +136,7 @@ TEST_F(Rebar, MatRebarOfTheExampleIsWithinTheNoticeAndShownEverywhere) {
   const auto detail = foundationDetailView(m.document());
   ASSERT_TRUE(detail);
   bool drawn = false;
-  for (const auto& mark : detail->bracingMarks) drawn |= mark.text.find("上端主筋") != std::string::npos;
+  for (const auto& mark : detail->items) drawn |= mark.text.find("上端主筋") != std::string::npos;
   EXPECT_TRUE(drawn);
   EXPECT_FALSE(foundationRebarTable(m.document()).rows.empty());
   // Out of the notice: a 350 pitch, a round 12 mm bar at the top, the slab one way only.
@@ -205,7 +206,7 @@ TEST_F(Rebar, StripFootingBarsOnlyOverTwoHundredFortyAndPassagesCutFromTheTop) {
     EXPECT_EQ(bridged, 1);
   }
   ASSERT_NE(stage8("人通口"), nullptr);
-  // Its detail at 1:30 and its mark on the 基礎・土台伏図.
+  // Its detail and its mark on the 基礎・土台伏図.
   const auto detail = foundationPassageDetailView(m.document());
   ASSERT_TRUE(detail);
   EXPECT_EQ(detail->spec.title, "構造詳細図（人通口まわりの補強）");
@@ -213,15 +214,19 @@ TEST_F(Rebar, StripFootingBarsOnlyOverTwoHundredFortyAndPassagesCutFromTheTop) {
   {
     double lowest = 1e300, highest = -1e300;
     for (const auto& i : detail->items)
-      if (i.closed)
+      if (i.closed && i.pen == draw::Pen::Cut)
         for (const auto& p : i.points) lowest = std::min(lowest, p.Y()), highest = std::max(highest, p.Y());
     ASSERT_LT(lowest, highest);
-    for (const auto& i : detail->items)
-      if (i.kind == draw::Item::Kind::Line)
-        for (const auto& p : i.points) {
-          EXPECT_GE(p.Y(), lowest - 1);
-          EXPECT_LE(p.Y(), highest + 1);
-        }
+    // Lane rebardraw1: the bars are shapes now: none out of the concrete, in the opening or through another.
+    const auto made = foundationPassageDetail(m.document());
+    ASSERT_TRUE(made);
+    EXPECT_GE(std::count_if(made->bars.begin(), made->bars.end(), [](const auto& b) { return b.role == "diagonal"; }), 2);
+    for (const auto& f : barFaults(*made)) ADD_FAILURE() << f;
+    for (const auto& b : made->bars)
+      for (const auto& p : b.shape.outline) {
+        EXPECT_GE(p.Y(), lowest - 1);
+        EXPECT_LE(p.Y(), highest + 1);
+      }
   }
   draw::ViewSpec spec;
   spec.kind = draw::ViewKind::Plan;

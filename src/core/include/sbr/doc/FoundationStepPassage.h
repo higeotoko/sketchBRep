@@ -59,6 +59,8 @@ nlohmann::json stepWaysJson(const Document& document, const ObjectId& plan);
 std::vector<std::string> stepRowNotes(const nlohmann::json& rows);
 // 「構造詳細図（段差の人通口）」, 1:30: the wall from its lower side; the bars given only.
 std::optional<draw::View> stepPassageDetailView(const Document& document);
+struct BarDetail;  // FoundationSections.h: with the bars it is drawn from
+std::optional<BarDetail> stepPassageDetail(const Document& document);
 // 「基礎の段差の人通口の表」: size, place, what is left to go through, concrete, shuttering. No rows: none.
 draw::Table stepPassageTable(const Document& document);
 }  // namespace sbr::doc

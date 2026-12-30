@@ -202,7 +202,7 @@ TEST_F(Porch2, FootingsTerraceAPileUnderItAndInteriorStems) {
   ASSERT_TRUE(detail.has_value());
   EXPECT_EQ(detail->spec.title, "構造詳細図（独立柱の基礎・テラス基礎の断面）");
   bool rebar = false;
-  for (const auto& b : detail->bracingMarks) rebar |= b.text.find("D13-4本束ね") != std::string::npos;
+  for (const auto& b : detail->items) rebar |= b.text.find("D13-4本束ね") != std::string::npos;
   EXPECT_TRUE(rebar);
   // The porch changed after: the plan says it needs making again.
   ok("change_porch", {{"id", made.at("id")}, {"shift", 100}});

@@ -11,6 +11,7 @@
 #include <gp_Pnt2d.hxx>
 #include <nlohmann/json_fwd.hpp>
 
+#include "sbr/draw/Drawing.h"
 #include "sbr/draw/RebarShapes.h"
 
 namespace sbr::doc {
@@ -49,5 +50,16 @@ StemBars stemBars(const StemPiece& piece, const nlohmann::json& rebar, bool ribs
 
 // Whether two bars run through each other: two seen from the side lie one behind the other, one cut across is in the way.
 bool barsClash(const draw::BarShape& a, const draw::BarShape& b);
+
+// A detail drawn from such bars, with what it was drawn from: the concrete's outline, the edges it goes on over, the bars.
+struct BarDetail {
+  draw::View view;
+  std::vector<gp_Pnt2d> concrete;
+  std::vector<std::size_t> open;
+  std::vector<StemBar> bars;
+  std::vector<gp_Pnt2d> hole;       // an opening in it (人通口); empty: none
+};
+// The bars that are out of the concrete, in its opening, or cut across and run through by another; empty: none (for the tests).
+std::vector<std::string> barFaults(const BarDetail& detail);
 
 }  // namespace sbr::doc

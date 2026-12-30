@@ -259,6 +259,29 @@ void drawOutside(SectionInk& ink, const StemPiece& p, const StemParts& parts, do
   }
 }
 
+void drawLayers(SectionInk& ink, const std::vector<gp_Pnt2d>& underside, const std::vector<GroundLayer>& layers, std::vector<SectionInk::Name>& names) {
+  double down = 0;
+  const auto each = [&](const auto& piece) {
+    for (std::size_t k = 0; k + 1 < underside.size(); ++k)
+      if (underside[k + 1].X() - underside[k].X() > 1) piece(underside[k], underside[k + 1]);
+  };
+  for (const GroundLayer& l : layers) {
+    const double t = l.thickness > 0 ? l.thickness : ink.paper(0.7);
+    each([&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      if (l.thickness > 0) {
+        // (a slope's marks: the level mark's stones do not lean with it, so its band is left plain)
+        const bool level = std::abs(a.Y() - b.Y()) < 1;
+        ink.body({{a.X(), a.Y() - down - t}, {b.X(), b.Y() - down - t}, {b.X(), b.Y() - down}, {a.X(), a.Y() - down}}, level ? l.material : Mark::None, {}, 0.18);
+      } else ink.line(Pen::Visible, {a.X(), a.Y() - down - t / 2}, {b.X(), b.Y() - down - t / 2}, 0.35, 3);
+    });
+    if (!l.name.empty()) names.push_back({{underside.back().X() - ink.paper(5), underside.back().Y() - down - t / 2}, l.name});
+    down += t;
+  }
+  each([&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    if (std::abs(a.Y() - b.Y()) < 1) ink.groundMark({a.X(), a.Y() - down}, {b.X(), b.Y() - down});
+  });
+}
+
 bool fitsA3(double width, double height, double scale, const std::vector<std::string>& notes) {
   double lines = 0;
   for (const std::string& n : notes) lines += 1 + std::floor(draw::inkTextWidth(n, 1.0) / 85.0);

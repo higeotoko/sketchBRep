@@ -74,6 +74,21 @@ const StemBar* StemBars::find(const std::string& role) const {
 
 bool barsClash(const BarShape& a, const BarShape& b) { return (a.cut || b.cut) && draw::barGap(a, b) < -0.2; }
 
+std::vector<std::string> barFaults(const BarDetail& d) {
+  std::vector<std::string> out;
+  for (std::size_t i = 0; i < d.bars.size(); ++i) {
+    const BarShape& s = d.bars[i].shape;
+    if (draw::barCover(s, d.concrete, d.open) < -0.1) out.push_back(d.bars[i].role + ": out of the concrete");
+    if (!d.hole.empty() && std::any_of(s.centre.begin(), s.centre.end(), [&](const gp_Pnt2d& p) {
+          return draw::barCover(draw::barCut(p, 0.01), d.hole) > 0;
+        }))
+      out.push_back(d.bars[i].role + ": in the opening");
+    for (std::size_t j = i + 1; j < d.bars.size(); ++j)
+      if (barsClash(s, d.bars[j].shape)) out.push_back(d.bars[i].role + " / " + d.bars[j].role + ": run through each other");
+  }
+  return out;
+}
+
 StemBars stemBars(const StemPiece& p, const json& r, bool ribs) {
   StemBars out;
   if (!r.is_object() || r.empty()) return out;
