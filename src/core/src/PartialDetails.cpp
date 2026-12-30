@@ -42,10 +42,13 @@
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/SheetNotes.h"  // lane drawreview7
+#include "sbr/doc/SpecInputs.h"  // lane partshape1
 #include "sbr/doc/StairWork.h"  // lane detailrest1
 
 #include "DetailSheet.h"  // lane partdetail2
+#include "BuildingParts.h"  // lane partshape1
 #include "GroundWork.h"
+#include "SillFigure.h"  // lane partshape1
 #include "SillPacking.h"  // lane drawfix3
 #include "MaterialMark.h"
 #include "ThicknessText.h"
@@ -1009,8 +1012,191 @@ void footRows(const Details& d, const Wall& w, draw::Table& t) {
   if (!insulated.empty()) t.rows.push_back({"基礎断熱", insulated});
   t.rows.push_back({"外壁の断熱", orNot(Modeler::insulationText(*w.object))});
 }
+
+// Lane partshape1: what the foot of a wall is made of there, read off the model for the drawing by its parts (SillFigure.h).
+std::optional<detail::FootScene> footScene(const Details& d, const Wall& w, std::vector<std::string>& check) {
+  if (!d.foundationTop || *d.foundationTop > w.z0 + 300.0 || *d.foundationTop < w.z0 - 1500.0) return std::nullopt;
+  const auto level = d.levelAt(w.z0);
+  const double fl = level ? level->elevation : w.z0;
+  const gp_Pnt at = d.clear(w, gp_Vec(w.a, w.at).Dot(w.along), 600.0, *d.foundationTop - 200.0, fl + 480.0);
+  auto figure = foundationFigure(d.document);
+  if (!figure) return std::nullopt;
+  detail::FootScene s;
+  s.foundation = std::move(*figure);
+  s.place = gp_Pnt(at.X(), at.Y(), fl);
+  const gp_Ax3 frame = d.section(gp_Pnt(at.X(), at.Y(), 0), w.in, 10.0).frame;  // (heights are the world's)
+  const gp_Pnt o = frame.Location();
+  const gp_Vec n(frame.Direction()), x(frame.XDirection());
+  // The stem under the wall.
+  bool stem = false;
+  for (const Object& p : d.document.objects()) {
+    if (attr(p, "kind") != "foundation_stem" || !d.document.isVisible(p.id) || isDeepPart(p)) continue;
+    const auto b = boxOf(d.document, p);
+    if (!b) continue;
+    const Outline cut = outlineOf(d.document, p, frame);
+    for (const auto& run : cut.along(false, b->z0 + (b->z1 - b->z0) * 0.4)) {
+      if (stem || run.first > 100.0 || run.second < -100.0 || run.second - run.first > 400.0) continue;
+      stem = true;
+      s.stemAt = (run.first + run.second) / 2, s.foundation.outer.stem = run.second - run.first;
+      if (const auto up = cut.along(true, s.stemAt); !up.empty() && up.back().second > s.foundation.outer.base + 100.0) s.foundation.outer.top = up.back().second;
+    }
+  }
+  if (!stem) return std::nullopt;
+  // The wall: its faces, its layers either side of the columns.
+  const auto runs = outlineOf(d.document, *w.object, frame).along(false, std::min(w.z1 - 20.0, fl + 400.0));
+  if (runs.empty()) return std::nullopt;
+  s.outer = runs.front().first, s.inner = runs.front().second;
+  const json skirt = json::parse(attr(*w.object, "sill_skirt"), nullptr, false);
+  s.foot = w.z0 + (skirt.is_object() ? skirt.value("drop", 0.0) : 0.0);
+  const auto usage = Modeler::layerUsage(d.document, *w.object);
+  if (usage && !usage->layers.empty()) {
+    std::size_t core = usage->layers.size();
+    const json roles = json::parse(attr(*w.object, "wall_layers"), nullptr, false);
+    for (std::size_t k = 0; k < usage->layers.size() && core == usage->layers.size(); ++k)
+      if (roles.is_array() && roles.size() == usage->layers.size() ? roles[k].is_object() && roles[k].value("role", std::string()) == "core" : usage->layers[k].name.find("柱") != std::string::npos) core = k;
+    if (core < usage->layers.size()) {
+      s.layered = true;
+      s.coreOut = s.outer;
+      for (std::size_t k = 0; k < core; ++k) s.coreOut += usage->layers[k].thickness, s.outside.insert(s.outside.begin(), {usage->layers[k].name, usage->layers[k].thickness});
+      s.coreIn = s.coreOut + usage->layers[core].thickness;
+      for (std::size_t k = core + 1; k < usage->layers.size(); ++k) s.inside.push_back({usage->layers[k].name, usage->layers[k].thickness});
+      s.exposedInside = s.inside.empty();
+      const json given = json::parse(attr(*w.object, "insulation"), nullptr, false);
+      if (given.is_object() && given.value("placement", std::string("fill")) == "fill") {
+        const double thick = given.contains("thickness_mm") && given.at("thickness_mm").is_number() ? given.at("thickness_mm").get<double>() : 0;
+        s.insulationName = Modeler::insulationText(*w.object);
+        if (!s.insulationName.empty()) s.insulation = thick > 0 ? thick : s.coreIn - s.coreOut;
+      }
+    }
+  }
+  // The frame's members there.
+  double nearest = 700.0;
+  std::optional<detail::FootMember> past;
+  double boards = 0;       // the floor's boards of the frame: their thickness and top
+  double boardsTop = 0;
+  std::string boardsName;
+  for (const auto& part : d.parts) {
+    const std::string role = part.value("role", std::string());
+    if (role != "sill" && role != "floor_girder" && role != "joist" && role != "floor_sheathing") continue;
+    const Object* object = d.document.find(part.value("id", std::string()));
+    const auto b = object && d.document.isVisible(object->id) ? boxOf(d.document, *object) : std::nullopt;
+    if (!b || b->z1 < *d.foundationTop - 50.0 || b->z0 > fl + 50.0) continue;
+    const auto [n0, n1] = reachOf(*b, o, n);
+    const auto [u0, u1] = reachOf(*b, o, x);
+    detail::FootMember m{role, part.value("role_name", role) + " " + part.value("section", std::string()), u0, b->z0, u1, b->z1, u1 - u0 > 250.0, false};
+    if (role == "floor_sheathing") {
+      if (u1 > 100.0 && u0 < 500.0 && n0 < 460.0 && n1 > -460.0) boards = b->z1 - b->z0, boardsTop = b->z1, boardsName = part.value("role_name", role);
+      continue;
+    }
+    if (u1 < -150.0 || u0 > 1200.0) continue;
+    const bool cut = n0 < 1 && n1 > -1;
+    if (role == "sill") {
+      if (cut && u0 < 100.0 && u1 > -100.0 && (!s.sill || (s.sill->along && !m.along))) s.sill = m;
+      continue;
+    }
+    if (cut) s.members.push_back(m);
+    else if (role == "joist" && m.along && n1 < 1 && -n1 < nearest && n1 - n0 < 200.0) nearest = -n1, m.beyond = true, past = m;
+  }
+  if (s.sill && s.sill->along) s.sill.reset();
+  const bool joistsCut = std::any_of(s.members.begin(), s.members.end(), [](const auto& m) { return m.role == "joist"; });
+  if (past && !joistsCut) s.members.push_back(*past);
+  // The floor: its own layers, or the frame's boards and the finish over them up to the FL.
+  const RoomInfo* room = d.roomAt(at.Translated(w.in * 600.0 + gp_Vec(0, 0, fl)), fl);
+  RoomFinish finish;
+  if (room) finish = d.finishOf(*room);
+  s.wallFinish = finish.wall, s.floorFinish = finish.floor, s.skirtingName = finish.skirting;
+  s.level = level ? levelLabel(d.document, level->name) : std::string(), s.levelZ = fl;
+  s.floorTop = fl, s.floorUnder = fl;
+  const DrawnOnce once = drawnOnce(d.document);
+  for (const Object& p : d.document.objects()) {
+    if (attr(p, "kind") != "slab" || !d.document.isVisible(p.id)) continue;
+    const auto b = boxOf(d.document, p);
+    if (!b || std::abs(b->z1 - fl) > 250.0) continue;
+    const Outline cut = outlineOf(d.document, p, frame);
+    std::vector<std::pair<double, double>> run;
+    for (const double u : {270.0, 450.0, 600.0})
+      if (run = cut.along(true, u); !run.empty()) break;
+    if (run.empty()) continue;
+    s.floor = true, s.floorTop = run.back().second, s.floorUnder = run.back().first;
+    if (const auto layers = Modeler::layerUsage(d.document, p); layers && !layers->layers.empty())
+      for (const auto& l : layers->layers) s.floorLayers.push_back({l.name, l.thickness});
+    const json given = json::parse(attr(p, "insulation"), nullptr, false);
+    if (given.is_object() && !Modeler::insulationText(p).empty()) {
+      s.floorInsulationName = Modeler::insulationText(p);
+      s.floorInsulation = given.contains("thickness_mm") && given.at("thickness_mm").is_number() && given.at("thickness_mm").get<double>() > 0 ? given.at("thickness_mm").get<double>() : 45.0;
+      const auto floor = once.floors.find(p.id);
+      s.floorInsulationTop = floor != once.floors.end() && floor->second.onMembers ? floor->second.insulationTop(s.floorInsulation) : s.floorUnder;
+      for (const auto& l : s.floorLayers)
+        if (l.name.find("断熱") != std::string::npos) s.floorInsulation = 0;
+    }
+    break;
+  }
+  if (boards > 0) {
+    if (!s.floor) s.floor = true, s.floorUnder = boardsTop - boards;
+    if (s.floorLayers.empty()) {
+      s.floorTop = std::max(boardsTop, std::max(s.floorTop, fl));
+      if (s.floorTop - boardsTop > 100.0) s.floorTop = boardsTop;
+      if (s.floorTop - boardsTop > 0.6) s.floorLayers.push_back({"床の仕上げ", s.floorTop - boardsTop});
+      s.floorLayers.push_back({boardsName, boards});
+      s.floorUnder = boardsTop - boards;
+    }
+  } else if (s.floor && s.floorLayers.empty()) {
+    s.floorLayers.push_back({"床板（構成 未入力）", s.floorTop - s.floorUnder});
+  }
+  if (s.floor) {
+    double over = 0;
+    for (detail::FootMember& m : s.members)
+      if (m.z1 > s.floorUnder + 0.6 && m.z0 < s.floorUnder) over = std::max(over, m.z1 - s.floorUnder), m.z1 = s.floorUnder;
+    if (over > 0.6) check.push_back("根太・大引の上端がモデルでは床の下端より " + mm(over) + " mm 上にあります（図は床の下端で止めています）");
+  } else if (room) {
+    for (const EarthFloorShape& e : earthFloorsIn(d.document))
+      if (e.room == room->id) s.earthFloor = true, s.earthTop = e.top(), s.earthThick = e.thickness, s.earthFinish = e.finish.empty() ? finish.floor : e.finish;
+  }
+  if (!s.earthFloor && foundationInsulationForEarthOnly(d.document)) s.foundation.parts.insulation = 0;  // (not at this place)
+  const SpecInputs inputs = specInputsOf(d.document);
+  if (const auto it = inputs.items.find("ext_foundation"); it != inputs.items.end()) s.foundationFinish = it->second;
+  s.packing = detail::packingKind(d.document);
+  if (s.sill && s.layered && !s.outside.empty() && s.outside.size() > 1 && !draw::parts::isCavity(s.outside[0].name) && s.sill->u0 < s.coreOut - 0.6)
+    check.push_back("土台が柱の外面より " + thicknessText(s.coreOut - s.sill->u0) + " mm 出ているので、" + s.outside[0].name + "は土台の上端で止まり、土台に釘を打てません（土台の位置か幅を確かめる）");
+  return s;
+}
+
 std::optional<PartialDetail> sill(const Details& d) {
   constexpr double scale = 10.0;
+  // Lane partshape1: by its parts; a foundation of no plan as it was, cut from the model.
+  for (const Wall& w : d.walls) {
+    std::vector<std::string> check;
+    auto scene = footScene(d, w, check);
+    if (!scene) continue;
+    const double fl = scene->levelZ;
+    const gp_Pnt middle = w.at.Translated(w.in * 600.0 + gp_Vec(0, 0, fl));
+    const std::string skirting = scene->skirtingName;
+    const bool board = !scene->inside.empty() && (scene->floor || scene->earthFloor);
+    const gp_Pnt place = scene->place;
+    detail::FootFigure figure = detail::sillFigure(d.document, std::move(*scene));
+    PartialDetail out;
+    out.name = std::string(kPartialDetailTitle) + "（土台まわり）";
+    out.scale = figure.scale;
+    draw::Table& t = out.table;
+    t.title = "土台まわりの仕様";
+    t.headers = {"部位", "内容"};
+    footRows(d, w, t);
+    if (const RoomInfo* room = d.roomAt(middle, fl)) {
+      const RoomFinish r = d.finishOf(*room);
+      t.rows.push_back({"床（" + room->name + "）", orNot(r.floor)});
+      t.rows.push_back({"壁（" + room->name + "）", orNot(r.wall)});
+    }
+    out.view = std::move(figure.view);
+    out.view.keyPlan = sectionKeyPlan(d.document, d.section(place, w.in, scale), "a");
+    std::string standard = "土台水切り・透湿防水シート・防水テープ・留付け金具";
+    if (board && skirting.empty()) standard += "・巾木";
+    for (const std::string& name : figure.standard) standard += "・" + name;
+    std::vector<std::string>& notes = out.view.calculationNotes;
+    notes.insert(notes.begin(), {"一点鎖線：外壁の通り芯。寸法は mm。壁・床の層と部材はモデルの値。",
+                                 "標準の納まりで描いた所：" + standard + "。変える時は 壁の種類・仕上げ表・特記仕様書の窓で入れる。形は標準的な例で、製品は施工図による。"});
+    for (const std::string& c : check) notes.push_back("要確認：" + c + "。");
+    return out;
+  }
   for (const Wall& w : d.walls) {
     auto f = foot(d, w, gp_Vec(w.a, w.at).Dot(w.along), 1000.0, 480.0, scale);
     if (!f) continue;
