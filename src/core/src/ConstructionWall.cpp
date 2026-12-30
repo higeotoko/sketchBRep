@@ -1505,7 +1505,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (const auto* o = d.find(b.id); o && needThick > 0) {
             const auto made = frameMemberObject(d, *o);
             const auto* bar = std::get_if<doc::LinearMember>(&(made ? *made : *o).recipe.base);
-            if (bar && (std::min(bar->section.width, bar->section.depth) < needThick - 0.5 || std::max(bar->section.width, bar->section.depth) < needWide - 0.5))
+            if (bar && (std::min(bar->section.width, bar->section.depth) < needThick - 1e-6 || std::max(bar->section.width, bar->section.depth) < needWide - 1e-6))
               thin += (thin.empty() ? "" : "、") + b.name;
           }
           for (const auto* e : {&b.low, &b.high})

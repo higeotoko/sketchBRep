@@ -18,6 +18,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/WallTypes.h"  // lane drawreview6
+#include "sbr/LimitText.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
@@ -366,9 +367,9 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
   const bool eaveOver = *m.eaveMm > 7000.0 + 1e-6, storeysOver = m.storeys >= 3, heightOver = *m.heightMm > 10000.0 + 1e-6;
   const bool iOver = eaveOver || storeysOver;  // 別表第四(ろ) 一の項・四の項イ
   const bool roOver = heightOver;            // 二・三の項・四の項ロ, and 法56条の2第4項
-  const std::string iText = std::string("軒の高さ ") + metres(*m.eaveMm) + " m " + (eaveOver ? "＞" : "≦") + " 7 m、階数 " +
+  const std::string iText = std::string("軒の高さ ") + besideLimit(*m.eaveMm / 1000.0, 7.0, 2, eaveOver) + " m " + (eaveOver ? "＞" : "≦") + " 7 m、階数 " +
                             std::to_string(m.storeys) + (storeysOver ? " ≧ 3" : " ＜ 3");
-  const std::string roText = std::string("高さ ") + metres(*m.heightMm) + " m " + (heightOver ? "＞" : "≦") + " 10 m";
+  const std::string roText = std::string("高さ ") + besideLimit(*m.heightMm / 1000.0, 10.0, 2, heightOver) + " m " + (heightOver ? "＞" : "≦") + " 10 m";
 
   // The ordinance's row for the site (when the data and the inputs let us), whatever the measures: shown to the person.
   const int lawRow = itemRowOf(site.zone);

@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/LimitText.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/SiteDrainage.h"
 
@@ -438,6 +439,23 @@ std::vector<PermitCheck> siteFenceChecks(const Document& document) {
     if (!alongWall.empty())
       details += "\n" + join(alongWall) + "：擁壁の線に沿っています。擁壁の上なら「擁壁の上」に印を付けます（高さを擁壁の天端から測ります）。";
     out.push_back({"擁壁の上の塀", "要確認", details, {}, true});
+  }
+  // Lane ruleedge1: 令第136条の2第五号 (法第61条): asked for beside 令第62条の8・第61条, whatever the fence is made of.
+  {
+    std::vector<std::string> high;
+    for (std::size_t i = 0; i < d.fences.size(); ++i)
+      if (d.fences[i].status == "new" && fenceTotalHeight(d.fences[i]) > 2000.0 + kLimitAgreementMm) high.push_back(fenceName(d.fences[i], i));
+    const auto outline = projectOutline(document);
+    const auto value = [&](const char* key) { return outline.count(key) ? outline.at(key) : std::string(); };
+    const std::string zone = value("fire_zone"), structure = value("structure");
+    const bool open = zone.empty() || (zone == "quasi_fire" && structure.empty());
+    const bool applies = zone == "fire" || (zone == "quasi_fire" && structure.find("木") != std::string::npos);
+    if (!high.empty() && (open || applies))
+      out.push_back({"2 m を超える塀（防火・準防火地域）", open ? "未入力" : "要確認",
+                     join(high) + "：高さが 2 m を超えます。防火地域の建築物か、準防火地域の木造建築物等に附属する塀は、延焼防止上支障のない構造に"
+                     "します（法第61条・令第136条の2第五号）。" +
+                         (open ? "防火地域の別か構造が計画概要に未入力なので、掛かるかを決められません。" : "塀の材料がこれに当たるかは見ていません。申請先に確かめます。"),
+                     {}, true});
   }
   if (!withFence.empty())
     out.push_back({"CB の上のフェンス", "要確認",

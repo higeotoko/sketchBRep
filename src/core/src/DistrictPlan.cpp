@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/LimitText.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"
@@ -491,7 +492,7 @@ PermitCheck wallRow(const Document& document, const json& d, const json& v) {
   const WallSetbackResult r = measureWallPosition(document, road, neighbor, true);
   if (!r.state.empty()) return {kDistrictWallItem, "未評価", details + "\n" + r.summary + "。", {}, true};
   if (r.closest)
-    details += "\n外壁・柱の面から敷地境界線までの最短 " + grouped(r.closest->distanceMm) + " mm（" + r.closest->name + "、" +
+    details += "\n外壁・柱の面から敷地境界線までの最短 " + besideLimitMm(r.closest->distanceMm, r.closest->limitMm, r.closest->distanceMm < r.closest->limitMm - kLimitAgreementMm) + " mm（" + r.closest->name + "、" +
                (r.closest->road ? "道路側" : "隣地側") + "の限度 " + grouped(r.closest->limitMm) + " mm）。";
   for (const auto& l : r.lines) details += "\n" + l;
   const auto kindName = [](const std::string& k) {
@@ -500,7 +501,7 @@ PermitCheck wallRow(const Document& document, const json& d, const json& v) {
   std::vector<ObjectId> targets;
   bool wallsUnder = false, othersUnder = false;
   for (const WallSetbackPart& p : r.under) {
-    details += "\n・" + std::string(kindName(p.kind)) + "「" + p.name + "」 " + grouped(p.againstMm) + " mm ＜ " + (p.road ? "道路側 " : "隣地側 ") +
+    details += "\n・" + std::string(kindName(p.kind)) + "「" + p.name + "」 " + besideLimitMm(p.againstMm, p.limitMm, true) + " mm ＜ " + (p.road ? "道路側 " : "隣地側 ") +
                grouped(p.limitMm) + " mm";
     if (!p.id.empty()) targets.push_back(p.id);
     if (p.kind == "wall" || p.kind == "column") wallsUnder = true;
@@ -510,17 +511,17 @@ PermitCheck wallRow(const Document& document, const json& d, const json& v) {
   std::string state;
   if (r.under.empty() && !r.hiddenUnder.empty()) {  // lane lawsafe1
     state = "要確認";
-    details += "\n隠している壁「" + r.hiddenUnder.front().name + "」が限度に満たない（" + grouped(r.hiddenUnder.front().againstMm) +
+    details += "\n隠している壁「" + r.hiddenUnder.front().name + "」が限度に満たない（" + besideLimitMm(r.hiddenUnder.front().againstMm, r.hiddenUnder.front().limitMm, true) +
                " mm）：表示して確かめる。";
     targets.assign(1, r.hiddenUnder.front().id);
   } else if (r.under.empty()) {
     state = "参考値内";
-  } else if (wallsUnder && exceptions.count("centerline_3m") && r.underLengthMm <= 3000.0 + 0.5) {
+  } else if (wallsUnder && exceptions.count("centerline_3m") && r.underLengthMm <= 3000.0 + kLimitAgreementMm) {
     state = "要確認";
     details += "\n限度に満たない所の外壁の中心線の長さ " + fixed(r.underLengthMm / 1000.0, 2) + " m ≦ 3 m：条例の除外（中心線の長さの合計 3 m 以下）の候補。";
   } else if (wallsUnder) {
     state = "規定外";
-    details += "\n限度に満たない所の外壁の中心線の長さ " + fixed(r.underLengthMm / 1000.0, 2) + " m" +
+    details += "\n限度に満たない所の外壁の中心線の長さ " + besideLimit(r.underLengthMm / 1000.0, 3.0, 2, r.underLengthMm > 3000.0 + kLimitAgreementMm) + " m" +
                (exceptions.count("centerline_3m") ? " ＞ 3 m。" : "（中心線 3 m の除外の入力なし）。");
   } else {
     state = "要確認";
@@ -610,16 +611,16 @@ PermitCheck heightRow(const Document& document, const json& d, const json& v) {
       details += "\n絶対高さ：建物の高さを測れないので比べられません。";
       worse("未評価");
     } else {
-      const bool ok = *f.heightMm <= cap + 0.5;
-      details += "\n絶対高さ：" + grouped(*f.heightMm) + (ok ? " ≦ " : " ＞ ") + grouped(cap) + " mm" +
+      const bool ok = *f.heightMm <= cap + kLimitAgreementMm;
+      details += "\n絶対高さ：" + besideLimitMm(*f.heightMm, cap, !ok) + (ok ? " ≦ " : " ＞ ") + grouped(cap) + " mm" +
                  "（屋上部分・棟飾の不算入は見ていない：高い側で比べた）。";
       if (!ok) {
         worse("規定外");
       } else if (f.groundUnknown) {  // lane lawsafe1
         details += "\n地盤面が決まりません：GL のレベルか、建物の接地外周・高さを入れます。";
         worse("要確認");
-      } else if (*f.mostHeightMm > cap + 0.5) {
-        details += "\n隠している部分か、いちばん低い地面・GL まで見ると高さは " + grouped(*f.mostHeightMm) + " mm：隠している部分を表示し、地盤面を確かめます。";
+      } else if (*f.mostHeightMm > cap + kLimitAgreementMm) {
+        details += "\n隠している部分か、いちばん低い地面・GL まで見ると高さは " + besideLimitMm(*f.mostHeightMm, cap, true) + " mm：隠している部分を表示し、地盤面を確かめます。";
         worse("要確認");
       }
     }

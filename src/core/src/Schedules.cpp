@@ -1606,7 +1606,7 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
         }
       }
       if (beyond > 0)
-        for (int i = 0; i < 6; ++i) {  // to within 1 mm
+        for (int i = 0; i < 20; ++i) {  // to well within the 0.01 mm it is compared to
           const double mid = (in + beyond) / 2;
           if (const auto h = at(mid)) {
             in = mid;
@@ -1615,15 +1615,16 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
             beyond = mid;
           }
         }
-      const double depth = std::round(in), height = std::round(last->first - row.bottom);
-      const bool meets = depth + 1e-6 >= 0.3 * height;
+      // Lane ruleedge1: compared as they are (rounded to 1 mm first, 599.6 met 0.3 × 2,000), written rounded.
+      const double depth = in, height = last->first - row.bottom;
+      const bool meets = depth + kLimitAgreementMm >= 0.3 * height;
       if (meets) ++c.meeting;
       const double score = height > 0 ? depth / (0.3 * height) : 1e9;
       if (!any || score < worst) {
         any = true;
         worst = score;
-        c.depth = depth;
-        c.height = height;
+        c.depth = std::round(depth * 10) / 10;
+        c.height = std::round(height * 10) / 10;
         c.over = last->second->name;
       }
     }
@@ -1640,7 +1641,9 @@ std::vector<OverhangCheck> overhangChecks(const Document& document, bool sliding
 }
 
 std::string overhangText(const OverhangCheck& c) {
-  const std::string dh = "D" + number(c.depth, 0) + (c.verdict == "short" ? "＜" : "≧") + "0.3×H" + number(c.height, 0);
+  int digits = 0;  // lane ruleedge1: short by less than a millimetre: not 「D600＜0.3×H2000」
+  if (c.verdict == "short" && std::round(c.depth) >= 0.3 * std::round(c.height)) digits = 1;
+  const std::string dh = "D" + number(c.depth, digits) + (c.verdict == "short" ? "＜" : "≧") + "0.3×H" + number(c.height, digits);
   if (c.verdict == "meets") return "ひさし・軒等で満たす（" + dh + "）";
   if (c.verdict == "partial") return "ひさし・軒等が窓の幅の一部だけ（要確認）";
   if (c.verdict == "short") return "ひさし・軒等 " + dh;
@@ -5982,6 +5985,8 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     addMinimumHeightCheck(document, out);  // docs/lanes/region2.md
     // Lane houses3 (家 C-4): the 建蔽率 over its limit (a row only then).
     if (const std::string over = coverageExceeded(document); !over.empty()) out.push_back({"建蔽率（法第53条）", "限度を超える", over, {}, true});
+    else if (auto open = coverageOpen(document)) out.push_back(std::move(*open));
+    if (auto low = lowRiseHeightCheck(document)) out.push_back(std::move(*low));  // lane ruleedge1: 法55条, a row only when over or open
     // Lane persona4 (ペルソナ再点検 G-08 の残り): 法第52条第2項, the 容積率 by the 前面道路's width, against the plan's.
     {
       const std::string item = "容積率（前面道路の幅員：法第52条第2項）";
@@ -6242,6 +6247,19 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
         }
         if (!given.district.empty() && given.district != "none" && !study->district)
           doubts.push_back("高度地区（法58条）が高さの検討に入っていません");
+        // Lane ruleedge1: the slant rises with the width and the setback given: one larger than the site's own is not 参考値内.
+        if (study->road && settings.siteBoundary->road) {
+          double widest = 0;  // 令132条: a narrower road may be taken as the widest one
+          const auto add = [&](const SiteRoad& r) {
+            widest = std::max(widest, r.widthMm > 0 && r.widthMm < 4000.0 && secondParagraphRoad(r.kind) ? 4000.0 : r.widthMm);
+          };
+          add(*settings.siteBoundary->road);
+          for (const SiteRoad& r : settings.siteBoundary->otherRoads) add(r);
+          if (widest > 0 && study->road->range.roadWidthMm > widest + 0.5)
+            doubts.push_back("道路斜線の幅員 " + number(study->road->range.roadWidthMm / 1000, 3) + " m（高さの検討）は、敷地の道路・接道情報の幅員 " +
+                             number(widest / 1000, 3) + " m より大きい。どちらかを直します");
+          if (std::string over = roadSetbackOver(document, *study); !over.empty()) doubts.push_back(std::move(over));
+        }
         if (study->road) {
           // The 容積率's limit decides the distance; not known: the table's shortest.
           double percent = 200;
@@ -7246,7 +7264,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
             lines += "\n" + o.name + "：手すりが無い";
           } else if (height < 1100.0 - 1e-6) {
             low.push_back(o.id);
-            lines += "\n" + o.name + "：手すりの高さ " + std::to_string(std::llround(height)) + " mm（1,100 mm 未満）";
+            lines += "\n" + o.name + "：手すりの高さ " + besideLimitMm(height, 1100.0, true) + " mm（1,100 mm 未満）";
           }
         }
         if (upper > 0) {
@@ -7307,7 +7325,7 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
       loweredIds.push_back(r.id);
     }
   const std::string floorLine = "木造の床：" + (lowered.empty() ? std::string() : "床を下げた居室は GL から " + lowered + "で 45 cm に足りない、") +
-                                floors.front().name + " は GL から " + std::to_string(std::llround(height)) +
+                                floors.front().name + " は GL から " + besideLimit(height, 450.0, 0, !ok) +
                                 " mm（直下の地面から床の上面まで " + (ok ? "45 cm 以上" : "45 cm 未満") + "。直下の地面は GL として照らしました）。";
   // docs/397 (A7-2): the outer walls' underfloor ventilation as given (構造・材料の入力 › 構造の仕様).
   const StructuralSpecs specs = structuralSpecsOf(document);

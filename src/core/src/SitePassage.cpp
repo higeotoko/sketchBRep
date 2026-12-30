@@ -275,7 +275,7 @@ SitePassageReview sitePassageReview(const Document& document) {
   };
   out.applies = !why.empty() ? "適用" : !open.empty() ? "未判定" : "対象外";
   out.reason = !why.empty() ? joined(why) : !open.empty() ? joined(open) : "法第35条に掲げる建築物に当たりません（階数・延べ面積・用途・無窓の居室から）";
-  const bool small = areaKnown && storeys > 0 && storeys <= 3 && total > 0 && total < 200.0;
+  const bool small = areaKnown && storeys > 0 && storeys <= 3 && total > 0 && total < 200.0 - 1e-6;  // lane ruleedge1: 200 itself, turned, is not under it
   out.requiredMm = small ? 900.0 : 1500.0;
   out.requiredWhy = small ? "階数 3 以下・延べ面積 200 m² 未満" : "階数 4 以上、又は延べ面積 200 m² 以上（延べ面積が分からない時も）";
 

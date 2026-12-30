@@ -247,6 +247,7 @@ add_executable(sbr_core_tests
   test_lawsafe1_energy.cpp
   test_lawsafe1_examples.cpp
   test_lawsafe1_fire.cpp
+  test_ruleedge1.cpp  # lane ruleedge1: the law's judgements at their limits, one house turned, mirrored and moved
   test_lawsafe1_height.cpp
   test_lawsafe1_shadow.cpp
   test_lawsafe1_vent.cpp
