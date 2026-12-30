@@ -991,6 +991,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       if (!form) form = &l;
       else {
         for (const std::string& s : l.sheets) addOnce(form->sheets, s);
+        for (const std::string& s : l.here) addOnce(form->here, s);
         l.state.clear();
       }
     }
@@ -1003,7 +1004,13 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     const auto ground = std::find_if(missing.begin(), missing.end(), [](const Left& l) { return l.what == "基礎の下（地業）"; });
     if (ground != missing.end())
       for (Left& l : missing)
-        if (l.what == "捨てコンクリート 厚さ 未入力" || l.what == "砕石など 厚さ 未入力" || l.what == "防湿シート 未入力") {
+        for (const std::string layer : {"捨てコンクリート", "砕石など", "防湿シート"}) {
+          if (!l.table.empty() || (l.what != layer && l.what != layer + "の厚さ" && l.what != layer + " 未入力" && l.what != layer + " 厚さ 未入力")) continue;
+          if (std::none_of(ground->where.begin(), ground->where.end(), [&](const std::string& w) { return has(w, layer); })) {
+            const std::string open = layer + " 未入力";
+            if (ground->where.empty()) ground->where.push_back(open);
+            else ground->where.back() += "、" + open;
+          }
           for (const std::string& s : l.sheets) addOnce(ground->sheets, s);
           l.state.clear();
         }
