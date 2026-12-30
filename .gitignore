@@ -7,3 +7,5 @@ CMakeUserPresets.json
 *.sbr.tmp
 dist/
 /Testing/
+# docs/lanes/sashshape1.md: the makers' sash sections are never in the repository
+sash-sections/
