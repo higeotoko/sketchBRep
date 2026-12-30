@@ -83,7 +83,8 @@ std::vector<GroundLayer> groundLayers(const Document& document, double scale) {
     const auto t = thicknessIn(words);
     GroundLayer l;
     l.material = k.material;
-    l.name = std::string(k.name) + " " + (words.empty() ? k.drawn > 0 ? "厚さ 未入力" : "未入力" : words + (k.drawn > 0 && !t ? "（厚さ 未入力）" : ""));
+    // (given, the 地業 says its own material: 「地業 砕石 厚 120」)
+    l.name = std::string(k.material == Mark::Gravel && !words.empty() ? "地業" : k.name) + " " + (words.empty() ? k.drawn > 0 ? "厚さ 未入力" : "未入力" : words + (k.drawn > 0 && !t ? "（厚さ 未入力）" : ""));
     l.thickness = k.drawn > 0 ? t.value_or(k.drawn * scale) : 0;
     out.push_back(std::move(l));
   }
