@@ -909,6 +909,8 @@ struct InputDiffer {
   std::string kind, text;
 };
 std::vector<InputDiffer> inputDiffers(const Document& document);
+// The words of road_setback_differs for a height study's first road; empty: not over (lane ruleedge1: 「高さ制限との照合」 reads it too).
+std::string roadSetbackOver(const Document& document, const HeightLimitStudy& study);
 
 // docs/395 (A2-1): each room with a cooking appliance (火を使用する室, 令第20条の3): the appliances' fuels and heats, the
 // hood's form, the airflow it needs (昭和45年建設省告示第1826号 第三: V = N·K·Q; N 40 a fan without a hood, 30 a hood イ形,

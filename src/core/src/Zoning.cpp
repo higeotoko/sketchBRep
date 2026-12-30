@@ -12,6 +12,7 @@
 #include <TopoDS.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/LimitText.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
@@ -230,6 +231,72 @@ bool lowRiseResidentialZone(const std::string& zone) {
   return zone == "low_1" || zone == "low_2" || zone == "rural_residential";
 }
 
+namespace {
+// The stretch of `s` nearer to `line` than `reach` (one at most: the distance to a segment is convex along another).
+std::optional<Segment2> nearerThan(const Segment2& s, const Segment2& line, double reach) {
+  const auto at = [&](double t) { return std::array<double, 2>{s.ax + (s.bx - s.ax) * t, s.ay + (s.by - s.ay) * t}; };
+  const auto away = [&](double t) {
+    const auto p = at(t);
+    return pointToSegment(p[0], p[1], line).first;
+  };
+  double lo = 0, hi = 1;
+  for (int i = 0; i < 100; ++i) {
+    const double a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
+    (away(a) <= away(b) ? hi : lo) = away(a) <= away(b) ? b : a;
+  }
+  double nearest = (lo + hi) / 2;
+  for (const double end : {0.0, 1.0})
+    if (away(end) < away(nearest)) nearest = end;
+  if (!(away(nearest) < reach)) return std::nullopt;
+  const auto crossing = [&](double end) {
+    if (away(end) < reach) return end;
+    double in = nearest, out = end;
+    for (int i = 0; i < 60; ++i) {
+      const double mid = (in + out) / 2;
+      (away(mid) < reach ? in : out) = mid;
+    }
+    return in;
+  };
+  const auto a = at(crossing(0.0)), b = at(crossing(1.0));
+  return Segment2{a[0], a[1], b[0], b[1]};
+}
+
+// The stretches' length in plan, what lies over one another (the storeys' walls, two boundary lines near one wall) once: over is
+// the same way and within half a thin wall's thickness across.
+double lengthOnce(std::vector<Segment2> parts) {
+  constexpr double across = 50.0;
+  double total = 0;
+  while (!parts.empty()) {
+    const auto longest = std::max_element(parts.begin(), parts.end(), [](const Segment2& a, const Segment2& b) {
+      return std::hypot(a.bx - a.ax, a.by - a.ay) < std::hypot(b.bx - b.ax, b.by - b.ay);
+    });
+    const Segment2 base = *longest;
+    const double len = std::hypot(base.bx - base.ax, base.by - base.ay);
+    if (len < 1e-6) break;
+    const double ux = (base.bx - base.ax) / len, uy = (base.by - base.ay) / len;
+    std::vector<std::pair<double, double>> along;
+    parts.erase(std::remove_if(parts.begin(), parts.end(),
+                               [&](const Segment2& p) {
+                                 const auto off = [&](double x, double y) { return std::abs((y - base.ay) * ux - (x - base.ax) * uy); };
+                                 const double l = std::hypot(p.bx - p.ax, p.by - p.ay);
+                                 const double turned = l > 0 ? std::abs((p.bx - p.ax) * uy - (p.by - p.ay) * ux) / l : 0.0;
+                                 if (turned > 0.01 || off(p.ax, p.ay) > across || off(p.bx, p.by) > across) return false;
+                                 const double a = (p.ax - base.ax) * ux + (p.ay - base.ay) * uy, b = (p.bx - base.ax) * ux + (p.by - base.ay) * uy;
+                                 along.emplace_back(std::min(a, b), std::max(a, b));
+                                 return true;
+                               }),
+                parts.end());
+    std::sort(along.begin(), along.end());
+    double reach = -1e300;
+    for (const auto& [a, b] : along) {
+      total += std::max(0.0, b - std::max(a, reach));
+      reach = std::max(reach, b);
+    }
+  }
+  return total;
+}
+}  // namespace
+
 WallSetbackResult measureWallPosition(const Document& document, double roadLimitMm, double neighborLimitMm,
                                       bool highFences) {
   WallSetbackResult r;
@@ -307,7 +374,7 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
     part.name = o.name;
     part.kind = wall ? "wall" : column ? "column" : kind;
     if (shown) all.push_back(part);
-    else if (part.againstMm < part.limitMm - 0.5) r.hiddenUnder.push_back(part);
+    else if (part.againstMm < part.limitMm - kLimitAgreementMm) r.hiddenUnder.push_back(part);
   }
   for (const PorchInfo& p : porchesIn(document)) {
     std::vector<Segment2> segments;
@@ -338,14 +405,14 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
   // Lane district (横浜市地区計画条例 第9条第1項・令第136条の2の5第1項第5号): 門・塀 over 2 m are held to the wall's line too.
   if (highFences)
     for (const SiteFence& f : siteFencesOf(document).fences) {
-      if (f.status == "remove" || fenceTotalHeight(f) <= 2000.0 + 0.5 || f.points.size() < 2) continue;
+      if (f.status == "remove" || fenceTotalHeight(f) <= 2000.0 + kLimitAgreementMm || f.points.size() < 2) continue;
       std::vector<Segment2> segments;
       for (std::size_t i = 1; i < f.points.size(); ++i)
         segments.push_back({f.points[i - 1][0], f.points[i - 1][1], f.points[i][0], f.points[i][1]});
       const auto m = measure(segments);
       if (!m) continue;
       WallSetbackPart part = *m;
-      part.name = f.name.empty() ? "塀（高さ " + grouped(fenceTotalHeight(f)) + " mm）" : f.name;
+      part.name = f.name.empty() ? "塀（高さ " + besideLimitMm(fenceTotalHeight(f), 2000.0, true) + " mm）" : f.name;
       part.kind = "fence";
       all.push_back(part);
     }
@@ -363,14 +430,13 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
     if ((p.kind == "wall" || p.kind == "column") && p.neighborMm >= 0 &&
         (!r.closestNeighbor || p.neighborMm < r.closestNeighbor->neighborMm - kSame))
       r.closestNeighbor = p;
-    if (p.againstMm < p.limitMm - 0.5) r.under.push_back(p);
+    if (p.againstMm < p.limitMm - kLimitAgreementMm) r.under.push_back(p);  // lane ruleedge1: 「以上」, not to the half mm
   }
   std::sort(r.under.begin(), r.under.end(), [](const auto& a, const auto& b) {
     return a.limitMm - a.againstMm > b.limitMm - b.againstMm;
   });
   // 令135条の22 第一号: the walls' centre lines nearer than the limit (their faces), in plan, once each (all storeys).
-  std::set<std::pair<long long, long long>> counted;
-  const double step = 50.0;
+  std::vector<Segment2> shorts;  // lane ruleedge1: the stretches themselves, not 50 mm samples of them
   std::vector<double> heights;
   for (const FloorLevel& l : document.settings().levels) heights.push_back(l.elevation + 1000.0);
   if (heights.empty()) heights.push_back(1000.0);
@@ -385,16 +451,11 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
       const Segment2 centre{run.a.X(), run.a.Y(), run.b.X(), run.b.Y()};
       for (const Segment2& b : boundary->lines) centreMin = std::min(centreMin, std::get<0>(segmentToSegment(centre, b)));
       const double gap = std::max(0.0, centreMin - found->distanceMm);
-      for (double s = step / 2; s < len; s += step) {
-        const double x = run.a.X() + (run.b.X() - run.a.X()) * s / len, y = run.a.Y() + (run.b.Y() - run.a.Y()) * s / len;
-        bool short_ = false;
-        for (std::size_t i = 0; i < boundary->lines.size() && !short_; ++i)
-          short_ = pointToSegment(x, y, boundary->lines[i]).first - gap < limits[i] - 0.5;
-        if (!short_) continue;
-        if (counted.insert({std::llround(x / step), std::llround(y / step)}).second) r.underLengthMm += step;
-      }
+      for (std::size_t i = 0; i < boundary->lines.size(); ++i)
+        if (const auto at = nearerThan(centre, boundary->lines[i], limits[i] - kLimitAgreementMm + gap)) shorts.push_back(*at);
     }
   }
+  r.underLengthMm = lengthOnce(std::move(shorts));
   for (std::size_t i = 0; i < boundary->inset.size(); ++i)
     if (boundary->inset[i] > 0) {
       r.lines.push_back("法42条2項道路の境界は、道路の中心線から 2 m の後退線（敷地の辺から " + grouped(boundary->inset[i]) + " mm）で測った。");
@@ -451,24 +512,24 @@ WallSetbackResult wallSetbackCheck(const Document& document) {
   };
   r.lines.push_back("限度 " + r.limitText + "（" + r.zoneName + "、法54条1項。限度は 1.5 m 又は 1 m：同条2項）。");
   if (r.closest)
-    r.lines.push_back("外壁・柱の面から敷地境界線までの最短 " + grouped(r.closest->distanceMm) + " mm（" + r.closest->name + "。外壁は仕上げの面から、足元の水切りは入れない）。");
+    r.lines.push_back("外壁・柱の面から敷地境界線までの最短 " + besideLimitMm(r.closest->distanceMm, limit, r.closest->distanceMm < limit - kLimitAgreementMm) + " mm（" + r.closest->name + "。外壁は仕上げの面から、足元の水切りは入れない）。");
   for (auto& l : measured) r.lines.push_back(std::move(l));
   for (const WallSetbackPart& p : r.under) {
-    std::string line = "・" + std::string(kindName(p.kind)) + "「" + p.name + "」 " + grouped(p.distanceMm) + " mm ＜ " + grouped(limit) + " mm";
+    std::string line = "・" + std::string(kindName(p.kind)) + "「" + p.name + "」 " + besideLimitMm(p.distanceMm, limit, p.distanceMm < limit) + " mm ＜ " + grouped(limit) + " mm";
     if (p.kind == "baywindow" || p.kind == "balcony" || p.kind == "porch")
       line += "（横浜市の取扱基準 5-6 は出窓・バルコニー等の外面を外壁の面とみなす。ほかの特定行政庁は取扱いを確かめる。"
               "ポーチは柱・袖壁の面から測った）";
     r.lines.push_back(line);
   }
   if (!r.under.empty() && wallsUnder) {
-    r.lines.push_back("限度に満たない所の外壁の中心線の長さ（平面で、各階を重ねて） " + fixed(r.underLengthMm / 1000.0, 2) +
+    r.lines.push_back("限度に満たない所の外壁の中心線の長さ（平面で、各階を重ねて） " + besideLimit(r.underLengthMm / 1000.0, 3.0, 2, r.underLengthMm > 3000.0 + kLimitAgreementMm) +
                       " m。令135条の22 第一号：外壁又はこれに代わる柱の中心線の長さの合計 3 m 以下なら除く。第二号（物置等、軒の高さ 2.3 m 以下・"
                       "床面積 5 ㎡ 以内）は用途を読まないので照らしていない。");
   }
   if (r.under.empty() && !r.hiddenUnder.empty()) {  // lane lawsafe1
     r.state = "要確認";
     r.summary = "隠している壁「" + r.hiddenUnder.front().name + "」が限度 " + grouped(limit) + " mm に満たない（" +
-                grouped(r.hiddenUnder.front().distanceMm) + " mm）：表示して確かめる。見えている外壁・柱は限度以上";
+                besideLimitMm(r.hiddenUnder.front().distanceMm, limit, true) + " mm）：表示して確かめる。見えている外壁・柱は限度以上";
   } else if (r.under.empty()) {
     r.state = "参考値内";
     r.summary = "外壁・柱の面から境界線まで最短 " + (r.closest ? grouped(r.closest->distanceMm) : std::string("?")) + " mm ≧ 限度 " +
@@ -476,15 +537,15 @@ WallSetbackResult wallSetbackCheck(const Document& document) {
   } else if (!wallsUnder) {
     r.state = "要確認";
     r.summary = "外壁・柱は限度以上。出窓・バルコニー・ポーチの柱などが限度 " + grouped(limit) + " mm に満たない（" +
-                grouped(r.under.front().distanceMm) + " mm）：取扱いを確かめる";
-  } else if (r.underLengthMm <= 3000.0 + 0.5) {
+                besideLimitMm(r.under.front().distanceMm, limit, true) + " mm）：取扱いを確かめる";
+  } else if (r.underLengthMm <= 3000.0 + kLimitAgreementMm) {
     r.state = "要確認";
-    r.summary = "限度 " + grouped(limit) + " mm に満たない外壁・柱があり（最短 " + grouped(r.under.front().distanceMm) +
+    r.summary = "限度 " + grouped(limit) + " mm に満たない外壁・柱があり（最短 " + besideLimitMm(r.under.front().distanceMm, limit, true) +
                 " mm）、中心線の長さ " + fixed(r.underLengthMm / 1000.0, 2) + " m ≦ 3 m（令135条の22 第一号の候補）";
   } else {
     r.state = "規定外";
-    r.summary = "限度 " + grouped(limit) + " mm に満たない外壁・柱があり（最短 " + grouped(r.under.front().distanceMm) +
-                " mm）、中心線の長さ " + fixed(r.underLengthMm / 1000.0, 2) + " m ＞ 3 m";
+    r.summary = "限度 " + grouped(limit) + " mm に満たない外壁・柱があり（最短 " + besideLimitMm(r.under.front().distanceMm, limit, true) +
+                " mm）、中心線の長さ " + besideLimit(r.underLengthMm / 1000.0, 3.0, 2, true) + " m ＞ 3 m";
   }
   r.lines.push_back("配置図に外壁後退ライン（境界線から限度の線）と、外壁から境界線までの寸法を描きます。");
   return r;
@@ -645,6 +706,52 @@ std::string coverageExceeded(const Document& document) {
                            "計画概要の項目「緩和などの後の建蔽率の限度」（AI は set_project_outline の form_coverage_special）に入れます。");
 }
 
+std::optional<PermitCheck> coverageOpen(const Document& document) {
+  const char* const item = "建蔽率（法第53条）";
+  const auto& site = document.settings().siteBoundary;
+  if (!site) return std::nullopt;
+  const CoverageLimit limit = coverageLimit(document);
+  if (!(limit.percent > 0))
+    return PermitCheck{item, "未入力", "都市計画で定めた建蔽率（指定建蔽率）を計画概要に入れると、計画の建蔽率と比べます。", {}, true};
+  const auto geometry = document.siteBoundaryGeometry(site->outline);
+  if (geometry && geometry->areaMm2 > 0 && areaTable(document).buildingKnown && otherSiteBuildings(document).known) {
+    if (!setbackNotTaken(*site)) return std::nullopt;
+    return PermitCheck{item, "要確認", "2項道路の幅員が未入力なので、敷地面積から後退の部分を引けません。限度 " + ratioLimitText(limit.percent) +
+                                           " % の範囲内とは言えません。", {}, true};
+  }
+  return PermitCheck{item, "要確認", "限度 " + ratioLimitText(limit.percent) +
+                                         " %。計画の建蔽率は出せません（敷地の境界・面積の表の建築面積・同一敷地の他の建築物）。", {}, true};
+}
+
+std::optional<PermitCheck> lowRiseHeightCheck(const Document& document) {
+  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) return std::nullopt;
+  const std::string item = "高さの限度（法第55条）";
+  const std::string law = "\n建築基準法 第55条第1項：低層住居専用地域・田園住居地域では、都市計画で定めた 10 m 又は 12 m を超えられません"
+                          "（同条第2項〜第4項の認定・許可は見ていない）。";
+  const auto given = projectOutline(document);
+  double limit = 0;
+  try {
+    if (const auto it = given.find("height_limit"); it != given.end() && !it->second.empty()) limit = std::stod(it->second) * 1000.0;
+  } catch (...) {
+  }
+  if (!(limit > 0))
+    return PermitCheck{item, "未入力", "都市計画で定めた高さの限度（10 m か 12 m）を計画概要に入れると、建物の高さと比べます。" + law, {}, true};
+  const ShadowMeasure m = shadowMeasure(document);
+  if (!m.known || !m.heightMm)
+    return PermitCheck{item, "未評価", "建物の高さを測れないので、限度 " + grouped(limit) + " mm と比べられません。" + law, {}, true};
+  std::vector<ObjectId> targets;
+  if (!m.heightPart.empty()) targets.push_back(m.heightPart);
+  if (*m.heightMm > limit + kLimitAgreementMm)
+    return PermitCheck{item, "規定外", "建物の高さ " + besideLimitMm(*m.heightMm, limit, true) + " mm（" + m.groundName + "から）＞ 限度 " + grouped(limit) +
+                                           " mm。屋上部分・棟飾の不算入（令第2条第1項第6号）は見ていないので、高い側で比べました。" + law, targets, true};
+  if (m.groundUnknown)
+    return PermitCheck{item, "要確認", "地盤面が決まりません：GL のレベルか、建物の接地外周・高さを入れます。" + law, targets, true};
+  if (*m.mostHeightMm() > limit + kLimitAgreementMm)
+    return PermitCheck{item, "要確認", "隠している部分か、いちばん低い地面・GL まで見ると高さは " + besideLimitMm(*m.mostHeightMm(), limit, true) +
+                                           " mm で、限度 " + grouped(limit) + " mm を超えます。隠している部分を表示し、地盤面を確かめます。" + law, targets, true};
+  return std::nullopt;
+}
+
 std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document, std::optional<double> coveragePercent,
                                                          std::optional<double> floorAreaRatioPercent) {
   // Kept to a few rows (two values in a row, short notes): the 計画概要 stays on one sheet.
@@ -747,8 +854,8 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
       } catch (...) {
       }
       // Lane lawsafe1: no 「≦」 while the ground is not known, or a lower ground or a hidden part may bring it over.
-      if (limit > 0 && *m.heightMm <= limit + 1e-6 && (m.groundUnknown || *m.mostHeightMm() > limit + 1e-6)) note += "。高さ 要確認（地盤面・隠した部分）";
-      else if (limit > 0) note += std::string("。高さ ") + (*m.heightMm <= limit + 1e-6 ? "≦" : "＞") + " 限度";
+      if (limit > 0 && *m.heightMm <= limit + kLimitAgreementMm && (m.groundUnknown || *m.mostHeightMm() > limit + kLimitAgreementMm)) note += "。高さ 要確認（地盤面・隠した部分）";
+      else if (limit > 0) note += std::string("。高さ ") + (*m.heightMm <= limit + kLimitAgreementMm ? "≦" : "＞") + " 限度";
     }
     if (shadow.result == "対象" && shadow.planeM > 0) note += "。日影の測定面 " + fixed(shadow.planeM, 1) + " m";
     rows.push_back({"高さの限度・外壁後退・日影", height + "／" + wall + "／" + shadowText, note});

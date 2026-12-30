@@ -226,7 +226,7 @@ std::vector<FoundationRiseIssue> foundationRiseIssues(const doc::Document& docum
     const auto top = elevation(idOf("foundation_top")), gl = elevation(idOf("gl")), first = elevation(idOf("first_fl"));
     if (!top || !gl) continue;
     const double rise = top->elevation - gl->elevation;
-    if (rise >= kFoundationRiseMm - 0.5) continue;
+    if (rise >= kFoundationRiseMm - 1e-6) continue;
     out.push_back({o.id, o.name, first ? first->name : std::string(), rise, kFoundationRiseMm - rise, first ? first->elevation : 0.0});
   }
   return out;
@@ -281,7 +281,13 @@ std::vector<WallWithoutFrame> wallsWithoutFrame(const doc::Document& document) {
 }
 
 std::string foundationRiseText(const FoundationRiseIssue& i) {
-  const auto n = [](double v) { return std::to_string(static_cast<long long>(std::llround(v))); };
+  // Lane ruleedge1: 299.6 is not written 300, nor what it lacks 0.
+  const int digits = i.shortfall < 0.5 ? 1 : 0;
+  const auto n = [&](double v) {
+    char t[48];
+    std::snprintf(t, sizeof t, "%.*f", digits, v);
+    return std::string(t);
+  };
   std::string text = "基礎の立上りの地上部分の高さが足りません：「" + i.frame + "」の基礎天端は GL+" + n(i.rise) + " mm で、告示の 300 mm に " +
                      n(i.shortfall) + " mm 足りません（平成12年建設省告示第1347号 第一 第3項三号「立上り部分の高さは地上部分で三十センチメートル以上」、"
                      "布基礎は第4項一号。国土交通省の告示本文、2026-12-20 確認）。";
@@ -3557,7 +3563,7 @@ struct Plan {
              keyNumber(buildupShortfall) + " mm 入りません。入らない標準の層（合板・仕上げ）は積んでいません。レベル編集で 1FL を上げるか、"
              "基礎天端・土台天端を下げます（基礎の立上りは地上 30 cm 以上：告示1347号 第一 第3項三号）";
     json notes = buildupNotes;
-    if (rise < 300 - 0.5)
+    if (rise < 300 - 1e-6)
       notes.push_back("基礎天端が GL+" + keyNumber(rise) + " mm です。告示1347号 第一 第3項三号（布基礎は第4項一号）は立上り部分の高さを"
                              "地上部分で 30 cm 以上としています。地盤面の高さと合わせて確かめます");
     const char* sourceName = buildupSource == "inputs" ? "入力の値" : buildupSource == "floor_type" ? "床の種類の層"
@@ -11770,7 +11776,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     }
     if (resultJson.contains("floor_buildup") && resultJson.at("floor_buildup").contains("foundation_rise_mm")) {
       const double rise = resultJson.at("floor_buildup").at("foundation_rise_mm").get<double>();
-      if (rise < construction::kFoundationRiseMm - 0.5) {
+      if (rise < construction::kFoundationRiseMm - 1e-6) {
         const construction::FoundationRiseIssue issue{"", "木造架構", std::string(), rise, construction::kFoundationRiseMm - rise, 0.0};
         resultJson["foundation_rise"] = {{"rise_mm", rise}, {"required_mm", construction::kFoundationRiseMm}, {"shortfall_mm", construction::kFoundationRiseMm - rise},
                                          {"raise_first_fl_by_mm", construction::kFoundationRiseMm - rise},

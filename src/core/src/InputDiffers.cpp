@@ -37,6 +37,24 @@ std::string fixed(double v, int decimals) {
 }
 }  // namespace
 
+// Lane ruleedge1: to the half mm (both are written to the mm): 5 mm more raises the slant by 12 without a word.
+std::string roadSetbackOver(const Document& document, const HeightLimitStudy& study) {
+  if (!study.road || !(study.road->range.buildingSetbackMm > 0)) return {};
+  std::vector<ObjectId> parts;
+  for (const Object& o : document.objects()) {
+    if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const auto k = o.attributes.find("kind");
+    if (k == o.attributes.end()) continue;
+    if (k->second == "wall" || k->second == "roof" || k->second == "balcony" || k->second == "baywindow" || k->second == "canopy") parts.push_back(o.id);
+  }
+  if (parts.empty()) return {};
+  const auto measured = measureRoadBuildingSetback(document, parts);
+  if (!measured || study.road->range.buildingSetbackMm <= measured->distanceMm + 0.5) return {};
+  return "道路斜線の建物の後退 " + fixed(study.road->range.buildingSetbackMm / 1000, 3) + " m（入力）は、モデルの建物から道路の境界線まで " +
+         fixed(measured->distanceMm / 1000, 3) + " m（" + measured->name +
+         "）より大きい。後退距離を入れ直すか、その部分が除ける物か（令第130条の12）を確かめる";
+}
+
 std::vector<InputDiffer> inputDiffers(const Document& document) {
   std::vector<InputDiffer> out;
   // 採光補正係数: over the model's by more than its written second decimal.
@@ -72,19 +90,8 @@ std::vector<InputDiffer> inputDiffers(const Document& document) {
   }
   // 道路斜線の建物の後退 (法56条2項: the least distance from the building to the road boundary). The parts 令130条の12 may leave
   // out (a porch, a fence, a small shed) are not measured.
-  if (const auto study = savedHeightStudy(document); study && study->road && study->road->range.buildingSetbackMm > 0) {
-    std::vector<ObjectId> parts;
-    for (const Object& o : document.objects()) {
-      if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
-      const auto k = o.attributes.find("kind");
-      if (k == o.attributes.end()) continue;
-      if (k->second == "wall" || k->second == "roof" || k->second == "balcony" || k->second == "baywindow" || k->second == "canopy") parts.push_back(o.id);
-    }
-    if (!parts.empty())
-      if (const auto measured = measureRoadBuildingSetback(document, parts); measured && study->road->range.buildingSetbackMm > measured->distanceMm + 5.0)
-        out.push_back({"road_setback_differs", "道路斜線の建物の後退 " + fixed(study->road->range.buildingSetbackMm / 1000, 3) + " m（入力）は、モデルの建物から道路の境界線まで " +
-                                                   fixed(measured->distanceMm / 1000, 3) + " m（" + measured->name + "）より大きい。後退距離を入れ直すか、その部分が除ける物か（令第130条の12）を確かめる。"});
-  }
+  if (const auto study = savedHeightStudy(document))
+    if (const std::string over = roadSetbackOver(document, *study); !over.empty()) out.push_back({"road_setback_differs", over + "。"});
   // Lane reviewfix1 (review10 §2 の 5; 令2条1項6号・2項): 隣地斜線・北側斜線・高度地区 are measured from the 地盤面. The study's
   // ground is a value given by a person: said when the 平均地盤面 worked out from the 接地外周 lies elsewhere.
   if (const auto study = savedHeightStudy(document); study && (study->neighbor || study->northRiseMm || study->district)) {
