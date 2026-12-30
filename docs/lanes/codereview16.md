@@ -10,11 +10,12 @@
 |---|---|---|---|---|
 | 1 | **危険側。壁量計算に「モデルの重さから」の Wd（告示第1349号の柱の荷重）を入れた後で、屋根や床を重くしても、柱の必要小径は前の軽い Wd のまま。** 足りない柱が「足りる」に見える。荷重の入力を消しても同じ | `set_wall_calculation {from_model}`（wallsfirst2）は、その時の数字を入力欄に書く。柱の検定（`ColumnCheck.cpp`）は、それを人の入れた数字と同じに読む | 出どころが「モデルの重さから」の Wd は、今のモデルと比べる。重くなっていれば今の値を使い、出どころにそう書く。今の重さが計算できなければ Wd 無し（未評価）。軽くなった時は前の値のまま（安全側）。人が自分の出どころで入れた Wd は変えない | `AWdFromTheModel…` 2 本、`APersonsWdStays` |
 | 2 | **危険側。24 時間換気の機器が 2 台あり、温度交換効率や有効換気量率が違う（または片方が未記入）時、一次エネの候補が黙って先に書いてある機器の値を家全体の値にする**（90 % と 65 % なら 90 %） | 機器表からの候補（energy6）。比消費電力は「同じ値の時だけ」なのに、この 2 つは最初の 1 台 | 比消費電力と同じ決め方にそろえた。違えば候補を出さず「家として入れる値を決める」と書く | `CandidatesByTheGuidesRules` に追加 |
-| 3 | 階の数が変わった後の `from_model` で、前に人が入れた階ごとの入力（重さ・面積など）が黙って落ちる | wallsfirst2。重さは上の階を含む値なので、引き継がないのは正しいが、言わない | 引き継がない事は変えず、どの階の何を引き継いでいないかを `to_give` に書く | `FloorsInputsNotCarriedOverAreTold` |
-| 4 | `layout_bearing_walls` に余裕（`margin` 3 倍など）を頼んで、そこまで届かなくても `status: ok` だけで終わる | wallsfirst2。必要な量に足りれば ok にする | 答えに `margin_short`（届かない階・方向と、何倍までか）を足す。足りている事（ok）は変えない | `AMarginNotReachedIsTold` |
-| 5 | 積載荷重の区分が分からず Wd を出せない時、`from_model` が何も言わない | 同上 | `to_give` に書く | なし（1 番の直しと同じ所） |
-| 6 | 外構の画面を開いて OK を押すだけで、「カーポート・物置・犬走り・自転車置場は無い」と MCP から入れた答えが消え、未入力に戻る | 画面（exterior3）が、チェックの箱を持たない種類の「無い」を書き戻さない | 箱の無い種類の「無い」は残す。その種類の物を置いた時だけ外す | `theDialogKeepsWhatItDoesNotShow`（画面） |
-| 7 | 敷地に置いた散水栓が、給水の系統図に出ない。同じ外の「屋外水栓」は出る | 新しい種類（exterior3）を、系統図（`Mep.cpp`）が知らない | 屋外水栓と同じに出す | `TheGroundTapIsOnTheSupplysDiagram` |
+| 3 | **危険側。基礎の立上りを抜けた配管が、すぐ曲がって立上りの面に沿って走り、管の側面がコンクリートに掛かっていても、スリーブの径と補強筋を入れるとどこにも出なくなる** | 「スリーブの表に番号のある穴は 1 度だけ言う」（drawfix2）が、穴の近くの別の掛かりも同じ穴と読む | 穴と違う向きに走る区間の掛かりは、穴とは別の 1 行にし、「管の線を基礎のコンクリートの外へ動かす」と書く。例題 8 軒には 1 か所も無い（表は変わらない） | `ASideInTheStemIsNotTheSleeves` |
+| 4 | 階の数が変わった後の `from_model` で、前に人が入れた階ごとの入力（重さ・面積など）が黙って落ちる | wallsfirst2。重さは上の階を含む値なので、引き継がないのは正しいが、言わない | 引き継がない事は変えず、どの階の何を引き継いでいないかを `to_give` に書く | `FloorsInputsNotCarriedOverAreTold` |
+| 5 | `layout_bearing_walls` に余裕（`margin` 3 倍など）を頼んで、そこまで届かなくても `status: ok` だけで終わる | wallsfirst2。必要な量に足りれば ok にする | 答えに `margin_short`（届かない階・方向と、何倍までか）を足す。足りている事（ok）は変えない | `AMarginNotReachedIsTold` |
+| 6 | 積載荷重の区分が分からず Wd を出せない時、`from_model` が何も言わない | 同上 | `to_give` に書く | なし（1 番の直しと同じ所） |
+| 7 | 外構の画面を開いて OK を押すだけで、「カーポート・物置・犬走り・自転車置場は無い」と MCP から入れた答えが消え、未入力に戻る | 画面（exterior3）が、チェックの箱を持たない種類の「無い」を書き戻さない | 箱の無い種類の「無い」は残す。その種類の物を置いた時だけ外す | `theDialogKeepsWhatItDoesNotShow`（画面） |
+| 8 | 敷地に置いた散水栓が、給水の系統図に出ない。同じ外の「屋外水栓」は出る | 新しい種類（exterior3）を、系統図（`Mep.cpp`）が知らない | 屋外水栓と同じに出す | `TheGroundTapIsOnTheSupplysDiagram` |
 
 ## 2. 読んで、誤りが無かった所
 
@@ -27,7 +28,6 @@
 
 ## 3. 疑い（直していない）
 
-- **横だけかする配管**（`PipeClash.cpp`）：同じ配管のスリーブの近くを横にかする所が、スリーブに吸われる。スリーブの径と補強筋を入れると、その当たりが消えるかもしれない。再現していない。**本当なら危険側**。
 - **機器の納まり**（`fit_devices`）：先に決まった穴を、後で動いた別の機器と見直さない。
 - **空気集熱の傾きと切片**（`EnergyHouse.cpp`）：小数 1 桁で書く（0.72 → 0.7）。仕様書の桁を確かめていない。
 - **`set_load_inputs {suggested}`** の「確かめる事」は、その時の答えにだけ出る。モデルに残らない。
@@ -43,9 +43,10 @@ base515 で前から落ちている試験：`LawSafe1Examples.TheRowsAreAsWritte
 
 このパソコン（空きメモリ 6 GB 以上を確かめてから、2 並列）。`sbr_core_tests` は全部を組まず、下の試験ファイルだけを同じ設定で組んだ。
 
-- **直す前に落ちる事**：新しい試験 6 本のうち 5 本と、`CandidatesByTheGuidesRules` への追加、画面の `theDialogKeepsWhatItDoesNotShow` は、直す前のコードで落ちた（1 番：屋根を土葺きの瓦にすると今の Wd は 2,428 N/m² なのに、柱の検定は 1,342 のまま）。`APersonsWdStays` は、直す前も後も合格（変えてはいけない事の見張り）。5 番は試験を書いていない。
+- **直す前に落ちる事**：新しい試験 6 本のうち 5 本と、`CandidatesByTheGuidesRules` への追加、画面の `theDialogKeepsWhatItDoesNotShow` は、直す前のコードで落ちた（1 番：屋根を土葺きの瓦にすると今の Wd は 2,428 N/m² なのに、柱の検定は 1,342 のまま）。`APersonsWdStays` は、直す前も後も合格（変えてはいけない事の見張り）。`ASideInTheStemIsNotTheSleeves` も直す前に落ちた。6 番は試験を書いていない。
 - **直した後**：`Codereview16`・`EnergyHouse6`・`Wallsfirst2`・`Mep`・`Exterior3`・`Loads`・`ColsizeHouse`・`ColumnBuckling` の 56 本で、合格 54・飛ばし 2（例題を使う物。環境変数を入れた時だけ動く）。画面の `sbr_exterior_gui_tests` は全部合格。
-- `sbr_exterior3_gui_tests` は 1 件落ちた（犬走りの幅）。試験の側の誤り（返り値の寿命）で、`lane/base515` の `4f9da88f` で直っている物。この枝の直しとは関係ない。
+- **`lane/base515`（`6ba63899`）を合わせた後**：上と同じ組で合格 58・飛ばし 2。画面の `sbr_exterior_gui_tests`・`sbr_exterior3_gui_tests` は全部合格（後の方は、合わせる前は試験の側の誤りで 1 件落ちていた。`4f9da88f` で直っている物）。
+- **3 番を直した後**：`Codereview16Pipes`・`CodeReview15`・`Detailrest3`・`Mep` で合格 31・飛ばし 2。
 - `portable_cpp.py`：0 件。
 
 **していない事**：core と画面の全部の試験（push の後の CI で見る）、例題の図面の見比べ、`golden` の作り直し、配布の組み立て。

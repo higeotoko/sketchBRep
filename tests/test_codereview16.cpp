@@ -12,6 +12,8 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PipeSleeves.h"
+#include "sbr/doc/SiteFit.h"
 
 using namespace sbr;
 using nlohmann::json;
@@ -151,4 +153,39 @@ TEST_F(Codereview16, TheGroundTapIsOnTheSupplysDiagram) {
     for (const auto& n : s.supply) found += n.id == id && n.kind == "tap";
     EXPECT_EQ(found, 1) << id;
   }
+}
+
+// A pipe that comes through the stem and turns along its face, its side in the concrete: the sleeve is of the hole only. With the
+// sleeve's size and bars given, the side was told nowhere.
+TEST(Codereview16Pipes, ASideInTheStemIsNotTheSleeves) {
+  Use h;
+  h.ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -600}}, {{"name", "1FL"}, {"elevation", 0}}}}});
+  const auto put = [&](const char* command, json inputs) {
+    return h.ok(command, {{"inputs", inputs}, {"preview", false}, {"expected_revision", h.m.history().revision()}});
+  };
+  const json frame = put("generate_frame", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}});
+  put("generate_foundation", {{"type", "strip"}, {"frame", frame.at("frame")}});
+  double top = 0;
+  for (const doc::Object& o : h.m.document().objects())
+    if (const auto it = o.attributes.find("foundation_plan"); it != o.attributes.end()) top = json::parse(it->second).at("top_z").get<double>();
+  const double z = top - 200;
+  const auto stems = [&] {
+    std::vector<doc::PipeClash> out;
+    for (doc::PipeClash& c : doc::pipeClashes(h.m.document()))
+      if (c.kind == "stem") out.push_back(std::move(c));
+    return out;
+  };
+  const auto pipe = [&](double out) {  // through the stem at y = 0, then along it, its centre `out` from the stem's middle
+    return h.ok("set_pipe_run", {{"system", "drain"}, {"points", {{1365, -600, z}, {1365, out, z}, {1765, out, z}}}, {"size", "100φ"}, {"sleeve", "150φ"}, {"sleeve_bars", "斜め 4-D13"}})["id"].get<std::string>();
+  };
+  const std::string beside = pipe(100);
+  ASSERT_EQ(doc::pipeSleeves(h.m.document()).sleeves.size(), 1u);
+  const auto told = stems();
+  ASSERT_EQ(told.size(), 1u) << doc::pipeClashSummary(told, 20);
+  EXPECT_EQ(told[0].inside, 0);
+  EXPECT_EQ(told[0].decide.find("スリーブ"), std::string::npos) << told[0].decide;
+  EXPECT_NE(told[0].decide.find("コンクリートの外へ"), std::string::npos) << told[0].decide;
+  // Clear of the face: the hole alone, with its sleeve decided.
+  h.ok("set_pipe_run", {{"id", beside}, {"points", {{1365, -600, z}, {1365, 160, z}, {1765, 160, z}}}});
+  EXPECT_TRUE(stems().empty());
 }

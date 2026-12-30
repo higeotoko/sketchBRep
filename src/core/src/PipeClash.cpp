@@ -54,6 +54,7 @@ std::string attrOf(const Object& o, const char* key) {
 struct Hit {
   gp_Pnt at;
   double inside = 0;  // of the centre line; 0: only the pipe's side
+  gp_Vec way{0, 0, 0};  // of the leg, for a side alone
 };
 
 // A member's solid, with what looks into it: made once for all the pipes' legs (lane codereview15).
@@ -112,7 +113,7 @@ std::vector<Hit> hitsIn(const std::vector<gp_Pnt>& points, double radius, std::v
       insideOf(a, b, body, out);
       if (out.size() > before || radius <= kInside) continue;
       BRepExtrema_DistShapeShape gap(BRepBuilderAPI_MakeEdge(a, b).Edge(), body.solid);
-      if (gap.IsDone() && gap.NbSolution() > 0 && gap.Value() < radius - kInside) out.push_back({gap.PointOnShape1(1), 0});
+      if (gap.IsDone() && gap.NbSolution() > 0 && gap.Value() < radius - kInside) out.push_back({gap.PointOnShape1(1), 0, gp_Vec(a, b).Normalized()});
     }
   }
   return out;
@@ -177,8 +178,22 @@ std::vector<PipeClash> allClashes(const Document& document) {
   const std::vector<PipeSleeve>& sleeves = all.sleeves;
   std::map<int, ObjectId> stemOf;  // a sleeve's number -> the stem it goes through
   const auto add = [&](const Way& w, const std::string& kind, const std::string& member, const ObjectId& id, std::vector<Hit> hits) {
-    for (const Hit& h : merged(std::move(hits))) {
-      if (kind == "stem") {  // lane drawfix2: a hole the foundation's table has a number for is told below, once
+    // Lane codereview16: a leg that turns along the stem after its hole, its side in the concrete, is not the hole's: a place of its own.
+    std::vector<Hit> beside;
+    if (kind == "stem")
+      for (auto h = hits.begin(); h != hits.end();) {
+        const bool own = h->inside == 0 && std::any_of(sleeves.begin(), sleeves.end(), [&](const PipeSleeve& s) {
+          return std::find(s.runs.begin(), s.runs.end(), w.run->id) != s.runs.end() && s.at.Distance(h->at) <= s.length / 2 + kApart && std::abs(gp_Vec(s.way).Dot(h->way)) < 0.9;
+        });
+        if (own) beside.push_back(*h), h = hits.erase(h);
+        else ++h;
+      }
+    std::vector<Hit> places = merged(std::move(hits));
+    const std::size_t holes = places.size();
+    for (const Hit& h : merged(std::move(beside))) places.push_back(h);
+    for (std::size_t n = 0; n < places.size(); ++n) {
+      const Hit& h = places[n];
+      if (kind == "stem" && n < holes) {  // lane drawfix2: a hole the foundation's table has a number for is told below, once
         const auto hole = std::find_if(sleeves.begin(), sleeves.end(), [&](const PipeSleeve& s) {
           return std::find(s.runs.begin(), s.runs.end(), w.run->id) != s.runs.end() && s.at.Distance(h.at) <= (s.length + h.inside) / 2 + kSleeveSameMm;
         });
@@ -199,6 +214,7 @@ std::vector<PipeClash> allClashes(const Document& document) {
             return p.run == w.run->id && p.at.Distance(h.at) <= (p.length + h.inside) / 2 + kSleeveSameMm;
           }))
         c.decide = "管の線を基礎のコンクリートの外へ動かす";
+      if (n >= holes) c.decide = "管の線を基礎のコンクリートの外へ動かす";
       out.push_back(std::move(c));
     }
   };
