@@ -229,7 +229,7 @@ void unitFits(const Document& document, std::vector<SiteFit>& out) {
     ids.insert(ids.end(), meets->ids.begin(), meets->ids.end());
     const std::string taken = "幅 " + whole(2 * u.plan.halfWidth) + "・奥行 " + whole(2 * u.plan.halfDepth);
     SiteFit& f = add(out, "outdoor_unit_meets", u.plan.at,
-                     u.label + "（" + gridPlace(document, u.plan.at) + "）が、" + meets->with + "に重なる（" + taken + " とみた、この図の目安。大きさは品番で確かめる）",
+                     u.label + "（" + gridPlace(document, u.plan.at) + "）が、" + meets->with + (static_cast<unsigned char>(meets->with.back()) < 0x80 ? " " : "") + "に重なる（" + taken + " とみた、この図の目安。大きさは品番で確かめる）",
                      best ? "壁に沿って " + whole(least) + " mm ずらした（" + whole(best->X()) + ", " + whole(best->Y()) + "）なら重なりません。前と横の空きは製品の据付説明書で確かめます"
                           : "機器か、重なる物（段・ます・竪樋）の位置を変えます。前と横の空きは製品の据付説明書で確かめます",
                      std::move(ids));

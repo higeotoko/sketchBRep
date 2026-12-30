@@ -600,6 +600,14 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   const auto rowsOf = [&](const SiteFit& f) { return f.kinds.empty() ? std::vector<std::string>{f.text} : f.kinds; };
   for (const SiteFit& f : fits)
     for (const std::string& what : rowsOf(f)) addOnce(rowOf(check, "要確認", what).where, f.name);
+  // Lane worklist1: the labels' things with what is open of each, and where; the dimensions with no value, a drawing's together.
+  struct Said {
+    worklist::Open open;
+    std::vector<std::string> places, sheets;
+    bool detail = false;     // of a 部分詳細図: a stair's 手すり is not the balcony's
+    std::string words = {};  // a row of its own words
+  };
+  std::vector<Said> labels, dims, lists;  // lists: a drawing's own 「未入力：定着の長さ・…」
   const auto say = [&](const std::string& sentence, const WorkPaper& p) {
     bool fit = false;
     const std::string close = unspaced(sentence);
@@ -631,6 +639,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     if (!what) return;
     std::string words = trimmed(sentence);
     // Lane drawfix2: how a table's own word is to be read, and words that send the reader to a table whose open cells are rows.
+    if (has(words, "は大きさが未入力なの")) return;  // lane worklist1: why it is not drawn; each is a row of the 部分詳細図の仕様
     if (words.rfind("要確認は", 0) == 0 || words.rfind("未入力は", 0) == 0) return;
     for (const auto& [title, columns] : openColumns)
       if (has(words, "表「" + title + "」") || has(words, "（" + title + "）")) return;
@@ -664,6 +673,11 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       for (const char* head : {"要確認：", "未入力："})  // lane drawpolish3: the row's own state
         if (where.rfind(head, 0) == 0) where.erase(0, std::string(head).size());
     }
+    // Lane worklist1: 「床下地合板：構造用合板 t24　厚 24 mm　くぎ・間隔 未入力（構造の仕様）…」: what is open of it, not all that is said.
+    if (const std::vector<std::string> said = partsOf(where, "　"); p.sheet && said.size() > 1) {
+      const auto open = std::find_if(said.begin(), said.end(), [](const std::string& s) { return has(s, " 未入力"); });
+      if (open != said.end() && open->find(" 未入力") > 0 && open->find(" 未入力") <= 36) words += "の" + open->substr(0, open->find(" 未入力")), where.clear();
+    }
     if (where.empty() && bare && endsIn(words, "）")) {  // 「室内機と室外機の組（AC-1・AC-2）」: which, by their marks
       const std::size_t open = words.rfind("（");
       if (const std::size_t first = open + std::string("（").size(); open != std::string::npos && open > 0 && first < words.size() && words[first] >= 'A' && words[first] <= 'Z') {
@@ -675,6 +689,17 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
         return;
       }
     }
+    if (where.empty() && p.sheet && has(words, " 未入力）") && !has(words, "。") && !has(words, "、")) {  // 「レンジフードの排気口 （径 未入力） 1FL+2,340」
+      if (const auto open = worklist::openOf({{words}, false, {}}); open.size() == 1 && !open.front().thing.empty() && !open.front().asks.empty()) words = worklist::openWords(open.front());
+    }
+    if (where.empty() && bare && p.sheet && whole(words) && !has(words, "は")) {  // lane worklist1: a drawing's list, its sheets' together
+      const std::string place = drawingPlace(p.name);
+      auto it = std::find_if(lists.begin(), lists.end(), [&](const Said& s) { return s.places.front() == place; });
+      if (it == lists.end()) it = lists.insert(lists.end(), Said{{}, {place}, {}});
+      for (const std::string& part : partsOf(words)) addOnce(it->open.asks, part);
+      addOnce(it->sheets, p.number);
+      return;
+    }
     if (where.empty() && bare && p.sheet) where = sheetSubject(p.name);  // lane drawfix2: 「未入力：厚さ・基礎」: of what
     if (endsIn(words, "の室")) {
       for (const std::string& room : partsOf(where, "・")) addOnce(rowOf(missing, "未入力", words).where, room);
@@ -685,15 +710,12 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     addOnce(l.sheets, p.number);
     if (p.sheet) addOnce(l.here, drawingPlace(p.name));
   };
-  // Lane worklist1: the labels' things with what is open of each, and where; the dimensions with no value, a drawing's together.
-  struct Said {
-    worklist::Open open;
-    std::vector<std::string> places, sheets;
-  };
-  std::vector<Said> labels, dims;
-  const auto addSaid = [&](const worklist::Open& open, const std::string& place, const std::string& number) {
-    auto it = std::find_if(labels.begin(), labels.end(), [&](const Said& s) { return s.open.thing == open.thing && (!open.thing.empty() || s.places.front() == place); });
-    if (it == labels.end()) it = labels.insert(labels.end(), Said{open, {}, {}});
+  const auto addSaid = [&](const worklist::Open& open, const std::string& place, const std::string& number, bool detail) {
+    auto it = std::find_if(labels.begin(), labels.end(), [&](const Said& s) {
+      const bool here = std::any_of(s.places.begin(), s.places.end(), [&](const std::string& p) { return samePlace(p, place); });
+      return s.words.empty() && s.open.thing == open.thing && s.detail == detail && (here || (!detail && !open.thing.empty()));
+    });
+    if (it == labels.end()) it = labels.insert(labels.end(), Said{open, {}, {}, detail});
     std::vector<worklist::Open> one{it->open};
     worklist::addOpen(one, open);
     it->open = one.front();
@@ -711,6 +733,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     const std::string label = openLabel(text);
     if (label.empty()) return false;
     const std::vector<std::string> segments = partsOf(label, "　");
+    if (has(subject, "詳細図")) return false;  // (their tables are of other things, or are read below: specRows)
     return std::any_of(openColumns.begin(), openColumns.end(), [&](const auto& t) {
       if (firstLetters(t.first, 2) == firstLetters(subject, 2)) return true;
       return segments.size() > 1 && rowNames[t.first].count(segments.front()) > 0;
@@ -734,6 +757,9 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
         std::string label;
         for (std::size_t c = 0; c < row.size() && c < keys; ++c)
           if (const std::string cell = oneLine(row[c]); !cell.empty() && cell != "―" && cell != "—" && !leftOpen(cell)) label = shortName(cell);
+        std::string first;  // lane worklist1: no code (「―」): the first cell that says something, for a cell that says only 「構成 未入力」
+        for (std::size_t c = 0; c < row.size() && first.empty(); ++c)
+          if (const std::string cell = oneLine(row[c]); !cell.empty() && cell != "―" && cell != "—" && cell != "規定外" && !leftOpen(cell)) first = shortName(cell);
         const auto openCells = std::count_if(row.begin(), row.end(), [](const std::string& cell) { return leftOpen(cell) != 0; });
         for (std::size_t c = 0; c < row.size(); ++c) {
           const std::string cell = oneLine(row[c]);
@@ -752,7 +778,8 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
           if (const std::size_t bracket = header.find("（"); bracket != std::string::npos && bracket > 0) header.erase(bracket);
           Left& l = rowOf(what & 1 ? missing : check, what & 1 ? "未入力" : "要確認", title + (header.empty() ? "" : "の「" + header + "」"));
           l.table = title, l.column = header;
-          addOnce(l.where, label.empty() ? shortName(cell) : label);  // lane drawfix2: the row's own name is what is open
+          const bool bare = !first.empty() && (cell.rfind("未入力", 0) == 0 || (!header.empty() && cell.rfind(header, 0) == 0));
+          addOnce(l.where, !label.empty() ? label : bare ? first : shortName(cell));  // lane drawfix2: the row's own name is what is open
           addOnce(l.sheets, p.number);
         }
       }
@@ -781,13 +808,13 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       const std::vector<worklist::Open> open = worklist::openOf(label);
       if (open.empty()) continue;
       for (const worklist::Open& o : open)
-        if (label.dimension) {
+        if (label.dimension || endsIn(o.thing, "まで") || endsIn(o.thing, "内々")) {
           auto it = std::find_if(dims.begin(), dims.end(), [&](const Said& s) { return s.places.front() == place; });
           if (it == dims.end()) it = dims.insert(dims.end(), Said{{}, {place}, {}});
           addOnce(it->open.asks, worklist::openWords(o));
           addOnce(it->sheets, p.number);
         } else {
-          addSaid(o, place, p.number);
+          addSaid(o, place, p.number, has(p.name, kPartialDetailTitle));
         }
       for (const std::string& line : label.drawn) read.insert(unspaced(line));
     }
@@ -831,29 +858,86 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   for (const auto& [title, column, number] : seenToo)
     for (Left& l : missing)
       if (l.table == title && l.column == column) addOnce(l.sheets, number);
-  for (const SpecRow& r : specRows)
-    for (const worklist::Open& o : worklist::openOfRow(r.part, r.content)) {
-      std::vector<worklist::Open> known;
-      std::vector<std::size_t> of;
-      for (std::size_t k = 0; k < labels.size(); ++k)
-        if (std::any_of(labels[k].places.begin(), labels[k].places.end(), [&](const std::string& p) { return samePlace(p, r.place); })) known.push_back(labels[k].open), of.push_back(k);
-      if (!worklist::saidBy(o, known)) {
-        addSaid(o, r.place, r.number);
+  for (const SpecRow& r : specRows) {
+    std::vector<worklist::Open> left;
+    for (const worklist::Open& o : worklist::openOfRow(r.part, r.content))
+      for (const worklist::Open& atom : worklist::atoms(o)) {
+        bool known = false;
+        Said* thing = nullptr;
+        for (Said& l : labels) {
+          if (!l.detail || !l.words.empty() || std::none_of(l.places.begin(), l.places.end(), [&](const std::string& p) { return samePlace(p, r.place); })) continue;
+          if (!thing && worklist::alike(l.open, atom)) thing = &l;
+          if (!worklist::saidBy(atom, l.open)) continue;
+          addOnce(l.sheets, r.number);
+          known = true;
+        }
+        if (known) continue;
+        if (thing) addOnce(thing->open.asks, atom.asks.front()), addOnce(thing->sheets, r.number);
+        else worklist::addOpen(left, atom);
+      }
+    if (left.empty()) continue;
+    Said s{left.front(), {r.place}, {r.number}, true};
+    if (left.size() > 1) {
+      // 「基礎の下（地業）：砕石など・捨てコンクリート・防湿シート」
+      const bool things = std::all_of(left.begin(), left.end(), [&](const worklist::Open& o) { return o.itself && o.asks.empty() && !has(r.part, o.thing); });
+      std::string words;
+      for (const worklist::Open& o : left) words += (words.empty() ? "" : "・") + worklist::openWords(o);
+      s.words = things ? r.part + "：" + words : words;
+      s.open.thing = r.part;
+      if (const auto same = std::find_if(missing.begin(), missing.end(), [&](const Left& l) { return l.what == r.part; }); things && same != missing.end()) {
+        addOnce(same->sheets, r.number);  // the foundation's sheets say it
         continue;
       }
-      std::vector<worklist::Open> asks;
-      if (o.itself) asks.push_back({o.thing, {}, true});
-      for (const std::string& a : o.asks) asks.push_back({o.thing, {a}, false});
-      for (const worklist::Open& a : asks)
-        for (std::size_t k = 0; k < of.size(); ++k)
-          if (worklist::saidBy(a, {known[k]})) addOnce(labels[of[k]].sheets, r.number);
     }
+    labels.push_back(std::move(s));
+  }
+  // What a drawing's own list has is not said again by the labels beside it.
+  for (Said& l : labels) {
+    if (!l.words.empty()) continue;
+    worklist::Open kept{l.open.thing, {}, false};
+    for (const worklist::Open& atom : worklist::atoms(l.open)) {
+      const bool listed = std::any_of(lists.begin(), lists.end(), [&](const Said& list) {
+        return std::find(l.places.begin(), l.places.end(), list.places.front()) != l.places.end() &&
+               std::any_of(list.open.asks.begin(), list.open.asks.end(), [&](const std::string& item) { return worklist::inList(atom, item); });
+      });
+      if (listed) continue;
+      if (atom.asks.empty()) kept.itself = true;
+      else if (atom.thing != kept.thing) kept.itself = true;  // (「側板の留め方」, whole)
+      else addOnce(kept.asks, atom.asks.front());
+    }
+    l.open = kept;
+  }
+  labels.erase(std::remove_if(labels.begin(), labels.end(), [](const Said& l) { return l.words.empty() && !l.open.itself && l.open.asks.empty(); }), labels.end());
+  // 「上がり框の材」 on the drawing of the 上がり框 and on the entrance's: one; 「蹴込み板 溝」 and 「蹴込み板の溝（深さ）」 of one drawing too.
+  for (int again = 0; again < 2; ++again)  // (what the first round put together may be another's part)
+    for (Said& l : labels)
+    for (Said& other : labels) {
+      if (&l == &other || !l.detail || !other.detail || !l.words.empty() || !other.words.empty() || l.open.thing.empty()) continue;
+      const bool near = std::any_of(l.places.begin(), l.places.end(), [&](const std::string& a) { return std::any_of(other.places.begin(), other.places.end(), [&](const std::string& b) { return samePlace(a, b); }); });
+      if (l.open.thing == other.open.thing) {
+        const auto its = std::find_if(l.places.begin(), l.places.end(), [&](const std::string& p) { const auto things = partsOf(p, "・"); return std::find(things.begin(), things.end(), l.open.thing) != things.end(); });
+        if (its == l.places.end()) continue;
+        for (const std::string& a : other.open.asks) addOnce(l.open.asks, a);
+        l.open.itself = l.open.itself || other.open.itself;
+        for (const std::string& p : other.places) addOnce(l.places, p);
+        other.open.asks.clear(), other.open.itself = false;
+      } else if (const auto ask = std::find_if(l.open.asks.begin(), l.open.asks.end(), [&](const std::string& a) { return l.open.thing + "の" + a == other.open.thing; }); near && ask != l.open.asks.end()) {
+        l.open.asks.erase(ask);
+        other.open.itself = true;
+      } else {
+        continue;
+      }
+      for (const std::string& s : (l.open.thing == other.open.thing ? other : l).sheets) addOnce((l.open.thing == other.open.thing ? l : other).sheets, s);
+    }
+  labels.erase(std::remove_if(labels.begin(), labels.end(), [](const Said& l) { return l.words.empty() && !l.open.itself && l.open.asks.empty(); }), labels.end());
   const auto numberAt = [&](const std::string& number) {
     return std::find_if(papers.begin(), papers.end(), [&](const WorkPaper& p) { return p.number == number; }) - papers.begin();
   };
-  for (auto* all : {&labels, &dims})
+  for (auto* all : {&labels, &dims, &lists})
     for (const Said& s : *all) {
-      Left l{"未入力", all == &dims ? "図の寸法：" + worklist::openWords(s.open) : worklist::openWords(s.open), {}, {}, {}, s.sheets, s.places, s.open.thing};
+      std::string words = !s.words.empty() ? s.words : worklist::openWords(s.open);
+      if (all == &dims) words = s.open.asks.size() == 1 ? words + "の寸法" : "図の寸法：" + words;
+      Left l{"未入力", words, {}, {}, {}, s.sheets, s.places, s.open.thing};
       const auto place = std::find_if(missing.begin(), missing.end(), [&](const Left& o) { return !o.sheets.empty() && numberAt(o.sheets.front()) > numberAt(s.sheets.front()); });
       missing.insert(place, std::move(l));
     }
@@ -924,6 +1008,15 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   t.title = kBeforeWorkTitle;
   t.headers = {"状態", "何が", "どれ・どこ", "書いてある図"};
   t.keyColumns = 2;
+  for (auto* group : {&unverified, &check, &missing})
+    for (Left& l : *group)
+      for (std::string& w : l.where) {  // lane worklist1: 「砕石など 未入力、捨てコンクリート 未入力」: the row's own state, not after each
+        const std::vector<std::string> parts = partsOf(w, "、");
+        const std::string open = " 未入力";
+        if (l.state != "未入力" || !std::all_of(parts.begin(), parts.end(), [&](const std::string& p) { return endsIn(p, open) && p.size() > open.size(); })) continue;
+        w.clear();
+        for (const std::string& p : parts) w += (w.empty() ? "" : "・") + p.substr(0, p.size() - open.size());
+      }
   for (const auto* group : {&unverified, &check, &missing})
     for (const Left& l : *group)
       t.rows.push_back({l.state, l.what, !l.where.empty() ? joined(l.where, 10) : l.here.empty() ? "―" : joined(l.here, 4), l.sheets.empty() ? "―" : joined(l.sheets, 8)});

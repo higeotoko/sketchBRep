@@ -58,6 +58,7 @@ bool brokenOff(const std::string& line, const std::string& next) {
 std::string thingName(std::string s) {
   for (const char* aside : {"（上から）", "（外から）", "（内から）", "（手前側）"})
     if (endsWith(s, aside)) s.erase(s.size() - std::string(aside).size());
+  for (std::size_t at = s.find("  "); at != std::string::npos; at = s.find("  ", at)) s.erase(at, 1);  // (where a bracket was taken out)
   return trimmed(s);
 }
 std::string core(std::string s) {  // without its bracket at the end
@@ -134,11 +135,14 @@ std::vector<Open> openOf(const Label& label) {
     Open o;
     o.thing = thing;
     if (what.empty()) o.itself = true;
-    else o.asks = {what};
+    else o.asks = cut(what, {"・"});
     addOpen(out, o);
   };
   for (std::string line : label.lines) {
     line = trimmed(line);
+    // 「配電線…［受電点・電力量計・分電盤 未入力］」
+    if (const std::size_t in = line.find("［"), end = line.find("］"); in != std::string::npos && end != std::string::npos && end > in && has(line.substr(in, end - in), kOpen))
+      line = line.substr(in + 3, end - in - 3);
     if (startsWith(line, "・")) line.erase(0, std::string("・").size());
     if (has(line, "。") || has(line, "描いて") || (has(line, "は" + kOpen) || has(line, "は " + kOpen))) return {};  // a sentence
     // 「もう一方の主筋の端：重ね 未入力」
@@ -196,7 +200,10 @@ std::vector<Open> openOf(const Label& label) {
   }
   for (const Open& o : out)
     if (letters(o.thing) > 30) return {};
-  return out;
+  // 「側板の留め方」 with 「側板 厚」: one thing's.
+  std::vector<Open> all;
+  for (const Open& o : out) addOpen(all, o.itself && o.asks.empty() ? atoms(o).front() : o);
+  return all;
 }
 
 std::string openWords(const Open& o) {
@@ -209,47 +216,104 @@ std::string openWords(const Open& o) {
   return o.thing + (o.itself ? "と、その" : of) + asks;
 }
 
-bool saidBy(const Open& open, const std::vector<Open>& known) {
-  const auto alike = [](const std::string& a, const std::string& b) {
-    return !a.empty() && !b.empty() && (a == b || core(a) == b || a == core(b) || (letters(b) > 2 && has(a, b)) || (letters(a) > 2 && has(b, a)));
+std::vector<Open> atoms(const Open& open) {
+  std::vector<Open> out;
+  if (open.itself) {
+    // 「側板の留め方」 is 「側板」 {留め方}
+    const std::size_t at = open.thing.rfind("の");
+    const bool name = at != std::string::npos && at > 0 && !endsWith(open.thing.substr(0, at), "へ");  // (「側板への差し込み」 is one name)
+    const std::string tail = name ? bareAsk(open.thing.substr(at + 3)) : std::string();
+    out.push_back(tail.empty() ? Open{open.thing, {}, true} : Open{open.thing.substr(0, at), {tail}, false});
+  }
+  for (const std::string& a : open.asks) out.push_back({open.thing, {a}, false});
+  return out;
+}
+
+namespace {
+std::string plain(std::string s) {  // one thing written two ways on the details and in their table
+  const std::string board = "蹴込板";
+  if (const std::size_t at = s.find(board); at != std::string::npos) s.replace(at, board.size(), "蹴込み板");
+  return s;
+}
+bool alikeThings(const std::string& x, const std::string& y) {
+  const std::string a = plain(x), b = plain(y);
+  if (a.empty() || b.empty()) return false;
+  const auto in = [](const std::string& whole, const std::string& part) { return (letters(part) > 2 && has(whole, part)) || endsWith(whole, "の" + part) || endsWith(core(whole), "の" + part); };
+  return a == b || core(a) == b || a == core(b) || in(a, b) || in(b, a);
+}
+}  // namespace
+
+bool alike(const Open& a, const Open& b) { return alikeThings(a.thing, b.thing); }
+
+bool saidBy(const Open& atom, const Open& known) {
+  const std::string ask = atom.asks.empty() ? std::string() : atom.asks.front();
+  const std::string full = atom.thing + (ask.empty() ? "" : "の" + ask);
+  for (const Open& k : atoms(known)) {
+    const std::string other = k.asks.empty() ? std::string() : k.asks.front();
+    const bool same = alikeThings(k.thing, atom.thing);
+    if (ask.empty() && (same || (!other.empty() && alikeThings(k.thing + "の" + other, atom.thing)))) return true;
+    if (ask.empty()) continue;
+    if (ask == other && (same || has(k.thing, atom.thing) || has(atom.thing, k.thing) || ask == "差し込み")) return true;  // (a tread into its string board: said of either)
+    if (other.empty() && has(k.thing, ask) && (letters(ask) > 2 || same || has(atom.thing, k.thing))) return true;  // 「上り始めの下の受け材」 for 受け材
+    if (other.empty() && alikeThings(k.thing, full)) return true;
+  }
+  return false;
+}
+
+bool inList(const Open& atom, const std::string& item) {
+  const auto tail = [](const std::string& s) {
+    const std::size_t at = s.rfind("の");
+    return at == std::string::npos ? s : s.substr(at + 3);
   };
-  const auto said = [&](const std::string& ask) {
-    return std::any_of(known.begin(), known.end(), [&](const Open& k) {
-      const bool same = alike(k.thing, open.thing);
-      if (ask.empty()) return same && k.itself;
-      if (same && std::find(k.asks.begin(), k.asks.end(), ask) != k.asks.end()) return true;
-      if (k.itself && has(k.thing, ask) && (letters(ask) > 2 || same || has(open.thing, k.thing))) return true;  // 「受けの下地」 for 下地, 「上り始めの下の受け材」 for 受け材
-      const std::string full = open.thing + "の" + ask;
-      if (k.itself && alike(k.thing, full)) return true;
-      return std::any_of(k.asks.begin(), k.asks.end(), [&](const std::string& a) { return alike(k.thing + "の" + a, ask) || alike(k.thing + "の" + a, full); });
-    });
-  };
-  return (!open.itself || said({})) && std::all_of(open.asks.begin(), open.asks.end(), said);
+  const std::string words = openWords(atom), ask = atom.asks.empty() ? std::string() : atom.asks.front();
+  return words == item || tail(words) == tail(item) || (!ask.empty() && startsWith(item, ask));
 }
 
 std::vector<Open> openOfRow(const std::string& part, const std::string& content) {
   std::vector<Open> out;
   if (!has(content, kOpen)) return out;
-  const std::vector<std::string> names = cut(part, {"・"});
-  // Which of the part's names an ask is of: 「土間の勾配・配筋」 has 「土間の勾配」.
-  const auto of = [&](const std::string& ask) {
-    for (const std::string& n : names)
-      if (n == ask || endsWith(n, "の" + ask)) return Open{n, {}, true};
-    return Open{};
+  std::vector<std::string> names = cut(part, {"・"});
+  if (names.empty()) names.push_back(part);
+  if (const std::string height = "の高さ"; endsWith(names.front(), height)) names.front().erase(names.front().size() - height.size());
+  const auto put = [&](const Open& o) {
+    for (const Open& a : atoms(o)) addOpen(out, a);
   };
   if (trimmed(content) == kOpen) {
-    if (has(part, "（") && names.size() == 1) return {{part, {}, true}};
-    return {{part, {}, true}};
+    if (names.size() == 1) put({part, {}, true});
+    else out.push_back({part, {}, true});
+    return out;
   }
-  for (const Open& o : openOf({{content}, false})) {
-    if (!o.thing.empty()) {
-      addOpen(out, o);
-      continue;
-    }
-    if (o.itself) addOpen(out, {names.empty() ? part : names.front(), {}, true});
-    for (const std::string& a : o.asks) {
-      if (const Open one = of(a); !one.thing.empty()) addOpen(out, one);
-      else addOpen(out, {names.empty() ? part : names.front(), {a}, false});
+  // 「土間の勾配・配筋」: the second is of the first's thing.
+  const std::size_t at = names.front().find("の");
+  const std::string head = at == std::string::npos || at == 0 ? names.front() : names.front().substr(0, at);
+  // Which of the part's names it is of: 「土間の勾配」 for 勾配, 「上りきりの框」 for 框; else the first.
+  const auto nameOf = [&](const std::string& words) -> Open {
+    for (const std::string& n : names)
+      if (endsWith(n, "の" + words)) return {n, {}, true};
+    if (std::find(names.begin() + 1, names.end(), words) != names.end()) return {head + "の" + words, {}, true};
+    return {};
+  };
+  // What a bracket says of several (「埋め戻し（地業：砕石など 未入力、…）」).
+  std::string words = content;
+  if (const std::size_t in = words.find("（"); in != std::string::npos && in > 0 && endsWith(words, "）") && words.find(kOpen) > in && opens(words.substr(in)) > 1) {
+    words = words.substr(in + 3, words.size() - in - 6);
+    if (const std::size_t colon = words.find("："); colon != std::string::npos && colon < words.find(kOpen)) words.erase(0, colon + 3);
+  }
+  for (const std::string& piece : cut(words, {"、", kWide})) {
+    if (!has(piece, kOpen)) continue;
+    for (const Open& o : openOf({{piece}, false, {}})) {
+      if (o.itself || !o.thing.empty()) {
+        const Open named = o.itself && !o.thing.empty() ? nameOf(o.thing) : Open{};
+        if (!named.thing.empty()) put(named);
+        else if (o.thing.empty()) put({names.front(), {}, true});
+        else put({o.thing, {}, o.asks.empty()});
+        for (const std::string& a : o.asks) put({o.thing.empty() ? names.front() : o.thing, {a}, false});
+        continue;
+      }
+      for (const std::string& a : o.asks) {
+        if (const Open named = nameOf(a); !named.thing.empty()) put(named);
+        else put({names.front(), {a}, false});
+      }
     }
   }
   return out;

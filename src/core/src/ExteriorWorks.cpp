@@ -364,6 +364,7 @@ draw::ViewSpec exteriorPlanSpec() {
   draw::ViewSpec spec = draw::sitePlanView();
   spec.title = kExteriorPlanTitle;
   spec.framingPreset = kExteriorPlanPreset;
+  spec.forWork = true;  // lane worklist1: what does not fit out there is told on it (it is of the construction set only)
   return spec;
 }
 
