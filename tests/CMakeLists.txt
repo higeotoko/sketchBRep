@@ -250,6 +250,7 @@ add_executable(sbr_core_tests
   test_beamend1.cpp  # docs/lanes/beamend1.md
   test_loadsets1.cpp  # docs/lanes/loadsets1.md
   test_openingfollow.cpp  # docs/lanes/guide2.md (3 回目)
+  test_own_temp_dir.cpp  # each test process a temporary directory of its own
   test_openingfollow2.cpp  # docs/lanes/codereview16.md (2 回目)
   test_lowerfix2.cpp  # docs/lanes/lowerfix2.md
   test_wallmove1.cpp  # docs/lanes/wallmove1.md
