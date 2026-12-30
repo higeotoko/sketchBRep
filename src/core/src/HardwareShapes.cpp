@@ -499,6 +499,8 @@ const std::vector<Source>& hardwareSources() {
       {"短ざく金物 S", "3.2×40、L 300〜450、M12 2 本（端から 30）、ZS50 3 本", "くぎの位置", "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-06.pdf", "2026-12-30"},
       {"筋かいプレート BP・BP-2", "使う物と本数：BP（30×90 用）ZN65 10 本、BP-2（45×90 用）ZS50 17 本（柱 5・横架材 5・筋かい 7）、角根平頭ボルト M12 1 本、小型角座金 W2.3×30",
        "板の形と大きさ、くぎの位置、ボルトの頭", "https://catalog.mitsuboshi-shoji.co.jp/catalog/1869", "2026-12-30"},
+      {"柱のほぞ（標準の例）", "厚さ 30、幅 85〜88、短ほぞの長さ 45〜60、長ほぞ 90", "", "https://www.pref.gifu.lg.jp/uploaded/attachment/303424.pdf", "2026-12-30"},
+      {"込み栓（公開の一例）", "18 角（120 角・長ほぞ 30×90 の試験体）", "", "https://www.hro.or.jp/upload/12199/543-1.pdf", "2026-12-30"},
   };
   return all;
 }

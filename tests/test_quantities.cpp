@@ -929,7 +929,7 @@ TEST(JointFigures, FitTheirSheetInAnyHouse) {
   in.columnW = 105;
   const auto given = doc::columnEndFigures(in, {uses[7]}, number);
   for (const char* s : {"アンカーボルト M20", "埋込み 450", "角座金 W6.0×60", "埋込み 300", "（入力）", "合わない"}) EXPECT_GE(says(given, s), 1) << s;
-  EXPECT_EQ(says(given, "標準の例"), 0);
+  EXPECT_EQ(says(given, "標準の例"), 1) << "the tenon's, which has no input";
 }
 
 // The anchor bolts' words: the example said to be one, what is given before it.

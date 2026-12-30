@@ -228,29 +228,39 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
       pages.push_back(std::move(views[k]));
     }
   };
-  titled(columnEndFigures(in, list, number), "柱脚・柱頭の仕口・金物");
-  const std::size_t ends = pages.size();
-  titled(memberEndFigures(in, number), "筋かい・継手・梁端");
-  const std::string shapes = "金物は公開されている寸法の Zマーク表示金物の形で描いた（製品は未選定。同等以上から選ぶ）。くぎの位置・ほぞ・ボルトの頭など、公開の寸法の無い所は標準的な例。断面はモデルの部材" +
+  const std::string shapes = "金物は公開の寸法の Zマーク表示金物の形（製品は未選定。同等以上）。くぎの位置・ボルトの頭など公開の寸法の無い所と、ほぞ（長さは短ほぞ 45〜60・長ほぞ 90）は標準の例。断面はモデルの部材" +
                              std::string(knownSill && knownColumn ? "" : "（無い物は 120 角で描いた）") + "。";
   const bool metalFrame = specs.joints.find("金物工法") != std::string::npos || specs.frameMethod.find("金物工法") != std::string::npos;
-  for (std::size_t k = 0; k < pages.size(); ++k) {
-    auto& notes = pages[k].calculationNotes;
-    if (k == 0) {
+  const auto notesOf = [&](bool first, bool start) {
+    std::vector<std::string> notes;
+    if (first) {
       notes.push_back("N値の接合方法（告示1460号 表三）　柱脚：" + (feet.empty() ? std::string("求めた柱なし") : joinMarks(feet)) + "　柱頭：" + (heads.empty() ? std::string("求めた柱なし") : joinMarks(heads)) +
                       (open > 0 ? "　N値を求められない柱 " + std::to_string(open) : std::string()) + "（柱頭柱脚金物算定表）。");
       if (const std::string note = otherColumnNote(document); !note.empty()) notes.push_back(note);  // lane housefix2
     }
-    if (k == 0 || k == ends) {
+    if (start) {
       notes.push_back("アンカーボルトの" + std::string(kAnchorExample) + "。構造の仕様に入れた値を先に使う。");
       if (metalFrame) notes.push_back("金物工法（構造の仕様）：柱・梁の接合の形と寸法は、選んだ工法の製品の図による。この紙の図は、告示1460号 表三の接合方法の例。");
     }
     notes.push_back(shapes);
-    if (k == 0 || k == ends) notes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
+    if (start) notes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
+    if (first && !in.foundation.is_null() && in.foundation.contains("rebar") && in.foundation.at("rebar").is_object())
+      notes.push_back("柱脚の図の立上りの鉄筋は入力の径・本数・間隔。かぶりは" + std::string(in.foundation.at("rebar").contains("cover_stem") ? "入力" : "未入力（40 mm で描いた）") +
+                      "、フックの余長と定着は形だけ（未入力）。底盤の配筋は基礎の断面図による。");
+    return notes;
+  };
+  // The first sheet's notes stand over its figures: so many lines, about 84 full-width characters each (the list of the marks breaks sooner).
+  in.firstNotes = 0;
+  for (const std::string& note : notesOf(true, true)) {
+    double wide = 0;
+    for (const char c : note) wide += static_cast<unsigned char>(c) < 0x80 ? 0.5 : static_cast<unsigned char>(c) >= 0xC0 ? 1.0 : 0.0;
+    in.firstNotes += static_cast<int>(std::ceil(wide / (in.firstNotes == 0 ? 68 : 84)));
   }
-  if (!in.foundation.is_null() && in.foundation.contains("rebar") && in.foundation.at("rebar").is_object())
-    pages.front().calculationNotes.push_back("柱脚の図の立上りの鉄筋は入力の径・本数・間隔。かぶりは" + std::string(in.foundation.at("rebar").contains("cover_stem") ? "入力" : "未入力（40 mm で描いた）") +
-                                             "、フックの余長と定着は形だけ（未入力）。底盤の配筋は基礎の断面図による。");
+  titled(columnEndFigures(in, list, number), "柱脚・柱頭の仕口・金物");
+  const std::size_t ends = pages.size();
+  titled(memberEndFigures(in, number), "筋かい・継手・梁端");
+  for (std::size_t k = 0; k < pages.size(); ++k)
+    for (std::string& note : notesOf(k == 0, k == 0 || k == ends)) pages[k].calculationNotes.push_back(std::move(note));
   return pages;
 }
 
