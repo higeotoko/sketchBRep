@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "sbr/ConstructionFrame.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/DistrictPlan.h"
 #include "sbr/doc/FireEnvelope.h"
@@ -358,6 +359,25 @@ TEST_F(RuleEdge1, AStairAtItsLimits) {
   EXPECT_EQ(state(200, 149.9, 800, "going"), "ng");
   EXPECT_EQ(state(200, 200, 750, "width"), "ok");
   EXPECT_EQ(state(200, 200, 749.9, "width"), "ng");
+}
+
+// 告示1347号 第一第3項三号: the stem 「地上部分で三十センチメートル以上」, by the frame's levels.
+TEST_F(RuleEdge1, TheFoundationsRiseAtItsLimit) {
+  const json made = ok("generate_frame", {{"inputs", {{"x_bays", 4}, {"y_bays", 3}, {"storeys", 1}}}, {"preview", false},
+                                          {"expected_revision", m->history().revision()}});
+  const auto top = made.at("levels").at("foundation_top").get<std::string>(), gl = made.at("levels").at("gl").get<std::string>();
+  for (const auto& [rise, short_] : std::initializer_list<std::pair<double, bool>>{{300, false}, {299.6, true}, {299, true}}) {
+    auto levels = m->levels();
+    double ground = 0;
+    for (const auto& l : levels)
+      if (l.id == gl) ground = l.elevation;
+    for (auto& l : levels)
+      if (l.id == top) l.elevation = ground + rise;
+    ASSERT_TRUE(m->setLevels(levels));
+    const auto issues = construction::foundationRiseIssues(m->document());
+    ASSERT_EQ(!issues.empty(), short_) << rise;
+    if (short_) saysNoContradiction(construction::foundationRiseText(issues[0]), "GL+300 mm で");
+  }
 }
 
 // 令21条1項 「二・一メートル以上」.
