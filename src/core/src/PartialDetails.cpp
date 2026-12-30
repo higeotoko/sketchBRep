@@ -46,6 +46,7 @@
 
 #include "DetailSheet.h"  // lane partdetail2
 #include "GroundWork.h"
+#include "SillPacking.h"  // lane drawfix3
 #include "ThicknessText.h"
 
 namespace sbr::doc {
@@ -602,6 +603,8 @@ struct Maker {
         nearest[role] = {away, {at, part.value("role_name", role) + " " + part.value("section", std::string())}};
     }
     for (auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
+    if (!plan && roles.count("sill"))
+      if (const auto packing = detail::drawSillPacking(d.document, spec.frame, view, *spec.window, sp, centre)) view.members.push_back({packing->at, packing->words});
   }
   // Lane drawsmall3 (例題E 土台まわり: the floor's boards stood 36 mm over the 大引 with nothing between): the joist that runs with the
   // cut, just past it, as it is seen there: its underside and its end, thin, and its name.

@@ -16,6 +16,7 @@
 #include <TopoDS_Edge.hxx>
 #include <gp_Pln.hxx>
 
+#include "SillPacking.h"  // lane drawfix3
 #include "ThicknessText.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/RoofBoards.h"
@@ -563,6 +564,7 @@ void nameMembers(const DetailContext& c, Piece& p, const gp_Pnt2d& centre, const
     }
   }
   for (auto& [role, found] : nearest) p.sheet.pending.push_back(std::move(found.second));
+  if (const auto packing = drawSillPacking(c.document, p.spec.frame, p.sheet.view, w, p.sheet.k, centre)) p.sheet.name(packing->at.X(), packing->at.Y(), {packing->words});
 }
 
 void nameLayers(const DetailContext& c, Piece& p, const Object& o, const std::string& part, bool upright, double at, double nearTo) {

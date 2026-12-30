@@ -1,5 +1,6 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
 #include "GroundWork.h"
+#include "SillPacking.h"  // lane drawfix3
 #include "ThicknessText.h"  // lane drawreview5
 #include "WorkMarks.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
@@ -1052,6 +1053,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       }
     }
     for (const auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
+    if (const auto packing = detail::drawSillPacking(document, spec.frame, view, *spec.window, sp, gp_Pnt2d(across((wall.outer + wall.inner) / 2), at(m.building.z0))))
+      view.members.push_back({packing->at, packing->words});
     if (symbols)  // lane drawpolish1: the braces cut in the outer wall
       for (auto& brace : cutBraceMarks(document, spec.frame))
         if (std::abs(brace.at.X() - across((wall.outer + wall.inner) / 2)) < 200.0) view.members.push_back(std::move(brace));

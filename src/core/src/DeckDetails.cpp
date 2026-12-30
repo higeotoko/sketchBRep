@@ -278,11 +278,14 @@ void draw(const DetailContext& c, const Deck& d, PartialDetail& out, const std::
   // The wall's side: the upstand under the opening (never over its foot), or up the wall.
   const double wantNear = d.onto ? upOpening.value_or(kUnderOpening) : upWall.value_or(kAtWall);
   const double room = d.onto ? std::max(0.0, rise - surface(0) - 6) : 1e9, upNear = std::min(wantNear, room);
+  // Lane drawfix3: what the model already tells: the height there is from the deck to the opening's foot against the basis below.
+  const double upTo = std::round(std::max(0.0, rise));
+  const std::string roomShort = d.onto && upTo < kUnderOpening ? "（床から建具の下端まで " + figure(upTo) + "：参考 120 に " + figure(kUnderOpening - upTo) + " 足りない）" : std::string();
   const auto fillet = [&](double u, int way) { s.black({gp_Pnt2d(u, surface(u)), gp_Pnt2d(u + way * 26, surface(u + way * 26)), gp_Pnt2d(u, surface(u) + 26)}); };
   if (upNear > 3) {
     s.black({gp_Pnt2d(-kSheet, surface(0)), gp_Pnt2d(0, surface(0)), gp_Pnt2d(0, surface(0) + upNear), gp_Pnt2d(-kSheet, surface(0) + upNear)});
     if (upNear > 40) fillet(-kSheet, -1);
-    s.name(-kSheet / 2, surface(0) + upNear * 0.6, {d.onto ? "防水の立上り（建具の下） " + given(upOpening) : "防水の立上り（壁） " + given(upWall)});
+    s.name(-kSheet / 2, surface(0) + upNear * 0.6, {d.onto ? "防水の立上り（建具の下） " + given(upOpening) + roomShort : "防水の立上り（壁） " + given(upWall)});
     const bool ask = d.onto ? upOpening.has_value() : upWall.has_value();
     s.dim(-kSheet, surface(0), -kSheet, surface(0) + upNear, -(5.0 * kScale), 0, ask ? figure(upNear) + (upNear < wantNear - 1 ? "（要確認）" : "") : std::string("未入力"));
   } else {
@@ -427,7 +430,7 @@ void draw(const DetailContext& c, const Deck& d, PartialDetail& out, const std::
   t.rows.erase(std::remove_if(t.rows.begin(), t.rows.end(), [](const auto& r) { return r[0] == "防水の立上り・水勾配"; }), t.rows.end());
   t.rows.push_back({"水勾配", !slope ? std::string("未入力") : "1/" + figure(*slope) + (*slope > kFall ? "（要確認：参考の基準は 1/50 以上の傾き）" : "") + (to.empty() ? "、流す側 未入力" : to == "out" ? "、外へ" : to == "in" ? "、建物の側へ" : "、横へ")});
   if (d.onto) {
-    std::string words = enough(upOpening, kUnderOpening, "120 以上");
+    std::string words = enough(upOpening, kUnderOpening, "120 以上") + roomShort;
     if (upOpening && *upOpening > room + 1) words += "（要確認：建具の下端まで " + figure(std::max(0.0, room)) + " しかない）";
     t.rows.push_back({"防水の立上り（建具の下）", words});
   }

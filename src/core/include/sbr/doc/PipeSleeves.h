@@ -34,6 +34,12 @@ struct PipeSleeve {
   std::vector<std::string> pipes;    // 「排水管 100φ」
   std::string sleeve, bars;          // as given; "" not given
   std::vector<std::string> close;    // 「人通口の端から 120」…: what is to be looked at again
+  // Lane drawfix3: within the width of a 人通口: what is round it is the opening's.
+  bool inPassage = false;
+  // A drain's height comes from its slope and its ます (DrainHeights.h). `open`: what is wanting for it (「勾配・ますの管底」): then
+  // at.Z() is only where the line is drawn, no height; `worked`: worked out so.
+  std::string open;
+  bool worked = false;
   bool upright() const { return std::abs(way.Z()) > 0.7; }
   std::string name() const { return "S" + std::to_string(no); }
   // Lane drawfix2: its diameter and its bars are given: what is to be decided of it is decided (what is near is still told).

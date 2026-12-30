@@ -60,6 +60,7 @@ std::vector<DetailField> stairFields(const geom::StairSpec& s) {
   f.push_back(words("stringer_fixing", "側板の留め方", "例：間柱に木ねじ", side));
   f.push_back(words("foot_support", "上り始めの下の受け材", "例：大引 105 角を足す", ends));
   f.push_back(words("top_edge", "上りきりの框（段鼻）", "例：踏板と同じ材", ends));
+  f.push_back(mm("handrail_diameter", "手すりの径", 20, 80, "丸い棒の太さ", rail));
   f.push_back(words("handrail_material", "手すりの材", "例：タモ集成材", rail));
   f.push_back(words("handrail_bracket", "手すりの受け", "例：鋼製ブラケット", rail));
   f.push_back(mm("bracket_pitch", "受けの間隔", 100, 2000, "受け金物の芯から芯", rail));
