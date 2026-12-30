@@ -31,6 +31,7 @@
 
 namespace sbr::doc {
 class Document;
+struct Object;
 struct PermitCheck;
 
 struct RebarBar {

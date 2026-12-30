@@ -1042,11 +1042,18 @@ std::string noteOf(const Document& document, const std::vector<std::vector<std::
     if (m.field == kSourceField) continue;
     const StandardField* field = standardField(m.field);
     if (!field) continue;
-    const std::string value = shown(m.field, m.value);
+    // The foundation's can be several figures (two 人通口): any of them. Its drawings write a length as times the bar too (「重ね 40d＝520」).
+    std::vector<std::string> values, times;
+    for (const std::string& one : m.field.rfind("foundation_", 0) == 0 ? split(m.value, "・") : std::vector<std::string>{m.value}) {
+      values.push_back(shown(m.field, one));
+      for (const auto& [name, words] : {std::pair{"foundation_rebar.lap", "重ね "}, std::pair{"foundation_rebar.anchorage", "定着 "}, std::pair{"foundation_rebar.hook_tail", "余長 "}})
+        if (m.field == name) times.push_back(words + one + "d");
+    }
     // A short value (「なし」) is this input's only beside its name.
     const bool found = std::any_of(texts.begin(), texts.end(), [&](const std::vector<std::string>& row) {
       const auto says = [&](const std::string& part) { return std::any_of(row.begin(), row.end(), [&](const std::string& s) { return has(s, part); }); };
-      return says(value) && (letters(value) >= 6 || says(field->paper.empty() ? field->label : field->paper));
+      return std::any_of(times.begin(), times.end(), says) ||
+             std::any_of(values.begin(), values.end(), [&](const std::string& value) { return says(value) && (letters(value) >= 6 || says(field->paper.empty() ? field->label : field->paper)); });
     });
     if (!found) continue;
     auto it = std::find_if(by.begin(), by.end(), [&](const auto& b) { return b.first == m.source; });

@@ -146,6 +146,11 @@ TEST_F(StdSpec2, ThePassagesBarsGoWhereTheyAreMissing) {
   EXPECT_EQ(at[0].at("reinforcement"), (json{{"bar", "D13"}, {"extend", 520}, {"diagonal", "D10"}, {"anchorage", 400}}));  // 40 times each bar, mm
   EXPECT_EQ(at[1].at("reinforcement"), (json{{"bar", "D16"}, {"extend", 500}, {"diagonal", "D10"}, {"anchorage", 400}}));  // a person's stay
   EXPECT_TRUE(marks().count("foundation_passage.extend"));
+  draw::Table t;  // a sheet that writes one of the two says where it is from
+  t.rows = {{"人通口の横筋", "D13", "開口の両側へ 520"}};
+  doc::noteStandardValues(m.document(), t);
+  ASSERT_EQ(t.notes.size(), 1u);
+  EXPECT_TRUE(has(t.notes[0], "人通口の横筋の延ばし（片側）（7・8 頁）")) << t.notes[0];
   refused({{"foundation_passage.bar", "passage-bar-hgm"}}, "もう値があります");
   m.history().undo();
   m.history().undo();
