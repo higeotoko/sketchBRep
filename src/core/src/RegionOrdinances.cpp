@@ -1183,6 +1183,20 @@ SiteSubArea siteSubArea(const Document& document) {
     for (const std::string& town : a.towns)
       if (town.size() > bestLength && rest.rfind(town, 0) == 0) best = &a, bestLength = town.size();
   if (best) return {*best, "地名地番から"};
+  // Lane wallsfirst2: the former municipality the person confirmed for the 基準風速 (set_site_region former) is the same answer:
+  // the one part whose name has it (「旧大宮市・旧与野市の区域」), so it is not asked twice.
+  std::string basis;
+  if (confirmedRegionValue(document, "wind_v0", &basis)) {
+    const std::size_t from = basis.find("（旧"), to = from == std::string::npos ? from : basis.find("）", from);
+    if (to != std::string::npos) {
+      const std::string former = basis.substr(from + std::string("（").size(), to - from - std::string("（").size());
+      const RegionSubArea* only = nullptr;
+      int hits = 0;
+      for (const RegionSubArea& a : parts.areas)
+        if (a.name.find(former) != std::string::npos) only = &a, ++hits;
+      if (hits == 1) return {*only, "確定した基準風速の旧市から"};
+    }
+  }
   return {};
 }
 

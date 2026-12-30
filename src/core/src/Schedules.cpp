@@ -1091,7 +1091,7 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
   if (room.ventilation == "equipment") {
     out.ventilationState = "換気設備";
     out.ventilationText = "換気設備を設ける室として入力されています（法 28 条 2 項ただし書き）。設備の技術的基準は未評価です。";
-  } else if (ventilationMissing > 0) {
+  } else if (ventilationMissing > 0 && !(floor > 0 && ventilationArea > 0 && ventilationArea + 1e-6 >= floor / 20.0)) {  // lane wallsfirst2: enough without the ones not given
     out.ventilationState = "未評価";
     out.ventilationText = candidates + " のうち、換気に有効な面積が無い開口 " + std::to_string(ventilationMissing) +
                           "。開けられる部分の面積（引違いなら片側分など）を入れます。";
@@ -1107,7 +1107,7 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
     const double required = floor / 20.0;
     out.ventilationState = ventilationArea + 1e-6 >= required ? "参考値内" : "参考値を外れる";
     out.ventilationText = "換気に有効な面積 " + m2(ventilationArea) + "／床面積 " + m2(floor) + " の 1/20 = " + m2(required) + together +
-                          "（法 28 条 2 項）";
+                          "（法 28 条 2 項）" + (ventilationMissing > 0 ? "。換気に有効な面積が無い開口 " + std::to_string(ventilationMissing) + " は 0 として数えていません" : "");
   }
   return out;
 }
@@ -2525,11 +2525,16 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
     const ColumnSizeRoute route = columnSizeRouteOf(document);  // lane colsize
     const bool second = route.route == "actual_load";
     int unknown = 0, outside = 0;
+    std::string thin;  // lane wallsfirst2: the rows under what is asked, with the figures and what to do
+    double most = 0;
     std::string slender;  // lane codereview3: 令第43条第6項, the same table's other column
     for (const ColumnRow& c : columns) {
       if (c.slenderness > 150.0 + 1e-9) slender += "\n" + c.role + "　有効細長比 " + number(c.slenderness, 1) + "（150 以下：令第43条第6項）";
       if (!c.requiredMm) ++unknown;
-      else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) ++outside;
+      else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) {
+        ++outside, most = std::max(most, *c.requiredMm);
+        thin += "\n" + std::to_string(c.storey) + " 階の" + c.role + " " + number(c.widthMm, 0) + "×" + number(c.depthMm, 0) + "：必要な小径 " + number(*c.requiredMm, 1) + " mm に足りない";
+      }
     }
     // Lane colsize: the way chosen, with Ae and Fc and where they are from.
     std::string way = "平成12年建設省告示第1349号 第一" + std::string(second ? "第2項（荷重の実況に応じた計算。国住指第147号の座屈の式）" : "");
@@ -2551,7 +2556,8 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
                                                         "Wd（その階が負担する固定荷重と積載荷重の和、N/m²）の無い階の柱 " + std::to_string(unknown) +
                                                         " 行は、必要な小径を求めていません。\nすること：壁量の計算の入力の階の「柱の小径の Wd」（出典つき）か、"
                                                         "重さと床面積を入れます（AI は set_wall_calculation の floors の wd_n_m2・wd_source）。")
-                                 : "構造詳細図（柱の小径・有効細長比）の表のとおり（" + way + "）。" + slender,
+                                 : "構造詳細図（柱の小径・有効細長比）の表のとおり（" + way + "）。" + thin +
+                                       (thin.empty() ? std::string() : "\nすること：柱を " + number(std::ceil(most), 0) + " mm 以上の角にします（架構の部材の寸法。AI は generate_frame の inputs.sections の column に、list_sections の断面）。壁の厚さ・間柱も変わります。") + slender,
                      {}, unknown > 0 || outside > 0 || !slender.empty()});
   }
   addPermitColumnArticle43Checks(document, out);  // lane wallrates: 令第43条第2項・第4項

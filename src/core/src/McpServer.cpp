@@ -101,6 +101,8 @@ const char* McpServer::instructions() {
          "Every tool call is validated like a GUI edit: on failure nothing changes. "
          "To make a timber house from the site to its 申請図 / 実施図, first read get_construction_guide {system: \"timber\", "
          "section: \"work_order\"} (the order and the commands of each step) and ask permit_checks {} what is left; "
+         "with walls drawn already and the frame to put in, section \"walls_to_frame\" is the shortest way (generate_frame, "
+         "generate_foundation, loads, layout_bearing_walls); "
          "find_commands {query} finds a command by words, {names} describes it whole. Long answers have 'brief': true. Workflow: "
          "list_objects {brief: true} / query_objects / get_object to inspect (get_object lists numbered faces with normals), create "
          "profiles (create_rectangle, create_circle, create_polygon) or create_box, then extrude / push_pull "

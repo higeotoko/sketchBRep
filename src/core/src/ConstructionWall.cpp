@@ -323,6 +323,15 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
   };
   for (std::size_t i = 0; i < floors.size(); ++i) {
     const auto& f = floors[i];
+    // Lane wallsfirst2: a storey's floor area: the value given, else the model's 法の床面積, as the storeys' Lw takes it (the guide
+    // says to leave area_m2 out; the 下屋 then lacked its area). Rounded to 0.01 m2 as those are.
+    const auto areaOf = [&](std::size_t at) -> std::optional<double> {
+      if (at >= floors.size()) return std::nullopt;
+      const json& of = floors[at];
+      if (of.contains("area_m2") && of.at("area_m2").is_number()) return of.at("area_m2").get<double>();
+      if (at < modelAreas.size() && modelAreas[at] > 0) return modelAreas[at];
+      return std::nullopt;
+    };
     for (const std::string direction : {"X", "Y"}) {
       json row = {{"floor", f.at("id")}, {"name", f.value("name", f.at("id"))}, {"direction", direction},
                   {"strips", json::array()}, {"wall_ratio", nullptr}, {"status", "not_evaluated"},
@@ -370,8 +379,8 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
                                  (*upperPlan)[3] >= y1 - 1;
             double area = 0;
             if (f.contains("lean_to_area_m2") && f.at("lean_to_area_m2").is_number()) area = f.at("lean_to_area_m2").get<double>();
-            else if (f.contains("area_m2") && upper->contains("area_m2") && f.at("area_m2").is_number() && upper->at("area_m2").is_number())
-              area = f.at("area_m2").get<double>() - upper->at("area_m2").get<double>();
+            else if (const auto here = areaOf(i), over = areaOf(i + 1); here && over)
+              area = *here - *over;
             if (!covered) row["lean_to_load"] = json::parse(doc::leanToLoad(d, upperPlan, area));
           }
         } else if (upper) {
@@ -382,12 +391,11 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
           if (f.contains("lean_to_area_m2") && f.at("lean_to_area_m2").is_number() && f.at("lean_to_area_m2").get<double>() > 0) {
             leanArea = f.at("lean_to_area_m2").get<double>();
             areaBasis = "入力の値（下屋の床面積）";  // lane drawreview7: the field's own name was printed
-          } else if (f.contains("area_m2") && upper->contains("area_m2") && f.at("area_m2").is_number() &&
-                     upper->at("area_m2").is_number()) {
-            leanArea = f.at("area_m2").get<double>() - upper->at("area_m2").get<double>();
+          } else if (const auto hereArea = areaOf(i), overArea = areaOf(i + 1); hereArea && overArea) {
+            leanArea = *hereArea - *overArea;
             char text[160];
             // Lane mockreview3: 79.498, as the 求積図 (79.50 was not the 79.49 of the other sheets).
-            const double here = f.at("area_m2").get<double>(), over = upper->at("area_m2").get<double>();
+            const double here = *hereArea, over = *overArea;
             const auto places = [](double v) { return std::abs(v * 100 - std::round(v * 100)) > 1e-4 ? 3 : 2; };
             std::snprintf(text, sizeof text, "この階の床面積 %.*fm² − 上の階の床面積 %.*fm²", places(here), here, places(over), over);
             areaBasis = text;

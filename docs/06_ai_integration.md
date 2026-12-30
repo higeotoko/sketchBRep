@@ -475,6 +475,16 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - `set_site_boundary` の `points`、`set_site_ground` の `outline` の省略：外周の線を先に描かなくてよい。`set_wall_calculation` の `merge: true`：渡した所だけ直す。
 - 環境変数 `SBR_MCP_SHORT_TOOLS=1`：`tools/list` の説明を始めの 1 文ほどに短くする（一覧の全部は約 500 KB）。続きは `find_commands {names}`。
 
+### 壁だけから架構と申請図まで（[docs/lanes/wallsfirst2.md](lanes/wallsfirst2.md)、2026-12-30）
+
+- 順番は `get_construction_guide {system: timber, section: walls_to_frame}`。preview の答えの `apply` を足して同じ引数でもう 1 回呼ぶと入る。
+- `set_load_inputs {suggested: true, parts?}`：壁・天井・屋根の層に合う荷重の行を入れ、`filled` と、人が選ぶ `left` を返す。
+- `set_wall_calculation {from_model: true, inputs}`：階・範囲・見付面積・高さ・柱の小径の Wd をモデルから。人に聞く物は `from_model.to_give`、細い柱は `from_model.columns_too_thin`。
+- `layout_bearing_walls {outer?, inner?, complete_when_enough?, preview, expected_revision}`：壁量と四分割法が足りる耐力壁の配置。足りない時は `status: short` と理由。入れた後の `next` は基礎を作り直す命令。
+- `fit_devices {ids?, alarms?, preview, expected_revision}`：換気の穴を柱・間柱・筋かい・窓からずらし、足りない住宅用火災警報器を足す案。こんろと一緒の換気扇は `left` に残す。
+- `apply_daylight_factors {ventilation: true}`：窓の開き方から換気に有効な面積も入れる。決められない窓は `left`。
+- `check_drawing_set` の `form_fields_to_give`：申請書の未入力の欄を、`set_project_outline` のキーで返す。
+
 軒の腕木（[docs/lanes/refbuild5.md](lanes/refbuild5.md)）：`generate_frame` の `noboribari {eave_joint:"arms"}` で、登り梁を桁の内側で止め、軒は桁の上の腕木（`eave_arm`、登り梁の側面に添える）で受ける。`eave_arm_back`（mm、null は出る長さの 2 倍＝慣行の目安）・`eave_arm_hardware`・`sections.eave_arm`。結果の `noboribari[].eave_arms`、読むのは `sloped_beams`。点検は `check_frame` の NOB-07（形だけ。強さ・吹き上げ・留め付けは未評価）。
 
 屋根まわりの部材（[docs/lanes/roofparts1.md](lanes/roofparts1.md) その 2）：`generate_frame` の `inputs.roof_parts {sheathing, fascia, verge_arms}` で、野地板・鼻隠し・登り梁の屋根のけらばの腕木を、選んだ家だけに作る（和小屋・登り梁、切妻・片流れ・寄棟・下屋）。`sheathing {thickness?, material?, fixing?}`（厚さを省くと屋根の構成の野地板の層）、`fascia {thickness, depth, material?, fixing?}`、`verge_arms {section, spacing, back?, hardware?}`。寸法に既定値は無い（標準仕様書は特記）。`null` で消える。結果の `roof_parts` に作った物と作れなかった理由。点検は `check_frame` の NOB-08（形だけ。強さ・吹き上げ・留め付けは未評価）。桁に当たって軒先まで作れない野地板は `sheathing.eaves_not_made`。材料・厚さ・仕上げ・留め方を後から屋根ごとに入れるのは `set_roof_members`（`roof` 1 つ、`roofs` いくつか、`all: true` で全部そろえる、`like` でほかの屋根と同じに。渡した欄だけ替わり、`null` で未入力。undo 1 回）、今の値・未入力の所・候補は `roof_members`（[docs/lanes/roofmat1.md](lanes/roofmat1.md)）。屋根ごとの値は `roof_parts.by_roof`。

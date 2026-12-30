@@ -26,6 +26,8 @@ add_library(sbr_core STATIC
   src/WallFrame.cpp  # lane wallframe (M-6)
   src/LayoutStorey.cpp  # lane layout1
   src/StructureFixes.cpp  # lane fix1
+  src/BearingWallLayout.cpp  # lane wallsfirst2
+  src/DeviceFit.cpp  # lane wallsfirst2
   src/SiteFitFix.cpp  # docs/lanes/sitefix1b.md
   src/FrameMemberNotes.cpp  # lane gui2 (docs/453 §2.3)
   src/PanelWalls.cpp  # lane facepanel (M-7)

@@ -85,6 +85,21 @@ std::string fixOf(const std::string& message, const std::string& reason) {
   if (reason == "joint_fastening_unverified")
     return "この継手の緊結は、法・告示（平12建告1460号 第三号）の字では決められない行です。表の他の行（ボルト締・かすがい打・込み栓打・金物の製品）を選びます";
   if (reason == "walls_left_out") return "数えていない壁の訳を直すと決まります。足りない時は、数えられる耐力壁を足しても決まります";  // lane wallpart1
+  // Lane wallsfirst2: rows that said what is wrong and not what to do.
+  if (reason == "wall_quantity_comparison" || reason == "quarter_balance_comparison")
+    return "耐力壁を足します。AI は layout_bearing_walls {}（空いている壁の区間から、壁量と四分割法が足りる配置をまとめて考えて、まず見せる）。1 か所ずつなら add_bearing_walls";
+  if (reason == "joint_required" || reason == "long_member_required")
+    return "継ぐ所（支えの上）が定尺の中にありません。架構の入力 stock_length を手に入る長さにして作り直す（generate_frame {replace, inputs: {stock_length: 6000}} など）か、"
+           "その梁の下に柱・受け梁を入れます。バルコニーの跳ね出し梁なら、受け柱を立てると短く済みます（change_balcony の posts。架構はその後に作り直す）";
+  if (reason == "long_cantilever") return "持ち出しの先の下に柱・受け梁を入れるか、断面を計算で確かめます（AI は set_beam_timber で材を入れて check_beams）";
+  if (reason == "side_joint_specification_missing") return "仕口の形・緊結（令47条1項）を選びます（AI は frame_joints で選べる行を読み、set_frame_joints）";
+  if (reason == "end_connection_specification_missing") return "端部の接合の仕様（金物・仕口）を、設計者が決めて図面の表に入れます";
+  if (reason == "column_on_beam_over_opening") return "受ける梁の断面を検討します（AI は set_beam_timber で材を入れて check_beams）。開口をずらせば、通し柱に戻せます";
+  if (reason == "bearing_wall_on_beam") return "1 階の同じ通りに耐力壁を足すか（AI は add_bearing_walls）、受ける梁の断面を検討します（set_beam_timber → check_beams）";
+  if (reason == "on_beam") return "受ける梁の断面を検討します（AI は set_beam_timber で材を入れて check_beams）";
+  if (reason == "floor_post_product_missing" || message.find("鋼製束の製品が未選定") != std::string::npos) return "鋼製束の製品を選びます（AI は set_floor_post_products）";
+  if (reason == "sway_show_on_drawing") return "架構の入力 roof_sway で小屋貫か桁行筋かいを入れて作り直します（generate_frame {replace, inputs: {roof_sway: {members: \"nuki\"}}}）";
+  if (reason == "joint_match_not_implemented") return "column_n_values の接合方法を、図面の金物表と人が照らします";
   if (reason == "insufficient_design_information") return "足りない情報を入れると評価できます";
   return "";
 }
@@ -134,9 +149,19 @@ json standingChecks(const doc::Document& d, const json& frame, const json& suppo
   };
   if (frame.is_object() && frame.contains("results"))
     for (const auto& r : frame.at("results")) {
+      // Lane wallsfirst2: the wall quantity's notice is said once, by the wall quantity itself: not again in each of its rows.
+      const auto messageOf = [&] {
+        std::string message = r.value("message", std::string());
+        const std::string notice = r.value("notice", std::string());
+        if (!notice.empty() && message.size() > notice.size() && message.compare(message.size() - notice.size(), notice.size(), notice) == 0) {
+          message.resize(message.size() - notice.size());
+          while (!message.empty() && message.back() == ' ') message.pop_back();
+        }
+        return message;
+      };
       const std::string status = r.value("status", std::string());
       if (status != "pass" && status != "fail" && status != "not_evaluated") continue;
-      add(r.value("rule", std::string()), status, r.value("reason_code", std::string()), r.value("message", std::string()),
+      add(r.value("rule", std::string()), status, r.value("reason_code", std::string()), messageOf(),
           r.value("targets", json::array()), atOf(r.value("measured", json::object())));
     }
   // N value: it chooses each column's joint (告示1460号 表三); matching it with the frame's hardware is not done, so the
