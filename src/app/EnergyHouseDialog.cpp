@@ -12,6 +12,7 @@
 #include <QFileDialog>
 #include <QFont>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -21,7 +22,9 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
+#include <QSplitter>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTimer>
@@ -138,7 +141,8 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("energyHouseDialog"));
   dialog.setWindowTitle(tr("一次エネの設備と計算（Web プログラム・住宅版）"));
-  dialog.resize(1000, 880);
+  // docs/lanes/energy6.md: what is given at the left, what came back at the right (one column left two rows of the fields)
+  dialog.resize(QSize(1280, 860).boundedTo(screen()->availableSize() * 0.95));
   auto* layout = new QVBoxLayout(&dialog);
 
   auto* summary = new QLabel;
@@ -164,12 +168,27 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   write->setObjectName(QStringLiteral("energyHouseExport"));
   write->setToolTip(tr("送らずに、同じ XML をファイルに保存します（住宅版の Web の「取込」・記録・API が使えない時の道）"));
 
+  auto* sides = new QSplitter(Qt::Horizontal);
+  sides->setObjectName(QStringLiteral("energyHouseSides"));
+  sides->setChildrenCollapsible(false);
+  auto* leftSide = new QWidget;
+  auto* rightSide = new QWidget;
+  auto* given = new QVBoxLayout(leftSide);
+  auto* answers = new QVBoxLayout(rightSide);
+  given->setContentsMargins(0, 0, 0, 0);
+  answers->setContentsMargins(0, 0, 0, 0);
+  sides->addWidget(leftSide);
+  sides->addWidget(rightSide);
+  sides->setStretchFactor(0, 3);
+  sides->setStretchFactor(1, 2);
+  sides->setSizes({720, 540});
+  layout->addWidget(sides, 1);
   auto* missingLabel = new QLabel(tr("未入力（ダブルクリックで、入れる所へ）"));
-  layout->addWidget(missingLabel);
+  given->addWidget(missingLabel);
   auto* missing = new QListWidget;
   missing->setObjectName(QStringLiteral("energyHouseMissing"));
   missing->setMaximumHeight(96);
-  layout->addWidget(missing);
+  given->addWidget(missing);
 
   // docs/lanes/energy6.md §1: what the equipment list gives, all at once
   auto* listBox = new QGroupBox(tr("機器表から"));
@@ -188,7 +207,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   listLayout->addWidget(listWords, 1);
   listLayout->addWidget(takeAll);
   listLayout->addWidget(toList);
-  layout->addWidget(listBox);
+  given->addWidget(listBox);
 
   // the fields, one tab per part, as houseFields() gives them
   auto* tabs = new QTabWidget;
@@ -209,27 +228,35 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
       scroll->setWidgetResizable(true);
       auto* page = new QWidget;
       forms[f.section] = new QFormLayout(page);
+      forms[f.section]->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+      forms[f.section]->setRowWrapPolicy(QFormLayout::WrapLongRows);
       scroll->setWidget(page);
       tabOf[f.section] = tabs->addTab(scroll, QString::fromStdString(f.section));
     }
     QWidget* editor = nullptr;
     if (f.kind == "choice") {
       auto* box = new QComboBox;
+      box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+      box->setMinimumContentsLength(14);
+      box->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
       box->addItem(tr("未入力"), QString());
       for (const auto& [code, label] : f.choices) box->addItem(QString::fromStdString(label), QString::fromStdString(code));
       connect(box, &QComboBox::activated, &dialog, touch);
       editor = box;
     } else if (f.kind == "multi") {
       auto* row = new QWidget;
-      auto* h = new QHBoxLayout(row);
+      auto* h = new QGridLayout(row);  // two beside each other: the row is not wider than the window's left side
       h->setContentsMargins(0, 0, 0, 0);
+      h->setVerticalSpacing(2);
+      int at = 0;
       for (const auto& [code, label] : f.choices) {
         auto* check = new QCheckBox(QString::fromStdString(label));
         check->setProperty("code", QString::fromStdString(code));
         connect(check, &QCheckBox::toggled, &dialog, touch);
-        h->addWidget(check);
+        h->addWidget(check, at / 2, at % 2);
+        ++at;
       }
-      h->addStretch(1);
+      h->setColumnStretch(2, 1);
       editor = row;
     } else {
       auto* line = new QLineEdit;
@@ -264,16 +291,14 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     forms[f.section]->addRow(QString::fromStdString(f.label + (f.unit.empty() ? "" : "（" + f.unit + "）")), cell);
     editors[f.key] = editor;
   }
-  layout->addWidget(tabs, 4);
+  given->addWidget(tabs, 1);
 
   auto* notes = new QLabel;  // what the XML decides (not a fault)
   notes->setObjectName(QStringLiteral("energyHouseNotes"));
   notes->setWordWrap(true);
-  layout->addWidget(notes);
   auto* info = new QLabel;  // the floor areas and the envelope's values the XML uses
   info->setObjectName(QStringLiteral("energyHouseInfo"));
   info->setWordWrap(true);
-  layout->addWidget(info);
 
   auto* showXml = new QPushButton(tr("送る XML を見る"));
   showXml->setCheckable(true);
@@ -283,8 +308,6 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   xmlText->setReadOnly(true);
   xmlText->setVisible(false);
   connect(showXml, &QPushButton::toggled, xmlText, &QWidget::setVisible);
-  layout->addWidget(showXml, 0, Qt::AlignLeft);
-  layout->addWidget(xmlText, 1);
 
   auto* resultBox = new QGroupBox(tr("結果（Web プログラム）"));
   auto* resultLayout = new QVBoxLayout(resultBox);
@@ -319,20 +342,23 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   result->setHorizontalHeaderLabels({tr("項目"), tr("今回"), tr("前回"), tr("増減")});
   result->setEditTriggers(QAbstractItemView::NoEditTriggers);
   result->horizontalHeader()->setStretchLastSection(true);
-  result->setMaximumHeight(170);
-  auto* resultSides = new QHBoxLayout;
-  resultSides->addWidget(result, 3);
+  result->verticalHeader()->hide();
+  resultLayout->addWidget(result, 3);
+  auto* changedLabel = new QLabel(tr("その間に変えた所"));
+  resultLayout->addWidget(changedLabel);
   auto* changed = new QListWidget;  // what was changed between the two
   changed->setObjectName(QStringLiteral("energyHouseChanged"));
-  changed->setMaximumHeight(170);
   changed->setWordWrap(true);
-  resultSides->addWidget(changed, 2);
-  resultLayout->addLayout(resultSides);
+  resultLayout->addWidget(changed, 1);
   auto* resultNote = new QLabel;
   resultNote->setObjectName(QStringLiteral("energyHouseResultNote"));
   resultNote->setWordWrap(true);
   resultLayout->addWidget(resultNote);
-  layout->addWidget(resultBox);
+  answers->addWidget(resultBox, 1);
+  answers->addWidget(info);
+  answers->addWidget(notes);
+  answers->addWidget(showXml, 0, Qt::AlignLeft);
+  answers->addWidget(xmlText, 1);
 
   auto* credit = new QLabel(QString::fromUtf8(doc::energyWebCredit()) +
                             tr("\n「送る」で、床面積の区分・地域・外皮の値（外皮の Web プログラムの結果）と、ここで選んだ設備の値が、国の研究機関"
@@ -459,7 +485,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   };
   auto missingFields = std::make_shared<std::vector<std::string>>();
   // docs/lanes/energy6.md §3: the last result, beside the earlier one chosen
-  const auto showResult = [this, change, stale, runs, runRow, restore, result, changed] {
+  const auto showResult = [this, change, stale, runs, runRow, restore, result, changed, changedLabel] {
     const std::vector<doc::HouseRun> all = doc::houseRuns(modeler_.document());
     const auto choice = static_cast<std::size_t>(std::max(0, runs->currentData().toInt()));
     const bool compared = !all.empty() && choice > 0 && choice < all.size();
@@ -468,6 +494,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     change->setText(compared ? QString::fromStdString(c.line) : all.empty() ? QString() : tr("BEI %1").arg(words(all.front().value("BEI_gn_du"))));
     change->setVisible(!all.empty());
     runRow->setVisible(!all.empty());
+    result->setVisible(!all.empty());
     restore->setEnabled(choice < all.size() && all[choice].spec.has_value());
     const QString old = QString::fromStdString(doc::staleHouseResult(modeler_.document()));
     stale->setText(old);
@@ -498,6 +525,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     result->resizeColumnsToContents();
     changed->clear();
     changed->setVisible(compared);
+    changedLabel->setVisible(compared);
     if (!compared) return;
     for (const auto* list : {&c.fields, &c.conditions})
       for (const doc::HouseChange& h : *list)
@@ -561,10 +589,8 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     fillRuns();
     showResult();
     resultNote->setText(!record ? tr("まだ送っていません。結果は計画概要（省エネ計算の結果・一次エネ）と申請図の工程 9 に残ります。")
-                                : tr("%1\n%2")
-                                      .arg(QString::fromStdString(doc::houseWebResultLine(*record)))
-                                      .arg(record->hash == xml.hash ? tr("今のモデルと設備の値で送った結果です。")
-                                                                    : tr("送った後に変わりました（古い結果）。送り直すか、XML を書き出します。")));
+                                : QString::fromStdString(doc::houseWebResultLine(*record)) +
+                                      (record->hash == xml.hash ? tr("\n今のモデルと設備の値で送った結果です。") : QString()));
   };
   connect(restore, &QPushButton::clicked, &dialog, [this, runs, store, load, refresh, &dialog] {
     if (!store()) return;  // what was being chosen is a step of its own: 元に戻す gives it back

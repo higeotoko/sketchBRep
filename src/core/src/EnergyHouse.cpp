@@ -208,7 +208,7 @@ void addZoneDevice(std::vector<HouseField>& f, const std::string& use, const cha
   if (heating) {
     f.push_back({p + "ff_efficiency", section, std::string(zoneLabel) + "：FF 暖房機の効率", "number", {}, "%", "空なら入力しない", 0, 100});
     f.push_back({p + "area_rate", section, std::string(zoneLabel) + "：床暖房の敷設率", "number", {}, "%", "空なら入力しない", 0, 100});
-    f.push_back({p + "upward_rate", section, std::string(zoneLabel) + "：床暖房の上面放熱率", "number", {}, "%", "1〜100 の整数。空なら入力しない", 1, 100});
+    f.push_back({p + "upward_rate", section, std::string(zoneLabel) + "：床暖房の上面放熱率", "number", {}, "%", "1〜100 の整数。温水床暖房では要る（床の断熱から求める。国の簡易計算ツール）", 1, 100});
   }
   if (heating) {
     if (zone == "ldk") {

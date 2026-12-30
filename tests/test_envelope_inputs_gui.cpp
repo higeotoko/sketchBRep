@@ -617,6 +617,7 @@ class EnvelopeInputsGui : public QObject {
         open = label("hw.type")->text();
         differs = label("vent.type")->text();
         summary = h->findChild<QLabel*>(QStringLiteral("energyHouseCandidates"))->text();
+        look(h, QStringLiteral("candidates"), 1);
         untouched = box("heating.ldk.kind")->currentData().toString().isEmpty();
         take("heating.ldk.kind")->click();
         one = box("heating.ldk.kind")->currentData().toString() == QStringLiteral("room_ac") && box("cooling.ldk.kind")->currentData().toString().isEmpty();
@@ -685,6 +686,7 @@ class EnvelopeInputsGui : public QObject {
         want("heating.source.pipe", false);
         choose("heating.source.type", "GasLatentHeatRecovery");
         want("heating.source.pipe", true), want("heating.source.exchanger", false);
+        look(h, QStringLiteral("hotwater"), 1);
         choose("heating.method", "Central");
         want("heating.ldk.kind", false), want("heating.source.type", false), want("heating.central.vav", true), want("heating.central.rated_power", false);
         choose("heating.central.spec", "InputRatedOnly");
@@ -744,9 +746,11 @@ class EnvelopeInputsGui : public QObject {
           if (result->item(r, 0)->text() == QStringLiteral("給湯")) water = result->item(r, 2)->text() + QLatin1Char('|') + result->item(r, 1)->text() + QLatin1Char('|') + result->item(r, 3)->text();
         auto* list = h->findChild<QListWidget*>(QStringLiteral("energyHouseChanged"));
         for (int i = 0; i < list->count(); ++i) changes += list->item(i)->text() + QLatin1Char('\n');
+        look(h, QStringLiteral("before_now"), 4);
         before = stale->isHidden() ? QString() : stale->text();
         h->findChild<QPushButton*>(QStringLiteral("energyHouseRestore"))->click();
         applied = h->findChild<QComboBox*>(QStringLiteral("energyHouse_hw.type"))->currentData().toString() == QStringLiteral("GasClassic");
+        look(h, QStringLiteral("stale"), 4);
         after = stale->isHidden() ? QString() : stale->text();
         h->reject();
         done = true;
@@ -767,6 +771,14 @@ class EnvelopeInputsGui : public QObject {
   }
 
  private:
+  // to look at (docs/lanes/energy6.md): SBR_ENERGY6_SHOTS=<folder>
+  static void look(QDialog* d, const QString& name, int tab) {
+    const QString folder = qEnvironmentVariable("SBR_ENERGY6_SHOTS");
+    if (folder.isEmpty()) return;
+    d->findChild<QTabWidget*>(QStringLiteral("energyHouseTabs"))->setCurrentIndex(tab);
+    QTest::qWait(200);
+    d->grab().save(folder + QStringLiteral("/energy6_") + name + QStringLiteral(".png"));
+  }
   static json ok(doc::Modeler& m, const std::string& command, const json& args) {
     api::CommandApi api{m};
     const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
