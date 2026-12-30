@@ -117,7 +117,7 @@ class RebarLoftGui : public QObject {
       return r.value("result", json());
     };
     const json f = ok("generate_frame", {{"inputs", {{"x_bays", 4}, {"y_bays", 4}, {"storeys", 1}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
-    const std::string plan = ok("generate_foundation", {{"inputs", {{"frame", f.at("frame")}, {"rebar", {{"top", {{"bar", "D13"}, {"count", 1}}}, {"hook_tail", 4}}}}}, {"preview", false},
+    const std::string plan = ok("generate_foundation", {{"inputs", {{"frame", f.at("frame")}, {"rebar", {{"top", {{"bar", "D13"}, {"count", 1}}}, {"hook_tail", 4}, {"lap", 40.5}}}}}, {"preview", false},
                                                         {"expected_revision", m.history().revision()}}).at("foundation");
     const auto kept = [&] { return json::parse(m.document().find(plan)->attributes.at("foundation_plan")).at("inputs").at("rebar"); };
     auto* action = w.findChild<QAction*>(QStringLiteral("foundationRebarAction"));
@@ -128,7 +128,7 @@ class RebarLoftGui : public QObject {
       const auto bar = [&](const char* name) { return d->findChild<QComboBox*>(QString::fromLatin1(name)); };
       d->findChild<QTabWidget*>(QStringLiteral("rebarPages"))->setCurrentIndex(1);
       tail = number("rebarHookTail")->value();
-      number("rebarAnchorage")->setValue(35);
+      number("rebarAnchorage")->setValue(35.5);
       number("rebarLapShift")->setValue(700);
       bar("rebarCornerBar")->setCurrentText(QStringLiteral("D10"));
       bar("rebarEarthFloorBar")->setCurrentText(QStringLiteral("D10"));
@@ -144,7 +144,8 @@ class RebarLoftGui : public QObject {
     QCOMPARE(tail, 4.0);
     json r = kept();
     QCOMPARE(r.at("hook_tail").get<double>(), 4.0);  // given by command: the window keeps it
-    QCOMPARE(r.at("anchorage").get<double>(), 35.0);
+    QCOMPARE(r.at("anchorage").get<double>(), 35.5);  // (lane codereview16: half a diameter was rounded off)
+    QCOMPARE(r.at("lap").get<double>(), 40.5);
     QCOMPARE(r.at("lap_shift").get<double>(), 700.0);
     QVERIFY(r.at("corner") == json({{"bar", "D10"}, {"count", 1}}));  // no leg given: none kept
     QCOMPARE(r.at("earth_floor").at("cover").get<double>(), 50.0);

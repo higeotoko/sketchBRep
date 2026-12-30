@@ -151,6 +151,36 @@ TEST_F(Wallsfirst2, DevicesAreSlidOffThePostsAndTheAlarmsMissingAreProposed) {
   EXPECT_TRUE(again.value("moves", json::array()).empty() && again.value("adds", json::array()).empty()) << again.dump().substr(0, 800);
 }
 
+// Lane codereview16: two vents side by side, the one on a post and the other on it too, are not slid onto one another; what is
+// told is as they stand in the end.
+TEST_F(Wallsfirst2, TwoVentsAreNotSlidOntoOneAnother) {
+  h().ok("place_device", {{"kind", "supply_vent"}, {"position", {0, 2 * P - 90, 2300}}, {"airflow", {1, 0}}, {"note", "100φ"}});
+  h().ok("place_device", {{"kind", "exhaust_fan"}, {"position", {0, 2 * P + 60, 2300}}, {"airflow", {-1, 0}}, {"note", "100φ"}});
+  h().ok("place_device", {{"kind", "supply_vent"}, {"position", {0, 2 * P + 230, 2300}}, {"airflow", {1, 0}}, {"note", "100φ"}});
+  const json first = h().ok("fit_devices", {{"alarms", false}});
+  ASSERT_GE(first["moves"].size() + first.value("left", json::array()).size(), 2u) << first.dump().substr(0, 1200);
+  json args = {{"alarms", false}};
+  args.update(first.value("apply", json::object()));
+  if (!first["moves"].empty()) h().ok("fit_devices", args);
+  std::vector<gp_Pnt> at;
+  for (const auto& d : doc::Modeler::devicesIn(h().m.document()))
+    if (d.kind == "supply_vent" || d.kind == "exhaust_fan") at.push_back(d.position);
+  ASSERT_EQ(at.size(), 3u);
+  for (std::size_t i = 0; i < 3; ++i)
+    for (std::size_t j = i + 1; j < 3; ++j) EXPECT_GE(at[i].Distance(at[j]), 149) << first["moves"].dump();
+}
+
+// Lane codereview16: only the vent asked for is moved; an alarm that this brings within 1.5 m of it is said, not left without a word.
+TEST_F(Wallsfirst2, AnAlarmAVentIsSlidTowardsIsTold) {
+  const std::string vent = h().ok("place_device", {{"kind", "supply_vent"}, {"position", {0, 2 * P, 2300}}, {"airflow", {1, 0}}, {"note", "100φ"}})["id"];
+  const std::string alarm = h().ok("place_device", {{"kind", "smoke_detector"}, {"position", {1000, 2 * P + 1150, 3000}}, {"mount", "ceiling"}, {"note", "煙式"}})["id"];
+  const json r = h().ok("fit_devices", {{"ids", {vent}}});
+  ASSERT_EQ(r["moves"].size(), 1u) << r.dump().substr(0, 1200);
+  ASSERT_GT(r["moves"][0]["to"][1].get<double>(), 2 * P + 30) << r["moves"].dump();
+  ASSERT_TRUE(r.contains("left")) << r.dump().substr(0, 1200);
+  EXPECT_EQ(r["left"][0]["id"], alarm);
+}
+
 // The ventilating areas of the windows whose way of opening says them, kept (they were taken back at the end once).
 TEST_F(Wallsfirst2, TheVentilatingAreasAreKept) {
   h().ok("set_site_boundary", {{"points", {{-4000, -6000}, {10000, -6000}, {10000, 10000}, {-4000, 10000}}}, {"source", "架空の測量図"}});

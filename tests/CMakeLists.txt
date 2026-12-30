@@ -239,6 +239,7 @@ add_executable(sbr_core_tests
   test_codereview5.cpp  # docs/lanes/codereview5.md
   test_codereview14.cpp  # docs/lanes/codereview14.md
   test_codereview15.cpp  # docs/lanes/codereview15.md
+  test_codereview16.cpp  # docs/lanes/codereview16.md
   test_houses5.cpp  # docs/lanes/houses5.md
   test_houses6.cpp  # docs/lanes/houses6a.md
   test_wallpart1.cpp  # docs/lanes/wallpart1.md
@@ -247,6 +248,7 @@ add_executable(sbr_core_tests
   test_beamend1.cpp  # docs/lanes/beamend1.md
   test_loadsets1.cpp  # docs/lanes/loadsets1.md
   test_openingfollow.cpp  # docs/lanes/guide2.md (3 回目)
+  test_openingfollow2.cpp  # docs/lanes/codereview16.md (2 回目)
   test_lowerfix2.cpp  # docs/lanes/lowerfix2.md
   test_wallmove1.cpp  # docs/lanes/wallmove1.md
   test_examplefix2.cpp  # docs/lanes/examplefix2.md
@@ -407,7 +409,7 @@ set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_
 set_source_files_properties(test_houses3_made.cpp test_houses6.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_wallsafe1.cpp test_lawsafe1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
-set_source_files_properties(test_workset2.cpp test_codereview15.cpp test_openingfollow.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_workset2.cpp test_codereview15.cpp test_openingfollow.cpp test_openingfollow2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_workset3.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.

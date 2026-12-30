@@ -544,7 +544,8 @@ PlumbingSystem plumbingSystem(const Document& document) {
   const auto meters = mepPoints(document, "water_meter");
   const auto valves = mepPoints(document, "stop_valve");
   const auto heaters = mepPoints(document, "water_heater");
-  const auto taps = mepPoints(document, "outdoor_tap");
+  auto taps = mepPoints(document, "outdoor_tap");
+  for (auto& t : mepPoints(document, "ground_tap")) taps.push_back(std::move(t));  // lane codereview16: 散水栓 (lane exterior3)
   const auto fixtureName = [](const FixturePlumbing& f) {
     std::string name = f.label;
     if (!f.room.empty()) name += "（" + (f.level.empty() ? std::string() : f.level + " ") + f.room + "）";

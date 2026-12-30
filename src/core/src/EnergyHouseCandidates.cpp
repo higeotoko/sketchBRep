@@ -453,20 +453,35 @@ struct Reader {
     }
     if (exchanger) {
       take("vent.heat_exchanger", "HeatExchanger", sources(whole));
-      std::optional<double> v;
-      for (const Thing* t : whole)
+      // Lane codereview16: of several only the same one, as the 比消費電力: the first (90 % before 65 %) is not the house's.
+      std::set<double> given;
+      bool all = true;
+      for (const Thing* t : whole) {
+        std::optional<double> own;
         for (const char* word : {"温度交換効率", "顕熱交換効率"})
-          if (const auto n = after(t->text, word); n && !v) v = *n <= 1.0 ? *n * 100.0 : *n;
-      if (v && *v >= 1 && *v <= 100) take("vent.hx_efficiency", number(std::floor(*v + 1e-9)), sources(whole) + "の性能値", "小数は切り捨て（欄は整数の %）");
+          if (const auto n = after(t->text, word); n && !own) own = *n <= 1.0 ? *n * 100.0 : *n;
+        if (own) given.insert(*own);
+        else all = false;
+      }
+      const std::optional<double> v = all && given.size() == 1 ? std::optional<double>(*given.begin()) : std::nullopt;
+      if (given.size() > 1 || (!all && !given.empty()))
+        open("vent.hx_efficiency", "24 時間換気の機器が複数あり、温度交換効率が違うか、書いていない機器がある。家として入れる値を決める", sources(whole));
+      else if (v && *v >= 1 && *v <= 100) take("vent.hx_efficiency", number(std::floor(*v + 1e-9)), sources(whole) + "の性能値", "小数は切り捨て（欄は整数の %）");
       else open("vent.hx_efficiency", "カタログの温度交換効率（%）。全熱（エンタルピー）交換効率とは別の値", sources(whole));
     } else if (said || !firstKind) {
       take("vent.heat_exchanger", "None", sources(whole), said ? "" : "給気と排気の片方だけを機械でする方式なので、熱交換型ではない");
     } else {
       open("vent.heat_exchanger", "熱交換型かどうか（機器表に「熱交換型」か「熱交換なし」）", sources(whole));
     }
-    if (firstKind)
+    if (firstKind) {
+      std::set<double> given;
+      bool all = true;
       for (const Thing* t : whole)
-        if (const auto v = after(t->text, "有効換気量率"); v && *v > 0) take("vent.efficiency", number(*v > 1.5 ? *v / 100.0 : *v), t->from + "の性能値");
+        if (const auto v = after(t->text, "有効換気量率"); v && *v > 0) given.insert(*v > 1.5 ? *v / 100.0 : *v);
+        else all = false;
+      if (all && given.size() == 1) take("vent.efficiency", number(*given.begin()), sources(whole) + "の性能値");
+      else if (!given.empty()) open("vent.efficiency", "24 時間換気の機器が複数あり、有効換気量率が違うか、書いていない機器がある。家として入れる値を決める（空なら入力しない）", sources(whole));
+    }
   }
 
   // ---- 給湯

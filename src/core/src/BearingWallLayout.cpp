@@ -383,11 +383,13 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
 
   std::set<std::string> refusedBays;
   json refusedBayNames = json::array();
-  json refused = json::array(), walls, answer;
+  json refused = json::array(), walls, answer = json::object();
   std::vector<Bay> bays;
   json after;
   constexpr int kTries = 4;
   for (int attempt = 0; attempt < kTries; ++attempt) {
+    // Lane codereview16: what the try before said is of other walls than this one's.
+    for (const char* key : {"status", "hardware", "foundations_remade", "walls_complete"}) answer.erase(key);
     bays.clear();
     for (const Bay& b : free)
       if (!refusedBays.count(std::to_string(b.storey) + b.from + b.to)) bays.push_back(b);
@@ -478,7 +480,6 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
       refused.push_back({{"reason", refusal}});
       answer["status"] = "refused";
       if (found && attempt + 1 < kTries) continue;
-      answer.erase("hardware");
       after = before;
       break;
     }
@@ -507,6 +508,17 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
   answer["preview"] = preview;
   answer["rows"] = rowsOf(after);
   if (!short_.empty()) answer["short"] = short_;
+  // Lane codereview16: enough by the law's rows, and still less than the times of it that were asked for: said.
+  json under = json::array();
+  if (margin > 1.0)
+    for (const Demand& q : demands)
+      for (const json& r : after.value("rows", json::array())) {
+        if (r.value("floor", std::string()) != q.floor || r.value("direction", std::string()) != q.direction) continue;
+        const auto need = numberIn(r, "required_m"), have = existingOf(r);
+        if (need && have && *have < *need * margin - 1e-6)
+          under.push_back(q.name + " " + q.direction + " 方向：存在 " + two(*have) + " m は、必要 " + two(*need) + " m の " + two(margin) + " 倍 " + two(*need * margin) + " m に届きません");
+      }
+  if (!under.empty()) answer["margin_short"] = under;
   if (!refused.empty()) {
     if (answer.value("status", std::string()) == "refused") {
       answer["refused"] = refused;
@@ -529,9 +541,9 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
   const bool put = !walls.empty() && answer.value("status", std::string()) != "refused";
   if (preview) {
     if (put) answer["apply"] = {{"preview", false}, {"expected_revision", m.history().revision()}};
-    answer["text"] = walls.empty() ? (short_.empty() ? "もう足りています（足す耐力壁はありません）" : "入れられる区間がありません（short を見ます）")
+    answer["text"] = walls.empty() ? (short_.empty() ? under.empty() ? "もう足りています（足す耐力壁はありません）" : "必要な量は足りています。頼まれた余裕（margin）には届きませんが、足せる区間がありません（margin_short を見ます）" : "入れられる区間がありません（short を見ます）")
                      : !put        ? "この配置は入りません（refused の訳を直してから、もう一度呼びます）"
-                                   : std::to_string(walls.size()) + " 枚の配置です。まだ入れていません。apply を足して同じ呼び方をすると入ります" + (short_.empty() ? "" : "。まだ足りない所は short");
+                                   : std::to_string(walls.size()) + " 枚の配置です。まだ入れていません。apply を足して同じ呼び方をすると入ります" + (short_.empty() ? "" : "。まだ足りない所は short") + (under.empty() ? "" : "。頼まれた余裕（margin）に届かない所は margin_short");
     return answer;
   }
   if (!put) throw std::runtime_error(walls.empty() ? "足す耐力壁がありません（preview の short・waiting_for を見ます）" : "この配置は入りません：" + refused.back().value("reason", std::string()));
@@ -541,7 +553,7 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
   const json done = addBearingWalls(m, args, step);
   answer["ids"] = done.value("walls", json::array());
   answer["revision"] = m.history().revision();
-  answer["text"] = std::to_string(walls.size()) + " 枚の耐力壁を入れました" + (short_.empty() ? "" : "。まだ足りない所は short");
+  answer["text"] = std::to_string(walls.size()) + " 枚の耐力壁を入れました" + (short_.empty() ? "" : "。まだ足りない所は short") + (under.empty() ? "" : "。頼まれた余裕（margin）に届かない所は margin_short");
   // The walls bring anchor bolts beside their columns: a foundation made before them has its 人通口 where a bolt may now be.
   json next = json::array();
   for (const doc::Object& o : m.document().objects())
@@ -554,47 +566,82 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
 
 namespace {
 constexpr const char* kWdFromModel = "モデルの重さから";
+}
 
-// 告示1349号 第一's Wd (N/m2) of each storey from the weights the wall quantity worked out: Σwi, with the live load of the floors a
+bool columnWdIsFromModel(const std::string& source) { return source.rfind(kWdFromModel, 0) == 0; }
+
+namespace {
+// 告示1349号 第一's Wd (N/m2) of a storey from the weights the wall quantity worked out: Σwi, with the live load of the floors a
 // column carries made 令第85条第1項の表（一）（ろ） 1,300 N/m2 (柱・基礎の計算) in place of （は） 600 (地震力), over the storey's area.
-void columnLoads(const json& quantity, json& floors, json& told, json& give) {
+struct ColumnWd {
+  std::optional<double> value;
+  std::string source, missing;  // where it is from; why there is none
+};
+ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i) {
   constexpr double kColumnLive = 1300;
+  ColumnWd out;
+  const json weight = rows[i].value("lw_model", json::object());
+  double area = numberIn(f, "area_m2").value_or(0);
+  for (const json& line : weight.value("lines", json::array()))
+    if (const std::string words = line.get<std::string>(); area <= 0 && words.rfind("Afi = ", 0) == 0) area = std::strtod(words.c_str() + 6, nullptr);
+  if (!numberIn(weight, "sum_kn") || area <= 0) {
+    out.missing = "この階の重さがまだ出ません（先に set_load_inputs。その後 from_model をもう 1 回呼ぶと入ります）";
+    return out;
+  }
+  double live = 0;
+  for (std::size_t k = i; k < rows.size(); ++k)
+    for (const json& part : rows[k].value("seismic_weight", json::object()).value("own_parts", json::array())) {
+      if (part.value("part", std::string()) != "積載") continue;
+      const auto unit = numberIn(part, "unit_n_m2"), m2 = numberIn(part, "area_m2");
+      if (!unit || !m2) {
+        out.missing = "床の積載の単位の重さか面積が読めないので、柱の計算の積載（1,300 N/m²）に直せません（load_inputs の floor_live_seismic を見ます）";
+        return out;
+      }
+      live += std::max(0.0, kColumnLive - *unit) * *m2 / 1000;
+    }
+  out.value = std::ceil((*numberIn(weight, "sum_kn") + live) * 1000 / area);
+  out.source = std::string(kWdFromModel) + "：（Σwi " + two(*numberIn(weight, "sum_kn")) + " kN ＋ 床の積載の差（令第85条の表（一）（ろ）1,300 − 地震用）" + two(live) + " kN）÷ " + two(area) + " m²";
+  return out;
+}
+json storeyRows(const json& quantity) {  // one a storey, from the lowest up, as the floors
   json rows = json::array();
   for (const json& r : quantity.value("rows", json::array()))
     if (r.value("direction", std::string()) == "X") rows.push_back(r);
+  return rows;
+}
+std::string wdSourceOf(const json& f) { return f.is_object() && f.contains("wd_source") && f.at("wd_source").is_string() ? f.at("wd_source").get<std::string>() : std::string(); }
+
+void columnLoads(const json& quantity, json& floors, json& told, json& give) {
+  const json rows = storeyRows(quantity);
   if (rows.size() != floors.size()) return;
   for (std::size_t i = 0; i < floors.size(); ++i) {
     json& f = floors[i];
-    const std::string source = f.contains("wd_source") && f.at("wd_source").is_string() ? f.at("wd_source").get<std::string>() : std::string();
-    if (numberIn(f, "wd_n_m2") && source.rfind(kWdFromModel, 0) != 0) continue;  // the person's own
+    if (numberIn(f, "wd_n_m2") && !columnWdIsFromModel(wdSourceOf(f))) continue;  // the person's own
     f.erase("wd_n_m2"), f.erase("wd_source");
     if (numberIn(f, "weight_kn") && numberIn(f, "area_m2")) continue;  // worked out from them, as before
     const std::string name = f.value("name", std::string());
-    const json weight = rows[i].value("lw_model", json::object());
-    double area = numberIn(f, "area_m2").value_or(0);
-    for (const json& line : weight.value("lines", json::array()))
-      if (const std::string words = line.get<std::string>(); area <= 0 && words.rfind("Afi = ", 0) == 0) area = std::strtod(words.c_str() + 6, nullptr);
-    if (!numberIn(weight, "sum_kn") || area <= 0) {
-      give.push_back({{"key", "wd_n_m2（" + name + "）"}, {"what", "柱の小径の Wd。この階の重さがまだ出ません（先に set_load_inputs。その後 from_model をもう 1 回呼ぶと入ります）"}});
+    const ColumnWd wd = columnWdOf(rows, f, i);
+    if (!wd.value) {
+      give.push_back({{"key", "wd_n_m2（" + name + "）"}, {"what", "柱の小径の Wd。" + wd.missing}});
       continue;
     }
-    double live = 0;
-    bool known = true;
-    for (std::size_t k = i; k < rows.size(); ++k)
-      for (const json& part : rows[k].value("seismic_weight", json::object()).value("own_parts", json::array())) {
-        if (part.value("part", std::string()) != "積載") continue;
-        const auto unit = numberIn(part, "unit_n_m2"), m2 = numberIn(part, "area_m2");
-        if (!unit || !m2) known = false;
-        else live += std::max(0.0, kColumnLive - *unit) * *m2 / 1000;
-      }
-    if (!known) continue;
-    const double wd = std::ceil((*numberIn(weight, "sum_kn") + live) * 1000 / area);
-    f["wd_n_m2"] = wd;
-    f["wd_source"] = std::string(kWdFromModel) + "：（Σwi " + two(*numberIn(weight, "sum_kn")) + " kN ＋ 床の積載の差（令第85条の表（一）（ろ）1,300 − 地震用）" + two(live) + " kN）÷ " + two(area) + " m²";
-    told.push_back(name + "：柱の小径の Wd " + two(wd) + " N/m²（" + f["wd_source"].get<std::string>() + "）");
+    f["wd_n_m2"] = *wd.value, f["wd_source"] = wd.source;
+    told.push_back(name + "：柱の小径の Wd " + two(*wd.value) + " N/m²（" + wd.source + "）");
   }
 }
 }  // namespace
+
+std::vector<std::optional<double>> columnWdFromModel(const doc::Document& document) {
+  const json input = json::parse(document.settings().wallCalculation, nullptr, false);
+  const json floors = input.is_object() ? input.value("floors", json::array()) : json::array();
+  std::vector<std::optional<double>> out(floors.size());
+  const auto quantity = checkWallQuantity(document);
+  if (!quantity) return out;
+  const json rows = storeyRows(json::parse(*quantity));
+  if (rows.size() != floors.size()) return out;
+  for (std::size_t i = 0; i < floors.size(); ++i) out[i] = columnWdOf(rows, floors[i], i).value;
+  return out;
+}
 
 json wallInputsFromModel(const doc::Modeler& m, const json& given, json& read) {
   const doc::Document& d = m.document();
@@ -620,6 +667,17 @@ json wallInputsFromModel(const doc::Modeler& m, const json& given, json& read) {
     told.push_back(f.value("name", std::string()) + "：平面の範囲、見付面積 X " + s.value("wind_x_m2", json()).dump() + " ㎡・Y " + s.value("wind_y_m2", json()).dump() + " ㎡");
     floors.push_back(f);
   }
+  // Lane codereview16: with a storey more or less, a floor's weight is no longer of what is above it: not carried over, and said.
+  json lost = json::array();
+  if (before.size() != suggested.size())
+    for (const json& f : before) {
+      std::string keys;
+      for (const auto& [key, value] : f.items())
+        if (key != "id" && key != "name" && key != "plan" && key != "wind_x_m2" && key != "wind_y_m2" && !value.is_null() && value != json(false)) keys += (keys.empty() ? "" : "・") + key;
+      if (!keys.empty())
+        lost.push_back({{"key", "floors（" + f.value("name", f.value("id", std::string())) + "）"},
+                        {"what", "階の数が " + std::to_string(before.size()) + " から " + std::to_string(suggested.size()) + " に変わったので、前の入力（" + keys + "）は引き継いでいません。要る物を入れ直します"}});
+    }
   out["floors"] = floors;
   if (!out.contains("walls")) out["walls"] = json::array();
 
@@ -646,7 +704,7 @@ json wallInputsFromModel(const doc::Modeler& m, const json& given, json& read) {
   }
   out.merge_patch(rest);
 
-  json give = json::array();
+  json give = lost;
   if (!out.contains("co_designated") || !out.at("co_designated").is_boolean())
     give.push_back({{"key", "co_designated"}, {"what", "地盤が著しく軟弱な区域（令第88条第2項ただし書）に指定された所か。true / false（特定行政庁の指定を人が確かめる）"}});
   if (!out.contains("wind_coefficient_cm_m2") || !out.at("wind_coefficient_cm_m2").is_number())

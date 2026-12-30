@@ -172,7 +172,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
   coverStem->setSpecialValueText(tr("未入力"));
   auto* coverBase = numberBox(&dialog, QStringLiteral("rebarCoverBase"), 0, 0, 300, tr(" mm"));
   coverBase->setSpecialValueText(tr("未入力"));
-  auto* lap = numberBox(&dialog, QStringLiteral("rebarLap"), 0, 0, 200, tr(" 倍（径の）"));
+  auto* lap = numberBox(&dialog, QStringLiteral("rebarLap"), 0, 0, 200, tr(" 倍（径の）"), 1);
   lap->setSpecialValueText(tr("未入力"));
   auto* source = new QLineEdit(&dialog);
   source->setObjectName(QStringLiteral("rebarSource"));
@@ -223,7 +223,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
     box->setSpecialValueText(tr("未入力"));
     return box;
   };
-  auto* anchorage = unset("rebarAnchorage", 200, tr(" 倍（径の）"));
+  auto* anchorage = unset("rebarAnchorage", 200, tr(" 倍（径の）"), 1);
   auto* bend = unset("rebarBend", 50, tr(" 倍（径の）"), 1);
   auto* tail = unset("rebarHookTail", 50, tr(" 倍（径の）"), 1);
   auto* corner = barBox(jointPage, QStringLiteral("rebarCornerBar"));

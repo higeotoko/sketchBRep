@@ -31,6 +31,7 @@
 
 namespace sbr::doc {
 class Document;
+struct Object;
 struct PermitCheck;
 
 struct RebarBar {
@@ -66,6 +67,10 @@ nlohmann::json normalizePassageReinforcement(const nlohmann::json& reinforcement
 // centre), nearMm: the clear distance from a post's face to its nearer end; nullopt: not read. Returns {status: ok | ng |
 // undecided, items: [{item, status, text}], fix, basis}.
 nlohmann::json foundationPassageCheck(const nlohmann::json& passage, std::optional<double> spanMm, std::optional<double> nearMm);
+// Lane codereview16: a plan's 人通口 against it with the columns as they stand now (a column goes along with a window, or is moved,
+// long after the foundation was made: the record of that day went on saying 「合う」). The rows of the plan's record (manifest
+// passage_checks) in their order, read once per state of the document; what cannot be read any more is undecided. No record: null.
+nlohmann::json foundationPassageChecks(const Document& document, const Object& foundation);
 inline constexpr char kPassageBasis[] =
     "申請・審査マニュアル（国土交通省住宅局、2024年11月 第3版）第3章 図3-35 人通口まわりの補強例 注1)〜6)（p.118）。"
     "審査の手引きの例で、法令の規定ではない（平12建告1347号に人通口の値は無い）";

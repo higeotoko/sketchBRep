@@ -760,7 +760,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     {
       json all = in;  // lane bugfix1 (review 1): with the added 人通口 (the plan's record, not its inputs)
       if (const json passages = foundationPassageRows(manifest); !passages.empty()) all["passages"] = passages;
-      if (manifest.contains("passage_checks")) all["passage_checks"] = manifest.at("passage_checks");  // lane found2
+      if (manifest.contains("passage_checks")) all["passage_checks"] = foundationPassageChecks(document, root);  // lane found2
       addFoundationRebarRows(document, all, part, rows);
     }
     addFoundationOutdoorRows(document, manifest, part, rows);  // lane porch2
