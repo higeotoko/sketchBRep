@@ -3,6 +3,9 @@
 #include "sbr/InputGuard.h"
 #include "sbr/KernelError.h"
 
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <locale>
@@ -151,6 +154,52 @@ bool hasEndlessRecordNumber(const std::string& path) {
   return false;
 }
 
+namespace {
+// docs/lanes/exchange2.md: the kernel writes a name (「壁 1」) as raw UTF-8, which a file of this level (2;1) does not hold: other
+// programs showed it broken. ISO 10303-21: characters outside ASCII as \X2\....\X0\ (as the IFC does).
+std::string stepLetters(const std::string& utf8) {
+  std::string out;
+  out.reserve(utf8.size() + utf8.size() / 16);
+  bool wide = false;
+  const auto unit = [&](unsigned v) {
+    char b[8];
+    std::snprintf(b, sizeof b, "%04X", v & 0xFFFFu);
+    out += b;
+  };
+  for (std::size_t i = 0; i < utf8.size();) {
+    const unsigned char c = static_cast<unsigned char>(utf8[i]);
+    if (c < 0x80) {
+      if (wide) out += "\\X0\\", wide = false;
+      out += utf8[i++];
+      continue;
+    }
+    const std::size_t n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2;
+    std::uint32_t cp = c & (0xFFu >> (n + 1));
+    for (std::size_t k = 1; k < n && i + k < utf8.size(); ++k) cp = cp << 6 | (static_cast<unsigned char>(utf8[i + k]) & 0x3Fu);
+    i += n;
+    if (!wide) out += "\\X2\\", wide = true;
+    if (cp > 0xFFFF) unit(0xD800u + ((cp - 0x10000u) >> 10)), unit(0xDC00u + ((cp - 0x10000u) & 0x3FFu));
+    else unit(cp);
+  }
+  return out;
+}
+
+Status finishStep(NewFile& file) {
+  constexpr const char* kEnd = "END-ISO-10303-21;";
+  std::string text;
+  {
+    std::ifstream in(std::filesystem::u8path(file.temp()), std::ios::binary);
+    std::ostringstream all;
+    all << in.rdbuf();
+    text = all.str();
+  }
+  if (text.find(kEnd, text.size() < 256 ? 0 : text.size() - 256) == std::string::npos) return file.failed(text.size() + 1);
+  if (validUtf8(text) && std::any_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) >= 0x80; }))
+    if (const Status s = file.write(stepLetters(text)); !s) return s;
+  return file.commit(kEnd);
+}
+}  // namespace
+
 Status writeStep(const TopoDS_Shape& shape, const std::string& path) {
   if (shape.IsNull()) return Status::failure("Nothing to export");
   try {
@@ -163,7 +212,7 @@ Status writeStep(const TopoDS_Shape& shape, const std::string& path) {
     NewFile file(path);
     if (const Status ready = file.ready(); !ready) return ready;
     if (writer.Write(file.temp().c_str()) != IFSelect_RetDone) return file.failed(1);
-    return file.commit("END-ISO-10303-21;");
+    return finishStep(file);
   } catch (const Standard_Failure& e) {
     return Status::failure(std::string("STEP export failed: ") + sbr::kernelMessage(e));
   }
@@ -305,7 +354,7 @@ Status writeStepParts(const std::vector<NamedShape>& parts, const std::string& p
     NewFile file(path);
     if (const Status ready = file.ready(); !ready) return ready;
     if (writer.Write(file.temp().c_str()) != IFSelect_RetDone) return file.failed(1);
-    return file.commit("END-ISO-10303-21;");
+    return finishStep(file);
   } catch (const Standard_Failure& e) {
     return Status::failure(std::string("STEP export failed: ") + sbr::kernelMessage(e));
   }

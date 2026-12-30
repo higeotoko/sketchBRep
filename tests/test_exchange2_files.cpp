@@ -2,6 +2,7 @@
 // file open in two windows is not written over without a word, and what went wrong is said in words.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -208,6 +209,23 @@ TEST(Exchange2Files, WrittenOverAnOlderOneUnderAJapaneseName) {
   const json gltf = json::parse(bytesOf(dir / fs::u8path("実施図_a.gltf")));
   EXPECT_TRUE(fs::exists(dir / fs::u8path("実施図_a.bin")));
   EXPECT_EQ(gltf.at("buffers").at(0).at("byteLength").get<std::uintmax_t>(), fs::file_size(dir / fs::u8path("実施図_a.bin")));
+}
+
+// Names in a STEP file: nothing outside ASCII in it (ISO 10303-21, level 2;1), and the same names read back.
+TEST(Exchange2Files, AStepFileHoldsJapaneseNamesAsTheStandardSays) {
+  const std::vector<std::string> names = {"壁 1", "柱A・105□", "𠮷田's ㎡"};
+  Modeler m;
+  for (const std::string& n : names) slab(m, n);
+  const std::string path = (folder("step") / "a.step").u8string();
+  ASSERT_TRUE(m.exportStep(path).ok());
+  const std::string text = bytesOf(fs::u8path(path));
+  EXPECT_TRUE(std::all_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80; }));
+  EXPECT_NE(text.find("\\X2\\58C1\\X0\\ 1"), std::string::npos);
+  const auto parts = geom::readStepParts(path);
+  ASSERT_TRUE(parts.ok()) << parts.error();
+  std::vector<std::string> back;
+  for (const auto& p : *parts) back.push_back(p.name);
+  EXPECT_EQ(back, names);
 }
 
 #ifndef _WIN32
