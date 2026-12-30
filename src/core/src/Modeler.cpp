@@ -12669,7 +12669,40 @@ double toOutline(const std::vector<gp_Pnt>& poly, double x, double y) {  // 0 in
   }
   return in ? 0 : best;
 }
-RoofCut withOtherRoofs(const Document& document, const ChangeSet* changes, const Object& wall, const Object& roof, const RoofCut& first, std::string* also = nullptr) {
+// ...and a wall along the line two of them share (段違い: the wall between the lower roof and the higher one's underside) is the higher
+// one's: it stands on up out of the lower roof. `step`: this wall is one, fitted to the higher roof (highWallTopZ reads it: its upper
+// part is an outer wall, whatever type the wall below is).
+constexpr const char* kTopRoofStep = "top_roof_step";
+bool onOutline(const std::vector<gp_Pnt>& poly, const WallBand& band);
+std::optional<double> undersideBeside(const RoofCut& cut, const WallBand& band) {  // the roof's underside at the wall's middle, or just beside it
+  const gp_Pnt mid = band.start.Translated(gp_Vec(band.dir) * (band.length / 2));
+  const gp_Vec side = gp_Vec(gp::DZ()).Crossed(gp_Vec(band.dir));
+  for (const double off : {0.0, 100.0, -100.0, 200.0, -200.0, 300.0, -300.0}) {
+    const TopoDS_Shape column = BRepPrimAPI_MakeBox(gp_Pnt(mid.X() + side.X() * off - 1, mid.Y() + side.Y() * off - 1, mid.Z() - 1000), 2, 2, 200000).Shape();
+    BRepAlgoAPI_Common common(BRepBuilderAPI_Copy(cut.above).Shape(), column);
+    if (!common.IsDone() || common.HasErrors() || !TopExp_Explorer(common.Shape(), TopAbs_SOLID).More()) continue;
+    double low = 1e300;
+    for (TopExp_Explorer v(common.Shape(), TopAbs_VERTEX); v.More(); v.Next()) low = std::min(low, BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).Z());
+    if (low < 1e299) return low;
+  }
+  return std::nullopt;
+}
+// Whether the wall runs along a side of both and `high` passes over it 300 mm or more over `low`.
+bool stepBetween(const Document& document, const WallBand& band, const Object& high, const Object& low) {
+  const auto a = storedRoofOf(document, &high), b = storedRoofOf(document, &low);
+  if (!a || !b) return false;
+  const geom::RoofSpec over = roofInFrame(a->first, a->second), under = roofInFrame(b->first, b->second);
+  if (over.outline.size() < 3 || under.outline.size() < 3 || !onOutline(over.outline, band) || !onOutline(under.outline, band)) return false;
+  const auto cutHigh = roofCut(document, &high), cutLow = roofCut(document, &low);
+  if (!cutHigh || !cutLow) return false;
+  try {
+    const auto top = undersideBeside(cutHigh.value(), band), other = undersideBeside(cutLow.value(), band);
+    return top && other && *top > *other + 300.0;
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+}
+RoofCut withOtherRoofs(const Document& document, const ChangeSet* changes, const Object& wall, const Object& roof, const RoofCut& first, std::string* also = nullptr, bool* step = nullptr) {
   RoofCut out = first;
   const auto band = wallBand(document, wall);
   const auto main = storedRoofOf(document, &roof);
@@ -12696,6 +12729,7 @@ RoofCut withOtherRoofs(const Document& document, const ChangeSet* changes, const
     if (!stored) continue;
     const geom::RoofSpec other = roofInFrame(stored->first, stored->second);
     if (other.outline.size() < 3 || other.height < foot + 1000.0 || other.height > foot + own + 1500.0) continue;  // another storey's
+    if (step && !*step) *step = stepBetween(document, *band, roof, now ? *now : o);
     const double reach = near100(other);
     const auto his = [&](double t) {
       return under(other, reach, t) && !under(mine, reachMine, t) &&
@@ -12748,7 +12782,9 @@ RoofCut withOtherRoofs(const Document& document, const ChangeSet* changes, const
   }
   return out;
 }
-void noteOtherRoofs(Object& wall, const std::string& also) {
+void noteOtherRoofs(Object& wall, const std::string& also, bool step) {
+  if (step) wall.attributes[kTopRoofStep] = "1";
+  else wall.attributes.erase(kTopRoofStep);
   if (also.empty()) wall.attributes.erase(kTopRoofAlso);
   else wall.attributes[kTopRoofAlso] = also;
 }
@@ -13071,9 +13107,11 @@ void refitWallsToRoofsNow(const Document& document, ChangeSet& changes, const Re
     if (wall.locked) continue;
     SBR_PROBE("fitWallToRoof");
     std::string also;
-    const RoofCut cut = withOtherRoofs(document, &changes, wall, *roof, *cuts[roofId], &also);
-    if (!wallNow && !roofNow && also.empty() && !wall.attributes.count(kTopRoofAlso)) continue;  // the roof that changed is not over it
-    noteOtherRoofs(wall, also);
+    bool step = false;
+    const RoofCut cut = withOtherRoofs(document, &changes, wall, *roof, *cuts[roofId], &also, &step);
+    if (!wallNow && !roofNow && also.empty() && !wall.attributes.count(kTopRoofAlso) && step == (wall.attributes.count(kTopRoofStep) > 0))
+      continue;  // the roof that changed is not over it
+    noteOtherRoofs(wall, also, step);
     if (fitWallToRoof(document, wall, cut, context)) changes.modify(wall);
   }
   // Mitred corners (docs/159) after the same changes; after the roofs, which set the walls' heights.
@@ -13496,8 +13534,9 @@ Status Modeler::fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectI
     wall.attributes[kTopRoof] = roofId;
     wall.attributes.erase(kTopLevel);  // its top is the roof's now
     std::string also;
-    const RoofCut all = withOtherRoofs(document_, nullptr, wall, *document_.find(roofId), cut.value(), &also);
-    noteOtherRoofs(wall, also);
+    bool step = false;
+    const RoofCut all = withOtherRoofs(document_, nullptr, wall, *document_.find(roofId), cut.value(), &also, &step);
+    noteOtherRoofs(wall, also, step);
     if (!fitWallToRoof(document_, wall, all, document_.regenContext()))
       return Status::failure("'" + current->name + "' cannot be fitted to the roof: it is no longer the wall its tool made, "
                              "or all of it is above the roof (nothing was changed)");
@@ -13512,9 +13551,10 @@ Status Modeler::fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectI
     if (!first) continue;
     Object wall = o;
     std::string also;
-    const RoofCut all = withOtherRoofs(document_, nullptr, wall, *roof, first.value(), &also);
-    if (also == attributeText(o, kTopRoofAlso)) continue;
-    noteOtherRoofs(wall, also);
+    bool step = false;
+    const RoofCut all = withOtherRoofs(document_, nullptr, wall, *roof, first.value(), &also, &step);
+    if (also == attributeText(o, kTopRoofAlso) && step == (o.attributes.count(kTopRoofStep) > 0)) continue;
+    noteOtherRoofs(wall, also, step);
     if (fitWallToRoof(document_, wall, all, document_.regenContext())) changes.modify(wall);
   }
   refitWallCorners(document_, changes, document_.regenContext());  // lane fuzz2: their corner pieces to the new height, now and not at the next edit
@@ -14108,6 +14148,7 @@ Status Modeler::releaseWallsFromRoof(const std::vector<ObjectId>& walls) {
     }
     wall.attributes.erase(kTopRoof);
     wall.attributes.erase(kTopRoofAlso);
+    wall.attributes.erase(kTopRoofStep);
     wall.attributes.erase(kHeightBefore);
     wall.faceMaterials.clear();
     wall.hiddenEdges.clear();
@@ -14354,7 +14395,10 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
     if (storey && foot.Z() < *storey - 1.0 && top < roof.height - 1.0) continue;  // a storey further down
     // Lane houses6b (D-8): nor one fitted to a higher roof already (the wall a lean-to stands against: its top is that roof's).
     if (const auto fitted = o.attributes.find(kTopRoof); fitted != o.attributes.end() && fitted->second != roofId)
-      if (const auto other = storedRoof(document_, fitted->second); other && roofInFrame(other->first, other->second).height > roof.height + 1.0) continue;
+      if (const auto other = storedRoof(document_, fitted->second);
+          other && (roofInFrame(other->first, other->second).height > roof.height + 1.0 ||
+                    (document_.find(roofId) && stepBetween(document_, *band, *document_.find(fitted->second), *document_.find(roofId)))))  // lane shapes3
+        continue;
     const gp_Pnt mid = band->start.Translated(gp_Vec(band->dir) * (band->length / 2));
     if (within(mid) && !carriesAWall(*band)) out.push_back(o.id);
   }

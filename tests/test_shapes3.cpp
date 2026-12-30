@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -12,7 +13,9 @@
 #include <vector>
 
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/ShadowRegulation.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -74,7 +77,7 @@ struct House {
 
 namespace {
 // What every one of the houses has to come out as: every call through, the areas as worked out by hand, no failed rule in the frame.
-void checkHouse(House& h, const std::string& name, double building, double floors) {
+void checkHouse(House& h, const std::string& name, double building, double floors, const std::string& shortWalls = "") {
   h.make(name);
   EXPECT_EQ(h.failed, "");
   const json area = h.ok("area_table");
@@ -85,8 +88,17 @@ void checkHouse(House& h, const std::string& name, double building, double floor
   for (const auto& r : frame.value("results", json::array()))
     if (r.value("status", std::string()) == "fail" && told.size() < 1500) told += r.dump() + "\n";
   EXPECT_EQ(frame.at("counts").value("fail", -1), 0) << told;
-  for (const auto& r : h.ok("check_wall_quantity").at("rows"))
-    EXPECT_NE(r.value("status", std::string()), "fail") << r.dump().substr(0, 600);
+  std::string few;  // the storeys and directions with less wall than required: the numbers, not a status
+  int rows = 0;
+  const json walls = h.ok("check_wall_quantity");  // (kept: a range over a temporary's .at() reads what is gone)
+  for (const auto& r : walls.at("rows")) {
+    const double needed = std::max(r.at("earthquake_m").get<double>(), r.at("wind_m").get<double>());
+    EXPECT_GT(needed, 0.0);
+    ++rows;
+    if (r.at("known_existing_m").get<double>() < needed) few += r.at("floor").get<std::string>() + r.at("direction").get<std::string>();
+  }
+  EXPECT_EQ(rows, name == "f" ? 2 : 4);
+  EXPECT_EQ(few, shortWalls);
 }
 }  // namespace
 
@@ -104,6 +116,23 @@ TEST(Shapes3, HouseB) {
 TEST(Shapes3, HouseC) {
   House h;
   checkHouse(h, "c", 56.0, 112.0);
+  // Between the roofs the wall of Y5 goes up to the higher one (it stopped at the lower one: open to the air), and is told as the high side.
+  const auto high = highWallTopZ(h.m.document(), *eaveBeamTopZ(h.m.document()));
+  ASSERT_TRUE(high);
+  EXPECT_NEAR(*high, 7250, 45);
+  // The 延焼 range on the gable wall goes by its two tops: nothing of it over the lower roof (from 6,050 up 2 in 10 to Y5).
+  int seen = 0;
+  for (const auto& a : fireSpreadAreas(h.m.document(), gp_Dir(1, 0, 0)))
+    for (std::size_t i = 0; i < a.corners.size(); ++i) {
+      const gp_Pnt &p = a.corners[i], &q = a.corners[(i + 1) % a.corners.size()];
+      for (const double t : {0.0, 0.25, 0.5, 0.75}) {
+        const double y = p.Y() + (q.Y() - p.Y()) * t, z = p.Z() + (q.Z() - p.Z()) * t;
+        if (y < 4010) continue;
+        ++seen;
+        EXPECT_LT(z, 6050 + (7000 - y) * 0.2 + 60) << y;
+      }
+    }
+  EXPECT_GT(seen, 0);
 }
 // 天井の高い居間、坂の敷地
 TEST(Shapes3, HouseD) {
@@ -113,7 +142,7 @@ TEST(Shapes3, HouseD) {
 // 間口 3.7 m
 TEST(Shapes3, HouseE) {
   House h;
-  checkHouse(h, "e", 38.85, 77.7);
+  checkHouse(h, "e", 38.85, 77.7, "2FX");  // 3.7 m wide: no room for the wind on the long side, and layout_bearing_walls says so (short)
   EXPECT_TRUE(Modeler::stairFloorIssues(h.m.document()).empty());  // the hole the frame made for the stair is a hole
 }
 // 平屋のコの字

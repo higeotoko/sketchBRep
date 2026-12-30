@@ -2,6 +2,7 @@
 #include "sbr/doc/FireEnvelope.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -17,6 +18,7 @@
 #include <BRep_Tool.hxx>
 #include <TopoDS_Compound.hxx>
 #include <Bnd_Box.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
@@ -1163,6 +1165,42 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
         upper.pop_back();
       }
       upper.push_back(t);
+    }
+    // Lane shapes3: a wall under two stepped roofs (or cut lower in its middle) is no hull: the range crossed the air from the higher
+    // roof's top to the lower one's eaves. There the top is read from the wall's edges, on both sides of each corner.
+    {
+      std::vector<std::array<double, 4>> edges;
+      for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+        TopoDS_Vertex va, vb;
+        TopExp::Vertices(TopoDS::Edge(e.Current()), va, vb);
+        if (va.IsNull() || vb.IsNull()) continue;
+        const gp_Pnt a = BRep_Tool::Pnt(va), b = BRep_Tool::Pnt(vb);
+        const double sa = a.X() * ax + a.Y() * ay, sb = b.X() * ax + b.Y() * ay;
+        if (std::abs(sa - sb) > 0.01) edges.push_back({std::min(sa, sb), sa < sb ? a.Z() : b.Z(), std::max(sa, sb), sa < sb ? b.Z() : a.Z()});
+      }
+      const auto seen = [&](double s) {
+        double z = -1e300;
+        for (const auto& e : edges)
+          if (s >= e[0] && s <= e[2]) z = std::max(z, e[1] + (e[3] - e[1]) * (s - e[0]) / (e[2] - e[0]));
+        return z;
+      };
+      const auto hull = [&](double s) {
+        for (std::size_t i = 1; i < upper.size(); ++i)
+          if (s <= upper[i].first)
+            return upper[i - 1].second + (upper[i].second - upper[i - 1].second) * (s - upper[i - 1].first) / (upper[i].first - upper[i - 1].first);
+        return upper.empty() ? -1e300 : upper.back().second;
+      };
+      std::vector<std::pair<double, double>> own;
+      bool lower = false;
+      for (const auto& t : tops)
+        for (const double s : {t.first - 0.5, t.first + 0.5}) {
+          if (s < s0 || s > s1 || (!own.empty() && s - own.back().first < 0.4)) continue;
+          const double z = seen(s);
+          if (z < -1e299) continue;
+          own.emplace_back(s, z);
+          lower = lower || z < hull(s) - 200.0;  // (less: the end of a wall mitred or notched for a post)
+        }
+      if (lower && own.size() >= 2) upper = std::move(own);
     }
     const auto topAt = [&](double s) {
       if (upper.empty()) return z1;
