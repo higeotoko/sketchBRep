@@ -16,6 +16,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
 
+#include "sbr/FileWrite.h"
 #include "sbr/doc/CommandStack.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationGround.h"
@@ -115,6 +116,8 @@ RoomInfo roomRegionAt(const Document& document, const gp_Pnt& at);
 
 struct JoineryChange {  // lane refcompare5 (Modeler::setJoinerySpec)
   std::optional<std::string> material, finish, hardware, screen, note;  // screen: "yes", "no" or ""
+  // Lane fitout1: 引手・取っ手の高さ (from the floor) and 有効幅, in figures of mm ("900"); 錠の種類 in words.
+  std::optional<std::string> handleHeight, clearWidth, lock;
 };
 struct RoomFinish {
   std::string use, floor, wall, ceiling;
@@ -145,10 +148,14 @@ struct RoomFinish {
   // are. With a ceiling height too, no part of it is higher than that (the rest flat at that height). The room's
   // ceiling height for the rules (令21条: the average) is then worked out (doc::slopedCeiling).
   bool slopedCeiling = false;
+  // Lane fitout1 (FinishLaying.h): the way the floor's and a boarded ceiling's boards run ("x", "y" of the plan, or degrees
+  // from x against the clock, "45") and where the laying starts ("bottom_left" … as the plan is seen, "center"). Empty: not given.
+  std::string floorDirection, floorStart, ceilingDirection, ceilingStart;
   bool empty() const {
     return use.empty() && floor.empty() && wall.empty() && ceiling.empty() && ceilingHeight <= 0.0 && ratioPart.empty() &&
            !floorOffset && useCode.empty() && useName.empty() && kind.empty() && !noCeiling && floorBase.empty() &&
-           wallBase.empty() && ceilingBase.empty() && skirting.empty() && cornice.empty() && fittings.empty() && !slopedCeiling;
+           wallBase.empty() && ceilingBase.empty() && skirting.empty() && cornice.empty() && fittings.empty() && !slopedCeiling &&
+           floorDirection.empty() && floorStart.empty() && ceilingDirection.empty() && ceilingStart.empty();
   }
 };
 // A3-5 (docs/lanes/energy2.md): the kinds of room the rules look at, e.g. 告示第266号 2 ただし書き (浴室等・台所・洗面所)
@@ -2062,7 +2069,13 @@ class Modeler {
   // --- files --------------------------------------------------------------
   void newDocument();
   // `backups`: how many of the versions before are kept beside the file (doc::saveDocument).
-  Status save(const std::string& path, int backups = 0, std::string* backupProblem = nullptr);
+  // A file changed by another window (or put there by another program) since it was opened or saved here is not written over
+  // unless `overChanged`: the other's work would go (docs/lanes/exchange2.md).
+  Status save(const std::string& path, int backups = 0, std::string* backupProblem = nullptr, bool overChanged = false);
+  bool changedOnDisk(const std::string& path) const;
+  // The file as last opened or saved here (none: not touched), and the same told from outside (a recovered work's own file).
+  std::optional<FileStamp> fileSeen(const std::string& path) const;
+  void expectFile(const std::string& path, const FileStamp& stamp);
   // A copy of the model in a new .sbr file (docs/111): never over a file that is there, and the
   // document stays as it is (not marked saved; the user's own file is untouched).
   Status saveCopy(const std::string& path) const;
@@ -2138,6 +2151,7 @@ class Modeler {
 
  private:
   std::string loadedPath_;  // lane persona1b (K-20)
+  std::map<std::string, FileStamp> filesSeen_;  // by the path in full
   Clipboard heldClipboard_;  // lane mcpaudit1
   // Those of `ids` that are slabs take `change`'s thickness, roofs its values; no group of its own.
   Status applyElementValues(const std::vector<ObjectId>& ids, const ElementTypeChange& change);

@@ -59,9 +59,11 @@ void drawAnchorBolt(SectionInk& ink, double u, const AnchorBolt& bolt, double se
     ink.path(Pen::Visible, plate, true, 0.25);
     ink.fill(plate, 0xFFFFFF), ink.hide(plate);
   }
-  const Loop shank = box(u - r, bolt.low, u + r, bolt.high);
+  // The model's bolt is a stand-in (no product, no length given): it ends a little over its nut, not at the stand-in's end.
+  const double tip = std::min(bolt.high, seat + washer + nut + bolt.dia * 0.4);
+  const Loop shank = box(u - r, bolt.low, u + r, tip);
   ink.path(Pen::Visible, shank, true, 0.25);
-  ink.line(Pen::Grid, {u, bolt.low - ink.paper(1)}, {u, bolt.high + ink.paper(1)}, 0.1);
+  ink.line(Pen::Grid, {u, bolt.low - ink.paper(1)}, {u, tip + ink.paper(1)}, 0.1);
   ink.fill(shank, 0xFFFFFF), ink.hide(shank);
 }
 
@@ -81,7 +83,8 @@ std::vector<GroundLayer> groundLayers(const Document& document, double scale) {
     const auto t = thicknessIn(words);
     GroundLayer l;
     l.material = k.material;
-    l.name = std::string(k.name) + " " + (words.empty() ? k.drawn > 0 ? "厚さ 未入力" : "未入力" : words + (k.drawn > 0 && !t ? "（厚さ 未入力）" : ""));
+    // (given, the 地業 says its own material: 「地業 砕石 厚 120」)
+    l.name = std::string(k.material == Mark::Gravel && !words.empty() ? "地業" : k.name) + " " + (words.empty() ? k.drawn > 0 ? "厚さ 未入力" : "未入力" : words + (k.drawn > 0 && !t ? "（厚さ 未入力）" : ""));
     l.thickness = k.drawn > 0 ? t.value_or(k.drawn * scale) : 0;
     out.push_back(std::move(l));
   }
@@ -166,7 +169,7 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
     drawAnchorBolt(ink, c, *parts.bolt, seat);
     name(c + parts.bolt->dia * 0.8, seat + parts.bolt->dia * 0.7, "座金・ナット（製品未選定）");
     name(c + parts.bolt->dia * 0.3, std::max(parts.bolt->low + ink.paper(3), p.top - (p.top - parts.bolt->low) * 0.62),
-         "アンカーボルト M" + figure(parts.bolt->dia) + "（製品未選定）立上りへの埋込み " + figure(p.top - parts.bolt->low));
+         "アンカーボルト M" + figure(parts.bolt->dia) + "（製品未選定、埋込み長さ 未入力）");
   }
   if (parts.sillD > 0) {
     ink.body(box(c - parts.sillW / 2, p.top + parts.packing, c + parts.sillW / 2, seat), Mark::Timber);

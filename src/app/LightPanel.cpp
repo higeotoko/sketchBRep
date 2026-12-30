@@ -60,9 +60,12 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
   house->setToolTip(tr("室の種類と広さから、どの室にも照明・スイッチ・コンセントの案を出します。置いた物には「案」の印が付き、図にも（案）と出ます"));
   std::string group;
   for (const doc::LightDeviceKind& k : doc::lightDeviceKinds()) {
-    if (k.group != group)
+    if (k.place == "site") {  // lane exterior3: last in the list
+      if (group != k.place) menu->addSection(tr("外（門まわり・庭）"));
+      group = k.place;
+    } else if (k.group != group)
       menu->addSection(k.group == "light" ? tr("照明") : k.group == "switch" ? tr("スイッチ") : k.group == "outlet" ? tr("コンセント") : k.group == "air" ? tr("エアコン") : tr("インターホン・リモコン"));
-    group = k.group;
+    if (k.place != "site") group = k.group;
     const std::string kind = k.key;
     menu->addAction(QString::fromStdString(k.label), this, [choose, kind] { choose(kind); })
         ->setObjectName(QStringLiteral("lightKind_") + QString::fromStdString(kind));
@@ -130,7 +133,7 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
                 if (d.id != id) continue;
                 doc::LightDeviceInput in;
                 const doc::LightDeviceKind* kind = doc::lightDeviceKind(d.kind);
-                if (kind->place == "wall" && std::abs(height - model.heightOf(d)) > 0.05)
+                if ((kind->place == "wall" || kind->place == "site") && std::abs(height - model.heightOf(d)) > 0.05)
                   in.position = gp_Pnt(d.position.X(), d.position.Y(), d.position.Z() + height - model.heightOf(d)), in.guide = false;
                 if (count != d.count) in.count = count, in.guide = false;
                 if (d.proposed && in.guide) in.proposed = false;  // lane refcompare4: the person's own height or number
@@ -331,7 +334,7 @@ void MainWindow::showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal) {
     first->setCheckState(r.on ? Qt::Checked : Qt::Unchecked);
     put(kPurpose, QString::fromStdString(r.purpose), false);
     put(kCount, QString::number(r.count), counted);
-    put(kHeight, kind->place == "wall" ? QString::number(std::lround(r.height)) : kind->place == "ceiling" ? tr("天井") : tr("地面"), kind->place == "wall");
+    put(kHeight, kind->place == "wall" ? QString::number(std::lround(r.height)) : kind->place == "ceiling" ? tr("天井") : kind->place == "floor" ? tr("床") : tr("地面"), kind->place == "wall");
     put(kBasis, QString::fromStdString(r.basis), false);
   }
   table->resizeColumnsToContents();

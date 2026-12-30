@@ -2,9 +2,12 @@
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/FittingExtras.h"  // lane fittings1
 
+#include <array>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <set>
+#include <tuple>
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -42,7 +45,11 @@ Result<std::string> normalizeFitting(const std::string& text) {
   if (!in.is_object() || !in.contains("type") || !in.at("type").is_string())
     return Result<std::string>::failure("fitting needs {\"type\": ...}");
   const std::string type = in.at("type");
-  if (!kTypes.count(type)) return Result<std::string>::failure("Unknown fitting type: " + type);
+  if (!kTypes.count(type)) {
+    std::string known;  // lane mcpaudit2: what it may be
+    for (const auto& t : kTypes) known += (known.empty() ? "" : ", ") + std::string(t);
+    return Result<std::string>::failure("Unknown fitting type: " + type + " (one of " + known + ")");
+  }
   json out = {{"type", type}};
   auto choose = [&](const char* key, const char* a, const char* b, const char* fallback) -> bool {
     const std::string v = in.value(key, std::string(fallback));
@@ -60,7 +67,11 @@ Result<std::string> normalizeFitting(const std::string& text) {
   static const Size sizes[] = {{"frame", 10.0, 200.0}, {"leaf", 10.0, 100.0}, {"glass", 3.0, 30.0}, {"sash", 10.0, 100.0},
                                {"transom", 0.0, 1500.0},
                                // Lane detailrest2: 枠の見込み and ちり (out of the room's finish): nothing is taken for them when left out.
-                               {"frame_depth", 10.0, 500.0}, {"reveal", 0.0, 100.0}};
+                               {"frame_depth", 10.0, 500.0}, {"reveal", 0.0, 100.0},
+                               // Lane detailrest3: under the leaf, the 敷居・沓摺 and the ケーシング: the same, never taken for granted.
+                               {"undercut", 0.0, 100.0}, {"threshold_height", 0.0, 200.0}, {"threshold_width", 10.0, 500.0},
+                               {"casing_width", 10.0, 300.0}, {"casing_thickness", 3.0, 60.0}};
+  static const std::set<std::string> optional{"frame_depth", "reveal", "undercut", "threshold_height", "threshold_width", "casing_width", "casing_thickness"};
   for (const auto& [key, unused] : in.items()) {
     if (key == "type" || key == "hinge" || key == "swing" || key == "slide" || key == "fold" || key == "child" ||
         key == "pivot" || isFittingExtraKey(key))
@@ -74,12 +85,24 @@ Result<std::string> normalizeFitting(const std::string& text) {
       if (type != "none") out[key] = v;
       continue;
     }
+    if (key == "frame_material" || key == "threshold" || key == "casing") {  // lane detailrest3: words; "" or null: not given
+      const json& v = in.at(key);
+      if (v.is_null() || (v.is_string() && v.get<std::string>().empty())) continue;
+      const std::string word = v.is_string() ? v.get<std::string>() : std::string();
+      if (key == "frame_material" && (word.empty() || word.size() > 120 || word.find_first_of("\r\n") != std::string::npos))
+        return Result<std::string>::failure("枠の材（frame_material）は 1 行、120 バイトまで（漢字で約 40 字）です");
+      if (key == "threshold" && word != "none" && word != "shikii" && word != "kutsuzuri")
+        return Result<std::string>::failure("敷居・沓摺（threshold）は none（なし）・shikii（敷居）・kutsuzuri（沓摺）です");
+      if (key == "casing" && word != "none" && word != "yes") return Result<std::string>::failure("ケーシング（casing）は none（なし）・yes（あり）です");
+      if (type != "none") out[key] = word;
+      continue;
+    }
     const Size* size = nullptr;
     for (const Size& s : sizes)
       if (key == s.key) size = &s;
     if (!size) return Result<std::string>::failure("Unknown fitting field: " + key);
     const json& v = in.at(key);
-    if (v.is_null() && (key == "frame_depth" || key == "reveal")) continue;  // not given (any more)
+    if (v.is_null() && optional.count(key)) continue;  // not given (any more)
     if (!v.is_number() || !(v.get<double>() >= size->low && v.get<double>() <= size->high))
       return Result<std::string>::failure(std::string("A fitting's ") + key + " is " + std::to_string(static_cast<int>(size->low)) +
                                           " to " + std::to_string(static_cast<int>(size->high)));
@@ -113,12 +136,47 @@ Result<std::string> normalizeFitting(const std::string& text) {
       return Result<std::string>::failure("hinge is left|right");
   }
   if (const Status s = normalizeFittingExtras(in, out); !s) return Result<std::string>::failure(s.message());  // lane fittings1
+  if (isWindow(type) && (out.contains("undercut") || out.contains("threshold")))  // lane detailrest3
+    return Result<std::string>::failure("戸の下のすき間（undercut）と敷居・沓摺（threshold）は戸に入れます。窓には入れません");
+  for (const auto& [part, sizes_, name] : {std::tuple{"threshold", std::array{"threshold_height", "threshold_width"}, "敷居・沓摺（threshold: shikii・kutsuzuri）"},
+                                           std::tuple{"casing", std::array{"casing_width", "casing_thickness"}, "ケーシング（casing: yes）"}})
+    if (out.value(part, std::string("none")) == "none" && (out.contains(sizes_[0]) || out.contains(sizes_[1])))
+      return Result<std::string>::failure(std::string("大きさは、") + name + "が有る時に入れます");
   if (out.contains("transom")) {
     if (isWindow(type)) return Result<std::string>::failure("transom (欄間) is for doors, not windows");
     if (out.at("transom").get<double>() < 1) out.erase("transom");
     else if (out.at("transom").get<double>() < 100) return Result<std::string>::failure("A transom (欄間) is 100 to 1500 high (0 = none)");
   }
   return out.dump();
+}
+
+FittingEdges fittingEdges(const std::string& fitting) {
+  FittingEdges out;
+  const json f = json::parse(fitting, nullptr, false);
+  if (!f.is_object()) return out;
+  const auto mm = [&](const char* key) -> std::string {
+    const auto it = f.find(key);
+    if (it == f.end() || !it->is_number()) return "未入力";
+    char text[32];
+    std::snprintf(text, sizeof text, "%.10g", it->get<double>());
+    return text;
+  };
+  const auto word = [&](const char* key) { return f.contains(key) && f.at(key).is_string() ? f.at(key).get<std::string>() : std::string(); };
+  out.material = word("frame_material");
+  if (f.contains("undercut")) out.undercut = mm("undercut");
+  if (const std::string t = word("threshold"); t == "none") out.threshold = "なし";
+  else if (!t.empty()) out.threshold = std::string(t == "shikii" ? "敷居" : "沓摺") + "（床からの高さ " + mm("threshold_height") + "・見込み " + mm("threshold_width") + "）";
+  if (const std::string c = word("casing"); c == "none") out.casing = "なし";
+  else if (!c.empty()) out.casing = "見付 " + mm("casing_width") + "・厚さ " + mm("casing_thickness");
+  return out;
+}
+
+std::string FittingEdges::line(bool door) const {
+  if (empty()) return {};
+  const auto part = [](const std::string& name, const std::string& value) { return name + " " + (value.empty() ? std::string("未入力") : value); };
+  std::string w = part("枠の材", material);
+  if (door) w += "、" + part("戸の下のすき間", undercut) + "、" + part("敷居・沓摺", threshold);
+  return w + "、" + part("ケーシング", casing);
 }
 
 Result<std::string> fittingTowards(const std::string& current, const gp_Pnt& center, const gp_Dir& normal, double depth,
@@ -412,6 +470,29 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         }
         fd1 = fd0 + depth;
       }
+      const double mid = (fd0 + fd1) / 2;  // lane codereview14: the glass and the leaves in the frame, not in the middle of the wall
+      FittingPlace inFrame = place;  // (the three sashes: about the frame's middle)
+      inFrame.face.Translate(place.n * (t / 2 - mid));
+      // Lane detailrest3: the 敷居・沓摺 across the foot of a door that has no frame member there, when both its sizes are given, and
+      // the leaf over it by the gap given. The ケーシング on the room's face (both faces of an inner wall), against the frame's outside.
+      const auto given = [&](const char* key) { return it->contains(key) && it->at(key).is_number() ? it->at(key).get<double>() : 0.0; };
+      const bool onFloor = door && o.sill < 1.0;
+      const double sillUp = onFloor ? given("threshold_height") : 0.0;
+      const double foot = door ? sillUp + given("undercut") : 0.0;
+      if (sillUp > 0 && given("threshold_width") > 0)
+        add(box(-w / 2 + kFrame, w / 2 - kFrame, z0, z0 + sillUp, mid - given("threshold_width") / 2, mid + given("threshold_width") / 2), "frame");  // (lane codereview15: under the leaf)
+      if (const double cw = given("casing_width"), ct = given("casing_thickness"); cw > 0 && ct > 0 && !o.shape().raked()) {
+        const bool outer = doc::Modeler::exteriorWallNormal(d, host).has_value();
+        const double low = onFloor ? z0 : z0 - cw;
+        for (const bool atFace : {true, false}) {
+          if (outer && atFace == place.outside) continue;
+          const double d0 = atFace ? -ct : t, d1 = d0 + ct;
+          add(box(-w / 2 - cw, -w / 2, low, z0 + h + cw, d0, d1), "frame");
+          add(box(w / 2, w / 2 + cw, low, z0 + h + cw, d0, d1), "frame");
+          add(box(-w / 2, w / 2, z0 + h, z0 + h + cw, d0, d1), "frame");
+          if (!onFloor) add(box(-w / 2, w / 2, z0 - cw, z0, d0, d1), "frame");
+        }
+      }
       // Lane slopewin1: under a top edge that is not level: a frame of the same shape and its glass (the leaf of a door), a
       // meeting stile in the middle of a pair. How it opens in this shape is the product's to say (not drawn).
       if (o.shape().raked()) {
@@ -440,11 +521,11 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           KeptArguments<BRepAlgoAPI_Cut> ring(whole, open);
           if (ring.IsDone()) add(ring.Shape(), "frame");
         }
-        if (door) add(prism(inside, t / 2 - kLeaf / 2, t / 2 + kLeaf / 2), "leaf");
-        else add(prism(inside, t / 2 - kPane / 2, t / 2 + kPane / 2), "glass");
+        if (door) add(prism(foot > 0 ? o.shape().outline(kFrame, foot) : inside, mid - kLeaf / 2, mid + kLeaf / 2), "leaf");
+        else add(prism(inside, mid - kPane / 2, mid + kPane / 2), "glass");
         if (type == "sliding_double" || type == "sliding_bi" || type == "swing_double") {
           const double top = o.shape().topAt(w / 2) - 1.5 * kFrame;
-          if (top > 2 * kFrame) add(box(-kSash / 2, kSash / 2, z0 + (door ? 0.0 : kFrame), z0 + top, t / 2 - kLeaf / 2 - 1, t / 2 + kLeaf / 2 + 1), "sash");
+          if (top > 2 * kFrame) add(box(-kSash / 2, kSash / 2, z0 + (door ? 0.0 : kFrame), z0 + top, mid - kLeaf / 2 - 1, mid + kLeaf / 2 + 1), "sash");
         }
         continue;
       }
@@ -474,7 +555,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
             const bool before = k % 2 == 0;
             const double s0 = in0 + (in1 - in0) * k / panes - (before || k == 0 ? 0.0 : 20.0);
             const double s1 = in0 + (in1 - in0) * (k + 1) / panes + (before || k == panes - 1 ? 0.0 : 20.0);
-            const double d0 = t / 2 + (before ? -20.0 : 10.0);
+            const double d0 = (outer ? mid : t / 2) + (before ? -20.0 : 10.0);
             add(box(s0, s1, iz0, iz1, d0, d0 + kPane), "glass");
           }
           if (type != "projected") continue;
@@ -488,7 +569,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         KeptArguments<BRepAlgoAPI_Cut> frame(outer, inner);
         if (frame.IsDone()) add(frame.Shape(), "frame");
       }
-      const double zi0 = z0 + bottom, zi1 = z0 + bottom + ih, mid = t / 2;
+      const double zi0 = z0 + bottom + foot, zi1 = z0 + bottom + ih;
       if (!door) {
         if (type == "sliding_double") {
           // 引違い: two sashes on two tracks, overlapping in the middle (docs/174): each a frame
@@ -506,7 +587,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
               add(box(s0, s1, zi0, zi1, track - kPane / 2, track + kPane / 2), "glass");
             }
           }
-        } else if (!extraPanes(*it, place, iw, zi0, zi1, kPane, add)) {
+        } else if (!extraPanes(*it, inFrame, iw, zi0, zi1, kPane, add)) {
           add(box(-iw / 2, iw / 2, zi0, zi1, mid - kPane / 2, mid + kPane / 2), "glass");
         }
         // Lane frameinputs (例題I 抜-5): the elevation mark of a すべり出し窓, lines from the free side's corners to the
@@ -562,22 +643,22 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           add(box(std::min(c, c + toHinge * 120), std::max(c, c + toHinge * 120), hz - 10, hz + 10, std::min(l0, l1), std::max(l0, l1)), "handle");
         }
       };
-      if (extraLeaves(*it, place, iw, zi0, top, kLeaf, add)) continue;  // lane fittings1
+      if (extraLeaves(*it, type == "sliding_triple" ? inFrame : place, iw, zi0, top, kLeaf, add)) continue;  // lane fittings1
       if (type == "swing_single") {
-        const double d0 = outward ? 0.0 : t - kLeaf;
+        const double d0 = outward ? fd0 : fd1 - kLeaf;
         add(box(-iw / 2, iw / 2, zi0, top, d0, d0 + kLeaf), "leaf");
         // The hinge side as the plan symbol has it (seen from the side it opens to).
         const bool hingeHigh = (it->value("hinge", std::string("left")) == "right") == outward;
         handle(hingeHigh ? -iw / 2 : iw / 2, hingeHigh ? 1.0 : -1.0, d0);
       } else if (type == "swing_double") {
-        const double d0 = outward ? 0.0 : t - kLeaf;
+        const double d0 = outward ? fd0 : fd1 - kLeaf;
         add(box(-iw / 2, 0, zi0, top, d0, d0 + kLeaf), "leaf");
         add(box(0, iw / 2, zi0, top, d0, d0 + kLeaf), "leaf");
         handle(0, -1.0, d0);  // the left leaf's, at the meeting edge
         handle(0, 1.0, d0);   // the right leaf's
       } else if (type == "swing_unequal") {
         // 親子開き (docs/188): the parent leaf and the child leaf side by side, closed.
-        const double d0 = outward ? 0.0 : t - kLeaf;
+        const double d0 = outward ? fd0 : fd1 - kLeaf;
         const bool hingeHigh = (it->value("hinge", std::string("left")) == "right") == outward;
         const double child = std::min(it->value("child", 300.0), iw / 2 - 1.0);
         const double meet = hingeHigh ? -iw / 2 + child : iw / 2 - child;

@@ -23,6 +23,14 @@ struct BuildUp {
   std::string insulation;
   std::vector<std::string> places;  // the storeys or the rooms, each once; a roof's: 「2FL の上」「下屋 1FL の上」
   bool insulationApart = false;     // lane drawreview5: its 外張り・内張り insulation is none of the layers (nor in their sum)
+  // Lane finishspec1: its layers one by one, outside or top first (a ceiling's: its board and its finish), for the 部位の構成図.
+  struct Layer {
+    std::string name, role;
+    double thickness = 0.0;  // 0: not given
+    bool insulated = false;  // the insulation filled in goes in this one
+  };
+  std::vector<Layer> cut;
+  std::string finish, base;  // the finish material's name (what is ordered) and what it is on; an inner wall and a floor's structure have none
 };
 struct BuildUps {
   std::vector<BuildUp> list;                 // roofs, outer walls, inner walls, floors, floor finishes, ceilings

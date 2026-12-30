@@ -2,6 +2,7 @@
 // along the insulation, unbroken): a colour button and its #RRGGBB, the width in mm on paper, a sample drawn as it will
 // print. OK keeps it with the project (Modeler::setInsulationLinePen, one undo step); 既定に戻す puts the default back.
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "UndoStep.h"
 #include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "MeaningColors.h"
 #include "MainWindow.h"
@@ -140,6 +141,7 @@ void MainWindow::showDrawingPenDialog() {
   refresh();
   if (dialog.exec() != QDialog::Accepted) return;
   const auto rgb = current();
+  UndoStep step(modeler_, "Drawing Pen");  // lane mcpaudit2: the heights, the leaders' angle and the pen of one OK
   // Lane hdraw: the heights, those changed only (one undo step of their own); 既定に戻す puts them back too.
   {
     std::map<std::string, double> changed;
@@ -166,6 +168,7 @@ void MainWindow::showDrawingPenDialog() {
     reportError(QString::fromStdString(done.message()));
     return;
   }
+  step.keep();
   const doc::LinePen after = doc::insulationLinePen(modeler_.document());
   setStatus(tr("断熱ラインのペン：%1・%2 mm").arg(QString::fromStdString(doc::rgbText(after.rgb))).arg(after.width, 0, 'f', 2));
 }

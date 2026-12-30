@@ -31,10 +31,15 @@ class QTabBar;
 class QTableWidget;
 class QListWidget;
 class QPushButton;  // lane gui2
+class QDialog;
+class QDialogButtonBox;
+class QTabWidget;
+class Bnd_Box;
 
 namespace sbr::app {
 
 class StatusGuide;  // lane uifix3
+struct RowPlace;  // lane uiwin5 (RowPlaces.h)
 
 class AiBridge;
 class SnapSwitches;  // lane snaps
@@ -94,7 +99,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Furnishing, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Furnishing, Exterior, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -196,6 +201,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   class PileTool* pileTool() const;
   // Lane light1 (docs/lanes/light1.md, LightPanel.cpp): the 照明・電気 button, a room's proposal to accept, change or leave.
   void addLightToolbarButton(class QToolBar* bar);
+  void addExteriorToolbarButton(class QToolBar* bar);  // lane exterior3 (ExteriorWorksDialog.cpp)
   void showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal);
   void showHouseDevicesPanel();  // lane refcompare4: every room's proposal at once, put as 案
   // Lane refcompare5 (CircuitPanel.cpp): the 分電盤's circuits.
@@ -207,6 +213,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   class LightTool* lightTool() const;
   void showAtticStorageDialog();
   void removeEarthFloorOf(const doc::ObjectId& room);
+  void showFinishMaterialsDialog();  // docs/lanes/finishspec1.md: 仕上材の一覧 (FinishMaterialsDialog.cpp)
   void showSpecInputsDialog();  // docs/lanes/interior1.md: 特記仕様書の入力 (SpecInputsDialog.cpp)
   void showDetailDrawingsDialog();  // A6-6 (docs/lanes/kanabakari.md): which walls the 矩計図 are cut across, which rooms get a 展開図
   void showSiteHeightConditionsDialog();
@@ -279,14 +286,16 @@ class MainWindow : public QMainWindow, public ToolHost {
     QString file;          // the recovery model
     QString originalPath;  // the file it was being edited as ("" = untitled)
     QDateTime saved;
+    std::optional<FileStamp> seen{};  // that file as the session last saw it
   };
   // Recovery files of sessions that are no longer running (newest first).
   static std::vector<Recoverable> findRecoverable();
   static void discardRecovery(const Recoverable& r);
   // Opens it as unsaved changes to its original file (or untitled).
   bool recover(const Recoverable& r);
-  // Startup: asks whether to recover what an earlier session left.
-  void offerRecovery();
+  // Startup: asks whether to recover what an earlier session left. `opened`: the file the app was started with: only that
+  // file's work is asked about (what is left of others is said in the status bar).
+  void offerRecovery(const QString& opened = {});
   bool autosaveNow();
   // What the autosave timer does: the same, written on a thread of its own.
   void autosaveInBackground();
@@ -400,6 +409,7 @@ class MainWindow : public QMainWindow, public ToolHost {
 
  private:
   bool escapedIdle_ = false;  // lane uifuzz1: the last thing done was an Esc that found nothing (more) to give up
+  std::pair<QString, int> rowShown_;  // lane uiwin5: the table and the row 「この場所を見る」 left from
   int scheduleTab_ = -1;  // docs/lanes/energy1.md: the tab showSchedulesDialog opens on (-1: the first)
   std::string elementBasis(const doc::ObjectId& id) const;
   std::map<doc::ObjectId, std::string> elementBases_;  // per object of elements_, when selected
@@ -473,6 +483,12 @@ class MainWindow : public QMainWindow, public ToolHost {
   Lit lightThings(const std::vector<doc::ObjectId>& ids, bool inTheWay = false);  // inTheWay: red, as 当たる (lane uifix3)
   QString leavePlan();
   QString bringIntoView(const std::vector<doc::ObjectId>& ids, bool always);
+  // Lane uiwin5 (RowPlaces.cpp): from a row of a window's list to its thing, and back to the row.
+  void lightShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
+  QString bringBoxIntoView(const Bnd_Box& box, bool always);
+  void showRowPlace(const RowPlace& place);
+  void showMarkedRow(const doc::ObjectId& host, const TopoDS_Shape& marker);  // a review panel's row: the view goes only when it is not seen
+  QPushButton* addShowPlace(QDialog* dialog, QDialogButtonBox* buttons, QTabWidget* tabs = nullptr);
   void showOpeningInTheWay(const QString& target);
   void showPermitStage(int stage);  // 申請図の工程 at a stage (1-12), its first row still open
   void setUpSectionChip();
@@ -710,6 +726,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<FixtureTool> fixtureTool_;  // docs/lanes/fixtures.md
   std::unique_ptr<class FurnishingTool> furnishingTool_;  // docs/lanes/furniture1.md
   std::unique_ptr<class FenceTool> fenceTool_;  // lane smallfix6 (FenceTool.h)
+  std::unique_ptr<class ExteriorTool> exteriorTool_;  // lane exterior3 (ExteriorTool.h)
   std::unique_ptr<class PipeRunTool> pipeRunTool_;  // lane mep1 段 2 (PipeRunTool.h)
   std::unique_ptr<class PileTool> pileTool_;  // lane pile3 (PileTool.h)
   std::unique_ptr<class LightTool> lightTool_;  // lane light1 (LightTool.h)

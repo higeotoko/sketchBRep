@@ -51,6 +51,30 @@ std::string memberJointKey(const doc::Object& o) {
   return key.empty() ? "id:" + o.id : key;
 }
 
+namespace {
+bool isColumn(const doc::Object& o) {
+  const std::string kind = attr(o, "kind");
+  return kind == "column" || kind == "through_column";
+}
+int sharing(const doc::Document& d, const doc::Object& column) {
+  const std::string key = attr(column, "frame_key");
+  if (key.empty()) return 0;
+  return static_cast<int>(std::count_if(d.objects().begin(), d.objects().end(),
+                                        [&](const doc::Object& o) { return o.id != column.id && isColumn(o) && attr(o, "frame_key") == key; }));
+}
+std::string keyFor(const doc::Document& d, const json& input, const doc::Object& m) { return isColumn(m) ? columnJointKey(d, input, m) : memberJointKey(m); }
+}  // namespace
+
+std::string columnJointKey(const doc::Document& d, const json& input, const doc::Object& column) {
+  const std::string own = "id:" + column.id;
+  return input.value("members", json::object()).contains(own) || sharing(d, column) > 0 ? own : memberJointKey(column);
+}
+
+int columnsSharingSeat(const doc::Document& d, const json& input, const doc::Object& column) {
+  const json members = input.value("members", json::object());
+  return members.contains("id:" + column.id) || !members.contains(memberJointKey(column)) ? 0 : sharing(d, column);
+}
+
 const doc::Object* jointMember(const doc::Document& d, const doc::Object& o) {
   const std::string key = attr(o, "frame_key");
   if (attr(o, "kind") == "joint") {
@@ -166,9 +190,11 @@ Result<std::string> frameJointsWith(const doc::Document& d, const std::vector<do
       return R::failure(e->at("name").get<std::string>() + "は" + roleName(d, role) + "には選べません" +
                         (role == "brace" ? "（筋かいはたすき掛けの補強の行）" : jointUse(role) == "beam_seat" ? "（柱は受け金物の行）" : e->value("use", std::string()) == "beam_seat" ? "（柱の行です）" : "（筋かいの補強の行です）"));
     if (e && !listed(*e, role)) return R::failure(e->at("name").get<std::string>() + "は" + roleName(d, role) + "の行ではありません");
-    const std::string key = wholeRole ? role : memberJointKey(*m);
-    if (!done.insert(key).second) continue;
     auto& group = input[wholeRole ? "roles" : "members"];
+    if (!wholeRole && isColumn(*m) && sharing(d, *m) == 0) group.erase("id:" + m->id);  // its number is its own (again): kept by that, which a rebuilt frame keeps
+    const std::string key = wholeRole ? role : keyFor(d, input, *m);
+    if (!done.insert(key).second) continue;
+    if (!wholeRole) group.erase(memberJointKey(*m));  // (one kept by a number columns share is counted for none of them)
     if (spec.empty()) {
       group.erase(key);
       continue;
@@ -191,12 +217,12 @@ json frameJointsReport(const doc::Document& d, const std::vector<doc::ObjectId>&
     const doc::Object* m = o ? jointMember(d, *o) : nullptr;
     if (!m) continue;
     const std::string role = attr(*m, "kind"), use = jointUse(role);
-    json item = {{"id", id}, {"member", m->id}, {"key", memberJointKey(*m)}, {"role", role}, {"use", use}};
+    json item = {{"id", id}, {"member", m->id}, {"key", keyFor(d, input, *m)}, {"role", role}, {"use", use}};
     json rows = json::array();
     for (const auto& e : specs)
       if (e.value("use", std::string()) == use && listed(e, role)) rows.push_back(e.at("id"));
     item["choices"] = rows;
-    if (const auto c = jointChoice(specs, input, memberJointKey(*m), role, use)) {
+    if (const auto c = jointChoice(specs, input, keyFor(d, input, *m), role, use)) {
       item["spec"] = c->input.value("spec", std::string());
       item["where"] = c->where;
       if (c->input.contains("product")) item["product"] = c->input.at("product");

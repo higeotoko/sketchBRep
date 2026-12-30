@@ -1272,6 +1272,51 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     // names them "<frame> 1FL", "<frame> 2FL"): a brace whose lower end is from 400 mm under that floor's level to
     // 400 mm under the next floor's is in it. Without such levels, the braces' lower ends grouped by height (400 mm
     // apart at least), lowest first, matched to the floors in their order (bottom to top).
+    const auto isBrace = [&](const json& w) {
+      if (table.is_null() || !table.contains("entries")) return false;
+      for (const char* key : {"spec", "spec2"}) {
+        if (!w.contains(key) || !w.at(key).is_string()) continue;
+        const auto& entries = table.at("entries");
+        const std::string spec = w.at(key);
+        // lane wallrates3: a brace row the frame does not make (鉄筋の筋かい: frame_member false) is not compared
+        if (entries.contains(spec) && entries.at(spec).value("brace", false) && entries.at(spec).value("frame_member", true))
+          return true;
+      }
+      return false;
+    };
+    // Lane codereview14: for the screen (support_only): a 筋かい's wall is off when one of its own runs through an opening, by the same
+    // question and in the same words as below; an opening it only passes under was marked off beside a wall that counts.
+    if (supportOnly && hasTimberFrame(d, scoped ? frame : std::string())) {
+      std::map<std::string, std::string> through;
+      for (const auto& m : doc::membersThroughOpenings(d).members)
+        if (m.kind == "brace") through[m.id] = m.hostName + " の " + m.opening;
+      const auto braces = through.empty() ? decltype(frameBraces(d, std::string())){} : frameBraces(d, scoped ? frame : std::string());
+      std::size_t index = 0;
+      for (const auto& w : in.at("walls")) {
+        Wall& wall = walls[index++];
+        if (through.empty() || !wall.geometric || wall.semi || !isBrace(w)) continue;
+        std::optional<double> foot;
+        for (const auto& level : d.settings().levels)
+          if (doc::levelNameOfFloor(level.name, wall.floor) && (!foot || level.elevation < *foot)) foot = level.elevation;
+        const bool alongX = wall.direction == "X";
+        std::set<std::string> places;
+        for (const auto& b : braces) {
+          if (!b.evaluable || b.alongX != alongX || !through.count(b.id) || !foot || b.low.at.Z() < *foot - 400) continue;
+          bool upper = false;  // of a storey over this one
+          for (const auto& other : in.at("floors"))
+            for (const auto& level : d.settings().levels)
+              upper = upper || (doc::levelNameOfFloor(level.name, other.value("id", std::string())) && level.elevation > *foot + 1500 && b.low.at.Z() >= level.elevation - 400);
+          const double s0 = std::min(alongX ? b.a.X() : b.a.Y(), alongX ? b.b.X() : b.b.Y()), s1 = std::max(alongX ? b.a.X() : b.a.Y(), alongX ? b.b.X() : b.b.Y());
+          if (upper || std::abs((alongX ? b.a.Y() : b.a.X()) - wall.line) > 60 || std::abs((alongX ? b.b.Y() : b.b.X()) - wall.line) > 60 ||
+              std::min(s1, wall.b) - std::max(s0, wall.a) < 1)
+            continue;
+          places.insert(through.at(b.id));
+        }
+        std::string where;
+        for (const auto& p : places) where += (where.empty() ? "" : "、") + p;
+        if (!where.empty()) wall.result["through_opening"] = where;
+      }
+    }
     if (!supportOnly && hasTimberFrame(d, scoped ? frame : std::string())) {
       const auto braces = frameBraces(d, scoped ? frame : std::string());
       std::vector<double> storeyFeet;
@@ -1308,18 +1353,6 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         for (std::size_t i = 0; i < storeyFeet.size(); ++i)
           if (z >= storeyFeet[i] - 400) k = static_cast<int>(i);
         return k;
-      };
-      const auto isBrace = [&](const json& w) {
-        if (table.is_null() || !table.contains("entries")) return false;
-        for (const char* key : {"spec", "spec2"}) {
-          if (!w.contains(key) || !w.at(key).is_string()) continue;
-          const auto& entries = table.at("entries");
-          const std::string spec = w.at(key);
-          // lane wallrates3: a brace row the frame does not make (鉄筋の筋かい: frame_member false) is not compared
-          if (entries.contains(spec) && entries.at(spec).value("brace", false) && entries.at(spec).value("frame_member", true))
-            return true;
-        }
-        return false;
       };
       // Lane facepanel (M-7): a wall whose 面材 the frame was asked to make (add_bearing_wall: its panel and bearing_wall
       // record) is counted only as the frame has it: its sheets (wall_panel, bearing_wall = its id).
@@ -1472,7 +1505,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (const auto* o = d.find(b.id); o && needThick > 0) {
             const auto made = frameMemberObject(d, *o);
             const auto* bar = std::get_if<doc::LinearMember>(&(made ? *made : *o).recipe.base);
-            if (bar && (std::min(bar->section.width, bar->section.depth) < needThick - 0.5 || std::max(bar->section.width, bar->section.depth) < needWide - 0.5))
+            if (bar && (std::min(bar->section.width, bar->section.depth) < needThick - 1e-6 || std::max(bar->section.width, bar->section.depth) < needWide - 1e-6))
               thin += (thin.empty() ? "" : "、") + b.name;
           }
           for (const auto* e : {&b.low, &b.high})
@@ -1611,7 +1644,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           wall.result["reasons"].push_back(why + "。耐力壁として数えません");
           continue;
         }
-        if (where.partial || (!wall.semi && !supportOnly)) continue;  // (a brace's: with the frame's braces, above)
+        if (where.partial || !wall.semi) continue;  // (a brace's: with the frame's braces, above)
         if (!openings) openings = doc::openingSchedule(d).rows;
         for (const doc::OpeningRow& r : *openings) {
           const bool alongX = where.alongX;

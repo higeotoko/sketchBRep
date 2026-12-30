@@ -3,6 +3,7 @@
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"
 #include "KeptArguments.h"  // lane fuzz1
+#include "LayerMarks.h"  // lane finishspec1
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/ConstructionRoofParts.h"  // lane roofparts1
 #include "sbr/ConstructionGuide.h"
@@ -13,6 +14,7 @@
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/PlanDetails.h"
@@ -36,6 +38,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane nobori6: eaveBeamTopZ
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"  // lane permitreview2
 #include "sbr/doc/SubmissionSet.h"  // lane persona5: lawNotJudgedAside
 #include "sbr/doc/SheetParts.h"  // lane drawlabels (D-22)
 #include "sbr/doc/ColumnCheck.h"
@@ -1630,6 +1633,24 @@ std::string formatMm(double v) {
 
 }  // namespace
 
+std::vector<Item> layerMarks(double x0, double y0, double x1, double y1, bool upright, const std::vector<LayerBand>& layers, double scale,
+                             std::set<int>& patterns) {  // lane finishspec1
+  std::vector<HatchBand> bands;
+  double d = 0.0;
+  for (const LayerBand& l : layers) {
+    const int filled = l.filled.empty() ? 0 : insulationPatternOf(l.filled) ? insulationPatternOf(l.filled) : 3;
+    bands.push_back({d, d + l.thickness, hatchPattern(l.name, l.role, filled, true)});
+    if (bands.back().pattern != 0) patterns.insert(bands.back().pattern);
+    d += l.thickness;
+  }
+  Item face;
+  face.kind = Item::Kind::Fill;
+  face.points = {gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y0), gp_Pnt2d(x1, y1), gp_Pnt2d(x0, y1)};
+  std::vector<Item> out;
+  hatchFace(face, upright ? -x0 : y1, upright ? 1.0 : 0.0, upright ? 0.0 : -1.0, bands, 1.5 * scale, out);
+  return out;
+}
+
 std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale, const std::string& text) {
   return insulationZigzag(a, b, thickness, scale, text);
 }
@@ -2527,7 +2548,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (!route.slope.empty()) text += " i=" + route.slope;
         if (exterior)  // lane refcompare5: for the work, what the two basins' 管底 give
           for (const doc::DrainageFall& f : doc::drainageFalls(drainage))
-            if (&drainage.routes[f.route] == &route)
+            if (&drainage.routes[f.route] == &route && !f.calculated)  // lane exterior3: not back from the slope itself
               text += "（管底から " + f.slope() + (f.uphill() || f.differs() ? "・要確認" : "") + "）";
         view.bracingMarks.push_back(View::BracingMark::led(at.Translated(left * (2.0 * sp)), at, text, view.markTextHeight));  // lane draftfix2 (A-7)
         // Lane drawpolish3 (例題E・F・N 配置図「雨水管 VUφ100」, its leader under 「汚 No.1」): the other places along the pipe.
@@ -4028,16 +4049,21 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // distance to the projection stays a note then (drawn as before without walls).
     std::vector<std::string> marksNotes;
     bool wallDistances = false;
+    // Lane tablefix 9: the cliff given, after the 擁壁's words where they are (no line of its own on a full sheet). Lane
+    // permitreview2: on the 地盤面算出表's plan too (it said 「擁壁：なし」 alone beside a 配置図 with a cliff).
+    const auto addCliff = [&] {
+      const std::string cliff = doc::cliffPlanNote(document);
+      if (cliff.empty()) return;
+      const auto wall = std::find(view.calculationNotes.begin(), view.calculationNotes.end(), std::string("擁壁：なし"));
+      if (wall != view.calculationNotes.end()) *wall += "　" + cliff;
+      else view.calculationNotes.push_back(cliff);
+    };
+    if (spec.title == "地盤面算出表" && !exterior) addCliff();
     if (spec.title != "地盤面算出表" && !exterior) {
       const auto before = view.calculationNotes.size();
       wallDistances = detail::addSitePlanMarks(document, spec, view, all);
       detail::addDistrictSitePlanMarks(document, spec, view);  // lane district2
-      // Lane tablefix 9: the cliff given, after the 擁壁's words where they are (no line of its own on a full sheet).
-      if (const std::string cliff = doc::cliffPlanNote(document); !cliff.empty()) {
-        const auto wall = std::find(view.calculationNotes.begin(), view.calculationNotes.end(), std::string("擁壁：なし"));
-        if (wall != view.calculationNotes.end()) *wall += "　" + cliff;
-        else view.calculationNotes.push_back(cliff);
-      }
+      addCliff();
       marksNotes.assign(view.calculationNotes.begin() + static_cast<std::ptrdiff_t>(before), view.calculationNotes.end());
       view.calculationNotes.resize(before);
     }
@@ -5977,6 +6003,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (!ground.note.empty()) view.calculationNotes.push_back(ground.note);
         if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite)  // lane tablefix 9: the whole of it on the sections
           if (const std::string cliff = doc::cliffSectionNote(document); !cliff.empty()) view.calculationNotes.push_back(cliff);
+        if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite)  // lane permitreview2 (規則1条の3 表二（十六）)
+          if (std::string under = doc::underfloorSectionNote(document); !under.empty()) view.calculationNotes.push_back(std::move(under));
         const double step = 4.0 * sp, len = 2.0 * sp;
         // The symbol only past the building's ends: under the building the span dimensions are read.
         for (const auto& [from, to] : {std::make_pair(u0, left), std::make_pair(rightmost, u1)})
@@ -6369,6 +6397,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (spec.kind != ViewKind::Plan || !doc::storeyPlan(spec) || !spec.bracingFloor.empty() || spec.insulation) continue;
           // Lane light1: the lights, switches, outlets and air conditioners only on the 電灯・コンセント図, which has no others.
           if (const auto light = o.attributes.find("device"); electrical || (light != o.attributes.end() && doc::isLightDeviceKind(light->second))) continue;
+          // Lane exterior3: the site's own on the 外構図; a 散水栓 on the work's services plan too.
+          else if (light != o.attributes.end() && doc::isSiteDeviceKind(light->second) && !(light->second == "ground_tap" && spec.mep && spec.workInFull)) continue;
           const double cutZ = spec.frame.Location().Z();
           double nextFloor = cutZ + 3000.0;
           for (const doc::FloorLevel& l : document.settings().levels)
@@ -7285,6 +7315,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             body = seen;  // (the mark is moved along it below: along what is drawn only)
           }
         }
+      // Lane workset2 (例題K: a beam across the line a 伏図 is parted at had its mark on one of the two sheets): on the other too, in
+      // the middle of what is drawn there.
+      if (spec.workInFull && spec.kind == ViewKind::Plan && spec.window && body.size() >= 3) {
+        const auto& w = *spec.window;
+        double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
+        for (const gp_Pnt2d& q : body) u0 = std::min(u0, q.X()), u1 = std::max(u1, q.X()), v0 = std::min(v0, q.Y()), v1 = std::max(v1, q.Y());
+        const bool level = std::min(u1 - u0, v1 - v0) < 400.0, out = pointed.X() < w[0] || pointed.X() > w[2] || pointed.Y() < w[1] || pointed.Y() > w[3];
+        u0 = std::max(u0, w[0]), u1 = std::min(u1, w[2]), v0 = std::max(v0, w[1]), v1 = std::min(v1, w[3]);
+        if (level && u1 > u0 && v1 > v0 && std::max(u1 - u0, v1 - v0) > 800.0) {
+          if (out) pointed = gp_Pnt2d((u0 + u1) / 2, (v0 + v1) / 2);
+          body = {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};  // (the mark is moved along it below: not off the sheet)
+        }
+      }
       view.members.push_back({pointed, mark + " " + part.at("section").get<std::string>(), std::move(body), role,
                               part.value("role_name", role),
                               part.contains("part_material") ? part.at("part_material").get<std::string>() : materialOf(role)});  // lane roofparts1
@@ -7808,7 +7851,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (spec.kind == ViewKind::Plan && !spec.framingPreset.empty())
       fits.erase(std::remove_if(fits.begin(), fits.end(),
                                 [&](const doc::SiteFit& f) {
-                                  return f.kind.rfind("joint_", 0) == 0 && std::none_of(f.ids.begin(), f.ids.end(), [&](const doc::ObjectId& id) {
+                                  static const std::set<std::string> kOfTimber = {"column_short", "stub_beam", "rafter_span", "beam_over_receiver"};  // lane workset2
+                                  return (f.kind.rfind("joint_", 0) == 0 || kOfTimber.count(f.kind)) && std::none_of(f.ids.begin(), f.ids.end(), [&](const doc::ObjectId& id) {
                                            const doc::Object* o = document.find(id);
                                            return o && selected(document, *o, spec, true);
                                          });
@@ -7921,6 +7965,15 @@ std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, cons
     seg(P(-1.0, -1.0), P(1.0, 1.0));
     seg(P(-1.0, 1.0), P(1.0, -1.0));
   } else {
+    if (const doc::SiteDeviceKind* site = doc::siteDeviceKind(kind)) {  // lane exterior3
+      box(1.7, 1.7);
+      Item w;
+      w.kind = Item::Kind::Text;
+      w.pen = Pen::Text;
+      w.points = {at};
+      w.text = site->word, w.height = 2.5, w.hAlign = w.vAlign = 1;
+      out.push_back(std::move(w));
+    }
     for (Item& i : mepSymbol(kind, at, unit)) out.push_back(std::move(i));  // lane mep1
     // Lane ceiling1: a kind with no symbol of its own yet is still seen, and the legend (of the same symbol) names it.
     // The lights and the like have theirs (lane light1), the same on the 天井伏図 as on the 電灯・コンセント図.

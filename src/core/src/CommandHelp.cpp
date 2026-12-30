@@ -1,4 +1,5 @@
 #include "CommandHelp.h"
+#include "CommandHints.h"  // lane mcpaudit2
 
 #include <algorithm>
 #include <cctype>
@@ -264,7 +265,8 @@ json shortSheets(json r, json& left) {
 }
 
 const std::map<std::string, std::pair<Short, const char*>>& shorts() {
-  static const std::map<std::string, std::pair<Short, const char*>> table = {
+  static const std::map<std::string, std::pair<Short, const char*>> table = [] {
+    std::map<std::string, std::pair<Short, const char*>> own = {
       {"list_objects", {shortObjects, "the objects not inside a group with id, name, kind and how many are inside, and a count per kind"}},
       {"list_openings", {shortOpenings, "id, index, sizes, places, mark, product and the fitting's type"}},
       {"generate_frame", {shortFrame, "frame, status, counts, warnings, opening_alignment, apply"}},
@@ -279,7 +281,10 @@ const std::map<std::string, std::pair<Short, const char*>>& shorts() {
       {"check_drawing_set", {shortSheets, "only the sheets with something found"}},
       {"render_drawing_set", {shortSheets, "the notes and the PDF without each sheet's path"}},
       {"export_drawing_set", {shortSheets, "the notes without each sheet's path"}},
-  };
+    };
+    own.insert(moreShorts().begin(), moreShorts().end());  // lane mcpaudit2
+    return own;
+  }();
   return table;
 }
 
@@ -354,8 +359,9 @@ json briefStep(const std::string& command, json result) {
   // What a person or an AI has to act on is never cut.
   static const std::set<std::string> kept = {"warnings", "warning", "missing", "notes", "notice", "notices", "unassessed", "unresolved", "error", "status", "reason"};
   constexpr std::size_t kMost = 240;
-  result.erase("left_out");
   json out = json::object(), left = json::array();
+  if (const auto before = result.find("left_out"); before != result.end() && before->is_array()) left = *before;  // lane codereview14: brief's own
+  result.erase("left_out");
   for (const auto& [key, value] : result.items()) {
     if (kept.count(key) || !(value.is_array() || value.is_object() || value.is_string()) || value.dump().size() <= kMost) {
       out[key] = value;
@@ -376,7 +382,8 @@ std::string argumentLine(const std::string& command, const json& schema) {
   for (const json& r : schema.value("required", json::array())) required.insert(r.get<std::string>());
   std::string line;
   const auto add = [&](const std::string& key, const json& property) {
-    const std::string type = typeName(property);
+    std::string type = typeName(property);
+    if (const std::string unit = unitOf(command, "", key); !unit.empty() && type.find("number") != std::string::npos) type += ", " + unit;  // lane mcpaudit2
     line += (line.empty() ? "" : ", ") + key;
     if (!type.empty() || required.count(key))
       line += " (" + type + (required.count(key) ? (type.empty() ? "required" : ", required") : "") + ")";
@@ -595,13 +602,15 @@ const json& workOrder() {
          "見付面積は呼んだ時の形の値。後で庇・ポーチ・バルコニー・屋根を変えたら、structure_assist をもう 1 回呼んで入れ直す。",
          "壁は add_bearing_walls 1 回でまとめて。通りの名前は X1/Y3 の形。基礎も作り直される。effect.fails_after が 0 になるまで配置を変える。",
          "一部だけ直す時は set_wall_calculation {inputs, merge: true}。"]},
-{"title": "設備・機器・器具", "commands": ["fixture_catalog", "place_fixture", "place_furnishing", "place_device", "set_room_ventilation", "set_equipment", "set_electrical_service", "set_pipe_materials", "set_site_drainage", "apply_pipe_routes"],
+{"title": "設備・機器・器具", "commands": ["fixture_catalog", "place_fixture", "place_furnishing", "set_detail_inputs", "place_device", "set_room_ventilation", "set_equipment", "set_electrical_service", "set_pipe_materials", "set_site_drainage", "apply_pipe_routes"],
  "how": ["place_device の devices と place_fixture の fixtures は、まとめて 1 回で置ける。",
-         "造作（玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・手すりなど）は place_furnishing。position は室の中の点で、近い壁に背が付く。寸法・材料は change_furnishing。",
+         "造作（玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・手すり・紙巻器・タオル掛け・鏡・物干し金物・カーテンレール・ニッチ・吹抜けと階段の柵・式台など）は place_furnishing。position は室の中の点で、近い壁（式台は上がり框）に背が付く。寸法・材料は change_furnishing。",
+         "階段・上がり框と土間・バルコニー・屋上の床の納まり（板の厚さ・材・留め方・防水の立上り）は、detail_inputs {} で項目を見て、決まった物だけ set_detail_inputs で入れる。空は実施図の部分詳細図に「未入力」と出る。",
          "換気の道：給気口 → 居室 → アンダーカット（place_device の undercut、戸ごと）→ 換気扇。居室の戸にアンダーカットが無いと経路がつながらない。",
          "ガスこんろ・フードは fuel・heat・hood・flow_m3h・flow_source まで入れる。"]},
-{"title": "材料・仕様・省エネ", "commands": ["spec_inputs", "set_spec_inputs", "set_interior_materials", "set_structural_materials", "set_beam_timber", "set_structural_specs", "set_foundation_ground", "set_insulation", "set_energy_route", "energy_document_review"],
+{"title": "材料・仕様・省エネ", "commands": ["spec_inputs", "set_spec_inputs", "finish_materials", "set_finish_materials", "set_interior_materials", "set_structural_materials", "set_beam_timber", "set_structural_specs", "set_beam_holes", "set_foundation_ground", "set_insulation", "set_energy_route", "energy_document_review"],
  "how": ["spec_inputs {} の missing[] に、足りない項目と入れる命令（command）がある。上から入れる。",
+         "仕上材のメーカー・品番・色は set_finish_materials の materials に全部並べて 1 回で。同じ材は 1 度だけ（全部の図に出る）。人が言っていない製品名・数値は書かず、未入力のままにする。",
          "断熱は壁・天井（または屋根）・床の 3 か所。"]},
 {"title": "高さ・防火・採光", "commands": ["set_site_ground", "set_height_study", "height_study", "fire_envelope", "set_fire_envelope", "set_fire_spread_conditions", "apply_daylight_factors"],
  "how": ["set_site_ground は samples（接地外周の [X, Y, 高さ]）だけで外周も作る。building に架構の id を渡し、測点を見た上で confirm_building_placement: true。",
@@ -677,7 +686,8 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {10, "高さ制限の条件", "set_site_height_conditions"}, {10, "高さ制限との照合", "set_height_study"},
       {10, "道路斜線の高さの入力", "set_height_study"}, {10, "延焼ライン", "set_fire_spread_conditions"},
       {10, "外壁の防火", "set_fire_envelope"}, {10, "屋根の構造", "set_fire_envelope"}, {10, "軒裏の防火", "set_fire_envelope"},
-      {10, "外壁の後退距離", "set_project_outline"}, {10, "地盤（GL）", "set_levels"}, {10, "断面の切る位置", "set_section"},
+      {10, "外壁の後退距離", "set_project_outline"}, {10, "建蔽率（法第53条）", "set_project_outline"}, {10, "高さの限度（法第55条）", "set_project_outline"},
+      {10, "地盤（GL）", "set_levels"}, {10, "断面の切る位置", "set_section"},
       {10, "日影規制", "set_shadow_conditions"},
       {11, "塀", "set_site_fences"}, {11, "建具の符号", "fix_opening_marks"},
       {12, "設計・工事監理ができる建築士", "set_project_outline"}, {12, "人の確認", "confirm_permit_stage"},

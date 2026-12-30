@@ -569,7 +569,8 @@ FixtureDetails fixtureDetails(const Object& object, const FixtureInfo& f) {
   const Object* o = &object;
   out.tap = outletOf(attr(*o, "fixture_tap"));
   out.drain = outletOf(attr(*o, "fixture_drain"));
-  for (FixtureOutlet* p : {&out.tap, &out.drain})
+  if (f.kind == "unit_bath") out.reheat = outletOf(attr(*o, "fixture_reheat"));  // lane detailrest3
+  for (FixtureOutlet* p : {&out.tap, &out.drain, &out.reheat})
     if (f.mirrored && p->side && *p->side != 0) p->side = -*p->side;
   const auto at = [&](const FixtureOutlet& p) -> std::optional<gp_Pnt> {
     if (!p.side || !p.back || !f.product) return std::nullopt;
@@ -578,6 +579,7 @@ FixtureDetails fixtureDetails(const Object& object, const FixtureInfo& f) {
   };
   out.tapAt = at(out.tap);
   out.drainAt = at(out.drain);
+  out.reheatAt = at(out.reheat);
   out.positionSource = attr(*o, "fixture_position_source");
   out.partNumber = attr(*o, "fixture_part_number");
   out.accessories = attr(*o, "fixture_accessories");
@@ -596,17 +598,18 @@ Status setFixtureOutlets(Modeler& modeler, const ObjectId& id, const std::string
   if (!now) return Status::failure("衛生器具ではありません：" + id);
   FixtureDetails d = fixtureDetails(modeler.document(), *now);
   const auto none = [](const json& v) { return v.is_null() || (v.is_string() && v.get<std::string>().empty()); };
-  for (const auto& [key, outlet, label] : {std::tuple<const char*, FixtureOutlet*, const char*>{"tap", &d.tap, "水栓"}, {"drain", &d.drain, "排水"}}) {
+  for (const auto& [key, outlet, label] : {std::tuple<const char*, FixtureOutlet*, const char*>{"tap", &d.tap, "水栓"}, {"drain", &d.drain, "排水"}, {"reheat_outlet", &d.reheat, "追焚きの口"}}) {
     if (!a.contains(key)) continue;
+    if (outlet == &d.reheat && now->kind != "unit_bath" && !none(a.at(key))) return Status::failure("追焚きの口の位置は、浴室（ユニットバス）だけに入れます");
     const json& given = a.at(key);
     if (none(given)) {
       *outlet = {};
       continue;
     }
-    if (!given.is_object()) return Status::failure(std::string(label) + "の位置は {side_mm, back_mm" + (outlet == &d.tap ? ", height_mm" : "") + "} です");
+    if (!given.is_object()) return Status::failure(std::string(label) + "の位置は {side_mm, back_mm" + (outlet != &d.drain ? ", height_mm" : "") + "} です");
     for (const auto& [name, value] : given.items()) {
       std::optional<double>* to = name == "side_mm" ? &outlet->side : name == "back_mm" ? &outlet->back
-                                  : name == "height_mm" && outlet == &d.tap ? &outlet->height : nullptr;
+                                  : name == "height_mm" && outlet != &d.drain ? &outlet->height : nullptr;
       if (!to) return Status::failure(std::string(label) + "の位置に " + name + " はありません");
       if (none(value)) {
         to->reset();
@@ -627,15 +630,15 @@ Status setFixtureOutlets(Modeler& modeler, const ObjectId& id, const std::string
     if (d.positionSource.size() > 300 || d.positionSource.find_first_of("\r\n") != std::string::npos)
       return Status::failure("位置の資料は 1 行、300 バイトまで（漢字で約 100 字）です");
   }
-  for (FixtureOutlet* p : {&d.tap, &d.drain})
+  for (FixtureOutlet* p : {&d.tap, &d.drain, &d.reheat})
     if (now->mirrored && p->side && *p->side != 0) p->side = -*p->side;
-  const std::string tap = outletKept(d.tap), drain = outletKept(d.drain);
+  const std::string tap = outletKept(d.tap), drain = outletKept(d.drain), reheat = outletKept(d.reheat);
   // (Lane detailrest2: the pipes joined to it go with its tap and drain, in the same step: Modeler::followPipes.)
   CommandStack& history = modeler.history();
   history.beginGroup("Fixture Outlets");
-  for (const auto& [key, value] : {std::pair<const char*, std::string>{"fixture_tap", tap}, {"fixture_drain", drain},
+  for (const auto& [key, value] : {std::pair<const char*, std::string>{"fixture_tap", tap}, {"fixture_drain", drain}, {"fixture_reheat", reheat},
                                    {"fixture_position_source", d.positionSource},
-                                   {"fixture_outlets_for", tap.empty() && drain.empty() ? std::string() : now->productId}})
+                                   {"fixture_outlets_for", tap.empty() && drain.empty() && reheat.empty() ? std::string() : now->productId}})
     if (const Status s = modeler.setAttribute({id}, key, value); !s) {
       history.abortGroup();
       return s;

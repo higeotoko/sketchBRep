@@ -24,6 +24,7 @@ add_library(sbr_ui STATIC
   SnapUi.cpp SnapUi.h  # lane snaps (docs/lanes/snaps.md)
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
   FenceTool.cpp FenceTool.h  # lane smallfix6
+  ExteriorTool.cpp ExteriorTool.h  # lane exterior3
   FollowGhost.cpp FollowGhost.h  # lane perf6 (docs/lanes/perf6.md)
   PileTool.cpp PileTool.h PilePanel.cpp  # lane pile3 (docs/lanes/pile3.md)
   IntersectMenu.cpp  # lane intersect (docs/lanes/intersect.md)
@@ -45,6 +46,7 @@ add_library(sbr_ui STATIC
   PipeRunTool.cpp  # docs/lanes/mep1.md 段 2
   LightTool.cpp LightTool.h LightPanel.cpp  # docs/lanes/light1.md
   CircuitPanel.cpp JoinerySpecDialog.cpp JoinerySpecDialog.h  # docs/lanes/refcompare5.md
+  DetailInputsDialog.cpp DetailInputsDialog.h  # docs/lanes/partdetail2.md
   VentilationCalcDialog.cpp
   EnvelopeInputDialog.cpp  # docs/lanes/energy1.md
   EnergyDocumentDialog.cpp  # docs/lanes/energy3.md
@@ -58,6 +60,8 @@ add_library(sbr_ui STATIC
   DistrictPlanDialog.cpp  # lane district
   SashDialog.cpp  # docs/lanes/sash.md
   SpecInputsDialog.cpp  # docs/lanes/interior1.md
+  FinishMaterialsDialog.cpp SheetTable.cpp SheetTable.h  # docs/lanes/finishspec1.md
+  SpecClausesPage.cpp SpecClausesPage.h BeamHolesPage.cpp BeamHolesPage.h
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md
   LoweredFloorDialog.cpp  # docs/lanes/refbuild3.md
@@ -82,6 +86,7 @@ add_library(sbr_ui STATIC
   StructureFixesUi.cpp  # docs/lanes/fix1.md
   SiteFitFixUi.cpp  # docs/lanes/sitefix1b.md
   ShowThingsUi.cpp  # docs/lanes/uxwalk3.md
+  RowPlaces.cpp RowPlaces.h  # docs/lanes/uiwin5.md
   PanelFrameRows.cpp  # docs/lanes/gui2.md (docs/453 §2.3)
   DwgConverter.cpp DwgConverter.h
   FittingExtrasRow.cpp FittingExtrasRow.h  # docs/lanes/fittings1.md
@@ -116,6 +121,7 @@ add_library(sbr_ui STATIC
   CrashLog.cpp CrashLog.h
   HelpWindow.cpp HelpWindow.h
   SunDialog.cpp SunDialog.h
+  UndoStep.h KeptAnswers.cpp KeptAnswers.h ScreenInputs.cpp ScreenInputs.h  # lane mcpaudit2
 )
 target_include_directories(sbr_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
                           PRIVATE ${PROJECT_SOURCE_DIR}/assets/materials/builtin/integration)

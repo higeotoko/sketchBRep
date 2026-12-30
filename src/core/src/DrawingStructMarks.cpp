@@ -41,6 +41,9 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/EarthFloor.h"  // lane workset2
+#include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/SheetParts.h"
 #include "sbr/doc/SiteFit.h"
 
 namespace sbr::draw::detail {
@@ -66,6 +69,19 @@ std::optional<Box3> boxOf(const doc::Document& document, const doc::Object& o) {
   Box3 r{};
   b.Get(r.x0, r.y0, r.z0, r.x1, r.y1, r.z1);
   return r;
+}
+
+// Lane workset2 (例題J・K: 「床の全面に張る」 over the earth floor and the open well): where the boards stop.
+std::string openFloorWords(const doc::Document& document, const std::string& preset) {
+  std::string words;
+  if (preset == "first_floor") {
+    if (!doc::earthFloorsIn(document).empty()) words = "土間";
+  } else {
+    bool stair = false, open = false;
+    for (const doc::FloorHole& h : doc::floorHoles(document, preset)) (h.stair ? stair : open) = true;
+    words = stair && open ? "階段・吹抜けの開口" : stair ? "階段の開口" : open ? "床の開口" : "";
+  }
+  return words.empty() ? words : "（" + words + "は除く）";
 }
 
 Item segment(const gp_Pnt2d& a, const gp_Pnt2d& b, Pen pen = Pen::Visible) {
@@ -429,7 +445,7 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       const std::string nails = doc::structuralSpecsOf(document).floorNailing;
       view.calculationNotes.push_back("床下地合板：" + (kind.empty() ? std::string("種類 未入力（構造・材料の入力）") : kind) + "　厚 " + t +
                                       " mm　くぎ・間隔 " + (nails.empty() ? std::string("未入力（構造の仕様）") : nails) +
-                                      "　床の全面に張る（割付は描いていない。符号は部材符号表）。");
+                                      "　床の全面に張る" + openFloorWords(document, preset) + "（割付は描いていない。符号は部材符号表）。");
       // Lane drawpolish1: the product's own thickness in its name (構造用合板 t28) beside a storey drawn with another: which
       // one to buy cannot be read.
       for (std::size_t p = kind.find('t'); p != std::string::npos; p = kind.find('t', p + 1)) {
@@ -519,6 +535,24 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       columnSymbol(view, toLocal, *b, b->z0, kind == "through_column", ColumnStyle::Box, paper, false, throughRingRadius(document, paper));
       standing.push_back({*b, kind == "through_column"});
     }
+    // Lane workset2 (例題F・K: a △ drawn in a 人通口, where there is no concrete to cast it in): the stem's openings.
+    std::vector<Box3> passages;
+    for (const doc::Object& o : document.objects()) {
+      const nlohmann::json plan = nlohmann::json::parse(attribute(o, "foundation_plan"), nullptr, false);
+      if (!plan.is_object() || !plan.contains("inputs")) continue;
+      const double half = plan.at("inputs").value("stem_width", 150.0) / 2;
+      for (const auto& p : doc::foundationPassageRows(plan)) {
+        if (!p.is_object() || !p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
+        const double x = p.at("at")[0], y = p.at("at")[1], w = p.value("width", 600.0) / 2;
+        const bool alongX = std::abs(p.at("along")[0].get<double>()) > 0.5;
+        Box3 b{};
+        b.x0 = x - (alongX ? w : half), b.x1 = x + (alongX ? w : half), b.y0 = y - (alongX ? half : w), b.y1 = y + (alongX ? half : w);
+        passages.push_back(b);
+      }
+    }
+    const auto overPassage = [&](double x, double y) {
+      return std::any_of(passages.begin(), passages.end(), [&](const Box3& b) { return x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1; });
+    };
     // The hold-down anchor bolts: at the first storey's columns whose foot takes an 引き寄せ金物, beside the column on the
     // sill running from it (the inner side first), as ◎ (a ring round the bolt's ●).
     bool evaluated = false;
@@ -570,7 +604,7 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
           const double x = cx + w.X() * (off + step * paper), y = cy + w.Y() * (off + step * paper);
           bool onSill = false;
           for (const Box3& s : sills) onSill = onSill || (x >= s.x0 - 1 && x <= s.x1 + 1 && y >= s.y0 - 1 && y <= s.y1 + 1);
-          if (!onSill) continue;
+          if (!onSill || overPassage(x, y)) continue;
           if (clearOfBolts(x, y)) {
             spot = gp_Pnt(x, y, sillTop);
             break;

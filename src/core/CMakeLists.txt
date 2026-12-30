@@ -49,6 +49,7 @@ add_library(sbr_core STATIC
   src/SheetAgreement.cpp  # lane energyfix
   src/SiteFit.cpp  # lane sitefix1
   src/SiteFitWork.cpp  # lane drawpolish4
+  src/SiteFitFraming.cpp  # lane workset2
   src/SiteFitPlaces.cpp  # lane examplefix2
   src/VentOutlets.cpp  # lane drawpolish1
   src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
@@ -75,6 +76,14 @@ add_library(sbr_core STATIC
   src/FoundationSectionDraw.cpp  # docs/lanes/rebardraw1.md
   src/SectionInk.cpp  # docs/lanes/rebardraw1.md
   src/RebarShapes.cpp  # docs/lanes/rebardraw1.md
+  src/HardwareShapes.cpp  # docs/lanes/jointdraw1.md
+  src/DetailInputs.cpp src/EntrancePlatform.cpp  # docs/lanes/partdetail2.md
+  src/DetailSheet.cpp src/StairDetails.cpp src/StepDetails.cpp src/DeckDetails.cpp  # docs/lanes/partdetail2.md
+  src/RebarPanels.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarJoints.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarOpenings.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarEarthFloors.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarList.cpp  # docs/lanes/rebarcorner1.md
   src/FoundationPiles.cpp  # docs/lanes/pile1.md
   src/PileSheets.cpp  # docs/lanes/pile2.md
   src/AtticStorage.cpp  # docs/lanes/rebarloft.md
@@ -85,8 +94,13 @@ add_library(sbr_core STATIC
   src/SectionDetails.cpp
   src/InteriorElevations.cpp
   src/SpecInputs.cpp  # docs/lanes/interior1.md
+  src/FinishMaterials.cpp  # docs/lanes/finishspec1.md
+  src/BuildUpPictures.cpp
+  src/SpecClauses.cpp
+  src/BeamHoles.cpp
   src/Furnishing.cpp  # lane furniture1: the 造作 (docs/lanes/furniture1.md)
   src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
+  src/FitoutMarks.cpp src/FinishLaying.cpp  # docs/lanes/fitout1.md
   src/JoineryElevations.cpp  # lane refcompare4: the 建具の姿図
   src/InteriorDetailSheets.cpp  # lane interior1: the construction set's 展開図 (docs/lanes/interior1.md)
   src/Region.cpp
@@ -101,6 +115,9 @@ add_library(sbr_core STATIC
   src/SiteDrainage.cpp
   src/SiteFence.cpp
   src/ExteriorSections.cpp  # lane detailrest2
+  src/ExteriorDevices.cpp  # lane exterior3
+  src/ExteriorGround.cpp  # lane exterior3
+  src/ExteriorPaving.cpp  # lane exterior3
   src/ExteriorWorks.cpp  # lane exterior1: the 外構図
   src/SiteMarkers.cpp  # lane refcompare2: 境界標 (杭) and the boundary's sides on the 敷地面積求積図
   src/SitePassage.cpp  # lane refcompare1: 敷地内の通路 (令128条)
@@ -130,6 +147,7 @@ add_library(sbr_core STATIC
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/PlanDetails.cpp  # lane plandetail: the 平面詳細図
   src/WorkMarks.cpp  # lane sitefix2: the 実施図 marks
+  src/PipeSleeves.cpp  # lane elevparts1
   src/GroundWork.cpp  # lane refcompare3: the foundation under the ground, on the same sheets
   src/PrecutTables.cpp  # lane precut1: the members and the hardware of the 実施図 counted whole
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
@@ -145,6 +163,7 @@ add_library(sbr_core STATIC
   src/AtticVent.cpp  # docs/lanes/housefix2.md
   src/DraftTables.cpp  # lane draftfix2
   src/DrawingElevationMarks.cpp  # lane draftfix2
+  src/DrawingElevationParts.cpp  # lane elevparts1
   src/SectionRooms.cpp  # lane hdraw
   src/PlanPlaces.cpp  # docs/lanes/houses5.md
   src/DrawnOnce.cpp  # lane housefix1
@@ -216,6 +235,7 @@ add_library(sbr_core STATIC
   src/Freeform.cpp
   src/CommandApi.cpp
   src/CommandHelp.cpp  # docs/lanes/mcpwalk1.md
+  src/CommandHints.cpp src/CommandBriefs.cpp src/CommandUnits.cpp src/KeptInputs.cpp src/AuditReads.cpp  # docs/lanes/mcpaudit2.md
   src/PointRef.cpp  # docs/lanes/pointref.md
   src/McpServer.cpp
   src/Annotation.cpp
@@ -231,6 +251,7 @@ add_library(sbr_core STATIC
   src/Lighting.cpp src/LightingProposal.cpp src/LightingDrawing.cpp  # docs/lanes/light1.md
   src/Switchboard.cpp src/AirPlan.cpp  # docs/lanes/refcompare5.md
   src/MepRun.cpp
+  src/PipeClash.cpp  # lane detailrest3
   src/Skp.cpp
   src/DrawingLayout.cpp
   src/Drawing.cpp
@@ -244,6 +265,7 @@ add_library(sbr_core STATIC
   src/DrawingInternal.cpp
   src/TextEncoding.cpp
   src/InputGuard.cpp  # docs/lanes/robust1.md
+  src/FileWrite.cpp  # docs/lanes/exchange2.md
   src/Probe.cpp
   src/JwwRead.cpp
   src/Surfaces.cpp

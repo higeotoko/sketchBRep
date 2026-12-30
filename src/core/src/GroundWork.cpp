@@ -77,6 +77,14 @@ std::string dampProofUnderGround(const Document& document, double top) {
   return "防湿コンクリート（土間）の上端が GL より " + mm(std::round(*ground - top)) + " mm 低く、床下が地面より低くなります（要確認：上端の高さを決めます）。";
 }
 
+double dampProofThickness(const Document& document) {
+  const json plan = planInputs(document, nullptr);
+  if (!plan.is_object() || plan.value("type", std::string("strip")) != "strip" || !plan.contains("damp_proof_thickness") ||
+      !plan.at("damp_proof_thickness").is_number())
+    return 0.0;
+  return std::max(0.0, plan.at("damp_proof_thickness").get<double>());
+}
+
 std::vector<FoundationDepth> foundationDepths(const Document& document) {
   std::vector<FoundationDepth> all;
   const std::vector<Plan> plans = plansOf(document);
@@ -101,6 +109,28 @@ std::optional<FoundationDepth> foundationDepth(const Document& document) {
 bool foundationDepthsDiffer(const Document& document) {
   const auto all = foundationDepths(document);
   return std::any_of(all.begin(), all.end(), [&](const FoundationDepth& d) { return d.mat != all.front().mat || std::abs(d.bottom - all.front().bottom) > 0.5; });
+}
+
+std::vector<SurfaceTop> foundationTops(const Document& document) {
+  std::vector<SurfaceTop> out;
+  const auto add = [&](SurfaceTop t) {
+    if (std::none_of(out.begin(), out.end(), [&](const SurfaceTop& o) { return o.name == t.name && std::abs(o.z - t.z) < 0.5; })) out.push_back(std::move(t));
+  };
+  double damp = 0;
+  for (const Plan& plan : plansOf(document)) {
+    const json& in = plan.inputs;
+    const bool mat = in.value("type", std::string("strip")) == "mat";
+    const double base = plan.top - in.value("stem_height", mat ? 400.0 : 600.0);
+    if (mat) {
+      add({"耐圧盤", {}, base});
+      continue;
+    }
+    damp = in.value("damp_proof_thickness", 0.0);
+    if (damp > 0) add({"防湿コンクリート", {}, in.value("damp_proof_top_z", base + damp)});
+  }
+  for (const DeepFoundation& d : deepFoundations(document))
+    if (d.mat || (d.damp && damp > 0)) add({d.mat ? "耐圧盤" : "防湿コンクリート", d.roomName.empty() ? "掘り下げた所" : "掘り下げた所・" + d.roomName, d.baseZ + (d.mat ? 0.0 : damp)});
+  return out;
 }
 
 std::optional<double> thicknessIn(const std::string& words) {

@@ -31,7 +31,7 @@ bool oneLine(const std::string& t, std::size_t most) { return t.size() <= most &
 
 bool takesCircuit(const LightDevice& d) {
   const LightDeviceKind* k = lightDeviceKind(d.kind);
-  return k && (k->group == "light" || d.kind == "outlet" || d.kind == "intercom_main");
+  return k && (k->group == "light" || isPowerOutlet(d.kind) || d.kind == "intercom_main");
 }
 
 std::string circuitMark(const std::string& name) {
@@ -70,7 +70,7 @@ SwitchboardInfo switchboardOf(const Document& document) {
   std::stable_sort(out.rows.begin(), out.rows.end(), [](const CircuitRow& a, const CircuitRow& b) { return before(a.circuit.name, b.circuit.name); });
   for (CircuitRow& r : out.rows) {
     int lights = 0, outlets = 0, others = 0;
-    for (const LightDevice& d : r.devices) ++(lightDeviceKind(d.kind)->group == "light" ? lights : d.kind == "outlet" ? outlets : others);
+    for (const LightDevice& d : r.devices) ++(lightDeviceKind(d.kind)->group == "light" ? lights : isPowerOutlet(d.kind) ? outlets : others);
     for (const auto& [n, word] : {std::pair{lights, "照明 "}, std::pair{outlets, "コンセント "}, std::pair{others, "インターホン "}})
       if (n > 0) r.what += (r.what.empty() ? "" : "・") + std::string(word) + std::to_string(n);
   }
@@ -169,7 +169,7 @@ std::vector<CircuitChange> proposeCircuits(const Document& document) {
   };
   for (const LightDevice& d : left) {
     if (lightDeviceKind(d.kind)->group == "light") of(lights, storey(d)).push_back(d.id);
-    else if (d.kind == "outlet" && dedicatedOutletUse(d.use)) alone.push_back(d);
+    else if (isPowerOutlet(d.kind) && dedicatedOutletUse(d.use)) alone.push_back(d);
     else of(outlets, storey(d)).push_back(d.id);
   }
   for (const auto& [name, ids] : lights) open(name + "照明").add = ids;

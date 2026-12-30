@@ -11,13 +11,12 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "DrawingInternal.h"
+#include "sbr/FileWrite.h"
 #include "sbr/TextEncoding.h"
 #include "sbr/draw/Drawing.h"
 
@@ -457,11 +456,7 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
   }
   a.count(0);  // no block definitions
   // UTF-8 path (a Japanese file or folder name; docs/125: a narrow path could not open them on Windows).
-  std::ofstream f(std::filesystem::u8path(path), std::ios::binary);
-  if (!f) return Status::failure("Cannot write " + path);
-  f.write(reinterpret_cast<const char*>(a.data().data()), static_cast<std::streamsize>(a.data().size()));
-  if (!f) return Status::failure("Writing " + path + " failed");
-  return Status::success();
+  return writeWholeFile(path, {reinterpret_cast<const char*>(a.data().data()), a.data().size()});
 }
 
 }  // namespace sbr::draw

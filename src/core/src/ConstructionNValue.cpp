@@ -74,11 +74,12 @@ namespace {
 
 int braceClass(const geom::Section& s) {
   const double t = std::min(s.width, s.depth), b = std::max(s.width, s.depth);
-  if (b < 90 - 0.5) return -1;
-  if (t >= 90 - 0.5) return 3;
-  if (t >= 45 - 0.5) return 2;
-  if (t >= 30 - 0.5) return 1;
-  if (t >= 15 - 0.5) return 0;
+  constexpr double e = 1e-6;  // lane ruleedge1: the sections are 「以上」: 29.6 is not a 30
+  if (b < 90 - e) return -1;
+  if (t >= 90 - e) return 3;
+  if (t >= 45 - e) return 2;
+  if (t >= 30 - e) return 1;
+  if (t >= 15 - e) return 0;
   return -1;
 }
 

@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -32,6 +34,8 @@
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Mep.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/PipeSleeves.h"  // lane elevparts1
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Schedules.h"
 
@@ -330,6 +334,116 @@ void addFoundationWords(const Document& document, const ViewSpec& spec, const js
   // (The columns whose metal is not decided are told by the plan itself: DrawingStructMarks.cpp, lane codereview4.)
 }
 
+// Lane elevparts1: each sleeve's place and number, the distances along its stem from the nearest grid line where there is room; the
+// rest (the height, the diameter, the bars, what is near) is its row in the table (pipeSleeveTable).
+void addSleeveMarks(const Document& document, View& view, Sheet& s, double half) {
+  struct Row {
+    int family;
+    double c;
+    std::vector<std::pair<double, double>> at;
+  };
+  std::vector<Row> rows;
+  std::vector<std::string> unnamed;
+  int shown = 0, noSize = 0, noBars = 0;
+  for (const PipeSleeve& p : pipeSleeves(document).sleeves) {
+    const gp_Pnt2d c = s.uv(p.at.X(), p.at.Y(), p.at.Z());
+    if (!s.here(c)) continue;
+    ++shown;
+    noSize += p.sleeve.empty(), noBars += p.bars.empty();
+    std::vector<gp_Pnt2d> feet;
+    if (p.upright()) {
+      Item ring;
+      ring.kind = Item::Kind::Arc;
+      ring.pen = Pen::Visible;
+      ring.centre = c, ring.radius = 1.0 * s.sp, ring.sweep = 2 * M_PI;
+      s.keep({ring});
+      feet = {c.Translated(gp_Vec2d(ring.radius, 0)), c.Translated(gp_Vec2d(-ring.radius, 0))};
+    } else {
+      const gp_Pnt2d q = s.uv(p.at.X() + p.way.X() * 1000.0, p.at.Y() + p.way.Y() * 1000.0, p.at.Z());
+      gp_Vec2d d(c, q);
+      d.Normalize();
+      const double reach = std::max(half, p.length / 2) + 1.2 * s.sp, side = 0.6 * s.sp;
+      const gp_Vec2d n(-d.Y() * side, d.X() * side);
+      // the sleeve's two sides across the stem
+      s.keep({segment(Pen::Visible, c.Translated(d * -reach + n), c.Translated(d * reach + n)), segment(Pen::Visible, c.Translated(d * -reach - n), c.Translated(d * reach - n))});
+      feet = {c.Translated(d * reach), c.Translated(d * -reach)};
+      const int family = std::abs(d.X()) > std::abs(d.Y()) ? 1 : 0;  // the stem's, across the pipe
+      const double along = family == 0 ? c.X() : c.Y(), across = family == 0 ? c.Y() : c.X();
+      auto row = std::find_if(rows.begin(), rows.end(), [&](const Row& r) { return r.family == family && std::abs(r.c - across) < 60.0; });
+      if (row == rows.end()) rows.push_back({family, across, {}}), row = std::prev(rows.end());
+      row->at.push_back({along, along});
+    }
+    if (std::none_of(feet.begin(), feet.end(), [&](const gp_Pnt2d& f) { return s.words(f, p.name(), 5.0); }) && !s.words(feet.front(), p.name(), 14.0)) unnamed.push_back(p.name());
+  }
+  if (shown == 0) return;
+  for (const Row& r : rows)
+    for (const std::vector<double>& p : nearestChains(s.axes(r.family), r.at))
+      if (p.size() >= 2 && p.back() - p.front() > kPlaced)
+        s.chain(chainAlong(r.family, r.c, p), besides(s, r.family, r.c, half, r.family == 0 ? 1.0 : -1.0), 2.5, half / s.sp + 14.0);
+  // One line on the paper where it can be: it was one more, and the plan went on three papers for two (例題H).
+  const auto count = [&](int n) { return n == 0 ? std::string("入力済み") : "未入力 " + std::to_string(n) + " か所"; };
+  view.calculationNotes.push_back("S1〜：配管が基礎を貫く所（" + std::to_string(shown) + " か所）。位置・高さ・径・補強筋は表「" + pipeSleeveTable(document).title +
+                                  "」（径 " + count(noSize) + "・補強筋 " + count(noBars) + "）。" +
+                                  (unnamed.empty() ? std::string() : "図に番号の無い所：" + joinedWords(unnamed, 20, "、") + "。"));
+}
+
+// Lane elevparts1: the tops of what is laid on the ground (耐圧盤・防湿コンクリート), in the middle of the plan and in a note. The
+// 土間コンクリート says its own (Drawing.cpp).
+void addSurfaceTops(const Document& document, View& view, Sheet& s, const std::vector<SillLine>& lines) {
+  const std::vector<SurfaceTop> tops = foundationTops(document);
+  if (tops.empty()) return;
+  std::optional<double> ground, floor;
+  std::string floorName;
+  for (const FloorLevel& l : document.settings().levels) {
+    if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) ground = l.elevation;
+    if (isFloorLevelName(l.name) && (!floor || l.elevation < *floor)) floor = l.elevation, floorName = levelLabel(document, l.name);
+  }
+  if (!ground && !floor) return;
+  const auto from = [&](const std::string& name, double d) { return name + (std::abs(d) < 0.5 ? std::string("±0") : signedOffset(d)); };
+  const auto height = [&](double z) {
+    std::string w;
+    if (ground) w = from("GL", z - *ground);
+    if (floor) w += (w.empty() ? "" : "・") + from(floorName, z - *floor);
+    return w;
+  };
+  std::string told;
+  for (const SurfaceTop& t : tops) told += (told.empty() ? "" : "／") + t.name + (t.where.empty() ? "" : "（" + t.where + "）") + " " + height(t.z);
+  view.calculationNotes.push_back("上端の高さ（仕上げなし）：" + told + "。");
+  if (!tops.front().where.empty() || (tops.size() > 1 && tops[1].where.empty())) return;  // more than one usual height: which is where is the note's
+  // Between the stems, the place nearest the middle: inside a room of the lowest storey that is no earth floor.
+  std::set<std::string> earth;
+  for (const EarthFloorShape& e : earthFloorsIn(document)) earth.insert(e.room);
+  for (const DeepFoundation& d : deepFoundations(document)) earth.insert(d.room);
+  std::vector<gp_Pnt2d> places;
+  for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    if (!r.closed || earth.count(r.id) || r.inner.size() < 3 || (floor && std::abs(r.at.Z() - *floor) > 600.0)) continue;
+    Box2 b;
+    for (const gp_Pnt& p : r.inner) b.add(s.uv(p.X(), p.Y(), p.Z()));
+    std::vector<gp_Pnt2d> outline;
+    for (const gp_Pnt& p : r.inner) outline.push_back(s.uv(p.X(), p.Y(), p.Z()));
+    for (const double fx : {0.5, 0.35, 0.65, 0.25, 0.75})
+      for (const double fy : {0.5, 0.35, 0.65, 0.2, 0.8})
+        if (const gp_Pnt2d p(b.x0 + (b.x1 - b.x0) * fx, b.y0 + (b.y1 - b.y0) * fy); inside(outline, p) && s.here(p) &&
+            std::none_of(lines.begin(), lines.end(), [&](const SillLine& l) {
+              const double across = std::abs((l.family == 0 ? p.Y() : p.X()) - l.c), along = l.family == 0 ? p.X() : p.Y();
+              return across < 6.0 * s.sp && along > l.lo && along < l.hi;
+            }))
+          places.push_back(p);
+  }
+  const gp_Pnt2d middle = s.middle();
+  std::stable_sort(places.begin(), places.end(), [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.Distance(middle) < b.Distance(middle); });
+  const std::vector<std::string> words{tops.front().name + "の上端", height(tops.front().z)};
+  // Last, where a 人通口's name goes on its leader (straight up, down or across from it, laid out after these).
+  const double half = std::max(wordWidth(words[0], s.height), wordWidth(words[1], s.height)) * s.sp / 2 + 2.0 * s.sp;
+  std::stable_partition(places.begin(), places.end(), [&](const gp_Pnt2d& p) {
+    return std::none_of(view.bracingMarks.begin(), view.bracingMarks.end(), [&](const View::BracingMark& m) {
+      const double dx = std::abs(m.at.X() - p.X()), dy = std::abs(m.at.Y() - p.Y());
+      return m.text.find("人通口") != std::string::npos && ((dx < half && dy < 45.0 * s.sp) || (dy < 6.0 * s.sp && dx < half + 30.0 * s.sp));
+    });
+  });
+  s.stacked(places, words);
+}
+
 void addFoundationMarks(const Document& document, const ViewSpec& spec, View& view, Sheet& s) {
   json inputs, manifest;
   for (const Object& o : document.objects())
@@ -481,39 +595,12 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
   }
   if (!widths.empty()) notes.push_back("基礎の幅（特記の無い所は全部同じ）：" + widths + "。立上りは土台の芯が中心。");
   for (std::string& note : deepFoundationNotes(document)) notes.push_back(std::move(note));  // lane refbuild6
+  addSurfaceTops(document, view, s, lines);  // lane elevparts1
 
   addFoundationWords(document, spec, manifest, sills, top, notes, s);  // lane precut1
 
-  // base501 (drawreview7, 例題F・N: 「貫通」 on no sheet): the pipes that cross a stem under its sill, by the grid; a sleeve is cast with the stem.
-  // The drains by their places (the widest, and the ones with a fall); the thin ones counted: their list alone took another sheet.
-  std::map<std::string, std::set<std::string>> through;
-  std::set<std::pair<int, std::pair<long, long>>> thin;
-  for (const PipeRun& run : serviceRunsIn(document)) {
-    if (run.system == "power") continue;
-    for (std::size_t i = 0; i + 1 < run.points.size(); ++i) {
-      const gp_Pnt &a = run.points[i], &b = run.points[i + 1];
-      const gp_Pnt2d p = s.uv(a.X(), a.Y(), a.Z()), q = s.uv(b.X(), b.Y(), b.Z());
-      for (const SillLine& l : lines) {
-        const double pa = l.family == 0 ? p.Y() : p.X(), qa = l.family == 0 ? q.Y() : q.X();  // across the stem
-        if ((pa - l.c) * (qa - l.c) >= 0) continue;
-        const double t = (l.c - pa) / (qa - pa);
-        const double at = l.family == 0 ? p.X() + (q.X() - p.X()) * t : p.Y() + (q.Y() - p.Y()) * t;
-        if (at < l.lo || at > l.hi || a.Z() + (b.Z() - a.Z()) * t > top - 100.0) continue;  // off the stem, or in the sill or over it
-        if (std::any_of(l.spans.begin(), l.spans.end(), [&](const auto& w) { return at > w.first + kSame && at < w.second - kSame; })) continue;  // a 人通口
-        if (spec.window && !s.here(l.family == 0 ? gp_Pnt2d(at, l.c) : gp_Pnt2d(l.c, at))) continue;
-        if (run.system == "drain")
-          through[runSystemLabel(run.system) + (run.size.empty() ? "" : " " + run.size)].insert(s.nameAt(1 - l.family, l.c) + " の " + s.nameAt(l.family, at));
-        else
-          thin.insert({l.family, {std::lround(l.c), std::lround(at)}});
-      }
-    }
-  }
-  if (!through.empty() || !thin.empty()) {
-    std::string told;
-    for (const auto& [pipe, places] : through) told += (told.empty() ? "" : "／") + pipe + " " + joinedWords({places.begin(), places.end()}, 20, "、");
-    if (!thin.empty()) told += (told.empty() ? "給水・給湯・ガスの管 " : "／ほかに給水・給湯・ガスの管 ") + std::to_string(thin.size()) + " か所";
-    notes.push_back("配管が基礎の立上りを貫通する所：" + told + "。経路は設備図、スリーブと補強は 未入力。");
-  }
+  // Lane elevparts1: the pipes that go through the stems and the slab (base501 told them in a note), numbered as in their table.
+  addSleeveMarks(document, view, s, half);
   addJointPlaces(document, spec, view, s, {"sill"}, true);
 
   // F1 on an inner stem too: the same section, or its own figure beside it.
@@ -934,6 +1021,92 @@ void addFloorHatches(const Document& document, View& view, Sheet& s) {
   if (!places.empty()) view.calculationNotes.push_back("床下点検口（破線の□。大きさは記号）の中心：" + joinedWords(places) + "。開口の寸法・まわりの受け材は 未入力。");
 }
 
+// Lane workset2 (例題J: the 隅木's height on no sheet): the tops of the timbers that slope, at their two ends.
+void addSlopedTops(const Document& document, const ViewSpec& spec, View& view, const std::function<std::string(double)>& height) {
+  static const std::map<std::string, std::string> kNames = {{"hip_rafter", "隅木"}, {"valley_rafter", "谷木"}};
+  std::map<std::string, std::map<std::pair<long long, long long>, int>> ends;  // its name -> low, high -> how many
+  for (const Object& o : document.objects()) {
+    const auto name = kNames.find(attr(o, "kind"));
+    if (name == kNames.end() || attr(o, "display_only") == "true" || o.shape.IsNull() || !inScope(document, spec, o)) continue;
+    // Its line in plan: from the corner that is lowest to the one that is highest; the top is the highest corner at each end.
+    std::vector<gp_Pnt> corners;
+    for (TopExp_Explorer e(document.worldShape(o), TopAbs_VERTEX); e.More(); e.Next()) corners.push_back(BRep_Tool::Pnt(TopoDS::Vertex(e.Current())));
+    if (corners.size() < 4) continue;
+    const auto [a, b] = std::minmax_element(corners.begin(), corners.end(), [](const gp_Pnt& p, const gp_Pnt& q) { return p.Z() < q.Z(); });
+    gp_Vec along(gp_Pnt(a->X(), a->Y(), 0), gp_Pnt(b->X(), b->Y(), 0));
+    const double length = along.Magnitude();
+    if (length < 300.0) continue;
+    along.Normalize();
+    double low = -1e300, high = -1e300, from = 1e300, to = -1e300;
+    const auto at = [&](const gp_Pnt& p) { return gp_Vec(gp_Pnt(a->X(), a->Y(), 0), gp_Pnt(p.X(), p.Y(), 0)).Dot(along); };
+    for (const gp_Pnt& p : corners) from = std::min(from, at(p)), to = std::max(to, at(p));
+    for (const gp_Pnt& p : corners) {
+      if (at(p) < from + 100.0) low = std::max(low, p.Z());
+      if (at(p) > to - 100.0) high = std::max(high, p.Z());
+    }
+    ++ends[name->second][{std::llround(low), std::llround(high)}];
+  }
+  std::string all;
+  for (const auto& [name, each] : ends)
+    for (const auto& [z, count] : each)
+      all += (all.empty() ? "" : "　") + name + (each.size() > 1 || count > 1 ? " " + std::to_string(count) + " 本" : "") + " " + height(static_cast<double>(z.first)) + "（軒先の端）〜" +
+             height(static_cast<double>(z.second)) + "（棟側の端）";
+  if (!all.empty()) view.calculationNotes.push_back("斜めの材の上端（いちばん高い角、同じ ±0 から）：" + all + "。垂木の当たりの欠きは 未入力。");
+}
+
+// 「447.8」, 「455」.
+std::string decimal(double v) {
+  const long long tenths = std::llround(v * 10.0);
+  return std::to_string(tenths / 10) + (tenths % 10 ? "." + std::to_string(tenths % 10) : "");
+}
+
+// Lane workset2 (例題J: two pitches, one 「@」 in the table, and no place for the first): where the rafters of each side of a roof
+// begin and how far they are apart, measured from the model.
+void addRafterPlaces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
+  struct Row {
+    std::vector<double> at;  // across them, on the sheet
+    int axis = 0;            // what they are measured along: 0 the sheet's across, 1 its up
+    double from = 1e300, to = -1e300;  // their own reach, along them
+  };
+  std::map<std::string, Row> rows;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "rafter" || attr(o, "display_only") == "true" || !inScope(document, spec, o)) continue;
+    const auto b = boxOfObject(document, o);
+    if (!b) continue;
+    // Its side of the roof: the key without the rafter's own number (…/rafter/2/14, …/rafter/14/left).
+    std::string key = attr(o, "frame_key");
+    const auto rafter = key.find("/rafter/");
+    if (rafter == std::string::npos) continue;
+    const auto first = rafter + 8, slash = key.find('/', first);
+    if (slash == std::string::npos) key.resize(rafter);
+    else if (std::isdigit(static_cast<unsigned char>(key[slash + 1]))) key.resize(slash);
+    else key = key.substr(0, first) + key.substr(slash + 1);
+    const gp_Pnt2d p = s.uv(b->x0, b->y0, b->z0), q = s.uv(b->x1, b->y1, b->z0);
+    const bool upright = std::abs(q.X() - p.X()) < std::abs(q.Y() - p.Y());
+    Row& r = rows[key + (upright ? "|" : "-")];
+    r.axis = upright ? 0 : 1;
+    r.from = std::min({r.from, upright ? p.Y() : p.X(), upright ? q.Y() : q.X()}), r.to = std::max({r.to, upright ? p.Y() : p.X(), upright ? q.Y() : q.X()});
+    r.at.push_back(upright ? (p.X() + q.X()) / 2 : (p.Y() + q.Y()) / 2);
+  }
+  std::vector<std::string> each;
+  for (auto& [key, r] : rows) {
+    std::sort(r.at.begin(), r.at.end());
+    r.at.erase(std::unique(r.at.begin(), r.at.end(), [](double a, double b) { return b - a < 60.0; }), r.at.end());  // (pieces on one line)
+    if (r.at.size() < 3) continue;
+    std::map<long long, int> steps;  // to the tenth of a millimetre
+    for (std::size_t k = 0; k + 1 < r.at.size(); ++k) ++steps[std::llround((r.at[k + 1] - r.at[k]) * 10.0)];
+    const auto usual = std::max_element(steps.begin(), steps.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    const double pitch = static_cast<double>(usual->first) / 10.0;
+    int others = 0;
+    for (const auto& [step, n] : steps)
+      if (std::abs(static_cast<double>(step) / 10.0 - pitch) > 1.0) others += n;
+    std::string words = std::string(r.axis == 0 ? "図の左右に並ぶ垂木（" : "図の上下に並ぶ垂木（") + s.gridNear(1 - r.axis, r.from) + "〜" + s.gridNear(1 - r.axis, r.to) + "）：" + (r.axis == 0 ? "左" : "下") + "の端 " + s.nameAt(r.axis, r.at.front()) + " から @" + decimal(pitch) +
+                        (others ? "（間隔の違う所 " + std::to_string(others) + " か所）" : "");
+    if (std::find(each.begin(), each.end(), words) == each.end()) each.push_back(std::move(words));
+  }
+  if (!each.empty()) view.calculationNotes.push_back("垂木の割付（芯の位置）：" + joinedWords(each, 6, "／") + "。");
+}
+
 // Lane precut1: the 小屋伏図's heights and overhangs. The 桁's and the 小屋梁's tops (the others' by themselves), the 母屋's and
 // the 棟木's by line, from the 軸組図's ±0; how far the rafters and the 母屋 reach past the outer grid lines.
 void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
@@ -941,7 +1114,7 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
     const double v = z - draw::detail::levelDatumZ(document);
     return std::abs(v) < 0.5 ? std::string("±0") : signedOffset(v);
   };
-  static const std::map<std::string, std::string> kNames = {{"eave_beam", "桁"}, {"roof_beam", "小屋梁"}, {"purlin", "母屋"}, {"ridge", "棟木"}};
+  static const std::map<std::string, std::string> kNames = {{"eave_beam", "桁"}, {"roof_beam", "小屋梁"}, {"purlin", "母屋"}, {"ridge", "棟木"}, {"rafter_hanger", "垂木掛け"}};
   std::map<std::string, std::map<long long, std::set<std::string>, std::greater<>>> tops;
   for (const Beam& b : beamsOf(document, spec, s, kNames)) {
     const gp_Pnt2d mid((b.r.x0 + b.r.x1) / 2, (b.r.y0 + b.r.y1) / 2);
@@ -950,7 +1123,7 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
     tops[b.name][std::llround(b.z1)].insert(s.nameAt(b.family == 0 ? 1 : 0, b.c()));
   }
   std::vector<std::string> words;
-  for (const char* name : {"桁", "小屋梁", "棟木", "母屋"}) {
+  for (const char* name : {"桁", "小屋梁", "垂木掛け", "棟木", "母屋"}) {  // lane workset2: the 垂木掛け, the high end of a 下屋
     const auto it = tops.find(name);
     if (it == tops.end()) continue;
     std::vector<std::string> each;
@@ -963,6 +1136,8 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
     for (const std::string& w : words) all += (all.empty() ? "" : "　") + w;
     view.calculationNotes.push_back("天端の高さ（軸組図の高さの印と同じ ±0 から）：" + all + "。");
   }
+  addSlopedTops(document, spec, view, height);  // lane workset2
+  addRafterPlaces(document, spec, view, s);
   Box2 reach;
   std::vector<Box2> ends;
   for (const Object& o : document.objects()) {

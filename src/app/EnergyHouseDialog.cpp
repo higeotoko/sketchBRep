@@ -193,6 +193,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
 
   auto* showXml = new QPushButton(tr("送る XML を見る"));
   showXml->setCheckable(true);
+  showXml->setAutoDefault(false);  // lane uiwin5: Enter in a field showed the XML
   auto* xmlText = new QPlainTextEdit;
   xmlText->setObjectName(QStringLiteral("energyHouseXml"));
   xmlText->setReadOnly(true);
@@ -230,6 +231,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   // Lane uilayout1 (案 5): what the window does at the right of its foot, the other things at the left.
   for (auto* b : {write, send, apply}) buttons->addButton(b, QDialogButtonBox::ActionRole);
   markOther(write), markOther(send), markMain(apply);
+  apply->setDefault(true);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
 

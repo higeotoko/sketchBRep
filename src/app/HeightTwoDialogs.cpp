@@ -222,7 +222,12 @@ void MainWindow::showRoadZonesDialog() {
       if (auto* z = qobject_cast<QLineEdit*>(roadsTable->cellWidget(row, 1)); z && !z->text().trimmed().isEmpty()) {
         bool ok = false;
         const double v = z->text().toDouble(&ok);
-        if (ok) r.roadZMm = study->groundZMm + v;
+        if (!ok) {  // lane mcpaudit2: a word took the height away without a word
+          reportError(tr("道路 %1 の路面の高さ「%2」は数（mm）で入れます").arg(row + 1).arg(z->text().trimmed()));
+          later();
+          return;
+        }
+        r.roadZMm = study->groundZMm + v;
       }
       if (auto* s = qobject_cast<QDoubleSpinBox*>(roadsTable->cellWidget(row, 2))) r.setbackMm = s->value() * 1000;
       if (auto* p = qobject_cast<QDoubleSpinBox*>(roadsTable->cellWidget(row, 3))) r.parkMm = p->value() * 1000;

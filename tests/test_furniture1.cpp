@@ -136,7 +136,9 @@ TEST_F(Furniture, EveryKindIsMadeAtItsUsualSize) {
     BRepGProp::VolumeProperties(s, props);
     EXPECT_GT(props.Mass(), 0) << k.key;
   }
-  EXPECT_EQ(keys, (std::set<std::string>{"entrance_storage", "counter", "shelf", "closet", "hanger_pipe", "washstand", "kitchen", "handrail"}));
+  EXPECT_EQ(keys, (std::set<std::string>{"entrance_storage", "counter", "shelf", "closet", "hanger_pipe", "washstand", "kitchen", "handrail",
+                                         "paper_holder", "towel_bar", "mirror", "laundry_bar", "curtain_rail", "niche", "guard", "stair_guard",
+                                         "entrance_platform"}));  // lane fitout1, partdetail2
   EXPECT_EQ(ok("furnishing_catalog")["kinds"].size(), keys.size());
 }
 
@@ -148,7 +150,7 @@ TEST_F(Furniture, AClickPutsItsBackToTheNearestWallInsideTheRoom) {
   EXPECT_EQ(f["room_name"], "居間");
   EXPECT_EQ(f["level"], "1FL");
   EXPECT_TRUE(f["problems"].empty()) << f.dump();
-  EXPECT_EQ(f["missing"], json({"material", "finish", "hardware", "backing"}));
+  EXPECT_EQ(f["missing"], json({"material", "finish", "hardware", "backing", "backing_range"}));
   EXPECT_TRUE(f["guide"]);
   EXPECT_NEAR(volume(f["id"]), 1800.0 * 450 * 30, 1);
   EXPECT_NEAR(box(f["id"])[5], 500 + 750, 1e-3);  // its top 750 over the floor

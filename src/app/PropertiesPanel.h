@@ -49,6 +49,7 @@ class PropertiesPanel : public QWidget {
   void definitionRenamed(const std::string& definitionId, const QString& name);
   void annotationTextEdited(const doc::ObjectId& id, const QString& text);
   // docs/385 (U6): a device's position (world mm), the way its air goes (degrees from +X; NaN: none) and its note.
+  void siteDeviceProductEdited(const doc::ObjectId& id, const QString& product);  // lane exterior3
   void deviceEdited(const doc::ObjectId& id, double x, double y, double z, double airflowDegrees, const QString& note);
   // docs/395 (A2-1): a cooking appliance's fuel, heat (0: not given) and sealed; a hood's form and a hood's or a fan's
   // effective airflow (0: not given) with its source.
@@ -58,6 +59,7 @@ class PropertiesPanel : public QWidget {
   void fixtureEdited(const doc::ObjectId& id, const QString& change);
   // Lane furniture1: a 造作 changed: JSON with change_furnishing's keys.
   void furnishingEdited(const doc::ObjectId& id, const QString& change);
+  void detailInputsRequested(const doc::ObjectId& id);  // lane partdetail2: the window of the 納まり
   // Lane mep1 段 2: a pipe's or a cable's run: {"system"|"size"|"place"|"slope": "..."}.
   void pipeRunEdited(const doc::ObjectId& id, const QString& change);
   // Lane drawpolish1: what keeps rain and insects out of a ventilation device's opening to the outside.
@@ -169,6 +171,7 @@ class PropertiesPanel : public QWidget {
   // docs/215: the insulation of the selected walls / slabs / roofs, and an opening's performance,
   // asked for in their dialogs.
   void insulationRequested();
+  void fittingTypeRemoved(const QString& name);  // lane mcpaudit2
   void openingPerformanceRequested(const doc::ObjectId& id, int index);
   // docs/lanes/energy1.md (A3-2 段1): an envelope input (key adjacent / method / earth_floor; "" back to the guess).
   void envelopeInputEdited(const doc::ObjectId& id, const QString& key, const QString& value);

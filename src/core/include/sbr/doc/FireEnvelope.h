@@ -115,6 +115,8 @@ bool validInteriorFireClass(const std::string& fire);
 
 // 令128条の4第4項・第128条の5第6項 (the row 内装制限（火を使用する室）of stage 4).
 PermitCheck interiorFireCheck(const Document& document);
+// Lane permitreview2: the rooms next to `room` over an opening with no door in it (開口だけ).
+std::vector<ObjectId> roomsThroughDoorlessOpenings(const Document& document, const ObjectId& room);
 // Lane housefix2: the kitchens with electric appliances only, and why they are not among its rooms; "" when none.
 std::string electricKitchensNote(const Document& document);
 

@@ -1,5 +1,7 @@
 // Lane ceiling1: the reflected ceiling plan (天井伏図). See CeilingPlan.h and docs/lanes/ceiling1.md.
 #include "WorkMarks.h"
+#include "FitoutMarks.h"  // lane fitout1
+#include "sbr/doc/FinishLaying.h"
 #include "sbr/doc/RegionalRules.h"
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/CeilingHeight.h"
@@ -29,6 +31,7 @@
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
@@ -492,7 +495,8 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
   const auto tops = roomCeilings(document);
   for (const LightDevice& l : lightDevicesIn(document)) fronts[l.id] = l.front;
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
-    if (const LightDeviceKind* light = lightDeviceKind(d.kind); light && (light->group == "switch" || light->group == "outlet")) continue;
+    if (const LightDeviceKind* light = lightDeviceKind(d.kind); light && (light->group == "switch" || light->group == "outlet" || light->place == "site")) continue;
+    if (isSiteDeviceKind(d.kind)) continue;  // lane exterior3
     const double z = deviceStoreyZ(tops, d.position);  // lane houses6a: under a 勾配天井 higher than the next floor
     if (z < storey.floor - 1.0 || z >= storey.next || !document.isVisible(d.id)) continue;
     const Room* room = nullptr;
@@ -982,6 +986,8 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     if (!names.empty()) view.calculationNotes.push_back("通り芯からの位置を書く場所が無い壁付きの器具：" + names + "（平面詳細図・モデルの位置による）。");
   }
 
+  addCeilingFurnishings(document, storey.floor, storey.next, unit, uv, view, marks);  // lane fitout1
+
   // Lane ceiling2: each finish's own pattern under it all (the lines stop at the words when the sheet is laid out), and
   // its row in the legend: its symbol and its name, with the board under it when the name alone is another's too.
   for (const Rect& b : symbolBoxes) {
@@ -1112,6 +1118,19 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     view.bracingMarks.push_back(std::move(mark));
   }
 
+  {  // lane fitout1: the way a boarded ceiling's boards run
+    std::vector<LayingRoom> laid;
+    for (const Room& r : rooms)
+      if (!r.finish.noCeiling) laid.push_back({r.info.name, r.finish.ceiling, r.finish.ceilingDirection, r.finish.ceilingStart, r.outline});
+    std::vector<Item> drawn;
+    for (const Item& i : view.items)
+      if (!draw::isFloorPattern(i)) drawn.push_back(i);
+    drawn.insert(drawn.end(), marks.begin(), marks.end());
+    draw::placing::Ground ground(drawn, unit);
+    for (std::string& note : addLayingMarks(laid, true, unit, uv, [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { return ground.near(draw::placing::Box2{a.X(), a.Y(), b.X(), b.Y()}); },
+                                            [&](std::vector<Item>&& items) { for (Item& i : items) ground.add(i), view.items.push_back(std::move(i)); }))
+      view.calculationNotes.push_back(std::move(note));
+  }
   {  // lane refcompare4: the lights still 案
     const LightModel lights = lightModel(document);
     const int storey = lights.storeyAt(spec.frame.Location().Z());

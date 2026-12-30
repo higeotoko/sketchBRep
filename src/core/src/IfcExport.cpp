@@ -7,8 +7,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
-#include <filesystem>
-#include <fstream>
 #include <functional>
 #include <map>
 #include <optional>
@@ -33,6 +31,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/BearingWall.h"
+#include "sbr/FileWrite.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
@@ -389,6 +388,18 @@ ElementKind deviceKind(const std::string& kind, const std::string& fuel) {
       {"intercom_main", {"IFCCOMMUNICATIONSAPPLIANCE", "USERDEFINED", "INTERCOM_MAIN"}},  // lane refcompare5
       {"intercom_door", {"IFCCOMMUNICATIONSAPPLIANCE", "USERDEFINED", "INTERCOM_DOOR"}},
       {"heater_remote", {"IFCCONTROLLER", "USERDEFINED", "WATER_HEATER_REMOTE"}},
+      {"switch_dimmer", {"IFCSWITCHINGDEVICE", "DIMMERSWITCH"}},  // lane fitout1
+      {"switch_motion", {"IFCSWITCHINGDEVICE", "USERDEFINED", "MOTION_SWITCH"}},
+      {"floor_outlet", {"IFCOUTLET", "POWEROUTLET"}},
+      {"furniture_outlet", {"IFCOUTLET", "POWEROUTLET"}},
+      {"phone_outlet", {"IFCOUTLET", "TELEPHONEOUTLET"}},
+      {"security_camera", {"IFCAUDIOVISUALAPPLIANCE", "CAMERA"}},
+      {"gate_light", {"IFCLIGHTFIXTURE", "POINTSOURCE"}},  // lane exterior3
+      {"garden_light", {"IFCLIGHTFIXTURE", "POINTSOURCE"}},
+      {"site_outlet", {"IFCOUTLET", "POWEROUTLET"}},
+      {"nameplate", {"IFCBUILDINGELEMENTPROXY", "USERDEFINED", "NAMEPLATE"}},
+      {"mailbox", {"IFCBUILDINGELEMENTPROXY", "USERDEFINED", "MAILBOX"}},
+      {"ground_tap", {"IFCVALVE", "FAUCET"}},
       {"ac_indoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}},
       {"ac_outdoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}}};
   if (kind == "cooking_appliance")
@@ -1589,11 +1600,7 @@ Result<IfcSummary> exportIfc(const Modeler& modeler, const std::string& path) {
   IfcSummary summary;
   const auto content = ifcText(modeler, name, &summary);
   if (!content) return R::failure(content.error());
-  std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
-  if (!file) return R::failure("Could not write the file");
-  file << content.value();
-  file.close();
-  if (!file) return R::failure("Could not write the file");
+  if (const Status written = writeWholeFile(path, content.value()); !written) return R::failure(written.message());
   return summary;
 }
 

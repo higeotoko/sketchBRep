@@ -1,4 +1,5 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "ScreenInputs.h"  // lane mcpaudit2
 #include "Messages.h"
 #include "LeftJobs.h"
 #include "sbr/ConstructionGuide.h"
@@ -12,6 +13,7 @@
 #include <QSignalBlocker>
 #include <set>
 #include "DrawingExport.h"
+#include "sbr/FileWrite.h"
 #include "sbr/doc/LabelEdits.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
@@ -193,43 +195,36 @@ void renderSheet(QPainter& p, const draw::Sheet& sheet, const QRectF& target) {
   p.restore();
 }
 
-Status writePdf(const draw::Sheet& sheet, const QString& path) {
-  QPdfWriter pdf(path);
-  pdf.setPageSize(QPageSize(QSizeF(sheet.paperWidth, sheet.paperHeight), QPageSize::Millimeter,
-                            QString::fromStdString(sheet.paper)));
-  pdf.setPageMargins(QMarginsF(0, 0, 0, 0));
-  pdf.setResolution(600);
-  pdf.setTitle(QString::fromStdString(sheet.title));
-  pdf.setCreator(QStringLiteral("SketchBRep"));
-  QPainter painter;
-  if (!painter.begin(&pdf)) return Status::failure("Cannot write " + path.toStdString());
-  renderSheet(painter, sheet, QRectF(0, 0, pdf.width(), pdf.height()));
-  painter.end();
-  return QFileInfo(path).size() > 0 ? Status::success() : Status::failure("Writing " + path.toStdString() + " failed");
-}
+Status writePdf(const draw::Sheet& sheet, const QString& path) { return writePdfPages({sheet}, path); }
 
 Status writePdfPages(const std::vector<draw::Sheet>& sheets, const QString& path) {
   if (sheets.empty()) return Status::failure("Nothing to write");
-  QPdfWriter pdf(path);
-  auto pageOf = [](const draw::Sheet& s) {
-    return QPageSize(QSizeF(s.paperWidth, s.paperHeight), QPageSize::Millimeter, QString::fromStdString(s.paper));
-  };
-  pdf.setPageSize(pageOf(sheets.front()));
-  pdf.setPageMargins(QMarginsF(0, 0, 0, 0));
-  pdf.setResolution(600);
-  pdf.setTitle(QString::fromStdString(sheets.front().title));
-  pdf.setCreator(QStringLiteral("SketchBRep"));
-  QPainter painter;
-  if (!painter.begin(&pdf)) return Status::failure("Cannot write " + path.toStdString());
-  for (std::size_t i = 0; i < sheets.size(); ++i) {
-    if (i > 0) {
-      pdf.setPageSize(pageOf(sheets[i]));  // before the new page: it takes this size
-      pdf.newPage();
+  // docs/lanes/exchange2.md: beside its place, then put there when it is whole: Qt says nothing when the disk is full, and
+  // the PDF written before (perhaps the one handed in) was already gone.
+  NewFile file(path.toStdString());
+  if (const Status ready = file.ready(); !ready) return ready;
+  {
+    QPdfWriter pdf(QString::fromStdString(file.temp()));
+    auto pageOf = [](const draw::Sheet& s) {
+      return QPageSize(QSizeF(s.paperWidth, s.paperHeight), QPageSize::Millimeter, QString::fromStdString(s.paper));
+    };
+    pdf.setPageSize(pageOf(sheets.front()));
+    pdf.setPageMargins(QMarginsF(0, 0, 0, 0));
+    pdf.setResolution(600);
+    pdf.setTitle(QString::fromStdString(sheets.front().title));
+    pdf.setCreator(QStringLiteral("SketchBRep"));
+    QPainter painter;
+    if (!painter.begin(&pdf)) return file.failed(1);
+    for (std::size_t i = 0; i < sheets.size(); ++i) {
+      if (i > 0) {
+        pdf.setPageSize(pageOf(sheets[i]));  // before the new page: it takes this size
+        pdf.newPage();
+      }
+      renderSheet(painter, sheets[i], QRectF(0, 0, pdf.width(), pdf.height()));
     }
-    renderSheet(painter, sheets[i], QRectF(0, 0, pdf.width(), pdf.height()));
+    painter.end();
   }
-  painter.end();
-  return QFileInfo(path).size() > 0 ? Status::success() : Status::failure("Writing " + path.toStdString() + " failed");
+  return file.commit("%%EOF");
 }
 
 void setUpPrinter(const draw::Sheet& sheet, QPrinter& printer) {
@@ -455,7 +450,7 @@ DrawingDialog::DrawingDialog(const doc::Document& document, QWidget* parent, boo
 
   auto* titleBox = new QGroupBox(tr("表題欄"));
   auto* titleForm = new QFormLayout(titleBox);
-  project_ = new QLineEdit(settings.value("drawing/project").toString());
+  project_ = new QLineEdit(QString::fromStdString(drawingProjectName(document_)));  // lane mcpaudit2: the project's own first
   drawingName_ = new QLineEdit;
   drawingName_->setObjectName(QStringLiteral("drawingName"));
   number_ = new QLineEdit;
@@ -1036,7 +1031,8 @@ Status DrawingDialog::exportTo(const QString& path) {
     QSettings settings;
     settings.setValue("drawing/cutHeight", cutHeight_->value());
     settings.setValue("drawing/scale", scale_->currentData());
-    settings.setValue("drawing/project", project_->text());
+    if (project_->text() != QString::fromStdString(drawingProjectName(document_)))  // lane mcpaudit2: a project's own name is not the computer's
+      settings.setValue("drawing/project", project_->text());
     settings.setValue("drawing/author", author_->text());
   }
   return s;

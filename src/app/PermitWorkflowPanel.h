@@ -36,7 +36,7 @@ class PermitWorkflowPanel : public QWidget {
                       SelectObjects, ShowObjects /* lane houses5: selected and brought into view */,
                       ShowOpening,  // lane uxwalk3: the opening a post / brace is in the way of (`target`: wall, opening id, members)
                       ShowSiteFit, FixSiteFit,  // lane sitefix1b: 「直す...」 of a thing that does not fit (`target` its key)
-                      ApplyDaylightFactors, Zone, ConfirmStage, ClearConfirmation, Outline,
+                      ApplyDaylightFactors, Zone, ConfirmStage, ClearConfirmation, NoteStage /* lane mcpaudit2: with who, when, why */, Outline,
                       EnergyRoute, Equipment, HeightConditions, RoadHeightPlane, NeighborHeight, NorthHeight, HeightDistrict, CombinedHeight, FireSpread, FireCompartment, AreaEvidence, WordForms, Submission,
                       // docs/367 (U2): the screens U1 made: the structure inputs' tab (`target` its number) and the device
                       // tool (`target` the kind).
@@ -164,6 +164,7 @@ class PermitWorkflowPanel : public QWidget {
   QPushButton* preview_;
   QLabel* confirmation_;
   QPushButton* confirm_;
+  QPushButton* noted_ = nullptr;  // lane mcpaudit2: 確認の記録
   bool confirmed_ = false;
   QTimer* refreshTimer_;
   std::vector<Check> rows_;
@@ -231,6 +232,11 @@ class PermitWorkflowPanel : public QWidget {
   // Lane effects1: what the last edits did to the checks, read behind the stages' counts from the same copy, and told in a line
   // over the stage: 「さっきの変更で　増えた 2・消えた 1・変わった 3」; pressed, the rows, each to its place.
   void readEffects();
+ public:
+  // Lane codereview14: another model is open now: its first reading is compared with nothing (a file opened was told as an edit).
+  void forgetEffects();
+
+ private:
   void showEffects();
   void goToEffect(const doc::EffectRow& row);
   std::function<void(Action, const QString&)> open_;

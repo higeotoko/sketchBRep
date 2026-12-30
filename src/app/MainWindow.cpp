@@ -1,10 +1,13 @@
 #include "OpeningGrips.h"
+#include "ScreenInputs.h"
+#include "UndoStep.h"
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "LeftJobs.h"
 #include "DialogButtons.h"
 #include "WindowFit.h"  // lane persona1b
 #include "PanelDock.h"
 #include "RightColumn.h"  // lane uilayout1
+#include "RowPlaces.h"  // lane uiwin5
 #include "SiteInputDialogs.h"  // lane persona1b
 #include "SourceMemory.h"  // lane trialwalk2
 #include "TakeOffDialog.h"
@@ -69,8 +72,11 @@
 #include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
 #include "SnapUi.h"  // lane snaps (docs/lanes/snaps.md)
 #include "JoinerySpecDialog.h"  // lane refcompare5
+#include "DetailInputsDialog.h"  // lane partdetail2
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include "FenceTool.h"       // lane smallfix6
+#include "ExteriorTool.h"    // lane exterior3
+#include "sbr/doc/ExteriorDevices.h"
 #include "PipeRunTool.h"     // lane mep1 段 2
 #include "LightTool.h"       // lane light1
 #include "PileTool.h"        // lane pile3
@@ -291,6 +297,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     showSiteFenceDialog({line});
     refreshPanels();
   });
+  exteriorTool_ = std::make_unique<ExteriorTool>(*this);  // lane exterior3
   pileTool_ = std::make_unique<PileTool>(*this);  // lane pile3 (docs/lanes/pile3.md)
   pipeRunTool_ = std::make_unique<PipeRunTool>(*this);  // lane mep1 段 2
   lightTool_ = std::make_unique<LightTool>(*this);  // lane light1 (docs/lanes/light1.md)
@@ -794,7 +801,7 @@ void MainWindow::buildUi() {
     userTyping_ = false;
     shownValue_ = measurement_->text();
     viewport_->setTipValue(QString());
-    if (active_ == selectTool_.get() && !modeler_.activeGroup().empty()) {
+    if (active_ == selectTool_.get() && !modeler_.activeGroup().empty() && !active_->underway()) {  // (codereview14: a wall being dragged first)
       exitGroup();
       return;
     }
@@ -905,7 +912,7 @@ void MainWindow::buildUi() {
         refreshPanels();
         return;
       }
-      if (a.contains("tap") || a.contains("drain") || a.contains("position_source")) {  // lane refcompare5
+      if (a.contains("tap") || a.contains("drain") || a.contains("reheat_outlet") || a.contains("position_source")) {  // lane refcompare5
         const Status s = doc::setFixtureOutlets(modeler_, id, change.toStdString());
         if (!s) reportError(tr("器具を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
         else setStatus(tr("器具の水栓・排水の位置を変えました（実施図の設備図と衛生器具表に出ます。Ctrl+Z で戻せます）"));
@@ -939,6 +946,14 @@ void MainWindow::buildUi() {
       refreshPanels();
     });
   });
+  connect(panel_, &PropertiesPanel::detailInputsRequested, this, [this](const doc::ObjectId& id) {  // lane partdetail2
+    QTimer::singleShot(0, this, [this, id] {
+      const QString done = askDetailInputs(this, modeler_, id);
+      if (done.isEmpty()) return;
+      setStatus(done);
+      refreshPanels();
+    });
+  });
   // Lane mep1 段 2: a run's system, size, place or slope from the properties.
   connect(panel_, &PropertiesPanel::pipeRunEdited, this, [this](const doc::ObjectId& id, const QString& change) {
     QTimer::singleShot(0, this, [this, id, change] {
@@ -946,7 +961,8 @@ void MainWindow::buildUi() {
       if (!a.is_object()) return;
       doc::PipeRunChange c;
       for (const auto& [key, field] : std::vector<std::pair<const char*, std::optional<std::string>*>>{
-               {"system", &c.system}, {"size", &c.size}, {"place", &c.place}, {"slope", &c.slope}})
+               {"system", &c.system}, {"size", &c.size}, {"place", &c.place}, {"slope", &c.slope},
+               {"sleeve", &c.sleeve}, {"sleeve_bars", &c.sleeveBars}})  // lane elevparts1
         if (a.contains(key) && a.at(key).is_string()) *field = a.at(key).get<std::string>();
       const Status s = doc::changePipeRun(modeler_, id, c);
       if (!s) reportError(tr("経路を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
@@ -1433,6 +1449,14 @@ void MainWindow::buildUi() {
       registerFittingType(id, index, fitting, name.trimmed());
     });
   });
+  connect(panel_, &PropertiesPanel::fittingTypeRemoved, this, [this](const QString& name) {  // lane mcpaudit2 (remove_fitting_type)
+    QTimer::singleShot(0, this, [this, name] {
+      const auto unnamed = modeler_.removeFittingType(name.toStdString());
+      if (!unnamed) reportError(tr("建具の型の登録を外せません: %1").arg(userMessage(QString::fromStdString(unnamed.error()))));
+      else setStatus(tr("建具の型「%1」の登録を外しました（付いていた建具 %2 か所は、寸法も種類もそのまま。Ctrl+Z で戻せます）").arg(name).arg(*unnamed));
+      refreshPanels();
+    });
+  });
   connect(panel_, &PropertiesPanel::openingMarkEdited, this,
           [this](const doc::ObjectId& id, int index, const QString& mark, const QString& product) {
             QTimer::singleShot(0, this, [this, id, index, mark, product] {
@@ -1866,6 +1890,10 @@ void MainWindow::buildUi() {
               else if (key == QStringLiteral("skirting")) finish.skirting = word;
               else if (key == QStringLiteral("cornice")) finish.cornice = word;
               else if (key == QStringLiteral("fittings")) finish.fittings = word;  // lane hlast
+              else if (key == QStringLiteral("floor_direction")) finish.floorDirection = word;  // lane fitout1
+              else if (key == QStringLiteral("floor_start")) finish.floorStart = word;
+              else if (key == QStringLiteral("ceiling_direction")) finish.ceilingDirection = word;
+              else if (key == QStringLiteral("ceiling_start")) finish.ceilingStart = word;
               else if (key == QStringLiteral("ceiling_height")) finish.ceilingHeight = value;
               else if (key == QStringLiteral("no_ceiling")) finish.noCeiling = value > 0.5;  // docs/lanes/smallrules.md
               else if (key == QStringLiteral("ceiling_shape")) {  // lane nobori4: 水平／勾配
@@ -2191,9 +2219,11 @@ void MainWindow::buildMenus() {
       reportError(tr("隠す辺を選択ツールで選びます"));
       return;
     }
+    UndoStep step(modeler_, "Hide Edges");  // lane mcpaudit2: edges of several objects, one Ctrl+Z
     for (const auto& [id, edges] : byObject) {
       if (!report(modeler_.setEdgesHidden(id, edges, true))) return;
     }
+    step.keep();
     setSelection({});
   });
   edit->addAction(tr("隠した線をすべて表示"), this, [this] {
@@ -3613,7 +3643,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
                           "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
     auto* kinds = new QMenu(button);
     for (const auto& [key, label] : doc::Modeler::deviceKinds()) {
-      if (doc::isMepDeviceKind(key) || doc::isLightDeviceKind(key)) continue;  // lane mep1: under 設備; lane light1: 照明・電気
+      if (doc::isMepDeviceKind(key) || doc::isLightDeviceKind(key) || doc::isSiteDeviceKind(key)) continue;  // lane exterior3: 外構; lane mep1: under 設備; lane light1: 照明・電気
       const std::string kind = key;
       if (kind == doc::kCeilingHatchKind) {  // lane ceiling1: its size first (the drawing shows it at its size)
         auto* sizes = kinds->addMenu(QString::fromStdString(label));
@@ -3747,6 +3777,9 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     menu->addSeparator();
     menu->addAction(tr("配管設備の使用材料表・仕様書・電源の種類..."), this, [this] { showPlumbingDialog(); })
         ->setObjectName(QStringLiteral("plumbingDialogAction"));
+    menu->addAction(tr("排水管の太さと勾配の基準..."), this, [this] {  // lane mcpaudit2 (set_drain_basis)
+      if (editDrainBasis(modeler_, this)) setStatus(tr("排水の計算書が比べる基準を決めました（Ctrl+Z で戻せます）"));
+    })->setObjectName(QStringLiteral("drainBasisAction"));
     button->setMenu(menu);
     bar->addWidget(button);
   }
@@ -3762,8 +3795,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Furnishing)] = furnishing;
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureFurnishing"));
-    const QString hint = tr("造作: 玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・洗面台・キッチン・手すり。右の矢印（▼）で種類を選び、"
-                            "付けたい壁の近くをクリック。既定の大きさで置き、選択ツールでつかんで直せます。実施図の平面詳細図・展開図・造作の図に出ます");
+    const QString hint = tr("造作: 玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・洗面台・キッチン・手すり・紙巻器・タオル掛け・鏡・物干し金物・カーテンレール・ニッチ・"
+                            "吹抜けと階段の柵。右の矢印（▼）で種類を選び、付けたい壁（柵は床の開口の縁）の近くをクリック。既定の大きさで置き、選択ツールでつかんで直せます。実施図の平面詳細図・展開図・造作の図に出ます");
     furnishing->setToolTip(hint);
     button->setDefaultAction(furnishing);
     button->setPopupMode(QToolButton::MenuButtonPopup);
@@ -3792,6 +3825,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Fence)] = fence;
     bar->addAction(fence);
   }
+  addExteriorToolbarButton(bar);  // lane exterior3
   group("structure", tr("構造"));
   addPileToolbarButton(bar);  // lane ifix (pile3 の聞く事 5)
   for (const char* entry : {"sill", "column", "beam"}) {
@@ -4088,6 +4122,8 @@ void MainWindow::buildAiBridge() {
   addSelectionCommands(this, handlers);  // lane smalltools: select_similar, invert_selection, select_saved
   handlers["set_view"] = [this](const std::string& args) {
     const json a = json::parse(args);
+    if (a.contains("eye") || a.contains("target")) return setCameraView(*viewport_, a).dump();  // lane mcpaudit2
+    if (!a.contains("view")) throw std::runtime_error("'view'（iso・top・front・right・back・left・fit）か、'eye' と 'target'（mm）を渡します");
     const std::string v = a.at("view");
     using SV = Viewport::StandardView;
     if (v == "fit") {
@@ -4141,6 +4177,13 @@ void MainWindow::buildAiBridge() {
       spec.roadSlant = doc::roadSlantOf(combinedHeightDraft_->study);  // docs/317
       spec.heightStudy = combinedHeightDraft_->study;                  // docs/319
     }
+    // Lane mcpaudit2: the paper and the 工事名 were the person's settings on this computer, and nothing said which.
+    if (a.contains("paper")) {
+      spec.paper = a["paper"].get<std::string>();
+      if (spec.paper != "A3" && spec.paper != "A2" && spec.paper != "auto") throw std::runtime_error("'paper': A3, A2 or auto");
+    }
+    if (a.contains("project")) spec.title.project = a["project"].get<std::string>();
+    const json used = {{"paper", spec.paper}, {"project", spec.title.project}};
     if (a.contains("scale")) spec.scale = a["scale"].get<double>();  // docs/250: e.g. 20 to look at corners
     spec.combineViews = a.value("combine_views", false);  // docs/306
     spec.purpose = a.value("purpose", doc::drawingChoices(modeler_.document()).drawingSetPurpose);  // lane submitset (F-20)
@@ -4173,6 +4216,7 @@ void MainWindow::buildAiBridge() {
                     {"notes", json::array()},
                     {"partial", true},
                     {"image_path", native}};
+        out["used"] = used;
         if (!tilesMessage.isEmpty()) out["tiles"] = tilesMessage.toStdString();
         json picked = {{"number", one->number}, {"name", one->name}};
         if (a.value("texts", false)) {
@@ -4246,6 +4290,7 @@ void MainWindow::buildAiBridge() {
       }
       out["sheet"] = sheet;
     }
+    out["used"] = used;
     return out.dump();
   };
   // docs/241: a picture of the main window or of one of its windows as the user sees it (the
@@ -4263,6 +4308,7 @@ void MainWindow::buildAiBridge() {
     const std::map<std::string, std::function<void()>> windows = {
         {"project_outline", [this] { showProjectOutlineDialog(); }},
         {"spec_inputs", [this] { showSpecInputsDialog(); }},  // docs/lanes/interior1.md
+        {"finish_materials", [this] { showFinishMaterialsDialog(); }},  // docs/lanes/finishspec1.md
         {"energy_route", [this] { showEnergyRouteDialog(); }},
         {"vicinity_map", [this] { showVicinityMapDialog(); }},
         {"equipment", [this] { showEquipmentDialog(); }},
@@ -4745,6 +4791,8 @@ void MainWindow::buildAiBridge() {
       throw std::runtime_error("The form could not be saved (the folder, or the file is open in Word)");
     return out.dump();
   };
+  handlers["preset_materials"] = [this](const std::string&) { return presetMaterials(modeler_.document()).dump(); };  // lane mcpaudit2
+  handlers["add_preset_material"] = [this](const std::string& args) { return addPresetMaterials(modeler_, json::parse(args)).dump(); };
   handlers["change_scene"] = [this](const std::string& args) {  // lane mcpaudit1: as the scene tab's menu (sceneMenu)
     const json a = json::parse(args);
     auto& scenes = modeler_.document().settings().scenes;
@@ -4978,6 +5026,7 @@ void MainWindow::buildAiBridge() {
   connect(aiBridge_.get(), &AiBridge::commandExecuted, this,
           [this](const QString& command, bool ok, const QString& error, api::CommandApi::Effect effect) {
             if (ok && (command == QStringLiteral("open") || command == QStringLiteral("new_document"))) {
+              if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
               refreshScenes();  // lane mcpaudit1: the tabs of the file now open, not of the one before
               // Lane persona1b (K-20): opened by the AI, the window says which file it is (it stayed 「無題」).
               currentPath_ = QString::fromStdString(modeler_.loadedPath());
@@ -5180,6 +5229,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Fixture: active_ = fixtureTool_.get(); break;  // docs/lanes/fixtures.md
     case ToolId::Furnishing: active_ = furnishingTool_.get(); break;  // docs/lanes/furniture1.md
     case ToolId::Fence: active_ = fenceTool_.get(); break;  // lane smallfix6
+    case ToolId::Exterior: active_ = exteriorTool_.get(); break;  // lane exterior3
     case ToolId::PipeRun: active_ = pipeRunTool_.get(); break;  // lane mep1 段 2
     case ToolId::Pile: active_ = pileTool_.get(); break;  // lane pile3
     case ToolId::Light: active_ = lightTool_.get(); break;  // lane light1
@@ -6931,7 +6981,7 @@ void MainWindow::showOpeningSettingsDialog() {
   form->addRow(tr("上の辺"), top);
   {  // docs/lanes/sash.md: the size from a catalog product (the usual ones first)
     auto* row = new QHBoxLayout;
-    auto* product = new QLabel(current.sash.empty()
+    auto* product = new TallLabel(current.sash.empty()
                                    ? tr("（なし：幅・高さだけの開口）")
                                    : tr("製品「%1」（幅・高さ・建具を変えると製品は外れます）").arg(QString::fromStdString(current.sashLabel)),
                                &dialog);
@@ -6997,54 +7047,18 @@ void MainWindow::chooseMaterial(const std::string& id) {
 }
 
 std::optional<std::string> MainWindow::addPresetMaterial(int index) {
-  const auto& presets = MaterialsPanel::presets();
-  if (index < 0 || index >= static_cast<int>(presets.size())) return std::nullopt;
-  const auto& p = presets[static_cast<std::size_t>(index)];
-  // Made and set up as one undo step; nothing is left of it on a failure.
-  modeler_.history().beginGroup("Add Material");
-  auto id = modeler_.createMaterial(p.name, p.color);
-  Status set = id ? Status::success() : Status::failure(id.error());
-  if (id) {
-    doc::Material m = *modeler_.document().findMaterial(*id);
-    m.opacity = p.opacity;
-    m.metallic = p.metallic;
-    m.roughness = p.roughness;
-    m.reflectance = p.reflectance;
-    if (p.usePicture) {
-      auto texture = presetTexture(index);
-      if (texture) {
-        m.texture = *texture;
-      } else {
-        set = Status::failure(texture.error());
-      }
-    }
-    if (set) set = modeler_.editMaterial(m);
-  }
-  if (!set) {
-    modeler_.history().abortGroup();
-    reportError(QString::fromStdString(set.message()));
+  if (index < 0 || index >= static_cast<int>(MaterialsPanel::presets().size())) return std::nullopt;
+  const auto id = makePresetMaterial(modeler_, index);  // lane mcpaudit2: shared with add_preset_material
+  if (!id) {
+    reportError(QString::fromStdString(id.error()));
     return std::nullopt;
   }
-  modeler_.history().endGroup();
   chooseMaterial(id.value());
   return id.value();
 }
 
 Result<doc::MaterialTexture> MainWindow::presetTexture(int index) {
-  const auto& p = MaterialsPanel::presets()[static_cast<std::size_t>(index)];
-  // A Qt resource: read through QFile (not a path the C++ library opens).
-  QFile file(QString::fromUtf8(p.picture));
-  if (!file.open(QIODevice::ReadOnly)) {
-    return Result<doc::MaterialTexture>::failure(std::string("The picture of '") + p.name + "' is missing");
-  }
-  const QByteArray bytes = file.readAll();
-  if (QImage::fromData(bytes).isNull()) {
-    return Result<doc::MaterialTexture>::failure(std::string("The picture of '") + p.name + "' cannot be read");
-  }
-  // Embedded in the document (by its hash): the file opens anywhere.
-  const std::string image =
-      modeler_.addTextureImage(bytes.toStdString(), QFileInfo(file.fileName()).fileName().toStdString());
-  return doc::MaterialTexture{image, p.width, p.height, false};
+  return app::presetTexture(modeler_, index);
 }
 
 bool MainWindow::applyPresetPicture(const std::string& id, int index, bool replaceOwn) {
@@ -7217,6 +7231,9 @@ void MainWindow::startSession() {
   sessionLock_ = std::make_unique<QLockFile>(dir.filePath(id + QStringLiteral(".lock")));
   sessionLock_->setStaleLockTime(0);
   sessionLock_->tryLock(0);
+  // What a crash in the middle of an autosave left half written (never offered back): gone after a day.
+  for (const QFileInfo& half : dir.entryInfoList({QStringLiteral("*.sbr.*tmp"), QStringLiteral("*.sbr.part")}, QDir::Files))
+    if (half.lastModified().daysTo(QDateTime::currentDateTime()) >= 1) QFile::remove(half.absoluteFilePath());
   recoveryFile_ = dir.filePath(id + QStringLiteral(".sbr"));
   autosavedSequence_ = modeler_.document().sequence();
   autosaveTimer_ = new QTimer(this);
@@ -7233,6 +7250,16 @@ void MainWindow::setAutosaveMinutes(int minutes) {
     autosaveTimer_->start(autosaveMinutes_ * 60 * 1000);
   }
 }
+
+namespace {
+// What stands beside a recovery file: whose work it is, and that file as this window last saw it (docs/lanes/exchange2.md: what
+// is recovered must not go over what another wrote there meanwhile).
+QByteArray recoveryNote(const QString& original, const std::optional<FileStamp>& seen) {
+  nlohmann::json j = {{"original", utf8(original)}, {"saved", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}};
+  if (seen) j["seen"] = {{"size", seen->size}, {"time", seen->time}, {"hash", seen->hash}};
+  return QByteArray::fromStdString(j.dump());
+}
+}  // namespace
 
 bool MainWindow::autosaveNow() {
   if (recoveryFile_.isEmpty()) return false;
@@ -7255,9 +7282,7 @@ bool MainWindow::autosaveNow() {
   }
   QFile meta(recoveryFile_.chopped(4) + QStringLiteral(".json"));
   if (meta.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-    const nlohmann::json j = {{"original", utf8(currentPath_)},
-                              {"saved", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}};
-    meta.write(QByteArray::fromStdString(j.dump()));
+    meta.write(recoveryNote(currentPath_, currentPath_.isEmpty() ? std::nullopt : modeler_.fileSeen(utf8(currentPath_))));
   }
   autosavedSequence_ = document.sequence();
   statusBar()->showMessage(tr("自動保存しました（復旧用）"), 2500);
@@ -7285,8 +7310,9 @@ void MainWindow::autosaveInBackground() {
   const QString target = recoveryFile_;
   const QString part = recoveryFile_ + QStringLiteral(".part");
   const QString original = currentPath_;
+  const std::optional<FileStamp> seen = original.isEmpty() ? std::nullopt : modeler_.fileSeen(utf8(original));
   autosaving_ = true;
-  autosaveThread_ = std::thread([this, snapshot, sequence, generation, target, part, original] {
+  autosaveThread_ = std::thread([this, snapshot, sequence, generation, target, part, original, seen] {
     // Nothing may leave the thread (that ends the program): a failure is
     // reported like any other failed autosave, the recovery file kept.
     Status s = Status::failure("unknown error");
@@ -7300,7 +7326,7 @@ void MainWindow::autosaveInBackground() {
     }
     QMetaObject::invokeMethod(
         this,
-        [this, s, sequence, generation, target, part, original] {
+        [this, s, sequence, generation, target, part, original, seen] {
           autosaving_ = false;
           if (generation != recoveryGeneration_ || target != recoveryFile_) {
             QFile::remove(part);  // dropped meanwhile: not to come back
@@ -7321,9 +7347,7 @@ void MainWindow::autosaveInBackground() {
           }
           QFile meta(target.chopped(4) + QStringLiteral(".json"));
           if (meta.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            const nlohmann::json j = {{"original", utf8(original)},
-                                      {"saved", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}};
-            meta.write(QByteArray::fromStdString(j.dump()));
+            meta.write(recoveryNote(original, seen));
           }
           autosavedSequence_ = sequence;
           statusBar()->showMessage(tr("自動保存しました（復旧用）"), 2500);
@@ -7362,6 +7386,8 @@ std::vector<MainWindow::Recoverable> MainWindow::findRecoverable() {
       try {
         const nlohmann::json j = nlohmann::json::parse(meta.readAll().toStdString());
         r.originalPath = QString::fromStdString(j.value("original", std::string()));
+        if (const auto seen = j.find("seen"); seen != j.end())
+          r.seen = FileStamp{seen->value("size", std::uintmax_t{0}), seen->value("time", std::int64_t{0}), seen->value("hash", std::uint64_t{0})};
       } catch (...) {
       }
     }
@@ -7385,8 +7411,13 @@ bool MainWindow::recover(const Recoverable& r) {
     reportError(tr("復旧できませんでした: %1").arg(QString::fromStdString(s.message())));
     return false;
   }
+  if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
   startRecipeVerification();
   currentPath_ = r.originalPath;
+  // Its own file as it was then: written since by another window, it is asked about before it is saved over. (No note of
+  // it, from the version before: a file newer than the work recovered counts as changed.)
+  if (r.seen) modeler_.expectFile(utf8(r.originalPath), *r.seen);
+  else if (!r.originalPath.isEmpty() && QFileInfo(r.originalPath).lastModified() > r.saved) modeler_.expectFile(utf8(r.originalPath), {});
   modeler_.history().markDirty();  // not saved to its file yet
   setSelection({});
   viewport_->syncNow();
@@ -7395,15 +7426,28 @@ bool MainWindow::recover(const Recoverable& r) {
   updateTitle();
   // This session keeps it safe from now on; the old file can go.
   autosavedSequence_ = 0;
-  autosaveNow();
-  discardRecovery(r);
+  if (autosaveNow()) discardRecovery(r);  // (not when that failed, the disk full: it is the only copy)
+  if (!warnings.empty()) {
+    QStringList lines;
+    for (const auto& w : warnings) lines << QString::fromStdString(w);
+    QMessageBox::warning(this, tr("読み込み時の警告"), lines.join(QStringLiteral("\n")));
+  }
   setStatus(tr("前回の作業を復旧しました。保存すると %1 に書き込みます")
                 .arg(r.originalPath.isEmpty() ? tr("新しいファイル") : r.originalPath));
   return true;
 }
 
-void MainWindow::offerRecovery() {
-  const std::vector<Recoverable> found = findRecoverable();
+void MainWindow::offerRecovery(const QString& opened) {
+  std::vector<Recoverable> found = findRecoverable();
+  if (!opened.isEmpty()) {
+    const std::size_t all = found.size();
+    const QString file = QFileInfo(opened).canonicalFilePath();
+    found.erase(std::remove_if(found.begin(), found.end(), [&](const Recoverable& r) {
+      return r.originalPath.isEmpty() || QFileInfo(r.originalPath).canonicalFilePath() != file;
+    }), found.end());
+    if (found.empty() && all > 0)
+      setStatus(tr("正しく終了しなかった、ほかの作業が %1 件残っています。ファイルを選ばずにアプリを起動すると、復旧できます").arg(all));
+  }
   if (found.empty()) return;
   const Recoverable& newest = found.front();
   const QString what = newest.originalPath.isEmpty() ? tr("無題のモデル") : QFileInfo(newest.originalPath).fileName();
@@ -8137,7 +8181,7 @@ doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tables
   spec.tablesWithPlan = tablesWithPlan;
   // docs/378: the paper chosen in ファイル › 図面一式... › 紙と縮尺 (A3, the permit set's, unless the person chose another).
   spec.paper = QSettings().value(QStringLiteral("drawing/paper"), QStringLiteral("A3")).toString().toStdString();
-  spec.title.project = QSettings().value(QStringLiteral("drawing/project")).toString().toStdString();
+  spec.title.project = drawingProjectName(document);  // lane mcpaudit2: the project's own before the one typed last
   spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
   spec.title.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")).toStdString();
   if (const auto map = doc::vicinityMapOf(document)) spec.vicinity = fetchVicinityPicture(*map, tilesMessage);
@@ -8216,7 +8260,7 @@ bool MainWindow::saveScheduleDrawing(int table, const QString& path) {
   const draw::Table t = doc::scheduleTable(modeler_.document(), table);
   draw::SheetSpec spec;
   spec.title.drawing = t.title;
-  spec.title.project = QSettings().value(QStringLiteral("drawing/project")).toString().toStdString();
+  spec.title.project = drawingProjectName(modeler_.document());
   // Lane rule13b (規則第1条の3 第1項第一号): the case's designer first, as the drawing set's sheets (docs/363).
   spec.title.author = doc::designerOnDrawings(modeler_.document());
   if (spec.title.author.empty()) spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
@@ -8737,7 +8781,8 @@ void MainWindow::showSchedulesDialog() {
   });
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
-  dialog.resize(760, 520);
+  arrangeSchedules(&dialog, tabs);  // lane uiwin5
+  addShowPlace(&dialog, buttons, tabs);
   dialog.exec();
 }
 
@@ -8791,7 +8836,10 @@ void MainWindow::showRoomsDialog() {
   connect(table, &QTableWidget::cellClicked, this, [this, rooms](int row, int) {
     if (row >= 0 && row < static_cast<int>(rooms.size())) setSelection({rooms[static_cast<std::size_t>(row)].id});
   });
-  dialog.resize(560, 360);
+  markStates(table);  // lane uiwin5
+  auto* show = addShowPlace(&dialog, buttons);
+  connect(table, &QTableWidget::cellDoubleClicked, show, [show] { show->click(); });
+  dialog.resize(640, 520);
   dialog.exec();
 }
 
@@ -8919,7 +8967,7 @@ void MainWindow::commitMeasurement() {
   // Enter without typing finishes a wall run / slab outline (the box only
   // shows the current length then).
   if (!typed && (active_ == lineTool_.get() || active_ == wallTool_.get() || active_ == slabTool_.get() || active_ == roofTool_.get() || active_ == stairTool_.get() ||
-                 active_ == memberTool_.get() || active_ == fenceTool_.get() || active_ == pipeRunTool_.get() ||
+                 active_ == memberTool_.get() || active_ == fenceTool_.get() || active_ == exteriorTool_.get() || active_ == pipeRunTool_.get() ||
                  dynamic_cast<SurfaceTool*>(active_))) {
     viewport_->toolCall([&] { active_->applyMeasurement(QString()); });
     refreshConstraints();
@@ -9121,6 +9169,7 @@ void MainWindow::ungroupSelection() {
   if (nothingChosen(tr("グループ解除する物を選択します"))) return;
   std::vector<doc::ObjectId> children;
   bool any = false;
+  UndoStep step(modeler_, "Ungroup");  // lane mcpaudit2: several groups, one Ctrl+Z
   for (const doc::ObjectId& id : selection_) {
     const doc::Object* o = modeler_.document().find(id);
     if (!o || o->kind() != doc::ObjectKind::Group) continue;
@@ -9128,6 +9177,7 @@ void MainWindow::ungroupSelection() {
     for (const doc::ObjectId& c : modeler_.document().children(id)) children.push_back(c);
     report(modeler_.ungroup(id));
   }
+  step.keep();
   if (!any) {
     setStatus(tr("選んだ物はグループではありません（コンポーネントは 編集 › 分解）"));
     return;
@@ -9158,6 +9208,7 @@ void MainWindow::explodeSelection() {
     return;
   }
   std::vector<doc::ObjectId> parts;
+  UndoStep step(modeler_, "Explode");  // lane mcpaudit2: several placements, one Ctrl+Z
   for (const doc::ObjectId& id : selection_) {
     const doc::Object* o = modeler_.document().find(id);
     if (!o) continue;
@@ -9173,6 +9224,7 @@ void MainWindow::explodeSelection() {
       report(modeler_.ungroup(id));
     }
   }
+  step.keep();
   setSelection(parts);
 }
 
@@ -9378,9 +9430,18 @@ QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
           const TopoDS_Shape edge = viewport_->elementShape(el);
           if (!edge.IsNull()) byObject[el.objectId].push_back(TopoDS::Edge(edge));
         }
+        UndoStep step(modeler_, "Hide Edges");  // lane mcpaudit2
         for (const auto& [id, edges] : byObject) report(modeler_.setEdgesHidden(id, edges, true));
+        step.keep();
       });
     }
+    if (std::any_of(ids.begin(), ids.end(), [&](const doc::ObjectId& id) {  // lane mcpaudit2 (clear_face_materials)
+          const doc::Object* o = document.find(id);
+          return o && !o->faceMaterials.empty();
+        }))
+      menu->addAction(tr("面ごとに塗った素材を外す（部材の素材に戻す）"), this, [this] {
+        if (report(modeler_.clearFaceMaterials(selection_))) setStatus(tr("面ごとに塗った素材を外しました（Ctrl+Z で戻せます）"));
+      })->setObjectName(QStringLiteral("clearFaceMaterialsAction"));
     if (single && single->kind() == doc::ObjectKind::Shell) {
       menu->addAction(tr("穴をふさぐ（開いた形状をソリッドに）"), this, [this] { report(modeler_.fillHoles(selection_)); });
     }
@@ -9420,6 +9481,7 @@ void MainWindow::placementAction(const std::vector<doc::ObjectId>& ids, const QS
     activateTool(ToolId::ComponentAxes);
     return;
   }
+  UndoStep step(modeler_, "Placements");  // lane mcpaudit2: several placements, one Ctrl+Z
   for (const doc::ObjectId& id : instances) {
     if (action == QStringLiteral("unique")) {
       const auto unique = modeler_.makeUnique(id);
@@ -9435,6 +9497,7 @@ void MainWindow::placementAction(const std::vector<doc::ObjectId>& ids, const QS
       report(modeler_.mirrorPlacement(id, action.back().digitValue()));
     }
   }
+  step.keep();
   setSelection(instances);
 }
 
@@ -9469,6 +9532,7 @@ void MainWindow::newDocument() {
   if (active_) active_->cancel();
   exitGroup();
   modeler_.newDocument();
+  if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
   sources_->clear();
   combinedHeightDraft_.reset();
   currentPath_.clear();
@@ -9492,6 +9556,7 @@ bool MainWindow::openFile(const QString& path) {
     return false;
   }
   const bool wasCut = leaveSectionCut();
+  if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
   startRecipeVerification();
   sources_->clear();
   combinedHeightDraft_.reset();
@@ -9616,7 +9681,27 @@ bool MainWindow::saveFile(const QString& path) {
   noteActivity(QStringLiteral("save: ") + QFileInfo(path).fileName());
   // Previous versions of the file stay as .bak1 .. .bakN.
   std::string backupProblem;
-  const Status s = modeler_.save(utf8(path), backupGenerations_, &backupProblem);
+  bool overChanged = false;
+  if (modeler_.changedOnDisk(utf8(path))) {  // docs/lanes/exchange2.md: the same file open in two windows
+    QMessageBox box(QMessageBox::Warning, tr("ほかで書き替えられたファイル"),
+                    tr("「%1」は、ここで開いた（保存した）後に、ほかのウィンドウかアプリが書き替えています（%2）。\n\n"
+                       "上書きすると、そちらの変更が消えます。まだ何も書いていません。")
+                        .arg(QFileInfo(path).fileName(), QLocale().toString(QFileInfo(path).lastModified(), QLocale::ShortFormat)),
+                    QMessageBox::NoButton, this);
+    box.setObjectName(QStringLiteral("changedOnDiskBox"));
+    box.setInformativeText(tr("別の名前で保存すれば、両方が残ります。上書きした時も、今あるファイルは「%1.bak1」に残します。").arg(QFileInfo(path).fileName()));
+    QPushButton* other = box.addButton(tr("別の名前で保存..."), QMessageBox::AcceptRole);
+    QPushButton* over = box.addButton(tr("上書きする"), QMessageBox::DestructiveRole);
+    QPushButton* stop = box.addButton(tr("やめる"), QMessageBox::RejectRole);
+    box.setDefaultButton(other);
+    box.setEscapeButton(stop);
+    box.exec();
+    if (box.clickedButton() == other) return saveAs();
+    if (box.clickedButton() != over) return false;
+    overChanged = true;
+  }
+  // The other's version stays as .bak1 even where no versions are kept.
+  const Status s = modeler_.save(utf8(path), overChanged ? std::max(1, backupGenerations_) : backupGenerations_, &backupProblem, overChanged);
   if (!backupProblem.empty()) reportError(QString::fromStdString(backupProblem));
   if (!s) {
     reportError(tr("保存できませんでした: %1").arg(QString::fromStdString(s.message())));
@@ -10816,6 +10901,11 @@ void MainWindow::showPermitWorkflow() {
         refreshPanels();
         break;
       }
+      case Action::NoteStage:  // lane mcpaudit2: who, when and why (confirm_permit_stage's by, note, on)
+        if (confirmStageWithNote(modeler_, target.toInt(), this))
+          setStatus(tr("工程 %1 に、確認の印と記録を付けました（モデルが変わると「要再確認」に戻ります。Ctrl+Z で戻せます）").arg(target));
+        refreshPanels();
+        break;
       case Action::ShowSiteFit: showSiteFitPlace(target.toStdString()); break;
       case Action::FixSiteFit: previewSiteFitFix(target.toStdString()); break;  // lane sitefix1b
       case Action::ShowObjects:
@@ -11999,7 +12089,7 @@ void MainWindow::showFireSpreadReview() {
       table->setItem(row, 2, new QTableWidgetItem(cells[4].empty() ? QStringLiteral("—") : QString::fromStdString(cells[4]) + tr(" m")));
       table->setItem(row, 3, new QTableWidgetItem(QString::fromStdString(cells[6])));
     }
-    table->resizeColumnsToContents();
+    markStates(table);  // lane uiwin5
     overlay();
   };
   connect(edit, &QPushButton::clicked, this, &MainWindow::editFireSpreadConditions);
@@ -12008,7 +12098,11 @@ void MainWindow::showFireSpreadReview() {
   connect(this, &MainWindow::fireReviewModelChanged, panel, refresh);
   connect(table, &QTableWidget::currentCellChanged, panel, [this, table, study, overlay] {
     const int row = table->currentRow();
-    if (row >= 0 && row < static_cast<int>(study->openings.size())) setSelection({study->openings[static_cast<std::size_t>(row)].row.host});
+    if (row >= 0 && row < static_cast<int>(study->openings.size())) {
+      const auto& entry = study->openings[static_cast<std::size_t>(row)];
+      setSelection({entry.row.host});
+      showMarkedRow(entry.row.host, entry.marker);  // lane uiwin5
+    }
     overlay();
   });
   dock->setWidget(panel);
@@ -12671,11 +12765,7 @@ void MainWindow::showCombinedHeightDialog() {
 
       draw::SheetSpec sheetSpec;
       sheetSpec.scale = report->scale;
-      sheetSpec.title.project = QSettings().value(QStringLiteral("drawing/project")).toString().toStdString();
-      if (sheetSpec.title.project.empty()) {
-        const auto outline = doc::projectOutline(document);
-        if (const auto it = outline.find("project_name"); it != outline.end()) sheetSpec.title.project = it->second;
-      }
+      sheetSpec.title.project = drawingProjectName(document);
       sheetSpec.title.author = doc::designerOnDrawings(document);  // lane rule13b: the case's designer first
       if (sheetSpec.title.author.empty())
         sheetSpec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
@@ -13439,6 +13529,23 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   }
   form->addRow(tr("ガラス"), glass);
   form->addRow(tr("資料"), source);
+  // Lane mcpaudit2 (set_opening_smoke): the part that opens for 排煙, which 「未判定」 rows ask for and only MCP could give.
+  auto* smoke = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+  smoke->setObjectName(QStringLiteral("openingSmokeRatio"));
+  smoke->setRange(-0.05, 1.0);
+  smoke->setDecimals(2);
+  smoke->setSingleStep(0.05);
+  smoke->setSpecialValueText(tr("未入力"));
+  const double smokeBefore = row && row->smokeRatio >= 0 ? row->smokeRatio : -0.05;
+  smoke->setValue(smokeBefore);
+  smoke->setToolTip(tr("天井の近くの帯に入る開口の面積のうち、実際に開く割合（0〜1、令第116条の2）。すべり出し窓などは、メーカーの開く角度から読みます。\n"
+                       "引違い・片引き・開き戸・FIX は、入れなくても形から数えます"));
+  auto* smokeBasis = new QLineEdit(row ? QString::fromStdString(row->smokeBasis) : QString());
+  smokeBasis->setObjectName(QStringLiteral("openingSmokeBasis"));
+  smokeBasis->setMaxLength(200);
+  smokeBasis->setPlaceholderText(tr("例：カタログの開く角度 45°、面積×角度/90"));
+  form->addRow(tr("排煙で開く割合"), smoke);
+  form->addRow(tr("その根拠"), smokeBasis);
   // Lane uxwalk1: a house has fifteen windows of one series: the others with nothing given take the same at one time
   // (off until ticked; windows with windows, doors with doors; what was given stays).
   std::vector<const doc::OpeningRow*> others;
@@ -13455,11 +13562,21 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   buttons->button(QDialogButtonBox::Ok)->setText(tr("性能を入れる"));
   layout->addWidget(buttons);
   // Lane uxwalk1: a U value with no 資料 was refused after the window had closed, and all that was typed was gone.
-  const auto canGo = [u, source, buttons] {
-    const bool ready = u->value() < 0 || !source->text().trimmed().isEmpty();
+  // Lane mcpaudit2: 未入力 is 0, not below it: the frame alone could not be given. Without a U the η's and 付属部材 are not
+  // kept (Modeler::setOpeningPerformance), so they ask for it instead of going without a word.
+  const auto canGo = [u, eta, glassEta, shading, source, smoke, smokeBasis, buttons] {
+    const bool rest = eta->value() > 0 || glassEta->value() > 0 || shading->currentIndex() > 0;
+    const bool smokeReady = smoke->value() < 0 || !smokeBasis->text().trimmed().isEmpty();
+    const bool ready = smokeReady && (u->value() <= 0 ? !rest : !source->text().trimmed().isEmpty());
     buttons->button(QDialogButtonBox::Ok)->setEnabled(ready);
-    buttons->button(QDialogButtonBox::Ok)->setToolTip(ready ? QString() : tr("資料（カタログなど）を書くと押せます"));
+    buttons->button(QDialogButtonBox::Ok)->setToolTip(ready ? QString()
+                                                      : !smokeReady ? tr("排煙で開く割合の根拠も書くと押せます")
+                                                      : u->value() <= 0 ? tr("η・付属部材は熱貫流率 U と一緒に残します。U と資料も入れると押せます")
+                                                                        : tr("資料（カタログなど）を書くと押せます"));
   };
+  connect(smokeBasis, &QLineEdit::textChanged, &dialog, canGo);
+  for (auto* box : {eta, glassEta, smoke}) connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, canGo);
+  connect(shading, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, canGo);
   connect(u, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, canGo);
   connect(source, &QLineEdit::textChanged, &dialog, canGo);
   canGo();
@@ -13467,6 +13584,12 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   if (dialog.exec() != QDialog::Accepted) return;
   const double value = u->value() <= 0 ? -1.0 : u->value();
+  const auto writeSmoke = [&] {  // this opening's alone (the others open as they do)
+    const QString basis = smokeBasis->text().trimmed();
+    if (std::abs(smoke->value() - smokeBefore) < 1e-9 && (smoke->value() < 0 || basis == QString::fromStdString(row ? row->smokeBasis : std::string())))
+      return Status::success();
+    return modeler_.setOpeningSmoke(host, {static_cast<std::size_t>(index)}, smoke->value() < 0 ? -1.0 : smoke->value(), smoke->value() < 0 ? std::string() : basis.toStdString());
+  };
   if (alsoOthers->isVisibleTo(&dialog) && alsoOthers->isChecked() && value >= 0) {
     std::map<doc::ObjectId, std::vector<std::size_t>> at{{host, {static_cast<std::size_t>(index)}}};
     for (const auto* r : others) at[r->host].push_back(r->index);
@@ -13496,25 +13619,30 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
       if (!done) break;
     }
     if (done && !frames.empty()) done = doc::setEnvelopeInputs(modeler_, frames);
+    if (done) done = writeSmoke();
     if (done) modeler_.history().endGroup();
     else modeler_.history().abortGroup();
     if (report(done)) setStatus(tr("開口 %1 か所の性能を決めました（Ctrl+Z で戻せます）").arg(others.size() + 1));
     refreshPanels();
     return;
   }
-  if (report(modeler_.setOpeningPerformance(host, {static_cast<std::size_t>(index)}, value, glass->text().trimmed().toStdString(),
-                                            source->text().trimmed().toStdString(), eta->value() <= 0 ? -1.0 : eta->value(),
-                                            glassEta->value() <= 0 ? -1.0 : glassEta->value(),
-                                            shading->currentData().toString().toStdString())))
-    setStatus(value < 0 ? tr("開口 %1 の性能を消しました").arg(index)
-                        : tr("開口 %1 の性能を決めました（Ctrl+Z で戻せます）").arg(index));
-  if (row && frame->currentData().toString() != frameBefore) {  // docs/lanes/energy1.md: its own undo step
+  UndoStep step(modeler_, "Opening Performance");  // lane mcpaudit2: with the frame, one Ctrl+Z; refused, neither is written
+  if (!report(modeler_.setOpeningPerformance(host, {static_cast<std::size_t>(index)}, value, glass->text().trimmed().toStdString(),
+                                             source->text().trimmed().toStdString(), eta->value() <= 0 ? -1.0 : eta->value(),
+                                             glassEta->value() <= 0 ? -1.0 : glassEta->value(),
+                                             shading->currentData().toString().toStdString())))
+    return;
+  if (row && frame->currentData().toString() != frameBefore) {  // docs/lanes/energy1.md
     doc::EnvelopeEdit edit;
     edit.id = host;
     edit.index = static_cast<std::size_t>(index);
     edit.frame = frame->currentData().toString().toStdString();
-    report(doc::setEnvelopeInputs(modeler_, {edit}));
+    if (!report(doc::setEnvelopeInputs(modeler_, {edit}))) return;
   }
+  if (!report(writeSmoke())) return;
+  step.keep();
+  setStatus(value < 0 && frame->currentIndex() == 0 && smoke->value() < 0 ? tr("開口 %1 の性能を消しました（Ctrl+Z で戻せます）").arg(index)
+                    : tr("開口 %1 の性能を決めました（Ctrl+Z で戻せます）").arg(index));
   refreshPanels();
 }
 
@@ -13540,6 +13668,7 @@ void MainWindow::showSheetLayoutDialog(int arrangement) {  // lane f6 (docs/428 
   hub.pen = [this] { showDrawingPenDialog(); };
   hub.detail = [this] { showDetailDrawingsDialog(); };
   hub.specInputs = [this] { showSpecInputsDialog(); };
+  hub.finishMaterials = [this] { showFinishMaterialsDialog(); };
   hub.singleDrawing = [this] { showDrawingDialog(); };
   hub.sitePlan = [this] { showSitePlanPreview(); };
   hub.areaEvidence = [this] { showAreaEvidence(); };

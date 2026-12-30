@@ -504,7 +504,7 @@ PermitCheck roadZonesPermitCheck(const Document& document, const std::optional<H
   if (hidden > 0) open.push_back("隠している部分 " + std::to_string(hidden) + " は比べていません。表示して確かめます");
   for (std::size_t i = 0; i < zoning->roads.size(); ++i) {
     const RoadZoneRoad& r = zoning->roads[i];
-    if (nearest[i].first < 1e299 && r.setbackMm > nearest[i].first + 5.0)
+    if (nearest[i].first < 1e299 && r.setbackMm > nearest[i].first + 0.5)
       open.push_back(r.name + "の建物の後退 " + metres(r.setbackMm, 3) + " m（入力）は、モデルの建物から道路の境界線まで " + metres(nearest[i].first, 3) +
                      " m（" + nearest[i].second + "）より大きい。後退距離を入れ直すか、その部分が除ける物か（令第130条の12）を確かめます");
   }

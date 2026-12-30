@@ -314,6 +314,11 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   // Lane panelfix1: on one line; a line more for the list (stage 1's last row was cut on a screen at 175 %).
   auto* marks = new QHBoxLayout;
   marks->addWidget(confirm_);
+  noted_ = new QPushButton(translated("記録を書く..."), this);  // lane mcpaudit2: confirm_permit_stage's by, note, on
+  noted_->setObjectName(QStringLiteral("permitWorkflowNote"));
+  noted_->setToolTip(translated("確認した人・メモ・日を書いて、この工程に確認の印を付けます"));
+  noted_->setAutoDefault(false);
+  marks->addWidget(noted_);
   marks->addStretch(1);
   marks->addWidget(preview_);
   right->addLayout(marks);
@@ -359,6 +364,11 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
     const auto before = document_.sequence();
     if (phase >= 0) open(confirmed_ ? Action::ClearConfirmation : Action::ConfirmStage, QString::number(phase + 1));
     markGiven_ = document_.sequence() != before;  // taken by modelChanged, which runs next
+  });
+  connect(noted_, &QPushButton::clicked, this, [this, open] {
+    const auto before = document_.sequence();
+    if (const int phase = phases_->currentRow(); phase >= 0) open(Action::NoteStage, QString::number(phase + 1));
+    markGiven_ = document_.sequence() != before;
   });
   connect(preview_, &QPushButton::clicked, this, [open = std::move(open)] { open(Action::Preview, {}); });
   refreshTimer_->setSingleShot(true);
@@ -569,6 +579,15 @@ void PermitWorkflowPanel::readEffects() {
     return doc::readEffects(*snapshot, doc::EffectLevel::Stages);
   });
   countTimer_->start(60);
+}
+
+void PermitWorkflowPanel::forgetEffects() {
+  effectsRead_.reset();
+  effectsShown_ = {};
+  effectsState_ = {};
+  effectsSequence_ = ~std::uint64_t{0};
+  effectsAnchor_.clear();
+  showEffects();
 }
 
 void PermitWorkflowPanel::showEffects() {
@@ -1669,11 +1688,19 @@ void PermitWorkflowPanel::refresh() {
   previousPhase_ = phase;
   rows_ = made->rows;
   // Lane uilayout1 (案 3): what is asked for first, then what is not evaluated, done, not asked; in each as it was.
-  std::stable_sort(rows_.begin(), rows_.end(), [](const Check& a, const Check& b) { return groupOf(a) < groupOf(b); });
+  std::stable_sort(rows_.begin(), rows_.end(), [](const Check& a, const Check& b) {
+    // Lane uiwin5: of the rows still open, those truly 未評価 before those that only tell something (塀の「既存」「撤去」…).
+    const auto rank = [](const Check& row) {
+      const Group group = groupOf(row);
+      return static_cast<int>(group) * 2 + (group == Group::Open && meaningOfState(row.state) != Meaning::Unrated ? 1 : 0);
+    };
+    return rank(a) < rank(b);
+  });
   setTally(phase, tallyOf(rows_));
   canPreview_ = made->canPreview;
   stale_ = false;
   confirm_->setEnabled(true);
+  noted_->setEnabled(true);
   openedMeanwhile_ = false;
   readSequence_ = document_.sequence();
   checks_->setEnabled(true);
@@ -1826,6 +1853,7 @@ void PermitWorkflowPanel::clearRows() {
   edit_->setEnabled(false);
   fix_->setEnabled(false);
   confirm_->setEnabled(false);
+  noted_->setEnabled(false);
   done_->hide();
   aside_->hide();
   preview_->hide();

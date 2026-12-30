@@ -199,7 +199,7 @@ void completeMemberMarks(const Document& document, draw::Table& table, bool whol
   };
   const bool pieces = std::any_of(table.rows.begin(), table.rows.end(), [](const auto& r) { return r.size() == kColumns && r[kLength].find("＋") != std::string::npos; });
   if (pieces)
-    tell("長さの（＋）は、継手の印で分けた 1 本ずつの長さです（印の位置まで。継手・仕口の重ねとほぞの長さは 未入力で、入っていません）。本数は継ぐ前の通しの数。");
+    tell("長さの（＋）は、継手の印で分けた 1 本ずつの長さ（長い順）です（印の位置まで。継手・仕口の重ねとほぞの長さは 未入力で、入っていません）。本数は継ぐ前の通しの数。");
   // Lane housefix1 (houses2.md §6 12): a post shorter than it is wide is a packing piece, not a post with its joints.
   std::string low, lowSills;
   for (const auto& row : table.rows)

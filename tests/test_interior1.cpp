@@ -231,9 +231,20 @@ TEST_F(Interior, TheRoomsAskedForAloneAndTheUnitBathIsLeftOut) {
   ok("set_detail_drawings", {{"elevation_rooms", {kitchen}}});
   EXPECT_EQ(sheets()[0].rooms, (std::vector<doc::ObjectId>{kitchen}));
   ok("set_detail_drawings", {{"elevation_rooms", json::array()}});
-  ok("place_fixture", {{"product", "lidea-1616"}, {"position", {5400, 1800, 500}}});
-  EXPECT_EQ(sheets()[0].rooms, (std::vector<doc::ObjectId>{living}));
-  EXPECT_TRUE(noted(sheets()[0].view, "台所"));
+  // The unit's own room is left out and said; the room beside it is drawn.
+  ok("create_wall", {{"points", {{5460, 3640}, {5460, 1820}, {7280, 1820}}}, {"type", "interior_board"}, {"height", 2800}, {"base", 500}});
+  const doc::ObjectId bath = ok("create_room", {{"at", {6370, 2730}}, {"base", 500}, {"name", "浴室"}})["id"];
+  ok("place_fixture", {{"product", "lidea-1616"}, {"position", {6370, 2730, 500}}});
+  const auto drawn = [&] {
+    std::set<doc::ObjectId> rooms;
+    for (const auto& s : sheets()) rooms.insert(s.rooms.begin(), s.rooms.end());
+    return rooms;
+  };
+  EXPECT_EQ(drawn(), (std::set<doc::ObjectId>{living, kitchen}));
+  EXPECT_TRUE(noted(sheets().back().view, "浴室") || noted(sheets()[0].view, "浴室"));
+  // Lane workset2: a room with a unit in it and much more beside it has walls of its own to finish: drawn.
+  ok("place_fixture", {{"product", "lidea-1616"}, {"position", {1800, 1800, 500}}});
+  EXPECT_EQ(drawn(), (std::set<doc::ObjectId>{living, kitchen}));
 }
 
 TEST_F(Interior, TheSheetsAreOfTheConstructionSetAloneAndReadClean) {

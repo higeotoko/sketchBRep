@@ -5,12 +5,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
-#include <fstream>
 #include <sstream>
 #include <vector>
 
 #include "DrawingInternal.h"
+#include "sbr/FileWrite.h"
 #include "sbr/TextEncoding.h"
 #include "sbr/draw/Drawing.h"
 
@@ -336,12 +335,7 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
   o.code(0, "ENDSEC");
   o.code(0, "EOF");
   // UTF-8 path (a Japanese file or folder name; docs/125: a narrow path could not open them on Windows).
-  std::ofstream f(std::filesystem::u8path(path), std::ios::binary);
-  if (!f) return Status::failure("Cannot write " + path);
-  const std::string text = o.str();
-  f.write(text.data(), static_cast<std::streamsize>(text.size()));
-  if (!f) return Status::failure("Writing " + path + " failed");
-  return Status::success();
+  return writeWholeFile(path, o.str());
 }
 
 }  // namespace sbr::draw

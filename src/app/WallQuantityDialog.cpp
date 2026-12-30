@@ -559,6 +559,13 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   status_ = new QLabel(this);
   status_->setWordWrap(true);
   status_->setObjectName(QStringLiteral("wallQuantityStatus"));
+  // Lane uiwin5: the verdicts in sight with the inputs (their tables are under the fold): each in its colour, a press goes to them.
+  verdict_ = new QLabel(this);
+  verdict_->setObjectName(QStringLiteral("wallQuantityVerdict"));
+  verdict_->setWordWrap(true);
+  verdict_->hide();
+  connect(verdict_, &QLabel::linkActivated, this, [this, scroll](const QString& to) { scroll->ensureWidgetVisible(to == QStringLiteral("quarter") ? quarter_ : results_, 0, 40); });
+  outer->addWidget(verdict_);
   outer->addWidget(status_);
   // Lane persona1b (U-03・U-14): as the other windows - the main ones at the right (保存して閉じる｜保存｜キャンセル),
   // reading again and the CSV apart at the left; no button of the window as the default (Enter in a field adds no storey); the box makes 保存して閉じる so, as the other windows' OK.
@@ -801,6 +808,7 @@ void WallQuantityDialog::addWall(const std::string& value) {
   const int r = walls_->rowCount();
   walls_->insertRow(r);
   walls_->setItem(r, 0, item(w.at("id")));
+  walls_->item(r, 0)->setData(Qt::UserRole + 1, QString::fromStdString(w.dump()));  // lane mcpaudit2: as it was read
   walls_->setItem(r, 1, item(w.at("floor")));
   walls_->setItem(r, 2, item(w.at("direction")));
   for (int c = 3; c <= 6; ++c) walls_->setItem(r, c, item(nullptr));
@@ -868,6 +876,15 @@ void WallQuantityDialog::reload() {
   const auto in = json::parse(construction::normalizeWallInputs(snapshot_->settings().wallCalculation));
   table_ = in.at("table_snapshot").dump();
   frame_ = in.value("frame", std::string());
+  {  // lane mcpaudit2: what this window does not show (eccentricity ...) and the 柱の小径's rest go on as they are
+    static const char* shown[] = {"height_m", "wind_coefficient_cm_m2", "co_designated", "input_basis", "table_snapshot", "floors", "walls",
+                                  "frame", "ratio_rounding", "lw_options", "column_size", "semi_brittle_checked", "semi_brittle_basis"};
+    json rest = in, column = in.value("column_size", json::object());
+    for (const char* key : shown) rest.erase(key);
+    for (const char* key : {"route", "ae_m2", "ae_source", "fc_n_mm2", "fc_source", "fc_row"})
+      if (column.is_object()) column.erase(key);
+    others_ = json{{"rest", rest}, {"column_size", column.is_object() ? column : json::object()}}.dump();
+  }
   height_->setText(display(in.value("height_m", json())));
   wind_->setText(display(in.value("wind_coefficient_cm_m2", json())));
   basis_->setText(display(in.value("input_basis", json())));
@@ -960,14 +977,17 @@ std::string WallQuantityDialog::inputs() const {
              {"table_snapshot", json::parse(table_)},
              {"floors", json::array()},
              {"walls", json::array()}};
+  const json others = others_.empty() ? json{{"rest", json::object()}, {"column_size", json::object()}} : json::parse(others_);
+  in.update(others.at("rest"));
   if (!frame_.empty()) in["frame"] = frame_;
   if (ratioRounding_->currentIndex() == 1) in["ratio_rounding"] = "round";  // lane sectab (the default floor is not written)
   in.erase("lw_options");  // lane lw1: written only when one is ticked
   if (lwRoundUp_->isChecked() || lwPerformanceArea_->isChecked() || lwSnow_->isChecked())
     in["lw_options"] = {{"round_up", lwRoundUp_->isChecked()}, {"performance_area", lwPerformanceArea_->isChecked()}, {"snow", lwSnow_->isChecked()}};
   // Lane colsize: the 柱の小径's way (nothing written for 第1項 with nothing else given).
-  if (columnRoute_ && (columnRoute_->currentIndex() == 1 || !columnAe_->text().trimmed().isEmpty())) {
-    json c = {{"route", columnRoute_->currentData().toString().toStdString()}};
+  if (columnRoute_ && (columnRoute_->currentIndex() == 1 || !columnAe_->text().trimmed().isEmpty() || !others.at("column_size").empty())) {
+    json c = others.at("column_size");
+    c["route"] = columnRoute_->currentData().toString().toStdString();
     if (const auto ae = numeric(columnAe_->text(), tr("荷重負担面積 Ae m²")); !ae.is_null()) {
       c["ae_m2"] = ae;
       c["ae_source"] = columnAeSource_->text().trimmed().toStdString();
@@ -1053,6 +1073,16 @@ std::string WallQuantityDialog::inputs() const {
               {"height_mm", numeric(cell(walls_, r, 7), place(walls_, r, 7, tr("壁の表")), "mm")},
               {"spec", combo->currentData().toString().toStdString()},
               {"verified", walls_->item(r, 9)->checkState() == Qt::Checked}};
+    // Lane mcpaudit2: the wall's record of the 耐力壁 it was put in as, and its 面材's spec (while the spec is the one it is for).
+    if (const auto before = walls_->item(r, 0)->data(Qt::UserRole + 1).toString(); !before.isEmpty()) {
+      const json was = json::parse(before.toStdString());
+      const bool sameSpec = was.value("spec", std::string()) == w.at("spec");
+      const auto* second = qobject_cast<QComboBox*>(walls_->cellWidget(r, 12));
+      const bool sameSecond = second && was.value("spec2", std::string()) == second->currentData().toString().toStdString();
+      if (was.contains("bearing_wall")) w["bearing_wall"] = was.at("bearing_wall");
+      if (was.contains("panel") && sameSpec) w["panel"] = was.at("panel");
+      if (was.contains("panel2") && sameSpec && sameSecond) w["panel2"] = was.at("panel2");
+    }
     if (const auto bay = numeric(cell(walls_, r, 10), place(walls_, r, 10, tr("壁の表")), "mm"); !bay.is_null()) w["bay_mm"] = bay;
     if (const auto* second = qobject_cast<QComboBox*>(walls_->cellWidget(r, 12)); second && !second->currentData().toString().isEmpty())
       w["spec2"] = second->currentData().toString().toStdString();  // docs/lanes/smallfix3.md
@@ -1091,6 +1121,7 @@ void WallQuantityDialog::refreshNow() {
   report_.clear();
   results_->setRowCount(0);
       if (quarter_) quarter_->setRowCount(0);
+  verdict_->hide();
   if (window_->modeler().history().revision() != revision_) {
     status_->setText(tr("モデルが変わりました。「モデルから読み直す」を押します。"));
     return;
@@ -1193,6 +1224,20 @@ void WallQuantityDialog::refreshNow() {
     }
     showColumns();  // lane colsize
     fitResults();
+    {  // lane uiwin5
+      const auto line = [&](const QString& name, const char* target, const json& rows) {
+        QStringList said;
+        for (const auto& row : rows) {
+          const Meaning meaning = meaningOfRow(row);
+          const QString word = meaning == Meaning::Good ? tr("足りる") : meaning == Meaning::Bad ? tr("足りない") : meaning == Meaning::Attention ? tr("要確認") : tr("未評価");
+          said << tr("%1 %2").arg(display(row.at("name"))).arg(display(row.at("direction"))).toHtmlEscaped() + QStringLiteral(" ") + meaningSpan(meaning, marked(meaning, word), meaning == Meaning::Bad);
+        }
+        return said.isEmpty() ? QString() : QStringLiteral("<a href='%1'>%2</a>：%3").arg(QLatin1String(target), name, said.join(QStringLiteral("　")));
+      };
+      const QStringList lines{line(tr("壁量"), "results", report.at("rows")), line(tr("四分割"), "quarter", quarter)};
+      verdict_->setText(lines.filter(QStringLiteral("<")).join(QStringLiteral("　　")));
+      verdict_->setVisible(!verdict_->text().isEmpty());
+    }
     status_->setText(
         tr("開いた時のモデルと、ここの入力での比較です。「保存」でモデルに入り、ファイルの保存・元に戻す・架構チェックに"
            "効きます。"));
@@ -1217,6 +1262,7 @@ void WallQuantityDialog::showColumns() {
           c.wdNm2 ? QString::number(*c.wdNm2, 'f', 0) : tr("未入力"), c.requiredMm ? QString::number(*c.requiredMm, 'f', 1) : tr("未入力"),
           !c.requiredMm ? tr("未入力") : std::min(c.widthMm, c.depthMm) + 1e-9 >= *c.requiredMm ? tr("規定内") : tr("規定外")};
       for (int k = 0; k < cells.size(); ++k) columnResults_->setItem(r, k, new QTableWidgetItem(cells[k]));
+      showMeaning(columnResults_->item(r, 6), cells[6] == tr("規定内") ? Meaning::Good : cells[6] == tr("規定外") ? Meaning::Bad : Meaning::Attention);  // lane uiwin5
       ++r;
     }
   } catch (const std::exception&) {

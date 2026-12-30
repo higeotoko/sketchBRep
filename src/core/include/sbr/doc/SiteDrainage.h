@@ -32,6 +32,7 @@ struct DrainagePoint {
   std::string size = {}, cover = {};  // e.g. "φ150", "300×300"; its cover (ふた), e.g. "鋳鉄・T-8"
   std::optional<double> depthMm = {};   // from the ground's surface to its bottom
   std::optional<double> invertMm = {};  // the pipe's bottom (管底), from the drawings' ±0
+  std::optional<double> topMm = {};     // lane exterior3: its top (天端: the cover's face), from the drawings' ±0
 };
 
 struct DrainageRoute {
@@ -106,12 +107,23 @@ struct DrainageFall {
   std::size_t route = 0, from = 0, to = 0;  // indices in routes and points
   double lengthMm = 0, dropMm = 0;          // along the line; less than 0: uphill
   std::optional<double> given;              // the slope given as a ratio (1/100: 0.01), when it can be read
+  // Lane exterior3: a 管底 at one of its ends is worked out (drainageInverts), not given; `endCalculated`: the lower one's.
+  bool calculated = false, endCalculated = false;
   bool uphill() const { return dropMm <= 0; }
-  // The drop by the given slope is more than 10 mm from the drop of the two 管底.
-  bool differs() const { return given && !uphill() && (dropMm - *given * lengthMm > 10.0 || dropMm - *given * lengthMm < -10.0); }
+  // The drop by the given slope is more than 10 mm from the drop of the two 管底. (Not one that comes in over the 管底 worked out
+  // from another pipe of the same ます.)
+  bool differs() const { return given && !uphill() && ((!endCalculated && dropMm - *given * lengthMm > 10.0) || dropMm - *given * lengthMm < -10.0); }
   std::string slope() const;  // 「1/98」, 「逆勾配」
 };
 std::vector<DrainageFall> drainageFalls(const SiteDrainage& drainage);
+// Lane exterior3 (docs/lanes/exterior3.md): the 管底 of each point: the one given, else worked out from the nearest one given up or
+// down its pipe by that pipe's slope and length (drainageSlope); nullopt: cannot be, 未入力. A ます several pipes come to takes
+// the lowest of what they give. The step inside a ます (落差) is not counted: it has no input.
+struct DrainageInvert {
+  double mm = 0;
+  bool calculated = false;
+};
+std::vector<std::optional<DrainageInvert>> drainageInverts(const SiteDrainage& drainage);
 std::optional<double> drainageSlope(const std::string& words);  // 「1/100」「1:100」「2%」; none: cannot be read
 // The JSON as kept (and as set_site_drainage takes it), checked: kinds, points, at least two points a line, a source
 // with anything given. "{}" for nothing.

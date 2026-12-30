@@ -5,6 +5,8 @@
 // by its own lines among the near ones), and it is an obstacle for the next. The order: what has the fewest places first (the
 // openings and columns along a wall), then the clear sizes, the rooms' names, the walls' symbols, the openings' marks.
 #include "sbr/doc/PlanDetails.h"
+#include "FitoutMarks.h"  // lane fitout1
+#include "sbr/doc/FinishLaying.h"
 
 #include <algorithm>
 #include <array>
@@ -367,13 +369,18 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     if (s.kind == "closet") {
       if (s.middle > 0) box(s.depth, 0, s.middle);
       if (s.upperDepth > 0) box(s.upperDepth, 0, s.height);
-    } else if (s.kind == "hanger_pipe" || s.kind == "handrail") {
+    } else if (furnishingBar(s.kind)) {
       box(s.depth + s.board / 2, s.depth - s.board / 2, furnishingTop(s));
     } else if (s.kind == "shelf" && s.tiers > 1 && z + s.mount + s.board < cutZ && z + furnishingTop(s) > cutZ) {
       box(s.depth, 0, s.mount + s.board);  // cut through: its lower boards are seen
+    } else if (s.kind == "niche") {  // lane fitout1: in the wall
+      box(0, -s.depth, z + s.mount < cutZ && z + furnishingTop(s) > cutZ ? 0.0 : furnishingTop(s));
+    } else if (furnishingSmall(s.kind) && z + s.mount < cutZ) {
+      box(s.depth, 0, std::min(furnishingTop(s), cutZ - z));
     } else {
       box(s.depth, 0, furnishingTop(s));
     }
+    for (Item& i : backingInPlan(f, sp, uv)) view.items.push_back(std::move(i));  // lane fitout1
     const gp_Pnt middle = f.at(0, -furnishingReach(s) / 2, 0);
     made.push_back({std::move(f), uv(middle)});
   }
@@ -685,6 +692,48 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     }
   }
 
+  // Lane workset2 (例題K: nothing on either storey's sheet showed where the floor is open): a 吹抜け crossed (×) on its own storey, and
+  // dashed on the one under it, named 「上部吹抜け」.
+  for (const VoidRoom& v : voidRooms(document)) {
+    const Object* marker = document.find(v.id);
+    if (!marker || !document.isVisible(v.id)) continue;
+    const bool own = std::any_of(rooms.begin(), rooms.end(), [&](const RoomHere& r) { return r.info.id == v.id; });
+    const auto all = Modeler::roomsIn(document);
+    const auto room = std::find_if(all.begin(), all.end(), [&](const RoomInfo& r) { return r.id == v.id; });
+    // (the storey right under it: its top is the void's floor)
+    if (room == all.end() || (!own && std::abs(room->at.Z() - storeyTop) > 600.0)) continue;
+    const auto dashed = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      Item i;
+      i.kind = Item::Kind::Line;
+      i.pen = Pen::Hidden;
+      i.points = {a, b};
+      i.legend = own ? "吹抜け（床なし）" : "上部吹抜け";
+      return i;
+    };
+    const auto& ring = room->innerKnown && room->inner.size() >= 3 ? room->inner : room->centre;
+    Box2 area;
+    for (const gp_Pnt& p : ring) area.add(uv(p));
+    std::vector<Item> lines;
+    if (own) {
+      for (const auto& p : v.parts) {
+        const gp_Pnt2d a = uv(gp_Pnt(p[0], p[1], 0)), b = uv(gp_Pnt(p[2], p[3], 0));
+        lines.push_back(dashed(a, b)), lines.push_back(dashed(gp_Pnt2d(a.X(), b.Y()), gp_Pnt2d(b.X(), a.Y())));
+      }
+    } else {
+      for (std::size_t i = 0; i < ring.size(); ++i) lines.push_back(dashed(uv(ring[i]), uv(ring[(i + 1) % ring.size()])));
+      const std::vector<Item> around = ground.near(area);
+      std::optional<Item> name;
+      for (double y = area.y1 - 2.5 * sp; y > area.y0 && !name; y -= 1.0 * sp)
+        for (double x = area.x0 + 8.0 * sp; x < area.x1 - 8.0 * sp && !name; x += 1.0 * sp) {
+          Item t = word(Pen::Text, gp_Pnt2d(x, y), "上部吹抜け", 2.5);
+          if (draw::textIsClear(t, around, sp, kGap) && draw::textIsClear(t, lines, sp, kGap)) name = std::move(t);
+        }
+      if (name) lines.push_back(std::move(*name));
+      else view.calculationNotes.push_back("破線の四角：上部吹抜け。");
+    }
+    keep(std::move(lines));
+  }
+
   // 3. The rooms' names with their floor's symbol and heights.
   const auto earth = earthFloorsIn(document);
   for (const RoomHere& r : rooms) {
@@ -767,10 +816,19 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   for (const Made& m : made) {
     if (!here(m.at)) continue;
     std::optional<std::vector<Item>> placed;
-    for (const std::string& words : {m.info.spec.mark + " " + m.info.label, m.info.spec.mark})
+    const std::string high = furnishingGuard(m.info.spec.kind) ? " H=" + thousands(furnishingTop(m.info.spec)) : std::string();  // lane fitout1
+    for (const std::string& words : {m.info.spec.mark + " " + m.info.label + high, m.info.spec.mark + high})
       if ((placed = placeWordNear(m.at, words, heights.dimension, ground, sp, 14.0, within))) break;
     if (placed) keep(std::move(*placed));
     else noPlace.insert(m.info.spec.mark + "（" + m.info.label + "）");
+  }
+
+  std::vector<std::string> layingNotes;  // lane fitout1: the way the floors' boards run
+  {
+    std::vector<LayingRoom> laid;
+    for (const RoomHere& r : rooms)
+      if (here(r.at) && !isVoidRoom(r.info.name, r.finish.use)) laid.push_back({r.info.name, r.finish.floor, r.finish.floorDirection, r.finish.floorStart, r.info.innerKnown && r.info.inner.size() >= 3 ? r.info.inner : r.info.centre});
+    layingNotes = addLayingMarks(laid, false, sp, uv, [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { return ground.near(Box2{a.X(), a.Y(), b.X(), b.Y()}); }, keep);
   }
 
   // 4. The walls' symbols, one for each run of a wall of one build-up: a ring with the symbol, led from the wall.
@@ -1018,6 +1076,12 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     view.calculationNotes.push_back(std::string("室の中の大きい○は展開図の図番と見る向き（a：この図の上の壁、b：右、c：下、d：左。どの室も同じ）。") +
                                     (noRing.empty() ? "" : "○を書く場所が無い室：" + joined(noRing) + "。"));
   if (!made.empty()) view.calculationNotes.push_back("造…は造作の符号（造作の図・造作表・展開図と同じ）。");
+  {  // lane fitout1
+    std::vector<FurnishingInfo> of;
+    for (const Made& m : made) of.push_back(m.info);
+    if (const std::string open = backingNotGiven(of); !open.empty()) view.calculationNotes.push_back("壁の下地の範囲が未入力の造作：" + open + "。");
+    for (std::string& note : layingNotes) view.calculationNotes.push_back(std::move(note));
+  }
   for (std::string& note : stairNotes) view.calculationNotes.push_back(std::move(note));
   if (flush) view.calculationNotes.push_back("開口のすぐ脇の柱（面が開口の端とそろう柱）は、開口の端の寸法で位置が決まるため、柱の寸法を省いています。");
   if (const std::string corners = construction::panelCornerNote(document); !corners.empty()) view.calculationNotes.push_back(corners);  // lane refbuild4

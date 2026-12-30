@@ -36,7 +36,7 @@ class Modeler;
 
 struct LightDeviceKind {
   std::string key, label;
-  std::string place;   // ceiling / wall / ground
+  std::string place;   // ceiling / wall / ground / floor (lane fitout1: in the room's floor) / site (lane exterior3: outside, ExteriorDevices.h)
   std::string group;   // light / switch / outlet / air / signal (lane refcompare5: intercoms, the water heater's remote)
   double height = 0;   // the usual height of its middle above the floor (mm, 目安); a ceiling's: 0
   std::string basis;   // where that height comes from
@@ -44,6 +44,7 @@ struct LightDeviceKind {
 const std::vector<LightDeviceKind>& lightDeviceKinds();
 const LightDeviceKind* lightDeviceKind(const std::string& kind);
 bool isLightDeviceKind(const std::string& kind);
+bool isPowerOutlet(const std::string& kind);  // lane fitout1: コンセント, in the wall, the floor or a piece of furniture
 
 // ---- what is placed
 
@@ -98,6 +99,14 @@ struct LightRoom {
   std::vector<gp_Pnt> centre;
   bool inner = false;
 };
+// Lane exterior3 (ExteriorDevices.h): one face of a 門柱 or a 塀, from its start along its length, seen from above.
+struct StandFace {
+  std::string name;  // 「門1 門柱」
+  gp_Pnt from;
+  gp_Dir along{1, 0, 0}, out{0, 1, 0};
+  double length = 0, topMm = 0;  // topMm: its top over the ground; 0: not given
+};
+
 struct LightModel {
   struct Opening {
     gp_Pnt middle;  // in the middle of the wall
@@ -117,6 +126,7 @@ struct LightModel {
   std::vector<Fixture> fixtures;
   std::vector<gp_Pnt> vents;  // the other devices there are (vents, fans, hoods, detectors): nothing is put over them
   double groundZ = 0;
+  std::vector<StandFace> stands;  // lane exterior3: the 門柱 and 塀: what is on one has its height from the ground
 
   int storeyAt(double z) const;  // the storey whose floor is at or under z (-1: under the lowest)
   const LightRoom* roomAt(const gp_Pnt& p) const;  // by plan and height

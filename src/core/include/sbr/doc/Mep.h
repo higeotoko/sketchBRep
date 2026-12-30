@@ -153,6 +153,7 @@ struct FixturePlumbing {
   // Lane detailrest2: where a pipe to its tap and one from its drain end: the place given, else as before (`at`).
   gp_Pnt tapEnd() const { return details.tapAt.value_or(at); }
   gp_Pnt drainEnd() const { return details.drainAt.value_or(at); }
+  gp_Pnt reheatEnd() const { return details.reheatAt.value_or(at); }  // lane detailrest3
 };
 // The drainage points that take a fixture's drain (汚水ます・公共ます・マンホール; not 雨水ます), with their names.
 struct DrainBasin {
@@ -265,8 +266,10 @@ struct PipeRun {
   bool proposed = false;         // made by proposePipeRoutes and not changed since
   double length = 0;             // mm along the line
   double run = 0, drop = 0;      // horizontal length and the fall from the first point to the last (mm)
+  std::string sleeve, sleeveBars;  // lane elevparts1: the sleeve where it goes through the foundation (「150φ」) and the bars round it, as given
 };
-// pipeSystems(), power (電気配線) and, lane refcompare5, duct (ダクト) and refrigerant (冷媒管).
+// pipeSystems(), power (電気配線) and, lane refcompare5, duct (ダクト) and refrigerant (冷媒管); lane detailrest3, reheat
+// (追焚き管: the pair from the heater to a bath's 循環口, one run for the two).
 const std::vector<std::pair<std::string, std::string>>& runSystems();
 // Lane refcompare5: a duct or a refrigerant line: on the 換気・空調図 (AirPlan.h) only, never on the services plans.
 bool isAirRun(const std::string& system);
@@ -274,16 +277,41 @@ std::string runSystemLabel(const std::string& system);
 std::vector<PipeRun> pipeRunsIn(const Document& document);
 std::vector<PipeRun> serviceRunsIn(const Document& document);  // lane refcompare5: those of the services plans (isAirRun left out)
 bool isPipeRun(const Object& object);
+std::optional<double> pipeDiameterOf(const std::string& size);  // 「75φ」「VP100」「20A」: its number (mm)
+
+// Lane detailrest3 (PipeClash.cpp): a place where a pipe's way (not the cables, ducts and refrigerant lines) goes through the
+// foundation's stem, a column, a beam or a bearing wall. Named only: no way is changed, nothing of the structure is judged.
+struct PipeClash {
+  int number = 0;              // 当1 …: on the services plans and in the table
+  ObjectId run, member;        // member: empty for a bearing wall (an interval of the wall calculation)
+  std::string kind;            // stem / column / beam / bearing_wall
+  std::string pipe, way;       // 「排水管 75φ」, 「洗面台（洗面室） → 汚1」
+  std::string memberWords, place, height, decide;  // 「土台」, on the grid, 「1FL−100」 (the centre line), what is to be decided
+  gp_Pnt at;
+  double inside = 0;           // mm of the centre line in it; 0: only the pipe's side is
+  bool sized = false;          // the pipe's size is given (else its centre line alone was looked at)
+  // Lane codereview15: a stem's: which of 「基礎を貫くスリーブ」 (PipeSleeves.h) it is, 「S1」; both its diameter and its bars given.
+  std::string sleeve;
+  bool sleeveGiven = false;
+};
+std::vector<PipeClash> pipeClashes(const Document& document, const ObjectId& only = {});  // only: one run's
+std::string pipeClashWords(const PipeClash& clash);  // 「土台（X3・Y2、1FL−100）」
+std::string pipeClashSummary(const std::vector<PipeClash>& clashes, std::size_t most);  // each named with its place
+std::string pipeClashGroups(const std::vector<PipeClash>& clashes);  // 「排水管 75φと基礎の立上り（当1〜当7）、…」: a sheet's note
+inline constexpr const char* kPipeClashTitle = "配管と構造の当たり";
+draw::Table pipeClashTable(const Document& document);  // the construction set's; no rows: none
 
 struct PipeRunInput {
   std::string system;
   std::vector<gp_Pnt> points;
   std::string size, place, slope, note, from, to;
   bool proposed = false;
+  std::string sleeve = {}, sleeveBars = {};  // lane elevparts1
 };
 // Lane detailrest2: the end of a run (the first point when `start`) moved in plan to `to`, its riser there with it and the legs
 // before kept square. A riser's top takes the height of `to` when `height`. A run with no length in plan stays.
-void moveRunEnd(std::vector<gp_Pnt>& points, bool start, const gp_Pnt& to, bool height);
+// False: it cannot be done (no length in plan, or none left), the points as they were.
+bool moveRunEnd(std::vector<gp_Pnt>& points, bool start, const gp_Pnt& to, bool height);
 // The runs joined to a fixture (or a device: a heater, a meter) that `step` moved, turned, mirrored or gave other places: an end
 // that was at its tap (drain), its middle or its sink goes to where that is now; an end put elsewhere by a person stays. Joined to
 // one the step deleted: the end stays where it is, joined to nothing. As they shall be, not yet rebuilt; nothing locked.
@@ -291,6 +319,9 @@ std::vector<Object> runsFollowing(const Document& document, const Command& step)
 // How many runs `step` left joined to nothing at an end, and that in words ("" for none), for the screen and the AI's notes.
 int runsCutLoose(const Command& step);
 std::string runsCutLooseText(int count);
+// Lane codereview14: the runs a step took off a thing it moved, because they could not go along.
+int runsLeftBehind(const Command& step);
+std::string runsLeftBehindText(int count);
 // A copied run: its ends join the copies of what they joined (`copyOf`), or what is there now, or nothing. Whether it changed.
 bool rejoinCopiedRun(const Document& document, Object& run, const std::map<ObjectId, ObjectId>& copyOf);
 // A run drawn (or proposed); an end joined to a fixture whose tap (drain) has a place given goes there. Its ends joined to what is within 400 mm of them in plan when from / to are not given.
@@ -299,6 +330,7 @@ Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& run);
 struct PipeRunChange {
   std::optional<std::string> system, size, place, slope, note, from, to;
   std::optional<std::vector<gp_Pnt>> points;
+  std::optional<std::string> sleeve, sleeveBars;  // lane elevparts1
 };
 // One undo step; the run is no longer a proposal (the person's).
 Status changePipeRun(Modeler& modeler, const ObjectId& id, const PipeRunChange& change);

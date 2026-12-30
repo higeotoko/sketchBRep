@@ -307,8 +307,10 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
   const auto enableFields = [=] {
     const QString s = structure->currentData().toString();
     const bool wall = s != QLatin1String("fence"), block = s == QLatin1String("reinforced_cb") || s == QLatin1String("cb_fence");
-    for (QWidget* w : std::vector<QWidget*>{wallHeight, thickness, noButtress, embedment, footingWidth}) w->setEnabled(wall);
-    for (QWidget* w : std::vector<QWidget*>{barDiameter, barSpacing, edgeBars, anchor, footing, blockClass, calculated}) w->setEnabled(block);
+    for (QWidget* w : std::vector<QWidget*>{wallHeight, thickness, noButtress}) w->setEnabled(wall);
+    // Lane detailrest3: a fence's own footing too, for the 塀・門の断面図 and the 外構表 (nothing of the 令 compares it).
+    for (QWidget* w : std::vector<QWidget*>{embedment, footing, footingWidth}) w->setEnabled(true);
+    for (QWidget* w : std::vector<QWidget*>{barDiameter, barSpacing, edgeBars, anchor, blockClass, calculated}) w->setEnabled(block);
     fenceHeight->setEnabled(s == QLatin1String("fence") || s == QLatin1String("cb_fence"));
     baseExisting->setEnabled(s == QLatin1String("cb_fence"));
     buttressSpacing->setEnabled(wall && !noButtress->isChecked());

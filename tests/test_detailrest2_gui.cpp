@@ -63,7 +63,7 @@ class DetailRest2Gui : public QObject {
     QVERIFY(action);
     whenDialog(&w, [&](QDialog* d) { pages = d->findChild<QTabWidget*>(QStringLiteral("rebarPages"))->count(); });
     action->trigger();
-    QCOMPARE(pages, 1);  // nothing dug down: no page of it
+    QCOMPARE(pages, 2);  // nothing dug down: no page of it (its own two: 配筋・人通口, 隅・重ね・土間)
     const json outline = json::array({{3640, 0}, {5460, 0}, {5460, 3640}, {3640, 3640}});
     plan = ok(api, "generate_foundation", {{"replace", plan}, {"inputs", {{"deep_zones", json::array({{{"outline", outline}, {"depth", 600}}})}}}, {"preview", false}, {"expected_revision", m.history().revision()}}).at("foundation");
     const auto steps = m.history().undoCount();
@@ -72,7 +72,7 @@ class DetailRest2Gui : public QObject {
     whenDialog(&w, [&](QDialog* d) {
       auto* tabs = d->findChild<QTabWidget*>(QStringLiteral("rebarPages"));
       pages = tabs->count();
-      tabs->setCurrentIndex(1);
+      tabs->setCurrentIndex(2);
       const auto line = [&](const char* name) { return d->findChild<QLineEdit*>(QString::fromLatin1(name)); };
       auto* earth = d->findChild<QLabel*>(QStringLiteral("deepEarth"));
       auto* apply = d->findChild<QPushButton*>(QStringLiteral("rebarApply"));
@@ -101,7 +101,7 @@ class DetailRest2Gui : public QObject {
       apply->click();
     });
     action->trigger();
-    QCOMPARE(pages, 2);
+    QCOMPARE(pages, 3);
     QVERIFY2(empty.contains(QStringLiteral("未入力")), qPrintable(empty));
     QVERIFY2(half.contains(QStringLiteral("法の勾配は未入力")), qPrintable(half));
     QVERIFY2(typed.contains(QStringLiteral("根切りの計")) && typed.contains(QStringLiteral("埋戻し")) && typed.contains(QStringLiteral("残土")) && typed.contains(QStringLiteral("外まで広がります")),

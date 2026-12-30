@@ -372,7 +372,7 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
         if (s.id == p.target) withPlaces.insert(p.what.find("下端") != std::string::npos ? s.foot : s.top);
     std::map<int, int> big;
     for (const Room& r : rooms)
-      if (r.habitable && r.info.centreArea >= 7.0e6) ++big[r.storey];
+      if (r.habitable && r.info.centreArea >= 7.0e6 - 1.0) ++big[r.storey];
     for (const auto& [s, n] : big) {
       if (n < 5 || s < 0 || withPlaces.count(s)) continue;
       const std::string why = storeys[s].name + " は 7 ㎡以上の居室が " + std::to_string(n) + " 室ある階";
@@ -513,7 +513,7 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
       in = &r;
       if (a.info.mount == "wall") continue;
       const double d = toEdges(poly, x, y);
-      if (d >= fromWallMm) continue;
+      if (d >= fromWallMm - 1e-6) continue;
       if (a.info.mount == "ceiling")
         why += label(r) + "：天井付けで壁から " + metres(d) + " m（" + metres(fromWallMm) + " m 以上）";
       else
@@ -555,7 +555,7 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
         if (!(z0 < top - 1.0 && z0 > floorZ + 1.0)) continue;
         nearest = std::min(nearest, std::hypot(std::max({x0 - x, 0.0, x - x1}), std::max({y0 - y, 0.0, y - y1})));
       }
-      if (nearest < fromWallMm)
+      if (nearest < fromWallMm - 1e-6)
         why += (why.empty() ? "" : "、") + std::string("天井付けで、天井から下に出たはりから ") + metres(nearest) + " m（" +
                metres(fromWallMm) + " m 以上）";
     } else if (a.info.mount == "wall") {
@@ -587,7 +587,7 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     for (const auto& o : outlets) {
       if (storeyAt(storeys, o.position.Z()) != a.storey) continue;
       const double d = std::hypot(o.position.X() - a.info.position.X(), o.position.Y() - a.info.position.Y());
-      if (d < fromOutletMm) why += (why.empty() ? "" : "、") + std::string("給気口から ") + metres(d) + " m（" + metres(fromOutletMm) + " m 以上）";
+      if (d < fromOutletMm - 1e-6) why += (why.empty() ? "" : "、") + std::string("給気口から ") + metres(d) + " m（" + metres(fromOutletMm) + " m 以上）";
     }
     if (!why.empty()) {
       out.misplaced.push_back(a.info.id);

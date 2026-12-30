@@ -94,6 +94,8 @@ struct OpeningRow {
   bool roomAtFace = false;
   // Lane refcompare5 (Modeler::setJoinerySpec): for the order, as a person gave them; empty: not given. screen (網戸): yes | no.
   std::string material, finish, hardware, screen, joineryNote;
+  std::string edges;  // lane detailrest3: 枠まわり (FittingEdges::line); empty: nothing given
+  std::string handleHeight, clearWidth, lock;  // lane fitout1: mm from the floor, mm, words
 };
 // Of the energy rules' two words, whether an outer opening is a ドア (else a 窓). 告示第266号 1(3) (read again 2026-12-22,
 // mlit.go.jp/common/001880628.pdf p.12) has no ドア: its solar rule is for openings 「面積の大部分が透明材料であるもの」. A sliding
@@ -909,6 +911,8 @@ struct InputDiffer {
   std::string kind, text;
 };
 std::vector<InputDiffer> inputDiffers(const Document& document);
+// The words of road_setback_differs for a height study's first road; empty: not over (lane ruleedge1: 「高さ制限との照合」 reads it too).
+std::string roadSetbackOver(const Document& document, const HeightLimitStudy& study);
 
 // docs/395 (A2-1): each room with a cooking appliance (火を使用する室, 令第20条の3): the appliances' fuels and heats, the
 // hood's form, the airflow it needs (昭和45年建設省告示第1826号 第三: V = N·K·Q; N 40 a fan without a hood, 30 a hood イ形,

@@ -141,7 +141,7 @@ void MainWindow::showSiteDrainageDialog() {
   };
 
   // ます
-  auto* points = table({tr("種類"), tr("x (mm)"), tr("y (mm)"), tr("名前"), tr("注記"), tr("大きさ"), tr("深さ (mm)"), tr("管底 (mm)"), tr("ふた")},
+  auto* points = table({tr("種類"), tr("x (mm)"), tr("y (mm)"), tr("名前"), tr("注記"), tr("大きさ"), tr("深さ (mm)"), tr("管底 (mm)"), tr("ふた"), tr("天端 (mm)")},
                        "siteDrainagePoints");
   // Lane refcompare5: what the work needs of each; for the 外構図 of the construction set, none is asked for the application.
   points->horizontalHeaderItem(5)->setToolTip(tr("例：φ150、300×300"));
@@ -161,6 +161,7 @@ void MainWindow::showSiteDrainageDialog() {
     setCell(points, row, 6, figure("depth_mm"));
     setCell(points, row, 7, figure("invert_mm"));
     setCell(points, row, 8, QString::fromStdString(more.value("cover", std::string())));
+    setCell(points, row, 9, figure("top_mm"));  // lane exterior3
   };
   for (const auto& p : given.value("points", json::array()))
     addPoint(QString::fromStdString(p.value("kind", std::string())), p["at"][0].get<double>(), p["at"][1].get<double>(),
@@ -355,7 +356,7 @@ void MainWindow::showSiteDrainageDialog() {
       if (!cell(points, r, 4).isEmpty()) row["note"] = cell(points, r, 4).toStdString();
       if (!cell(points, r, 5).isEmpty()) row["size"] = cell(points, r, 5).toStdString();
       if (!cell(points, r, 8).isEmpty()) row["cover"] = cell(points, r, 8).toStdString();
-      for (const auto& [column, key, words] : {std::tuple{6, "depth_mm", tr("深さ")}, std::tuple{7, "invert_mm", tr("管底")}}) {
+      for (const auto& [column, key, words] : {std::tuple{6, "depth_mm", tr("深さ")}, std::tuple{7, "invert_mm", tr("管底")}, std::tuple{9, "top_mm", tr("天端")}}) {
         if (cell(points, r, column).isEmpty()) continue;
         bool okV = false;
         const double v = cell(points, r, column).toDouble(&okV);
@@ -394,7 +395,15 @@ void MainWindow::showSiteDrainageDialog() {
       }
       json row = {{"points", *line},
                   {"existing", static_cast<QCheckBox*>(walls->cellWidget(r, 3))->isChecked()}};
-      if (const double h = cell(walls, r, 1).toDouble(); h > 0) row["height_mm"] = h;
+      if (!cell(walls, r, 1).isEmpty()) {  // lane mcpaudit2: a word was dropped without a word
+        bool ok = false;
+        const double h = cell(walls, r, 1).toDouble(&ok);
+        if (!ok || h < 0) {
+          errors << tr("擁壁 %1 行目の高さ（mm の数）").arg(r + 1);
+          continue;
+        }
+        if (h > 0) row["height_mm"] = h;
+      }
       if (!cell(walls, r, 2).isEmpty()) row["structure"] = cell(walls, r, 2).toStdString();
       if (!cell(walls, r, 4).isEmpty()) row["note"] = cell(walls, r, 4).toStdString();
       out["retaining_walls"].push_back(row);

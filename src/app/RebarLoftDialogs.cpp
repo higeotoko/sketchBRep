@@ -209,6 +209,52 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
   auto* example = new QPushButton(tr("配筋に作成例の値を入れる（熊本県の作成例・審査マニュアル。法の値ではありません）"), &dialog);
   example->setObjectName(QStringLiteral("rebarExample"));
   usualLayout->addWidget(example);
+  // Lane rebarcorner1: 隅・重ね・土間, what the details beside the sections are drawn from; a field left empty is 未入力 there.
+  auto* jointPage = new QWidget(pages);
+  pages->addTab(jointPage, tr("隅・重ね・土間"));
+  auto* jointLayout = new QVBoxLayout(jointPage);
+  auto* jointHead = new QLabel(tr("実施図の構造詳細図（立上りの隅・底盤の隅・スリーブ・土間）に使う値です。空の欄は「未入力」と書き、長さは出しません。\n"
+                                  "決まった値はここでは出しません。設計者が決めた値を入れます。"), jointPage);
+  jointHead->setWordWrap(true);
+  jointLayout->addWidget(jointHead);
+  auto* jointForm = new QFormLayout;
+  const auto unset = [&](const char* name, double most, const QString& unit, int decimals = 0) {
+    auto* box = numberBox(jointPage, QString::fromLatin1(name), 0, 0, most, unit, decimals);
+    box->setSpecialValueText(tr("未入力"));
+    return box;
+  };
+  auto* anchorage = unset("rebarAnchorage", 200, tr(" 倍（径の）"));
+  auto* bend = unset("rebarBend", 50, tr(" 倍（径の）"), 1);
+  auto* tail = unset("rebarHookTail", 50, tr(" 倍（径の）"), 1);
+  auto* corner = barBox(jointPage, QStringLiteral("rebarCornerBar"));
+  auto* cornerCount = new QSpinBox(jointPage);
+  cornerCount->setObjectName(QStringLiteral("rebarCornerCount"));
+  cornerCount->setRange(1, 20);
+  cornerCount->setSuffix(tr(" 本"));
+  auto* cornerLeg = unset("rebarCornerLeg", 5000, tr(" mm（片足）"));
+  auto* lapShift = unset("rebarLapShift", 5000, tr(" mm"));
+  auto* lapPlace = new QLineEdit(jointPage);
+  lapPlace->setObjectName(QStringLiteral("rebarLapPlace"));
+  lapPlace->setPlaceholderText(tr("言葉で書きます（構造図の決めた所）"));
+  auto* floorBar = barBox(jointPage, QStringLiteral("rebarEarthFloorBar"));
+  auto* floorPitch = numberBox(jointPage, QStringLiteral("rebarEarthFloorPitch"), 200, 10, 2000, tr(" mm 間隔"));
+  auto* floorCover = unset("rebarEarthFloorCover", 300, tr(" mm（上端のかぶり）"));
+  auto* dowelBar = barBox(jointPage, QStringLiteral("rebarEarthDowelBar"));
+  auto* dowelPitch = numberBox(jointPage, QStringLiteral("rebarEarthDowelPitch"), 300, 10, 2000, tr(" mm 間隔"));
+  auto* porchBar = barBox(jointPage, QStringLiteral("rebarPorchFloorBar"));
+  auto* porchPitch = numberBox(jointPage, QStringLiteral("rebarPorchFloorPitch"), 200, 10, 2000, tr(" mm 間隔"));
+  auto* porchCover = unset("rebarPorchFloorCover", 300, tr(" mm（上端のかぶり）"));
+  jointForm->addRow(tr("定着の長さ"), row({anchorage}));
+  jointForm->addRow(tr("曲げの内側の直径"), row({bend}));
+  jointForm->addRow(tr("フックの先のまっすぐな所（余長）"), row({tail}));
+  jointForm->addRow(tr("隅の補強筋（1 か所の本数）"), row({corner, cornerCount, cornerLeg}));
+  jointForm->addRow(tr("隣の重ねとのずらし"), row({lapShift}));
+  jointForm->addRow(tr("重ねの位置"), lapPlace);
+  jointForm->addRow(tr("土間の鉄筋（縦横）"), row({floorBar, floorPitch, floorCover}));
+  jointForm->addRow(tr("立上りから土間への差し筋"), row({dowelBar, dowelPitch}));
+  jointForm->addRow(tr("ポーチの鉄筋（縦横）"), row({porchBar, porchPitch, porchCover}));
+  jointLayout->addLayout(jointForm);
+  jointLayout->addStretch(1);
   // 掘り下げた所 (inputs.deep_work): an empty field is 未入力, never a usual value; 0 is a value.
   auto* deepLayout = new QVBoxLayout(deepPage);
   auto* deepHead = new QLabel(tr("掘り下げた所の段差の壁の鉄筋と、土を掘る形です。空の欄は「未入力」のままにします。\n"
@@ -273,6 +319,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
   buttons->button(QDialogButtonBox::Close)->setText(tr("閉じる"));
   auto* apply = buttons->addButton(tr("適用"), QDialogButtonBox::ApplyRole);
+  apply->setDefault(true);  // lane uiwin5: Enter in a field added a 人通口
   apply->setObjectName(QStringLiteral("rebarApply"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -294,8 +341,9 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
     const auto number = [&](QLineEdit* line, const QString& what) -> json {
       const QString s = line->text().trimmed();
       if (s.isEmpty()) return nullptr;
-      bool good = false;
-      const double v = s.toDouble(&good);
+      const auto read = numberFromText(s);  // (lane codereview14: full-width digits too, as every other field)
+      const bool good = read.has_value();
+      const double v = read.value_or(0);
       if (!good && wrong.isEmpty()) wrong = tr("%1 は数値で入れます").arg(what);
       return good ? json(v) : json();
     };
@@ -330,8 +378,9 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
     for (const auto& [line, key, most, what] : {std::tuple{workSpace, "work_space_mm", 3000.0, tr("余掘りの幅")}, std::tuple{bank, "bank", 5.0, tr("法の勾配")}}) {
       const QString s = line->text().trimmed();
       if (s.isEmpty()) continue;
-      bool good = false;
-      const double v = s.toDouble(&good);
+      const auto read = numberFromText(s);  // (lane codereview14: full-width digits too, as every other field)
+      const bool good = read.has_value();
+      const double v = read.value_or(0);
       if (good && v >= 0 && v <= most) only[key] = v;
       else words += tr("%1 は 0〜%2 の数で入れます。").arg(what).arg(most);
     }
@@ -390,13 +439,22 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
     coverBase->setValue(r.value("cover_base", 0.0));
     lap->setValue(r.value("lap", 0.0));
     source->setText(text(r, "source"));
+    {  // lane rebarcorner1
+      const auto part = [&](const char* key) { return r.value(key, json::object()); };
+      for (const auto& [key, box] : {std::pair{"anchorage", anchorage}, std::pair{"bend", bend}, std::pair{"hook_tail", tail}, std::pair{"lap_shift", lapShift}})
+        box->setValue(r.value(key, 0.0));
+      lapPlace->setText(text(r, "lap_place"));
+      corner->setCurrentText(text(part("corner"), "bar")), cornerCount->setValue(part("corner").value("count", 1)), cornerLeg->setValue(part("corner").value("leg", 0.0));
+      floorBar->setCurrentText(text(part("earth_floor"), "bar")), floorPitch->setValue(part("earth_floor").value("pitch", 200.0)), floorCover->setValue(part("earth_floor").value("cover", 0.0));
+      dowelBar->setCurrentText(text(part("earth_dowel"), "bar")), dowelPitch->setValue(part("earth_dowel").value("pitch", 300.0));
+      porchBar->setCurrentText(text(part("porch_floor"), "bar")), porchPitch->setValue(part("porch_floor").value("pitch", 200.0)), porchCover->setValue(part("porch_floor").value("cover", 0.0));
+    }
     // Lane detailrest2: the page of the places dug down, with what is kept.
     const doc::ObjectId plan = planBox->currentData().toString().toStdString();
     const auto places = doc::deepFoundations(modeler_.document());
     const bool any = std::any_of(places.begin(), places.end(), [&](const doc::DeepFoundation& d) { return d.plan == plan; });
-    if (any && pages->count() < 2) pages->addTab(deepPage, tr("掘り下げた所"));
-    if (!any && pages->count() > 1) pages->removeTab(1), deepPage->hide();
-    pages->tabBar()->setVisible(any);
+    if (any && pages->indexOf(deepPage) < 0) pages->addTab(deepPage, tr("掘り下げた所"));
+    if (!any && pages->indexOf(deepPage) >= 0) pages->removeTab(pages->indexOf(deepPage)), deepPage->hide();
     if (any && dug) pages->setCurrentWidget(deepPage);
     dug = false;
     {
@@ -494,7 +552,8 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
     // Every key named (null: taken away: generate_foundation merges the inputs, so a field emptied must say so).
     json r = json::object();
     for (const char* key : {"top", "bottom", "vertical", "web", "slab", "footing", "footing_edge", "vent", "grade", "source", "concrete_fc",
-                            "slump", "cover_stem", "cover_base", "lap"})
+                            "slump", "cover_stem", "cover_base", "lap", "anchorage", "bend", "hook_tail", "corner", "lap_shift", "lap_place",
+                            "earth_floor", "earth_dowel", "porch_floor"})
       r[key] = nullptr;
     const auto put = [&](const char* key, QComboBox* bar, json more) {
       if (bar->currentText().trimmed().isEmpty()) return;
@@ -513,10 +572,22 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
       put("footing_edge", edge, json::object());
     }
     put("vent", vent, json::object());
+    {  // lane rebarcorner1: a length left empty is not given
+      const auto with = [](json j, const char* key, const QDoubleSpinBox* box) {
+        if (box->value() > 0) j[key] = box->value();
+        return j;
+      };
+      put("corner", corner, with({{"count", cornerCount->value()}}, "leg", cornerLeg));
+      put("earth_floor", floorBar, with({{"pitch", floorPitch->value()}}, "cover", floorCover));
+      put("earth_dowel", dowelBar, {{"pitch", dowelPitch->value()}});
+      put("porch_floor", porchBar, with({{"pitch", porchPitch->value()}}, "cover", porchCover));
+      if (!lapPlace->text().trimmed().isEmpty()) r["lap_place"] = lapPlace->text().trimmed().toStdString();
+    }
     if (!grade->text().trimmed().isEmpty()) r["grade"] = grade->text().trimmed().toStdString();
     if (!source->text().trimmed().isEmpty()) r["source"] = source->text().trimmed().toStdString();
     for (const auto& [key, spin] : {std::pair{"concrete_fc", fc}, std::pair{"slump", slump}, std::pair{"cover_stem", coverStem},
-                                    std::pair{"cover_base", coverBase}, std::pair{"lap", lap}})
+                                    std::pair{"cover_base", coverBase}, std::pair{"lap", lap}, std::pair{"anchorage", anchorage}, std::pair{"bend", bend},
+                                    std::pair{"hook_tail", tail}, std::pair{"lap_shift", lapShift}})
       if (spin->value() > 0) r[key] = spin->value();
     json list = json::array();
     for (int k = 0; k < passages->rowCount(); ++k) {
@@ -629,6 +700,7 @@ void MainWindow::showAtticStorageDialog() {
       return;
     }
     setCell(k, 0, QString::fromStdString(s->name));
+    table->item(k, 0)->setData(Qt::UserRole, QString::fromStdString(s->wallFloor));  // lane mcpaudit2: no column of its own
     level->setCurrentText(QString::fromStdString(s->level));
     QStringList pts;
     for (const gp_Pnt& p : s->outline) pts << QStringLiteral("%1,%2").arg(p.X()).arg(p.Y());
@@ -743,6 +815,8 @@ void MainWindow::showAtticStorageDialog() {
         outline.push_back({x, y});
       }
       o["outline"] = outline;
+      if (const QString floor = table->item(k, 0) ? table->item(k, 0)->data(Qt::UserRole).toString() : QString(); !floor.isEmpty())
+        o["wall_floor"] = floor.toStdString();
       bool ok = false;
       for (const auto& [key, c] : {std::pair{"floor_z", 3}, std::pair{"h_max", 4}, std::pair{"h_avg", 5}, std::pair{"window_area_m2", 8}}) {
         const double v = cell(c).toDouble(&ok);

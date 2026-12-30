@@ -112,6 +112,11 @@ struct CoverageLimit {
 CoverageLimit coverageLimit(const Document& document);
 // The plan's 建蔽率 over that limit, in words with what to do; empty when within it or not known.
 std::string coverageExceeded(const Document& document);
+// Lane ruleedge1: the same row when the comparison cannot be made (the limit, the site's or the building's area missing); nothing
+// when it was made and is within.
+std::optional<PermitCheck> coverageOpen(const Document& document);
+// 法第55条第1項 (10 m / 12 m in the low-rise zones): over it, or not told whether; nothing when it does not apply or is within.
+std::optional<PermitCheck> lowRiseHeightCheck(const Document& document);
 // A limit of the ratios in %, to 2 decimals without trailing zeros (218.8, 160): 法第52条第2項 has no rounding (lane lawaudit1).
 std::string ratioLimitText(double percent);
 

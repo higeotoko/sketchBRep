@@ -68,6 +68,10 @@ QString askJoinerySpec(QWidget* parent, doc::Modeler& modeler, const std::vector
   field(tr("材質"), "joineryMaterial", tr("例：木製フラッシュ、アルミ樹脂複合"), &doc::OpeningRow::material, &doc::JoineryChange::material);
   field(tr("仕上げ・色"), "joineryFinish", tr("例：シート貼り 白、外 黒／内 木目"), &doc::OpeningRow::finish, &doc::JoineryChange::finish);
   field(tr("金物"), "joineryHardware", tr("例：レバーハンドル、表示錠、丁番 3 枚、戸当り"), &doc::OpeningRow::hardware, &doc::JoineryChange::hardware);
+  // Lane fitout1: figures in mm; the 有効幅 is not shown on the drawings when it is not given.
+  field(tr("引手・取っ手の高さ"), "joineryHandle", tr("床から mm。例：900"), &doc::OpeningRow::handleHeight, &doc::JoineryChange::handleHeight);
+  field(tr("有効幅"), "joineryClearWidth", tr("mm。測った値か製品の値（空なら図に出しません）"), &doc::OpeningRow::clearWidth, &doc::JoineryChange::clearWidth);
+  field(tr("錠の種類"), "joineryLock", tr("例：表示錠、間仕切錠、シリンダー錠、なし"), &doc::OpeningRow::lock, &doc::JoineryChange::lock);
   const auto screenBefore = common(&doc::OpeningRow::screen);
   auto* screen = new QComboBox;
   screen->setObjectName(QStringLiteral("joineryScreen"));

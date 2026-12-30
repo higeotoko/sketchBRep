@@ -1,12 +1,12 @@
 #include "sbr/geom/ShapeIO.h"
+#include "sbr/FileWrite.h"
 #include "sbr/KernelError.h"
 
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
+#include <sstream>
 #include <limits>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -83,8 +83,7 @@ Status writeStl(const TopoDS_Shape& canonical, const std::string& path, const St
     }
     if (triangles.empty()) return Status::failure("STL export requires faces or solids");
     // Complete and validate the mesh before opening the destination file.
-    std::ofstream out(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
-    if (!out) return Status::failure("Could not write STL file: " + path);
+    std::ostringstream out(std::ios::binary);
     std::array<char,80> header{};
     const char label[]="SketchBRep binary STL; coordinates in mm";
     std::memcpy(header.data(),label,sizeof(label)-1);
@@ -93,9 +92,7 @@ Status writeStl(const TopoDS_Shape& canonical, const std::string& path, const St
       for (float value : triangle) binaryFloat(out,value);
       const char attributes[2]={0,0}; out.write(attributes,2);
     }
-    out.close();
-    if (!out) return Status::failure("Could not finish writing STL file: " + path);
-    return Status::success();
+    return writeWholeFile(path, out.str());
   } catch (const Standard_Failure& e) {
     return Status::failure(std::string("STL export failed: ") + sbr::kernelMessage(e));
   } catch (const std::exception& e) {

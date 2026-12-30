@@ -29,6 +29,10 @@ bool tooLong(const std::string& s) {
 }
 bool oneLine(const std::string& s) { return s.find_first_of("\r\n") == std::string::npos && !tooLong(s); }
 bool has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+bool isClause(const std::string& work, const std::string& item) {
+  const auto& list = specClauses();
+  return std::any_of(list.begin(), list.end(), [&](const SpecClause& c) { return c.work == work && c.item == item; });
+}
 }  // namespace
 
 const std::vector<SpecInputField>& specInputFields() {
@@ -56,7 +60,7 @@ const std::vector<SpecInputField>& specInputFields() {
       {"sealing", "外装工事", "シーリング", "例：外壁の目地とサッシまわりの材"},
       {"waterproof", "外装工事", "防水（バルコニー・浴室）", "例：所ごとの防水の種類と立上り、保証。ユニットバスだけなら「浴室はユニットバス」"},
       {"paint", "内装工事", "塗装", "例：木部の塗料と回数"},
-      {"tile", "内装工事", "タイル", "例：貼る所、製品と大きさ、目地の色、貼り方"},
+      {"tile", "内装工事", "タイル", "例：貼る所、目地の色、貼り方（製品と大きさは「仕上材の一覧」へ）"},
       {"furniture", "家具工事", "造作の家具", "例：下駄箱・収納の棚の材と仕上げ"},
       {"exterior", "外構工事", "外構", "例：駐車場の舗装・植栽（別途工事ならそう書く）"},
   };
@@ -77,6 +81,14 @@ SpecInputs specInputsOf(const Document& document) {
       SpecInputRow row{text("work"), text("item"), text("words")};
       if (!row.work.empty() && !row.item.empty() && !row.words.empty()) out.rows.push_back(std::move(row));
     }
+  if (j.contains("clauses") && j.at("clauses").is_object())
+    for (const auto& [key, values] : j.at("clauses").items()) {
+      const SpecSentence* s = specSentence(key);
+      if (!s || !values.is_object()) continue;
+      auto& kept = out.clauses[key];
+      for (const SpecBlank& b : s->blanks)
+        if (values.contains(b.key) && values.at(b.key).is_string()) kept[b.key] = values.at(b.key).get<std::string>();
+    }
   return out;
 }
 
@@ -91,6 +103,8 @@ SpecPlace specPlaceOf(const std::string& work, const std::string& item) {
       foundation{"基礎の計画（布基礎・べた基礎）", "", "generate_foundation"}, piles{"杭（基礎ぐい）を置く・仕様", "", "set_foundation_piles"};
   for (const SpecInputField& f : specInputFields())
     if (f.work == work && f.item == item) return own;
+  if (isClause(work, item)) return own;
+  if (work == "内装工事" && item == kFinishProductsItem) return {"仕上材の一覧", "finish_materials", "set_finish_materials"};
   if (work == "一般") return outline;
   if (work == "基礎工事")
     return has(item, "地盤") ? ground : has(item, "杭") ? piles : item == "床下の換気" ? specs : item == "基礎" ? foundation : ground;
@@ -132,13 +146,15 @@ Status setSpecInputs(Modeler& modeler, const SpecInputs& inputs) {
     if (!oneLine(words)) return Status::failure(f->work + "の「" + f->item + "」は 1 行、100 字までです");
     if (!words.empty()) items[key] = words;
   }
+  const auto chosen = checkedSpecChoices(inputs.clauses);
+  if (!chosen) return chosen.status();
   if (inputs.rows.size() > 100) return Status::failure("足す行は 100 行までです");
   // What the sheet has from elsewhere: that is where it is changed.
   std::set<std::pair<std::string, std::string>> elsewhere, seen;
   {
     const SpecInputs now = specInputsOf(modeler.document());
     for (const auto& r : specSheetTable(modeler.document(), {}).rows) {
-      if (r.size() < 3) continue;
+      if (r.size() < 3 || isClause(r[0], r[1])) continue;  // those may be said in the person's own words too
       if (std::none_of(now.rows.begin(), now.rows.end(), [&](const SpecInputRow& o) { return o.work == r[0] && o.item == r[1] && o.words == r[2]; }))
         elsewhere.insert({r[0], r[1]});
     }
@@ -156,6 +172,7 @@ Status setSpecInputs(Modeler& modeler, const SpecInputs& inputs) {
   nlohmann::json all = nlohmann::json::object();
   if (!items.empty()) all["items"] = std::move(items);
   if (!rows.empty()) all["rows"] = std::move(rows);
+  for (const auto& [key, values] : *chosen) all["clauses"][key] = nlohmann::json(values);
   return modeler.setProjectOutlineData(kKey, all.dump(), "", "", "Specification Inputs");
 }
 }  // namespace sbr::doc

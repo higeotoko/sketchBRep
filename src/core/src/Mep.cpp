@@ -59,7 +59,7 @@ bool isMepDeviceKind(const std::string& kind) {
 std::string mepSystemOf(const std::string& kind) {
   for (const MepDeviceKind& m : mepDeviceKinds())
     if (m.key == kind) return m.system;
-  return kind == "water_heater" ? "plumbing" : std::string();
+  return kind == "water_heater" || kind == "ground_tap" ? "plumbing" : std::string();  // (lane exterior3: 散水栓, ExteriorDevices.h)
 }
 
 std::string mepSystemLabel(const std::string& system) {
@@ -748,7 +748,7 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
       if (drawn.count("drain") && drawn.count("water")) {
         r.state = "入力済み";
         r.details = std::to_string(fixtures.size()) + " 個の器具、経路 " + std::to_string(serviceRunsIn(document).size()) +
-                    " 本（系統ごとの線種・管径・勾配）。構造との取り合いは見ていない";
+                    " 本（系統ごとの線種・管径・勾配）";
       } else {
         r.state = "要確認";
         r.details = std::to_string(fixtures.size()) + " 個の器具と点の位置・系統（接続の関係）まで。排水・給水の経路が未入力"
@@ -756,6 +756,14 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
       }
     }
     out.push_back(r);
+  }
+  // Lane detailrest3: the pipes drawn against the structure.
+  if (const auto runs = serviceRunsIn(document); std::any_of(runs.begin(), runs.end(), [](const PipeRun& r) { return r.system != "power"; })) {
+    const auto clashes = pipeClashes(document);
+    const auto given = std::count_if(clashes.begin(), clashes.end(), [](const PipeClash& c) { return c.sleeveGiven; });  // lane codereview15
+    out.push_back({"", "配管と、基礎の立上り・柱・梁・耐力壁の当たり", "設備図（実施図）・" + std::string(kPipeClashTitle), clashes.empty() ? "未評価" : "要確認",
+                   clashes.empty() ? "描いた配管の道筋に、当たる所は見つからなかった（保温材・継手は見ていない）"
+                                   : std::to_string(clashes.size()) + " か所" + (given ? "（うち基礎のスリーブを入力済み " + std::to_string(given) + "）" : "") + "：" + pipeClashSummary(clashes, 12) + "。通してよいかは構造の設計者が決める。道は自動では変えない"});
   }
   // 11-4 配管設備の末端の連結先.
   {
@@ -891,6 +899,7 @@ std::string plumbingInfoJson(const Document& document) {
                         {"hot", f.hot}, {"hot_given", f.hotGiven}, {"reheat", f.reheat},
                         {"drain_to", f.drain.key.empty() ? json(nullptr) : json(f.drain.key)},
                         {"drain_name", f.drain.name}, {"drain_given", f.drain.given}, {"drain_missing", f.drain.missing},
+                        {"reheat_outlet", outlet(f.details.reheat, f.details.reheatAt, true)},  // lane detailrest3
                         {"tap", outlet(f.details.tap, f.details.tapAt, true)}, {"drain", outlet(f.details.drain, f.details.drainAt, false)},
                         {"position_source", f.details.positionSource}, {"positions_for_other_product", f.details.positionsForOther}});
   out["fixtures"] = std::move(fixtures);
