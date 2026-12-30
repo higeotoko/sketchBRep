@@ -1061,8 +1061,9 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_mcpaudit1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_mcpaudit1 COMMAND sbr_mcpaudit1_gui_tests)
   set_tests_properties(gui_mcpaudit1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
-  add_executable(sbr_mcpaudit2_gui_tests test_mcpaudit2_gui.cpp)  # docs/lanes/mcpaudit2.md
-  set_target_properties(sbr_mcpaudit2_gui_tests PROPERTIES AUTOMOC ON)
+  add_executable(sbr_mcpaudit2_gui_tests test_mcpaudit2_gui.cpp
+                 ${PROJECT_SOURCE_DIR}/assets/materials/builtin/integration/materials.qrc)  # docs/lanes/mcpaudit2.md
+  set_target_properties(sbr_mcpaudit2_gui_tests PROPERTIES AUTOMOC ON AUTORCC ON)
   target_link_libraries(sbr_mcpaudit2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_mcpaudit2 COMMAND sbr_mcpaudit2_gui_tests)
   set_tests_properties(gui_mcpaudit2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")

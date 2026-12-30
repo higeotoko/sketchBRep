@@ -182,6 +182,11 @@ std::vector<std::string> passedOver(const json& args, const json& schema, const 
   std::vector<std::string> out;
   for (const std::string& one : misfits(args, schema)) out.push_back("引数の形が違います（使われていないかもしれません）：" + one);
   std::vector<std::string> absent;
+  const bool oneId = args.contains("ids") && args.at("ids").is_string();  // one id not in a list is read as a list of it
+  if (oneId) {
+    out.erase(std::remove_if(out.begin(), out.end(), [](const std::string& s) { return s.find("'ids' must be") != std::string::npos; }), out.end());
+    if (const std::string one = args.at("ids"); !known(one) && one.size() != 36) absent.push_back("'" + one + "'");
+  }
   for (const char* key : {"id", "ids", "host", "hosts", "walls", "openings_of"}) {
     if (!args.contains(key)) continue;
     std::vector<std::pair<std::string, std::string>> given;
@@ -197,13 +202,10 @@ std::vector<std::string> passedOver(const json& args, const json& schema, const 
 std::string advised(const std::string& why, const json& args, const json& schema, const Model& model) {
   std::string said = why;
   if (!args.is_object()) return said;
-  // The JSON library names no argument: the ones that do not fit are the answer.
-  if (says(why, "invalid argument: ")) {
-    const std::vector<std::string> wrong = misfits(args, schema);
-    if (!wrong.empty()) said = joined(wrong);
-  } else if (says(why, "type must be")) {
-    const std::vector<std::string> wrong = misfits(args, schema);
-    if (!wrong.empty()) said += " — " + joined(wrong);
+  // An argument of another kind is most often why, whatever the refusal says ("Nothing selected" for 'ids' given as a word).
+  if (const std::vector<std::string> wrong = misfits(args, schema); !wrong.empty()) {
+    const std::string all = joined(wrong);
+    said = says(why, "invalid argument: ") || all.rfind(why, 0) == 0 ? all : says(why, all.c_str()) ? why : why + " — " + all;
   }
   // A name the command does not know is most often the one that is missing, written another way.
   const json properties = schema.value("properties", json::object());
@@ -218,7 +220,7 @@ std::string advised(const std::string& why, const json& args, const json& schema
     }
     if (!unknown.empty()) said += ". Given but not known here: " + unknown;
   }
-  if (says(why, "not found") || says(why, "no object with id") || says(why, "No such object")) {
+  if (says(why, "not found") || says(why, "no object with id") || says(why, "No such object") || says(why, "Nothing selected")) {
     std::vector<std::pair<std::string, std::string>> given;
     std::vector<std::string> absent;
     stringsIn(args, "", given);
@@ -230,7 +232,7 @@ std::string advised(const std::string& why, const json& args, const json& schema
       else if (meantAsId(key, one) && one.size() < 80 && absent.size() < 5) absent.push_back("'" + one + "'");
     }
     if (!byName.empty()) said += ". " + byName;
-    else if (why == "Object not found" && !absent.empty()) said += ": not in the model: " + joined(absent);
+    else if ((why == "Object not found" || why == "Nothing selected") && !absent.empty()) said += ": not in the model: " + joined(absent);
     if (byName.empty()) said += ". list_objects {brief: true} or query_objects gives the ids there are (deleted, undone or made again: the id changes)";
   }
   return said;

@@ -84,7 +84,7 @@ class GuiMcpAudit2 : public QObject {
     const auto* m = w.modeler().document().findMaterial(made["materials"][0]["material"].get<std::string>());
     QVERIFY(m && m->name == a);
     // There already: kept, no step.
-    const json again = good(w, "add_preset_material", {{"names", {a}}});
+    const json again = good(w, "add_preset_material", {{"names", json::array({a})}});
     QCOMPARE(again["materials"][0]["material"], made["materials"][0]["material"]);
     QCOMPARE(w.modeler().history().undoCount(), before + 1);
     // One of them unknown: none is made.
@@ -145,6 +145,7 @@ class GuiMcpAudit2 : public QObject {
     const auto before = w.modeler().history().undoCount();
     QVERIFY(during([&] { app::editDrainBasis(w.modeler(), &w); }, [](QDialog& d) {
       d.findChild<QLineEdit*>(QStringLiteral("drainBasisName"))->setText(QStringLiteral("架空の市の指針"));
+      d.findChild<QLineEdit*>(QStringLiteral("drainBasisSource"))->setText(QStringLiteral("架空の指針 表1"));
       d.findChild<QPushButton*>(QStringLiteral("drainBasisAdd"))->click();
       auto* t = d.findChild<QTableWidget*>(QStringLiteral("drainBasisSlopes"));
       auto* ok = d.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
@@ -235,8 +236,8 @@ class GuiMcpAudit2 : public QObject {
     MainWindow w;
     w.show();
     const std::string id = wall(w);
-    const json made = good(w, "add_preset_material", {{"names", {good(w, "preset_materials")["presets"][0]["name"]}}});
-    good(w, "paint_faces", {{"id", id}, {"faces", {1}}, {"material", made["materials"][0]["material"]}});
+    const json made = good(w, "add_preset_material", {{"names", json::array({good(w, "preset_materials")["presets"][0]["name"]})}});
+    good(w, "paint_faces", {{"id", id}, {"faces", json::array({1})}, {"material", made["materials"][0]["material"]}});
     QVERIFY(!w.modeler().document().find(id)->faceMaterials.empty());
     const auto before = w.modeler().history().undoCount();
     QVERIFY(w.modeler().clearFaceMaterials({id}).ok());

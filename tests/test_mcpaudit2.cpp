@@ -34,9 +34,9 @@ struct Mcpaudit2 : testing::Test {
     return w.contains("id") ? w["id"].get<std::string>() : w["ids"][0].get<std::string>();
   }
   void site() {
-    ok("set_site_boundary", {{"points", {{-3000, -3000}, {12000, -3000}, {12000, 12000}, {-3000, 12000}}}});
+    ok("set_site_boundary", {{"points", {{-3000, -3000}, {12000, -3000}, {12000, 12000}, {-3000, 12000}}}, {"source", "架空の測量図"}});
   }
-  std::size_t undos() const { return m.history().undoCount(); }
+  std::size_t undos() { return m.history().undoCount(); }
 };
 bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 constexpr const char* kNobody = "00000000-0000-4000-8000-000000000000";
@@ -57,19 +57,22 @@ TEST_F(Mcpaudit2, AWrongKindNamesItsArgument) {
 
 TEST_F(Mcpaudit2, AnUnknownIdIsSaidAndANameGivesItsId) {
   const std::string id = wall();
-  EXPECT_TRUE(has(refused("move", {{"ids", {kNobody}}, {"vector", {1, 0, 0}}}), kNobody));
+  EXPECT_TRUE(has(refused("move", {{"ids", json::array({kNobody})}, {"vector", {1, 0, 0}}}), kNobody));
+  // One id not in a list is taken as it is, and nothing is said beside it.
+  const json one = run("move", {{"ids", id}, {"vector", {1, 0, 0}}});
+  EXPECT_TRUE(one.value("ok", false) && !one.contains("notes")) << one;
   ok("rename", {{"id", id}, {"name", "南の壁"}});
-  const std::string said = refused("move", {{"ids", {"南の壁"}}, {"vector", {1, 0, 0}}});
+  const std::string said = refused("move", {{"ids", json::array({"南の壁"})}, {"vector", {1, 0, 0}}});
   EXPECT_TRUE(has(said, id)) << said;
 }
 
 TEST_F(Mcpaudit2, WhatWasPassedOverIsSaidBesideTheAnswer) {
-  const json r = run("hide", {{"ids", {kNobody}}});
+  const json r = run("hide", {{"ids", json::array({kNobody})}});
   ASSERT_TRUE(r.contains("notes")) << r;
   EXPECT_TRUE(has(r["notes"].dump(), kNobody)) << r;
   // Nothing passed over: nothing said; a deleted object's own id is no stranger.
   const std::string id = wall();
-  const json gone = run("delete", {{"ids", {id}}});
+  const json gone = run("delete", {{"ids", json::array({id})}});
   EXPECT_TRUE(gone.value("ok", false)) << gone;
   EXPECT_FALSE(gone.contains("notes")) << gone;
 }
@@ -78,7 +81,7 @@ TEST_F(Mcpaudit2, ARefusalByMcpKeepsItsNotes) {
   api::McpServer server([&](const std::string& request) { return api.execute(request); });
   const json call = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
                      {"params", {{"name", "create_box"}, {"arguments", {{"origin", {0, 0, 0}}, {"widht", 100}, {"depth", 100}, {"height", 100}}}}}};
-  const json answer = json::parse(server.handle(call.dump()));
+  const json answer = json::parse(server.handle(call.dump()).value());
   ASSERT_TRUE(answer["result"].value("isError", false)) << answer;
   EXPECT_TRUE(has(answer.dump(), "widht")) << answer;
 }
@@ -100,10 +103,10 @@ TEST_F(Mcpaudit2, EveryNumberSaysItsUnitAndNoWordDoes) {
 // ---- an input given in part keeps the rest
 TEST_F(Mcpaudit2, InsulationGivenInPartKeepsTheRest) {
   const std::string id = wall();
-  EXPECT_TRUE(has(refused("set_insulation", {{"ids", {id}}, {"thickness_mm", 105}}), "material"));
-  ok("set_insulation", {{"ids", {id}}, {"material", "グラスウール"}, {"thickness_mm", 90}, {"conductivity", 0.038}, {"source", "カタログ"}});
+  EXPECT_TRUE(has(refused("set_insulation", {{"ids", json::array({id})}, {"thickness_mm", 105}}), "material"));
+  ok("set_insulation", {{"ids", json::array({id})}, {"material", "グラスウール"}, {"thickness_mm", 90}, {"conductivity", 0.038}, {"source", "カタログ"}});
   const std::size_t before = undos();
-  ok("set_insulation", {{"ids", {id}}, {"thickness_mm", 105}});
+  ok("set_insulation", {{"ids", json::array({id})}, {"thickness_mm", 105}});
   EXPECT_EQ(undos(), before + 1);
   const std::string now = ok("get_object", {{"id", id}}).dump();
   EXPECT_TRUE(has(now, "グラスウール") && has(now, "105") && has(now, "カタログ") && has(now, "0.038")) << now;
@@ -128,7 +131,7 @@ TEST_F(Mcpaudit2, TheHeightStudyKeepsWhatIsNotGivenAndPartsAreCompared) {
   EXPECT_TRUE(has(now.dump(), "1.25")) << now;
   ok("set_height_study", {{"north_rise_m", nullptr}});
   EXPECT_TRUE(has(ok("height_study").dump(), "1.25"));
-  EXPECT_TRUE(has(refused("compare_combined_height", {{"ids", {kNobody}}}), kNobody));
+  EXPECT_TRUE(has(refused("compare_combined_height", {{"ids", json::array({kNobody})}}), kNobody));
 }
 
 TEST_F(Mcpaudit2, APerformanceTakenAwayDoesNotTakeNewValuesWithIt) {

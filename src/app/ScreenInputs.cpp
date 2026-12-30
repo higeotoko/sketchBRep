@@ -185,6 +185,9 @@ json setCameraView(Viewport& viewport, const json& a) {
   state.target = {target.X(), target.Y(), target.Z()};
   state.up = {up.X(), up.Y(), up.Z()};
   if (a.contains("perspective")) state.perspective = a.at("perspective").get<bool>();
+  // The scale is the height seen at the target; OCCT takes a perspective eye's distance from it (the eye given moved without this).
+  if (!viewport.occView().IsNull())
+    state.scale = 2.0 * eye.Distance(target) * std::tan(viewport.occView()->Camera()->FOVy() * M_PI / 360.0);
   viewport.restoreCamera(state);
   return json{{"view", "custom"}, {"eye", state.eye}, {"target", state.target}, {"perspective", state.perspective}};
 }
