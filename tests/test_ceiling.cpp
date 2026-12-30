@@ -7,6 +7,7 @@
 #include <set>
 
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/ExteriorDevices.h"
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/DrawingSetCheck.h"
@@ -182,6 +183,7 @@ TEST_F(Ceiling, EveryKindOfDeviceCanBeOnIt) {  // no kinds written down in the d
   std::vector<std::string> labels;
   for (const auto& [kind, label] : doc::Modeler::deviceKinds()) {
     if (const auto* light = doc::lightDeviceKind(kind); light && light->place != "ceiling") continue;  // on a wall or the ground
+    if (doc::isSiteDeviceKind(kind)) continue;  // lane exterior3: 表札・ポスト・散水栓: outside, never on a ceiling
     json args{{"kind", kind}, {"position", {x, 1800, 2400}}, {"airflow", {1, 0}}};
     if (doc::isLightDeviceKind(kind)) args.erase("airflow");
     if (kind == "cooking_appliance") args["note"] = "電気 5.8kW";
