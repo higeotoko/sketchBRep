@@ -587,6 +587,64 @@ class EnvelopeInputsGui : public QObject {
     QVERIFY(doc::projectOutline(m.document()).count("energy_house_result"));
   }
 
+  // docs/lanes/energy6.md §1: what the equipment list gives sits under its field with where it was read; one goes in with
+  // its button, the rest of the empty ones with 「まとめて入れる」; nothing is in the model before 「設備をモデルに入れる」.
+  void energyHouseTakesFromTheEquipmentList() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    energyHouse(m);
+    const std::string ldk = ok(m, "create_room", {{"at", {4000, 3000}}, {"name", "LDK"}})["id"];
+    ok(m, "set_room_finish", {{"id", ldk}, {"kind", "living"}});
+    json items = json::array();
+    items.push_back({{"kind", "heating_cooling"}, {"name", "ルームエアコン"}, {"value", "エネルギー消費効率の区分（い）"}, {"location", "LDK 壁付け"}});
+    items.push_back({{"kind", "ventilation"}, {"name", "壁付け第3種換気"}, {"value", "比消費電力 0.3 W/(m3/h)"}, {"control", "24時間連続運転"}});
+    items.push_back({{"kind", "hot_water"}, {"name", "ガス給湯器"}, {"value", "モード熱効率 83.7%"}});
+    ok(m, "set_equipment", {{"items", items}});
+    ok(m, "set_energy_house", {{"items", {{"vent.type", "WallMount1"}}}});
+    const auto steps = m.history().undoCount();
+    auto* equipment = w.findChild<QAction*>(QStringLiteral("equipmentAction"));
+    QVERIFY(equipment);
+    QString hint, open, differs, summary;
+    bool untouched = false, one = false, kept = false, all = false, same = false, done = false;
+    onModal(QStringLiteral("equipmentDialog"), [&](QDialog* d) {
+      onModal(QStringLiteral("energyHouseDialog"), [&](QDialog* h) {
+        const auto label = [&](const char* key) { return h->findChild<QLabel*>(QStringLiteral("energyHouseHint_") + QString::fromLatin1(key)); };
+        const auto box = [&](const char* key) { return h->findChild<QComboBox*>(QStringLiteral("energyHouse_") + QString::fromLatin1(key)); };
+        const auto take = [&](const char* key) { return h->findChild<QPushButton*>(QStringLiteral("energyHouseTake_") + QString::fromLatin1(key)); };
+        hint = label("heating.ldk.kind")->text();
+        open = label("hw.type")->text();
+        differs = label("vent.type")->text();
+        summary = h->findChild<QLabel*>(QStringLiteral("energyHouseCandidates"))->text();
+        untouched = box("heating.ldk.kind")->currentData().toString().isEmpty();
+        take("heating.ldk.kind")->click();
+        one = box("heating.ldk.kind")->currentData().toString() == QStringLiteral("room_ac") && box("cooling.ldk.kind")->currentData().toString().isEmpty();
+        h->findChild<QPushButton*>(QStringLiteral("energyHouseTakeAll"))->click();
+        all = box("cooling.ldk.kind")->currentData().toString() == QStringLiteral("room_ac") &&
+              box("vent.type")->currentData().toString() == QStringLiteral("WallMount1");  // a value there stays
+        kept = m.history().undoCount() == steps;
+        take("vent.type")->click();
+        same = take("vent.type")->isHidden() || !label("vent.type")->isVisibleTo(h);
+        h->findChild<QPushButton*>(QStringLiteral("energyHouseApply"))->click();
+        h->reject();
+        done = true;
+      }, 200, d);
+      d->findChild<QPushButton*>(QStringLiteral("equipmentEnergyHouse"))->click();
+    });
+    equipment->trigger();
+    QTRY_VERIFY(done);
+    QVERIFY2(hint.contains(QStringLiteral("機器表 1 行目「ルームエアコン」")), qPrintable(hint));
+    QVERIFY2(open.contains(QStringLiteral("潜熱回収型")) && open.contains(QStringLiteral("決まりません")), qPrintable(open));
+    QVERIFY2(differs.contains(QStringLiteral("違います")), qPrintable(differs));
+    QVERIFY2(summary.contains(QStringLiteral("空いている欄")) && summary.contains(QStringLiteral("違う値が 1 件")), qPrintable(summary));
+    QVERIFY(untouched && one && all && kept && same);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const auto spec = doc::energyHouseSpec(m.document());
+    QCOMPARE(spec.at("vent.type"), std::string("WallMount2or3"));
+    QCOMPARE(spec.at("heating.ldk.rac_efficiency"), std::string("I"));
+  }
+
  private:
   static json ok(doc::Modeler& m, const std::string& command, const json& args) {
     api::CommandApi api{m};

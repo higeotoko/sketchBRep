@@ -42,6 +42,7 @@
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
 #include "sbr/doc/EnergyHouse.h"  // docs/lanes/energy5.md
+#include "sbr/doc/EnergyHouseCandidates.h"  // docs/lanes/energy6.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingSetCheck.h"
@@ -6203,6 +6204,29 @@ const std::vector<CommandDef>& commands() {
          must(doc::setEnergyHouseSpec(m, items));
          return json{{"items", items.size()}};
        }},
+      {"energy_house_candidates",  // docs/lanes/energy6.md: from the equipment list and the devices
+       "A3-2 段3: what the 一次エネ fields can take from the model: the equipment list (set_equipment), the air conditioners, "
+       "lights and switches placed, the water savers (節湯器具) and the hot water pipes (set_pipe_materials). 'candidates': "
+       "field, value, text, source (which row says it), why (the input guide's rule), state new (the field is empty) / same / "
+       "differs (with 'now': the two disagree; ask the person which is right). 'undecided': what the words do not settle and "
+       "what would ('needs'): ask the person, never guess. 'equipment_list_lacks': the fields say it and the list for the "
+       "drawings does not. Nothing is put in by this command: take_energy_house_candidates.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::houseCandidatesJson(m.document())); }},
+      {"take_energy_house_candidates",  // docs/lanes/energy6.md
+       "A3-2 段3: put candidates of energy_house_candidates into the 一次エネ fields, one undo step: 'fields' names them (also "
+       "over a value that differs); without it every candidate whose field is still empty. Show the person the candidates "
+       "with their sources first. Read back with energy_house_info.",
+       SCHEMA({"type": "object", "properties": {"fields": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<std::string> fields, taken;
+         if (a.contains("fields")) {
+           for (const json& f : a.at("fields")) fields.push_back(f.get<std::string>());
+           if (fields.empty()) throw ApiError("'fields' is empty: name the fields, or leave it out for every empty field");
+         }
+         must(doc::takeHouseCandidates(m, fields, &taken));
+         return json{{"taken", taken}};
+       }},
       {"export_house_xml",  // docs/lanes/energy5.md: the same XML in a file (nothing is sent)
        "A3-2 段3: write the 一次エネ (住宅版) XML (energy_house_info's 'xml', with the declaration, UTF-8) to 'path' (.xml). "
        "Written as it is even with inputs missing ('missing' lists them). Nothing is sent anywhere.",
@@ -11856,6 +11880,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "energy_document_review",  // docs/lanes/energy3.md
       "energy_web_info",  // docs/lanes/energy4.md
       "energy_house_info",  // docs/lanes/energy5.md
+      "energy_house_candidates",  // docs/lanes/energy6.md
       "spec_inputs",  // docs/lanes/interior1.md
       "finish_materials", "beam_holes",  // lane finishspec1
       "check_interference", "saved_selections"};  // lane smalltools
@@ -11949,6 +11974,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_room_ventilation", "room_opening_inputs"}, {"set_ventilation_calc", "ventilation_calc"},
       {"set_envelope_inputs", "envelope_inputs"},  // docs/lanes/energy1.md
       {"send_envelope_xml", "energy_web_info"},  // docs/lanes/energy4.md (the app's command: keeps the result)
+      {"take_energy_house_candidates", "energy_house_info"},  // docs/lanes/energy6.md
       {"set_energy_house", "energy_house_info"}, {"send_house_xml", "energy_house_info"},  // docs/lanes/energy5.md
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},

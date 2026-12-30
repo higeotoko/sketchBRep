@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 
 #include "EnergyWebText.h"
+#include "sbr/doc/EnergyHouseCandidates.h"
 #include "sbr/doc/EnergyWeb.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
@@ -101,7 +102,7 @@ std::vector<HouseField> makeFields() {
   f.push_back({"hw.bath_insulation", hw, "浴槽の保温措置", "choice", {{"HighInsulation", "高断熱浴槽を使用する"}, {"Normal", "使用しない"}}});
   f.push_back({"hw.pipe", hw, "配管方式", "choice", {{"Branch", "先分岐方式"}, {"Header", "ヘッダー方式"}}});
   f.push_back({"hw.pipe_saving", hw, "ヘッダー分岐後の配管径", "choice", {{"Saving", "すべて 13A 以下"}, {"Normal", "いずれかが 13A より大きい"}}});
-  const Choices taps = {{"TwoValve", "2 バルブ水栓"}, {"SavingA", "手元止水機能"}, {"SavingB", "小流量吐水機能"}, {"SavingC", "水優先吐水機能"}};
+  const Choices taps = {{"TwoValve", "2 バルブ水栓・節湯の機能なし"}, {"SavingA", "手元止水機能"}, {"SavingB", "小流量吐水機能"}, {"SavingC", "水優先吐水機能"}};
   f.push_back({"hw.tap.bath_shower", hw, "浴室シャワー水栓", "multi", taps});
   f.push_back({"hw.tap.kitchen", hw, "台所水栓", "multi", taps});
   f.push_back({"hw.tap.wash_bowl", hw, "洗面水栓", "multi", taps});
@@ -160,6 +161,20 @@ const HouseField* houseField(const std::string& key) {
   for (const HouseField& f : houseFields())
     if (f.key == key) return &f;
   return nullptr;
+}
+
+std::string houseValueText(const HouseField& f, const std::string& value) {
+  if (value.empty()) return "未入力";
+  if (f.kind == "number") return f.unit.empty() ? value : value + " " + f.unit;
+  if (f.kind == "text") return value;
+  std::string out, part;
+  std::stringstream in(value);
+  while (std::getline(in, part, ',')) {
+    for (const auto& [code, label] : f.choices)
+      if (code == part) part = label;
+    out += (out.empty() ? "" : "・") + part;
+  }
+  return out;
 }
 
 std::map<std::string, std::string> energyHouseSpec(const Document& document) {
@@ -344,7 +359,7 @@ HouseXml energyHouseXml(const Document& document) {
                                    {"hw.tap.kitchen", "Kitchen"},
                                    {"hw.tap.wash_bowl", "WashBowl"}}) {
       if (tap == "BathShower" && !bath) continue;  // 浴室なし: 2 taps (§5.1)
-      if (!need(key, "節湯の機能を 1 つ以上。どれも無い水栓の書き方は仕様書に無い（未確認）")) continue;
+      if (!need(key, "節湯の機能を選ぶ。どれも無ければ「2 バルブ水栓・節湯の機能なし」（同じ評価になる＝入力の手引き）")) continue;
       children += "    <Tap" + escapeAttr("Type", tap) + escapeAttr("Saving", get(key)) + "/>\n";
     }
     x += "  <Hotwater>\n" + children + "  </Hotwater>\n";
@@ -581,6 +596,17 @@ std::vector<PermitCheck> energyHouseChecks(const Document& document) {
   details += report == outline.end() ? "\n正式な計算書（住宅版の結果 PDF・適判用 PDF）は人が出します。在りかは計画概要の「省エネ計算書（PDF）の在りか」に。"
                                      : "\n計算書の在りか：" + report->second;
   out.push_back({"国の Web プログラム（一次エネ）", state, details, {}, attention});
+  // docs/lanes/energy6.md §1: the fields and the equipment list, when both say something and it is not the same
+  if (const HouseCandidates candidates = houseCandidates(document); candidates.differing() > 0) {
+    std::string text;
+    for (const HouseCandidate& c : candidates.candidates)
+      if (c.differs())
+        text += "・" + c.label + "：欄は「" + houseValueText(*houseField(c.field), c.now) + "」、" + c.source + " からは「" + c.text + "」\n";
+    out.push_back({"一次エネの設備と機器表", "要確認",
+                   text + "すること：違う方を直します（「一次エネの設備と計算…」で候補を欄に入れるか、「設備の機器...」で機器表を直す。AI は "
+                          "take_energy_house_candidates・set_energy_house か set_equipment）。どちらが正しいかはアプリでは決めません。",
+                   {}, true});
+  }
   return out;
 }
 

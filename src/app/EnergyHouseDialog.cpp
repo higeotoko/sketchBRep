@@ -27,6 +27,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -35,11 +37,43 @@
 #include "MeaningColors.h"
 #include "MainWindow.h"
 #include "sbr/doc/EnergyHouse.h"
+#include "sbr/doc/EnergyHouseCandidates.h"
 #include "sbr/doc/EnergyWeb.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
+
+namespace {
+// An editor of a field (a choice's combo, a multi's row of checks, a line) and its value as the model keeps it.
+std::string editorValue(const QWidget* editor) {
+  if (const auto* box = qobject_cast<const QComboBox*>(editor)) return box->currentData().toString().toStdString();
+  if (const auto* line = qobject_cast<const QLineEdit*>(editor)) return line->text().trimmed().toStdString();
+  QStringList codes;
+  for (const auto* check : editor->findChildren<QCheckBox*>())
+    if (check->isChecked()) codes << check->property("code").toString();
+  return codes.join(QLatin1Char(',')).toStdString();
+}
+void setEditorValue(QWidget* editor, const std::string& value) {
+  const QString text = QString::fromStdString(value);
+  if (auto* box = qobject_cast<QComboBox*>(editor)) box->setCurrentIndex(std::max(0, box->findData(text)));
+  else if (auto* line = qobject_cast<QLineEdit*>(editor)) line->setText(text);
+  else {
+    const QStringList codes = text.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (auto* check : editor->findChildren<QCheckBox*>()) {
+      const QSignalBlocker block(check);
+      check->setChecked(codes.contains(check->property("code").toString()));
+    }
+  }
+}
+// docs/lanes/energy6.md §1: under a field, what the equipment list says of it (with the button that puts it in), or what
+// would settle it.
+struct HouseHint {
+  QWidget* row = nullptr;
+  QLabel* words = nullptr;
+  QPushButton* take = nullptr;
+};
+}  // namespace
 
 HouseWebSend MainWindow::sendHouseXmlNow() {
   HouseWebSend out;
@@ -134,13 +168,38 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   missing->setMaximumHeight(96);
   layout->addWidget(missing);
 
+  // docs/lanes/energy6.md §1: what the equipment list gives, all at once
+  auto* listBox = new QGroupBox(tr("機器表から"));
+  auto* listLayout = new QHBoxLayout(listBox);
+  auto* listWords = new QLabel;
+  listWords->setObjectName(QStringLiteral("energyHouseCandidates"));
+  listWords->setWordWrap(true);
+  auto* takeAll = new QPushButton(tr("空いている欄にまとめて入れる"));
+  takeAll->setObjectName(QStringLiteral("energyHouseTakeAll"));
+  takeAll->setAutoDefault(false);
+  takeAll->setToolTip(tr("機器表・平面図の器具から決まる値を、まだ空いている欄に入れます。もう値がある欄は変えません。モデルに入るのは「設備をモデルに入れる」の時です"));
+  auto* toList = new QPushButton(tr("設備の機器..."));
+  toList->setObjectName(QStringLiteral("energyHouseEquipment"));
+  toList->setAutoDefault(false);
+  toList->setToolTip(tr("機器表（図面の紙）を直します"));
+  listLayout->addWidget(listWords, 1);
+  listLayout->addWidget(takeAll);
+  listLayout->addWidget(toList);
+  layout->addWidget(listBox);
+
   // the fields, one tab per part, as houseFields() gives them
   auto* tabs = new QTabWidget;
   tabs->setObjectName(QStringLiteral("energyHouseTabs"));
   std::map<std::string, int> tabOf;
   std::map<std::string, QFormLayout*> forms;
   std::map<std::string, QWidget*> editors;
+  std::map<std::string, HouseHint> hints;
   auto dirty = std::make_shared<bool>(false);
+  auto edited = std::make_shared<std::function<void()>>();  // after a value here changed
+  const auto touch = [dirty, edited] {
+    *dirty = true;
+    if (*edited) (*edited)();
+  };
   for (const doc::HouseField& f : doc::houseFields()) {
     if (!forms.count(f.section)) {
       auto* scroll = new QScrollArea;
@@ -155,7 +214,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
       auto* box = new QComboBox;
       box->addItem(tr("未入力"), QString());
       for (const auto& [code, label] : f.choices) box->addItem(QString::fromStdString(label), QString::fromStdString(code));
-      connect(box, &QComboBox::activated, &dialog, [dirty] { *dirty = true; });
+      connect(box, &QComboBox::activated, &dialog, touch);
       editor = box;
     } else if (f.kind == "multi") {
       auto* row = new QWidget;
@@ -164,7 +223,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
       for (const auto& [code, label] : f.choices) {
         auto* check = new QCheckBox(QString::fromStdString(label));
         check->setProperty("code", QString::fromStdString(code));
-        connect(check, &QCheckBox::toggled, &dialog, [dirty] { *dirty = true; });
+        connect(check, &QCheckBox::toggled, &dialog, touch);
         h->addWidget(check);
       }
       h->addStretch(1);
@@ -172,12 +231,32 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     } else {
       auto* line = new QLineEdit;
       line->setPlaceholderText(QString::fromStdString(f.hint.empty() ? f.unit : f.hint + (f.unit.empty() ? "" : "（" + f.unit + "）")));
-      connect(line, &QLineEdit::textEdited, &dialog, [dirty] { *dirty = true; });
+      connect(line, &QLineEdit::textEdited, &dialog, touch);
       editor = line;
     }
     editor->setObjectName(QStringLiteral("energyHouse_") + QString::fromStdString(f.key));
     if (!f.hint.empty()) editor->setToolTip(QString::fromStdString(f.hint));
-    forms[f.section]->addRow(QString::fromStdString(f.label + (f.unit.empty() ? "" : "（" + f.unit + "）")), editor);
+    auto* cell = new QWidget;
+    auto* cellLayout = new QVBoxLayout(cell);
+    cellLayout->setContentsMargins(0, 0, 0, 0);
+    cellLayout->setSpacing(2);
+    cellLayout->addWidget(editor);
+    HouseHint hint;
+    hint.row = new QWidget;
+    auto* hintLayout = new QHBoxLayout(hint.row);
+    hintLayout->setContentsMargins(0, 0, 0, 4);
+    hint.words = new QLabel;
+    hint.words->setObjectName(QStringLiteral("energyHouseHint_") + QString::fromStdString(f.key));
+    hint.words->setWordWrap(true);
+    hint.take = new QPushButton(tr("入れる"));
+    hint.take->setObjectName(QStringLiteral("energyHouseTake_") + QString::fromStdString(f.key));
+    hint.take->setAutoDefault(false);
+    hintLayout->addWidget(hint.words, 1);
+    hintLayout->addWidget(hint.take, 0, Qt::AlignTop);
+    hint.row->setVisible(false);
+    cellLayout->addWidget(hint.row);
+    hints[f.key] = hint;
+    forms[f.section]->addRow(QString::fromStdString(f.label + (f.unit.empty() ? "" : "（" + f.unit + "）")), cell);
     editors[f.key] = editor;
   }
   layout->addWidget(tabs, 4);
@@ -235,21 +314,77 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
 
+  // docs/lanes/energy6.md §1: the candidates against what the editors say now (kept or not yet)
+  auto candidates = std::make_shared<doc::HouseCandidates>();
+  const auto showHints = [candidates, hints, editors, listWords, takeAll] {
+    int fresh = 0, differs = 0;
+    for (const auto& [key, hint] : hints) {
+      const std::string now = editorValue(editors.at(key));
+      const doc::HouseCandidate* c = candidates->of(key);
+      const doc::HouseField* f = doc::houseField(key);
+      const bool number = f && f->kind == "number";
+      const bool same = c && (now == c->value || (number && !now.empty() && QString::fromStdString(now).toDouble() == QString::fromStdString(c->value).toDouble()));
+      if (c && !same) {
+        ++(now.empty() ? fresh : differs);
+        hint.words->setText((now.empty() ? tr("機器表から：%1　― %2%3") : tr("! 違います。機器表から：%1　― %2%3"))
+                                .arg(QString::fromStdString(c->text), QString::fromStdString(c->source),
+                                     c->why.empty() ? QString() : tr("。%1").arg(QString::fromStdString(c->why))));
+        showMeaning(hint.words, now.empty() ? Meaning::Guide : Meaning::Attention);
+        hint.take->setVisible(true);
+        hint.row->setVisible(true);
+        continue;
+      }
+      const auto open = std::find_if(candidates->open.begin(), candidates->open.end(), [&](const doc::HouseOpenPoint& o) { return o.field == key; });
+      const bool say = !c && now.empty() && open != candidates->open.end();
+      if (say) {
+        hint.words->setText(tr("機器表からは決まりません。分かれば決まる事：%1%2")
+                                .arg(QString::fromStdString(open->words),
+                                     open->source.empty() ? QString() : tr("（%1）").arg(QString::fromStdString(open->source))));
+        showMeaning(hint.words, Meaning::Aside);
+        hint.take->setVisible(false);
+      }
+      hint.row->setVisible(say);
+    }
+    QString text;
+    if (candidates->candidates.empty()) text = tr("機器表・平面図の器具から決まる値はまだありません。欄の下に、何が分かれば決まるかが出ます。");
+    else if (fresh == 0 && differs == 0) text = tr("機器表から決まる %1 件は、欄と同じです。").arg(candidates->candidates.size());
+    else {
+      if (fresh > 0) text = tr("空いている欄に入る値が %1 件あります（欄の下に出どころ）。").arg(fresh);
+      if (differs > 0) text += tr("欄と機器表で違う値が %1 件あります。どちらかを直します。").arg(differs);
+    }
+    if (!candidates->lacks.empty()) {
+      text += tr("\n機器表に足りない物：");
+      for (std::size_t i = 0; i < candidates->lacks.size(); ++i)
+        text += (i ? QStringLiteral("／") : QString()) + QString::fromStdString(candidates->lacks[i].words);
+    }
+    listWords->setText(text);
+    takeAll->setEnabled(fresh > 0);
+  };
+  *edited = showHints;
+  for (const auto& [key, hint] : hints)
+    connect(hint.take, &QPushButton::clicked, &dialog, [candidates, editors, touch, key = key] {
+      if (const doc::HouseCandidate* c = candidates->of(key)) {
+        setEditorValue(editors.at(key), c->value);
+        touch();
+      }
+    });
+  connect(takeAll, &QPushButton::clicked, &dialog, [this, candidates, editors, touch] {
+    int count = 0;
+    for (const doc::HouseCandidate& c : candidates->candidates)
+      if (const auto it = editors.find(c.field); it != editors.end() && editorValue(it->second).empty()) {
+        setEditorValue(it->second, c.value);
+        ++count;
+      }
+    touch();
+    setStatus(tr("機器表から %1 件を欄に入れました。「設備をモデルに入れる」で決まります").arg(count));
+  });
+
   // the model's values into the editors
   const auto load = [this, editors, dirty] {
     const auto spec = doc::energyHouseSpec(modeler_.document());
     for (const auto& [key, editor] : editors) {
       const auto it = spec.find(key);
-      const QString value = it == spec.end() ? QString() : QString::fromStdString(it->second);
-      if (auto* box = qobject_cast<QComboBox*>(editor)) box->setCurrentIndex(std::max(0, box->findData(value)));
-      else if (auto* line = qobject_cast<QLineEdit*>(editor)) line->setText(value);
-      else {
-        const QStringList codes = value.split(QLatin1Char(','), Qt::SkipEmptyParts);
-        for (auto* check : editor->findChildren<QCheckBox*>()) {
-          const QSignalBlocker block(check);
-          check->setChecked(codes.contains(check->property("code").toString()));
-        }
-      }
+      setEditorValue(editor, it == spec.end() ? std::string() : it->second);
     }
     *dirty = false;
   };
@@ -257,18 +392,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   const auto store = [this, editors, dirty, &dialog]() -> bool {
     if (!*dirty) return true;
     std::map<std::string, std::string> items;
-    for (const auto& [key, editor] : editors) {
-      QString value;
-      if (auto* box = qobject_cast<QComboBox*>(editor)) value = box->currentData().toString();
-      else if (auto* line = qobject_cast<QLineEdit*>(editor)) value = line->text().trimmed();
-      else {
-        QStringList codes;
-        for (auto* check : editor->findChildren<QCheckBox*>())
-          if (check->isChecked()) codes << check->property("code").toString();
-        value = codes.join(QLatin1Char(','));
-      }
-      items[key] = value.toStdString();
-    }
+    for (const auto& [key, editor] : editors) items[key] = editorValue(editor);
     const auto before = doc::energyHouseSpec(modeler_.document());
     bool changed = false;
     for (const auto& [key, value] : items) {
@@ -288,9 +412,12 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     return true;
   };
   auto missingFields = std::make_shared<std::vector<std::string>>();
-  const auto refresh = [this, summary, send, missingLabel, missing, missingFields, notes, info, xmlText, result, resultNote] {
+  const auto refresh = [this, summary, send, missingLabel, missing, missingFields, notes, info, xmlText, result, resultNote,
+                        candidates, showHints] {
     const doc::Document& document = modeler_.document();
     const doc::HouseXml xml = doc::energyHouseXml(document);
+    *candidates = doc::houseCandidates(document);
+    showHints();
     summary->setText(xml.complete() ? tr("送れます。送る前に、送る値と送り先を確かめる窓が出ます。")
                                     : tr("未入力 %1 件：このままでは送れません（XML の書き出しはできます）。").arg(xml.missing.size()));
     send->setEnabled(xml.complete());
@@ -366,6 +493,11 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   });
   if (!focusField.isEmpty()) QTimer::singleShot(0, &dialog, [goTo, focusField] { goTo(focusField.toStdString()); });
 
+  connect(toList, &QPushButton::clicked, &dialog, [this, &dialog, store] {
+    if (!store()) return;
+    dialog.done(0);
+    QTimer::singleShot(0, this, [this] { showEquipmentDialog(); });
+  });
   connect(apply, &QPushButton::clicked, &dialog, [this, store, refresh] {
     if (store()) {
       refresh();

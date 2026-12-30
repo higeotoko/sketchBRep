@@ -34,6 +34,8 @@ struct HouseField {
 };
 const std::vector<HouseField>& houseFields();
 const HouseField* houseField(const std::string& key);
+// A value in the words the window shows (a choice's label, several joined with ・, a number with its unit); "" : 未入力.
+std::string houseValueText(const HouseField& field, const std::string& value);
 
 // The fields as given (key -> value; only fields of houseFields()).
 std::map<std::string, std::string> energyHouseSpec(const Document& document);
