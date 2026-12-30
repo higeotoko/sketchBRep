@@ -34,7 +34,7 @@ struct House {
     return r.value("result", json::object());
   }
   // "$revision", or "$<call>.<path>": the answer of an earlier call.
-  json filled(const json& v) const {
+  json filled(const json& v) {
     if (v.is_string() && v.get_ref<const std::string&>().rfind("$", 0) == 0) {
       const std::string s = v.get<std::string>().substr(1);
       if (s == "revision") return m.history().revision();

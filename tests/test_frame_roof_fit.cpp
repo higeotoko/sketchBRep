@@ -422,3 +422,81 @@ TEST_F(RoofFitTest, WhatDoesNotFitIsTold) {
   EXPECT_FALSE(bad.value("ok", true));
   EXPECT_NE(bad.value("error", std::string()).find("roof_fit must be auto or off"), std::string::npos);
 }
+
+// Lane shapes3 (C-1): 段違いの屋根 - two 片流れ on one storey whose high edges meet on one line, one higher than the other. Both
+// had their own 小屋束 and 母屋 on that line (the same place twice: 45 COM-01 in a house of 8 x 7 bays). The higher one keeps
+// them; the lower one's 垂木 stop at the face of its 小屋束 on a 垂木掛け there, as a 下屋's on the upper storey's wall.
+namespace {
+struct Stepped : RoofFitTest {
+  json steppedRoofs(double pitchA, double pitchB, int storeys = 1, bool sideways = false, bool walls = true) {
+    // the roofs bear on the frame's own 桁
+    const json bare = call("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 6}, {"storeys", storeys}, {"roof", "shed"}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
+    double z = 0;
+    for (const auto& [key, o] : byKey())
+      if (o->attributes.count("kind") && o->attributes.at("kind") == "eave_beam") z = std::max(z, box(*o)[5]);
+    EXPECT_GT(z, 2000);
+    EXPECT_TRUE(m.history().undo());
+    const auto at = [&](double u, double v) { return sideways ? json{v, u} : json{u, v}; };
+    const auto ring = [&](double v0, double v1) {
+      json r = json::array({at(0, v0), at(6 * M, v0), at(6 * M, v1), at(0, v1)});
+      return r;
+    };
+    const auto fall = [&](double d) { return sideways ? json{d, 0} : json{0, d}; };
+    // the edge on the shared line, of the ring as given: 2 of the first, 0 of the second
+    call("create_roof", {{"outline", ring(0, 4 * M)}, {"kind", "shed"}, {"fall", fall(-1)}, {"height", z}, {"pitch", pitchA}, {"eave", 600}, {"gable_eave", 300}, {"wall_sides", walls ? json::array({2}) : json::array()}});
+    call("create_roof", {{"outline", ring(4 * M, 7 * M)}, {"kind", "shed"}, {"fall", fall(1)}, {"height", z}, {"pitch", pitchB}, {"eave", 600}, {"gable_eave", 300}, {"wall_sides", walls ? json::array({0}) : json::array()}});
+    return frame({{"x_bays", sideways ? 7 : 6}, {"y_bays", sideways ? 6 : 7}, {"storeys", storeys}, {"roof", "shed"}});
+  }
+  int clashes(std::string* first) {
+    const auto r = construction::checkFrame(m.document(), json{{"rules", json::array({"COM-01", "COM-02"})}}.dump());
+    EXPECT_TRUE(r) << r.error();
+    int n = 0, seen = 0;
+    const json report = r ? json::parse(*r) : json{{"results", json::array()}};
+    for (const auto& i : report.at("results")) {
+      ++seen;
+      if (i.at("status") == "fail" && !n++) *first = i.dump().substr(0, 900);
+    }
+    EXPECT_GT(seen, 0);
+    return n;
+  }
+  int onLine(const std::string& role, bool sideways = false) const {  // members lying (or standing) on the shared line
+    int n = 0;
+    for (const auto* o : parts("roof/fit/", role)) {
+      const auto b = box(*o);
+      n += b[sideways ? 0 : 1] > 4 * M - 70 && b[sideways ? 3 : 4] < 4 * M + 70;
+    }
+    return n;
+  }
+};
+}  // namespace
+TEST_F(Stepped, TheLowerRoofHangsOnTheHigherOnesPosts) {
+  const json r = steppedRoofs(3, 2);
+  std::string first;
+  EXPECT_EQ(clashes(&first), 0) << first;
+  EXPECT_EQ(onLine("roof_post"), 7);  // one at each grid line, the higher roof's
+  EXPECT_EQ(onLine("purlin"), 1);
+  EXPECT_GE(parts("roof/fit/", "rafter_hanger").size(), 1u);
+  EXPECT_TRUE(warns(r, "段違い")) << r.value("warnings", json::array()).dump();
+}
+TEST_F(Stepped, OnTheUpperOfTwoStoreysAndTheOtherWayRound) {
+  steppedRoofs(2, 4, 2, true);
+  std::string first;
+  EXPECT_EQ(clashes(&first), 0) << first;
+  EXPECT_EQ(onLine("purlin", true), 1);
+  EXPECT_GE(parts("roof/fit/", "rafter_hanger").size(), 1u);
+}
+// Two halves that meet at one height are a 切妻 in two pieces: one 母屋 and one row of 小屋束 for both.
+TEST_F(Stepped, TwoHalvesOfOneHeightShareThePurlin) {
+  steppedRoofs(3, 4);  // 4 bays x 0.3 = 3 bays x 0.4
+  std::string first;
+  EXPECT_EQ(clashes(&first), 0) << first;
+  EXPECT_EQ(onLine("purlin"), 1);
+  EXPECT_EQ(onLine("roof_post"), 7);
+  EXPECT_EQ(parts("roof/fit/", "rafter_hanger").size(), 0u);
+}
+// With its overhang left on that edge the lower roof runs in under the higher one: told, with what to change.
+TEST_F(Stepped, AnOverhangUnderTheHigherRoofIsTold) {
+  const json r = steppedRoofs(3, 2, 1, false, false);
+  EXPECT_TRUE(warns(r, "高い方の屋根の下に入っています")) << r.value("warnings", json::array()).dump();
+  EXPECT_TRUE(warns(r, "wall_sides"));
+}
