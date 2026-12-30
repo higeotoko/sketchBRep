@@ -36,7 +36,7 @@ class Modeler;
 
 struct LightDeviceKind {
   std::string key, label;
-  std::string place;   // ceiling / wall / ground
+  std::string place;   // ceiling / wall / ground / floor (lane fitout1: in the room's floor)
   std::string group;   // light / switch / outlet / air / signal (lane refcompare5: intercoms, the water heater's remote)
   double height = 0;   // the usual height of its middle above the floor (mm, 目安); a ceiling's: 0
   std::string basis;   // where that height comes from
@@ -44,6 +44,7 @@ struct LightDeviceKind {
 const std::vector<LightDeviceKind>& lightDeviceKinds();
 const LightDeviceKind* lightDeviceKind(const std::string& kind);
 bool isLightDeviceKind(const std::string& kind);
+bool isPowerOutlet(const std::string& kind);  // lane fitout1: コンセント, in the wall, the floor or a piece of furniture
 
 // ---- what is placed
 

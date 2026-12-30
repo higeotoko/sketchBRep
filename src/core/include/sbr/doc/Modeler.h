@@ -115,6 +115,8 @@ RoomInfo roomRegionAt(const Document& document, const gp_Pnt& at);
 
 struct JoineryChange {  // lane refcompare5 (Modeler::setJoinerySpec)
   std::optional<std::string> material, finish, hardware, screen, note;  // screen: "yes", "no" or ""
+  // Lane fitout1: 引手・取っ手の高さ (from the floor) and 有効幅, in figures of mm ("900"); 錠の種類 in words.
+  std::optional<std::string> handleHeight, clearWidth, lock;
 };
 struct RoomFinish {
   std::string use, floor, wall, ceiling;
@@ -145,10 +147,14 @@ struct RoomFinish {
   // are. With a ceiling height too, no part of it is higher than that (the rest flat at that height). The room's
   // ceiling height for the rules (令21条: the average) is then worked out (doc::slopedCeiling).
   bool slopedCeiling = false;
+  // Lane fitout1 (FinishLaying.h): the way the floor's and a boarded ceiling's boards run ("x", "y" of the plan, or degrees
+  // from x against the clock, "45") and where the laying starts ("bottom_left" … as the plan is seen, "center"). Empty: not given.
+  std::string floorDirection, floorStart, ceilingDirection, ceilingStart;
   bool empty() const {
     return use.empty() && floor.empty() && wall.empty() && ceiling.empty() && ceilingHeight <= 0.0 && ratioPart.empty() &&
            !floorOffset && useCode.empty() && useName.empty() && kind.empty() && !noCeiling && floorBase.empty() &&
-           wallBase.empty() && ceilingBase.empty() && skirting.empty() && cornice.empty() && fittings.empty() && !slopedCeiling;
+           wallBase.empty() && ceilingBase.empty() && skirting.empty() && cornice.empty() && fittings.empty() && !slopedCeiling &&
+           floorDirection.empty() && floorStart.empty() && ceilingDirection.empty() && ceilingStart.empty();
   }
 };
 // A3-5 (docs/lanes/energy2.md): the kinds of room the rules look at, e.g. 告示第266号 2 ただし書き (浴室等・台所・洗面所)

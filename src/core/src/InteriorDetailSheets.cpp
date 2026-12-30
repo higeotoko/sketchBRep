@@ -545,6 +545,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   struct Backed {
     std::vector<gp_Pnt2d> outline;
     std::string material;
+    bool given = false;  // lane fitout1: its extent is a person's
   };
   std::vector<Backed> backed;
   const auto backedBox = [&](double u0, double u1, double z0, double z1, const std::string& material) {
@@ -569,7 +570,11 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     b.built = true;
     if (faced && f.needsBacking() && onWall((b.u0 + b.u1) / 2, along(f.at(0, 0, 0)))) {
       const FurnishingSpec& s = f.spec;
-      if (s.kind == "closet") {
+      if (s.backingGiven()) {  // lane fitout1: as it was given
+        const double mid = across(f.at(0, 0, 0)), u0 = std::max(mid - s.backingWidth / 2, look.u0), u1 = std::min(mid + s.backingWidth / 2, look.u1);
+        const double z0 = std::max(z + s.backingBottom, floor), z1 = std::min(z + s.backingTop, top);
+        if (u1 - u0 > 1.0 && z1 - z0 > 1.0) backed.push_back({{gp_Pnt2d(u0, z0), gp_Pnt2d(u1, z0), gp_Pnt2d(u1, z1), gp_Pnt2d(u0, z1)}, s.backing, true});
+      } else if (s.kind == "closet") {
         if (s.middle > 0) backedBox(b.u0, b.u1, z + s.middle - s.board, z + s.middle, s.backing);
         if (s.upperDepth > 0) backedBox(b.u0, b.u1, z + s.height - s.board, z + s.height, s.backing);
       } else {
@@ -944,7 +949,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     line.width = 0.18;
     line.closed = true;
     line.points = b.outline;
-    line.legend = "壁の下地の補強が要る所（印。大きさは寸法ではない）";
+    line.legend = b.given ? "壁の下地（合板・受け材）の範囲（入力）" : "壁の下地の補強が要る所（印。大きさは寸法ではない）";
     Rect box;
     for (std::size_t k = 0; k < b.outline.size(); ++k) {
       box.add(b.outline[k].X(), b.outline[k].Y());

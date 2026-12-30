@@ -73,6 +73,7 @@ json changeLightOne(doc::Modeler& m, const json& a) {
     }
   } else if (height) {
     if (kind->place == "ground") throw ApiError("室外機の高さは position の z で変えます");
+    if (kind->place == "floor") throw ApiError("床のコンセントは床の面に付くので、高さはありません");  // lane fitout1
     in.position = gp_Pnt(it->position.X(), it->position.Y(), it->position.Z() + *height - model.heightOf(*it));
   }
   if (height || in.count) in.guide = false;  // the person's now

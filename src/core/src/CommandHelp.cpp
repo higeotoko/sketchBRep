@@ -597,7 +597,7 @@ const json& workOrder() {
          "一部だけ直す時は set_wall_calculation {inputs, merge: true}。"]},
 {"title": "設備・機器・器具", "commands": ["fixture_catalog", "place_fixture", "place_furnishing", "place_device", "set_room_ventilation", "set_equipment", "set_electrical_service", "set_pipe_materials", "set_site_drainage", "apply_pipe_routes"],
  "how": ["place_device の devices と place_fixture の fixtures は、まとめて 1 回で置ける。",
-         "造作（玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・手すりなど）は place_furnishing。position は室の中の点で、近い壁に背が付く。寸法・材料は change_furnishing。",
+         "造作（玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・手すり・紙巻器・タオル掛け・鏡・物干し金物・カーテンレール・ニッチ・吹抜けと階段の柵など）は place_furnishing。position は室の中の点で、近い壁に背が付く。寸法・材料は change_furnishing。",
          "換気の道：給気口 → 居室 → アンダーカット（place_device の undercut、戸ごと）→ 換気扇。居室の戸にアンダーカットが無いと経路がつながらない。",
          "ガスこんろ・フードは fuel・heat・hood・flow_m3h・flow_source まで入れる。"]},
 {"title": "材料・仕様・省エネ", "commands": ["spec_inputs", "set_spec_inputs", "set_interior_materials", "set_structural_materials", "set_beam_timber", "set_structural_specs", "set_foundation_ground", "set_insulation", "set_energy_route", "energy_document_review"],

@@ -70,6 +70,7 @@ void LightTool::activate() {
   }
   host_.setStatus(onWall(kind_)
                       ? QObject::tr("%1：付けたい壁の近くをクリック　ドラッグ：並べる\n壁の面に付きます。壁に沿ってドラッグすると、並べて置けます").arg(labelOf(kind_))
+                  : kind_ == "floor_outlet" ? QObject::tr("%1：室の中をクリック　ドラッグ：並べる\n床の面に付きます").arg(labelOf(kind_))  // lane fitout1
                   : kind_ == "ac_outdoor" ? QObject::tr("%1：外壁の外側をクリック（壁に背を向けて地面に置きます）").arg(labelOf(kind_))
                                           : QObject::tr("%1：室の中をクリック　ドラッグ：並べる\n天井に付きます").arg(labelOf(kind_)));
 }
@@ -228,7 +229,7 @@ void LightTool::applyMeasurement(const QString& text) {
     place(row.value(), false, true);
     return;
   }
-  if (!onWall(kind_)) return host_.reportError(QObject::tr("%1 の高さは天井・地面で決まります").arg(labelOf(kind_)));
+  if (!onWall(kind_)) return host_.reportError(QObject::tr("%1 の高さは天井・床・地面で決まります").arg(labelOf(kind_)));
   const auto height = lengthFromText(text);
   if (!height) return host_.reportError(QObject::tr("高さは床からの mm です（例：1100）"));
   const auto fit = doc::fitLightDevice(model(), kind_, *lastFrom_, *height);

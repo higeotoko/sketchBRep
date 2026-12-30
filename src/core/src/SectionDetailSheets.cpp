@@ -1,5 +1,6 @@
 // The construction set's sections (SectionDetailSheets.h).
 #include "sbr/doc/AtticVent.h"  // lane housefix2
+#include "FitoutMarks.h"  // lane fitout1
 #include "sbr/doc/SectionDetailSheets.h"
 
 #include "GroundWork.h"
@@ -471,6 +472,7 @@ SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::
     out.view.keyPlan = keyPlan;
     addFoundationDepth(document, out.view);  // lane refcompare3
     out.view.members = sectionDetailMarks(document, out.view);
+    addSectionGuards(document, out.view);  // lane fitout1
     // The leaders' black dots.
     for (const auto& m : out.view.members) {
       Item dot;

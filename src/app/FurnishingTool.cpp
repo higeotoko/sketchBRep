@@ -54,6 +54,10 @@ void FurnishingTool::activate() {
   const doc::FurnishingKind* k = doc::furnishingKind(kind_);
   if (!k) return;
   host_.setMeasurement(QObject::tr("幅"), width_ ? mm0(*width_) : k->fill ? QString() : mm0(k->usual.width));
+  if (doc::furnishingGuard(kind_)) {  // lane fitout1
+    host_.setStatus(QObject::tr("%1：2 階の床の開口の縁の近くをクリック　数値：幅\n縁の長さに合わせて、床の側に立てます").arg(QString::fromStdString(k->label)));
+    return;
+  }
   host_.setStatus(k->fill ? QObject::tr("%1：室の中をクリック（壁から壁まで置きます。作業面の階の床）").arg(QString::fromStdString(k->label))
                           : QObject::tr("%1：付けたい壁の近くをクリック　数値：幅\n既定の大きさで、壁に付けて置きます。高さは作業面の階の床")
                                 .arg(QString::fromStdString(k->label)));
@@ -153,10 +157,10 @@ std::vector<FurnishingGrips::Grip> FurnishingGrips::gripsOf(const doc::Furnishin
   const double w = s.width / 2, reach = doc::furnishingReach(s), low = doc::furnishingBottom(s), high = doc::furnishingTop(s), z = (low + high) / 2;
   const gp_Dir right = gp_Dir(1, 0, 0).Transformed(f.place), front = f.front();
   std::vector<Grip> out{{What::Left, f.at(-w, -reach / 2, z), right.Reversed(), s.width}, {What::Right, f.at(w, -reach / 2, z), right, s.width}};
-  const bool bar = s.kind == "hanger_pipe" || s.kind == "handrail";
+  const bool bar = doc::furnishingBar(s.kind);
   const bool upperOnly = s.kind == "closet" && s.middle <= 0;
   if (upperOnly) out.push_back({What::UpperDepth, f.at(0, -reach, high), front, s.upperDepth});
-  else out.push_back({What::Depth, f.at(0, -reach, s.kind == "closet" ? s.middle : z), front, s.depth});
+  else if (s.kind != "mirror" && s.kind != "niche") out.push_back({What::Depth, f.at(0, -reach, s.kind == "closet" ? s.middle : z), front, s.depth});
   if (s.kind == "counter" || bar) {
     out.push_back({What::Mount, f.at(0, -reach / 2, high), gp::DZ(), s.mount});
   } else if (s.kind == "closet") {

@@ -62,6 +62,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/FinishLaying.h"  // lane fitout1
 #include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md  // docs/lanes/fixtures.md
@@ -2270,6 +2271,34 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         heading(tr("■ 仕上げ（仕上げ表・内装）"));  // lane persona1b (F-18)
         word(tr("床"), "floor", finish.floor, tr("例：フローリング t15"));
         // Lane sheetnotes: the boards under each finish and the 巾木・廻り縁 (the finish schedule's columns).
+        // Lane fitout1: the way the boards run and where the laying starts (an arrow and 「起」 on the 平面詳細図・天井伏図).
+        const auto laying = [&](const QString& label, const char* direction, const std::string& way, const char* start, const std::string& from) {
+          auto* pair = new QWidget;
+          auto* row = new QHBoxLayout(pair);
+          row->setContentsMargins(0, 0, 0, 0);
+          const auto choose = [&](const char* key, const QString& none, const std::string& now, const std::vector<std::pair<std::string, QString>>& items) {
+            auto* box = new QComboBox;
+            box->setObjectName(QStringLiteral("roomFinish_") + QString::fromLatin1(key));
+            box->addItem(none, QString());
+            for (const auto& [value, text] : items) box->addItem(text, QString::fromStdString(value));
+            const QString was = QString::fromStdString(now);
+            if (box->findData(was) < 0) box->addItem(QString::fromStdString(doc::layingDirectionLabel(now)), was);
+            box->setCurrentIndex(box->findData(was));
+            box->setEnabled(!o->locked);
+            box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            connect(box, qOverload<int>(&QComboBox::activated), this, [this, id, box, was, k = QString::fromLatin1(key)] {
+              if (box->currentData().toString() != was) emit roomFinishEdited(id, k, box->currentData().toString(), 0.0);
+            });
+            row->addWidget(box);
+          };
+          choose(direction, tr("方向 未入力"), way, {{"x", tr("図の左右")}, {"y", tr("図の上下")}, {"45", tr("斜め 45°")}, {"135", tr("斜め 135°")}});
+          std::vector<std::pair<std::string, QString>> starts;
+          for (const auto& [key, text] : doc::layingStarts()) starts.push_back({key, QString::fromStdString(text)});
+          choose(start, tr("起点 未入力"), from, starts);
+          pair->setToolTip(tr("板を張る方向（板の長い方）と、割付を始める所。実施図の平面詳細図・天井伏図に矢印と「起」で出ます"));
+          form_->addRow(label, pair);
+        };
+        laying(tr("床の張り方"), "floor_direction", finish.floorDirection, "floor_start", finish.floorStart);
         word(tr("床の下地"), "floor_base", finish.floorBase, tr("例：構造用合板 t24"));
         word(tr("巾木"), "skirting", finish.skirting, tr("例：木製 H60"));
         if (const auto doma = doc::earthFloorOf(modeler.document(), *o); doma && !doma->whole) {  // lane housefix2
@@ -2279,6 +2308,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         word(tr("壁"), "wall", finish.wall, tr("例：PB t12.5 クロス貼り"));
         word(tr("壁の下地"), "wall_base", finish.wallBase, tr("例：PB t12.5"));
         word(tr("天井"), "ceiling", finish.ceiling, tr("例：PB t9.5 クロス貼り"));
+        laying(tr("板張り天井の張り方"), "ceiling_direction", finish.ceilingDirection, "ceiling_start", finish.ceilingStart);
         word(tr("天井の下地"), "ceiling_base", finish.ceilingBase, tr("例：PB t9.5"));
         word(tr("廻り縁"), "cornice", finish.cornice, tr("例：塩ビ製"));
         // Lane hlast: the fittings' material on the room's side (使用建築材料表の行「建具」、令第20条の7).
@@ -2965,13 +2995,13 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       }
       if (kind->group == "switch" || kind->group == "outlet") form_->addRow(kind->group == "switch" ? tr("連数") : tr("口数"), count);
       else count->setParent(this), count->hide(), count->deleteLater();
-      if (d.kind == "outlet") {
+      if (doc::isPowerOutlet(d.kind)) {
         form_->addRow(QString(), earth);
         form_->addRow(QString(), proof);
       } else {
         for (QCheckBox* box : {earth, proof}) box->setParent(this), box->hide(), box->deleteLater();
       }
-      if (kind->group == "light" || d.kind == "outlet" || d.kind == "intercom_main") {  // lane refcompare5
+      if (kind->group == "light" || doc::isPowerOutlet(d.kind) || d.kind == "intercom_main") {  // lane refcompare5
         auto* use = new QLineEdit(QString::fromStdString(d.use));
         use->setObjectName(QStringLiteral("lightUse"));
         use->setPlaceholderText(tr("一般（冷蔵庫・エアコン専用 など）"));
@@ -2984,7 +3014,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
             emit lightDeviceCircuitEdited(id, circuit->text().trimmed(), use->text().trimmed());
         };
         for (QLineEdit* line : {use, circuit}) connect(line, &QLineEdit::editingFinished, this, put);
-        if (d.kind == "outlet") form_->addRow(tr("用途"), use);
+        if (doc::isPowerOutlet(d.kind)) form_->addRow(tr("用途"), use);
         else use->setParent(this), use->hide(), use->deleteLater();
         form_->addRow(tr("回路"), circuit);
       }
@@ -3347,7 +3377,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     const doc::FurnishingKind* kind = doc::furnishingKind(s.kind);
     form_->addRow(new QLabel(tr("<b>造作：%1　%2</b>").arg(QString::fromStdString(s.mark).toHtmlEscaped(), QString::fromStdString(kind->label).toHtmlEscaped())));
     const auto send = [this, id](const std::string& key, const nlohmann::json& value) { emit furnishingEdited(id, QString::fromStdString(nlohmann::json{{key, value}}.dump())); };
-    const bool bar = s.kind == "hanger_pipe" || s.kind == "handrail", closet = s.kind == "closet", cabinet = s.kind == "entrance_storage" || s.kind == "washstand" || s.kind == "kitchen";
+    const bool bar = doc::furnishingBar(s.kind), closet = s.kind == "closet", cabinet = doc::furnishingCabinet(s.kind), guard = doc::furnishingGuard(s.kind);
     const auto size = [&](const char* key, const QString& label, double value, const QString& hint = QString()) {
       auto* spin = lengthSpin(value);
       spin->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
@@ -3358,16 +3388,16 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       form_->addRow(label, spin);
     };
     size("width", tr("幅"), s.width, tr("壁に沿った長さ（真ん中はそのまま）"));
-    size("depth", closet ? tr("中段の奥行") : bar ? tr("壁から芯まで") : tr("奥行"), s.depth);
+    if (s.kind != "mirror") size("depth", closet ? tr("中段の奥行") : bar ? tr("壁から芯まで") : s.kind == "niche" ? tr("壁の中への深さ") : guard ? tr("厚さ") : tr("奥行"), s.depth);
     if (closet) {
       size("middle", tr("中段の上端"), s.middle, tr("床から。0 で中段なし"));
       size("height", tr("枕棚の上端"), s.height, tr("床から"));
       size("upper_depth", tr("枕棚の奥行"), s.upperDepth, tr("0 で枕棚なし"));
     } else {
-      if (cabinet || (s.kind == "shelf" && s.tiers > 1)) size("height", tr("高さ"), s.height);
+      if (cabinet || guard || s.kind == "paper_holder" || s.kind == "mirror" || s.kind == "niche" || (s.kind == "shelf" && s.tiers > 1)) size("height", tr("高さ"), s.height);
       size("mount", tr("取付高さ（%1）").arg(QString::fromStdString(kind->mountWord)), s.mount, tr("床の仕上げから"));
     }
-    size("board", bar ? tr("径") : tr("板の厚さ"), s.board);
+    if (s.kind != "paper_holder") size("board", bar ? tr("径") : guard ? tr("材の太さ") : s.kind == "mirror" ? tr("厚さ") : tr("板の厚さ"), s.board);
     const auto count = [&](const char* key, const QString& label, int value) {
       auto* spin = new QSpinBox;
       spin->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
@@ -3380,6 +3410,39 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     };
     if (cabinet || s.kind == "shelf") count("tiers", cabinet ? tr("中の棚板") : tr("棚板の枚数"), s.tiers);
     if (cabinet) count("doors", tr("扉の枚数"), s.doors);
+    // Lane fitout1: movable or fixed, the drawers, a 柵's bars; where the 下地 behind it is.
+    const auto choose = [&](const char* key, const QString& label, const std::string& now, const std::vector<std::pair<std::string, QString>>& items) {
+      auto* box = new QComboBox;
+      box->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
+      for (const auto& [value, text] : items) box->addItem(text, QString::fromStdString(value));
+      box->setCurrentIndex(std::max(0, box->findData(QString::fromStdString(now))));
+      connect(box, qOverload<int>(&QComboBox::activated), this, [send, box, now, k = std::string(key)] {
+        if (const std::string v = box->currentData().toString().toStdString(); v != now) send(k, v);
+      });
+      form_->addRow(label, box);
+    };
+    if (s.kind == "shelf" || (cabinet && s.tiers > 0)) choose("shelf_type", tr("棚板の可動・固定"), s.shelfType, {{"", tr("未入力")}, {"movable", tr("可動")}, {"fixed", tr("固定")}});
+    if (cabinet) count("drawers", tr("引出しの段"), s.drawers);
+    if (cabinet && s.drawers > 0 && s.doors > 0) choose("drawer_side", tr("引出しの側"), s.drawersLeft ? "left" : "right", {{"right", tr("右")}, {"left", tr("左")}});
+    if (guard) count("bars", tr("縦格子の本数"), s.bars);
+    if (!guard)
+      for (const auto& [key, label, value] : {std::tuple{"backing_width", tr("下地の範囲：幅"), s.backingWidth}, std::tuple{"backing_bottom", tr("下地の範囲：下端"), s.backingBottom},
+                                              std::tuple{"backing_top", tr("下地の範囲：上端"), s.backingTop}}) {
+        auto* edit = new QLineEdit(value < 0 ? QString() : QString::number(value, 'g', 8));
+        edit->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
+        edit->setPlaceholderText(tr("未入力"));
+        edit->setToolTip(tr("後ろの合板・受け材を入れる範囲（mm）。幅の真ん中は造作の真ん中、下端・上端は床から。平面詳細図・展開図・天井伏図に印が出ます"));
+        connect(edit, &QLineEdit::editingFinished, this, [send, edit, was = edit->text(), k = std::string(key)] {
+          const QString now = edit->text().trimmed();
+          if (now == was) return;
+          bool okay = false;
+          const double v = now.toDouble(&okay);
+          if (now.isEmpty()) send(k, nullptr);
+          else if (okay) send(k, v);
+          else edit->setText(was);
+        });
+        form_->addRow(label, edit);
+      }
     for (const auto& [key, label, value, hint] : std::vector<std::tuple<const char*, QString, std::string, QString>>{
              {"mark", tr("符号"), s.mark, tr("造1 …")},
              {"name", tr("図に書く名前"), s.name, QString::fromStdString(kind->label)},

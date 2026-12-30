@@ -1,5 +1,6 @@
 #include <ctime>
 #include "sbr/doc/Region.h"
+#include "sbr/doc/FinishLaying.h"  // lane fitout1
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/doc/RegionValues.h"  // lane region1
 #include "sbr/doc/PermitChanges.h"  // lane change1
@@ -2319,6 +2320,9 @@ json setRoomFinishOne(doc::Modeler& m, const json& a) {
   if (a.contains("skirting")) finish.skirting = text(a, "skirting");
   if (a.contains("cornice")) finish.cornice = text(a, "cornice");
   if (a.contains("fittings")) finish.fittings = text(a, "fittings");  // lane hlast
+  for (const auto& [key, to] : {std::pair{"floor_direction", &finish.floorDirection}, std::pair{"floor_start", &finish.floorStart},  // lane fitout1
+                                std::pair{"ceiling_direction", &finish.ceilingDirection}, std::pair{"ceiling_start", &finish.ceilingStart}})
+    if (a.contains(key)) *to = a.at(key).is_number() ? doc::layingAngleWord(a.at(key).get<double>()) : text(a, key);
   if (a.contains("floor_offset")) {  // docs/321
     if (a.at("floor_offset").is_null()) finish.floorOffset.reset();
     else finish.floorOffset = number(a, "floor_offset");
@@ -2330,7 +2334,9 @@ json setRoomFinishOne(doc::Modeler& m, const json& a) {
               {"use_code", finish.useCode}, {"use_name", finish.useName}, {"kind", finish.kind},
               {"no_ceiling", finish.noCeiling}, {"floor_base", finish.floorBase}, {"wall_base", finish.wallBase},
               {"ceiling_base", finish.ceilingBase}, {"skirting", finish.skirting}, {"cornice", finish.cornice},
-              {"fittings", finish.fittings}, {"ceiling_shape", finish.slopedCeiling ? "sloped" : "flat"}};
+              {"fittings", finish.fittings}, {"ceiling_shape", finish.slopedCeiling ? "sloped" : "flat"},
+              {"floor_direction", finish.floorDirection}, {"floor_start", finish.floorStart},
+              {"ceiling_direction", finish.ceilingDirection}, {"ceiling_start", finish.ceilingStart}};
 }
 
 // Lane houses5: the answer says the room each device came to be in, and what is odd with its place: a vent 800 m off the house, or
@@ -2820,7 +2826,8 @@ const std::vector<CommandDef>& commands() {
        "'note' when it is off the house or in no room: look at it. "
        "Lane light1 (docs/lanes/light1.md): for the 電灯・コンセント図 (drawing choice electrical_plans; on no permit sheet): "
        "ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet (LAN), tv_outlet, ac_indoor, ac_outdoor, "
-       "intercom_main (インターホン親機), intercom_door (玄関子機), heater_remote (給湯器リモコン). "
+       "intercom_main (インターホン親機), intercom_door (玄関子機), heater_remote (給湯器リモコン); lane fitout1: switch_dimmer (調光), "
+       "switch_motion (人感), floor_outlet (床のコンセント), furniture_outlet (家具内), phone_outlet (電話), security_camera (防犯カメラ). "
        "Their 'position' is a place near the wall or in the room (z any height of the storey): each goes to the ceiling or "
        "the wall face that suits it, clear of doors and windows ('placed_as' says where), at 'height' above the floor (else the "
        "usual one, 目安); with 'front' [dx, dy] or 'snap' false it stays exactly at 'position'. 'count' (口数・連数), 'earth', "
@@ -2829,7 +2836,8 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {
          "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance", "ceiling_hatch",
                                              "service_point", "power_meter", "distribution_board", "water_meter", "stop_valve", "outdoor_tap", "drain_stack", "vent_pipe", "trap", "cleanout", "gas_meter", "gas_cock",
-                                             "ceiling_light", "downlight", "wall_light", "switch", "switch_3way", "outlet", "data_outlet", "tv_outlet", "ac_indoor", "ac_outdoor", "intercom_main", "intercom_door", "heater_remote"]},
+                                             "ceiling_light", "downlight", "wall_light", "switch", "switch_3way", "outlet", "data_outlet", "tv_outlet", "ac_indoor", "ac_outdoor", "intercom_main", "intercom_door", "heater_remote",
+                                             "switch_dimmer", "switch_motion", "floor_outlet", "furniture_outlet", "phone_outlet", "security_camera"]},
          "height": {"type": "number"}, "count": {"type": "integer"}, "earth": {"type": "boolean"}, "weatherproof": {"type": "boolean"},
          "product": {"type": "string"}, "use": {"type": "string"}, "circuit": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"},
          "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
@@ -5435,13 +5443,15 @@ const std::vector<CommandDef>& commands() {
        "Lane refcompare5: what the person ordering the 建具 needs beyond size, product and glass, for all openings of 'marks' "
        "(as in opening_schedule, e.g. [\"AW1\", \"WD2\"]) and / or 'openings' (ids from list_openings; 'host': the wall, needed "
        "when a copied wall has the same id): 'material' 材質, 'finish' 仕上げ・色, 'hardware' 金物 (錠・取っ手・丁番 …, one line), "
-       "'screen' 網戸 (\"yes\" / \"no\"), 'note' 備考. Only the keys given change; \"\" takes one away (未入力 again). Never "
+       "'screen' 網戸 (\"yes\" / \"no\"), 'note' 備考; lane fitout1: 'handle_height' 引手・取っ手の高さ (mm from the floor), "
+       "'clear_width' 有効幅 (mm; as measured or from the maker, never worked out here; not given: not shown), 'lock' 錠の種類. Only the keys given change; \"\" takes one away (未入力 again). Never "
        "filled in from the product. Kept on the openings (copied and removed with them), drawn on the construction set's "
        "建具の姿図 and 建具表. Read back: list_openings and opening_schedule ('joinery'). One undo step.",
        SCHEMA({"type": "object", "properties": {"marks": {"type": "array", "items": {"type": "string"}},
                "openings": {"type": "array", "items": {"type": "string"}}, "host": {"type": "string"},
                "material": {"type": "string"}, "finish": {"type": "string"}, "hardware": {"type": "string"},
-               "screen": {"enum": ["yes", "no", ""]}, "note": {"type": "string"}}}),
+               "screen": {"enum": ["yes", "no", ""]}, "note": {"type": "string"}, "lock": {"type": "string"},
+               "handle_height": {"type": ["number", "string"]}, "clear_width": {"type": ["number", "string"]}}}),
        [](doc::Modeler& m, const json& a) {
          const doc::OpeningSchedule schedule = doc::openingSchedule(m.document());
          std::vector<std::pair<ObjectId, std::size_t>> which;
@@ -5464,8 +5474,9 @@ const std::vector<CommandDef>& commands() {
          }
          doc::JoineryChange change;
          for (const auto& [key, to] : {std::pair{"material", &change.material}, std::pair{"finish", &change.finish}, std::pair{"hardware", &change.hardware},
-                                       std::pair{"screen", &change.screen}, std::pair{"note", &change.note}})
-           if (a.contains(key)) *to = text(a, key);
+                                       std::pair{"screen", &change.screen}, std::pair{"note", &change.note}, std::pair{"handle_height", &change.handleHeight},
+                                       std::pair{"clear_width", &change.clearWidth}, std::pair{"lock", &change.lock}})
+           if (a.contains(key)) *to = a.at(key).is_number() ? std::to_string(std::llround(a.at(key).get<double>())) : text(a, key);
          must(m.setJoinerySpec(which, change));
          return json{{"openings", which.size()}};
        }},
@@ -6695,7 +6706,8 @@ const std::vector<CommandDef>& commands() {
                                {"center", {r.center.X(), r.center.Y(), r.center.Z()}}});
          for (std::size_t i = 0; i < rows.size(); ++i)  // lane refcompare5: as set_joinery_spec takes it, only where given
            for (const auto& [key, words] : {std::pair{"material", &rows[i].material}, std::pair{"finish", &rows[i].finish}, std::pair{"hardware", &rows[i].hardware},
-                                            std::pair{"screen", &rows[i].screen}, std::pair{"note", &rows[i].joineryNote}})
+                                            std::pair{"screen", &rows[i].screen}, std::pair{"note", &rows[i].joineryNote},
+                                            std::pair{"handle_height", &rows[i].handleHeight}, std::pair{"clear_width", &rows[i].clearWidth}, std::pair{"lock", &rows[i].lock}})
              if (!words->empty()) openings[i]["joinery"][key] = *words;
          json result{{"types", types}, {"openings", openings}, {"count", total}};
          if (!forStair.empty()) result["for_stair"] = forStair;
@@ -6731,14 +6743,20 @@ const std::vector<CommandDef>& commands() {
        "(their top on the roof's underside less their plumb depth), or under the roof's underside where there are none; "
        "a ceiling_height given as well is then the highest it goes, flat above that). The room's ceiling height for the rules "
        "(令21条 2.1 m, 令20条の8 の気積) is then the average (volume under it / floor area; room_schedule sloped_ceiling, "
-       "sloped_ceiling). Not with no_ceiling. One undo step. 'ids' in place of 'id': the same given to several rooms (returns items).",
+       "sloped_ceiling). Not with no_ceiling. Lane fitout1: 'floor_direction' / 'ceiling_direction': the way the boards of the floor / "
+       "a boarded ceiling run: \"x\" (図の左右), \"y\" (図の上下) or degrees from x against the clock (0 to 180); 'floor_start' / "
+       "'ceiling_start': where the laying starts: bottom_left, bottom_right, top_left, top_right (the room's corner as the plan "
+       "is seen) or center (室の芯から振り分け); \"\" takes one away. Arrows on the construction set's 平面詳細図・天井伏図. One undo step. 'ids' in place of 'id': the same given to several rooms (returns items).",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}, "use": {"type": "string"}, "floor": {"type": "string"},
                "floor_base": {"type": "string"}, "wall_base": {"type": "string"}, "ceiling_base": {"type": "string"},
                "skirting": {"type": "string"}, "cornice": {"type": "string"}, "fittings": {"type": "string"},
                "wall": {"type": "string"}, "ceiling": {"type": "string"}, "ceiling_height": {"type": "number"},
                "ratio_part": {"type": "string"}, "floor_offset": {"type": ["number", "null"]},
                "use_code": {"type": "string"}, "use_name": {"type": "string"}, "kind": {"type": "string"},
-               "no_ceiling": {"type": "boolean"}, "ceiling_shape": {"type": "string", "enum": ["flat", "sloped"]}}}),
+               "no_ceiling": {"type": "boolean"}, "ceiling_shape": {"type": "string", "enum": ["flat", "sloped"]},
+               "floor_direction": {"type": ["string", "number"]}, "ceiling_direction": {"type": ["string", "number"]},
+               "floor_start": {"enum": ["bottom_left", "bottom_right", "top_left", "top_right", "center", ""]},
+               "ceiling_start": {"enum": ["bottom_left", "bottom_right", "top_left", "top_right", "center", ""]}}}),
        [](doc::Modeler& m, const json& a) {
          if (!a.contains("ids")) return setRoomFinishOne(m, a);
          json items = json::array();  // lane guidefix1 (不具合 12): the same finishes to several rooms, one undo step
@@ -8835,7 +8853,8 @@ const std::vector<CommandDef>& commands() {
       {"furnishing_catalog",
        "docs/lanes/furniture1.md: the kinds of 造作 (built-in furniture) place_furnishing makes: entrance_storage 玄関収納 / counter "
        "カウンター / shelf 棚 / closet 押入の中段・枕棚 / hanger_pipe ハンガーパイプ / washstand 洗面台（造作） / kitchen キッチン（造作） / "
-       "handrail 手すり: label, usual (the sizes used when none are given: a guide for drawing, not law or product values), "
+       "handrail 手すり; lane fitout1: paper_holder 紙巻器 / towel_bar タオル掛け / mirror 鏡 / laundry_bar 物干し金物 / curtain_rail "
+       "カーテンレール / niche ニッチ (into its wall) / guard 手すり・柵（吹抜け） / stair_guard 手すり・柵（階段の上り口）: label, usual (the sizes used when none are given: a guide for drawing, not law or product values), "
        "wall_to_wall, needs_backing (its wall usually needs 下地の補強), mount_is (what 'mount' measures). A maker's kitchen or "
        "washbasin is place_fixture's; a stair's own handrail is the stair's. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
@@ -8850,17 +8869,23 @@ const std::vector<CommandDef>& commands() {
        "floor; mount_is), board (thickness; a bar's diameter), tiers (shelf boards; a cabinet's inside), doors, middle (押入 "
        "中段's top, 0 none), upper_depth (枕棚's depth, 0 none; its top is 'height'). Words: mark (造N by itself), name, "
        "material, finish, hardware, backing (the 下地's material), note: left out they are 未入力 on the drawings (do not "
-       "invent them). needs_backing true/false over the kind's usual. 'furnishings': [{...}] places many in ONE call and "
+       "invent them). needs_backing true/false over the kind's usual. Lane fitout1: backing_width, backing_bottom, backing_top: where "
+       "the 下地 (合板・受け材) behind it is (its middle at the piece's; heights from the floor; null: 未入力), marked on the "
+       "平面詳細図・展開図・天井伏図; shelf_type movable (可動) / fixed (固定); drawers (段数, a cabinet's; equal heights) and "
+       "drawer_side; bars (a guard's 縦格子の本数). guard and stair_guard go along the edge of the 吹抜け's / the stair's hole in the "
+       "2nd floor nearest 'position'; drawn on the 断面詳細図 too. 'furnishings': [{...}] places many in ONE call and "
        "ONE undo step (all or none). Answers as list_furnishings for it with 'placed_as' in words.",
        SCHEMA({"type": "object", "properties": {"kind": {"type": "string", "enum": ["entrance_storage", "counter", "shelf", "closet",
-               "hanger_pipe", "washstand", "kitchen", "handrail"]},
+               "hanger_pipe", "washstand", "kitchen", "handrail", "paper_holder", "towel_bar", "mirror", "laundry_bar", "curtain_rail", "niche", "guard", "stair_guard"]},
                "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                "front": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
                "width": {"type": "number"}, "depth": {"type": "number"}, "height": {"type": "number"}, "mount": {"type": "number"},
                "board": {"type": "number"}, "tiers": {"type": "integer"}, "doors": {"type": "integer"}, "middle": {"type": "number"},
                "upper_depth": {"type": "number"}, "mark": {"type": "string"}, "name": {"type": "string"}, "material": {"type": "string"},
                "finish": {"type": "string"}, "hardware": {"type": "string"}, "backing": {"type": "string"}, "note": {"type": "string"},
-               "needs_backing": {"type": "boolean"}, "furnishings": {"type": "array", "items": {"type": "object"}}}}),
+               "needs_backing": {"type": "boolean"}, "backing_width": {"type": ["number", "null"]}, "backing_bottom": {"type": ["number", "null"]},
+               "backing_top": {"type": ["number", "null"]}, "shelf_type": {"enum": ["movable", "fixed", ""]}, "drawers": {"type": "integer"},
+               "drawer_side": {"enum": ["left", "right"]}, "bars": {"type": "integer"}, "furnishings": {"type": "array", "items": {"type": "object"}}}}),
        [](doc::Modeler& m, const json& a) { return placeFurnishings(m, a); }},
       {"change_furnishing",
        "docs/lanes/furniture1.md: change a 造作 ('id', list_furnishings), one undo step: any of place_furnishing's sizes and "
@@ -8874,7 +8899,9 @@ const std::vector<CommandDef>& commands() {
                "board": {"type": "number"}, "tiers": {"type": "integer"}, "doors": {"type": "integer"}, "middle": {"type": "number"},
                "upper_depth": {"type": "number"}, "mark": {"type": "string"}, "name": {"type": "string"}, "material": {"type": "string"},
                "finish": {"type": "string"}, "hardware": {"type": "string"}, "backing": {"type": "string"}, "note": {"type": "string"},
-               "needs_backing": {"type": "boolean"}, "refit": {"type": "boolean"},
+               "needs_backing": {"type": "boolean"}, "backing_width": {"type": ["number", "null"]}, "backing_bottom": {"type": ["number", "null"]},
+               "backing_top": {"type": ["number", "null"]}, "shelf_type": {"enum": ["movable", "fixed", ""]}, "drawers": {"type": "integer"},
+               "drawer_side": {"enum": ["left", "right"]}, "bars": {"type": "integer"}, "refit": {"type": "boolean"},
                "keep": {"type": "string", "enum": ["left", "right", "middle"]}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) { return changeFurnishingOne(m, a); }},
       {"list_furnishings",

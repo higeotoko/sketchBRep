@@ -1,6 +1,7 @@
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/doc/BayWindow.h"  // lane slopewin1
+#include "sbr/doc/FinishLaying.h"  // lane fitout1
 #include "sbr/doc/CeilingHeight.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
@@ -4651,7 +4652,7 @@ Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& pos
   if (found == kinds.end())
     return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut, cooking_appliance, ceiling_hatch"
                                      " or (lane mep1) service_point, power_meter, distribution_board, water_meter, stop_valve, outdoor_tap, drain_stack, vent_pipe, trap, cleanout, gas_meter, gas_cock"
-                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor, intercom_main, intercom_door, heater_remote");
+                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor, intercom_main, intercom_door, heater_remote, switch_dimmer, switch_motion, floor_outlet, furniture_outlet, phone_outlet, security_camera");
   if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Result<ObjectId>::failure(problem);
   // docs/337: a cooking appliance is shown with its kind and heat output (規則第1条の3 表1: かまど、こんろその他設備器具の
   // 位置、種別及び発熱量), which its note carries.
@@ -7494,8 +7495,8 @@ void forgetFormerFitting(Object& object, const std::string& key, const nlohmann:
   drop("opening_fire", {{"spec", "防火設備の記録"}}, true);
   drop("opening_marks", {{"product", "品番"}});
   drop("opening_sash", {{"product", "選んだ製品"}}, true);
-  if (part(was) != part(now)) drop("opening_joinery", {{"material", "材質"}, {"finish", "仕上げ"}, {"hardware", "金物"}, {"screen", "網戸"}});
-  else drop("opening_joinery", {{"hardware", "金物"}});
+  if (part(was) != part(now)) drop("opening_joinery", {{"material", "材質"}, {"finish", "仕上げ"}, {"hardware", "金物"}, {"screen", "網戸"}, {"handle_height", "引手の高さ"}, {"clear_width", "有効幅"}, {"lock", "錠"}});
+  else drop("opening_joinery", {{"hardware", "金物"}, {"handle_height", "引手の高さ"}, {"clear_width", "有効幅"}, {"lock", "錠"}});
   if (now != "none" && before.contains("cover") && !next.contains("cover") && !draw::takesCover(now))
     gone.push_back(before.value("cover", std::string()) == "amado" ? "雨戸" : "窓シャッター");
   if (gone.empty()) return;
@@ -7737,7 +7738,8 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
     const nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
     if (all.is_object() && all.contains(original->id) && all.at(original->id).is_object())
       for (const auto& [key, to] : {std::pair{"material", &joinery.material}, std::pair{"finish", &joinery.finish}, std::pair{"hardware", &joinery.hardware},
-                                    std::pair{"screen", &joinery.screen}, std::pair{"note", &joinery.note}})
+                                    std::pair{"screen", &joinery.screen}, std::pair{"note", &joinery.note}, std::pair{"handle_height", &joinery.handleHeight},
+                                    std::pair{"clear_width", &joinery.clearWidth}, std::pair{"lock", &joinery.lock}})
         if (const std::string words = all.at(original->id).value(key, std::string()); !words.empty()) *to = words;
   }
   history_.beginGroup("Copy Opening");
@@ -7773,7 +7775,7 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
       return R::failure(s.message());
     }
   }
-  if (joinery.material || joinery.finish || joinery.hardware || joinery.screen || joinery.note) {  // lane refcompare5
+  if (joinery.material || joinery.finish || joinery.hardware || joinery.screen || joinery.note || joinery.handleHeight || joinery.clearWidth || joinery.lock) {  // lane refcompare5
     if (const Status s = setJoinerySpec({{into, made->index}}, joinery); !s) {
       history_.abortGroup();
       return R::failure(s.message());
@@ -9213,15 +9215,22 @@ Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::s
 
 Status Modeler::setJoinerySpec(const std::vector<std::pair<ObjectId, std::size_t>>& openings, const JoineryChange& change) {
   const std::vector<std::pair<const char*, const std::optional<std::string>*>> given{
-      {"material", &change.material}, {"finish", &change.finish}, {"hardware", &change.hardware}, {"screen", &change.screen}, {"note", &change.note}};
+      {"material", &change.material}, {"finish", &change.finish}, {"hardware", &change.hardware}, {"screen", &change.screen}, {"note", &change.note},
+      {"handle_height", &change.handleHeight}, {"clear_width", &change.clearWidth}, {"lock", &change.lock}};
   if (openings.empty()) return Status::failure("建具の材質・金物などを入れる開口（建具の符号か、開口の id）を指定します");
   if (std::none_of(given.begin(), given.end(), [](const auto& g) { return g.second->has_value(); }))
-    return Status::failure("変える項目（材質・仕上げ・金物・網戸・備考）を 1 つ以上指定します");
+    return Status::failure("変える項目（材質・仕上げ・金物・引手の高さ・有効幅・錠・網戸・備考）を 1 つ以上指定します");
   for (const auto& [key, words] : given)
     if (*words && ((*words)->size() > 300 || (*words)->find_first_of("\r\n") != std::string::npos))
       return Status::failure("建具の材質・仕上げ・金物・備考は 1 行、100 字くらいまでです");
   if (change.screen && !change.screen->empty() && *change.screen != "yes" && *change.screen != "no")
     return Status::failure("網戸は yes（あり）・no（なし）・空（未入力）です");
+  for (const auto& [words, most, what] : {std::tuple{&change.handleHeight, 3000, "引手の高さは床から"}, std::tuple{&change.clearWidth, 12000, "有効幅は"}}) {  // lane fitout1
+    if (!*words || (*words)->empty()) continue;
+    const std::string& w = **words;
+    if (w.size() > 5 || w.find_first_not_of("0123456789") != std::string::npos || w.front() == '0' || std::stoi(w) > most)
+      return Status::failure(std::string(what) + " 1〜" + std::to_string(most) + " mm の整数です（例：900）");
+  }
   std::map<ObjectId, std::vector<std::size_t>> byHost;
   for (const auto& [host, index] : openings) byHost[host].push_back(index);
   ChangeSet changes(document_);
@@ -15250,6 +15259,8 @@ RoomFinish roomFinishOf(const Object& marker) {
   out.skirting = j.value("skirting", std::string());
   out.cornice = j.value("cornice", std::string());
   out.fittings = j.value("fittings", std::string());  // lane hlast
+  out.floorDirection = j.value("floor_direction", std::string()), out.floorStart = j.value("floor_start", std::string());  // lane fitout1
+  out.ceilingDirection = j.value("ceiling_direction", std::string()), out.ceilingStart = j.value("ceiling_start", std::string());
   out.slopedCeiling = j.value("ceiling_shape", std::string()) == "sloped";  // lane nobori4
   return out;
 }
@@ -15770,6 +15781,7 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
     return Status::failure("A room with no ceiling has no ceiling height (take the height away first)");
   if (finish.noCeiling && finish.slopedCeiling)  // lane nobori4
     return Status::failure("天井なしの室に勾配天井は張れません（天井なしを外してから選びます）");
+  if (const std::string problem = finishLayingProblem(finish); !problem.empty()) return Status::failure(problem);  // lane fitout1
   Object object = *marker;
   if (finish.empty()) {
     object.attributes.erase("room_finish");
@@ -15789,7 +15801,9 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
     if (finish.slopedCeiling) j["ceiling_shape"] = "sloped";  // lane nobori4
     using Word = std::pair<const char*, const std::string*>;  // lane sheetnotes
     const Word words[] = {{"floor_base", &finish.floorBase}, {"wall_base", &finish.wallBase}, {"ceiling_base", &finish.ceilingBase},
-                          {"skirting", &finish.skirting}, {"cornice", &finish.cornice}, {"fittings", &finish.fittings}};
+                          {"skirting", &finish.skirting}, {"cornice", &finish.cornice}, {"fittings", &finish.fittings},
+                          {"floor_direction", &finish.floorDirection}, {"floor_start", &finish.floorStart},  // lane fitout1
+                          {"ceiling_direction", &finish.ceilingDirection}, {"ceiling_start", &finish.ceilingStart}};
     for (const auto& [key, word] : words)
       if (!word->empty()) j[key] = *word;
     object.attributes["room_finish"] = j.dump();

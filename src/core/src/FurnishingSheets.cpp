@@ -1,5 +1,6 @@
 // The construction set's 造作の図 and 造作表 (FurnishingSheets.h).
 #include "sbr/doc/FurnishingSheets.h"
+#include "FitoutMarks.h"  // lane fitout1
 
 #include <algorithm>
 #include <cmath>
@@ -49,8 +50,16 @@ Item words(const gp_Pnt2d& at, const std::string& text, double height, int hAlig
   i.vAlign = 1;
   return i;
 }
-bool cabinet(const std::string& kind) { return kind == "entrance_storage" || kind == "washstand" || kind == "kitchen"; }
-bool bar(const std::string& kind) { return kind == "hanger_pipe" || kind == "handrail"; }
+bool cabinet(const std::string& kind) { return furnishingCabinet(kind); }
+bool bar(const std::string& kind) { return furnishingBar(kind); }
+// What its `board` is (lane fitout1): a 紙巻器 has none.
+std::string boardWords(const FurnishingSpec& s, bool sheet) {
+  if (s.kind == "paper_holder") return {};
+  if (bar(s.kind)) return "径 " + mm(s.board);
+  if (s.kind == "mirror") return "厚さ " + mm(s.board);
+  if (furnishingGuard(s.kind)) return "材の太さ " + mm(s.board);
+  return (sheet ? "板の厚さ " : "板 t") + mm(s.board);
+}
 
 struct Group {  // the same thing, once for all the places it is at
   FurnishingInfo info;
@@ -148,6 +157,8 @@ Result<Block> blockOf(const Group& g, double sp) {
     alone.insertMany(std::move(one));
   }
   const double w = s.width / 2, reach = furnishingReach(s), top = furnishingTop(s);
+  const double into = s.kind == "niche" ? s.depth : 0.0;  // lane fitout1: in the wall, behind its line
+  const int columns = s.doors + (s.drawers > 0 ? 1 : 0);
   Block b;
   b.mark = s.mark;
   const auto add = [&](draw::ViewSpec spec, double dx, double dy) -> Status {
@@ -173,14 +184,14 @@ Result<Block> blockOf(const Group& g, double sp) {
   // The front, seen from the room; its inside boards dashed behind the doors.
   const double left = 2.0 * sp, frontX = left + w;
   draw::ViewSpec front = draw::sectionView(gp_Pnt(0, -reach - 100.0, 0), gp_Dir(0, -1, 0));
-  front.hidden = s.doors > 0 && s.tiers > 0;
+  front.hidden = columns > 0 && s.tiers > 0;
   if (const Status made = add(front, frontX, 0); !made) return R::failure(made.message());
   // From above.
   const double planY = top + (kGap + 1.0) * sp + reach;  // its wall's line
   if (const Status made = add(draw::planView(top + 100.0), frontX, planY); !made) return R::failure(made.message());
   // Cut through a bay, seen from its left: the wall on the left.
-  const double sideX = left + s.width + (2 * kTier + 10.0) * sp;
-  const double bay = s.doors > 1 ? -w + s.width / s.doors / 2 : 0.0;
+  const double sideX = left + s.width + (2 * kTier + 10.0) * sp + into;
+  const double bay = columns > 1 ? (s.drawers > 0 && s.drawersLeft ? 1.0 : -1.0) * (w - s.width / columns / 2) : 0.0;  // through a door
   if (const Status made = add(draw::sectionView(gp_Pnt(bay, 0, 0), gp_Dir(-1, 0, 0)), sideX, 0); !made) return R::failure(made.message());
 
   auto& items = b.view.items;
@@ -193,15 +204,17 @@ Result<Block> blockOf(const Group& g, double sp) {
   const double past = 2.0 * sp;
   line(left - past, 0, left + s.width + past, 0, floor);
   line(sideX, 0, sideX + reach + past, 0, floor);
-  line(sideX, 0, sideX, top + past, floor);
-  line(left - past, planY, left + s.width + past, planY, floor);
+  if (!furnishingGuard(s.kind)) {  // lane fitout1: no wall behind one that stands on the floor's edge
+    line(sideX, 0, sideX, top + past, floor);
+    line(left - past, planY, left + s.width + past, planY, floor);
+  }
 
   auto& dims = b.view.dimensions;
   const auto across = [&](double x0, double x1, double y, double offset, const std::string& before = "") { dims.push_back({gp_Pnt2d(x0, y), gp_Pnt2d(x1, y), gp_Vec2d(0, offset), before + mm(x1 - x0)}); };
   const auto up = [&](double x, double z0, double z1, double offset) { dims.push_back({gp_Pnt2d(x, z0), gp_Pnt2d(x, z1), gp_Vec2d(offset, 0), mm(z1 - z0)}); };
   double under = 0;
-  if (s.doors > 1) {
-    for (int k = 0; k < s.doors; ++k) across(left + k * s.width / s.doors, left + (k + 1) * s.width / s.doors, 0, -kTier * sp);
+  if (columns > 1) {
+    for (int k = 0; k < columns; ++k) across(left + k * s.width / columns, left + (k + 1) * s.width / columns, 0, -kTier * sp);
     under += kTier * sp;
   }
   across(left, left + s.width, 0, -under - kTier * sp);
@@ -210,9 +223,7 @@ Result<Block> blockOf(const Group& g, double sp) {
   if (s.kind == "closet") {
     if (s.middle > 0) at.push_back(s.middle);
     if (s.upperDepth > 0) at.push_back(s.height);
-  } else if (s.kind == "hanger_pipe") {
-    at.push_back(s.mount);
-  } else if (s.kind == "counter" || s.kind == "handrail") {
+  } else if (bar(s.kind) || s.kind == "counter") {
     at.push_back(s.mount);
   } else if (s.kind == "shelf") {
     for (int k = 0; k < s.tiers; ++k) at.push_back(s.mount + (s.tiers > 1 ? k * (s.height - s.board) / (s.tiers - 1) : 0.0));
@@ -225,7 +236,8 @@ Result<Block> blockOf(const Group& g, double sp) {
   for (std::size_t k = 1; k < at.size(); ++k) up(left + s.width, at[k - 1], at[k], kTier * sp);
   if (at.size() > 2) up(left + s.width, 0, at.back(), 2 * kTier * sp);
   // The depth: by the section; a cabinet's boards inside too.
-  if (bar(s.kind)) across(sideX, sideX + s.depth, 0, -kTier * sp);
+  if (into > 0) across(sideX - into, sideX, 0, -kTier * sp);
+  else if (bar(s.kind)) across(sideX, sideX + s.depth, 0, -kTier * sp);
   else if (s.kind != "closet" || s.middle > 0) across(sideX, sideX + s.depth, 0, -kTier * sp);
   if (s.kind == "closet" && s.upperDepth > 0) across(sideX, sideX + s.upperDepth, top, kTier * sp);
   double right = sideX + reach + past;
@@ -240,7 +252,7 @@ Result<Block> blockOf(const Group& g, double sp) {
     right += kTier * sp;
   }
 
-  const double captions = -(s.doors > 1 ? 2 : 1) * kTier * sp - 4.5 * sp;
+  const double captions = -(columns > 1 ? 2 : 1) * kTier * sp - 4.5 * sp;
   items.push_back(words({left + w, captions}, "正面", kWords, 1));
   items.push_back(words({sideX + std::max(reach / 2, 4.0 * sp), captions}, "断面", kWords, 1));
   items.push_back(words({left + w, planY - reach - 3.5 * sp}, "平面", kWords, 1));
@@ -248,10 +260,12 @@ Result<Block> blockOf(const Group& g, double sp) {
   // Its words over it.
   const auto given = [](const std::string& w) { return w.empty() ? kOpen : w; };
   std::vector<std::string> said;
-  said.push_back((g.rooms.empty() ? "" : joined(g.rooms) + "　") + std::to_string(g.count) + " か所　" + (bar(s.kind) ? "径 " : "板の厚さ ") + mm(s.board) +
-                 (cabinet(s.kind) ? s.doors ? "　扉 " + std::to_string(s.doors) + " 枚" : std::string("　扉なし") : std::string()));
+  said.push_back((g.rooms.empty() ? "" : joined(g.rooms) + "　") + std::to_string(g.count) + " か所　" + boardWords(s, true) +
+                 (cabinet(s.kind) && !(s.drawers > 0 && s.doors == 0) ? s.doors ? "　扉 " + std::to_string(s.doors) + " 枚" : std::string("　扉なし") : std::string()));
+  if (const auto in = furnishingInsideWords(s); !in.empty()) said.push_back(joined(in, "　"));  // lane fitout1
   said.push_back("材料 " + given(s.material) + "　仕上 " + given(s.finish));
   said.push_back("金物 " + given(s.hardware) + (g.info.needsBacking() ? "　壁の下地の補強 " + given(s.backing) : ""));
+  if (g.info.needsBacking()) said.push_back("壁の下地の範囲 " + (backingRangeWords(s) == "範囲 未入力" ? kOpen : backingRangeWords(s)));  // lane fitout1
   if (!s.note.empty()) said.push_back(s.note);
   b.width = right;
   const double least = 75.0 * sp;
@@ -271,7 +285,7 @@ Result<Block> blockOf(const Group& g, double sp) {
   double wide = wordsWidth(title, kTitle);
   for (const std::string& l : lines) wide = std::max(wide, wordsWidth(l, kWords));
   b.width = std::max(b.width, wide * sp);
-  double y = planY + (3.0 + static_cast<double>(lines.size()) * kLine) * sp;
+  double y = planY + into + (3.0 + static_cast<double>(lines.size()) * kLine) * sp;
   const double headTop = y + 6.0 * sp;
   items.push_back(words({0, y + 2.5 * sp}, title, kTitle, 0));
   items.push_back(segment({0, y}, {b.width, y}, 0, Pen::Text));
@@ -421,21 +435,23 @@ draw::Table furnishingTable(const Document& document) {
     } else if (bar(s.kind)) {
       depth = "壁から芯 " + mm(s.depth), height = "径 " + mm(s.board);
     } else {
-      say("板 t" + mm(s.board));
+      say(boardWords(s, false));
       if (s.kind == "shelf") say("棚板 " + std::to_string(s.tiers) + " 枚");
       else if (cabinet(s.kind)) say("中の棚板 " + std::to_string(s.tiers) + " 枚・扉 " + (s.doors ? std::to_string(s.doors) + " 枚" : std::string("なし")));
     }
+    for (const std::string& w : furnishingInsideWords(s)) say(w);  // lane fitout1
     say(s.note);
     if (s.guide) say("寸法は目安"), guides.push_back(s.mark);
     for (const std::string& p : g.problems) problems.push_back(s.mark + "：" + p);
     t.rows.push_back({s.mark, g.info.label, joined(g.rooms), mm(s.width), depth, height, mount, given(s.material), given(s.finish), given(s.hardware),
-                      g.info.needsBacking() ? given(s.backing) : s.backing.empty() ? "―" : s.backing, std::to_string(g.count), note.empty() ? "―" : note});
+                      g.info.needsBacking() ? given(s.backing) + "（" + backingRangeWords(s) + "）" : s.backing.empty() ? "―" : s.backing, std::to_string(g.count), note.empty() ? "―" : note});
   }
   for (const StairRail& r : stairRails(document))
     t.rows.push_back({"―", "手すり（" + r.name + "）", "階段", "―", "―", "―", "段鼻から " + mm(r.height), kOpen, kOpen, kOpen, kOpen, "1", "階段の部材" + (r.side.empty() ? std::string() : "・" + r.side)});
   if (t.rows.empty()) return t;
   t.notes.push_back("寸法は mm。取付高さは床の仕上げから。「未入力」は、まだ決まっていない所です。");
   if (!guides.empty()) t.notes.push_back("要確認：寸法が既定（目安）のままの造作：" + joined(guides) + "。決まりの寸法ではありません。");
+  if (const std::string rail = guardHeightNote(furnishingsIn(document)); !rail.empty()) t.notes.push_back(rail);  // lane fitout1
   if (!problems.empty()) t.notes.push_back("要確認：" + joined(problems, "／") + "。");
   if (const auto bare = roomsWithoutFurnishings(document); !bare.empty()) t.notes.push_back("造作が" + kOpen + "の室：" + joined(bare) + "。");
   std::set<std::string> products;
