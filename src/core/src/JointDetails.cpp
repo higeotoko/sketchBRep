@@ -218,13 +218,13 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
         }
       }
   }
-  // The marks put at the columns with no bearing wall (set_column_joints): the same figures, if none has them yet.
+  // The marks put at the columns with no bearing wall (set_column_joints): the same figures.
   const OtherColumnJoints others = otherColumnJoints(document);
   for (const bool head : {true, false})
     for (const auto& [mark, n] : head ? others.heads : others.feet) {
       JointUse& use = uses[mark];
       auto& at = head ? use.heads : use.feet;
-      if (at.empty()) at.assign(static_cast<std::size_t>(n), "耐力壁の付かない柱");
+      at.insert(at.end(), static_cast<std::size_t>(n), "耐力壁の付かない柱");  // (codereview17: with those of the N value, else the count was short)
     }
   const StructuralSpecs specs = structuralSpecsOf(document);
   const auto count = [&](const char* kind) { return counts.count(kind) ? counts.at(kind) : 0; };
@@ -311,7 +311,8 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
       pages.push_back(std::move(views[k]));
     }
   };
-  const std::string shapes = "金物は公開の寸法の Zマーク表示金物の形（製品は未選定。同等以上）。くぎの位置・ボルトの頭など公開の寸法の無い所と、ほぞ（長さは短ほぞ 45〜60・長ほぞ 90）は標準の例。断面はモデルの部材" +
+  const bool given = std::any_of(list.begin(), list.end(), [](const JointUse& u) { return !u.product.empty(); });
+  const std::string shapes = "金物は公開の寸法の Zマーク表示金物の形（" + std::string(given ? "製品を入れた物は、その行に名前。ほかの製品は未入力" : "製品は未選定") + "。同等以上）。くぎの位置・ボルトの頭など公開の寸法の無い所と、ほぞ（長さは短ほぞ 45〜60・長ほぞ 90）は標準の例。断面はモデルの部材" +
                              std::string(knownSill && knownColumn ? "" : "（無い物は 120 角で描いた）") + "。";
   const bool metalFrame = specs.joints.find("金物工法") != std::string::npos || specs.frameMethod.find("金物工法") != std::string::npos;
   const auto notesOf = [&](bool first, bool start) {

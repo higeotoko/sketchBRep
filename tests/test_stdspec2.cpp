@@ -276,3 +276,73 @@ TEST_F(StdSpec2, EveryRowGoesIntoItsInputAsItIs) {
   for (const doc::StandardRow& r : doc::standardSpecs().rows)
     if (r.standing != "law_minimum") EXPECT_FALSE(has(r.source, "施行令")) << r.id;  // the law's least is never called a standard
 }
+
+// docs/lanes/codereview17.md: a standard put in under a condition is not 「標準の仕様による値」 once the model is another: the sheet
+// asks, and says why. Undone, it is the standard's again.
+TEST_F(StdSpec2, AStandardWhoseConditionIsGoneIsAskedAgain) {
+  const auto of = [&](const char* grade, double fc) { change({{"rebar", {{"top", {{"bar", "D13"}}}, {"grade", grade}, {"concrete_fc", fc}}}}); };
+  const auto note = [&] {
+    draw::Table t;
+    t.rows = {{"重ね 40d"}};
+    doc::noteStandardValues(m.document(), t);
+    return t.notes.empty() ? std::string() : t.notes[0];
+  };
+  foundation({{"type", "mat"}, {"rebar", {{"top", {{"bar", "D13"}}}}}});
+  of("SD295", 24);
+  ASSERT_TRUE(doc::applyStandards(m, {{"foundation_rebar.lap", "lap-hgm"}}));
+  EXPECT_TRUE(has(note(), "標準の仕様による値：")) << note();
+  EXPECT_FALSE(has(note(), "要確認")) << note();
+  of("SD345", 21);  // its row is 45d: 40 is not enough
+  EXPECT_EQ(value("foundation_rebar.lap"), "40");  // a value is never changed by itself
+  EXPECT_FALSE(has(note(), "標準の仕様による値：")) << note();
+  EXPECT_TRUE(has(note(), "要確認") && has(note(), "SD345")) << note();
+  // Another standard put in later keeps the first one's condition.
+  ASSERT_TRUE(doc::applyStandards(m, {{"foundation_rebar.cover_stem", "cover-stem-hgm"}}));
+  EXPECT_TRUE(has(note(), "要確認")) << note();
+  const auto in = ok("standard_specs").at("standards_in");
+  int asked = 0;
+  for (const json& j : in) asked += j.contains("problem");
+  EXPECT_EQ(asked, 1) << in.dump();
+  m.history().undo();
+  m.history().undo();
+  EXPECT_TRUE(has(note(), "標準の仕様による値：")) << note();
+}
+
+// The same for a figure that is times its bar: the length stays as it went in, the bar is another.
+TEST_F(StdSpec2, APassagesLengthIsOfTheBarItWasPutInFor) {
+  foundation({{"type", "mat"}, {"passages", json::array({{{"at", {3 * M, 0.5 * M}}, {"reinforcement", {{"bar", "D13"}}}}})}});
+  ASSERT_TRUE(doc::applyStandards(m, {{"foundation_passage.extend", "passage-extend-hgm"}}));
+  const auto note = [&] {
+    draw::Table t;
+    t.rows = {{"人通口の横筋", "開口の両側へ 520"}};
+    doc::noteStandardValues(m.document(), t);
+    return t.notes.empty() ? std::string() : t.notes[0];
+  };
+  EXPECT_TRUE(has(note(), "標準の仕様による値：")) << note();
+  json at = inputs().at("passages");
+  at[0]["reinforcement"]["bar"] = "D16";  // 40 times it is 640
+  change({{"passages", at}});
+  EXPECT_EQ(value("foundation_passage.extend"), "520");
+  EXPECT_FALSE(has(note(), "標準の仕様による値：")) << note();
+  EXPECT_TRUE(has(note(), "要確認") && has(note(), "径")) << note();
+}
+
+// Two foundations, one with its strength not given: the other's is not the fact of both.
+TEST_F(StdSpec2, AFoundationWithoutItsStrengthIsNotTheOthers) {
+  foundation({{"type", "mat"}, {"rebar", {{"top", {{"bar", "D13"}}}, {"grade", "SD295"}, {"concrete_fc", 24}}}});
+  EXPECT_FALSE(usable("foundation_rebar.lap").empty());
+  std::string plan;
+  for (const auto& o : m.document().objects())
+    if (o.attributes.count("foundation_plan")) plan = o.id;
+
+  EXPECT_EQ(doc::standardFacts(m.document()).count("concrete_fc"), 1u);
+  // A second plan as a copied foundation has it (its own rows, no rebar yet).
+  doc::Object second = *m.document().find(plan);
+  second.id = "second-foundation";
+  json manifest = json::parse(second.attributes.at("foundation_plan"));
+  manifest["inputs"].erase("rebar");
+  second.attributes["foundation_plan"] = manifest.dump();
+  m.document().insert(std::move(second));
+  EXPECT_EQ(doc::standardFacts(m.document()).count("concrete_fc"), 0u);
+  EXPECT_EQ(doc::standardFacts(m.document()).count("rebar_grade"), 0u);
+}

@@ -17,6 +17,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/HouseWords.h"
 #include "sbr/doc/InteriorDetailSheets.h"
+#include "sbr/doc/JointDetails.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
@@ -352,4 +353,52 @@ TEST_F(Housefix2, TheRangeHoodIsOnItsWall) {
   }
   EXPECT_EQ(marks, 1);
   EXPECT_EQ(notes, 1);
+}
+
+// docs/lanes/codereview17.md: the joints' figures and the 接合金物の一覧 are of one house: a product given is not 「未選定」 on the figures,
+// and a mark that the columns outside the N value calculation have too counts theirs.
+TEST_F(Housefix2, TheJointFiguresSayTheProductAndEveryColumn) {
+  open("k");
+  const auto text = [&] {
+    std::string out;
+    for (const auto& v : jointDetailViews(m.document())) {
+      for (const auto& i : v.items)
+        if (i.kind == draw::Item::Kind::Text) out += i.text + "\n";
+      for (const auto& n : v.calculationNotes) out += n + "\n";
+    }
+    return out;
+  };
+  const OtherColumnJoints none = otherColumnJoints(m.document());
+  ASSERT_FALSE(none.columns.empty());
+  std::string mark;  // the one most heads have: its line says how many, not where
+  const json n = ok("column_n_values");
+  std::map<std::string, int> heads;
+  for (const auto& c : n.at("columns"))
+    if (const std::string head = c.value("head", std::string()); head.rfind("(", 0) == 0) ++heads[head];
+  for (const auto& [name, count] : heads)
+    if (mark.empty() || count > heads[mark]) mark = name;
+  ASSERT_FALSE(mark.empty());
+  EXPECT_TRUE(has(text(), "製品は未選定"));
+  ok("set_joint_products", {{"items", {{{"mark", mark}, {"product", "架空の金物 Z1"}, {"source", "架空のカタログ"}}}}});
+  EXPECT_TRUE(has(text(), "架空の金物 Z1")) << text();
+  EXPECT_FALSE(has(text(), "製品は未選定")) << text();
+  // The columns with no bearing wall: their marks are in the count.
+  const auto places = [&] {  // 「…か所」 of the figures of that mark
+    int all = 0;
+    const std::string drawn = text(), what = " か所";
+    for (std::size_t at = drawn.find(what); at != std::string::npos; at = drawn.find(what, at + 1)) {
+      std::size_t from = at;
+      while (from > 0 && std::isdigit(static_cast<unsigned char>(drawn[from - 1]))) --from;
+      const std::size_t line = drawn.rfind('\n', at) + 1;
+      if (has(drawn.substr(line, at - line), "柱頭：")) all += std::stoi(drawn.substr(from, at - from));
+    }
+    return all;
+  };
+  const int before = places();
+  json items = json::array();
+  for (std::size_t k = 0; k < 2 && k < none.columns.size(); ++k)
+    items.push_back({{"at", {none.columns[k].x, none.columns[k].y}}, {"floor", none.columns[k].floorId}, {"end", "head"}, {"mark", mark}});
+  ok("set_column_joints", {{"items", items}});
+  ASSERT_EQ(otherColumnJoints(m.document()).heads[mark], static_cast<int>(items.size()));
+  EXPECT_EQ(places(), before + static_cast<int>(items.size())) << text();
 }

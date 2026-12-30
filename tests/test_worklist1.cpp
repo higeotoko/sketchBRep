@@ -239,6 +239,24 @@ TEST_F(Worklist1, APipeUnderAPorchOrBesideItIsToldAsItIs) {
   ASSERT_EQ(told.size(), 1u);
   EXPECT_TRUE(has(told[0].text, "の下を 1800 mm 通る")) << told[0].text;
 }
+// docs/lanes/codereview17.md: a drain drawn level is told by the height its slope and its basin give it, as the sleeves and the clashes
+// have it; while they are not given, the row says the height is the drawn line's.
+TEST_F(Worklist1, ADrainUnderAPorchIsToldByItsOwnHeight) {
+  house();
+  porch();
+  const json ground = ok("create_polygon", {{"points", {{-3000, -3000, -600}, {12000, -3000, -600}, {12000, 9000, -600}, {-3000, 9000, -600}}}});
+  ok("set_site_boundary", {{"outline", ground.at("id")}, {"source", "架空の測量図"}});
+  ok("set_site_drainage", {{"points", {{{"kind", "sewage_basin"}, {"at", {1000, -300}}, {"invert_mm", -1000}}}}, {"no_retaining_wall", true}, {"source", "架空"}});
+  const std::string run = ok("set_pipe_run", {{"system", "drain"}, {"points", {{8000, -300, -500}, {1000, -300, -500}}}, {"size", "VU 75"}, {"to", "basin:1"}}).at("id");
+  auto told = of("pipe_through_steps");
+  ASSERT_EQ(told.size(), 1u);
+  EXPECT_TRUE(has(told[0].text, "の中を") && has(told[0].text, "勾配") && has(told[0].text, "未入力")) << told[0].text;
+  ok("set_pipe_run", {{"id", run}, {"slope", "1/100"}});  // from a 管底 at 1,000 under the first floor: the porch is over it
+  told = of("pipe_through_steps");
+  ASSERT_EQ(told.size(), 1u);
+  EXPECT_TRUE(has(told[0].text, "の下を 1800 mm 通る")) << told[0].text;
+  EXPECT_FALSE(has(told[0].text, "未入力")) << told[0].text;
+}
 TEST_F(Worklist1, ADownlightAtAWallOrUnderABeamIsTold) {
   house();
   const auto light = [&](double x, double y) { return device("downlight", x, y, 2400, false); };
