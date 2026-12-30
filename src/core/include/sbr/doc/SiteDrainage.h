@@ -34,6 +34,10 @@ struct DrainagePoint {
   std::optional<double> invertMm = {};  // the pipe's bottom (管底), from the drawings' ±0
 };
 
+// Lane drawfix2: a 竪樋's thickness as it is given once: the point's own (size, note), else the 縦樋・竪樋 of the outside finishes'
+// 雨樋 (「縦樋 塩ビ製 φ60」: 「φ60」; 「60角」); empty when neither says one, or the words say two.
+std::string downspoutSize(const Document& document, const DrainagePoint& point);
+
 struct DrainageRoute {
   std::string kind;  // sewage 汚水 / rain 雨水 / combined 合流 / effluent 放流管 (lane septic: from a septic tank)
   std::vector<std::array<double, 2>> points;  // downstream last (the way the water goes)

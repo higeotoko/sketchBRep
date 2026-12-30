@@ -43,6 +43,7 @@ struct DrawingSetFinding {
 //                                     below, the beams' depths, the roofs' falls and pitches, the ground line and the
 //                                     foundation's height)
 //   statement_missing       (error)   a statement the 施行規則 第1条の3 asks the plans / sections for found on no sheet
+//   sleeve_not_on_plan      (warning) a sleeve of 「基礎を貫くスリーブ」 whose number has no place on the foundation plan
 //   drawing_off_paper       (error)   lines of the drawing beyond the paper
 //   drawing_off_frame       (warning) lines of the drawing beyond the frame
 //   scale_mismatch          (error for the elevations and the floor plans, else warning) sheets of one kind at

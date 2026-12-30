@@ -827,7 +827,7 @@ std::string pipeRunsJson(const Document& document) {
   for (const auto& [key, label] : runSystems()) systems.push_back({{"key", key}, {"label", label}});
   json clashes = json::array();  // lane detailrest3
   for (const PipeClash& c : pipeClashes(document))
-    clashes.push_back({{"number", c.number}, {"run", c.run}, {"kind", c.kind}, {"member", c.member.empty() ? json(nullptr) : json(c.member)}, {"pipe", c.pipe},
+    clashes.push_back({{"no", c.name()}, {"number", c.sleeve > 0 ? json(nullptr) : json(c.number)}, {"run", c.run}, {"runs", c.runs}, {"kind", c.kind}, {"member", c.member.empty() ? json(nullptr) : json(c.member)}, {"pipe", c.pipe},
                        {"way", c.way}, {"what", c.memberWords}, {"place", c.place}, {"height", c.height}, {"to_decide", c.decide},
                        {"at", {c.at.X(), c.at.Y(), c.at.Z()}}, {"inside_mm", std::round(c.inside)}, {"size_given", c.sized}});
   return json{{"runs", runs}, {"clashes", clashes}, {"drain_calculation", calc},

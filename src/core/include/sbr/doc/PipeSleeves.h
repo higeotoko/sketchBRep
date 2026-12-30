@@ -36,6 +36,8 @@ struct PipeSleeve {
   std::vector<std::string> close;    // 「人通口の端から 120」…: what is to be looked at again
   bool upright() const { return std::abs(way.Z()) > 0.7; }
   std::string name() const { return "S" + std::to_string(no); }
+  // Lane drawfix2: its diameter and its bars are given: what is to be decided of it is decided (what is near is still told).
+  bool decided() const { return !sleeve.empty() && !bars.empty(); }
 };
 // A line that is in the concrete but does not go through it: it ends there, or runs on along it.
 struct PipeInConcrete {
@@ -51,6 +53,16 @@ struct PipeSleeves {
 };
 PipeSleeves pipeSleeves(const Document& document);  // kept with the document
 
+// Lane drawfix2: 「S2〜S5・S8」: the numbers in their order, three or more running on as one.
+std::string numbersTogether(const std::string& letter, std::vector<int> numbers);
+// The same for whole names (「S2」, 「当3」), those of one letter together where the first of them is; any other word as it is.
+std::vector<std::string> namesTogether(const std::vector<std::string>& names);
+// The numbers of the sleeves in a mark's words (「S2〜S5・当3」: 2, 3, 4, 5).
+std::vector<int> sleevesNamed(const std::string& words);
+
+// Of a foundation plan's note: the sleeves with no room for their numbers on it (check_drawing_set reads it).
+inline constexpr const char* kSleevesNotNamed = "図に番号の無い所：";
+inline constexpr const char* kSleeveTableTitle = "基礎を貫くスリーブ";
 // 「基礎を貫くスリーブ」, beside the construction set's 基礎・土台伏図; no rows without one.
 draw::Table pipeSleeveTable(const Document& document);
 // 「基礎を貫く所：S1（X4・Y1 立上り）…」 for one run's window; "" when it goes through none.

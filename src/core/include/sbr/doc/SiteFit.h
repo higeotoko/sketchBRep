@@ -74,6 +74,10 @@ struct SiteFit {
   bool elsewhere = false;  // told by another check already
   bool workOnly = false;   // lane examplefix2: for the work: on the construction set's sheets and in the check, not on the application's
   std::optional<gp_Pnt> to;  // lane sitefix1b: where its thing would go, when that can be worked out (SiteFitFix.h tries it first)
+  // Lane drawfix2, for 「着工前に確かめる事」: the ones of one kind are one row there (`kinds`: the row's words, one of each kind it
+  // is of; empty: a row of its own) with their names (`name`: 「S3」); `table`: the title of the table they are rows of.
+  std::vector<std::string> kinds = {};
+  std::string name = {}, table = {};
   int storey = 0;          // the storey it is on (floorLevelStorey: 1, 2 …); 0: not of one storey, or not known
 };
 std::vector<SiteFit> siteFits(const Document& document);
@@ -94,6 +98,8 @@ bool siteFitFixable(const SiteFit& fit);
 std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet);
 // Whether a sheet of this name has any of them to say.
 bool siteFitSheet(const std::string& sheet);
+// Whether a sheet of this name is one for its kind (its storey's, when it is one storey's).
+bool siteFitBelongs(const SiteFit& fit, const std::string& sheet);
 // The notes of the fits none of `sheets` says (the application set has no 平面詳細図, 部位の構成表 or, of some houses, 伏図).
 std::vector<std::string> siteFitNotesLeft(const std::vector<SiteFit>& fits, const std::vector<std::string>& sheets);
 

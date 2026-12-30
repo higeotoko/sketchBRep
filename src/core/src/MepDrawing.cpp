@@ -23,6 +23,7 @@
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PipeSleeves.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SepticTank.h"
 #include "sbr/doc/SiteDrainage.h"  // lane auditfix2
@@ -902,21 +903,26 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     for (PipeClash& c : pipeClashes(document))
       if (c.at.Z() >= lowest && c.at.Z() < nextFloor) here.push_back(std::move(c));
     // Those in one place on the plan (pipes side by side, or one over another) are one ring with their numbers: 「当8・16」「当25〜27」.
-    std::vector<std::pair<gp_Pnt2d, std::vector<int>>> places;
+    struct Ringed {
+      gp_Pnt2d at;
+      std::vector<int> sleeves, numbers;
+    };
+    std::vector<Ringed> places;
     for (const PipeClash& c : here) {
       const gp_Pnt2d p = uv(c.at);
-      const auto same = std::find_if(places.begin(), places.end(), [&](const auto& q) { return q.first.Distance(p) < 2.0 * unit; });
-      if (same == places.end()) places.push_back({p, {c.number}});
-      else same->second.push_back(c.number);
+      const auto same = std::find_if(places.begin(), places.end(), [&](const auto& q) { return q.at.Distance(p) < 2.0 * unit; });
+      Ringed& one = same == places.end() ? places.emplace_back(Ringed{p, {}, {}}) : *same;
+      (c.sleeve > 0 ? one.sleeves : one.numbers).push_back(c.sleeve > 0 ? c.sleeve : c.number);
     }
-    for (const auto& [p, numbers] : places) {
+    for (const auto& [p, sleeves, numbers] : places) {
       draw::Item circle;
       circle.kind = draw::Item::Kind::Arc, circle.pen = draw::Pen::Visible, circle.width = 0.35, circle.rgb = 0xD00000;
       circle.centre = p, circle.radius = 1.3 * unit, circle.start = 0, circle.sweep = 2 * 3.14159265358979;
       view.items.push_back(circle);
       draw::View::BracingMark mark;
       mark.at = mark.target.emplace(p);
-      mark.text = "当";
+      mark.text = numbersTogether("S", sleeves);  // lane drawfix2: by the foundation's own numbers
+      if (!numbers.empty()) mark.text += std::string(mark.text.empty() ? "" : "・") + "当";
       for (std::size_t i = 0; i < numbers.size();) {
         std::size_t to = i + 1;
         while (to < numbers.size() && numbers[to] == numbers[to - 1] + 1) ++to;
@@ -930,7 +936,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       fixtureWords.push_back(mark);
     }
     if (!here.empty())
-      view.calculationNotes.push_back("要確認：配管が構造に当たる所 " + std::to_string(here.size()) + " か所：" + pipeClashGroups(here) + "。赤い○と「当」の番号。どこで何を決めるかは「" + kPipeClashTitle + "」。");
+      view.calculationNotes.push_back("要確認：配管が構造に当たる所 " + std::to_string(here.size()) + " か所：" + pipeClashGroups(here) + "。赤い○と番号の所（S は基礎・土台伏図のスリーブの番号）。どこで何を決めるかは「" + kPipeClashTitle + "」。");
   }
   if (spec.workInFull) placeServiceWords(pipeWords, fixtureWords, markHeight, unit, view);  // lane sitefix2 (A-9)
   // The points with words in their symbols: the plan's lines kept out of them.

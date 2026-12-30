@@ -13110,13 +13110,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
                 if (same == all->rows.end()) {
                   all->rows.push_back(row);
                 } else if (row.size() == same->size() && !row.back().empty()) {  // lane housefix1: each pitch once, the closest first
-                  std::map<std::pair<long, std::string>, bool> pitches;
+                  std::map<std::pair<double, std::string>, bool> pitches;
                   for (const std::string& cell : {same->back(), row.back()})
                     for (std::size_t at = cell.find('@'); at != std::string::npos;) {
                       const std::size_t next = cell.find('@', at + 1);
                       std::string one = cell.substr(at, next == std::string::npos ? next : next - at);
                       if (const std::size_t dot = one.find("・"); dot != std::string::npos) one = one.substr(0, dot);
-                      pitches[{std::strtol(one.c_str() + 1, nullptr, 10), one}] = true;
+                      pitches[{std::strtod(one.c_str() + 1, nullptr), one}] = true;
                       at = next;
                     }
                   std::string words;

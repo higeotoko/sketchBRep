@@ -180,7 +180,7 @@ void ventParts(const doc::Document& document, const std::vector<Face>& faces, co
     if (!diameter) diameter = diameterIn(d.note);
     Part part{face->on(at), face->n, face->wall, what, d.kind == "supply_vent" ? "給" : "排", {}, {}, false, diameter, {}};
     part.rest = diameter ? "φ" + placing::thousands(*diameter) : std::string("（径 未入力）");
-    part.height = doc::heightFromFloor(document, at.Z());
+    part.height = doc::heightInStorey(document, at.Z());
     out.push_back(std::move(part));
   }
 }
@@ -220,7 +220,7 @@ void wallParts(const doc::Document& document, const std::vector<Face>& faces, st
       if (const std::string product = brief(light->second.product, 12); !product.empty()) part.rest += (part.rest.empty() ? "" : " ") + product;
     }
     if (!kind->second.standing && !(ground && std::abs(d.position.Z() - *ground) < 1.0))
-      part.height = doc::heightFromFloor(document, d.position.Z()) + (light != lights.end() && light->second.guide ? "（目安）" : "");
+      part.height = doc::heightInStorey(document, d.position.Z()) + (light != lights.end() && light->second.guide ? "（目安）" : "");
     out.push_back(std::move(part));
   }
 }
@@ -253,7 +253,8 @@ void pipeParts(const doc::Document& document, const std::vector<Face>& faces, co
     const gp_Pnt at(p.at[0], p.at[1], ground);
     for (const Face& f : faces) {
       if (gp_Vec(f.n).Dot(gp_Vec(viewer)) < 0.7 || !beside(f, at, 300.0, 1500.0) || f.off(at) < -kOnFace || f.off(at) > kStanding) continue;
-      out.push_back({at, f.n, f.wall, "竪樋（太さ・上の端 未入力）", "樋", {}, {}, true, std::nullopt, {}});
+      const std::string size = doc::downspoutSize(document, p);  // lane drawfix2: as the 仕上表 has it
+      out.push_back({at, f.n, f.wall, size.empty() ? std::string("竪樋（太さ・上の端 未入力）") : "竪樋 " + size + "（上の端 未入力）", "樋", {}, {}, true, std::nullopt, {}});
       break;
     }
   }

@@ -2103,7 +2103,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   // its × in the large ring, no □ (the □ is a column standing on the plan's floor; none stands over the 桁)
   if (symbols.count("frame_through_below")) hatches.push_back({38, "通し柱（下の階の柱の×を囲む大きい○）"});
   if (symbols.count("roof_fall")) hatches.push_back({31, "屋根の流れ（矢印は下り）・勾配、軒先・棟（破線）"});  // lane structdraw (C-4)
-  if (symbols.count("foundation_section_mark")) hatches.push_back({32, "基礎の断面記号（F1：構造詳細図）"});  // lane structdraw (C-6)
+  if (const bool two = symbols.count("foundation_section_mark_2") > 0; two || symbols.count("foundation_section_mark"))
+    hatches.push_back({32, two ? "基礎の断面記号（F1・F2：構造詳細図）" : "基礎の断面記号（F1：構造詳細図）"});  // lane structdraw (C-6)
   if (symbols.count("hold_down_anchor"))  // lane structdraw (A-1)
     hatches.push_back({26, "アンカーボルト M16（引き寄せ金物用。柱脚に（へ）〜（ぬ）の要る1階の柱）"});
   if (symbols.count("through_column_elevation")) hatches.push_back({25, "通し柱（土台から桁まで1本。胴差・床梁は柱の横に差す）"});  // lane posts (D-15)
@@ -5140,7 +5141,10 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
     if (spec.paper != "auto" && spec.paper != p.name) continue;
     double x0, y0, x1, y1;
     area(p, x0, y0, x1, y1);
-    const auto fitting = [&] { return needW <= x1 - x0 - 2 * kPad && needH <= y1 - y0 - 2 * kPad; };
+    // Lane drawfix2 (例題H 高さの一覧・床の見切りの表: a half empty sheet each): several one under the other that stay left of the
+    // title block go down beside it.
+    const bool besideTitle = spec.frame && tables.size() > 1 && !columns && needW <= x1 - kTitleW - 4 - x0 - kPad;
+    const auto fitting = [&] { return needW <= x1 - x0 - 2 * kPad && needH <= y1 - (besideTitle ? kMargin : y0) - 2 * kPad; };
     bool fits = fitting();
     // Lane examplefix4 (例題N, 仕様表（4/4）・耐力壁仕様一覧): the notes were in lines for this paper already (fitTable); the
     // sheets' numbers written since made the table narrower, and the notes in more lines for it ran off the frame.

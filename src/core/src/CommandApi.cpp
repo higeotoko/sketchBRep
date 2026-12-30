@@ -11110,6 +11110,8 @@ const std::vector<CommandDef>& commands() {
        "Lane stepcrawl1: step_passage (a 人通口 in the wall of a foundation's step that is not made any more, or that a lowered floor's boards hang in). "
        "Lane elevparts1: sleeve_near (a pipe through the foundation near a 人通口, a column or a bolt: the drawing's guide, not a law's value), "
        "pipe_in_foundation (a run that ends in the concrete or goes along in it). "
+       "Lane drawfix2: the ones with 'construction_only' are on the construction set's sheets only and are not counted with purpose submit / keep; "
+       "sleeve_not_on_plan (warning, per sheet): a sleeve of 基礎を貫くスリーブ whose number found no place on the foundation plan. "
        "Lane examplefix2: hatch_over_framing (a floor_hatch over a 大引・土台・床束; the nearest free place in the text), fixture_before_door, "
        "drain_under_porch, hood_off_wall (no duct given), joint_under_post (a beam's joint at the foot of an upper post: generate_frame again). "
        "Lane framefix3: column_through_beam (a column's foot under the top of a beam running on past it, mm), header_off_beam (a 受け梁 and the "
@@ -11215,6 +11217,8 @@ const std::vector<CommandDef>& commands() {
          if (wanted.empty()) {
            const json found = json::parse(doc::drawingSetModelFindings(m.document()));
            for (const json& f : found) {
+             // Lane drawfix2: what is for the work is on no sheet of the application's: not counted there ('all': the whole house's).
+             if (f.value("construction_only", false) && (setSpec.purpose == "submit" || setSpec.purpose == "keep")) continue;
              tally(f.at("severity").get<std::string>());
              ++total;
              model.push_back(f);

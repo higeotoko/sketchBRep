@@ -204,7 +204,7 @@ draw::Table memberMarkTable(draw::View& view) {
     if (const auto it = rows.find(key); it != rows.end() && it->second.section != rest) key = symbol + "（" + rest + "）";
     auto [it, fresh] = rows.try_emplace(key, Row{m.name, rest, m.material, m.lengths, m.grade, m.count, {}});
     if (fresh) order.push_back(key);
-    if (pitch.empty() && m.spacing > 0.0) pitch = "@" + std::to_string(std::llround(m.spacing));  // lane housefix1
+    if (pitch.empty() && m.spacing > 0.0) pitch = "@" + draw::placing::tenths(m.spacing);  // lane housefix1
     spaced = spaced || m.spacing > 0.0;
     if (!pitch.empty() && std::find(it->second.pitches.begin(), it->second.pitches.end(), pitch) == it->second.pitches.end())
       it->second.pitches.push_back(pitch);
