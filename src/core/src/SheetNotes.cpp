@@ -885,7 +885,11 @@ std::vector<draw::ViewSpec> windAreaViews(const Document& document) {
   return out;
 }
 
-std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double scale) {
+// Lane drawspeed1: `areasOnly`: each storey's parts and their sums (of the model's outline, not of the elevation's lines)
+// without the elevation under them.
+static std::vector<WindAreaDrawing> windAreas(const Document& document, double scale, bool areasOnly);
+std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double scale) { return windAreas(document, scale, false); }
+static std::vector<WindAreaDrawing> windAreas(const Document& document, double scale, bool areasOnly) {
   std::vector<WindAreaDrawing> out;
   const json calc = json::parse(document.settings().wallCalculation, nullptr, false);
   if (!calc.is_object() || !calc.contains("floors") || !calc.at("floors").is_array() || calc.at("floors").empty()) return out;
@@ -931,9 +935,12 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double s
   for (const auto& [direction, side, viewer] : {std::tuple{"X", 1, "東立面"}, std::tuple{"Y", 0, "南立面"}}) {
     draw::ViewSpec spec = draw::elevationView(document, side);
     spec.title = std::string("見付面積算定図（") + direction + " 方向：" + viewer + "）";
-    auto made = draw::makeView(document, spec);
-    if (!made) continue;
-    draw::View view = std::move(*made);
+    draw::View view;
+    if (!areasOnly) {
+      auto made = draw::makeView(document, spec);
+      if (!made) continue;
+      view = std::move(*made);
+    }
     WindAreaDrawing wind;  // lane draw4
     // The areas are of the building's outline: the grid's marks (and the crowding of half-bay ones, docs/437 抜け 4) are
     // not needed here; the elevation sheets have them.
@@ -1050,7 +1057,8 @@ std::vector<WindAreaShortfall> windAreaShortfalls(const Document& document) {
     for (const auto& row : report.value("rows", json::array()))
       if (row.value("status", std::string()) == "pass" && value(row, "existing_m")) passed.push_back(row);
     if (passed.empty()) return out;
-    const auto drawings = windAreaDrawings(document);
+    const auto shortOf = [&](const std::vector<WindAreaDrawing>& drawings) {
+    out.clear();
     for (const json& row : passed) {
       const std::string name = row.value("name", std::string()), direction = row.value("direction", std::string());
       for (const WindAreaDrawing& d : drawings) {
@@ -1082,6 +1090,11 @@ std::vector<WindAreaShortfall> windAreaShortfalls(const Document& document) {
         }
       }
     }
+    };
+    // Lane drawspeed1: by the areas alone; the two elevations are drawn (most of the check's time) only when a storey is short
+    // by them: the drawing is what the words point to, and with no elevation to be had nothing is told of it.
+    shortOf(windAreas(document, 100.0, true));
+    if (!out.empty()) shortOf(windAreaDrawings(document));
     return out;
   });
 }

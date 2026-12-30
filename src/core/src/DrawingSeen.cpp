@@ -1,5 +1,6 @@
 // Lane sectab (例題H の 2 回目の比べ 申3): whether a point of the model is seen from the drawing's viewer, for the marks
 // written on what is seen (a roof's pitch, its overhang): nothing else of the model between it and the viewer.
+#include "DrawMemo.h"  // lane drawspeed1
 #include "DrawingInternal.h"
 
 #include <BRepBndLib.hxx>
@@ -13,7 +14,7 @@
 
 namespace sbr::draw::detail {
 
-bool seenFromViewer(const doc::Document& document, const gp_Pnt& point, const gp_Dir& towardsViewer, const std::string& itself,
+static bool seenNow(const doc::Document& document, const gp_Pnt& point, const gp_Dir& towardsViewer, const std::string& itself,
                     double keepBeyond) {
   // From a little in front of the point (its own surface, the wall it bears on, are not in the way) towards the viewer.
   const gp_Lin ray(point.Translated(gp_Vec(towardsViewer) * 20.0), towardsViewer);
@@ -41,6 +42,17 @@ bool seenFromViewer(const doc::Document& document, const gp_Pnt& point, const gp
     }
   }
   return true;
+}
+
+// Lane drawspeed1: asked again at the same points when an elevation is drawn at another scale (its paper chosen), and for the
+// 見付面積算定図: the answer kept for the set's model, by all that is asked.
+bool seenFromViewer(const doc::Document& document, const gp_Pnt& point, const gp_Dir& towardsViewer, const std::string& itself,
+                    double keepBeyond) {
+  memo::Store* const store = memo::current();
+  if (!store || store->document != &document) return seenNow(document, point, towardsViewer, itself, keepBeyond);
+  const keys::Key key = keys::keyOf("seen from the viewer", store->model, point, towardsViewer, itself, keepBeyond);
+  if (const std::any* before = store->others.find(key, store->run)) return std::any_cast<bool>(*before);
+  return std::any_cast<bool>(store->others.put(key, std::any(seenNow(document, point, towardsViewer, itself, keepBeyond)), store->run));
 }
 
 }  // namespace sbr::draw::detail
