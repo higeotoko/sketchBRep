@@ -218,7 +218,7 @@ std::vector<BuildUpPicture> buildUpPictures(const Document& document) {
     draw::placing::Box2 box;
     for (const Item& i : v.items)
       for (const gp_Pnt2d& p : i.points) box.add(p);
-    v.minU = box.x0, v.minV = box.y0 - 5.0 * scale, v.maxU = box.x1, v.maxV = box.y1;
+    v.minU = box.x0, v.minV = box.y0, v.maxU = box.x1, v.maxV = box.y1;
     v.calculationNotes = {"記号・層・厚さ (mm) は部位の構成表と同じ。壁は左が外（内壁は表の順）、屋根・床・天井は上が上。層の厚さだけを縮尺で描いた切り口で、屋根の勾配と、"
                           "柱・根太・垂木の割付は描いていない。"};
     if (lines) v.calculationNotes.push_back("厚さの無い物（仕上げのクロスなど）は、線だけで示す。");
