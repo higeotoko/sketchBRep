@@ -9,10 +9,9 @@
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 
-#include "sbr/Types.h"
+#include "sbr/doc/Document.h"
 
 namespace sbr::doc {
-class Document;
 
 class FoundationStems {
  public:
