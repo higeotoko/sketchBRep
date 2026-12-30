@@ -37,7 +37,7 @@
 
 | 段階 | 結果 |
 |---|---|
-| 計算テスト済み | 新しい `test_finishspec1.cpp` 12 件と、計算テスト全件（550 組を組ごとに分けて実行）@@N@@。`tools/lint/portable_cpp.py` は 0 件 |
+| 計算テスト済み | 新しい `test_finishspec1.cpp` 12 件と、計算テスト全件（550 組を組ごとに分けて実行）：3,449 件のうち合格 3,422・失敗 0・飛ばした物 27。その後に余白の指定を 1 つ外し、finishspec1・Interior・GoldenSheets の 21 件をもう一度通した。`tools/lint/portable_cpp.py` は 0 件 |
 | GUI 自動確認済み | 仮想の画面（Xvfb）で、新しい `gui_finishspec1` 3 件と、関係する interior1・uxreview2・drawhub・beamcheck・loads・detailrest2・mcpaudit1・uifuzz1。offscreen では画面が開く所で止まった（CLAUDE.md に書いてある通り）ので使っていない。GUI の全件は回していない |
 | 目で見た図 | 例題 E・H のコピーに架空の材を入れた実施図の PDF で、仕上材の一覧・部位の構成図・特記仕様書・構造詳細図（仕様）。字の重なりは見当たらない |
 | CI・Windows のビルド | 結果を見ていない |
