@@ -6,10 +6,10 @@
   "building_ordinance": {
     "source": {
       "title": "建築基準法施行条例（昭和46年鹿児島県条例第33号）",
-      "url": "https://www.pref.kagoshima.jp/ah12/documents/83382_20200903205546-1.pdf",
-      "checked_on": "2026-12-24",
+      "url": "http://g-reiki.pref.kagoshima.jp/pref.kagoshima2/reiki_honbun/q701RG00000764.html",
+      "checked_on": "2026-12-31",
       "record": "docs/lanes/ordinance2.md",
-      "citation": "鹿児島県 建築基準法施行条例（平成31年3月22日条例第29号までの版（県のページの PDF））"
+      "citation": "鹿児島県 建築基準法施行条例（最終改正 令和6年3月26日条例第27号、令和6年4月1日施行）"
     },
     "flag_lot": {
       "none": true,
@@ -34,10 +34,10 @@
   "shadow_regulation": {
     "source": {
       "title": "建築基準法施行条例（昭和46年鹿児島県条例第33号） 第27条の2（日影による中高層の建築物の高さの制限）",
-      "url": "https://www.pref.kagoshima.jp/ah12/documents/83382_20200903205546-1.pdf",
-      "checked_on": "2026-12-24",
+      "url": "http://g-reiki.pref.kagoshima.jp/pref.kagoshima2/reiki_honbun/q701RG00000764.html",
+      "checked_on": "2026-12-31",
       "record": "docs/lanes/ordinance2.md",
-      "citation": "鹿児島県 建築基準法施行条例 第27条の2（平成31年3月22日条例第29号までの版（県のページの PDF））"
+      "citation": "鹿児島県 建築基準法施行条例 第27条の2（最終改正 令和6年3月26日条例第27号、令和6年4月1日施行）"
     },
     "default_plane_m": 4.0,
     "rows": [
@@ -70,8 +70,8 @@
   "corner_coverage": {
     "source": {
       "title": "建築基準法施行細則（平成元年鹿児島県規則第5号）",
-      "url": "https://www.pref.kagoshima.jp/ah12/documents/83382_20200908084043-1.pdf",
-      "checked_on": "2026-12-24",
+      "url": "http://g-reiki.pref.kagoshima.jp/pref.kagoshima2/reiki_honbun/q701RG00000765.html",
+      "checked_on": "2026-12-31",
       "record": "docs/lanes/ordinance2.md",
       "citation": "鹿児島県 建築基準法施行細則 第20条"
     },

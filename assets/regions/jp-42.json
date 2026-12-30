@@ -6,10 +6,10 @@
   "building_ordinance": {
     "source": {
       "title": "長崎県建築基準条例（昭和46年条例第57号）",
-      "url": "https://www.pref.nagasaki.jp/uploads/2024/02/1708337852.pdf",
+      "url": "https://krq301.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
       "checked_on": "2026-12-24",
       "record": "docs/lanes/ordinance2.md",
-      "citation": "長崎県建築基準条例（最終改正 令和4年10月14日条例第31号、公布の日施行）"
+      "citation": "長崎県建築基準条例（最終改正 令和6年3月22日条例第19号、令和6年4月1日施行）"
     },
     "flag_lot": {
       "none": true,
@@ -34,10 +34,10 @@
   "shadow_regulation": {
     "source": {
       "title": "長崎県建築基準条例（昭和46年条例第57号） 第26条の3（日影による中高層の建築物の高さの制限）",
-      "url": "https://www.pref.nagasaki.jp/uploads/2024/02/1708337852.pdf",
+      "url": "https://krq301.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
       "checked_on": "2026-12-24",
       "record": "docs/lanes/ordinance2.md",
-      "citation": "長崎県建築基準条例 第26条の3（最終改正 令和4年10月14日条例第31号、公布の日施行）"
+      "citation": "長崎県建築基準条例 第26条の3（最終改正 令和6年3月22日条例第19号、令和6年4月1日施行）"
     },
     "default_plane_m": 4.0,
     "rows": [

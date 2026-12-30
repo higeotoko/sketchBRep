@@ -6,11 +6,12 @@
   "building_ordinance": {
     "source": {
       "title": "東京都建築安全条例（昭和25年東京都条例第89号）",
-      "url": "https://www.reiki.metro.tokyo.lg.jp/",
+      "url": "https://www.reiki.metro.tokyo.lg.jp/reiki/reiki_honbun/g101RG00001306.html",
       "checked_on": "2026-12-02",
       "record": "docs/research/setagaya_rules.md §4",
       "citation": "東京都建築安全条例（令和7年4月1日施行の版、例規集 2026-10-15 内容現在）"
     },
+    "applies": "区市町村が同等以上の条例を定めた所では、都の条例の相当する規定は適用しない（第1条の3）",
     "note": "docs/lanes/region2.md: 角敷地（第2条）・路地状敷地（第3条・第3条の2）・がけ（第6条）は段階1 の行で照らす（敷地の条例の条件）。3階以上の居室（第7条）は2階建てでは掛からない（見ていない）",
     "flag_lot_storeys": {"article": "第3条の2", "width_under_m": 4, "max_storeys": 2, "max_storeys_fire_resistive": 3,
                          "note": "路地状部分の幅員が4m未満の敷地には、階数が3以上の建築物（耐火・準耐火建築物などは4以上）を建ててはならない"},

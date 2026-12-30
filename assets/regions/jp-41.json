@@ -25,6 +25,6 @@
   },
   "shadow_regulation": {
     "unknown": true,
-    "note": "県の解説（抄）に日影の条が無い。例規集（www1.g-reiki.net は 403、sy.pref.saga.lg.jp は接続できない）の本文を読めていない"
+    "note": "例規集の本文に日影の表（第27条の2）がある。まだ値を入れていない（docs/lanes/lawaudit2.md）"
   }
 }
