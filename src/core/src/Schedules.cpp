@@ -148,6 +148,7 @@
 #include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/RebarDetails.h"  // docs/lanes/rebarcorner1.md
 #include "sbr/doc/SheetNotes.h"       // docs/lanes/sheetnotes.md
 #include "sbr/doc/OtherColumns.h"  // lane housefix2
 #include "sbr/doc/OpeningSwing.h"  // lane housefix2
@@ -12407,6 +12408,17 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const std::string name = passage->spec.title;
     const double scale = passage->spec.paperScale;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), scale});
+  }
+  // docs/lanes/rebarcorner1.md: the bars at the joints, the corners, the openings and the 土間, with the list of them (実施図 only).
+  if (!enough())
+  if (construction) {
+    std::vector<draw::Table> beside;
+    if (auto list = rebarListTable(document); !list.rows.empty()) beside.push_back(std::move(list));
+    for (auto& sheet : rebarDetailSheets(document)) {
+      const std::string name = sheet.view.spec.title;
+      const double scale = sheet.view.spec.paperScale;
+      planned.push_back({name, std::nullopt, std::nullopt, std::exchange(beside, {}), std::move(sheet.view), scale});
+    }
   }
   // Lane sheetfix1 (A-6): the 人通口 against the guide's example (保存用 only: SubmissionRules).
   if (!enough())

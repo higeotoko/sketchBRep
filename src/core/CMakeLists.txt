@@ -79,6 +79,11 @@ add_library(sbr_core STATIC
   src/HardwareShapes.cpp  # docs/lanes/jointdraw1.md
   src/DetailInputs.cpp src/EntrancePlatform.cpp  # docs/lanes/partdetail2.md
   src/DetailSheet.cpp src/StairDetails.cpp src/StepDetails.cpp src/DeckDetails.cpp  # docs/lanes/partdetail2.md
+  src/RebarPanels.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarJoints.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarOpenings.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarEarthFloors.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarList.cpp  # docs/lanes/rebarcorner1.md
   src/FoundationPiles.cpp  # docs/lanes/pile1.md
   src/PileSheets.cpp  # docs/lanes/pile2.md
   src/AtticStorage.cpp  # docs/lanes/rebarloft.md
