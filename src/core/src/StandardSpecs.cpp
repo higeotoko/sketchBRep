@@ -531,8 +531,13 @@ std::map<std::string, std::string> standardFacts(const Document& document) {
     addOnce(grades, text(rebarOf(p), "grade"));
   }
   one("foundation", kinds);
-  one("concrete_fc", strengths);
-  one("rebar_grade", grades);
+  // (codereview17: a plan that has none makes it unknown: the other's is not its)
+  const auto everyPlan = [&](const char* key) {
+    const auto plans = foundationPlans(document);
+    return std::all_of(plans.begin(), plans.end(), [&](const PlanOf& p) { return !text(rebarOf(p), key).empty(); });
+  };
+  if (everyPlan("concrete_fc")) one("concrete_fc", strengths);
+  if (everyPlan("grade")) one("rebar_grade", grades);
   double thickest = 0;
   std::map<std::string, double> through;  // the 人通口's bars: known when every one of them has it
   std::set<std::string> lacking;
@@ -617,6 +622,48 @@ std::vector<StandardMark> standardMarks(const Document& document) {
   return out;
 }
 
+namespace {
+// The bars the 人通口's lengths are times of, those that have the length: 「13・16」 ("" of another input).
+std::string barsOf(const Document& document, const std::string& field) {
+  if (!ofFamily(field, kPassage)) return {};
+  std::vector<std::string> out;
+  for (const PlanValue& v : passageValues()) {
+    if (keyOf(field) != v.key || !v.times) continue;
+    for (const PlanOf& p : foundationPlans(document))
+      for (const json& passage : passagesOf(p))
+        if (const json bars = partOf(passage, "reinforcement"); !text(bars, v.key).empty()) {
+          const auto d = diaOf(bars, v.times);
+          addOnce(out, d ? figure(*d) : std::string("?"));
+        }
+  }
+  std::sort(out.begin(), out.end());
+  return joined(out, "・");
+}
+}  // namespace
+
+std::map<std::string, std::string> standardMarkProblems(const Document& document) {
+  return document.kept<std::map<std::string, std::string>>("standard_mark_problems", [&document] {
+    std::map<std::string, std::string> out;
+    const std::vector<StandardMark> marks = standardMarks(document);
+    if (marks.empty()) return out;
+    const json all = marksJson(document);
+    const auto facts = standardFacts(document);
+    for (const StandardMark& m : marks) {
+      const json& kept = all.at(m.field);
+      StandardRow row;
+      row.standing = m.standing, row.when = text(kept, "when");
+      if (!kept.contains("when"))  // (a mark from before the condition was kept with it)
+        for (const StandardRow& r : standardSpecs().rows)
+          if (r.id == m.row) row.when = r.when;
+      std::string problem = standardRowProblem(row, facts);
+      if (const std::string put = text(kept, "bars"), now = barsOf(document, m.field); problem.empty() && !put.empty() && put != now)
+        problem = "径の倍数で入れた長さです。入れた時の鉄筋の径は " + put + "、今は " + now;
+      if (!problem.empty()) out[m.field] = problem;
+    }
+    return out;
+  });
+}
+
 void dropTypedOverMarks(Modeler& modeler) {
   json fields = marksJson(modeler.document());
   if (fields.empty()) return;
@@ -655,10 +702,11 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
     if (!chosen.emplace(p.field, &*row).second) return Status::failure("「" + field->label + "」が 2 回選ばれています");
   }
   json marks = json::object();
-  for (const StandardMark& m : standardMarks(modeler.document()))
-    marks[m.field] = {{"value", m.value}, {"row", m.row}, {"source", m.source}, {"at", m.at}, {"url", m.url}, {"standing", m.standing}};
+  const json had = marksJson(modeler.document());
+  for (const StandardMark& m : standardMarks(modeler.document())) marks[m.field] = had.at(m.field);  // with its condition
   const auto mark = [&](const std::string& field, const std::string& value, const StandardRow& r) {
-    marks[field] = {{"value", value}, {"row", r.id}, {"source", r.source + " " + r.version}, {"at", r.at}, {"url", r.url}, {"standing", r.standing}};
+    marks[field] = {{"value", value}, {"row", r.id}, {"source", r.source + " " + r.version}, {"at", r.at}, {"url", r.url}, {"standing", r.standing}, {"when", field == kSourceField ? std::string() : r.when}};
+    if (const std::string bars = barsOf(modeler.document(), field); !bars.empty()) marks[field]["bars"] = bars;
   };
 
   auto& history = modeler.history();
@@ -1038,6 +1086,8 @@ std::vector<StandardOpen> standardExtras(const Document& document, const std::ve
 namespace {
 std::string noteOf(const Document& document, const std::vector<std::vector<std::string>>& texts) {
   std::vector<std::pair<std::string, std::string>> by;  // a paper -> its items
+  std::string asked;  // those whose condition the model no longer fits
+  const auto problems = standardMarkProblems(document);
   for (const StandardMark& m : standardMarks(document)) {
     if (m.field == kSourceField) continue;
     const StandardField* field = standardField(m.field);
@@ -1056,6 +1106,11 @@ std::string noteOf(const Document& document, const std::vector<std::vector<std::
              std::any_of(values.begin(), values.end(), [&](const std::string& value) { return says(value) && (letters(value) >= 6 || says(field->paper.empty() ? field->label : field->paper)); });
     });
     if (!found) continue;
+    if (const auto p = problems.find(m.field); p != problems.end()) {
+      const std::string one = field->label + "（" + p->second + "）";
+      if (!has(asked, one)) asked += (asked.empty() ? "" : "、") + one;
+      continue;
+    }
     auto it = std::find_if(by.begin(), by.end(), [&](const auto& b) { return b.first == m.source; });
     if (it == by.end()) it = by.insert(by.end(), {m.source, {}});
     const std::string item = field->label + "（" + m.at + "）";  // (two balconies with the same value: once)
@@ -1063,7 +1118,9 @@ std::string noteOf(const Document& document, const std::vector<std::vector<std::
   }
   std::string out;
   for (const auto& [paper, items] : by) out += (out.empty() ? "" : "、") + items + "＝" + paper;
-  return out.empty() ? out : "標準の仕様による値：" + out + "。";
+  if (!out.empty()) out = "標準の仕様による値：" + out + "。";
+  if (!asked.empty()) out += "要確認：標準の仕様から入れた値で、その標準の条件が今のモデルと合わない物：" + asked + "。";
+  return out;
 }
 void addNote(std::vector<std::string>& notes, std::string note) {
   if (!note.empty() && std::find(notes.begin(), notes.end(), note) == notes.end()) notes.push_back(std::move(note));

@@ -73,6 +73,9 @@ struct StandardMark {
   std::string field, value, row, source, at, url, standing;  // source with its edition; at: the clause and page
 };
 std::vector<StandardMark> standardMarks(const Document& document);
+// docs/lanes/codereview17.md: of those marks, the ones whose condition the model no longer fits (another grade, strength, depth of digging, a
+// 人通口's bar other than the one the length is times of), by the input: why. The value stays; the drawings ask to look again.
+std::map<std::string, std::string> standardMarkProblems(const Document& document);
 
 struct StandardPick {
   std::string field, row;
@@ -108,7 +111,7 @@ std::vector<StandardOpen> standardExtras(const Document& document, const std::ve
                                          const StandardTable& table = standardSpecs());
 
 // 「標準の仕様による値：足場（公共建築木造工事標準仕様書 …）」: one note on a table or drawing that writes such a value; nothing
-// without a mark.
+// without a mark. One whose condition is gone (standardMarkProblems) is asked in it instead: 「要確認：標準の条件が …」.
 void noteStandardValues(const Document& document, draw::Table& table);
 void noteStandardValues(const Document& document, draw::View& view);
 }  // namespace sbr::doc

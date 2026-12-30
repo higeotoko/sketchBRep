@@ -540,7 +540,12 @@ std::string placesLine(const char* what, const std::vector<std::string>& places)
   const std::string count = std::to_string(places.size()) + " か所";
   if (places.size() > 6) return std::string(what) + "：" + count;
   std::string s;
-  for (const auto& p : places) s += (s.empty() ? "" : "、") + p;
+  for (std::size_t k = 0; k < places.size();) {  // (the same words, of columns with no place of their own, once)
+    std::size_t n = 1;
+    while (k + n < places.size() && places[k + n] == places[k]) ++n;
+    s += (s.empty() ? "" : "、") + places[k] + (n > 1 ? " " + std::to_string(n) : std::string());
+    k += n;
+  }
   return std::string(what) + "：" + s + "（" + count + "）";
 }
 std::vector<std::string> placesLines(const JointUse& use) {
@@ -553,6 +558,11 @@ std::vector<std::string> placesLines(const JointUse& use) {
   }
   if (!many.empty()) out.insert(out.begin(), many + "（位置は柱頭柱脚金物算定平面図の " + use.mark + "）");
   return out;
+}
+
+// The method, and the product when one is given (set_joint_products): the figure is the Zマーク's shape all the same.
+std::string methodLine(const JointUse& use) {
+  return use.name + "（同等以上）" + (use.product.empty() ? std::string() : "。製品（入力）：" + use.product + "（図は Zマーク表示金物の形。寸法・ボルトは製品の図による）");
 }
 
 enum class Way { None, Clamp, Dowel, Corner, Tee, Gable, Strap, Strip, HoldDown };
@@ -741,7 +751,7 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
     for (double h : holes) a.dim(-half, from, -half, foot + h, -60, 0), from = foot + h;
     f.title = title;
     f.lines = placesLines(use);
-    f.lines.insert(f.lines.begin(), use.name + "（同等以上）。土台・基礎・アンカーは、全体を描いた柱脚の図と同じ");
+    f.lines.insert(f.lines.begin(), methodLine(use) + "。土台・基礎・アンカーは、全体を描いた柱脚の図と同じ");
     finish(f);
     return f;
   }
@@ -785,7 +795,7 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
   add(a.view, std::move(b), bAt, 0);
   f.title = title + "　（全体）";
   f.lines = placesLines(use);
-  f.lines.insert(f.lines.begin(), use.name + "（同等以上）");
+  f.lines.insert(f.lines.begin(), methodLine(use));
   f.lines.push_back("部品（1 か所）：引き寄せ金物 " + std::string(two ? "2" : "1") + "、六角ボルト M12・ナット・角座金 W4.5×40 各 " + std::to_string(bolts) + "、アンカーボルト " +
                     bolt16.name + "・ナット・座金 各 " + (two ? "2" : "1"));
   f.lines.push_back("アンカーボルト " + bolt16.name + "（引き寄せ金物用）：" + spec.holdWords().substr(spec.holdWords().find("・") + std::string("・").size()) + "、長さ " +
@@ -988,7 +998,7 @@ Figure columnEnd(const JointFigureInput& in, const JointUse& use, bool sill, boo
   if (way == Way::None) {
     f.lines.insert(f.lines.begin(), "金物：N値計算の結果が無いので 未決定（ほぞだけを描いた）");
   } else {
-    f.lines.insert(f.lines.begin(), use.name + "（同等以上）");
+    f.lines.insert(f.lines.begin(), methodLine(use));
     if (way == Way::Clamp) f.lines.push_back("短ほぞを差して、かすがいを打つ");
     if (way == Way::Dowel) f.lines.push_back(tenons < kLongTenon ? "長ほぞの長さは 未入力（標準の例の 90 は、この納まりに入らない）" : "長ほぞの長さは 90（標準の例）");
     if (way == Way::Strap) {

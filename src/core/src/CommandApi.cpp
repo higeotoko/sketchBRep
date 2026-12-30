@@ -8300,7 +8300,10 @@ const std::vector<CommandDef>& commands() {
        "table; never a product (set_joint_products names products per mark). One undo step.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}}, "required": ["items"]}),
        [](doc::Modeler& m, const json& a) {
-         const json rows = json::parse(must(construction::columnNValues(m.document()))).value("columns", json::array());
+         const json values = json::parse(must(construction::columnNValues(m.document())));
+         json rows = values.value("columns", json::array());
+         const json others = values.value("others", json::array());  // (codereview17: the columns with no bearing wall by their place too)
+         for (const json& c : others) rows.push_back(c);
          std::map<std::string, std::string> items;
          for (const json& it : arg(a, "items")) {
            const std::string mark = textOr(it, "mark", "");
@@ -8830,7 +8833,7 @@ const std::vector<CommandDef>& commands() {
        "[{row, value, unit, source (name, edition, clause, page), url, read, standing (public_standard / association / manufacturer "
        "/ example), confirm (what the model cannot tell: ask the person), note}], not_usable (rows that do not fit here with 'problem'; law_minimum: the law's least, to compare "
        "with, never a recommendation)}], 'extras' (inputs written on the sheets only when given, with a row), 'standards_in' (the "
-       "values put in this way), 'counts'. 'purpose' construction (default) or submit. Makes that whole drawing set to look at: a minute or "
+       "values put in this way; 'problem': the model no longer fits the condition it was put in under, ask the person), 'counts'. 'purpose' construction (default) or submit. Makes that whole drawing set to look at: a minute or "
        "two. Read only. Show the person the choices and their sources; put in with apply_standard_specs what they choose. A field "
        "'detail.<part>.<key>#<id>' is that object's (detail_inputs); foundation_passage.* are the 人通口 given by hand (figures times the "
        "bar go in as mm), foundation_deep.* the places dug down.",

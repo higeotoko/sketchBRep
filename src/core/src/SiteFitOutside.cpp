@@ -21,6 +21,7 @@
 #include <Standard_Failure.hxx>
 #include <TopoDS_Shape.hxx>
 
+#include "DrainHeights.h"
 #include "sbr/doc/Counted.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Lighting.h"
@@ -240,8 +241,15 @@ void unitFits(const Document& document, std::vector<SiteFit>& out) {
 // --- the pipes through or under a porch, a stair, a balcony ---
 void pipeFits(const Document& document, std::vector<SiteFit>& out) {
   std::vector<PipeRun> runs;
+  std::map<ObjectId, std::string> open;  // what a drain's height wants
   for (PipeRun& r : serviceRunsIn(document))
-    if (r.system != "power" && document.isVisible(r.id)) runs.push_back(std::move(r));
+    if (r.system != "power" && document.isVisible(r.id)) {
+      // (codereview17: a drain drawn level by its slope and its basin's 管底, as the sleeves and the clashes have it)
+      DrainHeights heights = drainHeights(document, r);
+      r.points = std::move(heights.points);
+      if (!heights.open.empty()) open[r.id] = heights.open;
+      runs.push_back(std::move(r));
+    }
   if (runs.empty()) return;
   constexpr double kUnder = 200.0;  // as a drain's (drain_under_porch)
   constexpr double kThrough = 20.0;
@@ -302,12 +310,15 @@ void pipeFits(const Document& document, std::vector<SiteFit>& out) {
     const std::string thing = nameOf(o, kind == "porch" ? "ポーチ" : kind == "stair" ? "階段" : "バルコニー");
     for (const auto& [pipe, length] : lengths) {
       std::vector<ObjectId> all = ids[pipe];
+      std::string height;
+      for (const ObjectId& id : all)
+        if (const auto it = open.find(id); it != open.end()) height = "（管の高さは " + it->second + " が未入力で、描いた線の高さで見た）";
       all.push_back(o.id);
       if (length[0] > kThrough)
-        add(out, "pipe_through_steps", at.at(pipe), pipe + "が、" + thing + (kind == "porch" ? " の床・段の中を " : kind == "stair" ? " の段・側板の中を " : " の床・手すりの中を ") + whole(length[0]) + " mm 通る",
+        add(out, "pipe_through_steps", at.at(pipe), pipe + "が、" + thing + (kind == "porch" ? " の床・段の中を " : kind == "stair" ? " の段・側板の中を " : " の床・手すりの中を ") + whole(length[0]) + " mm 通る" + height,
             "管を" + thing + " の外へ回すか、高さを変えます", std::move(all));
       else if (length[1] > kUnder)
-        add(out, "pipe_through_steps", at.at(pipe), pipe + "が、" + thing + " の床・段の下を " + whole(length[1]) + " mm 通る（コンクリートの下で、点検も取り替えもできない）",
+        add(out, "pipe_through_steps", at.at(pipe), pipe + "が、" + thing + " の床・段の下を " + whole(length[1]) + " mm 通る（コンクリートの下で、点検も取り替えもできない）" + height,
             "管を床・段の外へ回すか、さや管に入れるかを決めます", std::move(all));
     }
   }
