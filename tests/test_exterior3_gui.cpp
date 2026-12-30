@@ -159,7 +159,8 @@ void Exterior3Gui::putStraightOnTheSite() {
   type(QStringLiteral("600"));
   QVERIFY2(works().works.size() == 4, qPrintable(w.lastError()));
   double least = 0;
-  for (const auto& p : works().works[3].points) least = std::min(least, p[0]);
+  const auto all = works();  // (kept: a range over a member of what a call returns reads what is gone)
+  for (const auto& p : all.works[3].points) least = std::min(least, p[0]);
   QVERIFY2(std::abs(least + 600) < 40, qPrintable(QString::number(least)));
   if (const QString shot = qEnvironmentVariable("SBR_EXTERIOR3_SHOT"); !shot.isEmpty()) QTest::qWait(300), w.screen()->grabWindow(w.winId()).save(shot);  // to look at
   // A wrong one is told and leaves nothing.

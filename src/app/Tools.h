@@ -16,6 +16,7 @@
 #include <gp_Ax1.hxx>
 #include <gp_Pln.hxx>
 
+#include "OpeningFollowUi.h"
 #include "FollowGhost.h"  // lane perf6
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
@@ -1571,6 +1572,7 @@ class MoveTool : public TransformTool {
     TopoDS_Shape box;  // the hole as it is, world
   };
   std::optional<OpeningGrab> opening_;
+  OpeningGhost frameFollow_;  // lane guide2: what of the frame goes along
   std::optional<OpeningGrab> openingAt(const ToolEvent& e);
   // The part of the move that lies in the wall's face.
   gp_Vec openingDelta() const;

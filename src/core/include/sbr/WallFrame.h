@@ -8,6 +8,7 @@
 // is made by the same generator, with the same rules, as one from a grid. The beams that carry a second storey's column
 // over a room are sized from the section table by the reference check (check_upper_column_beams) when the timber is
 // known, else told as 要確認.
+#include <vector>
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -31,4 +32,8 @@ nlohmann::json wallFrameMembers(const doc::Document& d, const std::string& frame
 // frame_from_walls (read back): each frame made from walls: its record, the members per wall now, and whether the walls
 // still read as they did (stale: what changed).
 nlohmann::json frameFromWalls(const doc::Modeler& m);
+// Lane guide2: the frames made from the walls that agree with them now (frameFromWalls' stale false); and one's record with the
+// walls as they are, "" when it cannot be read: an opening whose columns went along leaves the frame in step with its walls.
+std::vector<std::string> framesInStepWithWalls(const doc::Modeler& m);
+std::string frameRecordInStep(const doc::Modeler& m, const std::string& frame);
 }  // namespace sbr::construction

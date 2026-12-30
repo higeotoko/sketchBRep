@@ -986,4 +986,22 @@ json frameFromWalls(const doc::Modeler& m) {
   }
   return json{{"frames", frames}};
 }
+
+std::vector<std::string> framesInStepWithWalls(const doc::Modeler& m) {
+  std::vector<std::string> out;
+  for (const auto& f : frameFromWalls(m).value("frames", json::array()))
+    if (!f.value("stale", true)) out.push_back(f.value("frame", std::string()));
+  return out;
+}
+
+std::string frameRecordInStep(const doc::Modeler& m, const std::string& frame) {
+  const Object* o = m.document().find(frame);
+  const auto* g = o ? std::get_if<doc::GroupNode>(&o->recipe.base) : nullptr;
+  if (!g) return {};
+  json manifest = json::parse(g->constructionFrame, nullptr, false);
+  if (!manifest.is_object() || !manifest.contains("inputs") || !manifest["inputs"].contains("from_walls")) return {};
+  json& record = manifest["inputs"]["from_walls"];
+  record["decided"] = wallFrameInputs(m, record.value("options", json::object()), frame).at("report").at("decided");
+  return manifest.dump();
+}
 }  // namespace sbr::construction

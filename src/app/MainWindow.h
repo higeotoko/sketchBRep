@@ -19,6 +19,7 @@
 #include "Viewport.h"
 #include "sbr/doc/Lighting.h"  // lane light1
 #include "sbr/doc/Switchboard.h"  // lane refcompare5
+#include "sbr/doc/EditEffects.h"
 #include "sbr/doc/Modeler.h"
 
 class QAction;
@@ -642,6 +643,21 @@ class MainWindow : public QMainWindow, public ToolHost {
   QPushButton* wallFrameStaleChip_ = nullptr;
   QTimer* wallFrameStaleTimer_ = nullptr;
   void setUpWallFrameStaleChip();
+  // Lane guide2 (OpeningFollowUi.cpp): the frame that went along with an opening, what could not and why, and its checks.
+  void setUpFrameFollowChip();
+  void frameFollowed();
+  void frameChecksRead();
+  void fillFrameFollowChip();
+  QPushButton* frameFollowChip_ = nullptr;
+  QTimer* frameFollowTimer_ = nullptr;
+  long long frameFollowRevision_ = 0;
+  QString frameFollowSaid_;
+  std::vector<doc::Modeler::FrameFollowed> frameFollowLast_;
+  std::optional<doc::EditEffects> frameFollowEffects_;
+  std::future<doc::EditEffects> frameFollowJob_;
+  std::shared_ptr<std::atomic<bool>> frameFollowStop_;
+  std::shared_ptr<const doc::Document> frameFollowCopy_;
+  void stopFrameChecks();
   void checkWallFrameStale();
   // Lane roofux1fix: the same for a frame whose roof changed since it was made (check_frame MOD-03).
   QPushButton* roofFrameStaleChip_ = nullptr;
