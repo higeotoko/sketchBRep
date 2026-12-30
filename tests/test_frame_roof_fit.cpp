@@ -500,3 +500,22 @@ TEST_F(Stepped, AnOverhangUnderTheHigherRoofIsTold) {
   EXPECT_TRUE(warns(r, "高い方の屋根の下に入っています")) << r.value("warnings", json::array()).dump();
   EXPECT_TRUE(warns(r, "wall_sides"));
 }
+
+// Lane shapes3 (E-3, E-4): a house 3.7 wide on lines 0 / 900 / 1,900 / 2,800 / 3,700 with a last bay of 500 (狭小). The ridge (1,850)
+// stood 50 beside the 1,900 line's 母屋, each with its own 小屋束; the corner 火打 ran through the 大引 500 from the wall.
+TEST_F(Stepped, ARidgeBesideAGridLineAndANarrowLastBay) {
+  const auto inputs = [](double) {
+    return json{{"axes", {{"x", {0, 900, 1900, 2800, 3700}}, {"y", {0, 1000, 2000, 3000, 4000, 5000, 5500}}}}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "y"}};
+  };
+  call("generate_frame", {{"inputs", inputs(0)}, {"preview", false}, {"expected_revision", m.history().revision()}});
+  double z = 0;
+  for (const auto& [key, o] : byKey())
+    if (o->attributes.count("kind") && o->attributes.at("kind") == "eave_beam") z = std::max(z, box(*o)[5]);
+  EXPECT_TRUE(m.history().undo());
+  call("create_roof", {{"outline", json::array({{0, 0}, {3700, 0}, {3700, 5500}, {0, 5500}})}, {"kind", "gable"}, {"height", z}, {"pitch", 4}, {"eave", 400}, {"gable_eave", 200}, {"gable_sides", {0, 2}}});
+  frame(inputs(0));
+  std::string first;
+  EXPECT_EQ(clashes(&first), 0) << first;
+  EXPECT_EQ(parts("roof/fit/", "ridge").size(), 1u);
+  EXPECT_EQ(parts("roof/fit/", "purlin").size(), 2u);  // 900 and 2,800
+}

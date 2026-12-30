@@ -1792,7 +1792,26 @@ std::optional<std::pair<double, double>> spanOverWalls(const doc::Document& docu
 }
 void clipToWindow(View& view, const std::array<double, 4>& w) {
   std::vector<Item> kept;
+  // Lane shapes3 (E-2): on a plan with symbols (a 伏図 drawn in parts) a mark standing on the window's edge - a bolt's ○, a column's
+  // □ and its × - is no member to be cut: halved, it was a shape the legend has not. Whole where its middle is inside, else left out.
+  const auto smallMark = [&](const std::vector<gp_Pnt2d>& points) -> std::optional<bool> {
+    if (view.symbols.empty() || points.size() < 2) return std::nullopt;
+    double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
+    bool out = false, in = false;
+    for (const auto& p : points) {
+      u0 = std::min(u0, p.X()), v0 = std::min(v0, p.Y()), u1 = std::max(u1, p.X()), v1 = std::max(v1, p.Y());
+      (inWindow(p, w) ? in : out) = true;
+    }
+    constexpr double kMark = 250.0;
+    if (!in || !out || u1 - u0 > kMark || v1 - v0 > kMark) return std::nullopt;
+    return inWindow(gp_Pnt2d((u0 + u1) / 2, (v0 + v1) / 2), w);
+  };
   for (Item& i : view.items) {
+    if (i.kind == Item::Kind::Line || i.kind == Item::Kind::Fill || (i.kind == Item::Kind::Polyline && i.closed))
+      if (const auto whole = smallMark(i.points)) {
+        if (*whole) kept.push_back(std::move(i));
+        continue;
+      }
     switch (i.kind) {
       case Item::Kind::Line:
         if (i.points.size() >= 2)

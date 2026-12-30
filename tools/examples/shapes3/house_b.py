@@ -25,7 +25,7 @@ two = [
 def skip(h, c):
     ids = {r["name"]: r["id"] for r in h("list_rooms", brief=True)["rooms"]}
     h("lower_floor", room=ids["居間"], drop=300, dig=True, keep_ceiling=True)
-    r = h("lower_floor", _may_fail=True, room=ids["書斎"], drop=300, method="beams", keep_ceiling=True)
+    r = h("lower_floor", _may_fail=True, room=ids["書斎"], drop=90, method="beams", keep_ceiling=True)
     if r: print("      ", r.get("text"), r.get("misfits"), r.get("problems"))
 
 

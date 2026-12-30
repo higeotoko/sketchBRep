@@ -3928,7 +3928,7 @@ struct Plan {
                            "。境界受け材を生成。床組厚差=" + keyNumber(ply - section("joist").depth) +
                            " mm（同じ計画FL）。");
       }
-      const double d = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
+      const double corner = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
       int k = 0, omitted = 0, kept = 0;
       // At each outer corner (出隅), across the corner inside (lane lshape: an L's five as a rectangle's four; the
       // 入隅 gets none, its inside is three bays round).
@@ -3954,6 +3954,7 @@ struct Plan {
             continue;
           }
           ++kept;
+          const double d = cornerBrace(x(i), y(j), sx, sy, corner, beamZ);  // lane shapes3
           member("horizontal_brace",
                  "floor/" + std::to_string(floor) + "/horizontal_brace/" + std::to_string(k++),
                  gp_Pnt(x(i) + sx * d, y(j), beamZ), gp_Pnt(x(i), y(j) + sy * d, beamZ), ref, ref, stage);
@@ -5149,6 +5150,30 @@ struct Plan {
       warnings.push_back("屋根「" + name + "」の軒やけらばの出が、" + line + " 通りを越えて高い方の屋根の下に入っています（屋根と小屋組が重なります）。"
                          "屋根の編集（change_roof）で、その通りの辺を壁に当たる辺（wall_sides、出なし）にしてから、架構を作り直します。");
   }
+  // Lane shapes3 (E-4): how long a 火打 across the corner (px, py) can be along each side, `d` asked: where a bay beside the corner
+  // is narrow (500 at the end of a grid of 1,000) the beam on the next line runs through it. It stops short of that beam; under
+  // 300 there is no room for one (as asked: check_frame COM-01 tells).
+  int cornerBracesShortened = 0;
+  double cornerBrace(double px, double py, double sx, double sy, double d, double z) {
+    const geom::Section own = section("horizontal_brace");
+    double fits = d;
+    for (const auto& p : pieces) {
+      if (!p.hardware.empty() || p.role == "horizontal_brace" || p.role == "floor_sheathing" || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
+      if (p.from.Z() - p.section.depth > z - 1 || p.from.Z() < z - own.depth + 1) continue;
+      for (const bool alongX : {true, false}) {
+        if (std::abs(alongX ? p.from.Y() - p.to.Y() : p.from.X() - p.to.X()) > 1e-6) continue;
+        const double away = alongX ? (p.from.Y() - py) * sy : (p.from.X() - px) * sx;
+        const double u = alongX ? (p.from.X() - px) * sx : (p.from.Y() - py) * sy, v = alongX ? (p.to.X() - px) * sx : (p.to.Y() - py) * sy;
+        if (away < 100 || std::max(u, v) < 1 || std::min(u, v) > d) continue;
+        if (std::min(u, v) + away > d + own.width) continue;  // it starts past the 火打
+        const double room = away - p.section.width / 2 - own.width * std::sqrt(.5) - 1;
+        if (room < fits) fits = room;
+      }
+    }
+    if (fits > d - 1 || fits < 300) return d;
+    ++cornerBracesShortened;
+    return fits;
+  }
   // The 小屋組 of one roof: what stands on the beams (made before, fitBeams()).
   json fitRoof(const construction::RoofFit& fit, const RoofZone& zone) {
     const std::string stage = "小屋組", prefix = "roof/fit/" + fit.id, ref = zone.ref;
@@ -5299,6 +5324,9 @@ struct Plan {
     // Lane workset2 (例題K): the parts of a 母屋's level line where no 棟木 runs. The line of a ridge that stops short (an L's,
     // where the higher wing's plane goes on up) goes on as a 母屋: with the whole line taken for the ridge by its middle, the
     // rafters past the ridge's end were left without it.
+    // Lane shapes3 (E-3): a 棟木 off the grid (a width that is no even number of bays) stands beside the grid line's 母屋: closer than
+    // both can stand apart (their half widths and 100 between), the 棟木 carries the rafters there and no 母屋 is made.
+    const double beside = (ridge.width + purlin.width) / 2 + 100;
     const auto besideRidges = [&](const gp_Pnt& a, const gp_Pnt& b) {
       const gp_Vec along(a, b);
       const double length = along.Magnitude();
@@ -5307,7 +5335,7 @@ struct Plan {
         if (l.kind != construction::RoofFitLine::Kind::Ridge) continue;
         const double p = gp_Vec(a, l.from).Dot(along) / length, q = gp_Vec(a, l.to).Dot(along) / length;
         const auto off = [&](const gp_Pnt& r, double t) { return r.Distance(a.Translated(along * (t / length))); };
-        if (off(l.from, p) < 1 && off(l.to, q) < 1) taken.emplace_back(std::min(p, q), std::max(p, q));
+        if (std::abs(q - p) > 1 && off(l.from, p) < beside && off(l.to, q) < beside) taken.emplace_back(std::min(p, q), std::max(p, q));
       }
       std::sort(taken.begin(), taken.end());
       double from = 0;
@@ -5650,7 +5678,8 @@ struct Plan {
         if (std::any_of(noboriCorners.begin(), noboriCorners.end(), [&](const json& c) { return c.at("key") == key; })) continue;
         noboriCorners.push_back({{"zone", zone.name}, {"key", key}, {"at", {x(i), y(j), z}}, {"diaphragm", opt.diaphragm}});
         if (opt.diaphragm != "hiuchi") continue;
-        member("horizontal_brace", key, gp_Pnt(x(i) + sx * d, y(j), z), gp_Pnt(x(i), y(j) + sy * d, z), zone.ref, zone.ref,
+        const double e = cornerBrace(x(i), y(j), sx, sy, d, z);  // lane shapes3
+        member("horizontal_brace", key, gp_Pnt(x(i) + sx * e, y(j), z), gp_Pnt(x(i), y(j) + sy * e, z), zone.ref, zone.ref,
                "小屋組");
       }
   }
@@ -6150,6 +6179,16 @@ struct Plan {
           if (t1 - t0 < 100) continue;
           const gp_Pnt a(ox - gy * t0, oy + gx * t0, zp - plumb), b(ox - gy * t1, oy + gx * t1, zp - plumb);
           if (onLine((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2) || alongUpperWall(a, b)) continue;
+          // lane shapes3 (E-3): beside a 棟木 off the grid line, closer than both can stand: the 棟木 is there
+          if (std::any_of(lineMembers.begin(), lineMembers.end(), [&](const LineMember& m) {
+                const auto& l = *m.line;
+                const gp_Vec2d d(l.to.X() - l.from.X(), l.to.Y() - l.from.Y()), w(b.X() - a.X(), b.Y() - a.Y());
+                const gp_Pnt2d c((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
+                const double t = gp_Vec2d(gp_Pnt2d(l.from.X(), l.from.Y()), c).Dot(d) / d.SquareMagnitude();
+                return l.kind == construction::RoofFitLine::Kind::Ridge && std::abs(d.Crossed(w)) < 1e-3 * d.Magnitude() * w.Magnitude() && t > 0 && t < 1 &&
+                       c.Distance(gp_Pnt2d(l.from.X() + t * d.X(), l.from.Y() + t * d.Y())) < (m.width + purlinSec.width) / 2 + 100;
+              }))
+            continue;
           const bool wall = onOutline(a, b);
           const bool asked = (opt.purlins == "middle" && middle && *middle == n) ||
                              (opt.purlins == "lines" && opt.purlinLines.count(gridName));
@@ -7143,8 +7182,9 @@ struct Plan {
           while (area.cell(ei + (sx > 0 ? 1 : -1), cj)) ei += sx > 0 ? 1 : -1;
           while (area.cell(ci, ej + (sy > 0 ? 1 : -1))) ej += sy > 0 ? 1 : -1;
           const double wide = std::min(std::abs(x(sx > 0 ? ei + 1 : ei) - x(i)), std::abs(y(sy > 0 ? ej + 1 : ej) - y(j)));
-          const double d = std::min(most, wide * .4);
+          double d = std::min(most, wide * .4);
           if (d < most - 1) ++shortened;
+          else d = cornerBrace(x(i), y(j), sx, sy, d, z);  // lane shapes3
           member("horizontal_brace", zone.prefix + "/horizontal_brace/" + std::to_string(i) + "/" + std::to_string(j),
                  gp_Pnt(x(i) + sx * d, y(j), z), gp_Pnt(x(i), y(j) + sy * d, z), zone.ref, zone.ref, "小屋組");
           ++made;
@@ -7615,6 +7655,9 @@ struct Plan {
     lowFraming();  // lane refbuild3
     roofParts();
     roofBraces();     // lane roofframe (D-6)
+    if (cornerBracesShortened)
+      warnings.push_back("隅の火打 " + std::to_string(cornerBracesShortened) + " 本は、隅の隣の間が狭く、次の通りの横架材に当たるので短くしました（その手前まで）。"
+                         "効くかどうかは設計で確かめます（要確認）。");
     rafterHangers();  // lane roofframe (D-7)
     gableFill();      // lane roofframe (D-23)
     roofSway();       // lane sway1: 小屋貫・桁行筋かい between the 小屋束 (令46条3項・平28国交告691号 第三号ホ)

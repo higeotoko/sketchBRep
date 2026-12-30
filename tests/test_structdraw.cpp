@@ -288,3 +288,40 @@ TEST_F(StructDraw, FloorPlanDrawsTheJoistsDashed) {
   for (const auto& mk : v.members) marked |= mk.role == "joist";
   EXPECT_TRUE(marked) << "the joists keep their marks";
 }
+
+// Lane shapes3 (E-2): a plan drawn in parts is cut at a line; a mark standing on the cut (an anchor bolt's ○, a column's □) was
+// halved by it, a shape no legend has (the set's check stopped on it). A mark is whole on the part its middle is in.
+TEST_F(StructDraw, NoMarkIsHalvedAtTheLineAPlanIsPartedAt) {
+  house();
+  auto spec = *draw::framingView(m.document(), "foundation", "", false, {});
+  spec.paperScale = 50;
+  using Box = std::array<double, 4>;
+  const auto marks = [&](const draw::View& v) {  // the closed outlines no larger than 250
+    std::vector<Box> out;
+    for (const auto& i : v.items) {
+      if ((i.kind != draw::Item::Kind::Polyline || !i.closed) && i.kind != draw::Item::Kind::Fill) continue;
+      Box b{1e300, 1e300, -1e300, -1e300};
+      for (const auto& p : i.points) b = {std::min(b[0], p.X()), std::min(b[1], p.Y()), std::max(b[2], p.X()), std::max(b[3], p.Y())};
+      if (b[2] - b[0] < 250 && b[3] - b[1] < 250) out.push_back(b);
+    }
+    return out;
+  };
+  const auto whole = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(whole);
+  const auto all = marks(*whole);
+  ASSERT_GT(all.size(), 10u);
+  int cutThrough = 0;
+  for (const double line : {M, 2 * M, 2 * M + 20, 3 * M - 200}) {
+    for (const Box& b : all) cutThrough += b[1] < line - 5 && b[3] > line + 5;
+    spec.window = std::array<double, 4>{-3000, line, 9000, 9000};
+    const auto part = draw::makeView(m.document(), spec);
+    ASSERT_TRUE(part);
+    for (const Box& b : marks(*part))
+      EXPECT_TRUE(std::any_of(all.begin(), all.end(), [&](const Box& a) {
+        double off = 0;
+        for (int k = 0; k < 4; ++k) off = std::max(off, std::abs(a[k] - b[k]));
+        return off < 1;
+      })) << "line " << line << ": " << b[0] << "," << b[1] << " - " << b[2] << "," << b[3];
+  }
+  EXPECT_GT(cutThrough, 0);
+}
