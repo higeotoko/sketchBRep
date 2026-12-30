@@ -685,6 +685,48 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     }
   }
 
+  // Lane workset2 (例題K: nothing on either storey's sheet showed where the floor is open): a 吹抜け crossed (×) on its own storey, and
+  // dashed on the one under it, named 「上部吹抜け」.
+  for (const VoidRoom& v : voidRooms(document)) {
+    const Object* marker = document.find(v.id);
+    if (!marker || !document.isVisible(v.id)) continue;
+    const bool own = std::any_of(rooms.begin(), rooms.end(), [&](const RoomHere& r) { return r.info.id == v.id; });
+    const auto all = Modeler::roomsIn(document);
+    const auto room = std::find_if(all.begin(), all.end(), [&](const RoomInfo& r) { return r.id == v.id; });
+    // (the storey right under it: its top is the void's floor)
+    if (room == all.end() || (!own && std::abs(room->at.Z() - storeyTop) > 600.0)) continue;
+    const auto dashed = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      Item i;
+      i.kind = Item::Kind::Line;
+      i.pen = Pen::Hidden;
+      i.points = {a, b};
+      i.legend = own ? "吹抜け（床なし）" : "上部吹抜け";
+      return i;
+    };
+    const auto& ring = room->innerKnown && room->inner.size() >= 3 ? room->inner : room->centre;
+    Box2 area;
+    for (const gp_Pnt& p : ring) area.add(uv(p));
+    std::vector<Item> lines;
+    if (own) {
+      for (const auto& p : v.parts) {
+        const gp_Pnt2d a = uv(gp_Pnt(p[0], p[1], 0)), b = uv(gp_Pnt(p[2], p[3], 0));
+        lines.push_back(dashed(a, b)), lines.push_back(dashed(gp_Pnt2d(a.X(), b.Y()), gp_Pnt2d(b.X(), a.Y())));
+      }
+    } else {
+      for (std::size_t i = 0; i < ring.size(); ++i) lines.push_back(dashed(uv(ring[i]), uv(ring[(i + 1) % ring.size()])));
+      const std::vector<Item> around = ground.near(area);
+      std::optional<Item> name;
+      for (double y = area.y1 - 2.5 * sp; y > area.y0 && !name; y -= 1.0 * sp)
+        for (double x = area.x0 + 8.0 * sp; x < area.x1 - 8.0 * sp && !name; x += 1.0 * sp) {
+          Item t = word(Pen::Text, gp_Pnt2d(x, y), "上部吹抜け", 2.5);
+          if (draw::textIsClear(t, around, sp, kGap) && draw::textIsClear(t, lines, sp, kGap)) name = std::move(t);
+        }
+      if (name) lines.push_back(std::move(*name));
+      else view.calculationNotes.push_back("破線の四角：上部吹抜け。");
+    }
+    keep(std::move(lines));
+  }
+
   // 3. The rooms' names with their floor's symbol and heights.
   const auto earth = earthFloorsIn(document);
   for (const RoomHere& r : rooms) {

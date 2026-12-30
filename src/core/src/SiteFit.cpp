@@ -467,6 +467,7 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
   entranceFits(document, out);
   siteFitsOfTheFrame(document, out);  // lane drawpolish4
   siteFitsOfThePlaces(document, out);  // lane examplefix2
+  siteFitsOfTheFraming(document, out);  // lane workset2
   for (UpperFloorMisfit& w : upperFloorMisfits(document)) {  // lane upperfloor1 (told by the lowered floors' own check already)
     SiteFit f;
     f.kind = w.kind, f.text = std::move(w.text), f.todo = std::move(w.todo), f.ids = std::move(w.ids), f.at = w.at;
@@ -535,7 +536,10 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
       {"lowered_floor_ceiling", "下げた床の下の天井"}, {"lowered_floor_beam", "下げた梁を受ける梁の成"}, {"lowered_floor_column", "下げた梁と 1 階の柱"}, {"lowered_floor_wall", "下げた床に出る下の壁"}, {"lowered_floor_brace", "下げた梁と筋かい"},
       {"lowered_floor_stair", "下げた床と階段の着く高さ"}, {"lowered_floor_pipe", "下げた床と配管"},
-      {"stair_hole_wide", "階段より大きい床の開口"}, {"stair_hole_floor", "階段の開口の中の床と壁"}, {"stair_meets_frame", "階段の段と梁・壁の食い込み"}, {"stair_through_ceiling", "階段と下の室の天井"}, {"step_passage", "段差の人通口"}};
+      {"stair_hole_wide", "階段より大きい床の開口"}, {"stair_hole_floor", "階段の開口の中の床と壁"}, {"stair_meets_frame", "階段の段と梁・壁の食い込み"}, {"stair_through_ceiling", "階段と下の室の天井"}, {"step_passage", "段差の人通口"},
+      {"column_short", "通る梁に届かない柱"}, {"stud_no_top", "上に受けの無い間柱"}, {"opening_no_post", "端に受けの無いまぐさ・窓台"}, {"stub_beam", "通し柱から持ち出す短い梁"},  // lane workset2
+      {"rafter_span", "垂木を受ける間隔"}, {"beam_over_receiver", "受ける梁より高い梁"}, {"ceiling_hatch_beam", "天井点検口の上に梁"}, {"stair_edge_open", "階段の開口の縁の手すり"},
+      {"tatami_thickness", "畳の厚さ"}, {"ceiling_at_beams", "勾配天井の板の厚さ"}, {"insulation_no_layer", "断熱を入れる層"}};
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
   return (it == kTitles.end() ? std::string("納まらない所") : it->second) + (place.empty() ? "" : "（" + place + "）");
@@ -595,6 +599,17 @@ const std::vector<Place> kPlaces = {
     {"lowered_floor_brace", {"床伏図"}},
     {"lowered_floor_stair", {"平面詳細図"}},
     {"lowered_floor_pipe", {"床伏図"}},
+    {"column_short", {"床伏図", "小屋伏図", "下屋伏図"}},  // lane workset2
+    {"stud_no_top", {"部材符号表"}},
+    {"opening_no_post", {"平面詳細図"}},
+    {"stub_beam", {"小屋伏図"}},
+    {"rafter_span", {"小屋伏図", "下屋伏図"}},
+    {"beam_over_receiver", {"下屋伏図", "小屋伏図"}},
+    {"ceiling_hatch_beam", {"天井伏図"}},
+    {"stair_edge_open", {"平面詳細図"}},
+    {"tatami_thickness", {"部位の構成表", "矩計図"}},
+    {"ceiling_at_beams", {"天井伏図", "矩計図"}},
+    {"insulation_no_layer", {"部位の構成表", "矩計図"}},
 };
 // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」; 0: not one storey's.
 int sheetStorey(const std::string& sheet) {
@@ -676,6 +691,11 @@ std::string absentEavesNote(const Document& document) {
   const std::string eave = outline.count("ext_soffit") ? std::string() : eaveFireWords(document);
   std::string words = "軒天" + (eave.empty() ? given("ext_soffit") : "（" + eave + "）") + (fascia ? "・破風" : "・鼻隠しと破風") + given("ext_fascia");
   if (!gutter) words += "・軒樋" + given("ext_gutter");
+  // Lane workset2 (例題F・N: 「雨押え」 on no sheet): a 下屋 against the wall of the storey over it.
+  const auto kindIs = [&](const char* kind) {
+    return std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) { return attr(o, "kind") == kind && document.isVisible(o.id); });
+  };
+  if (kindIs("rafter_hanger") && !kindIs("roof_flashing")) words += "・下屋と 2 階の外壁の取り合いの雨押え（材料と防水の立上りは未入力）";
   return "軒先でモデルに無く、描いていない物：" + words + "。";
 }
 

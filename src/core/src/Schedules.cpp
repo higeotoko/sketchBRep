@@ -10632,6 +10632,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       t.rows.push_back({r.name, r.level, r.use, isVoidRoom(r.name, r.use) ? std::string("―（床なし）") : r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : r.noCeiling ? "天井なし" : "",
                         floorText(r.floorOffset)});
     t.notes = {"室ごとに入れた用途・仕上げ・天井高・床高です。天井高は床から mm、床高は階の FL から mm。"};  // lane draftfix2: no blank cell now
+    for (const RoomRow& r : s.rows)  // lane workset2: the one number read as the height everywhere
+      if (r.ceilingSloped) t.notes.push_back("「" + r.name + "」は勾配天井で、天井高は平均です（低い所 " + number(r.ceilingLowest, 0) + "〜高い所 " + number(r.ceilingHighest, 0) + "）。");
     finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
     // Lane houses2: a void has no floor: nothing to give for its 下地 and 巾木 (they read 「未入力」).
     for (std::size_t c = 0; c < t.headers.size(); ++c)

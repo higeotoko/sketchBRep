@@ -34,6 +34,15 @@
 //   board_in_joists, insulation_over_joist, joist_across_entrance, balcony_beam_over_floor            heights that do not go together
 //   slab_bars (the mat's bars in its thickness), vent_hole (a hole through a timber), unit_bath (larger than its room),
 //   device_off_wall (a fan, a vent, a board fixed to a wall drawn away from every wall)
+// Lane workset2 (SiteFitFraming.cpp), for the construction set's sheets only:
+//   column_short           a column cut to the deeper beam whose end it takes, 5 to 150 mm under the beam that runs on over it
+//   stud_no_top            a 間柱 with no timber within 150 mm over it; opening_no_post: a まぐさ・窓台 with neither a column nor a 間柱 at an end
+//   stub_beam              a beam of 1 m or less held by the side of a through column only
+//   rafter_span            a rafter's span between its supports 1.5 times the roof's usual one or more (a 母屋 left out)
+//   beam_over_receiver     a 下屋's 小屋梁 higher than the 胴差 or 床梁 it goes into
+//   ceiling_hatch_beam     a 天井点検口 with a beam within 450 mm over it that leaves less than 400 mm open
+//   stair_edge_open        600 mm or more of a stair hole's edge on the second floor with no wall and no rail (not where the stair comes up)
+//   tatami_thickness, ceiling_at_beams, insulation_no_layer   a thickness that is not given or has no place
 // and, already told by the check under its own name, for the sheets only:
 //   bolt_in_passage (FoundationRebar.h), insulation_over_layer (SheetAgreement.h)
 
@@ -70,6 +79,7 @@ struct SiteFit {
 std::vector<SiteFit> siteFits(const Document& document);
 void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out);  // its part of SiteFitWork.cpp
 void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out);  // SiteFitPlaces.cpp
+void siteFitsOfTheFraming(const Document& document, std::vector<SiteFit>& out);  // lane workset2: SiteFitFraming.cpp
 
 // Lane sitefix1b: one line for each in stage 3's list (the ones another check's row tells left out, but not a bolt in a 人通口:
 // no row had it); a name for it that lasts while it is there (its kind and its place); a short title; and whether the program can

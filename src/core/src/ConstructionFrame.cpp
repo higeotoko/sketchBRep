@@ -5213,14 +5213,27 @@ struct Plan {
       markWallEnds(key, moved);
       carried(a, b, drop);
     }
-    const auto onRidge = [&](const gp_Pnt& p) {
+    // Lane workset2 (例題K): the parts of a 母屋's level line where no 棟木 runs. The line of a ridge that stops short (an L's,
+    // where the higher wing's plane goes on up) goes on as a 母屋: with the whole line taken for the ridge by its middle, the
+    // rafters past the ridge's end were left without it.
+    const auto besideRidges = [&](const gp_Pnt& a, const gp_Pnt& b) {
+      const gp_Vec along(a, b);
+      const double length = along.Magnitude();
+      std::vector<std::pair<double, double>> taken, out;
       for (const auto& l : fit.lines) {
         if (l.kind != construction::RoofFitLine::Kind::Ridge) continue;
-        const gp_Vec along(l.from, l.to), to(l.from, p);
-        const double t = std::clamp(to.Dot(along) / along.SquareMagnitude(), 0.0, 1.0);
-        if (p.Distance(l.from.Translated(along * t)) < 1) return true;
+        const double p = gp_Vec(a, l.from).Dot(along) / length, q = gp_Vec(a, l.to).Dot(along) / length;
+        const auto off = [&](const gp_Pnt& r, double t) { return r.Distance(a.Translated(along * (t / length))); };
+        if (off(l.from, p) < 1 && off(l.to, q) < 1) taken.emplace_back(std::min(p, q), std::max(p, q));
       }
-      return false;
+      std::sort(taken.begin(), taken.end());
+      double from = 0;
+      for (const auto& [p, q] : taken) {
+        if (p - from >= 100) out.emplace_back(from / length, std::min(p, length) / length);
+        from = std::max(from, q);
+      }
+      if (length - from >= 100) out.emplace_back(from / length, 1.0);
+      return out;
     };
     const int divisions = integer(inputs, "rafter_divisions", defaults.at("rafter_divisions"), 1, 12);
     for (std::size_t k = 0; k < fit.planes.size(); ++k) {
@@ -5260,15 +5273,18 @@ struct Plan {
         int part = 0;
         for (const auto& [t0, t1] : plane.clip(ox, oy, -gy, gx)) {
           if (t1 - t0 < 100) continue;
-          gp_Pnt a(ox - gy * t0, oy + gx * t0, zp), b(ox - gy * t1, oy + gx * t1, zp);
-          if (onRidge(gp_Pnt((a.XYZ() + b.XYZ()) / 2)) || alongUpperWall(a, b)) continue;  // the 棟木 / the wall is there
-          const std::string key = prefix + "/purlin/" + std::to_string(k) + "/" + std::to_string(index) +
-                                  (part ? "/" + std::to_string(part) : std::string());
-          const int moved = stopAtUpperWall(a, b, true, purlin.depth);  // lane frame238b
-          member("purlin", key, a, b, ref, ref, stage);
-          markWallEnds(key, moved);
-          ++part;
-          carried(a, b, purlin.depth);
+          const gp_Pnt whole0(ox - gy * t0, oy + gx * t0, zp), whole1(ox - gy * t1, oy + gx * t1, zp);
+          for (const auto& [f0, f1] : besideRidges(whole0, whole1)) {
+            gp_Pnt a = whole0.Translated(gp_Vec(whole0, whole1) * f0), b = whole0.Translated(gp_Vec(whole0, whole1) * f1);
+            if (alongUpperWall(a, b)) continue;  // the wall is there
+            const std::string key = prefix + "/purlin/" + std::to_string(k) + "/" + std::to_string(index) +
+                                    (part ? "/" + std::to_string(part) : std::string());
+            const int moved = stopAtUpperWall(a, b, true, purlin.depth);  // lane frame238b
+            member("purlin", key, a, b, ref, ref, stage);
+            markWallEnds(key, moved);
+            ++part;
+            carried(a, b, purlin.depth);
+          }
         }
       }
       // 垂木: along the fall, over the whole plane (to the eave's edge, the verge, the 隅木・谷木, the wall).
