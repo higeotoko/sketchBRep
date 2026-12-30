@@ -58,7 +58,11 @@ std::optional<Cell> pavingCell(const ExteriorWork& w, double sp) {
     Pattern pattern;
   };
   double z = 0, right = end;
-  std::vector<std::pair<double, double>> known;
+  struct Told {
+    double at, shown;
+    std::string text;
+  };
+  std::vector<Told> told;  // from the top down: each layer's words, spread where the layers are thinner than their words
   double jointFrom = 0, jointTo = 0;
   for (const Layer& l : {Layer{"表層", w.finish, w.thicknessMm, Pattern::Face}, Layer{"下地", w.bed, w.bedMm, Pattern::Bed}, Layer{"砕石", w.base, w.baseMm, Pattern::Base}}) {
     const bool face = l.pattern == Pattern::Face;
@@ -81,15 +85,11 @@ std::optional<Cell> pavingCell(const ExteriorWork& w, double sp) {
     p.line(0, bottom, end, bottom, face ? 0.35 : 0.25);
     if (l.thickness > 0) {
       p.line(0, z, 0, bottom, 0.35);
-      upright(c, end, bottom, z, 6.0 * sp, sp, l.name + std::string(" ") + thousands(l.thickness));
-      known.push_back({z, bottom});
+      c.dims.push_back({gp_Pnt2d(end, bottom), gp_Pnt2d(end, z), gp_Vec2d(6.0 * sp, 0), std::string()});
+      told.push_back({(z + bottom) / 2, (z + bottom) / 2, l.name + std::string(" ") + thousands(l.thickness)});
     } else {
       p.broken(0, bottom, z, sp);
-      Item words = draw::placing::word(Pen::Text, gp_Pnt2d(end + 2.5 * sp, (z + bottom) / 2), std::string(l.name) + "　厚さ 未入力", kWords);
-      words.hAlign = 0;
-      p.line(end - 3.0 * sp, (z + bottom) / 2, end + 2.0 * sp, (z + bottom) / 2);
-      right = std::max(right, end + 3.5 * sp + wordWidth(words.text, kWords) * sp);
-      c.items.push_back(std::move(words));
+      told.push_back({(z + bottom) / 2, (z + bottom) / 2, std::string(l.name) + "　厚さ 未入力"});
       missing(std::string(l.name) + "の厚さ");
     }
     p.broken(end, bottom, z, sp);  // it goes on
@@ -97,9 +97,18 @@ std::optional<Cell> pavingCell(const ExteriorWork& w, double sp) {
     if (l.words.empty()) missing(std::string(l.name) + "の材料");
     z = bottom;
   }
+  for (std::size_t i = 1; i < told.size(); ++i) told[i].shown = std::min(told[i].shown, told[i - 1].shown - 4.0 * sp);
+  for (const Told& t : told) {
+    const double x0 = end + 6.0 * sp, x1 = x0 + 3.0 * sp;
+    p.line(x0, t.at, x1, t.shown);
+    Item words = draw::placing::word(Pen::Text, gp_Pnt2d(x1 + 0.6 * sp, t.shown), t.text, kWords);
+    words.hAlign = 0, words.vAlign = 1;
+    right = std::max(right, x1 + 1.6 * sp + wordWidth(t.text, kWords) * sp);
+    c.items.push_back(std::move(words));
+  }
   // What it lies on.
   for (double x = 1.0 * sp; x < end; x += 2.5 * sp) p.line(x, z, x - 1.0 * sp, z - 1.0 * sp);
-  c.bottom = z - 2.0 * sp;
+  c.bottom = std::min(z, told.empty() ? z : told.back().shown) - 2.0 * sp;
   // Its edge: the 縁石 by its two sizes, its top level with the face; the ground beside it.
   double edge = 0;
   if (w.curbWidthMm > 0 && w.curbHeightMm > 0) {

@@ -178,7 +178,7 @@ TEST_F(Exterior3, TheDevicesStandOnThePostOrTheGround) {
   // the 外構図 has their symbols, the storey's electrical plan says where they are
   const auto s = set("construction");
   const std::string plan = words(s, "外構図");
-  EXPECT_TRUE(has(plan, "門灯") && has(plan, "表札") && has(plan, "散水栓") && has(plan, "外の設備の表")) << plan;
+  EXPECT_TRUE(has(plan, "設1") && has(plan, "設3") && has(plan, "\n表\n") && has(plan, "設4 散水栓") && has(plan, "外の設備の表")) << plan;
   EXPECT_TRUE(has(words(s), "建物から離れた外の物は「外構図」に描いた")) << "";
 }
 

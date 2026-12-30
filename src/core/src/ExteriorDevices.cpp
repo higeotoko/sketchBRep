@@ -9,8 +9,10 @@
 #include "LightingWalls.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ExteriorWorks.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SiteFence.h"
+#include "sbr/doc/SiteMarkers.h"
 #include "sbr/doc/Switchboard.h"
 
 namespace sbr::doc {
@@ -261,17 +263,74 @@ int addExteriorDevices(const Document& document, const draw::ViewSpec& spec, dra
   const gp_Pnt o = spec.frame.Location();
   const gp_Vec xd(spec.frame.XDirection()), yd(spec.frame.YDirection());
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  const auto uv = [&](const gp_Pnt& p) { return gp_Pnt2d(gp_Vec(o, p).Dot(xd), gp_Vec(o, p).Dot(yd)); };
+  const std::vector<ExteriorDevice> devices = exteriorDevices(document);
+  std::vector<gp_Pnt2d> at;
+  for (const ExteriorDevice& d : devices) at.push_back(uv(d.at));
+  // What is on a 門柱 or a 塀 stands beside its face, a line to its place: over the post's own lines nothing is read. In a row
+  // 5 mm apart on paper; on the face's side, else (the boundary passes there) behind.
+  const std::vector<StandFace> stands = standFaces(document);
+  const auto sides = siteBoundaryRows(document).rows;
+  const auto onBoundary = [&](const gp_Pnt2d& p) {
+    for (std::size_t i = 0; i < sides.size(); ++i) {
+      const auto &a = sides[i].at, &b = sides[(i + 1) % sides.size()].at;
+      const gp_Pnt2d from = uv(gp_Pnt(a.X(), a.Y(), 0)), to = uv(gp_Pnt(b.X(), b.Y(), 0));
+      const gp_Vec2d along(from, to), v(from, p);
+      const double l = along.Magnitude();
+      if (l < 1.0) continue;
+      const double t = std::clamp(v.Dot(along) / (l * l), 0.0, 1.0);
+      if (p.Distance(from.Translated(along * t)) < 2.6 * sp) return true;
+    }
+    return false;
+  };
+  std::map<const StandFace*, std::vector<std::size_t>> rows;
+  std::vector<bool> led(devices.size(), false);
+  for (std::size_t i = 0; i < devices.size(); ++i)
+    if (const StandFace* f = standFaceAt(stands, devices[i].at, 100.0)) rows[f].push_back(i);
+  for (auto& [face, row] : rows) {
+    const gp_Vec2d along(gp_Vec(face->along).Dot(xd), gp_Vec(face->along).Dot(yd)), out(gp_Vec(face->out).Dot(xd), gp_Vec(face->out).Dot(yd));
+    const gp_Pnt2d from = uv(face->from);
+    const auto place = [&](std::size_t i) { return gp_Vec2d(from, uv(devices[i].at)).Dot(along); };
+    std::sort(row.begin(), row.end(), [&](std::size_t a, std::size_t b) { return place(a) < place(b); });
+    std::vector<double> t;
+    double shift = 0;
+    for (const std::size_t i : row) t.push_back(t.empty() ? place(i) : std::max(place(i), t.back() + 5.0 * sp));
+    for (std::size_t k = 0; k < row.size(); ++k) shift += (t[k] - place(row[k])) / static_cast<double>(row.size());
+    const auto beside = [&](double off) {
+      std::vector<gp_Pnt2d> p;
+      for (const double v : t) p.push_back(from.Translated(along * (v - shift) + out * off));
+      return p;
+    };
+    std::vector<gp_Pnt2d> put = beside(4.0 * sp);
+    if (std::any_of(put.begin(), put.end(), onBoundary)) {
+      double thick = 0;  // to the face behind
+      for (const StandFace& f : stands)
+        if (f.name == face->name) thick = std::max(thick, -gp_Vec(face->from, f.from).Dot(gp_Vec(face->out)));
+      put = beside(-thick - 4.0 * sp);
+    }
+    for (std::size_t k = 0; k < row.size(); ++k) at[row[k]] = put[k], led[row[k]] = true;
+  }
   int count = 0;
-  for (const ExteriorDevice& d : exteriorDevices(document)) {
-    const gp_Vec v(o, d.at);
-    const gp_Pnt2d at(v.Dot(xd), v.Dot(yd));
+  for (std::size_t n = 0; n < devices.size(); ++n) {
+    const ExteriorDevice& d = devices[n];
     gp_Vec2d way(0, 1);
     if (d.front) way = gp_Vec2d(gp_Vec(*d.front).Dot(xd), gp_Vec(*d.front).Dot(yd));
-    for (draw::Item& i : draw::deviceSymbol(d.kind, at, way, sp)) view.items.push_back(std::move(i));
+    for (draw::Item& i : draw::deviceSymbol(d.kind, at[n], way, sp)) view.items.push_back(std::move(i));
+    if (led[n]) {
+      const gp_Pnt2d place = uv(d.at);
+      const gp_Vec2d to(at[n], place);
+      if (to.Magnitude() > 2.3 * sp) {
+        draw::Item line;
+        line.pen = draw::Pen::Visible;
+        line.points = {at[n].Translated(to.Normalized() * (2.3 * sp)), place};
+        line.width = 0.13;
+        view.items.push_back(std::move(line));
+      }
+    }
     draw::View::BracingMark m;
-    m.at = at, m.text = d.mark + " " + labelOf(d.kind) + (d.circuit.empty() ? "" : " 回路 " + d.circuit), m.height = view.markTextHeight;
-    if (d.kind == "outdoor_tap") m.text = d.mark + " " + d.label;
-    m.target = at;
+    m.at = at[n], m.target = at[n], m.height = view.markTextHeight;
+    // Of several on one post the mark alone (what each is stands in its symbol and in the table).
+    m.text = d.mark + (led[n] ? "" : " " + d.label + (d.circuit.empty() ? "" : " 回路 " + d.circuit));
     view.bracingMarks.push_back(std::move(m));
     ++count;
   }

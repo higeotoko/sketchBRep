@@ -840,6 +840,12 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
     }
     const gp_Pnt2d mid = middleOf(loop, bare);
     mark(words + ((w.kind == "parking" || w.kind == "carport") && w.cars > 0 ? "（" + std::to_string(w.cars) + " 台）" : ""), mid, true);
+    // Lane exterior3: a カーポート over a 駐車スペース: two sets of sizes one on the other; the 外構表 gives its own.
+    const bool over = exteriorKindIsStructure(w.kind) && std::any_of(works.works.begin(), works.works.end(), [&](const ExteriorWork& o) {
+      const Loop& l = loops[static_cast<std::size_t>(&o - works.works.data())];
+      return exteriorKindIsPaved(o.kind) && l.size() > 2 && insideLoop(l, gp_Pnt2d((loop[0].XY() + loop[loop.size() / 2].XY()) / 2));
+    });
+    if (over) continue;
     if (w.status == "new" && loop.size() == 4 && exteriorSizeText(w).find("×") != std::string::npos) {
       // A rectangle's two sizes, inside it.
       gp_Pnt2d centre((loop[0].XY() + loop[2].XY()) / 2);
@@ -900,12 +906,23 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
   // to the lower, with the fall their heights give. Not through the building, nor on a surface whose own fall is given.
   bool fallen = false, asked = false;
   {
+    std::vector<gp_Pnt2d> taken;  // lane exterior3: the arrow beside a symbol, not through it
+    for (const ExteriorDevice& d : exteriorDevices(document)) taken.push_back(uv(d.at.X(), d.at.Y()));
+    for (const DrainagePoint& p : siteDrainageOf(document).points) taken.push_back(uv(p.at[0], p.at[1]));
     for (const ExteriorGroundFall& f : exteriorGroundFalls(document)) {
       if (f.level() || f.step()) continue;  // (lane codereview14: a wall or a step between, no slope: 「1/0」)
       const ExteriorHeight &high = works.heights[f.high], &low = works.heights[f.low];
       const gp_Pnt2d a = uv(high.at[0], high.at[1]), b = uv(low.at[0], low.at[1]);
       const double run = f.runMm, drop = f.dropMm;
-      const gp_Pnt2d middle((a.XY() + b.XY()) / 2);
+      gp_Pnt2d middle((a.XY() + b.XY()) / 2);
+      const double reach = std::min(0.3 * run, 6.0 * sp) + 2.5 * sp;
+      for (const double t : {0.5, 0.35, 0.65, 0.25, 0.75}) {
+        const gp_Pnt2d m(a.XY() * (1 - t) + b.XY() * t);
+        const gp_Vec2d d(gp_Dir2d(b.X() - a.X(), b.Y() - a.Y()));
+        if (std::any_of(taken.begin(), taken.end(), [&](const gp_Pnt2d& p) { return std::abs(gp_Vec2d(m, p).Dot(d)) < reach && std::abs(gp_Vec2d(m, p).Crossed(d)) < 2.5 * sp; })) continue;
+        middle = m;
+        break;
+      }
       bool own = false;  // a surface there with the fall a person drew
       for (std::size_t k = 0; k < works.works.size(); ++k)
         own = own || (works.works[k].fall && loops[k].size() > 2 && insideLoop(loops[k], middle));
