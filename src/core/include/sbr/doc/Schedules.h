@@ -679,6 +679,11 @@ struct HeightLimitEvidence {
 Result<HeightLimitEvidence> heightLimitEvidence(
     const Document& document, const HeightLimitStudy& study, const CombinedHeightComparison& comparison,
     const ObjectId& selected, bool useActiveSection, std::optional<double> roadSurfaceZ = std::nullopt);
+// Lane mcpgap1 (HeightEvidence.cpp): the parts the limits are compared with when none are named, and the evidence of the
+// height study kept with the model (`part` empty: the worst of them), or what to give for it.
+std::vector<ObjectId> combinedHeightParts(const Document& document);
+Result<HeightLimitEvidence> savedHeightEvidence(const Document& document, const ObjectId& part, bool useActiveSection,
+                                                std::optional<double> roadSurfaceZ);
 std::vector<PermitCheck> permitElevationChecks(const Document& document);
 // Stage 11 (一式の突合せ, docs/202): per stage read from the model (2, 3, 5-10) how many rows are
 // left to look at, marks given by hand to unlike openings, rooms of a storey with one name.
@@ -1063,6 +1068,8 @@ struct DrawingSet {
   std::vector<WindArea> windAreas;
   std::vector<OpenInput> openInputs;  // lane stdspec1 (StandardSpecs.h): the 未入力 of the construction and the application set
 };
+// Lane mcpgap1: after a refusal "no sheet 'x' in the set": the sheets there are, "A-01 表紙・A-02 ...".
+std::string sheetsThereAre(const DrawingSet& set);
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& spec);
 // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet of the set, by its number (A-08), its name (1FL 平面図) or
 // its place (1, 2, ...), as it is in the whole set, made without the rest where that can be: the drawings that come

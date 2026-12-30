@@ -18,6 +18,7 @@ add_library(sbr_ui STATIC
   VicinityMapPreview.cpp VicinityMapPreview.h  # A6-4 (docs/lanes/intake.md)
   UiDriver.cpp UiDriver.h
   StatusBarStyle.cpp StatusBarStyle.h  # C9-1 (docs/lanes/ux4.md)
+  DisplayCommand.cpp  # lane mcpgap1
   StatusGuide.cpp StatusGuide.h  # lane uifix3: 「もっと」「くわしく」
   MeaningColors.cpp MeaningColors.h  # lane uifix3 (docs/lanes/uifix3.md)
   WorkGridUi.cpp WorkGridUi.h  # C9-1 (docs/lanes/ux4.md)

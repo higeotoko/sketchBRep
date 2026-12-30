@@ -184,6 +184,10 @@ TEST(WallTypes, OutsideSideAndRefusals) {
   EXPECT_NEAR(b.CornerMax().Y(), 60 + 12.5, 1e-6);
   // "auto" keeps a typed wall's outside.
   a.ok("set_wall_type", {{"ids", one}, {"type", "exterior_siding"}});
+  // Its posts too (lane mcpgap1: they went back to 105 without a word).
+  EXPECT_NEAR(a.bounds(one).CornerMin().Y(), -103, 1e-6);
+  EXPECT_NEAR(a.bounds(one).CornerMax().Y(), 60 + 12.5, 1e-6);
+  a.ok("set_wall_type", {{"ids", one}, {"type", "exterior_siding"}, {"core", 105}});
   EXPECT_NEAR(a.bounds(one).CornerMin().Y(), -95.5, 1e-6);
   // "flip" turns it round, keeping the line.
   a.ok("set_wall_type", {{"ids", one}, {"type", "exterior_siding"}, {"outside", "flip"}});

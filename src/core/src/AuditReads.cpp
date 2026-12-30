@@ -26,12 +26,7 @@ json combinedHeight(const doc::Document& document, const json& a) {
     for (const auto& id : parts)
       if (!document.find(id)) throw std::runtime_error("Object not found: " + id);
   } else {
-    static const char* kinds[] = {"wall", "roof", "balcony", "canopy", "baywindow"};  // as road_zones
-    for (const doc::Object& o : document.objects()) {
-      const auto k = o.attributes.find("kind");
-      if (k == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
-      if (std::any_of(std::begin(kinds), std::end(kinds), [&](const char* w) { return k->second == w; })) parts.push_back(o.id);
-    }
+    parts = doc::combinedHeightParts(document);
   }
   if (parts.empty())
     throw std::runtime_error("照合する部材がありません。壁・屋根などを作ってから呼ぶか、ids で部材を渡します");

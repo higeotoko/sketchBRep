@@ -2,6 +2,7 @@
 //
 //   sbr_cli [--open in.sbr] [--save out.sbr] [script.jsonl]   run commands (stdin if no script)
 //   sbr_cli --schema                                           print the command schema
+//   sbr_cli --schema-app                                       the same with the commands only the running app has
 //   sbr_cli --mcp [--open in.sbr]                              MCP server over stdio (headless)
 //
 // Script: one CommandApi request per line ({"command": ..., "args": {...}}).
@@ -35,7 +36,7 @@ namespace {
 
 int usage() {
   std::cerr << "usage: sbr_cli [--open in.sbr] [--save out.sbr] [script.jsonl]\n"
-               "       sbr_cli --schema\n"
+               "       sbr_cli --schema | --schema-app\n"
                "       sbr_cli --mcp [--open in.sbr]\n";
   return 2;
 }
@@ -75,7 +76,7 @@ int main(int argc, char** argv) {
   if (argc == 4 && args[1] == "--hlr-job") return sbr::draw::runHiddenLineJob(args[2], args[3]);
   if (argc == 2 && args[1] == "--hlr-worker") return sbr::draw::runHiddenLineWorkerLoop();
   std::string openPath, savePath, scriptPath;
-  bool schema = false, mcp = false;
+  bool schema = false, app = false, mcp = false;
   for (int i = 1; i < argc; ++i) {
     const std::string& a = args[i];
     if (a == "--open" && i + 1 < argc) {
@@ -84,6 +85,8 @@ int main(int argc, char** argv) {
       savePath = args[++i];
     } else if (a == "--schema") {
       schema = true;
+    } else if (a == "--schema-app") {  // lane mcpgap1: with the commands only the running app has
+      schema = app = true;
     } else if (a == "--mcp") {
       mcp = true;
     } else if (!a.empty() && a[0] != '-' && scriptPath.empty()) {
@@ -95,6 +98,8 @@ int main(int argc, char** argv) {
 
   sbr::doc::Modeler modeler;
   sbr::api::CommandApi api(modeler);
+  if (app)
+    for (auto& spec : sbr::api::CommandApi::appCommandSpecs()) api.addExtension(std::move(spec));
   if (schema) {
     std::cout << nlohmann::json::parse(api.schemaJson()).dump(2) << "\n";
     return 0;

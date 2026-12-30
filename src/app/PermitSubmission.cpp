@@ -2,13 +2,13 @@
 #include "DrawingSetWait.h"
 #include "PermitSubmission.h"
 #include "MeaningColors.h"
-#include "PermitApplicationArea.h"
 #include "PermitForms.h"
 
 #include "sbr/doc/DistrictPlan.h"  // lane district2
 #include "sbr/doc/Region.h"
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/IntakeSheets.h"
+#include "sbr/doc/SubmissionDocuments.h"  // lane mcpgap1
 
 #include <functional>
 #include <optional>
@@ -27,7 +27,6 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QSaveFile>
-#include <QRegularExpression>
 #include <QLocale>
 #include <QScopeGuard>
 #include <QTabWidget>
@@ -38,42 +37,6 @@ namespace sbr::app {
 namespace {
 
 QString tr(const char* text) { return QApplication::translate("PermitSubmission", text); }
-
-struct Requirement {
-  QString name;
-  QString files;
-  QString drawings;
-  QString notes;
-  bool conditional = false;
-  bool feeWorksheet = false;
-};
-
-QList<Requirement> requirements() {
-  return {
-    {tr("確認申請書"), QStringLiteral("確認申請書"), {}, tr("Word様式の第二号様式")},
-    {tr("建築計画概要書"), QStringLiteral("建築計画概要書"), {}, tr("Word様式の第三号様式")},
-    {tr("意匠・設備受付チェックシート"), QStringLiteral("(意匠.*設備|設備.*意匠).*チェック"), {},
-     tr("市の書式（三号物件以外）")},
-    {tr("構造受付チェックシート"), QStringLiteral("構造.*チェック"), {}, tr("市の書式。構造の申請ルートを確認")},
-    {tr("確認申請手数料算定表"), QStringLiteral("手数料.*算定"), {},
-     tr("確認申請書 第三面11欄イの申請部分と照合。金額・加算は市の手数料表で確認"), false, true},
-    {tr("建築協定等手続状況届出書"), QStringLiteral("建築協定.*(届出|手続)"), {}, tr("市の書式。協定等の該当状況を記入")},
-    {tr("図面一式"), QStringLiteral("図面一式|確認申請図"), {}, tr("一式のファイル候補。個別図の有無は内容と照合")},
-    {tr("付近見取図"), QStringLiteral("付近見取図"), QStringLiteral("付近見取図"), tr("地図・敷地の位置を確認")},
-    {tr("配置図"), QStringLiteral("配置図"), QStringLiteral("^配置図"), tr("道路・境界・地盤面を確認")},
-    {tr("各階平面図"), QStringLiteral("平面図"), QStringLiteral("平面図$"), tr("申請する各階がそろっているか確認")},
-    {tr("立面図"), QStringLiteral("立面図"), QStringLiteral("立面図$"), tr("高さ・地盤を各面で照合")},
-    {tr("断面図"), QStringLiteral("断面図"), QStringLiteral("断面図$"), tr("高さ・地盤・道路を各図と照合")},
-    {tr("求積図"), QStringLiteral("求積図|面積計算"), QStringLiteral("求積図"), tr("敷地・建築面積・各階の床面積を確認")},
-    {tr("構造図・構造計算書"), QStringLiteral("伏図|軸組図|接合部|耐力壁|構造計算|壁量"), QStringLiteral("耐力壁配置図|壁量"), tr("申請ルートに応じて必要図書を確認")},
-    {tr("使用建築材料・機械換気の図書"), QStringLiteral("使用建築材料|機械換気|換気設備"), QStringLiteral("換気|仕上げ"),
-     tr("市の書式、仕上げ・換気設備の図書を確認")},
-    {tr("省エネの根拠図書・適判書類"), QStringLiteral("省エネ|断熱|設計内容説明|適合判定"), QStringLiteral("省エネ|断熱"),
-     tr("仕様基準・性能基準、適判の要否を確認"), true},
-    {tr("適判・消防・その他の添付書類"), QStringLiteral("適合性判定|消防同意|許可|認定|委任状"), {},
-     tr("構造適判、消防同意、委任状、許可・認定などは案件に応じて確認"), true},
-  };
-}
 
 // Lane smallfix7: the 新3号 documents not to attach (doc::attachmentExemption) on their own tab.
 void fillExemption(QLabel* summary, QTableWidget* table, const doc::AttachmentExemption& e) {
@@ -317,51 +280,30 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   buttonRow->addWidget(buttons);
   layout->addLayout(buttonRow);
 
-  auto items = requirements();
-  // Lane district2: the district's papers (届出書・緑化率の適合証明・形態意匠の認定) when the site is inside and asks for them.
-  for (const auto& s : doc::districtSubmissions(document))
-    items.push_back({QString::fromStdString(s.name), QString::fromStdString(s.files), QString::fromStdString(s.drawings),
-                     QString::fromStdString(s.notes) + (s.url.empty() ? QString() : QStringLiteral(" ") + QString::fromStdString(s.url)), true});
   const auto openedAt = document.sequence();
-  table->setRowCount(items.size());
-  QString folder, feeArea, feeYen, feeNote;
-  bool feeNoRegion = false;  // docs/390: the site's region has no fee data (地域データ無し（未確認）)
+  QString folder;
   const auto isNewBuilding = [&] {
     const auto outline = doc::projectOutline(document);
     const auto kind = outline.find("work_kind");
     return kind != outline.end() && kind->second == "new";
   };
   feeScope->setEnabled(isNewBuilding());
-  QStringList files, drawings;
-  bool checkedModel = false;
-  QString drawingError;
-  const auto matches = [](const QStringList& list, const QString& pattern) {
-    if (pattern.isEmpty()) return QStringList{};
-    return list.filter(QRegularExpression(pattern));
-  };
+  // Lane mcpgap1: the rows are the core's (permit_intake_review gives the same ones).
+  std::optional<std::vector<std::string>> files, drawings;
+  std::string drawingError;
   const auto refresh = [&] {
-    for (int i = 0; i < items.size(); ++i) {
-      const auto& item = items[i];
-      const auto matchingFiles = matches(files, item.files);
-      const auto matchingDrawings = matches(drawings, item.drawings);
-      QString model = tr("未照合");
-      if (item.drawings.isEmpty()) model = tr("提出ファイルで確認");
-      else if (checkedModel)
-        model = !drawingError.isEmpty() ? tr("図面一式を確認できません") :
-                matchingDrawings.isEmpty() ? tr("該当図面なし") : tr("%1枚の候補").arg(matchingDrawings.size());
-      if (item.feeWorksheet) model = !feeScope->isEnabled() ? tr("工事種別・申請部分を確認")
-          : !feeScope->isChecked() ? tr("単一棟の申請範囲を確認")
-          : feeArea.isEmpty() ? tr("床面積の根拠を確認")
-                             : feeNoRegion ? tr("申請部分 %1・手数料は地域データ無し（未確認）").arg(feeArea)
-                             : feeYen.isEmpty() ? tr("申請部分 %1（候補）").arg(feeArea)
-                                                : tr("申請部分 %1・手数料 %2円（候補）").arg(feeArea, feeYen);
-      QString delivery = folder.isEmpty() ? tr("未照合") :
-                         matchingFiles.isEmpty() ? (item.conditional ? tr("該当時に確認") : tr("候補ファイルなし"))
-                                                 : tr("%1件の候補").arg(matchingFiles.size());
-      const QString values[] = {item.name, model, delivery, item.notes};
-      const QString hints[] = {item.name, item.feeWorksheet && !feeNote.isEmpty() ? feeNote
-                               : matchingDrawings.isEmpty() ? drawingError : matchingDrawings.join('\n'),
-                               matchingFiles.join('\n'), item.notes};
+    const auto rows = doc::submissionRows(document, drawings, drawingError, files, feeScope->isEnabled() && feeScope->isChecked());
+    const auto lines = [](const std::vector<std::string>& names) {
+      QStringList list;
+      for (const auto& n : names) list << QString::fromStdString(n);
+      return list.join(QLatin1Char('\n'));
+    };
+    table->setRowCount(static_cast<int>(rows.size()));
+    for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+      const auto& row = rows[static_cast<std::size_t>(i)];
+      const QString values[] = {QString::fromStdString(row.name), QString::fromStdString(row.model),
+                                QString::fromStdString(row.delivery), QString::fromStdString(row.note)};
+      const QString hints[] = {{}, row.sheets.empty() ? QString::fromStdString(row.modelDetail) : lines(row.sheets), lines(row.files), {}};
       for (int c = 0; c < 4; ++c) {
         auto* cell = new QTableWidgetItem(values[c]);
         cell->setToolTip(hints[c].isEmpty() ? values[c] : hints[c]);
@@ -371,21 +313,8 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   };
   const auto refreshFee = [&] {
     feeScope->setEnabled(isNewBuilding());
-    feeArea.clear();
-    feeYen.clear();
-    feeNote.clear();
-    feeNoRegion = false;
     if (feeScope->isEnabled() && feeScope->isChecked()) {
-      const auto area = doc::areaTable(document);
-      if (hasApplicationFloorArea(area)) feeArea = QString::number(doc::permitTotalFloorArea(document, area), 'f', 2) + QStringLiteral(" ㎡");  // lane codereview3: as the form writes it
       const auto fee = doc::intakeReview(document, nullptr, {}, true).fee;
-      if (fee.known && fee.state == "候補") feeYen = QLocale(QLocale::Japanese).toString(fee.fee);
-      feeNoRegion = fee.state == "地域データ無し（未確認）";
-      if (feeNoRegion)
-        feeNote = tr("敷地の地域に手数料のデータがありません。地名地番を入れるか、計画概要の「地域のデータ」で地域を選びます");
-      if (fee.known)
-        feeNote = tr("%1（%2）。%3").arg(QString::fromStdString(fee.bracket), QString::fromStdString(fee.state),
-                                         QString::fromStdString(fee.note));
       // docs/394 (A5-4): the inspections after it.
       QStringList lines;
       for (const auto& l : fee.inspections)
@@ -466,7 +395,7 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     if (chooser.exec() != QDialog::Accepted) return;
     folder = chooser.selectedFiles().value(0);
     if (folder.isEmpty()) return;
-    files = QDir(folder).entryList({"*.pdf", "*.docx", "*.xlsx", "*.doc", "*.xls"}, QDir::Files | QDir::Readable, QDir::Name);
+    files = doc::submissionFiles(folder.toStdString());
     folderLabel->setText(tr("提出フォルダ  %1").arg(QDir::toNativeSeparators(folder)));
     refresh();
   });
@@ -476,14 +405,10 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     const auto waited = drawingSetWithWait(&dialog, document, currentSpec);
     if (!waited) return;  // 中止
     const auto& set = *waited;
-    checkedModel = true;
-    drawings.clear();
+    drawings.reset();
     drawingError.clear();
-    if (set) {
-      for (const auto& name : set->names) drawings.push_back(QString::fromStdString(name));
-    } else {
-      drawingError = QString::fromStdString(set.error());
-    }
+    if (set) drawings = set->names;
+    else drawingError = set.error();
     lastSet = set ? std::optional<doc::DrawingSet>(*set) : std::nullopt;  // A5-3
     lastSetError = set ? std::string() : set.error();
     const auto review = doc::intakeReview(document, set ? &*set : nullptr, set ? std::string() : set.error(), false);

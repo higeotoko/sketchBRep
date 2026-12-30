@@ -497,6 +497,56 @@ std::string plainJsonError(const std::string& what) {
   return "invalid argument: " + rest;
 }
 
+std::string nothingChanged(const std::string& command) {
+  return "モデルは変わっていません（" + command + "）：渡した値が今と同じか、当てはまる物がありませんでした。元に戻す 1 回も増えていません。";
+}
+
+namespace {
+struct Inputs {
+  const char* reading;
+  const char* by;
+};
+constexpr Inputs kInputsOf[] = {
+    {"column_table", "set_wall_calculation（その階の重さ・床面積か、柱の小径の Wd と出典）、set_structural_specs の column_notch（柱の欠き取り）"},
+    {"member_checks", "set_member_check（積雪・柱の力・柱の材・湿りの多い所）、set_load_inputs（荷重）、set_beam_timber（梁の材）"},
+    {"check_beams", "set_load_inputs（屋根・床・壁などの荷重と出典）、set_beam_timber（梁の樹種・等級）、generate_frame（梁）"},
+    {"check_upper_column_beams", "set_load_inputs（屋根・床・壁などの荷重と出典）、set_beam_timber（梁の樹種・等級）"},
+    {"ground_stress", "set_ground_stress（地盤・鉄筋・コンクリート・荷重の節）、generate_foundation（基礎の形と配筋）"},
+    {"floor_post_loads", "set_floor_post_products（製品の長期の許容耐力と出典）、set_load_inputs（床の荷重）"},
+    {"frame_joints", "set_frame_joints（部材か役割に、表の行・製品・資料）"},
+    {"column_n_values", "generate_frame（柱）、set_wall_calculation（階ごとの入力）、add_bearing_walls（耐力壁と倍率）、付けた金物は set_column_joints"},
+    {"check_structure", "generate_frame、generate_foundation、add_bearing_walls、set_wall_calculation、set_load_inputs。行ごとの不足は checks[].message"},
+    {"check_frame", "generate_frame（架構）、set_wall_calculation（壁量の入力）。行ごとの不足は results[].message"},
+    {"fire_envelope", "set_project_outline（防火の指定）、set_fire_envelope（外壁・軒裏・屋根の仕様か認定番号）、set_interior_materials（内装）"},
+    {"site_passage", "set_site_passage（通路と出入口）、set_levels（階）、set_project_outline（主要用途）"},
+    {"foundation_piles", "set_foundation_piles（杭の種類・寸法・支持力と出典）"},
+    {"beam_timber", "set_beam_timber（役割ごとに、告示の行か、基準強度と出典）"},
+    {"load_inputs", "set_load_inputs（部位ごとに、表の行か、値 N/㎡ と出典）"},
+    {"other_laws", "other_laws に答えを渡します（apps の key ごと）"},
+    {"area_table", "set_site_boundary（敷地）、set_site_ground（接地外周）、set_project_outline（主要用途）、set_room_finish（室の容積率の区分）"},
+    {"get_site_ground_status", "set_site_ground（外周と高さ）"},
+    {"permit_intake_review", "set_project_outline（計画概要の項目）。書式ごとの空欄は intake_sheets"},
+};
+
+bool unevaluated(const json& value) {
+  if (value.is_string()) {
+    const std::string& said = value.get_ref<const std::string&>();
+    return said == "not_evaluated" || said.rfind("未評価", 0) == 0 || said.rfind("未入力", 0) == 0;
+  }
+  if (value.is_array())
+    return std::any_of(value.begin(), value.end(), [](const json& one) { return !one.is_string() && unevaluated(one); });
+  if (value.is_object())
+    return std::any_of(value.begin(), value.end(), [](const json& one) { return unevaluated(one); });
+  return false;
+}
+}  // namespace
+
+std::string howToEvaluate(const std::string& command, const json& result) {
+  for (const Inputs& one : kInputsOf)
+    if (command == one.reading) return unevaluated(result) ? "未評価・未入力の行があります（合格ではありません）。入れる所：" + std::string(one.by) : std::string();
+  return {};
+}
+
 std::string withoutInsideNames(std::string said) {
   for (std::size_t at = said.find("[json.exception."); at != std::string::npos; at = said.find("[json.exception.", at)) {
     const std::size_t end = said.find("] ", at);

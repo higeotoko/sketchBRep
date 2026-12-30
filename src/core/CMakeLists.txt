@@ -64,6 +64,7 @@ add_library(sbr_core STATIC
   src/FireSpread.cpp
   src/FireEnvelope.cpp
   src/PermitIntake.cpp
+  src/SubmissionDocuments.cpp src/HeightEvidence.cpp src/WallCore.cpp src/CommandInside.cpp  # lane mcpgap1
   src/PermitApplication.cpp  # lane forms1
   src/OtherLaws.cpp  # lane otherlaw1
   src/AttachmentExemption.cpp  # lane smallfix7

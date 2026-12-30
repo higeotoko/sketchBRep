@@ -88,13 +88,15 @@ class RegionHiroGui : public QObject {
     checks->setCurrentItem(rowOf(snowItem));
     QCOMPARE(edit->text(), QStringLiteral("敷地の標高を入れる"));
     bool focused = false;
-    QString cliffRule;
+    QString cliffRule, belowTheSea;
     QTimer::singleShot(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* elevation = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteOrdinanceElevation"));
       if (elevation) {
         focused = QTest::qWaitFor([&] { return elevation->hasFocus(); }, 5000);  // waited for, not timed (guisplit1)
+        elevation->setValue(-0.5);  // lane mcpgap1: below the sea is a height
+        belowTheSea = elevation->text();
         elevation->setValue(330);
       }
       if (auto* rule = dialog->findChild<QLabel*>(QStringLiteral("siteOrdinanceCliffRule"))) cliffRule = rule->text();
@@ -102,6 +104,7 @@ class RegionHiroGui : public QObject {
     });
     edit->click();
     QVERIFY(focused);
+    QCOMPARE(belowTheSea, QStringLiteral("-0.5 m"));
     QVERIFY2(cliffRule.contains(QStringLiteral("5 m 以上の")), qPrintable(cliffRule));
     refresh();
     QTRY_COMPARE(rowOf(snowItem)->text(1), QStringLiteral("値あり"));

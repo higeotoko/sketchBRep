@@ -137,6 +137,7 @@ add_executable(sbr_core_tests
   test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
   test_mcpaudit1.cpp  # docs/lanes/mcpaudit1.md (what only the screen could do)
   test_mcpaudit2.cpp  # docs/lanes/mcpaudit2.md (the screen and MCP side by side)
+  test_mcpgap1.cpp  # docs/lanes/mcpgap1.md (an ok that changed nothing; the rest of what only the screen gave)
   test_wallsfirst2.cpp  # docs/lanes/wallsfirst2.md (from walls alone to a frame that stands)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
@@ -449,6 +450,12 @@ if(SBR_BUILD_TOOLS)
                    "-DEXPECT=\"name\":\"C1\".*\"name\":\"Slab\"|\"name\":\"Slab\".*\"name\":\"C1\""
                    -P ${CMAKE_CURRENT_SOURCE_DIR}/RunWithInput.cmake)
   set_tests_properties(cli_reopen PROPERTIES DEPENDS cli_script)
+  # Every entrance of the screen has its command, or says why not (docs/lanes/mcpgap1.md).
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME screen_commands
+             COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_screen_commands.py ${PROJECT_SOURCE_DIR} $<TARGET_FILE:sbr_cli>)
+  endif()
   # MCP over stdio (headless): initialize, list tools, call a tool.
   add_test(NAME mcp_headless_cli
            COMMAND ${CMAKE_COMMAND} -DCOMMAND=$<TARGET_FILE:sbr_cli>|--mcp
@@ -1169,6 +1176,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_mcpaudit2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_mcpaudit2 COMMAND sbr_mcpaudit2_gui_tests)
   set_tests_properties(gui_mcpaudit2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_mcpgap1_gui_tests test_mcpgap1_gui.cpp)  # docs/lanes/mcpgap1.md
+  set_target_properties(sbr_mcpgap1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_mcpgap1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_mcpgap1 COMMAND sbr_mcpgap1_gui_tests)
+  set_tests_properties(gui_mcpgap1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uxwalk1_gui_tests test_uxwalk1_gui.cpp)  # docs/lanes/uxwalk1.md
   set_target_properties(sbr_uxwalk1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uxwalk1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
