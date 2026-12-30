@@ -280,6 +280,20 @@ void addElevationParts(const doc::Document& document, const ViewSpec& spec, View
   std::vector<Item> kept;
   for (const View::BracingMark& m : view.bracingMarks)
     if (m.opening) kept.push_back(placing::word(Pen::Text, m.at, m.text, m.height));
+  // The lines the elevation draws after these: the levels, the ground, the daylight's distances.
+  std::vector<Item> later;
+  const double zero = uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), 0.0)).Y();
+  std::optional<GroundProfile> ground;
+  for (const doc::FloorLevel& l : document.settings().levels) {
+    const bool earth = doc::isGroundLevelName(l.name);
+    if (earth && !ground && l.name.find("平均") == std::string::npos) ground = groundProfile(document, spec, l.elevation, 0.0, lo.X(), hi.X());
+    if (earth || doc::isFloorLevelName(l.name)) later.push_back(placing::segment(Pen::Visible, {lo.X(), zero + l.elevation}, {hi.X(), zero + l.elevation}));
+  }
+  if (ground)
+    for (std::size_t i = 0; i + 1 < ground->line.size(); ++i)
+      later.push_back(placing::segment(Pen::Visible, {ground->line[i].X(), zero + ground->line[i].Y()}, {ground->line[i + 1].X(), zero + ground->line[i + 1].Y()}));
+  for (const auto& e : habitableDaylight(document))
+    if (gp_Vec(e.outward).Dot(gp_Vec(viewer)) >= 0.7) later.push_back(placing::segment(Pen::Visible, uv(e.centre), {uv(e.centre).X(), uv(e.top).Y()}));
   struct Named {
     int count = 0;
     std::vector<std::string> heights;  // each once
@@ -313,7 +327,7 @@ void addElevationParts(const doc::Document& document, const ViewSpec& spec, View
       std::vector<Item> words;
       for (std::size_t k = 0; k < lines.size(); ++k)
         words.push_back(placing::word(Pen::Text, {at.X(), at.Y() + pitch * ((static_cast<double>(lines.size()) - 1) / 2 - static_cast<double>(k))}, lines[k], high));
-      if (!std::all_of(words.begin(), words.end(), [&](const Item& w) { return textIsClear(w, kept, sp, 0.8) && textIsClear(w, view.items, sp, 0.3); })) continue;
+      if (!std::all_of(words.begin(), words.end(), [&](const Item& w) { return textIsClear(w, kept, sp, 0.8) && textIsClear(w, view.items, sp, 0.3) && textIsClear(w, later, sp, 0.3); })) continue;
       signs.push_back(box);
       view.items.insert(view.items.end(), words.begin(), words.end());
       return true;
@@ -334,7 +348,7 @@ void addElevationParts(const doc::Document& document, const ViewSpec& spec, View
     }
     if (!seenFromViewer(document, p.at, viewer, p.wall, 1e7)) continue;
     gp_Pnt2d c = uv(p.at);
-    if (p.standing) c.SetY(c.Y() + kHalf * sp);
+    if (p.standing && !ground) c.SetY(c.Y() + kHalf * sp);
     const auto onLeader = [&](const std::vector<gp_Pnt2d>& tips) {
       Named& n = names[p.name + (p.rest.empty() ? "" : " ") + p.rest];
       ++n.count;
@@ -359,6 +373,7 @@ void addElevationParts(const doc::Document& document, const ViewSpec& spec, View
       continue;
     }
     signed_ = true;
+    if (ground) c.SetY(std::max(c.Y(), zero + ground->at(c.X()) + kHalf * sp));  // none in the ground: it stands on it
     // On its place; beside another sign, an opening's mark or drawn lines, stepped off it with a short line back.
     const auto boxAt = [&](const gp_Pnt2d& q) {
       placing::Box2 b;
@@ -369,7 +384,7 @@ void addElevationParts(const doc::Document& document, const ViewSpec& spec, View
       const placing::Box2 b = boxAt(q).grown(0.3 * sp);
       if (std::any_of(signs.begin(), signs.end(), [&](const placing::Box2& o) { return o.meets(b); })) return false;
       const Item word = placing::word(Pen::Text, q, p.letter, 2.5);
-      return textIsClear(word, kept, sp, 1.0) && (!lines || textIsClear(word, view.items, sp, 0.1));
+      return textIsClear(word, kept, sp, 1.0) && (!lines || (textIsClear(word, view.items, sp, 0.1) && textIsClear(word, later, sp, 0.1)));
     };
     gp_Pnt2d at = c;
     bool found = false;
@@ -378,7 +393,7 @@ void addElevationParts(const doc::Document& document, const ViewSpec& spec, View
         for (int k = 0; k < (ring == 0 ? 1 : 8) && !found; ++k) {
           const double a = M_PI / 4 * k;
           const gp_Pnt2d q = c.Translated(gp_Vec2d(std::cos(a), std::sin(a)) * (ring * 4.6 * sp));
-          if (free(q, lines)) at = q, found = true;
+          if (q.Y() > std::min(c.Y(), zero + (ground ? ground->at(q.X()) + kHalf * sp : -1e9)) - 1.0 && free(q, lines)) at = q, found = true;
         }
     const placing::Box2 b = boxAt(at);
     signs.push_back(b);

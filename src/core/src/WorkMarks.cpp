@@ -427,7 +427,16 @@ void addSurfaceTops(const Document& document, View& view, Sheet& s, const std::v
   }
   const gp_Pnt2d middle = s.middle();
   std::stable_sort(places.begin(), places.end(), [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.Distance(middle) < b.Distance(middle); });
-  s.stacked(places, {tops.front().name + "の上端", height(tops.front().z)});
+  const std::vector<std::string> words{tops.front().name + "の上端", height(tops.front().z)};
+  // Last, where a 人通口's name goes on its leader (straight up, down or across from it, laid out after these).
+  const double half = std::max(wordWidth(words[0], s.height), wordWidth(words[1], s.height)) * s.sp / 2 + 2.0 * s.sp;
+  std::stable_partition(places.begin(), places.end(), [&](const gp_Pnt2d& p) {
+    return std::none_of(view.bracingMarks.begin(), view.bracingMarks.end(), [&](const View::BracingMark& m) {
+      const double dx = std::abs(m.at.X() - p.X()), dy = std::abs(m.at.Y() - p.Y());
+      return m.text.find("人通口") != std::string::npos && ((dx < half && dy < 45.0 * s.sp) || (dy < 6.0 * s.sp && dx < half + 30.0 * s.sp));
+    });
+  });
+  s.stacked(places, words);
 }
 
 void addFoundationMarks(const Document& document, const ViewSpec& spec, View& view, Sheet& s) {

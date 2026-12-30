@@ -23,6 +23,9 @@ class Document;
 struct Object;
 }
 
+namespace sbr::doc {
+struct DaylightFactorEstimate;
+}
 namespace sbr::draw::detail {
 
 // Lane drawlabels (docs/454 §3, DrawingColumnTags.cpp): the bracing plans' column numbers (□n, a through column's ringed),
@@ -79,6 +82,7 @@ void gatherSiteSources(std::vector<std::string>& notes);  // lane refcompare1: t
 // docs/lanes/roofparts1.md: an elevation's words for the parts on the roofs (軒樋・竪樋…), each kind once.
 void addRoofPartElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view);
 // Lane elevparts1 (DrawingElevationParts.cpp; ViewSpec::outerParts): what is on the outer walls, drawn and named. `lo`, `hi`: the building.
+std::vector<doc::DaylightFactorEstimate> habitableDaylight(const doc::Document& document);  // SitePlanMarks.cpp
 void addElevationParts(const doc::Document& document, const ViewSpec& spec, View& view, const gp_Pnt2d& lo, const gp_Pnt2d& hi);
 std::vector<bool> addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
                                         View& view, double& u0, double& u1);
