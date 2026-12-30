@@ -17,6 +17,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RegionalRules.h"
 #include "sbr/doc/SheetAgreement.h"
+#include "sbr/doc/SiteFit.h"
 
 namespace sbr::construction {
 namespace {
@@ -235,6 +236,35 @@ json fitDevices(doc::Modeler& m, const json& a) {
     }
   }
 
+  // Lane worklist1: the outdoor units on a step, a ます or a 竪樋, and the downlights at a wall, a post or a beam: each to the free
+  // place its reading found, looked at again there.
+  std::set<ObjectId> seen;
+  for (bool more = true; more;) {
+    more = false;
+    for (const doc::SiteFit& f : doc::siteFits(scratch.document())) {
+      if ((f.kind != "outdoor_unit_meets" && f.kind != "ceiling_light_framing") || f.ids.empty() || !wanted(f.ids.front()) || !seen.insert(f.ids.front()).second) continue;
+      const ObjectId id = f.ids.front();
+      const auto d = deviceOf(scratch.document(), id);
+      if (!d) continue;
+      const std::string what = f.text, kind = f.kind, todo = f.todo;
+      const std::optional<gp_Pnt> to = f.to;
+      if (!to) {
+        left.push_back({{"id", id}, {"what", what}, {"why", todo}});
+        continue;
+      }
+      put(scratch, id, *d, {*to, {}});
+      const auto now = doc::siteFits(scratch.document());
+      if (std::any_of(now.begin(), now.end(), [&](const doc::SiteFit& g) { return (g.kind == kind || g.kind == "ceiling_hatch_light") && !g.ids.empty() && g.ids.front() == id; })) {
+        put(scratch, id, *d, {d->position, {}});
+        left.push_back({{"id", id}, {"what", what}, {"why", "近くの空いた所でも、ほかの物に当たります。位置は人が決めます"}});
+      } else {
+        moves.push_back({{"id", id}, {"device", kind == "outdoor_unit_meets" ? "外の機器" : "ダウンライト"}, {"why", what}, {"from", xyz(d->position)}, {"to", xyz(*to)}, {"shift_mm", std::round(d->position.Distance(*to))}});
+      }
+      more = true;  // (the list was of the model before it was moved)
+      break;
+    }
+  }
+
   // The places with none.
   if (a.value("alarms", true) && only.empty()) {
     for (const auto& place : std::vector<doc::HomeFireAlarmPlace>(alarms.places)) {
@@ -290,7 +320,7 @@ json fitDevices(doc::Modeler& m, const json& a) {
   if (!any) return out;
   if (preview) {
     out["apply"] = {{"preview", false}, {"expected_revision", m.history().revision()}};
-    out["to_confirm"] = "位置は、アプリの点検（穴と部材・感知器の離れ）を通る、いちばん近い所です。家具・見た目・機種の条件は見ていません。人に見せてから入れます";
+    out["to_confirm"] = "位置は、アプリの点検（穴と部材・感知器の離れ）を通る、いちばん近い所です。家具・見た目（照明の並び）・機種の条件（前の空き・穴の大きさ）は見ていません。人に見せてから入れます";
     return out;
   }
   m.history().beginGroup("機器の位置を納める");

@@ -44,6 +44,11 @@
 //   ceiling_hatch_light    (lane workset3) a light in the ceiling whose middle is less than 75 mm from a 天井点検口's edge
 //   stair_edge_open        600 mm or more of a stair hole's edge on the second floor with no wall and no rail (not where the stair comes up)
 //   tatami_thickness, ceiling_at_beams, insulation_no_layer   a thickness that is not given or has no place
+// Lane worklist1 (SiteFitOutside.cpp), for the construction set's sheets and the check only; the distances and the sizes taken are the
+// drawing's guide, no law's nor maker's:
+//   outdoor_unit_meets     a 室外機・給湯器・メーター over a step or a porch, a ます's cover or a 竪樋; `to`: along its wall, clear of them
+//   pipe_through_steps     a pipe (set_pipe_run) in a porch's, a stair's or a balcony's body, or 200 mm or more under a porch
+//   ceiling_light_framing  a downlight's middle under 75 mm from a wall's or a post's face, or a beam within 100 mm over it; `to`: in its room
 // and, already told by the check under its own name, for the sheets only:
 //   bolt_in_passage (FoundationRebar.h), insulation_over_layer (SheetAgreement.h)
 
@@ -85,6 +90,7 @@ std::vector<SiteFit> siteFits(const Document& document);
 void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out);  // its part of SiteFitWork.cpp
 void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out);  // SiteFitPlaces.cpp
 void siteFitsOfTheFraming(const Document& document, std::vector<SiteFit>& out);  // lane workset2: SiteFitFraming.cpp
+void siteFitsOfTheOutside(const Document& document, std::vector<SiteFit>& out);  // lane worklist1: SiteFitOutside.cpp
 
 // Lane sitefix1b: one line for each in stage 3's list (the ones another check's row tells left out, but not a bolt in a 人通口:
 // no row had it); a name for it that lasts while it is there (its kind and its place); a short title; and whether the program can

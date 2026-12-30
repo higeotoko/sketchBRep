@@ -376,11 +376,15 @@ void addSleeveMarks(const Document& document, View& view, Sheet& s, double half)
   };
   std::vector<Hole> holes;
   int shown = 0, noSize = 0, noBars = 0;
-  for (const PipeSleeve& p : pipeSleeves(document).sleeves) {
+  // Lane worklist1 (例題H: 「6 か所」 and 「20 か所」 on two papers for 24 holes; 例題K: 1 and 18 for 19): the house's number, and this paper's when it has
+  // only some of them; what is open is the house's, as the table's.
+  const auto sleeves = pipeSleeves(document).sleeves;
+  const int whole = static_cast<int>(sleeves.size());
+  for (const PipeSleeve& p : sleeves) {
+    noSize += p.sleeve.empty(), noBars += p.bars.empty();
     const gp_Pnt2d c = s.uv(p.at.X(), p.at.Y(), p.at.Z());
     if (!s.here(c)) continue;
     ++shown;
-    noSize += p.sleeve.empty(), noBars += p.bars.empty();
     std::vector<gp_Pnt2d> feet;
     if (p.upright()) {
       Item ring;
@@ -481,7 +485,7 @@ void addSleeveMarks(const Document& document, View& view, Sheet& s, double half)
         s.chain(chainAlong(r.family, r.c, p), besides(s, r.family, r.c, half, r.family == 0 ? 1.0 : -1.0), 2.5, half / s.sp + 14.0);
   // One line on the paper where it can be: it was one more, and the plan went on three papers for two (例題H).
   const auto count = [&](int n) { return n == 0 ? std::string("入力済み") : "未入力 " + std::to_string(n) + " か所"; };
-  view.calculationNotes.push_back("S1〜：配管が基礎を貫く所（" + std::to_string(shown) + " か所）。位置・高さ・径・補強筋は表「" + pipeSleeveTable(document).title +
+  view.calculationNotes.push_back("S1〜：配管が基礎を貫く所（全部で " + std::to_string(whole) + " か所" + (shown < whole ? "。この紙に " + std::to_string(shown) + " か所" : "") + "）。位置・高さ・径・補強筋は表「" + pipeSleeveTable(document).title +
                                   "」（径 " + count(noSize) + "・補強筋 " + count(noBars) + "）。" +
                                   (unnamed.empty() ? std::string() : kSleevesNotNamed + joinedWords(namesTogether(unnamed), 20) + "。"));
 }
