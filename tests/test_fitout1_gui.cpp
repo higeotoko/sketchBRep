@@ -7,6 +7,7 @@
 #include <QDoubleSpinBox>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
@@ -120,7 +121,7 @@ class FitoutGui : public QObject {
 
     const doc::ObjectId box = put("entrance_storage", 3400, 1300);
     select(box);
-    auto* drawers = w.findChild<QDoubleSpinBox*>(QStringLiteral("furnishing_drawers"));
+    auto* drawers = w.findChild<QSpinBox*>(QStringLiteral("furnishing_drawers"));
     QVERIFY(drawers);
     drawers->setValue(3);
     emit drawers->editingFinished();
@@ -133,7 +134,12 @@ class FitoutGui : public QObject {
     QVERIFY2(!guard.empty(), qPrintable(w.lastError()));
     select(guard);
     QVERIFY(!line("furnishing_backing_width"));
-    QVERIFY(w.findChild<QDoubleSpinBox*>(QStringLiteral("furnishing_bars")));
+    auto* bars = w.findChild<QSpinBox*>(QStringLiteral("furnishing_bars"));
+    QVERIFY(bars && bars->maximum() == 200);
+    bars->setValue(9);
+    emit bars->editingFinished();
+    QTest::qWait(50);
+    QCOMPARE(of(guard).bars, 9);
 
     // The way the floor's boards run, of the room.
     select(room);

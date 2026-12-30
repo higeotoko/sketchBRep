@@ -3398,10 +3398,10 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       size("mount", tr("取付高さ（%1）").arg(QString::fromStdString(kind->mountWord)), s.mount, tr("床の仕上げから"));
     }
     if (s.kind != "paper_holder") size("board", bar ? tr("径") : guard ? tr("材の太さ") : s.kind == "mirror" ? tr("厚さ") : tr("板の厚さ"), s.board);
-    const auto count = [&](const char* key, const QString& label, int value) {
+    const auto count = [&](const char* key, const QString& label, int value, int most = 20) {
       auto* spin = new QSpinBox;
       spin->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
-      spin->setRange(0, 20);
+      spin->setRange(0, most);
       spin->setValue(value);
       connect(spin, &QSpinBox::editingFinished, this, [send, spin, value, k = std::string(key)] {
         if (spin->value() != value) send(k, spin->value());
@@ -3424,7 +3424,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     if (s.kind == "shelf" || (cabinet && s.tiers > 0)) choose("shelf_type", tr("棚板の可動・固定"), s.shelfType, {{"", tr("未入力")}, {"movable", tr("可動")}, {"fixed", tr("固定")}});
     if (cabinet) count("drawers", tr("引出しの段"), s.drawers);
     if (cabinet && s.drawers > 0 && s.doors > 0) choose("drawer_side", tr("引出しの側"), s.drawersLeft ? "left" : "right", {{"right", tr("右")}, {"left", tr("左")}});
-    if (guard) count("bars", tr("縦格子の本数"), s.bars);
+    if (guard) count("bars", tr("縦格子の本数"), s.bars, 200);
     if (!guard)
       for (const auto& [key, label, value] : {std::tuple{"backing_width", tr("下地の範囲：幅"), s.backingWidth}, std::tuple{"backing_bottom", tr("下地の範囲：下端"), s.backingBottom},
                                               std::tuple{"backing_top", tr("下地の範囲：上端"), s.backingTop}}) {
