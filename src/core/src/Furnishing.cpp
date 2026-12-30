@@ -738,6 +738,17 @@ Result<Object> madeFrom(Object o, const FurnishingSpec& given) {
 }
 }  // namespace
 
+Status turnFurnishingOver(Object& object) {
+  const auto it = object.attributes.find(kFurnishing);
+  auto spec = it == object.attributes.end() ? std::nullopt : specFrom(it->second);
+  if (!spec || spec->drawers <= 0 || spec->doors <= 0) return Status::success();  // (without doors they are the whole front)
+  spec->drawersLeft = !spec->drawersLeft;
+  auto made = madeFrom(object, *spec);
+  if (!made) return Status::failure(made.error());
+  object = *made;
+  return Status::success();
+}
+
 Result<ObjectId> placeFurnishing(Modeler& modeler, const FurnishingInput& input, std::string* said) {
   using R = Result<ObjectId>;
   const FurnishingKind* kind = furnishingKind(input.kind);

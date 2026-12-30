@@ -2,6 +2,7 @@
 #include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/doc/BayWindow.h"  // lane slopewin1
 #include "sbr/doc/FinishLaying.h"  // lane fitout1
+#include "sbr/doc/Furnishing.h"  // lane codereview15
 #include "sbr/doc/CeilingHeight.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
@@ -20166,8 +20167,9 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     return rebuild(o, context);
   }
 
-  if (kind == "furnishing") {  // lane furniture1: every kind is the same turned over about its own middle
+  if (kind == "furnishing") {  // lane furniture1: every kind is the same turned over about its own middle, but for its drawers' side
     if (!o.recipe.modifiers.empty()) return Status::failure(mirrorWhy(o, "was reshaped by hand: its sizes could no longer be read"));
+    if (const Status turned = turnFurnishingOver(o); !turned) return Status::failure(mirrorWhy(o, turned.message()));  // lane codereview15
     placeWith(mirrorAcross(gp::Origin(), gp::DX()));
     o.faceMaterials.clear();
     o.hiddenEdges.clear();
@@ -20222,6 +20224,7 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
       }
       return rebuild(o, context);
     }
+    if (const auto it = o.attributes.find("room_finish"); it != o.attributes.end()) it->second = mirroredLaying(it->second, across);  // lane codereview15
     // Texts, a room's name: to the mirrored place.
     note->position.Transform(local);
     if (note->target) note->target->Transform(local);

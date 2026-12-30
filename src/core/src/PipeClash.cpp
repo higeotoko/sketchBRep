@@ -20,6 +20,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PipeSleeves.h"
 #include "sbr/doc/SiteFit.h"
 
 namespace sbr::doc {
@@ -126,9 +127,28 @@ std::optional<Hit> insideBox(const gp_Pnt& a, const gp_Pnt& b, const gp_Pnt& lo,
   if (t1 <= t0 || inside <= kInside) return std::nullopt;
   return Hit{a.Translated(gp_Vec(a, b) * ((t0 + t1) / 2)), inside};
 }
-}  // namespace
 
-std::vector<PipeClash> pipeClashes(const Document& document, const ObjectId& only) {
+// Lane codereview15: a stem's place and the sleeve through it are one thing, told in one way (the table of the sleeves has the
+// diameter and the bars). A line that ends in the stem or runs on along it is no sleeve: it is to come out of the concrete.
+void withTheSleeve(PipeClash& c, const PipeSleeves& all) {
+  if (c.kind != "stem" || c.inside <= 0) return;  // only its side is in: no way through
+  const auto here = [&](const gp_Pnt& at, double length) { return at.Distance(c.at) <= (length + c.inside) / 2 + kSleeveSameMm; };
+  const PipeSleeve* of = nullptr;
+  for (const PipeSleeve& s : all.sleeves)
+    if (std::find(s.runs.begin(), s.runs.end(), c.run) != s.runs.end() && here(s.at, s.length) && (!of || s.at.Distance(c.at) < of->at.Distance(c.at))) of = &s;
+  if (!of) {
+    if (std::any_of(all.inside.begin(), all.inside.end(), [&](const PipeInConcrete& p) { return p.run == c.run && here(p.at, p.length); }))
+      c.decide = "管の線を基礎のコンクリートの外へ動かす";
+    return;
+  }
+  c.sleeve = of->name(), c.sleeveGiven = !of->sleeve.empty() && !of->bars.empty();
+  const std::string given = of->sleeve + (c.sleeveGiven ? "・" : "") + of->bars;
+  c.decide = "スリーブ " + c.sleeve + (given.empty() ? "" : "（" + given + "）");
+  if (c.sleeveGiven) c.decide += " を入力済み。通してよいかは構造の設計者が確かめる";
+  else c.decide += std::string(" の") + (given.empty() ? "径と補強筋" : of->bars.empty() ? "補強筋" : "径") + "が未入力。決めて入れる。または道を変える";
+}
+
+std::vector<PipeClash> found(const Document& document, const ObjectId& only) {
   std::vector<PipeClash> out;
   std::vector<PipeRun> runs;
   for (PipeRun& r : serviceRunsIn(document))
@@ -211,7 +231,18 @@ std::vector<PipeClash> pipeClashes(const Document& document, const ObjectId& onl
     return rank(a) != rank(b) ? rank(a) < rank(b) : a.memberWords != b.memberWords ? a.memberWords < b.memberWords : a.pipe != b.pipe ? a.pipe < b.pipe : a.place < b.place;
   });
   for (std::size_t i = 0; i < out.size(); ++i) out[i].number = static_cast<int>(i) + 1;
+  if (std::any_of(out.begin(), out.end(), [](const PipeClash& c) { return c.kind == "stem"; })) {
+    const PipeSleeves sleeves = pipeSleeves(document);
+    for (PipeClash& c : out) withTheSleeve(c, sleeves);
+  }
   return out;
+}
+}  // namespace
+
+// (Lane codereview15: kept: the set asks for all of them once a storey, the table and the review again.)
+std::vector<PipeClash> pipeClashes(const Document& document, const ObjectId& only) {
+  if (!only.empty()) return found(document, only);
+  return document.kept<std::vector<PipeClash>>("pipe_clashes", [&] { return found(document, {}); });
 }
 
 std::string pipeClashWords(const PipeClash& c) {

@@ -96,6 +96,8 @@ struct FurnishingInfo {
   bool needsBacking() const;
 };
 bool isFurnishing(const Object& object);
+// Lane codereview15: what of a mirrored one is not the same turned over (its drawers beside its doors): its sizes and its shape.
+Status turnFurnishingOver(Object& object);
 // In the model's order; `all`: hidden ones too.
 std::vector<FurnishingInfo> furnishingsIn(const Document& document, bool all = false);
 std::optional<FurnishingInfo> furnishingOf(const Document& document, const ObjectId& id);
