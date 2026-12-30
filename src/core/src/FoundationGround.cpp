@@ -819,13 +819,15 @@ std::string foundationDetailTitle(const Document& document) {
   return {};
 }
 
-std::optional<draw::View> foundationDetailView(const Document& document, bool works) {
+// Lane partshape1: what the outer and the interior stems' figures are made from, for the 構造詳細図 and the 部分詳細図 alike.
+std::optional<FoundationFigure> foundationFigure(const Document& document, const ObjectId& only) {
+  FoundationFigure out;
+  json& manifest = out.manifest;
   const json* chosen = nullptr;
-  json manifest;
-  std::string chosenId;  // lane pile2
+  std::string& chosenId = out.id;  // lane pile2
   for (const Object& root : document.objects()) {
     const auto stored = root.attributes.find("foundation_plan");
-    if (stored == root.attributes.end()) continue;
+    if (stored == root.attributes.end() || (!only.empty() && root.id != only)) continue;
     manifest = json::parse(stored->second, nullptr, false);
     if (!manifest.is_object() || !manifest.contains("inputs")) continue;
     if (manifest.at("inputs").value("type", std::string("strip")) == "pads") continue;
@@ -867,7 +869,8 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       }
     }
   }
-  std::optional<double> gl = groundLevelStudy(document).glZ;
+  std::optional<double>& gl = out.parts.ground;
+  gl = groundLevelStudy(document).glZ;
   if (!gl)
     for (const FloorLevel& l : document.settings().levels)
       if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
@@ -875,19 +878,20 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
   // Lane rebardraw1 (docs/lanes/rebardraw1.md): the outer stem and the interior one side by side at 1:10 as they are built: the bars'
   // real shapes where they lie, what stands on the stem and what is laid under it. The scale is worked out here (1:20 when the
   // drawing does not go on A3 at 1:10): the sizes on paper are drawn for it.
-  const json rebar = in.value("rebar", json());
-  StemPiece outer;
+  out.rebar = in.value("rebar", json());
+  StemPiece& outer = out.outer;
   outer.mat = mat, outer.stem = sw, outer.top = top, outer.base = base;
   outer.thick = mat ? in.value("slab_thickness", 150.0) : in.value("footing_thickness", 150.0);
   outer.ribWidth = mat ? in.value("edge_width", 300.0) : 0.0, outer.ribDepth = mat ? std::max(0.0, in.value("edge_depth", 150.0)) : 0.0;
   outer.footing = in.value("footing_width", 450.0);
-  StemPiece inner = outer;
+  StemPiece& inner = out.inner;
+  inner = outer;
   inner.stem = in.value("inner_stem_width", sw);
   inner.top = base + in.value("inner_stem_height", sh);
   inner.ribWidth = mat ? in.value("inner_width", 300.0) : 0.0, inner.ribDepth = mat ? std::max(0.0, in.value("inner_depth", 0.0)) : 0.0;
-  const double bottom = outer.foot();
   // Whether the plan has an interior stem: its own size given, a 人通口 through one, or a sill of the frame's inside it.
-  bool hasInner = in.contains("inner_stem_width") || in.contains("inner_stem_height") || !foundationPassageRows(manifest).empty();
+  bool& hasInner = out.hasInner;
+  hasInner = in.contains("inner_stem_width") || in.contains("inner_stem_height") || !foundationPassageRows(manifest).empty();
   if (!hasInner && in.contains("sources") && in.at("sources").is_array())
     for (const auto& id : in.at("sources"))
       if (const Object* o = id.is_string() ? document.find(id.get<std::string>()) : nullptr)
@@ -896,8 +900,8 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     for (const Object& o : document.objects())
       if (const auto key = o.attributes.find("frame_key"); key != o.attributes.end() && key->second.rfind("sill/inner", 0) == 0 && document.isAncestor(in.at("frame").get<std::string>(), o.id)) hasInner = true;
 
-  StemParts parts;
-  parts.ground = gl, parts.sillW = sillW, parts.sillD = sillD, parts.packing = std::max(0.0, packing);
+  StemParts& parts = out.parts;
+  parts.sillW = sillW, parts.sillD = sillD, parts.packing = std::max(0.0, packing);
   if (sillW > 0 && sillD > 0) {
     char text[64];
     std::snprintf(text, sizeof text, "土台 %.0f×%.0f", sillW, sillD);
@@ -934,6 +938,19 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       parts.damp = damp, parts.dampRaise = dampProofRaise(in, base), parts.dampName = "防湿コンクリート（土間） " + mm(damp);  // (lane houses6b C-4: higher, on a fill)
   parts.bolt = anchorBoltOf(document, top, top + parts.packing + parts.sillD);
   parts.stemName = "立上り（鉄筋コンクリート造）", parts.baseName = std::string(mat ? "耐圧盤" : "底盤") + "（鉄筋コンクリート造）";
+  return out;
+}
+
+std::optional<draw::View> foundationDetailView(const Document& document, bool works) {
+  auto figure = foundationFigure(document);
+  if (!figure) return std::nullopt;
+  const json &manifest = figure->manifest, &rebar = figure->rebar;
+  const std::string& chosenId = figure->id;
+  StemPiece &outer = figure->outer, &inner = figure->inner;
+  StemParts& parts = figure->parts;
+  const bool hasInner = figure->hasInner, mat = outer.mat;
+  const double top = outer.top, sw = outer.stem, base = outer.base, sillD = parts.sillD, bottom = outer.foot();
+  const std::optional<double> gl = parts.ground;
 
   // Lane pile2 (docs/lanes/pile2.md): the pile's head under the section, when the plan has piles.
   struct PileHead {

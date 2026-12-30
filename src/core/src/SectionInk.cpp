@@ -87,7 +87,7 @@ std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> SectionInk::shown(const gp_Pnt2d& a, 
   const double x0 = std::min(a.X(), b.X()), x1 = std::max(a.X(), b.X()), y0 = std::min(a.Y(), b.Y()), y1 = std::max(a.Y(), b.Y());
   for (const Mask& m : masks_)
     if (x1 >= m.x0 && x0 <= m.x1 && y1 >= m.y0 && y0 <= m.y1) around.push_back(&m);
-  if (around.empty() && !within) return {{a, b}};
+  if (around.empty() && !within && !frame_) return {{a, b}};
   std::vector<double> at{0.0, 1.0};
   const gp_Vec2d d(a, b);
   const auto meet = [&](const Loop& l) {
@@ -102,6 +102,7 @@ std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> SectionInk::shown(const gp_Pnt2d& a, 
   };
   for (const Mask* m : around) meet(m->loop);
   if (within) meet(within->loop);
+  if (frame_) meet(frame_->loop);
   std::sort(at.begin(), at.end());
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> out;
   double from = -1;
@@ -109,7 +110,7 @@ std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> SectionInk::shown(const gp_Pnt2d& a, 
   for (std::size_t k = 0; k + 1 < at.size(); ++k) {
     if (at[k + 1] - at[k] < 1e-9) continue;
     const gp_Pnt2d mid = point((at[k] + at[k + 1]) / 2);
-    const bool seen = (!within || holds(*within, mid)) && std::none_of(around.begin(), around.end(), [&](const Mask* m) { return holds(*m, mid); });
+    const bool seen = (!within || holds(*within, mid)) && (!frame_ || holds(*frame_, mid)) && std::none_of(around.begin(), around.end(), [&](const Mask* m) { return holds(*m, mid); });
     if (seen && from < 0) from = at[k];
     if (!seen && from >= 0) out.push_back({point(from), point(at[k])}), from = -1;
   }
@@ -167,6 +168,7 @@ void SectionInk::path(Pen pen, const Loop& points, bool closed, double width, in
 void SectionInk::hide(const Loop& loop) { masks_.push_back(maskOf(loop)); }
 
 void SectionInk::fill(const Loop& loop, int rgb) {
+  if (frame_ && std::none_of(loop.begin(), loop.end(), [&](const gp_Pnt2d& p) { return holds(*frame_, p); })) return;
   Item i;
   i.kind = Item::Kind::Fill;
   i.pen = Pen::Fill;
@@ -314,7 +316,7 @@ void SectionInk::leader(const gp_Pnt2d& at, const gp_Pnt2d& knee, const gp_Pnt2d
   leaders_.push_back({at, knee, end});
 }
 
-void SectionInk::names(std::vector<Name> all, double x, double width, double top, double bottom) {
+void SectionInk::names(std::vector<Name> all, double x, double width, double top, double bottom, bool left) {
   if (all.empty()) return;
   // A name's leader ends on something drawn: one inside a part goes to that part's nearest edge (leader_off_target).
   for (Name& n : all) {
@@ -341,7 +343,7 @@ void SectionInk::names(std::vector<Name> all, double x, double width, double top
     if (any > paper(0.25) && !inside && best > paper(2.0) && marked < paper(2.0)) n.at = mark;
     else if (any > paper(0.25) && !inside && best < paper(12)) n.at = edge;
   }
-  const double h = 2.5, row = paper(h * 1.45), gap = paper(1.6), run = paper(3.0);
+  const double h = 2.5, row = paper(h * 1.45), gap = paper(1.6), way = left ? -1.0 : 1.0, run = way * paper(3.0);
   std::vector<std::vector<std::string>> lines;
   for (const Name& n : all) lines.push_back(inkWrap(n.text, width / s_, h));
   std::vector<std::size_t> order(all.size());
@@ -375,8 +377,8 @@ void SectionInk::names(std::vector<Name> all, double x, double width, double top
     place();
   }
   for (const std::size_t k : order) {
-    leader(all[k].at, {x - run, y[k]}, {x - paper(0.8), y[k]}, all[k].text);
-    for (std::size_t n = 0; n < lines[k].size(); ++n) words({x, y[k] + (static_cast<double>(lines[k].size() - 1) / 2 - n) * row}, lines[k][n]);
+    leader(all[k].at, {x - run, y[k]}, {x - way * paper(0.8), y[k]}, all[k].text);
+    for (std::size_t n = 0; n < lines[k].size(); ++n) words({x, y[k] + (static_cast<double>(lines[k].size() - 1) / 2 - n) * row}, lines[k][n], left ? 2 : 0);
   }
 }
 

@@ -1,0 +1,218 @@
+// Lane partshape1: BuildingParts.h.
+#include "BuildingParts.h"
+
+#include <algorithm>
+#include <cmath>
+#include <initializer_list>
+
+namespace sbr::draw::parts {
+namespace {
+using Mark = SectionInk::Material;
+constexpr double kSheetMetal = 0.35, kLight = 0.18, kEdge = 0.35;
+Loop box(double u0, double z0, double u1, double z1) { return {{std::min(u0, u1), z0}, {std::max(u0, u1), z0}, {std::max(u0, u1), z1}, {std::min(u0, u1), z1}}; }
+bool has(const std::string& s, std::initializer_list<const char*> words) {
+  return std::any_of(words.begin(), words.end(), [&](const char* w) { return s.find(w) != std::string::npos; });
+}
+// The body of a cement board: close short slants, not one of the legend's materials (its name tells it).
+void cement(SectionInk& ink, const Loop& loop) {
+  double u0 = 1e300, z0 = 1e300, u1 = -1e300, z1 = -1e300;
+  for (const gp_Pnt2d& p : loop) u0 = std::min(u0, p.X()), u1 = std::max(u1, p.X()), z0 = std::min(z0, p.Y()), z1 = std::max(z1, p.Y());
+  const double step = ink.paper(2.2), w = u1 - u0;
+  for (double z = z0 - w; z < z1; z += step) {
+    // the slant's part inside the loop (its sides are level or upright)
+    std::vector<double> at{0, 1};
+    const gp_Pnt2d a(u0, z), b(u1, z + w);
+    for (std::size_t k = 0; k < loop.size(); ++k) {
+      const gp_Pnt2d &p = loop[k], &q = loop[(k + 1) % loop.size()];
+      const double t = std::abs(p.X() - q.X()) < 1e-9 ? (p.X() - u0) / w : (p.Y() - z) / w;
+      if (t > 0 && t < 1) at.push_back(t);
+    }
+    std::sort(at.begin(), at.end());
+    for (std::size_t k = 0; k + 1 < at.size(); ++k) {
+      const double m = (at[k] + at[k + 1]) / 2, u = u0 + w * m, v = z + w * m;
+      bool in = false;
+      for (std::size_t i = 0, j = loop.size() - 1; i < loop.size(); j = i++)
+        if ((loop[i].Y() > v) != (loop[j].Y() > v) && u < (loop[j].X() - loop[i].X()) * (v - loop[i].Y()) / (loop[j].Y() - loop[i].Y()) + loop[i].X()) in = !in;
+      if (in) ink.line(Pen::Visible, {u0 + w * at[k], z + w * at[k]}, {u0 + w * at[k + 1], z + w * at[k + 1]}, 0.09);
+    }
+  }
+}
+}  // namespace
+
+SidingPlaces siding(SectionInk& ink, const Siding& s) {
+  SidingPlaces out;
+  const double o = s.out, face = s.inner + o * s.thick, mid = s.inner + o * s.thick * 0.45;  // the shiplap's step
+  constexpr double kLap = 12, kPlay = 1.5;  // (the lap's height and its play: a usual shape)
+  const auto metal = [&](const Loop& points) { ink.path(Pen::Visible, points, false, 0.25); };
+  std::vector<double> joints;
+  for (double z = s.z0 + s.width; z < s.z1 - 30; z += s.width) joints.push_back(z);
+  // The clips and the starter, in front: on the batten's face, a hook in the board's rebate.
+  const auto clip = [&](double z, bool first) {
+    const double b = s.inner + o * 0.6;
+    screw(ink, {s.inner + o * 1.2, z + kLap + 20}, -o, 38);
+    if (first) metal({{b, z + kLap + 32}, {b, z + kLap - 2}, {mid - o * 1.5, z + kLap - 2}, {mid - o * 1.5, z + kLap + 7}});
+    else {
+      metal({{b, z + kLap + 32}, {b, z + kLap}, {mid - o * 1.5, z + kLap}, {mid - o * 1.5, z + kLap + 8}});
+      metal({{mid - o * 1.5, z + kLap}, {mid - o * 1.5, z + 3}});
+    }
+  };
+  if (s.clips) {
+    if (s.starter) clip(s.z0, true), out.starter = {s.inner + o * 1.0, s.z0 + kLap + 28};
+    for (const double z : joints) clip(z, false);
+    if (!joints.empty()) out.clip = {s.inner + o * 1.0, joints.front() + kLap + 28}, out.joint = true;
+  } else {
+    // 釘留め: near each board's edges.
+    std::vector<double> at{s.z0 + 28};
+    for (const double z : joints) at.push_back(z - 28), at.push_back(z + kLap + 28);
+    for (const double z : at)
+      if (z < s.z1) screw(ink, {face, z}, -o, s.thick + 27, 2.5);
+    out.starter = {face, at.front()};
+  }
+  // The boards: outside down to the joint, inside from the lap's top (the lower board's tongue is behind).
+  std::vector<double> from{s.z0};
+  from.insert(from.end(), joints.begin(), joints.end());
+  for (std::size_t k = 0; k < from.size(); ++k) {
+    const bool last = k + 1 == from.size();
+    const double lo = from[k], hi = last ? s.z1 : from[k + 1];
+    Loop l{{face, lo}, {mid, lo}, {mid, lo + kLap + kPlay}, {s.inner + o * (s.clips ? 1.2 : 0.0), lo + kLap + kPlay}};
+    const double back = l.back().X();
+    if (last) l.push_back({back, hi}), l.push_back({face, hi});
+    else l.push_back({back, hi + kLap - kPlay}), l.push_back({mid - o * 2.5, hi + kLap - kPlay}), l.push_back({mid - o * 2.5, hi - kPlay}), l.push_back({face, hi - kPlay});
+    cement(ink, l);
+    ink.body(l, Mark::None, last ? std::vector<std::size_t>{4} : std::vector<std::size_t>{}, kEdge);
+  }
+  out.board = {face - o * s.thick * 0.3, s.z0 + std::min(s.width, s.z1 - s.z0) * 0.6};
+  return out;
+}
+
+FlashingPlaces sillFlashing(SectionInk& ink, const SillFlashing& f) {
+  const double o = f.out, u = f.inner + o * 0.6, fall = 0.12 * std::abs(f.tip - u);
+  const Loop line{{u, f.z + f.up}, {u, f.z}, {f.tip, f.z - fall}, {f.tip, f.low}, {f.tip - o * 6, f.low + 1.5}, {f.tip - o * 5, f.low + 5}};
+  ink.path(Pen::Cut, line, false, kSheetMetal);
+  FlashingPlaces out;
+  out.drop = {f.tip, (f.z - fall + f.low) / 2}, out.shelf = {u, f.z}, out.upstand = {u, f.z + f.up * 0.8};
+  out.fall = -fall / (f.tip - u);
+  return out;
+}
+
+void wallSheet(SectionInk& ink, double u, double z0, double z1, double out, std::optional<double> lap) {
+  const double t = ink.paper(0.35);
+  if (lap && *lap > z0 + 20 && *lap + standard::kSheetLap < z1 - 5) {
+    ink.path(Pen::Visible, {{u, z0}, {u, *lap + standard::kSheetLap}}, false, 0.25);
+    ink.path(Pen::Visible, {{u + out * t * 1.6, *lap}, {u + out * t * 1.6, *lap + standard::kSheetLap}, {u, *lap + standard::kSheetLap + 12}, {u, z1}}, false, 0.25);
+  } else {
+    ink.line(Pen::Visible, {u, z0}, {u, z1}, 0.25);
+  }
+}
+
+void tape(SectionInk& ink, double u, double z0, double z1, double out) { ink.fill(box(u, z0, u + out * ink.paper(0.35), z1), 0x000000); }
+
+void screw(SectionInk& ink, const gp_Pnt2d& head, double way, double length, double d) {
+  const double h = d * 1.0, r = d / 2, u = head.X(), z = head.Y(), end = u + way * length;
+  const Loop body{{u, z - h}, {u, z + h}, {u + way * 1.6, z + r}, {end - way * d, z + r}, {end, z}, {end - way * d, z - r}, {u + way * 1.6, z - r}};
+  if (ink.scale() < 8)
+    for (double at = length * 0.35; at < length - d; at += d * 0.8) ink.line(Pen::Visible, {u + way * at, z - r}, {u + way * (at + d * 0.4), z + r}, 0.09);
+  ink.path(Pen::Visible, body, true, 0.13);
+  ink.hide(body);
+}
+
+void beyond(SectionInk& ink, double u0, double z0, double u1, double z1, bool grain) {
+  const Loop l = box(u0, z0, u1, z1);
+  if (grain) {
+    const bool level = u1 - u0 > z1 - z0;
+    const double across = level ? z1 - z0 : u1 - u0;
+    const int n = std::max(1, static_cast<int>(across / ink.paper(2.0)));
+    for (int k = 1; k <= n; ++k) {
+      const double c = across * k / (n + 1);
+      if (level) ink.line(Pen::Visible, {u0, z0 + c}, {u1, z0 + c}, 0.09);
+      else ink.line(Pen::Visible, {u0 + c, z0}, {u0 + c, z1}, 0.09);
+    }
+  }
+  ink.path(Pen::Visible, l, true, kLight);
+  ink.hide(l);
+}
+
+void timberAlong(SectionInk& ink, double u0, double z0, double u1, double z1, const std::vector<std::size_t>& open, double width) {
+  const bool level = u1 - u0 > z1 - z0;
+  const double across = level ? z1 - z0 : u1 - u0, from = level ? u0 : z0, to = level ? u1 : z1;
+  const int n = std::max(2, static_cast<int>(across / ink.paper(2.6)));
+  for (int k = 1; k <= n; ++k) {
+    Loop p;
+    const double c = across * (k - 0.5 + 0.12 * ((k * 7) % 3 - 1)) / n, a = std::min(across * 0.05, 1.4 + 0.5 * (k % 3));
+    const int steps = std::max(4, static_cast<int>((to - from) / 30));
+    for (int s = 0; s <= steps; ++s) {
+      const double l = from + (to - from) * s / steps, w = a * std::sin((l + 90.0 * k) / 85.0);
+      p.push_back(level ? gp_Pnt2d(l, z0 + c + w) : gp_Pnt2d(u0 + c + w, l));
+    }
+    ink.path(Pen::Visible, p, false, 0.09);
+  }
+  ink.body(box(u0, z0, u1, z1), Mark::None, open, width);
+}
+
+void board(SectionInk& ink, double u0, double z0, double u1, double z1, const std::vector<std::size_t>& open) {
+  // its paper faces, close inside its edges when they can be told
+  const double a = std::min(std::abs(u1 - u0), z1 - z0), t = ink.paper(0.4);
+  if (a > 4 * t) {
+    if (std::abs(u1 - u0) < z1 - z0) ink.line(Pen::Visible, {u0 + t, z0}, {u0 + t, z1}, 0.09), ink.line(Pen::Visible, {u1 - t, z0}, {u1 - t, z1}, 0.09);
+    else ink.line(Pen::Visible, {u0, z0 + t}, {u1, z0 + t}, 0.09), ink.line(Pen::Visible, {u0, z1 - t}, {u1, z1 - t}, 0.09);
+  }
+  ink.body(box(u0, z0, u1, z1), Mark::None, open, kEdge);
+}
+
+SectionInk::Material layerMark(const std::string& name) {
+  if (has(name, {"断熱", "フォーム", "グラスウール", "ロックウール"})) return insulationMarkOf(name) == Mark::None ? Mark::Board : insulationMarkOf(name);
+  if (has(name, {"石膏", "せっこう", "サイディング", "ケイ酸", "けい酸"})) return Mark::None;
+  if (has(name, {"合板", "OSB", "ＯＳＢ", "パーティクル", "MDF", "ＭＤＦ", "ダイライト", "面材"})) return Mark::Plywood;
+  return finishMarkOf(name);
+}
+bool isCavity(const std::string& name) { return has(name, {"胴縁", "通気", "空気層"}); }
+bool isSiding(const std::string& name) { return name.find("サイディング") != std::string::npos; }
+
+void skirting(SectionInk& ink, double face, double z, double height, double thick, double in) {
+  Loop l{{face, z}, {face + in * thick, z}, {face + in * thick, z + height - 3}, {face + in * (thick - 3), z + height}, {face, z + height}};
+  if (in < 0) std::reverse(l.begin(), l.end());
+  ink.body(l, Mark::TimberFinish, {}, kEdge);
+}
+
+void finishFloor(SectionInk& ink, double u0, double u1, double top, double thick, bool boards, bool broken) {
+  // Boards of 75 to 303 wide are cut across or along: here the tongue and groove of one joint tells what it is.
+  if (boards && thick > 8) {
+    const double at = u0 + (u1 - u0) * 0.42, m = top - thick * 0.55, t = thick * 0.14;
+    ink.path(Pen::Visible, {{at, top}, {at, m + t}, {at + thick * 0.4, m + t}, {at + thick * 0.4, m - t}, {at, m - t}, {at, top - thick}}, false, 0.18);
+  }
+  ink.body(box(u0, top - thick, u1, top), boards ? Mark::TimberFinish : Mark::None, broken ? std::vector<std::size_t>{1} : std::vector<std::size_t>{}, kEdge);
+}
+
+void sealant(SectionInk& ink, double u0, double z0, double u1, double z1, double depth, const gp_Vec2d& inward) {
+  // The face is the side `inward` starts at: the sealant `depth` deep, then the backer.
+  const bool level = std::abs(inward.X()) > std::abs(inward.Y());
+  const double way = level ? (inward.X() > 0 ? 1 : -1) : (inward.Y() > 0 ? 1 : -1);
+  Loop seal, back;
+  if (level) {
+    const double f = way > 0 ? std::min(u0, u1) : std::max(u0, u1), e = way > 0 ? std::max(u0, u1) : std::min(u0, u1), m = f + way * depth;
+    seal = {{f, z0}, {f + way * depth * 0.25, (z0 + z1) / 2}, {f, z1}, {m, z1}, {m, z0}};
+    back = box(m, z0, e, z1);
+  } else {
+    const double f = way > 0 ? std::min(z0, z1) : std::max(z0, z1), e = way > 0 ? std::max(z0, z1) : std::min(z0, z1), m = f + way * depth;
+    seal = {{u0, f}, {(u0 + u1) / 2, f + way * depth * 0.25}, {u1, f}, {u1, m}, {u0, m}};
+    back = {{u0, std::min(m, e)}, {u1, std::min(m, e)}, {u1, std::max(m, e)}, {u0, std::max(m, e)}};
+  }
+  ink.fill(seal, 0x000000), ink.path(Pen::Visible, seal, true, 0.13), ink.hide(seal);
+  ink.body(back, Mark::Packing, {}, 0.13);
+}
+
+const std::vector<Source>& partSources() {
+  static const char* const kPublic = "https://www.mlit.go.jp/gobuild/content/001888858.pdf";
+  static const char* const kResearch = "https://www.nilim.go.jp/lab/bcg/siryou/tnn/tnn0779pdf/ks077904.pdf";
+  static const std::vector<Source> all{
+      {"窯業系サイディング（横張り・金具留め）", "金具留めは厚 15 以上、くぎ留めは厚 14 以上。幅 455。下端は土台水切りから 10〜15 あける。スターターは水平に留める（公共建築木造工事標準仕様書 令和7年版 20.3.2）",
+       "合じゃくりの形、留付け金具・スターターの形と寸法", kPublic, "2026-12-31"},
+      {"通気胴縁", "厚 18 以上・幅 45 以上（継目・隅は幅 90 以上）、間隔 500 以下、くぎの貫入 35 以上（同 10.8.1・10.8.2）", "", kPublic, "2026-12-31"},
+      {"土台水切り", "継目の重ね 30 以上、外壁の下端との間 10〜15（同 10.8.2）。水が切れる出は基礎の面から 12 以上（国総研資料 第779号 No.26 参考図-5）", "立上り・見付け・勾配・折返しの寸法", kResearch, "2026-12-31"},
+      {"透湿防水シート", "水切りの立上りにかぶせ、下端は立上りの下端から 15 程度、両面粘着防水テープで留める（公共建築木造工事標準仕様書 11.4.3）。上下の重ね 90 以上（国総研資料 第779号・日本窯業外装材協会）",
+       "テープの幅", kPublic, "2026-12-31"},
+      {"シーリング", "幅 10 程度・深さ 5 以上（同 20.3.2 (3)(ｶ)）", "バックアップ材の形", kPublic, "2026-12-31"},
+  };
+  return all;
+}
+}  // namespace sbr::draw::parts
