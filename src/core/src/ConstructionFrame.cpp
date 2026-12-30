@@ -9593,6 +9593,9 @@ struct Plan {
       for (double next = lo + width; cols.back() < sheetHi - 1; next += width) cols.push_back(std::min(sheetHi, next));
       if (sheetHi - cols[cols.size() - 2] < 1) cols.pop_back();
       while (rows.back() < topZ - 1) rows.push_back(std::min(topZ, rows.back() + tall));
+      // Lane blankwalk1: a sheet that reaches the 横架材 over it (15 mm of it at least, as PNL-02 asks) is the last one: what is left to the
+      // beam's middle was a strip of a next sheet, lying on the beam only with no post at its sides (10 mm in a wall 3,000 high).
+      if (haveTop && rows.size() > 2 && rows[rows.size() - 2] >= headZ + 15) rows.pop_back(), topZ = rows.back();
       // The uprights now on the line (index, along, half width along).
       struct Up { double s, w; };
       const auto uprightsNow = [&]() {

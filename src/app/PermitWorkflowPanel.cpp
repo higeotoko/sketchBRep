@@ -707,7 +707,7 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
   const auto missing = translated("未入力");
   const auto review = translated("要再照合");
   const auto entered = translated("入力済み");
-  const auto boundaryHelp = translated("敷地の閉じた折れ線か水平面を1つ選んで登録します。まだ無い時は、線（L）か矩形（R）で敷地の形を描いて閉じ、選択ツールでクリックします。");
+  const auto boundaryHelp = translated("敷地の閉じた折れ線か水平面を1つ選んで登録します。まだ無い時は、下のボタンで矩形を描き始められます（四角でない敷地は、線（L）で描いて閉じ、選んでからこのボタン）。");
   const auto boundaryEdit = translated("選んだ輪郭を敷地境界にする");
   const auto geometry = site ? document_.siteBoundaryGeometry(site->outline) :
       Result<doc::SiteBoundaryGeometry>::failure({});

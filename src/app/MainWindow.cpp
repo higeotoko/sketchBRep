@@ -5557,7 +5557,8 @@ void MainWindow::showSizeBar(bool selecting) {
     pitchInBox_ = true;
   } else if (pitchInBox_) {
     pitchInBox_ = false;
-    if (selecting) setMeasurement(QString(), QString());
+    // Lane blankwalk1 (S31): a tool with no number of its own (機器) kept the roof's 「勾配 4 寸」 in the box.
+    if (selecting || measurementLabel_->text() == tr("勾配")) setMeasurement(QString(), QString());
   }
 }
 
@@ -10303,7 +10304,7 @@ void MainWindow::showSiteBoundaryDialog() {
       showPlanAt(ground, QStringLiteral("GL"));
       if (drawn.empty()) {
         activateTool(ToolId::Rectangle);
-        setStatus(tr("敷地の形を描きます（四角は 2 つの角をクリック。大きさは「12000,11000」のように打って Enter。四角でない時は線 L で閉じます）。描けたら、もう一度「敷地境界にする」を押します"));
+        setStatus(tr("敷地の形を線 L か矩形 R で描きます（いまは矩形：2 つの角をクリック。大きさは「12000,11000」のように打って Enter。四角でない時は線 L で閉じます）。描けたら、もう一度「敷地境界にする」を押します"));
       } else {
         activateTool(ToolId::Select);
         reportError(tr("地面に閉じた輪郭が %1 つあります。敷地の輪郭をクリックしてから、もう一度押します").arg(drawn.size()));

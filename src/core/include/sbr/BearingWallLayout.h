@@ -33,5 +33,7 @@ bool columnWdIsFromModel(const std::string& source);
 std::vector<std::optional<double>> columnWdFromModel(const doc::Document& document);
 // Lane blankwalk1 (S24): the same with where it is from, as set_wall_calculation {from_model} writes them: for the wall quantity's window.
 std::vector<std::optional<std::pair<double, std::string>>> columnWdWithSource(const doc::Document& document);
+// The same of a wall calculation being made (the window's inputs, not saved yet) and what checkWallQuantity says of it.
+std::vector<std::optional<std::pair<double, std::string>>> columnWdOfReport(const std::string& inputs, const std::string& report);
 nlohmann::json wallInputsFromModel(const doc::Modeler& m, const nlohmann::json& given, nlohmann::json& read);
 }  // namespace sbr::construction

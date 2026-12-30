@@ -324,6 +324,16 @@ class BlankWalk1Gui : public QObject {
     app::MainWindow w;
     shown(w);
     framedHouse(w);
+    // Opened for the first time, nothing saved yet: the Wd is there already.
+    QVERIFY(row(w, 7, QStringLiteral("壁量の入力")));
+    QString first;
+    Answer begun(QStringLiteral("wallQuantityDialog"), [&](QDialog* dialog) {
+      first = dialog->findChild<QTableWidget*>(QStringLiteral("wallFloors"))->item(0, 16)->text();
+      dialog->reject();
+    });
+    go(w)->click();
+    QTRY_VERIFY_WITH_TIMEOUT(begun.seen, 20000);
+    QVERIFY2(first.toDouble() > 0, qPrintable(first));
     run(w, "set_wall_calculation", {{"from_model", true}, {"inputs", {{"co_designated", false}, {"wind_coefficient_cm_m2", 50}}}});
     // As a person's window left it: no Wd.
     json saved = json::parse(w.modeler().document().settings().wallCalculation);
@@ -399,6 +409,37 @@ class BlankWalk1Gui : public QObject {
     QVERIFY(row(w, 9, QStringLiteral("換気設備の品番")));
     QVERIFY(!go(w)->isHidden());
     QCOMPARE(go(w)->text(), QStringLiteral("設備の機器を入力"));
+  }
+
+  // S35: a detector put too near the wall is said when it is put, not only by the row of stage 3 later. S31: the slope of the roof chosen
+  // before does not stay in the box below while devices are put.
+  void aDetectorTooNearTheWallIsSaidAtOnce() {
+    app::MainWindow w;
+    shown(w);
+    levels(w);
+    outerWalls(w, 550);
+    run(w, "create_room", {{"at", {3 * M, 2 * M}}, {"base", 550}, {"name", "寝室"}, {"use", "寝室"}});
+    const std::string roof = run(w, "create_roof", {{"outline", {{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}}}, {"kind", "gable"}, {"height", 3450}, {"pitch", 4}, {"eave", 450}}).at("id");
+    w.activateTool(Id::Select);
+    run(w, "ui_plan", {{"level", "1FL"}});
+    w.setSelection({});
+    QTest::qWait(100);
+    w.setSelection({roof});
+    auto* box = w.findChild<QLineEdit*>(QStringLiteral("measurementBox"));
+    QTRY_COMPARE(box->text(), QStringLiteral("4"));
+    QAction* smoke = nullptr;
+    for (QAction* a : w.findChildren<QAction*>())
+      if (a->text().contains(QStringLiteral("煙式"))) smoke = a;
+    QVERIFY(smoke);
+    smoke->trigger();
+    QTest::qWait(100);
+    QCOMPARE(box->text(), QString());
+    clicks(w, {{300, 2 * M, 550}});
+    QCOMPARE(ofKind(w, "device").size(), std::size_t(1));
+    QVERIFY2(w.statusText().contains(QStringLiteral("壁から 0.")), qPrintable(w.statusText()));
+    clicks(w, {{2 * M, 2 * M, 550}});
+    QCOMPARE(ofKind(w, "device").size(), std::size_t(2));
+    QVERIFY2(!w.statusText().contains(QStringLiteral("壁から")), qPrintable(w.statusText()));
   }
 };
 

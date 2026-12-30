@@ -584,7 +584,10 @@ ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i) {
   double area = numberIn(f, "area_m2").value_or(0);
   for (const json& line : weight.value("lines", json::array()))
     if (const std::string words = line.get<std::string>(); area <= 0 && words.rfind("Afi = ", 0) == 0) area = std::strtod(words.c_str() + 6, nullptr);
-  if (!numberIn(weight, "sum_kn") || area <= 0) {
+  // Lane blankwalk1: the weights over the storey are there before C0 is given (it is no part of them): a window opened the first time.
+  auto sum = numberIn(weight, "sum_kn");
+  if (!sum) sum = numberIn(rows[i].value("seismic_weight", json::object()), "sum_kn");
+  if (!sum || area <= 0) {
     out.missing = "この階の重さがまだ出ません（先に set_load_inputs。その後 from_model をもう 1 回呼ぶと入ります）";
     return out;
   }
@@ -599,8 +602,8 @@ ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i) {
       }
       live += std::max(0.0, kColumnLive - *unit) * *m2 / 1000;
     }
-  out.value = std::ceil((*numberIn(weight, "sum_kn") + live) * 1000 / area);
-  out.source = std::string(kWdFromModel) + "：（Σwi " + two(*numberIn(weight, "sum_kn")) + " kN ＋ 床の積載の差（令第85条の表（一）（ろ）1,300 − 地震用）" + two(live) + " kN）÷ " + two(area) + " m²";
+  out.value = std::ceil((*sum + live) * 1000 / area);
+  out.source = std::string(kWdFromModel) + "：（Σwi " + two(*sum) + " kN ＋ 床の積載の差（令第85条の表（一）（ろ）1,300 − 地震用）" + two(live) + " kN）÷ " + two(area) + " m²";
   return out;
 }
 json storeyRows(const json& quantity) {  // one a storey, from the lowest up, as the floors
@@ -638,12 +641,16 @@ std::vector<std::optional<double>> columnWdFromModel(const doc::Document& docume
 }
 
 std::vector<std::optional<std::pair<double, std::string>>> columnWdWithSource(const doc::Document& document) {
-  const json input = json::parse(document.settings().wallCalculation, nullptr, false);
+  const auto quantity = checkWallQuantity(document);
+  return columnWdOfReport(document.settings().wallCalculation, quantity ? *quantity : std::string());
+}
+
+std::vector<std::optional<std::pair<double, std::string>>> columnWdOfReport(const std::string& inputs, const std::string& report) {
+  const json input = json::parse(inputs, nullptr, false), quantity = json::parse(report, nullptr, false);
   const json floors = input.is_object() ? input.value("floors", json::array()) : json::array();
   std::vector<std::optional<std::pair<double, std::string>>> out(floors.size());
-  const auto quantity = checkWallQuantity(document);
-  if (!quantity) return out;
-  const json rows = storeyRows(json::parse(*quantity));
+  if (!quantity.is_object()) return out;
+  const json rows = storeyRows(quantity);
   if (rows.size() != floors.size()) return out;
   for (std::size_t i = 0; i < floors.size(); ++i)
     if (const ColumnWd wd = columnWdOf(rows, floors[i], i); wd.value) out[i] = std::make_pair(*wd.value, wd.source);

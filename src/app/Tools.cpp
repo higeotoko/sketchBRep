@@ -11,6 +11,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/OpeningSwing.h"  // lane housefix2
 #include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
+#include "sbr/doc/RegionalRules.h"  // lane blankwalk1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SelectionTools.h"
 #include "sbr/doc/SashCatalog.h"
@@ -3541,6 +3542,19 @@ void DeviceTool::place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow) {
                             : QObject::tr("天井点検口を置きました（ここの天井の高さが未入力なので、画面では仮に FL+2400 に見せています。図面一式の「実施図」の"
                                           "天井伏図に出ます。Ctrl+Z で戻せます）"));
     return;
+  }
+  if (kind_ == "smoke_detector" || kind_ == "heat_detector") {
+    // Lane blankwalk1 (S35): too near a wall or an air outlet was told only by the row of stage 3, after all were put.
+    const auto alarms = doc::homeFireAlarms(m.document());
+    if (std::count(alarms.misplaced.begin(), alarms.misplaced.end(), id.value())) {
+      const QString place = QStringLiteral("[%1, %2]").arg(std::lround(position.X())).arg(std::lround(position.Y()));
+      for (const std::string& note : alarms.notes)
+        if (const QString said = QString::fromStdString(note); said.startsWith(QStringLiteral("感知器の位置：")) && said.contains(place)) {
+          host_.setStatus(QObject::tr("%1 を置きましたが、要確認：%2 動かすか、Ctrl+Z で戻して置き直せます")
+                              .arg(deviceLabel(kind_), said.mid(said.indexOf(QStringLiteral("が、")) + 2)));
+          return;
+        }
+    }
   }
   host_.setStatus(QObject::tr("%1 を置きました（FL+%2。平面図に記号が出ます。Ctrl+Z で戻せます）")
                       .arg(deviceLabel(kind_)).arg(heightFor(kind_)));

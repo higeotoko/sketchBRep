@@ -556,7 +556,6 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
     if (const QString why = window_->openInputPlace(QStringLiteral("structure:7")); !why.isEmpty()) status_->setText(why);
     else if (changed || window_->modeler().history().revision() != before) reload();
   });
-  layout->addWidget(loads_, 0, Qt::AlignLeft);
   notice_ = new QTextBrowser(this);
   notice_->setObjectName(QStringLiteral("wallNotice"));
   notice_->setMaximumHeight(110);
@@ -611,6 +610,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
     if (window_->fitBearingWalls()) reload();
   });
   bottom->addWidget(fitWalls_);
+  bottom->addWidget(loads_);  // always in sight: what it is for is told further down
   bottom->addWidget(exportButton);
   bottom->addStretch(1);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel, this);
@@ -984,10 +984,15 @@ void WallQuantityDialog::reload() {
   // Lane blankwalk1 (S24): the 柱の小径's Wd from the weights the model has, where the person gave none (or an older one of these): it
   // was worked out by hand from the lines below (and lighter than the notice asks, with the live load of the earthquake's row).
   QStringList wdRead;
-  if (!in.at("floors").empty()) {
-    const auto wd = construction::columnWdWithSource(*snapshot_);
+  filling_ = false;
+  refreshNow();  // the storeys' weights, of what stands here (the first time nothing is saved yet)
+  filling_ = true;
+  if (!report_.empty()) {
+    const std::string shown = inputs();
+    const json now = json::parse(shown);
+    const auto wd = construction::columnWdOfReport(shown, report_);
     for (int r = 0; r < floors_->rowCount() && r < static_cast<int>(wd.size()); ++r) {
-      const json& f = in.at("floors")[static_cast<std::size_t>(r)];
+      const json& f = now.at("floors").at(static_cast<std::size_t>(r));
       const bool own = f.contains("wd_n_m2") && f.at("wd_n_m2").is_number() && !construction::columnWdIsFromModel(f.value("wd_source", std::string()));
       const bool byWeight = f.contains("weight_kn") && f.at("weight_kn").is_number() && f.contains("area_m2") && f.at("area_m2").is_number();
       if (!wd[static_cast<std::size_t>(r)] || own || byWeight) continue;
