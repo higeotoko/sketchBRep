@@ -175,7 +175,7 @@ TEST_F(StdSpec2, TheDiggingIsByItsDepth) {
   EXPECT_EQ(inputs().at("deep_work").at("work_space_mm"), 500);
   EXPECT_EQ(marks().count("foundation_deep.bank"), 1u);
   m.history().undo();
-  change(dug(1600));
+  change(dug(1500));  // (with what is laid under it: over 1500)
   EXPECT_EQ(usable("foundation_deep.bank"), Ids{"bank-deep-sekisan-r5"});
 }
 
@@ -229,7 +229,8 @@ TEST_F(StdSpec2, TheDetailsRowsAreInTheListAndTheCommands) {
   EXPECT_TRUE(std::any_of(open.begin(), open.end(), [](const doc::StandardOpen& o) { return o.where == Ids{"窓まわり"} && !o.why.empty(); }));
 
   json row;
-  for (const json& x : ok("detail_inputs", {{"id", id}}).at("parts").at(0).at("fields"))
+  const json read = ok("detail_inputs", {{"id", id}});
+  for (const json& x : read.at("parts").at(0).at("fields"))
     if (x.at("key") == "upstand_opening") row = x;
   ASSERT_TRUE(row.contains("standards")) << row.dump();
   EXPECT_EQ(row.at("standards").at(0).at("value"), "120");
