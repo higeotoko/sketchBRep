@@ -548,7 +548,7 @@ void OpeningGrips::preview(const Grab& g) {
                                   : openingBox(g.center, g.normal, g.along, g.bottom, g.height, g.depth, from, to),
                               true);
   const doc::Modeler& m = host_.modeler();
-  const QString along = follow_.show(host_.viewport(), m, g.host, g.index, false, [&](doc::Modeler::OpeningInfo& o) {  // lane guide2
+  const QString along = follow_.show(host_.viewport(), host_.modeler(), g.host, g.index, false, [&](doc::Modeler::OpeningInfo& o) {  // lane guide2
     o.center.Translate(gp_Vec(g.along) * ((from + to) / 2));
     o.along = o.width = to - from;
   });

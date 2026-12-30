@@ -6,6 +6,7 @@
 #include "sbr/doc/CeilingHeight.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/EditEffects.h"
+#include "sbr/WallFrame.h"
 #include "sbr/doc/OpeningFollow.h"
 #include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
 #include "KeptArguments.h"  // lane fuzz1
@@ -604,6 +605,14 @@ R Modeler::followed(const ObjectId& host, const std::string& name, const std::fu
     explicit Depth(int& d) : n(d) { ++n; }
     ~Depth() { --n; }
   } depth(followDepth_);
+  const auto fromWalls = [&]() -> std::vector<std::string> {
+    try {
+      return construction::framesInStepWithWalls(*this);
+    } catch (const std::exception&) {
+    } catch (const Standard_Failure&) {
+    }
+    return {};
+  };
   // Read before the edit: it changes the wall alone.
   const auto before = openings(host);
   std::optional<OpeningFollow> frame;
@@ -615,6 +624,7 @@ R Modeler::followed(const ObjectId& host, const std::string& name, const std::fu
     was = std::make_shared<const Document>(document_);
     carryFrameChecks(document_, *was);
   }
+  const auto inStep = fromWalls();
   history_.beginGroup(name);
   const auto edited = [&]() -> R {
     try {
@@ -640,6 +650,19 @@ R Modeler::followed(const ObjectId& host, const std::string& name, const std::fu
   try {
     *plan = frame->plan(*before, now);
     if (auto command = followCommand(document_, host, *plan, *before, now)) history_.execute(std::move(*command));
+    // A frame made from the walls: all that had to go along went, so it is in step with them still (nothing to make again).
+    if (!inStep.empty() && std::none_of(plan->stays.begin(), plan->stays.end(), [](const FollowStay& s) { return s.inTheWay; })) {
+      const auto still = fromWalls();
+      for (const auto& id : inStep) {
+        if (std::find(still.begin(), still.end(), id) != still.end()) continue;
+        const Object* current = document_.find(id);
+        const std::string record = current ? construction::frameRecordInStep(*this, id) : std::string();
+        if (record.empty()) continue;
+        Object next = *current;
+        std::get<GroupNode>(next.recipe.base).constructionFrame = record;
+        history_.execute(Command{"Frame And Walls", {ObjectDelta{id, *current, next, document_.indexOf(id)}}, {}});
+      }
+    }
   } catch (const std::exception&) {
     left();
   } catch (const Standard_Failure&) {

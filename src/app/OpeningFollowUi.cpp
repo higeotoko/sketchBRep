@@ -130,7 +130,12 @@ void MainWindow::frameFollowed() {
     if (!one.empty()) words += (words.empty() ? "" : "。") + one;
     changed |= !f.plan->changes.empty() || std::any_of(f.plan->stays.begin(), f.plan->stays.end(), [](const doc::FollowStay& s) { return s.inTheWay; });
   }
-  frameFollowSaid_ = QString::fromStdString(words) + tr("（Ctrl+Z 1 回で、窓・戸ごと戻ります）");
+  // The tool said what it did already (「開口 1 を壁に沿って 455 動かしました。続けて…」): these come after its first sentence.
+  const QString tools = status_->text(), follows = QString::fromStdString(words);
+  const auto first = tools.indexOf(QStringLiteral("。"));
+  if (!tools.startsWith(tr("開口 "))) frameFollowSaid_ = follows + tr("（Ctrl+Z 1 回で、窓・戸ごと戻る）");
+  else if (first < 0) frameFollowSaid_ = tools + QStringLiteral("。") + follows;
+  else frameFollowSaid_ = tools.left(first + 1) + follows + tools.mid(first);
   setStatus(frameFollowSaid_);
   fillFrameFollowChip();
   if (!changed) return;
@@ -170,7 +175,7 @@ void MainWindow::frameChecksRead() {
   doc::carryFrameChecks(*frameFollowCopy_, modeler_.document());
   // Beside what was said, unless something else has been since.
   if (status_->text() == frameFollowSaid_) {
-    frameFollowSaid_ = QString::fromStdString(words) + QStringLiteral("。") + frameFollowSaid_;
+    frameFollowSaid_ += QStringLiteral("。") + QString::fromStdString(words);
     setStatus(frameFollowSaid_);
   }
   fillFrameFollowChip();
@@ -182,7 +187,7 @@ void MainWindow::fillFrameFollowChip() {
   const auto say = [&](const QString& text) {
     QString line = text;
     line.replace(QLatin1Char('&'), QStringLiteral("&&"));
-    menu->addAction(line)->setEnabled(false);
+    return menu->addAction(line);  // (read, and nothing done: greyed it was hard to read)
   };
   int stays = 0, inTheWay = 0, went = 0;
   for (const auto& f : frameFollowLast_) {
@@ -218,14 +223,31 @@ void MainWindow::fillFrameFollowChip() {
   if (frameFollowEffects_) {
     menu->addSeparator();
     worse = frameFollowEffects_->more();
-    for (const auto& line : QString::fromStdString(doc::frameCheckWords(*frameFollowEffects_, 6)).split(QStringLiteral("。"), Qt::SkipEmptyParts)) say(line);
-    if (permitWorkflow_) connect(menu->addAction(tr("壁量・筋かい・金物の点検（工程 7）を開く")), &QAction::triggered, this, [this] { showPermitStage(7); });
+    // Each check that has another answer on a line of its own: pressed, its stage opens; pointed at, what was and what is.
+    const auto& e = *frameFollowEffects_;
+    if (e.none()) say(QString::fromStdString(doc::frameCheckWords(e)));
+    const auto row = [&](const QString& head, const doc::EffectRow& r, const std::vector<std::string>& was, const std::vector<std::string>& is) {
+      QAction* act = say(head + QString::fromStdString(r.title) + (r.where.empty() ? QString() : tr("（%1）").arg(QString::fromStdString(r.where))));
+      QStringList tip;
+      for (const auto& w : was) tip << tr("前：") + QString::fromStdString(w);
+      for (const auto& w : is) tip << tr("今：") + QString::fromStdString(w);
+      act->setToolTip(tip.join(QLatin1Char('\n')));
+      connect(act, &QAction::triggered, this, [this, stage = r.stage] { if (stage > 0) showPermitStage(stage); });
+    };
+    menu->setToolTipsVisible(true);
+    for (const auto& r : e.added) row(tr("点検 ⚠ 増えた："), r, {}, {r.text});
+    for (const auto& c : e.worse) row(tr("点検 ⚠ 前より悪い："), c.after, c.was, c.is);
+    for (const auto& r : e.gone) row(tr("点検 消えた："), r, {r.text}, {});
+    for (const auto& c : e.better) row(tr("点検 済んだ："), c.after, c.was, c.is);
+    for (const auto& c : e.changed) row(tr("点検 値が変わった："), c.after, c.was, c.is);
   }
   const bool attention = inTheWay > 0 || worse > 0;
+  const std::size_t other = frameFollowEffects_ ? frameFollowEffects_->changed.size() + frameFollowEffects_->better.size() + frameFollowEffects_->gone.size() : 0;
   frameFollowChip_->setText(inTheWay > 0 ? tr("⚠ 窓・戸に当たる材 %1").arg(inTheWay)
                             : worse > 0  ? tr("⚠ 点検で見る所 +%1").arg(worse)
                             : stays > 0  ? tr("窓・戸に付いて来た材 %1・残した材 %2").arg(went).arg(stays)
                                          : tr("窓・戸に付いて来た材 %1").arg(went));
+  if (other > 0 && worse == 0) frameFollowChip_->setText(frameFollowChip_->text() + tr("・点検の変化 %1").arg(other));
   frameFollowChip_->setStyleSheet(QStringLiteral("QPushButton { color: %1; %2padding: 0 6px; }")
                                       .arg(meaningText(attention ? Meaning::Attention : Meaning::Guide).name(), attention ? QStringLiteral("font-weight: bold; ") : QString()));
   frameFollowChip_->setToolTip(tr("窓・戸と一緒に動いた柱・まぐさなどと、動かせない訳・案・点検の変化。押すと一覧が出ます"));
