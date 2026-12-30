@@ -79,6 +79,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void setElementSelection(const std::vector<ElementRef>& elements) override;
   void setMixedSelection(const std::vector<ElementRef>& elements, const std::vector<doc::ObjectId>& whole) override;
   void clickedInView() override;
+  void showFloorPlan(double elevation, const QString& name) override { showPlanAt(elevation, name); }
   bool stagesBehind_ = false;  // docs/lanes/uiwin1.md
   std::vector<doc::ObjectId> wholeSelection() const override;
   std::vector<ElementRef> elementSelection() const override { return elements_; }
@@ -438,7 +439,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   doc::ObjectId sizeBarObject_;
   int sizeBarOpening_ = 0;
   bool pitchInBox_ = false;
-  void showTimberFrameDialog();
+  void showTimberFrameDialog(const QString& field = {});  // `field`: the field to open it at
   void showFoundationDialog();
   void showFoundationPadsDialog();
   void showFoundationMatDialog();
@@ -528,6 +529,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/lanes/uxreview2.md: the window a missing input is typed in (InputLinks.h's targets), opened over the one that names it.
   // The words why it could not be opened, else empty. "frame" is not opened here: the asking window closes first.
   QString openInputPlace(const QString& target);
+  // Lane blankwalk1: the plain outlines closed on the ground (not under a kind, not the site's own): a site or a building drawn there.
+  std::vector<doc::ObjectId> outlinesOnGround(const doc::ObjectId& within = {}) const;
+  void showSiteBoundaryDialog();
+  bool roadSideWanted_ = false;  // 「道路・接道情報」 waits for the site's side to be clicked
   void showMemberCheckDialog();  // docs/lanes/member1.md
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
   void showGroundStressDialog();  // lane ground2 (GroundStressDialog.cpp)

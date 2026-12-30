@@ -803,6 +803,7 @@ void MainWindow::buildUi() {
     measurementFresh_ = false;
   });
   connect(viewport_, &Viewport::escapePressed, this, [this] {
+    roadSideWanted_ = false;  // lane blankwalk1
     userTyping_ = false;
     shownValue_ = measurement_->text();
     viewport_->setTipValue(QString());
@@ -2027,26 +2028,8 @@ void MainWindow::buildMenus() {
   }
   addDrawingSetMenu(file);  // lane drawhub: 図面一式... (the one door of the drawing set: its preview; DrawingSetMenu.cpp)
   auto* site = file->addMenu(tr("敷地・配置図"));
-  site->addAction(tr("選んだ輪郭を敷地境界にする..."), this, [this] {
-    if (selection_.size() != 1) {
-      reportError(tr("敷地の形を1つ選んでから押します（まだ無い時は、線 L か矩形 R で敷地を描いて閉じ、選択ツールでクリック）"));
-      return;
-    }
-    const auto outline = selection_.front();
-    const auto geometry = modeler_.document().siteBoundaryGeometry(outline);
-    if (!geometry) {
-      reportError(QString::fromStdString(geometry.error()));
-      return;
-    }
-    const auto& previous = modeler_.document().settings().siteBoundary;
-    // Lane persona1b (F-06): the outline's area and the source in one window.
-    const auto given = askSource(this, tr("敷地境界"), tr("選んだ輪郭を敷地境界にします（敷地面積 %1 m²）。").arg(geometry->areaMm2 / 1e6, 0, 'f', 3),
-                                 tr("確認に使った資料（測量図など）"), previous ? QString::fromStdString(previous->source) : QString(), true);
-    const bool ok = given.has_value();
-    const QString source = given ? given->source : QString();
-    if (ok && report(modeler_.setSiteBoundary(doc::SiteBoundary{outline, source.toStdString()})))
-      setStatus(tr("敷地境界を設定しました。敷地面積 %1 m²").arg(geometry->areaMm2 / 1e6, 0, 'f', 3));
-  })->setObjectName(QStringLiteral("setSiteBoundaryAction"));
+  site->addAction(tr("選んだ輪郭を敷地境界にする..."), this, &MainWindow::showSiteBoundaryDialog)
+      ->setObjectName(QStringLiteral("setSiteBoundaryAction"));
   site->addAction(tr("敷地境界の指定を解除"), this, [this] {
     if (report(modeler_.setSiteBoundary(std::nullopt))) setStatus(tr("敷地境界の指定を解除しました"));
   });
@@ -2860,7 +2843,7 @@ void MainWindow::buildMenus() {
   }
   QMenu* timber = tools->addMenu(tr("木造"));
   timber->setObjectName(QStringLiteral("timberToolsMenu"));
-  timber->addAction(tr("木造架構を作成・作り直し..."), this, &MainWindow::showTimberFrameDialog)->setObjectName(QStringLiteral("timberFrameAction"));
+  timber->addAction(tr("木造架構を作成・作り直し..."), this, [this] { showTimberFrameDialog(); })->setObjectName(QStringLiteral("timberFrameAction"));
   {  // lane guide2
     QAction* follow = timber->addAction(tr("窓・戸に、脇の柱を付いて来させる"));
     follow->setObjectName(QStringLiteral("frameFollowsAction"));
@@ -5207,6 +5190,7 @@ void MainWindow::rejectProposal() {
 
 void MainWindow::activateTool(ToolId id) {
   escapedIdle_ = false;  // lane uifuzz1
+  roadSideWanted_ = false;  // lane blankwalk1
   // docs/lanes/uxreview1.md: an error of the step before hid the new tool's guidance for 8 seconds (one of this very step stays).
   if (errorShown_.isValid() && errorShown_.elapsed() > 300) statusBar()->clearMessage();
   if (active_) {
@@ -5592,6 +5576,17 @@ bool MainWindow::typedRoofPitch(const QString& text) {
 // docs/lanes/uiwin1.md: a thing clicked in the view brings its attributes over the stages (「属性を見る」 had to be pressed each time);
 // clicked away, the stages are back. The lists of a check stay (one goes through them by clicking their things).
 void MainWindow::clickedInView() {
+  if (roadSideWanted_) {  // lane blankwalk1
+    const auto& site = modeler_.document().settings().siteBoundary;
+    const auto picked = elementSelection();
+    if (site && picked.size() == 1 && picked.front().objectId == site->outline && picked.front().type == TopAbs_EDGE) {
+      roadSideWanted_ = false;
+      QTimer::singleShot(0, this, [this] { showSiteRoadDialog(); });
+    } else {
+      setStatus(tr("敷地の線ではありません。道路に面した敷地の線を 1 本クリックします（やめる時は Esc か、ほかの道具）"));
+    }
+    return;
+  }
   QTimer::singleShot(0, this, [this] {
     auto* stages = findChild<PanelDock*>(QStringLiteral("permitWorkflowDock"));
     if (!stages || stages->isHidden() || stages->isFloating()) {
@@ -10273,6 +10268,65 @@ QString MainWindow::openInputPlace(const QString& target) {
   return why;
 }
 
+std::vector<doc::ObjectId> MainWindow::outlinesOnGround(const doc::ObjectId& within) const {
+  const doc::Document& d = modeler_.document();
+  double ground = 0.0;
+  for (const doc::FloorLevel& level : d.settings().levels)
+    if (doc::isGroundLevelName(level.name)) ground = level.elevation;
+  const doc::Object* site = within.empty() ? nullptr : d.find(within);
+  const Bnd_Box round = site ? d.worldBounds(*site) : Bnd_Box();
+  std::vector<doc::ObjectId> out;
+  for (const auto& o : d.objects()) {
+    if (o.id == within || o.attributes.count("kind") || !o.parent.empty() || !d.isVisible(o.id)) continue;
+    if (o.kind() != doc::ObjectKind::Curve && o.kind() != doc::ObjectKind::Face) continue;
+    const Bnd_Box box = d.worldBounds(o);
+    if (box.IsVoid() || std::abs(box.CornerMin().Z() - ground) > 1000) continue;
+    if (!within.empty() && (round.IsVoid() || box.CornerMin().X() < round.CornerMin().X() - 1 || box.CornerMin().Y() < round.CornerMin().Y() - 1 ||
+                            box.CornerMax().X() > round.CornerMax().X() + 1 || box.CornerMax().Y() > round.CornerMax().Y() + 1))
+      continue;
+    if (d.siteBoundaryGeometry(o.id)) out.push_back(o.id);
+  }
+  return out;
+}
+
+void MainWindow::showSiteBoundaryDialog() {
+  // Lane blankwalk1 (S1): refused with nothing chosen, even just after the site was drawn. The one outline on the ground is it; with
+  // none, the ground's plan and the rectangle; of several, one is chosen first.
+  if (selection_.size() != 1 || !modeler_.document().siteBoundaryGeometry(selection_.front())) {
+    const auto drawn = outlinesOnGround();
+    if (drawn.size() == 1) {
+      setSelection(drawn);
+    } else if (selection_.size() != 1) {
+      double ground = 0.0;
+      for (const doc::FloorLevel& level : modeler_.document().settings().levels)
+        if (doc::isGroundLevelName(level.name)) ground = level.elevation;
+      showPlanAt(ground, QStringLiteral("GL"));
+      if (drawn.empty()) {
+        activateTool(ToolId::Rectangle);
+        setStatus(tr("敷地の形を描きます（四角は 2 つの角をクリック。大きさは「12000,11000」のように打って Enter。四角でない時は線 L で閉じます）。描けたら、もう一度「敷地境界にする」を押します"));
+      } else {
+        activateTool(ToolId::Select);
+        reportError(tr("地面に閉じた輪郭が %1 つあります。敷地の輪郭をクリックしてから、もう一度押します").arg(drawn.size()));
+      }
+      return;
+    }
+  }
+  const auto outline = selection_.front();
+  const auto geometry = modeler_.document().siteBoundaryGeometry(outline);
+  if (!geometry) {
+    reportError(QString::fromStdString(geometry.error()));
+    return;
+  }
+  const auto& previous = modeler_.document().settings().siteBoundary;
+  // Lane persona1b (F-06): the outline's area and the source in one window.
+  const auto given = askSource(this, tr("敷地境界"), tr("選んだ輪郭を敷地境界にします（敷地面積 %1 m²）。").arg(geometry->areaMm2 / 1e6, 0, 'f', 3),
+                               tr("確認に使った資料（測量図など）"), previous ? QString::fromStdString(previous->source) : QString(), true);
+  const bool ok = given.has_value();
+  const QString source = given ? given->source : QString();
+  if (ok && report(modeler_.setSiteBoundary(doc::SiteBoundary{outline, source.toStdString()})))
+    setStatus(tr("敷地境界を設定しました。敷地面積 %1 m²").arg(geometry->areaMm2 / 1e6, 0, 'f', 3));
+}
+
 void MainWindow::showSiteRoadDialog() {
   const auto& doc = modeler_.document();
   const auto& boundary = doc.settings().siteBoundary;
@@ -10301,7 +10355,16 @@ void MainWindow::showSiteRoadDialog() {
     }
   }
   if (!edge) {
-    reportError(tr("道路に面した敷地の辺を 1 本選んでから、もう一度開きます（選択の道具で、敷地の線の道路側をクリック）"));
+    // Lane blankwalk1 (S3): asked for the side and was done: it had to be chosen and the button pressed again. It waits for it.
+    double ground = 0.0;
+    for (const doc::FloorLevel& level : doc.settings().levels)
+      if (doc::isGroundLevelName(level.name)) ground = level.elevation;
+    if (!viewport_->planCut() || std::abs(viewport_->workOffset() - ground) > 1) showPlanAt(ground, QStringLiteral("GL"));
+    setSelection({});
+    viewport_->fitObjects({boundary->outline});
+    activateTool(ToolId::Select);
+    roadSideWanted_ = true;
+    setStatus(tr("道路に面した敷地の線を 1 本クリックします（クリックすると、道路の窓が開きます。やめる時は Esc か、ほかの道具）"));
     return;
   }
   // docs/369: the road already on the chosen edge (the first road or another road of a corner site).
@@ -10435,6 +10498,7 @@ void MainWindow::showSiteGroundDialog() {
       }
     }
   }
+  long long fromWalls = -1;  // lane blankwalk1: the outline was made from the walls just now (the revision it made)
   // Lane uxwalk1: whatever happened to be selected (the frame, a wall) was refused with the kind of line wanted, and nothing
   // told where to draw it. The one given before is opened again; with none, the ground's plan and the rectangle tool.
   double ground = 0.0;
@@ -10451,23 +10515,20 @@ void MainWindow::showSiteGroundDialog() {
     } else {
       // Drawn already: the one plain outline on the ground within the site (under the walls it can hardly be clicked). Lane
       // codereview4: of several (a parking space, a terrace) the last was taken, and its heights made the 地盤面: which one is asked.
-      outline.clear();
-      int candidates = 0;
-      const auto siteBox = doc.find(site->outline) ? doc.worldBounds(*doc.find(site->outline)) : Bnd_Box();
-      for (const auto& o : doc.objects()) {
-        if (o.id == site->outline || o.attributes.count("kind") || !o.parent.empty() || !doc.isVisible(o.id)) continue;
-        if (o.kind() != doc::ObjectKind::Curve && o.kind() != doc::ObjectKind::Face) continue;
-        const Bnd_Box box = doc.worldBounds(o);
-        if (box.IsVoid() || siteBox.IsVoid() || std::abs(box.CornerMin().Z() - ground) > 1000 || box.CornerMin().X() < siteBox.CornerMin().X() - 1 ||
-            box.CornerMin().Y() < siteBox.CornerMin().Y() - 1 || box.CornerMax().X() > siteBox.CornerMax().X() + 1 || box.CornerMax().Y() > siteBox.CornerMax().Y() + 1)
-          continue;
-        if (doc.siteBoundaryGeometry(o.id)) outline = o.id, ++candidates;
-      }
+      const auto drawn = outlinesOnGround(site->outline);
+      const auto candidates = drawn.size();
+      outline = drawn.empty() ? doc::ObjectId{} : drawn.back();
       if (candidates > 1) {
         showPlanAt(ground, QStringLiteral("GL"));
         reportError(tr("敷地の中に閉じた輪郭が %1 つあります。建物が地面に接する輪郭を1つ選んでから、もう一度押します").arg(candidates));
         return;
       }
+    }
+    // Lane blankwalk1 (S33): not drawn a second time: the outer walls of the lowest storey stand round it.
+    if (const auto round = outline.empty() ? doc::Modeler::lowestStoreyOutline(doc) : std::vector<gp_Pnt>{}; !round.empty()) {
+      std::vector<gp_Pnt> at;
+      for (const gp_Pnt& p : round) at.emplace_back(p.X(), p.Y(), ground);
+      if (const auto made = modeler_.createPolygon(at, tr("接地外周（1 階の外壁の通り芯）").toStdString())) outline = *made, fromWalls = modeler_.history().revision();
     }
     if (outline.empty() || outline == site->outline) {
       showPlanAt(ground, QStringLiteral("GL"));
@@ -10496,6 +10557,7 @@ void MainWindow::showSiteGroundDialog() {
   QDialog dialog(this);
   dialog.setWindowTitle(tr("建物の接地外周・高さ"));
   auto* form = new QFormLayout(&dialog);
+  if (fromWalls >= 0) form->addRow(new QLabel(tr("接地外周は、1 階の外壁の通り芯から作りました。違う時はキャンセルして、地面に輪郭を描いて選びます。")));
   form->addRow(new QLabel(tr("図で測点を選び、基準点からの高さを mm で入力します。")));
   auto* datum = new QLineEdit(QString::fromStdString(input.datum));
   datum->setObjectName(QStringLiteral("siteGroundDatum"));
@@ -10718,6 +10780,7 @@ void MainWindow::showSiteGroundDialog() {
   form->addRow(buttons);
   dialog.resize(620, 720);
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("接地外周と高さを設定しました。配置図で参考平均を確認できます。"));
+  else if (fromWalls >= 0 && modeler_.history().revision() == fromWalls) modeler_.undo();  // the outline goes with it
 }
 
 void MainWindow::startNewProject(bool wallToo) {
@@ -10928,7 +10991,12 @@ void MainWindow::showPermitWorkflow() {
       case Action::Rooms: showRoomsDialog(); break;
       case Action::AreaEvidence: showAreaEvidence(); break;
       case Action::Openings: showSchedulesDialog(); break;
-      case Action::SelectRoom: setSelection({target.toStdString()}); break;
+      case Action::SelectRoom:  // lane blankwalk1 (S14): in the plan of its storey, its fields in front
+        showThings({target.toStdString()}, true);
+        rightColumn_->showAttributes();
+        stagesBehind_ = true;
+        break;
+      case Action::ColumnSize: showTimberFrameDialog(QStringLiteral("timberColumnSection")); break;  // lane blankwalk1
       case Action::ApplyDaylightFactors: {  // docs/205
         const auto given = doc::applyDaylightFactors(modeler_, {});
         if (!given) reportError(tr("採光補正係数を入れられません: %1").arg(userMessage(QString::fromStdString(given.error()))));

@@ -14137,6 +14137,62 @@ std::optional<double> Modeler::roofOwnFloor(const Document& document, const geom
   return RoofStorey(document, roof, id).floor;
 }
 
+std::vector<gp_Pnt> Modeler::lowestStoreyOutline(const Document& document) {
+  std::vector<std::pair<WallBand, bool>> walls;  // and whether an outer one
+  double foot = 1e300;
+  bool outer = false;
+  for (const Object& o : document.objects())
+    if (auto band = wallBand(document, o)) {
+      const bool ext = attributeText(o, "wall_type").rfind("exterior", 0) == 0;
+      foot = std::min(foot, wallFoot(*band).Z()), outer = outer || ext;
+      walls.emplace_back(std::move(*band), ext);
+    }
+  std::vector<geom::PlanWall> plan;
+  for (const auto& [w, ext] : walls)
+    if (std::abs(wallFoot(w).Z() - foot) <= 1.0 && (ext || !outer)) {
+      const gp_Pnt end = w.start.Translated(gp_Vec(w.dir) * w.length);
+      plan.push_back({{w.start.X(), w.start.Y()}, {end.X(), end.Y()}, w.right, w.leftExt});
+    }
+  std::vector<gp_Pnt> out;
+  if (plan.size() < 3) return out;
+  const auto rooms = geom::roomRegions(plan);
+  if (rooms.regions.size() != 1) return out;
+  for (const geom::PlanPoint& p : rooms.regions.front().centre) out.emplace_back(p.x, p.y, foot);
+  return out;
+}
+
+std::optional<double> Modeler::wallTopsOverOutline(const Document& document, const std::vector<gp_Pnt>& outline) {
+  if (outline.size() < 3) return std::nullopt;
+  const double z = outline.front().Z();
+  double all = 0;
+  for (std::size_t i = 0; i < outline.size(); ++i) all += outline[i].Distance(outline[(i + 1) % outline.size()]);
+  struct Along {
+    double foot, top, length;
+  };
+  std::vector<Along> walls;
+  bool endsHere = false;
+  for (const Object& o : document.objects()) {
+    const auto band = wallBand(document, o);
+    if (!band || !onOutline(outline, *band)) continue;
+    const double foot = wallFoot(*band).Z(), top = drawnTop(*band, foot);
+    if (std::abs(top - z) < 300.0) endsHere = true;
+    if (foot >= z - 1.0 && foot <= z + 1000.0 && top > foot + 1500.0) walls.push_back({foot, top, band->length});
+  }
+  if (walls.empty()) return std::nullopt;
+  const double foot = std::min_element(walls.begin(), walls.end(), [](const Along& a, const Along& b) { return a.foot < b.foot; })->foot;
+  if (foot > z + 1.0 && endsHere) return std::nullopt;  // it stands on the walls that end here
+  double stood = 0;
+  std::map<long, double> tops;  // to the millimetre -> how long they are
+  for (const Along& w : walls)
+    if (w.foot < foot + 1.0) stood += w.length, tops[std::lround(w.top)] += w.length;
+  if (stood < 0.51 * all) return std::nullopt;
+  double most = 0;
+  long top = 0;
+  for (const auto& [height, length] : tops)
+    if (length > most + 1.0) most = length, top = height;
+  return static_cast<double>(top);
+}
+
 std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   std::vector<ObjectId> out;
   const auto stored = storedRoof(document_, roofId);

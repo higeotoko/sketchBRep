@@ -1325,6 +1325,19 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("留め方を入力..."), Action::StructureInputs, true, QStringLiteral("3\nspecOtherColumnJoint")});
       continue;
     }
+    // Lane blankwalk1 (S23): 柱の小径 had nothing to press: its Wd is in the wall quantity's window, a thicker post in the frame's.
+    if (stage == 7 && c.attention && c.item == "柱の小径（令第43条第1項）") {
+      const bool thin = c.state == "規定外";
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       thin ? translated("柱を太くする（架構の窓）...") : translated("木造の壁量を開く..."), thin ? Action::ColumnSize : Action::MenuCommand, true,
+                       thin ? QString() : QStringLiteral("wallQuantityAction")});
+      continue;
+    }
+    if (stage == 9 && c.attention && c.item == "換気設備の品番") {  // lane blankwalk1 (S29)
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("設備の機器を入力"), Action::Equipment, true});
+      continue;
+    }
     // Lane uxwalk3: 仕様基準の照合 had nothing to press. What a floor or a foundation stem lacks is 「外気に接するか」, in its
     // insulation's window: those with the very same insulation at once (the window gives one to all it is opened for).
     if (stage == 9 && c.attention && c.item == "仕様基準の照合（チェックリスト）") {
@@ -1332,7 +1345,8 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       QString why;
       for (const auto& line : doc::insulationSpecificationTable(document_).rows)
         if (line.size() >= 7 && line[6].rfind("満たす", 0) != 0 && line[6] != "対象外" && line[6] != "基準なし")
-          why += translated("\n理由　%1 %2：%3").arg(QString::fromStdString(line[0]), QString::fromStdString(line[1]), QString::fromStdString(line[6]));
+          why += translated("\n理由　%1 %2：%3").arg(QString::fromStdString(line[0]), QString::fromStdString(line[1]), QString::fromStdString(line[6])) +
+                 (line[6] == "不足" ? translated("（今 %1、必要 %2）").arg(QString::fromStdString(line[3]), QString::fromStdString(line[5])) : QString());
       bool stemInsulated = false;
       for (const doc::Object& o : document_.objects())
         if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_stem")
@@ -1361,7 +1375,13 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
         continue;
       }
       if (!why.isEmpty()) {
-        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details) + why, QString(), Action::None, true});
+        // Lane blankwalk1 (S26): the parts that fall short, in their insulation's window (one build-up at a time: it gives one to all).
+        const auto shortOnes = doc::insulationShort(document_);
+        QStringList on;
+        for (const auto& id : shortOnes) on << QString::fromStdString(id);
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details) + why,
+                         on.isEmpty() ? QString() : translated("断熱を直す（%1 個）...").arg(on.size()), on.isEmpty() ? Action::None : Action::MenuCommand, true,
+                         on.isEmpty() ? QString() : QStringLiteral("insulationAction\n") + on.join(QLatin1Char('\n'))});
         continue;
       }
     }
@@ -1530,8 +1550,10 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       }
       if (!outer.isEmpty()) {
         rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
-                         translated("耐力壁がまだありません。下のボタンで外壁を選び、属性の「選んだ壁へまとめて入れる...」で区間に印を付けます。\n") + QString::fromStdString(c.details),
-                         translated("この階の外壁を選ぶ（%1 枚）").arg(outer.size()), Action::SelectObjects, c.attention, outer.join(QLatin1Char('\n'))});
+                         // Lane blankwalk1 (S19): their window at once (the walls were chosen, and the button looked for in the attributes).
+                         translated("耐力壁がまだありません。下のボタンで、この階の外壁の区間に印を付けて入れます（内壁に入れる時は、その壁を選んで属性の「耐力壁を入れる」）。\n") + QString::fromStdString(c.details),
+                         translated("耐力壁を入れる（外壁 %1 枚）...").arg(outer.size()), Action::MenuCommand, c.attention,
+                         QStringLiteral("bearingWallAction\n") + outer.join(QLatin1Char('\n'))});
         continue;
       }
     }

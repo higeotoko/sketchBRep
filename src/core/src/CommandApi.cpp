@@ -530,7 +530,7 @@ json stairJson(const doc::StairInfo& r) {
     if (c.state != "ng") continue;
     if (c.item == "going")
       why.push_back("直の段の踏面の最小が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm に足りません（直の段は " + mm(r.goingMin) + "〜" + mm(r.goingMax) +
-                    " mm）。曲がり角と曲がり角の間に残る直の部分が短いと、そこの 1 段が狭くなります：path のその辺を width と同じか、width ＋ 150 以上にします（または width を変える）");
+                    " mm）。階段の長さに段が多すぎます：path の直の辺を長くするか、risers を減らします（曲がり角に食われる長さは width で決まるので、width を狭くしても直の段は長くなります）");
     else if (c.item == "winder_going")
       why.push_back("回り段の踏面（狭い方の端から 300 mm の所）が " + mm(c.value) + " mm で、" + mm(c.limit) +
                     " mm に足りません。turns（角を割る段の数）を減らします");

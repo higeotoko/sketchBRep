@@ -632,14 +632,21 @@ void columnLoads(const json& quantity, json& floors, json& told, json& give) {
 }  // namespace
 
 std::vector<std::optional<double>> columnWdFromModel(const doc::Document& document) {
+  std::vector<std::optional<double>> out;
+  for (const auto& wd : columnWdWithSource(document)) out.push_back(wd ? std::optional<double>(wd->first) : std::nullopt);
+  return out;
+}
+
+std::vector<std::optional<std::pair<double, std::string>>> columnWdWithSource(const doc::Document& document) {
   const json input = json::parse(document.settings().wallCalculation, nullptr, false);
   const json floors = input.is_object() ? input.value("floors", json::array()) : json::array();
-  std::vector<std::optional<double>> out(floors.size());
+  std::vector<std::optional<std::pair<double, std::string>>> out(floors.size());
   const auto quantity = checkWallQuantity(document);
   if (!quantity) return out;
   const json rows = storeyRows(json::parse(*quantity));
   if (rows.size() != floors.size()) return out;
-  for (std::size_t i = 0; i < floors.size(); ++i) out[i] = columnWdOf(rows, floors[i], i).value;
+  for (std::size_t i = 0; i < floors.size(); ++i)
+    if (const ColumnWd wd = columnWdOf(rows, floors[i], i); wd.value) out[i] = std::make_pair(*wd.value, wd.source);
   return out;
 }
 

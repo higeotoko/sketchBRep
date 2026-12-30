@@ -17,6 +17,8 @@
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QScrollArea>
+#include <QTimer>
+#include <tuple>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -172,7 +174,7 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
   return true;
 }
 
-void MainWindow::showTimberFrameDialog() {
+void MainWindow::showTimberFrameDialog(const QString& field) {
   sbr::probe::Laps laps("timber frame dialog");
   const auto& patches = modeler_.document().settings().constructionOverrides;
   const auto found = patches.find("timber");
@@ -604,6 +606,27 @@ void MainWindow::showTimberFrameDialog() {
   sheathing->setCurrentIndex(sheathingIndex);
   sheathing->setToolTip(tr("根太レスの床の下地合板の厚さ。床の高さ（1FL・2FL から下の梁の天端）と、拾い出し・仕様表の寸法に効きます。"));
   form->addRow(tr("根太レスの床の合板"),sheathing);
+  // Lane blankwalk1 (S25): 「柱を 112 mm 以上の角に」 had no field on the screen (only the AI's inputs.sections).
+  struct PostSize {
+    const char* role;
+    QComboBox* box;
+    std::string initial;
+  };
+  std::vector<PostSize> posts;
+  for (const auto& [role, name, label] : {std::tuple{"column", "timberColumnSection", tr("管柱の太さ")},
+                                         std::tuple{"through_column", "timberThroughColumnSection", tr("通し柱の太さ")}}) {
+    auto* box = new QComboBox;
+    box->setObjectName(QString::fromLatin1(name));
+    const auto& entry = guide.at("roles").at("entries").at(role);
+    const std::string now = initial.value("sections", json::object()).value(role, entry.at("default_section").get<std::string>());
+    for (const auto& s : entry.at("sections"))
+      box->addItem(QString::fromStdString(construction::sectionLabel(guide.at("sections"), s.get<std::string>())), QString::fromStdString(s.get<std::string>()));
+    if (box->findData(QString::fromStdString(now)) < 0) box->addItem(QString::fromStdString(now), QString::fromStdString(now));
+    box->setCurrentIndex(box->findData(QString::fromStdString(now)));
+    box->setToolTip(tr("申請図の工程 7「柱の小径」で太さが足りない時は、ここで太くして作り直します（壁の厚さ・間柱の納まりも見直します）"));
+    form->addRow(label, box);
+    posts.push_back({role, box, now});
+  }
   // Lane gui2 (docs/455 §6): wave 1's inputs - 小屋の火打梁・浴室の床組・2 階の大梁と小梁・小梁の断面.
   const FrameWave1Rows wave1 = FrameWave1Rows::add(form, nullptr, initial, guide, storeys);
   // Lane lshape (C2-5): the first floor's plan, a rectangle or an L (the box with one corner left out, so many bays
@@ -991,6 +1014,10 @@ void MainWindow::showTimberFrameDialog() {
   laps("rest of the widgets");
   // docs/lanes/uxreview1.md: as wide as its settings (the right edge was cut and scrolled sideways), within the screen.
   dialog.resize(std::min(std::max(680, settings->sizeHint().width() + 60), screen()->availableGeometry().width() - 40), 820);
+  if (!field.isEmpty())  // lane blankwalk1: opened for one field: there at once
+    QTimer::singleShot(0, &dialog, [&dialog, scroll, field] {
+      if (auto* at = dialog.findChild<QWidget*>(field)) scroll->ensureWidgetVisible(at, 0, 200), at->setFocus();
+    });
   if (dialog.exec() != QDialog::Accepted) return;
   json inputs = {{"storeys", storeys->currentData().toInt()},
                  {"roof", roof->currentData().toString().toStdString()},
@@ -1019,6 +1046,9 @@ void MainWindow::showTimberFrameDialog() {
   // Lane gridframe: written only when chosen away from what it was (an older frame's inputs stay as they were).
   const auto selectedSheathing=sheathing->currentData().toString().toStdString();
   if(selectedSheathing!=initialSheathing || initial.value("sections",json::object()).contains("floor_sheathing")) inputs["sections"]["floor_sheathing"]=selectedSheathing;
+  for (const PostSize& p : posts)  // lane blankwalk1
+    if (const auto to = p.box->currentData().toString().toStdString(); to != p.initial || initial.value("sections", json::object()).contains(p.role))
+      inputs["sections"][p.role] = to;
   framing.write(inputs, replacing->isChecked());  // lane nobori1
   wave1.write(inputs, replacing->isChecked());     // lane gui2
   // Lane nobori2 (nobori1 の聞く事 5): a changed mark letter goes into the project's overrides with the frame.

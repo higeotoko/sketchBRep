@@ -366,7 +366,7 @@ std::optional<std::pair<doc::ObjectId, std::size_t>> planOpeningAt(ToolHost& hos
   double best = 1e300;
   std::optional<std::pair<doc::ObjectId, std::size_t>> found;
   for (const doc::OpeningRow& r : doc::openingSchedule(m.document()).rows) {
-    if (*cut < r.bottom || *cut > r.bottom + r.height) continue;
+    if (!host.viewport().inPlan(r)) continue;  // lane blankwalk1: a high window of the storey too
     if (addressedIn(m.document(), r.host, host.editingGroup()) != r.host) continue;
     const gp_Vec to(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z()));
     const double along = to.Dot(gp_Vec(gp::DZ().Crossed(r.normal))), out = to.Dot(gp_Vec(r.normal));
@@ -1527,13 +1527,32 @@ std::pair<double, QString> WallTool::heightAt(double z) const {
     for (const bool floorsOnly : {true, false}) {
       const doc::FloorLevel* above = nullptr;
       for (const doc::FloorLevel& l : host_.modeler().levels())
-        if (l.elevation > z + 100.0 && (!floorsOnly || doc::isFloorLevelName(l.name)) &&
+        // (lane blankwalk1: 1FL just over the ground is not where a wall begun on the ground ends: it was 550 high)
+        if (l.elevation > z + (floorsOnly ? 1000.0 : 100.0) && (!floorsOnly || doc::isFloorLevelName(l.name)) &&
             (!above || l.elevation < above->elevation))
           above = &l;
       if (above) return {above->elevation - z, QString::fromStdString(above->name)};
     }
   }
   return {settings_.height, QString()};
+}
+
+// Lane blankwalk1 (S7): taken in hand in the plan of the ground (the site was just drawn there): the plan of the lowest floor, said so.
+void WallTool::activate() {
+  const Viewport& view = host_.viewport();
+  QString moved;
+  if (view.planCut()) {
+    const double z = view.workOffset();
+    const doc::FloorLevel* first = nullptr;
+    for (const doc::FloorLevel& l : host_.modeler().levels())
+      if (doc::floorLevelStorey(l.name) > 0 && (!first || l.elevation < first->elevation)) first = &l;
+    if (first && first->elevation > z + 1.0 && first->elevation < z + 1000.0) {
+      host_.showFloorPlan(first->elevation, QString::fromStdString(first->name));
+      moved = QObject::tr("%1 の平面にしました（地面から立てる壁は、平面を GL に戻して描きます）　").arg(QString::fromStdString(first->name));
+    }
+  }
+  PlanPolylineTool::activate();
+  if (!moved.isEmpty()) host_.setStatus(moved + startText());
 }
 
 double WallTool::planZ() const {
@@ -3082,17 +3101,18 @@ QString RoofTool::settingsText() const {
 }
 
 QString RoofTool::startText() const {
-  return QObject::tr("屋根が載る壁の外周を順にクリック　最初の点：閉じる: %1\n軒の高さの平面で拾います。斜めの辺がある時は、寄棟で、へこんだ角の無い形だけ作れます").arg(settingsText());
+  return QObject::tr("屋根が載る壁の外周を順にクリック　最初の点：閉じる: %1\n階の平面でなぞると、その階の壁の上端に載せます。斜めの辺がある時は、寄棟で、へこんだ角の無い形だけ作れます").arg(settingsText());
 }
 
 QString RoofTool::finishedText(std::size_t) const {
   // Lane guifix4 (hands-on 5-1): what became of the walls under it.
   QString walls;
+  if (onWalls_) walls = QObject::tr("壁の上端（高さ %1）に載せました。").arg(mm(*onWalls_));  // lane blankwalk1
   if (fitted_ > 0)
-    walls = QObject::tr("下の壁 %1 枚の上端を屋根の下面に合わせました（妻の三角も閉じます。元の高さに戻す時は、屋根を選んで属性の「壁」の「外す」）。")
+    walls += QObject::tr("下の壁 %1 枚の上端を屋根の下面に合わせました（妻の三角も閉じます。元の高さに戻す時は、屋根を選んで属性の「壁」の「外す」）。")
                 .arg(fitted_);
   else if (!notFitted_.isEmpty())
-    walls = QObject::tr("下の壁を屋根に合わせられませんでした（%1）。屋根を選んで属性の「壁」の「合わせる」で、もう一度試せます。").arg(notFitted_);
+    walls += QObject::tr("下の壁を屋根に合わせられませんでした（%1）。屋根を選んで属性の「壁」の「合わせる」で、もう一度試せます。").arg(notFitted_);
   if (cut_ == 0) return QObject::tr("屋根を作成しました。%1（Ctrl+Z で戻せます。勾配などはプロパティで直せます）").arg(walls);
   // Lane modeler-c: cut by the upper storey at once.
   const QString parts = cut_ > 1 ? QObject::tr("%1 つの屋根に分かれました。").arg(cut_) : QString();
@@ -3129,6 +3149,10 @@ geom::RoofSpec RoofTool::spec(const std::vector<gp_Pnt>& points) const {
   s.kind = settings_.kind;
   s.outline = squaredOutline(points);
   s.height = points.empty() ? 0.0 : points.front().Z();
+  if (const auto top = doc::Modeler::wallTopsOverOutline(host_.modeler().document(), s.outline)) {  // lane blankwalk1
+    s.height = *top;
+    for (gp_Pnt& p : s.outline) p.SetZ(*top);
+  }
   s.pitch = settings_.pitch;
   s.eave = settings_.eave;
   s.gableEave = settings_.gableEave;
@@ -3155,6 +3179,7 @@ Result<std::size_t> RoofTool::commit(const std::vector<gp_Pnt>& points, bool) {
   fitted_ = 0;
   notFitted_.clear();
   doc::Modeler& m = host_.modeler();
+  onWalls_ = doc::Modeler::wallTopsOverOutline(m.document(), squaredOutline(points));
   // Lane guifix4 (hands-on 5-1): the roof and the walls under it fitted to it, one undo step (fit_walls_to_roof). A
   // roof cut into several by the upper storey is left for the person (which walls go to which part is theirs).
   m.history().beginGroup("Roof");
@@ -3379,18 +3404,40 @@ void RoomTool::mousePress(const ToolEvent& e) {
 
 void RoomTool::applyMeasurement(const QString& text) {
   awaitingName_ = false;  // lane persona1b: the name is in; the letters are shortcuts again
+  // Lane blankwalk1 (S13): the use its name says, where none is given yet (the checks ask it of every room; the names had said it).
+  const auto named = [this, name = text.trimmed()](const doc::ObjectId& room) {
+    doc::Modeler& m = host_.modeler();
+    if (const Status s = m.setAnnotationText(room, name.toStdString()); !s) return s;
+    const doc::Object* o = m.document().find(room);
+    if (const QString use = useOfRoomName(name); o && !use.isEmpty() && doc::roomFinishOf(*o).use.empty()) {
+      doc::RoomFinish finish = doc::roomFinishOf(*o);
+      finish.use = use.toStdString();
+      if (const Status s = m.setRoomFinish(room, finish); !s) return s;
+      use_ = use;
+    }
+    return Status::success();
+  };
+  const auto told = [this, name = text.trimmed()] {
+    host_.setStatus(use_.isEmpty() ? QObject::tr("室名を「%1」にしました（Ctrl+Z で戻せます）").arg(name)
+                                   : QObject::tr("室名を「%1」、用途を「%2」にしました（用途は室名から。違う時は属性の「用途」で直します。Ctrl+Z で戻せます）").arg(name, use_));
+  };
+  use_.clear();
   if (renaming_) {
-    const Status s = host_.modeler().setAnnotationText(*renaming_, text.trimmed().toStdString());
+    host_.modeler().history().beginGroup("Room Name");
+    const Status s = named(*renaming_);
+    if (!s) host_.modeler().history().abortGroup();
+    else host_.modeler().history().endGroup();
     if (!s) host_.reportError(userMessage(QString::fromStdString(s.message())));
-    else host_.setStatus(QObject::tr("室名を「%1」にしました（Ctrl+Z で戻せます）").arg(text.trimmed()));
+    else told();
     return;
   }
   if (!lastCreated_ || !recent_.fresh(host_.modeler())) {
     host_.reportError(QObject::tr("先に室を置きます"));
     return;
   }
-  const Status s = recent_.revise(host_.modeler(), [&] { return host_.modeler().setAnnotationText(*lastCreated_, text.toStdString()); });
+  const Status s = recent_.revise(host_.modeler(), [&] { return named(*lastCreated_); });
   if (!s) host_.reportError(QString::fromStdString(s.message()));
+  else told();
 }
 
 // --- Device (docs/367) --------------------------------------------------------------

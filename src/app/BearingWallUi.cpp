@@ -12,6 +12,8 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QGuiApplication>
+#include <QStatusBar>
 #include <QScrollArea>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -64,10 +66,24 @@ static QString completedText(const json& result) {
   return text;
 }
 
+// Lane blankwalk1 (S22): 3 to 7 seconds with the words of the step before and nothing moving. The words on the bar and the wait
+// cursor while it works (no window: nothing to be taken for the one asked for).
+namespace {
+struct Working {
+  Working(MainWindow* window, const QString& words) {
+    window->setStatus(words);
+    for (QWidget* bar : window->findChildren<QStatusBar*>()) bar->repaint();
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+  }
+  ~Working() { QGuiApplication::restoreOverrideCursor(); }
+};
+}  // namespace
+
 bool MainWindow::putBearingWall(const std::string& argsJson) {
   json args = json::parse(argsJson);
   args["complete_when_enough"] = true;
   args["preview"] = true;
+  const Working working(this, tr("耐力壁と、柱・金物・壁量を計算しています…"));
   const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_wall"}, {"args", args}}.dump()));
   const auto refused = [this](const json& list, const QString& fallback) {
     QStringList lines;
@@ -166,6 +182,7 @@ bool MainWindow::putBearingWalls(const std::string& listJson) {
     box->show();
     return false;
   };
+  const Working working(this, tr("耐力壁 %1 か所と、柱・金物・壁量を計算しています…").arg(args.at("walls").size()));
   const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_walls"}, {"args", args}}.dump()));
   if (!preview.value("ok", false)) return refused(userMessage(QString::fromStdString(preview.value("error", std::string()))));
   const json& p = preview.at("result");

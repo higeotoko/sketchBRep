@@ -977,6 +977,13 @@ class Modeler {
   // under a higher roof, not counted). Nothing: the roof is not told by this (a 下屋 a little over the upper floor, a lower roof drawn
   // on under the upper storey, or any roof a storey's height over its floor).
   static std::optional<double> roofOwnFloor(const Document& document, const geom::RoofSpec& roof, const ObjectId& id = {});
+  // Lane blankwalk1 (S33): what the outer walls (外壁 build-ups; with none, all walls) of the lowest storey stand round, on their lines
+  // (壁芯), at their feet's height. Empty where they do not close round one place (the person draws it then).
+  static std::vector<gp_Pnt> lowestStoreyOutline(const Document& document);
+  // Lane blankwalk1 (S17): a roof's outline gone round on a storey's floor (its plan, no level for the eaves), where walls stand on
+  // that floor along more than half of it: the height of their tops, which the roof bears on (the lowest of the tops most of them have).
+  // Drawn on the ground (up to a metre under that floor, no wall ending there) the same. Nothing: the outline is at the height meant.
+  static std::optional<double> wallTopsOverOutline(const Document& document, const std::vector<gp_Pnt>& outline);
   // docs/161: the sides of this roof outline (world coordinates; side i from corner i to i + 1)
   // that lie along a wall standing well above the roof's bearing height: where a lower roof
   // ends against the upper storey. What RoofSpec::wallSides is meant to hold.

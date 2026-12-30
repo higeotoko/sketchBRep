@@ -31,5 +31,7 @@ nlohmann::json layoutBearingWalls(doc::Modeler& m, const nlohmann::json& args, c
 // of the wall calculation each (nullopt: the weights do not give it), so that one written before is not used for a heavier house.
 bool columnWdIsFromModel(const std::string& source);
 std::vector<std::optional<double>> columnWdFromModel(const doc::Document& document);
+// Lane blankwalk1 (S24): the same with where it is from, as set_wall_calculation {from_model} writes them: for the wall quantity's window.
+std::vector<std::optional<std::pair<double, std::string>>> columnWdWithSource(const doc::Document& document);
 nlohmann::json wallInputsFromModel(const doc::Modeler& m, const nlohmann::json& given, nlohmann::json& read);
 }  // namespace sbr::construction

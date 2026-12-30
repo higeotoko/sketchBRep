@@ -137,6 +137,8 @@ std::vector<PermitCheck> energyChecklistStageRows(const Document& document);
 
 // Seen from Schedules.cpp (its own tables, for the checklist).
 draw::Table insulationSpecificationTable(const Document& document);
+// Lane blankwalk1: the parts of its first line whose R falls short (不足): one part of the house, one insulation. Empty with none.
+std::vector<ObjectId> insulationShort(const Document& document);
 draw::Table openingSpecificationTable(const Document& document);
 int energyRegion(const Document& document);
 

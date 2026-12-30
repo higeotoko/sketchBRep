@@ -94,6 +94,28 @@ TEST(Stair, AStraightStairSharesItsLineOutInEvenTreads) {
   EXPECT_NEAR(sbr::geom::volume(boards->solid), 2730.0 * 800 * 30, 1.0);
 }
 
+// Lane blankwalk1: 折り返しの回り段 on a 910 module, 796 wide: 114 is left between its two turns. No tread of it: the winders reach over it.
+TEST(Stair, WindersOfAUTurnReachOverTheWallBetweenTheFlights) {
+  StairSpec spec = along({gp_Pnt(0, 0, 0), gp_Pnt(0, 2275, 0), gp_Pnt(-910, 2275, 0), gp_Pnt(-910, 0, 0)});
+  spec.width = 796, spec.rise = 2900;
+  for (const auto& turns : {std::vector<int>{3, 3}, std::vector<int>{2, 3}, std::vector<int>{3, 1}, std::vector<int>{1, 3}}) {
+    spec.turns = turns;
+    const auto made = makeStair(spec);
+    ASSERT_TRUE(made) << made.error();
+    EXPECT_EQ(made->flights, 2);
+    EXPECT_GE(made->goingMin, 150.0) << turns[0] << turns[1];
+    EXPECT_TRUE(BRepCheck_Analyzer(made->solid).IsValid());
+    EXPECT_EQ(solids(made->solid), 1);
+    // Every part of the plan is covered once: the two flights, and across them.
+    double covered = 0;
+    for (const auto& t : made->treads) covered += area(t.outline);
+    EXPECT_NEAR(covered, 796.0 * (2 * (2275 - 398)) + (910 + 796.0) * 796, 1.0);
+  }
+  // 150 and over is a tread, as before.
+  spec.turns = {3, 3}, spec.width = 750;
+  EXPECT_EQ(makeStair(spec)->flights, 3);
+}
+
 TEST(Stair, ATurnIsCutIntoTriangularWindersFromItsInnerCorner) {
   // East 2000, then north 1500: flights of 1600 and 1100 either side of an 800 square.
   StairSpec spec = along({gp_Pnt(0, 0, 0), gp_Pnt(2000, 0, 0), gp_Pnt(2000, 1500, 0)});
