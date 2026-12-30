@@ -1,5 +1,7 @@
 // Lane furniture1 (docs/lanes/furniture1.md): 造作 (what the carpenter makes in the rooms) as objects of the model:
 // 玄関収納, カウンター, 棚, 押入の中段と枕棚, ハンガーパイプ, 洗面台, キッチン, 手すり.
+// Lane fitout1 (docs/lanes/fitout1.md): the small things on a wall (紙巻器, タオル掛け, 鏡, 物干し金物, カーテンレール, ニッチ), the
+// 手すり・柵 at a 吹抜け and at the top of a stair, where the 下地 behind is, movable shelves, drawers.
 //
 // Each is a solid of its own that keeps its sizes (attribute "furnishing", JSON); its shape is made from them, so a size
 // changed makes it again. Its own coordinates: the origin on the floor at the wall, in the middle of its width; X along the
@@ -11,6 +13,7 @@
 // A maker's kitchen or washbasin is a fixture (Fixtures.h); a stair's own handrail is the stair's (geom::StairSpec).
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -46,6 +49,14 @@ struct FurnishingSpec {
   std::string material, finish, hardware, backing, note;  // as given; empty: 未入力 on the drawings
   std::optional<bool> needsBacking;  // whether its wall needs 下地の補強 (none: as is usual for the kind)
   bool guide = true;  // its sizes are still the usual ones, nobody's own
+  // Lane fitout1. The part of the wall with 下地 (合板・受け材) behind it, as a person gave it: its width (its middle at the
+  // piece's), its lower and upper edge from the floor; below 0: not given.
+  double backingWidth = -1, backingBottom = -1, backingTop = -1;
+  bool backingGiven() const { return backingWidth > 0 && backingBottom >= 0 && backingTop > backingBottom; }
+  std::string shelfType;  // the boards of shelves, of a cabinet: movable (可動) / fixed (固定); empty: not given
+  int drawers = 0;        // a cabinet's 引出し, one over another: a column beside the doors, the whole front without doors
+  bool drawersLeft = false;  // that column at the left end (else the right)
+  int bars = 0;           // a 柵: its upright bars between the posts (0: what is in it is not given)
 };
 
 struct FurnishingKind {
@@ -55,11 +66,17 @@ struct FurnishingKind {
   bool backing = false;  // fixed to the wall alone: its wall usually needs 下地の補強
   std::string mountWord;  // what `mount` measures
 };
+// Lane fitout1: what the kinds have in common.
+bool furnishingCabinet(const std::string& kind);  // doors, boards inside, drawers
+bool furnishingBar(const std::string& kind);      // a round bar: `board` its diameter, `depth` to its centre
+bool furnishingGuard(const std::string& kind);    // stands on the floor by itself (吹抜け, 階段の上り口)
+bool furnishingSmall(const std::string& kind);    // 壁の小物
 const std::vector<FurnishingKind>& furnishingKinds();
 const FurnishingKind* furnishingKind(const std::string& key);
 
 // The sizes put in order (a counter is one board high ...), or why they cannot be.
 Result<FurnishingSpec> checkedFurnishing(FurnishingSpec spec);
+std::vector<std::array<double, 6>> furnishingGuardParts(const FurnishingSpec& spec);  // x0, y0, z0, x1, y1, z1 in its own coordinates
 double furnishingBottom(const FurnishingSpec& spec);  // from the floor
 double furnishingTop(const FurnishingSpec& spec);
 double furnishingReach(const FurnishingSpec& spec);   // out from the wall, the whole of it
@@ -100,14 +117,17 @@ gp_Trsf furnishingPlace(const gp_Pnt& atWall, const gp_Dir& front);
 struct FurnishingInput {
   std::string kind;  // placing only
   std::optional<double> width, depth, height, mount, board, middle, upperDepth;
-  std::optional<int> tiers, doors;
+  std::optional<double> backingWidth, backingBottom, backingTop;  // lane fitout1; below 0: taken away
+  std::optional<int> tiers, doors, drawers, bars;
+  std::optional<bool> drawersLeft;
+  std::optional<std::string> shelfType;
   std::optional<std::string> mark, name, material, finish, hardware, backing, note;
   std::optional<bool> needsBacking;
   std::optional<gp_Pnt> position;  // placing: the click, or with `front` the middle of its back on the floor
   std::optional<gp_Dir> front;
   bool refit = false;  // changing: put again at the wall nearest its (new) place
   int keep = 0;        // changing the width: which end stays as one faces it: -1 left, 1 right, 0 the middle
-  bool sized() const { return width || depth || height || mount || board || middle || upperDepth || tiers || doors; }
+  bool sized() const { return width || depth || height || mount || board || middle || upperDepth || tiers || doors || drawers || bars; }
 };
 // One undo step each; refused in words, nothing changed.
 Result<ObjectId> placeFurnishing(Modeler& modeler, const FurnishingInput& input, std::string* said = nullptr);
@@ -120,6 +140,7 @@ std::string furnishingCatalogJson();
 std::string furnishingsJson(const Document& document);
 std::string furnishingJson(const Document& document, const ObjectId& id);
 // A change as JSON keys (the screens' and the AI's): width, depth, height, mount, board, tiers, doors, middle, upper_depth, mark,
-// name, material, finish, hardware, backing, note, needs_backing, position, front, refit, keep. Unknown keys are refused.
+// name, material, finish, hardware, backing, note, needs_backing, position, front, refit, keep; lane fitout1: backing_width, backing_bottom,
+// backing_top (null: taken away), shelf_type, drawers, drawer_side (left / right), bars. Unknown keys are refused.
 Result<FurnishingInput> furnishingInputFromJson(const std::string& text);
 }  // namespace sbr::doc

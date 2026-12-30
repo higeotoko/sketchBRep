@@ -331,7 +331,7 @@ void MainWindow::showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal) {
     first->setCheckState(r.on ? Qt::Checked : Qt::Unchecked);
     put(kPurpose, QString::fromStdString(r.purpose), false);
     put(kCount, QString::number(r.count), counted);
-    put(kHeight, kind->place == "wall" ? QString::number(std::lround(r.height)) : kind->place == "ceiling" ? tr("天井") : tr("地面"), kind->place == "wall");
+    put(kHeight, kind->place == "wall" ? QString::number(std::lround(r.height)) : kind->place == "ceiling" ? tr("天井") : kind->place == "floor" ? tr("床") : tr("地面"), kind->place == "wall");
     put(kBasis, QString::fromStdString(r.basis), false);
   }
   table->resizeColumnsToContents();

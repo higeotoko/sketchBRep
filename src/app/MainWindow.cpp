@@ -1868,6 +1868,10 @@ void MainWindow::buildUi() {
               else if (key == QStringLiteral("skirting")) finish.skirting = word;
               else if (key == QStringLiteral("cornice")) finish.cornice = word;
               else if (key == QStringLiteral("fittings")) finish.fittings = word;  // lane hlast
+              else if (key == QStringLiteral("floor_direction")) finish.floorDirection = word;  // lane fitout1
+              else if (key == QStringLiteral("floor_start")) finish.floorStart = word;
+              else if (key == QStringLiteral("ceiling_direction")) finish.ceilingDirection = word;
+              else if (key == QStringLiteral("ceiling_start")) finish.ceilingStart = word;
               else if (key == QStringLiteral("ceiling_height")) finish.ceilingHeight = value;
               else if (key == QStringLiteral("no_ceiling")) finish.noCeiling = value > 0.5;  // docs/lanes/smallrules.md
               else if (key == QStringLiteral("ceiling_shape")) {  // lane nobori4: 水平／勾配
@@ -3764,8 +3768,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Furnishing)] = furnishing;
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureFurnishing"));
-    const QString hint = tr("造作: 玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・洗面台・キッチン・手すり。右の矢印（▼）で種類を選び、"
-                            "付けたい壁の近くをクリック。既定の大きさで置き、選択ツールでつかんで直せます。実施図の平面詳細図・展開図・造作の図に出ます");
+    const QString hint = tr("造作: 玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・洗面台・キッチン・手すり・紙巻器・タオル掛け・鏡・物干し金物・カーテンレール・ニッチ・"
+                            "吹抜けと階段の柵。右の矢印（▼）で種類を選び、付けたい壁（柵は床の開口の縁）の近くをクリック。既定の大きさで置き、選択ツールでつかんで直せます。実施図の平面詳細図・展開図・造作の図に出ます");
     furnishing->setToolTip(hint);
     button->setDefaultAction(furnishing);
     button->setPopupMode(QToolButton::MenuButtonPopup);

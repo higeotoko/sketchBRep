@@ -388,6 +388,12 @@ ElementKind deviceKind(const std::string& kind, const std::string& fuel) {
       {"intercom_main", {"IFCCOMMUNICATIONSAPPLIANCE", "USERDEFINED", "INTERCOM_MAIN"}},  // lane refcompare5
       {"intercom_door", {"IFCCOMMUNICATIONSAPPLIANCE", "USERDEFINED", "INTERCOM_DOOR"}},
       {"heater_remote", {"IFCCONTROLLER", "USERDEFINED", "WATER_HEATER_REMOTE"}},
+      {"switch_dimmer", {"IFCSWITCHINGDEVICE", "DIMMERSWITCH"}},  // lane fitout1
+      {"switch_motion", {"IFCSWITCHINGDEVICE", "USERDEFINED", "MOTION_SWITCH"}},
+      {"floor_outlet", {"IFCOUTLET", "POWEROUTLET"}},
+      {"furniture_outlet", {"IFCOUTLET", "POWEROUTLET"}},
+      {"phone_outlet", {"IFCOUTLET", "TELEPHONEOUTLET"}},
+      {"security_camera", {"IFCAUDIOVISUALAPPLIANCE", "CAMERA"}},
       {"ac_indoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}},
       {"ac_outdoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}}};
   if (kind == "cooking_appliance")

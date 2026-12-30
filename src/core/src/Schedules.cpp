@@ -391,6 +391,9 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.hardware = it->value("hardware", std::string());
         row.screen = it->value("screen", std::string());
         row.joineryNote = it->value("note", std::string());
+        row.handleHeight = it->value("handle_height", std::string());  // lane fitout1
+        row.clearWidth = it->value("clear_width", std::string());
+        row.lock = it->value("lock", std::string());
       }
       if (const auto it = withoutGlass.find(op.id); it != withoutGlass.end())
         row.noDaylight = "製品「" + it->second + "」はガラスの無い扉（採光なし）";

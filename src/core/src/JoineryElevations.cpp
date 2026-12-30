@@ -227,7 +227,11 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
   const bool sillDrawn = t.sills.size() == 1 && first.sill <= kSillDrawn;
   const double z0 = sillDrawn ? first.sill : 0.0;
   const bool raked = first.shape().raked();  // lane slopewin1: a height at each side
-  c.width = std::max(kLeast * sp, t.width + ((raked ? 3 : 2) * kTier + 6.0) * sp);
+  // Lane fitout1: the handles' height, drawn when it is the same on all of them.
+  const bool handled = !first.handleHeight.empty() && std::all_of(m.rows.begin(), m.rows.end(), [&](const OpeningRow* o) { return o->handleHeight == first.handleHeight; });
+  const double handle = handled ? std::atof(first.handleHeight.c_str()) : 0.0;
+  const bool leftTier = raked || (handled && sillDrawn && handle > z0 && handle < z0 + t.height);
+  c.width = std::max(kLeast * sp, t.width + ((leftTier ? 3 : 2) * kTier + 6.0) * sp);
 
   std::map<std::string, int> ways;
   std::vector<std::string> rooms, products, glass, fires;
@@ -261,7 +265,7 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
   page.word(0, -2.5 * sp, t.mark, kTitle, 0);
   page.word(wordsWidth(t.mark + "　", kTitle) * sp, -2.6 * sp, kind + "　" + std::to_string(t.count) + " か所", kWords, 0);
   page.line(0, -5.0 * sp, c.width, -5.0 * sp, 0, Pen::Text);
-  const double left = (raked ? kTier * sp : 0.0) + std::max(2.0 * sp, (c.width - (raked ? 3 : 2) * kTier * sp - t.width) / 2), floor = -head - zoneTop;
+  const double left = (leftTier ? kTier * sp : 0.0) + std::max(2.0 * sp, (c.width - (leftTier ? 3 : 2) * kTier * sp - t.width) / 2), floor = -head - zoneTop;
   Pen2 at{c.items, left, floor};
   drawLeaves(at, f, first, panels, z0, sp);
   const auto up = [&](double za, double zb, double tier) {
@@ -277,6 +281,12 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     Item& fl = at.line(-2.0 * sp, 0, t.width + 2.0 * sp, 0, 0.35);
     fl.legend = "床の線（その階の FL）";
     if (std::abs(z0) > 0.5) up(std::min(0.0, z0), std::max(0.0, z0), z0 < 0 ? 2 * kTier : kTier);  // a door set under the floor: beside its own height
+  }
+  if (leftTier && !raked) {
+    Item& line = at.line(0, handle, t.width, handle, 0, Pen::Hidden);
+    line.dash = 1;
+    line.legend = "引手・取っ手の高さ（床から）";
+    c.dims.push_back({gp_Pnt2d(left, floor), gp_Pnt2d(left, floor + handle), gp_Vec2d(-kTier * sp, 0), mm(handle)});
   }
   const double under = std::min(z0, sillDrawn ? 0.0 : z0);
   c.dims.push_back({gp_Pnt2d(left, floor + under), gp_Pnt2d(left + t.width, floor + under), gp_Vec2d(0, -kTier * sp), mm(t.width)});
@@ -383,6 +393,8 @@ JoinerySpecWords joinerySpecWords(const std::vector<const OpeningRow*>& openings
       }
       ++all;
       if (of == &OpeningRow::screen) v = v == "yes" ? "あり" : "なし";
+      if (of == &OpeningRow::handleHeight || of == &OpeningRow::clearWidth) v = mm(std::atof(v.c_str()));  // lane fitout1
+      if (of == &OpeningRow::handleHeight) v = "床から " + v;
       const auto it = std::find_if(values.begin(), values.end(), [&](const auto& x) { return x.first == v; });
       if (it == values.end()) values.push_back({v, 1});
       else ++it->second;
@@ -397,6 +409,11 @@ JoinerySpecWords joinerySpecWords(const std::vector<const OpeningRow*>& openings
   item("材質", &OpeningRow::material, always);
   item("仕上げ・色", &OpeningRow::finish, always);
   item("金物", &OpeningRow::hardware, always);
+  // Lane fitout1: asked of a door a person works by hand; the 有効幅 is only told when it is given.
+  const auto door = [](const OpeningRow& o) { return o.kind == "door" && !o.fittingType.empty() && o.fittingType != "none" && o.fittingType != "shutter" && o.fittingType != "hatch"; };
+  item("引手の高さ", &OpeningRow::handleHeight, door);
+  item("錠", &OpeningRow::lock, door);
+  item("有効幅", &OpeningRow::clearWidth, [](const OpeningRow&) { return false; });
   item("網戸", &OpeningRow::screen, [](const OpeningRow& o) {
     return !o.inner && o.sashWay.rfind("FIX", 0) != 0 && (o.kind == "window" || o.fittingType.rfind("sliding", 0) == 0);
   });

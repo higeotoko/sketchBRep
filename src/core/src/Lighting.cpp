@@ -39,7 +39,14 @@ const std::vector<LightDeviceKind>& lightDeviceKinds() {
       // Lane refcompare5: after the others, whose order the legends keep.
       {"intercom_main", "インターホン（親機）", "wall", "signal", 1400, habit},
       {"intercom_door", "インターホン（玄関子機）", "wall", "signal", 1400, habit},
-      {"heater_remote", "給湯器リモコン", "wall", "signal", 1200, habit}};
+      {"heater_remote", "給湯器リモコン", "wall", "signal", 1200, habit},
+      // Lane fitout1: after those, for the same reason.
+      {"switch_dimmer", "スイッチ（調光）", "wall", "switch", 1100, switchHabit},
+      {"switch_motion", "スイッチ（人感）", "wall", "switch", 1100, switchHabit},
+      {"floor_outlet", "床のコンセント", "floor", "outlet", 0, "床の仕上げの面"},
+      {"furniture_outlet", "家具内のコンセント", "wall", "outlet", 900, habit},
+      {"phone_outlet", "電話", "wall", "outlet", 250, habit},
+      {"security_camera", "防犯カメラ", "wall", "signal", 2500, habit}};
   return kinds;
 }
 
@@ -50,6 +57,8 @@ const LightDeviceKind* lightDeviceKind(const std::string& kind) {
 }
 
 bool isLightDeviceKind(const std::string& kind) { return lightDeviceKind(kind) != nullptr; }
+
+bool isPowerOutlet(const std::string& kind) { return kind == "outlet" || kind == "floor_outlet" || kind == "furniture_outlet"; }
 
 bool dedicatedOutletUse(const std::string& use) {
   for (const char* word : {"専用", "エアコン", "冷蔵庫", "洗濯", "調理", "食洗", "食器洗", "レンジ", "IH", "ＩＨ", "オーブン", "給湯", "暖房", "乾燥機"})
@@ -93,12 +102,12 @@ bool countable(const std::string& kind) {
 std::string problemOf(const std::string& kind, const LightDeviceInput& in) {
   if (in.count && (*in.count < 1 || *in.count > 10)) return "数（口数・連数）は 1〜10 です";
   if (in.count && *in.count != 1 && !countable(kind)) return "照明・エアコン・インターホンなどは 1 つずつ置きます（数はスイッチ・コンセントの口数・連数）";
-  if ((in.earth.value_or(false) || in.weatherproof.value_or(false)) && kind != "outlet") return "アース付き・防雨形はコンセントに入れます";
+  if ((in.earth.value_or(false) || in.weatherproof.value_or(false)) && !isPowerOutlet(kind)) return "アース付き・防雨形はコンセントに入れます";
   if (in.front && std::hypot(in.front->X(), in.front->Y()) < 1e-6) return "向き（front）は水平の向きです";
   for (const auto* t : {&in.product, &in.note, &in.use})
     if (*t && ((*t)->size() > 300 || (*t)->find_first_of("\r\n") != std::string::npos)) return "品番・注記・用途は 1 行、100 字までです";
   if (in.circuit && (in.circuit->size() > 12 || in.circuit->find_first_of("\r\n") != std::string::npos)) return "回路の番号は短く書きます（例：1、A1）";
-  if (in.circuit && !in.circuit->empty() && lightDeviceKind(kind) && lightDeviceKind(kind)->group != "light" && kind != "outlet" && kind != "intercom_main")
+  if (in.circuit && !in.circuit->empty() && lightDeviceKind(kind) && lightDeviceKind(kind)->group != "light" && !isPowerOutlet(kind) && kind != "intercom_main")
     return "回路の番号は、照明・コンセント・インターホン親機に入れます（スイッチは照明の、エアコンはコンセントの回路）";
   return {};
 }
@@ -414,7 +423,7 @@ double LightModel::heightOf(const LightDevice& d) const {
 int LightModel::storeyOf(const LightDevice& d) const {
   // The unit on a balcony stands a little under its storey's floor.
   const LightDeviceKind* kind = lightDeviceKind(d.kind);
-  return std::max(storeys.empty() ? -1 : 0, storeyAt(d.position.Z() + (kind && kind->place == "ground" ? 300.0 : 0.0)));
+  return std::max(storeys.empty() ? -1 : 0, storeyAt(d.position.Z() + (kind && (kind->place == "ground" || kind->place == "floor") ? 300.0 : 0.0)));
 }
 
 LightModel lightModel(const Document& document) {
@@ -517,6 +526,13 @@ Result<LightFit> fitLightDevice(const LightModel& model, const std::string& kind
     if (room) out.room = room->id;
     out.said = !room ? "室の外（天井が分からないので 床＋" + mm(out.height) + "）"
                      : room->name + " の天井（床から " + mm(out.height) + (room->ceilingGiven || given ? "" : "。天井高さが未入力なので 2,400 とした") + "）";
+    return out;
+  }
+  if (kind->place == "floor") {  // lane fitout1
+    if (!room) return R::failure(std::string(kind->label) + "は室の中に置きます");
+    out.position = gp_Pnt(pick.X(), pick.Y(), floorZ);
+    out.room = room->id;
+    out.said = room->name + " の床";
     return out;
   }
   const double half = halfWidth(kindKey);
