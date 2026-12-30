@@ -45,7 +45,16 @@ golden（`tests/data/golden_sheets.json`）は変わるはずだが、レーン�
 
 ## 3. 流した試験
 
-（最終版を流している途中。結果は次のコミットで書く）
+計算テスト（Linux・OCCT 7.6、2026-12-30、最終版）：
+- 基礎・鉄筋・図面の 22 ファイル：354 本合格。新しい `test_rebardraw1.cpp` を含む。
+- 図面一式を見る 14 ファイル：98 本合格（ふだん飛ばす `MepExamples` の 2 本も条件を付けて流した）。
+- 描き直した紙 49 枚（例題 E〜K・N と試験の家）に、アプリの紙の点検 `checkSheet`：指摘 0 件。
+- 例題 E〜I・N の図面一式の点検：この紙の指摘は 0 件（別の紙に E 2・F 1・N 1 件）。
+- `python3 tools/lint/portable_cpp.py`：0 件。
+
+期待を直した既存の試験：縮尺 1:20 → 1:10、名前を引出しの帯ではなく図の中で探す、鉄筋の線の数え方を実形の部品へ（`test_foundation_mat`・`test_rebarloft`・`test_pile_sheets`・`test_porch2`・`test_digdetail1`・`test_refbuild6`）。
+
+流していない物：残りの試験（全 503 ファイルのうち上の 36 以外）、GUI、Windows、CI。golden は変わる見込みで未確認。
 
 ## 4. 残り
 
