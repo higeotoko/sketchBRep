@@ -8,6 +8,7 @@
 #include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/Lighting.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/Switchboard.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
@@ -29,6 +30,7 @@
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
+#include "sbr/doc/DetailInputs.h"  // lane partdetail2
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
@@ -2204,6 +2206,7 @@ class HistoryGroup {
 // permit_checks as functions, so each can take a list ('devices', 'fixtures', 'items', 'stages') and do it in ONE call
 // and ONE undo step (all or none), as a person's several edits are.
 #include "CommandApiLighting.inc"  // lane light1
+#include "CommandApiExterior.inc"  // lane exterior3
 
 json changeDeviceOne(doc::Modeler& m, const json& a) {
   const std::string id = text(a, "id");
@@ -2211,6 +2214,7 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
   const auto it = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });
   if (it == devices.end()) throw ApiError("Not a device: " + id);
   if (doc::isLightDeviceKind(it->kind)) return changeLightOne(m, a);  // lane light1
+  if (doc::isSiteDeviceKind(it->kind)) return changeSiteDeviceOne(m, a, *it);  // lane exterior3
   gp_Pnt position = it->position;
   if (a.contains("position")) {
     const auto& p = a.at("position");
@@ -2262,6 +2266,7 @@ json placeDeviceOne(doc::Modeler& m, const json& a, std::optional<doc::LightMode
     if (!rooms) rooms = doc::lightModel(m.document());
     return placeLightOne(m, a, *rooms);
   }
+  if (doc::isSiteDeviceKind(textOr(a, "kind", {}))) return placeSiteDeviceOne(m, a);  // lane exterior3
   std::optional<gp_Dir> airflow;
   if (a.contains("airflow")) {
     const auto& v = a.at("airflow");
@@ -2543,6 +2548,7 @@ json devicesJson(const doc::Document& document) {
     j["room"] = room;
     if (const auto it = outlets.find(d.id); it != outlets.end()) j["product"] = it->second.product, j["duct"] = it->second.duct;  // lane refcompare5
     if (const auto it = lights.find(d.id); it != lights.end()) addLightJson(j, it->second, lightRooms, letters);
+    addSiteDeviceJson(document, d, j);  // lane exterior3
     list.push_back(std::move(j));
   }
   return list;
@@ -2842,12 +2848,17 @@ const std::vector<CommandDef>& commands() {
        "the wall face that suits it, clear of doors and windows ('placed_as' says where), at 'height' above the floor (else the "
        "usual one, 目安); with 'front' [dx, dy] or 'snap' false it stays exactly at 'position'. 'count' (口数・連数), 'earth', "
        "'weatherproof', 'product', 'use' (what an outlet is for: 冷蔵庫, エアコン専用 …) and 'circuit' (the 分電盤's circuit it is on: "
-       "\"1\"; set_circuits for many at once). room_device_proposal gives a room's usual set, place_device_row a row of them.",
+       "\"1\"; set_circuits for many at once). Lane exterior3 (docs/lanes/exterior3.md), outside the house, on the 外構図 and its 外の設備の表 (no permit sheet): "
+       "gate_light 門灯, garden_light 庭園灯, site_outlet 外のコンセント (as the lights and outlets: circuit, product, weatherproof), nameplate 表札, mailbox ポスト, "
+       "ground_tap 散水栓 (height, product, note, front, snap). 'position' near a 門柱 (set_exterior_works) or a 塀 (set_site_fences), within 600 mm, puts it on that face, else on "
+       "the ground there; 'height' is over the ground. intercom_door, outlet, wall_light and security_camera near a 門柱 go on it too. "
+       "room_device_proposal gives a room's usual set, place_device_row a row of them.",
        SCHEMA({"type": "object", "properties": {
          "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance", "ceiling_hatch",
                                              "service_point", "power_meter", "distribution_board", "water_meter", "stop_valve", "outdoor_tap", "drain_stack", "vent_pipe", "trap", "cleanout", "gas_meter", "gas_cock",
                                              "ceiling_light", "downlight", "wall_light", "switch", "switch_3way", "outlet", "data_outlet", "tv_outlet", "ac_indoor", "ac_outdoor", "intercom_main", "intercom_door", "heater_remote",
-                                             "switch_dimmer", "switch_motion", "floor_outlet", "furniture_outlet", "phone_outlet", "security_camera"]},
+                                             "switch_dimmer", "switch_motion", "floor_outlet", "furniture_outlet", "phone_outlet", "security_camera",
+                                             "gate_light", "garden_light", "site_outlet", "nameplate", "mailbox", "ground_tap"]},
          "height": {"type": "number"}, "count": {"type": "integer"}, "earth": {"type": "boolean"}, "weatherproof": {"type": "boolean"},
          "product": {"type": "string"}, "use": {"type": "string"}, "circuit": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"},
          "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
@@ -7366,8 +7377,9 @@ const std::vector<CommandDef>& commands() {
        "docs/369 (A8-4): what the site plan (配置図) shows of the site's drainage and safety, as the person gives it (all "
        "replaced; {} takes it away): 'points' [{kind sewage_basin 汚水ます / rain_basin 雨水ます / public_basin 公共ます / "
        "manhole / downspout 竪樋 (lane rule13b), at [x, y] mm, name, note; for the work (lane refcompare5, the 外構図 and its "
-       "tables only): size (words, e.g. φ150), depth_mm 地盤面からの深さ, invert_mm 管底の高さ from the drawings' ±0 (under it: "
-       "less than 0; two on one route give its fall, 要確認 beside a slope that differs), cover ふた}], 'rain_outlet' 雨水の放流先 (e.g. 道路側溝, "
+       "tables only): size (words, e.g. φ150), depth_mm 地盤面からの深さ, top_mm 天端の高さ and invert_mm 管底の高さ from the drawings' ±0 (under it: "
+       "less than 0; two on one route give its fall, 要確認 beside a slope that differs, or uphill; lane exterior3: one given and the routes' "
+       "slopes give the others', marked （計算）), cover ふた}], 'rain_outlet' 雨水の放流先 (e.g. 道路側溝, "
        "敷地内浸透; lane rule13b: with roofs in the model, stage 1 and the site plan name the 竪樋・雨水ます・雨水管・放流先 not "
        "given as 未入力), 'routes' [{kind sewage / rain / combined, points [[x, y], ...] from upstream to "
        "downstream, pipe (e.g. VUφ100), slope (e.g. 1/100)}], 'sewers' [{points, label}] the public sewer main in the "
@@ -7421,18 +7433,21 @@ const std::vector<CommandDef>& commands() {
        "The works outside the building for the construction set's 外構図, its 外構表 and its 塀・門の断面図 (with a 擁壁 of set_site_drainage given its height, 塀・門・擁壁の断面図; the 塀 of set_site_fences, an existing one in thin lines, 門柱 and "
        "門扉 by their sizes given; what is not given is 未入力); two heights near each other give the arrow of the ground's fall with 1/n (docs/lanes/exterior1.md, detailrest2.md; all replaced; "
        "{} takes them away): 'works' [{kind gate 門扉 (its two ends) / gate_post 門柱 (a line, or a closed outline) / parking "
-       "駐車スペース / approach アプローチ / paving 舗装 / planting 植栽帯 (outlines of 3 points or more) / tree 樹木 (points, one "
+       "駐車スペース / approach アプローチ / paving 舗装 / planting 植栽帯 / apron 犬走り (or a line along the walls with width_mm: the width goes to the right of the line's way) / carport カーポート / shed 物置 / cycle_shed サイクルポート (outlines of 3 points or more) / tree 樹木 (points, one "
        "tree each), points [[x, y], ...] mm, status new 新設 / existing 既存 / remove 撤去, finish 仕上げ・材料・樹種, height_mm "
-       "(門扉・門柱・樹木), thickness_mm (門柱・舗装), of a 門柱 also footing_width_mm 基礎の幅, footing_depth_mm 丈, embedment_mm 根入れ, "
+       "(門扉・門柱・樹木・カーポート・物置), thickness_mm (門柱; 表層 of a paved surface), of a paved surface (parking, approach, paving, apron) also bed 下地 (words) and bed_mm, base 砕石 and base_mm, "
+       "curb 縁石 with curb_width_mm and curb_height_mm, joint 目地 with joint_width_mm and joint_spacing_mm (the 舗装の断面図 1:10 draws and dimensions what is given alone), of a 門柱 also footing_width_mm 基礎の幅, footing_depth_mm 丈, embedment_mm 根入れ, "
        "bar_diameter_mm and bar_spacing_mm 鉄筋, spread_mm 葉張り (樹木), cars 台数 (駐車), slope (words, e.g. 2%), fall "
        "[[x, y] high, [x, y] low] the way the surface falls, name, note}], 'heights' [{at [x, y], height_mm from the "
-       "drawings' ±0, existing (true: 現況, else 計画高), name}], 'none' [kinds the person checked there is none of] and "
+       "drawings' ±0, existing (true: 現況, else 計画高), name}], 'slopes' [{from [x, y], to [x, y]}] two points of 'heights' whose fall is asked for (the nearest pairs are "
+       "worked out anyhow, 地面の高さと勾配の表; ground falling to the building is 要確認), 'none' [kinds the person checked there is none of] and "
        "'source' (optional). Not here: 塀 (set_site_fences), ます・排水管・擁壁 (set_site_drainage), porches, steps and slopes "
-       "(make_porch, make_slope), which the 外構図 draws from where they are kept; a carport is a building and is not a parking space. Sizes "
+       "(make_porch, make_slope), which the 外構図 draws from where they are kept; a carport, a shed or a cycle shed: whether it is a building is not judged but said to be "
+       "asked (check_drawing_set too), and it is on no application's sheet nor in an area. Sizes "
        "0 or left out: 未入力 on the table. The application's drawings do not change. One undo step. Read back: site_info "
        "'exterior'.",
        SCHEMA({"type": "object", "properties": {"works": {"type": "array", "items": {"type": "object"}},
-               "heights": {"type": "array", "items": {"type": "object"}},
+               "heights": {"type": "array", "items": {"type": "object"}}, "slopes": {"type": "array", "items": {"type": "object"}},
                "none": {"type": "array", "items": {"type": "string"}}, "source": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          if (const auto done = m.setExteriorWorks(a.dump()); !done) throw ApiError(done.message());
@@ -8857,7 +8872,7 @@ const std::vector<CommandDef>& commands() {
        "docs/lanes/furniture1.md: the kinds of 造作 (built-in furniture) place_furnishing makes: entrance_storage 玄関収納 / counter "
        "カウンター / shelf 棚 / closet 押入の中段・枕棚 / hanger_pipe ハンガーパイプ / washstand 洗面台（造作） / kitchen キッチン（造作） / "
        "handrail 手すり; lane fitout1: paper_holder 紙巻器 / towel_bar タオル掛け / mirror 鏡 / laundry_bar 物干し金物 / curtain_rail "
-       "カーテンレール / niche ニッチ (into its wall) / guard 手すり・柵（吹抜け） / stair_guard 手すり・柵（階段の上り口）: label, usual (the sizes used when none are given: a guide for drawing, not law or product values), "
+       "カーテンレール / niche ニッチ (into its wall) / guard 手すり・柵（吹抜け） / stair_guard 手すり・柵（階段の上り口） / entrance_platform 式台 (before the 上がり框 nearest, its heights from the earth floor): label, usual (the sizes used when none are given: a guide for drawing, not law or product values), "
        "wall_to_wall, needs_backing (its wall usually needs 下地の補強), mount_is (what 'mount' measures). A maker's kitchen or "
        "washbasin is place_fixture's; a stair's own handrail is the stair's. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
@@ -8879,7 +8894,7 @@ const std::vector<CommandDef>& commands() {
        "2nd floor nearest 'position'; drawn on the 断面詳細図 too. 'furnishings': [{...}] places many in ONE call and "
        "ONE undo step (all or none). Answers as list_furnishings for it with 'placed_as' in words.",
        SCHEMA({"type": "object", "properties": {"kind": {"type": "string", "enum": ["entrance_storage", "counter", "shelf", "closet",
-               "hanger_pipe", "washstand", "kitchen", "handrail", "paper_holder", "towel_bar", "mirror", "laundry_bar", "curtain_rail", "niche", "guard", "stair_guard"]},
+               "hanger_pipe", "washstand", "kitchen", "handrail", "paper_holder", "towel_bar", "mirror", "laundry_bar", "curtain_rail", "niche", "guard", "stair_guard", "entrance_platform"]},
                "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                "front": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
                "width": {"type": "number"}, "depth": {"type": "number"}, "height": {"type": "number"}, "mount": {"type": "number"},
@@ -8915,6 +8930,24 @@ const std::vector<CommandDef>& commands() {
        "玄関 with none. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::furnishingsJson(m.document())); }},
+      // Lane partdetail2 (docs/lanes/partdetail2.md): the materials and sizes of the 部分詳細図's parts.
+      {"set_detail_inputs",
+       "docs/lanes/partdetail2.md: the 納まり (materials, thicknesses, how the parts meet) of ONE part of the house for the 実施図's "
+       "部分詳細図: 'id' a stair, a room with an earth floor (its 上がり框 and 土間), a balcony, or a floor that is a roof deck (parapets round it, "
+       "no roof over it). 'values' {key: number | text | null}: the keys of detail_inputs (lengths in mm, slopes n of 1/n); null or \"\" takes "
+       "one away; keys left out stay. What is not given is 未入力 on the drawings: do not invent it. One undo step, refused as a whole. "
+       "Not read by any check of the law or the structure. Answers as detail_inputs for it.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "values": {"type": "object"}}, "required": ["id", "values"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string id = a.at("id").get<std::string>();
+         if (const Status s = doc::setDetailInputs(m, id, a.at("values").dump()); !s) throw ApiError(s.message());
+         return json::parse(doc::detailInputsJson(m.document(), id));
+       }},
+      {"detail_inputs",
+       "docs/lanes/partdetail2.md: the parts of the house that have 納まり to give (set_detail_inputs): each with its fields (key, label, kind mm / "
+       "ratio / choice / words, least, most, hint, choices, value, given), what the model has already (model) and what is 未入力 (missing). 'id': one only. Read only.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) { return json::parse(doc::detailInputsJson(m.document(), a.value("id", std::string()))); }},
       // Lane mep1 (docs/lanes/mep1.md): the building services drawings' inputs and their review.
       {"set_pipe_materials",
        "Lane mep1: the 配管設備の使用材料表 (規則1条の3 第4項 表一（十）「配管設備に用いる材料の種別」), the whole list "
@@ -9495,7 +9528,10 @@ const std::vector<CommandDef>& commands() {
        "rebar (strip and mat; null takes it away): {top:{bar,count}, bottom:{bar,count} (立上りの主筋: 上端・下部の底盤), "
        "vertical:{bar,pitch,hook} (立上りの縦の補強筋), web:{bar,count}, slab:{bar,pitch,both_ways,layers 1|2,hook} (mat), "
        "footing:{bar,pitch}, footing_edge:{bar} (strip, 第4項三号), vent:{bar} (換気口の周辺), grade (SD295), concrete_fc, slump, "
-       "cover_stem, cover_base (mm), lap, anchorage (×径), bend (曲げの内法直径 ×径), hook_tail (フックの余長 ×径: these two are drawn on the section details as given, 未入力 without), source}. A bar is \"D13\" (異形鉄筋) or \"φ9\" (丸鋼). Compared with "
+       "cover_stem, cover_base (mm), lap, anchorage (×径), bend (曲げの内法直径 ×径), hook_tail (フックの余長 ×径: these two are drawn on the section details as given, 未入力 without), "
+       "corner:{bar,count,leg (mm, one leg)} (隅の補強筋), lap_shift (mm, 隣の重ねとのずらし), lap_place (words), earth_floor:{bar,pitch,cover (mm from its top)} (土間), "
+       "earth_dowel:{bar,pitch} (立上りから土間への差し筋), porch_floor:{bar,pitch,cover} (docs/lanes/rebarcorner1.md: the construction set's details of the joints, "
+       "sleeves and 土間 are drawn from these; what is not given is written 未入力, never a usual value), source}. A bar is \"D13\" (異形鉄筋) or \"φ9\" (丸鋼). Compared with "
        "告示1347号 第一 第3項五号〜八号・第4項三号 in foundation_ground_table and stage 8; 令73・74・79 for reference only. Never guess bars: "
        "use the drawings' or the person's values. "
        "docs/lanes/pile1.md: piles (基礎ぐい, 小口径鋼管杭) under any type: piles:{spec:{kind:steel_pipe, method, install "
@@ -11827,6 +11863,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
       "furnishing_catalog", "list_furnishings",  // lane furniture1
+      "detail_inputs",  // lane partdetail2
       "room_device_proposal",  // lane light1
       "house_device_proposal",  // lane refcompare4
       "list_circuits", "circuit_proposal",  // lane refcompare5
@@ -11911,6 +11948,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"create_wall", "get_object"}, {"set_wall_type", "get_object"}, {"mitre_wall_corners", "get_object"},
       {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"},
       {"fit_walls_to_sill", "wall_sill_fits"}, {"release_walls_from_sill", "wall_sill_fits"},  // docs/lanes/sillwall.md
+      {"set_detail_inputs", "detail_inputs"},  // docs/lanes/partdetail2.md
       {"make_earth_floor", "earth_floors"}, {"remove_earth_floor", "earth_floors"}, {"set_earth_floor_finish", "earth_floors"},  // docs/lanes/doma.md, housefix2
       {"lower_floor", "lowered_floors"}, {"restore_floor", "lowered_floors"},  // docs/lanes/refbuild3.md
       {"make_porch", "porches"}, {"change_porch", "porches"}, {"make_slope", "porches"},  // docs/lanes/porch.md, porch2

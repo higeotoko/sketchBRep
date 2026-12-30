@@ -15,6 +15,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/RegionalRules.h"
 #include "sbr/doc/Schedules.h"
 
@@ -46,7 +47,11 @@ const std::vector<LightDeviceKind>& lightDeviceKinds() {
       {"floor_outlet", "床のコンセント", "floor", "outlet", 0, "床の仕上げの面"},
       {"furniture_outlet", "家具内のコンセント", "wall", "outlet", 900, habit},
       {"phone_outlet", "電話", "wall", "outlet", 250, habit},
-      {"security_camera", "防犯カメラ", "wall", "signal", 2500, habit}};
+      {"security_camera", "防犯カメラ", "wall", "signal", 2500, habit},
+      // Lane exterior3: last, for the same reason. Outside: the height is over the ground.
+      {"gate_light", "門灯", "site", "light", 1800, habit},
+      {"garden_light", "庭園灯", "site", "light", 0, "地面に置く"},
+      {"site_outlet", "外のコンセント", "site", "outlet", 300, habit}};
   return kinds;
 }
 
@@ -58,7 +63,7 @@ const LightDeviceKind* lightDeviceKind(const std::string& kind) {
 
 bool isLightDeviceKind(const std::string& kind) { return lightDeviceKind(kind) != nullptr; }
 
-bool isPowerOutlet(const std::string& kind) { return kind == "outlet" || kind == "floor_outlet" || kind == "furniture_outlet"; }
+bool isPowerOutlet(const std::string& kind) { return kind == "outlet" || kind == "floor_outlet" || kind == "furniture_outlet" || kind == "site_outlet"; }
 
 bool dedicatedOutletUse(const std::string& use) {
   for (const char* word : {"専用", "エアコン", "冷蔵庫", "洗濯", "調理", "食洗", "食器洗", "レンジ", "IH", "ＩＨ", "オーブン", "給湯", "暖房", "乾燥機"})
@@ -406,7 +411,7 @@ const LightRoom* LightModel::roomAt(const gp_Pnt& p) const {
 
 const LightRoom* LightModel::roomOf(const LightDevice& d) const {
   const LightDeviceKind* kind = lightDeviceKind(d.kind);
-  if (!kind || kind->place == "ground") return nullptr;
+  if (!kind || kind->place == "ground" || kind->place == "site") return nullptr;
   gp_Pnt p = d.position;
   if (d.front) p.Translate(gp_Vec(*d.front) * 60.0);
   return roomAt(p);
@@ -415,7 +420,9 @@ const LightRoom* LightModel::roomOf(const LightDevice& d) const {
 double LightModel::heightOf(const LightDevice& d) const {
   const LightDeviceKind* kind = lightDeviceKind(d.kind);
   if (kind && kind->place == "ground") return 0;
+  if (kind && kind->place == "site") return d.position.Z() - groundZ;  // lane exterior3
   if (const LightRoom* r = roomOf(d)) return d.position.Z() - r->floorZ;
+  if (standFaceAt(stands, d.position, 100.0)) return d.position.Z() - groundZ;
   const int s = storeyOf(d);
   return d.position.Z() - (s < 0 ? 0.0 : storeys[static_cast<std::size_t>(s)].second);
 }
@@ -423,6 +430,7 @@ double LightModel::heightOf(const LightDevice& d) const {
 int LightModel::storeyOf(const LightDevice& d) const {
   // The unit on a balcony stands a little under its storey's floor.
   const LightDeviceKind* kind = lightDeviceKind(d.kind);
+  if (kind && kind->place == "site") return storeys.empty() ? -1 : 0;  // lane exterior3
   return std::max(storeys.empty() ? -1 : 0, storeyAt(d.position.Z() + (kind && (kind->place == "ground" || kind->place == "floor") ? 300.0 : 0.0)));
 }
 
@@ -502,6 +510,7 @@ LightModel lightModel(const Document& document) {
     // A kitchen's wall over the worktop is free (its hanging cupboards are not known here).
     m.fixtures.push_back({f.kind, f.outline(), f.kind == "kitchen" ? 900.0 : f.product->height > 0 ? f.product->height : 900.0});
   }
+  m.stands = standFaces(document);
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document))
     if (!isLightDeviceKind(d.kind)) m.vents.push_back(d.position);
   return m;
@@ -517,6 +526,10 @@ Result<LightFit> fitLightDevice(const LightModel& model, const std::string& kind
   if (given && (*given < 0 || *given > 10000)) return R::failure("高さは床から 0〜10,000 mm です");
   const auto mm = [](double v) { return std::to_string(std::llround(v)); };
   const LightRoom* room = model.roomAt(gp_Pnt(pick.X(), pick.Y(), pick.Z() + 60.0));
+  // Lane exterior3: a thing of the site; and one for a wall pointed at by a 門柱 or a 塀 (an intercom, an outlet) goes on it.
+  if (kind->place == "site" && room) return R::failure(kind->label + "は室の外に置きます（" + room->name + " の中です）");
+  if (kind->place == "site" || (!room && kind->place == "wall" && kind->group != "switch" && kind->group != "air" && standFaceAt(model.stands, pick, 600.0)))
+    return fitSiteDevice(model.stands, model.groundZ, kindKey, pick, given);
   LightFit out;
   const double floorZ = room ? room->floorZ : pick.Z();
   if (kind->place == "ceiling") {

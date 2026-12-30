@@ -76,6 +76,14 @@ add_library(sbr_core STATIC
   src/FoundationSectionDraw.cpp  # docs/lanes/rebardraw1.md
   src/SectionInk.cpp  # docs/lanes/rebardraw1.md
   src/RebarShapes.cpp  # docs/lanes/rebardraw1.md
+  src/HardwareShapes.cpp  # docs/lanes/jointdraw1.md
+  src/DetailInputs.cpp src/EntrancePlatform.cpp  # docs/lanes/partdetail2.md
+  src/DetailSheet.cpp src/StairDetails.cpp src/StepDetails.cpp src/DeckDetails.cpp  # docs/lanes/partdetail2.md
+  src/RebarPanels.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarJoints.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarOpenings.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarEarthFloors.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarList.cpp  # docs/lanes/rebarcorner1.md
   src/FoundationPiles.cpp  # docs/lanes/pile1.md
   src/PileSheets.cpp  # docs/lanes/pile2.md
   src/AtticStorage.cpp  # docs/lanes/rebarloft.md
@@ -105,6 +113,9 @@ add_library(sbr_core STATIC
   src/SiteDrainage.cpp
   src/SiteFence.cpp
   src/ExteriorSections.cpp  # lane detailrest2
+  src/ExteriorDevices.cpp  # lane exterior3
+  src/ExteriorGround.cpp  # lane exterior3
+  src/ExteriorPaving.cpp  # lane exterior3
   src/ExteriorWorks.cpp  # lane exterior1: the 外構図
   src/SiteMarkers.cpp  # lane refcompare2: 境界標 (杭) and the boundary's sides on the 敷地面積求積図
   src/SitePassage.cpp  # lane refcompare1: 敷地内の通路 (令128条)

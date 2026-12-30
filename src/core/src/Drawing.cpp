@@ -14,6 +14,7 @@
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/PlanDetails.h"
@@ -2547,7 +2548,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (!route.slope.empty()) text += " i=" + route.slope;
         if (exterior)  // lane refcompare5: for the work, what the two basins' 管底 give
           for (const doc::DrainageFall& f : doc::drainageFalls(drainage))
-            if (&drainage.routes[f.route] == &route)
+            if (&drainage.routes[f.route] == &route && !f.calculated)  // lane exterior3: not back from the slope itself
               text += "（管底から " + f.slope() + (f.uphill() || f.differs() ? "・要確認" : "") + "）";
         view.bracingMarks.push_back(View::BracingMark::led(at.Translated(left * (2.0 * sp)), at, text, view.markTextHeight));  // lane draftfix2 (A-7)
         // Lane drawpolish3 (例題E・F・N 配置図「雨水管 VUφ100」, its leader under 「汚 No.1」): the other places along the pipe.
@@ -6396,6 +6397,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (spec.kind != ViewKind::Plan || !doc::storeyPlan(spec) || !spec.bracingFloor.empty() || spec.insulation) continue;
           // Lane light1: the lights, switches, outlets and air conditioners only on the 電灯・コンセント図, which has no others.
           if (const auto light = o.attributes.find("device"); electrical || (light != o.attributes.end() && doc::isLightDeviceKind(light->second))) continue;
+          // Lane exterior3: the site's own on the 外構図; a 散水栓 on the work's services plan too.
+          else if (light != o.attributes.end() && doc::isSiteDeviceKind(light->second) && !(light->second == "ground_tap" && spec.mep && spec.workInFull)) continue;
           const double cutZ = spec.frame.Location().Z();
           double nextFloor = cutZ + 3000.0;
           for (const doc::FloorLevel& l : document.settings().levels)
@@ -7962,6 +7965,15 @@ std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, cons
     seg(P(-1.0, -1.0), P(1.0, 1.0));
     seg(P(-1.0, 1.0), P(1.0, -1.0));
   } else {
+    if (const doc::SiteDeviceKind* site = doc::siteDeviceKind(kind)) {  // lane exterior3
+      box(1.7, 1.7);
+      Item w;
+      w.kind = Item::Kind::Text;
+      w.pen = Pen::Text;
+      w.points = {at};
+      w.text = site->word, w.height = 2.5, w.hAlign = w.vAlign = 1;
+      out.push_back(std::move(w));
+    }
     for (Item& i : mepSymbol(kind, at, unit)) out.push_back(std::move(i));  // lane mep1
     // Lane ceiling1: a kind with no symbol of its own yet is still seen, and the legend (of the same symbol) names it.
     // The lights and the like have theirs (lane light1), the same on the 天井伏図 as on the 電灯・コンセント図.

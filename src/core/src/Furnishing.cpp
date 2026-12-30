@@ -22,6 +22,7 @@
 #include "sbr/doc/CommandStack.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/EntrancePlatform.h"  // lane partdetail2
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
@@ -255,6 +256,7 @@ const std::vector<FurnishingKind>& furnishingKinds() {
     add("ニッチ", usualOf("niche", 300, 80, 400, 1200, 15), false, false, "下端");
     add("手すり・柵（吹抜け）", usualOf("guard", 1800, 60, 1100, 0, 40), false, false, "下端");
     add("手すり・柵（階段の上り口）", usualOf("stair_guard", 900, 60, 1100, 0, 40), false, false, "下端");
+    add("式台", usualOf(kEntrancePlatform, 1200, 300, 90, 0, 30), false, false, "土間からの下端");  // lane partdetail2
     return k;
   }();
   return kinds;
@@ -327,6 +329,7 @@ Result<FurnishingSpec> checkedFurnishing(FurnishingSpec s) {
     if (s.tiers < 0 || s.tiers > 20 || (s.tiers + 2) * s.board > s.height) return R::failure("中の棚板は 0〜20 枚で、高さに入る数です");
     if (s.doors < 0 || s.doors > 20 || (s.doors > 0 && s.width / s.doors < 60)) return R::failure("扉は 0〜20 枚で、1 枚 60 mm 以上です");
   }
+  if (s.kind == kEntrancePlatform && !fits(s.height, s.board, 600)) return R::failure("式台の高さは、踏板の厚さ〜600 mm です");  // lane partdetail2
   if (s.kind == "paper_holder" || s.kind == "mirror" || s.kind == "niche" || furnishingGuard(s.kind)) {  // lane fitout1
     if (!fits(s.height, 20, 5000)) return R::failure("高さは 20〜5,000 mm です");
     if (s.kind == "niche" && (s.width < 3 * s.board || s.height < 3 * s.board || s.depth <= s.board)) return R::failure("ニッチの板の厚さに対して小さすぎます");
@@ -379,6 +382,8 @@ TopoDS_Shape furnishingShape(const FurnishingSpec& s) {
       if (s.upperDepth > 0) box(-w, 0, s.height - t, w, s.upperDepth, s.height);
     } else if (furnishingGuard(s.kind)) {
       for (const auto& p : furnishingGuardParts(s)) box(p[0], -p[4], p[2], p[3], -p[1], p[5]);
+    } else if (s.kind == kEntrancePlatform) {  // lane partdetail2
+      for (const auto& p : platformParts(s)) box(p[0], -p[4], p[2], p[3], -p[1], p[5]);
     } else if (s.kind == "paper_holder" || s.kind == "mirror") {
       box(-w, 0, s.mount, w, s.depth, s.mount + s.height);
     } else if (s.kind == "niche") {  // its back and its four sides, in the wall
@@ -496,7 +501,7 @@ std::vector<FurnishingInfo> readAll(const Document& document) {
           if (to.Dot(along) < -1.0 || to.Dot(along) > s.length + 1.0) continue;
           if (std::abs(to.Dot(gp_Vec(s.in))) < std::abs(off)) off = to.Dot(gp_Vec(s.in));
         }
-        if (furnishingGuard(f.spec.kind)) off = 0;  // stands by itself
+        if (furnishingGuard(f.spec.kind) || f.spec.kind == kEntrancePlatform) off = 0;  // stands by itself
         if (off < 1e299 && off > 5.0) f.problems.push_back("壁から " + mm(off) + " mm 離れています");
         else if (off < -5.0) f.problems.push_back("壁の中に " + mm(-off) + " mm 入っています");
         // Its ends, a little inside them.
@@ -512,6 +517,13 @@ std::vector<FurnishingInfo> readAll(const Document& document) {
       }
     } else {
       f.problems.push_back("閉じた室の中にありません");
+    }
+    if (f.spec.kind == kEntrancePlatform) {  // lane partdetail2: its back at the 上がり框
+      const gp_Pnt back = f.at(0, 0, 0);
+      const auto step = stepFaceNear(document, back);
+      if (!step || step->away > 5.0) f.problems.push_back(step && step->away < 3000.0 ? "上がり框から " + mm(step->away) + " mm 離れています" : "近くに上がり框がありません");
+      else if (f.spec.mount + f.spec.height > step->drop - 1.0) f.problems.push_back("上がり框より低くありません");
+      else if (std::abs(back.Z() - step->a.Z()) > 1.0) f.problems.push_back("土間の上端と高さが合っていません");
     }
     if (f.spec.kind == "niche") {  // lane fitout1: behind it there must be wall still
       const gp_Pnt back = f.at(0, f.spec.depth + 1.0, (z0 + z1) / 2);
@@ -657,6 +669,7 @@ FurnishingFit fitFurnishing(const Document& document, const FurnishingSpec& spec
   out.spec = spec;
   out.place = furnishingPlace(pick, gp_Dir(0, -1, 0));
   const FurnishingKind* kind = furnishingKind(spec.kind);
+  if (spec.kind == kEntrancePlatform) return fitPlatform(document, spec, pick, keepWidth);  // lane partdetail2
   const Rooms rooms(document);
   const Rooms::One* room = rooms.at(pick);
   const auto r = room ? interior::roomOf(document, room->info) : std::nullopt;
@@ -737,6 +750,17 @@ Result<Object> madeFrom(Object o, const FurnishingSpec& given) {
   return o;
 }
 }  // namespace
+
+Status turnFurnishingOver(Object& object) {
+  const auto it = object.attributes.find(kFurnishing);
+  auto spec = it == object.attributes.end() ? std::nullopt : specFrom(it->second);
+  if (!spec || spec->drawers <= 0 || spec->doors <= 0) return Status::success();  // (without doors they are the whole front)
+  spec->drawersLeft = !spec->drawersLeft;
+  auto made = madeFrom(object, *spec);
+  if (!made) return Status::failure(made.error());
+  object = *made;
+  return Status::success();
+}
 
 Result<ObjectId> placeFurnishing(Modeler& modeler, const FurnishingInput& input, std::string* said) {
   using R = Result<ObjectId>;

@@ -10,6 +10,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "../src/core/src/FoundationSectionDraw.h"
 #include "../src/core/src/SectionInk.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/FoundationDeep.h"
@@ -183,6 +184,28 @@ TEST(FoundationSections, WhatIsNotGivenIsToldAndNotMadeUp) {
   r = kMat, r["anchorage"] = 40, r["bend"] = 3, r["hook_tail"] = 4;
   EXPECT_TRUE(doc::stemBars(matOuter(), r).unset.empty());
   EXPECT_TRUE(doc::stemBars(matOuter(), json()).bars.empty());
+}
+
+// base514: the model's bolt is a stand-in; its length was written as the embedment (200), and its end stood over the 1FL.
+TEST(FoundationSections, TheStandInBoltHasNoEmbedmentAndEndsAtItsNut) {
+  const doc::StemPiece p = matOuter();
+  draw::SectionInk ink(10);
+  doc::StemParts parts;
+  parts.sillW = 120, parts.sillD = 120, parts.packing = 20;
+  const double seat = p.top + 140;
+  parts.bolt = doc::AnchorBolt{12, p.top - 200, seat + 60};
+  std::vector<draw::SectionInk::Name> names;
+  doc::drawStem(ink, p, doc::stemBars(p, kMat), parts, kMat, names);
+  bool told = false;
+  for (const auto& n : names) {
+    if (n.text.find("アンカーボルト") == std::string::npos) continue;
+    told = true;
+    EXPECT_NE(n.text.find("埋込み長さ 未入力"), std::string::npos) << n.text;
+    EXPECT_EQ(n.text.find("200"), std::string::npos) << n.text;
+  }
+  EXPECT_TRUE(told);
+  for (const auto& i : ink.take())
+    for (const gp_Pnt2d& q : i.points) EXPECT_LT(q.Y(), seat + 40);
 }
 
 // A leader stays on the bar it names; one inside a wide part goes to that part's edge.

@@ -148,6 +148,7 @@
 #include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/RebarDetails.h"  // docs/lanes/rebarcorner1.md
 #include "sbr/doc/SheetNotes.h"       // docs/lanes/sheetnotes.md
 #include "sbr/doc/OtherColumns.h"  // lane housefix2
 #include "sbr/doc/OpeningSwing.h"  // lane housefix2
@@ -158,6 +159,7 @@
 #include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/PartialDetails.h"  // lane exterior1
 #include "sbr/doc/BeamHoles.h"
@@ -12408,6 +12410,17 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const double scale = passage->spec.paperScale;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), scale});
   }
+  // docs/lanes/rebarcorner1.md: the bars at the joints, the corners, the openings and the 土間, with the list of them (実施図 only).
+  if (!enough())
+  if (construction) {
+    std::vector<draw::Table> beside;
+    if (auto list = rebarListTable(document); !list.rows.empty()) beside.push_back(std::move(list));
+    for (auto& sheet : rebarDetailSheets(document)) {
+      const std::string name = sheet.view.spec.title;
+      const double scale = sheet.view.spec.paperScale;
+      planned.push_back({name, std::nullopt, std::nullopt, std::exchange(beside, {}), std::move(sheet.view), scale});
+    }
+  }
   // Lane sheetfix1 (A-6): the 人通口 against the guide's example (保存用 only: SubmissionRules).
   if (!enough())
   if (auto table = foundationPassageTable(document); !table.rows.empty()) {
@@ -12754,12 +12767,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       Planned plan{kExteriorPlanTitle, exteriorPlanSpec(), std::nullopt, {}};
       if (draw::Table table = exteriorTable(document); !table.rows.empty()) plan.beside.push_back(std::move(table));
       for (draw::Table& table : exteriorDrainageTables(document)) plan.beside.push_back(std::move(table));  // lane refcompare5
+      for (draw::Table table : {exteriorDeviceTable(document), exteriorGroundTable(document)})  // lane exterior3
+        if (!table.rows.empty()) plan.beside.push_back(std::move(table));
       plan.scaleKind = scaleKindOf(*plan.view);
       plan.chosenScale = sheetScaleFor(chosenScales, plan.scaleKind, plan.name, spec.scale, &plan.scaleGiven);
       plan.scale = plan.chosenScale;
       kept.push_back(std::move(plan));
-      for (ExteriorSectionSheet& s : exteriorSectionSheets(document))  // lane detailrest2
-        kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
+      for (auto* sheets : {&exteriorSectionSheets, &exteriorPavingSheets})  // lane detailrest2, lane exterior3
+        for (ExteriorSectionSheet& s : sheets(document)) kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
     }
     {
       std::vector<std::string> names;  // what the 特記仕様書 may point to: the set's sheets and the tables on them

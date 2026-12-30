@@ -88,8 +88,9 @@ TEST_F(RefCompare5C, ThePipesFallByTheTwoInverts) {
   EXPECT_FALSE(falls[0].differs() || falls[0].uphill());
   auto tables = doc::exteriorDrainageTables(m.document());
   ASSERT_EQ(tables.size(), 2u);
-  EXPECT_TRUE(has(cells(tables[0]), "汚 No.1|汚水ます|φ150|450|-0.400|樹脂|")) << cells(tables[0]);
-  EXPECT_TRUE(has(cells(tables[0]), "公1|公共ます|未入力|未入力|-0.460|未入力|")) << cells(tables[0]);
+  // (lane exterior3: where it is after its kind, its 天端 before its 管底)
+  EXPECT_TRUE(has(cells(tables[0]), "汚 No.1|汚水ます|") && has(cells(tables[0]), "|φ150|450|未入力|-0.400|樹脂|")) << cells(tables[0]);
+  EXPECT_TRUE(has(cells(tables[0]), "公1|公共ます|") && has(cells(tables[0]), "|未入力|未入力|未入力|-0.460|未入力|")) << cells(tables[0]);
   EXPECT_FALSE(has(cells(tables[1]), "要確認"));
 
   ok("set_site_drainage", drainage(-520, "1/100"));  // 120 mm where the slope gives 60
@@ -146,10 +147,11 @@ TEST_F(RefCompare5C, TheJoinerySpecificationIsOfItsOpenings) {
   EXPECT_FALSE(run("set_joinery_spec", {{"marks", {outer}}}).value("ok", true));
 }
 
-// No basin has its size, depth, invert or cover: no sheet of 未入力, the 外構図 says it.
-TEST_F(RefCompare5C, BasinsWithNothingGivenHaveNoTable) {
+// Lane exterior3: a basin with nothing but its place has its row too: where it is to be set out, the rest 未入力 (before: no table).
+TEST_F(RefCompare5C, BasinsWithNothingGivenSayWhereTheyAre) {
   ok("set_site_drainage", {{"points", {{{"kind", "sewage_basin"}, {"at", {1000, -1000}}, {"name", "No.1"}}}}, {"no_retaining_wall", true}, {"source", "架空の台帳"}});
-  EXPECT_TRUE(doc::exteriorDrainageTables(m.document()).empty());
+  ASSERT_EQ(doc::exteriorDrainageTables(m.document()).size(), 1u);
+  EXPECT_TRUE(has(cells(doc::exteriorDrainageTables(m.document())[0]), "|未入力|未入力|未入力|未入力|未入力|"));
   ok("set_site_drainage", {{"points", {{{"kind", "sewage_basin"}, {"at", {1000, -1000}}, {"name", "No.1"}, {"size", "300角"}}}}, {"no_retaining_wall", true}, {"source", "架空の台帳"}});
   EXPECT_EQ(doc::exteriorDrainageTables(m.document()).size(), 1u);
 }

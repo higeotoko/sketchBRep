@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "ExteriorSectionCells.h"
 #include "MarkPlacing.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ExteriorWorks.h"
@@ -17,97 +18,7 @@
 
 namespace sbr::doc {
 namespace {
-using draw::Item;
-using draw::Pen;
-using draw::placing::thousands;
-using draw::placing::wordWidth;
-
-constexpr double kWords = 2.5, kName = 3.0, kLine = 4.2, kSide = 26.0, kBetween = 8.0;  // mm on paper
-constexpr double kClear = 4.0;  // what a value on its line needs beside it: the ends' strokes, the ground's hatching
-constexpr double kPaperWidth = 374.0, kPaperHeight = 193.0;  // A3's drawing less the notes and the caption (as JoineryElevations.cpp)
-
-struct Cell {
-  std::string marks, title;     // 「塀1・塀3」, what it is
-  std::vector<Item> items;      // x 0: the middle of the wall; z 0: the ground
-  std::vector<draw::DimensionMark> dims;
-  std::vector<std::string> said;
-  double left = 0, right = 0;   // its reach on either side of the middle
-  double top = 0, bottom = 0;
-  std::string key() const {     // two with the same drawing and words are one
-    std::string k = title;
-    for (const std::string& s : said) k += "|" + s;
-    for (const auto& d : dims) k += "|" + d.text;
-    for (const Item& i : items)
-      if (i.kind == Item::Kind::Text) k += "|" + i.text;  // a short dimension's value, led out
-    return k;
-  }
-};
-struct Page {
-  std::vector<Item>& items;
-  Item& line(double x0, double z0, double x1, double z1, double width = 0, Pen pen = Pen::Visible, int dash = 0) {
-    Item i;
-    i.kind = Item::Kind::Line;
-    i.pen = pen;
-    i.width = width;
-    i.dash = dash;
-    i.points = {gp_Pnt2d(x0, z0), gp_Pnt2d(x1, z1)};
-    items.push_back(std::move(i));
-    return items.back();
-  }
-  void box(double x0, double z0, double x1, double z1, double width) {
-    line(x0, z0, x1, z0, width), line(x1, z0, x1, z1, width), line(x1, z1, x0, z1, width), line(x0, z1, x0, z0, width);
-  }
-  void dot(double x, double z, double r) {
-    Item i;
-    i.kind = Item::Kind::Fill;
-    i.pen = Pen::Visible;
-    for (int k = 0; k < 12; ++k) i.points.push_back(gp_Pnt2d(x + r * std::cos(k * M_PI / 6), z + r * std::sin(k * M_PI / 6)));
-    items.push_back(std::move(i));
-  }
-  // An edge that is not known: a zigzag across the end of what goes on.
-  void broken(double x, double z0, double z1, double sp) {
-    const double m = (z0 + z1) / 2, s = std::min(1.2 * sp, (z1 - z0) / 4);
-    line(x, z0, x, m - s), line(x, m - s, x + s, m), line(x + s, m, x - s, m), line(x - s, m, x, m + s), line(x, m + s, x, z1);
-  }
-};
-// A dimension whose value has no room on its line: the line alone, and the value led out level from the line's middle, away from
-// what is measured (a footing's 300 written past the line's end was read as a height over the ground).
-void upright(Cell& c, double x, double z0, double z1, double off, double sp, const std::string& given = {}) {
-  const std::string words = given.empty() ? thousands(std::abs(z1 - z0)) : given;
-  const double wide = wordWidth(words, kWords) * sp, side = off < 0 ? -1.0 : 1.0;
-  const bool fits = std::abs(z1 - z0) > wide + kClear * sp;
-  c.dims.push_back({gp_Pnt2d(x, z0), gp_Pnt2d(x, z1), gp_Vec2d(off, 0), fits ? words : std::string()});
-  double reach = std::abs(x + off) + 2.0 * sp;
-  if (!fits) {
-    const double from = x + off, to = from + side * 2.5 * sp, z = (z0 + z1) / 2;
-    Page{c.items}.line(from, z, to, z);
-    c.items.push_back(draw::placing::word(Pen::Text, gp_Pnt2d(to + side * 0.6 * sp, z), words, kWords));
-    c.items.back().hAlign = side > 0 ? 0 : 2;
-    c.items.back().vAlign = 1;
-    reach = std::abs(to) + 0.6 * sp + wide;
-  }
-  double& edge = side > 0 ? c.right : c.left;
-  edge = std::max(edge, reach + 1.0 * sp);
-}
-void level(Cell& c, double x0, double x1, double z, double off, double sp) {  // the value past the line's right end
-  const std::string words = thousands(x1 - x0);
-  const double wide = wordWidth(words, kWords) * sp;
-  const bool fits = x1 - x0 > wide + kClear * sp;
-  c.dims.push_back({gp_Pnt2d(x0, z), gp_Pnt2d(x1, z), gp_Vec2d(0, off), fits ? words : std::string()});
-  if (fits) return;
-  Page{c.items}.line(x1, z + off, x1 + 1.5 * sp, z + off);
-  c.items.push_back(draw::placing::word(Pen::Text, gp_Pnt2d(x1 + 2.1 * sp, z + off), words, kWords));
-  c.items.back().hAlign = 0;
-  c.items.back().vAlign = 1;
-}
-void ground(Cell& c, double half, double left, double right, double sp) {
-  Page p{c.items};
-  for (const auto& [a, b] : {std::pair{-left, -half}, std::pair{half, right}}) {
-    if (b - a < 1.0) continue;
-    p.line(a, 0, b, 0, 0.35);
-    for (double x = a + 1.0 * sp; x < b - 0.5 * sp; x += 2.5 * sp) p.line(x, 0, x - 1.0 * sp, -1.0 * sp);
-  }
-}
+using namespace section_cells;  // lane exterior3: shared with the paved surfaces' (ExteriorPaving.cpp)
 
 // `sp`: the scale. Nothing when its height is not given. An existing one (the owner's choice, detailrest2 ③): in thin lines, by the
 // sizes given; nothing of it is asked for.
@@ -321,31 +232,6 @@ std::optional<Cell> workCell(const ExteriorWork& w, double sp) {
   return c;
 }
 
-// By characters (Japanese has no spaces), a number whole; what must not begin a line (「・」「、」「）」) hangs on the one before.
-std::vector<std::string> wrapped(const std::string& text, double width) {
-  std::vector<std::string> out;
-  std::string line;
-  const auto digit = [&](std::size_t p) { return p < text.size() && (std::isdigit(static_cast<unsigned char>(text[p])) || text[p] == ',' || text[p] == '.'); };
-  for (std::size_t p = 0; p < text.size();) {
-    std::size_t next = p + 1;
-    if (digit(p))
-      while (digit(next)) ++next;
-    else
-      while (next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
-    const std::string piece = text.substr(p, next - p);
-    const bool hangs = piece == "・" || piece == "、" || piece == "。" || piece == "）" || piece == "＠" || piece == "：";
-    if (!line.empty() && !hangs && wordWidth(line + piece, kWords) > width) {
-      const std::string opening = "（";  // nor does a line end with one
-      const bool left = line.size() > opening.size() && line.compare(line.size() - opening.size(), opening.size(), opening) == 0;
-      out.push_back(left ? line.substr(0, line.size() - opening.size()) : line);
-      line = left ? opening : std::string();
-    }
-    if (!(line.empty() && piece == " ")) line += piece;
-    p = next;
-  }
-  if (!line.empty()) out.push_back(line);
-  return out;
-}
 }  // namespace
 
 std::vector<ExteriorSectionSheet> exteriorSectionSheets(const Document& document) {
@@ -385,66 +271,11 @@ std::vector<ExteriorSectionSheet> exteriorSectionSheets(const Document& document
     if (std::all_of(cells.begin(), cells.end(), [&](const Cell& c) { return (c.top - c.bottom) / sp < 120.0 && (c.left + c.right) / sp < kPaperWidth; })) break;
   }
   if (cells.empty()) return out;
-  std::size_t next = 0;
-  double used = 0;
-  while (next < cells.size()) {
-    // A row: its cells stand on one ground line, their words under the deepest footing.
-    std::size_t end = next;
-    double wide = 0, top = 0, bottom = 0;
-    std::size_t lines = 0;
-    std::vector<std::vector<std::string>> words;
-    while (end < cells.size()) {
-      const Cell& c = cells[end];
-      const double w = c.left + c.right;
-      if (end > next && wide + w > kPaperWidth * sp) break;
-      std::vector<std::string> said;
-      for (const std::string& s : c.said)
-        for (std::string& l : wrapped(s, w / sp - 2.0)) said.push_back(std::move(l));
-      lines = std::max(lines, said.size());
-      words.push_back(std::move(said));
-      wide += w + kBetween * sp, top = std::max(top, c.top), bottom = std::min(bottom, c.bottom);
-      ++end;
-    }
-    const double high = top - bottom + (10.0 + 2 * 5.0 + kLine * static_cast<double>(lines) + 8.0) * sp;
-    if (out.empty() || (used > 0 && used + high > kPaperHeight * sp)) out.push_back({{}, {}, sp}), used = 0;
-    draw::View& v = out.back().view;
-    const double groundAt = -used - 10.0 * sp - top;
-    double x = 0;
-    for (std::size_t k = next; k < end; ++k) {
-      Cell& c = cells[k];
-      const gp_Vec2d by(x + c.left, groundAt);
-      for (Item i : c.items) {
-        for (gp_Pnt2d& p : i.points) p.Translate(by);
-        v.items.push_back(std::move(i));
-      }
-      for (draw::DimensionMark d : c.dims) d.a.Translate(by), d.b.Translate(by), v.dimensions.push_back(std::move(d));
-      double y = groundAt + bottom - 8.0 * sp;
-      v.items.push_back(draw::placing::word(Pen::Text, gp_Pnt2d(x, y), c.marks + "　" + c.title, kName));
-      v.items.back().hAlign = 0;
-      y -= 5.5 * sp;
-      for (const std::string& l : words[k - next]) {
-        v.items.push_back(draw::placing::word(Pen::Text, gp_Pnt2d(x, y), l, kWords));
-        v.items.back().hAlign = 0;
-        y -= kLine * sp;
-      }
-      ++v.objects;
-      x += c.left + c.right + kBetween * sp;
-    }
-    used += high;
-    next = end;
-  }
+  layOut(cells, sp, out);
   for (std::size_t k = 0; k < out.size(); ++k) {
     ExteriorSectionSheet& s = out[k];
     draw::View& v = s.view;
-    v.spec = draw::sectionView(gp_Pnt(0, 0, 0), gp_Dir(0, -1, 0));
-    v.spec.paperScale = v.spec.hatchScale = sp;
-    v.spec.annotations = v.spec.grid = v.spec.levels = false;
-    v.spec.withoutSite = true;
-    v.spec.title = s.name = std::string(walls ? kExteriorSectionWallTitle : kExteriorSectionTitle) + (k ? " " + std::to_string(k + 1) : std::string());
-    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
-    for (const Item& i : v.items)
-      for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
-    v.minU = x0, v.minV = y0, v.maxU = x1, v.maxV = y1;
+    setUpSheet(s, std::string(walls ? kExteriorSectionWallTitle : kExteriorSectionTitle) + (k ? " " + std::to_string(k + 1) : std::string()), sp);
     v.calculationNotes = {"符号は外構図・外構表と同じ。人が入れた寸法だけを描いた図で、「未入力」の物は、造る前に決める。",
                           "高さは塀の足元の低い側の地盤（擁壁の上は天端）から。鉄筋は径と間隔を示す印で、位置と継手は配筋の図による。",
                           "塀の決まり（令第61条・第62条の8）との比べは仕様表・申請の確かめ。構造が足りる事を示す図ではない。"};

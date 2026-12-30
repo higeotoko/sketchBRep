@@ -9,6 +9,7 @@ add_executable(sbr_core_tests
   test_permitreview2.cpp  # lane permitreview2 (docs/lanes/permitreview2.md)
   test_drawsmall3.cpp  # lane drawsmall3 (docs/lanes/drawsmall3.md)
   test_drawsmall4.cpp  # lane drawsmall4 (docs/lanes/drawsmall4.md)
+  test_partdetail2.cpp  # docs/lanes/partdetail2.md
   test_detailrest1.cpp  # lane detailrest1 (docs/lanes/detailrest1.md)
   test_detailfix1.cpp  # lane detailfix1 (docs/lanes/detailfix1.md)
   test_sheeteyes2.cpp  # lane sheeteyes2 (docs/lanes/sheeteyes2.md)
@@ -197,6 +198,7 @@ add_executable(sbr_core_tests
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_rebardraw1.cpp  # docs/lanes/rebardraw1.md
+  test_rebarcorner1.cpp  # docs/lanes/rebarcorner1.md
   test_hfinish.cpp  # lane hfinish
   test_colsize.cpp  # lane colsize
   test_hdraw.cpp  # lane hdraw (例題H の最後の比べ)
@@ -363,6 +365,7 @@ add_executable(sbr_core_tests
   test_ceiling.cpp  # 実施図の一式・天井伏図 (docs/lanes/ceiling1.md)
   test_workdraw.cpp  # lane workdraw1 (docs/lanes/workdraw1.md)
   test_exterior.cpp  # lane exterior1
+  test_exterior3.cpp  # lane exterior3 (docs/lanes/exterior3.md)
   test_refcompare1.cpp  # docs/lanes/refcompare1.md
   test_refcompare2.cpp  # docs/lanes/refcompare2.md
   test_refcompare3.cpp  # docs/lanes/refcompare3.md
@@ -398,7 +401,7 @@ set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_
 set_source_files_properties(test_houses3_made.cpp test_houses6.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_wallsafe1.cpp test_lawsafe1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
-set_source_files_properties(test_workset2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_workset2.cpp test_codereview15.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.
 if(TARGET sbr_cli)
@@ -1002,6 +1005,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_pile3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_pile3 COMMAND sbr_pile3_gui_tests)
   set_tests_properties(gui_pile3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_partdetail2_gui_tests test_partdetail2_gui.cpp)  # docs/lanes/partdetail2.md
+  set_target_properties(sbr_partdetail2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_partdetail2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_partdetail2 COMMAND sbr_partdetail2_gui_tests)
+  set_tests_properties(gui_partdetail2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_detailrest2_gui_tests test_detailrest2_gui.cpp)  # docs/lanes/detailrest2.md
   set_target_properties(sbr_detailrest2_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_detailrest2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -1073,6 +1081,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_exterior_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_exterior COMMAND sbr_exterior_gui_tests)
   set_tests_properties(gui_exterior PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_exterior3_gui_tests test_exterior3_gui.cpp)  # lane exterior3 (docs/lanes/exterior3.md)
+  set_target_properties(sbr_exterior3_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_exterior3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_exterior3 COMMAND sbr_exterior3_gui_tests)
+  set_tests_properties(gui_exterior3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_trimedit_gui_tests test_trimedit_gui.cpp)  # lane trimedit (docs/lanes/trimedit.md)
   set_target_properties(sbr_trimedit_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_trimedit_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

@@ -5,6 +5,8 @@
 #include "MainWindow.h"
 #include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "NumberFields.h"
+#include "ExteriorTool.h"  // lane exterior3
+#include "LightTool.h"
 #include "TableColumns.h"
 
 #include <algorithm>
@@ -28,6 +30,10 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QTableWidget>
+#include <QMenu>
+#include <QToolBar>
+#include <QToolButton>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <BRepTools.hxx>
@@ -42,6 +48,8 @@
 #include <TopoDS_Wire.hxx>
 #include <nlohmann/json.hpp>
 
+#include "PropertiesPanel.h"
+#include "sbr/doc/ExteriorDevices.h"
 #include "sbr/doc/ExteriorWorks.h"
 
 namespace sbr::app {
@@ -109,7 +117,7 @@ void MainWindow::showExteriorWorksDialog() {
   dialog.setWindowTitle(tr("外構"));
   auto* layout = new QVBoxLayout(&dialog);
   auto* lead = new DetailNote(tr("実施図の「外構図」「外構表」に出る物です。確認申請の図面は変わりません。"),
-                             tr("敷地に線や輪郭を描いて選んでから開き、種類を選んで足します。\n塀・ます・擁壁・ポーチは、それぞれの入力から外構図に出ます（ここには入れません）。"));
+                             tr("上のツールバー「外構」の道具なら、敷地の上で直に置けます。ここでは、線や輪郭を描いて選んでから開いて足すことも、仕上げ・厚さをくわしく入れることもできます。\n塀・ます・擁壁・ポーチは、それぞれの入力から外構図に出ます（ここには入れません）。"));
   layout->addWidget(lead);
   auto* list = new QTableWidget(0, 5);
   list->setObjectName(QStringLiteral("exteriorList"));
@@ -175,6 +183,17 @@ void MainWindow::showExteriorWorksDialog() {
       {"embedment_mm", size("exteriorEmbedment", 5000, QStringLiteral(" mm")), tr("基礎の根入れの深さ")},
       {"bar_diameter_mm", size("exteriorBarDiameter", 100, QStringLiteral(" mm")), tr("鉄筋の径")},
       {"bar_spacing_mm", size("exteriorBarSpacing", 5000, QStringLiteral(" mm")), tr("鉄筋の間隔")}};
+  // Lane exterior3: a paved surface's layers, its edge and joints, for the 舗装の断面図; an 犬走り along its line.
+  const std::vector<std::tuple<const char*, QLineEdit*, QString>> layerWords{
+      {"bed", edit("exteriorBed"), tr("下地（敷砂・モルタルなど）")}, {"base", edit("exteriorBase"), tr("砕石")},
+      {"curb", edit("exteriorCurb"), tr("縁石")}, {"joint", edit("exteriorJoint"), tr("目地")}};
+  const std::vector<std::tuple<const char*, NumberSpinBox*, QString>> layerSizes{
+      {"bed_mm", size("exteriorBedThickness", 2000, QStringLiteral(" mm")), tr("下地の厚さ")},
+      {"base_mm", size("exteriorBaseThickness", 2000, QStringLiteral(" mm")), tr("砕石の厚さ")},
+      {"curb_width_mm", size("exteriorCurbWidth", 1000, QStringLiteral(" mm")), tr("縁石の幅")},
+      {"curb_height_mm", size("exteriorCurbHeight", 1000, QStringLiteral(" mm")), tr("縁石の丈")},
+      {"joint_width_mm", size("exteriorJointWidth", 500, QStringLiteral(" mm")), tr("目地の幅")},
+      {"joint_spacing_mm", size("exteriorJointSpacing", 30000, QStringLiteral(" mm")), tr("目地の間隔")}};
   auto* spread = size("exteriorSpread", 30000, QStringLiteral(" mm"));
   auto* cars = size("exteriorCars", 100, tr(" 台"));
   auto* slope = edit("exteriorSlope");
@@ -193,7 +212,9 @@ void MainWindow::showExteriorWorksDialog() {
   form->addRow(tr("位置（x,y; x,y …）"), where);
   form->addRow(tr("仕上げ・材料・樹種"), finish);
   form->addRow(tr("高さ"), height);
-  form->addRow(tr("厚さ"), thickness);
+  form->addRow(tr("厚さ（舗装は表層）"), thickness);
+  for (const auto& [key, box, label] : layerWords) form->addRow(label, box);
+  for (const auto& [key, box, label] : layerSizes) form->addRow(label, box);
   for (const auto& [key, box, label] : postSizes) form->addRow(label, box);
   form->addRow(tr("葉張り（枝の広がりの径）"), spread);
   form->addRow(tr("台数"), cars);
@@ -223,6 +244,12 @@ void MainWindow::showExteriorWorksDialog() {
   auto* heightRemove = new QPushButton(tr("行を消す"));
   heightRemove->setObjectName(QStringLiteral("exteriorHeightRemove"));
   for (QPushButton* b : {heightAdd, heightFromLines, heightRemove}) heightButtons->addWidget(b);
+  // Lane exterior3: the fall between two of them (each with its nearest is on the drawing's table anyhow).
+  auto slopes = std::make_shared<json>(given.value("slopes", json::array()));
+  auto* slopeAdd = new QPushButton(tr("選んだ 2 行の勾配を表に"));
+  slopeAdd->setObjectName(QStringLiteral("exteriorSlopeAdd"));
+  slopeAdd->setToolTip(tr("近い点どうしの勾配は、入れなくても表に出ます。離れた 2 点の勾配も出したい時に、2 行を選んで押します"));
+  heightButtons->addWidget(slopeAdd);
   heightButtons->addStretch();
   heightsLayout->addLayout(heightButtons);
   const auto addHeight = [=](double x, double y, const QString& h, bool existing, const QString& words) {
@@ -250,6 +277,7 @@ void MainWindow::showExteriorWorksDialog() {
   std::vector<std::pair<std::string, QCheckBox*>> none;
   const json noneGiven = given.value("none", json::array());
   for (const auto& [code, label] : doc::exteriorKinds()) {
+    if (doc::exteriorKindOnlyWhenPlanned(code)) continue;  // lane exterior3: not asked for
     auto* box = new QCheckBox(text(label));
     box->setObjectName(QStringLiteral("exteriorNone_") + text(code));
     box->setChecked(std::find(noneGiven.begin(), noneGiven.end(), json(code)) != noneGiven.end());
@@ -307,12 +335,15 @@ void MainWindow::showExteriorWorksDialog() {
   const auto enableFields = [=] {
     const std::string k = kind->currentData().toString().toStdString();
     const bool area = doc::exteriorKindIsArea(k);
-    height->setEnabled(!area);
-    thickness->setEnabled(k != "tree" && k != "gate" && k != "planting");
+    const bool stands = doc::exteriorKindIsStructure(k), paved = doc::exteriorKindIsPaved(k);  // lane exterior3
+    height->setEnabled(!area || stands);
+    thickness->setEnabled(k == "gate_post" || paved);
+    for (const auto& [key, box, label] : layerWords) form->setRowVisible(box, paved), box->setEnabled(paved);
+    for (const auto& [key, box, label] : layerSizes) form->setRowVisible(box, paved), box->setEnabled(paved);
     spread->setEnabled(k == "tree");
     for (const auto& [key, box, label] : postSizes) form->setRowVisible(box, k == "gate_post"), box->setEnabled(k == "gate_post");
-    cars->setEnabled(k == "parking");
-    for (QWidget* w : std::vector<QWidget*>{slope, fall, fallFromLine}) w->setEnabled(area);
+    cars->setEnabled(k == "parking" || k == "carport");
+    for (QWidget* w : std::vector<QWidget*>{slope, fall, fallFromLine}) w->setEnabled(area && !stands);
   };
   const auto load = [=](int at) {
     *loading = true;
@@ -328,6 +359,8 @@ void MainWindow::showExteriorWorksDialog() {
     thickness->setValue(r.value("thickness_mm", 0.0));
     spread->setValue(r.value("spread_mm", 0.0));
     for (const auto& [key, box, label] : postSizes) box->setValue(r.value(key, 0.0));
+    for (const auto& [key, box, label] : layerSizes) box->setValue(r.value(key, 0.0));
+    for (const auto& [key, box, label] : layerWords) box->setText(words(key));
     cars->setValue(r.value("cars", 0.0));
     slope->setText(words("slope"));
     fall->setText(pointsText(r.value("fall", json::array())));
@@ -350,6 +383,10 @@ void MainWindow::showExteriorWorksDialog() {
       if (box->isEnabled() && box->value() > 0) r[key] = box->value();
     for (const auto& [key, box, label] : postSizes)
       if (box->isEnabled() && box->value() > 0) r[key] = box->value();
+    for (const auto& [key, box, label] : layerSizes)
+      if (box->isEnabled() && box->value() > 0) r[key] = box->value();
+    for (const auto& [key, box, label] : layerWords)
+      if (box->isEnabled() && !box->text().trimmed().isEmpty()) r[key] = box->text().trimmed().toStdString();
     for (const auto& [key, field] : std::vector<std::pair<const char*, QLineEdit*>>{{"finish", finish}, {"slope", slope}, {"name", name}, {"note", note}})
       if (field->isEnabled() && !field->text().trimmed().isEmpty()) r[key] = field->text().trimmed().toStdString();
     if (fall->isEnabled())
@@ -363,6 +400,8 @@ void MainWindow::showExteriorWorksDialog() {
   for (QDoubleSpinBox* box : std::vector<QDoubleSpinBox*>{height, thickness, spread, cars})
     connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, store);
   for (const auto& [key, box, label] : postSizes) connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, store);
+  for (const auto& [key, box, label] : layerSizes) connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, store);
+  for (const auto& [key, box, label] : layerWords) connect(box, &QLineEdit::textEdited, &dialog, store);
   const QString noLines = tr("先に敷地に線や輪郭を描き、選んでから開きます（今は選ばれていません）。");
   connect(fromLines, &QPushButton::clicked, &dialog, [=, &picked] {
     if (picked.empty()) {
@@ -406,6 +445,16 @@ void MainWindow::showExteriorWorksDialog() {
       for (std::size_t i = 0; i < line.size(); ++i)
         if (i == 0 || line[i] != line[0]) addHeight(line[i][0].get<double>(), line[i][1].get<double>(), QString(), false, QString());
   });
+  connect(slopeAdd, &QPushButton::clicked, &dialog, [=] {  // lane exterior3
+    std::vector<int> at;
+    for (const auto& range : heights->selectedRanges())
+      for (int r = range.topRow(); r <= range.bottomRow(); ++r)
+        if (std::find(at.begin(), at.end(), r) == at.end()) at.push_back(r);
+    if (at.size() != 2) return message->setText(tr("高さの表で 2 行を選んでから押します（Ctrl を押しながらクリック）。"));
+    const auto place = [&](int r) { return json{heights->item(r, 0)->text().toDouble(), heights->item(r, 1)->text().toDouble()}; };
+    slopes->push_back({{"from", place(at[0])}, {"to", place(at[1])}});
+    message->setText(tr("%1 行目と %2 行目の間の勾配を、地面の高さと勾配の表に出します。").arg(at[0] + 1).arg(at[1] + 1));
+  });
   connect(heightRemove, &QPushButton::clicked, &dialog, [=] {
     if (heights->currentRow() >= 0) heights->removeRow(heights->currentRow());
   });
@@ -425,6 +474,14 @@ void MainWindow::showExteriorWorksDialog() {
       if (heights->item(i, 3)->checkState() == Qt::Checked) row["existing"] = true;
       if (!heights->item(i, 4)->text().trimmed().isEmpty()) row["name"] = heights->item(i, 4)->text().trimmed().toStdString();
       out["heights"].push_back(std::move(row));
+    }
+    for (const json& s : *slopes) {  // lane exterior3: kept while both its heights are
+      const auto there = [&](const json& p) {
+        for (const json& h : out.value("heights", json::array()))
+          if (std::hypot(h["at"][0].get<double>() - p[0].get<double>(), h["at"][1].get<double>() - p[1].get<double>()) <= 10.0) return true;
+        return false;
+      };
+      if (there(s["from"]) && there(s["to"])) out["slopes"].push_back(s);
     }
     for (const auto& [code, box] : none)
       if (box->isChecked()) out["none"].push_back(code);
@@ -463,6 +520,53 @@ void MainWindow::showExteriorWorksDialog() {
   }
   if (answer == QDialog::Accepted) setStatus(tr("外構を入れました（Ctrl+Z で戻せます）。実施図の外構図に出ます"));
   else setStatus(tr("外構の画面を閉じました（外構は変えていません）"));
+}
+
+// Lane exterior3: the 外構 menu of the toolbar: what is put on the site with the ExteriorTool, the lights and the devices.
+void MainWindow::addExteriorToolbarButton(QToolBar* bar) {
+  auto* button = new QToolButton(bar);
+  button->setObjectName(QStringLiteral("architectureExterior"));
+  button->setText(tr("外構"));
+  button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+  button->setPopupMode(QToolButton::InstantPopup);
+  button->setToolTip(tr("外構：駐車場・アプローチ・門・木・門灯・ポスト・地面の高さなどを、敷地の上で直に置きます（実施図の外構図に出ます。申請図には機器・カーポートなどは出ません）"));
+  auto* menu = new QMenu(button);
+  menu->setObjectName(QStringLiteral("exteriorMenu"));
+  const auto own = [this, menu](const std::string& item, const QString& label) {
+    menu->addAction(label, this, [this, item] {
+      exteriorTool_->setItem(item);
+      activateTool(ToolId::Exterior);
+    })->setObjectName(QStringLiteral("exteriorItem_") + QString::fromStdString(item));
+  };
+  menu->addSection(tr("地面・舗装（ドラッグ）"));
+  for (const char* kind : {"parking", "approach", "paving", "apron", "planting"}) own(kind, text(doc::exteriorKindName(kind)));
+  own("height", tr("地面の高さ（クリックして数字）"));
+  menu->addSection(tr("門・木・建つ物"));
+  for (const char* kind : {"gate", "gate_post", "tree", "carport", "cycle_shed", "shed"}) own(kind, text(doc::exteriorKindName(kind)));
+  menu->addSection(tr("外の設備（クリック）"));
+  for (const doc::SiteDeviceKind& k : doc::siteDeviceKinds()) own(k.key, text(k.label));
+  menu->addAction(tr("屋外水栓"), this, [this] { chooseDevice("outdoor_tap"); })->setObjectName(QStringLiteral("exteriorItem_outdoor_tap"));
+  const auto light = [this, menu](const std::string& kind, const QString& label) {
+    menu->addAction(label, this, [this, kind] {
+      lightTool_->setKind(kind);
+      activateTool(ToolId::Light);
+    })->setObjectName(QStringLiteral("exteriorItem_") + QString::fromStdString(kind));
+  };
+  for (const doc::LightDeviceKind& k : doc::lightDeviceKinds())
+    if (k.place == "site" || k.key == "intercom_door") light(k.key, text(k.label));
+  menu->addSeparator();
+  menu->addAction(tr("一覧・くわしく（仕上げ・厚さ・勾配）..."), this, &MainWindow::showExteriorWorksDialog)->setObjectName(QStringLiteral("exteriorListAction"));
+  button->setMenu(menu);
+  bar->addWidget(button);
+  connect(panel_, &PropertiesPanel::siteDeviceProductEdited, this, [this](const doc::ObjectId& id, const QString& product) {
+    QTimer::singleShot(0, this, [this, id, product] {
+      doc::SiteDeviceInput in;
+      in.product = product.toStdString();
+      if (const Status s = doc::changeSiteDevice(modeler_, id, in); !s) reportError(tr("変えられません: %1").arg(text(s.message())));
+      else setStatus(tr("品番を変えました（Ctrl+Z で戻せます）"));
+      refreshPanels();
+    });
+  });
 }
 
 }  // namespace sbr::app
