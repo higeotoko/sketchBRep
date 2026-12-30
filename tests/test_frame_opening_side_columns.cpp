@@ -223,7 +223,7 @@ TEST_F(SideColumns, NoMoveIsProposedIntoTheNextRoom) {
   const double fl = elevation(made, "first_fl");
   const auto south = m.createWalls({{0, 0, fl}, {3700, 0, fl}}, 120, 2400);
   ASSERT_TRUE(south) << south.error();
-  ASSERT_TRUE(m.placeOpeningAt(south->front(), gp::DY().Reversed(), gp_Pnt(2800, 0, fl + 1450), 900, 1100, 900));
+  ASSERT_TRUE(m.placeOpeningAt(south->front(), gp::DY().Reversed(), gp_Pnt(2800, 0, fl + 1450), 850, 1100, 900));
   const std::vector<ObjectId> hosts{south->front()};
   const auto open = regenerate(made, hosts, json::object());
   ASSERT_EQ(open.at("opening_alignment").size(), 1u) << open.at("opening_alignment").dump();

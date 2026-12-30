@@ -909,3 +909,28 @@ TEST(Roof, GableAndShedOverSlantedSidesWithInwardCorners) {
   EXPECT_NEAR(b.CornerMin().Y(), -900, 1e-3);
   EXPECT_NEAR(b.CornerMax().X(), 10300, 1e-3);
 }
+
+// Lane shapes3 (C-2): 段違いの屋根. The gable walls run under both roofs: under each they end at its underside, whichever is fitted first.
+TEST_F(WallsUnderRoof, AWallUnderTwoRoofsIsCutByBoth) {
+  ok("delete", {{"ids", {roof}}});
+  const json high = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 4000}, {0, 4000}}}, {"kind", "shed"}, {"height", 3000}, {"pitch", 4},
+                                       {"fall", {0, -1}}, {"eave", 300}, {"gable_eave", 300}})["id"];
+  const json low = ok("create_roof", {{"outline", {{0, 4000}, {8000, 4000}, {8000, 6000}, {0, 6000}}}, {"kind", "shed"}, {"height", 3000}, {"pitch", 2},
+                                      {"fall", {0, 1}}, {"eave", 300}, {"gable_eave", 300}})["id"];
+  const double thick = 200;
+  // By hand, on the plan lines 0-4000-6000 (the wall is as long as its line or a little more at the ends): 3,000 + the triangles.
+  const double both = thick * (3000.0 * 6000 + 0.5 * 4000 * 1600 + 0.5 * 2000 * 400);
+  for (const auto& order : {std::vector<json>{high, low}, std::vector<json>{low, high}}) {
+    for (const json& r : order) ok("fit_walls_to_roof", {{"roof", r}, {"walls", {east, west}}});
+    for (const json& w : {east, west}) {
+      const Box b = box(w);
+      const double ends = thick * 3000.0 * (b.y1 - b.y0 - 6000);
+      EXPECT_NEAR(volume(w), both + ends, both * 0.01) << w;
+      EXPECT_NEAR(b.z1, 4600, 45) << "up to the higher roof still";  // (the overhangs run in over each other: no notch)
+    }
+  }
+  // The lower one steeper: the walls follow, though they are fitted to the other. Then it goes: they stand to the one left.
+  const double before = volume(east);
+  ok("change_roof", {{"id", low}, {"pitch", 3}});
+  EXPECT_NEAR(volume(east) - before, thick * 0.5 * 2000 * 200, thick * 2000 * 5.0);
+}

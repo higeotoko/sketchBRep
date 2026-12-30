@@ -67,6 +67,7 @@
 #include <atomic>
 #include <set>
 
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <memory>
 #include <BRepAlgoAPI_Cut.hxx>
@@ -12652,6 +12653,106 @@ Result<RoofCut> roofCut(const Document& document, const Object* roof) {
   return cut;
 }
 
+// Lane shapes3 (C-2): a wall under two roofs of its storey (段違いの屋根: the gable walls run under both) was fitted to one: under the
+// other it stood as tall as the first one's top, through that roof (立面図・見付面積). Besides the roof it is fitted to, it is cut by
+// every other roof of the storey that covers 300 mm or more of its line where the first does not. `also`: their ids.
+constexpr const char* kTopRoofAlso = "top_roof_also";
+double toOutline(const std::vector<gp_Pnt>& poly, double x, double y) {  // 0 inside
+  bool in = false;
+  double best = 1e300;
+  for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+    const double ax = poly[i].X(), ay = poly[i].Y(), bx = poly[j].X(), by = poly[j].Y();
+    if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) in = !in;
+    const double l2 = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
+    const double t = l2 < 1e-9 ? 0 : std::clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2, 0.0, 1.0);
+    best = std::min(best, std::hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+  }
+  return in ? 0 : best;
+}
+RoofCut withOtherRoofs(const Document& document, const ChangeSet* changes, const Object& wall, const Object& roof, const RoofCut& first, std::string* also = nullptr) {
+  RoofCut out = first;
+  const auto band = wallBand(document, wall);
+  const auto main = storedRoofOf(document, &roof);
+  if (!band || !main) return out;
+  const geom::RoofSpec mine = roofInFrame(main->first, main->second);
+  if (mine.outline.size() < 3) return out;
+  const double foot = std::get<RectangleProfile>(band->recipe.base).plane.origin.Transformed(band->toWorld).Z();
+  double own = std::abs(std::get<ExtrudeOp>(band->recipe.modifiers.front()).distance);
+  if (const auto was = wall.attributes.find(kHeightBefore); was != wall.attributes.end()) own = std::strtod(was->second.c_str(), nullptr);
+  // Each roof has its own stretches of the wall's line: there it alone cuts (an overhang running in over the other's stretch does not).
+  const auto at = [&](double t) { return band->start.Translated(gp_Vec(band->dir) * t); };
+  const auto near100 = [&](const geom::RoofSpec& r) {  // the line may run beside the outline's side: how far off counts as under it
+    double least = 100;
+    for (double t = 25; t < band->length; t += 50) least = std::min(least, toOutline(r.outline, at(t).X(), at(t).Y()));
+    return std::min(least + 0.05, 100.0);
+  };
+  const auto under = [&](const geom::RoofSpec& r, double reach, double t) { return toOutline(r.outline, at(t).X(), at(t).Y()) <= reach; };
+  const double reachMine = near100(mine);
+  std::vector<std::pair<double, double>> taken;
+  for (const Object& o : document.objects()) {
+    if (o.id == roof.id || attributeText(o, "kind") != "roof" || (changes && changes->erased(o.id))) continue;
+    const Object* now = changes ? changes->pending(o.id) : nullptr;
+    const auto stored = storedRoofOf(document, now ? now : &o);
+    if (!stored) continue;
+    const geom::RoofSpec other = roofInFrame(stored->first, stored->second);
+    if (other.outline.size() < 3 || other.height < foot + 1000.0 || other.height > foot + own + 1500.0) continue;  // another storey's
+    const double reach = near100(other);
+    const auto his = [&](double t) {
+      return under(other, reach, t) && !under(mine, reachMine, t) &&
+             std::none_of(taken.begin(), taken.end(), [&](const auto& s) { return t > s.first && t < s.second; });
+    };
+    const auto edge = [&](double off, double on) {  // where it starts, between a point that is not his and one that is
+      for (int i = 0; i < 12; ++i) (his((off + on) / 2) ? on : off) = (off + on) / 2;
+      return on;
+    };
+    std::vector<std::pair<double, double>> runs;
+    std::optional<double> from;
+    double last = 0;
+    for (double t = 25; t < band->length; last = t, t += 50) {
+      if (his(t) && !from) from = t > 26 ? edge(last, t) : -1000.0;
+      if (!his(t) && from) runs.emplace_back(*from, edge(t, last)), from.reset();
+    }
+    if (from) runs.emplace_back(*from, band->length + 1000);
+    for (auto& [t0, t1] : runs) {  // a wall's end past the outline (its half of the corner) goes with the roof next to it
+      if (t0 < 300 && !under(mine, reachMine, 1)) t0 = -1000;
+      if (t1 > band->length - 300 && !under(mine, reachMine, band->length - 1)) t1 = band->length + 1000;
+    }
+    runs.erase(std::remove_if(runs.begin(), runs.end(), [&](const auto& r) { return std::min(r.second, band->length) - std::max(r.first, 0.0) < 300; }), runs.end());
+    if (runs.empty()) continue;
+    const auto cut = roofCut(document, now ? now : &o);
+    if (!cut) continue;
+    try {
+      TopoDS_Shape above = BRepBuilderAPI_Copy(out.above).Shape();
+      bool made = true;
+      for (const auto& [t0, t1] : runs) {
+        const gp_Pnt p = at(t0);
+        const gp_Vec side = gp_Vec(gp::DZ()).Crossed(gp_Vec(band->dir));
+        const gp_Ax2 axes(gp_Pnt(p.X() - side.X() * 1000, p.Y() - side.Y() * 1000, foot - 1000), gp::DZ(), gp_Dir(gp_Vec(band->dir)));
+        const TopoDS_Shape stretch = BRepPrimAPI_MakeBox(axes, t1 - t0, 2000, 200000).Shape();
+        BRepAlgoAPI_Cut without(above, stretch);
+        BRepAlgoAPI_Common part(BRepBuilderAPI_Copy(cut->above).Shape(), stretch);
+        made = made && without.IsDone() && !without.HasErrors() && part.IsDone() && !part.HasErrors();
+        if (!made) break;
+        BRepAlgoAPI_Fuse both(without.Shape(), part.Shape());  // one tool: two that touch leave a sheet of the wall between them
+        made = both.IsDone() && !both.HasErrors();
+        if (!made) break;
+        above = both.Shape();
+      }
+      if (!made) continue;
+      out.above = above;
+      out.top = std::max(out.top, cut->top);
+      taken.insert(taken.end(), runs.begin(), runs.end());
+      if (also) *also += (also->empty() ? "" : ",") + o.id;
+    } catch (const Standard_Failure&) {
+    }
+  }
+  return out;
+}
+void noteOtherRoofs(Object& wall, const std::string& also) {
+  if (also.empty()) wall.attributes.erase(kTopRoofAlso);
+  else wall.attributes[kTopRoofAlso] = also;
+}
+
 // `o` (a wall, possibly a changed copy) made tall enough and cut to the roof. False when it
 // is not a wall its tool made any more, or nothing of it would be left.
 bool fitWallToRoof(const Document& document, Object& o, const RoofCut& cut, const RegenContext& context) {
@@ -12945,12 +13046,18 @@ void refitWallsToRoofsNow(const Document& document, ChangeSet& changes, const Re
   std::vector<ObjectId> walls;
   for (const Object& o : document.objects())
     if (o.attributes.count(kTopRoof) && !changes.erased(o.id)) walls.push_back(o.id);
+  bool anyRoof = false;  // lane shapes3: a wall under two roofs goes by both
+  if (!walls.empty())
+    for (const Object& o : document.objects()) {
+      const Object* now = changes.pending(o.id);
+      anyRoof = anyRoof || (attributeText(o, "kind") == "roof" && (now || changes.erased(o.id)));
+    }
   for (const ObjectId& id : walls) {
     const Object* was = document.find(id);
     const ObjectId roofId = was->attributes.at(kTopRoof);
     const Object* wallNow = changes.pending(id);
     const Object* roofNow = changes.pending(roofId);
-    if (!wallNow && !roofNow) continue;  // neither changed
+    if (!wallNow && !roofNow && !anyRoof) continue;  // neither changed
     if (changes.erased(roofId)) continue;  // the roof is gone: the wall keeps its shape
     const Object* roof = roofNow ? roofNow : document.find(roofId);
     if (!roof) continue;
@@ -12963,7 +13070,11 @@ void refitWallsToRoofsNow(const Document& document, ChangeSet& changes, const Re
     Object wall = wallNow ? *wallNow : *was;
     if (wall.locked) continue;
     SBR_PROBE("fitWallToRoof");
-    if (fitWallToRoof(document, wall, *cuts[roofId], context)) changes.modify(wall);
+    std::string also;
+    const RoofCut cut = withOtherRoofs(document, &changes, wall, *roof, *cuts[roofId], &also);
+    if (!wallNow && !roofNow && also.empty() && !wall.attributes.count(kTopRoofAlso)) continue;  // the roof that changed is not over it
+    noteOtherRoofs(wall, also);
+    if (fitWallToRoof(document, wall, cut, context)) changes.modify(wall);
   }
   // Mitred corners (docs/159) after the same changes; after the roofs, which set the walls' heights.
   {
@@ -13384,10 +13495,27 @@ Status Modeler::fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectI
         }
     wall.attributes[kTopRoof] = roofId;
     wall.attributes.erase(kTopLevel);  // its top is the roof's now
-    if (!fitWallToRoof(document_, wall, cut.value(), document_.regenContext()))
+    std::string also;
+    const RoofCut all = withOtherRoofs(document_, nullptr, wall, *document_.find(roofId), cut.value(), &also);
+    noteOtherRoofs(wall, also);
+    if (!fitWallToRoof(document_, wall, all, document_.regenContext()))
       return Status::failure("'" + current->name + "' cannot be fitted to the roof: it is no longer the wall its tool made, "
                              "or all of it is above the roof (nothing was changed)");
     changes.modify(wall);
+  }
+  // Lane shapes3 (C-2): the walls fitted to a higher roof that run on under this one (they are not `walls`), if that was not there then.
+  for (const Object& o : document_.objects()) {
+    const auto other = o.attributes.find(kTopRoof);
+    if (other == o.attributes.end() || other->second == roofId || o.locked || changes.pending(o.id)) continue;
+    const Object* roof = document_.find(other->second);
+    const auto first = roof ? roofCut(document_, roof) : Result<RoofCut>::failure("");
+    if (!first) continue;
+    Object wall = o;
+    std::string also;
+    const RoofCut all = withOtherRoofs(document_, nullptr, wall, *roof, first.value(), &also);
+    if (also == attributeText(o, kTopRoofAlso)) continue;
+    noteOtherRoofs(wall, also);
+    if (fitWallToRoof(document_, wall, all, document_.regenContext())) changes.modify(wall);
   }
   refitWallCorners(document_, changes, document_.regenContext());  // lane fuzz2: their corner pieces to the new height, now and not at the next edit
   history_.execute(changes.build("Fit Walls To Roof"));
@@ -13979,6 +14107,7 @@ Status Modeler::releaseWallsFromRoof(const std::vector<ObjectId>& walls) {
       else replaceOperand(wall.recipe, band->path, 0, std::move(recipe));
     }
     wall.attributes.erase(kTopRoof);
+    wall.attributes.erase(kTopRoofAlso);
     wall.attributes.erase(kHeightBefore);
     wall.faceMaterials.clear();
     wall.hiddenEdges.clear();
