@@ -289,3 +289,52 @@ TEST_F(Ordinance2, ThePrefecturesShadowTableIsNotTheLastWord) {
   for (const auto& l : r.lines) said = said || contains(l, "高岡市の条例・細則は未確認");
   EXPECT_TRUE(said);
 }
+
+// docs/lanes/lawaudit2.md: where a prefecture's ordinance says itself that it does not apply (大津市・京都市 are named in
+// it; 茨城県: the cities with a 建築主事 that the rules name), a town without a file is told so with the caution.
+TEST_F(Ordinance2, WhereThePrefecturesOrdinanceItselfDoesNotApplyIsSaid) {
+  site(4, 4);
+  const auto caution = [&](const char* address) {
+    ok("set_project_outline", {{"items", {{"address", address}}}});
+    return sbr::doc::prefectureOrdinanceOf(modeler.document()).caution;
+  };
+  EXPECT_TRUE(contains(caution("滋賀県大津市架空町1-2"), "大津市の区域には適用しない（第36条の2第1項）")) << caution("滋賀県大津市架空町1-2");
+  EXPECT_TRUE(contains(caution("京都府京都市左京区架空町1-2"), "京都市の区域には適用しない（第20条）"));
+  EXPECT_TRUE(contains(caution("茨城県つくば市架空町1-2"), "第46条の7第1項"));
+  EXPECT_TRUE(contains(caution("茨城県つくば市架空町1-2"), "第46条の7第2項"));
+  EXPECT_TRUE(contains(caution("埼玉県川越市架空町1-2"), "第2条第2項"));
+  EXPECT_TRUE(contains(caution("大阪府堺市架空町1-2"), "第80条"));
+  for (const char* address : {"北海道函館市架空町1-2", "岐阜県岐阜市架空町1-2", "三重県津市架空町1-2"})
+    EXPECT_TRUE(contains(caution(address), "適用しない（第")) << caution(address);
+  EXPECT_FALSE(contains(caution("富山県高岡市架空町1-2"), "適用しない（第"));  // nothing read of it: only the general words
+}
+
+// 埼玉県: the exception is what the rules name (細則 第6条の5), and the article reaches the 法56条の2の2第1項 zones too.
+TEST_F(Ordinance2, SaitamaFlagLotExceptionIsTheRules) {
+  const json bo = json::parse(sbr::doc::regionById("jp-11")->raw.at("building_ordinance"));
+  const std::string exempt = bo.at("flag_lot").value("exempt", "");
+  EXPECT_TRUE(contains(exempt, "安全上及び防火上支障がないもの")) << exempt;
+  EXPECT_TRUE(contains(exempt, "細則 第6条の5")) << exempt;
+  EXPECT_TRUE(contains(exempt, "第56条の2の2第1項")) << exempt;
+}
+
+// 東京都日影条例 別表第三 31・34・37 の項: every 丁目 by its name (21・18・14 of them), not a count.
+TEST_F(Ordinance2, SetagayaShadowExceptionsNameEveryChome) {
+  const json rows = json::parse(sbr::doc::regionById("jp-13112")->raw.at("shadow_regulation_exceptions")).at("exceptions");
+  const auto area = [&](const std::string& article) {
+    for (const json& r : rows)
+      if (r.value("article", "") == article) return r.value("area", "");
+    return std::string();
+  };
+  const auto count = [](const std::string& s) {
+    int n = 0;
+    const std::string part = "丁目";
+    for (auto at = s.find(part); at != std::string::npos; at = s.find(part, at + part.size())) ++n;
+    return n;
+  };
+  EXPECT_EQ(count(area("別表第三 31の項")), 21) << area("別表第三 31の項");
+  EXPECT_EQ(count(area("別表第三 34の項")), 18) << area("別表第三 34の項");
+  EXPECT_EQ(count(area("別表第三 37の項")), 14) << area("別表第三 37の項");
+  EXPECT_TRUE(contains(area("別表第三 34の項"), "砧六丁目") && contains(area("別表第三 37の項"), "若林一丁目"));
+  for (const json& r : rows) EXPECT_FALSE(contains(r.value("area", ""), "ほか計")) << r.dump();
+}

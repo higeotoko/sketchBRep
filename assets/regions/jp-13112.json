@@ -222,13 +222,13 @@
       "none": "none"
     },
     "exceptions": [
-      {"kind": "item", "article": "別表第三 31の項", "area": "世田谷区のうち宮坂三丁目・経堂一丁目・桜上水五丁目ほか計21の丁目の各地内の区域（丁目の全部は条例の本文で確かめる）", "zones": ["low_1"], "far": [100], "height_district": ["first"], "item": 3},
+      {"kind": "item", "article": "別表第三 31の項", "area": "世田谷区のうち宮坂三丁目・経堂一丁目・桜上水五丁目・駒沢四丁目・奥沢三丁目・等々力三丁目・等々力七丁目・上野毛一丁目・中町三丁目・上用賀五丁目・上用賀六丁目・玉川二丁目・瀬田一丁目・瀬田四丁目・玉川台二丁目・深沢一丁目・深沢五丁目・深沢六丁目・千歳台三丁目・船橋一丁目・船橋四丁目の各地内の区域", "zones": ["low_1"], "far": [100], "height_district": ["first"], "item": 3},
       {"kind": "item", "article": "別表第三 32の項", "area": "世田谷区のうち北沢三丁目・下馬六丁目・駒沢五丁目・等々力七丁目の各地内の区域", "zones": ["low_1"], "far": [150], "height_district": ["first"], "item": 3},
       {"kind": "item", "article": "別表第三 33の項", "area": "世田谷区のうち玉川台一丁目・二丁目の各地内の区域", "zones": ["low_2"], "far": [150], "height_district": ["first"], "item": 3},
-      {"kind": "item", "article": "別表第三 34の項", "area": "世田谷区のうち太子堂二丁目ほか計19の丁目の各地内の区域（丁目の全部は条例の本文で確かめる）", "zones": ["mid_high_1"], "far": [200], "height_district": ["second"], "item": 2},
+      {"kind": "item", "article": "別表第三 34の項", "area": "世田谷区のうち太子堂二丁目・宮坂三丁目・上馬二丁目・上馬四丁目・駒沢二丁目・駒沢三丁目・千歳台三丁目・千歳台四丁目・千歳台五丁目・船橋二丁目・船橋四丁目・船橋六丁目・船橋七丁目・八幡山一丁目・八幡山二丁目・砧三丁目・砧四丁目・砧六丁目の各地内の区域", "zones": ["mid_high_1"], "far": [200], "height_district": ["second"], "item": 2},
       {"kind": "item", "article": "別表第三 35の項", "area": "世田谷区の全域", "zones": ["mid_high_1"], "far": [300], "height_district": ["second"], "item": 2},
       {"kind": "item", "article": "別表第三 36の項", "area": "世田谷区のうち上馬二丁目・千歳台三丁目の各地内の区域", "zones": ["mid_high_2"], "far": [200], "height_district": ["second"], "item": 2},
-      {"kind": "item", "article": "別表第三 37の項", "area": "世田谷区のうち池尻三丁目ほか計15の丁目の各地内の区域（丁目の全部は条例の本文で確かめる）", "zones": ["residential_1"], "far": [200], "height_district": ["second"], "item": 2},
+      {"kind": "item", "article": "別表第三 37の項", "area": "世田谷区のうち池尻三丁目・三宿一丁目・太子堂二丁目・太子堂四丁目・若林一丁目・船橋四丁目・船橋六丁目・船橋七丁目・八幡山一丁目・八幡山二丁目・南烏山四丁目・南烏山五丁目・砧四丁目・砧六丁目の各地内の区域", "zones": ["residential_1"], "far": [200], "height_district": ["second"], "item": 2},
       {"kind": "item", "article": "別表第三 38の項", "area": "世田谷区のうち池尻三丁目の地内の区域", "zones": ["neighborhood_commercial"], "far": [200], "height_district": ["second"], "item": 2},
       {"kind": "item", "article": "別表第三 39の項", "area": "世田谷区のうち太子堂二丁目の地内の区域", "zones": ["neighborhood_commercial"], "far": [200], "height_district": ["third"], "item": 2},
       {"kind": "item", "article": "別表第三 40の項", "area": "世田谷区のうち池尻三丁目・宮坂三丁目・祖師谷三丁目・砧八丁目・南烏山四丁目の各地内の区域", "zones": ["neighborhood_commercial"], "far": [300], "height_district": ["second"], "item": 2},
@@ -236,6 +236,6 @@
       {"kind": "plane", "article": "別表第四 11の項", "area": "世田谷区の全域", "zones": ["mid_high_1", "mid_high_2", "residential_1", "residential_2", "quasi_residential", "neighborhood_commercial", "quasi_industrial"], "height_district": ["third"], "plane_m": 4.0},
       {"kind": "add", "article": "別表第五 6の項", "area": "世田谷区のうち南烏山五丁目の地内の区域", "zones": ["neighborhood_commercial"], "far": [300], "height_district": ["none"], "item": 2, "plane_m": 4.0}
     ],
-    "note": "別表第二（対象区域から除く区域）に世田谷区の行は無い。「○○丁目の地内の区域」は丁目の一部のことがあり、範囲は条例第4条の図書で確かめる（未読）。31・34・37の項の丁目の全部の名前は調べ物に写していない：本文で確かめる"
+    "note": "別表第二（対象区域から除く区域）に世田谷区の行は無い。「○○丁目の地内の区域」は丁目の一部のことがあり、範囲は条例第4条の図書で確かめる（未読）。31・34・37の項の丁目は 2026-12-31 に条例の本文から写した（21・18・14）"
   }
 }

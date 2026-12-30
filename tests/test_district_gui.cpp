@@ -140,7 +140,7 @@ class DistrictGui : public QObject {
              });
     };
     QVERIFY(!has("壁面の位置の限度の線"));
-    bool opened = false;
+    bool opened = false, cityLaw = false;
     QTimer::singleShot(150, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!d || d->objectName() != QStringLiteral("districtPlanDialog")) return;
@@ -156,6 +156,9 @@ class DistrictGui : public QObject {
       auto* aSource = d->findChild<QLineEdit*>(QStringLiteral("agreementSource"));
       auto* apply = d->findChild<QPushButton*>(QStringLiteral("districtApply"));
       if (!status || !title || !name || !wallMode || !road || !neighbor || !notification || !aStatus || !aSource || !apply) return d->reject();
+      // docs/lanes/lawaudit2.md: 「法」 alone is 建築基準法; the notice is by 都市計画法 第58条の2.
+      const auto labels = d->findChildren<QLabel*>();
+      cityLaw = std::any_of(labels.begin(), labels.end(), [](const QLabel* l) { return l->text() == QStringLiteral("行為の届出（都市計画法58条の2）"); });
       status->setCurrentIndex(status->findData(QStringLiteral("inside")));
       name->setText(QStringLiteral("栄長尾台地区地区計画"));
       title->setText(QStringLiteral("テストのために借りた値（実在の区域ではない）"));
@@ -171,6 +174,7 @@ class DistrictGui : public QObject {
     const auto steps = m.history().undoCount();
     button->click();
     QVERIFY(opened);
+    QVERIFY(cityLaw);
     QCOMPARE(m.history().undoCount(), steps + 1);
     dialog.refreshNow();
     QVERIFY(has("長い破線（地区計画）：壁面の位置の限度の線"));  // seen on this sheet at once

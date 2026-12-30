@@ -108,6 +108,7 @@ TEST(SiteFence, KumamotoNewBlockFenceIsWithinTheValues) {
   ASSERT_TRUE(f);
   EXPECT_EQ(f->state, "令の値内") << f->details;
   EXPECT_FALSE(f->attention);
+  EXPECT_FALSE(has(f->details, "適合")) << f->details;  // the values are compared, 適合 is not said
   EXPECT_TRUE(has(f->details, "五 控壁：高さ 1.2 m 以下のため除く")) << f->details;
   EXPECT_TRUE(has(f->details, "七 基礎の丈・根入れ：高さ 1.2 m 以下のため除く"));
   EXPECT_TRUE(has(f->details, "低い側の地盤から"));

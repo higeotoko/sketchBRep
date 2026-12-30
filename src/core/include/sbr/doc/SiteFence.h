@@ -67,7 +67,7 @@ Result<std::string> normalizeSiteFences(const std::string& json);
 struct FenceCheck {
   std::string state;
   std::string summary;              // one line: what it is and its heights
-  std::vector<std::string> lines;   // per 号: 「一 高さ 1,200 ≦ 2,200 mm　適合」 ...
+  std::vector<std::string> lines;   // per 号: 「一 高さ 1,200 ≦ 2,200 mm　令の値内」 ...
   bool attention = false;
   bool blocking = false;            // 規定外 / 入力不足 (the site plan is a study until settled)
 };

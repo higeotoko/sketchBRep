@@ -521,6 +521,11 @@ PrefectureOrdinance prefectureOrdinanceOf(const Document& document) {
                 (out.municipality.empty() ? std::string("敷地の市町村") : out.municipality) +
                 "の条例・細則は未確認です：市町村が自分の条例を定めた所では、都道府県の条例が掛からないことや、もっと厳しい決まりがあることがあります。"
                 "市町村の建築の窓口で確かめます。";
+  // docs/lanes/lawaudit2.md: what the ordinance itself says of where it does not apply (大津市・京都市 by name ...).
+  const auto it = out.region->raw.find("building_ordinance");
+  const json ordinance = it == out.region->raw.end() ? json() : json::parse(it->second, nullptr, false);
+  if (const std::string applies = ordinance.is_object() ? ordinance.value("applies", std::string()) : std::string(); !applies.empty())
+    out.caution += "条例の適用の決まり：" + applies + "。";
   return out;
 }
 
