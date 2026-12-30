@@ -74,6 +74,8 @@ std::optional<Panel> passagePanel(const Plan& plan, const json& passage, const s
   StemPiece whole = piece;
   whole.at = 0, whole.left = shown.left, whole.right = shown.right;
   const StemBars made = stemBars(whole, plan.bars, p.ribs());
+  for (const std::string& w : made.check) addOnce(p.check, w);
+  if (room > 1 && room < 2 * cs + 10) addOnce(p.check, "人通口の" + std::string(fromTop ? "下" : "上") + "に残るコンクリートは " + figure(room) + " mm で、かぶりを取って鉄筋を通す高さがありません（横筋は残りの真ん中に描いています。通らない鉄筋は描いていません）");
   std::map<std::string, gp_Pnt2d> named;
   for (const StemBar& b : made.bars) {
     if (b.shape.cut) {
@@ -121,16 +123,18 @@ std::optional<Panel> passagePanel(const Plan& plan, const json& passage, const s
   return p;
 }
 
+// The largest figure in the words that can be a diameter (a water pipe's 「13・16A」 too: its nominal size).
 std::optional<double> diameterIn(const std::string& words) {
+  std::optional<double> most;
   for (std::size_t k = 0; k < words.size();) {
     if (words[k] < '0' || words[k] > '9') { ++k; continue; }
     std::size_t end = k;
     while (end < words.size() && ((words[end] >= '0' && words[end] <= '9') || words[end] == '.')) ++end;
     const double v = std::strtod(words.substr(k, end - k).c_str(), nullptr);
-    if (v >= 20 && v <= 800) return v;
+    if (v >= 10 && v <= 800) most = std::max(most.value_or(0), v);
     k = end;
   }
-  return std::nullopt;
+  return most;
 }
 
 struct Pierced {
@@ -209,7 +213,14 @@ std::optional<Panel> sleevePanel(const Document& document, const Plan& plan, con
   }
   if (s.bars.empty()) {
     const double r = (R + cs) * std::sqrt(2.0);
-    p.wanted({P(r, z), P(0, z + r), P(-r, z), P(0, z - r), P(r, z)}, P(r, z), "補強筋 未入力");
+    std::vector<gp_Pnt2d> ring{P(r, z)};  // kept in the stem
+    for (const double way : {1.0, -1.0}) {
+      const double most = flat ? 1e9 : way > 0 ? top - cs - z : z - low - cs, x = -way * std::max(0.0, r - std::max(most, 0.0));
+      if (most < r) ring.push_back(P(-x, z + way * most)), ring.push_back(P(x, z + way * most));
+      else ring.push_back(P(0, z + way * r));
+      ring.push_back(P(-way * r, z));
+    }
+    p.wanted(ring, P(r, z), "補強筋 未入力");
     addOnce(p.unset, "スリーブの補強筋");
   } else if (!rest.empty()) {
     p.name(P(R, z), "補強（入力の字）：" + s.bars);
@@ -278,12 +289,12 @@ std::optional<Panel> sleevePanel(const Document& document, const Plan& plan, con
   }
   p.drawBars();
   p.ink.fill(p.detail.hole, 0xFFFFFF);
-  p.ink.words(P(0, z), figure(all.dia) + "φ", 1);
+  if (2 * R >= p.U(7)) p.ink.words(P(0, z), figure(all.dia) + "φ", 1);
   p.ink.body(p.detail.hole, Mark::None, {}, 0.35);
   if (!flat) p.ink.line(Pen::Visible, P(-half, 0), P(half, 0));
   p.breakOpen();
   p.ink.body(p.detail.concrete, flat ? Mark::None : Mark::Concrete, p.detail.open);
-  p.name(P(R * 0.71, z - R * 0.71), all.given ? "スリーブ " + s.sleeve : "スリーブの径 未入力（管 " + joined(s.pipes, "・") + " の径で描く）");
+  p.name(P(R * 0.71, z - R * 0.71), all.given ? "スリーブ " + s.sleeve : "スリーブの径 未入力（管 " + joined(s.pipes, "・") + " の字の径で描く）");
   if (!all.given) addOnce(p.unset, "スリーブの径");
   if (!plan.number(flat ? "cover_base" : "cover_stem")) addOnce(p.unset, flat ? "底盤のかぶり厚さ" : "立上りのかぶり厚さ");
   if (!flat) {
@@ -293,6 +304,17 @@ std::optional<Panel> sleevePanel(const Document& document, const Plan& plan, con
   }
   p.finish(half + p.U(9), top, low);
   return p;
+}
+// What a sleeve meets at its height: out of the concrete, or which of the stem's bars. Only those alike share a drawing.
+std::string metBy(const Plan& plan, const PipeSleeve& s, double R) {
+  if (s.upright()) return {};
+  const StemPiece& piece = plan.piece(s.length);
+  const double z = s.at.Z() - plan.base;
+  if (z + R > piece.top - 1 || z - R < piece.foot() + 1) return "out";
+  std::string met;
+  for (const StemBar& b : plan.made(s.length).bars)
+    if (b.shape.cut && (b.role == "top" || b.role == "web" || b.role == "bottom") && std::abs(b.shape.centre[0].Y() - z) < R + plan.coverStem + b.shape.dia / 2 - 0.5) met += b.role + " ";
+  return met;
 }
 }  // namespace
 
@@ -328,7 +350,7 @@ std::vector<SleeveBar> sleeveBarsOf(const std::string& words, std::string* rest)
   return out;
 }
 
-void openingPanels(const Document& document, const Plan& plan, bool first, std::vector<Make>& out) {
+void openingPanels(const Document& document, const Plan& plan, bool first, std::vector<Make>& out, std::vector<std::string>& notes) {
   const json passages = foundationPassageRows(plan.manifest);
   std::vector<std::string> places;
   json shown;
@@ -340,19 +362,24 @@ void openingPanels(const Document& document, const Plan& plan, bool first, std::
       addOnce(places, gridPlace(document, gp_Pnt(p.at("at")[0].get<double>(), p.at("at")[1].get<double>(), 0)));
   }
   if (!shown.is_null()) out.push_back([plan, shown, places](double scale) { return passagePanel(plan, shown, joined(places, "、"), scale); });
-  // The sleeves are the house's: on the first plan with bars, or the one whose concrete is nearest in height.
+  // The sleeves are the house's: drawn with the first plan that has bars.
   if (!first) return;
-  std::map<std::tuple<bool, std::string, std::string, std::string, long>, Pierced> groups;
+  std::map<std::tuple<bool, std::string, std::string, std::string, long, std::string>, Pierced> groups;
   for (const PipeSleeve& s : pipeSleeves(document).sleeves) {
     const auto own = diameterIn(s.sleeve);
     std::optional<double> dia = own;
     for (const std::string& pipe : s.pipes)
       if (const auto d = own ? std::nullopt : diameterIn(pipe)) dia = std::max(dia.value_or(0), *d);
-    Pierced& g = groups[{s.upright(), s.part, s.sleeve.empty() ? joined(s.pipes, "・") : s.sleeve, s.bars, std::lround(s.length / 10)}];
+    Pierced& g = groups[{s.upright(), s.part, s.sleeve.empty() ? joined(s.pipes, "・") : s.sleeve, s.bars, std::lround(s.length / 10), metBy(plan, s, dia.value_or(0) / 2)}];
     g.sleeves.push_back(s), g.dia = dia.value_or(0), g.given = own.has_value();
   }
+  std::vector<std::string> unread, outside;
   for (const auto& [key, g] : groups) {
-    if (g.dia > 0) out.push_back([&document, plan, g = g](double scale) { return sleevePanel(document, plan, g, scale); });
+    std::vector<std::string>* told = g.dia <= 0 ? &unread : !sleevePanel(document, plan, g, 20) ? &outside : nullptr;
+    if (told) for (const PipeSleeve& s : g.sleeves) told->push_back(s.name());
+    else out.push_back([&document, plan, g = g](double scale) { return sleevePanel(document, plan, g, scale); });
   }
+  if (!unread.empty()) notes.push_back("スリーブ " + joined(unread, "・") + " は、管の径もスリーブの径も未入力のため描いていません。");
+  if (!outside.empty()) notes.push_back("要確認：スリーブ " + joined(outside, "・") + " は、立上りの中に全部は入らない高さのため描いていません（「基礎を貫くスリーブ」の表で高さを確かめます）。");
 }
 }  // namespace sbr::doc::rebar

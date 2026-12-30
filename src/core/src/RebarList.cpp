@@ -23,12 +23,14 @@ std::vector<RebarSheet> rebarDetailSheets(const Document& document) {
     const std::string whose = plans.size() > 1 ? plan.name + "・" : std::string();
     std::vector<Make> joints, rest;
     stemJointPanels(document, plan, joints), basePanels(document, plan, joints);
-    openingPanels(document, plan, first, rest);
+    std::vector<std::string> open;
+    openingPanels(document, plan, first, rest, open);
+    open.push_back(kUnjudged);
     if (first) earthFloorPanels(document, plan, rest);
     std::vector<std::string> notes = jointNotes(document, plan);
     notes.push_back("平面の図は、所ごとに向きを合わせて（回して・裏返して）使います。"), notes.push_back(kUnjudged);
     laySheets(whose + "立上り・底盤の隅の配筋", joints, notes, out);
-    laySheets(whose + "開口・土間の配筋", rest, {kUnjudged}, out);
+    laySheets(whose + "開口・土間の配筋", rest, open, out);
     first = false;
   }
   return out;
@@ -102,7 +104,7 @@ draw::Table rebarListTable(const Document& document) {
       const auto cover = [&](const char* key) { const json& j = plan.bars.at(key); return j.contains("cover") ? "上端のかぶり " + figure(j.at("cover").get<double>()) : std::string("上端のかぶり 未入力"); };
       if (!floors.empty()) {
         std::vector<std::string> names;
-        for (const auto& f : floors) addOnce(names, f.name);
+        for (const auto& f : floors) addOnce(names, f.whole ? f.name : earthFloorRowName(f));
         if (plan.bar("earth_floor")) row("土間の鉄筋", size("earth_floor") + " 縦横", joined(names, "・"), "直線（網）", cover("earth_floor"));
         else row("土間の鉄筋", "未入力", joined(names, "・"), "—", "—");
         if (plan.bar("earth_dowel")) row("土間の差し筋", size("earth_dowel"), "立上りと土間の境", "立上りの中で L に曲げ", ends("earth_dowel", true, true));

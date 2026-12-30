@@ -85,7 +85,7 @@ void laySheets(const std::string& title, const std::vector<Make>& makes, const s
 void stemJointPanels(const Document& document, const Plan& plan, std::vector<Make>& out);
 std::vector<std::string> jointNotes(const Document& document, const Plan& plan);  // the joints that cannot be drawn, told
 void basePanels(const Document& document, const Plan& plan, std::vector<Make>& out);
-void openingPanels(const Document& document, const Plan& plan, bool first, std::vector<Make>& out);
+void openingPanels(const Document& document, const Plan& plan, bool first, std::vector<Make>& out, std::vector<std::string>& notes);
 void earthFloorPanels(const Document& document, const Plan& plan, std::vector<Make>& out);
 // 「斜め 4-D13・縦 2-D13」: the bars round a sleeve as written; `rest`: what cannot be read as one.
 struct SleeveBar {

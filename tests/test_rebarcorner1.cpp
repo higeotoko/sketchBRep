@@ -127,7 +127,7 @@ TEST_F(RebarCorner1, NoLengthIsWrittenThatWasNotGiven) {
     EXPECT_FALSE(has(said, "d＝")) << type << "\n" << said;
     EXPECT_TRUE(has(said, std::string(type) == "mat" ? "耐圧盤の鉄筋の重ね" : "底盤の隅（布基礎）")) << type;
     EXPECT_FALSE(has(said, "スリーブ")) << type;
-    EXPECT_FALSE(has(said, "土間の配筋（")) << type;
+    EXPECT_FALSE(has(said, "土間の配筋：")) << type;
   }
 }
 
@@ -188,7 +188,9 @@ TEST_F(RebarCorner1, TheSleevesAndThePassageAreCutWithTheirBars) {
     pipe(1300, {{"sleeve", "150φ"}, {"sleeve_bars", "斜め 4-D13・縦 2-D13・横 2-D10"}});
     pipe(2200, json::object());
     pipe(4100, {{"sleeve", "150φ"}, {"sleeve_bars", "既製の補強リング"}});
+    ok("set_pipe_run", {{"system", "drain"}, {"points", {{4800, -1000, z + 270}, {4800, 700, z + 270}}}, {"size", "100φ"}});  // out of the stem's top
     const std::string said = sheets(std::string(type) + "_open");
+    EXPECT_TRUE(has(said, "スリーブ S4 は、立上りの中に全部は入らない")) << said;
     for (const char* part : {"人通口の縦の断面", "開口の横筋 D13", "斜め 4-D13", "縦 2-D13", "補強筋 未入力", "スリーブの径 未入力", "既製の補強リング", "S1（", "S2（", "S3（"})
       EXPECT_TRUE(has(said, part)) << type << " " << part << "\n" << said;
     const std::string list = cells(doc::rebarListTable(m.document()));
@@ -230,7 +232,7 @@ TEST_F(RebarCorner1, TheEarthFloorAndThePorchHaveTheirBars) {
   ok("set_opening_fittings", {{"host", outer}, {"fitting", {{"type", "swing_single"}}}});
   ok("make_porch", {{"host", outer}, {"opening", 1}, {"type", "canopy"}, {"width", 1365}, {"depth", 1210}, {"top", fl - 200}, {"ground", 0}});
   std::string said = sheets("floor_unset");
-  for (const char* part : {"土間の配筋（玄関）", "土間の鉄筋 未入力", "立上りからの差し筋 未入力", "ポーチの土間の鉄筋 未入力"}) EXPECT_TRUE(has(said, part)) << part << "\n" << said;
+  for (const char* part : {"土間の配筋：玄関", "土間の鉄筋 未入力", "立上りからの差し筋 未入力", "ポーチの土間の鉄筋 未入力"}) EXPECT_TRUE(has(said, part)) << part << "\n" << said;
   again({{"rebar", with(kStrip, kLengths)}});
   said = sheets("floor_given");
   for (const char* part : {"土間の鉄筋 D10@200 縦横", "立上りからの差し筋 D10@300", "ポーチの土間の鉄筋 D10@200 縦横", "かぶり 50"}) EXPECT_TRUE(has(said, part)) << part << "\n" << said;

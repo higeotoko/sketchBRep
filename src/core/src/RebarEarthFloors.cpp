@@ -51,9 +51,9 @@ double putMesh(Panel& p, const Mesh& m, const std::string& what, double u0, doub
 std::optional<Panel> floorPanel(const Plan& plan, const std::vector<EarthFloorShape>& floors, double scale) {
   const EarthFloorShape& f = floors[0];
   std::vector<std::string> names;
-  for (const auto& one : floors) addOnce(names, one.name);
+  for (const auto& one : floors) addOnce(names, one.whole ? one.name : earthFloorRowName(one));
   const double w = plan.outer.stem, t = f.thickness, top = 0;
-  Panel p(scale, "土間の配筋（" + joined(names, "・") + "）");
+  Panel p(scale, "土間の配筋：" + joined(names, "・"));
   p.below = {"土間コンクリート 厚さ " + figure(t) + "。立上りとの取合いの断面"};
   const double up = p.U(16), down = std::max(p.U(18), t + p.U(12)), end = w + p.U(78);
   p.detail.concrete = {P(0, up), P(w, up), P(w, top), P(end, top), P(end, -t), P(w, -t), P(w, -down), P(0, -down)};
