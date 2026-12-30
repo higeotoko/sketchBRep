@@ -286,6 +286,21 @@ TEST_F(Workset3, ALightAtACeilingHatchIsTold) {
   EXPECT_TRUE(has(near[0], "ダウンライト") && has(near[0], "縁から 48 mm")) << near[0];
 }
 
+// 例題K: the 1FL's hatch, 500 mm under the 2FL, was told on the 2FL's 天井伏図 and not on its own.
+TEST_F(Workset3, ACeilingsMisfitIsOnItsOwnStoreysSheet) {
+  open("k");
+  const auto notes = [&](const char* sheet) {
+    std::string all;
+    for (const std::string& n : siteFitNotes(siteFits(m.document()), sheet)) all += n + "\n";
+    return all;
+  };
+  const std::string first = notes("1FL 天井伏図"), second = notes("2FL 天井伏図");
+  EXPECT_TRUE(has(first, "ダウンライト（X6・Y11）") && has(first, "天井点検口（Y11 通り X6〜X7）")) << first;
+  EXPECT_FALSE(has(first, "Y3 通り X1〜X2")) << first;
+  EXPECT_TRUE(has(second, "天井点検口（Y3 通り X1〜X2）")) << second;
+  EXPECT_FALSE(has(second, "Y11")) << second;
+}
+
 // A list of rooms in a note is told apart from a room named 「玄関・ホール」.
 TEST_F(Workset3, TheRoomsOfANoteAreToldApart) {
   open("k");
@@ -311,6 +326,18 @@ TEST_F(Workset3, AnInnerDoorsDetailPointsAtTheLeafAndTellsTheFloor) {
   }
   EXPECT_TRUE(door);
   EXPECT_TRUE(floor);
+}
+
+// 例題K has the floor's mark there too: one leader with both, not two to the same board.
+TEST_F(Workset3, TheFloorUnderAnInnerDoorHasOneLeader) {
+  open("k");
+  std::vector<std::string> floor;
+  for (const auto& d : partialDetails(m.document()))
+    if (has(d.name, "室内の戸まわり"))
+      for (const auto& k : d.view.members)
+        if (has(k.text, "床の仕上げ")) floor.push_back(k.text);
+  ASSERT_EQ(floor.size(), 1u);
+  EXPECT_TRUE(has(floor[0], "FF3 床の仕上げ フローリング") && has(floor[0], "下地まで 12")) << floor[0];
 }
 
 TEST_F(Workset3, NoLineOfAJoinerysWordsBeginsWithItsComma) {

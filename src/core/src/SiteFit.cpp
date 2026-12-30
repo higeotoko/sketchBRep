@@ -483,8 +483,10 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
       if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage" ||
           f.kind == "sleeve_near" || f.kind == "pipe_in_foundation" || f.kind.rfind("underfloor_", 0) == 0)
         continue;
+      // Lane workset3 (例題K: the 1FL's hatch told on the 2FL's 天井伏図): a ceiling is over its floor, often within 600 mm of the next one.
+      const double over = f.kind.rfind("ceiling_", 0) == 0 ? -1.0 : 600.0;
       for (const FloorLevel& l : levels)
-        if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + 600.0) f.storey = floorLevelStorey(l.name);
+        if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + over) f.storey = floorLevelStorey(l.name);
     }
   }
   for (const InsulationDepthIssue& i : insulationDepthIssues(document)) {

@@ -1204,7 +1204,13 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
         if (const auto b = boxOf(d.document, o); b && at.X() > b->x0 && at.X() < b->x1 && at.Y() > b->y0 && at.Y() < b->y1 && b->z1 < best->bottom + 1.0) boards = std::max(boards, b->z1);
     if (const double gap = best->bottom - boards; gap > 1.0 && gap < 100.0) {
       const RoomInfo* const in = d.roomAt(at.Translated(w.in * 600.0), level ? level->elevation : best->bottom);
-      low.view.members.push_back({gp_Pnt2d(kIn - 6.0, foot - gap / 2), "床の仕上げ " + orNot(in ? d.finishOf(*in).floor : std::string()) + "（FL から下地まで " + mm(gap) + "）"});
+      // The floor's own mark there (例題K 「FF3 床の仕上げ」) goes on this line: one leader, not two to the same board.
+      std::string code;
+      auto& named = low.view.members;
+      for (std::size_t k = named.size(); k-- > 0;)
+        if (const auto cut = named[k].text.find(" 床の仕上げ"); cut != std::string::npos && cut + std::string(" 床の仕上げ").size() == named[k].text.size())
+          code = named[k].text.substr(0, cut) + " ", named.erase(named.begin() + static_cast<std::ptrdiff_t>(k));
+      named.push_back({gp_Pnt2d(kIn - 6.0, foot - gap / 2), code + "床の仕上げ " + orNot(in ? d.finishOf(*in).floor : std::string()) + "（FL から下地まで " + mm(gap) + "）"});
     }
     if (fitting.sillDrawn)
       low.view.members.push_back({gp_Pnt2d((f0 + f1) / 2, foot + fitting.sillUp / 2), fitting.edges.threshold.substr(0, fitting.edges.threshold.find("（")) + " " + mm(fitting.sillUp) + "×" + mm(fitting.sillWide)});
