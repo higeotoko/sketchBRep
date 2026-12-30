@@ -1,0 +1,713 @@
+// Lane stdspec1 (docs/lanes/stdspec1.md). See StandardSpecs.h.
+#include "sbr/doc/StandardSpecs.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <set>
+
+#include <nlohmann/json.hpp>
+
+#include "sbr/doc/BuildUps.h"
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/Document.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/SpecInputs.h"
+
+namespace sbr::embedded {
+extern const char* const kStandardSpecs[];
+extern const unsigned kStandardSpecs_parts;
+}  // namespace sbr::embedded
+
+namespace sbr::doc {
+namespace {
+using json = nlohmann::json;
+constexpr char kKey[] = "standard_specs";
+constexpr char kSourceField[] = "structural_specs.source";
+constexpr char kLaw[] = "law_minimum";
+
+bool has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+std::size_t letters(const std::string& s) {
+  return static_cast<std::size_t>(std::count_if(s.begin(), s.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; }));
+}
+void addOnce(std::vector<std::string>& to, const std::string& s) {
+  if (!s.empty() && std::find(to.begin(), to.end(), s) == to.end()) to.push_back(s);
+}
+std::string joined(const std::vector<std::string>& all, const char* between) {
+  std::string out;
+  for (const std::string& s : all) out += (out.empty() ? "" : between) + s;
+  return out;
+}
+std::string figure(double v) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%g", v);
+  return b;
+}
+std::optional<double> number(const std::string& s) {
+  char* end = nullptr;
+  const double v = std::strtod(s.c_str(), &end);
+  if (s.empty() || !end || *end != '\0' || !(v > 0) || v > 1e6) return std::nullopt;
+  return v;
+}
+std::string text(const json& j, const char* key) {
+  const auto it = j.is_object() ? j.find(key) : j.end();
+  if (!j.is_object() || it == j.end()) return {};
+  if (it->is_string()) return it->get<std::string>();
+  if (it->is_number()) return figure(it->get<double>());
+  return {};
+}
+
+// ---- the inputs, by family. A key added to one of these places is an input here too: only a family is code.
+struct SpecMember {
+  const char* key;
+  const char* label;
+  std::string StructuralSpecs::* words;
+  double StructuralSpecs::* figures;
+};
+const std::vector<SpecMember>& specMembers() {
+  using S = StructuralSpecs;
+  static const std::vector<SpecMember> members = {
+      {"roofing", "屋根ふき材", &S::roofing, nullptr},
+      {"frame_method", "軸組の構造方法", &S::frameMethod, nullptr},
+      {"joints", "継手・仕口", &S::joints, nullptr},
+      {"wall_base", "外壁の軸組の下地（腐りやすい部分）", &S::wallBase, nullptr},
+      {"decay", "防腐・防蟻", &S::decay, nullptr},
+      {"source", "資料", &S::source, nullptr},
+      {"underfloor_vent", "床下の換気", &S::underfloorVent, nullptr},
+      {"vent_spacing_mm", "床下の換気孔の間隔", nullptr, &S::ventSpacingMm},
+      {"vent_area_cm2", "床下の換気孔の面積", nullptr, &S::ventAreaCm2},
+      {"packing_cm2_per_m", "基礎パッキンの有効換気面積", nullptr, &S::packingCm2PerM},
+      {"rafter_tie", "垂木と軒桁の留め付け", &S::rafterTie, nullptr},
+      {"water_heater", "給湯設備の転倒防止", &S::waterHeater, nullptr},
+      {"supply_pipe", "給水・給湯管の材料", &S::supplyPipe, nullptr},
+      {"drain_pipe", "排水管・桝の材料、勾配", &S::drainPipe, nullptr},
+      {"floor_nailing", "床下地合板のくぎと間隔", &S::floorNailing, nullptr},
+      {"beam_notch", "横架材の欠き込み", &S::beamNotch, nullptr},
+      {"brace_notch", "筋かいの欠き込み", &S::braceNotch, nullptr},
+      {"floor_bracing", "床組・小屋ばり組・小屋組の振れ止め", &S::floorBracing, nullptr},
+      {"column_notch", "柱の欠き取り", &S::columnNotch, nullptr},
+      {"other_column_joint", "耐力壁の付かない柱の留め付け", &S::otherColumnJoint, nullptr},
+      {"attic_vent", "小屋裏換気", &S::atticVent, nullptr},
+  };
+  return members;
+}
+struct RebarNumber {
+  const char *key, *label, *before, *after;  // before, after: as the drawings write the figure
+  bool words;
+};
+const std::vector<RebarNumber>& rebarNumbers() {
+  static const std::vector<RebarNumber> list = {
+      {"grade", "基礎の鉄筋の種類", "（", "）", true},
+      {"concrete_fc", "基礎のコンクリートの設計基準強度", "設計基準強度 ", " N/mm²", false},
+      {"slump", "基礎のコンクリートのスランプ", "スランプ ", " cm", false},
+      {"cover_stem", "基礎の立上りのかぶり厚さ", "立上り ", " mm", false},
+      {"cover_base", "基礎の底盤のかぶり厚さ", "底盤 ", " mm", false},
+      {"lap", "基礎の鉄筋の継手の重ね長さ", "鉄筋の径の ", " 倍", false},
+      {"anchorage", "基礎の鉄筋の定着の長さ", "鉄筋の径の ", " 倍", false},
+  };
+  return list;
+}
+std::string keyOf(const std::string& field) { return field.substr(field.find('.') + 1); }
+bool ofFamily(const std::string& field, const char* family) { return field.rfind(std::string(family) + ".", 0) == 0; }
+
+struct PlanOf {
+  ObjectId id;
+  json inputs;
+};
+std::vector<PlanOf> foundationPlans(const Document& document) {
+  std::vector<PlanOf> out;
+  for (const Object& o : document.objects()) {
+    const auto stored = o.attributes.find("foundation_plan");
+    if (stored == o.attributes.end()) continue;
+    const json plan = json::parse(stored->second, nullptr, false);
+    if (!plan.is_object() || !plan.contains("inputs") || !plan.at("inputs").is_object()) continue;
+    if (plan.at("inputs").value("type", std::string("strip")) == "pads") continue;
+    out.push_back({o.id, plan.at("inputs")});
+  }
+  return out;
+}
+json rebarOf(const PlanOf& plan) {
+  const auto it = plan.inputs.find("rebar");
+  return it != plan.inputs.end() && it->is_object() ? *it : json::object();
+}
+
+// As a drawing writes the input's value (one that is words: the words).
+std::string shown(const std::string& field, const std::string& value) {
+  const std::string key = keyOf(field);
+  if (ofFamily(field, "foundation_rebar"))
+    for (const RebarNumber& r : rebarNumbers())
+      if (key == r.key) return r.before + value + r.after;
+  if (ofFamily(field, "structural_specs")) {
+    if (key == "underfloor_vent") return value == "vents" ? "換気孔 " : value == "packing" ? "基礎パッキン " : "気密パッキン（";
+    if (key == "vent_spacing_mm") return "換気孔 " + value + " mm ごと";
+    if (key == "vent_area_cm2") return "・" + value + " cm²";
+    if (key == "packing_cm2_per_m") return "有効換気面積 " + value + " cm²/m";
+  }
+  return value;
+}
+
+json marksJson(const Document& document) {
+  const std::string& kept = document.settings().projectOutline;
+  if (!has(kept, kKey)) return json::object();
+  const json all = json::parse(kept, nullptr, false);
+  if (!all.is_object() || !all.contains(kKey)) return json::object();
+  const json& mine = all.at(kKey);
+  return mine.is_object() && mine.contains("fields") && mine.at("fields").is_object() ? mine.at("fields") : json::object();
+}
+Status keepMarks(Modeler& modeler, json fields) {
+  json all = json::object();
+  if (!fields.empty()) all["fields"] = std::move(fields);
+  return modeler.setProjectOutlineData(kKey, all.dump(), "", "", "Standard Specifications");
+}
+
+const std::map<std::string, std::string>& factNames() {
+  static const std::map<std::string, std::string> names = {
+      {"storeys", "階数"}, {"foundation", "基礎の種類"}, {"concrete_fc", "基礎のコンクリートの強度"}, {"rebar_grade", "鉄筋の種類"},
+      {"column_mm", "柱の寸法"}, {"underfloor", "床下の換気"}, {"exterior_vented", "外壁の通気層"}, {"balcony", "バルコニー"}};
+  return names;
+}
+std::string factWords(const std::string& value) {
+  static const std::map<std::string, std::string> words = {{"strip", "布基礎"}, {"mat", "べた基礎"}, {"vents", "換気孔"}, {"packing", "基礎パッキン"},
+                                                           {"airtight", "気密パッキン（基礎断熱）"}, {"yes", "有り"}, {"no", "無し"}};
+  const auto it = words.find(value);
+  return it == words.end() ? value : it->second;
+}
+}  // namespace
+
+std::string StandardRow::origin() const { return source + (version.empty() ? "" : " " + version) + (at.empty() ? "" : " " + at); }
+
+std::string standardStandingWords(const std::string& standing) {
+  static const std::map<std::string, std::string> words = {{kLaw, "法令の最低"}, {"public_standard", "公的な標準"}, {"association", "団体の標準"},
+                                                           {"manufacturer", "製造者"}, {"example", "一例"}};
+  const auto it = words.find(standing);
+  return it == words.end() ? std::string() : it->second;
+}
+
+const std::vector<StandardField>& standardFields() {
+  static const std::vector<StandardField> fields = [] {
+    std::vector<StandardField> out;
+    for (const SpecInputField& f : specInputFields()) out.push_back({"spec_inputs." + f.key, f.item, "特記仕様書の入力", "spec_inputs", "set_spec_inputs", f.key, false});
+    for (const SpecMember& m : specMembers())
+      out.push_back({std::string("structural_specs.") + m.key, m.label, "構造・材料の入力 › 構造の仕様", "structure:3", "set_structural_specs", m.key, m.figures != nullptr});
+    for (const ProjectOutlineField& f : projectOutlineFields())
+      if (f.choices.empty() && (f.key.rfind("ext_", 0) == 0 || f.key.rfind("supply_", 0) == 0))
+        out.push_back({"outline." + f.key, f.label, "計画概要の項目", "outline", "set_project_outline", f.key, false});
+    for (const RebarNumber& r : rebarNumbers())
+      out.push_back({std::string("foundation_rebar.") + r.key, r.label, "基礎の配筋・人通口", "foundation_rebar", "generate_foundation", r.key, !r.words});
+    return out;
+  }();
+  return fields;
+}
+const StandardField* standardField(const std::string& id) {
+  const auto& all = standardFields();
+  const auto it = std::find_if(all.begin(), all.end(), [&](const StandardField& f) { return f.id == id; });
+  return it == all.end() ? nullptr : &*it;
+}
+
+std::string standardFieldValue(const Document& document, const std::string& id) {
+  const std::string key = keyOf(id);
+  if (ofFamily(id, "spec_inputs")) {
+    const SpecInputs inputs = specInputsOf(document);
+    const auto it = inputs.items.find(key);
+    return it == inputs.items.end() ? std::string() : it->second;
+  }
+  if (ofFamily(id, "structural_specs")) {
+    const StructuralSpecs specs = structuralSpecsOf(document);
+    for (const SpecMember& m : specMembers())
+      if (key == m.key) return m.words ? specs.*(m.words) : specs.*(m.figures) > 0 ? figure(specs.*(m.figures)) : std::string();
+    return {};
+  }
+  if (ofFamily(id, "outline")) {
+    const auto outline = projectOutline(document);
+    const auto it = outline.find(key);
+    return it == outline.end() ? std::string() : it->second;
+  }
+  if (ofFamily(id, "foundation_rebar")) {  // several plans: empty while one of them is
+    std::vector<std::string> values;
+    for (const PlanOf& p : foundationPlans(document)) {
+      const std::string v = text(rebarOf(p), key.c_str());
+      if (v.empty()) return {};
+      addOnce(values, v);
+    }
+    return joined(values, "・");
+  }
+  return {};
+}
+
+StandardTable parseStandardSpecs(const std::string& given) {
+  StandardTable out;
+  const json all = json::parse(given, nullptr, false);
+  if (!all.is_object() || !all.contains("rows") || !all.at("rows").is_array()) {
+    out.problems.push_back("標準の仕様の表が読めません");
+    return out;
+  }
+  const json sources = all.contains("sources") && all.at("sources").is_object() ? all.at("sources") : json::object();
+  std::set<std::string> ids;
+  for (const json& r : all.at("rows")) {
+    StandardRow row;
+    row.id = text(r, "id");
+    row.into = text(r, "into");
+    row.value = text(r, "value");
+    row.unit = text(r, "unit");
+    row.at = text(r, "at");
+    row.read = text(r, "read");
+    row.standing = text(r, "standing");
+    row.note = text(r, "note");
+    if (const std::string key = text(r, "source"); !key.empty() && sources.contains(key)) {
+      const json& s = sources.at(key);
+      row.source = text(s, "name");
+      row.version = text(s, "version");
+      row.url = text(s, "url");
+    }
+    std::string wrong;
+    const auto need = [&](bool ok, const char* words) {
+      if (!ok) wrong += (wrong.empty() ? "" : "、") + std::string(words);
+    };
+    const StandardField* field = standardField(row.into);
+    need(!row.id.empty() && ids.insert(row.id).second, "id が無いか、2 つある");
+    need(field && row.into != kSourceField, "入る先（into）が今ある入力の欄に無い");
+    need(!row.value.empty() && letters(row.value) <= 100 && row.value.find_first_of("\r\n") == std::string::npos, "値（value）が無いか、1 行 100 字を超える");
+    need(!field || !field->number || (number(row.value) && !row.unit.empty()), "数値の欄なのに、値が数でないか単位が無い");
+    need(row.into != "structural_specs.underfloor_vent" || row.value == "vents" || row.value == "packing" || row.value == "airtight", "床下の換気は vents・packing・airtight のどれか");
+    need(!row.source.empty() && !row.version.empty() && row.url.rfind("http", 0) == 0, "出所（source：名前・版・URL）が無い");
+    need(!row.at.empty(), "出所の条・頁（at）が無い");
+    need(row.read.size() == 10 && row.read[4] == '-' && row.read[7] == '-', "読んだ日（read）が無い");
+    need(!standardStandingWords(row.standing).empty(), "位置づけ（standing）が無い");
+    if (r.is_object() && r.contains("when")) {
+      const json& when = r.at("when");
+      need(when.is_object(), "条件（when）の形が違う");
+      if (when.is_object()) {
+        for (const auto& [name, asked] : when.items()) {
+          need(factNames().count(name) > 0, "条件（when）に知らない物がある");
+          const bool list = asked.is_array() && !asked.empty() &&
+                            std::all_of(asked.begin(), asked.end(), [](const json& v) { return v.is_string() || v.is_number(); });
+          const bool range = asked.is_object() && !asked.empty() && std::all_of(asked.begin(), asked.end(), [](const json& v) { return v.is_number(); }) &&
+                             asked.size() == asked.count("min") + asked.count("max");
+          need(list || range, "条件（when）は値の並びか {min, max}");
+        }
+        if (!when.empty()) row.when = when.dump();
+      }
+    }
+    if (wrong.empty()) out.rows.push_back(std::move(row));
+    else out.problems.push_back("行「" + (row.id.empty() ? r.dump().substr(0, 60) : row.id) + "」：" + wrong);
+  }
+  if (all.contains("places") && all.at("places").is_array())
+    for (const json& p : all.at("places")) {
+      StandardPlace place{text(p, "table"), text(p, "column"), text(p, "words"), text(p, "field"), text(p, "by"), text(p, "why"),
+                          text(p, "window"), text(p, "screen"), text(p, "command")};
+      static const std::set<std::string> reasons = {"structure", "site", "product", "design", "model", "no_field"};
+      const bool where = !place.table.empty() || !place.column.empty() || !place.words.empty();
+      const bool field = !place.field.empty() && standardField(place.field);
+      const bool person = reasons.count(place.by) && !place.why.empty();
+      if (where && (field || (place.field.empty() && person)) && (place.by.empty() || person)) out.places.push_back(std::move(place));
+      else out.problems.push_back("未入力の結び付け：" + p.dump());
+    }
+  return out;
+}
+
+const StandardTable& standardSpecs() {
+  static const StandardTable table = [] {
+    std::string all;
+    for (unsigned i = 0; i < embedded::kStandardSpecs_parts; ++i) all += embedded::kStandardSpecs[i];
+    return parseStandardSpecs(all);
+  }();
+  return table;
+}
+
+std::map<std::string, std::string> standardFacts(const Document& document) {
+  std::map<std::string, std::string> out;
+  if (const auto storeys = buildingStoreys(document).size(); storeys > 0) out["storeys"] = std::to_string(storeys);
+  const auto one = [&](const char* name, const std::vector<std::string>& values) {  // plans that differ: not one fact
+    if (values.size() == 1 && !values.front().empty()) out[name] = values.front();
+  };
+  std::vector<std::string> kinds, strengths, grades;
+  for (const PlanOf& p : foundationPlans(document)) {
+    addOnce(kinds, p.inputs.value("type", std::string("strip")) == "mat" ? "mat" : "strip");
+    addOnce(strengths, text(rebarOf(p), "concrete_fc"));
+    addOnce(grades, text(rebarOf(p), "grade"));
+  }
+  one("foundation", kinds);
+  one("concrete_fc", strengths);
+  one("rebar_grade", grades);
+  double side = 0;
+  for (const ColumnRow& c : columnRows(document))
+    if (const double least = std::min(c.widthMm, c.depthMm); least > 0 && (side == 0 || least < side)) side = least;
+  if (side > 0) out["column_mm"] = figure(side);
+  one("underfloor", {structuralSpecsOf(document).underfloorVent});
+  int vented = 0, other = 0;
+  for (const BuildUp& b : buildUps(document).list)
+    if (has(b.part, "外壁")) ++(has(b.layers, "通気") ? vented : other);
+  if (vented + other > 0) out["exterior_vented"] = other == 0 ? "yes" : vented == 0 ? "no" : "一部";
+  if (!document.objects().empty())
+    out["balcony"] = std::any_of(document.objects().begin(), document.objects().end(), [](const Object& o) {
+      const auto k = o.attributes.find("kind");
+      return k != o.attributes.end() && k->second == "balcony";
+    }) ? "yes" : "no";
+  return out;
+}
+
+std::string standardRowProblem(const StandardRow& row, const std::map<std::string, std::string>& facts) {
+  if (row.standing == kLaw) return "法令の最低の値です。比べるための参考で、薦める標準ではありません";
+  if (row.when.empty()) return {};
+  const json when = json::parse(row.when, nullptr, false);
+  if (!when.is_object()) return "条件が読めません";
+  std::string unknown, differs;
+  for (const auto& [name, asked] : when.items()) {
+    const std::string label = factNames().count(name) ? factNames().at(name) : name;
+    const auto fact = facts.find(name);
+    if (fact == facts.end()) {
+      unknown += (unknown.empty() ? "" : "・") + label;
+      continue;
+    }
+    std::string words;
+    bool ok = false;
+    if (asked.is_array()) {
+      for (const json& v : asked) {
+        const std::string one = v.is_string() ? v.get<std::string>() : figure(v.get<double>());
+        ok = ok || one == fact->second;
+        words += (words.empty() ? "" : "・") + factWords(one);
+      }
+    } else {
+      const auto now = number(fact->second);
+      ok = now && *now >= asked.value("min", -1e18) && *now <= asked.value("max", 1e18);
+      if (asked.contains("min")) words += figure(asked.at("min").get<double>()) + " 以上";
+      if (asked.contains("max")) words += (words.empty() ? "" : "、") + figure(asked.at("max").get<double>()) + " 以下";
+    }
+    if (!ok) differs += (differs.empty() ? "" : "、") + label + "が" + words + "の時の値です（今は " + factWords(fact->second) + "）";
+  }
+  if (!differs.empty()) return differs;
+  return unknown.empty() ? std::string() : unknown + "が決まると、使えるかどうかが分かります（今は未入力）";
+}
+
+std::vector<StandardMark> standardMarks(const Document& document) {
+  std::vector<StandardMark> out;
+  const json marks = marksJson(document);  // named: a temporary's items() would be gone within the loop
+  for (const auto& [field, m] : marks.items())
+    if (StandardMark mark{field, text(m, "value"), text(m, "row"), text(m, "source"), text(m, "at"), text(m, "url"), text(m, "standing")};
+        !mark.value.empty() && standardFieldValue(document, field) == mark.value)
+      out.push_back(std::move(mark));
+  return out;
+}
+
+void dropTypedOverMarks(Modeler& modeler) {
+  json fields = marksJson(modeler.document());
+  if (fields.empty()) return;
+  json kept = json::object();
+  for (const StandardMark& m : standardMarks(modeler.document())) kept[m.field] = fields.at(m.field);
+  if (kept.size() == fields.size()) return;
+  auto& history = modeler.history();
+  const bool was = history.amending();
+  history.beginAmend();
+  keepMarks(modeler, std::move(kept));
+  if (!was) history.endAmend();
+}
+
+Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, const StandardTable& table) {
+  if (picks.empty()) return Status::failure("入れる物が選ばれていません");
+  const auto facts = standardFacts(modeler.document());
+  std::map<std::string, const StandardRow*> chosen;
+  for (const StandardPick& p : picks) {
+    const StandardField* field = standardField(p.field);
+    if (!field) return Status::failure("入力の欄がありません：" + p.field);
+    const auto row = std::find_if(table.rows.begin(), table.rows.end(), [&](const StandardRow& r) { return r.id == p.row; });
+    if (row == table.rows.end()) return Status::failure("標準の仕様の表に行がありません：" + p.row);
+    if (row->into != p.field) return Status::failure("「" + p.row + "」は「" + field->label + "」の行ではありません");
+    if (const std::string problem = standardRowProblem(*row, facts); !problem.empty()) return Status::failure("「" + field->label + "」に「" + p.row + "」は使えません：" + problem);
+    if (!standardFieldValue(modeler.document(), p.field).empty()) return Status::failure("「" + field->label + "」には、もう値があります。標準で上書きはしません（変える時は「" + field->window + "」で）");
+    if (ofFamily(p.field, "foundation_rebar") && foundationPlans(modeler.document()).empty()) return Status::failure("「" + field->label + "」を入れる基礎の計画がありません");
+    if (!chosen.emplace(p.field, &*row).second) return Status::failure("「" + field->label + "」が 2 回選ばれています");
+  }
+  json marks = json::object();
+  for (const StandardMark& m : standardMarks(modeler.document()))
+    marks[m.field] = {{"value", m.value}, {"row", m.row}, {"source", m.source}, {"at", m.at}, {"url", m.url}, {"standing", m.standing}};
+  const auto mark = [&](const std::string& field, const std::string& value, const StandardRow& r) {
+    marks[field] = {{"value", value}, {"row", r.id}, {"source", r.source + " " + r.version}, {"at", r.at}, {"url", r.url}, {"standing", r.standing}};
+  };
+
+  auto& history = modeler.history();
+  const int before = history.groupDepth();
+  history.beginGroup("Standard Specifications");
+  Status done = Status::success();
+  const auto run = [&] {
+    // Each family once, by the way a person's own values go in.
+    SpecInputs inputs = specInputsOf(modeler.document());
+    StructuralSpecs specs = structuralSpecsOf(modeler.document());
+    std::map<std::string, std::string> outline;
+    json rebar = json::object();
+    bool inputsGiven = false, specsGiven = false;
+    std::vector<std::string> papers;
+    const StandardRow* first = nullptr;
+    for (const auto& [field, row] : chosen) {
+      const std::string key = keyOf(field);
+      if (ofFamily(field, "spec_inputs")) inputs.items[key] = row->value, inputsGiven = true;
+      else if (ofFamily(field, "outline")) outline[key] = row->value;
+      else if (ofFamily(field, "foundation_rebar")) {
+        if (standardField(field)->number) rebar[key] = *number(row->value);
+        else rebar[key] = row->value;
+      } else {
+        for (const SpecMember& m : specMembers()) {
+          if (key != m.key) continue;
+          if (m.words) specs.*(m.words) = row->value;
+          else specs.*(m.figures) = *number(row->value);
+        }
+        specsGiven = true;
+        addOnce(papers, row->source + " " + row->version);
+        if (!first) first = row;
+      }
+    }
+    if (inputsGiven && !(done = setSpecInputs(modeler, inputs))) return;
+    if (specsGiven) {
+      if (specs.source.empty()) {  // the window asks where the specifications are from: the rows' own papers
+        specs.source = joined(papers, "・");
+        if (letters(specs.source) > 100) specs.source = papers.front() + " ほか";
+        mark(kSourceField, specs.source, *first);
+      }
+      if (!(done = modeler.setStructuralSpecs(specs))) return;
+    }
+    if (!outline.empty() && !(done = modeler.setProjectOutline(outline))) return;
+    if (!rebar.empty())
+      for (const PlanOf& plan : foundationPlans(modeler.document())) {
+        json all = rebarOf(plan);
+        for (const auto& [key, value] : rebar.items())
+          if (!all.contains(key) || all.at(key).is_null()) all[key] = value;
+        const json args = {{"replace", plan.id}, {"inputs", {{"rebar", all}}}};
+        if (const auto made = modeler.generateFoundation(args.dump()); !made) {
+          done = Status::failure(made.error());
+          return;
+        }
+      }
+    for (const auto& [field, row] : chosen) mark(field, standardFieldValue(modeler.document(), field), *row);
+    done = keepMarks(modeler, marks);
+  };
+  try {
+    run();
+  } catch (...) {
+    history.abortTo(before);
+    throw;
+  }
+  if (!done) {
+    history.abortTo(before);
+    return done;
+  }
+  history.endGroup();
+  return Status::success();
+}
+
+// ---- what the drawings say 未入力 of
+int StandardOpen::usable() const {
+  return static_cast<int>(std::count_if(choices.begin(), choices.end(), [](const StandardChoice& c) { return c.problem.empty(); }));
+}
+namespace {
+std::vector<StandardChoice> choicesOf(const StandardTable& table, const std::string& field, const std::map<std::string, std::string>& facts) {
+  std::vector<StandardChoice> out;
+  for (const StandardRow& r : table.rows)
+    if (r.into == field) out.push_back({r, standardRowProblem(r, facts)});
+  std::stable_sort(out.begin(), out.end(), [](const StandardChoice& a, const StandardChoice& b) {
+    const auto rank = [](const StandardChoice& c) { return c.problem.empty() ? 0 : c.row.standing == kLaw ? 2 : 1; };
+    return rank(a) < rank(b);
+  });
+  return out;
+}
+void judge(StandardOpen& o, const std::string& reason) {
+  const int usable = o.usable();
+  o.state = usable == 0 ? "person" : usable == 1 ? "standard" : "choose";
+  if (usable > 0) {
+    o.why.clear();
+    return;
+  }
+  std::vector<std::string> not_here;
+  for (const StandardChoice& c : o.choices)
+    if (c.row.standing != kLaw) addOnce(not_here, c.problem);
+  o.why = !not_here.empty() ? "標準の行は有りますが、今は使えません：" + joined(not_here, "／")
+          : !reason.empty() ? reason
+                            : std::string("標準の行がまだ有りません。人が決めます");
+}
+std::string withoutPage(std::string name) {
+  const std::size_t open = name.rfind("（");
+  if (open != std::string::npos && has(name.substr(open), "/")) name.erase(open);
+  return name;
+}
+StandardOpen openOf(const StandardField& f) {
+  StandardOpen o;
+  o.what = o.label = f.label;
+  o.field = f.id, o.window = f.window, o.screen = f.screen, o.command = f.command, o.item = f.item;
+  return o;
+}
+}  // namespace
+
+std::vector<StandardOpen> standardOpenInputs(const Document& document, const DrawingSet& set, const StandardTable& table) {
+  const auto facts = standardFacts(document);
+  std::vector<SpecOpenRow> sheetRows;  // the 特記仕様書's, with the place of each
+  bool read = false;
+  const auto specRow = [&](const std::string& label) -> const SpecOpenRow* {
+    if (!read) sheetRows = specOpenRows(document), read = true;
+    const std::string cut = "…";
+    const bool isCut = label.size() > cut.size() && label.compare(label.size() - cut.size(), cut.size(), cut) == 0;
+    const std::string head = isCut ? label.substr(0, label.size() - cut.size()) : label;
+    for (const SpecOpenRow& r : sheetRows)
+      if (isCut ? r.item.rfind(head, 0) == 0 : r.item == label) return &r;
+    return nullptr;
+  };
+  const auto drawingOf = [&](const OpenInput& in) {
+    if (!in.table.empty()) return in.table;
+    for (std::size_t i = 0; i < set.numbers.size() && i < set.names.size(); ++i)
+      if (!in.sheets.empty() && set.numbers[i] == in.sheets.front()) return withoutPage(set.names[i]);
+    return std::string("図面");
+  };
+  std::vector<StandardOpen> out;
+  std::map<std::string, std::string> reasons;  // by field
+  for (const OpenInput& in : set.openInputs) {
+    std::map<std::string, std::size_t> here;  // this input's lines without a field, by the place
+    const std::vector<std::string> rows = in.where.empty() ? std::vector<std::string>{""} : in.where;
+    for (const std::string& where : rows) {
+      // The first place that fits; several inputs in one row (「砕石など 未入力、捨てコンクリート 未入力」): each of them.
+      std::vector<const StandardPlace*> fits;
+      for (const StandardPlace& p : table.places) {
+        if (!((p.table.empty() || has(in.table, p.table)) && (p.column.empty() || has(in.column, p.column)) &&
+              (p.words.empty() || has(where, p.words) || (in.table.empty() && has(in.what, p.words)))))
+          continue;
+        if (!fits.empty() && (fits.front()->field.empty() || p.field.empty())) continue;
+        if (std::none_of(fits.begin(), fits.end(), [&](const StandardPlace* f) { return f->field == p.field; })) fits.push_back(&p);
+      }
+      if (fits.size() > 1)  // of one row's inputs those that are empty
+        if (const auto filled = std::stable_partition(fits.begin(), fits.end(), [&](const StandardPlace* p) { return standardFieldValue(document, p->field).empty(); });
+            filled != fits.begin())
+          fits.erase(filled, fits.end());
+      std::string field, why, window, screen, command, item;
+      if (!fits.empty()) {
+        const StandardPlace& p = *fits.front();
+        field = p.field, why = p.why, window = p.window, screen = p.screen, command = p.command;
+      }
+      if (field.empty() && in.table == "特記仕様書")
+        if (const SpecOpenRow* r = specRow(where)) {
+          for (const SpecInputField& f : specInputFields())
+            if (f.work == r->work && f.item == r->item) field = "spec_inputs." + f.key;
+          if (window.empty()) window = r->place.window, screen = r->place.screen, command = r->place.command;
+          item = r->item;
+        }
+      // The way of the ventilation is given, its figures are not: those are what is open.
+      if (field == "structural_specs.underfloor_vent") {
+        const std::string way = standardFieldValue(document, field);
+        const std::vector<const char*> figures = way == "vents"     ? std::vector<const char*>{"vent_spacing_mm", "vent_area_cm2"}
+                                                 : way == "packing" ? std::vector<const char*>{"packing_cm2_per_m"}
+                                                                    : std::vector<const char*>{};
+        std::vector<std::string> empty;
+        for (const char* f : figures)
+          if (const std::string id = std::string("structural_specs.") + f; standardFieldValue(document, id).empty()) empty.push_back(id);
+        if (!empty.empty()) {
+          for (const std::string& id : empty) {
+            if (std::any_of(out.begin(), out.end(), [&](const StandardOpen& o) { return o.field == id; })) continue;
+            out.push_back(openOf(*standardField(id)));
+            out.back().drawing = drawingOf(in);
+            out.back().sheets = in.sheets;
+          }
+          continue;
+        }
+      }
+      const auto openField = [&](const std::string& id, const std::string& reason) {
+        auto it = std::find_if(out.begin(), out.end(), [&](const StandardOpen& o) { return o.field == id; });
+        if (it == out.end()) {
+          out.push_back(openOf(*standardField(id)));
+          it = out.end() - 1;
+          it->drawing = drawingOf(in);
+        }
+        for (const std::string& s : in.sheets) addOnce(it->sheets, s);
+        if (!reason.empty()) reasons.emplace(id, reason);
+      };
+      if (!field.empty()) {
+        openField(field, why);
+        for (std::size_t k = 1; k < fits.size(); ++k) openField(fits[k]->field, fits[k]->why);
+        continue;
+      }
+      const auto [at, fresh] = here.emplace(why + "|" + window + "|" + screen, out.size());
+      if (fresh) {
+        StandardOpen o;
+        o.drawing = drawingOf(in);
+        o.what = in.table.empty() || in.column.empty() ? in.what : in.column;
+        o.window = window, o.screen = screen, o.command = command, o.item = item;
+        o.why = !why.empty() ? why : !window.empty() ? "標準の行がまだ有りません。人が決めます" : "入れる欄がこの一覧に登録されていません（図の言葉のまま）";
+        o.state = "person";
+        o.sheets = in.sheets;
+        out.push_back(std::move(o));
+      }
+      addOnce(out[at->second].where, where);
+    }
+  }
+  for (StandardOpen& o : out)
+    if (!o.field.empty()) {
+      o.choices = choicesOf(table, o.field, facts);
+      judge(o, reasons.count(o.field) ? reasons.at(o.field) : std::string());
+      if (const std::string now = standardFieldValue(document, o.field); !now.empty()) {  // filled, and a sheet still says so: a part of it
+        o.state = "person";
+        o.why = "欄には値が入っています（" + now + "）。図に「未入力」と残っている所は、欄の窓で見ます";
+        for (StandardChoice& c : o.choices)
+          if (c.problem.empty()) c.problem = "もう値が入っています";
+      }
+    }
+  std::vector<std::string> kinds;
+  for (const StandardOpen& o : out) addOnce(kinds, o.drawing);
+  std::stable_sort(out.begin(), out.end(), [&](const StandardOpen& a, const StandardOpen& b) {
+    return std::find(kinds.begin(), kinds.end(), a.drawing) < std::find(kinds.begin(), kinds.end(), b.drawing);
+  });
+  return out;
+}
+
+std::vector<StandardOpen> standardExtras(const Document& document, const std::vector<StandardOpen>& open, const StandardTable& table) {
+  const auto facts = standardFacts(document);
+  std::vector<StandardOpen> out;
+  for (const StandardField& f : standardFields()) {
+    if (std::any_of(open.begin(), open.end(), [&](const StandardOpen& o) { return o.field == f.id; })) continue;
+    StandardOpen o = openOf(f);
+    o.choices = choicesOf(table, f.id, facts);
+    if (o.usable() == 0 || !standardFieldValue(document, f.id).empty()) continue;
+    o.drawing = "入れた時だけ図に出る物";
+    judge(o, {});
+    out.push_back(std::move(o));
+  }
+  return out;
+}
+
+// ---- the note on the paper
+namespace {
+std::string noteOf(const Document& document, const std::vector<std::vector<std::string>>& texts) {
+  std::vector<std::pair<std::string, std::string>> by;  // a paper -> its items
+  for (const StandardMark& m : standardMarks(document)) {
+    if (m.field == kSourceField) continue;
+    const StandardField* field = standardField(m.field);
+    if (!field) continue;
+    const std::string value = shown(m.field, m.value);
+    // A short value (「なし」) is this input's only beside its name.
+    const bool found = std::any_of(texts.begin(), texts.end(), [&](const std::vector<std::string>& row) {
+      const auto says = [&](const std::string& part) { return std::any_of(row.begin(), row.end(), [&](const std::string& s) { return has(s, part); }); };
+      return says(value) && (letters(value) >= 6 || says(field->label));
+    });
+    if (!found) continue;
+    auto it = std::find_if(by.begin(), by.end(), [&](const auto& b) { return b.first == m.source; });
+    if (it == by.end()) it = by.insert(by.end(), {m.source, {}});
+    it->second += (it->second.empty() ? "" : "・") + field->label + "（" + m.at + "）";
+  }
+  std::string out;
+  for (const auto& [paper, items] : by) out += (out.empty() ? "" : "、") + items + "＝" + paper;
+  return out.empty() ? out : "標準の仕様による値：" + out + "。";
+}
+void addNote(std::vector<std::string>& notes, std::string note) {
+  if (!note.empty() && std::find(notes.begin(), notes.end(), note) == notes.end()) notes.push_back(std::move(note));
+}
+}  // namespace
+
+void noteStandardValues(const Document& document, draw::Table& table) {
+  if (!has(document.settings().projectOutline, kKey)) return;
+  std::vector<std::vector<std::string>> texts = table.rows;
+  for (const std::string& n : table.notes) texts.push_back({n});
+  addNote(table.notes, noteOf(document, texts));
+}
+void noteStandardValues(const Document& document, draw::View& view) {
+  if (!has(document.settings().projectOutline, kKey)) return;
+  std::vector<std::vector<std::string>> texts;
+  for (const std::string& n : view.calculationNotes) texts.push_back({n});
+  for (const std::string& n : view.notes) texts.push_back({n});
+  for (const draw::Item& i : view.items)
+    if (i.kind == draw::Item::Kind::Text) texts.push_back({i.text});
+  addNote(view.calculationNotes, noteOf(document, texts));
+}
+}  // namespace sbr::doc

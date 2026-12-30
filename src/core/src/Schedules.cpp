@@ -168,6 +168,7 @@
 #include "sbr/doc/FinishMaterials.h"
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/SpecSheet.h"
+#include "sbr/doc/StandardSpecs.h"  // lane stdspec1
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/Furnishing.h"
 #include "sbr/doc/FurnishingSheets.h"
@@ -11577,6 +11578,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       if (!left.empty()) v.calculationNotes.push_back("（検討用）の理由＝" + left + "。一覧は「" + kBeforeWorkTitle + "」。");
     }
     if (attachedPointOnly && !submission.use(name).keepOnly) pointsOnlyAttached(v);  // lane sheets3 (S-4)
+    noteStandardValues(document, v);  // lane stdspec1
   };
   std::set<std::string> preparedEarly;  // lane perfdrawings3: the drawings whose hidden lines were worked out while planning
   // Sections (docs/132).
@@ -13001,6 +13003,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     if (rest) told(rest->notes, siteFitNotesLeft(fits, names));
   }
+  for (Planned& p : planned) {  // lane stdspec1: the drawings' own: finishView
+    if (p.table) noteStandardValues(document, *p.table);
+    for (draw::Table& t : p.beside) noteStandardValues(document, t);
+    if (p.made) noteStandardValues(document, *p.made);
+  }
   const auto allMarksTable = [&]() -> draw::Table* {
     for (Planned& q : planned)
       if (q.name == kAllMarks && q.table && !q.view && !q.made) return &*q.table;
@@ -13829,8 +13836,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   listSpec.labelPlacements = placements;  // docs/392: the list (a table) may be moved by hand too
   listSpec.labelEdits = labelEdits;  // lane f6
   std::vector<draw::Table> beforePages;
-  if (construction) {
-    for (draw::Sheet& sheet : out.sheets) withinWorkSet(sheet, workNames);
+  if (construction || spec.purpose == "submit") {  // lane stdspec1: the application set's 未入力 too (openInputs; no sheet of it)
+    if (construction)
+      for (draw::Sheet& sheet : out.sheets) withinWorkSet(sheet, workNames);
     std::vector<WorkPaper> papers;
     for (std::size_t i = 0; i < out.sheets.size(); ++i) {
       WorkPaper paper{out.numbers[i], out.names[i], {}, &out.sheets[i]};
@@ -13842,7 +13850,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         }
       papers.push_back(std::move(paper));
     }
-    if (const draw::Table before = beforeWorkTable(papers, siteFits(document)); !before.rows.empty())
+    if (const draw::Table before = beforeWorkTable(papers, siteFits(document), &out.openInputs); construction && !before.rows.empty())
       beforePages = fixedPaper ? draw::fitTable(before, listSpec) : std::vector<draw::Table>{before};
   }
   draw::Table list;
