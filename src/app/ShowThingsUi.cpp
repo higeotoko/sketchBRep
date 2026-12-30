@@ -12,6 +12,9 @@
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolBar>
+#include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <Bnd_Box.hxx>
 #include <Quantity_Color.hxx>
 #include <TopoDS_Shape.hxx>
@@ -27,8 +30,29 @@ namespace {
 constexpr double kAround = 1500.0, kAround3d = 3000.0;  // mm shown round the things, so that where they are is seen too
 constexpr std::size_t kMostLit = 200;  // more than this is most of the house: selected and fitted, the first of them lit (told)
 
+// Lane uiwin5: a room is its floor, not the small cross that marks it (that alone was lit, and nobody could see which room).
+// Null: not a room, or its walls do not close.
+TopoDS_Shape roomFloor(const doc::Document& document, const doc::Object& o) {
+  const auto kind = o.attributes.find("kind");
+  if (kind == o.attributes.end() || kind->second != "room" || o.shape.IsNull()) return {};
+  for (const doc::RoomInfo& room : doc::Modeler::roomsIn(document)) {
+    if (room.id != o.id || !room.closed) continue;
+    const auto& line = room.inner.size() >= 3 ? room.inner : room.centre;
+    if (line.size() < 3) return {};
+    BRepBuilderAPI_MakePolygon wire;
+    for (const gp_Pnt& p : line) wire.Add(p);
+    wire.Close();
+    if (!wire.IsDone()) return {};
+    BRepBuilderAPI_MakeFace face(wire.Wire(), true);
+    return face.IsDone() ? TopoDS_Shape(face.Face()) : TopoDS_Shape();
+  }
+  return {};
+}
+
 Bnd_Box boxOf(const doc::Document& document, const doc::ObjectId& id) {
   Bnd_Box all;
+  if (const doc::Object* o = document.find(id))
+    if (const TopoDS_Shape floor = roomFloor(document, *o); !floor.IsNull()) BRepBndLib::Add(floor, all);
   for (const doc::ObjectId& leaf : document.subtree(id))
     if (const doc::Object* o = document.find(leaf))
       if (const Bnd_Box b = document.worldBounds(*o); !b.IsVoid()) all.Add(b);
@@ -48,15 +72,20 @@ MainWindow::Lit MainWindow::lightThings(const std::vector<doc::ObjectId>& ids, b
       if (!o || o->shape.IsNull()) continue;
       ++count.shapes;
       if (lit.size() >= kMostLit) continue;
-      lit.emplace_back(document.worldShape(leaf), colour);
+      const TopoDS_Shape floor = roomFloor(document, *o);
+      lit.emplace_back(floor.IsNull() ? document.worldShape(leaf) : floor, colour);
     }
   if (lit.empty()) return count;
   count.lit = lit.size();
-  viewport_->setCheckHighlight(lit);
+  lightShapes(lit);
+  return count;
+}
+
+void MainWindow::lightShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes) {
+  viewport_->setCheckHighlight(shapes);
   siteFitLit_ = true;  // put out by the next selection, edit or answer
   siteFitLitFor_ = selection_;
-  siteFitLitAt_ = document.sequence();
-  return count;
+  siteFitLitAt_ = modeler_.document().sequence();
 }
 
 // Lane roofux1fix: the plan left for the 3D: why, and the way back (it went without a word).
@@ -74,6 +103,10 @@ QString MainWindow::bringIntoView(const std::vector<doc::ObjectId>& ids, bool al
   Bnd_Box box;
   for (const auto& id : ids)
     if (const Bnd_Box b = boxOf(modeler_.document(), id); !b.IsVoid()) box.Add(b);
+  return bringBoxIntoView(box, always);
+}
+
+QString MainWindow::bringBoxIntoView(const Bnd_Box& box, bool always) {
   if (box.IsVoid()) return {};
   QString left;
   double x0, y0, z0, x1, y1, z1;

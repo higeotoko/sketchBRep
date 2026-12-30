@@ -44,6 +44,7 @@ void MainWindow::showPermitChangesDialog() {
   freeze->setObjectName(QStringLiteral("permitChangesFreeze"));
   auto* unfreeze = new QPushButton(tr("凍結を解く"), &dialog);
   unfreeze->setObjectName(QStringLiteral("permitChangesUnfreeze"));
+  for (auto* b : {freeze, unfreeze}) b->setAutoDefault(false);  // lane uiwin5: Enter in the date froze the set
   row->addWidget(freeze);
   row->addWidget(unfreeze);
   row->addStretch(1);

@@ -204,6 +204,7 @@ void SeismicLoadDialog::reload() {
     const std::vector<std::pair<const char*, int>> columns = {{"w_kn", 2}, {"sum_kn", 2}, {"alpha", 3}, {"ai", 3}, {"ci", 3}, {"qi_kn", 2}, {"pi_kn", 2}};
     for (std::size_t c = 0; c < columns.size(); ++c) result_->setItem(row, static_cast<int>(c) + 1, cell(figure(s, columns[c].first, columns[c].second), true));
     result_->setItem(row, 8, cell(s.at("status") == "ok" ? tr("参考値") : tr("未評価")));
+    if (s.at("status") != "ok") showMeaning(result_->item(row, 8), Meaning::Unrated);  // lane uiwin5
     for (const json& p : s.at("parts")) {
       const int at = parts_->rowCount();
       parts_->insertRow(at);

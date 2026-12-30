@@ -82,6 +82,7 @@ add_library(sbr_ui STATIC
   StructureFixesUi.cpp  # docs/lanes/fix1.md
   SiteFitFixUi.cpp  # docs/lanes/sitefix1b.md
   ShowThingsUi.cpp  # docs/lanes/uxwalk3.md
+  RowPlaces.cpp RowPlaces.h  # docs/lanes/uiwin5.md
   PanelFrameRows.cpp  # docs/lanes/gui2.md (docs/453 §2.3)
   DwgConverter.cpp DwgConverter.h
   FittingExtrasRow.cpp FittingExtrasRow.h  # docs/lanes/fittings1.md
