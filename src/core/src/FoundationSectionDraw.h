@@ -1,0 +1,66 @@
+#pragma once
+// Lane rebardraw1 (docs/lanes/rebardraw1.md): the pieces the foundation's section details (構造詳細図, 1:10) are put together from,
+// the same for the outer and the interior stems, the step, the posts' footings and the 人通口: the stem with its bars, what
+// stands on it, what lies under it, the ground, and the sizes on the left with the names on the right.
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json_fwd.hpp>
+
+#include "SectionInk.h"
+#include "sbr/doc/FoundationSections.h"
+
+namespace sbr::doc {
+class Document;
+
+// An anchor bolt as the model has it: 0 where it does not say. (One small function draws it: hardware shapes can take its place.)
+struct AnchorBolt {
+  double dia = 0, low = 0, high = 0;  // world z of its ends
+};
+std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop);
+// The bolt at `u`, its washer and nut on `seat` (the sill's top): their own sizes are not given, so they are drawn in
+// proportion to the bolt and the names say 製品未選定.
+void drawAnchorBolt(draw::SectionInk& ink, double u, const AnchorBolt& bolt, double seat);
+
+// What is laid under the concrete (地業), as given on the 特記仕様書's window. Only for the construction set.
+struct GroundLayer {
+  std::string name;                   // as written on the sheet
+  double thickness = 0;               // as drawn; 0: a sheet (防湿シート)
+  draw::SectionInk::Material material = draw::SectionInk::Material::None;
+};
+std::vector<GroundLayer> groundLayers(const Document& document, double scale);
+
+struct StemParts {
+  double sillW = 0, sillD = 0, packing = 0;
+  std::string sillName, packingName;
+  double insulation = 0;             // its thickness; 0: none
+  bool insulationOutside = false;
+  std::string insulationName;
+  double damp = 0, dampRaise = 0;    // strip: the 防湿コンクリート and how far over the footing it lies
+  std::string dampName;
+  std::optional<AnchorBolt> bolt;
+  std::optional<double> ground;      // the GL
+  std::vector<GroundLayer> layers;
+  std::string stemName, baseName;
+};
+
+// A dimension drawn close: a line with ticks at `a` and `b`, its words at `words` (out of the way of the part).
+void closeDimension(draw::SectionInk& ink, const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& words, const std::string& text, int hAlign);
+std::string coverWords(double cover, bool given);
+
+// The stem and what belongs to it. The names go into `names` (SectionInk::names lays them on the right).
+void drawStem(draw::SectionInk& ink, const StemPiece& piece, const StemBars& bars, const StemParts& parts, const nlohmann::json& rebar,
+              std::vector<draw::SectionInk::Name>& names);
+// The ground outside an outer stem: its line from `from` to the stem's face, and the 根切り線 (`dug`).
+void drawOutside(draw::SectionInk& ink, const StemPiece& piece, const StemParts& parts, double from, bool dug);
+double layersDepth(const std::vector<GroundLayer>& layers);
+
+// The bars' names as given: 「縦筋 D10@300（フックつき）」.
+std::string barWords(const nlohmann::json& rebar, const std::string& role);
+
+// How many lines the notes over a drawing take, and whether a drawing of this size goes on A3 at this scale.
+bool fitsA3(double width, double height, double scale, const std::vector<std::string>& notes);
+
+}  // namespace sbr::doc

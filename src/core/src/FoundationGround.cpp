@@ -10,6 +10,8 @@
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
+#include "FoundationSectionDraw.h"  // lane rebardraw1
+#include "GroundWork.h"
 #include "sbr/doc/FoundationInsulation.h"  // lane houses2
 
 #include "sbr/doc/ColumnCheck.h"  // docs/lanes/sheetnotes.md: the packing's kind
@@ -816,9 +818,7 @@ std::string foundationDetailTitle(const Document& document) {
   return {};
 }
 
-std::optional<draw::View> foundationDetailView(const Document& document) {
-  using draw::Item;
-  using draw::Pen;
+std::optional<draw::View> foundationDetailView(const Document& document, bool works) {
   const json* chosen = nullptr;
   json manifest;
   std::string chosenId;  // lane pile2
@@ -871,113 +871,43 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     for (const FloorLevel& l : document.settings().levels)
       if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
 
-  draw::View view;
-  view.spec.kind = draw::ViewKind::Section;
-  // 構造詳細図 by name: the intake check sheet (docs/286) looks for the drawing by it.
-  view.spec.title = foundationDetailTitleOf(mat);
-  const auto P = [](double u, double v) { return gp_Pnt2d(u, v); };
-  const auto concrete = [&](std::vector<gp_Pnt2d> loop) {
-    Item fill;
-    fill.kind = Item::Kind::Fill;
-    fill.pen = Pen::Fill;
-    fill.points = loop;
-    view.items.push_back(fill);
-    Item outline;
-    outline.kind = Item::Kind::Polyline;
-    outline.pen = Pen::Cut;
-    outline.closed = true;
-    outline.points = std::move(loop);
-    view.items.push_back(std::move(outline));
-  };
-  const auto line = [&](Pen pen, gp_Pnt2d a, gp_Pnt2d b) {
-    Item l;
-    l.kind = Item::Kind::Line;
-    l.pen = pen;
-    l.points = {a, b};
-    view.items.push_back(std::move(l));
-  };
-  const auto note = [&](gp_Pnt2d at, const std::string& text, int hAlign = 0) {
-    Item t;
-    t.kind = Item::Kind::Text;
-    t.pen = Pen::Text;
-    t.text = text;
-    t.height = 2.5;
-    t.hAlign = hAlign;
-    t.vAlign = 1;
-    t.points = {at};
-    view.items.push_back(std::move(t));
-  };
-  const auto dim = [&](gp_Pnt2d a, gp_Pnt2d b, gp_Vec2d offset) {
-    char text[32];
-    std::snprintf(text, sizeof text, "%.0f", a.Distance(b));
-    view.dimensions.push_back({a, b, offset, text});
-  };
-  // The outer stem centred on u = 0; the inside (the slab, the floor) to the right; outside to the left.
-  const double inside = 900.0;  // how much of the slab / footing is shown inwards, ended with a break line
-  double bottom = base;
-  if (mat) {
-    const double slab = in.value("slab_thickness", 150.0);
-    const double ew = in.value("edge_width", 300.0), ed = in.value("edge_depth", 150.0);
-    std::vector<gp_Pnt2d> loop{P(-sw / 2, top), P(sw / 2, top), P(sw / 2, base), P(inside, base), P(inside, base - slab)};
-    if (ed > 0) {
-      loop.push_back(P(ew / 2, base - slab));
-      loop.push_back(P(ew / 2, base - slab - ed));
-      loop.push_back(P(-ew / 2, base - slab - ed));
-      loop.push_back(P(-ew / 2, base - slab));
-    }
-    loop.push_back(P(-sw / 2, base - slab));
-    concrete(loop);
-    bottom = base - slab - std::max(0.0, ed);
-    dim(P(inside, base), P(inside, base - slab), gp_Vec2d(250, 0));
-    if (ed > 0) {
-      dim(P(-ew / 2, bottom), P(ew / 2, bottom), gp_Vec2d(0, -250));
-      dim(P(-ew / 2, base - slab), P(-ew / 2, bottom), gp_Vec2d(-350, 0));
-    }
-    // Lane hdraw (例題H の最後の比べ #14): placed clear of the slab's bars (a leader to the slab), not across them.
-    view.bracingMarks.push_back({P(inside / 2 + sw / 4, base - slab / 2), "耐圧盤（鉄筋コンクリート造）", 2.5});
-    view.bracingMarks.back().area = true;  // lane drawpolish1: the slab's body
-  } else {
-    const double fw = in.value("footing_width", 450.0), ft = in.value("footing_thickness", 150.0);
-    concrete({P(-sw / 2, top), P(sw / 2, top), P(sw / 2, base), P(fw / 2, base), P(fw / 2, base - ft), P(-fw / 2, base - ft),
-              P(-fw / 2, base), P(-sw / 2, base)});
-    bottom = base - ft;
-    dim(P(-fw / 2, bottom), P(fw / 2, bottom), gp_Vec2d(0, -250));
-    dim(P(fw / 2, base), P(fw / 2, bottom), gp_Vec2d(250, 0));
-    if (const double damp = std::min(dampProofOf(in), sh); damp > 0) {  // lane drawreview5: the 防湿コンクリート on the footing, inside
-      const double at = base + dampProofRaise(in, base);  // lane houses6b (C-4): laid higher than the footing, on a fill
-      concrete({P(sw / 2, at), P(fw / 2 + 175, at), P(fw / 2 + 175, at + damp), P(sw / 2, at + damp)});
-      view.bracingMarks.push_back({P(fw / 2 + 60, at + damp / 2), "防湿コンクリート（土間） " + mm(damp), 2.5});
-      view.bracingMarks.back().area = true;
-    }
+  // Lane rebardraw1 (docs/lanes/rebardraw1.md): the outer stem and the interior one side by side at 1:10 as they are built: the bars'
+  // real shapes where they lie, what stands on the stem and what is laid under it. The scale is worked out here (1:20 when the
+  // drawing does not go on A3 at 1:10): the sizes on paper are drawn for it.
+  const json rebar = in.value("rebar", json());
+  StemPiece outer;
+  outer.mat = mat, outer.stem = sw, outer.top = top, outer.base = base;
+  outer.thick = mat ? in.value("slab_thickness", 150.0) : in.value("footing_thickness", 150.0);
+  outer.ribWidth = mat ? in.value("edge_width", 300.0) : 0.0, outer.ribDepth = mat ? std::max(0.0, in.value("edge_depth", 150.0)) : 0.0;
+  outer.footing = in.value("footing_width", 450.0);
+  StemPiece inner = outer;
+  inner.stem = in.value("inner_stem_width", sw);
+  inner.top = base + in.value("inner_stem_height", sh);
+  inner.ribWidth = mat ? in.value("inner_width", 300.0) : 0.0, inner.ribDepth = mat ? std::max(0.0, in.value("inner_depth", 0.0)) : 0.0;
+  const double bottom = outer.foot();
+  // Whether the plan has an interior stem: its own size given, a 人通口 through one, or a sill of the frame's inside it.
+  bool hasInner = in.contains("inner_stem_width") || in.contains("inner_stem_height") || !foundationPassageRows(manifest).empty();
+  if (!hasInner && in.contains("sources") && in.at("sources").is_array())
+    for (const auto& id : in.at("sources"))
+      if (const Object* o = id.is_string() ? document.find(id.get<std::string>()) : nullptr)
+        if (const auto key = o->attributes.find("frame_key"); key != o->attributes.end() && key->second.rfind("sill/inner", 0) == 0) hasInner = true;
+  if (!hasInner && in.contains("frame") && in.at("frame").is_string())
+    for (const Object& o : document.objects())
+      if (const auto key = o.attributes.find("frame_key"); key != o.attributes.end() && key->second.rfind("sill/inner", 0) == 0 && document.isAncestor(in.at("frame").get<std::string>(), o.id)) hasInner = true;
+
+  StemParts parts;
+  parts.ground = gl, parts.sillW = sillW, parts.sillD = sillD, parts.packing = std::max(0.0, packing);
+  if (sillW > 0 && sillD > 0) {
+    char text[64];
+    std::snprintf(text, sizeof text, "土台 %.0f×%.0f", sillW, sillD);
+    parts.sillName = text;
   }
-  dim(P(-sw / 2, top), P(sw / 2, top), gp_Vec2d(0, 250));
-  const double stemDim = sw / 2 + (mat ? 1200 : 700);
-  dim(P(sw / 2, top), P(sw / 2, base), gp_Vec2d(mat ? 1200 : 700, 0));
-  // docs/356: the parts' names past the dimensions on the right (their values beside their lines), with a leader to
-  // the part: written right beside the concrete, they sat on the footing's "150" and the stem's "600".
-  const double namesAt = stemDim + 250;
-  if (!mat) {
-    const double fw = in.value("footing_width", 450.0), ft = in.value("footing_thickness", 150.0);
-    // (lane drawpolish3: over the bars, not on the end bar's dot)
-    const double footAt = base - std::min(30.0, ft / 5);
-    line(Pen::Text, P(fw / 2 - 40, footAt), P(namesAt - 20, footAt));
-    note(P(namesAt, footAt), "底盤（鉄筋コンクリート造）");
-  }
-  // A quarter down the stem, clear of its height's value (written at the dimension's middle).
-  const double stemAt = top - (top - base) / 4;
-  line(Pen::Text, P(sw / 2 - 40, stemAt), P(namesAt - 20, stemAt));
-  note(P(namesAt, stemAt), "立上り（鉄筋コンクリート造）");
-  // Packing and the sill above it.
-  if (packing > 0) {
-    concrete({P(-sw / 2 + 10, top), P(sw / 2 - 10, top), P(sw / 2 - 10, top + packing), P(-sw / 2 + 10, top + packing)});
-    // Above the sill, clear of the dimensions' extension lines at the stem's top. docs/lanes/sheetnotes.md: its kind as given
-    // (構造の仕様 › 床下の換気: 気密パッキン for an insulated foundation).
+  {
+    // docs/lanes/sheetnotes.md: its kind as given (構造の仕様 › 床下の換気: 気密パッキン for an insulated foundation).
     const std::string vent = structuralSpecsOf(document).underfloorVent;
-    const std::string kind = vent == "airtight" ? "気密パッキン" : vent == "packing" ? "基礎パッキン（換気）" : "基礎パッキン";
-    note(P(-sw / 2 - 80, top + packing + std::max(sillD, 0.0) + 90), kind + " " + mm(packing), 2);
+    parts.packingName = std::string(vent == "airtight" ? "気密パッキン" : vent == "packing" ? "基礎パッキン（換気）" : "基礎パッキン") + " " + mm(packing);
   }
-  // docs/lanes/sheetnotes.md (熊本 0-3 基礎断面詳細図): the stems' insulation as given (set_insulation on the foundation's
-  // stems): a band on its face (inside unless given outside) from the slab's top up to the stem's top, named with a leader.
+  // docs/lanes/sheetnotes.md (熊本 0-3 基礎断面詳細図): the stems' insulation as given (set_insulation on the foundation's stems).
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     const auto given = o.attributes.find("insulation");
@@ -985,15 +915,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     const json j = json::parse(given->second, nullptr, false);
     if (!j.is_object() || j.value("material", std::string()).empty()) continue;
     const double t = std::clamp(j.value("thickness_mm", 50.0), 10.0, 300.0);
-    const bool outside = j.value("placement", std::string()) == "outside";
-    const double u0 = outside ? -sw / 2 - t : sw / 2, u1 = outside ? -sw / 2 : sw / 2 + t;
-    Item band;
-    band.kind = Item::Kind::Polyline;
-    band.pen = Pen::Insulation;
-    band.closed = true;
-    band.points = {P(u0, base), P(u1, base), P(u1, top), P(u0, top)};
-    view.items.push_back(band);
-    const double at = base + (top - base) * 0.35;
+    parts.insulation = t, parts.insulationOutside = j.value("placement", std::string()) == "outside";
     std::string words = std::string(foundationInsulationForEarthOnly(document) ? "土間床等のまわりだけ：" : "") + "基礎断熱材 " + j.value("material", std::string()) + " " + mm(t);
     double r = 0;
     if (j.contains("resistance") && j.at("resistance").is_number()) r = j.at("resistance").get<double>();
@@ -1004,107 +926,239 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
       std::snprintf(text, sizeof text, "（R=%.2f）", r);
       words += text;
     }
-    if (outside) {
-      line(Pen::Text, P(u0 - 20, at), P(-sw / 2 - 950, at));
-      note(P(-sw / 2 - 970, at), words, 2);
-    } else {
-      line(Pen::Text, P(u1 + 20, at), P(namesAt - 20, at));
-      note(P(namesAt, at), words);
-    }
+    parts.insulationName = words;
     break;  // one stem's: the section shows one
   }
-  if (sillW > 0 && sillD > 0) {
-    Item sill;
-    sill.kind = Item::Kind::Polyline;
-    sill.pen = Pen::Cut;
-    sill.closed = true;
-    sill.points = {P(-sillW / 2, top + packing), P(sillW / 2, top + packing), P(sillW / 2, top + packing + sillD),
-                   P(-sillW / 2, top + packing + sillD)};
-    view.items.push_back(sill);
-    line(Pen::Visible, P(-sillW / 2, top + packing), P(sillW / 2, top + packing + sillD));  // 構造材の断面 (×)
-    line(Pen::Visible, P(sillW / 2, top + packing), P(-sillW / 2, top + packing + sillD));
-    char text[64];
-    std::snprintf(text, sizeof text, "土台 %.0f×%.0f", sillW, sillD);
-    note(P(-sillW / 2 - 80, top + packing + sillD + 200), text, 2);
-  }
-  // The ground line and the depths from it.
-  if (gl) {
-    const double u0 = -sw / 2 - 900, u1 = inside + 150;
-    line(Pen::Ground, P(u0, *gl), P(u1, *gl));
-    for (double u = u0 + 60; u + 80 < -sw / 2 - 100; u += 160) line(Pen::Visible, P(u + 80, *gl), P(u, *gl - 80));
-    note(P(u0, *gl + 60), "GL", 0);
-    // Lane structdraw (C-6): named (a bare 「374」 read as nothing in particular).
-    // (S4 熊本県の作成例 p.14 の名前「地上高さ」「根入れ深さ」; the values as the other dimensions, no unit)
-    char above[48], below[48];
-    std::snprintf(above, sizeof above, "地上高さ %.0f", top - *gl);
-    std::snprintf(below, sizeof below, "根入れ深さ %.0f", *gl - bottom);
-    view.dimensions.push_back({P(-sw / 2, *gl), P(-sw / 2, top), gp_Vec2d(-600, 0), above});
-    view.dimensions.push_back({P(-sw / 2, *gl), P(-sw / 2, bottom), gp_Vec2d(-600, 0), below});
-    if (const auto lowest = lowestGroundZ(document); lowest && *lowest < *gl - 1)  // lane sheetfix1 (A-12)
-      view.calculationNotes.push_back("根入れ深さは GL からの値です。地盤の低い所（GL−" + number(*gl - *lowest) + "）では " +
-                                      (*lowest >= bottom ? number(*lowest - bottom) + " mm。" : "基礎の底が地盤より " + number(bottom - *lowest) + " mm 高い。"));
-  }
-  // Lane pile2 (docs/lanes/pile2.md): the pile's head under the section, when the plan has piles: a pipe of the diameter
-  // given from the concrete's bottom over it (up into the concrete by spec.embed_mm when given), cut off by a break line
-  // 700 mm down; under the stem when a pile is under one, else under the slab. Without the diameter it is not drawn
-  // (said so); without the head's detail the note says it is the method's (別途).
+  if (!mat)
+    if (const double damp = std::min(dampProofOf(in), sh); damp > 0)  // lane drawreview5: the 防湿コンクリート on the footing, inside
+      parts.damp = damp, parts.dampRaise = dampProofRaise(in, base), parts.dampName = "防湿コンクリート（土間） " + mm(damp);  // (lane houses6b C-4: higher, on a fill)
+  parts.bolt = anchorBoltOf(document, top);
+  parts.stemName = "立上り（鉄筋コンクリート造）", parts.baseName = std::string(mat ? "耐圧盤" : "底盤") + "（鉄筋コンクリート造）";
+
+  // Lane pile2 (docs/lanes/pile2.md): the pile's head under the section, when the plan has piles.
+  struct PileHead {
+    double dia = 0, wall = 0, embed = 0;
+    bool underStem = true;
+    std::string name;
+  } pile;
+  std::vector<std::string> pileNotes;
   if (const auto plans = pilePlans(document); const PilePlan* piles = pilesOf(plans, chosenId)) {
     const json entry = json::parse(piles->json, nullptr, false);
     const json spec = entry.is_object() ? entry.value("spec", json::object()) : json::object();
     const auto num = [&](const char* key) { return spec.contains(key) && spec.at(key).is_number() ? spec.at(key).get<double>() : 0.0; };
-    const double d = num("pipe_d"), t = num("pipe_t"), embed = num("embed_mm");
-    const bool underStem = std::any_of(piles->piles.begin(), piles->piles.end(), [](const PilePoint& p) { return p.onStem; });
-    const double slab = mat ? in.value("slab_thickness", 150.0) : 0.0;
-    const double u = underStem || !mat ? 0.0 : inside * 0.6;
-    const double head = underStem || !mat ? bottom : base - slab;
-    if (d > 0) {
-      const double r = d / 2, low = head - 700.0, topZ = head + embed;
-      Item pipe;
-      pipe.kind = Item::Kind::Polyline;
-      pipe.pen = Pen::Cut;
-      pipe.points = {P(u - r, low), P(u - r, topZ), P(u + r, topZ), P(u + r, low)};
-      view.items.push_back(pipe);
-      if (t > 0 && t < r)  // the pipe's inside (hidden: the section is through its middle)
-        for (const double side : {-1.0, 1.0}) line(Pen::Hidden, P(u + side * (r - t), low), P(u + side * (r - t), topZ));
-      // The break line across the pipe's foot.
-      Item cut;
-      cut.kind = Item::Kind::Polyline;
-      cut.pen = Pen::Visible;
-      cut.points = {P(u - r - 40, low), P(u - r / 3, low), P(u - r / 6, low + 40), P(u + r / 6, low - 40), P(u + r / 3, low),
-                    P(u + r + 40, low)};
-      view.items.push_back(cut);
-      if (embed > 0) dim(P(u + r, head), P(u + r, topZ), gp_Vec2d(180, 0));
-      // The widths measured at the concrete's bottom (an edge footing's, a strip's footing) ran across the pile: below
-      // its break line instead.
-      for (draw::DimensionMark& m : view.dimensions)
-        if (std::abs(m.a.Y() - head) < 1 && std::abs(m.b.Y() - head) < 1 && m.offset.Y() < 0 &&
-            std::min(m.a.X(), m.b.X()) < u - r && std::max(m.a.X(), m.b.X()) > u + r)
-          m.offset = gp_Vec2d(0, low - head - 200);
-      std::string words = "鋼管杭 Φ" + number(d) + (t > 0 ? "×" + number(t) : std::string()) + "（杭の仕様表）";
-      view.bracingMarks.push_back({P(u, head - 350), words, 2.5});
-      view.bracingMarks.back().area = true;  // lane drawpolish1: the pile's body
-    } else {
-      view.calculationNotes.push_back("杭がありますが、鋼管の径が未入力のため杭頭を描いていません（杭の仕様表）。");
-    }
+    pile.dia = num("pipe_d"), pile.wall = num("pipe_t"), pile.embed = num("embed_mm");
+    pile.underStem = !mat || std::any_of(piles->piles.begin(), piles->piles.end(), [](const PilePoint& p) { return p.onStem; });
+    if (pile.dia > 0) pile.name = "鋼管杭 Φ" + number(pile.dia) + (pile.wall > 0 ? "×" + number(pile.wall) : std::string()) + "（杭の仕様表）";
+    else pileNotes.push_back("杭がありますが、鋼管の径が未入力のため杭頭を描いていません（杭の仕様表）。");
     const std::string detail = spec.value("head_detail", std::string());
-    if (embed <= 0 && detail.empty())
-      view.calculationNotes.push_back("杭頭の納まりは工法の仕様によります（別途）。杭は基礎のコンクリートの下面で止めて描いています。");
+    if (pile.embed <= 0 && detail.empty())
+      pileNotes.push_back("杭頭の納まりは工法の仕様によります（別途）。杭は基礎のコンクリートの下面で止めて描いています。");
     else
-      view.calculationNotes.push_back("杭頭の納まり：" + (embed > 0 ? "埋込み " + mm(embed) : std::string()) +
-                                      (detail.empty() ? std::string() : (embed > 0 ? "、" : "") + detail) + "（入力の値）。");
+      pileNotes.push_back("杭頭の納まり：" + (pile.embed > 0 ? "埋込み " + mm(pile.embed) : std::string()) +
+                          (detail.empty() ? std::string() : (pile.embed > 0 ? "、" : "") + detail) + "（入力の値）。");
   }
-  addInnerStemDetail(view, manifest, top, base, mat ? in.value("slab_thickness", 150.0) : 0.0);  // lane porch2
-  // Lane rebarloft: the bars as given; without them, said as before.
-  if (!drawFoundationRebar(view, in, top, base))
-    view.calculationNotes.push_back("基礎計画（generate_foundation）の寸法から描いた断面です。配筋・かぶり・定着はモデルに無く、別途とします。");
-  else
-    view.calculationNotes.push_back("基礎計画（generate_foundation）の寸法と配筋の入力から描いた断面です。");
+
+  struct Made {
+    draw::View view;
+    StemBars bars, innerBars;
+    bool inner = false;
+    double width = 0, height = 0;
+  };
+  // One arrangement: none when the interior stem has no room beside the outer one.
+  const auto arrange = [&](double scale, bool withInner) -> std::optional<Made> {
+    Made made;
+    draw::SectionInk ink(scale);
+    const auto U = [&](double paper) { return ink.paper(paper); };
+    parts.layers = works ? groundLayers(document, scale) : std::vector<GroundLayer>{};
+    const double sheet = U(374 - 57);  // less the heights' column on the left
+    const double outside = parts.insulation > 0 && parts.insulationOutside ? parts.insulation : 0;
+    const double edge = std::max(outer.reach(), sw / 2 + outside);
+    const double namesOuter = U(56), namesInner = U(46), left = edge + U(40), innerLeft = U(20), gap = U(8);
+    const double pitch = mat && rebar.is_object() && rebar.contains("slab") ? rebar.at("slab").value("pitch", 300.0) : 300.0;
+    double right = std::max(outer.reach(), sw / 2 + parts.insulation) + U(14), each = inner.reach() + (parts.insulationOutside ? 0 : parts.insulation) + U(12);
+    double spare = sheet - left - right - gap - namesOuter - (withInner ? U(3) + innerLeft + 2 * each + gap + namesInner : 0);
+    if (spare < 0) {
+      if (withInner) return std::nullopt;
+      spare = 0;
+    }
+    // The bars across the slab are seen at their pitch: two of them right of the outer stem, one each side of the inner one.
+    const auto take = [&](double& now, double want, double times) {
+      const double more = std::min(std::max(0.0, want - now), spare / times);
+      now += more, spare -= more * times;
+    };
+    const double firstBar = (std::ceil(outer.reach() / pitch - 0.5 - 1e-6) + 0.5) * pitch;  // the first past the part under the slab
+    if (mat) take(right, firstBar + pitch + U(6), 1), withInner ? take(each, pitch * 0.5 + U(6), 2) : void();
+    if (withInner) take(each, 700.0, 2);
+    take(right, 1300.0, 1);
+    outer.at = 0, outer.left = 0, outer.right = right;
+    std::vector<draw::SectionInk::Name> names, innerNames;
+    made.bars = stemBars(outer, rebar, scale < 15);
+    const double foot = outer.foot(), under = base - outer.thick, laid = layersDepth(parts.layers) + (parts.layers.empty() ? 0 : U(1));
+    double lowest = foot - laid;
+    // The pile, in front of the concrete it goes up into.
+    if (pile.dia > 0) {
+      const double u = pile.underStem ? 0.0 : right * 0.6, r = pile.dia / 2, head = pile.underStem ? foot : under, low = lowest - U(32);
+      const draw::Loop pipe{{u - r, low}, {u + r, low}, {u + r, head + pile.embed}, {u - r, head + pile.embed}};
+      for (const StemBar& b : made.bars.bars) ink.bar(b.shape);  // (the bars in front of it)
+      if (pile.wall > 0 && pile.wall < r)
+        for (const double side : {-1.0, 1.0}) ink.line(draw::Pen::Hidden, {u + side * (r - pile.wall), low}, {u + side * (r - pile.wall), head + pile.embed});
+      ink.breakLine(pipe[0], pipe[1]);
+      ink.body(pipe, draw::SectionInk::Material::Steel, {0});
+      if (pile.embed > 0) made.view.dimensions.push_back({{u + r, head}, {u + r, head + pile.embed}, gp_Vec2d(U(7), 0), number(pile.embed)});
+      names.push_back({{u + r * 0.5, low + U(9)}, pile.name});
+      lowest = low;
+    }
+    drawStem(ink, outer, made.bars, parts, rebar, names);
+    const double from = -left - U(2);
+    drawOutside(ink, outer, parts, from, works);
+    const double seat = top + parts.packing + sillD;
+    draw::View& view = made.view;
+    const auto P = [](double u, double v) { return gp_Pnt2d(u, v); };
+    const auto dim = [&](gp_Pnt2d a, gp_Pnt2d b, gp_Vec2d offset, std::string text = {}) {
+      view.dimensions.push_back({a, b, offset, text.empty() ? number(std::round(a.Distance(b) * 10) / 10) : std::move(text)});
+    };
+    // The sizes on the left: the covers next to the concrete, the parts' heights, the heights over and under the ground.
+    const double tier1 = -edge - U(27), tier2 = -edge - U(36), at = -edge - U(6), face = -sw / 2;
+    const auto upright = [&](double u, double a, double b, double line, std::string text = {}) { dim(P(u, a), P(u, b), gp_Vec2d(line - u, 0), std::move(text)); };
+    upright(face, base, top, tier1);
+    upright(face, under, base, tier1);
+    if (mat && outer.ribDepth > 0) upright(-outer.reach(), foot, under, tier1);
+    if (gl) {
+      // Lane structdraw (C-6): named (S4 熊本県の作成例 p.14 の名前「地上高さ」「根入れ深さ」).
+      char above[48], below[48];
+      std::snprintf(above, sizeof above, "地上高さ %.0f", top - *gl);
+      std::snprintf(below, sizeof below, "根入れ深さ %.0f", *gl - foot);
+      upright(face, *gl, top, tier2, above);
+      upright(-outer.reach(), foot, *gl, tier2, below);
+    }
+    if (!made.bars.bars.empty()) {
+      const double cs = made.bars.coverStem, cb = made.bars.coverBase;
+      const std::string stemCover = coverWords(cs, made.bars.coverStemGiven), baseCover = coverWords(cb, made.bars.coverBaseGiven);
+      const auto extend = [&](double u, double v) {
+        draw::SectionInk over(scale);
+        over.line(draw::Pen::Dimension, {u, v}, {at - U(1), v}, 0.1);
+        ink.overlay(over.take());
+      };
+      extend(face, top), extend(face + cs + 5, top - cs);
+      closeDimension(ink, P(at, top - cs), P(at, top), P(at - U(1.6), top - cs / 2), stemCover, 2);
+      extend(-outer.reach(), foot), extend(mat ? -outer.reach() + cb : -outer.reach() + cb, foot + cb);
+      closeDimension(ink, P(at, foot), P(at, foot + cb), P(at - U(1.6), foot + cb / 2), baseCover, 2);
+      // Across: clear of the ground's line and of the top's.
+      const double low = gl && *gl > base && *gl < top - U(12) ? *gl : base, v = low + (top - cs - low) * 0.5;
+      closeDimension(ink, P(face, v), P(face + cs, v), P(at - U(1.6), v), stemCover, 2);
+      extend(face, v);
+    }
+    // The widths: the stem's over the sill, the base's under it; the slab's bars' pitch.
+    dim(P(-sw / 2, top), P(sw / 2, top), gp_Vec2d(0, seat - top + U(12)));
+    const double widths = lowest - U(8);
+    if (mat && outer.ribDepth > 0) dim(P(-outer.reach(), foot), P(outer.reach(), foot), gp_Vec2d(0, widths - foot));
+    if (!mat) dim(P(-outer.reach(), foot), P(outer.reach(), foot), gp_Vec2d(0, widths - foot));
+    const auto pitchOf = [&](const StemBars& bars, double least, double line) {
+      std::vector<double> places;
+      double v = 1e300;
+      for (const StemBar& b : bars.bars)
+        if (b.role == "slab_across") v = std::min(v, b.shape.centre[0].Y());
+      for (const StemBar& b : bars.bars)
+        if (b.role == "slab_across" && b.shape.centre[0].Y() < v + 1 && b.shape.centre[0].X() > least) places.push_back(b.shape.centre[0].X());
+      std::sort(places.begin(), places.end());
+      if (places.size() > 1) dim(P(places[0], under), P(places[1], under), gp_Vec2d(0, line - under), "@" + number(pitch));
+    };
+    pitchOf(made.bars, outer.reach() - 1, std::min(under - laid - U(8), widths));
+    const double head = seat + U(6), foots = widths - U(4);
+    const double nameX = right + gap;
+    ink.names(names, nameX, namesOuter, head, foots + U(6));
+    ink.words(P(-edge, foots - U(6)), std::string("外周の立上り") + (works ? "（断面記号 F1）" : ""), 0, 1, 3.5);
+    double end = nameX + namesOuter;
+    if (withInner) {
+      inner.left = inner.right = each;
+      inner.at = end + U(3) + innerLeft + each;
+      StemParts own = parts;
+      own.stemName = "内部の立上り", own.baseName = "", own.dampName = "";
+      if (std::abs(inner.top - top) > 0.5) own.sillW = own.sillD = own.packing = 0;  // (what fills the gap is not given)
+      if (parts.insulationOutside) own.insulation = 0;
+      for (GroundLayer& l : own.layers) l.name.clear();
+      made.innerBars = stemBars(inner, rebar, scale < 15);
+      drawStem(ink, inner, made.innerBars, own, rebar, innerNames);
+      const double c = inner.at, line = c - (mat ? each : std::max(inner.reach(), parts.damp > 0 ? each : 0.0)) - U(9), foot2 = inner.foot();
+      upright(c - inner.stem / 2, base, inner.top, line);
+      upright(c - (mat ? each : inner.reach()), under, base, line);
+      if (mat && inner.ribDepth > 0) {
+        upright(c - inner.reach(), foot2, under, line);
+        dim(P(c - inner.reach(), foot2), P(c + inner.reach(), foot2), gp_Vec2d(0, widths - foot2));
+      } else if (!mat) dim(P(c - inner.reach(), foot2), P(c + inner.reach(), foot2), gp_Vec2d(0, widths - foot2));
+      dim(P(c - inner.stem / 2, inner.top), P(c + inner.stem / 2, inner.top), gp_Vec2d(0, seat - inner.top + U(12)));
+      pitchOf(made.innerBars, -1e300, std::min(under - laid - U(8), widths));
+      ink.names(innerNames, c + each + gap, namesInner, head, foots + U(6));
+      ink.words(P(c - each, foots - U(6)), "内部の立上り", 0, 1, 3.5);
+      end = c + each + gap + namesInner;
+      made.inner = true;
+    }
+    view.items = ink.take();
+    // The heights, in the column on the left.
+    const double zero = gl.value_or(0.0);
+    const auto level = [&](double z, const std::string& name) {
+      const bool same = std::any_of(view.levels.begin(), view.levels.end(), [&](const draw::LevelMark& m) { return m.name == name && std::abs(m.v - z) < 0.5; });
+      if (!same) view.levels.push_back({z, name, z - zero});
+    };
+    for (const FloorLevel& l : document.settings().levels) {
+      if (l.elevation > seat + 400 || l.elevation < foot || l.name.find("平均") != std::string::npos) continue;
+      // (a frame's level has the frame's name before its own: 「木造架構 1 1FL」)
+      const auto space = l.name.rfind(' ');
+      level(l.elevation, space == std::string::npos ? l.name : l.name.substr(space + 1));
+    }
+    if (gl && std::none_of(view.levels.begin(), view.levels.end(), [&](const draw::LevelMark& m) { return std::abs(m.v - *gl) < 0.5 && isGroundLevelName(m.name); })) level(*gl, "GL");
+    if (sillD > 0) level(seat, "土台天端");
+    level(top, "基礎天端");
+    made.width = end - from + U(54), made.height = seat + U(18) - (foots - U(9));
+    view.spec.kind = draw::ViewKind::Section;
+    view.spec.title = foundationDetailTitleOf(mat);  // 構造詳細図 by name: the intake check sheet (docs/286) looks for it
+    view.spec.paperScale = scale;
+    return made;
+  };
+  std::vector<std::string> notes;
+  if (gl)
+    if (const auto lowest = lowestGroundZ(document); lowest && *lowest < *gl - 1)  // lane sheetfix1 (A-12)
+      notes.push_back("根入れ深さは GL からの値です。地盤の低い所（GL−" + number(*gl - *lowest) + "）では " +
+                      (*lowest >= bottom ? number(*lowest - bottom) + " mm。" : "基礎の底が地盤より " + number(bottom - *lowest) + " mm 高い。"));
+  notes.insert(notes.end(), pileNotes.begin(), pileNotes.end());
+  if (hasInner && std::abs(inner.top - top) > 0.5)
+    notes.push_back("内部の立上りの天端は外周より " + number(top - inner.top) + " mm 低い（土台の下はパッキン等で調整：照合していません）。");
+  std::string unset, check;
+  {
+    outer.right = 900, outer.left = 0;
+    const StemBars bars = stemBars(outer, rebar, false);
+    inner.left = inner.right = 700, inner.at = 0;
+    const StemBars more = hasInner ? stemBars(inner, rebar, false) : StemBars{};
+    for (const std::string& w : bars.unset) unset += (unset.empty() ? "" : "・") + w;
+    std::vector<std::string> all = bars.check;
+    for (const std::string& w : more.check)
+      if (std::find(all.begin(), all.end(), w) == all.end()) all.push_back(w);
+    for (const std::string& w : all) check += (check.empty() ? "" : "。") + w;
+    if (bars.bars.empty()) notes.push_back("基礎計画（generate_foundation）の寸法から描いた断面です。配筋・かぶり・定着はモデルに無く、別途とします。");
+    else notes.push_back("基礎計画（generate_foundation）の寸法と配筋の入力から描いた断面です。鉄筋は呼び名の数字を径として、かぶり厚さの入力の位置に描いています。");
+  }
+  if (!unset.empty()) notes.push_back("未入力：" + unset + "。図の形は絵のための物で、長さは示していません（基礎の画面の配筋で入れます）。");
+  if (!check.empty()) notes.push_back("要確認：" + check + "。納まりは設計で決めます。");
+  if (works) notes.push_back(groundWorkNote(document) + "幅はコンクリートと同じに描いています。根切りの余掘り・法面は 未入力。");
+  std::optional<Made> made;
+  for (const auto& [scale, withInner] : {std::pair{10.0, true}, std::pair{10.0, false}, std::pair{20.0, true}, std::pair{20.0, false}}) {
+    if (withInner && !hasInner) continue;
+    auto one = arrange(scale, withInner);
+    if (!one) continue;
+    // (six more notes at most come after these)
+    std::vector<std::string> all = notes;
+    all.insert(all.end(), 4, "");
+    const bool fits = fitsA3(one->width, one->height, scale, all);
+    made = std::move(one);
+    if (fits) break;
+  }
+  draw::View view = std::move(made->view);
+  view.calculationNotes = notes;
   view.calculationNotes.push_back("各寸法と平成12年建設省告示第1347号の数値との照合は、基礎・地盤説明書に示します。");
   // Lane structdraw (C-6): the section's mark, as the 基礎・土台伏図 marks where it is cut.
   // Lane submitset (模擬審査 S-4): the interior stems' figure is on this paper only when their size is their own
   // (addInnerStemDetail); otherwise they are of this section.
-  const bool innerOwn = manifest.is_object() && manifest.contains("inputs") &&
-                        (manifest.at("inputs").contains("inner_stem_width") || manifest.at("inputs").contains("inner_stem_height"));
+  const bool innerOwn = made->inner;
   // Lane sheetfix1 (A-13): a mat's thickened edge is under the outer stem only: the interior ones stand on the slab, over a
   // ground beam of their own size when one is given (inner_depth).
   std::string innerWords = "内部の立上りもこの断面と同じ。";

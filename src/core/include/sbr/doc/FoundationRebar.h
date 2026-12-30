@@ -103,10 +103,6 @@ void addFoundationRebarRows(const Document& document, const nlohmann::json& inpu
 
 // 基礎の配筋表 beside the section detail (rows only when the first strip or mat plan has rebar).
 draw::Table foundationRebarTable(const Document& document);
-// Draws the bars into the section detail (foundationDetailView): the stem centred on u = 0, `top` its top, `base` its
-// bottom (the slab's or the footing's top). Returns false when the plan has no rebar.
-bool drawFoundationRebar(draw::View& view, const nlohmann::json& inputs, double top, double base);
-
 // 構造詳細図（人通口まわりの補強）: the stem in elevation at the first 人通口 given a reinforcement, at 1:30.
 std::optional<draw::View> foundationPassageDetailView(const Document& document);
 

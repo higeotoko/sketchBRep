@@ -12343,15 +12343,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const auto table = foundationGroundTable(study);
     planned.push_back({table.title, std::nullopt, table, {}});
   }
-  // docs/309: the foundation's section detail at 1:20, from the plan's figures.
+  // docs/309: the foundation's section detail from the plan's figures (docs/lanes/rebardraw1.md: at 1:10 where it goes on A3).
   if (!enough())
-  if (auto detail = foundationDetailView(document)) {
+  if (auto detail = foundationDetailView(document, construction)) {
     const std::string name = detail->spec.title;
-    if (construction) addGroundWork(document, *detail);  // lane refcompare3
+    const double scale = detail->spec.paperScale;
     // docs/lanes/rebarloft.md: the rebar table beside it when the plan has rebar.
     std::vector<draw::Table> beside;
     if (auto rebar = foundationRebarTable(document); !rebar.rows.empty()) beside.push_back(std::move(rebar));
-    planned.push_back({name, std::nullopt, std::nullopt, std::move(beside), std::move(*detail), 20.0});
+    planned.push_back({name, std::nullopt, std::nullopt, std::move(beside), std::move(*detail), scale});
   }
   // docs/lanes/refbuild6.md: the step of a foundation dug down under a floor let down, at 1:20.
   if (!enough())
