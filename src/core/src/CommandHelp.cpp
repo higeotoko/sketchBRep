@@ -658,7 +658,7 @@ const json& workOrder() {
          "造作（玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・手すり・紙巻器・タオル掛け・鏡・物干し金物・カーテンレール・ニッチ・吹抜けと階段の柵・式台など）は place_furnishing。position は室の中の点で、近い壁（式台は上がり框）に背が付く。寸法・材料は change_furnishing。",
          "階段・上がり框と土間・バルコニー・屋上の床の納まり（板の厚さ・材・留め方・防水の立上り）は、detail_inputs {} で項目を見て、決まった物だけ set_detail_inputs で入れる。空は実施図の部分詳細図に「未入力」と出る。",
          "換気の道：給気口 → 居室 → アンダーカット（place_device の undercut、戸ごと）→ 換気扇。居室の戸にアンダーカットが無いと経路がつながらない。",
-         "置いた後に fit_devices：給気口・換気扇の穴を柱・間柱・筋かいの無い所へずらし、感知器の近すぎる所と足りない所（寝室・階段の上端・条例の台所）を納める案を出す。座標は計算しなくてよい。",
+         "置いた後に fit_devices：給気口・換気扇の穴を柱・間柱・筋かいの無い所へずらし、感知器の近すぎる所と足りない所（寝室・階段の上端・条例の台所）を納める案を出す。段・ます・竪樋に重なる外の機器、壁・柱・梁に近いダウンライトも。座標は計算しなくてよい。",
          "ガスこんろ・フードは fuel・heat・hood・flow_m3h・flow_source まで入れる。"]},
 {"title": "材料・仕様・省エネ", "commands": ["spec_inputs", "set_spec_inputs", "finish_materials", "set_finish_materials", "set_interior_materials", "set_structural_materials", "set_beam_timber", "set_structural_specs", "set_beam_holes", "set_foundation_ground", "set_insulation", "set_energy_route", "energy_document_review", "energy_house_info", "energy_house_candidates", "take_energy_house_candidates", "set_energy_house", "energy_house_history", "restore_energy_house"],
  "how": ["spec_inputs {} の missing[] に、足りない項目と入れる命令（command）がある。上から入れる。",

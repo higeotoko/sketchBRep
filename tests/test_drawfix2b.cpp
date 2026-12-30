@@ -261,7 +261,7 @@ TEST(DrawFix2bWords, WhatIsLeftIsSaidOnceAndWhole) {
   using Row = std::vector<std::string>;
   EXPECT_EQ(t.rows, (std::vector<Row>{{"未入力", "建具表の「材質・品番」", "AW1", "A-61・A-62"},
                                       {"未入力", "建具の姿図に書いてある項目", "色・引手の高さ・錠", "A-62"},
-                                      {"未入力", "竪樋（太さ・上の端 未入力）", "―", "A-28・A-30"},
+                                      {"未入力", "竪樋の太さ・上の端", "南立面図・北立面図", "A-28・A-30"},
                                       {"未入力", "厚さ・基礎", "北立面図", "A-30"}}))
       << rows(t);
 }

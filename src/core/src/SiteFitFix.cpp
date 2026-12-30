@@ -155,13 +155,17 @@ Ways jointWays(const Document& document, const SiteFit& fit) {
   return out;
 }
 
-Ways hatchWays(const Document& document, const SiteFit& fit) {
-  if (!fit.to) return {{}, "この室の近くに空いた所がありません"};
-  return {{{"床下点検口（" + doc::gridPlace(document, fit.at) + "）を " + whole(fit.at.Distance(*fit.to)) + " mm ずらす：" + placeWords(fit.at) + " → " + placeWords(*fit.to),
+Ways deviceWays(const Document& document, const SiteFit& fit, const std::string& name) {
+  if (!fit.to) return {{}, "この近くに空いた所がありません"};
+  return {{{name + "（" + doc::gridPlace(document, fit.at) + "）を " + whole(fit.at.Distance(*fit.to)) + " mm ずらす：" + placeWords(fit.at) + " → " + placeWords(*fit.to),
             json::array({command("change_device", {{"id", fit.ids.front()}, {"position", {fit.to->X(), fit.to->Y(), fit.to->Z()}}})})}}, {}};
 }
 
 // The hood to its wall. The cooker under it goes with it, unless that takes it off the kitchen it is in.
+Ways hatchWays(const Document& document, const SiteFit& fit) {
+  if (!fit.to) return {{}, "この室の近くに空いた所がありません"};
+  return deviceWays(document, fit, "床下点検口");
+}
 Ways hoodWays(const Document& document, const SiteFit& fit) {
   if (!fit.to) return {{}, "壁の位置を読めません"};
   const gp_Vec by(fit.at, *fit.to);
@@ -205,6 +209,8 @@ Ways waysOf(const Document& document, const SiteFit& fit) {
   if (ofPassage(fit.kind)) return passageWays(document, fit);
   if (fit.kind == "hatch_over_framing") return hatchWays(document, fit);
   if (fit.kind == "hood_off_wall") return hoodWays(document, fit);
+  if (fit.kind == "outdoor_unit_meets") return deviceWays(document, fit, "外の機器");  // lane worklist1
+  if (fit.kind == "ceiling_light_framing") return deviceWays(document, fit, "ダウンライト");
   if (fit.kind == "joint_under_post") return jointWays(document, fit);
   return {{}, "直し方が 1 つに決まらないので、案は出しません" + (fit.todo.empty() ? std::string() : "。" + fit.todo)};
 }
@@ -258,7 +264,7 @@ std::vector<Spot> spotsOf(const Document& d, const SiteFit& f) {
     }
     if (!out.empty()) return out;
   }
-  const bool device = f.kind == "hatch_over_framing" || f.kind == "hood_off_wall";
+  const bool device = f.kind == "hatch_over_framing" || f.kind == "hood_off_wall" || f.kind == "outdoor_unit_meets" || f.kind == "ceiling_light_framing";
   return {{ofPassage(f.kind) ? "passage" : f.kind, device && !f.ids.empty() ? f.ids.front() : ObjectId(), f.at, f.text}};
 }
 using Box = std::array<long long, 7>;  // a part's corners (mm) and, of the concrete, its volume (litres)

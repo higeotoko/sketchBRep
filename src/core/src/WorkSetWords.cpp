@@ -17,9 +17,12 @@
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/PipeSleeves.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SiteFit.h"
+
+#include "WorkSetLabels.h"
 
 namespace sbr::doc {
 namespace {
@@ -432,6 +435,8 @@ std::vector<std::string> sentences(const std::string& text) {
 struct Left {
   std::string state, what, table, column;  // table, column: of a table's cells
   std::vector<std::string> where, sheets;
+  std::vector<std::string> here;  // lane worklist1: the drawings it is said on, by their names: where nothing else says where
+  std::string thing;              // ... a label's own thing (「踏板」)
 };
 void addOnce(std::vector<std::string>& to, const std::string& s) {
   // Lane drawfix2: a sentence said longer on another sheet is the one.
@@ -457,8 +462,10 @@ std::string shortName(const std::string& text) {
 }
 std::string joined(const std::vector<std::string>& all, std::size_t most) {
   if (const auto shorter = namesTogether(all); shorter.size() < all.size()) return joined(shorter, most);  // 「S1〜S5・S8」
+  // Lane worklist1: places on the grid have a 「・」 of their own (「X1・Y2」).
+  const std::string between = std::any_of(all.begin(), all.end(), [](const std::string& s) { return has(s, "・Y"); }) ? "、" : "・";
   std::string out;
-  for (std::size_t i = 0; i < all.size() && i < most; ++i) out += (i ? "・" : "") + all[i];
+  for (std::size_t i = 0; i < all.size() && i < most; ++i) out += (i ? between : "") + all[i];
   if (all.size() > most) out += " ほか " + std::to_string(all.size() - most);
   return out;
 }
@@ -531,6 +538,37 @@ std::string openLabel(const std::string& text) {
 }
 }  // namespace
 
+namespace {
+// Lane worklist1: where a drawing is of, for the list: 「部分詳細図（階段）」 is 「階段」, 「1FL 換気・空調図」 「換気・空調図」.
+std::string drawingPlace(const std::string& name) {
+  const std::string subject = sheetSubject(name), shut = "）";
+  const std::size_t open = subject.find("（");
+  if (has(subject, "詳細図（") && endsIn(subject, shut)) {
+    std::string in = subject.substr(open + 3, subject.size() - open - 3 - shut.size());
+    if (const std::string more = "・その"; in.rfind(more) != std::string::npos) in.erase(in.rfind(more));
+    return in;
+  }
+  return subject;
+}
+bool samePlace(std::string a, std::string b) {
+  const std::string round = "まわり";
+  for (std::string* s : {&a, &b})
+    if (endsIn(*s, round)) s->erase(s->size() - round.size());
+  return !a.empty() && !b.empty() && (has(a, b) || has(b, a));
+}
+// Whether the words of a drawing's label are read as its thing and what is open of it, not as a sentence or a note.
+bool asLabel(const worklist::Label& label) {
+  std::string text;
+  for (const std::string& l : label.lines) text += l + " ";
+  if (leftOpen(text) != 1) return false;
+  for (const char* head : {"注", "　", "未入力", "※"})
+    if (text.rfind(head, 0) == 0) return false;
+  for (const char* other : {"CH=", "。", "未入力の", "未入力は", "（未入力", "（要確認", "未入力＝", "空欄は", "書いてない所は", "有るか無いか", "表「"})
+    if (has(text, other)) return false;
+  return true;
+}
+}  // namespace
+
 draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vector<SiteFit>& fits) {
   // Lane drawfix2: the tables' columns with something open: what the drawings' own words say again of them is not a second row.
   std::map<std::string, std::vector<std::string>> openColumns;  // a table's title -> their headers
@@ -555,7 +593,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   const auto rowOf = [](std::vector<Left>& in, const std::string& state, const std::string& what) -> Left& {
     for (Left& l : in)
       if (l.what == what || unspaced(l.what) == unspaced(what)) return l;
-    in.push_back({state, what, {}, {}, {}, {}});
+    in.push_back({state, what, {}, {}, {}, {}, {}, {}});
     return in.back();
   };
   // Lane drawfix2 (例題H: 22 rows of sleeves, five papers for three): the ones of one kind in one row, by their names.
@@ -574,7 +612,8 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       return end != std::string::npos && has(close, unspaced(text.substr(at, end + shut.size() - at)));
     };
     for (const SiteFit& f : fits)
-      if (has(close, unspaced(f.text)) || sameInsulation(f.text)) {
+      if (has(close, unspaced(f.text)) || sameInsulation(f.text) ||
+          (!f.name.empty() && std::any_of(f.kinds.begin(), f.kinds.end(), [&](const std::string& k) { return has(close, unspaced(k)); }) && has(close, unspaced(f.name)))) {
         for (const std::string& what : rowsOf(f)) addOnce(rowOf(check, "要確認", what).sheets, p.number);
         fit = true;
       }
@@ -601,6 +640,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     for (const char* head : {"要確認（このままでは納まりません）：", "要確認：", "注：", "※", "未入力："})
       if (words.rfind(head, 0) == 0) words.erase(0, std::string(head).size());
     words = withoutCount(words);
+    if (endsIn(words, "は 未入力")) words.erase(words.size() - std::string("は 未入力").size());  // the row's own state
     if (words.empty() || words == "未入力" || words == "要確認") return;  // lane houses3 (家 B-14): it does not say of what
     if (!clashes.empty() && words.rfind("配管が構造に当たる所", 0) == 0) {  // each with its number in the table, not each sheet's part of them
       Left& l = rowOf(check, "要確認", "配管が構造に当たる所");
@@ -643,16 +683,54 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     Left& l = rowOf(what & 1 ? missing : check, what & 1 ? "未入力" : "要確認", words);
     addOnce(l.where, where);
     addOnce(l.sheets, p.number);
+    if (p.sheet) addOnce(l.here, drawingPlace(p.name));
+  };
+  // Lane worklist1: the labels' things with what is open of each, and where; the dimensions with no value, a drawing's together.
+  struct Said {
+    worklist::Open open;
+    std::vector<std::string> places, sheets;
+  };
+  std::vector<Said> labels, dims;
+  const auto addSaid = [&](const worklist::Open& open, const std::string& place, const std::string& number) {
+    auto it = std::find_if(labels.begin(), labels.end(), [&](const Said& s) { return s.open.thing == open.thing && (!open.thing.empty() || s.places.front() == place); });
+    if (it == labels.end()) it = labels.insert(labels.end(), Said{open, {}, {}});
+    std::vector<worklist::Open> one{it->open};
+    worklist::addOpen(one, open);
+    it->open = one.front();
+    const auto inside = std::find_if(it->places.begin(), it->places.end(), [&](const std::string& p) { return has(p, place) || has(place, p); });
+    if (inside == it->places.end()) it->places.push_back(place);
+    else if (place.size() < inside->size()) *inside = place;  // 「階段」 has 「階段の側板と手すり」
+    addOnce(it->sheets, number);
+  };
+  struct SpecRow {
+    std::string place, part, content, number;
+  };
+  std::vector<SpecRow> specRows;  // 「部分詳細図の仕様」: what its drawings' labels do not say
+  // Whether a drawing's label says again what a table of the same things has open (below: openLabel's own way).
+  const auto ofTable = [&](const std::string& text, const std::string& subject) {
+    const std::string label = openLabel(text);
+    if (label.empty()) return false;
+    const std::vector<std::string> segments = partsOf(label, "　");
+    return std::any_of(openColumns.begin(), openColumns.end(), [&](const auto& t) {
+      if (firstLetters(t.first, 2) == firstLetters(subject, 2)) return true;
+      return segments.size() > 1 && rowNames[t.first].count(segments.front()) > 0;
+    });
   };
   for (const WorkPaper& p : papers) {
     std::set<std::string> cells;  // of its tables: read by their rows, not as words again
     for (const draw::Table* t : p.tables) {
       const std::string title = sheetWithoutPage(t->title);
+      const bool ofDetails = title == std::string(kPartialDetailTitle) + "の仕様";
       for (const auto& h : t->headers) cells.insert(oneLine(h));
       for (const auto& note : t->notes) cells.insert(oneLine(note));
       for (const auto& row : t->rows) {
         // The row by the last of its key cells (区分 is not one: the next names it).
         const std::size_t keys = std::max<std::size_t>(!t->headers.empty() && t->headers[0] == "区分" ? 2 : 1, t->keyColumns);
+        if (ofDetails && row.size() == 3 && leftOpen(row[2]) == 1) {
+          specRows.push_back({oneLine(row[0]), oneLine(row[1]), oneLine(row[2]), p.number});
+          for (const std::string& cell : row) cells.insert(oneLine(cell));
+          continue;
+        }
         std::string label;
         for (std::size_t c = 0; c < row.size() && c < keys; ++c)
           if (const std::string cell = oneLine(row[c]); !cell.empty() && cell != "―" && cell != "—" && !leftOpen(cell)) label = shortName(cell);
@@ -692,6 +770,27 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     }
     if (!p.sheet) continue;
     bool stamped = has(p.name, "（検討用）");
+    // Lane worklist1: its labels, each as one (their lines are not read again below).
+    std::multiset<std::string> read;
+    const std::string place = drawingPlace(p.name);
+    for (worklist::Label label : worklist::labelsOf(*p.sheet)) {
+      if (!asLabel(label) || cells.count(label.lines.front())) continue;
+      if (label.lines.size() == 1 && ofTable(label.lines.front(), sheetSubject(p.name))) continue;
+      for (const std::string& line : label.lines) label.drawn.push_back(line);
+      for (std::string& line : label.lines) line = withoutCount(line);
+      const std::vector<worklist::Open> open = worklist::openOf(label);
+      if (open.empty()) continue;
+      for (const worklist::Open& o : open)
+        if (label.dimension) {
+          auto it = std::find_if(dims.begin(), dims.end(), [&](const Said& s) { return s.places.front() == place; });
+          if (it == dims.end()) it = dims.insert(dims.end(), Said{{}, {place}, {}});
+          addOnce(it->open.asks, worklist::openWords(o));
+          addOnce(it->sheets, p.number);
+        } else {
+          addSaid(o, place, p.number);
+        }
+      for (const std::string& line : label.drawn) read.insert(unspaced(line));
+    }
     for (const std::string& text : notesWhole(*p.sheet)) {
       if (has(text, "未照査")) {
         for (const std::string& s : sentences(text))
@@ -702,7 +801,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
           }
         continue;
       }
-      if (cells.count(text)) continue;
+      if (cells.count(text) || read.count(unspaced(text))) continue;
       // Lane drawfix2: a drawing's label of what a table of the same things has open (建具の姿図 and the 建具表): the table's row,
       // with this sheet; what no table has, by the drawing's name.
       if (const std::string label = openLabel(endsIn(text, "。") ? text.substr(0, text.size() - std::string("。").size()) : text); !label.empty()) {
@@ -732,11 +831,37 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   for (const auto& [title, column, number] : seenToo)
     for (Left& l : missing)
       if (l.table == title && l.column == column) addOnce(l.sheets, number);
+  for (const SpecRow& r : specRows)
+    for (const worklist::Open& o : worklist::openOfRow(r.part, r.content)) {
+      std::vector<worklist::Open> known;
+      std::vector<std::size_t> of;
+      for (std::size_t k = 0; k < labels.size(); ++k)
+        if (std::any_of(labels[k].places.begin(), labels[k].places.end(), [&](const std::string& p) { return samePlace(p, r.place); })) known.push_back(labels[k].open), of.push_back(k);
+      if (!worklist::saidBy(o, known)) {
+        addSaid(o, r.place, r.number);
+        continue;
+      }
+      std::vector<worklist::Open> asks;
+      if (o.itself) asks.push_back({o.thing, {}, true});
+      for (const std::string& a : o.asks) asks.push_back({o.thing, {a}, false});
+      for (const worklist::Open& a : asks)
+        for (std::size_t k = 0; k < of.size(); ++k)
+          if (worklist::saidBy(a, {known[k]})) addOnce(labels[of[k]].sheets, r.number);
+    }
+  const auto numberAt = [&](const std::string& number) {
+    return std::find_if(papers.begin(), papers.end(), [&](const WorkPaper& p) { return p.number == number; }) - papers.begin();
+  };
+  for (auto* all : {&labels, &dims})
+    for (const Said& s : *all) {
+      Left l{"未入力", all == &dims ? "図の寸法：" + worklist::openWords(s.open) : worklist::openWords(s.open), {}, {}, {}, s.sheets, s.places, s.open.thing};
+      const auto place = std::find_if(missing.begin(), missing.end(), [&](const Left& o) { return !o.sheets.empty() && numberAt(o.sheets.front()) > numberAt(s.sheets.front()); });
+      missing.insert(place, std::move(l));
+    }
   // 「防湿シート 未入力」 beside a drawing whose note has it among its things (「基礎の下（地業）：砕石など 未入力、…」).
   std::vector<Left> kept;
   std::copy_if(missing.begin(), missing.end(), std::back_inserter(kept), [&](const Left& l) {
-    const std::string thing = l.what.substr(0, l.what.find(' '));
-    if (!l.table.empty() || !l.where.empty() || thing.size() < 9 || thing.size() == l.what.size()) return true;
+    const std::string thing = l.thing.empty() ? l.what.substr(0, l.what.find(' ')) : l.thing;
+    if (!l.table.empty() || !l.where.empty() || thing.size() < 9 || (l.thing.empty() && thing.size() == l.what.size())) return true;
     return std::none_of(missing.begin(), missing.end(), [&](const Left& o) {
       return &o != &l && o.table.empty() && std::any_of(o.where.begin(), o.where.end(), [&](const std::string& w) { return has(w, thing + " "); }) &&
              std::all_of(l.sheets.begin(), l.sheets.end(), [&](const std::string& s) { return std::find(o.sheets.begin(), o.sheets.end(), s) != o.sheets.end(); });
@@ -799,7 +924,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   t.keyColumns = 2;
   for (const auto* group : {&unverified, &check, &missing})
     for (const Left& l : *group)
-      t.rows.push_back({l.state, l.what, l.where.empty() ? "―" : joined(l.where, 10), l.sheets.empty() ? "―" : joined(l.sheets, 8)});
+      t.rows.push_back({l.state, l.what, !l.where.empty() ? joined(l.where, 10) : l.here.empty() ? "―" : joined(l.here, 4), l.sheets.empty() ? "―" : joined(l.sheets, 8)});
   if (t.rows.empty()) return t;
   t.notes = {"この一式の図に「未照査」「要確認」「未入力」と書いてある事を、ここに集めました。着工（発注・加工）の前に、設計者と決めてから使います。",
              "図に書いてある事だけの一覧です。ここに無い事が、確かめ済みという意味ではありません。構造の安全や法令への適合の判定でもありません。"};
