@@ -281,6 +281,13 @@ bool validInteriorFireClass(const std::string& fire) {
 
 std::string kitchenMethodCode(const std::string& method) { return method == "notice251_4" ? std::string("notice251_5") : method; }
 
+std::string shieldedEavesNote(const Document& document) {
+  const FireSpecOption* eave = fireSpecOption(fireEnvelopeOf(document).eave);
+  if (!eave || eave->level != "shielded") return {};
+  return "要確認：軒裏は「外壁で小屋裏・天井裏と防火上有効に遮る」の仕様です。図の外壁の上端は垂木の下までで、垂木の間を野地板までふさぐ材"
+         "（面戸など）と軒天はモデルに無く、描いていません。遮る材と納まりを設計者が書き加えます。";
+}
+
 FireEnvelope fireEnvelopeOf(const Document& document) {
   FireEnvelope e;
   const auto all = nlohmann::json::parse(document.settings().structuralSpecs, nullptr, false);

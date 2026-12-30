@@ -7665,7 +7665,8 @@ const std::vector<CommandDef>& commands() {
        "generate_foundation and the 保存用 sheet 人通口の照合表), and an 独立基礎's 接地圧 against qa (needs inputs.pad_axial_kn). Rows, notes and CSV. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
-         const auto study = doc::foundationGroundStudy(m.document());
+         auto study = doc::foundationGroundStudy(m.document());
+         doc::addFoundationLoadRows(m.document(), study);  // lane permitread2
          const auto t = doc::foundationGroundTable(study);
          return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes},
                      {"has_foundation", study.hasFoundation}, {"csv", doc::tableCsv(t)}};

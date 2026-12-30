@@ -2,6 +2,7 @@ find_package(GTest REQUIRED)
 include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a display of its own
 
 add_executable(sbr_core_tests
+  test_permitread2.cpp  # lane permitread2 (docs/lanes/permitread2.md)
   test_guispeed1.cpp  # lane guispeed1 (docs/lanes/guispeed1.md)
   test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
   test_examplefix1.cpp  # lane examplefix1 (docs/lanes/examplefix1.md)

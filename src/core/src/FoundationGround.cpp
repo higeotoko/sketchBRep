@@ -63,6 +63,25 @@ struct LoweredStem {
   double top = 0, width = 0;
   std::string place;
 };
+// Lane permitread2 (例題H: a door from X3.5〜X4 to X4〜X5, told by its middle as 「X4〜X5」): from the grid line before the one end
+// to the one after the other.
+std::string spanPlace(const Document& document, const gp_Pnt& a, const gp_Pnt& b) {
+  const std::string middle = gridPlace(document, gp_Pnt((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2, 0));
+  const std::string to = "〜";
+  std::string line, first, last;
+  const double length = a.Distance(b);
+  const bool forward = std::abs(b.X() - a.X()) >= std::abs(b.Y() - a.Y()) ? b.X() >= a.X() : b.Y() >= a.Y();
+  for (double t = std::min(60.0, length / 2); t <= length - std::min(60.0, length / 2) + 1e-6; t += 50.0) {
+    const double f = forward ? t / length : 1.0 - t / length;
+    const std::string place = gridPlace(document, gp_Pnt(a.X() + (b.X() - a.X()) * f, a.Y() + (b.Y() - a.Y()) * f, 0));
+    const std::size_t gap = place.rfind(' '), wave = place.find(to);
+    if (gap == std::string::npos || wave == std::string::npos || wave < gap) continue;  // on a grid line
+    if (first.empty()) line = place.substr(0, gap + 1), first = place.substr(gap + 1, wave - gap - 1);
+    else if (place.substr(0, gap + 1) != line) return middle;
+    last = place.substr(wave + to.size());
+  }
+  return first.empty() ? middle : line + first + to + last;
+}
 std::vector<LoweredStem> loweredStems(const Document& document, const json& manifest) {
   std::vector<LoweredStem> out;
   if (!manifest.is_object() || !manifest.contains("entrances") || !manifest.at("entrances").is_array()) return out;
@@ -72,7 +91,7 @@ std::vector<LoweredStem> loweredStems(const Document& document, const json& mani
     if (!e.is_object() || !e.contains("stem_top_z") || !e.at("stem_top_z").is_number() || !e.contains("from") || !e.contains("to")) continue;
     if (!point(e.at("from")) || !point(e.at("to")) || e.at("stem_top_z").get<double>() > top - 0.5) continue;
     const gp_Pnt a(e.at("from")[0].get<double>(), e.at("from")[1].get<double>(), 0), b(e.at("to")[0].get<double>(), e.at("to")[1].get<double>(), 0);
-    out.push_back({e.at("stem_top_z").get<double>(), a.Distance(b), gridPlace(document, gp_Pnt((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2, 0))});
+    out.push_back({e.at("stem_top_z").get<double>(), a.Distance(b), spanPlace(document, a, b)});
   }
   return out;
 }

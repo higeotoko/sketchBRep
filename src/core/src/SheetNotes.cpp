@@ -281,10 +281,10 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
       // Lane rule13b (規則第1条の3 表二（一）構造詳細図「…取付け部分の構造方法」): a roof with neither its roofing nor its
       // build-up given: the row all the same, 未入力 with the input that gives it.
       else if (roofs)
-        out.push_back({part, "屋根ふき材の固定方法", "未入力（屋根の構成）", "未入力", "構造詳細図（仕様）"});
+        out.push_back({part, "屋根ふき材の固定方法", "未入力（屋根の構成）", "未入力", "外壁・屋根の構成"});
     } else {
       for (const std::string& f : fixing.list)
-        out.push_back({part, "屋根ふき材の固定方法", f, state.empty() ? "入力済み" : state, "構造詳細図（仕様）"});
+        out.push_back({part, "屋根ふき材の固定方法", f, state.empty() ? "入力済み" : state, "外壁・屋根の構成"});
     }
   }
   // 令第129条の2の3第二号: equipment other than lifts fixed by the minister's way (給湯設備の転倒防止).

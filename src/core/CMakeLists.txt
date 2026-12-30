@@ -46,6 +46,9 @@ add_library(sbr_core STATIC
   src/RoofSkeleton.cpp
   src/Stair.cpp
   src/InputDiffers.cpp
+  src/DaylightGiven.cpp  # lane permitread2
+  src/HeightGround.cpp  # lane permitread2
+  src/FoundationLoads.cpp  # lane permitread2
   src/Schedules.cpp
   src/FoundationInsulation.cpp  # lane energyfix
   src/SheetAgreement.cpp  # lane energyfix
