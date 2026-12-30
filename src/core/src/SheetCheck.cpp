@@ -121,9 +121,9 @@ bool markFill(const Item& item, double scale) {
   return std::max(x1 - x0, y1 - y0) <= 5.0 * scale;
 }
 
-std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> segmentsOf(const Item& item, double scale) {
+std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> segmentsOf(const Item& item, double scale, bool marks = false) {
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> out;
-  if (isFloorPattern(item)) return out;  // lane draftfix: an earth floor's pattern is under the words
+  if (isFloorPattern(item) && !(marks && item.pen == Pen::Hatch)) return out;  // lane draftfix: an earth floor's pattern is under the words
   if (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline || markFill(item, scale)) {
     // docs/364: a mark's fill too (a ● under a word hides it as a line does).
     for (std::size_t i = 0; i + 1 < item.points.size(); ++i) out.emplace_back(item.points[i], item.points[i + 1]);
@@ -306,7 +306,7 @@ std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit) {
         if (i.pen == Pen::Text || i.pen == Pen::Frame || i.pen == Pen::Dimension || i.pen == Pen::GridLabel || i.pen == Pen::Grid ||
               i.kind == Item::Kind::Text)
             continue;
-        for (const auto& [p, q] : segmentsOf(i, scale)) {
+        for (const auto& [p, q] : segmentsOf(i, scale, true)) {
           const gp_Vec2d d(p, q);
           const double length = d.SquareMagnitude();
           if (length <= 0) continue;
@@ -327,7 +327,7 @@ std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit) {
     const bool on = std::any_of(sheet.items.begin(), sheet.items.end(), [&](const Item& i) {
       if (i.pen == Pen::Text || i.pen == Pen::Frame || i.kind == Item::Kind::Text) return false;
       if (i.kind == Item::Kind::Arc && i.radius < 6.0 * scale && c.Distance(i.centre) < i.radius) return true;  // in a small symbol
-      for (const auto& [p, q] : segmentsOf(i, scale)) {
+      for (const auto& [p, q] : segmentsOf(i, scale, true)) {
         const gp_Vec2d d(p, q);
         const double length = d.SquareMagnitude();
         const double t = length > 0 ? std::clamp(gp_Vec2d(p, c).Dot(d) / length, 0.0, 1.0) : 0.0;
@@ -398,6 +398,7 @@ const char* penName(Pen pen) {
     case Pen::Boundary: return "敷地境界線";
     case Pen::Ground: return "地盤線";
     case Pen::Insulation: return "断熱ライン";
+    case Pen::Hatch: return "材料の印";
   }
   return "";
 }

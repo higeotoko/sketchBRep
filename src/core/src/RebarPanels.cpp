@@ -250,6 +250,7 @@ void laySheets(const std::string& title, const std::vector<Make>& makes, const s
       Row& row = page.rows[k];
       if (k > 0) y -= page.scale * 7;
       for (auto& [p, left] : row.panels) {
+        view.hatchPatterns.insert(p.ink.patterns().begin(), p.ink.patterns().end());  // lane marks1: the legend
         const gp_Vec2d by(left - p.x0, y - p.y1);
         for (Item& i : p.items) {
           moveBy(i.points, by), i.centre.Translate(by), i.labelAnchor.Translate(by);

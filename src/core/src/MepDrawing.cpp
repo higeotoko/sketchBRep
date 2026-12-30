@@ -97,7 +97,13 @@ const std::vector<std::pair<std::string, std::string>>& mepMarkKinds() {
       {"mep_mark:mixed_tap", "混合水栓（給湯・給水）"},
       {"mep_mark:tap", "水栓（給水）"},
       {"mep_mark:drain", "排水（器具の排水口・器具トラップ）"},
-      {"mep_mark:reheat", "追焚き"}};
+      {"mep_mark:reheat", "追焚き"},
+      {"mep_mark:sewage_basin", "汚水ます"},
+      {"mep_mark:rain_basin", "雨水ます"},
+      {"mep_mark:public_basin", "公共ます"},
+      {"mep_mark:manhole", "マンホール"},
+      {"mep_mark:downspout", "竪樋の位置"},
+      {"mep_mark:septic_tank", "浄化槽（法第31条第2項）"}};
   return kinds;
 }
 
@@ -163,7 +169,83 @@ std::vector<Item> mepSymbol(const std::string& kind, const gp_Pnt2d& at, double 
     p.ring(0, 0, 0.8);
   } else if (kind == "mep_mark:reheat") {  // 追焚き □
     p.box(0.6, 0.6);
+  } else if (kind == "mep_mark:sewage_basin") {  // lane marks1 (公共建築の設備の標準図の凡例): a box 3.2 wide, a ring in it
+    p.box(1.6, 1.6);
+    p.ring(0, 0, 1.6);
+  } else if (kind == "mep_mark:rain_basin") {
+    p.box(1.6, 1.6);
+    p.seg(-1.6, -1.6, 1.6, 1.6);
+    p.seg(-1.6, 1.6, 1.6, -1.6);
+  } else if (kind == "mep_mark:public_basin") {
+    p.box(1.6, 1.6);
+    p.word("公", 2.5);
+  } else if (kind == "mep_mark:manhole") {
+    p.ring(0, 0, 1.6);
+    p.word("M", 2.0);
+  } else if (kind == "mep_mark:downspout") {
+    p.ring(0, 0, 0.8);
+    p.seg(-0.8, 0, 0.8, 0);
+    p.seg(0, -0.8, 0, 0.8);
+  } else if (kind == "mep_mark:septic_tank") {
+    p.box(4.4, 1.7);
+    p.word("浄化槽", 2.5);
   }
+  return out;
+}
+
+Item pipeStyle(const std::string& system) {
+  Item i;
+  i.kind = Item::Kind::Line;
+  i.pen = Pen::Visible;
+  if (system == "service") i.dash = 8, i.width = 0.5, i.rgb = 0x0050B0;
+  else if (system == "water") i.dash = 4, i.width = 0.25, i.rgb = 0x0050B0;
+  else if (system == "hot_water") i.dash = 5, i.width = 0.25, i.rgb = 0xC00000;
+  else if (system == "drain") i.width = 0.35;
+  else if (system == "vent") i.dash = 6, i.width = 0.25, i.rgb = 0x008000;
+  else if (system == "gas") i.dash = 7, i.width = 0.25, i.rgb = 0xA06000;
+  else if (system == "power") i.dash = 2, i.rgb = 0x9000A0;
+  else if (system == "reheat") i.dash = 2, i.width = 0.35, i.rgb = 0xC00000;  // lane detailrest3
+  return i;
+}
+
+std::vector<Item> pipeLine(const Item& style, const gp_Pnt2d& a, const gp_Pnt2d& b, double unit, bool lettered) {
+  std::vector<Item> out;
+  const double length = a.Distance(b) / unit;  // paper mm
+  if (!(length > 1e-6)) return out;
+  const gp_Vec2d u = gp_Vec2d(a, b) / length, n(-u.Y(), u.X());  // one paper mm along it and across it
+  const auto put = [&](double from, double to) {
+    if (to - from < 1e-6) return;
+    Item i = style;
+    i.points = {a.Translated(u * from), a.Translated(u * to)};
+    out.push_back(std::move(i));
+  };
+  const char* letter = style.dash == 6 ? "V" : style.dash == 7 ? "G" : style.dash == 8 ? "M" : nullptr;
+  double from = 0;
+  if (letter && lettered && length >= 7.0)
+    for (int k = 0, many = std::max(1, static_cast<int>(std::lround(length / 45.0))); k < many; ++k) {
+      const double c = (k + 0.4) * length / many;  // (off the middle, where a riser or a 「当」 ring often is)
+      put(from, c - 1.6);
+      Item w;
+      w.kind = Item::Kind::Text;
+      w.pen = Pen::Text;
+      w.points = {a.Translated(u * c)};
+      w.text = letter;
+      w.height = 2.5;
+      w.hAlign = w.vAlign = 1;
+      w.rgb = style.rgb;
+      out.push_back(std::move(w));
+      from = c + 1.6;
+    }
+  put(from, length);
+  if (style.dash == 5 && length >= 2.0)
+    for (int k = 0, many = std::max(1, static_cast<int>(std::lround(length / 12.0))); k < many; ++k) {
+      const gp_Pnt2d c = a.Translated(u * ((k + 0.5) * length / many));
+      Item t = style;
+      t.dash = 0;
+      t.legend.clear();
+      t.points = {c.Translated(n * -0.8), c.Translated(n * 0.8)};
+      out.push_back(std::move(t));
+    }
   return out;
 }
 
@@ -246,8 +328,10 @@ draw::Table plumbingSpecTable(const Document& document) {
 namespace {
 // A tree list: each node a row, its children under it and to the right; the lines from a node down its left and over
 // to each child. Coordinates in mm on paper times `scale`. Returns the rows' bottom (paper mm, negative).
+// Lane marks1: `system`: what its lines carry (runSystems; empty: plain lines), drawn and named as on the plans; `signs`: the
+// nodes that have a sign of the site's drainage.
 double drawTree(draw::View& view, const std::vector<SystemNode>& nodes, double x0, double y0, double scale,
-                const std::string& heading) {
+                const std::string& heading, const std::string& system = {}, const std::map<std::string, std::string>& signs = {}) {
   const double row = 7.0, indent = 9.0, h = 2.5;
   const auto P = [&](double x, double y) { return gp_Pnt2d(x * scale, y * scale); };
   const auto text = [&](double x, double y, const std::string& w, double height, int hAlign = 0) {
@@ -262,11 +346,11 @@ double drawTree(draw::View& view, const std::vector<SystemNode>& nodes, double x
     view.items.push_back(i);
   };
   const auto line = [&](double xa, double ya, double xb, double yb, bool hot) {
-    draw::Item i;
-    i.kind = draw::Item::Kind::Line;
-    i.pen = hot ? draw::Pen::Hidden : draw::Pen::Visible;
-    i.points = {P(xa, ya), P(xb, yb)};
-    view.items.push_back(i);
+    const std::string carried = hot ? "hot_water" : system;
+    draw::Item style = draw::pipeStyle(carried);
+    if (!carried.empty()) style.legend = runSystemLabel(carried);
+    // (the letters on the branches, not on the stem they meet)
+    for (draw::Item& i : draw::pipeLine(style, P(xa, ya), P(xb, yb), scale, xa != xb)) view.items.push_back(std::move(i));
   };
   text(x0, y0, heading, 3.5);
   double y = y0 - row * 1.3;
@@ -280,7 +364,7 @@ double drawTree(draw::View& view, const std::vector<SystemNode>& nodes, double x
       const double x = x0 + depth * indent;
       if (!n.parent.empty() && placed.count(n.parent)) {
         const auto [px, py] = placed.at(n.parent);
-        line(px, py - 1.2, px, y, n.hot);
+        line(px, py - (signs.count(n.parent) ? 1.6 : 1.2), px, y, n.hot);
         line(px, y, x - 1.6, y, n.hot);
       }
       // The mark: the point's symbol, else a small box.
@@ -295,6 +379,7 @@ double drawTree(draw::View& view, const std::vector<SystemNode>& nodes, double x
       if (n.kind == "fixture" && n.label.find("給湯") != std::string::npos) symbol = "mep_mark:mixed_tap";
       else if (n.kind == "fixture" && n.label.find("給水") != std::string::npos) symbol = "mep_mark:tap";
       if (n.kind == "tap") symbol = "outdoor_tap";
+      if (const auto sign = signs.find(n.id); sign != signs.end()) symbol = sign->second;
       auto items = draw::mepSymbol(symbol, P(x, y), scale);
       if (items.empty()) {
         draw::Item b;
@@ -333,11 +418,13 @@ draw::View plumbingSystemView(const Document& document, double scale) {
   view.notToScale = true;  // lane sheets3 (N-8): a 系統図
   const PlumbingSystem s = plumbingSystem(document);
   double bottom = 0;
-  bottom = std::min(bottom, drawTree(view, s.supply, 0, 0, scale, "給水・給湯（水道 → メーター → 止水弁 → 器具）"));
-  const double drainBottom = drawTree(view, s.drain, 140, 0, scale, "排水（器具 → ます → 末端の連結先。下から上へ流れる）");
+  bottom = std::min(bottom, drawTree(view, s.supply, 0, 0, scale, "給水・給湯（水道 → メーター → 止水弁 → 器具）", "water"));
+  std::map<std::string, std::string> signs = {{"rain_basin", "mep_mark:rain_basin"}, {"downspout", "mep_mark:downspout"}};  // lane marks1
+  for (const DrainBasin& b : drainBasins(document)) signs["basin:" + std::to_string(b.number)] = "mep_mark:" + b.kind;
+  const double drainBottom = drawTree(view, s.drain, 140, 0, scale, "排水（器具 → ます → 末端の連結先。下から上へ流れる）", "drain", signs);
   bottom = std::min(bottom, drainBottom);
   if (!s.rain.empty())  // lane auditfix1
-    bottom = std::min(bottom, drawTree(view, s.rain, 140, drainBottom - 10, scale, "雨水（竪樋 → 雨水ます → 放流先。下から上へ流れる）"));
+    bottom = std::min(bottom, drawTree(view, s.rain, 140, drainBottom - 10, scale, "雨水（竪樋 → 雨水ます → 放流先。下から上へ流れる）", {}, signs));
   // The gas, when there is any.
   std::vector<SystemNode> gas;
   const std::vector<ObjectId> burning = gasHeaters(document);  // base504
@@ -358,13 +445,13 @@ draw::View plumbingSystemView(const Document& document, double scale) {
       if (n.kind == "gas_meter" && meter.empty()) meter = n.id;
     for (SystemNode& n : gas)
       if (n.kind == "gas_cock" || n.kind == "heater") n.parent = meter;
-    bottom = std::min(drawTree(view, gas, 0, bottom - 10, scale, heated ? "ガス（ガスメーター → ガス栓・給湯器）" : "ガス（ガスメーター → ガス栓）"), bottom);
+    bottom = std::min(drawTree(view, gas, 0, bottom - 10, scale, heated ? "ガス（ガスメーター → ガス栓・給湯器）" : "ガス（ガスメーター → ガス栓）", "gas"), bottom);
   }
   frame(view, scale, 280, bottom);
   view.calculationNotes.push_back(std::string("配管設備の系統図（") + kBasis +
                                   "（十））：配管設備の種類・末端の連結先・給水管の止水弁・排水トラップ・通気管の位置を、"
                                   "器具と点の接続の関係から描いた。経路・管径・勾配は、この図には描いていない。");
-  view.calculationNotes.push_back(std::string("給湯の線は破線。器具の排水の行き先は、人が選ばなければ最寄りの汚水ます") +
+  view.calculationNotes.push_back(std::string("器具の排水の行き先は、人が選ばなければ最寄りの汚水ます") +
                                   (buildingStoreys(document).size() == 1 ? "。" : "（2 階以上は最寄りの排水立て管）。"));
   for (const std::string& n : s.notes) view.calculationNotes.push_back("未入力：" + n);
   return view;
@@ -394,6 +481,71 @@ draw::View electricalDetailView(const Document& document, double scale) {
   return view;
 }
 
+namespace {
+// Lane marks1: a pipe's letter (V, G, M) that another line, a ring or a word of the plan is on goes along its own pipe, the gap with it, to
+// the nearest place clear of them (within the two pieces of line beside it). With none (a short pipe through a wall), the letter is left
+// out and the line goes on: its dashes and the legend still say what it is.
+void slidePipeLetters(const std::vector<std::size_t>& letters, double unit, draw::View& view) {
+  using Item = draw::Item;
+  for (auto one = letters.rbegin(); one != letters.rend(); ++one) {  // from the last: taking one out moves none before it
+    const std::size_t at = *one;
+    if (at == 0 || at + 1 >= view.items.size()) continue;
+    Item &before = view.items[at - 1], &word = view.items[at], &after = view.items[at + 1];
+    if (before.kind != Item::Kind::Line || after.kind != Item::Kind::Line) continue;
+    const gp_Vec2d gap(before.points[1], after.points[0]);
+    if (std::abs(gap.Magnitude() - 3.2 * unit) > 1e-3 * unit) continue;
+    const gp_Vec2d u = gap.Normalized();
+    const double back = before.points[0].Distance(before.points[1]) / unit - 0.8, on = after.points[0].Distance(after.points[1]) / unit - 0.8;
+    const auto clear = [&](const gp_Pnt2d& c) {
+      const double hw = 1.3 * unit, hh = 1.7 * unit;
+      for (std::size_t k = 0; k < view.items.size(); ++k) {
+        const Item& i = view.items[k];
+        if (k + 1 >= at && k <= at + 1) continue;
+        if (i.kind == Item::Kind::Arc) {
+          const double d = i.centre.Distance(c);
+          if (std::abs(d - i.radius) < 1.9 * unit) return false;
+        } else if (i.kind == Item::Kind::Text) {
+          if (!i.points.empty() && std::abs(i.points[0].Y() - c.Y()) < (i.height / 2 + 1.7) * unit &&
+              std::abs(i.points[0].X() - c.X()) < (0.3 * i.height * static_cast<double>(i.text.size()) / 2 + 1.3) * unit)
+            return false;
+        } else if (i.pen != draw::Pen::Grid && (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline)) {
+          for (std::size_t s = 0; s + 1 < i.points.size() + (i.closed ? 1 : 0); ++s) {
+            const gp_Pnt2d &a = i.points[s], &b = i.points[(s + 1) % i.points.size()];
+            double t0 = 0, t1 = 1;
+            const double p[4] = {a.X() - b.X(), b.X() - a.X(), a.Y() - b.Y(), b.Y() - a.Y()};
+            const double q[4] = {a.X() - c.X() + hw, c.X() + hw - a.X(), a.Y() - c.Y() + hh, c.Y() + hh - a.Y()};
+            bool hit = true;
+            for (int e = 0; e < 4 && hit; ++e) {
+              if (std::abs(p[e]) < 1e-12) hit = q[e] > 0;
+              else if (p[e] < 0) t0 = std::max(t0, q[e] / p[e]);
+              else t1 = std::min(t1, q[e] / p[e]);
+            }
+            if (hit && t0 < t1) return false;
+          }
+        }
+      }
+      return true;
+    };
+    const gp_Pnt2d from = word.points[0];
+    if (clear(from)) continue;
+    bool placed = false;
+    for (double by = 1.0; by <= std::max(back, on); by += 1.0) {
+      const bool ahead = by <= on && clear(from.Translated(u * (by * unit)));
+      if (!ahead && !(by <= back && clear(from.Translated(u * (-by * unit))))) continue;
+      const gp_Vec2d d = u * ((ahead ? by : -by) * unit);
+      word.points[0].Translate(d);
+      before.points[1].Translate(d);
+      after.points[0].Translate(d);
+      placed = true;
+      break;
+    }
+    if (placed) continue;
+    before.points[1] = after.points[1];
+    view.items.erase(view.items.begin() + static_cast<std::ptrdiff_t>(at), view.items.begin() + static_cast<std::ptrdiff_t>(at + 2));
+  }
+}
+}  // namespace
+
 void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw::View& view) {
   const double cutZ = spec.frame.Location().Z();
   double nextFloor = cutZ + 3000.0;
@@ -410,6 +562,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   // Lane sitefix2 (A-9): the construction set's words, placed once every line and symbol is drawn.
   std::vector<draw::View::BracingMark> fixtureWords;
   std::vector<PipeWords> pipeWords;
+  std::vector<std::size_t> pipeLetters;  // lane marks1: the pipes' V, G and M in the view's items
   int drawn = 0, unplaced = 0, givenPlaces = 0, otherProduct = 0;  // lane refcompare5
   int openReheat = 0;  // lane detailrest3
   if (spec.workInFull) paleServicesUnderlay(document, view);
@@ -566,13 +719,12 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       for (const draw::Item& i : view.items)
         for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
       const double margin = 3000.0;
-      int shown = 0;
       const int count = static_cast<int>(site.septicTanks.size());
       for (int k = 0; k < count; ++k) {
         const SepticTank& t = site.septicTanks[static_cast<std::size_t>(k)];
         const gp_Pnt2d c = uv(gp_Pnt(t.at[0], t.at[1], cutZ));
         if (x0 > x1 || c.X() < x0 - margin || c.X() > x1 + margin || c.Y() < y0 - margin || c.Y() > y1 + margin) continue;
-        const double hw = t.widthMm > 0 ? t.widthMm / 2 : 2.0 * unit, hl = t.lengthMm > 0 ? t.lengthMm / 2 : 1.2 * unit;
+        const double hw = t.widthMm > 0 ? t.widthMm / 2 : 4.4 * unit, hl = t.lengthMm > 0 ? t.lengthMm / 2 : 1.7 * unit;
         draw::Item box;
         box.kind = draw::Item::Kind::Polyline;
         box.pen = draw::Pen::Visible;
@@ -580,28 +732,23 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         box.points = {gp_Pnt2d(c.X() - hw, c.Y() - hl), gp_Pnt2d(c.X() + hw, c.Y() - hl), gp_Pnt2d(c.X() + hw, c.Y() + hl),
                       gp_Pnt2d(c.X() - hw, c.Y() + hl)};
         view.items.push_back(box);
-        draw::Item cross = box;  // the tank's mark: the box crossed
-        cross.kind = draw::Item::Kind::Line;
-        cross.closed = false;
-        cross.points = {box.points[0], box.points[2]};
-        view.items.push_back(cross);
-        cross.points = {box.points[1], box.points[3]};
-        view.items.push_back(cross);
+        if (hw >= 4.2 * unit && hl >= 1.6 * unit)  // lane marks1: its name in it (the crossed box is the 雨水ます)
+          for (draw::Item& i : draw::mepSymbol("mep_mark:septic_tank", c, unit))
+            if (i.kind == draw::Item::Kind::Text) view.items.push_back(std::move(i));
+        view.symbols.insert("mep_mark:septic_tank");
         draw::View::BracingMark mark;
         mark.at = gp_Pnt2d(c.X(), c.Y() + hl + 2.5 * unit);
         mark.target = gp_Pnt2d(c.X(), c.Y() + hl);  // lane drawpolish1
         mark.text = septicTankLabel(t, k, count) + "→" + (t.discharge.empty() ? std::string("放流先 未入力") : t.discharge);
         mark.height = markHeight;
         view.bracingMarks.push_back(mark);
-        ++shown;
       }
       view.calculationNotes.push_back(
-          std::string("汚水は浄化槽へ（法第31条第2項）") + (shown > 0 ? "：対角線の四角が浄化槽" : "") +
+          std::string("汚水は浄化槽へ（法第31条第2項）") +
           "。位置・放流先は配置図、汚物処理性能・処理対象人員・処理方式・各槽の有効容量は浄化槽の仕様書（表一（四））。");
     }
   }
-  // Lane mep1 段 2: the runs of this storey: each system its line (the manual's legend: 給水 一点鎖線に近い二点鎖線、給湯、
-  // 排水 太い実線、ガス 破線…; colour too), the legend's row its pipe and material (使用材料表), a run going up or down
+  // Lane mep1 段 2: the runs of this storey: each system its line (pipeStyle; colour too), the legend's row its pipe and material (使用材料表), a run going up or down
   // marked ○ (立て管・立上り), and its size and slope written by it.
   {
     const PlumbingData given = plumbingOf(document);
@@ -619,18 +766,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     std::set<int> basinsHere;  // lane housefix2: the basins the runs of this storey end at
     int basinsDrawn = 0;
     for (const PipeRun& r : serviceRunsIn(document)) {
-      draw::Item style;
-      style.kind = draw::Item::Kind::Line;
-      style.pen = draw::Pen::Visible;
-      if (r.system == "service") style.dash = 3, style.rgb = 0x0050B0;
-      else if (r.system == "water") style.dash = 1, style.rgb = 0x0050B0;
-      else if (r.system == "hot_water") style.dash = 3, style.rgb = 0xC00000;
-      else if (r.system == "drain") style.width = 0.35;
-      else if (r.system == "vent") style.dash = 2, style.rgb = 0x008000;
-      else if (r.system == "gas") style.pen = draw::Pen::Hidden, style.rgb = 0xA06000;
-      else if (r.system == "power") style.dash = 2, style.rgb = 0x9000A0;
-      else if (r.system == "reheat") style.dash = 2, style.width = 0.35, style.rgb = 0xC00000;  // lane detailrest3
-      if (r.system == "service" && spec.workInFull) style.dash = 1, style.width = 0.5;  // lane drawpolish3: not the 給湯管's line in black and white
+      draw::Item style = draw::pipeStyle(r.system);
       style.legend = legendOf(r.system);
       double longest = 0;
       gp_Pnt2d mid;
@@ -638,6 +774,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       bool any = false, riser = false, toldStorey = false;
       // The line is broken where words are (a room's name, a symbol's letters), as if they were written on white.
       const auto writeBroken = [&](const gp_Pnt2d& pa, const gp_Pnt2d& pb) {
+        std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> letters;  // lane marks1
         std::vector<std::pair<double, double>> inside;
         for (const auto& [lo, hi] : wordBoxes) {
           double t0 = 0.0, t1 = 1.0;
@@ -664,12 +801,19 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         }
         if (hidden > 0.8) inside.clear();
         double from = 0.0;
-        const auto put = [&](double u0, double u1) {
+        const auto put = [&](double u0, double u1, bool under = false) {
           if (u1 - u0 < 1e-6) return;
           draw::Item line = style;
           line.points = {gp_Pnt2d(pa.X() + (pb.X() - pa.X()) * u0, pa.Y() + (pb.Y() - pa.Y()) * u0),
                          gp_Pnt2d(pa.X() + (pb.X() - pa.X()) * u1, pa.Y() + (pb.Y() - pa.Y()) * u1)};
-          view.items.push_back(line);
+          if (under) view.items.push_back(line);
+          else
+            for (draw::Item& i : draw::pipeLine(style, line.points[0], line.points[1], unit)) {
+              if (i.kind == draw::Item::Kind::Text) pipeLetters.push_back(view.items.size());
+              if (i.kind == draw::Item::Kind::Text)
+                letters.push_back({i.points[0].Translated(gp_Vec2d(-1.3, -1.4) * unit), i.points[0].Translated(gp_Vec2d(1.3, 1.4) * unit)});
+              view.items.push_back(std::move(i));
+            }
         };
         const double whole = pa.Distance(pb);
         for (const auto& [i0, i1] : inside) {
@@ -679,12 +823,13 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           if (const double g0 = std::max(from, i0); (i1 - g0) * whole > 6.0 * unit) {
             const double width = style.width;
             style.width = 0.09;
-            put(g0, i1);
+            put(g0, i1, true);
             style.width = width;
           }
           from = std::max(from, i1);
         }
         if (from < 1.0) put(from, 1.0);
+        wordBoxes.insert(wordBoxes.end(), letters.begin(), letters.end());  // (the words after it keep clear of its letters)
       };
       std::vector<gp_Pnt> points = r.points;  // lane sheeteyes2: a run drawn to a kitchen's middle ends at its sink
       for (const FixtureEnd& end : fixtureEnds) {
@@ -788,9 +933,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       bool upright = false, fromBelow = false;
       if (r.points.size() > 1 && (r.system == "water" || r.system == "service" || r.system == "hot_water" || r.system == "drain" || r.system == "reheat")) {
         const auto join = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
-          draw::Item line = style;
-          line.points = {a, b};
-          view.items.push_back(line);
+          for (draw::Item& i : draw::pipeLine(style, a, b, unit)) view.items.push_back(std::move(i));
           along.segments.push_back({a, b});
         };
         for (const bool start : {true, false}) {
@@ -861,8 +1004,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     for (const DrainBasin& b : drainBasins(document)) {
       if (!basinsHere.count(b.number)) continue;
       const gp_Pnt2d c = uv(gp_Pnt(b.at[0], b.at[1], cutZ));
-      for (const double size : {1.6, 1.1})
-        for (draw::Item& i : draw::mepSymbol("mep_mark:drain", c, unit * size)) view.items.push_back(std::move(i));
+      for (draw::Item& i : draw::mepSymbol("mep_mark:" + b.kind, c, unit)) view.items.push_back(std::move(i));  // lane marks1
+      view.symbols.insert("mep_mark:" + b.kind);
       draw::View::BracingMark mark;
       mark.at = gp_Pnt2d(c.X(), c.Y() - 2.8 * unit);
       mark.target = c;  // lane drawreview6: a leader to the ます, not to the bare paper under it
@@ -871,7 +1014,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       view.bracingMarks.push_back(mark);
       ++basinsDrawn;
     }
-    if (basinsDrawn > 0) view.calculationNotes.push_back("二重の○はます（この図の排水の行き先。大きさ・深さは配置図と排水の計算書）。");
+    if (basinsDrawn > 0) view.calculationNotes.push_back("ますは、この図の排水の行き先（大きさ・深さは配置図と排水の計算書）。");
     if (runs > 0) {
       view.symbols.insert("mep_runs");
       view.calculationNotes.push_back("配管・配線の経路：" + std::to_string(runs) + " 本（線の種類は凡例。○は立て管・立上り。"
@@ -938,6 +1081,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     if (!here.empty())
       view.calculationNotes.push_back("要確認：配管が構造に当たる所 " + std::to_string(here.size()) + " か所：" + pipeClashGroups(here) + "。赤い○と番号の所（S は基礎・土台伏図のスリーブの番号）。どこで何を決めるかは「" + kPipeClashTitle + "」。");
   }
+  slidePipeLetters(pipeLetters, unit, view);
   if (spec.workInFull) placeServiceWords(pipeWords, fixtureWords, markHeight, unit, view);  // lane sitefix2 (A-9)
   // The points with words in their symbols: the plan's lines kept out of them.
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {

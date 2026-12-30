@@ -1,6 +1,7 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
 #include "GroundWork.h"
 #include "SillPacking.h"  // lane drawfix3
+#include "MaterialMark.h"
 #include "ThicknessText.h"  // lane drawreview5
 #include "WorkMarks.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
@@ -1231,11 +1232,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
             under.width = 0.13;
             under.points = {gp_Pnt2d(a, at(z0)), gp_Pnt2d(b, at(z0))};
             view.items.push_back(std::move(under));
-            if (auto zigzag = draw::insulationMark(gp_Pnt2d(a, at((z0 + z1) / 2)), gp_Pnt2d(b, at((z0 + z1) / 2)), thick, spec.paperScale, Modeler::insulationText(*slab))) {
-              zigzag->width = 0.13;
-              if (const int pattern = draw::insulationMarkPattern(Modeler::insulationText(*slab)); pattern != 0) view.hatchPatterns.insert(pattern);
-              view.items.push_back(std::move(*zigzag));
-            }
+            for (draw::Item& i : draw::insulationMark(gp_Pnt2d(a, at((z0 + z1) / 2)), gp_Pnt2d(b, at((z0 + z1) / 2)), thick, spec.paperScale, Modeler::insulationText(*slab)))
+              view.items.push_back(std::move(i));
+            if (const int pattern = draw::patternOf(draw::insulationMarkOf(Modeler::insulationText(*slab))); pattern != 0) view.hatchPatterns.insert(pattern);
           };
           double from = face;
           for (const auto& m : membersInBand(document, toLocal, z0, z1)) {
@@ -1289,11 +1288,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         band.closed = true;
         band.points = {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};
         view.items.push_back(std::move(band));
-        if (auto zigzag = draw::insulationMark(gp_Pnt2d(u0, (v0 + v1) / 2), gp_Pnt2d(u1, (v0 + v1) / 2), layer->thickness, spec.paperScale, Modeler::insulationText(*it->ceilingObject))) {
-          zigzag->width = 0.13;
-          if (const int pattern = draw::insulationMarkPattern(Modeler::insulationText(*it->ceilingObject)); pattern != 0) view.hatchPatterns.insert(pattern);
-          view.items.push_back(std::move(*zigzag));
-        }
+        for (draw::Item& i : draw::insulationMark(gp_Pnt2d(u0, (v0 + v1) / 2), gp_Pnt2d(u1, (v0 + v1) / 2), layer->thickness, spec.paperScale, Modeler::insulationText(*it->ceilingObject)))
+          view.items.push_back(std::move(i));
+        if (const int pattern = draw::patternOf(draw::insulationMarkOf(Modeler::insulationText(*it->ceilingObject))); pattern != 0) view.hatchPatterns.insert(pattern);
       }
       const auto code = symbols ? symbols->ceilingOf.find(it->openAbove ? it->ceilingRoom : it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
       // Lane sitefix1 (B-3): further in on the construction set's: at 600 the 軒桁's words stand under the ceiling, and the

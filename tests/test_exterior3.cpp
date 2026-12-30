@@ -189,6 +189,7 @@ TEST_F(Exterior3, ThePavingIsCutByTheThicknessesGiven) {
   const auto sheets = doc::exteriorPavingSheets(m.document());
   ASSERT_EQ(sheets.size(), 1u);
   EXPECT_DOUBLE_EQ(sheets[0].scale, 10.0);
+  EXPECT_EQ(sheets[0].view.hatchPatterns, (std::set<int>{8, 9, 10})) << "lane marks1: concrete, crushed stone and the ground, in the legend";
   const std::string s = words(set("construction"), "舗装の断面図");
   for (const char* part : {"表層 150", "砕石 120", "下地　厚さ 未入力", "目地：伸縮目地", "縁石：コンクリート", "勾配 2%", "再生砕石"}) EXPECT_TRUE(has(s, part)) << part << "\n" << s;
   EXPECT_TRUE(has(s, "厚さが 1 つも未入力で、描いていない物：")) << s;  // 舗1 and the 犬走り

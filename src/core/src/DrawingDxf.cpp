@@ -37,6 +37,7 @@ int penColor(Pen pen) {
     case Pen::FireCompartment: return 134;
     case Pen::Boundary: return 7;
     case Pen::Ground: return 7;
+    case Pen::Hatch: return 8;  // lane marks1
     case Pen::Insulation: return 5;  // A6-2: blue (the line's own colour on each entity)
   }
   return 7;
@@ -168,7 +169,7 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
   // Line types: dashes on paper, at the drawing's scale.
   o.code(0, "TABLE");
   o.code(2, "LTYPE");
-  o.code(70, 10);
+  o.code(70, 12);
   struct LT {
     const char* name;
     const char* text;
@@ -180,9 +181,11 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
                       {"DIVIDE", "Dash dot dot __ . . __ . .", penDashes(Pen::FireCompartment)},
                       {"DOT", "Dot . . . .", {0.4, 0.8}},  // lane hlast
                       {"DASHED", "Dashed ____ ____", {4.0, 1.2}},  // lane smallfix8
+                      {"CHAIN", "Dash dot ___ . ___ .", {4.0, 0.8, 0.5, 0.8}},  // lane marks1
+                      {"DASHED2", "Dashed __ __ __", {2.4, 0.9}},
                       {"HEIGHT_REVIEW", "Dashed __ __", penDashes(Pen::HeightReview)},
                       {"FIRE_LIMIT_3M", "Dashed ____ ____", penDashes(Pen::FireLimit3)},
-                      {"FIRE_LIMIT_5M", "Dash dot ____ . ____ .", penDashes(Pen::FireLimit5)},
+                      {"FIRE_LIMIT_5M", "Dash dot dot ____ . . ____ . .", penDashes(Pen::FireLimit5)},
                       {"BOUNDARY", "Long dash dot ______ . ______ .", penDashes(Pen::Boundary)}};
   for (const LT& t : types) {
     o.code(0, "LTYPE");
@@ -236,7 +239,10 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
     // words and fills too).
     const auto look = [&](bool line) {
       if (i.rgb >= 0) o.code(62, nearestAci(i.rgb));
-      if (line && i.dash != 0) o.code(6, i.dash == 1 ? "DIVIDE" : i.dash == 3 ? "DASHED" : "DOT");
+      if (line && i.dash != 0) {
+        static constexpr const char* kTypes[] = {"", "DIVIDE", "DOT", "DASHED", "CHAIN", "CONTINUOUS", "DASHED", "DASHED", "CHAIN", "DASHED2"};  // (Item::dash)
+        o.code(6, i.dash > 0 && i.dash <= 9 ? kTypes[i.dash] : "DOT");
+      }
     };
     switch (i.kind) {
       case Item::Kind::Line:

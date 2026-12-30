@@ -182,7 +182,7 @@ TEST_F(HLast, SitePlanDashesAreToldApartInTheLegend) {
       ++contactLines;
       EXPECT_EQ(i.dash, 2);
     }
-    if (i.legend.find("外壁後退ライン") != std::string::npos) EXPECT_EQ(i.dash, 1);
+    if (i.legend.find("外壁後退ライン") != std::string::npos) EXPECT_EQ(i.dash, 9);  // lane marks1
   }
   EXPECT_GT(roofs, 0);
   EXPECT_GT(contactLines, 0);

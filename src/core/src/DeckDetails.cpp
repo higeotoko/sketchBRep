@@ -262,7 +262,7 @@ void draw(const DetailContext& c, const Deck& d, PartialDetail& out, const std::
     const double level = std::max(surface(0), surface(inside)) + 45;
     const double b0 = inside + (wallRail ? 30 : 20), b1 = -30;
     for (double u = b0 + 40; u < b1 - 30; u += 400) s.timberEnd(u, surface(u), u + 35, level - 20);
-    for (double u = b0; u + 90 < b1; u += 96) s.timberEnd(u, level - 20, u + 90, level);
+    for (double u = b0; u + 90 < b1; u += 96) s.finishEnd(u, level - 20, u + 90, level);
     s.name(where(0.4), level - 10, {"防水の上の仕上げ " + finishWords});
   } else {
     s.name(where(0.36), surface(where(0.36)), {"防水の上の仕上げ " + given(finishWords)});

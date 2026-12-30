@@ -237,16 +237,8 @@ void Sheet::dim(double u0, double v0, double u1, double v1, double du, double dv
   view.dimensions.push_back({gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v1), gp_Vec2d(du, dv), text.empty() ? figure(std::hypot(u1 - u0, v1 - v0)) : text});
 }
 void Sheet::breaks(double u0, double v0, double u1, double v1) {
-  const gp_Pnt2d a(u0, v0), b(u1, v1);
-  gp_Vec2d t(a, b);
-  const double length = t.Magnitude();
-  if (length < 1) return;
-  t /= length;
-  const gp_Vec2d n(-t.Y(), t.X());
-  const double z = std::min(1.2 * k, length / 6), over = 1.5 * k;
-  const gp_Pnt2d m = a.Translated(t * (length / 2));
-  path({a.Translated(t * -over), m.Translated(t * -z), m.Translated(t * (-z * 0.4) + n * z * 1.6), m.Translated(t * (z * 0.4) - n * z * 1.6), m.Translated(t * z),
-        b.Translated(t * over)}, false, 0.18, 0, Pen::Text);
+  if (std::hypot(u1 - u0, v1 - v0) < 1) return;
+  path(draw::breakLineOf(gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v1), k), false, draw::kMarkWidth, 0, Pen::Text);
 }
 void Sheet::clear(const Points& loop, std::size_t from) {
   draw::hardware::hide(view, loop, from);
@@ -267,8 +259,15 @@ void Sheet::timberEnd(double u0, double v0, double u1, double v1, bool example) 
   if (!example) clear(u0, v0, u1, v1);
   const double width = example ? kThin * 1.4 : kHeavy;
   const int dash = example ? 1 : 0;
-  path({gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)}, true, width, dash);
-  line(u0, v0, u1, v1, kThin, dash), line(u1, v0, u0, v1, kThin, dash);
+  const Points loop{gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};
+  path(loop, true, width, dash);
+  if (example) line(u0, v0, u1, v1, kThin, dash), line(u1, v0, u0, v1, kThin, dash);
+  else mark(loop, draw::MarkOf::Timber);
+}
+void Sheet::finishEnd(double u0, double v0, double u1, double v1) {
+  const Points loop{gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};
+  slab(loop);
+  mark(loop, draw::MarkOf::TimberFinish);
 }
 void Sheet::board(double u0, double v0, double u1, double v1, double width) {
   slab({gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)}, width);
@@ -288,50 +287,25 @@ void Sheet::board(double u0, double v0, double u1, double v1, double width) {
 }
 void Sheet::plywood(double u0, double v0, double u1, double v1) {
   slab({gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)}, 0.35);
-  const bool upright = v1 - v0 > u1 - u0;
-  const double across = upright ? u1 - u0 : v1 - v0;
-  const int n = across < 0.9 * k ? 0 : across < 1.6 * k ? 1 : 2;
-  for (int i = 1; i <= n; ++i) {
-    const double c = across * i / (n + 1);
-    if (upright) line(u0 + c, v0, u0 + c, v1, kGrain);
-    else line(u0, v0 + c, u1, v0 + c, kGrain);
-  }
+  mark({gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)}, draw::MarkOf::Plywood);
 }
 void Sheet::slab(const Points& loop, double width) {
   clear(loop);
   path(loop, true, width);
 }
+void Sheet::mark(const Points& loop, draw::MarkOf material) {
+  std::vector<Item> lines = draw::markItems(draw::materialMark({loop}, material, k), draw::markWidth(material));
+  if (lines.empty()) return;
+  view.hatchPatterns.insert(draw::patternOf(material));
+  for (Item& i : lines) view.items.push_back(std::move(i));
+}
 void Sheet::concrete(const Points& loop) {
   slab(loop);
-  double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
-  for (const gp_Pnt2d& p : loop) u0 = std::min(u0, p.X()), v0 = std::min(v0, p.Y()), u1 = std::max(u1, p.X()), v1 = std::max(v1, p.Y());
-  const double step = 14.0 * k;
-  for (double c = u0 - v1 + step * 0.4; c < u1 - v0; c += step)
-    for (int n = -1; n <= 1; ++n) {  // u - v = c
-      const double cc = c + n * 1.3 * k;
-      std::vector<double> at;
-      for (std::size_t i = 0; i < loop.size(); ++i) {
-        const gp_Pnt2d &a = loop[i], &b = loop[(i + 1) % loop.size()];
-        const double fa = a.X() - a.Y() - cc, fb = b.X() - b.Y() - cc;
-        if ((fa > 0) != (fb > 0)) at.push_back(a.X() + (b.X() - a.X()) * fa / (fa - fb));
-      }
-      std::sort(at.begin(), at.end());
-      for (std::size_t i = 0; i + 1 < at.size(); i += 2) line(at[i], at[i] - cc, at[i + 1], at[i + 1] - cc, kGrain);
-    }
+  mark(loop, draw::MarkOf::Concrete);
 }
 void Sheet::mortar(const Points& loop) {
   slab(loop, 0.25);
-  double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
-  for (const gp_Pnt2d& p : loop) u0 = std::min(u0, p.X()), v0 = std::min(v0, p.Y()), u1 = std::max(u1, p.X()), v1 = std::max(v1, p.Y());
-  int row = 0;
-  for (double v = v0 + 0.9 * k; v < v1 - 0.3 * k; v += 1.1 * k, ++row)
-    for (double u = u0 + (row % 2 ? 1.6 : 0.8) * k; u < u1 - 0.4 * k; u += 2.3 * k) {
-      const auto inside = alongCut({loop}, true, u);
-      if (inside.empty() || v < inside.front().lo + 0.3 * k || v > inside.back().hi - 0.3 * k) continue;
-      Points p;
-      for (int n = 0; n < 6; ++n) p.push_back(gp_Pnt2d(u + 0.1 * k * std::cos(n * kPi / 3), v + 0.1 * k * std::sin(n * kPi / 3)));
-      black(std::move(p));
-    }
+  mark(loop, draw::MarkOf::Plaster);
 }
 void Sheet::screw(double u, double v, double du, double dv, double length, double d) {
   const double m = std::hypot(du, dv);

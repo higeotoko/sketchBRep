@@ -237,6 +237,7 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
       end = u + span + gap + terraceNames;
     }
     view.items = ink.take();
+    view.hatchPatterns = ink.patterns();
     const double zero = setLevelDatum(document, view);  // the set's one ±0
     view.levels.push_back({gl, "GL", gl - zero});
     if (floorTop > gl + 1.0) view.levels.push_back({floorTop, "床の上端", floorTop - zero});

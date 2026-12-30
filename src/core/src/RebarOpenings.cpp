@@ -116,7 +116,7 @@ std::optional<Panel> passagePanel(const Plan& plan, const json& passage, const s
   p.dimension(P(-half, o0), P(-half, o1), gp_Vec2d(-(std::max(shown.reach(), plan.mat ? shown.left : 0.0) - half) - p.U(6), 0), figure(h));
   if (!fromTop && room > 1) p.dimension(P(-half, o1), P(-half, sh), gp_Vec2d(-(std::max(shown.reach(), plan.mat ? shown.left : 0.0) - half) - p.U(6), 0), figure(room));
   p.drawBars();
-  if (!fromTop) p.ink.fill(p.detail.hole, 0xFFFFFF), p.ink.body(p.detail.hole, Mark::None, {}, 0.25);
+  if (!fromTop) p.ink.body(p.detail.hole, Mark::None, {}, 0.25);
   else p.ink.path(Pen::Visible, {P(-half, o0), P(-half, sh), P(half, sh), P(half, o0)}, false);
   p.breakOpen();
   p.ink.body(p.detail.concrete, Mark::Concrete, p.detail.open);
@@ -314,7 +314,6 @@ std::optional<Panel> sleevePanel(const Document& document, const Plan& plan, con
     }
   }
   p.drawBars();
-  p.ink.fill(p.detail.hole, 0xFFFFFF);
   if (2 * R >= p.U(7)) p.ink.words(P(0, z), figure(all.dia) + "φ", 1);
   p.ink.body(p.detail.hole, Mark::None, {}, 0.35);
   if (!flat) p.ink.line(Pen::Visible, P(-half, 0), P(half, 0));

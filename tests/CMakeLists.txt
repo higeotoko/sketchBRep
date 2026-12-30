@@ -201,6 +201,7 @@ add_executable(sbr_core_tests
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_rebardraw1.cpp  # docs/lanes/rebardraw1.md
+  test_marks1.cpp  # docs/lanes/marks1.md
   test_rebarcorner1.cpp  # docs/lanes/rebarcorner1.md
   test_hfinish.cpp  # lane hfinish
   test_colsize.cpp  # lane colsize

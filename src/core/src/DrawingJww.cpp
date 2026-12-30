@@ -116,11 +116,12 @@ JwPen jwPen(Pen pen) {
     case Pen::HeightLimit: return {4, 1, 11};
     case Pen::HeightReview: return {3, 2, 12};
     case Pen::FireLimit3: return {3, 2, 13};
-    case Pen::FireLimit5: return {3, 5, 14};
+    case Pen::FireLimit5: return {3, 7, 14};  // lane marks1: 二点鎖線
     case Pen::FireCompartment: return {7, 7, 15};
     case Pen::Boundary: return {2, 5, 0, 1};
     case Pen::Ground: return {5, 1, 1, 1};  // docs/303: group 1 layer 1
     case Pen::Insulation: return {6, 1, 2, 1};  // A6-2: the 断熱ライン, group 1 layer 2
+    case Pen::Hatch: return {1, 1, 3, 1};  // lane marks1: the materials' marks, group 1 layer 3
   }
   return {2, 1, 1};
 }
@@ -195,7 +196,7 @@ void header(Archive& a, const Sheet& sheet, const OwnColors& own) {
   a.u32(0); a.f64(15.0); a.f64(5.0); a.f64(5.0); a.f64(0); a.f64(0);  // scale marks (off)
   for (int g = 0; g < 16; ++g) {
     for (int l = 0; l < 16; ++l)
-      a.str(g == 0 ? kLayerNames[l] : g == 1 && l == 0 ? "敷地境界" : g == 1 && l == 1 ? "地盤" : g == 1 && l == 2 ? "断熱ライン" : "");
+      a.str(g == 0 ? kLayerNames[l] : g == 1 && l == 0 ? "敷地境界" : g == 1 && l == 1 ? "地盤" : g == 1 && l == 2 ? "断熱ライン" : g == 1 && l == 3 ? "材料の印" : "");
   }
   for (int g = 0; g < 16; ++g) a.str(g == 0 ? sheet.title : "");
   a.f64(0); a.f64(36.0); a.u32(0); a.f64(0);  // shadow: height, latitude, 9-15h, wall
@@ -414,7 +415,10 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
     else if (e.kind == Element::Text && e.pen == Pen::Text) pen.color = 2;
     if (e.dash == 1) pen.type = 7;  // lane hlast: 二点鎖線
     if (e.dash == 2) pen.type = 4;  // lane hlast: 点線
-    if (e.dash == 3) pen.type = 3;  // lane smallfix8: 長い破線 (点線2)
+    if (e.dash == 3 || e.dash == 6 || e.dash == 7) pen.type = 3;  // lane smallfix8: 長い破線 (点線2)
+    if (e.dash == 4 || e.dash == 8) pen.type = 5;  // lane marks1: 一点鎖線
+    if (e.dash == 5) pen.type = 1;
+    if (e.dash == 9) pen.type = 2;
     switch (e.kind) {
       case Element::Line:
         a.object("CDataSen");

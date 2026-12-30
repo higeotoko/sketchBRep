@@ -8,7 +8,7 @@
 
 namespace sbr::draw {
 namespace {
-constexpr int kInk = 0x000000, kConcrete = 0xE2E2E2, kPlain = 0xEEEEEE, kWhite = 0xFFFFFF, kSteel = 0xFFFFFF;
+constexpr int kInk = 0x000000;
 double crossed(const gp_Pnt2d& o, const gp_Pnt2d& a, const gp_Pnt2d& b) {
   return (a.X() - o.X()) * (b.Y() - o.Y()) - (a.Y() - o.Y()) * (b.X() - o.X());
 }
@@ -175,78 +175,18 @@ void SectionInk::fill(const Loop& loop, int rgb) {
   fills_.push_back(std::move(i));
 }
 
-void SectionInk::inside(const Mask& m, Pen pen, const gp_Pnt2d& a, const gp_Pnt2d& b, double width) {
-  for (const auto& [p, q] : shown(a, b, &m)) {
-    if (p.Distance(q) < 0.15 * s_) continue;
-    Item i;
-    i.kind = Item::Kind::Line;
-    i.pen = pen;
-    i.points = {p, q};
-    i.width = width;
-    lines_.push_back(std::move(i));
-  }
+void SectionInk::marks(const MarkLines& lines, Material material, double width) {
+  // What is in front hides them, as every line; the pieces left that are specks go.
+  for (const auto& [a, b] : lines)
+    for (const auto& [p, q] : shown(a, b)) {
+      if (p.Distance(q) < 0.15 * s_) continue;
+      for (Item& i : markItems({{p, q}}, width)) lines_.push_back(std::move(i));
+      if (const int n = patternOf(material)) patterns_.insert(n);
+    }
 }
 
 void SectionInk::marks(const Loop& loop, Material material) {
-  const Mask m = maskOf(loop);
-  const double thin = 0.1;
-  switch (material) {
-    case Material::Concrete: {
-      // 鉄筋コンクリート: three slanted strokes, here and there.
-      const double dx = paper(17), dy = paper(8.5), len = paper(4.2), gap = paper(0.9);
-      int row = 0;
-      for (double y = m.y0 + paper(2.0); y < m.y1; y += dy, ++row)
-        for (double x = m.x0 + paper(2.5) + (row % 2) * dx / 2; x < m.x1; x += dx)
-          for (int k = 0; k < 3; ++k) inside(m, Pen::Visible, {x + k * gap, y}, {x + k * gap + len * 0.707, y + len * 0.707}, thin);
-      break;
-    }
-    case Material::PlainConcrete: {  // small rings of the aggregate as short strokes, close together
-      const double dx = paper(4.0), y = (m.y0 + m.y1) / 2, r = std::min(paper(0.5), (m.y1 - m.y0) / 5);
-      int k = 0;
-      for (double x = m.x0 + paper(1.5); x < m.x1 - r; x += dx, ++k) {
-        const double at = y + (k % 2 ? r : -r) * 0.8;
-        Loop t{{x - r, at - r * 0.7}, {x + r, at - r * 0.7}, {x, at + r}};
-        for (std::size_t i = 0; i < 3; ++i) inside(m, Pen::Visible, t[i], t[(i + 1) % 3], thin);
-      }
-      break;
-    }
-    case Material::Gravel: {  // 割栗・砕石: stones stood on edge, leaning each way in turn
-      const double h = m.y1 - m.y0, w = std::clamp(h * 0.55, paper(1.6), paper(3.4));
-      int k = 0;
-      for (double x = m.x0; x < m.x1; x += w, ++k) {
-        const double lean = (k % 2 ? 1 : -1) * w * 0.28, cx = x + w / 2, cy = (m.y0 + m.y1) / 2;
-        Loop stone;
-        for (int a = 0; a < 14; ++a) {
-          const double t = 2 * M_PI * a / 14, v = std::sin(t);
-          stone.emplace_back(cx + w * 0.46 * std::cos(t) + lean * v, cy + h * 0.47 * v);
-        }
-        for (std::size_t i = 0; i < stone.size(); ++i) inside(m, Pen::Visible, stone[i], stone[(i + 1) % stone.size()], thin);
-      }
-      break;
-    }
-    case Material::Insulation: {  // 断熱材: a zigzag from face to face along it
-      const bool upright = m.y1 - m.y0 > m.x1 - m.x0;
-      const double across = upright ? m.x1 - m.x0 : m.y1 - m.y0, along = upright ? m.y1 - m.y0 : m.x1 - m.x0;
-      const int n = std::max(2, static_cast<int>(std::round(along / std::max(across * 0.6, paper(1.6)))));
-      for (int k = 0; k < n; ++k) {
-        const double a = along * k / n, b = along * (k + 1) / n, p = k % 2 ? across : 0, q = k % 2 ? 0 : across;
-        if (upright) inside(m, Pen::Visible, {m.x0 + p, m.y0 + a}, {m.x0 + q, m.y0 + b}, 0.13);
-        else inside(m, Pen::Visible, {m.x0 + a, m.y0 + p}, {m.x0 + b, m.y0 + q}, 0.13);
-      }
-      break;
-    }
-    case Material::Timber:  // 構造材の断面
-      inside(m, Pen::Visible, {m.x0, m.y0}, {m.x1, m.y1}, 0.13);
-      inside(m, Pen::Visible, {m.x0, m.y1}, {m.x1, m.y0}, 0.13);
-      break;
-    case Material::Packing: {
-      const double step = paper(1.2), h = m.y1 - m.y0;
-      for (double x = m.x0 - h; x < m.x1; x += step) inside(m, Pen::Visible, {x, m.y0}, {x + h, m.y1}, 0.13);
-      break;
-    }
-    case Material::Steel:
-    case Material::None: break;
-  }
+  marks(materialMark({loop}, material, s_), material, material == Material::Concrete && bars_ ? kMarkWidthOverBars : 0);
 }
 
 void SectionInk::body(const Loop& loop, Material material, const std::vector<std::size_t>& open, double width) {
@@ -269,45 +209,60 @@ void SectionInk::body(const Loop& loop, Material material, const std::vector<std
     }
     if (run.size() > 1) path(Pen::Cut, run, false, width);
   }
-  switch (material) {
-    case Material::Concrete: fill(loop, kConcrete); break;
-    case Material::PlainConcrete: fill(loop, kPlain); break;
-    case Material::Steel: fill(loop, kSteel); break;
-    case Material::None: break;
-    default: fill(loop, kWhite);
-  }
   hide(loop);
 }
 
 void SectionInk::bar(const BarShape& b) {
   if (b.outline.size() < 3) return;
-  if (b.cut) {
+  bars_ = true;
+  if (b.cut && s_ >= 15) {
+    // Lane marks1: too small to tell their sizes by eye: each by its sign, D10 a dot, D13 ×, D16 a ring with a stroke (建築の
+    // 標準図の鉄筋の記号); the others in their own size.
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const gp_Pnt2d& p : b.outline) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+    const gp_Pnt2d c((x0 + x1) / 2, (y0 + y1) / 2);
+    const double dia = x1 - x0;
+    const auto round = [&](double r) {
+      Loop l;
+      for (int k = 0; k < 16; ++k) l.push_back(c.Translated(gp_Vec2d(std::cos(k * M_PI / 8), std::sin(k * M_PI / 8)) * r));
+      return l;
+    };
+    if (dia > 11.5 && dia < 17.5) {
+      const double r = paper(0.6), k = r * std::sqrt(0.5);
+      line(Pen::Visible, c.Translated(gp_Vec2d(-k, -k)), c.Translated(gp_Vec2d(k, k)), 0.18);
+      if (dia < 14.5) line(Pen::Visible, c.Translated(gp_Vec2d(-k, k)), c.Translated(gp_Vec2d(k, -k)), 0.18);
+      else path(Pen::Visible, round(r), true, 0.18);
+      hide(round(r));
+      return;
+    }
+    fill(dia <= 11.5 ? round(paper(0.3)) : b.outline, kInk);
+    if (dia <= 11.5) {
+      hide(round(paper(0.3)));
+      return;
+    }
+    path(Pen::Visible, b.outline, true, 0.1);
+  } else if (b.cut) {
     fill(b.outline, kInk);
     path(Pen::Visible, b.outline, true, 0.1);
   } else {
     for (const auto& [p, q] : b.ribs) line(Pen::Visible, p, q, 0.08);
     path(Pen::Visible, b.outline, true, 0.18);
-    fill(b.outline, kWhite);
   }
   hide(b.outline);
 }
 
-void SectionInk::groundMark(const gp_Pnt2d& a, const gp_Pnt2d& b) {
-  const double y = a.Y(), x0 = std::min(a.X(), b.X()), x1 = std::max(a.X(), b.X());
-  const double len = paper(2.2), gap = paper(0.8), step = paper(6.5);
-  for (double x = x0 + paper(0.6); x < x1; x += step)
-    for (int k = 0; k < 3 && x + k * gap < x1; ++k) line(Pen::Visible, {x + k * gap + len * 0.5, y}, {x + k * gap - len * 0.2, y - len * 0.7}, 0.13);
+void SectionInk::layers(const Loop& top, double thickness, Material material, double width) {
+  const Loop loop = layerUnder(top, thickness);
+  marks(layerMark(top, thickness, material, s_), material);
+  body(loop, Material::None, {}, width);
 }
 
+void SectionInk::groundMark(const gp_Pnt2d& a, const gp_Pnt2d& b) { groundMark(a.X() <= b.X() ? Loop{a, b} : Loop{b, a}); }
+
+void SectionInk::groundMark(const Loop& surface) { marks(draw::groundMark(surface, s_), Material::Ground); }
+
 void SectionInk::breakLine(const gp_Pnt2d& a, const gp_Pnt2d& b) {
-  const gp_Vec2d d(a, b);
-  const double l = d.Magnitude();
-  if (l < 1e-6) return;
-  const gp_Vec2d u = d / l, n(-u.Y(), u.X());
-  const double past = paper(2.0), z = std::min(paper(2.2), l / 4);
-  const gp_Pnt2d m = a.Translated(d * 0.5);
-  path(Pen::Visible, {a.Translated(u * -past), m.Translated(u * -z), m.Translated(u * (-z / 2) + n * z), m.Translated(u * (z / 2) - n * z), m.Translated(u * z), b.Translated(u * past)},
-       false, 0.13);
+  if (const Loop l = breakLineOf(a, b, s_); !l.empty()) path(Pen::Visible, l, false, 0.13);
 }
 
 void SectionInk::words(const gp_Pnt2d& at, const std::string& text, int hAlign, int vAlign, double height, double angle) {
@@ -349,8 +304,8 @@ void SectionInk::names(std::vector<Name> all, double x, double width, double top
   if (all.empty()) return;
   // A name's leader ends on something drawn: one inside a part goes to that part's nearest edge (leader_off_target).
   for (Name& n : all) {
-    double any = 1e300, best = 1e300;
-    gp_Pnt2d edge = n.at;
+    double any = 1e300, best = 1e300, marked = 1e300;
+    gp_Pnt2d edge = n.at, mark = n.at;
     std::vector<gp_Vec2d> sides;  // to the lines round it, as the sheet's check sees them
     for (const Item& i : lines_)
       for (std::size_t k = 0; k + 1 < i.points.size() + (i.closed ? 1 : 0); ++k) {
@@ -362,12 +317,15 @@ void SectionInk::names(std::vector<Name> all, double x, double width, double top
         any = std::min(any, away);
         if (away > 1e-9 && away < paper(2.0) && t > 0 && t < 1) sides.push_back(gp_Vec2d(n.at, on) / away);
         if (i.pen == Pen::Cut && away < best) best = away, edge = on;
+        if (i.pen == Pen::Hatch && away < marked) marked = away, mark = on;
       }
     // (between two lines: in a bar or a layer, which is what is named)
     bool inside = false;
     for (std::size_t a = 0; a < sides.size() && !inside; ++a)
       for (std::size_t b = a + 1; b < sides.size() && !inside; ++b) inside = sides[a].Dot(sides[b]) < -0.99;
-    if (any > paper(0.25) && !inside && best < paper(12)) n.at = edge;
+    // Lane marks1: well inside a part, on its material's mark: at its edge the leader would name the part beside it as well.
+    if (any > paper(0.25) && !inside && best > paper(2.0) && marked < paper(2.0)) n.at = mark;
+    else if (any > paper(0.25) && !inside && best < paper(12)) n.at = edge;
   }
   const double h = 2.5, row = paper(h * 1.45), gap = paper(1.6), run = paper(3.0);
   std::vector<std::vector<std::string>> lines;
@@ -415,7 +373,7 @@ std::vector<Item> SectionInk::take() {
   for (const Item& i : front_)
     if (i.kind == Item::Kind::Text) texts.push_back(&i);
   for (const Item& i : lines_) {
-    if (i.kind != Item::Kind::Line || i.points.size() != 2 || !(i.pen == Pen::Hidden || (i.pen == Pen::Visible && i.width > 0 && i.width < 0.11))) {
+    if (i.kind != Item::Kind::Line || i.points.size() != 2 || !(i.pen == Pen::Hidden || i.pen == Pen::Hatch || (i.pen == Pen::Visible && i.width > 0 && i.width < 0.11))) {
       out.push_back(i);
       continue;
     }

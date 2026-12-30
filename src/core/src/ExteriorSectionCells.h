@@ -4,10 +4,12 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "MarkPlacing.h"
+#include "MaterialMark.h"
 #include "sbr/doc/ExteriorWorks.h"
 #include "sbr/draw/Drawing.h"
 
@@ -22,6 +24,7 @@ inline constexpr double kClear = 4.0;  // what a value on its line needs beside 
 inline constexpr double kPaperWidth = 374.0, kPaperHeight = 193.0;  // A3's drawing less the notes and the caption (as JoineryElevations.cpp)
 
 struct Cell {
+  std::set<int> patterns;       // the marks drawn in it (the legend)
   std::string marks, title;     // 「塀1・塀3」, what it is
   std::vector<Item> items;      // x 0: the middle of the wall; z 0: the ground
   std::vector<draw::DimensionMark> dims;
@@ -61,10 +64,28 @@ struct Page {
   }
   // An edge that is not known: a zigzag across the end of what goes on.
   void broken(double x, double z0, double z1, double sp) {
-    const double m = (z0 + z1) / 2, s = std::min(1.2 * sp, (z1 - z0) / 4);
-    line(x, z0, x, m - s), line(x, m - s, x + s, m), line(x + s, m, x - s, m), line(x - s, m, x, m + s), line(x, m + s, x, z1);
+    across({x, z0}, {x, z1}, sp);
+  }
+  void across(const gp_Pnt2d& a, const gp_Pnt2d& b, double sp) {  // (MaterialMark.h, within the edge: other lines end at it)
+    std::vector<gp_Pnt2d> l = draw::breakLineOf(a, b, sp);
+    if (l.empty()) return;
+    l.front() = a, l.back() = b;
+    for (std::size_t k = 0; k + 1 < l.size(); ++k) line(l[k].X(), l[k].Y(), l[k + 1].X(), l[k + 1].Y(), draw::kMarkWidth);
   }
 };
+// The marks of what is cut and of the ground (lane marks1, MaterialMark.h), told to the legend.
+inline void addMark(Cell& c, const draw::MarkLines& lines, draw::MarkOf material) {
+  if (lines.empty()) return;
+  c.patterns.insert(draw::patternOf(material));
+  for (Item& i : draw::markItems(lines)) c.items.push_back(std::move(i));
+}
+inline void addMark(Cell& c, double x0, double z0, double x1, double z1, draw::MarkOf material, double sp) {
+  addMark(c, draw::materialMark({{{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}}}, material, sp), material);
+}
+inline void groundLine(Cell& c, double x0, double x1, double sp) {
+  Page{c.items}.line(x0, 0, x1, 0, 0.5, Pen::Ground);
+  addMark(c, draw::groundMark({{x0, 0}, {x1, 0}}, sp), draw::MarkOf::Ground);
+}
 // A dimension whose value has no room on its line: the line alone, and the value led out level from the line's middle, away from
 // what is measured (a footing's 300 written past the line's end was read as a height over the ground).
 inline void upright(Cell& c, double x, double z0, double z1, double off, double sp, const std::string& given = {}) {
@@ -96,12 +117,8 @@ inline void level(Cell& c, double x0, double x1, double z, double off, double sp
   c.items.back().vAlign = 1;
 }
 inline void ground(Cell& c, double half, double left, double right, double sp) {
-  Page p{c.items};
-  for (const auto& [a, b] : {std::pair{-left, -half}, std::pair{half, right}}) {
-    if (b - a < 1.0) continue;
-    p.line(a, 0, b, 0, 0.35);
-    for (double x = a + 1.0 * sp; x < b - 0.5 * sp; x += 2.5 * sp) p.line(x, 0, x - 1.0 * sp, -1.0 * sp);
-  }
+  for (const auto& [a, b] : {std::pair{-left, -half}, std::pair{half, right}})
+    if (b - a >= 1.0) groundLine(c, a, b, sp);
 }
 
 // By characters (Japanese has no spaces), a number whole; what must not begin a line (「・」「、」「）」) hangs on the one before.
@@ -160,6 +177,7 @@ inline void layOut(std::vector<Cell>& cells, double sp, std::vector<ExteriorSect
     for (std::size_t k = next; k < end; ++k) {
       Cell& c = cells[k];
       const gp_Vec2d by(x + c.left, groundAt);
+      v.hatchPatterns.insert(c.patterns.begin(), c.patterns.end());
       for (Item i : c.items) {
         for (gp_Pnt2d& p : i.points) p.Translate(by);
         v.items.push_back(std::move(i));

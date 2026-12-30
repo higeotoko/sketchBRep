@@ -285,7 +285,6 @@ BarDetail stepPassageAt(const json& in, const StepPassage& p, int count, double 
   } else open.push_back("脇の縦筋");
   for (const StemBar& b : made.bars) ink.bar(b.shape);
   ink.line(Pen::Cut, P(-half, 0), P(half, 0), 0.5);
-  ink.fill(made.hole, 0xFFFFFF);
   ink.body(made.hole, draw::SectionInk::Material::None);
   if (high > 1) {  // behind the wall
     ink.line(Pen::Hidden, P(-half, high), P(half, high));
@@ -315,6 +314,7 @@ BarDetail stepPassageAt(const json& in, const StepPassage& p, int count, double 
   }
   ink.names(names, half + gap, namesWide, top + U(4), -thick - U(4));
   view.items = ink.take();
+  view.hatchPatterns = ink.patterns();
   *width = 2 * half + gap + namesWide + left, *height = top + thick + U(28);
   std::string words;
   for (const std::string& o : open) words += (words.empty() ? "" : "・") + o;

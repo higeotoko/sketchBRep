@@ -161,9 +161,9 @@ TEST(OpeningSymbols, SlidingDoorsAndThePlanDrawing) {
   a.ok("set_opening_fittings", {{"host", host}, {"openings", {2}}, {"fitting", {{"type", "sliding_double"}}}});
   sbr::draw::SymbolOptions at1100;
   at1100.z = 1100;
-  // 引違い: two leaves (4 lines each) on two tracks, each with an arrow (3 lines).
+  // 引違い: two leaves (4 lines each) on two tracks and the short line where they meet (lane marks1: no arrows).
   const auto edges = sbr::draw::openingSymbols(a.modeler.document(), at1100);
-  ASSERT_EQ(edges.size(), 14u);
+  ASSERT_EQ(edges.size(), 9u);
   int leafSides = 0;
   for (const TopoDS_Edge& e : edges)
     if (std::abs(length(e) - (800 + 2 * 25)) < 1e-6) ++leafSides;  // half the width + overlaps

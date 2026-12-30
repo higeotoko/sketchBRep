@@ -393,8 +393,9 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
       } else if (type == "sliding_double") {
         box(-w / 2 - kOverlap, kOverlap, t / 2 - kTrack, kLeaf);
         box(-kOverlap, w / 2 + kOverlap, t / 2 + kTrack, kLeaf);
-        arrow(-w / 4, t / 2 - kTrack, 1);
-        arrow(w / 4, t / 2 + kTrack, -1);
+        // Lane marks1: a short line across where the two meet, no arrows (both leaves go both ways).
+        const double half = std::max(0.6 * options.paper, kTrack + kLeaf / 2 + 0.3 * options.paper);
+        out.push_back(line(at(0, t / 2 - half), at(0, t / 2 + half)));
       } else if (type == "sliding_bi") {
         box(-w / 2 - kOverlap, 0, t / 2, kLeaf);
         box(0, w / 2 + kOverlap, t / 2, kLeaf);

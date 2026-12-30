@@ -57,9 +57,10 @@ enum class Pen {
   FireCompartment,
   Boundary,  // docs/297: the site's boundary (thick dash-dot: heavier than the reference lines, not a wall)
   Ground,    // docs/303: the ground line (GL) in elevations and sections (extra thick, solid)
-  Insulation  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン, a coloured thick line along the insulation, unbroken
+  Insulation,  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン, a coloured thick line along the insulation, unbroken
+  Hatch       // lane marks1: the materials' marks in the cuts (thin), in a layer of their own
 };
-constexpr int kPenCount = 19;
+constexpr int kPenCount = 20;
 const char* penLayerName(Pen pen);  // layer names in DXF ("CUT", ...)
 
 struct Item {
@@ -101,8 +102,9 @@ struct Item {
   double width = 0.0;
   // Lane hlast (例題H の 3 回目の比べ 申9): where one pen draws lines of different meaning (the site plan's hidden lines:
   // the roofs seen from above, the wall setback's limit line, the building's ground contact), each its own dashes and
-  // its own row in the legend: `dash` 0 the pen's own, 1 dash-dot-dot (二点鎖線), 2 dots (点線), 3 long dashes (長い破線, lane smallfix8); `legend` the row's
-  // words (empty: the pen's own row).
+  // its own row in the legend: `dash` 0 the pen's own, 1 dash-dot-dot (二点鎖線), 2 dots (点線), 3 long dashes (長い破線, lane smallfix8), lane marks1: 4 chain (給水),
+  // 5 unbroken with strokes (給湯), 6 dashes with V (通気), 7 with G (ガス), 8 chain with M (引込み; pipeLine draws the
+  // strokes and letters), 9 short dashes (外壁後退); `legend` the row's words (empty: the pen's own row).
   int dash = 0;
   std::string legend;
   // Lane drawpolish1: the small circle at a leader's tip, which is to be on what the words name (a drawn line or symbol):
@@ -126,8 +128,9 @@ inline constexpr const char* kCeilingPatternLegend = "天井の仕上の模様�
 // Not a pattern: the other words keep off these lines, and the sheet check counts them.
 inline constexpr const char* kUnderlayLegend = "下図の線：";
 inline bool isUnderlay(const Item& item) { return item.legend.rfind(kUnderlayLegend, 0) == 0; }
+// Lane marks1: and the materials' marks in the cuts.
 inline bool isFloorPattern(const Item& item) {
-  return item.legend.rfind(kFloorPatternLegend, 0) == 0 || item.legend.rfind(kCeilingPatternLegend, 0) == 0;
+  return item.pen == Pen::Hatch || item.legend.rfind(kFloorPatternLegend, 0) == 0 || item.legend.rfind(kCeilingPatternLegend, 0) == 0;
 }
 
 // docs/365: the key of a movable word: the drawing's title, the kind of word (member, mark, room), the words and the

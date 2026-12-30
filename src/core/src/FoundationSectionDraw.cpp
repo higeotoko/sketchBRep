@@ -54,17 +54,41 @@ void drawAnchorBolt(SectionInk& ink, double u, const AnchorBolt& bolt, double se
     const Loop hexagon = box(u - bolt.dia * 0.92, seat + washer, u + bolt.dia * 0.92, seat + washer + nut);
     for (const double at : {-0.46, 0.46}) ink.line(Pen::Visible, {u + bolt.dia * at, seat + washer}, {u + bolt.dia * at, seat + washer + nut}, 0.13);
     ink.path(Pen::Visible, hexagon, true, 0.25);
-    ink.fill(hexagon, 0xFFFFFF), ink.hide(hexagon);
+    ink.hide(hexagon);
     const Loop plate = box(u - bolt.dia * 1.7, seat, u + bolt.dia * 1.7, seat + washer);
     ink.path(Pen::Visible, plate, true, 0.25);
-    ink.fill(plate, 0xFFFFFF), ink.hide(plate);
+    ink.hide(plate);
   }
   // The model's bolt is a stand-in (no product, no length given): it ends a little over its nut, not at the stand-in's end.
-  const double tip = std::min(bolt.high, seat + washer + nut + bolt.dia * 0.4);
-  const Loop shank = box(u - r, bolt.low, u + r, tip);
+  const double head = std::min(bolt.high, seat + washer + nut + bolt.dia * 0.4);
+  // Its end in the concrete, a shape for the picture (its length is not written): one for the sills (up to M14) bent square, its foot 50 out; a thicker one (引き寄せ金物用) has its hook
+  // along the stem, seen here from its end.
+  constexpr double kInside = 12.0, kFoot = 50.0;  // the bend's inner radius, the foot past the shank
+  const double outside = kInside + bolt.dia;
+  Loop shank{{u - r, head}}, axis{{u, head + ink.paper(1)}};
+  const auto arc = [](Loop& l, const gp_Pnt2d& c, double radius, double from, double to) {
+    constexpr int kParts = 8;
+    for (int k = 0; k <= kParts; ++k) {
+      const double t = from + (to - from) * k / kParts;
+      l.emplace_back(c.X() + radius * std::cos(t), c.Y() + radius * std::sin(t));
+    }
+  };
+  if (bolt.dia <= 14 && head - bolt.low > 2 * outside) {
+    const gp_Pnt2d c(u + r + kInside, bolt.low + outside);
+    const double tip = u + r + kFoot;
+    arc(shank, c, outside, M_PI, 1.5 * M_PI);
+    shank.emplace_back(tip, bolt.low), shank.emplace_back(tip, bolt.low + bolt.dia);
+    arc(shank, c, kInside, 1.5 * M_PI, M_PI);
+    arc(axis, c, kInside + r, M_PI, 1.5 * M_PI);
+    axis.emplace_back(tip + ink.paper(1), bolt.low + r);
+  } else {
+    arc(shank, {u, bolt.low + r}, r, M_PI, 2 * M_PI);
+    axis.emplace_back(u, bolt.low - ink.paper(1));
+  }
+  shank.emplace_back(u + r, head);
   ink.path(Pen::Visible, shank, true, 0.25);
-  ink.line(Pen::Grid, {u, bolt.low - ink.paper(1)}, {u, tip + ink.paper(1)}, 0.1);
-  ink.fill(shank, 0xFFFFFF), ink.hide(shank);
+  ink.path(Pen::Grid, axis, false, 0.1);
+  ink.hide(shank);
 }
 
 std::vector<GroundLayer> groundLayers(const Document& document, double scale) {
@@ -188,7 +212,9 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
   else name(c + p.footing / 2 - ink.paper(1.5), p.base - std::min(p.thick * 0.2, 30.0), parts.baseName);
 
   if (parts.insulation > 0) {
-    const auto band = [&](double u0, double from) { ink.body(box(u0, from, u0 + parts.insulation, p.top), Mark::Insulation, {}, 0.25); };
+    // (a foundation's insulation is in boards, unless its words say fibre)
+    const Mark material = parts.insulationName.find("ウール") != std::string::npos ? Mark::Fibre : Mark::Board;
+    const auto band = [&](double u0, double from) { ink.body(box(u0, from, u0 + parts.insulation, p.top), material, {}, 0.25); };
     if (!parts.insulationOutside) band(c + half, p.base);
     if (parts.insulationOutside ? p.outer() || !p.mat : !p.outer()) band(c - half - parts.insulation, p.base);
     name(parts.insulationOutside ? c - half - parts.insulation / 2 : c + half + parts.insulation * 0.6, p.base + (p.top - p.base) * 0.36, parts.insulationName);
@@ -264,26 +290,29 @@ void drawOutside(SectionInk& ink, const StemPiece& p, const StemParts& parts, do
 }
 
 void drawLayers(SectionInk& ink, const std::vector<gp_Pnt2d>& underside, const std::vector<GroundLayer>& layers, std::vector<SectionInk::Name>& names) {
-  double down = 0;
-  const auto each = [&](const auto& piece) {
-    for (std::size_t k = 0; k + 1 < underside.size(); ++k)
-      if (underside[k + 1].X() - underside[k].X() > 1) piece(underside[k], underside[k + 1]);
+  // The pieces of the underside between its upright faces: along each, level or sloped, what is laid goes on unbroken.
+  std::vector<Loop> runs;
+  for (std::size_t k = 0; k + 1 < underside.size(); ++k) {
+    const gp_Pnt2d &a = underside[k], &b = underside[k + 1];
+    if (b.X() - a.X() <= 1) continue;
+    if (runs.empty() || !runs.back().back().IsEqual(a, 1e-6)) runs.push_back({a});
+    runs.back().push_back(b);
+  }
+  const auto under = [](const Loop& top, double t) {
+    const Loop loop = draw::layerUnder(top, t);
+    return Loop(loop.rbegin(), loop.rbegin() + static_cast<std::ptrdiff_t>(top.size()));
   };
   for (const GroundLayer& l : layers) {
     const double t = l.thickness > 0 ? l.thickness : ink.paper(0.7);
-    each([&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
-      if (l.thickness > 0) {
-        // (a slope's marks: the level mark's stones do not lean with it, so its band is left plain)
-        const bool level = std::abs(a.Y() - b.Y()) < 1;
-        ink.body({{a.X(), a.Y() - down - t}, {b.X(), b.Y() - down - t}, {b.X(), b.Y() - down}, {a.X(), a.Y() - down}}, level ? l.material : Mark::None, {}, 0.18);
-      } else ink.line(Pen::Visible, {a.X(), a.Y() - down - t / 2}, {b.X(), b.Y() - down - t / 2}, 0.35, 3);
-    });
-    if (!l.name.empty()) names.push_back({{underside.back().X() - ink.paper(5), underside.back().Y() - down - t / 2}, l.name});
-    down += t;
+    for (Loop& run : runs) {
+      const Loop below = under(run, t);
+      if (l.thickness > 0) ink.layers(run, t, l.material, 0.18);
+      else ink.path(Pen::Visible, under(run, t / 2), false, 0.35, 3);
+      if (&run == &runs.back() && !l.name.empty()) names.push_back({{run.back().X() - ink.paper(5), run.back().Y() - t / 2}, l.name});
+      run = below;
+    }
   }
-  each([&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
-    if (std::abs(a.Y() - b.Y()) < 1) ink.groundMark({a.X(), a.Y() - down}, {b.X(), b.Y() - down});
-  });
+  for (const Loop& run : runs) ink.groundMark(run);
 }
 
 double setLevelDatum(const Document& document, draw::View& view) {
