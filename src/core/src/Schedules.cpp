@@ -12343,33 +12343,36 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const auto table = foundationGroundTable(study);
     planned.push_back({table.title, std::nullopt, table, {}});
   }
-  // docs/309: the foundation's section detail at 1:20, from the plan's figures.
+  // docs/309: the foundation's section detail from the plan's figures (docs/lanes/rebardraw1.md: at 1:10 where it goes on A3).
   if (!enough())
-  if (auto detail = foundationDetailView(document)) {
+  if (auto detail = foundationDetailView(document, construction)) {
     const std::string name = detail->spec.title;
-    if (construction) addGroundWork(document, *detail);  // lane refcompare3
+    const double scale = detail->spec.paperScale;
     // docs/lanes/rebarloft.md: the rebar table beside it when the plan has rebar.
     std::vector<draw::Table> beside;
     if (auto rebar = foundationRebarTable(document); !rebar.rows.empty()) beside.push_back(std::move(rebar));
-    planned.push_back({name, std::nullopt, std::nullopt, std::move(beside), std::move(*detail), 20.0});
+    planned.push_back({name, std::nullopt, std::nullopt, std::move(beside), std::move(*detail), scale});
   }
-  // docs/lanes/refbuild6.md: the step of a foundation dug down under a floor let down, at 1:20.
+  // docs/lanes/refbuild6.md: the step of a foundation dug down under a floor let down (at 1:10 where it goes on A3).
   if (!enough())
   if (auto step = foundationStepDetailView(document, construction)) {
     const std::string name = step->spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, deepWorkTables(document, construction), std::move(*step), 20.0});
+    const double scale = step->spec.paperScale;
+    planned.push_back({name, std::nullopt, std::nullopt, deepWorkTables(document, construction), std::move(*step), scale});
   }
-  // docs/lanes/stepcrawl1.md: the 人通口 in the wall of the step, at 1:30.
+  // docs/lanes/stepcrawl1.md: the 人通口 in the wall of the step.
   if (!enough())
   if (auto passage = stepPassageDetailView(document)) {
     const std::string name = passage->spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), 30.0});
+    const double scale = passage->spec.paperScale;
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), scale});
   }
-  // docs/lanes/rebarloft.md: the 人通口 with its reinforcement, at 1:30.
+  // docs/lanes/rebarloft.md: the 人通口 with its reinforcement.
   if (!enough())
   if (auto passage = foundationPassageDetailView(document)) {
     const std::string name = passage->spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), 30.0});
+    const double scale = passage->spec.paperScale;
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), scale});
   }
   // Lane sheetfix1 (A-6): the 人通口 against the guide's example (保存用 only: SubmissionRules).
   if (!enough())
@@ -12377,11 +12380,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const std::string name = table.title;
     planned.push_back({name, std::nullopt, std::move(table), {}});
   }
-  // docs/lanes/porch2.md: the porches' post footings and terrace foundations, at 1:20.
+  // docs/lanes/porch2.md: the porches' post footings and terrace foundations.
   if (!enough())
   if (auto outdoor = outdoorFoundationDetailView(document)) {
     const std::string name = outdoor->spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*outdoor), 20.0});
+    const double scale = outdoor->spec.paperScale;
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*outdoor), scale});
   }
   // docs/375 (A1-6 第2段), lane jointdraw1: the connections' figures at 1:10 when the frame has hardware.
   if (!enough())

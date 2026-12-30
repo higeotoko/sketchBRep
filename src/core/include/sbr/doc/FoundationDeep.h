@@ -46,6 +46,8 @@ std::string deepFoundationWords(const Document& document, const ObjectId& room);
 // Does a side of a place dug down run through the point (plan, world)? The usual section of the foundation is not the one there.
 // `sloped`: or where the sloped concrete goes beside it.
 bool onDeepEdge(const std::vector<DeepFoundation>& all, double x, double y, bool sloped = false);
-// The section through the step between the two heights, 1:20; `works`: with what is laid under it (the construction set's).
+// The section through the step between the two heights, at its view's spec.paperScale (1:10 where it goes on A3: lane rebardraw1); `works`: with what is laid under it (the construction set's).
 std::optional<draw::View> foundationStepDetailView(const Document& document, bool works);
+struct BarDetail;  // FoundationSections.h: with the bars it is drawn from
+std::optional<BarDetail> foundationStepDetail(const Document& document, bool works);
 }  // namespace sbr::doc

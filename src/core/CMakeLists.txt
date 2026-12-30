@@ -71,6 +71,10 @@ add_library(sbr_core STATIC
   src/FoundationGround.cpp
   src/GroundStress.cpp
   src/FoundationRebar.cpp  # docs/lanes/rebarloft.md
+  src/FoundationSections.cpp  # docs/lanes/rebardraw1.md
+  src/FoundationSectionDraw.cpp  # docs/lanes/rebardraw1.md
+  src/SectionInk.cpp  # docs/lanes/rebardraw1.md
+  src/RebarShapes.cpp  # docs/lanes/rebardraw1.md
   src/FoundationPiles.cpp  # docs/lanes/pile1.md
   src/PileSheets.cpp  # docs/lanes/pile2.md
   src/AtticStorage.cpp  # docs/lanes/rebarloft.md

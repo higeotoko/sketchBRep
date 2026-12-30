@@ -17,6 +17,7 @@
 #include <TopoDS_Shape.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/FoundationSections.h"
 #include "sbr/doc/FoundationDeep.h"
 
 namespace sbr::doc {
@@ -74,9 +75,15 @@ nlohmann::json deepWorkJson(const Document& document, const ObjectId& plan);
 // The bars given, on the section through the step (foundationStepDetailView: the wall centred on u = 0, the dug place on the right).
 struct DeepSection {
   double base = 0, low = 0, thick = 0;  // the usual slab's (footing's) top, the lowered one's, its thickness
-  double half = 0, wide = 0, right = 0; // half the wall; the 根入れ部's or the beam's (the footing's) half width; the drawing's right end
+  double half = 0, wide = 0, right = 0, left = 0; // half the wall; the 根入れ部's or the beam's (the footing's) half width; the drawing's right and left ends
   double beam = 0;                      // how much lower than the slab the concrete under the wall is
   double stemTop = 0;
 };
-void drawDeepBars(const Document& document, draw::View& view, const DeepFoundation& deep, const DeepSection& at);
+// Lane rebardraw1: their real shapes (docs/lanes/rebardraw1.md), each named where its leader starts; the notes go into `notes`.
+struct DeepBarShapes {
+  std::vector<StemBar> bars;                                // what is in front first
+  std::vector<std::pair<gp_Pnt2d, std::string>> names;
+};
+DeepBarShapes deepBarShapes(const Document& document, const DeepFoundation& deep, const DeepSection& at, const std::vector<gp_Pnt2d>& concrete,
+                            const std::vector<std::size_t>& open, bool ribs, std::vector<std::string>& notes);
 }  // namespace sbr::doc

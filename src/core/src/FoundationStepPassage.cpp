@@ -8,6 +8,7 @@
 #include <Bnd_Box.hxx>
 
 #include "EarthFloorParts.h"
+#include "FoundationSectionDraw.h"  // lane rebardraw1
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationDeepWork.h"
@@ -183,8 +184,155 @@ draw::Table stepPassageTable(const Document& document) {
 }
 
 std::optional<draw::View> stepPassageDetailView(const Document& document) {
-  using draw::Item;
+  auto made = stepPassageDetail(document);
+  return made ? std::optional<draw::View>(std::move(made->view)) : std::nullopt;
+}
+
+namespace {
+BarDetail stepPassageAt(const json& in, const StepPassage& p, int count, double scale, double* width, double* height) {
   using draw::Pen;
+  const json rebar = in.value("rebar", json::object());
+  const bool mat = in.value("type", std::string("strip")) == "mat";
+  const double thick = mat ? in.value("slab_thickness", 150.0) : in.value("footing_thickness", 150.0);
+  const bool coverGiven = rebar.is_object() && rebar.contains("cover_stem");
+  const double cover = coverGiven ? rebar.at("cover_stem").get<double>() : 40.0;
+  const json& rf = p.reinforcement;
+  const double extend = rf.value("extend", 0.0), anchorage = rf.value("anchorage", 0.0), w = p.width / 2;
+  // Heights from the lower side's floor.
+  const double o0 = p.z0 - p.lowZ, o1 = p.z1 - p.lowZ, high = p.highZ - p.lowZ, top = p.stemTop - p.lowZ;
+  const auto P = [](double u, double v) { return gp_Pnt2d(u, v); };
+  BarDetail made;
+  draw::View& view = made.view;
+  view.spec.kind = draw::ViewKind::Elevation;
+  view.spec.title = "構造詳細図（段差の人通口）";
+  view.spec.paperScale = scale;
+  draw::SectionInk ink(scale);
+  const auto U = [&](double paper) { return ink.paper(paper); };
+  const double namesWide = U(62), left = U(34), gap = U(8), least = w + std::max(extend, U(24)) + U(8);
+  const double half = std::max(least, std::min(least + 400.0, (U(370) - namesWide - left - gap) / 2));
+  made.concrete = {P(-half, -thick), P(half, -thick), P(half, top), P(-half, top)};
+  made.open = {1, 3};
+  made.hole = {P(-w, o0), P(w, o0), P(w, o1), P(-w, o1)};
+  std::vector<draw::SectionInk::Name> names;
+  std::vector<std::string> open;
+  bool out = false;
+  const auto put = [&](const char* role, const std::string& bar, std::vector<gp_Pnt2d> points) {
+    const auto b = parseRebarBar(bar);
+    if (!b) return;
+    draw::BarPath path;
+    path.dia = b->dia, path.deformed = b->deformed, path.bendRadius = b->dia, path.points = std::move(points);
+    draw::BarShape shape = draw::barFromSide(path, scale < 15);
+    const bool inHole = std::any_of(shape.centre.begin(), shape.centre.end(), [&](const gp_Pnt2d& q) { return draw::barCover(draw::barCut(q, 0.01), made.hole) > 0; });
+    if (inHole || draw::barCover(shape, made.concrete, made.open) < 0) out = true;
+    else made.bars.push_back({role, std::move(shape)});
+  };
+  const auto dia = [](const std::string& bar) {
+    const auto b = parseRebarBar(bar);
+    return b ? b->dia : 0.0;
+  };
+  if (rf.contains("diagonal") && rf.contains("anchorage")) {
+    // At each corner, 45°, as far as the concrete goes: the rest of the anchorage is told, not drawn out of the wall.
+    const std::string bar = rf.at("diagonal").get<std::string>();
+    const double a = anchorage / std::sqrt(2.0), d = dia(bar), off = (cover + d / 2) * std::sqrt(2.0);
+    bool shortOf = false;
+    for (const double side : {-1.0, 1.0})
+      for (const bool up : {true, false}) {
+        const double s = up ? 1 : -1, edge = up ? o1 : o0, room = up ? top - o1 : o0 + thick, behind = up ? o1 + thick : top - o0;
+        const double rise = std::min(a, std::max(0.0, room - off - cover)), back = std::min(a, std::max(0.0, behind + off - cover));
+        shortOf = shortOf || rise < a - 1 || back < a - 1;
+        put("diagonal", bar, {P(side * (w + back), edge + s * (off - back)), P(side * (w - rise), edge + s * (off + rise))});
+      }
+    names.push_back({P(w + a * 0.55, o1 + off - a * 0.55),
+         "斜め筋 " + (rf.contains("corner") ? "計 " + std::to_string(rf.at("corner").get<int>()) + "-" : std::string()) + bar + "（定着 " + whole(anchorage) + "）"});
+    if (!rf.contains("corner")) open.push_back("斜め筋の本数");
+    if (shortOf) view.calculationNotes.push_back("要確認：斜め筋の定着 " + whole(anchorage) + " mm は、開口の上か下に残るコンクリートの中に 45° のままでは入りません（入る所までを描いています。納まりは設計で決めます）。");
+  } else open.push_back("斜め筋（径・定着）");
+  if (rf.contains("bar") && rf.contains("extend")) {
+    const std::string bar = rf.at("bar").get<std::string>();
+    const double d = dia(bar);
+    const auto rows = [&](const char* key, double edge, double way, double room, const char* words) {
+      if (!rf.contains(key)) return open.push_back(std::string(words) + "の本数");
+      const int n = rf.at(key).get<int>();
+      const double first = std::min(cover + d / 2, room / 2);
+      for (int k = 0; k < n; ++k) {
+        const double off = first + (n > 1 ? k * std::min(100.0, std::max(0.0, room - 2 * first) / (n - 1)) : 0.0);
+        put(key, bar, {P(-w - extend, edge + way * off), P(w + extend, edge + way * off)});
+      }
+      if (n) names.push_back({P(w + extend - U(6), edge + way * first), std::string(words) + " " + std::to_string(n) + "-" + bar + "（" + whole(extend) + "＋幅＋" + whole(extend) + "）"});
+    };
+    rows("over", o1, 1, top - o1, "上の横筋");
+    rows("under", o0, -1, std::max(o0, 0.0) + thick, "下の横筋");
+    for (const double side : {-1.0, 1.0}) view.dimensions.push_back({P(side * w, o1), P(side * (w + extend), o1), gp_Vec2d(0, top + U(8) - o1), whole(extend)});
+  } else open.push_back("横筋（径・延ばし）");
+  if (rf.contains("side")) {
+    const json& side = rf.at("side");
+    if (side.contains("count")) {
+      const std::string bar = side.at("bar").get<std::string>();
+      const int n = side.at("count").get<int>();
+      // Past the opening by the anchorage given for the step's bars (deepBarTable's length), as far as the wall goes.
+      const auto given = [&](const char* key) { const json j = in.value(key, json()); return j.is_object() && j.contains("anchorage") && j.at("anchorage").is_number() ? j.at("anchorage").get<double>() * dia(bar) : 0.0; };
+      const double past = given("deep_work") > 0 ? given("deep_work") : given("rebar"), low = -thick + cover, up = top - cover;
+      if (past <= 0) open.push_back("脇の縦筋の定着");
+      else if (o0 - past < low - 1 || o1 + past > up + 1)
+        view.calculationNotes.push_back("要確認：脇の縦筋の定着 " + whole(past) + " mm は、開口の上か下に残るコンクリートの中に真っすぐには入りません（入る所までを描いています。納まりは設計で決めます）。");
+      for (int k = 0; k < n; ++k)
+        for (const double s : {-1.0, 1.0}) {
+          const double u = s * (w + cover + dia(bar) / 2 + 100.0 * k);
+          put("side", bar, {P(u, past > 0 ? std::max(low, o0 - past) : low), P(u, past > 0 ? std::min(up, o1 + past) : up)});
+        }
+      if (n) names.push_back({P(w + cover + dia(bar) / 2 + 100.0 * (n - 1), o0 + (o1 - o0) * 0.3), "脇の縦筋 片側 " + std::to_string(n) + "-" + bar});
+    } else open.push_back("脇の縦筋の本数");
+  } else open.push_back("脇の縦筋");
+  for (const StemBar& b : made.bars) ink.bar(b.shape);
+  ink.line(Pen::Cut, P(-half, 0), P(half, 0), 0.5);
+  ink.fill(made.hole, 0xFFFFFF);
+  ink.body(made.hole, draw::SectionInk::Material::None);
+  if (high > 1) {  // behind the wall
+    ink.line(Pen::Hidden, P(-half, high), P(half, high));
+    if (high - thick > 1) ink.line(Pen::Hidden, P(-half, high - thick), P(half, high - thick));
+    ink.words(P(-half + U(3), high - U(2.4)), "向こう側の底盤");
+  }
+  for (const std::size_t k : made.open) ink.breakLine(made.concrete[k], made.concrete[(k + 1) % made.concrete.size()]);
+  ink.body(made.concrete, draw::SectionInk::Material::Concrete, made.open);
+  ink.groundMark(P(-half, -thick), P(half, -thick));
+  ink.words(P(-half + U(3), -thick / 2), "掘り下げた底盤");
+  ink.words(P(0, (o0 + o1) / 2), "人通口 幅 " + whole(p.width) + "×高さ " + whole(p.height), 1);
+  names.push_back({P(half - U(3), top - U(5)), "段差の壁"});
+  const auto upright = [&](double a, double b, double line) {
+    if (b - a > 0.5) view.dimensions.push_back({P(-half, a), P(-half, b), gp_Vec2d(line + half, 0), whole(b - a)});
+  };
+  const double tier = -half - U(10);
+  if (high > 1 && o0 >= high - 0.5) upright(0, high, tier), upright(high, o0, tier);
+  else upright(0, o0, tier);
+  upright(o0, o1, tier), upright(o1, top, tier);
+  upright(-thick, 0, tier - U(9)), upright(0, top, tier - U(9));
+  view.dimensions.push_back({P(-w, o1), P(w, o1), gp_Vec2d(0, top + U(8) - o1), whole(p.width)});
+  if (rf.contains("bar") && rf.contains("over") && rf.contains("extend") && rf.at("over").get<int>() > 0) {
+    if (top - o1 < 2 * cover + dia(rf.at("bar").get<std::string>()) - 0.5) {
+      if (coverGiven)
+        view.calculationNotes.push_back("要確認：開口の上に残るコンクリートは " + whole(top - o1) + " mm で、横筋の両側にかぶり " + whole(cover) + " mm を取れません（横筋は残りの真ん中に描いています。納まりは設計で決めます）。");
+    } else closeDimension(ink, P(-w * 0.5, o1), P(-w * 0.5, o1 + cover), P(-w * 0.5 + U(2), o1 + cover / 2), coverWords(cover, coverGiven), 0);
+  }
+  ink.names(names, half + gap, namesWide, top + U(4), -thick - U(4));
+  view.items = ink.take();
+  *width = 2 * half + gap + namesWide + left, *height = top + thick + U(28);
+  std::string words;
+  for (const std::string& o : open) words += (words.empty() ? "" : "・") + o;
+  view.calculationNotes.push_back("低い側から壁を見た図です。人通口 " + std::to_string(p.no) + "、" + p.places + "の間。破線は向こう側の底盤。");
+  view.calculationNotes.push_back("通れるか：" + stepPassageWords(p) + "。");
+  if (rf.empty()) view.calculationNotes.push_back("開口の補強筋は 未入力 です（描いていません。構造の設計で決めます）。");
+  else {
+    if (!words.empty()) view.calculationNotes.push_back("開口の補強で 未入力 の物：" + words + "。構造の設計で決めて入れます。");
+    view.calculationNotes.push_back("鉄筋は入力から描いています（かぶりは" + std::string(coverGiven ? "入力の値" : "未入力で、位置は絵のための目安 40 mm") + "）。本数と長さは表「基礎の段差の配筋表（鉄筋の拾い）」。");
+  }
+  if (out) view.calculationNotes.push_back("要確認：入力の寸法のままではコンクリートの中に納まらない鉄筋があります（その分は描いていません。納まりは設計で決めます）。");
+  if (count > 1) view.calculationNotes.push_back("段差の人通口は全部で " + std::to_string(count) + " か所です。ほかの所の寸法は「基礎の段差の人通口の表」によります。");
+  view.calculationNotes.push_back(kStepPassageUnjudged);
+  return made;
+}
+}  // namespace
+
+std::optional<BarDetail> stepPassageDetail(const Document& document) {
   // One of those made: first one whose bars are given.
   std::optional<StepPassage> one;
   int made = 0;
@@ -195,101 +343,10 @@ std::optional<draw::View> stepPassageDetailView(const Document& document) {
       if (!one || (one->reinforcement.empty() && !p.reinforcement.empty())) one = p;
     }
   if (!one) return std::nullopt;
-  const StepPassage& p = *one;
-  const json m = manifestOf(document, p.plan);
-  const json in = m.value("inputs", json::object()), rebar = in.value("rebar", json::object());
-  const double thick = in.value("type", std::string("strip")) == "mat" ? in.value("slab_thickness", 150.0) : in.value("footing_thickness", 150.0);
-  const double cover = rebar.is_object() ? rebar.value("cover_stem", 40.0) : 40.0;
-  const json& rf = p.reinforcement;
-  const double extend = rf.value("extend", 0.0), anchorage = rf.value("anchorage", 0.0), w = p.width / 2;
-  // Heights from the lower side's floor.
-  const double o0 = p.z0 - p.lowZ, o1 = p.z1 - p.lowZ, high = p.highZ - p.lowZ, top = p.stemTop - p.lowZ;
-  const double half = w + std::max(600.0, extend + 300);
-  const auto P = [](double u, double v) { return gp_Pnt2d(u, v); };
-  draw::View view;
-  view.spec.kind = draw::ViewKind::Elevation;
-  view.spec.title = "構造詳細図（段差の人通口）";
-  const auto poly = [&](Pen pen, std::vector<gp_Pnt2d> points, bool closed) {
-    Item l;
-    l.kind = Item::Kind::Polyline;
-    l.pen = pen;
-    l.closed = closed;
-    l.points = std::move(points);
-    view.items.push_back(std::move(l));
-  };
-  const auto dim = [&](gp_Pnt2d a, gp_Pnt2d b, gp_Vec2d offset) { view.dimensions.push_back({a, b, offset, whole(a.Distance(b))}); };
-  const auto name = [&](gp_Pnt2d at, const std::string& text, bool area) {
-    view.bracingMarks.push_back({at, text, 2.5});
-    view.bracingMarks.back().area = area;
-  };
-  poly(Pen::Visible, {P(-half, 0), P(half, 0), P(half, top), P(-half, top)}, true);
-  poly(Pen::Cut, {P(-w, o0), P(w, o0), P(w, o1), P(-w, o1)}, true);
-  poly(Pen::Cut, {P(-half, 0), P(-half, -thick), P(half, -thick), P(half, 0)}, true);
-  if (high > 1) {
-    poly(Pen::Hidden, {P(-half, high), P(half, high)}, false);  // behind the wall
-    if (high - thick > 1) poly(Pen::Hidden, {P(-half, high - thick), P(half, high - thick)}, false);
-    name(P(-half + 200, high - thick / 2), "向こう側の底盤", true);
-  }
-  name(P(-half + 250, -thick / 2), "掘り下げた底盤", true);
-  name(P(0, (o0 + o1) / 2), "人通口 幅 " + whole(p.width) + "×高さ " + whole(p.height), true);
-  name(P(half - 150, high > 1 ? high / 2 : top / 2), "段差の壁", true);
-  dim(P(-w, o0), P(w, o0), gp_Vec2d(0, -(o0 + thick + 200)));
-  dim(P(half, o0), P(half, o1), gp_Vec2d(200, 0));
-  dim(P(half, o1), P(half, top), gp_Vec2d(200, 0));
-  if (p.sill > 0.5) dim(P(half, high), P(half, o0), gp_Vec2d(200, 0));
-  if (high > 1) dim(P(half, 0), P(half, high), gp_Vec2d(200, 0));
-  dim(P(half, 0), P(half, top), gp_Vec2d(500, 0));
-  std::vector<std::string> open;
-  if (rf.contains("bar") && rf.contains("extend")) {
-    const std::string bar = rf.at("bar").get<std::string>();
-    const auto rows = [&](const char* key, double edge, double way, double room, const char* words) {
-      if (!rf.contains(key)) return open.push_back(std::string(words) + "の本数");
-      const int n = rf.at(key).get<int>();
-      for (int k = 0; k < n; ++k) {
-        const double off = std::min(cover, room / 2) + (n > 1 ? k * std::min(100.0, std::max(0.0, room - 2 * cover) / (n - 1)) : 0.0);
-        poly(Pen::Visible, {P(-w - extend, edge + way * off), P(w + extend, edge + way * off)}, false);
-      }
-      if (n) name(P(w + extend / 2, edge + way * std::min(cover, room / 2)), std::string(words) + " " + std::to_string(n) + "-" + bar + "（" + whole(extend) + "＋幅＋" + whole(extend) + "）", false);
-    };
-    rows("over", o1, 1, top - o1, "上の横筋");
-    rows("under", o0, -1, std::max(o0, 0.0) + thick, "下の横筋");
-  } else open.push_back("横筋（径・延ばし）");
-  if (rf.contains("diagonal") && rf.contains("anchorage")) {
-    // At each corner, 45°, as far as the concrete goes: the rest of the anchorage is told, not drawn out of the wall.
-    const double a = anchorage / std::sqrt(2.0);
-    bool shortOf = false;
-    for (const double side : {-1.0, 1.0})
-      for (const bool up : {true, false}) {
-        const double s = up ? 1 : -1, edge = up ? o1 : o0, room = up ? top - o1 : o0 + thick;
-        const double rise = std::min(a, std::max(0.0, room - 2 * cover));
-        shortOf = shortOf || rise < a - 1;
-        poly(Pen::Visible, {P(side * (w + a), edge + s * (cover - a)), P(side * (w - rise), edge + s * (cover + rise))}, false);
-      }
-    name(P(-w - a / 2, o0 - cover + a / 2),
-         "斜め筋 " + (rf.contains("corner") ? "計 " + std::to_string(rf.at("corner").get<int>()) + "-" : std::string()) + rf.at("diagonal").get<std::string>() + "（定着 " + whole(anchorage) + "）", false);
-    if (!rf.contains("corner")) open.push_back("斜め筋の本数");
-    if (shortOf) view.calculationNotes.push_back("要確認：斜め筋の定着 " + whole(anchorage) + " mm は、開口の上か下に残るコンクリートの中に 45° のままでは入りません（入る所までを描いています。納まりは設計で決めます）。");
-  } else open.push_back("斜め筋（径・定着）");
-  if (rf.contains("side")) {
-    const json& side = rf.at("side");
-    if (side.contains("count")) {
-      const int n = side.at("count").get<int>();
-      for (int k = 0; k < n; ++k)
-        for (const double s : {-1.0, 1.0}) poly(Pen::Visible, {P(s * (w + cover + 100.0 * k), std::max(0.0, o0 - 200)), P(s * (w + cover + 100.0 * k), std::min(top - cover, o1 + 200))}, false);
-      if (n) name(P(-w - cover, (o0 + o1) / 2), "脇の縦筋 片側 " + std::to_string(n) + "-" + side.at("bar").get<std::string>(), false);
-    } else open.push_back("脇の縦筋の本数");
-  } else open.push_back("脇の縦筋");
-  std::string words;
-  for (const std::string& o : open) words += (words.empty() ? "" : "・") + o;
-  view.calculationNotes.push_back("低い側から壁を見た図です。人通口 " + std::to_string(p.no) + "、" + p.places + "の間。破線は向こう側の底盤。");
-  view.calculationNotes.push_back("通れるか：" + stepPassageWords(p) + "。");
-  if (rf.empty()) view.calculationNotes.push_back("開口の補強筋は 未入力 です（描いていません。構造の設計で決めます）。");
-  else {
-    if (!words.empty()) view.calculationNotes.push_back("開口の補強で 未入力 の物：" + words + "。構造の設計で決めて入れます。");
-    view.calculationNotes.push_back("鉄筋は入力から描いた目印です（かぶりは" + std::string(rebar.is_object() && rebar.contains("cover_stem") ? "入力の値" : "描くための目安 40 mm") + "）。本数と長さは表「基礎の段差の配筋表（鉄筋の拾い）」。");
-  }
-  if (made > 1) view.calculationNotes.push_back("段差の人通口は全部で " + std::to_string(made) + " か所です。ほかの所の寸法は「基礎の段差の人通口の表」によります。");
-  view.calculationNotes.push_back(kStepPassageUnjudged);
-  return view;
+  const json in = manifestOf(document, one->plan).value("inputs", json::object());
+  double width = 0, height = 0;
+  BarDetail detail = stepPassageAt(in, *one, made, 10.0, &width, &height);
+  if (!fitsA3(width, height, 10.0, detail.view.calculationNotes)) detail = stepPassageAt(in, *one, made, 20.0, &width, &height);
+  return detail;
 }
 }  // namespace sbr::doc

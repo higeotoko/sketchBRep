@@ -197,7 +197,7 @@ TEST_F(PileSheets, GroundTableAndSectionDetailHaveThePiles) {
   const auto detail = foundationDetailView(m.document());
   ASSERT_TRUE(detail);
   bool named = false;
-  for (const auto& b : detail->bracingMarks) named = named || b.text.find("鋼管杭 Φ114.3×4.5") != std::string::npos;
+  for (const auto& b : detail->items) named = named || b.text.find("鋼管杭 Φ114.3×4.5") != std::string::npos;
   EXPECT_TRUE(named);
   bool headNote = false;
   for (const auto& n : detail->calculationNotes) headNote = headNote || n.find("杭頭の納まりは工法の仕様") != std::string::npos;
