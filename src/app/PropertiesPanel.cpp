@@ -1576,7 +1576,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       // docs/167: posts under its front edge.
       choice(tr("柱"), "posts", QString::number(spec->posts),
              {{tr("なし（壁から持ち出し）"), QStringLiteral("0")}, {tr("2 本（先の角）"), QStringLiteral("2")}, {tr("3 本"), QStringLiteral("3")},
-              {tr("4 本"), QStringLiteral("4")}},
+              {tr("4 本"), QStringLiteral("4")}, {tr("5 本"), QStringLiteral("5")}, {tr("6 本"), QStringLiteral("6")}},
              tr("先の辺の下に立てる柱。下の階のレベルから床の下まで。柱があると、建築面積は柱の中心線まで全部入れます"));
       if (spec->posts > 0) size(tr("柱の太さ"), "post_size", spec->postSize, 50, 500, tr("柱の角の寸法（正方形）"));
       // docs/168: round the outer corner.
@@ -4009,6 +4009,12 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       typeLine->addWidget(new QLabel(tr("型")));
       typeLine->addWidget(fittingType, 1);
       typeLine->addWidget(registerType);
+      auto* dropType = new QPushButton(tr("登録を外す"));  // lane mcpaudit2 (remove_fitting_type)
+      dropType->setObjectName(QStringLiteral("openingRemoveFittingType%1").arg(index));
+      dropType->setToolTip(tr("この型の登録を消します。この型で入れた建具は、種類も寸法もそのまま残ります"));
+      dropType->setEnabled(!currentType.empty() && modeler.fittingTypes().count(currentType) > 0);
+      connect(dropType, &QPushButton::clicked, this, [this, currentType] { emit fittingTypeRemoved(QString::fromStdString(currentType)); });
+      typeLine->addWidget(dropType);
       typeRow->setObjectName(QStringLiteral("openingTypeRow%1").arg(index));
       // Where it sits in the wall, and removing it. The opening keeps its fitting when it moves,
       // and the other openings keep theirs when it is removed (they are kept by id, not number).

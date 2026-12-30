@@ -73,8 +73,12 @@ std::string shortDescription(std::string whole) {
 // also returns the picture itself so the model can look at the view.
 json toolResult(const json& response) {
   if (!response.value("ok", false)) {
-    return json{{"content", {{{"type", "text"}, {"text", response.value("error", std::string("failed"))}}}},
-                {"isError", true}};
+    json said = json::array({{{"type", "text"}, {"text", response.value("error", std::string("failed"))}}});
+    // Lane mcpaudit2: an argument passed over is most often why it failed, and the refusal did not say it.
+    if (response.contains("notes") && response["notes"].is_array())
+      for (const json& note : response["notes"])
+        if (note.is_string()) said.push_back({{"type", "text"}, {"text", "note: " + note.get<std::string>()}});
+    return json{{"content", said}, {"isError", true}};
   }
   const json result = response.value("result", json::object());
   json content = json::array({{{"type", "text"}, {"text", result.dump()}}});

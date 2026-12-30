@@ -13,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include "MainWindow.h"
+#include "UndoStep.h"
 #include "Messages.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
@@ -216,12 +217,23 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
     return false;
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-  buttons->button(QDialogButtonBox::Ok)->setText(tr("室の種類を決める"));
+  buttons->button(QDialogButtonBox::Ok)->setText(kind ? tr("室の種類を決める") : tr("この行に入れる"));  // lane mcpaudit2: said 室の種類 on a wall's row too
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   if (dialog.exec() != QDialog::Accepted) return false;
   bool changed = false;
+  // Lane mcpaudit2: the height read first, and one undo step: a word there left the rest of the row written.
+  std::optional<double> typedOffset;
+  if (floorOffset && !floorOffset->text().trimmed().isEmpty()) {
+    bool okay = false;
+    typedOffset = floorOffset->text().trimmed().toDouble(&okay);
+    if (!okay) {
+      reportError(tr("土間の高さは数値（mm）で入れます"));
+      return false;
+    }
+  }
+  UndoStep step(modeler_, "Envelope Input");
   doc::EnvelopeEdit edit;
   edit.id = id;
   if (adjacent) edit.adjacent = adjacent->currentData().toString().toStdString();
@@ -246,26 +258,20 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
       doc::RoomFinish finish = doc::roomFinishOf(*marker);
       bool differs = false;
       if (floorOffset) {
-        const QString t = floorOffset->text().trimmed();
-        bool okay = true;
-        const std::optional<double> value = t.isEmpty() ? std::nullopt : std::optional<double>(t.toDouble(&okay));
-        if (!okay) {
-          reportError(tr("土間の高さは数値（mm）で入れます"));
-          return changed;
-        }
-        differs = value != offsetBefore;
-        finish.floorOffset = value;
+        differs = typedOffset != offsetBefore;
+        finish.floorOffset = typedOffset;
       }
       if (kind) {
         finish.kind = kind->currentData().toString().toStdString();
         differs = differs || finish.kind != kindBefore;
       }
       if (differs) {
-        if (!report(modeler_.setRoomFinish(id, finish))) return changed;
+        if (!report(modeler_.setRoomFinish(id, finish))) return false;
         changed = true;
       }
     }
   }
+  step.keep();
   if (changed) setStatus(tr("外皮の入力表の行を入れました（Ctrl+Z で戻せます）"));
   refreshPanels();
   return changed;

@@ -245,6 +245,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     for(const auto& reason:p["reasons"]) text<<QString::fromStdString(reason);
     text<<tr("地盤・構造・配筋・開口等の設計確認は含みません。");report->setPlainText(text.join(QStringLiteral("\n")));
   };
+  double loadedPassageWidth=-1,loadedPassageHeight=-1;  // lane mcpaudit2: as the boxes were filled
   json loadedPassages=json::array();  // lane rebarloft: their from / reinforcement kept when the positions are kept
   // Lane frameinputs (例題I 抜-1): a new plan's packing starts at the gap its frame leaves (the frame's 基礎パッキン).
   auto framePackingDefault=[&] {
@@ -289,6 +290,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
           points<<QStringLiteral("%1,%2").arg(p["at"][0].get<double>()).arg(p["at"][1].get<double>());
           passageWidth->setValue(p["width"]);passageHeight->setValue(p["height"]);
         }
+        loadedPassageWidth=passageWidth->value();loadedPassageHeight=passageHeight->value();
         passages->setText(points.join(QStringLiteral("; ")));
       }
       if(isMat) {
@@ -343,7 +345,12 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     // lane rebarloft: a passage kept where it was keeps its cutting way and its reinforcement (配筋・人通口 の画面の値).
     for(const auto& old:loadedPassages)
       if(std::abs(old["at"][0].get<double>()-x)<0.5 && std::abs(old["at"][1].get<double>()-y)<0.5)
+      {
         for(const char* key:{"from","reinforcement"}) if(old.contains(key)) p[key]=old[key];
+        // Lane mcpaudit2: one box for all of them; a passage with a size of its own keeps it while the box is not changed.
+        if(std::abs(passageWidth->value()-loadedPassageWidth)<1e-9 && old.contains("width")) p["width"]=old["width"];
+        if(std::abs(passageHeight->value()-loadedPassageHeight)<1e-9 && old.contains("height")) p["height"]=old["height"];
+      }
     list.push_back(p);
   }
   // Lane stepcrawl1: the 人通口 in the walls of the steps go on as they are (their own size and height: 配筋・人通口 の画面).

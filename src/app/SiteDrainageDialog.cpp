@@ -394,7 +394,15 @@ void MainWindow::showSiteDrainageDialog() {
       }
       json row = {{"points", *line},
                   {"existing", static_cast<QCheckBox*>(walls->cellWidget(r, 3))->isChecked()}};
-      if (const double h = cell(walls, r, 1).toDouble(); h > 0) row["height_mm"] = h;
+      if (!cell(walls, r, 1).isEmpty()) {  // lane mcpaudit2: a word was dropped without a word
+        bool ok = false;
+        const double h = cell(walls, r, 1).toDouble(&ok);
+        if (!ok || h < 0) {
+          errors << tr("擁壁 %1 行目の高さ（mm の数）").arg(r + 1);
+          continue;
+        }
+        if (h > 0) row["height_mm"] = h;
+      }
       if (!cell(walls, r, 2).isEmpty()) row["structure"] = cell(walls, r, 2).toStdString();
       if (!cell(walls, r, 4).isEmpty()) row["note"] = cell(walls, r, 4).toStdString();
       out["retaining_walls"].push_back(row);
