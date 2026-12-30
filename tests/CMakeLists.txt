@@ -239,6 +239,7 @@ add_executable(sbr_core_tests
   test_codereview5.cpp  # docs/lanes/codereview5.md
   test_codereview14.cpp  # docs/lanes/codereview14.md
   test_codereview15.cpp  # docs/lanes/codereview15.md
+  test_codereview16.cpp  # docs/lanes/codereview16.md
   test_houses5.cpp  # docs/lanes/houses5.md
   test_houses6.cpp  # docs/lanes/houses6a.md
   test_wallpart1.cpp  # docs/lanes/wallpart1.md

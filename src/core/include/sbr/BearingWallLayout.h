@@ -12,7 +12,9 @@
 // and the rows read there are the answer; where a wall is refused, or counts less than the table's ratio (its height), the layout
 // is worked out again with that known. The same call with preview:false puts them in as one undo step.
 #include <functional>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -25,5 +27,9 @@ namespace sbr::construction {
 nlohmann::json layoutBearingWalls(doc::Modeler& m, const nlohmann::json& args, const std::function<void(const std::string&)>& step = {});
 // set_wall_calculation {from_model: true}: the wall calculation's inputs with the floors (plan, 見付面積), the height and their basis
 // read from the model (and, once the parts' loads are chosen, each storey's Wd for the 柱の小径), over what is there, `given` winning. `read`: {read: [...], to_give: [...]}.
+// Lane codereview16: whether a floor's wd_source is one wallInputsFromModel wrote; and those Wd as the model gives them now, a floor
+// of the wall calculation each (nullopt: the weights do not give it), so that one written before is not used for a heavier house.
+bool columnWdIsFromModel(const std::string& source);
+std::vector<std::optional<double>> columnWdFromModel(const doc::Document& document);
 nlohmann::json wallInputsFromModel(const doc::Modeler& m, const nlohmann::json& given, nlohmann::json& read);
 }  // namespace sbr::construction

@@ -172,6 +172,13 @@ TEST_F(EnergyHouse6, CandidatesByTheGuidesRules) {
   EXPECT_EQ(field({item("ventilation", "非ダクト式第三種", "", "", "24時間")}, "vent.type"), "WallMount2or3");
   EXPECT_EQ(field({item("ventilation", "ダクト式第一種 熱交換型", "温度交換効率 85%", "", "24時間")}, "vent.hx_efficiency"), "85");
   EXPECT_EQ(field({item("ventilation", "第1種換気", "", "", "24時間")}, "vent.type").rfind("?", 0), 0u);
+  // (lane codereview16) two with values of their own: neither is the house's by itself (the first, the better one, was taken)
+  const json both = {item("ventilation", "ダクト式第一種 熱交換型", "温度交換効率 90%・有効換気量率 0.95", "", "24時間"),
+                     item("ventilation", "ダクト式第一種 熱交換型 2", "温度交換効率 65%・有効換気量率 0.90", "", "24時間")};
+  EXPECT_EQ(field(both, "vent.hx_efficiency").rfind("?", 0), 0u);
+  EXPECT_EQ(field(both, "vent.efficiency").rfind("?", 0), 0u);
+  const json half = {item("ventilation", "ダクト式第一種 熱交換型", "温度交換効率 90%", "", "24時間"), item("ventilation", "ダクト式第一種 熱交換型 2", "", "", "24時間")};
+  EXPECT_EQ(field(half, "vent.hx_efficiency").rfind("?", 0), 0u);
   // two kitchens' taps: only what both have; one two-valve tap decides
   EXPECT_EQ(field({item("water_saving", "台所水栓", "手元止水・水優先吐水"), item("water_saving", "台所水栓 2", "手元止水")}, "hw.tap.kitchen"), "SavingA");
   EXPECT_EQ(field({item("water_saving", "台所水栓", "手元止水"), item("water_saving", "台所水栓 2", "2バルブ")}, "hw.tap.kitchen"), "TwoValve");
