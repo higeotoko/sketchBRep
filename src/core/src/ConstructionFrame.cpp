@@ -8670,10 +8670,36 @@ struct Plan {
   // (opening_alignment in the result, the status bar on the screen); the opening is never moved. For each opening
   // of opening_hosts on a wall on a grid line: the tightest pair of grid lines it can stand between (the columns'
   // sections clear of it) is found; if it is not between such a pair now, the shift that centres it between the
-  // nearest one (not over another opening on the wall) is proposed.
+  // nearest one (not over another opening on the wall, nor over where another is proposed to go) is proposed.
+  // Lane shapes3: never past a wall that meets its own, nor past its wall's end: a window or a door stays in its room (a
+  // bay that is no 910 had a bathroom's door proposed 1,900 mm away, in another room's wall: move_opening refused it).
   json alignmentNotes = json::array();
+  // The stretch of o's wall between the walls that meet it there, along its axis, in the grid's coordinates.
+  std::pair<double, double> roomFor(const Opening& o, const std::vector<Modeler::WallLine>& walls) const {
+    const bool alongX = std::abs(o.along.X()) > 0.99;
+    const double s = alongX ? o.center.X() : o.center.Y(), c = alongX ? o.center.Y() : o.center.X();
+    double lo = 1e300, hi = -1e300;
+    std::vector<double> meets;
+    for (const auto& w : walls) {
+      const gp_Pnt a = w.a.Transformed(gridWorld.Inverted()), b = w.b.Transformed(gridWorld.Inverted());
+      const double a1 = alongX ? a.X() : a.Y(), a2 = alongX ? a.Y() : a.X(), b1 = alongX ? b.X() : b.Y(), b2 = alongX ? b.Y() : b.X();
+      if (w.wall == o.host) {
+        lo = std::min({lo, a1, b1}), hi = std::max({hi, a1, b1});
+      } else if (std::abs(b2 - a2) > 1 && std::min(a2, b2) < c + 100 && std::max(a2, b2) > c - 100) {
+        meets.push_back(a1 + (b1 - a1) * std::clamp((c - a2) / (b2 - a2), 0.0, 1.0));
+      }
+    }
+    if (lo > hi) return {-1e300, 1e300};  // no line of the wall read: as before
+    for (const double at : meets) {
+      if (at < s) lo = std::max(lo, at);
+      else hi = std::min(hi, at);
+    }
+    return {lo, hi};
+  }
   void openingAlignment() {
     const double half = section("column").width / 2;
+    std::map<int, std::vector<Modeler::WallLine>> walls;
+    std::map<const Opening*, double> moved;  // where those before it are proposed to go
     for (const auto& o : openings) {
       const bool alongX = std::abs(o.along.X()) > 0.99, alongY = std::abs(o.along.Y()) > 0.99;
       if (!alongX && !alongY) continue;
@@ -8697,21 +8723,29 @@ struct Plan {
       if (tightest > 1e299 || b0 - a0 <= tightest + 1) continue;  // fits nowhere, or already aligned
       std::optional<std::pair<std::size_t, std::size_t>> best;
       double shift = 0;
+      if (!walls.count(o.storey))
+        walls[o.storey] = Modeler::wallLines(modeler.document(), height(o.storey == 2 ? "second_fl" : "first_fl") + 1000);
+      const auto [from, to] = roomFor(o, walls[o.storey]);
       for (std::size_t i = 0; i < axes.size(); ++i)
         for (std::size_t k = i + 1; k < axes.size(); ++k) {
           const double span = axes[k].offset - axes[i].offset;
           if (span - 2 * half < o.width - 1 || span > tightest + 1) continue;
           const double d = (axes[i].offset + axes[k].offset) / 2 - s;
+          if (lo + d < from + half - 1 || hi + d > to - half + 1) continue;
           const bool clash = std::any_of(openings.begin(), openings.end(), [&](const Opening& other) {
             if (&other == &o || other.storey != o.storey) return false;
             const double oc = alongX ? other.center.Y() : other.center.X();
             if (std::abs(alongX ? other.along.X() : other.along.Y()) < 0.99 || std::abs(oc - c) > 1) return false;
-            return std::abs(s + d - (alongX ? other.center.X() : other.center.Y())) < (other.width + o.width) / 2 + 2 * half;
+            const double at = alongX ? other.center.X() : other.center.Y();
+            const auto gone = moved.find(&other);
+            const auto over = [&](double p) { return std::abs(s + d - p) < (other.width + o.width) / 2 + 2 * half; };
+            return over(at) || (gone != moved.end() && over(at + gone->second));
           });
           if (clash) continue;
           if (!best || std::abs(d) < std::abs(shift) - 1e-6) best = std::make_pair(i, k), shift = d;
         }
       if (!best || std::abs(shift) < 1) continue;
+      moved[&o] = shift;
       const std::string dir = alongX ? "X" : "Y";
       const long long mm = std::llround(shift);
       const std::string text = hostLabel(o.host) + " 開口" + std::to_string(o.index) + "（" + std::to_string(o.storey) + "階・" +
@@ -10265,7 +10299,7 @@ struct Plan {
           json left = json::array();
           for (std::size_t k = 1; k + 1 < runs.size();) {
             const double before = runs[k - 1].along, after = runs[k + 1].along;
-            if (!columnAtWall(runs[k].along) && columnAtWall(before) && columnAtWall(after) && std::abs(after - before) <= 2 * 910.0 + 1) {
+            if (!columnAtWall(runs[k].along) && columnAtWall(before) && columnAtWall(after) && std::abs(after - before) <= 2 * std::max(910.0, module) + 1) {
               left.push_back(std::round(runs[k].along));
               runs.erase(runs.begin() + static_cast<std::ptrdiff_t>(k));
             } else {
