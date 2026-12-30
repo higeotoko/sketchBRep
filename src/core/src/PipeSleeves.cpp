@@ -19,6 +19,7 @@
 
 #include "MarkPlacing.h"
 #include "PrecutTables.h"
+#include "sbr/doc/Counted.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/GroundLevel.h"
@@ -52,7 +53,7 @@ std::vector<Concrete> concreteOf(const Document& document) {
   std::vector<Concrete> out;
   for (const Object& o : document.objects()) {
     const std::string name = partName(attr(o, "kind"));
-    if (name.empty() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (name.empty() || o.shape.IsNull() || !counted(document, o)) continue;  // (lane codereview15: hidden, it is cast all the same)
     Concrete c{name, document.worldShape(o), document.worldBounds(o)};
     if (!c.box.IsVoid()) out.push_back(std::move(c));
   }
@@ -233,7 +234,7 @@ PipeSleeves made(const Document& document) {
   std::vector<Upright> uprights;
   for (const Object& o : document.objects()) {
     const std::string kind = attr(o, "kind");
-    if ((kind != "anchor_bolt" && kind != "column" && kind != "through_column") || !document.isVisible(o.id)) continue;
+    if ((kind != "anchor_bolt" && kind != "column" && kind != "through_column") || !counted(document, o)) continue;
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid()) continue;
     const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
