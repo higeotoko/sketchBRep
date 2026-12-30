@@ -136,13 +136,10 @@ TEST_F(CodeReview14, ThePipesThroughTheStemAreToldByWhereTheyGo) {
   ASSERT_LT(foot, 0);
   const auto told = [&](json points) {
     ok("set_pipe_run", {{"system", "drain"}, {"size", "VU100"}, {"points", points}});
-    auto spec = *draw::framingView(m.document(), "foundation", "", false, {});
-    spec.paperScale = 50, spec.workInFull = true;
-    const auto v = draw::makeView(m.document(), spec);
+    // (Since lane elevparts1 told in the table of the sleeves, not in a note.)
     std::string note;
-    if (v)
-      for (const std::string& n : v->calculationNotes)
-        if (n.rfind("配管が基礎の立上りを貫通する所：", 0) == 0) note = n;
+    const json found = ok("list_pipe_runs", json::object());
+    for (const json& s : found["foundation"]["sleeves"]) note += s["place"].dump() + s["pipes"].dump() + "\n";
     EXPECT_TRUE(m.undo());
     return note;
   };

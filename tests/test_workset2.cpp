@@ -16,6 +16,7 @@
 #include "sbr/doc/InteriorDetailSheets.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/PipeSleeves.h"
 #include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetParts.h"
@@ -224,7 +225,7 @@ TEST_F(Workset2, TheHipsHeightsAndNoGasWhereThereIsNone) {
   const std::string roof = notes("roof");
   EXPECT_TRUE(has(roof, "斜めの材の上端") && has(roof, "隅木")) << roof;
   const std::string base = notes("foundation");
-  EXPECT_TRUE(has(base, "貫通する所")) << base;
+  EXPECT_FALSE(pipeSleeveTable(m.document()).rows.empty());  // (told in the table of the sleeves since lane elevparts1)
   EXPECT_FALSE(has(base, "ガス")) << base;
   EXPECT_FALSE(has(absentEavesNote(m.document()), "雨押え"));
 }
