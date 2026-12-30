@@ -215,7 +215,33 @@ void SectionInk::body(const Loop& loop, Material material, const std::vector<std
 void SectionInk::bar(const BarShape& b) {
   if (b.outline.size() < 3) return;
   bars_ = true;
-  if (b.cut) {
+  if (b.cut && s_ >= 15) {
+    // Lane marks1: too small to tell their sizes by eye: each by its sign, D10 a dot, D13 ×, D16 a ring with a stroke (建築の
+    // 標準図の鉄筋の記号); the others in their own size.
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const gp_Pnt2d& p : b.outline) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+    const gp_Pnt2d c((x0 + x1) / 2, (y0 + y1) / 2);
+    const double dia = x1 - x0;
+    const auto round = [&](double r) {
+      Loop l;
+      for (int k = 0; k < 16; ++k) l.push_back(c.Translated(gp_Vec2d(std::cos(k * M_PI / 8), std::sin(k * M_PI / 8)) * r));
+      return l;
+    };
+    if (dia > 11.5 && dia < 17.5) {
+      const double r = paper(0.6), k = r * std::sqrt(0.5);
+      line(Pen::Visible, c.Translated(gp_Vec2d(-k, -k)), c.Translated(gp_Vec2d(k, k)), 0.18);
+      if (dia < 14.5) line(Pen::Visible, c.Translated(gp_Vec2d(-k, k)), c.Translated(gp_Vec2d(k, -k)), 0.18);
+      else path(Pen::Visible, round(r), true, 0.18);
+      hide(round(r));
+      return;
+    }
+    fill(dia <= 11.5 ? round(paper(0.3)) : b.outline, kInk);
+    if (dia <= 11.5) {
+      hide(round(paper(0.3)));
+      return;
+    }
+    path(Pen::Visible, b.outline, true, 0.1);
+  } else if (b.cut) {
     fill(b.outline, kInk);
     path(Pen::Visible, b.outline, true, 0.1);
   } else {

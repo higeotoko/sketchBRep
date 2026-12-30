@@ -103,6 +103,12 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
 // Lane smallfix8: the site plan's legend words of 法54条's wall setback line and of the 地区計画's wall position limit line.
 inline constexpr const char* kSitePassageLegend = "敷地内の通路（令128条）";  // lane refcompare1
 inline constexpr const char* kWallSetbackLegend = "外壁後退ライン（法54条）";
+// Lane marks1: the site's lines, each in the legend as drawn (they were told in words among the notes).
+inline constexpr const char* kRetainingWallLegend = "擁壁（ひげの側が高い）";
+inline constexpr const char* kSewerLegend = "公共下水道";
+inline constexpr const char* kDrainRouteLegend = "排水管（矢印は流れる向き）";
+inline constexpr const char* kBlockWallLegend = "ブロック等の塀（二重線は壁の厚さ）";
+inline constexpr const char* kFenceLegend = "フェンス";
 inline constexpr const char* kDistrictWallLimitLegend = "壁面の位置の限度の線（地区計画）";
 // `named`: addElevationSiteMarks's answer (lane smallfix8: the note names only the fences named on this elevation, by
 // their short name, not their whole words a second time).

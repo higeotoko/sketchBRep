@@ -136,18 +136,18 @@ TEST_F(Draw3, EveryOpeningIsCutOpenOnItsPlan) {
   for (const auto& [mark, n] : wanted) EXPECT_EQ(marks[mark], n) << mark;
 }
 
-// N-2: one sign for one thing on a plan. The 床下点検口 is not the 管柱's crossed square: a square in the hidden pen (a
-// lid in the floor), with no cross.
+// N-2: one sign for one thing on a plan. The 床下点検口 is not the 管柱's crossed square: lane marks1: that of a 点検口 (a
+// crossed square in its frame), the 天井点検口's.
 TEST(Draw3Symbols, TheFloorHatchIsNotTheColumnsSign) {
   const auto hatch = draw::deviceSymbol("floor_hatch", gp_Pnt2d(0, 0), gp_Vec2d(1, 0), 100.0);
   ASSERT_FALSE(hatch.empty());
+  int frames = 0, strokes = 0;
   for (const draw::Item& i : hatch) {
-    EXPECT_EQ(i.pen, draw::Pen::Hidden) << "drawn in the hidden pen (破線)";
-    if (i.kind == draw::Item::Kind::Line && i.points.size() == 2) {
-      const double dx = std::abs(i.points[0].X() - i.points[1].X()), dy = std::abs(i.points[0].Y() - i.points[1].Y());
-      EXPECT_TRUE(dx < 1e-6 || dy < 1e-6) << "no diagonal (the 管柱's ⊠ has two)";
-    }
+    EXPECT_EQ(i.pen, draw::Pen::Visible);
+    frames += i.kind == draw::Item::Kind::Polyline && i.closed, strokes += i.kind == draw::Item::Kind::Line;
   }
+  EXPECT_EQ(frames, 2) << "a frame round it (the 管柱's ⊠ has none)";
+  EXPECT_EQ(strokes, 2);
 }
 
 // N-2: a floor plan marks the columns and studs it cuts by their plan symbols (管柱 ⊠, 間柱 the diagonal) only: their cut

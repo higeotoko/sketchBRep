@@ -129,8 +129,8 @@ TEST(SiteFence, KumamotoNewBlockFenceIsWithinTheValues) {
   const auto plan = draw::makeView(s.m.document(), draw::sitePlanView());
   ASSERT_TRUE(plan);
   EXPECT_TRUE(hasMark(*plan, "塀（新設・補強CB造 H=1,200 t=150）"));
-  EXPECT_TRUE(std::any_of(plan->calculationNotes.begin(), plan->calculationNotes.end(),
-                          [](const auto& n) { return has(n, "二重線＝ブロック等の塀"); }));
+  EXPECT_TRUE(std::any_of(plan->items.begin(), plan->items.end(), [](const auto& i) { return has(i.legend, "ブロック等の塀（二重線は壁の厚さ）"); }))
+      << "lane marks1: a row of the legend, not a note";
   EXPECT_EQ(row(s.stage(11), "塀（配置図・仕様表）")->state, "入力済み");
   // read back by the AI
   const auto info = json::parse(s.api.execute(R"({"command": "site_info", "args": {}})"));

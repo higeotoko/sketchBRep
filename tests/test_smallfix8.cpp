@@ -114,9 +114,9 @@ TEST_F(Smallfix8, TheDistrictWallLineHasItsLegendRow) {
   EXPECT_TRUE(legends(same, "外壁後退ライン（法54条）").empty());
   const auto one = legends(same, "外壁後退ライン（法54条）・壁面の位置の限度の線（地区計画）");
   ASSERT_EQ(one.size(), 1u);
-  EXPECT_EQ(one[0]->dash, 1);  // 法54条's 二点鎖線
+  EXPECT_EQ(one[0]->dash, 9);  // 法54条's own (lane marks1)
   EXPECT_TRUE(std::any_of(same.calculationNotes.begin(), same.calculationNotes.end(),
-                          [](const auto& n) { return n.rfind("二点鎖線：外壁後退ライン・地区計画の壁面の位置の限度の線", 0) == 0; }));
+                          [](const auto& n) { return n.rfind("外壁後退ライン・地区計画の壁面の位置の限度の線（同じ位置）", 0) == 0; }));
 
   // no 地区計画: no row
   ok("set_district_plan", {{"status", "outside"}, {"source", "架空"}});

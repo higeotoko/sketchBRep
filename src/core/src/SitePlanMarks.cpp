@@ -630,8 +630,10 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       limit.kind = Item::Kind::Polyline;
       limit.pen = Pen::Hidden;
       limit.closed = true;
-      // Lane hlast (例題H の 3 回目の比べ 申9): 二点鎖線 with its own legend row: as a dashed line it read as the roof's.
-      limit.dash = 1;
+      // Lane hlast (例題H の 3 回目の比べ 申9): its own legend row: as a dashed line it read as the roof's. Lane marks1: dashed and
+      // heavier (two dots are the 5 m limit's of the fire spread).
+      limit.dash = 9;
+      limit.width = 0.35;
       limit.legend = kWallSetbackLegend;
       for (const gp_Pnt& p : setback.limitLine) limit.points.push_back(uv(p));
       view.items.push_back(std::move(limit));
@@ -647,7 +649,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       char text[64];
       std::snprintf(text, sizeof text, "外壁後退ライン %.1f m", setback.limitMm / 1000.0);
       view.bracingMarks.push_back({uv(gp_Pnt(a.X() + (b.X() - a.X()) * 0.75, a.Y() + (b.Y() - a.Y()) * 0.75, z)), text, 2.5});
-      notes.push_back("二点鎖線：外壁後退ライン（法54条、都市計画の限度 " + setback.limitText + "）　" + setback.state + "：" + setback.summary);
+      notes.push_back("外壁後退ライン（法54条、都市計画の限度 " + setback.limitText + "）　" + setback.state + "：" + setback.summary);
     } else if (setback.state == "未入力") {
       notes.push_back("外壁の後退距離（法54条）：" + setback.summary);
     }
@@ -677,7 +679,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
         Item edge;
         edge.kind = Item::Kind::Polyline;
         edge.pen = Pen::Hidden;
-        edge.dash = 2;
+        edge.dash = 1;  // lane marks1: 二点鎖線 (dots are the building's outline on the ground, long dashes the 地区計画's limit)
         edge.legend = kSitePassageLegend;
         for (const auto& q : by == 0.0 ? p.points : doc::offsetFenceLine(p.points, by)) {
           const gp_Pnt at(q[0], q[1], z);

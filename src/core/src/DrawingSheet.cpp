@@ -19,6 +19,7 @@
 
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "MaterialMark.h"  // lane marks1
+#include "DrawingInternal.h"
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/DrawingStyle.h"  // lane hdraw
@@ -1491,7 +1492,10 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       const double cot = 1.0 / std::tan(angle * M_PI / 180.0);
       const double w = textWidth(label.text, label.height) * scale;
       gp_Pnt2d tip = mark.target.value_or(mark.at);  // lane drawpolish1: on what the words name
-      const double own = (mark.target ? 1.2 : 0.8) * scale;  // its own symbol's lines there
+      double own = (mark.target ? 1.2 : 0.8) * scale;  // its own symbol's lines there
+      for (const Item& i : items)  // lane marks1: a ます is a square: out through its side or its corner
+        if (i.kind == Item::Kind::Polyline && i.closed && i.points.size() == 4 && i.points[0].Distance(i.points[2]) < 5.0 * scale && insidePolygon(tip, i.points))
+          own = std::max(own, i.points[0].Distance(i.points[2]) / 2 + 0.1 * scale);
       bool done = false;
       std::vector<gp_Pnt2d> tips{tip};  // lane drawpolish3: a pipe's, then its other places
       tips.insert(tips.end(), mark.seenAt.begin(), mark.seenAt.end());
@@ -2206,7 +2210,29 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
           items.push_back(std::move(head));
         }
       }
-      items.push_back(std::move(sampleLine));
+      // Lane marks1: a line with strokes, a letter or a second line of its own, as drawn.
+      if (sampleLine.dash >= 5 && sampleLine.dash <= 8) {
+        for (Item& i : pipeLine(sampleLine, P(x, y), P(x + sample, y), s)) items.push_back(std::move(i));
+      } else {
+        const std::string& said = rows[k].second;
+        const auto stroke = [&](double xa, double ya, double xb, double yb) {
+          Item i = sampleLine;
+          i.points = {P(xa, ya), P(xb, yb)};
+          items.push_back(std::move(i));
+        };
+        if (said == detail::kRetainingWallLegend)
+          for (double t = x + 1.5; t < x + sample; t += 2.0) items.push_back(line(Pen::Visible, P(t, y), P(t - 0.6, y + 1.2)));
+        if (said == detail::kFenceLegend)
+          for (double t = x + 0.75; t < x + sample; t += 1.5) stroke(t, y - 0.6, t, y + 0.6);
+        if (said == detail::kBlockWallLegend) {
+          for (const double off : {-0.6, 0.6}) stroke(x, y + off, x + sample, y + off);
+          items.push_back(text(Pen::Text, P(x + sample + 2, y), said, 2.5, 0, 1));
+          continue;
+        }
+        if (said == detail::kDrainRouteLegend)
+          for (const double side : {0.7, -0.7}) stroke(x + sample, y, x + sample - 2.0, y + side);
+        items.push_back(std::move(sampleLine));
+      }
       items.push_back(text(Pen::Text, P(x + sample + 2, y), rows[k].second, 2.5, 0, 1));
     }
     for (std::size_t h = 0; h < hatches.size(); ++h) {
@@ -3928,11 +3954,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // at its box: a crowded roof framing plan put "B09 120×240" on a "910".
     // Lane drawmarks (M-8): and of the cut sections (the cut pen): a word's blank over one took its side away (the 「冂」).
     // Lane marks1: and of a section's at a detail's scale (their grey fill stood for them, before their materials had marks).
-    const bool cutsKept = memberRule || (view.spec.kind == ViewKind::Section && view.spec.hatchScale > 0.0 && view.spec.hatchScale <= kMarkedScale);
+    const bool cutsKept = memberRule || (view.spec.kind == ViewKind::Section && view.spec.hatchScale > 0.0 && view.spec.hatchScale <= kMarkedScale) ||
+                          (view.floorPlan && std::max(view.spec.hatchScale, view.spec.paperScale) > kMarkedScale && !doc::planDetail(view.spec));
     std::vector<Item> wordsAndCuts;
     if (!found)
       for (const Item& i : items)
         if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc || (i.pen == Pen::Cut && cutsKept) ||
+            (view.spec.kind == ViewKind::SitePlan && isNumberBox(i, s)) ||  // lane marks1: a ます (its square, as its circle was)
             (memberRule && i.kind == Item::Kind::Polyline && i.closed &&
              (i.points.size() >= 12 || i.points.size() == 3)))  // docs/467 §5: a ring drawn as a polygon; lane drawreview6: a △ (M16)
           wordsAndCuts.push_back(i);

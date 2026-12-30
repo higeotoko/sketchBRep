@@ -150,7 +150,9 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   }
   const double mid = (b + t) / 2;
   // The lines of a hung leaf meet at the side it hangs on.
-  const auto hung = [&](double free, double hinge) { p.line(free, b, hinge, mid), p.line(free, t, hinge, mid); };
+  // (lane marks1: dashed, as a sign of how it opens and not an edge)
+  const auto sign = [&](double x, double z, double x2, double z2) { p.line(x, z, x2, z2).dash = 3; };
+  const auto hung = [&](double free, double hinge) { sign(free, b, hinge, mid), sign(free, t, hinge, mid); };
   const auto arrow = [&](double x, double way, double room) {
     const double half = std::min(room * 0.3, 5.0 * sp), head = std::min(half, 1.6 * sp);
     p.line(x - way * half, mid, x + way * half, mid);
@@ -197,7 +199,7 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   } else if (type == "sliding_bi") {
     p.line(w / 2, b, w / 2, t), arrow((x0 + w / 2) / 2, -1, w / 2), arrow((x1 + w / 2) / 2, 1, w / 2);
   } else if (type == "projected") {
-    if (f.value("pivot", std::string("vertical")) == "horizontal") p.line(x0, b, w / 2, t), p.line(x1, b, w / 2, t);
+    if (f.value("pivot", std::string("vertical")) == "horizontal") sign(x0, b, w / 2, t), sign(x1, b, w / 2, t);
     else f.value("hinge", std::string("left")) == "right" ? hung(x0, x1) : hung(x1, x0);
   } else if (type == "window" && o.sashWay.rfind("FIX", 0) == 0) {
     p.word(w / 2, mid, "FIX", kWords, 1);

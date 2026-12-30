@@ -2,6 +2,7 @@
 #include "MarkPlacing.h"
 #include "sbr/ConstructionRoofParts.h"  // lane roofmat1
 #include "sbr/doc/HouseWords.h"  // lane housefix2
+#include "sbr/doc/Mep.h"
 #include "sbr/doc/RoofPlan.h"
 
 #include <algorithm>
@@ -699,13 +700,8 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
     if (d.kind != "downspout") continue;
     const gp_Pnt2d c = uv(d.at[0], d.at[1]);
     const double h = 0.8 * unit;
-    Item box;
-    box.kind = Item::Kind::Polyline;
-    box.pen = Pen::Visible;
-    box.closed = true;
-    box.points = {c.Translated(gp_Vec2d(-h, -h)), c.Translated(gp_Vec2d(h, -h)), c.Translated(gp_Vec2d(h, h)), c.Translated(gp_Vec2d(-h, h))};
-    box.legend = "竪樋の位置";
-    put(std::move(box));
+    for (Item& i : draw::mepSymbol("mep_mark:downspout", c, unit)) put(std::move(i));  // lane marks1: as the site plan's
+    view.symbols.insert("mep_mark:downspout");
     view.bracingMarks.push_back(draw::View::BracingMark::led(c.Translated(gp_Vec2d(3 * h, 2 * h)), c, "竪樋" + (d.name.empty() ? "" : " " + d.name) + (d.note.empty() ? "" : " " + d.note), heights.mark));
     ++downspouts;
   }

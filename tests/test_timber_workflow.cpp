@@ -196,7 +196,7 @@ TEST_F(TimberWorkflow, HouseWithLowerRoofWindowStairwellAndRemovedColumnSurvives
 }
 
 // docs/351: the plan of the floor a stair comes up to shows it only where the stairwell is open (the floor's boards
-// hide the rest), with "下" and no "上".
+// hide the rest), with neither "下" (lane marks1) nor "上".
 TEST_F(TimberWorkflow, UpperPlanShowsTheStairThroughTheStairwellOnly) {
   make({{"x_bays", 6}, {"y_bays", 4}, {"floor_openings", json::array({aperture()})}});  // x 1820-3640, y 910-2730
   double floor = -1;
@@ -240,7 +240,7 @@ TEST_F(TimberWorkflow, UpperPlanShowsTheStairThroughTheStairwellOnly) {
   }
   EXPECT_EQ(underFloor, 0);
   EXPECT_GT(inWell, 0);
-  EXPECT_TRUE(down);
+  EXPECT_FALSE(down);  // lane marks1: the arrow runs up on every floor, so no "下"
   EXPECT_FALSE(up);
 }
 

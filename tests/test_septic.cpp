@@ -226,7 +226,7 @@ TEST_F(Septic, TheSheetsShowTheTank) {
   EXPECT_EQ(cell("　BOD の除去率")[2], "令の値内");
   EXPECT_EQ(cell("　放流水の大腸菌数（同項第二号）")[2], "令の値外");
   EXPECT_EQ(cell("浄化槽の処理対象人員及びその算出方法")[1], "5 人。算出方法：JIS A 3302 住宅（延べ面積 100 m² 以下）");
-  // The site plan: the tank crossed, its words; the effluent pipe.
+  // The site plan: the tank, its words; the effluent pipe.
   const auto site = draw::makeView(modeler.document(), draw::sitePlanView());
   ASSERT_TRUE(site);
   EXPECT_TRUE(std::any_of(site->bracingMarks.begin(), site->bracingMarks.end(), [](const draw::View::BracingMark& m) {
@@ -234,8 +234,7 @@ TEST_F(Septic, TheSheetsShowTheTank) {
   }));
   EXPECT_TRUE(std::any_of(site->bracingMarks.begin(), site->bracingMarks.end(),
                           [](const draw::View::BracingMark& m) { return m.text.find("放流管 VUφ100") != std::string::npos; }));
-  EXPECT_TRUE(std::any_of(site->calculationNotes.begin(), site->calculationNotes.end(),
-                          [](const std::string& n) { return n.find("対角線の四角：浄化槽") != std::string::npos; }));
+  EXPECT_TRUE(site->symbols.count("mep_mark:septic_tank"));  // lane marks1: its own row in the legend, its name in its box
   // The lowest storey's services plan says the sewage goes to the tank.
   draw::ViewSpec plan = draw::planView(1100);
   plan.depth = 1500;

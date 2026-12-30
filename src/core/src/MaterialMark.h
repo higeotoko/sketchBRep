@@ -26,7 +26,12 @@ enum class MarkOf {
   Fibre,          // 繊維系断熱材: one zigzag from face to face, on to the ends
   Board,          // 板状・発泡系断熱材: a grid at 45 degrees; a row of × where it is thin
   Plywood,        // 合板: lines along its faces
-  Packing         // a thin piece between two parts: slanted lines
+  Packing,        // a thin piece between two parts: slanted lines
+  Plaster,        // モルタル・左官: dots
+  TimberFinish,   // 木 化粧材: close slanted lines, up to the right
+  Tile,           // 石・タイル: the same (its joints and its name tell it from the wood)
+  Tatami,         // 畳: a close upright wave from face to face
+  Sheet           // 防水層・防湿シート: one heavy line between its faces
 };
 
 using MarkLoop = std::vector<gp_Pnt2d>;
@@ -34,6 +39,8 @@ using MarkLines = std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>;
 
 // What the words of an insulation say it is: Fibre, Board, or None (not told).
 MarkOf insulationMarkOf(const std::string& words);
+// What the name of a layer of finish says it is: Plaster, TimberFinish, Tile, Tatami, Sheet, or None.
+MarkOf finishMarkOf(const std::string& words);
 
 // The lines of a material's mark in the area of `loops` (the outline first, then its holes). `along`: the way a layer runs
 // (none given: its longest side).
@@ -48,6 +55,8 @@ std::vector<gp_Pnt2d> breakLineOf(const gp_Pnt2d& a, const gp_Pnt2d& b, double s
 
 // The width a mark is drawn with on paper: thinner where bars are drawn in the part.
 constexpr double kMarkWidth = 0.13, kMarkWidthOverBars = 0.10;
+// The width (paper mm) a material's mark is drawn with; 0: kMarkWidth.
+double markWidth(MarkOf material);
 // The lines as items in the marks' own pen (a layer of its own in DXF and JWW).
 std::vector<Item> markItems(const MarkLines& lines, double width = 0);
 // The largest scale (1 : this) a cut's material is marked at; smaller drawings have the outline only.

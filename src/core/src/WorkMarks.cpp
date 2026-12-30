@@ -1009,14 +1009,13 @@ void addFloorHatches(const Document& document, View& view, Sheet& s) {
       continue;  // of another floor
     const gp_Pnt2d c = s.uv(x, y, b->z0);
     if (!s.here(c)) continue;
-    const double h = 1.5 * s.sp;  // a sign, not its size (none is given): the 平面図's dashed square
-    s.keep({segment(Pen::Hidden, c.Translated(gp_Vec2d(-h, -h)), c.Translated(gp_Vec2d(h, -h))), segment(Pen::Hidden, c.Translated(gp_Vec2d(h, -h)), c.Translated(gp_Vec2d(h, h))),
-            segment(Pen::Hidden, c.Translated(gp_Vec2d(h, h)), c.Translated(gp_Vec2d(-h, h))), segment(Pen::Hidden, c.Translated(gp_Vec2d(-h, h)), c.Translated(gp_Vec2d(-h, -h)))});
+    const double h = 1.5 * s.sp;  // a sign, not its size (none is given): the 平面図's
+    s.keep(draw::deviceSymbol("floor_hatch", c, gp_Vec2d(1, 0), s.sp));
     s.words(c.Translated(gp_Vec2d(h, h)), "床下点検口", 14.0);
     const std::string place = s.nameAt(0, c.X()) + "・" + s.nameAt(1, c.Y());
     places.push_back(place);
   }
-  if (!places.empty()) view.calculationNotes.push_back("床下点検口（破線の□。大きさは記号）の中心：" + joinedWords(places) + "。開口の寸法・まわりの受け材は 未入力。");
+  if (!places.empty()) view.calculationNotes.push_back("床下点検口（二重の□に×。大きさは記号）の中心：" + joinedWords(places) + "。開口の寸法・まわりの受け材は 未入力。");
 }
 
 // Lane workset2 (例題J: the 隅木's height on no sheet): the tops of the timbers that slope, at their two ends.

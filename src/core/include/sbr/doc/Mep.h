@@ -243,10 +243,17 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
 
 namespace sbr::draw {
 // The services points' symbols (mepDeviceKinds) and the fixtures' marks ("mep_mark:mixed_tap", "mep_mark:tap",
-// "mep_mark:drain", "mep_mark:reheat"), `unit` 1 mm on paper; empty for other kinds.
+// "mep_mark:drain", "mep_mark:reheat"), `unit` 1 mm on paper; empty for other kinds. Lane marks1: the site's drainage too
+// ("mep_mark:" + a drainage point's kind, "mep_mark:septic_tank"): one sign on the site plan, the services plans, the 系統図, the
+// roof plan and in the legend.
 std::vector<Item> mepSymbol(const std::string& kind, const gp_Pnt2d& at, double unit);
 // The fixtures' marks' legend rows (key, words).
 const std::vector<std::pair<std::string, std::string>>& mepMarkKinds();
+// Lane marks1: a pipe's or a cable's line by what it carries (runSystems): its dashes (Item::dash), width and colour, and the
+// line itself from a to b with the strokes or the letter that belong to it, the line open round the letter: the plans', the
+// 系統図's and the legend's.
+Item pipeStyle(const std::string& system);
+std::vector<Item> pipeLine(const Item& style, const gp_Pnt2d& a, const gp_Pnt2d& b, double unit, bool lettered = true);
 // The half sizes (paper mm) of the box a symbol with words in it keeps clear of the plan's lines; {0, 0}: none.
 std::pair<double, double> mepSymbolClear(const std::string& kind);
 }  // namespace sbr::draw
