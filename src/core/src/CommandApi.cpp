@@ -44,6 +44,8 @@
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
 #include "sbr/doc/EnergyHouse.h"  // docs/lanes/energy5.md
+#include "sbr/doc/EnergyHouseCandidates.h"  // docs/lanes/energy6.md
+#include "sbr/doc/EnergyHouseHistory.h"  // docs/lanes/energy6.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingSetCheck.h"
@@ -6190,17 +6192,21 @@ const std::vector<CommandDef>& commands() {
       {"energy_house_info",  // docs/lanes/energy5.md: 一次エネ（住宅版）の設備・XML・結果
        "A3-2 段3: the 一次エネルギー消費量 (住宅版) for the national web program. 'fields': every input as the program's "
        "choices (key such as heating.ldk.kind, section, label, kind choice / multi / number / text, choices code -> label, "
-       "value as given), 'missing' (field to give and the words; field \"\" is elsewhere: the rooms' kinds, the region, "
+       "value as given; only the ones that what is chosen asks for: choose first — heating.ldk.kind hotwater_floor brings "
+       "heating.source.*, heating.method Central heating.central.*, shw.use / cg.use / air.use yes their own —, 'all_fields': "
+       "true lists every one), 'missing' (field to give and the words; field \"\" is elsewhere: the rooms' kinds, the region, "
        "the envelope program's result), can_send, notes, floor_areas (from the rooms' kinds), the XML ('xml': false "
        "leaves it out; the envelope's values are the envelope program's result from send_envelope_xml, never the "
        "reference calculation), url, the credit and 'last_result' (BEI, 達成 / 非達成, the design and standard energy, "
        "version, sent_at, current). Nothing is sent by this command.",
-       SCHEMA({"type": "object", "properties": {"xml": {"type": "boolean"}}}),
-       [](doc::Modeler& m, const json& a) { return json::parse(doc::energyHouseJson(m.document(), a.value("xml", true))); }},
+       SCHEMA({"type": "object", "properties": {"xml": {"type": "boolean"}, "all_fields": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         return json::parse(doc::energyHouseJson(m.document(), a.value("xml", true), a.value("all_fields", false)));
+       }},
       {"set_energy_house",  // docs/lanes/energy5.md
        "A3-2 段3: the 一次エネ equipment as the national web program's choices: 'items' {key: value} with the keys and "
        "values of energy_house_info.fields (e.g. heating.ldk.kind room_ac, heating.ldk.compressor Variable, vent.type "
-       "WallMount2or3, hw.type GasLatentHeatRecovery, hw.tap.kitchen \"SavingA,SavingC\", light.main.kind LED, pv.use no). "
+       "WallMount2or3, hw.type GasLatentHeatRecovery, hw.tap.kitchen \"SavingA,SavingC\", light.main.kind LED, pv.use no, shw.use / cg.use / air.use yes). "
        "\"\" takes a value away. One undo step; refused as a whole when one key or value does not fit. Read back with "
        "energy_house_info. The free-text equipment list for the drawings stays set_equipment.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "object", "additionalProperties": {"type": "string"}}},
@@ -6213,6 +6219,52 @@ const std::vector<CommandDef>& commands() {
          }
          must(doc::setEnergyHouseSpec(m, items));
          return json{{"items", items.size()}};
+       }},
+      {"energy_house_candidates",  // docs/lanes/energy6.md: from the equipment list and the devices
+       "A3-2 段3: what the 一次エネ fields can take from the model: the equipment list (set_equipment), the air conditioners, "
+       "lights and switches placed, the water savers (節湯器具) and the hot water pipes (set_pipe_materials). 'candidates': "
+       "field, value, text, source (which row says it), why (the input guide's rule), state new (the field is empty) / same / "
+       "differs (with 'now': the two disagree; ask the person which is right). 'undecided': what the words do not settle and "
+       "what would ('needs'): ask the person, never guess. 'equipment_list_lacks': the fields say it and the list for the "
+       "drawings does not. Nothing is put in by this command: take_energy_house_candidates.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::houseCandidatesJson(m.document())); }},
+      {"take_energy_house_candidates",  // docs/lanes/energy6.md
+       "A3-2 段3: put candidates of energy_house_candidates into the 一次エネ fields, one undo step: 'fields' names them (also "
+       "over a value that differs); without it every candidate whose field is still empty. Show the person the candidates "
+       "with their sources first. Read back with energy_house_info.",
+       SCHEMA({"type": "object", "properties": {"fields": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<std::string> fields, taken;
+         if (a.contains("fields")) {
+           for (const json& f : a.at("fields")) fields.push_back(f.get<std::string>());
+           if (fields.empty()) throw ApiError("'fields' is empty: name the fields, or leave it out for every empty field");
+         }
+         must(doc::takeHouseCandidates(m, fields, &taken));
+         return json{{"taken", taken}};
+       }},
+      {"energy_house_history",  // docs/lanes/energy6.md §3
+       "A3-2 段3: the last results of the 一次エネ as sent (up to 10, run 0 the last): when, version, BEI, the design energy by "
+       "use, the equipment fields and the envelope's values of that moment. 'comparison': run 'before' (default 1) against run "
+       "'after' (0): line (BEI 前回 → 今回), results, fields, conditions (before, after, change). 'stale': words when something "
+       "changed after the last send — say it; the new BEI is not known before a send, never estimate it.",
+       SCHEMA({"type": "object", "properties": {"before": {"type": "integer"}, "after": {"type": "integer"}}}),
+       [](doc::Modeler& m, const json& a) {
+         const int before = a.value("before", 1), after = a.value("after", 0);
+         if (before < 0 || after < 0) throw ApiError("'before' and 'after' are run numbers (0 the last)");
+         return json::parse(doc::houseHistoryJson(m.document(), static_cast<std::size_t>(before), static_cast<std::size_t>(after)));
+       }},
+      {"restore_energy_house",  // docs/lanes/energy6.md §3
+       "A3-2 段3: put the 一次エネ equipment fields back as they were at 'run' of energy_house_history (0: the last sent), one "
+       "undo step. The envelope, the rooms and the last result stay; the drawings keep the last result sent. Read back with "
+       "energy_house_info.",
+       SCHEMA({"type": "object", "properties": {"run": {"type": "integer"}}, "required": ["run"]}),
+       [](doc::Modeler& m, const json& a) {
+         const int run = a.at("run").get<int>();
+         if (run < 0) throw ApiError("'run' is a run number of energy_house_history (0 the last)");
+         std::string words;
+         must(doc::restoreHouseRun(m, static_cast<std::size_t>(run), &words));
+         return json{{"message", words}};
        }},
       {"export_house_xml",  // docs/lanes/energy5.md: the same XML in a file (nothing is sent)
        "A3-2 段3: write the 一次エネ (住宅版) XML (energy_house_info's 'xml', with the declaration, UTF-8) to 'path' (.xml). "
@@ -11893,6 +11945,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "energy_document_review",  // docs/lanes/energy3.md
       "energy_web_info",  // docs/lanes/energy4.md
       "energy_house_info",  // docs/lanes/energy5.md
+      "energy_house_candidates", "energy_house_history",  // docs/lanes/energy6.md
       "spec_inputs",  // docs/lanes/interior1.md
       "finish_materials", "beam_holes",  // lane finishspec1
       "check_interference", "saved_selections"};  // lane smalltools
@@ -11987,6 +12040,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_room_ventilation", "room_opening_inputs"}, {"set_ventilation_calc", "ventilation_calc"},
       {"set_envelope_inputs", "envelope_inputs"},  // docs/lanes/energy1.md
       {"send_envelope_xml", "energy_web_info"},  // docs/lanes/energy4.md (the app's command: keeps the result)
+      {"take_energy_house_candidates", "energy_house_info"}, {"restore_energy_house", "energy_house_info"},  // docs/lanes/energy6.md
       {"set_energy_house", "energy_house_info"}, {"send_house_xml", "energy_house_info"},  // docs/lanes/energy5.md
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},

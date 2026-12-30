@@ -187,6 +187,8 @@ add_library(sbr_core STATIC
   src/ConstructionGuidePeople.cpp  # docs/lanes/persona1b.md (F-04)
   src/EnergyWeb.cpp  # docs/lanes/energy4.md
   src/EnergyHouse.cpp  # docs/lanes/energy5.md
+  src/EnergyHouseCandidates.cpp
+  src/EnergyHouseHistory.cpp  # docs/lanes/energy6.md
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   src/DrawingStyle.cpp  # A6-2 (docs/lanes/drawsmall.md)
   src/WorkGrid.cpp  # C9-1 (docs/lanes/ux4.md)

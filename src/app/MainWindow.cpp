@@ -32,6 +32,7 @@
 #include "sbr/doc/Loads.h"  // lane guidefix1
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/regionhiro.md
+#include "sbr/doc/EnergyHouseHistory.h"  // docs/lanes/energy6.md
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/GroundLevel.h"
@@ -5013,6 +5014,7 @@ void MainWindow::buildAiBridge() {
                 {"status", done.result.text("STATUS_gn_p")},
                 {"values", values},
                 {"last_result", json::parse(doc::energyHouseJson(modeler_.document(), false)).at("last_result")},
+                {"comparison", json::parse(doc::houseHistoryJson(modeler_.document())).at("comparison")},  // docs/lanes/energy6.md §3
                 {"credit", doc::energyWebCredit()}}
         .dump();
   };

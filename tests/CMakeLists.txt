@@ -353,6 +353,7 @@ add_executable(sbr_core_tests
   test_envelope_performance.cpp  # docs/lanes/energy2b.md
   test_energy_web.cpp  # docs/lanes/energy4.md
   test_energy_house.cpp  # docs/lanes/energy5.md
+  test_energy_house6.cpp  # docs/lanes/energy6.md
   test_envelope_energy3.cpp  # docs/lanes/energy3.md
   test_example_f.cpp
   test_site_fence.cpp  # docs/lanes/fence.md
