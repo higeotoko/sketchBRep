@@ -15473,6 +15473,8 @@ void Modeler::followPipes(const Command& step) {
   followingPipes_ = false;
   if (const Command* whole = history_.lastCommand())
     if (const std::string left = runsCutLooseText(runsCutLoose(*whole)); !left.empty()) tellBeside(left);
+  if (const Command* whole = history_.lastCommand())
+    if (const std::string left = runsLeftBehindText(runsLeftBehind(*whole)); !left.empty()) tellBeside(left);
 }
 
 // Lane stairfix1: a slab opened for a stair goes with the frame's hole over it, when a step changed the frame or the stair.
@@ -18274,6 +18276,9 @@ void renameParts(Object& o, const std::map<ObjectId, ObjectId>& ids) {
     if (const auto it = ids.find(o.follow->host); it != ids.end()) o.follow->host = it->second;
   if (o.gridPin)
     if (const auto it = ids.find(o.gridPin->grid); it != ids.end()) o.gridPin->grid = it->second;
+  for (const char* key : {"pipe_from", "pipe_to"})  // lane codereview14: a copy's are looked for again (rejoinCopiedRun), a part's are the parts
+    if (const auto at = o.attributes.find(key); at != o.attributes.end())
+      if (const auto it = ids.find(at->second); it != ids.end()) at->second = it->second;
   renameReferences(o, ids);
 }
 }  // namespace
@@ -20178,7 +20183,7 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     return rebuild(o, context);
   }
   if (!kind.empty() && kind != "unclassified" && kind != "member" && kind != "column" && kind != "beam" &&
-      kind != "brace" && kind != "room")
+      kind != "brace" && kind != "room" && kind != "pipe_run")  // (lane codereview14: a pipe is a line: its points)
     return Status::failure(mirrorWhy(o, "is a " + kind + ": its sizes are kept by its own tool and the mirror would break them "
                                         "(roofs, balconies, foundations... are refused)"));
   if (auto* guide = std::get_if<GuideLine>(&o.recipe.base)) {

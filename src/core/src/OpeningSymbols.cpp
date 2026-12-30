@@ -412,6 +412,9 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         }
         fd1 = fd0 + depth;
       }
+      const double mid = (fd0 + fd1) / 2;  // lane codereview14: the glass and the leaves in the frame, not in the middle of the wall
+      FittingPlace inFrame = place;  // (the three sashes: about the frame's middle)
+      inFrame.face.Translate(place.n * (t / 2 - mid));
       // Lane slopewin1: under a top edge that is not level: a frame of the same shape and its glass (the leaf of a door), a
       // meeting stile in the middle of a pair. How it opens in this shape is the product's to say (not drawn).
       if (o.shape().raked()) {
@@ -440,11 +443,11 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           KeptArguments<BRepAlgoAPI_Cut> ring(whole, open);
           if (ring.IsDone()) add(ring.Shape(), "frame");
         }
-        if (door) add(prism(inside, t / 2 - kLeaf / 2, t / 2 + kLeaf / 2), "leaf");
-        else add(prism(inside, t / 2 - kPane / 2, t / 2 + kPane / 2), "glass");
+        if (door) add(prism(inside, mid - kLeaf / 2, mid + kLeaf / 2), "leaf");
+        else add(prism(inside, mid - kPane / 2, mid + kPane / 2), "glass");
         if (type == "sliding_double" || type == "sliding_bi" || type == "swing_double") {
           const double top = o.shape().topAt(w / 2) - 1.5 * kFrame;
-          if (top > 2 * kFrame) add(box(-kSash / 2, kSash / 2, z0 + (door ? 0.0 : kFrame), z0 + top, t / 2 - kLeaf / 2 - 1, t / 2 + kLeaf / 2 + 1), "sash");
+          if (top > 2 * kFrame) add(box(-kSash / 2, kSash / 2, z0 + (door ? 0.0 : kFrame), z0 + top, mid - kLeaf / 2 - 1, mid + kLeaf / 2 + 1), "sash");
         }
         continue;
       }
@@ -474,7 +477,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
             const bool before = k % 2 == 0;
             const double s0 = in0 + (in1 - in0) * k / panes - (before || k == 0 ? 0.0 : 20.0);
             const double s1 = in0 + (in1 - in0) * (k + 1) / panes + (before || k == panes - 1 ? 0.0 : 20.0);
-            const double d0 = t / 2 + (before ? -20.0 : 10.0);
+            const double d0 = (outer ? mid : t / 2) + (before ? -20.0 : 10.0);
             add(box(s0, s1, iz0, iz1, d0, d0 + kPane), "glass");
           }
           if (type != "projected") continue;
@@ -488,7 +491,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         KeptArguments<BRepAlgoAPI_Cut> frame(outer, inner);
         if (frame.IsDone()) add(frame.Shape(), "frame");
       }
-      const double zi0 = z0 + bottom, zi1 = z0 + bottom + ih, mid = t / 2;
+      const double zi0 = z0 + bottom, zi1 = z0 + bottom + ih;
       if (!door) {
         if (type == "sliding_double") {
           // 引違い: two sashes on two tracks, overlapping in the middle (docs/174): each a frame
@@ -506,7 +509,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
               add(box(s0, s1, zi0, zi1, track - kPane / 2, track + kPane / 2), "glass");
             }
           }
-        } else if (!extraPanes(*it, place, iw, zi0, zi1, kPane, add)) {
+        } else if (!extraPanes(*it, inFrame, iw, zi0, zi1, kPane, add)) {
           add(box(-iw / 2, iw / 2, zi0, zi1, mid - kPane / 2, mid + kPane / 2), "glass");
         }
         // Lane frameinputs (例題I 抜-5): the elevation mark of a すべり出し窓, lines from the free side's corners to the
@@ -562,22 +565,22 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           add(box(std::min(c, c + toHinge * 120), std::max(c, c + toHinge * 120), hz - 10, hz + 10, std::min(l0, l1), std::max(l0, l1)), "handle");
         }
       };
-      if (extraLeaves(*it, place, iw, zi0, top, kLeaf, add)) continue;  // lane fittings1
+      if (extraLeaves(*it, type == "sliding_triple" ? inFrame : place, iw, zi0, top, kLeaf, add)) continue;  // lane fittings1
       if (type == "swing_single") {
-        const double d0 = outward ? 0.0 : t - kLeaf;
+        const double d0 = outward ? fd0 : fd1 - kLeaf;
         add(box(-iw / 2, iw / 2, zi0, top, d0, d0 + kLeaf), "leaf");
         // The hinge side as the plan symbol has it (seen from the side it opens to).
         const bool hingeHigh = (it->value("hinge", std::string("left")) == "right") == outward;
         handle(hingeHigh ? -iw / 2 : iw / 2, hingeHigh ? 1.0 : -1.0, d0);
       } else if (type == "swing_double") {
-        const double d0 = outward ? 0.0 : t - kLeaf;
+        const double d0 = outward ? fd0 : fd1 - kLeaf;
         add(box(-iw / 2, 0, zi0, top, d0, d0 + kLeaf), "leaf");
         add(box(0, iw / 2, zi0, top, d0, d0 + kLeaf), "leaf");
         handle(0, -1.0, d0);  // the left leaf's, at the meeting edge
         handle(0, 1.0, d0);   // the right leaf's
       } else if (type == "swing_unequal") {
         // 親子開き (docs/188): the parent leaf and the child leaf side by side, closed.
-        const double d0 = outward ? 0.0 : t - kLeaf;
+        const double d0 = outward ? fd0 : fd1 - kLeaf;
         const bool hingeHigh = (it->value("hinge", std::string("left")) == "right") == outward;
         const double child = std::min(it->value("child", 300.0), iw / 2 - 1.0);
         const double meet = hingeHigh ? -iw / 2 + child : iw / 2 - child;

@@ -574,7 +574,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
     out.types.push_back(std::move(t));
   }
   for (OpeningRow& r : out.rows)
-    if (!r.ownMark) r.mark = marks[keyOf(r)];
+    if (!r.ownMark && !r.forStair) r.mark = marks[keyOf(r)];  // (lane codereview14: a stair's took the mark of one as large)
   return out;
 }
 

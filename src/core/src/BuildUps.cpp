@@ -1,5 +1,6 @@
 // The parts' build-ups and their symbols (BuildUps.h).
 #include "sbr/doc/BuildUps.h"
+#include "sbr/doc/Counted.h"
 
 #include <algorithm>
 #include <cmath>
@@ -125,13 +126,15 @@ static BuildUps buildUpsMade(const Document& document) {
         if (part.kind == std::string("slab")) {
           // Lane drawreview5 (例題E: the 1FL's 24 mm board was in no table): its thickness and place; what it is made of is not given.
           const double thick = std::round((z1 - z0) * 10.0) / 10.0;
-          auto it = std::find_if(out.bareFloors.begin(), out.bareFloors.end(), [&](const BuildUp& b) { return std::abs(b.thickness - thick) < 0.05 && (b.layers.rfind("構成 未入力", 0) == 0) == floorBoardsOf(document, o).empty(); });
+          const std::string boards = floorBoardsOf(document, o);
+          const std::string layers = boards.empty() ? "構成 未入力（モデルの床板の厚さ " + figure(thick) + "）" : boards;
+          // Lane codereview14: by the words too: 12 mm of board with a finish of 12 is not a board of 24.
+          auto it = std::find_if(out.bareFloors.begin(), out.bareFloors.end(), [&](const BuildUp& b) { return std::abs(b.thickness - thick) < 0.05 && b.layers == layers; });
           if (it == out.bareFloors.end()) {
             BuildUp b;
             b.code = "―";
             b.part = part.words;
-            const std::string boards = floorBoardsOf(document, o);
-            b.layers = boards.empty() ? "構成 未入力（モデルの床板の厚さ " + figure(thick) + "）" : boards;
+            b.layers = layers;
             b.thickness = thick;
             b.insulation = Modeler::insulationText(o);
             it = out.bareFloors.insert(out.bareFloors.end(), std::move(b));
@@ -229,7 +232,7 @@ std::string floorBoardsOf(const Document& document, const Object& slab) {
   const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
   std::optional<double> top;  // the boards'
   for (const Object& o : document.objects()) {
-    if (kindOf(o) != "floor_sheathing" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (kindOf(o) != "floor_sheathing" || o.shape.IsNull() || !counted(document, o)) continue;  // lane codereview14: the frame's, hidden or not
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid()) continue;
     const gp_Pnt l = b.CornerMin(), h = b.CornerMax();

@@ -571,6 +571,15 @@ void PermitWorkflowPanel::readEffects() {
   countTimer_->start(60);
 }
 
+void PermitWorkflowPanel::forgetEffects() {
+  effectsRead_.reset();
+  effectsShown_ = {};
+  effectsState_ = {};
+  effectsSequence_ = ~std::uint64_t{0};
+  effectsAnchor_.clear();
+  showEffects();
+}
+
 void PermitWorkflowPanel::showEffects() {
   const doc::EditEffects& e = effectsShown_;
   QMenu* menu = effects_->menu();

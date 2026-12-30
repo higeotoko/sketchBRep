@@ -840,7 +840,7 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
       const double drop = high.heightMm - low.heightMm;
       const gp_Pnt2d a = uv(high.at[0], high.at[1]), b = uv(low.at[0], low.at[1]);
       const double run = a.Distance(b);
-      if (drop < 1.0) continue;
+      if (drop < 1.0 || run < drop) continue;  // (lane codereview14: a wall or a step between, no slope: 「1/0」)
       const gp_Pnt2d middle((a.XY() + b.XY()) / 2);
       bool own = false;  // a surface there with the fall a person drew
       for (std::size_t k = 0; k < works.works.size(); ++k)

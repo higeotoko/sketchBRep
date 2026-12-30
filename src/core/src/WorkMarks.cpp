@@ -486,6 +486,20 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
   // The drains by their places (the widest, and the ones with a fall); the thin ones counted: their list alone took another sheet.
   std::map<std::string, std::set<std::string>> through;
   std::set<std::pair<int, std::pair<long, long>>> thin;
+  std::vector<Bnd_Box> concrete;  // lane codereview14: the foundation's, to know what goes under it
+  for (const Object& o : document.objects())
+    if (const std::string kind = attr(o, "kind"); (kind == "foundation_stem" || kind == "foundation_footing" || kind == "foundation_slab" ||
+                                                   kind == "foundation_edge_footing" || kind == "foundation_wall" || kind == "foundation_ground_beam") && !o.shape.IsNull())
+      if (const Bnd_Box box = document.worldBounds(o); !box.IsVoid()) concrete.push_back(box);
+  const auto footAt = [&](const gp_Pnt2d& at) {
+    std::optional<double> z;
+    const gp_Pnt p = s.world(at);
+    for (const Bnd_Box& box : concrete) {
+      const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+      if (p.X() > lo.X() - 1 && p.X() < hi.X() + 1 && p.Y() > lo.Y() - 1 && p.Y() < hi.Y() + 1) z = std::min(z.value_or(lo.Z()), lo.Z());
+    }
+    return z;
+  };
   for (const PipeRun& run : serviceRunsIn(document)) {
     if (run.system == "power") continue;
     for (std::size_t i = 0; i + 1 < run.points.size(); ++i) {
@@ -493,10 +507,11 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
       const gp_Pnt2d p = s.uv(a.X(), a.Y(), a.Z()), q = s.uv(b.X(), b.Y(), b.Z());
       for (const SillLine& l : lines) {
         const double pa = l.family == 0 ? p.Y() : p.X(), qa = l.family == 0 ? q.Y() : q.X();  // across the stem
-        if ((pa - l.c) * (qa - l.c) >= 0) continue;
+        if ((pa < l.c) == (qa < l.c)) continue;  // (lane codereview14: once, when the pipe bends on the line itself)
         const double t = (l.c - pa) / (qa - pa);
         const double at = l.family == 0 ? p.X() + (q.X() - p.X()) * t : p.Y() + (q.Y() - p.Y()) * t;
         if (at < l.lo || at > l.hi || a.Z() + (b.Z() - a.Z()) * t > top - 100.0) continue;  // off the stem, or in the sill or over it
+        if (const auto foot = footAt(l.family == 0 ? gp_Pnt2d(at, l.c) : gp_Pnt2d(l.c, at)); foot && a.Z() + (b.Z() - a.Z()) * t < *foot) continue;  // lane codereview14: under it all
         if (std::any_of(l.spans.begin(), l.spans.end(), [&](const auto& w) { return at > w.first + kSame && at < w.second - kSame; })) continue;  // a 人通口
         if (spec.window && !s.here(l.family == 0 ? gp_Pnt2d(at, l.c) : gp_Pnt2d(l.c, at))) continue;
         if (run.system == "drain")

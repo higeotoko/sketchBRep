@@ -294,8 +294,9 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
     const auto number = [&](QLineEdit* line, const QString& what) -> json {
       const QString s = line->text().trimmed();
       if (s.isEmpty()) return nullptr;
-      bool good = false;
-      const double v = s.toDouble(&good);
+      const auto read = numberFromText(s);  // (lane codereview14: full-width digits too, as every other field)
+      const bool good = read.has_value();
+      const double v = read.value_or(0);
       if (!good && wrong.isEmpty()) wrong = tr("%1 は数値で入れます").arg(what);
       return good ? json(v) : json();
     };
@@ -330,8 +331,9 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen, bool dug
     for (const auto& [line, key, most, what] : {std::tuple{workSpace, "work_space_mm", 3000.0, tr("余掘りの幅")}, std::tuple{bank, "bank", 5.0, tr("法の勾配")}}) {
       const QString s = line->text().trimmed();
       if (s.isEmpty()) continue;
-      bool good = false;
-      const double v = s.toDouble(&good);
+      const auto read = numberFromText(s);  // (lane codereview14: full-width digits too, as every other field)
+      const bool good = read.has_value();
+      const double v = read.value_or(0);
       if (good && v >= 0 && v <= most) only[key] = v;
       else words += tr("%1 は 0〜%2 の数で入れます。").arg(what).arg(most);
     }

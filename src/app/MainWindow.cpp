@@ -794,7 +794,7 @@ void MainWindow::buildUi() {
     userTyping_ = false;
     shownValue_ = measurement_->text();
     viewport_->setTipValue(QString());
-    if (active_ == selectTool_.get() && !modeler_.activeGroup().empty()) {
+    if (active_ == selectTool_.get() && !modeler_.activeGroup().empty() && !active_->underway()) {  // (codereview14: a wall being dragged first)
       exitGroup();
       return;
     }
@@ -4978,6 +4978,7 @@ void MainWindow::buildAiBridge() {
   connect(aiBridge_.get(), &AiBridge::commandExecuted, this,
           [this](const QString& command, bool ok, const QString& error, api::CommandApi::Effect effect) {
             if (ok && (command == QStringLiteral("open") || command == QStringLiteral("new_document"))) {
+              if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
               refreshScenes();  // lane mcpaudit1: the tabs of the file now open, not of the one before
               // Lane persona1b (K-20): opened by the AI, the window says which file it is (it stayed 「無題」).
               currentPath_ = QString::fromStdString(modeler_.loadedPath());
@@ -7385,6 +7386,7 @@ bool MainWindow::recover(const Recoverable& r) {
     reportError(tr("復旧できませんでした: %1").arg(QString::fromStdString(s.message())));
     return false;
   }
+  if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
   startRecipeVerification();
   currentPath_ = r.originalPath;
   modeler_.history().markDirty();  // not saved to its file yet
@@ -9469,6 +9471,7 @@ void MainWindow::newDocument() {
   if (active_) active_->cancel();
   exitGroup();
   modeler_.newDocument();
+  if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
   sources_->clear();
   combinedHeightDraft_.reset();
   currentPath_.clear();
@@ -9492,6 +9495,7 @@ bool MainWindow::openFile(const QString& path) {
     return false;
   }
   const bool wasCut = leaveSectionCut();
+  if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
   startRecipeVerification();
   sources_->clear();
   combinedHeightDraft_.reset();

@@ -102,6 +102,7 @@ DrainSize indoorDrainSize(const PlumbingData& d) {
 struct EndPoint {
   std::string key, name;
   double x = 0, y = 0;
+  std::optional<double> z{};  // lane codereview14: its storey is found by it; none: outside, of no storey
 };
 bool isDrainSide(const std::string& system) { return system == "drain" || system == "vent"; }
 bool isSupplySide(const std::string& system) { return system == "water" || system == "hot_water" || system == "service"; }
@@ -109,26 +110,35 @@ bool isSupplySide(const std::string& system) { return system == "water" || syste
 std::vector<EndPoint> endPoints(const Document& document, const std::string& system = {}) {
   std::vector<EndPoint> out;
   for (const FixtureInfo& f : fixturesIn(document)) {
-    out.push_back({f.id, fixtureKindLabel(f.kind), f.position.X(), f.position.Y()});
+    out.push_back({f.id, fixtureKindLabel(f.kind), f.position.X(), f.position.Y(), f.position.Z()});
     if (!isDrainSide(system) && !isSupplySide(system)) continue;
     const FixtureDetails details = fixtureDetails(document, f);
-    if (const auto& p = isDrainSide(system) ? details.drainAt : details.tapAt) out.push_back({f.id, fixtureKindLabel(f.kind), p->X(), p->Y()});
+    if (const auto& p = isDrainSide(system) ? details.drainAt : details.tapAt) out.push_back({f.id, fixtureKindLabel(f.kind), p->X(), p->Y(), f.position.Z()});
   }
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
     if (mepSystemOf(d.kind).empty()) continue;
     std::string label = d.kind;
     for (const auto& [key, words] : Modeler::deviceKinds())
       if (key == d.kind) label = words;
-    out.push_back({d.id, d.note.empty() ? label : label + "（" + d.note + "）", d.position.X(), d.position.Y()});
+    out.push_back({d.id, d.note.empty() ? label : label + "（" + d.note + "）", d.position.X(), d.position.Y(), d.position.Z()});
   }
   for (const DrainBasin& b : drainBasins(document)) out.push_back({"basin:" + std::to_string(b.number), b.name, b.at[0], b.at[1]});
   return out;
 }
-std::string nearestEnd(const std::vector<EndPoint>& ends, const gp_Pnt& p, double within = 400.0) {
+// Lane codereview14: of the things one over another, the one of the end's own storey (it was the last in the list: a pipe of the
+// first floor joined the toilet over it, and its end went up there).
+std::string nearestEnd(const Document& document, const std::vector<EndPoint>& ends, const gp_Pnt& p, double within = 400.0) {
+  const auto floors = floorsOf(document);
+  const int storey = storeyIndex(floors, p.Z());
   std::string best;
-  double d = within;
-  for (const EndPoint& e : ends)
-    if (const double h = std::hypot(e.x - p.X(), e.y - p.Y()); h <= d) d = h, best = e.key;
+  for (const bool own : {true, false}) {
+    double d = within;
+    for (const EndPoint& e : ends) {
+      if ((!e.z || storeyIndex(floors, *e.z) == storey) != own) continue;
+      if (const double h = std::hypot(e.x - p.X(), e.y - p.Y()); h <= d) d = h, best = e.key;
+    }
+    if (!best.empty()) break;
+  }
   return best;
 }
 std::string endName(const std::vector<EndPoint>& ends, const std::string& key) {
@@ -219,7 +229,7 @@ std::vector<EndPoint> airEndPoints(const Document& document, const std::string& 
     const LightDeviceKind* light = lightDeviceKind(d.kind);
     const bool conditioner = light && light->group == "air";
     const bool vent = d.kind == "exhaust_fan" || d.kind == "range_hood" || d.kind == "supply_vent";
-    if (system == "refrigerant" ? conditioner : conditioner || vent) out.push_back({d.id, d.kind, d.position.X(), d.position.Y()});
+    if (system == "refrigerant" ? conditioner : conditioner || vent) out.push_back({d.id, d.kind, d.position.X(), d.position.Y(), d.position.Z()});
   }
   return out;
 }
@@ -233,8 +243,10 @@ Status checkRun(const std::string& system, const std::vector<std::string*>& text
 }
 }  // namespace
 
-void moveRunEnd(std::vector<gp_Pnt>& run, bool start, const gp_Pnt& to, bool height) {
-  if (run.size() < 2) return;
+bool moveRunEnd(std::vector<gp_Pnt>& run, bool start, const gp_Pnt& to, bool height) {
+  if (run.size() < 2) return false;
+  const std::vector<gp_Pnt> was = run;
+  bool done = false;
   if (start) std::reverse(run.begin(), run.end());
   const auto flat = [](const gp_Pnt& a, const gp_Pnt& b) { return gp_Vec(b.X() - a.X(), b.Y() - a.Y(), 0); };
   const gp_Pnt end = run.back();
@@ -257,9 +269,14 @@ void moveRunEnd(std::vector<gp_Pnt>& run, bool start, const gp_Pnt& to, bool hei
     std::vector<gp_Pnt> kept;
     for (const gp_Pnt& p : run)
       if (kept.empty() || kept.back().Distance(p) > 1.0) kept.push_back(p);
-    if (kept.size() >= 2) run = std::move(kept);
+    if (kept.size() >= 2) run = std::move(kept), done = true;
+  }
+  if (!done) {  // lane codereview14: no length in plan, or none left: as it was, and the caller told
+    run = was;
+    return false;
   }
   if (start) std::reverse(run.begin(), run.end());
+  return true;
 }
 
 namespace {
@@ -342,7 +359,20 @@ std::vector<Object> runsFollowing(const Document& document, const Command& step)
       const auto& [from, to] = *go;
       const bool height = std::abs(end.Z() - from.Z()) < 2.0;
       if (at(to) && (!height || std::abs(to.Z() - from.Z()) < 1e-6)) continue;
-      moveRunEnd(points, start, to, height);
+      if (!moveRunEnd(points, start, to, height)) {
+        // Lane codereview14: an upright pipe goes along whole when nothing else holds it; one that cannot reach is joined no more
+        // (it stayed joined to a thing that stands elsewhere, without a word).
+        const bool upright = std::all_of(points.begin(), points.end(), [&](const gp_Pnt& p) { return std::hypot(p.X() - end.X(), p.Y() - end.Y()) < 1.0; });
+        const ObjectId& other = start ? r.to : r.from;
+        if (upright && (other.empty() || other == key)) {
+          for (gp_Pnt& p : points) p.Translate(gp_Vec(to.X() - end.X(), to.Y() - end.Y(), 0));
+          if (height) (start ? points.front() : points.back()).SetZ(to.Z());
+        } else {
+          run.attributes.erase(start ? "pipe_from" : "pipe_to");
+          cut = true;
+          continue;
+        }
+      }
       moved = true;
     }
     if (moved) {
@@ -373,6 +403,31 @@ int runsCutLoose(const Command& step) {
   return count;
 }
 
+int runsLeftBehind(const Command& step) {
+  std::set<ObjectId> there;
+  bool group = false;
+  for (const ObjectDelta& d : step.deltas)
+    if (d.before && d.after) there.insert(d.id), group = group || std::holds_alternative<GroupNode>(d.after->recipe.base);
+  std::set<ObjectId> gone;
+  for (const ObjectDelta& d : step.deltas)
+    if (d.before && !d.after) gone.insert(d.id);
+  int count = 0;
+  for (const ObjectDelta& d : step.deltas) {
+    if (!d.before || !d.after || !isPipeRun(*d.after)) continue;
+    const auto lost = [&](const char* key) {
+      const std::string joined = attrOf(*d.before, key);
+      return !joined.empty() && attrOf(*d.after, key).empty() && !gone.count(joined) && (group || there.count(joined) > 0);
+    };
+    count += lost("pipe_from") || lost("pipe_to");
+  }
+  return count;
+}
+
+std::string runsLeftBehindText(int count) {
+  return count == 0 ? std::string()
+                    : "動かした器具につないであった配管・配線のうち " + std::to_string(count) + " 本は、線の形が決められず、ついて行けませんでした（端はその場所のまま、つながりは外しました。引き直すか、端を動かしてつなぎます）";
+}
+
 std::string runsCutLooseText(int count) {
   return count == 0 ? std::string()
                     : "消した器具につないであった配管・配線が " + std::to_string(count) + " 本残っています（端はその場所のまま、つながりは外しました。取り消しで戻ります）";
@@ -394,7 +449,7 @@ bool rejoinCopiedRun(const Document& document, Object& run, const std::map<Objec
       now = it->second;
     } else {
       if (!ends) ends = isAirRun(system) ? airEndPoints(document, system) : endPoints(document, system);
-      now = nearestEnd(*ends, end.Transformed(world));
+      now = nearestEnd(document, *ends, end.Transformed(world));
     }
     if (now == joined) continue;
     if (now.empty()) run.attributes.erase(key);
@@ -413,8 +468,8 @@ Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {
   if (points.size() < 2) return Result<ObjectId>::failure("経路は 2 点以上（長さのある線）で引きます");
   if (!r.slope.empty() && !slopeOf(r.slope)) return Result<ObjectId>::failure("勾配は「1/100」の形です: " + r.slope);
   const auto ends = isAirRun(r.system) ? airEndPoints(modeler.document(), r.system) : endPoints(modeler.document(), r.system);
-  if (r.from.empty()) r.from = nearestEnd(ends, points.front());
-  if (r.to.empty()) r.to = nearestEnd(ends, points.back());
+  if (r.from.empty()) r.from = nearestEnd(modeler.document(), ends, points.front());
+  if (r.to.empty()) r.to = nearestEnd(modeler.document(), ends, points.back());
   if (r.to == r.from) r.to.clear();
   // Lane detailrest2: joined to a fixture whose tap (drain) has a place given: from there, not from the middle of the fixture.
   if (isDrainSide(r.system) || isSupplySide(r.system))
@@ -426,7 +481,10 @@ Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {
       const bool start = f.id == r.from;
       const gp_Pnt end = start ? points.front() : points.back(), sink = f.plumbingPoint();
       const auto near400 = [&](const gp_Pnt& p) { return std::hypot(p.X() - end.X(), p.Y() - end.Y()) <= 400.0; };
-      if (near400(*at) || near400(f.position) || near400(sink)) moveRunEnd(points, start, *at, isDrainSide(r.system) || details.tap.height.has_value());
+      if (near400(*at) || near400(f.position) || near400(sink)) {
+        // Lane codereview14: a drain's place is one on plan alone: the height drawn stays (a wall outlet's was put on the floor).
+        moveRunEnd(points, start, *at, isSupplySide(r.system) && details.tap.height.has_value());
+      }
     }
   return modeler.createTaggedPolyline(points, runSystemLabel(r.system), "Services",
                                       {{"kind", "pipe_run"}, {"pipe_system", r.system}, {"pipe_size", r.size},

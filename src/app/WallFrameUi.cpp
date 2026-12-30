@@ -173,6 +173,7 @@ void MainWindow::setUpWallFrameStaleChip() {
   connect(bearingWallsOffChip_, &QPushButton::clicked, this, [this] { fitBearingWalls(); });
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkBearingWallsOff);
   connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::showWallsAndWhatIsOff);
+  connect(viewport_, &Viewport::storeyShownChanged, this, [this] { QTimer::singleShot(0, this, &MainWindow::showWallsAndWhatIsOff); });
   connect(viewport_, &Viewport::viewLockChanged, this, [this] { QTimer::singleShot(0, this, &MainWindow::showWallsAndWhatIsOff); });
   // Lane sameid1: a foundation made from sills picked one by one, and more sills since.
   foundationSillsChip_ = new QPushButton(tr("⚠ 基礎を土台に合わせる"), this);
@@ -197,6 +198,14 @@ void MainWindow::showWallsAndWhatIsOff() {
   std::vector<std::pair<TopoDS_Shape, Quantity_Color>> off;
   const Quantity_Color orange = meaningShape(Meaning::Attention);
   const auto cut = viewport_->planCut();
+  // Lane codereview14: only where it is shown itself: not on another storey, nor with the frame hidden.
+  const auto seen = [&](const doc::Object& o) { return d.isVisible(o.id) && !viewport_->hiddenInView(o); };
+  const auto storey = viewport_->shownStorey();
+  const auto onStorey = [&](double z0) { return !storey || (z0 >= storey->floor - 300.0 && (!storey->ceiling || z0 < *storey->ceiling - 300.0)); };
+  const bool frameShown = std::any_of(d.objects().begin(), d.objects().end(), [&](const doc::Object& o) {
+    const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base);
+    return g && !g->constructionFrame.empty() && d.isVisible(o.id);
+  });
   try {
     const auto bands = construction::bearingBands(d);
     const auto walls = bands.empty() ? std::vector<construction::DrawnWall>() : construction::drawnWalls(d);
@@ -204,6 +213,7 @@ void MainWindow::showWallsAndWhatIsOff() {
       if (b.b - b.a < 1 || b.z1 - b.z0 < 1) continue;
       const auto at = [&](double along, double across, double z) { return b.alongX ? gp_Pnt(along, across, z) : gp_Pnt(across, along, z); };
       if (b.off) {
+        if (!frameShown || !onStorey(b.z0)) continue;
         if (cut && (*cut < b.z0 || *cut > b.z1)) continue;
         const gp_Pnt p = at(b.a, b.line - 52.5, b.z0), q = at(b.b, b.line + 52.5, b.z1);
         off.emplace_back(BRepPrimAPI_MakeBox(p, q).Shape(), orange);
@@ -219,7 +229,7 @@ void MainWindow::showWallsAndWhatIsOff() {
     }
     for (const auto& id : construction::membersOutsideWalls(d)) {
       const doc::Object* o = d.find(id);
-      if (!o || !d.isVisible(id)) continue;
+      if (!o || !seen(*o)) continue;
       const Bnd_Box box = d.worldBounds(*o);
       if (cut && (box.CornerMin().Z() > *cut || box.CornerMax().Z() < *cut)) continue;
       off.emplace_back(d.worldShape(*o), orange);
