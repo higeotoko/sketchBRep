@@ -299,7 +299,8 @@ class GuiUxReview2 : public QObject {
       open->setCurrentCell(own, 0);
       go->click();
       auto* focus = d->focusWidget();
-      QVERIFY(focus && focus->objectName().startsWith(s8("specInput_")));
+      // Its line, or (lane finishspec1) the sentences to choose of one of the usual items.
+      QVERIFY(focus && (focus->objectName().startsWith(s8("specInput_")) || focus->objectName().startsWith(s8("specSentence_"))));
     }));
   }
 

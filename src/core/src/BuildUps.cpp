@@ -9,7 +9,9 @@
 #include <tuple>
 
 #include <Bnd_Box.hxx>
+#include <nlohmann/json.hpp>
 
+#include "sbr/doc/BuildUpPictures.h"  // lane finishspec1
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofBoards.h"  // lane panelfix2
@@ -137,6 +139,7 @@ static BuildUps buildUpsMade(const Document& document) {
             b.layers = layers;
             b.thickness = thick;
             b.insulation = Modeler::insulationText(o);
+            if (!boards.empty()) b.cut = layersInWords(boards), std::reverse(b.cut.begin(), b.cut.end());  // (written from its underside)
             it = out.bareFloors.insert(out.bareFloors.end(), std::move(b));
           }
           once(it->places, place);
@@ -153,6 +156,21 @@ static BuildUps buildUpsMade(const Document& document) {
       for (const auto& l : usage->layers) {
         b.layers += (b.layers.empty() ? "" : "＋") + l.name + (l.thickness > 0 ? " " + figure(l.thickness) : std::string());
         b.thickness += l.thickness;
+        b.cut.push_back({l.name, {}, l.thickness, false});
+      }
+      // Lane finishspec1: which layer the insulation is in, what each is (a wall's), and the finish on the outside.
+      if (b.insulation.find("充填") != std::string::npos)
+        for (const std::size_t in : insulatedLayers(document, o))
+          if (in < b.cut.size()) b.cut[in].insulated = true;
+      if (part.kind == std::string("wall")) {
+        const auto it = o.attributes.find("wall_layers");
+        const auto roles = nlohmann::json::parse(it == o.attributes.end() ? std::string() : it->second, nullptr, false);
+        for (std::size_t i = 0; roles.is_array() && i < roles.size() && i < b.cut.size(); ++i)
+          if (roles[i].is_object()) b.cut[i].role = roles[i].value("role", std::string());
+      }
+      if (part.kind == std::string("roof") || (part.outside == 1 && (b.cut.front().role.empty() || b.cut.front().role == "finish"))) {
+        b.finish = b.cut.front().name;
+        b.base = b.name.empty() ? b.layers : b.name;  // (which of two build-ups with one finish it is)
       }
       const std::string key = keyOf(o, *usage);
       auto it = known.find(key);
@@ -188,6 +206,8 @@ static BuildUps buildUpsMade(const Document& document) {
         b.code = "FF" + std::to_string(floors.size() + 1);
         b.part = "床の仕上げ";
         b.layers = withBase(f.floor, f.floorBase);
+        b.finish = f.floor, b.base = f.floorBase;
+        b.cut = layersInWords(f.floorBase.empty() ? f.floor : f.floor + "＋" + f.floorBase);
         it = floors.emplace(key, out.list.size()).first;
         out.list.push_back(std::move(b));
       }
@@ -202,6 +222,7 @@ static BuildUps buildUpsMade(const Document& document) {
         b.code = "WF" + std::to_string(wallFinishes.size() + 1);
         b.part = "壁の仕上げ";
         b.layers = withBase(f.wall, f.wallBase);
+        b.finish = f.wall, b.base = f.wallBase;
         it = wallFinishes.emplace(key, wallRows.size()).first;
         wallRows.push_back(std::move(b));
       }
@@ -215,6 +236,8 @@ static BuildUps buildUpsMade(const Document& document) {
         b.code = code->second;
         b.part = "天井";
         b.layers = withBase(f.ceiling, f.ceilingBase) + (f.cornice.empty() ? "" : "、廻り縁 " + f.cornice);
+        b.finish = f.ceiling, b.base = f.ceilingBase;
+        b.cut = layersInWords(f.ceilingBase.empty() ? f.ceiling : f.ceilingBase + "＋" + f.ceiling);
         it = ceilings.emplace(code->second, ceilingRows.size()).first;
         ceilingRows.push_back(std::move(b));
       }
@@ -271,6 +294,8 @@ draw::Table buildUpTable(const Document& document) {
                       b.insulation.empty() ? "—" : b.insulation, b.places.empty() ? "—" : joined(b.places)});
   t.notes.push_back("矩計図・天井伏図は、この表の記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・WF 室の壁の仕上げ・C 天井）で部位を指します。"
                     "基礎伏図の F1 などは基礎の断面の記号で、この表の記号ではありません。");
+  if (std::any_of(all.list.begin(), all.list.end(), [](const BuildUp& b) { return std::any_of(b.cut.begin(), b.cut.end(), [](const BuildUp::Layer& l) { return l.thickness > 0; }); }))
+    t.notes.push_back("層の絵（切り口）は「部位の構成図」、仕上材のメーカー・品番・色は「仕上材の一覧」にあります。");  // lane finishspec1
   // Lane drawreview5 (例題K: R2 with 90 mm outside read 73.4 as R1): said, the sum stays the layers'.
   std::vector<std::string> apart;
   for (const BuildUp& b : all.list)

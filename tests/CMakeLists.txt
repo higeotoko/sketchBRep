@@ -273,6 +273,7 @@ add_executable(sbr_core_tests
   test_roof_skeleton.cpp
   test_roofspec.cpp  # docs/lanes/roofspec.md
   test_interior1.cpp  # docs/lanes/interior1.md
+  test_finishspec1.cpp  # docs/lanes/finishspec1.md
   test_furniture1.cpp  # docs/lanes/furniture1.md
   test_fitout1.cpp  # docs/lanes/fitout1.md
   test_roofparts1.cpp  # docs/lanes/roofparts1.md
@@ -718,6 +719,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_kanabakari_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_kanabakari COMMAND sbr_kanabakari_gui_tests)
   set_tests_properties(gui_kanabakari PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_finishspec1_gui_tests test_finishspec1_gui.cpp)  # docs/lanes/finishspec1.md
+  set_target_properties(sbr_finishspec1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_finishspec1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_finishspec1 COMMAND sbr_finishspec1_gui_tests)
+  set_tests_properties(gui_finishspec1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_interior1_gui_tests test_interior1_gui.cpp)  # docs/lanes/interior1.md
   set_target_properties(sbr_interior1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_interior1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

@@ -18,6 +18,8 @@
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SeismicLoad.h"  // docs/lanes/seismic1.md
+#include "sbr/doc/BeamHoles.h"  // lane finishspec1
+#include "sbr/doc/FinishMaterials.h"
 #include "sbr/doc/SpecInputs.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
@@ -685,6 +687,8 @@ json drawingChoicesJson(const doc::Document& document) {
   return json{{"choices", out}};
 }
 
+#include "CommandApiFinish.inc"  // lane finishspec1
+
 // docs/lanes/interior1.md: what spec_inputs and set_spec_inputs return.
 json specInputsJson(const doc::Document& document) {
   const doc::SpecInputs now = doc::specInputsOf(document);
@@ -697,7 +701,7 @@ json specInputsJson(const doc::Document& document) {
   for (const doc::SpecInputRow& r : now.rows) rows.push_back({{"work", r.work}, {"item", r.item}, {"words", r.words}});
   for (const doc::SpecOpenRow& r : doc::specOpenRows(document))
     missing.push_back({{"work", r.work}, {"item", r.item}, {"words", r.words}, {"window", r.place.window}, {"command", r.place.command}});
-  return {{"items", std::move(items)}, {"rows", std::move(rows)}, {"missing", std::move(missing)}};
+  return {{"items", std::move(items)}, {"rows", std::move(rows)}, {"clauses", specClausesJson(now.clauses)}, {"missing", std::move(missing)}};
 }
 
 // A6-6 (docs/lanes/kanabakari.md): what detail_drawings and set_detail_drawings return.
@@ -2853,6 +2857,7 @@ const std::vector<CommandDef>& commands() {
          "devices": {"type": "array", "items": {"type": "object"}}}}),
        [](doc::Modeler& m, const json& a) { return placeDevices(m, a); }},
 #include "CommandApiLightingTable.inc"  // lane light1
+#include "CommandApiFinishTable.inc"  // lane finishspec1
       {"set_text", "Change the text of a dimension (empty = measured value) or a text note.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}},
                "required": ["id", "text"]}),
@@ -8551,18 +8556,22 @@ const std::vector<CommandDef>& commands() {
        "temp_water ...; 基礎工事: ground_base 地業, ground_blinding 捨てコンクリート, ground_damp 防湿シート, also on the construction "
        "set's foundation drawings, the first two drawn when a thickness (「厚 60」) is in the words; always: 未入力 on the sheet until given, the rest is on it only when given), 'rows' [{work, item, words}] "
        "the person added, 'missing' [{work, item, words, window, command}]: every row of the sheet that still says 未入力 and "
-       "where it is given (most in other commands). Read only; set_spec_inputs changes items and rows.",
+       "where it is given (most in other commands). 'clauses' [{key, work, item, sentences [{key, text, blanks [{key, label, answer, value}], "
+       "chosen}]}]: the usual items (コンクリートの試験・養生・型枠, 建方の精度, 地中の障害物, 近隣への養生, 完成図書, 保証), each said by the sentences "
+       "chosen, its blanks the person's figures. Read only; set_spec_inputs changes items, rows and clauses.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return specInputsJson(m.document()); }},
       {"set_spec_inputs",  // docs/lanes/interior1.md
        "Give the 特記仕様書's own inputs: 'items' {key: words} (the keys of spec_inputs; \"\" takes one away; keys not given "
        "stay), 'rows' [{work (工事), item (項目), words (仕様)}] the rows of this house alone, the whole list (not given: they "
-       "stay; []: none). One line, 100 characters each. A row that has a place elsewhere is refused with the command that "
+       "stay; []: none), 'clauses' {sentence key: {blank: words} or true (chosen), false (not)}: a blank left open is 未入力 on the "
+       "sheet, a figure is never proposed as the usual one. One line, 100 characters each. A row that has a place elsewhere is refused with the command that "
        "keeps it. Only what the person said: never write a specification of your own. One undo step. Returns what spec_inputs "
        "returns.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "object", "additionalProperties": {"type": "string"}},
                "rows": {"type": "array", "items": {"type": "object", "properties": {"work": {"type": "string"},
-               "item": {"type": "string"}, "words": {"type": "string"}}, "required": ["work", "item", "words"]}}}}),
+               "item": {"type": "string"}, "words": {"type": "string"}}, "required": ["work", "item", "words"]}},
+               "clauses": {"type": "object"}}}),
        [](doc::Modeler& m, const json& a) {
          const doc::SpecInputs now = doc::specInputsOf(m.document());
          doc::SpecInputs asked = now;
@@ -8585,6 +8594,7 @@ const std::vector<CommandDef>& commands() {
              asked.rows.push_back({text("work"), text("item"), text("words")});
            }
          }
+         if (a.contains("clauses")) changeSpecClauses(asked.clauses, a.at("clauses"));
          if (!(asked == now)) must(doc::setSpecInputs(m, asked));
          return specInputsJson(m.document());
        }},
@@ -11845,6 +11855,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "energy_web_info",  // docs/lanes/energy4.md
       "energy_house_info",  // docs/lanes/energy5.md
       "spec_inputs",  // docs/lanes/interior1.md
+      "finish_materials", "beam_holes",  // lane finishspec1
       "check_interference", "saved_selections"};  // lane smalltools
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
@@ -11972,7 +11983,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_district_plan", "district_plan"}, {"set_building_agreement", "district_plan"},  // lane district
       {"set_opening_sash", "opening_sashes"},  // docs/lanes/sash.md
       // drawings
-      {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_drawing_choices", "drawing_choices"}, {"set_detail_drawings", "detail_drawings"}, {"set_spec_inputs", "spec_inputs"},
+      {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_drawing_choices", "drawing_choices"}, {"set_detail_drawings", "detail_drawings"}, {"set_spec_inputs", "spec_inputs"}, {"set_finish_materials", "finish_materials"}, {"set_beam_holes", "beam_holes"},
       {"set_label_position", "drawing_labels"},
       {"save_selection", "saved_selections"}, {"remove_saved_selection", "saved_selections"},  // lane smalltools
   };
@@ -12814,7 +12825,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        nullptr, Effect::Read},
       {"capture_window",
        "docs/241: a picture of the app as the user sees it. 'window': main (default: the whole main window with "
-       "its panels) or one of project_outline, spec_inputs, energy_route, vicinity_map, equipment, insulation (needs walls / "
+       "its panels) or one of project_outline, spec_inputs, finish_materials, energy_route, vicinity_map, equipment, insulation (needs walls / "
        "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, site_drainage, site_fence, "
        "site_markers, site_passage, exterior_works, site_height_conditions, site_ordinance / district_plan ('part'), road_zones, "
        "shadow_conditions, seismic_load, plumbing, energy_documents, energy_web, energy_house, roof_parts / roof_members ('id' a roof), sash / "

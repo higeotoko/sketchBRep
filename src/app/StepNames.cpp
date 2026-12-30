@@ -43,6 +43,9 @@ const std::map<std::string, QString>& wholeNames() {
       {"Release Walls From Sill", QStringLiteral("壁を土台から外す")},
       {"Unhide All", QStringLiteral("全部を表示")},
       {"Show Hidden Edges", QStringLiteral("隠れた辺を表示")},
+      {"Specification Inputs", QStringLiteral("特記仕様書の入力")},  // lane finishspec1
+      {"Finish Materials", QStringLiteral("仕上材の製品")},
+      {"Beam Holes", QStringLiteral("梁の孔の決まり")},
       {"Draw Typed", QStringLiteral("数値で描く")},
   };
   return names;
