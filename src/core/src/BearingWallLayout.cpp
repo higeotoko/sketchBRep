@@ -577,8 +577,8 @@ struct ColumnWd {
   std::optional<double> value;
   std::string source, missing;  // where it is from; why there is none
 };
-ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i) {
-  constexpr double kColumnLive = 1300;
+// Lane lawaudit3: （ろ） of the row of the table each upper floor's rooms are in (doc::columnLives); one that is in none: no Wd.
+ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i, const std::vector<doc::ColumnLive>& lives) {
   ColumnWd out;
   const json weight = rows[i].value("lw_model", json::object());
   double area = numberIn(f, "area_m2").value_or(0);
@@ -589,6 +589,8 @@ ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i) {
     return out;
   }
   double live = 0;
+  bool dwelling = true;
+  std::string words;
   for (std::size_t k = i; k < rows.size(); ++k)
     for (const json& part : rows[k].value("seismic_weight", json::object()).value("own_parts", json::array())) {
       if (part.value("part", std::string()) != "積載") continue;
@@ -597,10 +599,18 @@ ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i) {
         out.missing = "床の積載の単位の重さか面積が読めないので、柱の計算の積載（1,300 N/m²）に直せません（load_inputs の floor_live_seismic を見ます）";
         return out;
       }
-      live += std::max(0.0, kColumnLive - *unit) * *m2 / 1000;
+      const doc::ColumnLive of = k + 1 < lives.size() ? lives[k + 1] : doc::ColumnLive{};  // the floor above this storey
+      if (!of.missing.empty()) {
+        out.missing = std::to_string(k + 2) + "階の" + of.missing;
+        return out;
+      }
+      for (const doc::ColumnLiveUse& u : of.uses) dwelling &= u.column == 1300;
+      std::string said;
+      live += doc::columnLiveMoreKn(of, *unit, *m2, &said);
+      words += (words.empty() ? "" : " ＋ ") + said;
     }
   out.value = std::ceil((*numberIn(weight, "sum_kn") + live) * 1000 / area);
-  out.source = std::string(kWdFromModel) + "：（Σwi " + two(*numberIn(weight, "sum_kn")) + " kN ＋ 床の積載の差（令第85条の表（一）（ろ）1,300 − 地震用）" + two(live) + " kN）÷ " + two(area) + " m²";
+  out.source = std::string(kWdFromModel) + "：（Σwi " + two(*numberIn(weight, "sum_kn")) + " kN ＋ 床の積載の差（" + (dwelling ? "令第85条の表（一）（ろ）1,300 − 地震用" : words) + "）" + two(live) + " kN）÷ " + two(area) + " m²";
   return out;
 }
 json storeyRows(const json& quantity) {  // one a storey, from the lowest up, as the floors
@@ -611,16 +621,17 @@ json storeyRows(const json& quantity) {  // one a storey, from the lowest up, as
 }
 std::string wdSourceOf(const json& f) { return f.is_object() && f.contains("wd_source") && f.at("wd_source").is_string() ? f.at("wd_source").get<std::string>() : std::string(); }
 
-void columnLoads(const json& quantity, json& floors, json& told, json& give) {
+void columnLoads(const doc::Document& document, const json& quantity, json& floors, json& told, json& give) {
   const json rows = storeyRows(quantity);
   if (rows.size() != floors.size()) return;
+  const auto lives = doc::columnLives(document);
   for (std::size_t i = 0; i < floors.size(); ++i) {
     json& f = floors[i];
     if (numberIn(f, "wd_n_m2") && !columnWdIsFromModel(wdSourceOf(f))) continue;  // the person's own
     f.erase("wd_n_m2"), f.erase("wd_source");
     if (numberIn(f, "weight_kn") && numberIn(f, "area_m2")) continue;  // worked out from them, as before
     const std::string name = f.value("name", std::string());
-    const ColumnWd wd = columnWdOf(rows, f, i);
+    const ColumnWd wd = columnWdOf(rows, f, i, lives);
     if (!wd.value) {
       give.push_back({{"key", "wd_n_m2（" + name + "）"}, {"what", "柱の小径の Wd。" + wd.missing}});
       continue;
@@ -639,7 +650,8 @@ std::vector<std::optional<double>> columnWdFromModel(const doc::Document& docume
   if (!quantity) return out;
   const json rows = storeyRows(json::parse(*quantity));
   if (rows.size() != floors.size()) return out;
-  for (std::size_t i = 0; i < floors.size(); ++i) out[i] = columnWdOf(rows, floors[i], i).value;
+  const auto lives = doc::columnLives(document);
+  for (std::size_t i = 0; i < floors.size(); ++i) out[i] = columnWdOf(rows, floors[i], i, lives).value;
   return out;
 }
 
@@ -713,7 +725,7 @@ json wallInputsFromModel(const doc::Modeler& m, const json& given, json& read) {
   doc::Modeler scratch;
   scratch.copyFrom(m);
   if (const auto done = scratch.setWallCalculation(out.dump()); !done) throw std::runtime_error(done.message());
-  if (const auto quantity = checkWallQuantity(scratch.document())) columnLoads(json::parse(*quantity), out["floors"], told, give);
+  if (const auto quantity = checkWallQuantity(scratch.document())) columnLoads(scratch.document(), json::parse(*quantity), out["floors"], told, give);
   read = {{"read", told}, {"to_give", give}};
   // With the Wd known the columns' sizes are too: said here, before walls are laid out on columns that will change.
   json thin = json::array();

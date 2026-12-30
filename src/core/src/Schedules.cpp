@@ -2528,11 +2528,14 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
     int unknown = 0, outside = 0;
     std::string thin;  // lane wallsfirst2: the rows under what is asked, with the figures and what to do
     double most = 0;
+    std::map<int, std::string> unread;  // lane lawaudit3: a storey with its weight and no Wd (a room's use the table does not have)
     std::string slender;  // lane codereview3: 令第43条第6項, the same table's other column
     for (const ColumnRow& c : columns) {
       if (c.slenderness > 150.0 + 1e-9) slender += "\n" + c.role + "　有効細長比 " + number(c.slenderness, 1) + "（150 以下：令第43条第6項）";
-      if (!c.requiredMm) ++unknown;
-      else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) {
+      if (!c.requiredMm) {
+        ++unknown;
+        if (!c.wdNm2 && !c.wdMissing.empty()) unread[c.storey] = c.wdMissing;
+      } else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) {
         ++outside, most = std::max(most, *c.requiredMm);
         thin += "\n" + std::to_string(c.storey) + " 階の" + c.role + " " + number(c.widthMm, 0) + "×" + number(c.depthMm, 0) + "：必要な小径 " + number(*c.requiredMm, 1) + " mm に足りない";
       }
@@ -2548,9 +2551,12 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
              "。荷重の実況に当たるかの判断は入力した人の物";
     }
     const bool missingInputs = second && (!route.aeM2 || !route.fcNmm2);
+    std::string unreadWords;
+    for (const auto& [storey, why] : unread) unreadWords += "\n" + std::to_string(storey) + "階：" + why;
     if (!columns.empty())
-      out.push_back({"柱の小径（令第43条第1項）", unknown > 0 ? "未入力" : outside > 0 || !slender.empty() ? "規定外" : "参考値内",
-                     unknown > 0 ? (missingInputs ? way + "。\n必要な小径を求めていない柱 " + std::to_string(unknown) +
+      out.push_back({"柱の小径（令第43条第1項）", !unread.empty() ? "未評価" : unknown > 0 ? "未入力" : outside > 0 || !slender.empty() ? "規定外" : "参考値内",
+                     unknown > 0 ? (!unread.empty() ? (second ? way + "。\n" : std::string()) + "必要な小径を求めていない柱 " + std::to_string(unknown) + " 行。" + unreadWords
+                                    : missingInputs ? way + "。\n必要な小径を求めていない柱 " + std::to_string(unknown) +
                                                         " 行。\nすること：壁量の計算の窓の「柱の小径」で、荷重負担面積 Ae と圧縮基準強度 Fc"
                                                         "（告示1452号の行か、値と出典）を入れます（AI は set_wall_calculation の column_size）。"
                                                   : (second ? way + "。\n" : std::string()) +
@@ -10285,9 +10291,12 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         // Lane gridframe: Lw given as it is (the person's value and its source), said under the table once per storey.
         if (row.value("lw_given", false) && direction == "X")
           t.notes.push_back(row.value("name", id) + "：" + row.value("lw_basis", std::string()));
+        // Lane lawaudit3: with an upper floor, two live loads stand in the set (600 and 1,300): which is for what.
+        const std::string liveNote = inputs.value("floors", nlohmann::json::array()).size() < 2 ? std::string()
+                                     : "。床の積載は地震用（令第85条の表の（は）、住宅の居室 600 N/m²）。柱の小径の Wd は同じ表の（ろ）（1,300 N/m²）で別に出す（柱の小径の表）";
         // Lane lw1: Lw worked out from the model's loads (令第84条・第85条（は）): Σwi's parts, Ai, Lw, under the table.
         if (row.value("lw_route", std::string()) == "model" && direction == "X") {
-          t.notes.push_back(row.value("name", id) + "：地震の係数 Lw はモデルの荷重から計算（告示1100号 第三、令和7年国交告第215号）");
+          t.notes.push_back(row.value("name", id) + "：地震の係数 Lw はモデルの荷重から計算（告示1100号 第三、令和7年国交告第215号）" + liveNote);
           for (const auto& l : row.value("lw_lines", nlohmann::json::array()))
             if (l.is_string()) t.notes.push_back("　" + l.get<std::string>());
         }
@@ -10296,7 +10305,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         if (row.value("lw_route", std::string()) == "given_weight" && direction == "X") {
           const std::string from = floor.contains("weight_source") && floor.at("weight_source").is_string() ? floor.at("weight_source").get<std::string>() : std::string();
           t.notes.push_back(row.value("name", id) + "：地震の係数 Lw は入力の Σwi（累積荷重 " + num(floor, "weight_kn", 1) + " kN、出典：" +
-                            (from.empty() ? std::string("未入力。固定荷重・積載荷重の内訳を添える") : from) + "）から告示1100号 第三の式で計算");
+                            (from.empty() ? std::string("未入力。固定荷重・積載荷重の内訳を添える") : from) + "）から告示1100号 第三の式で計算" + liveNote);
           const auto lines = row.value("lw_lines", nlohmann::json::array());
           for (std::size_t k = 1; k < lines.size(); ++k)  // (the first says the given Σwi again)
             if (lines[k].is_string()) t.notes.push_back("　" + lines[k].get<std::string>());

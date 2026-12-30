@@ -205,6 +205,7 @@ add_executable(sbr_core_tests
   test_rebarcorner1.cpp  # docs/lanes/rebarcorner1.md
   test_hfinish.cpp  # lane hfinish
   test_colsize.cpp  # lane colsize
+  test_lawaudit3.cpp  # lane lawaudit3
   test_hdraw.cpp  # lane hdraw (例題H の最後の比べ)
   test_sectab.cpp  # lane sectab (例題H の 2 回目の比べ)
   test_layout.cpp  # lane layout (余白に並べる字、docs/406 その 14)
@@ -406,7 +407,7 @@ set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp
 set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_framefix1.cpp test_frame_beam_supports.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_gable2.cpp test_beamend1.cpp test_loadsets1.cpp test_lowerfix2.cpp test_wallmove1.cpp test_schedules.cpp test_codereview14.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_smallfix10.cpp test_lawaudit3.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_examplefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
