@@ -74,7 +74,7 @@
 - 直す前のコードで落ちる事を見た物：9〜13 番（10 番は 60 度の壁）。14 番は試験が無く、15 番は直した後だけ動かした。
 - 直した後：`OpeningFollow2`・`OpeningFollow`・`Found2`・`Codereview16`・`SheetFix1`・`StepCrawl1`・`Wallsfirst2` の試験ファイル 7 つ、71 本が全部合格。画面の `sbr_rebarloft_gui_tests` は全部合格。
 - `portable_cpp.py`：0 件。
-- していない事：全部の試験（push の後の CI）、例題の図面の見比べ、`golden`。
+- していない事：例題の図面の見比べ、`golden`。全部の試験は CI の 52820386782（`2c00ef40`）で見る。1 回目の分の CI（52813510262）は、組み立ての途中で次の push に替わり、結果は出ていない。
 
 ### 見ていない所
 
