@@ -15,13 +15,14 @@
 namespace sbr::doc {
 class Document;
 
-// An anchor bolt as the model has it: 0 where it does not say. (One small function draws it: hardware shapes can take its place.)
+// An anchor bolt: where and how thick the model has it, else as anchorSpecOf says for every sheet (lane jointdraw1).
 struct AnchorBolt {
   double dia = 0, low = 0, high = 0;  // world z of its ends
+  double washerThick = 4.5, washerWide = 40;
+  std::string embed, washer;          // 「埋込み 250（未入力のため標準の例）」, 「角座金 W4.5×40（入力）」; empty: not known
 };
-std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop);
-// The bolt at `u`, its washer and nut on `seat` (the sill's top): their own sizes are not given, so they are drawn in
-// proportion to the bolt and the names say 製品未選定.
+std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop, double seat);
+// The bolt at `u` seen along its foot, its washer and nut on `seat` (the sill's top), in the joints' details' own shapes.
 void drawAnchorBolt(draw::SectionInk& ink, double u, const AnchorBolt& bolt, double seat);
 
 // What is laid under the concrete (地業), as given on the 特記仕様書's window. Only for the construction set.

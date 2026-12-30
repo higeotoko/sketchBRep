@@ -7,8 +7,10 @@
 #include <optional>
 #include <utility>
 
+#include "MaterialMark.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/draw/HardwareShapes.h"
+#include "sbr/draw/RebarShapes.h"
 
 namespace sbr::doc {
 namespace {
@@ -18,7 +20,7 @@ using draw::Pen;
 using json = nlohmann::json;
 using Points = std::vector<gp_Pnt2d>;
 constexpr double kPi = 3.14159265358979323846;
-constexpr double kHeavy = 0.5, kTimber = 0.35, kThin = 0.13, kGrain = 0.09;
+constexpr double kHeavy = 0.5, kTimber = 0.35, kThin = draw::kMarkWidth, kGrain = 0.09;
 
 std::string mm(double v) {
   char text[32];
@@ -111,15 +113,11 @@ struct Sheet {
   }
   // A break line from a to b: the member goes on.
   void breaks(const gp_Pnt2d& a, const gp_Pnt2d& b) {
-    gp_Vec2d t(a, b);
-    const double length = t.Magnitude();
-    if (length < 1) return;
-    t /= length;
-    const gp_Vec2d n(-t.Y(), t.X());
-    const double z = std::min(1.2 * kMm, length / 6), peak = z * 1.5, over = 2 * kMm;  // 1.8 high, 2 past the outline
-    const gp_Pnt2d m = a.Translated(t * (length / 2));
-    path(Pen::Text, {a.Translated(t * -over), m.Translated(t * -z), m.Translated(t * (-z * 0.4) + n * peak),
-                     m.Translated(t * (z * 0.4) - n * peak), m.Translated(t * z), b.Translated(t * over)}, false, kThin);
+    if (Points p = draw::breakLineOf(a, b, kMm); !p.empty()) path(Pen::Text, std::move(p), false, kThin);
+  }
+  // A material's mark where it is cut, as every other sheet has it (MaterialMark.h).
+  void mark(const Points& loop, draw::MarkOf material, double width = 0) {
+    for (Item& i : draw::markItems(draw::materialMark({loop}, material, kMm), width)) view.items.push_back(std::move(i));
   }
   // A timber seen or cut along its length: its two long edges, its grain. `upright`: a column. Its ends are drawn by the caller.
   void timberAlong(double u0, double v0, double u1, double v1, bool upright, bool cut) {
@@ -142,31 +140,13 @@ struct Sheet {
   }
   // A timber cut across: its outline and the cross of an end grain.
   void timberEnd(double u0, double v0, double u1, double v1) {
-    hw::hide(view, {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)});
-    path(Pen::Visible, {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)}, true, kHeavy);
-    line(Pen::Visible, u0, v0, u1, v1, kThin);
-    line(Pen::Visible, u1, v0, u0, v1, kThin);
+    const Points loop{gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};
+    hw::hide(view, loop);
+    path(Pen::Visible, loop, true, kHeavy);
+    mark(loop, draw::MarkOf::Timber);
   }
-  // Concrete cut: groups of three slanted lines from edge to edge of the loop (read in black and white, no grey). On paper: 0.8
-  // between the lines, 8 from a group to the next (5 where the part is thinner than 5), counted from the figure's origin so that
-  // parts side by side go on. `bars`: bars are drawn in it, the marks a little thinner.
-  void concrete(const Points& loop, bool bars = false) {
-    double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
-    for (const gp_Pnt2d& p : loop) u0 = std::min(u0, p.X()), v0 = std::min(v0, p.Y()), u1 = std::max(u1, p.X()), v1 = std::max(v1, p.Y());
-    const double step = (std::min(u1 - u0, v1 - v0) < 5 * kMm ? 5 : 8) * std::sqrt(2.0) * kMm, apart = 0.8 * std::sqrt(2.0) * kMm;
-    for (double c = std::floor((u0 - v1) / step) * step; c < u1 - v0 + step; c += step)
-      for (int k = -1; k <= 1; ++k) {  // u - v = c
-        const double cc = c + k * apart;
-        std::vector<double> at;
-        for (std::size_t i = 0; i < loop.size(); ++i) {
-          const gp_Pnt2d &a = loop[i], &b = loop[(i + 1) % loop.size()];
-          const double fa = a.X() - a.Y() - cc, fb = b.X() - b.Y() - cc;
-          if ((fa > 0) != (fb > 0)) at.push_back(a.X() + (b.X() - a.X()) * fa / (fa - fb));
-        }
-        std::sort(at.begin(), at.end());
-        for (std::size_t i = 0; i + 1 < at.size(); i += 2) line(Pen::Visible, at[i], at[i] - cc, at[i + 1], at[i + 1] - cc, bars ? 0.10 : kThin);
-      }
-  }
+  // Concrete cut (its outline is the caller's). `bars`: bars are drawn in it, the marks a little thinner.
+  void concrete(const Points& loop, bool bars = false) { mark(loop, draw::MarkOf::Concrete, bars ? draw::kMarkWidthOverBars : 0); }
   // Names in one column, their leaders to a dot on what they name: in the order of the things, so that none cross.
   void names(std::vector<Name> list, double column, bool right, double top) {
     std::sort(list.begin(), list.end(), [](const Name& a, const Name& b) { return a.at.Y() > b.at.Y(); });
@@ -214,53 +194,23 @@ struct Sheet {
 };
 
 // ---- the stem's bars -------------------------------------------------------------------------------------------------
-// To be drawn with RebarShapes (lane rebardraw1) when it is here: only stemBars below draws them. A bar is as wide as its nominal
-// diameter (JIS G 3112: D10 9.53, D13 12.7 ...), with its ribs.
-double nominal(int name) {
-  switch (name) {
-    case 10: return 9.53;
-    case 13: return 12.7;
-    case 16: return 15.9;
-    case 19: return 19.1;
-    case 22: return 22.2;
-    default: return name;
-  }
-}
+// Drawn with RebarShapes, as the foundation's sections are: a bar as wide as its name's number, with its ribs.
 void barAlong(Sheet& s, const Points& axis, double d) {
-  Points left, right;
-  for (std::size_t i = 0; i < axis.size(); ++i) {
-    gp_Vec2d t(axis[i == 0 ? 0 : i - 1], axis[i + 1 == axis.size() ? i : i + 1]);
-    t.Normalize();
-    const gp_Vec2d n(-t.Y() * d / 2, t.X() * d / 2);
-    left.push_back(axis[i].Translated(n)), right.push_back(axis[i].Translated(-n));
-  }
-  Points loop = left;
-  loop.insert(loop.end(), right.rbegin(), right.rend());
-  hw::hide(s.view, loop);
-  s.path(Pen::Visible, loop, true, 0.2);
-  double due = d * 0.7;  // the ribs' distance (D13: 8.9 at most)
-  for (std::size_t i = 0; i + 1 < axis.size(); ++i) {
-    gp_Vec2d t(axis[i], axis[i + 1]);
-    const double length = t.Magnitude();
-    t /= length;
-    const gp_Vec2d n(-t.Y() * d / 2, t.X() * d / 2);
-    double at = due;
-    for (; at < length; at += d * 0.7) {
-      const gp_Pnt2d c = axis[i].Translated(t * at);
-      const gp_Pnt2d a = c.Translated(n), b = c.Translated(-n);
-      s.line(Pen::Visible, a.X(), a.Y(), b.X(), b.Y(), 0.08);
-    }
-    due = at - length;
-  }
+  draw::BarPath path;
+  path.dia = d;
+  path.points = axis;  // (its bends are in the points)
+  const draw::BarShape bar = draw::barFromSide(path, true);
+  if (bar.outline.size() < 3) return;
+  hw::hide(s.view, bar.outline);
+  s.path(Pen::Visible, bar.outline, true, 0.18);
+  for (const auto& [a, b] : bar.ribs) s.line(Pen::Visible, a.X(), a.Y(), b.X(), b.Y(), 0.08);
 }
 void barEnd(Sheet& s, const gp_Pnt2d& at, double d) {
-  Points p;
-  for (int k = 0; k < 24; ++k) p.push_back(gp_Pnt2d(at.X() + d / 2 * std::cos(k * kPi / 12), at.Y() + d / 2 * std::sin(k * kPi / 12)));
-  hw::hide(s.view, p);
   Item i;
   i.kind = Item::Kind::Fill;
   i.pen = Pen::Visible;
-  i.points = p;
+  i.points = draw::barCut(at, d).outline;
+  hw::hide(s.view, i.points);
   s.view.items.push_back(std::move(i));
 }
 struct StemBars {
@@ -276,7 +226,7 @@ StemBars stemBars(Sheet& a, Sheet& b, const json& in, double half, double under,
   const auto bar = [&](const char* key) -> std::optional<double> {
     if (!r.contains(key) || !r.at(key).is_object()) return std::nullopt;
     const auto parsed = parseRebarBar(r.at(key).value("bar", std::string()));
-    return parsed ? std::optional<double>(nominal(static_cast<int>(std::lround(parsed->dia)))) : std::nullopt;
+    return parsed ? std::optional<double>(std::round(parsed->dia)) : std::nullopt;
   };
   const auto named = [&](const char* key) {
     const json& x = r.at(key);
@@ -287,7 +237,7 @@ StemBars stemBars(Sheet& a, Sheet& b, const json& in, double half, double under,
   };
   const auto top = bar("top"), web = bar("web"), up = bar("vertical"), low = bar("bottom");
   const double sw = in.value("stem_width", 150.0), cover = r.value("cover_stem", 40.0), base = r.value("cover_base", 60.0);
-  const double d = up.value_or(9.53), loop = 1.5 * d;  // the bend's inside radius: 3d across (公共建築工事標準仕様書 表5.3.1, D16 以下)
+  const double d = up.value_or(10), loop = 1.5 * d;  // the bend's inside radius: 3d across (公共建築工事標準仕様書 表5.3.1, D16 以下)
   const double x0 = -(sw / 2 - cover) + d / 2;         // the upright, its outside at the cover (off the anchor bolts)
   const double cu = x0 + d / 2 + loop;                 // the hook's middle
   const bool hook = up && r.at("vertical").value("hook", false);
@@ -465,7 +415,7 @@ void enlarge(Sheet& to, Sheet&& from, const gp_Pnt2d& at) {
 }
 
 // The one key of a sheet: what its lines and hatching are.
-void key(Sheet& s, double u, double v, bool concrete, bool centre) {
+void key(Sheet& s, double u, double v, bool concrete, const char* centre) {
   const double kMm = s.kMm;
   double k = u;
   const auto box = [&] {
@@ -473,9 +423,9 @@ void key(Sheet& s, double u, double v, bool concrete, bool centre) {
   };
   const auto name = [&](const std::string& words, double after) { s.words(k + after * kMm, v, words), k += (after + 7) * kMm + wide(words, kMm); };
   s.words(k, v, "凡例"), k += 9 * kMm;
-  if (centre) s.centre(gp_Pnt2d(k, v), gp_Pnt2d(k + 14 * kMm, v)), name("柱の芯", 15.5);
+  s.centre(gp_Pnt2d(k, v), gp_Pnt2d(k + 14 * kMm, v)), name(centre, 15.5);
   s.path(Pen::Visible, box(), true, kHeavy);
-  s.line(Pen::Visible, k, v - 2.2 * kMm, k + 8 * kMm, v + 2.2 * kMm, kThin), s.line(Pen::Visible, k + 8 * kMm, v - 2.2 * kMm, k, v + 2.2 * kMm, kThin);
+  s.mark(box(), draw::MarkOf::Timber);
   name("木の小口（切り口）", 9.5);
   s.line(Pen::Visible, k, v - 2.2 * kMm, k + 8 * kMm, v - 2.2 * kMm, kTimber), s.line(Pen::Visible, k, v + 2.2 * kMm, k + 8 * kMm, v + 2.2 * kMm, kTimber);
   for (double g : {-1.1, 0.0, 1.1}) s.line(Pen::Visible, k, v + g * kMm, k + 8 * kMm, v + g * kMm, kGrain);
@@ -533,7 +483,7 @@ std::vector<Page> packed(const std::vector<Figure>& figures, const std::vector<s
   return pages;
 }
 
-std::vector<draw::View> laidOut(std::vector<Figure> figures, int& number, double firstTall) {
+std::vector<draw::View> laidOut(std::vector<Figure> figures, int& number, double firstTall, const char* centre = "柱の芯") {
   std::vector<std::size_t> order(figures.size());
   std::iota(order.begin(), order.end(), std::size_t{0});
   std::vector<Page> pages = packed(figures, order, firstTall);
@@ -576,7 +526,7 @@ std::vector<draw::View> laidOut(std::vector<Figure> figures, int& number, double
       add(view, std::move(f.s), at.x - f.u0, -at.y - f.v1);
     }
     Sheet legend;
-    key(legend, 0, low - 7 * kMm, concrete, true);
+    key(legend, 0, low - 7 * kMm, concrete, centre);
     add(view, std::move(legend), 0, 0);
     out.push_back(std::move(view));
   }
@@ -1189,7 +1139,7 @@ Figure sillJoint(const JointFigureInput& in) {
   b.timberEnd(-off - cw, -cw, -off + cw, cw);
   hw::put(b.view, hw::washerFront(spec.washerWide, false, 14), {gp_Pnt2d(bolt, 0)});
   hw::put(b.view, hw::headFront(12), {gp_Pnt2d(bolt, 0)});
-  b.names({{gp_Pnt2d(0, w * 0.55), {bow ? "鎌継ぎ（寸法は標準的な例）" : tail ? "蟻継ぎ（寸法は標準的な例）" : "継手（形 未入力）"}}, {gp_Pnt2d(bolt + 14, -8), {"アンカーボルト（上木側）"}}}, right + 8 * kMm, true, w);
+  b.names({{gp_Pnt2d(0, w * 0.55), {bow ? "鎌継ぎ（寸法は標準的な例）" : tail ? "蟻継ぎ（寸法は標準的な例）" : "継手（形は注）"}}, {gp_Pnt2d(bolt + 14, -8), {"アンカーボルト（上木側）"}}}, right + 8 * kMm, true, w);
   const double down = -deep - 60 - w;
   add(s.view, std::move(b), 0, down);
   s.words(left, down - w - 35, "上から見た図", 2.5, 0);
@@ -1232,7 +1182,7 @@ Figure beamEnd(const JointFigureInput& in, bool column) {
   const std::string beam = column ? "胴差・梁 " : "梁 ";
   std::vector<Sheet::Name> names{{gp_Pnt2d(out - 40, -deep * 0.72), {beam + (in.girderKnown ? size(w, deep) : std::string("（断面 未入力）"))}},
                                  {gp_Pnt2d(-gw * 0.3, column ? -deep - 70 : -in.girderD + 25), {column ? "通し柱 " + size(gw, gw) : "受け材 " + (in.girderKnown ? size(gw, in.girderD) : std::string("（断面 未入力）"))}},
-                                 {gp_Pnt2d(2, -deep * 0.55), {in.joints.find("大入") != std::string::npos ? "大入れ（寸法 未入力）" : "仕口（形 未入力）"}}};
+                                 {gp_Pnt2d(2, -deep * 0.55), {in.joints.find("大入") != std::string::npos ? "大入れ（寸法は注）" : "仕口（形は注）"}}};
   if (strap) {
     names.push_back({gp_Pnt2d(plate - 80, rod + 12), {"羽子板ボルト SB-F", "（同等以上）"}});
     names.push_back({gp_Pnt2d(hole + 5, rod), {"六角ボルト M12"}});
@@ -1264,10 +1214,238 @@ Figure beamEnd(const JointFigureInput& in, bool column) {
   }
   f.title = column ? "胴差・梁の端（通し柱）" : "梁の端（受け材の梁）";
   f.lines = {"梁端金物 " + std::to_string(count) + " か所" + (strap ? "（製品未選定。羽子板ボルトの例で描いた）" : "（金物はモデルに無い）") + (column ? "。金物の付け方は受け材の梁の図と同じ" : "。大梁に載る小梁・桁や胴差に付く梁とも同じ"),
-             "材の上端はそろえて描いた。材ごとの高さの差と、金物の高さの位置は図に書いていない（未入力）"};
+             "材の上端はそろえて描いた。材ごとの高さの差は図に書いていない"};
   if (!column) f.lines.insert(f.lines.begin() + 1, "継手・仕口の構造方法：" + (in.joints.empty() ? std::string("未入力（構造の仕様）") : in.joints));
   if (strap && column && w / 2 + hw::kStrapAxis > gw / 2 - 20) f.lines.push_back("注意：梁の幅 " + mm(w) + " では、ボルトが通し柱 " + mm(gw) + " の縁に寄る。柱の側の位置は 未入力");
   if (strap && sold <= 0) f.lines.push_back("羽子板ボルトの公開の長さ 280〜430 では届かない。長さは 未入力");
+  finish(f);
+  return f;
+}
+
+// ---- the roof's frame (小屋組) ----------------------------------------------------------------------------------------------------
+// A timber along a slope: (0, 0) on its underside, from x0 to x1 along it, turned by `angle` (radians). Goes over what is there.
+void timberTurned(Sheet& s, const gp_Pnt2d& at, double angle, double x0, double x1, double y0, double y1, double cutLeft = -1e9, double cutRight = 1e9) {
+  Sheet t{s.kMm};
+  t.timberAlong(x0, y0, x1, y1, false, false);
+  const double c = std::cos(angle), n = std::sin(angle);
+  const auto move = [&](const gp_Pnt2d& p) { return gp_Pnt2d(at.X() + p.X() * c - p.Y() * n, at.Y() + p.X() * n + p.Y() * c); };
+  for (Item& i : t.view.items)
+    for (gp_Pnt2d& p : i.points) p = move(p);
+  // An end cut plumb: nothing beyond it.
+  const auto beyond = [&](double u0, double u1) { hw::hide(t.view, {gp_Pnt2d(u0, -1e5), gp_Pnt2d(u1, -1e5), gp_Pnt2d(u1, 1e5), gp_Pnt2d(u0, 1e5)}); };
+  if (cutLeft > -1e8) beyond(-1e5, cutLeft);
+  if (cutRight < 1e8) beyond(cutRight, 1e5);
+  Points loop{move(gp_Pnt2d(x0, y0)), move(gp_Pnt2d(x1, y0)), move(gp_Pnt2d(x1, y1)), move(gp_Pnt2d(x0, y1))};
+  if (cutRight < 1e8 || cutLeft > -1e8) {
+    const bool right = cutRight < 1e8;
+    const double u = right ? cutRight : cutLeft;
+    const auto on = [&](double y) { const double x = (u - at.X() + y * n) / c; return move(gp_Pnt2d(x, y)); };
+    loop = right ? Points{loop[0], on(y0), on(y1), loop[3]} : Points{on(y0), loop[1], loop[2], on(y1)};
+  }
+  hw::hide(s.view, loop);
+  add(s.view, std::move(t), 0, 0);
+}
+// A timber cut across, its top not level (planed to the rafters).
+void timberCut(Sheet& s, const Points& loop) {
+  hw::hide(s.view, loop);
+  s.path(Pen::Visible, loop, true, kHeavy);
+  s.mark(loop, draw::MarkOf::Timber);
+}
+
+struct RafterTie {
+  bool saddle = false, drawn = true;
+  double strap = 0;        // the twist strap's length
+  std::string name, words;
+  std::vector<std::string> warn;
+};
+RafterTie rafterTieOf(const JointFigureInput& in) {
+  RafterTie t;
+  const double plumb = in.rafter.d * std::sqrt(1 + in.roofSlope * in.roofSlope);
+  const bool fits = hw::saddleFits(in.rafter.w, plumb), given = !in.rafterTie.empty();
+  const auto has = [&](const char* s) { return in.rafterTie.find(s) != std::string::npos; };
+  t.strap = hw::twistLength(plumb);
+  for (const auto& [name, length] : {std::pair{"ST-15", 150.0}, {"ST-12", 120.0}, {"ST-9", 90.0}, {"ST-09", 90.0}})
+    if (has(name)) {
+      if (length / 2 > plumb) t.warn.push_back("注意：" + std::string(name) + " の上端が垂木の上から出る");
+      t.strap = length;
+      break;
+    }
+  const bool twist = has("ひねり") || has("ST-");
+  if (!given) t.saddle = fits;
+  else if (has("くら") || has("鞍")) t.saddle = true;
+  else if (!twist) t.drawn = false;
+  if (t.drawn && !t.saddle && t.strap <= 0) t.drawn = false;
+  if (!t.drawn) {
+    t.name = given ? in.rafterTie : "留め付け 未入力";
+    t.words = given ? "留め付け：" + in.rafterTie + "（入力。形は製品の図による）" : "留め付け：未入力（構造の仕様）";
+    return t;
+  }
+  t.name = t.saddle ? "くら金物 SS" : "ひねり金物 " + std::string(t.strap > 130 ? "ST-15" : t.strap > 100 ? "ST-12" : "ST-9");
+  t.words = "留め付け：" + (given ? in.rafterTie + "（入力）" : t.name + "（未入力のため標準の例。ひねり金物等、同等以上）") + "。太めくぎ ZN40 " + (t.saddle ? "7" : t.strap > 130 ? "6" : "4") + " 本";
+  if (t.saddle && !fits) t.warn.push_back("注意：垂木 " + size(in.rafter.w, in.rafter.d) + " は、くら金物 SS の幅 50・脚 100 に納まらない");
+  if (!t.saddle && in.roofSlope < 0.5 - 1e-6) t.warn.push_back("注意：桁の芯を峠にする時、ひねり金物の資料は勾配 5/10 以上としている");
+  return t;
+}
+void putTie(Sheet& s, const RafterTie& t, double u, double v, double plumb, double slope, double room, bool mirror) {  // from the side, at the bearer's face
+  if (!t.drawn) return;
+  if (t.saddle) hw::put(s.view, hw::saddleSide(plumb, slope, room), {gp_Pnt2d(u, v), 0, mirror});
+  else hw::put(s.view, hw::twistStrap(t.strap), {gp_Pnt2d(u + (mirror ? 0.8 : -0.8), v), 180});
+}
+std::string slopeText(double slope) { return sizeText(slope * 10) + "/10"; }
+constexpr const char* kPeak = "垂木の下端は、受ける材の上端の芯を通る（モデルと同じ）。外の角は勾配なりに削る（標準の例）";
+
+// The rafters on the eave beam: from the side, and from outside.
+Figure rafterAtEave(const JointFigureInput& in) {
+  Figure f;
+  Sheet& s = f.s;
+  const double k = in.roofSlope, a = std::atan(k), w = in.eave.w / 2, plumb = in.rafter.d * std::sqrt(1 + k * k), deep = std::min(in.eave.d, 330.0);
+  const RafterTie tie = rafterTieOf(in);
+  const bool whole = deep >= in.eave.d - 1e-6;
+  timberTurned(s, gp_Pnt2d(0, 0), a, -250, 270, 0, in.rafter.d);
+  const auto on = [&](double x, double y) { return gp_Pnt2d(x * std::cos(a) - y * std::sin(a), x * std::sin(a) + y * std::cos(a)); };
+  s.breaks(on(-250, 0), on(-250, in.rafter.d)), s.breaks(on(270, 0), on(270, in.rafter.d));
+  timberCut(s, {gp_Pnt2d(-w, -deep), gp_Pnt2d(w, -deep), gp_Pnt2d(w, 0), gp_Pnt2d(0, 0), gp_Pnt2d(-w, -k * w)});
+  if (!whole) s.breaks(gp_Pnt2d(-w, -deep), gp_Pnt2d(w, -deep));
+  putTie(s, tie, -w, -k * w, plumb, k, in.eave.d - k * w, false);
+  const double column = 300;
+  std::vector<Sheet::Name> names{{on(200, in.rafter.d * 0.6), {"垂木 " + size(in.rafter.w, in.rafter.d)}}, {gp_Pnt2d(w * 0.5, -deep * 0.7), {"軒桁 " + size(in.eave.w, in.eave.d)}}};
+  if (tie.drawn) names.push_back({gp_Pnt2d(-w - (tie.saddle ? 0.6 : 0.8), -k * w - 35), {tie.name, "（同等以上）"}});
+  s.names(names, column, true, std::max(on(270, in.rafter.d).Y(), 40.0));
+  // ---- from outside: the rafter cut just off the beam's face ----
+  Sheet b{kJointScale};
+  const double half = 170, rw = in.rafter.w / 2;
+  b.timberAlong(-half, -deep, half, 0, false, false);
+  b.breaks(gp_Pnt2d(-half, -deep), gp_Pnt2d(-half, 0)), b.breaks(gp_Pnt2d(half, -deep), gp_Pnt2d(half, 0));
+  if (!whole) b.breaks(gp_Pnt2d(-half, -deep), gp_Pnt2d(half, -deep));
+  if (k * w > 1) b.line(Pen::Visible, -half, k * w, half, k * w, kThin);  // its top's middle, behind
+  b.timberEnd(-rw, 0, rw, plumb);
+  if (tie.drawn) {
+    if (tie.saddle) hw::put(b.view, hw::saddleFront(plumb, in.eave.d - k * w), {gp_Pnt2d(0, 0)});
+    else hw::put(b.view, hw::twistStrap(tie.strap), {gp_Pnt2d(rw + 0.8, 0)});
+    b.names({{gp_Pnt2d(tie.saddle ? 26 + 57 * std::tan(kPi / 12) : rw + 4, tie.saddle ? -60 : -tie.strap / 2 + 12), {"太めくぎ ZN40"}}, {gp_Pnt2d(rw * 0.4, plumb * 0.6), {"垂木の切り口"}}}, half + 8 * kJointScale, true, plumb);
+  } else {
+    b.names({{gp_Pnt2d(rw * 0.4, plumb * 0.6), {"垂木の切り口"}}}, half + 8 * kJointScale, true, plumb);
+  }
+  const double down = -deep - 70 - plumb;
+  add(s.view, std::move(b), 0, down);
+  s.words(-half, down - deep - 35, "外から見た図", 2.5, 0);
+  f.title = "垂木と軒桁";
+  f.lines = {"垂木 " + std::to_string(in.rafter.count) + " 本、勾配 " + slopeText(k) + (in.slopeAlike < in.rafter.count ? "（一番多い物、" + std::to_string(in.slopeAlike) + " 本）" : ""), tie.words, kPeak};
+  f.lines.insert(f.lines.end(), tie.warn.begin(), tie.warn.end());
+  finish(f);
+  return f;
+}
+// The rafters on a 母屋 and on the 棟木, from the side.
+Figure rafterAbove(const JointFigureInput& in, bool ridge) {
+  Figure f;
+  Sheet& s = f.s;
+  const auto& m = ridge ? in.ridge : in.purlin;
+  const double k = in.roofSlope, a = std::atan(k), w = m.w / 2, d = in.rafter.d, plumb = d * std::sqrt(1 + k * k), deep = std::min(m.d, 330.0), reach = 230;
+  const auto on = [&](double x, double y) { return gp_Pnt2d(x * std::cos(a) - y * std::sin(a), x * std::sin(a) + y * std::cos(a)); };
+  RafterTie tie = rafterTieOf(in);
+  if (ridge) {
+    // Two rafters that meet over its middle: each its own strap.
+    const double extra = d * k + 5;
+    timberTurned(s, gp_Pnt2d(0, 0), a, -reach, extra, 0, d, -1e9, 0);
+    timberTurned(s, gp_Pnt2d(0, 0), -a, -extra, reach, 0, d, 0, 1e9);
+    s.line(Pen::Visible, 0, 0, 0, plumb, kTimber);
+    s.breaks(on(-reach, 0), on(-reach, d)), s.breaks(gp_Pnt2d(-on(-reach, 0).X(), on(-reach, 0).Y()), gp_Pnt2d(-on(-reach, d).X(), on(-reach, d).Y()));
+    timberCut(s, {gp_Pnt2d(-w, -deep), gp_Pnt2d(w, -deep), gp_Pnt2d(w, -k * w), gp_Pnt2d(0, 0), gp_Pnt2d(-w, -k * w)});
+    putTie(s, tie, w, -k * w, plumb, k, m.d - k * w, true);
+  } else {
+    timberTurned(s, gp_Pnt2d(0, 0), a, -reach, reach, 0, d);
+    s.breaks(on(-reach, 0), on(-reach, d)), s.breaks(on(reach, 0), on(reach, d));
+    timberCut(s, {gp_Pnt2d(-w, -deep), gp_Pnt2d(w, -deep), gp_Pnt2d(w, 0), gp_Pnt2d(0, 0), gp_Pnt2d(-w, -k * w)});
+  }
+  putTie(s, tie, -w, -k * w, plumb, k, m.d - k * w, false);
+  std::vector<Sheet::Name> names{{ridge ? gp_Pnt2d(-on(-150, d * 0.6).X(), on(-150, d * 0.6).Y()) : on(170, d * 0.6), {"垂木 " + size(in.rafter.w, d)}},
+                                 {gp_Pnt2d(w * 0.5, -deep * 0.75), {(ridge ? "棟木 " : "母屋 ") + size(m.w, m.d)}}};
+  if (tie.drawn) names.push_back({gp_Pnt2d((ridge ? w : -w) + (ridge ? 0.6 : -0.6), -k * w - 35), {tie.name}});
+  s.names(names, 260, true, std::max(plumb, ridge ? plumb : on(reach, d).Y()));
+  f.title = ridge ? "垂木と棟木" : "垂木と母屋";
+  f.lines = {(ridge ? "棟木 " : "母屋 ") + std::to_string(m.count) + " 本。留め付けは「垂木と軒桁」と同じ" + (in.rafterTie.empty() ? "（未入力のため標準の例）" : "金物で描いた"),
+             ridge ? "垂木は棟木の芯で突き付け、両側をそれぞれ留める" : "外側（軒の側）の面に留める"};
+  finish(f);
+  return f;
+}
+// A 小屋束 between the 小屋梁 and the 母屋 or 棟木: along the beam; the 母屋 cut.
+Figure roofPostEnds(const JointFigureInput& in) {
+  Figure f;
+  Sheet& s = f.s;
+  const bool onPurlin = in.purlin.count > 0;
+  const auto& top = onPurlin ? in.purlin : in.ridge;
+  const double pw = in.roofPost.w / 2, beam = std::min(in.roofBeam.d, 300.0), high = 330, half = 230, foot = tenonOf(in.roofBeam.d), head = std::min(tenonOf(top.d), top.d - 20);
+  const bool whole = beam >= in.roofBeam.d - 1e-6;
+  const auto spike = [&](double joint, double deep, bool up) {  // the 短ほぞ, seen where its member is cut or through its face
+    const double d = up ? 1 : -1, t = pw * 0.8;
+    const Points loop{gp_Pnt2d(-t, joint), gp_Pnt2d(-t, joint + d * deep), gp_Pnt2d(t, joint + d * deep), gp_Pnt2d(t, joint)};
+    for (std::size_t i = 0; i + 1 < loop.size(); ++i) s.dashes(loop[i], loop[i + 1]);
+  };
+  s.timberAlong(-half, -beam, half, 0, false, false);
+  s.breaks(gp_Pnt2d(-half, -beam), gp_Pnt2d(-half, 0)), s.breaks(gp_Pnt2d(half, -beam), gp_Pnt2d(half, 0));
+  if (!whole) s.breaks(gp_Pnt2d(-half, -beam), gp_Pnt2d(half, -beam));
+  s.timberAlong(-pw, 0, pw, 150, true, false), s.timberAlong(-pw, 180, pw, high, true, false);
+  s.breaks(gp_Pnt2d(-pw, 150), gp_Pnt2d(pw, 150)), s.breaks(gp_Pnt2d(-pw, 180), gp_Pnt2d(pw, 180));
+  s.line(Pen::Visible, -pw, 0, pw, 0, kTimber);
+  if (top.count > 0) s.timberEnd(-top.w / 2, high, top.w / 2, high + top.d);
+  else s.breaks(gp_Pnt2d(-pw, high), gp_Pnt2d(pw, high));
+  spike(0, foot, false);
+  hw::put(s.view, hw::cornerSide(), {gp_Pnt2d(pw, 0)});
+  if (top.count > 0) spike(high, head, true), hw::put(s.view, hw::cornerFront(), {gp_Pnt2d(0, high), 180});
+  std::vector<Sheet::Name> names{{gp_Pnt2d(half - 40, -beam * 0.75), {"小屋梁 " + size(in.roofBeam.w, in.roofBeam.d)}},
+                                 {gp_Pnt2d(pw - 8, 215), {"小屋束 " + size(in.roofPost.w, in.roofPost.d)}},
+                                 {gp_Pnt2d(pw + 20, 26), {"コーナー金物 CP・ZS", "（同等以上）"}},
+                                 {gp_Pnt2d(pw + 41.5, -60), {"専用ねじ STS・HC90"}},
+                                 {gp_Pnt2d(pw * 0.8, -foot * 0.7), {"短ほぞ（標準の例）"}}};
+  if (top.count > 0) names.push_back({gp_Pnt2d(top.w / 2 - 10, high + top.d * 0.7), {(onPurlin ? "母屋 " : "棟木 ") + size(top.w, top.d)}}), names.push_back({gp_Pnt2d(18, high - 40), {"コーナー金物 CP・ZS"}});
+  s.names(names, half + 8 * kJointScale, true, high + top.d);
+  f.title = "小屋束の上と下";
+  f.lines = {"小屋束 " + std::to_string(in.roofPost.count) + " 本", "上下とも 短ほぞ差し・コーナー金物 CP・ZS（未入力のため標準の例。同等以上）。柱の側は専用ねじ STS・C65、横架材の側は STS・HC90 を 3 本ずつ",
+             "上の金物は、母屋・棟木の長さの方向の面に付ける"};
+  finish(f);
+  return f;
+}
+// A 火打梁 at a corner, from above.
+Figure cornerBraceEnds(const JointFigureInput& in) {
+  Figure f;
+  Sheet& s = f.s;
+  const double w = in.eave.w / 2, bw = in.cornerBrace.w, d = in.cornerRun, off = bw / 2 * std::sqrt(2.0), end = d + bw + 60;
+  s.timberAlong(-w, w, w, end, true, false), s.timberAlong(-w, -w, end, w, false, false);
+  s.breaks(gp_Pnt2d(-w, end), gp_Pnt2d(w, end)), s.breaks(gp_Pnt2d(end, -w), gp_Pnt2d(end, w));
+  s.line(Pen::Visible, -w, -w, -w, w, kTimber);
+  {
+    // Its middle line from (d, 0) to (0, d), both ends cut on the beams' faces.
+    Sheet t{s.kMm};
+    timberTurned(t, gp_Pnt2d(d, 0), 3 * kPi / 4, -200, d * std::sqrt(2.0) + 200, -bw / 2, bw / 2);
+    hw::hide(t.view, {gp_Pnt2d(-1e4, -1e4), gp_Pnt2d(w, -1e4), gp_Pnt2d(w, 1e4), gp_Pnt2d(-1e4, 1e4)});
+    hw::hide(t.view, {gp_Pnt2d(-1e4, -1e4), gp_Pnt2d(1e4, -1e4), gp_Pnt2d(1e4, w), gp_Pnt2d(-1e4, w)});
+    add(s.view, std::move(t), 0, 0);
+  }
+  const double u = d - w, seat = w + off - 20;  // the bolt's line; where its washer sits, let into the brace
+  for (const bool swap : {false, true}) {
+    const auto at = [&](double x, double y) { return swap ? gp_Pnt2d(y, x) : gp_Pnt2d(x, y); };
+    const double turn = swap ? 0 : 90;
+    const double outer = u + (w + off - seat);
+    const Points notch{at(u - 22, seat), at(outer, seat), at(u - 22, w + off + 22)};
+    hw::hide(s.view, notch);
+    s.path(Pen::Visible, {notch[2], notch[0], notch[1]}, false, kTimber);
+    s.dashes(at(u - 6, -w), at(u - 6, seat)), s.dashes(at(u + 6, -w), at(u + 6, seat));
+    hw::put(s.view, hw::boltSide(12, 4.5, 0, s.kMm), {at(u, -w - 4.5), turn});
+    hw::put(s.view, hw::washerSide(4.5, 40), {at(u, -w - 4.5), turn});
+    hw::put(s.view, hw::washerSide(4.5, 40), {at(u, seat), turn});
+    hw::put(s.view, hw::nutSide(12), {at(u, seat + 4.5), turn});
+  }
+  s.names({{gp_Pnt2d(u + 8, seat + 10), {"六角ナット M12", "角座金 W4.5×40"}},
+           {gp_Pnt2d(d * 0.5 + bw * 0.2, d * 0.5 + bw * 0.2), {"火打梁 " + size(bw, in.cornerBrace.d)}},
+           {gp_Pnt2d(u + 6, -w * 0.4), {"六角ボルト M12"}},
+           {gp_Pnt2d(end - 30, w * 0.4), {"軒桁・梁 " + size(in.eave.w, in.eave.d)}}},
+          end + 8 * kJointScale, true, end);
+  s.dim(0, -w, d, -w, 0, -60);
+  s.centre(gp_Pnt2d(d, 0), gp_Pnt2d(0, d));
+  f.title = "火打梁の端（上から見た図）";
+  f.lines = {"火打梁 " + std::to_string(in.cornerBrace.count) + " 本", "かたぎ大入れ・六角ボルト締め（未入力のため標準の例。同等以上）。大入れの深さは描いていない。ボルトの向きと位置は標準的な例"};
+  if (!in.cornerSpec.empty()) f.lines.push_back("構造の仕様：" + in.cornerSpec);
+  if (bw < 90 - 0.5 || in.cornerBrace.d < 90 - 0.5) f.lines.push_back("注意：住宅の標準仕様の木の火打梁は 90×90 以上");
   finish(f);
   return f;
 }
@@ -1314,5 +1492,17 @@ std::vector<draw::View> memberEndFigures(const JointFigureInput& in, int& number
   figures.push_back(beamEnd(in, false));
   if (in.throughW > 0 && in.endsOnThrough > 0) figures.push_back(beamEnd(in, true));
   return laidOut(std::move(figures), number, kJointSheetTall);
+}
+
+std::vector<draw::View> roofFigures(const JointFigureInput& in, int& number) {
+  std::vector<Figure> figures;
+  const bool sloped = in.rafter.count > 0 && in.roofSlope > 0.01 && in.roofSlope < 2;
+  if (sloped && in.eave.count > 0) figures.push_back(rafterAtEave(in));
+  if (sloped && in.purlin.count > 0) figures.push_back(rafterAbove(in, false));
+  if (sloped && in.ridge.count > 0) figures.push_back(rafterAbove(in, true));
+  if (in.roofPost.count > 0 && in.roofBeam.count > 0) figures.push_back(roofPostEnds(in));
+  if (in.cornerBrace.count > 0 && in.cornerRun > in.cornerBrace.w + in.eave.w && in.eave.count > 0) figures.push_back(cornerBraceEnds(in));
+  if (figures.empty()) return {};
+  return laidOut(std::move(figures), number, kJointSheetTall, "材の芯");
 }
 }  // namespace sbr::doc

@@ -22,6 +22,7 @@
 #include "sbr/doc/DrawnOnce.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetNotes.h"
+#include "MaterialMark.h"
 #include "sbr/draw/HardwareShapes.h"
 
 namespace sbr::doc::detail {
@@ -236,16 +237,7 @@ void Sheet::dim(double u0, double v0, double u1, double v1, double du, double dv
   view.dimensions.push_back({gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v1), gp_Vec2d(du, dv), text.empty() ? figure(std::hypot(u1 - u0, v1 - v0)) : text});
 }
 void Sheet::breaks(double u0, double v0, double u1, double v1) {
-  const gp_Pnt2d a(u0, v0), b(u1, v1);
-  gp_Vec2d t(a, b);
-  const double length = t.Magnitude();
-  if (length < 1) return;
-  t /= length;
-  const gp_Vec2d n(-t.Y(), t.X());
-  const double z = std::min(1.2 * k, length / 6), over = 1.5 * k;
-  const gp_Pnt2d m = a.Translated(t * (length / 2));
-  path({a.Translated(t * -over), m.Translated(t * -z), m.Translated(t * (-z * 0.4) + n * z * 1.6), m.Translated(t * (z * 0.4) - n * z * 1.6), m.Translated(t * z),
-        b.Translated(t * over)}, false, 0.18, 0, Pen::Text);
+  if (Points p = draw::breakLineOf(gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v1), k); !p.empty()) path(std::move(p), false, draw::kMarkWidth, 0, Pen::Text);
 }
 void Sheet::clear(const Points& loop, std::size_t from) {
   draw::hardware::hide(view, loop, from);
@@ -302,21 +294,7 @@ void Sheet::slab(const Points& loop, double width) {
 }
 void Sheet::concrete(const Points& loop) {
   slab(loop);
-  double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
-  for (const gp_Pnt2d& p : loop) u0 = std::min(u0, p.X()), v0 = std::min(v0, p.Y()), u1 = std::max(u1, p.X()), v1 = std::max(v1, p.Y());
-  const double step = 14.0 * k;
-  for (double c = u0 - v1 + step * 0.4; c < u1 - v0; c += step)
-    for (int n = -1; n <= 1; ++n) {  // u - v = c
-      const double cc = c + n * 1.3 * k;
-      std::vector<double> at;
-      for (std::size_t i = 0; i < loop.size(); ++i) {
-        const gp_Pnt2d &a = loop[i], &b = loop[(i + 1) % loop.size()];
-        const double fa = a.X() - a.Y() - cc, fb = b.X() - b.Y() - cc;
-        if ((fa > 0) != (fb > 0)) at.push_back(a.X() + (b.X() - a.X()) * fa / (fa - fb));
-      }
-      std::sort(at.begin(), at.end());
-      for (std::size_t i = 0; i + 1 < at.size(); i += 2) line(at[i], at[i] - cc, at[i + 1], at[i + 1] - cc, kGrain);
-    }
+  for (Item& i : draw::markItems(draw::materialMark({loop}, draw::MarkOf::Concrete, k))) view.items.push_back(std::move(i));
 }
 void Sheet::mortar(const Points& loop) {
   slab(loop, 0.25);

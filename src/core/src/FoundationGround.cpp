@@ -932,7 +932,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
   if (!mat)
     if (const double damp = std::min(dampProofOf(in), sh); damp > 0)  // lane drawreview5: the 防湿コンクリート on the footing, inside
       parts.damp = damp, parts.dampRaise = dampProofRaise(in, base), parts.dampName = "防湿コンクリート（土間） " + mm(damp);  // (lane houses6b C-4: higher, on a fill)
-  parts.bolt = anchorBoltOf(document, top);
+  parts.bolt = anchorBoltOf(document, top, top + parts.packing + parts.sillD);
   parts.stemName = "立上り（鉄筋コンクリート造）", parts.baseName = std::string(mat ? "耐圧盤" : "底盤") + "（鉄筋コンクリート造）";
 
   // Lane pile2 (docs/lanes/pile2.md): the pile's head under the section, when the plan has piles.

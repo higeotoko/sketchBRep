@@ -462,19 +462,21 @@ std::string sizeWords(double v) {
   std::snprintf(text, sizeof text, "%g", std::round(v * 10) / 10);
   return text;
 }
-// 「a・b（標準の例）」, or what is given apart from what is not.
+// 「a・b（未入力のため標準の例）」, or what is given apart from what is not.
 std::string byOrigin(const std::vector<std::pair<std::string, int>>& parts) {  // 0 the example, 1 given, 2 neither
   std::string out;
   for (std::size_t i = 0; i < parts.size();) {
     std::size_t k = i;
     for (; k < parts.size() && parts[k].second == parts[i].second; ++k) out += (out.empty() ? "" : "・") + parts[k].first;
-    out += parts[i].second == 0 ? "（標準の例）" : parts[i].second == 1 ? "（入力）" : "";
+    out += parts[i].second == 0 ? "（未入力のため標準の例）" : parts[i].second == 1 ? "（入力）" : "";
     i = k;
   }
   return out;
 }
 }  // namespace
 
+std::string AnchorSpec::sillEmbedWords() const { return byOrigin({{"埋込み " + sizeWords(sillEmbed), sillEmbedGiven ? 1 : 0}}); }
+std::string AnchorSpec::washerWords() const { return byOrigin({{"角座金 " + washer, washerGiven ? 1 : 0}}); }
 std::string AnchorSpec::sillWords() const {
   return byOrigin({{"埋込み " + sizeWords(sillEmbed), sillEmbedGiven ? 1 : 0}, {"角座金 " + washer, washerGiven ? 1 : 0}});
 }

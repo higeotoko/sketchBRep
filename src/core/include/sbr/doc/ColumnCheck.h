@@ -165,8 +165,9 @@ struct AnchorSpec {
   double holdDia = 16, holdEmbed = 0, holdOffset = 0;
   std::string washer;
   bool sillEmbedGiven = false, washerGiven = false, holdDiaGiven = false, holdEmbedGiven = false, holdOffsetGiven = false;
-  std::string sillWords() const;  // 「埋込み 250・角座金 W4.5×40（標準の例）」
-  std::string holdWords() const;  // 「M16・埋込み 360・柱の芯から 92.5（標準の例）」
+  std::string sillWords() const;  // 「埋込み 250・角座金 W4.5×40（未入力のため標準の例）」
+  std::string sillEmbedWords() const, washerWords() const;  // the same, one by one
+  std::string holdWords() const;  // 「M16・埋込み 360・柱の芯から 92.5（未入力のため標準の例）」
 };
 // 「W4.5×40」 as its thickness and width; false: not read so.
 bool anchorWasherSize(const std::string& text, double* thick, double* wide);

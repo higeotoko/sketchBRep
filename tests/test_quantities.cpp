@@ -936,11 +936,11 @@ TEST(JointFigures, FitTheirSheetInAnyHouse) {
 TEST(JointFigures, AnchorSpecSaysWhereEachValueIsFrom) {
   doc::StructuralSpecs s;
   EXPECT_TRUE(s.empty());
-  EXPECT_EQ(doc::anchorSpecOf(s, 105).holdWords(), "M16・埋込み 360・柱の芯から 92.5（標準の例）");
-  EXPECT_EQ(doc::anchorSpecOf(s, 105).sillWords(), "埋込み 250・角座金 W4.5×40（標準の例）");
+  EXPECT_EQ(doc::anchorSpecOf(s, 105).holdWords(), "M16・埋込み 360・柱の芯から 92.5（未入力のため標準の例）");
+  EXPECT_EQ(doc::anchorSpecOf(s, 105).sillWords(), "埋込み 250・角座金 W4.5×40（未入力のため標準の例）");
   s.holdDownEmbedMm = 400;
   EXPECT_FALSE(s.empty());
-  EXPECT_EQ(doc::anchorSpecOf(s, 120).holdWords(), "M16（標準の例）・埋込み 400（入力）・柱の芯から 100（標準の例）");
+  EXPECT_EQ(doc::anchorSpecOf(s, 120).holdWords(), "M16（未入力のため標準の例）・埋込み 400（入力）・柱の芯から 100（未入力のため標準の例）");
   s = {};
   s.holdDownDiaMm = 20;  // the example's embedment is the M16's alone
   EXPECT_NE(doc::anchorSpecOf(s, 105).holdWords().find("埋込み 未入力"), std::string::npos);
@@ -962,23 +962,67 @@ TEST(HardwareShapes, BracePlatesNails) {
     }
 }
 
+// Lane jointdraw1: the rafters' ties: what was given is drawn and said; what does not go with the rafters is told.
+TEST_F(Quantities, TheRaftersTieIsTheOneGiven) {
+  frame();
+  const auto sheet = [&] {
+    std::string all;
+    for (const auto& view : doc::jointDetailViews(m.document())) {
+      if (view.spec.title.find("小屋組") == std::string::npos) continue;
+      for (const auto& i : view.items) all += i.text;
+    }
+    return all;
+  };
+  const auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+  EXPECT_TRUE(has(sheet(), "（未入力のため標準の例")) << sheet();
+  doc::StructuralSpecs s = doc::structuralSpecsOf(m.document());
+  const auto give = [&](const char* tie) {
+    s.rafterTie = tie, s.source = "架空の仕様書";
+    ASSERT_TRUE(m.setStructuralSpecs(s));
+  };
+  give("ひねり金物 ST-9（垂木ごと）");
+  EXPECT_TRUE(has(sheet(), "ひねり金物 ST-9（垂木ごと）（入力）"));
+  EXPECT_FALSE(has(sheet(), "くら金物"));
+  give("くら金物 SS");
+  EXPECT_TRUE(has(sheet(), "くら金物 SS（入力）"));
+  give("架空の留め付け X-1");  // not one this draws: said, its shape not made up
+  EXPECT_TRUE(has(sheet(), "架空の留め付け X-1（入力。形は製品の図による）"));
+  EXPECT_FALSE(has(sheet(), "太めくぎ ZN40"));
+}
+
+// Each roof part stays within what it is fixed to.
+TEST(HardwareShapes, TheRoofsPartsFitTheirTimbers) {
+  namespace hw = draw::hardware;
+  EXPECT_DOUBLE_EQ(hw::twistLength(65), 120);
+  EXPECT_DOUBLE_EQ(hw::twistLength(110), 150);
+  EXPECT_DOUBLE_EQ(hw::twistLength(40), 0);
+  EXPECT_TRUE(hw::saddleFits(45, 65));
+  EXPECT_FALSE(hw::saddleFits(60, 65));
+  EXPECT_FALSE(hw::saddleFits(45, 113));
+  for (const double plumb : {50.0, 65.0, 98.0})
+    for (const double room : {84.0, 100.0, 216.0})
+      for (const auto& shape : {hw::saddleFront(plumb, room), hw::saddleSide(plumb, 0.4, room)})
+        for (const auto& i : shape.items)
+          for (const gp_Pnt2d& p : i.points) EXPECT_GT(p.Y(), -room) << plumb;
+}
+
 // docs/375 (A1-6 第2段): the connections' figures (構造詳細図（継手・仕口・金物）) are drawn from the model's sections and
 // hardware, at 1:10 in the drawing set, with no words on lines or on other words.
 TEST_F(Quantities, JointDetailFiguresFromTheFrame) {
   EXPECT_TRUE(doc::jointDetailViews(m.document()).empty());  // nothing without a frame
   frame();
   const auto views = doc::jointDetailViews(m.document());
-  ASSERT_EQ(views.size(), 2u);
+  ASSERT_EQ(views.size(), 3u);  // the third: the roof's frame
   std::set<std::string> titles;
   for (const auto& view : views)
     for (const auto& i : view.items)
       if (i.kind == draw::Item::Kind::Text) titles.insert(i.text);
-  for (const char* t : {"柱脚（土台・基礎）", "柱頭（横架材）", "土台の継手・アンカーボルト", "梁の端（受け材の梁）"})
+  for (const char* t : {"柱脚（土台・基礎）", "柱頭（横架材）", "土台の継手・アンカーボルト", "梁の端（受け材の梁）", "垂木と軒桁", "垂木と棟木", "小屋束の上と下", "火打梁の端（上から見た図）"})
     EXPECT_TRUE(std::any_of(titles.begin(), titles.end(), [&](const std::string& s) { return s.find(t) != std::string::npos; })) << t;
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
   // Each sheet on A3 (the permit set's paper), with no words on lines.
-  for (const char* name : {"構造詳細図（柱脚・柱頭の仕口・金物）", "構造詳細図（筋かい・継手・梁端）"}) {
+  for (const char* name : {"構造詳細図（柱脚・柱頭の仕口・金物）", "構造詳細図（筋かい・継手・梁端）", "構造詳細図（小屋組の仕口・金物）"}) {
     const auto at = std::find(set->names.begin(), set->names.end(), std::string(name));
     ASSERT_NE(at, set->names.end()) << name;
     const auto& sheet = set->sheets[static_cast<std::size_t>(at - set->names.begin())];

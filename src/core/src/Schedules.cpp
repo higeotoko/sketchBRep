@@ -14031,7 +14031,8 @@ draw::Table jointHardwareTable(const Document& document) {
     t.rows.push_back({"土台と基礎", "アンカーボルト", std::to_string(n), unselected + "。M12・" + anchorSpecOf(document).sillWords(),
                       "配置は国交省の確認申請・審査マニュアル 図3-41 による（継手の上木側・耐力壁の両端の柱の芯から 200 mm、間隔 2,700 mm 以下）。"
                       "位置は基礎・土台伏図の印（凡例のアンカーボルト）"});
-  for (auto& row : holdDownBoltRows(document)) t.rows.push_back(std::move(row));  // lane housefix2
+  const std::vector<std::vector<std::string>> holdDowns = holdDownBoltRows(document);
+  for (const auto& row : holdDowns) t.rows.push_back(row);  // lane housefix2
   const StructuralSpecs specs = structuralSpecsOf(document);
   for (const auto& [role, n] : joints)
     t.rows.push_back({role == "?" ? "横架材" : nameOf(role), "継手", std::to_string(n),
@@ -14096,6 +14097,15 @@ draw::Table jointHardwareTable(const Document& document) {
   t.notes = {"数は架構の部品（表示用の簡略形）から数えています。柱頭・柱脚は N値計算の柱ごと（階ごと）の接合方法の数です。",
              std::string("アンカーボルトの") + kAnchorExample + "。構造の仕様に入れた値を先に使います。",
              "製品の選定と、製品の耐力が接合方法以上かの照合は、まだしていません。"};
+  // Lane jointdraw1: what the sheets draw by the example is open here, once.
+  const AnchorSpec anchors = anchorSpecOf(document);
+  std::string undecided;
+  const auto left = [&](bool there, bool given, const char* what) {
+    if (there && !given) undecided += (undecided.empty() ? "" : "・") + std::string(what);
+  };
+  left(count("anchor_bolt") > 0, anchors.sillEmbedGiven, "土台用の埋込み"), left(count("anchor_bolt") > 0, anchors.washerGiven, "土台用の座金");
+  left(!holdDowns.empty(), anchors.holdEmbedGiven, "引き寄せ金物用の埋込み"), left(!holdDowns.empty(), anchors.holdOffsetGiven, "引き寄せ金物用の柱の芯からの離れ");
+  if (!undecided.empty()) t.notes.push_back("未入力：アンカーボルトの" + undecided + "（構造の仕様に入れる。図は標準の例）。");
   return t;
 }
 

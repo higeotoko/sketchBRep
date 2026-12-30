@@ -10,7 +10,12 @@
 #include <string>
 #include <vector>
 
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionQuantity.h"
@@ -48,6 +53,79 @@ std::string joinMarks(const std::map<std::string, int>& marks) {
   return s;
 }
 
+// How steep a timber lies: its longest edge's rise over its run.
+double slopeOf(const TopoDS_Shape& shape) {
+  double longest = 0, slope = 0;
+  for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+    TopoDS_Vertex a, b;
+    TopExp::Vertices(TopoDS::Edge(e.Current()), a, b);
+    if (a.IsNull() || b.IsNull()) continue;
+    const gp_Vec v(BRep_Tool::Pnt(a), BRep_Tool::Pnt(b));
+    if (v.Magnitude() <= longest) continue;
+    longest = v.Magnitude();
+    const double run = std::hypot(v.X(), v.Y());
+    slope = run > 1 ? std::abs(v.Z()) / run : 0;
+  }
+  return slope;
+}
+
+// The 小屋組's members: their sizes and counts, the rafters' slope, the 火打梁's place.
+void readRoof(const Document& document, const std::map<std::string, std::map<std::pair<double, double>, int>>& sizes, JointFigureInput& in) {
+  const auto usual = [&](std::initializer_list<const char*> roles) {
+    JointFigureInput::Member m;
+    for (const char* role : roles) {
+      const auto it = sizes.find(role);
+      if (it == sizes.end()) continue;
+      int most = 0;
+      for (const auto& [size, n] : it->second) {
+        if (n > most) most = n, m.w = size.first, m.d = size.second;
+        m.count += n;
+      }
+      if (m.count > 0) break;
+    }
+    return m;
+  };
+  in.rafter = usual({"rafter"}), in.eave = usual({"eave_beam"}), in.purlin = usual({"purlin"}), in.ridge = usual({"ridge"}), in.roofPost = usual({"roof_post"});
+  in.roofBeam = usual({"roof_beam", "eave_beam"}), in.cornerBrace = usual({"horizontal_brace"}), in.cornerBrace.count = 0;
+  std::map<int, int> slopes;
+  std::map<int, std::pair<int, double>> runs;  // to 5 mm: how many, their sum
+  std::vector<std::array<double, 6>> beams, corners;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || o.shape.IsNull()) continue;
+    const std::string& k = kind->second;
+    if (k == "rafter") ++slopes[static_cast<int>(std::lround(slopeOf(document.worldShape(o)) * 200))];
+    const bool corner = k == "horizontal_brace" && o.layer.find("床組") == std::string::npos;
+    if (!corner && k != "eave_beam" && k != "roof_beam" && k != "rim_beam" && k != "floor_beam") continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid()) continue;
+    std::array<double, 6> b{};
+    box.Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+    (corner ? corners : beams).push_back(b);
+  }
+  for (const auto& [slope, n] : slopes)
+    if (n > in.slopeAlike) in.slopeAlike = n, in.roofSlope = slope / 200.0;
+  // A 火打梁's middle is half its run from each beam's middle line.
+  for (const auto& c : corners) {
+    const double x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2;
+    double nearX = 1e9, nearY = 1e9;
+    for (const auto& b : beams) {
+      if (b[5] < c[2] - 1 || b[2] > c[5] + 1) continue;
+      const bool alongX = b[3] - b[0] > b[4] - b[1];
+      if (alongX && b[3] > c[0] && b[0] < c[3]) nearY = std::min(nearY, std::abs((b[1] + b[4]) / 2 - y));
+      if (!alongX && b[4] > c[1] && b[1] < c[4]) nearX = std::min(nearX, std::abs((b[0] + b[3]) / 2 - x));
+    }
+    ++in.cornerBrace.count;
+    if (nearX < 1000 && std::abs(nearX - nearY) < 30) {
+      auto& [n, sum] = runs[static_cast<int>(std::lround((nearX + nearY) / 5))];
+      ++n, sum += nearX + nearY;
+    }
+  }
+  int alike = 0;
+  for (const auto& [run, n] : runs)
+    if (n.first > alike) alike = n.first, in.cornerRun = n.second / n.first;
+}
+
 }  // namespace
 
 std::vector<draw::View> jointDetailViews(const Document& document) {
@@ -65,6 +143,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   }
   if (counts.empty()) return {};
   std::map<std::string, Section> sections;
+  std::map<std::string, std::map<std::pair<double, double>, int>> sizes;  // every size of a role, its count
   std::vector<JointFigureInput::Brace> braces;
   if (const auto made = construction::takeOff(document)) {
     const json report = json::parse(*made, nullptr, false);
@@ -78,6 +157,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
             if (it == braces.end()) braces.push_back({thick, wide}), it = braces.end() - 1;
             it->count += static_cast<int>(row.value("count", 0));
           }
+        if (const auto s = parseSection(row.value("section", std::string()))) sizes[role][{s->w, s->d}] += static_cast<int>(row.value("count", 0));
         if (sections.count(role)) continue;
         if (const auto s = parseSection(row.value("section", std::string()))) sections[role] = *s;
       }
@@ -206,6 +286,9 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     ++(at ? in.endsOnThrough : in.endsOnBeams);
   }
 
+  readRoof(document, sizes, in);
+  in.rafterTie = specs.rafterTie, in.cornerSpec = specs.floorBracing;
+
   std::vector<JointUse> list;
   std::map<std::string, std::string> products;
   for (const auto& p : Modeler::jointProductsOf(document)) products[p.mark] = p.product;
@@ -246,7 +329,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     if (start) notes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
     if (first && !in.foundation.is_null() && in.foundation.contains("rebar") && in.foundation.at("rebar").is_object())
       notes.push_back("柱脚の図の立上りの鉄筋は入力の径・本数・間隔。かぶりは" + std::string(in.foundation.at("rebar").contains("cover_stem") ? "入力" : "未入力（40 mm で描いた）") +
-                      "、フックの余長と定着は形だけ（未入力）。底盤の配筋は基礎の断面図による。");
+                      "。フックの余長と定着は形だけで、値と底盤の配筋は基礎の断面図による。");
     return notes;
   };
   // The first sheet's notes stand over its figures: so many lines, about 84 full-width characters each (the list of the marks breaks sooner).
@@ -259,8 +342,18 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   titled(columnEndFigures(in, list, number), "柱脚・柱頭の仕口・金物");
   const std::size_t ends = pages.size();
   titled(memberEndFigures(in, number), "筋かい・継手・梁端");
+  const std::size_t roofs = pages.size();
+  titled(roofFigures(in, number), "小屋組の仕口・金物");
   for (std::size_t k = 0; k < pages.size(); ++k)
     for (std::string& note : notesOf(k == 0, k == 0 || k == ends)) pages[k].calculationNotes.push_back(std::move(note));
+  // What the figures of the joints leave open, once: their names point here (「継手（形は注）」).
+  std::string undecided;
+  const auto has = [&](const char* word) { return specs.joints.find(word) != std::string::npos; };
+  if (!has("鎌継") && !has("蟻継")) undecided = "継手の形";
+  undecided += (undecided.empty() ? "" : "・") + std::string(has("大入") ? "大入れの寸法" : "仕口の形");
+  if (pages.size() > roofs)
+    pages[roofs].calculationNotes.push_back("「未入力のため標準の例」は、住宅の標準仕様（木造住宅工事仕様書 2025年版 5.6・5.9.7）の留め付けの例。軒桁・小屋梁の端は「梁の端」の図。隅木・谷木の図は無い。");
+  if (pages.size() > ends) pages[ends].calculationNotes.push_back("未入力：" + undecided + "・梁端の金物の高さの位置（構造の仕様「継手・仕口の構造方法」）。");
   return pages;
 }
 

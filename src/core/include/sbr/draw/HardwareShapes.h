@@ -76,6 +76,24 @@ struct BracePlate {
 };
 BracePlate bracePlate(bool two, double angle, double braceWidth);
 
+// The roof's (published sizes; the twist's own length, the nails' places and the saddle's opened legs: a usual shape).
+// Twist strap ST-9 / 12 / 15 (1.6×20×90 / 120 / 150), upright: y = 0 its middle (the joint), x = 0 its line. Its lower half is
+// seen flat with its nails, its upper half on edge; turned by 180 it is the same strap from the other side.
+Shape twistStrap(double length);
+double twistLength(double plumb);  // the longest whose upper half stays under a rafter's top, `plumb` over the joint; 0: none
+// Saddle strap SS (1.2, 18 wide, 50 across, legs of 175: 100 to the twist and 75 nailed), over a rafter whose top is `plumb` over
+// the joint y = 0. Front: x = 0 the rafter's middle, the beam's face behind its feet. Side: x = 0 the beam's face, the rafter
+// rising to +x by `slope`; its feet are seen on edge. `room`: the bearer's depth under the joint; its feet are opened as far as they
+// need to stay on it.
+Shape saddleFront(double plumb, double room);
+Shape saddleSide(double plumb, double slope, double room);
+bool saddleFits(double rafterWidth, double plumb);
+// Corner metal CP・ZS (2.3, 50 wide, 80 up, 50 out). Side: x = 0 the post's face, y = 0 the beam's top, out to +x, its screws in
+// both. Front: x = 0 its middle.
+Shape cornerSide();
+Shape cornerFront();
+inline constexpr double kZn40Head = 6.0;
+
 struct Source {
   std::string part, sizes, assumed, url, read;
 };

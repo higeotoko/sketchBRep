@@ -339,7 +339,7 @@ int leftOpen(const std::string& text) {
         if (startsAt(text, k, "「")) ++depth;
         if (startsAt(text, k, "」")) --depth;
       }
-      if (depth <= 0) what |= bit;
+      if (depth <= 0 && !startsAt(text, at + std::string(word).size(), "のため標準の例")) what |= bit;  // (the anchor bolts': open once, in the hardware list's note)
     }
   return what;
 }
@@ -570,6 +570,35 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       }
     }
     group->erase(std::remove_if(group->begin(), group->end(), [](const Left& l) { return l.state.empty(); }), group->end());
+  }
+  // Lane jointdraw1: one decision, one row, however the drawings say it.
+  {
+    // The form of the joints (the plans', the details').
+    Left* form = nullptr;
+    std::string said;
+    for (Left& l : missing) {
+      if (!l.table.empty() || !(has(l.what, "継手") || has(l.what, "仕口")) || !has(l.what, "の形")) continue;
+      said += l.what;
+      if (!form) form = &l;
+      else {
+        for (const std::string& s : l.sheets) addOnce(form->sheets, s);
+        l.state.clear();
+      }
+    }
+    if (form) {
+      form->what = "継手・仕口の形（構造の仕様「継手・仕口の構造方法」）", form->where.clear();
+      for (const char* also : {"上木と下木の別", "継手の製品", "大入れの寸法", "梁端の金物の高さの位置"})
+        if (has(said, also)) addOnce(form->where, also);
+    }
+    // What lies under the foundation: the section's names of the layers, and its note on them.
+    const auto ground = std::find_if(missing.begin(), missing.end(), [](const Left& l) { return l.what == "基礎の下（地業）"; });
+    if (ground != missing.end())
+      for (Left& l : missing)
+        if (l.what == "捨てコンクリート 厚さ 未入力" || l.what == "砕石など 厚さ 未入力" || l.what == "防湿シート 未入力") {
+          for (const std::string& s : l.sheets) addOnce(ground->sheets, s);
+          l.state.clear();
+        }
+    missing.erase(std::remove_if(missing.begin(), missing.end(), [](const Left& l) { return l.state.empty(); }), missing.end());
   }
   // A table's columns open in the very same rows are one line (仕上げ表の「床の下地・巾木・壁の下地」).
   for (auto* group : {&check, &missing})

@@ -36,6 +36,17 @@ struct JointFigureInput {
   double girderW = 120, girderD = 240, endW = 120, endD = 240, throughW = 0;
   bool girderKnown = false;
   int endsOnBeams = 0, endsOnThrough = 0;
+  // the roof's frame (小屋組): a count of 0: none in the model, no figure
+  struct Member {
+    double w = 0, d = 0;
+    int count = 0;
+  };
+  Member rafter, eave, purlin, ridge, roofPost, roofBeam, cornerBrace;
+  double roofSlope = 0;          // rise / run, the most usual rafters'
+  int slopeAlike = 0;            // so many of that slope
+  double cornerRun = 0;          // from the corner's middle to where the 火打梁's middle line meets the beam's
+  std::string rafterTie;         // 垂木と軒桁の留め付け, as given
+  std::string cornerSpec;        // 床組・小屋ばり組, as given
   int firstNotes = 7;            // the lines of notes over the first sheet: the more, the lower its figures
 };
 struct JointUse {
@@ -53,4 +64,5 @@ bool strapMark(const std::string& mark);     // (に)(ほ)
 // `number`: the first figure's; on return the next one's.
 std::vector<draw::View> columnEndFigures(const JointFigureInput& in, const std::vector<JointUse>& uses, int& number);
 std::vector<draw::View> memberEndFigures(const JointFigureInput& in, int& number);
+std::vector<draw::View> roofFigures(const JointFigureInput& in, int& number);  // empty: no 小屋組
 }  // namespace sbr::doc

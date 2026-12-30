@@ -10,8 +10,10 @@
 
 #include "DrawingInternal.h"
 #include "GroundWork.h"
+#include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/SpecInputs.h"
+#include "sbr/draw/HardwareShapes.h"
 
 namespace sbr::doc {
 namespace {
@@ -30,7 +32,7 @@ std::string figure(double v) {
 Loop box(double u0, double v0, double u1, double v1) { return {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}}; }
 }  // namespace
 
-std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop) {
+std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop, double seat) {
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || kind->second != "anchor_bolt") continue;
@@ -41,30 +43,37 @@ std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop)
     const double gap = 2 * b.GetGap();
     const double dia = std::round((std::min(x1 - x0, y1 - y0) - gap) * 10) / 10;
     if (dia < 4 || dia > 60 || z0 > stemTop || z1 < stemTop) continue;  // (another storey's, or not a bolt's shape)
-    return AnchorBolt{dia, z0 + gap / 2, z1 - gap / 2};
+    // Where it is and its diameter are the model's; its embedment and washer are what the joints' details have (given, or the
+    // usual example said to be one): the model's rod is a stand-in.
+    namespace hw = draw::hardware;
+    const AnchorSpec spec = anchorSpecOf(document);
+    AnchorBolt bolt;
+    bolt.dia = dia, bolt.low = z0 + gap / 2;
+    bolt.washerThick = spec.washerThick, bolt.washerWide = spec.washerWide, bolt.washer = spec.washerWords();
+    if (spec.sillEmbedGiven || std::abs(dia - 12) < 1.5) bolt.low = stemTop - spec.sillEmbed, bolt.embed = spec.sillEmbedWords();
+    const double needed = seat - bolt.low + spec.washerThick + hw::nutHeight(dia) + 3, sold = hw::anchorLength(dia, needed);
+    bolt.high = bolt.low + (sold > 0 ? sold : needed + 10);
+    return bolt;
   }
   return std::nullopt;
 }
 
 void drawAnchorBolt(SectionInk& ink, double u, const AnchorBolt& bolt, double seat) {
-  const double r = bolt.dia / 2, washer = bolt.dia * 0.35;
-  const double nut = std::min(bolt.dia * 0.9, std::max(bolt.dia * 0.4, bolt.high - seat - washer - bolt.dia * 0.15));
-  if (bolt.high > seat + washer + nut * 0.5) {
-    // The nut's three faces, on the washer.
-    const Loop hexagon = box(u - bolt.dia * 0.92, seat + washer, u + bolt.dia * 0.92, seat + washer + nut);
-    for (const double at : {-0.46, 0.46}) ink.line(Pen::Visible, {u + bolt.dia * at, seat + washer}, {u + bolt.dia * at, seat + washer + nut}, 0.13);
-    ink.path(Pen::Visible, hexagon, true, 0.25);
-    ink.fill(hexagon, 0xFFFFFF), ink.hide(hexagon);
-    const Loop plate = box(u - bolt.dia * 1.7, seat, u + bolt.dia * 1.7, seat + washer);
-    ink.path(Pen::Visible, plate, true, 0.25);
-    ink.fill(plate, 0xFFFFFF), ink.hide(plate);
-  }
-  // The model's bolt is a stand-in (no product, no length given): it ends a little over its nut, not at the stand-in's end.
-  const double tip = std::min(bolt.high, seat + washer + nut + bolt.dia * 0.4);
-  const Loop shank = box(u - r, bolt.low, u + r, tip);
-  ink.path(Pen::Visible, shank, true, 0.25);
-  ink.line(Pen::Grid, {u, bolt.low - ink.paper(1)}, {u, tip + ink.paper(1)}, 0.1);
-  ink.fill(shank, 0xFFFFFF), ink.hide(shank);
+  namespace hw = draw::hardware;
+  const auto put = [&](const hw::Shape& shape, double v, double turn) {
+    draw::View view;
+    hw::put(view, shape, {{u, v}, turn});
+    const double c = std::cos(turn * M_PI / 180), s = std::sin(turn * M_PI / 180);
+    std::vector<Loop> outlines = shape.bodies;
+    for (Loop& loop : outlines)
+      for (gp_Pnt2d& p : loop) p.SetCoord(u + p.X() * c - p.Y() * s, v + p.X() * s + p.Y() * c);
+    ink.part(view.items, outlines);
+  };
+  // From the front: the nut on its washer, then the bolt (its end over the nut is not behind it).
+  ink.line(Pen::Grid, {u, bolt.high}, {u, bolt.high + ink.paper(1)}, 0.1);
+  put(hw::nutSide(bolt.dia), seat + bolt.washerThick, 90);
+  put(hw::washerSide(bolt.washerThick, bolt.washerWide), seat, 90);
+  put(hw::anchorEdge(bolt.dia, bolt.high - bolt.low, ink.scale()), bolt.low, 0);
 }
 
 std::vector<GroundLayer> groundLayers(const Document& document, double scale) {
@@ -167,9 +176,9 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
   const double seat = p.top + parts.packing + parts.sillD;
   if (parts.bolt && parts.sillD > 0) {
     drawAnchorBolt(ink, c, *parts.bolt, seat);
-    name(c + parts.bolt->dia * 0.8, seat + parts.bolt->dia * 0.7, "座金・ナット（製品未選定）");
+    name(c + parts.bolt->dia * 0.8, seat + parts.bolt->dia * 0.7, "六角ナット M" + figure(parts.bolt->dia) + "・" + (parts.bolt->washer.empty() ? "座金 未入力" : parts.bolt->washer));
     name(c + parts.bolt->dia * 0.3, std::max(parts.bolt->low + ink.paper(3), p.top - (p.top - parts.bolt->low) * 0.62),
-         "アンカーボルト M" + figure(parts.bolt->dia) + "（製品未選定、埋込み長さ 未入力）");
+         "アンカーボルト M" + figure(parts.bolt->dia) + "（製品未選定）" + (parts.bolt->embed.empty() ? "埋込み 未入力" : parts.bolt->embed));
   }
   if (parts.sillD > 0) {
     ink.body(box(c - parts.sillW / 2, p.top + parts.packing, c + parts.sillW / 2, seat), Mark::Timber);

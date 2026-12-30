@@ -1,6 +1,7 @@
 #include "sbr/draw/HardwareShapes.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace sbr::draw::hardware {
@@ -481,6 +482,97 @@ BracePlate bracePlate(bool two, double angle, double braceWidth) {
   return out;
 }
 
+Shape twistStrap(double length) {
+  Maker m;
+  const double h = length / 2, t = 0.8;
+  m.body({gp_Pnt2d(-10, -h), gp_Pnt2d(10, -h), gp_Pnt2d(10, -14), gp_Pnt2d(8, -6), gp_Pnt2d(t, 10), gp_Pnt2d(t, h), gp_Pnt2d(-t, h), gp_Pnt2d(-t, 10), gp_Pnt2d(-8, -6),
+          gp_Pnt2d(-10, -14)});
+  m.line(-9, -9, 3, 5, kThin);  // the twist
+  Points at;
+  const int n = length > 130 ? 3 : 2;
+  for (int k = 0; k < n; ++k) at.push_back(gp_Pnt2d(k % 2 ? 3 : -3, -h + 9 + (h - 9 - 20) * k / (n - 1)));
+  nails(m.s, at, kZn40Head);
+  return m.s;
+}
+double twistLength(double plumb) {
+  for (double l : {150.0, 120.0, 90.0})
+    if (l / 2 <= plumb - 3) return l;
+  return 0;
+}
+
+bool saddleFits(double rafterWidth, double plumb) { return rafterWidth <= 50 + 1e-6 && plumb <= 100 + 1e-6; }
+namespace {
+constexpr double kSaddleBend = 4;  // under the joint: from here the leg lies on the bearer's face
+double saddleOpen(double plumb, double room) {  // the legs' angle from upright
+  const double leg = 175 - plumb - kSaddleBend, down = std::clamp((room - 10 - kSaddleBend) / leg, 0.35, std::cos(15 * kPi / 180));
+  return std::acos(down);
+}
+}  // namespace
+Shape saddleFront(double plumb, double room) {
+  Maker m;
+  const double t = 1.2, in = 25, open = saddleOpen(plumb, room), leg = 175 - plumb - kSaddleBend, flat = std::max(leg - 75, 8.0);
+  Points at;
+  for (double s : {-1.0, 1.0}) {
+    // Down the rafter's side on edge, turned onto the bearer's face, opened.
+    const gp_Pnt2d a(s * (in + t / 2), -kSaddleBend);
+    const double du = s * std::sin(open), dv = -std::cos(open), nu = std::cos(open), nv = s * std::sin(open);
+    const auto on = [&](double l, double w) { return gp_Pnt2d(a.X() + du * l + nu * w, a.Y() + dv * l + nv * w); };
+    m.body({gp_Pnt2d(a.X() - t / 2, plumb), gp_Pnt2d(a.X() - t / 2, -kSaddleBend), on(flat, -9), on(leg, -9), on(leg, 9), on(flat, 9), gp_Pnt2d(a.X() + t / 2, -kSaddleBend),
+            gp_Pnt2d(a.X() + t / 2, plumb)});
+    for (double l : {63.0, 37.5, 12.0}) at.push_back(on(leg - l, 0));
+  }
+  m.solid(-in - t, plumb, in + t, plumb + t);
+  m.box(-kZn40Head / 2, plumb + t, kZn40Head / 2, plumb + t + 1.5, 0.18);
+  nails(m.s, at, kZn40Head);
+  return m.s;
+}
+Shape saddleSide(double plumb, double slope, double room) {
+  Maker m;
+  const double t = 1.2, leg = 175 - plumb - kSaddleBend, turn = -kSaddleBend - 12, low = -kSaddleBend - leg * std::cos(saddleOpen(plumb, room));
+  const double l = -9.6, r = 8.4;
+  m.body({gp_Pnt2d(l, plumb + slope * l + t), gp_Pnt2d(r, plumb + slope * r + t), gp_Pnt2d(r, 8), gp_Pnt2d(0, turn), gp_Pnt2d(0, low), gp_Pnt2d(-t, low), gp_Pnt2d(-t, turn),
+          gp_Pnt2d(l, 8)});
+  m.line(l, plumb + slope * l, r, plumb + slope * r, kThin);
+  return m.s;
+}
+
+Shape cornerSide() {
+  Maker m;
+  const double t = 2.3;
+  for (const auto& [x, y, turn, length] : {std::array{t, 70.0, 180.0, 65.0}, {41.5, t, -90.0, 90.0}}) {
+    Shape screw = screwSide(length, 5.5);
+    const double c = std::cos(turn * kPi / 180), s = std::sin(turn * kPi / 180);
+    const auto move = [&, x = x, y = y](gp_Pnt2d& p) { p = gp_Pnt2d(x + p.X() * c - p.Y() * s, y + p.X() * s + p.Y() * c); };
+    for (Item& i : screw.items) {
+      for (gp_Pnt2d& p : i.points) move(p);
+      m.s.items.push_back(std::move(i));
+    }
+    for (Points& b : screw.bodies) {
+      for (gp_Pnt2d& p : b) move(p);
+      m.s.bodies.push_back(std::move(b));
+    }
+  }
+  const Points plate{gp_Pnt2d(0, 80), gp_Pnt2d(0, 60), gp_Pnt2d(33, 0), gp_Pnt2d(50, 0), gp_Pnt2d(50, t), gp_Pnt2d(34.4, t), gp_Pnt2d(t, 60.6), gp_Pnt2d(t, 80)};
+  m.s.bodies.push_back(plate);
+  Item i;
+  i.kind = Item::Kind::Fill;
+  i.pen = Pen::Visible;
+  i.points = plate;
+  m.s.items.push_back(std::move(i));
+  return m.s;
+}
+Shape cornerFront() {
+  Maker m;
+  m.box(-25, 0, 25, 80);
+  m.line(-25, 60, 25, 60, kThin), m.line(-25, 2.3, 25, 2.3, kThin);
+  Points slot{gp_Pnt2d(-8, 2.3)};
+  for (int k = 0; k <= 8; ++k) slot.push_back(gp_Pnt2d(-8 * std::cos(k * kPi / 8), 34 + 8 * std::sin(k * kPi / 8)));
+  slot.push_back(gp_Pnt2d(8, 2.3));
+  for (std::size_t k = 0; k + 1 < slot.size(); ++k) m.line(slot[k].X(), slot[k].Y(), slot[k + 1].X(), slot[k + 1].Y(), kThin);
+  nails(m.s, {gp_Pnt2d(-16, 70), gp_Pnt2d(0, 70), gp_Pnt2d(16, 70)}, 9);
+  return m.s;
+}
+
 const std::vector<Source>& hardwareSources() {
   static const std::string nikko = "https://nikko-ind.jp/wpcms/wp-content/uploads/2026/02/7966e040fbdcc1846cc23d57b4d4fdc0.pdf";
   static const std::vector<Source> all{
@@ -499,6 +591,13 @@ const std::vector<Source>& hardwareSources() {
       {"短ざく金物 S", "3.2×40、L 300〜450、M12 2 本（端から 30）、ZS50 3 本", "くぎの位置", "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-06.pdf", "2026-12-30"},
       {"筋かいプレート BP・BP-2", "使う物と本数：BP（30×90 用）ZN65 10 本、BP-2（45×90 用）ZS50 17 本（柱 5・横架材 5・筋かい 7）、角根平頭ボルト M12 1 本、小型角座金 W2.3×30",
        "板の形と大きさ、くぎの位置、ボルトの頭", "https://catalog.mitsuboshi-shoji.co.jp/catalog/1869", "2026-12-30"},
+      {"ひねり金物 ST-9・12・15", "1.6×20×90・120・150、太めくぎ ZN40 4・4・6 本。桁の芯を峠にする時は勾配 5/10 以上、上端が垂木の上から出ない", "ひねりの長さ、くぎの位置",
+       "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-08.pdf", "2026-12-31"},
+      {"くら金物 SS", "板 1.2、幅 18、上の幅 50、脚 175（100＋75）、太めくぎ ZN40 7 本", "くぎの位置、脚の開き", "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-13.pdf", "2026-12-31"},
+      {"コーナー金物 CP・ZS", "2.3、幅 50、背板 80（上の 20 が柱に付く）、座板の先まで 50（うち 17 が横架材に付く）、孔 φ6.7、専用ねじ STS・C65 3 本（柱の側）・STS・HC90 3 本（横架材の側）", "ねじの径と位置、中の孔の形",
+       "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-20.pdf", "2026-12-31"},
+      {"小屋組の留め付け（標準の例）", "垂木と棟木・母屋・軒桁：くら金物 SS・太めくぎ ZN40、小屋束の上下：短ほぞ差し・コーナー金物 CP・ZS、木の火打梁：90×90 以上・かたぎ大入れ・六角ボルト締め（いずれも同等以上）",
+       "かたぎ大入れの深さ、ボルトの向きと位置", "https://www.inoueshoin.co.jp/e-flat35/sample/flatd_moku2025_sample.pdf", "2026-12-31"},
       {"柱のほぞ（標準の例）", "厚さ 30、幅 85〜88、短ほぞの長さ 45〜60、長ほぞ 90", "", "https://www.pref.gifu.lg.jp/uploaded/attachment/303424.pdf", "2026-12-30"},
       {"込み栓（公開の一例）", "18 角（120 角・長ほぞ 30×90 の試験体）", "", "https://www.hro.or.jp/upload/12199/543-1.pdf", "2026-12-30"},
   };
