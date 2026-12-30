@@ -143,7 +143,7 @@ class RebarLoftGui : public QObject {
     QVERIFY2(w.lastError().isEmpty(), qPrintable(w.lastError() + stuck));
     QCOMPARE(tail, 4.0);
     json r = kept();
-    QCOMPARE(r.at("hook_tail").get<double>(), 4.0);  // (was lost when the window had no field of it)
+    QCOMPARE(r.at("hook_tail").get<double>(), 4.0);  // given by command: the window keeps it
     QCOMPARE(r.at("anchorage").get<double>(), 35.0);
     QCOMPARE(r.at("lap_shift").get<double>(), 700.0);
     QVERIFY(r.at("corner") == json({{"bar", "D10"}, {"count", 1}}));  // no leg given: none kept
