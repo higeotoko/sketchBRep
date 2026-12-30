@@ -64,7 +64,8 @@ struct Workset3 : testing::Test {
     return std::nullopt;
   }
   std::set<std::string> missing(const std::string& material) {
-    for (const json& r : ok("finish_materials")["materials"])
+    const json said = ok("finish_materials");
+    for (const json& r : said["materials"])
       if (r.value("material", std::string()) == material) return r["missing"].get<std::set<std::string>>();
     ADD_FAILURE() << material;
     return {};
