@@ -376,10 +376,11 @@ void addSleeveMarks(const Document& document, View& view, Sheet& s, double half)
     for (const std::vector<double>& p : nearestChains(s.axes(r.family), r.at))
       if (p.size() >= 2 && p.back() - p.front() > kPlaced)
         s.chain(chainAlong(r.family, r.c, p), besides(s, r.family, r.c, half, r.family == 0 ? 1.0 : -1.0), 2.5, half / s.sp + 14.0);
+  // One line on the paper where it can be: it was one more, and the plan went on three papers for two (例題H).
   const auto count = [&](int n) { return n == 0 ? std::string("入力済み") : "未入力 " + std::to_string(n) + " か所"; };
-  view.calculationNotes.push_back("S1〜 は、配管が基礎を貫く所（" + std::to_string(shown) + " か所）です。位置・高さ・スリーブの径と補強筋は、表「" + pipeSleeveTable(document).title +
-                                  "」。スリーブの径 " + count(noSize) + "・補強筋 " + count(noBars) + "。経路は設備図。" +
-                                  (unnamed.empty() ? std::string() : "図に番号を書く場所が無い所：" + joinedWords(unnamed, 20, "、") + "。"));
+  view.calculationNotes.push_back("S1〜：配管が基礎を貫く所（" + std::to_string(shown) + " か所）。位置・高さ・径・補強筋は表「" + pipeSleeveTable(document).title +
+                                  "」（径 " + count(noSize) + "・補強筋 " + count(noBars) + "）。" +
+                                  (unnamed.empty() ? std::string() : "図に番号の無い所：" + joinedWords(unnamed, 20, "、") + "。"));
 }
 
 // Lane elevparts1: the tops of what is laid on the ground (耐圧盤・防湿コンクリート), in the middle of the plan and in a note. The

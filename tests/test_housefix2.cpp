@@ -196,8 +196,8 @@ TEST_F(Housefix2, ThePipesThroughTheFoundationAreTold) {
   // Lane elevparts1: numbered on the plan, each with its place in the table beside it.
   std::string note;
   for (const std::string& n : v->calculationNotes)
-    if (n.rfind("S1〜 は、配管が基礎を貫く所", 0) == 0) note = n;
-  EXPECT_NE(note.find("スリーブの径 未入力"), std::string::npos) << note;
+    if (n.rfind("S1〜：配管が基礎を貫く所", 0) == 0) note = n;
+  EXPECT_NE(note.find("径 未入力"), std::string::npos) << note;
   EXPECT_NE(note.find("補強筋 未入力"), std::string::npos) << note;
   const std::string table = words(pipeSleeveTable(m.document()));
   EXPECT_NE(table.find("X1・Y8"), std::string::npos) << table;
