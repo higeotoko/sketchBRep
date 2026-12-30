@@ -220,7 +220,7 @@ std::optional<BarDetail> foundationStepDetail(const Document& document, bool wor
     if (d->mat) {
       if (d->inner) {
         ink.words(P(left + U(2), base + U(3)), "ふだんの耐圧盤");
-        if (d->slope > 0) name(-wide - d->slope * 0.1, under - d->depth * 0.45, "斜めの打ち増し");
+        if (d->slope > 0) name(-wide - d->slope * 0.45, under - d->depth * 0.55, "斜めの打ち増し");
       }
       name(right - U(3), low - thick * 0.4, "掘り下げた耐圧盤");
     } else {

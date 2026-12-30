@@ -1156,8 +1156,8 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
   view.calculationNotes.insert(view.calculationNotes.begin(), notes.begin(), notes.end());  // (before what the drawing itself told)
   view.calculationNotes.push_back("各寸法と平成12年建設省告示第1347号の数値との照合は、基礎・地盤説明書に示します。");
   // Lane structdraw (C-6): the section's mark, as the 基礎・土台伏図 marks where it is cut.
-  // Lane submitset (模擬審査 S-4): the interior stems' figure is on this paper only when their size is their own
-  // (addInnerStemDetail); otherwise they are of this section.
+  // Lane submitset (模擬審査 S-4): the interior stems' figure is on this paper when it goes on it (`made->inner`);
+  // otherwise they are of this section.
   const bool innerOwn = made->inner;
   // Lane sheetfix1 (A-13): a mat's thickened edge is under the outer stem only: the interior ones stand on the slab, over a
   // ground beam of their own size when one is given (inner_depth).

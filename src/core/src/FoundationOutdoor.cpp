@@ -186,7 +186,7 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
         const draw::Loop floor{P(left, top), P(right, top), P(right, floorTop), P(left, floorTop)};
         ink.breakLine(floor[1], floor[2]), ink.breakLine(floor[3], floor[0]);
         ink.body(floor, Mark::PlainConcrete, {1, 3}, 0.35);
-        all.push_back({P(right - U(3), (top + floorTop) / 2), "上の床"});
+        all.push_back({P(right - U(3), floorTop), "上の床"});
       }
       ink.body({P(-w / 2, bottom), P(w / 2, bottom), P(w / 2, top), P(-w / 2, top)}, Mark::Concrete);
       ink.groundMark(P(-w / 2, bottom), P(w / 2, bottom));
@@ -215,7 +215,7 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
         const draw::Loop floor{P(u, top), P(u + span, top), P(u + span, floorTop), P(u, floorTop)};
         ink.breakLine(floor[1], floor[2]);
         ink.body(floor, Mark::PlainConcrete, {1}, 0.35);
-        all.push_back({P(u + span - U(3), (top + floorTop) / 2), "上の床"});
+        all.push_back({P(u + span - U(3), floorTop), "上の床"});
       }
       std::vector<gp_Pnt2d> loop{P(u, top), P(u + span, top), P(u + span, bottom)};
       if (ed > 0) loop.insert(loop.end(), {P(u + ew, bottom), P(u + ew, bottom - ed), P(u, bottom - ed)});
@@ -224,8 +224,8 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
       ink.body(loop, Mark::Concrete, {1});
       ink.groundMark(P(u + (ed > 0 ? ew : 0), bottom), P(u + span, bottom));
       if (ed > 0) ink.groundMark(P(u, bottom - ed), P(u + ew, bottom - ed));
-      all.push_back({P(u + span - U(3), top - t / 2), "テラス基礎（鉄筋コンクリート造）"});
-      all.push_back({P(u + span - U(6), top - t * 0.75), "配筋 " + (terrace.contains("rebar") && terrace.at("rebar").is_string() ? terrace.at("rebar").get<std::string>() : std::string("未入力"))});
+      all.push_back({P(u + span - U(3), bottom), "テラス基礎（鉄筋コンクリート造）"});
+      all.push_back({P(u + span - U(6), bottom), "配筋 " + (terrace.contains("rebar") && terrace.at("rebar").is_string() ? terrace.at("rebar").get<std::string>() : std::string("未入力"))});
       const double line = u - U(9);
       ground(line - U(5), u);
       upright(u, bottom, top, line);

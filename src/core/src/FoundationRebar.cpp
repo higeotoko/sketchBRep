@@ -634,7 +634,7 @@ BarDetail passageDetail(const Plan& plan, const json& p, double scale, double* w
   ink.body(made.concrete, draw::SectionInk::Material::Concrete, made.open);
   ink.groundMark(P(-half, -thick), P(half, -thick));
   ink.words(P(0, (o0 + o1) / 2 + (fromTop ? 0 : U(1))), "人通口 幅 " + fmt(2 * w) + "×高さ " + fmt(h), 1);
-  ink.words(P(-half + U(3), -thick / 2), plan.mat ? "耐圧盤" : "底盤");
+  names.push_back({P(half - U(10), -thick), plan.mat ? "耐圧盤" : "底盤"});
   // The sizes: the heights on the left, the widths under (over) it.
   const auto upright = [&](double u, double a, double b, double line) { view.dimensions.push_back({P(u, a), P(u, b), gp_Vec2d(line - u, 0), fmt(b - a)}); };
   const double tier = -half - U(10);

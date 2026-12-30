@@ -1,5 +1,6 @@
 // Lane rebardraw1: SectionInk.h.
 #include "SectionInk.h"
+#include "sbr/draw/SheetCheck.h"
 
 #include <algorithm>
 #include <cmath>
@@ -346,6 +347,28 @@ void SectionInk::leader(const gp_Pnt2d& at, const gp_Pnt2d& knee, const gp_Pnt2d
 
 void SectionInk::names(std::vector<Name> all, double x, double width, double top, double bottom) {
   if (all.empty()) return;
+  // A name's leader ends on something drawn: one inside a part goes to that part's nearest edge (leader_off_target).
+  for (Name& n : all) {
+    double any = 1e300, best = 1e300;
+    gp_Pnt2d edge = n.at;
+    std::vector<gp_Vec2d> sides;  // to the lines round it, as the sheet's check sees them
+    for (const Item& i : lines_)
+      for (std::size_t k = 0; k + 1 < i.points.size() + (i.closed ? 1 : 0); ++k) {
+        const gp_Pnt2d &a = i.points[k], &b = i.points[(k + 1) % i.points.size()];
+        const gp_Vec2d d(a, b);
+        const double l = d.SquareMagnitude(), t = l > 0 ? std::clamp(gp_Vec2d(a, n.at).Dot(d) / l, 0.0, 1.0) : 0.0;
+        const gp_Pnt2d on = a.Translated(d * t);
+        const double away = n.at.Distance(on);
+        any = std::min(any, away);
+        if (away > 1e-9 && away < paper(2.0) && t > 0 && t < 1) sides.push_back(gp_Vec2d(n.at, on) / away);
+        if (i.pen == Pen::Cut && away < best) best = away, edge = on;
+      }
+    // (between two lines: in a bar or a layer, which is what is named)
+    bool inside = false;
+    for (std::size_t a = 0; a < sides.size() && !inside; ++a)
+      for (std::size_t b = a + 1; b < sides.size() && !inside; ++b) inside = sides[a].Dot(sides[b]) < -0.99;
+    if (any > paper(0.25) && !inside && best < paper(12)) n.at = edge;
+  }
   const double h = 2.5, row = paper(h * 1.45), gap = paper(1.6), run = paper(3.0);
   std::vector<std::vector<std::string>> lines;
   for (const Name& n : all) lines.push_back(inkWrap(n.text, width / s_, h));
@@ -387,7 +410,21 @@ void SectionInk::names(std::vector<Name> all, double x, double width, double top
 
 std::vector<Item> SectionInk::take() {
   std::vector<Item> out(fills_.rbegin(), fills_.rend());
-  out.insert(out.end(), lines_.begin(), lines_.end());
+  // The materials' marks and what is behind stop at the words.
+  std::vector<const Item*> texts;
+  for (const Item& i : front_)
+    if (i.kind == Item::Kind::Text) texts.push_back(&i);
+  for (const Item& i : lines_) {
+    if (i.kind != Item::Kind::Line || i.points.size() != 2 || !(i.pen == Pen::Hidden || (i.pen == Pen::Visible && i.width > 0 && i.width < 0.11))) {
+      out.push_back(i);
+      continue;
+    }
+    for (const auto& [a, b] : clearOfText(i.points[0], i.points[1], texts, s_, 0.4)) {
+      Item piece = i;
+      piece.points = {a, b};
+      out.push_back(std::move(piece));
+    }
+  }
   out.insert(out.end(), front_.begin(), front_.end());
   return out;
 }

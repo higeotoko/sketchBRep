@@ -19,6 +19,7 @@
 #include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/draw/RebarShapes.h"
+#include "sbr/draw/SheetCheck.h"
 
 using namespace sbr;
 using nlohmann::json;
@@ -184,6 +185,22 @@ TEST(FoundationSections, WhatIsNotGivenIsToldAndNotMadeUp) {
   EXPECT_TRUE(doc::stemBars(matOuter(), json()).bars.empty());
 }
 
+// A leader stays on the bar it names; one inside a wide part goes to that part's edge.
+TEST(SectionInk, TheLeaderEndsOnWhatIsNamed) {
+  draw::SectionInk ink(10);
+  ink.bar(draw::barCut({75, 300}, 13));
+  ink.body({{0, 0}, {150, 0}, {150, 600}, {0, 600}}, draw::SectionInk::Material::None);
+  ink.names({{{75, 300}, "主筋"}, {{120, 100}, "立上り"}}, 400, 500, 600, 0);
+  const auto items = ink.take();
+  int tips = 0;
+  for (const auto& i : items) {
+    if (!i.leaderTip) continue;
+    ++tips;
+    EXPECT_NEAR(i.centre.X(), i.text == "主筋" ? 75 : 150, 1e-6) << i.text;
+  }
+  EXPECT_EQ(tips, 2);
+}
+
 // The names' leaders do not cross, whatever the order the parts were named in.
 TEST(SectionInk, TheLeadersDoNotCross) {
   draw::SectionInk ink(10);
@@ -239,6 +256,7 @@ struct RebarDraw1 : testing::Test {
     ASSERT_TRUE(bool(made)) << what << ": " << made.error();
     EXPECT_EQ(made->paper, "A3") << what;
     EXPECT_DOUBLE_EQ(made->scale, scale) << what;
+    for (const auto& f : draw::checkSheet(*made, 50)) ADD_FAILURE() << what << ": " << f.kind << " " << f.text << " " << f.other;
     for (const auto& i : view->items)
       if (i.kind == draw::Item::Kind::Text) EXPECT_GE(i.height, 2.5) << what << ": " << i.text;
     if (const char* out = std::getenv("SBR_REBARDRAW")) EXPECT_TRUE(m.save(std::string(out) + "/" + what + ".sbr"));
