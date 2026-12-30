@@ -11844,6 +11844,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
       "furnishing_catalog", "list_furnishings",  // lane furniture1
+      "detail_inputs",  // lane partdetail2
       "room_device_proposal",  // lane light1
       "house_device_proposal",  // lane refcompare4
       "list_circuits", "circuit_proposal",  // lane refcompare5

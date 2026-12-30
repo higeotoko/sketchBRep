@@ -51,3 +51,38 @@
 - ![バルコニー（例題 K の写し）](partdetail2_balcony.png)
 - ![上がり框（例題 E の写し）](partdetail2_step.png)
 
+## 5. 変わる紙
+
+例題 E・H・K の写し（新しい欄は空）で、前の版と図の線・字を 1 つずつ比べた。前の版は、変えた既存のコードだけ 6466ae5a に戻して組み立てた物。
+
+- **提出用**（E 115 枚・H 111 枚・K 108 枚）と**保存用**（E 105 枚・H 124 枚・K 127 枚）：差なし。`GoldenSheets` も差なし（作り直していない）。
+- **実施図**は K だけ比べた：146 → 149 枚。
+  - 新しい紙：上がり框・土間、階段の側板と手すり。
+  - 中身が変わる紙：バルコニーまわり、階段、部分詳細図の仕様。
+  - 「着工前に確かめる事」が 5 → 6 枚。未入力の欄が増えた分。ほかは表紙と図面リストの番号・枚数だけ。
+  - 部分詳細図で紙からはみ出す物は 0。
+- 屋上まわりは、例題 E・H・K には無い。小さな家を作って見た。
+
+## 6. 試験（Linux の容器。OCCT 7.6.3・Qt 6.4）
+
+- **計算**：`sbr_core_tests` 全 3,568 件を 4 つに分けて流した。合格 3,532・飛ばし 27・失敗 9。
+  - 1 件（`McpThick.EveryWritingCommandHasAReadBack`）はこのレーンの誤り。`detail_inputs` に「読むだけ」の印が無かった。直して、`McpThick` と `PartDetail2` を流し直して合格。全件は流し直していない。
+  - 残り 8 件は前の版のコードでも同じく落ちる：`LawSafe1Examples` の e・f・g・j・k・n、`LowerFix2.TheFiguresAreTheSameWithTheFrameAndTheFoundationHidden`、`RefCompare3.TheFoundationUnderTheGroundIsOnTheConstructionSheetsOnly`。
+    `lane/base514` に後から入った codereview15 の直しが関係しそうだが、取り込んで確かめてはいない。
+- **core の外**（CLI・MCP など）9 件：合格。
+- **画面**（Xvfb、`tools/ci/run_gui_tests.sh`）：147 組すべて合格。新しい `test_partdetail2_gui.cpp` を含む。
+- `python3 tools/lint/portable_cpp.py`：0 件。
+- **していない事**：CI の確かめ、Windows での組み立てと、人が触る確かめ。
+
+## 7. 合流する人へ
+
+- `HardwareShapes.h/.cpp` は `lane/jointdraw1` の途中の版の写し（一字も変えていない）。両方で足した形になるので、**jointdraw1 側を取る**。その後の変更は追加だけで、ここで使う部品は変わっていない。
+- 試しの合流で、`lane/base514` の最新とは重ならない。`lane/stdspec1` とは `CMakeLists`・`MainWindow`・`CommandApi`・docs などで重なる（枝の元の違いによる物も含む）。
+- 材料の印の共通部品（marks1）が入ったら、`DetailSheet` の `concrete`・`mortar`・`timberEnd` をそれに替えられる。
+
+## 8. 残り
+
+- 標準の仕様（stdspec1）で、ここの欄の未入力を埋める事。欄の一覧は `detailFields` にある。
+- 引出しの線が寸法の字の所で途切れる（字を読ませるため）。引出しの多いバルコニーの右側は少し混む。
+- 屋上は、パラペットの無い床・手すりだけの屋上を見分けない。
+- 踏面が 500 mm 近い階段は、上がり始めと上がりきりが A3 に並ばない事がある。
