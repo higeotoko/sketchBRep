@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -259,7 +260,8 @@ void pipeParts(const doc::Document& document, const std::vector<Face>& faces, co
 }
 }  // namespace
 
-void addElevationParts(const doc::Document& document, const ViewSpec& spec, View& view, const gp_Pnt2d& lo, const gp_Pnt2d& hi) {
+void addElevationParts(const doc::Document& document, const ViewSpec& spec, View& view, const gp_Pnt2d& lo, const gp_Pnt2d& hi,
+                       const std::function<bool(double, double)>& onOpening) {
   const gp_Dir viewer = spec.frame.Direction();
   gp_Trsf toLocal;
   toLocal.SetTransformation(spec.frame);
@@ -284,9 +286,16 @@ void addElevationParts(const doc::Document& document, const ViewSpec& spec, View
   std::vector<Item> later;
   const double zero = uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), 0.0)).Y();
   std::optional<GroundProfile> ground;
+  double level = 0.0;  // the GL
+  const auto offOpenings = [&](const placing::Box2& b) {
+    for (const double fx : {0.0, 0.25, 0.5, 0.75, 1.0})
+      for (const double fy : {0.0, 0.5, 1.0})
+        if (onOpening(b.x0 + (b.x1 - b.x0) * fx, b.y0 + (b.y1 - b.y0) * fy - zero)) return false;
+    return true;
+  };
   for (const doc::FloorLevel& l : document.settings().levels) {
     const bool earth = doc::isGroundLevelName(l.name);
-    if (earth && !ground && l.name.find("平均") == std::string::npos) ground = groundProfile(document, spec, l.elevation, 0.0, lo.X(), hi.X());
+    if (earth && !ground && l.name.find("平均") == std::string::npos) level = l.elevation, ground = groundProfile(document, spec, l.elevation, 0.0, lo.X(), hi.X());
     if (earth || doc::isFloorLevelName(l.name)) later.push_back(placing::segment(Pen::Visible, {lo.X(), zero + l.elevation}, {hi.X(), zero + l.elevation}));
   }
   if (ground)
@@ -323,7 +332,7 @@ void addElevationParts(const doc::Document& document, const ViewSpec& spec, View
       box.add({at.X() - wide / 2, at.Y() - tall / 2}), box.add({at.X() + wide / 2, at.Y() + tall / 2});
       if (box.x0 < lo.X() || box.x1 > hi.X() || box.y1 > hi.Y() || (p.standing && box.y0 < b.y0 - 1.0)) continue;
       const placing::Box2 wider = box.grown(0.4 * sp);
-      if (std::any_of(signs.begin(), signs.end(), [&](const placing::Box2& o) { return o.meets(wider); })) continue;
+      if (std::any_of(signs.begin(), signs.end(), [&](const placing::Box2& o) { return o.meets(wider); }) || !offOpenings(box)) continue;
       std::vector<Item> words;
       for (std::size_t k = 0; k < lines.size(); ++k)
         words.push_back(placing::word(Pen::Text, {at.X(), at.Y() + pitch * ((static_cast<double>(lines.size()) - 1) / 2 - static_cast<double>(k))}, lines[k], high));
@@ -373,27 +382,32 @@ void addElevationParts(const doc::Document& document, const ViewSpec& spec, View
       continue;
     }
     signed_ = true;
-    if (ground) c.SetY(std::max(c.Y(), zero + ground->at(c.X()) + kHalf * sp));  // none in the ground: it stands on it
+    // None in the ground: it stands on it (on the GL's line when that is just over the ground: it ran through the letter).
+    const auto standsAt = [&](double u) {
+      const double g = ground->at(u);
+      return zero + (level > g && level - g < 1.5 * sp ? level : g) + kHalf * sp;
+    };
+    if (ground) c.SetY(std::max(c.Y(), standsAt(c.X())));
     // On its place; beside another sign, an opening's mark or drawn lines, stepped off it with a short line back.
     const auto boxAt = [&](const gp_Pnt2d& q) {
       placing::Box2 b;
       b.add(q);
       return b.grown(kHalf * sp);
     };
-    const auto free = [&](const gp_Pnt2d& q, bool lines) {
+    const auto free = [&](const gp_Pnt2d& q, bool lines, bool off) {
       const placing::Box2 b = boxAt(q).grown(0.3 * sp);
-      if (std::any_of(signs.begin(), signs.end(), [&](const placing::Box2& o) { return o.meets(b); })) return false;
+      if (std::any_of(signs.begin(), signs.end(), [&](const placing::Box2& o) { return o.meets(b); }) || (off && !offOpenings(b))) return false;
       const Item word = placing::word(Pen::Text, q, p.letter, 2.5);
       return textIsClear(word, kept, sp, 1.0) && (!lines || (textIsClear(word, view.items, sp, 0.1) && textIsClear(word, later, sp, 0.1)));
     };
     gp_Pnt2d at = c;
     bool found = false;
-    for (const bool lines : {true, false})
-      for (int ring = 0; ring <= (lines ? 2 : 6) && !found; ++ring)
+    for (const auto& [lines, off] : {std::pair{true, true}, std::pair{false, true}, std::pair{false, false}})
+      for (int ring = 0; ring <= (lines ? 3 : 6) && !found; ++ring)
         for (int k = 0; k < (ring == 0 ? 1 : 8) && !found; ++k) {
           const double a = M_PI / 4 * k;
           const gp_Pnt2d q = c.Translated(gp_Vec2d(std::cos(a), std::sin(a)) * (ring * 4.6 * sp));
-          if (q.Y() > std::min(c.Y(), zero + (ground ? ground->at(q.X()) + kHalf * sp : -1e9)) - 1.0 && free(q, lines)) at = q, found = true;
+          if (q.Y() > std::min(c.Y(), ground ? standsAt(q.X()) : c.Y()) - 1.0 && free(q, lines, off)) at = q, found = true;
         }
     const placing::Box2 b = boxAt(at);
     signs.push_back(b);

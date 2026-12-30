@@ -330,7 +330,7 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
   // drawn with the road's slant: its side by the building holds the boundaries' and the slant's words (例題H: the chain's
   // lines ran through 「敷地境界線」「道路斜線…」, and the note's line more put 例題E's east and west elevations off their
   // paper); the heights are the 建具表's there, the marks under the openings say which.
-  if (known && spec.outerParts) addElevationParts(document, spec, view, gp_Pnt2d(building.x0, building.y0), gp_Pnt2d(building.x1, building.y1));  // lane elevparts1
+  if (known && spec.outerParts) addElevationParts(document, spec, view, gp_Pnt2d(building.x0, building.y0), gp_Pnt2d(building.x1, building.y1), onOpening);  // lane elevparts1
   if (seen.empty() || spec.roadSlant) return;
   std::vector<double> floors;
   for (const doc::FloorLevel& l : document.settings().levels)
