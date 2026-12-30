@@ -489,8 +489,10 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
       if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage" ||
           f.kind == "sleeve_near" || f.kind == "pipe_in_foundation" || f.kind.rfind("underfloor_", 0) == 0 || exteriorFit(f.kind))
         continue;
+      // Lane workset3 (例題K: the 1FL's hatch told on the 2FL's 天井伏図): a ceiling is over its floor, often within 600 mm of the next one.
+      const double over = f.kind.rfind("ceiling_", 0) == 0 ? -1.0 : 600.0;
       for (const FloorLevel& l : levels)
-        if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + 600.0) f.storey = floorLevelStorey(l.name);
+        if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + over) f.storey = floorLevelStorey(l.name);
     }
   }
   for (const InsulationDepthIssue& i : insulationDepthIssues(document)) {
@@ -549,7 +551,7 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"drain_uphill", "逆に流れる排水管"}, {"drain_slope_differs", "管底と勾配の食い違い"}, {"basin_depth", "ますの深さと管底"},  // lane exterior3
       {"ground_to_building", "建物へ下がる地面"}, {"exterior_building", "建築物かどうかの確認"},
       {"column_short", "通る梁に届かない柱"}, {"stud_no_top", "上に受けの無い間柱"}, {"opening_no_post", "端に受けの無いまぐさ・窓台"}, {"stub_beam", "通し柱から持ち出す短い梁"},  // lane workset2
-      {"rafter_span", "垂木を受ける間隔"}, {"beam_over_receiver", "受ける梁より高い梁"}, {"ceiling_hatch_beam", "天井点検口の上に梁"}, {"stair_edge_open", "階段の開口の縁の手すり"},
+      {"rafter_span", "垂木を受ける間隔"}, {"beam_over_receiver", "受ける梁より高い梁"}, {"ceiling_hatch_beam", "天井点検口の上に梁"}, {"ceiling_hatch_light", "天井点検口に近い照明"}, {"stair_edge_open", "階段の開口の縁の手すり"},
       {"tatami_thickness", "畳の厚さ"}, {"ceiling_at_beams", "勾配天井の板の厚さ"}, {"insulation_no_layer", "断熱を入れる層"}};
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
@@ -623,6 +625,7 @@ const std::vector<Place> kPlaces = {
     {"rafter_span", {"小屋伏図", "下屋伏図"}},
     {"beam_over_receiver", {"下屋伏図", "小屋伏図"}},
     {"ceiling_hatch_beam", {"天井伏図"}},
+    {"ceiling_hatch_light", {"天井伏図"}},  // lane workset3
     {"stair_edge_open", {"平面詳細図"}},
     {"tatami_thickness", {"部位の構成表", "矩計図"}},
     {"ceiling_at_beams", {"天井伏図", "矩計図"}},
@@ -650,6 +653,10 @@ std::string fitNote(const std::string& all) { return "要確認（このまま�
 
 bool siteFitSheet(const std::string& sheet) {
   return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return saysKind(p, sheet); });
+}
+
+bool siteFitBelongs(const SiteFit& fit, const std::string& sheet) {
+  return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return p.kind == fit.kind && saysKind(p, sheet) && onStorey(fit, sheetStorey(sheet)); });
 }
 
 std::vector<std::string> siteFitNotesLeft(const std::vector<SiteFit>& fits, const std::vector<std::string>& sheets) {

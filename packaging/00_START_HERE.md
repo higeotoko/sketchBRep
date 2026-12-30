@@ -28,9 +28,11 @@
 | 図面 | 「ファイル › 図面一式」（Ctrl+Shift+P）で、申請図・実施図をまとめて確かめ、PDF・DXF・JWW・画像に書き出す |
 | 保存 | Ctrl+S（拡張子 `.sbr`）。自動保存とバックアップもあります |
 
+初めての時は、`manual\guide\first15.md`（はじめての 15 分）から。`examples` フォルダの家を開いて、窓を動かし、図面を PDF にするまでを、順に書いてあります。
+
 木造住宅を 1 棟、敷地から図面まで作る手順は「ヘルプ › 操作方法・ヘルプ」（F1）の「はじめに」と、[通しの手引き](https://github.com/higeotoko/sketchBRep/blob/claude/sketchbrep-modeler-spec-4wnp0b/docs/guide/README.md)にあります。
 
-ヘルプ（F1）で、キーの一覧も検索もできます。開発者向けの詳しい説明は `manual` フォルダにあります。
+ヘルプ（F1）の「索引：やりたい事から探す」から、説明へ飛べます。**できない事・まだ見ていない事**（合否の判定はしません。許容応力度計算は入っていません、など）も F1 に 1 か所にまとめてあります。開発者向けの詳しい説明は `manual` フォルダにあります。
 
 ## 早期アクセス版について
 
@@ -50,7 +52,7 @@
 |---|---|
 | `SketchBRep.exe` | 本体 |
 | `sbr_cli.exe`・`sbr_mcp.exe` | AI 連携・自動処理用（使わなくても問題ありません） |
-| `manual` | 機能ごとの説明 |
-| `examples` | サンプル |
+| `manual` | 機能ごとの説明。`manual\guide` は手引き |
+| `examples` | 練習に使う家（`練習用_例題H.sbr`。壊してもかまいません） |
 | `EULA.md` | 利用規約 |
 | `THIRD_PARTY_NOTICES.md`・`licenses` | 使用しているオープンソースソフトウェアのライセンス |

@@ -26,6 +26,8 @@ add_library(sbr_core STATIC
   src/WallFrame.cpp  # lane wallframe (M-6)
   src/LayoutStorey.cpp  # lane layout1
   src/StructureFixes.cpp  # lane fix1
+  src/BearingWallLayout.cpp  # lane wallsfirst2
+  src/DeviceFit.cpp  # lane wallsfirst2
   src/SiteFitFix.cpp  # docs/lanes/sitefix1b.md
   src/FrameMemberNotes.cpp  # lane gui2 (docs/453 §2.3)
   src/PanelWalls.cpp  # lane facepanel (M-7)
@@ -187,6 +189,8 @@ add_library(sbr_core STATIC
   src/ConstructionGuidePeople.cpp  # docs/lanes/persona1b.md (F-04)
   src/EnergyWeb.cpp  # docs/lanes/energy4.md
   src/EnergyHouse.cpp  # docs/lanes/energy5.md
+  src/EnergyHouseCandidates.cpp
+  src/EnergyHouseHistory.cpp  # docs/lanes/energy6.md
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   src/DrawingStyle.cpp  # A6-2 (docs/lanes/drawsmall.md)
   src/WorkGrid.cpp  # C9-1 (docs/lanes/ux4.md)

@@ -17,6 +17,7 @@
 namespace sbr::draw {
 // Lane houses2: the walls' insulation zigzag from a to b (Drawing.cpp), for the 矩計図's ceiling. Nothing when shorter than 1 mm.
 std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale, const std::string& text);
+int insulationMarkPattern(const std::string& text);  // lane workset3: the legend's number of that mark (View::hatchPatterns); 0: not known
 }  // namespace sbr::draw
 
 namespace sbr::doc {
@@ -40,6 +41,9 @@ void cutBeamsAtCrossings(const Document& document, const draw::ViewSpec& spec, d
 
 // 「2FL−60」: a model height from the nearest floor level's FL; empty with no floor level.
 std::string heightFromFloor(const Document& document, double z);
+// Lane drawfix2: 「1FL+2,060」: a thing's height in the storey it is in, from that storey's FL (never 「2FL−840」); under every FL
+// from the GL, and with no GL from the nearest FL.
+std::string heightInStorey(const Document& document, double z);
 
 // The fittings on the walls (給気口・換気扇・レンジフード…) of the storey `spec` cuts, each from the nearest grid line along its
 // wall. `place`: puts a chain on the drawing, the sides to try given; false when it found no room. The names of those with

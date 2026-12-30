@@ -245,6 +245,7 @@ struct House {  // read once for all the rooms
   std::vector<Axis> axes;                          // lane refcompare3
   std::vector<EarthFloorShape> earth;              // lane refcompare3: the parts of rooms that are earth floors
   std::vector<Modeler::DeviceInfo> air;            // lane refcompare3: the vents, the fans and the hoods
+  std::vector<gp_Pnt> voids;                       // lane workset3: a point in each 吹抜け of a storey above
   // The earth floor that is a part of the room, under its floor; none when the whole room is one.
   const EarthFloorShape* earthIn(const Room& r) const {
     for (const EarthFloorShape& e : earth)
@@ -257,6 +258,20 @@ struct House {  // read once for all the rooms
         furnishings(furnishingsIn(d)), rails(railsOf(d)), axes(axesOf(d)), earth(earthFloorsIn(d)) {
     for (Modeler::DeviceInfo& a : Modeler::devicesIn(d))
       if (isAirKind(a.kind) && a.airflow) air.push_back(std::move(a));
+    for (const RoomInfo& i : Modeler::roomsIn(d))
+      if (const Object* o = i.closed ? d.find(i.id) : nullptr; o && isVoidRoom(i.name, roomFinishOf(*o).use)) voids.push_back(i.at);
+  }
+  // Whether the room is open to the storey above in a part of it.
+  bool openAbove(const Room& r) const {
+    return std::any_of(voids.begin(), voids.end(), [&](const gp_Pnt& p) {
+      if (p.Z() < r.floor + 1000.0 || p.Z() > r.floor + 4500.0) return false;
+      bool in = false;
+      for (std::size_t i = 0, n = r.outline.size(); i < n; ++i) {
+        const gp_Pnt &a = r.outline[i], &b = r.outline[(i + 1) % n];
+        if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < a.X() + (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y())) in = !in;
+      }
+      return in;
+    });
   }
 };
 
@@ -420,6 +435,29 @@ std::vector<std::pair<double, double>> without(double a, double b, std::vector<s
   }
   if (b > from + 1.0) out.push_back({from, b});
   return out;
+}
+
+// Lane workset3: the largest upright rectangle of `whole` that none of `before` covers, and the share of the whole that is seen.
+std::pair<Rect, double> seenOf(const Rect& whole, const std::vector<Rect>& before) {
+  if (before.empty()) return {whole, 1.0};
+  std::vector<double> xs{whole.x0, whole.x1}, ys{whole.y0, whole.y1};
+  for (const Rect& b : before) {
+    for (const double x : {b.x0, b.x1}) xs.push_back(std::clamp(x, whole.x0, whole.x1));
+    for (const double y : {b.y0, b.y1}) ys.push_back(std::clamp(y, whole.y0, whole.y1));
+  }
+  std::sort(xs.begin(), xs.end()), std::sort(ys.begin(), ys.end());
+  const auto free = [&](const Rect& r) { return r.x1 - r.x0 > 0.1 && r.y1 - r.y0 > 0.1 && std::none_of(before.begin(), before.end(), [&](const Rect& b) { return r.hits(b, -0.05); }); };
+  const auto area = [](const Rect& r) { return (r.x1 - r.x0) * (r.y1 - r.y0); };
+  Rect best{whole.x0, whole.y0, whole.x0, whole.y0};
+  double seen = 0.0;
+  for (std::size_t i = 0; i + 1 < xs.size(); ++i)
+    for (std::size_t j = 0; j + 1 < ys.size(); ++j) {
+      if (const Rect cell{xs[i], ys[j], xs[i + 1], ys[j + 1]}; free(cell)) seen += area(cell);
+      for (std::size_t p = i + 1; p < xs.size(); ++p)
+        for (std::size_t q = j + 1; q < ys.size(); ++q)
+          if (const Rect r{xs[i], ys[j], xs[p], ys[q]}; area(r) > area(best) && free(r)) best = r;
+    }
+  return {best, area(whole) > 0.0 ? seen / area(whole) : 0.0};
 }
 
 // The view of one look: how it is looked at (`earth`, `sunk`: the 土間 along it).
@@ -869,12 +907,64 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     }
     side += 6.0 * sp;
   }
-  for (const Seen& o : openings) {
+  // Lane workset3: what a dimension's value would be moved off by the sheet (DrawingSheet.cpp, docs/369).
+  std::vector<Item> solid;
+  for (const Item& i : v.items)
+    if (i.kind == Item::Kind::Text || (i.pen != Pen::Grid && i.pen != Pen::Level && i.pen != Pen::Hidden && i.pen != Pen::Text)) solid.push_back(i);
+  const auto markIn = [&](const Seen& o, double w, double h) {
+    return board.place(w, h, {std::max(o.u0, look.u0), o.z0, std::min(o.u1, look.u1), std::min(o.z1, top)}, gp_Pnt2d((o.u0 + o.u1) / 2, (o.z0 + o.z1) / 2));
+  };
+  std::set<const Seen*> marked;  // whose mark is written before its dimension
+  const auto markSize = [&](const Seen& o) { return std::make_pair((wordsWidth(o.mark, kMark) + 3.0) * sp, 4.2 * sp); };
+  const auto heights = [&](const Seen& o) {
     double u = std::max(o.u0, look.u0);
     const auto upright = [&](double a, double b, const char* from = "") {
-      v.dimensions.push_back({gp_Pnt2d(u, a), gp_Pnt2d(u, b), gp_Vec2d(1.8 * sp, 0), from + mm(b - a)});
+      // Lane workset3 (例題H・K: the value of a door's height, over its handle or its folds, was led out across the marks and the
+      // lines beside it): the dimension stands where its value is clear beside its middle, as near the opening's edge as that is.
+      const std::string said = from + mm(b - a);
+      const double half = wordsWidth(said, v.dimensionTextHeight) * sp / 2, tall = v.dimensionTextHeight, room = std::min(o.u1, look.u1) - u;
+      const auto clear = [&](double off, double slide) {
+        const double y = (a + b) / 2 + slide * sp, x = u + (off + 1.0 + tall + 0.6) * sp;
+        Item value = words(gp_Pnt2d(x, y), said, tall, 1, 0);
+        value.angle = std::acos(-1.0) / 2;
+        const Rect box{x - tall * sp, y - half, x, y + half}, itself{u + (off - 0.3) * sp, a, u + (off + 0.3) * sp, b};
+        return draw::textIsClear(value, solid, sp, 0.3) &&
+               std::none_of(board.taken.begin(), board.taken.end(), [&](const Rect& t) { return box.hits(t, 0.3 * sp) || itself.hits(t, 0); });
+      };
+      const auto line = [&](double off) { return Rect{u + (off - 1.6) * sp, a, u + (off + 0.6) * sp, b}; };
+      const auto value = [&](double off, double slide) {
+        return Rect{u + (off + 0.6) * sp, (a + b) / 2 + slide * sp - half, u + (off + 1.6 + tall) * sp, (a + b) / 2 + slide * sp + half};
+      };
+      // (例題K 洗面 b, a narrow folding door; 例題H トイレ d, a small window: and its mark has a place in the opening left, where one is.)
+      const auto leavesMark = [&](double off, double slide) {
+        if (o.mark.empty()) return true;
+        board.take(line(off)), board.take(value(off, slide));
+        const auto size = markSize(o);
+        const bool left = markIn(o, size.first, size.second).has_value();
+        board.taken.pop_back(), board.taken.pop_back();
+        return left;
+      };
+      const auto stand = [&](bool both) -> std::optional<std::pair<double, double>> {
+        for (double slide = 0.0; slide == 0.0 || slide * sp + half + 1.5 * sp < (b - a) / 2; slide += 2.5)
+          for (const double way : {1.0, -1.0})
+            for (double off = 1.8; off == 1.8 || (off + 1.6 + tall + 0.5) * sp < room; off += 0.5)
+              if (clear(off, way * slide) && (!both || leavesMark(off, way * slide))) return std::make_pair(off, way * slide);
+        return std::nullopt;
+      };
+      auto best = stand(true);
+      if (!best) {  // (no room for both: the mark first, and the value where it can)
+        if (const auto size = markSize(o); !o.mark.empty() && !marked.count(&o))
+          if (const auto at = markIn(o, size.first, size.second)) board.mark(*at, o.mark, size.first, size.second), marked.insert(&o);
+        best = stand(false);
+      }
+      if (const auto [off, slide] = best.value_or(std::make_pair(1.8, 0.0)); off > 1.8 || slide != 0.0) {
+        v.dimensions.push_back({gp_Pnt2d(u, a), gp_Pnt2d(u, b), gp_Vec2d(off * sp, 0), said});
+        board.take(line(off)), board.take(value(off, slide));
+        return;
+      }
+      v.dimensions.push_back({gp_Pnt2d(u, a), gp_Pnt2d(u, b), gp_Vec2d(1.8 * sp, 0), said});
       board.take({u + 0.2 * sp, a, u + 2.4 * sp, b});
-      const double half = wordsWidth(from + mm(b - a), v.dimensionTextHeight) * sp / 2;  // its value is written beside its middle
+      // (its value is written beside its middle)
       board.take({u + 2.4 * sp, (a + b) / 2 - half, u + 5.6 * sp, (a + b) / 2 + half});
     };
     if (o.z0 > floor + 50.0) upright(floor, o.z0);
@@ -887,12 +977,15 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
         upright(from, o.right, over);
         v.dimensions.back().a.SetX(o.u1), v.dimensions.back().b.SetX(o.u1), v.dimensions.back().offset = gp_Vec2d(-1.8 * sp, 0);
       }
-      continue;
+      return;
     }
     // A door down to a lower floor (a 玄関's 土間), past what is drawn: over this floor, and said so.
-    if (o.z0 < low) upright(floor, o.z1, "FL+");
+    // Lane workset3 (例題H: a stair's opening on up through the ceiling had its line drawn over the storey above): to the ceiling.
+    if (r.ceiling && !r.sloped && o.z1 > top + 1.0) upright(std::max(o.z0, floor), top);
+    else if (o.z0 < low) upright(floor, o.z1, "FL+");
     else upright(o.z0, o.z1);
-  }
+  };
+  for (const Seen& o : openings) heights(o);
 
   // Lane housefix2: a range hood whose way of the air is not given (else marked above): its middle and its height.
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
@@ -924,10 +1017,10 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   }
   // The openings' marks, in their openings; else beside them.
   for (const Seen& o : openings) {
-    if (o.mark.empty()) continue;
-    const double w = (wordsWidth(o.mark, kMark) + 3.0) * sp, h = 4.2 * sp;
+    if (o.mark.empty() || marked.count(&o)) continue;
+    const double w = markSize(o).first, h = markSize(o).second;
     const gp_Pnt2d want((o.u0 + o.u1) / 2, (o.z0 + o.z1) / 2);
-    auto at = board.place(w, h, {std::max(o.u0, look.u0), o.z0, std::min(o.u1, look.u1), std::min(o.z1, top)}, want);
+    auto at = markIn(o, w, h);
     if (!at) at = board.place(w, h, {std::max(look.u0, o.u0 - 1.5 * w), std::max(floor, o.z0 - 2 * h), std::min(look.u1, o.u1 + 1.5 * w), std::min(o.z1 + 2 * h, top)}, want);
     if (at) board.mark(*at, o.mark, w, h);
     else out.unplaced.push_back(o.mark);
@@ -937,10 +1030,22 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   std::set<std::string> named;
   for (const Body& b : bodies) {
     if (b.words.empty()) continue;
+    // Lane workset3 (例題E 洗面・浴室: the washbasin and the laundry pan behind the unit bath were named on its face): the name on
+    // what is seen of it; none for a thing of which next to nothing is.
+    const Rect whole{b.u0, b.z0, b.u1, b.z1};
+    std::vector<Rect> before;
+    if (!b.built)
+      for (const Body& n : bodies)
+        if (&n != &b && !n.built && (n.d0 < b.d0 - 1.0 || (std::abs(n.d0 - b.d0) <= 1.0 && &n < &b)) && whole.hits({n.u0, n.z0, n.u1, n.z1}, 0)) before.push_back({n.u0, n.z0, n.u1, n.z1});
+    const auto [shown, share] = seenOf(whole, before);
+    if (share < 0.1) continue;
     const double w = wordsWidth(b.words, kMark) * sp, h = kMark * sp;
-    const Rect self{b.u0, b.z0, b.u1, b.z1}, wide{std::max(look.u0, b.u0 - w), std::max(floor, b.z0 - 2 * h), std::min(look.u1, b.u1 + w), std::min(top, b.z1 + 3 * h)};
-    const gp_Pnt2d want((b.u0 + b.u1) / 2, (b.z0 + b.z1) / 2 + (b.size.empty() ? 0.0 : h * 0.7));
-    auto at = board.place(w, h, self, want);
+    const Rect self = shown, wide{std::max(look.u0, b.u0 - w), std::max(floor, b.z0 - 2 * h), std::min(look.u1, b.u1 + w), std::min(top, b.z1 + 3 * h)};
+    const gp_Pnt2d want((self.x0 + self.x1) / 2, (self.y0 + self.y1) / 2 + (b.size.empty() ? 0.0 : h * 0.7));
+    // Lane workset3 (例題K LDK b2: the kitchen's size over the line of the floor): the two lines together where they fit, clear of its edges.
+    const auto both = b.size.empty() ? std::optional<gp_Pnt2d>()
+                                     : board.place(std::max(w, wordsWidth(b.size, kMark) * sp), 2.5 * h, {self.x0, self.y0 + sp, self.x1, self.y1}, gp_Pnt2d(want.X(), (self.y0 + self.y1) / 2));
+    auto at = both ? std::optional<gp_Pnt2d>(gp_Pnt2d(both->X(), both->Y() + 0.75 * h)) : board.place(w, h, self, want);
     if (!at) {
       const std::size_t kept = board.shunned.size();
       if (b.built) board.shunned.push_back({b.u0, b.z0 - 1.8 * sp, b.u1, b.z1 + 1.8 * sp});  // a pipe, a board on its edge: beside it
@@ -953,7 +1058,10 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     }
     board.write(*at, b.words, kMark);
     if (b.size.empty()) continue;
-    const double sw = wordsWidth(b.size, kMark) * sp;
+    if (const double sw = wordsWidth(b.size, kMark) * sp; both) {
+      board.write(gp_Pnt2d(both->X(), both->Y() - 0.75 * h), b.size, kMark);
+      continue;
+    } else
     if (const auto below = board.place(sw, h, self, gp_Pnt2d(at->X(), at->Y() - 1.5 * h))) board.write(*below, b.size, kMark);
   }
 
@@ -990,10 +1098,10 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   }
 
   // The parts' symbols: the ceiling's and the floor's on a short leader, every wall's on its face.
-  const auto pointed = [&](const std::string& code, double z, double up) {
+  const auto pointed = [&](const std::string& code, double z, double up, double u0, double u1) {
     const double size = ringSize(code), h = 5.0 * sp;
-    const Rect in{look.u0 + 0.5 * sp, std::min(z, z + up * (h + 4.0 * sp)), look.u1 - 0.5 * sp, std::max(z, z + up * (h + 4.0 * sp))};
-    const auto at = board.place(size, h, in, gp_Pnt2d(look.u0 + (look.u1 - look.u0) * 0.3, z + up * (h / 2 + 2.0 * sp)));
+    const Rect in{u0 + 0.5 * sp, std::min(z, z + up * (h + 4.0 * sp)), u1 - 0.5 * sp, std::max(z, z + up * (h + 4.0 * sp))};
+    const auto at = board.place(size, h, in, gp_Pnt2d(u0 + (u1 - u0) * 0.3, z + up * (h / 2 + 2.0 * sp)));
     if (!at) {
       out.unplaced.push_back(code);
       return;
@@ -1006,8 +1114,43 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     v.items.push_back(std::move(dot));
     board.mark(*at, code, size, h);
   };
-  if (const auto c = house.codes.ceilingOf.find(r.info.id); ceilingMark && c != house.codes.ceilingOf.end() && r.ceiling && !r.sloped) pointed(c->second, *r.ceiling, -1);
-  if (const auto c = house.codes.floorOf.find(r.info.id); c != house.codes.floorOf.end()) pointed(c->second, floor, 1);
+  // Lane workset3: where the drawing has a level line at z (`cut`: the floor's boards cut, their fill or their line under it), as intervals of [look.u0, look.u1].
+  const auto drawnAt = [&](double z, double within, bool cut) {
+    std::vector<std::pair<double, double>> drawn;
+    for (const Item& i : v.items)
+      if (cut ? i.kind == Item::Kind::Fill || i.pen == Pen::Cut : i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline)
+        for (std::size_t k = 0; k + 1 < i.points.size() + (i.closed || i.kind == Item::Kind::Fill ? 1 : 0); ++k)
+          if (const gp_Pnt2d &a = i.points[k], &b = i.points[(k + 1) % i.points.size()]; std::abs(a.Y() - z) < within && std::abs(b.Y() - z) < within && std::abs(a.X() - b.X()) > 1.0 &&
+              (!cut || i.kind == Item::Kind::Fill || std::max(a.Y(), b.Y()) < z - 3.0))  // (a line at the floor is over the hole too)
+            drawn.push_back({std::min(a.X(), b.X()), std::max(a.X(), b.X())});
+    return drawn.empty() ? drawn : without(look.u0, look.u1, without(look.u0, look.u1, drawn));
+  };
+  const auto wider = [](const std::pair<double, double>& a, const std::pair<double, double>& b) { return a.second - a.first < b.second - b.first; };
+  if (const auto c = house.codes.ceilingOf.find(r.info.id); ceilingMark && c != house.codes.ceilingOf.end() && r.ceiling && !r.sloped) {
+    // Lane workset3 (例題K LDK a: C3 pointed at the 吹抜け, where no ceiling is): at the ceiling as drawn, and the open part said.
+    double u0 = look.u0, u1 = look.u1;
+    // (例題K 玄関・ホール a2: and at the open stair.)
+    {
+      const auto drawn = drawnAt(*r.ceiling, 30.0, false), open = without(look.u0, look.u1, drawn);
+      if (const auto gap = std::max_element(open.begin(), open.end(), wider); !drawn.empty() && gap != open.end() && gap->second - gap->first > 600.0) {
+        const auto most = std::max_element(drawn.begin(), drawn.end(), wider);
+        u0 = most->first, u1 = most->second;
+        for (const auto& [a, b] : house.openAbove(r) ? open : std::vector<std::pair<double, double>>{})
+          if (const double w = wordsWidth("吹抜け", kMark) * sp, h = kMark * sp; b - a > 600.0)
+            if (const auto at = board.place(w, h, {a, top - 8.0 * sp, b, top}, gp_Pnt2d((a + b) / 2, top - 2.0 * sp))) board.write(*at, "吹抜け", kMark);
+      }
+    }
+    pointed(c->second, *r.ceiling, -1, u0, u1);
+  }
+  if (const auto c = house.codes.floorOf.find(r.info.id); c != house.codes.floorOf.end()) {
+    // (例題H 2FL ホール a・c: FF4 pointed at the stair's hole.) At the boards cut, where a wide part of the look has none (a floor line is over the hole too).
+    double u0 = look.u0, u1 = look.u1;
+    if (const auto drawn = drawnAt(floor, 30.0, true), open = without(look.u0, look.u1, drawn); !drawn.empty() && !open.empty()) {
+      const auto most = std::max_element(drawn.begin(), drawn.end(), wider), gap = std::max_element(open.begin(), open.end(), wider);
+      if (gap->second - gap->first > 600.0 && most->second - most->first > 600.0) u0 = most->first, u1 = most->second;
+    }
+    pointed(c->second, floor, 1, u0, u1);
+  }
   struct Run {
     std::string code;
     double u0, u1;

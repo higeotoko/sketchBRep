@@ -103,6 +103,8 @@ struct StairShape {
 // Refused with the reason when a turn is not a right angle, a part of the line is shorter
 // than the width allows, or the risers do not fit the line.
 Result<StairShape> makeStair(const StairSpec& spec);
+// Its treads (and the height of a riser) without making its body: the same as StairShape::treads. Lane guispeed1.
+Result<std::vector<StairTread>> stairTreads(const StairSpec& spec, double& riser);
 
 // The marks a plan draws on a stair (docs/112), in plan at z 0: the walking line from the
 // foot up to where the plan cuts it (or to the top when the cut is above it), an arrow head at

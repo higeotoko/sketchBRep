@@ -13,6 +13,7 @@
 #include "MarkPlacing.h"
 #include "ThicknessText.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/FinishMaterials.h"
 
 namespace sbr::doc {
 namespace {
@@ -67,39 +68,52 @@ double known(const BuildUp& b) {
   for (const BuildUp::Layer& l : b.cut) sum += l.thickness;
   return sum;
 }
+// Lane workset3: with a floor's insulation between the timbers under it, which is drawn and is not in the layers' sum.
+double drawn(const BuildUp& b) { return known(b) + (known(b) > 0.0 ? b.insulationUnder : 0.0); }
+// Lane workset3: a layer that has a thickness (a board, a flooring; not a wallpaper) and whose words do not say it.
+bool thicknessOpen(const BuildUp::Layer& l) {
+  static const FinishField& size = *std::find_if(finishFields().begin(), finishFields().end(), [](const FinishField& f) { return f.of == &FinishProduct::size; });
+  return l.thickness <= 0.0 && finishAsks(l.name, size);
+}
 Cell cellOf(const BuildUp& b, double scale, std::set<int>& patterns) {
   Cell c;
   const bool wall = b.part == "外壁" || b.part == "内壁";
   double y = -kName;
   std::string places;
-  for (const std::string& p : b.places) places += (places.empty() ? "" : "・") + p;
+  for (const std::string& p : b.places) places += (places.empty() ? "" : "、") + p;  // lane workset3: a room's name has 「・」 in it
   c.items.push_back(word(0, y, (b.code == "―" ? "記号なし" : b.code) + "　" + b.part, kName));
   y -= 1.2;
   std::string said = b.name.empty() ? std::string() : "【" + b.name + "】";
   const bool all = std::all_of(b.cut.begin(), b.cut.end(), [](const BuildUp::Layer& l) { return l.thickness > 0.0; });
   said += all ? "厚さの計 " + thicknessText(known(b)) : std::string();
   if (!b.insulation.empty()) said += (said.empty() ? "" : "　") + std::string("断熱 ") + b.insulation;
+  if (const std::size_t at = b.layers.find("、廻り縁 "); b.part == "天井" && at != std::string::npos)  // lane workset3 (例題K: C2 and C3 looked the same)
+    said += (said.empty() ? "" : "　") + b.layers.substr(at + std::string("、").size());
   if (!places.empty()) said += (said.empty() ? "" : "　") + places;
   for (const std::string& l : wrapped(said, kCell - 4.0)) y -= kLine, c.items.push_back(word(0, y, l, kWords));
   y -= 5.0;
 
   // The layers' words, one under the other; the leaders reach them without crossing.
-  const double thick = known(b) / scale, left = wall ? kInset : 0.0, across = wall ? thick : kStrip;
+  const double thick = drawn(b) / scale, left = wall ? kInset : 0.0, across = wall ? thick : kStrip;
   const double wordsAt = left + across + (wall ? kInset + 3.0 : 9.0);
   std::vector<std::vector<std::string>> lines;
   double high = 0.0;
-  for (const BuildUp::Layer& l : b.cut) {
+  std::vector<BuildUp::Layer> cut = b.cut;
+  const bool under = drawn(b) > known(b);
+  if (under) cut.push_back({b.insulation + "。床板の下、床組の間（厚さの計に入れない）", {}, b.insulationUnder, false});
+  for (const BuildUp::Layer& l : cut) {
     const std::string t = l.thickness > 0.0 ? thicknessText(l.thickness) : std::string();
     std::string w = l.name + (t.empty() || l.name.find(t) != std::string::npos ? std::string() : " " + t);  // 「ボード 9.5mm」 says it
     if (l.insulated) w += "（この層に断熱材を充填）";
+    if (thicknessOpen(l)) w += l.name == b.finish ? "（厚さは仕上材の一覧）" : "（厚さ 未入力）";  // (the list says it is open, once)
     lines.push_back(wrapped(w, kCell - wordsAt));
     high += kLine * static_cast<double>(lines.back().size());
   }
   const double top = y, tall = wall ? std::max(high + 5.0, 26.0) : thick;
   const double body = wall ? top : top - std::max(0.0, (high - thick) / 2);  // a thin floor is drawn in the middle of its words
   std::vector<draw::LayerBand> bands;
-  for (const BuildUp::Layer& l : b.cut)
-    if (l.thickness > 0.0) bands.push_back({l.name, l.role, l.thickness / scale, l.insulated ? b.insulation : std::string()});
+  for (const BuildUp::Layer& l : cut)
+    if (l.thickness > 0.0) bands.push_back({l.name, l.role, l.thickness / scale, l.insulated || (under && &l == &cut.back()) ? b.insulation : std::string()});
   for (Item& i : draw::layerMarks(left, body - tall, left + across, body, wall, bands, 1.0, patterns)) c.items.push_back(std::move(i));
   // The two faces heavy, the two ends (where the part goes on) left open.
   if (wall) {
@@ -111,11 +125,12 @@ Cell cellOf(const BuildUp& b, double scale, std::set<int>& patterns) {
     }
   } else {
     c.items.push_back(segment(left, body, left + across, body, 0.5));
-    c.items.push_back(segment(left, body - tall, left + across, body - tall, 0.5));
+    c.items.push_back(segment(left, body - known(b) / scale, left + across, body - known(b) / scale, 0.5));
+    if (under) c.items.push_back(segment(left, body - tall, left + across, body - tall));
   }
   double depth = 0.0, wordY = wall ? top - (tall - high) / 2 + 1.0 : body - thick / 2 + high / 2;
-  for (std::size_t k = 0; k < b.cut.size(); ++k) {
-    const double t = b.cut[k].thickness / scale, middle = depth + t / 2, at = wordY - kLine / 2;
+  for (std::size_t k = 0; k < cut.size(); ++k) {
+    const double t = cut[k].thickness / scale, middle = depth + t / 2, at = wordY - kLine / 2;
     const gp_Pnt2d tip = wall ? gp_Pnt2d(left + middle, at) : gp_Pnt2d(left + across - 3.0, body - middle);
     Item dot;
     dot.kind = Item::Kind::Fill;
@@ -177,13 +192,14 @@ std::vector<BuildUpPicture> buildUpPictures(const Document& document) {
   for (const char* part : {"屋根", "外壁", "内壁", "床の構造", "床の仕上げ", "天井"}) take(part);
   if (list.empty()) return out;
   double thickest = 0.0;
-  bool apart = false, lines = false;
+  bool apart = false, lines = false, thickOpen = false;
   for (const BuildUp& b : list) {
-    thickest = std::max(thickest, known(b));
-    apart = apart || (!b.insulation.empty() && (b.insulationApart || std::none_of(b.cut.begin(), b.cut.end(), [](const BuildUp::Layer& l) {
+    thickest = std::max(thickest, drawn(b));
+    apart = apart || (!b.insulation.empty() && b.insulationUnder <= 0.0 && (b.insulationApart || std::none_of(b.cut.begin(), b.cut.end(), [](const BuildUp::Layer& l) {
       return l.insulated || l.name.find("断熱") != std::string::npos || l.name.find("ウール") != std::string::npos || l.name.find("フォーム") != std::string::npos;
     })));
     lines = lines || std::any_of(b.cut.begin(), b.cut.end(), [](const BuildUp::Layer& l) { return l.thickness <= 0.0; });
+    thickOpen = thickOpen || std::any_of(b.cut.begin(), b.cut.end(), thicknessOpen);
   }
   const double scale = thickest / 5.0 <= kThickest ? 5.0 : 10.0;
 
@@ -221,7 +237,7 @@ std::vector<BuildUpPicture> buildUpPictures(const Document& document) {
     v.minU = box.x0, v.minV = box.y0, v.maxU = box.x1, v.maxV = box.y1;
     v.calculationNotes = {"記号・層・厚さ (mm) は部位の構成表と同じ。壁は左が外（内壁は表の順）、屋根・床・天井は上が上。層の厚さだけを縮尺で描いた切り口で、屋根の勾配と、"
                           "柱・根太・垂木の割付は描いていない。"};
-    if (lines) v.calculationNotes.push_back("厚さの無い物（仕上げのクロスなど）は、線だけで示す。");
+    if (lines) v.calculationNotes.push_back("厚さの無い物（仕上げのクロスなど）" + std::string(thickOpen ? "と、厚さがまだ決まっていない物" : "") + "は、線だけで示す。");
     if (apart) v.calculationNotes.push_back("「断熱」の字があって層に無い物は、外張り・内張りか床下などの断熱で、層の絵に入っていない。厚さは断熱の字による。");
     if (!undrawn.empty()) v.calculationNotes.push_back("下地・仕上げの字に厚さが無く、描いていない床・天井：" + undrawn + "。");
     if (!open.empty()) v.calculationNotes.push_back("構成が未入力の床は描いていない（部位の構成表）。");

@@ -1654,6 +1654,7 @@ std::vector<Item> layerMarks(double x0, double y0, double x1, double y1, bool up
 std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale, const std::string& text) {
   return insulationZigzag(a, b, thickness, scale, text);
 }
+int insulationMarkPattern(const std::string& text) { return insulationPatternOf(text); }
 
 namespace detail {
 double levelDatumZ(const doc::Document& document) { return siteDatumZ(document); }  // lane nobori6
@@ -7606,10 +7607,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             int most = 0;
             for (const auto& [by, n] : next)
               if (n > most && static_cast<double>(by) < step + 1.0) every = static_cast<double>(by), most = n;
+            if (most > 0) {  // lane drawfix2: as they are, not to the millimetre (the 割付's note beside said 447.5 for 448)
+              double sum = 0;
+              int n = 0;
+              for (std::size_t k = start; k <= end; ++k)
+                for (const double by : beside[row[k]][static_cast<std::size_t>(axis)])
+                  if (std::abs(by - every) < 0.6) sum += by, ++n;
+              if (n > 0) every = sum / n;
+            }
             if (!next.empty()) one.spacing = every;
-            char pitch[32];
-            std::snprintf(pitch, sizeof pitch, " @%.0f", every);
-            one.text += pitch;
+            one.text += " @" + placing::tenths(every);
             view.members.push_back(one);
             for (std::size_t k = start; k <= end; ++k) done[row[k]] = true;
             start = end + 1;
@@ -7729,9 +7736,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             View::MemberMark one = marks[row[row.size() / 2]];
             char text[96];
             if (low == high)
-              std::snprintf(text, sizeof text, "R%02d%s @%.0f", low, parsed[first].section.c_str(), step);
+              std::snprintf(text, sizeof text, "R%02d%s @%s", low, parsed[first].section.c_str(), placing::tenths(step).c_str());
             else
-              std::snprintf(text, sizeof text, "R%02d ほか%s @%.0f", low, parsed[first].section.c_str(), step);
+              std::snprintf(text, sizeof text, "R%02d ほか%s @%s", low, parsed[first].section.c_str(), placing::tenths(step).c_str());
             one.text = text;
             view.members.push_back(one);
             break;

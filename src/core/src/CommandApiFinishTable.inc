@@ -3,9 +3,11 @@
       {"finish_materials",
        "The construction set's 仕上材の一覧: every finish material the house has (the rooms' floors, walls, ceilings, 巾木, 廻り縁, the outer "
        "walls, the roof, the outside's parts), by the model's own words, each once: 'materials' [{material, use (\"\": wherever it is used; "
-       "else the one use it is parted for), uses [{use, part, symbols [\"WF1\"], places}], thickness (mm, the model's layer), classes (given "
+       "else the one use it is parted for), uses [{use, part, symbols [\"WF1\"], places}], thickness (mm, the model's layer or the words' own), named_size (the "
+       "words' own: H60, 300角), classes (given "
        "by set_interior_materials), maker, product (品番), color, size, coat (塗装・艶), note, missing [keys]}], 'unused': given for a material "
-       "the house has no more (a finish renamed; set_finish_materials 'from' moves it). What is missing is 未入力 on the sheet. Read only.",
+       "the house has no more (a finish renamed; set_finish_materials 'from' moves it). What is missing is 未入力 on the sheet; "
+       "a field the kind of material has not (a wallpaper's size, a tatami's or a tile's coat) is not in 'missing' and is ― there. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return finishMaterialsJson(m.document()); }},
       {"set_finish_materials",

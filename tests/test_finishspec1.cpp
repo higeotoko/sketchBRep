@@ -102,7 +102,7 @@ TEST_F(FinishSpec1, AMaterialIsOneRowWhereverItIsUsedWithTheSheetsSymbols) {
   const auto* skirting = row(rows, "木製 H60");
   ASSERT_TRUE(skirting);
   EXPECT_EQ(skirting->codes(), "―");
-  EXPECT_TRUE(has(skirting->places(), "居間・寝室")) << skirting->places();
+  EXPECT_TRUE(has(skirting->places(), "居間、寝室")) << skirting->places();
   // Nothing given: every blank says so, and nothing is made up.
   for (const auto& r : doc::finishMaterialTable(m.document()).rows) {
     EXPECT_EQ(r[3], "未入力");

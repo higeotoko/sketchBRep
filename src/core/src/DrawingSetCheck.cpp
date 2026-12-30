@@ -24,6 +24,8 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetNotes.h"  // lane auditfix1
 #include "sbr/doc/PermitApplication.h"  // lane auditfix2
+#include "sbr/doc/PipeSleeves.h"
+#include "sbr/doc/WorkSetWords.h"  // lane drawfix2
 #include "sbr/doc/SiteDrainage.h"  // lane rule13b
 #include "sbr/doc/SubmissionSet.h"  // lane reviewfix1
 #include "sbr/doc/VentilationUnits.h"  // lane auditfix2
@@ -593,6 +595,19 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           kPracticePaper, firstPaper);
     if (offFrame > 0)
       add(i, "drawing_off_frame", "図の線 " + std::to_string(offFrame) + " 本が枠の外（紙の余白）に出ています。", {}, kPracticePaper, firstFrame);
+  }
+
+  // ---- 1b. lane drawfix2: every sleeve of the table by its number on the foundation plan ----
+  for (std::size_t i = 0; i < n; ++i) {
+    if (!contains(base[i], "伏図") || !contains(base[i], "基礎")) continue;
+    for (const std::string& note : notesWhole(set.sheets[i])) {
+      const std::string head = kSleevesNotNamed;
+      const auto at = note.find(head);
+      if (at == std::string::npos) continue;
+      const std::string names = note.substr(at + head.size(), note.find("。", at) - at - head.size());
+      add(i, "sleeve_not_on_plan", "スリーブの番号 " + names + " が図に書けていません（混んでいて置く場所がありません）。縮尺を上げるか、図の字を動かします。", names,
+          "表「" + std::string(kSleeveTableTitle) + "」の番号と図の番号を照らし合わせる（製図の慣行）");
+    }
   }
 
   // ---- 2. the scales of one kind of drawing ----

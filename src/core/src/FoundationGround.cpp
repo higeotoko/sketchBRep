@@ -1089,7 +1089,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       dim(P(c - inner.stem / 2, inner.top), P(c + inner.stem / 2, inner.top), gp_Vec2d(0, seat - inner.top + U(12)));
       pitchOf(made.innerBars, -1e300, std::min(under - laid - U(8), widths));
       ink.names(innerNames, c + each + gap, namesInner, head, foots + U(6));
-      ink.words(P(c - each, foots - U(6)), "内部の立上り", 0, 1, 3.5);
+      ink.words(P(c - each, foots - U(6)), std::string("内部の立上り") + (works ? "（断面記号 F1 内部の立上り）" : ""), 0, 1, 3.5);  // lane drawfix2: as the plan marks it
       end = c + each + gap + namesInner;
       made.inner = true;
     }

@@ -13,6 +13,8 @@
 #include "TakeOffDialog.h"
 #include "EnergyWebClient.h"  // docs/lanes/energy4.md
 #include "WallQuantityDialog.h"
+#include "WindowsAhead.h"  // lane guispeed1
+#include "WorkedAhead.h"
 #include "WallBaysDialog.h"
 #include "FoundationSupportsDialog.h"
 #include "SeismicLoadDialog.h"  // lane seismic1
@@ -32,6 +34,7 @@
 #include "sbr/doc/Loads.h"  // lane guidefix1
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/regionhiro.md
+#include "sbr/doc/EnergyHouseHistory.h"  // docs/lanes/energy6.md
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/GroundLevel.h"
@@ -1099,7 +1102,7 @@ void MainWindow::buildUi() {
               else if (key == QStringLiteral("flange")) change.flange = value;
               else if (key == QStringLiteral("radius")) change.radius = value;
               else return;
-              const auto changed = modeler_.changeMember(id, change);
+              const auto changed = (BusyCursor(modeler_.document()), modeler_.changeMember(id, change));
               if (!changed) {
                 reportError(tr("寸法を変更できません: %1").arg(userMessage(QString::fromStdString(changed.error()))));
                 refreshPanels();
@@ -3128,6 +3131,10 @@ void MainWindow::buildMenus() {
   QMenu* help = menuBar()->addMenu(tr("ヘルプ(&H)"));
   help->addAction(tr("操作方法・ヘルプ"), QKeySequence(QKeySequence::HelpContents), this, [this] { showHelp(); })
       ->setObjectName(QStringLiteral("helpAction"));
+  help->addAction(tr("やりたい事から探す（索引）"), this, [this] { showHelp(QStringLiteral("index")); })
+      ->setObjectName(QStringLiteral("helpIndexAction"));
+  help->addAction(tr("できない事・まだ見ていない事"), this, [this] { showHelp(QStringLiteral("limits")); })
+      ->setObjectName(QStringLiteral("helpLimitsAction"));
   help->addAction(tr("キーの一覧"), this, [this] { showHelp(QStringLiteral("keys")); });
   help->addAction(tr("不具合を報告..."), this, &MainWindow::showBugReport)
       ->setObjectName(QStringLiteral("bugReportAction"));
@@ -3201,8 +3208,26 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     auto choose = [this](double elevation, const QString& name) { showPlanAt(elevation, name); };
     menu->addAction(tr("地面（Z=0）"), this, [choose] { choose(0, tr("地面")); })
         ->setObjectName(QStringLiteral("architectureGround"));
+    // Lane guide2: a timber frame's own heights (「木造架構 1 基礎天端」) stood among the storeys and were pressed for them:
+    // they go in a submenu of their own; a storey the frame made itself stays with the storeys.
+    for (QMenu* old : menu->findChildren<QMenu*>(QStringLiteral("architectureFrameLevels"), Qt::FindDirectChildrenOnly)) delete old;
+    const auto ofFrame = [this](const doc::FloorLevel& l) {
+      if (doc::floorLevelStorey(l.name) != 0) return false;
+      for (const doc::Object& o : modeler_.document().objects())
+        if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty() && l.name.rfind(o.name + " ", 0) == 0) return true;
+      return false;
+    };
+    QMenu* frameLevels = nullptr;
     for (const auto& l : modeler_.levels()) {
-      auto* action = menu->addAction(tr("%1（%2）")
+      QMenu* into = menu;
+      if (ofFrame(l)) {
+        if (!frameLevels) {
+          frameLevels = new QMenu(tr("架構の高さ（基礎天端・土台天端など）"), menu);
+          frameLevels->setObjectName(QStringLiteral("architectureFrameLevels"));
+        }
+        into = frameLevels;
+      }
+      auto* action = into->addAction(tr("%1（%2）")
           .arg(QString::fromStdString(l.name), QString::fromStdString(units::formatLength(l.elevation, 0))));
       action->setObjectName(QStringLiteral("architectureLevel_") + QString::fromStdString(l.id));
       connect(action, &QAction::triggered, this, [this, choose, id = l.id] {
@@ -3213,6 +3238,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
         }
       });
     }
+    if (frameLevels) menu->addMenu(frameLevels);
     menu->addSeparator();
     auto* below = menu->addAction(tr("下の階を隠す（床面から 400 より下で、床より上に出ない物）"));
     below->setObjectName(QStringLiteral("architectureHideBelow"));
@@ -4070,9 +4096,8 @@ void MainWindow::showPlanAt(double elevation, const QString& name) {
   viewport_->setProjectSnaps(true);
   // Show this level as a floor plan: cut 1100 mm above the floor (a drawing convention),
   // set before the work plane so the toolbar label already names the cut.
-  viewport_->setPlanCut(elevation + 1100);
   // The storeys below are left out too (docs/90 G-03), unless switched off in this menu.
-  viewport_->setPlanFloor(hideBelowPlan_ ? std::optional<double>(planFloorOf(modeler_.document(), elevation, name)) : std::nullopt);
+  viewport_->setPlan(elevation + 1100, hideBelowPlan_ ? std::optional<double>(planFloorOf(modeler_.document(), elevation, name)) : std::nullopt);
   viewport_->setWorkOffset(elevation, name);
   // Lane trialwalk2: what this plan does not show does not stay chosen (a wall of 2FL in the plan of 1FL: the panel spoke of,
   // and Delete took away, a thing out of sight).
@@ -5013,6 +5038,7 @@ void MainWindow::buildAiBridge() {
                 {"status", done.result.text("STATUS_gn_p")},
                 {"values", values},
                 {"last_result", json::parse(doc::energyHouseJson(modeler_.document(), false)).at("last_result")},
+                {"comparison", json::parse(doc::houseHistoryJson(modeler_.document())).at("comparison")},  // docs/lanes/energy6.md §3
                 {"credit", doc::energyWebCredit()}}
         .dump();
   };
@@ -5736,6 +5762,7 @@ void MainWindow::onDocumentChanged() {
   refreshPending_ = true;
   QTimer::singleShot(0, this, [this] {
     refreshPending_ = false;
+    const BusyCursor busy(modeler_.document());  // lane guispeed1
     if (help_) {
       const auto& patches = modeler_.document().settings().constructionOverrides;
       const auto it = patches.find("timber");
@@ -6030,7 +6057,7 @@ void MainWindow::changeSelectedMembersSection() {
   change.section = chosen;
   modeler_.history().beginGroup("Member Section");
   for (const doc::ObjectId& id : members) {
-    const auto changed = modeler_.changeMember(id, change);
+    const auto changed = (BusyCursor(modeler_.document()), modeler_.changeMember(id, change));
     if (!changed) {
       modeler_.history().abortGroup();
       reportError(tr("断面を変えられませんでした: %1").arg(QString::fromStdString(changed.error())));
@@ -6584,6 +6611,7 @@ void MainWindow::showTakeOffDialog() {
 }
 
 void MainWindow::showWallQuantityDialog() {
+  if (!wallQuantityAhead(this, modeler_.document())) return;  // lane guispeed1
   WallQuantityDialog dialog(this);
   dialog.exec();
 }
@@ -8365,7 +8393,12 @@ void MainWindow::showScheduleTab(int which) {
 }
 
 void MainWindow::showSchedulesDialog() {
-  const doc::Document& document = modeler_.document();
+  const auto ahead = schedulesAhead(this, modeler_.document());  // lane guispeed1: said and stoppable while it is worked out
+  if (!ahead) {
+    scheduleTab_ = -1;
+    return;
+  }
+  const doc::Document& document = *ahead;
   doc::OpeningSchedule openings = doc::openingSchedule(document);
   openings.rows.erase(std::remove_if(openings.rows.begin(), openings.rows.end(), [](const doc::OpeningRow& r) { return r.forStair; }),
                       openings.rows.end());  // lane detailrest2: not in the 建具表
@@ -8565,7 +8598,7 @@ void MainWindow::showSchedulesDialog() {
   }
   {
     // docs/115: the finishes given on the rooms (in each room's properties).
-    const draw::Table finishes = doc::scheduleTable(document, 3);
+    const draw::Table finishes = keptScheduleTable(document, 3);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
     QStringList headers;
@@ -8584,7 +8617,7 @@ void MainWindow::showSchedulesDialog() {
   }
   {
     // docs/136: the types of floors and roofs (type names given in their properties).
-    const draw::Table types = doc::scheduleTable(document, 4);
+    const draw::Table types = keptScheduleTable(document, 4);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
     QStringList headers;
@@ -8615,7 +8648,7 @@ void MainWindow::showSchedulesDialog() {
   }
   {
     // docs/172: the quantities of the layers of walls, floors and roofs.
-    const draw::Table layers = doc::scheduleTable(document, 5);
+    const draw::Table layers = keptScheduleTable(document, 5);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
     QStringList headers;
@@ -8633,7 +8666,7 @@ void MainWindow::showSchedulesDialog() {
   }
   {
     // docs/207: daylight and ventilation of the rooms given a kind (tab 6 = table 6 for the CSV).
-    const draw::Table light = doc::scheduleTable(document, 6);
+    const draw::Table light = keptScheduleTable(document, 6);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
     QStringList headers;
@@ -8667,7 +8700,7 @@ void MainWindow::showSchedulesDialog() {
                                          std::tuple<int, const char*, QString>{18, "floorAreaClassTable", tr("床面積の区分")},
                                          // docs/lanes/energy2b.md (A3-2 段2): UA・ηAC (参考値), the parts by heat loss.
                                          std::tuple<int, const char*, QString>{19, "envelopePerformanceTable", tr("外皮の参考計算")}}) {
-    const draw::Table form = doc::scheduleTable(document, which);
+    const draw::Table form = keptScheduleTable(document, which);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
     QStringList headers;

@@ -131,7 +131,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
     root = roots.front();
   } else if (roots.empty()) {
     refuse("FRAME", "木造架構がありません（耐力壁は架構の筋かい・柱と一緒に入れます）",
-           "壁を選んで属性パネルの「壁から架構を作る」か、木造 › 木造架構を作成・作り直し... で架構を作ってから入れます（AI は generate_frame）");
+           "壁を選んで属性パネルの「壁から架構を作る」か、ツール › 木造 › 木造架構を作成・作り直し... で架構を作ってから入れます（AI は generate_frame）");
   } else {
     refuse("FRAME", "木造架構が " + std::to_string(roots.size()) + " つあります", "frame に架構のグループの id を渡します");
   }
@@ -141,7 +141,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
   const std::string gridId = f.manifest.value("grid", std::string());
   const auto* spec = m.gridSpec(gridId);
   const auto* gridObject = d.find(gridId);
-  if (!spec || !gridObject) refuse("FRAME", "架構の通り芯が見つかりません", "木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
+  if (!spec || !gridObject) refuse("FRAME", "架構の通り芯が見つかりません", "ツール › 木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
   f.grid = *spec;
   const auto order = [](auto& list) {
     std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.offset < b.offset; });
@@ -155,7 +155,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
     for (const auto& l : d.settings().levels)
       if (id.is_string() && l.id == id.get<std::string>()) f.level[key] = l.elevation;
   for (const char* key : {"sill_top", "eave_top"})
-    if (!f.level.count(key)) refuse("FRAME", "架構の高さ（" + std::string(key) + "）が見つかりません", "木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
+    if (!f.level.count(key)) refuse("FRAME", "架構の高さ（" + std::string(key) + "）が見つかりません", "ツール › 木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
   f.storeys = f.level.count("second_fl") ? 2 : 1;
   return f;
 }
@@ -276,7 +276,13 @@ std::string partsOf(const Document& d, const json& row) {
 std::vector<Refusal> refusalsOf(const Document& after, const json& fresh) {
   std::vector<Refusal> out;
   std::set<std::string> corners;
+  // Lane wallsfirst2: the clash check's summing-up row (3 KB, naming no part) says nothing the rows of the pairs do not.
+  const auto pairRow = [](const json& row) {
+    return row.value("rule", std::string()) == "COM-01" && row.value("reason_code", std::string()) == "solid_intersection" && row.value("targets", json::array()).size() == 2;
+  };
+  const bool pairs = std::any_of(fresh.begin(), fresh.end(), pairRow);
   for (const auto& row : fresh) {
+    if (pairs && row.value("rule", std::string()) == "COM-01" && !pairRow(row)) continue;
     std::set<std::string> walls;
     bool panels = row.value("rule", std::string()) == "COM-01";
     for (const auto& t : row.value("targets", json::array())) {
@@ -2211,6 +2217,27 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
         for (const auto& [key, row] : now)
           if (!before.count(key) && !base.count(key)) kept.push_back(row);
         fresh = kept;
+      }
+      // Lane wallsfirst2: of several walls put in, which one a new fail is about: told by its ends (the braces are numbered anew).
+      for (auto& row : fresh) {
+        std::string whose;
+        for (const auto& t : row.value("targets", json::array())) {
+          const Object* o = t.is_string() ? after.find(t.get<std::string>()) : nullptr;
+          if (!o || !o->attributes.count("frame_key")) continue;
+          const Bnd_Box box = after.worldBounds(*o);
+          if (box.IsVoid()) continue;
+          const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax(), mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
+          if (attr(*o, "frame_key").rfind("brace", 0) != 0 && !o->attributes.count("bearing_wall")) continue;
+          for (const Plan& p : plans) {
+            const Interval& iv = p.where.iv;
+            const gp_Pnt s0 = f.at(iv.from.first, iv.from.second), e0 = f.at(iv.to.first, iv.to.second);
+            if (mid.Z() < f.base(iv.storey) || mid.Z() > f.top(iv.storey)) continue;
+            if (std::hypot(mid.X() - (s0.X() + e0.X()) / 2, mid.Y() - (s0.Y() + e0.Y()) / 2) > 200) continue;
+            const std::string name = std::to_string(iv.storey) + " 階 " + f.name(iv.from.first, iv.from.second) + "〜" + f.name(iv.to.first, iv.to.second);
+            if (whose.find(name) == std::string::npos) whose += (whose.empty() ? "" : "・") + name;
+          }
+        }
+        if (!whose.empty()) row["message"] = "耐力壁 " + whose + "：" + row.value("message", std::string());
       }
       for (auto& r : refusalsOf(after, fresh)) refusals.push_back(std::move(r));
       fixed = diffFails(now, before);

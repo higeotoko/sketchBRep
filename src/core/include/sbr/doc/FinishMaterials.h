@@ -27,6 +27,10 @@ struct FinishField {
   std::string FinishProduct::*of;
 };
 const std::vector<FinishField>& finishFields();
+// Lane workset3 (docs/lanes/workset3.md): whether this kind of material has the field at all, by its words: a tatami, a wallpaper, a tile
+// and a vinyl floor are not painted on site and a wallpaper has no size to choose. What the words do not say is asked (the safe side); 備考
+// is never asked. The table, the window and the commands' 'missing' all ask this one.
+bool finishAsks(const std::string& material, const FinishField& field);
 
 struct FinishEntry {
   std::string material;  // the model's words
@@ -45,10 +49,14 @@ struct FinishUse {
 struct FinishRow {
   std::string material, use;  // as FinishEntry's
   std::vector<FinishUse> uses;
-  std::vector<double> thickness;  // the model's own (a layer's), each once
+  std::vector<double> thickness;  // the model's own (a layer's; lane workset3: else the material's words, 「フローリング 厚 12」), each once
+  std::string named;              // lane workset3: the size the words have (「H60」, 「300角」)
+  bool thicknessOpen = false;     // lane workset3: they say a size, or the thickness of a part of it, and not the (whole) thickness
   FinishProduct product;
   std::string classes;  // 「F☆☆☆☆・準不燃材料」 of the material's class given elsewhere (set_interior_materials)
   std::string codes() const, places() const, size() const;  // the table's cells
+  bool open(const FinishField& field) const;                 // lane workset3: asked, and not (wholly) given
+  std::string cell(const FinishField& field) const;          // lane workset3: the words, 「未入力」, or 「―」 when it is not asked
 };
 struct FinishList {
   std::vector<FinishRow> rows;       // every material the house has, given or not

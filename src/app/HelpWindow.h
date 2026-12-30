@@ -13,6 +13,7 @@
 class QListWidget;
 class QLineEdit;
 class QTextBrowser;
+class QUrl;
 
 namespace sbr::app {
 
@@ -20,17 +21,20 @@ class HelpWindow : public QDialog {
   Q_OBJECT
  public:
   explicit HelpWindow(QWidget* parent = nullptr);
-  // Topic ids: "start", "keys", "drawing", "modeling", "architecture",
+  // Topic ids: "index", "start", "checks", "limits", "keys", "drawing", "modeling", "architecture",
   // "drawings", "exchange", "trouble", "construction_timber".
   QStringList topicIds() const;
   void setConstructionOverrides(const std::string& patch);
   bool showTopic(const QString& id);
+  // A link of the index: "help:topic#the start of a heading". False when there is no such place.
+  bool followLink(const QUrl& url);
   QString currentTopic() const;
   // Shows only the topics containing the text (all when empty).
   void search(const QString& text);
   int visibleTopicCount() const;
 
  private:
+  bool showHeading(const QString& heading);
   struct Topic {
     QString id, title, markdown;
   };

@@ -282,17 +282,19 @@ std::optional<double> pipeDiameterOf(const std::string& size);  // 「75φ」「
 // Lane detailrest3 (PipeClash.cpp): a place where a pipe's way (not the cables, ducts and refrigerant lines) goes through the
 // foundation's stem, a column, a beam or a bearing wall. Named only: no way is changed, nothing of the structure is judged.
 struct PipeClash {
-  int number = 0;              // 当1 …: on the services plans and in the table
+  int number = 0;              // 当1 …: on the services plans and in the table; 0: a sleeve's (below)
+  // Lane drawfix2: a hole through the foundation's stem is the sleeve of the foundation's table, by its number there (S1 …), one
+  // for all the pipes in it. Told here only while its diameter or its bars are not given.
+  int sleeve = 0;
   ObjectId run, member;        // member: empty for a bearing wall (an interval of the wall calculation)
+  std::vector<ObjectId> runs;  // all of them (one but for a sleeve with several pipes)
   std::string kind;            // stem / column / beam / bearing_wall
   std::string pipe, way;       // 「排水管 75φ」, 「洗面台（洗面室） → 汚1」
   std::string memberWords, place, height, decide;  // 「土台」, on the grid, 「1FL−100」 (the centre line), what is to be decided
   gp_Pnt at;
   double inside = 0;           // mm of the centre line in it; 0: only the pipe's side is
   bool sized = false;          // the pipe's size is given (else its centre line alone was looked at)
-  // Lane codereview15: a stem's: which of 「基礎を貫くスリーブ」 (PipeSleeves.h) it is, 「S1」; both its diameter and its bars given.
-  std::string sleeve;
-  bool sleeveGiven = false;
+  std::string name() const { return sleeve > 0 ? "S" + std::to_string(sleeve) : "当" + std::to_string(number); }
 };
 std::vector<PipeClash> pipeClashes(const Document& document, const ObjectId& only = {});  // only: one run's
 std::string pipeClashWords(const PipeClash& clash);  // 「土台（X3・Y2、1FL−100）」

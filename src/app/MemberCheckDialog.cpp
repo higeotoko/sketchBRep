@@ -23,6 +23,7 @@
 #include <map>
 #include <nlohmann/json.hpp>
 
+#include "WindowsAhead.h"  // lane guispeed1
 #include "DialogButtons.h"
 #include "InputLinks.h"
 #include "MeaningColors.h"
@@ -74,6 +75,7 @@ QString detailOf(const json& m) {
 }  // namespace
 
 void MainWindow::showMemberCheckDialog() {
+  if (!memberChecksAhead(this, modeler_.document())) return;  // lane guispeed1: worked out before the window, said and stoppable
   InputDialog dialog(this);
   dialog.setObjectName(QStringLiteral("memberCheckDialog"));
   dialog.setWindowTitle(tr("柱と梁の検定（長期・短期、参考）"));
@@ -255,7 +257,8 @@ void MainWindow::showMemberCheckDialog() {
   };
   QObject::connect(show, &QComboBox::currentIndexChanged, &dialog, showRows);
   const auto fill = [&] {
-    result = json::parse(doc::memberChecks(modeler_.document()));
+    if (const auto ahead = memberChecksAhead(&dialog, modeler_.document())) result = json::parse(keptMemberChecks(*ahead));
+    else return dialog.reject();  // stopped
     const auto& counts = result.at("counts");
     const auto told = [&](const char* group) {
       const auto& c = counts.at(group);

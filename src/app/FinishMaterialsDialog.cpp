@@ -21,7 +21,7 @@
 
 namespace sbr::app {
 namespace {
-constexpr int kFixed = 4;  // 記号・材の名前・使う所・層の厚さ
+constexpr int kFixed = 4;  // 記号・材の名前・使う所・厚さ
 QString q(const std::string& s) { return QString::fromStdString(s); }
 }  // namespace
 
@@ -34,11 +34,11 @@ void MainWindow::showFinishMaterialsDialog() {
   dialog.setObjectName(QStringLiteral("finishMaterialsDialog"));
   dialog.setWindowTitle(tr("仕上材の一覧（メーカー・品番・色）"));
   auto* layout = new QVBoxLayout(&dialog);
-  layout->addWidget(new DetailNote(tr("この家で使っている仕上材だけが並びます。メーカー・品番・色などを入れると、実施図の「仕上材の一覧」に出ます。空の欄は「未入力」と出ます。"),
+  layout->addWidget(new DetailNote(tr("この家で使っている仕上材だけが並びます。メーカー・品番・色などを入れると、実施図の「仕上材の一覧」に出ます。空の欄は「未入力」と出ます（薄い色の欄は、その材では選ばない欄なので、空のままで構いません）。"),
                                    tr("材の名前は、室の仕上げと壁・屋根の種類で入れた言葉です（ここでは変えません）。同じ材は 1 行なので、入れるのは 1 回だけです。"
                                       "文字を打つとそのまま欄に入り、Enter で下、Tab で右へ進みます。表計算からコピーした表は Ctrl+V でまとめて貼れます。"
                                       "ホルムアルデヒドの区分と防火の種類は「構造・材料の入力 › 内装材の区分」で入れます。")));
-  QStringList headers{tr("記号"), tr("材の名前"), tr("使う所"), tr("層の厚さ")};
+  QStringList headers{tr("記号"), tr("材の名前"), tr("使う所"), tr("厚さ")};
   for (const doc::FinishField& f : doc::finishFields()) headers << q(f.words);
   auto* table = new SheetTable(headers);
   table->setObjectName(QStringLiteral("finishMaterialsTable"));
@@ -105,7 +105,7 @@ void MainWindow::showFinishMaterialsDialog() {
     table->forgetSteps();
     table->clearSelection();
     table->setRowCount(static_cast<int>(rows.size() + unused.size()));
-    const auto put = [&](int r, const QStringList& fixed, const doc::FinishProduct& p) {
+    const auto put = [&](int r, const QStringList& fixed, const doc::FinishProduct& p, const std::string& material) {
       for (int c = 0; c < kFixed; ++c) {
         auto* i = new QTableWidgetItem(fixed[c]);
         i->setFlags(i->flags() & ~Qt::ItemIsEditable);
@@ -115,15 +115,22 @@ void MainWindow::showFinishMaterialsDialog() {
         table->setItem(r, c, i);
       }
       int c = kFixed;
-      for (const doc::FinishField& f : doc::finishFields()) table->setItem(r, c++, new QTableWidgetItem(q(p.*(f.of))));
+      for (const doc::FinishField& f : doc::finishFields()) {
+        auto* i = new QTableWidgetItem(q(p.*(f.of)));
+        if (f.of != &doc::FinishProduct::note && !doc::finishAsks(material, f)) {  // lane workset3: it may be typed all the same
+          i->setBackground(table->palette().brush(QPalette::AlternateBase));
+          i->setToolTip(tr("この材では選ばない欄です。空のままなら、図の表は「―」になります。"));
+        }
+        table->setItem(r, c++, i);
+      }
     };
     int r = 0;
     for (const doc::FinishRow& row : rows) {
       QStringList thick;
       for (const double t : row.thickness) thick << QString::number(t, 'g', 6);
-      put(r++, {q(row.codes()), q(row.material), q(row.places()), thick.join(QStringLiteral("・"))}, row.product);
+      put(r++, {q(row.codes()), q(row.material), q(row.places()), thick.join(QStringLiteral("・"))}, row.product, row.material);
     }
-    for (const doc::FinishEntry& e : unused) put(r++, {QStringLiteral("―"), q(e.material), tr("今は使っていない%1").arg(e.use.empty() ? QString() : QStringLiteral("（%1）").arg(q(e.use.substr(0, e.use.find('|'))))), QString()}, e.product);
+    for (const doc::FinishEntry& e : unused) put(r++, {QStringLiteral("―"), q(e.material), tr("今は使っていない%1").arg(e.use.empty() ? QString() : QStringLiteral("（%1）").arg(q(e.use.substr(0, e.use.find('|'))))), QString()}, e.product, e.material);
     tellCount();
   };
   fill();

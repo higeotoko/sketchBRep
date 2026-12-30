@@ -622,7 +622,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             }
             const bool within = length <= stock + tol;
             std::string status = within ? "pass" : "fail", reason = within ? "within_stock" : "joint_required";
-            std::string message = within ? "指定定尺内です" : "指定定尺を超えています。継手の目印だけでは仕様確定になりません" + told;
+            std::string message = within ? "指定定尺内です" : "指定定尺を超えています（長さ " + std::to_string(std::lround(length)) + " mm、定尺 " + std::to_string(std::lround(stock)) + " mm）。継手の目印だけでは仕様確定になりません" + told;
             json jointBasis;
             if (!within && split) {
               status = "not_evaluated";
@@ -1734,6 +1734,21 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
         };
         auto describe = [&](const json& row) {
           auto message = row.at("floor").get<std::string>() + " " + row.at("direction").get<std::string>();
+          // Lane wallsfirst2: a fail said no number (「1F X」 and the notice).
+          if (row.value("status", std::string()) == "fail") {
+            const auto metres = [](const json& v) {
+              char text[32];
+              std::snprintf(text, sizeof text, "%.2f", v.is_number() ? v.get<double>() : 0.0);
+              return std::string(text);
+            };
+            if (row.contains("required_m") && row.at("required_m").is_number() && row.at("existing_m").is_number())
+              message += "：存在壁量 " + metres(row.at("existing_m")) + " m、必要壁量 " + metres(row.at("required_m")) + " m";
+            for (const auto& s : row.value("strips", json::array()))
+              if (s.contains("ratio") && s.at("ratio").is_number())
+                message += "／側端部分（" + std::string(row.at("direction") == "X" ? (s.value("side", std::string()) == "low" ? "Y の小さい側" : "Y の大きい側")
+                                                                                  : (s.value("side", std::string()) == "low" ? "X の小さい側" : "X の大きい側")) +
+                           "）存在 " + metres(s.at("existing_m")) + " m、必要 " + metres(s.at("required_m")) + " m";
+          }
           for (const auto& reason : row.at("reasons")) message += "／" + reason.get<std::string>();
           if (row.contains("uncounted_walls")) message += "／" + row.at("uncounted_walls").at("text").get<std::string>();
           return message;

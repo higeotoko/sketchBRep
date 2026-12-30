@@ -256,6 +256,7 @@ TEST_F(DetailRest3Clash, AStemAColumnAndASillAreNamed) {
   auto hits = doc::pipeClashes(m.document());
   ASSERT_EQ(hits.size(), 1u) << doc::pipeClashSummary(hits, 20);
   EXPECT_EQ(hits[0].kind, "stem");
+  EXPECT_EQ(hits[0].name(), "S1");  // lane drawfix2: the foundation's own number
   EXPECT_GT(hits[0].inside, 50.0);
   EXPECT_FALSE(hits[0].place.empty());
   // Up through a column.
@@ -311,8 +312,8 @@ TEST_F(DetailRest3Clash, TheServicesPlanRingsAndNumbersThem) {
   const auto work = view(true);
   EXPECT_EQ(told(work), 1);
   bool marked = false;
-  for (const Item& i : work.items) marked = marked || (i.kind == Item::Kind::Text && i.text == "当1" && i.height >= 2.5);
-  for (const auto& b : work.bracingMarks) marked = marked || (b.text == "当1" && b.height >= 2.5);
+  for (const Item& i : work.items) marked = marked || (i.kind == Item::Kind::Text && i.text == "S1" && i.height >= 2.5);
+  for (const auto& b : work.bracingMarks) marked = marked || (b.text == "S1" && b.height >= 2.5);
   EXPECT_TRUE(marked);
   EXPECT_TRUE(std::any_of(work.items.begin(), work.items.end(), [](const Item& i) { return i.kind == Item::Kind::Arc && i.rgb == 0xD00000 && i.radius > 0; }));
   EXPECT_EQ(told(view(false)), 0);  // the application's plan as before
@@ -320,7 +321,7 @@ TEST_F(DetailRest3Clash, TheServicesPlanRingsAndNumbersThem) {
   pipe({{x + 40, stem.y0 - 800, z}, {x + 40, stem.y0 + 800, z}}, "50φ");
   const auto two = view(true);
   EXPECT_EQ(std::count_if(two.items.begin(), two.items.end(), [](const Item& i) { return i.kind == Item::Kind::Arc && i.rgb == 0xD00000; }), 1);
-  EXPECT_TRUE(std::any_of(two.items.begin(), two.items.end(), [](const Item& i) { return i.text == "当1・2"; }) ||
-              std::any_of(two.bracingMarks.begin(), two.bracingMarks.end(), [](const auto& b) { return b.text == "当1・2"; }));
+  EXPECT_TRUE(std::any_of(two.items.begin(), two.items.end(), [](const Item& i) { return i.text == "S1・S2"; }) ||
+              std::any_of(two.bracingMarks.begin(), two.bracingMarks.end(), [](const auto& b) { return b.text == "S1・S2"; }));
 }
 }  // namespace

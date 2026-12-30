@@ -260,7 +260,7 @@ Result<Block> blockOf(const Group& g, double sp) {
   // Its words over it.
   const auto given = [](const std::string& w) { return w.empty() ? kOpen : w; };
   std::vector<std::string> said;
-  said.push_back((g.rooms.empty() ? "" : joined(g.rooms) + "　") + std::to_string(g.count) + " か所　" + boardWords(s, true) +
+  said.push_back((g.rooms.empty() ? "" : joined(g.rooms, "、") + "　") + std::to_string(g.count) + " か所　" + boardWords(s, true) +
                  (cabinet(s.kind) && !(s.drawers > 0 && s.doors == 0) ? s.doors ? "　扉 " + std::to_string(s.doors) + " 枚" : std::string("　扉なし") : std::string()));
   if (const auto in = furnishingInsideWords(s); !in.empty()) said.push_back(joined(in, "　"));  // lane fitout1
   said.push_back("材料 " + given(s.material) + "　仕上 " + given(s.finish));
@@ -443,7 +443,7 @@ draw::Table furnishingTable(const Document& document) {
     say(s.note);
     if (s.guide) say("寸法は目安"), guides.push_back(s.mark);
     for (const std::string& p : g.problems) problems.push_back(s.mark + "：" + p);
-    t.rows.push_back({s.mark, g.info.label, joined(g.rooms), mm(s.width), depth, height, mount, given(s.material), given(s.finish), given(s.hardware),
+    t.rows.push_back({s.mark, g.info.label, joined(g.rooms, "、"), mm(s.width), depth, height, mount, given(s.material), given(s.finish), given(s.hardware),
                       g.info.needsBacking() ? given(s.backing) + "（" + backingRangeWords(s) + "）" : s.backing.empty() ? "―" : s.backing, std::to_string(g.count), note.empty() ? "―" : note});
   }
   for (const StairRail& r : stairRails(document))
@@ -453,7 +453,7 @@ draw::Table furnishingTable(const Document& document) {
   if (!guides.empty()) t.notes.push_back("要確認：寸法が既定（目安）のままの造作：" + joined(guides) + "。決まりの寸法ではありません。");
   if (const std::string rail = guardHeightNote(furnishingsIn(document)); !rail.empty()) t.notes.push_back(rail);  // lane fitout1
   if (!problems.empty()) t.notes.push_back("要確認：" + joined(problems, "／") + "。");
-  if (const auto bare = roomsWithoutFurnishings(document); !bare.empty()) t.notes.push_back("造作が" + kOpen + "の室：" + joined(bare) + "。");
+  if (const auto bare = roomsWithoutFurnishings(document); !bare.empty()) t.notes.push_back("造作が" + kOpen + "の室：" + joined(bare, "、") + "。");
   std::set<std::string> products;
   for (const FixtureInfo& f : fixturesIn(document))
     if (f.kind == "kitchen" || f.kind == "washbasin") products.insert(fixtureKindLabel(f.kind));

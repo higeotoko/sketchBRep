@@ -381,6 +381,9 @@ void Viewport::initViewer() {
     context_->SetAutomaticHilight(Standard_False);
 
     view_ = viewer_->CreateView();
+    // Lane guispeed1: OCCT drew the whole view inside each change of the camera (turning to a plan: 3 to 4 drawings nobody sees,
+    // most of the time a plan of 例題H took). redraw() draws once, after all of it.
+    view_->SetImmediateUpdate(Standard_False);
 #ifdef _WIN32
     Handle(WNT_Window) window = new WNT_Window(reinterpret_cast<Aspect_Handle>(winId()));
 #else
@@ -3891,6 +3894,8 @@ void Viewport::restoreRenderingQuality() {
 
 void Viewport::renderNow() {
   if (view_.IsNull()) return;
+  QElapsedTimer drawing;
+  drawing.start();
   fitPickTolerance();
   // OCCT talks to the window system through its own connection, which can
   // see Qt's geometry changes late (e.g. right after show) without another
@@ -3905,6 +3910,8 @@ void Viewport::renderNow() {
   updateSkyAndGround();
   layoutPlanLabels();
   view_->Redraw();
+  ++drawn_.times;
+  drawn_.ms += static_cast<double>(drawing.nsecsElapsed()) / 1e6;
 }
 
 void Viewport::updateSkyAndGround() {
@@ -4006,15 +4013,50 @@ void Viewport::setStandardView(StandardView v) {
   fitAll();
 }
 
+namespace {
+// Of a storey below the floor at `floor`: has faces, starts more than `depth` under the floor
+// and does not rise above it.
+bool storeyBelow(const doc::Document& document, const doc::Object& o, double floor, double depth) {
+  const doc::ObjectKind kind = o.kind();
+  if (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face &&
+      kind != doc::ObjectKind::Instance)
+    return false;
+  const Bnd_Box box = document.worldBounds(o);
+  if (box.IsVoid()) return false;
+  double x0, y0, z0, x1, y1, z1;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  const double gap = box.GetGap();
+  return z1 - gap <= floor + 1.0 && z0 + gap < floor - depth;
+}
+}  // namespace
+
 void Viewport::setPlanCut(std::optional<double> z) {
-  if (view_.IsNull()) return;
+  // The storeys below are left out only in a plan cut: without one, everything shows.
+  if (z && std::isfinite(*z)) applyPlan(z, planFloorZ_, planFloorDepth_);
+  else applyPlan(std::nullopt, std::nullopt, planFloorZ_ ? 400.0 : planFloorDepth_);
+}
+
+void Viewport::setPlan(std::optional<double> cut, std::optional<double> floor, double depth) {
+  if (!cut || !std::isfinite(*cut)) return setPlanCut(std::nullopt);
+  applyPlan(cut, floor && std::isfinite(*floor) ? floor : std::nullopt, std::isfinite(depth) && depth >= 0 ? depth : 400.0);
+}
+
+// Lane guispeed1: the height of the cut and the floor shown in one go: each of them made the plan's symbols, the walls' lines and
+// the names again (all twice for a plan of a storey, and on the way back to 3D).
+void Viewport::applyPlan(std::optional<double> z, std::optional<double> floor, double depth) {
+  const std::optional<double> before = planFloorZ_;
+  const double depthBefore = planFloorDepth_;
+  if (view_.IsNull()) {
+    planFloorZ_ = floor, planFloorDepth_ = depth;
+    return;
+  }
   if (!planCut_.IsNull()) {
     view_->RemoveClipPlane(planCut_);
     planCut_.Nullify();
   }
-  planCutZ_ = z && std::isfinite(*z) ? z : std::nullopt;
-  // The storeys below are left out only in a plan cut: without one, everything shows.
-  if (!planCutZ_ && planFloorZ_) setPlanFloor(std::nullopt);
+  planCutZ_ = z;
+  planFloorZ_ = floor;
+  planFloorDepth_ = depth;
   if (planCutZ_) {
     // OCCT keeps the side the normal points to: down, so what is below the cut stays.
     planCut_ = new Graphic3d_ClipPlane(gp_Pln(gp_Pnt(0, 0, *planCutZ_), gp::DZ().Reversed()));
@@ -4024,16 +4066,32 @@ void Viewport::setPlanCut(std::optional<double> z) {
     planCut_->SetCappingMaterial(material);
     view_->AddClipPlane(planCut_);
   }
+  // Only the objects whose answer changed are taken off or put back.
+  const doc::Document& document = modeler_.document();
+  const bool floorChanged = planFloorZ_ != before || planFloorDepth_ != depthBefore;
+  if (floorChanged) {
+    bool guidesChanged = false;
+    for (const doc::Object& o : document.objects()) {
+      const bool was = before && storeyBelow(document, o, *before, depthBefore);
+      if (was == belowPlanFloor(o)) continue;
+      guidesChanged |= syncObject(o.id);
+    }
+    if (guidesChanged) pushGuides();
+  }
   syncSection();
+  // Lane perfviewport: the names of things on top in a plan only. Lane persona1b (K-19): not those of the storey below. Before the
+  // symbols: the rooms' tags are written on the names shown.
+  std::set<doc::ObjectId> named;
+  for (const auto& [id, label] : labels_) named.insert(id);
+  if (floorChanged)
+    for (const doc::Object& o : document.objects())
+      if (o.kind() == doc::ObjectKind::Annotation) named.insert(o.id);
+  for (const doc::ObjectId& id : named) syncLabel(id);
   syncOpeningSymbols();
   syncWallCuts();
   syncWallOutlines();
-  // Lane perfviewport: the floor's framing faint in a plan only; the names of things on top in a plan only.
-  for (const auto& [id, entry] : entries_)
+  for (const auto& [id, entry] : entries_)  // lane perfviewport: the new floor's framing faint
     if (!entry.erased) applyTransparency(id);
-  std::vector<doc::ObjectId> named;
-  for (const auto& [id, label] : labels_) named.push_back(id);
-  for (const doc::ObjectId& id : named) syncLabel(id);
   if (!highlighted_.empty()) setHighlightedElements(std::vector<ElementRef>(highlighted_));  // the walls' filling is a plan's
   redraw();
 }
@@ -4107,6 +4165,17 @@ void Viewport::syncWallOutlines() {
   std::vector<WallCut> cuts;
   // Lane perfviewport: each wall's section is kept while its world shape and the cut stay: an edit cuts again only the
   // walls it changed (all of them were cut on every edit and every selection in a plan).
+  // Lane guispeed1: and those of the other heights cut before (the plans of the storeys, one after the other), 8 at most.
+  if (cutHeight_ != *planCutZ_) {
+    if (cutHeight_) otherWallCuts_[*cutHeight_] = std::move(wallCutCache_);
+    wallCutCache_.clear();
+    if (const auto back = otherWallCuts_.find(*planCutZ_); back != otherWallCuts_.end()) {
+      wallCutCache_ = std::move(back->second);
+      otherWallCuts_.erase(back);
+    }
+    while (otherWallCuts_.size() > 7) otherWallCuts_.erase(otherWallCuts_.begin());
+    cutHeight_ = *planCutZ_;
+  }
   std::map<doc::ObjectId, WallCutCache> kept;
   for (const auto& [id, entry] : entries_) {
     const doc::Object* o = document.find(id);
@@ -4366,16 +4435,18 @@ void Viewport::syncFittings() {
   for (const doc::Object& o : document.objects())
     if (const auto host = o.attributes.find("host"); host != o.attributes.end() && shown.count(host->second))
       standing[host->second].push_back(&o);
+  // Lane guispeed1: every attribute of the wall (its build-up and which side is out tell where a cover and the frame go), and
+  // whether what stands on it is shown (a bay window hidden draws no fitting).
   std::map<doc::ObjectId, WallFittings::Key> keys;
   for (const std::string& id : shown) {
     const doc::Object* wall = document.find(id);
     if (!wall) continue;
     WallFittings::Key key;
     key.world = document.worldShape(*wall);
-    key.fittings = wall->attributes.at("opening_fittings");
+    for (const auto& [k, v] : wall->attributes) key.fittings += "\n" + k + "=" + v;
     for (const doc::Object* on : standing[id]) {
       key.standing.push_back(document.worldShape(*on));
-      key.standingInputs += on->id;
+      key.standingInputs += on->id + (document.isVisible(on->id) ? "" : " hidden");
       for (const auto& [k, v] : on->attributes) key.standingInputs += "\n" + k + "=" + v;
     }
     keys.emplace(id, std::move(key));
@@ -4388,19 +4459,53 @@ void Viewport::syncFittings() {
       if (!sameLocatedShape(a.standing[k], b.standing[k])) return false;
     return true;
   };
-  // Off the screen: the walls no longer shown, and those changed.
+  // Lane guispeed1: a wall not shown now (all of them in a plan, a storey hidden) keeps its fittings off the screen: back in 3D
+  // they were all made again (1 s on 例題H). They come back only if they are still those of the wall as it is then (`same`).
   for (auto it = fittings_.begin(); it != fittings_.end();) {
     const auto key = keys.find(it->first);
-    if (key == keys.end() || !same(key->second, it->second.key)) {
+    if (key == keys.end() && document.find(it->first)) {
+      if (it->second.on)
+        for (const Handle(AIS_Shape)& f : it->second.shapes) context_->Erase(f, Standard_False);
+      it->second.on = false;
+      ++it;
+    } else if (key == keys.end() || !same(key->second, it->second.key)) {
       for (const Handle(AIS_Shape)& f : it->second.shapes) context_->Remove(f, Standard_False);
+      // Lane guispeed1: kept aside, the last two of a wall: an undo or a redo brings one back, as it was then (`same`).
+      it->second.on = false;
+      auto& before = fittingsBefore_[it->first];
+      before.insert(before.begin(), std::move(it->second));
+      if (before.size() > 2) before.pop_back();
       it = fittings_.erase(it);
     } else {
+      if (!it->second.on)
+        for (const Handle(AIS_Shape)& f : it->second.shapes) {
+          context_->Display(f, AIS_Shaded, -1, Standard_False);
+          context_->Deactivate(f);
+        }
+      it->second.on = true;
       ++it;
     }
   }
   std::set<std::string> make;
-  for (const auto& [id, key] : keys)
-    if (!fittings_.count(id)) make.insert(id);
+  for (const auto& [id, key] : keys) {
+    if (fittings_.count(id)) continue;
+    if (const auto aside = fittingsBefore_.find(id); aside != fittingsBefore_.end()) {
+      auto& before = aside->second;
+      const auto was = std::find_if(before.begin(), before.end(), [&, &now = key](const WallFittings& f) { return same(now, f.key); });
+      if (was != before.end()) {
+        for (const Handle(AIS_Shape)& f : was->shapes) {
+          context_->Display(f, AIS_Shaded, -1, Standard_False);
+          context_->Deactivate(f);
+        }
+        was->on = true;
+        fittings_.emplace(id, std::move(*was));
+        before.erase(was);
+        continue;
+      }
+    }
+    make.insert(id);
+  }
+  if (fittingsBefore_.size() > 300) fittingsBefore_.clear();
   if (!make.empty()) {
     const auto solids = draw::fittingSolids(document, &make);
     struct Look {
@@ -4435,7 +4540,8 @@ void Viewport::syncFittings() {
     }
   }
   fittingSolidCount_ = 0;
-  for (const auto& [wall, kept] : fittings_) fittingSolidCount_ += kept.solids;
+  for (const auto& [wall, kept] : fittings_)
+    if (kept.on) fittingSolidCount_ += kept.solids;
 }
 
 void Viewport::syncOpeningSymbols() {
@@ -4605,23 +4711,6 @@ bool Viewport::hiddenInView(const doc::Object& o) const {
   return belowPlanFloor(o) || outsideStorey(o, storey_);
 }
 
-namespace {
-// Of a storey below the floor at `floor`: has faces, starts more than `depth` under the floor
-// and does not rise above it.
-bool storeyBelow(const doc::Document& document, const doc::Object& o, double floor, double depth) {
-  const doc::ObjectKind kind = o.kind();
-  if (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face &&
-      kind != doc::ObjectKind::Instance)
-    return false;
-  const Bnd_Box box = document.worldBounds(o);
-  if (box.IsVoid()) return false;
-  double x0, y0, z0, x1, y1, z1;
-  box.Get(x0, y0, z0, x1, y1, z1);
-  const double gap = box.GetGap();
-  return z1 - gap <= floor + 1.0 && z0 + gap < floor - depth;
-}
-}  // namespace
-
 bool Viewport::outsideStorey(const doc::Object& o, const std::optional<StoreyShown>& storey) const {
   if (!storey) return false;
   const doc::ObjectKind kind = o.kind();
@@ -4670,33 +4759,10 @@ bool Viewport::isDisplayed(const doc::ObjectId& id) const {
 }
 
 void Viewport::setPlanFloor(std::optional<double> z, double depth) {
-  const std::optional<double> before = planFloorZ_;
-  const double depthBefore = planFloorDepth_;
-  planFloorZ_ = z && std::isfinite(*z) ? z : std::nullopt;
-  planFloorDepth_ = std::isfinite(depth) && depth >= 0 ? depth : 400.0;
-  if (planFloorZ_ == before && planFloorDepth_ == depthBefore) return;
-  resyncForPlanFloor(before, depthBefore);
-}
-
-void Viewport::resyncForPlanFloor(std::optional<double> before, double depthBefore) {
-  if (view_.IsNull()) return;
-  // Only the objects whose answer changed are taken off or put back.
-  const doc::Document& document = modeler_.document();
-  bool guidesChanged = false;
-  for (const doc::Object& o : document.objects()) {
-    const bool was = before && storeyBelow(document, o, *before, depthBefore);
-    if (was == belowPlanFloor(o)) continue;
-    guidesChanged |= syncObject(o.id);
-  }
-  if (guidesChanged) pushGuides();
-  for (const doc::Object& o : document.objects())  // lane persona1b (K-19): the names of the storey below
-    if (o.kind() == doc::ObjectKind::Annotation) syncLabel(o.id);
-  syncOpeningSymbols();
-  syncWallCuts();
-  syncWallOutlines();
-  for (const auto& [id, entry] : entries_)  // lane perfviewport: the new floor's framing faint
-    if (!entry.erased) applyTransparency(id);
-  redraw();
+  const std::optional<double> floor = z && std::isfinite(*z) ? z : std::nullopt;
+  const double under = std::isfinite(depth) && depth >= 0 ? depth : 400.0;
+  if (floor == planFloorZ_ && under == planFloorDepth_) return;
+  applyPlan(planCutZ_, floor, under);
 }
 
 void Viewport::viewLockSwitched() {
@@ -5019,11 +5085,16 @@ void Viewport::fitAll() {
   if (view_.IsNull()) return;
   // V3d's own FitAll() would also include long axes and drawing previews.
   Bnd_Box box;
-  for (const auto& [id, entry] : entries_) {
+  for (auto& [id, entry] : entries_) {
     // Guides are 200 m long: they would zoom far out.
     const doc::Object* o = modeler_.document().find(id);
     if (o && o->kind() == doc::ObjectKind::Guide) continue;
-    box.Add(geom::exactBounds(entry.canonicalWorld));
+    // Lane guispeed1: worked out again only for a shape changed or moved since.
+    if (entry.boundsOf.IsNull() || !entry.boundsOf.IsEqual(entry.canonicalWorld)) {
+      entry.bounds = geom::exactBounds(entry.canonicalWorld);
+      entry.boundsOf = entry.canonicalWorld;
+    }
+    box.Add(entry.bounds);
   }
   if (!roadHeightPlane_.IsNull()) box.Add(geom::exactBounds(roadHeightPlane_->Shape()));
   if (!neighborHeightEdges_.IsNull()) box.Add(geom::exactBounds(neighborHeightEdges_->Shape()));
