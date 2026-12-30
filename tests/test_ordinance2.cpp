@@ -72,7 +72,8 @@ TEST_F(Ordinance2, EveryLayerReadsWithItsSource) {
       if (!r->raw.count(key)) continue;
       const json source = json::parse(r->raw.at(key)).at("source");
       EXPECT_EQ(source.value("url", "").rfind("http", 0), 0u) << key;
-      EXPECT_EQ(source.value("checked_on", ""), "2026-12-24") << key;
+      const std::string checked = source.value("checked_on", "");
+      EXPECT_TRUE(checked == "2026-12-24" || checked == "2026-12-31") << key << " " << checked;  // lawaudit2 read some again
       EXPECT_FALSE(source.value("citation", "").empty()) << key;
     }
     EXPECT_FALSE(r->raw.count("snow"));  // another lane's
@@ -301,12 +302,34 @@ TEST_F(Ordinance2, WhereThePrefecturesOrdinanceItselfDoesNotApplyIsSaid) {
   EXPECT_TRUE(contains(caution("滋賀県大津市架空町1-2"), "大津市の区域には適用しない（第36条の2第1項）")) << caution("滋賀県大津市架空町1-2");
   EXPECT_TRUE(contains(caution("京都府京都市左京区架空町1-2"), "京都市の区域には適用しない（第20条）"));
   EXPECT_TRUE(contains(caution("茨城県つくば市架空町1-2"), "第46条の7第1項"));
-  EXPECT_TRUE(contains(caution("茨城県つくば市架空町1-2"), "第46条の7第2項"));
+  EXPECT_TRUE(contains(caution("茨城県つくば市架空町1-2"), "日影の表（第46条の6）は") && contains(caution("茨城県つくば市架空町1-2"), "同条第2項"));
   EXPECT_TRUE(contains(caution("埼玉県川越市架空町1-2"), "第2条第2項"));
   EXPECT_TRUE(contains(caution("大阪府堺市架空町1-2"), "第80条"));
   for (const char* address : {"北海道函館市架空町1-2", "岐阜県岐阜市架空町1-2", "三重県津市架空町1-2"})
     EXPECT_TRUE(contains(caution(address), "適用しない（第")) << caution(address);
+  for (const char* town : {"熊本市", "八代市", "天草市"})
+    EXPECT_TRUE(contains(caution((std::string("熊本県") + town + "架空町1-2").c_str()), "熊本市・八代市・天草市の区域には適用しない（第1条の3・細則 第1条の2）")) << town;
+  EXPECT_TRUE(contains(caution("兵庫県神戸市中央区架空町1-2"), "神戸市の区域には適用しない（第27条の12）"));
+  EXPECT_TRUE(contains(caution("岡山県倉敷市架空町1-2"), "適用しない（第14条）"));
+  EXPECT_TRUE(contains(caution("宮城県石巻市架空町1-2"), "適用しない（第25条第1項）"));
+  EXPECT_TRUE(contains(caution("福島県郡山市架空町1-2"), "適用しない（第2条）"));
+  EXPECT_TRUE(contains(caution("石川県小松市架空町1-2"), "適用しない（第2条）"));
+  EXPECT_TRUE(contains(caution("神奈川県藤沢市架空町1-2"), "適用しない（第53条）"));
+  EXPECT_TRUE(contains(caution("東京都府中市架空町1-2"), "適用しない（第1条の3）"));
   EXPECT_FALSE(contains(caution("富山県高岡市架空町1-2"), "適用しない（第"));  // nothing read of it: only the general words
+}
+
+// 熊本県建築基準条例 第24条の2: 田園住居地域 is in the first row with the 低層 zones (the prefecture's page had left it out).
+TEST_F(Ordinance2, KumamotoShadowTableHasTheRuralResidentialZone) {
+  int found = 0;
+  for (const auto& s : sbr::doc::regionById("jp-43")->shadow.rows)
+    for (const auto& z : s.zones)
+      if (z == "rural_residential") {
+        ++found;
+        EXPECT_EQ(s.item, 2);
+      }
+  EXPECT_EQ(found, 1);
+  EXPECT_TRUE(contains(sbr::doc::regionById("jp-43")->shadow.excludedNote, "天草市"));
 }
 
 // 埼玉県: the exception is what the rules name (細則 第6条の5), and the article reaches the 法56条の2の2第1項 zones too.

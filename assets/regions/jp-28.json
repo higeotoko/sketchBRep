@@ -6,10 +6,10 @@
   "building_ordinance": {
     "source": {
       "title": "建築基準条例（昭和46年兵庫県条例第32号）",
-      "url": "https://web.pref.hyogo.lg.jp/ks29/documents/r7kaisetsu0401.pdf",
-      "checked_on": "2026-12-24",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A85CFF43A&houcd=H346901010032",
+      "checked_on": "2026-12-31",
       "record": "docs/lanes/ordinance2.md",
-      "citation": "兵庫県 建築基準条例（最終改正 令和7年3月25日条例第20号、令和7年4月1日施行）"
+      "citation": "兵庫県 建築基準条例（最終改正 令和8年10月6日条例第31号、令和8年11月24日施行）"
     },
     "flag_lot": {
       "none": true,
@@ -29,15 +29,15 @@
       "none": true,
       "note": "条例に、角敷地の隅切りの決まりは無い"
     },
-    "note": "神戸市の区域には適用しない（第27条の12）"
+    "applies": "この条例は神戸市の区域には適用しない（第27条の12）"
   },
   "shadow_regulation": {
     "source": {
       "title": "建築基準条例（昭和46年兵庫県条例第32号） 第2条の2（日影による中高層の建築物の高さの制限）",
-      "url": "https://web.pref.hyogo.lg.jp/ks29/documents/r7kaisetsu0401.pdf",
-      "checked_on": "2026-12-24",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A85CFF43A&houcd=H346901010032",
+      "checked_on": "2026-12-31",
       "record": "docs/lanes/ordinance2.md",
-      "citation": "兵庫県 建築基準条例 第2条の2（最終改正 令和7年3月25日条例第20号、令和7年4月1日施行）"
+      "citation": "兵庫県 建築基準条例 第2条の2（最終改正 令和8年10月6日条例第31号、令和8年11月24日施行）"
     },
     "default_plane_m": 4.0,
     "rows": [
