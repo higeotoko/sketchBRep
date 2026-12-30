@@ -70,9 +70,10 @@
 
 ## 5. 確かめた事・していない事
 
-- 計算テスト済み（手元の試し組み）：`Worklist1*` と `*Words*`・`DrawFix2b*`・`SiteFix3*`・`Houses3*`・`DrawPolish3*`・`Exterior*`・`CodeReview14*`・`DetailRest2*`。`tests/test_sitefix3.cpp` と `tests/test_drawfix2b.cpp` は、「どれ・どこ」に図の名が入る事に合わせて期待値を直した。
+- 計算テスト済み（手元の試し組み、最後のコードで 128 件とも合格）：test_worklist1・drawfix2b・drawpolish3・examplefix2・houses3・sitefix1・sitefix1b・sitefix3・wallsfirst2・exterior・exterior3・detailrest2。test_codereview14 と test_workset3 は試し組みでは組めず、CI だけ。`tests/test_sitefix3.cpp` と `tests/test_drawfix2b.cpp` は、「どれ・どこ」に図の名が入る事に合わせて期待値を直した。
 - 絵で見た：K の着工前の紙・外構図・1FL 天井伏図・基礎・土台伏図（2/2）。
-- 全部の core・GUI の試験は CI（`lane/worklist1`）。GUI の自動確認と Windows 実機確認は手元ではしていない。
+- CI（Linux、run 52823630711、1adad45c）：core は 3,685 件に失敗なし、例題の点検（申請図の控え）も成功。GUI は 151 本のうち 2 本が落ちた：`gui_uiwin5`（窓が見つからず、後で SegFault）と `gui_uxreview2`（300 秒の時間切れ）。このレーンの変更が入っていない lane/stdspec2（35761223、run 52813027074）でも同じ 2 本が同じ所で落ちている。本体側の f6b21e60（lane/check）では GUI は全部通っているので、合わせた後の CI で見る。原因は調べていない。
+- Windows の build と実機確認はしていない（CI の windows は飛ばされた）。
 - golden は commit していない（着工前の紙・外構図・基礎伏図の注・設備図の注が変わる）。
 
 ## 6. 残り
