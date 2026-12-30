@@ -1,4 +1,5 @@
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SheetParts.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
@@ -14235,6 +14236,13 @@ const RoomKind* findRoomKind(const std::string& code) {
   return nullptr;
 }
 
+bool isVoidRoomName(const std::string& name) {
+  // Lane bugfix3 (review 18): written 「吹き抜け」「ふきぬけ」 too.
+  for (const char* word : {"吹抜", "吹き抜", "吹きぬ", "ふきぬけ", "フキヌケ"})
+    if (name.find(word) != std::string::npos) return true;
+  return false;
+}
+
 std::string guessRoomKind(const std::string& name, const std::string& use) {
   for (const RoomKind& k : roomKinds())
     for (const char* word : k.words)
@@ -14242,12 +14250,34 @@ std::string guessRoomKind(const std::string& name, const std::string& use) {
   return {};
 }
 
+namespace {
+// Lane houses2: the 吹抜け over a room (plan outlines): the rooms so named on the next floor up, and the holes given to the
+// frame's second floor with no stair in them. The ceiling of the room under it was made right across it.
+std::vector<std::vector<gp_Pnt>> voidsOver(const Document& document, const std::vector<RoomInfo>& rooms, const RoomInfo& room) {
+  std::vector<std::vector<gp_Pnt>> out;
+  double floor = std::numeric_limits<double>::infinity();
+  int storey = 0;
+  for (const FloorLevel& l : document.settings().levels) {
+    if (floorLevelStorey(l.name) > 0 && std::abs(l.elevation - room.at.Z()) < 1.0) storey = floorLevelStorey(l.name);
+    if (floorLevelStorey(l.name) > 0 && l.elevation > room.at.Z() + 1000.0) floor = std::min(floor, l.elevation);
+  }
+  if (!std::isfinite(floor)) return out;
+  for (const RoomInfo& r : rooms)
+    if (r.closed && r.centre.size() >= 3 && std::abs(r.at.Z() - floor) < 1.0 && isVoidRoomName(r.name)) out.push_back(r.centre);
+  if (storey == 1)
+    for (const FloorHole& h : floorHoles(document, "second_floor"))
+      if (!h.stair) out.push_back({{h.at[0], h.at[1], 0}, {h.at[2], h.at[1], 0}, {h.at[2], h.at[3], 0}, {h.at[0], h.at[3], 0}});
+  return out;
+}
+}  // namespace
+
 Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& rooms) {
   using R = Result<Ceilings>;
   constexpr double kBoard = 10.0;
   Ceilings out;
   std::vector<RoomInfo> chosen;
-  for (const RoomInfo& r : roomsIn(document_))
+  const std::vector<RoomInfo> every = roomsIn(document_);
+  for (const RoomInfo& r : every)
     if (rooms.empty() || std::find(rooms.begin(), rooms.end(), r.id) != rooms.end()) chosen.push_back(r);
   if (chosen.empty()) return R::failure("No rooms to make ceilings for");
   history_.beginGroup("Ceilings");
@@ -14308,6 +14338,31 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
     }
     Object board = *document_.find(*made);
+    // Lane houses2: open under a 吹抜け.
+    bool open = false;
+    if (const auto voids = voidsOver(document_, every, r); !voids.empty() && !board.shape.IsNull()) {
+      const TopoDS_Shape whole = document_.worldShape(board);
+      std::vector<TopoDS_Shape> cut = {whole};
+      for (const auto& v : voids) {
+        BRepBuilderAPI_MakePolygon wire;
+        for (const gp_Pnt& p : v) wire.Add(gp_Pnt(p.X(), p.Y(), underside - 10.0));
+        wire.Close();
+        if (!wire.IsDone()) continue;
+        const TopoDS_Shape tool = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire()).Face(), gp_Vec(0, 0, kBoard + 20.0)).Shape();
+        BRepAlgoAPI_Common over(whole, tool);
+        if (over.IsDone() && std::abs(geom::volume(over.Shape())) > 1e4 * kBoard) cut.push_back(tool);
+      }
+      if (cut.size() > 1) {
+        const auto left = geom::booleanCombine(geom::BooleanOp::Subtract, cut);
+        if (!left || geom::volume(*left) < 1e4 * kBoard) {  // wholly under it: no ceiling
+          (void)remove({*made});
+          out.left.push_back(r.name);
+          continue;
+        }
+        board.shape = left->Moved(TopLoc_Location(document_.worldTransform(board).Inverted()));
+        open = true;
+      }
+    }
     board.name = uniqueName("天井");
     board.attributes["kind"] = "ceiling";
     board.attributes["room"] = r.id;
@@ -14315,6 +14370,12 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     // What it was made as (docs/142): followed while it is still that.
     nlohmann::json made_ = {{"underside", underside}, {"outline", nlohmann::json::array()}};
     for (const gp_Pnt& p : outline) made_["outline"].push_back({p.X(), p.Y()});
+    if (open) {
+      const TopoDS_Shape now = document_.worldShape(board);
+      const Bnd_Box box = geom::exactBounds(now);
+      made_["open"] = {{"volume", geom::volume(now)},
+                       {"box", {box.CornerMin().X(), box.CornerMin().Y(), box.CornerMax().X(), box.CornerMax().Y()}}};
+    }
     board.attributes["ceiling_made"] = made_.dump();
     ChangeSet changes(document_);
     changes.modify(board);
@@ -14494,6 +14555,12 @@ void Modeler::followCeilings(const Command& step) {
       twice += p.X() * q.Y() - q.X() * p.Y();
       x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
     }
+    double volume = std::abs(twice) / 2 * 10.0;
+    if (made.contains("open")) {  // lane houses2: open under a 吹抜け
+      const auto& b = made.at("open").at("box");
+      x0 = b.at(0).get<double>(), y0 = b.at(1).get<double>(), x1 = b.at(2).get<double>(), y1 = b.at(3).get<double>();
+      volume = made.at("open").at("volume").get<double>();
+    }
     const TopoDS_Shape shape = document_.worldShape(o);
     if (shape.IsNull()) continue;
     const Bnd_Box box = geom::exactBounds(shape);
@@ -14501,7 +14568,7 @@ void Modeler::followCeilings(const Command& step) {
     const bool asMade = std::abs(box.CornerMin().Z() - underside) < 0.5 && std::abs(box.CornerMax().Z() - underside - 10.0) < 0.5 &&
                         std::abs(box.CornerMin().X() - x0) < 0.5 && std::abs(box.CornerMax().X() - x1) < 0.5 &&
                         std::abs(box.CornerMin().Y() - y0) < 0.5 && std::abs(box.CornerMax().Y() - y1) < 0.5 &&
-                        std::abs(geom::volume(shape) - std::abs(twice) / 2 * 10.0) < 1.0 + 1e-6 * std::abs(twice);
+                        std::abs(geom::volume(shape) - volume) < 1.0 + 1e-6 * std::abs(twice);
     if (!asMade) continue;  // changed by hand: it stays
     if (!rooms) rooms = roomsIn(document_);
     const std::string roomId = attributeOf(o, "room");

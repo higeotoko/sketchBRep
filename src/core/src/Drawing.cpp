@@ -6153,6 +6153,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const auto materialOf = [&](const std::string& role) {
       for (const auto& m : materials)
         if (m.role == role) return m.material;
+      // Lane houses2: the default is the timber's (樹種), not a sheet's (as the 使用構造材料一覧表).
+      if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return std::string();
       for (const auto& m : materials)
         if (m.role == "default") return m.material;
       return std::string();

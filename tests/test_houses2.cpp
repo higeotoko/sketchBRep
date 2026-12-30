@@ -7,6 +7,7 @@
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -164,4 +165,80 @@ TEST_F(Houses2, ThePlanOfAnUpperFloorHasNoColumnsOfTheStoreyBelow) {
     return n;
   };
   EXPECT_EQ(squares(), 0);
+}
+
+// Several rooms at once: the refusal names the room that has nothing to place (it told only 「rooms 2」).
+TEST_F(Houses2, RoomsWithNothingToPlaceAreNamed) {
+  json closet = rect("食品庫", 4, 0, 5, 1);
+  closet["use"] = "収納";
+  ok("layout_storey", {{"base", 0}, {"height", 2700}, {"rooms", {rect("寝室", 0, 0, 4, 4), closet}}});
+  const json r = run("apply_room_devices", {{"rooms", {{{"room", "寝室"}}, {{"room", "食品庫"}}}}});
+  EXPECT_FALSE(r.value("ok", true));
+  EXPECT_NE(r.value("error", std::string()).find("「食品庫」"), std::string::npos) << r.dump();
+  ok("apply_room_devices", {{"rooms", json::array({{{"room", "寝室"}}})}});
+}
+
+// No slab on the second floor: the 吹抜け is not floor (before: counted, while the note told that it is not), and the
+// ceiling of the room under it is open there (before: right across it).
+TEST_F(Houses2, AVoidIsNoFloorAndHasNoCeilingUnderIt) {
+  m.setLevels({{"", "1FL", 0.0}, {"", "2FL", 2900.0}});
+  json living = rect("LDK", 0, 0, 8, 4);
+  living["finish"] = {{"ceiling_height", 2400}};
+  ok("layout_storey", {{"base", 0}, {"height", 2900}, {"rooms", json::array({living})}});
+  ok("layout_storey", {{"base", 2900}, {"height", 2700}, {"rooms", {rect("寝室", 0, 0, 5, 4), rect("吹抜け", 5, 0, 8, 4)}}});
+  const json areas = ok("area_table");
+  double upper = -1;
+  for (const auto& r : areas.value("rows", json::array()))
+    if (r.dump().find("2FL") != std::string::npos) upper = r.at("legal_floor").is_number() ? r.at("legal_floor").get<double>() : -1;
+  EXPECT_NEAR(upper, 5 * 4 * M * M / 1e6, 0.01) << areas.dump().substr(0, 1500);
+  const json made = ok("make_ceilings");
+  bool seen = false;
+  for (const auto& id : made.at("ids")) {
+    const Object* board = m.document().find(id.get<std::string>());
+    ASSERT_NE(board, nullptr);
+    std::array<double, 6> b{};
+    m.document().worldBounds(*board).Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+    if (b[2] > 2900) continue;
+    seen = true;
+    EXPECT_LT(b[3], 5 * M + 1.0);
+  }
+  EXPECT_TRUE(seen);
+}
+
+// 'at' that is on two walls to the other room (one along x, one along y): told which was taken.
+TEST_F(Houses2, AnOpeningThatFitsTwoWallsIsTold) {
+  const auto points = [](std::initializer_list<std::pair<double, double>> list) {
+    json out = json::array();
+    for (const auto& [x, y] : list) out.push_back({x * M, y * M});
+    return out;
+  };
+  const json hall = {{"name", "ホール"}, {"points", points({{0, 0}, {8, 0}, {8, 4}, {4, 4}, {4, 8}, {0, 8}})}};
+  const json door = {{"name", "洋室の戸"}, {"to", "ホール"}, {"at", 5.5 * M}};
+  const json r = ok("layout_storey", {{"base", 0}, {"height", 2700}, {"rooms", {hall, rect("洋室", 4, 4, 8, 8, json::array({door}))}}});
+  EXPECT_NE(r.value("issues", json::array()).dump().find("2 つ以上の壁"), std::string::npos) << r.dump().substr(0, 800);
+  json sided = door;
+  sided["side"] = "south";
+  Modeler other;
+  api::CommandApi second{other};
+  const json q = json::parse(second.execute(json{{"command", "layout_storey"}, {"args", {{"base", 0}, {"height", 2700},
+      {"rooms", {hall, rect("洋室", 4, 4, 8, 8, json::array({sided}))}}}}}.dump()));
+  ASSERT_TRUE(q.value("ok", false)) << q.dump().substr(0, 800);
+  EXPECT_EQ(q.dump().find("2 つ以上の壁"), std::string::npos);
+}
+
+// The timber's default kind (すぎ) is not a sheet's (before: 「面材（耐力壁） すぎ・無等級」 on the 使用構造材料一覧表).
+TEST_F(Houses2, TheDefaultTimberIsNotASheetsMaterial) {
+  json inputs = {{"x_bays", 4}, {"y_bays", 4}, {"storeys", 1}, {"sections", {{"floor_sheathing", "PLYWOOD-24"}}}};
+  const json preview = ok("generate_frame", {{"inputs", inputs}});
+  ok("generate_frame", {{"inputs", inputs}, {"preview", false}, {"expected_revision", preview.value("revision", -1)}});
+  ok("set_structural_materials", {{"items", {{{"role", "default"}, {"material", "すぎ"}, {"grade", "無等級"}, {"source", "架空"}}}}});
+  int sheets = 0, timbers = 0;
+  for (const auto& row : structuralMaterialTable(m.document()).rows) {
+    const bool sheet = row.at(1).find("PLYWOOD") != std::string::npos || row.at(0).find("合板") != std::string::npos ||
+                       row.at(0).find("下地") != std::string::npos;
+    sheet ? ++sheets : ++timbers;
+    EXPECT_EQ(row.at(3), sheet ? "未入力" : "すぎ") << row.at(0) << " " << row.at(1);
+  }
+  EXPECT_GT(sheets, 0);
+  EXPECT_GT(timbers, 0);
 }

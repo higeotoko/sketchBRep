@@ -28,7 +28,7 @@ ROOMS = [
     room("LDK", (0, 0, 8, 4), "居間・食事室・台所", daylight="dwelling", vent="window", ventilation=FAN, openings=[
         op("LDK 南1", "south", at=3, fit=mado("terrace-16520")),
         op("LDK 南2", "south", at=6, fit=mado("terrace-16520")),
-        op("LDK 西", "west", at=2, sill=1300, fit=mado("mado-15007")),
+        op("LDK 西", "west", at=1.5, sill=1300, fit=mado("mado-07407")),
         op("LDK 入口", to="玄関・ホール", at=5.5, fit=DOOR)]),
     room("WIC", (8, 0, 9, 4), "収納", "closet", openings=[op("WIC 入口", to="主寝室", at=2.5, fit=DOOR)]),
     room("主寝室", (9, 0, 13, 4), "寝室", daylight="dwelling", vent="window", ventilation=FAN, openings=[
@@ -46,11 +46,11 @@ ROOMS = [
         op("トイレ 北", "north", at=2.5, sill=1300, fit=mado("mado-06007")),
         op("トイレ 入口", to="玄関・ホール", at=2.5, fit=WC_DOOR)]),
     room("玄関収納", (3, 6, 4, 8), "収納", "closet", openings=[
-        op("玄関収納 入口", to="玄関・ホール", at=6.5, fit=DOOR)]),
+        op("玄関収納 入口", to="玄関・ホール", at=3.5, fit=DOOR)]),
     room("玄関・ホール", HALL, "玄関・廊下", openings=[op("玄関", "north", at=5, fit=ENTRANCE)], at=(5, 5)),
     room("洋室2", (6, 5, 9, 8), "書斎", daylight="dwelling", vent="window", ventilation=FAN, openings=[
         op("洋室2 北", "north", at=8, sill=900, fit=mado("mado-16511")),
-        op("洋室2 入口", to="玄関・ホール", at=7.5, fit=DOOR)]),
+        op("洋室2 入口", to="玄関・ホール", at=8.5, fit=DOOR)]),
     room("クローゼット", (10, 4, 13, 5), "収納", "closet", openings=[
         op("クローゼット 入口", to="洋室1", at=11.5, fit=CLOSET)]),
     room("洋室1", (9, 5, 13, 8), "寝室", daylight="dwelling", vent="window", ventilation=FAN, openings=[
@@ -110,25 +110,25 @@ ROAD_Z = -100                   # 道路の中心の高さ（敷地の地盤 ±0
 DRAINAGE = {
     "points": [
         {"kind": "sewage_basin", "at": [-700, 1400], "name": "No.1"}, {"kind": "sewage_basin", "at": [-700, 5000], "name": "No.2"},
-        {"kind": "sewage_basin", "at": [-700, 8100], "name": "No.3"}, {"kind": "sewage_basin", "at": [2300, 8100], "name": "No.4"},
+        {"kind": "sewage_basin", "at": [-700, 7700], "name": "No.3"}, {"kind": "sewage_basin", "at": [2300, 7900], "name": "No.4"},
         {"kind": "sewage_basin", "at": [2300, 10200], "name": "最終汚水桝"},
         {"kind": "public_basin", "at": [2300, 11300], "note": "公共汚水桝（架空）"},
         {"kind": "rain_basin", "at": [-1500, -1500], "name": "雨水浸透桝1"}, {"kind": "rain_basin", "at": [13300, -1500], "name": "雨水浸透桝2"},
-        {"kind": "rain_basin", "at": [13300, 8700], "name": "雨水浸透桝3"}, {"kind": "rain_basin", "at": [-1500, 9000], "name": "雨水浸透桝4"},
+        {"kind": "rain_basin", "at": [13300, 7900], "name": "雨水浸透桝3"}, {"kind": "rain_basin", "at": [-1500, 9000], "name": "雨水浸透桝4"},
         {"kind": "downspout", "at": [-100, -100], "name": "1"}, {"kind": "downspout", "at": [W + 100, -100], "name": "2"},
         {"kind": "downspout", "at": [W + 100, D + 100], "name": "3"}, {"kind": "downspout", "at": [-100, D + 100], "name": "4"}],
     "routes": [
-        {"kind": "sewage", "points": [[-700, 1400], [-700, 5000], [-700, 8100], [2300, 8100], [2300, 10200], [2300, 11300]],
+        {"kind": "sewage", "points": [[-700, 1400], [-700, 5000], [-700, 7700], [2300, 7900], [2300, 10200], [2300, 11300]],
          "pipe": "VUφ100", "slope": "1/50"},
         *[{"kind": "rain", "points": [a, b], "pipe": "VUφ100", "slope": "1/100"} for a, b in (
-            ([-100, -100], [-1500, -1500]), ([W + 100, -100], [13300, -1500]), ([W + 100, D + 100], [13300, 8700]),
+            ([-100, -100], [-1500, -1500]), ([W + 100, -100], [13300, -1500]), ([W + 100, D + 100], [13300, 7900]),
             ([-100, D + 100], [-1500, 9000]))]],
     "sewers": [{"points": [[X0 - 1000, 13800], [X1 + 1000, 13800]], "label": "公共下水道（分流式・汚水）φ200（架空）"}],
     "no_retaining_wall": True, "rain_outlet": "敷地内浸透（雨水浸透桝 4 か所）", "source": "架空の下水道台帳・現況測量図（例題J）"}
 
 FIXTURES = [
-    ("lidea-1616", (p(1), p(7), FL1), False), ("piara-750", (p(1), p(5.9), FL1), False), ("pf-6464", (p(1.6), p(5.5), FL1), False),
-    ("satis-s", (p(2.5), p(7.7), FL1), False), ("sierra-wall-2550", (300, 1700, FL1), False)]
+    ("lidea-1616", (p(1), p(7), FL1), False), ("piara-750", (350, p(5.5), FL1), False), ("pf-6464", (420, p(4) + 420, FL1), False),
+    ("satis-s", (p(2.5), p(7.7), FL1), False), ("sierra-wall-2550", (300, 1700, FL1), True)]
 
 
 def devices():
@@ -138,18 +138,18 @@ def devices():
         device("heat_detector", 1500, 2700, c, mount="ceiling"),
         device("smoke_detector", p(11), p(2.6), c, mount="ceiling"), device("smoke_detector", p(11), p(6.3), c, mount="ceiling"),
         device("smoke_detector", p(7.5), p(6.3), c, mount="ceiling"),
-        device("cooking_appliance", 400, 2700, FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
-        device("range_hood", 250, 2700, h, [-1, 0], "150φ FL+2100", flow_m3h=400, flow_source="架空の製品資料（例題J）"),
+        device("cooking_appliance", 400, 2550, FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
+        device("range_hood", 250, 2550, h, [-1, 0], "150φ FL+2100", flow_m3h=400, flow_source="架空の製品資料（例題J）"),
         device("supply_vent", p(4.5), 150, h, [0, 1], supply), device("supply_vent", p(9.5), 150, h, [0, 1], supply),
         device("supply_vent", p(6.5), D - 150, h, [0, -1], supply), device("supply_vent", W - 150, p(5.5), h, [-1, 0], supply),
         device("exhaust_fan", 150, p(4.5), h, [-1, 0], "24h 100φ 150 m³/h FL+2100"),
         device("exhaust_fan", p(0.5), D - 150, h, [0, 1], "浴室 100φ 100 m³/h"),
-        device("exhaust_fan", p(2.2), D - 150, h, [0, 1], "便所 100φ"),
+        device("exhaust_fan", p(2.5), D - 500, FL1 + CH, [0, 1], "便所 100φ ダクトで北の外壁へ"),
         device("undercut", p(5.5), p(4), FL1 + 100, [0, 1]), device("undercut", p(9.5), p(4), FL1 + 100, [0, 1]),
-        device("undercut", p(7.5), p(5), FL1 + 100, [0, -1]), device("undercut", p(9.5), p(5), FL1 + 100, [0, -1]),
+        device("undercut", p(8.5), p(5), FL1 + 100, [0, -1]), device("undercut", p(9.5), p(5), FL1 + 100, [0, -1]),
         device("undercut", p(2), p(4.5), FL1 + 100, [-1, 0]),
-        device("floor_hatch", p(1), p(4.7), FL1), device("ceiling_hatch", p(1), p(5), FL1 + CH, note="450×450"),
-        device("water_heater", -700, 6800, 0, note="エコキュート（架空）"),
+        device("floor_hatch", p(1.4), p(4.5), FL1), device("ceiling_hatch", p(1.4), p(4.5), FL1 + CH, note="450×450"),
+        device("water_heater", -1250, 6300, 0, note="エコキュート（架空）"),
         device("water_meter", 6500, 10200, 0, note="20φ（架空）"), device("stop_valve", 6100, 9900, 0, note="20φ（架空）"),
         device("service_point", W - 300, D + 400, FL1 + 2600, note="架空引込み（架空）"),
         device("power_meter", W - 700, D + 200, FL1 + 1500),
@@ -189,6 +189,8 @@ def build(path):
                                  "samples": [q + [0] for q in OUT], "datum_z": 0, "building": "$frame.frame",
                                  "confirm_building_placement": True}),
         call("set_site_drainage", DRAINAGE),
+        call("add_roof_part", {"roof": "$roof.id", "kind": "roof_gutter", "all": True}),
+        call("add_roof_part", {"kind": "downspout", "from_drainage": True}),
         call("set_vicinity_map", {"lat": 36.3700, "lon": 140.4500, "zoom": 16, "layer": "pale"}),
         call("set_fire_spread_conditions", {"boundaries": [{"start": SITE[0], "end": SITE[1]}, {"start": SITE[1], "end": SITE[2]},
                                                            {"start": SITE[3], "end": SITE[0]}],
@@ -201,7 +203,7 @@ def build(path):
         call("set_exterior_works", {"works": [
             {"kind": "parking", "points": [[8800, 8500], [14300, 8500], [14300, 10800], [8800, 10800]], "finish": "土間コンクリート", "cars": 1,
              "slope": "2%", "fall": [[11500, 8500], [11500, 10800]], "name": "駐車"},
-            {"kind": "approach", "points": [[3800, 8400], [5300, 8400], [5300, 10800], [3800, 10800]], "finish": "300角タイル", "name": "アプローチ"},
+            {"kind": "approach", "points": [[3800, 8900], [5300, 8900], [5300, 10800], [3800, 10800]], "finish": "300角タイル", "name": "アプローチ"},
             {"kind": "tree", "points": [[4500, -3500], [10500, -3500]], "finish": "ソヨゴ", "height_mm": 3000, "spread_mm": 1500}],
             "heights": [{"at": [4500, 10800], "height_mm": -50, "name": "道路境界"}, {"at": [6000, -4000], "height_mm": 0, "name": "庭"}],
             "none": ["gate", "gate_post"], "source": F}),
@@ -237,7 +239,8 @@ def build(path):
             {"role": "default", "material": "すぎ", "grade": "無等級", "source": F},
             {"role": "sill", "material": "ひのき", "grade": "無等級", "source": F},
             *[{"role": q, "material": "すぎ", "grade": "JAS 機械等級区分 E70", "source": F} for q in ("eave_beam", "roof_beam")],
-            {"role": "floor_sheathing", "material": "構造用合板", "grade": "特類 2級", "source": F}]}),
+            {"role": "floor_sheathing", "material": "構造用合板", "grade": "特類 2級", "source": F},
+            {"role": "wall_panel", "material": "構造用合板", "grade": "特類 2級", "source": F}]}),
         interior_materials(F),
         call("set_foundation_ground", {"survey_method": "スクリューウエイト貫入試験", "survey_date": "2026-11-20", "soil": "ローム（架空）",
                                        "allowable_kn_m2": 30, "basis": "SWS試験の結果から（架空）", "improvement": "なし",
@@ -262,7 +265,7 @@ def build(path):
             "wall_out:interior_board": {"n_m2": 100, "source": F}, "wall_in:interior_board": {"n_m2": 100, "source": F},
             "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"}}}),
         call("set_wall_calculation", {"inputs": {
-            "height_m": 5.2, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": "見付面積は見付面積算定図の区画の和（" + F + "）",
+            "height_m": 4.948, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": "見付面積は見付面積算定図の区画の和（" + F + "）",
             "floors": [{"id": "1", "name": "1階", "area_m2": area_m2(OUT), "wind_x_m2": WIND[0], "wind_y_m2": WIND[1], "walls_complete": True,
                         "plan": {"x": [0, W], "y": [0, D]},
                         "wd_n_m2": 1620, "wd_source": "壁量計算表の重さ 139.0 kN ÷ 床面積 86.12 m²（平屋なので積載は無い。" + F + "）"}], "walls": []}}),
@@ -278,7 +281,7 @@ def build(path):
                             "finish": "300角タイル"}, save="porch"),
         # 7. 断熱・省エネ
         call("set_energy_route", {"route": "spec", "region": 5, "source": F}),
-        call("create_slab", {"outline": OUT, "top": FL1, "thickness": 24}, save="slab"),
+        call("create_slab", {"outline": [[0, 0], [W, 0], [W, D], [p(6), D], [p(6), p(6)], [p(4), p(6)], [p(4), D], [0, D]], "top": FL1, "thickness": 24}, save="slab"),
         call("make_ceilings", {}, save="ceil"),
         call("set_insulation", {"ids": ["$slab.id"], "material": "押出法ポリスチレンフォーム 3種bA", "thickness_mm": 65, "conductivity": 0.028,
                                 "placement": "fill", "source": F}),
@@ -288,6 +291,9 @@ def build(path):
         call("set_insulation", {"ids": "$ceil.ids", **CEILING, "source": F}),
         other_laws(F),
         call("apply_room_devices", {"rooms": [{"room": f"$l1.rooms.{i}.id"} for i, r in enumerate(ROOMS) if r["name"] not in NO_LIGHTS]}),
+        # 玄関の土間と玄関収納は案に無い：ダウンライトを足す
+        call("place_device", {"devices": [device("downlight", p(a), p(b), FL1 + CH, note="LED（架空）")
+                                          for a, b in ((5, 7), (3.5, 7))]}),
         call("set_drawing_choices", {"electrical_plans": "on"}),
         # 8. 断面 2 面・照明
         call("set_section", {"origin": [0, p(2.5), 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),
@@ -297,7 +303,7 @@ def build(path):
     return c
 
 
-WIND = (19.00, 32.53)
+WIND = (19.04, 32.53)
 MAT = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 550, "slab_thickness": 150,
        "passages": [{"at": q, **PASSAGE} for q in ([p(3), 6010], [p(3.5), p(6)])]}
 REBAR = {"rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},

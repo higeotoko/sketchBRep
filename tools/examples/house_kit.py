@@ -72,6 +72,9 @@ FINISH = {
                "cornice": "木製廻り縁"},
     "closet": {"floor": "合板", "floor_base": "構造用合板 24mm", "skirting": "雑巾摺り", "wall": "合板", "wall_base": "なし",
                "ceiling": "合板", "ceiling_base": "なし", "cornice": "なし"},
+    # 吹抜け：床は無い。壁と天井だけ仕上げる。
+    "void": {"floor": "なし（吹抜け）", "floor_base": "なし", "skirting": "なし", "wall": "ビニルクロス", "wall_base": "せっこうボード 12.5mm",
+             "ceiling": "ビニルクロス", "ceiling_base": "せっこうボード 9.5mm", "cornice": "樹脂製廻り縁"},
     "bath": {"floor": "システムバス", "wall": "システムバス", "ceiling": "システムバス"},
 }
 
@@ -162,6 +165,7 @@ def pipe_materials(src):
             "corrosion": "地中埋設の金属管なし（樹脂管）", "safety_device": "給湯機の逃し弁・減圧弁（製品の標準）",
             "backflow": "水栓は有効な吐水口空間を確保する", "freeze": "屋外露出部の給水管に保温材を巻く",
             "tank_rust": "該当なし（給水タンクを設けない直結給水のため）", "water_hammer": "給水管に水撃防止器を設ける",
+            "gas_joint": "該当なし（オール電化でガス栓を設けないため）", "gas_overflow": "該当なし（オール電化でガス栓を設けないため）",
             "trap": "器具トラップの封水深 50〜100 mm（製品）"}}),
         call("set_electrical_service", {"supply": "単相3線式 100V/200V", "service": "架空引込み", "source": src}),
         call("apply_pipe_routes", {"drain_slope": "1/50"}),

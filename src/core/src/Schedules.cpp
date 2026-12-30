@@ -2462,6 +2462,8 @@ draw::Table materialTableOf(const Document& document) {
   const auto lookup = [&](const std::string& role) -> const Modeler::StructuralMaterial* {
     for (const auto& m : given)
       if (m.role == role) return &m;
+    // Lane houses2: the default is the timber's (樹種): a sheet (構造用合板 …) is not made of it, its own is asked for.
+    if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return nullptr;
     for (const auto& m : given)
       if (m.role == "default") return &m;
     return nullptr;
@@ -6739,10 +6741,35 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     if (enclosedSlice) {
       row.legalKnown = true;
       if (row.slabs == 0) {
-        row.legalFloor = areaOf(enclosedSlice);
+        // Lane houses2: no slab on the storey: all floor but the closed regions whose rooms are all 吹抜け (they were counted,
+        // 9.94 m2 of 例題K's 2FL, while the note told that they are not).
+        TopoDS_Shape counted = *enclosedSlice;
+        for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
+          int voidRooms = 0, others = 0;
+          for (const RoomRow& r : rooms.rows) {
+            if (r.level != level.name) continue;
+            bool inside = false;
+            for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+              const gp_Pnt& a = outline[i];
+              const gp_Pnt& b = outline[j];
+              if ((a.Y() > r.at.Y()) != (b.Y() > r.at.Y()) &&
+                  r.at.X() < (b.X() - a.X()) * (r.at.Y() - a.Y()) / (b.Y() - a.Y()) + a.X())
+                inside = !inside;
+            }
+            if (inside) ++(isVoidRoomName(r.name) ? voidRooms : others);
+          }
+          if (voidRooms == 0 || others > 0) continue;
+          if (const auto region = slice(outline))
+            if (const auto left = geom::booleanCombine(geom::BooleanOp::Subtract, {counted, *region})) counted = *left;
+        }
+        row.legalFloor = geom::volume(counted);
+        if (areaOf(enclosedSlice) - row.legalFloor > 1e4) {
+          voids.push_back(level.name);
+          row.voidArea = areaOf(enclosedSlice) - row.legalFloor;
+        }
         if (evidence) {
           auto& item = evidence->floors[level.name];
-          item.counted = *enclosedSlice;
+          item.counted = counted;
           item.assumedFloor = true;
         }
         noSlab.push_back(level.name);
@@ -6755,10 +6782,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
           std::vector<std::string> names;
           for (const RoomRow& r : rooms.rows) {
             // Lane bugfix3 (review 18): a 吹抜け written 「吹き抜け」「ふきぬけ」 is one too (only 「吹抜」 was read).
-            const auto voidWord = [&](const char* w) { return r.name.find(w) != std::string::npos; };
-            if (!r.counted || r.level != level.name || voidWord("吹抜") || voidWord("吹き抜") || voidWord("吹きぬ") ||
-                voidWord("ふきぬけ") || voidWord("フキヌケ"))
-              continue;
+            if (!r.counted || r.level != level.name || isVoidRoomName(r.name)) continue;
             bool inside = false;
             for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
               const gp_Pnt& a = outline[i];
@@ -7067,7 +7091,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   if (!noSlab.empty()) {
     std::string names;
     for (const auto& n : noSlab) names += (names.empty() ? "" : "・") + n;
-    out.legalNotes.push_back(names + "：床（スラブ）が無いので、壁で囲まれた所を全部床として数えた。");
+    out.legalNotes.push_back(names + "：床（スラブ）が無いので、壁で囲まれた所を全部床として数えた（吹抜けの室は除く）。");
   }
   if (!noWalls.empty()) {
     std::string names;

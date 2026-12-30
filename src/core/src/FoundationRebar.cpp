@@ -625,8 +625,19 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
         const double a = anchorage / std::sqrt(2.0);
         const double vc = fromTop ? o0 : o1;
         const double s = fromTop ? -1 : 1;  // into the concrete
-        line(Pen::Visible, P(-w / 2 - a, vc + s * (cover - a) ), P(-w / 2 + a, vc + s * (cover + a)));
-        line(Pen::Visible, P(w / 2 + a, vc + s * (cover - a)), P(w / 2 - a, vc + s * (cover + a)));
+        // Lane houses2: kept in the concrete: where what is left of the stem past the opening is too low for the straight bar
+        // (220 over a 330 opening of a 550 stem: it ran 120 out of the top), the bar is bent level at the cover, its length kept.
+        const double left = (fromTop ? o0 : sh - o1) - 2 * cover;  // from where the bar crosses the corner's line to the cover
+        const double rise = std::clamp(a, 0.0, std::max(left, 0.0)), level = (a - rise) * std::sqrt(2.0);
+        for (const double side : {-1.0, 1.0}) {
+          const gp_Pnt2d bend = P(side * (w / 2 - rise), vc + s * (cover + rise));
+          line(Pen::Visible, P(side * (w / 2 + a), vc + s * (cover - a)), bend);
+          if (level > 1.0) line(Pen::Visible, bend, P(side * (w / 2 - rise - level), vc + s * (cover + rise)));
+        }
+        if (level > 1.0)
+          view.calculationNotes.push_back("斜め筋は、開口の" + std::string(fromTop ? "下" : "上") + "に残る立上り " + fmt(fromTop ? o0 : sh - o1) +
+                                          " mm に定着 " + fmt(anchorage) + " mm が真っすぐ入らないので、かぶりの所で水平に曲げて描いています。" +
+                                          "納め方（曲げる・立上りを高くする）は設計で確かめます。");
         view.bracingMarks.push_back({P(-w / 2, vc + s * cover), "斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " + fmt(anchorage) + "）", 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
       }
       dim(P(-w / 2, fromTop ? sh : 0), P(w / 2, fromTop ? sh : 0), gp_Vec2d(0, fromTop ? 250 : -250));

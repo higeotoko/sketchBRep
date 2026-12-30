@@ -465,7 +465,10 @@ Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDevic
     made[r.key] = id.value();
     out.push_back(id.value());
   }
-  if (out.empty()) return fail("置く物が選ばれていません");
+  // Lane houses2: which room, and why (of a dozen rooms at once the refusal told only a number).
+  if (out.empty())
+    return fail("「" + proposal.name + "」に置く物が選ばれていません" +
+                (proposal.rows.empty() ? "（この室には目安の器具の案がありません。rooms から外します）" : ""));
   for (const RoomDeviceRow& r : proposal.rows) {
     if (!r.on || r.switches.empty()) continue;
     std::vector<ObjectId> by;

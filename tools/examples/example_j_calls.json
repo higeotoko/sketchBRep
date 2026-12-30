@@ -630,9 +630,9 @@
        "name": "LDK 西",
        "sill": 1300,
        "side": "west",
-       "at": 1820,
+       "at": 1365,
        "sash": {
-        "product": "lixil-thermos2h-sliding-zairai-mado-15007",
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407",
         "frame": "ブリッジ枠",
         "glass": 0
        }
@@ -935,7 +935,7 @@
        "name": "玄関収納 入口",
        "sill": 0,
        "to": "玄関・ホール",
-       "at": 5915,
+       "at": 3185,
        "sash": {
         "product": "lixil-interior-rashissa-door-standard-hata-07720"
        }
@@ -1053,7 +1053,7 @@
        "name": "洋室2 入口",
        "sill": 0,
        "to": "玄関・ホール",
-       "at": 6825,
+       "at": 7735,
        "sash": {
         "product": "lixil-interior-rashissa-door-standard-hata-07720"
        }
@@ -2020,7 +2020,7 @@
      "kind": "sewage_basin",
      "at": [
       -700,
-      8100
+      7700
      ],
      "name": "No.3"
     },
@@ -2028,7 +2028,7 @@
      "kind": "sewage_basin",
      "at": [
       2300,
-      8100
+      7900
      ],
      "name": "No.4"
     },
@@ -2068,7 +2068,7 @@
      "kind": "rain_basin",
      "at": [
       13300,
-      8700
+      7900
      ],
      "name": "雨水浸透桝3"
     },
@@ -2127,11 +2127,11 @@
       ],
       [
        -700,
-       8100
+       7700
       ],
       [
        2300,
-       8100
+       7900
       ],
       [
        2300,
@@ -2184,7 +2184,7 @@
       ],
       [
        13300,
-       8700
+       7900
       ]
      ],
      "pipe": "VUφ100",
@@ -2224,6 +2224,21 @@
    "no_retaining_wall": true,
    "rain_outlet": "敷地内浸透（雨水浸透桝 4 か所）",
    "source": "架空の下水道台帳・現況測量図（例題J）"
+  }
+ },
+ {
+  "tool": "add_roof_part",
+  "args": {
+   "roof": "$roof.id",
+   "kind": "roof_gutter",
+   "all": true
+  }
+ },
+ {
+  "tool": "add_roof_part",
+  "args": {
+   "kind": "downspout",
+   "from_drainage": true
   }
  },
  {
@@ -2378,11 +2393,11 @@
      "points": [
       [
        3800,
-       8400
+       8900
       ],
       [
        5300,
-       8400
+       8900
       ],
       [
        5300,
@@ -2594,6 +2609,12 @@
      "material": "構造用合板",
      "grade": "特類 2級",
      "source": "架空（例題J）"
+    },
+    {
+     "role": "wall_panel",
+     "material": "構造用合板",
+     "grade": "特類 2級",
+     "source": "架空（例題J）"
     }
    ]
   }
@@ -2749,7 +2770,7 @@
      "kind": "cooking_appliance",
      "position": [
       400,
-      2700,
+      2550,
       1426
      ],
      "fuel": "electric",
@@ -2759,7 +2780,7 @@
      "kind": "range_hood",
      "position": [
       250,
-      2700,
+      2550,
       2676
      ],
      "flow_m3h": 400,
@@ -2851,15 +2872,15 @@
     {
      "kind": "exhaust_fan",
      "position": [
-      2002.0000000000002,
-      7130,
-      2676
+      2275,
+      6780,
+      2976
      ],
      "airflow": [
       0,
       1
      ],
-     "note": "便所 100φ"
+     "note": "便所 100φ ダクトで北の外壁へ"
     },
     {
      "kind": "undercut",
@@ -2888,7 +2909,7 @@
     {
      "kind": "undercut",
      "position": [
-      6825,
+      7735,
       4550,
       676
      ],
@@ -2924,16 +2945,16 @@
     {
      "kind": "floor_hatch",
      "position": [
-      910,
-      4277,
+      1274,
+      4095,
       576
      ]
     },
     {
      "kind": "ceiling_hatch",
      "position": [
-      910,
-      4550,
+      1274,
+      4095,
       2976
      ],
      "note": "450×450"
@@ -2941,8 +2962,8 @@
     {
      "kind": "water_heater",
      "position": [
-      -700,
-      6800,
+      -1250,
+      6300,
       0
      ],
      "note": "エコキュート（架空）"
@@ -3018,16 +3039,16 @@
     {
      "product": "piara-750",
      "position": [
-      910,
-      5369,
+      350,
+      5005,
       576
      ]
     },
     {
      "product": "pf-6464",
      "position": [
-      1456,
-      5005,
+      420,
+      4060,
       576
      ]
     },
@@ -3045,7 +3066,8 @@
       300,
       1700,
       576
-     ]
+     ],
+     "mirrored": true
     }
    ]
   }
@@ -3111,6 +3133,8 @@
     "freeze": "屋外露出部の給水管に保温材を巻く",
     "tank_rust": "該当なし（給水タンクを設けない直結給水のため）",
     "water_hammer": "給水管に水撃防止器を設ける",
+    "gas_joint": "該当なし（オール電化でガス栓を設けないため）",
+    "gas_overflow": "該当なし（オール電化でガス栓を設けないため）",
     "trap": "器具トラップの封水深 50〜100 mm（製品）"
    }
   }
@@ -3184,7 +3208,7 @@
   "tool": "set_wall_calculation",
   "args": {
    "inputs": {
-    "height_m": 5.2,
+    "height_m": 4.948,
     "co_designated": false,
     "wind_coefficient_cm_m2": 50,
     "input_basis": "見付面積は見付面積算定図の区画の和（架空（例題J））",
@@ -3193,7 +3217,7 @@
       "id": "1",
       "name": "1階",
       "area_m2": 86.12,
-      "wind_x_m2": 19.0,
+      "wind_x_m2": 19.04,
       "wind_y_m2": 32.53,
       "walls_complete": true,
       "plan": {
@@ -4284,6 +4308,22 @@
      7280
     ],
     [
+     5460,
+     7280
+    ],
+    [
+     5460,
+     5460
+    ],
+    [
+     3640,
+     5460
+    ],
+    [
+     3640,
+     7280
+    ],
+    [
      0,
      7280
     ]
@@ -4426,6 +4466,31 @@
     },
     {
      "room": "$l1.rooms.10.id"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "devices": [
+    {
+     "kind": "downlight",
+     "position": [
+      4550,
+      6370,
+      2976
+     ],
+     "note": "LED（架空）"
+    },
+    {
+     "kind": "downlight",
+     "position": [
+      3185,
+      6370,
+      2976
+     ],
+     "note": "LED（架空）"
     }
    ]
   }

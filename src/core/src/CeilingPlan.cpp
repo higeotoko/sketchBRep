@@ -487,6 +487,15 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
         room = &r;
         break;
       }
+    // Lane houses2: on a wall its point is at the wall's face or just in it: the room it faces (the indoor units of an air
+    // conditioner were told 「（室の外）」).
+    if (const auto front = fronts.find(d.id); !room && front != fronts.end() && front->second)
+      for (const Room& r : rooms) {
+        const gp_Pnt before = d.position.Translated(gp_Vec(*front->second) * 200.0);
+        if (r.outline.size() < 3 || !inside(r.outline, before.X(), before.Y())) continue;
+        room = &r;
+        break;
+      }
     CeilingFitting f;
     f.id = d.id;
     f.kind = d.kind;

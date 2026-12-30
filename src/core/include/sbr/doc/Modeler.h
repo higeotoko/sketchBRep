@@ -146,6 +146,8 @@ const std::vector<RoomKind>& roomKinds();
 const RoomKind* findRoomKind(const std::string& code);
 // The kind guessed from a room's name and use ("" when no word is found).
 std::string guessRoomKind(const std::string& name, const std::string& use);
+// A room that is the 吹抜け over the room below, by its name (吹抜け・吹き抜け・ふきぬけ): no floor in it.
+bool isVoidRoomName(const std::string& name);
 // The parts of a building whose floor area is left out of the total the floor area ratio (容積率)
 // is worked out from (docs/162). `share`: at most this share of the total of every storey's floor
 // area is left out (0: all of it). As read on e-Gov on 2026-11-17: Building Standards Act

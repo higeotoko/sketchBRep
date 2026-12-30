@@ -204,8 +204,24 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       const auto axisOf = [](const layout::Run& u) { return std::abs(u.a[1] - u.b[1]) < 1e-6 ? 0 : 1; };
       if (o.contains("at")) {
         along = number(o, "at");
+        std::vector<const layout::Run*> fits;
         for (const layout::Run& u : runs)
-          if (along >= u.a[axisOf(u)] - 1e-6 && along <= u.b[axisOf(u)] + 1e-6) run = &u;
+          if (along >= u.a[axisOf(u)] - 1e-6 && along <= u.b[axisOf(u)] + 1e-6) run = &u, fits.push_back(&u);
+        // Lane houses2: 'at' is on two walls (one along x, one along y): which was taken is told (a door asked for in the
+        // corridor's wall stood in the entrance's).
+        if (fits.size() > 1) {
+          const auto words = [&](const layout::Run& u) {
+            const int k = axisOf(u);
+            return std::string(k == 0 ? "y=" : "x=") + std::to_string(static_cast<long long>(std::llround(u.a[1 - k])));
+          };
+          std::string others;
+          for (const layout::Run* u : fits)
+            if (u != run) others += (others.empty() ? "" : "・") + words(*u);
+          issues.push_back({{"room", regions[r].name},
+                            {"opening", o.contains("name") && o.at("name").is_string() ? o.at("name").get<std::string>() : std::string()},
+                            {"problem", "'at' " + std::to_string(static_cast<long long>(along)) + " は 2 つ以上の壁に当てはまります。" + words(*run) +
+                                            " の壁に付けました（ほかに " + others + "）。違う時は side を足して選びます"}});
+        }
         if (!run) throw ApiError("room '" + regions[r].name + "': 'at' " + std::to_string(static_cast<long long>(along)) + " is not on that side's wall");
       } else {
         for (const layout::Run& u : runs)
