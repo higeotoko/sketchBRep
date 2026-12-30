@@ -9,6 +9,7 @@
 #include <iterator>
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <iterator>
@@ -621,6 +622,15 @@ std::vector<draw::Table> ceilingPlanTables(const Document& document, const ViewS
       std::string note = f.note;
       if (f.kind == kCeilingHatchKind && !sizeInNote(note)) note += (note.empty() ? "" : "　") + std::string("寸法 ") + kUnknown;
       const std::string height = f.kind == kCeilingHatchKind ? "天井面" : thousands(f.fromFloor);
+      // Lane workset3 (例題E: 「2,100」 and 「FL+2100」 in one row): the person's words say the height too; the same one is written once, another stays.
+      const std::string again = "FL+" + std::to_string(std::llround(f.fromFloor));
+      if (const std::size_t at = note.find(again); at != std::string::npos && (at + again.size() == note.size() || !std::isdigit(static_cast<unsigned char>(note[at + again.size()])))) {
+        note.erase(at, again.size());
+        while (!note.empty() && note.back() == ' ') note.pop_back();
+        while (!note.empty() && note.front() == ' ') note.erase(0, 1);
+        const std::string left = "（", right = "）";
+        if (note.rfind(left, 0) == 0 && note.size() > left.size() + right.size() && note.find(right) == note.size() - right.size()) note = note.substr(left.size(), note.size() - left.size() - right.size());
+      }
       const std::vector<std::string> key{f.room.empty() ? "（室の外）" : f.room, f.label, f.place.empty() ? kUnknown : placeWords(f.place),
                                          height, note.empty() ? "—" : note};
       if (count[key]++ == 0) order.push_back(key);

@@ -1653,6 +1653,7 @@ std::vector<Item> layerMarks(double x0, double y0, double x1, double y1, bool up
 std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale, const std::string& text) {
   return insulationZigzag(a, b, thickness, scale, text);
 }
+int insulationMarkPattern(const std::string& text) { return insulationPatternOf(text); }
 
 namespace detail {
 double levelDatumZ(const doc::Document& document) { return siteDatumZ(document); }  // lane nobori6

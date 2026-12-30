@@ -67,7 +67,7 @@ std::vector<std::string> addLayingMarks(const std::vector<LayingRoom>& rooms, bo
   const std::string what = ceiling ? "天井" : "床";
   std::string open, noStart, noPlace;
   bool arrows = false, starts = false, centred = false;
-  const auto name = [](std::string& to, const std::string& w) { to += (to.empty() ? "" : "・") + w; };
+  const auto name = [](std::string& to, const std::string& w) { to += (to.empty() ? "" : "、") + w; };  // lane workset3: not 「・」, as in 「玄関・ホール」
   for (const LayingRoom& r : rooms) {
     if (r.direction.empty()) {
       if (boardedFinish(r.finish, ceiling)) name(open, r.name);

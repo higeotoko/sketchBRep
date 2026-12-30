@@ -139,7 +139,7 @@ std::vector<Clear> clearSizes(const std::vector<gp_Pnt2d>& poly, const gp_Vec2d&
 
 std::string joined(const std::set<std::string>& names) {
   std::string s;
-  for (const std::string& n : names) s += (s.empty() ? "" : "・") + n;
+  for (const std::string& n : names) s += (s.empty() ? "" : "、") + n;  // lane workset3: not 「・」, as in 「玄関・ホール」
   return s;
 }
 }  // namespace
@@ -748,7 +748,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     else if (r.finish.ceilingHeight > 0) under.push_back("CH=" + thousands(r.finish.ceilingHeight));
     // (A part of the room as an earth floor has its own FL written in it.)
     const bool partEarth = std::any_of(earth.begin(), earth.end(), [&](const EarthFloorShape& f) { return f.room == r.info.id && !f.whole; });
-    if (r.finish.floorOffset && !partEarth) {
+    if (r.finish.floorOffset && !partEarth && !isVoidRoom(r.info.name, r.finish.use)) {  // lane workset3: a void has no floor to be at a height
       const long long f = std::llround(*r.finish.floorOffset);
       under.push_back(f == 0 ? std::string("FL±0") : "FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f)));
     }

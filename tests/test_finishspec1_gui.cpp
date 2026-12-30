@@ -151,6 +151,39 @@ class FinishSpec1Gui : public QObject {
     QVERIFY(doc::finishEntriesOf(m.document()).empty());
   }
 
+  // Lane workset3: what a wallpaper is not asked is shown as such (its coat), and can be typed all the same; its colour is asked.
+  void whatAMaterialDoesNotHaveIsShown() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    house(w);
+    int coat = -1, colour = -1;
+    for (int k = 0; k < static_cast<int>(doc::finishFields().size()); ++k) {
+      if (doc::finishFields()[k].of == &doc::FinishProduct::coat) coat = 4 + k;
+      if (doc::finishFields()[k].of == &doc::FinishProduct::color) colour = 4 + k;
+    }
+    QVERIFY(coat > 0 && colour > 0);
+    QString told, asked, floor;
+    bool editable = false;
+    QVERIFY(inWindow(w, "finishMaterialsAction", "finishMaterialsDialog", [&](QDialog* dialog) {
+      auto* t = dialog->findChild<QTableWidget*>(QStringLiteral("finishMaterialsTable"));
+      const int cloth = t ? rowOf(t, "架空クロス") : -1, boards = t ? rowOf(t, "架空フローリング") : -1;
+      if (cloth < 0 || boards < 0) return;
+      told = t->item(cloth, coat)->toolTip(), asked = t->item(cloth, colour)->toolTip(), floor = t->item(boards, coat)->toolTip();
+      editable = t->item(cloth, coat)->flags() & Qt::ItemIsEditable;
+      t->item(cloth, coat)->setText(QStringLiteral("織物調"));
+      shot(dialog, "materials_asked.png");
+      dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    }));
+    QVERIFY2(told.contains(QStringLiteral("選ばない欄")), qPrintable(told));
+    QVERIFY(asked.isEmpty());
+    QVERIFY(floor.isEmpty());
+    QVERIFY(editable);
+    bool kept = false;
+    for (const auto& r : doc::finishList(w.modeler().document()).rows) kept = kept || (r.material == "架空クロス" && r.product.coat == "織物調");
+    QVERIFY(kept);
+  }
+
   // The sets of the files given, for a person to look at (SBR_FINISHSPEC1_FILES="a.sbr;b.sbr", the PDFs beside them).
   void theFilesSets() {
     const QString files = qEnvironmentVariable("SBR_FINISHSPEC1_FILES");
