@@ -302,7 +302,7 @@ TEST(SiteWordsText, OneDecisionIsOneRow) {
   using Row = std::vector<std::string>;
   EXPECT_EQ(beforeWorkTable({paper}, {}).rows,
             (std::vector<Row>{{"未入力", "継手・仕口の形（構造の仕様「継手・仕口の構造方法」）", "上木と下木の別・梁端の金物の高さの位置", "S-1"},
-                              {"未入力", "基礎の下（地業）", "砕石など 未入力、捨てコンクリート 未入力、防湿シート 未入力", "S-1"}}));
+                              {"未入力", "基礎の下（地業）", "砕石など・捨てコンクリート・防湿シート", "S-1"}}));
 }
 
 // Lane drawreview5: a table's note broken into lines on its sheet is one: no row cut in the middle, none said twice.
