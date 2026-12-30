@@ -21,6 +21,9 @@
 #include <XCAFDoc_VisMaterial.hxx>
 #include <XCAFDoc_VisMaterialTool.hxx>
 
+#include <filesystem>
+
+#include "sbr/FileWrite.h"
 #include "sbr/KernelError.h"
 
 namespace sbr::geom {
@@ -75,14 +78,36 @@ Status writeGltf(const std::vector<GltfPart>& parts, const std::string& path, co
       }
       materials->SetShapeMaterial(label, found->second);
     }
-    RWGltf_CafWriter writer(TCollection_AsciiString(path.c_str()), binary ? Standard_True : Standard_False);
+    // docs/lanes/exchange2.md: written beside its place, then put there. A .gltf names its .bin after itself: the two are made
+    // under their own names in a folder of their own.
+    NewFile file(path);
+    if (const Status ready = file.ready(); !ready) return ready;
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::u8path(file.temp()), output = binary ? folder : folder / file.target().filename();
+    struct Tidy {
+      fs::path folder;
+      ~Tidy() {
+        std::error_code ignored;
+        if (!folder.empty()) fs::remove_all(folder, ignored);
+      }
+    } tidy{binary ? fs::path() : folder};
+    std::error_code error;
+    if (!binary && !fs::create_directory(folder, error)) return file.failed();
+    RWGltf_CafWriter writer(TCollection_AsciiString(output.u8string().c_str()), binary ? Standard_True : Standard_False);
     // The model: mm, Z up. glTF: metres, Y up (the writer turns it).
     writer.ChangeCoordinateSystemConverter().SetInputLengthUnit(0.001);
     writer.ChangeCoordinateSystemConverter().SetInputCoordinateSystem(RWMesh_CoordinateSystem_Zup);
     writer.SetMergeFaces(true);  // one primitive per object: fewer draw calls in the renderer
     TColStd_IndexedDataMapOfStringString info;
     info.Add("Author", "SketchBRep");
-    if (!writer.Perform(document, info, Message_ProgressRange())) return Status::failure("Could not write " + path);
+    if (!writer.Perform(document, info, Message_ProgressRange())) return file.failed(1);
+    if (binary) return file.commit();
+    for (const char* ending : {".bin", ".gltf"}) {  // the data first: a .gltf is not there before what it names
+      fs::path from = output, to = file.target();
+      if (std::string(ending) == ".bin") from.replace_extension(ending), to.replace_extension(ending);
+      fs::rename(from, to, error);
+      if (error) return Status::failure("「" + to.u8string() + "」に書けません：" + fileTrouble(error));
+    }
     return Status::success();
   } catch (const Standard_Failure& e) {
     return Status::failure(std::string("glTF export failed: ") + sbr::kernelMessage(e));

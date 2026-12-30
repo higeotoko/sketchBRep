@@ -279,14 +279,16 @@ class MainWindow : public QMainWindow, public ToolHost {
     QString file;          // the recovery model
     QString originalPath;  // the file it was being edited as ("" = untitled)
     QDateTime saved;
+    std::optional<FileStamp> seen{};  // that file as the session last saw it
   };
   // Recovery files of sessions that are no longer running (newest first).
   static std::vector<Recoverable> findRecoverable();
   static void discardRecovery(const Recoverable& r);
   // Opens it as unsaved changes to its original file (or untitled).
   bool recover(const Recoverable& r);
-  // Startup: asks whether to recover what an earlier session left.
-  void offerRecovery();
+  // Startup: asks whether to recover what an earlier session left. `opened`: the file the app was started with: only that
+  // file's work is asked about (what is left of others is said in the status bar).
+  void offerRecovery(const QString& opened = {});
   bool autosaveNow();
   // What the autosave timer does: the same, written on a thread of its own.
   void autosaveInBackground();

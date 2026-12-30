@@ -112,6 +112,7 @@ int main(int argc, char** argv) {
     // Lane fuzz2: once the loop runs, so what a broken file throws is caught there and does not end the program.
     QTimer::singleShot(0, &window, [&window, file = args.at(1)] {
       if (window.openFile(file)) window.startNewProject();
+      window.offerRecovery(file);  // docs/lanes/exchange2.md: after a crash a file double-clicked was opened as last saved, without a word
     });
   } else {
     window.startNewProject();  // lane wording (U-11): the selection tool, a timber wall, 申請図の工程 at 「1 敷地」

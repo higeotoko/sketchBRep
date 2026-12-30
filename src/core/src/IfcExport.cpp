@@ -7,8 +7,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
-#include <filesystem>
-#include <fstream>
 #include <functional>
 #include <map>
 #include <optional>
@@ -33,6 +31,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/BearingWall.h"
+#include "sbr/FileWrite.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
@@ -1589,11 +1588,7 @@ Result<IfcSummary> exportIfc(const Modeler& modeler, const std::string& path) {
   IfcSummary summary;
   const auto content = ifcText(modeler, name, &summary);
   if (!content) return R::failure(content.error());
-  std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
-  if (!file) return R::failure("Could not write the file");
-  file << content.value();
-  file.close();
-  if (!file) return R::failure("Could not write the file");
+  if (const Status written = writeWholeFile(path, content.value()); !written) return R::failure(written.message());
   return summary;
 }
 

@@ -1,4 +1,5 @@
 #include "sbr/geom/ShapeIO.h"
+#include "sbr/FileWrite.h"
 #include "sbr/InputGuard.h"
 #include "sbr/KernelError.h"
 
@@ -159,10 +160,10 @@ Status writeStep(const TopoDS_Shape& shape, const std::string& path) {
     if (writer.Transfer(shape, STEPControl_AsIs) != IFSelect_RetDone) {
       return Status::failure("STEP transfer failed");
     }
-    if (writer.Write(path.c_str()) != IFSelect_RetDone) {
-      return Status::failure("Could not write STEP file: " + path);
-    }
-    return Status::success();
+    NewFile file(path);
+    if (const Status ready = file.ready(); !ready) return ready;
+    if (writer.Write(file.temp().c_str()) != IFSelect_RetDone) return file.failed(1);
+    return file.commit("END-ISO-10303-21;");
   } catch (const Standard_Failure& e) {
     return Status::failure(std::string("STEP export failed: ") + sbr::kernelMessage(e));
   }
@@ -301,10 +302,10 @@ Status writeStepParts(const std::vector<NamedShape>& parts, const std::string& p
     Interface_Static::SetCVal("write.step.unit", "MM");
     Interface_Static::SetCVal("write.step.schema", "AP214IS");
     if (!writer.Transfer(document, STEPControl_AsIs)) return Status::failure("STEP transfer failed");
-    if (writer.Write(path.c_str()) != IFSelect_RetDone) {
-      return Status::failure("Could not write STEP file: " + path);
-    }
-    return Status::success();
+    NewFile file(path);
+    if (const Status ready = file.ready(); !ready) return ready;
+    if (writer.Write(file.temp().c_str()) != IFSelect_RetDone) return file.failed(1);
+    return file.commit("END-ISO-10303-21;");
   } catch (const Standard_Failure& e) {
     return Status::failure(std::string("STEP export failed: ") + sbr::kernelMessage(e));
   }

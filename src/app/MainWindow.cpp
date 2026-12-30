@@ -7217,6 +7217,9 @@ void MainWindow::startSession() {
   sessionLock_ = std::make_unique<QLockFile>(dir.filePath(id + QStringLiteral(".lock")));
   sessionLock_->setStaleLockTime(0);
   sessionLock_->tryLock(0);
+  // What a crash in the middle of an autosave left half written (never offered back): gone after a day.
+  for (const QFileInfo& half : dir.entryInfoList({QStringLiteral("*.sbr.*tmp"), QStringLiteral("*.sbr.part")}, QDir::Files))
+    if (half.lastModified().daysTo(QDateTime::currentDateTime()) >= 1) QFile::remove(half.absoluteFilePath());
   recoveryFile_ = dir.filePath(id + QStringLiteral(".sbr"));
   autosavedSequence_ = modeler_.document().sequence();
   autosaveTimer_ = new QTimer(this);
@@ -7233,6 +7236,16 @@ void MainWindow::setAutosaveMinutes(int minutes) {
     autosaveTimer_->start(autosaveMinutes_ * 60 * 1000);
   }
 }
+
+namespace {
+// What stands beside a recovery file: whose work it is, and that file as this window last saw it (docs/lanes/exchange2.md: what
+// is recovered must not go over what another wrote there meanwhile).
+QByteArray recoveryNote(const QString& original, const std::optional<FileStamp>& seen) {
+  nlohmann::json j = {{"original", utf8(original)}, {"saved", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}};
+  if (seen) j["seen"] = {{"size", seen->size}, {"time", seen->time}, {"hash", seen->hash}};
+  return QByteArray::fromStdString(j.dump());
+}
+}  // namespace
 
 bool MainWindow::autosaveNow() {
   if (recoveryFile_.isEmpty()) return false;
@@ -7255,9 +7268,7 @@ bool MainWindow::autosaveNow() {
   }
   QFile meta(recoveryFile_.chopped(4) + QStringLiteral(".json"));
   if (meta.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-    const nlohmann::json j = {{"original", utf8(currentPath_)},
-                              {"saved", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}};
-    meta.write(QByteArray::fromStdString(j.dump()));
+    meta.write(recoveryNote(currentPath_, currentPath_.isEmpty() ? std::nullopt : modeler_.fileSeen(utf8(currentPath_))));
   }
   autosavedSequence_ = document.sequence();
   statusBar()->showMessage(tr("自動保存しました（復旧用）"), 2500);
@@ -7285,8 +7296,9 @@ void MainWindow::autosaveInBackground() {
   const QString target = recoveryFile_;
   const QString part = recoveryFile_ + QStringLiteral(".part");
   const QString original = currentPath_;
+  const std::optional<FileStamp> seen = original.isEmpty() ? std::nullopt : modeler_.fileSeen(utf8(original));
   autosaving_ = true;
-  autosaveThread_ = std::thread([this, snapshot, sequence, generation, target, part, original] {
+  autosaveThread_ = std::thread([this, snapshot, sequence, generation, target, part, original, seen] {
     // Nothing may leave the thread (that ends the program): a failure is
     // reported like any other failed autosave, the recovery file kept.
     Status s = Status::failure("unknown error");
@@ -7300,7 +7312,7 @@ void MainWindow::autosaveInBackground() {
     }
     QMetaObject::invokeMethod(
         this,
-        [this, s, sequence, generation, target, part, original] {
+        [this, s, sequence, generation, target, part, original, seen] {
           autosaving_ = false;
           if (generation != recoveryGeneration_ || target != recoveryFile_) {
             QFile::remove(part);  // dropped meanwhile: not to come back
@@ -7321,9 +7333,7 @@ void MainWindow::autosaveInBackground() {
           }
           QFile meta(target.chopped(4) + QStringLiteral(".json"));
           if (meta.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            const nlohmann::json j = {{"original", utf8(original)},
-                                      {"saved", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}};
-            meta.write(QByteArray::fromStdString(j.dump()));
+            meta.write(recoveryNote(original, seen));
           }
           autosavedSequence_ = sequence;
           statusBar()->showMessage(tr("自動保存しました（復旧用）"), 2500);
@@ -7362,6 +7372,8 @@ std::vector<MainWindow::Recoverable> MainWindow::findRecoverable() {
       try {
         const nlohmann::json j = nlohmann::json::parse(meta.readAll().toStdString());
         r.originalPath = QString::fromStdString(j.value("original", std::string()));
+        if (const auto seen = j.find("seen"); seen != j.end())
+          r.seen = FileStamp{seen->value("size", std::uintmax_t{0}), seen->value("time", std::int64_t{0}), seen->value("hash", std::uint64_t{0})};
       } catch (...) {
       }
     }
@@ -7387,6 +7399,10 @@ bool MainWindow::recover(const Recoverable& r) {
   }
   startRecipeVerification();
   currentPath_ = r.originalPath;
+  // Its own file as it was then: written since by another window, it is asked about before it is saved over. (No note of
+  // it, from the version before: a file newer than the work recovered counts as changed.)
+  if (r.seen) modeler_.expectFile(utf8(r.originalPath), *r.seen);
+  else if (!r.originalPath.isEmpty() && QFileInfo(r.originalPath).lastModified() > r.saved) modeler_.expectFile(utf8(r.originalPath), {});
   modeler_.history().markDirty();  // not saved to its file yet
   setSelection({});
   viewport_->syncNow();
@@ -7395,15 +7411,28 @@ bool MainWindow::recover(const Recoverable& r) {
   updateTitle();
   // This session keeps it safe from now on; the old file can go.
   autosavedSequence_ = 0;
-  autosaveNow();
-  discardRecovery(r);
+  if (autosaveNow()) discardRecovery(r);  // (not when that failed, the disk full: it is the only copy)
+  if (!warnings.empty()) {
+    QStringList lines;
+    for (const auto& w : warnings) lines << QString::fromStdString(w);
+    QMessageBox::warning(this, tr("読み込み時の警告"), lines.join(QStringLiteral("\n")));
+  }
   setStatus(tr("前回の作業を復旧しました。保存すると %1 に書き込みます")
                 .arg(r.originalPath.isEmpty() ? tr("新しいファイル") : r.originalPath));
   return true;
 }
 
-void MainWindow::offerRecovery() {
-  const std::vector<Recoverable> found = findRecoverable();
+void MainWindow::offerRecovery(const QString& opened) {
+  std::vector<Recoverable> found = findRecoverable();
+  if (!opened.isEmpty()) {
+    const std::size_t all = found.size();
+    const QString file = QFileInfo(opened).canonicalFilePath();
+    found.erase(std::remove_if(found.begin(), found.end(), [&](const Recoverable& r) {
+      return r.originalPath.isEmpty() || QFileInfo(r.originalPath).canonicalFilePath() != file;
+    }), found.end());
+    if (found.empty() && all > 0)
+      setStatus(tr("正しく終了しなかった、ほかの作業が %1 件残っています。ファイルを選ばずにアプリを起動すると、復旧できます").arg(all));
+  }
   if (found.empty()) return;
   const Recoverable& newest = found.front();
   const QString what = newest.originalPath.isEmpty() ? tr("無題のモデル") : QFileInfo(newest.originalPath).fileName();
@@ -9616,7 +9645,27 @@ bool MainWindow::saveFile(const QString& path) {
   noteActivity(QStringLiteral("save: ") + QFileInfo(path).fileName());
   // Previous versions of the file stay as .bak1 .. .bakN.
   std::string backupProblem;
-  const Status s = modeler_.save(utf8(path), backupGenerations_, &backupProblem);
+  bool overChanged = false;
+  if (modeler_.changedOnDisk(utf8(path))) {  // docs/lanes/exchange2.md: the same file open in two windows
+    QMessageBox box(QMessageBox::Warning, tr("ほかで書き替えられたファイル"),
+                    tr("「%1」は、ここで開いた（保存した）後に、ほかのウィンドウかアプリが書き替えています（%2）。\n\n"
+                       "上書きすると、そちらの変更が消えます。まだ何も書いていません。")
+                        .arg(QFileInfo(path).fileName(), QLocale().toString(QFileInfo(path).lastModified(), QLocale::ShortFormat)),
+                    QMessageBox::NoButton, this);
+    box.setObjectName(QStringLiteral("changedOnDiskBox"));
+    box.setInformativeText(tr("別の名前で保存すれば、両方が残ります。上書きした時も、今あるファイルは「%1.bak1」に残します。").arg(QFileInfo(path).fileName()));
+    QPushButton* other = box.addButton(tr("別の名前で保存..."), QMessageBox::AcceptRole);
+    QPushButton* over = box.addButton(tr("上書きする"), QMessageBox::DestructiveRole);
+    QPushButton* stop = box.addButton(tr("やめる"), QMessageBox::RejectRole);
+    box.setDefaultButton(other);
+    box.setEscapeButton(stop);
+    box.exec();
+    if (box.clickedButton() == other) return saveAs();
+    if (box.clickedButton() != over) return false;
+    overChanged = true;
+  }
+  // The other's version stays as .bak1 even where no versions are kept.
+  const Status s = modeler_.save(utf8(path), overChanged ? std::max(1, backupGenerations_) : backupGenerations_, &backupProblem, overChanged);
   if (!backupProblem.empty()) reportError(QString::fromStdString(backupProblem));
   if (!s) {
     reportError(tr("保存できませんでした: %1").arg(QString::fromStdString(s.message())));
