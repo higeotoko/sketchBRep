@@ -849,7 +849,24 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   }
   double side = look.u1 + kBeside;
   if (r.ceiling && *r.ceiling > floor + 1.0) {
-    v.dimensions.push_back({gp_Pnt2d(side, floor), gp_Pnt2d(side, *r.ceiling), gp_Vec2d(4.0 * sp, 0), (r.sloped ? "平均CH=" : "CH=") + mm(*r.ceiling - floor)});
+    // Lane workset2 (例題N: the line of 「平均CH」 ended in the air, and the wall's two heights were on no sheet): under a sloped
+    // ceiling the height at each end of the wall; the average is in the room's words.
+    const auto heightAt = [&](double u) {
+      const double d = wallAt(u) - 0.5;
+      const gp_Pnt p = gp_Pnt(r.info.at.X(), r.info.at.Y(), 0).Translated(right * u + way * d);
+      auto z = slopedCeilingZ(*r.sloped, p.X(), p.Y());
+      // (the measured point is 0.5 inside: the corner itself, as the heading says it)
+      for (const double edge : {r.sloped->lowest, r.sloped->highest})
+        if (z && std::abs(*z - floor - edge) < 1.0) z = floor + edge;
+      return z;
+    };
+    const auto left = r.sloped ? heightAt(look.u0 + 0.5) : std::nullopt, end = r.sloped ? heightAt(look.u1 - 0.5) : std::nullopt;
+    if (left && end) {
+      v.dimensions.push_back({gp_Pnt2d(side, floor), gp_Pnt2d(side, *end), gp_Vec2d(4.0 * sp, 0), "CH=" + mm(*end - floor)});
+      if (std::abs(*left - *end) > 20.0) v.dimensions.push_back({gp_Pnt2d(look.u0, floor), gp_Pnt2d(look.u0, *left), gp_Vec2d(1.8 * sp, 0), "CH=" + mm(*left - floor)});
+    } else {
+      v.dimensions.push_back({gp_Pnt2d(side, floor), gp_Pnt2d(side, *r.ceiling), gp_Vec2d(4.0 * sp, 0), (r.sloped ? "平均CH=" : "CH=") + mm(*r.ceiling - floor)});
+    }
     side += 6.0 * sp;
   }
   for (const Seen& o : openings) {
@@ -1087,7 +1104,7 @@ std::vector<std::string> headOf(const House& house, const Room& r, const std::se
     return it == of.end() ? kOpen : it->second;
   };
   const bool noFloor = isVoidRoom(r.info.name, r.finish.use);  // lane drawreview7: as the 仕上げ表 (―（床なし）)
-  out.push_back(noFloor ? std::string("床 なし") : "床 " + code(house.codes.floorOf));
+  out.push_back(noFloor ? "床 なし（下の階の天井から 2 階の床までの縁の仕上げは " + kOpen + "。この図に描いていない）" : "床 " + code(house.codes.floorOf));
   std::string made;
   for (const std::string& w : walls) made += (made.empty() ? "" : "・") + w;
   if (bareWall || walls.empty()) made += (made.empty() ? "" : "・") + std::string("構成 ") + kOpen;
@@ -1256,6 +1273,12 @@ static std::vector<RoomPlan> roomsOfSheets(const Document& document, std::map<st
           if ((a.Y() > f.position.Y()) != (b.Y() > f.position.Y()) && f.position.X() < (b.X() - a.X()) * (f.position.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
         }
         if (in) {
+          // Lane workset2 (例題F・N: the 洗面 and the bath in one room): a room with as much again beside the unit is drawn.
+          double area = 0, own = 0;
+          const auto bath = f.outline();
+          for (std::size_t i = 0, j = r->outline.size() - 1; i < r->outline.size(); j = i++) area += (r->outline[j].X() * r->outline[i].Y() - r->outline[i].X() * r->outline[j].Y()) / 2;
+          for (std::size_t i = 0, j = bath.size() - 1; i < bath.size(); j = i++) own += (bath[j].X() * bath[i].Y() - bath[i].X() * bath[j].Y()) / 2;
+          if (bath.size() >= 3 && std::abs(area) > 1.8 * std::abs(own)) continue;
           unitBaths[r->level].push_back(r->info.name);
           return;
         }

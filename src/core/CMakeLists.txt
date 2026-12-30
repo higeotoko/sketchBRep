@@ -49,6 +49,7 @@ add_library(sbr_core STATIC
   src/SheetAgreement.cpp  # lane energyfix
   src/SiteFit.cpp  # lane sitefix1
   src/SiteFitWork.cpp  # lane drawpolish4
+  src/SiteFitFraming.cpp  # lane workset2
   src/SiteFitPlaces.cpp  # lane examplefix2
   src/VentOutlets.cpp  # lane drawpolish1
   src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来

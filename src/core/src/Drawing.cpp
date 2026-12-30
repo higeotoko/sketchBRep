@@ -7312,6 +7312,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             body = seen;  // (the mark is moved along it below: along what is drawn only)
           }
         }
+      // Lane workset2 (例題K: a beam across the line a 伏図 is parted at had its mark on one of the two sheets): on the other too, in
+      // the middle of what is drawn there.
+      if (spec.workInFull && spec.kind == ViewKind::Plan && spec.window && body.size() >= 3) {
+        const auto& w = *spec.window;
+        double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
+        for (const gp_Pnt2d& q : body) u0 = std::min(u0, q.X()), u1 = std::max(u1, q.X()), v0 = std::min(v0, q.Y()), v1 = std::max(v1, q.Y());
+        const bool level = std::min(u1 - u0, v1 - v0) < 400.0, out = pointed.X() < w[0] || pointed.X() > w[2] || pointed.Y() < w[1] || pointed.Y() > w[3];
+        u0 = std::max(u0, w[0]), u1 = std::min(u1, w[2]), v0 = std::max(v0, w[1]), v1 = std::min(v1, w[3]);
+        if (level && u1 > u0 && v1 > v0 && std::max(u1 - u0, v1 - v0) > 800.0) {
+          if (out) pointed = gp_Pnt2d((u0 + u1) / 2, (v0 + v1) / 2);
+          body = {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};  // (the mark is moved along it below: not off the sheet)
+        }
+      }
       view.members.push_back({pointed, mark + " " + part.at("section").get<std::string>(), std::move(body), role,
                               part.value("role_name", role),
                               part.contains("part_material") ? part.at("part_material").get<std::string>() : materialOf(role)});  // lane roofparts1
@@ -7835,7 +7848,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (spec.kind == ViewKind::Plan && !spec.framingPreset.empty())
       fits.erase(std::remove_if(fits.begin(), fits.end(),
                                 [&](const doc::SiteFit& f) {
-                                  return f.kind.rfind("joint_", 0) == 0 && std::none_of(f.ids.begin(), f.ids.end(), [&](const doc::ObjectId& id) {
+                                  static const std::set<std::string> kOfTimber = {"column_short", "stub_beam", "rafter_span", "beam_over_receiver"};  // lane workset2
+                                  return (f.kind.rfind("joint_", 0) == 0 || kOfTimber.count(f.kind)) && std::none_of(f.ids.begin(), f.ids.end(), [&](const doc::ObjectId& id) {
                                            const doc::Object* o = document.find(id);
                                            return o && selected(document, *o, spec, true);
                                          });

@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -1017,6 +1019,92 @@ void addFloorHatches(const Document& document, View& view, Sheet& s) {
   if (!places.empty()) view.calculationNotes.push_back("床下点検口（破線の□。大きさは記号）の中心：" + joinedWords(places) + "。開口の寸法・まわりの受け材は 未入力。");
 }
 
+// Lane workset2 (例題J: the 隅木's height on no sheet): the tops of the timbers that slope, at their two ends.
+void addSlopedTops(const Document& document, const ViewSpec& spec, View& view, const std::function<std::string(double)>& height) {
+  static const std::map<std::string, std::string> kNames = {{"hip_rafter", "隅木"}, {"valley_rafter", "谷木"}};
+  std::map<std::string, std::map<std::pair<long long, long long>, int>> ends;  // its name -> low, high -> how many
+  for (const Object& o : document.objects()) {
+    const auto name = kNames.find(attr(o, "kind"));
+    if (name == kNames.end() || attr(o, "display_only") == "true" || o.shape.IsNull() || !inScope(document, spec, o)) continue;
+    // Its line in plan: from the corner that is lowest to the one that is highest; the top is the highest corner at each end.
+    std::vector<gp_Pnt> corners;
+    for (TopExp_Explorer e(document.worldShape(o), TopAbs_VERTEX); e.More(); e.Next()) corners.push_back(BRep_Tool::Pnt(TopoDS::Vertex(e.Current())));
+    if (corners.size() < 4) continue;
+    const auto [a, b] = std::minmax_element(corners.begin(), corners.end(), [](const gp_Pnt& p, const gp_Pnt& q) { return p.Z() < q.Z(); });
+    gp_Vec along(gp_Pnt(a->X(), a->Y(), 0), gp_Pnt(b->X(), b->Y(), 0));
+    const double length = along.Magnitude();
+    if (length < 300.0) continue;
+    along.Normalize();
+    double low = -1e300, high = -1e300, from = 1e300, to = -1e300;
+    const auto at = [&](const gp_Pnt& p) { return gp_Vec(gp_Pnt(a->X(), a->Y(), 0), gp_Pnt(p.X(), p.Y(), 0)).Dot(along); };
+    for (const gp_Pnt& p : corners) from = std::min(from, at(p)), to = std::max(to, at(p));
+    for (const gp_Pnt& p : corners) {
+      if (at(p) < from + 100.0) low = std::max(low, p.Z());
+      if (at(p) > to - 100.0) high = std::max(high, p.Z());
+    }
+    ++ends[name->second][{std::llround(low), std::llround(high)}];
+  }
+  std::string all;
+  for (const auto& [name, each] : ends)
+    for (const auto& [z, count] : each)
+      all += (all.empty() ? "" : "　") + name + (each.size() > 1 || count > 1 ? " " + std::to_string(count) + " 本" : "") + " " + height(static_cast<double>(z.first)) + "（軒先の端）〜" +
+             height(static_cast<double>(z.second)) + "（棟側の端）";
+  if (!all.empty()) view.calculationNotes.push_back("斜めの材の上端（いちばん高い角、同じ ±0 から）：" + all + "。垂木の当たりの欠きは 未入力。");
+}
+
+// 「447.8」, 「455」.
+std::string decimal(double v) {
+  const long long tenths = std::llround(v * 10.0);
+  return std::to_string(tenths / 10) + (tenths % 10 ? "." + std::to_string(tenths % 10) : "");
+}
+
+// Lane workset2 (例題J: two pitches, one 「@」 in the table, and no place for the first): where the rafters of each side of a roof
+// begin and how far they are apart, measured from the model.
+void addRafterPlaces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
+  struct Row {
+    std::vector<double> at;  // across them, on the sheet
+    int axis = 0;            // what they are measured along: 0 the sheet's across, 1 its up
+    double from = 1e300, to = -1e300;  // their own reach, along them
+  };
+  std::map<std::string, Row> rows;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "rafter" || attr(o, "display_only") == "true" || !inScope(document, spec, o)) continue;
+    const auto b = boxOfObject(document, o);
+    if (!b) continue;
+    // Its side of the roof: the key without the rafter's own number (…/rafter/2/14, …/rafter/14/left).
+    std::string key = attr(o, "frame_key");
+    const auto rafter = key.find("/rafter/");
+    if (rafter == std::string::npos) continue;
+    const auto first = rafter + 8, slash = key.find('/', first);
+    if (slash == std::string::npos) key.resize(rafter);
+    else if (std::isdigit(static_cast<unsigned char>(key[slash + 1]))) key.resize(slash);
+    else key = key.substr(0, first) + key.substr(slash + 1);
+    const gp_Pnt2d p = s.uv(b->x0, b->y0, b->z0), q = s.uv(b->x1, b->y1, b->z0);
+    const bool upright = std::abs(q.X() - p.X()) < std::abs(q.Y() - p.Y());
+    Row& r = rows[key + (upright ? "|" : "-")];
+    r.axis = upright ? 0 : 1;
+    r.from = std::min({r.from, upright ? p.Y() : p.X(), upright ? q.Y() : q.X()}), r.to = std::max({r.to, upright ? p.Y() : p.X(), upright ? q.Y() : q.X()});
+    r.at.push_back(upright ? (p.X() + q.X()) / 2 : (p.Y() + q.Y()) / 2);
+  }
+  std::vector<std::string> each;
+  for (auto& [key, r] : rows) {
+    std::sort(r.at.begin(), r.at.end());
+    r.at.erase(std::unique(r.at.begin(), r.at.end(), [](double a, double b) { return b - a < 60.0; }), r.at.end());  // (pieces on one line)
+    if (r.at.size() < 3) continue;
+    std::map<long long, int> steps;  // to the tenth of a millimetre
+    for (std::size_t k = 0; k + 1 < r.at.size(); ++k) ++steps[std::llround((r.at[k + 1] - r.at[k]) * 10.0)];
+    const auto usual = std::max_element(steps.begin(), steps.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    const double pitch = static_cast<double>(usual->first) / 10.0;
+    int others = 0;
+    for (const auto& [step, n] : steps)
+      if (std::abs(static_cast<double>(step) / 10.0 - pitch) > 1.0) others += n;
+    std::string words = std::string(r.axis == 0 ? "図の左右に並ぶ垂木（" : "図の上下に並ぶ垂木（") + s.gridNear(1 - r.axis, r.from) + "〜" + s.gridNear(1 - r.axis, r.to) + "）：" + (r.axis == 0 ? "左" : "下") + "の端 " + s.nameAt(r.axis, r.at.front()) + " から @" + decimal(pitch) +
+                        (others ? "（間隔の違う所 " + std::to_string(others) + " か所）" : "");
+    if (std::find(each.begin(), each.end(), words) == each.end()) each.push_back(std::move(words));
+  }
+  if (!each.empty()) view.calculationNotes.push_back("垂木の割付（芯の位置）：" + joinedWords(each, 6, "／") + "。");
+}
+
 // Lane precut1: the 小屋伏図's heights and overhangs. The 桁's and the 小屋梁's tops (the others' by themselves), the 母屋's and
 // the 棟木's by line, from the 軸組図's ±0; how far the rafters and the 母屋 reach past the outer grid lines.
 void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
@@ -1024,7 +1112,7 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
     const double v = z - draw::detail::levelDatumZ(document);
     return std::abs(v) < 0.5 ? std::string("±0") : signedOffset(v);
   };
-  static const std::map<std::string, std::string> kNames = {{"eave_beam", "桁"}, {"roof_beam", "小屋梁"}, {"purlin", "母屋"}, {"ridge", "棟木"}};
+  static const std::map<std::string, std::string> kNames = {{"eave_beam", "桁"}, {"roof_beam", "小屋梁"}, {"purlin", "母屋"}, {"ridge", "棟木"}, {"rafter_hanger", "垂木掛け"}};
   std::map<std::string, std::map<long long, std::set<std::string>, std::greater<>>> tops;
   for (const Beam& b : beamsOf(document, spec, s, kNames)) {
     const gp_Pnt2d mid((b.r.x0 + b.r.x1) / 2, (b.r.y0 + b.r.y1) / 2);
@@ -1033,7 +1121,7 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
     tops[b.name][std::llround(b.z1)].insert(s.nameAt(b.family == 0 ? 1 : 0, b.c()));
   }
   std::vector<std::string> words;
-  for (const char* name : {"桁", "小屋梁", "棟木", "母屋"}) {
+  for (const char* name : {"桁", "小屋梁", "垂木掛け", "棟木", "母屋"}) {  // lane workset2: the 垂木掛け, the high end of a 下屋
     const auto it = tops.find(name);
     if (it == tops.end()) continue;
     std::vector<std::string> each;
@@ -1046,6 +1134,8 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
     for (const std::string& w : words) all += (all.empty() ? "" : "　") + w;
     view.calculationNotes.push_back("天端の高さ（軸組図の高さの印と同じ ±0 から）：" + all + "。");
   }
+  addSlopedTops(document, spec, view, height);  // lane workset2
+  addRafterPlaces(document, spec, view, s);
   Box2 reach;
   std::vector<Box2> ends;
   for (const Object& o : document.objects()) {

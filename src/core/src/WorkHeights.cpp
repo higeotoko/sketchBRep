@@ -96,6 +96,28 @@ draw::Table heightTable(const Document& document) {
     }
     if (std::abs(measure.groundZ - *gl) > 0.5) all.push_back({ground, measure.groundZ, "接地外周の測点から"});
   }
+  // Lane workset2 (例題F・K・N: the 下屋's 桁 and 垂木掛け, the 棟木 and the 庇 had no height on any sheet): a line for each height.
+  {
+    static const std::map<std::string, std::string> kTops = {{"eave_beam", "桁の上端"}, {"rafter_hanger", "垂木掛けの上端"}, {"ridge", "棟木の上端"}};
+    std::map<std::pair<std::string, long long>, int> tops;
+    for (const Object& o : document.objects()) {
+      const std::string kind = attr(o, "kind");
+      const bool lower = attr(o, "roof_zone") == "lower";
+      if (o.shape.IsNull() || !counted(document, o) || attr(o, "display_only") == "true" || !document.isVisible(o.id)) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+      if (kind == "canopy") {
+        all.push_back({(o.name.empty() ? std::string("庇") : o.name) + " の下端", lo.Z(), "上端はここから " + std::to_string(std::lround(hi.Z() - lo.Z())) + " mm 上（モデルの庇の全体。壁に付く所の仕口・下地は 未入力）", true});
+        continue;
+      }
+      const auto name = kTops.find(kind);
+      if (name == kTops.end() || std::max(hi.X() - lo.X(), hi.Y() - lo.Y()) < 1000.0) continue;
+      if (kind == "eave_beam" && !lower) continue;  // the main roof's: 軒桁の上端
+      ++tops[{(lower ? "下屋の" : "") + name->second, std::llround(hi.Z())}];
+    }
+    for (const auto& [key, count] : tops) all.push_back({key.first, static_cast<double>(key.second), "架構の材（" + std::to_string(count) + " 本）", true});
+  }
   std::set<std::string> earthRooms;
   for (const EarthFloorShape& e : earthFloorsIn(document)) {
     earthRooms.insert(e.room);
