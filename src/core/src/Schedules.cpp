@@ -8099,8 +8099,9 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
         // A stair arriving at this floor: its plan counts here too (the opening it needs is floor).
         const auto spec = stairInWorld(document, o);
         if (!spec || std::abs(spec->base + spec->rise - level.elevation) > 1.0) continue;
-        if (const auto made = geom::makeStair(*spec))
-          for (const auto& t : made->treads)
+        double riser = 0;  // (lane guispeed1: the treads alone)
+        if (const auto treads = geom::stairTreads(*spec, riser))
+          for (const auto& t : treads.value())
             if (const auto s = slice(t.outline)) floorParts.push_back(*s);
         stairsArriving = true;
       }
@@ -8287,10 +8288,12 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
   // Lane porch (docs/lanes/porch.md): porches and outside steps (Porch.h). The floor part (enclosed, or a recess deeper than
   // it is wide) is added to the lowest storey; the building part is joined below, in place of its canopy's own.
   const std::optional<TopoDS_Shape> storeysJoined = joined(storeyPlans);
+  std::optional<BRepClass3d_SolidClassifier> where;  // lane guispeed1: one for all the points (made for each, half of the areas' time)
+  if (storeysJoined) where.emplace(*storeysJoined);
   const PlanTest inBuilding = [&](double x, double y) {
-    if (!storeysJoined) return false;
-    BRepClass3d_SolidClassifier where(*storeysJoined, gp_Pnt(x, y, 0.5), 1e-3);
-    return where.State() == TopAbs_IN;
+    if (!where) return false;
+    where->Perform(gp_Pnt(x, y, 0.5), 1e-3);
+    return where->State() == TopAbs_IN;
   };
   const std::vector<PorchCount> porches = porchCounts(document, inBuilding);
   for (const PorchCount& c : porches) {
