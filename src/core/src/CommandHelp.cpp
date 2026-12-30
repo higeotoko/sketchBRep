@@ -498,7 +498,7 @@ std::string plainJsonError(const std::string& what) {
 }
 
 std::string nothingChanged(const std::string& command) {
-  return "モデルは変わっていません（" + command + "）：渡した値が今と同じか、当てはまる物がありませんでした。元に戻す 1 回も増えていません。";
+  return "モデルは変わっていません（" + command + "）：渡した値が今と同じか、当てはまる物が無いか、先に決める事が答えの中にあります（choices・status・confirm など）。元に戻す 1 回も増えていません。";
 }
 
 namespace {
