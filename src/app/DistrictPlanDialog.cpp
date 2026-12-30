@@ -27,6 +27,7 @@
 #include <nlohmann/json.hpp>
 
 #include "InputLinks.h"
+#include "KeptAnswers.h"
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "sbr/doc/DistrictPlan.h"
@@ -231,6 +232,17 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
     itemsForm->addRow(tr("垣又はさくの構造"), row);
     itemsForm->addRow(QString(), fenceText);
   }
+  // Lane mcpaudit2: two of the ordinance's items only MCP could give.
+  auto* greening = new QDoubleSpinBox(itemsGroup);
+  greening->setObjectName(QStringLiteral("districtGreening"));
+  greening->setRange(0, 100);
+  greening->setDecimals(1);
+  greening->setSuffix(QStringLiteral(" %"));
+  greening->setSpecialValueText(tr("未入力"));
+  auto* design = line(itemsGroup, "districtDesign", tr("条例の字のまま（例：屋根・外壁の色は落ち着いた色とする）"));
+  bool greeningNone = false, designNone = false;  // 「定めなし」, given through MCP: stays until a value is given
+  itemsForm->addRow(tr("緑化率の最低限度"), greening);
+  itemsForm->addRow(tr("形態又は意匠"), design);
   auto* notices = new QPlainTextEdit(itemsGroup);
   notices->setObjectName(QStringLiteral("districtNotificationOnly"));
   notices->setPlaceholderText(tr("計画書にあって条例に無い項目（届出で確認）。1 行に「項目｜字」"));
@@ -358,6 +370,10 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
     const json fence = mode(fenceMode, "fence");
     fenceRoadOnly->setChecked(fence.is_object() && fence.value("road_only", false));
     fenceText->setText(q(str(fence, "text")));
+    greeningNone = items.contains("greening_min_pct") && items.at("greening_min_pct").is_string();
+    greening->setValue(items.contains("greening_min_pct") && items.at("greening_min_pct").is_number() ? items.at("greening_min_pct").get<double>() : 0);
+    designNone = items.contains("design_text") && items.at("design_text") == "none";
+    design->setText(designNone ? QString() : q(str(items, "design_text")));
     QString lines;
     for (const json& n : d.value("notification_only", json::array()))
       lines += (lines.isEmpty() ? QString() : QStringLiteral("\n")) + q(str(n, "item") + "｜" + str(n, "text"));
@@ -372,7 +388,7 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
       straddleOther->setText(other == "outside" ? QString() : q(other));
       QStringList points;
       for (const json& pt : st.value("line", json::array()))
-        points << QStringLiteral("%1,%2").arg(pt[0].get<double>()).arg(pt[1].get<double>());
+        points << QStringLiteral("%1,%2").arg(pt[0].get<double>(), 0, 'g', 12).arg(pt[1].get<double>(), 0, 'g', 12);  // lane mcpaudit2: 6 digits moved it
       straddleLine->setText(points.join(QStringLiteral("; ")));
     }
     const json a = all.value("agreement", json::object());
@@ -382,6 +398,11 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
     aSource->setText(q(str(a.value("source", json::object()), "title")));
     enable();
     showRows();
+  };
+  const auto saved = [&] { return json::parse(doc::districtPlanJson(modeler_.document())); };
+  const auto savedItem = [&](const char* key) {
+    const json items = saved().value("district", json::object()).value("items", json::object());
+    return items.contains(key) ? items.at(key) : json();
   };
   const auto gather = [&]() -> json {
     json d{{"status", s(status->currentData().toString())}};
@@ -434,10 +455,16 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
       put(covMode, "max_coverage_pct", [&] { return json(cov->value()); });
       put(farMode, "max_far_pct", [&] { return json(farBox->value()); });
       put(fenceMode, "fence", [&] {
-        json o{{"open_required", true}, {"road_only", fenceRoadOnly->isChecked()}};
+        json o{{"road_only", fenceRoadOnly->isChecked()}};
+        const json was = savedItem("fence");  // lane mcpaudit2: false given through MCP stays
+        o["open_required"] = was.is_object() ? was.value("open_required", true) : true;
         if (!fenceText->text().trimmed().isEmpty()) o["text"] = s(fenceText->text());
         return o;
       });
+      if (greening->value() > 0) items["greening_min_pct"] = greening->value();  // lane mcpaudit2
+      else if (greeningNone) items["greening_min_pct"] = "none";
+      if (!design->text().trimmed().isEmpty()) items["design_text"] = s(design->text());
+      else if (designNone) items["design_text"] = "none";
       d["items"] = items;
       json list = json::array();
       for (const QString& l : notices->toPlainText().split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
@@ -456,8 +483,10 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
           const QStringList xy = pair.split(QLatin1Char(','));
           bool okX = false, okY = false;
           const double x = xy.size() == 2 ? xy[0].trimmed().toDouble(&okX) : 0, y = xy.size() == 2 ? xy[1].trimmed().toDouble(&okY) : 0;
-          if (okX && okY) points.push_back({x, y});
+          if (!okX || !okY) throw std::runtime_error(tr("境界線の点「%1」が読めません。x,y の数を ; で区切って入れます（mm）").arg(pair.trimmed()).toStdString());  // lane mcpaudit2
+          points.push_back({x, y});
         }
+        if (points.size() == 1) throw std::runtime_error(tr("境界線は 2 点から引けます（x,y; x,y）").toStdString());
         if (points.size() >= 2) st["line"] = points;
         d["straddle"] = st;
       }
@@ -468,12 +497,19 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
       a["consulted"] = s(aConsulted->currentData().toString());
     }
     if (a["status"] != "unchecked" && !aSource->text().trimmed().isEmpty()) a["source"] = {{"title", s(aSource->text())}};
-    return json{{"district", d}, {"agreement", a}};
+    return kept::districtPlan(json{{"district", d}, {"agreement", a}}, saved(), norths.size());  // lane mcpaudit2: what has no field stays
   };
   connect(status, &QComboBox::currentIndexChanged, &dialog, [&] { enable(); });
   connect(aStatus, &QComboBox::currentIndexChanged, &dialog, [&] { enable(); });
   connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, &dialog, [&] {
-    if (report(modeler_.setDistrictPlan(gather().dump()))) {
+    json written;
+    try {
+      written = gather();
+    } catch (const std::exception& e) {
+      reportError(QString::fromUtf8(e.what()));
+      return;
+    }
+    if (report(modeler_.setDistrictPlan(written.dump()))) {
       refreshPanels();
       setStatus(tr("地区計画・建築協定を残しました（Ctrl+Z で戻せます）"));
     }

@@ -45,7 +45,11 @@ Result<std::string> normalizeFitting(const std::string& text) {
   if (!in.is_object() || !in.contains("type") || !in.at("type").is_string())
     return Result<std::string>::failure("fitting needs {\"type\": ...}");
   const std::string type = in.at("type");
-  if (!kTypes.count(type)) return Result<std::string>::failure("Unknown fitting type: " + type);
+  if (!kTypes.count(type)) {
+    std::string known;  // lane mcpaudit2: what it may be
+    for (const auto& t : kTypes) known += (known.empty() ? "" : ", ") + std::string(t);
+    return Result<std::string>::failure("Unknown fitting type: " + type + " (one of " + known + ")");
+  }
   json out = {{"type", type}};
   auto choose = [&](const char* key, const char* a, const char* b, const char* fallback) -> bool {
     const std::string v = in.value(key, std::string(fallback));
@@ -476,7 +480,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       const double sillUp = onFloor ? given("threshold_height") : 0.0;
       const double foot = door ? sillUp + given("undercut") : 0.0;
       if (sillUp > 0 && given("threshold_width") > 0)
-        add(box(-w / 2 + kFrame, w / 2 - kFrame, z0, z0 + sillUp, (t - given("threshold_width")) / 2, (t + given("threshold_width")) / 2), "frame");
+        add(box(-w / 2 + kFrame, w / 2 - kFrame, z0, z0 + sillUp, mid - given("threshold_width") / 2, mid + given("threshold_width") / 2), "frame");  // (lane codereview15: under the leaf)
       if (const double cw = given("casing_width"), ct = given("casing_thickness"); cw > 0 && ct > 0 && !o.shape().raked()) {
         const bool outer = doc::Modeler::exteriorWallNormal(d, host).has_value();
         const double low = onFloor ? z0 : z0 - cw;

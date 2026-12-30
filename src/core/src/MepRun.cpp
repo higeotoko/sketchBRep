@@ -617,6 +617,9 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
   if (wanted("reheat")) {  // lane detailrest3: where the bath's 循環口 is given only: its place is the product's
     const Modeler::DeviceInfo* heater = first("water_heater");
     int open = 0;
+    // Lane codereview15: (f.reheat is of a house with a heater: without one, by the place given)
+    if (!heater && std::any_of(fixtures.begin(), fixtures.end(), [](const FixturePlumbing& f) { return f.details.reheatAt.has_value(); }))
+      out.notes.push_back("給湯器が無いので、追焚き管の案を作りませんでした");
     for (const FixturePlumbing& f : fixtures) {
       if (!f.reheat || !heater) continue;
       if (f.details.reheatAt) add("reheat", squarePath(heater->position, f.reheatEnd(), z0), heater->id, f.id);
@@ -828,7 +831,7 @@ std::string pipeRunsJson(const Document& document) {
   json clashes = json::array();  // lane detailrest3
   for (const PipeClash& c : pipeClashes(document))
     clashes.push_back({{"number", c.number}, {"run", c.run}, {"kind", c.kind}, {"member", c.member.empty() ? json(nullptr) : json(c.member)}, {"pipe", c.pipe},
-                       {"way", c.way}, {"what", c.memberWords}, {"place", c.place}, {"height", c.height}, {"to_decide", c.decide},
+                       {"way", c.way}, {"what", c.memberWords}, {"place", c.place}, {"height", c.height}, {"to_decide", c.decide}, {"sleeve", c.sleeve.empty() ? json(nullptr) : json(c.sleeve)}, {"sleeve_given", c.sleeveGiven},
                        {"at", {c.at.X(), c.at.Y(), c.at.Z()}}, {"inside_mm", std::round(c.inside)}, {"size_given", c.sized}});
   return json{{"runs", runs}, {"clashes", clashes}, {"drain_calculation", calc},
               {"drain_basis", {{"name", b.name}, {"source", b.source}, {"slopes", slopes}}}, {"systems", systems}}

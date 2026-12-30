@@ -13933,12 +13933,10 @@ void GuiPhase1::structureInputsFromTheScreen() {
   QCOMPARE(ground.surveyMethod, std::string("スクリューウエイト貫入試験"));
   QVERIFY(ground.allowableKNm2 && *ground.allowableKNm2 == 30.0);
   QCOMPARE(doc::structuralSpecsOf(m.document()).roofing, std::string("化粧スレート"));
-  // Three tabs changed: three undo steps.
+  // Three tabs changed by one OK: one undo step (lane mcpaudit2; three before).
   QVERIFY(m.undo());
   QVERIFY(doc::structuralSpecsOf(m.document()).empty());
-  QVERIFY(m.undo());
   QVERIFY(doc::foundationGroundOf(m.document()).empty());
-  QVERIFY(m.undo());
   QVERIFY(doc::Modeler::structuralMaterialsOf(m.document()).empty());
 }
 

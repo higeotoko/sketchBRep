@@ -760,9 +760,10 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
   // Lane detailrest3: the pipes drawn against the structure.
   if (const auto runs = serviceRunsIn(document); std::any_of(runs.begin(), runs.end(), [](const PipeRun& r) { return r.system != "power"; })) {
     const auto clashes = pipeClashes(document);
+    const auto given = std::count_if(clashes.begin(), clashes.end(), [](const PipeClash& c) { return c.sleeveGiven; });  // lane codereview15
     out.push_back({"", "配管と、基礎の立上り・柱・梁・耐力壁の当たり", "設備図（実施図）・" + std::string(kPipeClashTitle), clashes.empty() ? "未評価" : "要確認",
                    clashes.empty() ? "描いた配管の道筋に、当たる所は見つからなかった（保温材・継手は見ていない）"
-                                   : std::to_string(clashes.size()) + " か所：" + pipeClashSummary(clashes, 12) + "。通してよいかは構造の設計者が決める。道は自動では変えない"});
+                                   : std::to_string(clashes.size()) + " か所" + (given ? "（うち基礎のスリーブを入力済み " + std::to_string(given) + "）" : "") + "：" + pipeClashSummary(clashes, 12) + "。通してよいかは構造の設計者が決める。道は自動では変えない"});
   }
   // 11-4 配管設備の末端の連結先.
   {

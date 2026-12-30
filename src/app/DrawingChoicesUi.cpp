@@ -4,6 +4,7 @@
 // scales, the site plan's outer sizes and the levels' ±0 (doc::drawingChoiceKinds). Each change is one undo step; the
 // dialog draws the sheet again at once.
 #include "MainWindow.h"
+#include "UndoStep.h"
 #include "StatusGuide.h"  // lane uifix3: 「くわしく」
 
 #include <cmath>
@@ -51,8 +52,12 @@ void MainWindow::showSectionDrawingsDialog() {
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   if (dialog.exec() != QDialog::Accepted) return;
   int changed = 0;
-  for (const auto& [i, box] : boxes)
-    if (box->isChecked() != planes[i].drawing && modeler_.setSectionDrawing(i, box->isChecked())) ++changed;
+  {
+    UndoStep step(modeler_, "Section Drawings");  // lane mcpaudit2
+    for (const auto& [i, box] : boxes)
+      if (box->isChecked() != planes[i].drawing && modeler_.setSectionDrawing(i, box->isChecked())) ++changed;
+    step.keep();
+  }
   if (changed > 0) setStatus(tr("図面一式に出す断面を変えました（Ctrl+Z で戻せます）"));
   updateTitle();
 }

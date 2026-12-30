@@ -133,6 +133,7 @@ add_executable(sbr_core_tests
   test_fuzz2.cpp  # docs/lanes/fuzz2.md (what the reading of the commands found)
   test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
   test_mcpaudit1.cpp  # docs/lanes/mcpaudit1.md (what only the screen could do)
+  test_mcpaudit2.cpp  # docs/lanes/mcpaudit2.md (the screen and MCP side by side)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
   test_readfix.cpp  # docs/lanes/readfix.md (the permit set's sheets a person could not read or follow)
@@ -233,6 +234,7 @@ add_executable(sbr_core_tests
   test_beamgap4.cpp  # docs/lanes/beamgap3.md
   test_codereview5.cpp  # docs/lanes/codereview5.md
   test_codereview14.cpp  # docs/lanes/codereview14.md
+  test_codereview15.cpp  # docs/lanes/codereview15.md
   test_houses5.cpp  # docs/lanes/houses5.md
   test_houses6.cpp  # docs/lanes/houses6a.md
   test_wallpart1.cpp  # docs/lanes/wallpart1.md
@@ -1113,6 +1115,12 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_mcpaudit1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_mcpaudit1 COMMAND sbr_mcpaudit1_gui_tests)
   set_tests_properties(gui_mcpaudit1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_mcpaudit2_gui_tests test_mcpaudit2_gui.cpp
+                 ${PROJECT_SOURCE_DIR}/assets/materials/builtin/integration/materials.qrc)  # docs/lanes/mcpaudit2.md
+  set_target_properties(sbr_mcpaudit2_gui_tests PROPERTIES AUTOMOC ON AUTORCC ON)
+  target_link_libraries(sbr_mcpaudit2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_mcpaudit2 COMMAND sbr_mcpaudit2_gui_tests)
+  set_tests_properties(gui_mcpaudit2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uxwalk1_gui_tests test_uxwalk1_gui.cpp)  # docs/lanes/uxwalk1.md
   set_target_properties(sbr_uxwalk1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uxwalk1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

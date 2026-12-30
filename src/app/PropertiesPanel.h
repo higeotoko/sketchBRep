@@ -169,6 +169,7 @@ class PropertiesPanel : public QWidget {
   // docs/215: the insulation of the selected walls / slabs / roofs, and an opening's performance,
   // asked for in their dialogs.
   void insulationRequested();
+  void fittingTypeRemoved(const QString& name);  // lane mcpaudit2
   void openingPerformanceRequested(const doc::ObjectId& id, int index);
   // docs/lanes/energy1.md (A3-2 段1): an envelope input (key adjacent / method / earth_floor; "" back to the guess).
   void envelopeInputEdited(const doc::ObjectId& id, const QString& key, const QString& value);

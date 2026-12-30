@@ -632,6 +632,7 @@ void MainWindow::showAtticStorageDialog() {
       return;
     }
     setCell(k, 0, QString::fromStdString(s->name));
+    table->item(k, 0)->setData(Qt::UserRole, QString::fromStdString(s->wallFloor));  // lane mcpaudit2: no column of its own
     level->setCurrentText(QString::fromStdString(s->level));
     QStringList pts;
     for (const gp_Pnt& p : s->outline) pts << QStringLiteral("%1,%2").arg(p.X()).arg(p.Y());
@@ -746,6 +747,8 @@ void MainWindow::showAtticStorageDialog() {
         outline.push_back({x, y});
       }
       o["outline"] = outline;
+      if (const QString floor = table->item(k, 0) ? table->item(k, 0)->data(Qt::UserRole).toString() : QString(); !floor.isEmpty())
+        o["wall_floor"] = floor.toStdString();
       bool ok = false;
       for (const auto& [key, c] : {std::pair{"floor_z", 3}, std::pair{"h_max", 4}, std::pair{"h_avg", 5}, std::pair{"window_area_m2", 8}}) {
         const double v = cell(c).toDouble(&ok);

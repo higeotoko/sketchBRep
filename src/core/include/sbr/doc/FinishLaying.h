@@ -10,6 +10,7 @@
 
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Trsf.hxx>
 
 #include "sbr/draw/Drawing.h"
 
@@ -23,6 +24,9 @@ std::string layingAngleWord(double degrees);
 double layingAngle(const std::string& direction);  // degrees; "x" 0, "y" 90
 std::string layingDirectionLabel(const std::string& direction);  // 「図の左右」「図の上下」「斜め 45°」
 std::string finishLayingProblem(const RoomFinish& finish);       // why it cannot be kept; empty: it can
+// Lane codereview15: a room's "room_finish" (its JSON) as it is in the mirrored plan: a slanted way slants the other way, a corner is the
+// other one. `mirror`: in the world, across an upright plane.
+std::string mirroredLaying(const std::string& finish, const gp_Trsf& mirror);
 // Whether the words of a finish are of boards with a direction (フローリング, 縁甲板, 羽目板 …).
 bool boardedFinish(const std::string& words, bool ceiling);
 
