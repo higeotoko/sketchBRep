@@ -97,7 +97,15 @@ H は全部の紙が同じ。N・I・E の 3 枚を絵で見て、模様が大�
 
 ## 5. 試験
 
-（関係する core 試験を最終の版で流している所。結果は次の commit で書く）
+| 区分 | 何を | 結果 |
+|---|---|---|
+| 計算テスト済み | core 試験の全件（3,589 件。途中の版 `0996c8d6`） | 合格 3,552、飛ばし 27、不合格 10。3 件はこのレーンの物で直した（床の記号、試験の書き間違い、平面詳細図の注の区切り）。7 件は前からの物（下の 6） |
+| 計算テスト済み | 最終の版で、関係する試験の組（448 件：Workset3・Workset2・SiteFix・PlanDetail・Partial・Ceiling・Interior・FinishSpec1・GoldenSheets ほか） | 合格 |
+| 計算テスト済み | 新しい試験 `tests/test_workset3.cpp`（18 件。上に含む） | 合格 |
+| 計算テスト済み | 例題の照合 `check_examples.py`（1 の表の 20 を入れる前の版） | 8 軒とも落ちた物 0。`.sbr` の答えは base514 と同じ |
+| 計算テスト済み | `tools/lint/portable_cpp.py` | 0 件 |
+| GUI 自動確認済み | 最終の版で finishspec1・fitout1・interior1・ceiling・sitefix1b（Linux、Xvfb） | 合格 20、不合格 0、飛ばし 1（絵を書き出すだけの物） |
+| していない | 最終の版での core 全件、GUI の全件、Windows での確認、CI | このレーンでは流していない |
 
 ## 6. 残り
 
