@@ -41,6 +41,7 @@
 //   rafter_span            a rafter's span between its supports 1.5 times the roof's usual one or more (a 母屋 left out)
 //   beam_over_receiver     a 下屋's 小屋梁 higher than the 胴差 or 床梁 it goes into
 //   ceiling_hatch_beam     a 天井点検口 with a beam within 450 mm over it that leaves less than 400 mm open
+//   ceiling_hatch_light    (lane workset3) a light in the ceiling whose middle is less than 75 mm from a 天井点検口's edge
 //   stair_edge_open        600 mm or more of a stair hole's edge on the second floor with no wall and no rail (not where the stair comes up)
 //   tatami_thickness, ceiling_at_beams, insulation_no_layer   a thickness that is not given or has no place
 // and, already told by the check under its own name, for the sheets only:

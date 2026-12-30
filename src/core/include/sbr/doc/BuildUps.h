@@ -23,6 +23,7 @@ struct BuildUp {
   std::string insulation;
   std::vector<std::string> places;  // the storeys or the rooms, each once; a roof's: 「2FL の上」「下屋 1FL の上」
   bool insulationApart = false;     // lane drawreview5: its 外張り・内張り insulation is none of the layers (nor in their sum)
+  double insulationUnder = 0.0;     // lane workset3: a floor's 充填 insulation in none of its layers: between the timbers under them (its thickness)
   // Lane finishspec1: its layers one by one, outside or top first (a ceiling's: its board and its finish), for the 部位の構成図.
   struct Layer {
     std::string name, role;
@@ -42,6 +43,8 @@ struct BuildUps {
   std::vector<BuildUp> bareFloors;           // lane drawreview5: the floor slabs with none, by thickness (no symbol)
 };
 BuildUps buildUps(const Document& document);
+// Lane workset3: the closed rooms' names as the tables list them: with the storey where rooms of one name are on two (「トイレ（1FL）」).
+std::map<ObjectId, std::string> roomPlaceNames(const Document& document);
 // base499: what a floor slab with no layers is known to be made of: the frame's 床下地合板 lying in the slab's own thickness and
 // filling it from its underside, and the finish over them up to the FL (「床下地合板（架構）：構造用合板 特類 2級 12＋FL までの仕上げ 12」).
 // Empty when there is none, or they do not fill it so.

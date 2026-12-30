@@ -2,6 +2,7 @@
 #include "sbr/doc/JoineryElevations.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <set>
 
@@ -42,8 +43,25 @@ std::vector<std::string> broken(const std::string& text, double width) {  // `wi
   for (std::size_t p = 0; p < text.size();) {
     std::size_t next = p + 1;
     while (next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
-    if (!line.empty() && wordsWidth(line + text.substr(p, next - p), kWords) > width) out.push_back(line), line.clear();
-    line += text.substr(p, next - p);
+    // Lane workset3 (例題E AD3: 「LI」「XIL」): a word or a number of the Latin letters is not cut, unless it is a line long.
+    const auto latin = [&](std::size_t at) { return at < text.size() && (std::isalnum(static_cast<unsigned char>(text[at])) || text[at] == '.' || text[at] == '-'); };
+    if (latin(p)) {
+      std::size_t end = next;
+      while (latin(end)) ++end;
+      if ((p == 0 || !latin(p - 1)) && wordsWidth(text.substr(p, end - p), kWords) <= width) next = end;
+    }
+    const std::string piece = text.substr(p, next - p);
+    // Lane workset3 (例題H WD3: a line began with 「、」): what closes the word before hangs on its line.
+    static const std::set<std::string> closing = {"、", "。", "・", "）", "」", "】", "，", "．", "：", ")", ","};
+    if (!line.empty() && !closing.count(piece) && wordsWidth(line + piece, kWords) > width) {
+      // (例題E AD3: a line ended with 「（」): what opens the next word goes with it.
+      std::string opens;
+      for (const char* const o : {"（", "「", "【", "("})
+        if (const std::size_t n = std::string(o).size(); line.size() > n && line.compare(line.size() - n, n, o) == 0) opens = o;
+      line.resize(line.size() - opens.size());
+      out.push_back(line), line = opens;
+    }
+    line += piece;
     p = next;
   }
   if (!line.empty()) out.push_back(line);

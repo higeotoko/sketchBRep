@@ -9,11 +9,11 @@ json finishMaterialsJson(const doc::Document& document) {
     for (const doc::FinishUse& u : r.uses) uses.push_back({{"use", u.key}, {"part", u.part}, {"symbols", u.codes}, {"places", u.places}});
     one["uses"] = std::move(uses);
     for (const doc::FinishField& f : doc::finishFields()) {
-      const std::string& words = r.product.*(f.of);
-      one[f.key] = words;
-      if ((f.of == &doc::FinishProduct::size ? r.size() : words).empty() && f.of != &doc::FinishProduct::note) missing.push_back(f.key);
+      one[f.key] = r.product.*(f.of);
+      if (r.open(f)) missing.push_back(f.key);  // lane workset3: only what this kind of material has
     }
     one["missing"] = std::move(missing);
+    one["named_size"] = r.named;
     rows.push_back(std::move(one));
   }
   for (const doc::FinishEntry& e : list.unused) {
