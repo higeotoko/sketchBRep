@@ -380,3 +380,26 @@ TEST_F(WallFrame, SizesTheBeamsUnderUpperColumnsOrAsks) {
   for (const auto& b : beams) EXPECT_TRUE(b.at("status") == "chosen" || b.at("status") == "要確認") << b.dump();
 }
 
+// Lane guide2 (docs/lanes/guide2.md, 3 回目): a window moved with its columns leaves a frame made from the walls in step with
+// them (no 「架構を壁に合わせる」 to press); one column that could not give way, and it says so still.
+TEST_F(WallFrame, AWindowMovedWithItsColumnsLeavesTheFrameInStepWithTheWalls) {
+  house();
+  roofs();
+  make();
+  const auto stale = [&] { return ok("frame_from_walls").at("frames").at(0).value("stale", true); };
+  ASSERT_FALSE(stale());
+  int moved = 0;
+  for (const double by : {455.0, M, 1.5 * M, 2.5 * M, -300.0}) {
+    const json r = run("move_opening", {{"host", south1}, {"opening", 1}, {"by", {by, 0, 0}}});
+    if (!r.value("ok", false)) continue;
+    ++moved;
+    bool inTheWay = false;
+    for (const auto& s : r["result"].value("frame_followed", json::object()).value("stays", json::array())) inTheWay |= s.value("in_the_opening", false);
+    if (!inTheWay) {
+      EXPECT_FALSE(stale()) << by << " " << r["result"].dump().substr(0, 1500);
+    }
+    ok("undo");
+    EXPECT_FALSE(stale());
+  }
+  EXPECT_GE(moved, 3);
+}
