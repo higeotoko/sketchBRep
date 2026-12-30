@@ -93,9 +93,15 @@
 - `sbr_envelope_inputs_gui_tests` 13 本（新しい 3 本：候補を入れる、要る欄だけ出る、前回と今回・戻す）、`sbr_uxwalk1_gui_tests` 48 本、すべてパス。通信は偽物。
 - 絵は `SBR_ENERGY6_SHOTS=<フォルダ>` を付けて撮った。
 
+### CI（Linux、run 52771576049、`2d2166d3`）
+
+- 全体の判定は**失敗**。core は 3595 本中 7 本が落ち、GUI は 147 本すべてパス。新しい core の 13 本は落ちた中に無い。
+- 落ちた 7 本：`RefCompare3.TheFoundationUnderTheGroundIsOnTheConstructionSheetsOnly`、`LawSafe1Examples.TheRowsAreAsWritten` の e・f・g・j・k・n。
+- **枝の元 `8b6a4a7c` の CI（`lane/check`、run 52753235046）でも同じ 7 本が、同じ中身で落ちている**（失敗の文と、LawSafe1 の書き出し 729 行を比べて一致）。この枝の変更では増えていないので、ここでは直していない。
+
 ### していない事
 
-- **Windows 実機確認（人の操作）**、Windows のビルド、CI の結果の確認。
+- **Windows 実機確認（人の操作）**、Windows のビルド（この枝の CI では windows の仕事はとばされる）。
 - 国の Web プログラムへの実送信。
 
 ## 実送信で確かめる事（PC の担当、オーナーの同意の後）
