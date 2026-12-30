@@ -161,7 +161,7 @@ std::string pairs(const std::string& a, const std::string& b) { return a + "、"
 // Section along: treads from..to (their index from the piece's first nosing), the riser before each; `top`: the last riser goes to the floor.
 void tread(Sheet& s, const Parts& p, const Flight& f, double front, double over) {
   const double u0 = front - f.nosing, u1 = front + f.g;
-  s.timberEnd(u0, over - p.tread, u1, over);
+  s.finishEnd(u0, over - p.tread, u1, over);
 }
 void riser(Sheet& s, const Parts& p, double front, double low, double high, double into) {
   if (p.risers) s.plywood(front, low, front + p.riser, high + into);
@@ -295,7 +295,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         }
         // The floor's own edge: a board like a tread, its back lapped with the floor's boards.
         const double wide = 105.0;
-        s.timberEnd(-e.nosing, -p.tread, wide, 0);
+        s.finishEnd(-e.nosing, -p.tread, wide, 0);
         s.path({gp_Pnt2d(wide, -p.tread / 2), gp_Pnt2d(wide + 12, -p.tread / 2)}, false, kSeen);
         s.screw(wide * 0.6, 0, 0, -1, p.tread + 45);
         s.name(wide * 0.45, -p.tread * 0.4, {"上りきりの框（段鼻） " + given(p.edge)});
@@ -533,7 +533,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         d.breaks(s0, -p.tread - r, s0, low + s0 * slope), d.breaks(s1, r - p.tread, s1, low + s1 * slope);
         for (const double u : {-g * 0.5, g * 0.5}) {
           const double over_ = u < 0 ? 0 : r, to = u < 0 ? g * 0.5 : s1;
-          d.timberEnd(u - f.nosing, over_ - p.tread, to, over_);
+          d.finishEnd(u - f.nosing, over_ - p.tread, to, over_);
           d.screw(u + g * 0.3, over_, 0, -1, p.tread + 45), d.screw(u + g * 0.62, over_, 0, -1, p.tread + 45);
           if (p.risers) d.plywood(u, over_ - r, u + p.riser, over_ - p.tread);
         }

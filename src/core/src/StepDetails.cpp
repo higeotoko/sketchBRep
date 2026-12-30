@@ -107,8 +107,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
         if (kind == "foundation_earth_fill") {
           if (!run.empty()) {
             const double lo = std::max(run.front().lo, w[1]), hi = run.front().hi;
-            for (double u = w[0] + 40; u < std::min(-half, w[0] + 400); u += 75)  // the ground's mark
-              for (int n = 0; n < 3; ++n) s.line(u + n * 9.0, hi - 6, u + n * 9.0 - 14, hi - 22, kGrain);
+            s.mark({gp_Pnt2d(w[0], lo), gp_Pnt2d(-half, lo), gp_Pnt2d(-half, hi), gp_Pnt2d(w[0], hi)}, draw::MarkOf::Earth);
             if (hi - lo > 15) s.name(w[0] + 120, (lo + hi) / 2, {"埋め戻し（地業は基礎の図）"});
           }
           continue;
@@ -145,7 +144,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
       s.name(face + 7, (under + over) / 2, {"框の下の板（幕板） " + given(panelWords)});
     }
     // The step's board, whole at its size in the model, laid into the floor's edge.
-    s.timberEnd(-half, -tall, half, 0);
+    s.finishEnd(-half, -tall, half, 0);
     const double r = 5;  // its nose a little round
     s.clear(-half - 1, -r, -half + r, 1);
     Points nose;
@@ -185,7 +184,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
           s.path({gp_Pnt2d(b[0], foot(b[1])), gp_Pnt2d(b[2], foot(b[1])), gp_Pnt2d(b[2], b[3]), gp_Pnt2d(b[0], b[3])}, true, kSeen);
           s.name((b[0] + b[2]) / 2, (foot(b[1]) + b[3]) / 2, {"式台の受け " + given(v.words("platform_support"))});
         } else {
-          s.timberEnd(b[0], foot(b[1]), b[2], b[3]);
+          s.finishEnd(b[0], foot(b[1]), b[2], b[3]);
           if (b[2] - b[0] > b[3] - b[1]) front = b[0], topV = b[3], thick = b[3] - b[1];
         }
       }

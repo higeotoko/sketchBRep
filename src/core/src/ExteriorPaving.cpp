@@ -17,30 +17,13 @@ using namespace section_cells;
 constexpr double kReach = 44.0;  // mm on paper: how much of the surface is drawn, from its edge
 constexpr double kBand = 5.0;    // mm on paper: a layer whose thickness is not given
 
-enum class Pattern { Face, Bed, Base };
-
-// The strokes that tell one layer from the next (not a material's sign): thin lines, dots, crosses.
-void fillLayer(Page& p, Pattern pattern, double x0, double x1, double top, double bottom, double sp) {
-  const auto thin = [&](double ax, double az, double bx, double bz) { p.line(ax, az, bx, bz, 0.09).rgb = 0x808080; };
-  const double high = top - bottom;
-  if (pattern == Pattern::Face) {
-    for (double c = x0 + 2.0 * sp - high; c < x1; c += 4.0 * sp) {  // x = c + (z - bottom)
-      const double a = std::max(c, x0), b = std::min(c + high, x1);
-      if (b - a > 0.2 * sp) thin(a, bottom + (a - c), b, bottom + (b - c));
-    }
-    return;
-  }
-  const double every = pattern == Pattern::Bed ? 2.0 : 3.4;
-  bool odd = false;
-  for (double z = top - std::min(every / 2 * sp, high / 2); z > bottom + 0.4 * sp; z -= every * sp, odd = !odd)
-    for (double x = x0 + (odd ? 1.0 : 0.5) * every * sp; x < x1 - 0.5 * sp; x += every * sp) {
-      if (pattern == Pattern::Bed) {
-        p.dot(x, z, 0.18 * sp);
-      } else {
-        const double r = std::min(0.7 * sp, high / 3);
-        thin(x - r, z - r, x, z + r), thin(x, z + r, x + r, z - r), thin(x + r, z - r, x - r, z - r);
-      }
-    }
+// A layer's mark by what its words say it is (MaterialMark.h, lane marks1); None: by its name alone.
+draw::MarkOf materialOf(const std::string& words) {
+  const auto has = [&](const char* w) { return words.find(w) != std::string::npos; };
+  if (has("砕石") || has("割栗") || has("割ぐり") || has("クラッシャ")) return draw::MarkOf::Gravel;
+  if (has("コンクリート") && !has("ブロック") && !has("平板") && !has("アスファルト"))
+    return has("鉄筋") || has("メッシュ") || has("金網") ? draw::MarkOf::Concrete : draw::MarkOf::PlainConcrete;
+  return draw::finishMarkOf(words);
 }
 
 std::optional<Cell> pavingCell(const ExteriorWork& w, double sp) {
@@ -55,7 +38,6 @@ std::optional<Cell> pavingCell(const ExteriorWork& w, double sp) {
     const char* name;
     std::string words;
     double thickness;
-    Pattern pattern;
   };
   double z = 0, right = end;
   struct Told {
@@ -64,8 +46,9 @@ std::optional<Cell> pavingCell(const ExteriorWork& w, double sp) {
   };
   std::vector<Told> told;  // from the top down: each layer's words, spread where the layers are thinner than their words
   double jointFrom = 0, jointTo = 0;
-  for (const Layer& l : {Layer{"表層", w.finish, w.thicknessMm, Pattern::Face}, Layer{"下地", w.bed, w.bedMm, Pattern::Bed}, Layer{"砕石", w.base, w.baseMm, Pattern::Base}}) {
-    const bool face = l.pattern == Pattern::Face;
+  for (const Layer& l : {Layer{"表層", w.finish, w.thicknessMm}, Layer{"下地", w.bed, w.bedMm}, Layer{"砕石", w.base, w.baseMm}}) {
+    const bool face = l.name == std::string("表層");
+    const draw::MarkOf material = materialOf(l.words);
     if (!face && l.words.empty() && l.thickness <= 0) {
       missing(l.name);
       continue;
@@ -75,10 +58,10 @@ std::optional<Cell> pavingCell(const ExteriorWork& w, double sp) {
     if (face && w.jointWidthMm > 0) {  // one joint, through the face
       jointFrom = 0.45 * end - w.jointWidthMm / 2, jointTo = jointFrom + w.jointWidthMm;
       p.line(jointFrom, z, jointFrom, bottom, 0.25), p.line(jointTo, z, jointTo, bottom, 0.25);
-      fillLayer(p, l.pattern, 0, jointFrom, z, bottom, sp);
+      addMark(c, 0, bottom, jointFrom, z, material, sp);
       from = jointTo;
     }
-    fillLayer(p, l.pattern, from, end, z, bottom, sp);
+    addMark(c, from, bottom, end, z, material, sp);
     if (face) {
       p.line(0, z, end, z, 0.5);
     }
@@ -107,14 +90,14 @@ std::optional<Cell> pavingCell(const ExteriorWork& w, double sp) {
     c.items.push_back(std::move(words));
   }
   // What it lies on.
-  for (double x = 1.0 * sp; x < end; x += 2.5 * sp) p.line(x, z, x - 1.0 * sp, z - 1.0 * sp);
+  addMark(c, draw::groundMark({{0, z}, {end, z}}, sp), draw::MarkOf::Ground);
   c.bottom = std::min(z, told.empty() ? z : told.back().shown) - 2.0 * sp;
   // Its edge: the 縁石 by its two sizes, its top level with the face; the ground beside it.
   double edge = 0;
   if (w.curbWidthMm > 0 && w.curbHeightMm > 0) {
     edge = -w.curbWidthMm;
     p.box(edge, -w.curbHeightMm, 0, 0, 0.5);
-    p.line(edge, 0, 0, -w.curbHeightMm, 0.13), p.line(edge, -w.curbHeightMm, 0, 0, 0.13);
+    addMark(c, edge, -w.curbHeightMm, 0, 0, materialOf(w.curb), sp);
     level(c, edge, 0, 0, 4.0 * sp, sp);
     upright(c, edge, -w.curbHeightMm, 0, -6.0 * sp, sp);
     c.bottom = std::min(c.bottom, -w.curbHeightMm - 2.0 * sp);
@@ -128,8 +111,7 @@ std::optional<Cell> pavingCell(const ExteriorWork& w, double sp) {
     missing("縁石の有無");
   }
   const double outer = edge - 14.0 * sp;
-  p.line(outer, 0, edge, 0, 0.35);
-  for (double x = outer + 1.0 * sp; x < edge - 0.5 * sp; x += 2.5 * sp) p.line(x, 0, x - 1.0 * sp, -1.0 * sp);
+  groundLine(c, outer, edge, sp);
   c.left = std::max(c.left, -outer + 2.0 * sp);
   c.right = std::max(c.right, right);
   c.top = std::max(c.top, 4.0 * sp);
@@ -177,7 +159,7 @@ std::vector<ExteriorSectionSheet> exteriorPavingSheets(const Document& document)
     setUpSheet(out[k], std::string(kExteriorPavingTitle) + (k ? " " + std::to_string(k + 1) : std::string()), sp);
     auto& notes = out[k].view.calculationNotes;
     notes = {"符号は外構図・外構表と同じ。人が入れた厚さだけを寸法にした図で、「未入力」の物は、造る前に決める。端の折れ線は、その先に続く所。",
-             "層の中の線・点・三角は、層を見分けるための印で、材料の記号ではない。",
+             "層の中の印は、名前から材料が分かる物だけに付けた（凡例）。印の無い層は名前を見る。",
              "車の重さや地盤に対して厚さが足りるかは見ていない（未評価）。"};
     if (!undrawn.empty()) notes.push_back("厚さが 1 つも未入力で、描いていない物：" + undrawn + "。");
   }

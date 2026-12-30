@@ -3623,6 +3623,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 d += l.thickness;
               }
             }
+          } else if (const auto board = o.attributes.find("kind"); !usage && markedCut && std::abs(n.Z()) < 0.5 && board != o.attributes.end() &&
+                                                                   board->second == "floor_sheathing") {
+            // Lane marks1: the floor's plywood cut upright: the sheets' lines (at 1:10 and larger, below).
+            const Bnd_Box box = geom::exactBounds(worldCopy());
+            const double top = box.CornerMax().Z();
+            acrossOf = [top](const gp_Pnt& w) { return top - w.Z(); };
+            bands.push_back({0.0, top - box.CornerMin().Z(), patternOf(MarkOf::Plywood)});
           } else if (const auto k = o.attributes.find("kind"); !usage && k != o.attributes.end() && o.attributes.count("frame_key") &&
                                                                  !o.attributes.count("display_only")) {
             // Lane structdraw (A-6): a frame member cut (土台・桁・胴差・梁・柱・垂木 ...) is structural timber: its cut

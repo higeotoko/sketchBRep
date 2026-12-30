@@ -68,6 +68,8 @@ struct RebarCorner1 : testing::Test {
       const std::string which = what + " " + s.view.spec.title;
       draw::SheetSpec spec;
       spec.scale = s.view.spec.paperScale, spec.paper = "A3", spec.frame = true;
+      EXPECT_TRUE(s.view.hatchPatterns.count(7)) << which << ": the concrete's mark in the legend (lane marks1)";
+      EXPECT_TRUE(std::none_of(s.view.items.begin(), s.view.items.end(), [](const auto& i) { return i.kind == draw::Item::Kind::Fill && i.rgb == 0xFFFFFF; })) << which;
       const auto made = draw::layoutSheet(s.view, spec);
       EXPECT_TRUE(bool(made)) << which << ": " << made.error();
       if (!made) continue;
