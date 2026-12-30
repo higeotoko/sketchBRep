@@ -15,6 +15,7 @@
 #include <gp_Pln.hxx>
 
 #include "FoundationSectionDraw.h"
+#include "FoundationStems.h"
 #include "RebarPanels.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/SiteFit.h"
@@ -140,6 +141,7 @@ std::vector<StemNode> stemNodes(const Document& document, const std::string& pla
   for (const Meet& m : meets) {
     StemNode n;
     n.at = m.at;
+    if (!m.arms.empty()) n.along = gp_Dir2d(m.arms[0].way);
     const auto opposite = [&](const Arm& a) { return std::any_of(m.arms.begin(), m.arms.end(), [&](const Arm& b) { return a.way.Dot(b.way) < -0.99; }); };
     if (m.arms.size() == 2 && !opposite(m.arms[0])) {
       n.kind = StemNode::Kind::Corner;
@@ -235,9 +237,11 @@ struct Stem {
 Stem stemOf(const Plan& plan, double width) {
   Stem s;
   s.width = width;
-  StemPiece piece = plan.piece(width);
+  // How deep the bars lie from the faces: a stem's width alone settles it, as high as it may be and wherever it stands.
+  const bool asOuter = std::abs(width - plan.outer.stem) <= std::abs(width - plan.inner.stem);
+  StemPiece piece = asOuter ? plan.outer : plan.inner;
   StemBars other;
-  const StemBars* bars = &plan.made(width);
+  const StemBars* bars = asOuter ? &plan.outerBars : &plan.innerBars;
   if (std::abs(piece.stem - width) > 0.6) piece.stem = width, other = stemBars(piece, plan.bars), bars = &other;
   s.mains = depthsOf(piece, *bars, "top");
   if (const auto v = plan.bar("vertical")) {
@@ -604,10 +608,25 @@ std::vector<std::string> jointNotes(const Document& document, const Plan& plan) 
   return out;
 }
 
+namespace {
+// Lane drawfix3: a mat ends at a corner of the house that sticks out: of the four places round the crossing one alone is on it. Where
+// two interior stems meet, or where the house turns inwards, it goes on and its bars with it.
+bool slabEndsAt(const FoundationStems& stems, const StemNode& n) {
+  int on = 0;
+  const double off = std::max(n.through, n.other) / 2 + 20;
+  for (const double a : {0.25, 0.75, 1.25, 1.75}) {
+    const double turn = std::atan2(n.along.Y(), n.along.X()) + a * M_PI;
+    on += stems.within(n.at.X() + off * std::sqrt(2.0) * std::cos(turn), n.at.Y() + off * std::sqrt(2.0) * std::sin(turn)).value_or(false);
+  }
+  return on == 1;
+}
+}  // namespace
+
 void basePanels(const Document& document, const Plan& plan, std::vector<Make>& out) {
+  const FoundationStems stems(document, plan.id);
   std::vector<StemNode> corners;
   for (StemNode& n : stemNodes(document, plan.id))
-    if (n.kind == StemNode::Kind::Corner) corners.push_back(std::move(n));
+    if (n.kind == StemNode::Kind::Corner && (!plan.mat || slabEndsAt(stems, n))) corners.push_back(std::move(n));
   if (!corners.empty()) out.push_back([plan, corners](double scale) { return plan.mat ? matCornerPanel(plan, corners, scale) : footingCornerPanel(plan, corners, scale); });
   if (plan.mat) out.push_back([plan](double scale) { return slabLapPanel(plan, scale); });
 }

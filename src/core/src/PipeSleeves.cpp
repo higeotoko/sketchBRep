@@ -18,6 +18,8 @@
 #include <gp_Lin.hxx>
 #include <nlohmann/json.hpp>
 
+#include "DrainHeights.h"
+#include "FoundationStems.h"
 #include "MarkPlacing.h"
 #include "PrecutTables.h"
 #include "sbr/doc/Counted.h"
@@ -166,6 +168,7 @@ struct Passage {
 struct Plan {
   double top = 0, stem = 150;
   std::vector<Passage> passages;
+  std::shared_ptr<FoundationStems> stems;  // lane drawfix3
 };
 
 // What stands or opens near a sleeve, by name. For one through a stem: along the stem; through a slab: the columns only.
@@ -180,13 +183,14 @@ void tellNear(PipeSleeve& s, double half, const std::vector<Upright>& uprights, 
       for (const Passage& w : p.passages) {
         const double dx = s.at.X() - w.x, dy = s.at.Y() - w.y, along = dx * w.ax + dy * w.ay, across = -dx * w.ay + dy * w.ax;
         const double off = std::abs(along) - w.width / 2 - half;
-        if (std::abs(across) <= line && std::abs(s.way.X() * w.ax + s.way.Y() * w.ay) < 0.9 && off < kSleevePassageMm) addOnce(s.close, off < 0.5 ? std::string("人通口の幅の中") : "人通口の端から " + thousands(off) + " mm");
+        if (std::abs(across) <= line && std::abs(s.way.X() * w.ax + s.way.Y() * w.ay) < 0.9 && off < kSleevePassageMm)
+          s.inPassage = s.inPassage || off < 0.5, addOnce(s.close, off < 0.5 ? std::string("人通口の幅の中") : "人通口の端から " + thousands(off) + " mm");
       }
   double column = 1e300, bolt = 1e300;
   for (const Upright& u : uprights) {
     const double dx = std::max({u.x0 - s.at.X(), s.at.X() - u.x1, 0.0}), dy = std::max({u.y0 - s.at.Y(), s.at.Y() - u.y1, 0.0});
     if (u.bolt) {
-      if (s.upright()) continue;
+      if (s.upright() || !s.open.empty()) continue;  // (lane drawfix3: no height, no distance from a bolt)
       const double down = std::max({u.z0 - s.at.Z(), s.at.Z() - u.z1, 0.0}), plan = std::hypot(dx, dy);
       const bool onLine = std::abs((u.x0 + u.x1) / 2 - s.at.X()) <= line || std::abs((u.y0 + u.y1) / 2 - s.at.Y()) <= line;
       if (onLine) bolt = std::min(bolt, std::hypot(plan, down) - half);
@@ -198,11 +202,27 @@ void tellNear(PipeSleeve& s, double half, const std::vector<Upright>& uprights, 
   if (bolt < kSleeveBoltMm) addOnce(s.close, bolt < 0.5 ? std::string("アンカーボルトに当たる") : "アンカーボルトから " + thousands(bolt) + " mm");
 }
 
+constexpr const char* kSleeveOverGround = "排水管が外の地面より上に出る";  // lane drawfix3
+
+std::optional<double> groundOf(const Document& document) {
+  std::optional<double> ground = groundLevelStudy(document).glZ;
+  if (!ground)
+    for (const FloorLevel& l : document.settings().levels)
+      if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) ground = l.elevation;
+  return ground;
+}
+
 PipeSleeves made(const Document& document) {
   PipeSleeves out;
   std::vector<PipeRun> runs;
+  std::map<ObjectId, DrainHeights> heights;  // lane drawfix3: a drain is where its slope takes it, not where its line is drawn
   for (PipeRun& r : serviceRunsIn(document))
-    if (r.system != "power" && r.points.size() >= 2) runs.push_back(std::move(r));
+    if (r.system != "power" && r.points.size() >= 2) {
+      DrainHeights h = drainHeights(document, r);
+      r.points = h.points;
+      heights.emplace(r.id, std::move(h));
+      runs.push_back(std::move(r));
+    }
   if (runs.empty()) return out;
   const std::vector<Concrete> concrete = concreteOf(document);
   if (concrete.empty()) return out;
@@ -236,6 +256,11 @@ PipeSleeves made(const Document& document) {
       if (std::find(same->s.runs.begin(), same->s.runs.end(), r.id) == same->s.runs.end()) same->s.runs.push_back(r.id);
       same->parts.insert(span.parts.begin(), span.parts.end());
       same->systems.insert(r.system);
+      const DrainHeights& h = heights.at(r.id);
+      if (!same->s.upright()) {
+        if (same->s.open.empty()) same->s.open = h.open;
+        same->s.worked = same->s.worked || h.worked;
+      }
       addOnce(same->s.pipes, pipeWords(r));
       addOnce(same->sleeves, r.sleeve);
       addOnce(same->bars, r.sleeveBars);
@@ -258,6 +283,7 @@ PipeSleeves made(const Document& document) {
     const json plan = json::parse(attr(root, "foundation_plan"), nullptr, false);
     if (!plan.is_object() || !plan.contains("inputs") || !plan.at("inputs").is_object()) continue;
     Plan p;
+    p.stems = std::make_shared<FoundationStems>(document, root.id);
     p.top = plan.value("top_z", 0.0), p.stem = plan.at("inputs").value("stem_width", 150.0);
     const json rows = foundationPassageRows(plan);
     for (const json& w : rows)
@@ -271,11 +297,20 @@ PipeSleeves made(const Document& document) {
     const long long ra = std::llround(a.s.at.Y() / 50.0), rb = std::llround(b.s.at.Y() / 50.0);
     return ra != rb ? ra > rb : std::abs(a.s.at.X() - b.s.at.X()) > 1.0 ? a.s.at.X() < b.s.at.X() : a.s.at.Z() > b.s.at.Z() + 0.5;
   });
+  const std::optional<double> ground = groundOf(document);
   for (Found& f : found) {
     f.s.no = static_cast<int>(out.sleeves.size()) + 1;
     f.s.part = joined({f.parts.begin(), f.parts.end()}, "・");
     f.s.sleeve = joined(f.sleeves, "／"), f.s.bars = joined(f.bars, "／");
     tellNear(f.s, std::max(f.pipe, f.sleeve) / 2, uprights, plans);
+    // Lane drawfix3: a drain out of the house over the ground: through a stem on its outside.
+    if (ground && f.systems.count("drain") && !f.s.upright() && f.s.open.empty())
+      if (const double over = f.s.at.Z() + f.pipe / 2 - *ground; over > 0.5)
+        for (const Plan& p : plans)
+          if (const auto stem = p.stems->at(f.s.at, f.s.way); stem && stem->outer.value_or(false)) {
+            addOnce(f.s.close, kSleeveOverGround + std::string("（管の上端が GL＋") + thousands(over) + " mm）");
+            break;
+          }
     if (f.systems.size() > 1) f.s.close.push_back("違う管が同じ所");
     if (f.sleeve > 0 && f.pipe > 0 && f.sleeve <= f.pipe) f.s.close.push_back("スリーブが管の径以下");
     out.sleeves.push_back(std::move(f.s));
@@ -283,13 +318,6 @@ PipeSleeves made(const Document& document) {
   return out;
 }
 
-std::optional<double> groundOf(const Document& document) {
-  std::optional<double> ground = groundLevelStudy(document).glZ;
-  if (!ground)
-    for (const FloorLevel& l : document.settings().levels)
-      if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) ground = l.elevation;
-  return ground;
-}
 std::string signedWhole(double v) { return std::abs(v) < 0.5 ? std::string("±0") : (v > 0 ? "+" : "−") + thousands(std::abs(v)); }
 std::optional<double> topOver(const Document& document, double z) {
   std::optional<double> top;
@@ -376,16 +404,21 @@ draw::Table pipeSleeveTable(const Document& document) {
   out.headers = {"番号", "管", "貫く所", "位置（通り芯から）", "芯の高さ（GL から）", "基礎天端から", "スリーブの径", "補強筋", "要確認"};
   const std::optional<double> ground = groundOf(document);
   const auto orNot = [](const std::string& s) { return s.empty() ? std::string("未入力") : s; };
-  bool near = false;
+  bool near = false, open = false, worked = false;
   for (const PipeSleeve& s : all.sleeves) {
     const std::optional<double> top = topOver(document, s.at.Z());
+    open = open || !s.open.empty(), worked = worked || s.worked;
     out.rows.push_back({s.name(), joined(s.pipes, "・"), s.part, gridPlace(document, s.at.X(), s.at.Y()),
-                        s.upright() ? std::string("縦に貫く") : ground ? signedWhole(s.at.Z() - *ground) : std::string("未入力"),
-                        s.upright() ? std::string("―") : top ? signedWhole(s.at.Z() - *top) : std::string("未入力"), orNot(s.sleeve), orNot(s.bars),
+                        s.upright() ? std::string("縦に貫く") : !s.open.empty() ? "未入力（" + s.open + "）" : ground ? signedWhole(s.at.Z() - *ground) + (s.worked ? "（計算）" : "") : std::string("未入力"),
+                        s.upright() ? std::string("―") : top && s.open.empty() ? signedWhole(s.at.Z() - *top) : std::string("未入力"), orNot(s.sleeve), orNot(s.bars),
                         s.close.empty() ? std::string("―") : joined(s.close, "・")});
     near = near || !s.close.empty();
   }
-  out.notes.push_back("描いた配管の線と基礎のコンクリートが交わる所です。高さは管の芯で、線を水平に描いた管は勾配を含みません。");
+  out.notes.push_back("描いた配管の線と基礎のコンクリートが交わる所です。高さは管の芯です。");
+  // Lane drawfix3
+  if (worked) out.notes.push_back("（計算）の高さは、ますの管底から、管の勾配と長さで出した値です（管の半径は、呼びの径の半分）。");
+  if (open)
+    out.notes.push_back("高さが未入力の排水管は、線を水平に描いてあるだけです。勾配と、つなぐますの管底を入れる（または、線を勾配のとおりに描く）と、高さが出ます。それまでは、地面・鉄筋・アンカーボルトとの上下の関係は未評価です。");
   out.notes.push_back("防湿コンクリート・土間の貫通は、この表に入れていません。");
   if (near)
     out.notes.push_back("要確認は、スリーブ（無ければ管）の縁から、人通口の端 " + thousands(kSleevePassageMm) + "・柱 " + thousands(kSleeveColumnMm) + "・アンカーボルト " +
@@ -415,8 +448,12 @@ std::string pipeSleevesJson(const Document& document) {
     const std::optional<double> top = topOver(document, s.at.Z());
     json row = {{"no", s.name()}, {"part", s.part}, {"at", json::array({s.at.X(), s.at.Y(), s.at.Z()})}, {"place", gridPlace(document, s.at.X(), s.at.Y())},
                 {"upright", s.upright()}, {"length", s.length}, {"runs", s.runs}, {"pipes", s.pipes}, {"sleeve", s.sleeve}, {"sleeve_bars", s.bars}, {"near", s.close}};
-    row["from_ground"] = ground ? json(s.at.Z() - *ground) : json(nullptr);
-    row["from_top"] = top ? json(s.at.Z() - *top) : json(nullptr);
+    const bool known = s.open.empty();  // lane drawfix3
+    row["from_ground"] = ground && known ? json(s.at.Z() - *ground) : json(nullptr);
+    row["from_top"] = top && known ? json(s.at.Z() - *top) : json(nullptr);
+    row["height"] = s.upright() ? "upright" : !known ? "open" : s.worked ? "worked_out" : "drawn";
+    if (!known) row["height_open"] = s.open;
+    row["in_passage"] = s.inPassage;
     sleeves.push_back(std::move(row));
   }
   for (const PipeInConcrete& p : all.inside)
@@ -431,6 +468,7 @@ std::string closeKind(const std::string& words) {
   if (begins("人通口の端から")) return "人通口の端に近い（目安 " + thousands(kSleevePassageMm) + " mm）";
   if (begins("柱の脇から")) return "柱の脇に近い（目安 " + thousands(kSleeveColumnMm) + " mm）";
   if (begins("アンカーボルトから")) return "アンカーボルトに近い（目安 " + thousands(kSleeveBoltMm) + " mm）";
+  if (begins(kSleeveOverGround)) return kSleeveOverGround;
   return words;
 }
 }  // namespace

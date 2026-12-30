@@ -21,6 +21,7 @@ struct StemNode {
   enum class Kind { Corner, Tee, Cross };
   Kind kind = Kind::Corner;
   gp_Pnt2d at;                       // world, the crossing of the middles
+  gp_Dir2d along{1, 0};              // one of the two runs
   double through = 150, other = 150; // the widths: of the run that goes on (a corner: the wider), and of the one across it
   std::string place;                 // 「X1・Y3」
 };

@@ -6,6 +6,7 @@
 #include "RebarPanels.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/FoundationDeepWork.h"
 #include "sbr/doc/PipeSleeves.h"
 #include "sbr/doc/Porch.h"
 
@@ -25,9 +26,10 @@ std::vector<RebarSheet> rebarDetailSheets(const Document& document) {
     stemJointPanels(document, plan, joints), basePanels(document, plan, joints);
     std::vector<std::string> open;
     openingPanels(document, plan, first, rest, open);
-    open.push_back(kUnjudged);
     if (first) earthFloorPanels(document, plan, rest);
     std::vector<std::string> notes = jointNotes(document, plan);
+    if (rest.empty()) notes.insert(notes.end(), open.begin(), open.end());  // (lane drawfix3: no sheet of openings to say it on)
+    open.push_back(kUnjudged);
     notes.push_back("平面の図は、所ごとに向きを合わせて（回して・裏返して）使います。"), notes.push_back(kUnjudged);
     laySheets(whose + "立上り・底盤の隅の配筋", joints, notes, out);
     laySheets(whose + "開口・土間の配筋", rest, open, out);
@@ -99,7 +101,7 @@ draw::Table rebarListTable(const Document& document) {
         if (at == sleeves.end()) sleeves.push_back({words, {}}), at = std::prev(sleeves.end());
         at->second.push_back(s.name());
       }
-      for (const auto& [words, names] : sleeves) row("スリーブの補強筋", words, joined(names, "・"), "斜め・縦・横", plan.number("anchorage") ? "定着 " + figure(*plan.number("anchorage")) + "d" : "定着 未入力");
+      for (const auto& [words, names] : sleeves) row("スリーブの補強筋", words, joined(namesTogether(names), "・"), "斜め・縦・横", plan.number("anchorage") ? "定着 " + figure(*plan.number("anchorage")) + "d" : "定着 未入力");
       const auto floors = earthFloorsIn(document);
       const auto cover = [&](const char* key) { const json& j = plan.bars.at(key); return j.contains("cover") ? "上端のかぶり " + figure(j.at("cover").get<double>()) : std::string("上端のかぶり 未入力"); };
       if (!floors.empty()) {
@@ -118,8 +120,12 @@ draw::Table rebarListTable(const Document& document) {
     }
     first = false;
   }
-  if (!t.rows.empty())
-    t.notes = {"d は鉄筋の名前の数字（D13 → 13）です。長さは入力の倍数から計算しています。", "告示の数値との照合は「基礎の配筋表」、段差の鉄筋は段差の表にあります。"};
+  if (!t.rows.empty()) {  // lane drawfix3: only what holds for this list
+    const bool times = std::any_of(plans.begin(), plans.end(), [](const Plan& p) { return p.number("lap") || p.number("anchorage") || p.number("hook_tail"); });
+    const bool step = !deepBarTable(document).rows.empty();
+    if (times) t.notes.push_back("d は鉄筋の名前の数字（D13 → 13）です。長さは入力の倍数から計算しています。");
+    t.notes.push_back(std::string("告示の数値との照合は「基礎の配筋表」") + (step ? "、段差の鉄筋は「基礎の段差の配筋表（鉄筋の拾い）」" : "") + "にあります。");
+  }
   return t;
 }
 }  // namespace sbr::doc

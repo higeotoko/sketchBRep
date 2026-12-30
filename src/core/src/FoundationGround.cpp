@@ -12,6 +12,7 @@
 
 #include "FoundationSectionDraw.h"  // lane rebardraw1
 #include "GroundWork.h"
+#include "SillPacking.h"  // lane drawfix3
 #include "sbr/doc/FoundationInsulation.h"  // lane houses2
 
 #include "sbr/doc/ColumnCheck.h"  // docs/lanes/sheetnotes.md: the packing's kind
@@ -904,8 +905,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
   }
   {
     // docs/lanes/sheetnotes.md: its kind as given (構造の仕様 › 床下の換気: 気密パッキン for an insulated foundation).
-    const std::string vent = structuralSpecsOf(document).underfloorVent;
-    parts.packingName = std::string(vent == "airtight" ? "気密パッキン" : vent == "packing" ? "基礎パッキン（換気）" : "基礎パッキン") + " " + mm(packing);
+    parts.packingName = detail::packingKind(document) + " " + mm(packing);
   }
   // docs/lanes/sheetnotes.md (熊本 0-3 基礎断面詳細図): the stems' insulation as given (set_insulation on the foundation's stems).
   for (const Object& o : document.objects()) {

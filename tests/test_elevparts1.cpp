@@ -114,10 +114,11 @@ TEST_F(ElevParts1, OneWithNoWallByItIsToldInANote) {
   EXPECT_TRUE(std::none_of(v.bracingMarks.begin(), v.bracingMarks.end(), [](const auto& b) { return has(b.text, "水道メーター"); }));
 }
 
+// (Lane drawfix3: a drain is drawn with its fall, 1/50 about the stem: a level one has no height until its slope and its ます are given.)
 TEST_F(ElevParts1, APipeThroughTheStemIsASleeveWithItsPlace) {
   frame({{"type", "strip"}});
   const double z = top() - 200;
-  const std::string drain = pipe("drain", {{1365, -600, z}, {1365, 900, z}}, {{"size", "100φ"}});
+  const std::string drain = pipe("drain", {{1365, -600, z - 12}, {1365, 900, z + 18}}, {{"size", "100φ"}});
   auto s = pipeSleeves(m.document());
   ASSERT_EQ(s.sleeves.size(), 1u);
   EXPECT_NEAR(s.sleeves[0].at.X(), 1365, 0.1);
@@ -149,8 +150,8 @@ TEST_F(ElevParts1, APipeThroughTheStemIsASleeveWithItsPlace) {
 TEST_F(ElevParts1, PipesAtOnePlaceAreOneAndThoseInTheConcreteAreTold) {
   frame({{"type", "strip"}});
   const double z = top() - 200;
-  pipe("drain", {{1365, -600, z}, {1365, 900, z}}, {{"size", "75φ"}});
-  pipe("drain", {{1365, -900, z}, {1365, 700, z}}, {{"size", "100φ"}});
+  pipe("drain", {{1365, -600, z - 12}, {1365, 900, z + 18}}, {{"size", "75φ"}});
+  pipe("drain", {{1365, -900, z - 18}, {1365, 700, z + 14}}, {{"size", "100φ"}});
   auto s = pipeSleeves(m.document());
   ASSERT_EQ(s.sleeves.size(), 1u);
   EXPECT_EQ(s.sleeves[0].runs.size(), 2u);
@@ -184,7 +185,7 @@ TEST_F(ElevParts1, ASleeveByAColumnABoltOrAPassageIsNamed) {
       if (std::abs(y) < 60 && x > 300 && x < 5100) boltX = x;
     }
   ASSERT_GT(boltX, 0);
-  pipe("drain", {{boltX + 60, -600, z}, {boltX + 60, 900, z}}, {{"size", "100φ"}});
+  pipe("drain", {{boltX + 60, -600, z - 12}, {boltX + 60, 900, z + 18}}, {{"size", "100φ"}});
   auto s = pipeSleeves(m.document());
   ASSERT_EQ(s.sleeves.size(), 1u);
   std::string words;
@@ -217,7 +218,7 @@ TEST_F(ElevParts1, ARiserThroughTheMat) {
 TEST_F(ElevParts1, TheFoundationPlanSaysThem) {
   frame({{"type", "mat"}});
   const double z = top() - 150;
-  pipe("drain", {{1365, -600, z}, {1365, 900, z}}, {{"size", "100φ"}});
+  pipe("drain", {{1365, -600, z - 12}, {1365, 900, z + 18}}, {{"size", "100φ"}});
   ok("create_wall", {{"points", {{0, 0}, {5460, 0}, {5460, 3640}, {0, 3640}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2700}});
   auto spec = *draw::framingView(m.document(), "foundation", "", false, {});
   spec.paperScale = 50;

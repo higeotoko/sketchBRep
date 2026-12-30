@@ -16,6 +16,7 @@
 #include <TopoDS_Shape.hxx>
 #include <gp_Lin.hxx>
 
+#include "DrainHeights.h"
 #include "WorkMarks.h"
 #include "sbr/WallSupport.h"
 #include "sbr/doc/Document.h"
@@ -150,7 +151,7 @@ std::vector<PipeClash> allClashes(const Document& document) {
   std::vector<PipeClash> out;
   std::vector<PipeRun> runs;
   for (PipeRun& r : serviceRunsIn(document))
-    if (r.system != "power" && r.points.size() > 1) runs.push_back(std::move(r));
+    if (r.system != "power" && r.points.size() > 1) r.points = drainHeights(document, r).points, runs.push_back(std::move(r));  // lane drawfix3: as the sleeves
   if (runs.empty()) return out;
   // What a run's ends are called.
   std::map<std::string, std::string> names;
@@ -271,7 +272,7 @@ std::vector<PipeClash> allClashes(const Document& document) {
     }
     for (const std::string& p : pipes) c.pipe += (c.pipe.empty() ? "" : "・") + p;
     for (const std::string& w : routes) c.way += (c.way.empty() ? "" : "／") + w;
-    c.place = gridPlace(document, s.at), c.height = heightInStorey(document, s.at.Z());  // from the GL, as the sleeves' table
+    c.place = gridPlace(document, s.at), c.height = s.open.empty() ? heightInStorey(document, s.at.Z()) : "未入力（" + s.open + "）";  // from the GL, as the sleeves' table
     c.at = s.at, c.inside = s.length;
     c.decide = std::string(s.sleeve.empty() && s.bars.empty() ? "スリーブの径と補強筋" : s.sleeve.empty() ? "スリーブの径" : "補強筋") + "を基礎の図で決める。または道を変える";
     out.push_back(std::move(c));

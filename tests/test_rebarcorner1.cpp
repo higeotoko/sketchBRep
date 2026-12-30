@@ -181,14 +181,14 @@ TEST_F(RebarCorner1, TheSleevesAndThePassageAreCutWithTheirBars) {
     house({{"type", type}, {"rebar", with(mat ? kMat : kStrip, kLengths)}, {"stem_height", 600}, {"passages", json::array({passage})}});
     const double z = top() - 300;
     const auto pipe = [&](double x, json more) {
-      json a = {{"system", "drain"}, {"points", {{x, -1000, z}, {x, 700, z}}}, {"size", "100φ"}};
+      json a = {{"system", "drain"}, {"points", {{x, -1000, z - 20}, {x, 700, z + 14}}}, {"size", "100φ"}};  // (lane drawfix3: with its fall)
       a.update(more);
       ok("set_pipe_run", a);
     };
     pipe(1300, {{"sleeve", "150φ"}, {"sleeve_bars", "斜め 4-D13・縦 2-D13・横 2-D10"}});
     pipe(2200, json::object());
     pipe(4100, {{"sleeve", "150φ"}, {"sleeve_bars", "既製の補強リング"}});
-    ok("set_pipe_run", {{"system", "drain"}, {"points", {{4800, -1000, z + 270}, {4800, 700, z + 270}}}, {"size", "100φ"}});  // out of the stem's top
+    ok("set_pipe_run", {{"system", "drain"}, {"points", {{4800, -1000, z + 250}, {4800, 700, z + 284}}}, {"size", "100φ"}});  // out of the stem's top
     const std::string said = sheets(std::string(type) + "_open");
     EXPECT_TRUE(has(said, "スリーブ S4 は、立上りの中に全部は入らない")) << said;
     for (const char* part : {"人通口の縦の断面", "開口の横筋 D13", "斜め 4-D13", "縦 2-D13", "補強筋 未入力", "スリーブの径 未入力", "既製の補強リング", "S1（", "S2（", "S3（"})

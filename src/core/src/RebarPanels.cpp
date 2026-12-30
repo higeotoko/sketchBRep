@@ -174,9 +174,10 @@ struct Row {
 };
 struct Page {
   double scale = 10, used = 0;
+  bool first = false;
   std::vector<Row> rows;
 };
-std::vector<std::string> notesOf(const Page& page, const std::vector<std::string>& common) {
+std::vector<std::string> notesOf(const Page& page, const std::vector<std::string>& common, bool firstPage) {
   std::vector<std::string> unset, check, more, out;
   for (const Row& r : page.rows)
     for (const auto& [p, left] : r.panels) {
@@ -187,7 +188,9 @@ std::vector<std::string> notesOf(const Page& page, const std::vector<std::string
   for (const std::string& c : check) out.push_back("要確認：" + c + "。");
   if (!unset.empty()) out.push_back("未入力：" + joined(unset, "・") + "。長さや本数は示していません（破線は、入れる時の位置だけの絵です）。");
   out.insert(out.end(), more.begin(), more.end());
-  out.insert(out.end(), common.begin(), common.end());
+  // Lane drawfix3: what is said of them all is said on the first; that nothing is judged (the last), on each.
+  if (firstPage) out.insert(out.end(), common.begin(), common.end());
+  else if (!common.empty()) out.push_back(common.back());
   return out;
 }
 }  // namespace
@@ -201,13 +204,13 @@ void laySheets(const std::string& title, const std::vector<Make>& makes, const s
       for (const Row& r : page.rows) high += r.high;
       double wide = 0;
       for (const Row& r : page.rows) wide = std::max(wide, r.used);
-      return wide <= kWide * page.scale && fitsA3(wide, high + 14 * page.scale, page.scale, notesOf(page, notes));
+      return wide <= kWide * page.scale && fitsA3(wide, high + 14 * page.scale, page.scale, notesOf(page, notes, page.first));
     };
     double scale = 10;
     for (const double s : {10.0, 20.0}) {
       panel = make(scale = s);
       if (!panel) break;
-      Page alone{s, 0, {}};
+      Page alone{s, 0, pages.empty(), {}};
       alone.rows.push_back({0, panel->y1 - panel->y0, panel->x1 - panel->x0, {{*panel, 0.0}}});
       if (fits(alone)) break;
     }
@@ -231,7 +234,7 @@ void laySheets(const std::string& title, const std::vector<Make>& makes, const s
     for (Page& page : pages)
       if (page.scale == scale && (placed = place(page))) break;
     if (placed) continue;
-    pages.push_back({scale, 0, {}});
+    pages.push_back({scale, 0, pages.empty(), {}});
     if (!place(pages.back())) pages.back().rows.push_back({0, h, w, {{*panel, 0.0}}});  // (larger than a sheet: the sheet chooses its scale)
   }
   int no = 0;
@@ -259,7 +262,7 @@ void laySheets(const std::string& title, const std::vector<Make>& makes, const s
       y -= row.high - (k > 0 ? page.scale * 7 : 0);
     }
     // The fills are painted first: on one drawing they stay behind its own lines, and no two drawings lie on one another.
-    view.calculationNotes = notesOf(page, notes);
+    view.calculationNotes = notesOf(page, notes, page.first);
     out.push_back(std::move(sheet));
   }
 }
