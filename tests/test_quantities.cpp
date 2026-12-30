@@ -8,6 +8,8 @@
 #include <iterator>
 #include <nlohmann/json.hpp>
 
+#include "../src/core/src/JointFigures.h"  // lane jointdraw1
+#include "sbr/draw/HardwareShapes.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/api/CommandApi.h"
@@ -843,6 +845,62 @@ TEST_F(Quantities, JointHardwareAndMaterialTreatment) {
   EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("接合金物の一覧")), set->names.end());
 }
 
+// Lane jointdraw1: the hardware's shapes hide what is behind them, and only that; the lengths are those sold.
+TEST(HardwareShapes, HideWhatIsBehindAndKeepTheRest) {
+  namespace hw = draw::hardware;
+  draw::View view;
+  draw::Item line;
+  line.points = {gp_Pnt2d(-100, 0), gp_Pnt2d(100, 0)};
+  view.items.push_back(line);
+  hw::hide(view, {gp_Pnt2d(-20, -20), gp_Pnt2d(20, -20), gp_Pnt2d(20, 20), gp_Pnt2d(-20, 20)});
+  ASSERT_EQ(view.items.size(), 2u);
+  EXPECT_NEAR(view.items[0].points.back().X(), -20, 1e-6);
+  EXPECT_NEAR(view.items[1].points.front().X(), 20, 1e-6);
+  hw::put(view, hw::nutSide(16), {gp_Pnt2d(50, 0), 90});  // its left and right edges on the line
+  for (const auto& i : view.items)
+    for (const auto& p : i.points) EXPECT_TRUE(std::isfinite(p.X()) && std::isfinite(p.Y()));
+  EXPECT_DOUBLE_EQ(hw::strapLength(393), 400);
+  EXPECT_DOUBLE_EQ(hw::strapLength(431), 0);  // none is long enough
+  EXPECT_DOUBLE_EQ(hw::anchorLength(16, 560), 600);
+  EXPECT_EQ(hw::holdDownHoles(4), (std::vector<double>{90, 180, 270, 360}));
+  for (const auto& s : hw::hardwareSources()) EXPECT_TRUE(s.url.rfind("https://", 0) == 0 && !s.read.empty()) << s.part;
+}
+
+// The figures fit an A3 at the scale they are laid out for, whatever the house: strip and mat, shallow and deep, no foundation, two
+// to five bolts, a column of 120, a beam too deep for any strap bolt.
+TEST(JointFigures, FitTheirSheetInAnyHouse) {
+  const auto extent = [](const draw::View& v) {
+    double u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9;
+    for (const auto& i : v.items)
+      for (const auto& p : i.points) u0 = std::min(u0, p.X()), u1 = std::max(u1, p.X()), v0 = std::min(v0, p.Y()), v1 = std::max(v1, p.Y());
+    return std::pair{u1 - u0, v1 - v0};
+  };
+  const auto says = [](const draw::View& v, const std::string& s) {
+    return std::any_of(v.items.begin(), v.items.end(), [&](const auto& i) { return i.text.find(s) != std::string::npos; });
+  };
+  const nlohmann::json rebar{{"top", {{"bar", "D13"}, {"count", 1}}}, {"bottom", {{"bar", "D13"}, {"count", 1}}}, {"web", {{"bar", "D10"}, {"count", 1}}},
+                             {"vertical", {{"bar", "D10"}, {"pitch", 300}, {"hook", true}}}};
+  doc::JointFigureInput in;
+  in.columnW = 120, in.sillKnown = in.columnKnown = in.beamKnown = true;
+  for (const nlohmann::json& f : {nlohmann::json(), nlohmann::json{{"type", "strip"}, {"stem_height", 450}},
+                                  nlohmann::json{{"type", "strip"}, {"stem_height", 900}, {"rebar", rebar}},
+                                  nlohmann::json{{"type", "mat"}, {"stem_height", 600}, {"edge_depth", 200}, {"rebar", rebar}}})
+    for (const char* mark : {"(へ)", "(と)", "(ち)", "(り)", "(ぬ)"}) {
+      in.foundation = f;
+      const auto v = doc::holdDownFootFigure(in, {mark, "引き寄せ金物", "HD-B", {"X1・Y1"}}, 1);
+      EXPECT_LT(extent(v).second, 2170) << mark << f.dump();
+      EXPECT_LT(extent(v).first, 3500) << mark << f.dump();
+      EXPECT_EQ(says(v, "配筋：未入力"), !f.is_object() || !f.contains("rebar")) << f.dump();
+      EXPECT_EQ(says(v, "（幅・高さ 未入力）"), f.is_null());
+    }
+  for (double deep : {105.0, 240.0, 390.0}) {
+    in.beamD = deep;
+    const auto v = doc::strapHeadFigure(in, {"(ほ)", "羽子板ボルト", "SB-F", {"X1・Y1"}}, 1);
+    EXPECT_LT(extent(v).second, 1080) << deep;
+    EXPECT_EQ(says(v, "届かない"), deep > 280) << deep;
+  }
+}
+
 // docs/375 (A1-6 第2段): the connections' figures (構造詳細図（継手・仕口・金物）) are drawn from the model's sections and
 // hardware, at 1:20 in the drawing set, with no words on lines or on other words.
 TEST_F(Quantities, JointDetailFiguresFromTheFrame) {
@@ -856,6 +914,7 @@ TEST_F(Quantities, JointDetailFiguresFromTheFrame) {
       if (i.kind == draw::Item::Kind::Text) titles.insert(i.text);
   for (const char* t : {"1 柱脚（土台・基礎）", "2 柱頭（横架材）", "3 筋かいの端", "4 土台の継手（平面）", "5 梁端（平面）"})
     EXPECT_TRUE(titles.count(t)) << t;
+  EXPECT_GE(doc::jointDetailViews(m.document(), true).size(), 2u);  // the construction set: the hardware's own sheets too
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
   // Each sheet on A3 (the permit set's paper), with no words on lines.

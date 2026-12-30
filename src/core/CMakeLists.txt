@@ -75,6 +75,8 @@ add_library(sbr_core STATIC
   src/PileSheets.cpp  # docs/lanes/pile2.md
   src/AtticStorage.cpp  # docs/lanes/rebarloft.md
   src/JointDetails.cpp
+  src/JointFigures.cpp  # docs/lanes/jointdraw1.md
+  src/HardwareShapes.cpp
   src/EnvelopeDetails.cpp
   src/SectionDetails.cpp
   src/InteriorElevations.cpp

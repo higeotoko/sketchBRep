@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -15,6 +16,8 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
+#include "JointFigures.h"
+#include "PrecutTables.h"
 
 namespace sbr::doc {
 namespace {
@@ -205,6 +208,7 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
     }
   // The N-value joint marks at the heads and feet.
   std::map<std::string, int> heads, feet;
+  std::map<std::string, std::vector<std::string>> headPlaces, footPlaces;  // lane jointdraw1
   int open = 0;
   if (const auto made = construction::columnNValues(document)) {
     const json n = json::parse(*made, nullptr, false);
@@ -216,7 +220,13 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
         }
         for (auto [at, into] : {std::pair{"head", &heads}, std::pair{"foot", &feet}}) {
           const std::string mark = c.value(at, std::string());
-          if (mark.size() > 2 && mark.front() == '(') ++(*into)[mark];
+          if (mark.size() > 2 && mark.front() == '(') {
+            ++(*into)[mark];
+            const json place = c.value("at", json::array());
+            if (place.size() == 2)
+              (into == &heads ? headPlaces : footPlaces)[mark].push_back(c.value("floor", std::string()) + " " +
+                                                                         gridPlace(document, place[0].get<double>(), place[1].get<double>()));
+          }
         }
       }
   }
@@ -239,6 +249,40 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
   // Two sheets, each within A3 at 1:20 (the paper of the permit set, docs/375): the columns' ends; the brace end,
   // the sill joint and the beam end. 構造詳細図 by name: the intake check (docs/286) looks for the drawing by it.
   std::vector<draw::View> pages;
+  // Lane jointdraw1: in the construction set, the way of joining used most drawn with its hardware at 1:10 (the samples: a hold-down's foot, a strap's
+  // head; the other ways are still in the figures below).
+  if (forWork) {
+    JointFigureInput in;
+    in.sillW = sill.w, in.sillD = sill.d, in.columnW = column.w, in.beamW = beam.w, in.beamD = beam.d;
+    in.sillKnown = knownSill, in.columnKnown = knownColumn, in.beamKnown = knownBeam;
+    for (const Object& root : document.objects()) {
+      const auto stored = root.attributes.find("foundation_plan");
+      if (stored == root.attributes.end()) continue;
+      const json manifest = json::parse(stored->second, nullptr, false);
+      if (!manifest.is_object() || !manifest.contains("inputs") || manifest.at("inputs").value("type", std::string("strip")) == "pads") continue;
+      in.foundation = manifest.at("inputs");
+      in.packing = in.foundation.value("packing_mm", 20.0);
+      break;
+    }
+    const std::string vent = structuralSpecsOf(document).underfloorVent;
+    in.packingName = vent == "airtight" ? "気密パッキン" : vent == "packing" ? "基礎パッキン（換気）" : "基礎パッキン";
+    const auto most = [&](const std::map<std::string, std::vector<std::string>>& of, const std::function<bool(const std::string&)>& is) {
+      JointUse use;
+      for (const auto& method : construction::jointMethods())
+        if (const auto it = of.find(method.mark); it != of.end() && is(method.mark) && it->second.size() > use.places.size())
+          use = {method.mark, method.name, method.abbreviation, it->second};
+      return use;
+    };
+    const auto sheet = [&](draw::View view, const std::string& title, double scale) {
+      view.spec.title = title;
+      view.spec.paperScale = scale;
+      pages.push_back(std::move(view));
+    };
+    int number = 0;
+    if (const JointUse use = most(footPlaces, [](const std::string& m) { return holdDownBolts(m) > 0; }); !use.places.empty())
+      sheet(holdDownFootFigure(in, use, ++number), "構造詳細図（柱脚の納まり）", kJointScale);
+    if (const JointUse use = most(headPlaces, strapMark); !use.places.empty()) sheet(strapHeadFigure(in, use, ++number), "構造詳細図（柱頭の納まり）", kHeadScale);
+  }
   Figures f;
   const auto begin = [&](const std::string& title) {
     f.view = draw::View{};

@@ -12387,7 +12387,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (!enough())
   for (auto& joints : jointDetailViews(document, construction)) {
     const std::string name = joints.spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(joints), 20.0});
+    const double at = joints.spec.paperScale == 5.0 || joints.spec.paperScale == 10.0 ? joints.spec.paperScale : 20.0;  // lane jointdraw1: the hardware's own shapes at 1:10 or 1:5
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(joints), at});
   }
   // docs/383 (A8-6 第1段): the outer wall and the eave in section at 1:20, with the build-ups beside it.
   if (!enough())
