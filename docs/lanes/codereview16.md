@@ -28,16 +28,13 @@
 
 ## 3. 疑い（直していない）
 
-- **機器の納まり**（`fit_devices`）：先に決まった穴を、後で動いた別の機器と見直さない。
-- **空気集熱の傾きと切片**（`EnergyHouse.cpp`）：小数 1 桁で書く（0.72 → 0.7）。仕様書の桁を確かめていない。
+- **空気集熱の傾きと切片**（`EnergyHouse.cpp`）：小数 1 桁で書く（0.72 → 0.7）。公式の仕様の本文で桁を確かめられていないので、記録のまま。
 - **`set_load_inputs {suggested}`** の「確かめる事」は、その時の答えにだけ出る。モデルに残らない。
-- **`layout_bearing_walls`**：途中で断られた後に残りの壁が無くなると、断られたままの `status` が残るかもしれない。`foundations_remade` も前の値が残るかもしれない。
 - **下屋の面積**：入れた面積とモデルの面積を混ぜる所がある（丸めの差）。
-- **配筋の画面の「定着の長さ」**：小数が無い。MCP で 35.5 を入れて画面で OK を押すと丸まる。
 - **Wd の数字だけを手で直し、出どころの文を「モデルの重さから…」のまま残した時**：モデルの値として扱う。大きい方を使うので安全側。
 - **散水栓への給水管の自動の道**：つながない（exterior3 の記録どおり、前からの限り）。
 
-base515 で前から落ちている試験：`LawSafe1Examples.TheRowsAreAsWritten` の e・f・g・j・k・n（期待値のファイルの更新待ち。このレーンでは触っていない）。
+1 回目に「前から落ちている」と書いた `LawSafe1Examples` の 6 件は、`lane/base515` の `f6b21e60` で合格している（調整役の確認）。
 
 ## 4. 試験
 
@@ -51,8 +48,35 @@ base515 で前から落ちている試験：`LawSafe1Examples.TheRowsAreAsWritte
 
 **していない事**：core と画面の全部の試験（push の後の CI で見る）、例題の図面の見比べ、`golden` の作り直し、配布の組み立て。
 
-## 5. 見ていない所
+## 5. 2 回目：窓に柱が付いて動く仕組み（guide2 の 2・3 回目）と、残した疑い
 
-- 図の線の細かい置き方：`DetailSheet`、`MarkPlacing`、`DrawingElevationParts` の一部、`RebarJoints` の終わり。
-- 画面の案内の文（`CommandHelp`）と、`CommandApi` の説明文の一部。
-- この点検の後に `lane/base515` に入った guide2 の 2 回目（窓を動かすと柱・まぐさ・窓台が付いて来る、`OpeningFollow.cpp`）。
+### 直した物（危険側から）
+
+| # | 起きる事 | 直し | 試験 |
+|---|---|---|---|
+| 9 | **危険側。柱が動いた・無くなった後も、基礎の人通口の「柱から近いか」の照合が「合う」のまま。** 基礎を作った時の柱の位置で書いた答えを読んでいた | 読むたびに今の柱で照らし直す（`foundationPassageChecks`）。基礎の点検・地盤の表・配筋の表・案内が同じ所を読む。読めない時は未判定 | `APassageIsHeldAgainstTheColumnsAsTheyStand` |
+| 10 | **危険側。斜めの壁が突き当たる隅の柱が、窓に付いて動く。** 斜めの壁を「交わる壁」に数えていなかった | 斜めの壁も壁の芯の線から交わりを読む。窓のある壁が斜めの時も同じ | `TheCornersColumnStays…` 3 本 |
+| 11 | **危険側。裏返した架構で窓を動かすと、柱が窓の中に入っても何も言わない。** 裏返した部材の線が読めず、柱と見ていなかった | 線を読む。裏返した部材は動かさず、「動かしていません」と訳を言う | `OnMirroredWalls` |
+| 12 | `fit_devices`：並んだ 2 台の換気口が、同じ空いた所へ寄せられる（試験では中心の間が 110 mm） | 別の換気口から 300 mm より近い所へは寄せない（初めから近い物は、今より近づけない）。300 mm は法の値でなく、このソフトの目安 | `TwoVentsAreNotSlidOntoOneAnother` |
+| 13 | `fit_devices {ids}` で動かした換気口が、頼まれていない感知器に近づき、離れが足りなくなっても言わない | 感知器は動かさず、`left` に書く | `AnAlarmAVentIsSlidTowardsIsTold` |
+| 14 | `layout_bearing_walls`：断られた後の次の試みに、前の試みの `status`・`hardware`・`foundations_remade`・`walls_complete` が残る | 試みごとに消す | なし（読んで確かめた。その場面を作る家の試験は書けていない） |
+| 15 | 配筋の画面で OK を押すと、「定着」「重ね継手」の 35.5・40.5 が整数に丸まる | 小数 1 桁にした | `test_rebarloft_gui.cpp` に追加 |
+
+### 読んで・試して、誤りが無かった所
+
+- 柱が動いた後の金物・アンカー・スリーブとの近さ・梁の支え・N 値・四分割・筋かい：例題 H・E で、動かした後の答えと、保存して開き直した文書の答えが同じ（古い答えは残らない）。
+- 1 手の元に戻す、保存して開き直して窓を戻す、2 階の窓、`batch` で複数の窓：部材の位置が元と同じ。
+- 筋かいの端の柱、耐力壁の柱、上の梁を受ける柱、通し柱は動かない。
+- `DetailSheet`・`MarkPlacing`・`RebarJoints` の終わり・`CommandHelp`：誤りは見つからなかった。小さい物 1 つ：`tenths()` は −1〜0 の値で負の印を落とす（今は正の値しか渡らない）。
+
+### 2 回目の試験
+
+- 直す前に落ちた事を見た物：10 番（60 度の壁）・11 番・12 番。9 番と 13 番は、直した後のコードでだけ動かした（直す前に落ちる事は見ていない）。
+- 直した後：`OpeningFollow2`・`OpeningFollow`・`Found2`・`Codereview16`・`SheetFix1`・`StepCrawl1`・`Wallsfirst2` の試験ファイル 7 つ、71 本が全部合格。画面の `sbr_rebarloft_gui_tests` は全部合格。
+- `portable_cpp.py`：0 件。
+- していない事：全部の試験（push の後の CI）、例題の図面の見比べ、`golden`。
+
+### 見ていない所
+
+- `DrawingElevationParts` の一部、`CommandApi` の説明文の一部。
+- `RebarPanels`・`RebarOpenings`・階段・段・デッキの納まり・`PipeSleeves` は `lane/drawfix3`、`WorkSetWords`・`WorkMarks`・`SiteFit` は `lane/worklist1` の持ち分。

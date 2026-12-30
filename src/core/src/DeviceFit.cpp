@@ -164,6 +164,18 @@ json fitDevices(doc::Modeler& m, const json& a) {
     }
     open.emplace(id, *d);
   }
+  // Lane codereview16: the check reads each hole against the members, not one hole against another: two in one bay were slid to the
+  // same free place. Not nearer another than this (nor, nearer than that already, any nearer), as the others stand after all.
+  constexpr double kApart = 300;
+  const auto crowds = [&](const Device& d, const gp_Pnt& to) {
+    for (const Device& o : doc::Modeler::devicesIn(scratch.document())) {
+      if (o.id == d.id || (o.kind != "supply_vent" && o.kind != "exhaust_fan" && o.kind != "range_hood") || o.mount == "ceiling") continue;
+      const auto waiting = open.find(o.id);  // (one still looked for may stay where it was)
+      const gp_Pnt at = waiting == open.end() ? o.position : waiting->second.position;
+      if (at.Distance(to) < std::min(kApart, at.Distance(d.position)) - 1e-6) return true;
+    }
+    return false;
+  };
   const auto hangs = [&](const Device& d) { return kNames.count(d.kind) ? kNames.at(d.kind) : d.kind; };
   for (int k = 1; k <= 60 && !open.empty(); ++k) {
     const double by = (k % 2 ? 1 : -1) * 30.0 * ((k + 1) / 2);
@@ -179,8 +191,8 @@ json fitDevices(doc::Modeler& m, const json& a) {
     std::set<ObjectId> still;
     for (const auto& i : doc::deviceHoleIssues(scratch.document())) still.insert(i.device);
     for (const auto& [id, to] : tried) {
-      if (still.count(id)) continue;
       const Device d = open.at(id);
+      if (still.count(id) || crowds(d, to)) continue;
       moves.push_back({{"id", id}, {"device", hangs(d)}, {"why", why.at(id)}, {"from", xyz(d.position)}, {"to", xyz(to)}, {"shift_mm", std::abs(by)}});
       open.erase(id);
     }
@@ -192,8 +204,15 @@ json fitDevices(doc::Modeler& m, const json& a) {
 
   // The detectors that hang too near something.
   doc::HomeFireAlarms alarms = doc::homeFireAlarms(scratch.document());
+  std::vector<ObjectId> misplacedBefore;
+  if (!only.empty()) misplacedBefore = doc::homeFireAlarms(m.document()).misplaced;
   for (const ObjectId& id : std::vector<ObjectId>(alarms.misplaced)) {
-    if (!wanted(id)) continue;
+    if (!wanted(id)) {  // not asked for, and all the same said when it is these moves that bring it too near (lane codereview16)
+      if (std::find(misplacedBefore.begin(), misplacedBefore.end(), id) == misplacedBefore.end())
+        if (const auto d = deviceOf(scratch.document(), id))
+          left.push_back({{"id", id}, {"what", hangs(*d) + "：この案で給気口などが近づき、感知器の離れが足りなくなります"}, {"why", "ids に入っていないので動かしません。ids を付けずに呼ぶと、一緒に納めます"}});
+      continue;
+    }
     const auto d = deviceOf(scratch.document(), id);
     if (!d) continue;
     const doc::RoomInfo* room = roomAt(d->position);

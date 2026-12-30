@@ -383,11 +383,13 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
 
   std::set<std::string> refusedBays;
   json refusedBayNames = json::array();
-  json refused = json::array(), walls, answer;
+  json refused = json::array(), walls, answer = json::object();
   std::vector<Bay> bays;
   json after;
   constexpr int kTries = 4;
   for (int attempt = 0; attempt < kTries; ++attempt) {
+    // Lane codereview16: what the try before said is of other walls than this one's.
+    for (const char* key : {"status", "hardware", "foundations_remade", "walls_complete"}) answer.erase(key);
     bays.clear();
     for (const Bay& b : free)
       if (!refusedBays.count(std::to_string(b.storey) + b.from + b.to)) bays.push_back(b);
@@ -478,7 +480,6 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
       refused.push_back({{"reason", refusal}});
       answer["status"] = "refused";
       if (found && attempt + 1 < kTries) continue;
-      answer.erase("hardware");
       after = before;
       break;
     }

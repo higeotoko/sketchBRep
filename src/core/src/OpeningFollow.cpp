@@ -53,7 +53,7 @@ struct Part {
   double s0 = 0, s1 = 0, n0 = 0, n1 = 0, z0 = 0, z1 = 0;  // its extent: along, across, up
   double sa = 0, sb = 0;               // its ends along
   bool vertical = false, along = false, level = false;
-  bool timber = false, locked = false, byHand = false, jack = false, post = false, panel = false, movable = false;
+  bool timber = false, locked = false, byHand = false, jack = false, post = false, panel = false, movable = false, mirrored = false;
   std::string origin;                  // "opening_follow_from": the key and the place it had before it followed
   std::string note;
 
@@ -158,7 +158,7 @@ struct OpeningFollow::Line {
       if (kind.empty() && !own) continue;
       const Bnd_Box bounds = d.worldBounds(o);
       if (bounds.IsVoid()) continue;
-      if ((kind == "lintel" || kind == "window_sill") && instance && !o.locked && o.recipe.modifiers.empty() && !models.count(kind))
+      if ((kind == "lintel" || kind == "window_sill") && instance && !std::get<ComponentInstance>(o.recipe.base).mirrored && !o.locked && o.recipe.modifiers.empty() && !models.count(kind))
         if (const Object* frame = frameOf(d, o)) {  // a pattern for a wall that has none itself
           double mx0, my0, mz0, mx1, my1, mz1;
           bounds.Get(mx0, my0, mz0, mx1, my1, mz1);
@@ -183,12 +183,19 @@ struct OpeningFollow::Line {
       } else {
         Object plain = o;
         plain.attributes.erase("member_anchor_up");
+        // Lane codereview16: a mirrored part has its line too (else it is no column, and one in the window was not told at all).
+        // It stays where it is, and is told: its shape is not the shared one's.
+        if (ref->mirrored) {
+          p.mirrored = true;
+          std::get<ComponentInstance>(plain.recipe.base).mirrored = false;
+          plain.transform = plain.transform * componentMirror();
+        }
         const auto member = p.kind == "column_connection" ? std::nullopt : construction::frameMemberObject(d, plain);
         if (member) {
           const auto& m = std::get<LinearMember>(member->recipe.base);
           const gp_Trsf place = d.parentTransform(o) * member->transform;
           p.a = m.start.Transformed(place), p.b = m.end.Transformed(place);
-          p.movable = o.recipe.modifiers.empty();
+          p.movable = o.recipe.modifiers.empty() && !ref->mirrored;
         } else {
           p.a = p.b = gp_Pnt(0, 0, 0).Transformed(world);
           p.movable = !ref->mirrored;
@@ -237,22 +244,46 @@ struct OpeningFollow::Line {
     }
     ready = true;
     for (const auto& [key, mark] : Modeler::columnJointsOf(d)) if (!mark.empty()) jointsAt.insert(key);
-    const bool alongX = std::abs(u.X()) > 1 - 1e-6;
+    const bool alongX = std::abs(u.X()) > 1 - 1e-6, square = alongX || std::abs(u.Y()) > 1 - 1e-6;
     const auto walls = construction::drawnWalls(d);
     double h0 = 1e300, h1 = -1e300;
     for (const auto& w : walls)
       if (w.id == host) h0 = std::min(alongX ? u.X() * w.a : u.Y() * w.a, alongX ? u.X() * w.b : u.Y() * w.b), h1 = std::max(alongX ? u.X() * w.a : u.Y() * w.a, alongX ? u.X() * w.b : u.Y() * w.b);
     const double lineAt = alongX ? line * n.Y() : line * n.X();  // the wall's line in the drawing's own Y or X
     for (const auto& w : walls) {
-      if (w.id == host || w.alongX == alongX) continue;
+      if (!square || w.id == host || w.alongX == alongX) continue;
       const double thick = std::abs(w.across1 - w.across0) / 2 + 120;
       if (w.a > lineAt + thick || w.b < lineAt - thick) continue;
       Meeting m{(alongX ? u.X() : u.Y()) * w.line, w.z0, w.z1};
       m.corner = (std::abs(w.a - lineAt) < thick || std::abs(w.b - lineAt) < thick) && (std::abs(m.s - h0) < 150 || std::abs(m.s - h1) < 150);
       meetings.push_back(m);
     }
+    // Lane codereview16: where one of the two is askew (drawnWalls holds none that are): by the lines they were drawn on. A corner's
+    // column there went along with the window beside it.
+    for (const Object& o : d.objects()) {
+      if (o.id == host || attr(o, "kind") != "wall" || o.isContainer() || o.shape.IsNull()) continue;
+      const auto other = construction::wallReferenceLine(o, d);
+      if (!other) continue;
+      const gp_Vec v(other->Direction());
+      if (square && (std::abs(v.X()) >= 0.9999 || std::abs(v.Y()) >= 0.9999)) continue;  // read above
+      const double across = v.Dot(gp_Vec(n));
+      if (std::abs(across) < 0.02) continue;  // side by side, or one after the other
+      double from = 1e300, to = -1e300;
+      const gp_Trsf world = d.worldTransform(o);
+      for (TopExp_Explorer k(o.shape, TopAbs_VERTEX); k.More(); k.Next()) {
+        const double t = gp_Vec(other->Location(), BRep_Tool::Pnt(TopoDS::Vertex(k.Current())).Transformed(world)).Dot(v);
+        from = std::min(from, t), to = std::max(to, t);
+      }
+      const double t = (line - acrossOf(other->Location())) / across, near_ = 200 / std::abs(across);  // where it crosses this wall's line
+      if (t < from - near_ || t > to + near_) continue;
+      const Bnd_Box bounds = d.worldBounds(o);
+      if (bounds.IsVoid()) continue;
+      Meeting m{alongOf(other->Location().Translated(v * t)), bounds.CornerMin().Z(), bounds.CornerMax().Z()};
+      m.corner = (std::abs(t - from) < near_ || std::abs(t - to) < near_) && (std::abs(m.s - w0) < near_ || std::abs(m.s - w1) < near_);
+      meetings.push_back(m);
+    }
     for (const auto& b : construction::bearingBands(d)) {
-      if (b.alongX != alongX || std::abs(b.line - lineAt) > kOnLine) continue;
+      if (!square || b.alongX != alongX || std::abs(b.line - lineAt) > kOnLine) continue;
       const double p = (alongX ? u.X() : u.Y()) * b.a, q = (alongX ? u.X() : u.Y()) * b.b;
       bands.push_back({std::min(p, q), std::max(p, q), b.z0, b.z1});
     }
@@ -385,7 +416,8 @@ struct Planner {
     std::vector<std::string> why;
     const auto say = [&](const std::string& s) { if (std::find(why.begin(), why.end(), s) == why.end()) why.push_back(s); };
     if (p.locked) say("ロックしてある柱");
-    if (!p.movable) say("形を手で直した柱（まっすぐな材として動かせない）");
+    if (p.mirrored) say("裏返した架構の柱（形が元の部材と左右逆なので、窓・戸に付けて動かせない）");
+    else if (!p.movable) say("形を手で直した柱（まっすぐな材として動かせない）");
     if (p.kind == "through_column") say("通し柱（1 階と 2 階を 1 本で通す柱）");
     for (const auto& m : l.meetings)
       if (std::abs(m.s - p.s()) <= p.half() + 1 && overlap(m.z0, m.z1, p.z0, p.z1, 300)) say(m.corner ? "隅の柱（家の角）" : "壁どうしが交わる所の柱");

@@ -1992,7 +1992,7 @@ json report(const Document& d, const Object& root) {
                {"quantities",json::object()}, {"verified",false},
                {"unassessed",{"地盤・支持力・沈下","基礎断面の構造計算","配筋・かぶり・定着","耐力壁と柱の荷重伝達","凍結深度・地形","人通口・配管・換気"}}};
   if (const json added=doc::foundationPassageRows(manifest,true); !added.empty()) result["auto_passages"]=added;  // lane bugfix1
-  if (manifest.contains("passage_checks")) result["passage_checks"]=manifest["passage_checks"];  // lane found2: 審査マニュアル 図3-35 (a guide, not a law)
+  if (manifest.contains("passage_checks")) result["passage_checks"]=doc::foundationPassageChecks(d,root);  // lane found2: 審査マニュアル 図3-35 (a guide, not a law)
   const bool mat=manifest.at("inputs").value("type",std::string("strip"))=="mat";
   if (mat) result["unassessed"]={"地盤・支持力・沈下","耐圧盤・立上りの構造計算","配筋・かぶり・定着","耐力壁と柱の荷重伝達",
                                   "地盤面からの根入れ深さ・凍結深度・地形","防湿・断熱・床下換気","人通口の補強・床下の点検経路","配管の貫通"};
@@ -2158,6 +2158,44 @@ std::string foundationsNow(const doc::Document& document, const std::string& bef
 }
 
 namespace sbr::doc {
+json foundationPassageChecks(const Document& d, const Object& root) {
+  const auto stored=root.attributes.find(kManifest);
+  if (stored==root.attributes.end()) return json();
+  return json::parse(d.kept<std::string>("foundation_passage_checks|"+root.id,[&]()->std::string {
+    const json manifest=json::parse(stored->second,nullptr,false);
+    if (!manifest.is_object() || !manifest.contains("passage_checks") || !manifest.contains("inputs")) return "null";
+    json rows=manifest["passage_checks"];
+    std::vector<std::size_t> asked;  // (a step's says the guide is not for it: that stays)
+    std::string why;
+    try {
+      Sources plan(d,manifest["inputs"]);
+      if (manifest.contains("inner_runs")) plan.innerRuns=manifest["inner_runs"].get<std::set<ObjectId>>();
+      plan.autoRows=manifest.value("auto_passages",json::array());
+      plan.passages.clear();
+      for (std::size_t i=0;i<rows.size();++i) {
+        if (rows[i].value("step",false)) continue;
+        Passage p; p.x=rows[i].at("at").at(0).get<double>(), p.y=rows[i].at("at").at(1).get<double>(), p.width=rows[i].value("width",600.0);
+        plan.passages.push_back(p), asked.push_back(i);
+      }
+      passageChecks(d,plan);
+      if (plan.passageChecks.size()==asked.size())
+        for (std::size_t k=0;k<asked.size();++k) rows[asked[k]]=plan.passageChecks[k];
+      else if (!asked.empty()) why="土台が読めない";
+    } catch (const std::exception& e) {
+      why=e.what();
+    } catch (const Standard_Failure& e) {
+      why=sbr::kernelMessage(e);
+    }
+    if (!why.empty())
+      for (json& row : rows) {
+        if (row.value("step",false)) continue;
+        for (const char* key : {"fix","span_mm","near_mm","why_here"}) row.erase(key);
+        row["status"]="undecided";
+        row["items"]=json::array({{{"item","柱"},{"status","undecided"},{"text","今の柱と照らせません（"+why+"）。基礎を作り直すと判定します"}}});
+      }
+    return rows.dump(-1,' ',false,json::error_handler_t::replace);
+  }));
+}
 Result<std::string> Modeler::generateFoundation(const std::string& text) {
   try {
     const auto args=json::parse(text);
