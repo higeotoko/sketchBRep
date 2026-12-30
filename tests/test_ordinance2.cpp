@@ -18,7 +18,7 @@ using sbr::api::CommandApi;
 
 namespace {
 const char* kPrefectures[] = {"01", "02", "04", "06", "07", "11", "12", "14", "16", "17", "18", "20", "21", "22", "24", "25",
-                              "26", "27", "28", "30", "32", "33", "35", "37", "38", "39", "42", "43", "44", "45", "46", "47"};
+                              "26", "27", "28", "30", "32", "33", "35", "37", "38", "39", "41", "42", "43", "44", "45", "46", "47"};
 struct Ordinance2 : testing::Test {
   sbr::doc::Modeler modeler;
   CommandApi api{modeler};
@@ -83,14 +83,17 @@ TEST_F(Ordinance2, EveryLayerReadsWithItsSource) {
   }
 }
 
-// 佐賀県: only the cliff's article could be read; the rest says 未確認, not 「無し」.
-TEST_F(Ordinance2, SagaHasTheCliffOnly) {
+// 佐賀県: lane lawaudit3 read the ordinance itself (docs/406 その 41): no 路地状・隅切り rule in it, and its 日影 (第27条の2).
+TEST_F(Ordinance2, SagaIsReadFromTheOrdinanceItself) {
   site(4, 4);
   ok("set_site_ordinance", {{"cliff", {{"is", "yes"}, {"height_mm", 4000}, {"distance_mm", 5000}, {"side", "above"}}}});
   EXPECT_EQ(row("41", sbr::doc::kCliffItem).state, "要確認");
-  EXPECT_EQ(row("41", sbr::doc::kFlagLotItem).state, "未確認");
-  EXPECT_EQ(row("41", sbr::doc::kCornerItem).state, "未確認");
-  EXPECT_FALSE(sbr::doc::regionById("jp-41")->shadow.known());
+  EXPECT_EQ(row("41", sbr::doc::kFlagLotItem).state, "対象外");
+  EXPECT_EQ(row("41", sbr::doc::kCornerItem).state, "対象外");
+  const auto& shadow = sbr::doc::regionById("jp-41")->shadow;
+  ASSERT_TRUE(shadow.known());
+  ASSERT_EQ(shadow.rows.size(), 3u);
+  for (const auto& s : shadow.rows) EXPECT_EQ(s.item, 2);  // (二) in every row
 }
 
 TEST_F(Ordinance2, NoPrefectureValueShowsInACityItIsNotKnownToReach) {
