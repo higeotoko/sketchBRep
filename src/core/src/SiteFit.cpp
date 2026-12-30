@@ -1,4 +1,5 @@
 // Lane sitefix1 (docs/lanes/sitefix1.md): what does not fit when built as drawn. See SiteFit.h.
+#include "sbr/doc/PipeSleeves.h"  // lane elevparts1
 #include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/SiteFit.h"
 
@@ -467,6 +468,7 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
   entranceFits(document, out);
   siteFitsOfTheFrame(document, out);  // lane drawpolish4
   siteFitsOfThePlaces(document, out);  // lane examplefix2
+  siteFitsOfTheSleeves(document, out);  // lane elevparts1
   for (UpperFloorMisfit& w : upperFloorMisfits(document)) {  // lane upperfloor1 (told by the lowered floors' own check already)
     SiteFit f;
     f.kind = w.kind, f.text = std::move(w.text), f.todo = std::move(w.todo), f.ids = std::move(w.ids), f.at = w.at;
@@ -478,7 +480,7 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
     std::sort(levels.begin(), levels.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
     for (SiteFit& f : out) {
       if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage" ||
-          f.kind.rfind("underfloor_", 0) == 0)
+          f.kind == "sleeve_near" || f.kind == "pipe_in_foundation" || f.kind.rfind("underfloor_", 0) == 0)
         continue;
       for (const FloorLevel& l : levels)
         if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + 600.0) f.storey = floorLevelStorey(l.name);
@@ -535,7 +537,8 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"slab_bars", "底盤の配筋の納まり"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
       {"lowered_floor_ceiling", "下げた床の下の天井"}, {"lowered_floor_beam", "下げた梁を受ける梁の成"}, {"lowered_floor_column", "下げた梁と 1 階の柱"}, {"lowered_floor_wall", "下げた床に出る下の壁"}, {"lowered_floor_brace", "下げた梁と筋かい"},
       {"lowered_floor_stair", "下げた床と階段の着く高さ"}, {"lowered_floor_pipe", "下げた床と配管"},
-      {"stair_hole_wide", "階段より大きい床の開口"}, {"stair_hole_floor", "階段の開口の中の床と壁"}, {"stair_meets_frame", "階段の段と梁・壁の食い込み"}, {"stair_through_ceiling", "階段と下の室の天井"}, {"step_passage", "段差の人通口"}};
+      {"stair_hole_wide", "階段より大きい床の開口"}, {"stair_hole_floor", "階段の開口の中の床と壁"}, {"stair_meets_frame", "階段の段と梁・壁の食い込み"}, {"stair_through_ceiling", "階段と下の室の天井"}, {"step_passage", "段差の人通口"},
+      {"sleeve_near", "基礎を貫く配管の近さ"}, {"pipe_in_foundation", "基礎の中の配管"}};  // lane elevparts1
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
   return (it == kTitles.end() ? std::string("納まらない所") : it->second) + (place.empty() ? "" : "（" + place + "）");
@@ -558,6 +561,7 @@ const std::vector<Place> kPlaces = {
     {"underfloor_unreached", {"基礎・土台伏図", "基礎伏図"}},
     {"underfloor_no_hatch", {"基礎・土台伏図", "基礎伏図"}},
     {"step_passage", {"基礎・土台伏図", "基礎伏図"}},
+    {"pipe_in_foundation", {"基礎・土台伏図", "基礎伏図"}},  // lane elevparts1 (sleeve_near: a column of the sleeves' table says it)
     {"sill_across_entrance", {"基礎・土台伏図", "基礎伏図", "平面詳細図"}},
     {"floor_over_level", {"部位の構成表", "矩計図", "断面詳細図", "床伏図"}},
     {"insulation_over_layer", {"部位の構成表", "矩計図", "断面詳細図"}},

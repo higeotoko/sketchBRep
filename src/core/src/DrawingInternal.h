@@ -2,6 +2,7 @@
 // Shared by the drawing writers (not public).
 
 #include <array>
+#include <functional>
 #include <set>
 #include <string>
 #include <utility>
@@ -23,6 +24,9 @@ class Document;
 struct Object;
 }
 
+namespace sbr::doc {
+struct DaylightFactorEstimate;
+}
 namespace sbr::draw::detail {
 
 // Lane drawlabels (docs/454 §3, DrawingColumnTags.cpp): the bracing plans' column numbers (□n, a through column's ringed),
@@ -78,6 +82,11 @@ struct SiteDimensionTiers {
 void gatherSiteSources(std::vector<std::string>& notes);  // lane refcompare1: the inputs' papers in one note
 // docs/lanes/roofparts1.md: an elevation's words for the parts on the roofs (軒樋・竪樋…), each kind once.
 void addRoofPartElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view);
+// Lane elevparts1 (DrawingElevationParts.cpp; ViewSpec::outerParts): what is on the outer walls, drawn and named. `lo`, `hi`: the building.
+std::vector<doc::DaylightFactorEstimate> habitableDaylight(const doc::Document& document);  // SitePlanMarks.cpp
+// `onOpening`: whether a place (the view's u, a height of the model) is on an opening.
+void addElevationParts(const doc::Document& document, const ViewSpec& spec, View& view, const gp_Pnt2d& lo, const gp_Pnt2d& hi,
+                       const std::function<bool(double, double)>& onOpening);
 std::vector<bool> addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
                                         View& view, double& u0, double& u1);
 // Lane sectab (DrawingSeen.cpp, 例題H の 2 回目の比べ 申3): whether `point` is seen from the viewer: no other body of the

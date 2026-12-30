@@ -200,6 +200,7 @@ std::vector<PipeRun> pipeRunsIn(const Document& document) {
     r.place = attrOf(o, "pipe_place");
     r.slope = attrOf(o, "pipe_slope");
     r.note = attrOf(o, "pipe_note");
+    r.sleeve = attrOf(o, "pipe_sleeve"), r.sleeveBars = attrOf(o, "pipe_sleeve_bars");  // lane elevparts1
     r.from = attrOf(o, "pipe_from");
     r.to = attrOf(o, "pipe_to");
     r.proposed = attrOf(o, "pipe_proposed") == "1";
@@ -461,7 +462,7 @@ bool rejoinCopiedRun(const Document& document, Object& run, const std::map<Objec
 
 Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {
   PipeRunInput r = given;
-  if (const Status ok = checkRun(r.system, {&r.size, &r.place, &r.slope, &r.note}); !ok) return Result<ObjectId>::failure(ok.message());
+  if (const Status ok = checkRun(r.system, {&r.size, &r.place, &r.slope, &r.note, &r.sleeve, &r.sleeveBars}); !ok) return Result<ObjectId>::failure(ok.message());
   std::vector<gp_Pnt> points;
   for (const gp_Pnt& p : r.points)
     if (points.empty() || points.back().Distance(p) > 1.0) points.push_back(p);
@@ -486,11 +487,12 @@ Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {
         moveRunEnd(points, start, *at, isSupplySide(r.system) && details.tap.height.has_value());
       }
     }
-  return modeler.createTaggedPolyline(points, runSystemLabel(r.system), "Services",
-                                      {{"kind", "pipe_run"}, {"pipe_system", r.system}, {"pipe_size", r.size},
-                                       {"pipe_place", r.place}, {"pipe_slope", r.slope}, {"pipe_note", r.note},
-                                       {"pipe_from", r.from}, {"pipe_to", r.to}, {"pipe_proposed", r.proposed ? "1" : ""}},
-                                      "Pipe Run");
+  std::map<std::string, std::string> attrs{{"kind", "pipe_run"}, {"pipe_system", r.system}, {"pipe_size", r.size},
+                                           {"pipe_place", r.place}, {"pipe_slope", r.slope}, {"pipe_note", r.note},
+                                           {"pipe_from", r.from}, {"pipe_to", r.to}, {"pipe_proposed", r.proposed ? "1" : ""}};
+  if (!r.sleeve.empty()) attrs["pipe_sleeve"] = r.sleeve;  // lane elevparts1
+  if (!r.sleeveBars.empty()) attrs["pipe_sleeve_bars"] = r.sleeveBars;
+  return modeler.createTaggedPolyline(points, runSystemLabel(r.system), "Services", attrs, "Pipe Run");
 }
 
 Status changePipeRun(Modeler& modeler, const ObjectId& id, const PipeRunChange& c) {
@@ -499,12 +501,15 @@ Status changePipeRun(Modeler& modeler, const ObjectId& id, const PipeRunChange& 
   std::string system = c.system.value_or(attrOf(*o, "pipe_system"));
   std::string size = c.size.value_or(attrOf(*o, "pipe_size")), place = c.place.value_or(attrOf(*o, "pipe_place"));
   std::string slope = c.slope.value_or(attrOf(*o, "pipe_slope")), note = c.note.value_or(attrOf(*o, "pipe_note"));
-  if (const Status ok = checkRun(system, {&size, &place, &slope, &note}); !ok) return ok;
+  std::string sleeve = c.sleeve.value_or(std::string()), bars = c.sleeveBars.value_or(std::string());  // lane elevparts1
+  if (const Status ok = checkRun(system, {&size, &place, &slope, &note, &sleeve, &bars}); !ok) return ok;
   if (!slope.empty() && !slopeOf(slope)) return Status::failure("勾配は「1/100」の形です: " + slope);
   std::map<std::string, std::string> attrs = {{"pipe_system", system}, {"pipe_size", size}, {"pipe_place", place},
                                               {"pipe_slope", slope}, {"pipe_note", note}, {"pipe_proposed", ""}};
   if (c.from) attrs["pipe_from"] = *c.from;
   if (c.to) attrs["pipe_to"] = *c.to;
+  if (c.sleeve) attrs["pipe_sleeve"] = sleeve;
+  if (c.sleeveBars) attrs["pipe_sleeve_bars"] = bars;
   if (c.points && c.points->size() < 2) return Status::failure("経路は 2 点以上で引きます");
   return modeler.setTaggedPolyline(id, c.points, attrs, "Edit Pipe Run");
 }
@@ -790,7 +795,7 @@ std::string pipeRunsJson(const Document& document) {
     for (const gp_Pnt& p : r.points) pts.push_back({p.X(), p.Y(), p.Z()});
     runs.push_back({{"id", r.id}, {"system", r.system}, {"label", runSystemLabel(r.system)}, {"size", r.size}, {"place", r.place},
                     {"slope", r.slope}, {"note", r.note}, {"from", r.from}, {"to", r.to}, {"proposed", r.proposed},
-                    {"points", pts}, {"length_mm", std::round(r.length)}, {"drop_mm", std::round(r.drop)}});
+                    {"points", pts}, {"length_mm", std::round(r.length)}, {"drop_mm", std::round(r.drop)}, {"sleeve", r.sleeve}, {"sleeve_bars", r.sleeveBars}});
   }
   json calc = json::array();
   for (const DrainCalcRow& c : drainCalculation(document))

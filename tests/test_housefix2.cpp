@@ -22,6 +22,7 @@
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/OpeningSwing.h"
 #include "sbr/doc/OtherColumns.h"
+#include "sbr/doc/PipeSleeves.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SubmissionSet.h"
 #include "sbr/draw/Drawing.h"
@@ -192,12 +193,15 @@ TEST_F(Housefix2, ThePipesThroughTheFoundationAreTold) {
   spec.workInFull = true;
   const auto v = draw::makeView(m.document(), spec);
   ASSERT_TRUE(v) << (v ? "" : v.error());
+  // Lane elevparts1: numbered on the plan, each with its place in the table beside it.
   std::string note;
   for (const std::string& n : v->calculationNotes)
-    if (n.rfind("配管が基礎の立上りを貫通する所：", 0) == 0) note = n;
-  EXPECT_NE(note.find("X1 の Y8"), std::string::npos) << note;
-  EXPECT_NE(note.find("排水"), std::string::npos) << note;
-  EXPECT_NE(note.find("補強は 未入力"), std::string::npos) << note;
+    if (n.rfind("S1〜：配管が基礎を貫く所", 0) == 0) note = n;
+  EXPECT_NE(note.find("径 未入力"), std::string::npos) << note;
+  EXPECT_NE(note.find("補強筋 未入力"), std::string::npos) << note;
+  const std::string table = words(pipeSleeveTable(m.document()));
+  EXPECT_NE(table.find("X1・Y8"), std::string::npos) << table;
+  EXPECT_NE(table.find("排水"), std::string::npos) << table;
 }
 
 // base501: the foam round the foundation is not drawn, nor told in the legend, as the fibre's.

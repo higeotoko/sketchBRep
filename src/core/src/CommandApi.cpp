@@ -11,6 +11,7 @@
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
+#include "sbr/doc/PipeSleeves.h"  // lane elevparts1
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
@@ -8985,17 +8986,19 @@ const std::vector<CommandDef>& commands() {
        "(電気配線) / duct (ダクト) / refrigerant (冷媒管; drawn from an indoor unit to its outdoor unit it says they go together), 'points' [[x,y,z]…] (world mm, 2 or more; a pipe under the floor is usually FL−300 on the lowest "
        "storey; a fall from the first point to the last is the drain's slope as drawn), and optional 'size' (\"100φ\"), "
        "'place' (床下・壁内 …), 'slope' (\"1/100\"), 'note', 'from' / 'to' (a fixture's or a device's id, or basin:N; not "
-       "given: what is within 400 mm of the line's ends). An end joined to a fixture whose tap (a supply) or drain has its place given "
+       "given: what is within 400 mm of the line's ends), 'sleeve' (\"150φ\") and 'sleeve_bars' (\"斜め 4-D13\"): the sleeve where the run goes through the "
+       "foundation and the bars round it (not given: 未入力). An end joined to a fixture whose tap (a supply) or drain has its place given "
        "(set_fixture_plumbing) is put there, and goes with it when the place is changed. With 'id': the keys given change (the run is then the person's, "
        "no longer a proposal). One undo step. Drawn on the services plans only (duct and refrigerant: on the construction set's 換気・空調図 only). list_pipe_runs reads them.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"},
                "system": {"type": "string", "enum": ["service", "water", "hot_water", "drain", "vent", "gas", "power", "duct", "refrigerant"]},
                "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
                "size": {"type": "string"}, "place": {"type": "string"}, "slope": {"type": "string"}, "note": {"type": "string"},
-               "from": {"type": "string"}, "to": {"type": "string"}}}),
+               "from": {"type": "string"}, "to": {"type": "string"}, "sleeve": {"type": "string"}, "sleeve_bars": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          if (!a.contains("id")) {
            doc::PipeRunInput r;
+           r.sleeve = textOr(a, "sleeve", {}), r.sleeveBars = textOr(a, "sleeve_bars", {});  // lane elevparts1
            r.system = text(a, "system");
            r.points = points(a, "points");
            r.size = textOr(a, "size", {});
@@ -9009,7 +9012,7 @@ const std::vector<CommandDef>& commands() {
          doc::PipeRunChange c;
          for (const auto& [key, field] : std::vector<std::pair<const char*, std::optional<std::string>*>>{
                   {"system", &c.system}, {"size", &c.size}, {"place", &c.place}, {"slope", &c.slope}, {"note", &c.note},
-                  {"from", &c.from}, {"to", &c.to}})
+                  {"from", &c.from}, {"to", &c.to}, {"sleeve", &c.sleeve}, {"sleeve_bars", &c.sleeveBars}})
            if (a.contains(key)) *field = text(a, key);
          if (a.contains("points")) c.points = points(a, "points");
          if (const Status done = doc::changePipeRun(m, text(a, "id"), c); !done) throw ApiError(done.message());
@@ -9065,9 +9068,14 @@ const std::vector<CommandDef>& commands() {
        "Read only (lane mep1 段 2): the runs (set_pipe_run / apply_pipe_routes): id, system, label, size, place, slope, "
        "note, from, to, proposed, points, length_mm, drop_mm; 'drain_calculation' (each drain run: section, size, slope, "
        "slope_drawn, fixtures draining through it, the basis's required slope, state 入力した基準の値内 / 入力した基準より"
-       "緩い / 未入力 / 未評価) and 'drain_basis' (set_drain_basis).",
+       "緩い / 未入力 / 未評価) and 'drain_basis' (set_drain_basis). 'foundation' {sleeves [{no, part, at, place, from_ground, from_top, runs, pipes, sleeve, "
+       "sleeve_bars, near}], in_concrete}: where the runs go through the foundation.",
        SCHEMA({"type": "object", "properties": {}}),
-       [](doc::Modeler& m, const json&) { return json::parse(doc::pipeRunsJson(m.document())); }},
+       [](doc::Modeler& m, const json&) {
+         json r = json::parse(doc::pipeRunsJson(m.document()));
+         r["foundation"] = json::parse(doc::pipeSleevesJson(m.document()));  // lane elevparts1
+         return r;
+       }},
       {"plumbing_info",
        "Read only (lane mep1): what the services drawings are made of: 'materials' (set_pipe_materials), 'spec' and "
        "'spec_items' [{key, words (表一's), value or null, example (the MLIT manual's 作成例 words; never filled in)}] "
@@ -11053,6 +11061,8 @@ const std::vector<CommandDef>& commands() {
        "Lane sitefix3: underfloor_unreached (a part of the underfloor with no 床下点検口 in it and no 人通口 to one that has: "
        "generate_foundation's passages_auto, or a floor_hatch), underfloor_no_hatch. "
        "Lane stepcrawl1: step_passage (a 人通口 in the wall of a foundation's step that is not made any more, or that a lowered floor's boards hang in). "
+       "Lane elevparts1: sleeve_near (a pipe through the foundation near a 人通口, a column or a bolt: the drawing's guide, not a law's value), "
+       "pipe_in_foundation (a run that ends in the concrete or goes along in it). "
        "Lane examplefix2: hatch_over_framing (a floor_hatch over a 大引・土台・床束; the nearest free place in the text), fixture_before_door, "
        "drain_under_porch, hood_off_wall (no duct given), joint_under_post (a beam's joint at the foot of an upper post: generate_frame again). "
        "Lane framefix3: column_through_beam (a column's foot under the top of a beam running on past it, mm), header_off_beam (a 受け梁 and the "

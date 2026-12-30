@@ -257,6 +257,9 @@ struct ViewSpec {
   // block's band, its notes, north mark and legend go in a column over the title block and the drawing uses the paper's
   // whole height beside them.
   bool besideTitle = false;
+  // Lane elevparts1 (docs/lanes/elevparts1.md): an elevation of the construction set (実施図): what is on the outer walls (the
+  // ventilation's outlets, the water heater, the meters, the 竪樋 …) drawn at its place and named. False: as before (every other set).
+  bool outerParts = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).

@@ -106,6 +106,8 @@ std::vector<gp_Pnt> topPoints(const doc::Document& document, double aboveZ) {
   return out;
 }
 
+}  // namespace
+
 // The daylight estimates of the openings of 居室 (rooms with a daylight kind other than none), those worked out.
 std::vector<doc::DaylightFactorEstimate> habitableDaylight(const doc::Document& document) {
   std::set<std::string> openings;
@@ -121,8 +123,6 @@ std::vector<doc::DaylightFactorEstimate> habitableDaylight(const doc::Document& 
     if (e.problem.empty() && e.factor >= 0 && openings.count(e.openingId)) out.push_back(std::move(e));
   return out;
 }
-
-}  // namespace
 
 // Lane refcompare1: the papers the site's inputs come from, in one note at the end (each had its own, a road's again for each
 // road); two from one paper are named together.

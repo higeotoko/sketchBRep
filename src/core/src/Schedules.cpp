@@ -63,6 +63,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
+#include "sbr/doc/PipeSleeves.h"  // lane elevparts1
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/SitePassage.h"  // lane refcompare1
 #include "sbr/doc/WorkHeights.h"  // lane detailrest1
@@ -12160,6 +12161,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         memberMarksAsTable(document, p.made, p.beside, chosen, part.paper.empty() ? spec.paper : part.paper);
         if (k + 1 == parts.size())
           if (auto table = draw::detail::slopedBeamTable(document, at); !table.rows.empty()) p.beside.push_back(std::move(table));  // lane nobori3
+        if (construction && k + 1 == parts.size() && std::string(preset) == "foundation")  // lane elevparts1
+          if (auto table = pipeSleeveTable(document); !table.rows.empty()) p.beside.push_back(std::move(table));
         planned.push_back(std::move(p));
       }
     }
@@ -12667,6 +12670,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       }
       if (p.view) p.view->roadSlant.reset(), p.view->heightEnvelope.clear();
       if (p.view && p.view->columnJoints) p.view->workInFull = true;  // lane sitefix3 (C-4)
+      if (p.view && p.view->kind == draw::ViewKind::Elevation) p.view->outerParts = true;  // lane elevparts1
       // A table beside a drawing of another discipline (the 機器表 by the 断熱範囲図) goes to its own discipline's sheets.
       for (auto t = p.beside.begin(); t != p.beside.end();) {
         const ConstructionSheet its = constructionSheet(t->title);

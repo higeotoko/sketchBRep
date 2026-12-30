@@ -65,6 +65,7 @@
 #include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md  // docs/lanes/fixtures.md
+#include "sbr/doc/PipeSleeves.h"  // lane elevparts1
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/VentOutlets.h"  // lane drawpolish1
@@ -3430,8 +3431,11 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       for (const auto& [key, label, value, hint] : std::vector<std::tuple<const char*, QString, std::string, QString>>{
                {"size", tr("管径"), r.size, tr("例：75φ・20A")},
                {"place", tr("部位"), r.place, tr("例：床下・壁内・屋外埋設")},
-               {"slope", tr("勾配"), r.slope, tr("排水は「1/100」の形（線の落差でも描ける）")}}) {
+               {"slope", tr("勾配"), r.slope, tr("排水は「1/100」の形（線の落差でも描ける）")},
+               {"sleeve", tr("スリーブの径"), r.sleeve, tr("未入力（基礎を貫く所。例：150φ）")},  // lane elevparts1
+               {"sleeve_bars", tr("スリーブの補強筋"), r.sleeveBars, tr("未入力（例：斜め 4-D13）")}}) {
         if (doc::isAirRun(r.system) && std::string(key) == "slope") continue;  // lane refcompare5
+        if ((doc::isAirRun(r.system) || r.system == "power") && std::string(key).rfind("sleeve", 0) == 0) continue;
         auto* edit = new QLineEdit(QString::fromStdString(value));
         edit->setObjectName(QStringLiteral("pipeRun_") + QString::fromLatin1(key));
         edit->setPlaceholderText(hint);
@@ -3444,6 +3448,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       }
       auto* about = new QLabel(tr("長さ %1 m・落差 %2 mm%3").arg(r.length / 1000.0, 0, 'f', 2).arg(std::lround(r.drop))
                                    .arg(r.proposed ? tr("（アプリの案。直すとあなたの経路になります）") : QString()));
+      if (const QString through = QString::fromStdString(doc::pipeSleeveWords(document, r.id)); !through.isEmpty())  // lane elevparts1
+        about->setText(about->text() + QLatin1Char('\n') + through);
       about->setObjectName(QStringLiteral("pipeRunAbout"));
       about->setWordWrap(true);
       form_->addRow(about);
