@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <cstdio>
 #include <optional>
+#include <utility>
 
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/draw/HardwareShapes.h"
@@ -21,6 +23,11 @@ constexpr double kHeavy = 0.5, kTimber = 0.35, kThin = 0.13, kGrain = 0.09;
 std::string mm(double v) {
   char text[32];
   std::snprintf(text, sizeof text, "%.0f", v);
+  return text;
+}
+std::string sizeText(double v) {  // 92.5, 200
+  char text[32];
+  std::snprintf(text, sizeof text, "%g", std::round(v * 10) / 10);
   return text;
 }
 std::string size(double w, double d) { return mm(w) + "×" + mm(d); }
@@ -79,6 +86,28 @@ struct Sheet {
   }
   void dim(double u0, double v0, double u1, double v1, double du, double dv, const std::string& text = {}) {
     view.dimensions.push_back({gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v1), gp_Vec2d(du, dv), text.empty() ? mm(std::hypot(u1 - u0, v1 - v0)) : text});
+  }
+  // A centre line (一点鎖線), drawn as lines: the sheet's own legend then has no row for it, the figures' key has.
+  void centre(const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    const double length = a.Distance(b);
+    if (length < 1) return;
+    const gp_Vec2d t = gp_Vec2d(a, b) / length;
+    for (double at = 0; at < length; at += 9.6 * kMm)
+      for (const auto& [from, to] : {std::pair{0.0, 7.0}, {7.9, 8.7}})
+        if (at + from * kMm < length) {
+          const gp_Pnt2d p = a.Translated(t * (at + from * kMm)), q = a.Translated(t * std::min(length, at + to * kMm));
+          line(Pen::Text, p.X(), p.Y(), q.X(), q.Y(), kThin);
+        }
+  }
+  // A line behind what is seen.
+  void dashes(const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    const double length = a.Distance(b);
+    if (length < 1) return;
+    const gp_Vec2d t = gp_Vec2d(a, b) / length;
+    for (double at = 0; at < length; at += 2.4 * kMm) {
+      const gp_Pnt2d p = a.Translated(t * at), q = a.Translated(t * std::min(length, at + 1.5 * kMm));
+      line(Pen::Text, p.X(), p.Y(), q.X(), q.Y(), kThin);
+    }
   }
   // A break line from a to b: the member goes on.
   void breaks(const gp_Pnt2d& a, const gp_Pnt2d& b) {
@@ -157,7 +186,7 @@ struct Sheet {
           if (pushed > 8 * kMm && at[i] + 0.5 * kMm <= up) at[i] += 0.5 * kMm;
         }
     };
-    const double elbow = column - sign * 9 * kMm;
+    const double elbow = column - sign * 6.5 * kMm;
     const auto crossing = [&](std::size_t i, std::size_t k) {
       const auto side = [](const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& p) {
         return (b.X() - a.X()) * (p.Y() - a.Y()) - (b.Y() - a.Y()) * (p.X() - a.X());
@@ -315,37 +344,6 @@ void add(draw::View& to, Sheet&& from, double du, double dv) {
   for (auto& x : from.view.dimensions) move(x.a), move(x.b), to.dimensions.push_back(std::move(x));
 }
 
-std::string placesLine(const JointUse& use, const char* what) {
-  const std::string count = "（" + std::to_string(use.places.size()) + " か所）";
-  if (use.places.size() > 8) return std::string("この納まりを使う") + what + "：" + std::to_string(use.places.size()) + " か所。位置は柱頭柱脚金物算定平面図の " + use.mark;
-  std::string s;
-  for (const auto& p : use.places) s += (s.empty() ? "" : "、") + p;
-  return std::string("この納まりを使う") + what + "：" + s + count;
-}
-
-// The title, the lines under it, the marks' key.
-void caption(Sheet& s, double u, double v, const std::string& title, const std::vector<std::string>& lines, bool concrete, double keyAt) {
-  const double kMm = s.kMm, up = v;
-  s.words(u, v, title, 3.5);
-  double at = v - 6.5 * kMm;
-  for (const auto& l : lines) s.words(u, at, l), at -= 4.2 * kMm;
-  double k = keyAt;
-  const auto box = [&](double& u0) {
-    return Points{gp_Pnt2d(u0, up - 3 * kMm), gp_Pnt2d(u0 + 9 * kMm, up - 3 * kMm), gp_Pnt2d(u0 + 9 * kMm, up + 3 * kMm), gp_Pnt2d(u0, up + 3 * kMm)};
-  };
-  s.words(k, up, "凡例", 2.5), k += 9 * kMm;
-  s.path(Pen::Visible, box(k), true, kTimber);
-  s.line(Pen::Visible, k, up - 3 * kMm, k + 9 * kMm, up + 3 * kMm, kThin), s.line(Pen::Visible, k + 9 * kMm, up - 3 * kMm, k, up + 3 * kMm, kThin);
-  s.words(k + 10.5 * kMm, up, "木の小口（切り口）"), k += 14.5 * kMm + wide("木の小口（切り口）", kMm);
-  if (concrete) {
-    const Points b = box(k);
-    s.concrete(b, 6 * kMm), s.path(Pen::Visible, b, true, kTimber);
-    s.words(k + 10.5 * kMm, up, "コンクリートの切り口"), k += 14.5 * kMm + wide("コンクリートの切り口", kMm);
-  }
-  s.breaks(gp_Pnt2d(k + 4 * kMm, up - 3 * kMm), gp_Pnt2d(k + 4 * kMm, up + 3 * kMm));
-  s.words(k + 8 * kMm, up, "この先も続く（破断線）");
-}
-
 struct StemShape {
   bool known = false, mat = false;
   double width = 150, height = 400, under = 0;
@@ -380,105 +378,414 @@ StemShape stemOf(const json& in, double depth, double drop = 0) {
   }
   return s;
 }
-}  // namespace
 
-int holdDownBolts(const std::string& mark) {
-  return mark == "(へ)" ? 2 : mark == "(と)" || mark == "(ぬ)" ? 3 : mark == "(ち)" ? 4 : mark == "(り)" ? 5 : 0;
+// ---- figures on a sheet ----------------------------------------------------------------------------------------------
+struct Figure {
+  Sheet s;
+  std::string title;                 // without its number
+  std::vector<std::string> lines;
+  bool concrete = false;
+  double u0 = 0, v0 = 0, u1 = 0, v1 = 0;  // what it covers, its title in it
+  gp_Pnt2d head;                     // where the title goes
+};
+void reach(const draw::View& view, double kMm, double& u0, double& v0, double& u1, double& v1) {
+  u0 = v0 = 1e300, u1 = v1 = -1e300;
+  const auto at = [&](double u, double v) { u0 = std::min(u0, u), u1 = std::max(u1, u), v0 = std::min(v0, v), v1 = std::max(v1, v); };
+  for (const Item& i : view.items) {
+    if (i.kind == Item::Kind::Text) {
+      const double w = wide(i.text, kMm) * i.height / 2.5, u = i.points[0].X() - w * i.hAlign / 2;
+      at(u, i.points[0].Y() - i.height * kMm * 0.7), at(u + w, i.points[0].Y() + i.height * kMm * 0.7);
+    } else if (i.kind == Item::Kind::Arc) {
+      at(i.centre.X() - i.radius, i.centre.Y() - i.radius), at(i.centre.X() + i.radius, i.centre.Y() + i.radius);
+    } else {
+      for (const gp_Pnt2d& p : i.points) at(p.X(), p.Y());
+    }
+  }
+  for (const auto& d : view.dimensions)
+    for (const gp_Pnt2d& p : {d.a, d.b}) at(p.X() + d.offset.X() * 1.4, p.Y() + d.offset.Y() * 1.4);
 }
-bool strapMark(const std::string& mark) { return mark == "(に)" || mark == "(ほ)"; }
+// Words broken where a line is full (at a mark where there is one near).
+std::vector<std::string> wrapped(const std::string& s, double width, double kMm) {
+  std::vector<std::string> out;
+  std::string line, tail;  // the tail: since the last place to break at
+  double w = 0;
+  for (std::size_t i = 0; i < s.size();) {
+    const auto c = static_cast<unsigned char>(s[i]);
+    const std::size_t n = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+    const std::string one = s.substr(i, n);
+    i += n;
+    line += one, tail += one;
+    w = wide(line, kMm);
+    if (one == "、" || one == "。" || one == "　" || one == "：") tail.clear();
+    const std::string next = s.substr(i, 3);  // never first on a line
+    if (w > width && i < s.size() && next != "）" && next != "、" && next != "。" && next != "・" && s[i] != ')') {
+      if (tail.size() < line.size() && wide(tail, kMm) < width * 0.4) {
+        out.push_back(line.substr(0, line.size() - tail.size()));
+        line = tail;
+      } else {
+        const bool opens = one == "（" && line.size() > 3;  // nor an opening one last
+        if (opens) line.resize(line.size() - 3);
+        out.push_back(line), line = opens ? one : std::string();
+      }
+      tail = line;
+    }
+  }
+  if (!line.empty()) out.push_back(line);
+  return out;
+}
+// The title and its lines under all that is drawn; the figure's size.
+void finish(Figure& f, double least = 0) {
+  const double kMm = f.s.kMm;
+  double u0, v0, u1, v1;
+  reach(f.s.view, kMm, u0, v0, u1, v1);
+  const double width = std::max({u1 - u0, least, 78 * kMm});
+  f.head = gp_Pnt2d(u0, v0 - 5.5 * kMm);
+  double at = f.head.Y() - 6.0 * kMm;
+  for (const std::string& l : f.lines)
+    for (const std::string& part : wrapped(l, width, kMm)) f.s.words(u0, at, part), at -= 4.2 * kMm;
+  reach(f.s.view, kMm, f.u0, f.v0, f.u1, f.v1);
+  f.v0 = std::min(f.v0, f.head.Y() - 3 * kMm);
+  f.u1 = std::max(f.u1, f.u0 + (wide(f.title, kMm) + 12 * kMm) * 3.5 / 2.5);
+}
+// A part of a sheet drawn at twice the scale beside it (1:5 on a 1:10), its (0, 0) at `at`.
+void enlarge(Sheet& to, Sheet&& from, const gp_Pnt2d& at) {
+  for (Item& i : from.view.items) {
+    for (gp_Pnt2d& p : i.points) p.SetCoord(p.X() * 2, p.Y() * 2);
+    i.centre.SetCoord(i.centre.X() * 2, i.centre.Y() * 2);
+    i.radius *= 2;
+  }
+  for (auto& d : from.view.dimensions) {
+    d.a.SetCoord(d.a.X() * 2, d.a.Y() * 2), d.b.SetCoord(d.b.X() * 2, d.b.Y() * 2);
+    d.offset *= 2;
+  }
+  add(to.view, std::move(from), at.X(), at.Y());
+}
 
-draw::View holdDownFootFigure(const JointFigureInput& in, const JointUse& use, int number) {
+// The one key of a sheet: what its lines and hatching are.
+void key(Sheet& s, double u, double v, bool concrete, bool centre) {
+  const double kMm = s.kMm;
+  double k = u;
+  const auto box = [&] {
+    return Points{gp_Pnt2d(k, v - 2.2 * kMm), gp_Pnt2d(k + 8 * kMm, v - 2.2 * kMm), gp_Pnt2d(k + 8 * kMm, v + 2.2 * kMm), gp_Pnt2d(k, v + 2.2 * kMm)};
+  };
+  const auto name = [&](const std::string& words, double after) { s.words(k + after * kMm, v, words), k += (after + 7) * kMm + wide(words, kMm); };
+  s.words(k, v, "凡例"), k += 9 * kMm;
+  if (centre) s.centre(gp_Pnt2d(k, v), gp_Pnt2d(k + 14 * kMm, v)), name("柱の芯", 15.5);
+  s.path(Pen::Visible, box(), true, kHeavy);
+  s.line(Pen::Visible, k, v - 2.2 * kMm, k + 8 * kMm, v + 2.2 * kMm, kThin), s.line(Pen::Visible, k + 8 * kMm, v - 2.2 * kMm, k, v + 2.2 * kMm, kThin);
+  name("木の小口（切り口）", 9.5);
+  s.line(Pen::Visible, k, v - 2.2 * kMm, k + 8 * kMm, v - 2.2 * kMm, kTimber), s.line(Pen::Visible, k, v + 2.2 * kMm, k + 8 * kMm, v + 2.2 * kMm, kTimber);
+  for (double g : {-1.1, 0.0, 1.1}) s.line(Pen::Visible, k, v + g * kMm, k + 8 * kMm, v + g * kMm, kGrain);
+  name("木（木目の向き）", 9.5);
+  if (concrete) {
+    s.concrete(box(), 6 * kMm), s.path(Pen::Visible, box(), true, kTimber);
+    name("コンクリートの切り口", 9.5);
+  }
+  s.breaks(gp_Pnt2d(k + 3 * kMm, v - 2.6 * kMm), gp_Pnt2d(k + 3 * kMm, v + 2.6 * kMm));
+  name("この先も続く（破断線）", 6);
+}
+
+// Figures one after another where the sheet still has room, from its top left: a tall one and small ones beside and under each other.
+constexpr double kMm = kJointScale, gapU = 9 * kMm, gapV = 7 * kMm, keyV = 11 * kMm;
+struct Free {
+  double x, y, w, h;  // y: down from the top
+};
+struct Page {
+  std::vector<Free> free;
+  struct At {
+    std::size_t figure;
+    double x, y;
+  };
+  std::vector<At> at;
+};
+std::vector<Page> packed(const std::vector<Figure>& figures, const std::vector<std::size_t>& order, double firstTall, double tall = kJointSheetTall) {
+  std::vector<Page> pages;
+  for (const std::size_t n : order) {
+    const double w = figures[n].u1 - figures[n].u0 + gapU, h = figures[n].v1 - figures[n].v0 + gapV;
+    bool placed = false;
+    for (std::size_t p = 0; !placed; ++p) {
+      if (p == pages.size()) pages.emplace_back().free.push_back({0, 0, kJointSheetWide + gapU, (p == 0 ? firstTall : tall) - keyV + gapV});
+      Page& page = pages[p];
+      const Free* best = nullptr;
+      for (const Free& f : page.free)
+        if (w <= f.w + 1e-6 && h <= f.h + 1e-6 && (!best || f.y < best->y - 1 || (f.y < best->y + 1 && f.x < best->x))) best = &f;
+      if (!best && !page.at.empty()) continue;  // (one larger than a sheet is put alone on one: the sheet's scale then gives way)
+      const double x = best ? best->x : 0, y = best ? best->y : 0;
+      page.at.push_back({n, x, y});
+      std::vector<Free> left;
+      for (const Free& f : page.free) {
+        if (x >= f.x + f.w || x + w <= f.x || y >= f.y + f.h || y + h <= f.y) {
+          left.push_back(f);
+          continue;
+        }
+        if (x > f.x) left.push_back({f.x, f.y, x - f.x, f.h});
+        if (x + w < f.x + f.w) left.push_back({x + w, f.y, f.x + f.w - x - w, f.h});
+        if (y > f.y) left.push_back({f.x, f.y, f.w, y - f.y});
+        if (y + h < f.y + f.h) left.push_back({f.x, y + h, f.w, f.y + f.h - y - h});
+      }
+      page.free = std::move(left);
+      placed = true;
+    }
+  }
+  return pages;
+}
+
+std::vector<draw::View> laidOut(std::vector<Figure> figures, int& number, double firstTall) {
+  std::vector<std::size_t> order(figures.size());
+  std::iota(order.begin(), order.end(), std::size_t{0});
+  std::vector<Page> pages = packed(figures, order, firstTall);
+  // In the order given, unless another one saves a sheet: the first figure stays first, the others tried in some other orders (the
+  // same ones each time).
+  std::vector<std::size_t> kept = order;
+  unsigned seed = 1;
+  for (int turn = 0; turn < 400 && pages.size() > 1 && order.size() > 2; ++turn) {
+    for (std::size_t k = order.size() - 1; k > 1; --k) seed = seed * 1103515245u + 12345u, std::swap(order[k], order[1 + (seed >> 16) % k]);
+    std::vector<Page> other = packed(figures, order, firstTall);
+    if (other.size() < pages.size()) pages = std::move(other), kept = order;
+  }
+  // A last sheet with a figure or two alone: the sheets filled less, as many of them (a figure higher than that has its sheet alone).
+  for (double part = 0.5; part < 0.99 && pages.size() > 1 && pages.back().at.size() < 3; part += 0.05) {
+    std::vector<Page> other = packed(figures, kept, firstTall * part, kJointSheetTall * part);
+    if (other.size() == pages.size() && other.back().at.size() > pages.back().at.size()) {
+      pages = std::move(other);
+      break;
+    }
+  }
+  std::vector<draw::View> out;
+  for (Page& page : pages) {
+    // Numbered as read: along a row, then the next.
+    std::stable_sort(page.at.begin(), page.at.end(), [](const Page::At& a, const Page::At& b) { return a.y < b.y; });
+    for (auto row = page.at.begin(); row != page.at.end();) {
+      const auto end = std::find_if(row, page.at.end(), [&](const Page::At& a) { return a.y > row->y + 25 * kMm; });
+      std::stable_sort(row, end, [](const Page::At& a, const Page::At& b) { return a.x < b.x; });
+      row = end;
+    }
+    draw::View view;
+    view.spec.kind = draw::ViewKind::Section;
+    view.spec.paperScale = kJointScale;
+    double low = 0;
+    bool concrete = false;
+    for (const auto& at : page.at) {
+      Figure& f = figures[at.figure];
+      concrete = concrete || f.concrete;
+      f.s.words(f.head.X(), f.head.Y(), std::to_string(number++) + "　" + f.title, 3.5);
+      low = std::min(low, -at.y - (f.v1 - f.v0));
+      add(view, std::move(f.s), at.x - f.u0, -at.y - f.v1);
+    }
+    Sheet legend;
+    key(legend, 0, low - 7 * kMm, concrete, true);
+    add(view, std::move(legend), 0, 0);
+    out.push_back(std::move(view));
+  }
+  return out;
+}
+
+std::string timber(const char* name, bool known, double w, double d) { return std::string(name) + " " + (known ? size(w, d) : std::string("（断面 未入力）")); }
+
+// 「1階柱脚：X1・Y1、X4・Y1（2 か所）」; many: how many alone, the plan has their places.
+std::string placesLine(const char* what, const std::vector<std::string>& places) {
+  const std::string count = std::to_string(places.size()) + " か所";
+  if (places.size() > 6) return std::string(what) + "：" + count;
+  std::string s;
+  for (const auto& p : places) s += (s.empty() ? "" : "、") + p;
+  return std::string(what) + "：" + s + "（" + count + "）";
+}
+std::vector<std::string> placesLines(const JointUse& use) {
+  std::vector<std::string> out;
+  std::string many;
+  for (const auto& [what, places] : {std::pair{"柱脚（土台）", &use.feet}, {"柱頭", &use.heads}, {"上の階の柱脚", &use.upperFeet}}) {
+    if (places->empty()) continue;
+    if (places->size() > 6) many += (many.empty() ? "" : "、") + placesLine(what, *places);
+    else out.push_back(placesLine(what, *places));
+  }
+  if (!many.empty()) out.insert(out.begin(), many + "（位置は柱頭柱脚金物算定平面図の " + use.mark + "）");
+  return out;
+}
+
+enum class Way { None, Clamp, Dowel, Corner, Tee, Gable, Strap, Strip, HoldDown };
+Way wayOf(const JointUse& use, bool both) {
+  const auto given = [&](const char* s) { return use.product.find(s) != std::string::npos; };
+  if (use.mark == "(い)") return Way::Clamp;
+  if (use.mark == "(ろ)") return given("込み栓") || given("込栓") ? Way::Dowel : Way::Corner;
+  if (use.mark == "(は)") return given("CP-T") || given("CP・T") || given("CP･T") ? Way::Tee : Way::Gable;
+  if (strapMark(use.mark)) return both && (given("短ざく") || given("短冊")) ? Way::Strip : Way::Strap;
+  return holdDownBolts(use.mark) > 0 ? Way::HoldDown : Way::None;
+}
+std::string usedPart(Way way, const JointUse& use) {
+  switch (way) {
+    case Way::Clamp: return "かすがい C120";
+    case Way::Dowel: return "長ほぞ差し込み栓";
+    case Way::Corner: return "かど金物 CP-L";
+    case Way::Tee: return "かど金物 CP-T";
+    case Way::Gable: return "山形プレート VP";
+    case Way::Strap: return use.mark == "(ほ)" ? "羽子板ボルト SB-F" : "羽子板ボルト SB-F2";
+    case Way::Strip: return "短ざく金物 S";
+    case Way::HoldDown: return "引き寄せ金物 " + std::string(use.mark == "(ぬ)" ? "HD-B15×2" : use.abbreviation);
+    default: return "金物 未決定";
+  }
+}
+
+// The anchor bolt of a hold-down: its washer, what is written of it.
+struct HoldAnchor {
+  double thick = 6, wide = 54;
+  std::string name, washer;
+};
+HoldAnchor holdAnchor(const AnchorSpec& a) {
+  HoldAnchor h;
+  h.name = "M" + mm(a.holdDia);
+  if (a.holdDia == 12) h.thick = 4.5, h.wide = 40, h.washer = "角座金 W4.5×40";
+  else if (a.holdDia == 16) h.washer = "角座金 W6.0×54";
+  else h.thick = 9, h.wide = 80, h.washer = "角座金（寸法 未入力）";
+  return h;
+}
+
+// A column's end in its member: the tenon in its mortise (its size is not in the model), upwards or downwards from the joint.
+double tenonOf(double depth) { return std::min(60.0, depth * 0.4); }
+void tenon(Sheet& s, double cw, double joint, double deep, bool up, bool cut) {
+  const double tw = std::min(45.0, cw * 0.8), d = up ? 1.0 : -1.0, end = joint + d * deep;
+  if (!cut) {  // behind the member's face
+    for (const auto& [a, b] : {std::pair{gp_Pnt2d(-tw, joint), gp_Pnt2d(-tw, end)}, {gp_Pnt2d(-tw, end), gp_Pnt2d(tw, end)}, {gp_Pnt2d(tw, end), gp_Pnt2d(tw, joint)}})
+      s.dashes(a, b);
+    return;
+  }
+  s.timberAlong(-tw, std::min(joint, end), tw, std::max(joint, end), true, true);
+  s.line(Pen::Visible, -tw, end, tw, end, kTimber);
+  s.path(Pen::Visible, {gp_Pnt2d(-tw, joint), gp_Pnt2d(-tw, end + d * 5), gp_Pnt2d(tw, end + d * 5), gp_Pnt2d(tw, joint)}, false, kTimber);
+  s.line(Pen::Visible, -cw, joint, -tw, joint, kHeavy), s.line(Pen::Visible, tw, joint, cw, joint, kHeavy);
+}
+void packs(Sheet& s, const JointFigureInput& in, const std::vector<double>& at) {
+  if (in.packing <= 0) return;
+  for (double u : at) {
+    s.path(Pen::Visible, {gp_Pnt2d(u, 0), gp_Pnt2d(u + 120, 0), gp_Pnt2d(u + 120, in.packing), gp_Pnt2d(u, in.packing)}, true, 0.25);
+    for (double k = 15; k < 120; k += 15) s.line(Pen::Visible, u + k, 0, u + k, in.packing, kGrain);
+  }
+}
+// The stem's top alone, from u0 to u1, broken off `deep` under it.
+void stemTop(Sheet& s, double u0, double u1, double deep) {
+  s.concrete({gp_Pnt2d(u0, -deep), gp_Pnt2d(u1, -deep), gp_Pnt2d(u1, 0), gp_Pnt2d(u0, 0)}, 170);
+  s.line(Pen::Visible, u0, 0, u1, 0, kHeavy);
+  s.breaks(gp_Pnt2d(u0, -deep), gp_Pnt2d(u0, 0)), s.breaks(gp_Pnt2d(u1, -deep), gp_Pnt2d(u1, 0)), s.breaks(gp_Pnt2d(u0, -deep), gp_Pnt2d(u1, -deep));
+}
+
+// ---- a hold-down at a column's foot on the sill --------------------------------------------------------------------------
+// `full`: the whole anchor in the foundation and the second view from the metal's side; else the metal alone, the rest as the full one.
+// `drop`: so much of a deep stem left out under the anchor; `cut`: broken off there, with no base (a long metal on a low sheet).
+Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, double drop = 0, bool cut = false) {
   constexpr double kMm = kJointScale;
   const int bolts = std::max(2, holdDownBolts(use.mark));
   const bool two = use.mark == "(ぬ)";
   const std::string part = two ? "HD-B15" : use.abbreviation;
-  const double half = 400, cw = in.columnW / 2, sillTop = in.packing + in.sillD, gap = 30;
-  const double foot = sillTop + gap, axis = cw + hw::kHoldDownAnchor, columnTop = foot + hw::holdDownLength(bolts) + 70;
-  const double embed = hw::anchorEmbedment(16), above = foot + hw::kHoldDownBase + 6 + hw::nutHeight(16) + 8;
-  const double length16 = hw::anchorLength(16, embed + above), length12 = hw::anchorLength(12, 250 + sillTop + 4.5 + hw::nutHeight(12) + 3);
-  StemShape stem = stemOf(in.foundation, embed + 140);
-  // A deep foundation: some of its stem, under the anchor, left out between two break lines, for the sheet to stay at 1:10.
-  double drop = 0;
-  if (stem.known) {
-    const double tall = columnTop - stem.under + 660, room = stem.height - embed - 130;
-    if (tall > 2150 && room > 0) drop = std::min(room, std::max(100.0, tall - 2150)), stem = stemOf(in.foundation, embed + 140, drop);
-  }
-  const double under = std::min(stem.under, -embed - 60.0);
-  const bool shallow = stem.known && stem.under > -embed - 10.0;  // the anchor would come out of the concrete
+  const AnchorSpec& spec = in.anchor;
+  const HoldAnchor bolt16 = holdAnchor(spec);
+  const double dia = spec.holdDia;
+  const double half = 290, cw = in.columnW / 2, sillTop = in.packing + in.sillD, gap = 30;
+  const double foot = sillTop + gap, axis = spec.holdOffset > 0 ? spec.holdOffset : cw + hw::kHoldDownAnchor, columnTop = foot + hw::holdDownLength(bolts) + 70;
+  const double embed = spec.holdEmbed > 0 ? spec.holdEmbed : hw::anchorEmbedment(16);
+  const double above = foot + hw::kHoldDownBase + bolt16.thick + hw::nutHeight(dia) + 8;
+  const double length16 = hw::anchorLength(dia, embed + above), length12 = hw::anchorLength(12, spec.sillEmbed + sillTop + spec.washerThick + hw::nutHeight(12) + 3);
+  const StemShape stem = stemOf(in.foundation, embed + 140, drop), wholeStem = stemOf(in.foundation, embed + 140);
+  const bool based = stem.known && !cut;
+  const bool shallow = stem.known && wholeStem.under > -embed - 10.0;  // the anchor would come out of the concrete
 
+  Figure f;
   // ---- A: cut at the wall's middle ----
-  Sheet a{kMm}, b{kMm};
-  const double lowest = stem.known ? stem.under : under;
-  const Points along{gp_Pnt2d(-half, lowest), gp_Pnt2d(half, lowest), gp_Pnt2d(half, 0), gp_Pnt2d(-half, 0)};
-  a.concrete(along, 170);
-  a.line(Pen::Visible, -half, 0, half, 0, kHeavy);
-  if (stem.known) a.line(Pen::Visible, -half, lowest, half, lowest, kHeavy);
-  // B's concrete before the bars.
+  Sheet &a = f.s, b{kMm};
+  const double lowest = !full ? -150.0 : based ? stem.under : -std::max(embed, spec.sillEmbed) - (cut ? 70 : 140);
+  f.concrete = true;
+  StemBars bars;
   const double sw = stem.width / 2;
-  Points across = stem.section;
-  if (!stem.known) across = {gp_Pnt2d(-sw, 0), gp_Pnt2d(-sw, lowest), gp_Pnt2d(sw, lowest), gp_Pnt2d(sw, 0)};
-  b.concrete(across, 170);
-  for (std::size_t i = 0; i < across.size(); ++i) {
-    const gp_Pnt2d &p = across[i], &q = across[(i + 1) % across.size()];
-    const bool open = stem.known ? stem.mat && std::abs(p.X() - stem.slabEnd) < 1e-6 && std::abs(q.X() - stem.slabEnd) < 1e-6
-                                 : std::abs(p.Y() - lowest) < 1e-6 && std::abs(q.Y() - lowest) < 1e-6;
-    if (open) b.breaks(p, q);
-    else b.line(Pen::Visible, p.X(), p.Y(), q.X(), q.Y(), kHeavy);
-  }
-  const StemBars bars = stemBars(a, b, in.foundation, half, lowest, !stem.known);
-  if (drop > 0) {
-    const double v = -embed - 80;
-    for (Sheet* s : {&a, &b}) {
-      const double u = s == &a ? half : sw;
-      hw::hide(s->view, {gp_Pnt2d(-u - 5, v - 15), gp_Pnt2d(u + 5, v - 15), gp_Pnt2d(u + 5, v + 15), gp_Pnt2d(-u - 5, v + 15)});
-      s->breaks(gp_Pnt2d(-u, v - 15), gp_Pnt2d(u, v - 15)), s->breaks(gp_Pnt2d(-u, v + 15), gp_Pnt2d(u, v + 15));
+  if (!full) {
+    stemTop(a, -half, half, 150);
+  } else {
+    a.concrete({gp_Pnt2d(-half, lowest), gp_Pnt2d(half, lowest), gp_Pnt2d(half, 0), gp_Pnt2d(-half, 0)}, 170);
+    a.line(Pen::Visible, -half, 0, half, 0, kHeavy);
+    if (based) a.line(Pen::Visible, -half, lowest, half, lowest, kHeavy);
+    // B's concrete before the bars.
+    Points across = stem.section;
+    if (!based) across = {gp_Pnt2d(-sw, 0), gp_Pnt2d(-sw, lowest), gp_Pnt2d(sw, lowest), gp_Pnt2d(sw, 0)};
+    b.concrete(across, 170);
+    for (std::size_t i = 0; i < across.size(); ++i) {
+      const gp_Pnt2d &p = across[i], &q = across[(i + 1) % across.size()];
+      const bool open = based ? stem.mat && std::abs(p.X() - stem.slabEnd) < 1e-6 && std::abs(q.X() - stem.slabEnd) < 1e-6
+                                   : std::abs(p.Y() - lowest) < 1e-6 && std::abs(q.Y() - lowest) < 1e-6;
+      if (open) b.breaks(p, q);
+      else b.line(Pen::Visible, p.X(), p.Y(), q.X(), q.Y(), kHeavy);
     }
+    bars = stemBars(a, b, in.foundation, half, lowest, !based);
+    if (drop > 0 && !cut) {
+      const double v = -std::max(embed, spec.sillEmbed) - 80;
+      for (Sheet* s : {&a, &b}) {
+        const double u = s == &a ? half : sw;
+        hw::hide(s->view, {gp_Pnt2d(-u - 5, v - 15), gp_Pnt2d(u + 5, v - 15), gp_Pnt2d(u + 5, v + 15), gp_Pnt2d(-u - 5, v + 15)});
+        s->breaks(gp_Pnt2d(-u, v - 15), gp_Pnt2d(u, v - 15)), s->breaks(gp_Pnt2d(-u, v + 15), gp_Pnt2d(u, v + 15));
+      }
+    }
+    a.breaks(gp_Pnt2d(-half, lowest), gp_Pnt2d(-half, 0)), a.breaks(gp_Pnt2d(half, lowest), gp_Pnt2d(half, 0));
+    if (!based) a.breaks(gp_Pnt2d(-half, lowest), gp_Pnt2d(half, lowest));
   }
-  a.breaks(gp_Pnt2d(-half, lowest), gp_Pnt2d(-half, 0)), a.breaks(gp_Pnt2d(half, lowest), gp_Pnt2d(half, 0));
-  if (!stem.known) a.breaks(gp_Pnt2d(-half, lowest), gp_Pnt2d(half, lowest));
   // The sill on its packing.
-  if (in.packing > 0) {
-    for (double u : {-half + 40, -60.0, half - 160}) {
-      const Points pad{gp_Pnt2d(u, 0), gp_Pnt2d(u + 120, 0), gp_Pnt2d(u + 120, in.packing), gp_Pnt2d(u, in.packing)};
-      a.path(Pen::Visible, pad, true, 0.25);
-      for (double k = 15; k < 120; k += 15) a.line(Pen::Visible, u + k, 0, u + k, in.packing, kGrain);
-    }
-  }
+  packs(a, in, {-60.0, half - 130});
   a.timberAlong(-half, in.packing, half, sillTop, false, true);
   a.breaks(gp_Pnt2d(-half, in.packing), gp_Pnt2d(-half, sillTop)), a.breaks(gp_Pnt2d(half, in.packing), gp_Pnt2d(half, sillTop));
   a.timberAlong(-cw, sillTop, cw, columnTop, true, true);
   a.breaks(gp_Pnt2d(-cw, columnTop), gp_Pnt2d(cw, columnTop));
-  // The tenon in its mortise (its size is not in the model).
-  const double tenon = std::min(60.0, in.sillD * 0.5), tw = std::min(45.0, cw * 0.8);
-  a.timberAlong(-tw, sillTop - tenon, tw, sillTop, true, true);
-  a.line(Pen::Visible, -tw, sillTop - tenon, tw, sillTop - tenon, kTimber);
-  a.path(Pen::Visible, {gp_Pnt2d(-tw, sillTop), gp_Pnt2d(-tw, sillTop - tenon - 5), gp_Pnt2d(tw, sillTop - tenon - 5), gp_Pnt2d(tw, sillTop)}, false, kTimber);
-  a.line(Pen::Visible, -cw, sillTop, -tw, sillTop, kHeavy), a.line(Pen::Visible, tw, sillTop, cw, sillTop, kHeavy);
+  tenon(a, cw, sillTop, tenonOf(in.sillD), false, true);
   // The sill's own anchor bolt, 200 from the column's middle (docs/362: as the model's).
-  const double l12 = length12 > 0 ? length12 : 250 + sillTop + 30;
-  const double bolt = -200;
-  hw::put(a.view, hw::anchorSide(12, l12, kJointScale), {gp_Pnt2d(bolt, -250), 0, true});
-  hw::put(a.view, hw::washerSide(4.5, 40), {gp_Pnt2d(bolt, sillTop), 90});
-  hw::put(a.view, hw::nutSide(12), {gp_Pnt2d(bolt, sillTop + 4.5), 90});
+  const double bolt = -200, l12 = length12 > 0 ? length12 : spec.sillEmbed + sillTop + 30;
+  if (full) hw::put(a.view, hw::anchorSide(12, l12, kMm), {gp_Pnt2d(bolt, -spec.sillEmbed), 0, true});
+  else hw::put(a.view, hw::anchorEdge(12, l12 - spec.sillEmbed + 120, kMm), {gp_Pnt2d(bolt, -120)});
+  hw::put(a.view, hw::washerSide(spec.washerThick, spec.washerWide), {gp_Pnt2d(bolt, sillTop), 90});
+  hw::put(a.view, hw::nutSide(12), {gp_Pnt2d(bolt, sillTop + spec.washerThick), 90});
   // The hold-down(s).
   const double l16 = length16 > 0 ? length16 : embed + above;
   const auto holes = hw::holdDownHoles(bolts);
   for (int side = 0; side < (two ? 2 : 1); ++side) {
     const double s = side == 0 ? 1.0 : -1.0;
-    hw::put(a.view, hw::anchorSide(16, l16, kJointScale), {gp_Pnt2d(s * axis, -embed), 0, side == 1});
+    if (full) hw::put(a.view, hw::anchorSide(dia, l16, kMm), {gp_Pnt2d(s * axis, -embed), 0, side == 1});
+    else hw::put(a.view, hw::anchorEdge(dia, l16 - embed + 120, kMm), {gp_Pnt2d(s * axis, -120)});
     for (double h : holes) {
       if (side == 1) continue;  // one bolt through both
       const double grip = 2 * cw + hw::kHoldDownPlate + (two ? hw::kHoldDownPlate : 0.0) + 4.5;
-      hw::put(a.view, hw::boltSide(12, grip + hw::nutHeight(12) + 6, 30, kJointScale), {gp_Pnt2d(cw + hw::kHoldDownPlate, foot + h), 180});
+      hw::put(a.view, hw::boltSide(12, grip + hw::nutHeight(12) + 6, 30, kMm), {gp_Pnt2d(cw + hw::kHoldDownPlate, foot + h), 180});
       const double far = -cw - (two ? hw::kHoldDownPlate : 0.0);
       hw::put(a.view, hw::washerSide(4.5, 40), {gp_Pnt2d(far, foot + h), 180});
       hw::put(a.view, hw::nutSide(12), {gp_Pnt2d(far - 4.5, foot + h), 180});
     }
     hw::put(a.view, hw::holdDownCut(bolts), {gp_Pnt2d(s * cw, foot), 0, side == 1}, false);
-    hw::put(a.view, hw::anchorEdge(16, 60 + l16 - embed - foot, kJointScale), {gp_Pnt2d(s * axis, foot - 60)});
-    hw::put(a.view, hw::washerSide(6, 54), {gp_Pnt2d(s * axis, foot + hw::kHoldDownBase), 90});
-    hw::put(a.view, hw::nutSide(16), {gp_Pnt2d(s * axis, foot + hw::kHoldDownBase + 6), 90});
+    hw::put(a.view, hw::anchorEdge(dia, 60 + l16 - embed - foot, kMm), {gp_Pnt2d(s * axis, foot - 60)});
+    hw::put(a.view, hw::washerSide(bolt16.thick, bolt16.wide), {gp_Pnt2d(s * axis, foot + hw::kHoldDownBase), 90});
+    hw::put(a.view, hw::nutSide(dia), {gp_Pnt2d(s * axis, foot + hw::kHoldDownBase + bolt16.thick), 90});
   }
+  // ---- A's sizes and names ----
+  a.centre(gp_Pnt2d(0, (full ? std::min(lowest, -embed) - 40 : lowest - 20) - 20), gp_Pnt2d(0, columnTop + 35));
+  const std::string metal = two ? "引き寄せ金物 HD-B15×2" : "引き寄せ金物 " + part;
+  std::vector<Sheet::Name> right{{gp_Pnt2d(cw + 2, foot + holes.back() + 28), {metal, "（同等以上）"}},
+                                 {gp_Pnt2d(cw + hw::kHoldDownPlate + 4, foot + holes.back()), {"六角ボルト M12　" + std::to_string(bolts) + " 本", "（ナット・角座金 W4.5×40）"}},
+                                 {gp_Pnt2d(axis + 5, foot + hw::kHoldDownBase + bolt16.thick + 7), {"六角ナット " + bolt16.name}},
+                                 {gp_Pnt2d(axis + bolt16.wide / 2 - 5, foot + hw::kHoldDownBase + bolt16.thick / 2), {bolt16.washer}}};
+  if (full) {
+    right.push_back({gp_Pnt2d(half - 60, sillTop - 30), {timber("土台", in.sillKnown, in.sillW, in.sillD)}});
+    right.push_back({gp_Pnt2d(axis, -190), {"アンカーボルト " + bolt16.name, "（引き寄せ金物用）"}});
+    a.names({{gp_Pnt2d(-cw * 0.45, foot + holes.back() + 20), {timber("柱", in.columnKnown, in.columnW, in.columnW)}},
+             {gp_Pnt2d(bolt + 4, sillTop + spec.washerThick + 5), {"六角ナット M12", "角座金 " + spec.washer}},
+             {gp_Pnt2d(-std::min(45.0, cw * 0.8) + 14, sillTop - tenonOf(in.sillD) * 0.55), {"ほぞ（寸法 未入力）"}},
+             {gp_Pnt2d(-50, in.packing / 2), {in.packingName + " " + mm(in.packing)}},
+             {gp_Pnt2d(bolt, -150), {"アンカーボルト M12", "（土台緊結用）"}}},
+            -half - 10 * kMm, false, columnTop);
+  }
+  a.names(right, half + 10 * kMm, true, columnTop);
+  const std::string title = "柱脚（土台・基礎） " + use.mark + "　" + (two ? std::string("HD-B15×2") : use.abbreviation);
+  if (!full) {
+    double from = foot;
+    for (double h : holes) a.dim(-half, from, -half, foot + h, -60, 0), from = foot + h;
+    f.title = title;
+    f.lines = placesLines(use);
+    f.lines.insert(f.lines.begin(), use.name + "（同等以上）。土台・基礎・アンカーは、全体を描いた柱脚の図と同じ");
+    finish(f);
+    return f;
+  }
+  const double low = std::min(lowest, -embed) - 4 * kMm;
+  a.dim(-200, low, 0, low, 0, -60), a.dim(0, low, axis, low, 0, -60, spec.holdOffset > 0 ? sizeText(axis) : std::string("離れ 未入力"));
 
   // ---- B: from the hold-down's side, cut at its anchor ----
   if (in.packing > 0) {
@@ -490,157 +797,509 @@ draw::View holdDownFootFigure(const JointFigureInput& in, const JointUse& use, i
   b.timberEnd(-in.sillW / 2, in.packing, in.sillW / 2, sillTop);
   hw::put(b.view, hw::holdDownFront(bolts), {gp_Pnt2d(0, foot)});
   for (double h : holes) hw::put(b.view, hw::headFront(12), {gp_Pnt2d(0, foot + h), 90});
-  hw::put(b.view, hw::anchorEdge(16, l16, kJointScale), {gp_Pnt2d(0, -embed)});
-  hw::put(b.view, hw::washerSide(6, 54), {gp_Pnt2d(0, foot + hw::kHoldDownBase), 90});
-  hw::put(b.view, hw::nutSide(16), {gp_Pnt2d(0, foot + hw::kHoldDownBase + 6), 90});
-
-  // ---- sizes and names ----
-  const double low = std::min(lowest, -embed) - 4 * kMm;
-  a.dim(-200, low, 0, low, 0, -60), a.dim(0, low, axis, low, 0, -60);
-  a.line(Pen::Grid, 0, low - 30, 0, columnTop + 40, kThin);
-  a.words(0, columnTop + 58, "柱の芯", 2.5, 1);
-  const std::vector<Sheet::Name> left{
-      {gp_Pnt2d(-cw - 2.2, foot + holes.back() + 14), {"角座金 W4.5×40"}},
-      {gp_Pnt2d(-cw - 4.5 - 5, foot + holes[holes.size() - 2]), {"六角ナット M12"}},
-      {gp_Pnt2d(-cw * 0.45, foot + 42), {"柱 " + (in.columnKnown ? size(in.columnW, in.columnW) : std::string("（断面 未入力）"))}},
-      {gp_Pnt2d(bolt + 4, sillTop + 4.5 + 5), {"六角ナット M12・角座金 W4.5×40"}},
-      {gp_Pnt2d(-tw + 14, sillTop - tenon * 0.55), {"ほぞ（寸法 未入力）"}},
-      {gp_Pnt2d(-half + 100, in.packing / 2), {in.packingName + " " + mm(in.packing)}},
-      {gp_Pnt2d(bolt, -150), {"アンカーボルト M12", "（埋込み 250 以上）"}}};
-  a.names(left, -half - 10 * kMm, false, columnTop);
-  std::vector<Sheet::Name> right{{gp_Pnt2d(cw + 2, foot + holes.back() + 28), {two ? "引き寄せ金物 HD-B15×2" : "引き寄せ金物 " + part, "（同等以上）"}},
-                                 {gp_Pnt2d(cw + hw::kHoldDownPlate + 4, foot + holes.back()), {"六角ボルト M12　" + std::to_string(bolts) + " 本"}},
-                                 {gp_Pnt2d(axis + 5, foot + hw::kHoldDownBase + 6 + 7), {"六角ナット M16"}},
-                                 {gp_Pnt2d(axis + 22, foot + hw::kHoldDownBase + 3), {"角座金 W6.0×54"}},
-                                 {gp_Pnt2d(half - 90, sillTop - 30), {"土台 " + (in.sillKnown ? size(in.sillW, in.sillD) : std::string("（断面 未入力）"))}},
-                                 {gp_Pnt2d(axis, -190), {"アンカーボルト M16", "（ホールダウン用）"}}};
-  a.names(right, half + 10 * kMm, true, columnTop);
-
-  const double tier = -std::max(sw, in.sillW / 2) - 6 * kMm;
-  const auto rise = [&](double v0, double v1, double at, const std::string& text = {}) { b.dim(tier + 6 * kMm, v0, tier + 6 * kMm, v1, at, 0, text); };
-  rise(-embed, 0, -90, "埋込み 360"), rise(0, sillTop, -90, mm(sillTop));
+  hw::put(b.view, hw::anchorEdge(dia, l16, kMm), {gp_Pnt2d(0, -embed)});
+  hw::put(b.view, hw::washerSide(bolt16.thick, bolt16.wide), {gp_Pnt2d(0, foot + hw::kHoldDownBase), 90});
+  hw::put(b.view, hw::nutSide(dia), {gp_Pnt2d(0, foot + hw::kHoldDownBase + bolt16.thick), 90});
+  const double tier = -std::max(sw, in.sillW / 2);
+  const auto rise = [&](double v0, double v1, const std::string& text = {}) { b.dim(tier, v0, tier, v1, -90, 0, text); };
+  rise(-embed, 0, spec.holdEmbed > 0 ? "埋込み " + mm(embed) : "埋込み 未入力"), rise(0, sillTop, mm(sillTop));
   double from = foot;
-  for (double h : holes) rise(from, foot + h, -90), from = foot + h;
+  for (double h : holes) rise(from, foot + h), from = foot + h;
   b.dim(-sw, lowest, sw, lowest, 0, -90);
-  std::vector<Sheet::Name> far{{gp_Pnt2d(28, foot + holes.back() + 22), {two ? "引き寄せ金物 HD-B15" : "引き寄せ金物 " + part}},
-                               {gp_Pnt2d(6, foot + holes[0]), {"六角ボルト M12"}},
+  std::vector<Sheet::Name> far{{gp_Pnt2d(6, foot + holes[0]), {"六角ボルト M12"}},
                                {gp_Pnt2d(in.sillW / 2 - 16, sillTop - 20), {"土台の小口"}},
-                               {gp_Pnt2d(3, -embed + 25), {"アンカーボルト M16"}},
-                               {gp_Pnt2d(cw - 14, sillTop + 15), {"土台とのすき間 30 以上（締めしろ）"}},
-                               {gp_Pnt2d(sw - 12, -70), {"基礎の立上り", stem.known ? "（幅 " + mm(stem.width) + "・高さ " + mm(stem.height + drop) + "）" : "（幅・高さ 未入力）"}}};
+                               {gp_Pnt2d(3, -embed + 25), {"アンカーボルト " + bolt16.name}},
+                               {gp_Pnt2d(cw - 14, sillTop + 15), {"土台とのすき間 30 以上", "（締めしろ）"}},
+                               {gp_Pnt2d(sw - 12, -70), {"基礎の立上り", stem.known ? "（幅 " + mm(stem.width) + "・高さ " + mm(wholeStem.height) + "）" : "（幅・高さ 未入力）"}}};
   if (!bars.top.empty()) far.push_back({bars.topAt, {"上端主筋 " + bars.top}});
   if (!bars.vertical.empty()) far.push_back({bars.verticalAt, {"縦筋 " + bars.vertical}});
   if (!bars.web.empty()) far.push_back({bars.webAt, {"腹筋 " + bars.web}});
   if (!bars.bottom.empty()) far.push_back({bars.bottomAt, {"下端主筋 " + bars.bottom}});
-  const double namesAt = std::max({sw, in.sillW / 2, stem.known ? (stem.mat ? stem.slabEnd : in.foundation.value("footing_width", 450.0) / 2) : 0.0}) + 12 * kMm;
-  b.names(far, namesAt, true, columnTop);
-
-  draw::View view;
-  view.spec.kind = draw::ViewKind::Section;
-  const double leftWide = 32 * kMm * 2.5 / 1.0;
-  const double bAt = half + 10 * kMm + 21 * kMm * 2.5 + 230 + std::max(sw, in.sillW / 2);
-  Sheet title{kMm};
-  const double at = low - 150, start = -half - 10 * kMm - std::min(leftWide, wide("六角ナット M12・角座金 W4.5×40", kMm));
-  title.words(0, at + 40, "A　壁の芯で切った図", 3.0, 1);
-  title.words(bAt, at + 40, "B　金物の側から見た図（アンカーの芯で切る）", 3.0, 1);
-  std::vector<std::string> lines{placesLine(use, "柱脚"),
-                                 "部品（1 か所）：" + std::string(two ? "引き寄せ金物 2、六角ボルト M12 " : "引き寄せ金物 1、六角ボルト M12 ") + std::to_string(bolts) + "・ナット " +
-                                     std::to_string(bolts) + "・角座金 W4.5×40 " + std::to_string(bolts) + "、アンカーボルト M16 " + (two ? "2" : "1") + "・ナット・角座金 W6.0×54",
-                                 "土台のアンカーボルト M12 は柱の芯から 200（国交省マニュアル 図3-41）"};
-  lines.push_back("アンカーボルトの埋込み（M16 は 360、M12 は 250 以上）は金物の公開の仕様。長さは" +
-                  std::string(length16 > 0 ? "届く物で描いた：M16 " + mm(length16) : "未入力（公開の長さ 600〜1000 では届かない）：M16") + (length12 > 0 ? "、M12 " + mm(length12) : ""));
-  if (!bars.drawn) lines.push_back("立上りの配筋：未入力（図に描いていない）");
-  if (drop > 0) lines.push_back("立上りの中ほどは省略した（破断線の間）");
-  if (shallow) lines.push_back("注意：立上りと底盤の丈が、M16 の埋込み 360 に足りない");
-  caption(title, start, at - 60, std::to_string(number) + "　柱脚 " + use.mark + "　" + use.name + "（" + use.abbreviation + " 同等以上）", lines, true, bAt - 700);
-  add(view, std::move(a), 0, 0);
-  add(view, std::move(b), bAt, 0);
-  add(view, std::move(title), 0, 0);
-  view.calculationNotes.push_back("金物は公開されている寸法の Zマーク表示金物の形で描いた（製品は同等以上から選ぶ）。引き寄せ金物のリブ、六角ボルトの頭、ほぞの形は標準的な例。");
-  if (bars.drawn)
-    view.calculationNotes.push_back("立上りの鉄筋は入力の径・本数・間隔で描いた。かぶりは" + std::string(in.foundation.at("rebar").contains("cover_stem") ? "入力" : "未入力（40 mm で描いた）") +
-                                    "。フックの余長と定着の長さは形だけ（未入力）。底盤の配筋は基礎の断面図による。");
-  return view;
+  b.names(far, std::max({sw, in.sillW / 2, based ? (stem.mat ? stem.slabEnd : in.foundation.value("footing_width", 450.0) / 2) : 0.0}) + 12 * kMm, true, columnTop);
+  double bu0, bv0, bu1, bv1, au0, av0, au1, av1;
+  reach(a.view, kMm, au0, av0, au1, av1), reach(b.view, kMm, bu0, bv0, bu1, bv1);
+  const double bAt = au1 + 6 * kMm - bu0, at = std::min(av0, bv0) - 3.5 * kMm;
+  a.words(0, at, "A　壁の芯で切った図", 3.0, 1);
+  a.words(bAt, at, "B　金物の側から見た図", 3.0, 1);
+  add(a.view, std::move(b), bAt, 0);
+  f.title = title + "　（全体）";
+  f.lines = placesLines(use);
+  f.lines.insert(f.lines.begin(), use.name + "（同等以上）");
+  f.lines.push_back("部品（1 か所）：引き寄せ金物 " + std::string(two ? "2" : "1") + "、六角ボルト M12・ナット・角座金 W4.5×40 各 " + std::to_string(bolts) + "、アンカーボルト " +
+                    bolt16.name + "・ナット・座金 各 " + (two ? "2" : "1"));
+  f.lines.push_back("アンカーボルト " + bolt16.name + "（引き寄せ金物用）：" + spec.holdWords().substr(spec.holdWords().find("・") + std::string("・").size()) + "、長さ " +
+                    (length16 > 0 ? mm(length16) + " で描いた" : std::string("未入力")));
+  f.lines.push_back("アンカーボルト M12（土台緊結用）：柱の芯から 200（国交省マニュアル 図3-41）、" + spec.sillWords() + "、長さ " + (length12 > 0 ? mm(length12) + " で描いた" : std::string("未入力")));
+  if (spec.holdOffsetGiven && std::abs(axis - cw - hw::kHoldDownAnchor) > 0.6)
+    f.lines.push_back("注意：入力の離れ " + sizeText(axis) + " は、描いた金物の孔（柱の面から 40）と合わない。製品の図で確かめる");
+  if (shallow) f.lines.push_back("注意：立上りと底盤の丈が、" + bolt16.name + " の埋込み " + mm(embed) + " に足りない");
+  if (!bars.drawn) f.lines.push_back("立上りの配筋：未入力（図に描いていない）");
+  if (cut) f.lines.push_back("立上りの下と底盤は省略した（破断線の先。基礎の断面図による）");
+  else if (drop > 0) f.lines.push_back("立上りの中ほどは省略した（破断線の間）");
+  finish(f);
+  return f;
 }
 
-draw::View strapHeadFigure(const JointFigureInput& in, const JointUse& use, int number) {
-  const bool screw = use.mark == "(ほ)";
-  const double kMm = kHeadScale, q = kMm / 10;
-  const double half = 260, cw = in.columnW / 2, deep = in.beamD, foot = 4.5 + hw::nutHeight(12);
-  // The plate under the beam, the rod through it: the shortest one sold that passes the washer and the nut by 3 mm.
-  const double sold = hw::strapLength(hw::kStrapPlate + deep + foot + 8), length = sold > 0 ? sold : hw::kStrapPlate + deep + foot + 12;
-  const double end = deep + foot + std::min(12.0, length - hw::kStrapPlate - deep - foot), plate = end - length;  // the plate's lower end
-  const double down = plate - 110;
-  Sheet a{kMm}, b{kMm};
-  // ---- A ----
-  a.timberAlong(-half, 0, half, deep, false, true);
-  a.breaks(gp_Pnt2d(-half, 0), gp_Pnt2d(-half, deep)), a.breaks(gp_Pnt2d(half, 0), gp_Pnt2d(half, deep));
-  a.timberAlong(-cw, down, cw, 0, true, true);
-  a.breaks(gp_Pnt2d(-cw, down), gp_Pnt2d(cw, down));
-  const double tenon = std::min(60.0, deep * 0.4), tw = std::min(45.0, cw * 0.8);
-  a.timberAlong(-tw, 0, tw, tenon, true, true);
-  a.line(Pen::Visible, -tw, tenon, tw, tenon, kTimber);
-  a.path(Pen::Visible, {gp_Pnt2d(-tw, 0), gp_Pnt2d(-tw, tenon + 5), gp_Pnt2d(tw, tenon + 5), gp_Pnt2d(tw, 0)}, false, kTimber);
-  a.line(Pen::Visible, -cw, 0, -tw, 0, kHeavy), a.line(Pen::Visible, tw, 0, cw, 0, kHeavy);
-  const double hole = plate + hw::kStrapHole, axis = cw + hw::kStrapAxis;
-  hw::put(a.view, hw::boltSide(12, 2 * cw + 3.2 + 4.5 + hw::nutHeight(12) + 6, 30, kHeadScale), {gp_Pnt2d(cw + 3.2, hole), 180});
-  hw::put(a.view, hw::washerSide(4.5, 40), {gp_Pnt2d(-cw, hole), 180});
-  hw::put(a.view, hw::nutSide(12), {gp_Pnt2d(-cw - 4.5, hole), 180});
-  if (screw) hw::put(a.view, hw::screwSide(50, 4.5), {gp_Pnt2d(cw + 3.2, plate + hw::kStrapScrew), 180});
-  hw::put(a.view, hw::strapSide(length, kHeadScale), {gp_Pnt2d(cw, plate)});
-  hw::put(a.view, hw::washerSide(4.5, 40), {gp_Pnt2d(axis, deep), 90});
-  hw::put(a.view, hw::nutSide(12), {gp_Pnt2d(axis, deep + 4.5), 90});
-  // ---- B ----
-  const double bw = in.beamW / 2;
-  b.timberAlong(-cw, down, cw, 0, true, false);
-  b.breaks(gp_Pnt2d(-cw, down), gp_Pnt2d(cw, down));
-  b.timberEnd(-bw, 0, bw, deep);
-  hw::put(b.view, hw::strapFront(length, screw, kHeadScale), {gp_Pnt2d(0, plate)});
-  hw::put(b.view, hw::headFront(12), {gp_Pnt2d(0, hole), 90});
-  hw::put(b.view, hw::washerSide(4.5, 40), {gp_Pnt2d(0, deep), 90});
-  hw::put(b.view, hw::nutSide(12), {gp_Pnt2d(0, deep + 4.5), 90});
-  // ---- sizes and names ----
-  a.line(Pen::Grid, 0, down - 30, 0, deep + 60, kThin);
-  a.words(0, deep + 72, "柱の芯", 2.5, 1);
-  a.dim(-cw, down, cw, down, 0, -90 * q);
-  const std::string strap = screw ? "SB-F" : "SB-F2";
-  std::vector<Sheet::Name> left{{gp_Pnt2d(-half + 60, deep * 0.62), {"横架材 " + (in.beamKnown ? size(in.beamW, in.beamD) : std::string("（断面 未入力）"))}},
-                                {gp_Pnt2d(-tw + 14, tenon * 0.55), {"ほぞ（寸法 未入力）"}},
-                                {gp_Pnt2d(-cw - 2.2, hole + 14), {"角座金 W4.5×40"}},
-                                {gp_Pnt2d(-cw - 4.5 - 5, hole - 3), {"六角ナット M12"}},
-                                {gp_Pnt2d(-cw * 0.45, down + 35), {"柱 " + (in.columnKnown ? size(in.columnW, in.columnW) : std::string("（断面 未入力）"))}}};
-  a.names(left, -half - 10 * kMm, false, deep + 40);
-  std::vector<Sheet::Name> right{{gp_Pnt2d(axis + 4, deep + 4.5 + 5), {"六角ナット M12"}},
-                                 {gp_Pnt2d(axis + 15, deep + 2.2), {"角座金 W4.5×40"}},
-                                 {gp_Pnt2d(axis, deep * 0.4), {"羽子板ボルト " + strap, "（同等以上）"}},
-                                 {gp_Pnt2d(cw + 3.2 + 4, hole), {"六角ボルト M12"}}};
-  if (screw) right.push_back({gp_Pnt2d(cw + 3.2 + 1.5, plate + hw::kStrapScrew), {"スクリューくぎ ZS50"}});
-  a.names(right, half + 10 * kMm, true, deep + 40);
-  const double edge = -std::max(bw, cw);
-  b.dim(edge, 0, edge, deep, -90 * q, 0), b.dim(edge, plate, edge, 0, -90 * q, 0);
-  if (screw) b.dim(edge, plate, edge, plate + hw::kStrapHole, -45 * q, 0), b.dim(edge, plate + hw::kStrapHole, edge, plate + hw::kStrapScrew, -45 * q, 0);
-  std::vector<Sheet::Name> far{{gp_Pnt2d(bw - 18, deep - 30), {"横架材の小口"}},
-                               {gp_Pnt2d(0, deep * 0.35), {"羽子板ボルト " + strap, "（板 3.2×40）"}},
-                               {gp_Pnt2d(6, hole), {"六角ボルト M12"}}};
-  if (screw) far.push_back({gp_Pnt2d(1.5, plate + hw::kStrapScrew), {"スクリューくぎ ZS50"}});
-  b.names(far, std::max(bw, cw) + 12 * kMm, true, deep + 40);
+// The whole one as tall as its sheet lets it be.
+Figure wholeHoldDownFoot(const JointFigureInput& in, const JointUse& use) {
+  const double most = kJointFirstTall - keyV;
+  Figure f = holdDownFoot(in, use, true);
+  const auto over = [&] { return f.v1 - f.v0 - most; };
+  const StemShape stem = stemOf(in.foundation, 0);
+  if (over() <= 0) return f;
+  const double room = stem.known ? stem.height - std::max(in.anchor.holdEmbed > 0 ? in.anchor.holdEmbed : hw::anchorEmbedment(16), in.anchor.sillEmbed) - 130 : 0;
+  const double drop = std::min(room, std::max(100.0, over() + 45));  // (a line more under it says so)
+  if (drop > 30) f = holdDownFoot(in, use, true, drop);
+  if (over() > 0) f = holdDownFoot(in, use, true, 0, true);
+  return f;
+}
 
-  draw::View view;
-  view.spec.kind = draw::ViewKind::Section;
-  const double bAt = half + 10 * kMm + 21 * kMm * 2.5 + 230 * q + std::max(bw, cw);
-  Sheet title{kMm};
-  const double at = down - 230 * q;
-  title.words(0, at + 40 * q, "A　壁の芯で切った図", 3.0, 1);
-  title.words(bAt, at + 40 * q, "B　金物の側から見た図（ボルトの芯で切る）", 3.0, 1);
-  std::vector<std::string> lines{placesLine(use, "柱頭"), "部品（1 か所）：羽子板ボルト 1、六角ボルト M12 1・ナット 2・角座金 W4.5×40 2" + std::string(screw ? "、スクリューくぎ ZS50 1" : "")};
-  lines.push_back(sold > 0 ? "羽子板ボルトの長さは横架材の丈から：" + mm(sold) + " で描いた（公開の長さ 280〜430 のうち届く物）"
-                           : "羽子板ボルトの長さ：公開の長さ 280〜430 では横架材の丈 " + mm(deep) + " に届かない。長さ・座掘りは未入力");
-  caption(title, -half - 10 * kMm - wide("横架材 120×240（断面 未入力）", kMm), at - 60 * q,
-          std::to_string(number) + "　柱頭 " + use.mark + "　" + use.name + "（" + strap + " 同等以上）", lines, false, bAt - 500 * q);
-  add(view, std::move(a), 0, 0);
-  add(view, std::move(b), bAt, 0);
-  add(view, std::move(title), 0, 0);
-  view.calculationNotes.push_back("金物は公開されている寸法の Zマーク表示金物の形で描いた（製品は同等以上から選ぶ）。六角ボルトの頭、くぎの太さ、ほぞの形は標準的な例。");
-  return view;
+// ---- the other ends --------------------------------------------------------------------------------------------------------
+// On the sill (`sill`), or at a beam: the column under it and / or the one over it. `plate`: the strap's plate at 1:5 beside it.
+Figure columnEnd(const JointFigureInput& in, const JointUse& use, bool sill, bool plate) {
+  constexpr double kMm = kJointScale;
+  Figure f;
+  Sheet& s = f.s;
+  const bool lower = !sill && (!use.heads.empty() || use.upperFeet.empty()), upper = sill || !use.upperFeet.empty();
+  const Way way = wayOf(use, lower && upper);
+  const bool screw = use.mark == "(ほ)", two = use.mark == "(ぬ)";
+  const int bolts = holdDownBolts(use.mark);
+  const double cw = in.columnW / 2, deep = sill ? in.sillD : in.beamD, base = sill ? in.packing : 0, top = base + deep, half = 205;
+  const bool cut = way == Way::None || way == Way::Dowel || way == Way::Strap || way == Way::HoldDown;  // the metal at the column's side: cut there
+  const double foot = 4.5 + hw::nutHeight(12), sold = hw::strapLength(hw::kStrapPlate + deep + foot + 8), strap = sold > 0 ? sold : hw::kStrapPlate + deep + foot + 12;
+  // (a sill's nut is over the packing: the rod's end kept clear of the concrete where the gap holds the nut)
+  const double past = sill && in.packing >= foot + 3 ? in.packing - foot - 1 : 12.0;
+  const double end = foot + std::min({12.0, past, strap - hw::kStrapPlate - deep - foot}), reachOut = strap - deep - end;  // the plate's far end from the member
+  const double strip = way == Way::Strip ? hw::stripLength(deep + 2 * 95) : 0, stripL = strip > 0 ? strip : deep + 190;
+  const double gap = 30, stub = way == Way::HoldDown ? gap + hw::holdDownLength(bolts) + 50 : way == Way::Strap ? reachOut + 50 : way == Way::Corner || way == Way::Tee ? 225 : way == Way::Strip ? (stripL - deep) / 2 + 60 : 150;
+  f.concrete = sill;
+  if (sill) stemTop(s, -half, half, 90), packs(s, in, {-60.0});
+  s.timberAlong(-half, base, half, top, false, cut);
+  s.breaks(gp_Pnt2d(-half, base), gp_Pnt2d(-half, top)), s.breaks(gp_Pnt2d(half, base), gp_Pnt2d(half, top));
+  const double tenons = way == Way::Dowel ? std::min(120.0, deep * 0.8) : std::min(tenonOf(deep), lower && upper ? deep * 0.4 : 1e9);
+  if (upper) {
+    s.timberAlong(-cw, top, cw, top + stub, true, cut), s.breaks(gp_Pnt2d(-cw, top + stub), gp_Pnt2d(cw, top + stub));
+    tenon(s, cw, top, tenons, false, cut);
+  }
+  if (lower) {
+    s.timberAlong(-cw, base - stub, cw, base, true, cut), s.breaks(gp_Pnt2d(-cw, base - stub), gp_Pnt2d(cw, base - stub));
+    tenon(s, cw, base, tenons, true, cut);
+  }
+  if (!cut) {
+    if (upper) s.line(Pen::Visible, -cw, top, cw, top, kTimber);
+    if (lower) s.line(Pen::Visible, -cw, base, cw, base, kTimber);
+  }
+  std::vector<Sheet::Name> names;
+  const std::string part = usedPart(way, use);
+  const auto place = [&](double u, bool up, double v = 0) {  // what stands on the joint, the column above it (up) or under it
+    return up ? hw::Place{gp_Pnt2d(u, top + v)} : hw::Place{gp_Pnt2d(u, base - v), 180, true};
+  };
+  // The point of the part drawn at (x, y) of its own, on the sheet.
+  const auto at = [&](double u, bool up, double x, double y) { return gp_Pnt2d(u + x, up ? top + y : base - y); };
+  std::vector<bool> ends;
+  if (upper) ends.push_back(true);
+  if (lower) ends.push_back(false);
+  for (const bool up : ends) {
+    const bool first = up == ends.front();
+    switch (way) {
+      case Way::Clamp:
+        hw::put(s.view, hw::clampFront(120), place(cw - 30, up));
+        if (first) names.push_back({at(cw - 30, up, 0, 32), {part, "（径 6・長さ 120）"}});
+        break;
+      case Way::Dowel: {
+        const double v = up ? top - tenons * 0.5 : base + tenons * 0.5;
+        const Points square{gp_Pnt2d(-7.5, v - 7.5), gp_Pnt2d(7.5, v - 7.5), gp_Pnt2d(7.5, v + 7.5), gp_Pnt2d(-7.5, v + 7.5)};
+        hw::hide(s.view, square), s.path(Pen::Visible, square, true, kTimber);
+        s.line(Pen::Visible, -7.5, v - 7.5, 7.5, v + 7.5, kThin), s.line(Pen::Visible, 7.5, v - 7.5, -7.5, v + 7.5, kThin);
+        if (first) names.push_back({gp_Pnt2d(3, v), {"込み栓（寸法 未入力）"}}), names.push_back({gp_Pnt2d(25, up ? top - tenons + 14 : base + tenons - 14), {"長ほぞ（寸法 未入力）"}});
+        break;
+      }
+      case Way::Corner:
+      case Way::Tee: {
+        const double u = way == Way::Tee ? 0 : cw - 36;
+        hw::put(s.view, hw::cornerPlate(way == Way::Tee), place(u, up));
+        if (first) names.push_back({at(u, up, way == Way::Tee ? 0 : 12, 138), {part, "（板 2.3×150×200）"}}), names.push_back({at(u, up, way == Way::Tee ? 63 : 138, -24), {"太めくぎ ZN65　10 本", "（柱に 5・横架材に 5）"}});
+        break;
+      }
+      case Way::Gable:
+        hw::put(s.view, hw::gablePlate(), place(0, up));
+        if (first) names.push_back({at(0, up, 1, 54), {part, "（板 2.3×70×115）"}}), names.push_back({at(0, up, 27, -43), {"太めくぎ ZN90　8 本", "（柱に 4・横架材に 4）"}});
+        break;
+      case Way::Strip:
+        if (!first) break;
+        hw::put(s.view, hw::stripFront(stripL, screw), {gp_Pnt2d(0, (base + top) / 2)});
+        for (double d : {-1.0, 1.0}) hw::put(s.view, hw::headFront(12), {gp_Pnt2d(0, (base + top) / 2 + d * (stripL / 2 - 30)), 90});
+        names.push_back({gp_Pnt2d(12, (base + top) / 2 + 40), {part + (strip > 0 ? " L" + mm(strip) : "（長さ 未入力）")}});
+        names.push_back({gp_Pnt2d(5, (base + top) / 2 + stripL / 2 - 30), {"六角ボルト M12　2 本", "（ナット・角座金 W4.5×40）"}});
+        if (screw) names.push_back({gp_Pnt2d(3, (base + top) / 2), {"スクリューくぎ ZS50　3 本"}});
+        break;
+      case Way::Strap: {
+        // At a beam with both, the upper one on the other side.
+        const double side = up && lower ? -1.0 : 1.0, d = up ? 1.0 : -1.0, joint = up ? top : base, hole = joint + d * (reachOut - hw::kStrapHole);
+        const double turn = up ? 180 : 0;
+        const bool mirror = (side > 0) == up;
+        hw::put(s.view, hw::boltSide(12, 2 * cw + 3.2 + 4.5 + hw::nutHeight(12) + 6, 30, kMm), {gp_Pnt2d(side * (cw + 3.2), hole), side > 0 ? 180.0 : 0.0});
+        hw::put(s.view, hw::washerSide(4.5, 40), {gp_Pnt2d(-side * cw, hole), side > 0 ? 180.0 : 0.0});
+        hw::put(s.view, hw::nutSide(12), {gp_Pnt2d(-side * (cw + 4.5), hole), side > 0 ? 180.0 : 0.0});
+        if (screw) hw::put(s.view, hw::screwSide(50, 4.5), {gp_Pnt2d(side * (cw + 3.2), joint + d * (reachOut - hw::kStrapScrew)), side > 0 ? 180.0 : 0.0});
+        hw::put(s.view, hw::strapSide(strap, kMm), {gp_Pnt2d(side * cw, joint + d * reachOut), turn, mirror});
+        const double other = up ? base : top, rod = side * (cw + hw::kStrapAxis);
+        hw::put(s.view, hw::washerSide(4.5, 40), {gp_Pnt2d(rod, other), up ? -90.0 : 90.0});
+        hw::put(s.view, hw::nutSide(12), {gp_Pnt2d(rod, other - d * 4.5), up ? -90.0 : 90.0});
+        if (side > 0) {
+          names.push_back({gp_Pnt2d(cw + 2, joint + d * (reachOut - hw::kStrapPlate + 25)), {part, "（同等以上）"}});
+          names.push_back({gp_Pnt2d(cw + 3.2 + 4, hole), {"六角ボルト M12", "（ナット・角座金 W4.5×40）"}});
+          names.push_back({gp_Pnt2d(rod + 4, other - d * 9), {"六角ナット M12・角座金 W4.5×40"}});
+        }
+        break;
+      }
+      case Way::HoldDown: {
+        const double d = up ? 1.0 : -1.0, joint = up ? top : base, axis = cw + hw::kHoldDownAnchor, plateAt = joint + d * gap;
+        for (int k = 0; k < (two ? 2 : 1); ++k) {
+          const double side = k == 0 ? 1.0 : -1.0;
+          // The bolt through the beam: from a welded washer on its far side, or from the other column's metal.
+          if (first && !(up && lower)) hw::put(s.view, hw::plateWasherBolt(deep + gap + hw::kHoldDownBase + 6 + 13 + 8, kMm), {gp_Pnt2d(side * axis, up ? base : top), up ? 0.0 : 180.0});
+          if (first && up && lower)
+            for (const double t : {0.0, 180.0}) hw::put(s.view, hw::anchorEdge(16, deep / 2 + gap + hw::kHoldDownBase + 6 + 13 + 8, kMm), {gp_Pnt2d(side * axis, (base + top) / 2), t});
+          if (k == 0)
+            for (double h : hw::holdDownHoles(bolts)) {
+              const double v = plateAt + d * h, more = two ? hw::kHoldDownPlate : 0.0;
+              hw::put(s.view, hw::boltSide(12, 2 * cw + hw::kHoldDownPlate + more + 4.5 + hw::nutHeight(12) + 6, 30, kMm), {gp_Pnt2d(cw + hw::kHoldDownPlate, v), 180});
+              hw::put(s.view, hw::washerSide(4.5, 40), {gp_Pnt2d(-cw - more, v), 180});
+              hw::put(s.view, hw::nutSide(12), {gp_Pnt2d(-cw - more - 4.5, v), 180});
+            }
+          hw::put(s.view, hw::holdDownCut(bolts), {gp_Pnt2d(side * cw, plateAt), up ? 0.0 : 180.0, (side > 0) != up}, false);
+          // The bolt again over the metal's rib, with its washer and nut.
+          hw::put(s.view, hw::anchorEdge(16, 40 + hw::kHoldDownBase + 6 + 13 + 8, kMm), {gp_Pnt2d(side * axis, plateAt - d * 40), up ? 0.0 : 180.0});
+          hw::put(s.view, hw::washerSide(6, 54), {gp_Pnt2d(side * axis, plateAt + d * hw::kHoldDownBase), up ? 90.0 : -90.0});
+          hw::put(s.view, hw::nutSide(16), {gp_Pnt2d(side * axis, plateAt + d * (hw::kHoldDownBase + 6)), up ? 90.0 : -90.0});
+        }
+        double from = plateAt;
+        for (double h : hw::holdDownHoles(bolts)) s.dim(-half, std::min(from, plateAt + d * h), -half, std::max(from, plateAt + d * h), -50, 0), from = plateAt + d * h;
+        if (first) {
+          names.push_back({gp_Pnt2d(cw + 2, plateAt + d * (hw::holdDownLength(bolts) - 12)), {part, "（同等以上）"}});
+          names.push_back({gp_Pnt2d(cw + hw::kHoldDownPlate + 4, plateAt + d * 90.0 * bolts), {"六角ボルト M12　" + std::to_string(bolts) + " 本", "（ナット・角座金 W4.5×40）"}});
+          names.push_back({gp_Pnt2d(axis + 5, plateAt + d * (hw::kHoldDownBase + 12)), {"六角ナット M16・角座金 W6.0×54"}});
+          names.push_back({gp_Pnt2d(axis, (base + top) / 2 + 20), {up && lower ? "両ねじボルト M16" : "座金付きボルト M16W"}});
+          if (!(up && lower)) names.push_back({gp_Pnt2d(axis + 30, up ? base - 4.5 : top + 4.5), {"座金 80×80×9"}});
+        }
+        break;
+      }
+      default: break;
+    }
+  }
+  const double most = upper ? top + stub : top + 30, least = lower ? base - stub : base - (sill ? 90 : 30);
+  names.push_back({gp_Pnt2d(half - 18, base + deep * 0.62), {sill ? timber("土台", in.sillKnown, in.sillW, in.sillD) : timber("横架材", in.beamKnown, in.beamW, in.beamD)}});
+  names.push_back({gp_Pnt2d(-cw * 0.5, upper ? top + stub - 22 : base - stub + 22), {timber("柱", in.columnKnown, in.columnW, in.columnW)}});
+  if (sill) names.push_back({gp_Pnt2d(45, base / 2), {in.packingName + " " + mm(in.packing)}});
+  if (way == Way::None) names.push_back({gp_Pnt2d(-10, upper ? top - tenons * 0.6 : base + tenons * 0.6), {"ほぞ（寸法 未入力）"}});
+  s.centre(gp_Pnt2d(0, least - 25), gp_Pnt2d(0, most + 35));
+  s.names(names, half + 8 * kMm, true, most);
+
+  if (plate && way == Way::Strap) {
+    // The plate from its own side, twice as large: where its holes are.
+    Sheet z{kDetailScale};
+    const double down = -reachOut - 25, high = 45;
+    z.timberAlong(-cw, down, cw, 0, true, false), z.breaks(gp_Pnt2d(-cw, down), gp_Pnt2d(cw, down));
+    z.timberAlong(-cw - 12, 0, cw + 12, high, false, true);
+    z.line(Pen::Visible, -cw - 12, 0, -cw - 12, high, kHeavy), z.line(Pen::Visible, cw + 12, 0, cw + 12, high, kHeavy);
+    z.breaks(gp_Pnt2d(-cw - 12, high), gp_Pnt2d(cw + 12, high));
+    hw::put(z.view, hw::strapFront(reachOut + high, screw, kDetailScale), {gp_Pnt2d(0, -reachOut)});
+    hw::put(z.view, hw::headFront(12), {gp_Pnt2d(0, -reachOut + hw::kStrapHole), 90});
+    if (screw) hw::put(z.view, hw::nailFront(hw::kZs50Head), {gp_Pnt2d(0, -reachOut + hw::kStrapScrew)});
+    const double e = -cw - 12;
+    z.dim(e, -reachOut, e, -reachOut + 25, -40, 0, "25");
+    if (screw) z.dim(e, -reachOut + 25, e, -reachOut + 50, -40, 0, "25");
+    z.dim(e, -reachOut, e, -reachOut + 130, -75, 0, "130");
+    std::vector<Sheet::Name> on{{gp_Pnt2d(12, -reachOut + 100), {"板 3.2×40"}}, {gp_Pnt2d(5, -reachOut + 25), {"六角ボルト M12"}}};
+    if (screw) on.push_back({gp_Pnt2d(3, -reachOut + 50), {"スクリューくぎ ZS50"}});
+    z.names(on, cw + 12 + 10 * kDetailScale, true, high);
+    double u0, v0, u1, v1, zu0, zv0, zu1, zv1;
+    reach(s.view, kMm, u0, v0, u1, v1), reach(z.view, kDetailScale, zu0, zv0, zu1, zv1);
+    const gp_Pnt2d o(u1 + 5 * kMm - 2 * zu0, most - 2 * high - 20);
+    s.words(o.X(), o.Y() + 2 * down - 5 * kMm, "金物の側から（1:5）", 3.0, 1);
+    enlarge(s, std::move(z), o);
+  }
+  // ---- title ----
+  const std::string where = sill ? "柱脚（土台・基礎）" : lower && upper ? "柱頭（横架材）・上の階の柱脚" : upper ? "上の階の柱脚（横架材の上）" : "柱頭（横架材）";
+  f.title = where + (use.mark.empty() ? "" : " " + use.mark) + "　" + part.substr(part.rfind(' ') == std::string::npos ? 0 : part.rfind(' ') + 1);
+  f.lines = placesLines(use);
+  if (way == Way::None) {
+    f.lines.insert(f.lines.begin(), "金物：N値計算の結果が無いので 未決定（ほぞだけを描いた）");
+  } else {
+    f.lines.insert(f.lines.begin(), use.name + "（同等以上）");
+    if (way == Way::Clamp) f.lines.push_back("短ほぞ（寸法 未入力）を差して、かすがいを打つ");
+    if (way == Way::Strap) {
+      f.lines.push_back(sold > 0 ? "羽子板ボルトの長さ：" + std::string(sill ? "土台" : "横架材") + "の丈から " + mm(sold) + " で描いた"
+                                 : "羽子板ボルトの長さ：公開の長さ 280〜430 では丈 " + mm(deep) + " に届かない。長さ・座掘りは 未入力");
+      if (sill && in.packing < foot + 1) f.lines.push_back("土台の下のナット・座金はすき間 " + mm(in.packing) + " に入らない。座掘りの寸法は 未入力");
+    }
+    if (way == Way::HoldDown) f.lines.push_back("ボルトは柱の面から 40（金物の孔）。締めしろ（横架材とのすき間）は 30 以上");
+    if (way == Way::Strip && strip <= 0) f.lines.push_back("短ざく金物の公開の長さ 300〜450 では、横架材の丈に届かない");
+  }
+  finish(f);
+  return f;
+}
+
+// ---- a brace's end -----------------------------------------------------------------------------------------------------------
+Figure braceEnd(const JointFigureInput& in, const JointFigureInput::Brace& brace) {
+  constexpr double kMm = kJointScale;
+  Figure f;
+  Sheet& s = f.s;
+  const double cw = in.columnW, t = brace.thick, w = brace.wide;
+  const bool known = brace.run > 0 && brace.rise > 0;
+  const double angle = known ? std::atan2(brace.rise, brace.run) : std::atan2(2700.0, 910.0), c = std::cos(angle), n = std::sin(angle);
+  const bool heavy = t >= 90 - 1, two = !heavy && t >= 45 - 1, thin = t < 30 - 1, plated = !heavy && !thin;
+  const double high = 330, right = 270, near = -cw - 55;
+  // ---- the front ----
+  s.timberAlong(near, -in.sillD, right, 0, false, false);
+  s.breaks(gp_Pnt2d(near, -in.sillD), gp_Pnt2d(near, 0)), s.breaks(gp_Pnt2d(right, -in.sillD), gp_Pnt2d(right, 0));
+  s.timberAlong(-cw, 0, 0, high, true, false), s.breaks(gp_Pnt2d(-cw, high), gp_Pnt2d(0, high));
+  s.line(Pen::Visible, -cw, 0, 0, 0, kTimber);
+  // The brace from the corner, cut at the sill's top, broken off square to it.
+  const double far = std::min((high - w * c) / n, (right - 20 - w / n) / std::max(0.05, c));
+  const auto on = [&](double across) { return gp_Pnt2d(across / n, 0); };
+  const auto up = [&](double across) { const double l = far - across * c / n; return gp_Pnt2d(across / n + c * l, n * l); };
+  hw::hide(s.view, {on(0), on(w), up(w), up(0)});
+  for (double e : {0.0, w}) s.line(Pen::Visible, on(e).X(), 0, up(e).X(), up(e).Y(), kTimber);
+  for (double e : {0.16, 0.38, 0.6, 0.83}) s.line(Pen::Visible, on(e * w).X(), 0, up(e * w).X(), up(e * w).Y(), kGrain);
+  s.line(Pen::Visible, 0, 0, w / n, 0, kTimber);
+  s.breaks(up(0), up(w));
+  std::vector<Sheet::Name> names;
+  const auto plate = hw::bracePlate(two, angle * 180 / kPi, w);
+  const std::string part = two ? "筋かいプレート BP-2" : "筋かいプレート BP", nail = two ? "スクリューくぎ ZS50" : "太めくぎ ZN65";
+  if (plated) {
+    hw::put(s.view, plate.front, {gp_Pnt2d(0, 0)});
+    names.push_back({gp_Pnt2d(-50, two ? 197 : 142), {part, "（同等以上、板厚 " + std::string(two ? "2.3" : "1.6") + "）"}});
+    names.push_back({plate.bolt, {"角根平頭ボルト M12", "（ナット・小型角座金 W2.3×30）"}});
+    names.push_back({plate.sill.back(), {nail + "　" + std::to_string(plate.column.size() + plate.sill.size() + plate.brace.size()) + " 本",
+                                         "（柱に " + std::to_string(plate.column.size()) + "・横架材に " + std::to_string(plate.sill.size()) + "・筋かいに " + std::to_string(plate.brace.size()) + "）"}});
+  }
+  names.push_back({gp_Pnt2d(-cw * 0.5, high - 20), {timber("柱", in.columnKnown, in.columnW, in.columnW)}});
+  names.push_back({up(w * 0.7).Translated(gp_Vec2d(-c * 25, -n * 25)), {"筋かい " + size(t, w)}});
+  names.push_back({gp_Pnt2d(right - 30, -in.sillD * 0.6), {timber("土台", in.sillKnown, in.sillW, in.sillD)}});
+  s.names(names, right + 8 * kMm, true, high);
+  // The slope as a small triangle beside it.
+  if (known) {
+    s.dim(near, -in.sillD, near, 0, -40, 0, mm(in.sillD));
+  }
+  if (plated) {
+    // ---- cut level at the bolt, from above ----
+    Sheet b{kMm};
+    const double y = plate.bolt.Y(), x0 = y * c / n, x1 = x0 + w / n;
+    b.timberEnd(-cw, 0, 0, cw);
+    b.timberEnd(x0, 0, x1, t);
+    const double thick = two ? 2.3 : 1.6, left = two ? -62 : -55, end = two ? 143 : 120;
+    for (double u : {-32.0, x0 + 16}) hw::put(b.view, hw::screwSide(two ? 50 : 65, two ? 4.5 : 3.3), {gp_Pnt2d(u, -thick), 90});
+    hw::put(b.view, hw::boltSide(12, thick + t + 2.3 + 10 + 5, 25, kMm), {gp_Pnt2d(plate.bolt.X(), -thick), 90});
+    hw::hide(b.view, {gp_Pnt2d(plate.bolt.X() - 16, -14), gp_Pnt2d(plate.bolt.X() + 16, -14), gp_Pnt2d(plate.bolt.X() + 16, -thick - 0.01), gp_Pnt2d(plate.bolt.X() - 16, -thick - 0.01)});
+    b.path(Pen::Visible, {gp_Pnt2d(plate.bolt.X() - 14, -thick), gp_Pnt2d(plate.bolt.X() - 11, -thick - 3), gp_Pnt2d(plate.bolt.X() + 11, -thick - 3), gp_Pnt2d(plate.bolt.X() + 14, -thick)}, true, 0.25);
+    hw::put(b.view, hw::washerSide(2.3, 30), {gp_Pnt2d(plate.bolt.X(), t), 90});
+    hw::put(b.view, hw::nutSide(12), {gp_Pnt2d(plate.bolt.X(), t + 2.3), 90});
+    Item p;
+    p.kind = Item::Kind::Fill;
+    p.pen = Pen::Visible;
+    p.points = {gp_Pnt2d(left, -thick), gp_Pnt2d(end, -thick), gp_Pnt2d(end, 0), gp_Pnt2d(left, 0)};
+    b.view.items.push_back(p);
+    b.names({{gp_Pnt2d(plate.bolt.X() + 5, t + 2.3 + 6), {"六角ナット M12・小型角座金 W2.3×30"}}, {gp_Pnt2d(x1 - 10, t * 0.5), {"筋かいの切り口"}}, {gp_Pnt2d(end - 6, -thick / 2), {"板（柱と筋かいの面をそろえて当てる）"}}},
+            right + 8 * kMm, true, cw);
+    const double down = -in.sillD - 60 - cw - 40;
+    add(s.view, std::move(b), 0, down);
+    s.words(near, down - 60, "ボルトの高さの水平断面", 2.5, 0);
+  }
+  f.title = "筋かいの端　" + size(t, w) + (plated ? two ? "　BP-2" : "　BP" : "");
+  if (plated)
+    f.lines.push_back(two ? "告示1460号 第一号ニ：厚 2.3 以上の鋼板添え板。筋かいに径 12 のボルトとスクリューくぎ 7 本、柱・横架材に 5 本ずつ（同等以上）"
+                          : "告示1460号 第一号ハ：厚 1.6 の鋼板添え板。筋かいに径 12 のボルトと太めくぎ 65 を 3 本、柱に 3 本、横架材に 4 本（同等以上）");
+  else if (heavy) f.lines.push_back("告示1460号 第一号ホ：柱又は横架材に径 12 のボルトの一面せん断接合（同等以上）。ボルトの位置は 未入力（描いていない）");
+  else f.lines.push_back("告示1460号 第一号ロ：柱と横架材を欠き込み、長さ 65 のくぎを 5 本ずつ（同等以上）。欠き込みは 未入力（描いていない）");
+  f.lines.push_back("筋かい " + std::to_string(brace.count) + " 本。" + (known ? "図の勾配は外形の幅 " + mm(brace.run) + "×高さ " + mm(brace.rise) + "（一番多い物、" + std::to_string(brace.alike) + " 本）" : std::string("勾配は 未入力（例で描いた）")) +
+                    "。上の端（横架材と柱の隅）も同じ形を逆さに付ける");
+  finish(f);
+  return f;
+}
+
+// ---- the sill's joint and anchor bolts ----------------------------------------------------------------------------------------
+Figure sillJoint(const JointFigureInput& in) {
+  constexpr double kMm = kJointScale;
+  Figure f;
+  Sheet& s = f.s;
+  const AnchorSpec& spec = in.anchor;
+  const double cw = in.columnW / 2, off = in.jointOffset, left = -off - cw - 110, right = 330, sillTop = in.packing + in.sillD, bolt = 200;
+  const StemShape stem = stemOf(in.foundation, spec.sillEmbed + 90);
+  const double deep = std::min(spec.sillEmbed + 90, stem.known ? -stem.under : 1e9);
+  const bool bow = in.joints.find("鎌継") != std::string::npos, tail = !bow && in.joints.find("蟻継") != std::string::npos;
+  const double length12 = hw::anchorLength(12, spec.sillEmbed + sillTop + spec.washerThick + hw::nutHeight(12) + 3);
+  f.concrete = true;
+  // ---- from the side ----
+  s.concrete({gp_Pnt2d(left, -deep), gp_Pnt2d(right, -deep), gp_Pnt2d(right, 0), gp_Pnt2d(left, 0)}, 170);
+  s.line(Pen::Visible, left, 0, right, 0, kHeavy);
+  s.breaks(gp_Pnt2d(left, -deep), gp_Pnt2d(left, 0)), s.breaks(gp_Pnt2d(right, -deep), gp_Pnt2d(right, 0)), s.breaks(gp_Pnt2d(left, -deep), gp_Pnt2d(right, -deep));
+  packs(s, in, {-60.0, -off - 160});
+  s.timberAlong(left, in.packing, right, sillTop, false, true);
+  s.breaks(gp_Pnt2d(left, in.packing), gp_Pnt2d(left, sillTop)), s.breaks(gp_Pnt2d(right, in.packing), gp_Pnt2d(right, sillTop));
+  s.line(Pen::Visible, 0, in.packing, 0, sillTop, kHeavy);
+  s.timberAlong(-off - cw, sillTop, -off + cw, sillTop + 130, true, true);
+  s.breaks(gp_Pnt2d(-off - cw, sillTop + 130), gp_Pnt2d(-off + cw, sillTop + 130));
+  {
+    Sheet t{kMm};
+    tenon(t, cw, sillTop, tenonOf(in.sillD), false, true);
+    hw::hide(s.view, {gp_Pnt2d(-off - 40, sillTop - tenonOf(in.sillD)), gp_Pnt2d(-off + 40, sillTop - tenonOf(in.sillD)), gp_Pnt2d(-off + 40, sillTop), gp_Pnt2d(-off - 40, sillTop)});
+    add(s.view, std::move(t), -off, 0);
+  }
+  hw::put(s.view, hw::anchorSide(12, length12 > 0 ? length12 : spec.sillEmbed + sillTop + 30, kMm), {gp_Pnt2d(bolt, -spec.sillEmbed)});
+  hw::put(s.view, hw::washerSide(spec.washerThick, spec.washerWide), {gp_Pnt2d(bolt, sillTop), 90});
+  hw::put(s.view, hw::nutSide(12), {gp_Pnt2d(bolt, sillTop + spec.washerThick), 90});
+  s.dim(-off, sillTop + 130, 0, sillTop + 130, 0, 60), s.dim(0, sillTop + 130, bolt, sillTop + 130, 0, 60);
+  s.centre(gp_Pnt2d(-off, -40), gp_Pnt2d(-off, sillTop + 170));
+  s.dim(left, -spec.sillEmbed, left, 0, -60, 0, "埋込み " + mm(spec.sillEmbed));
+  s.names({{gp_Pnt2d(-off + cw * 0.5, sillTop + 100), {timber("柱", in.columnKnown, in.columnW, in.columnW)}},
+           {gp_Pnt2d(bolt + 4, sillTop + spec.washerThick + 5), {"六角ナット M12", "角座金 " + spec.washer}},
+           {gp_Pnt2d(right - 40, in.packing + in.sillD * 0.5), {timber("土台", in.sillKnown, in.sillW, in.sillD) + "（上木）"}},
+           {gp_Pnt2d(45, in.packing / 2), {in.packingName + " " + mm(in.packing)}},
+           {gp_Pnt2d(bolt, -120), {"アンカーボルト M12"}}},
+          right + 8 * kMm, true, sillTop + 130);
+  // ---- from above ----
+  Sheet b{kMm};
+  const double w = in.sillW / 2;
+  b.timberAlong(left, -w, right, w, false, false);
+  b.breaks(gp_Pnt2d(left, -w), gp_Pnt2d(left, w)), b.breaks(gp_Pnt2d(right, -w), gp_Pnt2d(right, w));
+  if (bow || tail) {
+    const double k = w / 60;
+    const Points tongue = bow ? Points{gp_Pnt2d(0, 15 * k), gp_Pnt2d(-70, 15 * k), gp_Pnt2d(-70, 28 * k), gp_Pnt2d(-120, 20 * k), gp_Pnt2d(-120, -20 * k), gp_Pnt2d(-70, -28 * k), gp_Pnt2d(-70, -15 * k), gp_Pnt2d(0, -15 * k)}
+                             : Points{gp_Pnt2d(0, 18 * k), gp_Pnt2d(-50, 30 * k), gp_Pnt2d(-50, -30 * k), gp_Pnt2d(0, -18 * k)};
+    b.path(Pen::Visible, tongue, false, kTimber);
+    b.line(Pen::Visible, 0, w, 0, tongue.front().Y(), kTimber), b.line(Pen::Visible, 0, -w, 0, tongue.back().Y(), kTimber);
+  } else {
+    b.line(Pen::Visible, 0, -w, 0, w, kTimber);
+  }
+  b.timberEnd(-off - cw, -cw, -off + cw, cw);
+  hw::put(b.view, hw::washerFront(spec.washerWide, false, 14), {gp_Pnt2d(bolt, 0)});
+  hw::put(b.view, hw::headFront(12), {gp_Pnt2d(bolt, 0)});
+  b.names({{gp_Pnt2d(0, w * 0.55), {bow ? "鎌継ぎ（寸法は標準的な例）" : tail ? "蟻継ぎ（寸法は標準的な例）" : "継手（形 未入力）"}}, {gp_Pnt2d(bolt + 14, -8), {"アンカーボルト（上木側）"}}}, right + 8 * kMm, true, w);
+  const double down = -deep - 60 - w;
+  add(s.view, std::move(b), 0, down);
+  s.words(left, down - w - 35, "上から見た図", 2.5, 0);
+  f.title = "土台の継手・アンカーボルト";
+  f.lines = {"継手 " + std::to_string(in.sillJoints) + " か所。形：" + (in.joints.empty() ? std::string("未入力（構造の仕様）") : in.joints),
+             "柱から " + mm(off) + " 先で継ぎ、上木側の継手から 200 にアンカーボルト。",
+             "耐力壁の両端では、柱の芯から 200（国交省マニュアル 図3-41）",
+             "アンカーボルト M12：" + (in.anchorBolts > 0 ? std::to_string(in.anchorBolts) + " 本、" : std::string()) + spec.sillWords()};
+  if (stem.known && -stem.under < spec.sillEmbed) f.lines.push_back("注意：立上りと底盤の丈が、埋込み " + mm(spec.sillEmbed) + " に足りない");
+  finish(f);
+  return f;
+}
+
+// ---- a beam's end ----------------------------------------------------------------------------------------------------------------
+Figure beamEnd(const JointFigureInput& in, bool column) {
+  constexpr double kMm = kJointScale;
+  Figure f;
+  Sheet& s = f.s;
+  const double gw = column ? in.throughW : in.girderW, w = in.endW, deep = in.endD, out = 310;
+  const int count = column ? in.endsOnThrough : in.endsOnBeams;
+  const double foot = 4.5 + hw::nutHeight(12), sold = hw::strapLength(hw::kStrapPlate + gw + foot + 8), length = sold > 0 ? sold : hw::kStrapPlate + gw + foot + 12;
+  const double end = gw + foot + std::min(12.0, length - hw::kStrapPlate - gw - foot), plate = length - end;  // the plate's far end, from the face
+  const double rod = -std::min(60.0, deep / 3), hole = plate - hw::kStrapHole;
+  const bool strap = count > 0;
+  // ---- from the side: the member it ends on, cut ----
+  if (column) {
+    s.timberAlong(-gw, -deep - 110, 0, 130, true, true);
+    s.breaks(gp_Pnt2d(-gw, -deep - 110), gp_Pnt2d(0, -deep - 110)), s.breaks(gp_Pnt2d(-gw, 130), gp_Pnt2d(0, 130));
+  } else {
+    s.timberEnd(-gw, -in.girderD, 0, 0);
+  }
+  s.timberAlong(0, -deep, out, 0, false, false), s.breaks(gp_Pnt2d(out, -deep), gp_Pnt2d(out, 0));
+  if (strap) {
+    hw::put(s.view, hw::strapFront(length, true, kMm), {gp_Pnt2d(plate, rod), 90});
+    hw::put(s.view, hw::headFront(12), {gp_Pnt2d(hole, rod)});
+    hw::put(s.view, hw::nailFront(hw::kZs50Head), {gp_Pnt2d(plate - hw::kStrapScrew, rod)});
+    hw::put(s.view, hw::washerSide(4.5, 40), {gp_Pnt2d(-gw, rod), 180});
+    hw::put(s.view, hw::nutSide(12), {gp_Pnt2d(-gw - 4.5, rod), 180});
+  }
+  const std::string beam = column ? "胴差・梁 " : "梁 ";
+  std::vector<Sheet::Name> names{{gp_Pnt2d(out - 40, -deep * 0.72), {beam + (in.girderKnown ? size(w, deep) : std::string("（断面 未入力）"))}},
+                                 {gp_Pnt2d(-gw * 0.3, column ? -deep - 70 : -in.girderD + 25), {column ? "通し柱 " + size(gw, gw) : "受け材 " + (in.girderKnown ? size(gw, in.girderD) : std::string("（断面 未入力）"))}},
+                                 {gp_Pnt2d(2, -deep * 0.55), {in.joints.find("大入") != std::string::npos ? "大入れ（寸法 未入力）" : "仕口（形 未入力）"}}};
+  if (strap) {
+    names.push_back({gp_Pnt2d(plate - 80, rod + 12), {"羽子板ボルト SB-F", "（同等以上）"}});
+    names.push_back({gp_Pnt2d(hole + 5, rod), {"六角ボルト M12"}});
+    names.push_back({gp_Pnt2d(plate - hw::kStrapScrew, rod - 3), {"スクリューくぎ ZS50"}});
+  }
+  s.names(names, out + 8 * kMm, true, column ? 130 : 40);
+  // ---- from above (at a column: the same strap, not again) ----
+  if (!column) {
+  Sheet b{kMm};
+  const double wide = w / 2 + 110;
+  {
+    b.timberAlong(-gw, -wide, 0, wide, true, false);
+    b.breaks(gp_Pnt2d(-gw, -wide), gp_Pnt2d(0, -wide)), b.breaks(gp_Pnt2d(-gw, wide), gp_Pnt2d(0, wide));
+  }
+  b.timberAlong(0, -w / 2, out, w / 2, false, false), b.breaks(gp_Pnt2d(out, -w / 2), gp_Pnt2d(out, w / 2));
+  b.line(Pen::Visible, 0, -w / 2, 0, w / 2, kTimber);
+  if (strap) {
+    hw::put(b.view, hw::boltSide(12, w + 3.2 + 4.5 + hw::nutHeight(12) + 6, 30, kMm), {gp_Pnt2d(hole, w / 2 + 3.2), -90});
+    hw::put(b.view, hw::washerSide(4.5, 40), {gp_Pnt2d(hole, -w / 2), -90});
+    hw::put(b.view, hw::nutSide(12), {gp_Pnt2d(hole, -w / 2 - 4.5), -90});
+    hw::put(b.view, hw::strapSide(length, kMm), {gp_Pnt2d(plate, w / 2), 90});
+    hw::put(b.view, hw::washerSide(4.5, 40), {gp_Pnt2d(-gw, w / 2 + hw::kStrapAxis), 180});
+    hw::put(b.view, hw::nutSide(12), {gp_Pnt2d(-gw - 4.5, w / 2 + hw::kStrapAxis), 180});
+    b.names({{gp_Pnt2d(plate - 80, w / 2 + 2), {"板 3.2×40×130"}}, {gp_Pnt2d(hole + 6, -w / 2 - 9), {"六角ナット M12・角座金 W4.5×40"}}}, out + 8 * kMm, true, w / 2 + 20);
+  }
+  const double down = -std::max(deep, in.girderD) - 60 - wide;
+  add(s.view, std::move(b), 0, down);
+  s.words(-gw, down - wide - 35, "上から見た図", 2.5, 0);
+  }
+  f.title = column ? "胴差・梁の端（通し柱）" : "梁の端（受け材の梁）";
+  f.lines = {"梁端金物 " + std::to_string(count) + " か所" + (strap ? "（製品未選定。羽子板ボルトの例で描いた）" : "（金物はモデルに無い）") + (column ? "。金物の付け方は受け材の梁の図と同じ" : "。大梁に載る小梁・桁や胴差に付く梁とも同じ"),
+             "材の上端はそろえて描いた。材ごとの高さの差と、金物の高さの位置は図に書いていない（未入力）"};
+  if (!column) f.lines.insert(f.lines.begin() + 1, "継手・仕口の構造方法：" + (in.joints.empty() ? std::string("未入力（構造の仕様）") : in.joints));
+  if (strap && column && w / 2 + hw::kStrapAxis > gw / 2 - 20) f.lines.push_back("注意：梁の幅 " + mm(w) + " では、ボルトが通し柱 " + mm(gw) + " の縁に寄る。柱の側の位置は 未入力");
+  if (strap && sold <= 0) f.lines.push_back("羽子板ボルトの公開の長さ 280〜430 では届かない。長さは 未入力");
+  finish(f);
+  return f;
+}
+}  // namespace
+
+int holdDownBolts(const std::string& mark) {
+  return mark == "(へ)" ? 2 : mark == "(と)" || mark == "(ぬ)" ? 3 : mark == "(ち)" ? 4 : mark == "(り)" ? 5 : 0;
+}
+bool strapMark(const std::string& mark) { return mark == "(に)" || mark == "(ほ)"; }
+
+std::vector<draw::View> columnEndFigures(const JointFigureInput& in, const std::vector<JointUse>& uses, int& number) {
+  std::vector<Figure> figures;
+  // The hold-down used most at the sills whole, first; then the feet, then the beams' ends.
+  const JointUse* whole = nullptr;
+  for (const JointUse& u : uses)
+    if (holdDownBolts(u.mark) > 0 && u.feet.size() > (whole ? whole->feet.size() : 0)) whole = &u;
+  bool plate = false;  // the strap's plate at 1:5 once
+  const auto only = [](JointUse u, bool sill) {
+    if (sill) u.heads.clear(), u.upperFeet.clear();
+    else u.feet.clear();
+    return u;
+  };
+  bool any = false;
+  for (const JointUse& u : uses) any = any || !u.mark.empty();
+  if (whole) figures.push_back(wholeHoldDownFoot(in, only(*whole, true)));
+  for (const bool sill : {true, false})
+    for (auto it = uses.rbegin(); it != uses.rend(); ++it) {  // the strong ones first, as large as they are
+      const JointUse& u = *it;
+      if (sill && &u == whole) continue;
+      if (sill ? u.feet.empty() : u.heads.empty() && u.upperFeet.empty()) {
+        if (any || !u.mark.empty()) continue;  // (no N value at all: both ends with their metal not decided)
+      }
+      const JointUse part = only(u, sill);
+      if (sill && holdDownBolts(u.mark) > 0) figures.push_back(holdDownFoot(in, part, false));
+      else figures.push_back(columnEnd(in, part, sill, strapMark(u.mark) && !std::exchange(plate, plate || strapMark(u.mark))));
+    }
+  return laidOut(std::move(figures), number, kJointFirstTall);
+}
+
+std::vector<draw::View> memberEndFigures(const JointFigureInput& in, int& number) {
+  std::vector<Figure> figures;
+  for (const auto& b : in.braces) figures.push_back(braceEnd(in, b));
+  figures.push_back(sillJoint(in));
+  figures.push_back(beamEnd(in, false));
+  if (in.throughW > 0 && in.endsOnThrough > 0) figures.push_back(beamEnd(in, true));
+  return laidOut(std::move(figures), number, kJointSheetTall);
 }
 }  // namespace sbr::doc

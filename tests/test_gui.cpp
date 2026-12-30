@@ -13913,6 +13913,10 @@ void GuiPhase1::structureInputsFromTheScreen() {
     if (auto* sp = dialog->findChild<QLineEdit*>(QStringLiteral("specSource"))) sp->setText(QStringLiteral("架空の仕様書"));
     if (auto* joint = dialog->findChild<QLineEdit*>(QStringLiteral("specOtherColumnJoint"))) joint->setText(QStringLiteral("短ほぞ差し・かすがい打ち"));  // lane housefix2
     if (auto* attic = dialog->findChild<QLineEdit*>(QStringLiteral("specAtticVent"))) attic->setText(QStringLiteral("軒裏給気・棟排気"));
+    // lane jointdraw1: the anchor bolts
+    for (const auto& [name, value] : {std::pair{"specAnchorEmbed", "300"}, std::pair{"specAnchorWasher", "W6.0×60"}, std::pair{"specHoldDownDia", "20"},
+                                      std::pair{"specHoldDownEmbed", "480"}, std::pair{"specHoldDownOffset", "100"}})
+      if (auto* field = dialog->findChild<QLineEdit*>(QString::fromLatin1(name))) field->setText(QString::fromUtf8(value));
     buttons->button(QDialogButtonBox::Ok)->click();
     if (dialog->isVisible()) {  // refused: say why and do not wait
       if (message) qWarning() << message->text();
@@ -13929,6 +13933,12 @@ void GuiPhase1::structureInputsFromTheScreen() {
   QCOMPARE(sbr::doc::structuralSpecsOf(m.document()).otherColumnJoint, std::string("短ほぞ差し・かすがい打ち"));
   QCOMPARE(sbr::doc::structuralSpecsOf(m.document()).atticVent, std::string("軒裏給気・棟排気"));
   QCOMPARE(materials[0].moisture, std::string("D20"));
+  const auto anchors = sbr::doc::structuralSpecsOf(m.document());
+  QCOMPARE(anchors.anchorEmbedMm, 300.0);
+  QCOMPARE(anchors.anchorWasher, std::string("W6.0×60"));
+  QCOMPARE(anchors.holdDownDiaMm, 20.0);
+  QCOMPARE(anchors.holdDownEmbedMm, 480.0);
+  QCOMPARE(anchors.holdDownOffsetMm, 100.0);
   const auto ground = doc::foundationGroundOf(m.document());
   QCOMPARE(ground.surveyMethod, std::string("スクリューウエイト貫入試験"));
   QVERIFY(ground.allowableKNm2 && *ground.allowableKNm2 == 30.0);

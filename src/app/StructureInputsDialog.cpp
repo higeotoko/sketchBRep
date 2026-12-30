@@ -336,6 +336,28 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   auto* atticVent = new QLineEdit(q(specs.atticVent));
   atticVent->setObjectName(QStringLiteral("specAtticVent"));
   atticVent->setPlaceholderText(tr("例：軒裏給気・棟排気、有効面積の天井面積に対する割合と換気部材の製品名"));
+  // Lane jointdraw1: the anchor bolts; left at 未入力 the sheets say the usual example (Zマーク), as one.
+  const auto anchorSize = [&](const char* name, double value) {
+    auto* box = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+    box->setObjectName(QLatin1String(name));
+    box->setRange(0, 2000);
+    box->setDecimals(1);
+    box->setSuffix(tr(" mm"));
+    box->setSpecialValueText(tr("未入力（標準の例で出す）"));
+    box->setValue(value);
+    return box;
+  };
+  auto* anchorEmbed = anchorSize("specAnchorEmbed", specs.anchorEmbedMm);
+  auto* anchorWasher = new QLineEdit(q(specs.anchorWasher));
+  anchorWasher->setObjectName(QStringLiteral("specAnchorWasher"));
+  anchorWasher->setPlaceholderText(tr("例：W4.5×40（厚さ×幅）"));
+  auto* holdDownDia = new QComboBox;
+  holdDownDia->setObjectName(QStringLiteral("specHoldDownDia"));
+  holdDownDia->addItem(tr("未入力（標準の例で出す）"), 0.0);
+  for (const int d : {12, 16, 20, 24}) holdDownDia->addItem(QStringLiteral("M%1").arg(d), double(d));
+  holdDownDia->setCurrentIndex(std::max(0, holdDownDia->findData(specs.holdDownDiaMm)));
+  auto* holdDownEmbed = anchorSize("specHoldDownEmbed", specs.holdDownEmbedMm);
+  auto* holdDownOffset = anchorSize("specHoldDownOffset", specs.holdDownOffsetMm);
   auto* waterHeater = new QLineEdit(q(specs.waterHeater));
   waterHeater->setObjectName(QStringLiteral("specWaterHeater"));
   waterHeater->setPlaceholderText(tr("例：貯湯タンクをアンカーボルトで基礎に固定（製品の据付説明書による）"));
@@ -384,6 +406,11 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     form->addRow(tr("換気孔 1 か所の面積"), ventArea);
     form->addRow(tr("基礎パッキンの有効換気面積"), packing);
     form->addRow(QString(), rodent);
+    form->addRow(tr("土台のアンカーボルト M12 の埋込み"), anchorEmbed);
+    form->addRow(tr("土台のアンカーボルト M12 の座金"), anchorWasher);
+    form->addRow(tr("引き寄せ金物用アンカーボルトの径"), holdDownDia);
+    form->addRow(tr("引き寄せ金物用アンカーボルトの埋込み"), holdDownEmbed);
+    form->addRow(tr("引き寄せ金物用アンカーボルトの柱の芯からの離れ"), holdDownOffset);
     form->addRow(tr("垂木と軒桁の留め付け"), rafterTie);
     form->addRow(tr("耐力壁の付かない柱の柱頭・柱脚（令47条）"), otherColumnJoint);
     form->addRow(tr("小屋裏換気（天井断熱の時）"), atticVent);
@@ -948,6 +975,11 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     sp.columnNotch = s(columnNotch->text());
     sp.otherColumnJoint = s(otherColumnJoint->text());  // lane housefix2
     sp.atticVent = s(atticVent->text());
+    sp.anchorEmbedMm = anchorEmbed->value();  // lane jointdraw1
+    sp.anchorWasher = s(anchorWasher->text());
+    sp.holdDownDiaMm = holdDownDia->currentData().toDouble();
+    sp.holdDownEmbedMm = holdDownEmbed->value();
+    sp.holdDownOffsetMm = holdDownOffset->value();
     sp.waterHeater = s(waterHeater->text());
     sp.supplyPipe = s(supplyPipe->text());
     sp.drainPipe = s(drainPipe->text());
@@ -990,7 +1022,10 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
                            specsBefore.drainPipe == sp.drainPipe && specsBefore.floorNailing == sp.floorNailing &&
                            specsBefore.beamNotch == sp.beamNotch && specsBefore.braceNotch == sp.braceNotch &&
                            specsBefore.floorBracing == sp.floorBracing && specsBefore.columnNotch == sp.columnNotch &&
-                           specsBefore.otherColumnJoint == sp.otherColumnJoint && specsBefore.atticVent == sp.atticVent;
+                           specsBefore.otherColumnJoint == sp.otherColumnJoint && specsBefore.atticVent == sp.atticVent &&
+                           specsBefore.anchorEmbedMm == sp.anchorEmbedMm && specsBefore.anchorWasher == sp.anchorWasher &&
+                           specsBefore.holdDownDiaMm == sp.holdDownDiaMm && specsBefore.holdDownEmbedMm == sp.holdDownEmbedMm &&
+                           specsBefore.holdDownOffsetMm == sp.holdDownOffsetMm;
     Status status = Status::success();
     if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);

@@ -141,16 +141,38 @@ struct StructuralSpecs {
   std::string otherColumnJoint;
   // Lane housefix2: the 小屋裏換気 of a roof space over an insulated ceiling, one line as given (its way and area).
   std::string atticVent;
+  // Lane jointdraw1: the anchor bolts, as given. 0 / empty: not given (anchorSpecOf then says the usual example, as one).
+  double anchorEmbedMm = 0;        // the sills' M12, into the concrete
+  std::string anchorWasher;        // its washer, 「W4.5×40」
+  double holdDownDiaMm = 0;        // the hold-downs' bolt: 12, 16, 20, 24
+  double holdDownEmbedMm = 0;      // into the concrete
+  double holdDownOffsetMm = 0;     // from the column's middle
   bool empty() const {
     return roofing.empty() && frameMethod.empty() && joints.empty() && wallBase.empty() && decay.empty() && source.empty() &&
            underfloorVent.empty() && rafterTie.empty() && waterHeater.empty() && supplyPipe.empty() && drainPipe.empty() &&
            floorNailing.empty() && beamNotch.empty() && braceNotch.empty() && floorBracing.empty() &&
-           columnNotch.empty() && otherColumnJoint.empty() && atticVent.empty();
+           columnNotch.empty() && otherColumnJoint.empty() && atticVent.empty() && anchorWasher.empty() &&
+           !(anchorEmbedMm > 0 || holdDownDiaMm > 0 || holdDownEmbedMm > 0 || holdDownOffsetMm > 0);
   }
 };
 // docs/397: the underfloor ventilation as one line for the tables ("" when not given).
 std::string underfloorVentText(const StructuralSpecs& s);
 StructuralSpecs structuralSpecsOf(const Document& document);
+// Lane jointdraw1: the anchor bolts as every sheet says and draws them (基礎・土台伏図, 接合金物の一覧, the columns' feet): what is given
+// first, else the usual example (Zマーク表示金物's published sizes: draw/HardwareShapes.h), said to be one. A size neither gives is 0.
+struct AnchorSpec {
+  double sillEmbed = 0, washerThick = 0, washerWide = 0;
+  double holdDia = 16, holdEmbed = 0, holdOffset = 0;
+  std::string washer;
+  bool sillEmbedGiven = false, washerGiven = false, holdDiaGiven = false, holdEmbedGiven = false, holdOffsetGiven = false;
+  std::string sillWords() const;  // 「埋込み 250・角座金 W4.5×40（標準の例）」
+  std::string holdWords() const;  // 「M16・埋込み 360・柱の芯から 92.5（標準の例）」
+};
+// 「W4.5×40」 as its thickness and width; false: not read so.
+bool anchorWasherSize(const std::string& text, double* thick, double* wide);
+AnchorSpec anchorSpecOf(const StructuralSpecs& specs, double columnWidth);
+AnchorSpec anchorSpecOf(const Document& document);  // the first storey's columns, the width most of them have
+inline constexpr char kAnchorExample[] = "標準の例は Zマーク表示金物の公開の仕様（M12 埋込み 250、M16 埋込み 360、引き寄せ金物は柱の面から 40）";
 draw::Table structuralSpecTable(const Document& document);
 
 inline constexpr char kColumnArticleSource[] = "https://laws.e-gov.go.jp/law/325CO0000000338";

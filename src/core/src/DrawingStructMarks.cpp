@@ -595,7 +595,14 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       bolts.emplace_back(spot->X(), spot->Y());  // the next one clear of it
       ++drawn;
     }
-    if (drawn > 0) view.symbols.insert("hold_down_anchor");
+    if (drawn > 0) {
+      view.symbols.insert("hold_down_anchor");
+      // Lane jointdraw1: the bolt as given (its size in the legend), told here where the plan has no note of the bolts' places.
+      const doc::AnchorSpec anchor = doc::anchorSpecOf(document);
+      view.symbolSizes["hold_down_dia"] = anchor.holdDia;
+      if (!spec.workInFull && (anchor.holdDiaGiven || anchor.holdEmbedGiven || anchor.holdOffsetGiven))
+        view.calculationNotes.push_back("△（引き寄せ金物用のアンカーボルト）：" + anchor.holdWords() + "。図の△は柱の脇の目印で、離れはこの値。");
+    }
     else if (!standing.empty())
       view.calculationNotes.push_back(!evaluated
                                           ? "ホールダウン用アンカーボルト：N値計算の結果が無いので描いていません（柱頭柱脚金物算定表）。"

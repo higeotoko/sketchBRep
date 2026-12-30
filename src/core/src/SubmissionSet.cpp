@@ -525,7 +525,7 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
                    sills.empty() ? "要確認" : "モデルの値", "使用構造材料一覧表"});
     std::string bolts;
     for (const auto& r : jointHardwareTable(document).rows)
-      if (r.size() >= 4 && bolts.empty() && contains(r[1], "アンカーボルト") && !contains(r[1], "M16"))  // lane housefix2: the sill's, not the hold-downs'
+      if (r.size() >= 4 && bolts.empty() && contains(r[1], "アンカーボルト") && !contains(r[1], "引き寄せ金物用"))  // lane housefix2: the sill's, not the hold-downs'
         bolts = r[1] + " " + r[2] + " 本（" + r[3] + "）";
     out.push_back({sill, "土台と基礎の緊結（令第42条第2項）",
                    bolts.empty() ? std::string("モデルにアンカーボルトがありません") : bolts + "。配置の決まりは接合金物の一覧",

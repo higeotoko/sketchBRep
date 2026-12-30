@@ -56,6 +56,25 @@ Shape strapFront(double length, bool screw, double scale);
 double strapLength(double needed);  // of 280 ... 430; 0: none is long enough
 inline constexpr double kStrapPlate = 130.0, kStrapHole = 25.0, kStrapScrew = 50.0, kStrapAxis = 3.2 + 10.65 / 2;
 Shape screwSide(double length, double d);  // from the plate's face x = 0 into the timber (+x)
+Shape nailFront(double head);              // a nail's or screw's head
+inline constexpr double kZn65Head = 7.0, kZn90Head = 9.0, kZs50Head = 9.0;
+
+// Plates nailed on the face, as they lie at a column's foot: y = 0 the joint, the column above it. At a head: turned over.
+Shape cornerPlate(bool tee);   // CP-L (x = 0 the outside of its upright, its foot to +x) / CP-T (x = 0 its middle); ten ZN65
+Shape gablePlate();            // VP: its point up the column, x = 0 its middle; eight ZN90
+Shape clampFront(double length);  // かすがい C120 / C150, x = 0, y = 0 its middle, upright
+Shape stripFront(double length, bool screws);  // 短ざく金物 S: y = 0 its middle, upright, its two M12 holes 30 from the ends
+double stripLength(double needed);  // of 300 ... 450; 0: none is long enough
+Shape plateWasherBolt(double length, double scale);  // 座金付きボルト M16W: from the washer's bearing face y = 0 up, the washer under it
+
+// A brace's end plate: (0, 0) where the column's face (x = 0, the column at x < 0) meets the sill's top, the brace rising to +x at
+// `angle` degrees with its near edge from the corner. `two`: BP-2 (45×90, ZS50 5・5・7) else BP (30×90, ZN65 3・4・3).
+struct BracePlate {
+  Shape front;                       // the plate, its nails and the square-necked bolt's head
+  gp_Pnt2d bolt;
+  std::vector<gp_Pnt2d> column, sill, brace;  // the nails
+};
+BracePlate bracePlate(bool two, double angle, double braceWidth);
 
 struct Source {
   std::string part, sizes, assumed, url, read;

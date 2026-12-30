@@ -5248,7 +5248,7 @@ Status Modeler::setSheetScalesText(const std::string& text) {
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source, &s.rafterTie,
                                   &s.waterHeater, &s.supplyPipe, &s.drainPipe, &s.floorNailing, &s.beamNotch, &s.braceNotch,
-                                  &s.floorBracing, &s.columnNotch, &s.otherColumnJoint, &s.atticVent})
+                                  &s.floorBracing, &s.columnNotch, &s.otherColumnJoint, &s.atticVent, &s.anchorWasher})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");
   if (!s.empty() && s.source.empty()) return Status::failure("資料（仕様書・設計図書など）が要ります");
   // docs/397 (A7-2)
@@ -5256,6 +5256,13 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
     return Status::failure("床下の換気は vents（換気孔）・packing（基礎パッキン）・airtight（気密パッキン、基礎断熱）のどれかです");
   for (const double v : {s.ventSpacingMm, s.ventAreaCm2, s.packingCm2PerM})
     if (!std::isfinite(v) || v < 0 || v > 100000) return Status::failure("床下の換気の値は 0 以上の数値です");
+  // Lane jointdraw1: the anchor bolts.
+  for (const double v : {s.anchorEmbedMm, s.holdDownEmbedMm, s.holdDownOffsetMm})
+    if (!std::isfinite(v) || v < 0 || v > 2000) return Status::failure("アンカーボルトの埋込み・離れは 0（未入力）〜2000 mm です");
+  if (double t = 0, w = 0; !s.anchorWasher.empty() && !anchorWasherSize(s.anchorWasher, &t, &w))
+    return Status::failure("アンカーボルトの座金は「W4.5×40」のように厚さ×幅（mm）で書きます");
+  if (s.holdDownDiaMm != 0 && s.holdDownDiaMm != 12 && s.holdDownDiaMm != 16 && s.holdDownDiaMm != 20 && s.holdDownDiaMm != 24)
+    return Status::failure("引き寄せ金物用アンカーボルトの径は 12・16・20・24 のどれかです");
   nlohmann::json j = nlohmann::json::object();
   const auto put = [&](const char* key, const std::string& value) {
     if (!value.empty()) j[key] = value;
@@ -5282,6 +5289,11 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   put("column_notch", s.columnNotch);
   put("other_column_joint", s.otherColumnJoint);  // lane housefix2
   put("attic_vent", s.atticVent);
+  put("anchor_washer", s.anchorWasher);  // lane jointdraw1
+  if (s.anchorEmbedMm > 0) j["anchor_embed_mm"] = s.anchorEmbedMm;
+  if (s.holdDownDiaMm > 0) j["hold_down_dia_mm"] = s.holdDownDiaMm;
+  if (s.holdDownEmbedMm > 0) j["hold_down_embed_mm"] = s.holdDownEmbedMm;
+  if (s.holdDownOffsetMm > 0) j["hold_down_offset_mm"] = s.holdDownOffsetMm;
   // docs/lanes/fire.md: the fire construction kept with them is not one of these fields: it stays.
   if (const auto before = nlohmann::json::parse(document_.settings().structuralSpecs, nullptr, false);
       before.is_object() && before.contains("fire"))

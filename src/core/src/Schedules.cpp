@@ -12383,12 +12383,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const std::string name = outdoor->spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*outdoor), 20.0});
   }
-  // docs/375 (A1-6 第2段): the connections' figures at 1:20 when the frame has hardware.
+  // docs/375 (A1-6 第2段), lane jointdraw1: the connections' figures at 1:10 when the frame has hardware.
   if (!enough())
-  for (auto& joints : jointDetailViews(document, construction)) {
+  for (auto& joints : jointDetailViews(document)) {
     const std::string name = joints.spec.title;
-    const double at = joints.spec.paperScale == 5.0 || joints.spec.paperScale == 10.0 ? joints.spec.paperScale : 20.0;  // lane jointdraw1: the hardware's own shapes at 1:10 or 1:5
-    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(joints), at});
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(joints), 10.0});
   }
   // docs/383 (A8-6 第1段): the outer wall and the eave in section at 1:20, with the build-ups beside it.
   if (!enough())
@@ -13974,7 +13973,7 @@ draw::Table jointHardwareTable(const Document& document) {
   const auto count = [&](const char* kind) { return counts.count(kind) ? counts.at(kind) : 0; };
   const std::string unselected = "製品未選定";
   if (const int n = count("anchor_bolt"))
-    t.rows.push_back({"土台と基礎", "アンカーボルト", std::to_string(n), unselected,
+    t.rows.push_back({"土台と基礎", "アンカーボルト", std::to_string(n), unselected + "。M12・" + anchorSpecOf(document).sillWords(),
                       "配置は国交省の確認申請・審査マニュアル 図3-41 による（継手の上木側・耐力壁の両端の柱の芯から 200 mm、間隔 2,700 mm 以下）。"
                       "位置は基礎・土台伏図の印（凡例のアンカーボルト）"});
   for (auto& row : holdDownBoltRows(document)) t.rows.push_back(std::move(row));  // lane housefix2
@@ -14040,6 +14039,7 @@ draw::Table jointHardwareTable(const Document& document) {
   }
   for (auto& row : rafterTieRows(document)) t.rows.push_back(std::move(row));  // docs/lanes/sheetnotes.md
   t.notes = {"数は架構の部品（表示用の簡略形）から数えています。柱頭・柱脚は N値計算の柱ごと（階ごと）の接合方法の数です。",
+             std::string("アンカーボルトの") + kAnchorExample + "。構造の仕様に入れた値を先に使います。",
              "製品の選定と、製品の耐力が接合方法以上かの照合は、まだしていません。"};
   return t;
 }

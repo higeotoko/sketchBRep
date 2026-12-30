@@ -107,8 +107,9 @@ struct Maker {
   }
 };
 
-double acrossFlats(double d) { return d > 14 ? 24.0 : 19.0; }
-double headHeight(double d) { return d > 14 ? 10.0 : 8.0; }
+// (M20 and M24: JIS B 1180's usual ones, drawn only when the bolt is given so)
+double acrossFlats(double d) { return d > 22 ? 36.0 : d > 18 ? 30.0 : d > 14 ? 24.0 : 19.0; }
+double headHeight(double d) { return d > 22 ? 15.0 : d > 18 ? 12.5 : d > 14 ? 10.0 : 8.0; }
 
 Points hexagon(double flats) {
   Points p;
@@ -209,7 +210,7 @@ void put(View& view, const Shape& shape, const Place& place, bool covers, std::s
   }
 }
 
-double nutHeight(double d) { return d > 14 ? 13.0 : 10.0; }
+double nutHeight(double d) { return d > 22 ? 19.0 : d > 18 ? 16.0 : d > 14 ? 13.0 : 10.0; }
 
 Shape boltSide(double d, double length, double thread, double scale) {
   Maker up;
@@ -263,6 +264,7 @@ Shape washerFront(double width, bool round, double hole) {
 double anchorEmbedment(double d) { return d > 14 ? 360.0 : 250.0; }
 
 double anchorLength(double d, double needed) {
+  if (d > 18) return 0;  // no page read gives them
   static const std::vector<double> m12{400, 450, 500}, m16{600, 700, 800, 900, 1000};
   for (double l : d > 14 ? m16 : m12)
     if (l >= needed - 1e-9) return l;
@@ -272,7 +274,7 @@ double anchorLength(double d, double needed) {
 Shape anchorSide(double d, double length, double scale) {
   Maker m;
   const bool hook = d > 14;
-  const double shaft = hook ? 16.0 : 10.65, inner = hook ? 32.0 : 12.0;  // M16: R32 inside (M12's bend: a usual shape)
+  const double shaft = hook ? std::max(16.0, d) : 10.65, inner = hook ? 32.0 : 12.0;  // M16: R32 inside (M12's bend: a usual shape)
   const double r0 = inner, r1 = inner + shaft, cx = shaft / 2 + inner, end = hook ? kPi : kPi / 2;
   // The bent foot in one outline: round the outside, the tail, back round the inside.
   Points p;
@@ -294,7 +296,7 @@ Shape anchorSide(double d, double length, double scale) {
 
 Shape anchorEdge(double d, double length, double scale) {
   Maker m;
-  m.shaft(0, 0, length, d > 14 ? 16.0 : 10.65, d > 14 ? 100 : 50, d, scale);
+  m.shaft(0, 0, length, d > 14 ? std::max(16.0, d) : 10.65, d > 14 ? 100 : 50, d, scale);
   return m.s;
 }
 
@@ -357,6 +359,128 @@ Shape screwSide(double length, double d) {
   return m.s;
 }
 
+Shape nailFront(double head) {
+  Maker m;
+  Points p;
+  for (int k = 0; k < 12; ++k) p.push_back(gp_Pnt2d(head / 2 * std::cos(k * kPi / 6), head / 2 * std::sin(k * kPi / 6)));
+  m.s.bodies.push_back(p);
+  m.circle(0, 0, head / 2, 0.15);
+  m.line(-0.8, 0, 0.8, 0, 0.15), m.line(0, -0.8, 0, 0.8, 0.15);
+  return m.s;
+}
+
+namespace {
+void nails(Shape& to, const Points& at, double head) {
+  for (const gp_Pnt2d& p : at) {
+    const Shape nail = nailFront(head);
+    for (Item i : nail.items) {
+      for (gp_Pnt2d& q : i.points) q.SetCoord(q.X() + p.X(), q.Y() + p.Y());
+      i.centre.SetCoord(i.centre.X() + p.X(), i.centre.Y() + p.Y());
+      to.items.push_back(std::move(i));
+    }
+  }
+}
+}  // namespace
+
+Shape cornerPlate(bool tee) {
+  // 2.3×150×200, 25 wide; the foot's band on the lower member, just under the joint.
+  Maker m;
+  const double low = -32, top = low + 200, l = tee ? -12.5 : 0, r = l + 25, end = tee ? 75 : 150, start = tee ? -75 : 0;
+  Points p{gp_Pnt2d(start, low), gp_Pnt2d(end, low), gp_Pnt2d(end, low + 25), gp_Pnt2d(r, low + 25), gp_Pnt2d(r, top), gp_Pnt2d(l, top)};
+  if (tee) p.push_back(gp_Pnt2d(l, low + 25)), p.push_back(gp_Pnt2d(start, low + 25));
+  m.body(std::move(p));
+  Points at;
+  for (int k = 0; k < 5; ++k) {  // five in each, in two lines
+    at.push_back(gp_Pnt2d(l + (k % 2 ? 17.5 : 7.5), 25 + 32.0 * k));
+    at.push_back(gp_Pnt2d(start + 12 + (150.0 - 24) / 4 * k, low + (k % 2 ? 17.5 : 7.5)));
+  }
+  nails(m.s, at, kZn65Head);
+  return m.s;
+}
+
+Shape gablePlate() {
+  // 2.3×70×115: two legs from a point; the mark on it at the joint, 50 over the feet.
+  Maker m;
+  const double low = -50, top = 65;
+  m.body({gp_Pnt2d(-7, top), gp_Pnt2d(7, top), gp_Pnt2d(35, low + 24), gp_Pnt2d(35, low + 8), gp_Pnt2d(30, low), gp_Pnt2d(21, low), gp_Pnt2d(3, low + 70),
+          gp_Pnt2d(-3, low + 70), gp_Pnt2d(-21, low), gp_Pnt2d(-30, low), gp_Pnt2d(-35, low + 8), gp_Pnt2d(-35, low + 24)});
+  m.line(-7, top - 5, 7, top - 5, kThin);  // the claw on the column
+  Points at;
+  for (double s : {-1.0, 1.0})
+    for (const auto& [x, y] : {std::pair{7.5, 45.0}, {14.5, 18.0}, {22.0, -14.0}, {27.0, -37.0}}) at.push_back(gp_Pnt2d(s * x, s < 0 ? y : y - 6));
+  nails(m.s, at, kZn90Head);
+  return m.s;
+}
+
+Shape clampFront(double length) {
+  Maker m;
+  m.box(-3, -length / 2, 3, length / 2);
+  for (double s : {-1.0, 1.0}) m.line(-3, s * (length / 2 - 6), 3, s * (length / 2 - 6), kThin);  // where its legs go in
+  return m.s;
+}
+
+double stripLength(double needed) {
+  for (double l : {300.0, 330.0, 360.0, 390.0, 420.0, 450.0})
+    if (l >= needed - 1e-9) return l;
+  return 0;
+}
+
+Shape stripFront(double length, bool screws) {
+  Maker m;
+  const double e = length / 2;
+  m.box(-20, -e, 20, e);
+  for (double s : {-1.0, 1.0}) m.circle(0, s * (e - 30), 7, kThin);
+  if (screws) nails(m.s, {gp_Pnt2d(0, e - 60), gp_Pnt2d(0, 0), gp_Pnt2d(0, -(e - 60))}, kZs50Head);
+  return m.s;
+}
+
+Shape plateWasherBolt(double length, double scale) {
+  Maker m;
+  m.shaft(0, 0, length, 16, 50, 16, scale);
+  m.box(-40, -9, 40, 0);
+  return m.s;
+}
+
+BracePlate bracePlate(bool two, double angle, double braceWidth) {
+  BracePlate out;
+  Maker m;
+  const double a = std::clamp(angle, 30.0, 80.0) * kPi / 180, c = std::cos(a), s = std::sin(a);
+  const Points shape = two ? Points{gp_Pnt2d(-62, -75), gp_Pnt2d(98, -75), gp_Pnt2d(143, -20), gp_Pnt2d(143, 95), gp_Pnt2d(90, 205), gp_Pnt2d(-62, 205)}
+                           : Points{gp_Pnt2d(-55, -62), gp_Pnt2d(85, -62), gp_Pnt2d(120, -20), gp_Pnt2d(120, 85), gp_Pnt2d(78, 150), gp_Pnt2d(-55, 150)};
+  m.body(shape);
+  // Along the brace's own middle: the bolt, then the nails round it, as many as the notice asks, where the plate has them.
+  const auto on = [&](double along, double across) {
+    return gp_Pnt2d(braceWidth / 2 / s + along * c - across * s, along * s + across * c);
+  };
+  const auto fits = [&](const gp_Pnt2d& p) {  // 10 inside the plate, off the column and the sill
+    for (int k = 0; k < 8; ++k)
+      if (!within(shape, gp_Pnt2d(p.X() + 10 * std::cos(k * kPi / 4), p.Y() + 10 * std::sin(k * kPi / 4)))) return false;
+    return p.X() > 8 && p.Y() > 8;
+  };
+  double bolt = 85;
+  while (bolt > 45 && !fits(on(bolt + 12, 0))) bolt -= 5;
+  out.bolt = on(bolt, 0);
+  const std::size_t want = two ? 7 : 3;
+  for (double step : {0.0, 9.0})
+    for (double t = 25 + step; t < 230 && out.brace.size() < want; t += 24)
+      for (double w : {-26.0, 0.0, 26.0}) {
+        const gp_Pnt2d p = on(t + (w == 0 ? 10 : w > 0 ? 6 : 0), w);
+        bool clear = fits(p) && p.Distance(out.bolt) > 24 && out.brace.size() < want;
+        for (const gp_Pnt2d& q : out.brace) clear = clear && p.Distance(q) > 17;
+        if (clear) out.brace.push_back(p);
+      }
+  const int col = two ? 5 : 3, sill = two ? 5 : 4;
+  const double high = two ? 185 : 130, wide = two ? 78 : 72;
+  for (int k = 0; k < col; ++k) out.column.push_back(gp_Pnt2d(k % 2 ? -22 : -42, 22 + (high - 22) * k / (col - 1)));
+  for (int k = 0; k < sill; ++k) out.sill.push_back(gp_Pnt2d(-30 + (wide + 30) * k / (sill - 1), k % 2 ? -24 : -48));
+  const double head = two ? kZs50Head : kZn65Head;
+  nails(m.s, out.column, head), nails(m.s, out.sill, head), nails(m.s, out.brace, head);
+  m.circle(out.bolt.X(), out.bolt.Y(), 14);  // the square-necked bolt's flat round head
+  m.circle(out.bolt.X(), out.bolt.Y(), 6, kThin);
+  out.front = m.s;
+  return out;
+}
+
 const std::vector<Source>& hardwareSources() {
   static const std::string nikko = "https://nikko-ind.jp/wpcms/wp-content/uploads/2026/02/7966e040fbdcc1846cc23d57b4d4fdc0.pdf";
   static const std::vector<Source> all{
@@ -367,7 +491,14 @@ const std::vector<Source>& hardwareSources() {
       {"六角ボルト M12・M16", "二面幅はナットと同じ", "頭の高さ、ねじの長さ", nikko, "2026-12-30"},
       {"引き寄せ金物 HD-B10〜25", "板 3.2、幅 80、L 220・310・400・490、孔の間隔 90（上端から 40）、底の板 9.2・奥行 80・孔は柱の面から 40、締めしろ 30 以上、M12 ボルト 2・3・4・5 本",
        "両側のリブの高さと形", "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-01.pdf", "2026-12-30"},
-      {"スクリューくぎ ZS50", "長さ 50（名前から）", "径と頭の形", nikko, "2026-12-30"},
+      {"スクリューくぎ ZS50、太めくぎ ZN65・ZN90", "長さ（名前から）", "径と頭の形・大きさ", nikko, "2026-12-30"},
+      {"かすがい C120", "径 6、長さ 120、足 45", "", nikko, "2026-12-30"},
+      {"座金付きボルト M16W", "座金 80×80×9、軸 16、ねじ 50", "", nikko, "2026-12-30"},
+      {"かど金物 CP-L・CP-T", "2.3×150×200、幅 25、ZN65 10 本", "くぎの位置", "https://www.tatsumi-web.com/wp-content/uploads/2025/03/5-Z-CP.VP_.pdf", "2026-12-30"},
+      {"山形プレート VP", "2.3×70×115、足の先から印まで 50、ZN90 8 本", "くぎの位置、足の幅", "https://www.tatsumi-web.com/wp-content/uploads/2025/03/5-Z-CP.VP_.pdf", "2026-12-30"},
+      {"短ざく金物 S", "3.2×40、L 300〜450、M12 2 本（端から 30）、ZS50 3 本", "くぎの位置", "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-06.pdf", "2026-12-30"},
+      {"筋かいプレート BP・BP-2", "使う物と本数：BP（30×90 用）ZN65 10 本、BP-2（45×90 用）ZS50 17 本（柱 5・横架材 5・筋かい 7）、角根平頭ボルト M12 1 本、小型角座金 W2.3×30",
+       "板の形と大きさ、くぎの位置、ボルトの頭", "https://catalog.mitsuboshi-shoji.co.jp/catalog/1869", "2026-12-30"},
   };
   return all;
 }

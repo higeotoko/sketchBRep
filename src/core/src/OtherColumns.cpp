@@ -107,17 +107,19 @@ std::vector<std::vector<std::string>> holdDownBoltRows(const Document& document)
     places[h.mark + (name.empty() ? "" : " " + name)].push_back(gridPlace(document, h.x, h.y));
   }
   std::vector<std::vector<std::string>> out;
+  const AnchorSpec anchor = anchorSpecOf(document);  // lane jointdraw1
+  const std::string row = "アンカーボルト M" + std::to_string(static_cast<int>(anchor.holdDia)) + kHoldDownBoltRow;
   std::string where;
   for (const auto& [mark, at] : places) {
     where += (where.empty() ? "" : "／") + mark + "：";
     for (std::size_t k = 0; k < at.size(); ++k) where += (k ? "、" : "") + at[k];
   }
   if (bolts > 0)
-    out.push_back({"1階の柱脚と基礎", kHoldDownBoltRow, std::to_string(bolts), "製品・埋込み長さ・柱芯からの離れ 未入力",
+    out.push_back({"1階の柱脚と基礎", row, std::to_string(bolts), "製品 未入力。" + anchor.holdWords(),
                    kHoldDownBoltPlace + std::string("（金物の略称の「×2」は 1 本の柱に 2 本）。") + where});
   // Lane codereview4: the columns whose N value is not evaluated are not counted: said, not left out of the order.
   if (const std::string open = draw::detail::openHoldDownWords(document, holds); !open.empty())
-    out.push_back({"1階の柱脚と基礎", kHoldDownBoltRow, "未評価", "金物が決まっていない", "要確認：" + open + "。本数に入れていない"});
+    out.push_back({"1階の柱脚と基礎", row, "未評価", "金物が決まっていない", "要確認：" + open + "。本数に入れていない"});
   return out;
 }
 }  // namespace sbr::doc

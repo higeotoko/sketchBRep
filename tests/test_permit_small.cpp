@@ -152,3 +152,17 @@ TEST_F(PermitSmall, EnergyReviewFeeFollowsTheRoute) {
   EXPECT_EQ(line()["fee_yen"], 34000);
   EXPECT_NE(line()["basis"].get<std::string>().find("イ"), std::string::npos);
 }
+
+// Lane jointdraw1: the anchor bolts given through the command, kept with the document and said as given; a wrong one is refused.
+TEST_F(PermitSmall, AnchorBoltsAreGivenThroughTheCommand) {
+  EXPECT_NE(sbr::doc::anchorSpecOf(m.document()).holdWords().find("標準の例"), std::string::npos);
+  ok("set_structural_specs", {{"anchor_embed_mm", 300}, {"anchor_washer", "W6.0×60"}, {"hold_down_dia_mm", 20}, {"hold_down_embed_mm", 480},
+                              {"hold_down_offset_mm", 100}, {"source", "架空の仕様書"}});
+  const auto given = sbr::doc::anchorSpecOf(m.document());
+  EXPECT_EQ(given.sillEmbed, 300);
+  EXPECT_EQ(given.washerWide, 60);
+  EXPECT_NE(given.holdWords().find("M20・埋込み 480・柱の芯から 100（入力）"), std::string::npos) << given.holdWords();
+  EXPECT_FALSE(call("set_structural_specs", {{"hold_down_dia_mm", 17}, {"source", "架空の仕様書"}}).value("ok", true));
+  EXPECT_FALSE(call("set_structural_specs", {{"anchor_washer", "丸い座金"}, {"source", "架空の仕様書"}}).value("ok", true));
+  EXPECT_EQ(sbr::doc::structuralSpecsOf(m.document()).holdDownEmbedMm, 480);
+}
