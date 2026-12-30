@@ -30,9 +30,11 @@ std::string bareAsk(const std::string& words);
 // 「踏板の厚さ・材」, 「手すりの受けと、その間隔」.
 std::string openWords(const Open& open);
 void addOpen(std::vector<Open>& to, const Open& open);  // the same thing's together
-// Whether one of `known` says what `open` asks (all of it), in the same or a longer name (「上りきりの框」: 「上りきりの框（段鼻）」).
-bool saidBy(const Open& open, const std::vector<Open>& known);
+std::vector<Open> atoms(const Open& open);  // each of what it asks by itself
+bool alike(const Open& a, const Open& b);  // the same thing, in the same or a longer name (「上りきりの框」, 「上りきりの框（段鼻）」)
+bool saidBy(const Open& atom, const Open& known);  // whether `known` asks it already
+bool inList(const Open& atom, const std::string& item);  // 「定着の長さ」 of a drawing's 「未入力：…」 for a bar's 「定着」 beside it
 
-// A row of 「部分詳細図の仕様」 (部位, 内容) with something open: the part's names are one or more (「踏板の差し込み・留め方」).
+// A row of 「部分詳細図の仕様」 (部位, 内容) with something open, in atoms; the part's names are one or more (「踏板の差し込み・留め方」).
 std::vector<Open> openOfRow(const std::string& part, const std::string& content);
 }  // namespace sbr::doc::worklist

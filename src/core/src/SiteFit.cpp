@@ -489,8 +489,10 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
     std::sort(levels.begin(), levels.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
     for (SiteFit& f : out) {
       if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage" ||
-          f.kind == "sleeve_near" || f.kind == "pipe_in_foundation" || f.kind.rfind("underfloor_", 0) == 0 || exteriorFit(f.kind))
+          f.kind == "sleeve_near" || f.kind == "pipe_in_foundation" || f.kind.rfind("underfloor_", 0) == 0 || (exteriorFit(f.kind) && f.kind != "pipe_through_steps"))
         continue;
+      if (f.kind == "pipe_through_steps")  // lane worklist1: under the ground too, it is the lowest storey's
+        if (const auto l = std::find_if(levels.begin(), levels.end(), [](const FloorLevel& x) { return isFloorLevelName(x.name); }); l != levels.end()) f.storey = floorLevelStorey(l->name);
       // Lane workset3 (例題K: the 1FL's hatch told on the 2FL's 天井伏図): a ceiling is over its floor, often within 600 mm of the next one.
       const double over = f.kind.rfind("ceiling_", 0) == 0 ? -1.0 : 600.0;
       for (const FloorLevel& l : levels)
@@ -633,14 +635,14 @@ const std::vector<Place> kPlaces = {
     {"tatami_thickness", {"部位の構成表", "矩計図"}},
     {"ceiling_at_beams", {"天井伏図", "矩計図"}},
     {"insulation_no_layer", {"部位の構成表", "矩計図"}},
-    {"outdoor_unit_meets", {"配置図", "外構図"}},  // lane worklist1
+    {"outdoor_unit_meets", {"外構図"}},  // lane worklist1
     {"pipe_through_steps", {"設備図", "外構図"}},
     {"ceiling_light_framing", {"天井伏図"}},
 };
 // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」; 0: not one storey's.
 int sheetStorey(const std::string& sheet) {
   int storey = 0;
-  for (const char* w : {"平面詳細図", "床伏図", "天井伏図"})
+  for (const char* w : {"平面詳細図", "床伏図", "天井伏図", "給排水衛生"})
     if (const auto at = sheet.find(w); at != std::string::npos) {
       std::string name = sheet.substr(0, at);
       while (!name.empty() && name.back() == ' ') name.pop_back();

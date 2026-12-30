@@ -14,6 +14,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PipeSleeves.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/ExteriorWorks.h"
 #include "sbr/doc/SiteFit.h"
 #include "sbr/doc/WorkSetWords.h"
 #include "sbr/draw/Drawing.h"
@@ -85,6 +86,41 @@ TEST(Worklist1Words, TheDetailsTableIsNotASecondRow) {
   EXPECT_EQ(t.rows, (std::vector<Row>{{"未入力", "踏板の厚さ・材", "階段", "A-45・A-49"}, {"未入力", "側板の留め方", "階段", "A-49"}})) << said(t);
 }
 
+// One decision said on two drawings, and a table's row with no code.
+TEST(Worklist1Words, OneDecisionOnTwoDrawingsIsOneRow) {
+  const draw::Sheet frame = drawing({{"上がり框 幅 90×せい 180", "材 未入力"}});
+  const draw::Sheet porch = drawing({{"上がり框 90×180", "材 未入力"}, {"床 構成 未入力"}});
+  const draw::Sheet deck = drawing({{"床 構成 未入力"}});
+  const draw::Sheet stair = drawing({{"蹴込み板 厚 未入力　溝 未入力"}, {"側板への差し込み 未入力"}});
+  const draw::Sheet side = drawing({{"蹴込み板の溝（深さ 未入力）"}, {"側板への差し込み 未入力　留め方 未入力"}});
+  const draw::Table t = beforeWorkTable({{"A-41", "部分詳細図（玄関まわり）", {}, &porch}, {"A-44", "部分詳細図（バルコニーまわり）", {}, &deck}, {"A-45", "部分詳細図（階段）", {}, &stair},
+                                         {"A-47", "部分詳細図（上がり框・土間）", {}, &frame}, {"A-48", "部分詳細図（階段の側板と手すり）", {}, &side}}, {});
+  const auto rows = [&](const std::string& what) {
+    std::vector<Row> out;
+    for (const auto& r : t.rows)
+      if (r[1].find(what) != std::string::npos) out.push_back(r);
+    return out;
+  };
+  ASSERT_EQ(rows("上がり框").size(), 1u) << said(t);
+  EXPECT_EQ(rows("上がり框")[0][3], "A-41・A-47");
+  EXPECT_EQ(rows("床の構成").size(), 2u) << said(t);  // the entrance's floor is not the balcony's
+  ASSERT_EQ(rows("差し込み").size(), 1u) << said(t);
+  EXPECT_EQ(rows("差し込み")[0][1], "側板への差し込みと、その留め方");
+  ASSERT_EQ(rows("蹴込み板の溝").size(), 1u) << said(t);
+  EXPECT_EQ(rows("蹴込み板の溝")[0][1], "蹴込み板の溝と、その深さ");
+  EXPECT_EQ(rows("蹴込み板の溝")[0][3], "A-45・A-48");
+
+  const draw::Table floors{"部位の構成表", {"符号", "部位", "構成"}, {{"―", "床の構造", "構成 未入力（モデルの床板の厚さ 24）"}}, {}};
+  EXPECT_EQ(beforeWorkTable({{"A-16", "部位の構成表", {&floors}, nullptr}}, {}).rows, (std::vector<Row>{{"未入力", "部位の構成表の「構成」", "床の構造", "A-16"}}));
+  const draw::Table warm{"断熱仕様表", {"符号", "断熱材", "部位"}, {{"―", "押出法ポリスチレンフォーム", "基礎壁（外気に接するかは未入力）"}}, {}};
+  EXPECT_EQ(beforeWorkTable({{"A-76", "断熱仕様表", {&warm}, nullptr}}, {}).rows.at(0).at(2), "基礎壁（外気に接するかは未入力）");
+
+  const draw::Sheet west = drawing({{"レンジフードの排気口 （径 未入力） 1FL+2,340"}});
+  const draw::Sheet framing = drawing({{"注1　床下地合板：構造用合板 t24　厚 24 mm　くぎ・間隔 未入力（構造の仕様）　床の全面に張る"}});
+  EXPECT_EQ(beforeWorkTable({{"A-29", "西立面図", {}, &west}, {"S-13", "2階床伏図", {}, &framing}}, {}).rows,
+            (std::vector<Row>{{"未入力", "レンジフードの排気口 1FL+2,340 の径", "西立面図", "A-29"}, {"未入力", "床下地合板のくぎ・間隔", "2階床伏図", "S-13"}}));
+}
+
 // The dimensions with no value: a drawing's in one row.
 TEST(Worklist1Words, DimensionsWithNoValueAreOneRow) {
   draw::Sheet s = drawing({{"側板の内々 未入力"}, {"仕上げまで 未入力"}});
@@ -141,6 +177,8 @@ struct Worklist1 : testing::Test {
 // 2: an outdoor unit over a ます, and on a 竪樋: told, with a place along its wall that is free, and moved there only when asked.
 TEST_F(Worklist1, AnOutdoorUnitOnABasinOrADownspoutIsTold) {
   house();
+  const json ground = ok("create_polygon", {{"points", {{-3000, -3000, -600}, {12000, -3000, -600}, {12000, 9000, -600}, {-3000, 9000, -600}}}});
+  ok("set_site_boundary", {{"outline", ground.at("id")}, {"source", "架空の測量図"}});
   ok("set_site_drainage", {{"points", {{{"kind", "sewage_basin"}, {"at", {2000, -400}}, {"name", "No.3"}}, {{"kind", "downspout"}, {"at", {7000, -160}}}}}, {"source", "架空"}});
   device("ac_outdoor", 4500, -330, -600);
   EXPECT_TRUE(of("outdoor_unit_meets").empty());
@@ -164,6 +202,13 @@ TEST_F(Worklist1, AnOutdoorUnitOnABasinOrADownspoutIsTold) {
   const json plan = ok("fit_devices", {{"alarms", false}, {"ids", json::array({over})}});
   ASSERT_EQ(plan.at("moves").size(), 1u) << plan.dump();
   EXPECT_EQ(of("outdoor_unit_meets").size(), 2u);  // a preview moves nothing
+  std::string notes;  // the 外構図 the list sends its reader to says it itself
+  const auto site = draw::makeView(m.document(), exteriorPlanSpec());
+  ASSERT_TRUE(site) << site.error();
+  for (const std::string& n : site.value().calculationNotes) notes += n + "\n";
+  EXPECT_TRUE(has(notes, "室外機") && has(notes, "No.3") && has(notes, "竪樋")) << notes;
+  EXPECT_TRUE(siteFitBelongs(told[0], "外構図"));
+  EXPECT_FALSE(siteFitBelongs(told[0], "配置図"));
   json apply = plan.at("apply");
   apply["alarms"] = false, apply["ids"] = json::array({over});
   ok("fit_devices", apply);
@@ -180,6 +225,9 @@ TEST_F(Worklist1, AnOutdoorUnitOnAStepIsToldAndAPipeThroughAPorch) {
   ASSERT_EQ(told.size(), 1u);
   EXPECT_TRUE(has(told[0].text, "ガス") && has(told[0].text, "の中を 1800 mm 通る")) << told[0].text;
   EXPECT_TRUE(checked("pipe_through_steps"));
+  EXPECT_EQ(told[0].storey, 1);  // under its floor, and the lowest storey's
+  EXPECT_TRUE(siteFitBelongs(told[0], "1FL 給排水衛生・電気設備図"));
+  EXPECT_FALSE(siteFitBelongs(told[0], "2FL 給排水衛生・電気設備図"));
 }
 TEST_F(Worklist1, APipeUnderAPorchOrBesideItIsToldAsItIs) {
   house();
