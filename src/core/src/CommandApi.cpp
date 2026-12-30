@@ -4348,7 +4348,9 @@ const std::vector<CommandDef>& commands() {
        "(set_opening_fire_equipment, from the product's papers). 'notes' of the result: what is in the way of a pocket or 戸袋. "
        "a door may have \"transom\": mm (欄間付き: fixed glass over the leaves, from the opening's top; 0 = none; the "
        "schedule says 欄間付き). Sizes in mm, each optional: \"frame\" 枠の見付, \"frame_depth\" 枠の見込み, \"reveal\" ちり (the frame out of the "
-       "room's finish, 0 flush), \"leaf\" 戸の厚さ, \"glass\", \"sash\" 框の見付; the 部分詳細図 says 未入力 of those not given. point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
+       "room's finish, 0 flush), \"frame_material\" 枠の材 (words), a door's \"undercut\" 戸の下のすき間 (over the 敷居・沓摺, else the floor), \"threshold\": none | "
+       "shikii (敷居) | kutsuzuri (沓摺) with \"threshold_height\" (over the floor, 0 level) and \"threshold_width\" (見込み), \"casing\" ケーシング: none | yes with "
+       "\"casing_width\" (見付) and \"casing_thickness\" (null takes one away; the whole fitting is replaced: give the keys to keep too), \"leaf\" 戸の厚さ, \"glass\", \"sash\" 框の見付; the 部分詳細図 says 未入力 of those not given. point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
        "normal); left / right as seen from the side a door opens to, or from the cut side for sliding doors. "
        "\"none\" removes it. Another type takes away what was given for the former fitting (glass, ventilation, U, 防火設備, product, "
        "hardware; the notes name them): give the new one's after it. One undo step; combine with place_openings in a batch.",
@@ -7376,7 +7378,7 @@ const std::vector<CommandDef>& commands() {
        "its top), fence_height_mm (the fence part; a fence alone: its height), thickness_mm, no_buttress or "
        "buttress_spacing_mm, buttress_projection_mm and buttress_height_mm (控壁), bar_diameter_mm and bar_spacing_mm (壁内の縦横の鉄筋), "
        "edge_bars (壁頂・基礎の横筋と端部・隅角部の縦筋を配置), bar_anchor hook / 40d, footing_depth_mm (基礎の丈), footing_width_mm (基礎の幅: the 塀・門の断面図 draws it), "
-       "embedment_mm (根入れ), block_class A / B / C, calculated (令62条の8 ただし書: checked by structural calculation), "
+       "embedment_mm (根入れ; the three of the footing for a fence alone too), block_class A / B / C, calculated (令62条の8 ただし書: checked by structural calculation), "
        "on_retaining_wall, name, note}] or 'none': true (塀なし), and 'source' (optional). Sizes 0 or left out: not given "
        "(入力不足 for a new fence that needs them). A comparison with the 令's values, never a structural approval. One undo "
        "step.",
@@ -7387,7 +7389,7 @@ const std::vector<CommandDef>& commands() {
          return json::parse(m.document().settings().siteFences);
        }},
       {"set_exterior_works",  // lane exterior1
-       "The works outside the building for the construction set's 外構図, its 外構表 and its 塀・門の断面図 (the 塀 of set_site_fences, an existing one in thin lines, 門柱 and "
+       "The works outside the building for the construction set's 外構図, its 外構表 and its 塀・門の断面図 (with a 擁壁 of set_site_drainage given its height, 塀・門・擁壁の断面図; the 塀 of set_site_fences, an existing one in thin lines, 門柱 and "
        "門扉 by their sizes given; what is not given is 未入力); two heights near each other give the arrow of the ground's fall with 1/n (docs/lanes/exterior1.md, detailrest2.md; all replaced; "
        "{} takes them away): 'works' [{kind gate 門扉 (its two ends) / gate_post 門柱 (a line, or a closed outline) / parking "
        "駐車スペース / approach アプローチ / paving 舗装 / planting 植栽帯 (outlines of 3 points or more) / tree 樹木 (points, one "
@@ -8949,6 +8951,7 @@ const std::vector<CommandDef>& commands() {
        "from the product's own drawing (never guess: leave out what is not known, it is written 未入力): 'tap' {side_mm, "
        "back_mm, height_mm} and 'drain' {side_mm, back_mm}: side_mm from the fixture's centre, + to the right as one stands "
        "facing it, back_mm out from its back, height_mm above the floor; null takes a value (or the whole) away; "
+       "a unit bath's 'reheat_outlet' {side_mm, back_mm, height_mm} (追焚きの口・循環口: the 追焚き管 runs from the heater to it); "
        "'position_source' the drawing they are from. They move, turn and are mirrored with the fixture; the construction "
        "set's services plan draws them there and its 衛生器具表 writes them. Keys not given stay. One undo step. "
        "plumbing_info reads the fixtures' connections and the system.",
@@ -8958,6 +8961,8 @@ const std::vector<CommandDef>& commands() {
                        "back_mm": {"type": ["number", "null"]}, "height_mm": {"type": ["number", "null"]}}},
                "drain": {"type": ["object", "null", "string"], "properties": {"side_mm": {"type": ["number", "null"]},
                          "back_mm": {"type": ["number", "null"]}}},
+               "reheat_outlet": {"type": ["object", "null", "string"], "properties": {"side_mm": {"type": ["number", "null"]},
+                         "back_mm": {"type": ["number", "null"]}, "height_mm": {"type": ["number", "null"]}}},
                "position_source": {"type": ["string", "null"]}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          std::optional<std::string> drain, hot;
@@ -8966,9 +8971,9 @@ const std::vector<CommandDef>& commands() {
          const std::string id = text(a, "id");
          m.history().beginGroup("Fixture Plumbing");
          Status done = doc::setFixturePlumbing(m, id, drain, hot);
-         if (done && (a.contains("tap") || a.contains("drain") || a.contains("position_source"))) {  // lane refcompare5
+         if (done && (a.contains("tap") || a.contains("drain") || a.contains("reheat_outlet") || a.contains("position_source"))) {  // lane refcompare5
            json given = json::object();
-           for (const char* key : {"tap", "drain", "position_source"})
+           for (const char* key : {"tap", "drain", "reheat_outlet", "position_source"})
              if (a.contains(key)) given[key] = a.at(key);
            done = doc::setFixtureOutlets(m, id, given.dump());
          }
@@ -8983,7 +8988,7 @@ const std::vector<CommandDef>& commands() {
       {"set_pipe_run",
        "Lane mep1 段 2: a run of a pipe or a cable (給排水衛生・電気設備図の「配管設備の種別及び配置」). Without 'id': a new run: "
        "'system' service (引込み管) / water (給水管) / hot_water (給湯管) / drain (排水管) / vent (通気管) / gas (ガス管) / power "
-       "(電気配線) / duct (ダクト) / refrigerant (冷媒管; drawn from an indoor unit to its outdoor unit it says they go together), 'points' [[x,y,z]…] (world mm, 2 or more; a pipe under the floor is usually FL−300 on the lowest "
+       "(電気配線) / duct (ダクト) / refrigerant (冷媒管; drawn from an indoor unit to its outdoor unit it says they go together) / reheat (追焚き管, 往き・戻りの 2 本を 1 本の線で), 'points' [[x,y,z]…] (world mm, 2 or more; a pipe under the floor is usually FL−300 on the lowest "
        "storey; a fall from the first point to the last is the drain's slope as drawn), and optional 'size' (\"100φ\"), "
        "'place' (床下・壁内 …), 'slope' (\"1/100\"), 'note', 'from' / 'to' (a fixture's or a device's id, or basin:N; not "
        "given: what is within 400 mm of the line's ends), 'sleeve' (\"150φ\") and 'sleeve_bars' (\"斜め 4-D13\"): the sleeve where the run goes through the "
@@ -8991,7 +8996,7 @@ const std::vector<CommandDef>& commands() {
        "(set_fixture_plumbing) is put there, and goes with it when the place is changed. With 'id': the keys given change (the run is then the person's, "
        "no longer a proposal). One undo step. Drawn on the services plans only (duct and refrigerant: on the construction set's 換気・空調図 only). list_pipe_runs reads them.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"},
-               "system": {"type": "string", "enum": ["service", "water", "hot_water", "drain", "vent", "gas", "power", "duct", "refrigerant"]},
+               "system": {"type": "string", "enum": ["service", "water", "hot_water", "drain", "vent", "gas", "power", "duct", "refrigerant", "reheat"]},
                "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
                "size": {"type": "string"}, "place": {"type": "string"}, "slope": {"type": "string"}, "note": {"type": "string"},
                "from": {"type": "string"}, "to": {"type": "string"}, "sleeve": {"type": "string"}, "sleeve_bars": {"type": "string"}}}),
@@ -9068,7 +9073,10 @@ const std::vector<CommandDef>& commands() {
        "Read only (lane mep1 段 2): the runs (set_pipe_run / apply_pipe_routes): id, system, label, size, place, slope, "
        "note, from, to, proposed, points, length_mm, drop_mm; 'drain_calculation' (each drain run: section, size, slope, "
        "slope_drawn, fixtures draining through it, the basis's required slope, state 入力した基準の値内 / 入力した基準より"
-       "緩い / 未入力 / 未評価) and 'drain_basis' (set_drain_basis). 'foundation' {sleeves [{no, part, at, place, from_ground, from_top, runs, pipes, sleeve, "
+       "緩い / 未入力 / 未評価) and 'drain_basis' (set_drain_basis). 'clashes' (lane detailrest3): where a pipe goes through the foundation's stem, "
+       "a column, a beam or a bearing wall: {number, run, kind stem / column / beam / bearing_wall, member, pipe, way, what, place, height, to_decide, at, "
+       "inside_mm, size_given}. No way is changed by itself and none is judged fit: move the points with set_pipe_run, or ask the structure's designer. "
+       "'foundation' {sleeves [{no, part, at, place, from_ground, from_top, runs, pipes, sleeve, "
        "sleeve_bars, near}], in_concrete}: where the runs go through the foundation.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
@@ -9080,7 +9088,7 @@ const std::vector<CommandDef>& commands() {
        "Read only (lane mep1): what the services drawings are made of: 'materials' (set_pipe_materials), 'spec' and "
        "'spec_items' [{key, words (表一's), value or null, example (the MLIT manual's 作成例 words; never filled in)}] "
        "(set_plumbing_spec), 'electrical' (set_electrical_service), 'fixtures' [{id, kind, label, room, level, hot, "
-       "hot_given, reheat, drain_to, drain_name, drain_given, drain_missing, tap / drain {side_mm, back_mm, height_mm, at} or "
+       "hot_given, reheat, drain_to, drain_name, drain_given, drain_missing, tap / drain / reheat_outlet {side_mm, back_mm, height_mm, at} or "
        "null (未入力), position_source, positions_for_other_product}] (set_fixture_plumbing), 'basins' (the "
        "drainage points a fixture may drain to, key basin:N), 'system' {supply, drain, electrical: [{id, parent, kind, "
        "label, note, hot}], end (配管設備の末端の連結先), notes (what is missing)}, 'point_kinds' (place_device's services "

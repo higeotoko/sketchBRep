@@ -906,7 +906,7 @@ void MainWindow::buildUi() {
         refreshPanels();
         return;
       }
-      if (a.contains("tap") || a.contains("drain") || a.contains("position_source")) {  // lane refcompare5
+      if (a.contains("tap") || a.contains("drain") || a.contains("reheat_outlet") || a.contains("position_source")) {  // lane refcompare5
         const Status s = doc::setFixtureOutlets(modeler_, id, change.toStdString());
         if (!s) reportError(tr("器具を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
         else setStatus(tr("器具の水栓・排水の位置を変えました（実施図の設備図と衛生器具表に出ます。Ctrl+Z で戻せます）"));

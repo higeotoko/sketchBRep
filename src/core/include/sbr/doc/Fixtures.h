@@ -124,16 +124,19 @@ struct FixtureOutlet {
 };
 struct FixtureDetails {
   FixtureOutlet tap, drain;
+  FixtureOutlet reheat;                  // lane detailrest3: a unit bath's 追焚きの口 (循環口), its height over the floor
+  std::optional<gp_Pnt> reheatAt;
   std::optional<gp_Pnt> tapAt, drainAt;  // world, when both its side and its back are given (and the product is known)
   std::string positionSource, partNumber, accessories;
   bool positionsForOther = false, partForOther = false;  // given before the product was changed: to be looked at again
 };
 FixtureDetails fixtureDetails(const Document& document, const FixtureInfo& fixture);
 FixtureDetails fixtureDetails(const Object& object, const FixtureInfo& fixture);
-// `change` (JSON): "tap" {side_mm, back_mm, height_mm}, "drain" {side_mm, back_mm}, "position_source". Keys left out stay; null
+// `change` (JSON): "tap" {side_mm, back_mm, height_mm}, "drain" {side_mm, back_mm}, "reheat_outlet" {side_mm, back_mm,
+// height_mm} (a unit bath's only), "position_source". Keys left out stay; null
 // (or "") takes that one away. One undo step.
 Status setFixtureOutlets(Modeler& modeler, const ObjectId& id, const std::string& change);
-// 「右 100・背から 50・高さ 850」; empty: 未入力. `height`: whether it has one (a tap).
+// 「右 100・背から 50・高さ 850」; empty: 未入力. `height`: whether it has one (a tap, a 追焚きの口).
 std::string fixtureOutletText(const FixtureOutlet& outlet, bool height);
 
 // What the rules compare for one fixture: its room and, for a unit bath, the room's inner size along its sides with

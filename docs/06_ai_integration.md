@@ -405,6 +405,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 [docs/lanes/mep1.md](lanes/mep1.md)：`place_device` の種類に `service_point`（受電点）・`power_meter`（電力量計）・`distribution_board`（分電盤）・`water_meter`（水道メーター）・`stop_valve`（止水弁）・`outdoor_tap`（屋外水栓）・`drain_stack`（排水立て管）・`vent_pipe`（通気管）・`trap`（器具の外の排水トラップ）・`cleanout`（掃除口）・`gas_meter`・`gas_cock` を足した。`change_device`・`delete` は今まで通り、`list_devices` に `system`。
 書く命令の読み返しは、どれも `plumbing_info`：`set_pipe_materials {rows: [{system, material（必須）, place, diameter, measure, source}]}`（全体を置き換え。1 回の Undo）、`set_plumbing_spec {items: {キー: 字}}`（渡したキーだけ変わる。"" で消す）、`set_electrical_service {supply, service, note, source}`（全体を置き換え）、`set_fixture_plumbing {id（器具）, drain_to（auto／basin:N／立て管の id）, hot（auto／yes／no）}`。
 器具の立ち上げの位置と品番（実施図だけ）：`set_fixture_plumbing` に `tap {side_mm, back_mm, height_mm}`・`drain {side_mm, back_mm}`・`position_source`（side は器具に向かって右が＋・器具の芯から、back は背から、height は床から。null で消す。分からない値は渡さない＝未入力）、読み返しは `plumbing_info` の fixtures。`change_fixture` に `part_number`（品番）・`accessories`（付属品・色）、読み返しは `list_fixtures`。実施図の「衛生器具表」と給排水衛生・電気設備図に出る。
+追焚きの口と、配管が構造に当たる所（[docs/lanes/detailrest3.md](lanes/detailrest3.md)）：ユニットバスは `set_fixture_plumbing` の `reheat_outlet {side_mm, back_mm, height_mm}` も入る（ほかの器具は断る）。位置を入れると `propose_pipe_routes` に追焚き管（`system: "reheat"`、往き・戻りを 1 本の線で）の案が出る。`list_pipe_runs` の `clashes` に、配管が基礎の立上り・柱・横架材・耐力壁に当たる所（番号・管・相手・位置・高さ・決める事）。`mep_review` にも 1 行出る。**道は自動では変えない。通してよいかも決めない**（構造の設計者が決める）。直す時は `set_pipe_run` の `points`。
 `plumbing_info`（読む）は materials・spec・spec_items（表一の言葉・値・マニュアルの例）・electrical・fixtures（行き先・給湯・追焚き）・basins・system（supply／drain／electrical の木、end＝末端の連結先、notes＝足りない物）・point_kinds・pipe_systems。`mep_review`（読む）は表一とチェックリスト 11-1〜11-5 の行ごとに状態・詳細。
 
 ## 照明・スイッチ・コンセント・エアコン（電灯・コンセント図）
@@ -476,6 +477,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 屋根が変わった知らせ（[docs/lanes/roofux1fix.md](lanes/roofux1fix.md)）：架構を作った後に屋根の形・高さ（野地板を選んだ架構では板の厚さと下の層も）が変わると、`check_frame` の MOD-03 が不合格になり、`take_off` の `stale_frames` にも出る。`generate_frame {replace}` で消える。合っている時と、前の版の架構では何も言わない。
 
 建具の種類と、窓の雨戸・シャッター（[docs/lanes/fittings1.md](lanes/fittings1.md)）：`set_opening_fittings` の `fitting.type` に `shutter`（`form` roll | overhead）・`sliding_pocket`（引込み戸）・`sliding_triple`（3枚引き戸、`slide` both は 3枚引違い）・`hatch`（壁の点検口）、`folding` に `fold: "both"`（両側へたたむ）、引戸に `hung: "top"`（上吊り）。窓と、開き・引違いなどの戸には `cover` shutter（窓シャッター）| amado（雨戸、`cover_side` は屋外から見た戸袋の側）| none。書かなければ今の物が残る。`case_height`・`case_depth`・`case_width` は製品が決まった時だけ入れる（既定値は無い。無い時は図に「未入力」と出る）。結果の `notes` は、引込み戸の壁の中や戸袋に当たる物。画面と同じ一覧は `list_fitting_types` の `choices`。
+
+枠まわり（[docs/lanes/detailrest3.md](lanes/detailrest3.md)）：`set_opening_fittings` の `fitting` に `frame_material`（枠の材。言葉）、戸だけの `undercut`（戸の下のすき間。0 は「無い」という値）、`threshold`（`none`／`shikii` 敷居／`kutsuzuri` 沓摺）と `threshold_height`・`threshold_width`、`casing`（`none`／`yes`）と `casing_width`・`casing_thickness`。`fitting` は全体の置き換えなので、残す値も一緒に渡す。入れない物は「未入力」のまま（人が言った値だけを入れる）。3D・部分詳細図・実施図の建具表に出る。
 
 建具の種類を替えた時の値（[docs/lanes/detailfix1.md](lanes/detailfix1.md)）：`set_opening_fittings`・`change_opening_type`・型の登録し直しで種類（`type`）が変わると、前の建具だけの値（ガラスの面積、換気の面積、排煙の割合、熱貫流率などの性能、防火設備、品番と選んだ製品、金物。窓・戸・シャッター・点検口をまたぐ時は材質・仕上げ・網戸も）を外し、何を外したかを `notes` に出す。位置・大きさ・符号・採光補正係数・縁側・備考・付けられる雨戸は残る。新しい建具の値は、種類を替えた**後**に入れる。
 

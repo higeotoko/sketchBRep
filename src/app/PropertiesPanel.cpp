@@ -3253,7 +3253,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         form_->addRow(tr("給湯"), hot);
         // Lane refcompare5: where its pipes come up and the product as ordered: optional, folded, empty = 未入力.
         const doc::FixtureDetails& d = p.details;
-        const bool some = !d.tap.empty() || !d.drain.empty() || !d.partNumber.empty() || !d.accessories.empty() || !d.positionSource.empty();
+        const bool some = !d.tap.empty() || !d.drain.empty() || !d.reheat.empty() || !d.partNumber.empty() || !d.accessories.empty() || !d.positionSource.empty();
         auto* fold = new QToolButton;
         fold->setObjectName(QStringLiteral("fixtureDetailsToggle"));
         fold->setText(d.positionsForOther || d.partForOther ? tr("品番・配管の位置（要確認：製品を変える前の値）")
@@ -3312,13 +3312,14 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           };
           one("side_mm", now.side, tr("左右"), tr("器具の芯から mm。器具に向かって右が＋、左が −"));
           one("back_mm", now.back, tr("背から"), tr("器具の背（壁側の面）から前へ mm"));
-          if (std::string(outlet) == "tap") one("height_mm", now.height, tr("高さ"), tr("床から mm"));
+          if (std::string(outlet) != "drain") one("height_mm", now.height, tr("高さ"), tr("床から mm"));
           rows->addRow(label, line);
         };
         words("fixturePartNumber", "part_number", d.partNumber, tr("品番"), tr("注文する品番（衛生器具表に出ます）"));
         words("fixtureAccessories", "accessories", d.accessories, tr("付属品・色"), tr("水栓金具・紙巻器・鏡・色など（衛生器具表に出ます）"));
         numbers("tap", d.tap, tr("水栓・給水"));
         numbers("drain", d.drain, tr("排水"));
+        if (p.kind == "unit_bath") numbers("reheat_outlet", d.reheat, tr("追焚きの口"));  // lane detailrest3
         words("fixturePositionSource", "position_source", d.positionSource, tr("位置の資料"), tr("位置を読んだ製品図・施工図の名前"));
       }
       QString about;
@@ -3453,6 +3454,18 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       about->setObjectName(QStringLiteral("pipeRunAbout"));
       about->setWordWrap(true);
       form_->addRow(about);
+      if (!doc::isAirRun(r.system) && r.system != "power") {  // lane detailrest3: named; the way is the person's to change
+        const auto clashes = doc::pipeClashes(document, id);
+        QStringList lines;
+        for (const doc::PipeClash& c : clashes)
+          lines << QStringLiteral("・") + QString::fromStdString(doc::pipeClashWords(c)) + tr("：") + QString::fromStdString(c.decide);
+        auto* hits = new QLabel(clashes.empty() ? tr("基礎の立上り・柱・梁・耐力壁に当たる所は見つかりません")
+                                                : tr("要確認：構造に当たる所 %1 か所\n%2").arg(clashes.size()).arg(lines.join(QLatin1Char('\n'))));
+        hits->setObjectName(QStringLiteral("pipeRunClashes"));
+        hits->setWordWrap(true);
+        hits->setToolTip(tr("道は自動では変えません。線の点を動かすと見直します。通してよいかは構造の設計者が決めます"));
+        form_->addRow(hits);
+      }
     }
   }
   if (o->kind() == doc::ObjectKind::Annotation && !device && !fixture) {
@@ -3647,13 +3660,14 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       connect(kind, &QComboBox::activated, this, [this, id, index, kind, current] {
         nlohmann::json next = nlohmann::json::parse(kind->currentData().toString().toStdString());
         if (next.value("type", std::string("none")) != "none")
-          for (const char* key : {"frame", "leaf", "glass", "sash", "frame_depth", "reveal", "hinge", "swing", "slide", "fold", "child", "pivot", "transom", "hung"})
+          for (const char* key : {"frame", "leaf", "glass", "sash", "frame_depth", "reveal", "frame_material", "undercut", "threshold", "threshold_height", "threshold_width", "casing",
+                                  "casing_width", "casing_thickness", "hinge", "swing", "slide", "fold", "child", "pivot", "transom", "hung"})
             if (current.contains(key)) next[key] = current.at(key);
         if (next.value("type", std::string()) == "folding" && !next.contains("fold") && current.contains("hinge"))
           next["fold"] = current.at("hinge");
         const auto valid = draw::normalizeFitting(next.dump());
         if (!valid) {  // a way this kind does not have: its first
-          for (const char* key : {"hinge", "swing", "slide", "fold", "child", "pivot", "transom", "hung"}) next.erase(key);
+          for (const char* key : {"hinge", "swing", "slide", "fold", "child", "pivot", "transom", "hung", "undercut", "threshold", "threshold_height", "threshold_width"}) next.erase(key);
         }
         // Another kind by hand: no longer its fitting type (docs/171).
         emit openingFittingEdited(id, index, QString::fromStdString(next.dump()));
@@ -3790,13 +3804,22 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       sizesRow->setObjectName(QStringLiteral("openingSizes%1").arg(index));
       // Lane detailrest2: the frame's depth and its ちり, for the construction set's details: 「未入力」 until a person gives them (0 is
       // a ちり: flush with the finish).
-      auto* frameRow = new QWidget;
-      frameRow->setObjectName(QStringLiteral("openingFrameSizes%1").arg(index));
-      auto* fh = new QHBoxLayout(frameRow);
-      fh->setContentsMargins(0, 0, 0, 0);
-      for (const auto& [key, open, low, high, prefix, tip] : std::vector<std::tuple<const char*, double, double, double, QString, QString>>{
-               {"frame_depth", 9, 10, 500, tr("見込み "), tr("枠の見込み（壁の厚さの向きの奥行き）。入れると 3D・断面・部分詳細図の枠がこの奥行きになります。いちばん下まで下げると未入力")},
-               {"reveal", -1, 0, 100, tr("ちり "), tr("ちり（室内の仕上げの面から枠が出る長さ。0 は面一）。部分詳細図に出ます。いちばん下まで下げると未入力")}}) {
+      const auto rowOf = [&](const char* name) {
+        auto* made = new QWidget;
+        made->setObjectName(QString::fromLatin1(name) + QString::number(index));
+        auto* line = new QHBoxLayout(made);
+        line->setContentsMargins(0, 0, 0, 0);
+        return made;
+      };
+      // Every change of a fitting by hand takes it off its registered type.
+      const auto sendFitting = [this, id, index](nlohmann::json next) {
+        next.erase("type_name");
+        emit openingFittingEdited(id, index, QString::fromStdString(next.dump()));
+      };
+      auto* frameRow = rowOf("openingFrameSizes");
+      using OpenSize = std::tuple<const char*, double, double, double, QString, QString>;
+      const auto openSizes = [&](QWidget* into, bool enabled, const std::vector<OpenSize>& sizes) {
+      for (const auto& [key, open, low, high, prefix, tip] : sizes) {
         auto* spin = lengthSpin(open);
         spin->setRange(open, high);
         spin->setDecimals(1);
@@ -3805,16 +3828,76 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         spin->setPrefix(prefix);
         spin->setObjectName(QStringLiteral("opening_%1_%2").arg(QLatin1String(key)).arg(index));
         spin->setToolTip(tip);
-        spin->setEnabled(fitted);
-        connect(spin, &QDoubleSpinBox::editingFinished, this, [this, id, index, spin, k = std::string(key), least = low, before = spin->value(), current] {
+        spin->setEnabled(enabled);
+        connect(spin, &QDoubleSpinBox::editingFinished, this, [spin, sendFitting, k = std::string(key), least = low, before = spin->value(), current] {
           if (std::abs(spin->value() - before) < 1e-9) return;
           nlohmann::json next = current;
           if (spin->value() < least) next.erase(k);
           else next[k] = spin->value();
-          next.erase("type_name");
-          emit openingFittingEdited(id, index, QString::fromStdString(next.dump()));
+          sendFitting(next);
         });
-        fh->addWidget(spin);
+        into->layout()->addWidget(spin);
+      }
+      };
+      openSizes(frameRow, fitted, {
+               {"frame_depth", 9, 10, 500, tr("見込み "), tr("枠の見込み（壁の厚さの向きの奥行き）。入れると 3D・断面・部分詳細図の枠がこの奥行きになります。いちばん下まで下げると未入力")},
+               {"reveal", -1, 0, 100, tr("ちり "), tr("ちり（室内の仕上げの面から枠が出る長さ。0 は面一）。部分詳細図に出ます。いちばん下まで下げると未入力")}});
+      // Lane detailrest3: 枠の材, the gap under the leaf, the 敷居・沓摺, the ケーシング: for the 部分詳細図 and the construction set's
+      // 建具表. A size of the last two only where there is one.
+      {
+        auto* material = new QLineEdit(QString::fromStdString(current.value("frame_material", std::string())));
+        material->setObjectName(QStringLiteral("opening_frame_material_%1").arg(index));
+        material->setPlaceholderText(tr("未入力"));
+        material->setToolTip(tr("枠の材（例：スプルス 塗装）。部分詳細図と実施図の建具表に出ます。空にすると未入力"));
+        material->setEnabled(fitted);
+        connect(material, &QLineEdit::editingFinished, this, [material, sendFitting, current] {
+          const std::string now = material->text().trimmed().toStdString();
+          if (now == current.value("frame_material", std::string())) return;
+          nlohmann::json next = current;
+          if (now.empty()) next.erase("frame_material");
+          else next["frame_material"] = now;
+          sendFitting(next);
+        });
+        frameRow->layout()->addWidget(new QLabel(tr("枠の材")));
+        frameRow->layout()->addWidget(material);
+      }
+      const bool doorKind = fitted && currentKind != "window" && currentKind != "projected";
+      const auto choice = [&](QWidget* into, const char* key, const std::vector<std::pair<QString, const char*>>& items, const std::vector<std::string>& sizes, const QString& tip) {
+        auto* box = new QComboBox;
+        box->setObjectName(QStringLiteral("opening_%1_%2").arg(QLatin1String(key)).arg(index));
+        for (const auto& [label, value] : items) box->addItem(label, QString::fromLatin1(value));
+        box->setCurrentIndex(std::max(0, box->findData(QString::fromStdString(current.value(key, std::string())))));
+        box->setToolTip(tip);
+        box->setEnabled(fitted);
+        connect(box, &QComboBox::activated, this, [box, sendFitting, k = std::string(key), sizes, current] {
+          const std::string now = box->currentData().toString().toStdString();
+          if (now == current.value(k, std::string())) return;
+          nlohmann::json next = current;
+          if (now.empty()) next.erase(k);
+          else next[k] = now;
+          if (now.empty() || now == "none")
+            for (const std::string& s : sizes) next.erase(s);
+          sendFitting(next);
+        });
+        into->layout()->addWidget(box);
+        const std::string has = current.value(key, std::string());
+        return fitted && !has.empty() && has != "none";
+      };
+      auto* thresholdRow = rowOf("openingThreshold");
+      {
+        openSizes(thresholdRow, doorKind, {{"undercut", -1, 0, 100, tr("戸の下 "), tr("戸の下のすき間（床、または敷居・沓摺の上から戸の下の縁まで）。3D・断面・部分詳細図の戸がこの分だけ上がります。いちばん下まで下げると未入力")}});
+        const bool there = choice(thresholdRow, "threshold", {{tr("敷居・沓摺 未入力"), ""}, {tr("敷居・沓摺 なし"), "none"}, {tr("敷居"), "shikii"}, {tr("沓摺"), "kutsuzuri"}},
+                                  {"threshold_height", "threshold_width"}, tr("戸の下の床にある敷居・沓摺（くつずり）。無いと決めた時は「なし」"));
+        openSizes(thresholdRow, there, {{"threshold_height", -1, 0, 200, tr("高さ "), tr("敷居・沓摺が床から出る高さ（0 は床と同じ高さ）。見込みと両方入れると描きます")},
+                                        {"threshold_width", 9, 10, 500, tr("見込み "), tr("敷居・沓摺の、壁の厚さの向きの幅")}});
+        if (!doorKind) thresholdRow->hide();
+      }
+      auto* casingRow = rowOf("openingCasing");
+      {
+        const bool there = choice(casingRow, "casing", {{tr("ケーシング 未入力"), ""}, {tr("ケーシング なし"), "none"}, {tr("ケーシング あり"), "yes"}},
+                                  {"casing_width", "casing_thickness"}, tr("枠のまわりの壁に付ける見切りの板（ケーシング）。内壁は両面、外壁は室内側に描きます"));
+        openSizes(casingRow, there, {{"casing_width", 9, 10, 300, tr("見付 "), tr("ケーシングの正面から見た幅。厚さと両方入れると描きます")},
+                                     {"casing_thickness", 2, 3, 60, tr("厚さ "), tr("ケーシングが壁の面から出る厚さ")}});
       }
       // Its fitting type (docs/171): one registered by name, or this one registered.
       auto* typeRow = new QWidget;
@@ -4080,6 +4163,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (topRow) lines->addWidget(topRow);  // lane slopewin1
       lines->addWidget(sizesRow);
       lines->addWidget(frameRow);
+      lines->addWidget(thresholdRow);
+      lines->addWidget(casingRow);
       // Lane fittings1: 雨戸・窓シャッター, 上吊り. Off its fitting type (docs/171) only where the type itself says a cover.
       bool typeSays = false;
       if (const auto types = modeler.fittingTypes(); !currentType.empty() && types.count(currentType)) {

@@ -231,6 +231,7 @@ add_library(sbr_core STATIC
   src/Lighting.cpp src/LightingProposal.cpp src/LightingDrawing.cpp  # docs/lanes/light1.md
   src/Switchboard.cpp src/AirPlan.cpp  # docs/lanes/refcompare5.md
   src/MepRun.cpp
+  src/PipeClash.cpp  # lane detailrest3
   src/Skp.cpp
   src/DrawingLayout.cpp
   src/Drawing.cpp

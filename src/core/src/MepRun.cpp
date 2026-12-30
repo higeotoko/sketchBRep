@@ -106,14 +106,22 @@ struct EndPoint {
 };
 bool isDrainSide(const std::string& system) { return system == "drain" || system == "vent"; }
 bool isSupplySide(const std::string& system) { return system == "water" || system == "hot_water" || system == "service"; }
+// Lane detailrest3: which place of a fixture a run of the system ends at (none: the fixture itself), and whether its height is given.
+bool hasOutlet(const std::string& system) { return isDrainSide(system) || isSupplySide(system) || system == "reheat"; }
+const std::optional<gp_Pnt>& outletAt(const FixtureDetails& d, const std::string& system) {
+  return isDrainSide(system) ? d.drainAt : system == "reheat" ? d.reheatAt : d.tapAt;
+}
+bool outletHeight(const FixtureDetails& d, const std::string& system) {
+  return !isDrainSide(system) && (system == "reheat" ? d.reheat : d.tap).height.has_value();
+}
 // `system`: also where a fixture's tap (drain) for it is, when given: a bath's is farther from its middle than an end joins.
 std::vector<EndPoint> endPoints(const Document& document, const std::string& system = {}) {
   std::vector<EndPoint> out;
   for (const FixtureInfo& f : fixturesIn(document)) {
     out.push_back({f.id, fixtureKindLabel(f.kind), f.position.X(), f.position.Y(), f.position.Z()});
-    if (!isDrainSide(system) && !isSupplySide(system)) continue;
+    if (!hasOutlet(system)) continue;
     const FixtureDetails details = fixtureDetails(document, f);
-    if (const auto& p = isDrainSide(system) ? details.drainAt : details.tapAt) out.push_back({f.id, fixtureKindLabel(f.kind), p->X(), p->Y(), f.position.Z()});
+    if (const auto& p = outletAt(details, system)) out.push_back({f.id, fixtureKindLabel(f.kind), p->X(), p->Y(), f.position.Z()});
   }
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
     if (mepSystemOf(d.kind).empty()) continue;
@@ -168,12 +176,15 @@ std::string slopeText(double s) {
 }
 }  // namespace
 
+std::optional<double> pipeDiameterOf(const std::string& size) { return diameterOf(size); }  // lane detailrest3
+
 const std::vector<std::pair<std::string, std::string>>& runSystems() {
   static const std::vector<std::pair<std::string, std::string>> all = [] {
     auto out = pipeSystems();
     out.push_back({"power", "電気配線"});
     out.push_back({"duct", "ダクト"});  // lane refcompare5
     out.push_back({"refrigerant", "冷媒管"});
+    out.push_back({"reheat", "追焚き管"});  // lane detailrest3
     return out;
   }();
   return all;
@@ -237,7 +248,7 @@ std::vector<EndPoint> airEndPoints(const Document& document, const std::string& 
 Status checkRun(const std::string& system, const std::vector<std::string*>& texts) {
   const auto& systems = runSystems();
   if (std::none_of(systems.begin(), systems.end(), [&](const auto& s) { return s.first == system; }))
-    return Status::failure("系統は service・water・hot_water・drain・vent・gas・power（電気配線）・duct（ダクト）・refrigerant（冷媒管）のどれかです: " + system);
+    return Status::failure("系統は service・water・hot_water・drain・vent・gas・power（電気配線）・duct（ダクト）・refrigerant（冷媒管）・reheat（追焚き管）のどれかです: " + system);
   for (const std::string* t : texts)
     if (t->size() > 300 || t->find_first_of("\r\n") != std::string::npos) return Status::failure("管径・部位・勾配・備考は1行、100 字までです");
   return Status::success();
@@ -295,8 +306,7 @@ std::optional<JoinPlaces> joinPlaces(const Object& o, const gp_Trsf& world, cons
   const FixtureInfo f = fixtureOf(o, world);
   out.sink = f.plumbingPoint();
   const FixtureDetails details = fixtureDetails(o, f);
-  if (isDrainSide(system)) out.outlet = details.drainAt;
-  else if (isSupplySide(system)) out.outlet = details.tapAt;
+  if (hasOutlet(system)) out.outlet = outletAt(details, system);
   return out;
 }
 }  // namespace
@@ -473,19 +483,17 @@ Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {
   if (r.to.empty()) r.to = nearestEnd(modeler.document(), ends, points.back());
   if (r.to == r.from) r.to.clear();
   // Lane detailrest2: joined to a fixture whose tap (drain) has a place given: from there, not from the middle of the fixture.
-  if (isDrainSide(r.system) || isSupplySide(r.system))
+  if (hasOutlet(r.system))
     for (const FixtureInfo& f : fixturesIn(modeler.document())) {
       if (f.id != r.from && f.id != r.to) continue;
       const FixtureDetails details = fixtureDetails(modeler.document(), f);
-      const auto& at = isDrainSide(r.system) ? details.drainAt : details.tapAt;
+      const auto& at = outletAt(details, r.system);
       if (!at) continue;
       const bool start = f.id == r.from;
       const gp_Pnt end = start ? points.front() : points.back(), sink = f.plumbingPoint();
       const auto near400 = [&](const gp_Pnt& p) { return std::hypot(p.X() - end.X(), p.Y() - end.Y()) <= 400.0; };
-      if (near400(*at) || near400(f.position) || near400(sink)) {
-        // Lane codereview14: a drain's place is one on plan alone: the height drawn stays (a wall outlet's was put on the floor).
-        moveRunEnd(points, start, *at, isSupplySide(r.system) && details.tap.height.has_value());
-      }
+      // Lane codereview14: a drain's place is one on plan alone: the height drawn stays (a wall outlet's was put on the floor).
+      if (near400(*at) || near400(f.position) || near400(sink)) moveRunEnd(points, start, *at, outletHeight(details, r.system));
     }
   std::map<std::string, std::string> attrs{{"kind", "pipe_run"}, {"pipe_system", r.system}, {"pipe_size", r.size},
                                            {"pipe_place", r.place}, {"pipe_slope", r.slope}, {"pipe_note", r.note},
@@ -606,6 +614,16 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
       out.notes.push_back("給湯器が無いので、給湯の案を作りませんでした");
     }
   }
+  if (wanted("reheat")) {  // lane detailrest3: where the bath's 循環口 is given only: its place is the product's
+    const Modeler::DeviceInfo* heater = first("water_heater");
+    int open = 0;
+    for (const FixturePlumbing& f : fixtures) {
+      if (!f.reheat || !heater) continue;
+      if (f.details.reheatAt) add("reheat", squarePath(heater->position, f.reheatEnd(), z0), heater->id, f.id);
+      else ++open;
+    }
+    if (open > 0) out.notes.push_back("追焚きの口の位置が未入力の浴室は、追焚き管の案を作りませんでした（浴室を選び、プロパティの「品番・配管の位置」で入れる）");
+  }
   if (wanted("gas")) {
     const std::vector<ObjectId> burning = gasHeaters(document);  // base504: the 給湯器 that burn gas, beside the cocks
     if (const Modeler::DeviceInfo* meter = first("gas_meter")) {
@@ -629,7 +647,7 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
   }
   if (drainSize.chosen && std::any_of(out.runs.begin(), out.runs.end(), [](const PipeRunInput& r) { return r.system == "drain"; }))
     out.notes.push_back("排水管の太さは、使用材料の屋内の行にある中でいちばん太い " + drainSize.size + " にしました。細い管でよい所は経路ごとに直します");
-  out.notes.push_back("案は軸にそろえた折れ線（先に X、次に Y）。梁・土台・基礎・壁との取り合い（貫通）は見ていません（段 4）");
+  out.notes.push_back("案は軸にそろえた折れ線（先に X、次に Y）。梁・土台・基礎・壁は避けていません。経路にした後に、当たる所を設備図・設備の点検・経路のプロパティに出します");
   out.notes.push_back("案は水平（勾配なし）。排水の勾配は人が入れます（経路を選んでプロパティ、または set_pipe_run の slope）");
   return out;
 }
@@ -807,7 +825,12 @@ std::string pipeRunsJson(const Document& document) {
   for (const DrainSlopeRule& s : b.slopes) slopes.push_back({{"max_diameter", s.maxDiameter}, {"min_slope", s.minSlope}});
   json systems = json::array();
   for (const auto& [key, label] : runSystems()) systems.push_back({{"key", key}, {"label", label}});
-  return json{{"runs", runs}, {"drain_calculation", calc},
+  json clashes = json::array();  // lane detailrest3
+  for (const PipeClash& c : pipeClashes(document))
+    clashes.push_back({{"number", c.number}, {"run", c.run}, {"kind", c.kind}, {"member", c.member.empty() ? json(nullptr) : json(c.member)}, {"pipe", c.pipe},
+                       {"way", c.way}, {"what", c.memberWords}, {"place", c.place}, {"height", c.height}, {"to_decide", c.decide},
+                       {"at", {c.at.X(), c.at.Y(), c.at.Z()}}, {"inside_mm", std::round(c.inside)}, {"size_given", c.sized}});
+  return json{{"runs", runs}, {"clashes", clashes}, {"drain_calculation", calc},
               {"drain_basis", {{"name", b.name}, {"source", b.source}, {"slopes", slopes}}}, {"systems", systems}}
       .dump();
 }

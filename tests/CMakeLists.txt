@@ -364,6 +364,7 @@ add_executable(sbr_core_tests
   test_refcompare4.cpp  # docs/lanes/refcompare4.md
   test_detailrest2.cpp  # docs/lanes/detailrest2.md
   test_elevparts1.cpp  # docs/lanes/elevparts1.md
+  test_detailrest3.cpp  # docs/lanes/detailrest3.md
   test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md
   test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
@@ -995,6 +996,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_elevparts1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_elevparts1 COMMAND sbr_elevparts1_gui_tests)
   set_tests_properties(gui_elevparts1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_detailrest3_gui_tests test_detailrest3_gui.cpp)  # docs/lanes/detailrest3.md
+  set_target_properties(sbr_detailrest3_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_detailrest3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_detailrest3 COMMAND sbr_detailrest3_gui_tests)
+  set_tests_properties(gui_detailrest3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_rebarloft_gui_tests test_rebarloft_gui.cpp)  # docs/lanes/rebarloft.md
   set_target_properties(sbr_rebarloft_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_rebarloft_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

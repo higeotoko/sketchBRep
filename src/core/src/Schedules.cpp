@@ -348,6 +348,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.fitting = fittingName(*fitting, atFace);
         if (swings) row.swingToFace = fitting->value("swing", std::string("in")) == "out", row.roomAtFace = atFace;
         row.fittingType = type;  // lane smoke2
+        row.edges = draw::fittingEdges(fitting->dump()).line(row.kind == "door");  // lane detailrest3
       }
       if (const auto given = own.find(op.id); given != own.end() && given->is_object()) {
         row.mark = given->value("mark", std::string());
@@ -12596,8 +12597,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (Planned& q : sheets) planned.push_back(std::move(q));
   }
   if (construction)  // lane refcompare5: the fixtures to order and where their pipes come up
-    if (draw::Table table = fixtureTable(document); !table.rows.empty())
-      planned.push_back({table.title, std::nullopt, table, {}});
+    for (draw::Table table : {fixtureTable(document), pipeClashTable(document)})  // the second: lane detailrest3
+      if (!table.rows.empty()) planned.push_back({table.title, std::nullopt, table, {}});
   // Lane ceiling1 (ConstructionSet.h): the construction set: a 天井伏図 after each storey's floor plan, the sheets made for the
   // application left out, the rest in the order of its disciplines, without the application's height limits.
   std::vector<LeftOutSheet> notConstruction;

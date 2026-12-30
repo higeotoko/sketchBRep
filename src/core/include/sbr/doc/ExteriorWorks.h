@@ -94,6 +94,7 @@ std::vector<draw::Table> exteriorDrainageTables(const Document& document);
 // Lane detailrest2 (ExteriorSections.cpp): the new 塀 and 門柱 cut across and the 門扉 from their front, at 1:20, by the sizes given
 // alone; the same section once for all it is of. No sheet when none has its height.
 inline constexpr const char* kExteriorSectionTitle = "塀・門の断面図";
+inline constexpr const char* kExteriorSectionWallTitle = "塀・門・擁壁の断面図";  // lane detailrest3: with a 擁壁 on it
 struct ExteriorSectionSheet {
   std::string name;
   draw::View view;
