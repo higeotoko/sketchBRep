@@ -629,7 +629,7 @@ BarDetail passageDetail(const Plan& plan, const json& p, double scale, double* w
   for (const StemBar& b : made.bars) ink.bar(b.shape);
   // The slab's (footing's) top, in front of the opening too.
   ink.line(Pen::Cut, P(-half, 0), P(half, 0), fromTop ? 0.25 : 0.5);
-  if (!made.hole.empty()) ink.fill(made.hole, 0xFFFFFF), ink.body(made.hole, draw::SectionInk::Material::None);
+  if (!made.hole.empty()) ink.body(made.hole, draw::SectionInk::Material::None);
   for (const std::size_t k : made.open) ink.breakLine(made.concrete[k], made.concrete[(k + 1) % made.concrete.size()]);
   ink.body(made.concrete, draw::SectionInk::Material::Concrete, made.open);
   ink.groundMark(P(-half, -thick), P(half, -thick));
@@ -651,6 +651,7 @@ BarDetail passageDetail(const Plan& plan, const json& p, double scale, double* w
   }
   ink.names(names, half + gap, namesWide, sh + U(4), -thick - U(4));
   view.items = ink.take();
+  view.hatchPatterns = ink.patterns();
   *width = 2 * half + gap + namesWide + left, *height = sh + thick + U(32);
   view.calculationNotes.push_back("人通口の補強は設計の選びとして入れた値です。" + std::string(kPassageGuideWords) + "。");
   view.calculationNotes.push_back("立上りを横から見た図です（" + plan.name + "）。" + (cover ? "かぶりは入力の値の位置です。" : "立上りのかぶりは 未入力 で、位置だけの絵です。"));

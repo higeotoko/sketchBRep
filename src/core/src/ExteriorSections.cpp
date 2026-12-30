@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "MarkPlacing.h"
+#include "MaterialMark.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ExteriorWorks.h"
 #include "sbr/doc/SiteDrainage.h"  // lane detailrest3
@@ -27,6 +28,7 @@ constexpr double kClear = 4.0;  // what a value on its line needs beside it: the
 constexpr double kPaperWidth = 374.0, kPaperHeight = 193.0;  // A3's drawing less the notes and the caption (as JoineryElevations.cpp)
 
 struct Cell {
+  bool concrete = false;        // its mark is drawn (the legend)
   std::string marks, title;     // 「塀1・塀3」, what it is
   std::vector<Item> items;      // x 0: the middle of the wall; z 0: the ground
   std::vector<draw::DimensionMark> dims;
@@ -66,8 +68,20 @@ struct Page {
   }
   // An edge that is not known: a zigzag across the end of what goes on.
   void broken(double x, double z0, double z1, double sp) {
-    const double m = (z0 + z1) / 2, s = std::min(1.2 * sp, (z1 - z0) / 4);
-    line(x, z0, x, m - s), line(x, m - s, x + s, m), line(x + s, m, x - s, m), line(x - s, m, x, m + s), line(x, m + s, x, z1);
+    across({x, z0}, {x, z1}, sp);
+  }
+  void across(const gp_Pnt2d& a, const gp_Pnt2d& b, double sp) {  // (MaterialMark.h, within the edge: other lines end at it)
+    std::vector<gp_Pnt2d> l = draw::breakLineOf(a, b, sp);
+    if (l.empty()) return;
+    l.front() = a, l.back() = b;
+    for (std::size_t k = 0; k + 1 < l.size(); ++k) line(l[k].X(), l[k].Y(), l[k + 1].X(), l[k + 1].Y(), draw::kMarkWidth);
+  }
+  void mark(const std::vector<gp_Pnt2d>& loop, draw::MarkOf material, double sp) {
+    for (Item& i : draw::markItems(draw::materialMark({loop}, material, sp))) items.push_back(std::move(i));
+  }
+  void ground(double x0, double z, double x1, double sp) {
+    line(x0, z, x1, z, 0.5, Pen::Ground);
+    for (Item& i : draw::markItems(draw::groundMark({{x0, z}, {x1, z}}, sp))) items.push_back(std::move(i));
   }
 };
 // A dimension whose value has no room on its line: the line alone, and the value led out level from the line's middle, away from
@@ -104,8 +118,7 @@ void ground(Cell& c, double half, double left, double right, double sp) {
   Page p{c.items};
   for (const auto& [a, b] : {std::pair{-left, -half}, std::pair{half, right}}) {
     if (b - a < 1.0) continue;
-    p.line(a, 0, b, 0, 0.35);
-    for (double x = a + 1.0 * sp; x < b - 0.5 * sp; x += 2.5 * sp) p.line(x, 0, x - 1.0 * sp, -1.0 * sp);
+    p.ground(a, 0, b, sp);
   }
 }
 
@@ -146,6 +159,8 @@ std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
     p.line(-footHalf, footTop, footTop < 1.0 ? -half : footHalf, footTop, pen);
     if (footTop < 1.0) p.line(half, footTop, footHalf, footTop, pen);
     p.line(-footHalf, footBottom, footHalf, footBottom, pen);
+    p.mark({{-footHalf, footBottom}, {footHalf, footBottom}, {footHalf, footTop}, {-footHalf, footTop}}, draw::MarkOf::Concrete, sp);
+    c.concrete = true;
     c.bottom = footBottom;
     if (wide) {
       p.line(-footHalf, footBottom, -footHalf, footTop, pen), p.line(footHalf, footBottom, footHalf, footTop, pen);
@@ -168,7 +183,7 @@ std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
   if (fenced && !fence) open.push_back("フェンスの高さ");  // lane codereview14: 「フェンス 0」
   if (fence) {
     // (Lane detailrest3: a fence alone goes down to its footing, whose top may be under the ground.)
-    p.line(0, f.structure == "cb_fence" ? wallTop : footing ? std::min(footTop, 0.0) : 0, 0, top, fencePen, Pen::Visible, 1);
+    p.line(0, f.structure == "cb_fence" ? wallTop : footing ? std::min(footTop, 0.0) : 0, 0, top, fencePen);
     p.line(-1.5 * sp, top, 1.5 * sp, top, fencePen);
   }
   if (fenced && footing && !walled) {
@@ -231,11 +246,8 @@ std::optional<Cell> retainingCell(const RetainingWall& w, double sp) {
   p.line(0, foot, 0, w.heightMm, pen);
   p.line(back, w.heightMm, 0, w.heightMm, pen);
   p.broken(back, w.heightMm - 9.0 * sp, w.heightMm, sp);
-  const double m = foot;  // the foot's break lies across it
-  p.line(back, m, back / 2 - 1.0 * sp, m), p.line(back / 2 - 1.0 * sp, m, back / 2 - 0.4 * sp, m + 1.0 * sp),
-      p.line(back / 2 - 0.4 * sp, m + 1.0 * sp, back / 2 + 0.4 * sp, m - 1.0 * sp), p.line(back / 2 + 0.4 * sp, m - 1.0 * sp, back / 2 + 1.0 * sp, m), p.line(back / 2 + 1.0 * sp, m, 0, m);
-  p.line(0, 0, edge, 0, 0.35);
-  for (double x = 1.0 * sp; x < edge - 0.5 * sp; x += 2.5 * sp) p.line(x, 0, x - 1.0 * sp, -1.0 * sp);
+  p.across({back, foot}, {0, foot}, sp);  // the foot's break lies across it
+  p.ground(0, 0, edge, sp);
   p.line(-edge, w.heightMm, back, w.heightMm, 0.18, Pen::Visible, 1);
   upright(c, 0, 0, w.heightMm, 8.0 * sp, sp);
   if (!w.note.empty()) c.said.push_back("備考：" + w.note);
@@ -287,6 +299,8 @@ std::optional<Cell> workCell(const ExteriorWork& w, double sp) {
     p.line(-footHalf, footTop, footTop < 1.0 ? -half : footHalf, footTop, 0.5);
     if (footTop < 1.0) p.line(half, footTop, footHalf, footTop, 0.5);
     p.line(-footHalf, footBottom, footHalf, footBottom, 0.5);
+    p.mark({{-footHalf, footBottom}, {footHalf, footBottom}, {footHalf, footTop}, {-footHalf, footTop}}, draw::MarkOf::Concrete, sp);
+    c.concrete = true;
     c.bottom = footBottom;
     if (wide) {
       p.line(-footHalf, footBottom, -footHalf, footTop, 0.5), p.line(footHalf, footBottom, footHalf, footTop, 0.5);
@@ -413,7 +427,9 @@ std::vector<ExteriorSectionSheet> exteriorSectionSheets(const Document& document
     for (std::size_t k = next; k < end; ++k) {
       Cell& c = cells[k];
       const gp_Vec2d by(x + c.left, groundAt);
+      if (c.concrete) v.hatchPatterns.insert(draw::patternOf(draw::MarkOf::Concrete));
       for (Item i : c.items) {
+        if (i.pen == Pen::Ground) v.hatchPatterns.insert(draw::patternOf(draw::MarkOf::Ground));
         for (gp_Pnt2d& p : i.points) p.Translate(by);
         v.items.push_back(std::move(i));
       }

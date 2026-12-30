@@ -45,6 +45,7 @@
 #include "sbr/doc/StairWork.h"  // lane detailrest1
 
 #include "GroundWork.h"
+#include "MaterialMark.h"
 #include "ThicknessText.h"
 
 namespace sbr::doc {
@@ -479,7 +480,7 @@ struct Maker {
     for (const auto& r : timbers) {
       std::vector<Item> kept;
       for (Item& i : view.items) {
-        const bool slanting = i.kind == Item::Kind::Line && i.pen == Pen::Visible && i.points.size() == 2 &&
+        const bool slanting = i.kind == Item::Kind::Line && i.pen == Pen::Hatch && i.points.size() == 2 &&
                               std::abs(i.points[0].X() - i.points[1].X()) > 0.5 && std::abs(i.points[0].Y() - i.points[1].Y()) > 0.5;
         const auto onCross = [&](const gp_Pnt2d& p) {
           const double s = (p.X() - r[0]) / (r[2] - r[0]), t = (p.Y() - r[1]) / (r[3] - r[1]);
@@ -656,18 +657,12 @@ struct Maker {
   }
   // A break line (破断線) along an edge of the piece where the body goes on.
   void breakLine(const gp_Pnt2d& a, const gp_Pnt2d& b) {
-    gp_Vec2d t(a, b);
-    const double length = t.Magnitude();
-    if (length < 1.0) return;
-    t /= length;
-    const gp_Vec2d n(-t.Y(), t.X());
-    const double z = 1.2 * sp;
     Item i;
     i.kind = Item::Kind::Polyline;
     i.pen = Pen::Text;
-    const gp_Pnt2d m = a.Translated(t * (length / 2));
-    i.points = {a.Translated(t * (-2.0 * sp)), m.Translated(t * -z), m.Translated(t * (-z * 0.4) + n * z * 1.5), m.Translated(t * (z * 0.4) - n * z * 1.5),
-                m.Translated(t * z), b.Translated(t * (2.0 * sp))};
+    i.width = 0.13;
+    i.points = draw::breakLineOf(a, b, sp);
+    if (i.points.empty() || a.Distance(b) < 1.0) return;
     view.items.push_back(std::move(i));
   }
 };
@@ -1467,7 +1462,9 @@ void groundLine(const Details& d, Maker& m, double u0, double u1) {
   if (!d.gl) return;
   const double v = m.vOf(*d.gl);
   if (v < (*m.spec.window)[1] || v > (*m.spec.window)[3]) return;
-  m.view.items.push_back(lineOf(Pen::Visible, gp_Pnt2d(u0, v), gp_Pnt2d(u1, v)));
+  m.view.items.push_back(lineOf(Pen::Ground, gp_Pnt2d(u0, v), gp_Pnt2d(u1, v)));
+  if (m.view.hatchPatterns.insert(draw::patternOf(draw::MarkOf::Ground)).second)  // (else the section has drawn it)
+    for (Item& i : draw::markItems(draw::groundMark({gp_Pnt2d(u0, v), gp_Pnt2d(u1, v)}, m.sp))) m.view.items.push_back(std::move(i));
   m.view.items.push_back(wordsOf(gp_Pnt2d(u0, v + 2.2 * m.sp), "GL", m.textHeight, 0));
 }
 // The floor's build-up up into the room at one of `us`.

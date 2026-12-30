@@ -1248,10 +1248,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         band.closed = true;
         band.points = {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};
         view.items.push_back(std::move(band));
-        if (auto zigzag = draw::insulationMark(gp_Pnt2d(u0, (v0 + v1) / 2), gp_Pnt2d(u1, (v0 + v1) / 2), layer->thickness, spec.paperScale, Modeler::insulationText(*it->ceilingObject))) {
-          zigzag->width = 0.13;
-          view.items.push_back(std::move(*zigzag));
-        }
+        for (draw::Item& i : draw::insulationMark(gp_Pnt2d(u0, (v0 + v1) / 2), gp_Pnt2d(u1, (v0 + v1) / 2), layer->thickness, spec.paperScale, Modeler::insulationText(*it->ceilingObject)))
+          view.items.push_back(std::move(i));
       }
       const auto code = symbols ? symbols->ceilingOf.find(it->openAbove ? it->ceilingRoom : it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
       // Lane sitefix1 (B-3): further in on the construction set's: at 600 the 軒桁's words stand under the ceiling, and the

@@ -2312,7 +2312,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     EXPECT_TRUE(view) << view.error();
     std::vector<Diag> out;
     for (const auto& item : view->items) {
-      if (item.kind != sbr::draw::Item::Kind::Line || item.pen != sbr::draw::Pen::Visible) continue;
+      if (item.kind != sbr::draw::Item::Kind::Line || item.pen != sbr::draw::Pen::Hatch) continue;
       const double dx = item.points[1].X() - item.points[0].X(), dy = item.points[1].Y() - item.points[0].Y();
       if (std::abs(std::abs(dx) - std::abs(dy)) < 1e-6 && std::abs(dx) > 1e-6) out.push_back({item.points[0], item.points[1], dx * dy > 0});
     }
@@ -2348,12 +2348,12 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
   EXPECT_EQ(ply, 0);
   {
     sbr::draw::ViewSpec spec = sbr::draw::planView(1100);
-    spec.hatchScale = 20;
+    spec.hatchScale = 5;  // lane marks1: at 1:10 and closer; before it, 9 mm of board is its outline
     const auto view = sbr::draw::makeView(modeler.document(), spec);
     ASSERT_TRUE(view);
     int stacked = 0;
     for (const auto& item : view->items)
-      if (item.kind == sbr::draw::Item::Kind::Line && item.pen == sbr::draw::Pen::Visible &&
+      if (item.kind == sbr::draw::Item::Kind::Line && item.pen == sbr::draw::Pen::Hatch &&
           std::abs(item.points[0].Y() - item.points[1].Y()) < 1e-6 && item.points[0].Y() < -52.5 - 1 && item.points[0].Y() > -61.5 + 1)
         ++stacked;
     EXPECT_GE(stacked, 2) << "the plywood's stacked lines (9 mm outside the core)";
@@ -2369,8 +2369,10 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     spec.hatchScale = 100;
     const auto view = sbr::draw::makeView(modeler.document(), spec);
     ASSERT_TRUE(view);
-    EXPECT_EQ(view->hatchPatterns, (std::set<int>{1, 2}));
-    spec.hatchScale = 20;  // lane draw4: the plywood's only at a detail's scale
+    EXPECT_EQ(view->hatchPatterns, (std::set<int>{2}));
+    spec.hatchScale = 20;  // lane marks1: the plywood's from 1:10
+    EXPECT_EQ(sbr::draw::makeView(modeler.document(), spec)->hatchPatterns, (std::set<int>{}));
+    spec.hatchScale = 10;
     EXPECT_EQ(sbr::draw::makeView(modeler.document(), spec)->hatchPatterns, (std::set<int>{1}));
     sbr::draw::SheetSpec sheetSpec;
     sheetSpec.scale = 100;
@@ -2380,7 +2382,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     for (const auto& item : sheet->items)
       named += item.kind == sbr::draw::Item::Kind::Text &&
                (item.text.rfind("構造用の木材の切り口", 0) == 0 || item.text == "合板・野地板・面材の切り口（積層の線）");  // lane structdraw
-    EXPECT_EQ(named, 2);
+    EXPECT_EQ(named, 1);
   }
   // A section across the floor, looking east (1:100): the joists' layer (z -144..-39) crossed, the plywood
   // (-39..-15) single lines, the flooring not. Lane draw4: at 1:20 the joists' layer is the space between them (no joist
@@ -4428,7 +4430,7 @@ TEST_F(Schedules, InsulationSectionsMarkWallsAndFloors) {
     if (o.attributes.count("kind") && o.attributes.at("kind") == "slab") slab = o.id;
   ASSERT_FALSE(slab.empty());
   ok("set_insulation", {{"ids", {slab}}, {"material", "押出法ポリスチレンフォーム"}, {"thickness_mm", 50}, {"source", "架空のカタログ"}});
-  EXPECT_EQ(marks(1000, &notes), 2);
+  EXPECT_EQ(marks(1000, &notes), 1);  // lane marks1: the wall's fibre; the floor's boards are a grid of lines (below)
   EXPECT_TRUE(has(notes, "波線：床の断熱　押出法ポリスチレンフォーム 50 mm（この断面で切る物 1 個）"));
   {
     sbr::draw::ViewSpec spec = sbr::draw::sectionView(gp_Pnt(1000, 3000, 0), gp_Dir(-1, 0, 0));
@@ -4436,13 +4438,13 @@ TEST_F(Schedules, InsulationSectionsMarkWallsAndFloors) {
     const auto view = sbr::draw::makeView(modeler.document(), spec);
     ASSERT_TRUE(view);
     // The floor's mark lies at its middle height (top 0, 200 thick: -100), within its swing.
-    bool atMiddle = false;
+    double low = 1e300, high = -1e300;  // lane marks1: the boards' mark goes from face to face
     for (const auto& i : view->items) {
-      if (i.kind != sbr::draw::Item::Kind::Polyline || i.points.size() < 3) continue;
-      const bool flat = std::abs(i.points.front().Y() - i.points.back().Y()) < 1e-6;
-      if (flat && std::abs(i.points.front().Y() + 100.0) < 1e-6) atMiddle = true;
+      if (i.pen != sbr::draw::Pen::Hatch) continue;
+      for (const auto& p : i.points)
+        if (p.Y() < 1e-6 && p.Y() > -200 - 1e-6) low = std::min(low, p.Y()), high = std::max(high, p.Y());
     }
-    EXPECT_TRUE(atMiddle);
+    EXPECT_NEAR((low + high) / 2, -100.0, 1.0);
   }
   // The drawing set: an insulation section for each section that cuts something insulated.
   const auto set = sbr::doc::drawingSet(modeler.document(), {});
@@ -4504,19 +4506,21 @@ TEST_F(Schedules, InsulationMarksSitInTheirLayer) {
   spec.insulation = true;
   const auto view = sbr::draw::makeView(modeler.document(), spec);
   ASSERT_TRUE(view);
-  bool atLayer = false;
+  double low = 1e300, high = -1e300;  // lane marks1: the boards' mark goes from face to face
   for (const auto& i : view->items) {
-    if (i.kind != sbr::draw::Item::Kind::Polyline || i.points.size() < 3) continue;
-    if (std::abs(i.points.front().Y() - i.points.back().Y()) < 1e-6 && std::abs(i.points.front().Y() + 64.0) < 1e-6) atLayer = true;
+    if (i.pen != sbr::draw::Pen::Hatch) continue;
+    for (const auto& p : i.points)
+      if (p.Y() < -1 && p.Y() > -200 - 1e-6) low = std::min(low, p.Y()), high = std::max(high, p.Y());  // (the wall's ends at 0)
   }
-  EXPECT_TRUE(atLayer);
+  EXPECT_NEAR((low + high) / 2, -64.0, 1.0);
+  EXPECT_NEAR(high - low, 50.0, 1.0);
   EXPECT_TRUE(has(view->calculationNotes, "仕様（層）に断熱の層がある物は、その層の中に描いています"));
   EXPECT_TRUE(has(view->calculationNotes, "仕様（層）で位置の分からない断熱は、厚さの中ほどに描いた印です（層の位置ではありません）"));
   EXPECT_TRUE(has(view->calculationNotes, "基準の値との比較はしていません"));
 }
 
-// docs/219: the insulation zigzags follow the scale they are laid out at: a peak every 1.2 mm on
-// paper at least (1:100: 120), else by the band (200 thick: 100), as on the screen.
+// docs/219, lane marks1: the insulation zigzags follow the scale they are laid out at: a peak every half of the thickness, 1.5
+// to 4 mm on paper (200 thick at 1:100: 150, at 1:20: 80); on the screen as at 1:100.
 TEST_F(Schedules, InsulationZigzagsFollowTheScale) {
   ok("set_insulation", {{"ids", {south}}, {"material", "グラスウール 16K"}, {"thickness_mm", 100}, {"placement", "fill"},
                         {"source", "架空のカタログ"}});
@@ -4544,11 +4548,9 @@ TEST_F(Schedules, InsulationZigzagsFollowTheScale) {
     return best / static_cast<double>(longest->points.size() - 1);
   };
   const double screen = step(0.0), at20 = step(20.0), at100 = step(100.0);
-  EXPECT_LE(screen, 100.0 + 1e-6);
-  EXPECT_GT(screen, 90.0);
-  EXPECT_NEAR(at20, screen, 1e-9);  // 1.2 mm at 1:20 is 24: the band's 100 rules
-  EXPECT_LE(at100, 120.0 + 1e-6);
-  EXPECT_GT(at100, 110.0);
+  EXPECT_NEAR(screen, at100, 1e-9);
+  EXPECT_NEAR(at20, 40.0, 3.0);
+  EXPECT_NEAR(at100, 75.0, 5.0);
 }
 
 // docs/220: at a corner of two walls with insulation, the marks end where they meet (in the cores

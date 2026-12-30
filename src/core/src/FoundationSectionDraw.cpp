@@ -185,7 +185,9 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
   else name(c + p.footing / 2 - ink.paper(1.5), p.base - std::min(p.thick * 0.2, 30.0), parts.baseName);
 
   if (parts.insulation > 0) {
-    const auto band = [&](double u0, double from) { ink.body(box(u0, from, u0 + parts.insulation, p.top), Mark::Insulation, {}, 0.25); };
+    // (a foundation's insulation is in boards, unless its words say fibre)
+    const Mark material = parts.insulationName.find("ウール") != std::string::npos ? Mark::Fibre : Mark::Board;
+    const auto band = [&](double u0, double from) { ink.body(box(u0, from, u0 + parts.insulation, p.top), material, {}, 0.25); };
     if (!parts.insulationOutside) band(c + half, p.base);
     if (parts.insulationOutside ? p.outer() || !p.mat : !p.outer()) band(c - half - parts.insulation, p.base);
     name(parts.insulationOutside ? c - half - parts.insulation / 2 : c + half + parts.insulation * 0.6, p.base + (p.top - p.base) * 0.36, parts.insulationName);
@@ -261,26 +263,29 @@ void drawOutside(SectionInk& ink, const StemPiece& p, const StemParts& parts, do
 }
 
 void drawLayers(SectionInk& ink, const std::vector<gp_Pnt2d>& underside, const std::vector<GroundLayer>& layers, std::vector<SectionInk::Name>& names) {
-  double down = 0;
-  const auto each = [&](const auto& piece) {
-    for (std::size_t k = 0; k + 1 < underside.size(); ++k)
-      if (underside[k + 1].X() - underside[k].X() > 1) piece(underside[k], underside[k + 1]);
+  // The pieces of the underside between its upright faces: along each, level or sloped, what is laid goes on unbroken.
+  std::vector<Loop> runs;
+  for (std::size_t k = 0; k + 1 < underside.size(); ++k) {
+    const gp_Pnt2d &a = underside[k], &b = underside[k + 1];
+    if (b.X() - a.X() <= 1) continue;
+    if (runs.empty() || !runs.back().back().IsEqual(a, 1e-6)) runs.push_back({a});
+    runs.back().push_back(b);
+  }
+  const auto under = [](const Loop& top, double t) {
+    const Loop loop = draw::layerUnder(top, t);
+    return Loop(loop.rbegin(), loop.rbegin() + static_cast<std::ptrdiff_t>(top.size()));
   };
   for (const GroundLayer& l : layers) {
     const double t = l.thickness > 0 ? l.thickness : ink.paper(0.7);
-    each([&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
-      if (l.thickness > 0) {
-        // (a slope's marks: the level mark's stones do not lean with it, so its band is left plain)
-        const bool level = std::abs(a.Y() - b.Y()) < 1;
-        ink.body({{a.X(), a.Y() - down - t}, {b.X(), b.Y() - down - t}, {b.X(), b.Y() - down}, {a.X(), a.Y() - down}}, level ? l.material : Mark::None, {}, 0.18);
-      } else ink.line(Pen::Visible, {a.X(), a.Y() - down - t / 2}, {b.X(), b.Y() - down - t / 2}, 0.35, 3);
-    });
-    if (!l.name.empty()) names.push_back({{underside.back().X() - ink.paper(5), underside.back().Y() - down - t / 2}, l.name});
-    down += t;
+    for (Loop& run : runs) {
+      const Loop below = under(run, t);
+      if (l.thickness > 0) ink.layers(run, t, l.material, 0.18);
+      else ink.path(Pen::Visible, under(run, t / 2), false, 0.35, 3);
+      if (&run == &runs.back() && !l.name.empty()) names.push_back({{run.back().X() - ink.paper(5), run.back().Y() - t / 2}, l.name});
+      run = below;
+    }
   }
-  each([&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
-    if (std::abs(a.Y() - b.Y()) < 1) ink.groundMark({a.X(), a.Y() - down}, {b.X(), b.Y() - down});
-  });
+  for (const Loop& run : runs) ink.groundMark(run);
 }
 
 double setLevelDatum(const Document& document, draw::View& view) {

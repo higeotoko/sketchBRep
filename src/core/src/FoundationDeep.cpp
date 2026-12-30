@@ -166,7 +166,7 @@ std::optional<BarDetail> foundationStepDetail(const Document& document, bool wor
     std::vector<draw::SectionInk::Name> names;
     const auto name = [&](double u, double v, const std::string& text) { names.push_back({P(u, v), text}); };
     // How much of the slabs is shown each side: what the paper has left.
-    const double namesWide = U(58), gap = U(8), tiers = U(20), heights = U(57);
+    const double namesWide = U(58), gap = U(8), tiers = U(24), heights = U(57);
     const double fixed = 2 * wide + (d->inner && d->mat ? d->slope : 0.0);
     const double spare = std::max(U(24), (U(372) - fixed - namesWide - gap - tiers - heights) / 2);
     const double right = wide + std::min(spare, 900.0), left = -(wide + (d->inner && d->mat ? d->slope : 0.0) + std::min(spare, 700.0));
@@ -250,24 +250,24 @@ std::optional<BarDetail> foundationStepDetail(const Document& document, bool wor
     const auto upright = [&](double u, double a, double b, double line) { dim(P(u, a), P(u, b), gp_Vec2d(line - u, 0)); };
     if (d->mat && d->inner) upright(left, under, base, tier);
     upright(-half, base, stemTop, tier);
-    // (the lowered side's: on the right of the wall, inside the place dug down)
-    const double beside = half + U(9);
-    upright(half, low, base, beside);
-    if (d->mat) upright(beside - U(4), foot, low, beside);
-    else upright(-wide, foot, low, tier);
-    if (beamDepth > 0) upright(wide, foot - beamDepth, foot, wide + U(6));
+    // (the lowered side's too, in a tier of their own: on the right they would stand in the way of the names' leaders)
+    const double lowered = d->mat && d->inner ? tier - U(7) : tier, from = d->mat && d->inner ? left : -half;
+    upright(from, low, base, lowered);
+    upright(d->mat ? from : -wide, foot, low, lowered);
+    if (beamDepth > 0) upright(d->mat && d->inner ? left : -wide, foot - beamDepth, foot, lowered);
     dim(P(-half, stemTop), P(half, stemTop), gp_Vec2d(0, U(8)));
     const double widths = lowest - U(8);
     if (d->mat && d->inner && d->slope > 0) dim(P(-wide - d->slope, lowest), P(-wide, lowest), gp_Vec2d(0, widths - lowest));
     if (!d->mat || beamDepth > 0) dim(P(-wide, foot - beamDepth), P(wide, foot - beamDepth), gp_Vec2d(0, widths - foot + beamDepth));
     ink.names(names, right + gap, namesWide, stemTop + U(4), lowest - U(2));
     view.items = ink.take();
+    view.hatchPatterns = ink.patterns();
     const double zero = setLevelDatum(document, view);  // the set's one ±0
     view.levels.push_back({stemTop, "基礎天端", stemTop - zero});
     view.levels.push_back({base, d->mat ? "ふだんの耐圧盤の上端" : "ふだんの底盤の上端", base - zero});
     view.levels.push_back({low, d->mat ? "掘り下げた耐圧盤の上端" : "掘り下げた底盤の上端", low - zero});
     if (depth && depth->ground) view.levels.push_back({*depth->ground, "GL", *depth->ground - zero});
-    *width = right + gap + namesWide - (tier - U(4)) + heights, *height = stemTop + U(14) - (widths - U(4));
+    *width = right + gap + namesWide - (lowered - U(4)) + heights, *height = stemTop + U(14) - (widths - U(4));
     if (works) {
       if (d->inner) notes.push_back("断面記号 F2：掘り下げた所の周りの、家の内側の立上り（基礎・土台伏図の F2 の所）。左がふだんの基礎、右が掘り下げた所。");
       notes.push_back("基礎の下（地業）：" + groundWorkWords(document) + "。厚さの無い物は、位置だけの絵です。");

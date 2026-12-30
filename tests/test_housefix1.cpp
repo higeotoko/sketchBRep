@@ -157,7 +157,7 @@ TEST_F(FloorHouse, AFloorAndItsBoardsAreOneAndTheInsulationIsBetweenTheMembers) 
   EXPECT_EQ(levelLines(v, u, bottom), z[0] < bottom + 0.6 && z[0] > bottom - 0.6 ? 1 : 0) << "the floor's own underside is inside the boards";
   EXPECT_GE(levelLines(v, u, fl1), 1);
   EXPECT_TRUE(has(notes(v), "大引・根太などの間に")) << notes(v);
-  // the wavy marks: under the boards, none across a 大引 or a 土台
+  // the marks: under the boards, none across a 大引 or a 土台
   const auto members = doc::membersInBand(m.document(), [] {
     gp_Trsf t;
     t.SetTransformation(gp_Ax3(gp_Pnt(1.4 * M, 0, 0), gp_Dir(1, 0, 0), gp_Dir(0, 1, 0)));
@@ -166,7 +166,7 @@ TEST_F(FloorHouse, AFloorAndItsBoardsAreOneAndTheInsulationIsBetweenTheMembers) 
   EXPECT_GE(members.size(), 2u);
   int marks = 0;
   for (const Item& i : v.items) {
-    if (i.kind != Item::Kind::Polyline || i.pen != draw::Pen::Visible || i.points.size() < 5) continue;
+    if (i.pen != draw::Pen::Hatch) continue;  // lane marks1: the boards' grid
     double u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
     for (const auto& p : i.points) u0 = std::min(u0, p.X()), u1 = std::max(u1, p.X()), v0 = std::min(v0, p.Y()), v1 = std::max(v1, p.Y());
     if (v1 > fl1 || v0 < fl1 - 200) continue;

@@ -1003,7 +1003,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       if (pile.wall > 0 && pile.wall < r)
         for (const double side : {-1.0, 1.0}) ink.line(draw::Pen::Hidden, {u + side * (r - pile.wall), low}, {u + side * (r - pile.wall), head + pile.embed});
       ink.breakLine(pipe[0], pipe[1]);
-      ink.body(pipe, draw::SectionInk::Material::Steel, {0});
+      ink.body(pipe, draw::SectionInk::Material::None, {0});
       if (pile.embed > 0) made.view.dimensions.push_back({{u + r, head}, {u + r, head + pile.embed}, gp_Vec2d(U(7), 0), number(pile.embed)});
       names.push_back({{u + r * 0.5, low + U(9)}, pile.name});
       lowest = low;
@@ -1094,6 +1094,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       made.inner = true;
     }
     view.items = ink.take();
+    view.hatchPatterns = ink.patterns();
     // The heights, in the column on the left.
     const double zero = setLevelDatum(document, view);  // the set's one ±0
     const auto level = [&](double z, const std::string& name) {

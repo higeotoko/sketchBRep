@@ -5,10 +5,12 @@
 // for in paper mm and drawn for the scale given.
 
 #include <iterator>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "MaterialMark.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/RebarShapes.h"
 
@@ -34,11 +36,14 @@ class SectionInk {
   void fill(const Loop& loop, int rgb);
   // A body: its outline (not on the edges `open`, where it goes on), its fill; then it hides what comes after. The marks of a
   // material are drawn inside it by the functions below before it hides (`marks`).
-  enum class Material { None, Concrete, PlainConcrete, Gravel, Insulation, Timber, Steel, Packing };
+  using Material = MarkOf;  // lane marks1: the marks are those of every other drawing (MaterialMark.h)
   void body(const Loop& loop, Material material, const std::vector<std::size_t>& open = {}, double width = 0.5);
   void bar(const BarShape& bar);
-  // The ground's mark: groups of strokes under a line from a to b.
+  // A layer laid under the line `top` (left to right; it may step or slope): its mark goes on round the corners.
+  void layers(const Loop& top, double thickness, Material material, double width);
+  // The ground's mark under a line (from left to right, the earth under it).
   void groundMark(const gp_Pnt2d& a, const gp_Pnt2d& b);
+  void groundMark(const Loop& surface);
   // Where a part goes on: a thin line with a break in its middle, a little past both ends.
   void breakLine(const gp_Pnt2d& a, const gp_Pnt2d& b);
 
@@ -56,6 +61,8 @@ class SectionInk {
   void overlay(std::vector<Item> items) { front_.insert(front_.end(), std::make_move_iterator(items.begin()), std::make_move_iterator(items.end())); }
   // What was drawn, the fills in the order they are painted.
   std::vector<Item> take();
+  // The materials whose marks were drawn, for the legend (View::hatchPatterns).
+  const std::set<int>& patterns() const { return patterns_; }
   // The leaders drawn by names(), for the tests (each: the point named, the knee, the words' end).
   const std::vector<Loop>& leaders() const { return leaders_; }
 
@@ -69,12 +76,14 @@ class SectionInk {
   // The pieces of a-b out of every mask, and inside `within` when given.
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> shown(const gp_Pnt2d& a, const gp_Pnt2d& b, const Mask* within = nullptr) const;
   void marks(const Loop& loop, Material material);
-  void inside(const Mask& m, Pen pen, const gp_Pnt2d& a, const gp_Pnt2d& b, double width);
+  void marks(const MarkLines& lines, Material material, double width = 0);
 
   double s_;
+  bool bars_ = false;  // bars are drawn: the concrete's marks thinner
   std::vector<Mask> masks_;
   std::vector<Item> lines_, fills_, front_;
   std::vector<Loop> leaders_;
+  std::set<int> patterns_;
 };
 
 }  // namespace sbr::draw
