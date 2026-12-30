@@ -26,6 +26,8 @@ add_library(sbr_core STATIC
   src/WallFrame.cpp  # lane wallframe (M-6)
   src/LayoutStorey.cpp  # lane layout1
   src/StructureFixes.cpp  # lane fix1
+  src/BearingWallLayout.cpp  # lane wallsfirst2
+  src/DeviceFit.cpp  # lane wallsfirst2
   src/SiteFitFix.cpp  # docs/lanes/sitefix1b.md
   src/FrameMemberNotes.cpp  # lane gui2 (docs/453 §2.3)
   src/PanelWalls.cpp  # lane facepanel (M-7)
@@ -77,6 +79,14 @@ add_library(sbr_core STATIC
   src/MaterialMark.cpp  # docs/lanes/marks1.md
   src/SectionInk.cpp  # docs/lanes/rebardraw1.md
   src/RebarShapes.cpp  # docs/lanes/rebardraw1.md
+  src/HardwareShapes.cpp  # docs/lanes/jointdraw1.md
+  src/DetailInputs.cpp src/EntrancePlatform.cpp  # docs/lanes/partdetail2.md
+  src/DetailSheet.cpp src/StairDetails.cpp src/StepDetails.cpp src/DeckDetails.cpp  # docs/lanes/partdetail2.md
+  src/RebarPanels.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarJoints.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarOpenings.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarEarthFloors.cpp  # docs/lanes/rebarcorner1.md
+  src/RebarList.cpp  # docs/lanes/rebarcorner1.md
   src/FoundationPiles.cpp  # docs/lanes/pile1.md
   src/PileSheets.cpp  # docs/lanes/pile2.md
   src/AtticStorage.cpp  # docs/lanes/rebarloft.md
@@ -106,6 +116,9 @@ add_library(sbr_core STATIC
   src/SiteDrainage.cpp
   src/SiteFence.cpp
   src/ExteriorSections.cpp  # lane detailrest2
+  src/ExteriorDevices.cpp  # lane exterior3
+  src/ExteriorGround.cpp  # lane exterior3
+  src/ExteriorPaving.cpp  # lane exterior3
   src/ExteriorWorks.cpp  # lane exterior1: the 外構図
   src/SiteMarkers.cpp  # lane refcompare2: 境界標 (杭) and the boundary's sides on the 敷地面積求積図
   src/SitePassage.cpp  # lane refcompare1: 敷地内の通路 (令128条)
@@ -171,12 +184,15 @@ add_library(sbr_core STATIC
   src/DrawingSetCheck.cpp  # lane drawcheck
   src/DrawingSetModel.cpp  # lane effects1
   src/EditEffects.cpp  # lane effects1
+  src/OpeningFollow.cpp  # lane guide2
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyDesignStatement.cpp  # docs/lanes/energydoc.md
   src/ConstructionGuidePeople.cpp  # docs/lanes/persona1b.md (F-04)
   src/EnergyWeb.cpp  # docs/lanes/energy4.md
   src/EnergyHouse.cpp  # docs/lanes/energy5.md
+  src/EnergyHouseCandidates.cpp
+  src/EnergyHouseHistory.cpp  # docs/lanes/energy6.md
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   src/DrawingStyle.cpp  # A6-2 (docs/lanes/drawsmall.md)
   src/WorkGrid.cpp  # C9-1 (docs/lanes/ux4.md)

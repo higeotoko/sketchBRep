@@ -72,7 +72,25 @@ std::string joined(const std::vector<std::string>& list) {
   for (const std::string& s : list) out += (out.empty() ? "" : "・") + s;
   return out;
 }
+// Lane workset3: places by 「、」: a room's own name has 「・」 in it (「食堂・居間」, 「玄関・ホール」).
+std::string placesOf(const std::vector<std::string>& list) {
+  std::string out;
+  for (const std::string& s : list) out += (out.empty() ? "" : "、") + s;
+  return out;
+}
 }  // namespace
+
+std::map<ObjectId, std::string> roomPlaceNames(const Document& document) {
+  std::map<ObjectId, std::string> out;
+  std::map<std::string, std::set<std::string>> storeys;  // by the room's name
+  const auto rooms = roomsUpwards(document);
+  for (const RoomInfo& r : rooms) storeys[r.name].insert(storeyAt(document, r.at.Z()));
+  for (const RoomInfo& r : rooms) {
+    const std::string storey = storeyAt(document, r.at.Z());
+    out[r.id] = r.name + (storeys[r.name].size() > 1 && !storey.empty() ? "（" + storey + "）" : "");
+  }
+  return out;
+}
 
 std::map<ObjectId, std::string> ceilingCodes(const Document& document) {
   std::map<ObjectId, std::string> out;
@@ -172,6 +190,11 @@ static BuildUps buildUpsMade(const Document& document) {
         b.finish = b.cut.front().name;
         b.base = b.name.empty() ? b.layers : b.name;  // (which of two build-ups with one finish it is)
       }
+      // Lane workset3 (例題K: FS1's 65 mm was in no picture): a floor's with no timbers among its layers is between those under them.
+      if (part.kind == std::string("slab") && b.insulation.find("充填") != std::string::npos && insulatedLayers(document, o).empty())
+        if (const auto it = o.attributes.find("insulation"); it != o.attributes.end())
+          if (const auto in = nlohmann::json::parse(it->second, nullptr, false); in.is_object() && in.contains("thickness_mm") && in.at("thickness_mm").is_number())
+            b.insulationUnder = std::max(0.0, in.at("thickness_mm").get<double>());
       const std::string key = keyOf(o, *usage);
       auto it = known.find(key);
       if (it == known.end()) {
@@ -186,6 +209,7 @@ static BuildUps buildUpsMade(const Document& document) {
 
   // The rooms' floor finishes and ceilings.
   const auto rooms = roomsUpwards(document);
+  const auto named = roomPlaceNames(document);  // lane workset3
   std::map<std::string, std::size_t> floors, ceilings;
   std::vector<BuildUp> ceilingRows, wallRows;
   std::map<std::string, std::size_t> wallFinishes;  // lane detailrest2
@@ -211,7 +235,7 @@ static BuildUps buildUpsMade(const Document& document) {
         it = floors.emplace(key, out.list.size()).first;
         out.list.push_back(std::move(b));
       }
-      once(out.list[it->second].places, room.name);
+      once(out.list[it->second].places, named.at(room.id));
       out.floorOf[room.id] = out.list[it->second].code;
     }
     if (!f.wall.empty()) {  // lane detailrest2
@@ -226,7 +250,7 @@ static BuildUps buildUpsMade(const Document& document) {
         it = wallFinishes.emplace(key, wallRows.size()).first;
         wallRows.push_back(std::move(b));
       }
-      once(wallRows[it->second].places, room.name);
+      once(wallRows[it->second].places, named.at(room.id));
       out.wallOf[room.id] = wallRows[it->second].code;
     }
     if (const auto code = out.ceilingOf.find(room.id); code != out.ceilingOf.end()) {
@@ -241,7 +265,7 @@ static BuildUps buildUpsMade(const Document& document) {
         it = ceilings.emplace(code->second, ceilingRows.size()).first;
         ceilingRows.push_back(std::move(b));
       }
-      once(ceilingRows[it->second].places, room.name);
+      once(ceilingRows[it->second].places, named.at(room.id));
     }
   }
   for (BuildUp& b : wallRows) out.list.push_back(std::move(b));
@@ -291,7 +315,7 @@ draw::Table buildUpTable(const Document& document) {
   list.insert(std::find_if(list.begin(), list.end(), [](const BuildUp& b) { return b.part == "床の仕上げ" || b.part == "壁の仕上げ" || b.part == "天井"; }), all.bareFloors.begin(), all.bareFloors.end());
   for (const BuildUp& b : list)
     t.rows.push_back({b.code, b.part, (b.name.empty() ? "" : "【" + b.name + "】") + b.layers, b.thickness > 0 ? figure(b.thickness) : "—",
-                      b.insulation.empty() ? "—" : b.insulation, b.places.empty() ? "—" : joined(b.places)});
+                      b.insulation.empty() ? "—" : b.insulation, b.places.empty() ? "—" : placesOf(b.places)});
   t.notes.push_back("矩計図・天井伏図は、この表の記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・WF 室の壁の仕上げ・C 天井）で部位を指します。"
                     "基礎伏図の F1 などは基礎の断面の記号で、この表の記号ではありません。");
   if (std::any_of(all.list.begin(), all.list.end(), [](const BuildUp& b) { return std::any_of(b.cut.begin(), b.cut.end(), [](const BuildUp::Layer& l) { return l.thickness > 0; }); }))
@@ -302,6 +326,20 @@ draw::Table buildUpTable(const Document& document) {
     if (b.insulationApart) once(apart, b.code);
   if (!apart.empty())
     t.notes.push_back(joined(apart) + " の外張り・内張りの断熱は層に入っていないので、構成と厚さの計に入れていません。厚さは「断熱」の欄です。");
+  // Lane workset3.
+  std::vector<std::string> under;
+  for (const BuildUp& b : all.list)
+    if (b.insulationUnder > 0.0) once(under, b.code);
+  if (!under.empty()) t.notes.push_back(joined(under) + " の充填断熱は、床板の下の床組の間に入れます。構成と厚さの計に入れていません。厚さは「断熱」の欄です。");
+  // (例題K: 「構造用合板 24」 in FS1 and again under every FF read as two boards)
+  std::vector<std::string> both;
+  for (const BuildUp& fs : all.list)
+    for (const BuildUp& ff : all.list)
+      if (fs.part == "床の構造" && ff.part == "床の仕上げ")
+        for (const auto& a : fs.cut)
+          for (const auto& b : ff.cut)
+            if (a.thickness > 0.0 && std::abs(a.thickness - b.thickness) < 0.05 && b.name.find(a.name) != std::string::npos) once(both, a.name + " " + figure(a.thickness));
+  if (!both.empty()) t.notes.push_back("FS（床の構造）と FF（床の仕上げ）の両方にある " + joined(both) + " は、同じ 1 枚の板です（二重に張る物ではありません）。");
   if (std::string differs = roofBoardNote(document); !differs.empty()) t.notes.push_back(std::move(differs));  // lane panelfix2
   if (!all.bare.empty()) t.notes.push_back("構成が未入力で、記号の無い部位：" + joined(all.bare));
   return t;

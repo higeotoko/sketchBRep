@@ -8,6 +8,8 @@
 #include "InputLinks.h"
 #include "ListNames.h"  // lane guifix4
 #include "Messages.h"
+#include "DetailInputsDialog.h"  // lane partdetail2
+#include "sbr/doc/EntrancePlatform.h"
 
 #include <QSignalBlocker>
 #include <QPointer>
@@ -64,6 +66,7 @@
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/FinishLaying.h"  // lane fitout1
 #include "sbr/doc/Furnishing.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md  // docs/lanes/fixtures.md
 #include "sbr/doc/PipeSleeves.h"  // lane elevparts1
@@ -1609,6 +1612,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
             tr("バルコニーの床の防水の仕様。平面図のバルコニーの注に出ます。入れるまで、申請図の工程 6 が「未入力」と言います"));
       words(tr("排水"), "drain", spec->drain, tr("例：ドレン・オーバーフロー管"),
             tr("バルコニーの床の排水（ドレン・オーバーフロー管など）。平面図のバルコニーの注に出ます"));
+      addDetailInputsRow(form_, modeler.document(), *o, [this, id] { emit detailInputsRequested(id); });  // lane partdetail2
     }
   }
 
@@ -1634,6 +1638,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       storey->setToolTip(tr("レベルの高さで作った階段は、そのレベルの高さを変えると付いてきます（段数が自動なら、段数も変わります）"));
       form_->addRow(tr("階"), storey);
       addAlarmExemptionRows(modeler, *o);  // docs/lanes/smallfix4.md (A2-4)
+      addDetailInputsRow(form_, modeler.document(), *o, [this, id] { emit detailInputsRequested(id); });  // lane partdetail2
       auto* reference = new QLabel(tr("描いた線が幅の真ん中。上がりきった所が、上の階の床の端"));
       reference->setObjectName(QStringLiteral("partReference"));
       reference->setWordWrap(true);
@@ -2411,6 +2416,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           }
           line->addStretch(1);
           form_->addRow(tr("土間"), row);
+          addDetailInputsRow(form_, modeler.document(), *o, [this, id] { emit detailInputsRequested(id); });  // lane partdetail2
           if (!shaped) {  // lane refbuild3: the timber floor let down
             const auto low = doc::loweredFloorOf(modeler.document(), *o);
             auto* lowRow = new QWidget;
@@ -2602,6 +2608,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     inSection("main");
   }
   if (partKind == "slab") addTypeRow(this, form_, modeler, *o, tr("厚さ（上の面はそのまま）"));
+  if (partKind == "slab") addDetailInputsRow(form_, modeler.document(), *o, [this, id] { emit detailInputsRequested(id); });  // lane partdetail2
 
   // The levels a wall or a slab is on (docs/90 G-02): it follows them when a storey height
   // changes. Choosing a level puts that end on it now.
@@ -2989,8 +2996,11 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       for (QCheckBox* box : {earth, proof}) connect(box, &QCheckBox::clicked, this, changed);
       for (QLineEdit* line : {product, note}) connect(line, &QLineEdit::editingFinished, this, changed);
       if (kind->place == "wall") {
-        form_->addRow(d.guide ? tr("床からの高さ（目安のまま）") : tr("床からの高さ"), height);
+        const bool post = !room && doc::standFaceAt(rooms.stands, d.position, 100.0);  // lane exterior3: on a 門柱: from the ground
+        form_->addRow(post ? (d.guide ? tr("地面からの高さ（目安のまま）") : tr("地面からの高さ")) : d.guide ? tr("床からの高さ（目安のまま）") : tr("床からの高さ"), height);
         if (d.guide) height->setToolTip(QString::fromStdString(kind->basis));
+      } else if (kind->place == "site") {  // lane exterior3
+        form_->addRow(d.guide ? tr("地面からの高さ（目安のまま）") : tr("地面からの高さ"), height);
       } else {
         height->setParent(this), height->hide(), height->deleteLater();
       }
@@ -3075,6 +3085,18 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (angle) form_->addRow(tr("空気の向き"), angle);
       form_->addRow(tr("注記"), note);
       // Lane drawpolish1 (令第129条の2の5第2項第三号): the opening to the outside.
+      if (doc::isSiteDeviceKind(info.kind)) {  // lane exterior3
+        const auto has = o->attributes.find("device_product");
+        const QString before = has == o->attributes.end() ? QString() : QString::fromStdString(has->second);
+        auto* edit = new QLineEdit(before);
+        edit->setObjectName(QStringLiteral("deviceProduct"));
+        edit->setPlaceholderText(tr("未入力（メーカー・品番）"));
+        edit->setToolTip(tr("実施図の外構図の「外の設備の表」に出ます"));
+        connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, before] {
+          if (edit->text().trimmed() != before) emit siteDeviceProductEdited(id, edit->text().trimmed());
+        });
+        form_->addRow(tr("品番"), edit);
+      }
       if (doc::opensOutside(info.kind)) {
         const auto given = o->attributes.find("device_outside_guard");
         const QString was = given == o->attributes.end() ? QString() : QString::fromStdString(given->second);
@@ -3396,7 +3418,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       size("height", tr("枕棚の上端"), s.height, tr("床から"));
       size("upper_depth", tr("枕棚の奥行"), s.upperDepth, tr("0 で枕棚なし"));
     } else {
-      if (cabinet || guard || s.kind == "paper_holder" || s.kind == "mirror" || s.kind == "niche" || (s.kind == "shelf" && s.tiers > 1)) size("height", tr("高さ"), s.height);
+      if (cabinet || guard || s.kind == doc::kEntrancePlatform || s.kind == "paper_holder" || s.kind == "mirror" || s.kind == "niche" || (s.kind == "shelf" && s.tiers > 1)) size("height", tr("高さ"), s.height);
       size("mount", tr("取付高さ（%1）").arg(QString::fromStdString(kind->mountWord)), s.mount, tr("床の仕上げから"));
     }
     if (s.kind != "paper_holder") size("board", bar ? tr("径") : guard ? tr("材の太さ") : s.kind == "mirror" ? tr("厚さ") : tr("板の厚さ"), s.board);
@@ -3521,7 +3543,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         const auto clashes = doc::pipeClashes(document, id);
         QStringList lines;
         for (const doc::PipeClash& c : clashes)
-          lines << QStringLiteral("・") + QString::fromStdString(doc::pipeClashWords(c)) + tr("：") + QString::fromStdString(c.decide);
+          lines << QStringLiteral("・") + QString::fromStdString(c.name() + " " + doc::pipeClashWords(c)) + tr("：") + QString::fromStdString(c.decide);
         auto* hits = new QLabel(clashes.empty() ? tr("基礎の立上り・柱・梁・耐力壁に当たる所は見つかりません")
                                                 : tr("要確認：構造に当たる所 %1 か所\n%2").arg(clashes.size()).arg(lines.join(QLatin1Char('\n'))));
         hits->setObjectName(QStringLiteral("pipeRunClashes"));
@@ -3905,6 +3927,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       openSizes(frameRow, fitted, {
                {"frame_depth", 9, 10, 500, tr("見込み "), tr("枠の見込み（壁の厚さの向きの奥行き）。入れると 3D・断面・部分詳細図の枠がこの奥行きになります。いちばん下まで下げると未入力")},
                {"reveal", -1, 0, 100, tr("ちり "), tr("ちり（室内の仕上げの面から枠が出る長さ。0 は面一）。部分詳細図に出ます。いちばん下まで下げると未入力")}});
+      auto* materialRow = rowOf("openingFrameMaterial");
       // Lane detailrest3: 枠の材, the gap under the leaf, the 敷居・沓摺, the ケーシング: for the 部分詳細図 and the construction set's
       // 建具表. A size of the last two only where there is one.
       {
@@ -3921,8 +3944,9 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           else next["frame_material"] = now;
           sendFitting(next);
         });
-        frameRow->layout()->addWidget(new QLabel(tr("枠の材")));
-        frameRow->layout()->addWidget(material);
+        // Lane guide2: a line of its own: beside the two sizes it was 34 px wide and showed one letter of what was written.
+        materialRow->layout()->addWidget(new QLabel(tr("枠の材")));
+        materialRow->layout()->addWidget(material);
       }
       const bool doorKind = fitted && currentKind != "window" && currentKind != "projected";
       const auto choice = [&](QWidget* into, const char* key, const std::vector<std::pair<QString, const char*>>& items, const std::vector<std::string>& sizes, const QString& tip) {
@@ -4232,6 +4256,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (topRow) lines->addWidget(topRow);  // lane slopewin1
       lines->addWidget(sizesRow);
       lines->addWidget(frameRow);
+      lines->addWidget(materialRow);
       lines->addWidget(thresholdRow);
       lines->addWidget(casingRow);
       // Lane fittings1: 雨戸・窓シャッター, 上吊り. Off its fitting type (docs/171) only where the type itself says a cover.

@@ -19,6 +19,7 @@
 #include "Viewport.h"
 #include "sbr/doc/Lighting.h"  // lane light1
 #include "sbr/doc/Switchboard.h"  // lane refcompare5
+#include "sbr/doc/EditEffects.h"
 #include "sbr/doc/Modeler.h"
 
 class QAction;
@@ -99,7 +100,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Furnishing, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Furnishing, Exterior, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -201,6 +202,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   class PileTool* pileTool() const;
   // Lane light1 (docs/lanes/light1.md, LightPanel.cpp): the 照明・電気 button, a room's proposal to accept, change or leave.
   void addLightToolbarButton(class QToolBar* bar);
+  void addExteriorToolbarButton(class QToolBar* bar);  // lane exterior3 (ExteriorWorksDialog.cpp)
   void showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal);
   void showHouseDevicesPanel();  // lane refcompare4: every room's proposal at once, put as 案
   // Lane refcompare5 (CircuitPanel.cpp): the 分電盤's circuits.
@@ -640,6 +642,21 @@ class MainWindow : public QMainWindow, public ToolHost {
   QPushButton* wallFrameStaleChip_ = nullptr;
   QTimer* wallFrameStaleTimer_ = nullptr;
   void setUpWallFrameStaleChip();
+  // Lane guide2 (OpeningFollowUi.cpp): the frame that went along with an opening, what could not and why, and its checks.
+  void setUpFrameFollowChip();
+  void frameFollowed();
+  void frameChecksRead();
+  void fillFrameFollowChip();
+  QPushButton* frameFollowChip_ = nullptr;
+  QTimer* frameFollowTimer_ = nullptr;
+  long long frameFollowRevision_ = 0;
+  QString frameFollowSaid_;
+  std::vector<doc::Modeler::FrameFollowed> frameFollowLast_;
+  std::optional<doc::EditEffects> frameFollowEffects_;
+  std::future<doc::EditEffects> frameFollowJob_;
+  std::shared_ptr<std::atomic<bool>> frameFollowStop_;
+  std::shared_ptr<const doc::Document> frameFollowCopy_;
+  void stopFrameChecks();
   void checkWallFrameStale();
   // Lane roofux1fix: the same for a frame whose roof changed since it was made (check_frame MOD-03).
   QPushButton* roofFrameStaleChip_ = nullptr;
@@ -725,6 +742,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<FixtureTool> fixtureTool_;  // docs/lanes/fixtures.md
   std::unique_ptr<class FurnishingTool> furnishingTool_;  // docs/lanes/furniture1.md
   std::unique_ptr<class FenceTool> fenceTool_;  // lane smallfix6 (FenceTool.h)
+  std::unique_ptr<class ExteriorTool> exteriorTool_;  // lane exterior3 (ExteriorTool.h)
   std::unique_ptr<class PipeRunTool> pipeRunTool_;  // lane mep1 段 2 (PipeRunTool.h)
   std::unique_ptr<class PileTool> pileTool_;  // lane pile3 (PileTool.h)
   std::unique_ptr<class LightTool> lightTool_;  // lane light1 (LightTool.h)

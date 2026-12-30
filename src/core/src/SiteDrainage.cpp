@@ -1,6 +1,7 @@
 #include "sbr/doc/SiteDrainage.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <set>
@@ -11,6 +12,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
 namespace {
@@ -113,8 +115,10 @@ std::string DrainageFall::slope() const {
   return "1/" + std::to_string(std::llround(lengthMm / dropMm));
 }
 
-std::vector<DrainageFall> drainageFalls(const SiteDrainage& d) {
-  std::vector<DrainageFall> out;
+namespace {
+// The points along a route, upstream first: every one `counts` takes that is within 300 mm of a corner of its line.
+template <class Counts, class Leg>
+void eachLeg(const SiteDrainage& d, Counts counts, Leg leg) {
   for (std::size_t r = 0; r < d.routes.size(); ++r) {
     const DrainageRoute& route = d.routes[r];
     double along = 0, lastAlong = 0;
@@ -124,22 +128,64 @@ std::vector<DrainageFall> drainageFalls(const SiteDrainage& d) {
       std::optional<std::size_t> here;
       double best = 300.0;
       for (std::size_t p = 0; p < d.points.size(); ++p) {
-        if (!d.points[p].invertMm) continue;
+        if (!counts(p)) continue;
         const double off = std::hypot(d.points[p].at[0] - route.points[i][0], d.points[p].at[1] - route.points[i][1]);
         if (off <= best) best = off, here = p;
       }
       if (!here || (last && *last == *here)) continue;
-      if (last && along - lastAlong > 1.0) {
-        DrainageFall f;
-        f.route = r, f.from = *last, f.to = *here;
-        f.lengthMm = along - lastAlong;
-        f.dropMm = *d.points[*last].invertMm - *d.points[*here].invertMm;
-        f.given = drainageSlope(route.slope);
-        out.push_back(f);
-      }
+      if (last && along - lastAlong > 1.0) leg(r, *last, *here, along - lastAlong);
       last = here, lastAlong = along;
     }
   }
+}
+}  // namespace
+
+std::vector<std::optional<DrainageInvert>> drainageInverts(const SiteDrainage& d) {
+  std::vector<std::optional<DrainageInvert>> out(d.points.size());
+  for (std::size_t p = 0; p < d.points.size(); ++p)
+    if (d.points[p].invertMm) out[p] = DrainageInvert{*d.points[p].invertMm, false};
+  struct Leg {
+    std::size_t from, to;
+    double drop;
+  };
+  std::vector<Leg> legs;
+  eachLeg(d, [&](std::size_t p) { return d.points[p].kind != "downspout"; },
+          [&](std::size_t r, std::size_t from, std::size_t to, double length) {
+            if (const auto slope = drainageSlope(d.routes[r].slope)) legs.push_back({from, to, *slope * length});
+          });
+  // From what is given, first down the pipes and then up them, one ます further at a time: a ます is worked out once, from its
+  // nearest, so a ring of pipes ends too.
+  for (const bool down : {true, false})
+    for (bool more = true; more;) {
+      more = false;
+      std::vector<std::pair<std::size_t, double>> found;
+      for (const Leg& l : legs) {
+        const std::size_t known = down ? l.from : l.to, open = down ? l.to : l.from;
+        if (!out[known] || out[open]) continue;
+        const double value = out[known]->mm + (down ? -l.drop : l.drop);
+        const auto same = std::find_if(found.begin(), found.end(), [&](const auto& f) { return f.first == open; });
+        if (same == found.end()) found.push_back({open, value});
+        else same->second = std::min(same->second, value);
+      }
+      for (const auto& [point, value] : found) out[point] = DrainageInvert{value, true}, more = true;
+    }
+  return out;
+}
+
+std::vector<DrainageFall> drainageFalls(const SiteDrainage& d) {
+  std::vector<DrainageFall> out;
+  const auto inverts = drainageInverts(d);
+  eachLeg(d, [&](std::size_t p) { return inverts[p].has_value(); },
+          [&](std::size_t r, std::size_t from, std::size_t to, double length) {
+            DrainageFall f;
+            f.route = r, f.from = from, f.to = to;
+            f.lengthMm = length;
+            f.dropMm = inverts[from]->mm - inverts[to]->mm;
+            f.given = drainageSlope(d.routes[r].slope);
+            f.endCalculated = inverts[to]->calculated;
+            f.calculated = inverts[from]->calculated || f.endCalculated;
+            out.push_back(f);
+          });
   return out;
 }
 
@@ -246,6 +292,7 @@ SiteDrainage drainageGiven(const Document& document) {
     d.points.back().cover = p.value("cover", std::string());
     if (p.contains("depth_mm") && p.at("depth_mm").is_number()) d.points.back().depthMm = p.at("depth_mm").get<double>();
     if (p.contains("invert_mm") && p.at("invert_mm").is_number()) d.points.back().invertMm = p.at("invert_mm").get<double>();
+    if (p.contains("top_mm") && p.at("top_mm").is_number()) d.points.back().topMm = p.at("top_mm").get<double>();  // lane exterior3
   }
   for (const auto& r : j.value("routes", json::array()))
     if (const auto l = line(r.value("points", json())))
@@ -299,6 +346,43 @@ SiteDrainage siteDrainageOf(const Document& document) {
   return d;
 }
 
+namespace {
+// The sizes a pipe's words say: 「φ60」「60φ」 as 「φ60」, 「60角」 as 「60角」, each once.
+std::set<std::string> pipeSizes(const std::string& words) {
+  std::set<std::string> out;
+  const auto digit = [&](std::size_t i) { return i < words.size() && std::isdigit(static_cast<unsigned char>(words[i])) != 0; };
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    if (!digit(i) || (i > 0 && (digit(i - 1) || words[i - 1] == '.'))) continue;
+    std::size_t to = i;
+    while (digit(to)) ++to;
+    const std::string number = words.substr(i, to - i);
+    const auto before = [&](const std::string& w) { return i >= w.size() && words.compare(i - w.size(), w.size(), w) == 0; };
+    const auto after = [&](const std::string& w) { return words.compare(to, w.size(), w) == 0; };
+    if (number.size() > 3 || number[0] == '0') continue;
+    if (before("φ") || before("Φ") || before("φ ") || after("φ") || after("Φ")) out.insert("φ" + number);
+    else if (after("角") || after("□") || before("□")) out.insert(number + "角");
+  }
+  return out;
+}
+}  // namespace
+
+std::string downspoutSize(const Document& document, const DrainagePoint& point) {
+  for (const std::string& own : {point.size, point.note})
+    if (const auto sizes = pipeSizes(own); sizes.size() == 1) return *sizes.begin();
+  const auto outline = projectOutline(document);
+  const auto it = outline.find("ext_gutter");
+  if (it == outline.end()) return {};
+  const std::string& words = it->second;
+  std::set<std::string> sizes;
+  for (const std::string name : {"縦樋", "竪樋", "たて樋", "縦どい", "竪どい", "たてどい"})
+    for (std::size_t at = words.find(name); at != std::string::npos; at = words.find(name, at + name.size())) {
+      std::size_t end = words.size();
+      for (const std::string other : {"軒樋", "軒どい", "のきどい", "谷樋", "這樋", "はい樋", "呼び樋", "集水", "（"}) end = std::min(end, words.find(other, at));
+      sizes.merge(pipeSizes(words.substr(at, end - at)));
+    }
+  return sizes.size() == 1 ? *sizes.begin() : std::string();
+}
+
 Result<std::string> normalizeSiteDrainage(const std::string& text) {
   using R = Result<std::string>;
   const json j = json::parse(text, nullptr, false);
@@ -307,7 +391,7 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
   if (j.contains("points")) {
     if (!j.at("points").is_array()) return R::failure("points は配列で入れます");
     for (const auto& p : j.at("points")) {
-      if (!p.is_object()) return R::failure("points の各行は {kind, at, name, note, size, depth_mm, invert_mm, cover} です");
+      if (!p.is_object()) return R::failure("points の各行は {kind, at, name, note, size, depth_mm, invert_mm, top_mm, cover} です");
       const auto kind = p.value("kind", std::string());
       if (!pointKinds().count(kind))
         return R::failure("ますの種類は sewage_basin（汚水ます）・rain_basin（雨水ます）・public_basin（公共ます）・manhole（マンホール）・"
@@ -323,7 +407,8 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
       for (const char* key : {"size", "cover"})
         if (!p.value(key, std::string()).empty()) row[key] = p.at(key);
       for (const auto& [key, low, high, words] : {std::tuple{"depth_mm", 0.0, 10000.0, "ますの深さ（depth_mm）は、地盤面からの深さを 0 より大きく 10,000 mm までで入れます"},
-                                                  std::tuple{"invert_mm", -100000.0, 100000.0, "管底の高さ（invert_mm）は、図面の ±0 からの高さ（mm、下は −）で入れます"}}) {
+                                                  std::tuple{"invert_mm", -100000.0, 100000.0, "管底の高さ（invert_mm）は、図面の ±0 からの高さ（mm、下は −）で入れます"},
+                                                  std::tuple{"top_mm", -100000.0, 100000.0, "天端の高さ（top_mm）は、図面の ±0 からの高さ（mm、下は −）で入れます"}}) {
         if (!p.contains(key) || p.at(key).is_null()) continue;
         const double v = p.at(key).is_number() ? p.at(key).get<double>() : std::nan("");
         if (!std::isfinite(v) || v < low || v > high || (low == 0.0 && v <= 0.0)) return R::failure(words);

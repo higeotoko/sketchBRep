@@ -22,6 +22,7 @@
 #include "MarkPlacing.h"
 #include "WorkMarks.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
@@ -126,7 +127,8 @@ const std::map<std::string, Kind>& wallKinds() {
       {"water_meter", {"水道メーター", "水", true}},  {"service_point", {"受電点", "受", false}},
       {"outdoor_tap", {"屋外水栓", "栓", false}},     {"outlet", {"外部コンセント", "コ", false}},
       {"wall_light", {"外部の灯り", "灯", false}},    {"intercom_door", {"インターホン子機", "イ", false}},
-      {"security_camera", {"防犯カメラ", "カ", false}}};  // lane codereview15
+      {"security_camera", {"防犯カメラ", "カ", false}},  // lane codereview15
+      {"nameplate", {"表札", "札", false}},           {"mailbox", {"ポスト", "ポ", false}}};  // lane exterior3
   return kinds;
 }
 
@@ -181,7 +183,7 @@ void ventParts(const doc::Document& document, const std::vector<Face>& faces, co
     if (!diameter) diameter = diameterIn(d.note);
     Part part{face->on(at), face->n, face->wall, what, d.kind == "supply_vent" ? "給" : "排", {}, {}, false, diameter, {}};
     part.rest = diameter ? "φ" + placing::thousands(*diameter) : std::string("（径 未入力）");
-    part.height = doc::heightFromFloor(document, at.Z());
+    part.height = doc::heightInStorey(document, at.Z());
     out.push_back(std::move(part));
   }
 }
@@ -209,7 +211,7 @@ void wallParts(const doc::Document& document, const std::vector<Face>& faces, st
       if (cost < nearest) nearest = cost, face = &f;
     }
     if (!face) {
-      if (hung) continue;  // of a room
+      if (hung || doc::isSiteDeviceKind(d.kind)) continue;  // of a room; lane exterior3: at the gate
       if (!rooms) rooms = doc::lightModel(document);
       if (!rooms->roomAt(d.position)) untold.push_back({std::string(kind->second.name) + "：外壁のそばに無い（位置は設備図・外構図）", std::nullopt});
       continue;
@@ -221,7 +223,7 @@ void wallParts(const doc::Document& document, const std::vector<Face>& faces, st
       if (const std::string product = brief(light->second.product, 12); !product.empty()) part.rest += (part.rest.empty() ? "" : " ") + product;
     }
     if (!kind->second.standing && !(ground && std::abs(d.position.Z() - *ground) < 1.0))
-      part.height = doc::heightFromFloor(document, d.position.Z()) + (light != lights.end() && light->second.guide ? "（目安）" : "");
+      part.height = doc::heightInStorey(document, d.position.Z()) + (light != lights.end() && light->second.guide ? "（目安）" : "");
     out.push_back(std::move(part));
   }
 }
@@ -254,7 +256,8 @@ void pipeParts(const doc::Document& document, const std::vector<Face>& faces, co
     const gp_Pnt at(p.at[0], p.at[1], ground);
     for (const Face& f : faces) {
       if (gp_Vec(f.n).Dot(gp_Vec(viewer)) < 0.7 || !beside(f, at, 300.0, 1500.0) || f.off(at) < -kOnFace || f.off(at) > kStanding) continue;
-      out.push_back({at, f.n, f.wall, "竪樋（太さ・上の端 未入力）", "樋", {}, {}, true, std::nullopt, {}});
+      const std::string size = doc::downspoutSize(document, p);  // lane drawfix2: as the 仕上表 has it
+      out.push_back({at, f.n, f.wall, size.empty() ? std::string("竪樋（太さ・上の端 未入力）") : "竪樋 " + size + "（上の端 未入力）", "樋", {}, {}, true, std::nullopt, {}});
       break;
     }
   }

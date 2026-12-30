@@ -148,6 +148,7 @@
 #include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/RebarDetails.h"  // docs/lanes/rebarcorner1.md
 #include "sbr/doc/SheetNotes.h"       // docs/lanes/sheetnotes.md
 #include "sbr/doc/OtherColumns.h"  // lane housefix2
 #include "sbr/doc/OpeningSwing.h"  // lane housefix2
@@ -158,6 +159,7 @@
 #include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/PartialDetails.h"  // lane exterior1
 #include "sbr/doc/BeamHoles.h"
@@ -1089,7 +1091,7 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
   if (room.ventilation == "equipment") {
     out.ventilationState = "換気設備";
     out.ventilationText = "換気設備を設ける室として入力されています（法 28 条 2 項ただし書き）。設備の技術的基準は未評価です。";
-  } else if (ventilationMissing > 0) {
+  } else if (ventilationMissing > 0 && !(floor > 0 && ventilationArea > 0 && ventilationArea + 1e-6 >= floor / 20.0)) {  // lane wallsfirst2: enough without the ones not given
     out.ventilationState = "未評価";
     out.ventilationText = candidates + " のうち、換気に有効な面積が無い開口 " + std::to_string(ventilationMissing) +
                           "。開けられる部分の面積（引違いなら片側分など）を入れます。";
@@ -1105,7 +1107,7 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
     const double required = floor / 20.0;
     out.ventilationState = ventilationArea + 1e-6 >= required ? "参考値内" : "参考値を外れる";
     out.ventilationText = "換気に有効な面積 " + m2(ventilationArea) + "／床面積 " + m2(floor) + " の 1/20 = " + m2(required) + together +
-                          "（法 28 条 2 項）";
+                          "（法 28 条 2 項）" + (ventilationMissing > 0 ? "。換気に有効な面積が無い開口 " + std::to_string(ventilationMissing) + " は 0 として数えていません" : "");
   }
   return out;
 }
@@ -2043,7 +2045,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
         out.push_back({"開口を通る柱・間柱・筋かい", "要確認",
                        "壁の開口の中を通る柱・間柱・筋かい " + std::to_string(through.size()) + " 本（" + where +
                            "）。架構を開口より先に作った時や、開口を後から動かした時に残ります。\n"
-                           "木造 › 木造架構を作成・作り直し で架構を作り直すと、開口のある壁を全部見て組み直します（間柱は開口で切られ、まぐさ・窓台が入る。"
+                           "ツール › 木造 › 木造架構を作成・作り直し で架構を作り直すと、開口のある壁を全部見て組み直します（間柱は開口で切られ、まぐさ・窓台が入る。"
                            "AI は generate_frame の opening_hosts に開口のある壁）。または柱の位置を見直します。" +
                            (inPanel > 0 ? "\nうち " + std::to_string(inPanel) + " 本は耐力壁の面材を留める間柱です。作り直しても残ります。"
                                           "開口を動かすか、耐力壁を外して別の所に入れ直してから、架構を作り直します。" : std::string()),
@@ -2523,11 +2525,16 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
     const ColumnSizeRoute route = columnSizeRouteOf(document);  // lane colsize
     const bool second = route.route == "actual_load";
     int unknown = 0, outside = 0;
+    std::string thin;  // lane wallsfirst2: the rows under what is asked, with the figures and what to do
+    double most = 0;
     std::string slender;  // lane codereview3: 令第43条第6項, the same table's other column
     for (const ColumnRow& c : columns) {
       if (c.slenderness > 150.0 + 1e-9) slender += "\n" + c.role + "　有効細長比 " + number(c.slenderness, 1) + "（150 以下：令第43条第6項）";
       if (!c.requiredMm) ++unknown;
-      else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) ++outside;
+      else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) {
+        ++outside, most = std::max(most, *c.requiredMm);
+        thin += "\n" + std::to_string(c.storey) + " 階の" + c.role + " " + number(c.widthMm, 0) + "×" + number(c.depthMm, 0) + "：必要な小径 " + number(*c.requiredMm, 1) + " mm に足りない";
+      }
     }
     // Lane colsize: the way chosen, with Ae and Fc and where they are from.
     std::string way = "平成12年建設省告示第1349号 第一" + std::string(second ? "第2項（荷重の実況に応じた計算。国住指第147号の座屈の式）" : "");
@@ -2549,7 +2556,8 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
                                                         "Wd（その階が負担する固定荷重と積載荷重の和、N/m²）の無い階の柱 " + std::to_string(unknown) +
                                                         " 行は、必要な小径を求めていません。\nすること：壁量の計算の入力の階の「柱の小径の Wd」（出典つき）か、"
                                                         "重さと床面積を入れます（AI は set_wall_calculation の floors の wd_n_m2・wd_source）。")
-                                 : "構造詳細図（柱の小径・有効細長比）の表のとおり（" + way + "）。" + slender,
+                                 : "構造詳細図（柱の小径・有効細長比）の表のとおり（" + way + "）。" + thin +
+                                       (thin.empty() ? std::string() : "\nすること：柱を " + number(std::ceil(most), 0) + " mm 以上の角にします（架構の部材の寸法。AI は generate_frame の inputs.sections の column に、list_sections の断面）。壁の厚さ・間柱も変わります。") + slender,
                      {}, unknown > 0 || outside > 0 || !slender.empty()});
   }
   addPermitColumnArticle43Checks(document, out);  // lane wallrates: 令第43条第2項・第4項
@@ -7666,7 +7674,7 @@ std::vector<PermitCheck> permitStairChecks(const Document& document) {
     out.push_back({"階段の上の床の開口（" + issue.name + "）", "要確認",
                    "階段「" + issue.name + "」が着く階の床を、床の部材 " + std::to_string(issue.closing) +
                        " 枚が塞いでいます（階段の頭上に床がある状態）。2 階平面図にも階段が描かれません。架構を作り直すと階段の範囲を床の開口にします"
-                       "（木造 › 木造架構を作成・作り直し、または壁から架構を作る）。スラブは open_floor_for_stair（階段の上の床を開ける）で開けます。",
+                       "（ツール › 木造 › 木造架構を作成・作り直し、または壁から架構を作る）。スラブは open_floor_for_stair（階段の上の床を開ける）で開けます。",
                    targets, true});
   }
   if (stairs == 0) {
@@ -8099,8 +8107,9 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
         // A stair arriving at this floor: its plan counts here too (the opening it needs is floor).
         const auto spec = stairInWorld(document, o);
         if (!spec || std::abs(spec->base + spec->rise - level.elevation) > 1.0) continue;
-        if (const auto made = geom::makeStair(*spec))
-          for (const auto& t : made->treads)
+        double riser = 0;  // (lane guispeed1: the treads alone)
+        if (const auto treads = geom::stairTreads(*spec, riser))
+          for (const auto& t : treads.value())
             if (const auto s = slice(t.outline)) floorParts.push_back(*s);
         stairsArriving = true;
       }
@@ -8287,10 +8296,12 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
   // Lane porch (docs/lanes/porch.md): porches and outside steps (Porch.h). The floor part (enclosed, or a recess deeper than
   // it is wide) is added to the lowest storey; the building part is joined below, in place of its canopy's own.
   const std::optional<TopoDS_Shape> storeysJoined = joined(storeyPlans);
+  std::optional<BRepClass3d_SolidClassifier> where;  // lane guispeed1: one for all the points (made for each, half of the areas' time)
+  if (storeysJoined) where.emplace(*storeysJoined);
   const PlanTest inBuilding = [&](double x, double y) {
-    if (!storeysJoined) return false;
-    BRepClass3d_SolidClassifier where(*storeysJoined, gp_Pnt(x, y, 0.5), 1e-3);
-    return where.State() == TopAbs_IN;
+    if (!where) return false;
+    where->Perform(gp_Pnt(x, y, 0.5), 1e-3);
+    return where->State() == TopAbs_IN;
   };
   const std::vector<PorchCount> porches = porchCounts(document, inBuilding);
   for (const PorchCount& c : porches) {
@@ -12408,6 +12419,17 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const double scale = passage->spec.paperScale;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), scale});
   }
+  // docs/lanes/rebarcorner1.md: the bars at the joints, the corners, the openings and the 土間, with the list of them (実施図 only).
+  if (!enough())
+  if (construction) {
+    std::vector<draw::Table> beside;
+    if (auto list = rebarListTable(document); !list.rows.empty()) beside.push_back(std::move(list));
+    for (auto& sheet : rebarDetailSheets(document)) {
+      const std::string name = sheet.view.spec.title;
+      const double scale = sheet.view.spec.paperScale;
+      planned.push_back({name, std::nullopt, std::nullopt, std::exchange(beside, {}), std::move(sheet.view), scale});
+    }
+  }
   // Lane sheetfix1 (A-6): the 人通口 against the guide's example (保存用 only: SubmissionRules).
   if (!enough())
   if (auto table = foundationPassageTable(document); !table.rows.empty()) {
@@ -12754,12 +12776,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       Planned plan{kExteriorPlanTitle, exteriorPlanSpec(), std::nullopt, {}};
       if (draw::Table table = exteriorTable(document); !table.rows.empty()) plan.beside.push_back(std::move(table));
       for (draw::Table& table : exteriorDrainageTables(document)) plan.beside.push_back(std::move(table));  // lane refcompare5
+      for (draw::Table table : {exteriorDeviceTable(document), exteriorGroundTable(document)})  // lane exterior3
+        if (!table.rows.empty()) plan.beside.push_back(std::move(table));
       plan.scaleKind = scaleKindOf(*plan.view);
       plan.chosenScale = sheetScaleFor(chosenScales, plan.scaleKind, plan.name, spec.scale, &plan.scaleGiven);
       plan.scale = plan.chosenScale;
       kept.push_back(std::move(plan));
-      for (ExteriorSectionSheet& s : exteriorSectionSheets(document))  // lane detailrest2
-        kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
+      for (auto* sheets : {&exteriorSectionSheets, &exteriorPavingSheets})  // lane detailrest2, lane exterior3
+        for (ExteriorSectionSheet& s : sheets(document)) kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
     }
     {
       std::vector<std::string> names;  // what the 特記仕様書 may point to: the set's sheets and the tables on them
@@ -13110,13 +13134,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
                 if (same == all->rows.end()) {
                   all->rows.push_back(row);
                 } else if (row.size() == same->size() && !row.back().empty()) {  // lane housefix1: each pitch once, the closest first
-                  std::map<std::pair<long, std::string>, bool> pitches;
+                  std::map<std::pair<double, std::string>, bool> pitches;
                   for (const std::string& cell : {same->back(), row.back()})
                     for (std::size_t at = cell.find('@'); at != std::string::npos;) {
                       const std::size_t next = cell.find('@', at + 1);
                       std::string one = cell.substr(at, next == std::string::npos ? next : next - at);
                       if (const std::size_t dot = one.find("・"); dot != std::string::npos) one = one.substr(0, dot);
-                      pitches[{std::strtol(one.c_str() + 1, nullptr, 10), one}] = true;
+                      pitches[{std::strtod(one.c_str() + 1, nullptr), one}] = true;
                       at = next;
                     }
                   std::string words;

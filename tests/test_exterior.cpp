@@ -78,7 +78,7 @@ TEST_F(Exterior, InputIsChecked) {
   EXPECT_EQ(*doc::normalizeExteriorWorks("{}"), "{}");
   EXPECT_TRUE(bad(json::array()));
   EXPECT_TRUE(bad({{"fences", json::array()}}));  // the 塀 have their own command
-  EXPECT_TRUE(one({{"kind", "carport"}, {"points", {{0, 0}, {1000, 0}, {1000, 1000}}}}));
+  EXPECT_TRUE(one({{"kind", "garage"}, {"points", {{0, 0}, {1000, 0}, {1000, 1000}}}}));  // (a carport: lane exterior3)
   EXPECT_TRUE(one({{"kind", "gate"}, {"points", {{0, 0}, {1000, 0}, {2000, 0}}}}));
   EXPECT_TRUE(one({{"kind", "paving"}, {"points", {{0, 0}, {1000, 0}}}}));
   EXPECT_TRUE(one({{"kind", "paving"}, {"points", {{0, 0}, {1000, 1000}, {1000, 0}, {0, 1000}}}}));  // crosses itself

@@ -20,6 +20,8 @@
 #include "LightingWalls.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
+#include "sbr/doc/ExteriorWorks.h"
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -136,7 +138,10 @@ std::vector<Item> lightSymbol(const std::string& variant, const gp_Pnt2d& at, co
   } else if (kind == "security_camera") {
     push(Item::Kind::Polyline, {P(-0.9, 0), P(0.9, 0), P(0.9, 3.0), P(-0.9, 3.0)}, true);
     push(Item::Kind::Polyline, {P(-0.45, 3.0), P(0.45, 3.0), P(0.45, 3.8), P(-0.45, 3.8)}, true);
-  } else if (kind == "outlet" || kind == "furniture_outlet") {
+  } else if (kind == "gate_light" || kind == "garden_light") {  // lane exterior3: of this drawing, as CL and DL
+    ring(0, 2.2);
+    word(at, kind == "gate_light" ? "門" : "庭", 2.5, 1);
+  } else if (kind == "outlet" || kind == "furniture_outlet" || kind == "site_outlet") {
     if (kind == "furniture_outlet") beside = "家" + beside;
     ring(1.4, 1.4);
     wallSide(1.4, 1.4);
@@ -493,6 +498,13 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
   std::vector<LightDevice> here;
   for (LightDevice& d : lightDevicesIn(document))
     if (model.storeyOf(d) == storey && !spec.electricalGroundOnly) here.push_back(std::move(d));
+  // Lane exterior3: what stands far from the house (at the gate, in the garden) is on the 外構図, by its name and circuit here.
+  std::map<std::string, int> outside;
+  here.erase(std::remove_if(here.begin(), here.end(), [&](const LightDevice& d) {
+    if (!spec.electricalInFull || !deviceOnExteriorPlanOnly(document, model, d)) return false;  // the 実施図 alone has a 外構図
+    ++outside[lightDeviceKind(d.kind)->label + (d.circuit.empty() ? takesCircuit(d) ? "（回路 未入力）" : "" : "（回路 " + d.circuit + "）")];
+    return true;
+  }), here.end());
   // The symbols that cannot move first (the ceiling's, the outdoor units), then along the walls from the top left.
   const auto fixed = [](const LightDevice& d) { return lightDeviceKind(d.kind)->place != "wall"; };
   std::stable_sort(here.begin(), here.end(), [&](const LightDevice& a, const LightDevice& b) {
@@ -610,6 +622,7 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
     if (kind.place == "wall") legend += "　H=" + mm(static_cast<double>(common.at(variant)));
     if (kind.place == "ceiling") legend += "　天井付け";
     if (kind.place == "ground") legend += "　地面・床に置く";
+    if (kind.place == "site") legend += "　外に置く";
     if (kind.place == "floor") legend += "　床に埋める";
     char order[8];
     std::snprintf(order, sizeof order, "%02d", orderOf(d.kind));
@@ -755,6 +768,11 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
     }
   if (const std::string note = proposedDevicesNote(static_cast<int>(std::count_if(here.begin(), here.end(), [](const LightDevice& d) { return d.proposed; }))); !note.empty())
     out.notes.push_back(note + "室名の（案）がその室。");  // lane refcompare4
+  if (!outside.empty()) {
+    std::string list;
+    for (const auto& [name, n] : outside) list += (list.empty() ? "" : "・") + name + (n > 1 ? " " + std::to_string(n) : "");
+    out.notes.push_back("建物から離れた外の物は「" + std::string(kExteriorPlanTitle) + "」に描いた：" + list + "。");
+  }
   if (here.empty()) out.notes.push_back("この階に照明・スイッチ・コンセント・エアコンは置かれていません。");
   out.notes.push_back("記号は凡例のとおり（公共建築設備工事標準図（電気設備工事編）令和7年版の図示記号による。丸の中の CL・DL とエアコンの四角はこの図の記号）。H は床から器具の中心までの高さ（mm）で、凡例と違う物だけ記号の脇に書いた。");
   if (std::any_of(here.begin(), here.end(), [](const LightDevice& d) { return lightDeviceKind(d.kind)->group == "signal" && d.kind != "security_camera"; }))
@@ -943,7 +961,7 @@ draw::Table lightDeviceTable(const Document& document, bool inFull) {
   std::stable_sort(devices.begin(), devices.end(), [&](const LightDevice& a, const LightDevice& b) { return model.storeyOf(a) < model.storeyOf(b); });
   for (const LightDevice& d : devices) {
     const LightDeviceKind& kind = *lightDeviceKind(d.kind);
-    const std::string height = kind.place == "wall" ? mm(model.heightOf(d)) + (d.guide ? "（目安）" : "") : kind.place == "ceiling" ? "天井付け" : kind.place == "floor" ? "床" : "地面・床";
+    const std::string height = kind.place == "wall" ? mm(model.heightOf(d)) + (d.guide ? "（目安）" : "") : kind.place == "site" && model.heightOf(d) >= 1.0 ? "地面から " + mm(model.heightOf(d)) + (d.guide ? "（目安）" : "") : kind.place == "ceiling" ? "天井付け" : kind.place == "floor" ? "床" : "地面・床";
     Row& r = rows[{orderOf(d.kind), variantWords(d), height, d.product, d.note, inFull ? d.use : std::string()}];
     ++r.count;
     r.proposed += d.proposed;

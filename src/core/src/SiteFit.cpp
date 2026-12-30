@@ -18,6 +18,7 @@
 #include "ThicknessText.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/ExteriorWorks.h"  // lane exterior3
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/FoundationStepPassage.h"
@@ -460,6 +461,10 @@ double givenThickness(const std::string& words, bool* all) {
   return sum;
 }
 
+// Lane exterior3 (ExteriorGround.cpp): of the site, on no storey.
+static bool exteriorFit(const std::string& kind) {
+  return kind == "drain_uphill" || kind == "drain_slope_differs" || kind == "basin_depth" || kind == "ground_to_building" || kind == "exterior_building";
+}
 static std::vector<SiteFit> siteFitsMade(const Document& document) {
   std::vector<SiteFit> out;
   passageFits(document, out);
@@ -470,6 +475,7 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
   siteFitsOfThePlaces(document, out);  // lane examplefix2
   siteFitsOfTheSleeves(document, out);  // lane elevparts1
   siteFitsOfTheFraming(document, out);  // lane workset2
+  siteFitsOfTheExterior(document, out);  // lane exterior3
   for (UpperFloorMisfit& w : upperFloorMisfits(document)) {  // lane upperfloor1 (told by the lowered floors' own check already)
     SiteFit f;
     f.kind = w.kind, f.text = std::move(w.text), f.todo = std::move(w.todo), f.ids = std::move(w.ids), f.at = w.at;
@@ -481,10 +487,12 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
     std::sort(levels.begin(), levels.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
     for (SiteFit& f : out) {
       if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage" ||
-          f.kind == "sleeve_near" || f.kind == "pipe_in_foundation" || f.kind.rfind("underfloor_", 0) == 0)
+          f.kind == "sleeve_near" || f.kind == "pipe_in_foundation" || f.kind.rfind("underfloor_", 0) == 0 || exteriorFit(f.kind))
         continue;
+      // Lane workset3 (例題K: the 1FL's hatch told on the 2FL's 天井伏図): a ceiling is over its floor, often within 600 mm of the next one.
+      const double over = f.kind.rfind("ceiling_", 0) == 0 ? -1.0 : 600.0;
       for (const FloorLevel& l : levels)
-        if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + 600.0) f.storey = floorLevelStorey(l.name);
+        if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + over) f.storey = floorLevelStorey(l.name);
     }
   }
   for (const InsulationDepthIssue& i : insulationDepthIssues(document)) {
@@ -540,8 +548,10 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"lowered_floor_stair", "下げた床と階段の着く高さ"}, {"lowered_floor_pipe", "下げた床と配管"},
       {"stair_hole_wide", "階段より大きい床の開口"}, {"stair_hole_floor", "階段の開口の中の床と壁"}, {"stair_meets_frame", "階段の段と梁・壁の食い込み"}, {"stair_through_ceiling", "階段と下の室の天井"}, {"step_passage", "段差の人通口"},
       {"sleeve_near", "基礎を貫く配管の近さ"}, {"pipe_in_foundation", "基礎の中の配管"},  // lane elevparts1
+      {"drain_uphill", "逆に流れる排水管"}, {"drain_slope_differs", "管底と勾配の食い違い"}, {"basin_depth", "ますの深さと管底"},  // lane exterior3
+      {"ground_to_building", "建物へ下がる地面"}, {"exterior_building", "建築物かどうかの確認"},
       {"column_short", "通る梁に届かない柱"}, {"stud_no_top", "上に受けの無い間柱"}, {"opening_no_post", "端に受けの無いまぐさ・窓台"}, {"stub_beam", "通し柱から持ち出す短い梁"},  // lane workset2
-      {"rafter_span", "垂木を受ける間隔"}, {"beam_over_receiver", "受ける梁より高い梁"}, {"ceiling_hatch_beam", "天井点検口の上に梁"}, {"stair_edge_open", "階段の開口の縁の手すり"},
+      {"rafter_span", "垂木を受ける間隔"}, {"beam_over_receiver", "受ける梁より高い梁"}, {"ceiling_hatch_beam", "天井点検口の上に梁"}, {"ceiling_hatch_light", "天井点検口に近い照明"}, {"stair_edge_open", "階段の開口の縁の手すり"},
       {"tatami_thickness", "畳の厚さ"}, {"ceiling_at_beams", "勾配天井の板の厚さ"}, {"insulation_no_layer", "断熱を入れる層"}};
   const auto it = kTitles.find(fit.kind);
   const std::string place = gridPlace(document, fit.at);
@@ -559,6 +569,11 @@ struct Place {
   std::vector<const char*> sheets;  // words in the sheets' names
 };
 const std::vector<Place> kPlaces = {
+    {"drain_uphill", {"外構図"}},  // lane exterior3
+    {"drain_slope_differs", {"外構図"}},
+    {"basin_depth", {"外構図"}},
+    {"ground_to_building", {"外構図"}},
+    {"exterior_building", {"外構図"}},
     {"column_in_passage", {"基礎・土台伏図", "基礎伏図"}},
     {"bolt_in_passage", {"基礎・土台伏図", "基礎伏図"}},
     {"bolt_beside_passage", {"基礎・土台伏図", "基礎伏図"}},
@@ -610,6 +625,7 @@ const std::vector<Place> kPlaces = {
     {"rafter_span", {"小屋伏図", "下屋伏図"}},
     {"beam_over_receiver", {"下屋伏図", "小屋伏図"}},
     {"ceiling_hatch_beam", {"天井伏図"}},
+    {"ceiling_hatch_light", {"天井伏図"}},  // lane workset3
     {"stair_edge_open", {"平面詳細図"}},
     {"tatami_thickness", {"部位の構成表", "矩計図"}},
     {"ceiling_at_beams", {"天井伏図", "矩計図"}},
@@ -637,6 +653,10 @@ std::string fitNote(const std::string& all) { return "要確認（このまま�
 
 bool siteFitSheet(const std::string& sheet) {
   return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return saysKind(p, sheet); });
+}
+
+bool siteFitBelongs(const SiteFit& fit, const std::string& sheet) {
+  return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return p.kind == fit.kind && saysKind(p, sheet) && onStorey(fit, sheetStorey(sheet)); });
 }
 
 std::vector<std::string> siteFitNotesLeft(const std::vector<SiteFit>& fits, const std::vector<std::string>& sheets) {

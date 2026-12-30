@@ -21,6 +21,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScreen>
@@ -114,7 +115,7 @@ bool inWindow(QAction* act, MainWindow& window, const std::function<void(QDialog
   QTimer timer;
   QObject::connect(&timer, &QTimer::timeout, &window, [&] {
     auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-    if (!d) return;
+    if (!d || qobject_cast<QProgressDialog*>(d)) return;  // lane guispeed1: the wait before the window is not the window
     if (opened) {
       d->reject();
       return;

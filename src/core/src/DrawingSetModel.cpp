@@ -268,6 +268,7 @@ std::string findingsMade(const Document& document) {
       if (f.elsewhere) continue;
       model.push_back({{"kind", f.kind}, {"severity", "warning"}, {"text", f.text + "。" + f.todo + "。"}, {"ids", f.ids},
                        {"at", {std::round(f.at.X()), std::round(f.at.Y())}}});
+      if (f.workOnly) model.back()["construction_only"] = true;  // lane drawfix2: on the construction set's sheets only
     }
   return model.dump(-1, ' ', false, json::error_handler_t::replace);
 }

@@ -10,8 +10,8 @@
 #include <set>
 #include <unordered_set>
 
-#include <gp_Lin.hxx>
 #include <Bnd_Box.hxx>
+#include <gp_Lin.hxx>
 #include <array>
 #include <optional>
 #include <vector>
@@ -94,6 +94,13 @@ class Viewport : public QWidget {
   void scheduleSync();
   void syncNow();
   bool syncPending() const { return !pendingSync_.empty(); }
+  // Lane guispeed1: how often the view was drawn and how long that took: what the screen's own hardware does, apart from the
+  // program's work (tools/bench/gui_speed.cpp, and the tests).
+  struct Drawn {
+    int times = 0;
+    double ms = 0.0;
+  };
+  const Drawn& drawn() const { return drawn_; }
   void setSelection(const std::vector<doc::ObjectId>& ids);
   void setDisplayQuality(const display::DisplayQuality& quality);
   const display::DisplayQuality& displayQuality() const { return quality_; }
@@ -268,6 +275,8 @@ class Viewport : public QWidget {
   // dimensions and texts are never left out. View only: the model is not touched. nullopt
   // shows everything again; removing the plan cut does that too.
   void setPlanFloor(std::optional<double> z, double depth = 400.0);
+  // Lane guispeed1: both at once (a plan of a storey): what the plan shows is worked out once.
+  void setPlan(std::optional<double> cut, std::optional<double> floor, double depth = 400.0);
   std::optional<double> planFloor() const { return planFloorZ_; }
   // Lane trialwalk2: a shape with faces the plan shown leaves out: wholly above its cut, or of the storeys below its floor.
   bool outOfPlan(const doc::Object& o) const;
@@ -530,6 +539,8 @@ class Viewport : public QWidget {
     bool shownLocked = false;
     bool locked = false;  // not pickable
     TopoDS_Shape canonicalWorld;
+    TopoDS_Shape boundsOf;  // lane guispeed1: the shape `bounds` is of (fitAll)
+    Bnd_Box bounds;
     // The display (and its face / edge maps, which picks are looked up in)
     // stays where it was built; a moved object only gets this rigid
     // transformation on top: world = shown * display.
@@ -683,6 +694,7 @@ class Viewport : public QWidget {
   std::uint64_t syncedSequence_ = 0;
   bool fullSync_ = true;
   std::set<doc::ObjectId> appearanceDirty_;
+  Drawn drawn_;  // lane guispeed1
   std::vector<doc::ObjectId> pendingSync_;  // left over by a time-limited slice
   std::unordered_set<doc::ObjectId> pendingSet_;  // the same, to look up
   // Before a pick is used: brings the picked object's display up to date
@@ -745,14 +757,16 @@ class Viewport : public QWidget {
   struct WallFittings {
     struct Key {
       TopoDS_Shape world;                  // the wall where it stands (shape + placement)
-      std::string fittings;                // its opening_fittings
+      std::string fittings;                // its attributes (opening_fittings, its build-up, its outside)
       std::vector<TopoDS_Shape> standing;  // what stands on it (bay windows), where they stand
-      std::string standingInputs;          // their ids and attributes
+      std::string standingInputs;          // their ids and attributes, and which are hidden
     } key;
+    bool on = true;  // lane guispeed1: on the screen now
     std::vector<Handle(AIS_Shape)> shapes;
     std::size_t solids = 0;
   };
   std::map<doc::ObjectId, WallFittings> fittings_;
+  std::map<doc::ObjectId, std::vector<WallFittings>> fittingsBefore_;  // lane guispeed1: off the screen, of the walls as they were
   std::size_t fittingSolidCount_ = 0;
   std::uint64_t fittingWallBuilds_ = 0;
   void syncFittings();
@@ -779,6 +793,8 @@ class Viewport : public QWidget {
     std::vector<TopoDS_Shape> feet;
   };
   std::map<doc::ObjectId, WallCutCache> wallCutCache_;
+  std::optional<double> cutHeight_;  // lane guispeed1: the height wallCutCache_ is of, and those of the other heights
+  std::map<double, std::map<doc::ObjectId, WallCutCache>> otherWallCuts_;
   std::uint64_t wallSections_ = 0;
   // Lane perfviewport: while a sync runs in slices, the view is drawn at most every 200 ms in between.
   QElapsedTimer partialRedrawClock_;
@@ -812,7 +828,7 @@ class Viewport : public QWidget {
   std::optional<PlanFixture> fixtureInPlan(const doc::Object& o) const;
   static gp_Vec2d planWay(const doc::Object& o, const char* key, const gp_Vec2d& otherwise, const gp_Trsf& world);
   bool belowPlanFloor(const doc::Object& o) const;
-  void resyncForPlanFloor(std::optional<double> before, double depthBefore);
+  void applyPlan(std::optional<double> z, std::optional<double> floor, double depth);  // lane guispeed1
   Handle(AIS_Shape) snapMarker_;
   Handle(AIS_Shape) inferenceLine_;
   Handle(AIS_Shape) referenceLine_;

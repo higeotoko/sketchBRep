@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <map>
+#include <regex>
 #include <set>
 
 #include <nlohmann/json.hpp>
 
+#include "GroundWork.h"
 #include "ThicknessText.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
@@ -40,6 +42,44 @@ void once(std::vector<T>& list, const T& word) {
 std::string joined(const std::vector<std::string>& list) {
   std::string out;
   for (const std::string& s : list) out += (out.empty() ? "" : "・") + s;
+  return out;
+}
+// Lane workset3: rooms by 「、」 (a room's own name has 「・」 in it: 「食堂・居間」).
+std::string placesOf(const std::vector<std::string>& list) {
+  std::string out;
+  for (const std::string& s : list) out += (out.empty() ? "" : "、") + s;
+  return out;
+}
+bool says(const std::string& words, std::initializer_list<const char*> any) {
+  return std::any_of(any.begin(), any.end(), [&](const char* w) { return words.find(w) != std::string::npos; });
+}
+// Lane workset3: 「軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50」, 「せっこうボード 厚12.5mm＋ガルバリウム鋼板張り」: the things the words name, one by one.
+std::vector<std::string> partsOf(const std::string& words) {
+  std::vector<std::string> out{std::string()};
+  for (std::size_t i = 0; i < words.size();) {
+    if (words.compare(i, 3, "、") == 0 || words.compare(i, 3, "＋") == 0) out.emplace_back(), i += 3;
+    else out.back() += words[i++];
+  }
+  out.erase(std::remove_if(out.begin(), out.end(), [](const std::string& s) { return trimmed(s).empty(); }), out.end());
+  return out;
+}
+std::vector<std::string> sizesOf(const std::string& words);
+// The thickness one of them has: 「厚 12」, 「t16」, 「24mm」, and the figure a layer's name ends with (「スタイロ畳 55」).
+double thicknessOf(const std::string& given) {
+  const std::string words = trimmed(given);
+  if (says(words, {"厚", "t"}) || (says(words, {"mm"}) && sizesOf(words).empty()))  // (「H60mm」 is not a thickness)
+    if (const auto v = thicknessIn(words); v && *v <= 100.0) return *v;
+  std::size_t digits = words.size();
+  while (digits > 0 && ((words[digits - 1] >= '0' && words[digits - 1] <= '9') || words[digits - 1] == '.')) --digits;
+  if (digits == 0 || digits == words.size() || words[digits - 1] != ' ' || says(words, {"タイル", "φ", "×", "幅", "高"})) return 0.0;
+  const double v = std::strtod(words.c_str() + digits, nullptr);
+  return v > 0.0 && v <= 100.0 ? v : 0.0;
+}
+// The sizes they have: 「H60」, 「W90」, 「300角」, 「φ50」, 「150×1818」.
+std::vector<std::string> sizesOf(const std::string& words) {
+  static const std::regex size("(^|[^A-Za-z0-9])([HW] ?[0-9][0-9,.]*|φ ?[0-9][0-9.]*|[0-9][0-9.]* ?(角|(×|x|X) ?[0-9][0-9.]*( ?(×|x|X) ?[0-9][0-9.]*)?))");
+  std::vector<std::string> out;
+  for (std::sregex_iterator it(words.begin(), words.end(), size), end; it != end; ++it) once(out, (*it)[2].str());
   return out;
 }
 // Words that say there is nothing to order, or a product with a row of its own elsewhere (the 衛生器具表's unit bath).
@@ -84,14 +124,19 @@ std::vector<Used> materialsIn(const Document& document) {
     if (!b.finish.empty())
       use(b.finish, b.part, b.base, b.code, b.places, (b.part == "屋根" || b.part == "外壁") && !b.cut.empty() ? b.cut.front().thickness : 0.0);
   // The rooms' 巾木・廻り縁 and the earth floors that are a part of a room: finishes with no symbol.
+  const auto names = roomPlaceNames(document);  // lane workset3: as the build-ups' places
+  const auto named = [&](const ObjectId& id, const std::string& name) {
+    const auto it = names.find(id);
+    return it == names.end() ? name : it->second;
+  };
   for (const RoomRow& r : roomSchedule(document).rows) {
-    if (!isVoidRoom(r.name, r.use) && !finishIsUnit(r.floor)) use(r.skirting, "巾木", "", "", {r.name});
-    if (!r.noCeiling) use(r.cornice, "廻り縁", "", "", {r.name});
+    if (!isVoidRoom(r.name, r.use) && !finishIsUnit(r.floor)) use(r.skirting, "巾木", "", "", {named(r.id, r.name)});
+    if (!r.noCeiling) use(r.cornice, "廻り縁", "", "", {named(r.id, r.name)});
   }
   for (const EarthFloorShape& e : earthFloorsIn(document)) {
     if (e.whole) continue;
-    use(e.finish, "土間の床", "", "", {e.name});
-    use(e.skirting, "巾木", "", "", {e.name});
+    use(e.finish, "土間の床", "", "", {named(e.room, e.name)});
+    use(e.skirting, "巾木", "", "", {named(e.room, e.name)});
   }
   // The outside's other parts in the 外部仕上表's own words; the windows, doors and shutters are ordered by the 建具表.
   for (const auto& row : exteriorFinishTable(document).rows)
@@ -107,6 +152,20 @@ const std::vector<FinishField>& finishFields() {
                                                   {"color", "色", &FinishProduct::color},          {"size", "大きさ・厚さ", &FinishProduct::size},
                                                   {"coat", "塗装・艶", &FinishProduct::coat},      {"note", "備考", &FinishProduct::note}};
   return fields;
+}
+
+bool finishAsks(const std::string& material, const FinishField& field) {
+  if (field.of == &FinishProduct::note) return false;
+  if (field.of != &FinishProduct::coat && field.of != &FinishProduct::size) return true;
+  const auto parts = partsOf(material);
+  return parts.empty() || std::any_of(parts.begin(), parts.end(), [&](const std::string& p) {
+    const bool cloth = says(p, {"クロス", "壁紙"});
+    if (field.of == &FinishProduct::size) return !cloth;
+    if (says(p, {"塗装", "ペンキ", "塗料", "艶", "つや", "トップコート", "畳寄せ"})) return true;  // (畳寄せ: a wooden trim)
+    // Made with its face, or (a plaster) its own face: nothing is painted on it.
+    return !(cloth || says(p, {"畳", "タイル", "クッションフロア", "塩ビ", "ビニル", "長尺シート", "カーペット", "カーペツト", "リノリウム", "化粧スレート", "バスパネル", "樹脂製",
+                               "ソフト巾木", "珪藻土", "漆喰", "しっくい", "じゅらく", "聚楽", "京壁"}));
+  });
 }
 
 std::string FinishUse::label() const { return codes.empty() ? part : joined(codes) + "（" + part + "）"; }
@@ -132,14 +191,26 @@ std::string FinishRow::places() const {
     it->second.push_back(part);
   }
   std::string out;
-  for (const auto& [places, names] : by) out += (out.empty() ? "" : "、") + joined(names) + (places.empty() ? "" : "（" + joined(places) + "）");
+  for (const auto& [places, names] : by) out += (out.empty() ? "" : "、") + joined(names) + (places.empty() ? "" : "（" + placesOf(places) + "）");
   return out;
 }
 std::string FinishRow::size() const {
+  if (!product.size.empty() && says(product.size, {"厚", "t"})) return product.size;  // lane workset3: said there
   std::string layer;
   for (const double t : thickness) layer += (layer.empty() ? "厚 " : "・") + thicknessText(t);
-  if (layer.empty()) return product.size;
-  return product.size.empty() ? layer : layer + "、" + product.size;
+  // Lane workset3: what the person gave, else what the material's own words say (「H60」).
+  const std::string own = product.size.empty() ? named : product.size;
+  return layer.empty() ? own : own.empty() ? layer : layer + "、" + own;
+}
+bool FinishRow::open(const FinishField& f) const {
+  if (!finishAsks(material, f)) return false;
+  if (f.of == &FinishProduct::size) return size().empty() || (thicknessOpen && product.size.empty());
+  return (product.*(f.of)).empty();
+}
+std::string FinishRow::cell(const FinishField& f) const {
+  const std::string words = f.of == &FinishProduct::size ? size() : product.*(f.of);
+  if (words.empty()) return finishAsks(material, f) ? kOpen : "―";
+  return open(f) ? words + (thickness.empty() ? "、厚さ " : "、ほかの厚さ ") + kOpen : words;
 }
 
 std::vector<FinishEntry> finishEntriesOf(const Document& document) {
@@ -174,10 +245,25 @@ FinishList finishList(const Document& document, const std::vector<FinishEntry>& 
         cls += (cls.empty() || fire.empty() ? "" : "・") + fire;
       }
     const auto row = [&](const std::string& use, const std::vector<FinishUse>& uses, const FinishEntry* e) {
-      FinishRow r{m.name, use, uses, {}, e ? e->product : FinishProduct{}, cls};
+      FinishRow r;
+      r.material = m.name, r.use = use, r.uses = uses, r.classes = cls;
+      if (e) r.product = e->product;
       for (const FinishUse& u : uses)
         if (const auto t = m.thickness.find(u.key); t != m.thickness.end())
           for (const double v : t->second) once(r.thickness, v);
+      // Lane workset3 (例題H: 「スタイロ畳 55」 with its thickness 未入力): what the words say, each of the things they name.
+      if (static const FinishField& size = *std::find_if(finishFields().begin(), finishFields().end(), [](const FinishField& f) { return f.of == &FinishProduct::size; });
+          finishAsks(m.name, size)) {
+        const bool layer = !r.thickness.empty();
+        for (const std::string& p : partsOf(m.name)) {
+          const double t = thicknessOf(p);
+          if (!layer && t > 0.0) once(r.thickness, t);
+          const auto sizes = sizesOf(p);
+          for (const std::string& s : sizes) r.named += (r.named.empty() ? "" : "・") + s;
+          // (a gutter's 120角 is the whole of its size)
+          if (!layer && t <= 0.0 && finishAsks(p, size) && !(says(p, {"樋"}) && !sizes.empty())) r.thicknessOpen = true;
+        }
+      }
       out.rows.push_back(std::move(r));
     };
     std::vector<FinishUse> rest, apart;
@@ -226,19 +312,23 @@ draw::Table finishMaterialTable(const Document& document) {
     if (classes && f.of == &FinishProduct::note) t.headers.push_back("ホルムアルデヒド・防火");
     t.headers.push_back(f.words);
   }
-  const auto cell = [](const std::string& s) { return s.empty() ? kOpen : s; };
   for (const FinishRow& r : all.rows) {
-    std::vector<std::string> row{r.codes(), r.places(), r.material, cell(r.product.maker), cell(r.product.product), cell(r.product.color),
-                                 cell(r.size()), cell(r.product.coat)};
+    std::vector<std::string> row{r.codes(), r.places(), r.material};
+    for (const FinishField& f : finishFields())
+      if (f.of != &FinishProduct::note) row.push_back(r.cell(f));
     if (classes) row.push_back(r.classes.empty() ? "―" : r.classes);
     row.push_back(r.product.note.empty() ? "―" : r.product.note);
     t.rows.push_back(std::move(row));
   }
   if (t.rows.empty()) return t;
-  t.notes = {"記号は部位の構成表・仕上げ表・展開図・平面詳細図と同じです（FF 床・WF 壁・C 天井・W 外壁・R 屋根）。同じ材は 1 行にまとめ、「―」は記号の無い部位です。",
+  t.notes = {"記号は部位の構成表・仕上げ表・展開図・平面詳細図と同じです（FF 床・WF 壁・C 天井・W 外壁・R 屋根）。同じ材は 1 行にまとめ、記号の「―」は記号の無い部位です。",
              "下地・断熱・防水と構造の材は部位の構成表と使用構造材料一覧表、窓・ドア・雨戸は建具表、ユニットバスなどの設備は衛生器具表です。"};
   if (std::any_of(all.rows.begin(), all.rows.end(), [](const FinishRow& r) { return !r.thickness.empty(); }))
-    t.notes.push_back("「厚」の数字は、部位の構成の層の厚さ (mm) です。");
+    t.notes.push_back("「厚」の数字は、部位の構成の層の厚さか、材の名前にある厚さ (mm) です。");
+  if (std::any_of(all.rows.begin(), all.rows.end(), [](const FinishRow& r) {  // lane workset3
+        return std::any_of(finishFields().begin(), finishFields().end(), [&](const FinishField& f) { return f.of != &FinishProduct::note && r.cell(f) == "―"; });
+      }))
+    t.notes.push_back("「大きさ・厚さ」「塗装・艶」の「―」は、その材では選ばない欄です（クロスの大きさ、畳・タイル・塩ビ・左官の塗装など）。");
   if (classes) t.notes.push_back("「ホルムアルデヒド・防火」は、使用建築材料の入力から引いています。");
   // What was given for one symbol alone and has lost it: the row then says the common product, so it is told here.
   std::string lost;

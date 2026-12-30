@@ -587,7 +587,198 @@ class EnvelopeInputsGui : public QObject {
     QVERIFY(doc::projectOutline(m.document()).count("energy_house_result"));
   }
 
+  // docs/lanes/energy6.md §1: what the equipment list gives sits under its field with where it was read; one goes in with
+  // its button, the rest of the empty ones with 「まとめて入れる」; nothing is in the model before 「設備をモデルに入れる」.
+  void energyHouseTakesFromTheEquipmentList() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    energyHouse(m);
+    const std::string ldk = ok(m, "create_room", {{"at", {4000, 3000}}, {"name", "LDK"}})["id"];
+    ok(m, "set_room_finish", {{"id", ldk}, {"kind", "living"}});
+    json items = json::array();
+    items.push_back({{"kind", "heating_cooling"}, {"name", "ルームエアコン"}, {"value", "エネルギー消費効率の区分（い）"}, {"location", "LDK 壁付け"}});
+    items.push_back({{"kind", "ventilation"}, {"name", "壁付け第3種換気"}, {"value", "比消費電力 0.3 W/(m3/h)"}, {"control", "24時間連続運転"}});
+    items.push_back({{"kind", "hot_water"}, {"name", "ガス給湯器"}, {"value", "モード熱効率 83.7%"}});
+    ok(m, "set_equipment", {{"items", items}});
+    ok(m, "set_energy_house", {{"items", {{"vent.type", "WallMount1"}}}});
+    const auto steps = m.history().undoCount();
+    auto* equipment = w.findChild<QAction*>(QStringLiteral("equipmentAction"));
+    QVERIFY(equipment);
+    QString hint, open, differs, summary;
+    bool untouched = false, one = false, kept = false, all = false, same = false, done = false;
+    onModal(QStringLiteral("equipmentDialog"), [&](QDialog* d) {
+      onModal(QStringLiteral("energyHouseDialog"), [&](QDialog* h) {
+        const auto label = [&](const char* key) { return h->findChild<QLabel*>(QStringLiteral("energyHouseHint_") + QString::fromLatin1(key)); };
+        const auto box = [&](const char* key) { return h->findChild<QComboBox*>(QStringLiteral("energyHouse_") + QString::fromLatin1(key)); };
+        const auto take = [&](const char* key) { return h->findChild<QPushButton*>(QStringLiteral("energyHouseTake_") + QString::fromLatin1(key)); };
+        hint = label("heating.ldk.kind")->text();
+        open = label("hw.type")->text();
+        differs = label("vent.type")->text();
+        summary = h->findChild<QLabel*>(QStringLiteral("energyHouseCandidates"))->text();
+        look(h, QStringLiteral("candidates"), 1);
+        untouched = box("heating.ldk.kind")->currentData().toString().isEmpty();
+        take("heating.ldk.kind")->click();
+        one = box("heating.ldk.kind")->currentData().toString() == QStringLiteral("room_ac") && box("cooling.ldk.kind")->currentData().toString().isEmpty();
+        h->findChild<QPushButton*>(QStringLiteral("energyHouseTakeAll"))->click();
+        all = box("cooling.ldk.kind")->currentData().toString() == QStringLiteral("room_ac") &&
+              box("vent.type")->currentData().toString() == QStringLiteral("WallMount1");  // a value there stays
+        kept = m.history().undoCount() == steps;
+        take("vent.type")->click();
+        same = take("vent.type")->isHidden() || !label("vent.type")->isVisibleTo(h);
+        h->findChild<QPushButton*>(QStringLiteral("energyHouseApply"))->click();
+        h->reject();
+        done = true;
+      }, 200, d);
+      d->findChild<QPushButton*>(QStringLiteral("equipmentEnergyHouse"))->click();
+    });
+    equipment->trigger();
+    QTRY_VERIFY(done);
+    QVERIFY2(hint.contains(QStringLiteral("機器表 1 行目「ルームエアコン」")), qPrintable(hint));
+    QVERIFY2(open.contains(QStringLiteral("潜熱回収型")) && open.contains(QStringLiteral("決まりません")), qPrintable(open));
+    QVERIFY2(differs.contains(QStringLiteral("違います")), qPrintable(differs));
+    QVERIFY2(summary.contains(QStringLiteral("空いている欄")) && summary.contains(QStringLiteral("違う値が 1 件")), qPrintable(summary));
+    QVERIFY(untouched && one && all && kept && same);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const auto spec = doc::energyHouseSpec(m.document());
+    QCOMPARE(spec.at("vent.type"), std::string("WallMount2or3"));
+    QCOMPARE(spec.at("heating.ldk.rac_efficiency"), std::string("I"));
+  }
+
+  // docs/lanes/energy6.md §2: only the fields what is chosen asks for are in the window; choosing brings the others; a
+  // missing one is reached by its row; the values go in at once.
+  void energyHouseShowsOnlyWhatIsAsked() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    energyHouse(m);
+    auto* equipment = w.findChild<QAction*>(QStringLiteral("equipmentAction"));
+    QVERIFY(equipment);
+    QStringList wrong;
+    QString tabs;
+    bool done = false;
+    onModal(QStringLiteral("equipmentDialog"), [&](QDialog* d) {
+      onModal(QStringLiteral("energyHouseDialog"), [&](QDialog* h) {
+        const auto shown = [&](const char* key) {
+          auto* e = h->findChild<QWidget*>(QStringLiteral("energyHouse_") + QString::fromLatin1(key));
+          return e && !e->parentWidget()->isHidden();
+        };
+        const auto want = [&](const char* key, bool yes) {
+          if (shown(key) != yes) wrong << QString::fromLatin1(key) + (yes ? QStringLiteral(" not shown") : QStringLiteral(" shown"));
+        };
+        const auto choose = [&](const char* key, const char* code) {
+          auto* box = h->findChild<QComboBox*>(QStringLiteral("energyHouse_") + QString::fromLatin1(key));
+          const int i = box ? box->findData(QString::fromLatin1(code)) : -1;
+          if (i < 0) {
+            wrong << QStringLiteral("no choice ") + QString::fromLatin1(key);
+            return;
+          }
+          box->setCurrentIndex(i);
+          emit box->activated(i);
+        };
+        auto* tab = h->findChild<QTabWidget*>(QStringLiteral("energyHouseTabs"));
+        for (int i = 0; i < tab->count(); ++i) tabs += tab->tabText(i) + QLatin1Char(' ');
+        want("heating.source.type", false), want("heating.central.vav", false), want("cg.unit", false), want("shw.type", false);
+        choose("heating.ldk.kind", "hotwater_floor");
+        want("heating.source.type", true), want("heating.ldk.upward_rate", true), want("heating.ldk.rac_efficiency", false);
+        want("heating.source.pipe", false);
+        choose("heating.source.type", "GasLatentHeatRecovery");
+        want("heating.source.pipe", true), want("heating.source.exchanger", false);
+        look(h, QStringLiteral("hotwater"), 1);
+        choose("heating.method", "Central");
+        want("heating.ldk.kind", false), want("heating.source.type", false), want("heating.central.vav", true), want("heating.central.rated_power", false);
+        choose("heating.central.spec", "InputRatedOnly");
+        want("heating.central.rated_power", true), want("heating.central.middle_power", false);
+        choose("heating.method", "Individual");
+        want("heating.ldk.kind", true), want("heating.central.vav", false);
+        choose("cg.use", "yes"), choose("cg.unit", "GEC");
+        want("cg.p.RatedPower", true), want("cg.unit_number", false);
+        h->findChild<QPushButton*>(QStringLiteral("energyHouseApply"))->click();
+        auto* missing = h->findChild<QListWidget*>(QStringLiteral("energyHouseMissing"));
+        bool reached = false;
+        for (int i = 0; i < missing->count(); ++i)
+          if (missing->item(i)->text().contains(QStringLiteral("定格発電出力"))) {
+            emit missing->itemDoubleClicked(missing->item(i));
+            reached = tab->tabText(tab->currentIndex()) == QStringLiteral("コージェネ");
+          }
+        if (!reached) wrong << QStringLiteral("the missing row does not go to its tab");
+        h->reject();
+        done = true;
+      }, 200, d);
+      d->findChild<QPushButton*>(QStringLiteral("equipmentEnergyHouse"))->click();
+    });
+    equipment->trigger();
+    QTRY_VERIFY(done);
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(QStringLiteral("; "))));
+    QVERIFY2(tabs.contains(QStringLiteral("太陽熱給湯")) && tabs.contains(QStringLiteral("空気集熱")), qPrintable(tabs));
+    QCOMPARE(doc::energyHouseSpec(m.document()).at("heating.ldk.kind"), std::string("hotwater_floor"));
+  }
+
+  // docs/lanes/energy6.md §3: the last result beside the one before (前回 → 今回, by use, what was changed); a change after it
+  // makes it old in words; the earlier setting back is one undo step.
+  void energyHouseBeforeAndNow() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    energyHouse(m);
+    const auto send = [&](const char* bei, const char* water, const char* at) {
+      const auto r = doc::parseHouseWebResult(200, std::string("<response><BEI_gn_du>") + bei + "</BEI_gn_du><STATUS_gn_p>達成</STATUS_gn_p><E_H>13383</E_H><E_W>" +
+                                                       water + "</E_W><ProgramVersion>3.11.0</ProgramVersion></response>", "");
+      return static_cast<bool>(doc::recordHouseWebResult(m, doc::energyHouseXml(m.document()), r, at, doc::kHouseEvalUrl));
+    };
+    ok(m, "set_energy_house", {{"items", {{"hw.type", "GasClassic"}, {"hw.install", "TapAndBath"}, {"hw.jis_efficiency", "80"}}}});
+    QVERIFY(send("0.86", "20000", "2026-12-30T09:00:00"));
+    ok(m, "set_energy_house", {{"items", {{"hw.type", "GasLatentHeatRecovery"}, {"hw.jis_efficiency", "92"}}}});
+    QVERIFY(send("0.79", "17600", "2026-12-30T10:00:00"));
+    const auto steps = m.history().undoCount();
+    QString line, water, changes, before, after;
+    bool applied = false, done = false;
+    auto* equipment = w.findChild<QAction*>(QStringLiteral("equipmentAction"));
+    onModal(QStringLiteral("equipmentDialog"), [&](QDialog* d) {
+      onModal(QStringLiteral("energyHouseDialog"), [&](QDialog* h) {
+        auto* stale = h->findChild<QLabel*>(QStringLiteral("energyHouseStale"));
+        line = h->findChild<QLabel*>(QStringLiteral("energyHouseChange"))->text();
+        auto* result = h->findChild<QTableWidget*>(QStringLiteral("energyHouseResult"));
+        for (int r = 0; r < result->rowCount(); ++r)
+          if (result->item(r, 0)->text() == QStringLiteral("給湯")) water = result->item(r, 2)->text() + QLatin1Char('|') + result->item(r, 1)->text() + QLatin1Char('|') + result->item(r, 3)->text();
+        auto* list = h->findChild<QListWidget*>(QStringLiteral("energyHouseChanged"));
+        for (int i = 0; i < list->count(); ++i) changes += list->item(i)->text() + QLatin1Char('\n');
+        look(h, QStringLiteral("before_now"), 4);
+        before = stale->isHidden() ? QString() : stale->text();
+        h->findChild<QPushButton*>(QStringLiteral("energyHouseRestore"))->click();
+        applied = h->findChild<QComboBox*>(QStringLiteral("energyHouse_hw.type"))->currentData().toString() == QStringLiteral("GasClassic");
+        look(h, QStringLiteral("stale"), 4);
+        after = stale->isHidden() ? QString() : stale->text();
+        h->reject();
+        done = true;
+      }, 200, d);
+      d->findChild<QPushButton*>(QStringLiteral("equipmentEnergyHouse"))->click();
+    });
+    equipment->trigger();
+    QTRY_VERIFY(done);
+    QVERIFY2(line.contains(QStringLiteral("前回 0.86 → 今回 0.79")), qPrintable(line));
+    QCOMPARE(water, QStringLiteral("20000 MJ/年|17600 MJ/年|-2400"));
+    QVERIFY2(changes.contains(QStringLiteral("給湯熱源機")) && changes.contains(QStringLiteral("→")), qPrintable(changes));
+    QVERIFY2(before.isEmpty(), qPrintable(before));
+    QVERIFY(applied);
+    QVERIFY2(after.contains(QStringLiteral("この結果は古い")) && after.contains(QStringLiteral("BEI 0.86")), qPrintable(after));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(m.undo());
+    QCOMPARE(doc::energyHouseSpec(m.document()).at("hw.type"), std::string("GasLatentHeatRecovery"));
+  }
+
  private:
+  // to look at (docs/lanes/energy6.md): SBR_ENERGY6_SHOTS=<folder>
+  static void look(QDialog* d, const QString& name, int tab) {
+    const QString folder = qEnvironmentVariable("SBR_ENERGY6_SHOTS");
+    if (folder.isEmpty()) return;
+    d->findChild<QTabWidget*>(QStringLiteral("energyHouseTabs"))->setCurrentIndex(tab);
+    QTest::qWait(200);
+    d->grab().save(folder + QStringLiteral("/energy6_") + name + QStringLiteral(".png"));
+  }
   static json ok(doc::Modeler& m, const std::string& command, const json& args) {
     api::CommandApi api{m};
     const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));

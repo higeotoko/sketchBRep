@@ -900,7 +900,7 @@ std::vector<int> roofGableSides(const RoofSpec& spec) {
       square = std::abs(gp_Vec(points[i], points[(i + 1) % n]).Normalized().Dot(gp_Vec(points[(i + 1) % n], points[(i + 2) % n]).Normalized())) < 1e-6;
     if (square) {
       const double la = points[0].Distance(points[1]), lb = points[1].Distance(points[2]);
-      bool alongA = la >= lb;
+      bool alongA = la >= lb - 0.01;
       if (spec.ridge == "short" && std::abs(la - lb) > 0.01) alongA = !alongA;
       return alongA ? std::vector<int>{1, 3} : std::vector<int>{0, 2};
     }
@@ -1047,7 +1047,7 @@ Result<RoofShape> build(const RoofSpec& spec, double riseGiven) {
     const double base = lowest - rise - 100.0;
     for (const Rect& r : rects) {
       const double la = r.a1 - r.a0, lb = r.b1 - r.b0;
-      bool alongA = la >= lb;  // the ridge along the longer side
+      bool alongA = la >= lb - 0.01;  // the ridge along the longer side
       if (spec.kind == "gable") {
         if (rects.size() == 1 && spec.ridge == "short" && std::abs(la - lb) > 0.01) alongA = !alongA;
         // Eaves across the ridge, gable overhang along it.

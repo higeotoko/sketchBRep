@@ -166,7 +166,8 @@ json normalizeFoundationRebar(const json& rebar, bool mat) {
   if (rebar.is_null()) return json();
   keys(rebar,
        {"top", "bottom", "vertical", "web", "slab", "footing", "footing_edge", "vent", "grade", "concrete_fc", "slump",
-        "cover_stem", "cover_base", "lap", "anchorage", "bend", "hook_tail", "source"},
+        "cover_stem", "cover_base", "lap", "anchorage", "bend", "hook_tail", "source",
+        "corner", "lap_shift", "lap_place", "earth_floor", "earth_dowel", "porch_floor"},  // lane rebarcorner1
        "配筋（rebar）");
   json out = json::object();
   const auto counted = [&](const char* key, const std::string& what) {
@@ -220,7 +221,30 @@ json normalizeFoundationRebar(const json& rebar, bool mat) {
     keys(rebar.at("vent"), {"bar"}, "換気口の周辺の補強筋");
     out["vent"] = {{"bar", bar(rebar.at("vent"), "bar", "換気口の周辺の補強筋")}};
   }
-  for (const char* key : {"grade", "source"})
+  // Lane rebarcorner1: the joints' extra bars, the 土間 and the porch (RebarDetails.h).
+  if (rebar.contains("corner") && !rebar.at("corner").is_null()) {
+    const json& p = rebar.at("corner");
+    const std::string what = "隅の補強筋";
+    keys(p, {"bar", "count", "leg"}, what);
+    json o = {{"bar", bar(p, "bar", what)}, {"count", 1}};
+    if (p.contains("count")) {
+      need(p.at("count").is_number_integer() && p.at("count").get<int>() >= 1 && p.at("count").get<int>() <= 20, what + "の本数は 1〜20 です");
+      o["count"] = p.at("count").get<int>();
+    }
+    if (p.contains("leg") && !p.at("leg").is_null()) o["leg"] = positive(p, "leg", what + "の片足の長さ（mm）", 50, 5000);
+    out["corner"] = o;
+  }
+  for (const auto& [key, what, covered] : {std::make_tuple("earth_floor", std::string("土間の鉄筋"), true), std::make_tuple("earth_dowel", std::string("土間の差し筋"), false),
+                                           std::make_tuple("porch_floor", std::string("ポーチの鉄筋"), true)}) {
+    if (!rebar.contains(key) || rebar.at(key).is_null()) continue;
+    const json& p = rebar.at(key);
+    keys(p, covered ? std::set<std::string>{"bar", "pitch", "cover"} : std::set<std::string>{"bar", "pitch"}, what);
+    need(p.contains("pitch"), what + "の間隔（pitch mm）を指定します");
+    json o = {{"bar", bar(p, "bar", what)}, {"pitch", positive(p, "pitch", what + "の間隔", 10, 2000)}};
+    if (covered && p.contains("cover") && !p.at("cover").is_null()) o["cover"] = positive(p, "cover", what + "の上端からのかぶり（mm）", 1, 300);
+    out[key] = o;
+  }
+  for (const char* key : {"grade", "source", "lap_place"})
     if (rebar.contains(key) && !rebar.at(key).is_null()) {
       need(rebar.at(key).is_string(), std::string(key) + "は文字列です");
       if (!rebar.at(key).get<std::string>().empty()) out[key] = rebar.at(key);
@@ -236,6 +260,7 @@ json normalizeFoundationRebar(const json& rebar, bool mat) {
   value("anchorage", "定着の長さ（鉄筋の径の倍数）", 1, 200);
   value("bend", "曲げの内法直径（鉄筋の径の倍数）", 1, 50);  // lane rebardraw1: drawn as given on the section details
   value("hook_tail", "フックの余長（鉄筋の径の倍数）", 1, 50);
+  value("lap_shift", "隣の重ねとのずらし（mm）", 1, 5000);  // lane rebarcorner1
   return out;
 }
 

@@ -15,6 +15,7 @@
 #include <gp_Circ.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 #include <gp_Lin.hxx>
@@ -152,6 +153,30 @@ struct InferenceEngine::Slot {
     }
     return *intersector;
   }
+
+  // Lane guispeed1: each face with its own box, for the sight lines (isVisible): every face of a wall was asked for every
+  // point tried under the cursor, a roof's and the ground's too (40 ms for each move of the mouse on 例題H).
+  struct FaceEntry {
+    Bnd_Box box;
+    TopoDS_Shape face;
+    std::unique_ptr<IntCurvesFace_ShapeIntersector> intersector;
+  };
+  mutable bool facesIndexed = false;
+  mutable std::vector<FaceEntry> faceEntries;
+  std::vector<FaceEntry>& eachFace() const {
+    if (!facesIndexed) {
+      facesIndexed = true;
+      for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next()) {
+        FaceEntry entry;
+        entry.face = e.Current();
+        // Round the surface itself (not the drawn triangles), and a little over: a face is left out only if the line is clear of it.
+        BRepBndLib::Add(entry.face, entry.box, Standard_False);
+        entry.box.Enlarge(1.0);
+        faceEntries.push_back(std::move(entry));
+      }
+    }
+    return faceEntries;
+  }
 };
 
 // Bounding volume hierarchy over the slots' boxes, rebuilt lazily after
@@ -172,6 +197,7 @@ struct InferenceEngine::Cache {
   std::vector<std::size_t> order;      // slot indices, grouped by leaf
   std::vector<std::size_t> unbounded;  // live slots without a box: always visited
   bool bvhDirty = true;
+  std::size_t coverSlot = static_cast<std::size_t>(-1), coverFace = 0;  // lane guispeed1: the face that hid a point last (isVisible)
 
   void buildBvh() {
     bvhDirty = false;
@@ -360,18 +386,51 @@ bool InferenceEngine::isVisible(const gp_Pnt& p, const Ray& ray) const {
   if (length < 1e-9) return true;
   const gp_Lin sight(ray.origin, gp_Dir(v));
   constexpr double kDepthTolerance = 0.5;  // mm: faces through p do not hide it
-  for (const Slot& slot : cache_->along(sight)) {
-    IntCurvesFace_ShapeIntersector& intersector = slot.faces();
+  // Lane guispeed1: a face whose box the line misses, or that is all beyond the point or behind the eye, hides nothing of it.
+  const gp_XYZ& way = sight.Direction().XYZ();
+  const auto clear = [&](const Bnd_Box& box) {
+    if (box.IsVoid()) return false;  // not known: asked
+    if (box.IsOut(sight)) return true;
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    const gp_XYZ& eye = sight.Location().XYZ();
+    const auto along = [&](double lo, double hi, double from, double part) { return std::pair((lo - from) * part, (hi - from) * part); };
+    double nearest = 0, furthest = 0;
+    for (const auto& [a, b] : {along(x0, x1, eye.X(), way.X()), along(y0, y1, eye.Y(), way.Y()), along(z0, z1, eye.Z(), way.Z())})
+      nearest += std::min(a, b), furthest += std::max(a, b);
+    return nearest > length || furthest < 0.0;
+  };
+  const auto hides = [&](Slot::FaceEntry& face) {
+    if (clear(face.box)) return false;
+    if (!face.intersector) {
+      face.intersector = std::make_unique<IntCurvesFace_ShapeIntersector>();
+      face.intersector->Load(face.face, 1e-6);
+    }
+    IntCurvesFace_ShapeIntersector& intersector = *face.intersector;
     if (!clip_) {
       intersector.PerformNearest(sight, 0.0, length - kDepthTolerance);
-      if (intersector.IsDone() && intersector.NbPnt() > 0) return false;
-      continue;
+      return intersector.IsDone() && intersector.NbPnt() > 0;
     }
     // With a section, faces cut away do not hide anything.
     intersector.Perform(sight, 0.0, length - kDepthTolerance);
-    if (!intersector.IsDone()) continue;
-    for (int i = 1; i <= intersector.NbPnt(); ++i) {
-      if (!isClipped(intersector.Pnt(i))) return false;
+    if (!intersector.IsDone()) return false;
+    for (int i = 1; i <= intersector.NbPnt(); ++i)
+      if (!isClipped(intersector.Pnt(i))) return true;
+    return false;
+  };
+  // The points tried one after the other lie close together: what hid the last one is asked first (as it is now).
+  Cache& c = *cache_;
+  if (c.coverSlot < c.slots.size() && c.slots[c.coverSlot].alive) {
+    auto& faces = c.slots[c.coverSlot].eachFace();
+    if (c.coverFace < faces.size() && hides(faces[c.coverFace])) return false;
+  }
+  for (const Slot& slot : c.along(sight)) {
+    auto& faces = slot.eachFace();
+    for (std::size_t i = 0; i < faces.size(); ++i) {
+      if (!hides(faces[i])) continue;
+      c.coverSlot = static_cast<std::size_t>(&slot - c.slots.data());
+      c.coverFace = i;
+      return false;
     }
   }
   return true;

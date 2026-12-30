@@ -24,6 +24,7 @@ add_library(sbr_ui STATIC
   SnapUi.cpp SnapUi.h  # lane snaps (docs/lanes/snaps.md)
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
   FenceTool.cpp FenceTool.h  # lane smallfix6
+  ExteriorTool.cpp ExteriorTool.h  # lane exterior3
   FollowGhost.cpp FollowGhost.h  # lane perf6 (docs/lanes/perf6.md)
   PileTool.cpp PileTool.h PilePanel.cpp  # lane pile3 (docs/lanes/pile3.md)
   IntersectMenu.cpp  # lane intersect (docs/lanes/intersect.md)
@@ -45,6 +46,7 @@ add_library(sbr_ui STATIC
   PipeRunTool.cpp  # docs/lanes/mep1.md 段 2
   LightTool.cpp LightTool.h LightPanel.cpp  # docs/lanes/light1.md
   CircuitPanel.cpp JoinerySpecDialog.cpp JoinerySpecDialog.h  # docs/lanes/refcompare5.md
+  DetailInputsDialog.cpp DetailInputsDialog.h  # docs/lanes/partdetail2.md
   VentilationCalcDialog.cpp
   EnvelopeInputDialog.cpp  # docs/lanes/energy1.md
   EnergyDocumentDialog.cpp  # docs/lanes/energy3.md
@@ -93,6 +95,7 @@ add_library(sbr_ui STATIC
   MaterialEditor.cpp MaterialEditor.h
   Tools.cpp Tools.h
   OpeningGrips.cpp OpeningGrips.h  # lane gui3 (docs/lanes/gui3.md)
+  OpeningFollowUi.cpp OpeningFollowUi.h  # lane guide2
   WallDrag.cpp WallDrag.h  # docs/lanes/uiwin1.md
   StepNames.cpp StepNames.h  # lane gui3
   ListNames.cpp ListNames.h  # lane guifix4 (docs/lanes/guifix4.md)
@@ -111,6 +114,7 @@ add_library(sbr_ui STATIC
   ProgressDialog.cpp ProgressDialog.h
   DrawingExport.cpp DrawingExport.h LeftJobs.h
   DrawingSetWait.cpp DrawingSetWait.h  # lane uifuzz1
+  WorkedAhead.cpp WorkedAhead.h WindowsAhead.cpp WindowsAhead.h  # lane guispeed1
   SheetLayoutDialog.cpp SheetLayoutDialog.h  # lane f6 (docs/428 F6)
   DrawingSetMenu.cpp  # lane drawhub (docs/lanes/drawhub.md)
   PermitWorkflowPanel.cpp PermitWorkflowPanel.h

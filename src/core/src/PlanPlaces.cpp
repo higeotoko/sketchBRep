@@ -1,5 +1,6 @@
 // Lane houses5: see PlanPlaces.h.
 #include "sbr/doc/PlanPlaces.h"
+#include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 
 #include <Bnd_Box.hxx>
 #include <gp_Vec.hxx>
@@ -190,7 +191,7 @@ std::string roomColumnsWords(const std::vector<RoomColumn>& columns) {
 std::optional<double> deviceOffHouse(const Document& document, const Modeler::DeviceInfo& device) {
   static const std::set<std::string> outdoors{"service_point", "power_meter", "water_meter", "stop_valve", "outdoor_tap", "gas_meter",
                                               "cleanout",      "trap",        "water_heater", "ac_outdoor", "drain_stack", "vent_pipe",
-                                              "intercom_door"};
+                                              "intercom_door", "gate_light", "garden_light", "site_outlet", "nameplate", "mailbox", "ground_tap"};  // lane exterior3
   double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
   const auto add = [&](const gp_Pnt& a, const gp_Pnt& b) {
     x0 = std::min({x0, a.X(), b.X()}), y0 = std::min({y0, a.Y(), b.Y()});
@@ -203,7 +204,7 @@ std::optional<double> deviceOffHouse(const Document& document, const Modeler::De
   }
   if (x0 > x1) return std::nullopt;  // no house to be off
   double slack = 1000.0;  // a hood's end or a lamp under the eaves
-  if (outdoors.count(device.kind)) {
+  if (outdoors.count(device.kind) || standFaceAt(standFaces(document), device.position, 100.0)) {  // (lane exterior3: or on a 門柱, a 塀)
     slack = 20000.0;
     if (const auto& site = document.settings().siteBoundary)
       if (const auto line = document.siteBoundaryGeometry(site->outline))

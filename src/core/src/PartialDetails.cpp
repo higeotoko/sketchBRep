@@ -44,6 +44,7 @@
 #include "sbr/doc/SheetNotes.h"  // lane drawreview7
 #include "sbr/doc/StairWork.h"  // lane detailrest1
 
+#include "DetailSheet.h"  // lane partdetail2
 #include "GroundWork.h"
 #include "MaterialMark.h"
 #include "ThicknessText.h"
@@ -1173,15 +1174,40 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
     const auto& win = *m->spec.window;
     m->view.items.push_back(lineOf(Pen::Grid, gp_Pnt2d(0, win[1]), gp_Pnt2d(0, win[3])));
   }
-  top.view.members.push_back({gp_Pnt2d((f0 + f1) / 2, -kInto * 0.5), std::string(inner ? "戸 " : "サッシ ") + best->mark + (best->fitting.empty() ? "" : " " + best->fitting)});
-
   // (Lane slopewin1: under both ends of a top edge that is not level.)
   const double lowEnd = std::min(best->shape().leftHeight(), best->shape().rightHeight());
   const double cutZ = best->bottom + (lowEnd > 100.0 ? lowEnd : best->height) / 2;
   const FittingHere fitting = fittingHere(d.document, row, cutZ);
+  // Lane workset3 (例題H: 「戸 WD2」 pointed at the wall's line, beside the leaf): to the leaf where it is.
+  double leafAt = (f0 + f1) / 2;
+  for (const char* const part : {"leaf", "sash", "glass"}) {
+    std::vector<std::pair<double, double>> cut;
+    for (const draw::FittingSolid& s : fitting.solids)
+      if (s.part == part)
+        for (const auto& c : outlineOf(s.shape, top.spec.frame).along(false, -kInto * 0.5)) cut.push_back(c);
+    if (cut.empty()) continue;
+    leafAt = (cut.front().first + cut.front().second) / 2;
+    break;
+  }
+  top.view.members.push_back({gp_Pnt2d(leafAt, -kInto * 0.5), std::string(inner ? "戸 " : "サッシ ") + best->mark + (best->fitting.empty() ? "" : " " + best->fitting)});
   // Lane detailrest3: the foot of a door by what is given: the 敷居・沓摺 named, the gap under the leaf measured.
   if (inner) {
     const double foot = low.vOf(best->bottom);
+    // Lane workset3: what is between the door's foot and the boards under it, which are drawn: the room's finish and what is left for it.
+    double boards = -1e300;
+    for (const Object& o : d.document.objects())
+      if (attr(o, "kind") == "floor_sheathing" && d.document.isVisible(o.id))
+        if (const auto b = boxOf(d.document, o); b && at.X() > b->x0 && at.X() < b->x1 && at.Y() > b->y0 && at.Y() < b->y1 && b->z1 < best->bottom + 1.0) boards = std::max(boards, b->z1);
+    if (const double gap = best->bottom - boards; gap > 1.0 && gap < 100.0) {
+      const RoomInfo* const in = d.roomAt(at.Translated(w.in * 600.0), level ? level->elevation : best->bottom);
+      // The floor's own mark there (例題K 「FF3 床の仕上げ」) goes on this line: one leader, not two to the same board.
+      std::string code;
+      auto& named = low.view.members;
+      for (std::size_t k = named.size(); k-- > 0;)
+        if (const auto cut = named[k].text.find(" 床の仕上げ"); cut != std::string::npos && cut + std::string(" 床の仕上げ").size() == named[k].text.size())
+          code = named[k].text.substr(0, cut) + " ", named.erase(named.begin() + static_cast<std::ptrdiff_t>(k));
+      named.push_back({gp_Pnt2d(kIn - 6.0, foot - gap / 2), code + "床の仕上げ " + orNot(in ? d.finishOf(*in).floor : std::string()) + "（FL から下地まで " + mm(gap) + "）"});
+    }
     if (fitting.sillDrawn)
       low.view.members.push_back({gp_Pnt2d((f0 + f1) / 2, foot + fitting.sillUp / 2), fitting.edges.threshold.substr(0, fitting.edges.threshold.find("（")) + " " + mm(fitting.sillUp) + "×" + mm(fitting.sillWide)});
     if (fitting.casingDrawn) top.view.members.push_back({gp_Pnt2d(f1 + fitting.casingThick / 2, top.vOf(best->bottom + best->height) + fitting.casingWide / 2), "ケーシング " + mm(fitting.casingWide) + "×" + mm(fitting.casingThick)});
@@ -1919,6 +1945,18 @@ std::vector<PartialDetail> partialDetails(const Document& document) {
   if (d.walls.empty()) return out;
   for (auto* make : {&eave, &window, &sill, &entrance, &bath, &balcony, &stair, &innerDoor})
     if (auto made = (*make)(d)) out.push_back(std::move(*made));
+  // Lane partdetail2: the stair, the step and the decks part by part (StairDetails, StepDetails, DeckDetails).
+  const detail::DetailContext parts{document, d.parts};
+  const auto named = [&](const char* what) -> PartialDetail* {
+    for (PartialDetail& x : out)
+      if (x.name == std::string(kPartialDetailTitle) + "（" + what + "）") return &x;
+    return nullptr;
+  };
+  std::vector<PartialDetail> more;
+  for (PartialDetail& x : detail::stepDetails(parts, named("玄関まわり"))) more.push_back(std::move(x));
+  for (PartialDetail& x : detail::deckDetails(parts, named("バルコニーまわり"))) more.push_back(std::move(x));
+  if (PartialDetail* drawn = named("階段")) detail::refineStair(parts, *drawn, more);
+  for (PartialDetail& x : more) out.push_back(std::move(x));
   return out;
 }
 

@@ -1451,7 +1451,8 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("適用ルート・地域を入力"), Action::EnergyRoute, c.attention});
       continue;
     }
-    if (stage == 9 && c.item == "国の Web プログラム（一次エネ）") {  // docs/lanes/energy5.md
+    if (stage == 9 && (c.item == "国の Web プログラム（一次エネ）" ||  // docs/lanes/energy5.md
+                       c.item == "一次エネの設備と機器表")) {  // docs/lanes/energy6.md
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("一次エネの設備と計算…"), Action::EnergyHouse, c.attention});
       continue;

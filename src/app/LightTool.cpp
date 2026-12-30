@@ -25,6 +25,10 @@ bool onWall(const std::string& kind) {
   const doc::LightDeviceKind* k = doc::lightDeviceKind(kind);
   return k && k->place == "wall";
 }
+bool onSite(const std::string& kind) {  // lane exterior3
+  const doc::LightDeviceKind* k = doc::lightDeviceKind(kind);
+  return k && k->place == "site";
+}
 
 void addOutline(BRep_Builder& builder, TopoDS_Compound& shape, const std::string& kind, const gp_Pnt& at, const std::optional<gp_Dir>& front) {
   const auto loop = [&](const std::vector<gp_Pnt>& p) {
@@ -68,7 +72,9 @@ void LightTool::activate() {
     host_.setStatus(QObject::tr("室に合わせて置く：室の中をクリック（まだ置きません）\n照明・スイッチ・コンセント・エアコンの案を出します"));
     return;
   }
-  host_.setStatus(onWall(kind_)
+  host_.setStatus(onSite(kind_)
+                      ? QObject::tr("%1：敷地の置く所をクリック　ドラッグ：並べる\n門柱・塀の近くはその面に、ほかは地面に立ちます").arg(labelOf(kind_))
+                  : onWall(kind_)
                       ? QObject::tr("%1：付けたい壁の近くをクリック　ドラッグ：並べる\n壁の面に付きます。壁に沿ってドラッグすると、並べて置けます").arg(labelOf(kind_))
                   : kind_ == "floor_outlet" ? QObject::tr("%1：室の中をクリック　ドラッグ：並べる\n床の面に付きます").arg(labelOf(kind_))  // lane fitout1
                   : kind_ == "ac_outdoor" ? QObject::tr("%1：外壁の外側をクリック（壁に背を向けて地面に置きます）").arg(labelOf(kind_))
@@ -92,7 +98,7 @@ const doc::LightModel& LightTool::model() {
 
 std::optional<gp_Pnt> LightTool::floorPoint(const ToolEvent& e) {
   const doc::LightModel& m = model();
-  const double floor = m.storeys[static_cast<std::size_t>(std::max(0, m.storeyAt(host_.viewport().workOffset() + 50.0)))].second;
+  const double floor = onSite(kind_) ? m.groundZ : m.storeys[static_cast<std::size_t>(std::max(0, m.storeyAt(host_.viewport().workOffset() + 50.0)))].second;
   const snap::Ray ray = host_.viewport().rayAt(e.pos);
   if (std::abs(ray.direction.Z()) < 1e-6) return std::nullopt;
   const double t = (floor - ray.origin.Z()) / ray.direction.Z();
@@ -187,7 +193,7 @@ void LightTool::place(const std::vector<doc::LightFit>& fits, bool own, bool aga
       in.kind = kind_;
       in.position = f.position;
       in.front = f.front;
-      in.guide = !own && onWall(kind_);
+      in.guide = !own && (onWall(kind_) || (onSite(kind_) && f.height > 1.0));
       const auto id = doc::placeLightDevice(m, in);
       if (!id) {
         m.history().abortGroup();
@@ -208,7 +214,7 @@ void LightTool::place(const std::vector<doc::LightFit>& fits, bool own, bool aga
   host_.setSelection(ids);
   QString next;
   if (lastTo_) next = QObject::tr("数字と Enter で個数");
-  else if (onWall(kind_)) next = QObject::tr("数字と Enter で高さ%1").arg(own ? QString() : QObject::tr("（今は目安）"));
+  else if (onWall(kind_) || onSite(kind_)) next = QObject::tr("数字と Enter で高さ%1").arg(own ? QString() : QObject::tr("（今は目安）"));
   host_.setStatus(QObject::tr("%1 を置きました：%2%3。%4プロパティで品番・口数など。Ctrl+Z で戻せます")
                       .arg(labelOf(kind_), QString::fromStdString(fits.front().said),
                            fits.size() > 1 ? QObject::tr("　ほか計 %1 個").arg(fits.size()) : QString(),
@@ -229,9 +235,9 @@ void LightTool::applyMeasurement(const QString& text) {
     place(row.value(), false, true);
     return;
   }
-  if (!onWall(kind_)) return host_.reportError(QObject::tr("%1 の高さは天井・床・地面で決まります").arg(labelOf(kind_)));
+  if (!onWall(kind_) && !onSite(kind_)) return host_.reportError(QObject::tr("%1 の高さは天井・床・地面で決まります").arg(labelOf(kind_)));
   const auto height = lengthFromText(text);
-  if (!height) return host_.reportError(QObject::tr("高さは床からの mm です（例：1100）"));
+  if (!height) return host_.reportError(onSite(kind_) ? QObject::tr("高さは地面からの mm です（例：1800）") : QObject::tr("高さは床からの mm です（例：1100）"));
   const auto fit = doc::fitLightDevice(model(), kind_, *lastFrom_, *height);
   if (!fit) return host_.reportError(QString::fromStdString(fit.error()));
   place({fit.value()}, true, true);

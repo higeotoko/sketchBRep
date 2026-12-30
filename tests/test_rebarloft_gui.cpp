@@ -9,6 +9,8 @@
 #include <QDialogButtonBox>
 #include <QLineEdit>
 #include <QPointer>
+#include <QDoubleSpinBox>
+#include <QTabWidget>
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTableWidget>
@@ -98,6 +100,68 @@ class RebarLoftGui : public QObject {
     QCOMPARE(QString::fromStdString(in.at("rebar").at("vertical").at("bar").get<std::string>()), QStringLiteral("D10"));
     QVERIFY(in.at("rebar").at("vertical").at("hook").get<bool>());
     QCOMPARE(QString::fromStdString(in.at("rebar").at("grade").get<std::string>()), QStringLiteral("SD295"));
+  }
+
+  // Lane rebarcorner1: the page of the joints, the laps and the 土間: kept as given, read again, and taken away when emptied.
+  void jointsLapsAndEarthFloor() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    QString stuck;
+    closeStuckWindows(&w, &stuck);
+    api::CommandApi api{m};
+    const auto ok = [&api](const std::string& command, const json& args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", json());
+    };
+    const json f = ok("generate_frame", {{"inputs", {{"x_bays", 4}, {"y_bays", 4}, {"storeys", 1}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
+    const std::string plan = ok("generate_foundation", {{"inputs", {{"frame", f.at("frame")}, {"rebar", {{"top", {{"bar", "D13"}, {"count", 1}}}, {"hook_tail", 4}}}}}, {"preview", false},
+                                                        {"expected_revision", m.history().revision()}}).at("foundation");
+    const auto kept = [&] { return json::parse(m.document().find(plan)->attributes.at("foundation_plan")).at("inputs").at("rebar"); };
+    auto* action = w.findChild<QAction*>(QStringLiteral("foundationRebarAction"));
+    QVERIFY(action);
+    double tail = 0;
+    whenDialog(&w, QStringLiteral("foundationRebarDialog"), [&](QDialog* d) {
+      const auto number = [&](const char* name) { return d->findChild<QDoubleSpinBox*>(QString::fromLatin1(name)); };
+      const auto bar = [&](const char* name) { return d->findChild<QComboBox*>(QString::fromLatin1(name)); };
+      d->findChild<QTabWidget*>(QStringLiteral("rebarPages"))->setCurrentIndex(1);
+      tail = number("rebarHookTail")->value();
+      number("rebarAnchorage")->setValue(35);
+      number("rebarLapShift")->setValue(700);
+      bar("rebarCornerBar")->setCurrentText(QStringLiteral("D10"));
+      bar("rebarEarthFloorBar")->setCurrentText(QStringLiteral("D10"));
+      number("rebarEarthFloorCover")->setValue(50);
+      bar("rebarEarthDowelBar")->setCurrentText(QStringLiteral("D10"));
+      d->findChild<QLineEdit*>(QStringLiteral("rebarLapPlace"))->setText(QStringLiteral("架空の指定"));
+      d->findChild<QPushButton*>(QStringLiteral("rebarApply"))->click();
+      if (qEnvironmentVariableIsSet("SBR_SHOT")) d->grab().save(qEnvironmentVariable("SBR_SHOT"));  // to look at
+      d->reject();
+    });
+    action->trigger();
+    QVERIFY2(w.lastError().isEmpty(), qPrintable(w.lastError() + stuck));
+    QCOMPARE(tail, 4.0);
+    json r = kept();
+    QCOMPARE(r.at("hook_tail").get<double>(), 4.0);  // given by command: the window keeps it
+    QCOMPARE(r.at("anchorage").get<double>(), 35.0);
+    QCOMPARE(r.at("lap_shift").get<double>(), 700.0);
+    QVERIFY(r.at("corner") == json({{"bar", "D10"}, {"count", 1}}));  // no leg given: none kept
+    QCOMPARE(r.at("earth_floor").at("cover").get<double>(), 50.0);
+    QVERIFY(r.contains("earth_dowel") && r.contains("lap_place") && !r.contains("porch_floor"));
+    QString again;
+    whenDialog(&w, QStringLiteral("foundationRebarDialog"), [&](QDialog* d) {
+      auto* corner = d->findChild<QComboBox*>(QStringLiteral("rebarCornerBar"));
+      again = corner->currentText() + d->findChild<QLineEdit*>(QStringLiteral("rebarLapPlace"))->text();
+      corner->setCurrentText(QString());
+      d->findChild<QDoubleSpinBox*>(QStringLiteral("rebarAnchorage"))->setValue(0);
+      d->findChild<QPushButton*>(QStringLiteral("rebarApply"))->click();
+      d->reject();
+    });
+    action->trigger();
+    QCOMPARE(again, QStringLiteral("D10架空の指定"));
+    r = kept();
+    QVERIFY(!r.contains("corner") && !r.contains("anchorage") && r.contains("earth_floor"));
   }
 
   // Lane stepcrawl1: a 人通口 in the wall between two underfloors of different depths, from the same window; what does not go in is told.

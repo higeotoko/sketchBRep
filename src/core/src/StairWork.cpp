@@ -106,11 +106,11 @@ bool openingOfStair(const Document& document, const gp_Pnt& centre, const gp_Dir
     for (const Object& o : document.objects()) {
       const auto spec = stairInWorld(document, o);
       if (!spec) continue;
-      const auto shape = geom::makeStair(*spec);
-      if (!shape) continue;
-      for (std::size_t i = 0; i < shape->treads.size(); ++i)
-        if (shape->treads[i].outline.size() >= 3)
-          out.push_back({shape->treads[i].outline, spec->base + shape->riser * static_cast<double>(i + 1)});
+      double riser = 0;
+      const auto made = geom::stairTreads(*spec, riser);  // lane guispeed1: not its body as well, on every edit
+      if (!made) continue;
+      for (std::size_t i = 0; i < made->size(); ++i)
+        if (made.value()[i].outline.size() >= 3) out.push_back({made.value()[i].outline, spec->base + riser * static_cast<double>(i + 1)});
     }
     return out;
   });

@@ -134,10 +134,38 @@ class Sheet {
     if (placed) keep(std::move(*placed));
     return placed.has_value();
   }
-  bool words(const gp_Pnt2d& at, const std::string& text, double reach) {
-    auto placed = placeWordNear(at, text, height, ground_, sp, reach, [&](const std::vector<Item>& i) { return within(i); });
+  // Lane drawfix2: what is placed can be taken back to where it was.
+  struct State {
+    std::size_t items;
+    Ground ground;
+  };
+  State state() const { return {view_.items.size(), ground_}; }
+  void back(const State& to) {
+    view_.items.erase(view_.items.begin() + static_cast<std::ptrdiff_t>(to.items), view_.items.end());
+    ground_ = to.ground;
+  }
+  bool words(const gp_Pnt2d& at, const std::string& text, double reach, int crossing = 1000) {
+    auto placed = placeWordNear(at, text, height, ground_, sp, reach, [&](const std::vector<Item>& i) { return within(i); }, crossing);
     if (placed) keep(std::move(*placed));
     return placed.has_value();
+  }
+  // Lane drawfix2: words led out by a line with one bend, for a point shut in by words round it: past them first (as short
+  // as may be), then to the nearest clear place.
+  bool wordsRound(const std::vector<gp_Pnt2d>& from, const std::string& text, double first, double reach) {
+    for (double r = 2.0; r <= first; r += 0.5)
+      for (const gp_Pnt2d& at : from)
+        for (int k = 0; k < 48; ++k) {
+          const double a = 2 * M_PI * k / 48;
+          const gp_Pnt2d bend = at.Translated(gp_Vec2d(std::cos(a), std::sin(a)) * (r * sp));
+          const std::vector<Item> leg{segment(Pen::Text, at, bend)};
+          Box2 area;
+          area.add(at), area.add(bend);
+          if (!within(leg) || !tryPlace(leg, ground_.near(area.grown(2.0 * sp)), sp, 0.3)) continue;
+          if (!words(bend, text, reach)) continue;
+          keep(std::vector<Item>(leg));
+          return true;
+        }
+    return false;
   }
   // Words on given places (their middles), the first with every line clear; `lines` one under the other.
   bool stacked(const std::vector<gp_Pnt2d>& places, const std::vector<std::string>& lines) {
@@ -341,7 +369,12 @@ void addSleeveMarks(const Document& document, View& view, Sheet& s, double half)
     std::vector<std::pair<double, double>> at;
   };
   std::vector<Row> rows;
-  std::vector<std::string> unnamed;
+  struct Hole {
+    int no;
+    gp_Pnt2d at;
+    std::vector<gp_Pnt2d> feet;
+  };
+  std::vector<Hole> holes;
   int shown = 0, noSize = 0, noBars = 0;
   for (const PipeSleeve& p : pipeSleeves(document).sleeves) {
     const gp_Pnt2d c = s.uv(p.at.X(), p.at.Y(), p.at.Z());
@@ -371,9 +404,77 @@ void addSleeveMarks(const Document& document, View& view, Sheet& s, double half)
       if (row == rows.end()) rows.push_back({family, across, {}}), row = std::prev(rows.end());
       row->at.push_back({along, along});
     }
-    if (std::none_of(feet.begin(), feet.end(), [&](const gp_Pnt2d& f) { return s.words(f, p.name(), 5.0); }) && !s.words(feet.front(), p.name(), 14.0)) unnamed.push_back(p.name());
+    holes.push_back({p.no, c, feet});
   }
   if (shown == 0) return;
+  // Lane drawfix2 (例題H: S2・S5・S21 were on the table alone). Holes side by side, closer than a number is wide, have one mark
+  // (「S4・S5」); those that found no place go first the next time, the others round them; then led out further, and with their
+  // neighbours together. What still has no place is told, and check_drawing_set finds it (sleeve_not_on_plan).
+  const auto numbersOf = [](const std::vector<Hole>& of) {
+    std::vector<int> n;
+    for (const Hole& h : of) n.push_back(h.no);
+    return numbersTogether("S", n);
+  };
+  const auto alongHole = [](const Hole& h) {  // led out from anywhere on the hole: past the words that shut its ends in
+    std::vector<gp_Pnt2d> from = h.feet;
+    for (const double t : {0.5, 0.0})
+      for (const gp_Pnt2d& f : h.feet) from.push_back(h.at.Translated(gp_Vec2d(h.at, f) * t));
+    return from;
+  };
+  const auto placeRound = [&](const std::vector<Hole>& of) {
+    return std::any_of(of.begin(), of.end(), [&](const Hole& h) { return s.wordsRound(alongHole(h), numbersOf(of), 14.0, 20.0); });
+  };
+  const auto place = [&](const std::vector<Hole>& of, double reach, int crossing) {
+    return std::any_of(of.begin(), of.end(), [&](const Hole& h) {
+      const std::vector<gp_Pnt2d> from = reach > 14.0 ? alongHole(h) : h.feet;
+      return std::any_of(from.begin(), from.end(), [&](const gp_Pnt2d& f) { return s.words(f, numbersOf(of), reach, crossing); });
+    });
+  };
+  const auto together = [&](std::vector<std::vector<Hole>> of, double apart) {
+    for (std::size_t k = 0; k < of.size(); ++k)
+      for (std::size_t j = k + 1; j < of.size();) {
+        const bool near = std::any_of(of[k].begin(), of[k].end(), [&](const Hole& p) {
+          return std::any_of(of[j].begin(), of[j].end(), [&](const Hole& q) { return p.at.Distance(q.at) < apart * s.sp; });
+        });
+        if (near) {
+          of[k].insert(of[k].end(), of[j].begin(), of[j].end());
+          of.erase(of.begin() + static_cast<std::ptrdiff_t>(j)), j = k + 1;
+        } else {
+          ++j;
+        }
+      }
+    return of;
+  };
+  std::vector<std::vector<Hole>> marks;
+  for (const Hole& h : holes) marks.push_back({h});
+  marks = together(std::move(marks), 4.0);
+  const Sheet::State before = s.state();
+  std::vector<std::vector<Hole>> crowded, least = marks;
+  std::vector<std::vector<Hole>> order = marks, best = marks;
+  constexpr int kTries = 4;
+  for (int k = 0; k <= kTries; ++k) {
+    if (k == kTries) order = best;  // the one that left the fewest
+    crowded.clear();
+    for (const auto& m : order)
+      if (!place(m, 5.0, 5) && !place(m, 14.0, 5)) crowded.push_back(m);
+    if (crowded.empty() || k == kTries) break;
+    if (crowded.size() < least.size()) least = crowded, best = order;
+    s.back(before);
+    std::vector<std::vector<Hole>> next = crowded;
+    for (const auto& m : order)
+      if (std::none_of(crowded.begin(), crowded.end(), [&](const auto& c) { return c.front().no == m.front().no; })) next.push_back(m);
+    order = std::move(next);
+  }
+  crowded.erase(std::remove_if(crowded.begin(), crowded.end(), [&](const auto& m) { return place(m, 32.0, 5) || placeRound(m); }), crowded.end());
+  std::vector<std::string> unnamed;
+  for (const auto& m : together(std::move(crowded), 15.0)) {
+    if (!place(m, 50.0, 1000)) {
+      for (const Hole& h : m) unnamed.push_back("S" + std::to_string(h.no));
+      continue;
+    }
+    for (std::size_t k = 1; k < m.size(); ++k)
+      if (m[k].at.Distance(m[k - 1].at) > 4.0 * s.sp) s.keep({segment(Pen::Text, m[k - 1].at, m[k].at)});
+  }
   for (const Row& r : rows)
     for (const std::vector<double>& p : nearestChains(s.axes(r.family), r.at))
       if (p.size() >= 2 && p.back() - p.front() > kPlaced)
@@ -382,7 +483,7 @@ void addSleeveMarks(const Document& document, View& view, Sheet& s, double half)
   const auto count = [&](int n) { return n == 0 ? std::string("入力済み") : "未入力 " + std::to_string(n) + " か所"; };
   view.calculationNotes.push_back("S1〜：配管が基礎を貫く所（" + std::to_string(shown) + " か所）。位置・高さ・径・補強筋は表「" + pipeSleeveTable(document).title +
                                   "」（径 " + count(noSize) + "・補強筋 " + count(noBars) + "）。" +
-                                  (unnamed.empty() ? std::string() : "図に番号の無い所：" + joinedWords(unnamed, 20, "、") + "。"));
+                                  (unnamed.empty() ? std::string() : kSleevesNotNamed + joinedWords(namesTogether(unnamed), 20) + "。"));
 }
 
 // Lane elevparts1: the tops of what is laid on the ground (耐圧盤・防湿コンクリート), in the middle of the plan and in a note. The
@@ -649,7 +750,7 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
         const gp_Pnt2d foot = P(at, edge + 2.5 * s.sp);
         if (!s.words(foot, mark, 6.0)) continue;
         s.keep(std::move(cut));
-        view.symbols.insert("foundation_section_mark");
+        view.symbols.insert(step ? "foundation_section_mark_2" : "foundation_section_mark");
         if (step) notes.push_back("F2 の断面は、構造詳細図（基礎の段差の断面）。");
         done = true;
         break;
@@ -1051,12 +1152,6 @@ void addSlopedTops(const Document& document, const ViewSpec& spec, View& view, c
   if (!all.empty()) view.calculationNotes.push_back("斜めの材の上端（いちばん高い角、同じ ±0 から）：" + all + "。垂木の当たりの欠きは 未入力。");
 }
 
-// 「447.8」, 「455」.
-std::string decimal(double v) {
-  const long long tenths = std::llround(v * 10.0);
-  return std::to_string(tenths / 10) + (tenths % 10 ? "." + std::to_string(tenths % 10) : "");
-}
-
 // Lane workset2 (例題J: two pitches, one 「@」 in the table, and no place for the first): where the rafters of each side of a roof
 // begin and how far they are apart, measured from the model.
 void addRafterPlaces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
@@ -1097,7 +1192,7 @@ void addRafterPlaces(const Document& document, const ViewSpec& spec, View& view,
     int others = 0;
     for (const auto& [step, n] : steps)
       if (std::abs(static_cast<double>(step) / 10.0 - pitch) > 1.0) others += n;
-    std::string words = std::string(r.axis == 0 ? "図の左右に並ぶ垂木（" : "図の上下に並ぶ垂木（") + s.gridNear(1 - r.axis, r.from) + "〜" + s.gridNear(1 - r.axis, r.to) + "）：" + (r.axis == 0 ? "左" : "下") + "の端 " + s.nameAt(r.axis, r.at.front()) + " から @" + decimal(pitch) +
+    std::string words = std::string(r.axis == 0 ? "図の左右に並ぶ垂木（" : "図の上下に並ぶ垂木（") + s.gridNear(1 - r.axis, r.from) + "〜" + s.gridNear(1 - r.axis, r.to) + "）：" + (r.axis == 0 ? "左" : "下") + "の端 " + s.nameAt(r.axis, r.at.front()) + " から @" + tenths(pitch) +
                         (others ? "（間隔の違う所 " + std::to_string(others) + " か所）" : "");
     if (std::find(each.begin(), each.end(), words) == each.end()) each.push_back(std::move(words));
   }
@@ -1380,15 +1475,31 @@ void addFrameElevationWork(const Document& document, const ViewSpec& spec, View&
 }
 }  // namespace
 
-std::string heightFromFloor(const Document& document, double z) {
-  const FloorLevel* nearest = nullptr;
+namespace {
+// From `level`, or the nearest FL when it is none.
+std::string heightFromFloor(const Document& document, double z, const FloorLevel* level) {
+  const FloorLevel* nearest = level;
   for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name) && (!nearest || std::abs(l.elevation - z) < std::abs(nearest->elevation - z))) nearest = &l;
+    if (!level && isFloorLevelName(l.name) && (!nearest || std::abs(l.elevation - z) < std::abs(nearest->elevation - z))) nearest = &l;
   if (!nearest) return {};
   const long long d = std::llround(z - nearest->elevation);
   std::string name = nearest->name;  // a frame's own level has the frame's name before it
   if (const auto space = name.rfind(' '); space != std::string::npos) name = name.substr(space + 1);
   return name + (d == 0 ? "±0" : (d > 0 ? "+" : "−") + thousands(std::abs(static_cast<double>(d))));
+}
+}  // namespace
+
+std::string heightFromFloor(const Document& document, double z) { return heightFromFloor(document, z, nullptr); }
+
+std::string heightInStorey(const Document& document, double z) {
+  const FloorLevel *under = nullptr, *ground = nullptr;
+  for (const FloorLevel& l : document.settings().levels) {
+    if (isFloorLevelName(l.name) && l.elevation <= z + 1.0 && (!under || l.elevation > under->elevation)) under = &l;
+    if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos && !ground) ground = &l;
+  }
+  if (under || !ground) return heightFromFloor(document, z, under);
+  const double d = z - ground->elevation;
+  return std::abs(d) < 0.5 ? std::string("GL±0") : "GL" + signedOffset(d);
 }
 
 void cutBeamsAtCrossings(const Document& document, const ViewSpec& spec, View& view) {

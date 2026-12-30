@@ -1089,7 +1089,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       dim(P(c - inner.stem / 2, inner.top), P(c + inner.stem / 2, inner.top), gp_Vec2d(0, seat - inner.top + U(12)));
       pitchOf(made.innerBars, -1e300, std::min(under - laid - U(8), widths));
       ink.names(innerNames, c + each + gap, namesInner, head, foots + U(6));
-      ink.words(P(c - each, foots - U(6)), "内部の立上り", 0, 1, 3.5);
+      ink.words(P(c - each, foots - U(6)), std::string("内部の立上り") + (works ? "（断面記号 F1 内部の立上り）" : ""), 0, 1, 3.5);  // lane drawfix2: as the plan marks it
       end = c + each + gap + namesInner;
       made.inner = true;
     }
@@ -1124,13 +1124,18 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
   notes.insert(notes.end(), pileNotes.begin(), pileNotes.end());
   if (hasInner && std::abs(inner.top - top) > 0.5)
     notes.push_back("内部の立上りの天端は外周より " + number(top - inner.top) + " mm 低い（土台の下はパッキン等で調整：照合していません）。");
-  std::string unset, check;
+  std::string unset, unshown, check;
   {
     outer.right = 900, outer.left = 0;
     const StemBars bars = stemBars(outer, rebar, false);
     inner.left = inner.right = 700, inner.at = 0;
     const StemBars more = hasInner ? stemBars(inner, rebar, false) : StemBars{};
-    for (const std::string& w : bars.unset) unset += (unset.empty() ? "" : "・") + w;
+    // Lane codereview15: the lengths a bar is bent and anchored by are the work's: on the application's sheet they are said as not
+    // shown, not counted as one of what an application has to say (its 「未完」 was one more for every house).
+    for (const std::string& w : bars.unset) {
+      std::string& to = works || w.find("かぶり") != std::string::npos ? unset : unshown;
+      to += (to.empty() ? "" : "・") + w;
+    }
     std::vector<std::string> all = bars.check;
     for (const std::string& w : more.check)
       if (std::find(all.begin(), all.end(), w) == all.end()) all.push_back(w);
@@ -1139,6 +1144,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     else notes.push_back("基礎計画（generate_foundation）の寸法と配筋の入力から描いた断面です。鉄筋は呼び名の数字を径として、かぶり厚さの入力の位置に描いています。");
   }
   if (!unset.empty()) notes.push_back("未入力：" + unset + "。図の形は絵のための物で、長さは示していません。");
+  if (!unshown.empty()) notes.push_back(unshown + "は、この図では示していません（図の形は絵のための物です）。");
   if (!check.empty()) notes.push_back("要確認：" + check + "。納まりは設計で決めます。");
   if (works) notes.push_back(groundWorkNote(document) + "幅はコンクリートと同じに描いています。根切りの余掘り・法面は 未入力。");
   std::optional<Made> made;

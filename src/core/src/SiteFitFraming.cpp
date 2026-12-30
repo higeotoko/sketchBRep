@@ -19,6 +19,8 @@
 #include "sbr/doc/Counted.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/Furnishing.h"
+#include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetAgreement.h"
@@ -298,6 +300,29 @@ void ceilingHatchFits(const Document& document, const Members& members, std::vec
   }
 }
 
+// --- lane workset3 (例題K 洗面脱衣室: a downlight's middle 48 mm from the hatch's edge): both holes are cut in one board ---
+void ceilingHatchLights(const Document& document, std::vector<SiteFit>& out) {
+  constexpr double kNear = 75.0;  // half a small downlight's hole and the hatch's frame; the drawing's guide, not a maker's or a law's
+  const auto devices = Modeler::devicesIn(document);
+  for (const auto& hatch : devices) {
+    if (hatch.kind != "ceiling_hatch") continue;
+    const double half = hatchSize(hatch.note) / 2;
+    for (const auto& d : devices) {
+      const LightDeviceKind* const kind = lightDeviceKind(d.kind);
+      if (!kind || kind->place != "ceiling" || std::abs(d.position.Z() - hatch.position.Z()) > 100.0) continue;
+      const double dx = std::abs(d.position.X() - hatch.position.X()) - half, dy = std::abs(d.position.Y() - hatch.position.Y()) - half;
+      const double away = std::hypot(std::max(dx, 0.0), std::max(dy, 0.0));
+      if (away >= kNear) continue;
+      Group g;
+      if (const Object* o = document.find(d.id)) g.add(*o, d.position);
+      if (g.ids.empty()) continue;
+      g.ids.push_back(hatch.id);
+      tell(out, "ceiling_hatch_light", g, kind->label + "（" + gridPlace(document, d.position) + "）の芯が、天井点検口の" + (dx < 0 && dy < 0 ? std::string("中にある") : "縁から " + whole(away) + " mm しか離れていない（照明の穴の大きさは品番で確かめる）"),
+           "照明か天井点検口をずらします");
+    }
+  }
+}
+
 // --- the edge of a stair's hole in the upper floor with no wall, no rail and no step at it ---
 void stairEdgeFits(const Document& document, std::vector<SiteFit>& out) {
   constexpr double kLow = 700.0, kNear = 200.0, kStep = 50.0, kRun = 600.0;
@@ -313,6 +338,8 @@ void stairEdgeFits(const Document& document, std::vector<SiteFit>& out) {
     const std::string kind = attr(o, "kind");
     // a wall, a low one too; a rail or a counter put there as a furnishing
     if ((kind != "wall" && kind != "furnishing") || !document.isVisible(o.id) || o.shape.IsNull()) continue;
+    // Not a paper holder, a mirror ... (lane codereview15): one in the middle of an open edge halved it, or left it out.
+    if (const auto f = kind == "furnishing" ? furnishingOf(document, o.id) : std::nullopt; f && furnishingSmall(f->spec.kind)) continue;
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid() || b.CornerMin().Z() > *floor + kLow || b.CornerMax().Z() < *floor + kLow) continue;
     guards.push_back({{b.CornerMin().X(), b.CornerMin().Y()}, {b.CornerMax().X(), b.CornerMax().Y()}});
@@ -463,6 +490,7 @@ void siteFitsOfTheFraming(const Document& document, std::vector<SiteFit>& out) {
     ceilingHatchFits(document, members, out);
     tatamiFits(document, members, out);
   }
+  ceilingHatchLights(document, out);
   stairEdgeFits(document, out);
   slopedCeilingFits(document, out);
   insulationLayerFits(document, out);
