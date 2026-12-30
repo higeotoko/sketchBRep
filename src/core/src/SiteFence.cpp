@@ -487,6 +487,10 @@ std::vector<std::vector<std::string>> fenceSpecificationRows(const Document& doc
       const std::string kind = f.status == "remove" ? "撤去" : f.status == "existing" ? "既存" :
                                f.structure == "fence" ? "フェンス" : "既存CB＋新設フェンス";
       rows.push_back({"塀" + name + "（" + kind + "）", "構造・高さ", c.summary, c.state, sheet});
+      if (f.status == "new" && f.structure == "fence" && (f.footingWidthMm > 0 || f.footingDepthMm > 0 || f.embedmentMm > 0)) {  // lane detailrest3
+        const auto part = [](const char* what, double v) { return what + (v > 0 ? mm(v) : std::string("未入力")); };
+        rows.push_back({"塀" + name + "（" + kind + "）", "基礎", part("幅 ", f.footingWidthMm) + "・" + part("丈 ", f.footingDepthMm) + "・" + part("根入れ ", f.embedmentMm), "", ""});
+      }
       continue;
     }
     const bool block = isBlock(f.structure);

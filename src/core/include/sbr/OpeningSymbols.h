@@ -22,6 +22,9 @@ namespace sbr::draw {
 //                   seen from the cut side) | horizontal (横すべり出し, hung at its top); opens outwards (the cut side).
 //   shutter / sliding_pocket / sliding_triple / hatch, "hung", "cover" (雨戸・窓シャッター): FittingExtras.h (lane fittings1)
 // "frame_depth" (枠の見込み) and "reveal" (ちり) mm, both optional and never assumed (lane detailrest2).
+// Lane detailrest3 (docs/lanes/detailrest3.md), all optional and never assumed: "frame_material" (枠の材, words); "undercut" (戸の下の
+// すき間 mm, over the 敷居・沓摺 or the floor); "threshold" none | shikii (敷居) | kutsuzuri (沓摺) with "threshold_height" (over the floor,
+// 0: level with it) and "threshold_width" (見込み); "casing" none | yes with "casing_width" (見付) and "casing_thickness".
 // Doors (a fitting other than window / projected): "transom" mm (lane frameinputs: 欄間付き扉), the height of the
 // fixed glass over the leaves, from the opening's top (a bar between; 0 = none).
 // "out" is the side the opening was cut from (its face normal), "in" the other side.
@@ -30,6 +33,13 @@ namespace sbr::draw {
 // leaf thickness (30 mm), track gap (20 mm), overlaps (25 / 50 mm) and glass gap (30 mm)
 // are drawing conventions, not product dimensions.
 Result<std::string> normalizeFitting(const std::string& fitting);
+// Lane detailrest3: what is given of these, in a person's words ("" when not; a size of one that is there: 「未入力」).
+struct FittingEdges {
+  std::string material, undercut, threshold, casing;
+  bool empty() const { return material.empty() && undercut.empty() && threshold.empty() && casing.empty(); }
+  std::string line(bool door) const;  // 「枠の材 杉、戸の下のすき間 10、敷居・沓摺 なし、ケーシング 未入力」; "" when nothing is given
+};
+FittingEdges fittingEdges(const std::string& fitting);
 
 // The kinds offered to people (label in Japanese, fitting JSON), "none" first.
 struct FittingChoice {

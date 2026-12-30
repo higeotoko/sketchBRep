@@ -410,6 +410,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   std::vector<draw::View::BracingMark> fixtureWords;
   std::vector<PipeWords> pipeWords;
   int drawn = 0, unplaced = 0, givenPlaces = 0, otherProduct = 0;  // lane refcompare5
+  int openReheat = 0;  // lane detailrest3
   if (spec.workInFull) paleServicesUnderlay(document, view);
   const double markHeight = textHeights(document).mark;
     // The boxes of the words on the plan (paper mm × unit; a character about its height wide) and of the services'
@@ -429,6 +430,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     }
     // Lane housefix2: each fixture's tap and drain marks as drawn (moved off the words), for its pipes to end at.
     std::map<ObjectId, std::pair<gp_Pnt2d, gp_Pnt2d>> fixtureMarks;
+    std::map<ObjectId, gp_Pnt2d> reheatMarks;  // lane detailrest3
     std::vector<gp_Pnt2d> deviceAt;  // docs/467 §5: every services symbol of this storey, with letters or not
     for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
       if (!mepSystemOf(d.kind).empty() && d.position.Z() >= lowest && d.position.Z() < nextFloor) deviceAt.push_back(uv(d.position));
@@ -474,8 +476,9 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     if (f.at.Distance(f.position) > 1.0 && (!tapAt || !drainAt)) fixtureEnds.push_back({uv(f.position), at, !tapAt, !drainAt});
     // The taps and the drain side by side at the fixture's centre (the fixture's own symbol is drawn by the plan); moved
     // off the words there (例題I: the bath's marks on the room's name 浴室), the first place near that is clear.
-    if (!tapAt || !drainAt || f.reheat) {
-      const double x0 = -2.4, x1 = 2.2, y0 = f.reheat ? -2.3 : -1.1, y1 = 1.1;
+    const bool looseReheat = f.reheat && !f.details.reheatAt;  // lane detailrest3: its place not given
+    if (!tapAt || !drainAt || looseReheat) {
+      const double x0 = -2.4, x1 = 2.2, y0 = looseReheat ? -2.3 : -1.1, y1 = 1.1;
       const auto clear = [&](const gp_Pnt2d& c) {
         return std::none_of(wordBoxes.begin(), wordBoxes.end(), [&](const auto& b) {
           return c.X() + x1 * unit > b.first.X() && c.X() + x0 * unit < b.second.X() && c.Y() + y1 * unit > b.first.Y() &&
@@ -507,8 +510,11 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     for (draw::Item& i : draw::mepSymbol("mep_mark:drain", drainMark, unit)) view.items.push_back(std::move(i));
     view.symbols.insert(tap);
     view.symbols.insert("mep_mark:drain");
-    if (f.reheat) {
-      for (draw::Item& i : draw::mepSymbol("mep_mark:reheat", gp_Pnt2d(at.X(), at.Y() - 1.6 * unit), unit)) view.items.push_back(std::move(i));
+    if (f.reheat || f.details.reheatAt) {
+      const gp_Pnt2d reheatMark = f.details.reheatAt ? uv(*f.details.reheatAt) : gp_Pnt2d(at.X(), at.Y() - 1.6 * unit);
+      reheatMarks[f.id] = reheatMark;
+      if (looseReheat) ++openReheat;
+      for (draw::Item& i : draw::mepSymbol("mep_mark:reheat", reheatMark, unit)) view.items.push_back(std::move(i));
       view.symbols.insert("mep_mark:reheat");
     }
     draw::View::BracingMark mark;
@@ -622,6 +628,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       else if (r.system == "vent") style.dash = 2, style.rgb = 0x008000;
       else if (r.system == "gas") style.pen = draw::Pen::Hidden, style.rgb = 0xA06000;
       else if (r.system == "power") style.dash = 2, style.rgb = 0x9000A0;
+      else if (r.system == "reheat") style.dash = 2, style.width = 0.35, style.rgb = 0xC00000;  // lane detailrest3
       if (r.system == "service" && spec.workInFull) style.dash = 1, style.width = 0.5;  // lane drawpolish3: not the 給湯管's line in black and white
       style.legend = legendOf(r.system);
       double longest = 0;
@@ -719,7 +726,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           const bool onDevice = std::any_of(deviceAt.begin(), deviceAt.end(), [&](const gp_Pnt2d& c) { return c.Distance(pa) < 2.5 * unit; });
           const bool here = aIn || bIn || (std::min(a.Z(), b.Z()) < lowest && std::max(a.Z(), b.Z()) >= nextFloor);
           // base500: a supply that goes on up beside the PS or under a fixture has no ○ of its own, and is still told.
-          const bool supply = r.system == "water" || r.system == "hot_water" || r.system == "service" || r.system == "gas";
+          const bool supply = r.system == "water" || r.system == "hot_water" || r.system == "service" || r.system == "gas" || r.system == "reheat";
           const bool hiddenRise = (onSymbol || onDevice) && supply && here && std::max(a.Z(), b.Z()) >= nextFloor;
           if ((onSymbol || onDevice) && !hiddenRise) continue;
           if (here && (!riser || (supply && !toldStorey && std::max(a.Z(), b.Z()) >= nextFloor))) {
@@ -773,7 +780,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       // storey's sheet, its ○ being under the fixture's marks (例題K: the 2nd storey 便器's 給水管). Its ○ goes beside them and a
       // line joins the two; a run drawn level here is joined from its end to the mark it is for.
       bool upright = false, fromBelow = false;
-      if (r.points.size() > 1 && (r.system == "water" || r.system == "service" || r.system == "hot_water" || r.system == "drain")) {
+      if (r.points.size() > 1 && (r.system == "water" || r.system == "service" || r.system == "hot_water" || r.system == "drain" || r.system == "reheat")) {
         const auto join = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
           draw::Item line = style;
           line.points = {a, b};
@@ -784,7 +791,9 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           const auto mark = fixtureMarks.find(start ? r.from : r.to);
           if (mark == fixtureMarks.end()) continue;
           const bool drain = r.system == "drain";
-          const gp_Pnt2d to = drain ? mark->second.second : mark->second.first;
+          const auto reheat = r.system == "reheat" ? reheatMarks.find(mark->first) : reheatMarks.end();
+          if (r.system == "reheat" && reheat == reheatMarks.end()) continue;
+          const gp_Pnt2d to = drain ? mark->second.second : r.system == "reheat" ? reheat->second : mark->second.first;
           const double radius = (drain ? 0.8 : 1.0) * unit;
           const gp_Pnt& end = start ? points.front() : points.back();  // (as moved to a kitchen's sink above: lane sheeteyes2)
           const gp_Pnt& next = start ? points[1] : points[points.size() - 2];
@@ -870,6 +879,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
                                       "は器具のまん中あたりに置いた印で、立ち上げの位置ではない。位置は器具の製品図・施工図による。");
     if (givenPlaces > 0)
       view.calculationNotes.push_back("位置を入れた水栓・排水（器具 " + std::to_string(givenPlaces) + " 台）は、その位置に描いた（寸法は" + std::string(kFixtureTableTitle) + "）。");
+    if (openReheat > 0)  // lane detailrest3
+      view.calculationNotes.push_back("未入力：追焚きの口の位置（浴室 " + std::to_string(openReheat) + " か所。□ は浴室のまん中あたりに置いた印）。");
     if (otherProduct > 0)
       view.calculationNotes.push_back("要確認：製品を変える前に入れた水栓・排水の位置のままの器具 " + std::to_string(otherProduct) + " 台。");
     const std::vector<LightDevice> devices = lightDevicesIn(document);
@@ -880,6 +891,41 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     view.calculationNotes.push_back((open.empty() ? std::string() : "未入力：" + open + "（描いていないだけで、工事が無いという意味ではない）。") + (anyOf(false) || anyOf(true) ? "照明・コンセント・エアコンの位置は電灯・コンセント図、" : "") +
                                     (hasAirDevices(document) ? "給気口・換気扇・レンジフードの位置と、ダクト・冷媒管は換気・空調図。" : "給気口・換気扇・レンジフードは未入力。"));
     if (drawn == 0 && deviceAt.empty() && pipeWords.empty()) view.calculationNotes.push_back("この階に、給排水の器具・電気の設備・配管の入力は無い。");
+  }
+  if (spec.workInFull) {  // lane detailrest3: where a pipe goes through the structure, ringed and numbered as the table has it
+    std::vector<PipeClash> here;
+    for (PipeClash& c : pipeClashes(document))
+      if (c.at.Z() >= lowest && c.at.Z() < nextFloor) here.push_back(std::move(c));
+    // Those in one place on the plan (pipes side by side, or one over another) are one ring with their numbers: 「当8・16」「当25〜27」.
+    std::vector<std::pair<gp_Pnt2d, std::vector<int>>> places;
+    for (const PipeClash& c : here) {
+      const gp_Pnt2d p = uv(c.at);
+      const auto same = std::find_if(places.begin(), places.end(), [&](const auto& q) { return q.first.Distance(p) < 2.0 * unit; });
+      if (same == places.end()) places.push_back({p, {c.number}});
+      else same->second.push_back(c.number);
+    }
+    for (const auto& [p, numbers] : places) {
+      draw::Item circle;
+      circle.kind = draw::Item::Kind::Arc, circle.pen = draw::Pen::Visible, circle.width = 0.35, circle.rgb = 0xD00000;
+      circle.centre = p, circle.radius = 1.3 * unit, circle.start = 0, circle.sweep = 2 * 3.14159265358979;
+      view.items.push_back(circle);
+      draw::View::BracingMark mark;
+      mark.at = mark.target.emplace(p);
+      mark.text = "当";
+      for (std::size_t i = 0; i < numbers.size();) {
+        std::size_t to = i + 1;
+        while (to < numbers.size() && numbers[to] == numbers[to - 1] + 1) ++to;
+        if (i) mark.text += "・";
+        mark.text += std::to_string(numbers[i]);
+        if (to - i > 2) mark.text += "〜" + std::to_string(numbers[to - 1]);
+        else if (to - i == 2) mark.text += "・" + std::to_string(numbers[i + 1]);
+        i = to;
+      }
+      mark.height = markHeight;
+      fixtureWords.push_back(mark);
+    }
+    if (!here.empty())
+      view.calculationNotes.push_back("要確認：配管が構造に当たる所 " + std::to_string(here.size()) + " か所：" + pipeClashGroups(here) + "。赤い○と「当」の番号。どこで何を決めるかは「" + kPipeClashTitle + "」。");
   }
   if (spec.workInFull) placeServiceWords(pipeWords, fixtureWords, markHeight, unit, view);  // lane sitefix2 (A-9)
   // The points with words in their symbols: the plan's lines kept out of them.
@@ -947,6 +993,7 @@ draw::Table fixtureTable(const Document& document) {
         to += (to.empty() ? "" : "／") + lead + fixtureOutletText(o, height) + (o.empty() ? "" : look);
       };
       add(taps, f.details.tap, true);
+      if (f.reheat || !f.details.reheat.empty()) taps += "、追焚きの口 " + fixtureOutletText(f.details.reheat, true) + (f.details.reheat.empty() ? "" : look);  // lane detailrest3
       add(drains, f.details.drain, false);
     }
     std::string places;

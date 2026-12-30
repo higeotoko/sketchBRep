@@ -373,8 +373,9 @@ draw::Table exteriorTable(const Document& document) {
   }
   const SiteDrainage drainage = siteDrainageOf(document);
   const bool sized = hasBasinSizes(drainage);
+  int walls = 0;  // lane detailrest3: 擁壁1 …, as the plan and the section name them
   for (const RetainingWall& w : drainage.walls)
-    t.rows.push_back({"―", std::string("擁壁（") + (w.existing ? "既存" : "新設") + "）", w.structure.empty() ? "未入力" : w.structure,
+    t.rows.push_back({"擁壁" + std::to_string(++walls), std::string("擁壁（") + (w.existing ? "既存" : "新設") + "）", w.structure.empty() ? "未入力" : w.structure,
                       "長さ " + mm(length(w.points)), w.heightMm > 0 ? "H=" + mm(w.heightMm) : "H 未入力", w.note.empty() ? "―" : w.note});
   for (const auto& [kind, mark] : std::vector<std::pair<const char*, const char*>>{{"sewage_basin", "汚"}, {"rain_basin", "雨"}, {"public_basin", "公"}, {"manhole", "M"}}) {
     int count = 0;
@@ -594,6 +595,11 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
                              [](const std::string& n) { return std::none_of(keep.begin(), keep.end(), [&](const std::string& k) { return n.rfind(k, 0) == 0; }); }),
               notes.end());
   view.siteGroundTable.reset();
+  // Lane detailrest3: the 擁壁 numbered as the 外構表 and the section have them (Drawing.cpp writes them in their order).
+  int walls = 0;
+  const std::string wallWord = "擁壁（";
+  for (draw::View::BracingMark& m : view.bracingMarks)
+    if (m.text.rfind(wallWord, 0) == 0) m.text = "擁壁" + std::to_string(++walls) + m.text.substr(wallWord.size() - 3);
 
   std::vector<Loop> loops(works.works.size()), solid;
   for (const FloorLevel& l : document.settings().levels)
@@ -904,7 +910,8 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
   else
     notes.push_back("計画高：未入力");
   if (fallen) notes.push_back("地面の矢印と 1/n：近い 2 点の高さの差と距離から出した勾配（矢の先が低い。人が入れた勾配ではない）");
-  if (const auto sections = exteriorSectionSheets(document); !sections.empty()) notes.push_back("塀・門の断面は「" + std::string(kExteriorSectionTitle) + "」");
+  if (const auto sections = exteriorSectionSheets(document); !sections.empty())
+    notes.push_back(sections.front().name == kExteriorSectionTitle ? "塀・門の断面は「" + sections.front().name + "」" : "塀・門・擁壁の断面は「" + sections.front().name + "」");
   std::string none, open;
   const auto join = [](std::string& to, const std::string& more) { to += (to.empty() ? "" : "・") + more; };
   for (const auto& [code, name] : exteriorKinds()) {

@@ -400,6 +400,8 @@ JoinerySpecWords joinerySpecWords(const std::vector<const OpeningRow*>& openings
   item("網戸", &OpeningRow::screen, [](const OpeningRow& o) {
     return !o.inner && o.sashWay.rfind("FIX", 0) != 0 && (o.kind == "window" || o.fittingType.rfind("sliding", 0) == 0);
   });
+  // Lane detailrest3: 枠まわり, asked of a door between rooms (a sash's is its maker's).
+  item("枠まわり", &OpeningRow::edges, [](const OpeningRow& o) { return o.inner && o.kind == "door"; });
   item("備考", &OpeningRow::joineryNote, [](const OpeningRow&) { return false; });
   return out;
 }

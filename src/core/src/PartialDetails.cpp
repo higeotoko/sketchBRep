@@ -150,6 +150,9 @@ struct FittingHere {
   std::vector<std::pair<gp_Pnt, gp_Pnt>> symbol;  // the plan symbol's lines (its arcs in short pieces)
   std::string words;  // 「枠の見付 30、ガラスの厚さ 未入力」
   std::string face, depth, reveal;  // the frame's, as given ("" when not)
+  draw::FittingEdges edges;  // lane detailrest3
+  double undercut = 0, sillUp = 0, sillWide = 0, casingWide = 0, casingThick = 0;  // the gap under the leaf and the 敷居's height, where both are drawn (0: not given)
+  bool casingDrawn = false, sillDrawn = false;
 };
 FittingHere fittingHere(const Document& document, const OpeningRow& row, double z) {
   FittingHere out;
@@ -173,6 +176,15 @@ FittingHere fittingHere(const Document& document, const OpeningRow& row, double 
     if (has(part)) out.words += (out.words.empty() ? "" : "、") + std::string(name) + " " + (own.contains(key) && own.at(key).is_number() ? mm(own.at(key).get<double>()) : "未入力");
   for (const auto& [key, to] : {std::pair{"frame", &out.face}, std::pair{"frame_depth", &out.depth}, std::pair{"reveal", &out.reveal}})
     if (own.contains(key) && own.at(key).is_number()) *to = mm(own.at(key).get<double>());
+  {  // lane detailrest3
+    const auto size = [&](const char* key) { return own.contains(key) && own.at(key).is_number() ? own.at(key).get<double>() : 0.0; };
+    out.edges = draw::fittingEdges(own.dump());
+    out.undercut = size("undercut");
+    out.sillDrawn = size("threshold_height") > 0 && size("threshold_width") > 0 && row.sill < 1.0;
+    out.sillWide = size("threshold_width"), out.casingWide = size("casing_width"), out.casingThick = size("casing_thickness");
+    out.sillUp = row.sill < 1.0 ? size("threshold_height") : 0.0;
+    out.casingDrawn = size("casing_width") > 0 && size("casing_thickness") > 0 && !row.shape().raked();
+  }
   if (!out.depth.empty()) out.words += (out.words.empty() ? "" : "、") + std::string("枠の見込み ") + out.depth;
   if (!out.reveal.empty()) out.words += (out.words.empty() ? "" : "、") + std::string("ちり ") + out.reveal;
   return out;
@@ -1168,11 +1180,21 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
   }
   top.view.members.push_back({gp_Pnt2d((f0 + f1) / 2, -kInto * 0.5), std::string(inner ? "戸 " : "サッシ ") + best->mark + (best->fitting.empty() ? "" : " " + best->fitting)});
 
-  // The jambs, looking down with the outside at the bottom.
   // (Lane slopewin1: under both ends of a top edge that is not level.)
   const double lowEnd = std::min(best->shape().leftHeight(), best->shape().rightHeight());
   const double cutZ = best->bottom + (lowEnd > 100.0 ? lowEnd : best->height) / 2;
   const FittingHere fitting = fittingHere(d.document, row, cutZ);
+  // Lane detailrest3: the foot of a door by what is given: the 敷居・沓摺 named, the gap under the leaf measured.
+  if (inner) {
+    const double foot = low.vOf(best->bottom);
+    if (fitting.sillDrawn)
+      low.view.members.push_back({gp_Pnt2d((f0 + f1) / 2, foot + fitting.sillUp / 2), fitting.edges.threshold.substr(0, fitting.edges.threshold.find("（")) + " " + mm(fitting.sillUp) + "×" + mm(fitting.sillWide)});
+    if (fitting.casingDrawn) top.view.members.push_back({gp_Pnt2d(f1 + fitting.casingThick / 2, top.vOf(best->bottom + best->height) + fitting.casingWide / 2), "ケーシング " + mm(fitting.casingWide) + "×" + mm(fitting.casingThick)});
+    if (fitting.undercut > 0)
+      low.dimension(gp_Pnt2d(f0, foot + fitting.sillUp), gp_Pnt2d(f0, foot + fitting.sillUp + fitting.undercut), gp_Vec2d(-12.0 * sp, 0), mm(fitting.undercut));
+  }
+
+  // The jambs, looking down with the outside at the bottom.
   const gp_Dir right(w.in.Crossed(gp_Vec(0, 0, 1)));
   const auto jamb = [&](double sign) {
     const gp_Pnt corner = w.a.Translated(w.along * (s + sign * best->width / 2));
@@ -1293,18 +1315,35 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
     });
     if (!over) t.rows.push_back({"戸の上の下地（まぐさ）", "未入力（モデルに無い）"});
     const auto part = [](const char* name, const std::string& value) { return std::string(name) + " " + (value.empty() ? "未入力" : value); };
-    t.rows.push_back({"枠（材・見付・見込み・ちり）", fitting.face.empty() && fitting.depth.empty() && fitting.reveal.empty()
+    t.rows.push_back({"枠（材・見付・見込み・ちり）", fitting.face.empty() && fitting.depth.empty() && fitting.reveal.empty() && fitting.edges.material.empty()
                                                           ? std::string("未入力")
-                                                          : "材 未入力・" + part("見付", fitting.face) + "・" + part("見込み", fitting.depth) + "・" + part("ちり", fitting.reveal)});
+                                                          : (fitting.edges.material.empty() ? std::string("材 未入力") : "材 " + fitting.edges.material) + "・" + part("見付", fitting.face) + "・" + part("見込み", fitting.depth) + "・" + part("ちり", fitting.reveal)});
+    t.rows.push_back({"戸の下のすき間", orNot(fitting.edges.undercut)});  // lane detailrest3
+    t.rows.push_back({"敷居・沓摺", orNot(fitting.edges.threshold)});
+    t.rows.push_back({"ケーシング", orNot(fitting.edges.casing)});
     t.rows.push_back({"丁番・引手・錠・戸当たり", "未入力"});
     if (!fitting.words.empty()) t.rows.push_back({"枠と戸の寸法（入力）", fitting.words});
-    t.notes.push_back("枠は位置を示す四角で、断面の形（戸当たり・決り）ではありません。ケーシング・戸の下のすき間・敷居の形はモデルに無いので描いていません（建具の姿図と、建具店の納まり図によります）。");
+    // Lane detailrest3: what is drawn by its sizes, and what of the three is not.
+    std::string drawn, left;
+    const auto to = [](std::string& w, const char* name) { w += (w.empty() ? "" : "・") + std::string(name); };
+    if (!fitting.edges.undercut.empty()) to(drawn, "戸の下のすき間");
+    else to(left, "戸の下のすき間");
+    const auto drawnOr = [&](bool is, const std::string& given, const char* name) {
+      if (given != "なし") to(is ? drawn : left, name);
+    };
+    drawnOr(fitting.sillDrawn, fitting.edges.threshold, "敷居・沓摺");
+    drawnOr(fitting.casingDrawn, fitting.edges.casing, "ケーシング");
+    t.notes.push_back("枠は位置を示す四角で、断面の形（戸当たり・決り）ではありません。" +
+                      (drawn.empty() ? std::string() : drawn + "は、入れた寸法の四角で描いています" + (fitting.casingDrawn ? "（ケーシングは枠の外側に付けた。枠との重なりは建具店の納まり図による）。" : "。")) +
+                      (left.empty() ? std::string() : left + "は大きさが未入力なので描いていません。") + "丁番などは建具の姿図と、建具店の納まり図によります。");
     out.view = std::move(view);
     extent(out.view);
     return out;
   }
   t.rows.push_back({"ガラス", orNot(best->glass)});
   if (!fitting.words.empty()) t.rows.push_back({"枠・框・ガラスの寸法（入力）", fitting.words});
+  if (!fitting.edges.material.empty() || !fitting.edges.casing.empty())  // lane detailrest3
+    t.rows.push_back({"枠の材・ケーシング（入力）", "材 " + orNot(fitting.edges.material) + "、ケーシング " + orNot(fitting.edges.casing)});
   if (!best->fireSpec.empty()) t.rows.push_back({"防火設備", best->fireSpec});
   t.rows.push_back({"外壁の断熱", orNot(Modeler::insulationText(*w.object))});
   t.notes.push_back("サッシの枠と框は位置を示す四角です。製品の断面の形、防水紙・防水テープ・シーリング、額縁の納まりはモデルに無いので描いていません（サッシの製造者の納まり図によります）。");
@@ -1575,6 +1614,12 @@ std::optional<PartialDetail> entrance(const Details& d) {
       groundLine(d, m, -620.0, -520.0);
       brokenEdge(m, kAbove, -200.0, 200.0);
       t.rows.push_back({"玄関の戸", r.mark + "　" + orNot(r.fitting) + "　幅 " + mm(r.width) + "×高さ " + mm(r.height) + "　品番 " + orNot(r.product)});
+      // Lane detailrest3: its 沓摺 and what is under the leaf, as given.
+      const FittingHere own = fittingHere(d.document, r, r.bottom + 100.0);
+      t.rows.push_back({"沓摺・戸の下のすき間", own.edges.threshold.empty() && own.edges.undercut.empty()
+                                                    ? std::string("未入力")
+                                                    : "沓摺 " + orNot(own.edges.threshold) + "、すき間 " + orNot(own.edges.undercut)});
+      if (own.sillDrawn) m.view.members.push_back({gp_Pnt2d(0, m.vOf(r.bottom) + own.sillUp / 2), own.edges.threshold.substr(0, own.edges.threshold.find("（"))});
       t.rows.push_back({"戸の下端", fl + signedMm(r.bottom - e.floorZ) + (std::abs(r.bottom - e.top()) < 0.5 ? "（土間と同じ高さ）" : "（土間から " + signedMm(r.bottom - e.top()) + "）")});
       bool porch = false;
       for (const PorchInfo& p : porchesIn(d.document)) {
@@ -1621,7 +1666,7 @@ std::optional<PartialDetail> entrance(const Details& d) {
       title(view, 80.0, bottom - 9.0 * scale, "b 上がり框（断面）");
       t.rows.push_back({"玄関の戸", "未入力（土間に面した外の戸がモデルに無い）"});
     }
-    t.notes.push_back("くつずり・戸の枠の断面、框の留め方、タイルと下地モルタルの厚さ、気密・防水の納まりはモデルに無いので描いていません。土間の仕上げの上端は、仕上げの厚さが決まってから確かめます。");
+    t.notes.push_back("くつずり・戸の枠の断面の形（入れた高さと見込みの四角は描く）、框の留め方、タイルと下地モルタルの厚さ、気密・防水の納まりはモデルに無いので描いていません。土間の仕上げの上端は、仕上げの厚さが決まってから確かめます。");
     view.calculationNotes.push_back("a と b は別々の所の断面（キープラン）。高さはどちらも同じ線にそろえています。土間の高さはコンクリートの上端。");
     out.view = std::move(view);
     extent(out.view);

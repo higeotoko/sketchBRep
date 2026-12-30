@@ -153,6 +153,7 @@ struct FixturePlumbing {
   // Lane detailrest2: where a pipe to its tap and one from its drain end: the place given, else as before (`at`).
   gp_Pnt tapEnd() const { return details.tapAt.value_or(at); }
   gp_Pnt drainEnd() const { return details.drainAt.value_or(at); }
+  gp_Pnt reheatEnd() const { return details.reheatAt.value_or(at); }  // lane detailrest3
 };
 // The drainage points that take a fixture's drain (汚水ます・公共ます・マンホール; not 雨水ます), with their names.
 struct DrainBasin {
@@ -266,7 +267,8 @@ struct PipeRun {
   double length = 0;             // mm along the line
   double run = 0, drop = 0;      // horizontal length and the fall from the first point to the last (mm)
 };
-// pipeSystems(), power (電気配線) and, lane refcompare5, duct (ダクト) and refrigerant (冷媒管).
+// pipeSystems(), power (電気配線) and, lane refcompare5, duct (ダクト) and refrigerant (冷媒管); lane detailrest3, reheat
+// (追焚き管: the pair from the heater to a bath's 循環口, one run for the two).
 const std::vector<std::pair<std::string, std::string>>& runSystems();
 // Lane refcompare5: a duct or a refrigerant line: on the 換気・空調図 (AirPlan.h) only, never on the services plans.
 bool isAirRun(const std::string& system);
@@ -274,6 +276,26 @@ std::string runSystemLabel(const std::string& system);
 std::vector<PipeRun> pipeRunsIn(const Document& document);
 std::vector<PipeRun> serviceRunsIn(const Document& document);  // lane refcompare5: those of the services plans (isAirRun left out)
 bool isPipeRun(const Object& object);
+std::optional<double> pipeDiameterOf(const std::string& size);  // 「75φ」「VP100」「20A」: its number (mm)
+
+// Lane detailrest3 (PipeClash.cpp): a place where a pipe's way (not the cables, ducts and refrigerant lines) goes through the
+// foundation's stem, a column, a beam or a bearing wall. Named only: no way is changed, nothing of the structure is judged.
+struct PipeClash {
+  int number = 0;              // 当1 …: on the services plans and in the table
+  ObjectId run, member;        // member: empty for a bearing wall (an interval of the wall calculation)
+  std::string kind;            // stem / column / beam / bearing_wall
+  std::string pipe, way;       // 「排水管 75φ」, 「洗面台（洗面室） → 汚1」
+  std::string memberWords, place, height, decide;  // 「土台」, on the grid, 「1FL−100」 (the centre line), what is to be decided
+  gp_Pnt at;
+  double inside = 0;           // mm of the centre line in it; 0: only the pipe's side is
+  bool sized = false;          // the pipe's size is given (else its centre line alone was looked at)
+};
+std::vector<PipeClash> pipeClashes(const Document& document, const ObjectId& only = {});  // only: one run's
+std::string pipeClashWords(const PipeClash& clash);  // 「土台（X3・Y2、1FL−100）」
+std::string pipeClashSummary(const std::vector<PipeClash>& clashes, std::size_t most);  // each named with its place
+std::string pipeClashGroups(const std::vector<PipeClash>& clashes);  // 「排水管 75φと基礎の立上り（当1〜当7）、…」: a sheet's note
+inline constexpr const char* kPipeClashTitle = "配管と構造の当たり";
+draw::Table pipeClashTable(const Document& document);  // the construction set's; no rows: none
 
 struct PipeRunInput {
   std::string system;

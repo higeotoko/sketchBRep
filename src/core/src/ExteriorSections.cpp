@@ -11,6 +11,7 @@
 #include "MarkPlacing.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ExteriorWorks.h"
+#include "sbr/doc/SiteDrainage.h"  // lane detailrest3
 #include "sbr/doc/SiteFence.h"
 #include "sbr/draw/Drawing.h"
 
@@ -164,8 +165,10 @@ std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
     open.push_back(f.embedmentMm > 0 ? "基礎の丈" : f.footingDepthMm > 0 ? "基礎の根入れ" : "基礎");
   }
   if (fenced) {
-    p.line(0, f.structure == "cb_fence" ? wallTop : 0, 0, top, fencePen, Pen::Visible, 1);
+    // (Lane detailrest3: a fence alone goes down to its footing, whose top may be under the ground.)
+    p.line(0, f.structure == "cb_fence" ? wallTop : footing ? std::min(footTop, 0.0) : 0, 0, top, fencePen, Pen::Visible, 1);
     p.line(-1.5 * sp, top, 1.5 * sp, top, fencePen);
+    if (footing && !walled) open.push_back("基礎の並び（続いた基礎か、柱ごとか）");
     open.push_back("フェンスの支柱と製品");
   }
   const double groundEdge = kSide * sp;  // (the words led out go on past it)
@@ -208,6 +211,33 @@ std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
     for (const std::string& o : open) words += (words.empty() ? "" : "・") + o;
     c.said.push_back("未入力：" + words);
   }
+  return c;
+}
+
+// Lane detailrest3: a 擁壁 by its height, the one size kept of it: its face on the low side, its top broken off (no thickness), its foot
+// broken off in the ground. The ground it holds up has no height given: a chain line at the top, and said so.
+std::optional<Cell> retainingCell(const RetainingWall& w, double sp) {
+  if (w.heightMm <= 0) return std::nullopt;
+  Cell c;
+  Page p{c.items};
+  const double pen = w.existing ? 0.18 : 0.5, foot = -5.0 * sp, back = -7.0 * sp, edge = kSide * sp;
+  c.title = (w.structure.empty() ? std::string("擁壁") : w.structure) + (w.existing ? "（既存）" : "");
+  c.left = c.right = edge;
+  c.top = w.heightMm, c.bottom = foot;
+  p.line(0, foot, 0, w.heightMm, pen);
+  p.line(back, w.heightMm, 0, w.heightMm, pen);
+  p.broken(back, w.heightMm - 9.0 * sp, w.heightMm, sp);
+  const double m = foot;  // the foot's break lies across it
+  p.line(back, m, back / 2 - 1.0 * sp, m), p.line(back / 2 - 1.0 * sp, m, back / 2 - 0.4 * sp, m + 1.0 * sp),
+      p.line(back / 2 - 0.4 * sp, m + 1.0 * sp, back / 2 + 0.4 * sp, m - 1.0 * sp), p.line(back / 2 + 0.4 * sp, m - 1.0 * sp, back / 2 + 1.0 * sp, m), p.line(back / 2 + 1.0 * sp, m, 0, m);
+  p.line(0, 0, edge, 0, 0.35);
+  for (double x = 1.0 * sp; x < edge - 0.5 * sp; x += 2.5 * sp) p.line(x, 0, x - 1.0 * sp, -1.0 * sp);
+  p.line(-edge, w.heightMm, back, w.heightMm, 0.18, Pen::Visible, 1);
+  upright(c, 0, 0, w.heightMm, 8.0 * sp, sp);
+  if (!w.note.empty()) c.said.push_back("備考：" + w.note);
+  if (w.existing) return c;
+  c.said.push_back("未入力：" + std::string(w.structure.empty() ? "構造・" : "") +
+                   "高い側の地盤の高さ（鎖線は天端の高さ）・天端と底の厚さ・底版・根入れ・鉄筋・水抜き穴と裏込め");
   return c;
 }
 
@@ -319,13 +349,15 @@ std::vector<ExteriorSectionSheet> exteriorSectionSheets(const Document& document
   const SiteFences fences = siteFencesOf(document);
   const ExteriorWorks works = exteriorWorksOf(document);
   const auto marks = exteriorMarks(works);
+  const SiteDrainage drainage = siteDrainageOf(document);
+  bool walls = false;
   // One scale for the sheet: 1:20, smaller when the highest does not fit.
   double sp = 20.0;
   std::vector<Cell> cells;
   std::string undrawn;
   for (const double scale : {20.0, 30.0, 50.0}) {
     sp = scale;
-    cells.clear(), undrawn.clear();
+    cells.clear(), undrawn.clear(), walls = false;
     const auto put = [&](const std::string& mark, std::optional<Cell> made) {
       if (!made) {
         undrawn += (undrawn.empty() ? "" : "・") + mark;
@@ -344,6 +376,8 @@ std::vector<ExteriorSectionSheet> exteriorSectionSheets(const Document& document
         if (auto made = fenceCell(f, sp); made || f.status == "new") put("塀" + std::to_string(i + 1), std::move(made));
     for (std::size_t i = 0; i < works.works.size(); ++i)
       if (const ExteriorWork& w = works.works[i]; w.status == "new" && (w.kind == "gate" || w.kind == "gate_post")) put(marks[i], workCell(w, sp));
+    for (std::size_t i = 0; i < drainage.walls.size(); ++i)  // lane detailrest3
+      if (auto made = retainingCell(drainage.walls[i], sp); made || !drainage.walls[i].existing) walls = walls || made, put("擁壁" + std::to_string(i + 1), std::move(made));
     if (std::all_of(cells.begin(), cells.end(), [&](const Cell& c) { return (c.top - c.bottom) / sp < 120.0 && (c.left + c.right) / sp < kPaperWidth; })) break;
   }
   if (cells.empty()) return out;
@@ -402,7 +436,7 @@ std::vector<ExteriorSectionSheet> exteriorSectionSheets(const Document& document
     v.spec.paperScale = v.spec.hatchScale = sp;
     v.spec.annotations = v.spec.grid = v.spec.levels = false;
     v.spec.withoutSite = true;
-    v.spec.title = s.name = std::string(kExteriorSectionTitle) + (k ? " " + std::to_string(k + 1) : std::string());
+    v.spec.title = s.name = std::string(walls ? kExteriorSectionWallTitle : kExteriorSectionTitle) + (k ? " " + std::to_string(k + 1) : std::string());
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     for (const Item& i : v.items)
       for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
@@ -410,6 +444,7 @@ std::vector<ExteriorSectionSheet> exteriorSectionSheets(const Document& document
     v.calculationNotes = {"符号は外構図・外構表と同じ。人が入れた寸法だけを描いた図で、「未入力」の物は、造る前に決める。",
                           "高さは塀の足元の低い側の地盤（擁壁の上は天端）から。鉄筋は径と間隔を示す印で、位置と継手は配筋の図による。",
                           "塀の決まり（令第61条・第62条の8）との比べは仕様表・申請の確かめ。構造が足りる事を示す図ではない。"};
+    if (walls) v.calculationNotes.push_back("擁壁の高さは、入れた値を低い側の地盤から天端までとして描いた。擁壁が土を支えられるかは、この図では分からない（未評価。擁壁の構造図・許可や確認の図書による）。");
     if (!undrawn.empty()) v.calculationNotes.push_back("高さか大きさが未入力で、描いていない物：" + undrawn + "。");
   }
   return out;
