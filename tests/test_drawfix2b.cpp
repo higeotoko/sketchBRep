@@ -203,7 +203,8 @@ TEST_F(DrawFix2b, TheApplicationsCheckCountsItsOwn) {
   ASSERT_TRUE(std::any_of(fits.begin(), fits.end(), [](const SiteFit& f) { return f.kind == "sleeve_near" && f.workOnly; }));
   const auto count = [&](const char* purpose) {
     int n = 0;
-    for (const json& f : ok("check_drawing_set", {{"purpose", purpose}}).at("model")) n += f.value("kind", "") == "sleeve_near";
+    const json checked = ok("check_drawing_set", {{"purpose", purpose}});
+    for (const json& f : checked.at("model")) n += f.value("kind", "") == "sleeve_near";
     return n;
   };
   EXPECT_EQ(count("submit"), 0);
