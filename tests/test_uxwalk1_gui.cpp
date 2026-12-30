@@ -24,6 +24,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -69,7 +70,7 @@ bool inDialog(MainWindow& w, const char* action, const std::function<void(QDialo
   QTimer timer;
   QObject::connect(&timer, &QTimer::timeout, [&] {
     auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-    if (!d) return;
+    if (!d || qobject_cast<QProgressDialog*>(d)) return;  // the wait before a window is not the window
     timer.stop();
     seen = true;
     step(d);
@@ -502,7 +503,7 @@ class GuiUxWalk1 : public QObject {
     bool seen = false;
     QTimer::singleShot(0, &w, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!d) return;
+      if (!d || qobject_cast<QProgressDialog*>(d)) return;  // the wait before a window is not the window
       seen = true;
       auto* frames = d->findChild<QComboBox*>(s8("foundationSourceFrame"));
       QVERIFY(!frames->currentData().toString().isEmpty());
@@ -542,7 +543,7 @@ class GuiUxWalk1 : public QObject {
     bool seen = false;
     QTimer::singleShot(200, &w, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!d) return;
+      if (!d || qobject_cast<QProgressDialog*>(d)) return;  // the wait before a window is not the window
       seen = true;
       auto* others = d->findChild<QCheckBox*>(s8("openingPerformanceOthers"));
       QVERIFY2(others->isVisible() && !others->isChecked() && others->text().contains(s8("2 か所")), qPrintable(others->text()));
@@ -600,7 +601,7 @@ class GuiUxWalk1 : public QObject {
     bool seen = false;
     QTimer::singleShot(200, &w, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!d) return;
+      if (!d || qobject_cast<QProgressDialog*>(d)) return;  // the wait before a window is not the window
       d->findChild<QDoubleSpinBox*>(s8("openingUValue"))->setValue(2.33);
       d->findChild<QLineEdit*>(s8("openingPerformanceSource"))->setText(s8("カタログ"));
       d->findChild<QComboBox*>(s8("openingFrame"))->setCurrentIndex(chosen);
