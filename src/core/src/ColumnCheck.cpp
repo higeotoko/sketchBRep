@@ -519,6 +519,17 @@ AnchorSpec anchorSpecOf(const StructuralSpecs& s, double columnWidth) {
   return a;
 }
 
+AnchorRod sillAnchorRod(const AnchorSpec& spec, double seat, double dia) {
+  namespace hw = draw::hardware;
+  AnchorRod r;
+  r.embed = spec.sillEmbed;
+  const double needed = r.embed + seat + spec.washerThick + hw::nutHeight(dia) + 3, sold = hw::anchorLength(dia, needed);
+  r.sold = sold > 0;
+  r.length = r.sold ? sold : std::ceil((needed + 5) / 10) * 10;
+  r.over = r.length - r.embed - seat;
+  return r;
+}
+
 AnchorSpec anchorSpecOf(const Document& document) {
   std::map<int, int> widths;
   double lowest = 1e300;

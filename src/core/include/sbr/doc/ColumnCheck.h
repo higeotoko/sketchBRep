@@ -172,6 +172,10 @@ struct AnchorSpec {
 // 「W4.5×40」 as its thickness and width; false: not read so.
 bool anchorWasherSize(const std::string& text, double* thick, double* wide);
 AnchorSpec anchorSpecOf(const StructuralSpecs& specs, double columnWidth);
+// The sill's M12 bolt as one rod, for the model's solid and every drawing (lane jointdraw2): `seat` is the sill's top over the
+// foundation's top; `over`: how far its end stands over the sill. The shortest length sold that reaches, else what is needed.
+struct AnchorRod { double embed = 0, length = 0, over = 0; bool sold = false; };
+AnchorRod sillAnchorRod(const AnchorSpec& spec, double seat, double dia = 12);
 AnchorSpec anchorSpecOf(const Document& document);  // the first storey's columns, the width most of them have
 inline constexpr char kAnchorExample[] = "標準の例は Zマーク表示金物の公開の仕様（M12 埋込み 250、M16 埋込み 360、引き寄せ金物は柱の面から 40）";
 draw::Table structuralSpecTable(const Document& document);
