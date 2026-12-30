@@ -2045,7 +2045,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
         out.push_back({"開口を通る柱・間柱・筋かい", "要確認",
                        "壁の開口の中を通る柱・間柱・筋かい " + std::to_string(through.size()) + " 本（" + where +
                            "）。架構を開口より先に作った時や、開口を後から動かした時に残ります。\n"
-                           "木造 › 木造架構を作成・作り直し で架構を作り直すと、開口のある壁を全部見て組み直します（間柱は開口で切られ、まぐさ・窓台が入る。"
+                           "ツール › 木造 › 木造架構を作成・作り直し で架構を作り直すと、開口のある壁を全部見て組み直します（間柱は開口で切られ、まぐさ・窓台が入る。"
                            "AI は generate_frame の opening_hosts に開口のある壁）。または柱の位置を見直します。" +
                            (inPanel > 0 ? "\nうち " + std::to_string(inPanel) + " 本は耐力壁の面材を留める間柱です。作り直しても残ります。"
                                           "開口を動かすか、耐力壁を外して別の所に入れ直してから、架構を作り直します。" : std::string()),
@@ -7668,7 +7668,7 @@ std::vector<PermitCheck> permitStairChecks(const Document& document) {
     out.push_back({"階段の上の床の開口（" + issue.name + "）", "要確認",
                    "階段「" + issue.name + "」が着く階の床を、床の部材 " + std::to_string(issue.closing) +
                        " 枚が塞いでいます（階段の頭上に床がある状態）。2 階平面図にも階段が描かれません。架構を作り直すと階段の範囲を床の開口にします"
-                       "（木造 › 木造架構を作成・作り直し、または壁から架構を作る）。スラブは open_floor_for_stair（階段の上の床を開ける）で開けます。",
+                       "（ツール › 木造 › 木造架構を作成・作り直し、または壁から架構を作る）。スラブは open_floor_for_stair（階段の上の床を開ける）で開けます。",
                    targets, true});
   }
   if (stairs == 0) {

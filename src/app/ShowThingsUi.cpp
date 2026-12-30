@@ -199,6 +199,7 @@ void MainWindow::setUpSectionChip() {
   connect(sectionChip_, &QPushButton::clicked, this, [this] {
     if (sectionVisibleAction_ && sectionVisibleAction_->isChecked()) sectionVisibleAction_->trigger();
     refreshSectionChip();
+    viewport_->setFocus();  // lane guide2: the button went away and 数値入力 took the keys (Shift+Z typed a Z there)
     setStatus(tr("断面で切るのをやめて、全体を表示しました（断面は残っています：表示 › 断面 › 断面カットを表示）"));
   });
 }

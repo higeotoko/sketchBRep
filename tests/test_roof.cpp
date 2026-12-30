@@ -65,6 +65,23 @@ TEST(Roof, AGableOverARectangle) {
   expectBounds(other->solid, -600, -300, 5760, 8600, 6300, 6000 + kSlope * 4000 + kRise);
 }
 
+// Lane guide2: a square drawn by hand misses it by a hair, either way; the ridge still runs along the first side drawn.
+TEST(Roof, ANearlySquareGableHasTheSquaresRidge) {
+  const auto over = [](double y) {
+    RoofSpec s = rect("gable");
+    s.outline = {gp_Pnt(0, 0, 0), gp_Pnt(7280, 0, 0), gp_Pnt(7280, y, 0), gp_Pnt(0, y, 0)};
+    const auto roof = makeRoof(s);
+    EXPECT_TRUE(roof) << (roof ? "" : roof.error());
+    return sbr::geom::exactBounds(roof->solid);
+  };
+  for (const double y : {7280.0, 7280.0001, 7279.9999}) {
+    const auto b = over(y);
+    EXPECT_NEAR(b.CornerMin().X(), -300, 0.01) << y;  // gable ends at x: the ridge along x
+    EXPECT_NEAR(b.CornerMin().Y(), -600, 0.01) << y;
+  }
+  EXPECT_NEAR(over(7290).CornerMin().X(), -600, 0.01);  // longer in y: along y, as before
+}
+
 TEST(Roof, AHipOverARectangle) {
   const auto roof = makeRoof(rect("hip"));
   ASSERT_TRUE(roof) << roof.error();

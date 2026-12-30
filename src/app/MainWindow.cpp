@@ -3131,6 +3131,10 @@ void MainWindow::buildMenus() {
   QMenu* help = menuBar()->addMenu(tr("ヘルプ(&H)"));
   help->addAction(tr("操作方法・ヘルプ"), QKeySequence(QKeySequence::HelpContents), this, [this] { showHelp(); })
       ->setObjectName(QStringLiteral("helpAction"));
+  help->addAction(tr("やりたい事から探す（索引）"), this, [this] { showHelp(QStringLiteral("index")); })
+      ->setObjectName(QStringLiteral("helpIndexAction"));
+  help->addAction(tr("できない事・まだ見ていない事"), this, [this] { showHelp(QStringLiteral("limits")); })
+      ->setObjectName(QStringLiteral("helpLimitsAction"));
   help->addAction(tr("キーの一覧"), this, [this] { showHelp(QStringLiteral("keys")); });
   help->addAction(tr("不具合を報告..."), this, &MainWindow::showBugReport)
       ->setObjectName(QStringLiteral("bugReportAction"));
@@ -3204,8 +3208,26 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     auto choose = [this](double elevation, const QString& name) { showPlanAt(elevation, name); };
     menu->addAction(tr("地面（Z=0）"), this, [choose] { choose(0, tr("地面")); })
         ->setObjectName(QStringLiteral("architectureGround"));
+    // Lane guide2: a timber frame's own heights (「木造架構 1 基礎天端」) stood among the storeys and were pressed for them:
+    // they go in a submenu of their own; a storey the frame made itself stays with the storeys.
+    for (QMenu* old : menu->findChildren<QMenu*>(QStringLiteral("architectureFrameLevels"), Qt::FindDirectChildrenOnly)) delete old;
+    const auto ofFrame = [this](const doc::FloorLevel& l) {
+      if (doc::floorLevelStorey(l.name) != 0) return false;
+      for (const doc::Object& o : modeler_.document().objects())
+        if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty() && l.name.rfind(o.name + " ", 0) == 0) return true;
+      return false;
+    };
+    QMenu* frameLevels = nullptr;
     for (const auto& l : modeler_.levels()) {
-      auto* action = menu->addAction(tr("%1（%2）")
+      QMenu* into = menu;
+      if (ofFrame(l)) {
+        if (!frameLevels) {
+          frameLevels = new QMenu(tr("架構の高さ（基礎天端・土台天端など）"), menu);
+          frameLevels->setObjectName(QStringLiteral("architectureFrameLevels"));
+        }
+        into = frameLevels;
+      }
+      auto* action = into->addAction(tr("%1（%2）")
           .arg(QString::fromStdString(l.name), QString::fromStdString(units::formatLength(l.elevation, 0))));
       action->setObjectName(QStringLiteral("architectureLevel_") + QString::fromStdString(l.id));
       connect(action, &QAction::triggered, this, [this, choose, id = l.id] {
@@ -3216,6 +3238,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
         }
       });
     }
+    if (frameLevels) menu->addMenu(frameLevels);
     menu->addSeparator();
     auto* below = menu->addAction(tr("下の階を隠す（床面から 400 より下で、床より上に出ない物）"));
     below->setObjectName(QStringLiteral("architectureHideBelow"));

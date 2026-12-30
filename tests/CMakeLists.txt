@@ -954,6 +954,12 @@ if(SBR_BUILD_APP)
   target_compile_definitions(sbr_uiwin5_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   add_test(NAME gui_uiwin5 COMMAND sbr_uiwin5_gui_tests)
   set_tests_properties(gui_uiwin5 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_guide2_gui_tests test_guide2_gui.cpp)  # docs/lanes/guide2.md
+  set_target_properties(sbr_guide2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_guide2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  target_compile_definitions(sbr_guide2_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+  add_test(NAME gui_guide2 COMMAND sbr_guide2_gui_tests)
+  set_tests_properties(gui_guide2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_gui3_gui_tests test_gui3_gui.cpp)  # docs/lanes/gui3.md
   set_target_properties(sbr_gui3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_gui3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

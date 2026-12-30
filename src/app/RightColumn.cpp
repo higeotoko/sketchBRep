@@ -55,13 +55,20 @@ void RightColumn::add(PanelDock* dock, const QString& tab, int order, Role role)
   if (!dock || has(dock)) return;
   dock->setTabTitle(tab);
   members_.erase(std::remove_if(members_.begin(), members_.end(), [](const Member& m) { return !m.dock; }), members_.end());
-  members_.push_back({dock, order, role, nullptr});
+  members_.push_back({dock, order, role, nullptr, nullptr});
   dock->installEventFilter(this);
   connect(dock, &PanelDock::placed, this, [this, dock = QPointer<PanelDock>(dock)](Qt::DockWidgetArea area) {
     if (dock && area == Qt::RightDockWidgetArea) arrange(dock);
   });
   connect(dock, &QDockWidget::topLevelChanged, this, [this] { settle(); });
-  connect(dock, &QDockWidget::visibilityChanged, this, [this] { updateStrips(); });
+  // Lane guide2: a panel opened for one piece of work (器具の案, 重ねて見せる) gives its place back to what was read before it;
+  // the tab beside it (素材) came in front, and the attributes or the checks had to be looked for.
+  connect(dock, &QDockWidget::visibilityChanged, this, [this, dock](bool shown) {
+    if (shown) front_ = dock;
+    else if (dock->isHidden() && front_ == dock && !arranging_)
+      if (const Member* m = memberOf(dock)) backTo(m->from);
+    updateStrips();
+  });
   if (role == Role::Check)  // kept for the next time, as a panel on another screen is wanted there again
     connect(dock, &PanelDock::floatChosen, this, [name = dock->objectName()](bool floating) {
       QSettings().setValue(QStringLiteral("rightColumn/floating/") + name, floating);
@@ -164,6 +171,16 @@ void RightColumn::open(PanelDock* dock) {
       return;
     }
   }
+  if (fresh || dock->isHidden()) {
+    m->from = back_;  // closed only to be opened anew (the next room's 器具の案)
+    back_ = nullptr;
+    for (const Member& other : members_)
+      if (!m->from && other.dock && other.dock != dock && !other.dock->isHidden() && !other.dock->isFloating() && other.dock->inFront()) {
+        // From one check to the next: back to what was before the first.
+        m->from = other.role == Role::Check && other.from ? other.from : other.dock;
+        break;
+      }
+  }
   const bool inPlace = !fresh && !dock->isHidden() && !dock->isFloating();
   if (fresh) {
     window_->addDockWidget(Qt::RightDockWidgetArea, dock);
@@ -176,6 +193,15 @@ void RightColumn::open(PanelDock* dock) {
     return;
   }
   arrange(dock);
+}
+
+void RightColumn::backTo(PanelDock* from) {
+  if (!from || shownTwo_) return;
+  back_ = from;
+  QTimer::singleShot(0, this, [this] {
+    if (back_ && !back_->isHidden() && !back_->isFloating()) back_->raise();
+    back_ = nullptr;
+  });
 }
 
 // Every docked panel in its place, `front` in front of its column.

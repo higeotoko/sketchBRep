@@ -3927,6 +3927,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       openSizes(frameRow, fitted, {
                {"frame_depth", 9, 10, 500, tr("見込み "), tr("枠の見込み（壁の厚さの向きの奥行き）。入れると 3D・断面・部分詳細図の枠がこの奥行きになります。いちばん下まで下げると未入力")},
                {"reveal", -1, 0, 100, tr("ちり "), tr("ちり（室内の仕上げの面から枠が出る長さ。0 は面一）。部分詳細図に出ます。いちばん下まで下げると未入力")}});
+      auto* materialRow = rowOf("openingFrameMaterial");
       // Lane detailrest3: 枠の材, the gap under the leaf, the 敷居・沓摺, the ケーシング: for the 部分詳細図 and the construction set's
       // 建具表. A size of the last two only where there is one.
       {
@@ -3943,8 +3944,9 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           else next["frame_material"] = now;
           sendFitting(next);
         });
-        frameRow->layout()->addWidget(new QLabel(tr("枠の材")));
-        frameRow->layout()->addWidget(material);
+        // Lane guide2: a line of its own: beside the two sizes it was 34 px wide and showed one letter of what was written.
+        materialRow->layout()->addWidget(new QLabel(tr("枠の材")));
+        materialRow->layout()->addWidget(material);
       }
       const bool doorKind = fitted && currentKind != "window" && currentKind != "projected";
       const auto choice = [&](QWidget* into, const char* key, const std::vector<std::pair<QString, const char*>>& items, const std::vector<std::string>& sizes, const QString& tip) {
@@ -4254,6 +4256,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (topRow) lines->addWidget(topRow);  // lane slopewin1
       lines->addWidget(sizesRow);
       lines->addWidget(frameRow);
+      lines->addWidget(materialRow);
       lines->addWidget(thresholdRow);
       lines->addWidget(casingRow);
       // Lane fittings1: 雨戸・窓シャッター, 上吊り. Off its fitting type (docs/171) only where the type itself says a cover.
