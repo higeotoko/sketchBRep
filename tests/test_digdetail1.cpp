@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -15,6 +16,7 @@
 #include "sbr/doc/ConstructionSet.h"
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationDeepWork.h"
+#include "sbr/doc/FoundationSections.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
@@ -415,16 +417,22 @@ TEST_F(DigDetail1, OnTheSheets) {
     ASSERT_TRUE(step.has_value());
     const double low = deepFoundations(m.document()).at(0).baseZ;
     int legs = 0, dots = 0;
-    for (const auto& i : step->items) {
-      if (i.kind != draw::Item::Kind::Polyline) continue;
-      dots += i.closed && i.points.size() == 12;
-      if (i.closed || i.points.size() != 3) continue;
+    // Lane rebardraw1: the bars' real shapes: none out of the concrete or through another.
+    const auto made = foundationStepDetail(m.document(), true);
+    ASSERT_TRUE(made.has_value());
+    EXPECT_DOUBLE_EQ(step->spec.paperScale, 10.0);
+    for (const auto& f : barFaults(*made)) ADD_FAILURE() << (mat ? "mat: " : "strip: ") << f;
+    for (const auto& b : made->bars) {
+      dots += b.role == "across" && b.shape.cut;
+      if (b.role != "vertical") continue;
       ++legs;
-      EXPECT_LT(i.points[0].Y(), low);
-      EXPECT_GT(i.points[0].X(), mat ? -75.0 : -225.0);
-      if (!mat) EXPECT_LT(i.points[0].X(), 225.0);
+      const auto& foot = b.shape.centre.front();
+      EXPECT_LT(foot.Y(), low);
+      EXPECT_GT(foot.X(), mat ? -75.0 : -225.0);
+      if (!mat) EXPECT_LT(foot.X(), 225.0);
     }
     EXPECT_EQ(legs, 2);
+    if (const char* out = std::getenv("SBR_STEP_SBR")) (void)m.save(std::string(out) + (mat ? "_mat.sbr" : "_strip.sbr"));  // to look at it
     EXPECT_GE(dots, 8);  // 4 rows on 2 faces
     int said = 0;
     for (const auto& n : step->calculationNotes) said += has(n, "真っすぐには入りません");
@@ -481,7 +489,7 @@ TEST_F(DigDetail1, OneNumberEverywhereAndItGoesBack) {
   const auto step = foundationStepDetailView(m.document(), true);
   ASSERT_TRUE(step.has_value());
   std::string drawn;
-  for (const auto& b : step->bracingMarks) drawn += b.text + "\n";
+  for (const auto& b : step->items) drawn += b.text + "\n";
   for (const auto& n : step->calculationNotes) drawn += n + "\n";
   EXPECT_TRUE(has(drawn, "段差の壁の縦筋 D13@200")) << drawn;
   EXPECT_TRUE(has(drawn, "未入力（描いていません）")) << drawn;

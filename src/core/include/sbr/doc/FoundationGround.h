@@ -82,7 +82,9 @@ draw::Table foundationGroundTable(const FoundationGroundStudy& study);
 // the plan's own figures (stem, slab or footing, edge footing, packing, the sill above) with the ground line
 // (GL) and the dimensions the 基礎・地盤説明書 compares (height above ground, thicknesses, depth under GL).
 // Drawn to be laid out at 1:20. Empty when the model has no strip or mat foundation plan.
-std::optional<draw::View> foundationDetailView(const Document& document);
+// Lane rebardraw1: `works`: the construction set's, with what is laid under the concrete. The scale it is drawn for is its
+// spec.paperScale.
+std::optional<draw::View> foundationDetailView(const Document& document, bool works = false);
 // Lane readfix: that drawing's title (構造詳細図（べた基礎の断面）…), for the sheets that point at it; empty when there is none.
 std::string foundationDetailTitle(const Document& document);
 // The lowest measured ground touching the building, in the model's heights; none without the points or the datum's height.

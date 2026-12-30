@@ -47,6 +47,4 @@ void addFoundationDepth(const Document& document, draw::View& view, std::optiona
 void keepFrameGrids(draw::View& view);
 // A 軸組図: the heights between its levels (the 天端, the GL and the foundation's bottom) in one chain on its right.
 void addFrameHeights(const Document& document, draw::View& view);
-// The foundation's detail (foundationDetailView): the layers whose thickness is given drawn under the concrete, and the note.
-void addGroundWork(const Document& document, draw::View& detail);
 }  // namespace sbr::doc

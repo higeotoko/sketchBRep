@@ -387,14 +387,14 @@ TEST_F(FoundationMat, SectionDetailIsDrawnFromThePlan) {
   }
   EXPECT_TRUE(ground);
   EXPECT_TRUE(sill);
-  // In the drawing set, after the statement, laid out at 1:20.
+  // In the drawing set, after the statement, laid out at 1:10 (lane rebardraw1).
   const auto set = drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
   bool found = false;
   for (std::size_t i = 0; i < set->names.size(); ++i)
     if (set->names[i] == "構造詳細図（べた基礎の断面）") {
       found = true;
-      EXPECT_DOUBLE_EQ(set->sheets[i].scale, 20.0);
+      EXPECT_DOUBLE_EQ(set->sheets[i].scale, 10.0);
     }
   EXPECT_TRUE(found);
   // The intake check (docs/286) finds both the detail and the statement in the set.
@@ -459,7 +459,7 @@ TEST_F(FoundationMat, StripDampProofSlabIsNamedOnTheSheets) {
     for(const auto& r:foundationGroundStudy(m.document()).rows)
       if(r.item=="防湿コンクリート（土間）の厚さ" && r.value.rfind("60 mm",0)==0) where.insert("table");
     const auto detail=foundationDetailView(m.document()); EXPECT_TRUE(detail);
-    if(detail) for(const auto& k:detail->bracingMarks) if(k.text=="防湿コンクリート（土間） 60 mm") where.insert("detail");
+    if(detail) for(const auto& k:detail->items) if(k.text.rfind("防湿コンクリート（土間） 60",0)==0) where.insert("detail");  // a leader's name (lane rebardraw1)
     draw::View cut; cut.spec.kind=draw::ViewKind::Section;
     cut.spec.frame=gp_Ax3(gp_Pnt(1500,1000,0),gp_Dir(0,-1,0),gp::DX());
     for(const auto& k:sectionDetailMarks(m.document(),cut))

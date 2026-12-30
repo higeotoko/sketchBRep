@@ -9448,7 +9448,7 @@ const std::vector<CommandDef>& commands() {
        "rebar (strip and mat; null takes it away): {top:{bar,count}, bottom:{bar,count} (立上りの主筋: 上端・下部の底盤), "
        "vertical:{bar,pitch,hook} (立上りの縦の補強筋), web:{bar,count}, slab:{bar,pitch,both_ways,layers 1|2,hook} (mat), "
        "footing:{bar,pitch}, footing_edge:{bar} (strip, 第4項三号), vent:{bar} (換気口の周辺), grade (SD295), concrete_fc, slump, "
-       "cover_stem, cover_base (mm), lap, anchorage (×径), source}. A bar is \"D13\" (異形鉄筋) or \"φ9\" (丸鋼). Compared with "
+       "cover_stem, cover_base (mm), lap, anchorage (×径), bend (曲げの内法直径 ×径), hook_tail (フックの余長 ×径: these two are drawn on the section details as given, 未入力 without), source}. A bar is \"D13\" (異形鉄筋) or \"φ9\" (丸鋼). Compared with "
        "告示1347号 第一 第3項五号〜八号・第4項三号 in foundation_ground_table and stage 8; 令73・74・79 for reference only. Never guess bars: "
        "use the drawings' or the person's values. "
        "docs/lanes/pile1.md: piles (基礎ぐい, 小口径鋼管杭) under any type: piles:{spec:{kind:steel_pipe, method, install "

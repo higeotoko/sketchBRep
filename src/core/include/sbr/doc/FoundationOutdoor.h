@@ -27,9 +27,6 @@ void addFoundationOutdoorRows(const Document& document, const nlohmann::json& ma
 // once in the sheet's notes (`notes`), as the grid's lines run through them.
 std::vector<draw::Item> foundationOutdoorMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
                                                std::vector<std::string>& notes);
-// 構造詳細図（独立柱の基礎・テラス基礎の断面）at 1:20, when a plan has them.
+// 構造詳細図（独立柱の基礎・テラス基礎の断面）at its view's spec.paperScale (1:10 where it goes on A3), when a plan has them.
 std::optional<draw::View> outdoorFoundationDetailView(const Document& document);
-// The interior stem beside the outer one in the foundation's section detail (foundationDetailView), when its size is its
-// own: `top` the outer stem's top, `base` the stems' bottom (the slab's top on a mat), `slab` the slab's thickness (0: none).
-void addInnerStemDetail(draw::View& view, const nlohmann::json& manifest, double top, double base, double slab);
 }  // namespace sbr::doc

@@ -10,6 +10,7 @@
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
+#include "FoundationSectionDraw.h"  // lane rebardraw1
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/PileSheets.h"
@@ -119,7 +120,6 @@ std::vector<draw::Item> foundationOutdoorMarks(const Document& document, const d
 }
 
 std::optional<draw::View> outdoorFoundationDetailView(const Document& document) {
-  using draw::Item;
   using draw::Pen;
   const json* outdoor = nullptr;
   json manifest;
@@ -140,31 +140,6 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
     if (!firstTerrace && o.value("kind", std::string()) == "terrace") firstTerrace = &o;
   }
   const double gl = groundLevel(document).value_or(firstTerrace ? firstTerrace->value("top_z", 0.0) : firstPost->value("top_z", 0.0));
-  draw::View view;
-  view.spec.kind = draw::ViewKind::Section;
-  view.spec.title = "構造詳細図（独立柱の基礎・テラス基礎の断面）";
-  const auto P = [](double u, double v) { return gp_Pnt2d(u, v); };
-  const auto concrete = [&](std::vector<gp_Pnt2d> loop, Pen pen = Pen::Cut) {
-    Item fill;
-    fill.kind = Item::Kind::Fill;
-    fill.pen = Pen::Fill;
-    fill.points = loop;
-    view.items.push_back(fill);
-    Item outline;
-    outline.kind = Item::Kind::Polyline;
-    outline.pen = pen;
-    outline.closed = true;
-    outline.points = std::move(loop);
-    view.items.push_back(std::move(outline));
-  };
-  const auto line = [&](Pen pen, gp_Pnt2d a, gp_Pnt2d b) {
-    Item l;
-    l.kind = Item::Kind::Line;
-    l.pen = pen;
-    l.points = {a, b};
-    view.items.push_back(std::move(l));
-  };
-  const auto dim = [&](gp_Pnt2d a, gp_Pnt2d b, gp_Vec2d offset) { view.dimensions.push_back({a, b, offset, fmt(a.Distance(b))}); };
   // The porch's floor over the footings: the first porch's top from the ground.
   double floorTop = gl;
   std::string postName;
@@ -173,111 +148,107 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
     if (!o) continue;
     const Object* from = document.find(o->value("from", std::string()));
     if (const auto p = from ? porchOf(document, *from) : std::nullopt) {
-      floorTop = std::max(floorTop, p->slope() ? p->topZ : p->topZ);
+      floorTop = std::max(floorTop, p->topZ);
       postSize = p->spec.postSize;
       postName = p->name;
     }
   }
-  double u = 0.0;
-  // The post's footing: centred on u = 0.
-  if (firstPost) {
-    const double w = firstPost->value("width", 600.0), bottom = firstPost->value("bottom_z", gl - 400.0), top = firstPost->value("top_z", gl);
-    concrete({P(-w / 2, bottom), P(w / 2, bottom), P(w / 2, top), P(-w / 2, top)});
-    dim(P(-w / 2, bottom), P(w / 2, bottom), gp_Vec2d(0, -250));
-    dim(P(w / 2, bottom), P(w / 2, top), gp_Vec2d(300, 0));
-    // The porch's floor over it (the slab of the porch, drawn as seen) and the post up from it, cut off.
-    if (floorTop > top + 1.0) {
-      Item floor;
-      floor.kind = Item::Kind::Polyline;
-      floor.pen = Pen::Visible;
-      floor.closed = true;
-      floor.points = {P(-w / 2 - 300, top), P(w / 2 + 300, top), P(w / 2 + 300, floorTop), P(-w / 2 - 300, floorTop)};
-      view.items.push_back(floor);
+  // Lane rebardraw1: the post's footing and the terrace side by side, at 1:10 where they go on A3.
+  using Mark = draw::SectionInk::Material;
+  const auto P = [](double u, double v) { return gp_Pnt2d(u, v); };
+  const auto arrange = [&](double scale, double* width, double* height) {
+    draw::View view;
+    view.spec.kind = draw::ViewKind::Section;
+    view.spec.title = "構造詳細図（独立柱の基礎・テラス基礎の断面）";
+    view.spec.paperScale = scale;
+    draw::SectionInk ink(scale);
+    const auto U = [&](double paper) { return ink.paper(paper); };
+    const auto dim = [&](gp_Pnt2d a, gp_Pnt2d b, gp_Vec2d offset) { view.dimensions.push_back({a, b, offset, fmt(a.Distance(b))}); };
+    const auto upright = [&](double u, double a, double b, double line) { dim(P(u, a), P(u, b), gp_Vec2d(line - u, 0)); };
+    const auto ground = [&](double from, double to) {
+      ink.line(Pen::Ground, P(from, gl), P(to, gl));
+      ink.groundMark(P(from, gl), P(to, gl));
+    };
+    double lowest = gl, start = 0, u = 0, highest = floorTop;
+    const double names = U(60), gap = U(8), terraceNames = U(48);
+    const double floorOver = U(16);
+    if (firstPost) {
+      const double w = firstPost->value("width", 600.0), bottom = firstPost->value("bottom_z", gl - 400.0), top = firstPost->value("top_z", gl);
+      std::vector<draw::SectionInk::Name> all;
+      const double h = postSize / 2, postTop = floorTop + U(34), left = -w / 2 - floorOver, right = w / 2 + floorOver;
+      // The post, cut off above; the porch's floor round it; the footing under it.
+      ink.breakLine(P(h, postTop), P(-h, postTop));
+      ink.body({P(-h, floorTop), P(h, floorTop), P(h, postTop), P(-h, postTop)}, Mark::None, {2});
+      ink.line(Pen::Grid, P(0, bottom - U(3)), P(0, postTop + U(3)), 0.1);
+      all.push_back({P(h * 0.5, floorTop + U(22)), "柱 " + fmt(postSize) + "角"});
+      all.push_back({P(h * 0.5, floorTop + U(2)), "柱脚金物 " + (post.contains("hardware") ? post.value("hardware", std::string()) + "（形は製品の図による）" : std::string("未入力"))});
+      if (floorTop > top + 1.0) {
+        const draw::Loop floor{P(left, top), P(right, top), P(right, floorTop), P(left, floorTop)};
+        ink.breakLine(floor[1], floor[2]), ink.breakLine(floor[3], floor[0]);
+        ink.body(floor, Mark::PlainConcrete, {1, 3}, 0.35);
+        all.push_back({P(right - U(3), floorTop), "上の床"});
+      }
+      ink.body({P(-w / 2, bottom), P(w / 2, bottom), P(w / 2, top), P(-w / 2, top)}, Mark::Concrete);
+      ink.groundMark(P(-w / 2, bottom), P(w / 2, bottom));
+      all.push_back({P(w / 2 - U(3), bottom + (top - bottom) * 0.55), "独立柱の基礎 " + fmt(w) + "角（鉄筋コンクリート造）"});
+      all.push_back({P(w / 2 - U(5), bottom + (top - bottom) * 0.3), "配筋 " + (post.contains("rebar") ? post.value("rebar", std::string()) : std::string("未入力"))});
+      const double line = left - U(9);
+      start = line - U(8);
+      ground(line - U(5), floorTop > top + 1.0 && gl > top ? left : -w / 2);
+      ground(w / 2, right);
+      dim(P(-w / 2, bottom), P(w / 2, bottom), gp_Vec2d(0, -U(9)));
+      upright(-w / 2, bottom, top, line);
+      if (floorTop > top + 1.0) upright(left, top, floorTop, line);
+      ink.names(all, right + gap, names, postTop, bottom - U(4));
+      ink.words(P(-w / 2, bottom - U(17)), "独立柱の基礎", 0, 1, 3.5);
+      lowest = bottom, highest = postTop;
+      u = right + gap + names + U(26);
     }
-    const double h = postSize / 2, postTop = floorTop + 700.0;
-    Item column;
-    column.kind = Item::Kind::Polyline;
-    column.pen = Pen::Cut;
-    column.points = {P(-h, postTop), P(-h, floorTop), P(h, floorTop), P(h, postTop)};
-    view.items.push_back(column);
-    line(Pen::Visible, P(-h - 40, postTop), P(h + 40, postTop));
-    std::string words = "独立柱の基礎 " + fmt(w) + "角（鉄筋コンクリート造）";
-    if (post.contains("rebar")) words += " " + post.value("rebar", std::string());
-    view.bracingMarks.push_back({P(0, (bottom + top) / 2), words, 2.5});
-    view.bracingMarks.back().area = true;  // lane drawpolish1: the footing's body
-    std::string col = "柱 " + fmt(postSize) + "角";
-    if (post.contains("hardware")) col += "　柱脚金物 " + post.value("hardware", std::string());
-    view.bracingMarks.push_back({P(0, postTop + 250), col, 2.5});
-    line(Pen::Ground, P(-w / 2 - 600, gl), P(w / 2 + 600, gl));
-    dim(P(-w / 2, gl), P(-w / 2, bottom), gp_Vec2d(-350, 0));
-    u = w / 2 + 1800.0;
-  }
-  // The terrace: its slab from the ground down and an edge band, centred at u.
-  if (firstTerrace) {
-    const double t = terrace.value("thickness", 150.0), ew = terrace.value("edge_width", 150.0), ed = terrace.value("edge_depth", 250.0);
-    const double top = firstTerrace->value("top_z", gl), bottom = top - t, span = 1200.0;
-    std::vector<gp_Pnt2d> loop{P(u, top), P(u + span, top), P(u + span, bottom)};
-    if (ed > 0) {
-      loop.push_back(P(u + ew, bottom));
-      loop.push_back(P(u + ew, bottom - ed));
-      loop.push_back(P(u, bottom - ed));
-    } else {
-      loop.push_back(P(u, bottom));
+    double end = u - U(26);
+    if (firstTerrace) {
+      const double t = terrace.value("thickness", 150.0), ew = terrace.value("edge_width", 150.0), ed = std::max(0.0, terrace.value("edge_depth", 250.0));
+      const double top = firstTerrace->value("top_z", gl), bottom = top - t;
+      if (!firstPost) start = -U(26);
+      const double span = std::clamp(U(372 - 46) + start - u - gap - terraceNames, ew + U(20), 1200.0);
+      std::vector<draw::SectionInk::Name> all;
+      if (floorTop > top + 1.0) {
+        const draw::Loop floor{P(u, top), P(u + span, top), P(u + span, floorTop), P(u, floorTop)};
+        ink.breakLine(floor[1], floor[2]);
+        ink.body(floor, Mark::PlainConcrete, {1}, 0.35);
+        all.push_back({P(u + span - U(3), floorTop), "上の床"});
+      }
+      std::vector<gp_Pnt2d> loop{P(u, top), P(u + span, top), P(u + span, bottom)};
+      if (ed > 0) loop.insert(loop.end(), {P(u + ew, bottom), P(u + ew, bottom - ed), P(u, bottom - ed)});
+      else loop.push_back(P(u, bottom));
+      ink.breakLine(loop[1], loop[2]);
+      ink.body(loop, Mark::Concrete, {1});
+      ink.groundMark(P(u + (ed > 0 ? ew : 0), bottom), P(u + span, bottom));
+      if (ed > 0) ink.groundMark(P(u, bottom - ed), P(u + ew, bottom - ed));
+      all.push_back({P(u + span - U(3), bottom), "テラス基礎（鉄筋コンクリート造）"});
+      all.push_back({P(u + span - U(6), bottom), "配筋 " + (terrace.contains("rebar") && terrace.at("rebar").is_string() ? terrace.at("rebar").get<std::string>() : std::string("未入力"))});
+      const double line = u - U(9);
+      ground(line - U(5), u);
+      upright(u, bottom, top, line);
+      if (ed > 0) upright(u, bottom - ed, bottom, line), dim(P(u, bottom - ed), P(u + ew, bottom - ed), gp_Vec2d(0, -U(9)));
+      if (floorTop > top + 1.0 && !firstPost) upright(u, top, floorTop, line);  // (else beside the post)
+      ink.names(all, u + span + gap, terraceNames, std::max(floorTop, top) + U(6), bottom - ed - U(4));
+      ink.words(P(u, bottom - ed - U(17)), "テラス基礎", 0, 1, 3.5);
+      lowest = std::min(lowest, bottom - ed);
+      end = u + span + gap + terraceNames;
     }
-    concrete(loop);
-    dim(P(u + span, top), P(u + span, bottom), gp_Vec2d(250, 0));
-    if (ed > 0) {
-      dim(P(u, bottom - ed), P(u + ew, bottom - ed), gp_Vec2d(0, -250));
-      dim(P(u, top), P(u, bottom - ed), gp_Vec2d(-350, 0));
-    }
-    if (floorTop > top + 1.0) {
-      Item floor;
-      floor.kind = Item::Kind::Polyline;
-      floor.pen = Pen::Visible;
-      floor.closed = true;
-      floor.points = {P(u, top), P(u + span, top), P(u + span, floorTop), P(u, floorTop)};
-      view.items.push_back(floor);
-      dim(P(u, top), P(u, floorTop), gp_Vec2d(-350, 0));
-    }
-    line(Pen::Ground, P(u - 600, gl), P(u + span + 300, gl));
-    view.bracingMarks.push_back({P(u + span / 2, top - t / 2), "テラス基礎（鉄筋コンクリート造）", 2.5});
-    view.bracingMarks.back().area = true;
-  }
+    view.items = ink.take();
+    const double zero = setLevelDatum(document, view);  // the set's one ±0
+    view.levels.push_back({gl, "GL", gl - zero});
+    if (floorTop > gl + 1.0) view.levels.push_back({floorTop, "床の上端", floorTop - zero});
+    *width = end - start + U(44), *height = highest - lowest + U(26);
+    return view;
+  };
+  double width = 0, height = 0;
+  draw::View view = arrange(10.0, &width, &height);
+  if (!fitsA3(width, height, 10.0, std::vector<std::string>(4))) view = arrange(20.0, &width, &height);
   view.calculationNotes.push_back("基礎計画（generate_foundation の porch_footings）の寸法から描いた断面です。寸法の初期値は描くための値で、設計値ではありません。");
-  view.calculationNotes.push_back("配筋・柱脚金物は入力の字のまま（照合していません）。地盤・支持力は基礎・地盤説明書によります。");
+  view.calculationNotes.push_back("配筋・柱脚金物は入力の字のままです（照合していません。並べ方・かぶりは入力に無いので、鉄筋の形は描いていません）。地盤・支持力は基礎・地盤説明書によります。");
   if (!postName.empty()) view.calculationNotes.push_back("上の床は " + postName + " の床（" + levelText(floorTop, gl) + "）。");
   return view;
-}
-
-void addInnerStemDetail(draw::View& view, const json& manifest, double top, double base, double slab) {
-  if (!manifest.is_object() || !manifest.contains("inputs")) return;
-  const json& in = manifest.at("inputs");
-  if (!in.contains("inner_stem_width") && !in.contains("inner_stem_height")) return;
-  const double w = in.value("inner_stem_width", in.value("stem_width", 150.0));
-  const double h = in.value("inner_stem_height", in.value("stem_height", 400.0));
-  const double c = 2300.0;  // right of the outer stem's section, past its break
-  const auto P = [](double u, double v) { return gp_Pnt2d(u, v); };
-  std::vector<gp_Pnt2d> loop{P(c - 500, base), P(c - w / 2, base), P(c - w / 2, base + h), P(c + w / 2, base + h), P(c + w / 2, base),
-                             P(c + 500, base)};
-  if (slab > 0) {
-    loop.push_back(P(c + 500, base - slab));
-    loop.push_back(P(c - 500, base - slab));
-  }
-  draw::Item fill;
-  fill.kind = draw::Item::Kind::Fill;
-  fill.pen = draw::Pen::Fill;
-  fill.points = loop;
-  view.items.push_back(fill);
-  draw::Item outline;
-  outline.kind = draw::Item::Kind::Polyline;
-  outline.pen = draw::Pen::Cut;
-  outline.closed = slab > 0;
-  outline.points = loop;
-  view.items.push_back(outline);
-  view.dimensions.push_back({P(c - w / 2, base + h), P(c + w / 2, base + h), gp_Vec2d(0, 250), fmt(w)});
-  view.dimensions.push_back({P(c + w / 2, base), P(c + w / 2, base + h), gp_Vec2d(500, 0), fmt(h)});
-  view.bracingMarks.push_back({P(c, base + h + 500), "内部の立上り", 2.5});
-  if (std::abs(base + h - top) > 0.5)
-    view.calculationNotes.push_back("内部の立上りの天端は外周より " + fmt(top - base - h) + " mm 低い（土台の下はパッキン等で調整：照合していません）。");
 }
 }  // namespace sbr::doc
