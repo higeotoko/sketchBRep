@@ -426,6 +426,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 実施図だけの図（階ごと）と「換気・空調 機器表」。`change_device`（`place_device` も）の `product`（品番）・`duct`（ダクトや穴の径、例 `100φ`）・`flow_m3h` を給気口・換気扇・レンジフードに。`set_pipe_run` の `system` に `duct`（ダクト）・`refrigerant`（冷媒管。室内機から室外機まで引くと、その組が図に出る）。入れていない値は「未入力」と出る。
 
+基礎を貫くスリーブ（[docs/lanes/elevparts1.md](lanes/elevparts1.md)、実施図）：`set_pipe_run` の `sleeve`（スリーブの径、例 `150φ`）・`sleeve_bars`（まわりの補強筋、例 `斜め 4-D13`）。`list_pipe_runs` の `foundation.sleeves` に、配管の線と基礎のコンクリートが交わる所（番号・通り芯からの位置・GL と基礎天端からの高さ・近い物）が出る。`foundation.in_concrete` は、コンクリートの中で終わる線と、中を通って行く線。`check_drawing_set` の `sleeve_near`・`pipe_in_foundation` にも出る。近さはこのアプリの目安で、法令の値ではない。
+
 配管と器具（[docs/lanes/detailrest2.md](lanes/detailrest2.md)）：器具や設備の点を `move`・`rotate`・`change_fixture`・`change_device`・グループごとの移動などで動かすと、つないだ配管（`list_pipe_runs` の `from`／`to`）の端が同じ 1 回の Undo で付いて行く。人がほかで止めた端は残る。`copy_array` などで配管も一緒に写すと、写しどうしがつながる。`delete` で器具を消すと、残った配管の本数を `notes` に出し、その端の `from`／`to` は空になる。
 
 ## 画面の操作（人と AI が同じ画面）

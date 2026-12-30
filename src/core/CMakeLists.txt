@@ -124,6 +124,7 @@ add_library(sbr_core STATIC
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/PlanDetails.cpp  # lane plandetail: the 平面詳細図
   src/WorkMarks.cpp  # lane sitefix2: the 実施図 marks
+  src/PipeSleeves.cpp  # lane elevparts1
   src/GroundWork.cpp  # lane refcompare3: the foundation under the ground, on the same sheets
   src/PrecutTables.cpp  # lane precut1: the members and the hardware of the 実施図 counted whole
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
@@ -139,6 +140,7 @@ add_library(sbr_core STATIC
   src/AtticVent.cpp  # docs/lanes/housefix2.md
   src/DraftTables.cpp  # lane draftfix2
   src/DrawingElevationMarks.cpp  # lane draftfix2
+  src/DrawingElevationParts.cpp  # lane elevparts1
   src/SectionRooms.cpp  # lane hdraw
   src/PlanPlaces.cpp  # docs/lanes/houses5.md
   src/DrawnOnce.cpp  # lane housefix1

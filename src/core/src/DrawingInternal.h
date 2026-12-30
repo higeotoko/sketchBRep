@@ -78,6 +78,8 @@ struct SiteDimensionTiers {
 void gatherSiteSources(std::vector<std::string>& notes);  // lane refcompare1: the inputs' papers in one note
 // docs/lanes/roofparts1.md: an elevation's words for the parts on the roofs (軒樋・竪樋…), each kind once.
 void addRoofPartElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view);
+// Lane elevparts1 (DrawingElevationParts.cpp; ViewSpec::outerParts): what is on the outer walls, drawn and named. `lo`, `hi`: the building.
+void addElevationParts(const doc::Document& document, const ViewSpec& spec, View& view, const gp_Pnt2d& lo, const gp_Pnt2d& hi);
 std::vector<bool> addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
                                         View& view, double& u0, double& u1);
 // Lane sectab (DrawingSeen.cpp, 例題H の 2 回目の比べ 申3): whether `point` is seen from the viewer: no other body of the

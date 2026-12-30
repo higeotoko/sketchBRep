@@ -24,6 +24,13 @@ std::optional<FoundationDepth> foundationDepth(const Document& document);
 // that one's depth is not the others'.
 std::vector<FoundationDepth> foundationDepths(const Document& document);
 bool foundationDepthsDiffer(const Document& document);
+// Lane elevparts1: the tops (world z) of what is laid on the ground: a mat's 耐圧盤, a strip's 防湿コンクリート when it has one, and
+// those of the places dug down (`where` names them). From the plan's inputs; the 土間コンクリート is earthFloorsIn's.
+struct SurfaceTop {
+  std::string name, where;
+  double z = 0;
+};
+std::vector<SurfaceTop> foundationTops(const Document& document);
 // Lane houses6b (C-4): a strip's 防湿コンクリート whose top (`top`, z) is under the GL, in words; "" when it is not, or no GL.
 std::string dampProofUnderGround(const Document& document, double top);
 

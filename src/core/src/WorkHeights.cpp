@@ -118,6 +118,7 @@ draw::Table heightTable(const Document& document) {
     if (box.IsVoid() || std::abs(box.CornerMin().Z() - (top - b.value("thickness", 0.0))) > 1.0) continue;  // moved or reshaped by hand
     all.push_back({o.name + " の床", top, "床の板の上端（防水・仕上げの厚さは含まない）"});
   }
+  for (const SurfaceTop& t : foundationTops(document)) all.push_back({t.name + (t.where.empty() ? "" : "（" + t.where + "）") + "の上端", t.z, {}});  // lane elevparts1
   {
     std::vector<double> bottoms;
     for (const FoundationDepth& f : foundationDepths(document))

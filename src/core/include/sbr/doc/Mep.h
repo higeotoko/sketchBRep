@@ -265,6 +265,7 @@ struct PipeRun {
   bool proposed = false;         // made by proposePipeRoutes and not changed since
   double length = 0;             // mm along the line
   double run = 0, drop = 0;      // horizontal length and the fall from the first point to the last (mm)
+  std::string sleeve, sleeveBars;  // lane elevparts1: the sleeve where it goes through the foundation (「150φ」) and the bars round it, as given
 };
 // pipeSystems(), power (電気配線) and, lane refcompare5, duct (ダクト) and refrigerant (冷媒管).
 const std::vector<std::pair<std::string, std::string>>& runSystems();
@@ -280,6 +281,7 @@ struct PipeRunInput {
   std::vector<gp_Pnt> points;
   std::string size, place, slope, note, from, to;
   bool proposed = false;
+  std::string sleeve = {}, sleeveBars = {};  // lane elevparts1
 };
 // Lane detailrest2: the end of a run (the first point when `start`) moved in plan to `to`, its riser there with it and the legs
 // before kept square. A riser's top takes the height of `to` when `height`. A run with no length in plan stays.
@@ -299,6 +301,7 @@ Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& run);
 struct PipeRunChange {
   std::optional<std::string> system, size, place, slope, note, from, to;
   std::optional<std::vector<gp_Pnt>> points;
+  std::optional<std::string> sleeve, sleeveBars;  // lane elevparts1
 };
 // One undo step; the run is no longer a proposal (the person's).
 Status changePipeRun(Modeler& modeler, const ObjectId& id, const PipeRunChange& change);

@@ -946,7 +946,8 @@ void MainWindow::buildUi() {
       if (!a.is_object()) return;
       doc::PipeRunChange c;
       for (const auto& [key, field] : std::vector<std::pair<const char*, std::optional<std::string>*>>{
-               {"system", &c.system}, {"size", &c.size}, {"place", &c.place}, {"slope", &c.slope}})
+               {"system", &c.system}, {"size", &c.size}, {"place", &c.place}, {"slope", &c.slope},
+               {"sleeve", &c.sleeve}, {"sleeve_bars", &c.sleeveBars}})  // lane elevparts1
         if (a.contains(key) && a.at(key).is_string()) *field = a.at(key).get<std::string>();
       const Status s = doc::changePipeRun(modeler_, id, c);
       if (!s) reportError(tr("経路を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));

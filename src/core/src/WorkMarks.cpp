@@ -31,6 +31,8 @@
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Mep.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/PipeSleeves.h"  // lane elevparts1
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Schedules.h"
 
@@ -328,6 +330,106 @@ void addFoundationWords(const Document& document, const ViewSpec& spec, const js
   // (The columns whose metal is not decided are told by the plan itself: DrawingStructMarks.cpp, lane codereview4.)
 }
 
+// Lane elevparts1: each sleeve's place and number, the distances along its stem from the nearest grid line where there is room; the
+// rest (the height, the diameter, the bars, what is near) is its row in the table (pipeSleeveTable).
+void addSleeveMarks(const Document& document, View& view, Sheet& s, double half) {
+  struct Row {
+    int family;
+    double c;
+    std::vector<std::pair<double, double>> at;
+  };
+  std::vector<Row> rows;
+  std::vector<std::string> unnamed;
+  int shown = 0, noSize = 0, noBars = 0;
+  for (const PipeSleeve& p : pipeSleeves(document).sleeves) {
+    const gp_Pnt2d c = s.uv(p.at.X(), p.at.Y(), p.at.Z());
+    if (!s.here(c)) continue;
+    ++shown;
+    noSize += p.sleeve.empty(), noBars += p.bars.empty();
+    std::vector<gp_Pnt2d> feet;
+    if (p.upright()) {
+      Item ring;
+      ring.kind = Item::Kind::Arc;
+      ring.pen = Pen::Visible;
+      ring.centre = c, ring.radius = 1.0 * s.sp, ring.sweep = 2 * M_PI;
+      s.keep({ring});
+      feet = {c.Translated(gp_Vec2d(ring.radius, 0)), c.Translated(gp_Vec2d(-ring.radius, 0))};
+    } else {
+      const gp_Pnt2d q = s.uv(p.at.X() + p.way.X() * 1000.0, p.at.Y() + p.way.Y() * 1000.0, p.at.Z());
+      gp_Vec2d d(c, q);
+      d.Normalize();
+      const double reach = std::max(half, p.length / 2) + 1.2 * s.sp, side = 0.6 * s.sp;
+      const gp_Vec2d n(-d.Y() * side, d.X() * side);
+      // the sleeve's two sides across the stem
+      s.keep({segment(Pen::Visible, c.Translated(d * -reach + n), c.Translated(d * reach + n)), segment(Pen::Visible, c.Translated(d * -reach - n), c.Translated(d * reach - n))});
+      feet = {c.Translated(d * reach), c.Translated(d * -reach)};
+      const int family = std::abs(d.X()) > std::abs(d.Y()) ? 1 : 0;  // the stem's, across the pipe
+      const double along = family == 0 ? c.X() : c.Y(), across = family == 0 ? c.Y() : c.X();
+      auto row = std::find_if(rows.begin(), rows.end(), [&](const Row& r) { return r.family == family && std::abs(r.c - across) < 60.0; });
+      if (row == rows.end()) rows.push_back({family, across, {}}), row = std::prev(rows.end());
+      row->at.push_back({along, along});
+    }
+    if (std::none_of(feet.begin(), feet.end(), [&](const gp_Pnt2d& f) { return s.words(f, p.name(), 5.0); }) && !s.words(feet.front(), p.name(), 14.0)) unnamed.push_back(p.name());
+  }
+  if (shown == 0) return;
+  for (const Row& r : rows)
+    for (const std::vector<double>& p : nearestChains(s.axes(r.family), r.at))
+      if (p.size() >= 2 && p.back() - p.front() > kPlaced)
+        s.chain(chainAlong(r.family, r.c, p), besides(s, r.family, r.c, half, r.family == 0 ? 1.0 : -1.0), 2.5, half / s.sp + 14.0);
+  const auto count = [&](int n) { return n == 0 ? std::string("入力済み") : "未入力 " + std::to_string(n) + " か所"; };
+  view.calculationNotes.push_back("S1〜 は、配管が基礎を貫く所（" + std::to_string(shown) + " か所）です。位置・高さ・スリーブの径と補強筋は、表「" + pipeSleeveTable(document).title +
+                                  "」。スリーブの径 " + count(noSize) + "・補強筋 " + count(noBars) + "。経路は設備図。" +
+                                  (unnamed.empty() ? std::string() : "図に番号を書く場所が無い所：" + joinedWords(unnamed, 20, "、") + "。"));
+}
+
+// Lane elevparts1: the tops of what is laid on the ground (耐圧盤・防湿コンクリート), in the middle of the plan and in a note. The
+// 土間コンクリート says its own (Drawing.cpp).
+void addSurfaceTops(const Document& document, View& view, Sheet& s, const std::vector<SillLine>& lines) {
+  const std::vector<SurfaceTop> tops = foundationTops(document);
+  if (tops.empty()) return;
+  std::optional<double> ground, floor;
+  std::string floorName;
+  for (const FloorLevel& l : document.settings().levels) {
+    if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) ground = l.elevation;
+    if (isFloorLevelName(l.name) && (!floor || l.elevation < *floor)) floor = l.elevation, floorName = levelLabel(document, l.name);
+  }
+  if (!ground && !floor) return;
+  const auto from = [&](const std::string& name, double d) { return name + (std::abs(d) < 0.5 ? std::string("±0") : signedOffset(d)); };
+  const auto height = [&](double z) {
+    std::string w;
+    if (ground) w = from("GL", z - *ground);
+    if (floor) w += (w.empty() ? "" : "・") + from(floorName, z - *floor);
+    return w;
+  };
+  std::string told;
+  for (const SurfaceTop& t : tops) told += (told.empty() ? "" : "／") + t.name + (t.where.empty() ? "" : "（" + t.where + "）") + " " + height(t.z);
+  view.calculationNotes.push_back("上端の高さ（仕上げなし）：" + told + "。");
+  if (!tops.front().where.empty() || (tops.size() > 1 && tops[1].where.empty())) return;  // more than one usual height: which is where is the note's
+  // Between the stems, the place nearest the middle: inside a room of the lowest storey that is no earth floor.
+  std::set<std::string> earth;
+  for (const EarthFloorShape& e : earthFloorsIn(document)) earth.insert(e.room);
+  for (const DeepFoundation& d : deepFoundations(document)) earth.insert(d.room);
+  std::vector<gp_Pnt2d> places;
+  for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    if (!r.closed || earth.count(r.id) || r.inner.size() < 3 || (floor && std::abs(r.at.Z() - *floor) > 600.0)) continue;
+    Box2 b;
+    for (const gp_Pnt& p : r.inner) b.add(s.uv(p.X(), p.Y(), p.Z()));
+    std::vector<gp_Pnt2d> outline;
+    for (const gp_Pnt& p : r.inner) outline.push_back(s.uv(p.X(), p.Y(), p.Z()));
+    for (const double fx : {0.5, 0.35, 0.65, 0.25, 0.75})
+      for (const double fy : {0.5, 0.35, 0.65, 0.2, 0.8})
+        if (const gp_Pnt2d p(b.x0 + (b.x1 - b.x0) * fx, b.y0 + (b.y1 - b.y0) * fy); inside(outline, p) && s.here(p) &&
+            std::none_of(lines.begin(), lines.end(), [&](const SillLine& l) {
+              const double across = std::abs((l.family == 0 ? p.Y() : p.X()) - l.c), along = l.family == 0 ? p.X() : p.Y();
+              return across < 6.0 * s.sp && along > l.lo && along < l.hi;
+            }))
+          places.push_back(p);
+  }
+  const gp_Pnt2d middle = s.middle();
+  std::stable_sort(places.begin(), places.end(), [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.Distance(middle) < b.Distance(middle); });
+  s.stacked(places, {tops.front().name + "の上端", height(tops.front().z)});
+}
+
 void addFoundationMarks(const Document& document, const ViewSpec& spec, View& view, Sheet& s) {
   json inputs, manifest;
   for (const Object& o : document.objects())
@@ -479,39 +581,12 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
   }
   if (!widths.empty()) notes.push_back("基礎の幅（特記の無い所は全部同じ）：" + widths + "。立上りは土台の芯が中心。");
   for (std::string& note : deepFoundationNotes(document)) notes.push_back(std::move(note));  // lane refbuild6
+  addSurfaceTops(document, view, s, lines);  // lane elevparts1
 
   addFoundationWords(document, spec, manifest, sills, top, notes, s);  // lane precut1
 
-  // base501 (drawreview7, 例題F・N: 「貫通」 on no sheet): the pipes that cross a stem under its sill, by the grid; a sleeve is cast with the stem.
-  // The drains by their places (the widest, and the ones with a fall); the thin ones counted: their list alone took another sheet.
-  std::map<std::string, std::set<std::string>> through;
-  std::set<std::pair<int, std::pair<long, long>>> thin;
-  for (const PipeRun& run : serviceRunsIn(document)) {
-    if (run.system == "power") continue;
-    for (std::size_t i = 0; i + 1 < run.points.size(); ++i) {
-      const gp_Pnt &a = run.points[i], &b = run.points[i + 1];
-      const gp_Pnt2d p = s.uv(a.X(), a.Y(), a.Z()), q = s.uv(b.X(), b.Y(), b.Z());
-      for (const SillLine& l : lines) {
-        const double pa = l.family == 0 ? p.Y() : p.X(), qa = l.family == 0 ? q.Y() : q.X();  // across the stem
-        if ((pa - l.c) * (qa - l.c) >= 0) continue;
-        const double t = (l.c - pa) / (qa - pa);
-        const double at = l.family == 0 ? p.X() + (q.X() - p.X()) * t : p.Y() + (q.Y() - p.Y()) * t;
-        if (at < l.lo || at > l.hi || a.Z() + (b.Z() - a.Z()) * t > top - 100.0) continue;  // off the stem, or in the sill or over it
-        if (std::any_of(l.spans.begin(), l.spans.end(), [&](const auto& w) { return at > w.first + kSame && at < w.second - kSame; })) continue;  // a 人通口
-        if (spec.window && !s.here(l.family == 0 ? gp_Pnt2d(at, l.c) : gp_Pnt2d(l.c, at))) continue;
-        if (run.system == "drain")
-          through[runSystemLabel(run.system) + (run.size.empty() ? "" : " " + run.size)].insert(s.nameAt(1 - l.family, l.c) + " の " + s.nameAt(l.family, at));
-        else
-          thin.insert({l.family, {std::lround(l.c), std::lround(at)}});
-      }
-    }
-  }
-  if (!through.empty() || !thin.empty()) {
-    std::string told;
-    for (const auto& [pipe, places] : through) told += (told.empty() ? "" : "／") + pipe + " " + joinedWords({places.begin(), places.end()}, 20, "、");
-    if (!thin.empty()) told += (told.empty() ? "給水・給湯・ガスの管 " : "／ほかに給水・給湯・ガスの管 ") + std::to_string(thin.size()) + " か所";
-    notes.push_back("配管が基礎の立上りを貫通する所：" + told + "。経路は設備図、スリーブと補強は 未入力。");
-  }
+  // Lane elevparts1: the pipes that go through the stems and the slab (base501 told them in a note), numbered as in their table.
+  addSleeveMarks(document, view, s, half);
   addJointPlaces(document, spec, view, s, {"sill"}, true);
 
   // F1 on an inner stem too: the same section, or its own figure beside it.
