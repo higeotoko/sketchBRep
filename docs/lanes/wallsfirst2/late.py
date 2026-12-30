@@ -80,7 +80,7 @@ def outside(h, c):
     x0, y0, x1, y1 = c["site"]
     lows = c["zone"].startswith("low")
     h("set_height_study", ground_z=0, road=dict(edge_z=c["road_w"] * 1000 * 1.25, slope=1.25, width_m=c["road_w"], distance_m=20, setback_m=0), neighbor=None if lows else dict(rise_m=20, slope=1.25),
-        **({"north_rise_m": 5} if lows else {}), district=False, single_north_road=False,
+        **({"north_rise_m": 5 if lows else 10} if lows or c["zone"].startswith("mid_high") else {}), district=False, single_north_road=False,
         boundaries=[[[x1, y0, 0], [x1, y1, 0]], [[x1, y1, 0], [x0, y1, 0]], [[x0, y1, 0], [x0, y0, 0]]])
     h("set_fire_spread_conditions", boundaries=[dict(start=[x1, y0], end=[x1, y1]), dict(start=[x1, y1], end=[x0, y1]), dict(start=[x0, y1], end=[x0, y0])], parallel_road_confirmed=True, source=SRC)
     h("set_fire_envelope", wall="w_ho_siding", eave="e_shielded", roof="r_noncomb", source=SRC)
@@ -100,7 +100,9 @@ def sheets(h, c):
         print(json.dumps({k: v for k, v in r.items() if k not in ("sheets",)}, ensure_ascii=False)[:1500])
         for s in r.get("sheets", []): print("   ", json.dumps(s, ensure_ascii=False)[:500])
     h("save", path=str((h.dir / f"{h.name}.sbr").resolve()))
-    h("render_drawing_set", purpose="submit", brief=True)
+    out = h.dir / f"{h.name}_set"; out.mkdir(exist_ok=True)
+    r = h("export_drawing_set", folder=str(out.resolve()), purpose="submit", format="dxf", brief=True)
+    print("      ", {k: (v if not isinstance(v, (list, dict)) else len(v)) for k, v in r.items()}, len(list(out.iterdir())), "files")
 
 
 def hosts_with_openings(h, walls):

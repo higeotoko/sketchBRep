@@ -975,13 +975,19 @@ class Face {
     face_.table.title = std::move(title);
     face_.table.headers = {"欄", "記入"};
   }
+  // The value of a key; one not given is kept for the item it is for (lane wallsfirst2: missingKeys).
   std::string v(const std::string& key) const {
     const auto it = values_.find(key);
+    if (it == values_.end() || it->second.empty()) unset_.push_back(key);
     return it == values_.end() ? std::string() : it->second;
   }
-  bool has(const std::string& key) const { return !v(key).empty(); }
+  bool has(const std::string& key) const {
+    const auto it = values_.find(key);
+    return it != values_.end() && !it->second.empty();
+  }
   // A heading of the form (「【1．建築主】」, 「（代表となる設計者）」): its words, nothing to write.
   void head(const std::string& label) {
+    unset_.clear();
     section_ = label;
     face_.table.rows.push_back({label, ""});
   }
@@ -994,6 +1000,7 @@ class Face {
       written = "未入力" + (aside.empty() ? std::string() : "（" + aside + "）");
       missing(label);
     }
+    unset_.clear();
     face_.table.rows.push_back({label, written});
   }
   // Lane forms2: an item of one value by its key: given, written; a 案, written with 「（案）」 and listed apart (not 未入力).
@@ -1017,6 +1024,7 @@ class Face {
       missing(label + (blanks.empty() ? std::string() : "（" + blanks + "）"));
       return face_.table.rows.push_back({label, value + "　未入力の所あり"});
     }
+    unset_.clear();
     face_.table.rows.push_back({label, value});
   }
   // Check boxes: each choice marked ■ when its key is given, else □; none and Required: 未入力 after them. Short choices on one
@@ -1039,6 +1047,7 @@ class Face {
     }
     const std::string unset = !any && need == Need::Required ? "　未入力" : "";
     if (!unset.empty()) missing(label);
+    unset_.clear();
     if (length <= 180) {  // bytes of the choices' words (about 60 characters): one line fits the table
       std::string line;
       for (const auto& m : marked) line += (line.empty() ? "" : "　") + m;
@@ -1070,7 +1079,11 @@ class Face {
     const std::string section = bare(section_);
     return where_ + " " + (section.empty() || section == item ? item : section + " " + item);
   }
-  void missing(const std::string& label) { face_.missing.push_back(named(label)); }
+  void missing(const std::string& label) {
+    face_.missing.push_back(named(label));
+    face_.missingKeys.insert(face_.missingKeys.end(), unset_.begin(), unset_.end());
+    unset_.clear();
+  }
   void proposed(const std::string& label, const PermitFormTransfer::Proposal& p, const std::string& written) {
     face_.proposed.push_back({named(label), written, p.outlineKey, p.outlineValue, p.basis});
   }
@@ -1080,6 +1093,7 @@ class Face {
     return it == proposals_->end() ? nullptr : it->second;
   }
   PermitFormFace face_;
+  mutable std::vector<std::string> unset_;
   std::string where_, section_;
   const std::map<std::string, std::string>& values_;
   const std::map<std::string, const PermitFormTransfer::Proposal*>* proposals_ = nullptr;

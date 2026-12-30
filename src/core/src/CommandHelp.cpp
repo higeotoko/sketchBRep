@@ -710,6 +710,7 @@ preview が既定の命令は、1 回目の答えの `apply` を足して同じ�
    - 種類（筋かい・面材）は人が決める。書かない時は筋かい 45×90 で考え、`to_confirm` でそう言う。
    - `status: "short"` は、空いている壁が足りない階と方向。`short` に、あと何 m と、開口が取っている区間が出る。強い種類を足す・開口を狭める・壁を足すのは、人に聞く。
    - `waiting_for` が出たら、その命令を先に。
+   - 入れた答えの `next` は、基礎を同じ入力で作り直す命令（耐力壁のボルトから人通口を離す）。そのまま呼ぶ。
 6. **確かめ**：`check_structure {brief: true}` の fail が 0。残る行の `fix` に、次の命令が書いてある。壁の足し引きの後に架構が変わったら `fit_bearing_walls`。
 7. 残り：接合（`column_n_values`・`set_column_joints`）、床束（`set_floor_post_products`）、梁の材（`set_beam_timber` → `check_beams`）、継手（`set_frame_joints`）。
 
@@ -736,7 +737,7 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {1, "用途地域の区分", "set_site_zone"}, {1, "接地外周・高さ", "set_site_ground"}, {1, "計画概要の項目", "set_project_outline"},
       {1, "がけと擁壁", "set_site_ordinance"}, {1, "路地状敷地の幅員", "set_site_ordinance"}, {1, "角敷地の隅切り", "set_site_ordinance"},
       {1, "地区計画の区域", "set_district_plan"}, {1, "建築協定", "set_building_agreement"}, {1, "配置図の排水・擁壁", "set_site_drainage"},
-      {1, "市の中の区域", "set_site_region"}, {1, "付近見取図", "set_vicinity_map"}, {3, "納まらない所", "site_fit_fixes"},  // lane wallsfirst2
+      {1, "市の中の区域", "set_site_ordinance"}, {1, "付近見取図", "set_vicinity_map"}, {3, "納まらない所", "site_fit_fixes"},  // lane wallsfirst2
       {10, "容積率（前面道路", "set_project_outline"},
       {1, "塀", "set_site_fences"}, {1, "ポーチ・外の段", "make_porch"},
       {2, "階（レベル）", "set_levels"}, {2, "通り芯", "create_grid"}, {2, "壁と通り芯", "pin_to_grid"},

@@ -542,6 +542,13 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
   answer["ids"] = done.value("walls", json::array());
   answer["revision"] = m.history().revision();
   answer["text"] = std::to_string(walls.size()) + " 枚の耐力壁を入れました" + (short_.empty() ? "" : "。まだ足りない所は short");
+  // The walls bring anchor bolts beside their columns: a foundation made before them has its 人通口 where a bolt may now be.
+  json next = json::array();
+  for (const doc::Object& o : m.document().objects())
+    if (const auto plan = o.attributes.find("foundation_plan"); plan != o.attributes.end() && !plan->second.empty())
+      next.push_back({{"command", "generate_foundation"}, {"args", {{"replace", o.id}, {"inputs", json::object()}, {"preview", false}, {"expected_revision", m.history().revision()}}},
+                      {"why", "耐力壁の柱のそばにアンカーボルトが増えたので、基礎を同じ入力で作り直して人通口をボルトから離します"}});
+  if (!next.empty()) answer["next"] = next;
   return answer;
 }
 

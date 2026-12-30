@@ -134,6 +134,7 @@ add_executable(sbr_core_tests
   test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
   test_mcpaudit1.cpp  # docs/lanes/mcpaudit1.md (what only the screen could do)
   test_mcpaudit2.cpp  # docs/lanes/mcpaudit2.md (the screen and MCP side by side)
+  test_wallsfirst2.cpp  # docs/lanes/wallsfirst2.md (from walls alone to a frame that stands)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
   test_readfix.cpp  # docs/lanes/readfix.md (the permit set's sheets a person could not read or follow)

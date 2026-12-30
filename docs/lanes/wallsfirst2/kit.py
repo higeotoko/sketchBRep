@@ -89,7 +89,8 @@ def site(h, c):
         project_name=c["title"], address=c["address"], main_use="一戸建ての住宅", work_kind="new", structure="木造（在来軸組工法）",
         city_planning="urbanization", use_district=c["zone"], fire_zone="article22", designated_coverage=str(c["coverage"]), designated_far=str(c["far"]),
         height_limit=c.get("height_limit", ""), wall_setback="none" if c.get("height_limit") else "", region=c["region"],
-        client="架空 太郎", designer="架空 花子", supervisor="架空 花子", structural_method="specification", structural_review="not_required", energy_plan="not_required",
+        client="架空 太郎", form_client_address="埼玉県（架空の住所）", designer="架空 花子", form_designer_name="架空 花子", supervisor="架空 花子", form_supervisor_name="架空 花子",
+        use_code="08010", form_building_above=str(len(c["storeys"])), form_building_below="0", structural_method="specification", structural_review="not_required", energy_plan="not_required",
         building_class="2", review_exception="no", architect_designed="no", start_date="2027-04-01", finish_date="2027-10-31",
         supply_water="公共上水道（直結）", supply_hot_water="電気ヒートポンプ給湯機", supply_drainage="公共下水道（分流）", supply_gas="なし（全電化）", power_frequency="50",
         ext_foundation="モルタル刷毛引き", ext_soffit="けい酸カルシウム板 t12 塗装", ext_fascia="窯業系化粧板", ext_gutter="硬質塩化ビニル製", ext_porch="磁器質タイル", ext_balcony="FRP防水", source=SRC))
@@ -149,6 +150,8 @@ def frame(h, c):
     k = dict(outer=["brace_45x90", "brace_cross_45x90"], inner=["brace_45x90", "brace_cross_45x90"], complete_when_enough=True)
     b = h("layout_bearing_walls", **k)
     print("      ", b["status"], b["text"], json.dumps(b.get("short", ""), ensure_ascii=False)[:900])
-    if "apply" in b: h("layout_bearing_walls", **k, **b["apply"])
+    if "apply" in b:
+        done = h("layout_bearing_walls", **k, **b["apply"])
+        for n in done.get("next", []): h(n["command"], brief=True, **{"expected_revision": done["revision"], **n["args"]})
     s = h("check_structure", brief=True)
     print("      ", s["verdict"]["text"], [(x["rule"], x["message"][:160]) for x in s["checks"] if x["status"] == "fail"])

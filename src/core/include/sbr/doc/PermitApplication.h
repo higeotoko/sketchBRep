@@ -54,6 +54,7 @@ struct PermitFormFace {
   std::string title;
   draw::Table table;
   std::vector<std::string> missing;  // the items still 未入力 (「第二面 1 建築主 ニ 住所」 ...)
+  std::vector<std::string> missingKeys;  // lane wallsfirst2: the values they are made of that are not given (keys of `values`)
   // Lane forms2: the items written as 案（未確認）, named as `missing` names them, with what is written and the outline's field
   // and value that confirm it.
   struct Proposed {

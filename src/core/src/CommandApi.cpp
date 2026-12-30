@@ -17,6 +17,7 @@
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/ShadowRegulation.h"  // lane wallsfirst2
 #include "sbr/doc/SeismicLoad.h"  // docs/lanes/seismic1.md
 #include "sbr/doc/BeamHoles.h"  // lane finishspec1
 #include "sbr/doc/FinishMaterials.h"
@@ -255,9 +256,20 @@ json roofGableEnds(const geom::RoofSpec& spec, const TopoDS_Shape& solid) {
   if (corners.empty()) return out;
   for (std::size_t i = 0; i < n; ++i)
     if (gable[i] && !crossed[i]) rest.push_back(i);
+  if (rest.empty()) {  // every gable is at such a corner (a plain L): the ends of its wings, each beside a side that runs to an inner corner
+    const auto inner = [&](std::size_t i) {
+      const gp_Pnt &a = spec.outline[(i + n - 1) % n], &b = spec.outline[i % n], &c = spec.outline[(i + 1) % n];
+      return ((b.X() - a.X()) * (c.Y() - b.Y()) - (b.Y() - a.Y()) * (c.X() - b.X())) * area < 0;
+    };
+    std::vector<bool> end(n, false);
+    for (std::size_t i = 0; i < n; ++i) end[i] = !inner(i) && !inner(i + 1) && (inner(i + 2) || inner(i + n - 1));
+    for (std::size_t i = 0; i < n; ++i)
+      if (end[i] && !end[(i + 1) % n] && !end[(i + n - 1) % n]) rest.push_back(i);
+  }
   out["crossed_corners"] = corners;
   out["to_confirm"] = "同じ角の 2 辺に妻が並んでいます。低い方の棟が、もう一方の棟の屋根の斜面から角の近くで突き出し、その棟を受ける材が無くなりがちです（check_structure の COM-02）。"
-                      "角を隅棟で納めるなら、屋根を消して try を足してもう 1 回作ります。どちらの形にするかは人が決めます";
+                      + std::string(rest.empty() ? "妻にする辺（gable_sides）を選んで作り直します。" : "角を隅棟で納めるなら、屋根を消して try を足してもう 1 回作ります。") +
+                      "どちらの形にするかは人が決めます";
   if (!rest.empty()) out["try"] = {{"gable_sides", rest}};
   return out;
 }
@@ -11350,7 +11362,7 @@ const std::vector<CommandDef>& commands() {
        "'errors' and 'warnings' count them. 'content' false: only the words' checks of before. Lane forms1: with purpose submit / keep "
        "the set begins with the 確認申請書 (第一面〜第六面, 第五面 per storey) and the 建築計画概要書 (第一面〜第三面); "
        "'form_fields_missing' lists their items still 未入力 (「確認申請書（第二面）：第二面 【1．建築主】 【ニ．住所】」), filled in the "
-       "project outline (set_project_outline: form_* and the rest). Lane forms2: 'form_fields_proposed' the items written as 案（未確認） "
+       "project outline (set_project_outline: form_* and the rest); 'form_fields_to_give' {key of set_project_outline: {label, hint, model (what the model says)}} those not given. Lane forms2: 'form_fields_proposed' the items written as 案（未確認） "
        "(the sheets mark them 「（案）」): 第二面 3ト・5ト the drawing list, 第四面 7 法第61条 from the fire inputs, the 最高の高さ・軒の高さ "
        "from the model; each {item, value, basis, set_project_outline: {key: value}}: the person confirms one by giving those items "
        "(set_project_outline), never by the AI's own judgement. The 概要書 第三面 has the 付近見取図 beside the 配置図 (set_vicinity_map).",
@@ -11440,12 +11452,27 @@ const std::vector<CommandDef>& commands() {
            for (const auto& n : set->names)
              if (n.rfind("確認申請書", 0) != 0 && n.rfind("建築計画概要書", 0) != 0) sheetNames.push_back(n);
            json missing = json::array(), proposed = json::array();
-           for (const doc::PermitFormFace& face : doc::permitApplicationFaces(m.document(), sheetNames, setSpec.purpose)) {
+           const auto faces = doc::permitApplicationFaces(m.document(), sheetNames, setSpec.purpose);
+           for (const doc::PermitFormFace& face : faces) {
              for (const auto& item : face.missing) missing.push_back(face.title + "：" + item);
              for (const auto& p : face.proposed)
                proposed.push_back({{"item", face.title + "：" + p.item}, {"value", p.value}, {"basis", p.basis},
                                    {"set_project_outline", {{p.key, p.keyValue}}}});
            }
+           // Lane wallsfirst2: which set_project_outline keys those items are made of, with what the model says where it does.
+           json give = json::object();
+           const auto measured = doc::shadowMeasure(m.document());
+           for (const doc::PermitFormFace& face : faces)
+             for (const std::string& key : face.missingKeys)
+               for (const auto& field : doc::projectOutlineFields()) {
+                 if (field.key != "form_" + key && field.key != key && "detail_" + field.key != key) continue;
+                 json row = {{"label", field.label}};
+                 if (!field.hint.empty()) row["hint"] = field.hint;
+                 if (key == "building_above" && measured.storeys > 0) row["model"] = std::to_string(measured.storeys);
+                 give[field.key] = row;
+                 break;
+               }
+           if (!give.empty()) result["form_fields_to_give"] = give;
            result["form_fields_missing"] = missing;
            result["form_fields_proposed"] = proposed;
          }
