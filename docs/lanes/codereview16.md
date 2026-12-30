@@ -74,7 +74,7 @@
 - 直す前のコードで落ちる事を見た物：9〜13 番（10 番は 60 度の壁）。14 番は試験が無く、15 番は直した後だけ動かした。
 - 直した後：`OpeningFollow2`・`OpeningFollow`・`Found2`・`Codereview16`・`SheetFix1`・`StepCrawl1`・`Wallsfirst2` の試験ファイル 7 つ、71 本が全部合格。画面の `sbr_rebarloft_gui_tests` は全部合格。
 - `portable_cpp.py`：0 件。
-- していない事：例題の図面の見比べ、`golden`。全部の試験は CI の 52820386782（`2c00ef40`）で見る。1 回目の分の CI（52813510262）は、組み立ての途中で次の push に替わり、結果は出ていない。
+- していない事：例題の図面の見比べ、`golden`。全部の試験は CI の 52820386782（`2c00ef40`）で見た：3,707 本のうち 1 本だけ失敗（`Smallfix6.ColumnsAndBracesInAnOpeningAreToldWithTheNearestClearBay`）、後の組 152 本は全部合格。失敗の 1 本は、このレーンの直しより前の `f6b21e60` の CI でも落ちている。guide2 で変わった動き（何も受けない柱は外す）に試験が合っていなかった物で、`dcb31be1`（lane/guide2。`lane/check` の `0d03c8c6` に入っている）で直っている。その試験を、このレーンのコードで動かして合格。1 回目の分の CI（52813510262）は、組み立ての途中で次の push に替わり、結果は出ていない。
 
 ### 見ていない所
 
