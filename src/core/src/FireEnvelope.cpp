@@ -378,6 +378,21 @@ std::string electricKitchensNote(const Document& document) {
   return "電気のこんろ等だけの室：" + list + "（火を使用する設備器具として数えない。令・告示の本文ではなく実務の扱いなので、申請先に確かめる）。";
 }
 
+std::vector<ObjectId> roomsThroughDoorlessOpenings(const Document& document, const ObjectId& room) {
+  std::vector<ObjectId> out;
+  const RoomOpeningInputs inputs = roomOpeningInputs(document);
+  const auto from = std::find_if(inputs.rooms.begin(), inputs.rooms.end(), [&](const RoomOpeningInput& r) { return r.room.id == room; });
+  if (from == inputs.rooms.end()) return out;
+  for (const RoomOpeningInput& to : inputs.rooms) {
+    if (to.room.id == room) continue;
+    if (std::any_of(from->innerIndices.begin(), from->innerIndices.end(), [&](std::size_t i) {
+          return inputs.openings[i].kind == "opening" && std::count(to.innerIndices.begin(), to.innerIndices.end(), i) > 0;
+        }))
+      out.push_back(to.room.id);
+  }
+  return out;
+}
+
 static PermitCheck kitchenFireCheck(const Document& document) {
   const std::string item = "内装制限（火を使用する室）";
   const auto floors = storeys(document);
@@ -485,6 +500,23 @@ static PermitCheck kitchenFireCheck(const Document& document) {
       if (info.openUnnamed) {
         line += "／壁の無い線の向こうに、室の印が無い所があります";
         if (severity("要確認") > severity(state)) state = "要確認";
+      }
+      // Lane permitreview2 (例題H: キッチン 「準不燃」, 食堂・居間 「対象外」, two openings without doors between them): the law's words
+      // do not say when such a pair is one room, so that room's finishes are written here too; short there: 要確認. Not a target
+      // (its own cell stays, with the 仕上げ表's note).
+      for (const ObjectId& id : roomsThroughDoorlessOpenings(document, v.room)) {
+        if (std::any_of(info.openTo.begin(), info.openTo.end(), [&](const auto& to) { return to.id == id; })) continue;
+        const auto beside = std::find_if(rooms.begin(), rooms.end(), [&](const RoomRow& r) { return r.id == id; });
+        if (beside == rooms.end()) continue;
+        line += "／戸の無い開口でつながる「" + beside->name + "」も一つの室と見る扱いなら：";
+        const std::string own = state;
+        state = "参考値内";
+        part("壁", beside->wall);
+        line += "・";
+        part("天井", beside->ceiling);
+        const bool short_ = severity(state) > severity("参考値内");
+        if (short_) line += "（別の室とする扱いを、申請先に確かめる）";
+        state = short_ && severity("要確認") > severity(own) ? "要確認" : own;
       }
     }
     line += "　→ " + state;

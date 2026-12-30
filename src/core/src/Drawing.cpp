@@ -36,6 +36,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane nobori6: eaveBeamTopZ
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"  // lane permitreview2
 #include "sbr/doc/SubmissionSet.h"  // lane persona5: lawNotJudgedAside
 #include "sbr/doc/SheetParts.h"  // lane drawlabels (D-22)
 #include "sbr/doc/ColumnCheck.h"
@@ -4028,16 +4029,21 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // distance to the projection stays a note then (drawn as before without walls).
     std::vector<std::string> marksNotes;
     bool wallDistances = false;
+    // Lane tablefix 9: the cliff given, after the 擁壁's words where they are (no line of its own on a full sheet). Lane
+    // permitreview2: on the 地盤面算出表's plan too (it said 「擁壁：なし」 alone beside a 配置図 with a cliff).
+    const auto addCliff = [&] {
+      const std::string cliff = doc::cliffPlanNote(document);
+      if (cliff.empty()) return;
+      const auto wall = std::find(view.calculationNotes.begin(), view.calculationNotes.end(), std::string("擁壁：なし"));
+      if (wall != view.calculationNotes.end()) *wall += "　" + cliff;
+      else view.calculationNotes.push_back(cliff);
+    };
+    if (spec.title == "地盤面算出表" && !exterior) addCliff();
     if (spec.title != "地盤面算出表" && !exterior) {
       const auto before = view.calculationNotes.size();
       wallDistances = detail::addSitePlanMarks(document, spec, view, all);
       detail::addDistrictSitePlanMarks(document, spec, view);  // lane district2
-      // Lane tablefix 9: the cliff given, after the 擁壁's words where they are (no line of its own on a full sheet).
-      if (const std::string cliff = doc::cliffPlanNote(document); !cliff.empty()) {
-        const auto wall = std::find(view.calculationNotes.begin(), view.calculationNotes.end(), std::string("擁壁：なし"));
-        if (wall != view.calculationNotes.end()) *wall += "　" + cliff;
-        else view.calculationNotes.push_back(cliff);
-      }
+      addCliff();
       marksNotes.assign(view.calculationNotes.begin() + static_cast<std::ptrdiff_t>(before), view.calculationNotes.end());
       view.calculationNotes.resize(before);
     }
@@ -5977,6 +5983,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (!ground.note.empty()) view.calculationNotes.push_back(ground.note);
         if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite)  // lane tablefix 9: the whole of it on the sections
           if (const std::string cliff = doc::cliffSectionNote(document); !cliff.empty()) view.calculationNotes.push_back(cliff);
+        if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite)  // lane permitreview2 (規則1条の3 表二（十六）)
+          if (std::string under = doc::underfloorSectionNote(document); !under.empty()) view.calculationNotes.push_back(std::move(under));
         const double step = 4.0 * sp, len = 2.0 * sp;
         // The symbol only past the building's ends: under the building the span dimensions are read.
         for (const auto& [from, to] : {std::make_pair(u0, left), std::make_pair(rightmost, u1)})

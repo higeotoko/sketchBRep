@@ -77,6 +77,14 @@ std::string dampProofUnderGround(const Document& document, double top) {
   return "防湿コンクリート（土間）の上端が GL より " + mm(std::round(*ground - top)) + " mm 低く、床下が地面より低くなります（要確認：上端の高さを決めます）。";
 }
 
+double dampProofThickness(const Document& document) {
+  const json plan = planInputs(document, nullptr);
+  if (!plan.is_object() || plan.value("type", std::string("strip")) != "strip" || !plan.contains("damp_proof_thickness") ||
+      !plan.at("damp_proof_thickness").is_number())
+    return 0.0;
+  return std::max(0.0, plan.at("damp_proof_thickness").get<double>());
+}
+
 std::vector<FoundationDepth> foundationDepths(const Document& document) {
   std::vector<FoundationDepth> all;
   const std::vector<Plan> plans = plansOf(document);
