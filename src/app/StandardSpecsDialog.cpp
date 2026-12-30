@@ -2,6 +2,7 @@
 // drawings, each with the standard specifications that can fill it and where they were read; what a person decides says why.
 // The checked ones go in together in one undo step (doc::applyStandards). Nothing is checked until the person does.
 #include "MainWindow.h"
+#include "DetailInputsDialog.h"
 #include "DrawingSetWait.h"
 #include "MeaningColors.h"
 #include "StatusGuide.h"
@@ -53,7 +54,8 @@ void MainWindow::showStandardSpecsDialog() {
   dialog.setWindowTitle(tr("未入力と標準の仕様"));
   auto* layout = new QVBoxLayout(&dialog);
   layout->addWidget(new DetailNote(tr("図に「未入力」と出ている物の一覧です。標準の仕様がある物は、選んで、まとめて入れられます。"),
-                                   tr("選んでいない物は入りません。入れた値には「標準（出所）」の印が残り、図の注に出ます。打ち直すと印は消えます。\n"
+                                   tr("選んでいない物は入りません。「確かめる」と付いた候補は、モデルから分からない条件（フックの角度など）がある物で、まとめてのチェックには入りません。\n"
+                                      "入れた値には「標準（出所）」の印が残り、図の注に出ます。打ち直すと印は消えます。\n"
                                       "構造計算・敷地・製品の選定で決まる物は、標準では埋めず「人が決める」と出します。\n"
                                       "標準の値が、この建物に合うか・法令に適合するかの判定ではありません。")));
   auto* top = new QHBoxLayout;
@@ -115,11 +117,11 @@ void MainWindow::showStandardSpecsDialog() {
     const QVariant at = item ? item->data(What, Qt::UserRole) : QVariant();
     return at.isValid() ? &rows[static_cast<std::size_t>(at.toInt())] : nullptr;
   };
-  // The row picked for an item: its only one, or the one chosen in its list.
+  // The row picked for an item: its only one, or the one chosen in its list (one with something to confirm is chosen there too).
   const auto pickOf = [&](QTreeWidgetItem* item) -> const doc::StandardRow* {
     const doc::StandardOpen* o = rowOf(item);
     if (!o || o->usable() == 0) return nullptr;
-    if (o->usable() == 1) return &o->choices.front().row;
+    if (o->state == "standard") return &o->choices.front().row;
     const auto* box = qobject_cast<QComboBox*>(tree->itemWidget(item, Value));
     return box && box->currentIndex() > 0 ? &o->choices[static_cast<std::size_t>(box->currentIndex() - 1)].row : nullptr;
   };
@@ -135,7 +137,7 @@ void MainWindow::showStandardSpecsDialog() {
     if (!o->why.empty()) lines << tr("人が決める：%1").arg(q(o->why)).toHtmlEscaped();
     for (const doc::StandardChoice& c : o->choices)
       lines << ((c.problem.empty() ? tr("候補：") : c.row.standing == "law_minimum" ? tr("参考：") : tr("今は使えない：")) + valueOf(c.row) + QStringLiteral("　") +
-                paperOf(c.row) + tr("　%1 に読んだ").arg(q(c.row.read)) + (c.problem.empty() ? QString() : QStringLiteral("　― ") + q(c.problem)) +
+                (c.row.confirm.empty() ? QString() : tr("［確かめる：%1］　").arg(q(c.row.confirm))) + paperOf(c.row) + tr("　%1 に読んだ").arg(q(c.row.read)) + (c.problem.empty() ? QString() : QStringLiteral("　― ") + q(c.problem)) +
                 (c.row.note.empty() ? QString() : QStringLiteral("　※") + q(c.row.note)))
                    .toHtmlEscaped();
     detail->setText(lines.join(QStringLiteral("<br>")));
@@ -148,6 +150,12 @@ void MainWindow::showStandardSpecsDialog() {
     else if (screen == QStringLiteral("outline")) showProjectOutlineDialog(o.field.empty() ? QString() : q(o.item));
     else if (screen.startsWith(QStringLiteral("structure:"))) showStructureInputsDialog(screen.mid(10).toInt(), o.field.empty() ? QString() : specFieldName(q(o.item)));
     else if (screen == QStringLiteral("foundation_rebar")) showFoundationRebarDialog();
+    else if (screen == QStringLiteral("foundation_deep")) showFoundationRebarDialog({}, true);
+    else if (screen == QStringLiteral("detail")) {  // the 納まり of the very stair, balcony ...
+      const doc::Object* object = modeler_.document().find(o.item);
+      if (object && object->locked) return detail->setText(tr("「%1」はロックされています。ロックを外すと入れられます。").arg(q(object->name)).toHtmlEscaped());
+      if (const QString done = askDetailInputs(&dialog, modeler_, o.item); !done.isEmpty()) refreshPanels(), setStatus(done);
+    }
     else if (screen == QStringLiteral("equipment")) showEquipmentDialog();
     else if (screen == QStringLiteral("plumbing")) showPlumbingDialog();
     else if (screen == QStringLiteral("types")) showElementTypesDialog();
@@ -207,14 +215,18 @@ void MainWindow::showStandardSpecsDialog() {
         showMeaning(item, Value, Meaning::Attention);
         item->setText(Source, q(o.why));
       }
-      if (usable == 1) {
+      if (o.state == "standard") {
         item->setText(Value, valueOf(o.choices.front().row));
         item->setText(Source, paperOf(o.choices.front().row));
-      } else if (usable > 1) {
+      } else if (usable > 0) {
         auto* box = new QComboBox;
         box->setObjectName(QStringLiteral("standardChoice_") + q(o.field));
         box->addItem(tr("選んでください（候補 %1 つ）").arg(usable));
-        for (int c = 0; c < usable; ++c) box->addItem(valueOf(o.choices[static_cast<std::size_t>(c)].row));
+        for (int c = 0; c < usable; ++c) {
+          const doc::StandardRow& r = o.choices[static_cast<std::size_t>(c)].row;
+          box->addItem(valueOf(r) + (r.confirm.empty() ? QString() : QStringLiteral("　― ") + q(r.confirm)));
+          box->setItemData(c + 1, box->itemText(c + 1), Qt::ToolTipRole);
+        }
         box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         box->setMinimumContentsLength(20);
         tree->setItemWidget(item, Value, box);
@@ -270,12 +282,12 @@ void MainWindow::showStandardSpecsDialog() {
   });
   connect(all, &QPushButton::clicked, &dialog, [&] {
     for (QTreeWidgetItem* i : itemsOf())
-      if (const doc::StandardOpen* o = rowOf(i); o->usable() == 1 && !o->sheets.empty()) i->setCheckState(What, Qt::Checked);
+      if (const doc::StandardOpen* o = rowOf(i); o->state == "standard" && !o->sheets.empty()) i->setCheckState(What, Qt::Checked);
   });
   connect(put, &QPushButton::clicked, &dialog, [&] {
     std::vector<doc::StandardPick> picks;
     for (QTreeWidgetItem* i : itemsOf())
-      if (const doc::StandardRow* r = i->checkState(What) == Qt::Checked ? pickOf(i) : nullptr) picks.push_back({r->into, r->id});
+      if (const doc::StandardRow* r = i->checkState(What) == Qt::Checked ? pickOf(i) : nullptr) picks.push_back({rowOf(i)->field, r->id});
     const Status done = doc::applyStandards(modeler_, picks);
     error->setVisible(!done);
     if (!done) return error->setText(q(done.message()));

@@ -20,6 +20,7 @@ json rowJson(const doc::StandardRow& r) {
             {"standing_label", doc::standardStandingWords(r.standing)}};
   if (!r.unit.empty()) j["unit"] = r.unit;
   if (!r.when.empty()) j["when"] = json::parse(r.when);
+  if (!r.confirm.empty()) j["confirm"] = r.confirm;
   if (!r.note.empty()) j["note"] = r.note;
   return j;
 }
@@ -89,6 +90,7 @@ json apply(doc::Modeler& m, const json& args) {
         for (const doc::StandardRow& r : doc::standardSpecs().rows)
           if (r.id == p.row) p.field = r.into;
       if (p.field.empty()) throw std::runtime_error("標準の仕様の表に行がありません：" + p.row);
+      if (i.contains("id") && p.field.find('#') == std::string::npos) p.field += "#" + i.at("id").get<std::string>();  // one object of several
       picks.push_back(std::move(p));
     }
   } else if (!all) {
@@ -100,15 +102,15 @@ json apply(doc::Modeler& m, const json& args) {
   if (all)
     for (const doc::StandardOpen& o : doc::standardOpenInputs(m.document(), set))
       if (o.state == "standard") picks.push_back({o.field, o.choices.front().row.id});
-  std::set<std::string> given;
+  std::set<std::string> given, before;
+  for (const doc::StandardMark& mark : doc::standardMarks(m.document())) before.insert(mark.field);
   if (!picks.empty())
     if (const auto done = doc::applyStandards(m, picks); !done) throw std::runtime_error(done.message());
   json applied = json::array();
   for (const doc::StandardMark& mark : doc::standardMarks(m.document()))
     for (const doc::StandardPick& p : picks)
-      if (p.field == mark.field) {
-        given.insert(p.field);
-        applied.push_back({{"field", mark.field}, {"label", doc::standardField(mark.field)->label}, {"value", mark.value}, {"row", mark.row},
+      if ((p.field == mark.field || p.field == mark.field.substr(0, mark.field.find('#'))) && !before.count(mark.field) && given.insert(mark.field).second) {
+        applied.push_back({{"field", mark.field}, {"label", doc::standardFieldLabel(m.document(), mark.field)}, {"value", mark.value}, {"row", mark.row},
                            {"source", mark.source + " " + mark.at}, {"url", mark.url}, {"standing", mark.standing}});
       }
   json out = {{"applied", std::move(applied)}};

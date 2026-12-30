@@ -58,6 +58,8 @@ nlohmann::json foundationPassageRows(const nlohmann::json& manifest, bool addedO
 // Lane stepcrawl1, `step` (a 人通口 in the wall of a step): also the numbers of bars, over / under (横筋 over and under the opening),
 // corner (斜め筋, all of them), side {bar, count: on each side}: without them no number is made up.
 nlohmann::json normalizePassageReinforcement(const nlohmann::json& reinforcement, bool step = false);
+// Lane stdspec2: is a part of the foundation not as it was made (generate_foundation then asks before it makes it again)?
+bool foundationChangedByHand(const Document& document, const Object& root);
 
 // Lane found2 (docs/lanes/found2.md): a 人通口 against 国土交通省住宅局「申請・審査マニュアル」（2024年11月 第3版）第3章 p.118
 // 図3-35 注1)〜6): 横筋 D13 (長さ 550＋幅＋550 以上)・斜め筋 D10 (定着 400 以上)、幅 600 以下、柱間隔 1.82 m 以下の下部で柱から近い方の

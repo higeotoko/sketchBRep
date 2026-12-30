@@ -168,7 +168,8 @@ TEST_F(StdSpec, TheLawsLeastIsNeverPutIn) {
   EXPECT_EQ(m.history().revision(), revision);
   for (const doc::StandardRow& r : doc::standardSpecs().rows)
     if (r.standing == "law_minimum") EXPECT_NE(doc::standardRowProblem(r, doc::standardFacts(m.document())), "") << r.id;
-  for (const doc::StandardOpen& o : doc::standardExtras(m.document(), {})) EXPECT_FALSE(has(o.field, "cover_")) << o.field;
+  for (const doc::StandardOpen& o : doc::standardExtras(m.document(), {}))
+    for (int i = 0; i < o.usable(); ++i) EXPECT_NE(o.choices[static_cast<std::size_t>(i)].row.standing, "law_minimum") << o.field;
 }
 
 TEST_F(StdSpec, AValueTypedOverLosesItsMarkInItsOwnStep) {
@@ -301,8 +302,7 @@ TEST_F(StdSpec, WhatTheSetSaysOpenIsToldByItsInput) {
   EXPECT_EQ(standard->usable(), 2);
   const auto* ground = openOf(open, "spec_inputs.ground_base");
   ASSERT_TRUE(ground);
-  EXPECT_EQ(ground->state, "person");
-  EXPECT_TRUE(has(ground->why, "地盤"));
+  EXPECT_EQ(ground->state, "standard");  // (lane stdspec2: the book it is written in is in the table now)
   EXPECT_EQ(ground->sheets, (std::vector<std::string>{"A-03", "S-08"}));  // one input on two sheets: one line
   ASSERT_TRUE(openOf(open, "spec_inputs.ground_blinding"));
   const auto* damp = openOf(open, "spec_inputs.ground_damp");

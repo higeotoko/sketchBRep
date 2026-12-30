@@ -1109,6 +1109,20 @@ DeepEarth deepEarthWith(const Document& document, const ObjectId& id, const json
   return earthOf(document, id, plan);
 }
 
+std::optional<double> deepDigMm(const Document& document) {
+  const auto depth = foundationDepths(document);
+  const std::vector<DeepFoundation> dug = deepFoundations(document);
+  if (dug.empty() || depth.empty() || !depth.front().ground) return std::nullopt;
+  double laid = 0, lowest = 1e300;
+  const SpecInputs inputs = specInputsOf(document);
+  for (const Layer& l : {layerOf(inputs, "ground_blinding", ""), layerOf(inputs, "ground_base", "")}) {
+    if (!l.thickness) return std::nullopt;
+    laid += *l.thickness;
+  }
+  for (const DeepFoundation& d : dug) lowest = std::min(lowest, d.bottomZ);
+  return std::max(0.0, *depth.front().ground - lowest) + laid;
+}
+
 std::string deepEarthWords(const Document& document, const DeepFoundation& deep) {
   int last = 0, places = 0;
   for (const DeepFoundation& d : deepFoundations(document))
