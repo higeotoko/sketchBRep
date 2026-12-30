@@ -89,7 +89,7 @@ HelpWindow::HelpWindow(QWidget* parent) : QDialog(parent) {
   splitter->addWidget(list_);
   splitter->addWidget(text_);
   splitter->setStretchFactor(1, 1);
-  splitter->setSizes({220, 640});
+  splitter->setSizes({300, 640});
   layout->addWidget(splitter, 1);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -104,7 +104,7 @@ HelpWindow::HelpWindow(QWidget* parent) : QDialog(parent) {
     if (const QStringList words = wordsOf(search_->text()); !words.isEmpty()) text_->find(words.first());
   });
   connect(search_, &QLineEdit::textChanged, this, &HelpWindow::search);
-  resize(900, 640);
+  resize(980, 680);
   showTopic(QStringLiteral("start"));
 }
 

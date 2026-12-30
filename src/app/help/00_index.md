@@ -12,16 +12,16 @@
 
 ## 家を描く・直す
 
-- [通り芯](<help:architecture#通り芯>)・[レベル（床の高さ）](<help:architecture#レベル>)
+- [通り芯](<help:architecture#通り芯>)　／　[レベル（床の高さ）](<help:architecture#レベル>)
 - [平面で描く階を選ぶ](<help:architecture#平面の階を選ぶ>)
 - [壁・床・窓・戸](<help:architecture#壁・床・開口・部材>)
 - [建具の枠まわり（枠の材・敷居・ケーシング）](<help:checks#建具の枠まわり>)
-- [屋根](<help:architecture#屋根>)・[階段](<help:architecture#階段>)・[室](<help:architecture#室>)
-- [水回り](<help:architecture#水回り>)・[造作（棚・収納・手すり）](<help:architecture#造作>)
+- [屋根](<help:architecture#屋根>)　／　[階段](<help:architecture#階段>)　／　[室](<help:architecture#室>)
+- [水回り](<help:architecture#水回り>)　／　[造作（棚・収納・手すり）](<help:architecture#造作>)
 - [照明・コンセント](<help:architecture#照明・スイッチ>)
 - [配管とスリーブ](<help:checks#配管の当たりとスリーブ>)
 - [柱・梁の架構と耐力壁](<help:architecture#架構と耐力壁>)
-- [べた基礎](<help:architecture#べた基礎計画>)・[布基礎](<help:architecture#布基礎計画>)
+- [べた基礎](<help:architecture#べた基礎計画>)　／　[布基礎](<help:architecture#布基礎計画>)
 
 ## 確かめて直す
 
@@ -40,7 +40,7 @@
 - [立面の付き物（換気の口など）](<help:checks#立面の付き物>)
 - [仕上材の一覧（メーカー・品番・色）](<help:drawings#仕上材の一覧>)
 - [特記仕様書](<help:drawings#特記仕様書の入力>)
-- [矩計図](<help:drawings#矩計図>)・[展開図](<help:drawings#展開図>)
+- [矩計図](<help:drawings#矩計図>)　／　[展開図](<help:drawings#展開図>)
 - [外構図・部分詳細図](<help:drawings#実施図の外構図と部分詳細図>)
 
 ## ほかのソフトとやり取りする
