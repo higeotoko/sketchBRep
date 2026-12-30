@@ -21,6 +21,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SiteFit.h"
 #include "sbr/doc/StairWork.h"
+#include "sbr/doc/SubmissionSet.h"
 #include "sbr/doc/UnderfloorReach.h"
 #include "sbr/doc/WorkSetWords.h"
 #include "sbr/draw/Drawing.h"
@@ -279,6 +280,29 @@ TEST(SiteWordsText, TheRowsOfWhatIsLeftAreShort) {
                                       {"未入力", "仕様表の「内容」", "凍結深度との比較", "A-11"},
                                       {"未入力", "計画高", "外構図", "A-09"},
                                       {"未入力", "有るか無いかが決まっていない物", "門扉・塀", "A-09"}}));
+}
+
+// Lane jointdraw1: one decision is one row, though the plans and the details say it in their own words; a value drawn by the usual
+// example is open where the hardware's list says so, not on every sheet that draws it.
+TEST(SiteWordsText, OneDecisionIsOneRow) {
+  draw::Sheet sheet;
+  sheet.scale = 1;
+  double y = 200;
+  for (const char* text : {"注1　継手から 200 の所に M12 がある側の材が上木。継手の形は 未入力。", "注2　継手の形・上木と下木の別は 未入力。",
+                           "注3　未入力：継手の形・仕口の形・梁端の金物の高さの位置（構造の仕様「継手・仕口の構造方法」）。", "捨てコンクリート 厚さ 未入力", "防湿シート 未入力",
+                           "注4　基礎の下（地業）：砕石など 未入力、捨てコンクリート 未入力。", "埋込み 250（未入力のため標準の例）"}) {
+    draw::Item i;
+    i.kind = draw::Item::Kind::Text;
+    i.text = text, i.height = 2.5, i.points = {gp_Pnt2d(10, y -= 10)};
+    sheet.items.push_back(i);
+  }
+  EXPECT_EQ(unfinishedWords(sheet), (std::pair<int, int>{6, 0}));
+  WorkPaper paper;
+  paper.number = "S-1", paper.name = "図", paper.sheet = &sheet;
+  using Row = std::vector<std::string>;
+  EXPECT_EQ(beforeWorkTable({paper}, {}).rows,
+            (std::vector<Row>{{"未入力", "継手・仕口の形（構造の仕様「継手・仕口の構造方法」）", "上木と下木の別・梁端の金物の高さの位置", "S-1"},
+                              {"未入力", "基礎の下（地業）", "砕石など 未入力、捨てコンクリート 未入力", "S-1"}}));
 }
 
 // Lane drawreview5: a table's note broken into lines on its sheet is one: no row cut in the middle, none said twice.

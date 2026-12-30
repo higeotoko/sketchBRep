@@ -8,8 +8,11 @@
 #include <iterator>
 #include <nlohmann/json.hpp>
 
+#include "../src/core/src/JointFigures.h"  // lane jointdraw1
+#include "sbr/draw/HardwareShapes.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionWall.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
@@ -843,23 +846,183 @@ TEST_F(Quantities, JointHardwareAndMaterialTreatment) {
   EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("接合金物の一覧")), set->names.end());
 }
 
+// Lane jointdraw1: the hardware's shapes hide what is behind them, and only that; the lengths are those sold.
+TEST(HardwareShapes, HideWhatIsBehindAndKeepTheRest) {
+  namespace hw = draw::hardware;
+  draw::View view;
+  draw::Item line;
+  line.points = {gp_Pnt2d(-100, 0), gp_Pnt2d(100, 0)};
+  view.items.push_back(line);
+  hw::hide(view, {gp_Pnt2d(-20, -20), gp_Pnt2d(20, -20), gp_Pnt2d(20, 20), gp_Pnt2d(-20, 20)});
+  ASSERT_EQ(view.items.size(), 2u);
+  EXPECT_NEAR(view.items[0].points.back().X(), -20, 1e-6);
+  EXPECT_NEAR(view.items[1].points.front().X(), 20, 1e-6);
+  hw::put(view, hw::nutSide(16), {gp_Pnt2d(50, 0), 90});  // its left and right edges on the line
+  for (const auto& i : view.items)
+    for (const auto& p : i.points) EXPECT_TRUE(std::isfinite(p.X()) && std::isfinite(p.Y()));
+  EXPECT_DOUBLE_EQ(hw::strapLength(393), 400);
+  EXPECT_DOUBLE_EQ(hw::strapLength(431), 0);  // none is long enough
+  EXPECT_DOUBLE_EQ(hw::anchorLength(16, 560), 600);
+  EXPECT_EQ(hw::holdDownHoles(4), (std::vector<double>{90, 180, 270, 360}));
+  for (const auto& s : hw::hardwareSources()) EXPECT_TRUE(s.url.rfind("https://", 0) == 0 && !s.read.empty()) << s.part;
+}
+
+// The figures fit an A3 at 1:10, whatever the house: strip and mat, shallow and deep, no foundation, every way of joining, a column of
+// 105 and 120, a beam too deep for any strap bolt, braces of each size, no N value at all, the anchor bolts as given.
+TEST(JointFigures, FitTheirSheetInAnyHouse) {
+  const auto extent = [](const draw::View& v) {
+    double u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9;
+    for (const auto& i : v.items)
+      for (const auto& p : i.points) u0 = std::min(u0, p.X()), u1 = std::max(u1, p.X()), v0 = std::min(v0, p.Y()), v1 = std::max(v1, p.Y());
+    return std::pair{u1 - u0, v1 - v0};
+  };
+  const auto says = [](const std::vector<draw::View>& all, const std::string& s) {
+    int n = 0;
+    for (const auto& v : all)
+      for (const auto& i : v.items) n += i.text.find(s) != std::string::npos;
+    return n;
+  };
+  const nlohmann::json rebar{{"top", {{"bar", "D13"}, {"count", 1}}}, {"bottom", {{"bar", "D13"}, {"count", 1}}}, {"web", {{"bar", "D10"}, {"count", 1}}},
+                             {"vertical", {{"bar", "D10"}, {"pitch", 300}, {"hook", true}}}};
+  std::vector<doc::JointUse> uses;
+  for (const auto& m : construction::jointMethods())
+    uses.push_back({m.mark, m.name, m.abbreviation, "", {"1階 X1・Y1", "1階 X4・Y1"}, {"1階 X1・Y1"}, {"2階 X1・Y1", "2階 X2+455・Y3"}});
+  for (const double column : {105.0, 120.0})
+    for (const double deep : {105.0, 240.0, 390.0})
+      for (const nlohmann::json& f : {nlohmann::json(), nlohmann::json{{"type", "strip"}, {"stem_height", 450}},
+                                      nlohmann::json{{"type", "strip"}, {"stem_height", 900}, {"rebar", rebar}},
+                                      nlohmann::json{{"type", "mat"}, {"stem_height", 600}, {"edge_depth", 200}, {"rebar", rebar}}}) {
+        doc::JointFigureInput in;
+        in.columnW = column, in.beamD = in.endD = in.girderD = deep, in.throughW = 120, in.endsOnBeams = 12, in.endsOnThrough = 3;
+        in.sillKnown = in.columnKnown = in.beamKnown = in.girderKnown = true;
+        in.foundation = f;
+        in.anchor = doc::anchorSpecOf(doc::StructuralSpecs{}, column);
+        in.braces = {{45, 90, 20, 910, 2700, 12}, {30, 90, 6, 1820, 2500, 6}, {90, 90, 2, 910, 2700, 2}, {15, 90, 1, 0, 0, 0}};
+        const std::string what = f.dump() + " column " + std::to_string(column) + " beam " + std::to_string(deep);
+        int number = 1;
+        const auto columns = doc::columnEndFigures(in, uses, number);
+        const auto members = doc::memberEndFigures(in, number);
+        EXPECT_EQ(number, 1 + 20 + 7) << what;  // ten feet, ten heads; four braces, the sill, two beams' ends
+        for (const auto* all : {&columns, &members})
+          for (const auto& v : *all) {
+            EXPECT_LE(extent(v).first, doc::kJointSheetWide + 10) << what;
+            EXPECT_LE(extent(v).second, doc::kJointSheetTall + 40) << what;
+          }
+        for (const auto& m : construction::jointMethods()) EXPECT_GE(says(columns, m.mark), 2) << m.mark << what;
+        EXPECT_EQ(says(columns, "（幅・高さ 未入力）") > 0, f.is_null()) << what;
+        EXPECT_EQ(says(columns, "配筋：未入力") > 0, !f.is_object() || !f.contains("rebar")) << what;
+        EXPECT_EQ(says(columns, "に届かない") > 0, deep > 280) << what;
+        EXPECT_EQ(says(columns, "凡例"), static_cast<int>(columns.size()));
+      }
+  // No N value: both ends, with nothing decided.
+  doc::JointFigureInput in;
+  in.anchor = doc::anchorSpecOf(doc::StructuralSpecs{}, 105);
+  int number = 1;
+  const auto open = doc::columnEndFigures(in, {doc::JointUse{}}, number);
+  ASSERT_EQ(open.size(), 1u);
+  EXPECT_EQ(number, 3);
+  EXPECT_EQ(says(open, "未決定"), 4) << "each title and line";
+  // What is given is drawn and written, before the example.
+  doc::StructuralSpecs specs;
+  specs.holdDownDiaMm = 20, specs.holdDownEmbedMm = 450, specs.holdDownOffsetMm = 100, specs.anchorEmbedMm = 300, specs.anchorWasher = "W6.0×60";
+  in.anchor = doc::anchorSpecOf(specs, 105);
+  in.columnW = 105;
+  const auto given = doc::columnEndFigures(in, {uses[7]}, number);
+  for (const char* s : {"アンカーボルト M20", "埋込み 450", "角座金 W6.0×60", "埋込み 300", "（入力）", "合わない"}) EXPECT_GE(says(given, s), 1) << s;
+  EXPECT_EQ(says(given, "標準の例"), 1) << "the tenon's, which has no input";
+}
+
+// The anchor bolts' words: the example said to be one, what is given before it.
+TEST(JointFigures, AnchorSpecSaysWhereEachValueIsFrom) {
+  doc::StructuralSpecs s;
+  EXPECT_TRUE(s.empty());
+  EXPECT_EQ(doc::anchorSpecOf(s, 105).holdWords(), "M16・埋込み 360・柱の芯から 92.5（未入力のため標準の例）");
+  EXPECT_EQ(doc::anchorSpecOf(s, 105).sillWords(), "埋込み 250・角座金 W4.5×40（未入力のため標準の例）");
+  s.holdDownEmbedMm = 400;
+  EXPECT_FALSE(s.empty());
+  EXPECT_EQ(doc::anchorSpecOf(s, 120).holdWords(), "M16（未入力のため標準の例）・埋込み 400（入力）・柱の芯から 100（未入力のため標準の例）");
+  s = {};
+  s.holdDownDiaMm = 20;  // the example's embedment is the M16's alone
+  EXPECT_NE(doc::anchorSpecOf(s, 105).holdWords().find("埋込み 未入力"), std::string::npos);
+  double t = 0, w = 0;
+  EXPECT_TRUE(doc::anchorWasherSize("角座金 W9.0×80", &t, &w));
+  EXPECT_DOUBLE_EQ(t, 9);
+  EXPECT_DOUBLE_EQ(w, 80);
+  EXPECT_FALSE(doc::anchorWasherSize("丸座金", &t, &w));
+}
+
+// The brace's plates have the notice's nails, whatever its slope.
+TEST(HardwareShapes, BracePlatesNails) {
+  for (double angle = 45; angle <= 78; angle += 3)
+    for (const bool two : {true, false}) {
+      const auto p = draw::hardware::bracePlate(two, angle, 90);
+      EXPECT_EQ(p.column.size(), two ? 5u : 3u);
+      EXPECT_EQ(p.sill.size(), two ? 5u : 4u);
+      EXPECT_EQ(p.brace.size(), two ? 7u : 3u) << angle;
+    }
+}
+
+// Lane jointdraw1: the rafters' ties: what was given is drawn and said; what does not go with the rafters is told.
+TEST_F(Quantities, TheRaftersTieIsTheOneGiven) {
+  frame();
+  const auto sheet = [&] {
+    std::string all;
+    for (const auto& view : doc::jointDetailViews(m.document())) {
+      if (view.spec.title.find("小屋組") == std::string::npos) continue;
+      for (const auto& i : view.items) all += i.text;
+    }
+    return all;
+  };
+  const auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+  EXPECT_TRUE(has(sheet(), "（未入力のため標準の例")) << sheet();
+  doc::StructuralSpecs s = doc::structuralSpecsOf(m.document());
+  const auto give = [&](const char* tie) {
+    s.rafterTie = tie, s.source = "架空の仕様書";
+    ASSERT_TRUE(m.setStructuralSpecs(s));
+  };
+  give("ひねり金物 ST-9（垂木ごと）");
+  EXPECT_TRUE(has(sheet(), "ひねり金物 ST-9（垂木ごと）（入力）"));
+  EXPECT_FALSE(has(sheet(), "くら金物"));
+  give("くら金物 SS");
+  EXPECT_TRUE(has(sheet(), "くら金物 SS（入力）"));
+  give("架空の留め付け X-1");  // not one this draws: said, its shape not made up
+  EXPECT_TRUE(has(sheet(), "架空の留め付け X-1（入力。形は製品の図による）"));
+  EXPECT_FALSE(has(sheet(), "太めくぎ ZN40"));
+}
+
+// Each roof part stays within what it is fixed to.
+TEST(HardwareShapes, TheRoofsPartsFitTheirTimbers) {
+  namespace hw = draw::hardware;
+  EXPECT_DOUBLE_EQ(hw::twistLength(65), 120);
+  EXPECT_DOUBLE_EQ(hw::twistLength(110), 150);
+  EXPECT_DOUBLE_EQ(hw::twistLength(40), 0);
+  EXPECT_TRUE(hw::saddleFits(45, 65));
+  EXPECT_FALSE(hw::saddleFits(60, 65));
+  EXPECT_FALSE(hw::saddleFits(45, 113));
+  for (const double plumb : {50.0, 65.0, 98.0})
+    for (const double room : {84.0, 100.0, 216.0})
+      for (const auto& shape : {hw::saddleFront(plumb, room), hw::saddleSide(plumb, 0.4, room)})
+        for (const auto& i : shape.items)
+          for (const gp_Pnt2d& p : i.points) EXPECT_GT(p.Y(), -room) << plumb;
+}
+
 // docs/375 (A1-6 第2段): the connections' figures (構造詳細図（継手・仕口・金物）) are drawn from the model's sections and
-// hardware, at 1:20 in the drawing set, with no words on lines or on other words.
+// hardware, at 1:10 in the drawing set, with no words on lines or on other words.
 TEST_F(Quantities, JointDetailFiguresFromTheFrame) {
   EXPECT_TRUE(doc::jointDetailViews(m.document()).empty());  // nothing without a frame
   frame();
   const auto views = doc::jointDetailViews(m.document());
-  ASSERT_EQ(views.size(), 2u);
+  ASSERT_EQ(views.size(), 3u);  // the third: the roof's frame
   std::set<std::string> titles;
   for (const auto& view : views)
     for (const auto& i : view.items)
       if (i.kind == draw::Item::Kind::Text) titles.insert(i.text);
-  for (const char* t : {"1 柱脚（土台・基礎）", "2 柱頭（横架材）", "3 筋かいの端", "4 土台の継手（平面）", "5 梁端（平面）"})
-    EXPECT_TRUE(titles.count(t)) << t;
+  for (const char* t : {"柱脚（土台・基礎）", "柱頭（横架材）", "土台の継手・アンカーボルト", "梁の端（受け材の梁）", "垂木と軒桁", "垂木と棟木", "小屋束の上と下", "火打梁の端（上から見た図）"})
+    EXPECT_TRUE(std::any_of(titles.begin(), titles.end(), [&](const std::string& s) { return s.find(t) != std::string::npos; })) << t;
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
   // Each sheet on A3 (the permit set's paper), with no words on lines.
-  for (const char* name : {"構造詳細図（柱脚・柱頭の仕口・金物）", "構造詳細図（筋かい・継手・梁端）"}) {
+  for (const char* name : {"構造詳細図（柱脚・柱頭の仕口・金物）", "構造詳細図（筋かい・継手・梁端）", "構造詳細図（小屋組の仕口・金物）"}) {
     const auto at = std::find(set->names.begin(), set->names.end(), std::string(name));
     ASSERT_NE(at, set->names.end()) << name;
     const auto& sheet = set->sheets[static_cast<std::size_t>(at - set->names.begin())];

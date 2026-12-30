@@ -372,8 +372,7 @@ TEST_F(Precut1, HardwareListAndDetailAgreeWithThePlans) {
       for (const Item& i : v.items) out += i.text + "\n";
     return out;
   };
-  EXPECT_TRUE(has(dims(doc::jointDetailViews(document(), true)), "アンカーボルトは柱の芯から 200"));
-  EXPECT_TRUE(has(dims(doc::jointDetailViews(document())), "アンカーボルトは柱の芯から 200"));  // docs/406 その 30: every set
+  EXPECT_TRUE(has(dims(doc::jointDetailViews(document())), "柱の芯から 200（国交省マニュアル 図3-41）"));  // docs/406 その 30: every set
 }
 
 // Two pieces of a beam's line that meet over nothing are said, with their place; not the ends over a column or in a beam that

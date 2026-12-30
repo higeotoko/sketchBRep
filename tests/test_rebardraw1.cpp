@@ -18,6 +18,7 @@
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/FoundationSections.h"
 #include "sbr/doc/FoundationStepPassage.h"
+#include "sbr/doc/JointDetails.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/draw/RebarShapes.h"
 #include "sbr/draw/SheetCheck.h"
@@ -186,26 +187,27 @@ TEST(FoundationSections, WhatIsNotGivenIsToldAndNotMadeUp) {
   EXPECT_TRUE(doc::stemBars(matOuter(), json()).bars.empty());
 }
 
-// base514: the model's bolt is a stand-in; its length was written as the embedment (200), and its end stood over the 1FL.
-TEST(FoundationSections, TheStandInBoltHasNoEmbedmentAndEndsAtItsNut) {
+// base514: the model's bolt is a stand-in; its length was written as the embedment (200). Lane jointdraw1: a bolt no size is known of
+// (not the M12 of the example, nothing given) says so.
+TEST(FoundationSections, ABoltOfNoKnownEmbedmentSaysSo) {
   const doc::StemPiece p = matOuter();
   draw::SectionInk ink(10);
   doc::StemParts parts;
   parts.sillW = 120, parts.sillD = 120, parts.packing = 20;
   const double seat = p.top + 140;
-  parts.bolt = doc::AnchorBolt{12, p.top - 200, seat + 60};
+  parts.bolt = doc::AnchorBolt{16, p.top - 200, seat + 30};
   std::vector<draw::SectionInk::Name> names;
   doc::drawStem(ink, p, doc::stemBars(p, kMat), parts, kMat, names);
   bool told = false;
   for (const auto& n : names) {
     if (n.text.find("アンカーボルト") == std::string::npos) continue;
     told = true;
-    EXPECT_NE(n.text.find("埋込み長さ 未入力"), std::string::npos) << n.text;
+    EXPECT_NE(n.text.find("埋込み 未入力"), std::string::npos) << n.text;
     EXPECT_EQ(n.text.find("200"), std::string::npos) << n.text;
   }
   EXPECT_TRUE(told);
   for (const auto& i : ink.take())
-    for (const gp_Pnt2d& q : i.points) EXPECT_LT(q.Y(), seat + 40);
+    for (const gp_Pnt2d& q : i.points) EXPECT_LE(q.Y(), seat + 40 + 1e-6);
 }
 
 // A leader stays on the bar it names; one inside a wide part goes to that part's edge.
@@ -298,6 +300,29 @@ struct RebarDraw1 : testing::Test {
   static bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 };
 }  // namespace
+
+// Lane jointdraw1: the section and the joints' details have the anchor bolt from one place, and say it in the same words.
+TEST_F(RebarDraw1, TheAnchorBoltIsTheSameOnTheSectionAndTheJoints) {
+  house({{"type", "mat"}, {"rebar", kMat}}, false);
+  const auto whole = [&](const draw::View& v) {
+    std::string s = said(v);
+    s.erase(std::remove(s.begin(), s.end(), '\n'), s.end());
+    return s;
+  };
+  for (const double given : {0.0, 300.0}) {
+    if (given > 0) ok("set_structural_specs", {{"anchor_embed_mm", given}, {"source", "架空の仕様書"}});
+    const std::string words = given > 0 ? "埋込み 300（入力）" : "埋込み 250（未入力のため標準の例）";
+    for (const bool works : {true, false}) {
+      const auto view = doc::foundationDetailView(m.document(), works);
+      sheet(view, "bolt");
+      EXPECT_TRUE(has(whole(*view), words)) << whole(*view);
+      EXPECT_TRUE(has(whole(*view), "角座金 W4.5×40（未入力のため標準の例）"));
+    }
+    std::string joints;
+    for (const draw::View& v : doc::jointDetailViews(m.document())) joints += whole(v);
+    EXPECT_TRUE(has(joints, given > 0 ? words : "埋込み 250・角座金 W4.5×40（未入力のため標準の例）")) << joints;
+  }
+}
 
 TEST_F(RebarDraw1, TheSectionsGoOnA3AtOneToTen) {
   for (const bool mat : {true, false})

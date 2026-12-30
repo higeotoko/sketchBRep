@@ -131,7 +131,7 @@ TEST_F(Sitefix2, FoundationPlanHasTheBoltsThePassageAndTheWidths) {
   EXPECT_TRUE(says(s, "と人通口の両端の位置は、近い通り芯からの寸法")) << words(s);
   EXPECT_TRUE(says(s, "立上り幅 "));
   EXPECT_TRUE(says(s, "底盤幅 "));
-  EXPECT_TRUE(says(s, "（柱緊結用）の位置は金物の製品で決まるので 未入力"));
+  EXPECT_TRUE(says(s, "埋込み 250・角座金 W4.5×40（未入力のため標準の例）")) << words(s);
   EXPECT_TRUE(says(s, "ポーチ・勝手口の段の基礎：未入力"));
   EXPECT_GE(count(s, "F1"), 2) << "an inner stem's section too";
   EXPECT_FALSE(says(usual("基礎・土台伏図"), "近い通り芯からの寸法")) << "the other sets are as before";

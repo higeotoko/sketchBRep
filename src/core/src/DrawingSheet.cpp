@@ -2108,7 +2108,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (const bool two = symbols.count("foundation_section_mark_2") > 0; two || symbols.count("foundation_section_mark"))
     hatches.push_back({32, two ? "基礎の断面記号（F1・F2：構造詳細図）" : "基礎の断面記号（F1：構造詳細図）"});  // lane structdraw (C-6)
   if (symbols.count("hold_down_anchor"))  // lane structdraw (A-1)
-    hatches.push_back({26, "アンカーボルト M16（引き寄せ金物用。柱脚に（へ）〜（ぬ）の要る1階の柱）"});
+    hatches.push_back({26, "アンカーボルト M" + std::to_string(sizes.count("hold_down_dia") ? static_cast<int>(sizes.at("hold_down_dia")) : 16) + "（引き寄せ金物用。柱脚に（へ）〜（ぬ）の要る1階の柱）"});
   if (symbols.count("through_column_elevation")) hatches.push_back({25, "通し柱（土台から桁まで1本。胴差・床梁は柱の横に差す）"});  // lane posts (D-15)
   if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
   if (symbols.count("roof_post")) hatches.push_back({27, "小屋束（小さい○。母屋・棟木・登り梁の下。柱の真上の束は柱の記号に重ねる）"});  // lane roofframe (D-21), structdraw

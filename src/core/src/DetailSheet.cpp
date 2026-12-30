@@ -23,6 +23,7 @@
 #include "sbr/doc/DrawnOnce.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetNotes.h"
+#include "MaterialMark.h"
 #include "sbr/draw/HardwareShapes.h"
 
 namespace sbr::doc::detail {

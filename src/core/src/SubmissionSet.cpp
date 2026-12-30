@@ -431,13 +431,14 @@ std::vector<std::pair<double, int>> markedRows(const draw::Sheet& sheet) {
   // left): the marks on one line of the paper (baselines within 0.6 mm) are one row.
   const auto marked = [](const std::string& text, const std::string& word) {
     const bool sentence = text.find("。") != std::string::npos;
+    const std::string example = "のため標準の例";  // lane jointdraw1: the anchor bolts' value, once open in the hardware list's note
     const std::string legend = "：値をまだ入れていない";  // the tables' own 「未入力：値をまだ入れていない」 is what the word means
     for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + word.size())) {
       const std::string before = text.substr(0, at);
       std::size_t open = 0, close = 0;
       for (std::size_t k = before.find("「"); k != std::string::npos; k = before.find("「", k + 1)) ++open;
       for (std::size_t k = before.find("」"); k != std::string::npos; k = before.find("」", k + 1)) ++close;
-      if (open <= close && text.compare(at + word.size(), legend.size(), legend) != 0 && (!sentence || setInSentence(text, at, word))) return true;  // not inside 「…」
+      if (open <= close && text.compare(at + word.size(), legend.size(), legend) != 0 && text.compare(at + word.size(), example.size(), example) != 0 && (!sentence || setInSentence(text, at, word))) return true;  // not inside 「…」
     }
     return false;
   };
@@ -525,7 +526,7 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
                    sills.empty() ? "要確認" : "モデルの値", "使用構造材料一覧表"});
     std::string bolts;
     for (const auto& r : jointHardwareTable(document).rows)
-      if (r.size() >= 4 && bolts.empty() && contains(r[1], "アンカーボルト") && !contains(r[1], "M16"))  // lane housefix2: the sill's, not the hold-downs'
+      if (r.size() >= 4 && bolts.empty() && contains(r[1], "アンカーボルト") && !contains(r[1], "引き寄せ金物用"))  // lane housefix2: the sill's, not the hold-downs'
         bolts = r[1] + " " + r[2] + " 本（" + r[3] + "）";
     out.push_back({sill, "土台と基礎の緊結（令第42条第2項）",
                    bolts.empty() ? std::string("モデルにアンカーボルトがありません") : bolts + "。配置の決まりは接合金物の一覧",

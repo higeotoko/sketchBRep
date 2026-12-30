@@ -39,6 +39,8 @@ class SectionInk {
   using Material = MarkOf;  // lane marks1: the marks are those of every other drawing (MaterialMark.h)
   void body(const Loop& loop, Material material, const std::vector<std::size_t>& open = {}, double width = 0.5);
   void bar(const BarShape& bar);
+  // A part's own lines (a bolt, a nut: HardwareShapes.h) and the outlines nothing behind it shows in.
+  void part(const std::vector<Item>& items, const std::vector<Loop>& outlines);
   // A layer laid under the line `top` (left to right; it may step or slope): its mark goes on round the corners.
   void layers(const Loop& top, double thickness, Material material, double width);
   // The ground's mark under a line (from left to right, the earth under it).

@@ -251,6 +251,20 @@ void SectionInk::bar(const BarShape& b) {
   hide(b.outline);
 }
 
+void SectionInk::part(const std::vector<Item>& items, const std::vector<Loop>& outlines) {
+  for (const Item& i : items) {
+    if (i.kind == Item::Kind::Fill) fill(i.points, i.rgb >= 0 ? i.rgb : kInk);
+    else if (i.kind == Item::Kind::Line && i.points.size() == 2) line(i.pen, i.points[0], i.points[1], i.width, i.dash);
+    else if (i.kind == Item::Kind::Polyline) path(i.pen, i.points, i.closed, i.width, i.dash);
+    else if (i.kind == Item::Kind::Arc) {
+      Loop round;
+      for (int k = 0; k <= 24; ++k) round.push_back(i.centre.Translated(gp_Vec2d(std::cos(i.start + i.sweep * k / 24), std::sin(i.start + i.sweep * k / 24)) * i.radius));
+      path(i.pen, round, false, i.width, i.dash);
+    }
+  }
+  for (const Loop& l : outlines) hide(l);
+}
+
 void SectionInk::layers(const Loop& top, double thickness, Material material, double width) {
   const Loop loop = layerUnder(top, thickness);
   marks(layerMark(top, thickness, material, s_), material);

@@ -19,6 +19,7 @@
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 (Fc)
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/draw/HardwareShapes.h"  // lane jointdraw1
 
 namespace sbr::doc {
 
@@ -450,7 +451,91 @@ StructuralSpecs structuralSpecsOf(const Document& document) {
   s.columnNotch = j.value("column_notch", std::string());
   s.otherColumnJoint = j.value("other_column_joint", std::string());  // lane housefix2
   s.atticVent = j.value("attic_vent", std::string());
+  s.anchorEmbedMm = j.value("anchor_embed_mm", 0.0);  // lane jointdraw1
+  s.anchorWasher = j.value("anchor_washer", std::string());
+  s.holdDownDiaMm = j.value("hold_down_dia_mm", 0.0);
+  s.holdDownEmbedMm = j.value("hold_down_embed_mm", 0.0);
+  s.holdDownOffsetMm = j.value("hold_down_offset_mm", 0.0);
   return s;
+}
+
+bool anchorWasherSize(const std::string& text, double* thick, double* wide) {
+  std::string t = text;
+  for (const char* times : {"×", "\xE2\x9C\x95", "X"})
+    for (std::size_t at; (at = t.find(times)) != std::string::npos;) t.replace(at, std::string(times).size(), "x");
+  const auto from = t.find_first_of("0123456789");
+  const auto by = t.find('x', from == std::string::npos ? 0 : from);
+  if (from == std::string::npos || by == std::string::npos) return false;
+  const double a = std::atof(t.c_str() + from), b = std::atof(t.c_str() + by + 1);
+  if (!(a >= 1 && a <= 30 && b >= 20 && b <= 200)) return false;
+  *thick = a, *wide = b;
+  return true;
+}
+
+namespace {
+std::string sizeWords(double v) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%g", std::round(v * 10) / 10);
+  return text;
+}
+// 「a・b（未入力のため標準の例）」, or what is given apart from what is not.
+std::string byOrigin(const std::vector<std::pair<std::string, int>>& parts) {  // 0 the example, 1 given, 2 neither
+  std::string out;
+  for (std::size_t i = 0; i < parts.size();) {
+    std::size_t k = i;
+    for (; k < parts.size() && parts[k].second == parts[i].second; ++k) out += (out.empty() ? "" : "・") + parts[k].first;
+    out += parts[i].second == 0 ? "（未入力のため標準の例）" : parts[i].second == 1 ? "（入力）" : "";
+    i = k;
+  }
+  return out;
+}
+}  // namespace
+
+std::string AnchorSpec::sillEmbedWords() const { return byOrigin({{"埋込み " + sizeWords(sillEmbed), sillEmbedGiven ? 1 : 0}}); }
+std::string AnchorSpec::washerWords() const { return byOrigin({{"角座金 " + washer, washerGiven ? 1 : 0}}); }
+std::string AnchorSpec::sillWords() const {
+  return byOrigin({{"埋込み " + sizeWords(sillEmbed), sillEmbedGiven ? 1 : 0}, {"角座金 " + washer, washerGiven ? 1 : 0}});
+}
+std::string AnchorSpec::holdWords() const {
+  return byOrigin({{"M" + sizeWords(holdDia), holdDiaGiven ? 1 : 0},
+                   {holdEmbed > 0 ? "埋込み " + sizeWords(holdEmbed) : "埋込み 未入力", holdEmbedGiven ? 1 : holdEmbed > 0 ? 0 : 2},
+                   {holdOffset > 0 ? "柱の芯から " + sizeWords(holdOffset) : "柱の芯からの離れ 未入力", holdOffsetGiven ? 1 : holdOffset > 0 ? 0 : 2}});
+}
+
+AnchorSpec anchorSpecOf(const StructuralSpecs& s, double columnWidth) {
+  namespace hw = draw::hardware;
+  AnchorSpec a;
+  a.sillEmbedGiven = s.anchorEmbedMm > 0;
+  a.sillEmbed = a.sillEmbedGiven ? s.anchorEmbedMm : hw::anchorEmbedment(12);
+  a.washerGiven = anchorWasherSize(s.anchorWasher, &a.washerThick, &a.washerWide);
+  a.washer = a.washerGiven ? s.anchorWasher : "W4.5×40";
+  if (!a.washerGiven) a.washerThick = 4.5, a.washerWide = 40;
+  a.holdDiaGiven = s.holdDownDiaMm > 0;
+  a.holdDia = a.holdDiaGiven ? s.holdDownDiaMm : 16;
+  a.holdEmbedGiven = s.holdDownEmbedMm > 0;
+  a.holdEmbed = a.holdEmbedGiven ? s.holdDownEmbedMm : a.holdDia == 16 ? hw::anchorEmbedment(16) : 0;  // the example is the M16's alone
+  a.holdOffsetGiven = s.holdDownOffsetMm > 0;
+  a.holdOffset = a.holdOffsetGiven ? s.holdDownOffsetMm : columnWidth > 0 ? columnWidth / 2 + hw::kHoldDownAnchor : 0;
+  return a;
+}
+
+AnchorSpec anchorSpecOf(const Document& document) {
+  std::map<int, int> widths;
+  double lowest = 1e300;
+  for (const Object& o : document.objects())
+    if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "column" && !o.shape.IsNull()) {
+      double x0, y0, z0, x1, y1, z1;
+      const Bnd_Box box = document.worldBounds(o);
+      if (box.IsVoid()) continue;
+      box.Get(x0, y0, z0, x1, y1, z1);
+      const double gap = box.GetGap();
+      if (z0 < lowest - 500) widths.clear(), lowest = z0;
+      if (z0 < lowest + 500) ++widths[static_cast<int>(std::lround(std::min(x1 - x0, y1 - y0) - 2 * gap))];
+    }
+  int width = 0, most = 0;
+  for (const auto& [w, n] : widths)
+    if (n > most) width = w, most = n;
+  return anchorSpecOf(structuralSpecsOf(document), width);
 }
 
 std::string underfloorVentText(const StructuralSpecs& s) {

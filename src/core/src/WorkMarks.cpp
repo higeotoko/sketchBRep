@@ -28,6 +28,7 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/CeilingPlan.h"
+#include "sbr/doc/ColumnCheck.h"  // lane jointdraw1
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/EarthFloor.h"
@@ -356,7 +357,8 @@ void addFoundationWords(const Document& document, const ViewSpec& spec, const js
   }
   std::string words;
   for (const auto& [mark, places] : metals) words += (words.empty() ? "" : "／") + mark + "：" + joinedWords(places, 40, "、");
-  if (!words.empty()) notes.push_back("△（M16）の柱と柱脚の金物：" + words + (words.find("×2") == std::string::npos ? "" : "（×2 は 1 本の柱に M16 を 2 本）") + "。");
+  const std::string size = "M" + std::to_string(static_cast<int>(anchorSpecOf(document).holdDia));
+  if (!words.empty()) notes.push_back("△（" + size + "）の柱と柱脚の金物：" + words + (words.find("×2") == std::string::npos ? "" : "（×2 は 1 本の柱に " + size + " を 2 本）") + "。" + anchorSpecOf(document).holdWords() + "。");
   // (The columns whose metal is not decided are told by the plan itself: DrawingStructMarks.cpp, lane codereview4.)
 }
 
@@ -686,7 +688,7 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
   auto& notes = view.calculationNotes;
   if (placed > 0 || !noPlace.empty())
     notes.push_back(std::string("土台のアンカーボルト（○ M12）") + (passages > 0 ? "と人通口の両端" : "") +
-                    "の位置は、近い通り芯からの寸法です。△（柱緊結用）の位置は金物の製品で決まるので 未入力（図の△は柱の脇の目印）。");
+                    "の位置は、近い通り芯からの寸法です。○：" + anchorSpecOf(document).sillWords() + "。図の△は柱の脇の目印。");  // (short: a longer note takes the plan's room and parts it over more sheets; the △ bolts' values are with their columns above)
   if (!noPlace.empty()) notes.push_back("寸法を書く場所が無い所の位置：" + joinedWords(noPlace, 20));
   std::string widths;
   if (stem > 0) widths = "立上り幅 " + thousands(stem);
