@@ -698,6 +698,11 @@ void MainWindow::showTimberFrameDialog() {
   limits[1]->setValue(selectedGrid ? static_cast<int>(selectedGrid->x.size()) - 1 : x->value());
   limits[3]->setValue(selectedGrid ? static_cast<int>(selectedGrid->y.size()) - 1 : y->value());
   // lane upperfree: a second floor of rectangles (an L, an overhang: made from the walls) is not shown as one range
+  // Lane mcpaudit2: such a one (outline / rectangles) goes on as it is until a range is chosen here; made again it was gone.
+  const json keptSecond = initial.contains("second_floor") && initial.at("second_floor").is_object() && !initial.at("second_floor").contains("x")
+                              ? initial.at("second_floor") : json();
+  if (keptSecond.is_object())
+    range->setToolTip(tr("今の2階は、長方形 1 つでない形（L 形・張り出しなど）で入っています。ここをチェックしなければ、その形のまま作り直します"));
   if (initial.contains("second_floor") && initial.at("second_floor").is_object() && initial.at("second_floor").contains("x")) {
     const auto& r = initial.at("second_floor");
     limits[0]->setValue(r.at("x").at(0));
@@ -715,6 +720,19 @@ void MainWindow::showTimberFrameDialog() {
   apertures->setHorizontalHeaderLabels({tr("階"), tr("X先頭"), tr("X末尾"), tr("Y先頭"), tr("Y末尾")});
   apertures->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
   apertures->setMaximumHeight(140);
+  // Lane mcpaudit2: what a row has besides the table's columns (a brace's section, the sill under it and the 耐力壁 it belongs to;
+  // a sill's 耐力壁 ...) stays with it; of a row moved elsewhere only `movable` (it is no longer that wall's).
+  const auto keepRow = [](QTableWidget* t, int r, const json& entry) { t->cellWidget(r, 0)->setProperty("sbrRow", QString::fromStdString(entry.dump())); };
+  const auto keptRow = [](QTableWidget* t, int r, json now, const std::vector<std::string>& movable) {
+    const json was = json::parse(t->cellWidget(r, 0)->property("sbrRow").toString().toStdString(), nullptr, false);
+    if (!was.is_object()) return now;
+    bool same = true;
+    for (const auto& [key, value] : now.items())
+      if (was.contains(key) ? was.at(key) != value : key != "storey") same = false;
+    for (const auto& [key, value] : was.items())
+      if (!now.contains(key) && (same || std::find(movable.begin(), movable.end(), key) != movable.end())) now[key] = value;
+    return now;
+  };
   auto addAperture = [&](const json& entry) {
     const int row = apertures->rowCount();
     apertures->insertRow(row);
@@ -726,6 +744,7 @@ void MainWindow::showTimberFrameDialog() {
       spin->setValue(values[c]);
       apertures->setCellWidget(row, c, spin);
     }
+    keepRow(apertures, row, entry);
   };
   for (const auto& entry : initial.value("floor_openings", json::array())) addAperture(entry);
   form->addRow(tr("階段・吹抜けの床開口（通り芯番号）"), apertures);
@@ -771,6 +790,7 @@ void MainWindow::showTimberFrameDialog() {
       spin->setValue(values[c]);
       innerSills->setCellWidget(row, c, spin);
     }
+    keepRow(innerSills, row, entry);
   };
   for (const auto& entry : initial.value("interior_sills", json::array())) addInnerSill(entry);
   form->addRow(tr("内部の土台（通り芯番号の区間）"), innerSills);
@@ -808,6 +828,7 @@ void MainWindow::showTimberFrameDialog() {
       spin->setValue(values[c]);
       braceTable->setCellWidget(row, c, spin);
     }
+    keepRow(braceTable, row, entry);
   };
   const bool hadBraces = initial.contains("braces") && initial.at("braces").is_array();
   for (const auto& entry : initial.value("braces", json::array())) addBrace(entry);
@@ -1035,7 +1056,7 @@ void MainWindow::showTimberFrameDialog() {
     inputs["second_floor"] = {{"x", {limits[0]->value(), limits[1]->value()}},
                               {"y", {limits[2]->value(), limits[3]->value()}}};
   else if (replacing->isChecked())
-    inputs["second_floor"] = nullptr;
+    inputs["second_floor"] = keptSecond.is_object() && storeys->currentData().toInt() == 2 ? keptSecond : json();
   // Lane lshape: the L as its outline through the grid's points, counter-clockwise from X先頭・Y先頭.
   const QString planShape = shape->currentData().toString();
   if (planShape == QStringLiteral("l")) {
@@ -1066,22 +1087,26 @@ void MainWindow::showTimberFrameDialog() {
   for (int r = 0; r < apertures->rowCount(); ++r) {
     int v[5];
     for (int c = 0; c < 5; ++c) v[c] = qobject_cast<QSpinBox*>(apertures->cellWidget(r, c))->value();
-    inputs["floor_openings"].push_back({{"storey", v[0]}, {"x", {v[1], v[2]}}, {"y", {v[3], v[4]}}});
+    inputs["floor_openings"].push_back(keptRow(apertures, r, {{"storey", v[0]}, {"x", {v[1], v[2]}}, {"y", {v[3], v[4]}}}, {}));
   }
   inputs["interior_sills"] = json::array();
   for (int r = 0; r < innerSills->rowCount(); ++r) {
     int v[4];
     for (int c = 0; c < 4; ++c) v[c] = qobject_cast<QSpinBox*>(innerSills->cellWidget(r, c))->value();
-    inputs["interior_sills"].push_back({{"from", {v[0], v[1]}}, {"to", {v[2], v[3]}}});
+    inputs["interior_sills"].push_back(keptRow(innerSills, r, {{"from", {v[0], v[1]}}, {"to", {v[2], v[3]}}}, {}));
   }
   inputs["sills_under_braces"] = underBraces->isChecked();
   // Lane gridframe: the braces as the table has them (not written when there were none and none is given).
   if (hadBraces || braceTable->rowCount() > 0) {
     inputs["braces"] = json::array();
+    for (const auto& entry : initial.value("braces", json::array()))  // lane mcpaudit2: one the table has no way to show stays
+      if (!entry.is_object() || !entry.contains("from") || !entry.contains("to") || !entry.at("from").is_array() || !entry.at("to").is_array() ||
+          entry.at("from").size() != 2 || entry.at("to").size() != 2)
+        inputs["braces"].push_back(entry);
     for (int r = 0; r < braceTable->rowCount(); ++r) {
       int v[5];
       for (int c = 0; c < 5; ++c) v[c] = qobject_cast<QSpinBox*>(braceTable->cellWidget(r, c))->value();
-      inputs["braces"].push_back({{"storey", v[0]}, {"from", {v[1], v[2]}}, {"to", {v[3], v[4]}}});
+      inputs["braces"].push_back(keptRow(braceTable, r, {{"storey", v[0]}, {"from", {v[1], v[2]}}, {"to", {v[3], v[4]}}}, {"section", "sill"}));
     }
   }
   {

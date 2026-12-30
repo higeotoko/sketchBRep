@@ -210,6 +210,7 @@ add_library(sbr_core STATIC
   src/Freeform.cpp
   src/CommandApi.cpp
   src/CommandHelp.cpp  # docs/lanes/mcpwalk1.md
+  src/CommandHints.cpp src/CommandBriefs.cpp src/CommandUnits.cpp src/KeptInputs.cpp src/AuditReads.cpp  # docs/lanes/mcpaudit2.md
   src/PointRef.cpp  # docs/lanes/pointref.md
   src/McpServer.cpp
   src/Annotation.cpp

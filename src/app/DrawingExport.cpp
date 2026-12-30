@@ -1,4 +1,5 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "ScreenInputs.h"  // lane mcpaudit2
 #include "Messages.h"
 #include "LeftJobs.h"
 #include "sbr/ConstructionGuide.h"
@@ -455,7 +456,7 @@ DrawingDialog::DrawingDialog(const doc::Document& document, QWidget* parent, boo
 
   auto* titleBox = new QGroupBox(tr("表題欄"));
   auto* titleForm = new QFormLayout(titleBox);
-  project_ = new QLineEdit(settings.value("drawing/project").toString());
+  project_ = new QLineEdit(QString::fromStdString(drawingProjectName(document_)));  // lane mcpaudit2: the project's own first
   drawingName_ = new QLineEdit;
   drawingName_->setObjectName(QStringLiteral("drawingName"));
   number_ = new QLineEdit;
@@ -1036,7 +1037,8 @@ Status DrawingDialog::exportTo(const QString& path) {
     QSettings settings;
     settings.setValue("drawing/cutHeight", cutHeight_->value());
     settings.setValue("drawing/scale", scale_->currentData());
-    settings.setValue("drawing/project", project_->text());
+    if (project_->text() != QString::fromStdString(drawingProjectName(document_)))  // lane mcpaudit2: a project's own name is not the computer's
+      settings.setValue("drawing/project", project_->text());
     settings.setValue("drawing/author", author_->text());
   }
   return s;

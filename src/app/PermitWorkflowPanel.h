@@ -36,7 +36,7 @@ class PermitWorkflowPanel : public QWidget {
                       SelectObjects, ShowObjects /* lane houses5: selected and brought into view */,
                       ShowOpening,  // lane uxwalk3: the opening a post / brace is in the way of (`target`: wall, opening id, members)
                       ShowSiteFit, FixSiteFit,  // lane sitefix1b: 「直す...」 of a thing that does not fit (`target` its key)
-                      ApplyDaylightFactors, Zone, ConfirmStage, ClearConfirmation, Outline,
+                      ApplyDaylightFactors, Zone, ConfirmStage, ClearConfirmation, NoteStage /* lane mcpaudit2: with who, when, why */, Outline,
                       EnergyRoute, Equipment, HeightConditions, RoadHeightPlane, NeighborHeight, NorthHeight, HeightDistrict, CombinedHeight, FireSpread, FireCompartment, AreaEvidence, WordForms, Submission,
                       // docs/367 (U2): the screens U1 made: the structure inputs' tab (`target` its number) and the device
                       // tool (`target` the kind).
@@ -164,6 +164,7 @@ class PermitWorkflowPanel : public QWidget {
   QPushButton* preview_;
   QLabel* confirmation_;
   QPushButton* confirm_;
+  QPushButton* noted_ = nullptr;  // lane mcpaudit2: 確認の記録
   bool confirmed_ = false;
   QTimer* refreshTimer_;
   std::vector<Check> rows_;

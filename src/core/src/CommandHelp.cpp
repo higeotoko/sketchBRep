@@ -1,4 +1,5 @@
 #include "CommandHelp.h"
+#include "CommandHints.h"  // lane mcpaudit2
 
 #include <algorithm>
 #include <cctype>
@@ -264,7 +265,8 @@ json shortSheets(json r, json& left) {
 }
 
 const std::map<std::string, std::pair<Short, const char*>>& shorts() {
-  static const std::map<std::string, std::pair<Short, const char*>> table = {
+  static const std::map<std::string, std::pair<Short, const char*>> table = [] {
+    std::map<std::string, std::pair<Short, const char*>> own = {
       {"list_objects", {shortObjects, "the objects not inside a group with id, name, kind and how many are inside, and a count per kind"}},
       {"list_openings", {shortOpenings, "id, index, sizes, places, mark, product and the fitting's type"}},
       {"generate_frame", {shortFrame, "frame, status, counts, warnings, opening_alignment, apply"}},
@@ -279,7 +281,10 @@ const std::map<std::string, std::pair<Short, const char*>>& shorts() {
       {"check_drawing_set", {shortSheets, "only the sheets with something found"}},
       {"render_drawing_set", {shortSheets, "the notes and the PDF without each sheet's path"}},
       {"export_drawing_set", {shortSheets, "the notes without each sheet's path"}},
-  };
+    };
+    own.insert(moreShorts().begin(), moreShorts().end());  // lane mcpaudit2
+    return own;
+  }();
   return table;
 }
 
@@ -376,7 +381,8 @@ std::string argumentLine(const std::string& command, const json& schema) {
   for (const json& r : schema.value("required", json::array())) required.insert(r.get<std::string>());
   std::string line;
   const auto add = [&](const std::string& key, const json& property) {
-    const std::string type = typeName(property);
+    std::string type = typeName(property);
+    if (const std::string unit = unitOf(command, "", key); !unit.empty() && type.find("number") != std::string::npos) type += ", " + unit;  // lane mcpaudit2
     line += (line.empty() ? "" : ", ") + key;
     if (!type.empty() || required.count(key))
       line += " (" + type + (required.count(key) ? (type.empty() ? "required" : ", required") : "") + ")";

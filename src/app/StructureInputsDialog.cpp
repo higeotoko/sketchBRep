@@ -28,6 +28,7 @@
 #include <set>
 
 #include "NumberFields.h"  // lane persona1b (G-06)
+#include "UndoStep.h"
 #include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "MainWindow.h"
 #include "Messages.h"
@@ -991,6 +992,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
                            specsBefore.beamNotch == sp.beamNotch && specsBefore.braceNotch == sp.braceNotch &&
                            specsBefore.floorBracing == sp.floorBracing && specsBefore.columnNotch == sp.columnNotch &&
                            specsBefore.otherColumnJoint == sp.otherColumnJoint && specsBefore.atticVent == sp.atticVent;
+    UndoStep step(modeler_, "Structure Inputs");  // lane mcpaudit2: one OK, one Ctrl+Z; a refused part takes the rest back
     Status status = Status::success();
     if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);
@@ -1131,6 +1133,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
       message->setText(userMessage(q(status.message())));
       return;
     }
+    step.keep();
     dialog.accept();
   });
   // docs/lanes/uifix.md: as wide as the widest table needs (no side scroll), within the screen.

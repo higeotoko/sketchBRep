@@ -109,7 +109,7 @@ ShadowConditions shadowConditions(const Document& document) {
   c.excluded = j.value("excluded", std::string());
   if (j.contains("excluded_for") && j.value("excluded_for", std::string()) != excludedKey(document)) c.excluded.clear();  // lawsafe1
   c.source = j.value("source", std::string());
-  const Region* region = regionOf(document);
+  const Region* region = ordinanceRegionOf(document);  // lane mcpaudit2: as setShadowConditions (a prefecture's too)
   for (const char* key : {"areas", "inputs"}) {
     const bool areas = std::string(key) == "areas";
     // lawsafe1: an answer the site's region (now) does not ask for is dropped: it is another's, and setShadowConditions refused it.

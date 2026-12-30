@@ -59,6 +59,7 @@ class WallQuantityDialog : public QDialog {
   QTextBrowser* notice_;
   QTimer *debounce_, *poll_;
   std::string table_, frame_, report_;
+  std::string others_;  // lane mcpaudit2: the read inputs this window has no field for
   std::string savedInputs_;  // lane persona1b (U-03): the inputs as last read or saved
   void fitResults();          // lane persona1b (U-03): the result tables as tall as their rows
 };
