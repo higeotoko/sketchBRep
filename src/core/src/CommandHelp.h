@@ -41,6 +41,8 @@ json findCommands(const json& list, const json& args);
 // ---- the order a two-storey timber house is made in (get_construction_guide {section: "work_order"})
 const json& workOrder();
 std::string workOrderMarkdown();
+// Lane wallsfirst2: the shortest way from walls alone to a frame that stands, with arguments to use as they are.
+std::string wallsToFrameMarkdown();
 
 // ---- the command that answers a permit row ("" when none does: a comparison, or a person's work)
 std::string permitRowCommand(int stage, const std::string& item);

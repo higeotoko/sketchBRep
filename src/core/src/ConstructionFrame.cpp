@@ -8006,7 +8006,8 @@ struct Plan {
       std::string lengths;
       for (const long l : longCantilevers) lengths += (lengths.empty() ? "" : "・") + std::to_string(l);
       warnings.push_back("要確認：跳ね出し梁は、跳ね出しの部分と、家の中への引き込み（跳ね出しの 2 倍）の中では継ぎません。定尺（" + std::to_string(std::lround(stock)) +
-                         " mm）より長い材（" + lengths + " mm）を使います。手に入る長さを確かめます。");
+                         " mm）より長い材（" + lengths + " mm）を使います。手に入る長さを確かめます。"
+                         "短くするなら、バルコニーに受け柱を立てる（AI は change_balcony の posts）か、定尺（stock_length）を長くして作り直します。");
     }
     for (const auto& [role, count] : between)
       warnings.push_back(data.at("roles").at("entries").at(role).at("name").get<std::string>() + "の継手 " +

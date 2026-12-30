@@ -85,6 +85,7 @@
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
+#include "sbr/BearingWallLayout.h"  // lane wallsfirst2
 #include "sbr/SiteFitFix.h"  // lane sitefix1b
 #include "sbr/StructureFixes.h"  // lane fix1
 #include "sbr/WallFrame.h"  // lane wallframe (M-6)
@@ -346,6 +347,35 @@ void wallSidesAuto(const doc::Modeler& m, const json& a, geom::RoofSpec& s) {
   if (!a.contains("wall_sides") || !a.at("wall_sides").is_string()) return;
   if (a.at("wall_sides").get<std::string>() != "auto") throw ApiError("'wall_sides' is a list of side numbers (0: from corner 0 to corner 1) or \"auto\"");
   s.wallSides = m.roofSidesAtWalls(s);
+}
+
+// Lane wallsfirst2: the wall a balcony goes on by the point given (as place_openings finds it): the one drawn wall standing at
+// the height of its floor whose line runs within 1 m of the point, the nearest.
+std::string balconyHostAt(const doc::Modeler& m, const json& a) {
+  if (!a.contains("at") || !a.contains("top"))
+    throw ApiError("バルコニーの付く壁を 'host'（壁の id）で指すか、'at'（壁の近くの [x, y]。出る側に）と 'top'（床の高さ）を両方書きます");
+  const gp_Pnt at = planAt(a.at("at"), "at", "'at' is [x, y] or a point reference");
+  const double top = number(a, "top");
+  std::string best;
+  double nearest = 1000.0 + 1e-6;
+  bool two = false;
+  for (const doc::Object& o : m.document().objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "wall") continue;
+    if (!m.balconyNear(o.id, gp_Pnt(at.X(), at.Y(), 0.0))) continue;
+    const Bnd_Box box = m.document().worldBounds(o);
+    if (box.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    if (top < z0 - 400 || top > z1 - 400) continue;  // the storey's own wall, not the one under it
+    const double away = std::hypot(std::max({x0 - at.X(), 0.0, at.X() - x1}), std::max({y0 - at.Y(), 0.0, at.Y() - y1}));
+    if (away < nearest - 1.0) nearest = away, best = o.id, two = false;
+    else if (away < nearest + 1.0 && !best.empty()) two = true;
+  }
+  if (best.empty())
+    throw ApiError("'at' から 1 m までの所に、'top' の高さに立つ壁がありません。壁に近い点にするか、'host' で壁を指します（query_objects {attributes: {kind: \"wall\"}}）");
+  if (two) throw ApiError("'at' の近くに壁が 2 枚あります。壁の端から離れた点にするか、'host' で壁を指します");
+  return best;
 }
 
 // docs/163: the balcony sizes given in `a` put into `s` (the others stay).
@@ -1516,7 +1546,10 @@ struct ObjectFilter {
 
   bool matches(const doc::Document& d, const doc::Object& o) const {
     if (!ids.empty() && !ids.count(o.id)) return false;
-    if (!kinds.empty() && !kinds.count(doc::toString(o.kind()))) return false;
+    if (!kinds.empty() && !kinds.count(doc::toString(o.kind()))) {  // lane wallsfirst2: {kind: "wall"} found nothing, without a word
+      const auto what = o.attributes.find("kind");
+      if (what == o.attributes.end() || !kinds.count(what->second)) return false;
+    }
     if (!tags.empty() && !tags.count(o.layer)) return false;
     if (name && !doc::nameHas(o.name, *name)) return false;  // lane wording2: 「Wall」 and 「壁」 find either
     if (parent && o.parent != *parent) return false;
@@ -5384,7 +5417,7 @@ const std::vector<CommandDef>& commands() {
        "the part under a lower roof starts, to fit it to that roof alone). Wall types: 'exterior_type' / 'interior_type' / 'core', else the most "
        "used ones of the project's walls, else exterior_siding / interior_board, core 105. On a storey with walls already: "
        "the plan's walls that stand there are kept (kept_walls), only the missing ones drawn; a room already there is kept "
-       "(its finish set if given); walls of the storey not in the plan (not_in_plan, perhaps drawn by hand) are never "
+       "(its finish set if given; its name made the plan's: renamed_from); walls of the storey not in the plan (not_in_plan, perhaps drawn by hand) are never "
        "removed unasked: apply is refused until 'others': keep | remove (or 'remove': ids). 'preview': true changes nothing "
        "and answers the plan (walls, kept_walls, not_in_plan, question, openings, rooms with area_m2). The answer: walls "
        "(exterior, points, type, ids: one per side in order), openings (room, side, to, at, host, number), rooms (name, "
@@ -6498,7 +6531,8 @@ const std::vector<CommandDef>& commands() {
        }},
       {"create_balcony",
        "A balcony (バルコニー, docs/163) on a wall made by create_wall: a floor out from one face with a rail on "
-       "its three other sides, one solid (attribute kind=balcony). 'host': the wall. 'at': [x, y] near where its "
+       "its three other sides, one solid (attribute kind=balcony). 'host': the wall; left out, the wall at 'at' and 'top' "
+       "(give both: a point in the wall or up to 1 m out from it, on the side the balcony stands out). 'at': [x, y] near where its "
        "middle goes (put onto the wall's line; the side of the wall the point is on is the side the balcony "
        "stands out on), or 'along' (mm from the wall's start) and 'side' (1 left of the line, -1 right). 'width' "
        "(2730), 'depth' (out from the face, 910), 'top' (z of its floor, default the wall's foot), 'thickness' "
@@ -6515,9 +6549,9 @@ const std::vector<CommandDef>& commands() {
                "side": {"type": "integer"}, "width": {"type": "number"}, "depth": {"type": "number"}, "top": {"type": "number"},
                "thickness": {"type": "number"}, "rail": {"type": "string"}, "rail_height": {"type": "number"},
                "floor_area": {"type": "string"}, "posts": {"type": "integer"}, "post_size": {"type": "number"}, "wrap": {"type": "string"}, "wrap_length": {"type": "number"},
-               "waterproof": {"type": "string"}, "drain": {"type": "string"}}, "required": ["host"]}),  // lane persona3a: waterproof, drain
+               "waterproof": {"type": "string"}, "drain": {"type": "string"}}}),  // lane persona3a: waterproof, drain
        [](doc::Modeler& m, const json& a) {
-         doc::Modeler::BalconySpec spec = must(m.defaultBalcony(text(a, "host")));
+         doc::Modeler::BalconySpec spec = must(m.defaultBalcony(a.contains("host") ? text(a, "host") : balconyHostAt(m, a)));
          balconyArgs(m, a, spec);
          const std::string id = must(m.createBalcony(spec));
          return balconyJson(id, must(m.balconySpec(id)));
@@ -8083,6 +8117,29 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          try {
            return construction::addBearingWalls(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
+      {"layout_bearing_walls",
+       "耐力壁の配置をまとめて決める（耐力壁の自動配置・配置の案）: lane wallsfirst2: from the walls drawn to 耐力壁 (筋かい・面材) that "
+       "satisfy 必要壁量 (告示1100号 第三) and the 四分割法 (第四) on every storey and direction, in ONE call. Needs the frame, the "
+       "foundation, set_load_inputs and set_wall_calculation (floors) first; what is missing is told (waiting_for). Free bays only: no "
+       "opening is moved, no wall drawn, no section changed; walls there already stay. 'outer' / 'inner': the wall kinds "
+       "to use, weakest first: ids of the wall tables (brace_45x90, brace_cross_45x90, panel ids) or {kind, kind2, panel, "
+       "panel2} for a combined wall; 'kinds' for both (default 筋かい 45x90, crossed where one is not enough). The kinds are "
+       "the person's choice: the answer's to_confirm says so. 'margin' 1..3 (default 1: times what is required), 'storeys' "
+       "[1, 2], 'verified' (default true), 'complete_when_enough' (sets walls_complete). preview defaults true: walls (storey, line, "
+       "from, to, kind), rows (required / existing after, both side parts), short (how much is missing where the bays do not "
+       "suffice, and which openings take them), refused, hardware (N value). Apply: the same call with 'apply' of the "
+       "answer (preview:false, expected_revision); one undo step. The rest one by one: add_bearing_walls, remove_bearing_wall.",
+       SCHEMA({"type": "object", "properties": {"outer": {"type": "array"}, "inner": {"type": "array"}, "kinds": {"type": "array"},
+                   "storeys": {"type": "array", "items": {"type": "integer"}}, "margin": {"type": "number"}, "verified": {"type": "boolean"},
+                   "complete_when_enough": {"type": "boolean"}, "frame": {"type": "string"}, "preview": {"type": "boolean"},
+                   "expected_revision": {"type": "integer"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::layoutBearingWalls(m, a);
          } catch (const std::runtime_error& e) {
            throw ApiError(e.what());
          }
@@ -9977,20 +10034,22 @@ const std::vector<CommandDef>& commands() {
        "Read the construction guide before choosing sections. Returns data and Markdown generated from the "
        "same embedded tables plus this project's overrides. Timber only; steel/rc guides are not implemented. "
        "The whole guide is long (about 180 KB): 'section' gives one part of it. Start with section work_order (家を 1 棟作る順: "
-       "which commands, in which order, from the site to the 申請図 and 実施図, and what goes wrong); the others: roles and "
+       "which commands, in which order, from the site to the 申請図 and 実施図, and what goes wrong); walls_to_frame (壁だけから、柱・梁・"
+       "基礎・耐力壁の成り立つ架構までの最短の手順、そのまま使える引数つき); the others: roles and "
        "sections (member roles and their sizes), presets, recipes (generate_frame), hardware, checks (check_frame's rules), "
        "outputs (take-off, framing plans), wall_tables (the 壁倍率 a wall may be given, for add_bearing_walls).",
        SCHEMA({"type": "object", "properties": {"system": {"type": "string", "enum": ["timber", "steel", "rc"]},
-               "section": {"type": "string", "enum": ["work_order", "roles", "sections", "presets", "recipes", "hardware",
+               "section": {"type": "string", "enum": ["work_order", "walls_to_frame", "roles", "sections", "presets", "recipes", "hardware",
                                                        "checks", "outputs", "wall_tables"]}}, "required": ["system"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string system = text(a, "system"), patch = constructionPatch(m, system);
          if (a.contains("section")) {  // lane mcpwalk1
            const std::string section = text(a, "section");
            if (section == "work_order") return json{{"section", section}, {"markdown", help::workOrderMarkdown()}};
+           if (section == "walls_to_frame") return json{{"section", section}, {"markdown", help::wallsToFrameMarkdown()}};  // lane wallsfirst2
            const json data = json::parse(construction::guideData(system, patch));
            if (!data.contains(section))  // lane houses3: the ones there are, so that the next call is right
-             throw ApiError("no section '" + section + "' in the guide: work_order, roles, sections, presets, recipes, hardware, "
+             throw ApiError("no section '" + section + "' in the guide: work_order, walls_to_frame, roles, sections, presets, recipes, hardware, "
                             "checks, outputs or wall_tables (a command's own use is in its description)");
            return json{{"section", section}, {"data", data.at(section)}};
          }
@@ -10686,7 +10745,7 @@ const std::vector<CommandDef>& commands() {
        "(any ancestor group), definition (component instances of it), visible, region {min, max} (bounds "
        "overlap), attributes {key: value, or \"*\" for any value}, material (what it shows as a whole: id or name). 'fields' picks what to return (default id, name, kind, tag; also visible, parent, color, material, "
        "bounds, volume, area, definition, history, parameters, attributes, text, or all). What a thing is (wall, roof, stair, column ...) is "
-       "the attribute kind: attributes {\"kind\": \"roof\"}; the filter 'kind' is the geometry's (solid ...). The filters may be put in 'where' as edit_each "
+       "the attribute kind: attributes {\"kind\": \"roof\"}; the filter 'kind' takes the geometry's (solid ...) and, for a word that is no geometry's, this one. The filters may be put in 'where' as edit_each "
        "takes them; one not known is refused. Paged: limit (default 200) "
        "and next_cursor -> cursor. 'sequence' is for get_changes.",
        SCHEMA({"type": "object", "properties": {
@@ -11968,7 +12027,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
-      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"fit_bearing_walls", "check_wall_quantity"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
+      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"fit_bearing_walls", "check_wall_quantity"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"layout_bearing_walls", "bearing_walls"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_wind_load", "wind_load"},  // docs/lanes/wind1.md
       {"set_ground_stress", "ground_stress"},  // docs/lanes/ground2.md
@@ -12655,7 +12714,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
   }
   const std::string name = request["command"].get<std::string>();
   if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" ||
-      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "add_frame_column" || name == "add_bearing_walls") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
+      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "add_frame_column" || name == "add_bearing_walls" || name == "layout_bearing_walls") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;
