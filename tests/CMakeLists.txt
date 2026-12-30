@@ -138,6 +138,7 @@ add_executable(sbr_core_tests
   test_mcpaudit1.cpp  # docs/lanes/mcpaudit1.md (what only the screen could do)
   test_mcpaudit2.cpp  # docs/lanes/mcpaudit2.md (the screen and MCP side by side)
   test_wallsfirst2.cpp  # docs/lanes/wallsfirst2.md (from walls alone to a frame that stands)
+  test_shapes3.cpp  # docs/lanes/shapes3.md (six houses of shapes no example has)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
   test_readfix.cpp  # docs/lanes/readfix.md (the permit set's sheets a person could not read or follow)
@@ -411,7 +412,7 @@ set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINIT
 set_source_files_properties(test_examplefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4
-set_source_files_properties(test_houses3_made.cpp test_houses6.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_shapes3.cpp test_houses3_made.cpp test_houses6.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_wallsafe1.cpp test_lawsafe1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 set_source_files_properties(test_workset2.cpp test_codereview15.cpp test_openingfollow.cpp test_openingfollow2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
