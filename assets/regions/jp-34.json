@@ -68,7 +68,7 @@
       "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8B97723A&houcd=H353902100036",
       "checked_on": "2026-12-08",
       "record": "region-shobara-source.md §2・docs/lanes/regionhiro.md",
-      "citation": "広島県建築基準法施行細則 第12条の3・第18条（最終改正 令和8年3月2日規則第8号、令和8年4月1日施行）"
+      "citation": "広島県建築基準法施行細則 第12条の3・第18条（最終改正 令和8年11月24日規則第57号、同日施行）"
     },
     "snow_note": "垂直積雪量は式（d＝do＋α×(敷地の標高−基準標高)、0.20 m を下回る時は 0.20 m）。do・基準標高は細則の区分（平成12年6月1日の市町村）ごと、α は告示1455号の区域ごと。値は市の層の区域（sub_areas の snow_formula）に置く。多雪区域の指定は無く、単位荷重は 1 cm ごとに 20 N/㎡ 以上（県「垂直積雪量の改正」）",
     "road_height_relief": {
