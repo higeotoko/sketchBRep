@@ -7,6 +7,9 @@
 #include <cstdlib>
 #include <optional>
 
+#include <gp_Vec.hxx>
+#include <nlohmann/json.hpp>
+
 #include "MarkPlacing.h"
 #include "sbr/doc/Modeler.h"
 
@@ -41,6 +44,28 @@ std::string layingAngleWord(double degrees) {
 double layingAngle(const std::string& direction) { return direction == "x" ? 0.0 : direction == "y" ? 90.0 : std::atof(direction.c_str()); }
 std::string layingDirectionLabel(const std::string& direction) {
   return direction.empty() ? std::string("未入力") : direction == "x" ? "図の左右" : direction == "y" ? "図の上下" : "斜め " + direction + "°";
+}
+
+std::string mirroredLaying(const std::string& finish, const gp_Trsf& mirror) {
+  nlohmann::json j = nlohmann::json::parse(finish, nullptr, false);
+  if (!j.is_object()) return finish;
+  for (const char* key : {"floor_direction", "ceiling_direction"})
+    if (const auto it = j.find(key); it != j.end() && it->is_string() && !it->get<std::string>().empty()) {
+      const double a = layingAngle(it->get<std::string>()) * M_PI / 180.0;
+      const gp_Vec v = gp_Vec(std::cos(a), std::sin(a), 0).Transformed(mirror);
+      *it = layingAngleWord(std::atan2(v.Y(), v.X()) * 180.0 / M_PI);
+    }
+  for (const char* key : {"floor_start", "ceiling_start"})
+    if (const auto it = j.find(key); it != j.end() && it->is_string()) {
+      const std::string s = it->get<std::string>();
+      const bool left = s.find("left") != std::string::npos, bottom = s.rfind("bottom", 0) == 0;
+      if (!left && s.find("right") == std::string::npos) continue;  // from the middle
+      const gp_Vec v = gp_Vec(left ? -1 : 1, bottom ? -1 : 1, 0).Transformed(mirror);
+      // Across a slant of not 45°: the nearer corner; one straight up or down keeps its side.
+      const bool nowLeft = std::abs(v.X()) < 1e-6 ? left : v.X() < 0, nowBottom = std::abs(v.Y()) < 1e-6 ? bottom : v.Y() < 0;
+      *it = std::string(nowBottom ? "bottom_" : "top_") + (nowLeft ? "left" : "right");
+    }
+  return j.dump();
 }
 
 std::string finishLayingProblem(const RoomFinish& finish) {

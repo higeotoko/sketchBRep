@@ -290,6 +290,9 @@ struct PipeClash {
   gp_Pnt at;
   double inside = 0;           // mm of the centre line in it; 0: only the pipe's side is
   bool sized = false;          // the pipe's size is given (else its centre line alone was looked at)
+  // Lane codereview15: a stem's: which of 「基礎を貫くスリーブ」 (PipeSleeves.h) it is, 「S1」; both its diameter and its bars given.
+  std::string sleeve;
+  bool sleeveGiven = false;
 };
 std::vector<PipeClash> pipeClashes(const Document& document, const ObjectId& only = {});  // only: one run's
 std::string pipeClashWords(const PipeClash& clash);  // 「土台（X3・Y2、1FL−100）」

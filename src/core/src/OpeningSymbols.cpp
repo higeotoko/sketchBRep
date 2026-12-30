@@ -480,7 +480,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       const double sillUp = onFloor ? given("threshold_height") : 0.0;
       const double foot = door ? sillUp + given("undercut") : 0.0;
       if (sillUp > 0 && given("threshold_width") > 0)
-        add(box(-w / 2 + kFrame, w / 2 - kFrame, z0, z0 + sillUp, (t - given("threshold_width")) / 2, (t + given("threshold_width")) / 2), "frame");
+        add(box(-w / 2 + kFrame, w / 2 - kFrame, z0, z0 + sillUp, mid - given("threshold_width") / 2, mid + given("threshold_width") / 2), "frame");  // (lane codereview15: under the leaf)
       if (const double cw = given("casing_width"), ct = given("casing_thickness"); cw > 0 && ct > 0 && !o.shape().raked()) {
         const bool outer = doc::Modeler::exteriorWallNormal(d, host).has_value();
         const double low = onFloor ? z0 : z0 - cw;

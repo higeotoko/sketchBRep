@@ -125,7 +125,8 @@ const std::map<std::string, Kind>& wallKinds() {
       {"power_meter", {"電力量計", "電", false}},     {"gas_meter", {"ガスメーター", "ガ", false}},
       {"water_meter", {"水道メーター", "水", true}},  {"service_point", {"受電点", "受", false}},
       {"outdoor_tap", {"屋外水栓", "栓", false}},     {"outlet", {"外部コンセント", "コ", false}},
-      {"wall_light", {"外部の灯り", "灯", false}},    {"intercom_door", {"インターホン子機", "イ", false}}};
+      {"wall_light", {"外部の灯り", "灯", false}},    {"intercom_door", {"インターホン子機", "イ", false}},
+      {"security_camera", {"防犯カメラ", "カ", false}}};  // lane codereview15
   return kinds;
 }
 
