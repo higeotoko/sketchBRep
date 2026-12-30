@@ -63,4 +63,11 @@ stdspec1 の仕組み（[stdspec1.md](stdspec1.md)）に、調べた標準の値
 - **計算テスト済み**（手元の Windows）：標準の仕様・納まり・掘り下げなど、関係する 32 件が合格。core の全件は手元では流していない。
 - **GUI 自動確認済み**（手元の Windows）：`gui_partdetail2`（「標準...」で入れる・打ち直すと印が消える・1 回で戻る）と `gui_stdspec1` が合格。GUI の全件は手元では流していない。
 - `tools/lint/portable_cpp.py` 0 件。
-- **していない**：Windows 実機確認（人の操作）、例題の図の前後の比べ。全件の試験は CI。
+- **していない**：Windows 実機確認（人の操作）、例題の図の前後の比べ。CI の Windows の job は、linux が落ちたので一度も動いていない。
+- **CI の全件**（linux、新しい base515 を取り込んだ `24b51362`、run 52829191725）：core 3711 件のうち失敗 1、GUI 153 本のうち失敗 2。この枝の試験（stdspec1・stdspec2・partdetail2）は全部合格。
+  - `Smallfix6.ColumnsAndBracesInAnOpeningAreToldWithTheNearestClearBay`：同じ base の marks1・codereview16・lawaudit2 でも落ちている。
+  - `gui_uiwin1`（`aPlansNamesKeepOffOneAnother`、300 秒の時間切れ）：guide2 でも同じ。
+  - `gui_uxwalk1`（SegFault）：marks1・drawfix3 でも落ち、通る回もある。原因は調べていない。
+  - 3 つとも lane/check（run 52822290560）では通っている。この枝では直していない。
+- 取り込む前の `35761223`（run 52813027074）は core 3698 件が全部合格。GUI は `gui_uiwin5`・`gui_uxreview2` が落ち、base515 の `9221209a`（計算中の窓を目当ての窓と間違える試験の直し）を取り込んで通った。
+- 手元の Windows では `gui_uiwin5` の `roomsListLeadsToTheRoom` だけが落ちる（画面の色が `#000000`。画面が消えていたためと見ている）。CI では合格。
