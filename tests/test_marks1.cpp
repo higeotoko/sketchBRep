@@ -172,18 +172,25 @@ TEST(Marks1, WhatIsInFrontAndTheWordsStopTheMarks) {
   }
 }
 
+// Its foot lies along the wall (the joints' figure from the side): across the stem its end is seen, a circle on the shaft's line,
+// clear of the bars and their cover.
 TEST(Marks1, TheSillsBoltIsDrawnToItsBentEnd) {
   draw::SectionInk ink(10);
   doc::drawAnchorBolt(ink, 0, {12, 100, 700}, 600);
-  double foot = -1e300, low = 1e300;
-  for (const Item& i : ink.take())
-    if (i.pen == Pen::Visible)
-      for (const gp_Pnt2d& p : i.points) {
-        low = std::min(low, p.Y());
-        if (p.Y() < 113) foot = std::max(foot, p.X());
-      }
+  double out = 0, low = 1e300;
+  bool foot = false;
+  for (const Item& i : ink.take()) {
+    if (i.pen != Pen::Visible) continue;
+    double high = -1e300;
+    for (const gp_Pnt2d& p : i.points) {
+      low = std::min(low, p.Y()), high = std::max(high, p.Y());
+      if (p.Y() < 590) out = std::max(out, std::abs(p.X()));
+    }
+    foot = foot || (i.closed && high < 112);
+  }
   EXPECT_NEAR(low, 100, 1e-6);
-  EXPECT_NEAR(foot, 6 + 50, 1e-6);
+  EXPECT_LE(out, 6 + 1e-6);
+  EXPECT_TRUE(foot);
 }
 
 TEST(Marks1, ACutAtOneToFiftyIsMarkedAndAtOneToAHundredOnlyOutlined) {

@@ -39,7 +39,8 @@ double nutHeight(double d);
 
 // Anchor bolts, upright: y = 0 the lowest point of the hook, up to `length`. Z marked: M12 (its foot bent square), M16 (a hook).
 Shape anchorSide(double d, double length, double scale);   // the hook in the paper's plane, to +x
-Shape anchorEdge(double d, double length, double scale);   // seen along the hook
+Shape anchorEdge(double d, double length, double scale);   // seen along the hook, its shaft alone (a part of it over the foot)
+Shape anchorFoot(double d, double length, double scale);   // the same whole: the bent end towards us, round
 double anchorEmbedment(double d);                       // 250 / 360 (the Z mark's own mark on the shaft)
 double anchorLength(double d, double needed);           // the shortest one sold of at least `needed`; 0: none is
 

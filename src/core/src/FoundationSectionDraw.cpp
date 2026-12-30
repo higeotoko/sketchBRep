@@ -73,7 +73,9 @@ void drawAnchorBolt(SectionInk& ink, double u, const AnchorBolt& bolt, double se
   ink.line(Pen::Grid, {u, bolt.high}, {u, bolt.high + ink.paper(1)}, 0.1);
   put(hw::nutSide(bolt.dia), seat + bolt.washerThick, 90);
   put(hw::washerSide(bolt.washerThick, bolt.washerWide), seat, 90);
-  put(hw::anchorEdge(bolt.dia, bolt.high - bolt.low, ink.scale()), bolt.low, 0);
+  // Its foot lies along the wall, as on the joints' figures: here its end is seen, round as a bar cut across (across the stem it
+  // would stand in the bars' cover).
+  put(hw::anchorFoot(bolt.dia, bolt.high - bolt.low, ink.scale()), bolt.low, 0);
 }
 
 std::vector<GroundLayer> groundLayers(const Document& document, double scale) {

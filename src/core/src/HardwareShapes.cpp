@@ -301,6 +301,21 @@ Shape anchorEdge(double d, double length, double scale) {
   return m.s;
 }
 
+Shape anchorFoot(double d, double length, double scale) {
+  Maker m;
+  const bool hook = d > 14;
+  const double shaft = hook ? std::max(16.0, d) : 10.65, r = shaft / 2;
+  m.shaft(0, r, length, shaft, hook ? 100 : 50, d, scale);
+  // The bent end in front of the shaft: M12's lies level (a circle), M16's comes up again to 112.
+  Points end;
+  for (int k = 0; k <= 12; ++k) end.push_back(gp_Pnt2d(-r * std::cos(k * kPi / 12), r - r * std::sin(k * kPi / 12)));
+  if (hook) end.push_back(gp_Pnt2d(r, 112)), end.push_back(gp_Pnt2d(-r, 112));
+  else
+    for (int k = 1; k < 12; ++k) end.push_back(gp_Pnt2d(r * std::cos(k * kPi / 12), r + r * std::sin(k * kPi / 12)));
+  m.body(std::move(end));
+  return m.s;
+}
+
 double holdDownLength(int bolts) { return 40.0 + 90.0 * bolts; }
 
 std::vector<double> holdDownHoles(int bolts) {

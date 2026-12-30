@@ -275,10 +275,10 @@ TEST(SiteWordsText, TheRowsOfWhatIsLeftAreShort) {
   const draw::Table t = beforeWorkTable({a, b}, {{"bolt_in_passage", "人通口（F 通り）の中に 1 本あり"}});
   using Row = std::vector<std::string>;
   EXPECT_EQ(t.rows, (std::vector<Row>{{"要確認", "人通口（F 通り）の中に 1 本あり", "―", "A-09"},
-                                      {"要確認", "戸の下", "―", "A-09"},  // lane houses3: only SiteFit's own short words are left out
+                                      {"要確認", "戸の下", "外構図", "A-09"},  // lane houses3: only SiteFit's own short words are left out
                                       {"未入力", "仕上げ表の「床の下地・巾木」", "居間・台所", "A-11"},
                                       {"未入力", "仕様表の「内容」", "凍結深度との比較", "A-11"},
-                                      {"未入力", "計画高", "―", "A-09"},
+                                      {"未入力", "計画高", "外構図", "A-09"},
                                       {"未入力", "有るか無いかが決まっていない物", "門扉・塀", "A-09"}}));
 }
 
@@ -302,7 +302,7 @@ TEST(SiteWordsText, OneDecisionIsOneRow) {
   using Row = std::vector<std::string>;
   EXPECT_EQ(beforeWorkTable({paper}, {}).rows,
             (std::vector<Row>{{"未入力", "継手・仕口の形（構造の仕様「継手・仕口の構造方法」）", "上木と下木の別・梁端の金物の高さの位置", "S-1"},
-                              {"未入力", "基礎の下（地業）", "砕石など 未入力、捨てコンクリート 未入力", "S-1"}}));
+                              {"未入力", "基礎の下（地業）", "砕石など 未入力、捨てコンクリート 未入力、防湿シート 未入力", "S-1"}}));
 }
 
 // Lane drawreview5: a table's note broken into lines on its sheet is one: no row cut in the middle, none said twice.

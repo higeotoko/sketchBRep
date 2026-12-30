@@ -758,7 +758,7 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
   b.timberEnd(-in.sillW / 2, in.packing, in.sillW / 2, sillTop);
   hw::put(b.view, hw::holdDownFront(bolts), {gp_Pnt2d(0, foot)});
   for (double h : holes) hw::put(b.view, hw::headFront(12), {gp_Pnt2d(0, foot + h), 90});
-  hw::put(b.view, hw::anchorEdge(dia, l16, kMm), {gp_Pnt2d(0, -embed)});
+  hw::put(b.view, hw::anchorFoot(dia, l16, kMm), {gp_Pnt2d(0, -embed)});
   hw::put(b.view, hw::washerSide(bolt16.thick, bolt16.wide), {gp_Pnt2d(0, foot + hw::kHoldDownBase), 90});
   hw::put(b.view, hw::nutSide(dia), {gp_Pnt2d(0, foot + hw::kHoldDownBase + bolt16.thick), 90});
   const double tier = -std::max(sw, in.sillW / 2);
