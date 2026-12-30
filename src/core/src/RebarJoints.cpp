@@ -14,6 +14,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pln.hxx>
 
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "FoundationSectionDraw.h"
 #include "FoundationStems.h"
 #include "RebarPanels.h"
@@ -330,7 +331,7 @@ std::optional<Panel> cornerPanel(const Plan& plan, const std::vector<StemNode>& 
   coverMark(p, plan, 0, -end + p.U(4), true);
   sayUnset(p, plan, true, false);
   p.drawBars(), p.breakOpen();
-  p.ink.body(p.detail.concrete, Mark::Concrete, p.detail.open);
+  p.ink.body(p.detail.concrete, foundationConcrete(plan.in), p.detail.open);
   p.finish(end + p.U(9), p.U(2), -end);
   return p;
 }
@@ -408,7 +409,7 @@ std::optional<Panel> teePanel(const Plan& plan, const std::vector<StemNode>& nod
   coverMark(p, plan, -half, -a.width - down + p.U(4), true);
   sayUnset(p, plan, false, true);
   p.drawBars(), p.breakOpen();
-  p.ink.body(p.detail.concrete, Mark::Concrete, p.detail.open);
+  p.ink.body(p.detail.concrete, foundationConcrete(plan.in), p.detail.open);
   p.finish(reach + p.U(9), p.U(4), -a.width - down);
   return p;
 }
@@ -442,7 +443,7 @@ std::optional<Panel> crossPanel(const Plan& plan, const std::vector<StemNode>& n
   p.dimension(P(-side, 0), P(-side, -a.width), gp_Vec2d(-p.U(6), 0), figure(a.width));
   if (!plan.number("cover_stem")) addOnce(p.unset, "立上りのかぶり厚さ");
   p.drawBars(), p.breakOpen();
-  p.ink.body(p.detail.concrete, Mark::Concrete, p.detail.open);
+  p.ink.body(p.detail.concrete, foundationConcrete(plan.in), p.detail.open);
   p.finish(side + p.U(9), up, low);
   return p;
 }
@@ -600,7 +601,13 @@ void stemJointPanels(const Document& document, const Plan& plan, std::vector<Mak
 
 std::vector<std::string> jointNotes(const Document& document, const Plan& plan) {
   std::vector<std::string> out;
-  if (!plan.bar("top")) return {"上端主筋の入力が無いため、立上りの隅・T 字・十字の図は描いていません。"};
+  if (plan.mat)
+    if (const int n = unreadMatCorners(document, plan.id); n > 0)
+      out.push_back("要確認：耐圧盤の外形が読み取れないため（耐圧盤の形が無く、外周の立上りがひと回りつながっていない）、耐圧盤の隅の配筋図は描いていません（隅 " + std::to_string(n) + " か所）。");
+  if (!plan.bar("top")) {
+    out.push_back("上端主筋の入力が無いため、立上りの隅・T 字・十字の図は描いていません。");
+    return out;
+  }
   for (const StemNode& n : stemNodes(document, plan.id))
     for (const double w : {n.through, n.other})
       if (stemOf(plan, w).mains.empty())
@@ -611,12 +618,14 @@ std::vector<std::string> jointNotes(const Document& document, const Plan& plan) 
 namespace {
 // Lane drawfix3: a mat ends at a corner of the house that sticks out: of the four places round the crossing one alone is on it. Where
 // two interior stems meet, or where the house turns inwards, it goes on and its bars with it.
-bool slabEndsAt(const FoundationStems& stems, const StemNode& n) {
+std::optional<bool> slabEndsAt(const FoundationStems& stems, const StemNode& n) {  // none: the outline cannot be read
   int on = 0;
   const double off = std::max(n.through, n.other) / 2 + 20;
   for (const double a : {0.25, 0.75, 1.25, 1.75}) {
     const double turn = std::atan2(n.along.Y(), n.along.X()) + a * M_PI;
-    on += stems.within(n.at.X() + off * std::sqrt(2.0) * std::cos(turn), n.at.Y() + off * std::sqrt(2.0) * std::sin(turn)).value_or(false);
+    const auto in = stems.within(n.at.X() + off * std::sqrt(2.0) * std::cos(turn), n.at.Y() + off * std::sqrt(2.0) * std::sin(turn));
+    if (!in) return std::nullopt;
+    on += *in;
   }
   return on == 1;
 }
@@ -626,9 +635,18 @@ void basePanels(const Document& document, const Plan& plan, std::vector<Make>& o
   const FoundationStems stems(document, plan.id);
   std::vector<StemNode> corners;
   for (StemNode& n : stemNodes(document, plan.id))
-    if (n.kind == StemNode::Kind::Corner && (!plan.mat || slabEndsAt(stems, n))) corners.push_back(std::move(n));
+    if (n.kind == StemNode::Kind::Corner && (!plan.mat || slabEndsAt(stems, n).value_or(false))) corners.push_back(std::move(n));
   if (!corners.empty()) out.push_back([plan, corners](double scale) { return plan.mat ? matCornerPanel(plan, corners, scale) : footingCornerPanel(plan, corners, scale); });
   if (plan.mat) out.push_back([plan](double scale) { return slabLapPanel(plan, scale); });
 }
 }  // namespace rebar
+
+int unreadMatCorners(const Document& document, const ObjectId& foundation) {
+  return document.kept<int>("unread_mat_corners " + foundation, [&] {
+    const FoundationStems stems(document, foundation);
+    int count = 0;
+    for (const StemNode& n : stemNodes(document, foundation)) count += n.kind == StemNode::Kind::Corner && !rebar::slabEndsAt(stems, n);
+    return count;
+  });
+}
 }  // namespace sbr::doc

@@ -21,6 +21,7 @@
 
 #include <functional>
 #include <map>
+#include <iterator>
 #include <set>
 
 #include "sbr/doc/ConstructionSet.h"
@@ -57,6 +58,7 @@ void MainWindow::showStandardSpecsDialog() {
                                    tr("選んでいない物は入りません。「確かめる」と付いた候補は、モデルから分からない条件（フックの角度など）がある物で、まとめてのチェックには入りません。\n"
                                       "入れた値には「標準（出所）」の印が残り、図の注に出ます。打ち直すと印は消えます。\n"
                                       "構造計算・敷地・製品の選定で決まる物は、標準では埋めず「人が決める」と出します。\n"
+                                      "「要確認」は、標準から入れた後で、鉄筋の種類や径などの条件が変わった値です。今の条件の標準を選んで、入れ直せます。人が打った値は変えません。\n"
                                       "標準の値が、この建物に合うか・法令に適合するかの判定ではありません。")));
   auto* top = new QHBoxLayout;
   auto* purpose = new QComboBox;
@@ -134,7 +136,8 @@ void MainWindow::showStandardSpecsDialog() {
     if (!o) return detail->setText(tr("行を選ぶと、ここに候補の全文・使えない候補の理由・法令の最低の値が出ます。"));
     QStringList lines{QStringLiteral("<b>") + q(o->what).toHtmlEscaped() + QStringLiteral("</b>") +
                       (o->where.empty() ? QString() : QStringLiteral("　") + joined(o->where, 12).toHtmlEscaped())};
-    if (!o->why.empty()) lines << tr("人が決める：%1").arg(q(o->why)).toHtmlEscaped();
+    if (!o->now.empty()) lines << tr("要確認：今の値は %1。%2").arg(q(o->now), q(o->why)).toHtmlEscaped();
+    else if (!o->why.empty()) lines << tr("人が決める：%1").arg(q(o->why)).toHtmlEscaped();
     for (const doc::StandardChoice& c : o->choices)
       lines << ((c.problem.empty() ? tr("候補：") : c.row.standing == "law_minimum" ? tr("参考：") : tr("今は使えない：")) + valueOf(c.row) + QStringLiteral("　") +
                 (c.row.confirm.empty() ? QString() : tr("［確かめる：%1］　").arg(q(c.row.confirm))) + paperOf(c.row) + tr("　%1 に読んだ").arg(q(c.row.read)) + (c.problem.empty() ? QString() : QStringLiteral("　― ") + q(c.problem)) +
@@ -188,6 +191,9 @@ void MainWindow::showStandardSpecsDialog() {
     int standard = 0;
     for (const doc::StandardOpen& o : now) standard += o.usable() > 0;
     for (doc::StandardOpen& o : doc::standardExtras(document, now)) now.push_back(std::move(o));
+    std::vector<doc::StandardOpen> again = doc::standardAgain(document);  // docs/lanes/codereview17.md: first, they are on the drawings now
+    const int asked = static_cast<int>(again.size());
+    now.insert(now.begin(), std::make_move_iterator(again.begin()), std::make_move_iterator(again.end()));
     filling = true;
     tree->clear();
     rows = std::move(now);
@@ -215,9 +221,14 @@ void MainWindow::showStandardSpecsDialog() {
         showMeaning(item, Value, Meaning::Attention);
         item->setText(Source, q(o.why));
       }
+      const QString was = o.now.empty() ? QString() : tr("今 %1 → ").arg(q(o.now)), changed = o.now.empty() ? QString() : q(o.why) + QStringLiteral("　");
+      if (!was.isEmpty()) {
+        if (o.state != "standard") item->setText(What, item->text(What) + tr("　今 %1").arg(q(o.now)));  // (a row to choose from has no place for it in Value)
+        showMeaning(item, What, Meaning::Attention);
+      }
       if (o.state == "standard") {
-        item->setText(Value, valueOf(o.choices.front().row));
-        item->setText(Source, paperOf(o.choices.front().row));
+        item->setText(Value, was + valueOf(o.choices.front().row));
+        item->setText(Source, changed + paperOf(o.choices.front().row));
       } else if (usable > 0) {
         auto* box = new QComboBox;
         box->setObjectName(QStringLiteral("standardChoice_") + q(o.field));
@@ -230,7 +241,7 @@ void MainWindow::showStandardSpecsDialog() {
         box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         box->setMinimumContentsLength(20);
         tree->setItemWidget(item, Value, box);
-        const auto write = [item, box, &o] { item->setText(Source, box->currentIndex() > 0 ? paperOf(o.choices[static_cast<std::size_t>(box->currentIndex() - 1)].row) : QString()); };
+        const auto write = [item, box, changed, &o] { item->setText(Source, changed + (box->currentIndex() > 0 ? paperOf(o.choices[static_cast<std::size_t>(box->currentIndex() - 1)].row) : QString())); };
         for (int c = 0; c < usable; ++c)
           if (const auto was = chosen.find(o.field); was != chosen.end() && was->second == o.choices[static_cast<std::size_t>(c)].row.id) box->setCurrentIndex(c + 1);
         write();
@@ -256,7 +267,7 @@ void MainWindow::showStandardSpecsDialog() {
     }
     tree->expandAll();
     filling = false;
-    count->setText(tr("未入力 %1 件（標準で入れられる物 %2・人が決める物 %3）").arg(still).arg(standard).arg(still - standard));
+    count->setText(tr("未入力 %1 件（標準で入れられる物 %2・人が決める物 %3）").arg(still).arg(standard).arg(still - standard) + (asked ? tr("・要確認 %1 件").arg(asked) : QString()));
     tell();
   };
   const auto make = [&] {
@@ -287,7 +298,7 @@ void MainWindow::showStandardSpecsDialog() {
   connect(put, &QPushButton::clicked, &dialog, [&] {
     std::vector<doc::StandardPick> picks;
     for (QTreeWidgetItem* i : itemsOf())
-      if (const doc::StandardRow* r = i->checkState(What) == Qt::Checked ? pickOf(i) : nullptr) picks.push_back({rowOf(i)->field, r->id});
+      if (const doc::StandardRow* r = i->checkState(What) == Qt::Checked ? pickOf(i) : nullptr) picks.push_back({rowOf(i)->field, r->id, !rowOf(i)->now.empty()});
     const Status done = doc::applyStandards(modeler_, picks);
     error->setVisible(!done);
     if (!done) return error->setText(q(done.message()));

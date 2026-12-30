@@ -300,9 +300,9 @@ void Sheet::mark(const Points& loop, draw::MarkOf material) {
   view.hatchPatterns.insert(draw::patternOf(material));
   for (Item& i : lines) view.items.push_back(std::move(i));
 }
-void Sheet::concrete(const Points& loop) {
+void Sheet::concrete(const Points& loop, draw::MarkOf material) {
   slab(loop);
-  mark(loop, draw::MarkOf::Concrete);
+  mark(loop, material);
 }
 void Sheet::mortar(const Points& loop) {
   slab(loop, 0.25);

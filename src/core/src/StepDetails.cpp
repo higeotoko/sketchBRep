@@ -1,5 +1,6 @@
 // Lane partdetail2 (docs/lanes/partdetail2.md): the 上がり框・土間・式台, 1:5: the step cut across, its board, the panel under it, the
 // floor behind, the earth floor's concrete, bed and finish, the 式台 where one is placed (the 造作 itself, cut).
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "DetailSheet.h"
 #include "SillPacking.h"  // lane drawfix3
 
@@ -94,7 +95,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
     }();
 
     // The concrete and the fill as the model has them there.
-    const std::string rebar = v.words("doma_rebar");
+    const std::string rebar = earthFloorBarWords(c.document, e.room);  // (codereview17: the foundation's, where the 納まり has none)
     double slabEnd = -half;
     for (const Object& o : c.document.objects()) {
       const std::string kind = attribute(o, "kind");
@@ -115,7 +116,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
         }
         s.clear(in);
         const std::size_t first = s.view.items.size();
-        s.concrete(in);
+        s.concrete(in, earthFloorConcrete(c.document, e.room));
         s.view.items.erase(s.view.items.begin() + static_cast<std::ptrdiff_t>(first));  // its outline: open where it goes on
         s.pathIn(loop, {w[0] + 0.01, w[1] + 0.01, w[2] - 0.01, w[3]}, kHeavy);
         if (run.empty()) continue;

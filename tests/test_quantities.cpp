@@ -759,7 +759,7 @@ TEST_F(Quantities, FoundationDetailNamesKeepOffTheDimensions) {
       if (i.kind == draw::Item::Kind::Text && i.pen == draw::Pen::Dimension) values.push_back(i);
     int names = 0;
     for (const auto& i : sheet->items) {
-      if (i.kind != draw::Item::Kind::Text || i.text.find("（鉄筋コンクリート造）") == std::string::npos) continue;
+      if (i.kind != draw::Item::Kind::Text || i.text.find("（コンクリート造・配筋は未入力）") == std::string::npos) continue;  // codereview17: no bars given
       ++names;
       EXPECT_TRUE(draw::textIsClear(i, values, scale, 0.0)) << i.text << " 1:" << scale;
     }

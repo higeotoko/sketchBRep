@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "ExteriorSectionCells.h"
 #include "MarkPlacing.h"
 #include "sbr/doc/Document.h"
@@ -57,7 +58,7 @@ std::optional<Cell> fenceCell(const SiteFence& f, double sp) {
     p.line(-footHalf, footTop, footTop < 1.0 ? -half : footHalf, footTop, pen);
     if (footTop < 1.0) p.line(half, footTop, footHalf, footTop, pen);
     p.line(-footHalf, footBottom, footHalf, footBottom, pen);
-    addMark(c, -footHalf, footBottom, footHalf, footTop, draw::MarkOf::Concrete, sp);
+    addMark(c, -footHalf, footBottom, footHalf, footTop, concreteMark(f.barDiameterMm > 0), sp);
     c.bottom = footBottom;
     if (wide) {
       p.line(-footHalf, footBottom, -footHalf, footTop, pen), p.line(footHalf, footBottom, footHalf, footTop, pen);
@@ -196,7 +197,7 @@ std::optional<Cell> workCell(const ExteriorWork& w, double sp) {
     p.line(-footHalf, footTop, footTop < 1.0 ? -half : footHalf, footTop, 0.5);
     if (footTop < 1.0) p.line(half, footTop, footHalf, footTop, 0.5);
     p.line(-footHalf, footBottom, footHalf, footBottom, 0.5);
-    addMark(c, -footHalf, footBottom, footHalf, footTop, draw::MarkOf::Concrete, sp);
+    addMark(c, -footHalf, footBottom, footHalf, footTop, concreteMark(w.barDiameterMm > 0), sp);
     c.bottom = footBottom;
     if (wide) {
       p.line(-footHalf, footBottom, -footHalf, footTop, 0.5), p.line(footHalf, footBottom, footHalf, footTop, 0.5);

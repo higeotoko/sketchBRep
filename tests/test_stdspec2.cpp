@@ -346,3 +346,59 @@ TEST_F(StdSpec2, AFoundationWithoutItsStrengthIsNotTheOthers) {
   EXPECT_EQ(doc::standardFacts(m.document()).count("concrete_fc"), 0u);
   EXPECT_EQ(doc::standardFacts(m.document()).count("rebar_grade"), 0u);
 }
+
+// docs/lanes/codereview17.md (the second time): a standard whose condition is gone is offered again with those that fit now; it is
+// changed only when asked to by name, in one undo step, and what a person typed never is.
+TEST_F(StdSpec2, AStandardWhoseConditionIsGoneCanBeChosenAgain) {
+  foundation({{"type", "mat"}, {"rebar", {{"top", {{"bar", "D13"}}}, {"grade", "SD295"}, {"concrete_fc", 24}}}});
+  EXPECT_TRUE(ok("standard_specs").at("again").empty());
+  ASSERT_TRUE(doc::applyStandards(m, {{"foundation_rebar.lap", "lap-hgm"}, {"foundation_rebar.cover_stem", "cover-stem-hgm"}}));
+  EXPECT_TRUE(ok("standard_specs").at("again").empty());
+  json now = inputs().at("rebar");
+  now["grade"] = "SD345", now["concrete_fc"] = 21;
+  change({{"rebar", now}});
+  const json again = ok("standard_specs").at("again");
+  ASSERT_EQ(again.size(), 1u) << again.dump();
+  EXPECT_EQ(again[0].at("field"), "foundation_rebar.lap");
+  EXPECT_EQ(again[0].at("now"), "40");
+  EXPECT_TRUE(has(again[0].at("why"), "SD345")) << again[0].dump();
+  ASSERT_EQ(again[0].at("choices").size(), 1u) << again[0].dump();
+  EXPECT_EQ(again[0].at("choices")[0].at("row"), "lap-sd345-fc21-kokyo-r7");
+  EXPECT_EQ(value("foundation_rebar.lap"), "40");
+
+  const json item = {{"field", "foundation_rebar.lap"}, {"row", "lap-sd345-fc21-kokyo-r7"}};
+  EXPECT_FALSE(call("apply_standard_specs", {{"items", json::array({item})}, {"left", false}}).value("ok", true));  // not asked to replace
+  ok("apply_standard_specs", {{"all", true}});
+  EXPECT_EQ(value("foundation_rebar.lap"), "40") << "all: only the empty ones";
+  const auto steps = m.history().undoCount();
+  json asked = item;
+  asked["replace"] = true;
+  const json done = ok("apply_standard_specs", {{"items", json::array({asked})}, {"left", false}});
+  ASSERT_EQ(done.at("applied").size(), 1u) << done.dump();
+  EXPECT_EQ(value("foundation_rebar.lap"), "45");
+  EXPECT_EQ(m.history().undoCount(), steps + 1);
+  EXPECT_TRUE(doc::standardMarkProblems(m.document()).empty());
+  // It fits now, so it is not to be replaced again; nor is what a person typed.
+  EXPECT_FALSE(call("apply_standard_specs", {{"items", json::array({asked})}, {"left", false}}).value("ok", true));
+  now = inputs().at("rebar");
+  now["lap"] = 50;
+  change({{"rebar", now}});
+  EXPECT_FALSE(call("apply_standard_specs", {{"items", json::array({asked})}, {"left", false}}).value("ok", true));
+  EXPECT_EQ(value("foundation_rebar.lap"), "50");
+}
+
+// Two 人通口: the one whose length the standard put in gets the new one, the one a person typed stays.
+TEST_F(StdSpec2, OnlyTheStandardsOwnLengthsArePutInAgain) {
+  foundation({{"type", "mat"}, {"passages", json::array({{{"at", {3 * M, 0.5 * M}}, {"reinforcement", {{"bar", "D13"}}}},
+                                                         {{"at", {3 * M, 3 * M}}, {"reinforcement", {{"bar", "D13"}, {"extend", 777}}}}})}});
+  ASSERT_TRUE(doc::applyStandards(m, {{"foundation_passage.extend", "passage-extend-hgm"}}));
+  json at = inputs().at("passages");
+  at[0]["reinforcement"]["bar"] = "D16";
+  change({{"passages", at}});
+  ASSERT_EQ(ok("standard_specs").at("again").size(), 1u);
+  ok("apply_standard_specs", {{"items", json::array({{{"field", "foundation_passage.extend"}, {"row", "passage-extend-hgm"}, {"replace", true}}})}, {"left", false}});
+  at = inputs().at("passages");
+  EXPECT_EQ(at[0].at("reinforcement").at("extend").get<double>(), 640) << at.dump();
+  EXPECT_EQ(at[1].at("reinforcement").at("extend").get<double>(), 777) << at.dump();
+  EXPECT_TRUE(doc::standardMarkProblems(m.document()).empty());
+}

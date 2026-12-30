@@ -126,6 +126,54 @@ void readRoof(const Document& document, const std::map<std::string, std::map<std
     if (n.first > alike) alike = n.first, in.cornerRun = n.second / n.first;
 }
 
+// docs/lanes/codereview17.md: a house with two foundations or more: the figures of the columns' feet are of the first; what is another in
+// the others (what these figures draw: the stem, its bars, the concrete's strength). Empty when they are all alike.
+std::string otherFoundationsNote(const std::vector<std::pair<std::string, json>>& all) {
+  if (all.size() < 2) return {};
+  const auto figureOf = [](const json& j) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%g", j.get<double>());
+    return std::string(b);
+  };
+  using Facts = std::vector<std::pair<std::string, std::string>>;
+  const auto factsOf = [&](const json& in) {
+    const bool mat = in.value("type", std::string("strip")) == "mat";
+    const json r = in.contains("rebar") && in.at("rebar").is_object() ? in.at("rebar") : json::object();
+    const auto bar = [&](const char* key) {
+      if (!r.contains(key) || !r.at(key).is_object() || r.at(key).value("bar", std::string()).empty()) return std::string("未入力");
+      const json& b = r.at(key);
+      std::string s = b.at("bar").get<std::string>();
+      if (b.contains("pitch") && b.at("pitch").is_number()) s += "@" + figureOf(b.at("pitch"));
+      else s = std::to_string(std::max(1, b.contains("count") && b.at("count").is_number() ? b.at("count").get<int>() : 1)) + "-" + s;
+      return s + (b.value("hook", false) ? "（フック付き）" : "");
+    };
+    const auto number = [&](const json& from, const char* key, const std::string& none) { return from.contains(key) && from.at(key).is_number() ? figureOf(from.at(key)) : none; };
+    return Facts{{"種類", mat ? "べた基礎" : "布基礎"},
+                 {"立上りの幅", number(in, "stem_width", "150")},
+                 {"立上りの高さ", number(in, "stem_height", mat ? "400" : "600")},
+                 {"上端主筋", bar("top")},
+                 {"腹筋", bar("web")},
+                 {"縦筋", bar("vertical")},
+                 {"下端主筋", bar("bottom")},
+                 {"立上りのかぶり", number(r, "cover_stem", "未入力")},
+                 {"Fc", number(r, "concrete_fc", "未入力")}};
+  };
+  const Facts drawn = factsOf(all[0].second);
+  const auto nameOf = [&](std::size_t k) {
+    const std::string& name = all[k].first;
+    const bool alone = !name.empty() && std::count_if(all.begin(), all.end(), [&](const auto& a) { return a.first == name; }) == 1;
+    return alone ? "「" + name + "」" : std::to_string(k + 1) + " つ目の基礎";
+  };
+  std::string others;
+  for (std::size_t k = 1; k < all.size(); ++k) {
+    const Facts facts = factsOf(all[k].second);
+    std::string differs;
+    for (std::size_t i = 0; i < facts.size(); ++i)
+      if (facts[i].second != drawn[i].second) differs += (differs.empty() ? "" : "・") + facts[i].first + " " + facts[i].second + "（図は " + drawn[i].second + "）";
+    if (!differs.empty()) others += nameOf(k) + "は、" + differs + "。";
+  }
+  return others.empty() ? std::string() : "基礎が " + std::to_string(all.size()) + " つあり、柱脚の図は" + nameOf(0) + "で描いている。違う所：" + others;
+}
 }  // namespace
 
 std::vector<draw::View> jointDetailViews(const Document& document) {
@@ -230,6 +278,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   const auto count = [&](const char* kind) { return counts.count(kind) ? counts.at(kind) : 0; };
 
   JointFigureInput in;
+  std::vector<std::pair<std::string, json>> foundations;  // (codereview17: the figures are of the first one, the others are told)
   in.sillW = sill.w, in.sillD = sill.d, in.columnW = column.w, in.beamW = beam.w, in.beamD = beam.d;
   in.sillKnown = knownSill, in.columnKnown = knownColumn, in.beamKnown = knownBeam;
   for (const Object& root : document.objects()) {
@@ -237,10 +286,9 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     if (stored == root.attributes.end()) continue;
     const json manifest = json::parse(stored->second, nullptr, false);
     if (!manifest.is_object() || !manifest.contains("inputs") || manifest.at("inputs").value("type", std::string("strip")) == "pads") continue;
-    in.foundation = manifest.at("inputs");
-    in.packing = in.foundation.value("packing_mm", 20.0);
-    break;
+    foundations.push_back({root.name, manifest.at("inputs")});
   }
+  if (!foundations.empty()) in.foundation = foundations[0].second, in.packing = in.foundation.value("packing_mm", 20.0);
   in.packingName = specs.underfloorVent == "airtight" ? "気密パッキン" : specs.underfloorVent == "packing" ? "基礎パッキン（換気）" : "基礎パッキン";
   in.anchor = anchorSpecOf(specs, column.w);
   in.joints = specs.joints;
@@ -328,6 +376,8 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     }
     notes.push_back(shapes);
     if (start) notes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
+    if (first)
+      if (std::string note = otherFoundationsNote(foundations); !note.empty()) notes.push_back(std::move(note));
     if (first && !in.foundation.is_null() && in.foundation.contains("rebar") && in.foundation.at("rebar").is_object())
       notes.push_back("柱脚の図の立上りの鉄筋は入力の径・本数・間隔。かぶりは" + std::string(in.foundation.at("rebar").contains("cover_stem") ? "入力" : "未入力（40 mm で描いた）") +
                       "。フックの余長と定着は形だけで、値と底盤の配筋は基礎の断面図による。");
