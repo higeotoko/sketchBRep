@@ -1,5 +1,6 @@
 // Lane sheetnotes (docs/lanes/sheetnotes.md): the drawings' and tables' missing words. See sbr/doc/SheetNotes.h.
 #include "sbr/doc/HouseWords.h"  // lane housefix2
+#include "GroundWork.h"  // lane permitreview2
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane refcompare1
@@ -198,6 +199,30 @@ std::vector<std::vector<std::string>> rafterTieRows(const Document& document) {
   return out;
 }
 
+// Lane permitreview2 (規則第1条の3 表二（十六）「二面以上の断面図」：最下階の居室の床の高さ及び防湿方法・換気孔の位置・ねずみの侵入を
+// 防ぐための設備の設置状況).
+std::string underfloorSectionNote(const Document& document) {
+  bool slab = false, strip = false;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    slab |= kind == "foundation_slab", strip |= kind == "foundation_footing";
+  }
+  if (!slab && !strip) return {};
+  std::string out = "最下階の床の高さ・床下の防湿（令第22条）：";
+  const auto height = lowestFloorHeight(document);
+  out += "床の高さ " + (height ? "GL から " + mm(*height) + " mm" : std::string("未入力"));
+  const double damp = dampProofThickness(document);
+  if (slab) out += std::string("。") + (strip ? "べた基礎の所の" : "") + "床下はべた基礎のコンクリートで覆う";
+  if (strip && damp > 0) out += "。床下に防湿コンクリート（土間） " + mm(damp) + " mm";
+  if (strip && !(damp > 0)) out += std::string("。") + (slab ? "布基礎の所の" : "") + "床下の防湿方法 未入力";
+  // Where, in words: the 提出用 set may have no 基礎・土台伏図 to point at.
+  const StructuralSpecs specs = structuralSpecsOf(document);
+  const char* where = specs.underfloorVent == "vents" ? "（位置：外壁の下の基礎の立上り）" : specs.underfloorVent == "packing" ? "（位置：外壁の下の土台と基礎の間）" : "";
+  if (const std::string vent = underfloorVentText(specs); !vent.empty()) out += "。" + vent + where;
+  else if (strip) out += "。外壁の床下の換気孔・ねずみよけ 未入力";
+  return out;
+}
+
 draw::Table specificationLawTable(const Document& document) {
   draw::Table t;
   t.title = "仕様表（建築基準法関係）";
@@ -223,6 +248,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
       text = text.substr(0, open) + (text.find("45 cm 未満", open) != std::string::npos ? "（45 cm 未満）" : "（45 cm 以上）");
     // The ground under the floor: an insulated foundation's stems (基礎断熱) and the packing, as given.
     if (!foundationInsulationText(document).empty()) text += foundationInsulationForEarthOnly(document) ? "。床断熱（土間床等のまわりの基礎の立上りだけ断熱）" : "。基礎断熱工法";
+    if (const double damp = dampProofThickness(document); damp > 0) text += "。床下は防湿コンクリート（土間） " + mm(damp) + " mm";  // lane permitreview2
     if (const std::string vent = underfloorVentText(specs); !vent.empty()) text += "。" + vent;
     out.push_back({part, "床の高さ・防湿方法", text, c.state, foundationDetailTitle(document)});
   }
@@ -425,6 +451,17 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
       table.rows[i].push_back(restricted.count(rooms.rows[i].id) ? "準不燃" : "対象外");  // lane draftfix2: no blank
     table.notes.push_back("内装制限「準不燃」：階数が2以上の住宅の最上階以外の階で火を使用する室。壁・天井の室内に面する部分を準不燃材料"
                           "（不燃材料を含む）でする（令第128条の4第4項・第128条の5第6項）。");
+    // Lane permitreview2: a room open to one of them without a door, itself 「対象外」 here.
+    for (const RoomRow& fire : rooms.rows) {
+      if (!restricted.count(fire.id)) continue;
+      std::string open;
+      for (const ObjectId& id : roomsThroughDoorlessOpenings(document, fire.id))
+        for (const RoomRow& r : rooms.rows)
+          if (r.id == id && !restricted.count(id)) open += "「" + r.name + "」";
+      if (!open.empty())
+        table.notes.push_back("内装制限：" + open + "は、火を使用する室「" + fire.name + "」と戸の無い開口でつながります。別の室として「対象外」と書きました。"
+                              "一つの室と見る扱いの時の照らし合わせは、平面図の注「内装制限」に書いています。");
+    }
   }
   if (!electricOnly.empty()) table.notes.push_back("内装制限（令第128条の4第4項）：" + electricOnly);
 }

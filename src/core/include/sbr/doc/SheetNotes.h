@@ -30,6 +30,8 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
 std::vector<std::string> specificationLawNotes();
 // The rows as a sheet of their own, after the 仕様表 (熊本 0-3 仕様表２ 建築基準法関係).
 draw::Table specificationLawTable(const Document& document);
+// Lane permitreview2: a section's own line for 令第22条 (床の高さ・防湿方法・換気孔・ねずみよけ); "" without a foundation.
+std::string underfloorSectionNote(const Document& document);
 
 // 24: 接合金物の一覧's row for the rafters and the eave beams (垂木と軒桁：ひねり金物等), when the frame has both.
 std::vector<std::vector<std::string>> rafterTieRows(const Document& document);
