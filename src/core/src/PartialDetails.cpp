@@ -1376,10 +1376,18 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
   return out;
 }
 // ---- 窓まわり ----
-std::optional<PartialDetail> window(const Details& d) {
+// Lane sashshape1: one sheet for each way a window or an outer door opens, the 引違い first; the sash and what is round it as
+// their real parts (WindowDetail.cpp).
+std::vector<PartialDetail> windows(const Details& d) {
   const auto rows = openingSchedule(d.document).rows;
+  struct Found {
+    const Wall* wall;
+    const OpeningRow* row;
+    double s, away;
+  };
+  std::map<SashWay, Found> best;
+  std::set<std::string> seen;
   for (const Wall& w : d.walls) {
-    const OpeningRow* best = nullptr;
     const double from = gp_Vec(w.a, w.at).Dot(w.along);
     const auto sOf = [&](const OpeningRow& r) { return gp_Vec(w.a, gp_Pnt(r.center.X(), r.center.Y(), 0)).Dot(w.along); };
     // A bay window's own body is on the wall's face there: not the window as it is mostly set.
@@ -1394,12 +1402,40 @@ std::optional<PartialDetail> window(const Details& d) {
       }
       return false;
     };
-    for (const OpeningRow& r : rows)
-      if (!bay(r) && r.host == w.object->id && r.kind == "window" && r.sill > 300.0 && (!best || std::abs(sOf(r) - from) < std::abs(sOf(*best) - from))) best = &r;
-    if (!best) continue;
-    if (auto made = openingDetail(d, w, *best, false)) return made;
+    if (!seen.insert(w.object->id).second) continue;
+    for (const OpeningRow& r : rows) {
+      if (r.host != w.object->id || (r.kind != "window" && r.kind != "door") || bay(r)) continue;
+      const auto way = detail::sashWayHere(d.document, *w.object, r);
+      if (!way) continue;
+      const double s = sOf(r), away = std::abs(s - from) + (r.kind == "window" && r.sill <= 300.0 && *way == SashWay::Sliding ? 1e6 : 0.0);
+      const auto at = best.find(*way);
+      if (at == best.end() || (at->second.wall == &w && away < at->second.away) || (at->second.away >= 1e6 && away < 1e6)) best[*way] = {&w, &r, s, away};
+    }
   }
-  return std::nullopt;
+  std::vector<PartialDetail> out;
+  for (const SashWay way : {SashWay::Sliding, SashWay::Fixed, SashWay::Casement, SashWay::Awning, SashWay::Hung, SashWay::GlassDoor, SashWay::EntranceDoor}) {
+    const auto at = best.find(way);
+    if (at == best.end()) continue;
+    const Wall& w = *at->second.wall;
+    const OpeningRow& row = *at->second.row;
+    const double s = at->second.s;
+    const auto level = d.levelAt(row.bottom);
+    detail::WindowPlace place{w.object, &row, w.a, w.along, w.in, s, {}, {}};
+    const gp_Pnt middle = w.a.Translated(w.along * s);
+    if (const RoomInfo* room = d.roomAt(middle.Translated(w.in * 600.0), level ? level->elevation : row.bottom)) place.room = (level ? level->name + " " : std::string()) + room->name;
+    if (level) {
+      const double bottom = row.bottom - level->elevation;
+      place.heights = "窓の下端 " + level->name + signedMm(bottom) + "、上端 " + level->name + signedMm(bottom + row.shape().topAt(row.width / 2));
+    }
+    auto made = detail::windowDetail(detail::DetailContext{d.document, d.parts}, place);
+    if (!made) continue;
+    if (!out.empty()) made->name = std::string(kPartialDetailTitle) + "（窓まわり：" + detail::sashWayName(way) + "）";
+    const gp_Pnt cut = w.a.Translated(w.along * (s + row.width * 0.25));
+    draw::ViewSpec spec = d.section(gp_Pnt(cut.X(), cut.Y(), row.bottom + row.height / 2), w.in, made->scale);
+    made->view.keyPlan = sectionKeyPlan(d.document, spec, "a");
+    out.push_back(std::move(*made));
+  }
+  return out;
 }
 // ---- Lane detailrest1 (docs/lanes/detailrest1.md): 玄関の土間と床の境, バルコニーの立上り, 階段, 室内の戸 ----
 // Several pieces side by side: the next one's key plan has the same walls; its cut's line and letters are added to the first's.
@@ -1946,7 +1982,9 @@ std::vector<PartialDetail> partialDetails(const Document& document) {
   std::vector<PartialDetail> out;
   const Details d(document);
   if (d.walls.empty()) return out;
-  for (auto* make : {&eave, &window, &sill, &entrance, &bath, &balcony, &stair, &innerDoor})
+  if (auto made = eave(d)) out.push_back(std::move(*made));
+  for (PartialDetail& made : windows(d)) out.push_back(std::move(made));
+  for (auto* make : {&sill, &entrance, &bath, &balcony, &stair, &innerDoor})
     if (auto made = (*make)(d)) out.push_back(std::move(*made));
   // Lane partdetail2: the stair, the step and the decks part by part (StairDetails, StepDetails, DeckDetails).
   const detail::DetailContext parts{document, d.parts};
