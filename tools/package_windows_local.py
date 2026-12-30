@@ -117,6 +117,10 @@ def package(args):
     for doc in sorted((repo / "docs").glob("*.md")):
         shutil.copy2(doc, stage / "manual" / doc.name)
     shutil.copytree(repo / "docs" / "validation", stage / "manual" / "validation", dirs_exist_ok=True)
+    # docs/lanes/guide2.md: the guide with its pictures, and the house its first 15 minutes open (00_START_HERE.md names both).
+    shutil.copytree(repo / "docs" / "guide", stage / "manual" / "guide", dirs_exist_ok=True)
+    (stage / "examples").mkdir(exist_ok=True)
+    shutil.copy2(repo / "examples" / "example_h.sbr", stage / "examples" / "練習用_例題H.sbr")
     for doc in ["00_START_HERE.md", "EULA.md", "THIRD_PARTY_NOTICES.md"]:
         shutil.copy2(repo / "packaging" / doc, stage / doc)
     # Use the shipped plugins even on a developer PC with Qt installed.
