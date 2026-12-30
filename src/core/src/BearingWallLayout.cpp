@@ -18,6 +18,7 @@
 #include "sbr/ConstructionDiagnostics.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/WallTypes.h"
+#include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/HouseWords.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -544,7 +545,52 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
   return answer;
 }
 
-json wallInputsFromModel(const doc::Document& d, const json& given, json& read) {
+namespace {
+constexpr const char* kWdFromModel = "モデルの重さから";
+
+// 告示1349号 第一's Wd (N/m2) of each storey from the weights the wall quantity worked out: Σwi, with the live load of the floors a
+// column carries made 令第85条第1項の表（一）（ろ） 1,300 N/m2 (柱・基礎の計算) in place of （は） 600 (地震力), over the storey's area.
+void columnLoads(const json& quantity, json& floors, json& told, json& give) {
+  constexpr double kColumnLive = 1300;
+  json rows = json::array();
+  for (const json& r : quantity.value("rows", json::array()))
+    if (r.value("direction", std::string()) == "X") rows.push_back(r);
+  if (rows.size() != floors.size()) return;
+  for (std::size_t i = 0; i < floors.size(); ++i) {
+    json& f = floors[i];
+    const std::string source = f.contains("wd_source") && f.at("wd_source").is_string() ? f.at("wd_source").get<std::string>() : std::string();
+    if (numberIn(f, "wd_n_m2") && source.rfind(kWdFromModel, 0) != 0) continue;  // the person's own
+    f.erase("wd_n_m2"), f.erase("wd_source");
+    if (numberIn(f, "weight_kn") && numberIn(f, "area_m2")) continue;  // worked out from them, as before
+    const std::string name = f.value("name", std::string());
+    const json weight = rows[i].value("lw_model", json::object());
+    double area = numberIn(f, "area_m2").value_or(0);
+    for (const json& line : weight.value("lines", json::array()))
+      if (const std::string words = line.get<std::string>(); area <= 0 && words.rfind("Afi = ", 0) == 0) area = std::strtod(words.c_str() + 6, nullptr);
+    if (!numberIn(weight, "sum_kn") || area <= 0) {
+      give.push_back({{"key", "wd_n_m2（" + name + "）"}, {"what", "柱の小径の Wd。この階の重さがまだ出ません（先に set_load_inputs。その後 from_model をもう 1 回呼ぶと入ります）"}});
+      continue;
+    }
+    double live = 0;
+    bool known = true;
+    for (std::size_t k = i; k < rows.size(); ++k)
+      for (const json& part : rows[k].value("seismic_weight", json::object()).value("own_parts", json::array())) {
+        if (part.value("part", std::string()) != "積載") continue;
+        const auto unit = numberIn(part, "unit_n_m2"), m2 = numberIn(part, "area_m2");
+        if (!unit || !m2) known = false;
+        else live += std::max(0.0, kColumnLive - *unit) * *m2 / 1000;
+      }
+    if (!known) continue;
+    const double wd = std::ceil((*numberIn(weight, "sum_kn") + live) * 1000 / area);
+    f["wd_n_m2"] = wd;
+    f["wd_source"] = std::string(kWdFromModel) + "：（Σwi " + two(*numberIn(weight, "sum_kn")) + " kN ＋ 床の積載の差（令第85条の表（一）（ろ）1,300 − 地震用）" + two(live) + " kN）÷ " + two(area) + " m²";
+    told.push_back(name + "：柱の小径の Wd " + two(wd) + " N/m²（" + f["wd_source"].get<std::string>() + "）");
+  }
+}
+}  // namespace
+
+json wallInputsFromModel(const doc::Modeler& m, const json& given, json& read) {
+  const doc::Document& d = m.document();
   if (!given.is_object()) throw std::runtime_error("inputs は object です");
   const auto assist = structureAssist(d, "{}");
   if (!assist) throw std::runtime_error(assist.error());
@@ -598,7 +644,24 @@ json wallInputsFromModel(const doc::Document& d, const json& given, json& read) 
     give.push_back({{"key", "co_designated"}, {"what", "地盤が著しく軟弱な区域（令第88条第2項ただし書）に指定された所か。true / false（特定行政庁の指定を人が確かめる）"}});
   if (!out.contains("wind_coefficient_cm_m2") || !out.at("wind_coefficient_cm_m2").is_number())
     give.push_back({{"key", "wind_coefficient_cm_m2"}, {"what", "見付面積に乗ずる数値（cm/㎡）。特定行政庁が、風の強い区域として指定・規則で定めた所かどうかで変わる（表は get_construction_guide wall_tables の wind）"}});
+  // Tried on a copy: the storeys' weights as the calculation reads them with these inputs.
+  doc::Modeler scratch;
+  scratch.copyFrom(m);
+  if (const auto done = scratch.setWallCalculation(out.dump()); !done) throw std::runtime_error(done.message());
+  if (const auto quantity = checkWallQuantity(scratch.document())) columnLoads(json::parse(*quantity), out["floors"], told, give);
   read = {{"read", told}, {"to_give", give}};
+  // With the Wd known the columns' sizes are too: said here, before walls are laid out on columns that will change.
+  json thin = json::array();
+  double most = 0;
+  if (const auto done = scratch.setWallCalculation(out.dump()); done)
+    for (const doc::ColumnRow& c : doc::columnRows(scratch.document()))
+      if (c.requiredMm && std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) {
+        most = std::max(most, *c.requiredMm);
+        thin.push_back({{"storey", c.storey}, {"role", c.role}, {"width", c.widthMm}, {"depth", c.depthMm}, {"required_mm", std::round(*c.requiredMm * 10) / 10}});
+      }
+  if (!thin.empty())
+    read["columns_too_thin"] = {{"rows", thin}, {"basis", "令第43条第1項・平成12年建設省告示第1349号 第一（柱の小径）"},
+                                {"fix", "柱を " + std::to_string(static_cast<int>(std::ceil(most))) + " mm 以上の角にして架構を作り直します：generate_frame {replace, from_walls: true, inputs: {sections: {column: 断面の id}}}（断面は人が決めます。list_sections）。耐力壁を配る前にします"}};
   return out;
 }
 }  // namespace sbr::construction

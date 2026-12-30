@@ -648,15 +648,16 @@ const json& workOrder() {
 {"title": "荷重・風・壁量・耐力壁", "commands": ["set_load_inputs", "load_inputs", "structure_assist", "set_wall_calculation", "layout_bearing_walls", "add_bearing_walls", "fit_bearing_walls", "check_wall_quantity", "column_table", "check_structure"],
  "how": ["set_wall_calculation {from_model: true, inputs: {co_designated, wind_coefficient_cm_m2}} が、階・平面の範囲・見付面積・高さをモデルから入れる。人に聞く値は答えの to_give。",
          "重さは set_load_inputs {suggested: true, parts: {floor, floor_upper}}：壁・天井の層に合う候補を入れ、選んだ行を filled で返す（人に見せる）。床の行は人が選ぶ。入れると、階の床面積に乗ずる数値 Lw がモデルから出る。",
-         "weight_kn と area_m2 を省いた時、柱の小径の Wd は未入力のまま：floors の wd_n_m2 と wd_source で入れる。壁量の答え check_wall_quantity の Σwi（kN）は地震用の積載 600 N/m² で出した重さなので、1 階は、2 階の床の積載の差（令85条の表（ろ）1,300 − （は）600 ＝ 700 N/m²）× 2 階の床面積を足してから、その階の床面積で割る。",
+         "柱の小径の Wd は、set_load_inputs の後の set_wall_calculation {from_model: true} が入れる（床の積載は令85条の表（ろ）1,300 N/m² に直した重さ ÷ 床面積。式は wd_source）。自分の値がある時は floors の wd_n_m2 と wd_source。",
          "見付面積は呼んだ時の形の値。後で庇・ポーチ・バルコニー・屋根を変えたら、set_wall_calculation {from_model: true} をもう 1 回呼ぶ（入れた値と壁は残る）。",
          "耐力壁は layout_bearing_walls {} が、空いている壁の区間から、壁量と四分割法が足りる配置をまとめて考える（まず見るだけ。apply を足すと入る）。使う耐力壁の種類（筋かい・面材）は人が決めるので、outer・inner で渡すか、答えの to_confirm を人に見せる。",
          "1 か所ずつ決める時は add_bearing_walls 1 回でまとめて。通りの名前は X1/Y3 の形。どちらも基礎は作り直される。",
          "一部だけ直す時は set_wall_calculation {inputs, merge: true}。"]},
-{"title": "設備・機器・器具", "commands": ["fixture_catalog", "place_fixture", "place_furnishing", "place_device", "set_room_ventilation", "set_equipment", "set_electrical_service", "set_pipe_materials", "set_site_drainage", "apply_pipe_routes"],
+{"title": "設備・機器・器具", "commands": ["fixture_catalog", "place_fixture", "place_furnishing", "place_device", "fit_devices", "set_room_ventilation", "set_equipment", "set_electrical_service", "set_pipe_materials", "set_site_drainage", "apply_pipe_routes"],
  "how": ["place_device の devices と place_fixture の fixtures は、まとめて 1 回で置ける。",
          "造作（玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・手すり・紙巻器・タオル掛け・鏡・物干し金物・カーテンレール・ニッチ・吹抜けと階段の柵など）は place_furnishing。position は室の中の点で、近い壁に背が付く。寸法・材料は change_furnishing。",
          "換気の道：給気口 → 居室 → アンダーカット（place_device の undercut、戸ごと）→ 換気扇。居室の戸にアンダーカットが無いと経路がつながらない。",
+         "置いた後に fit_devices：給気口・換気扇の穴を柱・間柱・筋かいの無い所へずらし、感知器の近すぎる所と足りない所（寝室・階段の上端・条例の台所）を納める案を出す。座標は計算しなくてよい。",
          "ガスこんろ・フードは fuel・heat・hood・flow_m3h・flow_source まで入れる。"]},
 {"title": "材料・仕様・省エネ", "commands": ["spec_inputs", "set_spec_inputs", "finish_materials", "set_finish_materials", "set_interior_materials", "set_structural_materials", "set_beam_timber", "set_structural_specs", "set_beam_holes", "set_foundation_ground", "set_insulation", "set_energy_route", "energy_document_review"],
  "how": ["spec_inputs {} の missing[] に、足りない項目と入れる命令（command）がある。上から入れる。",
@@ -704,7 +705,7 @@ preview が既定の命令は、1 回目の答えの `apply` を足して同じ�
    - バルコニーが跳ね出しで長い材が要る・開口の上で受けられないと出たら、受け柱（`change_balcony {id, posts: 2〜}`）か開口の位置を人に聞いて決め、作り直す。
 2. **基礎**：`generate_foundation {inputs: {frame, type, rebar}}`。その後、玄関は `make_earth_floor`、外壁の下は `fit_walls_to_sill {}`。
 3. **重さ**：`set_load_inputs {suggested: true, parts: {floor: {row}, floor_upper: {row}}}`。壁・天井・屋根は層に合う行の候補が入り、答えの `filled` を人に見せる。床の行（`left` に選べる行が出る）は人が選ぶ。
-4. **壁量の入力**：`set_wall_calculation {from_model: true, inputs: {co_designated, wind_coefficient_cm_m2}, brief: true}`。階・平面の範囲・見付面積・高さはモデルから入る。2 つの区域の値は特定行政庁の指定なので人に聞く（`to_give`）。
+4. **壁量の入力**：`set_wall_calculation {from_model: true, inputs: {co_designated, wind_coefficient_cm_m2}, brief: true}`。階・平面の範囲・見付面積・高さはモデルから入る。2 つの区域の値は特定行政庁の指定なので人に聞く（`to_give`）。答えに `columns_too_thin`（柱の小径）が出たら、柱の断面を人に聞いて架構を作り直してから次へ。
 5. **耐力壁**：`layout_bearing_walls {outer: [...], inner: [...], complete_when_enough: true}`。
    - 種類（筋かい・面材）は人が決める。書かない時は筋かい 45×90 で考え、`to_confirm` でそう言う。
    - `status: "short"` は、空いている壁が足りない階と方向。`short` に、あと何 m と、開口が取っている区間が出る。強い種類を足す・開口を狭める・壁を足すのは、人に聞く。
@@ -741,8 +742,8 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {2, "階（レベル）", "set_levels"}, {2, "通り芯", "create_grid"}, {2, "壁と通り芯", "pin_to_grid"},
       {2, "柱・梁と通り芯", "pin_to_grid"}, {2, "壁と階", "assign_levels"},
       {3, "室の中に立つ柱", "generate_frame"}, {3, "建物から離れた機器", "change_device"},  // lane houses5
-      {3, "*の平面", "create_room"}, {3, "住宅用防災機器", "place_device"}, {3, "換気経路", "place_device"},
-      {3, "給気口・排気機の位置", "place_device"}, {3, "給気・排気能力の確かめ方", "set_room_ventilation"},
+      {3, "*の平面", "create_room"}, {3, "住宅用防災機器", "fit_devices"}, {3, "換気経路", "place_device"},
+      {3, "給気口・排気機の位置", "place_device"}, {3, "給気・排気能力の確かめ方", "set_room_ventilation"}, {3, "給気・排気能力の計算書", "set_ventilation_calc"},
       {3, "機械換気の方式", "set_room_ventilation"}, {3, "居室の空気圧", "set_room_ventilation"},
       {3, "火を使用する設備器具", "change_device"}, {3, "衛生器具", "place_fixture"}, {3, "開口を通る", "move_opening"},
       {3, "開口", "set_opening_fittings"}, {3, "建具の型・寸法と製品", "change_opening_type"},
@@ -756,7 +757,8 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {8, "*基礎計画", "generate_foundation"}, {8, "鋼製束", "set_floor_post_products"}, {8, "横架材の検討", "set_beam_timber"},
       {8, "上の階の柱を受ける梁", "set_beam_timber"}, {8, "土台・柱の支え", "generate_foundation"},
       {9, "適用ルート・地域", "set_energy_route"}, {9, "床・屋根の断熱", "set_insulation"}, {9, "充填断熱", "set_insulation"},
-      {9, "壁の仕様", "set_insulation"}, {9, "設備", "set_equipment"}, {9, "換気設備の品番", "set_equipment"},
+      {9, "壁の仕様", "set_insulation"}, {9, "設備", "set_equipment"}, {9, "換気の穴", "fit_devices"}, {9, "機器表と平面図の機器", "set_equipment"}, {9, "仕様基準の照合", "energy_document_review"},  // lane wallsfirst2
+      {9, "換気設備の品番", "set_equipment"},
       {9, "建具の性能", "set_opening_sash"}, {9, "建具の材料", "set_interior_materials"}, {9, "外皮の", "set_envelope_inputs"},
       {9, "省エネ適判", "set_project_outline"},
       {10, "高さ制限の条件", "set_site_height_conditions"}, {10, "高さ制限との照合", "set_height_study"},

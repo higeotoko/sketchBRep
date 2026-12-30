@@ -17,13 +17,17 @@ def equipment(h, c):
     d += [dict(kind="undercut", position=at(s, x, y, 0), airflow=f, note="アンダーカット 10mm") for s, x, y, f in e["undercuts"]]
     d += [dict(kind=k, position=[x * P, y * P, up]) for k, x, y, up in e["meters"]]
     h("place_device", devices=d)
+    r = h("fit_devices"); print("      ", r["text"], [x["what"][:80] + "：" + x["why"] for x in r.get("left", [])])
+    if "apply" in r: h("fit_devices", **r["apply"])
     h("place_fixture", fixtures=[dict(product=p, position=at(s, x, y, 0), **({"front": f} if f else {})) for p, s, x, y, f in e["fixtures"]])
     rooms = h("list_rooms", brief=True)["rooms"]
     live = [r for r in rooms if r["name"] in e["live"]]
+    h("set_room_finish", ids=[r["id"] for r in live], fittings="木製フラッシュ戸")
     h("batch", brief=True, commands=[dict(command="set_room_ventilation", args=dict(id=r["id"], method="type3", air_pressure="f3star", capacity="calculated",
         capacity_basis="圧力損失の計算（架空）", fan_unit="24時間換気", fan_m3h=e["flow"])) for r in live])
+    if "joined" in e: h("set_room_ventilation", id=next(r["id"] for r in rooms if r["name"] == e["joined"][0]), joined_with=next(r["id"] for r in rooms if r["name"] == e["joined"][1]))
     h("set_equipment", items=[dict(kind="heating_cooling", name="ルームエアコンディショナー", value="エネルギー消費効率区分（い）", count=len(live), location="各居室 壁付け", control="リモコン", source=SRC),
-        dict(kind="ventilation", name="壁付け排気ファン（第3種）", value="比消費電力 0.3 W/(m3/h) 以下", count=len(e["fans"]), location="便所・洗面・浴室", control="24時間連続運転", source=SRC),
+        dict(kind="ventilation", name="壁付け排気ファン（第3種）", model="架空-FAN100", value="比消費電力 0.3 W/(m3/h) 以下", count=len(e["fans"]), location="・".join(f[5].split(" ")[0] for f in e["fans"]), control="24時間連続運転", source=SRC),
         dict(kind="hot_water", name="電気ヒートポンプ給湯機", value="JIS効率 3.3", count=1, location="屋外", control="リモコン", source=SRC),
         dict(kind="lighting", name="LED照明", value="全てLED", count=len(rooms), location="各室", control="壁スイッチ", source=SRC)])
     h("set_electrical_service", supply="単相3線式 100V/200V", service="架空引込み", source=SRC)
@@ -48,11 +52,16 @@ def materials(h, c):
     slabs = [o["id"] for o in h("query_objects", kind="slab", fields=["id", "attributes", "bounds"])["objects"]]
     h("set_insulation", ids=outer, material="高性能グラスウール 16K", thickness_mm=105, conductivity=0.038, placement="fill", source=SRC)
     h("set_insulation", ids=slabs[:1], material="押出法ポリスチレンフォーム 3種", thickness_mm=65, conductivity=0.028, placement="fill", exposure="other", source=SRC)
-    h("set_insulation", ids=roofs, material="吹込み用グラスウール 18K", thickness_mm=210, conductivity=0.038, placement="fill", source=SRC)
+    fl2 = dict(c["levels"]).get("2FL"); up = c["footprint"][-1]  # 小屋裏・下屋の下の天井だけ（上に室のある天井は断熱しない）
+    tops = []
+    for o in h("query_objects", kind="ceiling", fields=["id", "attributes"])["objects"]:
+        made = json.loads(o["attributes"]["ceiling_made"]); xy = [sum(p[k] for p in made["outline"]) / len(made["outline"]) / P for k in (0, 1)]
+        if fl2 is None or made["underside"] > fl2 or not (min(p[0] for p in up) < xy[0] < max(p[0] for p in up) and min(p[1] for p in up) < xy[1] < max(p[1] for p in up)): tops.append(o["id"])
+    h("set_insulation", ids=tops, material="吹込み用グラスウール 18K", thickness_mm=210, conductivity=0.038, placement="fill", position="ceiling", source=SRC)
     h("batch", brief=True, commands=[dict(command="set_opening_performance", args=dict(host=w, u_value=2.33, solar_gain=0.4, glass="Low-E複層 A12", source=SRC)) for w in c["_windows"](h, outer)])
     h("set_energy_route", route="spec", region=6, source=SRC)
     names = sorted({v for s in c["storeys"] for r in s[1] for k, v in r["finish"].items() if k in ("floor", "wall", "ceiling")})
-    h("set_interior_materials", items=[dict(name=n, **{"class": "exempt"}, mark="F☆☆☆☆", fire="quasi_noncombustible" if n in ("ビニルクロス",) else "none", source=SRC) for n in names])
+    h("set_interior_materials", items=[dict(name=n, **{"class": "exempt"}, mark="F☆☆☆☆", fire="quasi_noncombustible" if n in ("ビニルクロス",) else "none", source=SRC) for n in names + ["木製フラッシュ戸"]])
     h("set_structural_materials", items=[dict(role="default", material="スギ製材", grade="E70 機械等級区分 JAS", moisture="D20", source=SRC), dict(role="sill", material="ヒノキ製材", grade="E90 機械等級区分 JAS", moisture="D20", treatment="加圧注入 K3", source=SRC),
         dict(role="rim_beam", material="ベイマツ製材", grade="E110 機械等級区分 JAS", moisture="D20", source=SRC), dict(role="floor_beam", material="ベイマツ製材", grade="E110 機械等級区分 JAS", moisture="D20", source=SRC),
         dict(role="eave_beam", material="ベイマツ製材", grade="E110 機械等級区分 JAS", moisture="D20", source=SRC), dict(role="roof_beam", material="ベイマツ製材", grade="E110 機械等級区分 JAS", moisture="D20", source=SRC)])
@@ -65,6 +74,7 @@ def materials(h, c):
 
 
 def outside(h, c):
+    h("pin_to_grid")
     fp = c["footprint"][0]
     h("set_site_ground", samples=[[x * P, y * P, 0] for x, y in fp], datum="設計GL", datum_z=0, confirm_building_placement=True, source=SRC)
     x0, y0, x1, y1 = c["site"]
@@ -74,7 +84,7 @@ def outside(h, c):
         boundaries=[[[x1, y0, 0], [x1, y1, 0]], [[x1, y1, 0], [x0, y1, 0]], [[x0, y1, 0], [x0, y0, 0]]])
     h("set_fire_spread_conditions", boundaries=[dict(start=[x1, y0], end=[x1, y1]), dict(start=[x1, y1], end=[x0, y1]), dict(start=[x0, y1], end=[x0, y0])], parallel_road_confirmed=True, source=SRC)
     h("set_fire_envelope", wall="w_ho_siding", eave="e_shielded", roof="r_noncomb", source=SRC)
-    h("apply_daylight_factors")
+    h("apply_daylight_factors", ventilation=True)
 
 
 def look(h, c):

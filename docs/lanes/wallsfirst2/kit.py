@@ -140,7 +140,12 @@ def frame(h, c):
     h("make_earth_floor", room=rooms["玄関"], floor_offset=-210)
     h("fit_walls_to_sill")
     print("      ", json.dumps(h("set_load_inputs", suggested=True, parts={"floor": {"row": "floor_board"}, **({"floor_upper": {"row": "floor_board"}} if "stair" in c else {})}), ensure_ascii=False)[:300])
-    h("set_wall_calculation", brief=True, from_model=True, inputs=dict(co_designated=False, wind_coefficient_cm_m2=50))
+    w = h("set_wall_calculation", brief=True, from_model=True, inputs=dict(co_designated=False, wind_coefficient_cm_m2=50))
+    if thin := w["from_model"].get("columns_too_thin"):  # 架空の設計者が「120 角にする」と答えた、とする
+        print("       柱の小径：", thin["rows"])
+        f["inputs"]["sections"] = {"column": "TIMBER-120x120"}
+        r = h("generate_frame", **f, replace=c["_frame"])
+        c["_frame"] = h("generate_frame", **f, replace=c["_frame"], **r["apply"])["frame"]
     k = dict(outer=["brace_45x90", "brace_cross_45x90"], inner=["brace_45x90", "brace_cross_45x90"], complete_when_enough=True)
     b = h("layout_bearing_walls", **k)
     print("      ", b["status"], b["text"], json.dumps(b.get("short", ""), ensure_ascii=False)[:900])

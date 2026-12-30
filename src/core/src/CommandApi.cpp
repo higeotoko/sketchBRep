@@ -86,6 +86,7 @@
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
 #include "sbr/BearingWallLayout.h"  // lane wallsfirst2
+#include "sbr/DeviceFit.h"  // lane wallsfirst2
 #include "sbr/SiteFitFix.h"  // lane sitefix1b
 #include "sbr/StructureFixes.h"  // lane fix1
 #include "sbr/WallFrame.h"  // lane wallframe (M-6)
@@ -6140,9 +6141,13 @@ const std::vector<CommandDef>& commands() {
        }},
       {"apply_daylight_factors",
        "docs/205: give the openings the daylight factors daylight_factor_estimates works out, with their basis "
-       "('openings': opening ids, all that can be worked out when omitted). Their areas for ventilation stay. One "
-       "undo step. Returns how many were given and the ids that could not be.",
-       SCHEMA({"type": "object", "properties": {"openings": {"type": "array", "items": {"type": "string"}}}}),
+       "('openings': opening ids, all that can be worked out when omitted). Their areas for ventilation stay, unless "
+       "'ventilation': true (lane wallsfirst2): the outer windows and doors with none given then get theirs too (法28条2項): half of a "
+       "引違い・片引き (one side opens), the whole of a hinged 片開き・両開き; the others (すべり出し: it depends on how far it opens; FIX) are "
+       "left for the person and told. One "
+       "undo step. Returns how many were given and the ids that could not be; with 'ventilation' also {ventilation: {given, "
+       "to_confirm, left}}.",
+       SCHEMA({"type": "object", "properties": {"openings": {"type": "array", "items": {"type": "string"}}, "ventilation": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          std::vector<std::string> wanted;
          if (a.contains("openings"))
@@ -6151,8 +6156,30 @@ const std::vector<CommandDef>& commands() {
          for (const auto& e : doc::daylightFactorEstimates(m.document()))
            if (e.factor < 0 && (wanted.empty() || std::find(wanted.begin(), wanted.end(), e.openingId) != wanted.end()))
              skipped.push_back({{"opening", e.openingId}, {"problem", e.problem}});
+         const HistoryGroup group(m, "採光・換気の値");  // lane wallsfirst2
          const int given = must(doc::applyDaylightFactors(m, wanted));
-         return json{{"given", given}, {"skipped", std::move(skipped)}};
+         json out = {{"given", given}, {"skipped", std::move(skipped)}};
+         if (a.value("ventilation", false)) {
+           int put = 0;
+           json left = json::array();
+           const double keep = std::numeric_limits<double>::quiet_NaN();
+           for (const doc::OpeningRow& o : doc::openingSchedule(m.document()).rows) {
+             if (o.inner || o.ventilationM2 >= 0.0) continue;
+             const bool half = o.fitting.rfind("引違い", 0) == 0 || o.fitting.rfind("片引き", 0) == 0;
+             const bool whole = o.fitting.rfind("片開き", 0) == 0 || o.fitting.rfind("両開き", 0) == 0;
+             if (!half && !whole) {
+               left.push_back(o.mark + "（" + (o.fitting.empty() ? "建具なし" : o.fitting) + "・" + o.hostName + "）");
+               continue;
+             }
+             const double area = (half ? doc::smallerHalfBetween(o.shape(), 0.0, o.height) : o.width * o.height) / 1e6;
+             must(m.setOpeningDaylight(o.host, {o.index}, keep, "", std::floor(area * 1000) / 1000, keep));
+             ++put;
+           }
+           out["ventilation"] = {{"given", put}, {"left", left},
+                                 {"to_confirm", "引違い・片引きは片側分（幅×高さ÷2）、開き戸・開き窓は全面で入れました。枠の見付を引いていない見込みの値です。製品の寸法で人が確かめます"}};
+         }
+         group.keep();
+         return out;
        }},
       {"set_room_ventilation",
        "docs/211: for a room ('id'): 'joined_with' the room it is one with through fusuma / shoji and the like (法 28 条 "
@@ -7787,6 +7814,23 @@ const std::vector<CommandDef>& commands() {
          for (const auto& d : doc::Modeler::devicesIn(m.document()))  // lane houses5: moved, the room it is in now
            if (d.id == id && !doc::isLightDeviceKind(d.kind)) r.update(DevicePlaces(m.document()).of(id));
          return r;
+       }},
+      {"fit_devices",
+       "Lane wallsfirst2: put the devices where the program's own checks want them, no coordinates needed: a 給気口・換気扇 whose hole "
+       "meets a column, a stud, a brace or a window (stage 9 換気の穴) slid along its wall within its room to the nearest free place; a "
+       "smoke / heat detector too near a wall, a beam or a supply vent (stage 3 住宅用防災機器) moved within its room (on a wall under the "
+       "ceiling where a corridor is too narrow for the ceiling); one proposed at each place the 消防法施行令・the region's ordinance asks "
+       "for and none is ('alarms': false leaves that out). Preview is the default: {moves: [{id, device, why, from, to}], adds: [{place, "
+       "basis, device}], left: [{what, why}] (nothing found: the person's), apply}; call again with 'apply' to put them in, one undo "
+       "step. 'ids': only those. Furniture, looks and a product's own conditions are not looked at: show the person.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "alarms": {"type": "boolean"},
+               "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"}}}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::fitDevices(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
        }},
       {"set_joint_products",
        "docs/382 (A1-2): the product chosen per joint mark of 告示1460号 表三, optional (without one the mark's method "
@@ -10064,9 +10108,9 @@ const std::vector<CommandDef>& commands() {
        "in 'specs'; column_n_values takes the parts as they are (brace_ratio, other_ratio, not capped). The earlier form, "
        "a custom table entry with brace:true and combined:{brace,other}, is still read. "
        "Lane wallsfirst2: 'from_model': true writes the floors itself (id, name, plan, wind_x_m2 and wind_y_m2 as structure_assist reads "
-       "them, no area_m2: the model's 法の床面積), height_m (the top above the level named GL) and input_basis, keeping the rest of what "
+       "them, no area_m2: the model's 法の床面積; wd_n_m2 for the 柱の小径 once set_load_inputs has the weights), height_m (the top above the level named GL) and input_basis, keeping the rest of what "
        "is there and the walls; 'inputs' then holds only what the model does not say (co_designated, wind_coefficient_cm_m2, ...) and "
-       "wins over the model's. The answer's from_model lists what was read, and to_give what only a person can say. Call it "
+       "wins over the model's. The answer's from_model lists what was read, to_give what only a person can say, and columns_too_thin the columns under 告示1349号's size once the weights are known. Call it "
        "again after the roof, a balcony or a porch changed. "
        "Read check_wall_quantity to see resulting report. Null inputs remain unknown, never zero. "
        "Lane mcpwalk1: wind_x_m2 / wind_y_m2 and plan of each floor come from structure_assist's suggested_wall_floors; its "
@@ -10077,7 +10121,7 @@ const std::vector<CommandDef>& commands() {
          if (a.value("from_model", false)) {  // lane wallsfirst2
            json read;
            try {
-             must(m.setWallCalculation(construction::wallInputsFromModel(m.document(), a.value("inputs", json::object()), read).dump()));
+             must(m.setWallCalculation(construction::wallInputsFromModel(m, a.value("inputs", json::object()), read).dump()));
            } catch (const std::runtime_error& e) {
              throw ApiError(e.what());
            }
@@ -12134,7 +12178,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
-      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"fit_bearing_walls", "check_wall_quantity"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"layout_bearing_walls", "bearing_walls"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
+      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"fit_bearing_walls", "check_wall_quantity"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"layout_bearing_walls", "bearing_walls"}, {"fit_devices", "list_devices"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_wind_load", "wind_load"},  // docs/lanes/wind1.md
       {"set_ground_stress", "ground_stress"},  // docs/lanes/ground2.md
@@ -12821,7 +12865,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
   }
   const std::string name = request["command"].get<std::string>();
   if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" ||
-      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "add_frame_column" || name == "add_bearing_walls" || name == "layout_bearing_walls") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
+      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "add_frame_column" || name == "add_bearing_walls" || name == "layout_bearing_walls" || name == "fit_devices") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;
