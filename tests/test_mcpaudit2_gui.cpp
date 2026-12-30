@@ -68,7 +68,12 @@ std::string wall(MainWindow& w, bool window = false) {
 class GuiMcpAudit2 : public QObject {
   Q_OBJECT
  private slots:
-  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+  void initTestCase() {
+    QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setOrganizationName(QStringLiteral("SketchBRepTests"));  // (without names Windows keeps no settings)
+    QCoreApplication::setApplicationName(QStringLiteral("mcpaudit2"));
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+  }
   void cleanup() { QSettings().remove(QStringLiteral("drawing/project")); }
 
   void readyMadeMaterialsByTheirNames() {

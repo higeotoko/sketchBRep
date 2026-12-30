@@ -1137,7 +1137,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     if (bars.bars.empty()) notes.push_back("基礎計画（generate_foundation）の寸法から描いた断面です。配筋・かぶり・定着はモデルに無く、別途とします。");
     else notes.push_back("基礎計画（generate_foundation）の寸法と配筋の入力から描いた断面です。鉄筋は呼び名の数字を径として、かぶり厚さの入力の位置に描いています。");
   }
-  if (!unset.empty()) notes.push_back("未入力：" + unset + "。図の形は絵のための物で、長さは示していません（基礎の画面の配筋で入れます）。");
+  if (!unset.empty()) notes.push_back("未入力：" + unset + "。図の形は絵のための物で、長さは示していません。");
   if (!check.empty()) notes.push_back("要確認：" + check + "。納まりは設計で決めます。");
   if (works) notes.push_back(groundWorkNote(document) + "幅はコンクリートと同じに描いています。根切りの余掘り・法面は 未入力。");
   std::optional<Made> made;
