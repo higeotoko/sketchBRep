@@ -1749,7 +1749,27 @@ std::vector<PartialDetail> windows(const Details& d) {
     const OpeningRow* row;
     double s, away;
   };
-  using Kind = std::pair<SashWay, bool>;  // a 引違い down to the floor (掃き出し) by itself
+  // The way it opens, a 引違い down to the floor (掃き出し) by itself, and (lane sashshape2) its leaves: how many and which way they
+  // open, a light over them or not.
+  struct Kind {
+    int order = 0;
+    SashSet set = SashSet::Usual;
+    bool uneven = false, inward = false, light = false;
+    bool operator<(const Kind& o) const { return std::tie(order, set, uneven, inward, light) < std::tie(o.order, o.set, o.uneven, o.inward, o.light); }
+  };
+  const auto orderOf = [](const SashAsk& a) {
+    switch (a.way) {
+      case SashWay::Sliding: return a.toFloor ? 5 : 0;
+      case SashWay::Fixed: return 1;
+      case SashWay::Casement: return 2;
+      case SashWay::Awning: return 3;
+      case SashWay::Hung: return 4;
+      case SashWay::GlassDoor: return 6;
+      case SashWay::EntranceDoor: return 7;
+    }
+    return 8;
+  };
+  std::map<Kind, std::string> names;
   std::map<Kind, Found> best;
   std::map<Kind, std::vector<const OpeningRow*>> same;
   std::set<std::string> seen;
@@ -1773,9 +1793,10 @@ std::vector<PartialDetail> windows(const Details& d) {
       if (r.host != w.object->id || (r.kind != "window" && r.kind != "door") || bay(r)) continue;
       const auto floor = d.levelAt(r.bottom);
       const RoomInfo* room = r.kind == "door" ? d.roomAt(w.a.Translated(w.along * sOf(r) + w.in * 600.0), floor ? floor->elevation : r.bottom) : nullptr;
-      const auto way = detail::sashWayHere(d.document, *w.object, r, room ? room->name : std::string());
-      if (!way) continue;
-      const Kind kind{*way, *way == SashWay::Sliding && r.sill < 1.0};
+      const auto ask = detail::sashAskHere(d.document, *w.object, r, room ? room->name : std::string());
+      if (!ask) continue;
+      const Kind kind{orderOf(*ask), ask->set, ask->set == SashSet::Pair && ask->meet > 0 && std::abs(ask->meet - ask->W / 2) >= 1.0, ask->inward, ask->transom > 0};
+      names[kind] = detail::sashWayName(*ask, room ? room->name : std::string());
       same[kind].push_back(&r);
       const double s = sOf(r), away = std::abs(s - from);
       const auto at = best.find(kind);
@@ -1783,13 +1804,10 @@ std::vector<PartialDetail> windows(const Details& d) {
     }
   }
   std::vector<PartialDetail> out;
-  for (const Kind& kind : {Kind{SashWay::Sliding, false}, Kind{SashWay::Fixed, false}, Kind{SashWay::Casement, false}, Kind{SashWay::Awning, false}, Kind{SashWay::Hung, false},
-                           Kind{SashWay::Sliding, true}, Kind{SashWay::GlassDoor, false}, Kind{SashWay::EntranceDoor, false}}) {
-    const auto at = best.find(kind);
-    if (at == best.end()) continue;
-    const Wall& w = *at->second.wall;
-    const OpeningRow& row = *at->second.row;
-    const double s = at->second.s;
+  for (const auto& [kind, found] : best) {
+    const Wall& w = *found.wall;
+    const OpeningRow& row = *found.row;
+    const double s = found.s;
     const auto level = d.levelAt(row.bottom);
     detail::WindowPlace place{w.object, &row, w.a, w.along, w.in, s, {}, {}, {}, {}, same[kind]};
     if (level) place.floor = level->elevation;
@@ -1801,7 +1819,7 @@ std::vector<PartialDetail> windows(const Details& d) {
     }
     auto made = detail::windowDetail(detail::DetailContext{d.document, d.parts}, place);
     if (!made) continue;
-    if (!out.empty() || (row.kind == "door" && !kind.second)) made->name = std::string(kPartialDetailTitle) + "（窓まわり：" + detail::sashWayName(kind.first, kind.second) + "）";
+    if (!out.empty() || (row.kind == "door" && kind.order != 5)) made->name = std::string(kPartialDetailTitle) + "（窓まわり：" + names[kind] + "）";
     const gp_Pnt cut = w.a.Translated(w.along * (s + row.width * 0.25));
     draw::ViewSpec spec = d.section(gp_Pnt(cut.X(), cut.Y(), row.bottom + row.height / 2), w.in, made->scale);
     made->view.keyPlan = sectionKeyPlan(d.document, spec, "a", level ? std::optional<double>(level->elevation) : std::nullopt);

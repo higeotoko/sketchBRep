@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -395,6 +396,15 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
       } else if (type == "sliding_single") {
         // Seen from the cut side (+n): right is +u.
         const double sign = it->value("slide", std::string("left")) == "right" ? 1 : -1;
+        if (doc::Modeler::exteriorWallNormal(d, host)) {
+          // Lane sashshape2: in an outer wall as the 3D has it: half of it fixed (its glass), the leaf of the other half in the
+          // room's track slides behind it.
+          const double in = fittingPlace(d, host, o, options.z).outside ? 1.0 : -1.0;
+          box(sign > 0 ? -w / 2 - kOverlap : -kOverlap, sign > 0 ? kOverlap : w / 2 + kOverlap, t / 2 + in * kTrack, kLeaf);
+          for (const double glass : {-0.5, 0.5}) out.push_back(line(at(0, t / 2 - in * kTrack + glass * kGlass), at(sign * w / 2, t / 2 - in * kTrack + glass * kGlass)));
+          arrow(-sign * w / 4, t / 2 + in * kTrack, sign);
+          continue;
+        }
         box(-w / 2 - kOverlap, w / 2 + kOverlap, t / 2, kLeaf);
         arrow(0, t / 2, sign);
       } else if (type == "sliding_double") {
@@ -448,25 +458,24 @@ double cladding(const doc::Object& wall, double thick) {
   return std::min(34.0, thick / 4);
 }
 
-// The sash of one opening of an outer wall as solids; false: not one the section tells (the boxes below draw it).
-bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const json& f, const FittingPlace& p, const doc::OpeningSash* chosen,
-            FittingUse use, bool door, bool bay, const TopoDS_Shape* shown, std::vector<FrameHole>* holes, std::vector<FittingSolid>& out) {
+// What is asked for it; nothing: not one the section tells.
+std::optional<doc::SashSolidsAsk> sashAskOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const json& f, const FittingPlace& p, const doc::OpeningSash* chosen, bool door, bool bay) {
   const std::string type = f.value("type", std::string());
-  if (type != "window" && type != "projected" && type != "sliding_double" && type != "swing_single") return false;
-  if (f.value("transom", 0.0) > 0 || (type == "swing_single" && (!door || (f.value("swing", std::string("in")) == "out") != p.outside))) return false;
+  const bool hung = type.rfind("swing", 0) == 0 || type == "folding";
+  if (type != "window" && type != "projected" && type != "sliding_double" && type != "sliding_single" && !hung) return std::nullopt;
   const doc::SashFamily* family = nullptr;
   const doc::SashProduct* product = chosen && !chosen->stale && !chosen->interior ? doc::sashProduct(chosen->choice.product, &family) : nullptr;
   const bool four = product && product->panels == 4 && type == "sliding_double";
-  if (product && product->panels > 2 && !four) return false;
-  if (!product && f.value("frame_depth", 0.0) > 0) return false;  // a frame of its own depth: not the usual section
+  if (product && product->panels > 2 && !four) return std::nullopt;
+  if (!product && f.value("frame_depth", 0.0) > 0) return std::nullopt;  // a frame of its own depth: not the usual section
   const auto says = [&](const char* w) { return product && ((product->product + product->label + (family ? family->series + family->kind : std::string())).find(w) != std::string::npos); };
-  const bool glazed = says("勝手口") || says("テラスドア");
+  const std::string named = f.contains("type_name") && f.at("type_name").is_string() ? f.at("type_name").get<std::string>() : std::string();
+  const bool glazed = says("勝手口") || says("テラスドア") || named.find("ガラス") != std::string::npos || named.find("勝手口") != std::string::npos;
   doc::SashSolidsAsk ask;
-  ask.sash.way = doc::sashWayOf(type, f.value("pivot", std::string("vertical")), product ? product->openingWay : std::string(), door && type == "swing_single", glazed);
+  ask.sash.way = doc::sashWayOf(type, f.value("pivot", std::string("vertical")), product ? product->openingWay : std::string(), door && hung, glazed);
   ask.sash.toFloor = o.sill < 1.0;
   ask.sash.W = o.width, ask.sash.H = o.height;
   ask.panels = four ? 4 : 2;
-  sashFor(use, ask);
   if (product) {
     ask.sash.family = family ? family->id : std::string(), ask.sash.frame = chosen->choice.frame, ask.sash.use = product->use;
     if (!doc::sashGlassOf(chosen->glassText, ask.sash.panes, ask.sash.gaps)) ask.sash.panes = {3, 3}, ask.sash.gaps = {16};
@@ -485,12 +494,20 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
   // The grip of a door: at the height given, else the usual one over the floor inside.
   const double given = std::atof(f.value("handle_height", std::string()).c_str());
   ask.grip = given > 0 ? given : 950.0 - std::min(0.0, o.sill);
+  ask.hingeLeft = doc::sashSetOf(ask.sash, f.dump(), ask.holeSide, ask.holeHead, p.outside);
+  if (!doc::sashFits(ask.sash)) return std::nullopt;
+  return ask;
+}
+// The sash of one opening of an outer wall as solids; false: not one the section tells (the boxes below draw it).
+bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const json& f, const FittingPlace& p, const doc::OpeningSash* chosen,
+            FittingUse use, bool door, bool bay, const TopoDS_Shape* shown, std::vector<FrameHole>* holes, std::vector<FittingSolid>& out) {
+  auto asked = sashAskOf(wall, o, f, p, chosen, door, bay);
+  if (!asked) return false;
+  doc::SashSolidsAsk& ask = *asked;
+  sashFor(use, ask);
+  const double fin = ask.wallFace - kSashFin, room = o.depth - fin - kSashFin;
   // The frame's room face, its left end as seen from the room, its foot.
   const gp_Vec outward = p.outside ? p.n : -p.n, right = outward.Crossed(gp_Vec(0, 0, 1));
-  ask.hingeLeft = !((f.value("hinge", std::string("left")) == "right" ? 1.0 : -1.0) * right.Dot(p.u) > 0);
-  if (type == "swing_single") {  // seen from the side it opens to: here always the outside
-    ask.hingeLeft = f.value("hinge", std::string("left")) == "right";
-  }
   const double foot = o.bottom - ask.holeFoot;
   if (holes && shown && ask.holeSide >= 1.0) {
     FrameHole hole;
@@ -514,6 +531,29 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
   return putSash(ask, at, right, wall.id, o.id, out);
 }
 }  // namespace
+
+SashAsked openingSash(const doc::Document& d, const doc::ObjectId& id, const std::string& openingId) {
+  SashAsked out;
+  const doc::Object* host = d.find(id);
+  if (!host || !host->attributes.count("opening_fittings") || !doc::Modeler::exteriorWallNormal(d, *host)) return out;
+  const json fittings = json::parse(host->attributes.at("opening_fittings"), nullptr, false);
+  if (!fittings.is_object() || !fittings.contains(openingId) || !fittings.at(openingId).is_object()) return out;
+  const json& f = fittings.at(openingId);
+  const auto list = doc::Modeler::openingsIn(d, id);
+  if (!list) return out;
+  for (auto o : *list) {
+    if (o.id != openingId || o.shape().raked() || std::abs(o.normal.Z()) > 1e-6 || o.depth <= 0) continue;
+    const gp_Pnt uncut = o.center;
+    if (!doc::bayWindowFronts(d).adjust(id, o) || uncut.Distance(o.center) > 1e-6) return out;
+    std::vector<doc::OpeningSash> chosen;
+    if (host->attributes.count("opening_sash")) chosen = doc::openingSashes(d, id);
+    const auto its = std::find_if(chosen.begin(), chosen.end(), [&](const doc::OpeningSash& s) { return s.openingId == openingId; });
+    const FittingPlace place = fittingPlace(d, *host, o);
+    if (const auto ask = sashAskOf(*host, o, f, place, its == chosen.end() ? nullptr : &*its, doorFitting(f.value("type", std::string("none")), o.sill), false))
+      out.ask = std::make_shared<const doc::SashSolidsAsk>(*ask), out.fromRoom = !place.outside;
+  }
+  return out;
+}
 
 void sashFor(FittingUse use, doc::SashSolidsAsk& ask) {
   ask.form = use == FittingUse::Screen         ? doc::SashForm::Outer
@@ -878,9 +918,10 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         handle(meet, hingeHigh ? 1.0 : -1.0, d0);  // the parent's, at the meeting edge
         stop(d0);
       } else if (type == "folding") {
-        // 折れ戸 (docs/188): four panels across, closed, in the middle of the wall.
-        const double panel = iw / 4;
-        for (int k = 0; k < 4; ++k) add(box(-iw / 2 + k * panel, -iw / 2 + (k + 1) * panel, zi0, top, mid - kLeaf / 2, mid + kLeaf / 2), "leaf");
+        // 折れ戸 (docs/188): its panels across, closed, in the middle of the wall (as many as the 建具表's drawing has).
+        const int folds = doc::sashFolds(w, it->value("fold", std::string()) == "both");
+        const double panel = iw / folds;
+        for (int k = 0; k < folds; ++k) add(box(-iw / 2 + k * panel, -iw / 2 + (k + 1) * panel, zi0, top, mid - kLeaf / 2, mid + kLeaf / 2), "leaf");
       } else if (type == "sliding_double") {
         add(box(-iw / 2, 25, zi0, top, mid, mid + kLeaf), "leaf");  // two tracks, side by side (the right leaf the nearer: lane sashmodel1)
         add(box(-25, iw / 2, zi0, top, mid - kLeaf, mid), "leaf");

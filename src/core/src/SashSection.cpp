@@ -198,15 +198,103 @@ void frameEnd(Make& m, const End& e, double inset, const std::vector<Plate>& mor
           {{foot, foot + kResin, 12.0, 25.0}, {foot, inset, 12.0, 12.0 + kResin}, {inset - kResin, inset, 0.0, 12.0 + kResin}, {foot, foot + 6.0, 25.0 - kResin, 25.0}});
 }
 
+// ---- Lane sashshape2: hung leaves, one or more, opening out or in ----
+constexpr double kBarWeb = 12.0;    // between the two webs of a 無目
+constexpr double kBarInset = 30.0;  // its seen edges from its webs, as the head's
+// What a hung leaf of this kind is made at. Outward: it shuts from outside against the stop, its outside face just inside the
+// frame's nose. Inward: from the room against the same stop turned over, its room face just inside the frame's, and clear of the
+// 額縁 it opens through.
+struct Hinged {
+  bool door = false, solid = false, inward = false;
+  double thick = 0, out = 0;     // its depth; its outside face
+  double stop0 = 0, stop1 = 0;   // the stop's plate
+  double side = 16, head = 16, sill = 19;  // its edges from the frame's ends
+  double wide = 24;              // of its stiles and rails, to the glass
+  double inside() const { return inward ? out : stop1; }  // the seal's from here, 3 thick
+  std::vector<Plate> stops(double high) const {
+    return inward ? std::vector<Plate>{{0.0, high, stop0, stop1}, {high - kMetal, high, stop0 - 1.5, stop1}} : std::vector<Plate>{{0.0, high, stop0, stop1}, {high - kMetal, high, stop0, stop1 + 1.5}};
+  }
+  double light(const Glazing& g) const { return inward ? out : stop1 + 3.0 + leafDepth(g); }  // a fixed light's outside face, on the same stop
+};
+Hinged hingedOf(const SashAsk& ask, const Glazing& g, double depth) {
+  Hinged q;
+  q.door = ask.way == SashWay::GlassDoor || ask.way == SashWay::EntranceDoor, q.solid = ask.way == SashWay::EntranceDoor, q.inward = ask.inward;
+  q.thick = q.solid ? 40.0 : leafDepth(g);
+  q.out = ask.inward ? 4.0 + q.thick : depth - 5.0;
+  q.stop1 = ask.inward ? q.out + 3.0 + kMetal : q.out - q.thick - 3.0, q.stop0 = q.stop1 - kMetal;
+  if (ask.inward) q.side = 38.0, q.head = 33.0;
+  const bool folding = ask.set == SashSet::Folding;
+  q.sill = q.door && ask.toFloor ? 48.0 : ask.inward ? 43.0 : folding ? 26.0 : 19.0;
+  q.wide = q.solid ? 0.0 : !q.door ? 24.0 : folding ? 45.0 : 70.0;
+  return q;
+}
+struct LeafEdges {
+  int leaf;
+  double lo, hi;
+};
+constexpr double kJointGap = 4.0;
+std::vector<LeafEdges> hingedLeaves(const SashAsk& ask, const Hinged& q) {
+  std::vector<double> joints;
+  if (ask.set == SashSet::Pair) joints.push_back(ask.meet > 0 ? ask.meet : ask.W / 2);
+  if (ask.set == SashSet::Folding)
+    for (int k = 1; k < ask.folds; ++k) joints.push_back(q.side + (ask.W - 2 * q.side) * k / ask.folds);
+  std::vector<LeafEdges> out;
+  double from = q.side;
+  for (const double j : joints) out.push_back({static_cast<int>(out.size()), from, j - kJointGap / 2}), from = j + kJointGap / 2;
+  out.push_back({static_cast<int>(out.size()), from, ask.W - q.side});
+  return out;
+}
+// 折れ戸: the groove in the head and the sill its guides run in, and the guide.
+void guide(Make& m, const End& e, const Hinged& q, double base, double a0, std::vector<Plate>& more) {
+  const double d = std::max(q.out - q.thick / 2, 22.0);  // (opening in: clear of the resin on the room's side)
+  for (const double at : {d - 6.0 - kMetal, d + 6.0}) more.push_back({base, a0 - 5.0, at, at + kMetal});
+  m.add(e, SashRole::Other, 0, SashMaterial::Steel, {{a0 - 8.0, a0, d - 2.5, d + 2.5}});
+}
+// 無目: the bar across between the leaves and the light over them: two webs back to back in one hollow, a nose and a stop (or the
+// tracks) both ways, a cover of resin on the room's side. `web`: its lower web.
+void mullion(Make& m, double web, const std::vector<Plate>& down, const std::vector<Plate>& up) {
+  const double depth = m.s.depth, w = web, x = web + kBarWeb;
+  std::vector<Plate> metal{{w, w + kMetal, 25.0, depth - 2.0}, {x - kMetal, x, 25.0, depth - 2.0}, {w, x, 25.0, 25.0 + kMetal}, {w, x, m.s.fin, m.s.fin + kMetal},
+                           {w - 14.0, x + 14.0, depth - 2.0 - kMetal, depth - 2.0}, {w - 14.0, w - 14.0 + kMetal, depth - 7.0, depth - 2.0}, {x + 14.0 - kMetal, x + 14.0, depth - 7.0, depth - 2.0}};
+  for (const Plate& p : down) metal.push_back({w - p.a1, w - p.a0, p.d0, p.d1});
+  for (const Plate& p : up) metal.push_back({x + p.a0, x + p.a1, p.d0, p.d1});
+  const End here{SashSide::Middle, 0, 1};
+  m.add(here, SashRole::Frame, -1, SashMaterial::Aluminium, metal);
+  const Plate cover{w - kBarInset, x + kBarInset, 0.0, 12.0 + kResin};
+  m.add(here, SashRole::Frame, -1, SashMaterial::Resin, {cover}, {inside(cover, kResin)});
+}
+// The lower web of the 無目 asked for.
+std::optional<double> barWeb(const SashAsk& ask) {
+  if (!(ask.transom > 0)) return std::nullopt;
+  return ask.H - ask.transom - kBarInset - kBarWeb;
+}
+// A level section with its left and right changed over.
+void turnOver(SashSection& s) {
+  for (SashProfile& p : s.profiles) {
+    p.side = p.side == SashSide::Low ? SashSide::High : p.side == SashSide::High ? SashSide::Low : SashSide::Middle;
+    const auto put = [&](Loop& l) {
+      for (gp_Pnt2d& q : l) q.SetX(s.span - q.X());
+      std::reverse(l.begin(), l.end());
+    };
+    put(p.outline);
+    for (Loop& h : p.holes) put(h);
+  }
+  std::swap(s.insetLow, s.insetHigh);
+}
+Glazing glazingOf(const SashAsk& ask) {
+  Glazing g{ask.panes, ask.gaps};
+  // The deepest glass two leaves have room for one behind the other in the frame.
+  if (g.panes.empty() || g.gaps.size() + 1 != g.panes.size() || g.thick() > (ask.way == SashWay::Sliding || ask.way == SashWay::Hung ? 26.0 : 40.0)) g = {{3, 3}, {16}};
+  return g;
+}
+
 SashSection standard(const SashAsk& ask, bool upright) {
   SashSection s;
   s.upright = upright;
   s.span = upright ? ask.H : ask.W;
   s.insetLow = upright ? (ask.toFloor ? 0.0 : 40.0) : 35.0;
   s.insetHigh = upright ? 30.0 : 35.0;
-  Glazing g{ask.panes, ask.gaps};
-  // The deepest glass two leaves have room for one behind the other in the frame.
-  if (g.panes.empty() || g.gaps.size() + 1 != g.panes.size() || g.thick() > (ask.way == SashWay::Sliding || ask.way == SashWay::Hung ? 26.0 : 40.0)) g = {{3, 3}, {16}};
+  const Glazing g = glazingOf(ask);
   Make m{s};
   const End low{SashSide::Low, 0, 1}, high{SashSide::High, s.span, -1};
   const double inner = 50.0, outer = std::min(s.depth - 14.0, inner + 5.0 + leafDepth(g));  // the leaves' outside faces
@@ -223,21 +311,34 @@ SashSection standard(const SashAsk& ask, bool upright) {
     body.insert(body.end(), more.begin(), more.end());
     frameEnd(m, sill, sillInset, body, {{4.0, 8.0, s.depth - 2.0 - kMetal, s.depth - 2.0}});
   };
+  const std::optional<double> bar = upright ? barWeb(ask) : std::nullopt;  // 欄間付き: the leaves end under it
   switch (ask.way) {
     case SashWay::Sliding: {
       const double t0 = trackAt(outer), t1 = trackAt(inner);
       if (upright) {
         sillBody({{11.0, 31.0, t0 - 1.0, t0 + 1.0}, {16.0, 31.0, t1 - 1.0, t1 + 1.0}});
-        frameEnd(m, high, s.insetHigh, {{0.0, 23.0, t0 - kMetal / 2, t0 + kMetal / 2}, {0.0, 23.0, t1 - kMetal / 2, t1 + kMetal / 2}});
+        const std::vector<Plate> tracks{{0.0, 23.0, t0 - kMetal / 2, t0 + kMetal / 2}, {0.0, 23.0, t1 - kMetal / 2, t1 + kMetal / 2}};
+        frameEnd(m, high, s.insetHigh, tracks);
+        const End top = bar ? End{SashSide::Middle, *bar, -1} : high;
+        if (bar) {  // the light over it in the outer track
+          const End over{SashSide::Middle, *bar + kBarWeb, 1};
+          mullion(m, *bar, tracks, {{0.0, 18.0, t0 - kMetal / 2, t0 + kMetal / 2}});
+          rail(m, over, SashRole::Leaf, kSashLight, g, 7.0, 13.0, 31.0, 40.0, outer);
+          rail(m, high, SashRole::Leaf, kSashLight, g, 13.0, 12.0, 38.0, 47.0, outer);
+          panes(m, kSashLight, g, *bar + kBarWeb + 31.0, s.span - 38.0, outer);
+        }
         for (const auto& [leaf, out, track] : {std::tuple{0, outer, t0}, std::tuple{1, inner, t1}}) {
           rail(m, sill, SashRole::Leaf, leaf, g, 20.0, 30.0, 63.0, 72.0, out);
-          m.add(sill, SashRole::Other, leaf, SashMaterial::Resin, {{31.0, 47.0, track - 3.0, track + 3.0}});  // the roller (戸車) on the rail
-          rail(m, high, SashRole::Leaf, leaf, g, 13.0, 12.0, 38.0, 47.0, out);
-          panes(m, leaf, g, foot + 63.0, s.span - 38.0, out);
+          const double half = ask.set == SashSet::Halves && leaf == 0 ? 8.0 : 3.0;
+          m.add(sill, SashRole::Other, leaf, SashMaterial::Resin, {{31.0, 47.0, track - half, track + half}});  // the roller (戸車) on the rail; under a fixed one the block it stands on
+          rail(m, top, SashRole::Leaf, leaf, g, 13.0, 12.0, 38.0, 47.0, out);
+          panes(m, leaf, g, foot + 63.0, top.origin - 38.0, out);
         }
       } else {
         frameEnd(m, low, s.insetLow, {{0.0, 18.0, t0 - kMetal / 2, t0 + kMetal / 2}});
-        frameEnd(m, high, s.insetHigh, {{0.0, 18.0, t1 - kMetal / 2, t1 + kMetal / 2}});
+        std::vector<Plate> far{{0.0, 18.0, t1 - kMetal / 2, t1 + kMetal / 2}};
+        if (ask.transom > 0) far.push_back({0.0, 18.0, t0 - kMetal / 2, t0 + kMetal / 2});  // the light's, on both jambs
+        frameEnd(m, high, s.insetHigh, far);
         rail(m, low, SashRole::Leaf, 0, g, 7.0, 13.0, 31.0, 40.0, outer);
         rail(m, high, SashRole::Leaf, 1, g, 7.0, 13.0, 31.0, 40.0, inner);
         // The meeting stiles (召合せ), one over the other, hooked into each other (煙返し).
@@ -286,54 +387,80 @@ SashSection standard(const SashAsk& ask, bool upright) {
       break;
     }
     case SashWay::Casement:
-    case SashWay::Awning: {
-      const double out = s.depth - 5.0, stop = out - leafDepth(g) - 3.0;  // the leaf shuts from outside against the stop
-      for (const End& e : {upright ? sill : low, high}) {
-        const bool atSill = upright && e.side == SashSide::Low;
-        const std::vector<Plate> stops{{0.0, 27.0, stop - kMetal, stop}, {27.0 - kMetal, 27.0, stop - kMetal, stop + 1.5}};
-        const double a0 = atSill ? 19.0 : 16.0, edge = a0 + 24.0;
-        if (atSill) sillBody(stops);
-        else frameEnd(m, e, e.side == SashSide::High ? s.insetHigh : s.insetLow, stops);
-        m.add(e, SashRole::Gasket, -1, SashMaterial::Rubber, {{22.0, 26.0, stop, stop + 3.0}});
-        rail(m, e, SashRole::Leaf, 0, g, a0, 0.0, edge, edge + 9.0, out);
-      }
-      panes(m, 0, g, (upright ? foot + 43.0 : 40.0), s.span - 40.0, out);
-      break;
-    }
+    case SashWay::Awning:
     case SashWay::GlassDoor:
     case SashWay::EntranceDoor: {
-      const bool solid = ask.way == SashWay::EntranceDoor;
-      const double out = s.depth - 5.0, thick = solid ? 40.0 : leafDepth(g), stop = out - thick - 3.0;
-      const double wide = solid ? 0.0 : 70.0;  // the stile's
-      const double a0 = 16.0, a0Sill = ask.toFloor ? 48.0 : 19.0;  // at a floor clear of it
-      for (const End& e : {upright ? sill : low, high}) {
-        const bool atSill = upright && e.side == SashSide::Low;
-        const std::vector<Plate> stops{{0.0, 27.0, stop - kMetal, stop}, {27.0 - kMetal, 27.0, stop - kMetal, stop + 1.5}};
-        if (atSill && ask.toFloor)  // closed over, level with the floors on both sides; the stop stands up from it
-          sillBody({{16.0, 57.0, stop - kMetal, stop}, {38.0, 40.0, 25.0, s.depth - 2.0}, {11.0, 40.0, s.depth - 2.0 - kMetal, s.depth - 2.0}});
-        else if (atSill) sillBody({{16.0, 40.0, stop - kMetal, stop}, {38.0, 40.0, 25.0, stop}});
-        else frameEnd(m, e, e.side == SashSide::High ? s.insetHigh : s.insetLow, stops);
-        m.add(e, SashRole::Gasket, -1, SashMaterial::Rubber, {{atSill ? (ask.toFloor ? 51.0 : 33.0) : 22.0, atSill ? (ask.toFloor ? 56.0 : 38.0) : 26.0, stop, stop + 3.0}});
-        if (!solid) rail(m, e, SashRole::Leaf, 0, g, atSill ? a0Sill : a0, 0.0, (atSill ? a0Sill : a0) + wide, (atSill ? a0Sill : a0) + wide + 9.0, out);
+      const Hinged q = hingedOf(ask, g, s.depth);
+      const double from = upright ? foot + q.sill : q.side, to = (bar ? *bar : s.span) - (upright ? q.head : q.side);
+      std::vector<LeafEdges> leaves = hingedLeaves(ask, q);
+      if (upright) leaves = {{0, from, to}};
+      const auto wideOf = [&](const LeafEdges& l) { return upright ? q.wide : std::min(q.wide, std::max(24.0, (l.hi - l.lo - 40.0) / 2)); };
+      const End top = bar ? End{SashSide::Middle, *bar, -1} : high;
+      for (const End& e : {upright ? sill : low, top}) {
+        const bool atSill = upright && e.side == SashSide::Low, atLow = e.side == SashSide::Low;
+        const double a0 = atSill ? q.sill : upright ? q.head : q.side;
+        std::vector<Plate> stops = q.stops(ask.inward ? a0 + 11.0 : 27.0);
+        if (atSill && q.door && ask.toFloor)  // closed over, level with the floors on both sides; the stop stands up from it
+          stops = {{16.0, 57.0, q.stop0, q.stop1}, {38.0, 40.0, 25.0, s.depth - 2.0}, {11.0, 40.0, s.depth - 2.0 - kMetal, s.depth - 2.0}};
+        else if (atSill && q.door && !ask.inward) stops = {{16.0, 40.0, q.stop0, q.stop1}, {38.0, 40.0, 25.0, q.stop1}};
+        if (upright && ask.set == SashSet::Folding) guide(m, e, q, atSill ? (q.door && ask.toFloor ? 38.0 : 11.0) : ask.inward ? kResin : 0.0, a0, stops);
+        if (atSill) sillBody(stops);
+        else if (bar && upright) mullion(m, *bar, stops, q.stops(ask.inward ? a0 + 11.0 : 27.0));
+        else frameEnd(m, e, atLow ? s.insetLow : s.insetHigh, stops);
+        const double seal = atSill && q.door && ask.toFloor ? 51.0 : atSill && q.door && !ask.inward ? 33.0 : ask.inward ? a0 + 6.0 : 22.0;
+        m.add(e, SashRole::Gasket, -1, SashMaterial::Rubber, {{seal, seal + (atSill && q.door && (ask.toFloor || !ask.inward) ? 5.0 : 4.0), q.inside(), q.inside() + 3.0}});
+        const LeafEdges& l = atLow ? leaves.front() : leaves.back();
+        if (!q.solid) rail(m, e, SashRole::Leaf, l.leaf, g, a0, 0.0, a0 + wideOf(l), a0 + wideOf(l) + 9.0, q.out);
       }
-      const double from = upright ? foot + a0Sill : a0, to = s.span - a0;
-      if (solid) {  // two steel skins on a hollow frame round the edge (小口の枠), foam between
+      if (upright && bar) {
+        const double out = q.light(g);
+        for (const End& e : {End{SashSide::Middle, *bar + kBarWeb, 1}, high}) {
+          m.add(e, SashRole::Gasket, -1, SashMaterial::Rubber, {{ask.inward ? q.head + 6.0 : 22.0, ask.inward ? q.head + 10.0 : 26.0, q.inside(), q.inside() + 3.0}});
+          if (e.side == SashSide::High) frameEnd(m, e, s.insetHigh, q.stops(ask.inward ? q.head + 11.0 : 27.0));
+          rail(m, e, SashRole::Leaf, kSashLight, g, q.head, 0.0, q.head + 24.0, q.head + 33.0, out);
+        }
+        panes(m, kSashLight, g, *bar + kBarWeb + q.head + 24.0, s.span - q.head - 24.0, out);
+      }
+      // Where two leaves meet: their stiles, the seals between them, and over the joint a cover (定規縁) on the one that opens
+      // first, on the side it opens to. Of a 折れ戸 only where its two halves meet.
+      const double middleOf = q.out - q.thick / 2;
+      for (std::size_t k = 0; k + 1 < leaves.size(); ++k) {
+        const LeafEdges &l = leaves[k], &r = leaves[k + 1];
+        if (!q.solid) {
+          rail(m, {SashSide::Middle, l.hi, -1}, SashRole::Leaf, l.leaf, g, 0.0, 0.0, wideOf(l), wideOf(l) + 9.0, q.out);
+          rail(m, {SashSide::Middle, r.lo, 1}, SashRole::Leaf, r.leaf, g, 0.0, 0.0, wideOf(r), wideOf(r) + 9.0, q.out);
+        }
+        const End joint{SashSide::Middle, 0, 1};
+        const bool activeLow = ask.active == SashSide::Low, free = ask.set == SashSet::Pair || (ask.active == SashSide::Middle && k + 1 == leaves.size() / 2);
+        const int first = activeLow ? l.leaf : r.leaf;
+        for (const double way : {-1.0, 1.0}) m.add(joint, SashRole::Gasket, first, SashMaterial::Rubber, {{l.hi, r.lo, middleOf + way * 7.0 - 2.0, middleOf + way * 7.0 + 2.0}});
+        if (!free) continue;
+        const double c0 = l.hi - (activeLow ? 6.0 : 7.0), c1 = r.lo + (activeLow ? 7.0 : 6.0);  // clear of the grips on both
+        m.add(joint, SashRole::Other, first, SashMaterial::Aluminium, {ask.inward ? Plate{c0, c1, q.out - q.thick - 2.5, q.out - q.thick} : Plate{c0, c1, q.out, q.out + 2.5}});
+      }
+      for (std::size_t k = 0; k < leaves.size(); ++k) {
+        const LeafEdges& l = leaves[k];
+        if (!q.solid) {
+          panes(m, l.leaf, g, l.lo + wideOf(l), l.hi - wideOf(l), q.out);
+          continue;
+        }
+        // two steel skins on a hollow frame round the edge (小口の枠), foam between
         constexpr double kSkin = 1.0, kEdge = 34.0;
         const End body{SashSide::Middle, 0, 1};
-        m.add(body, SashRole::Leaf, 0, SashMaterial::Steel, {{from, to, out - kSkin, out}});
-        m.add(body, SashRole::Leaf, 0, SashMaterial::Steel, {{from, to, out - thick, out - thick + kSkin}});
-        m.add(body, SashRole::Leaf, 0, SashMaterial::Foam, {{from + kEdge, to - kEdge, out - thick + kSkin, out - kSkin}});
-        for (const End& e : {upright ? sill : low, high}) {
-          const double a = upright && e.side == SashSide::Low ? a0Sill : a0;
+        const double out = q.out, thick = q.thick;
+        m.add(body, SashRole::Leaf, l.leaf, SashMaterial::Steel, {{l.lo, l.hi, out - kSkin, out}});
+        m.add(body, SashRole::Leaf, l.leaf, SashMaterial::Steel, {{l.lo, l.hi, out - thick, out - thick + kSkin}});
+        m.add(body, SashRole::Leaf, l.leaf, SashMaterial::Foam, {{l.lo + kEdge, l.hi - kEdge, out - thick + kSkin, out - kSkin}});
+        const End at0 = k == 0 ? (upright ? sill : low) : End{SashSide::Middle, 0, 1}, at1 = k + 1 == leaves.size() ? top : End{SashSide::Middle, 0, 1};
+        for (const auto& [e, a] : {std::pair{at0, (l.lo - at0.origin) * at0.sign}, std::pair{at1, at1.sign < 0 ? (l.hi - at1.origin) * at1.sign : l.hi - kEdge}}) {
           const Plate edge{a, a + kEdge, out - thick + kSkin, out - kSkin};
-          m.add(e, SashRole::Leaf, 0, SashMaterial::Resin, {edge}, {inside(edge, 2.6)});
+          m.add(e, SashRole::Leaf, l.leaf, SashMaterial::Resin, {edge}, {inside(edge, 2.6)});
         }
-      } else {
-        panes(m, 0, g, from + wide, to - wide, out);
       }
       break;
     }
   }
+  if (ask.set == SashSet::Halves && ask.active == SashSide::Low && !upright) turnOver(s);
   return s;
 }
 
@@ -386,7 +513,7 @@ std::optional<Loop> loopOf(const json& j) {
 }
 
 std::optional<SashSection> makers(const SashAsk& ask, bool upright) {
-  if (ask.family.empty()) return std::nullopt;
+  if (ask.family.empty() || ask.set != SashSet::Usual || ask.inward || ask.transom > 0) return std::nullopt;
   const std::string folder = sashSectionsFolder();
   if (folder.empty()) return std::nullopt;
   const std::string file = drawingFor(kept(folder, "index.json"), ask, upright);
@@ -485,6 +612,7 @@ std::vector<SashProfile> sashTrim(const SashSection& s, bool toFloor, double int
 
 SashWay sashWayOf(const std::string& type, const std::string& pivot, const std::string& way, bool door, bool glazed) {
   const auto says = [&](const char* w) { return way.find(w) != std::string::npos; };
+  if (type == "folding") return door ? SashWay::GlassDoor : SashWay::Casement;  // lane sashshape2
   if (door && type.rfind("swing", 0) == 0) return glazed ? SashWay::GlassDoor : SashWay::EntranceDoor;
   if (says("上げ下げ") || type == "hung") return SashWay::Hung;
   if (says("FIX") || type == "fixed" || type == "fix") return SashWay::Fixed;
@@ -494,6 +622,100 @@ SashWay sashWayOf(const std::string& type, const std::string& pivot, const std::
   if (type.rfind("sliding", 0) == 0) return SashWay::Sliding;
   if (type.rfind("swing", 0) == 0) return SashWay::Casement;
   return SashWay::Fixed;
+}
+
+// ---- Lane sashshape2: what the 3D and the drawings ask of the leaves ----
+SashSection sashLightSection(const SashAsk& ask) {
+  SashSection s;
+  s.upright = false, s.span = ask.W;
+  if (!(ask.transom > 0)) return s;
+  s = standard(ask, false);
+  s.profiles.erase(std::remove_if(s.profiles.begin(), s.profiles.end(), [](const SashProfile& p) { return p.leaf >= 0; }), s.profiles.end());
+  const Glazing g = glazingOf(ask);
+  Make m{s};
+  const bool slides = ask.way == SashWay::Sliding;
+  const Hinged q = hingedOf(ask, g, s.depth);
+  const double out = slides ? std::min(s.depth - 14.0, 55.0 + leafDepth(g)) : q.light(g), a0 = slides ? 7.0 : q.side, edge = a0 + 24.0;
+  for (const End& e : {End{SashSide::Low, 0, 1}, End{SashSide::High, s.span, -1}}) rail(m, e, SashRole::Leaf, kSashLight, g, a0, slides ? 13.0 : 0.0, edge, edge + 9.0, out);
+  panes(m, kSashLight, g, edge, s.span - edge, out);
+  return s;
+}
+std::optional<SashBar> sashBar(const SashAsk& ask) {
+  const auto web = barWeb(ask);
+  if (!web) return std::nullopt;
+  return SashBar{*web - kBarInset, *web + kBarWeb + kBarInset};
+}
+std::vector<SashLeafPlace> sashLeaves(const SashAsk& ask, bool hingeLow) {
+  std::vector<SashLeafPlace> out;
+  if (ask.way == SashWay::Fixed || ask.way == SashWay::Sliding || ask.way == SashWay::Hung) return out;
+  const Hinged q = hingedOf(ask, glazingOf(ask), 103.0);
+  const auto edges = hingedLeaves(ask, q);
+  const int n = static_cast<int>(edges.size());
+  const bool even = !(ask.meet > 0) || std::abs(ask.meet - ask.W / 2) < 1.0;
+  const double inset = q.door && ask.set != SashSet::Folding ? sashGripInset(ask.way) - 16.0 : q.door ? 22.0 : 18.0;
+  for (const LeafEdges& e : edges) {
+    SashLeafPlace l{e.leaf, e.lo, e.hi, SashSide::Low, ask.inward, -1};
+    bool low = hingeLow, grip = true;
+    if (ask.set == SashSet::Pair) low = e.leaf == 0, grip = (q.door && even) || low == (ask.active == SashSide::Low);
+    if (ask.set == SashSet::Folding) {
+      low = ask.active == SashSide::Middle ? e.leaf < n / 2 : ask.active == SashSide::Low;
+      const int from = low ? e.leaf : n - 1 - e.leaf, last = ask.active == SashSide::Middle ? n / 2 - 1 : n - 1;
+      grip = from == last;
+      if (from % 2 == 1) l.pinsAtRoom = !l.pinsAtRoom;  // they fold against each other
+    }
+    l.hinge = low ? SashSide::Low : SashSide::High;
+    if (grip) l.grip = low ? e.hi - inset : e.lo + inset;
+    out.push_back(l);
+  }
+  return out;
+}
+std::vector<double> sashMeets(const SashAsk& ask) {
+  if (ask.way == SashWay::Sliding) return {ask.W / 2};
+  std::vector<double> out;
+  const auto leaves = sashLeaves(ask);
+  for (std::size_t k = 1; k < leaves.size(); ++k) out.push_back((leaves[k - 1].hi + leaves[k].lo) / 2);
+  return out;
+}
+int sashFolds(double width, bool both) {
+  const int by = both ? 4 : 2;
+  int n = by;
+  while (width / n > 1000.0 && n < 12) n += by;
+  return n;
+}
+bool sashFits(const SashAsk& ask) {
+  for (const SashLeafPlace& l : sashLeaves(ask))
+    if (l.hi - l.lo < (ask.set == SashSet::Usual ? 100.0 : 120.0)) return false;
+  if (ask.set == SashSet::Halves && ask.W < 500.0) return false;
+  if (ask.set == SashSet::Usual && !(ask.transom > 0)) return true;
+  const auto bar = sashBar(ask);
+  return (bar ? bar->low : ask.H) >= (bar ? 500.0 : 250.0) && (!bar || ask.H - bar->high >= 90.0);
+}
+bool sashSetOf(SashAsk& ask, const std::string& fitting, double side, double head, bool fromOutside) {
+  const json f = json::parse(fitting, nullptr, false);
+  if (!f.is_object()) return true;
+  const auto word = [&](const char* key, const char* other) { return f.contains(key) && f.at(key).is_string() ? f.at(key).get<std::string>() : std::string(other); };
+  const auto number = [&](const char* key, double other) { return f.contains(key) && f.at(key).is_number() ? f.at(key).get<double>() : other; };
+  const std::string type = word("type", "");
+  const double w = ask.W - 2 * side, h = ask.H - head;
+  // The fitting's own +u (OpeningSymbols.cpp) is the room's left when the opening is cut from outside, its right when from the room.
+  const auto low = [&](bool plus) { return plus == fromOutside; };
+  const bool out = word("swing", "in") == "out", right = word("hinge", "left") == "right";
+  const bool hung = type.rfind("swing", 0) == 0 || type == "folding";
+  const bool hingeLow = low(hung ? right == out : right);
+  if (hung) ask.inward = out != fromOutside;
+  if (type == "swing_double") ask.set = SashSet::Pair;
+  if (type == "swing_unequal") {
+    const double child = side + std::min(number("child", 300.0), w / 2 - 1.0);
+    ask.set = SashSet::Pair, ask.active = hingeLow ? SashSide::Low : SashSide::High, ask.meet = hingeLow ? ask.W - child : child;
+  }
+  if (type == "folding") {
+    const std::string fold = word("fold", "left");
+    ask.set = SashSet::Folding, ask.folds = sashFolds(w, fold == "both");
+    ask.active = fold == "both" ? SashSide::Middle : low(fold == "right") ? SashSide::Low : SashSide::High;
+  }
+  if (type == "sliding_single") ask.set = SashSet::Halves, ask.active = low(word("slide", "left") != "right") ? SashSide::Low : SashSide::High;
+  if (const double transom = number("transom", 0.0); transom > 0 && transom < h - 600.0) ask.transom = transom + head;
+  return hingeLow;
 }
 
 bool sashGlassOf(const std::string& words, std::vector<double>& panes, std::vector<double>& gaps) {
