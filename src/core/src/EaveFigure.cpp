@@ -162,7 +162,7 @@ class Drawer {
       whole({beamIn - 15, beamLow + (beamTop - beamLow) * 0.35}, s_.beam->name), topName({beamIn - 15, beamLow + (beamTop - beamLow) * 0.45}, s_.beam->name);
       const double air = s_.ventLayer ? 0 : 30, u0 = beamOut + 2, u1 = u0 + 24;
       const double a = z(u0, boardsLow - air), b = z(u1, boardsLow - air);
-      if (s_.timberInLayers && a > beamTop + 5) {
+      if (a > beamTop + 5) {
         blocked = true;
         ink.body({{u0, std::max(beamTop, z(u0, boardsLow - s_.timberDepth))}, {u1, std::max(beamTop, z(u1, boardsLow - s_.timberDepth))}, {u1, b}, {u0, a}}, Mark::TimberMinor, {}, 0.35);
         topLeft({u0 + 6, (a + std::max(beamTop, z(u0, boardsLow - s_.timberDepth))) / 2}, air > 0 ? "面戸板（上に通気の隙間）" : "面戸板");
@@ -359,17 +359,17 @@ FootFigure eaveFigure(const EaveScene& s) {
 
   // ---- the whole, 1:10 ----
   const double right = std::max(s.inner + 160, std::min(420.0, 1080 + s.edge));
-  double low = std::min(d.soffit, d.beamLow) - 260;
-  if (s.ceiling && *s.ceiling > d.beamLow - 620) low = std::min(low, *s.ceiling - 150);
+  double low = std::min(d.soffit, d.beamLow) - 205;
+  if (s.ceiling && *s.ceiling > d.beamLow - 620) low = std::min(low, *s.ceiling - 100);
   low = std::max(low, std::min(d.soffit, d.beamLow) - 640);
   const double top = d.z(right, d.boardsTop + 45);
   {
     SectionInk ink(scale);
     ink.frame(d.gutterOut - 20, low - 22, right + 22, top + 60);
     d.draw(ink, low, right, Part::Whole, left, names);
-    ink.line(Pen::Grid, {0, low - 20}, {0, top + 40}, 0.13);
+    ink.line(Pen::Grid, {0, low - 20}, {0, top}, 0.13);
     // The slope's triangle over the roof.
-    const double run = 120, u = right - run - 40, v = d.z(u, d.boardsTop) + 120;
+    const double run = 120, u = right - run - 40, v = d.z(u, d.boardsTop) + 80;
     ink.path(Pen::Text, {{u, v}, {u + run, v}, {u + run, v + run * s.slope}}, true, 0.18);
     ink.words({u + run / 2, v - 18}, "10", 1), ink.words({u + run + 12, v + run * s.slope / 2}, figure(s.slope * 10));
     ink.names(names, right + 60, 400, top - 20, low);
@@ -435,7 +435,7 @@ FootFigure eaveFigure(const EaveScene& s) {
   };
   const double startU = right + 60 + 400 + 30;
   // The edge under the whole, the wall's top beside them.
-  double high = low - 230;
+  double high = low - 190;
   double foot0 = 0;
   for (Piece& p : pieces) {
     const bool edge = &p == &pieces.front();
@@ -465,7 +465,7 @@ FootFigure eaveFigure(const EaveScene& s) {
     view.items.push_back(std::move(ring));
     words(p.u0 + 6, edge ? p.z0 - 24 : p.z1 + 24, std::string(p.name).substr(0, 5), 3.0);  // 「A 部」
   }
-  words(d.gutterOut, low - 150, "全体　1:10", 3.5);
+  words(d.gutterOut, low - 125, "全体　1:10", 3.5);
   view.hatchPatterns = patterns;
   view.secondScale = large;
   std::vector<std::string>& standard = out.standard;
