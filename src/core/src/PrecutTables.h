@@ -19,6 +19,11 @@ class Document;
 // The frame's joint marks (継手) by the member each is in (its object's id): their middles. A member cut into pieces (土台)
 // has a joint at its end, not in it: only the ones within a member are given.
 std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& document);
+struct JointMark {
+  std::string id;  // the mark's own object (lane jointsize1)
+  gp_Pnt at;
+};
+std::map<std::string, std::vector<JointMark>> jointMarksInMembers(const Document& document);
 
 // The set's 部材符号表 made whole: every row's count and lengths from the whole model (a drawing's rows count what is of its own
 // tags), a joined member's length with its pieces (「7280（3790＋3490）」), and a row for each mark of the names in the table

@@ -295,6 +295,56 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   in.joints = specs.joints;
   in.wood = woodJointsOf(document), in.sillKind = woodJointKind(document, "sill_splice"), in.endKind = woodJointKind(document, "beam_end"), in.throughKind = woodJointKind(document, "through");  // lane stdspec3
   in.bracePlates = count("brace_plate"), in.sillJoints = sillJoints, in.anchorBolts = count("anchor_bolt"), in.jointOffset = jointOffset;
+  {  // lane jointsize1: the splices, each way they are cut
+    const std::vector<WoodJointPlace> places = woodJointPlaces(document);
+    for (const char* group : {"sill_splice", "beam_splice"}) {
+      const bool sills = std::string(group) == "sill_splice";
+      const auto alike = woodJointsAlike(places, group);
+      if (sills && !alike.empty()) {
+        in.sillJoints = 0;
+        for (const WoodJointAlike& a : alike) in.sillJoints += static_cast<int>(a.at.size());
+        if (alike.size() == 1) in.sillKind = places[alike[0].at[0]].kind, in.wood.values.insert(places[alike[0].at[0]].joints.values.begin(), places[alike[0].at[0]].joints.values.end());
+        if (alike.size() == 1)
+          for (const auto& [key, v] : places[alike[0].at[0]].own.values) in.wood.values[key] = v;
+      }
+      if (sills && alike.size() < 2) continue;
+      for (const WoodJointAlike& a : alike) {
+        // The members they are in, the most of one size first: that one is drawn.
+        std::vector<std::pair<std::string, std::vector<std::size_t>>> sizes;
+        for (const std::size_t k : a.at) {
+          const WoodJointPlace& p = places[k];
+          const auto number = [](double v) { return std::to_string(std::lround(v)); };
+          const std::string words = p.roleName + " " + number(p.w) + "×" + number(p.d) + (p.post > 0 ? "（" + p.postName + "の芯から " + number(p.offset) + "）" : "");
+          auto it = std::find_if(sizes.begin(), sizes.end(), [&](const auto& s) { return s.first == words; });
+          if (it == sizes.end()) sizes.push_back({words, {}}), it = sizes.end() - 1;
+          it->second.push_back(k);
+        }
+        std::stable_sort(sizes.begin(), sizes.end(), [](const auto& x, const auto& y) { return x.second.size() > y.second.size(); });
+        JointFigureInput::Splice cut;
+        cut.at = places[sizes[0].second[0]], cut.count = static_cast<int>(a.at.size());
+        std::string line = "図は " + sizes[0].first + " の " + std::to_string(sizes[0].second.size()) + " か所";
+        for (std::size_t k = 1; k < sizes.size(); ++k) {
+          if (k == 5 && sizes.size() > 6) {
+            std::size_t rest = 0;
+            for (std::size_t j = k; j < sizes.size(); ++j) rest += sizes[j].second.size();
+            line += "、ほかの寸法 " + std::to_string(rest) + " か所";
+            break;
+          }
+          line += (k == 1 ? "。ほかに " : "、") + sizes[k].first + " " + std::to_string(sizes[k].second.size()) + " か所";
+        }
+        cut.lines.push_back(line);
+        if (alike.size() > 1 && &a != &alike[0]) cut.lines.push_back("場所：" + woodJointPlacesWords(places, a.at));
+        std::vector<std::string> by;
+        for (const std::size_t k : a.at)
+          if (const std::string& s = places[k].own.source; !s.empty() && std::find(by.begin(), by.end(), s) == by.end()) by.push_back(s);
+        std::string from;
+        for (const std::string& s : by) from += (from.empty() ? "" : "、") + s;
+        if (!from.empty()) cut.lines.push_back("場所ごとに変えた値の根拠：" + from);
+        if (const std::string marks = woodJointPlacesStandards(places, group, a.at); !marks.empty()) cut.lines.push_back("標準の仕様から：" + marks);
+        (sills ? in.sillCuts : in.beamCuts).push_back(std::move(cut));
+      }
+    }
+  }
   in.girderW = girder.w, in.girderD = girder.d, in.endW = endBeam.w, in.endD = endBeam.d, in.girderKnown = knownGirder;
   // The braces' slopes (the usual one of each section), the through columns and the beams' ends at them.
   const auto boxOf = [&](const Object& o, double (&b)[6]) {
@@ -413,7 +463,10 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   std::string undecided;
   const auto left = [&](const std::string& words) { undecided += (undecided.empty() ? "" : "・") + words; };
   const std::string splice = in.sillKind.words.empty() ? specs.joints : in.sillKind.words, seated = in.endKind.words.empty() ? specs.joints : in.endKind.words;
-  if (in.sillKind.from != "given" && !woodJointBow(splice) && !woodJointTail(splice, true)) left("継手の形");
+  const auto unknown = [](const JointFigureInput::Splice& cut) { return cut.at.kind.words.empty(); };  // lane jointsize1: of any place
+  if (std::any_of(in.sillCuts.begin(), in.sillCuts.end(), unknown) || std::any_of(in.beamCuts.begin(), in.beamCuts.end(), unknown) ||
+      (in.sillCuts.empty() && in.sillKind.from != "given" && in.sillKind.from != "place" && !woodJointBow(splice) && !woodJointTail(splice, true)))
+    left("継手の形");
   if (in.endKind.from != "given" && seated.find("大入") == std::string::npos) left("仕口の形");
   else if (woodJointAsked(document, "beam_end_housing")) left("大入れの寸法");
   if (pages.size() > roofs)

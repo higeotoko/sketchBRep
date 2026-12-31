@@ -332,11 +332,12 @@ TEST_F(WoodJoints3, WhatIsGivenIsOnTheFiguresAndTheTable) {
   EXPECT_TRUE(has(all, "首 61・頭 62・腰掛け 16"));
   EXPECT_FALSE(has(all, "30×85"));
   EXPECT_TRUE(has(all, "入力の無いほぞの寸法"));
-  EXPECT_FALSE(has(all, "継手の形")) << all;
+  EXPECT_TRUE(has(all, "か所。形：腰掛け鎌継ぎ")) << all;
+  EXPECT_TRUE(has(all, "か所。形：未入力（構造の仕様）")) << all;  // the beams' alone, that nobody gave (lane jointsize1)
   EXPECT_FALSE(has(all, "仕口の形")) << all;
   const auto sill = row("土台の継手");
   ASSERT_EQ(sill.size(), 4u);
-  EXPECT_EQ(sill[1], "腰掛け鎌継ぎ・首 61・頭 62・腰掛け 16・せいは 男木のせいの 2/3 程度");
+  EXPECT_EQ(sill[1], "腰掛け鎌継ぎ・首 61・頭 62・腰掛け 16・せいは 男木のせいの 2/3 程度（2 か所）");
   EXPECT_EQ(sill[3], "入力済み");  // (a 鎌継ぎ has no 蟻 to ask for)
   const auto end = row("梁の端の仕口（受け材の梁）");
   ASSERT_EQ(end.size(), 4u);

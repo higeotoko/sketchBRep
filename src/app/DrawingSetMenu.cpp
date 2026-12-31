@@ -54,6 +54,7 @@ void MainWindow::addDrawingSetMenu(QMenu* file) {
   kept(QStringLiteral("sectionDrawingsAction"), tr("図面一式に出す断面..."), [this] { showSectionDrawingsDialog(); });
   kept(QStringLiteral("detailDrawingsAction"), tr("矩計図・展開図の設定..."), [this] { showDetailDrawingsDialog(); });
   kept(QStringLiteral("standardSpecsAction"), tr("未入力と標準の仕様..."), [this] { showStandardSpecsDialog(); });  // lane stdspec1
+  kept(QStringLiteral("woodJointPlacesAction"), tr("継手の寸法を場所ごとに..."), [this] { showWoodJointPlacesDialog(selection()); });  // lane jointsize1
   kept(QStringLiteral("specInputsAction"), tr("特記仕様書の入力..."), [this] { showSpecInputsDialog(); });
   kept(QStringLiteral("finishMaterialsAction"), tr("仕上材の一覧..."), [this] { showFinishMaterialsDialog(); });
   kept(QStringLiteral("exportDrawingAction"), tr("1 枚ずつの図面..."), [this] { showDrawingDialog(); });

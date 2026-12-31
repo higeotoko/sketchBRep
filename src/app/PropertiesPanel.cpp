@@ -9,6 +9,7 @@
 #include "ListNames.h"  // lane guifix4
 #include "Messages.h"
 #include "DetailInputsDialog.h"  // lane partdetail2
+#include "sbr/doc/WoodJointPlaces.h"  // lane jointsize1
 #include "sbr/doc/EntrancePlatform.h"
 
 #include <QSignalBlocker>
@@ -804,6 +805,21 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     connect(source, &QLineEdit::textChanged, this, ready);
     connect(capacity, &QDoubleSpinBox::valueChanged, this, ready);
     const std::vector<doc::ObjectId> ids = selection;
+    if (use == "splice")  // lane jointsize1: how it is cut there
+      if (const nlohmann::json cut = doc::woodJointPlacesJson(d, ids); !cut.at("places").empty()) {
+        std::set<std::string> ways;
+        for (const doc::WoodJointPlace& p : doc::woodJointPlaces(d))
+          if (std::find(ids.begin(), ids.end(), p.joint) != ids.end() || std::find(ids.begin(), ids.end(), p.member) != ids.end()) ways.insert(p.words());
+        auto* now = new QLabel(ways.size() == 1 ? (ways.begin()->empty() ? tr("未入力") : QString::fromStdString(*ways.begin())) : tr("場所で違う（%1 通り）").arg(static_cast<int>(ways.size())));
+        now->setObjectName(QStringLiteral("woodJointCutNow"));
+        now->setWordWrap(true);
+        form_->addRow(tr("継手の寸法"), now);
+        auto* open = new QPushButton(tr("この場所だけ変える..."));
+        open->setObjectName(QStringLiteral("woodJointPlacesOpen"));
+        open->setToolTip(tr("継手 %1 か所の形と寸法を、建物の値と別に決める窓を開きます").arg(static_cast<int>(cut.at("places").size())));
+        form_->addRow(open);
+        connect(open, &QPushButton::clicked, this, [this, ids] { emit woodJointPlacesRequested(ids); });
+      }
     const auto send = [this, ids, combo, product, source, capacity, seat, whole, needs] {
       const QString id = combo->currentData().toString();
       const bool need = needs.count(id) && needs.at(id);

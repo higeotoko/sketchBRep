@@ -1649,6 +1649,9 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::wallFrameRequested, this, [this](const QString& options) {
     QTimer::singleShot(0, this, [this, options] { makeFrameFromWalls(options); });
   });
+  connect(panel_, &PropertiesPanel::woodJointPlacesRequested, this, [this](const std::vector<doc::ObjectId>& ids) {  // lane jointsize1
+    QTimer::singleShot(0, this, [this, ids] { showWoodJointPlacesDialog(ids); });
+  });
   // Lane frame238 (B): the joint (継手の形・緊結) or the cross brace's reinforcement for the selected members.
   connect(panel_, &PropertiesPanel::frameJointChosen, this,
           [this](const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product, const QString& source,
@@ -4328,6 +4331,7 @@ void MainWindow::buildAiBridge() {
         {"project_outline", [this] { showProjectOutlineDialog(); }},
         {"spec_inputs", [this] { showSpecInputsDialog(); }},  // docs/lanes/interior1.md
         {"finish_materials", [this] { showFinishMaterialsDialog(); }},  // docs/lanes/finishspec1.md
+        {"wood_joint_places", [this] { showWoodJointPlacesDialog(); }},  // docs/lanes/jointsize1.md
         {"standard_specs", [this] { showStandardSpecsDialog(); }},  // docs/lanes/stdspec1.md
         {"energy_route", [this] { showEnergyRouteDialog(); }},
         {"vicinity_map", [this] { showVicinityMapDialog(); }},

@@ -21,6 +21,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/StandardSpecs.h"
+#include "sbr/doc/WoodJointPlaces.h"
 #include "sbr/doc/WoodJoints.h"
 using namespace sbr;
 using json = nlohmann::json;
@@ -220,6 +221,69 @@ class StdSpec1Gui : public QObject {
     QVERIFY2(message.contains(QStringLiteral("根拠")), qPrintable(message));
     QCOMPARE(QString::fromStdString(doc::woodJointsOf(m.document()).words("post_tenon")), QStringLiteral("55"));
     QCOMPARE(QString::fromStdString(doc::woodJointsOf(m.document()).words("sill_splice_kind")), QStringLiteral("腰掛け鎌継ぎ"));
+  }
+
+  // Lane jointsize1: 継手の寸法を場所ごとに: a splice picked in the view is the one checked; a size goes in there alone, with its source; back again.
+  void oneSpliceIsCutOtherwiseAndTheOthersStay() {
+    app::MainWindow w;
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    ok(api, "generate_frame", {{"inputs", {{"x_bays", 12}, {"y_bays", 6}, {"storeys", 2}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
+    ok(api, "set_wood_joints", {{"values", {{"beam_splice_kind", "腰掛け鎌継ぎ"}, {"beam_splice_neck", 61}}}, {"sources", {{"beam_splice", "架空の加工図"}}}});
+    std::string joint;
+    int beams = 0;
+    for (const auto& p : doc::woodJointPlaces(m.document()))
+      if (p.group == "beam_splice") joint = p.joint, ++beams;
+    QVERIFY(beams > 1);
+    const auto necks = [&](const char* value) {
+      int n = 0;
+      for (const auto& p : doc::woodJointPlaces(m.document())) n += p.group == "beam_splice" && p.joints.words("beam_splice_neck") == value;
+      return n;
+    };
+    const auto steps = m.history().undoCount();
+    int first = -1, rows = 0, standards = 0;
+    bool tail = true, back = false;
+    QString place, message, words;
+    whenDialog(&w, QStringLiteral("woodJointPlacesDialog"), [&](QDialog* d) {
+      auto* tree = d->findChild<QTreeWidget*>(QStringLiteral("woodJointPlacesTree"));
+      first = checked(tree);
+      for (int g = 0; g < tree->topLevelItemCount(); ++g) rows += tree->topLevelItem(g)->childCount();
+      auto* neck = d->findChild<QComboBox*>(QStringLiteral("place_beam_splice_neck"));
+      if (!neck) return;
+      place = neck->lineEdit()->placeholderText();
+      tail = d->findChild<QComboBox*>(QStringLiteral("place_beam_splice_tail"))->isVisibleTo(d);  // a 鎌継ぎ has no 蟻
+      for (int i = 0; i < neck->count(); ++i) standards += !neck->itemData(i).toString().isEmpty();
+      auto* put = d->findChild<QPushButton*>(QStringLiteral("woodJointPlacesApply"));
+      words = put->text();
+      neck->setCurrentText(QStringLiteral("75"));
+      put->click();
+      message = d->findChild<QLabel*>(QStringLiteral("woodJointPlacesError"))->text();
+      d->findChild<QLineEdit*>(QStringLiteral("place_source"))->setText(QStringLiteral("架空の加工図 B"));
+      if (const QString shot = qEnvironmentVariable("SBR_JOINTSIZE_SHOT"); !shot.isEmpty()) d->grab().save(shot);
+      put->click();
+    });
+    w.showWoodJointPlacesDialog({joint});
+    QCOMPARE(first, 1);
+    QCOMPARE(rows, static_cast<int>(doc::woodJointPlaces(m.document()).size()));
+    QVERIFY2(place.contains(QStringLiteral("61")), qPrintable(place));
+    QVERIFY(!tail);
+    QVERIFY(standards > 0);
+    QVERIFY2(words.contains(QStringLiteral("1 か所")), qPrintable(words));
+    QVERIFY2(message.contains(QStringLiteral("根拠")), qPrintable(message));
+    QCOMPARE(necks("75"), 1);
+    QCOMPARE(necks("61"), beams - 1);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    whenDialog(&w, QStringLiteral("woodJointPlacesDialog"), [&](QDialog* d) {
+      back = d->findChild<QPushButton*>(QStringLiteral("woodJointPlacesBuilding"))->isEnabled();
+      d->findChild<QPushButton*>(QStringLiteral("woodJointPlacesBuilding"))->click();
+    });
+    w.showWoodJointPlacesDialog({joint});
+    QVERIFY(back);
+    QCOMPARE(necks("61"), beams);
+    whenDialog(&w, QStringLiteral("woodJointPlacesDialog"), [&](QDialog* d) { first = checked(d->findChild<QTreeWidget*>(QStringLiteral("woodJointPlacesTree"))); });
+    QVERIFY(w.findChild<QAction*>(QStringLiteral("woodJointPlacesAction")));
+    w.showWoodJointPlacesDialog();
+    QCOMPARE(first, 0);  // nothing is checked until the person does
   }
 };
 
