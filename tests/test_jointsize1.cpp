@@ -136,6 +136,7 @@ TEST_F(JointSize1, OnePlaceIsChangedAndTheOthersStayTheBuildings) {
   const auto before = of("beam_splice");
   ASSERT_GE(before.size(), 2u);
   EXPECT_EQ(before[0].words(), "腰掛け鎌継ぎ・首 61・頭 62・腰掛け 16・せいは 2/3・上木は 架空の側");
+  EXPECT_TRUE(has(doc::jointFormWords(m.document()).content, "継手 腰掛け鎌継ぎ"));
   const auto steps = m.history().undoCount();
   EXPECT_TRUE(has(refused({{"ids", {before[0].joint}}, {"values", {{"beam_splice_neck", 75}}}}), "根拠"));
   ok("set_wood_joint_places", {{"ids", {before[0].joint}}, {"values", {{"beam_splice_neck", 75}}}, {"source", "架空の加工図 B"}});

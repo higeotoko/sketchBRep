@@ -256,10 +256,11 @@ std::string openJointForms(const Document& document) {
 JointFormWords jointFormWords(const Document& document) {
   const std::string joints = structuralSpecsOf(document).joints, open = openJointForms(document);
   if (joints.empty()) {  // docs/lanes/codereview18.md: what is given by joint (set_frame_joints, the timbers' own) is given
-    const WoodJointKind sill = woodJointKind(document, "sill_splice"), end = woodJointKind(document, "beam_end");
-    if (sill.words.empty() && end.words.empty()) return {"未入力", "未入力"};
-    const std::string words = (sill.words.empty() ? std::string() : "継手 " + sill.words) + (sill.words.empty() || end.words.empty() ? "" : "、") +
-                              (end.words.empty() ? std::string() : "仕口 " + end.words);
+    const WoodJointKind sill = woodJointKind(document, "sill_splice"), beam = woodJointKind(document, "beam_splice"), end = woodJointKind(document, "beam_end");
+    std::string words = sill.words.empty() ? std::string() : "継手 " + sill.words;
+    if (!beam.words.empty() && beam.words != sill.words) words += (words.empty() ? "梁の継手 " : "（梁は ") + beam.words + (words.empty() ? "" : "）");  // lane jointsize1
+    if (!end.words.empty()) words += (words.empty() ? "" : "、") + ("仕口 " + end.words);
+    if (words.empty()) return {"未入力", "未入力"};
     return {words + (open.empty() ? std::string() : "。未入力：" + open), open.empty() ? "入力済み" : "未入力"};
   }
   return {joints + (open.empty() ? std::string() : "。未入力：" + open), open.empty() ? "入力済み" : "未入力"};
