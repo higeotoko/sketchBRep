@@ -869,16 +869,22 @@ std::optional<std::any> KeptResults::find(const std::string& name, const KeptSta
   const std::lock_guard<std::mutex> lock(mutex_);
   const auto it = entries_.find(name);
   if (!state_ || !(*state_ == now) || it == entries_.end()) return std::nullopt;
-  return it->second;
+  if (it->second.devices) Document::readsDevices();
+  return it->second.value;
 }
 
-void KeptResults::put(const std::string& name, const KeptState& now, std::any value) {
+std::uint64_t& Document::devicesRead() {
+  static thread_local std::uint64_t count = 0;
+  return count;
+}
+
+void KeptResults::put(const std::string& name, const KeptState& now, std::any value, bool devices) {
   const std::lock_guard<std::mutex> lock(mutex_);
   if (!state_ || !(*state_ == now)) {
     entries_.clear();
     state_ = now;
   }
-  entries_[name] = std::move(value);
+  entries_[name] = Entry{std::move(value), devices};
 }
 
 void KeptResults::take(KeptResults& from, const KeptState& now) {

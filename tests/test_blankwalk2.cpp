@@ -138,6 +138,25 @@ TEST_F(BlankWalk2, WhatReadsNoDeviceStaysWhenOnlyDevicesChange) {
   EXPECT_EQ(ask(before), 5);
 }
 
+// base518: what reads the devices after all, itself or through a result kept by kept(), is worked out anew when one is put.
+TEST_F(BlankWalk2, WhatReadsTheDevicesIsNotKeptOverOne) {
+  house();
+  int made = 0, inner = 0;
+  const auto through = [&](const doc::Document& d) {
+    return d.kept<std::size_t>("blankwalk2_inner", [&] { return ++inner, doc::Modeler::devicesIn(d).size(); });
+  };
+  const auto ask = [&](const doc::Document& d) { return d.keptButDevices<std::size_t>("blankwalk2_outer", [&] { return ++made, through(d); }); };
+  (void)through(m.document());  // found there, not made, when the outer one asks
+  EXPECT_EQ(ask(m.document()), 0u);
+  EXPECT_EQ(ask(m.document()), 0u);
+  EXPECT_EQ(made, 1);
+  ASSERT_TRUE(m.placeDevice("smoke_detector", gp_Pnt(5000, 5000, 2400), std::nullopt, ""));
+  EXPECT_EQ(ask(m.document()), 1u);
+  EXPECT_EQ(ask(m.document()), 1u);
+  EXPECT_EQ(made, 2);
+  EXPECT_EQ(inner, 2);
+}
+
 // S22: and the answers are the ones worked out anew: every stage and the checks under them, on a whole house, after devices of the
 // kinds that belong to a storey, one moved and one taken away.
 TEST(BlankWalk2House, TheAnswersAfterADeviceAreTheOnesWorkedOutAnew) {

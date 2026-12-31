@@ -1165,6 +1165,7 @@ void addCornerBraces(const Document& document, const ViewSpec& spec, View& view,
 // Lane precut1: the 床下点検口 on the 1階床伏図 (the floor framing is cut for it), and what runs under its middle.
 void addFloorHatches(const Document& document, View& view, Sheet& s) {
   std::vector<std::string> places;  // (what it cuts: SiteFitPlaces.cpp hatch_over_framing)
+  Document::readsDevices();
   for (const Object& o : document.objects()) {
     if (attr(o, "device") != "floor_hatch" || !document.isVisible(o.id)) continue;
     const auto b = boxOfObject(document, o);

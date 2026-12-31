@@ -6437,6 +6437,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // docs/334: a device, on the plan of its storey (from the floor the plan looks down to, up to the next floor
         // level above the cut), drawn as its symbol; on no other view.
         if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "device") {
+          doc::Document::readsDevices();
           if (spec.kind != ViewKind::Plan || !doc::storeyPlan(spec) || !spec.bracingFloor.empty() || spec.insulation) continue;
           // Lane light1: the lights, switches, outlets and air conditioners only on the 電灯・コンセント図, which has no others.
           if (const auto light = o.attributes.find("device"); electrical || (light != o.attributes.end() && doc::isLightDeviceKind(light->second))) continue;

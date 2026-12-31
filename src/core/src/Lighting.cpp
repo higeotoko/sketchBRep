@@ -119,6 +119,7 @@ std::string problemOf(const std::string& kind, const LightDeviceInput& in) {
 }  // namespace
 
 std::vector<LightDevice> lightDevicesIn(const Document& document) {
+  Document::readsDevices();
   std::vector<LightDevice> out;
   std::set<ObjectId> switches;
   for (const Object& o : document.objects()) {

@@ -4856,6 +4856,7 @@ Status Modeler::setDeviceMount(const ObjectId& id, const std::string& mount) {
 }
 
 std::vector<Modeler::DeviceInfo> Modeler::devicesIn(const Document& document) {
+  Document::readsDevices();
   std::vector<DeviceInfo> out;
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");

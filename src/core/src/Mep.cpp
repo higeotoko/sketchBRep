@@ -873,6 +873,7 @@ double mepPlanLowest(const Document& document, double cutZ, double depth) {
 bool hasMepInput(const Document& document) {
   if (!plumbingOf(document).empty()) return true;
   if (const SiteDrainage site = siteDrainageOf(document); site.disposal == "septic" || !site.septicTanks.empty()) return true;
+  Document::readsDevices();
   for (const Object& o : document.objects())
     if (isFixture(o) || (attrOf(o, "kind") == "device" && isMepDeviceKind(attrOf(o, "device")))) return true;
   return false;

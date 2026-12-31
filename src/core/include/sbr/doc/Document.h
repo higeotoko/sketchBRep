@@ -503,15 +503,19 @@ class KeptResults {
   }
   // The value kept under `name` for the state `now`; nothing when the state changed since.
   std::optional<std::any> find(const std::string& name, const KeptState& now);
-  // Kept for `now`; the values of another state are dropped.
-  void put(const std::string& name, const KeptState& now, std::any value);
+  // Kept for `now`; the values of another state are dropped. `devices`: what made it read the devices, and so does whoever finds it.
+  void put(const std::string& name, const KeptState& now, std::any value, bool devices = false);
   // Lane blankwalk2: what `from` keeps for `now`, kept here as well (the ones kept here for `now` stay).
   void take(KeptResults& from, const KeptState& now);
 
  private:
   std::mutex mutex_;
   std::optional<KeptState> state_;  // the state the entries were worked out of
-  std::map<std::string, std::any> entries_;
+  struct Entry {
+    std::any value;
+    bool devices = false;
+  };
+  std::map<std::string, Entry> entries_;
 };
 
 // Lane guidefix1: the point (plan) within the box round a ground perimeter.
@@ -532,23 +536,35 @@ class Document {
     if (auto found = store.find(name, now))
       if (const T* value = std::any_cast<T>(&*found)) return *value;
     if (KeptStopScope::asked()) throw KeptStopped{};
+    const std::uint64_t before = devicesRead();
     T value = make();
-    store.put(name, now, value);
+    store.put(name, now, value, devicesRead() != before);
     return value;
   }
   // Lane blankwalk2 (docs/lanes/blankwalk2.md): the same for a result that reads nothing of the devices (感知器・換気扇・点検口…: signs
   // without a shape): it stays when only devices were put, moved or taken away, which is one after another with a stage beside.
   // `T` holds values alone, no pointer to an object: the objects may have moved, and a copy takes it over (takeKept).
+  // Whether it reads them is seen while it is made (readsDevices), not only trusted: a result that did, itself or through another
+  // one, is kept as by kept() above, until anything changes (a room's 換気 stood as it was after a fan was put: base518).
   template <class T>
   T keptButDevices(const std::string& name, const std::function<T()>& make) const {
     const KeptState now = keptState(false, true);
     if (auto found = keptButDevices_.find(name, now))
       if (const T* value = std::any_cast<T>(&*found)) return *value;
     if (KeptStopScope::asked()) throw KeptStopped{};
+    if (auto found = kept_.find(name, keptState(false)))
+      if (const T* value = std::any_cast<T>(&*found)) return *value;
+    const std::uint64_t before = devicesRead();
     T value = make();
-    keptButDevices_.put(name, now, value);
+    if (devicesRead() == before)
+      keptButDevices_.put(name, now, value);
+    else
+      kept_.put(name, keptState(false), value, true);
     return value;
   }
+  // Said by whatever goes through the devices of a document (Modeler::devicesIn and the few that look at the objects themselves).
+  static void readsDevices() { ++devicesRead(); }
+  static std::uint64_t& devicesRead();  // counted on this thread
   // What `from` keeps by keptButDevices, where it is the same as this document but for the devices (a copy to be read on another
   // thread, made anew for each edit, began without anything).
   void takeKept(const Document& from) const;
