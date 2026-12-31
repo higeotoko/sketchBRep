@@ -466,6 +466,64 @@ int main(int argc, char** argv) {
   lists("wall quantity: after an edit", "wall quantity: again", trigger("wallQuantityAction"));
   lists("member check: after an edit", "member check: again", trigger("memberCheckAction"));
 
+  // A device put in the middle of a room in the plan (lane blankwalk2), the stages not shown, then with stage 9 beside the view:
+  // the click till it answers, and till the stage is read again.
+  const auto devices = [&](const char* put, const char* again, const std::function<void()>& after) {
+    std::vector<doc::RoomInfo> rooms;
+    for (const auto& r : doc::Modeler::roomsIn(m.document()))
+      if (first && std::abs(r.at.Z() - first->elevation) < 300 && r.closed && r.centreArea > 4e6) rooms.push_back(r);
+    QAction* smoke = byText(QStringLiteral("煙式"));
+    if (rooms.empty() || !smoke) return void(std::printf("(no room to put a device in)\n"));
+    w.showPlanAt(first->elevation, QString::fromStdString(first->name));
+    vp.fitAll();
+    settle();
+    for (int k = 0; k < rounds; ++k) {
+      const doc::RoomInfo& room = rooms[static_cast<std::size_t>(k) % rooms.size()];
+      smoke->trigger();
+      rest(600);
+      const auto had = m.history().undoCount();
+      const QPoint at = vp.toWidget(room.at);
+      timed(vp, put, [&] {
+        send(&vp, QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton);
+        send(&vp, QEvent::MouseButtonRelease, at, Qt::LeftButton, Qt::NoButton);
+      });
+      if (m.history().undoCount() == had) return void(std::printf("(no device was put)\n"));
+      if (after) after();
+      timed(vp, again, undo);
+      if (after) after();
+    }
+    w.activateTool(MainWindow::ToolId::Select);
+    vp.unlockView();
+    vp.setStandardView(Viewport::StandardView::Iso);
+    vp.fitAll();
+  };
+  if (wanted("put a device")) devices("put a device", "put a device: undo", {});
+  if (wanted("permit: put a device")) {
+    w.showPermitWorkflow();
+    PermitWorkflowPanel* permit = nullptr;  // (no Q_OBJECT: found by its type here)
+    for (QWidget* child : w.findChildren<QWidget*>())
+      if (auto* panel = dynamic_cast<PermitWorkflowPanel*>(child)) permit = panel;
+    auto* stages = w.findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"));
+    const auto read = [&] {
+      while (permit && permit->reading()) rest(5);
+    };
+    if (permit && stages)
+      for (const auto& [stage, name] : {std::pair<int, const char*>{8, "permit: stage 9 read again after a device"}, {2, "permit: stage 3 read again after a device"}}) {
+        stages->setCurrentRow(stage);
+        read(), settle(), read();
+        devices("permit: put a device", "permit: put a device: undo", [&, name = name] {
+          QElapsedTimer t;
+          t.start();
+          read();
+          Took took;
+          took.back = took.done = since(t);
+          keep(name, 1e9, took);
+          settle();
+        });
+      }
+    if (auto* dock = w.findChild<QWidget*>(QStringLiteral("permitWorkflowDock"))) dock->hide();
+  }
+
   // The checks beside the view.
   if (wanted("diagnostics"))
     for (int k = 0; k < rounds; ++k) {
@@ -478,7 +536,9 @@ int main(int argc, char** argv) {
     }
   if (wanted("permit")) {
     w.showPermitWorkflow();
-    auto* permit = w.findChild<PermitWorkflowPanel*>();
+    PermitWorkflowPanel* permit = nullptr;  // (no Q_OBJECT: found by its type here)
+    for (QWidget* child : w.findChildren<QWidget*>())
+      if (auto* panel = dynamic_cast<PermitWorkflowPanel*>(child)) permit = panel;
     auto* stages = w.findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"));
     const auto read = [&] {
       // The stage shown; the others are counted behind it for minutes, on another thread: not waited for.

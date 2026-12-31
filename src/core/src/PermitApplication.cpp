@@ -427,14 +427,24 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
   auto eaves = height("form_building_eaves");
   if (!buildingHeight.empty() && std::stod(eaves.empty() ? "0" : eaves) > std::stod(buildingHeight)) eaves.clear();
   const auto otherBuildings = integer("form_building_other", 0);
-  const auto above = integer("form_building_above", 1);
-  const auto below = integer("form_building_below", 0);
+  auto above = integer("form_building_above", 1);
+  auto below = integer("form_building_below", 0);
   const bool buildingDetail = result.newBuilding && knownFloor && area.legalTotal > 10'000'000.0;
   const bool anyWorkDetail = !workKind.empty() && knownFloor && area.legalTotal > 10'000'000.0;
   candidate("building_count", "申請に係る建築物の数", buildingDetail ? std::string("1") : std::string(), wholeWork ? "単一棟の全部の工事・延べ面積が10㎡超" : "単一棟の新築・延べ面積が10㎡超");
   verified("building_other", "同一敷地の他の建築物の数（10㎡超）", otherBuildings);
-  verified("building_above", "地上階数", above);
-  verified("building_below", "地下階数", below);
+  // Lane blankwalk2 (S38): the storeys the model has as 案 where the person has given none; the floor areas per storey (第四面 12,
+  // 第五面), the model's own, were left out for want of the count alone.
+  {
+    const int all = static_cast<int>(buildingStoreys(document).size()), over = static_cast<int>(storeysAboveGround(document).size());
+    const auto storeys = [&](const char* key, const char* outlineKey, const char* label, std::string& given, int count) {
+      if (!given.empty() || !get(outlineKey).empty() || workKind.empty() || over < 1) return verified(key, label, given);
+      given = std::to_string(count);
+      proposal(key, given, label, outlineKey, given, "モデル（床のある階）", given);
+    };
+    storeys("building_above", "form_building_above", "地上階数", above, over);
+    storeys("building_below", "form_building_below", "地下階数", below, all - over);
+  }
   // Lane forms2: the heights the model gives (as the elevations measure them: shadowMeasure, from the 地盤面; the 軒 at the
   // 軒桁's top, else where the roof bears on the wall) as 案 where the person has given none.
   const ShadowMeasure measure = shadowMeasure(document);
@@ -1330,9 +1340,9 @@ void siteAndBuilding(const Document& document, Face& f) {
   f.field(in(1, "【イ．最高の高さ】"), "building_height");
   // Lane formcheck1: the column 「（他の建築物）」 (様式の注意 4⑲: the largest), when there is another building.
   if (others.count > 0) f.item(in(2, "（他の建築物）最高の高さ"), f.v("other_height"));
-  f.item(in(1, "【ロ．階数】地上"), f.v("building_above"));
+  f.field(in(1, "【ロ．階数】地上"), "building_above");
   if (others.count > 0) f.item(in(2, "（他の建築物）地上"), f.v("other_above"));
-  f.item(in(1, "【ロ．階数】地下"), f.v("building_below"));
+  f.field(in(1, "【ロ．階数】地下"), "building_below");
   if (others.count > 0) f.item(in(2, "（他の建築物）地下"), f.v("other_below"));
   f.item(in(1, "【ハ．構造】"), structureText(f, "structure"));
   f.boxes(in(1, "【ニ．建築基準法第56条第7項の規定による特例の適用の有無】"), {{"slant_special_yes", "有"}, {"slant_special_no", "無"}});
@@ -1432,8 +1442,8 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document, con
              {"article61_quasi_fire_prevention", "準延焼防止建築物"}, {"article61_other", "その他"},
              {"article61_not_applicable", "建築基準法第61条の規定の適用を受けない"}});
     f.head("【8．階数】");
-    f.item(in(1, "【イ．地階を除く階数】"), f.v("building_above"));
-    f.item(in(1, "【ロ．地階の階数】"), f.v("building_below"));
+    f.field(in(1, "【イ．地階を除く階数】"), "building_above");
+    f.field(in(1, "【ロ．地階の階数】"), "building_below");
     f.item(in(1, "【ハ．昇降機塔等の階の数】"), f.v("rooftop_storeys"), Need::IfAny);
     f.item(in(1, "【ニ．地階の倉庫等の階の数】"), f.v("cellar_storeys"), Need::IfAny);
     f.head("【9．高さ】");

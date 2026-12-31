@@ -61,6 +61,8 @@ bool row(app::MainWindow& w, int stage, const QString& title) {
   if (phases->currentRow() == stage - 1) phases->setCurrentRow(stage == 1 ? 1 : 0);
   phases->setCurrentRow(stage - 1);
   auto* checks = w.findChild<QTreeWidget*>(QStringLiteral("permitWorkflowChecks"));
+  // Read on the side where it takes more than 2 s (a machine with other work): waited for.
+  for (int i = 0; i < 300 && !(checks->topLevelItemCount() > 0 && checks->isEnabled()); ++i) QTest::qWait(100);
   for (int i = 0; i < checks->topLevelItemCount(); ++i)
     if (checks->topLevelItem(i)->text(0).startsWith(title)) {
       checks->setCurrentItem(checks->topLevelItem(i));

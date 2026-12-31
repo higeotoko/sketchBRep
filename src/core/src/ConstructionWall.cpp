@@ -2198,7 +2198,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (!f.contains(key) || !f.at(key).is_number()) continue;
           if (!wind) {
             wind = json::array();
-            const std::string made = d.kept<std::string>("wall_quantity_wind", [&] {
+            const std::string made = d.keptButDevices<std::string>("wall_quantity_wind", [&] {
               const auto r = structureAssist(d);
               return r ? *r : std::string();
             });
@@ -2397,6 +2397,6 @@ std::string wallQuantityCsv(const std::string& report) {
 // the day the table's age is read on), as check_structure, check_frame's LAT rows, the N values and add_bearing_wall ask
 // it again of the same state.
 Result<std::string> checkWallQuantity(const doc::Document& d, const std::string& options) {
-  return d.kept<Result<std::string>>("wall_quantity:" + options, [&] { return checkWallQuantityMade(d, options); });
+  return d.keptButDevices<Result<std::string>>("wall_quantity:" + options, [&] { return checkWallQuantityMade(d, options); });
 }
 }  // namespace sbr::construction

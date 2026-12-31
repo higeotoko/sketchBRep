@@ -407,7 +407,7 @@ double columnLiveMoreKn(const ColumnLive& live, double seismicNm2, double floorM
   return kn;
 }
 std::vector<ColumnRow> columnRows(const Document& document) {
-  return document.kept<std::vector<ColumnRow>>("column_rows", [&] { return columnRowsMade(document); });
+  return document.keptButDevices<std::vector<ColumnRow>>("column_rows", [&] { return columnRowsMade(document); });
 }
 static std::vector<ColumnRow> columnRowsMade(const Document& document) {
   std::vector<ColumnRow> out;

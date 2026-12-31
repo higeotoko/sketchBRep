@@ -19,7 +19,8 @@ namespace {
 // The window with `field` (may be null) and the source line; OK only with a source when `needSource`.
 std::optional<SourcedValue> run(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel, QWidget* field,
                                 const QString& sourceLabel, const QString& previousSource, bool needSource,
-                                const std::function<void(SourcedValue&)>& read, int noSourceFor = -1) {
+                                const std::function<void(SourcedValue&)>& read, int noSourceFor = -1,
+                                const std::optional<SameAs>& same = std::nullopt) {
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("sourcedValueDialog"));
   dialog.setWindowTitle(title);
@@ -30,6 +31,13 @@ std::optional<SourcedValue> run(QWidget* parent, const QString& title, const QSt
     form->addRow(words);
   }
   if (field) form->addRow(valueLabel, field);
+  QPushButton* take = nullptr;
+  if (same) {
+    take = new QPushButton(same->words);
+    take->setObjectName(QStringLiteral("sourcedValueSame"));
+    take->setAutoDefault(false);
+    form->addRow(QString(), take);
+  }
   auto* source = new QLineEdit(previousSource);
   source->setObjectName(QStringLiteral("sourcedValueSource"));
   source->setPlaceholderText(QObject::tr("例：測量図（令和8年1月）・都市計画図"));
@@ -43,6 +51,11 @@ std::optional<SourcedValue> run(QWidget* parent, const QString& title, const QSt
   why->setWordWrap(true);
   form->addRow(why);
   auto* choice = qobject_cast<QComboBox*>(field);
+  if (take && choice)
+    QObject::connect(take, &QPushButton::clicked, &dialog, [choice, source, given = *same] {
+      choice->setCurrentIndex(given.choice);
+      if (source->text().trimmed().isEmpty()) source->setText(given.source);
+    });
   const auto enable = [ok, why, needSource, source, choice, noSourceFor] {
     const bool ready = !needSource || !source->text().trimmed().isEmpty() || (choice && choice->currentIndex() == noSourceFor);
     ok->setEnabled(ready);
@@ -70,13 +83,14 @@ std::optional<SourcedValue> askSource(QWidget* parent, const QString& title, con
 
 std::optional<SourcedValue> askChoiceWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,
                                                 const QStringList& labels, int current, const QString& sourceLabel,
-                                                const QString& previousSource, bool needSource, int noSourceFor) {
+                                                const QString& previousSource, bool needSource, int noSourceFor,
+                                                const std::optional<SameAs>& same) {
   auto* box = new QComboBox;
   box->setObjectName(QStringLiteral("sourcedValueChoice"));
   box->addItems(labels);
   box->setCurrentIndex(std::clamp(current, 0, static_cast<int>(labels.size()) - 1));
   return run(parent, title, what, valueLabel, box, sourceLabel, previousSource, needSource,
-             [box](SourcedValue& out) { out.choice = box->currentIndex(); }, noSourceFor);
+             [box](SourcedValue& out) { out.choice = box->currentIndex(); }, noSourceFor, same);
 }
 
 std::optional<SourcedValue> askNumberWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,

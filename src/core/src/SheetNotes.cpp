@@ -908,7 +908,7 @@ std::vector<std::string> coverNotes(const Document& document) {
 std::vector<draw::ViewSpec> windAreaViews(const Document& document) {
   const json calc = json::parse(document.settings().wallCalculation, nullptr, false);
   if (!calc.is_object() || !calc.contains("floors") || !calc.at("floors").is_array() || calc.at("floors").empty()) return {};
-  const std::string made = document.kept<std::string>("wall_quantity_wind", [&] {
+  const std::string made = document.keptButDevices<std::string>("wall_quantity_wind", [&] {
     const auto r = construction::structureAssist(document);
     return r ? *r : std::string();
   });
@@ -934,7 +934,7 @@ static std::vector<WindAreaDrawing> windAreas(const Document& document, double s
   // before): the part above FL+1.35 m).
   json assist;
   // (Lane perf4: as the wall quantity's check keeps it.)
-  const std::string made = document.kept<std::string>("wall_quantity_wind", [&] {
+  const std::string made = document.keptButDevices<std::string>("wall_quantity_wind", [&] {
     const auto r = construction::structureAssist(document);
     return r ? *r : std::string();
   });
@@ -1078,7 +1078,7 @@ static std::vector<WindAreaDrawing> windAreas(const Document& document, double s
 
 std::vector<WindAreaShortfall> windAreaShortfalls(const Document& document) {
   if (document.settings().wallCalculation == "{}") return {};
-  return document.kept<std::vector<WindAreaShortfall>>("wind_area_shortfalls", [&] {
+  return document.keptButDevices<std::vector<WindAreaShortfall>>("wind_area_shortfalls", [&] {
     std::vector<WindAreaShortfall> out;
     const auto made = construction::checkWallQuantity(document);
     if (!made) return out;

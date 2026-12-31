@@ -2053,11 +2053,26 @@ void MainWindow::buildMenus() {
                              tr("工業系（準工業、工業、工業専用）"), tr("商業系・指定なし（近隣商業、商業、用途地域の指定のない区域）"),
                              tr("未入力にする")};
     const int now = std::max(0, static_cast<int>(codes.indexOf(attribute("use_zone"))));
+    // Lane blankwalk2 (S5): the 用途地域 of the 計画概要 (or of the height limits) is in one of the three groups.
+    std::optional<SameAs> same;
+    const auto outlined = doc::projectOutline(modeler_.document());
+    const auto heights = doc::siteHeightConditions(modeler_.document());
+    const auto district = outlined.find("use_district");
+    const bool inOutline = district != outlined.end() && !district->second.empty();
+    if (const std::string code = inOutline ? district->second : heights.zone; !code.empty())
+      for (const auto& [zoneCode, zoneName] : doc::heightZoneChoices())
+        if (zoneCode == code) {
+          const int group = code == "quasi_industrial" || code == "industrial" || code == "exclusive_industrial" ? 1
+                            : code == "neighborhood_commercial" || code == "commercial" || code == "none" ? 2 : 0;
+          const auto noted = outlined.find("source");
+          same = SameAs{(inOutline ? tr("計画概要と同じにする（%1）") : tr("高さ制限の条件と同じにする（%1）")).arg(QString::fromStdString(zoneName)), group,
+                        QString::fromStdString(!inOutline ? heights.source : noted == outlined.end() ? std::string() : noted->second)};
+        }
     // Lane persona1b (F-06): the group and its source in one window.
     const auto given = askChoiceWithSource(this, tr("用途地域の区分"), tr("採光補正係数の式（施行令 第 20 条 2 項 1〜3 号）を選ぶ区分です。"),
                                            tr("区分"), labels, attribute("use_zone").isEmpty() ? 3 : now,  // lane uxreview2: OK registered 住居系 nobody had chosen
                                            tr("確認に使った資料（都市計画図など）"), attribute("use_zone_source"), true,
-                                           static_cast<int>(codes.size()) - 1);  // lane trialwalk1: refused after it had closed
+                                           static_cast<int>(codes.size()) - 1, same);  // lane trialwalk1: refused after it had closed
     if (!given) return;
     const QString zone = codes.at(given->choice);
     const QString source = zone.isEmpty() ? QString() : given->source;
@@ -5598,9 +5613,8 @@ void MainWindow::clickedInView() {
     auto* stages = findChild<PanelDock*>(QStringLiteral("permitWorkflowDock"));
     if (!stages || stages->isHidden() || stages->isFloating()) {
       stagesBehind_ = false;
-    } else if (!selection_.empty() && stages->inFront() && rightColumn_->workInFront()) {
-      rightColumn_->showAttributes();
-      stagesBehind_ = true;
+      // Lane blankwalk2 (S2, the owner's choice): with the stages in front they stay there; the line at their foot names what
+      // is picked and has 「属性を見る」. (The attributes came in front, and the stage's row had to be found again.)
     } else if (selection_.empty() && stagesBehind_) {
       stages->raise();
       stagesBehind_ = false;
@@ -9775,11 +9789,24 @@ bool MainWindow::save() {
   return saveFile(currentPath_);
 }
 
+// Lane blankwalk2 (S36): the project's name (計画概要の工事名) as the first file name, without what a file name cannot have.
+QString MainWindow::firstFileName() const {
+  const auto given = doc::projectOutline(modeler_.document());
+  const auto it = given.find("project_name");
+  QString name = it == given.end() ? QString() : QString::fromStdString(it->second);
+  static const QRegularExpression refused(QStringLiteral("[\\x00-\\x1f\\\\/:*?\"<>|]"));
+  name.replace(refused, QStringLiteral("_"));
+  name = name.trimmed();
+  while (name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' '))) name.chop(1);
+  return name.isEmpty() ? QString() : name + QStringLiteral(".sbr");
+}
+
 bool MainWindow::saveAs() {
   QString start = currentPath_;
   if (start.isEmpty()) {  // lane trialwalk1: the first save began in the app's own folder, gone with the next version of it
     start = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (start.isEmpty() || !QFileInfo(start).isDir()) start = QDir::homePath();
+    if (const QString name = firstFileName(); !name.isEmpty()) start = QDir(start).filePath(name);
   }
   QString path = QFileDialog::getSaveFileName(this, tr("名前を付けて保存"), start,
                                               tr("SketchBRep (*.sbr)"));
@@ -10399,7 +10426,7 @@ void MainWindow::showSiteRoadDialog() {
   kind->setObjectName(QStringLiteral("siteRoadKind"));
   auto* source = new QLineEdit(QString::fromStdString(road.source));
   source->setObjectName(QStringLiteral("siteRoadSource"));
-  auto addLength = [&](const QString& label, const char* name, double valueMm) {
+  auto addLength = [&](const QString& label, const char* name, double valueMm, QWidget* beside = nullptr) {
     auto* field = new NumberSpinBox(NumberSpinBox::Kind::Plain);
     field->setObjectName(QString::fromLatin1(name));
     field->setDecimals(3);
@@ -10407,7 +10434,16 @@ void MainWindow::showSiteRoadDialog() {
     field->setSuffix(QStringLiteral(" m"));
     field->setSpecialValueText(tr("未入力"));
     field->setValue(valueMm / 1000.0);
-    form->addRow(label, field);
+    if (!beside) {
+      form->addRow(label, field);
+      return field;
+    }
+    auto* both = new QWidget;
+    auto* line = new QHBoxLayout(both);
+    line->setContentsMargins(0, 0, 0, 0);
+    line->addWidget(field, 1);
+    line->addWidget(beside);
+    form->addRow(label, both);
     return field;
   };
   form->addRow(tr("道路種別"), kind);
@@ -10416,7 +10452,21 @@ void MainWindow::showSiteRoadDialog() {
   form->addRow(kindNote);
   auto* width = addLength(tr("幅員"), "siteRoadWidth", road.widthMm);
   if (road.widthMm <= 200e3) width->setMaximum(200);  // lane lawsafe1: as Modeler::setSiteRoad
-  auto* frontage = addLength(tr("接道長（確認した値）"), "siteRoadFrontage", road.frontageMm);
+  // Lane blankwalk2 (S4): the side's own length in faint letters beside the field; a press writes it (never by itself: the
+  // length checked may be less, where a neighbour's land or a ditch lies between).
+  const double side = std::round((*edge)[0].Distance((*edge)[1])) / 1000.0;
+  auto* sideLength = new QToolButton;
+  sideLength->setObjectName(QStringLiteral("siteRoadFrontageSide"));
+  sideLength->setAutoRaise(true);
+  sideLength->setText(tr("辺の長さ %1 m を入れる").arg(side, 0, 'f', 3));
+  sideLength->setToolTip(tr("敷地のこの辺の長さです。全部が道路に接している事を確かめてから押します"));
+  {
+    QPalette faint = sideLength->palette();
+    faint.setColor(QPalette::ButtonText, faint.color(QPalette::PlaceholderText));
+    sideLength->setPalette(faint);
+  }
+  auto* frontage = addLength(tr("接道長（確認した値）"), "siteRoadFrontage", road.frontageMm, sideLength);
+  connect(sideLength, &QToolButton::clicked, frontage, [frontage, side] { frontage->setValue(side); });
   // Lane auditfix1 (審査 A-3): the road surface's height at its centre (model Z), written on the site plan and the sections.
   auto* surface = new QLineEdit(road.surfaceZ ? QString::number(*road.surfaceZ, 'g', 10) : QString());
   surface->setObjectName(QStringLiteral("siteRoadSurfaceZ"));
@@ -10847,14 +10897,17 @@ void MainWindow::showPermitWorkflow() {
       }
       case Action::DrawInPlan: {
         // A stair starts on the lowest floor, a roof on the highest level (軒高): their plan, then the tool.
+        // Lane blankwalk2: "tool\nlevel": that level's plan.
         const doc::FloorLevel* at = nullptr;
-        const bool roof = target == QStringLiteral("roof");
+        const QString what = target.section(QLatin1Char('\n'), 0, 0), named = target.section(QLatin1Char('\n'), 1);
+        const bool roof = what == QStringLiteral("roof");
         for (const doc::FloorLevel& level : modeler_.document().settings().levels)
-          if (roof ? !at || level.elevation > at->elevation
+          if (!named.isEmpty() ? QString::fromStdString(level.name) == named : roof ? !at || level.elevation > at->elevation
                    : doc::floorLevelStorey(level.name) > 0 && (!at || level.elevation < at->elevation))
             at = &level;
         if (at) showPlanAt(at->elevation, QString::fromStdString(at->name));
-        activateTool(roof ? ToolId::Roof : ToolId::Stair);
+        activateTool(roof ? ToolId::Roof : what == QStringLiteral("wall") ? ToolId::Wall : what == QStringLiteral("room") ? ToolId::Room
+                     : what == QStringLiteral("slab") ? ToolId::Slab : ToolId::Stair);
         break;
       }
       case Action::Zone: trigger("siteZoneAction"); break;  // docs/206
@@ -11161,7 +11214,42 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
       }
     }
     auto* name = new QLabel(QString::fromStdString(f.label));
-    sections[section]->addRow(name, editor);
+    // Lane blankwalk2 (S6): the supervisor is mostly the designer: written over from there with one press, never by itself.
+    if (f.key == "form_supervisor_name") {
+      auto* sameAsDesigner = new QPushButton(tr("設計者と同じ"));
+      sameAsDesigner->setObjectName(QStringLiteral("projectOutlineSupervisorSame"));
+      sameAsDesigner->setToolTip(tr("設計者のタブの氏名・資格・登録・事務所・連絡先を、この下の欄に写します（工事と照合する設計図書は写しません）"));
+      sameAsDesigner->setAutoDefault(false);
+      connect(sameAsDesigner, &QPushButton::clicked, &dialog, [&dialog] {
+        for (const doc::ProjectOutlineField& from : doc::projectOutlineFields()) {
+          if (from.key.rfind("form_designer_", 0) != 0 || from.key == "form_designer_documents") continue;
+          const QString what = QString::fromStdString(from.key).mid(14);
+          QWidget* a = dialog.findChild<QWidget*>(QStringLiteral("projectOutline_form_designer_") + what);
+          QWidget* b = dialog.findChild<QWidget*>(QStringLiteral("projectOutline_form_supervisor_") + what);
+          if (auto *la = qobject_cast<QLineEdit*>(a), *lb = qobject_cast<QLineEdit*>(b); la && lb) lb->setText(la->text());
+          if (auto *ca = qobject_cast<QComboBox*>(a), *cb = qobject_cast<QComboBox*>(b); ca && cb)
+            cb->setCurrentIndex(std::max(0, cb->findData(ca->currentData())));
+        }
+      });
+      sections[section]->addRow(QString(), sameAsDesigner);
+    }
+    // Lane blankwalk2 (S5): the 用途地域 given for the height limits.
+    if (const std::string zone = f.key == "use_district" ? doc::siteHeightConditions(modeler_.document()).zone : std::string(); !zone.empty() && zone != now.toStdString()) {
+      auto* box = qobject_cast<QComboBox*>(editor);
+      auto* both = new QWidget;
+      auto* line = new QHBoxLayout(both);
+      line->setContentsMargins(0, 0, 0, 0);
+      line->addWidget(editor, 1);
+      const int at = box->findData(QString::fromStdString(zone));
+      auto* take = new QPushButton(tr("高さ制限の条件と同じにする（%1）").arg(box->itemText(at)));
+      take->setObjectName(QStringLiteral("projectOutlineZoneSame"));
+      take->setAutoDefault(false);
+      connect(take, &QPushButton::clicked, box, [box, at] { box->setCurrentIndex(at); });
+      line->addWidget(take);
+      sections[section]->addRow(name, both);
+    } else {
+      sections[section]->addRow(name, editor);
+    }
     editors.emplace_back(f.key, editor);
     if (!f.optional) needed->push_back({QString::fromStdString(f.label), section, editor, name});
     if (!focusKey.isEmpty() && focusKey == QString::fromStdString(f.key)) {

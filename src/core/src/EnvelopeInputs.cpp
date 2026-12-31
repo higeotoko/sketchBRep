@@ -1187,7 +1187,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
 
 // Lane perf4: read for every plan with an earth floor and for the envelope's own tables (Document::kept).
 EnvelopeInputs envelopeInputs(const Document& document) {
-  return document.kept<EnvelopeInputs>("envelope_inputs", [&] { return envelopeInputsMade(document); });
+  return document.keptButDevices<EnvelopeInputs>("envelope_inputs", [&] { return envelopeInputsMade(document); });
 }
 
 namespace {

@@ -111,6 +111,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   QMenu* buildContextMenu(const QPoint& pos);
   // Help > About: logo, version, what it is built on.
   void showAbout();
+  QString firstFileName() const;  // lane blankwalk2: what 名前を付けて保存 begins with (empty: no project name yet)
   // ヘルプ (docs/51): the help window at a topic (empty: where it was), the
   // bug report dialog, and the note after a crash (with its report files).
   void showHelp(const QString& topic = QString());

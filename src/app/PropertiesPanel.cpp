@@ -1658,6 +1658,24 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         form_->addRow(label, spin);
       };
       size(tr("幅"), "width", stair->spec.width, 300, tr("階段の幅（描いた線の両側に半分ずつ）"));
+      {
+        // docs/116: handrails, looking up the stair. Lane blankwalk2 (S16): beside the width, as the law asks for one (令第25条).
+        auto* rail = new QComboBox;
+        rail->setObjectName(QStringLiteral("stairHandrail"));
+        rail->addItem(tr("なし"), QStringLiteral("none"));
+        rail->addItem(tr("左"), QStringLiteral("left"));
+        rail->addItem(tr("右"), QStringLiteral("right"));
+        rail->addItem(tr("両側"), QStringLiteral("both"));
+        rail->setCurrentIndex(std::max(0, rail->findData(QString::fromStdString(stair->spec.handrail))));
+        rail->setToolTip(tr("上りの向きに見て、左・右。段の先から上へ測った高さに、丸い手すり（径 35）を付けます"));
+        rail->setEnabled(!o->locked);
+        connect(rail, &QComboBox::activated, this, [this, id, rail] {
+          emit stairEdited(id, QStringLiteral("handrail"), 0.0, rail->currentData().toString());
+        });
+        form_->addRow(tr("手すり"), rail);
+        if (stair->spec.handrail != "none")
+          size(tr("手すりの高さ"), "handrail_height", stair->spec.handrailHeight, 600, tr("段の先から手すりの上まで（600〜1200）"));
+      }
       size(tr("上がる高さ"), "rise", stair->spec.rise, 100, tr("下の階の床から、上の階の床まで"));
       auto* risers = new QSpinBox;
       risers->setObjectName(QStringLiteral("stairRisers"));
@@ -1718,24 +1736,6 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           if (std::abs(sweep->value() - initial) > 1e-9) emit stairEdited(id, QStringLiteral("sweep"), sweep->value(), QString());
         });
         form_->addRow(tr("回る角度"), sweep);
-      }
-      {
-        // docs/116: handrails, looking up the stair.
-        auto* rail = new QComboBox;
-        rail->setObjectName(QStringLiteral("stairHandrail"));
-        rail->addItem(tr("なし"), QStringLiteral("none"));
-        rail->addItem(tr("左"), QStringLiteral("left"));
-        rail->addItem(tr("右"), QStringLiteral("right"));
-        rail->addItem(tr("両側"), QStringLiteral("both"));
-        rail->setCurrentIndex(std::max(0, rail->findData(QString::fromStdString(stair->spec.handrail))));
-        rail->setToolTip(tr("上りの向きに見て、左・右。段の先から上へ測った高さに、丸い手すり（径 35）を付けます"));
-        rail->setEnabled(!o->locked);
-        connect(rail, &QComboBox::activated, this, [this, id, rail] {
-          emit stairEdited(id, QStringLiteral("handrail"), 0.0, rail->currentData().toString());
-        });
-        form_->addRow(tr("手すり"), rail);
-        if (stair->spec.handrail != "none")
-          size(tr("手すりの高さ"), "handrail_height", stair->spec.handrailHeight, 600, tr("段の先から手すりの上まで（600〜1200）"));
       }
       {
         // docs/128: side boards (ささら桁・側板), looking up the stair.

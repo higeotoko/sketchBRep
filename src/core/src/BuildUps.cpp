@@ -301,7 +301,7 @@ std::string floorBoardsOf(const Document& document, const Object& slab) {
 }
 
 BuildUps buildUps(const Document& document) {  // lane perf7: worked out once while the model stays
-  return document.kept<BuildUps>("build_ups", [&] { return buildUpsMade(document); });
+  return document.keptButDevices<BuildUps>("build_ups", [&] { return buildUpsMade(document); });
 }
 
 draw::Table buildUpTable(const Document& document) {

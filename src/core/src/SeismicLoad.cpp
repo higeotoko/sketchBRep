@@ -589,10 +589,10 @@ const std::vector<SeismicOtherPart>& seismicOtherParts() {
 }
 
 SeismicForce seismicForce(const Document& document) {
-  return document.kept<SeismicForce>("seismic_force", [&] { return study(document).force; });
+  return document.keptButDevices<SeismicForce>("seismic_force", [&] { return study(document).force; });
 }
 std::string seismicForceReport(const Document& document) {
-  return document.kept<std::string>("seismic_force_report", [&] { return study(document).report.dump(); });
+  return document.keptButDevices<std::string>("seismic_force_report", [&] { return study(document).report.dump(); });
 }
 
 Result<std::string> seismicInputsText(const std::string& current, const std::string& change) {

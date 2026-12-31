@@ -122,7 +122,7 @@ AxisView viewAlong(const construction::WindBodies& b, int along) {
 }
 
 std::shared_ptr<const Views> viewsOf(const Document& document) {
-  return document.kept<std::shared_ptr<const Views>>("wind_faces", [&] {
+  return document.keptButDevices<std::shared_ptr<const Views>>("wind_faces", [&] {
     auto out = std::make_shared<Views>();
     const construction::WindBodies bodies = construction::windBodies(document, kCell);
     if (bodies.bodies.empty()) return std::shared_ptr<const Views>(out);

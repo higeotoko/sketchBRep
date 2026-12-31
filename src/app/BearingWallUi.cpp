@@ -18,7 +18,9 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cmath>
 #include <map>
+#include <set>
 #include <optional>
 #include <vector>
 #include <Bnd_Box.hxx>
@@ -261,6 +263,42 @@ class TickRows : public QObject {
 };
 }  // namespace
 
+// Lane blankwalk2 (S21): how much of each direction the storeys of these places have now and need, as told after a wall is put in.
+static QString quantityWords(const doc::Document& document, const json& saved, const json& intervals) {
+  std::set<std::string> floors;
+  for (const auto& i : intervals) {
+    const int storey = i.value("args", json::object()).value("storey", i.value("storey", 0));
+    if (storey >= 1 && static_cast<std::size_t>(storey) <= saved.at("floors").size())
+      floors.insert(saved.at("floors")[static_cast<std::size_t>(storey - 1)].value("id", std::string()));
+  }
+  const auto checked = construction::checkWallQuantity(document);
+  if (!checked) return {};
+  QStringList lines;
+  const json report = json::parse(*checked);
+  for (const auto& row : report.value("rows", json::array())) {
+    if (!floors.count(row.value("floor", std::string()))) continue;
+    // Before the first wall is put in the walls are not yet said to be complete, and the check leaves the length open: here what is
+    // counted so far is told, with a word where some are left out.
+    const bool open = !row.value("existing_m", json()).is_number();
+    const json have = open ? row.value("known_existing_m", json()) : row.at("existing_m"), need = row.value("required_m", json());
+    const QString what = MainWindow::tr("%1 %2 方向").arg(QString::fromStdString(row.value("name", row.value("floor", std::string()))),
+                                                       QString::fromStdString(row.value("direction", std::string())));
+    const QString now = have.is_number() ? MainWindow::tr("%1 m").arg(have.get<double>(), 0, 'f', 2) : MainWindow::tr("未評価");
+    if (!need.is_number()) {
+      lines << MainWindow::tr("%1：今 %2／必要な長さは未評価（「木造の壁量」の入力が足りません）").arg(what, now);
+      continue;
+    }
+    QString line = MainWindow::tr("%1：今 %2／必要 %3 m").arg(what, now).arg(need.get<double>(), 0, 'f', 2);
+    if (have.is_number()) {
+      const double more = need.get<double>() - have.get<double>();
+      line += more > 0.0 ? MainWindow::tr("（あと %1 m）").arg(std::ceil(more * 100.0 - 1e-6) / 100.0, 0, 'f', 2) : MainWindow::tr("（長さは足りています）");
+    }
+    if (open && row.contains("walls_left_out")) line += MainWindow::tr("（未評価の耐力壁は入れていません）");
+    lines << line;
+  }
+  return lines.join(QLatin1Char('\n'));
+}
+
 void MainWindow::showBearingWallDialog() {
   std::vector<doc::ObjectId> chosen = selection();
   json choices = construction::bearingWallChoices(modeler_, chosen);
@@ -346,6 +384,12 @@ void MainWindow::showBearingWallDialog() {
   // Lane trialwalk2: the kind put in last time (the storey above mostly takes the same).
   if (const int last = rows.kind->findData(property("lastBearingWallKind")); last >= 0) rows.kind->setCurrentIndex(last);
   form->addRow(verified);
+  if (const QString now = quantityWords(modeler_.document(), saved, choices.at("intervals")); !now.isEmpty()) {
+    auto* quantity = new QLabel(now, &dialog);
+    quantity->setObjectName(QStringLiteral("bearingWallDialogQuantity"));
+    quantity->setWordWrap(true);
+    form->insertRow(0, tr("今の壁量"), quantity);
+  }
   layout->addLayout(form);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   buttons->button(QDialogButtonBox::Ok)->setText(tr("入れる"));

@@ -1229,7 +1229,7 @@ json roofsFollowed(const doc::Document& document, const std::vector<RoofFollowed
 }
 
 std::vector<FrameOffRoof> framesOffTheirRoofs(const doc::Document& document) {
-  return document.kept<std::vector<FrameOffRoof>>("roofux1fix:frames_off_their_roofs", [&] {
+  return document.keptButDevices<std::vector<FrameOffRoof>>("roofux1fix:frames_off_their_roofs", [&] {
     std::vector<FrameOffRoof> out;
     for (const doc::Object& o : document.objects()) {
       const auto* group = std::get_if<doc::GroupNode>(&o.recipe.base);
