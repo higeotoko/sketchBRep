@@ -38,6 +38,7 @@ struct SashSolidsAsk {
   double trimThick = 25;
   int panels = 2;         // of a 引違い: 2, or 4 (the middle two nearer to the room, their stiles against each other)
   bool hingeLeft = true;  // a hinged leaf's hinge, as seen from the room
+  double grip = 950;      // of a door, over the frame's foot
   SashForm form = SashForm::Outer;
   // How far the wall's hole stands inside the frame's outline (0: the wall is cut to the outer size), and the wall's outer
   // face from the frame's room face.

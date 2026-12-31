@@ -18,6 +18,7 @@
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -139,6 +140,8 @@ TopoDS_Shape plate(double x0, double x1, double y0, double y1, double z0, double
   BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(0, y1 - y0, 0));
   return prism.IsDone() ? prism.Shape() : TopoDS_Shape();
 }
+// An upright pin.
+TopoDS_Shape pinOf(double x, double y, double r, double z0, double z1) { return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y, z0), gp_Dir(0, 0, 1)), r, z1 - z0).Shape(); }
 // The half disc of a クレセント, towards the other leaf (-x).
 TopoDS_Shape crescentRim(double c, double z, double y0, double y1) {
   constexpr double r = 24;
@@ -291,9 +294,8 @@ struct Maker {
         if (p.role == SashRole::Glass || p.role == SashRole::Trim) continue;
         const double size = std::abs(areaOf(p.outline));
         if (ask.form != SashForm::Whole && (p.role == SashRole::Gasket || p.role == SashRole::Spacer || p.role == SashRole::Other || p.material == SashMaterial::Foam || size < 40.0)) continue;
-        if (p.side == SashSide::Middle && !ofUpright && p.leaf >= 0 && ask.sash.way == SashWay::EntranceDoor) continue;  // the leaf of itself (slab)
+        if (p.role == SashRole::Leaf && ask.sash.way == SashWay::EntranceDoor) continue;  // the leaf of itself (slab)
         if (ofUpright) {
-          if (ask.sash.way == SashWay::EntranceDoor && p.role == SashRole::Leaf) continue;
           put(p, true, reach(p, SashSide::Low), level.span - reach(p, SashSide::High));
         } else {
           const auto [z0, z1] = height(p);
@@ -344,10 +346,14 @@ struct Maker {
   }
   void slab() {
     if (ask.sash.way != SashWay::EntranceDoor) return;
+    // The skins, the frame round the edge and the core as one body.
     const auto leafOf = [](const SashSection& s) {
       Box2 b;
       for (const SashProfile& p : s.profiles)
-        if (p.role == SashRole::Leaf && p.material == SashMaterial::Steel) b = boxOf(p.outline);
+        if (p.role == SashRole::Leaf) {
+          const Box2 q = boxOf(p.outline);
+          b.a0 = std::min(b.a0, q.a0), b.a1 = std::max(b.a1, q.a1), b.d0 = std::min(b.d0, q.d0), b.d1 = std::max(b.d1, q.d1);
+        }
       return b;
     };
     const Box2 x = leafOf(level), z = leafOf(upright);
@@ -541,17 +547,27 @@ struct Maker {
     } else if (way == SashWay::GlassDoor || way == SashWay::EntranceDoor) {
       const LeafBox l = leafBox(0);
       if (!l.ok() || l.z1 < 1100.0) return;
-      const double way2 = ask.hingeLeft ? -1.0 : 1.0, edge = ask.hingeLeft ? l.x1 : l.x0, c = edge + way2 * 40.0, z = 950.0;
+      const double way2 = ask.hingeLeft ? -1.0 : 1.0, inset = sashGripInset(way), c = ask.hingeLeft ? level.span - inset : inset;
+      const double z = std::clamp(ask.grip, 300.0, l.z1 - 400.0);
       const auto span = [](double a, double b) { return std::pair{std::min(a, b), std::max(a, b)}; };
+      // 丁番, at the other side: the pin outside of the leaf's edge.
+      const double pin = ask.hingeLeft ? 10.0 : level.span - 10.0;
+      for (const double at : {l.z0 + 200.0, (l.z0 + l.z1) / 2, l.z1 - 200.0})
+        fitment(SashFitment::Handle, 0, ask.form == SashForm::Exchange ? block(pin - 6.5, pin + 6.5, l.outside + 1.5, l.outside + 14.5, at - 50, at + 50)
+                                                                      : pinOf(pin, l.outside + 8.0, 6.5, at - 50, at + 50));
       for (const bool room : {true, false}) {
         const double at = room ? l.room : l.outside, s = room ? -1.0 : 1.0;
-        if (way == SashWay::EntranceDoor && !room) {  // a long pull outside
-          const auto [g0, g1] = span(at + s * 45, at + s * 65);
-          const auto [n0, n1] = span(at, at + s * 45);
-          fitment(SashFitment::Handle, 0, plate(c - 12, c + 12, g0, g1, z - 350, z + 350, 12));
-          for (const double e : {z - 320, z + 320}) fitment(SashFitment::Handle, 0, plate(c - 9, c + 9, n0, n1, e - 9, e + 9, 9));
-          const auto [k0, k1] = span(at, at + s * 6);  // the lock beside it
-          fitment(SashFitment::Handle, 0, plate(c - 18, c + 18, k0, k1, z + 380, z + 450, 18));
+        if (way == SashWay::EntranceDoor) {  // a bar on both sides, the lock over it (outside its cylinder, in the room the turn)
+          const auto [g0, g1] = span(at + s * 26, at + s * 46);
+          const auto [n0, n1] = span(at, at + s * 26);
+          fitment(SashFitment::Handle, 0, plate(c - 13, c + 13, g0, g1, z - 170, z + 170, 13));
+          for (const double e : {z - 140, z + 140}) fitment(SashFitment::Handle, 0, plate(c - 6, c + 6, n0, n1, e - 6, e + 6, 6));
+          const auto [k0, k1] = span(at, at + s * 6);
+          fitment(SashFitment::Handle, 0, plate(c - 22, c + 22, k0, k1, z + 248, z + 292, 22));
+          if (room) {
+            const auto [t0, t1] = span(at + s * 6, at + s * 24);
+            fitment(SashFitment::Handle, 0, plate(c - 5, c + 5, t0, t1, z + 254, z + 286, 5));
+          }
           continue;
         }
         if (ask.form == SashForm::Exchange) {
@@ -602,7 +618,7 @@ std::string keyOf(const SashSolidsAsk& a) {
   for (const double p : a.sash.panes) number(p);
   k += "/";
   for (const double g : a.sash.gaps) number(g);
-  number(a.panels);
+  number(a.panels), number(a.grip);
   return k + "/" + a.sash.family + "/" + a.sash.frame + "/" + a.sash.use;
 }
 }  // namespace

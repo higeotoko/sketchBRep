@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Region.h"
+#include "sbr/doc/SashSolids.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 
@@ -998,7 +999,7 @@ bool BayWindowFronts::adjust(const ObjectId& host, Modeler::OpeningInfo& o) cons
   return true;
 }
 
-std::vector<draw::FittingSolid> bayWindowFittings(const Document& document, const std::set<std::string>* only) {
+std::vector<draw::FittingSolid> bayWindowFittings(const Document& document, const std::set<std::string>* only, draw::FittingUse use) {
   std::vector<draw::FittingSolid> out;
   for (const BayWindowInfo& b : bayWindowsIn(document)) {
     if (only ? !(only->count(b.spec.host) || only->count(b.id)) : !document.isVisible(b.id)) continue;
@@ -1008,6 +1009,14 @@ std::vector<draw::FittingSolid> bayWindowFittings(const Document& document, cons
       const double w = p.a.Distance(p.b), h = p.height, t = p.thickness, z0 = p.a.Z();
       if (w <= 2 * kFrame + 10 || h <= 2 * kFrame + 10) continue;
       const gp_Vec dir = gp_Vec(p.a, p.b).Normalized(), in(p.inward);
+      // Lane sashmodel1: a FIX put together from the sash's section, as the walls' windows are; too small for one: boxes.
+      SashSolidsAsk ask;
+      ask.sash.way = SashWay::Fixed, ask.sash.W = w, ask.sash.H = h;
+      const double fin = std::min(34.0, t / 4), room = t - fin - draw::kSashFin;
+      ask.wallFace = draw::kSashFin + fin, ask.trimInto = room > 5.0 ? room + 10.0 : 0.0;
+      draw::sashFor(use, ask);
+      const gp_Vec right = gp_Vec(0, 0, 1).Crossed(in);  // as seen from the room
+      if (draw::putSash(ask, (right.Dot(dir) > 0 ? p.a : p.b).Translated(in * (fin + draw::kSashFin)), right, b.spec.host, b.openingId, out)) continue;
       const auto box = [&](double s0, double s1, double za, double zb, double d0, double d1) {
         std::vector<gp_Pnt> q;
         for (const auto& [s, d] : {std::pair{s0, d0}, std::pair{s1, d0}, std::pair{s1, d1}, std::pair{s0, d1}}) {

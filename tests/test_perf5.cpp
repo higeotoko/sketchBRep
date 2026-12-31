@@ -271,12 +271,12 @@ TEST(Perf5, FittingsWallByWallAreThoseMadeAtOnce) {
     };
     const auto atOnce = textOfAll(draw::fittingSolids(d, &hosts, catalogue), 0);
     std::vector<std::string> byWall;
-    for (const auto& f : bayWindowFittings(d, &hosts)) byWall.push_back(draw::detail::shapeBytes(f.shape));
+    for (const auto& f : bayWindowFittings(d, &hosts, catalogue)) byWall.push_back(draw::detail::shapeBytes(f.shape));
     EXPECT_FALSE(byWall.empty()) << "the bay window's";
     for (const Object& o : d.objects()) {
       if (!hosts.count(o.id) || !o.attributes.count("opening_fittings")) continue;
       const std::set<std::string> alone{o.id};
-      const auto its = textOfAll(draw::fittingSolids(d, &alone, catalogue), bayWindowFittings(d, &alone).size());
+      const auto its = textOfAll(draw::fittingSolids(d, &alone, catalogue), bayWindowFittings(d, &alone, catalogue).size());
       EXPECT_FALSE(its.empty());
       byWall.insert(byWall.end(), its.begin(), its.end());
     }

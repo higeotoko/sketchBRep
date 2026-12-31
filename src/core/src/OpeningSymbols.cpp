@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -449,7 +450,7 @@ double cladding(const doc::Object& wall, double thick) {
 
 // The sash of one opening of an outer wall as solids; false: not one the section tells (the boxes below draw it).
 bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const json& f, const FittingPlace& p, const doc::OpeningSash* chosen,
-            FittingUse use, bool door, const TopoDS_Shape* shown, std::vector<FrameHole>* holes, std::vector<FittingSolid>& out) {
+            FittingUse use, bool door, bool bay, const TopoDS_Shape* shown, std::vector<FrameHole>* holes, std::vector<FittingSolid>& out) {
   const std::string type = f.value("type", std::string());
   if (type != "window" && type != "projected" && type != "sliding_double" && type != "swing_single") return false;
   if (f.value("transom", 0.0) > 0 || (type == "swing_single" && (!door || (f.value("swing", std::string("in")) == "out") != p.outside))) return false;
@@ -465,25 +466,24 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
   ask.sash.toFloor = o.sill < 1.0;
   ask.sash.W = o.width, ask.sash.H = o.height;
   ask.panels = four ? 4 : 2;
-  ask.form = use == FittingUse::Screen         ? doc::SashForm::Outer
-             : use == FittingUse::Exchange     ? doc::SashForm::Exchange
-             : use == FittingUse::SmallDrawing ? doc::SashForm::Small
-             : use == FittingUse::MiddleDrawing ? doc::SashForm::Middle
-                                               : doc::SashForm::Plain;
+  sashFor(use, ask);
   if (product) {
     ask.sash.family = family ? family->id : std::string(), ask.sash.frame = chosen->choice.frame, ask.sash.use = product->use;
     if (!doc::sashGlassOf(chosen->glassText, ask.sash.panes, ask.sash.gaps)) ask.sash.panes = {3, 3}, ask.sash.gaps = {16};
-    if (chosen->choice.size != "outer" && product->w > 0 && product->h > 0 && product->W > product->w && product->H > product->h) {
+    if (!bay && chosen->choice.size != "outer" && product->w > 0 && product->h > 0 && product->W > product->w && product->H > product->h) {
       ask.holeSide = (product->W - product->w) / 2, ask.holeHead = std::min(30.0, product->H - product->h), ask.holeFoot = product->H - product->h - ask.holeHead;
       ask.sash.W += 2 * ask.holeSide, ask.sash.H += ask.holeHead + ask.holeFoot;
     }
   }
-  const double fin = cladding(wall, o.depth);  // from the wall's outside face
-  constexpr double kFin = 52.0, kReveal = 10.0;
-  const double room = o.depth - fin - kFin;    // from the wall's room face to the frame's
-  ask.wallFace = kFin + fin;
+  const double fin = bay ? std::min(34.0, o.depth / 4) : cladding(wall, o.depth);  // from the wall's outside face
+  constexpr double kReveal = 10.0;
+  const double room = o.depth - fin - kSashFin;    // from the wall's room face to the frame's
+  ask.wallFace = kSashFin + fin;
   ask.trimInto = room > 5.0 ? room + f.value("reveal", kReveal) : 0.0;
   ask.trimThick = std::clamp(f.value("frame", 25.0), 10.0, 30.0);
+  // The grip of a door: at the height given, else the usual one over the floor inside.
+  const double given = std::atof(f.value("handle_height", std::string()).c_str());
+  ask.grip = given > 0 ? given : 950.0 - std::min(0.0, o.sill);
   // The frame's room face, its left end as seen from the room, its foot.
   const gp_Vec outward = p.outside ? p.n : -p.n, right = outward.Crossed(gp_Vec(0, 0, 1));
   ask.hingeLeft = !((f.value("hinge", std::string("left")) == "right" ? 1.0 : -1.0) * right.Dot(p.u) > 0);
@@ -507,18 +507,31 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
       ask.holeSide = ask.holeHead = ask.holeFoot = 0, ask.wallMeetsTrim = true;
     }
   }
-  const auto pieces = doc::sashSolids(ask);
-  if (pieces->empty()) return false;
-  const double depth = p.outside ? fin + kFin : room;  // of the frame's room face from the face the opening was cut from
+  const double depth = p.outside ? fin + kSashFin : room;  // of the frame's room face from the face the opening was cut from
   gp_Pnt at = p.face.Translated(-p.n * depth - right * (ask.sash.W / 2));
   at.SetZ(foot);
+  return putSash(ask, at, right, wall.id, o.id, out);
+}
+}  // namespace
+
+void sashFor(FittingUse use, doc::SashSolidsAsk& ask) {
+  ask.form = use == FittingUse::Screen         ? doc::SashForm::Outer
+             : use == FittingUse::Exchange     ? doc::SashForm::Exchange
+             : use == FittingUse::SmallDrawing ? doc::SashForm::Small
+             : use == FittingUse::MiddleDrawing ? doc::SashForm::Middle
+                                               : doc::SashForm::Plain;
+}
+
+bool putSash(const doc::SashSolidsAsk& ask, const gp_Pnt& at, const gp_Vec& right, const doc::ObjectId& host, const std::string& opening, std::vector<FittingSolid>& out) {
+  const auto pieces = doc::sashSolids(ask);
+  if (pieces->empty()) return false;
   gp_Trsf place;
   place.SetTransformation(gp_Ax3(at, gp_Dir(0, 0, 1), gp_Dir(right)), gp_Ax3());
   const TopLoc_Location there(place);
   for (const doc::SashPiece& s : *pieces) {
     FittingSolid made;
     made.shape = s.shape.Moved(there);
-    made.host = wall.id, made.openingId = o.id;
+    made.host = host, made.openingId = opening;
     made.part = s.fitment != doc::SashFitment::None     ? "handle"
                 : s.role == doc::SashRole::Glass        ? "glass"
                 : s.role == doc::SashRole::Trim         ? "trim"
@@ -532,7 +545,6 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
   }
   return true;
 }
-}  // namespace
 
 TopoDS_Shape wallAsShown(const TopoDS_Shape& wall, const std::vector<FrameHole>& holes) {
   TopoDS_Shape out = wall;
@@ -549,7 +561,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
   const bool catalogue = use == FittingUse::Drawing || use == FittingUse::MiddleDrawing || use == FittingUse::SmallDrawing;
   // Lane baywindow: the windows of the bay windows (出窓) the wall openings' fittings do not draw (their sides), and
   // the openings that carry one: their fitting stands at the bay's front.
-  std::vector<FittingSolid> out = doc::bayWindowFittings(d, only);
+  std::vector<FittingSolid> out = doc::bayWindowFittings(d, only, use);
   const doc::BayWindowFronts bays = doc::bayWindowFronts(d);
   for (const auto& host : d.objects()) {
     const auto stored = host.attributes.find("opening_fittings");
@@ -653,10 +665,10 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           fin(-hinge, zi1, hinge, (zi0 + zi1) / 2);
         }
       };
-      if (outerWall && !inBay && !o.shape().raked()) {  // lane sashmodel1
+      if (outerWall && !o.shape().raked()) {  // lane sashmodel1
         const auto its = std::find_if(chosen.begin(), chosen.end(), [&](const doc::OpeningSash& s) { return s.openingId == o.id; });
         const std::size_t before = wider.size();
-        const bool made = sashOf(host, o, *it, place, its == chosen.end() ? nullptr : &*its, use, door, shown.IsNull() ? nullptr : &shown,
+        const bool made = sashOf(host, o, *it, place, its == chosen.end() ? nullptr : &*its, use, door, inBay, shown.IsNull() || inBay ? nullptr : &shown,
                                  shown.IsNull() ? nullptr : &wider, out);
         if (!made) wider.resize(before);
         if (wider.size() > before) {

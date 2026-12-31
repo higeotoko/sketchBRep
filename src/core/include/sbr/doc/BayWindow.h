@@ -166,7 +166,8 @@ struct BayWindowFronts {
 BayWindowFronts bayWindowFronts(const Document& document);
 // The frames and glass of the windows the wall opening's fitting does not draw (the sides; the front of an opening
 // without a fitting). `only`: the hosts drawn (a bay is drawn with its wall or by its own id).
-std::vector<draw::FittingSolid> bayWindowFittings(const Document& document, const std::set<std::string>* only);
+std::vector<draw::FittingSolid> bayWindowFittings(const Document& document, const std::set<std::string>* only,
+                                                 draw::FittingUse use = draw::FittingUse::Screen);
 // The bay's outer outline on the plan for an opening that carries one (world; empty: none): what the 延焼ライン is
 // measured to.
 std::vector<gp_Pnt> bayWindowOutlineAt(const Document& document, const ObjectId& host, const std::string& openingId);

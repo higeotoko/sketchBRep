@@ -9,6 +9,9 @@
 #include "sbr/FrameHole.h"  // lane sashmodel1
 #include "sbr/doc/Document.h"
 
+namespace sbr::doc {
+struct SashSolidsAsk;
+}
 namespace sbr::draw {
 // Door / window fittings of wall openings, drawn as plan symbols (view and drawings).
 // A fitting is {"type": T, ...}:
@@ -97,6 +100,12 @@ FittingColor fittingColor(const std::string& part, const std::string& finish);
 // Who the fittings are made for: the screen; a drawing; a drawing at a small scale (drawingUse); a file for others.
 enum class FittingUse { Screen, Drawing, MiddleDrawing, SmallDrawing, Exchange };
 FittingUse drawingUse(double paperScale);  // 1 : paperScale
+// The sash asked for as fittings of an opening: `at` the foot of its left end as seen from the room, on the frame's room face,
+// `right` along it. false: nothing (too small).
+bool putSash(const doc::SashSolidsAsk& ask, const gp_Pnt& at, const gp_Vec& right, const doc::ObjectId& host, const std::string& opening, std::vector<FittingSolid>& out);
+// How it is made for each use, and how deep its fin stands from the frame's room face.
+void sashFor(FittingUse use, doc::SashSolidsAsk& ask);
+constexpr double kSashFin = 52.0;
 // Lane look3 (docs/lanes/look3.md): the drawings: a window or a sliding unit with a product of the sash
 // catalogue is given its frame between the catalogue's outer size W x H and its inner reference size w x h, its panes
 // without stiles (the catalogue gives no width of a sash's stile), and a sliding unit's meeting line (召合せ) where its

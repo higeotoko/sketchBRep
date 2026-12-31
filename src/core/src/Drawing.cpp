@@ -3774,7 +3774,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // walls, and made them all again): fittingSolids gives the bay windows' of the hosts asked for, then each wall's in
         // the document's order.
         const auto put = [&](const FittingSolid& f, const keys::Key& key) { made->solids.push_back(f), made->keys.push_back(key); };
-        for (const FittingSolid& f : doc::bayWindowFittings(document, &hosts)) put(f, memo::shapeContentKey(f.shape));
+        for (const FittingSolid& f : doc::bayWindowFittings(document, &hosts, use)) put(f, memo::shapeContentKey(f.shape));
         for (const doc::Object& wall : document.objects()) {
           if (!hosts.count(wall.id) || !wall.attributes.count("opening_fittings")) continue;
           const keys::Key wallKey = keys::keyOf("wall fittings", store->model, wall.id, static_cast<int>(use));
@@ -3784,7 +3784,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const std::set<std::string> alone{wall.id};
             auto now = std::make_shared<Fittings>();
             now->solids = fittingSolids(document, &alone, use);
-            const auto bays = static_cast<std::ptrdiff_t>(doc::bayWindowFittings(document, &alone).size());  // given above
+            const auto bays = static_cast<std::ptrdiff_t>(doc::bayWindowFittings(document, &alone, use).size());  // given above
             now->solids.erase(now->solids.begin(), now->solids.begin() + bays);
             for (const FittingSolid& f : now->solids) now->keys.push_back(memo::shapeContentKey(f.shape));
             its = now;

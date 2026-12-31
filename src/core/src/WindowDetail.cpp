@@ -714,7 +714,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     drawSash(s, level, w, [&](const gp_Pnt2d& q) { return gp_Pnt2d(xOf(q.X()), uOf(level, q.Y())); });
     if (latch != 0) {
       // The usual ironmongery: the grips and the lock at the free side, the hinge at the other.
-      const double front = uOf(level, leaf1), room = uOf(level, leaf0), grip = ask.way == SashWay::EntranceDoor ? 74.0 : 52.0;
+      const double front = uOf(level, leaf1), room = uOf(level, leaf0), grip = sashGripInset(ask.way);
       if (o == latch) {
         s.slab(box(e - o * 18, front + 7, e - o * (grip + 22), room - 7), kMetal);
         s.black(box(e - o * 3, (front + room) / 2 - 4, e - o * 34, (front + room) / 2 + 4));
