@@ -192,7 +192,9 @@ Asked askedOf(const DetailContext& c, const Object& wall, const OpeningRow& row,
     if (a.glass.empty()) a.glass = s.glassText;
   }
   a.ask.toFloor = row.sill < 1.0;
-  if (a.ask.family.empty() && a.ask.toFloor) a.footIn = 0;
+  // docs/lanes/codereview18.md: at a floor the frame's low end is the floor (as RoughOpening.h has it), what a maker counts under it in
+  // its H the sill's own: it was let in twice, the frame 40 mm too low and the floor beside it gone.
+  if (a.ask.toFloor) a.ask.sunk = a.ask.family.empty() || a.outer ? 0 : std::max(0.0, a.footIn), a.footIn = 0;
   a.ask.way = sashWayHere(c.document, wall, row, room).value_or(SashWay::Sliding);
   sashGlassOf(a.glass, a.ask.panes, a.ask.gaps);
   a.ask.W = row.width + (a.outer ? 0 : 2 * a.side), a.ask.H = row.height + (a.outer ? 0 : a.headIn + a.footIn);
@@ -667,7 +669,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   }
   const double inner0 = up.insetLow, inner1 = top - up.insetHigh, du = uOf(up, up.depth);
   sill.dim(du, inner0, du, inner1, -7 * k, 0, sized(ask.H - up.insetLow - up.insetHigh));
-  sill.dim(du, 0, du, top, -13 * k, 0, sized(ask.H));
+  sill.dim(du, -ask.sunk, du, top, -13 * k, 0, sized(ask.H + ask.sunk));
   // (the wall's two sides from its line)
   if (wall.f0 < -1) sill.dim(wall.f0, top + kReach, 0, top + kReach, 0, 6 * k, figure(-wall.f0));
   if (wall.f1 > 1) sill.dim(0, top + kReach, wall.f1, top + kReach, 0, 6 * k, figure(wall.f1));
