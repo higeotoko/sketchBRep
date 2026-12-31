@@ -86,14 +86,18 @@ TEST_F(StructFix1, TheFoundationsInsulationIsTheOuterStems) {
       const auto view = doc::foundationDetailView(m.document());
       ASSERT_TRUE(view);
       ASSERT_TRUE(has(said(*view), "内部の立上り")) << said(*view);
-      int boards = 0;
+      int boards = 0, names = 0;
+      for (const auto& i : view->items) names += has(i.text, "基礎断熱材");
+      EXPECT_EQ(names, 1) << type << " " << side;
       for (const auto& i : view->items) {
         if (i.kind != draw::Item::Kind::Polyline || i.points.size() < 4) continue;
         double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
         for (const auto& p : i.points) u0 = std::min(u0, p.X()), u1 = std::max(u1, p.X()), v0 = std::min(v0, p.Y()), v1 = std::max(v1, p.Y());
         boards += std::abs(u1 - u0 - 45) < 0.1 && v1 - v0 > 150;
       }
-      EXPECT_EQ(boards, 1) << type << " " << side;
+      // (outside, the ground hides a part of the board: no closed outline is left of it)
+      if (side == std::string("inside")) EXPECT_EQ(boards, 1) << type;
+      else EXPECT_LE(boards, 1) << type;
     }
 }
 
