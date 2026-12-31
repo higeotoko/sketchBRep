@@ -46,6 +46,8 @@ std::string roleName(const doc::Document& d, const std::string& role) {
 }
 }  // namespace
 
+std::string timberRoleName(const doc::Document& d, const std::string& role) { return roleName(d, role); }
+
 std::string memberJointKey(const doc::Object& o) {
   const std::string key = attr(o, "frame_key");
   return key.empty() ? "id:" + o.id : key;

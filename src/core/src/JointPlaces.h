@@ -49,6 +49,7 @@ struct BraceFootPlace {
   bool onSill = false;
 };
 struct SillJointPlace {
+  std::string joint;  // the mark (lane jointsize1)
   TimberSize sill, column;
   int foundation = -1;
 };

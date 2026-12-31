@@ -61,6 +61,39 @@
          if (!(now == before)) must(doc::setWoodJoints(m, now));
          return woodJointsRead(m.document());
        }},
+      {"wood_joint_places",  // docs/lanes/jointsize1.md
+       "The splices of the sills and beams one by one: 'places' [{joint (the mark's id), member, role, where, group (sill_splice / beam_splice), "
+       "section_mm [width, depth] of that member, post_mm and from_post_mm (the post by it), kind {words, from: place / member / given / members / "
+       "specs, conflict?}, values (how it is cut here: the building's of wood_joints with its own over them), own (what is another here), source, "
+       "standards (its values from a standard's row), fastening (set_frame_joints), open (sizes its kind has and nobody gave)}], 'gone' (keys with "
+       "values whose joint is not in the model now). ids: only these marks or members. Read only.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) { return doc::woodJointPlacesJson(m.document(), a.value("ids", std::vector<std::string>())); }},
+      {"set_wood_joint_places",
+       "Change how single splices are cut; the others stay as the building's (set_wood_joints). ids: joint marks, or members (every splice in "
+       "them); 'values' {key of wood_joints' sill_splice or beam_splice: figure in mm or words, null or \"\" = the building's again}, 'standards' {key: "
+       "a row's id from wood_joints' standards}: it brings its own source; 'source': who decided or which paper, needed for the person's own values; "
+       "building: true takes all of theirs away; drop_gone: true takes away the values of joints that are gone. Only what the person says: never a "
+       "usual figure. The strength is not checked. One undo step, all or none. Returns what wood_joint_places returns for these ids.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "values": {"type": "object"}, "standards": {"type": "object"},
+               "source": {"type": "string"}, "building": {"type": "boolean"}, "drop_gone": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::WoodJointPlacesEdit edit;
+         edit.ids = a.value("ids", std::vector<std::string>());
+         const json none = json::object();
+         for (const auto& [key, v] : (a.contains("values") ? a.at("values") : none).items()) {
+           if (!v.is_null() && !v.is_string() && !v.is_number()) throw std::runtime_error("「" + key + "」は数か言葉です");
+           edit.values[key] = v.is_null() ? std::string() : v.is_string() ? v.get<std::string>() : v.dump();
+         }
+         for (const auto& [key, v] : (a.contains("standards") ? a.at("standards") : none).items()) {
+           if (!v.is_string()) throw std::runtime_error("「" + key + "」は標準の行の id です");
+           edit.rows[key] = v.get<std::string>();
+         }
+         if (a.contains("source")) edit.source = a.at("source").get<std::string>();
+         edit.building = a.value("building", false), edit.dropGone = a.value("drop_gone", false);
+         must(doc::setWoodJointPlaces(m, edit));
+         return doc::woodJointPlacesJson(m.document(), edit.ids);
+       }},
       {"set_beam_holes",
        "Give the rule for holes through the beams: size, height, ends, spacing, forbidden, strengthening and source (who or which paper says so; "
        "needed when anything else is given). One line, 100 characters each; keys not given stay, \"\" clears one. Only the person's (the structural "

@@ -298,6 +298,7 @@ add_executable(sbr_core_tests
   test_stdspec1.cpp  # docs/lanes/stdspec1.md
   test_stdspec2.cpp  # docs/lanes/stdspec2.md
   test_stdspec3.cpp  # docs/lanes/stdspec3.md
+  test_jointsize1.cpp  # docs/lanes/jointsize1.md
   test_furniture1.cpp  # docs/lanes/furniture1.md
   test_fitout1.cpp  # docs/lanes/fitout1.md
   test_roofparts1.cpp  # docs/lanes/roofparts1.md

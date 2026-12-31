@@ -12461,6 +12461,20 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       again(after.frameJoints, "members");
       again(after.memberCheck, nullptr);
       again(after.columnJoints, nullptr);  // the 金物 put on a column's end, by the end's hardware
+      // Lane jointsize1: how a single splice is cut, by its mark's key: the mark's own, else its member's with the mark's place in it.
+      if (json all = json::parse(after.projectOutline, nullptr, false); all.is_object() && all.contains("wood_joints") && all.at("wood_joints").is_object() && all.at("wood_joints").contains("places")) {
+        json& places = all.at("wood_joints").at("places");
+        json now = json::object();
+        for (const auto& [key, v] : places.items()) {
+          const auto cut = key.find("/joint/");
+          std::optional<std::string> to = keyNow(key, keyMoves);
+          if (to && *to == key && cut != std::string::npos)
+            if ((to = keyNow(key.substr(0, cut), keyMoves))) *to += key.substr(cut);
+          if (to) now[*to] = v;
+          else ++dropped;
+        }
+        if (now != places) places = std::move(now), after.projectOutline = all.dump();
+      }
       if (dropped)
         plan.warnings.push_back("部材ごとに入れてあった仕口・柱の端の金物・鋼製束の製品・部材の検定の値のうち " + std::to_string(dropped) + " 件は、その部材が無くなったので外しました。");
     }

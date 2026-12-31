@@ -70,6 +70,12 @@ std::string gridPlace(const Document& document, double x, double y) {
 }
 
 std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& document) {
+  std::map<std::string, std::vector<gp_Pnt>> out;
+  for (const auto& [id, marks] : jointMarksInMembers(document))
+    for (const JointMark& m : marks) out[id].push_back(m.at);
+  return out;
+}
+std::map<std::string, std::vector<JointMark>> jointMarksInMembers(const Document& document) {
   std::map<std::string, const Object*> members;  // frame key -> member
   for (const Object& o : document.objects())
     if (const std::string key = attr(o, "frame_key"); !key.empty() && attr(o, "kind") != "joint" && attr(o, "display_only") != "true" && !o.shape.IsNull())
@@ -80,7 +86,7 @@ std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& docum
     b.Enlarge(30.0);  // the mark is a small cube on the member's top
     return !b.IsOut(p);
   };
-  std::map<std::string, std::vector<gp_Pnt>> out;
+  std::map<std::string, std::vector<JointMark>> out;
   for (const Object& o : document.objects()) {
     if (attr(o, "kind") != "joint" || !counted(document, o)) continue;
     const std::string key = attr(o, "frame_key");
@@ -93,7 +99,7 @@ std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& docum
     if (const auto it = members.find(owner); it != members.end()) member = it->second;
     for (auto it = members.lower_bound(owner + "/"); !member && it != members.end() && it->first.rfind(owner + "/", 0) == 0; ++it)
       if (holds(*it->second, *p)) member = it->second;
-    if (member) out[member->id].push_back(*p);
+    if (member) out[member->id].push_back({o.id, *p});
   }
   return out;
 }

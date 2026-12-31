@@ -15,6 +15,7 @@
 
 namespace sbr::construction {
 std::string memberJointKey(const doc::Object& o);
+std::string timberRoleName(const doc::Document& d, const std::string& role);  // 「胴差」 (roles.json with the project's overrides)
 // Lane codereview14: a column's, for its 受け金物: the copy of a column (or of its frame) has the same frame_key, and the hardware given to
 // the one held a beam over the other. A key that names one column stays; else each column's own id. One given by its id is read by it
 // after the copy is gone too.

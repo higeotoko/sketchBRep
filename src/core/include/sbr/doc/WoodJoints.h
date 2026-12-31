@@ -50,12 +50,19 @@ Status setWoodJoints(Modeler& modeler, const WoodJoints& joints, const std::set<
 
 struct WoodJointKind {
   std::string words;     // "" not known
-  std::string from;      // given / members (set_frame_joints of the whole role) / specs (structural_specs.joints, its words)
+  std::string from;      // (of one place too, WoodJointPlaces.h: place / member) given / members (set_frame_joints of the whole role) / specs (structural_specs.joints, its words)
   std::string conflict;  // what the others say when it is not the same
 };
 WoodJointKind woodJointKind(const Document& document, const std::string& group);
 bool woodJointBow(const std::string& words);                // 鎌継ぎ
 bool woodJointTail(const std::string& words, bool splice);  // 蟻継ぎ; not a splice: 蟻掛け
+// Lane jointsize1: whether the two tell of forms that are not the same (no form told of in one of them: no); whether it tells of one.
+bool woodJointFormsDiffer(const std::string& a, const std::string& b, bool splice = true);
+bool woodJointFormTold(const std::string& words, bool splice = true);
+bool woodJointLapped(const std::string& words);  // 追掛け・台持ち
+bool woodJointFieldOf(const WoodJointField& field, const std::string& kind);  // a joint of this kind has it
+Result<std::string> woodJointValue(const WoodJointField& field, const std::string& given);  // as it is kept; "" none; refused: why
+std::size_t woodJointLetters(const std::string& words);
 // The fields this kind has and that are empty (a 鎌継ぎ has no 蟻): what is still open once the group is begun.
 bool woodJointAsked(const Document& document, const std::string& key);
 // Lane structfix1: what the words given for the 継手・仕口 leave open of their forms (「継手の形・仕口の形」); empty: nothing. The one count of

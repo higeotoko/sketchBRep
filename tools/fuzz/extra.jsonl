@@ -199,3 +199,5 @@
 {"command": "set_wood_joints", "args": {"values": {"post_tenon": 55, "sill_splice_kind": "腰掛け鎌継ぎ"}, "sources": {"post": "架空の加工図", "sill_splice": "架空の加工図"}}}
 {"command": "beam_holes", "args": {}}
 {"command": "set_beam_holes", "args": {"size": "径 77 まで（架空）", "source": "架空の指示書"}}
+{"command": "wood_joint_places", "args": {}}
+{"command": "set_wood_joint_places", "args": {"ids": ["none"], "values": {"beam_splice_neck": 70}, "source": "架空の加工図"}}

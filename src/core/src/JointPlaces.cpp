@@ -339,6 +339,7 @@ struct Reader {
       const auto b = boxOf(o);
       if (!b) continue;
       SillJointPlace e;
+      e.joint = o.id;
       const Part *sill = nullptr, *column = nullptr;
       for (const Part& p : parts)
         if (p.kind == "sill" && p.box.over(b->cx(), b->cy(), 10) && std::abs(p.box.z1 - b->cz()) < 200) sill = &p;

@@ -331,6 +331,10 @@ std::vector<Given> givenOf(const Document& d, const std::map<std::string, Box>& 
   const json joints = settingOf(s.frameJoints), check = settingOf(s.memberCheck), kept = settingOf(s.savedSelections);
   const json members = joints.value("members", json::object()), forces = check.value("forces", json::object());
   for (const auto& [key, v] : members.items()) put("継手の形・緊結", key);
+  if (const json all = settingOf(s.projectOutline); all.contains("wood_joints") && all.at("wood_joints").is_object()) {  // lane jointsize1
+    const json places = all.at("wood_joints").value("places", json::object());
+    for (const auto& [key, v] : places.items()) put("継手の寸法", key.substr(0, key.find("/joint/")));
+  }
   const auto member = [&](const std::string& key) {  // member:<key or id>, with or without its @storey
     if (key.rfind("member:", 0) != 0) return;
     const std::string part = key.substr(7);

@@ -11,6 +11,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/StandardSpecs.h"
+#include "sbr/doc/WoodJointPlaces.h"
 
 namespace sbr::doc {
 namespace {
@@ -69,11 +70,12 @@ std::string ofRoles(const Document& document, const std::string& group) {
   return out;
 }
 bool ofKind(const WoodJointField& f, const std::string& kind) {
-  const bool bow = woodJointBow(kind), tail = woodJointTail(kind, isSplice(f.group)), housed = has(kind, "大入"), tenon = has(kind, "ほぞ");
+  const bool bow = woodJointBow(kind), tail = woodJointTail(kind, isSplice(f.group)), housed = has(kind, "大入"), tenon = has(kind, "ほぞ"), lapped = woodJointLapped(kind);
   if (ends(f.key, "_kind")) return true;
   if (ends(f.key, "_neck") || ends(f.key, "_head")) return bow;
   if (isSplice(f.group) && (ends(f.key, "_seat") || ends(f.key, "_depth"))) return bow || tail;
-  if (ends(f.key, "_upper")) return bow || tail;
+  if (ends(f.key, "_upper")) return bow || tail || lapped;
+  if (isSplice(f.group) && (ends(f.key, "_lap") || ends(f.key, "_pin"))) return lapped;
   if (has(f.key, "_tail")) return tail;
   if (ends(f.key, "_waist_depth")) return tail || housed;
   if (ends(f.key, "_housing")) return housed;
@@ -84,6 +86,27 @@ bool ofKind(const WoodJointField& f, const std::string& kind) {
 
 bool woodJointBow(const std::string& words) { return has(words, "鎌継") || has(words, "かま継"); }
 bool woodJointTail(const std::string& words, bool splice) { return splice ? has(words, "蟻継") || has(words, "あり継") : has(words, "蟻掛") || has(words, "あり掛"); }
+
+bool woodJointLapped(const std::string& words) { return has(words, "追掛") || has(words, "追っ掛") || has(words, "台持"); }
+bool woodJointFormTold(const std::string& words, bool splice) { return !formsIn(words, splice).empty(); }
+bool woodJointFormsDiffer(const std::string& a, const std::string& b, bool splice) {
+  const auto mine = formsIn(a, splice), theirs = formsIn(b, splice);
+  return !mine.empty() && !theirs.empty() && std::none_of(mine.begin(), mine.end(), [&](const char* m) { return std::find(theirs.begin(), theirs.end(), m) != theirs.end(); });
+}
+bool woodJointFieldOf(const WoodJointField& field, const std::string& kind) { return ofKind(field, kind); }
+std::size_t woodJointLetters(const std::string& words) { return letters(words); }
+Result<std::string> woodJointValue(const WoodJointField& f, const std::string& given) {
+  std::string v = trimmed(given);
+  if (v.empty()) return v;
+  const std::string name = std::string(woodJointGroupLabel(f.group)) + "：" + f.label;
+  if (f.number) {
+    const auto n = numberOf(v);
+    if (!n || *n < f.least || *n > f.most) return Result<std::string>::failure("「" + name + "」は " + figure(f.least) + "〜" + figure(f.most) + " mm の数です");
+    return figure(*n);
+  }
+  if (v.find_first_of("\r\n") != std::string::npos || letters(v) > 60) return Result<std::string>::failure("「" + name + "」は 1 行、60 字までです");
+  return v;
+}
 
 const std::vector<WoodJointGroup>& woodJointGroups() {
   static const std::vector<WoodJointGroup> groups = {{"post", "柱・束のほぞ"}, {"sill_splice", "土台の継手"}, {"beam_splice", "梁・桁の継手"}, {"beam_end", "梁の端の仕口（受け材の梁）"}, {"through", "胴差・梁の端の仕口（通し柱）"}};
@@ -113,6 +136,8 @@ const std::vector<WoodJointField>& woodJointFields() {
       out.push_back({g, at + "tail", "蟻の長さ", "蟻", true, 10, 150, "腰掛けの面から先まで"});
       out.push_back({g, at + "seat", "腰掛けの長さ", "腰掛け", true, 5, 100, "下木に載る長さ"});
       out.push_back({g, at + "depth", "鎌・蟻のせい", "せいは", false, 0, 0, "「男木のせいの 2/3 程度」か、mm の数で"});
+      out.push_back({g, at + "lap", "追掛け・台持ちの重ねの長さ", "重ね", true, 100, 1500, "上木と下木が重なる長さ"});
+      out.push_back({g, at + "pin", "大栓・だぼの形と太さと本数", "大栓・だぼは", false, 0, 0, "「15 角 2 本」のように、太さと角・丸、本数で"});
     }
     out.push_back({"beam_splice", "beam_splice_upper", "上木と下木の別", "上木は", false, 0, 0, "どちらの側を上木にするかの決まり"});
     out.push_back({"beam_end", "beam_end_kind", "種類", "", false, 0, 0, "形の名前で", {"大入れ蟻掛け", "大入れ", "蟻掛け", "梁受け金物"}});
@@ -174,22 +199,20 @@ Status setWoodJoints(Modeler& modeler, const WoodJoints& joints, const std::set<
   for (const auto& [key, given] : joints.values) {
     const WoodJointField* f = woodJointField(key);
     if (!f) return Status::failure("継手・仕口に「" + key + "」という項目はありません");
-    std::string v = trimmed(given);
+    const auto fine = woodJointValue(*f, given);
+    if (!fine) return Status::failure(fine.error());
+    const std::string v = *fine;
     if (v.empty()) continue;
     const std::string name = std::string(woodJointGroupLabel(f->group)) + "：" + f->label;
-    if (f->number) {
-      const auto n = numberOf(v);
-      if (!n || *n < f->least || *n > f->most) return Status::failure("「" + name + "」は " + figure(f->least) + "〜" + figure(f->most) + " mm の数です");
-      v = figure(*n);
-    } else if (v.find_first_of("\r\n") != std::string::npos || letters(v) > 60) {
-      return Status::failure("「" + name + "」は 1 行、60 字までです");
-    }
     const auto mark = marked.find(std::string(kKey) + "." + key);
     if (!sources.contains(f->group) && !standard.count(key) && !(mark != marked.end() && mark->second == v))
       return Status::failure("「" + name + "」には、「" + woodJointGroupLabel(f->group) + "」の根拠（だれが決めたか、プレカット工場の加工図・仕様書の名前と版など）も入れます");
     values[key] = v;
   }
   json all = json::object();
+  if (const json before = json::parse(modeler.document().settings().projectOutline, nullptr, false);  // lane jointsize1: those of single places stay
+      before.is_object() && before.contains(kKey) && before.at(kKey).is_object() && before.at(kKey).contains("places"))
+    all["places"] = before.at(kKey).at("places");
   if (!values.empty()) all["values"] = std::move(values);
   if (!sources.empty()) all["sources"] = std::move(sources);
   return modeler.setProjectOutlineData(kKey, all.dump(), "", "", "Timber Joints");
@@ -205,10 +228,7 @@ WoodJointKind woodJointKind(const Document& document, const std::string& group) 
   else if (!formsIn(specs, splice).empty()) out.words = specs, out.from = "specs";
   if (out.words.empty() || out.from == "specs") return out;
   // Told only when the other names a form, and none of them is this one's.
-  const auto differs = [&](const std::string& other) {
-    const auto mine = formsIn(out.words, splice), theirs = formsIn(other, splice);
-    return !mine.empty() && !theirs.empty() && std::none_of(mine.begin(), mine.end(), [&](const char* m) { return std::find(theirs.begin(), theirs.end(), m) != theirs.end(); });
-  };
+  const auto differs = [&](const std::string& other) { return woodJointFormsDiffer(out.words, other, splice); };
   if (out.from == "given" && differs(roles)) out.conflict = "部材に選んだ継手は「" + roles + "」";
   if (differs(specs)) out.conflict += (out.conflict.empty() ? "" : "、") + std::string("構造の仕様は「") + specs + "」";
   return out;
@@ -225,7 +245,10 @@ std::string openJointForms(const Document& document) {
   const std::string splice = sill.words.empty() ? joints : sill.words, seated = end.words.empty() ? joints : end.words;
   std::string out;
   const auto open = [&](const char* words) { out += (out.empty() ? "" : "・") + std::string(words); };
-  if (sill.from != "given" && !woodJointBow(splice) && !woodJointTail(splice, true)) open("継手の形");
+  // Lane jointsize1: of any splice there is, a beam's too; without one, the sills' as given.
+  const std::vector<WoodJointPlace> places = woodJointPlaces(document);
+  if (places.empty() ? sill.from != "given" && !woodJointBow(splice) && !woodJointTail(splice, true) : std::any_of(places.begin(), places.end(), [](const WoodJointPlace& p) { return p.kind.words.empty(); }))
+    open("継手の形");
   if (end.from != "given" && seated.find("大入") == std::string::npos) open("仕口の形");
   else if (woodJointAsked(document, "beam_end_housing")) open("大入れの寸法");
   return out;
@@ -233,10 +256,11 @@ std::string openJointForms(const Document& document) {
 JointFormWords jointFormWords(const Document& document) {
   const std::string joints = structuralSpecsOf(document).joints, open = openJointForms(document);
   if (joints.empty()) {  // docs/lanes/codereview18.md: what is given by joint (set_frame_joints, the timbers' own) is given
-    const WoodJointKind sill = woodJointKind(document, "sill_splice"), end = woodJointKind(document, "beam_end");
-    if (sill.words.empty() && end.words.empty()) return {"未入力", "未入力"};
-    const std::string words = (sill.words.empty() ? std::string() : "継手 " + sill.words) + (sill.words.empty() || end.words.empty() ? "" : "、") +
-                              (end.words.empty() ? std::string() : "仕口 " + end.words);
+    const WoodJointKind sill = woodJointKind(document, "sill_splice"), beam = woodJointKind(document, "beam_splice"), end = woodJointKind(document, "beam_end");
+    std::string words = sill.words.empty() ? std::string() : "継手 " + sill.words;
+    if (!beam.words.empty() && beam.words != sill.words) words += (words.empty() ? "梁の継手 " : "（梁は ") + beam.words + (words.empty() ? "" : "）");  // lane jointsize1
+    if (!end.words.empty()) words += (words.empty() ? "" : "、") + ("仕口 " + end.words);
+    if (words.empty()) return {"未入力", "未入力"};
     return {words + (open.empty() ? std::string() : "。未入力：" + open), open.empty() ? "入力済み" : "未入力"};
   }
   return {joints + (open.empty() ? std::string() : "。未入力：" + open), open.empty() ? "入力済み" : "未入力"};
@@ -263,23 +287,60 @@ std::optional<double> woodJointDepth(const std::string& words, double member) {
 void addWoodJointRows(const Document& document, draw::Table& table) {
   if (table.headers.size() != 4) return;
   const WoodJoints joints = woodJointsOf(document);
-  if (joints.values.empty()) return;  // (the row of 令第47条 says 未入力)
-  std::string sources;
+  const std::vector<WoodJointPlace> places = woodJointPlaces(document);
+  const auto told = [](const WoodJointPlace& p) { return p.kind.from == "place" || p.kind.from == "member" || p.kind.from == "members" || !p.own.values.empty(); };
+  if (joints.values.empty() && std::none_of(places.begin(), places.end(), told)) return;  // (the row of 令第47条 says 未入力)
+  std::string sources, standards;
+  const auto by = [&](const std::string& what, const std::string& source) { sources += (sources.empty() ? "" : "、") + what + "＝" + source; };
   for (const WoodJointGroup& g : woodJointGroups()) {
-    const std::string line = joints.line(g.key);
-    if (line.empty()) continue;
-    const std::string label = g.label, head = label + "：";
-    const WoodJointKind kind = woodJointKind(document, g.key);
-    std::string content = line.substr(head.size()), open;
-    if (kind.from == "members") content = kind.words + "（部材に選んだ継手）・" + content;
-    for (const WoodJointField& f : woodJointFields())
-      if (f.group == g.key && woodJointAsked(document, f.key) && !(ends(f.key, "_kind") && !kind.words.empty())) open += (open.empty() ? "" : "・") + f.label;
-    if (!open.empty()) content += "。未入力：" + open;
-    if (!kind.conflict.empty()) content += "。要確認：" + kind.conflict + "で、種類が違います";
-    table.rows.push_back({label, content, "令第47条", !kind.conflict.empty() ? "要確認" : open.empty() ? "入力済み" : "未入力"});
-    if (const auto s = joints.sources.find(g.key); s != joints.sources.end()) sources += (sources.empty() ? "" : "、") + label + "＝" + s->second;
+    const std::string line = joints.line(g.key), label = g.label, head = label + "：";
+    std::string open;
+    const auto row = [&](const std::string& name, const std::string& content, const std::string& conflict) {
+      table.rows.push_back({name, content + (open.empty() ? "" : "。未入力：" + open) + (conflict.empty() ? "" : "。要確認：" + conflict + "で、種類が違います"), "令第47条",
+                            !conflict.empty() ? "要確認" : open.empty() ? "入力済み" : "未入力"});
+    };
+    const auto alike = woodJointsAlike(places, g.key);
+    if (alike.empty()) {  // no such splice in the model, or not one: the building's alone
+      if (line.empty()) continue;
+      const WoodJointKind kind = woodJointKind(document, g.key);
+      std::string content = line.substr(head.size());
+      if (kind.from == "members") content = kind.words + "（部材に選んだ継手）・" + content;
+      for (const WoodJointField& f : woodJointFields())
+        if (f.group == g.key && woodJointAsked(document, f.key) && !(ends(f.key, "_kind") && !kind.words.empty())) open += (open.empty() ? "" : "・") + f.label;
+      row(label, content, kind.conflict);
+    } else {
+      // Lane jointsize1: each way they are cut, with its places: the same counts as the plans' and the figures'.
+      if (line.empty() && std::none_of(places.begin(), places.end(), [&](const WoodJointPlace& p) { return p.group == g.key && told(p); })) continue;
+      std::size_t all = 0;
+      for (const WoodJointAlike& a : alike) all += a.at.size();
+      for (const WoodJointAlike& a : alike) {
+        const WoodJointPlace& p = places[a.at[0]];
+        open.clear();
+        if (p.kind.words.empty()) open = "種類";
+        for (const std::string& l : p.open) open += (open.empty() ? "" : "・") + l;
+        if (std::string(g.key) == "beam_splice" && !p.kind.words.empty() && p.joints.words("beam_splice_upper").empty() && woodJointFieldOf(*woodJointField("beam_splice_upper"), p.kind.words))
+          open += (open.empty() ? "" : "・") + std::string(woodJointField("beam_splice_upper")->label);
+        std::string content = p.words();
+        if (content.empty()) content = p.kind.from == "specs" ? "構造の仕様「継手・仕口の構造方法」による" : "まだ決めていない";
+        content += alike.size() == 1 ? "（" + std::to_string(all) + " か所）" : "（" + std::to_string(all) + " か所のうち " + std::to_string(a.at.size()) + " か所" + (&a == &alike[0] ? "" : "：" + woodJointPlacesWords(places, a.at)) + "）";
+        row(label, content, p.kind.conflict);
+      }
+      std::map<std::string, std::vector<std::size_t>> own;  // a source of single places -> them
+      for (std::size_t k = 0; k < places.size(); ++k) {
+        if (places[k].group != g.key) continue;
+        const WoodJointOwn& o = places[k].own;
+        if (!o.source.empty() && std::any_of(o.values.begin(), o.values.end(), [&](const auto& v) { return !o.marks.count(v.first); })) own[o.source].push_back(k);
+      }
+      for (const auto& [source, at] : own) by(label + "（場所ごとに変えた " + std::to_string(at.size()) + " か所）", source);
+      const std::string marks = woodJointPlacesStandards(places, g.key);
+      if (!marks.empty()) standards += (standards.empty() ? "" : "、") + marks;
+    }
+    if (const auto s = joints.sources.find(g.key); s != joints.sources.end() && !line.empty()) by(label, s->second);
   }
   table.notes.push_back("継手・仕口の寸法は mm。" + (sources.empty() ? std::string() : "人が入れた値の根拠：" + sources + "。") + "このソフトは、継手・仕口の強さを確かめていません。");
+  if (!standards.empty()) table.notes.push_back("場所ごとに標準の仕様から入れた値：" + standards + "。");
+  if (const auto gone = woodJointPlacesGone(document); !gone.empty())
+    table.notes.push_back("要確認：場所ごとに入れた継手の寸法のうち " + std::to_string(gone.size()) + " 件は、その継手がモデルに無くなりました（架構を作り直した時など）。図には出ていません。");
 }
 
 json woodJointsJson(const Document& document) {

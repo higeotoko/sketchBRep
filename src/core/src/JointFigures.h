@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/WoodJointPlaces.h"
 #include "sbr/doc/WoodJoints.h"
 #include "sbr/draw/Drawing.h"
 
@@ -41,6 +42,16 @@ struct JointFigureInput {
   std::string joints;            // 継手・仕口の構造方法, as given
   WoodJoints wood;               // lane stdspec3: the joints as they are cut, as given; what is not: the example that says so
   WoodJointKind sillKind, endKind, throughKind;
+  // Lane jointsize1: the splices as they are cut at their places (WoodJointPlaces.h), a figure for each way; what is drawn is the most of its
+  // places' own members, the others are told. sillCuts: empty while all the sills' are cut alike (the figure of `wood`).
+  struct Splice {
+    WoodJointPlace at;                // one of those drawn
+    int count = 0;
+    nlohmann::json foundation;        // under a sill's
+    std::vector<std::string> lines;   // which members, the other sizes, where, by what
+  };
+  std::vector<Splice> sillCuts, beamCuts;
+  std::vector<std::string> sillCutLines;  // of the one sill figure being drawn
   // the beams' ends: on a member (受け材), on a through column
   double girderW = 120, girderD = 240, endW = 120, endD = 240, throughW = 0;
   bool girderKnown = false;

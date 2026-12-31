@@ -33,7 +33,7 @@ WoodJointsPage woodJointsPage(const doc::Document& document) {
   const doc::WoodJoints now = doc::woodJointsOf(document);
   auto* page = new QWidget;
   auto* box = new QVBoxLayout(page);
-  auto* note = new QLabel(tr("継手・仕口の形と寸法です。実施図の柱脚・柱頭、土台の継手、梁の端の図と「構造詳細図（仕様）」に出ます。決めた人の値を根拠と一緒に入れます。空の時は、図は例で描いて「標準の例」「未入力」と書きます。公開の標準の値は「標準の仕様」の窓から選べます。このソフトは強さを確かめません。"));
+  auto* note = new QLabel(tr("継手・仕口の形と寸法です。実施図の柱脚・柱頭、土台の継手、梁の端の図と「構造詳細図（仕様）」に出ます。決めた人の値を根拠と一緒に入れます。空の時は、図は例で描いて「標準の例」「未入力」と書きます。公開の標準の値は「標準の仕様」の窓から選べます。場所によって違う継手は、図面 ＞「継手の寸法を場所ごとに...」か、継手の印（▽）を選んで属性パネルで変えます。このソフトは強さを確かめません。"));
   note->setWordWrap(true);
   box->addWidget(note);
   std::vector<std::pair<std::string, std::function<QString()>>> values, sources;

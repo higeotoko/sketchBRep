@@ -1067,6 +1067,8 @@ PropertiesPanel.cpp	check	kitchen | 左右反転（シンクを反対の端に�
 PropertiesPanel.cpp	check	展開図に下地の印を付ける	change_furnishing
 PropertiesPanel.cpp	check	建具なし	set_opening_no_fitting
 PropertiesPanel.cpp	check	縁側	set_opening_veranda
+PropertiesPanel.cpp	field	継手の寸法	wood_joint_places
+PropertiesPanel.cpp	button	この場所だけ変える...	wood_joint_places, set_wood_joint_places
 RebarLoftDialogs.cpp	field	基礎計画	generate_foundation, check_foundation
 RebarLoftDialogs.cpp	field	立上りの上端の主筋（本数）	generate_foundation, check_foundation
 RebarLoftDialogs.cpp	field	立上りの下部の主筋（本数）	generate_foundation, check_foundation
@@ -1495,6 +1497,8 @@ WindLoadDialog.cpp	field	地表面粗度区分	set_wind_load, wind_load
 WindLoadDialog.cpp	field	区分の確認資料	set_wind_load, wind_load
 WindLoadDialog.cpp	field	高さ（地盤面から）	set_wind_load, wind_load
 WindLoadDialog.cpp	field	階への分け方	set_wind_load, wind_load
+WoodJointPlacesDialog.cpp	field	（mm）	set_wood_joint_places.values, set_wood_joint_places.standards
+WoodJointPlacesDialog.cpp	field	根拠	set_wood_joint_places.source
 WorkGridUi.cpp	action	平面でグリッドに吸着	set_work_grid, work_grid
 WorkGridUi.cpp	action	ピッチを入力... | ピッチを入力...（今 %1）	set_work_grid, work_grid
 WorkGridUi.cpp	action	2 点で合わせる（原点 → 赤軸の向き）	set_work_grid, work_grid
