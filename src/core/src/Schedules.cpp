@@ -724,7 +724,7 @@ bool namedAsVoid(const std::string& roomName) {
 
 static RoomSchedule roomScheduleMade(const Document& document);
 RoomSchedule roomSchedule(const Document& document) {  // lane perf7: worked out once while the model stays
-  return document.kept<RoomSchedule>("room_schedule", [&] { return roomScheduleMade(document); });
+  return document.keptButDevices<RoomSchedule>("room_schedule", [&] { return roomScheduleMade(document); });
 }
 static RoomSchedule roomScheduleMade(const Document& document) {
   RoomSchedule out;
@@ -1657,7 +1657,7 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
 
 // Lane perf4: asked by several tables of one set (Document::kept: the same document state, the same rows).
 std::vector<OverhangCheck> overhangChecks(const Document& document, bool slidingDoors) {
-  return document.kept<std::vector<OverhangCheck>>(slidingDoors ? "overhang_checks:sliding_doors" : "overhang_checks",
+  return document.keptButDevices<std::vector<OverhangCheck>>(slidingDoors ? "overhang_checks:sliding_doors" : "overhang_checks",
                                                    [&] { return overhangChecksMade(document, slidingDoors); });
 }
 
@@ -1809,7 +1809,7 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
 // (part of it outside the opening: the opening wider than the clear span between the posts beside it, or set off their
 // middle) is a post beside the opening, as generate_frame takes it (docs/lanes/framegen.md G-6): `edge`.
 OpeningMembers membersThroughOpenings(const Document& document) {
-  return document.kept<OpeningMembers>("members_through_openings", [&] {
+  return document.keptButDevices<OpeningMembers>("members_through_openings", [&] {
   OpeningMembers out;
   const auto openings = openingSchedule(document).rows;
   for (const Object& o : document.objects()) {
@@ -6245,7 +6245,8 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
         (document.isVisible(o.id) ? parts : hidden).push_back(o.id);
     }
     const auto compared = parts.empty() ? Result<CombinedHeightComparison>::failure("壁・屋根がありません")
-                                        : compareCombinedHeight(document, *study, parts);
+                                        : document.keptButDevices<Result<CombinedHeightComparison>>(  // lane blankwalk2: 1.4 s on 例題H
+                                              "permit_combined_height", [&] { return compareCombinedHeight(document, *study, parts); });
     if (compared) studyComparison = compared.value();  // docs/lanes/height2.md
     if (!compared) {
       out.push_back({"高さ制限との照合", "未評価", "建物と高さ制限を比べられません：" + compared.error(), {}, true});
@@ -8812,7 +8813,7 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
 // Lane perf7: the table, the floors' extents and the 求積図 of one making (the shapes are read only).
 static AreaTable measureAreas(const Document& document, detail::AreaGeometry* evidence = nullptr) {
   using Measured = std::pair<AreaTable, detail::AreaGeometry>;
-  const auto measured = document.kept<std::shared_ptr<const Measured>>("measured_areas", [&] {
+  const auto measured = document.keptButDevices<std::shared_ptr<const Measured>>("measured_areas", [&] {
     auto made = std::make_shared<Measured>();
     made->first = measureAreasMade(document, &made->second);
     return std::shared_ptr<const Measured>(std::move(made));
@@ -8823,13 +8824,13 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
 
 // Lane permitspeed: kept with the document (Document::kept): the permit workflow's stages ask for it 7-16 times each.
 AreaTable areaTable(const Document& document) {
-  return document.kept<AreaTable>("area_table", [&] { return measureAreas(document); });
+  return document.keptButDevices<AreaTable>("area_table", [&] { return measureAreas(document); });
 }
 
 namespace detail {
 std::map<std::string, std::array<double, 4>> legalFloorExtents(const Document& document) {  // lane guidefix1
   using Extents = std::map<std::string, std::array<double, 4>>;
-  return document.kept<Extents>("legal_floor_extents", [&] {
+  return document.keptButDevices<Extents>("legal_floor_extents", [&] {
     AreaGeometry geometry;
     measureAreas(document, &geometry);
     Extents out;
@@ -8850,7 +8851,7 @@ std::map<std::string, std::array<double, 4>> legalFloorExtents(const Document& d
 
 double legalFloorWithin(const Document& document, const std::string& level, const std::array<double, 4>& rect) {  // lane houses6a
   using Floors = std::map<std::string, TopoDS_Shape>;
-  const Floors& floors = document.kept<Floors>("legal_floor_shapes", [&] {
+  const Floors& floors = document.keptButDevices<Floors>("legal_floor_shapes", [&] {
     AreaGeometry geometry;
     measureAreas(document, &geometry);
     Floors out;
@@ -14963,13 +14964,13 @@ std::optional<double> lowestFloorHeight(const Document& document) { return lowes
 // Lane permitspeed (docs/lanes/permitspeed.md): read from the document alone and asked for again and again by the permit
 // workflow's stages (each stage several times): kept with the document while it is the same (Document::kept).
 OpeningSchedule openingSchedule(const Document& document) {
-  return document.kept<OpeningSchedule>("opening_schedule", [&] { return openingScheduleMade(document); });
+  return document.keptButDevices<OpeningSchedule>("opening_schedule", [&] { return openingScheduleMade(document); });
 }
 RoomOpeningInputs roomOpeningInputs(const Document& document) {
-  return document.kept<RoomOpeningInputs>("room_opening_inputs", [&] { return roomOpeningInputsMade(document); });
+  return document.keptButDevices<RoomOpeningInputs>("room_opening_inputs", [&] { return roomOpeningInputsMade(document); });
 }
 std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& document) {
-  return document.kept<std::vector<DaylightFactorEstimate>>("daylight_factor_estimates",
+  return document.keptButDevices<std::vector<DaylightFactorEstimate>>("daylight_factor_estimates",
                                                             [&] { return daylightFactorEstimatesMade(document); });
 }
 }  // namespace sbr::doc

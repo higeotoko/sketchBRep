@@ -502,22 +502,11 @@ class KeptResults {
     return *this;
   }
   // The value kept under `name` for the state `now`; nothing when the state changed since.
-  std::optional<std::any> find(const std::string& name, const KeptState& now) {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    if (!state_ || !(*state_ == now)) return std::nullopt;
-    const auto it = entries_.find(name);
-    if (it == entries_.end()) return std::nullopt;
-    return it->second;
-  }
+  std::optional<std::any> find(const std::string& name, const KeptState& now);
   // Kept for `now`; the values of another state are dropped.
-  void put(const std::string& name, const KeptState& now, std::any value) {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    if (!state_ || !(*state_ == now)) {
-      entries_.clear();
-      state_ = now;
-    }
-    entries_[name] = std::move(value);
-  }
+  void put(const std::string& name, const KeptState& now, std::any value);
+  // Lane blankwalk2: what `from` keeps for `now`, kept here as well (the ones kept here for `now` stay).
+  void take(KeptResults& from, const KeptState& now);
 
  private:
   std::mutex mutex_;
@@ -547,6 +536,22 @@ class Document {
     store.put(name, now, value);
     return value;
   }
+  // Lane blankwalk2 (docs/lanes/blankwalk2.md): the same for a result that reads nothing of the devices (感知器・換気扇・点検口…: signs
+  // without a shape): it stays when only devices were put, moved or taken away, which is one after another with a stage beside.
+  // `T` holds values alone, no pointer to an object: the objects may have moved, and a copy takes it over (takeKept).
+  template <class T>
+  T keptButDevices(const std::string& name, const std::function<T()>& make) const {
+    const KeptState now = keptState(false, true);
+    if (auto found = keptButDevices_.find(name, now))
+      if (const T* value = std::any_cast<T>(&*found)) return *value;
+    if (KeptStopScope::asked()) throw KeptStopped{};
+    T value = make();
+    keptButDevices_.put(name, now, value);
+    return value;
+  }
+  // What `from` keeps by keptButDevices, where it is the same as this document but for the devices (a copy to be read on another
+  // thread, made anew for each edit, began without anything).
+  void takeKept(const Document& from) const;
   // Lane panelfix1: the result kept under `name` if there is one for the document as it is; nothing is worked out.
   template <class T>
   std::optional<T> keptAlready(const std::string& name, bool readsMarks = false) const {
@@ -555,7 +560,8 @@ class Document {
     return std::nullopt;
   }
   // The state the kept results are for: the same while nothing they read has changed.
-  KeptState keptState(bool withMarks) const;  // lane permitspeed
+  // `butDevices` (lane blankwalk2): the changes of devices alone not counted.
+  KeptState keptState(bool withMarks, bool butDevices = false) const;  // lane permitspeed
 
   const std::vector<Object>& objects() const { return objects_; }
   const Object* find(const ObjectId& id) const;
@@ -700,12 +706,13 @@ class Document {
   std::uint64_t sequence_ = 0;
   std::uint64_t layoutOnly_ = 0;  // lane f6
   std::uint64_t marksOnly_ = 0;   // lane permitspeed
+  std::uint64_t devicesOnly_ = 0;  // lane blankwalk2: devices put, changed or removed
   std::uint64_t definitionsOnly_ = 0;  // lane perf4: component definitions put or removed (no object display follows them)
   std::uint64_t stamp_ = 0;            // lane perf4: modelStamp()
   void changed();                      // lane perf4: the model is another one now: a new stamp_
   std::uint64_t fullChangeSequence_ = 0;  // last change that affects everything
 
-  mutable KeptResults kept_, keptWithMarks_;
+  mutable KeptResults kept_, keptWithMarks_, keptButDevices_;
 };
 
 }  // namespace sbr::doc

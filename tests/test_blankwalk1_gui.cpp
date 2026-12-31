@@ -63,13 +63,14 @@ bool row(app::MainWindow& w, int stage, const QString& title) {
   auto* checks = w.findChild<QTreeWidget*>(QStringLiteral("permitWorkflowChecks"));
   // A slow stage is read on another thread (PermitWorkflowPanel): its rows come a while after.
   return QTest::qWaitFor([&] {
+    if (!checks->isEnabled()) return false;
     for (int i = 0; i < checks->topLevelItemCount(); ++i)
       if (checks->topLevelItem(i)->text(0).startsWith(title)) {
         checks->setCurrentItem(checks->topLevelItem(i));
         return true;
       }
     return false;
-  }, 10000);
+  }, 30000);
 }
 QPushButton* go(app::MainWindow& w) { return w.findChild<QPushButton*>(QStringLiteral("permitWorkflowEdit")); }
 

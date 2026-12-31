@@ -1105,7 +1105,7 @@ std::string upperColumnBeamChecks(const Document& document) {
     }
   }
   if (order.empty()) return finish(json::array(), counts);
-  const BeamWork all = document.kept<BeamWork>("beam_work", [&] { return beamWork(document); });
+  const BeamWork all = document.keptButDevices<BeamWork>("beam_work", [&] { return beamWork(document); });
 
   // The roof over each column: every cell of the roofs' plan goes to the nearest column that reaches that roof.
   struct Share {
@@ -1569,7 +1569,7 @@ double columnHeadShort(const Document& document, const ObjectId& column) {
 }
 
 std::string allBeamChecks(const Document& document) {  // lane perf7: worked out once while the model stays
-  return document.kept<BeamWork>("beam_work", [&] { return beamWork(document); }).text;
+  return document.keptButDevices<BeamWork>("beam_work", [&] { return beamWork(document); }).text;
 }
 std::vector<BeamSpanForces> beamSpanForces(const Document& document, const std::optional<BeamSnow>& snow) {
   std::vector<BeamSpanForces> out;

@@ -424,7 +424,11 @@ void PermitWorkflowPanel::bringCopy(std::shared_ptr<doc::Document>& copy, doc::K
     copy->settings().labelPlacements = now.settings().labelPlacements;
     return;
   }
-  copy = std::make_shared<doc::Document>(now);
+  // Lane blankwalk2: with what does not read the devices, from the document and from the copy before (only devices put since then).
+  const auto fresh = std::make_shared<doc::Document>(now);
+  fresh->takeKept(now);
+  if (copy) fresh->takeKept(*copy);
+  copy = fresh;
   state = std::move(current);
 }
 
@@ -517,6 +521,7 @@ void PermitWorkflowPanel::countStages() {
     return;
   }
   bringCopy(countDocument_, countDocumentState_, document_);
+  if (snapshot_) countDocument_->takeKept(*snapshot_);  // lane blankwalk2
   countPhase_ = next;
   countState_ = document_.keptState(next == 11);
   ++countsStarted_;
@@ -1563,6 +1568,20 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("床下点検口を置く"), Action::Device, c.attention, QStringLiteral("floor_hatch")});
       continue;
     }
+    // Lane blankwalk2 (S9, S10): the storey's row told what is left to do in words alone: the tool of the first of them, in its plan.
+    if (!select && stage == 3 && c.attention && QString::fromStdString(c.item).endsWith(QStringLiteral(" の平面"))) {
+      const QString level = QString::fromStdString(c.item).chopped(4);
+      struct Way { const char* words; const char* button; const char* tool; };
+      static const Way ways[] = {{"壁は立っているが閉じていない", "壁を描いて閉じる", "wall"},
+                                 {"室を置いていない範囲", "室を置く", "room"},
+                                 {"床（スラブ）の無い室", "床を描く", "slab"}};
+      const auto way = std::find_if(std::begin(ways), std::end(ways), [&](const Way& w) { return c.details.find(w.words) != std::string::npos; });
+      if (way != std::end(ways)) {
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                         translated(way->button), Action::DrawInPlan, c.attention, QString::fromUtf8(way->tool) + QLatin1Char('\n') + level});
+        continue;
+      }
+    }
     // Lane uxwalk1: a room whose air has no way to the exhaust: its door's アンダーカット (the row had no button).
     if (!select && stage == 3 && c.item == "換気経路" && c.attention && c.details.find("アンダーカット等でつながっていません") != std::string::npos) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
@@ -1926,6 +1945,7 @@ void PermitWorkflowPanel::openStage(bool again) {
 void PermitWorkflowPanel::startJob(int phase) {
   // The same model as the job before: the same copy, with what was worked out of it (stages share the checks).
   bringCopy(snapshot_, snapshotState_, document_);
+  if (countDocument_) snapshot_->takeKept(*countDocument_);  // lane blankwalk2
   jobPhase_ = phase;
   jobSequence_ = document_.sequence();
   jobAgain_ = openedMeanwhile_ = false;
@@ -1949,6 +1969,7 @@ void PermitWorkflowPanel::jobDone() {
   }
   const bool same = !jobAgain_ && document_.sequence() == jobSequence_;
   if (done.made) readCost_[jobPhase_] = done.made->readMs;
+  if (snapshot_) document_.takeKept(*snapshot_);  // lane blankwalk2: the screen's own thread has the rooms and areas too
   if (!done.made || !(snapshotState_ == document_.keptState(false))) snapshot_.reset();
   if (same && done.made) {
     // Still the model it read: kept with the document, as if read here.

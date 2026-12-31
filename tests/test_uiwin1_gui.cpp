@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QLabel>
 #include <QLineEdit>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -375,8 +376,9 @@ class UiWin1Gui : public QObject {
     QVERIFY(w.findChild<QToolButton*>(QStringLiteral("architectureDoor")));
   }
 
-  // 工程 in front: a click in the view brings the attributes, a click on nothing brings 工程 back.
-  void whatIsClickedShowsItsAttributes() {
+  // 工程 in front: a click in the view leaves it there, what is picked named at its foot (lane blankwalk2: the owner's choice; the
+  // attributes came in front before).
+  void whatIsClickedLeavesTheStages() {
     app::MainWindow w;
     shown(w);
     house(w);
@@ -388,9 +390,14 @@ class UiWin1Gui : public QObject {
     auto* attributes = w.findChild<app::PanelDock*>(QStringLiteral("propertiesDock"));
     QVERIFY(steps && attributes && steps->inFront());
     click(w.viewport(), {1.5 * M, 2 * M, 1100});
-    QTRY_VERIFY(attributes->inFront());
+    QTRY_VERIFY(!w.selection().empty());
+    QTest::qWait(100);
+    QVERIFY(steps->inFront());
+    auto* picked = steps->findChild<QLabel*>(QStringLiteral("pickedWords"));
+    QVERIFY(picked && picked->text().startsWith(QStringLiteral("選んだ物")));
     click(w.viewport(), {9 * M, -1 * M, 1100});
-    QTRY_VERIFY(steps->inFront());
+    QTest::qWait(100);
+    QVERIFY(steps->inFront());
   }
 
   // base511: the drawing set is one press away, and it says its key.

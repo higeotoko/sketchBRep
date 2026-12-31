@@ -874,6 +874,6 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
 // the day the table's age is read on), as check_structure, check_frame's LAT rows, the N values and add_bearing_wall ask
 // it again of the same state.
 Result<std::string> columnNValues(const doc::Document& d) {
-  return d.kept<Result<std::string>>("column_n_values", [&] { return columnNValuesMade(d); });
+  return d.keptButDevices<Result<std::string>>("column_n_values", [&] { return columnNValuesMade(d); });
 }
 }  // namespace sbr::construction

@@ -1601,13 +1601,13 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
 // Lane permitspeed (docs/lanes/permitspeed.md): stage 10 of the permit workflow asks for these again and again (the walls
 // 5 times): kept with the document while it is the same (Document::kept).
 FireSpreadWalls fireSpreadWalls(const Document& document) {
-  return document.kept<FireSpreadWalls>("fire_spread_walls", [&] { return fireSpreadWallsMade(document); });
+  return document.keptButDevices<FireSpreadWalls>("fire_spread_walls", [&] { return fireSpreadWallsMade(document); });
 }
 std::vector<PermitCheck> fireEnvelopeChecks(const Document& document) {
   return document.kept<std::vector<PermitCheck>>("fire_envelope_checks", [&] { return fireEnvelopeChecksMade(document); });
 }
 FireLayerReview fireLayerReview(const Document& document) {
-  return document.kept<FireLayerReview>("fire_layer_review", [&] { return fireLayerReviewMade(document); });
+  return document.keptButDevices<FireLayerReview>("fire_layer_review", [&] { return fireLayerReviewMade(document); });
 }
 
 }  // namespace sbr::doc

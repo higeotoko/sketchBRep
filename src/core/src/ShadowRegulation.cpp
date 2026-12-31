@@ -163,7 +163,11 @@ Status setShadowConditions(Modeler& modeler, const ShadowConditions& c) {
   return modeler.setAttribute({outline->id}, "shadow_conditions", j.empty() ? std::string() : j.dump());
 }
 
-ShadowMeasure shadowMeasure(const Document& document) {
+static ShadowMeasure shadowMeasureMade(const Document& document);
+ShadowMeasure shadowMeasure(const Document& document) {  // lane blankwalk2: asked for several times in a stage
+  return document.keptButDevices<ShadowMeasure>("shadow_measure", [&] { return shadowMeasureMade(document); });
+}
+static ShadowMeasure shadowMeasureMade(const Document& document) {
   ShadowMeasure m;
   // The 地盤面 (令2条2項): the study's when worked out; with parts over 3 m, the lowest part's (the heights come out
   // largest: on the safe side, said); else the level named GL.

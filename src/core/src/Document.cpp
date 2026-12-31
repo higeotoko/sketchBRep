@@ -612,7 +612,14 @@ RegenContext Document::regenContext() const {
   return context;
 }
 
+// Lane blankwalk2: a sign (a point and its words, no body) at the top of the model, as placeDevice makes it.
+static bool isBareDevice(const Object& o) {
+  const auto kind = o.attributes.find("kind");
+  return kind != o.attributes.end() && kind->second == "device" && o.parent.empty() && std::holds_alternative<TextNote>(o.recipe.base) && !o.isContainer();
+}
+
 void Document::insert(Object object, std::optional<std::size_t> index) {
+  if (isBareDevice(object)) ++devicesOnly_;
   const std::size_t at = std::min(index.value_or(objects_.size()), objects_.size());
   const ObjectId id = object.id;
   const ObjectId parent = object.parent;
@@ -633,6 +640,7 @@ void Document::replace(const Object& object) {
   if (!i) return;
   Object& o = objects_[*i];
   if (o.parent != object.parent) childrenValid_ = false;  // positions stay
+  if (isBareDevice(o) && isBareDevice(object)) ++devicesOnly_;
   o = object;
   touch(object.id);
   notify();
@@ -641,6 +649,7 @@ void Document::replace(const Object& object) {
 void Document::remove(const ObjectId& id) {
   const auto i = indexOf(id);
   if (!i) return;
+  if (isBareDevice(objects_[*i])) ++devicesOnly_;
   objects_.erase(objects_.begin() + static_cast<std::ptrdiff_t>(*i));
   invalidateIndex();
   touch(id);
@@ -650,6 +659,8 @@ void Document::remove(const ObjectId& id) {
 void Document::removeMany(const std::vector<ObjectId>& ids) {
   if (ids.empty()) return;
   const std::unordered_set<ObjectId> going(ids.begin(), ids.end());
+  for (const ObjectId& id : ids)
+    if (const auto i = indexOf(id); i && isBareDevice(objects_[*i])) ++devicesOnly_;
   objects_.erase(std::remove_if(objects_.begin(), objects_.end(),
                                 [&](const Object& o) { return going.count(o.id) > 0; }),
                  objects_.end());
@@ -665,6 +676,7 @@ void Document::insertMany(std::vector<std::pair<Object, std::optional<std::size_
     const std::size_t at = std::min(index.value_or(objects_.size()), objects_.size());
     appended = appended && at == objects_.size();
     const ObjectId id = object.id;
+    if (isBareDevice(object)) ++devicesOnly_;
     objects_.insert(objects_.begin() + static_cast<std::ptrdiff_t>(at), std::move(object));
     if (appended && indexValid_) {
       index_[id] = objects_.size() - 1;
@@ -683,6 +695,7 @@ void Document::replaceMany(const std::vector<const Object*>& objects) {
     if (!i) continue;
     Object& o = objects_[*i];
     if (o.parent != object->parent) childrenValid_ = false;
+    if (isBareDevice(o) && isBareDevice(*object)) ++devicesOnly_;
     o = *object;
     touch(object->id);
   }
@@ -852,9 +865,38 @@ bool KeptStopScope::asked() { return keptStop && keptStop->load(); }
 // the objects, definitions, materials and settings made through it, but the drawings' hand work and (without `withMarks`)
 // the permit workflow's marks; the persistent settings are compared as well, those two left out the same way (a copy may
 // have its settings written directly), and the day (UTC) for the checks that look at the date.
-KeptState Document::keptState(bool withMarks) const {
+std::optional<std::any> KeptResults::find(const std::string& name, const KeptState& now) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  const auto it = entries_.find(name);
+  if (!state_ || !(*state_ == now) || it == entries_.end()) return std::nullopt;
+  return it->second;
+}
+
+void KeptResults::put(const std::string& name, const KeptState& now, std::any value) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  if (!state_ || !(*state_ == now)) {
+    entries_.clear();
+    state_ = now;
+  }
+  entries_[name] = std::move(value);
+}
+
+void KeptResults::take(KeptResults& from, const KeptState& now) {
+  if (&from == this) return;
+  const std::scoped_lock lock(mutex_, from.mutex_);
+  if (!from.state_ || !(*from.state_ == now)) return;
+  if (!state_ || !(*state_ == now)) {
+    entries_.clear();
+    state_ = now;
+  }
+  for (const auto& [name, value] : from.entries_) entries_.try_emplace(name, value);
+}
+
+void Document::takeKept(const Document& from) const { keptButDevices_.take(from.keptButDevices_, keptState(false, true)); }
+
+KeptState Document::keptState(bool withMarks, bool butDevices) const {
   KeptState state;
-  state.sequence = sequence_ + definitionsOnly_ - layoutOnly_ - (withMarks ? 0 : marksOnly_);
+  state.sequence = sequence_ + definitionsOnly_ - layoutOnly_ - (withMarks ? 0 : marksOnly_) - (butDevices ? devicesOnly_ : 0);
   const std::time_t now = std::time(nullptr);
   std::tm utc{};
 #ifdef _WIN32

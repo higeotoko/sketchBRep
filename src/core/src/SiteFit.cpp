@@ -1,4 +1,5 @@
 // Lane sitefix1 (docs/lanes/sitefix1.md): what does not fit when built as drawn. See SiteFit.h.
+#include "sbr/Probe.h"
 #include "sbr/doc/PipeSleeves.h"  // lane elevparts1
 #include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/SiteFit.h"
@@ -468,16 +469,24 @@ static bool exteriorFit(const std::string& kind) {
 }
 static std::vector<SiteFit> siteFitsMade(const Document& document) {
   std::vector<SiteFit> out;
+  probe::Laps laps("site fits");  // lane blankwalk2
   passageFits(document, out);
   underfloorFits(document, out);
   floorFits(document, out);
   entranceFits(document, out);
+  laps("passages, underfloor, floors, entrances");
   siteFitsOfTheFrame(document, out);  // lane drawpolish4
+  laps("frame");
   siteFitsOfThePlaces(document, out);  // lane examplefix2
+  laps("places");
   siteFitsOfTheSleeves(document, out);  // lane elevparts1
+  laps("sleeves");
   siteFitsOfTheFraming(document, out);  // lane workset2
+  laps("framing");
   siteFitsOfTheOutside(document, out);  // lane worklist1
+  laps("outside");
   siteFitsOfTheExterior(document, out);  // lane exterior3
+  laps("exterior");
   for (UpperFloorMisfit& w : upperFloorMisfits(document)) {  // lane upperfloor1 (told by the lowered floors' own check already)
     SiteFit f;
     f.kind = w.kind, f.text = std::move(w.text), f.todo = std::move(w.todo), f.ids = std::move(w.ids), f.at = w.at;
