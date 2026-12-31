@@ -120,6 +120,20 @@ TEST(Shapes3, HouseC) {
   const auto high = highWallTopZ(h.m.document(), *eaveBeamTopZ(h.m.document()));
   ASSERT_TRUE(high);
   EXPECT_NEAR(*high, 7250, 45);
+  // Nothing of a wall, nor of a stud in one, over the roof it is under.
+  int looked = 0;
+  for (const Object& o : h.m.document().objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || (kind->second != "wall" && kind->second != "stud")) continue;
+    const Bnd_Box box = h.m.document().worldBounds(o);
+    if (box.IsVoid() || box.CornerMax().Z() < 6300) continue;
+    ++looked;
+    EXPECT_LT(box.CornerMax().Z(), 7290) << o.name;
+    if (box.CornerMin().Y() > 4100) {
+      EXPECT_LT(box.CornerMax().Z(), 6050 + (7000 - box.CornerMin().Y()) * 0.2 + 60) << o.name;
+    }
+  }
+  EXPECT_GT(looked, 4);
   // The 延焼 range on the gable wall goes by its two tops: nothing of it over the lower roof (from 6,050 up 2 in 10 to Y5).
   int seen = 0;
   for (const auto& a : fireSpreadAreas(h.m.document(), gp_Dir(1, 0, 0)))

@@ -7464,7 +7464,8 @@ struct Plan {
           // Lane roofux1fix: with 野地板 chosen, not over the roof's own underside there: a height read between two far-off members
           // (along an L's eave), or that of another roof's eave over this one, took it up through the roof and its boards. Without
           // them the frame is as it was.
-          if (roofPartsChoice().sheathing) {
+          // Lane shapes3: nor under stepped roofs: between the higher one's 母屋 on the step and the lower one's next it stood up out of it.
+          if (roofPartsChoice().sheathing || !roofSteps.empty()) {
             const geom::Section own = section(spots[n].second ? "roof_post" : "stud");
             const double wide = std::max(own.width, own.depth) / 2, less = spots[n].second ? 0 : own.width / 2 * pitch;
             const gp_Pnt middle = at2(spots[n].first);

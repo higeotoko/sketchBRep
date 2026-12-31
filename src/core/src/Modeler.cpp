@@ -12759,12 +12759,15 @@ RoofCut withOtherRoofs(const Document& document, const ChangeSet* changes, const
       TopoDS_Shape above = BRepBuilderAPI_Copy(out.above).Shape();
       bool made = true;
       for (const auto& [t0, t1] : runs) {
-        const gp_Pnt p = at(t0);
         const gp_Vec side = gp_Vec(gp::DZ()).Crossed(gp_Vec(band->dir));
-        const gp_Ax2 axes(gp_Pnt(p.X() - side.X() * 1000, p.Y() - side.Y() * 1000, foot - 1000), gp::DZ(), gp_Dir(gp_Vec(band->dir)));
-        const TopoDS_Shape stretch = BRepPrimAPI_MakeBox(axes, t1 - t0, 2000, 200000).Shape();
-        BRepAlgoAPI_Cut without(above, stretch);
-        BRepAlgoAPI_Common part(BRepBuilderAPI_Copy(cut->above).Shape(), stretch);
+        const auto stretch = [&](double a, double b) {
+          const gp_Pnt p = at(a);
+          return BRepPrimAPI_MakeBox(gp_Ax2(gp_Pnt(p.X() - side.X() * 1000, p.Y() - side.Y() * 1000, foot - 1000), gp::DZ(), gp_Dir(gp_Vec(band->dir))),
+                                     b - a, 2000, 200000).Shape();
+        };
+        BRepAlgoAPI_Cut without(above, stretch(t0, t1));
+        // (2 mm over: with the two ends a hair apart, a film of the wall stood between them up to the higher ridge)
+        BRepAlgoAPI_Common part(BRepBuilderAPI_Copy(cut->above).Shape(), stretch(t0 - 2, t1 + 2));
         made = made && without.IsDone() && !without.HasErrors() && part.IsDone() && !part.HasErrors();
         if (!made) break;
         BRepAlgoAPI_Fuse both(without.Shape(), part.Shape());  // one tool: two that touch leave a sheet of the wall between them
