@@ -125,9 +125,11 @@ PDF は出せるが、**このまま申請できる図ではない**。配置図
 
 ## 確かめ
 
-- **計算テスト**：CORE_RESULT
-- **GUI の自動確認（Linux、仮想の画面）**：GUI_RESULT
+- **計算テスト**：core の試験 全部（Linux）。3,749 本合格、失敗 0、飛ばした物 27（SketchUp SDK が無い、例題の場所を渡していない、など）。
+- **GUI の自動確認（Linux、仮想の画面）**：画面の試験 154 組が全部合格。`portable_cpp.py` 0 件、`syntax_changed.py` 断り 0。
 - **Windows の実機で人が触る確認**：していない。
 - 直しを外すと落ちる事を確かめた試験：`tests/test_blankwalk1_gui.cpp`（10 本）、`Stair.WindersOfAUTurnReachOverTheWallBetweenTheFlights`、`FacePanel.NoStripOfASheetIsLeftOnTheBeamOverIt`。
+- 動きを変えたので、前からある画面の試験を 3 本、新しい動きに合わせた：室の行は属性を前に出す（`test_gui.cpp`）、接地外周を描くのは壁が無い時だけ・耐力壁の行は窓を直に開く（`test_uxwalk1_gui.cpp`）。
+- 感知器の文（S35）・「勾配」の残り（S31）・荷重の最初からの Wd は、2 周目の後に足した物を含む。S31・S35 は試験だけで確かめ、通しでは触っていない。
 - `tests/test_houses4.cpp` の「ダメな階段」の例は、S15 で合格になるので、もっと短い階段に替えた（検査はゆるめていない）。
 - S15（踏面）と S12（平面の記号）で、例題の図の字が変わる所があるかもしれない。golden は commit していない。取り込む時に見てほしい。
