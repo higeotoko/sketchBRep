@@ -1,5 +1,6 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
+#include "sbr/FrameLine.h"  // lane outerface1
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"
 #include "KeptArguments.h"  // lane fuzz1
@@ -4671,7 +4672,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           continue;
         if (std::find(spec.excludeTags.begin(), spec.excludeTags.end(), o.layer) != spec.excludeTags.end()) continue;
         if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
-        const Bnd_Box box = document.worldBounds(o);
+        const Bnd_Box box = construction::lineBounds(document, o);  // lane outerface1: numbered as the N values number them
         if (box.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
         box.Get(x0, y0, z0, x1, y1, z1);

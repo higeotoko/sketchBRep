@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "sbr/FrameLine.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/PanelContact.h"
@@ -188,6 +189,10 @@ TEST_F(OuterFace, OneStepSetsTheOutlinesTimbersToTheColumnsFaces) {
     const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax(), at = lineOf(*o).first;
     EXPECT_NEAR(at.X() < 1 ? -lo.X() : hi.X() - 6 * M, 52.5, 0.01);
     EXPECT_NEAR(at.Y() < 1 ? -lo.Y() : hi.Y() - 4 * M, 52.5, 0.01);
+    // where the drawings number it and measure to it: on its lines
+    const Bnd_Box line = construction::lineBounds(m.document(), *o);
+    EXPECT_NEAR((line.CornerMin().X() + line.CornerMax().X()) / 2, at.X(), 0.01);
+    EXPECT_NEAR((line.CornerMin().Y() + line.CornerMax().Y()) / 2, at.Y(), 0.01);
     EXPECT_NEAR(std::remainder(at.X(), M), 0, 0.01);
     EXPECT_NEAR(std::remainder(at.Y(), M), 0, 0.01);
   }
