@@ -161,6 +161,8 @@ std::string doorBehindFixture(const Document& document, const ObjectId& fixture,
 std::vector<PermitCheck> fixturePlanChecks(const Document& document);
 // Stage 4 (室): 令第28条 for every room with a toilet placed in it (a row only when there is one).
 std::vector<PermitCheck> toiletRoomChecks(const Document& document);
+// Lane permitread2: the same on the 採光・換気計算表: the toilets with a window, and 要確認 for each one without (its fan or none).
+std::vector<std::string> toiletRoomNotes(const Document& document);
 
 // For the AI: the catalog (kinds and families; with `kind` its products; with `product` one product) and the fixtures
 // placed with their rooms and checks.

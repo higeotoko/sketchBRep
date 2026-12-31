@@ -20,6 +20,7 @@
 #include "DrawingInternal.h"
 #include "sbr/doc/DistrictPlan.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/HeightGround.h"  // lane permitread2
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"
 #include "sbr/doc/SiteFence.h"
@@ -118,8 +119,9 @@ void appendDistrictHeightEnvelope(const Document& document, draw::ViewSpec& view
     }
   }
   if (!used.northRiseMm) {
+    const double capGround = absoluteHeightGroundZ(document).value_or(*ground);  // lane permitread2
     for (std::size_t i = 0; i < points.size(); ++i)
-      if (insidePolygon(geometry->vertices, points[i].X(), points[i].Y())) limit[i] = *ground + used.heightCapMm;
+      if (insidePolygon(geometry->vertices, points[i].X(), points[i].Y())) limit[i] = capGround + used.heightCapMm;
   }
   // Spans between neighbouring samples, the straight runs joined.
   std::optional<std::pair<gp_Pnt2d, gp_Pnt2d>> run;
@@ -157,10 +159,7 @@ void appendLowRiseHeightEnvelope(const Document& document, draw::ViewSpec& view)
   if (!(limitM > 0) || !site) return;
   const auto geometry = document.siteBoundaryGeometry(site->outline);
   if (!geometry || geometry->vertices.size() < 3) return;
-  const auto study = savedHeightStudy(document);
-  std::optional<double> ground;
-  if (study) ground = study->groundZMm;
-  else if (const ShadowMeasure m = shadowMeasure(document); m.known) ground = m.groundZ;
+  const std::optional<double> ground = absoluteHeightGroundZ(document);  // lane permitread2: the 平均地盤面, as the building's height
   if (!ground) return;
   gp_Trsf toSection;
   toSection.SetTransformation(view.frame);

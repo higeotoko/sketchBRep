@@ -95,12 +95,16 @@ TEST_F(Houses4, TheBoundarysPointsAreTakenInPlan) {
 
 // A stair's 「ng」 says which size, by how much, and what to change.
 TEST_F(Houses4, AStairSaysWhyItIsNotOk) {
-  const json narrow = ok("create_stair", parsed(R"({"path": [[0, 0], [0, 1820], [910, 1820], [910, 0]], "width": 780, "rise": 2900})"));
-  EXPECT_NEAR(narrow.at("tread_least").get<double>(), 130, 0.5);
+  const json narrow = ok("create_stair", parsed(R"({"path": [[0, 0], [0, 960], [910, 960], [910, 0]], "width": 780, "rise": 2900})"));
+  EXPECT_NEAR(narrow.at("tread_least").get<double>(), 142.5, 0.5);
   ASSERT_EQ(narrow.at("why_not_ok").size(), 1u) << narrow.dump();
-  EXPECT_TRUE(has(narrow.at("why_not_ok")[0], "130 mm")) << narrow.at("why_not_ok").dump();
+  EXPECT_TRUE(has(narrow.at("why_not_ok")[0], "踏面")) << narrow.at("why_not_ok").dump();
   EXPECT_TRUE(has(narrow.at("why_not_ok")[0], "width"));
-  // As it says: the leg between the turns as long as the width.
+  // Lane blankwalk1: the 折り返し that was here (130 left between its turns) is one no more: the winders reach over it.
+  const json turned = ok("create_stair", parsed(R"({"path": [[8000, 0], [8000, 1820], [8910, 1820], [8910, 0]], "width": 780, "rise": 2900})"));
+  EXPECT_TRUE(turned.at("why_not_ok").empty()) << turned.at("why_not_ok").dump();
+  EXPECT_GE(turned.at("tread_least").get<double>(), 150);
+  ok("delete", {{"ids", {turned.at("id")}}});
   const json good = ok("create_stair", parsed(R"({"path": [[5000, 0], [5000, 1820], [5910, 1820], [5910, 0]], "width": 910, "rise": 2900})"));
   EXPECT_TRUE(good.at("why_not_ok").empty()) << good.at("why_not_ok").dump();
   // With two stairs the id is asked for with the two named; with one it is that one.

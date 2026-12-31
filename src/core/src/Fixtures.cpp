@@ -817,8 +817,19 @@ std::vector<PermitCheck> fixturePlanChecks(const Document& document) {
   return out;
 }
 
-std::vector<PermitCheck> toiletRoomChecks(const Document& document) {
-  std::vector<PermitCheck> out;
+namespace {
+// What 令第28条 asks of each closed room with a toilet in it: its windows to the outside air, else what stands for them.
+struct ToiletRoom {
+  std::string name, windows, others;
+  int fans = 0;
+};
+struct ToiletRooms {
+  std::vector<ToiletRoom> rooms;
+  std::vector<ObjectId> targets;
+  int outside = 0;  // toilets in no closed room
+};
+ToiletRooms toiletRooms(const Document& document) {
+  ToiletRooms out;
   const auto fixtures = fixturesIn(document);
   std::vector<const FixtureInfo*> toilets;
   for (const FixtureInfo& f : fixtures)
@@ -828,35 +839,62 @@ std::vector<PermitCheck> toiletRoomChecks(const Document& document) {
   const auto inputs = roomOpeningInputs(document);
   const auto devices = Modeler::devicesIn(document);
   std::vector<std::string> done;
-  std::string details, state = "参考値内";
-  std::vector<ObjectId> targets;
-  bool attention = false;
-  int outside = 0;
   for (const FixtureInfo* t : toilets) {
-    targets.push_back(t->id);
+    out.targets.push_back(t->id);
     const Room* room = roomAt(rooms, t->position);
     if (!room) {
-      ++outside;
+      ++out.outside;
       continue;
     }
     if (std::find(done.begin(), done.end(), room->info.id) != done.end()) continue;
     done.push_back(room->info.id);
-    targets.push_back(room->info.id);
-    const std::string name = room->info.name + (room->info.level.empty() ? std::string() : "（" + room->info.level + "）");
-    std::string windows, others;
+    out.targets.push_back(room->info.id);
+    ToiletRoom made;
+    made.name = room->info.name + (room->info.level.empty() ? std::string() : "（" + room->info.level + "）");
     for (const RoomOpeningInput& in : inputs.rooms) {
       if (in.room.id != room->info.id) continue;
       for (std::size_t i : in.openingIndices) {
         const OpeningRow& o = inputs.openings[i];
-        if (o.kind == "window") windows += (windows.empty() ? "" : "・") + o.mark + "（" + o.hostName + "）";
-        else others += (others.empty() ? "" : "・") + o.mark;
+        if (o.kind == "window") made.windows += (made.windows.empty() ? "" : "・") + o.mark + "（" + o.hostName + "）";
+        else made.others += (made.others.empty() ? "" : "・") + o.mark;
       }
     }
-    int fans = 0;
     for (const auto& d : devices)
       if (d.kind == "exhaust_fan" && d.position.Z() >= room->z0 && d.position.Z() < room->z1 &&
           inside(room->info.centre, d.position.X(), d.position.Y()))
-        ++fans;
+        ++made.fans;
+    out.rooms.push_back(std::move(made));
+  }
+  return out;
+}
+}  // namespace
+
+std::vector<std::string> toiletRoomNotes(const Document& document) {
+  std::vector<std::string> out;
+  std::string lit;
+  for (const ToiletRoom& r : toiletRooms(document).rooms) {
+    if (!r.windows.empty()) {
+      lit += (lit.empty() ? "" : "・") + r.name;
+      continue;
+    }
+    out.push_back("要確認：" + r.name + "に、直接外気に接する窓がありません（施行令 第 28 条）。" +
+                  (r.fans > 0 ? "換気扇 " + std::to_string(r.fans) + " か所。水洗便所で、採光と換気に代わる設備（照明・換気扇）とする扱いを申請先に確かめます。"
+                              : "換気扇もありません。窓を設けるか、水洗便所として採光と換気に代わる設備（照明・換気扇）を設けます。"));
+  }
+  if (!lit.empty()) out.insert(out.begin(), "便所の採光・換気（施行令 第 28 条）：" + lit + " は直接外気に接する窓あり。");
+  return out;
+}
+
+std::vector<PermitCheck> toiletRoomChecks(const Document& document) {
+  std::vector<PermitCheck> out;
+  const ToiletRooms found = toiletRooms(document);
+  if (found.targets.empty()) return out;
+  std::string details, state = "参考値内";
+  const std::vector<ObjectId>& targets = found.targets;
+  bool attention = false;
+  const int outside = found.outside;
+  for (const ToiletRoom& room : found.rooms) {
+    const auto& [name, windows, others, fans] = room;
     std::string line;
     if (!windows.empty()) {
       line = name + "：外気に面する窓 " + windows + " があります（直接外気に接する窓）。";

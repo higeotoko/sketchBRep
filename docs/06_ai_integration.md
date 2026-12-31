@@ -106,7 +106,8 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - まとめて編集: `edit_each`（`where` に query_objects と同じ条件、`commands` の中の `"$id"` が各対象・`"$index"` が順番。`expect_count` で「何個のつもりか」を渡すと、ずれていたら何も変えずに拒否。全体で Undo 1 回、1 件でも失敗したら全部戻す。preview / propose の中でも使える）, `place_on_grid`（柱などを通り芯 X*/Y* の交点にコピー。`x`・`y`・`skip` で範囲指定、同じ名前の通り芯が 2 本あれば曖昧として拒否）
 - `preview`: コマンド列を一時コピーで試して差分（追加・変更・削除）を返す。本体は無変更。返された `revision` を `batch` の `expected_revision` に渡すと、その間にモデルが変わっていた場合は適用を拒否
 - アプリ起動中のみ `propose` / `proposal_status`: 提案を半透明で表示し、ユーザーが「適用／却下」を選ぶ（AI が勝手に確定しない）
-- `batch`: 複数コマンドを **Undo 1 回分**として実行。既定で原子的（途中で失敗したら全部元に戻す）。`"$1.id"` で 1 番目の結果を後のステップから参照できる
+- `batch`: 複数コマンドを **Undo 1 回分**として実行。既定で原子的（途中で失敗したら全部元に戻す）。`"$1.id"` で 1 番目の結果を後のステップから参照できる。`inside` にグループかコンポーネントの配置の id を渡すと、画面で中に入った時と同じに、その中で実行する（コンポーネントは全部の配置に反映。`commands: []` は中の物の id を読むだけ。docs/lanes/mcpgap1.md）
+- **変わっていない時・未評価の時**（docs/lanes/mcpgap1.md）：モデルを変える命令が何も変えなかった時は、答えに `changed: false` と知らせ（`notes`）が付く。未評価の行がある読み取りには、入れる命令の名前が `notes` に付く
 
 ```jsonc
 {"command": "batch", "args": {"name": "柱を並べる", "commands": [

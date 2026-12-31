@@ -55,6 +55,7 @@ class WallQuantityDialog : public QDialog {
   QTableWidget* columnResults_ = nullptr;
   QTableWidget *floors_, *walls_, *results_, *quarter_ = nullptr;
   class QPushButton* fitWalls_ = nullptr;  // lane wallmove1
+  class QPushButton* loads_ = nullptr;  // lane blankwalk1: to 構造・材料の入力 › 荷重, when a load is missing
   QLabel* status_;
   QTextBrowser* notice_;
   QLabel* verdict_ = nullptr;  // lane uiwin5

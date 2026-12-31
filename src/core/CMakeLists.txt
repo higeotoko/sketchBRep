@@ -46,6 +46,9 @@ add_library(sbr_core STATIC
   src/RoofSkeleton.cpp
   src/Stair.cpp
   src/InputDiffers.cpp
+  src/DaylightGiven.cpp  # lane permitread2
+  src/HeightGround.cpp  # lane permitread2
+  src/FoundationLoads.cpp  # lane permitread2
   src/Schedules.cpp
   src/FoundationInsulation.cpp  # lane energyfix
   src/SheetAgreement.cpp  # lane energyfix
@@ -64,6 +67,7 @@ add_library(sbr_core STATIC
   src/FireSpread.cpp
   src/FireEnvelope.cpp
   src/PermitIntake.cpp
+  src/SubmissionDocuments.cpp src/HeightEvidence.cpp src/WallCore.cpp src/CommandInside.cpp  # lane mcpgap1
   src/PermitApplication.cpp  # lane forms1
   src/OtherLaws.cpp  # lane otherlaw1
   src/AttachmentExemption.cpp  # lane smallfix7

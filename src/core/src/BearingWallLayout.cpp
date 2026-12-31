@@ -116,7 +116,7 @@ std::map<std::string, double> gridLines(const doc::Document& d) {
   return at;
 }
 
-std::vector<Bay> freeBays(doc::Modeler& m, json& taken) {
+std::vector<Bay> freeBays(doc::Modeler& m, json& taken, json& unread) {
   const doc::Document& d = m.document();
   const auto lines = gridLines(d);
   const auto crossing = [&](const std::string& name) -> std::optional<std::pair<double, double>> {
@@ -133,7 +133,9 @@ std::vector<Bay> freeBays(doc::Modeler& m, json& taken) {
       if (attr(o, "kind") != "wall") continue;
       const auto type = wallType(attr(o, "wall_type"));
       if ((type && type->exterior) != outer) continue;
-      const json intervals = bearingWallChoices(m, {o.id}).value("intervals", json::array());
+      const json choices = bearingWallChoices(m, {o.id}), intervals = choices.value("intervals", json::array());
+      // Lane shapes3 (B-2): a wall whose bays cannot be read was left out without a word
+      if (choices.contains("problem")) unread.push_back({{"wall", o.id}, {"name", o.name}, {"why", choices.at("problem")}});
       for (const json& iv : intervals) {
         Bay b;
         b.from = iv.value("from", std::string()), b.to = iv.value("to", std::string());
@@ -372,14 +374,14 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
   const json both = a.value("kinds", fallback);
   const std::vector<Kind> outer = kindsOf(d, a.value("outer", both), "outer"), inner = kindsOf(d, a.value("inner", both), "inner");
 
-  json why = json::array(), taken = json::array();
+  json why = json::array(), taken = json::array(), unread = json::array();
   std::vector<Demand> demands = demandsOf(d, before, margin, storeys, why);
   if (demands.empty())
     return {{"preview", preview}, {"status", "not_evaluated"}, {"walls", json::array()}, {"waiting_for", why},
             {"text", "必要壁量がまだ出ていないので、配置を決められません。waiting_for の足りない入力（重さは set_load_inputs、見付面積・範囲は set_wall_calculation）を先に入れます"},
             {"revision", m.history().revision()}};
   say("耐力壁を入れられる区間を探しています");
-  const std::vector<Bay> free = freeBays(m, taken);
+  const std::vector<Bay> free = freeBays(m, taken, unread);
 
   std::set<std::string> refusedBays;
   json refusedBayNames = json::array();
@@ -508,6 +510,7 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
   answer["preview"] = preview;
   answer["rows"] = rowsOf(after);
   if (!short_.empty()) answer["short"] = short_;
+  if (!unread.empty()) answer["walls_not_read"] = unread;  // lane shapes3
   // Lane codereview16: enough by the law's rows, and still less than the times of it that were asked for: said.
   json under = json::array();
   if (margin > 1.0)
@@ -584,7 +587,10 @@ ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i, const std::v
   double area = numberIn(f, "area_m2").value_or(0);
   for (const json& line : weight.value("lines", json::array()))
     if (const std::string words = line.get<std::string>(); area <= 0 && words.rfind("Afi = ", 0) == 0) area = std::strtod(words.c_str() + 6, nullptr);
-  if (!numberIn(weight, "sum_kn") || area <= 0) {
+  // Lane blankwalk1: the weights over the storey are there before C0 is given (it is no part of them): a window opened the first time.
+  auto sum = numberIn(weight, "sum_kn");
+  if (!sum) sum = numberIn(rows[i].value("seismic_weight", json::object()), "sum_kn");
+  if (!sum || area <= 0) {
     out.missing = "この階の重さがまだ出ません（先に set_load_inputs。その後 from_model をもう 1 回呼ぶと入ります）";
     return out;
   }
@@ -609,8 +615,8 @@ ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i, const std::v
       live += doc::columnLiveMoreKn(of, *unit, *m2, &said);
       words += (words.empty() ? "" : " ＋ ") + said;
     }
-  out.value = std::ceil((*numberIn(weight, "sum_kn") + live) * 1000 / area);
-  out.source = std::string(kWdFromModel) + "：（Σwi " + two(*numberIn(weight, "sum_kn")) + " kN ＋ 床の積載の差（" + (dwelling ? "令第85条の表（一）（ろ）1,300 − 地震用" : words) + "）" + two(live) + " kN）÷ " + two(area) + " m²";
+  out.value = std::ceil((*sum + live) * 1000 / area);
+  out.source = std::string(kWdFromModel) + "：（Σwi " + two(*sum) + " kN ＋ 床の積載の差（" + (dwelling ? "令第85条の表（一）（ろ）1,300 − 地震用" : words) + "）" + two(live) + " kN）÷ " + two(area) + " m²";
   return out;
 }
 json storeyRows(const json& quantity) {  // one a storey, from the lowest up, as the floors
@@ -643,15 +649,26 @@ void columnLoads(const doc::Document& document, const json& quantity, json& floo
 }  // namespace
 
 std::vector<std::optional<double>> columnWdFromModel(const doc::Document& document) {
-  const json input = json::parse(document.settings().wallCalculation, nullptr, false);
-  const json floors = input.is_object() ? input.value("floors", json::array()) : json::array();
-  std::vector<std::optional<double>> out(floors.size());
+  std::vector<std::optional<double>> out;
+  for (const auto& wd : columnWdWithSource(document)) out.push_back(wd ? std::optional<double>(wd->first) : std::nullopt);
+  return out;
+}
+
+std::vector<std::optional<std::pair<double, std::string>>> columnWdWithSource(const doc::Document& document) {
   const auto quantity = checkWallQuantity(document);
-  if (!quantity) return out;
-  const json rows = storeyRows(json::parse(*quantity));
+  return columnWdOfReport(document, document.settings().wallCalculation, quantity ? *quantity : std::string());
+}
+
+std::vector<std::optional<std::pair<double, std::string>>> columnWdOfReport(const doc::Document& document, const std::string& inputs, const std::string& report) {
+  const json input = json::parse(inputs, nullptr, false), quantity = json::parse(report, nullptr, false);
+  const json floors = input.is_object() ? input.value("floors", json::array()) : json::array();
+  std::vector<std::optional<std::pair<double, std::string>>> out(floors.size());
+  if (!quantity.is_object()) return out;
+  const json rows = storeyRows(quantity);
   if (rows.size() != floors.size()) return out;
   const auto lives = doc::columnLives(document);
-  for (std::size_t i = 0; i < floors.size(); ++i) out[i] = columnWdOf(rows, floors[i], i, lives).value;
+  for (std::size_t i = 0; i < floors.size(); ++i)
+    if (const ColumnWd wd = columnWdOf(rows, floors[i], i, lives); wd.value) out[i] = std::make_pair(*wd.value, wd.source);
   return out;
 }
 

@@ -34,6 +34,12 @@ std::string plainJsonError(const std::string& what);
 // Lane fuzz1: the same prefix taken out wherever a refusal quotes it.
 std::string withoutInsideNames(std::string said);
 
+// Lane mcpgap1: beside the answer of a command that changes the model, when nothing of it changed.
+std::string nothingChanged(const std::string& command);
+// Beside a reading with rows 未評価 / 未入力 in it: the commands their inputs go in by (the readings whose
+// own rows name none). "" when every row is evaluated or the reading is not one of those.
+std::string howToEvaluate(const std::string& command, const json& result);
+
 // ---- finding a command
 // `list`: the entries of describe. {names: [...]}: those, whole; {query, limit?}: the best matches, one line each.
 json findCommands(const json& list, const json& args);

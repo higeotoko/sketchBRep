@@ -84,6 +84,8 @@ class ToolHost {
   }
   // docs/lanes/uiwin1.md: the select tool's click in the view is over (something is selected, or nothing is any more).
   virtual void clickedInView() {}
+  // Lane blankwalk1: the plan of a level, as chosen from the bar.
+  virtual void showFloorPlan(double /*elevation*/, const QString& /*name*/) {}
   // The paint tool picked up a material (Alt+click): the panel follows.
   virtual void materialPicked(const std::string&) {}
   // Brings the material library into view (paint tool without a material).
@@ -192,6 +194,8 @@ QString joinFollowText(const doc::JoinFollow& joins);
 // empty when the leaf lies outside the edited group.
 doc::ObjectId addressedIn(const doc::Document& document, const doc::ObjectId& leaf, const doc::ObjectId& context);
 // In a plan: the opening (its wall, its number) whose place in the plan is under `pos` (docs/114, lane handfix).
+// Lane trialwalk2: the use a room's name says by itself; empty when it does not (LayoutStoreyUi.cpp).
+QString useOfRoomName(const QString& name);
 std::optional<std::pair<doc::ObjectId, std::size_t>> planOpeningAt(ToolHost& host, const QPoint& pos);
 
 // Click: face or edge. Double-click: plus its neighbours (face -> bounding
@@ -394,6 +398,7 @@ class WallTool : public PlanPolylineTool {
   std::pair<double, QString> heightAt(double z) const;
   QString name() const override;
   QCursor cursor() const override;
+  void activate() override;
   void setSettings(const Settings& s) { settings_ = s; }
   const Settings& settings() const { return settings_; }
   QString settingsText() const override;
@@ -544,6 +549,7 @@ class RoofTool : public PlanPolylineTool {
   // Lane guifix4: the walls fitted to the last roof, and why they were not when they could not be.
   std::size_t fitted_ = 0;
   QString notFitted_;
+  std::optional<double> onWalls_;  // lane blankwalk1: the walls' tops the last one was put on (drawn on their floor)
 };
 
 // Stairs (docs/90 G-09, docs/103): click the walking line in plan (the middle of the width),
@@ -839,6 +845,7 @@ class RoomTool : public DrawingTool {
   // Lane gui3 (hands-on report 4-1): a room already there, clicked: its name typed next renames it (a step of its own).
   std::optional<doc::ObjectId> renaming_;
   std::optional<doc::ObjectId> lastCreated_;
+  QString use_;  // lane blankwalk1: the use the last name typed gave
 };
 
 // docs/367 (U1): a device the plans show (給気口・換気扇・レンジフード・感知器・こんろ…, docs/334), put on the floor

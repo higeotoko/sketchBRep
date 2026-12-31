@@ -35,6 +35,7 @@
 #include "sbr/doc/Zoning.h"  // lane sitedraw
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/LoweredFloor.h"  // docs/lanes/refbuild3.md
+#include "sbr/doc/DaylightGiven.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
@@ -3136,8 +3137,11 @@ draw::Table materialTableOf(const Document& document) {
     t.rows.push_back({name, key.second, std::to_string(count), m ? m->material : "未入力", m ? (m->grade.empty() ? "未入力" : m->grade) : "未入力",
                       m ? m->moisture : "", m ? m->treatment : "", m ? m->source : ""});
   }
-  t.notes = {"部位・断面・数は木造架構の部材（拾い出し）から。材料・等級・規格・含水率・防腐防蟻は入力した値で、品質の確認はしていません。"
-             "含水率・防腐防蟻の空欄は未入力です（地面から 1 m 以内の防腐・防蟻の措置は、構造詳細図（仕様）にも書きます）。"};
+  const StructuralSpecs specs = structuralSpecsOf(document);
+  t.notes = {std::string("部位・断面・数は木造架構の部材（拾い出し）から。材料・等級・規格・含水率・防腐防蟻は入力した値で、品質の確認はしていません。") +
+             // Lane permitread2 (例題K): the same measure read 未入力 here and 入力済み on the 構造詳細図（仕様）.
+             (specs.decay.empty() ? std::string("含水率・防腐防蟻の空欄は未入力です（地面から 1 m 以内の防腐・防蟻の措置は、構造詳細図（仕様）にも書きます）。")
+                                  : "含水率の空欄は未入力です。防腐・防蟻の空欄は部材ごとの入力が無い所で、地面から 1 m 以内の措置は構造詳細図（仕様）のとおり（" + specs.decay + "）。")};
   // Lane drawreview6 (例題G A-83: 「850×12」 of a 「t28」 board with nothing said): the thickness in the material's name and the member's.
   std::set<std::string> otherThickness;
   for (const auto& key : order) {
@@ -3197,7 +3201,7 @@ draw::Table equipmentTable(const Document& document) {
     for (auto& row : ventOutletRows(document)) t.rows.push_back(std::move(row));
   t.notes = {"入れた機器と資料の一覧です。基準値との照合・一次エネルギー消費量の計算はしていません。"};
   if (std::any_of(t.rows.begin(), t.rows.end(), [](const auto& r) { return r.size() > 1 && r[r.size() - 2].rfind("一式（", 0) == 0; }))
-    t.notes.push_back("照明の「一式」の台数は、平面図に置いた照明の数です。");  // lane drawreview5
+    t.notes.push_back("照明の「一式」の台数は、モデルに置いた照明の数です（照明の位置は各階平面図には描いていません。電灯・コンセント図を出す時は、その図に描きます）。");  // lane drawreview5
   for (const EquipmentMismatch& d : equipmentMismatches(document)) t.notes.push_back("要確認：" + d.text);  // lane energyfix
   // docs/238: what the 仕様基準 asks of each kind of equipment in the table, as 告示第266号 2 gives it
   // (最終改正 令和6年告示第975号, read 2026-11-21), for the site's region. Only for reference: the kind of
@@ -3314,7 +3318,7 @@ bool openingRated(const draw::Table& t) {
   return std::any_of(t.rows.begin(), t.rows.end(), [](const auto& r) { return r.size() > 3 && r[3].rfind("U=", 0) == 0; });
 }
 
-draw::Table insulationSpecTable(const Document& document) {
+draw::Table insulationSpecTable(const Document& document, std::vector<ObjectId>* fallShort = nullptr) {
   draw::Table t;
   t.title = "断熱仕様表";
   t.headers = {"部位", "仕様又は使用材料等", "厚さ(mm)", "性能値", "数", "基準値(参考)", "照合(参考)"};
@@ -3322,6 +3326,7 @@ draw::Table insulationSpecTable(const Document& document) {
   struct Row {
     std::string material, thickness, value, need, verdict;
     int count = 0;
+    std::vector<ObjectId> ids;  // lane blankwalk1
     bool outsideAir = false;  // lane energyext: a floor given as 外気に接する部分
   };
   std::map<std::pair<int, std::string>, Row> rows;  // (part order, key) -> row
@@ -3412,16 +3417,24 @@ draw::Table insulationSpecTable(const Document& document) {
                                "｜" + row.verdict}];  // lane lawsafe1 E14: R=2.20 written for one that meets and one that does not
     if (slot.count == 0) slot = row;
     ++slot.count;
+    slot.ids.push_back(o.id);
   }
+  if (fallShort)
+    for (const auto& [key, r] : rows)
+      if (r.verdict == "不足" && fallShort->empty()) *fallShort = r.ids;
   // Lane codereview3: the envelope's parts with no insulation given (as envelopeInputs finds them): they were nowhere on the sheet,
   // and the checklist read the rest as the whole (「適」, or 「該当部位なし」 with none given).
   std::map<std::string, int> bareParts;
+  std::string bareOf;
   for (const EnvelopePart& p : envelopeInputs(document).parts) {
     if (!p.material.empty() || p.resistance > 0 || p.adjacent == "none") continue;
     const char* part = p.part == "roof" ? "屋根" : p.part == "ceiling" ? "天井" : p.part == "wall" ? "壁" : p.part == "floor" ? "床" : nullptr;
     if (!part) continue;
     const Object* o = document.find(p.id);
     if (o && attribute(*o, "insulation_exposure") == "outside_air") continue;  // told apart by its own row (外気に接する部分)
+    if (const std::string kind = o ? attribute(*o, "kind") : std::string();  // lane blankwalk1: with none short, the first part with none
+        fallShort && (kind == "roof" || kind == "ceiling" || kind == "wall" || kind == "slab") && (fallShort->empty() || (bareOf == part && bareParts.count(part))))
+      fallShort->push_back(p.id), bareOf = part;
     ++bareParts[part];
   }
   const char* parts[] = {"屋根", "天井", "壁", "床"};
@@ -3463,6 +3476,11 @@ draw::Table insulationSpecTable(const Document& document) {
 
 // Lane sheetnotes: the tables above, for the checklist (SheetNotes.cpp).
 draw::Table insulationSpecificationTable(const Document& document) { return insulationSpecTable(document); }
+std::vector<ObjectId> insulationShort(const Document& document) {
+  std::vector<ObjectId> out;
+  insulationSpecTable(document, &out);
+  return out;
+}
 draw::Table openingSpecificationTable(const Document& document) { return openingSpecTable(document); }
 int energyRegion(const Document& document) { return energyRegionOf(document); }
 
@@ -10489,6 +10507,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                          : "照合は参考で、合否の判定ではない。天窓・大臣の定める緩和・1台で複数の室をまかなう換気設備の合計は見ていない。"};
     for (const InputDiffer& d : inputDiffers(document))
       if (d.kind == "daylight_factor_differs") t.notes.push_back("要確認：" + d.text);
+    if (std::string note = givenDaylightFactorNote(document); !note.empty()) t.notes.push_back(std::move(note));  // lane permitread2
+    for (std::string& note : toiletRoomNotes(document)) t.notes.push_back(std::move(note));  // lane permitread2 (令第28条)
     // docs/467 §6: a kitchen left out of the 居室 but open (no door) to one: read as one room, what the daylight comes to.
     for (const RoomOpeningInput& k : inputs.rooms) {
       if (k.room.daylightKind != "none" || !k.room.counted || !isKitchenRoom(k.room)) continue;
@@ -11244,6 +11264,13 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   return made;
 }
 
+std::string sheetsThereAre(const DrawingSet& set) {
+  if (set.sheets.empty()) return "。図面一式に図がまだありません（壁などのモデルを作ると出ます）";
+  std::string said = "。図面一式にある図（番号か名前で選びます）：";
+  for (std::size_t i = 0; i < set.names.size(); ++i) said += (i ? "・" : "") + set.numbers[i] + " " + set.names[i];
+  return said;
+}
+
 // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet of the set. A sheet's number is its place in the set, and
 // its place is known only when every drawing before it has been made once (a drawing with nothing to draw drops out, a
 // drawing whose tables do not fit its paper gives sheets more): so the drawings before it are made, the ones after it
@@ -11255,7 +11282,7 @@ Result<DrawingSetSheet> drawingSetSheet(const Document& document, const DrawingS
     for (std::size_t i = 0; i < set.sheets.size(); ++i)
       if (wanted == set.numbers[i] || wanted == std::to_string(i + 1) || wanted == set.names[i])
         return DrawingSetSheet{set.numbers[i], set.names[i], set.sheets[i], true};
-    return R::failure("no sheet '" + wanted + "' in the set");
+    return R::failure("no sheet '" + wanted + "' in the set" + sheetsThereAre(set));
   };
   const auto whole = [&]() -> R {
     const auto set = drawingSet(document, given);
@@ -12403,7 +12430,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.push_back({materials.title, std::nullopt, materials, {}});
   // docs/308: the 基礎・地盤説明書 when the model has a foundation plan or the survey's results are given.
   if (!enough())
-  if (const auto study = foundationGroundStudy(document); study.hasFoundation || !study.ground.empty()) {
+  if (auto study = foundationGroundStudy(document); study.hasFoundation || !study.ground.empty()) {
+    addFoundationLoadRows(document, study);  // lane permitread2
     const auto table = foundationGroundTable(study);
     planned.push_back({table.title, std::nullopt, table, {}});
   }
@@ -12998,6 +13026,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     std::vector<std::string> sheetNames;
     for (const Planned& q : planned)
       if (!q.name.empty()) sheetNames.push_back(q.name);
+    for (const Planned& q : planned)  // lane permitread2: beside its section, moved to a sheet of its own on the fixed paper
+      for (const draw::Table& t : q.beside)
+        if (!construction && fixedPaper && t.title == "外壁・屋根の構成") sheetNames.push_back(t.title);
     if (construction)  // lane drawpolish3: a table on a drawing's sheet (断熱仕様表), a drawing of each storey (耐力壁配置図)
       for (const Planned& q : planned) {
         if (q.table) sheetNames.push_back(q.table->title);
@@ -14276,7 +14307,9 @@ draw::Table specificationTable(const Document& document) {
     t.rows.push_back({base, "種類", "モデルに基礎の計画がありません（ツール › 基礎 › 布基礎計画・べた基礎計画で作ります）", "未入力", "基礎・地盤説明書"});
   for (const FoundationRow& r : study.rows) {
     if (r.part == "地盤") continue;
-    t.rows.push_back({base, r.part + "　" + r.item, r.value, r.result, ground});
+    // Lane permitread2 (例題J): the 人通口's bars are on their own drawing, not on the section through the foundation.
+    const bool passage = r.item == "人通口" && r.value.find("横筋") != std::string::npos;
+    t.rows.push_back({base, r.part + "　" + r.item, r.value, r.result, passage ? std::string("基礎・地盤説明書・構造詳細図（人通口まわりの補強）") : ground});
   }
   // 2. The members: role, section, count, material and grade.
   const std::string members = "部材の寸法・構造方法・材料";

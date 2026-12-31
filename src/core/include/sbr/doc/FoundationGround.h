@@ -77,6 +77,9 @@ struct FoundationGroundStudy {
 };
 FoundationGroundStudy foundationGroundStudy(const Document& document);
 draw::Table foundationGroundTable(const FoundationGroundStudy& study);
+// Lane permitread2: the load under the foundation and the timber piles' rows, for the 基礎・地盤説明書 (FoundationLoads.cpp). Not in
+// the study itself: the contact area is measured on the model's concrete.
+void addFoundationLoadRows(const Document& document, FoundationGroundStudy& study);
 
 // docs/309: 基礎断面詳細図: the section of the first strip or mat foundation plan at its outer stem, drawn from
 // the plan's own figures (stem, slab or footing, edge footing, packing, the sill above) with the ground line

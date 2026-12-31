@@ -198,7 +198,9 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   auto* valuesForm = new QFormLayout(valuesGroup);
   auto* elevation = new NumberSpinBox(NumberSpinBox::Kind::Plain, valuesGroup);
   elevation->setObjectName(QStringLiteral("siteOrdinanceElevation"));
-  elevation->setRange(-1, 4000);
+  // Lane mcpgap1: land below the sea (−0.5 m) is a height, not 未入力: the lowest end alone is.
+  constexpr double kNoElevation = -20;
+  elevation->setRange(kNoElevation, 4000);
   elevation->setDecimals(1);
   elevation->setSingleStep(1);
   elevation->setSuffix(QStringLiteral(" m"));
@@ -291,7 +293,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
                                  .arg(q(rule.above.text()), q(rule.below.text()))
                            : QString());
     cliffRule->setVisible(!cliffRule->text().isEmpty());
-    elevation->setValue(in.siteElevationM ? *in.siteElevationM : -1);
+    elevation->setValue(in.siteElevationM ? *in.siteElevationM : kNoElevation);
     for (const auto& c : doc::siteOrdinanceChecks(document)) {
       if (c.item == doc::kFlagLotItem) flagResult->setText(rowText(c));
       else if (c.item == doc::kCliffItem) cliffResult->setText(rowText(c));
@@ -357,7 +359,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   connect(minimum, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"height", {{"minimum_area", data(minimum)}}}}); });
   connect(area, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"area", {{"id", data(area)}}}}); });
   connect(elevation, &QDoubleSpinBox::valueChanged, &dialog, [&] {  // docs/lanes/regionhiro.md
-    apply({{"snow", {{"site_elevation_m", elevation->value() < 0 ? nlohmann::json(nullptr) : nlohmann::json(elevation->value())}}}});
+    apply({{"snow", {{"site_elevation_m", elevation->value() <= kNoElevation ? nlohmann::json(nullptr) : nlohmann::json(elevation->value())}}}});
   });
   connect(source, &QLineEdit::editingFinished, &dialog, [&] { apply({{"source", source->text().trimmed().toStdString()}}); });
   // lane region1: the person's word on the candidates

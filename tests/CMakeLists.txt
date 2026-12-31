@@ -2,6 +2,7 @@ find_package(GTest REQUIRED)
 include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a display of its own
 
 add_executable(sbr_core_tests
+  test_permitread2.cpp  # lane permitread2 (docs/lanes/permitread2.md)
   test_guispeed1.cpp  # lane guispeed1 (docs/lanes/guispeed1.md)
   test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
   test_examplefix1.cpp  # lane examplefix1 (docs/lanes/examplefix1.md)
@@ -137,7 +138,9 @@ add_executable(sbr_core_tests
   test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
   test_mcpaudit1.cpp  # docs/lanes/mcpaudit1.md (what only the screen could do)
   test_mcpaudit2.cpp  # docs/lanes/mcpaudit2.md (the screen and MCP side by side)
+  test_mcpgap1.cpp  # docs/lanes/mcpgap1.md (an ok that changed nothing; the rest of what only the screen gave)
   test_wallsfirst2.cpp  # docs/lanes/wallsfirst2.md (from walls alone to a frame that stands)
+  test_shapes3.cpp  # docs/lanes/shapes3.md (six houses of shapes no example has)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
   test_readfix.cpp  # docs/lanes/readfix.md (the permit set's sheets a person could not read or follow)
@@ -417,7 +420,7 @@ set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINIT
 set_source_files_properties(test_examplefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4
-set_source_files_properties(test_houses3_made.cpp test_houses6.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_shapes3.cpp test_houses3_made.cpp test_houses6.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_wallsafe1.cpp test_lawsafe1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 set_source_files_properties(test_workset2.cpp test_codereview15.cpp test_openingfollow.cpp test_openingfollow2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -455,6 +458,12 @@ if(SBR_BUILD_TOOLS)
                    "-DEXPECT=\"name\":\"C1\".*\"name\":\"Slab\"|\"name\":\"Slab\".*\"name\":\"C1\""
                    -P ${CMAKE_CURRENT_SOURCE_DIR}/RunWithInput.cmake)
   set_tests_properties(cli_reopen PROPERTIES DEPENDS cli_script)
+  # Every entrance of the screen has its command, or says why not (docs/lanes/mcpgap1.md).
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME screen_commands
+             COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_screen_commands.py ${PROJECT_SOURCE_DIR} $<TARGET_FILE:sbr_cli>)
+  endif()
   # MCP over stdio (headless): initialize, list tools, call a tool.
   add_test(NAME mcp_headless_cli
            COMMAND ${CMAKE_COMMAND} -DCOMMAND=$<TARGET_FILE:sbr_cli>|--mcp
@@ -909,6 +918,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_uxwalk3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_uxwalk3 COMMAND sbr_uxwalk3_gui_tests)
   set_tests_properties(gui_uxwalk3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_blankwalk1_gui_tests test_blankwalk1_gui.cpp)  # docs/lanes/blankwalk1.md
+  set_target_properties(sbr_blankwalk1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_blankwalk1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_blankwalk1 COMMAND sbr_blankwalk1_gui_tests)
+  set_tests_properties(gui_blankwalk1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uifix3_gui_tests test_uifix3_gui.cpp)  # docs/lanes/uifix3.md
   set_target_properties(sbr_uifix3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uifix3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -1175,6 +1189,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_mcpaudit2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_mcpaudit2 COMMAND sbr_mcpaudit2_gui_tests)
   set_tests_properties(gui_mcpaudit2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_mcpgap1_gui_tests test_mcpgap1_gui.cpp)  # docs/lanes/mcpgap1.md
+  set_target_properties(sbr_mcpgap1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_mcpgap1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_mcpgap1 COMMAND sbr_mcpgap1_gui_tests)
+  set_tests_properties(gui_mcpgap1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uxwalk1_gui_tests test_uxwalk1_gui.cpp)  # docs/lanes/uxwalk1.md
   set_target_properties(sbr_uxwalk1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uxwalk1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

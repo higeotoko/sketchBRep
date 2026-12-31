@@ -4,6 +4,7 @@
 #include "MaterialMark.h"
 #include "ThicknessText.h"  // lane drawreview5
 #include "WorkMarks.h"
+#include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/AtticVent.h"  // lane housefix2
 #include "sbr/doc/FoundationGround.h"
@@ -1360,6 +1361,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
                     : std::string("地盤面（地盤面算出表、または GL のレベル）がモデルに無いので、地盤面からの高さ（軒高・最高の高さ）は書いていません。"
                                   "レベルの印の軒高は、この断面の外壁の上端（屋根が載る高さ）です。"),
              "記載事項は、国土交通省「建築工事設計図書作成基準（令和2年改定）」と同資料 (11) 矩計図 に倣っています。"};
+  if (roof)
+    if (std::string note = shieldedEavesNote(document); !note.empty()) t.notes.push_back(std::move(note));  // lane permitread2
   if (symbols) {  // lane sitefix1 (review8 B-3, B-4): what is not on the drawing, by name
     if (roof)
       if (std::string note = absentEavesNote(document); !note.empty()) t.notes.push_back(std::move(note));

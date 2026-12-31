@@ -238,4 +238,25 @@ std::string advised(const std::string& why, const json& args, const json& schema
   return said;
 }
 
+namespace {
+void lookKept(const json& given, const json& kept, const std::string& at, std::vector<std::string>& lost) {
+  if (given.is_object() && kept.is_object()) {
+    for (const auto& [key, value] : given.items()) {
+      const bool empty = value.is_null() || value == false || value == 0 || value == "" || ((value.is_array() || value.is_object()) && value.empty());
+      const std::string path = at.empty() ? key : at + "." + key;
+      if (kept.contains(key)) lookKept(value, kept.at(key), path, lost);
+      else if (!empty) lost.push_back(path);
+    }
+  } else if (given.is_array() && kept.is_array() && given.size() == kept.size()) {
+    for (std::size_t i = 0; i < given.size(); ++i) lookKept(given[i], kept[i], at + "[" + std::to_string(i) + "]", lost);
+  }
+}
+}  // namespace
+
+std::vector<std::string> notKept(const json& given, const json& kept) {
+  std::vector<std::string> lost;
+  lookKept(given, kept, {}, lost);
+  return lost;
+}
+
 }  // namespace sbr::api::help

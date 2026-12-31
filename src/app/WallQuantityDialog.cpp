@@ -5,6 +5,7 @@
 #include "MeaningColors.h"
 
 #include "InputLinks.h"
+#include "sbr/BearingWallLayout.h"
 #include "sbr/doc/ShadowRegulation.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionWall.h"
@@ -540,6 +541,22 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   lwBasis_->setMaximumHeight(150);
   layout->addWidget(new QLabel(tr("地震の係数 Lw の出どころ（階ごと：モデルの荷重／入れた Σwi／入れた Lw、Σwi の内訳・Ai・Lw）"), this));
   layout->addWidget(lwBasis_);
+  loads_ = new QPushButton(tr("荷重を入れる..."), this);
+  loads_->setObjectName(QStringLiteral("wallQuantityLoads"));
+  loads_->setToolTip(tr("構造・材料の入力 › 荷重 を開きます。閉じると、ここへ戻って読み直します"));
+  loads_->hide();
+  connect(loads_, &QPushButton::clicked, this, [this] {
+    bool changed = true;
+    try {
+      changed = inputs() != savedInputs_;
+    } catch (const std::exception&) {
+    }
+    if (changed)
+      if (const Status saved = applyInputs(); !saved) return;  // what is typed here is kept (one step), or said why not
+    const long long before = window_->modeler().history().revision();
+    if (const QString why = window_->openInputPlace(QStringLiteral("structure:7")); !why.isEmpty()) status_->setText(why);
+    else if (changed || window_->modeler().history().revision() != before) reload();
+  });
   notice_ = new QTextBrowser(this);
   notice_->setObjectName(QStringLiteral("wallNotice"));
   notice_->setMaximumHeight(110);
@@ -594,6 +611,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
     if (window_->fitBearingWalls()) reload();
   });
   bottom->addWidget(fitWalls_);
+  bottom->addWidget(loads_);  // always in sight: what it is for is told further down
   bottom->addWidget(exportButton);
   bottom->addStretch(1);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel, this);
@@ -964,9 +982,34 @@ void WallQuantityDialog::reload() {
                                         : tr("構造材料の入力（柱・全般の樹種・等級）からは告示1452号の行が決まりません。行を選ぶか、自分の値を入れます"
                                              "（申請 › 構造・材料の入力 › 構造材料 の樹種を「すぎ」、等級を「無等級」のように入れると決まります）。"));
   }
+  // Lane blankwalk1 (S24): the 柱の小径's Wd from the weights the model has, where the person gave none (or an older one of these): it
+  // was worked out by hand from the lines below (and lighter than the notice asks, with the live load of the earthquake's row).
+  QStringList wdRead;
+  filling_ = false;
+  refreshNow();  // the storeys' weights, of what stands here (the first time nothing is saved yet)
+  filling_ = true;
+  if (!report_.empty()) {
+    const std::string shown = inputs();
+    const json now = json::parse(shown);
+    const auto wd = construction::columnWdOfReport(*snapshot_, shown, report_);
+    for (int r = 0; r < floors_->rowCount() && r < static_cast<int>(wd.size()); ++r) {
+      const json& f = now.at("floors").at(static_cast<std::size_t>(r));
+      const bool own = f.contains("wd_n_m2") && f.at("wd_n_m2").is_number() && !construction::columnWdIsFromModel(f.value("wd_source", std::string()));
+      const bool byWeight = f.contains("weight_kn") && f.at("weight_kn").is_number() && f.contains("area_m2") && f.at("area_m2").is_number();
+      if (!wd[static_cast<std::size_t>(r)] || own || byWeight) continue;
+      const auto& [value, from] = *wd[static_cast<std::size_t>(r)];
+      if (f.contains("wd_n_m2") && f.at("wd_n_m2").is_number() && std::abs(f.at("wd_n_m2").get<double>() - value) < 0.5) continue;
+      floors_->item(r, 16)->setText(QString::number(value, 'f', 0));
+      floors_->item(r, 17)->setText(QString::fromStdString(from));
+      wdRead << QString::fromStdString(f.value("name", std::string())) + QStringLiteral(" ") + QString::number(value, 'f', 0);
+    }
+  }
   filling_ = false;
   refreshNow();
   savedInputs_ = inputs();
+  if (!wdRead.isEmpty())
+    status_->setText(tr("柱の小径の Wd（N/m²）を、モデルの重さから入れました：%1（まだ保存していません）。確かめて「保存」を押します。").arg(wdRead.join(QStringLiteral("、"))) +
+                     QStringLiteral("\n") + status_->text());
   read.removeDuplicates();
   if (fromModel)
     status_->setText((read.isEmpty() ? tr("階の行を作りました（まだ保存していません）。")
@@ -1198,6 +1241,7 @@ void WallQuantityDialog::refreshNow() {
       showMeaning(judged, meaningOfRow(row));
       results_->setItem(r++, c, judged);
     }
+    bool loadsMissing = false;  // lane blankwalk1 (S18): said here, given in another window: a way to it
     {  // lane lw1: where each storey's Lw came from, with its lines, or what it is missing
       QString text;
       for (const auto& row : report.at("rows")) {
@@ -1217,8 +1261,10 @@ void WallQuantityDialog::refreshNow() {
                       .arg(m.at("lw_cm_m2").get<double>(), 0, 'f', 2)
                       .arg(m.at("sum_kn").get<double>(), 0, 'f', 1) +
                   QStringLiteral("\n");
-        for (const auto& x : m.value("missing", json::array()))
+        for (const auto& x : m.value("missing", json::array())) {
           text += tr("　モデルの荷重に足りない物：") + display(x) + QStringLiteral("\n");
+          loadsMissing = true;
+        }
         const json w = row.value("seismic_weight", json::object());
         if (route == "model" || route == "none")  // lane gable2
           for (const auto& x : w.value("undrawn_walls", json::array())) text += QStringLiteral("　") + display(x) + QStringLiteral("\n");
@@ -1226,6 +1272,7 @@ void WallQuantityDialog::refreshNow() {
         if (w.contains("not_included") && route == "model") text += QStringLiteral("　") + display(w.at("not_included")) + QStringLiteral("\n");
       }
       lwBasis_->setPlainText(withoutAiWords(text));
+      loads_->setVisible(loadsMissing);
     }
     showColumns();  // lane colsize
     fitResults();
