@@ -212,6 +212,7 @@ TEST(CodeReview18, AnOpeningAsLargeAsItsFrameCountsWhatIsInsideIt) {
     h.ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {1820, 0, 1450}}, {"width", 1650}, {"height", 1100}, {"sill", 900}, {"fitting", {{"type", "sliding_double"}}}});
     h.ok("set_opening_sash", {{"host", south}, {"index", 1}, {"product", "lixil-fgh-sliding-zairai-mado-16511"}, {"grade", "網入り"}, {"frame", "ブリッジ枠"}, {"glass", 0}, {"size", size}});
     const std::string room = h.ok("create_room", {{"at", {1820, 1820}}, {"base", 0}, {"name", "居間"}, {"use", "ldk"}}).at("id");
+    h.ok("set_room_daylight", {{"id", room}, {"kind", "dwelling"}, {"ventilation", "window"}});
     h.ok("set_room_finish", {{"id", room}, {"ceiling_height", 2400}});
     h.ok("set_opening_daylight", {{"host", south}, {"indices", {1}}, {"factor", 2.0}, {"basis", "試験"}});
     const auto schedule = openingSchedule(h.m.document());
@@ -221,8 +222,8 @@ TEST(CodeReview18, AnOpeningAsLargeAsItsFrameCountsWhatIsInsideIt) {
     for (const auto& r : schedule.rows) half += r.daylightMm2() / 1e6;
     const auto smoked = smokeWindowlessReview(h.m.document());
     for (const auto& r : smoked.rooms)
-      for (const auto& o : r.openings) smoke += o.area / 1e6;
-    return std::array<double, 4>{schedule.rows.at(0).width, light, half, smoke};
+      for (const auto& o : r.openings) smoke += o.width * o.inBand / 1e6;  // (what of it opens is not given here)
+    return std::array<double, 5>{schedule.rows.at(0).width, light, half, smoke, schedule.rows.at(0).bottom + schedule.rows.at(0).frameFoot};
   };
   const auto inner = counted("inner"), outer = counted("outer");
   EXPECT_NEAR(inner[0], 1650, 0.1);
@@ -231,5 +232,5 @@ TEST(CodeReview18, AnOpeningAsLargeAsItsFrameCountsWhatIsInsideIt) {
   EXPECT_NEAR(outer[1], inner[1], 1e-3);
   EXPECT_NEAR(outer[2], inner[2], 1e-3);
   EXPECT_GT(inner[3], 0.1);
-  EXPECT_LE(outer[3], inner[3] + 0.03);
+  EXPECT_LE(outer[3], 1.65 * (outer[4] + 1100 - 1600) / 1000 + 1e-6);
 }
