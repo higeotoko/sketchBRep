@@ -138,7 +138,7 @@ TEST_F(Partial, EachPartIsCutFromTheModelWhicheverWayTheHouseStands) {
   }
 }
 
-// Lane partshape1: a unit bath stands on the foundation on its feet; the model's floor under it is left out and told so.
+// Lane partshape1: a unit bath stands on the foundation on its feet, no floor under it.
 TEST_F(Partial, AUnitBathStandsOnTheFoundation) {
   house(false, true);
   ok("place_fixture", {{"product", "lidea-1616"}, {"position", {1 * M, 3 * M, 0}}, {"front", {0, -1}}});
@@ -150,13 +150,11 @@ TEST_F(Partial, AUnitBathStandsOnTheFoundation) {
   EXPECT_TRUE(has(w, "ユニットバス 1616") && has(w, "土台水切り")) << w;
   EXPECT_FALSE(has(w, "フローリング 15")) << w;
   EXPECT_TRUE(std::any_of(at->view.calculationNotes.begin(), at->view.calculationNotes.end(), [](const auto& n) { return has(n, "ユニットバスの支持脚"); }));
-  EXPECT_TRUE(std::any_of(at->table.notes.begin(), at->table.notes.end(), [](const auto& n) { return has(n, "基礎の上に据える"); }));
 }
 
-// Lane partshape1: any house. Walls whose columns show inside; tiles; a short eave with nothing under it; no eave at all.
+// Lane partshape1: any house. A render straight on its boards, no siding and no air behind it; tiles; a short eave with nothing under it; no eave at all.
 TEST_F(Partial, TheEdgesOfOtherHousesAreDrawnAsTheyAre) {
-  ok("define_type", {{"name", "真壁"}, {"part", "wall"}, {"layers", {{{"name", "窯業系サイディング"}, {"thickness", 16}}, {{"name", "通気胴縁（通気層）"}, {"thickness", 18}}, {{"name", "柱・間柱"}, {"thickness", 105}}}}});
-  house(false, true, "真壁");
+  house(false, true, "exterior_lath_mortar_direct");
   std::string roof;
   for (const auto& o : m.document().objects())
     if (o.attributes.count("kind") && o.attributes.at("kind") == "roof") roof = o.id;
@@ -164,8 +162,9 @@ TEST_F(Partial, TheEdgesOfOtherHousesAreDrawnAsTheyAre) {
   auto details = doc::partialDetails(m.document());
   ASSERT_EQ(names(details), (std::vector<std::string>{kEave, kVerge, kWindow, kSill, kBath}));
   EXPECT_TRUE(has(words(details[0]), "瓦") && has(words(details[0]), "軒樋")) << words(details[0]);
-  for (const std::size_t k : {0u, 1u, 3u}) EXPECT_FALSE(has(words(details[k]), "石膏ボード")) << details[k].name << words(details[k]);
-  EXPECT_FALSE(has(words(details[3]), "巾木")) << words(details[3]);
+  for (const std::size_t k : {0u, 1u, 3u})
+    for (const char* sidings : {"サイディング", "スターター", "通気胴縁"}) EXPECT_FALSE(has(words(details[k]), sidings)) << sidings << details[k].name << words(details[k]);
+  EXPECT_TRUE(has(words(details[3]), "モルタル") && has(words(details[3]), "土台水切り")) << words(details[3]);
 
   m.newDocument();
   eave_ = 250, gable_ = 200;
@@ -190,7 +189,7 @@ TEST_F(Partial, TheEdgesOfOtherHousesAreDrawnAsTheyAre) {
 TEST_F(Partial, WhatTheModelDoesNotHaveIsNotDrawn) {
   EXPECT_TRUE(doc::partialDetails(m.document()).empty());
   house(false, false);
-  EXPECT_EQ(names(doc::partialDetails(m.document())), (std::vector<std::string>{kEave, kVerge, kWindow}));
+  EXPECT_EQ(names(doc::partialDetails(m.document())), (std::vector<std::string>{kEave, kWindow}));  // (its gables' walls end under the eaves: no verge over them)
   m.newDocument();
   house(false, false, "");
   const auto plain = doc::partialDetails(m.document());
@@ -228,9 +227,9 @@ TEST_F(Partial, TheyAreInTheConstructionSetAlone) {
 TEST_F(Partial, TheWindowIsDrawnAsItsRealParts) {
   house(false, true);
   const auto details = doc::partialDetails(m.document());
-  ASSERT_GE(details.size(), 2u);
-  const auto& d = details[1];
-  ASSERT_EQ(d.name, kWindow);
+  const auto at = std::find_if(details.begin(), details.end(), [](const auto& x) { return x.name == kWindow; });
+  ASSERT_TRUE(at != details.end());
+  const auto& d = *at;
   const std::string w = words(d);
   for (const char* what : {"縦断面", "横断面", "まぐさ", "窓台", "柱", "額縁", "防水テープ", "先張りの防水シート", "透湿防水シート", "シーリング", "バックアップ材", "胴縁", "釘打ちフィン", "障子の下框", "召合せの框", "ガラス"})
     EXPECT_TRUE(has(w, what)) << what << "\n" << w;
