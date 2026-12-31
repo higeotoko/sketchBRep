@@ -24,6 +24,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "JointFigures.h"
+#include "sbr/doc/StandardSpecs.h"
 #include "PrecutTables.h"
 
 namespace sbr::doc {
@@ -244,6 +245,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   in.packingName = specs.underfloorVent == "airtight" ? "気密パッキン" : specs.underfloorVent == "packing" ? "基礎パッキン（換気）" : "基礎パッキン";
   in.anchor = anchorSpecOf(specs, column.w);
   in.joints = specs.joints;
+  in.wood = woodJointsOf(document), in.sillKind = woodJointKind(document, "sill_splice"), in.endKind = woodJointKind(document, "beam_end"), in.throughKind = woodJointKind(document, "through");  // lane stdspec3
   in.bracePlates = count("brace_plate"), in.sillJoints = sillJoints, in.anchorBolts = count("anchor_bolt"), in.jointOffset = jointOffset;
   in.girderW = girder.w, in.girderD = girder.d, in.endW = endBeam.w, in.endD = endBeam.d, in.girderKnown = knownGirder;
   // The braces' slopes (the usual one of each section), the through columns and the beams' ends at them.
@@ -312,7 +314,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     }
   };
   const bool given = std::any_of(list.begin(), list.end(), [](const JointUse& u) { return !u.product.empty(); });
-  const std::string shapes = "金物は公開の寸法の Zマーク表示金物の形（" + std::string(given ? "製品を入れた物は、その行に名前。ほかの製品は未入力" : "製品は未選定") + "。同等以上）。くぎの位置・ボルトの頭など公開の寸法の無い所と、ほぞ（長さは短ほぞ 45〜60・長ほぞ 90）は標準の例。断面はモデルの部材" +
+  const std::string shapes = "金物は公開の寸法の Zマーク表示金物の形（" + std::string(given ? "製品を入れた物は、その行に名前。ほかの製品は未入力" : "製品は未選定") + "。同等以上）。くぎの位置・ボルトの頭など公開の寸法の無い所と、" + (in.wood.line("post").empty() ? "ほぞ（長さは短ほぞ 45〜60・長ほぞ 90）" : "入力の無いほぞの寸法") + "は標準の例。断面はモデルの部材" +
                              std::string(knownSill && knownColumn ? "" : "（無い物は 120 角で描いた）") + "。";
   const bool metalFrame = specs.joints.find("金物工法") != std::string::npos || specs.frameMethod.find("金物工法") != std::string::npos;
   const auto notesOf = [&](bool first, bool start) {
@@ -340,6 +342,16 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     for (const char c : note) wide += static_cast<unsigned char>(c) < 0x80 ? 0.5 : static_cast<unsigned char>(c) >= 0xC0 ? 1.0 : 0.0;
     in.firstNotes += static_cast<int>(std::ceil(wide / (in.firstNotes == 0 ? 68 : 84)));
   }
+  {  // lane stdspec3: and each sheet's note on the standards the joints are from (StandardSpecs.cpp noteOf)
+    std::string words;
+    for (const StandardMark& m : standardMarks(document))
+      if (m.field.rfind("wood_joints.", 0) == 0) {
+        words += "・" + std::string(woodJointField(m.field.substr(12))->label) + "（" + m.at + "）";
+        if (words.find(m.source) == std::string::npos) words += m.source;
+      }
+    const auto letters = std::count_if(words.begin(), words.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; });
+    in.standardNotes = static_cast<int>((letters + 79) / 80);
+  }
   titled(columnEndFigures(in, list, number), "柱脚・柱頭の仕口・金物");
   const std::size_t ends = pages.size();
   titled(memberEndFigures(in, number), "筋かい・継手・梁端");
@@ -349,12 +361,14 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     for (std::string& note : notesOf(k == 0, k == 0 || k == ends)) pages[k].calculationNotes.push_back(std::move(note));
   // What the figures of the joints leave open, once: their names point here (「継手（形は注）」).
   std::string undecided;
-  const auto has = [&](const char* word) { return specs.joints.find(word) != std::string::npos; };
-  if (!has("鎌継") && !has("蟻継")) undecided = "継手の形";
-  undecided += (undecided.empty() ? "" : "・") + std::string(has("大入") ? "大入れの寸法" : "仕口の形");
+  const auto left = [&](const std::string& words) { undecided += (undecided.empty() ? "" : "・") + words; };
+  const std::string splice = in.sillKind.words.empty() ? specs.joints : in.sillKind.words, seated = in.endKind.words.empty() ? specs.joints : in.endKind.words;
+  if (in.sillKind.from != "given" && !woodJointBow(splice) && !woodJointTail(splice, true)) left("継手の形");
+  if (in.endKind.from != "given" && seated.find("大入") == std::string::npos) left("仕口の形");
+  else if (woodJointAsked(document, "beam_end_housing")) left("大入れの寸法");
   if (pages.size() > roofs)
     pages[roofs].calculationNotes.push_back("「未入力のため標準の例」は、住宅の標準仕様（木造住宅工事仕様書 2025年版 5.6・5.9.7）の留め付けの例。軒桁・小屋梁の端は「梁の端」の図。隅木・谷木の図は無い。");
-  if (pages.size() > ends) pages[ends].calculationNotes.push_back("未入力：" + undecided + "・梁端の金物の高さの位置（構造の仕様「継手・仕口の構造方法」）。");
+  if (pages.size() > ends) pages[ends].calculationNotes.push_back("未入力：" + undecided + (undecided.empty() ? "" : "・") + "梁端の金物の高さの位置（構造の仕様「継手・仕口の構造方法」）。");
   return pages;
 }
 

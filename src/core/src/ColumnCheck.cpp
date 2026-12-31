@@ -19,6 +19,7 @@
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 (Fc)
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/StandardSpecs.h"  // lane stdspec3
 #include "sbr/draw/HardwareShapes.h"  // lane jointdraw1
 
 namespace sbr::doc {
@@ -595,7 +596,7 @@ draw::Table structuralSpecTable(const Document& document) {
     t.rows.push_back({"外壁の床下部分の換気孔", vent, "令第22条（5 m 以下ごとに 300 cm² 以上、ねずみよけ）", "入力済み"});
   t.notes = {
       "規則第1条の3 表2（令第3章第3節が適用される建築物）が構造詳細図に求める事項です。モデルに無い事項は入力された内容です。",
-      std::string("資料：") + (s.source.empty() ? "未入力" : s.source),
+      std::string("資料：") + (s.source.empty() ? "未入力" : s.source + standardPaperNote(document)),
       std::string("条文：") + kColumnArticleSource + "（" + kColumnArticleCheckedOn + " 確認）",
   };
   return t;

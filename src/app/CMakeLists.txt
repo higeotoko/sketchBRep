@@ -61,7 +61,7 @@ add_library(sbr_ui STATIC
   SashDialog.cpp  # docs/lanes/sash.md
   SpecInputsDialog.cpp  # docs/lanes/interior1.md
   FinishMaterialsDialog.cpp SheetTable.cpp SheetTable.h  # docs/lanes/finishspec1.md
-  SpecClausesPage.cpp SpecClausesPage.h BeamHolesPage.cpp BeamHolesPage.h
+  SpecClausesPage.cpp SpecClausesPage.h WoodJointsPage.cpp WoodJointsPage.h BeamHolesPage.cpp BeamHolesPage.h
   StandardSpecsDialog.cpp  # docs/lanes/stdspec1.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md

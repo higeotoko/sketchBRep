@@ -162,6 +162,7 @@
 #include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/PartialDetails.h"  // lane exterior1
+#include "sbr/doc/WoodJoints.h"
 #include "sbr/doc/BeamHoles.h"
 #include "sbr/doc/BuildUpPictures.h"
 #include "sbr/doc/BuildUps.h"
@@ -12462,6 +12463,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (!enough())
   if (!columnRows(document).empty() || !structuralSpecsOf(document).empty()) {
     auto table = structuralSpecTable(document);
+    addWoodJointRows(document, table);  // lane stdspec3
     if (construction) addBeamHoleRows(document, table);  // lane finishspec1
     planned.push_back({table.title, std::nullopt, table, {}});
   }

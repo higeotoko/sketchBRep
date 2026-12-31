@@ -21,6 +21,8 @@
 #include "sbr/doc/ShadowRegulation.h"  // lane wallsfirst2
 #include "sbr/doc/SeismicLoad.h"  // docs/lanes/seismic1.md
 #include "sbr/doc/BeamHoles.h"  // lane finishspec1
+#include "sbr/doc/StandardSpecs.h"
+#include "sbr/doc/WoodJoints.h"  // lane stdspec3
 #include "sbr/doc/FinishMaterials.h"
 #include "sbr/doc/SpecInputs.h"
 #include "sbr/doc/SiteDrainage.h"
@@ -12233,6 +12235,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "energy_house_candidates", "energy_house_history",  // docs/lanes/energy6.md
       "spec_inputs",  // docs/lanes/interior1.md
       "finish_materials", "beam_holes",  // lane finishspec1
+      "wood_joints",  // docs/lanes/stdspec3.md
       "standard_specs",  // docs/lanes/stdspec1.md
       "check_interference", "saved_selections"};  // lane smalltools
   if (reads.count(name)) return E::Read;
@@ -12346,6 +12349,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
+      {"set_wood_joints", "wood_joints"},  // docs/lanes/stdspec3.md
       {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"fit_bearing_walls", "check_wall_quantity"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"layout_bearing_walls", "bearing_walls"}, {"fit_devices", "list_devices"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_wind_load", "wind_load"},  // docs/lanes/wind1.md

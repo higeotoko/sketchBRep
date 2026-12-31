@@ -30,6 +30,37 @@
        "own and checks nothing against them. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return beamHolesJson(m.document()); }},
+      {"wood_joints",  // docs/lanes/stdspec3.md
+       "How the timber joints are cut (継手・仕口), for the building: 'groups' post (柱・束のほぞ), sill_splice, beam_splice, beam_end (on a beam), "
+       "through (on a through column), each {label, source (what the person's own values are by), kind {words, from: given / members "
+       "(set_frame_joints) / specs (structural_specs.joints), conflict?}, fields [{key, label, value, unit, range, often, hint, asked (still open "
+       "for this kind), standards: the rows of standard_specs one not given can take, put in with apply_standard_specs, never picked for the "
+       "person}]}. On the joints' figures and the 構造詳細図（仕様）; without them the figures are drawn by an example and say so. Which member takes "
+       "which splice and its fastening is set_frame_joints. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return woodJointsRead(m.document()); }},
+      {"set_wood_joints",
+       "Give how the joints are cut, by the keys wood_joints names: 'values' {key: figure in mm or words, null or \"\" takes it away}, 'sources' "
+       "{group: who decided or which paper (the precut shop's drawing, its edition)}. Keys not given stay. A group with a value of the person's own "
+       "needs its source; one put in from a standard's row has that row's. Only what the person says: never a usual figure, never a guess. The "
+       "strength is not checked. One undo step. Returns what wood_joints returns.",
+       SCHEMA({"type": "object", "properties": {"values": {"type": "object"}, "sources": {"type": "object"}}}),
+       [](doc::Modeler& m, const json& a) {
+         const doc::WoodJoints before = doc::woodJointsOf(m.document());
+         doc::WoodJoints now = before;
+         for (const auto& [name, into] : {std::pair{"values", &now.values}, std::pair{"sources", &now.sources}}) {
+           if (!a.contains(name)) continue;
+           if (!a.at(name).is_object()) throw std::runtime_error(std::string("'") + name + "' は {項目: 値} です");
+           const json& given = a.at(name);
+           for (const auto& [key, v] : given.items()) {
+             if (!v.is_null() && !v.is_string() && !v.is_number()) throw std::runtime_error("「" + key + "」は数か言葉です");
+             if (v.is_null()) (*into)[key].clear();
+             else (*into)[key] = v.is_string() ? v.get<std::string>() : v.dump();
+           }
+         }
+         if (!(now == before)) must(doc::setWoodJoints(m, now));
+         return woodJointsRead(m.document());
+       }},
       {"set_beam_holes",
        "Give the rule for holes through the beams: size, height, ends, spacing, forbidden, strengthening and source (who or which paper says so; "
        "needed when anything else is given). One line, 100 characters each; keys not given stay, \"\" clears one. Only the person's (the structural "

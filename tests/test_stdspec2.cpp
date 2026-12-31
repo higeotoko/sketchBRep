@@ -150,7 +150,7 @@ TEST_F(StdSpec2, ThePassagesBarsGoWhereTheyAreMissing) {
   t.rows = {{"人通口の横筋", "D13", "開口の両側へ 520"}};
   doc::noteStandardValues(m.document(), t);
   ASSERT_EQ(t.notes.size(), 1u);
-  EXPECT_TRUE(has(t.notes[0], "人通口の横筋の延ばし（片側）（7・8 頁）")) << t.notes[0];
+  EXPECT_TRUE(has(t.notes[0], "人通口の横筋の延ばし（片側）（2 か所のうち 1 か所の 520、7・8 頁）")) << t.notes[0];
   refused({{"foundation_passage.bar", "passage-bar-hgm"}}, "もう値があります");
   m.history().undo();
   m.history().undo();

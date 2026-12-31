@@ -103,6 +103,7 @@ add_library(sbr_core STATIC
   src/BuildUpPictures.cpp
   src/SpecClauses.cpp
   src/BeamHoles.cpp
+  src/WoodJoints.cpp  # docs/lanes/stdspec3.md
   src/StandardSpecs.cpp src/StandardSpecsApi.cpp  # docs/lanes/stdspec1.md
   src/Furnishing.cpp  # lane furniture1: the 造作 (docs/lanes/furniture1.md)
   src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
