@@ -40,6 +40,21 @@ double dampProofThickness(const Document& document);
 // The thickness the words give, mm: 「砕石 厚 100」「t=60」「50mm」; none when they give none.
 std::optional<double> thicknessIn(const std::string& words);
 
+// Lane basestd1 (docs/406 その 42): what is laid under the foundation, from the top down, for every drawing, table and quantity: as given on
+// the 特記仕様書's window, else the usual one (the public standard's, assets/standards), said to be so. The rows and the thickness are there alone.
+struct LaidLayer {
+  std::string key, name, words;     // ground_blinding ...; 捨てコンクリート; as given, "" not
+  bool none = false;                // 「なし」
+  bool standard = false;            // nothing given
+  std::optional<double> thickness;  // mm: given or usual; 0: none is laid; nothing for the 防湿シート
+  bool usualThickness = false;      // the thickness is the usual one
+  std::string label() const;        // on a section: 「捨てコンクリート（標準）」「地業 砕石 厚 120」
+  std::string text() const;         // in a note or a table: 「捨てコンクリート 厚 50（標準）」「砕石など 砕石 厚 120」
+  std::string value() const;        // the same without the name, for a table that has it
+};
+std::vector<LaidLayer> laidLayers(const Document& document);
+std::string laidLayersSource();  // the standard, its edition and clause
+
 // 「地業：砕石 …、捨てコンクリート …、防湿シート …」 for the notes; empty without a foundation plan.
 std::string groundWorkNote(const Document& document);
 // The same for a table's one cell.

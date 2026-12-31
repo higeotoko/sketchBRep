@@ -1592,7 +1592,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
       for (std::size_t k = 0; k < sheets.size(); ++k) {
         InteriorDetailSheet& s = sheets[k];
         s.level = level;
-        s.name = (level.empty() ? "" : level + " ") + "展開図" + (sheets.size() > 1 ? " " + std::to_string(k + 1) : "");
+        s.name = (level.empty() ? "" : levelLabel(document, level) + " ") + "展開図" + (sheets.size() > 1 ? " " + std::to_string(k + 1) : "");
         s.scale = kScale;
         if (paper != "auto" && size->name != base) s.paper = size->name;
         draw::View& v = s.view;

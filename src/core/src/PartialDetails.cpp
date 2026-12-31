@@ -1878,10 +1878,14 @@ void groundLine(const Details& d, Maker& m, double u0, double u1) {
   if (!d.gl) return;
   const double v = m.vOf(*d.gl);
   if (v < (*m.spec.window)[1] || v > (*m.spec.window)[3]) return;
+  // Lane basestd1 (例題E, its ground 26 mm over GL here): the site's own ground drawn just over GL: 「GL」 under its line.
+  const bool over = std::any_of(m.view.items.begin(), m.view.items.end(), [&](const Item& i) {
+    return i.pen == Pen::Ground && std::any_of(i.points.begin(), i.points.end(), [&](const gp_Pnt2d& p) { return p.Y() > v + 0.3 * m.sp && p.Y() < v + (m.textHeight + 3.0) * m.sp; });
+  });
   m.view.items.push_back(lineOf(Pen::Ground, gp_Pnt2d(u0, v), gp_Pnt2d(u1, v)));
   if (m.view.hatchPatterns.insert(draw::patternOf(draw::MarkOf::Ground)).second)  // (else the section has drawn it)
     for (Item& i : draw::markItems(draw::groundMark({gp_Pnt2d(u0, v), gp_Pnt2d(u1, v)}, m.sp))) m.view.items.push_back(std::move(i));
-  m.view.items.push_back(wordsOf(gp_Pnt2d(u0, v + 2.2 * m.sp), "GL", m.textHeight, 0));
+  m.view.items.push_back(wordsOf(gp_Pnt2d(u0, v + (over ? -2.2 : 2.2) * m.sp), "GL", m.textHeight, 0));
 }
 // The floor's build-up up into the room at one of `us`.
 void floorLayers(const Details& d, Maker& m, double floor, const std::vector<double>& us, double up) {

@@ -1153,6 +1153,14 @@ bool levelNameOfFloor(const std::string& name, const std::string& floor);
 // (「木造架構 1 1FL」: the frame's group name, a space, the label) by its label (「1FL」) when no other level is named so;
 // any other name as it is. The level keeps its name (the frame finds its levels by id).
 std::string levelLabel(const Document& document, const std::string& name);
+// Lane basestd1: with one frame in the model its name is left off everywhere a level's is written, but where the same label is another level's
+// too (levelLabel keeps it: which of the two is asked).
+struct FrameNameOff {
+  std::string prefix;             // 「木造架構 1 」; "" none
+  std::vector<std::string> kept;  // the levels' whole names
+  std::string operator()(std::string text) const;
+};
+FrameNameOff frameNameOff(const Document& document);
 // Lane sectab (例題H の 2 回目の比べ 見2): a name the app gave by itself ("Wall 27", "Stair 1": an English kind and a number),
 // not to be written on the paper as if a reader knew it.
 bool isAppDefaultName(const std::string& name);

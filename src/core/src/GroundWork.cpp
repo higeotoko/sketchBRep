@@ -12,6 +12,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/SpecInputs.h"
+#include "sbr/doc/StandardSpecs.h"  // lane basestd1
 
 namespace sbr::doc {
 namespace {
@@ -158,15 +159,56 @@ std::optional<double> thicknessIn(const std::string& words) {
   return std::nullopt;
 }
 
-std::string groundWorkWords(const Document& document) {
+namespace {
+const StandardRow* usualRow(const std::string& key) {
+  const std::string id = key == kGravel ? "ground-base-kokyo-r7" : key == kBlinding ? "ground-blinding-kokyo-r7" : "damp-film-kokyo-r7";
+  const auto& rows = standardSpecs().rows;
+  const auto it = std::find_if(rows.begin(), rows.end(), [&](const StandardRow& r) { return r.id == id; });
+  return it == rows.end() ? nullptr : &*it;
+}
+}  // namespace
+
+std::vector<LaidLayer> laidLayers(const Document& document) {
   const SpecInputs inputs = specInputsOf(document);
-  std::string out;
-  bool open = false;
-  for (const auto& [key, name] : {std::make_pair(kGravel, "砕石など"), std::make_pair(kBlinding, "捨てコンクリート"), std::make_pair(kDamp, "防湿シート")}) {
-    const std::string words = given(inputs, key);
-    open = open || words.empty();
-    out += (out.empty() ? "" : "、") + std::string(name) + " " + (words.empty() ? std::string("未入力") : words);
+  std::vector<LaidLayer> out;
+  for (const auto& [key, name] : {std::make_pair(kBlinding, "捨てコンクリート"), std::make_pair(kDamp, "防湿シート"), std::make_pair(kGravel, "砕石など")}) {
+    LaidLayer l;
+    l.key = key, l.name = name, l.words = given(inputs, key);
+    for (const std::string& no : {std::string("なし"), std::string("無し"), l.name + "なし", l.name + "無し"}) l.none = l.none || l.words.rfind(no, 0) == 0;
+    l.standard = l.words.empty();
+    if (l.none) l.thickness = 0.0;
+    else if (l.key != kDamp) {
+      if (!l.standard) l.thickness = thicknessIn(l.words);
+      if (!l.thickness)
+        if (const StandardRow* usual = usualRow(l.key)) l.thickness = thicknessIn(usual->value), l.usualThickness = l.thickness.has_value();
+    }
+    out.push_back(std::move(l));
   }
+  return out;
+}
+std::string laidLayersSource() {
+  const StandardRow* usual = usualRow(kGravel);
+  return usual ? usual->origin() : std::string();
+}
+std::string LaidLayer::value() const {
+  if (standard) return thickness ? "厚 " + mm(*thickness) + "（標準）" : "（標準）";
+  return words + (usualThickness ? "（厚さは標準の " + mm(*thickness) + "）" : "");
+}
+std::string LaidLayer::text() const {
+  const std::string bare = standard && key == kGravel ? "砕石" : name, v = value();
+  return v.rfind("（", 0) == 0 ? bare + v : v.rfind(bare, 0) == 0 && none ? v : bare + " " + v;
+}
+std::string LaidLayer::label() const {
+  if (standard) return (key == kGravel ? "砕石" : name) + "（標準）";
+  return std::string(key == kGravel ? "地業" : name) + " " + value();  // (given, the 地業 says its own material: 「地業 砕石 厚 120」)
+}
+
+std::string groundWorkWords(const Document& document) {
+  const std::vector<LaidLayer> layers = laidLayers(document);
+  std::string out;
+  for (const char* key : {kGravel, kBlinding, kDamp})
+    for (const LaidLayer& l : layers)
+      if (l.key == key) out += (out.empty() ? "" : "、") + l.text();
   return out;
 }
 std::string groundWorkNote(const Document& document) {
@@ -197,7 +239,7 @@ std::string groundWorkNote(const Document& document) {
                 mm(std::round(*depth->ground - there)) + " mm 低い。";
       }
   }
-  return "基礎の下（地業）：" + words + (words.find("未入力") == std::string::npos ? "" : "。未入力の物は、施工の前に決めて「特記仕様書の入力」に入れます") + "。" + damp;
+  return "基礎の下（地業）：" + words + (words.find("標準") == std::string::npos ? "" : "。標準の出所は特記仕様書の注") + "。" + damp;
 }
 
 void addFoundationDepth(const Document& document, draw::View& view, std::optional<double> side, double away, const DeepFoundation* here) {

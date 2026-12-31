@@ -35,15 +35,6 @@ json manifestOf(const Object& o) {
   json j = json::parse(stored->second, nullptr, false);
   return j.is_object() && j.contains("inputs") && j.at("inputs").is_object() ? j : json();
 }
-std::string given(const SpecInputs& inputs, const char* key) {
-  const auto it = inputs.items.find(key);
-  return it == inputs.items.end() ? std::string() : it->second;
-}
-struct Laid {
-  const char* key;
-  const char* name;
-};
-constexpr Laid kLaid[] = {{"ground_blinding", "捨てコンクリート"}, {"ground_base", "砕石など"}};
 std::string placeOf(const DeepFoundation& d) { return d.roomName.empty() ? "掘り下げ " + std::to_string(d.no) : "「" + d.roomName + "」の下"; }
 std::string loweredPart(const DeepFoundation& d) { return d.mat ? "耐圧盤" : d.damp ? "底盤・防湿コンクリート" : "底盤"; }
 }  // namespace
@@ -80,15 +71,16 @@ std::vector<DeepFoundation> deepFoundations(const Document& document) {
 }
 
 std::string deepQuantityWords(const Document& document, const DeepFoundation& d) {
-  const SpecInputs inputs = specInputsOf(document);
   const double area = d.areaM2 + d.slopeAreaM2;
   std::string out = "根切り（ふだんの基礎より増える分。コンクリートの形どおりで、余掘り・法面は含まない） " + cubic(d.excavationM3) + " m³";
-  for (const Laid& l : kLaid) {
-    const std::string words = given(inputs, l.key);
-    const auto t = thicknessIn(words);
-    out += std::string("、") + l.name + " " +
-           (t ? cubic(area * *t / 1000.0) + " m³（掘り下げた所の全部：底と斜めの面 " + cubic(area) + " m²×" + whole(*t) + "）"
-              : words.empty() ? std::string("未入力") : words.rfind("なし", 0) == 0 ? std::string("なし") : "未入力（厚さが読めない）");
+  bool said = false;  // the area once
+  for (const LaidLayer& l : laidLayers(document)) {
+    if (l.key == "ground_damp") continue;
+    out += "、" + l.name + " " +
+           (l.none ? std::string("なし")
+            : l.thickness ? cubic(area * *l.thickness / 1000.0) + " m³（" + (said ? std::string("同") : "掘り下げた所の全部：底と斜めの面 " + cubic(area) + " m²") + "×" + whole(*l.thickness) + (l.usualThickness ? "（標準）" : "") + "）"
+                          : std::string("未入力"));
+    said = said || (!l.none && l.thickness);
   }
   if (const std::string earth = deepEarthWords(document, d); !earth.empty()) out += "。" + earth;  // lane digdetail1
   return out;
@@ -272,7 +264,7 @@ std::optional<BarDetail> foundationStepDetail(const Document& document, bool wor
     *width = right + gap + namesWide - (lowered - U(4)) + heights, *height = stemTop + U(14) - (widths - U(4));
     if (works) {
       if (d->inner) notes.push_back("断面記号 F2：掘り下げた所の周りの、家の内側の立上り（基礎・土台伏図の F2 の所）。左がふだんの基礎、右が掘り下げた所。");
-      notes.push_back("基礎の下（地業）：" + groundWorkWords(document) + "。厚さの無い物は、位置だけの絵です。");
+      // (what is laid under it: named in the drawing, its thickness in the quantities' words: lane basestd1)
       notes.push_back(placeOf(*d) + "：" + deepQuantityWords(document, *d) + "。");
     }
     for (std::string& n : deepFoundationNotes(document)) notes.push_back(std::move(n));

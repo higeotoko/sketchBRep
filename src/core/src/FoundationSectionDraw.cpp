@@ -101,24 +101,14 @@ double drawSunkAnchorBolt(SectionInk& ink, double u, AnchorBolt bolt, double sil
 }
 
 std::vector<GroundLayer> groundLayers(const Document& document, double scale) {
-  const SpecInputs inputs = specInputsOf(document);
   std::vector<GroundLayer> out;
-  struct Kind {
-    const char *key, *name;
-    double drawn;  // paper mm, when the thickness is not given
-    Mark material;
-  };
-  for (const Kind& k : {Kind{"ground_blinding", "捨てコンクリート", 3.0, Mark::PlainConcrete}, Kind{"ground_damp", "防湿シート", 0.0, Mark::None},
-                        Kind{"ground_base", "砕石など", 6.0, Mark::Gravel}}) {
-    const auto it = inputs.items.find(k.key);
-    const std::string words = it == inputs.items.end() ? std::string() : it->second;
-    if (words.rfind("なし", 0) == 0 || words.rfind("無し", 0) == 0) continue;
-    const auto t = thicknessIn(words);
+  for (const LaidLayer& laid : laidLayers(document)) {
+    if (laid.none) continue;
     GroundLayer l;
-    l.material = k.material;
-    // (given, the 地業 says its own material: 「地業 砕石 厚 120」)
-    l.name = std::string(k.material == Mark::Gravel && !words.empty() ? "地業" : k.name) + " " + (words.empty() ? k.drawn > 0 ? "厚さ 未入力" : "未入力" : words + (k.drawn > 0 && !t ? "（厚さ 未入力）" : ""));
-    l.thickness = k.drawn > 0 ? t.value_or(k.drawn * scale) : 0;
+    const bool blinding = laid.key == "ground_blinding", gravel = laid.key == "ground_base";
+    l.material = blinding ? Mark::PlainConcrete : gravel ? Mark::Gravel : Mark::None;
+    l.name = laid.label(), l.standard = laid.standard;
+    if (blinding || gravel) l.thickness = laid.thickness.value_or((blinding ? 3.0 : 6.0) * scale);
     out.push_back(std::move(l));
   }
   return out;

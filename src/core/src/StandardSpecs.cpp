@@ -1443,6 +1443,10 @@ const std::vector<StandardShape>& standardShapes() {
     std::vector<StandardShape> out;
     for (const auto& s : draw::parts::partSources()) out.push_back({"部分詳細図", s.part, s.sizes, s.assumed, s.url, s.read});
     for (const auto& s : draw::hardware::hardwareSources()) out.push_back({"構造詳細図", s.part, s.sizes, s.assumed, s.url, s.read});
+    // Lane basestd1: under the foundation (GroundWork's laidLayers).
+    for (const auto& [id, part] : {std::pair{"ground-base-kokyo-r7", "地業（砕石）"}, {"ground-blinding-kokyo-r7", "捨てコンクリート"}, {"damp-film-kokyo-r7", "防湿シート"}})
+      for (const StandardRow& r : standardSpecs().rows)
+        if (r.id == id) out.push_back({"基礎の断面・部分詳細図・基礎伏図の注・特記仕様書", part, r.value, "幅（コンクリートと同じ）", r.url, r.read});
     return out;
   }();
   return all;

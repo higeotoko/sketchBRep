@@ -711,13 +711,12 @@ double dugMore(const Document& document, const Plan& plan, double room, double b
 struct Layer {
   std::string name, words;
   std::optional<double> thickness;  // mm; 0: none is laid
+  bool usual = false, standard = false, none = false;  // the thickness, all of it the usual one; 「なし」
 };
-Layer layerOf(const SpecInputs& inputs, const char* key, const char* name) {
-  const auto it = inputs.items.find(key);
-  Layer l{name, it == inputs.items.end() ? std::string() : it->second, std::nullopt};
-  if (l.words.rfind("なし", 0) == 0 || l.words.rfind("無し", 0) == 0) l.thickness = 0.0;
-  else if (!l.words.empty()) l.thickness = thicknessIn(l.words);
-  return l;
+Layer layerOf(const Document& document, const char* key) {  // lane basestd1: as every drawing has it
+  for (const LaidLayer& l : laidLayers(document))
+    if (l.key == key) return {l.name, l.words, l.thickness, l.usualThickness, l.standard, l.none};
+  return {};
 }
 std::vector<ObjectId> dugPlans(const Document& document) {
   std::vector<ObjectId> out;
@@ -1028,10 +1027,9 @@ DeepEarth earthOf(const Document& document, const ObjectId& id, const std::optio
   e.any = true;
   double slopes = 0;
   for (const Place& place : p.places) e.shapeM3 += place.deep.excavationM3, slopes += place.deep.slopeAreaM2;
-  const SpecInputs inputs = specInputsOf(document);
   double laid = 0;
   std::string open;
-  for (const Layer& l : {layerOf(inputs, "ground_blinding", "捨てコンクリート"), layerOf(inputs, "ground_base", "砕石など")}) {
+  for (const Layer& l : {layerOf(document, "ground_blinding"), layerOf(document, "ground_base")}) {
     if (l.thickness) laid += *l.thickness;
     else open += (open.empty() ? "" : "・") + l.name;
   }
@@ -1114,9 +1112,9 @@ std::optional<double> deepDigMm(const Document& document) {
   const std::vector<DeepFoundation> dug = deepFoundations(document);
   if (dug.empty() || depth.empty() || !depth.front().ground) return std::nullopt;
   double laid = 0, lowest = 1e300;
-  const SpecInputs inputs = specInputsOf(document);
-  for (const Layer& l : {layerOf(inputs, "ground_blinding", ""), layerOf(inputs, "ground_base", "")}) {
-    if (!l.thickness) return std::nullopt;
+  // (for the slope of the digging: a person's thickness alone, not the usual one)
+  for (const Layer& l : {layerOf(document, "ground_blinding"), layerOf(document, "ground_base")}) {
+    if (!l.thickness || l.usual) return std::nullopt;
     laid += *l.thickness;
   }
   for (const DeepFoundation& d : dug) lowest = std::min(lowest, d.bottomZ);
@@ -1194,12 +1192,12 @@ draw::Table deepEarthTable(const Document& document) {
     t.rows.push_back({head + "埋戻し", counted(e.backfillM3), "余掘り・法の分を元の土で戻す"});
     const auto soil = inputs.items.find("surplus_soil");
     t.rows.push_back({head + "残土", cubic(e.surplusM3), "根切りの計 − 埋戻し" + (soil == inputs.items.end() || soil->second.empty() ? std::string() : "。処分：" + soil->second)});
-    for (const Layer& l : {layerOf(inputs, "ground_blinding", "捨てコンクリート"), layerOf(inputs, "ground_base", "砕石など")})
+    for (const Layer& l : {layerOf(document, "ground_blinding"), layerOf(document, "ground_base")})
       t.rows.push_back({head + l.name, l.thickness ? cubic(area * *l.thickness / 1000) : "未入力",
-                        !l.words.empty() && l.thickness == 0.0 ? "敷かない（入力）" : "掘り下げた所の全部：底と斜めの面 " + decimals(area, 2) + " m² × " + (l.thickness ? "厚さ " + whole(*l.thickness) : l.words.empty() ? "厚さ（未入力）" : "厚さ（読めない：" + l.words + "）")});
-    const Layer sheet = layerOf(inputs, "ground_damp", "防湿シート");
-    t.rows.push_back({head + sheet.name, sheet.words.empty() ? "未入力" : sheet.words.rfind("なし", 0) == 0 || sheet.words.rfind("無し", 0) == 0 ? "0 m²" : decimals(area, 2) + " m²",
-                      sheet.words.empty() ? "敷くかどうかの入力が無い（面は " + decimals(area, 2) + " m²）" : sheet.words + "。掘り下げた所の全部（底と斜めの面）。重ねは入れていない"});
+                        !l.words.empty() && l.thickness == 0.0 ? "敷かない（入力）" : "掘り下げた所の全部：底と斜めの面 " + decimals(area, 2) + " m² × " + (l.thickness ? "厚さ " + whole(*l.thickness) + (l.usual ? "（標準）" : "") : l.words.empty() ? "厚さ（未入力）" : "厚さ（読めない：" + l.words + "）")});
+    const Layer sheet = layerOf(document, "ground_damp");
+    t.rows.push_back({head + sheet.name, sheet.none ? "0 m²" : decimals(area, 2) + " m²",
+                      (sheet.standard ? std::string("標準で敷く") : sheet.words) + "。掘り下げた所の全部（底と斜めの面）。重ねは入れていない"});
     for (const std::string& n : e.notes) t.notes.push_back(head + n);
   }
   // Lane panelfix2 (codereview12 の 6): what is an addition and what is the whole.

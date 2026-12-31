@@ -35,6 +35,7 @@ bool anchorsSunk(const Document& document);  // most of the model's
 struct GroundLayer {
   std::string name;                   // as written on the sheet
   double thickness = 0;               // as drawn; 0: a sheet (防湿シート)
+  bool standard = false;              // the usual one, nothing given (lane basestd1)
   draw::SectionInk::Material material = draw::SectionInk::Material::None;
 };
 std::vector<GroundLayer> groundLayers(const Document& document, double scale);

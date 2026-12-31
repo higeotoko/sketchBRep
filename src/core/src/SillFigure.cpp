@@ -345,13 +345,8 @@ FootFigure sillFigure(const Document& document, FootScene s) {
   StemParts& parts = s.foundation.parts;
   // What is laid under the concrete: the usual layers where they are not given (その 42), told by the note.
   parts.layers = groundLayers(document, scale);
-  for (GroundLayer& l : parts.layers)
-    if (const auto at = l.name.find("未入力"); at != std::string::npos) {
-      l.name = l.material == Mark::PlainConcrete ? "捨てコンクリート（標準）" : l.material == Mark::Gravel ? "砕石（標準）" : "防湿シート（標準）";
-      if (l.material == Mark::PlainConcrete) l.thickness = 50;
-      if (l.material == Mark::Gravel) l.thickness = 100;
-      out.standard.push_back(l.material == Mark::PlainConcrete ? "捨てコンクリート" : l.material == Mark::Gravel ? "砕石" : "防湿シート");
-    }
+  for (const GroundLayer& l : parts.layers)
+    if (l.standard) out.standard.push_back(l.material == Mark::PlainConcrete ? "捨てコンクリート" : l.material == Mark::Gravel ? "砕石" : "防湿シート");
   Drawer drawer(document, s);
   const Plan& p = drawer.places();
   const StemPiece& stem = s.foundation.outer;
