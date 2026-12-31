@@ -247,6 +247,7 @@ std::string detailValue(const Document& document, const ObjectId& id, const std:
 }
 
 // Why nothing can be put in the field now: there is no such thing in the model, or it is not to be changed. "" none.
+constexpr char kByHand[] = "基礎の部品が手で直されています。値を入れると基礎を作り直すので、「基礎の配筋・人通口」の窓で、作り直してよいかを決めて入れます";
 std::string blocked(const Document& document, const std::string& field) {
   if (ofFamily(field, kDetail)) {
     const auto all = detailsWith(document, field);
@@ -267,7 +268,7 @@ std::string blocked(const Document& document, const std::string& field) {
       dug = dug || isDug(document, p.id), through = through || !passagesOf(p).empty();
       if (const Object* root = document.find(p.id)) changed = changed || foundationChangedByHand(document, *root);
     }
-    const std::string hand = changed ? "基礎の部品が手で直されています。値を入れると基礎を作り直すので、「基礎の配筋・人通口」の窓で、作り直してよいかを決めて入れます" : "";
+    const std::string hand = changed ? kByHand : "";
     out["rebar"] = plans.empty() ? "入れる基礎の計画がありません" : hand;
     out[kPassage] = plans.empty() ? "入れる基礎の計画がありません" : !through ? "手で入れた人通口がありません" : hand;
     out[kDeep] = plans.empty() ? "入れる基礎の計画がありません" : !dug ? "掘り下げた所がありません" : hand;
@@ -814,6 +815,18 @@ std::string problemThere(const Document& document, const std::string& field, con
       if (std::string problem = standardRowProblem(row, factsAt(document, field, p, facts)); !problem.empty()) return problem;
   return {};
 }
+// As blocked(), of the plans that are made again alone.
+std::string blockedThere(const Document& document, const std::string& field) {
+  if (!ofPlaces(field)) return blocked(document, field);
+  const PlaceProblems gone = placeProblems(document);
+  const auto places = gone.find(field);
+  std::set<std::string> plans;
+  for (const PlaceOf& p : placesOf(document, field))
+    if (places != gone.end() && places->second.count(p.id)) plans.insert(p.plan);
+  for (const std::string& id : plans)
+    if (const Object* root = document.find(id); root && foundationChangedByHand(document, *root)) return kByHand;
+  return {};
+}
 }  // namespace
 
 std::map<std::string, std::string> standardMarkProblems(const Document& document) {
@@ -916,7 +929,7 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
     else if (p.again && !standardFieldValue(modeler.document(), p.field).empty())
       return Status::failure("「" + field->label + "」は入れ直しません。入れ直せるのは、標準の仕様から入れた値で、入れた時と条件が変わった物（要確認）だけです");
     else if (!standardFieldValue(modeler.document(), p.field).empty()) return Status::failure("「" + field->label + "」には、もう値があります。標準で上書きはしません（変える時は「" + field->window + "」で）");
-    if (const std::string why = blocked(modeler.document(), p.field); !why.empty()) return Status::failure("「" + field->label + "」は入れられません：" + why);
+    if (const std::string why = over ? blockedThere(modeler.document(), p.field) : blocked(modeler.document(), p.field); !why.empty()) return Status::failure("「" + field->label + "」は入れられません：" + why);
     if (!chosen.emplace(p.field, &*row).second) return Status::failure("「" + field->label + "」が 2 回選ばれています");
   }
   json marks = liveMarks(modeler.document());  // with their conditions
@@ -1072,7 +1085,7 @@ std::vector<StandardChoice> choicesOf(const Document& document, const StandardTa
   std::optional<std::string> none;
   for (const StandardRow& r : table.rows)
     if (r.into == into) {
-      if (!none) none = blocked(document, field);
+      if (!none) none = again ? blockedThere(document, field) : blocked(document, field);
       std::string problem = again ? problemThere(document, field, r, facts) : standardRowProblem(r, facts);
       if (r.standing != kLaw && !none->empty()) problem = *none;
       out.push_back({r, std::move(problem)});
