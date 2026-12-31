@@ -8,7 +8,9 @@
 #include <optional>
 #include <tuple>
 
+#include "BuildingParts.h"
 #include "DetailSheet.h"
+#include "SectionInk.h"
 #include "ThicknessText.h"
 #include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/Modeler.h"
@@ -30,6 +32,11 @@ constexpr double kFurring = 45.0;
 
 bool says(const std::string& s, std::initializer_list<const char*> any) {
   return std::any_of(any.begin(), any.end(), [&](const char* w) { return s.find(w) != std::string::npos; });
+}
+std::string sized(double v) {  // 1,650, as the schedules write a size
+  std::string t = figure(v);
+  if (const std::size_t whole = std::min(t.find('.'), t.size()); whole > 3 && v >= 1000) t.insert(whole - 3, ",");
+  return t;
 }
 Points box(double u0, double v0, double u1, double v1) {
   if (u0 > u1) std::swap(u0, u1);
@@ -110,6 +117,20 @@ std::vector<Wood> woods(const DetailContext& c, const WindowPlace& p, const std:
     out.push_back({u0, u1, upright ? b[2] : x0, upright ? b[5] : x1, part.value("section", std::string())});
   }
   return out;
+}
+
+// The building's parts (BuildingParts.h, as on the sheet of the foot), drawn upright: u across the wall, z along it; laid on the
+// sheet as they are, or turned (`level`: a plan, z to the right).
+template <class Draw>
+void laid(Sheet& s, bool level, Draw draw) {
+  draw::SectionInk ink(s.k);
+  draw(ink);
+  for (Item& i : ink.take()) {
+    if (level)
+      for (gp_Pnt2d& q : i.points) q.SetCoord(q.Y(), q.X());
+    s.view.items.push_back(std::move(i));
+  }
+  s.view.hatchPatterns.insert(ink.patterns().begin(), ink.patterns().end());
 }
 
 // A metal wall cut, in black: as trapezoids from side to side, so that every reader of the drawing fills it alike (one with
@@ -288,13 +309,40 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   // The vapour barrier on the room's side of an insulation of fibre: 国土交通省「住宅省エネルギー技術講習テキスト 設計・施工編」 図 5.4.2 (防湿フィルム
   // over the lintel, the sill and the posts to the opening's edge); 木造軸組住宅仕様書 7章 4.3 (lapped 30 or more on the wood).
   const bool barrier = filling == MarkOf::Fibre;
-  const double filmAt = wall.stud1 + 1.6;
+  const double filmAt = wall.stud1 + 0.8;
   const double sheetAt = wall.back - 2.0;  // the sheets lie on the board; at the fin they are drawn a little apart
 
   Sheet out;
   out.k = k;
   bool moved = false, usualWood = false;
   double lintelBy = 0, sillBy = 0;
+
+  // What is the same up and across: the layers from the frame's end `e` away to `far`, the wood's face at `w0`, the sash's side
+  // reached by the sealing at `meets`, the lining's end at `trimBack`.
+  const bool siding = draw::parts::isSiding(cladding);
+  const double airIn = air1 - 2.5;  // (the sheet lies on what is behind the battens)
+  const auto layers = [&](Sheet& s, bool turned, double e, double o, double far, double w0, double meets, double trimBack, bool outside = false) {
+    namespace bp = draw::parts;
+    const auto lo = [](double a, double b) { return std::min(a, b); };
+    const auto hi = [](double a, double b) { return std::max(a, b); };
+    const std::vector<std::size_t> open{static_cast<std::size_t>(o > 0 ? 2 : 0)};
+    laid(s, turned, [&](draw::SectionInk& ink) {
+      const double edge = e + o * kJoint, strip = e + o * (kJoint + kFurring);
+      bp::sealant(ink, clad0, lo(meets, edge), vented ? airIn : clad1, hi(meets, edge), kDeep, gp_Vec2d(1, 0));
+      const Points clad = box(clad0, edge, clad1, far);
+      if (siding) bp::sidingPiece(ink, clad, open);
+      else ink.body(clad, bp::layerMark(cladding), open, 0.35);
+      if (vented) {
+        ink.body(box(air0, edge, airIn, strip), MarkOf::TimberMinor, {}, 0.35);
+        if (!turned && std::abs(far - strip) > 20) bp::beyond(ink, air0 + 0.3, lo(strip + o * 12, far), airIn, hi(strip + o * 12, far), true);  // the upright ones past the cut
+      }
+      for (const Band& b : wall.bands)
+        if (b.kind == Band::Kind::Board) ink.body(box(b.u0, w0, b.u1, far), MarkOf::Plywood, open, 0.35);
+      if (outside) return;
+      if (barrier) ink.line(Pen::Visible, {filmAt, lo(w0, far)}, {filmAt, hi(w0, far)}, 0.25);
+      bp::board(ink, lining + (barrier ? 1.6 : 0), lo(trimBack, far), wall.f1, hi(trimBack, far), open);
+    });
+  };
 
   // ---- The upright section: v counted from the frame's lower end ----
   constexpr double kReach = 250, kAside = 205, kInto = 125;
@@ -329,47 +377,39 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
       s.timberEnd(wood.u0, std::min(w0, w1), wood.u1, std::max(w0, w1));
       s.name((wood.u0 + wood.u1) / 2 + 18, (w0 + w1) / 2 + o * 14, {name});
       for (const Band& b : wall.bands)
-        if (b.kind == Band::Kind::Board) s.plywood(b.u0, std::min(w0, far), b.u1, std::max(w0, far)), s.name((b.u0 + b.u1) / 2, e + o * 172, {head ? boardName : std::string()});
+        if (b.kind == Band::Kind::Board) s.name((b.u0 + b.u1) / 2, e + o * 172, {head ? boardName : std::string()});
       // The lining's back is packed out from the wood.
       const double trimBack = head ? e - up.insetHigh + kTrim : up.insetLow - kTrim;
       if ((w0 - trimBack) * o > 2) {
         s.slab(box(wall.stud1 - 50, trimBack, wall.stud1 - 5, w0), kMetal);
         s.mark(box(wall.stud1 - 50, trimBack, wall.stud1 - 5, w0), MarkOf::TimberMinor);
       }
-      s.slab(box(lining, trimBack, wall.f1, far), kSeen);
+      const double d = up.fin + (wall.back - clad0) - 5.0;
+      const double meets = head ? e - frameAt(up, SashSide::High, d) : frameAt(up, SashSide::Low, d);
+      layers(s, false, e, o, far, w0, meets, trimBack);
       if (head && !liningName.empty()) s.name(wall.f1 - 4, e + o * 150, {liningName});
-      if (barrier) {
-        s.path({gp_Pnt2d(filmAt, far), gp_Pnt2d(filmAt, w0)}, false, 0.35, 2);
-        if (head) s.name(filmAt, e + o * 190, {"防湿フィルム（まぐさ・窓台・柱の", "室内側の面まで連続）"});
-      }
+      if (barrier && head) s.name(filmAt, e + o * 190, {"防湿フィルム（まぐさ・窓台・柱の", "室内側の面まで連続）"});
       if (!insulation.empty() && head) s.name((wall.stud0 + wall.stud1) / 2, (w1 + far) / 2, {insulation});
       // The cladding stops short of the frame; its end is held by a furring strip across.
-      s.slab(box(clad0, e + o * kJoint, clad1, far), kSeen);
       if (vented) {
-        s.slab(box(air0, e + o * kJoint, air1 - 8, e + o * (kJoint + kFurring)), kMetal);
-        s.mark(box(air0, e + o * kJoint, air1 - 8, e + o * (kJoint + kFurring)), MarkOf::TimberMinor);
         if (head) s.name((air0 + air1) / 2 - 3, e + o * (kJoint + 14), {"胴縁（枠の四方）"});
         if (head) s.name((air0 + air1) / 2, e + o * 170, {airName});
       }
       if (head) s.name((clad0 + clad1) / 2, e + o * 130, {cladding});
-      // The sealing on its backing, from the cladding's end to the frame.
-      const double d = up.fin + (wall.back - clad0) - 5.0;
-      const double meets = head ? e - frameAt(up, SashSide::High, d) : frameAt(up, SashSide::Low, d);
-      s.black(box(clad0, meets, clad0 + kDeep, e + o * kJoint));
-      s.path(box(clad0 + kDeep, meets, vented ? air1 - 8 : clad1, e + o * kJoint), true, kThin);
-      s.line(clad0 + kDeep, meets, vented ? air1 - 8 : clad1, e + o * kJoint, kThin), s.line(vented ? air1 - 8 : clad1, meets, clad0 + kDeep, e + o * kJoint, kThin);
       if (head) s.name(clad0 + 4, e + o * kJoint * 0.5, {"シーリング 幅 10・深さ 8", "（奥にバックアップ材）"});
       // The sheets as they lap: at the head and the jambs over the fin and its tape, at the sill the first one under the fin and
       // over the wall's sheet.
       if (head) {
         s.path({gp_Pnt2d(sheetAt + 0.5, e + 62), gp_Pnt2d(sheetAt + 0.5, e + 33), gp_Pnt2d(wall.back - 3.4, e + 29), gp_Pnt2d(wall.back - 3.4, e + 5)}, false, 0.5);
-        s.path({gp_Pnt2d(sheetAt, far), gp_Pnt2d(sheetAt, e + 76), gp_Pnt2d(sheetAt - 5, e + 66), gp_Pnt2d(sheetAt - 5, e + 3)}, false, 0.35);
+        s.path({gp_Pnt2d(sheetAt, far), gp_Pnt2d(sheetAt, e + 76), gp_Pnt2d(sheetAt - 5, e + 66), gp_Pnt2d(sheetAt - 5, e + 3)}, false, 0.3);
         s.name(wall.back - 3.4, e + 24, {"防水テープ（両面。縦枠も）"});
         s.name(sheetAt, e + 190, {"透湿防水シート", "（フィンとテープの上に重ねる）"});
       } else {
-        s.path({gp_Pnt2d(wall.stud1 - 55, 1.0), gp_Pnt2d(wall.back - 0.6, 1.0), gp_Pnt2d(wall.back - 0.6, -64), gp_Pnt2d(sheetAt - 4, -74), gp_Pnt2d(sheetAt - 4, -118)}, false, 0.35);
-        s.path({gp_Pnt2d(sheetAt, far), gp_Pnt2d(sheetAt, -82)}, false, 0.35);
-        s.path({gp_Pnt2d(wall.back - 3.4, -5), gp_Pnt2d(wall.back - 3.4, -58)}, false, 0.5);
+        s.path({gp_Pnt2d(wall.stud1 - 55, 1.0), gp_Pnt2d(wall.back - 0.6, 1.0), gp_Pnt2d(wall.back - 0.6, -64), gp_Pnt2d(sheetAt - 4, -74), gp_Pnt2d(sheetAt - 4, -118)}, false, 0.3);
+        laid(s, false, [&](draw::SectionInk& ink) {
+          draw::parts::wallSheet(ink, sheetAt, far, -82, -1, std::nullopt);
+          draw::parts::tape(ink, wall.back - 2.6, -58, -5, -1);
+        });
         s.name(wall.back - 3.4, -50, {"防水テープ（片面）"});
         s.name(sheetAt - 4, -110, {"先張りの防水シート", "（窓台に掛け、フィンの下）"});
         s.name(sheetAt, -190, {"透湿防水シート", "（先張りのシートの下に差し込む）"});
@@ -389,16 +429,16 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
         std::vector<Points> stones;
         for (const Object& x : c.document.objects()) {
           const std::string kind = attribute(x, "kind");
-          if ((kind.rfind("foundation", 0) != 0 && kind != "porch" && kind != "slab") || kind == "foundation_earth_fill" || !c.document.isVisible(x.id)) continue;
+          if ((kind.rfind("foundation", 0) != 0 && kind != "porch" && kind != "slab" && kind != "balcony") || kind == "foundation_earth_fill" || !c.document.isVisible(x.id)) continue;
           const auto b = worldBox(c.document, x);
           if (b[0] > b[3] || b[5] < foot - kReach || b[2] > foot) continue;
           for (const Points& loop : cutLoops(c.document.worldShape(x), made->spec.frame)) {
             const Points in = inWindow(loop, under);
             if (in.size() < 3) continue;
-            stones.push_back(in);
+            if (kind != "balcony") stones.push_back(in);
             double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
             for (const gp_Pnt2d& q : in) u0 = std::min(u0, q.X()), u1 = std::max(u1, q.X()), v0 = std::min(v0, q.Y()), v1 = std::max(v1, q.Y());
-            const char* words = kind == "foundation_earth_floor" ? "土間コンクリート" : kind == "porch" ? "ポーチ" : nullptr;
+            const char* words = kind == "foundation_earth_floor" ? "土間コンクリート" : kind == "porch" ? "ポーチ" : kind == "balcony" ? "バルコニー" : nullptr;
             if (words && u1 - u0 > 60) below.name(u0 + (u1 - u0) * 0.4, std::max(v0, v1 - 90), {words});
           }
         }
@@ -417,6 +457,20 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
         }
         // The sill is let into what is there: the wall's layers and the floor stop at it.
         below.clear(uOf(up, up.depth), -41.5, uOf(up, 0), 1.0);
+        // The wall goes on under it: its outer layers as over the window, down to where the model's end.
+        std::vector<Points> walls;
+        for (const Object& x : c.document.objects())
+          if (attribute(x, "kind") == "wall" && c.document.isVisible(x.id))
+            for (Points& loop : cutLoops(c.document.worldShape(x), made->spec.frame)) walls.push_back(std::move(loop));
+        for (const Span& r : alongCut(walls, true, (clad0 + clad1) / 2)) {
+          const double end = std::max(r.lo, -kReach);
+          if (r.hi < -60 || end > -110) continue;
+          below.clear(clad0 - 1, end - 0.5, wall.stud0 - 0.5, -41.5);
+          layers(below, false, -42.0, -1, end, -42.0, -42.0, 0, true);
+          laid(below, false, [&](draw::SectionInk& ink) { draw::parts::wallSheet(ink, sheetAt, end, -46.0, -1, std::nullopt); });
+          if (end <= -kReach + 1) below.breaks(wall.f0 - 6, end, wall.f1 + 32, end);
+          break;
+        }
         s.append(std::move(below));
       }
     }
@@ -478,8 +532,8 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     sill.column(trimTo + 9 * k, true, most, 44);
   }
   const double inner0 = up.insetLow, inner1 = top - up.insetHigh, du = uOf(up, up.depth);
-  sill.dim(du, inner0, du, inner1, -7 * k, 0, figure(ask.H - up.insetLow - up.insetHigh));
-  sill.dim(du, 0, du, top, -13 * k, 0, figure(ask.H));
+  sill.dim(du, inner0, du, inner1, -7 * k, 0, sized(ask.H - up.insetLow - up.insetHigh));
+  sill.dim(du, 0, du, top, -13 * k, 0, sized(ask.H));
   // (the wall's two sides from its line)
   if (wall.f0 < -1) sill.dim(wall.f0, top + kReach, 0, top + kReach, 0, 6 * k, figure(-wall.f0));
   if (wall.f1 > 1) sill.dim(0, top + kReach, wall.f1, top + kReach, 0, 6 * k, figure(wall.f1));
@@ -501,8 +555,10 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
       here.push_back(q), face = std::min(face, near);
     }
     if (face > 80) {
+      // The model's post is too far for the fin's nails: one beside the frame, as wide as there is room for.
+      const double room = here.empty() ? 105.0 : std::clamp(face - 12.5, 30.0, 105.0);
       usualWood = true, face = 12.5;
-      here.push_back({wall.stud0, wall.stud1, o > 0 ? e + face : e - face - 105, o > 0 ? e + face + 105 : e - face, "柱"});
+      here.push_back({wall.stud0, wall.stud1, o > 0 ? e + face : e - face - room, o > 0 ? e + face + room : e - face, room < 104 ? "添え柱" : "柱"});
     }
     face = std::max(face, 0.0);
     if (filling != MarkOf::None) s.mark(box(std::min(e + o * face, far), wall.stud0, std::max(e + o * face, far), wall.stud1), filling);
@@ -513,31 +569,17 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
       const double x0 = std::max(q.v0, w[0]), x1 = std::min(q.v1, w[2]);
       if (x1 - x0 < 5) continue;
       s.timberEnd(x0, q.u0, x1, q.u1);
-      if (!named && o > 0) s.name((x0 + x1) / 2, (q.u0 + q.u1) / 2 + 16, {(q.v1 - q.v0 > 60 ? "柱 " : "間柱 ") + (q.section == "柱" ? std::string() : q.section)});
+      if (!named && o > 0) s.name((x0 + x1) / 2, (q.u0 + q.u1) / 2 + 16, {q.section == "柱" || q.section == "添え柱" ? q.section : (q.v1 - q.v0 > 60 ? "柱 " : "間柱 ") + q.section});
       named = true;
     }
-    for (const Band& b : wall.bands)
-      if (b.kind == Band::Kind::Board) s.plywood(std::min(e + o * face, far), b.u0, std::max(e + o * face, far), b.u1);
     const double trimBack = e - o * (level.insetHigh - kTrim);
     s.slab(box(trimBack, wall.stud1 - 50, e + o * face, wall.stud1 - 5), kMetal);
     s.mark(box(trimBack, wall.stud1 - 50, e + o * face, wall.stud1 - 5), MarkOf::TimberMinor);
-    s.slab(box(trimBack, lining, far, wall.f1), kSeen);
-    if (barrier) {
-      s.path({gp_Pnt2d(far, filmAt), gp_Pnt2d(e + o * face, filmAt)}, false, 0.35, 2);
-      if (o > 0) s.name(e + o * 165, filmAt, {"防湿フィルム"});
-    }
-    s.slab(box(e + o * kJoint, clad0, far, clad1), kSeen);
-    if (vented) {
-      s.slab(box(e + o * kJoint, air0, e + o * (kJoint + kFurring), air1 - 8), kMetal);
-      s.mark(box(e + o * kJoint, air0, e + o * (kJoint + kFurring), air1 - 8), MarkOf::TimberMinor);
-    }
     const double d = level.fin + (wall.back - clad0) - 5.0, meets = e - o * frameAt(level, o > 0 ? SashSide::Low : SashSide::High, d);
-    const double backing = vented ? air1 - 8 : clad1;
-    s.black(box(meets, clad0, e + o * kJoint, clad0 + kDeep));
-    s.path(box(meets, clad0 + kDeep, e + o * kJoint, backing), true, kThin);
-    s.line(meets, clad0 + kDeep, e + o * kJoint, backing, kThin), s.line(meets, backing, e + o * kJoint, clad0 + kDeep, kThin);
+    layers(s, true, e, o, far, e + o * face, meets, trimBack);
+    if (barrier && o > 0) s.name(e + o * 165, filmAt, {"防湿フィルム"});
     s.path({gp_Pnt2d(e + o * 62, sheetAt + 0.5), gp_Pnt2d(e + o * 33, sheetAt + 0.5), gp_Pnt2d(e + o * 29, wall.back - 3.4), gp_Pnt2d(e + o * 5, wall.back - 3.4)}, false, 0.5);
-    s.path({gp_Pnt2d(far, sheetAt), gp_Pnt2d(e + o * 76, sheetAt), gp_Pnt2d(e + o * 66, sheetAt - 5), gp_Pnt2d(e + o * 3, sheetAt - 5)}, false, 0.35);
+    s.path({gp_Pnt2d(far, sheetAt), gp_Pnt2d(e + o * 76, sheetAt), gp_Pnt2d(e + o * 66, sheetAt - 5), gp_Pnt2d(e + o * 3, sheetAt - 5)}, false, 0.3);
     s.screw(e + o * 17, wall.back - 1.3, 0, 1, 38, 4.0);
     drawSash(s, level, w, [&](const gp_Pnt2d& q) { return gp_Pnt2d(xOf(q.X()), uOf(level, q.Y())); });
     s.finishEnd(std::min(trimBack, trimBack - o * kTrim), uOf(level, 0), std::max(trimBack, trimBack - o * kTrim), trimTo);
@@ -580,8 +622,8 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     rowNames(plan, std::min(wall.f0, uOf(level, level.depth)) - 17 * k, false);
   }
   const double half = ask.W / 2 - by, low = uOf(level, level.depth);
-  plan.dim(-half + level.insetHigh, low, half - level.insetLow, low, 0, -6 * k, figure(ask.W - level.insetLow - level.insetHigh));
-  plan.dim(-half, low, half, low, 0, -12 * k, figure(ask.W));
+  plan.dim(-half + level.insetHigh, low, half - level.insetLow, low, 0, -6 * k, sized(ask.W - level.insetLow - level.insetHigh));
+  plan.dim(-half, low, half, low, 0, -12 * k, sized(ask.W));
   const auto box0 = plan.extent();
   plan.title(0, box0[1] - 8 * k, "横断面（両側の縦枠" + std::string(meets ? "と召合せ" : "") + "。下が外）");
 
@@ -599,14 +641,14 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     which.view.items.push_back(std::move(i));
   }
   const double fw = row.width * small, fh = row.height * small;
-  which.dim(0, 0, fw, 0, 0, -5 * k, figure(row.width));
-  which.dim(fw, 0, fw, fh, 5 * k, 0, figure(row.height));
+  which.dim(0, 0, fw, 0, 0, -5 * k, sized(row.width));
+  which.dim(fw, 0, fw, fh, 5 * k, 0, sized(row.height));
   which.title(fw / 2, -13 * k, std::string("姿図 1:50（") + (gp_Vec(row.normal).Dot(p.in) < 0 ? "室外" : "室内") + "から）");
   {
     std::map<std::string, std::pair<std::string, int>> marks;
     for (const OpeningRow* r : p.same) {
       auto& [size, count] = marks[r->mark];
-      size = "幅 " + figure(r->width) + "×高さ " + figure(r->height), ++count;
+      size = "幅 " + sized(r->width) + "×高さ " + sized(r->height), ++count;
     }
     const double x = std::max(fw, 30.0 * k) + 20 * k;
     double y = std::max(fh, 30.0 * k);
@@ -649,13 +691,13 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   t.title = "窓まわりの仕様";
   t.headers = {"部位", "内容"};
   t.rows.push_back({"符号", row.mark + (p.room.empty() ? "" : "（" + p.room + "）")});
-  t.rows.push_back({"大きさ", "幅 " + figure(row.width) + "×高さ " + figure(row.height)});
+  t.rows.push_back({"大きさ", "幅 " + sized(row.width) + "×高さ " + sized(row.height)});
   if (!p.heights.empty()) t.rows.push_back({"取付けの高さ", p.heights});
-  t.rows.push_back({"建具", given(row.fitting)});
+  if (!row.fitting.empty()) t.rows.push_back({"建具", row.fitting});
   t.rows.push_back({"サッシ", !product.empty() ? product : !row.product.empty() ? row.product : "標準の半外付サッシ（製品は選んでいない）"});
   if (!glass.empty()) t.rows.push_back({"ガラス", glass});
   if (!row.fireSpec.empty()) t.rows.push_back({"防火設備", row.fireSpec});
-  t.rows.push_back({"外壁の断熱", given(insulation)});
+  if (!insulation.empty()) t.rows.push_back({"外壁の断熱", insulation});
   t.rows.push_back({"防水の順", "窓台に先張りの防水シート → サッシ → 四方のフィンに防水テープ → 透湿防水シート（窓の下は先張りのシートの下に差し込む） → 胴縁 → 外装材 → シーリング"});
   t.notes.push_back("サッシのまわりの納まりは標準の形です（防水の順とシーリングの寸法は日本サッシ協会「住宅サッシの施工手順について」、防湿フィルムは国土交通省「住宅省エネルギー技術講習テキスト」の開口部まわり）。サッシ・外装材・防水シートの製造者の施工要領が別に定める時は、それによります。");
   if (usualWood) t.notes.push_back("モデルにまぐさ・窓台・柱が無い所は、標準の位置に描いています。");

@@ -1625,7 +1625,7 @@ std::vector<PartialDetail> windows(const Details& d) {
     if (!out.empty() || (row.kind == "door" && !kind.second)) made->name = std::string(kPartialDetailTitle) + "（窓まわり：" + detail::sashWayName(kind.first, kind.second) + "）";
     const gp_Pnt cut = w.a.Translated(w.along * (s + row.width * 0.25));
     draw::ViewSpec spec = d.section(gp_Pnt(cut.X(), cut.Y(), row.bottom + row.height / 2), w.in, made->scale);
-    made->view.keyPlan = sectionKeyPlan(d.document, spec, "a");
+    made->view.keyPlan = sectionKeyPlan(d.document, spec, "a", level ? std::optional<double>(level->elevation) : std::nullopt);
     out.push_back(std::move(*made));
   }
   return out;
