@@ -14,6 +14,7 @@
 #include <QStandardPaths>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/RegionOrdinances.h"
@@ -65,7 +66,7 @@ class Kanto2Gui : public QObject {
     bool focused = false;
     int choices = 0;
     QString result;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* box = dialog->findChild<QComboBox*>(QStringLiteral("siteOrdinanceArea"));
@@ -90,7 +91,7 @@ class Kanto2Gui : public QObject {
     phases->setCurrentRow(0);
     QTRY_VERIFY(!rowOf(item));
     bool hidden = false;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* group = dialog->findChild<QGroupBox*>(QStringLiteral("siteOrdinanceAreaGroup"))) hidden = !group->isVisible();

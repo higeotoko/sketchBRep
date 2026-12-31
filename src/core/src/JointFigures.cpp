@@ -7,6 +7,7 @@
 #include <optional>
 #include <utility>
 
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "MaterialMark.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/draw/HardwareShapes.h"
@@ -337,10 +338,11 @@ struct Figure {
   Sheet s;
   std::string title;                 // without its number
   std::vector<std::string> lines;
-  bool concrete = false;
+  bool concrete = false, barsOpen = false;  // barsOpen: there is a foundation, its bars are not given
   double u0 = 0, v0 = 0, u1 = 0, v1 = 0;  // what it covers, its title in it
   gp_Pnt2d head;                     // where the title goes
 };
+bool barsOpen(const JointFigureInput& in) { return in.foundation.is_object() && !foundationBarsGiven(in.foundation); }
 void reach(const draw::View& view, double kMm, double& u0, double& v0, double& u1, double& v1) {
   u0 = v0 = 1e300, u1 = v1 = -1e300;
   const auto at = [&](double u, double v) { u0 = std::min(u0, u), u1 = std::max(u1, u), v0 = std::min(v0, v), v1 = std::max(v1, v); };
@@ -415,7 +417,7 @@ void enlarge(Sheet& to, Sheet&& from, const gp_Pnt2d& at) {
 }
 
 // The one key of a sheet: what its lines and hatching are.
-void key(Sheet& s, double u, double v, bool concrete, const char* centre) {
+void key(Sheet& s, double u, double v, bool concrete, bool barsOpen, const char* centre) {
   const double kMm = s.kMm;
   double k = u;
   const auto box = [&] {
@@ -432,7 +434,7 @@ void key(Sheet& s, double u, double v, bool concrete, const char* centre) {
   name("木（木目の向き）", 9.5);
   if (concrete) {
     s.concrete(box()), s.path(Pen::Visible, box(), true, kTimber);
-    name("コンクリートの切り口", 9.5);
+    name(barsOpen ? draw::markName(draw::MarkOf::OpenConcrete) : "コンクリートの切り口", 9.5);
   }
   s.breaks(gp_Pnt2d(k + 3 * kMm, v - 2.6 * kMm), gp_Pnt2d(k + 3 * kMm, v + 2.6 * kMm));
   name("この先も続く（破断線）", 6);
@@ -517,16 +519,16 @@ std::vector<draw::View> laidOut(std::vector<Figure> figures, int& number, double
     view.spec.kind = draw::ViewKind::Section;
     view.spec.paperScale = kJointScale;
     double low = 0;
-    bool concrete = false;
+    bool concrete = false, barsOpen = false;
     for (const auto& at : page.at) {
       Figure& f = figures[at.figure];
-      concrete = concrete || f.concrete;
+      concrete = concrete || f.concrete, barsOpen = barsOpen || (f.concrete && f.barsOpen);
       f.s.words(f.head.X(), f.head.Y(), std::to_string(number++) + "　" + f.title, 3.5);
       low = std::min(low, -at.y - (f.v1 - f.v0));
       add(view, std::move(f.s), at.x - f.u0, -at.y - f.v1);
     }
     Sheet legend;
-    key(legend, 0, low - 7 * kMm, concrete, centre);
+    key(legend, 0, low - 7 * kMm, concrete, barsOpen, centre);
     add(view, std::move(legend), 0, 0);
     out.push_back(std::move(view));
   }
@@ -662,7 +664,7 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
   // ---- A: cut at the wall's middle ----
   Sheet &a = f.s, b{kMm};
   const double lowest = !full ? -150.0 : based ? stem.under : -std::max(embed, spec.sillEmbed) - (cut ? 70 : 140);
-  f.concrete = true;
+  f.concrete = true, f.barsOpen = barsOpen(in);
   StemBars bars;
   const double sw = stem.width / 2;
   if (!full) {
@@ -843,7 +845,7 @@ Figure columnEnd(const JointFigureInput& in, const JointUse& use, bool sill, boo
   const double end = foot + std::min({12.0, past, strap - hw::kStrapPlate - deep - foot}), reachOut = strap - deep - end;  // the plate's far end from the member
   const double strip = way == Way::Strip ? hw::stripLength(deep + 2 * 95) : 0, stripL = strip > 0 ? strip : deep + 190;
   const double gap = 30, stub = way == Way::HoldDown ? gap + hw::holdDownLength(bolts) + 50 : way == Way::Strap ? reachOut + 50 : way == Way::Corner || way == Way::Tee ? 225 : way == Way::Strip ? (stripL - deep) / 2 + 60 : 150;
-  f.concrete = sill;
+  f.concrete = sill, f.barsOpen = barsOpen(in);
   if (sill) stemTop(s, -half, half, 90), packs(s, in, {-60.0});
   s.timberAlong(-half, base, half, top, false, cut);
   s.breaks(gp_Pnt2d(-half, base), gp_Pnt2d(-half, top)), s.breaks(gp_Pnt2d(half, base), gp_Pnt2d(half, top));
@@ -1102,7 +1104,7 @@ Figure sillJoint(const JointFigureInput& in) {
   const double deep = std::min(spec.sillEmbed + 90, stem.known ? -stem.under : 1e9);
   const bool bow = in.joints.find("鎌継") != std::string::npos, tail = !bow && in.joints.find("蟻継") != std::string::npos;
   const double length12 = hw::anchorLength(12, spec.sillEmbed + sillTop + spec.washerThick + hw::nutHeight(12) + 3);
-  f.concrete = true;
+  f.concrete = true, f.barsOpen = barsOpen(in);
   // ---- from the side ----
   s.concrete({gp_Pnt2d(left, -deep), gp_Pnt2d(right, -deep), gp_Pnt2d(right, 0), gp_Pnt2d(left, 0)});
   s.line(Pen::Visible, left, 0, right, 0, kHeavy);

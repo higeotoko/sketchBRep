@@ -319,7 +319,7 @@ class Drawer {
     const StemBars bars = stemBars(piece, f.rebar, true);
     drawStem(ink, piece, bars, parts, f.rebar, own);
     if (large) {
-      names.right.push_back({{piece.at + piece.stem / 2 - 10, p_.top - 90}, "基礎の立上り（鉄筋コンクリート造）"});
+      names.right.push_back({{piece.at + piece.stem / 2 - 10, p_.top - 90}, "基礎の" + parts.stemName});
       if (parts.insulation > 0) names.right.push_back({{piece.at + (parts.insulationOutside ? -1 : 1) * (piece.stem / 2 + parts.insulation * 0.6), p_.top - 60}, parts.insulationName});
     } else {
       for (SectionInk::Name& n : own)

@@ -77,7 +77,7 @@ struct Sheet {
   void board(double u0, double v0, double u1, double v1, double width = kHeavy);     // cut along: its outline and grain
   void plywood(double u0, double v0, double u1, double v1);                         // its plies
   void slab(const Points& loop, double width = kHeavy);                             // an outline alone, what is behind it out
-  void concrete(const Points& loop);
+  void concrete(const Points& loop, draw::MarkOf material = draw::MarkOf::Concrete);
   void mortar(const Points& loop);
   // A woodscrew from (u, v) along (du, dv), `length` long, its head at the start.
   void screw(double u, double v, double du, double dv, double length, double d = 4.5);

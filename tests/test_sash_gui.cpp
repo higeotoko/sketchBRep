@@ -17,6 +17,7 @@
 #include <QStandardItemModel>
 #include <QStandardPaths>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "Tools.h"
 #include "Viewport.h"
@@ -68,7 +69,7 @@ class SashGui : public QObject {
     bool greyed = false;
     const int steps = m.history().undoCount();
     button->click();  // the dialog opens on the next turn of the event loop: answered after it
-    QTimer::singleShot(0, &w, [&] {
+    sbr::test::whenWindow(0, &w, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* series = dialog->findChild<QComboBox*>(QStringLiteral("sashSeries"));
@@ -143,7 +144,7 @@ class SashGui : public QObject {
     QString result, hands;
     bool glassEmpty = false;
     button->click();
-    QTimer::singleShot(0, &w, [&] {
+    sbr::test::whenWindow(0, &w, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* series = dialog->findChild<QComboBox*>(QStringLiteral("sashSeries"));
@@ -237,7 +238,7 @@ class SashGui : public QObject {
     QVERIFY(catalog);
     QString title;
     bool ticked = false;
-    QTimer::singleShot(0, &w, [&] {
+    sbr::test::whenWindow(0, &w, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       title = dialog->windowTitle();

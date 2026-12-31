@@ -363,8 +363,9 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   // Lane hfinish (docs/438): the 柱の小径's Wd given as it is, with where it is from (as Lw).
   floors_->horizontalHeaderItem(16)->setToolTip(
       tr("この階の柱の小径の Wd（N/m²：その階が負担する単位面積当たりの固定荷重と積載荷重の和、告示1349号 第一）を直に"
-         "入れます。入れると、累積荷重 kN ÷ 算定用床面積 の代わりにこの値で必要な小径を出し、構造詳細図に「（入力）」と"
-         "出典を書きます。右の「Wd の出典」も入れます。空欄なら、累積荷重 kN から出します。"));
+         "入れます。入れると、累積荷重 kN から出す代わりにこの値で必要な小径を出し、構造詳細図に「（入力）」と"
+         "出典を書きます。右の「Wd の出典」も入れます。空欄なら、（累積荷重 kN ＋ 上の階の床の積載の差）÷ 算定用床面積 で出します"
+         "（累積荷重は地震用で、床の積載は令第85条の表の（は）600 N/m²。柱用の（ろ）1,300 N/m² に直します。住宅の居室の値）。"));
   floors_->horizontalHeaderItem(17)->setToolTip(tr("左の Wd の出どころ（例：表計算ツールの出力、荷重の計算書）。図面にそのまま出ます。"));
   // Lane gridframe (例題H の抜け 6): Lw as read from the 表計算ツール / a 早見表, with where it is from.
   floors_->horizontalHeaderItem(14)->setToolTip(
@@ -464,7 +465,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   {
     auto* cl = new QVBoxLayout(columnPage_);
     auto* help = new DetailNote(tr("柱の小径（令第43条第1項）の出し方を選びます。荷重の実況に当たるかの判断は、入力した人がします。"),
-                             tr("・第1項（初めの値）：告示1349号 第一の式 de/l = 0.027 + 22.5·Wd/l²。\n・第2項：柱が負担する荷重の実況に応じた計算。国住指第147号の座屈の式に、荷重負担面積 Ae と圧縮基準強度 Fc を入れます。\nWd は「階と荷重」の「柱の小径の Wd」（無ければ 累積荷重 ÷ 算定用床面積）。"), columnPage_);
+                             tr("・第1項（初めの値）：告示1349号 第一の式 de/l = 0.027 + 22.5·Wd/l²。\n・第2項：柱が負担する荷重の実況に応じた計算。国住指第147号の座屈の式に、荷重負担面積 Ae と圧縮基準強度 Fc を入れます。\nWd は「階と荷重」の「柱の小径の Wd」。無ければ、（累積荷重 ＋ 上の階の床の積載の差）÷ 算定用床面積。累積荷重は地震用（令第85条の表の（は）、住宅の居室 600 N/m²）なので、柱用の（ろ）（1,300 N/m²）に直します。事務室・店舗・車庫などの室は、その行の値です。表に読めない用途の室がある時は未評価です。"), columnPage_);
       cl->addWidget(help);
     auto* cf = new QFormLayout;
     columnRoute_ = new QComboBox(columnPage_);
@@ -1260,12 +1261,15 @@ void WallQuantityDialog::showColumns() {
     columnResults_->setRowCount(static_cast<int>(rows.size()));
     int r = 0;
     for (const auto& c : rows) {
+      const bool unread = !c.wdNm2 && !c.wdMissing.empty();  // lane lawaudit3
       const QStringList cells = {
           c.storey > 0 ? tr("%1階").arg(c.storey) : QString(), QString::fromStdString(c.role),
           QStringLiteral("%1×%2").arg(c.widthMm, 0, 'f', 0).arg(c.depthMm, 0, 'f', 0), QString::number(c.distanceMm, 'f', 0),
-          c.wdNm2 ? QString::number(*c.wdNm2, 'f', 0) : tr("未入力"), c.requiredMm ? QString::number(*c.requiredMm, 'f', 1) : tr("未入力"),
-          !c.requiredMm ? tr("未入力") : std::min(c.widthMm, c.depthMm) + 1e-9 >= *c.requiredMm ? tr("規定内") : tr("規定外")};
+          c.wdNm2 ? QString::number(*c.wdNm2, 'f', 0) : unread ? tr("未評価") : tr("未入力"), c.requiredMm ? QString::number(*c.requiredMm, 'f', 1) : unread ? tr("未評価") : tr("未入力"),
+          !c.requiredMm ? (unread ? tr("未評価") : tr("未入力")) : std::min(c.widthMm, c.depthMm) + 1e-9 >= *c.requiredMm ? tr("規定内") : tr("規定外")};
       for (int k = 0; k < cells.size(); ++k) columnResults_->setItem(r, k, new QTableWidgetItem(cells[k]));
+      // Lane lawaudit3: how the Wd was made (which live load is for what), or why there is none.
+      columnResults_->item(r, 4)->setToolTip(QString::fromStdString(unread ? c.wdMissing : c.wdSource.empty() ? c.wdBasis : c.wdSource));
       showMeaning(columnResults_->item(r, 6), cells[6] == tr("規定内") ? Meaning::Good : cells[6] == tr("規定外") ? Meaning::Bad : Meaning::Attention);  // lane uiwin5
       ++r;
     }

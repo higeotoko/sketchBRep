@@ -8,6 +8,7 @@
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "DrawingInternal.h"
 #include "GroundWork.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -193,7 +194,7 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
   std::vector<std::size_t> open;
   const Loop concrete = stemConcrete(p, &open);
   for (const std::size_t k : open) ink.breakLine(concrete[k], concrete[(k + 1) % concrete.size()]);  // (before the body hides half of it)
-  ink.body(concrete, Mark::Concrete, open);
+  ink.body(concrete, foundationConcrete({{"rebar", rebar}}), open);
   name(c + half - ink.paper(1.2), p.base + (p.top - p.base) * 0.2, parts.stemName);
   if (p.mat) name(c + p.right - ink.paper(3), p.base - p.thick * 0.5, parts.baseName);
   else name(c + p.footing / 2 - ink.paper(1.5), p.base - std::min(p.thick * 0.2, 30.0), parts.baseName);

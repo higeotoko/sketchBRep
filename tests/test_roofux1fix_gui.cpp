@@ -9,6 +9,7 @@
 #include <QTableWidget>
 #include <QTimer>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "AiBridge.h"
 #include "MainWindow.h"
 #include "Tools.h"
@@ -92,7 +93,7 @@ class RoofUx1FixGui : public QObject {
     run(w, "set_structural_materials", {{"items", {{{"role", "verge_arm"}, {"material", "杉（架空）"}}, {{"role", "roof_nuki"}, {"material", "杉（架空）"}}}}});
     QStringList chosen;
     bool offered = false;
-    QTimer::singleShot(1500, &w, [&] {
+    sbr::test::whenWindow(1500, &w, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       for (auto* table : dialog->findChildren<QTableWidget*>())

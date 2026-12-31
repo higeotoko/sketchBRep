@@ -1,3 +1,4 @@
+#include "DrawMemo.h"  // lane drawspeed1
 #include "sbr/OpeningSymbols.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/FittingExtras.h"  // lane fittings1
@@ -456,6 +457,24 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         BRepPrimAPI_MakePrism prism(f.Face(), gp_Vec(0, 0, zb - za));
         return prism.IsDone() ? prism.Shape() : TopoDS_Shape();
       };
+      // Lane drawspeed1: a box less the one inside it (a frame, a sash), once for all the views of the set that show this wall
+      // (each 展開図 is of a document of its own, and they were cut again for every one): by the numbers the two boxes are made
+      // of, bit for bit. (Null: not cut.)
+      using Sides = std::array<double, 6>;
+      const auto ring = [&](const Sides& outer, const Sides& inner) -> TopoDS_Shape {
+        const auto of = [&](const Sides& s) { return box(s[0], s[1], s[2], s[3], s[4], s[5]); };
+        memo::Store* const store = memo::current();
+        const keys::Key key = store ? keys::keyOf("fitting ring", face, n.X(), n.Y(), outer, inner) : keys::Key();
+        if (store)
+          if (const TopoDS_Shape* before = store->opened.find(key, store->run)) return *before;
+        const TopoDS_Shape whole = of(outer), hole = of(inner);
+        TopoDS_Shape made;
+        if (!whole.IsNull() && !hole.IsNull()) {
+          KeptArguments<BRepAlgoAPI_Cut> cut(whole, hole);
+          if (cut.IsDone()) made = cut.Shape();
+        }
+        return store ? store->opened.put(key, made, store->run) : made;
+      };
       auto add = [&](const TopoDS_Shape& shape, const char* part) {
         if (!shape.IsNull()) out.push_back({shape, part, host.id, o.id});
       };
@@ -519,8 +538,8 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
             if (p.second < 0.01) p.second = -1.0;
         const TopoDS_Shape open = prism(hole, fd0 - 1, fd1 + 1);
         if (!whole.IsNull() && !open.IsNull()) {
-          KeptArguments<BRepAlgoAPI_Cut> ring(whole, open);
-          if (ring.IsDone()) add(ring.Shape(), "frame");
+          KeptArguments<BRepAlgoAPI_Cut> raked(whole, open);
+          if (raked.IsDone()) add(raked.Shape(), "frame");
         }
         if (door) add(prism(foot > 0 ? o.shape().outline(kFrame, foot) : inside, mid - kLeaf / 2, mid + kLeaf / 2), "leaf");
         else add(prism(inside, mid - kPane / 2, mid + kPane / 2), "glass");
@@ -543,12 +562,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         const double iz0 = outer ? z0 + sill : z0, iz1 = outer ? z0 + h - head : z0 + h;
         if (in1 - in0 > 50.0 && iz1 - iz0 > 50.0) {
           const double front = outer ? fd0 : -10.0, back = outer ? fd1 : 0.0;  // on the wall's face, or lining the opening
-          const TopoDS_Shape ringOuter = box(in0 - side, in1 + side, iz0 - sill, iz1 + head, front, back);
-          const TopoDS_Shape ringInner = box(in0, in1, iz0 - (sill > 0 ? 0.0 : 1.0), iz1, front - 1.0, back + 1.0);
-          if (!ringOuter.IsNull() && !ringInner.IsNull()) {
-            KeptArguments<BRepAlgoAPI_Cut> frame(ringOuter, ringInner);
-            if (frame.IsDone()) add(frame.Shape(), "frame");
-          }
+          add(ring({in0 - side, in1 + side, iz0 - sill, iz1 + head, front, back}, {in0, in1, iz0 - (sill > 0 ? 0.0 : 1.0), iz1, front - 1.0, back + 1.0}), "frame");
           const int panes = type == "sliding_double" ? (p.panels == 4 ? 4 : 2) : type == "sliding_single" ? 2 : 1;
           for (int k = 0; k < panes; ++k) {
             // Every other pane on the track in front, whole; the ones behind go on under it, so the one line seen between
@@ -564,12 +578,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       }
       // The frame: the opening's lining, less what is inside it.
       const double iw = w - 2 * kFrame, bottom = door && o.sill < 1.0 ? 0.0 : kFrame, ih = h - kFrame - bottom;
-      const TopoDS_Shape outer = box(-w / 2, w / 2, z0, z0 + h, fd0, fd1);
-      const TopoDS_Shape inner = box(-iw / 2, iw / 2, z0 + bottom - (bottom < 1.0 ? 1.0 : 0.0), z0 + bottom + ih, fd0 - 1, fd1 + 1);
-      if (!outer.IsNull() && !inner.IsNull()) {
-        KeptArguments<BRepAlgoAPI_Cut> frame(outer, inner);
-        if (frame.IsDone()) add(frame.Shape(), "frame");
-      }
+      add(ring({-w / 2, w / 2, z0, z0 + h, fd0, fd1}, {-iw / 2, iw / 2, z0 + bottom - (bottom < 1.0 ? 1.0 : 0.0), z0 + bottom + ih, fd0 - 1, fd1 + 1}), "frame");
       const double zi0 = z0 + bottom + foot, zi1 = z0 + bottom + ih;
       if (!door) {
         if (type == "sliding_double") {
@@ -577,12 +586,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           // (stiles and rails kSash wide, 30 deep) with its pane inside.
           for (const auto& [s0, s1, track] : {std::tuple{-iw / 2, 25.0, mid - 15}, std::tuple{-25.0, iw / 2, mid + 15}}) {
             if (s1 - s0 > 2 * kSash + 10 && zi1 - zi0 > 2 * kSash + 10) {
-              const TopoDS_Shape sashOuter = box(s0, s1, zi0, zi1, track - 15, track + 15);
-              const TopoDS_Shape sashInner = box(s0 + kSash, s1 - kSash, zi0 + kSash, zi1 - kSash, track - 16, track + 16);
-              if (!sashOuter.IsNull() && !sashInner.IsNull()) {
-                KeptArguments<BRepAlgoAPI_Cut> sash(sashOuter, sashInner);
-                if (sash.IsDone()) add(sash.Shape(), "sash");
-              }
+              add(ring({s0, s1, zi0, zi1, track - 15, track + 15}, {s0 + kSash, s1 - kSash, zi0 + kSash, zi1 - kSash, track - 16, track + 16}), "sash");
               add(box(s0 + kSash, s1 - kSash, zi0 + kSash, zi1 - kSash, track - kPane / 2, track + kPane / 2), "glass");
             } else {
               add(box(s0, s1, zi0, zi1, track - kPane / 2, track + kPane / 2), "glass");

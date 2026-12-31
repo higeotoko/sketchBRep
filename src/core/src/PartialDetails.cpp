@@ -1,4 +1,5 @@
 // Lane exterior1: the construction set's 部分詳細図. See PartialDetails.h.
+#include "DrawTogether.h"  // lane drawspeed1
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/PartialDetails.h"
@@ -2339,11 +2340,22 @@ std::vector<PartialDetail> partialDetails(const Document& document) {
   std::vector<PartialDetail> out;
   const Details d(document);
   if (d.walls.empty()) return out;
-  if (auto made = eave(d)) out.push_back(std::move(*made));
-  if (auto made = verge(d)) out.push_back(std::move(*made));
-  for (PartialDetail& made : windows(d)) out.push_back(std::move(made));
-  for (auto* make : {&sill, &entrance, &bath, &balcony, &stair, &innerDoor})
-    if (auto made = (*make)(d)) out.push_back(std::move(*made));
+  // Lane drawspeed1: all on the way at once, in turns (DrawTogether.h); one not made there is made here.
+  using Made = std::vector<PartialDetail>;
+  std::vector<std::function<Made()>> makes;
+  const auto add = [&](std::optional<PartialDetail> (*make)(const Details&)) {
+    makes.push_back([make, &d] {
+      Made one;
+      if (auto detail = make(d)) one.push_back(std::move(*detail));
+      return one;
+    });
+  };
+  add(&eave), add(&verge);
+  makes.push_back([&d] { return windows(d); });
+  for (auto* make : {&sill, &entrance, &bath, &balcony, &stair, &innerDoor}) add(make);
+  auto made = draw::detail::madeTogether(makes);
+  for (std::size_t k = 0; k < makes.size(); ++k)
+    for (PartialDetail& detail : made[k] ? *made[k] : made[k].emplace(makes[k]())) out.push_back(std::move(detail));
   // Lane partdetail2: the stair, the step and the decks part by part (StairDetails, StepDetails, DeckDetails).
   const detail::DetailContext parts{document, d.parts};
   const auto named = [&](const char* what) -> PartialDetail* {

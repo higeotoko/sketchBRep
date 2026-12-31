@@ -94,6 +94,8 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
 // up to the cut; an elevation: unbounded).
 bool seenFromViewer(const doc::Document& document, const gp_Pnt& point, const gp_Dir& towardsViewer, const std::string& itself,
                     double keepBeyond);
+// Lane drawspeed1 (its test): the view with every body cut, those off a detail's window too (makeView leaves those out).
+Result<View> viewWithAllCut(const doc::Document& document, const ViewSpec& spec);
 // Lane layout: the site plan's building: the walls' outline solid (into `outline`), the roofs' lines dashed.
 void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std::vector<Item>& visible, std::vector<Item>& hidden,
                        std::vector<Item>& outline);

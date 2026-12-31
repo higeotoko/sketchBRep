@@ -147,6 +147,15 @@ const std::vector<PlanValue>& deepValues() {
   };
   return list;
 }
+std::vector<std::string> split(const std::string& words, const std::string& at) {
+  std::vector<std::string> out;
+  for (std::size_t from = 0;;) {
+    const auto to = words.find(at, from);
+    out.push_back(words.substr(from, to == std::string::npos ? to : to - from));
+    if (to == std::string::npos) return out;
+    from = to + at.size();
+  }
+}
 bool ofFamily(const std::string& field, const char* family) { return field.rfind(std::string(family) + ".", 0) == 0; }
 std::string baseOf(const std::string& field) { return field.substr(0, field.find('#')); }
 ObjectId objectOf(const std::string& field) {
@@ -677,17 +686,41 @@ void dropTypedOverMarks(Modeler& modeler) {
   if (!was) history.endAmend();
 }
 
+namespace {
+// Whether a foundation's value is the one the field's mark was put in with (a length that is times the bar: of one of the bars of then).
+bool putBefore(const json& marks, const std::string& field, const json& value) {
+  if (!marks.contains(field)) return false;
+  const json& mark = marks.at(field);
+  std::string put = text(mark, "put");
+  if (put.empty())  // (a mark from before this was kept with it)
+    for (const StandardRow& r : standardSpecs().rows)
+      if (r.id == text(mark, "row")) put = r.value;
+  if (put.empty()) put = text(mark, "value");
+  if (value.is_string()) return value.get<std::string>() == put;
+  const auto times = number(put);
+  if (!value.is_number() || !times) return false;
+  const auto same = [&](double v) { return std::abs(value.get<double>() - v) < 1e-6; };
+  const std::string bars = text(mark, "bars");
+  if (bars.empty()) return same(*times);
+  for (const std::string& one : split(bars, "・"))
+    if (const auto d = number(one); d && same(*times * *d)) return true;
+  return false;
+}
+}  // namespace
+
 Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, const StandardTable& table) {
   if (picks.empty()) return Status::failure("入れる物が選ばれていません");
   const auto facts = standardFacts(modeler.document());
+  const auto gone = standardMarkProblems(modeler.document());
   std::map<std::string, const StandardRow*> chosen;
+  std::set<std::string> again;  // of those, the ones that go in over a standard's own value
   // An input of several objects: each of them that has none yet.
   std::vector<StandardPick> each;
   for (const StandardPick& p : picks) {
     const std::size_t before = each.size();
     if (ofFamily(p.field, kDetail) && objectOf(p.field).empty() && standardField(p.field))
       for (const DetailOf& d : detailsWith(modeler.document(), p.field))
-        if (const std::string one = p.field + "#" + d.id; standardFieldValue(modeler.document(), one).empty()) each.push_back({one, p.row});
+        if (const std::string one = p.field + "#" + d.id; standardFieldValue(modeler.document(), one).empty() || (p.again && gone.count(one))) each.push_back({one, p.row, p.again});
     if (each.size() == before) each.push_back(p);
   }
   for (const StandardPick& p : each) {
@@ -697,7 +730,10 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
     if (row == table.rows.end()) return Status::failure("標準の仕様の表に行がありません：" + p.row);
     if (row->into != baseOf(p.field)) return Status::failure("「" + p.row + "」は「" + field->label + "」の行ではありません");
     if (const std::string problem = standardRowProblem(*row, facts); !problem.empty()) return Status::failure("「" + field->label + "」に「" + p.row + "」は使えません：" + problem);
-    if (!standardFieldValue(modeler.document(), p.field).empty()) return Status::failure("「" + field->label + "」には、もう値があります。標準で上書きはしません（変える時は「" + field->window + "」で）");
+    if (p.again && gone.count(p.field)) again.insert(p.field);
+    else if (p.again && !standardFieldValue(modeler.document(), p.field).empty())
+      return Status::failure("「" + field->label + "」は入れ直しません。入れ直せるのは、標準の仕様から入れた値で、入れた時と条件が変わった物（要確認）だけです");
+    else if (!standardFieldValue(modeler.document(), p.field).empty()) return Status::failure("「" + field->label + "」には、もう値があります。標準で上書きはしません（変える時は「" + field->window + "」で）");
     if (const std::string why = blocked(modeler.document(), p.field); !why.empty()) return Status::failure("「" + field->label + "」は入れられません：" + why);
     if (!chosen.emplace(p.field, &*row).second) return Status::failure("「" + field->label + "」が 2 回選ばれています");
   }
@@ -705,7 +741,7 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
   const json had = marksJson(modeler.document());
   for (const StandardMark& m : standardMarks(modeler.document())) marks[m.field] = had.at(m.field);  // with its condition
   const auto mark = [&](const std::string& field, const std::string& value, const StandardRow& r) {
-    marks[field] = {{"value", value}, {"row", r.id}, {"source", r.source + " " + r.version}, {"at", r.at}, {"url", r.url}, {"standing", r.standing}, {"when", field == kSourceField ? std::string() : r.when}};
+    marks[field] = {{"value", value}, {"row", r.id}, {"source", r.source + " " + r.version}, {"at", r.at}, {"url", r.url}, {"standing", r.standing}, {"when", field == kSourceField ? std::string() : r.when}, {"put", field == kSourceField ? value : r.value}};
     if (const std::string bars = barsOf(modeler.document(), field); !bars.empty()) marks[field]["bars"] = bars;
   };
 
@@ -748,7 +784,11 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
     }
     if (inputsGiven && !(done = setSpecInputs(modeler, inputs))) return;
     if (specsGiven) {
-      if (specs.source.empty()) {  // the window asks where the specifications are from: the rows' own papers
+      const bool mine = !again.empty() && marks.contains(kSourceField);  // (still as it was written here: the papers of what is in now)
+      if (mine)
+        for (const StandardMark& m : standardMarks(modeler.document()))
+          if (ofFamily(m.field, "structural_specs") && m.field != kSourceField && !chosen.count(m.field)) addOnce(papers, m.source);
+      if (specs.source.empty() || mine) {  // the window asks where the specifications are from: the rows' own papers
         specs.source = joined(papers, "・");
         if (letters(specs.source) > 100) specs.source = papers.front() + " ほか";
         mark(kSourceField, specs.source, *first);
@@ -761,18 +801,19 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
     if (!rebar.empty() || !passage.empty() || !deep.empty())
       for (const PlanOf& plan : foundationPlans(modeler.document())) {
         json change = json::object();
-        const auto fill = [](json& all, const json& values) {
+        // Where it is empty; `again`: also where a standard's own value is, not where a person gave one of their own.
+        const auto fill = [&](json& all, const json& values, const std::string& family) {
           for (const auto& [key, value] : values.items())
-            if (!all.contains(key) || all.at(key).is_null()) all[key] = value;
+            if (const std::string field = family + "." + key; !all.contains(key) || all.at(key).is_null() || (again.count(field) && putBefore(had, field, all.at(key)))) all[key] = value;
         };
         if (!rebar.empty()) {
           json all = rebarOf(plan);
-          fill(all, rebar);
+          fill(all, rebar, "foundation_rebar");
           change["rebar"] = std::move(all);
         }
         if (!deep.empty() && isDug(modeler.document(), plan.id)) {
           json all = partOf(plan.inputs, "deep_work");
-          fill(all, deep);
+          fill(all, deep, kDeep);
           change["deep_work"] = std::move(all);
         }
         if (!passage.empty() && !passagesOf(plan).empty()) {
@@ -781,7 +822,9 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
             if (!byHand(p)) continue;
             json bars = partOf(p, "reinforcement");
             for (const PlanValue& v : passageValues()) {
-              if (!passage.contains(v.key) || !text(bars, v.key).empty()) continue;
+              if (!passage.contains(v.key)) continue;
+              const std::string field = std::string(kPassage) + "." + v.key;
+              if (!text(bars, v.key).empty() && !(again.count(field) && putBefore(had, field, bars.at(v.key)))) continue;
               if (!v.times) bars[v.key] = passage.at(v.key);
               else if (const auto d = diaOf(bars, v.times)) bars[v.key] = passage.at(v.key).get<double>() * *d;  // times its own bar
             }
@@ -869,15 +912,6 @@ StandardOpen openOf(const Document& document, const std::string& id) {
 }
 bool anyRow(const StandardTable& table, const std::string& field) {
   return std::any_of(table.rows.begin(), table.rows.end(), [&](const StandardRow& r) { return r.into == baseOf(field); });
-}
-std::vector<std::string> split(const std::string& words, const std::string& at) {
-  std::vector<std::string> out;
-  for (std::size_t from = 0;;) {
-    const auto to = words.find(at, from);
-    out.push_back(words.substr(from, to == std::string::npos ? to : to - from));
-    if (to == std::string::npos) return out;
-    from = to + at.size();
-  }
 }
 }  // namespace
 
@@ -1056,6 +1090,24 @@ std::vector<StandardOpen> standardOpenInputs(const Document& document, const Dra
   std::stable_sort(out.begin(), out.end(), [&](const StandardOpen& a, const StandardOpen& b) {
     return std::find(kinds.begin(), kinds.end(), a.drawing) < std::find(kinds.begin(), kinds.end(), b.drawing);
   });
+  return out;
+}
+
+std::vector<StandardOpen> standardAgain(const Document& document, const StandardTable& table) {
+  std::vector<StandardOpen> out;
+  const auto problems = standardMarkProblems(document);
+  if (problems.empty()) return out;
+  const auto facts = standardFacts(document);
+  for (const auto& [field, problem] : problems) {
+    if (!standardField(field)) continue;
+    StandardOpen o = openOf(document, field);
+    o.drawing = "要確認：入れた時と条件が変わった標準の値";
+    o.now = standardFieldValue(document, field);
+    o.choices = choicesOf(document, table, field, facts);
+    judge(o, "今の条件に合う標準の行がありません。人が決めます");
+    o.why = problem + (o.why.empty() ? std::string() : "。" + o.why);
+    out.push_back(std::move(o));
+  }
   return out;
 }
 

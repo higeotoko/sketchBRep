@@ -18,6 +18,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "GuiWindow.h"
 #include "AiBridge.h"
 #include "MainWindow.h"
 #include "ScreenInputs.h"
@@ -42,7 +43,7 @@ json good(MainWindow& w, const std::string& command, const json& args = json::ob
 // What is done in the modal window the next call opens; closed whatever happens. False: none came.
 bool during(const std::function<void()>& open, const std::function<void(QDialog&)>& act) {
   bool seen = false;
-  QTimer::singleShot(200, qApp, [&] {
+  sbr::test::whenWindow(200, qApp, [&] {
     auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!d) return;
     seen = true;

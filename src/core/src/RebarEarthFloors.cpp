@@ -3,6 +3,7 @@
 #include <cmath>
 #include <map>
 
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "FoundationSectionDraw.h"
 #include "RebarPanels.h"
 #include "sbr/doc/Document.h"
@@ -48,7 +49,7 @@ double putMesh(Panel& p, const Mesh& m, const std::string& what, double u0, doub
   return v;
 }
 
-std::optional<Panel> floorPanel(const Plan& plan, const std::vector<EarthFloorShape>& floors, double scale) {
+std::optional<Panel> floorPanel(const Plan& plan, const std::vector<EarthFloorShape>& floors, draw::MarkOf concrete, double scale) {
   const EarthFloorShape& f = floors[0];
   std::vector<std::string> names;
   for (const auto& one : floors) addOnce(names, one.whole ? one.name : earthFloorRowName(one));
@@ -85,7 +86,7 @@ std::optional<Panel> floorPanel(const Plan& plan, const std::vector<EarthFloorSh
   p.drawBars();
   p.ink.line(Pen::Visible, P(w, top), P(w, -t));  // the joint
   p.breakOpen();
-  p.ink.body(p.detail.concrete, Mark::Concrete, p.detail.open);
+  p.ink.body(p.detail.concrete, concrete, p.detail.open);
   p.ink.groundMark(P(w, -t), P(end, -t));
   p.finish(end + p.U(14), up, -down);
   return p;
@@ -136,7 +137,7 @@ std::optional<Panel> porchPanel(const Plan& plan, const PorchInfo& porch, double
   if (run > 0) p.name(P(front - porch.spec.tread / 2, G + porch.rise), "段の踏面 " + figure(porch.spec.tread) + "・蹴上 " + figure(std::round(porch.rise)));
   p.drawBars();
   if (terrace) p.ink.line(Pen::Visible, P(0, G), P(deep, G));
-  p.ink.body(c, Mark::Concrete);
+  p.ink.body(c, concreteMark(mesh.bar.has_value()));
   p.ink.line(Pen::Visible, P(front, G), P(front + p.U(12), G), 0.35);
   p.ink.groundMark(P(front, G), P(front + p.U(12), G));
   p.finish(front + p.U(18), p.U(4), foot);
@@ -147,7 +148,7 @@ std::optional<Panel> porchPanel(const Plan& plan, const PorchInfo& porch, double
 void earthFloorPanels(const Document& document, const Plan& plan, std::vector<Make>& out) {
   std::map<std::pair<long, bool>, std::vector<EarthFloorShape>> groups;
   for (const EarthFloorShape& f : earthFloorsIn(document)) groups[{std::lround(f.thickness), f.fill}].push_back(f);
-  for (const auto& [key, floors] : groups) out.push_back([plan, floors = floors](double scale) { return floorPanel(plan, floors, scale); });
+  for (const auto& [key, floors] : groups) out.push_back([plan, floors = floors, concrete = earthFloorConcrete(document, floors[0].room)](double scale) { return floorPanel(plan, floors, concrete, scale); });
   for (const PorchInfo& p : porchesIn(document)) {
     if (p.slope()) continue;
     out.push_back([plan, p](double scale) { return porchPanel(plan, p, scale); });

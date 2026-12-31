@@ -79,6 +79,7 @@ add_library(sbr_core STATIC
   src/FoundationSections.cpp  # docs/lanes/rebardraw1.md
   src/FoundationSectionDraw.cpp  # docs/lanes/rebardraw1.md
   src/MaterialMark.cpp  # docs/lanes/marks1.md
+  src/ConcreteMark.cpp  # docs/lanes/codereview17.md
   src/SectionInk.cpp  # docs/lanes/rebardraw1.md
   src/RebarShapes.cpp  # docs/lanes/rebardraw1.md
   src/HardwareShapes.cpp  # docs/lanes/jointdraw1.md
@@ -271,6 +272,7 @@ add_library(sbr_core STATIC
   src/Drawing.cpp
   src/DrawMemo.cpp  # lane perfdrawings2 (docs/lanes/perfdrawings2.md)
   src/DrawHiddenJobs.cpp  # lane perfdrawings3 (docs/lanes/perfdrawings3.md)
+  src/DrawTogether.cpp  # lane drawspeed1 (docs/lanes/drawspeed1.md)
   src/DrawingSheet.cpp
   src/SheetCheck.cpp
   src/DrawingDxf.cpp

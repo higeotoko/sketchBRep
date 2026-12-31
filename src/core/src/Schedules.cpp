@@ -1,5 +1,6 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perf5: the workers
+#include "DrawTogether.h"  // lane drawspeed1
 #include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
@@ -2528,11 +2529,14 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
     int unknown = 0, outside = 0;
     std::string thin;  // lane wallsfirst2: the rows under what is asked, with the figures and what to do
     double most = 0;
+    std::map<int, std::string> unread;  // lane lawaudit3: a storey with its weight and no Wd (a room's use the table does not have)
     std::string slender;  // lane codereview3: 令第43条第6項, the same table's other column
     for (const ColumnRow& c : columns) {
       if (c.slenderness > 150.0 + 1e-9) slender += "\n" + c.role + "　有効細長比 " + number(c.slenderness, 1) + "（150 以下：令第43条第6項）";
-      if (!c.requiredMm) ++unknown;
-      else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) {
+      if (!c.requiredMm) {
+        ++unknown;
+        if (!c.wdNm2 && !c.wdMissing.empty()) unread[c.storey] = c.wdMissing;
+      } else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) {
         ++outside, most = std::max(most, *c.requiredMm);
         thin += "\n" + std::to_string(c.storey) + " 階の" + c.role + " " + number(c.widthMm, 0) + "×" + number(c.depthMm, 0) + "：必要な小径 " + number(*c.requiredMm, 1) + " mm に足りない";
       }
@@ -2548,9 +2552,12 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
              "。荷重の実況に当たるかの判断は入力した人の物";
     }
     const bool missingInputs = second && (!route.aeM2 || !route.fcNmm2);
+    std::string unreadWords;
+    for (const auto& [storey, why] : unread) unreadWords += "\n" + std::to_string(storey) + "階：" + why;
     if (!columns.empty())
-      out.push_back({"柱の小径（令第43条第1項）", unknown > 0 ? "未入力" : outside > 0 || !slender.empty() ? "規定外" : "参考値内",
-                     unknown > 0 ? (missingInputs ? way + "。\n必要な小径を求めていない柱 " + std::to_string(unknown) +
+      out.push_back({"柱の小径（令第43条第1項）", !unread.empty() ? "未評価" : unknown > 0 ? "未入力" : outside > 0 || !slender.empty() ? "規定外" : "参考値内",
+                     unknown > 0 ? (!unread.empty() ? (second ? way + "。\n" : std::string()) + "必要な小径を求めていない柱 " + std::to_string(unknown) + " 行。" + unreadWords
+                                    : missingInputs ? way + "。\n必要な小径を求めていない柱 " + std::to_string(unknown) +
                                                         " 行。\nすること：壁量の計算の窓の「柱の小径」で、荷重負担面積 Ae と圧縮基準強度 Fc"
                                                         "（告示1452号の行か、値と出典）を入れます（AI は set_wall_calculation の column_size）。"
                                                   : (second ? way + "。\n" : std::string()) +
@@ -10285,9 +10292,12 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         // Lane gridframe: Lw given as it is (the person's value and its source), said under the table once per storey.
         if (row.value("lw_given", false) && direction == "X")
           t.notes.push_back(row.value("name", id) + "：" + row.value("lw_basis", std::string()));
+        // Lane lawaudit3: with an upper floor, two live loads stand in the set (600 and 1,300): which is for what.
+        const std::string liveNote = inputs.value("floors", nlohmann::json::array()).size() < 2 ? std::string()
+                                     : "。床の積載は地震用（令第85条の表の（は）、住宅の居室 600 N/m²）。柱の小径の Wd は同じ表の（ろ）（1,300 N/m²）で別に出す（柱の小径の表）";
         // Lane lw1: Lw worked out from the model's loads (令第84条・第85条（は）): Σwi's parts, Ai, Lw, under the table.
         if (row.value("lw_route", std::string()) == "model" && direction == "X") {
-          t.notes.push_back(row.value("name", id) + "：地震の係数 Lw はモデルの荷重から計算（告示1100号 第三、令和7年国交告第215号）");
+          t.notes.push_back(row.value("name", id) + "：地震の係数 Lw はモデルの荷重から計算（告示1100号 第三、令和7年国交告第215号）" + liveNote);
           for (const auto& l : row.value("lw_lines", nlohmann::json::array()))
             if (l.is_string()) t.notes.push_back("　" + l.get<std::string>());
         }
@@ -10296,7 +10306,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         if (row.value("lw_route", std::string()) == "given_weight" && direction == "X") {
           const std::string from = floor.contains("weight_source") && floor.at("weight_source").is_string() ? floor.at("weight_source").get<std::string>() : std::string();
           t.notes.push_back(row.value("name", id) + "：地震の係数 Lw は入力の Σwi（累積荷重 " + num(floor, "weight_kn", 1) + " kN、出典：" +
-                            (from.empty() ? std::string("未入力。固定荷重・積載荷重の内訳を添える") : from) + "）から告示1100号 第三の式で計算");
+                            (from.empty() ? std::string("未入力。固定荷重・積載荷重の内訳を添える") : from) + "）から告示1100号 第三の式で計算" + liveNote);
           const auto lines = row.value("lw_lines", nlohmann::json::array());
           for (std::size_t k = 1; k < lines.size(); ++k)  // (the first says the given Σwi again)
             if (lines[k].is_string()) t.notes.push_back("　" + lines[k].get<std::string>());
@@ -11781,6 +11791,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // Lane perfdrawings3: the hidden lines of the plans, sections and elevations (and of the site plan), the heaviest of the
   // set, worked out at once now: the drawings made on the way below look the same way at the same bodies (the 見付面積算定図
   // as the elevations, the 地盤面算出表 as the site plan) and are given them.
+  std::optional<decltype(kanabakariDrawings(document, spec.paper, construction))> kanabakariAhead;  // lane drawspeed1
+  std::optional<decltype(eaveDetail(document))> eaveAhead;
   if (!only) {
     // Each at the scale it will be laid out at (chosen below the same way), so the views made now are the ones given.
     const auto atItsScale = [&](const draw::ViewSpec& v, const std::string& name) {
@@ -11799,7 +11811,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // Lane perf5: and of the 見付面積算定図's two elevations (windAreaDrawings, made with the 壁量計算表 below): their own,
     // not the elevation sheets' (those have height dimensions, and with them the flat ground's bodies left out).
     for (draw::ViewSpec& view : windAreaViews(document)) early.push_back(std::move(view));
-    draw::prepareHiddenLines(document, early);
+    // Lane drawspeed1: with them, in turns, the 矩計図 and the 外壁・軒先の断面 asked for below (of the model alone).
+    if (!only)
+      (void)draw::detail::together({[&] { draw::prepareHiddenLines(document, early); },
+                                    [&] { kanabakariAhead = kanabakariDrawings(document, spec.paper, construction); },
+                                    [&] { eaveAhead = eaveDetail(document); }});
+    draw::prepareHiddenLines(document, early);  // (none left when made above)
     laps("the plans, sections and elevations");
   }
   if (spec.purpose == kConstructionPurpose && !enough())
@@ -11810,7 +11827,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // A6-6 (docs/lanes/kanabakari.md): the 矩計図 after the elevations, at 1:30 or 1:50, its build-ups beside it.
   if (!enough())
-  for (auto& k : kanabakariDrawings(document, spec.paper, spec.purpose == kConstructionPurpose)) {
+  for (auto& k : kanabakariAhead ? std::move(*kanabakariAhead) : kanabakariDrawings(document, spec.paper, spec.purpose == kConstructionPurpose)) {
     if (k.table.rows.empty()) {  // the construction set's: its build-ups are the 部位の構成表's
       Planned alone{k.name, std::nullopt, std::nullopt, {}, std::move(k.view), k.scale};
       alone.paper = k.paper;
@@ -12453,7 +12470,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // docs/383 (A8-6 第1段): the outer wall and the eave in section at 1:20, with the build-ups beside it.
   if (!enough())
-  if (auto eave = eaveDetail(document)) {
+  if (auto eave = eaveAhead ? std::move(*eaveAhead) : eaveDetail(document)) {
     const std::string name = eave->view.spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {eave->table}, std::move(eave->view), 20.0});
   }
@@ -12642,7 +12659,67 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (construction) {
     std::vector<Planned> kept, tablesApart;
     std::vector<draw::ViewSpec> storeyPlans;  // lane workdraw1
-    std::vector<PartialDetail> details = partialDetails(document);  // lane exterior1
+    const auto isFloorPlan = [](const Planned& p) {
+      return p.view && p.view->kind == draw::ViewKind::Plan && p.view->framingPreset.empty() && p.view->bracingFloor.empty() &&
+             !p.view->insulation && !p.view->pilePlan && !p.view->mep && !p.view->electrical && !p.view->columnJoints;
+    };
+    const auto storeyOfPlan = [](const Planned& p) {
+      const std::string suffix = "平面図";
+      std::string storey = p.view->title;
+      if (const auto at = storey.rfind(suffix); at != std::string::npos) storey.erase(at);
+      while (!storey.empty() && storey.back() == ' ') storey.pop_back();
+      return storey;
+    };
+    const auto withCuts = [&](draw::ViewSpec plan) {  // lane refcompare4: with where the sections are cut (their numbers put in below)
+      plan.cutMarks.clear();
+      for (const Cut& c : cuts) plan.cutMarks.push_back({c.point, c.toward, c.label, ""});
+      return plan;
+    };
+    const double airScale = sheetScaleFor(chosenScales, "ceiling", "換気・空調図", spec.scale);
+    // Lane drawspeed1: the set's detail drawings, each a step on the way with the others (DrawTogether.h): the same calls as
+    // below, of the document and of what is planned so far; below they are given what was made here, or make it.
+    std::optional<std::vector<PartialDetail>> detailsAhead;
+    std::map<std::string, SectionDetailDrawing> sectionsAhead;       // the planned sheet's name -> its 断面詳細図
+    std::map<std::string, std::vector<PlanDetailSheet>> plansAhead;  // the storey's plan's title -> its 平面詳細図
+    std::optional<std::vector<JoineryKeyPlan>> keyPlansAhead;
+    std::optional<std::vector<AirPlanSheet>> airAhead;
+    std::optional<std::vector<InteriorDetailSheet>> interiorsAhead;
+    std::optional<std::vector<JoineryElevationSheet>> joineryAhead;
+    std::optional<std::vector<ExteriorSectionSheet>> exteriorAhead;
+    {
+      std::vector<draw::ViewSpec> plans;
+      for (const Planned& p : planned)
+        if (isFloorPlan(p)) plans.push_back(*p.view);
+      std::vector<std::function<void()>> steps;
+      steps.push_back([&] { interiorsAhead = interiorDetailSheets(document, spec.paper); });
+      steps.push_back([&] { detailsAhead = partialDetails(document); });
+      for (const Planned& p : planned) {
+        if (p.view && p.view->kind == draw::ViewKind::Section)
+          for (const Cut& c : cuts)
+            if (c.name == p.name) {
+              steps.push_back([&] {
+                draw::ViewSpec at = *p.view;
+                at.roadSlant.reset(), at.heightEnvelope.clear();
+                auto made = sectionDetailDrawing(document, at, c.label, p.paper.empty() ? spec.paper : p.paper);
+                sectionsAhead.emplace(p.name, std::move(made));
+              });
+              break;
+            }
+        if (isFloorPlan(p))
+          steps.push_back([&] {
+            const std::string name = planDetailTitle(storeyOfPlan(p));
+            auto made = planDetailSheets(document, withCuts(*p.view), name, sheetScaleFor(chosenScales, "plan_detail", name, spec.scale), spec.paper);
+            plansAhead.emplace(p.view->title, std::move(made));
+          });
+      }
+      steps.push_back([&] { keyPlansAhead = joineryKeyPlans(document, plans, spec.paper); });
+      steps.push_back([&] { airAhead = airPlans(document, plans, spec.paper, airScale); });
+      steps.push_back([&] { joineryAhead = joineryElevationSheets(document, spec.paper); });
+      if (hasExteriorPlan(document)) steps.push_back([&] { exteriorAhead = exteriorSectionSheets(document); });
+      (void)draw::detail::together(steps);
+    }
+    laps("the detail drawings");
+    std::vector<PartialDetail> details = detailsAhead ? std::move(*detailsAhead) : partialDetails(document);  // lane exterior1
     const std::string eaveDetailName = std::string(kPartialDetailTitle) + "（軒先）";
     const bool eaveLarge = std::any_of(details.begin(), details.end(), [&](const PartialDetail& d) { return d.name == eaveDetailName; });
     for (Planned& p : planned) {
@@ -12658,7 +12735,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         for (Cut& c : cuts) {
           if (c.name != p.name) continue;
           p.view->roadSlant.reset(), p.view->heightEnvelope.clear();
-          SectionDetailDrawing detail = sectionDetailDrawing(document, *p.view, c.label, p.paper.empty() ? spec.paper : p.paper);
+          const auto ahead = sectionsAhead.find(p.name);  // lane drawspeed1
+          SectionDetailDrawing detail = ahead != sectionsAhead.end() ? std::move(ahead->second)
+                                                                     : sectionDetailDrawing(document, *p.view, c.label, p.paper.empty() ? spec.paper : p.paper);
+          if (ahead != sectionsAhead.end()) sectionsAhead.erase(ahead);
           if (!detail.problem.empty()) break;
           c.name = p.name = detail.name;
           p.view.reset();
@@ -12669,22 +12749,18 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           break;
         }
       const ConstructionSheet sheet = constructionSheet(p.name);
-      const bool floorPlan = p.view && p.view->kind == draw::ViewKind::Plan && p.view->framingPreset.empty() && p.view->bracingFloor.empty() &&
-                             !p.view->insulation && !p.view->pilePlan && !p.view->mep && !p.view->electrical && !p.view->columnJoints;
-      if (floorPlan) {
+      if (isFloorPlan(p)) {
         storeyPlans.push_back(*p.view);
-        const std::string suffix = "平面図";
-        std::string storey = p.view->title;
-        if (const auto at = storey.rfind(suffix); at != std::string::npos) storey.erase(at);
-        while (!storey.empty() && storey.back() == ' ') storey.pop_back();
+        const std::string storey = storeyOfPlan(p);
         // Lane plandetail: the storey's 平面詳細図, on a paper of its own when the set's does not hold it (PlanDetails.h).
         const std::string detailName = planDetailTitle(storey);
         bool detailGiven = false;
         const double detailScale = sheetScaleFor(chosenScales, "plan_detail", detailName, spec.scale, &detailGiven);
-        draw::ViewSpec cutPlan = *p.view;  // lane refcompare4: with where the sections are cut (their numbers put in below)
-        cutPlan.cutMarks.clear();
-        for (const Cut& c : cuts) cutPlan.cutMarks.push_back({c.point, c.toward, c.label, ""});
-        for (PlanDetailSheet& d : planDetailSheets(document, cutPlan, detailName, detailScale, spec.paper)) {
+        const auto ahead = plansAhead.find(p.view->title);  // lane drawspeed1
+        std::vector<PlanDetailSheet> detailSheets =
+            ahead != plansAhead.end() ? std::move(ahead->second) : planDetailSheets(document, withCuts(*p.view), detailName, detailScale, spec.paper);
+        if (ahead != plansAhead.end()) plansAhead.erase(ahead);
+        for (PlanDetailSheet& d : detailSheets) {
           Planned q{d.name, std::nullopt, std::nullopt, {}, std::move(d.view), detailScale};
           q.scaleKind = "plan_detail";
           q.chosenScale = detailScale;
@@ -12722,12 +12798,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       }
       kept.push_back(std::move(p));
     }
-    for (JoineryKeyPlan& plan : joineryKeyPlans(document, storeyPlans, spec.paper)) {  // lane workdraw1
+    for (JoineryKeyPlan& plan : keyPlansAhead ? std::move(*keyPlansAhead) : joineryKeyPlans(document, storeyPlans, spec.paper)) {  // lane workdraw1
       Planned key{plan.name, std::nullopt, std::nullopt, {}, std::move(plan.view), plan.scale};
       key.scaleGroup = "建具キープラン";
       kept.push_back(std::move(key));
     }
-    std::vector<AirPlanSheet> airSheets = airPlans(document, storeyPlans, spec.paper, sheetScaleFor(chosenScales, "ceiling", "換気・空調図", spec.scale));  // lane refcompare5
+    std::vector<AirPlanSheet> airSheets = airAhead ? std::move(*airAhead) : airPlans(document, storeyPlans, spec.paper, airScale);  // lane refcompare5
     const bool airTable = !airSheets.empty();
     for (AirPlanSheet& a : airSheets) {
       Planned air{a.name, std::nullopt, std::nullopt, {}, std::move(a.view), a.scale};
@@ -12736,12 +12812,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     if (airTable)
       if (draw::Table table = airDeviceTable(document); !table.rows.empty()) kept.push_back(Planned{table.title, std::nullopt, std::move(table), {}});
-    for (InteriorDetailSheet& e : interiorDetailSheets(document, spec.paper)) {  // lane interior1
+    for (InteriorDetailSheet& e : interiorsAhead ? std::move(*interiorsAhead) : interiorDetailSheets(document, spec.paper)) {  // lane interior1
       Planned walls{e.name, std::nullopt, std::nullopt, {}, std::move(e.view), e.scale};
       walls.paper = e.paper;
       kept.push_back(std::move(walls));
     }
-    for (JoineryElevationSheet& j : joineryElevationSheets(document, spec.paper))  // lane refcompare4
+    for (JoineryElevationSheet& j : joineryAhead ? std::move(*joineryAhead) : joineryElevationSheets(document, spec.paper))  // lane refcompare4
       kept.push_back(Planned{j.name, std::nullopt, std::nullopt, {}, std::move(j.view), j.scale});
     std::vector<std::string> undrawnFurnishings;
     for (FurnishingSheet& f : furnishingSheets(document, spec.paper, &undrawnFurnishings)) kept.push_back(Planned{f.name, std::nullopt, std::nullopt, {}, std::move(f.view), f.scale});  // lane furniture1
@@ -12784,8 +12860,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       plan.chosenScale = sheetScaleFor(chosenScales, plan.scaleKind, plan.name, spec.scale, &plan.scaleGiven);
       plan.scale = plan.chosenScale;
       kept.push_back(std::move(plan));
-      for (auto* sheets : {&exteriorSectionSheets, &exteriorPavingSheets})  // lane detailrest2, lane exterior3
-        for (ExteriorSectionSheet& s : sheets(document)) kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
+      for (ExteriorSectionSheet& s : exteriorAhead ? std::move(*exteriorAhead) : exteriorSectionSheets(document))  // lane detailrest2
+        kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
+      for (ExteriorSectionSheet& s : exteriorPavingSheets(document))  // lane exterior3
+        kept.push_back(Planned{s.name, std::nullopt, std::nullopt, {}, std::move(s.view), s.scale});
     }
     {
       std::vector<std::string> names;  // what the 特記仕様書 may point to: the set's sheets and the tables on them

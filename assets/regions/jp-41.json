@@ -2,14 +2,14 @@
   "id": "jp-41",
   "name": "佐賀県",
   "kind": "prefecture",
-  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-31 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
   "building_ordinance": {
     "source": {
-      "title": "佐賀県建築基準法施行条例（条例の解説（抄））",
-      "url": "https://www.pref.saga.lg.jp/kiji00314635/3_14635_315277_up_cicbvvwu.pdf",
-      "checked_on": "2026-12-24",
-      "record": "docs/lanes/ordinance2.md",
-      "citation": "佐賀県建築基準法施行条例（県の解説（抄）に載る条文。最終改正 令和6年4月1日）"
+      "title": "佐賀県 建築基準法施行条例（昭和46年佐賀県条例第25号）",
+      "url": "https://www1.g-reiki.net/pref.saga/reiki_honbun/q201RG00000882.html",
+      "checked_on": "2026-12-31",
+      "record": "docs/lanes/lawaudit3.md",
+      "citation": "佐賀県 建築基準法施行条例（昭和46年佐賀県条例第25号、令和7年12月17日条例第42号まで、公布の日施行）"
     },
     "cliff": {
       "article": "第3条",
@@ -21,10 +21,50 @@
       "rule": "高さ 2 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 1.5 倍以上の水平距離を保つ",
       "exempt": "適用しない：建築物の用途・規模・構造、擁壁・がけの状況により支障が無い時、土砂災害特別警戒区域内の居室のある建築物"
     },
-    "note": "解説は抄なので、路地状敷地・隅切りの決まりが無いとは言えない（未確認）。がけの勾配の定義は条文に無い"
+    "note": "がけの勾配の定義は条文に無い。第3条第2項：がけの上の鉄筋コンクリート造等の重量建築物は、1.5 倍を支障が無い程度に増す。条例の本文に、適用しない市町の定めは無い",
+    "flag_lot": {
+      "none": true,
+      "note": "条例に、一戸建ての敷地の路地状部分の幅員の決まりは無い（法43条の、道路に 2 m 以上接する決まりは掛かる）"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    }
   },
   "shadow_regulation": {
-    "unknown": true,
-    "note": "例規集の本文に日影の表（第27条の2）がある。まだ値を入れていない（docs/lanes/lawaudit2.md）"
+    "source": {
+      "title": "佐賀県 建築基準法施行条例（昭和46年佐賀県条例第25号） 第27条の2（日影による中高層の建築物の高さの制限）",
+      "url": "https://www1.g-reiki.net/pref.saga/reiki_honbun/q201RG00000882.html",
+      "checked_on": "2026-12-31",
+      "record": "docs/lanes/lawaudit3.md",
+      "citation": "佐賀県 建築基準法施行条例 第27条の2（昭和46年佐賀県条例第25号、令和7年12月17日条例第42号まで、公布の日施行）"
+    },
+    "default_plane_m": 4,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      }
+    ],
+    "note": "表に無い地域は対象区域ではない"
   }
 }
