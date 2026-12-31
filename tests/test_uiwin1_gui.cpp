@@ -106,8 +106,8 @@ class UiWin1Gui : public QObject {
       if (o.name == "壁 8") wall = o.id;
     const auto line = doc::Modeler::wallReferenceLine(w.modeler().document(), *w.modeler().document().find(wall));
     QVERIFY(line);
-    // (Off the place where the wall across, 壁 20, meets it: there either of the two may be the one that is held.)
-    const gp_Pnt at(line->first.X() * 0.8 + line->second.X() * 0.2, line->first.Y(), z + 1100);
+    // (Off its window, and off the place where the wall across, 壁 20, meets it: there either of the two may be the one that is held.)
+    const gp_Pnt at(line->first.X() * 0.5 + line->second.X() * 0.5, line->first.Y(), z + 1100);
     w.viewport().fitAll();
     click(w.viewport(), at);
     QCOMPARE(w.selection(), std::vector<doc::ObjectId>{wall});
