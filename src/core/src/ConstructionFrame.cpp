@@ -3,6 +3,9 @@
 #include <algorithm>
 
 #include <BRepBndLib.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <Bnd_Box.hxx>
 #include <array>
 #include <chrono>
@@ -11022,12 +11025,46 @@ ComponentDefinition rodDefinition(const json& identity) {
 }
 // The anchor bolts' entry as the structural specifications have them; how far they stand over the sill. Another diameter than M12
 // with no embedment given has no length of its own (the drawings say 未入力): the entry's stays.
-double fitAnchorEntry(json& entry, const StructuralSpecs& specs, double seat) {
+double fitAnchorEntry(json& entry, const StructuralSpecs& specs, double seat, bool sunk = false) {
   const double dia = entry.at("diameter").get<double>();
-  if (specs.anchorEmbedMm <= 0 && std::abs(dia - 12) >= 1.5) return 60;
-  const AnchorRod rod = sillAnchorRod(anchorSpecOf(specs, 0), seat, dia);
+  if (specs.anchorEmbedMm <= 0 && std::abs(dia - 12) >= 1.5) return sunk ? 0 : 60;
+  const AnchorRod rod = sillAnchorRod(anchorSpecOf(specs, 0), seat, dia, sunk);
   entry["length"] = rod.length;
   return rod.over;
+}
+// Lane anchorseat1: whether something stands or lies where a bolt's washer, nut and end would be over the sill.
+constexpr double kNutReach = 20;  // half the washer
+class OverSill {
+ public:
+  void add(const TopoDS_Shape& shape) {
+    if (shape.IsNull()) return;
+    for (TopExp_Explorer e(shape, TopAbs_SOLID); e.More(); e.Next()) {
+      Bnd_Box b;
+      BRepBndLib::Add(e.Current(), b);
+      if (!b.IsVoid()) solids_.push_back({b, e.Current()});
+    }
+  }
+  bool taken(const gp_Pnt& top, double over) const {
+    for (const auto& [box, solid] : solids_) {
+      Bnd_Box wide = box;
+      wide.Enlarge(kNutReach);
+      if (wide.IsOut(top) && wide.IsOut(gp_Pnt(top.X(), top.Y(), top.Z() + over))) continue;
+      BRepClass3d_SolidClassifier at(solid);
+      for (double z = 2; z < over; z += 8)
+        for (const auto& [x, y] : {std::pair{0.0, 0.0}, {kNutReach, 0.0}, {-kNutReach, 0.0}, {0.0, kNutReach}, {0.0, -kNutReach}}) {
+          at.Perform(gp_Pnt(top.X() + x, top.Y() + y, top.Z() + z), 1e-4);
+          if (at.State() == TopAbs_IN) return true;
+        }
+    }
+    return false;
+  }
+
+ private:
+  std::vector<std::pair<Bnd_Box, TopoDS_Shape>> solids_;
+};
+void addFloors(const Document& document, OverSill& over) {
+  for (const Object& o : document.objects())
+    if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "slab" && !o.shape.IsNull()) over.add(document.worldShape(o));
 }
 using KeyMoves = std::map<std::string, std::string>;
 std::optional<std::string> keyNow(const std::string& said, const KeyMoves& moves) {
@@ -11169,15 +11206,35 @@ void Modeler::refitAnchorBolts(const StructuralSpecs& specs, Command& command) c
     const auto patch = patches.find("timber");
     json entry = json::parse(construction::guideData("timber", patch == patches.end() ? "{}" : patch->second)).at("hardware").at("entries").at("anchor_bolt");
     json was = entry;
-    const double overWas = fitAnchorEntry(was, before, *top - *under), over = fitAnchorEntry(entry, specs, *top - *under);
-    ComponentDefinition def = rodDefinition(entry);
-    const auto* stored = document_.findDefinition(def.id);
-    for (Object& o : def.objects)
-      if (!rebuild(o)) return;
-    const auto shape = buildDefinitionShape(def);
-    if (!shape) return;
-    def.shape = *shape;
-    if (stored && construction::frameDefinitionFingerprint(*stored) != construction::frameDefinitionFingerprint(def)) def.id = generateObjectId(), stored = nullptr;
+    const double overWas = fitAnchorEntry(was, before, *top - *under);
+    // Lane anchorseat1: the rod where the sill's top is free, and the one where something lies on it.
+    struct Rod {
+      json entry;
+      double over = 0;
+      ComponentDefinition def;
+      bool stored = false, used = false;
+    };
+    std::array<Rod, 2> rods;
+    for (const bool sunk : {false, true}) {
+      Rod& r = rods[sunk];
+      r.entry = entry, r.over = fitAnchorEntry(r.entry, specs, *top - *under, sunk), r.def = rodDefinition(r.entry);
+      for (Object& o : r.def.objects)
+        if (!rebuild(o)) return;
+      const auto shape = buildDefinitionShape(r.def);
+      if (!shape) return;
+      r.def.shape = *shape;
+      const auto* stored = document_.findDefinition(r.def.id);
+      r.stored = stored && construction::frameDefinitionFingerprint(*stored) == construction::frameDefinitionFingerprint(r.def);
+      if (stored && !r.stored) r.def.id = generateObjectId();
+    }
+    OverSill things;
+    addFloors(document_, things);
+    for (const ObjectId& id : document_.subtree(root.id)) {
+      const Object* o = document_.find(id);
+      const auto kind = o->attributes.find("kind"), made = o->attributes.find("material_class");
+      if (kind != o->attributes.end() && made != o->attributes.end() && made->second == "timber" && kind->second != "sill" && kind->second != "joint" && !o->shape.IsNull())
+        things.add(document_.worldShape(*o));
+    }
     std::set<ObjectId> left;  // the solids they had
     bool any = false;
     for (const ObjectId& id : document_.subtree(root.id)) {
@@ -11191,10 +11248,19 @@ void Modeler::refitAnchorBolts(const StructuralSpecs& specs, Command& command) c
       if (!rod || !manifest["definitions"].contains(old->id) || manifest["definitions"].at(old->id) != construction::frameDefinitionFingerprint(*old)) continue;
       const double length = rod->start.Distance(rod->end);
       // (a frame made before had one rod for all, 60 over the sill)
-      const double end = std::abs(length - was.at("length").get<double>()) < 0.01 ? overWas : 60;
-      const double down = (length - end) - (entry.at("length").get<double>() - over);
-      if (old->id == def.id && std::abs(down) < 1e-6) continue;
+      const auto seat = o->attributes.find(kAnchorSeat);
+      const bool wasSunk = seat != o->attributes.end() && seat->second == kAnchorSunk;
+      const double end = wasSunk ? 0 : std::abs(length - was.at("length").get<double>()) < 0.01 ? overWas : 60;
+      const gp_Pnt sillTop = gp_Pnt(0, 0, length - end).Transformed(document_.worldTransform(*o));
+      const bool sunk = things.taken(sillTop, std::max(rods[0].over, 1.0));
+      const Rod& r = rods[sunk];
+      const ComponentDefinition& def = r.def;
+      const double down = (length - end) - (r.entry.at("length").get<double>() - r.over);
+      if (old->id == def.id && std::abs(down) < 1e-6 && sunk == wasSunk) continue;
+      rods[sunk].used = true;
       Object now = *o;
+      if (sunk) now.attributes[kAnchorSeat] = kAnchorSunk;
+      else now.attributes.erase(kAnchorSeat);
       gp_Trsf shift;
       shift.SetTranslation(gp_Vec(0, 0, down));
       now.transform = now.transform * shift;
@@ -11205,10 +11271,14 @@ void Modeler::refitAnchorBolts(const StructuralSpecs& specs, Command& command) c
       command.deltas.push_back({id, *o, now, document_.indexOf(id)});
     }
     if (!any) continue;
-    left.erase(def.id);
-    const bool known = stored || std::any_of(command.definitionDeltas.begin(), command.definitionDeltas.end(), [&](const auto& d) { return d.id == def.id && d.after; });
-    if (!known) command.definitionDeltas.push_back({def.id, std::nullopt, def});
-    manifest["definitions"][def.id] = construction::frameDefinitionFingerprint(def);
+    for (const Rod& r : rods) {
+      if (!r.used) continue;
+      const ComponentDefinition& def = r.def;
+      left.erase(def.id);
+      const bool known = r.stored || std::any_of(command.definitionDeltas.begin(), command.definitionDeltas.end(), [&](const auto& d) { return d.id == def.id && d.after; });
+      if (!known) command.definitionDeltas.push_back({def.id, std::nullopt, def});
+      manifest["definitions"][def.id] = construction::frameDefinitionFingerprint(def);
+    }
     for (const ObjectId& id : left) {
       bool used = false;
       for (const Object& o : document_.objects()) {
@@ -11811,6 +11881,46 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     }
     const double boltOver = fitAnchorEntry(plan.data.at("hardware").at("entries").at("anchor_bolt"), structuralSpecsOf(document_),
                                            plan.height("sill_top") - plan.height("foundation_top"));  // lane jointdraw2
+    // Lane anchorseat1: the bolts with a joist, a board or a floor on the sill where their nut would be: their nut goes into the sill.
+    json sunkBolt = plan.data.at("hardware").at("entries").at("anchor_bolt");
+    fitAnchorEntry(sunkBolt, structuralSpecsOf(document_), plan.height("sill_top") - plan.height("foundation_top"), true);
+    std::set<std::string> sunkBolts;
+    {
+      OverSill floors;
+      addFloors(document_, floors);
+      struct Over {
+        gp_Trsf into;  // to the member's own axes, its middle line along Z
+        double w, d, length;
+      };
+      std::vector<Over> members;
+      const double sillTop = plan.world(gp_Pnt(0, 0, plan.height("sill_top"))).Z();
+      for (const auto& p : plan.pieces) {
+        if (!p.hardware.empty() || p.role == "sill") continue;
+        const gp_Pnt a = plan.world(p.from), b = plan.world(p.to);
+        const double around = p.section.width + p.section.depth, length = a.Distance(b);
+        if (length < 1e-6 || std::min(a.Z(), b.Z()) - around > sillTop + boltOver || std::max(a.Z(), b.Z()) + around < sillTop) continue;
+        const auto up = geom::memberUp(gp_Dir(gp_Vec(a, b)));
+        const auto frame = up ? geom::memberFrame(a, b, *up, p.roll) : Result<gp_Ax3>::failure("");
+        if (!frame) continue;
+        gp_Ax3 middle = *frame;
+        middle.SetLocation(a.Translated(gp_Vec(frame->YDirection()) * (-p.anchorUp * p.section.depth / 2)).Translated(gp_Vec(p.shiftX, p.shiftY, 0).Transformed(plan.gridWorld)));
+        gp_Trsf into;
+        into.SetTransformation(middle);
+        members.push_back({into, p.section.width / 2, p.section.depth / 2, length});
+      }
+      for (const auto& p : plan.pieces) {
+        if (p.hardware != "anchor_bolt") continue;
+        const gp_Pnt top = plan.world(p.from);
+        bool taken = floors.taken(top, boltOver);
+        for (std::size_t k = 0; k < members.size() && !taken; ++k)
+          for (double z = 2; z < boltOver && !taken; z += 8)
+            for (const auto& [x, y] : {std::pair{0.0, 0.0}, {kNutReach, 0.0}, {-kNutReach, 0.0}, {0.0, kNutReach}, {0.0, -kNutReach}}) {
+              const gp_Pnt q = gp_Pnt(top.X() + x, top.Y() + y, top.Z() + z).Transformed(members[k].into);
+              taken = taken || (std::abs(q.X()) < members[k].w && std::abs(q.Y()) < members[k].d && q.Z() > 0 && q.Z() < members[k].length);
+            }
+        if (taken) sunkBolts.insert(p.key);
+      }
+    }
     // Definitions use stable content ids and are reused across roles/frames.
     // If a user edited a shared definition, never overwrite that definition.
     auto definition = [&](const Piece& p) -> const ComponentDefinition& {
@@ -11821,7 +11931,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                     {"catalog", p.catalog},
                     {"length", keyNumber(p.from.Distance(p.to))}};
       else
-        identity = plan.data.at("hardware").at("entries").at(p.hardware);
+        identity = sunkBolts.count(p.key) ? sunkBolt : plan.data.at("hardware").at("entries").at(p.hardware);
       // Lane nobori1: a cut member is its own shape (to 0.01 mm), not the plain one of its length.
       if (p.hardware.empty() && !p.cuts.empty()) {
         json cuts = json::array();
@@ -11981,7 +12091,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       } else {
         gp_Pnt location = start;
         const auto& h = plan.data.at("hardware").at("entries").at(p.hardware);
-        if (p.hardware == "anchor_bolt") location.SetZ(start.Z() - h.at("length").get<double>() + boltOver);
+        if (p.hardware == "anchor_bolt" && sunkBolts.count(p.key)) location.SetZ(start.Z() - sunkBolt.at("length").get<double>()), o.attributes[kAnchorSeat] = kAnchorSunk;
+        else if (p.hardware == "anchor_bolt") location.SetZ(start.Z() - h.at("length").get<double>() + boltOver);
         if (p.hardware == "beam_end_plate") location.SetZ(start.Z() - h.at("height").get<double>());
         placement.SetTranslation(gp_Vec(location.XYZ()));
         ++hardwareCount;

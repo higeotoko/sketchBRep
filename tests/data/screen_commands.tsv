@@ -1412,6 +1412,7 @@ TimberFrameDialog.cpp	field	土台の継手（柱の芯から）	generate_frame
 TimberFrameDialog.cpp	field	梁の継手（支えの芯から）	generate_frame
 TimberFrameDialog.cpp	field	足す柱（通り芯番号の交点）	generate_frame
 TimberFrameDialog.cpp	field	断面（幅×せい mm）	set_frame_member_sections
+TimberFrameDialog.cpp	field	外周の横架材	generate_frame, align_outer_beams
 TimberFrameDialog.cpp	button	通し柱の点を追加	generate_frame
 TimberFrameDialog.cpp	button	選択した点を削除	generate_frame
 TimberFrameDialog.cpp	button	床開口を追加	generate_frame
@@ -1498,8 +1499,6 @@ WindLoadDialog.cpp	field	高さ（地盤面から）	set_wind_load, wind_load
 WindLoadDialog.cpp	field	階への分け方	set_wind_load, wind_load
 WoodJointPlacesDialog.cpp	field	（mm）	set_wood_joint_places.values, set_wood_joint_places.standards
 WoodJointPlacesDialog.cpp	field	根拠	set_wood_joint_places.source
-WoodJointsPage.cpp	field	（mm）	set_wood_joints.values
-WoodJointsPage.cpp	field	根拠	set_wood_joints.sources
 WorkGridUi.cpp	action	平面でグリッドに吸着	set_work_grid, work_grid
 WorkGridUi.cpp	action	ピッチを入力... | ピッチを入力...（今 %1）	set_work_grid, work_grid
 WorkGridUi.cpp	action	2 点で合わせる（原点 → 赤軸の向き）	set_work_grid, work_grid
@@ -1568,3 +1567,5 @@ MainWindow.h	tool	Exterior	set_exterior_works
 *	button	戻る	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
 *	button	捨てて閉じる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
 *	button	閉じる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+WoodJointsPage.cpp	field	（mm）	set_wood_joints, wood_joints
+WoodJointsPage.cpp	field	根拠	set_wood_joints, wood_joints

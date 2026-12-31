@@ -12508,7 +12508,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (!enough())
   for (auto& joints : jointDetailViews(document)) {
     const std::string name = joints.spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(joints), 10.0});
+    const double scale = joints.spec.paperScale;  // lane jointsheet1: 10; smaller only where one figure is larger than a sheet
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(joints), scale});
   }
   // docs/383 (A8-6 第1段): the outer wall and the eave in section at 1:20, with the build-ups beside it.
   if (!enough())

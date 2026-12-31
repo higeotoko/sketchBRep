@@ -37,6 +37,7 @@ struct JointFigureInput {
   int bracePlates = 0;
   // the sill's joints and bolts
   int sillJoints = 0, anchorBolts = 0;
+  bool boltsSunk = false;  // most of the sills' bolts have their nut in the sill (lane anchorseat1)
   double jointOffset = 150;
   std::string joints;            // 継手・仕口の構造方法, as given
   WoodJoints wood;               // lane stdspec3: the joints as they are cut, as given; what is not: the example that says so
@@ -87,7 +88,11 @@ struct JointFigureInput {
   std::vector<std::string> postSizes, cornerSizes;
   std::string rafterTie;         // 垂木と軒桁の留め付け, as given
   std::string cornerSpec;        // 床組・小屋ばり組, as given
+  bool cornerSteel = false;      // ... a 鋼製 火打 (HB) in it
   int firstNotes = 7;            // the lines of notes over the first sheet: the more, the lower its figures
+  // Lane jointsheet1: so much less high than reckoned (mm at 1:10), the first sheet and the others: until each holds on its A3 with its notes.
+  double firstLess = 0, restLess = 0;
+  double paper = 10;             // the scale: 10, and only where one figure alone is larger than a sheet a smaller one
   int standardNotes = 0;         // lane stdspec3: the lines, on each sheet, of where the joints' standard values are from
 };
 struct JointUse {
@@ -113,8 +118,8 @@ inline constexpr double kJointScale = 10.0, kDetailScale = 5.0;
 // What an A3 holds at 1:10 beside its title and notes, mm.
 // (the first of the columns' ends has more notes over it)
 inline constexpr double kJointSheetWide = 3700, kJointSheetTall = 2050, kJointFirstTall = 1880;
-inline double firstTall(const JointFigureInput& in) { return kJointFirstTall - 45.0 * (in.firstNotes > 7 ? in.firstNotes - 7 : 0) - 45.0 * in.standardNotes; }
-inline double sheetTall(const JointFigureInput& in) { return kJointSheetTall - 45.0 * in.standardNotes; }
+inline double firstTall(const JointFigureInput& in) { return kJointFirstTall - 45.0 * (in.firstNotes > 7 ? in.firstNotes - 7 : 0) - 45.0 * in.standardNotes - in.firstLess; }
+inline double sheetTall(const JointFigureInput& in, bool first = false) { return kJointSheetTall - 45.0 * in.standardNotes - (first ? in.firstLess : in.restLess); }
 int holdDownBolts(const std::string& mark);  // (へ)…(ぬ): the M12 bolts of one; 0: not a hold-down
 bool strapMark(const std::string& mark);     // (に)(ほ)
 // `number`: the first figure's; on return the next one's.
