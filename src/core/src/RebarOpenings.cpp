@@ -5,6 +5,7 @@
 #include <map>
 #include <tuple>
 
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "FoundationSectionDraw.h"
 #include "FoundationStems.h"
 #include "RebarPanels.h"
@@ -119,7 +120,7 @@ std::optional<Panel> passagePanel(const Plan& plan, const json& passage, const s
   if (!fromTop) p.ink.body(p.detail.hole, Mark::None, {}, 0.25);
   else p.ink.path(Pen::Visible, {P(-half, o0), P(-half, sh), P(half, sh), P(half, o0)}, false);
   p.breakOpen();
-  p.ink.body(p.detail.concrete, Mark::Concrete, p.detail.open);
+  p.ink.body(p.detail.concrete, foundationConcrete(plan.in), p.detail.open);
   p.finish(std::max(shown.reach(), plan.mat ? shown.right : 0.0) + p.U(9), sh, shown.foot());
   return p;
 }
@@ -318,7 +319,7 @@ std::optional<Panel> sleevePanel(const Document& document, const Plan& plan, con
   p.ink.body(p.detail.hole, Mark::None, {}, 0.35);
   if (!flat) p.ink.line(Pen::Visible, P(-half, 0), P(half, 0));
   p.breakOpen();
-  p.ink.body(p.detail.concrete, flat ? Mark::None : Mark::Concrete, p.detail.open);
+  p.ink.body(p.detail.concrete, flat ? Mark::None : foundationConcrete(plan.in), p.detail.open);
   p.name(P(R * 0.71, z - R * 0.71), all.given ? "スリーブ " + s.sleeve : "スリーブの径 未入力（管 " + joined(pipes, "・") + " の字の径で描く）");
   if (!all.given) addOnce(p.unset, "スリーブの径");
   if (!plan.number(flat ? "cover_base" : "cover_stem")) addOnce(p.unset, flat ? "底盤のかぶり厚さ" : "立上りのかぶり厚さ");

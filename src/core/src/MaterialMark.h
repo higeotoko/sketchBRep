@@ -17,6 +17,7 @@ enum class MarkOf {
   None,
   Concrete,       // 鉄筋コンクリート: three lines at 45 degrees, up to the right, from edge to edge
   PlainConcrete,  // 捨て・無筋コンクリート: the same, closer; none in a layer too thin for it
+  OpenConcrete,   // コンクリート whose bars are not given: the reinforced one's lines, its name says so (docs/lanes/codereview17.md, ConcreteMark.h)
   Gravel,         // 砕石・割栗: between its two faces, a slant and a small V in turn
   Earth,          // 埋め戻し: a row of the ground's strokes under its top
   Ground,         // 地盤: groundMark under its line

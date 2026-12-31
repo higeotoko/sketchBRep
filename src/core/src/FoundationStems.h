@@ -32,4 +32,7 @@ class FoundationStems {
   std::vector<std::vector<gp_Pnt2d>> outlines_;
   bool closed_ = false;
 };
+// docs/lanes/codereview17.md: the corners of a mat's stems whose drawing of the slab's bars cannot be made since the slab's outline cannot be
+// read (no slab's body, and the outer stems do not close); 0: it can. (RebarJoints.cpp)
+int unreadMatCorners(const Document& document, const ObjectId& foundation);
 }  // namespace sbr::doc

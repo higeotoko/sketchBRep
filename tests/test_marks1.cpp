@@ -219,7 +219,7 @@ TEST(Marks1, ACutAtOneToFiftyIsMarkedAndAtOneToAHundredOnlyOutlined) {
     } else {
       EXPECT_GT(marks, 5);
       EXPECT_EQ(fills, 0);
-      EXPECT_EQ(view->hatchPatterns, std::set<int>{7});
+      EXPECT_EQ(view->hatchPatterns, std::set<int>{17});  // codereview17: no foundation tells its bars
     }
   }
 }

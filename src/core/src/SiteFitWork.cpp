@@ -17,6 +17,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <nlohmann/json.hpp>
 
+#include "FoundationStems.h"  // docs/lanes/codereview17.md
 #include "PrecutTables.h"
 #include "ThicknessText.h"
 #include "sbr/doc/Counted.h"  // lane lowerfix2
@@ -389,6 +390,22 @@ void slabBarFits(const Document& document, std::vector<SiteFit>& out) {
   }
 }
 
+// --- docs/lanes/codereview17.md: the mat's corners that are not drawn, since its outline cannot be read ---
+void slabOutlineFits(const Document& document, std::vector<SiteFit>& out) {
+  for (const Object& root : document.objects()) {
+    const json plan = json::parse(attr(root, "foundation_plan"), nullptr, false);
+    if (!plan.is_object() || !plan.contains("inputs") || !plan.at("inputs").is_object()) continue;
+    const json& in = plan.at("inputs");
+    if (in.value("type", std::string("strip")) != "mat" || !in.contains("rebar") || !in.at("rebar").is_object() || in.at("rebar").empty()) continue;  // (no bars: no such drawing)
+    const int n = unreadMatCorners(document, root.id);
+    if (n == 0) continue;
+    const Bnd_Box b = document.worldBounds(root);
+    out.push_back(made("slab_outline", b.IsVoid() ? gp_Pnt() : b.CornerMin(),
+                       "耐圧盤の外形が読み取れない（耐圧盤の形が無く、外周の立上りがひと回りつながっていない）ため、耐圧盤の隅の配筋図を描いていない（隅 " + std::to_string(n) + " か所）",
+                       "基礎を作り直すか、耐圧盤と外周の立上りの形を直します", {root.id}));
+  }
+}
+
 // --- the holes through the walls against the timbers, the 筋かい too ---
 void holeFits(const Document& document, const std::vector<Member>& members, std::vector<SiteFit>& out) {
   std::set<ObjectId> told;
@@ -488,6 +505,7 @@ void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out) {
     balconyFits(document, members, out);
   }
   slabBarFits(document, out);
+  slabOutlineFits(document, out);
   holeFits(document, members, out);
   wallDevices(document, out);
   for (const FixtureCheck& c : fixtureChecks(document)) {

@@ -32,6 +32,7 @@
 // Lane drawpolish4 (SiteFitWork.cpp), for the construction set's sheets only:
 //   stud_short, short_piece, over_stock, joint_in_cantilever, joint_at_eaves   the frame's timbers as they are to be cut
 //   board_in_joists, insulation_over_joist, joist_across_entrance, balcony_beam_over_floor            heights that do not go together
+//   slab_outline (a mat whose outline cannot be read: its corners' bars are not drawn, docs/lanes/codereview17.md),
 //   slab_bars (the mat's bars in its thickness), vent_hole (a hole through a timber), unit_bath (larger than its room),
 //   device_off_wall (a fan, a vent, a board fixed to a wall drawn away from every wall)
 // Lane workset2 (SiteFitFraming.cpp), for the construction set's sheets only:
