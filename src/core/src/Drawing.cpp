@@ -6334,11 +6334,6 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.levels && spec.kind != ViewKind::Plan) {
     // Lane hdraw (例題H の最後の比べ #17): a frame's own levels are named after it ("木造架構 1 2FL"); with one frame in the
     // model its name is left off the sheet (2FL), with more it stays (which frame's 2FL).
-    std::set<std::string> framePrefixes;
-    for (const doc::FloorLevel& l : document.settings().levels)
-      for (const doc::Object& o : document.objects())
-        if (o.isContainer() && !o.name.empty() && l.name.size() > o.name.size() + 1 && l.name.compare(0, o.name.size() + 1, o.name + " ") == 0)
-          framePrefixes.insert(o.name + " ");
     // Lane hdraw (例題H の最後の比べ #6): one ±0 for the set: when the site's ground gives its datum's height in the model, the
     // levels are written from that datum, as the site plan's points are (熊本の作成例 0-7: GL+400 over the road's ±0).
     const std::string basis = dimensionBasis.empty() ? std::string() : "。" + dimensionBasis;  // lane drawfix2 (D-11)
@@ -6366,7 +6361,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       m.v = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), l.elevation)).Y();
       m.name = l.name;
       m.elevation = l.elevation - siteDatumZ(document);  // lane hdraw: from the site plan's ±0
-      if (framePrefixes.size() == 1 && m.name.rfind(*framePrefixes.begin(), 0) == 0) m.name.erase(0, framePrefixes.begin()->size());
+      m.name = doc::levelLabel(document, m.name);  // lane basestd1: kept where two levels have the label
       if (!everyLevel && !onElevation(m.name)) continue;
       view.levels.push_back(m);
     }

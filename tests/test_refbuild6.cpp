@@ -272,7 +272,7 @@ TEST_F(RefBuild6, TheDrawingsAndTheQuantitiesSayIt) {
   };
   EXPECT_TRUE(has(text(true), "斜めの打ち増し")) << text(true);
   EXPECT_TRUE(has(text(true), "未評価"));
-  EXPECT_TRUE(has(text(true), "砕石など 未入力")) << text(true);
+  EXPECT_TRUE(has(text(true), "砕石（標準）")) << text(true);
   EXPECT_FALSE(has(text(false), "砕石"));  // the 提出用 set's: nothing of the works
   const auto zone = deepFoundations(m.document()).at(0);
   EXPECT_TRUE(has(deepQuantityWords(m.document(), zone), "根切り")) << deepQuantityWords(m.document(), zone);

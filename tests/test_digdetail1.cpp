@@ -157,6 +157,7 @@ TEST_F(DigDetail1, NothingIsMadeUp) {
   EXPECT_FALSE(ok("check_foundation").at("plans").at(0).contains("deep_work"));
   EXPECT_TRUE(deepWorkTables(m.document(), true).empty());
   dig({{"deep_zones", json::array({zone(4, 0, 6, 4, 600, 600)})}});
+  ok("set_spec_inputs", {{"items", {{"ground_base", "なし"}, {"ground_blinding", "なし"}}}});  // lane basestd1: the pit to the concrete alone
   const json w = work();
   for (const auto& b : w.at("bars")) {
     EXPECT_TRUE(b.at("count").is_null()) << b.dump();
@@ -255,6 +256,7 @@ TEST_F(DigDetail1, TwoPlacesSideBySideShareAWall) {
   EXPECT_EQ(h.at("count"), 40);
   EXPECT_NEAR(h.at("total_m").get<double>(), 20 * (std::hypot(500, 500) + std::hypot(200, 200)) / 1000, 0.051);
   // Its earth, against the net.
+  ok("set_spec_inputs", {{"items", {{"ground_base", "なし"}, {"ground_blinding", "なし"}}}});  // lane basestd1: the pit to the concrete alone
   dig({{"deep_work", {{"work_space_mm", 300}, {"bank", 0.5}}}});
   const json e = work().at("earth");
   ASSERT_EQ(e.at("status"), "計算") << e.dump();
@@ -266,6 +268,7 @@ TEST_F(DigDetail1, TheEarthOfTheWholeHouseByHand) {
   house({{"type", "mat"}});
   const double d = 400, r = 300, n = 0.5;
   dig({{"deep_zones", json::array({zone(0, 0, 6, 4, d, d)})}, {"deep_work", {{"work_space_mm", r}, {"bank", n}}}});
+  ok("set_spec_inputs", {{"items", {{"ground_base", "なし"}, {"ground_blinding", "なし"}}}});  // lane basestd1: the pit to the concrete alone
   const auto z = deepFoundations(m.document()).at(0);
   const double W = 6 * M + 300, D = 4 * M + 300;  // to the 根入れ部's outer faces
   const double usual = ground() - (z.baseZ + d - 150 - 150), deep = usual + d;
@@ -294,6 +297,7 @@ TEST_F(DigDetail1, TheEarthAgainstTheNet) {
     m.newDocument();
     house({{"type", c.mat ? "mat" : "strip"}}, c.mat ? std::vector<std::array<int, 4>>{} : std::vector<std::array<int, 4>>{{4, 0, 4, 4}});
     dig({{"deep_zones", json::array({zone(c.x0, c.y0, c.x1, c.y1, c.depth, c.slope)})}, {"deep_work", {{"work_space_mm", c.room}, {"bank", c.bank}}}});
+    ok("set_spec_inputs", {{"items", {{"ground_base", "なし"}, {"ground_blinding", "なし"}}}});  // lane basestd1: the pit to the concrete alone
     const json e = work().at("earth");
     ASSERT_EQ(e.at("status"), "計算") << e.dump();
     const double read = net({{c.x0 * M, c.y0 * M, c.x1 * M, c.y1 * M, c.depth, c.slope}}, c.mat, c.room, c.bank, 0);
@@ -306,6 +310,7 @@ TEST_F(DigDetail1, TheEarthAgainstTheNet) {
 TEST_F(DigDetail1, TheLayersUnderIt) {
   house({{"type", "mat"}});
   dig({{"deep_zones", json::array({zone(4, 0, 6, 4, 600, 600)})}, {"deep_work", {{"work_space_mm", 300}, {"bank", 0.5}}}});
+  ok("set_spec_inputs", {{"items", {{"ground_base", "なし"}, {"ground_blinding", "なし"}}}});  // lane basestd1: the pit to the concrete alone
   const double bare = work().at("earth").at("excavation_m3");
   ok("set_spec_inputs", {{"items", {{"ground_base", "砕石 厚 100"}, {"ground_blinding", "なし"}, {"ground_damp", "ポリエチレンフィルム"}}}});
   const json e = work().at("earth");
@@ -344,6 +349,7 @@ TEST_F(DigDetail1, TheEarthOfAnLShapedPlace) {
     json place = zone(4, 0, 6, 4, 500, 500);
     place["outline"] = json::array({{2 * M, 0}, {6 * M, 0}, {6 * M, 4 * M}, {4 * M, 4 * M}, {4 * M, 2 * M}, {2 * M, 2 * M}});
     dig({{"deep_zones", json::array({place})}, {"deep_work", {{"work_space_mm", 300}, {"bank", 0.5}}}});
+    ok("set_spec_inputs", {{"items", {{"ground_base", "なし"}, {"ground_blinding", "なし"}}}});  // lane basestd1
     const json e = work().at("earth");
     ASSERT_EQ(e.at("status"), "計算") << e.dump();
     const double read = net({{4 * M, 0, 6 * M, 4 * M, 500, 500}, {2 * M, 0, 4 * M, 2 * M, 500, 500}}, mat, 300, 0.5, 0);

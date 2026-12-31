@@ -7506,14 +7506,7 @@ std::string readerWords(const Document& document, std::string s) {
     s = done + s.substr(from);
   }
   // With one frame in the model, its name before the storeys' (「木造架構 1 1FL」) is left off, as on the paper.
-  std::set<std::string> frames;
-  for (const FloorLevel& l : document.settings().levels)
-    for (const Object& o : document.objects())
-      if (o.isContainer() && !o.name.empty() && l.name.size() > o.name.size() + 1 && l.name.compare(0, o.name.size() + 1, o.name + " ") == 0)
-        frames.insert(o.name + " ");
-  if (frames.size() == 1)
-    for (std::size_t at = s.find(*frames.begin()); at != std::string::npos; at = s.find(*frames.begin(), at)) s.erase(at, frames.begin()->size());
-  return s;
+  return frameNameOff(document)(std::move(s));
 }
 
 std::vector<PermitCheck> permitChecks(const Document& document, int stage, bool drawn) {
@@ -11395,8 +11388,18 @@ static draw::ViewSpec markedAtScale(const draw::ViewSpec& view, double scale) {
 }
 
 static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey, OnlySheet* only) {
-  const auto placements = labelPlacementsOf(document);  // docs/365
-  const auto labelEdits = labelEditsOf(document);  // lane f6
+  auto placements = labelPlacementsOf(document);  // docs/365
+  auto labelEdits = labelEditsOf(document);  // lane f6
+  // Lane basestd1: words moved or changed by hand on a sheet that was named with the frame's name before (「木造架構 1 1FL 展開図 1|...」).
+  if (const FrameNameOff nameOff = frameNameOff(document); !nameOff.prefix.empty()) {
+    const auto alsoNamed = [&](auto& kept) {
+      const auto before = kept;
+      for (const auto& [key, value] : before)
+        if (const auto end = key.find('|'); end != std::string::npos && key.find(nameOff.prefix) < end) kept.emplace(nameOff(key.substr(0, end)) + key.substr(end), value);
+    };
+    alsoNamed(placements);
+    alsoNamed(labelEdits);
+  }
   // docs/214: the project's name from its outline when the title block has none.
   DrawingSetSpec spec = given;
   if (spec.title.project.empty()) {
@@ -13750,25 +13753,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   //    names the AI and the placements use are kept.
   //  - lane f6: the sheets made item by item (the cover, the pictures' sheets) carry keys for their words too, so every
   //    word of the set can be moved by hand.
-  std::string framePrefix;
-  {
-    std::set<std::string> frames;
-    for (const FloorLevel& l : document.settings().levels)
-      for (const Object& o : document.objects())
-        if (o.isContainer() && !o.name.empty() && l.name.size() > o.name.size() + 1 && l.name.compare(0, o.name.size() + 1, o.name + " ") == 0)
-          frames.insert(o.name + " ");
-    if (frames.size() == 1) framePrefix = *frames.begin();
-  }
+  const FrameNameOff nameOff = frameNameOff(document);
   draw::SheetSpec byHand;
   byHand.labelPlacements = placements;
   byHand.labelEdits = labelEdits;
   const auto finishSheet = [&](draw::Sheet& sheet, const std::string& name) {
-    if (!framePrefix.empty()) {
-      const std::string& prefix = framePrefix;
+    if (!nameOff.prefix.empty()) {
       for (draw::Item& i : sheet.items)
-        if (i.kind == draw::Item::Kind::Text)
-          for (std::size_t at = i.text.find(prefix); at != std::string::npos; at = i.text.find(prefix, at)) i.text.erase(at, prefix.size());
-      for (std::size_t at = sheet.title.find(prefix); at != std::string::npos; at = sheet.title.find(prefix, at)) sheet.title.erase(at, prefix.size());
+        if (i.kind == draw::Item::Kind::Text) i.text = nameOff(std::move(i.text));
+      sheet.title = nameOff(std::move(sheet.title));
     }
     draw::finishSheetByHand(sheet, name, byHand);
     // Lane wording2: the app's own English names of an older file said in Japanese on every sheet (「Slab 1」 → 「床 1」).
@@ -14459,11 +14452,34 @@ std::string levelLabel(const Document& document, const std::string& name) {
   if (space == std::string::npos || space == 0 || space + 1 >= name.size()) return name;
   const std::string prefix = name.substr(0, space), bare = name.substr(space + 1);
   for (const FloorLevel& l : document.settings().levels)
-    if (l.name == bare) return name;  // the label is another level's name: kept apart
+    if (l.name == bare || (l.name != name && l.name.size() > bare.size() && l.name.compare(l.name.size() - bare.size() - 1, std::string::npos, " " + bare) == 0))
+      return name;  // the label is another level's too (its name, or in another frame): kept apart
   for (const Object& o : document.objects())
     if (o.name == prefix)
       if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) return bare;
   return name;
+}
+
+FrameNameOff frameNameOff(const Document& document) {
+  std::set<std::string> frames;
+  for (const FloorLevel& l : document.settings().levels)
+    for (const Object& o : document.objects())
+      if (o.isContainer() && !o.name.empty() && l.name.size() > o.name.size() + 1 && l.name.compare(0, o.name.size() + 1, o.name + " ") == 0) frames.insert(o.name + " ");
+  FrameNameOff out;
+  if (frames.size() != 1) return out;
+  out.prefix = *frames.begin();
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.name.rfind(out.prefix, 0) == 0 && std::any_of(document.settings().levels.begin(), document.settings().levels.end(), [&](const FloorLevel& o) { return o.name == l.name.substr(out.prefix.size()); }))
+      out.kept.push_back(l.name);
+  return out;
+}
+std::string FrameNameOff::operator()(std::string text) const {
+  if (prefix.empty()) return text;
+  for (std::size_t at = text.find(prefix); at != std::string::npos; at = text.find(prefix, at)) {
+    if (std::any_of(kept.begin(), kept.end(), [&](const std::string& name) { return text.compare(at, name.size(), name) == 0; })) at += prefix.size();
+    else text.erase(at, prefix.size());
+  }
+  return text;
 }
 
 std::string permitArea(double mm2, bool unit) {

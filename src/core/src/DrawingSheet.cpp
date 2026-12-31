@@ -3232,6 +3232,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   std::vector<gp_Pnt2d> middles(narrow.size());
   std::vector<bool> moved(narrow.size(), false);
   std::set<std::size_t> led;  // taken out on a leader (§13)
+  std::map<std::size_t, Wide> besideValues;  // lane basestd1: the narrow values placed, each to be pushed up to 1.5 mm past its span
   for (std::size_t ni = 0; ni < narrow.size(); ++ni) {
     const Narrow& n = narrow[ni];
     pending.erase(n.item);
@@ -3244,15 +3245,15 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // Clear of the lines, and of every word but another span's value that can slide along its own line (within its own
     // ticks) to a place clear of this one and of everything else (例題I の B-B 断面図: four 455 side by side, the overall
     // 8,645 under them in the middle of its 86 mm line); those slid when the place is taken.
-    const auto clearAt = [&](const gp_Pnt2d& p) {
+    const auto clearAt = [&](const gp_Pnt2d& p, bool push = false) {
       Item moved = v;
       moved.points.front() = p;
       if (!textIsClear(moved, lines, s, 0.0)) return false;
       std::vector<std::pair<std::size_t, gp_Pnt2d>> slides;
       for (const std::size_t k : words) {
         if (textIsClear(moved, {items[k]}, s, kLabelGap)) continue;
-        const auto w = wideValues.find(k);
-        if (w == wideValues.end()) return false;
+        auto w = wideValues.find(k);
+        if (w == wideValues.end() && (!push || (w = besideValues.find(k)) == besideValues.end())) return false;
         Item other = items[k];
         const gp_Pnt2d from = other.points.front();
         const double halfOther = textWidth(other.text, other.height) * s / 2 + 0.3 * s;
@@ -3297,6 +3298,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       }
       if (!under) spots.push_back(middle);
     }
+    // Lane basestd1 (例題H の換気・空調図: 455・455 between X3 and X4, words under the line and the bubbles by it): last, over its line and past
+    // an end by 1.5 mm at most: the second of two narrow spans side by side makes room for the first's.
+    for (double along = 0.25; along <= 1.5 + 1e-9; along += 0.25)
+      for (const double sign : {n.after >= n.before ? 1.0 : -1.0, n.after >= n.before ? -1.0 : 1.0})
+        spots.push_back(n.family == 0 ? gp_Pnt2d(middle.X() + sign * along * s, middle.Y()) : gp_Pnt2d(middle.X(), middle.Y() + sign * along * s));
     bool placed = false;
     for (const gp_Pnt2d& p : spots)
       if (clearAt(p)) {
@@ -3304,6 +3310,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         placed = true;
         break;
       }
+    // Lane basestd1 (例題H の換気・空調図, a mark's words by the line): over its middle, the narrow value beside it pushed along the line.
+    if (!placed && clearAt(middle, true)) v.points.front() = middle, placed = true;
+    if (placed && std::abs((v.points.front().XY() - middle.XY()) * up.XY()) < 1e-6) besideValues[n.item] = {n.family, n.a - 1.5 * s, n.b + 1.5 * s};
     // Lane drawcheck §13 (例題H の耐力壁配置図・金物算定平面図・断熱範囲図: 455・455 on the side the values face the grid
     // bubbles; one went under the line, the other's places all touched the bubble at its span's end): taken out (引き出し)
     // on a leader from the middle of its dimension line to the nearest clear place, as drafters lead out a value with no
@@ -3662,6 +3671,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     return pen == Pen::Grid || pen == Pen::Level || pen == Pen::Hidden || pen == Pen::Text || pen == Pen::FireLimit3 ||
            pen == Pen::FireLimit5 || pen == Pen::HeightLimit || pen == Pen::HeightReview;
   };
+  // Lane basestd1 (例題H の 2 階の展開図: a sill's 120 led out onto the ring of FF4): the ring about a mark's words is of the words' pen, but
+  // does not stop at another's.
+  const auto aroundWords = [](const Item& i) {
+    return i.pen == Pen::Text && (i.kind == Item::Kind::Arc || (i.kind == Item::Kind::Polyline && (i.closed || i.points.size() > 4)));
+  };
   // docs/392 (U5): each dimension's value (its index) and the middle of its line, to move by hand after the loop.
   std::vector<std::pair<std::size_t, gp_Pnt2d>> dimensionValues;
   // Lane sitedims (docs/406 その 24): a site plan (its site's outline given) has its dimensions on tiers by kind
@@ -3694,7 +3708,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     for (std::size_t i = 0; i < first; ++i) {
       if (items[i].kind == Item::Kind::Text) others.push_back(items[i]);
       else if (items[i].pen == Pen::Dimension) dimensions.push_back(items[i]);
-      else if (!stopsAtWords(items[i].pen) && !isUnderlay(items[i])) others.push_back(items[i]);
+      else if ((!stopsAtWords(items[i].pen) || aroundWords(items[i])) && !isUnderlay(items[i])) others.push_back(items[i]);
     }
     for (std::size_t i = first; i + 1 < items.size(); ++i) dimensions.push_back(items[i]);  // its own, for the candidates
     // docs/lanes/gfix.md (例題G 4): its own extension lines are in the way too (a value wider than a short dimension,

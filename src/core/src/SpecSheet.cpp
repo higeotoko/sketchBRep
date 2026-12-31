@@ -29,6 +29,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/FinishMaterials.h"
 #include "sbr/doc/SpecInputs.h"
+#include "GroundWork.h"  // lane basestd1
 #include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/OtherColumns.h"  // lane housefix2
@@ -149,6 +150,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
   // Lane interior1: what the sheet's own window keeps (SpecInputs.h), at the end of its work; the works that have no
   // rows otherwise come last.
   const SpecInputs own = specInputsOf(document);
+  const std::vector<LaidLayer> under = laidLayers(document);
   std::vector<std::string> ended;
   const auto ownRows = [&](const std::string& work) {
     if (std::find(ended.begin(), ended.end(), work) != ended.end()) return;
@@ -158,6 +160,11 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       if (f.work != work) continue;
       const auto it = own.items.find(f.key);
       const std::string words = it == own.items.end() ? std::string() : it->second;
+      // Lane basestd1: what is laid under the foundation is the usual one where nothing is given, as the drawings have it.
+      if (const auto laid = std::find_if(under.begin(), under.end(), [&](const LaidLayer& l) { return l.key == f.key; }); laid != under.end() && ground.hasFoundation) {
+        w.row(f.item, !laid->standard ? laid->value() : laid->key == "ground_base" ? laid->text() : laid->key == "ground_damp" ? std::string("敷く（標準）") : laid->value());
+        continue;
+      }
       if (f.always || !words.empty()) w.row(f.item, words);
     }
     // Lane finishspec1: the usual items, by the sentences chosen (SpecClauses.h). None chosen, and none of the person's own: 未入力.
@@ -482,6 +489,8 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
              "記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・WF 室の壁の仕上げ・C 天井）の中身は部位の構成表にあります。"};
   if (open)
     t.notes.push_back("未入力のある行：" + std::to_string(open) + "。工事の前に決めて入れます。入れる所は「特記仕様書の入力」の窓に、行ごとに出ます。");
+  if (ground.hasFoundation && std::any_of(under.begin(), under.end(), [](const LaidLayer& l) { return l.standard || l.usualThickness; }))
+    t.notes.push_back("「（標準）」の砕石・捨てコンクリート・防湿シートは、入力が無いので " + laidLayersSource() + " の値です。変える時は「特記仕様書の入力」に入れます。");
   t.notes.push_back("この表に無い施工の方法・品質の基準は、書いていません。");
   return t;
 }

@@ -145,7 +145,7 @@ TEST_F(RefCompare3, TheFoundationUnderTheGroundIsOnTheConstructionSheetsOnly) {
     EXPECT_EQ(sheets, saying) << kind;
   }
   EXPECT_GT(look(open, "通り軸組図", "基礎の下端").second, 0);
-  EXPECT_GT(look(open, "の断面）", "捨てコンクリート 未入力").second, 0);
+  EXPECT_GT(look(open, "の断面）", "捨てコンクリート（標準）").second, 0);  // lane basestd1
   EXPECT_GT(look(open, "特記仕様書", "地業（砕石など）").second, 0);
   // Given: the layers with a thickness are drawn and named, in one undo step.
   const int steps = m.history().undoCount();
@@ -154,7 +154,7 @@ TEST_F(RefCompare3, TheFoundationUnderTheGroundIsOnTheConstructionSheetsOnly) {
   const doc::DrawingSet given = set("construction");
   EXPECT_GT(look(given, "の断面）", "捨てコンクリート 厚 45").second, 0);
   EXPECT_GT(look(given, "の断面）", "地業 砕石 厚 120").second, 0);
-  EXPECT_EQ(look(given, "の断面）", "捨てコンクリート 未入力").second, 0);
+  EXPECT_EQ(look(given, "の断面）", "捨てコンクリート（標準）").second, 0);
   // Nothing of it on the sheets for the application.
   const doc::DrawingSet after = set("submit");
   ASSERT_EQ(before.names, after.names);
