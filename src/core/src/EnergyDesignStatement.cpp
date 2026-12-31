@@ -324,18 +324,21 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
   const auto needFor = [&](const char* item) {
     return region < 1 || region > 8 ? std::string("地域未入力") : std::string("告示第266号 2") + item + " の機器";
   };
-  const std::string equipmentSheets = "機器表・各階平面図";
+  // Lane permitread2 (例題J・K): the air conditioners and the lights are drawn on the 電灯・コンセント図 alone (on no permit sheet),
+  // their places written in the 機器表: the plans were named here and had none of them.
+  const std::string equipmentSheets = "機器表・各階平面図", listedSheets = "機器表（位置の欄）";
   const auto heating = listed("heating_cooling");
   // 暖房と冷房: the model has one kind (暖冷房設備); the same machines on both rows, as the 仕様表 has two.
   // 告示第266号 2 (本文 PDF p.14〜16, 2026-12-17): (1) 暖房 (8 地域を除く), (2) 冷房, (3) 全般換気, (4) 照明, (5) 給湯.
   row("設備", "暖房設備", heating.empty() ? "未入力" : joined(heating), region == 8 ? std::string("基準なし") : needFor("(1)"),
-      region == 8 ? std::string("該当なし") : verdictFor("暖冷房設備"), equipmentSheets);
-  row("設備", "冷房設備", heating.empty() ? "未入力" : joined(heating), needFor("(2)"), verdictFor("暖冷房設備"), equipmentSheets);
+      region == 8 ? std::string("該当なし") : verdictFor("暖冷房設備"), listedSheets);
+  row("設備", "冷房設備", heating.empty() ? "未入力" : joined(heating), needFor("(2)"), verdictFor("暖冷房設備"), listedSheets);
   for (const auto& [kind, part, label, item] : {std::tuple{"ventilation", "換気設備", "換気設備", "(3)"},
                                                 std::tuple{"lighting", "照明設備", "照明設備（非居室）", "(4)"},
                                                 std::tuple{"hot_water", "給湯設備", "給湯設備", "(5)"}}) {
     const auto given = listed(kind);
-    row("設備", label, given.empty() ? "未入力" : joined(given), needFor(item), verdictFor(part), equipmentSheets);
+    row("設備", label, given.empty() ? "未入力" : joined(given), needFor(item), verdictFor(part),
+        std::string(kind) == "lighting" ? listedSheets : equipmentSheets);
   }
 
   // --- 判定 ---

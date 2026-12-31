@@ -29,6 +29,7 @@
 #include "sbr/doc/BayWindow.h"  // lane sheeteyes2
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
+#include "sbr/doc/HeightGround.h"  // lane permitread2
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/RoofPlan.h"  // lane houses3
@@ -589,6 +590,8 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
         // with the district's own note, one short note (lines more among the notes made a full site plan's scale smaller)
         if (districtNote) (*districtNote) += "。検討位置：屋根・壁の頂点で制限に一番近い所、" + figures + "（参考）";
         else notes.push_back(what + "：屋根・壁の頂点のうち制限まで一番近い所（" + figures + "）。高さの検討の入力による（参考）");
+        if (const std::string from = doc::heightStudyGroundNote(document); !from.empty())  // lane permitread2
+          (districtNote ? *districtNote : notes.back()) += "。" + from;
       }
     }
   }

@@ -562,7 +562,7 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
             const double required = s["area_m2"].get<double>() * sideLw / 100;
             s["required_m"] = required;
             char basis[240];
-            std::snprintf(basis, sizeof basis, "%.2fm²×%.1fcm/m²÷100=%.2fm", s["area_m2"].get<double>(), sideLw, required);
+            std::snprintf(basis, sizeof basis, "%.2fm²×%.2fcm/m²÷100=%.2fm", s["area_m2"].get<double>(), sideLw, required);
             s["required_basis"] = basis;
             if (required > 0) {
               s["ratio"] = existing / required;

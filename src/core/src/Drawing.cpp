@@ -72,6 +72,7 @@
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationOutdoor.h"  // docs/lanes/porch2.md
+#include "sbr/doc/HeightGround.h"  // lane permitread2
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/geom/Measure.h"
@@ -5028,6 +5029,29 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       rangeLabels.push_back({u0, v0, u1, v1, area.part + "断熱"});
       ++areas[area.part][area.text];
     }
+    if (areas.count("屋根")) {  // lane permitread2 (例題H: the × over an open porch under the house's own roof, the section's range stopping at the wall)
+      std::string porches;
+      for (const doc::PorchInfo& p : doc::porchesIn(document)) {
+        // Under the house's own roof: found over it, or its recess (寄り付き型); no storey between (a floor or a room over it).
+        if (p.roof.empty() && (p.spec.type != "recessed" || !p.canopy.empty())) continue;
+        const gp_Pnt middle = p.face.Translated(gp_Vec(p.along) * ((p.u0 + p.u1) / 2) + gp_Vec(p.out) * ((p.v0 + p.v1) / 2));
+        const auto storeyOver = [&](const doc::Object& o) {
+          const auto k = o.attributes.find("kind");
+          if (k == o.attributes.end() || (k->second != "slab" && k->second != "room")) return false;
+          const Bnd_Box box = document.worldBounds(o);
+          return !box.IsVoid() && box.CornerMin().Z() > p.topZ + 1500 && middle.X() > box.CornerMin().X() && middle.X() < box.CornerMax().X() &&
+                 middle.Y() > box.CornerMin().Y() && middle.Y() < box.CornerMax().Y();
+        };
+        if (std::any_of(document.objects().begin(), document.objects().end(), storeyOver)) continue;
+        const gp_Pnt2d at = proj.uv(middle);
+        if (std::any_of(rangeLabels.begin(), rangeLabels.end(), [&](const RangeLabel& r) {
+              return r.text == "屋根断熱" && at.X() > r.u0 && at.X() < r.u1 && at.Y() > r.v0 && at.Y() < r.v1;
+            }))
+          porches += (porches.empty() ? "「" : "」「") + p.name;
+      }
+      if (!porches.empty())
+        view.calculationNotes.push_back("屋根の×印は屋根の形の範囲です。屋外の" + porches + "」の上は、断熱の範囲に入りません（断熱ラインは外壁まで。断面の断熱範囲図）。");
+    }
     if (!walls.empty()) {  // lane sheeteyes2 (例題E・F・G)
       double floor = -1e300;
       for (const doc::FloorLevel& l : document.settings().levels)
@@ -5621,8 +5645,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         it->second = std::min(it->second, low);
       }
       view.calculationNotes.push_back(
-          "高さ制限：入力した値（高さ制限の確認・計画概要）による、この断面での制限（" + sources + "）。斜線・高度地区は所ごとに一番低い物。" +
+          "高さ制限：入力した値（高さの検討・計画概要）による、この断面での制限（" + sources + "）。斜線・高度地区は所ごとに一番低い物。" +
           (lowestAll.count("隣地斜線") ? "隣地斜線は近似。" : "") + "未確認の範囲は描いていない。" + doc::lawNotJudgedAside());  // lane persona5
+      if (lowestAll.count("隣地斜線") || lowestAll.count("北側斜線") || lowestAll.count("高度地区"))  // lane permitread2
+        if (const std::string from = doc::heightStudyGroundNote(document); !from.empty()) view.calculationNotes.push_back(from);
       if (!lowestOf.empty()) {  // lane auditfix1: the limits' heights in figures, from the sheet's ±0
         std::string words;
         for (const auto& [source, z] : lowestOf) {
@@ -5632,7 +5658,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.calculationNotes.push_back("各部分の高さの限度：線で示す。描いた線の一番低い所の高さ " + words);
         std::string above;  // lane review10: those too far up to draw, said (a limit was left out without a word)
         for (const auto& [source, z] : lowestAll)
-          if (!lowestOf.count(source)) above += (above.empty() ? "" : "、") + source + " +" + groupedMm(z - siteDatumZ(document));
+          if (!lowestOf.count(source)) {
+            // Lane permitread2 (例題J・K): a slant's spans are only where it is the lowest limit: its height there is not its own lowest.
+            const bool ruled = source == "道路斜線" || source == "隣地斜線" || source == "北側斜線" || source == "高度地区";
+            const std::string at = "+" + groupedMm(z - siteDatumZ(document));
+            above += (above.empty() ? "" : "、") + source + (ruled ? "（ほかの制限より低くなる所だけで " + at + " から）" : " " + at);
+          }
         if (!above.empty()) view.calculationNotes.push_back("ほかの限度（図の上に出るので線は描いていない。一番低い所の高さ）：" + above);
       } else if (lowestLimit < 1e299) {
         view.calculationNotes.push_back("各部分の高さの限度：この断面では一番低い所でも建物の最も高い所より " +
@@ -5641,6 +5672,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       // Lane sheeteyes2: a limit that is not among the spans at all (the others above the ones drawn are told above, with their heights).
       if (!lowestOf.empty() && !spec.heightEnvelopeAbove.empty() && !lowestAll.count(spec.heightEnvelopeAbove))
         view.calculationNotes.push_back(spec.heightEnvelopeAbove + "：この断面では、線で示した制限より上か、図の範囲より上なので、線は描いていない");
+      if (const std::string rest = doc::article56RestNote(document); !rest.empty()) view.calculationNotes.push_back(rest);  // lane permitread2
       detail::addDistrictSectionNotes(spec, view);  // lane district2
     }
     // docs/303: the ground line (GL): the level named GL (or the study's GL), across the building and a
@@ -5769,7 +5801,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               std::snprintf(text, sizeof text, "道路斜線（勾配 %g、適用距離 %.0f m）", s.slope, s.applicationMm / 1000.0);
               char note[400];
               std::snprintf(note, sizeof note,
-                            "道路斜線：高さ制限の確認で入力した値（勾配 %g、適用距離 %.1f m、建物の後退 %.3f m）による。%s",
+                            "道路斜線：高さの検討に入力した値（勾配 %g、適用距離 %.1f m、建物の後退 %.3f m）による。%s",
                             s.slope, s.applicationMm / 1000.0, s.setbackMm / 1000.0, doc::lawNotJudgedAside());  // lane persona5
               slant = Slant{road.widthMm + s.setbackMm, s.datumZ, s.slope, s.applicationMm, text, note};
             } else if (!seen->first && spec.roadSlant) {

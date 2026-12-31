@@ -636,6 +636,8 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       view.symbolSizes["hold_down_dia"] = anchor.holdDia;
       if (!spec.workInFull && (anchor.holdDiaGiven || anchor.holdEmbedGiven || anchor.holdOffsetGiven))
         view.calculationNotes.push_back("△（引き寄せ金物用のアンカーボルト）：" + anchor.holdWords() + "。図の△は柱の脇の目印で、離れはこの値。");
+      else if (!spec.workInFull)  // lane permitread2 (例題E: 340 mm off the column here, 「柱の芯から 92.5」 on the 接合金物の一覧)
+        view.calculationNotes.push_back("図の△は柱の脇の目印で、柱からの離れは接合金物の一覧の値。");
     }
     else if (!standing.empty())
       view.calculationNotes.push_back(!evaluated

@@ -92,6 +92,9 @@ struct FireEnvelope {
   }
 };
 FireEnvelope fireEnvelopeOf(const Document& document);
+// Lane permitread2 (例題J): the 軒裏 given as 「外壁で小屋裏・天井裏と防火上有効に遮る」, for the sections that draw the eaves: the wall drawn
+// ends under the rafters, and what closes between them (面戸) is not in the model. Empty with any other construction.
+std::string shieldedEavesNote(const Document& document);
 // Lane auditfix2: the 軒天 as given for the 外部仕上表 (計画概要の項目 ext_soffit), for the sheets that state the 軒裏's construction
 // when no fire construction is chosen; empty when not given.
 std::string soffitWords(const Document& document);
