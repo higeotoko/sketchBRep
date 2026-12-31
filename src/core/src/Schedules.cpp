@@ -11244,6 +11244,13 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   return made;
 }
 
+std::string sheetsThereAre(const DrawingSet& set) {
+  if (set.sheets.empty()) return "。図面一式に図がまだありません（壁などのモデルを作ると出ます）";
+  std::string said = "。図面一式にある図（番号か名前で選びます）：";
+  for (std::size_t i = 0; i < set.names.size(); ++i) said += (i ? "・" : "") + set.numbers[i] + " " + set.names[i];
+  return said;
+}
+
 // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet of the set. A sheet's number is its place in the set, and
 // its place is known only when every drawing before it has been made once (a drawing with nothing to draw drops out, a
 // drawing whose tables do not fit its paper gives sheets more): so the drawings before it are made, the ones after it
@@ -11255,7 +11262,7 @@ Result<DrawingSetSheet> drawingSetSheet(const Document& document, const DrawingS
     for (std::size_t i = 0; i < set.sheets.size(); ++i)
       if (wanted == set.numbers[i] || wanted == std::to_string(i + 1) || wanted == set.names[i])
         return DrawingSetSheet{set.numbers[i], set.names[i], set.sheets[i], true};
-    return R::failure("no sheet '" + wanted + "' in the set");
+    return R::failure("no sheet '" + wanted + "' in the set" + sheetsThereAre(set));
   };
   const auto whole = [&]() -> R {
     const auto set = drawingSet(document, given);

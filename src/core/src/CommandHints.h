@@ -44,4 +44,8 @@ void addUnits(const std::string& command, nlohmann::json& schema);
 // The unit of `key` of `command` (`path`: the keys above it, dots between); empty when the name says it or it has none.
 std::string unitOf(const std::string& command, const std::string& path, const std::string& key);
 
+// Lane mcpgap1: the values given that are not in what the model kept of them ("fences[1].hight_mm"): the commands whose
+// answer is the whole input as kept. Empty ones (0, "", false, null) are left out: not kept is what they mean.
+std::vector<std::string> notKept(const nlohmann::json& given, const nlohmann::json& kept);
+
 }  // namespace sbr::api::help

@@ -378,6 +378,16 @@ class MainWindow : public QMainWindow, public ToolHost {
   bool alignSelection(int axis, int edge);
   // In a plan of a level, the storeys below are left out (docs/90 G-03); a view preference.
   bool hideBelowPlan_ = true;
+  // Lane mcpgap1 (DisplayCommand.cpp): a storey of 「3D で 1 つの階だけ見せる」 (levels at one height are one), lowest first.
+  struct Storey {
+    std::vector<std::string> names, ids;
+    double floor = 0;
+    std::optional<double> ceiling;
+  };
+  std::vector<Storey> storeysToShow() const;
+  void showStoreyAlone(const Storey* storey);  // null: all of them
+  void setHideBelowPlan(bool on);
+  std::string setDisplay(const std::string& args);  // set_display
   void showPlanAt(double elevation, const QString& name);
   // Opening `index` (1, 2, ... as in Modeler::openings) of a host.
   bool resizeOpening(const doc::ObjectId& host, int index, double width, double height);

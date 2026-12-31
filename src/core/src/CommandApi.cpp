@@ -55,6 +55,8 @@
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
 #include "sbr/doc/PermitIntake.h"
+#include "sbr/doc/SubmissionDocuments.h"  // lane mcpgap1
+#include "sbr/doc/WallCore.h"  // lane mcpgap1
 #include "sbr/doc/IntakeSheets.h"
 #include "HeightTwoApi.h"  // docs/lanes/height2.md
 #include "RoofPartsApi.h"  // docs/lanes/roofparts1.md
@@ -143,6 +145,7 @@
 #include "sbr/doc/WindLoad.h"  // lane wind1
 #include "CommandHelp.h"  // lane mcpwalk1
 #include "CommandHints.h"
+#include "CommandInside.h"  // lane mcpgap1
 #include "AuditReads.h"
 #include "KeptInputs.h"  // lane mcpaudit2
 #include "ToldBeside.h"  // lane fuzz1
@@ -2709,6 +2712,7 @@ struct CommandDef {
 
 #include "CommandApiLayout.inc"  // lane layout1
 #include "CommandApiScreen.inc"  // lane mcpaudit1
+#include "CommandApiSubmission.inc"  // lane mcpgap1
 
 // docs/lanes/smallfix3.md: names that do not depend on the region. The table keeps the names first given (from
 // 横浜市) so earlier scripts still run; each gets the region-neutral name as a second entry with the same handler.
@@ -4596,7 +4600,7 @@ const std::vector<CommandDef>& commands() {
        }},
       {"set_wall_type",
        "Give walls already drawn ('ids', kind = wall) a timber build-up ('type' as in create_wall, 'core' "
-       "column width, default 105): each keeps the line it was drawn on and gets the layers around it. "
+       "column width; not given: a typed wall keeps its own, a plain one gets 105): each keeps the line it was drawn on and gets the layers around it. "
        "'outside': auto (default: a typed wall keeps its outside, otherwise the side away from the middle "
        "of the walls given), left or right of the line, or flip (the other side from auto). Corners and T "
        "joints with neighbouring walls are "
@@ -4607,8 +4611,9 @@ const std::vector<CommandDef>& commands() {
                "required": ["ids", "type"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string loads = doc::loadsForBuildUp(m.document(), ids(a, "ids"), text(a, "type")).note;  // lane guidefix1
-         json out = idsResult(must(m.setWallType(ids(a, "ids"), text(a, "type"), numberOr(a, "core", 105.0),
-                                                 textOr(a, "outside", "auto"))));
+         json out = idsResult(must(doc::setWallTypeOnPosts(m, ids(a, "ids"), text(a, "type"),
+                                                        a.contains("core") ? std::optional<double>(number(a, "core")) : std::nullopt, 105.0,
+                                                        textOr(a, "outside", "auto"))));
          if (!loads.empty()) out["loads_note"] = loads;
          return out;
        }},
@@ -4721,7 +4726,8 @@ const std::vector<CommandDef>& commands() {
        }},
       {"change_roof",
        "Change sizes of a roof made by create_roof (any of kind, outline, height, pitch, eave, gable_eave, "
-       "thickness, ridge, fall); the rest stays. The same object. One undo step.",
+       "thickness, ridge, fall, sides, gable_sides, wall_sides, holes, as create_roof tells them; a list given takes the place of the "
+       "whole one, [] takes it away); the rest stays. The same object. One undo step.",
        SCHEMA({"type": "object", "properties": {
          "id": {"type": "string"}, "outline": {"type": "array"}, "kind": {"enum": ["gable", "hip", "shed"]},
          "height": {"type": "number"}, "pitch": {"type": "number"}, "eave": {"type": "number"},
@@ -7189,11 +7195,17 @@ const std::vector<CommandDef>& commands() {
        "building_class (input), building_class_from_model with model_basis (storeys, floor area), architect_designed (input), "
        "rule, reasons, plans_need_not_show, documents [{kind, state 添付不要 / 一部添付不要 / 添付が要る, basis, sheets}], "
        "citation}; set the class and the 建築士 with set_project_outline building_class (1/2/3) and architect_designed "
-       "(yes/no): never guess them. The rows of those kinds carry it in their note.",
+       "(yes/no): never guess them. The rows of those kinds carry it in their note. 'submission': the window's 提出図書 table, "
+       "each paper to hand in {name, model (the drawing set: N枚の候補 / 該当図面なし / 提出ファイルで確認 / the fee), sheets, delivery "
+       "(the folder: 未照合 without one / N件の候補 / 候補ファイルなし / 該当時に確認), files, note}; 'folder' (a path on the app's "
+       "computer; needs the leave to work on files) reads the names of its PDF, Word and Excel files; or 'files': the names, "
+       "when you know them. By name only: a candidate is not a check of what is in the paper.",
        SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"},
                "change_area_m2": {"type": "number"}, "change_added_m2": {"type": "number"},
+               "folder": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}},
                "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
+         const auto handedIn = submissionFilesOf(a);  // lane mcpgap1
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
          setSpec.purpose = permitPurpose(m, a);  // lane submitset (F-20: the project's choice by default): the sheet numbers of the set chosen
@@ -7231,6 +7243,8 @@ const std::vector<CommandDef>& commands() {
                      {"forms_url", doc::regionOf(m.document()) ? doc::regionOf(m.document())->intakeFormsSource.url : std::string()},
                      {"region", review.region}};
          if (!review.drawingError.empty()) out["drawing_error"] = review.drawingError;
+         out["submission"] = submissionJson(m.document(), set ? std::optional(set->names) : std::nullopt, set ? std::string() : set.error(),
+                                            handedIn, a.value("whole_floor_for_fee", false));  // lane mcpgap1
          // Lane smallfix7: 新3号・建築士の設計 → the documents not to attach.
          const auto& e = review.exemption;
          json documents = json::array();
@@ -7317,7 +7331,7 @@ const std::vector<CommandDef>& commands() {
        "std); 'marks' (docs/235): landmarks [{name, lat, lon}] up to 20, written on the map (A6-4: names put where they "
        "touch no other; a road's name with a second point on the road 'lat2', 'lon2' is written along it); 'clear' true "
        "takes it away. A6-4: 'move_site_m' [east, north] (metres) moves the position so the site sits that far from where "
-       "it was (the person saw it off on the map); with it, lat / lon / zoom / layer / marks not given stay as they are. "
+       "it was (the person saw it off on the map). What is not given stays as it is once there is a map ('marks': [] takes them all away). "
        "Only positions the person gave: never look one up from an address or a name. The app "
        "fetches 国土地理院's tiles when it writes the drawing set (the position is sent to 国土地理院); 標準地図・淡色地図 are "
        "基本測量成果: whether an application is needed is the person's to check. One undo step.",
@@ -7355,7 +7369,11 @@ const std::vector<CommandDef>& commands() {
            must(m.setVicinityMap(moved.lat, moved.lon, a.value("zoom", current->zoom), textOr(a, "layer", current->layer),
                                  a.contains("marks") ? marks : current->marks));
          } else {
-           must(m.setVicinityMap(number(a, "lat"), number(a, "lon"), a.value("zoom", 16), textOr(a, "layer", "std"), marks));
+           // Lane mcpgap1: what is not given stays (the landmarks were gone when the position alone was put right).
+           const auto current = doc::vicinityMapOf(m.document());
+           must(m.setVicinityMap(current ? numberOr(a, "lat", current->lat) : number(a, "lat"), current ? numberOr(a, "lon", current->lon) : number(a, "lon"),
+                                 a.value("zoom", current ? current->zoom : 16), textOr(a, "layer", current ? current->layer : std::string("std")),
+                                 current && !a.contains("marks") ? current->marks : marks));
          }
          const auto map = doc::vicinityMapOf(m.document());
          const auto tiles = doc::vicinityTiles(*map);
@@ -9828,7 +9846,9 @@ const std::vector<CommandDef>& commands() {
        "earth_dowel:{bar,pitch} (立上りから土間への差し筋), porch_floor:{bar,pitch,cover} (docs/lanes/rebarcorner1.md: the construction set's details of the joints, "
        "sleeves and 土間 are drawn from these; what is not given is written 未入力, never a usual value), source}. A bar is \"D13\" (異形鉄筋) or \"φ9\" (丸鋼). Compared with "
        "告示1347号 第一 第3項五号〜八号・第4項三号 in foundation_ground_table and stage 8; 令73・74・79 for reference only. Never guess bars: "
-       "use the drawings' or the person's values. "
+       "use the drawings' or the person's values. When the person says 「作成例の値で」 (the screen's button; 熊本県の作成例・国交省 審査マニュアル, a design example, "
+       "not the law's values: say so): top and bottom D13 x1, vertical D10@300 hook true, mat: slab D13@300 both_ways, strip: footing D10@300 and footing_edge D10, "
+       "grade SD295, concrete_fc 24, slump 18; a passage's reinforcement D13 extend 550, diagonal D10 anchorage 400. "
        "docs/lanes/pile1.md: piles (基礎ぐい, 小口径鋼管杭) under any type: piles:{spec:{kind:steel_pipe, method, install "
        "(rotary|driven|pressed|vibrated|bored|other), approval (minister|certified|technical|none), approval_no, approval_by, pipe_d, "
        "pipe_t, steel, wing_d, wing_t, length, unit_length, joints, joint_method, tip_depth_gl, bearing_layer, allowable_kn, "
@@ -11188,7 +11208,8 @@ const std::vector<CommandDef>& commands() {
        }},
       {"import_jww", "Import a Jw_cad drawing (.jww): lines, arcs, circles and ellipses at real size (each layer "
        "group's scale), block instances expanded, dimension lines kept; text, points and fills are not read "
-       "(allow_partial to import anyway). Layers become tags 'Jw <group>/<layer>'.",
+       "(allow_partial to import anyway). Layers become tags 'Jw <group>/<layer>'. "
+       "group_by_layer: true makes one object of each layer's curves (large drawings), else each curve is its own.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"}, "allow_partial": {"type": "boolean"},
                "group_by_layer": {"type": "boolean"}}, "required": ["path"]}),
        [](doc::Modeler& m, const json& a) {
@@ -11201,7 +11222,8 @@ const std::vector<CommandDef>& commands() {
          return out;
        }},
       {"import_dxf", "Import ASCII DXF model-space curves as exact editable edges/wires; layers become tags. "
-       "Unsupported entities require allow_partial. unitless_scale_to_mm applies only when INSUNITS is absent/zero.",
+       "Unsupported entities require allow_partial. unitless_scale_to_mm applies only when INSUNITS is absent/zero. "
+       "group_by_layer: true makes one object of each layer's curves (large drawings), else each curve is its own.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"},
                "allow_partial": {"type": "boolean"}, "group_by_layer": {"type": "boolean"}, "unitless_scale_to_mm": {"type": "number", "exclusiveMinimum": 0}},
                "required": ["path"]}),
@@ -11557,7 +11579,7 @@ const std::vector<CommandDef>& commands() {
                              {"findings", findings}});
            if (all.size() > findings.size()) sheets.back()["more"] = all.size() - findings.size();
          }
-         if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set");
+         if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set" + doc::sheetsThereAre(*set));
          // Lane roofdraw: what in the model shows wrongly on the sheets (not a sheet's words): the roof frame's
          // members standing through the roof over them (lines on the roofing in elevations and the site plan).
          json model = json::array();
@@ -11726,7 +11748,7 @@ const std::vector<CommandDef>& commands() {
            sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"by_hand", byHand},
                              {"labels", labels}});
          }
-         if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set");
+         if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set" + doc::sheetsThereAre(*set));
          return json{{"sheets", sheets}};
        }},
       {"set_drawing_pen",  // A6-2 (docs/lanes/drawsmall.md)
@@ -11997,14 +12019,18 @@ const std::vector<CommandDef>& commands() {
        "M-). With submit the words still 未入力 / "
        "要確認 are counted ('unfinished', 'unfinished_sheets'; the cover and the list say 未完), and 'stop_when_unfinished' true "
        "writes nothing then (default false: written, told). Files that are there are not replaced: "
-       "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets: from the app's File menu.) 'format' layout (docs/185): "
+       "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets and a picture of each: render_drawing_set, into the app's own folder; saving a PDF where the person likes is the app's File menu.) 'format' layout (docs/185): "
        "one LayOut document '<prefix>drawings.layout' in 'folder', a page per sheet named by its number and name "
-       "(needs the LayOut part of the SketchUp SDK).",
+       "(needs the LayOut part of the SketchUp SDK). 'height_evidence': true adds the height limits' section and tables (高さ制限の"
+       "根拠図・計算表) of the study kept by set_height_study; or {part: the id it is cut at (else the worst part), section: true (cut "
+       "at the active vertical section), road_z: the road surface's height drawn on it (model Z, mm)}.",
        SCHEMA({"type": "object", "properties": {"folder": {"type": "string"}, "format": {"enum": ["dxf", "jww", "layout"]},
                "scale": {"type": "number"}, "paper": {"type": "string"}, "prefix": {"type": "string"},
                "project": {"type": "string"}, "author": {"type": "string"}, "date": {"type": "string"},
                "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"},
-               "purpose": {"enum": ["all", "submit", "keep", "construction"]}, "stop_when_unfinished": {"type": "boolean"}},
+               "purpose": {"enum": ["all", "submit", "keep", "construction"]}, "stop_when_unfinished": {"type": "boolean"},
+               "height_evidence": {"type": ["boolean", "object"], "properties": {"part": {"type": "string"},
+                   "section": {"type": "boolean"}, "road_z": {"type": "number"}}}},
                "required": ["folder"]}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec spec;
@@ -12039,6 +12065,16 @@ const std::vector<CommandDef>& commands() {
                throw ApiError("'" + name + "' is there already: a drawing set numbered " + spec.prefix +
                               " is in the folder (nothing was written)");
            }
+         // Lane mcpgap1: 高さ制限の合成 › 図面一式に入れる.
+         std::optional<doc::HeightLimitEvidence> evidence;
+         if (a.contains("height_evidence") && a.at("height_evidence") != false && !a.at("height_evidence").is_null()) {
+           const json& e = a.at("height_evidence");
+           if (!e.is_object() && e != true) throw ApiError("'height_evidence' は true か {part, section, road_z} です");
+           const json given = e.is_object() ? e : json::object();
+           evidence = must(doc::savedHeightEvidence(m.document(), textOr(given, "part", ""), given.value("section", false),
+                                                    given.contains("road_z") ? std::optional<double>(number(given, "road_z")) : std::nullopt));
+           spec.heightEvidence = &*evidence;
+         }
          spec.cache = apiDrawingSetCache();  // lane perfdrawings: the set made once for the app
          const auto set = must(doc::drawingSet(m.document(), spec));
          // Lane submitset (模擬審査 S-1): the application set with words still 未入力・要確認 is written (its cover and list say
@@ -12401,7 +12437,7 @@ json resolveRefs(const json& v, const json& results) {
     if (s.size() < 2 || s[0] != '$' || !std::isdigit(static_cast<unsigned char>(s[1]))) return v;
     std::size_t pos = std::min(s.find_first_not_of("0123456789", 1), s.size());
     const std::size_t step = referenceNumber(s.substr(1));
-    if (step < 1 || step > results.size()) throw ApiError("reference '" + s + "' points to a later step");
+    if (step < 1 || step > results.size()) throw ApiError("reference '" + s + "' points to a later step（番号は 1 から：$1 が 1 つ目。使えるのは前の $1〜$" + std::to_string(results.size()) + "）");
     if (!results[step - 1].contains("result"))  // atomic: false
       throw ApiError("reference '" + s + "': step " + std::to_string(step) + " was refused and has no result");
     const json* cur = &results[step - 1].at("result");
@@ -12465,6 +12501,23 @@ json runBatch(const Context& c, const json& args, int depth) {
   }
   const int outer = m.history().groupDepth();
   m.history().beginGroup(args.value("name", std::string("AI batch")));
+  // Lane mcpgap1: 'inside' a group or a component, every placement following.
+  std::optional<InsideOf> inside;
+  json insideIds = json::array();
+  if (args.contains("inside")) {
+    try {
+      if (!atomic) throw ApiError("'inside' goes with atomic: true only");
+      inside.emplace(m, text(args, "inside"));
+    } catch (...) {
+      m.history().abortTo(outer);
+      throw;
+    }
+    if (list.empty()) {  // only read: what there is in it
+      for (const doc::ObjectId& id : inside->ids()) insideIds.push_back({{"id", id}, {"name", m.document().find(id)->name}});
+      m.history().abortTo(outer);
+      return json{{"results", json::array()}, {"changes", changesJson({})}, {"inside", insideIds}};
+    }
+  }
   json results = json::array();
   for (std::size_t i = 0; i < list.size(); ++i) {
     const bool grouped = m.history().inGroup();  // (a step that opens a file ends the batch's own step)
@@ -12493,6 +12546,14 @@ json runBatch(const Context& c, const json& args, int depth) {
       throw ApiError("step " + std::to_string(i + 1) + " failed: " + r.value("error", std::string()) +
                      " (this edit takes the model back to before the batch when it is refused: all steps reverted, the later ones not run; run it on its own)");
     results.push_back(std::move(r));
+  }
+  if (inside) {
+    try {
+      inside->close();
+    } catch (...) {
+      m.history().abortTo(outer);
+      throw;
+    }
   }
   const long long before = m.history().revision();
   m.history().endGroup();
@@ -12718,8 +12779,21 @@ json argumentsOf(const CommandDef& def) {
   return schema;
 }
 
+// The answer as text: a broken byte in it (a path, another program's name) must not take the program down.
+std::string answerText(const json& answer) { return answer.dump(-1, ' ', false, json::error_handler_t::replace); }
+
 // The answer was the short form already (permit_checks {} without 'brief' too): no note that there is one.
 thread_local bool saidShort = false;
+
+// Lane mcpgap1 (docs/lanes/mcpgap1.md): what the model is at, to tell a command that answered ok and changed nothing.
+struct ModelTrace {
+  long long revision;
+  std::size_t changes;
+  doc::PersistentSettings settings;
+  explicit ModelTrace(doc::Modeler& m)
+      : revision(m.history().revision()), changes(m.history().groupChanges()), settings(doc::PersistentSettings::of(m.document().settings())) {}
+  bool operator==(const ModelTrace& o) const { return revision == o.revision && changes == o.changes && settings == o.settings; }
+};
 
 // One command with what CommandHelp does around it: 'brief' is the command's own only where it says so.
 json runKnown(const std::string& name, const char* description, const json& schema, json args,
@@ -12806,7 +12880,21 @@ json run(const Context& c, const json& request, int depth) {
       if (name != def.name) continue;
       schema = argumentsOf(def);
       const FrameFollows follows(c.modeler, args);  // lane guide2
-      return json{{"ok", true}, {"result", runKnown(name, def.description, schema, args, known, [&](const json& a) { return def.run(c.modeler, a); })}};
+      // Lane mcpgap1: "ok" of a command that changes the model, with the model as it was, is said beside the answer: the counts
+      // in it are of what was asked, and an AI read them as what was done.
+      std::optional<ModelTrace> before;
+      if (c.api.effectOf(answerText(request)) == CommandApi::Effect::ModelWrite && name != "undo" && name != "redo") before.emplace(c.modeler);
+      json answer = json{{"ok", true}, {"result", runKnown(name, def.description, schema, args, known, [&](const json& a) { return def.run(c.modeler, a); })}};
+      if (name == "set_site_drainage" || name == "set_site_fences" || name == "set_exterior_works")
+        for (const std::string& lost : help::notKept(args, answer["result"]))
+          sayBeside("入れた値が残っていません：'" + lost + "'。" + name + " に無い名前か、ここでは使わない値です（説明の名前と見比べて、入れ直してください）");
+      if (!before)
+        if (const std::string inputs = help::howToEvaluate(name, answer["result"]); !inputs.empty()) sayBeside(inputs);
+      if (before && *before == ModelTrace(c.modeler)) {
+        answer["changed"] = false;
+        sayBeside(help::nothingChanged(name));
+      }
+      return answer;
     }
     for (const CommandApi::Extension& e : c.extensions) {
       if (name != e.name) continue;
@@ -12964,9 +13052,6 @@ json frameFollowedJson(const doc::Modeler& m, const std::vector<doc::Modeler::Fr
   return out;
 }
 
-// The answer as text: a broken byte in it (a path, another program's name) must not take the program down.
-std::string answerText(const json& answer) { return answer.dump(-1, ' ', false, json::error_handler_t::replace); }
-
 std::string commandName(const json& request) {
   if (!request.is_object() || !request.contains("command") || !request["command"].is_string()) return {};
   return request["command"].get<std::string>();
@@ -13107,7 +13192,14 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
     if (e.name == name) return e.effect;
   }
   for (const CommandDef& def : commands()) {
-    if (name == def.name) return builtinEffect(name);
+    if (name != def.name) continue;
+    // Lane mcpgap1: every other command with a 'preview' too (trim, stretch, intersect_faces, ...): asked for, it only reads. And
+    // the two that read themselves when nothing is given.
+    const json a = request.value("args", json::object());
+    if (a.is_object() && a.contains("preview") && a["preview"] == true && json::parse(def.schema)["properties"].contains("preview")) return Effect::Read;
+    if (name == "permit_intake_review" && a.is_object() && a.contains("folder")) return Effect::ExternalIo;
+    if ((name == "other_laws" || name == "set_drawing_pen") && a.is_object() && a.empty()) return Effect::Read;
+    return builtinEffect(name);
   }
   if (name == "describe" || name == "preview" || name == "find_commands") return Effect::Read;
   return Effect::ModelWrite;
@@ -13182,13 +13274,17 @@ std::string CommandApi::schemaJson() const {
                    "step is reverted. A string \"$N.field\" in a later step is replaced by that field of "
                    "step N's result (1-based), e.g. \"$1.id\" or \"$2.ids.0\". A step here needs no preview call of its own and no "
                    "expected_revision (generate_frame, generate_foundation): a whole house can be one batch. 'brief': true answers short: "
-                   "ids, numbers and every warning of each step, the long lists by their size ('left_out')."},
+                   "ids, numbers and every warning of each step, the long lists by their size ('left_out'). "
+                   "'inside': the id of a group or of a component's placement: the steps are done inside it, as a person who opened it by a double "
+                   "click: what they make goes in, and a component's edit reaches every placement of it. A component's objects have their ids only "
+                   "inside: 'inside' with commands [] reads them ('inside' of the answer: id, name) and changes nothing."},
                   {"input_schema",
                    {{"type", "object"},
                     {"properties",
                      {{"commands", {{"type", "array"}, {"items", {{"type", "object"}}}}},
                       {"name", {{"type", "string"}}},
                       {"atomic", {{"type", "boolean"}}},
+                      {"inside", {{"type", "string"}}},
                       {"brief", {{"type", "boolean"}}},
                       {"expected_revision", {{"type", "integer"}}}}},
                     {"required", {"commands"}}}}});
@@ -13251,9 +13347,19 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"set_display",
        "The display (docs/81_realistic_display): 'realistic' (materials' metallic / roughness, the sun of "
        "get_sun / set_sun, shadows) or the CAD display; 'edges' (faces' outlines in the realistic display); "
-       "'shadows_on_ground'. Omitted keys stay. Returns all three. Display only, not saved in the model.",
+       "'shadows_on_ground'; 'shaded' (false: lines only); 'xray' (see through, and snap to points behind); 'wall_colors' (a "
+       "plan's walls by kind: outer, partition, bearing; the screen only, never the drawings); 'all_plan_labels' (every name "
+       "in a plan seen from afar); 'hide_storeys_below' (in a plan, what is under the storey is not shown); 'storey' (a level's "
+       "name or id from get_levels: 3D shows that storey alone; null: all of them); 'overlay' (walls, columns, rooms, permit, height, fire: "
+       "the colours of the overlay command laid over the model on the screen, with their panel; null: off); 'clear_height_study': true takes the "
+       "height limits' trial off the view. Omitted keys stay; {} only reads. Returns every switch as it is now. Display "
+       "only, not saved in the model.",
        R"({"type": "object", "properties": {"realistic": {"type": "boolean"}, "edges": {"type": "boolean"},
-           "shadows_on_ground": {"type": "boolean"}}})",
+           "shadows_on_ground": {"type": "boolean"}, "shaded": {"type": "boolean"}, "xray": {"type": "boolean"},
+           "wall_colors": {"type": "boolean"}, "all_plan_labels": {"type": "boolean"},
+           "hide_storeys_below": {"type": "boolean"}, "storey": {"type": ["string", "null"]},
+           "overlay": {"enum": ["walls", "columns", "rooms", "permit", "height", "fire", null]},
+           "clear_height_study": {"type": "boolean"}}})",
        nullptr, Effect::ViewWrite},
       // Lane snaps (docs/lanes/snaps.md): which kinds of inference the app's drawing tools snap to (as AutoCAD's
       // object snaps), the same switches as the status bar's スナップ button; an app setting, kept on this PC.
@@ -13278,17 +13384,19 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "app's own under the temporary folder (emptied each time). Returns the paths, each sheet's number, name, "
        "paper and notes (e.g. does not fit), and the set's notes. 'sheet' (a number such as A-15, the 1-based "
        "index, or the drawing's name such as 断熱範囲図（1FL）) also returns that sheet's picture; with 'texts': true, "
-       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan', 'combine_views' and 'purpose' (all / submit / keep / construction) as in export_drawing_set. With a vicinity "
+       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan', 'combine_views' and 'purpose' (all / submit / keep / construction) as in export_drawing_set; so is 'height_evidence' (the height limits' section and tables added to the set). With a vicinity "
        "map set, its tiles come from 国土地理院 (cache, else fetched), as the File menu does.",
        R"({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]},
            "texts": {"type": "boolean"}, "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"},
            "purpose": {"enum": ["all", "submit", "keep", "construction"]},
+           "height_evidence": {"type": ["boolean", "object"], "properties": {"part": {"type": "string"},
+             "section": {"type": "boolean"}, "road_z": {"type": "number"}}},
            "scale": {"type": "number"}, "paper": {"enum": ["A3", "A2", "auto"]}, "project": {"type": "string"},
            "pdf": {"type": "boolean"}}})",
        nullptr, Effect::Read},
       {"capture_window",
        "docs/241: a picture of the app as the user sees it. 'window': main (default: the whole main window with "
-       "its panels) or one of project_outline, spec_inputs, finish_materials, energy_route, vicinity_map, equipment, insulation (needs walls / "
+       "its panels) or one of project_outline, spec_inputs, finish_materials, standard_specs, energy_route, vicinity_map, equipment, insulation (needs walls / "
        "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, site_drainage, site_fence, "
        "site_markers, site_passage, exterior_works, site_height_conditions, site_ordinance / district_plan ('part'), road_zones, "
        "shadow_conditions, seismic_load, plumbing, energy_documents, energy_web, energy_house, roof_parts / roof_members ('id' a roof), sash / "
@@ -13346,7 +13454,9 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"ui_tool",
        "docs/252, the AI on this PC only: choose a drawing tool as a person would ('tool': select, line, rectangle, "
        "push_pull, move, rotate, offset, measure, circle, paint, eraser, arc, dimension, text, section, polygon, scale, "
-       "wall, slab, opening, member, room, roof, stair, door_swing, site_north, fixture, fence, pile, edge_point, trim, mirror, array, stretch).",
+       "wall, slab, opening, member, room, roof, stair, door_swing, site_north, device, light, fixture, furnishing, pipe_run, "
+       "fence, exterior, pile, edge_point, trim, mirror, array, stretch, curve, revolve, follow_me, sweep2, edge_surface, patch, "
+       "fillet, chamfer, shell, protractor, rotated_rectangle, work_axis).",
        R"({"type": "object", "properties": {"tool": {"type": "string"}}, "required": ["tool"]})", nullptr, Effect::ViewWrite},
       {"ui_view_click",
        "docs/252, the AI on this PC only: click in the 3D view at model points as the view shows them now ('at' "
