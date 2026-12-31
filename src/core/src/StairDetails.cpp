@@ -370,22 +370,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       const double du = rightA + 12.0 * kMm - (*b->spec.window)[0] + 12.0 * kMm, dv = bottomA - (*b->spec.window)[1];
       b->sheet.move(du, dv);
       all.append(std::move(b->sheet));
-      std::vector<draw::Item*> letters;  // further out than the first's
-      for (draw::Item& i : key)
-        if (i.kind == draw::Item::Kind::Text && i.text == "b") letters.push_back(&i);
-      if (letters.size() == 2 && letters[0]->points.front().Distance(letters[1]->points.front()) > 1) {
-        const gp_Vec2d out = gp_Vec2d(letters[0]->points.front(), letters[1]->points.front()).Normalized() * 3.0;
-        letters[0]->points.front().Translate(-out), letters[1]->points.front().Translate(out);
-      }
-      for (draw::Item& i : key) {  // the walls are there already: its own marks only
-        const bool same = std::any_of(drawn.view.keyPlan.begin(), drawn.view.keyPlan.end(), [&](const draw::Item& q) {
-          if (q.kind != i.kind || q.text != i.text || q.points.size() != i.points.size()) return false;
-          for (std::size_t n = 0; n < q.points.size(); ++n)
-            if (q.points[n].Distance(i.points[n]) > 1e-6) return false;
-          return true;
-        });
-        if (!same) drawn.view.keyPlan.push_back(std::move(i));
-      }
+      joinKeyPlans(drawn.view, std::move(key));
     }
     std::vector<std::string> notes = std::move(drawn.view.calculationNotes);
     drawn.view.calculationNotes.clear();

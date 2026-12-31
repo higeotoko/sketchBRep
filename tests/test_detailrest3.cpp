@@ -99,7 +99,7 @@ TEST_F(DetailRest3Door, WhatIsNotGivenIsSaidAndWhatIsIsDrawn) {
   ASSERT_TRUE(give(json::object()).value("ok", false));
   const double plain = lowest("leaf");
   std::string said = door();
-  for (const char* row : {"戸の下のすき間=未入力", "敷居・沓摺=未入力", "ケーシング=未入力"}) EXPECT_TRUE(has(said, row)) << said;
+  for (const char* row : {"戸の下のすき間=標準（図のとおり）", "敷居・沓摺=なし（標準）", "ケーシング=標準（図のとおり）"}) EXPECT_TRUE(has(said, row)) << said;
   const json r = give({{"frame_material", "スプルス"}, {"undercut", 10}, {"threshold", "kutsuzuri"}, {"threshold_height", 5}, {"threshold_width", 120},
                        {"casing", "yes"}, {"casing_width", 60}, {"casing_thickness", 12}});
   ASSERT_TRUE(r.value("ok", false)) << r.dump();
