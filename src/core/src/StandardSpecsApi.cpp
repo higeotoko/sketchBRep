@@ -41,6 +41,7 @@ json openJson(const doc::StandardOpen& o) {
   if (!o.window.empty()) j["window"] = o.window;
   if (!o.command.empty()) j["command"] = o.command;
   if (!o.why.empty()) j["why"] = o.why;
+  if (!o.now.empty()) j["now"] = o.now;
   if (!others.empty()) j["not_usable"] = std::move(others);
   return j;
 }
@@ -51,11 +52,10 @@ json listJson(const std::vector<doc::StandardOpen>& all) {
 }
 json marksJson(const doc::Document& document) {
   json out = json::array();
-  const auto problems = doc::standardMarkProblems(document);
   for (const doc::StandardMark& m : doc::standardMarks(document)) {
     out.push_back({{"field", m.field}, {"value", m.value}, {"row", m.row}, {"source", m.source + " " + m.at}, {"url", m.url}, {"standing", m.standing}});
     if (m.of > 1) out.back()["places"] = m.places, out.back()["of"] = m.of;
-    if (const auto p = problems.find(m.field); p != problems.end()) out.back()["problem"] = p->second;
+    if (!m.problem.empty()) out.back()["problem"] = m.problem;
   }
   return out;
 }
@@ -78,7 +78,7 @@ json counts(const std::vector<doc::StandardOpen>& open) {
 json list(const doc::Document& document, const json& args) {
   const auto set = setOf(document, args);
   const auto open = doc::standardOpenInputs(document, set);
-  return {{"open", listJson(open)}, {"counts", counts(open)}, {"extras", listJson(doc::standardExtras(document, open))}, {"standards_in", marksJson(document)}};
+  return {{"open", listJson(open)}, {"counts", counts(open)}, {"extras", listJson(doc::standardExtras(document, open))}, {"again", listJson(doc::standardAgain(document))}, {"standards_in", marksJson(document)}};
 }
 
 json apply(doc::Modeler& m, const json& args) {
@@ -89,7 +89,7 @@ json apply(doc::Modeler& m, const json& args) {
     if (!args.at("items").is_array()) throw std::runtime_error("'items': [{row, field}]");
     for (const json& i : args.at("items")) {
       if (!i.is_object() || !i.contains("row") || !i.at("row").is_string()) throw std::runtime_error("items の各行に row（standard_specs の choices の row）が要ります");
-      doc::StandardPick p{i.value("field", std::string()), i.at("row").get<std::string>()};
+      doc::StandardPick p{i.value("field", std::string()), i.at("row").get<std::string>(), i.value("replace", false)};
       if (p.field.empty())
         for (const doc::StandardRow& r : doc::standardSpecs().rows)
           if (r.id == p.row) p.field = r.into;
@@ -113,7 +113,7 @@ json apply(doc::Modeler& m, const json& args) {
   json applied = json::array();
   for (const doc::StandardMark& mark : doc::standardMarks(m.document()))
     for (const doc::StandardPick& p : picks)
-      if ((p.field == mark.field || p.field == mark.field.substr(0, mark.field.find('#'))) && !before.count(mark.field) && given.insert(mark.field).second) {
+      if ((p.field == mark.field || p.field == mark.field.substr(0, mark.field.find('#'))) && (!before.count(mark.field) || (p.again && mark.row == p.row)) && given.insert(mark.field).second) {
         applied.push_back({{"field", mark.field}, {"label", doc::standardFieldLabel(m.document(), mark.field)}, {"value", mark.value}, {"row", mark.row},
                            {"source", mark.source + " " + mark.at}, {"url", mark.url}, {"standing", mark.standing}});
       }

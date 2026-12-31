@@ -648,7 +648,7 @@ const json& workOrder() {
 {"title": "荷重・風・壁量・耐力壁", "commands": ["set_load_inputs", "load_inputs", "structure_assist", "set_wall_calculation", "layout_bearing_walls", "add_bearing_walls", "fit_bearing_walls", "check_wall_quantity", "column_table", "check_structure"],
  "how": ["set_wall_calculation {from_model: true, inputs: {co_designated, wind_coefficient_cm_m2}} が、階・平面の範囲・見付面積・高さをモデルから入れる。人に聞く値は答えの to_give。",
          "重さは set_load_inputs {suggested: true, parts: {floor, floor_upper}}：壁・天井の層に合う候補を入れ、選んだ行を filled で返す（人に見せる）。床の行は人が選ぶ。入れると、階の床面積に乗ずる数値 Lw がモデルから出る。",
-         "柱の小径の Wd は、set_load_inputs の後の set_wall_calculation {from_model: true} が入れる（床の積載は令85条の表（ろ）1,300 N/m² に直した重さ ÷ 床面積。式は wd_source）。自分の値がある時は floors の wd_n_m2 と wd_source。",
+         "柱の小径の Wd は、set_load_inputs の後の set_wall_calculation {from_model: true} が入れる（床の積載は令85条の表（ろ）1,300 N/m² に直した重さ ÷ 床面積。式は wd_source。weight_kn を直に入れた時も同じに直す。weight_kn は地震用（（は）600）のまま入れる。店舗・事務室・車庫などの室はその行の値、読めない用途は未評価）。自分の値がある時は floors の wd_n_m2 と wd_source。",
          "見付面積は呼んだ時の形の値。後で庇・ポーチ・バルコニー・屋根を変えたら、set_wall_calculation {from_model: true} をもう 1 回呼ぶ（入れた値と壁は残る）。",
          "耐力壁は layout_bearing_walls {} が、空いている壁の区間から、壁量と四分割法が足りる配置をまとめて考える（まず見るだけ。apply を足すと入る）。使う耐力壁の種類（筋かい・面材）は人が決めるので、outer・inner で渡すか、答えの to_confirm を人に見せる。",
          "1 か所ずつ決める時は add_bearing_walls 1 回でまとめて。通りの名前は X1/Y3 の形。どちらも基礎は作り直される。",

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "ExteriorSectionCells.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ExteriorWorks.h"
@@ -22,7 +23,7 @@ draw::MarkOf materialOf(const std::string& words) {
   const auto has = [&](const char* w) { return words.find(w) != std::string::npos; };
   if (has("砕石") || has("割栗") || has("割ぐり") || has("クラッシャ")) return draw::MarkOf::Gravel;
   if (has("コンクリート") && !has("ブロック") && !has("平板") && !has("アスファルト"))
-    return has("鉄筋") || has("メッシュ") || has("金網") ? draw::MarkOf::Concrete : draw::MarkOf::PlainConcrete;
+    return concreteByName(words);
   return draw::finishMarkOf(words);
 }
 

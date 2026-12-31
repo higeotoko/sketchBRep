@@ -58,6 +58,8 @@ bool woodJointBow(const std::string& words);                // 鎌継ぎ
 bool woodJointTail(const std::string& words, bool splice);  // 蟻継ぎ; not a splice: 蟻掛け
 // The fields this kind has and that are empty (a 鎌継ぎ has no 蟻): what is still open once the group is begun.
 bool woodJointAsked(const Document& document, const std::string& key);
+// Whether a size of a splice of the kind `words` tells is still not given (a kind with none here: no).
+bool woodJointSizesOpen(const Document& document, const std::string& group, const std::string& words);
 // Of a depth in words (「男木のせいの 2/3 程度」, 「80」), mm for a member this deep.
 std::optional<double> woodJointDepth(const std::string& words, double member);
 

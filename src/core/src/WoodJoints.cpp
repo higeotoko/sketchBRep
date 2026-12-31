@@ -219,6 +219,13 @@ bool woodJointAsked(const Document& document, const std::string& key) {
   return f && woodJointsOf(document).words(key).empty() && ofKind(*f, woodJointKind(document, f->group).words);
 }
 
+bool woodJointSizesOpen(const Document& document, const std::string& group, const std::string& words) {
+  const WoodJoints joints = woodJointsOf(document);
+  return std::any_of(woodJointFields().begin(), woodJointFields().end(), [&](const WoodJointField& f) {
+    return f.group == group && !ends(f.key, "_kind") && !ends(f.key, "_upper") && ofKind(f, words) && joints.words(f.key).empty();
+  });
+}
+
 std::optional<double> woodJointDepth(const std::string& words, double member) {
   if (const auto whole = numberOf(words)) return *whole > 0 && *whole < member ? whole : std::nullopt;
   const auto slash = words.find('/');

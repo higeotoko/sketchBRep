@@ -74,6 +74,7 @@ struct StandardMark {
   // Lane stdspec3: a foundation's input is of several places (each plan, each 人通口 given by hand): the mark is of those the row was put in
   // and that still have it (`value`: theirs), `places` of all `of`. A place a person filled is not in it. Another input: 0 of 0.
   int places = 0, of = 0;
+  std::string problem = {};  // why its condition is gone (standardMarkProblems), of these places: those that still fit are a mark of their own
 };
 std::vector<StandardMark> standardMarks(const Document& document);
 // docs/lanes/codereview17.md: of those marks, the ones whose condition the model no longer fits (another grade, strength, depth of digging, a
@@ -85,6 +86,7 @@ std::string standardPaperNote(const Document& document);
 
 struct StandardPick {
   std::string field, row;
+  bool again = false;  // docs/lanes/codereview17.md: over the value a standard put in before, when its condition is gone (standardAgain); never a person's
 };
 // A row that is times the bar goes in as mm (人通口). An input of several objects goes in where it is empty, the others stay.
 // Puts the picked rows in, all or none, in one undo step. Refused: an unknown field or row, a row of another field, one that
@@ -106,12 +108,16 @@ struct StandardOpen {
   std::vector<std::string> sheets;  // their numbers
   std::string field, label, window, screen, command, item;  // where it is typed ("": no place known)
   std::string state;                // standard (one row) / choose (several, or one with a `confirm`) / person (no row can be used)
-  std::string why;                  // person: what decides it
+  std::string why;                  // person: what decides it; standardAgain: what is another than when it was put in
+  std::string now;                  // standardAgain: the value it has
   std::vector<StandardChoice> choices;  // every row of the input, those that can be used first; the law's minimum last
   int usable() const;
 };
 // Of the set's openInputs, by the kinds of drawings, in the set's order.
 std::vector<StandardOpen> standardOpenInputs(const Document& document, const DrawingSet& set, const StandardTable& table = standardSpecs());
+// docs/lanes/codereview17.md: the values put in from a standard whose condition is gone (standardMarkProblems), each with the rows that fit now:
+// for a person to choose again (StandardPick::again).
+std::vector<StandardOpen> standardAgain(const Document& document, const StandardTable& table = standardSpecs());
 // The empty inputs with a row that no sheet says 未入力 of (written on the sheets only when given: 清掃, 塗装 ...).
 std::vector<StandardOpen> standardExtras(const Document& document, const std::vector<StandardOpen>& open,
                                          const StandardTable& table = standardSpecs());

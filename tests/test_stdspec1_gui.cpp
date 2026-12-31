@@ -132,6 +132,56 @@ class StdSpec1Gui : public QObject {
     QCOMPARE(m.history().undoCount(), steps);
   }
 
+  // docs/lanes/codereview17.md: a value put in under a condition the model no longer fits is shown first, with why; it changes only
+  // when it is checked and put in, in one undo step.
+  void aStandardWhoseConditionIsGoneIsChosenAgain() {
+    app::MainWindow w;
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const json f = ok(api, "generate_frame", {{"inputs", {{"x_bays", 4}, {"y_bays", 4}, {"storeys", 1}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
+    const json made = ok(api, "generate_foundation", {{"inputs", {{"type", "mat"}, {"frame", f.at("frame")}, {"rebar", {{"top", {{"bar", "D13"}}}, {"grade", "SD295"}, {"concrete_fc", 24}}}}},
+                                                       {"preview", false}, {"expected_revision", m.history().revision()}});
+    QVERIFY(doc::applyStandards(m, {{"foundation_rebar.lap", "lap-hgm"}}));
+    ok(api, "generate_foundation", {{"replace", made.at("foundation")}, {"inputs", {{"rebar", {{"top", {{"bar", "D13"}}}, {"grade", "SD345"}, {"concrete_fc", 21}, {"lap", 40}}}}},
+                                    {"preview", false}, {"expected_revision", m.history().revision()}});
+    const auto value = [&] { return QString::fromStdString(doc::standardFieldValue(m.document(), "foundation_rebar.lap")); };
+    const auto steps = m.history().undoCount();
+    QString first, what, why, shown, wrong, before;
+    bool gone = false;
+    int all = -1;
+    whenDialog(&w, QStringLiteral("standardSpecsDialog"), [&](QDialog* d) {
+      auto* tree = d->findChild<QTreeWidget*>(QStringLiteral("standardSpecsTree"));
+      if (tree->topLevelItemCount() == 0 || tree->topLevelItem(0)->childCount() == 0) return void(wrong = QStringLiteral("an empty list"));
+      first = tree->topLevelItem(0)->text(0);
+      auto* item = tree->topLevelItem(0)->child(0);
+      what = item->text(0), shown = item->text(2), why = item->text(3);
+      if (item->checkState(0) != Qt::Unchecked) wrong = QStringLiteral("checked without the person");
+      d->findChild<QPushButton*>(QStringLiteral("standardSpecsCheckAll"))->click();
+      all = item->checkState(0) == Qt::Checked;
+      for (int g = 0; g < tree->topLevelItemCount(); ++g)
+        for (int i = 0; i < tree->topLevelItem(g)->childCount(); ++i)
+          if (tree->topLevelItem(g)->child(i)->checkState(0) == Qt::Checked) tree->topLevelItem(g)->child(i)->setCheckState(0, Qt::Unchecked);
+      before = value();
+      item->setCheckState(0, Qt::Checked);
+      if (const QString shot = qEnvironmentVariable("SBR_STDSPEC_SHOT2"); !shot.isEmpty()) d->grab().save(shot);
+      d->findChild<QPushButton*>(QStringLiteral("standardSpecsApply"))->click();
+      gone = tree->topLevelItemCount() == 0 || !tree->topLevelItem(0)->text(0).contains(QStringLiteral("要確認"));
+    });
+    w.findChild<QAction*>(QStringLiteral("standardSpecsAction"))->trigger();
+    QCOMPARE(wrong, QString());
+    QVERIFY2(first.contains(QStringLiteral("要確認")), qPrintable(first));
+    QVERIFY2(what.contains(QStringLiteral("重ね")), qPrintable(what));
+    QVERIFY2(shown.contains(QStringLiteral("40")) && shown.contains(QStringLiteral("45")), qPrintable(shown));
+    QVERIFY2(why.contains(QStringLiteral("SD345")), qPrintable(why));
+    QCOMPARE(all, 0);
+    QCOMPARE(before, QStringLiteral("40"));
+    QCOMPARE(value(), QStringLiteral("45"));
+    QVERIFY(gone);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    m.history().undo();
+    QCOMPARE(value(), QStringLiteral("40"));
+  }
+
   void theStructuresFieldsHaveTheNamesTheWindowOpensAt() {
     app::MainWindow w;
     QStringList missing;

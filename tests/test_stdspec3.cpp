@@ -189,6 +189,76 @@ TEST_F(StdSpec3, TheSpecificationsPaperIsOfTheStandardsItems) {
   EXPECT_TRUE(has(paper(), "人が入れた")) << paper();
 }
 
+// Of three 人通口 the bar of one is changed: it alone is asked about and put in again. Beside it the standard's own that still fits, and the
+// figure a person typed, which is the same as the standard's, stay.
+TEST_F(StdSpec3, OnlyThePlaceWhoseConditionIsGoneIsPutInAgain) {
+  const std::string extend = "foundation_passage.extend";
+  foundation({{"type", "mat"}, {"passages", json::array({{{"at", {3 * M, 0.5 * M}}, {"reinforcement", {{"bar", "D13"}}}}, {{"at", {3 * M, 2 * M}}, {"reinforcement", {{"bar", "D13"}}}},
+                                                         {{"at", {3 * M, 3.5 * M}}, {"reinforcement", {{"bar", "D13"}, {"extend", 520}}}}})}});
+  ASSERT_TRUE(doc::applyStandards(m, {{extend, "passage-extend-hgm"}}));
+  const auto lengths = [&] {
+    std::vector<double> out;
+    const json at = inputs().at("passages");
+    for (const json& p : at) out.push_back(p.at("reinforcement").at("extend").get<double>());
+    return out;
+  };
+  ASSERT_EQ(lengths(), (std::vector<double>{520, 520, 520}));
+  EXPECT_TRUE(ok("standard_specs").at("again").empty());
+  json at = inputs().at("passages");
+  at[0]["reinforcement"]["bar"] = "D16", at[2]["reinforcement"]["bar"] = "D16";  // the person's too: their own length is not the standard's to ask about
+  change({{"passages", at}});
+  const json again = ok("standard_specs").at("again");
+  ASSERT_EQ(again.size(), 1u) << again.dump();
+  EXPECT_EQ(again[0].at("now"), "520");
+  EXPECT_EQ(again[0].at("where")[0], "3 か所のうち 1 か所") << again.dump();
+  ASSERT_EQ(again[0].at("where").size(), 2u) << again.dump();
+  draw::Table t;  // the drawings tell the two apart
+  t.rows = {{"人通口の横筋", "D13", "開口の両側へ 520"}};
+  doc::noteStandardValues(m.document(), t);
+  ASSERT_EQ(t.notes.size(), 1u);
+  EXPECT_TRUE(has(t.notes[0], "標準の仕様による値：") && has(t.notes[0], "要確認：")) << t.notes[0];
+  const auto steps = m.history().undoCount();
+  ok("apply_standard_specs", {{"items", json::array({{{"field", extend}, {"row", "passage-extend-hgm"}, {"replace", true}}})}, {"left", false}});
+  EXPECT_EQ(m.history().undoCount(), steps + 1);
+  EXPECT_EQ(lengths(), (std::vector<double>{640, 520, 520}));
+  EXPECT_TRUE(doc::standardMarkProblems(m.document()).empty());
+  const auto now = doc::standardMarks(m.document());
+  const auto mark = std::find_if(now.begin(), now.end(), [&](const doc::StandardMark& k) { return k.field == extend; });
+  ASSERT_NE(mark, now.end());
+  EXPECT_EQ(mark->places, 2);
+  EXPECT_EQ(mark->of, 3);
+  m.history().undo();
+  EXPECT_EQ(lengths(), (std::vector<double>{520, 520, 520}));
+  EXPECT_EQ(doc::standardMarkProblems(m.document()).size(), 1u);
+}
+
+// Two foundations of another strength each: the row has to fit the one whose condition is gone, not both.
+TEST_F(StdSpec3, APlanIsPutInAgainByItsOwnStrength) {
+  foundation({{"type", "mat"}, {"rebar", {{"top", {{"bar", "D13"}}}, {"grade", "SD295"}, {"concrete_fc", 24}, {"lap", 40}}}});
+  doc::Object second = *m.document().find(plan());  // as a copied foundation has it
+  const std::string first = plan();
+  second.id = "second-foundation";
+  m.document().insert(std::move(second));
+  ASSERT_EQ(plan(), first);
+  const json put = {{"value", "40"}, {"row", "lap-hgm"}, {"source", "本 1"}, {"at", "1 頁"}, {"url", "https://example.com/"}, {"standing", "association"}};
+  json whole = put;
+  whole["places"] = {{first, put}, {"second-foundation", put}};
+  keep({{"foundation_rebar.lap", whole}});
+  EXPECT_TRUE(doc::standardMarkProblems(m.document()).empty());
+  json now = inputs().at("rebar");
+  now["grade"] = "SD345", now["concrete_fc"] = 21;
+  change({{"rebar", now}});
+  const auto again = doc::standardAgain(m.document());
+  ASSERT_EQ(again.size(), 1u);
+  EXPECT_EQ(again[0].where, (std::vector<std::string>{"2 か所のうち 1 か所"}));
+  ASSERT_EQ(again[0].usable(), 1) << again[0].why;
+  EXPECT_EQ(again[0].choices[0].row.id, "lap-sd345-fc21-kokyo-r7");
+  ASSERT_TRUE(doc::applyStandards(m, {{"foundation_rebar.lap", "lap-sd345-fc21-kokyo-r7", true}}));
+  EXPECT_EQ(inputs().at("rebar").at("lap"), 45);
+  EXPECT_TRUE(doc::standardMarkProblems(m.document()).empty());
+  EXPECT_EQ(marks("foundation_rebar.lap").size(), 2u);  // each plan its own row
+}
+
 // ---- the timber joints as they are cut
 namespace {
 struct WoodJoints3 : StdSpec3 {
@@ -359,4 +429,29 @@ TEST(WoodJointDepth3, AFractionOrAFigure) {
   EXPECT_FALSE(doc::woodJointDepth("130", 120));
   EXPECT_FALSE(doc::woodJointDepth("55 mm 以上", 120));
   EXPECT_FALSE(doc::woodJointDepth("3/2", 120));
+}
+
+// A splice chosen for the members alone is told by its name on the plan; what is left is its sizes.
+TEST_F(WoodJoints3, ThePlanTellsTheSpliceChosenForTheMembers) {
+  foundation({{"type", "mat"}});
+  const auto plan = [&] {
+    draw::ViewSpec spec = *draw::framingView(m.document(), "foundation", "", false, {});
+    spec.paperScale = 50, spec.workInFull = true;
+    const auto view = draw::makeView(m.document(), spec);
+    std::string out;
+    if (view)
+      for (const std::string& n : view->calculationNotes) out += n + "\n";
+    return out;
+  };
+  const std::string before = plan();
+  ASSERT_TRUE(has(before, "継手（▽）の位置")) << before;
+  EXPECT_TRUE(has(before, "継手の形は 未入力")) << before;
+  ok("set_frame_joints", {{"input", {{"roles", {{"sill", {{"spec", "koshikake_kama_bolt"}}}}}}}});
+  std::string now = plan();
+  EXPECT_FALSE(has(now, "継手の形は 未入力")) << now;
+  EXPECT_TRUE(has(now, "土台の継手は 腰掛け鎌継ぎ＋ボルト締（座金つき）（部材に選んだ継手）。土台の継手の寸法は 未入力。")) << now;
+  ok("set_wood_joints", {{"values", {{"sill_splice_neck", 60}, {"sill_splice_head", 60}, {"sill_splice_seat", 15}, {"sill_splice_depth", "80"}}}, {"sources", {{"sill_splice", "架空の加工図"}}}});
+  now = plan();
+  EXPECT_TRUE(has(now, "（部材に選んだ継手）。")) << now;
+  EXPECT_FALSE(has(now, "土台の継手の寸法")) << now;
 }

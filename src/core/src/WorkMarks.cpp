@@ -39,6 +39,7 @@
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/WoodJoints.h"  // lane stdspec3
+#include "sbr/FrameJoints.h"
 
 namespace sbr::doc {
 namespace {
@@ -263,6 +264,10 @@ double fromAxis(const std::vector<double>& axes, double at) {
 void addJointPlaces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s, const std::set<std::string>& kinds, bool anyTag) {
   std::map<long long, std::set<std::string>> by;  // the distance from the nearest grid line -> the places
   std::map<long long, int> count;
+  // The splice chosen for each member (set_frame_joints), and how many of the plan's joints have it; "" none.
+  std::map<std::string, int> chosen;
+  const bool any = !document.settings().frameJoints.empty();
+  const json rows = any ? construction::jointSpecs(document) : json(), input = any ? construction::frameJointsInput(document) : json();
   for (const auto& [id, points] : jointsInMembers(document)) {
     const Object* o = document.find(id);
     if (!o || !kinds.count(attr(*o, "kind"))) continue;
@@ -272,13 +277,15 @@ void addJointPlaces(const Document& document, const ViewSpec& spec, View& view, 
     const gp_Pnt2d p = s.uv(b->x0, b->y0, b->z1), q = s.uv(b->x1, b->y1, b->z1);
     const int family = std::abs(q.X() - p.X()) >= std::abs(q.Y() - p.Y()) ? 0 : 1;
     const double across = family == 0 ? (p.Y() + q.Y()) / 2 : (p.X() + q.X()) / 2;
+    const auto choice = any ? construction::jointChoice(rows, input, construction::memberJointKey(*o), attr(*o, "kind"), "splice") : std::nullopt;
+    const std::string splice = choice && choice->entry.value("use", std::string()) == "splice" ? choice->entry.value("name", std::string()) : std::string();
     for (const gp_Pnt& j : points) {
       const gp_Pnt2d c = s.uv(j.X(), j.Y(), j.Z());
       if (!s.here(c) || s.axes(family).empty()) continue;
       const double along = family == 0 ? c.X() : c.Y();
       const long long d = std::llround(fromAxis(s.axes(family), along));
       by[d].insert(s.nameAt(1 - family, across) + " 通りの " + s.nameAt(family, along));
-      ++count[d];
+      ++count[d], ++chosen[splice];
     }
   }
   if (by.empty()) return;
@@ -289,9 +296,32 @@ void addJointPlaces(const Document& document, const ViewSpec& spec, View& view, 
     if (d != most) others.insert(others.end(), places.begin(), places.end());
   if (!others.empty()) note += "。ほか：" + joinedWords(others, 24);
   // the sills' bolts are put past the joint on the later piece (ConstructionFrame.cpp): it is the 上木; the beams' is not decided
-  const std::string form = woodJointsOf(document).words(anyTag ? "sill_splice_kind" : "beam_splice_kind"), upper = woodJointsOf(document).words("beam_splice_upper");  // lane stdspec3
-  std::string how = anyTag ? "。継手から 200 の所に M12 がある側の材が上木。" : upper.empty() ? "。" : "。上木は " + upper + "。";
-  how += form.empty() ? !anyTag && upper.empty() ? "継手の形・上木と下木の別は 未入力。" : "継手の形は 未入力。" : (anyTag ? "土台の継手は " : "梁の継手は ") + form + (!anyTag && upper.empty() ? "。上木と下木の別は 未入力。" : "。");
+  // Lane stdspec3: the kind given for the building, else the members' own, else the specifications' words; then what is still open of it.
+  const char* group = anyTag ? "sill_splice" : "beam_splice";
+  const std::string name = anyTag ? "土台の継手" : "梁の継手", upper = woodJointsOf(document).words("beam_splice_upper");
+  const WoodJointKind kind = woodJointKind(document, group);
+  const int without = chosen.count("") ? chosen.at("") : 0;
+  chosen.erase("");
+  std::string how = anyTag ? "。継手から 200 の所に M12 がある側の材が上木。" : upper.empty() ? "。" : "。上木は " + upper + "。", form, open;
+  if (kind.from == "given") {
+    how += name + "は " + (form = kind.words) + "。";
+    if (!kind.conflict.empty()) how += "要確認：" + name + "の種類が違う。" + kind.conflict + "。";
+  } else if (!chosen.empty()) {
+    how += name + "は ";
+    for (const auto& [splice, places] : chosen) {
+      how += (form.empty() ? "" : "・") + splice + (chosen.size() > 1 || without > 0 ? " " + std::to_string(places) + " か所" : std::string());
+      form += (form.empty() ? "" : "・") + splice;
+    }
+    how += "（部材に選んだ継手）。";
+    if (without > 0) open = "ほか " + std::to_string(without) + " か所の継手の形";
+  } else if (kind.from == "specs") {
+    how += name + "は 構造の仕様「継手・仕口の構造方法」による。", form = kind.words;
+  } else {
+    open = "継手の形";
+  }
+  if (!form.empty() && woodJointSizesOpen(document, group, form)) open += (open.empty() ? "" : "・") + name + "の寸法";
+  if (!anyTag && upper.empty()) open += (open.empty() ? "" : "・") + std::string("上木と下木の別");
+  if (!open.empty()) how += open + "は 未入力。";
   view.calculationNotes.push_back(note + how);
 }
 

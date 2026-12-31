@@ -8835,7 +8835,8 @@ const std::vector<CommandDef>& commands() {
        "[{row, value, unit, source (name, edition, clause, page), url, read, standing (public_standard / association / manufacturer "
        "/ example), confirm (what the model cannot tell: ask the person), note}], not_usable (rows that do not fit here with 'problem'; law_minimum: the law's least, to compare "
        "with, never a recommendation)}], 'extras' (inputs written on the sheets only when given, with a row), 'standards_in' (the "
-       "values put in this way; 'problem': the model no longer fits the condition it was put in under, ask the person), 'counts'. 'purpose' construction (default) or submit. Makes that whole drawing set to look at: a minute or "
+       "values put in this way; 'problem': the model no longer fits the condition it was put in under, ask the person), 'again' (those values, as "
+       "'open' with 'now' the value in and 'why' what has changed: 'choices' fit now; put in with 'replace' only when the person says so), 'counts'. 'purpose' construction (default) or submit. Makes that whole drawing set to look at: a minute or "
        "two. Read only. Show the person the choices and their sources; put in with apply_standard_specs what they choose. A field "
        "'detail.<part>.<key>#<id>' is that object's (detail_inputs); foundation_passage.* are the 人通口 given by hand (figures times the "
        "bar go in as mm), foundation_deep.* the places dug down.",
@@ -8845,12 +8846,13 @@ const std::vector<CommandDef>& commands() {
        "Put standard specifications into the inputs that are empty: 'items' [{row}] (rows of standard_specs' choices, one for an "
        "input; 'id' or a field with #id: only that stair, balcony ..., else each that is empty) or 'all': true (every 未入力 with exactly "
        "one row that fits and nothing to confirm; the others are left to choose). All or none, one "
-       "undo step. Only when the person asked for standard values; never a value over one given. Each keeps a mark of its source: "
+       "undo step. Only when the person asked for standard values; never a value over one given. 'replace': true on an item: over the value a standard "
+       "put in before whose condition is gone (standard_specs' 'again'), never over a person's own; 'all' leaves those. Each keeps a mark of its source: "
        "the drawings' notes say 標準の仕様による値, and typing over it takes the mark away. Returns 'applied' [{field, label, "
        "value, row, source, url, standing}], 'left' (as standard_specs' open) and 'left_counts'. 'purpose' as standard_specs; 'left': "
        "false: without what is left (no drawing set made: at once).",
        SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
-               "row": {"type": "string"}, "field": {"type": "string"}, "id": {"type": "string"}}, "required": ["row"]}}, "all": {"type": "boolean"},
+               "row": {"type": "string"}, "field": {"type": "string"}, "id": {"type": "string"}, "replace": {"type": "boolean"}}, "required": ["row"]}}, "all": {"type": "boolean"},
                "purpose": {"enum": ["construction", "submit"]}, "left": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) { return standardspecs::apply(m, a); }},
       {"spec_inputs",  // docs/lanes/interior1.md
@@ -10210,7 +10212,8 @@ const std::vector<CommandDef>& commands() {
        "lw_cm_m2: the storey's 階の床面積に乗ずる数値 Lw given as it is - from the 表計算ツール or a 早見表 - with lw_source saying where "
        "it is from: used instead of working Lw out from weight_kn, and written as the person's value; weight_kn may then be left out; "
        "wd_n_m2: the storey's Wd (N/m2) for the 柱の小径 (告示1349号 第一) given as it is, with wd_source, used by the column "
-       "table instead of weight_kn / area_m2 and marked （入力）),"
+       "table instead of the one worked out and marked （入力）; without it Wd = (weight_kn + the upper floors' area x (令第85条の表（ろ） - （は）, "
+       "1300 - 600 N/m2 for a dwelling; the rooms' uses pick the row, an unreadable use = 未評価)) / area_m2: give weight_kn as the seismic one),"
        "column_size?:{route:notice|actual_load,ae_m2?,ae_source?,fc_row?|fc_n_mm2?+fc_source?} (lane colsize, docs/406 その 19: "
        "the 柱の小径 by 告示1349号 第一第1項 (notice, the default) or 第2項 (actual_load: 国住指第147号's buckling formula with Ae, "
        "the column's load-bearing area m2, with ae_source, and Fc N/mm2 - a 告示1452号 row id as beam_timber lists them, e.g. "
@@ -10251,7 +10254,7 @@ const std::vector<CommandDef>& commands() {
        "in 'specs'; column_n_values takes the parts as they are (brace_ratio, other_ratio, not capped). The earlier form, "
        "a custom table entry with brace:true and combined:{brace,other}, is still read. "
        "Lane wallsfirst2: 'from_model': true writes the floors itself (id, name, plan, wind_x_m2 and wind_y_m2 as structure_assist reads "
-       "them, no area_m2: the model's 法の床面積; wd_n_m2 for the 柱の小径 once set_load_inputs has the weights), height_m (the top above the level named GL) and input_basis, keeping the rest of what "
+       "them, no area_m2: the model's 法の床面積; wd_n_m2 for the 柱の小径, its floors' live load （ろ） of 令第85条, once set_load_inputs has the weights), height_m (the top above the level named GL) and input_basis, keeping the rest of what "
        "is there and the walls; 'inputs' then holds only what the model does not say (co_designated, wind_coefficient_cm_m2, ...) and "
        "wins over the model's. The answer's from_model lists what was read, to_give what only a person can say, and columns_too_thin the columns under 告示1349号's size once the weights are known. Call it "
        "again after the roof, a balcony or a porch changed. "
@@ -11471,7 +11474,7 @@ const std::vector<CommandDef>& commands() {
        "beam crossing over it 1-80 mm apart or in each other, no column there): generate_frame again. "
        "Lane worklist1 (construction_only; every distance and size taken is the drawing's guide, no law's nor maker's): outdoor_unit_meets (a 室外機・給湯器・"
        "メーター over a step, a porch, a ます's cover or a 竪樋), pipe_through_steps (a pipe in a porch's, a stair's or a balcony's body, or under a porch), "
-       "ceiling_light_framing (a downlight by a wall's or a post's face, or right under a beam): fit_devices or site_fit_fixes proposes where the device could go. "
+       "ceiling_light_framing (a downlight by a wall's or a post's face, or right under a beam): fit_devices or site_fit_fixes proposes where the device could go. slab_outline (docs/lanes/codereview17.md): a 耐圧盤 whose outline cannot be read, so that its corner bars are not drawn. "
        "Lane upperfloor1: lowered_floor_ceiling, _beam, _column, _brace, _wall, _stair, _pipe (what a lowered floor of the second storey meets). "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "

@@ -1,5 +1,6 @@
 // Lane rebarloft (docs/lanes/rebarloft.md): the rebar of a foundation plan and its 人通口. See FoundationRebar.h.
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationRebar.h"
 
@@ -656,7 +657,7 @@ BarDetail passageDetail(const Plan& plan, const json& p, double scale, double* w
   ink.line(Pen::Cut, P(-half, 0), P(half, 0), fromTop ? 0.25 : 0.5);
   if (!made.hole.empty()) ink.body(made.hole, draw::SectionInk::Material::None);
   for (const std::size_t k : made.open) ink.breakLine(made.concrete[k], made.concrete[(k + 1) % made.concrete.size()]);
-  ink.body(made.concrete, draw::SectionInk::Material::Concrete, made.open);
+  ink.body(made.concrete, concreteMark(foundationBarsGiven(in) || !made.bars.empty()), made.open);
   ink.groundMark(P(-half, -thick), P(half, -thick));
   ink.words(P(0, (o0 + o1) / 2 + (fromTop ? 0 : U(1))), "人通口 幅 " + fmt(2 * w) + "×高さ " + fmt(h), 1);
   names.push_back({P(half - U(10), -thick), plan.mat ? "耐圧盤" : "底盤"});

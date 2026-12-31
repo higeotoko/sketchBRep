@@ -1,6 +1,7 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/HouseWords.h"  // lane housefix2
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "sbr/ConstructionQuantity.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "LayerMarks.h"  // lane finishspec1
@@ -1564,21 +1565,9 @@ int hatchPattern(const std::string& name, const std::string& role, int filled = 
   if (detail && name.find("コンクリート") != std::string::npos) {  // lane marks1 (blocks, panels and forms are not)
     for (const char* word : {"ブロック", "パネル", "気泡", "型枠", "板"})
       if (name.find(word) != std::string::npos) return 0;
-    for (const char* word : {"捨て", "無筋", "防湿"})
-      if (name.find(word) != std::string::npos) return 8;
-    return 7;
+    return patternOf(doc::concreteByName(name));  // (codereview17: reinforced or plain only where it says so)
   }
   return 0;
-}
-// Lane marks1: the concrete a body of its own is made of (the foundation's, the porch's): 7 reinforced, 8 plain, or the earth filled in; 0 another body.
-int concretePatternOf(const doc::Object& o) {
-  const auto kind = o.attributes.find("kind");
-  if (kind == o.attributes.end()) return 0;
-  if (kind->second == "foundation_damp_proof") return 8;
-  if (kind->second == "foundation_earth_fill") return patternOf(MarkOf::Earth);
-  static const std::set<std::string> kReinforced = {"foundation_stem", "foundation_footing", "foundation_slab", "foundation_edge_footing", "foundation_ground_beam",
-                                                    "foundation_pad", "foundation_step", "foundation_post_footing", "foundation_terrace", "foundation_earth_floor", "porch"};
-  return kReinforced.count(kind->second) ? 7 : 0;
 }
 // Lane marks1: the marks that need 1:10 or larger: the sheets' lines and the finishes'.
 bool fineMark(int pattern) {
@@ -3549,7 +3538,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::vector<std::function<double(const gp_Pnt&)>> acrossSlopes;
         // Lane marks1: where the materials have their marks nothing is filled with grey (they are read in black and white).
         const bool markedCut = spec.hatchScale > 0.0 && (spec.kind == ViewKind::Section ? spec.hatchScale <= kMarkedScale : spec.kind == ViewKind::Plan && spec.hatchScale <= 20.0);
-        const int concrete = markedCut ? concretePatternOf(o) : 0;
+        const int concrete = markedCut ? patternOf(doc::concreteMarkOf(document, o)) : 0;
         const bool plainWall = plainWalls(spec) && o.attributes.count("kind") && o.attributes.at("kind") == "wall";
         if (spec.hatchScale > 0.0) {
           const bool detailHatch = spec.hatchScale <= 50.0 ||  // lane draw4: a detail's scale (1:50 or finer)
@@ -3687,7 +3676,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 for (HatchBand& b : drawnBands)
                   if (b.pattern == 3 || b.pattern == 6) b.pattern = 0;
               hatchFace(faceFill.front(), c0, cu, cv, drawnBands, spec.hatchScale, hatches, &spec, view.hatchPatterns);
-              if ((concrete == 7 || concrete == 8) && o.attributes.at("kind") != "porch") concreteCuts.push_back(faceFill.front().points);
+              if (concrete != 0 && concrete != patternOf(MarkOf::Earth) && o.attributes.at("kind") != "porch") concreteCuts.push_back(faceFill.front().points);
               // base503 (例題 7 軒の矩計図・浴室まわり: a white gap between the wall's foot at the FL and the 土台): the wall's body
               // starts at the FL, its 柱・間柱 stand on the 土台: that layer goes on down to it.
               if (const auto foot = studs && std::abs(cv) < 1e-9 && std::abs(cu) > 0.5 ? doc::Modeler::wallFootZ(document, o) : std::nullopt) {

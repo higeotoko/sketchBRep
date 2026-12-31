@@ -1,4 +1,5 @@
 // Lane refbuild6: reading and drawing the foundation dug down under a floor let down. See sbr/doc/FoundationDeep.h.
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationDeepWork.h"  // lane digdetail1
 #include "sbr/doc/FoundationStepPassage.h"
@@ -214,8 +215,9 @@ std::optional<BarDetail> foundationStepDetail(const Document& document, bool wor
     }
     if (seen > 1) notes.push_back("段差の人通口は、この壁の周りに " + std::to_string(seen) + " か所あります。ほかの所は「基礎の段差の人通口の表」によります。");
     for (const std::size_t k : made.open) ink.breakLine(loop[k], loop[(k + 1) % loop.size()]);
-    ink.body(loop, Mark::Concrete, made.open);
-    name(half - U(1.2), stemTop - (stemTop - base) / 3, "立上り（鉄筋コンクリート造）");
+    const Mark concrete = concreteMark(foundationBarsGiven(in) || !bars.bars.empty());
+    ink.body(loop, concrete, made.open);
+    name(half - U(1.2), stemTop - (stemTop - base) / 3, "立上り" + concreteWords(concrete));
     name(half - U(1.2), low + (base - low) * 0.6, "段差の壁");
     if (d->mat) {
       if (d->inner) {
