@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -20,6 +21,7 @@
 #include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/SashSection.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SmokeWindowless.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -198,4 +200,36 @@ TEST(CodeReview18, ATerraceSashStandsAtTheFloorInTheModelToo) {
   const auto sunk = reach("lixil-ew-sliding-zairai-terrace-16520", "トリプルガラス（アルゴンガス入り）・サーモクライン");
   EXPECT_NEAR(usual.first, sunk.first, 1);
   EXPECT_NEAR(usual.second, sunk.second, 1);
+}
+
+// An opening made as large as the sash's frame lets in no more light and air than one of the inner size with the same sash: the area
+// counted was the frame's (1.69 x 1.17 for a 1.65 x 1.10 window: 9 % too much).
+TEST(CodeReview18, AnOpeningAsLargeAsItsFrameCountsWhatIsInsideIt) {
+  const auto counted = [](const std::string& size) {
+    House h;
+    const json w = h.ok("create_wall", {{"points", json::array({{0, 0}, {0, 3640}, {3640, 3640}, {3640, 0}, {0, 0}})}, {"type", "exterior_siding"}, {"thickness", 120}, {"base", 0}, {"height", 2700}});
+    const std::string south = w.at("ids")[3];
+    h.ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {1820, 0, 1450}}, {"width", 1650}, {"height", 1100}, {"sill", 900}, {"fitting", {{"type", "sliding_double"}}}});
+    h.ok("set_opening_sash", {{"host", south}, {"index", 1}, {"product", "lixil-fgh-sliding-zairai-mado-16511"}, {"grade", "網入り"}, {"frame", "ブリッジ枠"}, {"glass", 0}, {"size", size}});
+    const std::string room = h.ok("create_room", {{"at", {1820, 1820}}, {"base", 0}, {"name", "居間"}, {"use", "ldk"}}).at("id");
+    h.ok("set_room_finish", {{"id", room}, {"ceiling_height", 2400}});
+    h.ok("set_opening_daylight", {{"host", south}, {"indices", {1}}, {"factor", 2.0}, {"basis", "試験"}});
+    const auto schedule = openingSchedule(h.m.document());
+    const auto rooms = roomOpeningInputs(h.m.document());
+    double light = 0, half = 0, smoke = 0;
+    for (const auto& r : rooms.rooms) light += r.daylightArea / 1e6;
+    for (const auto& r : schedule.rows) half += r.daylightMm2() / 1e6;
+    const auto smoked = smokeWindowlessReview(h.m.document());
+    for (const auto& r : smoked.rooms)
+      for (const auto& o : r.openings) smoke += o.area / 1e6;
+    return std::array<double, 4>{schedule.rows.at(0).width, light, half, smoke};
+  };
+  const auto inner = counted("inner"), outer = counted("outer");
+  EXPECT_NEAR(inner[0], 1650, 0.1);
+  EXPECT_NEAR(outer[0], 1690, 0.1);
+  EXPECT_NEAR(inner[1], 1.65 * 1.10 * 2, 1e-3);
+  EXPECT_NEAR(outer[1], inner[1], 1e-3);
+  EXPECT_NEAR(outer[2], inner[2], 1e-3);
+  EXPECT_GT(inner[3], 0.1);
+  EXPECT_LE(outer[3], inner[3] + 0.03);
 }
