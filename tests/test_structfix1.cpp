@@ -86,9 +86,13 @@ TEST_F(StructFix1, TheFoundationsInsulationIsTheOuterStems) {
       const auto view = doc::foundationDetailView(m.document());
       ASSERT_TRUE(view);
       ASSERT_TRUE(has(said(*view), "内部の立上り")) << said(*view);
-      int boards = 0, names = 0;
-      for (const auto& i : view->items) names += has(i.text, "基礎断熱材");
-      EXPECT_EQ(names, 1) << type << " " << side;
+      int boards = 0;
+      // (the outer figure's items are first, then its title, then the inner one's)
+      const std::string text = said(*view);
+      const auto title = text.find("外周の立上り（断面記号");
+      ASSERT_NE(title, std::string::npos) << text;
+      EXPECT_NE(text.substr(0, title).find("基礎断熱材"), std::string::npos) << type << " " << side << "\n" << text;
+      EXPECT_EQ(text.find("基礎断熱材", title), std::string::npos) << type << " " << side << "\n" << text;
       for (const auto& i : view->items) {
         if (i.kind != draw::Item::Kind::Polyline || i.points.size() < 4) continue;
         double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
