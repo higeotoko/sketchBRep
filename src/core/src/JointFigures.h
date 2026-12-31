@@ -36,6 +36,7 @@ struct JointFigureInput {
   int bracePlates = 0;
   // the sill's joints and bolts
   int sillJoints = 0, anchorBolts = 0;
+  bool boltsSunk = false;  // most of the sills' bolts have their nut in the sill (lane anchorseat1)
   double jointOffset = 150;
   std::string joints;            // 継手・仕口の構造方法, as given
   WoodJoints wood;               // lane stdspec3: the joints as they are cut, as given; what is not: the example that says so
@@ -76,6 +77,7 @@ struct JointFigureInput {
   std::vector<std::string> postSizes, cornerSizes;
   std::string rafterTie;         // 垂木と軒桁の留め付け, as given
   std::string cornerSpec;        // 床組・小屋ばり組, as given
+  bool cornerSteel = false;      // ... a 鋼製 火打 (HB) in it
   int firstNotes = 7;            // the lines of notes over the first sheet: the more, the lower its figures
   // Lane jointsheet1: so much less high than reckoned (mm at 1:10), the first sheet and the others: until each holds on its A3 with its notes.
   double firstLess = 0, restLess = 0;

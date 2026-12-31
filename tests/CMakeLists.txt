@@ -398,6 +398,7 @@ add_executable(sbr_core_tests
   test_sashmodel1.cpp  # docs/lanes/sashmodel1.md
   test_codereview17.cpp  # docs/lanes/codereview17.md
   test_drawfix4.cpp  # docs/lanes/drawfix4.md
+  test_anchorseat1.cpp  # docs/lanes/anchorseat1.md
   test_roughopen1.cpp  # docs/lanes/roughopen1.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_worklist1.cpp  # docs/lanes/worklist1.md

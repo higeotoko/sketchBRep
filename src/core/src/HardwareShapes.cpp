@@ -611,6 +611,8 @@ const std::vector<Source>& hardwareSources() {
       {"くら金物 SS", "板 1.2、幅 18、上の幅 50、脚 175（100＋75）、太めくぎ ZN40 7 本", "くぎの位置、脚の開き", "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-13.pdf", "2026-12-31"},
       {"コーナー金物 CP・ZS", "2.3、幅 50、背板 80（上の 20 が柱に付く）、座板の先まで 50（うち 17 が横架材に付く）、孔 φ6.7、専用ねじ STS・C65 3 本（柱の側）・STS・HC90 3 本（横架材の側）", "ねじの径と位置、中の孔の形",
        "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-20.pdf", "2026-12-31"},
+      {"火打金物 HB", "2.3、端の幅 65、ボルトの孔の間 990、六角ボルト M12 2 本、平くぎ ZF55 6 本（各端 3 本）、小型角座金 W2.3×30（金物の側）・角座金 W4.5×40", "棒の断面の形、端の板の長さ、くぎの位置",
+       "https://www.tatsumi-web.com/wp-content/uploads/2020/03/z-mark-15.pdf", "2026-12-31"},
       {"小屋組の留め付け（標準の例）", "垂木と棟木・母屋・軒桁：くら金物 SS・太めくぎ ZN40、小屋束の上下：短ほぞ差し・コーナー金物 CP・ZS、木の火打梁：90×90 以上・かたぎ大入れ・六角ボルト締め（いずれも同等以上）",
        "かたぎ大入れの深さ、ボルトの向きと位置", "https://www.inoueshoin.co.jp/e-flat35/sample/flatd_moku2025_sample.pdf", "2026-12-31"},
       {"柱のほぞ（標準の例）", "厚さ 30、幅 85〜88、短ほぞの長さ 45〜60、長ほぞ 90", "", "https://www.pref.gifu.lg.jp/uploaded/attachment/303424.pdf", "2026-12-30"},

@@ -20,11 +20,16 @@ class Document;
 struct AnchorBolt {
   double dia = 0, low = 0, high = 0;  // world z of its ends
   double washerThick = 4.5, washerWide = 40;
+  double sunkEmbed = 0, sunkLow = 0;             // its lower end where it is sunk in the sill (lane anchorseat1)
+  bool sunk = false;                  // the model's are, most of them
   std::string embed, washer;          // 「埋込み 250（未入力のため標準の例）」, 「角座金 W4.5×40（入力）」; empty: not known
 };
 std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop, double seat);
 // The bolt at `u` seen along its foot, its washer and nut on `seat` (the sill's top), in the joints' details' own shapes.
 void drawAnchorBolt(draw::SectionInk& ink, double u, const AnchorBolt& bolt, double seat);
+// Lane anchorseat1: with its washer and nut in a hole in the sill's top; where they sit.
+double drawSunkAnchorBolt(draw::SectionInk& ink, double u, AnchorBolt bolt, double sillTop);
+bool anchorsSunk(const Document& document);  // most of the model's
 
 // What is laid under the concrete (地業), as given on the 特記仕様書's window. Only for the construction set.
 struct GroundLayer {
