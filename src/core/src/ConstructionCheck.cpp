@@ -533,7 +533,12 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
            }))
         held.push_back({c.from, c.to});
       std::sort(held.begin(), held.end());
-      return held;
+      // docs/lanes/codereview18.md: a column and the 横架材 across at its head are one place, not two supports 0 mm apart.
+      std::vector<std::pair<double, double>> places;
+      for (const auto& h : held)
+        if (!places.empty() && h.first <= places.back().second + 1.0) places.back().second = std::max(places.back().second, h.second);
+        else places.push_back(h);
+      return places;
     };
     // Lane frame238: the frame's joint marks (継手候補, display-only points keyed "<member key>/joint/..."), by the member
     // they are on: COM-03 tells how the marks cut a long member (its longest piece), for reading only (the status is
@@ -872,6 +877,28 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
                         {"ratio", inside > 1 ? std::round(over / inside * 100) / 100 : 0.0},
                         {"unit", "mm"}},
                        {{"contact_tolerance", tol}, {"unit", "mm"}, {"reference", "持ち出しの長さの目安は法に無い（断面照査 SEC-01 は未実施）"}});
+                  continue;
+                }
+              }
+              // docs/lanes/codereview18.md: a piece over one place only that goes on from another timber in its line (a 桁 lengthened
+              // to the verge): held up when the two are one timber, or their joint carries the bending; neither is known here.
+              if (held->size() == 1) {
+                const gp_Pnt& far = atA ? m.bottomB : m.bottomA;
+                const gp_Vec along(m.bottomA, m.bottomB);
+                const bool goesOn = along.Magnitude() > 1 && std::any_of(members.begin(), members.end(), [&](const Member& o) {
+                  if (o.object->id == m.object->id || !beam(o.role)) return false;
+                  const gp_Vec other(o.bottomA, o.bottomB);
+                  if (other.Magnitude() < 1 || other.Crossed(along).Magnitude() > 0.01 * other.Magnitude() * along.Magnitude()) return false;
+                  return std::min(far.Distance(o.bottomA), far.Distance(o.bottomB)) < 150;
+                });
+                if (goesOn) {
+                  const double over = atA ? held->front().first : length - held->back().second;
+                  emit(rule, ids, "not_evaluated", "cantilever_one_support",
+                       "持ち出しの短い材の端です。支える所は 1 か所だけなので、続く材と 1 本の材にするか、曲げの伝わる継手にします。続き方が分からないので未評価です。参考：持ち出し " +
+                           std::to_string(static_cast<long long>(std::llround(over))) + " mm",
+                       {{"at", point(p)}, {"supports", json::array()}, {"unclassified", json::array()}, {"side_joints", json::array()},
+                        {"cantilever", std::round(over)}, {"unit", "mm"}},
+                       {{"contact_tolerance", tol}, {"unit", "mm"}, {"law", "令3章3節（木造）の横架材の支え：形の確かめ"}});
                   continue;
                 }
               }

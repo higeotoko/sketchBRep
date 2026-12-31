@@ -28,8 +28,11 @@ json combinedHeight(const doc::Document& document, const json& a) {
   } else {
     parts = doc::combinedHeightParts(document);
   }
+  const bool all = !a.contains("ids");
+  const std::string hiddenNote = all ? doc::hiddenHeightNote(document) : std::string();  // docs/lanes/codereview18.md
   if (parts.empty())
-    throw std::runtime_error("照合する部材がありません。壁・屋根などを作ってから呼ぶか、ids で部材を渡します");
+    throw std::runtime_error(hiddenNote.empty() ? "照合する部材がありません。壁・屋根などを作ってから呼ぶか、ids で部材を渡します"
+                                                : "照合する部材がありません。" + hiddenNote);
   const auto done = doc::compareCombinedHeight(document, *study, parts);
   if (!done) throw std::runtime_error(done.error());
   static const char* sources[] = {"road", "neighbor", "north", "district"};
@@ -50,6 +53,7 @@ json combinedHeight(const doc::Document& document, const json& a) {
   json out{{"parts", rows.size()}, {"over", over}, {"needs_review", review}, {"approximate", done->approximate},
            {"unconfirmed_area_m2", done->preview.unconfirmedAreaMm2 / 1e6}, {"rows", rows},
            {"about", "excess_mm は合成した制限面との鉛直の差（正は超過、負は余裕）。適合は未評価です"}};
+  if (!hiddenNote.empty()) out["hidden"] = doc::hiddenHeightParts(document), out["hidden_note"] = hiddenNote;
   if (a.value("include_csv", false)) out["csv"] = doc::combinedHeightCsv(document, *study, *done);
   return out;
 }

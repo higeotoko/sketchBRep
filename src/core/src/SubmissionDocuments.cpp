@@ -137,6 +137,7 @@ std::optional<std::vector<std::string>> submissionFiles(const std::string& folde
     if (ending == ".pdf" || ending == ".docx" || ending == ".xlsx" || ending == ".doc" || ending == ".xls")
       names.push_back(it->path().filename().u8string());
   }
+  if (error) return std::nullopt;  // docs/lanes/codereview18.md: the folder read halfway is not the folder
   std::sort(names.begin(), names.end());
   return names;
 }

@@ -686,6 +686,10 @@ Result<HeightLimitEvidence> heightLimitEvidence(
 // Lane mcpgap1 (HeightEvidence.cpp): the parts the limits are compared with when none are named, and the evidence of the
 // height study kept with the model (`part` empty: the worst of them), or what to give for it.
 std::vector<ObjectId> combinedHeightParts(const Document& document);
+// docs/lanes/codereview18.md: those of the same kinds that are hidden and not among `compared` (not compared, so to be said), and
+// the sentence with their number and names; empty when there are none.
+std::vector<ObjectId> hiddenHeightParts(const Document& document, const std::vector<ObjectId>& compared = {});
+std::string hiddenHeightNote(const Document& document, const std::vector<ObjectId>& compared = {});
 Result<HeightLimitEvidence> savedHeightEvidence(const Document& document, const ObjectId& part, bool useActiveSection,
                                                 std::optional<double> roadSurfaceZ);
 std::vector<PermitCheck> permitElevationChecks(const Document& document);
