@@ -569,7 +569,7 @@ json stairJson(const doc::StairInfo& r) {
       why.push_back("蹴上が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm を超えます。risers を増やします");
     else if (c.item == "width")
       why.push_back("幅が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm に足りません" +
-                    (r.clearWidth < r.spec.width - 0.5 ? "（段の幅 " + mm(r.spec.width) + " mm から、幅の内の側板と、10 cm を超えて出る手すり・親柱を引いた値）" : std::string()));
+                    (r.clearWidth < r.spec.width - 0.5 ? "（段の幅 " + mm(r.spec.width) + " mm から、幅の内の側板と、10 cm を超えて出る手すり・親柱と、外の面を柱にそろえた土台・胴差・桁・通し柱に当たって欠いた分を引いた値）" : std::string()));
     else
       why.push_back(c.item + "：" + mm(c.value) + "（限度 " + mm(c.limit) + "）");
   }
@@ -589,7 +589,7 @@ json stairJson(const doc::StairInfo& r) {
               {"newels", r.spec.newels}, {"newel_size", r.spec.newelSize}, {"nosing", r.spec.nosing},
               {"stringer_inside", r.spec.stringerInside}, {"balusters", r.spec.balusters},
               {"baluster_treads", {{"left", r.spec.balusterTreads[0]}, {"right", r.spec.balusterTreads[1]}}},
-              {"baluster_pitch", r.spec.balusterPitch}, {"baluster_size", r.spec.balusterSize}, {"clear_width", r.clearWidth},
+              {"baluster_pitch", r.spec.balusterPitch}, {"baluster_size", r.spec.balusterSize}, {"clear_width", r.clearWidth}, {"notched_mm", r.spec.notched},
               {"newel_count", newels}, {"baluster_count", static_cast<int>(r.posts.size()) - newels}, {"shape", r.spec.shape}, {"sweep", r.spec.sweep}, {"base_level", r.baseLevel}, {"top_level", r.topLevel},
               {"opened_slabs", r.openedSlabs}, {"checks", checks}, {"checks_all_ok", allOk}, {"tread_least", least}, {"why_not_ok", why},
               {"checks_basis",
@@ -4961,7 +4961,7 @@ const std::vector<CommandDef>& commands() {
        "the width, under the treads, its top cut in steps). 'riser_boards' (boards style; 'riser_thickness' default 15) "
        "and 'newels' (posts with the side boards at their foot and at the inside of turns; 'newel_size' default 105) "
        "(docs/135). 'stringer_inside' (none default, left, right, both): those side boards stand inside the width, the treads end at "
-       "them and 'clear_width' (what the width's check reads: 令第23条, a handrail's first 100 mm not counted) is less by them. "
+       "them and 'clear_width' (what the width's check reads: 令第23条, a handrail's first 100 mm not counted) is less by them, and by 'notched_mm' (cut away where a timber set to the columns' outer faces, align_outer_beams, stands in the width). "
        "'balusters' (手すり子: none default, left, right, both, or \"open\" = the sides, and there the treads, with no wall beside them "
        "in this house): with newel posts ('newel_size') at the rail's foot, top and turns, under a handrail on that side; "
        "'baluster_treads' {\"left\": [first, last], \"right\": ...} (from 1; 0 = the end), 'baluster_pitch' (60-1000; 0 = one to a tread), "

@@ -16,6 +16,8 @@
 #include "sbr/doc/RoofPartsJson.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
+#include "sbr/FrameLine.h"  // lane outerface2
+#include <cstdio>
 #include "sbr/doc/SitePassage.h"  // lane refcompare1
 #include "sbr/doc/SiteMarkers.h"  // lane refcompare2
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
@@ -488,6 +490,7 @@ Modeler::Modeler() : history_(document_) {
   history_.setOnRecorded([this](const Command& step) {
     noteEditedWalls(step);
     followCeilings(step);
+    followOuterTimbers(step);
     followRoofCuts(step);
     followPipes(step);
     dropTypedOverMarks(*this);  // lane stdspec1
@@ -8710,7 +8713,7 @@ void keepWhatWasPutOn(const Object& was, Object& made) {
   made.color = was.color;
   made.material = was.material;
   for (const auto& [key, value] : was.attributes)
-    if (key != "top_level" && key != "base_level" && key != "ceiling_made" && key != "ceiling_shape") made.attributes.emplace(key, value);
+    if (key != "top_level" && key != "base_level" && key != "ceiling_made" && key != "ceiling_shape" && key != "ceiling_beside") made.attributes.emplace(key, value);
 }
 }  // namespace
 
@@ -13617,11 +13620,12 @@ Status Modeler::fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectI
 // --- stairs (docs/90 G-09, docs/103) --------------------------------------------------------
 namespace {
 constexpr const char* kStairHeadroom = "opening_headroom";
+constexpr const char* kStairNotch = "stair_notch";  // lane outerface2: the timbers it is cut at
 
 std::string stairSpecText(const geom::StairSpec& s) {
   nlohmann::json path = nlohmann::json::array();
   for (const gp_Pnt& p : s.path) path.push_back({p.X(), p.Y()});
-  return nlohmann::json{{"path", path}, {"base", s.base}, {"rise", s.rise}, {"width", s.width}, {"risers", s.risers},
+  nlohmann::json out{{"path", path}, {"base", s.base}, {"rise", s.rise}, {"width", s.width}, {"risers", s.risers},
                         {"riser_limit", s.riserLimit}, {"turns", s.turns}, {"style", s.style}, {"thickness", s.thickness},
                         {"handrail", s.handrail}, {"handrail_height", s.handrailHeight},
                         {"stringer", s.stringer}, {"stringer_thickness", s.stringerThickness},
@@ -13629,8 +13633,9 @@ std::string stairSpecText(const geom::StairSpec& s) {
                         {"newels", s.newels}, {"newel_size", s.newelSize}, {"nosing", s.nosing},
                         {"stringer_inside", s.stringerInside}, {"balusters", s.balusters}, {"baluster_treads", s.balusterTreads},
                         {"baluster_pitch", s.balusterPitch}, {"baluster_size", s.balusterSize},
-                        {"shape", s.shape}, {"sweep", s.sweep}}
-      .dump();
+                        {"shape", s.shape}, {"sweep", s.sweep}};
+  if (s.notched > 0) out["notched"] = s.notched;  // lane outerface2
+  return out.dump();
 }
 
 std::optional<geom::StairSpec> stairSpecFrom(const std::string& text) {
@@ -13662,6 +13667,7 @@ std::optional<geom::StairSpec> stairSpecFrom(const std::string& text) {
     s.balusterSize = j.value("baluster_size", 0.0);
     s.shape = j.value("shape", std::string("line"));  // before docs/139
     s.sweep = j.value("sweep", 270.0);
+    s.notched = j.value("notched", 0.0);
     s.thickness = j.at("thickness").get<double>();
     return s;
   } catch (const std::exception&) {
@@ -13877,6 +13883,7 @@ bool shiftStair(const Document& document, const Object& was, Object& o, double d
   if (!stored) return true;
   geom::StairSpec local = stored->first;
   local.rise += grow;
+  local.notched = 0, o.attributes.erase(kStairNotch);  // made whole: followOuterTimbers cuts it again
   const auto stair = geom::makeStair(local);
   if (!stair) return true;
   o.recipe.base = ImportedShape{stair->solid, "stair"};
@@ -13949,10 +13956,12 @@ Status Modeler::changeStair(const ObjectId& id, const geom::StairSpec& spec) {
   const Object* current = document_.find(id);
   if (current->locked) return Status::failure("The object is locked");
   // Kept in the object's own coordinates: the stair stays where it was moved to.
-  const geom::StairSpec local = stairInFrame(spec, stored->second.Inverted());
+  geom::StairSpec local = stairInFrame(spec, stored->second.Inverted());
+  local.notched = 0;  // lane outerface2: made whole; followOuterTimbers cuts it again
   const auto stair = geom::makeStair(local);
   if (!stair) return stair.status();
   Object object = *current;
+  object.attributes.erase(kStairNotch);
   object.recipe.base = ImportedShape{stair->solid, "stair"};
   object.attributes["stair_spec"] = stairSpecText(local);
   object.faceMaterials.clear();
@@ -15726,6 +15735,7 @@ std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const 
   }
   return out;
 }
+constexpr const char* kCeilingBeside = "ceiling_beside";  // lane outerface2: the timbers of the frame it is cut at
 // Lane fuzz1: the board just made is the one that was there before (`was`, taken away in this same step), at its place in the
 // list: what follows the ceiling or names it by its id keeps it when a wall moves.
 Command ceilingStays(const Document& document, const ObjectId& made, Object board, const Object& was, std::optional<std::size_t> place) {
@@ -15748,6 +15758,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
   if (chosen.empty()) return R::failure("No rooms to make ceilings for");
   const std::vector<FloorHole> floorOpen = ceilingFloorHoles(document_);
   bool opened = false;  // a ceiling there was taken away whole: its room is under the hole
+  const bool outerTimbers = construction::anyOuterTimber(document_);  // lane outerface2
   history_.beginGroup("Ceilings");
   for (const RoomInfo& r : chosen) {
     const Object* marker = document_.find(r.id);
@@ -15778,7 +15789,10 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       }
     }
     if (sloped) {  // lane nobori4: one board over every piece, as worked out (not followed when walls move)
-      const auto made = importShape(slopedCeilingBoard(*sloped, kBoard), uniqueName("天井"), "sloped_ceiling");
+      const TopoDS_Shape whole = slopedCeilingBoard(*sloped, kBoard);
+      const auto timbers = outerTimbers ? construction::outerTimbersIn(document_, whole) : std::vector<construction::TimberIn>{};
+      const TopoDS_Shape besideThem = construction::withoutTimbers(whole, timbers);
+      const auto made = importShape(besideThem.IsNull() ? whole : besideThem, uniqueName("天井"), "sloped_ceiling");
       if (!made) {
         history_.abortGroup();
         return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
@@ -15793,6 +15807,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
                                                         {"highest", std::round(sloped->highest)},
                                                         {"volume", std::round(sloped->volume / 1e6)}}
                                              .dump();
+      if (!timbers.empty()) board.attributes[kCeilingBeside] = construction::timbersText(timbers);
       if (before) {
         keepWhatWasPutOn(*before, board);  // lane fuzz2: its insulation, a material, a tag
         history_.execute(ceilingStays(document_, *made, std::move(board), *before, place));
@@ -15817,15 +15832,17 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     }
     ObjectId madeId = *made;
     double openVolume = 0.0;
-    if (!holes.empty()) {
+    const auto timbers = outerTimbers ? construction::outerTimbersIn(document_, document_.worldShape(*document_.find(madeId))) : std::vector<construction::TimberIn>{};
+    if (!holes.empty() || !timbers.empty()) {
       const TopoDS_Shape whole = document_.worldShape(*document_.find(madeId));
       std::vector<TopoDS_Shape> parts{whole};
       for (const auto& h : holes)
         parts.push_back(BRepPrimAPI_MakeBox(gp_Pnt(h[0], h[1], underside - 100), gp_Pnt(h[2], h[3], underside + kBoard + 100)).Shape());
+      for (const auto& t : timbers) parts.push_back(t.shape);
       const auto cut = geom::booleanCombine(geom::BooleanOp::Subtract, parts);
       const double left = cut ? geom::volume(*cut) : 0.0;
       openVolume = geom::volume(whole) - left;  // nothing left of it: no shape
-      if (openVolume > 1e3) {  // some of the room is under the hole
+      if (openVolume > (timbers.empty() ? 1e3 : 1.0)) {  // some of the room is under the hole
         if (const Status gone = remove({madeId}); !gone) {
           history_.abortGroup();
           return R::failure(gone.message());
@@ -15852,8 +15869,9 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     nlohmann::json made_ = {{"underside", underside}, {"outline", nlohmann::json::array()}};
     for (const gp_Pnt& p : outline) made_["outline"].push_back({p.X(), p.Y()});
     if (!holes.empty()) made_["holes"] = holes;  // as looked at, also when none of the room was under them (codereview3)
-    if (openVolume > 1e3) made_["open_volume"] = openVolume;
+    if (openVolume > (timbers.empty() ? 1e3 : 1.0)) made_["open_volume"] = openVolume;
     board.attributes["ceiling_made"] = made_.dump();
+    if (!timbers.empty()) board.attributes[kCeilingBeside] = construction::timbersText(timbers);
     if (before) {
       keepWhatWasPutOn(*before, board);
       history_.execute(ceilingStays(document_, madeId, std::move(board), *before, place));
@@ -15894,6 +15912,114 @@ void Modeler::followPipes(const Command& step) {
     if (const std::string left = runsCutLooseText(runsCutLoose(*whole)); !left.empty()) tellBeside(left);
   if (const Command* whole = history_.lastCommand())
     if (const std::string left = runsLeftBehindText(runsLeftBehind(*whole)); !left.empty()) tellBeside(left);
+}
+
+// Lane outerface2 (docs/lanes/outerface2.md): the timbers of the outline set to the columns' outer faces stand further into the house.
+// A stair and a ceiling that were clear of them on their lines are cut at their faces, in the same step; whole again when they are set
+// back or the stair is moved away. Neither its place nor its width is changed: what is left of the width is told.
+void Modeler::followOuterTimbers(const Command& step) {
+  if (followingCeilings_) return;
+  const bool relevant = std::any_of(step.deltas.begin(), step.deltas.end(), [](const ObjectDelta& d) {
+    for (const auto* o : {d.before ? &*d.before : nullptr, d.after ? &*d.after : nullptr}) {
+      if (!o) continue;
+      const std::string kind = attributeOf(*o, "kind");
+      if (o->attributes.count("member_anchor_side") || kind == "stair" || kind == "ceiling") return true;
+      const auto* group = std::get_if<GroupNode>(&o->recipe.base);
+      if (group && (group->grid || !group->constructionFrame.empty())) return true;
+    }
+    return false;
+  });
+  if (!relevant) return;
+  const bool any = construction::anyOuterTimber(document_);
+  if (!any && std::none_of(document_.objects().begin(), document_.objects().end(), [](const Object& o) { return o.attributes.count(kStairNotch) || o.attributes.count(kCeilingBeside); })) return;
+  ChangeSet changes(document_);
+  int stairs = 0;
+  std::vector<std::string> told;
+  std::vector<ObjectId> rooms;
+  std::optional<std::vector<RoomInfo>> all;
+  for (const Object& o : document_.objects()) {
+    if (o.locked) continue;
+    const std::string kind = attributeOf(o, "kind");
+    if (kind == "stair") {
+      const auto stored = storedStairOf(document_, &o);
+      if (!stored) continue;
+      geom::StairSpec spec = stored->first;
+      spec.notched = 0;
+      const auto whole = geom::makeStair(spec);
+      if (!whole) continue;
+      const gp_Trsf world = document_.worldTransform(o);
+      const TopoDS_Shape placed = BRepBuilderAPI_Transform(whole->solid, world, Standard_True).Shape();
+      const auto timbers = any ? construction::outerTimbersIn(document_, placed) : std::vector<construction::TimberIn>{};
+      const std::string text = construction::timbersText(timbers);
+      // (what it is cut at, and where it stands: moved, it was cut elsewhere)
+      const gp_XYZ at = world.TranslationPart();
+      const std::string mark = text.empty() ? text : text + "@" + std::to_string(std::llround(at.X() * 10)) + "," + std::to_string(std::llround(at.Y() * 10)) + "," + std::to_string(std::llround(at.Z() * 10));
+      if (mark == attributeOf(o, kStairNotch)) continue;
+      TopoDS_Shape shape = whole->solid;
+      for (const auto& t : timbers) spec.notched = std::max(spec.notched, t.deep);
+      if (!timbers.empty()) {
+        const TopoDS_Shape cut = construction::withoutTimbers(placed, timbers);
+        if (cut.IsNull()) continue;  // as it is: the interference is told
+        shape = BRepBuilderAPI_Transform(cut, world.Inverted(), Standard_True).Shape();
+      }
+      Object now = o;
+      now.recipe.base = ImportedShape{shape, "stair"};
+      now.attributes["stair_spec"] = stairSpecText(spec);
+      if (mark.empty()) now.attributes.erase(kStairNotch);
+      else now.attributes[kStairNotch] = mark;
+      now.faceMaterials.clear();
+      now.hiddenEdges.clear();
+      if (!rebuild(now, document_.regenContext()) || now.shape.IsNull()) continue;
+      carryMaterials(now, {{&o, gp_Trsf()}});
+      changes.modify(now);
+      ++stairs;
+      if (spec.notched > 0) {
+        const auto left = geom::makeStair(spec);
+        char mm[96];
+        std::snprintf(mm, sizeof mm, "%.1f mm 欠きました（有効な幅 %.1f mm）", spec.notched, left ? left->clearWidth : 0.0);
+        std::string say = "「" + o.name + "」は、外の面を柱にそろえた材に当たる所を " + mm;
+        if (left && left->clearWidth < 750.0) {
+          std::snprintf(mm, sizeof mm, "要確認：住宅の階段の幅 750 mm に %.1f mm 足りません。", 750.0 - left->clearWidth);
+          say = mm + say;
+        }
+        told.push_back(say);
+      }
+    } else if (kind == "ceiling") {
+      const nlohmann::json made = nlohmann::json::parse(attributeOf(o, "ceiling_made"), nullptr, false);
+      if (!made.is_object()) continue;
+      if (!all) all = roomsIn(document_);
+      const auto r = std::find_if(all->begin(), all->end(), [&](const RoomInfo& x) { return x.id == attributeOf(o, "room"); });
+      if (r == all->end() || !r->closed || !r->innerKnown || r->inner.size() < 3) continue;
+      TopoDS_Shape whole;
+      if (made.value("sloped", false)) {
+        const Object* marker = document_.find(r->id);
+        const auto sloped = marker ? slopedCeiling(document_, *r, roomFinishOf(*marker)) : std::nullopt;
+        if (sloped) whole = slopedCeilingBoard(*sloped, 10.0);
+      } else if (made.contains("outline") && made.contains("underside")) {
+        BRepBuilderAPI_MakePolygon ring;
+        for (const auto& p : made.at("outline")) ring.Add(gp_Pnt(p.at(0).get<double>(), p.at(1).get<double>(), made.at("underside").get<double>()));
+        ring.Close();
+        if (!ring.IsDone()) continue;
+        BRepBuilderAPI_MakeFace face(ring.Wire(), Standard_True);
+        if (face.IsDone()) whole = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, 10.0)).Shape();
+      }
+      if (whole.IsNull()) continue;
+      const std::string text = any ? construction::timbersText(construction::outerTimbersIn(document_, whole)) : std::string();
+      if (text != attributeOf(o, kCeilingBeside)) rooms.push_back(r->id);
+    }
+  }
+  if (!stairs && rooms.empty()) return;
+  followingCeilings_ = true;
+  const bool wasAmending = history_.amending();
+  history_.beginAmend();  // into the step just recorded
+  if (stairs) history_.execute(changes.build("Stairs Beside Timbers"));
+  if (!rooms.empty()) {
+    const auto remade = makeCeilings(rooms);
+    (void)remade;  // one that cannot be made again stays as it was
+  }
+  if (!wasAmending) history_.endAmend();
+  followingCeilings_ = false;
+  for (const auto& t : told) tellBeside(t);
 }
 
 // Lane stairfix1: a slab opened for a stair goes with the frame's hole over it, when a step changed the frame or the stair.
@@ -16116,7 +16242,7 @@ void Modeler::followCeilings(const Command& step) {
     if (box.IsVoid()) continue;
     const bool asMade = std::abs(box.CornerMin().Z() - underside) < 0.5 && std::abs(box.CornerMax().Z() - underside - 10.0) < 0.5 &&
                         // lane houses2: with a part open under a hole of the floor above, its bounds may be less than the outline's
-                        (made.contains("holes") || (std::abs(box.CornerMin().X() - x0) < 0.5 && std::abs(box.CornerMax().X() - x1) < 0.5 &&
+                        (made.contains("holes") || o.attributes.count(kCeilingBeside) || (std::abs(box.CornerMin().X() - x0) < 0.5 && std::abs(box.CornerMax().X() - x1) < 0.5 &&
                                                     std::abs(box.CornerMin().Y() - y0) < 0.5 && std::abs(box.CornerMax().Y() - y1) < 0.5)) &&
                         std::abs(geom::volume(shape) + made.value("open_volume", 0.0) - std::abs(twice) / 2 * 10.0) < 1.0 + 1e-6 * std::abs(twice);
     if (!asMade) continue;  // changed by hand: it stays
@@ -20581,6 +20707,7 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     spec->stringerInside = swapHand(spec->stringerInside);
     spec->balusters = swapHand(spec->balusters);
     std::swap(spec->balusterTreads[0], spec->balusterTreads[1]);
+    spec->notched = 0, o.attributes.erase("stair_notch");  // lane outerface2
     const auto stair = geom::makeStair(*spec);
     if (!stair) return Status::failure(mirrorWhy(o, stair.error()));
     o.recipe.base = ImportedShape{stair->solid, "stair"};

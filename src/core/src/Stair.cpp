@@ -907,7 +907,7 @@ Result<StairShape> makeStair(const StairSpec& spec) {
     }
     taken += std::max(0.0, reach);
   }
-  out.clearWidth = spec.width - taken;
+  out.clearWidth = spec.width - taken - std::max(0.0, spec.notched);
   const auto body = [&](const Tread& t, std::vector<V2> outline, double z0, double z1) -> Result<TopoDS_Shape> {
     if (const auto it = strips.find(t.step); it != strips.end()) outline = withoutStrips(std::move(outline), it->second, spec.stringerThickness);
     if (outline.size() < 3) return Result<TopoDS_Shape>::failure("The side boards leave nothing of a tread");

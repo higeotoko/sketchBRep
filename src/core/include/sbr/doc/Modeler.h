@@ -2214,6 +2214,7 @@ class Modeler {
   // docs/142: after a step that changed walls or rooms, the ceiling boards still as they were made
   // are made again over their rooms as they are now, in the same undo step.
   void followCeilings(const Command& step);
+  void followOuterTimbers(const Command& step);  // lane outerface2: stairs and ceilings, by the faces of the timbers set to the columns'
   void followStairHoles(const Command& step);  // lane stairfix1: the slabs opened for a stair, by the frame's hole
   void noteEditedWalls(const Command& step);  // G-10
   void followRoofCuts(const Command& step);   // C1-1: roofs cut by the upper storey, after walls changed

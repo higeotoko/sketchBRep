@@ -9170,7 +9170,7 @@ struct Plan {
       for (const auto& p : pieces) {
         if (!p.hardware.empty() || (p.role != "column" && p.role != "through_column") || std::abs((alongX ? p.from.Y() : p.from.X()) - c) > 1) continue;
         if (std::min(p.from.Z(), p.to.Z()) > z || std::max(p.from.Z(), p.to.Z()) < z) continue;
-        const double at = alongX ? p.from.X() : p.from.Y(), half = p.section.width / 2;
+        const double at = alongX ? p.from.X() + p.shiftX : p.from.Y() + p.shiftY, half = p.section.width / 2;
         if (at <= lo + 1) left = std::max(left, at + half);
         if (at >= hi - 1) right = std::min(right, at - half);
       }
@@ -9429,7 +9429,7 @@ struct Plan {
       note["rough_width"] = o.width, note["rough_height"] = o.top - o.bottom;  // lane roughopen1
       openingFramingNotes.push_back(note);
     }
-    openingFits();
+    if (!outerBeamsAtFaces()) openingFits();
     if (posts)
       warnings.push_back("開口の脇に柱が無い所に、柱と同じ断面の窓柱・戸の柱を " + std::to_string(posts) +
                          " 本立て（土台・床梁から上の横架材まで）、まぐさ・窓台を柱から柱へ渡しました（片側 1 本。仕口・金物は設計で確かめます：慣行）。");
@@ -9850,8 +9850,12 @@ struct Plan {
     }
     return 0;
   }
+  std::string outerBeamsHow() const {
+    return inputs.contains("outer_beams") && inputs.at("outer_beams").is_string() ? inputs.at("outer_beams").get<std::string>() : std::string(construction::kOuterBeamsDefault);
+  }
+  bool outerBeamsAtFaces() const { return outerBeamsHow() == "column_face"; }
   void alignOuterBeams() {
-    const std::string how = inputs.contains("outer_beams") && inputs.at("outer_beams").is_string() ? inputs.at("outer_beams").get<std::string>() : std::string(construction::kOuterBeamsDefault);
+    const std::string how = outerBeamsHow();
     need(!inputs.contains("outer_beams") || inputs.at("outer_beams").is_null() || (inputs.at("outer_beams").is_string() && (how == "centre" || how == "column_face")),
          "outer_beams must be centre or column_face");
     if (how == "centre") return;
@@ -11773,6 +11777,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     plan.openingEndsAtBraces();  // lane roughopen1
     // Lane facepanel (M-7): the 面材 of the bearing walls, once every upright is final (the joints find them).
     plan.alignOuterBeams();  // lane outerface1
+    if (plan.outerBeamsAtFaces()) plan.openingFits();  // lane outerface2: by the corners' columns where they stand then
     plan.panels();
     // Lane posts (D-5): every second-storey column with no column under it told and marked 上階柱 on its 受け梁.
     plan.upperColumnsOnBeams();

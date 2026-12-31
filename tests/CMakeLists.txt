@@ -407,6 +407,7 @@ add_executable(sbr_core_tests
   test_roughopen1.cpp  # docs/lanes/roughopen1.md
   test_codereview18.cpp  # docs/lanes/codereview18.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
+  test_outerface2.cpp  # docs/lanes/outerface2.md
   test_worklist1.cpp  # docs/lanes/worklist1.md
   test_detailrest3.cpp  # docs/lanes/detailrest3.md
   test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md
