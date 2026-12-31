@@ -1,4 +1,5 @@
 // Lane exterior1: the construction set's 部分詳細図. See PartialDetails.h.
+#include "DrawTogether.h"  // lane drawspeed1
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/PartialDetails.h"
@@ -1946,8 +1947,12 @@ std::vector<PartialDetail> partialDetails(const Document& document) {
   std::vector<PartialDetail> out;
   const Details d(document);
   if (d.walls.empty()) return out;
-  for (auto* make : {&eave, &window, &sill, &entrance, &bath, &balcony, &stair, &innerDoor})
-    if (auto made = (*make)(d)) out.push_back(std::move(*made));
+  // Lane drawspeed1: all on the way at once, in turns (DrawTogether.h); one not made there is made here.
+  std::vector<std::function<std::optional<PartialDetail>()>> makes;
+  for (auto* make : {&eave, &window, &sill, &entrance, &bath, &balcony, &stair, &innerDoor}) makes.push_back([make, &d] { return (*make)(d); });
+  auto made = draw::detail::madeTogether(makes);
+  for (std::size_t k = 0; k < makes.size(); ++k)
+    if (auto detail = made[k] ? std::move(*made[k]) : makes[k]()) out.push_back(std::move(*detail));
   // Lane partdetail2: the stair, the step and the decks part by part (StairDetails, StepDetails, DeckDetails).
   const detail::DetailContext parts{document, d.parts};
   const auto named = [&](const char* what) -> PartialDetail* {

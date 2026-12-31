@@ -28,6 +28,7 @@ Use::~Use() {
   Store& s = *store_;
   s.document = nullptr;
   s.copies = {};  // lane perf5: for this use alone, as its workers
+  s.rays = {};
   s.workers.reset();
   if (!s.full) return;
   s.views.sweep(s.run);

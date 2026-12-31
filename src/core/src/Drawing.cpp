@@ -23,6 +23,7 @@
 
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perfdrawings3
+#include "DrawTogether.h"  // lane drawspeed1
 #include "sbr/Probe.h"
 #include "WorkMarks.h"
 #include "DrawingInternal.h"  // lane sitedraw
@@ -114,6 +115,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Bnd_Box2d.hxx>
 #include <GCPnts_QuasiUniformDeflection.hxx>
 #include <HLRAlgo_Projector.hxx>
 #include <BinTools.hxx>  // lane perfdrawings3
@@ -1868,7 +1870,8 @@ void clipToWindow(View& view, const std::array<double, 4>& w) {
 struct ViewCache {
   std::shared_ptr<memo::Store> store = std::make_shared<memo::Store>();
 };
-static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& spec);
+// `wholeCut`: with every body cut, off a detail's window too (lane drawspeed1).
+static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& spec, bool wholeCut = false);
 
 // Lane perfdrawings3 (docs/lanes/perfdrawings3.md): the hidden lines of a view as a job of its own (DrawHiddenJobs.h). It
 // reads nothing but its copies of the bodies (made on the thread that makes the view) and the way they are looked at: no
@@ -1938,69 +1941,6 @@ detail::BodyCut detail::cutOf(const std::string& body, const CutPlane& at) {
 namespace {
 using detail::hiddenLinesOf;
 
-// prepareHiddenLines: the views of a batch, each made on a thread of its own, one at a time, in the batch's order (the
-// baton): a view's first part (up to its hidden lines) while the ones before it wait for theirs; then, its hidden lines
-// given to a worker process, it hands the baton on; when all have, each in the same order makes the rest of it with its
-// lines. Never two of them at once: the document, the store and OCCT in this process are used as by one thread (only
-// the hand-over point is new, and there the view holds nothing of the store or the document it reads after). The
-// hidden lines of several views are worked out at once, in processes of their own.
-class Baton {
- public:
-  explicit Baton(std::size_t views) : views_(views) {}
-  void waitFor(std::size_t turn) {
-    std::unique_lock<std::mutex> l(lock_);
-    wake_.wait(l, [&] { return turn_ == turn; });
-  }
-  void pass(std::size_t to) {
-    {
-      std::lock_guard<std::mutex> l(lock_);
-      turn_ = to;
-    }
-    wake_.notify_all();
-  }
-  std::size_t views() const { return views_; }
-  std::set<keys::Key> given;  // lane perf5: the hidden lines given to the workers so far (by the view whose turn it is)
-
- private:
-  std::mutex lock_;
-  std::condition_variable wake_;
-  std::size_t turn_ = 0, views_ = 0;
-};
-// The view a thread makes in a batch: where its turns are, and the workers its hidden lines go to.
-struct InBatch {
-  Baton* baton = nullptr;
-  detail::WorkerPool* pool = nullptr;
-  std::size_t index = 0;
-  bool handedOver = false;  // its first turn ended at its hidden lines (its second turn is its own)
-  // At the hidden lines: the job to the workers, the baton on, and back with its lines (none: not given; worked out here,
-  // in the view's second turn, as without a batch).
-  // Lane perf5: whether a view before this one in the batch has given the same hidden lines (`key`) to the workers: then
-  // this view's first turn ends here too, and in its second (after that view's) they are in the store.
-  bool sameGivenBefore(const keys::Key& key) {
-    if (handedOver || !baton->given.count(key)) return false;
-    handedOver = true;
-    baton->pass(index + 1);
-    baton->waitFor(baton->views() + index);
-    return true;
-  }
-  std::optional<memo::HiddenLines> handOver(detail::HiddenJob& job, const std::optional<keys::Key>& key) {
-    if (handedOver) {  // a second view made inside the first (a plan's cut marks): as without a batch
-      return std::nullopt;
-    }
-    if (key) baton->given.insert(*key);
-    const auto ticket = pool->submit(detail::bytesOf(job));
-    std::string().swap(job.bodies);  // in the ticket: not held twice while the view waits
-    handedOver = true;
-    baton->pass(index + 1);
-    baton->waitFor(baton->views() + index);
-    auto lines = detail::hiddenLinesIn(pool->answer(ticket));  // lane perf5: worked out here when no worker has begun it
-    if (!lines)
-      if (auto back = detail::hiddenJobOf(pool->jobOf(ticket))) job = std::move(*back);
-    return lines;
-  }
-};
-thread_local InBatch* tBatch = nullptr;
-
 std::atomic<int> gDrawingThreads{0};  // 0: not set (the environment's SBR_DRAWING_THREADS, else the cores)
 int defaultDrawingThreads() {
   if (const char* given = std::getenv("SBR_DRAWING_THREADS"))
@@ -2017,14 +1957,10 @@ int drawingThreads() {
 }
 void setDrawingThreads(int threads) { gDrawingThreads.store(std::max(0, threads)); }
 
-namespace {
-// `count` views, `make(k)` each, on threads of their own as Baton says; false (nothing made) without a worker program.
-bool inBatch(memo::Store* store, std::size_t count, const std::function<void(std::size_t)>& make);
-}  // namespace
 int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec>& specs) {
   memo::Store* const store = memo::current();
   const int threads = drawingThreads();
-  if (threads <= 1 || specs.empty() || !store || store->document != &document || tBatch) return 0;
+  if (threads <= 1 || specs.empty() || !store || store->document != &document) return 0;
   // The views not kept, each once, in the order given.
   std::vector<const ViewSpec*> batch;
   std::set<keys::Key> asked;
@@ -2036,51 +1972,26 @@ int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec
   if (batch.size() < 2) return 0;
   const int madeBefore = store->counts.hiddenLinesMade;
   // Kept in the store as ever (asked for again below, it is given).
-  if (!inBatch(store, batch.size(), [&](std::size_t k) { (void)makeView(document, *batch[k]); })) return 0;
+  // Lane drawspeed1: in turns (DrawTogether.h), each handing its turn on at its cuts and at its hidden lines.
+  std::vector<std::function<void()>> steps;
+  for (const ViewSpec* spec : batch) steps.push_back([&document, spec] { (void)makeView(document, *spec); });
+  if (!detail::together(steps)) return 0;
   return store->counts.hiddenLinesMade - madeBefore;
 }
 
 std::vector<Result<View>> makeViews(const std::vector<std::pair<const doc::Document*, ViewSpec>>& asked) {
   std::vector<std::optional<Result<View>>> made(asked.size());
-  memo::Store* const store = memo::current();
-  if (drawingThreads() > 1 && asked.size() > 1 && store && !tBatch)
-    (void)inBatch(store, asked.size(), [&](std::size_t k) { made[k] = makeView(*asked[k].first, asked[k].second); });
+  if (asked.size() > 1) {
+    std::vector<std::function<void()>> steps;
+    for (std::size_t k = 0; k < asked.size(); ++k) steps.push_back([&made, &asked, k] { made[k] = makeView(*asked[k].first, asked[k].second); });
+    (void)detail::together(steps);
+  }
   std::vector<Result<View>> out;
   out.reserve(asked.size());
   for (std::size_t k = 0; k < asked.size(); ++k)  // not made in the batch (none, or it failed there): made here, or fails here
     out.push_back(made[k] ? std::move(*made[k]) : makeView(*asked[k].first, asked[k].second));
   return out;
 }
-
-namespace {
-bool inBatch(memo::Store* store, std::size_t count, const std::function<void(std::size_t)>& make) {
-  SBR_PROBE("hidden lines at once");
-  detail::WorkerPool* const pool = detail::workersOf(*store);
-  if (!pool) return false;  // no worker program: each view as ever, one after another
-  Baton baton(count);
-  std::vector<std::thread> views;
-  for (std::size_t k = 0; k < count; ++k)
-    views.emplace_back([&, k] {
-      memo::Borrow borrowed(store);
-      InBatch mine{&baton, pool, k};
-      tBatch = &mine;
-      baton.waitFor(k);
-      try {
-        make(k);
-      } catch (...) {
-        // Not kept: made again where it is asked for, and fails there as it would have.
-      }
-      tBatch = nullptr;
-      if (!mine.handedOver) {  // made whole in its first turn (its hidden lines kept, or none): its second turn is empty
-        baton.pass(k + 1);
-        baton.waitFor(count + k);
-      }
-      baton.pass(count + k + 1);
-    });
-  for (std::thread& t : views) t.join();
-  return true;
-}
-}  // namespace
 
 // Section cut marks (docs/132), plans only: the marks of spec.cutMarks on the view. Nothing else of a view is made of
 // the cut marks (they are added to it, and left out again of a view cut to a window: clipToWindow).
@@ -2132,12 +2043,18 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     }
     return *store->views.put(key, std::make_shared<const Result<View>>(std::move(marked)), store->run);
   }
+  const detail::Making making(key);  // lane drawspeed1: another step of the set may be at it
+  if (const auto* kept = detail::inTogether() ? store->views.find(key, store->run) : nullptr) {
+    ++store->counts.viewsKept;
+    return **kept;
+  }
   auto made = std::make_shared<const Result<View>>(makeViewNow(document, spec));
   ++store->counts.viewsMade;
   return *store->views.put(key, std::move(made), store->run);
 }
 
-static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& spec) {
+Result<View> detail::viewWithAllCut(const doc::Document& document, const ViewSpec& spec) { return makeViewNow(document, spec, true); }
+static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& spec, bool wholeCut) {
   using R = Result<View>;
   const probe::Scope timed(spec.title.empty() ? "a view" : spec.title.c_str());  // lane perf5 (SBR_PROBE)
   if (!spec.within.empty() && (!document.find(spec.within) || !document.find(spec.within)->isContainer()))
@@ -3029,10 +2946,37 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     return box;
   };
   const detail::CutPlane cutPlane{spec.frame, deflection, boxOrigin, big, keepDepth};
+  // Lane drawspeed1 (docs/lanes/drawspeed1.md): a detail with nothing but its own part of the building on it (部分詳細図: no
+  // grid, no levels, no dimensions of the whole) cut every timber of the house, nine of ten of them far off its window, and
+  // the window then left their lines out. Such a timber is not cut, nor put before the viewer. Only those of which nothing
+  // but lines comes: a body of layers, with insulation, a foundation's stem, a compartment's boundary are gone through as
+  // ever (the 断熱ライン is of the whole cut). Its mark is not on the legend either: a mark is there when some of it is within
+  // the window (hatchFace, lane marks1). How far the drawing reaches is looked at where it is cut to the window (`leftUncut`).
+  const bool ownPartOnly = !wholeCut && spec.window && !spec.annotations && !spec.grid && !spec.levels && !spec.heightDims &&
+                           !compartmentView && !sitePlan && spec.paperScale > 0;
+  // Farther from the window than any words are led on the paper.
+  const double offWindow = std::max(1000.0, 100.0 * spec.paperScale);
+  Bnd_Box2d leftUncut;
+  const auto offTheDetail = [&](const doc::Object& o, double u0, double v0, double z0, double u1, double v1, double z1) {
+    if (!ownPartOnly) return false;
+    const auto& w = *spec.window;
+    if (u1 >= w[0] - offWindow && u0 <= w[2] + offWindow && v1 >= w[1] - offWindow && v0 <= w[3] + offWindow) return false;
+    if (!o.attributes.count("frame_key") || !o.hiddenEdges.empty() || o.attributes.count("insulation") || o.attributes.count("wall_layers")) return false;
+    if (z1 <= kOnPlane) return true;  // wholly behind the cut: seen lines alone
+    // Across it: one solid (a member is a definition's instance), well on both sides, so that its cut is there for sure.
+    if ((o.kind() != doc::ObjectKind::Solid && o.kind() != doc::ObjectKind::Instance) || z0 > -1.0 || z1 < 1.0) return false;
+    int solids = 0;
+    for (TopExp_Explorer e(o.shape, TopAbs_SOLID); e.More() && solids < 2; e.Next()) ++solids;
+    if (solids != 1) return false;
+    if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_stem") return false;
+    return !doc::Modeler::layerUsage(document, o) && doc::Modeler::typeLayerDepths(document, o).empty();
+  };
   // Lane perf5: the bodies across the cut, cut by the workers and this thread together (DrawHiddenJobs.h) before the bodies
   // are gone through below, in their order, each finding its own in the store. What is not found below (a body that could
   // not be cut here) is cut there, the same way, with its note.
   std::set<keys::Key> cutNow;
+  detail::Making making;  // lane drawspeed1: the cuts another step of the set is at are not made here too
+  std::vector<keys::Key> madeElsewhere;
   if (store && cutting && !(spec.kind == ViewKind::Plan && !spec.bracingFloor.empty())) {
     std::vector<keys::Key> toCut;
     std::vector<std::string> bodies;
@@ -3050,7 +2994,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const BoxBefore* kept = store->bounds.find(boundsKey, store->run);
         const BoxBefore box = kept ? *kept : store->bounds.put(boundsKey, boxBefore(copyOf(key, source)), store->run);
         if (box[0] != 0.0 || box[3] > kOnPlane || box[6] <= kOnPlane) continue;  // not across the cut
+        if (offTheDetail(o, box[1], box[2], box[3], box[4], box[5], box[6])) continue;
         if (store->sections.find(sectionKeyOf(key), store->run) && store->parts.find(partKeyOf(key), store->run)) continue;
+        if (!making.begin(partKeyOf(key))) {
+          madeElsewhere.push_back(partKeyOf(key));
+          continue;
+        }
         bodies.push_back(detail::shapeBytes(source));
         toCut.push_back(key);
       } catch (const Standard_Failure&) {
@@ -3085,6 +3034,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         cutNow.insert(key);
       }
     }
+    making.end();
+    detail::waitForMade(madeElsewhere);
   }
   for (const doc::Object& o : document.objects()) {
     if (o.shape.IsNull() || !selected(document, o, spec) || flatGround.count(o.id)) continue;
@@ -3142,7 +3093,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         boundsKey = boundsKeyOf(*bodyKey);
         boundsKept = store->bounds.find(boundsKey, store->run);
       }
-      if (!boundsKept) world = BRepBuilderAPI_Copy(source, true, false).Shape();
+      // Lane drawspeed1: a body with a key is measured by the copy kept for the set (below), not by one more for each view.
+      if (!boundsKept && !bodyKey) world = BRepBuilderAPI_Copy(source, true, false).Shape();
       // docs/351: in the plan of the floor a stair comes up to, its part under that floor's boards is not seen.
       if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9) {
         const auto kindOf = o.attributes.find("kind");
@@ -3151,12 +3103,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           const double cutZ = spec.frame.Location().Z();
           if (stair && stair->base + stair->rise < cutZ) {
             TopTools_ListOfShape tools;
+            // Lane drawspeed1: the stair cut once for every plan of the storey (`opened`, DrawMemo.h), by all that goes in: the
+            // stair as it stands and the boards over it.
+            keys::Hasher under;
+            if (store) keys::addAll(under, "stair under its floor", memo::shapeToken(*store, source), stair->base);
             for (const FloorCover& c : floorCover(document, stair->base + stair->rise, cutZ)) {
               const double low = stair->base - 10.0;
               if (c.underside - low < 1.0) continue;
               tools.Append(BRepPrimAPI_MakePrism(c.face, gp_Vec(0, 0, -(c.underside - low))).Shape());
+              if (store) keys::addAll(under, memo::shapeContentKey(c.face), c.underside);
             }
-            if (!tools.IsEmpty()) {
+            const TopoDS_Shape* const before = store && !tools.IsEmpty() ? store->opened.find(under.key(), store->run) : nullptr;
+            if (before) {
+              world = *before;
+            } else if (!tools.IsEmpty()) {
               TopTools_ListOfShape arguments;
               arguments.Append(world);
               BRepAlgoAPI_Cut cut;
@@ -3165,6 +3125,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               cut.SetNonDestructive(Standard_True);  // lane fuzz1
               cut.Build();
               if (cut.IsDone()) world = cut.Shape();
+              if (store) store->opened.put(under.key(), world, store->run);
             }
           }
           // A stair on a plan: the shape made here (cut under the floor or not), by all it holds.
@@ -3179,7 +3140,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if ((*boundsKept)[0] == 0.0)
         local.Update((*boundsKept)[1], (*boundsKept)[2], (*boundsKept)[3], (*boundsKept)[4], (*boundsKept)[5], (*boundsKept)[6]);
     } else {
-      const BoxBefore box = boxBefore(world);
+      const BoxBefore box = boxBefore(world.IsNull() ? copyOf(*bodyKey, source) : world);
       if (box[0] == 0.0) local.Update(box[1], box[2], box[3], box[4], box[5], box[6]);
       if (store && bodyKey && !stairOnPlan(o)) store->bounds.put(boundsKey, box, store->run);
     }
@@ -3219,6 +3180,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         for (const gp_Pnt& p : l) flat.push_back(proj.uv(p));
         hiddenEdgeLines2d.push_back(std::move(flat));
       }
+    }
+    if (body && offTheDetail(o, ux0, uy0, uz0, ux1, uy1, uz1)) {  // lane drawspeed1
+      if (!across && std::find(insideRoofs.begin(), insideRoofs.end(), o.id) != insideRoofs.end()) continue;  // (below)
+      leftUncut.Update(ux0, uy0, ux1, uy1);
+      anySeen = true;
+      ++view.objects;
+      drawn.insert(o.id);
+      continue;
     }
     try {
       if (curve) {
@@ -3273,6 +3242,22 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto worldCopy = [&]() -> const TopoDS_Shape& {  // lane perf5: made where a step below asks for it
         needWorld();
         return world;
+      };
+      // Lane drawspeed1: the parts of an upright line within this body (its layers' lines, its insulation's middle), once for the
+      // views cut the same way (a wall in a 部分詳細図, a 断面図, a 展開図): by the body and the line, bit for bit.
+      const auto withinBody = [&](const TopoDS_Edge& edge, double x, double y, const Bnd_Box& box) {
+        using Parts = std::vector<std::pair<gp_Pnt, gp_Pnt>>;
+        const keys::Key key = store && bodyKey ? keys::keyOf("upright within", *bodyKey, x, y, box.CornerMin().Z(), box.CornerMax().Z()) : keys::Key();
+        if (const std::any* before = store && bodyKey ? store->others.find(key, store->run) : nullptr) return std::any_cast<Parts>(*before);
+        Parts parts;
+        KeptArguments<BRepAlgoAPI_Common> inside(edge, worldCopy());
+        if (inside.IsDone())
+          for (TopExp_Explorer e(inside.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
+            BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
+            parts.push_back({curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter())});
+          }
+        if (store && bodyKey) store->others.put(key, std::any(parts), store->run);
+        return parts;
       };
       std::optional<detail::BodyCut> cutHere;  // lane perf5: not cut above (no store, a stair, a failure)
       const auto cutIt = [&]() -> detail::BodyCut& {
@@ -3366,11 +3351,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double x = (c1 * b2 - c2 * b1) / det, y = (a1 * c2 - a2 * c1) / det;
             BRepBuilderAPI_MakeEdge upright(gp_Pnt(x, y, box.CornerMin().Z() - 1), gp_Pnt(x, y, box.CornerMax().Z() + 1));
             if (!upright.IsDone()) continue;
-            KeptArguments<BRepAlgoAPI_Common> inside(upright.Edge(), worldCopy());
-            if (!inside.IsDone()) continue;
-            for (TopExp_Explorer e(inside.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
-              BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
-              const gp_Pnt e0 = curve.Value(curve.FirstParameter()), e1 = curve.Value(curve.LastParameter());
+            for (const auto& [e0, e1] : withinBody(upright.Edge(), x, y, box)) {
               if (e0.Distance(e1) > 1e-6) layerLines.push_back(line(Pen::Visible, proj.uv(e0), proj.uv(e1)));
             }
           }
@@ -3437,12 +3418,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 const Bnd_Box box = geom::exactBounds(worldCopy());
                 BRepBuilderAPI_MakeEdge upright(gp_Pnt(x, y, box.CornerMin().Z() - 1), gp_Pnt(x, y, box.CornerMax().Z() + 1));
                 if (upright.IsDone()) {
-                  KeptArguments<BRepAlgoAPI_Common> inside(upright.Edge(), worldCopy());
-                  if (inside.IsDone())
-                    for (TopExp_Explorer e(inside.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
-                      BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
-                      mark(curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter()));
-                    }
+                  for (const auto& [e0, e1] : withinBody(upright.Edge(), x, y, box)) mark(e0, e1);
                 }
               }
             } else if (betweenMembers) {
@@ -3926,7 +3902,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
 
   // Seen beyond, hidden lines removed (all bodies together: each hides the others).
   std::vector<Item> visible, hidden;
-  if (anySeen) {
+  if (anySeen && !seenParts.empty()) {
     // Lane perfdrawings2: the hidden lines of the same bodies in the same order, looked at the same way, as made before.
     std::optional<keys::Key> hiddenKey;
     if (store) {
@@ -3940,7 +3916,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (all) hiddenKey = h.key();
     }
     const memo::HiddenLines* before = hiddenKey ? store->hiddenLines.find(*hiddenKey, store->run) : nullptr;
-    if (!before && hiddenKey && tBatch && tBatch->sameGivenBefore(*hiddenKey)) before = store->hiddenLines.find(*hiddenKey, store->run);
+    std::optional<detail::Making> makingLines;  // lane drawspeed1: another step of the set may be at them
+    if (!before && hiddenKey && detail::inTogether()) {
+      makingLines.emplace(*hiddenKey);
+      before = store->hiddenLines.find(*hiddenKey, store->run);
+    }
     if (before) {
       ++store->counts.hiddenLinesKept;
       visible = before->visible;
@@ -3967,8 +3947,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
         job.bodies = detail::bodiesOf(seen);
         seen.Nullify();  // not held while the lines are worked out
-        // Lane perfdrawings3: a view of a batch (prepareHiddenLines) hands the job to a worker process and waits for its turn.
-        std::optional<memo::HiddenLines> given = tBatch ? tBatch->handOver(job, hiddenKey) : std::nullopt;
+        // Lane perfdrawings3: a view of several on the way (DrawTogether.h) hands the job to a worker process and its turn on.
+        std::optional<memo::HiddenLines> given;
+        if (detail::WorkerPool* const pool = store && detail::inTogether() ? detail::workersOf(*store) : nullptr; detail::stepOf(pool)) {
+          const auto ticket = pool->submit(detail::bytesOf(job));
+          std::string().swap(job.bodies);  // in the ticket: not held twice while the view waits
+          given = detail::hiddenLinesIn(detail::answerInTurn(*pool, ticket));
+          if (!given)
+            if (auto back = detail::hiddenJobOf(pool->jobOf(ticket))) job = std::move(*back);
+        }
         memo::HiddenLines made = given ? std::move(*given) : hiddenLinesOf(job);
         visible = made.visible;
         hidden = made.hidden;
@@ -7911,6 +7898,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !view.floorPlan &&
       (ceilingPlan || (spec.framingPreset.empty() && !spec.pilePlan && (doc::storeyPlan(spec) || !spec.bracingFloor.empty() || spec.insulation))))
     detail::gridsOfStorey(view);
+  // Lane drawspeed1: the drawing reaches as far as its lines do, within the window. Where it does not fill the window and a
+  // timber left uncut may have reached farther that way, it is made with them all.
+  if (!leftUncut.IsVoid()) {
+    const auto& w = *spec.window;
+    double u0, v0, u1, v1;
+    leftUncut.Get(u0, v0, u1, v1);
+    if ((view.minU > w[0] && u0 < view.minU) || (view.minV > w[1] && v0 < view.minV) || (view.maxU < w[2] && u1 > view.maxU) ||
+        (view.maxV < w[3] && v1 > view.maxV))
+      return makeViewNow(document, spec, true);
+  }
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"

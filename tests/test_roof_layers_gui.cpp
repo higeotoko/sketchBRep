@@ -15,6 +15,7 @@
 #include <QImage>
 #include <QPainter>
 #include <algorithm>
+#include "GuiWindow.h"
 #include "DrawingExport.h"
 #include "MainWindow.h"
 #include "sbr/doc/Schedules.h"
@@ -70,7 +71,7 @@ class RoofLayersGui : public QObject {
     w.setSelection({ceiling});
     QApplication::processEvents();
     bool seen = false;
-    QTimer::singleShot(0, &w, [&seen] {
+    sbr::test::whenWindow(0, &w, [&seen] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* material = dialog->findChild<QLineEdit*>(QStringLiteral("insulationMaterial"));
@@ -100,7 +101,7 @@ class RoofLayersGui : public QObject {
     bool position = true;
     w.setSelection({roof});
     QApplication::processEvents();
-    QTimer::singleShot(0, &w, [&position] {
+    sbr::test::whenWindow(0, &w, [&position] {
       if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
         position = dialog->findChild<QComboBox*>(QStringLiteral("insulationPosition")) != nullptr;
         dialog->reject();

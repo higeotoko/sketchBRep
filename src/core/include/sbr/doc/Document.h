@@ -486,6 +486,7 @@ class KeptStopScope {
   KeptStopScope(const KeptStopScope&) = delete;
   KeptStopScope& operator=(const KeptStopScope&) = delete;
   static bool asked();
+  static const std::atomic<bool>* current();  // lane drawspeed1: this thread's, for the steps it has done on threads of their own
 
  private:
   const std::atomic<bool>* before_;

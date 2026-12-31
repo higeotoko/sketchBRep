@@ -23,6 +23,7 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "ElidedLabel.h"
 #include "MainWindow.h"
 #include "Messages.h"
@@ -206,7 +207,7 @@ class GuiUxReview1 : public QObject {
     };
     const auto opens = [&](const QString& dialogName) {
       bool seen = false;
-      QTimer::singleShot(0, &window, [&] {
+      sbr::test::whenWindow(0, &window, [&] {
         if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
           seen = dialogName.isEmpty() || d->objectName() == dialogName;
           d->reject();
@@ -303,7 +304,7 @@ class GuiUxReview1 : public QObject {
     MainWindow window;
     QVERIFY(shown(window));
     bool told = false, gone = false;
-    QTimer::singleShot(100, &window, [&] {
+    sbr::test::whenWindow(100, &window, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* why = dialog->findChild<QLabel*>(QStringLiteral("sourcedValueWhy"));

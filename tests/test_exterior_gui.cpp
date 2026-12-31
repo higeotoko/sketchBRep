@@ -14,6 +14,7 @@
 #include <QTableWidget>
 #include <QTimer>
 
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/doc/ExteriorWorks.h"
 #include "sbr/doc/Modeler.h"
@@ -45,7 +46,7 @@ void ExteriorGui::theDialogPutsTheWorksIn() {
   auto* action = window.findChild<QAction*>(QStringLiteral("exteriorWorksAction"));
   QVERIFY(action);
   QString size, refused, list0;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     const auto line = [&](const char* name) { return dialog->findChild<QLineEdit*>(QString::fromLatin1(name)); };
@@ -103,7 +104,7 @@ void ExteriorGui::theDialogKeepsWhatItDoesNotShow() {
   const auto before = doc::exteriorWorksOf(modeler.document()).none;
   QCOMPARE(before.size(), std::size_t(3));
   bool pressed = false;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("exteriorSource"));
@@ -130,7 +131,7 @@ void ExteriorGui::thePassageGoesInFromTheSelectedLine() {
   auto* action = window.findChild<QAction*>(QStringLiteral("sitePassageAction"));
   QVERIFY(action);
   QString lead, refused, noCandidate;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("sitePassageTable"));
@@ -174,7 +175,7 @@ void ExteriorGui::theMarkersGoInByPoint() {
   auto* action = window.findChild<QAction*>(QStringLiteral("siteMarkersAction"));
   QVERIFY(action);
   QString refused, side;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("siteMarkersTable"));
