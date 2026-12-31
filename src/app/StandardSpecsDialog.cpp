@@ -193,6 +193,7 @@ void MainWindow::showStandardSpecsDialog() {
     for (doc::StandardOpen& o : doc::standardExtras(document, now)) now.push_back(std::move(o));
     std::vector<doc::StandardOpen> again = doc::standardAgain(document);  // docs/lanes/codereview17.md: first, they are on the drawings now
     const int asked = static_cast<int>(again.size());
+    now.erase(std::remove_if(now.begin(), now.end(), [&](const auto& o) { return std::any_of(again.begin(), again.end(), [&](const auto& a) { return a.field == o.field; }); }), now.end());  // (one place empty, another asked again: one row)
     now.insert(now.begin(), std::make_move_iterator(again.begin()), std::make_move_iterator(again.end()));
     filling = true;
     tree->clear();

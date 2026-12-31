@@ -38,6 +38,7 @@
 #include "sbr/doc/PipeSleeves.h"  // lane elevparts1
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/WoodJoints.h"  // lane stdspec3
 
 namespace sbr::doc {
 namespace {
@@ -288,7 +289,10 @@ void addJointPlaces(const Document& document, const ViewSpec& spec, View& view, 
     if (d != most) others.insert(others.end(), places.begin(), places.end());
   if (!others.empty()) note += "。ほか：" + joinedWords(others, 24);
   // the sills' bolts are put past the joint on the later piece (ConstructionFrame.cpp): it is the 上木; the beams' is not decided
-  view.calculationNotes.push_back(note + (anyTag ? "。継手から 200 の所に M12 がある側の材が上木。継手の形は 未入力。" : "。継手の形・上木と下木の別は 未入力。"));
+  const std::string form = woodJointsOf(document).words(anyTag ? "sill_splice_kind" : "beam_splice_kind"), upper = woodJointsOf(document).words("beam_splice_upper");  // lane stdspec3
+  std::string how = anyTag ? "。継手から 200 の所に M12 がある側の材が上木。" : upper.empty() ? "。" : "。上木は " + upper + "。";
+  how += form.empty() ? !anyTag && upper.empty() ? "継手の形・上木と下木の別は 未入力。" : "継手の形は 未入力。" : (anyTag ? "土台の継手は " : "梁の継手は ") + form + (!anyTag && upper.empty() ? "。上木と下木の別は 未入力。" : "。");
+  view.calculationNotes.push_back(note + how);
 }
 
 // Lane precut1: what a foundation is built by and the plan's marks do not say: the 玄関's lowered stem (its words stood outside a
@@ -1286,7 +1290,7 @@ void addFloorFramingWork(const Document& document, const ViewSpec& spec, View& v
   if (beams.empty() && spec.framingPreset != "roof") return;
   std::vector<std::pair<double, double>> bothRun;
   if (spec.framingPreset != "first_floor" && !crossingsOf(beams, bothRun).empty()) {
-    std::string note = "梁の端は、受ける梁の面で切って描いています（通っている線の梁が勝ち。仕口の形・継手の製品は 未入力）。";
+    std::string note = "梁の端は、受ける梁の面で切って描いています（通っている線の梁が勝ち" + (woodJointsOf(document).words("beam_end_kind").empty() ? std::string("。仕口の形・継手の製品は 未入力）。") : "）。梁の端の仕口は " + woodJointsOf(document).words("beam_end_kind") + "。継手の製品は 未入力。");
     std::set<std::string> places;
     for (const auto& [x, y] : bothRun) places.insert(s.nameAt(0, x) + s.nameAt(1, y));
     if (!places.empty())

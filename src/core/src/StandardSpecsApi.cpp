@@ -55,6 +55,7 @@ json marksJson(const doc::Document& document) {
   const auto problems = doc::standardMarkProblems(document);
   for (const doc::StandardMark& m : doc::standardMarks(document)) {
     out.push_back({{"field", m.field}, {"value", m.value}, {"row", m.row}, {"source", m.source + " " + m.at}, {"url", m.url}, {"standing", m.standing}});
+    if (m.of > 1) out.back()["places"] = m.places, out.back()["of"] = m.of;
     if (const auto p = problems.find(m.field); p != problems.end()) out.back()["problem"] = p->second;
   }
   return out;
