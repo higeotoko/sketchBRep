@@ -384,7 +384,7 @@ FootFigure eaveFigure(const EaveScene& s) {
 
   // ---- the whole, 1:10 ----
   const double right = std::max(s.inner + 160, std::min(s.timberDepth > 150 ? 320.0 : 420.0, 1080 + s.edge));
-  double low = std::min(d.soffit, d.beamLow) - (s.timberDepth > 150 ? 150 : 205);
+  double low = std::min(d.soffit, d.beamLow) - (s.timberDepth > 150 ? 115 : 160);
   if (s.ceiling && *s.ceiling > d.beamLow - 620) low = std::min(low, *s.ceiling - 100);
   low = std::max(low, std::min(d.soffit, d.beamLow) - 640);
   const double top = d.z(right, d.boardsTop + 45);
@@ -404,7 +404,8 @@ FootFigure eaveFigure(const EaveScene& s) {
     patterns.insert(ink.patterns().begin(), ink.patterns().end());
     auto& dims = view.dimensions;
     const double under = std::min(d.soffit, d.fasciaLow);
-    dimTo(dims, {s.edge, under}, {0, under}, gp_Vec2d(0, -175), (s.verge ? "けらばの出 " : "軒の出 ") + figure(-s.edge));
+    // (under the wall's own: over them its line went through the wall)
+    dimTo(dims, {s.edge, under}, {0, under}, gp_Vec2d(0, low - 120 - under), (s.verge ? "けらばの出 " : "軒の出 ") + figure(-s.edge));
     dimTo(dims, {s.outer, low}, {0, low}, gp_Vec2d(0, -60)), dimTo(dims, {0, low}, {s.inner, low}, gp_Vec2d(0, -60));
     const double at = d.gutterOut - 60;
     if (s.beam) {
@@ -462,7 +463,7 @@ FootFigure eaveFigure(const EaveScene& s) {
   };
   const double startU = right + 60 + 400 + 30;
   // The edge under the whole, the wall's top beside them.
-  double high = low - 190;
+  double high = low - 225;
   double foot0 = 0;
   for (Piece& p : pieces) {
     const bool edge = &p == &pieces.front();
@@ -492,7 +493,7 @@ FootFigure eaveFigure(const EaveScene& s) {
     view.items.push_back(std::move(ring));
     words(p.u0 + 6, edge ? p.z0 - 24 : p.z1 + 24, std::string(p.name).substr(0, 5), 3.0);  // 「A 部」
   }
-  words(d.gutterOut, low - 125, "全体　1:10", 3.5);
+  words(d.gutterOut, low - 170, "全体　1:10", 3.5);
   view.hatchPatterns = patterns;
   view.secondScale = large;
   std::vector<std::string>& standard = out.standard;

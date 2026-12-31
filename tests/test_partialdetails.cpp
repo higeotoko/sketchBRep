@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
@@ -21,6 +22,7 @@ bool has(const std::string& s, const std::string& part) { return s.find(part) !=
 struct Partial : testing::Test {
   doc::Modeler m;
   sbr::api::CommandApi api{m};
+  double eave_ = 600, gable_ = 450;
   json ok(const std::string& command, json args = json::object()) {
     json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
     EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 800);
@@ -40,7 +42,7 @@ struct Partial : testing::Test {
     ok("define_type", {{"name", "F1"}, {"part", "floor"}, {"layers", {{{"name", "フローリング"}, {"thickness", 15}}, {{"name", "構造用合板"}, {"thickness", 24}}}}});
     ok("set_type_name", {{"ids", {slab}}, {"name", "F1"}});
     const std::string roof = ok("create_roof", {{"outline", {p(0, 0), p(w, 0), p(w, d), p(0, d)}}, {"kind", "gable"}, {"height", 2700}, {"pitch", 4},
-                                                {"eave", 600}, {"gable_eave", 450}, {"gable_sides", turned ? json{0, 2} : json{1, 3}}}).at("id");
+                                                {"eave", eave_}, {"gable_eave", gable_}, {"gable_sides", turned ? json{0, 2} : json{1, 3}}}).at("id");
     ok("set_roof_type", {{"ids", {roof}}, {"type", "metal_standing_seam"}});
     ok("create_room", {{"at", p(1 * M, 2 * M)}, {"base", 0}, {"name", "浴室"}});
     ok("create_room", {{"at", p(5 * M, 2 * M)}, {"base", 0}, {"name", "居間"}});
@@ -144,10 +146,44 @@ TEST_F(Partial, AUnitBathStandsOnTheFoundation) {
   const auto at = std::find_if(details.begin(), details.end(), [](const auto& d) { return d.name == kBath; });
   ASSERT_TRUE(at != details.end());
   const std::string w = words(*at);
+  EXPECT_FALSE(has(w, "石膏ボード 12.5（仕上げ")) << w;  // (a board behind the unit has no finish)
   EXPECT_TRUE(has(w, "ユニットバス 1616") && has(w, "土台水切り")) << w;
   EXPECT_FALSE(has(w, "フローリング 15")) << w;
   EXPECT_TRUE(std::any_of(at->view.calculationNotes.begin(), at->view.calculationNotes.end(), [](const auto& n) { return has(n, "ユニットバスの支持脚"); }));
   EXPECT_TRUE(std::any_of(at->table.notes.begin(), at->table.notes.end(), [](const auto& n) { return has(n, "基礎の上に据える"); }));
+}
+
+// Lane partshape1: any house. Walls whose columns show inside; tiles; a short eave with nothing under it; no eave at all.
+TEST_F(Partial, TheEdgesOfOtherHousesAreDrawnAsTheyAre) {
+  ok("define_type", {{"name", "真壁"}, {"part", "wall"}, {"layers", {{{"name", "窯業系サイディング"}, {"thickness", 16}}, {{"name", "通気胴縁（通気層）"}, {"thickness", 18}}, {{"name", "柱・間柱"}, {"thickness", 105}}}}});
+  house(false, true, "真壁");
+  std::string roof;
+  for (const auto& o : m.document().objects())
+    if (o.attributes.count("kind") && o.attributes.at("kind") == "roof") roof = o.id;
+  ok("set_roof_type", {{"ids", {roof}}, {"type", "clay_tile"}});
+  auto details = doc::partialDetails(m.document());
+  ASSERT_EQ(names(details), (std::vector<std::string>{kEave, kVerge, kWindow, kSill, kBath}));
+  EXPECT_TRUE(has(words(details[0]), "瓦") && has(words(details[0]), "軒樋")) << words(details[0]);
+  for (const std::size_t k : {0u, 1u, 3u}) EXPECT_FALSE(has(words(details[k]), "石膏ボード")) << details[k].name << words(details[k]);
+  EXPECT_FALSE(has(words(details[3]), "巾木")) << words(details[3]);
+
+  m.newDocument();
+  eave_ = 250, gable_ = 200;
+  house(false, true);
+  details = doc::partialDetails(m.document());
+  ASSERT_GE(details.size(), 2u);
+  EXPECT_EQ(details[0].name, kEave);
+  EXPECT_TRUE(has(words(details[0]), "軒の出 250")) << words(details[0]);
+  EXPECT_EQ(details[1].name, kVerge);
+  for (const auto& d : details)
+    for (const auto& i : d.view.items)
+      for (const auto& p : i.points) ASSERT_TRUE(std::isfinite(p.X()) && std::isfinite(p.Y())) << d.name;
+
+  m.newDocument();
+  eave_ = 0, gable_ = 0;
+  house(false, true);
+  details = doc::partialDetails(m.document());
+  EXPECT_EQ(names(details), (std::vector<std::string>{kWindow, kSill, kBath}));
 }
 
 // What the model does not have makes no drawing: no foundation, no window, no bath room; no build-up is told so.

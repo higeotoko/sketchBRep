@@ -1423,6 +1423,7 @@ std::optional<PartialDetail> bath(const Details& d) {
           scene->floor = false, scene->floorLayers.clear(), scene->floorInsulation = 0;
           scene->members.clear();
           scene->skirtingName.clear();
+          scene->wallFinish.clear();  // (behind the unit bath: a board, no finish)
         }
         const bool film = scene->insulation > 0, skirting = scene->skirtingName.empty() && !scene->inside.empty() && (scene->floor || scene->earthFloor);
         detail::FootFigure figure = detail::sillFigure(d.document, std::move(*scene));
