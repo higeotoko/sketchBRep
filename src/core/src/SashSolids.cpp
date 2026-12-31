@@ -22,6 +22,7 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
@@ -79,7 +80,8 @@ TopoDS_Shape run(const Loop& outline, const std::vector<Loop>& holes, bool uprig
   };
   auto outer = wire(outline);
   if (!outer.IsDone()) return {};
-  BRepBuilderAPI_MakeFace face(outer.Wire(), true);
+  // (The plane is told: to look for it took most of the time of a sash.)
+  BRepBuilderAPI_MakeFace face(upright ? gp_Pln(gp_Pnt(from, 0, 0), gp_Dir(1, 0, 0)) : gp_Pln(gp_Pnt(0, 0, from), gp_Dir(0, 0, 1)), outer.Wire(), true);
   if (!face.IsDone()) return {};
   for (const Loop& h : holes) {
     auto inner = wire(h);
@@ -101,7 +103,7 @@ TopoDS_Shape mitred(const std::vector<std::pair<double, double>>& corners, doubl
   for (const auto& [x, z] : corners) polygon.Add(gp_Pnt(x, y0, z));
   polygon.Close();
   if (!polygon.IsDone()) return {};
-  BRepBuilderAPI_MakeFace face(polygon.Wire(), true);
+  BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, y0, 0), gp_Dir(0, 1, 0)), polygon.Wire(), true);
   if (!face.IsDone()) return {};
   BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(0, y1 - y0, 0));
   return prism.IsDone() ? prism.Shape() : TopoDS_Shape();
@@ -129,7 +131,7 @@ TopoDS_Shape plate(double x0, double x1, double y0, double y1, double z0, double
   if (x1 - x0 < 0.5 || y1 - y0 < 0.5 || z1 - z0 < 0.5) return {};
   const TopoDS_Wire outer = rounded(x0, x1, z0, z1, r, y0);
   if (outer.IsNull()) return {};
-  BRepBuilderAPI_MakeFace face(outer, true);
+  BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, y0, 0), gp_Dir(0, 1, 0)), outer, true);
   if (rim > 0)
     if (const TopoDS_Wire inner = rounded(x0 + rim, x1 - rim, z0 + rim, z1 - rim, r - rim, y0); !inner.IsNull())
       face.Add(TopoDS::Wire(inner.Reversed()));
@@ -142,7 +144,7 @@ TopoDS_Shape crescentRim(double c, double z, double y0, double y1) {
   constexpr double r = 24;
   const gp_Pnt a(c, y0, z - r), m(c - r, y0, z), b(c, y0, z + r);
   BRepBuilderAPI_MakeWire wire(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(a, m, b).Value()).Edge(), BRepBuilderAPI_MakeEdge(b, a).Edge());
-  BRepBuilderAPI_MakeFace face(wire.Wire(), true);
+  BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, y0, 0), gp_Dir(0, 1, 0)), wire.Wire(), true);
   if (!face.IsDone()) return {};
   BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(0, y1 - y0, 0));
   return prism.IsDone() ? prism.Shape() : TopoDS_Shape();

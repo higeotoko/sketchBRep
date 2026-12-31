@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -127,29 +128,40 @@ TEST_F(Look3, MaterialsAreNamedOffTheBuildingOnUncrossedLeaders) {
 
 // A window with a product: its frame between the catalogue's outer (1,690 x 1,170) and inner (1,650 x 1,100) sizes, one
 // meeting line in the middle, no stiles. Lane sashmodel1: put together from the sash's section now, with each leaf's stiles:
-// its outer ones inside the frame's 20, the two meeting ones (36 wide together) in the middle.
+// its outer ones inside the frame's 20, the two meeting ones (36 wide together) in the middle. At 1:100 those lines
+// run together on the paper: the outline and the meeting line alone; at 1:50 the frame and the leaves without stiles.
 TEST_F(Look3, ASashIsDrawnWithTheCataloguesFrameAndItsMeetingLine) {
   house(9100, 7280, 1);
   sash();
   draw::ViewSpec spec = draw::elevationView(m.document(), 0);
   spec.title = "南立面図";
-  const auto view = draw::makeView(m.document(), spec);
-  ASSERT_TRUE(view) << view.error();
-  // The upright lines over the window's height: their distances from its middle (the house's, the eaves alike).
-  double x0 = 1e300, x1 = -1e300;
-  for (const draw::Item& i : view->items)
-    if (isLine(i) && i.pen == draw::Pen::Visible)
-      for (const auto& p : i.points) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X());
-  const double middle = (x0 + x1) / 2;
-  std::vector<double> at;
-  for (const draw::Item& i : view->items)
-    if (i.kind == draw::Item::Kind::Line && i.pen == draw::Pen::Visible && std::abs(i.points[0].X() - i.points[1].X()) < 0.5 &&
-        std::abs(i.points[0].X() - middle) < 1000.0 && std::abs(i.points[0].Y() - i.points[1].Y()) > 900.0 &&
-        std::abs(i.points[0].Y() - i.points[1].Y()) < 1300.0)
-      at.push_back(std::round(i.points[0].X() - middle));
-  std::sort(at.begin(), at.end());
-  at.erase(std::unique(at.begin(), at.end()), at.end());
-  EXPECT_EQ(at, (std::vector<double>{-845.0, -825.0, -805.0, -18.0, 18.0, 805.0, 825.0, 845.0}));
+  std::map<int, std::vector<double>> found;
+  for (const int scale : {20, 50, 100}) {
+    spec.paperScale = scale;
+    const auto view = draw::makeView(m.document(), spec);
+    ASSERT_TRUE(view) << view.error();
+    // The upright lines over the window's height: their distances from its middle (the house's, the eaves alike).
+    double x0 = 1e300, x1 = -1e300;
+    for (const draw::Item& i : view->items)
+      if (isLine(i) && i.pen == draw::Pen::Visible)
+        for (const auto& p : i.points) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X());
+    const double middle = (x0 + x1) / 2;
+    std::vector<double> at;
+    for (const draw::Item& i : view->items)
+      if (i.kind == draw::Item::Kind::Line && i.pen == draw::Pen::Visible && std::abs(i.points[0].X() - i.points[1].X()) < 0.5 &&
+          std::abs(i.points[0].X() - middle) < 1000.0 && std::abs(i.points[0].Y() - i.points[1].Y()) > 900.0 &&
+          std::abs(i.points[0].Y() - i.points[1].Y()) < 1300.0)
+        at.push_back(std::round(i.points[0].X() - middle));
+    std::sort(at.begin(), at.end());
+    at.erase(std::unique(at.begin(), at.end()), at.end());
+    found[scale] = at;
+  }
+  EXPECT_EQ(found[20], (std::vector<double>{-845.0, -825.0, -805.0, -18.0, 18.0, 805.0, 825.0, 845.0}));
+  EXPECT_EQ(found[100], (std::vector<double>{-845.0, 0.0, 845.0}));
+  ASSERT_GT(found[50].size(), 3u);
+  EXPECT_LT(found[50].size(), found[20].size());
+  EXPECT_EQ(found[50].front(), -845.0);
+  EXPECT_EQ(found[50].back(), 845.0);
 }
 
 // The drawing itself in the middle of its room (not the drawing with its words), an elevation and a site plan; the site

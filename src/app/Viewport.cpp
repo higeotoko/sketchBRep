@@ -71,6 +71,7 @@
 #include <Bnd_Box.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Builder.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <Standard_Failure.hxx>
@@ -2178,6 +2179,7 @@ void Viewport::syncSome(std::optional<double> budgetMs) {
     }
   }
   fullSync_ = false;
+  if (!changed && !planCutZ_) syncFittings();  // lane sashmodel1: the walls' holes as they are shown, before the walls are made
   std::unordered_set<doc::ObjectId> done;
   bool guidesChanged = false;
   for (std::size_t i = 0; i < queue.size(); ++i) {
@@ -4515,6 +4517,15 @@ void Viewport::syncFittings() {
   if (!make.empty()) {
     draw::FrameHoles holes;
     const auto solids = draw::fittingSolids(document, &make, draw::FittingUse::Screen, &holes);
+    // Lane sashmodel1: meshed at once, on every core, the sashes of one size once (each colour of each wall by itself: 1.2 s
+    // on 例題H).
+    if (!solids.empty()) {
+      TopoDS_Compound all;
+      BRep_Builder builder;
+      builder.MakeCompound(all);
+      for (const auto& s : solids) builder.Add(all, s.shape);
+      BRepMesh_IncrementalMesh(all, 0.5, Standard_False, 0.5, Standard_True);
+    }
     for (const std::string& wall : make) {
       WallFittings& kept = fittings_[wall];  // kept even without any: nothing to make next time
       kept.key = keys.at(wall);
@@ -4556,7 +4567,7 @@ void Viewport::syncFrameHoles() {
   const auto same = [](const std::vector<draw::FrameHole>& a, const std::vector<draw::FrameHole>& b) {
     return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const draw::FrameHole& x, const draw::FrameHole& y) {
       return x.foot.IsEqual(y.foot, 1e-6) && x.along.IsEqual(y.along, 1e-9, 1e-9) && x.w == y.w && x.h == y.h && x.side == y.side && x.head == y.head &&
-             x.below == y.below;
+             x.below == y.below && x.roomSide == y.roomSide && x.roomHead == y.roomHead && x.roomBelow == y.roomBelow;
     });
   };
   std::vector<doc::ObjectId> changed;
