@@ -144,7 +144,9 @@ std::vector<std::string> planSheetNotes(const Document& document, double floorZ)
                               : spec->handrail == "both"  ? "両側"
                                                           : "";
     line += "・手すり " + (sides.empty() ? rail : sides + " 高さ " + mm(spec->handrailHeight) + " mm");
-    line += "（令第23条・第25条）";
+    // Lane stairrail1: that newels and balusters are read as the 手すり等 of 令第23条第3項 is said where the width is.
+    const bool posts = !shape->posts.empty() || (spec->newels && spec->stringer != "none");
+    line += posts ? "（令第23条・第25条。親柱・手すり子も手すり等とした）" : "（令第23条・第25条）";
     out.push_back(line);
   }
   // 19: the rooms with fire on this floor: V = N·K·Q against the hoods and fans, and the 内装制限 of their walls and ceiling.
