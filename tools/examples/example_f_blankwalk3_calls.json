@@ -1,0 +1,21 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_f}"}},
+ {"tool": "set_opening_sash", "args": {"host": "89c8047d-4e9f-4cd5-b510-ce8ea9514b88", "opening_id": "opening-41b533ca-5ca2-4185-8f12-0f961ee815c8", "size": "inner", "product": "lixil-fgh-sliding-zairai-mado-07409", "frame": "ブリッジ枠", "glass": 0, "grade": "網入り", "accessory": "付属部材無し"}, "note": "幅 780（07809）→ 740（07409）：枠とすき間が両脇の柱の間に入る規格の幅"},
+ {"tool": "set_opening_sash", "args": {"host": "89c8047d-4e9f-4cd5-b510-ce8ea9514b88", "opening_id": "opening-3b603f71-bd53-4dc2-836b-d8c979c1e254", "size": "inner", "product": "lixil-fgh-sliding-zairai-mado-07409", "frame": "ブリッジ枠", "glass": 0, "grade": "網入り", "accessory": "付属部材無し"}, "note": "幅 780（07809）→ 740（07409）：枠とすき間が両脇の柱の間に入る規格の幅"},
+ {"tool": "generate_frame", "args": {"replace": "84020fd6-8ab4-4cb0-8fb4-816350de0d32", "on_modified": "preserve", "inputs": {}, "preview": true}, "save": "xf"},
+ {"tool": "generate_frame", "args": {"replace": "84020fd6-8ab4-4cb0-8fb4-816350de0d32", "on_modified": "preserve", "inputs": {}, "preview": false, "expected_revision": "$xf.apply.expected_revision"}, "note": "架構を作り直す（まぐさ・窓台・間柱を窓の幅に合わせる）"},
+ {"tool": "generate_foundation", "args": {"replace": "83f6a28b-6dec-4417-94a9-2e99adb1f188", "inputs": {}, "preview": true}, "save": "xb"},
+ {"tool": "generate_foundation", "args": {"replace": "83f6a28b-6dec-4417-94a9-2e99adb1f188", "inputs": {}, "preview": false, "expected_revision": "$xb.apply.expected_revision"}, "note": "架構を作り直したので、基礎も同じ入力で作り直す"},
+ {"tool": "fit_walls_to_sill", "args": {}},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "check_interference", "args": {}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_f}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
