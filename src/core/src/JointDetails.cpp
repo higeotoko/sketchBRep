@@ -405,6 +405,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
 
   readRoof(document, sizes, in);
   in.rafterTie = specs.rafterTie, in.cornerSpec = specs.floorBracing;
+  for (const char* word : {"鋼製火打", "鋼製の火打", "火打金物", "HB"}) in.cornerSteel = in.cornerSteel || specs.floorBracing.find(word) != std::string::npos;
   {
     // The sloping timbers on the level ones: a figure for each joint the house has, no other.
     const auto& at = places.slopes;
@@ -484,8 +485,9 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
       notes.push_back("アンカーボルトの" + std::string(kAnchorExample) + "。構造の仕様に入れた値を先に使う。");
       if (metalFrame) notes.push_back("金物工法（構造の仕様）：柱・梁の接合の形と寸法は、選んだ工法の製品の図による。この紙の図は、告示1460号 表三の接合方法の例。");
     }
-    notes.push_back(shapes);
-    if (start) notes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
+    // Lane anchorseat1: what is the same on every page is said on the first.
+    notes.push_back(first ? shapes : "金物の形と標準の例（くぎの位置・ほぞの寸法など）は、" + pages.front().spec.title + "の注による。");
+    if (first) notes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
     if (first)
       if (std::string note = otherFoundationsNote(foundations); !note.empty()) notes.push_back(std::move(note));
     if (first && !in.foundation.is_null() && in.foundation.contains("rebar") && in.foundation.at("rebar").is_object())
@@ -631,7 +633,14 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   // What the figures of the joints leave open, once: their names point here (「継手（形は注）」).
   const std::string undecided = openJointForms(document);
   if (pages.size() > roofs)
-    pages[roofs].calculationNotes.push_back("「未入力のため標準の例」は、住宅の標準仕様（木造住宅工事仕様書 2025年版 5.6・5.9.7）の留め付けの例。軒桁・小屋梁の端は「梁の端」の図。隅木・谷木の図は無い。");
+  {
+    // What this house has and no figure shows: no public drawing gives its sizes.
+    std::string without;
+    for (const auto& [role, name] : {std::pair{"hip_rafter", "隅木"}, {"valley_rafter", "谷木"}, {"sloped_beam", "登り梁"}})
+      if (sizes.count(role)) without += (without.empty() ? "" : "・") + std::string(name);
+    pages[roofs].calculationNotes.push_back("「未入力のため標準の例」は、住宅の標準仕様（木造住宅工事仕様書 2025年版 5.6・5.9.7）の留め付けの例。軒桁・小屋梁の端は「梁の端」の図。");
+    if (!without.empty()) pages[roofs].calculationNotes.push_back(without + "の端の図は無い（公開の標準に仕口の寸法が無い）。仕口と金物は特記・工作図で決める。");
+  }
   if (pages.size() > ends) pages[ends].calculationNotes.push_back("未入力：" + undecided + (undecided.empty() ? "" : "・") + "梁端の金物の高さの位置（構造の仕様「継手・仕口の構造方法」）。");
   return pages;
 }

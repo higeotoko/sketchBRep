@@ -77,6 +77,7 @@ struct JointFigureInput {
   std::vector<std::string> postSizes, cornerSizes;
   std::string rafterTie;         // 垂木と軒桁の留め付け, as given
   std::string cornerSpec;        // 床組・小屋ばり組, as given
+  bool cornerSteel = false;      // ... a 鋼製 火打 (HB) in it
   int firstNotes = 7;            // the lines of notes over the first sheet: the more, the lower its figures
   int standardNotes = 0;         // lane stdspec3: the lines, on each sheet, of where the joints' standard values are from
 };

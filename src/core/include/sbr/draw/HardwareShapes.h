@@ -36,6 +36,7 @@ Shape nutSide(double d);                                // from its bearing face
 Shape washerSide(double thickness, double width);       // from x = 0 to its thickness
 Shape washerFront(double width, bool round, double hole);
 double nutHeight(double d);
+inline constexpr double kCornerHoles = 990, kCornerPlate = 2.3;  // 火打金物 HB: between its two bolts, its thickness
 
 // Anchor bolts, upright: y = 0 the lowest point of the hook, up to `length`. Z marked: M12 (its foot bent square), M16 (a hook).
 Shape anchorSide(double d, double length, double scale);   // the hook in the paper's plane, to +x

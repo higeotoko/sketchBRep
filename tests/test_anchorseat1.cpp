@@ -9,8 +9,10 @@
 #include <string>
 #include <vector>
 
+#include "ExampleHouse.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/JointDetails.h"
 #include "sbr/doc/Modeler.h"
 
 using nlohmann::json;
@@ -100,4 +102,28 @@ TEST_F(AnchorSeat, AFloorLaidOnTheSillSinksThemWhenTheyAreMadeAgain) {
   const auto back = bolts();
   ASSERT_EQ(back.size(), before.size());
   for (std::size_t k = 0; k < back.size(); ++k) EXPECT_EQ(back[k].sunk, before[k].sunk);
+}
+
+TEST_F(AnchorSeat, ASteelCornerBraceIsDrawnAsItselfAndTheCommonNotesOnce) {
+  test::exampleHouse(m, "n");
+  const auto drawn = [&] {
+    std::vector<std::string> pages;
+    for (const auto& v : doc::jointDetailViews(m.document())) {
+      std::string text;
+      for (const auto& i : v.items) text += i.text + "|";
+      for (const auto& n : v.calculationNotes) text += n + "|";
+      pages.push_back(text);
+    }
+    return pages;
+  };
+  const auto count = [](const std::vector<std::string>& pages, const std::string& part) {
+    return std::count_if(pages.begin(), pages.end(), [&](const std::string& t) { return t.find(part) != std::string::npos; });
+  };
+  const auto wood = drawn();
+  ASSERT_GT(wood.size(), 2u);
+  EXPECT_EQ(count(wood, "鋼製火打の端"), 0);
+  EXPECT_EQ(count(wood, "Zマーク表示金物の形"), 1) << "the same note once";
+  EXPECT_EQ(count(wood, "の注による。"), static_cast<long>(wood.size()) - 1);
+  ok("set_structural_specs", {{"floor_bracing", "鋼製火打 HB"}, {"source", "試験"}});
+  EXPECT_EQ(count(drawn(), "鋼製火打の端"), 1);
 }

@@ -1674,6 +1674,38 @@ Figure roofPostEnds(const JointFigureInput& all) {
   finish(f);
   return f;
 }
+// A 鋼製 火打 at a corner, from above (lane jointdraw2): the 火打金物 HB, its bolts 990 apart, each through a beam from its inner face.
+Figure cornerSteelEnds(const JointFigureInput& in) {
+  Figure f;
+  Sheet& s = f.s;
+  const double w = in.eave.w / 2, r = hw::kCornerHoles / std::sqrt(2.0), t = hw::kCornerPlate, bend = 30, tail = 40, thick = 22, end = w + r + 170;  // (bend, tail, thick: a usual form)
+  s.timberAlong(-w, w, w, end, true, false), s.timberAlong(-w, -w, end, w, false, false);
+  s.breaks(gp_Pnt2d(-w, end), gp_Pnt2d(w, end)), s.breaks(gp_Pnt2d(end, -w), gp_Pnt2d(end, w));
+  s.line(Pen::Visible, -w, -w, -w, w, kTimber);
+  const double p = w + r - bend, k = thick / std::sqrt(2.0);
+  s.path(Pen::Visible, {gp_Pnt2d(p, w + t), gp_Pnt2d(w + t, p), gp_Pnt2d(w + t + k * 0.4, p + k), gp_Pnt2d(p + k, w + t + k * 0.4)}, true, 0.25);
+  for (const bool swap : {false, true}) {
+    const auto at = [&](double x, double y) { return swap ? gp_Pnt2d(y, x) : gp_Pnt2d(x, y); };
+    const double u = w + r, turn = swap ? 0 : 90;
+    s.path(Pen::Visible, {at(p, w), at(u + tail, w), at(u + tail, w + t), at(p, w + t)}, true, 0.25);
+    s.dashes(at(u - 6, -w), at(u - 6, w)), s.dashes(at(u + 6, -w), at(u + 6, w));
+    hw::put(s.view, hw::washerSide(4.5, 40), {at(u, -w - 4.5), turn});
+    hw::put(s.view, hw::boltSide(12, 4.5, 0, s.kMm), {at(u, -w - 4.5), turn});
+    hw::put(s.view, hw::washerSide(2.3, 30), {at(u, w + t), turn});
+    hw::put(s.view, hw::nutSide(12), {at(u, w + t + 2.3), turn});
+  }
+  s.names({{gp_Pnt2d(w + r + 4, w + t + 8), {"六角ボルト・ナット M12", "小型角座金 W2.3×30"}},
+           {gp_Pnt2d(w + r * 0.5 + 8, w + r * 0.5 + 8), {"火打金物 HB", "（同等以上）"}},
+           {gp_Pnt2d(w + r + 14, -w - 2), {"角座金 W4.5×40"}},
+           {gp_Pnt2d(end - 30, w * 0.4), {"軒桁・梁 " + size(in.eave.w, in.eave.d)}}},
+          end + 8 * kJointScale, true, end);
+  s.dim(0, -w, w + r, -w, 0, -60);
+  f.title = "鋼製火打の端（上から見た図）";
+  f.lines = {"火打 " + std::to_string(in.cornerBrace.count) + " か所。火打金物 HB：ボルトの間 990、各端に平くぎ ZF55 3 本", "構造の仕様：" + in.cornerSpec};
+  if (in.cornerRun > 0 && std::abs(in.cornerRun - w - r) > 15) f.lines.push_back("注意：伏図の火打（木の材でモデルにある）は隅の芯から " + mm(in.cornerRun) + "。HB の位置とは違う");
+  finish(f);
+  return f;
+}
 // A 火打梁 at a corner, from above.
 Figure cornerBraceEnds(const JointFigureInput& in) {
   Figure f;
@@ -1804,7 +1836,8 @@ std::vector<draw::View> roofFigures(const JointFigureInput& in, int& number) {
     }
   }
   if (in.roofPost.count > 0 && in.roofBeam.count > 0) figures.push_back(roofPostEnds(in));
-  if (in.cornerBrace.count > 0 && in.cornerRun > in.cornerBrace.w + in.eave.w && in.eave.count > 0) figures.push_back(cornerBraceEnds(in));
+  if (in.cornerSteel && in.cornerBrace.count > 0 && in.eave.count > 0) figures.push_back(cornerSteelEnds(in));
+  else if (in.cornerBrace.count > 0 && in.cornerRun > in.cornerBrace.w + in.eave.w && in.eave.count > 0) figures.push_back(cornerBraceEnds(in));
   if (figures.empty()) return {};
   return laidOut(std::move(figures), number, sheetTall(in), sheetTall(in), "材の芯");
 }
