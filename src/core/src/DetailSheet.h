@@ -21,6 +21,7 @@
 
 #include "MaterialMark.h"
 #include "SectionInk.h"
+#include "sbr/OpeningSymbols.h"
 #include "sbr/doc/DetailInputs.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/PartialDetails.h"
@@ -150,6 +151,7 @@ struct WallFace {
 };
 std::optional<WallFace> wallBeside(const DetailContext& c, const gp_Ax3& frame, double v, double from, int way, double within);
 void finish(PartialDetail& d, Sheet&& s);
+void joinKeyPlans(draw::View& to, std::vector<draw::Item> more);  // a second cut's marks on the first's key plan
 
 // The sheets, each empty when the house has no such thing.
 void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<PartialDetail>& more);
@@ -162,7 +164,9 @@ struct StepDrawn {
 };
 StepDrawn drawStep(const DetailContext& c, Piece& p, const DetailValues& v, double half, double tall, double drop, Usual& usual);
 // The outer door's foot in a section across it: its sash, and the mortar under it between the porch and the earth floor.
-std::optional<SashStands> drawDoorFoot(const DetailContext& c, Piece& p, const OpeningRow& row, const Object& wall, double v);
+std::optional<SashStands> drawDoorFoot(const DetailContext& c, Piece& p, const OpeningRow& row, const Object& wall, double v, const DetailValues& values,
+                                       const std::string& finish, const std::string& porchFinish);
+// The 上がり框・土間 at 1:5: under the door's foot on the 玄関まわり's sheet when there is one.
 std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* entrance);
 // A balcony outside an opening, as both its own sheet and the window's have it: its top (the boards' in the model), its fall away
 // from the wall (or to it), how high the waterproofing can go up under the opening. All in mm.
@@ -191,5 +195,17 @@ struct WindowPlace {
 std::optional<SashWay> sashWayHere(const Document& document, const Object& wall, const OpeningRow& row, const std::string& room);  // none: no sash
 const char* sashWayName(SashWay way, bool toFloor);
 std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPlace& p);
+// Lane sashshape1 (InnerDoorDetail.cpp): the parts round an inner door, drawn in the section at its head or its foot (v from the
+// opening's edge) and in the plan at a jamb (u from the opening's edge, the wall to the left or the right).
+struct InnerDoor {
+  std::vector<draw::FittingSolid> solids;  // the fitting in the model: frame, leaf
+  WallHere here;
+  bool swings = true, noCasing = false, undercutGiven = false, floorsDiffer = false;
+  double side = 0;   // the hinges' side in the plan, or the way a leaf slides: +1 right, -1 left; 0: both, or not told
+  double depth = 0;  // the frame's, when given
+  std::string material, casing;
+};
+enum class DoorPart { Head, Foot, JambLeft, JambRight };  // JambRight: the wall on the right
+void drawInnerDoor(const DetailContext& c, Piece& p, const InnerDoor& d, DoorPart part, Usual& usual);
 void setRow(draw::Table& t, const std::string& part, const std::string& words);  // changed, or added
 }  // namespace sbr::doc::detail

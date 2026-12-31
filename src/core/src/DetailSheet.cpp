@@ -681,6 +681,38 @@ void finish(PartialDetail& d, Sheet&& s) {
   if (d.view.keyPlan.empty()) d.view.keyPlan = std::move(key);
   d.view.minU = e[0], d.view.minV = e[1], d.view.maxU = e[2], d.view.maxV = e[3];
 }
+void joinKeyPlans(draw::View& to, std::vector<draw::Item> more) {
+  const auto same = [](const Item& a, const Item& b) {
+    if (a.kind != b.kind || a.text != b.text || a.points.size() != b.points.size()) return false;
+    for (std::size_t i = 0; i < a.points.size(); ++i)
+      if (a.points[i].Distance(b.points[i]) > 1e-6) return false;
+    return true;
+  };
+  // Its letters further out than the first's: two cuts side by side (or one line) had theirs one on the other.
+  std::vector<gp_Pnt2d> ends;
+  for (const Item& i : more)
+    if (i.kind == Item::Kind::Text && i.text.size() == 1) ends.push_back(i.points.front());
+  // Two cuts all but on one line: one pair of letters for both.
+  const auto beside = [&](const draw::Item& i) {
+    return i.kind == Item::Kind::Text && i.text.size() == 1 && std::any_of(ends.begin(), ends.end(), [&](const gp_Pnt2d& q) { return q.Distance(i.points.front()) < 1.3; });
+  };
+  if (ends.size() == 2 && std::count_if(to.keyPlan.begin(), to.keyPlan.end(), beside) == 2) {
+    std::string own;
+    for (const Item& i : more)
+      if (i.kind == Item::Kind::Text && i.text.size() == 1) own = i.text;
+    for (Item& i : to.keyPlan)
+      if (beside(i)) i.text += "・" + own;
+    more.erase(std::remove_if(more.begin(), more.end(), [](const Item& i) { return i.kind == Item::Kind::Text && i.text.size() == 1; }), more.end());
+  } else if (ends.size() == 2 && ends[0].Distance(ends[1]) > 1.0) {
+    const gp_Vec2d out = gp_Vec2d(ends[0], ends[1]).Normalized() * 3.0;
+    for (Item& i : more)
+      if (i.kind == Item::Kind::Text && i.text.size() == 1) i.points.front().Translate(i.points.front().Distance(ends[0]) < 1e-6 ? -out : out);
+  }
+  const std::size_t was = to.keyPlan.size();
+  for (Item& i : more)
+    if (std::none_of(to.keyPlan.begin(), to.keyPlan.begin() + static_cast<std::ptrdiff_t>(was), [&](const Item& k) { return same(k, i); }))
+      to.keyPlan.push_back(std::move(i));
+}
 void setRow(draw::Table& t, const std::string& part, const std::string& words) {
   for (auto& r : t.rows)
     if (r.size() > 1 && r[0] == part) {

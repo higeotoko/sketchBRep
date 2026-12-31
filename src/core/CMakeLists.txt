@@ -258,6 +258,7 @@ add_library(sbr_core STATIC
   src/SashCatalog.cpp  # docs/lanes/sash.md
   src/SashSection.cpp  # docs/lanes/sashshape1.md
   src/FrameHole.cpp src/SashSolids.cpp  # docs/lanes/sashmodel1.md
+  src/InnerDoorDetail.cpp  # docs/lanes/sashshape1.md
   src/WindowDetail.cpp  # docs/lanes/sashshape1.md
   src/Fixtures.cpp  # docs/lanes/fixtures.md
   src/Mep.cpp  # docs/lanes/mep1.md

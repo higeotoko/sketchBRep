@@ -66,7 +66,8 @@ StepDrawn drawStep(const DetailContext& c, Piece& p, const DetailValues& v, doub
   if (out.finished > 0) s.screw(half - kRebate / 2, -out.finished, 0, -1, std::min(90.0, tall - out.finished + 50), 4.5);
   return out;
 }
-std::optional<SashStands> drawDoorFoot(const DetailContext& c, Piece& p, const OpeningRow& row, const Object& wall, double v) {
+std::optional<SashStands> drawDoorFoot(const DetailContext& c, Piece& p, const OpeningRow& row, const Object& wall, double v, const DetailValues& values,
+                                       const std::string& finish, const std::string& porchFinish) {
   const Window& w = *p.spec.window;
   Span f;
   const auto whole = [&](double level) {
@@ -96,7 +97,41 @@ std::optional<SashStands> drawDoorFoot(const DetailContext& c, Piece& p, const O
     if (r.lo > -90 && r.lo > from) to = std::min(to, r.lo);
   }
   if (from > f.lo - 60 && to < f.hi + 60 && to - from > 5 && stem < stands->sole - 5 && stem > stands->sole - 300)
-    p.sheet.mortar({gp_Pnt2d(from, stem), gp_Pnt2d(to, stem), gp_Pnt2d(to, stands->sole), gp_Pnt2d(from, stands->sole)});
+    p.sheet.mortar({gp_Pnt2d(from, stem), gp_Pnt2d(to, stem), gp_Pnt2d(to, stands->sole), gp_Pnt2d(from, stands->sole)}), p.sheet.name((from + to) / 2, stem + (stands->sole - stem) * 0.35, {"下枠の下のモルタル詰め"});
+  // The finishes on their beds: the porch's under its top (the model's height is where one walks), the earth floor's over its concrete
+  // when the door leaves room for it.
+  Sheet& s = p.sheet;
+  const double tile = values.number("doma_finish_thickness").value_or(10), bed = values.number("doma_bed_thickness").value_or(30);
+  const auto laidTiles = [&](double u0, double u1, double top, bool sealAtEnd, const std::string& words) {
+    if (u1 - u0 < 80) return;
+    s.clear(u0, top - tile - bed, u1, top + 0.4);
+    s.mortar({gp_Pnt2d(u0, top - tile - bed), gp_Pnt2d(u1, top - tile - bed), gp_Pnt2d(u1, top - tile), gp_Pnt2d(u0, top - tile)});
+    const double a = sealAtEnd ? u0 : u0 + 5, b = sealAtEnd ? u1 - 5 : u1;
+    for (double at = 0; at < b - a; at += 304) {  // whole ones from the sash
+      const double x0 = sealAtEnd ? std::max(a, b - at - 300) : a + at, x1 = sealAtEnd ? b - at : std::min(b, a + at + 300);
+      if (x1 - x0 > 5) s.slab({gp_Pnt2d(x0, top - tile), gp_Pnt2d(x1, top - tile), gp_Pnt2d(x1, top), gp_Pnt2d(x0, top)}, kSeen);
+    }
+    const double j0 = sealAtEnd ? b : u0, j1 = sealAtEnd ? u1 : a;
+    s.black({gp_Pnt2d(j0, top - tile), gp_Pnt2d(j1, top - tile), gp_Pnt2d(j1, top), gp_Pnt2d(j0, top)});
+    s.name(u0 + (u1 - u0) * (sealAtEnd ? 0.3 : 0.75), top - tile / 2, {words + "・下地モルタル"});
+  };
+  for (const Object& o : c.document.objects()) {
+    const std::string kind = attribute(o, "kind");
+    if ((kind != "porch" && kind != "foundation_earth_floor") || !c.document.isVisible(o.id)) continue;
+    const auto loops = cutLoops(c.document.worldShape(o), p.spec.frame);
+    const bool porch = kind == "porch";
+    const auto run = alongCut(loops, true, porch ? w[0] + 60 : w[2] - 60);
+    if (run.empty() || std::abs(run.back().hi - v) > 260) continue;
+    const double top = run.back().hi;
+    if (porch) {
+      double back = -1e300;
+      for (const Span& r : alongCut(loops, false, top - 20)) back = std::max(back, r.hi);
+      laidTiles(w[0], top > stands->sole ? std::min(back, stands->nose - 1) : back, top, true, "ポーチの仕上げ " + (porchFinish.empty() ? std::string("タイル（標準）") : porchFinish));
+    } else if (v > top + 15) {
+      laidTiles(std::max(stands->inner + 1, alongCut(loops, false, top - 20).empty() ? -1e300 : alongCut(loops, false, top - 20).front().lo), w[2], top + tile + bed, false, "土間の仕上げ " + (finish.empty() ? std::string("タイル（標準）") : finish));
+      s.breaks(w[2], top - 5, w[2], top + tile + bed);
+    }
+  }
   return stands;
 }
 
@@ -168,7 +203,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
     const double reach = platform ? furnishingReach(platform->spec) : 0;
     const auto tileGiven = v.number("doma_finish_thickness"), bedGiven = v.number("doma_bed_thickness");
     const double tile = tileGiven.value_or(10), bed = bedGiven.value_or(30), over = -drop + bed + tile;  // the finish's top
-    const Window w{-half - std::max(330.0, reach + 170.0), -drop - e.thickness - 110.0, half + 330.0, 120.0};
+    const Window w{-half - std::max(330.0, reach + 170.0), -drop - e.thickness - 50.0, half + 330.0, 60.0};
     auto cut = cutModel(c, at, up, kScale, w, 60.0, {"entrance_step", kFurnishing, "room"});
     if (!cut) continue;
     Sheet& s = cut->sheet;
@@ -213,7 +248,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
           s.line(w[0], mid - 5, -half, mid - 5, 0.2), s.line(w[0], mid + 5, -half, mid + 5, 0.2);
           for (double u = w[0] + 60; u < -half; u += 200) s.circle(u, mid + 11, 5, 0.2);
         }
-        s.name(w[0] + 190, mid - 22, {"土間コンクリート 厚 " + figure(run.back().hi - run.back().lo), "配筋" + (rebar.empty() ? std::string("は構造の図") : " " + rebar)});
+        s.name(w[0] + 190, mid - 22, {"土間コンクリート 厚 " + figure(run.back().hi - run.back().lo) + "（上端 " + level + figure(std::round(-drop)) + "）", "配筋" + (rebar.empty() ? std::string("は構造の図") : " " + rebar)});
       }
     }
     const std::string panelWords = v.words("step_panel"), fixing = v.words("step_fixing");
@@ -227,7 +262,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
       if (const std::string m = usual(v.words("step_finish"), {}, "框の材と仕上げ"); !m.empty()) lines.push_back("仕上げ " + m);
       s.name(-half * 0.35, -tall * 0.4, std::move(lines));
     }
-    if (drawn.finished > 0) s.name(half - 7, -drawn.finished - 12, {"框の留め方 " + usual(fixing, "接着剤と木ねじ（床の仕上げに隠れる所）", "框の留め方")});
+    if (drawn.finished > 0) s.name(half - 7, -tall - 22, {"框の留め方 " + usual(fixing, "接着剤と木ねじ（床の仕上げに隠れる所）", "框の留め方")});
     else if (!fixing.empty()) s.name(half * 0.4, -tall + 6, {"框の留め方 " + fixing});
     s.name(joint - 60, over - tile / 2, {"土間の仕上げ " + usual(finish, "タイル（標準）", "土間の仕上げ") + usual.size("　厚 ", tileGiven, "土間の仕上げと下地モルタルの厚さ")});
     s.name(joint + 90, -drop + bed / 2, {"下地モルタル" + usual.size(" 厚 ", bedGiven, "土間の仕上げと下地モルタルの厚さ")});
@@ -266,7 +301,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
       if (thick > 0) {
         s.name(front + 90, topV - thick / 2, {platform->label + "（" + platform->spec.mark + "） 踏板 厚 " + figure(thick), "材 " + usual(platform->spec.material, "框と同じ", "式台の材と仕上げ"), "仕上げ " + usual(platform->spec.finish, "框と同じ", "式台の材と仕上げ")});
         s.dim(front, topV, -half, topV, 0, topV < -60 ? (30 - topV + 9 * kScale) : 9 * kScale, "式台の出 " + figure(-half - front));
-        s.dim(front, over, front, topV, -(6.0 * kScale), 0, tileGiven && bedGiven ? figure(topV - over) : std::string("仕上げの上から"));
+        if (tileGiven && bedGiven) s.dim(front, over, front, topV, -(6.0 * kScale), 0, figure(topV - over));
       }
     }
     nameMembers(c, *cut, gp_Pnt2d(0, -120));
@@ -280,9 +315,10 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
     if (drawn.finished <= 0) nameFloor(c, *cut, e.floorZ, {half + 200.0, half + 120.0, half + 280.0});
     s.breaks(w[2], -60, w[2], 14);
     // Left column: what is over the earth floor; right: the rest.
+    // (The step, its panel and its batten too: out to the right their leaders would cross the sill's.)
     std::vector<Sheet::Name> right;
     for (auto it = s.pending.begin(); it != s.pending.end();)
-      if (it->at.X() > -half - 1) right.push_back(*it), it = s.pending.erase(it);
+      if (it->at.X() > (it->at.Y() > over ? half * 0.6 : -half - 1)) right.push_back(*it), it = s.pending.erase(it);
       else ++it;
     s.column(w[0] - 26.0 * kScale, false, w[3]);
     s.pending = std::move(right);
@@ -299,13 +335,15 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
       s.path({gp_Pnt2d(u + 130, y), gp_Pnt2d(u, y), gp_Pnt2d(u + 14, y + 5)}, false, 0.18), s.line(u, y, u + 14, y - 5, 0.18);
       s.words(u + 65, y + 14, "1/" + figure(*slope), 2.5, 1);
     }
-    s.title((w[0] + w[2]) / 2, w[1] - 11.0 * kScale, "上がり框" + std::string(platform ? "と式台" : "") + "（断面）");
+    const bool below = entrance && !entrance->view.items.empty();  // under the door's foot, on its sheet
+    s.title((w[0] + w[2]) / 2, w[1] - 7.0 * kScale, (below ? "b 上がり框" : "上がり框") + std::string(platform ? "と式台" : "") + "（断面）" + (below ? "　縮尺 1:5" : ""));
+    if (below) usual({}, {}, "ポーチと土間の仕上げの下地と目地");
 
     PartialDetail d;
     d.name = std::string(kPartialDetailTitle) + "（上がり框・土間）";
     d.scale = kScale;
-    d.view.keyPlan = sectionKeyPlan(c.document, cut->spec, "a");
-    d.view.calculationNotes.push_back("框の大きさ・段差・土間コンクリートの厚さはモデルの値です。寸法「コンクリートまで」が床の高さの差で、歩く所の段差は仕上げの分だけ小さくなります。");
+    d.view.keyPlan = sectionKeyPlan(c.document, cut->spec, below ? "b" : "a");
+    d.view.calculationNotes.push_back("「コンクリートまで」はモデルの床の高さの差。歩く所の段差は、仕上げの分だけ小さくなります。");
     if (const std::string note = usual.note("玄関の室"); !note.empty()) d.view.calculationNotes.push_back(note);
     if (platform && platform->spec.height + platform->spec.mount > 0 && !(tileGiven && bedGiven))
       d.view.calculationNotes.push_back("式台の脚は、土間の仕上げの厚さが決まってから、仕上げの上に合わせて切ります。");
@@ -331,8 +369,36 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
         if (row.size() > 1 && row[0] == "上がり框")
           for (const auto& [what, key] : {std::pair{"材", "step_material"}, std::pair{"仕上げ", "step_finish"}})
             if (const std::string is = v.words(key); !is.empty()) row[1] += "、" + std::string(what) + " " + is;
-    detail::finish(d, std::move(s));
-    out.push_back(std::move(d));
+    if (!entrance) {
+      detail::finish(d, std::move(s));
+      out.push_back(std::move(d));
+      return out;
+    }
+    for (auto& row : t.rows) entrance->table.rows.push_back(std::move(row));
+    for (auto& note : t.notes) entrance->table.notes.push_back(std::move(note));
+    if (!below) {
+      entrance->scale = kScale;
+      entrance->view.keyPlan = std::move(d.view.keyPlan);
+      entrance->view.calculationNotes = std::move(d.view.calculationNotes);
+      detail::finish(*entrance, std::move(s));
+      return out;
+    }
+    // On the 1:10 sheet: twice as large, the paper's sizes as they are.
+    Sheet all;
+    all.k = kScale * 2;
+    joinKeyPlans(entrance->view, std::move(d.view.keyPlan));
+    for (auto& note : d.view.calculationNotes) entrance->view.calculationNotes.push_back(std::move(note));
+    entrance->view.calculationNotes.push_back("a と b は別々の所の断面（キープラン）。土間の高さはコンクリートの上端。");
+    all.view = std::move(entrance->view);
+    s.enlarge(2.0);
+    s.k = all.k;
+    for (auto& m : s.view.dimensions) m.offset *= 2.0;
+    const auto over_ = all.extent();
+    auto own = s.extent();
+    for (const auto& m : s.view.dimensions) own[3] = std::max(own[3], std::max(m.a.Y(), m.b.Y()) + m.offset.Y() + 4.0 * all.k);  // its dimensions' lines and values
+    s.move((over_[0] + over_[2]) / 2 - (own[0] + own[2]) / 2, over_[1] - 5.0 * all.k - own[3]);
+    all.append(std::move(s));
+    detail::finish(*entrance, std::move(all));
     return out;
   }
   return out;

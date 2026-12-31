@@ -384,7 +384,7 @@ void draw(const DetailContext& c, const Deck& d, PartialDetail& out, const std::
     s.black({gp_Pnt2d(end - kSheet, surface(0)), gp_Pnt2d(end, surface(0)), gp_Pnt2d(end, head), gp_Pnt2d(end - kSheet, head)});
     if (upNear > 40) fillet(end - kSheet, -1);
     const auto& asked = d.onto ? upOpening : upWall;
-    s.name(end - kSheet / 2, surface(0) + (head - surface(0)) * 0.6, {(d.onto ? "防水の立上り（建具の下） " : "防水の立上り（壁） ") + (asked ? figure(*asked) : usual({}, d.onto ? "120 以上" : "250 以上", "防水の立上り（参考の基準の高さ）")) + roomShort});
+    s.name(end - kSheet / 2, surface(0) + (head - surface(0)) * 0.6, {(d.onto ? "防水の立上り（建具の下） " : "防水の立上り（壁） ") + (asked ? figure(*asked) : usual({}, d.onto ? "120 以上" : "250 以上", "防水の立上り（参考の基準の高さ）")) + (roomShort.empty() ? std::string() : "（今は " + figure(upTo) + "。要確認）")});
     if (asked) s.dim(end - kSheet, surface(0), end - kSheet, surface(0) + upNear, -(5.0 * kScale), 0, figure(upNear) + (upNear < wantNear - 1 ? "（要確認）" : ""));
   } else {
     s.name(end - 2, surface(0), {"防水の立上りを取る高さがない：要確認", rise < 0.5 ? "（建具の下端が床と同じ高さ）" : "（床から建具の下端まで " + figure(std::round(rise)) + "）"});
