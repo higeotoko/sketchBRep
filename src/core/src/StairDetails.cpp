@@ -1,7 +1,7 @@
 // Lane partdetail2 (docs/lanes/partdetail2.md): the 階段の納まり, 1:10: A its foot and B its top (the 部分詳細図（階段） drawn part by
 // part), C a section across it (the treads in the side boards, the handrail on the wall), D the side board's inner face. The
 // treads' places, the side boards and the rails are those of the stair's own shape (geom::makeStair); a part the model has not
-// is drawn as usually built and named 未入力.
+// is drawn as usually built and told once in the notes.
 #include "DetailSheet.h"
 
 #include <algorithm>
@@ -160,12 +160,19 @@ void sideAndRail(Sheet& s, const Piece& piece, const std::vector<Points>& board,
   }
   for (const Points& loop : front) s.clear(loop, from);
 }
-std::vector<std::string> sideLines(const geom::StairSpec& stair, const Parts& p) {
+// A word of a part after `before` when it is given; else the part is told as the usual one.
+std::string worded(Usual& usual, const std::string& before, const std::string& words, const std::string& part) {
+  if (!words.empty()) return before + words;
+  usual({}, {}, part);
+  return {};
+}
+std::vector<std::string> sideLines(const geom::StairSpec& stair, const Parts& p, Usual& usual) {
   std::string head = p.cut ? "ささら桁" : "側板";
   if (p.sideKnown) head += sideOn(stair.stringer, true) && sideOn(stair.stringer, false) ? "（両側）" : sideOn(stair.stringer, true) ? "（上がって左）" : "（上がって右）";
-  return {head + " 厚 " + given(p.sideGiven), "材 " + given(p.sideWords)};
+  std::vector<std::string> lines{head + usual.size(" 厚 ", p.sideGiven, "側板")};
+  if (const std::string m = worded(usual, "材 ", p.sideWords, "側板"); !m.empty()) lines.push_back(m);
+  return lines;
 }
-std::string pairs(const std::string& a, const std::string& b) { return a + "、" + b; }
 
 // Section along: treads from..to (their index from the piece's first nosing), the riser before each; `top`: the last riser goes to the floor.
 void tread(Sheet& s, const Parts& p, const Flight& f, double front, double over) {
@@ -210,8 +217,22 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       const double sign = left ? -1 : 1;
       return wallBeside(c, across, v - 45, sign * (stair->width / 2 - 40.0), left ? -1 : 1, 260.0);
     };
-    const std::string railName = "手すり 径 " + given(p.railGiven);
-    const std::vector<std::string> noWall{"手すりの支え 未入力", "（この側に壁が無い）"};
+    Usual usual;  // lane sashshape1: what is not given is drawn as usual, told once
+    const std::string railName = rail ? "手すり" + usual.size(" 径 ", p.railGiven, "手すりと受け") : std::string();
+    const std::vector<std::string> noWall{"手すりの支えは要確認", "（この側に壁が無い）"};
+    const auto railLines = [&](const std::string& after) {
+      std::vector<std::string> lines{railName + after};
+      if (const std::string m = worded(usual, "材 ", p.railWords, "手すりと受け"); !m.empty()) lines.push_back(m);
+      return lines;
+    };
+    const auto bracketLines = [&] {
+      std::vector<std::string> lines{"手すりの受け " + usual(p.bracket, "金物（壁の下地に木ねじ）", "手すりと受け")};
+      if (const std::string m = usual.size("間隔 ", p.pitch, "手すりと受け"); !m.empty()) lines.push_back(m);
+      return lines;
+    };
+    const std::string treadLine = "踏板" + usual.size(" 厚 ", p.treadGiven, "踏板") + worded(usual, "　材 ", p.treadWords, "踏板");
+    const std::string fixingWords = usual(p.fixing, p.cut ? "接着剤と上からの木ねじ" : "接着剤とくさび", "踏板の差し込みと留め方"), sideFixing = usual(p.sideFixing, "柱・間柱に木ねじ", "側板の留め方");
+    const std::string housed = "側板への差し込み" + (p.cut ? std::string(" なし（上に乗る）") : usual.size(" ", p.housingGiven, "踏板の差し込みと留め方"));
     const std::string fl = level->name, fl2 = above->name;
     const double kMm = kScale;
 
@@ -224,6 +245,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     const gp_Vec upA(lowF.along.X(), lowF.along.Y(), 0);
     auto a = cutModel(c, gp_Pnt(lowF.from.X(), lowF.from.Y(), base), upA, kScale, wa, stair->width / 2 - 5, {"stair", "room"});
     if (!a) return;
+    const double footFinish = first == 0 ? floorFinish(c, *a, 0, wa[0], wa[2], 0, usual) : 0;
     {
       Sheet& s = a->sheet;
       gp_Pnt2d railAt, boardAt;
@@ -260,23 +282,23 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         return v;
       }();
       if (first == 0) {
-        s.timberEnd(0, under - 105, 105, under, p.foot.empty());
-        s.name(52, under - 60, {"上り始めの下の受け材", given(p.foot)});
+        s.timberEnd(0, under - 105, 105, under);
+        s.name(52, under - 60, {"上り始めの下の受け材", usual(p.foot, "（大引・土台が無い所に入れる）", "上り始めの受け材")});
       }
-      s.name(f.g * 0.55, f.r - p.tread / 2, {"踏板 厚 " + given(p.treadGiven) + "　材 " + given(p.treadWords), "側板への差し込み " + (p.cut ? std::string("なし（上に乗る）") : given(p.housingGiven))});
-      if (p.risers) s.name(p.riser / 2, f.r * 0.45, {"蹴込み板 " + (p.risersKnown ? "" : std::string("（有無も未入力）")) + "厚 " + given(p.riserGiven), pairs("材 " + given(p.riserWords_), "溝 " + given(p.grooveGiven))});
+      s.name(f.g * 0.55, f.r - p.tread / 2, {treadLine, housed});
+      if (p.risers) s.name(p.riser / 2, f.r * 0.45, {"蹴込み板" + usual.size(" 厚 ", p.riserGiven, "蹴込み板") + worded(usual, "　材 ", p.riserWords_, "蹴込み板"), "上は踏板の裏の溝" + usual.size("（深さ ", p.grooveGiven, "蹴込み板") + (p.grooveGiven ? "）" : "") + "、下は踏板の後ろ"});
       if (!board.empty()) {
-        auto lines = sideLines(*stair, p);
+        auto lines = sideLines(*stair, p, usual);
         if (!sideLeft) lines.front() += "（手前側）";
         s.name(boardAt.X(), boardAt.Y(), std::move(lines));
       }
       if (rail) {
-        s.name(railAt.X(), railAt.Y(), {railName + std::string(railLeft ? "" : "（手前側）"), "材 " + given(p.railWords)});
+        s.name(railAt.X(), railAt.Y(), railLines(railLeft ? "" : "（手前側）"));
         if (openAt) s.name(openAt->X(), openAt->Y(), noWall);
-        if (bracketAt) s.name(bracketAt->X(), bracketAt->Y(), {"手すりの受け " + given(p.bracket), "間隔 " + given(p.pitch)});
+        if (bracketAt) s.name(bracketAt->X(), bracketAt->Y(), bracketLines());
       }
       nameMembers(c, *a, gp_Pnt2d(0, 0));
-      nameFloor(c, *a, base, {-200.0, 60.0});
+      if (footFinish <= 0) nameFloor(c, *a, base, {-200.0, 60.0});
       const double lineU = -f.nosing;
       for (int n = 0; n < shown; ++n) s.dim(0, f.r * n, 0, f.r * (n + 1), -(12.0 * kMm), 0, std::string(n == 0 ? "蹴上 " : "") + stairTenth(f.r));
       for (int n = 0; n < shown; ++n) s.dim(f.g * n, wa[1], f.g * (n + 1), wa[1], 0, -7.0 * kMm, std::string(n == 0 ? "踏面 " : "") + stairTenth(f.g));
@@ -316,17 +338,18 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
           s.line(left, over, u1, over, kHeavy), s.line(u1, over, u1, over - p.tread, kHeavy), s.line(u1, over - p.tread, left, over - p.tread, kHeavy);
           s.breaks(left, over - p.tread, left, over);
         }
+        const double topFinish = floorFinish(c, *b, 0, 105.0, wb[2], 0, usual);
         // The floor's own edge: a board like a tread, its back lapped with the floor's boards.
         const double wide = 105.0;
         s.finishEnd(-e.nosing, -p.tread, wide, 0);
         s.path({gp_Pnt2d(wide, -p.tread / 2), gp_Pnt2d(wide + 12, -p.tread / 2)}, false, kSeen);
         s.screw(wide * 0.6, 0, 0, -1, p.tread + 45);
-        s.name(wide * 0.45, -p.tread * 0.4, {"上りきりの框（段鼻） " + given(p.edge)});
-        if (further) s.name(-e.g * 0.5, -e.r - p.tread / 2, {"踏板 厚 " + given(p.treadGiven)});
-        if (p.risers) s.name(p.riser / 2, -e.r * 0.55, {"最後の蹴込み板 厚 " + given(p.riserGiven), "框の裏の溝に差し、下は踏板の後ろへ"});
-        if (!board.empty()) s.name(boardAt.X(), boardAt.Y(), {std::string(p.cut ? "ささら桁" : "側板") + "の上の端", "留め方 " + given(p.sideFixing)});
+        s.name(wide * 0.45, -p.tread * 0.4, {"上りきりの框（段鼻） " + usual(p.edge, "踏板と同じ厚さ", "上りきりの框")});
+        if (further) s.name(-e.g * 0.5, -e.r - p.tread / 2, {treadLine});
+        if (p.risers) s.name(p.riser / 2, -e.r * 0.55, {"最後の蹴込み板" + usual.size(" 厚 ", p.riserGiven, "蹴込み板"), "框の裏の溝に差し、下は踏板の後ろへ"});
+        if (!board.empty()) s.name(boardAt.X(), boardAt.Y(), {std::string(p.cut ? "ささら桁" : "側板") + "の上の端", "留め方 " + sideFixing});
         nameMembers(c, *b, gp_Pnt2d(60, -100));
-        nameFloor(c, *b, above->elevation, {250.0, 350.0, 180.0});
+        if (topFinish <= 0) nameFloor(c, *b, above->elevation, {250.0, 350.0, 180.0});
         s.dim(-e.nosing, -e.r, -e.nosing, 0, -6.0 * kMm, 0, stairTenth(e.r));
         if (rail) s.dim(-e.nosing, 0, -e.nosing, stair->handrailHeight, 13.5 * kMm, 0, "手すり " + figure(stair->handrailHeight));
         s.words(165, 2.4 * kMm, fl2);
@@ -347,43 +370,38 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       const double du = rightA + 12.0 * kMm - (*b->spec.window)[0] + 12.0 * kMm, dv = bottomA - (*b->spec.window)[1];
       b->sheet.move(du, dv);
       all.append(std::move(b->sheet));
-      std::vector<draw::Item*> letters;  // further out than the first's
-      for (draw::Item& i : key)
-        if (i.kind == draw::Item::Kind::Text && i.text == "b") letters.push_back(&i);
-      if (letters.size() == 2 && letters[0]->points.front().Distance(letters[1]->points.front()) > 1) {
-        const gp_Vec2d out = gp_Vec2d(letters[0]->points.front(), letters[1]->points.front()).Normalized() * 3.0;
-        letters[0]->points.front().Translate(-out), letters[1]->points.front().Translate(out);
-      }
-      for (draw::Item& i : key) {  // the walls are there already: its own marks only
-        const bool same = std::any_of(drawn.view.keyPlan.begin(), drawn.view.keyPlan.end(), [&](const draw::Item& q) {
-          if (q.kind != i.kind || q.text != i.text || q.points.size() != i.points.size()) return false;
-          for (std::size_t n = 0; n < q.points.size(); ++n)
-            if (q.points[n].Distance(i.points[n]) > 1e-6) return false;
-          return true;
-        });
-        if (!same) drawn.view.keyPlan.push_back(std::move(i));
-      }
+      joinKeyPlans(drawn.view, std::move(key));
     }
     std::vector<std::string> notes = std::move(drawn.view.calculationNotes);
     drawn.view.calculationNotes.clear();
     for (std::string& n : notes)
       if (n.rfind("階段の幅の真ん中で", 0) != 0) drawn.view.calculationNotes.push_back(std::move(n));
-    drawn.view.calculationNotes.push_back("階段の幅の真ん中で、上る向きに切った断面。a と b は別々の所です（キープラン）。段の高さ・奥行・手すりの高さはモデルの値で、仕上げの厚さは含みません。"
-                                          "「未入力」と書いた部品は、決まっていない物を標準的な組み方で描いた例です（大きさは読み取りません）。");
+    drawn.view.calculationNotes.push_back("階段の幅の真ん中で、上る向きに切った断面。a と b は別々の所です（キープラン）。段の高さ・奥行・手すりの高さはモデルの値で、仕上げの厚さは含みません。");
     if (!p.sideKnown) drawn.view.calculationNotes.push_back("側板はモデルに入っていないので、階段の幅の内側に標準的な例で描いています。");
+    const std::string where = "階段";
+    const std::size_t noteAt = drawn.view.calculationNotes.size();
     finish(drawn, std::move(all));
 
     draw::Table& t = drawn.table;
     const bool boards = stair->style == "boards";
-    if (!boards || !p.treadWords.empty()) setRow(t, "踏板", "厚さ " + given(p.treadGiven) + "、材 " + given(p.treadWords) + (boards ? "、仕上げ 未入力" : ""));
-    if (!(boards && !stair->riserBoards)) setRow(t, "蹴込板", !p.risers ? "なし" : p.risersKnown || p.riserGiven || !p.riserWords_.empty() ? "厚さ " + given(p.riserGiven) + "、材 " + given(p.riserWords_) + "、溝の深さ " + given(p.grooveGiven) : "未入力");
-    setRow(t, "側板・ささら桁", p.sideKnown || p.sideGiven || !p.sideWords.empty() ? std::string(p.cut ? "ささら桁" : "側板") + " 厚さ " + given(p.sideGiven) + "、材 " + given(p.sideWords) : std::string("未入力"));
-    setRow(t, "踏板の差し込み・留め方", (p.cut ? std::string("ささら桁の上に乗せる") : "差し込み " + given(p.housingGiven)) + "、留め方 " + given(p.fixing));
-    setRow(t, "側板の留め方", given(p.sideFixing));
-    setRow(t, "上り始めの受け・上りきりの框", pairs("受け材 " + given(p.foot), "框 " + given(p.edge)));
+    const auto told = [&](const std::string& part, const std::string& always, std::vector<std::pair<std::string, std::string>> all) {  // what is given of it
+      std::string words = always;
+      for (const auto& [what, is] : all)
+        if (!is.empty()) words += (words.empty() ? "" : "、") + what + is;
+      if (words.empty()) t.rows.erase(std::remove_if(t.rows.begin(), t.rows.end(), [&](const auto& r) { return r[0] == part; }), t.rows.end());
+      else setRow(t, part, words);
+    };
+    const auto size = [](const std::optional<double>& x) { return x ? figure(*x) : std::string(); };
+    told("踏板", {}, {{"厚さ ", size(p.treadGiven)}, {"材 ", p.treadWords}});
+    if (boards && !stair->riserBoards) setRow(t, "蹴込板", "なし");
+    else told("蹴込板", p.risers ? "" : "なし", {{"厚さ ", p.risers ? size(p.riserGiven) : ""}, {"材 ", p.risers ? p.riserWords_ : ""}, {"溝の深さ ", p.risers ? size(p.grooveGiven) : ""}});
+    told("側板・ささら桁", p.sideKnown ? (p.cut ? "ささら桁" : "側板") : "", {{"厚さ ", size(p.sideGiven)}, {"材 ", p.sideWords}});
+    told("踏板の差し込み・留め方", p.cut ? "ささら桁の上に乗せる" : "", {{"差し込み ", p.cut ? "" : size(p.housingGiven)}, {"留め方 ", p.fixing}});
+    told("側板の留め方", {}, {{"", p.sideFixing}});
+    told("上り始めの受け・上りきりの框", {}, {{"受け材 ", p.foot}, {"框 ", p.edge}});
     if (rail) {
-      setRow(t, "手すり", "段鼻から " + figure(stair->handrailHeight) + "（" + (stair->handrail == "both" ? "両側" : stair->handrail == "left" ? "上がって左" : "上がって右") + "）、径 " + given(p.railGiven) + "、材 " + given(p.railWords));
-      setRow(t, "手すりの受け", given(p.bracket) + "、間隔 " + given(p.pitch) + "、下地 " + given(p.backing));
+      told("手すり", "段鼻から " + figure(stair->handrailHeight) + "（" + (stair->handrail == "both" ? "両側" : stair->handrail == "left" ? "上がって左" : "上がって右") + "）", {{"径 ", size(p.railGiven)}, {"材 ", p.railWords}});
+      told("手すりの受け", {}, {{"", p.bracket}, {"間隔 ", size(p.pitch)}, {"下地 ", p.backing}});
     }
     t.notes.erase(std::remove_if(t.notes.begin(), t.notes.end(), [](const std::string& n) { return n.find("描いていません") != std::string::npos; }), t.notes.end());
     t.notes.push_back("踏板・蹴込み板・側板の姿は、標準的な組み方（側板の溝に差す・ささら桁に乗せる）の例です。割付と留め方は階段の施工図で決めます。");
@@ -421,7 +439,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         const double hi = p.cut ? std::min(cutRun.front().hi, -p.tread) : cutRun.back().hi, lo = cutRun.front().lo;
         s.timberEnd(std::min(sign * u0, sign * u1), lo, std::max(sign * u0, sign * u1), hi);
         highest = std::max(highest, hi);
-        if (left) s.name(sign * (u0 + p.side * 0.5), lo + 50, sideLines(*stair, p));
+        if (left) s.name(sign * (u0 + p.side * 0.5), lo + 50, sideLines(*stair, p, usual));
       }
     }
     // The tread, whole, into the grooves.
@@ -463,8 +481,8 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
           const double b0 = face + sign * lining, b1 = b0 + sign * 24;
           if (std::abs(by->far - face) > lining + 30) s.plywood(std::min(b0, b1), v - 200, std::max(b0, b1), v + 60);
           s.screw(face - sign * 4, v - 45, sign, 0, 50, 4), s.screw(face - sign * 4, v - 85, sign, 0, 50, 4);
-          s.name(axis + sign * 14, v - 74, {"手すりの受け " + given(p.bracket), "間隔 " + given(p.pitch)});
-          s.name((b0 + b1) / 2, v - 170, {"受けの下地 " + given(p.backing)});
+          s.name(axis + sign * 14, v - 74, bracketLines());
+          s.name((b0 + b1) / 2, v - 170, {"受けの下地 " + usual(p.backing, "合板（柱・間柱の間）", "手すりと受け")});
         } else {
           // no wall on that side: what carries the rail is not known
           s.path({gp_Pnt2d(axis - 15, 0), gp_Pnt2d(axis - 15, v - 17), gp_Pnt2d(axis + 15, v - 17), gp_Pnt2d(axis + 15, 0)}, false, 0.18, 1);
@@ -473,7 +491,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         s.circle(axis, v, p.rail / 2, kHeavy);
         const double q = p.rail / 2 * std::sqrt(0.5);
         s.line(axis - q, v - q, axis + q, v + q, kThin), s.line(axis - q, v + q, axis + q, v - q, kThin);
-        s.name(axis, v + 12, {railName, "材 " + given(p.railWords)});
+        s.name(axis, v + 12, railLines({}));
       }
       // names go to the nearer column: the left half's now
       if (left) {
@@ -486,14 +504,14 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         s.pending = std::move(keep);
       }
     }
-    s.name(inner * 0.25, -p.tread / 2, {"踏板 厚 " + given(p.treadGiven), "材 " + given(p.treadWords)});
-    if (!p.cut) s.name(reach(false) - p.housing / 2, -p.tread * 0.6, {"側板への差し込み " + given(p.housingGiven), "留め方 " + given(p.fixing)});
-    else s.name(half - p.side / 2, -p.tread * 0.6, {"踏板の留め方 " + given(p.fixing)});
-    if (!cutRun.empty() && (!p.sideKnown || sideOn(stair->stringer, false))) s.name((p.cut ? half - p.side : inner) + p.side * 0.5, cutRun.front().lo + 60, {std::string(p.cut ? "ささら桁" : "側板") + "の留め方", given(p.sideFixing)});
+    s.name(inner * 0.25, -p.tread / 2, {treadLine});
+    if (!p.cut) s.name(reach(false) - p.housing / 2, -p.tread * 0.6, {housed, "留め方 " + fixingWords});
+    else s.name(half - p.side / 2, -p.tread * 0.6, {"踏板の留め方 " + fixingWords});
+    if (!cutRun.empty() && (!p.sideKnown || sideOn(stair->stringer, false))) s.name((p.cut ? half - p.side : inner) + p.side * 0.5, cutRun.front().lo + 60, {std::string(p.cut ? "ささら桁" : "側板") + "の留め方", sideFixing});
     nameMembers(c, *x, gp_Pnt2d(half, 0), {"stud", "column", "through_column"});
     s.column(wc[2] + 11.0 * kMm, true, wc[3] - 20);
     s.dim(-half, wc[1], half, wc[1], 0, -7.0 * kMm, "階段の幅 " + figure(f.width));
-    if (!p.cut && !p.sideKnown) s.dim(-inner, 0, inner, 0, 0, 7.0 * kMm, "側板の内々 " + (p.sideGiven ? figure(2 * inner) : std::string("未入力")));
+    if (!p.cut && !p.sideKnown && p.sideGiven) s.dim(-inner, 0, inner, 0, 0, 7.0 * kMm, "側板の内々 " + figure(2 * inner));
     if (rail) s.dim(0, 0, 0, stair->handrailHeight + f.r / 2 + f.nosing * f.r / f.g, 0, 0, "段鼻の線から " + figure(stair->handrailHeight) + "（ここは段の途中）");
     s.title(0, wc[1] - 15.0 * kMm, "c 段の横断（断面）");
     two.view.keyPlan = sectionKeyPlan(c.document, x->spec, "c");
@@ -544,10 +562,10 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
             }
           }
         }
-        d.name(g * 0.05, -p.tread / 2, {"踏板の溝（深さ " + given(p.housingGiven) + "）", "踏板 厚 " + given(p.treadGiven)});
-        d.name(g * 0.25, -p.tread - 13, {"くさび（裏から打つ）", "留め方 " + given(p.fixing)});
-        if (p.risers) d.name(-g * 0.5 + p.riser / 2 + g, -p.tread * 0.2 + r * 0.45, {"蹴込み板の溝", "厚 " + given(p.riserGiven)});
-        d.name(boardMid.X(), boardMid.Y(), {"側板 厚 " + given(p.sideGiven), "木目は長い向きに"});
+        d.name(g * 0.05, -p.tread / 2, {"踏板の溝" + (p.housingGiven ? "（深さ " + figure(*p.housingGiven) + "）" : std::string()), treadLine});
+        d.name(g * 0.25, -p.tread - 13, {"くさび（裏から打つ）", "留め方 " + fixingWords});
+        if (p.risers) d.name(-g * 0.5 + p.riser / 2 + g, -p.tread * 0.2 + r * 0.45, {"蹴込み板の溝" + usual.size("　厚 ", p.riserGiven, "蹴込み板")});
+        d.name(boardMid.X(), boardMid.Y(), {"側板" + usual.size(" 厚 ", p.sideGiven, "側板"), "木目は長い向きに"});
       } else {
         Points steps;
         const double low = edge(lo, 0);
@@ -564,8 +582,8 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
           d.screw(u + g * 0.3, over_, 0, -1, p.tread + 45), d.screw(u + g * 0.62, over_, 0, -1, p.tread + 45);
           if (p.risers) d.plywood(u, over_ - r, u + p.riser, over_ - p.tread);
         }
-        d.name(g * 0.1, -p.tread / 2, {"踏板 厚 " + given(p.treadGiven), "留め方 " + given(p.fixing)});
-        d.name(-g * 0.2, -p.tread - r * 0.3, {"ささら桁 厚 " + given(p.sideGiven)});
+        d.name(g * 0.1, -p.tread / 2, {treadLine, "留め方 " + fixingWords});
+        d.name(-g * 0.2, -p.tread - r * 0.3, {"ささら桁" + usual.size(" 厚 ", p.sideGiven, "側板")});
       }
       d.dim(-g * 0.5, r, g * 0.5, r, 0, 9.0 * kMm, "踏面 " + stairTenth(g));
       d.dim(-g * 0.5, 0, -g * 0.5, r, -(11.0 * kMm), 0, stairTenth(r));
@@ -586,7 +604,12 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       d = std::move(q);
       s.append(std::move(d));
     }
-    two.view.calculationNotes.push_back("c は下から " + std::to_string(first + static_cast<std::size_t>(at) + 1) + " 段目の踏板の真ん中を、上る向きに見た断面。d は側板を階段の内側から見た姿。「未入力」と書いた部品は、標準的な組み方で描いた例です（大きさは読み取りません）。");
+    two.view.calculationNotes.push_back("c は下から " + std::to_string(first + static_cast<std::size_t>(at) + 1) + " 段目の踏板の真ん中を、上る向きに見た断面。d は側板を階段の内側から見た姿。");
+    if (const std::string note = usual.note(where); !note.empty()) {
+      two.view.calculationNotes.push_back(note);
+      drawn.view.calculationNotes.insert(drawn.view.calculationNotes.begin() + static_cast<std::ptrdiff_t>(std::min(noteAt, drawn.view.calculationNotes.size())), note);
+    }
+    usual.row(t);
     two.table.title = "階段の側板と手すりの仕様";
     two.table.headers = {"部位", "内容"};
     finish(two, std::move(s));

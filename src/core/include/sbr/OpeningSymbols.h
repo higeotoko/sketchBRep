@@ -6,8 +6,12 @@
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Shape.hxx>
 
+#include "sbr/FrameHole.h"  // lane sashmodel1
 #include "sbr/doc/Document.h"
 
+namespace sbr::doc {
+struct SashSolidsAsk;
+}
 namespace sbr::draw {
 // Door / window fittings of wall openings, drawn as plan symbols (view and drawings).
 // A fitting is {"type": T, ...}:
@@ -83,14 +87,35 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& document, const Sym
 // Display only: not objects of the model. A fitting with its sill on the floor is a door.
 struct FittingSolid {
   TopoDS_Shape shape;
-  std::string part;  // frame | glass | leaf | sash | handle | symbol | cover (雨戸・窓シャッター)
+  std::string part;  // frame | glass | leaf | sash | handle | symbol | cover (雨戸・窓シャッター) | trim (額縁)
   doc::ObjectId host;
   std::string openingId;
+  std::string finish;  // lane sashmodel1: "resin" (the room's side of a sash), "packing" (beside the 額縁), "wood" (an inner door's frame), "stop" (its 戸当り); empty: the part's own
 };
-// Lane look3 (docs/lanes/look3.md): `catalogue` (the elevations): a window or a sliding unit with a product of the sash
+// The colour and opacity a fitting's part is shown and written out with (the 3D, IFC, SKP, glTF ...).
+struct FittingColor {
+  double r, g, b, opacity;
+};
+FittingColor fittingColor(const std::string& part, const std::string& finish);
+// Who the fittings are made for: the screen; a drawing; a drawing at a small scale (drawingUse); a file for others.
+enum class FittingUse { Screen, Drawing, MiddleDrawing, SmallDrawing, Exchange };
+FittingUse drawingUse(double paperScale);  // 1 : paperScale
+// The sash asked for as fittings of an opening: `at` the foot of its left end as seen from the room, on the frame's room face,
+// `right` along it. false: nothing (too small).
+bool putSash(const doc::SashSolidsAsk& ask, const gp_Pnt& at, const gp_Vec& right, const doc::ObjectId& host, const std::string& opening, std::vector<FittingSolid>& out);
+// How it is made for each use, and how deep its fin stands from the frame's room face.
+void sashFor(FittingUse use, doc::SashSolidsAsk& ask);
+constexpr double kSashFin = 52.0;
+// Lane look3 (docs/lanes/look3.md): the drawings: a window or a sliding unit with a product of the sash
 // catalogue is given its frame between the catalogue's outer size W x H and its inner reference size w x h, its panes
 // without stiles (the catalogue gives no width of a sash's stile), and a sliding unit's meeting line (召合せ) where its
 // panes meet. Without a product: as before.
+// Lane sashmodel1 (docs/lanes/sashmodel1.md): the windows, 引違い and outward doors of an outer wall are put together from
+// the sash's section (SashSolids.h) instead; in their plain form for the drawings.
+// `holes`: given, the openings whose wall is to be shown with the frame's outline cut out (FrameHole.h) are told there, and
+// their frames are not made to cover the wall's strip beside them.
 std::vector<FittingSolid> fittingSolids(const doc::Document& document, const std::set<std::string>* only = nullptr,
-                                        bool catalogue = false);
+                                        FittingUse use = FittingUse::Screen, FrameHoles* holes = nullptr);
+// `wall` (its world shape) as it is to be shown; itself when it has no such opening.
+TopoDS_Shape wallAsShown(const TopoDS_Shape& wall, const std::vector<FrameHole>& holes);
 }  // namespace sbr::draw

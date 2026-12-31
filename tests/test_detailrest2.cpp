@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -526,37 +527,50 @@ TEST_F(DetailRest2, TheJambsHaveTheFrameAndTheLeafOfTheModel) {
     for (const auto& n : d->view.calculationNotes) out += n + "\n";
     return out;
   };
-  EXPECT_TRUE(has(note(), "枠の見付 未入力、戸の厚さ 未入力")) << note();
+  EXPECT_FALSE(has(note(), "未入力")) << note();
+  EXPECT_TRUE(has(note(), "標準の納まりで描いた所")) << note();
   fit({{"type", "swing_single"}, {"frame", 24}, {"leaf", 36}});
   d = door();
   ASSERT_TRUE(d);
-  EXPECT_TRUE(has(note(), "枠の見付 24、戸の厚さ 36")) << note();
-  // Beside each jamb the frame's 24: two level lines of it on either side, and the leaf's edge 36 high.
-  int frames = 0, leaves = 0;
-  for (const Item& i : d->view.items) {
-    if (i.kind != Item::Kind::Line || i.pen != draw::Pen::Cut || i.points.size() != 2) continue;
-    const double du = std::abs(i.points[0].X() - i.points[1].X()), dv = std::abs(i.points[0].Y() - i.points[1].Y());
-    if (std::abs(du - 24) < 0.1 && dv < 0.1) ++frames;
-    if (std::abs(dv - 36) < 0.1 && du < 0.1) ++leaves;
-  }
-  EXPECT_EQ(frames, 4);
-  EXPECT_EQ(leaves, 2);
+  // Beside each jamb the frame's 24 through the wall, and the leaf 36 thick (the plan: u along the wall, v through it).
+  // (What stands before a part hides its outline there: the edges by their line and what they span in all.)
+  const auto pairs = [&](bool upright, double apart, double lo, double hi) {
+    std::vector<std::array<double, 3>> edges;  // where, from, to
+    const auto edge = [&](const gp_Pnt2d& p, const gp_Pnt2d& q) {
+      const double at = upright ? p.X() : p.Y(), other = upright ? q.X() : q.Y(), a = upright ? p.Y() : p.X(), b = upright ? q.Y() : q.X();
+      if (std::abs(at - other) > 0.01) return;
+      for (auto& e : edges)
+        if (std::abs(e[0] - at) < 0.01) {
+          e[1] = std::min({e[1], a, b}), e[2] = std::max({e[2], a, b});
+          return;
+        }
+      edges.push_back({at, std::min(a, b), std::max(a, b)});
+    };
+    for (const Item& i : d->view.items) {
+      if ((i.kind != Item::Kind::Line && i.kind != Item::Kind::Polyline) || i.pen != draw::Pen::Cut) continue;
+      for (std::size_t k = 1; k < i.points.size(); ++k) edge(i.points[k - 1], i.points[k]);
+      if (i.closed && i.points.size() > 2) edge(i.points.back(), i.points.front());
+    }
+    int n = 0;
+    for (const auto& p : edges)
+      for (const auto& q : edges)
+        n += std::abs(q[0] - p[0] - apart) < 0.1 && p[2] - p[1] > lo && p[2] - p[1] < hi && q[2] - q[1] > lo && q[2] - q[1] < hi;
+    return n;
+  };
+  EXPECT_GE(pairs(true, 24, 100, 1e9), 2);
+  EXPECT_GE(pairs(false, 36, 50, 1e9), 1);
   // The frame's depth and its ちり, once given: drawn that deep, and said.
   const auto cell = [&] {
     for (const auto& r : d->table.rows)
       if (has(r[0], "見込み・ちり")) return r[1];
     return std::string();
   };
-  EXPECT_EQ(cell(), "材 未入力・見付 24・見込み 未入力・ちり 未入力");
+  EXPECT_EQ(cell(), "材 標準・見付 24・見込み 標準・ちり 標準");
   fit({{"type", "swing_single"}, {"frame", 24}, {"leaf", 36}, {"frame_depth", 160}, {"reveal", 10}});
   d = door();
   ASSERT_TRUE(d);
-  EXPECT_EQ(cell(), "材 未入力・見付 24・見込み 160・ちり 10");
+  EXPECT_EQ(cell(), "材 標準・見付 24・見込み 160・ちり 10");
   EXPECT_FALSE(has(note(), "枠の見込みは壁の厚さで描いた")) << note();
-  int deep = 0;
-  for (const Item& i : d->view.items)
-    if (i.kind == Item::Kind::Line && i.pen == draw::Pen::Cut && i.points.size() == 2)
-      deep += std::abs(std::abs(i.points[0].Y() - i.points[1].Y()) - 160) < 0.1 && std::abs(i.points[0].X() - i.points[1].X()) < 0.1;
-  EXPECT_GE(deep, 2);
+  EXPECT_GE(pairs(true, 24, 159.9, 1e9), 2);
   EXPECT_FALSE(run("set_opening_fittings", {{"host", wall}, {"openings", {1}}, {"fitting", {{"type", "swing_single"}, {"frame_depth", 3}}}}).value("ok", true));
 }

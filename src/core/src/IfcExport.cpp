@@ -736,9 +736,9 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
   for (const OpeningRow& r : schedule.rows) marks[r.host + ":" + r.openingId] = &r;
   std::map<std::pair<std::string, std::string>, std::map<std::string, TopoDS_Compound>> fittingBodies;  // by part (frame, glass, leaf)
   BRep_Builder builder;
-  for (const draw::FittingSolid& part : draw::fittingSolids(document)) {
+  for (const draw::FittingSolid& part : draw::fittingSolids(document, nullptr, draw::FittingUse::Exchange)) {
     if (part.part == "symbol") continue;  // lane frameinputs: the elevation mark of a すべり出し窓 is drawing only
-    auto& compound = fittingBodies[{part.host, part.openingId}][part.part];
+    auto& compound = fittingBodies[{part.host, part.openingId}][part.finish.empty() ? part.part : part.part + "/" + part.finish];
     if (compound.IsNull()) builder.MakeCompound(compound);
     builder.Add(compound, part.shape);
   }
@@ -1033,9 +1033,10 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
           if (const auto found = fittingBodies.find({o.id, op.id}); found != fittingBodies.end())
             for (const auto& [part, compound] : found->second) {  // coloured as the screen shows them
               if (part == "cover") continue;  // lane fittings1: an element of its own, below
-              const int partStyle = part == "glass"  ? styleOf(0.62, 0.80, 0.92, 0.45, "Glass")
-                                    : part == "leaf" ? styleOf(0.72, 0.56, 0.38, 1.0, "Leaf")
-                                                     : styleOf(0.30, 0.30, 0.32, 1.0, "Frame");
+              const auto slash = part.find('/');
+              const std::string finish = slash == std::string::npos ? std::string() : part.substr(slash + 1), what = part.substr(0, slash);
+              const auto c = draw::fittingColor(what, finish);
+              const int partStyle = styleOf(c.r, c.g, c.b, c.opacity, what == "glass" ? "Glass" : what == "leaf" ? "Leaf" : what == "trim" ? "Trim" : finish == "resin" ? "Resin" : what == "handle" ? "Handle" : "Frame");
               breps(compound.Moved(TopLoc_Location(into(fillFrame))), partStyle, parts);
             }
           const int fillShape = product(parts, "Brep");

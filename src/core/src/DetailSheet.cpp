@@ -16,6 +16,7 @@
 #include <TopoDS_Edge.hxx>
 #include <gp_Pln.hxx>
 
+#include "BuildingParts.h"
 #include "SillPacking.h"  // lane drawfix3
 #include "ThicknessText.h"
 #include "sbr/doc/BuildUps.h"
@@ -597,6 +598,80 @@ std::optional<WallFace> wallBeside(const DetailContext& c, const gp_Ax3& frame, 
   }
   return best;
 }
+void laid(Sheet& s, bool level, const std::function<void(draw::SectionInk&)>& draw) {
+  draw::SectionInk ink(s.k);
+  draw(ink);
+  for (Item& i : ink.take()) {
+    if (level)
+      for (gp_Pnt2d& q : i.points) q.SetCoord(q.Y(), q.X());
+    s.view.items.push_back(std::move(i));
+  }
+  s.view.hatchPatterns.insert(ink.patterns().begin(), ink.patterns().end());
+}
+std::string Usual::operator()(const std::string& given, const std::string& usual, const std::string& part) {
+  if (!given.empty()) return given;
+  if (std::find(parts.begin(), parts.end(), part) == parts.end()) parts.push_back(part);
+  return usual;
+}
+std::string Usual::size(const std::string& before, const std::optional<double>& given, const std::string& part) {
+  if (given) return before + figure(*given);
+  (*this)({}, {}, part);
+  return {};
+}
+std::string Usual::note(const std::string& where) const {
+  if (parts.empty()) return {};
+  std::string all;
+  for (const std::string& p : parts) all += (all.empty() ? "" : "、") + p;
+  return "標準の納まりで描いた所：" + all + "（大きさは読み取りません）。変える時は、" + where + "を選び「納まり」›「材・厚さ・留め方...」で。";
+}
+void Usual::row(draw::Table& t) const {
+  if (parts.empty()) return;
+  std::string all;
+  for (const std::string& p : parts) all += (all.empty() ? "" : "、") + p;
+  t.rows.push_back({"標準の納まりで描いた所", all});
+}
+double floorFinish(const DetailContext& c, Piece& p, double v, double u0, double u1, double rebate, Usual& usual) {
+  const double z0 = p.spec.frame.Location().Z(), m = u0 + std::min(60.0, (u1 - u0) / 2);
+  for (const bool sheathing : {true, false})
+    for (const Object& o : c.document.objects()) {
+      if (!c.document.isVisible(o.id)) continue;
+      if (sheathing ? !o.attributes.count("frame_key") : attribute(o, "kind") != "slab") continue;
+      if (sheathing && std::none_of(c.parts.begin(), c.parts.end(), [&](const auto& part) { return part.value("role", std::string()) == "floor_sheathing" && part.value("id", std::string()) == o.id; })) continue;
+      const auto b = worldBox(c.document, o);
+      if (b[0] > b[3] || std::abs(b[5] - z0 - v) > 80) continue;
+      const auto runs = alongCut(cutLoops(c.document.worldShape(o), p.spec.frame), true, m);
+      if (runs.empty()) continue;
+      const Span r = runs.back();
+      const double gap = v - r.hi;
+      if (sheathing && gap > -1 && gap < 60) {  // the boards again: what of a wall stood in them is out
+        double from = 1e300;
+        for (const Points& loop : cutLoops(c.document.worldShape(o), p.spec.frame))
+          for (const gp_Pnt2d& q : loop) from = std::min(from, q.X());
+        from = std::max(from, u0);
+        p.sheet.clear(u0, r.lo + 0.3, u1 - 0.5, r.hi + 0.3);
+        laid(p.sheet, false, [&](draw::SectionInk& ink) { ink.body({{from, r.lo}, {u1, r.lo}, {u1, r.hi}, {from, r.hi}}, draw::MarkOf::Plywood, {1}, 0.35); });
+      }
+      if (gap > 0.6 && gap < 60) {
+        p.sheet.clear(u0 - rebate, r.hi, u1, v + 0.2);
+        laid(p.sheet, false, [&](draw::SectionInk& ink) { draw::parts::finishFloor(ink, u0 - rebate, u1, v, gap, true, true); });
+        p.sheet.name(u1 - 70, v - gap / 2, {"床の仕上げ"});
+        return gap;
+      }
+      if (sheathing || gap < -1 || gap > 1 || r.hi - r.lo < 20 || r.hi - r.lo > 60) continue;
+      const auto layers = Modeler::layerUsage(c.document, o);
+      if ((layers && !layers->layers.empty()) || !floorBoardsOf(c.document, o).empty()) continue;
+      const double thick = std::min(12.0, (r.hi - r.lo) / 2);
+      p.sheet.clear(u0, r.lo, u1, v + 0.2), p.sheet.clear(u0 - rebate, v - thick, u0, v + 0.2);
+      laid(p.sheet, false, [&](draw::SectionInk& ink) {
+        draw::parts::finishFloor(ink, u0 - rebate, u1, v, thick, true, true);
+        ink.body({{u0, r.lo}, {u1, r.lo}, {u1, v - thick}, {u0, v - thick}}, draw::MarkOf::Plywood, {1}, 0.35);
+      });
+      p.sheet.name(u1 - 70, v - thick / 2, {"床の仕上げと下地板（合わせて " + figure(r.hi - r.lo) + "）"});
+      usual({}, {}, "床の仕上げと下地板の分け方");
+      return thick;
+    }
+  return 0;
+}
 void finish(PartialDetail& d, Sheet&& s) {
   auto notes = std::move(d.view.calculationNotes);
   auto key = std::move(d.view.keyPlan);
@@ -605,6 +680,38 @@ void finish(PartialDetail& d, Sheet&& s) {
   for (std::string& n : notes) d.view.calculationNotes.push_back(std::move(n));
   if (d.view.keyPlan.empty()) d.view.keyPlan = std::move(key);
   d.view.minU = e[0], d.view.minV = e[1], d.view.maxU = e[2], d.view.maxV = e[3];
+}
+void joinKeyPlans(draw::View& to, std::vector<draw::Item> more) {
+  const auto same = [](const Item& a, const Item& b) {
+    if (a.kind != b.kind || a.text != b.text || a.points.size() != b.points.size()) return false;
+    for (std::size_t i = 0; i < a.points.size(); ++i)
+      if (a.points[i].Distance(b.points[i]) > 1e-6) return false;
+    return true;
+  };
+  // Its letters further out than the first's: two cuts side by side (or one line) had theirs one on the other.
+  std::vector<gp_Pnt2d> ends;
+  for (const Item& i : more)
+    if (i.kind == Item::Kind::Text && i.text.size() == 1) ends.push_back(i.points.front());
+  // Two cuts all but on one line: one pair of letters for both.
+  const auto beside = [&](const draw::Item& i) {
+    return i.kind == Item::Kind::Text && i.text.size() == 1 && std::any_of(ends.begin(), ends.end(), [&](const gp_Pnt2d& q) { return q.Distance(i.points.front()) < 1.3; });
+  };
+  if (ends.size() == 2 && std::count_if(to.keyPlan.begin(), to.keyPlan.end(), beside) == 2) {
+    std::string own;
+    for (const Item& i : more)
+      if (i.kind == Item::Kind::Text && i.text.size() == 1) own = i.text;
+    for (Item& i : to.keyPlan)
+      if (beside(i)) i.text += "・" + own;
+    more.erase(std::remove_if(more.begin(), more.end(), [](const Item& i) { return i.kind == Item::Kind::Text && i.text.size() == 1; }), more.end());
+  } else if (ends.size() == 2 && ends[0].Distance(ends[1]) > 1.0) {
+    const gp_Vec2d out = gp_Vec2d(ends[0], ends[1]).Normalized() * 3.0;
+    for (Item& i : more)
+      if (i.kind == Item::Kind::Text && i.text.size() == 1) i.points.front().Translate(i.points.front().Distance(ends[0]) < 1e-6 ? -out : out);
+  }
+  const std::size_t was = to.keyPlan.size();
+  for (Item& i : more)
+    if (std::none_of(to.keyPlan.begin(), to.keyPlan.begin() + static_cast<std::ptrdiff_t>(was), [&](const Item& k) { return same(k, i); }))
+      to.keyPlan.push_back(std::move(i));
 }
 void setRow(draw::Table& t, const std::string& part, const std::string& words) {
   for (auto& r : t.rows)

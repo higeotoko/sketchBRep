@@ -20,6 +20,7 @@
 #include "DrawingExport.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
@@ -84,6 +85,7 @@ int main(int argc, char** argv) {
   const std::vector<std::string> wanted = split(qEnvironmentVariable("SBR_DRAW4_SHEETS").toStdString());
   const std::string pngDir = std::getenv("SBR_DRAW4_PNG") ? std::getenv("SBR_DRAW4_PNG") : "";
   json out = json::object();
+  int partNumber = 0;
   for (const std::string& name : names) {
     doc::Modeler modeler;
     if (name == "E") {
@@ -173,6 +175,33 @@ int main(int argc, char** argv) {
       if (!up.value("ok", false)) changeProof["roofs_error"] = up.value("error", std::string());
       changeProof["height_mm"] = {before, top()};
       changeProof["changes"] = call("permit_changes", json::object())["result"];
+    }
+    // Lane partshape1: SBR_DRAW4_PARTS: the 部分詳細図 alone, drawn without the set and its check (a look at them while they are made).
+    const bool partsOnly = qEnvironmentVariableIsSet("SBR_DRAW4_PARTS") && !pngDir.empty();
+    if (partsOnly) {
+      for (const doc::PartialDetail& d : doc::partialDetails(modeler.document())) {
+        if (std::none_of(wanted.begin(), wanted.end(), [&](const std::string& w) { return d.name.find(w) != std::string::npos; })) continue;
+        draw::SheetSpec paper;
+        paper.paper = "A3", paper.scale = d.scale, paper.title.drawing = d.name;
+        const auto laid = draw::layoutSheet(d.view, paper);
+        if (!laid) {
+          std::cout << d.name << ": " << laid.error() << "\n";
+          continue;
+        }
+        const draw::Sheet& sheet = *laid;
+        for (const std::string& n : sheet.notes) std::cout << "  note " << n << "\n";
+        if (sheet.overflows) std::cout << "  overflows\n";
+        QImage image(4200, static_cast<int>(4200 * sheet.paperHeight / sheet.paperWidth), QImage::Format_RGB32);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        app::renderSheet(painter, sheet, QRectF(0, 0, image.width(), image.height()));
+        painter.end();
+        const std::string file = pngDir + "/P_" + std::to_string(++partNumber) + ".png";
+        image.save(QString::fromStdString(file));
+        std::cout << "  " << file << " " << d.name << "\n";
+      }
+      continue;
     }
     const json r = json::parse(api.execute(json{{"command", "check_drawing_set"}, {"args", {{"limit", 2000}}}}.dump()));
     if (!r.value("ok", false)) {

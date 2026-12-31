@@ -134,6 +134,8 @@ add_library(sbr_core STATIC
   src/SiteMarkers.cpp  # lane refcompare2: 境界標 (杭) and the boundary's sides on the 敷地面積求積図
   src/SitePassage.cpp  # lane refcompare1: 敷地内の通路 (令128条)
   src/PartialDetails.cpp  # lane exterior1: the 部分詳細図
+  src/BuildingParts.cpp  # docs/lanes/partshape1.md
+  src/SillFigure.cpp
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
   src/VentilationUnits.cpp  # docs/lanes/auditfix2.md
@@ -259,6 +261,10 @@ add_library(sbr_core STATIC
   src/Collada.cpp
   src/RegionOrdinances.cpp  # docs/lanes/region2.md
   src/SashCatalog.cpp  # docs/lanes/sash.md
+  src/SashSection.cpp  # docs/lanes/sashshape1.md
+  src/FrameHole.cpp src/SashSolids.cpp  # docs/lanes/sashmodel1.md
+  src/InnerDoorDetail.cpp  # docs/lanes/sashshape1.md
+  src/WindowDetail.cpp  # docs/lanes/sashshape1.md
   src/Fixtures.cpp  # docs/lanes/fixtures.md
   src/Mep.cpp  # docs/lanes/mep1.md
   src/SepticTank.cpp  # docs/lanes/septic.md

@@ -43,6 +43,7 @@
 #include <V3d_View.hxx>
 #include <V3d_Viewer.hxx>
 
+#include "sbr/FrameHole.h"  // lane sashmodel1
 #include "sbr/display/DisplayMesh.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
@@ -767,7 +768,11 @@ class Viewport : public QWidget {
     bool on = true;  // lane guispeed1: on the screen now
     std::vector<Handle(AIS_Shape)> shapes;
     std::size_t solids = 0;
+    std::vector<draw::FrameHole> holes;  // lane sashmodel1: the wall is shown with the frames' outlines cut out
   };
+  // Lane sashmodel1: the walls shown with wider holes now, and with which (in a plan none: it is cut as the model is).
+  std::map<doc::ObjectId, std::vector<draw::FrameHole>> frameHoles_;
+  void syncFrameHoles();
   std::map<doc::ObjectId, WallFittings> fittings_;
   std::map<doc::ObjectId, std::vector<WallFittings>> fittingsBefore_;  // lane guispeed1: off the screen, of the walls as they were
   std::size_t fittingSolidCount_ = 0;
