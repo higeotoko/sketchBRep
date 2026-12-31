@@ -978,6 +978,52 @@ struct Plan {
       top.SetZ(underside);
     }
   }
+  // Lane examplefix6 (例題H X5・Y1、X8・Y1): a 跳ね出し梁 turns on the column under it at the outer wall. With the 胴差 (cut there
+  // at the cantilever) deeper than it, the column was cut at the 胴差's underside and stopped short of the beam it holds up:
+  // it goes on to the cantilever's underside, and the 胴差's ends are let into its sides (胴差し, as at a through column).
+  // Left as it is where another beam running on over the column lies on its head: that one carries the cantilever.
+  struct SeatedHead {
+    double ends;  // the underside of the beams ending on its sides
+    gp_Vec along;  // the cantilever's way in plan
+  };
+  std::map<std::string, SeatedHead> seatedHeads;  // by the column's key
+  void seatCantilevers() {
+    constexpr double kOn = 70.0, kFar = 150.0;  // as the check of a column short of its beam (SiteFitFraming.cpp)
+    const auto level = [](const Piece& b) {
+      return b.hardware.empty() && b.stage == "2階床組" && (b.role == "floor_beam" || b.role == "rim_beam") && b.anchorUp == 1 && std::abs(b.from.Z() - b.to.Z()) < 1e-6;
+    };
+    const auto cantilever = [](const Piece& b) {
+      const auto o = b.attributes.find("overhang");
+      return (o != b.attributes.end() && o->second == "cantilever") || b.attributes.count("cantilever_run");
+    };
+    for (Piece& c : pieces) {
+      if (!c.hardware.empty() || c.role != "column" || c.stage != "1階軸組") continue;
+      if (std::abs(c.from.X() - c.to.X()) > 1e-6 || std::abs(c.from.Y() - c.to.Y()) > 1e-6) continue;
+      gp_Pnt& head = c.to.Z() >= c.from.Z() ? c.to : c.from;
+      const Piece* seat = nullptr;
+      bool carried = false;
+      for (const Piece& b : pieces) {
+        if (!level(b)) continue;
+        gp_Vec axis(b.from, b.to);
+        const double length = axis.Magnitude();
+        if (length < 1) continue;
+        axis.Normalize();
+        const gp_Vec to(gp_Pnt(b.from.X(), b.from.Y(), 0), gp_Pnt(head.X(), head.Y(), 0));
+        const double t = to.Dot(axis), up = b.from.Z() - b.section.depth - head.Z();
+        if (t < kOn || t > length - kOn || to.Crossed(axis).Magnitude() > b.section.width / 2 + 1e-3) continue;  // (one running on over it)
+        if (std::abs(up) < 0.5) carried = true;
+        if (cantilever(b) && up > 0.5 && up <= kFar && (!seat || up < seat->from.Z() - seat->section.depth - head.Z())) seat = &b;
+      }
+      if (!seat || carried) continue;
+      const double underside = seat->from.Z() - seat->section.depth;
+      seatedHeads[c.key] = {head.Z(), gp_Vec(seat->from, seat->to).Normalized()};
+      head.SetZ(underside);
+      headPlate(c, underside);
+    }
+    if (!seatedHeads.empty())
+      warnings.push_back("跳ね出し梁を受ける 1 階の柱 " + std::to_string(seatedHeads.size()) +
+                         " 本の頭を、跳ね出し梁の下端まで延ばしました（成の深い胴差の端は、柱の横に差します）。");
+  }
   double supportTop(const std::string& ref) const {
     if (ref != "second_fl") return height(ref);
     const auto mode = inputs.value(
@@ -9417,7 +9463,12 @@ struct Plan {
             std::min(p.from.Z(), p.to.Z()) <= foot + 1 && std::max(p.from.Z(), p.to.Z()) > foot + 100)
           column = &p;
       if (!column) continue;
-      const double top = std::max(column->from.Z(), column->to.Z());
+      double top = std::max(column->from.Z(), column->to.Z());
+      if (const auto seated = seatedHeads.find(column->key); seated != seatedHeads.end()) {  // lane examplefix6: under the 胴差 let into its side
+        gp_Vec way(b.from, b.to);
+        way.SetZ(0);
+        if (way.Magnitude() > 1 && way.Normalized().Crossed(seated->second.along).Magnitude() > 0.1) top = seated->second.ends;
+      }
       if (std::abs(top - head.Z()) < 0.5) continue;
       if (top > ceiling + 1) {
         // Lane frame238b: a column rising past the storey's ceiling. Where a 横架材 meets it between the brace's foot
@@ -11716,6 +11767,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     plan.followRimSection();  // lane guidefix1: before the members of their own section
     plan.followMemberSections();
     plan.followUpperLow();  // lane upperfloor1
+    plan.seatCantilevers();  // lane examplefix6: after every other rule for the columns' heads
     // Lane framegen (G-7): the braces' heads at their columns' tops, once every post has its final height.
     plan.braceHeads();
     plan.openingEndsAtBraces();  // lane roughopen1
