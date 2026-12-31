@@ -17,6 +17,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
@@ -82,7 +83,7 @@ class TableColumnsGui : public QObject {
 
     QStringList failures;
     bool seen = false;
-    QTimer::singleShot(100, [&] {
+    sbr::test::whenWindow(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       seen = true;
@@ -128,7 +129,7 @@ class TableColumnsGui : public QObject {
     QVERIFY(QTest::qWaitForWindowExposed(&w));
     QStringList failures;
     bool seen = false;
-    QTimer::singleShot(100, [&] {
+    sbr::test::whenWindow(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       seen = true;

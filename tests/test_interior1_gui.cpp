@@ -14,6 +14,7 @@
 #include <QTableWidget>
 #include <QTimer>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/SpecInputs.h"
@@ -115,7 +116,7 @@ class Interior1Gui : public QObject {
     poll.setInterval(20);
     connect(&poll, &QTimer::timeout, &w, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!dialog) return;
+      if (!dialog || qobject_cast<QProgressDialog*>(dialog)) return;  // the wait before a window is not the window
       poll.stop();
       auto* of = dialog->findChild<QAction*>(QStringLiteral("sheetLayoutSpecInputs"));
       offered = of && of->isVisible() && of->isEnabled();

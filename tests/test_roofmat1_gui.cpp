@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <nlohmann/json.hpp>
 #include <set>
+#include "GuiWindow.h"
 #include "AiBridge.h"
 #include "MainWindow.h"
 #include "Viewport.h"
@@ -201,7 +202,7 @@ class RoofMat1Gui : public QObject {
     QVERIFY(w.findChild<QLabel*>(QStringLiteral("roofMembersSaid"))->text().contains(QStringLiteral("未入力 6")));
     const auto steps = w.modeler().history().undoCount();
     bool ran = false;
-    QTimer::singleShot(500, &w, [&] {
+    sbr::test::whenWindow(500, &w, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!d) return;
       const auto close = qScopeGuard([d] { d->reject(); });

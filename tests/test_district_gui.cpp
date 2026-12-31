@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "DrawingExport.h"
 #include "MainWindow.h"
 #include "PermitForms.h"
@@ -65,7 +66,7 @@ class DistrictGui : public QObject {
     // The button opens the screen at the area: 区域内, the source, 敷地面積の最低限度 165 ㎡ → 規定外 below at once.
     bool focused = false;
     QString result;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* status = dialog->findChild<QComboBox*>(QStringLiteral("districtStatus"));
@@ -98,7 +99,7 @@ class DistrictGui : public QObject {
 
     // The menu opens the same window.
     QString titleText;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       titleText = dialog->windowTitle();
@@ -141,7 +142,7 @@ class DistrictGui : public QObject {
     };
     QVERIFY(!has("壁面の位置の限度の線"));
     bool opened = false, cityLaw = false;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!d || d->objectName() != QStringLiteral("districtPlanDialog")) return;
       opened = true;

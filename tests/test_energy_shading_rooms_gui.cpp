@@ -7,6 +7,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
@@ -68,7 +69,7 @@ class EnergyShadingRoomsGui : public QObject {
     ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"count", 1}, {"width", 1600}, {"height", 1200}, {"sill", 900}});
     ok("make_canopy", {{"host", south}, {"opening", 1}, {"depth", 600}});
     QString shown;
-    QTimer::singleShot(0, &w, [&shown] {
+    sbr::test::whenWindow(0, &w, [&shown] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* label = dialog->findChild<QLabel*>(QStringLiteral("openingOverhang"))) shown = label->text();

@@ -11,6 +11,7 @@
 #include <QScrollArea>
 #include <QStandardPaths>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/RegionOrdinances.h"
@@ -37,7 +38,7 @@ class Region2bGui : public QObject {
 
     QString head, zText, snowBefore, snowPicked, snowDone, snowSeen;
     bool shown = false, inView = false, comboSeen = false, acceptOn = false, acceptOff = false, fits = false;
-    QTimer::singleShot(400, [&] {
+    sbr::test::whenWindow(400, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* group = dialog->findChild<QGroupBox*>(QStringLiteral("siteRegionValuesGroup"));
