@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import ctypes
 
 # docs/336: a failure's details can hold characters the console's code page (cp932) has not (a test's own output read
 # as bytes); printing them must not stop the run before the result line.
@@ -92,6 +93,14 @@ def extra_gui_targets() -> list[str]:
     return sorted(set(names) - {"sbr_gui_tests"})
 
 
+def console_page() -> str:
+    """Lane jointdraw2: ninja reads a file's headers from cl's 「メモ: インクルード ファイル:」 lines by the bytes the configure run saw (this
+    PC's own code page). Built from a UTF-8 console (chcp 65001) the lines come in other bytes: every file made then is
+    kept with no header at all, and is not made again when one changes (sbr_draw4_examples: classes of two sizes, C0000409)."""
+    page = ctypes.windll.kernel32.GetACP() if os.name == "nt" else 0
+    return f"chcp {page} >nul\r\n" if page else ""
+
+
 def build(targets: list[str]) -> int:
     targets = targets or DEFAULT_TARGETS + extra_gui_targets()
     script = LOGS / "build.cmd"
@@ -101,7 +110,8 @@ def build(targets: list[str]) -> int:
         f'call "{CONFIG["vcvars"]}" >nul\r\n'
         "if errorlevel 1 exit /b 1\r\n"
         f'set "PATH={dlls};%PATH%"\r\n'
-        f'"{CONFIG["cmake"]}" --build "{CONFIG["repo"] / "build"}" --target {" ".join(targets)} -j {3 if IS_LANE else 4}\r\n',  # lanes: 3 (4 lanes at once, memory; 2026-12-02)
+        f'{console_page()}'
+        f'"{CONFIG["cmake"]}" --build "{CONFIG["repo"] / "build"}" --target {" ".join(targets)} -j {os.environ.get("SBR_JOBS") or (3 if IS_LANE else 4)}\r\n',  # lanes: 3 (4 lanes at once, memory; 2026-12-02)
         encoding="ascii",
     )
     log = LOGS / "build.log"
@@ -328,6 +338,7 @@ def lane_new(name: str) -> int:
         f'call "{CONFIG["vcvars"]}" >nul\r\n'
         "if errorlevel 1 exit /b 1\r\n"
         f'set "PATH={dlls};%PATH%"\r\n'
+        f'{console_page()}'
         f'"{CONFIG["cmake"]}" -S "{where}" -B "{where / "build"}" -G Ninja ' + " ".join(f'"{d}"' for d in defs) + "\r\n",
         encoding="utf-8",
     )

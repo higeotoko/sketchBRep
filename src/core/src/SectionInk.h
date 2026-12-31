@@ -5,6 +5,7 @@
 // for in paper mm and drawn for the scale given.
 
 #include <iterator>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -32,6 +33,8 @@ class SectionInk {
   void path(Pen pen, const Loop& points, bool closed, double width = 0, int dash = 0);
   // From here on, nothing drawn shows inside the loop.
   void hide(const Loop& loop);
+  // Lane partshape1: from here on nothing is drawn out of the box (the words and the overlay are).
+  void frame(double x0, double y0, double x1, double y1) { frame_ = maskOf({{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}); }
   // A filled area (behind the fills before it).
   void fill(const Loop& loop, int rgb);
   // A body: its outline (not on the edges `open`, where it goes on), its fill; then it hides what comes after. The marks of a
@@ -55,7 +58,7 @@ class SectionInk {
     gp_Pnt2d at;
     std::string text;
   };
-  void names(std::vector<Name> all, double x, double width, double top, double bottom);
+  void names(std::vector<Name> all, double x, double width, double top, double bottom, bool left = false);  // `left`: the words to its left
   void words(const gp_Pnt2d& at, const std::string& text, int hAlign = 0, int vAlign = 1, double height = 2.5, double angle = 0);
   void leader(const gp_Pnt2d& at, const gp_Pnt2d& knee, const gp_Pnt2d& end, const std::string& text);
 
@@ -83,6 +86,7 @@ class SectionInk {
   double s_;
   bool bars_ = false;  // bars are drawn: the concrete's marks thinner
   std::vector<Mask> masks_;
+  std::optional<Mask> frame_;
   std::vector<Item> lines_, fills_, front_;
   std::vector<Loop> leaders_;
   std::set<int> patterns_;

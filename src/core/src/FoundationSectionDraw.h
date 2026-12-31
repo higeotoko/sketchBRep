@@ -7,10 +7,11 @@
 #include <string>
 #include <vector>
 
-#include <nlohmann/json_fwd.hpp>
+#include <nlohmann/json.hpp>
 
 #include "SectionInk.h"
 #include "sbr/doc/FoundationSections.h"
+#include "sbr/doc/Object.h"
 
 namespace sbr::doc {
 class Document;
@@ -46,6 +47,16 @@ struct StemParts {
   std::vector<GroundLayer> layers;
   std::string stemName, baseName;
 };
+
+// Lane partshape1: the first strip or mat plan (`only`: this one), its stems and what belongs to them. `parts.layers` is the caller's.
+struct FoundationFigure {
+  std::string id;                    // the plan's object
+  nlohmann::json manifest, rebar;
+  StemPiece outer, inner;
+  bool hasInner = false;
+  StemParts parts;
+};
+std::optional<FoundationFigure> foundationFigure(const Document& document, const ObjectId& only = {});
 
 // A dimension drawn close: a line with ticks at `a` and `b`, its words at `words` (out of the way of the part).
 void closeDimension(draw::SectionInk& ink, const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& words, const std::string& text, int hAlign);

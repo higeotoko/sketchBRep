@@ -118,7 +118,7 @@ TEST_F(Partial, EachPartIsCutFromTheModelWhicheverWayTheHouseStands) {
     for (const auto& d : details) {
       const std::string w = words(d);
       EXPECT_TRUE(d.scale == 5.0 || d.scale == 10.0) << d.name;
-      EXPECT_TRUE(has(w, "外壁（外から）")) << d.name << w;
+      EXPECT_TRUE(has(w, d.name == kWindow ? "窯業系サイディング" : "外壁（外から）")) << d.name << w;
       EXPECT_TRUE(has(w, "石膏ボード")) << d.name << w;
       EXPECT_FALSE(d.table.rows.empty()) << d.name;
     }
@@ -169,4 +169,50 @@ TEST_F(Partial, TheyAreInTheConstructionSetAlone) {
     EXPECT_EQ(at(s, "部分詳細図"), static_cast<std::ptrdiff_t>(s.names.size())) << purpose;
     EXPECT_LT(at(s, "外壁・軒先の断面"), static_cast<std::ptrdiff_t>(s.names.size())) << purpose;
   }
+}
+
+// Lane sashshape1 (docs/lanes/sashshape1.md): the window as its real parts, with what is round it, told as the usual way once.
+TEST_F(Partial, TheWindowIsDrawnAsItsRealParts) {
+  house(false, true);
+  const auto details = doc::partialDetails(m.document());
+  ASSERT_GE(details.size(), 2u);
+  const auto& d = details[1];
+  ASSERT_EQ(d.name, kWindow);
+  const std::string w = words(d);
+  for (const char* what : {"縦断面", "横断面", "まぐさ", "窓台", "柱", "額縁", "防水テープ", "先張りの防水シート", "透湿防水シート", "シーリング", "バックアップ材", "胴縁", "釘打ちフィン", "障子の下框", "召合せの框", "ガラス"})
+    EXPECT_TRUE(has(w, what)) << what << "\n" << w;
+  EXPECT_FALSE(has(w, "未入力")) << w;
+  EXPECT_EQ(d.scale, 5.0);
+  // The extrusions are hollow and cut black: many thin fills, none a block.
+  int walls = 0;
+  for (const auto& i : d.view.items) {
+    if (i.kind != draw::Item::Kind::Fill || i.pen != draw::Pen::Visible || i.points.size() != 4) continue;
+    ++walls;
+    EXPECT_TRUE(i.holes.empty());
+  }
+  EXPECT_GT(walls, 60);
+  int told = 0;
+  for (const auto& n : d.view.calculationNotes) told += has(n, "標準の納まりで描いた所");
+  EXPECT_EQ(told, 1);
+}
+
+// Another way of opening has its own sheet; the same way twice has one.
+TEST_F(Partial, EachWayOfOpeningHasItsSheet) {
+  house(false, true);
+  std::string host;
+  for (const auto& o : m.document().objects()) {
+    if (!o.attributes.count("kind") || o.attributes.at("kind") != "wall") continue;
+    double x0, y0, z0, x1, y1, z1;
+    m.document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+    if (y0 > 5 * M && x1 - x0 > 3000) host = o.id;
+  }
+  ASSERT_FALSE(host.empty());
+  for (const double x : {4.0, 6.0}) {
+    const auto made = ok("place_openings", {{"host", host}, {"face_normal", {0, 1, 0}}, {"at", {x * M, 6 * M, 1450}}, {"width", 600}, {"height", 900}, {"sill", 1100}});
+    EXPECT_FALSE(made.is_null());
+  }
+  ok("set_opening_fittings", {{"host", host}, {"fitting", {{"type", "projected"}, {"pivot", "vertical"}}}});
+  const auto all = names(doc::partialDetails(m.document()));
+  EXPECT_EQ(std::count(all.begin(), all.end(), kWindow), 1);
+  EXPECT_EQ(std::count(all.begin(), all.end(), "部分詳細図（窓まわり：縦すべり出し窓）"), 1);
 }
