@@ -245,6 +245,15 @@ TEST_F(EarthFloors, TheEntranceDoorStandsOnTheEarthFloor) {
   EXPECT_LT(wallIn(M - 390, M + 390, fl - 200, fl + 1800), 1.0);  // nothing across the door
   EXPECT_GT(wallIn(2 * M, 3 * M, fl - 170, fl), 1000.0);         // the skirt beside it stays
   EXPECT_TRUE(earthFloorIssues(m.document()).empty()) << earthFloorIssues(m.document())[0];
+  // Lane examplefix5: the concrete lowered by the tile and its mortar (10 + 30), the door left on the finish: right. More is not.
+  ok("make_earth_floor", {{"room", entrance}, {"floor_offset", -220}, {"doors", false}});
+  EXPECT_NEAR(door(east).bottom, fl - 180, 1e-6);
+  EXPECT_TRUE(earthFloorIssues(m.document()).empty()) << earthFloorIssues(m.document())[0];
+  ok("make_earth_floor", {{"room", entrance}, {"floor_offset", -260}, {"doors", false}});
+  ASSERT_EQ(earthFloorIssues(m.document()).size(), 1u);
+  EXPECT_NE(earthFloorIssues(m.document())[0].find("80 mm 上にあります"), std::string::npos) << earthFloorIssues(m.document())[0];
+  ok("make_earth_floor", {{"room", entrance}, {"floor_offset", -180}, {"doors", false}});
+  EXPECT_TRUE(earthFloorIssues(m.document()).empty());
   // Still the 玄関's door for the rooms' openings (its foot is under the FL).
   const json inputs = ok("room_opening_inputs");
   bool found = false;
