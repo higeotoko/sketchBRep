@@ -1,4 +1,5 @@
 #include "sbr/doc/Counted.h"  // lane lowerfix2
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/ConstructionAssist.h"
 
 #include <algorithm>
@@ -263,7 +264,7 @@ static Result<std::string> structureAssistMade(const doc::Document& d, const std
       if (o.isContainer() || !doc::counted(d, o) || o.layer == "Grid") continue;
       const auto shape = d.worldShape(o);
       if (shape.IsNull()) continue;
-      const Bnd_Box bb = d.worldBounds(o);
+      const Bnd_Box bb = construction::lineBounds(d, o);
       if (bb.IsVoid()) continue;
       const Box b = boxOf(bb);
       const auto kind = attribute(d, o, "kind");
@@ -660,7 +661,7 @@ WindBodies windBodies(const doc::Document& d, double cell) {
     if (o.isContainer() || !doc::counted(d, o) || o.layer == "Grid") continue;
     const auto shape = d.worldShape(o);
     if (shape.IsNull()) continue;
-    const Bnd_Box bb = d.worldBounds(o);
+    const Bnd_Box bb = construction::lineBounds(d, o);
     if (bb.IsVoid()) continue;
     out.bodies.push_back(meshOf(shape, std::max(1.0, cell / 5)));
     if (out.bodies.back().triangles.empty()) { out.bodies.pop_back(); ++out.skipped; continue; }

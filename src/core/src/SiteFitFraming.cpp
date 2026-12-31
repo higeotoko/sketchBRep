@@ -22,6 +22,7 @@
 #include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoughOpening.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/SheetParts.h"
@@ -177,6 +178,33 @@ void openingEndFits(const Document& document, const Members& members, std::vecto
   for (const auto& [kind, g] : groups)
     tell(out, "opening_no_post", g, names().at(kind) + " " + g.count() + " 本（" + g.places(document) + "、長さ " + g.range() + " mm）の端に、受ける柱も" + (kind == "lintel" ? "まぐさ受け" : "窓台受け") + "も無い",
          "開口の両脇に柱か" + std::string(kind == "lintel" ? "まぐさ受け" : "窓台受け") + "を立てます");
+}
+
+// --- a window's or a door's frame with less room than it asks for (lane roughopen1) ---
+void openingRoomFits(const Document& document, std::vector<SiteFit>& out) {
+  Group g;
+  std::set<ObjectId> parts;
+  std::string narrow;
+  double head = 0, foot = 0;
+  int sides = 0;
+  for (const OpeningShort& f : shortOpenings(document)) {
+    const Object* wall = document.find(f.host);
+    if (!wall) continue;
+    g.add(*wall, f.at);
+    parts.insert(f.ids.begin(), f.ids.end());
+    head = std::max(head, f.head), foot = std::max(foot, f.foot);
+    if (f.sides > 0 || f.shift != 0) ++sides;
+    if (f.sides > 0 && narrow.empty()) narrow = widthThatFits(f.between, f.rough);
+  }
+  if (g.ids.empty()) return;
+  std::string what;
+  const auto say = [&](const std::string& t) { what += (what.empty() ? "" : "、") + t; };
+  if (head > 0) say("まぐさまで最大 " + whole(head) + " mm");
+  if (foot > 0) say("窓台まで最大 " + whole(foot) + " mm");
+  if (sides) say("脇の柱の間が " + std::to_string(sides) + " か所で");
+  tell(out, "opening_frame_room", g, "窓・戸 " + g.count() + " か所（" + g.places(document) + "）で、枠の外形とすき間に対して、" + what + "足りない",
+       "木造架構を作り直すと、動かせる材は枠の外に置かれます。手で決めた材は手で動かし、通り芯の柱の間に入らない窓は幅を選び直します" + (narrow.empty() ? "" : "（" + narrow + "）"));
+  out.back().ids.insert(out.back().ids.end(), parts.begin(), parts.end());
 }
 
 // --- a short timber held at one end only, by the side of a post it cannot go on through ---
@@ -484,6 +512,7 @@ void siteFitsOfTheFraming(const Document& document, std::vector<SiteFit>& out) {
     postFits(document, members, out);
     studTopFits(document, members, out);
     openingEndFits(document, members, out);
+    openingRoomFits(document, out);
     stubFits(document, members, out);
     rafterSpans(document, members, out);
     receiverFits(document, members, out);

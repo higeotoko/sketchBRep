@@ -1,4 +1,5 @@
 #include "sbr/ConstructionWall.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/WallSupport.h"
 #include "sbr/doc/Loads.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane houses6b (C-5): the model's 最高の高さ
@@ -6,6 +7,7 @@
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 rows for the 柱の小径 Fc
 #include "sbr/FrameBraces.h"    // lane framecheck: the frame's braces under the walls
+#include "sbr/PanelContact.h"   // lane outerface1: whether the 面材 lie against the timbers
 #include "sbr/PanelWalls.h"     // lane facepanel (M-7): the 面材 against the notice's row
 #include "sbr/ConstructionAssist.h"  // lane persona3a (K-04): the model's 見付面積
 #include "sbr/doc/Schedules.h"       // lane persona3a (K-04): the model's floor areas
@@ -24,6 +26,7 @@
 #include <map>
 #include <optional>
 #include <ctime>
+#include <iterator>
 #include <iomanip>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -267,6 +270,53 @@ json braceNoticesOf(const doc::Document& d, const json& in, const std::vector<Wa
         tell({all.begin() + static_cast<std::ptrdiff_t>(i), all.begin() + static_cast<std::ptrdiff_t>(to)}, false);
         i = to;
       }
+    }
+  }
+  return out;
+}
+// Lane outerface1 (docs/lanes/outerface1.md): the 面材の耐力壁 whose sheets do not touch some of the timbers they are nailed to (a 105 column
+// between 120 横架材: 7.5 mm), a row a storey and direction. 要確認 in words only: how the walls are counted is as it was.
+json panelContactNoticesOf(const doc::Document& d, const json& in, const std::vector<Wall>& walls) {
+  json out = json::array();
+  const std::vector<PanelGap> gaps = panelGaps(d);
+  if (gaps.empty()) return out;
+  for (const auto& f : in.value("floors", json::array())) {
+    if (!f.is_object() || !f.contains("id")) continue;
+    const std::string floor = f.at("id").is_string() ? f.at("id").get<std::string>() : f.at("id").dump();
+    for (const std::string direction : {"X", "Y"}) {
+      std::vector<PanelGap> here;
+      json ids = json::array(), members = json::array(), rows = json::array();
+      std::string places;
+      int counted = 0;
+      double most = 0;
+      for (const Wall& w : walls) {
+        if (w.floor != floor || w.direction != direction || !w.result.contains("start") || !w.result.contains("end")) continue;
+        const std::string id = w.result.at("id").get<std::string>();
+        std::vector<PanelGap> own;
+        std::copy_if(gaps.begin(), gaps.end(), std::back_inserter(own), [&](const PanelGap& g) { return g.wall == id; });
+        if (own.empty()) continue;
+        ids.push_back(id);
+        if (ids.size() <= 8) places += (places.empty() ? "" : "、") + placeOf(d, w);
+        if (w.result.value("reasons", json::array()).empty()) ++counted;
+        double wallMost = 0;
+        for (const PanelGap& g : own) wallMost = std::max(wallMost, g.gap);
+        rows.push_back({{"wall", id}, {"place", placeOf(d, w)}, {"max_gap_mm", std::round(wallMost * 100) / 100}, {"text", panelGapWords(own)}});
+        most = std::max(most, wallMost);
+        here.insert(here.end(), own.begin(), own.end());
+      }
+      if (ids.empty()) continue;
+      if (ids.size() > 8) places += " ほか " + std::to_string(ids.size() - 8) + " 枚";
+      std::set<std::string> told;
+      for (const PanelGap& g : here)
+        if (told.insert(g.member).second) members.push_back({{"id", g.member}, {"role", g.role}, {"gap_mm", std::round(g.gap * 100) / 100}});
+      const std::string name = f.value("name", floor);
+      const std::string head = "要確認：" + name + " " + direction + " 方向の面材の耐力壁 " + std::to_string(ids.size()) + " 枚（" + places + "）で、面材の裏が" +
+                               panelGapWords(here) + "離れています。告示1100号 第一の壁は、柱・間柱と横架材の片面に面材を打ち付けた壁です。";
+      const std::string how = counted > 0 ? "壁量・四分割・N値には、今までどおり数えています（数えてよいかは、このアプリでは決めていません。確認検査機関・設計者が確かめます）。"
+                                          : "この壁は、ほかの訳で壁量に数えていません。";
+      out.push_back({{"status", "要確認"}, {"floor", floor}, {"name", name}, {"direction", direction}, {"walls", ids}, {"per_wall", rows},
+                     {"max_gap_mm", std::round(most * 100) / 100}, {"members", members}, {"counted_walls", counted}, {"text", head + how + panelGapRemedy() + "。"},
+                     {"sheet_text", head + how}, {"basis", kPanelContactBasis}});
     }
   }
   return out;
@@ -2016,7 +2066,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                   double balcony = 0;
                   for (const auto& o : d.objects())
                     if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "balcony" && !o.shape.IsNull()) {
-                      const Bnd_Box b = d.worldBounds(o);
+                      const Bnd_Box b = construction::lineBounds(d, o);
                       if (b.IsVoid()) continue;
                       double x0, y0, z0, x1, y1, z1;
                       b.Get(x0, y0, z0, x1, y1, z1);
@@ -2279,6 +2329,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                 {"rows", rows},
                 {"walls", parts},
                 {"brace_notices", braceNoticesOf(d, in, walls)},  // lane gable1
+                {"panel_contact_notices", panelContactNoticesOf(d, in, walls)},  // lane outerface1
                 {"quarter_balance", withDiffers(quarterBalance(d, in, rows, walls, blockers, attics, modelAreaOf, modelLevelOf))},
                 {"quarter_balance_basis",
                  {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
@@ -2341,6 +2392,15 @@ std::string braceNote(const json& report, const std::string& floor) {
   if (!report.is_object()) return text;
   for (const auto& row : report.value("brace_notices", json::array()))
     if (floor.empty() || row.value("floor", std::string()) == floor) text += (text.empty() ? "" : "\n") + row.value("text", std::string());
+  return text;
+}
+
+std::string panelContactNote(const json& report, const std::string& floor, const std::string& direction, bool sheet) {
+  std::string text;
+  if (!report.is_object()) return text;
+  for (const auto& row : report.value("panel_contact_notices", json::array()))
+    if ((floor.empty() || row.value("floor", std::string()) == floor) && (direction.empty() || row.value("direction", std::string()) == direction))
+      text += (text.empty() ? "" : "\n") + row.value(sheet ? "sheet_text" : "text", std::string());
   return text;
 }
 

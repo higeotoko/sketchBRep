@@ -168,6 +168,7 @@ add_library(sbr_core STATIC
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table
   src/BalconyArea.cpp  # docs/lanes/smallfix6.md
   src/OpeningFrame.cpp  # docs/lanes/smallfix6.md
+  src/RoughOpening.cpp  # docs/lanes/roughopen1.md
   src/BayWindow.cpp  # docs/lanes/baywindow.md
   src/SheetNotes.cpp  # docs/lanes/sheetnotes.md
   src/OtherColumns.cpp  # docs/lanes/housefix2.md
@@ -225,6 +226,8 @@ add_library(sbr_core STATIC
   src/ConstructionQuantity.cpp
   src/ConstructionWall.cpp
   src/WallSupport.cpp
+  src/PanelContact.cpp  # docs/lanes/outerface1.md
+  src/FrameLine.cpp  # docs/lanes/outerface1.md
   src/ConstructionNValue.cpp
   src/ConstructionJointTable.cpp
   src/ConstructionWallBays.cpp

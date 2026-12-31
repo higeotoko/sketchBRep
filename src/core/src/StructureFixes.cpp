@@ -5,6 +5,7 @@
 // metre of the walls of that kind already counted on that storey, else the table row's ratio, times its length), with no
 // frame made again; the frame is made again ONCE, to check the chosen ones together, at apply (and its preview).
 #include "sbr/doc/HouseWords.h"  // lane housefix2
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/StructureFixes.h"
 
 #include <algorithm>
@@ -224,7 +225,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
   std::vector<Drawn> drawn;
   for (const auto& o : d.objects()) {
     if (attr(o, "kind") != "wall") continue;
-    const Bnd_Box b = d.worldBounds(o);
+    const Bnd_Box b = construction::lineBounds(d, o);
     if (b.IsVoid()) continue;
     double x0, y0, z0, x1, y1, z1;
     b.Get(x0, y0, z0, x1, y1, z1);

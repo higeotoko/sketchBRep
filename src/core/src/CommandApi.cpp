@@ -10038,7 +10038,9 @@ const std::vector<CommandDef>& commands() {
        "(its face within a column's width of the edge), else a 窓柱・戸の柱 made there with the columns' section from the sill / floor beam "
        "to the 横架材 over it (lane framefix D-1; module_exception for MOD-01), else (nothing under or over it, another opening there: "
        "opening_posts_not_made) a まぐさ受け・窓台受け with the stud's section; a door (bottom at FL) has no sill; listed in "
-       "opening_framing, opening_columns. A brace's end always has a column of its storey, inside too "
+       "opening_framing, opening_columns. The timbers stand outside of the frame's outline and its gap (lane roughopen1: an outer wall's window "
+       "25 each side, 35 over, 40 under; a chosen product's own; an inner hinged door 5 and 5; an inner sliding door, a wall without a type: the "
+       "opening itself); opening_fits lists those with less room, with max_width / standard_width or shift_mm. A brace's end always has a column of its storey, inside too "
        "(interior_brace_columns), and its head meets that column's top (brace_heads); lane framegen),"
        "opening_side_columns:none|auto (auto: a column each side of an opening_hosts opening wider than one module, on the half-module just clear of it, on a sill / a held 2nd-floor beam; listed in added_side_columns; the result's opening_alignment proposes moving an opening between two grid-line columns, never moves it),"
        "through_column_upper_in_openings:keep|drop (keep: a through column left out in a first-storey opening keeps its second-storey part as a 管柱; not held under it, it stands on the 胴差 and is told: kept_upper_columns, warnings, check_frame TMB-01 not_evaluated),braces:[{storey,from:[i,j],to:[i,j]}] (a brace over two grid bays or more - 1,365, 1,820 - is one bay: the columns between its ends are not made in that storey, studs stand there, column_free_bays lists them; a through_columns / columns point there is refused), "
@@ -10050,7 +10052,7 @@ const std::vector<CommandDef>& commands() {
        "floor_beams main_and_secondary (default: 2nd-floor 大梁 along Y every second line and on wall lines, 小梁 across them, sections.floor_secondary_beam) | grid (the old layout); "
        "floor_buildup standard (default since lane ownerans1: the floor's layers on the 土台天端, joist or joistless, from first_floor_board / finish_thickness, else floor_type (a registered floor type's layers over the frame), else a 12 board on the joists and a 12 finish; the 1FL rises with them; a 1FL given in levels.first_fl stays and the foundation follows it; a frame made again keeps its levels and tells what does not fit) | as_given (0 when not given); result floor_buildup ""{source, levels, wanted_mm, shortfall_mm, foundation_rise_mm, layers, notes}), floor_type (name, define_type), "
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
-       "line gives way there), sills_under_braces (default true since lane persona1a K-03: sills under first-storey braces on interior lines; false leaves them out, told), "
+       "line gives way there), outer_beams centre (default) | column_face (lane outerface1: the 土台・胴差・桁 on the outline with their outer faces at the columns' outer faces, so that an outside 面材 lies on them all; a column of the outline of another size than most, as a 120 通し柱 at a corner, comes in with them; the grid, the other columns, the anchor bolts and the foundation stay; result outer_beams {aligned, offsets_mm, left}; an existing frame: align_outer_beams), sills_under_braces (default true since lane persona1a K-03: sills under first-storey braces on interior lines; false leaves them out, told), "
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
        "roof_framing:wagoya|noboribari or {main:…,lower:…} (lane nobori1, docs/406 その 22: per roof zone - main: the roof over the top storey, lower: the 下屋 - the 小屋組 is 和小屋 (wagoya, the default: 小屋梁・小屋束・母屋・垂木) or 登り梁 (noboribari: no 小屋梁 across and no 小屋束; 登り梁, role sloped_beam, along each roof plane's fall with their tops on the roof's underside, from the 桁 to the 棟木, the 棟木 on 束 over the 桁 at the walls and on the columns under it, raised to it; needs a roof made by create_roof over the zone, else 和小屋 and a warning). "
        "head_ties:true|false (lane framefix D-4: in a noboribari zone, the top storey's interior wall on a line across the fall (under the 棟木) with no "
@@ -10154,6 +10156,34 @@ const std::vector<CommandDef>& commands() {
          result["keys"] = found.second;
          return result;
        }},
+      {"align_outer_beams",
+       "Lane outerface1 (docs/lanes/outerface1.md): set the 横架材 on the outline of a frame there is (土台・胴差・桁) with their outer faces at the "
+       "columns' outer faces (outer_beams column_face, the default here), or back with their middles on the grid line (centre); a 120 通し柱 among 105 columns comes in with them: the frame made "
+       "again with inputs.outer_beams. For 面材の耐力壁 told 要確認 because the sheet does not touch the columns or the 横架材 (check_wall_quantity "
+       "panel_contact_notices, check_frame PNL-03): 120 横架材 round 105 columns stand 7.5 mm out. Hand-edited pieces stay where they are "
+       "(on_modified preserve). The inner face steps the more (15 mm): an inside 面材 is told. frame: needed only with several frames. "
+       "Preview first (default); apply with preview:false and expected_revision, when the person says so.",
+       SCHEMA({"type": "object", "properties": {
+         "frame": {"type": "string"}, "outer_beams": {"type": "string", "enum": ["column_face", "centre"]},
+         "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
+         "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<ObjectId> frames;
+         for (const auto& o : m.document().objects())
+           if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frames.push_back(o.id);
+         ObjectId frame = a.value("frame", std::string());
+         if (frame.empty()) {
+           if (frames.empty()) throw ApiError("木造の架構がありません（generate_frame で作ります）");
+           if (frames.size() > 1) throw ApiError("架構が 2 つ以上あります。frame に架構の id を入れます");
+           frame = frames.front();
+         } else if (std::find(frames.begin(), frames.end(), frame) == frames.end()) {
+           throw ApiError("frame は木造の架構の id ではありません：" + frame);
+         }
+         json args = {{"replace", frame}, {"inputs", {{"outer_beams", a.value("outer_beams", std::string("column_face"))}}}, {"preview", a.value("preview", true)}};
+         for (const char* key : {"expected_revision", "on_modified"})
+           if (a.contains(key)) args[key] = a.at(key);
+         return generateFrameCommand(m, args);
+       }},
       {"take_off",
        "Read-only timber quantities grouped by role, section and design length. Counts placements (not shared definitions or solids). "
        "within scopes a group, tags filters leaf tags, visible_only defaults false. stock_length overrides the reference length. "
@@ -10199,6 +10229,9 @@ const std::vector<CommandDef>& commands() {
        "Lane wallmove1: a wall whose drawn wall was moved, deleted, made shorter or given an opening is not counted: walls_off "
        "{id, kind no_wall|opening, floor, direction, place, text} (left out when there is none). Tell it; fit_bearing_walls puts it "
        "right when the person says so. "
+       "Lane outerface1: panel_contact_notices {status 要確認, floor, direction, walls, per_wall, max_gap_mm, members, counted_walls, text, basis}: 面材 whose "
+       "back does not touch some of the columns, studs or 横架材 (告示1100号 第一). Counted as before: tell it, and that whether they may be counted is not "
+       "settled; align_outer_beams puts the outline right when the person says so. "
        "Lane gable1: brace_notices {status 要確認, scope storey|line, floor, direction, upper_end, walls, text, sheet_text, proposal {turn_walls, "
        "text}}: single braces that all lean one way (a designer's notice, no law's rule; no row's status changes). Tell it and the "
        "proposal; turn a brace only when the person says so (a wall of add_bearing_wall: remove_bearing_wall, then add_bearing_wall with "
@@ -10939,7 +10972,8 @@ const std::vector<CommandDef>& commands() {
        "opening_sashes). Lane smallfix6: where the frame's columns or braces (generate_frame) run through a new "
        "opening, 'members_in_opening' lists it: {opening, id, members_in_opening:[{id, kind, key}], clear_bay: "
        "{direction x|y|along, shift_mm (the least move into a bay with no column or brace, as wide as it), width_mm, "
-       "centre_shift_mm}, text}; the opening is placed anyway (told, never refused or moved). docs/lanes/slopewin1.md: "
+       "centre_shift_mm}, text}; none in it but too little room for its frame between the columns beside it: members_in_opening [], frame_room: "
+       "{between_columns_mm, asked_mm, max_width_mm}, text (lane roughopen1); the opening is placed anyway (told, never refused or moved). docs/lanes/slopewin1.md: "
        "'top_left' / 'top_right' (mm over the sill), or 'top_under' \"roof\" / \"ceiling\" with 'top_clearance': the new "
        "openings' top edge not level, as set_opening_top, in the same step ('height' may be left out with both heights). The frame beside it follows (see move_opening 'frame_followed'; 'frame_follows': false leaves it).",
        SCHEMA({"type": "object", "properties": {"frame_follows": {"type": "boolean"}, 
@@ -11511,6 +11545,7 @@ const std::vector<CommandDef>& commands() {
        "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets), daylight_factor_differs / road_setback_differs / height_ground_differs / clear_height_differs (warning: a value given that the model's dimensions do not bear out), "
        "wind_area_differs (warning, lane "
        "draw6: a 見付面積算定図 whose parts drawn sum to other than the wall calculation's 見付面積 input it gives), "
+       "panel_off_timber (warning, lane outerface1: check_wall_quantity's panel_contact_notices), "
        "braces_one_way (warning, lane gable1: check_wall_quantity's brace_notices), "
        "wind_area_short (error, lane auditfix1: the same where the parts' sum turns an enough wall quantity short), "
        "member_in_opening (error, 'model', lane auditfix1: columns or braces running through a door or a window; the wall of "
@@ -12344,7 +12379,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"close_floor_for_stair", "stair_info"}, {"create_balcony", "balcony_info"}, {"change_balcony", "balcony_info"},
       {"make_canopy", "get_object"}, {"change_canopy", "get_object"}, {"make_ceilings", "list_objects"},
       {"create_member", "member_info"}, {"change_member", "member_info"}, {"place_members_on_grid", "list_objects"},
-      {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
+      {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"align_outer_beams", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_device_row", "list_devices"}, {"apply_room_devices", "list_devices"}, {"set_light_switches", "list_devices"},  // lane light1
       {"confirm_devices", "list_devices"},  // lane refcompare4
@@ -13173,7 +13208,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
     return Effect::ModelWrite;
   }
   const std::string name = request["command"].get<std::string>();
-  if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" ||
+  if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" || name == "align_outer_beams" ||
       name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "add_frame_column" || name == "add_bearing_walls" || name == "layout_bearing_walls" || name == "fit_devices") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read

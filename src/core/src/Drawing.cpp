@@ -1,5 +1,6 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
+#include "sbr/FrameLine.h"  // lane outerface1
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "sbr/ConstructionQuantity.h"
@@ -4668,7 +4669,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           continue;
         if (std::find(spec.excludeTags.begin(), spec.excludeTags.end(), o.layer) != spec.excludeTags.end()) continue;
         if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
-        const Bnd_Box box = document.worldBounds(o);
+        const Bnd_Box box = construction::lineBounds(document, o);  // lane outerface1: numbered as the N values number them
         if (box.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
         box.Get(x0, y0, z0, x1, y1, z1);
@@ -4955,6 +4956,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                               : "この階の耐力壁は、壁量の計算の入力にありません");
     // Lane wallpart1 (docs/406 その 33): the walls left out, by name, on the storey's own sheet.
     if (const std::string left = construction::leftOutNote(report, spec.bracingFloor); !left.empty()) view.calculationNotes.push_back(left);
+    if (!jointsOnly)  // lane outerface1: the 面材 standing off their timbers
+      if (const std::string off = construction::panelContactNote(report, spec.bracingFloor, "", true); !off.empty()) view.calculationNotes.push_back(off);
     if (!jointsOnly)  // lane gable1: the single braces that all lean one way
       for (const auto& row : report.value("brace_notices", nlohmann::json::array()))
         if (row.value("floor", std::string()) == spec.bracingFloor) view.calculationNotes.push_back(row.value("sheet_text", std::string()));  // (its reason and proposal made the drawing smaller: the check has them)
