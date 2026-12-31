@@ -719,7 +719,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         }
         if (!any) {  // no bearing wall at this column: not one the N value is asked of
           // Lane housefix2: told apart, with what is put at its ends (OtherColumns.h): its joint is under 令第47条.
-          json other{{"floor", row["floor"]}, {"floor_id", row["floor_id"]}, {"number", row["number"]}, {"at", row["at"]}, {"column", key}};
+          json other{{"floor", row["floor"]}, {"floor_id", row["floor_id"]}, {"storey", f}, {"number", row["number"]}, {"at", row["at"]}, {"column", key}};
           json put = json::object();
           const bool passes = key.find("通し柱") != std::string::npos;
           for (const char* end : {"head", "foot"}) {

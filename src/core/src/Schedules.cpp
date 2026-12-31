@@ -14332,8 +14332,7 @@ draw::Table specificationTable(const Document& document) {
                     specs.frameMethod.empty() ? "未入力" : "入力済み", "構造詳細図（仕様）・耐力壁仕様一覧"});
   // 3. The joints: as given, and the column hardware from the N-value calculation.
   const std::string joints = "接合部の構造方法";
-  t.rows.push_back({joints, "継手・仕口の構造方法（令第47条）", specs.joints.empty() ? "未入力" : specs.joints,
-                    specs.joints.empty() ? "未入力" : "入力済み", "構造詳細図（仕様）"});
+  t.rows.push_back({joints, "継手・仕口の構造方法（令第47条）", jointFormWords(document).content, jointFormWords(document).state, "構造詳細図（仕様）"});
   if (!materials.rows.empty()) {
     std::map<std::string, int> heads, feet;
     int evaluated = 0, open = 0;

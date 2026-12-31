@@ -58,6 +58,12 @@ bool woodJointBow(const std::string& words);                // 鎌継ぎ
 bool woodJointTail(const std::string& words, bool splice);  // 蟻継ぎ; not a splice: 蟻掛け
 // The fields this kind has and that are empty (a 鎌継ぎ has no 蟻): what is still open once the group is begun.
 bool woodJointAsked(const Document& document, const std::string& key);
+// Lane structfix1: what the words given for the 継手・仕口 leave open of their forms (「継手の形・仕口の形」); empty: nothing. The one count of
+// it: the 構造詳細図's note, the 仕様 tables and the 仕様書 say the same.
+std::string openJointForms(const Document& document);
+// The 構造方法 as the tables have it: the words given, what they leave open, and 入力済み or 未入力.
+struct JointFormWords { std::string content, state; };
+JointFormWords jointFormWords(const Document& document);
 // Of a depth in words (「男木のせいの 2/3 程度」, 「80」), mm for a member this deep.
 std::optional<double> woodJointDepth(const std::string& words, double member);
 

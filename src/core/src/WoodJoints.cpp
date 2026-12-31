@@ -219,6 +219,23 @@ bool woodJointAsked(const Document& document, const std::string& key) {
   return f && woodJointsOf(document).words(key).empty() && ofKind(*f, woodJointKind(document, f->group).words);
 }
 
+std::string openJointForms(const Document& document) {
+  const std::string joints = structuralSpecsOf(document).joints;
+  const WoodJointKind sill = woodJointKind(document, "sill_splice"), end = woodJointKind(document, "beam_end");
+  const std::string splice = sill.words.empty() ? joints : sill.words, seated = end.words.empty() ? joints : end.words;
+  std::string out;
+  const auto open = [&](const char* words) { out += (out.empty() ? "" : "・") + std::string(words); };
+  if (sill.from != "given" && !woodJointBow(splice) && !woodJointTail(splice, true)) open("継手の形");
+  if (end.from != "given" && seated.find("大入") == std::string::npos) open("仕口の形");
+  else if (woodJointAsked(document, "beam_end_housing")) open("大入れの寸法");
+  return out;
+}
+JointFormWords jointFormWords(const Document& document) {
+  const std::string joints = structuralSpecsOf(document).joints, open = openJointForms(document);
+  if (joints.empty()) return {"未入力", "未入力"};
+  return {joints + (open.empty() ? std::string() : "。未入力：" + open), open.empty() ? "入力済み" : "未入力"};
+}
+
 std::optional<double> woodJointDepth(const std::string& words, double member) {
   if (const auto whole = numberOf(words)) return *whole > 0 && *whole < member ? whole : std::nullopt;
   const auto slash = words.find('/');

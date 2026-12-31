@@ -200,12 +200,12 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
   if (p.mat) name(c + p.right - ink.paper(3), p.base - p.thick * 0.5, parts.baseName);
   else name(c + p.footing / 2 - ink.paper(1.5), p.base - std::min(p.thick * 0.2, 30.0), parts.baseName);
 
-  if (parts.insulation > 0) {
+  // Lane structfix1: the insulation is the outer stems', as the ranges' plan and the sections have it: none on an inner one.
+  if (parts.insulation > 0 && p.outer()) {
     // (a foundation's insulation is in boards, unless its words say fibre)
     const Mark material = parts.insulationName.find("ウール") != std::string::npos ? Mark::Fibre : Mark::Board;
     const auto band = [&](double u0, double from) { ink.body(box(u0, from, u0 + parts.insulation, p.top), material, {}, 0.25); };
-    if (!parts.insulationOutside) band(c + half, p.base);
-    if (parts.insulationOutside ? p.outer() || !p.mat : !p.outer()) band(c - half - parts.insulation, p.base);
+    band(parts.insulationOutside ? c - half - parts.insulation : c + half, p.base);
     name(parts.insulationOutside ? c - half - parts.insulation / 2 : c + half + parts.insulation * 0.6, p.base + (p.top - p.base) * 0.36, parts.insulationName);
   }
   if (!p.mat && parts.damp > 0) {
@@ -216,7 +216,7 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
       ink.body(l, Mark::PlainConcrete, {1}, 0.35);
       ink.groundMark({from, v0}, {to, v0});
     };
-    const double inside = parts.insulation > 0 && !parts.insulationOutside ? parts.insulation : 0;
+    const double inside = parts.insulation > 0 && p.outer() && !parts.insulationOutside ? parts.insulation : 0;
     slab(c + half + inside, c + p.right);
     if (!p.outer()) slab(c - half - inside, c - p.left);
     name(c + p.right - ink.paper(4), (v0 + v1) / 2, parts.dampName);

@@ -24,6 +24,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "JointFigures.h"
+#include "JointPlaces.h"
 #include "sbr/doc/StandardSpecs.h"
 #include "PrecutTables.h"
 
@@ -175,6 +176,58 @@ std::string otherFoundationsNote(const std::vector<std::pair<std::string, json>>
   }
   return others.empty() ? std::string() : "基礎が " + std::to_string(all.size()) + " つあり、柱脚の図は" + nameOf(0) + "で描いている。違う所：" + others;
 }
+
+// ---- lane structfix1: what a figure is drawn with, from its places (JointPlaces.h) ----
+// The places alike, the most first; what of them is drawn is the first group's, the others are told.
+struct Alike {
+  std::string words;               // 「柱 105×105・横架材 105×240」
+  std::vector<std::size_t> at;     // indexes of the places
+};
+template <class Words>
+std::vector<Alike> alike(std::size_t count, const Words& words) {  // words(k): empty: not to be read
+  std::vector<Alike> out;
+  for (std::size_t k = 0; k < count; ++k) {
+    const std::string w = words(k);
+    if (w.empty()) continue;
+    auto it = std::find_if(out.begin(), out.end(), [&](const Alike& a) { return a.words == w; });
+    if (it == out.end()) out.push_back({w, {}}), it = out.end() - 1;
+    it->at.push_back(k);
+  }
+  std::stable_sort(out.begin(), out.end(), [](const Alike& a, const Alike& b) { return a.at.size() > b.at.size(); });
+  return out;
+}
+// 「図は 柱 105×105・横架材 105×240 の 5 か所。ほかに 柱 120×120・横架材 105×300 が 2 か所（1階 X1・Y1、1階 X9・Y1）」
+template <class Where>
+std::vector<std::string> othersTold(const std::vector<Alike>& groups, const Where& where) {
+  if (groups.size() < 2) return {};
+  std::string s = "図は " + groups[0].words + " の " + std::to_string(groups[0].at.size()) + " か所。ほかに ";
+  for (std::size_t g = 1; g < groups.size(); ++g) {
+    if (g == 5 && groups.size() > 6) {
+      std::size_t rest = 0;
+      for (std::size_t k = g; k < groups.size(); ++k) rest += groups[k].at.size();
+      s += "、ほかの寸法が " + std::to_string(rest) + " か所";
+      break;
+    }
+    s += (g > 1 ? "、" : "") + groups[g].words + " が " + std::to_string(groups[g].at.size()) + " か所";
+    std::string places;
+    if (groups[g].at.size() <= 3)
+      for (const std::size_t k : groups[g].at) {
+        const std::string at = where(k);
+        if (at.empty()) {
+          places.clear();
+          break;
+        }
+        places += (places.empty() ? "" : "、") + at;
+      }
+    if (!places.empty()) s += "（" + places + "）";
+  }
+  return {s};
+}
+std::string numberWords(double v) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%g", std::round(v * 10) / 10);
+  return b;
+}
 }  // namespace
 
 std::vector<draw::View> jointDetailViews(const Document& document) {
@@ -243,38 +296,17 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
         jointOffset = m.at("inputs").at("sill_joint_offset_mm").get<double>();
       break;
     }
-  // The N-value joint marks at the heads and feet: on the sill, under a beam, on a beam.
+  // The N-value joint marks at the heads and feet (and those put at the columns with no bearing wall), with what is there.
+  const JointPlaces places = jointPlaces(document);
   std::map<std::string, int> heads, feet;
   std::map<std::string, JointUse> uses;
-  int open = 0;
-  if (const auto made = construction::columnNValues(document)) {
-    const json n = json::parse(*made, nullptr, false);
-    if (n.is_object())
-      for (const auto& c : n.value("columns", json::array())) {
-        if (c.value("status", std::string()) != "evaluated") {
-          ++open;
-          continue;
-        }
-        const json place = c.value("at", json::array());
-        const std::string where =
-            c.value("floor", std::string()) + (place.size() == 2 ? " " + gridPlace(document, place[0].get<double>(), place[1].get<double>()) : std::string());
-        for (const bool head : {true, false}) {
-          const std::string mark = c.value(head ? "head" : "foot", std::string());
-          if (mark.size() <= 2 || mark.front() != '(') continue;  // (a through column's middle)
-          ++(head ? heads : feet)[mark];
-          JointUse& use = uses[mark];
-          (head ? use.heads : c.value("storey", 1) > 1 ? use.upperFeet : use.feet).push_back(where);
-        }
-      }
+  const int open = places.openColumns;
+  for (const ColumnEndPlace& e : places.columnEnds) {
+    if (e.mark.empty()) continue;
+    if (e.where != kOtherColumn) ++(e.at == ColumnEndPlace::At::Under ? heads : feet)[e.mark];
+    JointUse& use = uses[e.mark];
+    (e.at == ColumnEndPlace::At::Under ? use.heads : e.at == ColumnEndPlace::At::Over ? use.upperFeet : use.feet).push_back(e.where);
   }
-  // The marks put at the columns with no bearing wall (set_column_joints): the same figures.
-  const OtherColumnJoints others = otherColumnJoints(document);
-  for (const bool head : {true, false})
-    for (const auto& [mark, n] : head ? others.heads : others.feet) {
-      JointUse& use = uses[mark];
-      auto& at = head ? use.heads : use.feet;
-      at.insert(at.end(), static_cast<std::size_t>(n), "耐力壁の付かない柱");  // (codereview17: with those of the N value, else the count was short)
-    }
   const StructuralSpecs specs = structuralSpecsOf(document);
   const auto count = [&](const char* kind) { return counts.count(kind) ? counts.at(kind) : 0; };
 
@@ -282,13 +314,14 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   std::vector<std::pair<std::string, json>> foundations;  // (codereview17: the figures are of the first one, the others are told)
   in.sillW = sill.w, in.sillD = sill.d, in.columnW = column.w, in.beamW = beam.w, in.beamD = beam.d;
   in.sillKnown = knownSill, in.columnKnown = knownColumn, in.beamKnown = knownBeam;
-  for (const Object& root : document.objects()) {
-    const auto stored = root.attributes.find("foundation_plan");
-    if (stored == root.attributes.end()) continue;
-    const json manifest = json::parse(stored->second, nullptr, false);
-    if (!manifest.is_object() || !manifest.contains("inputs") || manifest.at("inputs").value("type", std::string("strip")) == "pads") continue;
-    foundations.push_back({root.name, manifest.at("inputs")});
-  }
+  // The foundation most of the figures' feet stand on is drawn; the others are told.
+  std::vector<std::size_t> feetOn(places.foundations.size(), 0);
+  for (const ColumnEndPlace& e : places.columnEnds)
+    if (e.foundation >= 0) ++feetOn[static_cast<std::size_t>(e.foundation)];
+  const std::size_t drawn = feetOn.empty() ? 0 : static_cast<std::size_t>(std::max_element(feetOn.begin(), feetOn.end()) - feetOn.begin());
+  if (!places.foundations.empty()) foundations.push_back(places.foundations[drawn]);
+  for (std::size_t k = 0; k < places.foundations.size(); ++k)
+    if (k != drawn) foundations.push_back(places.foundations[k]);
   if (!foundations.empty()) in.foundation = foundations[0].second, in.packing = in.foundation.value("packing_mm", 20.0);
   in.packingName = specs.underfloorVent == "airtight" ? "気密パッキン" : specs.underfloorVent == "packing" ? "基礎パッキン（換気）" : "基礎パッキン";
   in.anchor = anchorSpecOf(specs, column.w);
@@ -303,16 +336,11 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     box.Get(b[0], b[1], b[2], b[3], b[4], b[5]);
     return true;
   };
-  std::vector<std::array<double, 6>> through;
   std::map<std::size_t, std::map<std::pair<int, int>, int>> slopes;
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     double b[6];
-    if (kind == o.attributes.end() || o.shape.IsNull() || (kind->second != "through_column" && kind->second != "brace") || !boxOf(o, b)) continue;
-    if (kind->second == "through_column") {
-      through.push_back({b[0], b[1], b[2], b[3], b[4], b[5]});
-      continue;
-    }
+    if (kind == o.attributes.end() || o.shape.IsNull() || kind->second != "brace" || !boxOf(o, b)) continue;
     const double run = std::max(b[3] - b[0], b[4] - b[1]), thick = std::min(b[3] - b[0], b[4] - b[1]), rise = b[5] - b[2];
     for (std::size_t k = 0; k < braces.size(); ++k)
       if (std::abs(braces[k].thick - thick) < 3) {
@@ -325,19 +353,97 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
       if (n > braces[k].alike) braces[k].run = slope.first, braces[k].rise = slope.second, braces[k].alike = n;
   std::sort(braces.begin(), braces.end(), [](const auto& a, const auto& b) { return a.count > b.count; });
   in.braces = braces;
-  if (!through.empty()) in.throughW = section({"through_column"}, column).w;
-  for (const Object& o : document.objects()) {
-    double b[6];
-    if (const auto kind = o.attributes.find("kind"); kind == o.attributes.end() || kind->second != "beam_end_plate" || o.shape.IsNull() || !boxOf(o, b)) continue;
-    const double x = (b[0] + b[3]) / 2, y = (b[1] + b[4]) / 2, z = (b[2] + b[5]) / 2;
-    const bool at = std::any_of(through.begin(), through.end(), [&](const auto& t) {  // at its side, under its top (there the eaves' beam lies on it)
-      return x > t[0] - 150 && x < t[3] + 150 && y > t[1] - 150 && y < t[4] + 150 && z < t[5] - 300;
+  // Each brace's section: the column and the member at its foot.
+  for (auto& brace : in.braces) {
+    std::vector<const BraceFootPlace*> at;
+    for (const bool sill : {true, false}) {  // the sill's first: only where none is on one, a beam's
+      for (const BraceFootPlace& p : places.braceFeet)
+        if (p.onSill == sill && std::abs(p.brace.w - brace.thick) < 1 && std::abs(p.brace.d - brace.wide) < 1 && p.column.known() && p.member.known()) at.push_back(&p);
+      if (!at.empty()) break;
+    }
+    const auto groups = alike(at.size(), [&](std::size_t k) { return "柱 " + at[k]->column.words() + "・" + (at[k]->onSill ? "土台 " : "横架材 ") + at[k]->member.words(); });
+    if (groups.empty()) continue;
+    const BraceFootPlace& p = *at[groups[0].at[0]];
+    brace.columnW = p.column.w, brace.lowerW = p.member.w, brace.lowerD = p.member.d, brace.onSill = p.onSill;
+    brace.sizes = othersTold(groups, [](std::size_t) { return std::string(); });
+  }
+  // The sill's joints.
+  {
+    const auto& at = places.sillJoints;
+    const auto groups = alike(at.size(), [&](std::size_t k) { return at[k].sill.known() && at[k].column.known() ? "柱 " + at[k].column.words() + "・土台 " + at[k].sill.words() : std::string(); });
+    if (!groups.empty()) {
+      const SillJointPlace& p = at[groups[0].at[0]];
+      in.jointColumnW = p.column.w, in.jointSillW = p.sill.w, in.jointSillD = p.sill.d;
+      if (p.foundation >= 0) in.jointFoundation = places.foundations[static_cast<std::size_t>(p.foundation)].second;
+      in.jointSizes = othersTold(groups, [](std::size_t) { return std::string(); });
+    }
+  }
+  // The beams' ends: on a 通し柱, on another beam. A 火打梁's own are in the count, not in the sizes.
+  for (const bool post : {true, false}) {
+    const auto& at = places.beamEnds;
+    const auto groups = alike(at.size(), [&](std::size_t k) {
+      const BeamEndPlace& e = at[k];
+      if (e.onThrough != post || e.cornerBrace || !e.beam.known() || !e.carrier.known()) return std::string();
+      return (post ? "梁 " : "梁 ") + e.beam.words() + (post ? "・通し柱 " : "・受け材 ") + e.carrier.words();
     });
-    ++(at ? in.endsOnThrough : in.endsOnBeams);
+    for (const BeamEndPlace& e : at)
+      if (e.onThrough == post) ++(post ? in.endsOnThrough : in.endsOnBeams);
+    if (post)
+      for (const BeamEndPlace& e : at)
+        if (e.onThrough && in.throughW <= 0) in.throughW = e.carrier.w;
+    if (groups.empty()) continue;
+    const BeamEndPlace& e = at[groups[0].at[0]];
+    auto told = othersTold(groups, [](std::size_t) { return std::string(); });
+    if (post) in.throughW = e.carrier.w, in.endThroughW = e.beam.w, in.endThroughD = e.beam.d, in.throughSizes = std::move(told);
+    else in.girderW = e.carrier.w, in.girderD = e.carrier.d, in.endW = e.beam.w, in.endD = e.beam.d, in.girderKnown = true, in.endSizes = std::move(told);
+    int braces = 0;
+    for (const BeamEndPlace& b : at) braces += b.onThrough == post && b.cornerBrace;
+    if (braces > 0) (post ? in.throughSizes : in.endSizes).push_back("か所の数のうち " + std::to_string(braces) + " は火打梁の端");
   }
 
   readRoof(document, sizes, in);
   in.rafterTie = specs.rafterTie, in.cornerSpec = specs.floorBracing;
+  {
+    // The sloping timbers on the level ones: a figure for each joint the house has, no other.
+    const auto& at = places.slopes;
+    for (const auto& [over, under] : {std::pair<const char*, const char*>{"rafter", "eave_beam"}, {"rafter", "purlin"}, {"rafter", "ridge"}, {"rafter", "rafter_hanger"}, {"sloped_beam", "eave_beam"}, {"sloped_beam", "ridge"}}) {
+      const std::string top = std::string(over) == "rafter" ? "垂木 " : "登り梁 ", low = std::string(under) == "eave_beam" ? "桁 " : std::string(under) == "purlin" ? "母屋 " : std::string(under) == "ridge" ? "棟木 " : "垂木掛け ";
+      const auto groups = alike(at.size(), [&, o = std::string(over), u = std::string(under)](std::size_t k) {
+        const SlopePlace& p = at[k];
+        if (p.over != o || p.under != u || !p.top.known() || !p.bearer.known() || p.slope < 0.01) return std::string();
+        const std::string joint = p.joint == "watariago" ? "・渡り腮" : p.joint == "ookire" ? "・大入れ蟻掛け" : p.joint == "arms" ? "・腕木" : p.joint == "butt" ? "・突き付け" : std::string();
+        return top + p.top.words() + "・" + low + p.bearer.words() + "・勾配 " + numberWords(std::round(p.slope * 200) / 20) + "/10" + joint;
+      });
+      if (groups.empty()) continue;
+      const SlopePlace& p = at[groups[0].at[0]];
+      JointFigureInput::Slope j;
+      j.over = over, j.under = under;
+      j.top = {p.top.w, p.top.d, static_cast<int>(groups[0].at.size())}, j.bearer = {p.bearer.w, p.bearer.d, static_cast<int>(groups[0].at.size())};
+      j.slope = std::round(p.slope * 200) / 200, j.sink = p.sink, j.joint = p.joint, j.hardware = p.hardware;
+      std::size_t pairs = 0;
+      for (const std::size_t k : groups[0].at) pairs += at[k].pair;
+      j.pair = pairs * 2 > groups[0].at.size();
+      j.sizes = othersTold(groups, [](std::size_t) { return std::string(); });
+      in.slopes.push_back(std::move(j));
+    }
+    const auto& posts = places.roofPosts;
+    const auto groups = alike(posts.size(), [&](std::size_t k) {
+      return posts[k].under.known() && posts[k].over.known() ? "小屋束 " + posts[k].post.words() + "・小屋梁 " + posts[k].under.words() + (posts[k].ridge ? "・棟木 " : "・母屋 ") + posts[k].over.words() : std::string();
+    });
+    if (!groups.empty()) {
+      const RoofPostPlace& p = posts[groups[0].at[0]];
+      const int n = static_cast<int>(groups[0].at.size());
+      in.roofPost.w = p.post.w, in.roofPost.d = p.post.d;
+      in.postUnder = {p.under.w, p.under.d, n}, in.postOver = {p.over.w, p.over.d, n}, in.postRidge = p.ridge;
+      in.postSizes = othersTold(groups, [](std::size_t) { return std::string(); });
+    }
+    const auto& ends = places.beamEnds;
+    const auto corners = alike(ends.size(), [&](std::size_t k) { return ends[k].roofBrace && ends[k].carrier.known() && ends[k].beam.known() ? "軒桁・梁 " + ends[k].carrier.words() : std::string(); });
+    if (!corners.empty() && in.eave.count > 0) {
+      in.eave.w = ends[corners[0].at[0]].carrier.w, in.eave.d = ends[corners[0].at[0]].carrier.d;  // (the 火打梁's figure alone has it: the rafters' have their own)
+      in.cornerSizes = othersTold(corners, [](std::size_t) { return std::string(); });
+    }
+  }
 
   std::vector<JointUse> list;
   std::map<std::string, std::string> products;
@@ -402,7 +508,118 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     const auto letters = std::count_if(words.begin(), words.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; });
     in.standardNotes = static_cast<int>((letters + 79) / 80);
   }
-  titled(columnEndFigures(in, list, number), "柱脚・柱頭の仕口・金物");
+  {
+    // Each figure with the column, the member and the foundation of its own places. What meets under a column's head and what is under
+    // the foot over it are one figure while they are the same.
+    std::vector<ColumnEndPart> parts;
+    std::vector<CornerFoot> corners;
+    const auto& at = places.columnEnds;
+    for (ColumnEndPart& whole : columnEndParts(in, list)) {
+      const std::string mark = whole.use.mark;
+      using At = ColumnEndPlace::At;
+      const auto of = [&](std::initializer_list<At> kinds) {
+        std::vector<std::size_t> found;
+        for (std::size_t k = 0; k < at.size(); ++k)
+          if (at[k].mark == mark && std::find(kinds.begin(), kinds.end(), at[k].at) != kinds.end()) found.push_back(k);
+        return found;
+      };
+      const bool holds = holdDownBolts(mark) > 0;
+      const auto fill = [&](ColumnEndPart part, const std::vector<std::size_t>& here) {
+        const auto wordsOf = [&](std::size_t k) {
+          const ColumnEndPlace& e = at[here[k]];
+          if (!e.column.known() || !e.member.known()) return std::string();
+          std::string w = "柱 " + e.column.words() + (part.sill ? "・土台 " : "・横架材 ") + e.member.words();
+          if (part.sill && holds) {
+            const AnchorSpec a = anchorSpecOf(specs, e.column.w);
+            if (a.holdOffset > 0) w += "（アンカーの離れ " + numberWords(a.holdOffset) + "）";
+          }
+          return w;
+        };
+        const auto groups = alike(here.size(), wordsOf);
+        if (groups.empty()) return part;
+        const ColumnEndPlace& e = at[here[groups[0].at[0]]];
+        part.in.columnW = e.column.w, part.in.columnKnown = true, part.in.anchor = anchorSpecOf(specs, e.column.w);
+        if (part.sill) part.in.sillW = e.member.w, part.in.sillD = e.member.d, part.in.sillKnown = true;
+        else part.in.beamW = e.member.w, part.in.beamD = e.member.d, part.in.beamKnown = true;
+        part.sizes = othersTold(groups, [&](std::size_t k) { return at[here[k]].where == kOtherColumn ? std::string() : at[here[k]].where; });
+        if (!part.sill) return part;
+        std::map<int, int> on;
+        for (const std::size_t k : here)
+          if (at[k].foundation >= 0) ++on[at[k].foundation];
+        const auto most = std::max_element(on.begin(), on.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+        if (most != on.end() && static_cast<std::size_t>(most->first) != drawn) {
+          const auto& own = places.foundations[static_cast<std::size_t>(most->first)];
+          part.in.foundation = own.second, part.in.packing = own.second.value("packing_mm", 20.0);
+          part.sizes.push_back("この図の基礎は「" + own.first + "」");
+        }
+        if (!holds) return part;
+        // A corner's foot: the foundation and the sill go on one way alone. Drawn so where every place of the metal is at one.
+        std::vector<std::size_t> straight, ending;
+        for (const std::size_t k : here) (at[k].ends() ? ending : straight).push_back(k);
+        const auto boltAt = [&](bool own) {  // the nearest M12 of the sill at those at the end of it (own), or at the others
+          std::map<int, int> count;
+          for (const std::size_t k : own ? ending : straight)
+            for (const double b : at[k].bolt)
+              if (b > 0) ++count[static_cast<int>(std::lround(b))];
+          const auto usual = std::max_element(count.begin(), count.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+          return usual == count.end() ? 0.0 : static_cast<double>(usual->first);
+        };
+        if (straight.empty() && !ending.empty()) part.in.footEnds = true, part.in.footBolt = boltAt(true);
+        else if (e.foundation >= 0) {
+          const double b = boltAt(false);
+          if (b > 0) part.in.footBolt = -b;
+        }
+        std::vector<std::size_t> inCorner;
+        for (const std::size_t k : here)
+          if (at[k].corner()) inCorner.push_back(k);
+        if (!inCorner.empty()) {
+          const auto cornerGroups = alike(inCorner.size(), [&](std::size_t k) { return at[inCorner[k]].column.known() && at[inCorner[k]].member.known() ? "柱 " + at[inCorner[k]].column.words() + "・土台 " + at[inCorner[k]].member.words() : std::string(); });
+          if (!cornerGroups.empty()) {
+            const ColumnEndPlace& c = at[inCorner[cornerGroups[0].at[0]]];
+            CornerFoot foot{part.in, part.use, {}, othersTold(cornerGroups, [&](std::size_t k) { return at[inCorner[k]].where == kOtherColumn ? std::string() : at[inCorner[k]].where; })};
+            foot.in.columnW = c.column.w, foot.in.sillW = c.member.w, foot.in.sillD = c.member.d, foot.in.anchor = anchorSpecOf(specs, c.column.w);
+            foot.use.feet.clear();
+            for (const std::size_t k : inCorner) foot.use.feet.push_back(at[k].where);
+            foot.bolt = {c.stem[0] ? c.bolt[0] : c.bolt[2], c.stem[1] ? c.bolt[1] : c.bolt[3]};
+            corners.push_back(std::move(foot));
+          }
+        }
+        return part;
+      };
+      if (whole.sill) {
+        parts.push_back(fill(whole, of({At::Sill})));
+        continue;
+      }
+      const auto under = of({At::Under}), over = of({At::Over});
+      const auto usual = [&](const std::vector<std::size_t>& here) {
+        const auto groups = alike(here.size(), [&](std::size_t k) { return at[here[k]].column.known() && at[here[k]].member.known() ? at[here[k]].column.words() + at[here[k]].member.words() : std::string(); });
+        return groups.empty() ? std::string() : groups[0].words;
+      };
+      const std::string a = usual(under), b = usual(over);
+      if (!mark.empty() && !a.empty() && !b.empty() && a != b) {
+        ColumnEndPart lower = whole, upper = whole;
+        lower.use.upperFeet.clear(), upper.use.heads.clear();
+        parts.push_back(fill(lower, under)), parts.push_back(fill(upper, over));
+      } else {
+        parts.push_back(fill(whole, of({At::Under, At::Over})));
+      }
+    }
+    // One corner from above for the strongest metal; the others' corners are told under it.
+    if (corners.size() > 1) {
+      std::stable_sort(corners.begin(), corners.end(), [](const CornerFoot& a, const CornerFoot& b) {
+        const auto rank = [](const CornerFoot& c) { return std::make_pair(c.use.mark == "(ぬ)" ? 1 : 0, holdDownBolts(c.use.mark)); };
+        return rank(a) > rank(b);
+      });
+      std::string others;
+      for (std::size_t k = 1; k < corners.size(); ++k) {
+        others += (others.empty() ? "" : "、") + corners[k].use.mark + " " + std::to_string(corners[k].use.feet.size()) + " か所";
+        if (corners[k].in.columnW != corners[0].in.columnW) others += "（柱 " + numberWords(corners[k].in.columnW) + "、離れ " + numberWords(corners[k].in.anchor.holdOffset) + "）";
+      }
+      corners[0].sizes.push_back("ほかの隅：" + others + " も、金物の数のほかは同じ");
+      corners.resize(1);
+    }
+    titled(columnEndFigures(in, parts, corners, number), "柱脚・柱頭の仕口・金物");
+  }
   const std::size_t ends = pages.size();
   titled(memberEndFigures(in, number), "筋かい・継手・梁端");
   const std::size_t roofs = pages.size();
@@ -410,12 +627,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   for (std::size_t k = 0; k < pages.size(); ++k)
     for (std::string& note : notesOf(k == 0, k == 0 || k == ends)) pages[k].calculationNotes.push_back(std::move(note));
   // What the figures of the joints leave open, once: their names point here (「継手（形は注）」).
-  std::string undecided;
-  const auto left = [&](const std::string& words) { undecided += (undecided.empty() ? "" : "・") + words; };
-  const std::string splice = in.sillKind.words.empty() ? specs.joints : in.sillKind.words, seated = in.endKind.words.empty() ? specs.joints : in.endKind.words;
-  if (in.sillKind.from != "given" && !woodJointBow(splice) && !woodJointTail(splice, true)) left("継手の形");
-  if (in.endKind.from != "given" && seated.find("大入") == std::string::npos) left("仕口の形");
-  else if (woodJointAsked(document, "beam_end_housing")) left("大入れの寸法");
+  const std::string undecided = openJointForms(document);
   if (pages.size() > roofs)
     pages[roofs].calculationNotes.push_back("「未入力のため標準の例」は、住宅の標準仕様（木造住宅工事仕様書 2025年版 5.6・5.9.7）の留め付けの例。軒桁・小屋梁の端は「梁の端」の図。隅木・谷木の図は無い。");
   if (pages.size() > ends) pages[ends].calculationNotes.push_back("未入力：" + undecided + (undecided.empty() ? "" : "・") + "梁端の金物の高さの位置（構造の仕様「継手・仕口の構造方法」）。");

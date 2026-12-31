@@ -2,6 +2,7 @@ find_package(GTest REQUIRED)
 include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a display of its own
 
 add_executable(sbr_core_tests
+  test_structfix1.cpp  # lane structfix1 (docs/lanes/structfix1.md)
   test_permitread2.cpp  # lane permitread2 (docs/lanes/permitread2.md)
   test_guispeed1.cpp  # lane guispeed1 (docs/lanes/guispeed1.md)
   test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
@@ -978,8 +979,10 @@ if(SBR_BUILD_APP)
   set_target_properties(sbr_uiwin1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uiwin1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   target_compile_definitions(sbr_uiwin1_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-  add_test(NAME gui_uiwin1 COMMAND sbr_uiwin1_gui_tests)
-  set_tests_properties(gui_uiwin1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  foreach(part 1 2)  # lane structfix1: longer than Qt lets one run on CI: two that run on their own (its main)
+    add_test(NAME gui_uiwin1_${part} COMMAND sbr_uiwin1_gui_tests)
+    set_tests_properties(gui_uiwin1_${part} PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA};SBR_UIWIN1_PART=${part}")
+  endforeach()
   add_executable(sbr_uiwin5_gui_tests test_uiwin5_gui.cpp)  # docs/lanes/uiwin5.md
   set_target_properties(sbr_uiwin5_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uiwin5_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

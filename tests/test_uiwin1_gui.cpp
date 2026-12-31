@@ -276,7 +276,7 @@ class UiWin1Gui : public QObject {
   // A plan's names: a half bay's in a second row, the rooms' and the openings' off one another and off the symbols.
   // A storey in each row: QtTest gives one row 300 s, and both together came over it on a slow CI machine.
   void aPlansNamesKeepOffOneAnother_data() {
-    QTest::addColumn<QString>("storey");
+    QTest::addColumn<QString>("storey");  // (a row more: main below names them by the part they are run in)
     QTest::newRow("1FL") << QStringLiteral("1FL");
     QTest::newRow("2FL") << QStringLiteral("2FL");
   }
@@ -519,5 +519,32 @@ class UiWin1Gui : public QObject {
     QTRY_VERIFY(!width->isVisible());
   }
 };
-QTEST_MAIN(UiWin1Gui)
+
+// Lane structfix1: the whole of it takes 270 to 340 s on CI's drawing in software, and Qt stops a test at 300 s. Two ctest tests run this
+// program with SBR_UIWIN1_PART=1 and =2, each a part of its own, side by side: 2 has the tests named here, 1 all the others, so a new test
+// is in one of them whatever its name. Without it (or with tests named on the command line) everything runs.
+namespace {
+const QStringList kSecondPart = {QStringLiteral("aPlansNamesKeepOffOneAnother:2FL"), QStringLiteral("aWindowAtOnePress"), QStringLiteral("whatIsClickedShowsItsAttributes"),
+                                 QStringLiteral("theDrawingSetHasAButton"), QStringLiteral("aRoofTakesItsFrameAlong"), QStringLiteral("anOpeningSelectedShowsItsSizeAbove")};
+QStringList testsOfPart(const UiWin1Gui& test, int part) {
+  if (part == 2) return kSecondPart;
+  static const QStringList own = {QStringLiteral("initTestCase"), QStringLiteral("cleanupTestCase"), QStringLiteral("init"), QStringLiteral("cleanup")};
+  QStringList out;
+  const QMetaObject* meta = test.metaObject();
+  for (int k = meta->methodOffset(); k < meta->methodCount(); ++k) {
+    const QMetaMethod method = meta->method(k);
+    const QString name = QString::fromLatin1(method.name());
+    if (method.methodType() != QMetaMethod::Slot || own.contains(name) || name.endsWith(QStringLiteral("_data")) || kSecondPart.contains(name)) continue;
+    out << (name == QStringLiteral("aPlansNamesKeepOffOneAnother") ? name + QStringLiteral(":1FL") : name);
+  }
+  return out;
+}
+}  // namespace
+int main(int argc, char** argv) {
+  QApplication app(argc, argv);
+  UiWin1Gui test;
+  QStringList arguments = app.arguments();
+  if (const int part = qEnvironmentVariableIntValue("SBR_UIWIN1_PART"); part == 1 || part == 2) arguments << testsOfPart(test, part);
+  return QTest::qExec(&test, arguments);
+}
 #include "test_uiwin1_gui.moc"
