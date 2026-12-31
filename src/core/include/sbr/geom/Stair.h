@@ -77,6 +77,9 @@ struct StairSpec {
   // treads are equal wedges; their going is measured 300 from the narrow end (as winders).
   std::string shape = "line";
   double sweep = 270.0;
+  // Lane outerface2: so much of the width is cut away where a timber of the frame stands in it (its outer face set to the columns');
+  // the clear width is less by it. Set by the program, never typed.
+  double notched = 0.0;
 };
 
 // The walking line the stair is laid along (docs/139): `path` itself for a straight / turning
