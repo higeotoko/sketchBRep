@@ -7,6 +7,9 @@
 #include <optional>
 
 #include <Bnd_Box.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <Standard_Failure.hxx>
+#include <gp_Lin.hxx>
 
 #include "MarkPlacing.h"
 #include "sbr/doc/Document.h"
@@ -133,6 +136,100 @@ bool openingOfStair(const Document& document, const gp_Pnt& centre, const gp_Dir
   return through * 10 >= kSteps * 9;
 }
 
+std::vector<StairRailSide> stairRailSides(const Document& document, const geom::StairSpec& stair) {
+  std::vector<StairRailSide> out;
+  const double height = stair.handrailHeight;
+  const auto made = geom::makeStair(stair);
+  if (!made) return out;
+  for (const bool left : {true, false}) {
+    StairRailSide side;
+    side.left = left;
+    const auto has = [&](const std::string& which) { return which == "both" || which == (left ? "left" : "right"); };
+    side.rail = has(stair.handrail);
+    const auto places = geom::stairSide(stair, left);
+    if (places.empty()) continue;
+    const auto& range = stair.balusterTreads[left ? 0 : 1];
+    for (const auto& p : places) {
+      StairRailSide::Tread t;
+      t.tread = p.tread, t.at = p.at, t.length = p.length;
+      t.posts = has(stair.balusters) && p.tread >= range[0] && (range[1] == 0 || p.tread <= range[1]);
+      side.treads.push_back(t);
+    }
+    // The wall: from 40 in of the side, 60 before that to 260 out, at the height of a bracket's plate.
+    Bnd_Box all;
+    for (const auto& p : places) all.Add(p.at), all.Add(p.at.Translated(p.out * 260.0 + gp_Vec(0, 0, height + made->riser)));
+    all.Enlarge(5.0);
+    for (const Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "wall" || !document.isVisible(o.id)) continue;
+      if (const Bnd_Box box = document.worldBounds(o); box.IsVoid() || box.IsOut(all)) continue;
+      try {
+        IntCurvesFace_ShapeIntersector ray;
+        ray.Load(document.worldShape(o), 1e-6);
+        for (std::size_t i = 0; i < places.size(); ++i) {
+          if (side.treads[i].wall) continue;
+          const gp_Pnt from = places[i].at.Translated(places[i].out * -40.0 + gp_Vec(0, 0, height + made->riser / 2 - 45.0));
+          ray.Perform(gp_Lin(from, gp_Dir(places[i].out)), -60.0, 260.0);
+          side.treads[i].wall = ray.IsDone() && ray.NbPnt() > 0;
+        }
+      } catch (const Standard_Failure&) {
+      }
+    }
+    out.push_back(std::move(side));
+  }
+  return out;
+}
+
+std::vector<StairOpenRun> stairOpenRuns(const StairRailSide& side, double least, bool notHeld) {
+  std::vector<StairOpenRun> out;
+  std::size_t begin = 0;
+  const auto open = [&](const StairRailSide::Tread& t) { return !t.wall && !(notHeld && t.posts); };
+  const auto close = [&](std::size_t end) {
+    StairOpenRun r;
+    for (std::size_t i = begin; i < end; ++i) r.length += side.treads[i].length;
+    if (end > begin && r.length > least) {
+      r.from = side.treads[begin].tread, r.to = side.treads[end - 1].tread, r.at = side.treads[(begin + end - 1) / 2].at;
+      out.push_back(r);
+    }
+    begin = end + 1;
+  };
+  for (std::size_t i = 0; i < side.treads.size(); ++i)
+    if (!open(side.treads[i])) close(i);
+  close(side.treads.size());
+  return out;
+}
+
+std::string stairRunWords(bool left, const StairOpenRun& run) {
+  return std::string(left ? "上がって左の " : "上がって右の ") + std::to_string(run.from) + (run.to > run.from ? "〜" + std::to_string(run.to) : std::string()) + " 段目";
+}
+
+Result<geom::StairSpec> withOpenSidesRailed(const Document& document, geom::StairSpec stair) {
+  using R = Result<geom::StairSpec>;
+  if (stair.shape != "line") return R::failure("Balusters are not made on a spiral stair");
+  if (const auto made = geom::makeStair(stair); !made) return R::failure(made.error());
+  bool sides[2] = {false, false};
+  const int last = static_cast<int>(geom::makeStair(stair)->treads.size());
+  for (const StairRailSide& s : stairRailSides(document, stair)) {
+    const auto runs = stairOpenRuns(s, kRailHeldWithin);
+    if (runs.empty()) continue;
+    // The longest, with those a short piece of wall stands between.
+    StairOpenRun all = *std::max_element(runs.begin(), runs.end(), [](const StairOpenRun& a, const StairOpenRun& b) { return a.length < b.length; });
+    for (const StairOpenRun& r : runs) {
+      double between = 0;
+      for (const auto& t : s.treads)
+        if ((t.tread > r.to && t.tread < all.from) || (t.tread > all.to && t.tread < r.from)) between += t.length;
+      if (between <= kRailHeldWithin) all.from = std::min(all.from, r.from), all.to = std::max(all.to, r.to);
+    }
+    sides[s.left ? 0 : 1] = true;
+    stair.balusterTreads[s.left ? 0 : 1] = {all.from <= 1 ? 0 : all.from, all.to >= last ? 0 : all.to};
+  }
+  if (!sides[0] && !sides[1]) return R::failure("A wall goes along both sides of the stair");
+  const auto word = [](bool l, bool r) { return std::string(l && r ? "both" : l ? "left" : r ? "right" : "none"); };
+  stair.balusters = word(sides[0], sides[1]);
+  stair.handrail = word(sides[0] || stair.handrail == "both" || stair.handrail == "left", sides[1] || stair.handrail == "both" || stair.handrail == "right");
+  return stair;
+}
+
 std::string riserWords(const geom::StairSpec& spec) {
   const auto shape = geom::makeStair(spec);
   if (!shape) return {};
@@ -150,6 +247,7 @@ std::string stairWorkNote(const std::string& name, const geom::StairSpec& spec) 
          (shape->winderGoing > 0 ? "（狭い方の端から 300 の所で踏面 " + tenth(shape->winderGoing) + "）" : "");
   if (shape->landings > 0) s += "、踊り場 " + std::to_string(shape->landings) + " か所";
   s += "、段の幅 " + thousands(spec.width);
+  if (shape->clearWidth < spec.width - 0.5) s += "（側板などを引いた有効な幅 " + tenth(shape->clearWidth) + "）";  // lane stairrail1
   if (spec.nosing > 0) s += "、段鼻の出 " + tenth(spec.nosing) + "（踏面に含めない）";
   return s + "。段数は床に上がる最後の 1 段を含む数です。";
 }

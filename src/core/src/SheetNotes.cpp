@@ -134,7 +134,7 @@ std::vector<std::string> planSheetNotes(const Document& document, double floorZ)
       if (c.item == "handrail") rail = c.state == "ok" ? "設ける" : c.state == "ng" ? "無い（要確認）" : "未評価";
     }
     std::string line = (outside ? std::string("外の階段") : std::string("階段")) + (o.name.empty() || o.name == "階段" || isAppDefaultName(o.name) ? std::string() : "（" + o.name + "）") + "：";
-    line += "有効幅 " + mm(spec->width) + " mm";
+    line += "有効幅 " + mm(shape->clearWidth) + " mm";  // lane stairrail1: less what stands in it
     line += "・蹴上 " + fixed(shape->riser, 1) + " mm";
     if (!going.empty()) line += "・踏面 " + going + " mm";
     if (!winder.empty()) line += "・回り段の踏面 " + winder + " mm（狭い方の端から 30 cm）";

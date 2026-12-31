@@ -13626,6 +13626,8 @@ std::string stairSpecText(const geom::StairSpec& s) {
                         {"stringer", s.stringer}, {"stringer_thickness", s.stringerThickness},
                         {"stringer_style", s.stringerStyle}, {"riser_boards", s.riserBoards}, {"riser_thickness", s.riserThickness},
                         {"newels", s.newels}, {"newel_size", s.newelSize}, {"nosing", s.nosing},
+                        {"stringer_inside", s.stringerInside}, {"balusters", s.balusters}, {"baluster_treads", s.balusterTreads},
+                        {"baluster_pitch", s.balusterPitch}, {"baluster_size", s.balusterSize},
                         {"shape", s.shape}, {"sweep", s.sweep}}
       .dump();
 }
@@ -13652,6 +13654,11 @@ std::optional<geom::StairSpec> stairSpecFrom(const std::string& text) {
     s.newels = j.value("newels", false);
     s.newelSize = j.value("newel_size", 105.0);
     s.nosing = j.value("nosing", 0.0);  // stairs made before docs/137
+    s.stringerInside = j.value("stringer_inside", std::string("none"));  // before lane stairrail1
+    s.balusters = j.value("balusters", std::string("none"));
+    if (j.contains("baluster_treads")) s.balusterTreads = j.at("baluster_treads").get<std::array<std::array<int, 2>, 2>>();
+    s.balusterPitch = j.value("baluster_pitch", 0.0);
+    s.balusterSize = j.value("baluster_size", 0.0);
     s.shape = j.value("shape", std::string("line"));  // before docs/139
     s.sweep = j.value("sweep", 270.0);
     s.thickness = j.at("thickness").get<double>();
@@ -13919,6 +13926,11 @@ Result<StairInfo> Modeler::stairInfo(const ObjectId& id) const {
   info.landings = stair->landings;
   info.winders = stair->winders;
   info.checks = stair->checks;
+  info.clearWidth = stair->clearWidth;
+  for (geom::StairPost p : stair->posts) {
+    p.at.Transform(stored->second), p.along.Transform(stored->second), p.top += stored->second.TranslationPart().Z();
+    info.posts.push_back(std::move(p));
+  }
   const Object& o = *document_.find(id);
   info.baseLevel = attributeText(o, kBaseLevel);
   info.topLevel = attributeText(o, kTopLevel);
@@ -20565,6 +20577,9 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     if (spec->shape == "spiral") spec->sweep = -spec->sweep;
     spec->handrail = swapHand(spec->handrail);
     spec->stringer = swapHand(spec->stringer);
+    spec->stringerInside = swapHand(spec->stringerInside);
+    spec->balusters = swapHand(spec->balusters);
+    std::swap(spec->balusterTreads[0], spec->balusterTreads[1]);
     const auto stair = geom::makeStair(*spec);
     if (!stair) return Status::failure(mirrorWhy(o, stair.error()));
     o.recipe.base = ImportedShape{stair->solid, "stair"};

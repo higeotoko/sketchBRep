@@ -3,11 +3,13 @@
 // square cut into triangular treads from its inner corner), U-turns as two turns.
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
 
 #include "sbr/Types.h"
 
@@ -53,6 +55,18 @@ struct StairSpec {
   // each board and where an inside board stops at a turn, from the floor to 100 over the board.
   bool newels = false;
   double newelSize = 105.0;
+  // Lane stairrail1: which side boards ("side", not "cut") stand inside the width instead of outside it (none | left | right |
+  // both): between walls as far apart as the width, a board outside it stands in them. The treads end at the board's inner
+  // face, and the clear width is measured there. Not for a spiral.
+  std::string stringerInside = "none";
+  // Lane stairrail1: balusters (手すり子) under the handrail, on the sides without a wall (none | left | right | both; each has a
+  // handrail): with them newel posts (`newelSize`) at the foot and the top of the rail and at its turns. On a side board
+  // outside the width they stand on the board, in its middle; else on the treads, just inside the side. `balusterTreads`: the
+  // treads they stand on, left then right, counted from 1; {0, 0}: all of them. A rail that goes on to a wall has no post there.
+  std::string balusters = "none";
+  std::array<std::array<int, 2>, 2> balusterTreads{};
+  double balusterPitch = 0.0;  // at most this far apart along the stair (60 to 1000); 0: one to a tread
+  double balusterSize = 0.0;   // square, 15 to 90; 0: as usually made (30), told by no figure
   // Nosing (段鼻の出, docs/137): 0 to 50, each tread (its board or its step) runs on this far past
   // its front edge. The goings are measured without it (as the treads in plan).
   double nosing = 0.0;
@@ -83,12 +97,28 @@ struct StairCheck {
   std::string state;
 };
 
+// Lane stairrail1: a post of a handrail as the stair's shape has it: what the details, the checks and the sections ask.
+struct StairPost {
+  std::string kind;           // foot | top | turn (newels) | baluster
+  bool left = true;           // the side, looking up
+  gp_Pnt at;                  // the middle of its lower end
+  gp_Vec along;               // up the stair there, level, unit
+  double size = 0.0, top = 0.0;  // square; the z of its upper end (a baluster: in the rail)
+  int tread = 0;              // the tread it stands on (1 = the first); a foot newel: 1, a top newel: the last
+  std::string on;             // baluster: tread | board
+};
+
 struct StairShape {
   TopoDS_Shape solid;  // block: one solid; boards: a compound of boards; with handrails: a compound
   double handrailLength = 0.0;  // of all rails along their axes
   double stringerDepth = 0.0;   // of the side boards, measured vertically (0: none)
   double stringerVolume = 0.0;
-  int riserBoards = 0, newels = 0;
+  int riserBoards = 0, newels = 0;  // (newels: those of `posts` too)
+  std::vector<StairPost> posts;     // lane stairrail1: balusters and their newels
+  // The width between what stands in it (令第23条): the side boards inside it, and a handrail with its posts as far as they come
+  // in more than 100 (第3項: 10 cm is taken as not there).
+  double clearWidth = 0.0;
+  double railInset[2] = {60.0, 60.0};  // the handrail's axis from the side, left and right (less than 0: outside the width)
   double postRadius = 0.0;  // a spiral's round post (0: none)
   int risers = 0;
   double riser = 0.0;
@@ -105,6 +135,15 @@ struct StairShape {
 Result<StairShape> makeStair(const StairSpec& spec);
 // Its treads (and the height of a riser) without making its body: the same as StairShape::treads. Lane guispeed1.
 Result<std::vector<StairTread>> stairTreads(const StairSpec& spec, double& riser);
+
+// Lane stairrail1: a stair's side, tread by tread from the foot: the middle of each straight part of the edge on that side.
+struct StairSidePlace {
+  int tread = 0;        // 1 = the first
+  gp_Pnt at;            // on the edge, at the tread's top
+  gp_Vec out;           // level, unit, out of the stair
+  double length = 0.0;  // of the part
+};
+std::vector<StairSidePlace> stairSide(const StairSpec& spec, bool left);
 
 // The marks a plan draws on a stair (docs/112), in plan at z 0: the walking line from the
 // foot up to where the plan cuts it (or to the top when the cut is above it), an arrow head at

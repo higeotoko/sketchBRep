@@ -1674,6 +1674,12 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         form_->addRow(label, spin);
       };
       size(tr("幅"), "width", stair->spec.width, 300, tr("階段の幅（描いた線の両側に半分ずつ）"));
+      if (stair->clearWidth < stair->spec.width - 0.5) {  // lane stairrail1
+        auto* clear = new QLabel(tr("%1 mm（側板などを引いた幅）").arg(stair->clearWidth, 0, 'f', 0));
+        clear->setObjectName(QStringLiteral("stairClearWidth"));
+        clear->setToolTip(tr("法の照合（令第23条）に使う幅。手すりと親柱は、出が 10 cm までなら無いものとして数えます"));
+        form_->addRow(tr("有効な幅"), clear);
+      }
       {
         // docs/116: handrails, looking up the stair. Lane blankwalk2 (S16): beside the width, as the law asks for one (令第25条).
         auto* rail = new QComboBox;
@@ -1691,6 +1697,32 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         form_->addRow(tr("手すり"), rail);
         if (stair->spec.handrail != "none")
           size(tr("手すりの高さ"), "handrail_height", stair->spec.handrailHeight, 600, tr("段の先から手すりの上まで（600〜1200）"));
+        if (stair->spec.shape == "line") {
+          // Lane stairrail1: newels and balusters where the rail has no wall.
+          auto* balusters = new QComboBox;
+          balusters->setObjectName(QStringLiteral("stairBalusters"));
+          balusters->addItem(tr("なし"), QStringLiteral("none"));
+          balusters->addItem(tr("壁の無い所だけ（自動）"), QStringLiteral("open"));
+          balusters->addItem(tr("左"), QStringLiteral("left"));
+          balusters->addItem(tr("右"), QStringLiteral("right"));
+          balusters->addItem(tr("両側"), QStringLiteral("both"));
+          balusters->setCurrentIndex(std::max(0, balusters->findData(QString::fromStdString(stair->spec.balusters))));
+          balusters->setToolTip(tr("壁の無い側の手すりを、上がり始め・上がりきり・曲がり角の親柱と、段ごとの手すり子で受けます。\n"
+                                   "「壁の無い所だけ」は、手すりの高さに壁が無い側と段を、今の壁から選びます"));
+          balusters->setEnabled(!o->locked);
+          connect(balusters, &QComboBox::activated, this, [this, id, balusters] {
+            emit stairEdited(id, QStringLiteral("balusters"), 0.0, balusters->currentData().toString());
+          });
+          form_->addRow(tr("親柱と手すり子"), balusters);
+          if (stair->spec.balusters != "none") {
+            const int newels = static_cast<int>(std::count_if(stair->posts.begin(), stair->posts.end(), [](const auto& p) { return p.kind != "baluster"; }));
+            auto* count = new QLabel(tr("親柱 %1 本・手すり子 %2 本").arg(newels).arg(static_cast<int>(stair->posts.size()) - newels));
+            count->setObjectName(QStringLiteral("stairPosts"));
+            form_->addRow(QString(), count);
+            size(tr("親柱の太さ"), "newel_size", stair->spec.newelSize, 60, tr("親柱の一辺（60〜240）"));
+            size(tr("手すり子の間隔"), "baluster_pitch", stair->spec.balusterPitch, 0, tr("0 は 1 段に 1 本。数字（60〜1000）を入れると、これ以下の間隔で並べます"));
+          }
+        }
       }
       size(tr("上がる高さ"), "rise", stair->spec.rise, 100, tr("下の階の床から、上の階の床まで"));
       auto* risers = new QSpinBox;
@@ -1770,6 +1802,21 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         form_->addRow(tr("側板（ささら桁）"), sides);
         if (stair->spec.stringer != "none") {
           size(tr("側板の厚さ"), "stringer_thickness", stair->spec.stringerThickness, 15, tr("側板の厚さ（15〜100）"));
+          if (stair->spec.stringerStyle == "side" && stair->spec.shape == "line") {  // lane stairrail1
+            auto* within = new QComboBox;
+            within->setObjectName(QStringLiteral("stairStringerInside"));
+            within->addItem(tr("幅の外"), QStringLiteral("none"));
+            within->addItem(tr("左だけ幅の内"), QStringLiteral("left"));
+            within->addItem(tr("右だけ幅の内"), QStringLiteral("right"));
+            within->addItem(tr("幅の内"), QStringLiteral("both"));
+            within->setCurrentIndex(std::max(0, within->findData(QString::fromStdString(stair->spec.stringerInside))));
+            within->setToolTip(tr("幅が壁と壁の間いっぱいの時は、幅の内に取ります（外に付けると、壁・柱・梁に当たります）。有効な幅は側板の分だけ狭くなります"));
+            within->setEnabled(!o->locked);
+            connect(within, &QComboBox::activated, this, [this, id, within] {
+              emit stairEdited(id, QStringLiteral("stringer_inside"), 0.0, within->currentData().toString());
+            });
+            form_->addRow(tr("側板の位置"), within);
+          }
           // docs/135: side boards or a cut stringer; newel posts.
           auto* shape = new QComboBox;
           shape->setObjectName(QStringLiteral("stairStringerStyle"));

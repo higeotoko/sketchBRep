@@ -65,6 +65,12 @@ std::vector<DetailField> stairFields(const geom::StairSpec& s) {
   f.push_back(words("handrail_bracket", "手すりの受け", "例：鋼製ブラケット", rail));
   f.push_back(mm("bracket_pitch", "受けの間隔", 100, 2000, "受け金物の芯から芯", rail));
   f.push_back(words("handrail_backing", "受けの下地", "例：合板 12 を胴差の間に", rail));
+  if (s.balusters != "none") {  // lane stairrail1
+    const char* posts = "親柱・手すり子";
+    f.push_back(words("newel_material", "親柱・手すり子の材", "例：タモ集成材", posts));
+    f.push_back(words("newel_fixing", "親柱の留め方", "例：側板・段板に欠き込み、コーチボルト", posts));
+    f.push_back(words("baluster_fixing", "手すり子の留め方", "例：上下とも丸ほぞに接着剤", posts));
+  }
   return f;
 }
 std::vector<DetailField> entranceFields() {
@@ -190,7 +196,7 @@ std::vector<DetailField> allDetailFields(DetailPart part) {
   switch (part) {
     case DetailPart::Stair: {  // one of neither boards nor side boards in the model: it is asked for all of them
       geom::StairSpec bare;
-      bare.style.clear(), bare.stringer.clear();
+      bare.style.clear(), bare.stringer.clear(), bare.balusters.clear();
       return stairFields(bare);
     }
     case DetailPart::Entrance: return entranceFields();
@@ -221,6 +227,7 @@ std::vector<std::pair<std::string, std::string>> detailModelValues(const Documen
     }
     if (s->stringer != "none" && !s->stringer.empty())
       out.push_back({s->stringerStyle == "cut" ? "ささら桁" : "側板", "厚 " + figure(s->stringerThickness)});
+    if (s->balusters != "none") out.push_back({"親柱", figure(s->newelSize) + " 角"});
     if (s->nosing > 0) out.push_back({"段鼻の出", figure(s->nosing)});
   } else if (const auto e = earthFloorOf(document, object)) {
     out.push_back({"土間コンクリートの厚さ", figure(e->thickness)});

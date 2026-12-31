@@ -32,6 +32,7 @@
 #include "sbr/doc/SheetParts.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFit.h"
+#include "sbr/doc/StairWork.h"
 #include "sbr/doc/VentOutlets.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Stair.h"
@@ -594,6 +595,29 @@ void stairMeetsFits(const Document& document, std::vector<SiteFit>& out) {
                     : "階段の位置・幅を直して、段を梁・柱・壁の面で止めます", ids);
   }
 }
+
+// Lane stairrail1 (例題E): a handrail on a side without a wall, and nothing under it: it has nothing to be fixed to.
+void stairRailFits(const Document& document, std::vector<SiteFit>& out) {
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "stair" || !document.isVisible(o.id)) continue;
+    const auto spec = stairInWorld(document, o);
+    if (!spec || spec->handrail == "none") continue;
+    std::string where;
+    gp_Pnt at;
+    for (const StairRailSide& side : stairRailSides(document, *spec)) {
+      if (!side.rail) continue;
+      for (const StairOpenRun& run : stairOpenRuns(side, kRailHeldWithin, true)) {
+        if (where.empty()) at = run.at;
+        where += (where.empty() ? "" : "、") + stairRunWords(side.left, run);
+      }
+    }
+    if (where.empty()) continue;
+    add(out, "stair_rail_loose", at, "「" + o.name + "」の手すりは、" + where + "に、留める壁も手すり子も無い",
+        "階段の「手すり子」を「壁の無い所だけ」にして、親柱と手すり子で受けます。壁のある側だけに付けるなら、手すりの側を変えます（令第25条第2項：手すりの無い側には側壁などが要ります）", {o.id});
+    for (const FloorLevel& l : document.settings().levels)  // on the plan of the storey it starts from
+      if (isFloorLevelName(l.name) && std::abs(l.elevation - spec->base) < 1.0) out.back().storey = floorLevelStorey(l.name);
+  }
+}
 }  // namespace
 
 void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out) {
@@ -612,6 +636,7 @@ void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out) {
       if (f.kind == "stair_hole_floor") f.workOnly = false, f.storey = 2;  // the application's sheets differ from each other too
     stairMeetsFits(document, made);
     stairOverCeilingFits(document, made);
+    stairRailFits(document, made);
     return made;
   });
   out.insert(out.end(), rest.begin(), rest.end());
