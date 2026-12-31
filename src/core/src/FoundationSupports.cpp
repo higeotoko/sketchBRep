@@ -561,6 +561,15 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
 // Lane permitspeed (docs/lanes/permitspeed.md): stage 8 of the permit workflow asks for it twice (the foundation's rows and
 // the beams under the upper columns), about 1 s each on 例題H: kept with the document while it is the same (Document::kept).
 Result<std::string> foundationSupports(const doc::Document& d, const std::string& options) {
-  return d.kept<Result<std::string>>("foundation_supports:" + options, [&] { return foundationSupportsMade(d, options); });
+  auto made = d.keptButDevices<Result<std::string>>("foundation_supports:" + options, [&] { return foundationSupportsMade(d, options); });
+  if (!made) return made;
+  // Lane blankwalk2: the sequence it says is the document's now (devices may have been put since it was worked out).
+  std::string text = made.value();
+  static const std::string key = "\"sequence\":";
+  if (const std::size_t at = text.find(key); at != std::string::npos) {
+    const std::size_t from = at + key.size(), to = text.find_first_not_of("0123456789", from);
+    text.replace(from, (to == std::string::npos ? text.size() : to) - from, std::to_string(d.sequence()));
+  }
+  return text;
 }
 }

@@ -183,7 +183,7 @@ std::string StructureRouteState::sentence() const {
 }
 
 StructureRouteState structureRoute(const Document& document) {
-  return document.kept<StructureRouteState>("structure_route", [&] {
+  return document.keptButDevices<StructureRouteState>("structure_route", [&] {
     StructureRouteState s;
     s.calculation = calculationOf(recordOf(document));
     if (s.calculation.given()) s.route = StructureRoute::CalculationAttached;

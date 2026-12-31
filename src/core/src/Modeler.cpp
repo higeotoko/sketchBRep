@@ -15570,7 +15570,7 @@ std::vector<std::vector<gp_Pnt>> Modeler::parapetOutlines(const Document& docume
 
 std::vector<RoomInfo> Modeler::roomsIn(const Document& document_) {
   // Lane perf7: 40 places ask, every view of a drawing set among them: worked out once while the model stays.
-  return document_.kept<std::vector<RoomInfo>>("rooms_in", [&] {
+  return document_.keptButDevices<std::vector<RoomInfo>>("rooms_in", [&] {
   std::vector<RoomInfo> out;
   std::map<double, StoreyRegions> storeys;
   for (const Object& o : document_.objects()) {
@@ -17130,6 +17130,15 @@ Result<std::vector<ObjectId>> Modeler::createWallBands(std::vector<gp_Pnt> point
     const double wallLength = length - startCut + endRun;
     if (wallLength < tolerance::kMinDimension) {
       history_.abortGroup();
+      // Lane blankwalk2 (S8): cut away by the wall it was drawn over, not too short itself.
+      const gp_Pnt middle = a.Translated(gp_Vec(dir) * (length / 2));
+      for (const WallBand& w : standing) {
+        const gp_Vec from(w.start, middle);
+        const double along = from.Dot(gp_Vec(w.dir)), across = from.Dot(gp_Vec(w.left));
+        if (length > thickness && std::min(w.z1, base + height) - std::max(w.z0, base) >= 1.0 && std::abs(gp_Vec(dir).Crossed(gp_Vec(w.dir)).Z()) < 0.05 &&
+            along > 0.0 && along < w.length && across > -w.right - 1.0 && across < w.leftExt + 1.0)
+          return R::failure("A wall already stands on this line");
+      }
       return R::failure("A wall segment is shorter than the wall is thick");
     }
     // docs/193: made as it is, not as a sketch: a loose face at its base (a site outline at GL)

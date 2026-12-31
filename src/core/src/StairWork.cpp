@@ -101,7 +101,7 @@ bool openingOfStair(const Document& document, const gp_Pnt& centre, const gp_Dir
     std::vector<gp_Pnt> outline;
     double top = 0;
   };
-  const auto treads = document.kept<std::vector<Tread>>("stair_treads_in_world", [&] {
+  const auto treads = document.keptButDevices<std::vector<Tread>>("stair_treads_in_world", [&] {
     std::vector<Tread> out;
     for (const Object& o : document.objects()) {
       const auto spec = stairInWorld(document, o);

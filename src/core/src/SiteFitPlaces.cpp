@@ -601,13 +601,19 @@ void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out) {
   doorFits(document, out);
   drainFits(document, out);
   hoodFits(document, out);
-  jointFits(document, out);
-  timberFits(document, out);
-  stairHoleFits(document, out);
-  stairHoleFloorFits(document, out);
-  for (SiteFit& f : out)
-    if (f.kind == "stair_hole_floor") f.workOnly = false, f.storey = 2;  // the application's sheets differ from each other too
-  stairMeetsFits(document, out);
-  stairOverCeilingFits(document, out);
+  // Lane blankwalk2: the timbers and the stairs read no device (0.3 s on 例題H for each device put).
+  const auto rest = document.keptButDevices<std::vector<SiteFit>>("site_fits_places", [&] {
+    std::vector<SiteFit> made;
+    jointFits(document, made);
+    timberFits(document, made);
+    stairHoleFits(document, made);
+    stairHoleFloorFits(document, made);
+    for (SiteFit& f : made)
+      if (f.kind == "stair_hole_floor") f.workOnly = false, f.storey = 2;  // the application's sheets differ from each other too
+    stairMeetsFits(document, made);
+    stairOverCeilingFits(document, made);
+    return made;
+  });
+  out.insert(out.end(), rest.begin(), rest.end());
 }
 }  // namespace sbr::doc

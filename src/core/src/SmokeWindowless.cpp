@@ -342,7 +342,7 @@ SmokeReview reviewMade(const Document& document) {
 }  // namespace
 
 SmokeReview smokeWindowlessReview(const Document& document) {
-  return document.kept<SmokeReview>("smoke_windowless_review", [&] { return reviewMade(document); });
+  return document.keptButDevices<SmokeReview>("smoke_windowless_review", [&] { return reviewMade(document); });
 }
 
 std::string smokeHandlingText(const SmokeRoom& r) {

@@ -187,6 +187,7 @@ add_executable(sbr_core_tests
   test_rule13b.cpp  # docs/lanes/rule13b.md
   test_auditfix2.cpp  # docs/lanes/auditfix2.md
   test_formcheck1.cpp  # docs/lanes/formcheck1.md (確認申請書・建築計画概要書の欄)
+  test_blankwalk2.cpp  # docs/lanes/blankwalk2.md
   test_framecheck.cpp  # docs/lanes/framecheck.md
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_sheetnotes.cpp  # docs/lanes/sheetnotes.md
@@ -950,6 +951,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_blankwalk1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_blankwalk1 COMMAND sbr_blankwalk1_gui_tests)
   set_tests_properties(gui_blankwalk1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_blankwalk2_gui_tests test_blankwalk2_gui.cpp)  # docs/lanes/blankwalk2.md
+  set_target_properties(sbr_blankwalk2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_blankwalk2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_blankwalk2 COMMAND sbr_blankwalk2_gui_tests)
+  set_tests_properties(gui_blankwalk2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uifix3_gui_tests test_uifix3_gui.cpp)  # docs/lanes/uifix3.md
   set_target_properties(sbr_uifix3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uifix3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

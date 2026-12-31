@@ -2250,6 +2250,6 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
 // can be cancelled is worked out every time (a cancelled one is not kept).
 Result<std::string> checkFrame(const doc::Document& d, const std::string& text, const std::atomic<bool>* cancelled) {
   if (cancelled) return checkFrameMade(d, text, cancelled);
-  return d.kept<Result<std::string>>("check_frame:" + text, [&] { return checkFrameMade(d, text, nullptr); });
+  return d.keptButDevices<Result<std::string>>("check_frame:" + text, [&] { return checkFrameMade(d, text, nullptr); });
 }
 }  // namespace sbr::construction

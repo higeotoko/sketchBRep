@@ -23,6 +23,13 @@ struct SourcedValue {
   QString source;
 };
 
+// Lane blankwalk2 (S5): the value given in another window already, taken with one press (never by itself).
+struct SameAs {
+  QString words;   // the button: 「計画概要と同じにする（第一種低層住居専用地域）」
+  int choice = -1;
+  QString source;  // written only where none is
+};
+
 // `what`: a line said above the fields (e.g. the area of the outline picked). `sourceLabel`: 「確認に使った資料（測量図など）」.
 // `needSource`: OK only with a source given.
 // No value field: the window asks the source alone (with `what`).
@@ -31,7 +38,8 @@ std::optional<SourcedValue> askSource(QWidget* parent, const QString& title, con
 // A choice among `labels` (`current` picked first). `noSourceFor`: the row that needs no source (「未入力にする」).
 std::optional<SourcedValue> askChoiceWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,
                                                 const QStringList& labels, int current, const QString& sourceLabel,
-                                                const QString& previousSource, bool needSource, int noSourceFor = -1);
+                                                const QString& previousSource, bool needSource, int noSourceFor = -1,
+                                                const std::optional<SameAs>& same = std::nullopt);
 // A number (`min`..`max`, `decimals`, `suffix`).
 std::optional<SourcedValue> askNumberWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,
                                                 double value, double min, double max, int decimals, const QString& suffix,

@@ -26,6 +26,10 @@ const Entry kEntries[] = {
     {"Fillet failed", "この半径では丸められません。半径を小さくするか、辺を選び直します"},
     {"Chamfer failed", "この幅では面取りできません。幅を小さくするか、辺を選び直します"},
     {"brace must be on one grid line", "筋かいは、1 本の通り芯の上に置きます。通り芯に合わない筋かいがあります"},
+    // Lane blankwalk2 (S8)
+    {"A wall already stands on this line",
+     "この線の上には、もう壁があります。種類や厚さを変える時は、選択ツールでその壁を選び、右の「属性」で変えます。描き直す時は、その壁を Delete で消してから描きます"},
+    {"A wall segment is shorter than the wall is thick", "壁の厚さより短い所があります。点の間を、壁の厚さより長くします"},
     {"There are no walls", "壁がまだありません。壁を描いてから押します"},
     {"Cannot open BRep file", "BREPファイルを開けません。保存先やファイルを確認します"},
     {"Not a SketchBRep file", "SketchBRep のファイルではありません"},

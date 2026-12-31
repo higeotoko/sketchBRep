@@ -33,7 +33,7 @@ struct Board {
 };
 using Boards = std::map<std::string, Board>;
 Boards boardsOver(const Document& document) {
-  return document.kept<Boards>("panelfix2:roof_boards", [&] {
+  return document.keptButDevices<Boards>("panelfix2:roof_boards", [&] {
     Boards out;
     for (const Object& o : document.objects()) {
       if (attr(o, "kind") != "roof_sheathing") continue;

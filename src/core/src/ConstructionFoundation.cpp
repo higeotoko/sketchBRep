@@ -2161,7 +2161,7 @@ namespace sbr::doc {
 json foundationPassageChecks(const Document& d, const Object& root) {
   const auto stored=root.attributes.find(kManifest);
   if (stored==root.attributes.end()) return json();
-  return json::parse(d.kept<std::string>("foundation_passage_checks|"+root.id,[&]()->std::string {
+  return json::parse(d.keptButDevices<std::string>("foundation_passage_checks|"+root.id,[&]()->std::string {
     const json manifest=json::parse(stored->second,nullptr,false);
     if (!manifest.is_object() || !manifest.contains("passage_checks") || !manifest.contains("inputs")) return "null";
     json rows=manifest["passage_checks"];

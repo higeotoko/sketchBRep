@@ -137,6 +137,19 @@ void RightColumn::wrap(Member& m) {
   see->setFocusPolicy(Qt::NoFocus);
   connect(see, &QToolButton::clicked, this, &RightColumn::showAttributes);
   row->addWidget(see);
+  if (m.dock->objectName() != QStringLiteral("permitWorkflowDock")) {
+    // Lane blankwalk2 (S34): 延焼 (or a check) opened from a stage's row stood over the stages, and the way back was a tab to know.
+    auto* back = new QToolButton;
+    back->setObjectName(QStringLiteral("backToStages"));
+    back->setText(tr("工程へ戻る"));
+    back->setToolTip(tr("「工程」のタブを前に出します（この列は閉じません）"));
+    back->setFocusPolicy(Qt::NoFocus);
+    connect(back, &QToolButton::clicked, this, [this] {
+      for (const Member& other : members_)
+        if (other.dock && other.dock->objectName() == QStringLiteral("permitWorkflowDock") && !other.dock->isHidden()) other.dock->raise();
+    });
+    row->addWidget(back);
+  }
   layout->addWidget(strip);
   m.strip = strip;
   m.dock->setWidget(outer);
@@ -365,12 +378,20 @@ void RightColumn::setPicked(const QString& words) {
 
 void RightColumn::updateStrips() {
   const PanelDock* attributes = nullptr;
-  for (const Member& m : members_)
+  const PanelDock* stages = nullptr;
+  for (const Member& m : members_) {
     if (m.dock && m.dock->objectName() == QStringLiteral("propertiesDock")) attributes = m.dock;
+    if (m.dock && m.dock->objectName() == QStringLiteral("permitWorkflowDock")) stages = m.dock;
+  }
   for (const Member& m : members_) {
     if (!m.dock || !m.strip) continue;
     // With the attributes in sight beside it, the line would say the same twice.
     m.strip->setVisible(attributes && !m.dock->isFloating() && !shownTwo_ && !attributes->isFloating());
+    if (auto* back = m.strip->findChild<QToolButton*>(QStringLiteral("backToStages"))) {
+      back->setVisible(stages && !stages->isHidden() && !stages->isFloating());
+      // Two columns: the strip hides with the attributes in sight, but the lists still share one column.
+      if (shownTwo_ && back->isVisibleTo(m.strip)) m.strip->setVisible(!m.dock->isFloating());
+    }
     if (auto* label = m.strip->findChild<QLabel*>(QStringLiteral("pickedWords")))
       label->setText(picked_.isEmpty() ? tr("何も選んでいません") : tr("選んだ物：%1").arg(picked_));
     if (auto* see = m.strip->findChild<QToolButton*>(QStringLiteral("pickedAttributes"))) see->setEnabled(!picked_.isEmpty());

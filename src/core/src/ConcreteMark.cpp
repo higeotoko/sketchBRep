@@ -27,7 +27,7 @@ json inputsOf(const Object& root) {
 json rebarOf(const json& inputs) { return inputs.is_object() && inputs.contains("rebar") && inputs.at("rebar").is_object() ? inputs.at("rebar") : json::object(); }
 // The bars of the first plan that has any, as the bars' details take them (RebarPanels.cpp plansWithBars).
 json firstBars(const Document& document) {
-  return document.kept<json>("concrete_first_bars", [&document] {
+  return document.keptButDevices<json>("concrete_first_bars", [&document] {
     for (const Object& root : document.objects()) {
       if (!root.attributes.count("foundation_plan")) continue;
       const json in = inputsOf(root);
