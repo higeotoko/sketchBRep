@@ -271,7 +271,7 @@ void columnsOverlay(const Document& d, Overlay& out) {
               std::to_string(row.storey) + " 階、横架材間 " + grouped(row.distanceMm) + " mm）";
       anyDiameter = true;
     } else {
-      words = "小径：必要な小径を出せません（" + std::string(row.wdNm2 ? "第2項の Ae・Fc が未入力" : "壁量の計算の階の重さ・面積（Wd）が未入力") + "）";
+      words = "小径：必要な小径を出せません（" + std::string(row.wdNm2 ? "第2項の Ae・Fc が未入力" : !row.wdMissing.empty() ? row.wdMissing : "壁量の計算の階の重さ・面積（Wd）が未入力") + "）";
     }
     for (const std::string& id : row.ids)
       if (Column* c = column(id)) {

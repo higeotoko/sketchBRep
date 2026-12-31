@@ -164,6 +164,7 @@ MarkLines materialMark(const std::vector<MarkLoop>& loops, MarkOf material, doub
   switch (material) {
     case MarkOf::None: break;
     case MarkOf::Ground:
+    case MarkOf::OpenConcrete:
     case MarkOf::Concrete: slants(loops, true, 3, 0.8 * scale, (thicknessOf(loop) < 5 * scale ? 5 : 8) * scale, shortest, out); break;
     case MarkOf::PlainConcrete:
       if (thicknessOf(loop) >= 2 * scale) slants(loops, true, 3, 0.6 * scale, 4 * scale, shortest, out);
@@ -334,6 +335,7 @@ struct Named {
 };
 constexpr Named kNamed[] = {
     {7, MarkOf::Concrete, "鉄筋コンクリートの切り口"},
+    {17, MarkOf::OpenConcrete, "コンクリートの切り口（配筋は未入力）"},
     {8, MarkOf::PlainConcrete, "無筋・捨てコンクリートの切り口"},
     {9, MarkOf::Gravel, "砕石・割栗"},
     {10, MarkOf::Ground, "地盤"},
@@ -395,7 +397,7 @@ std::vector<Item> markSample(MarkOf material, double x0, double y0, double x1, d
   box.kind = Item::Kind::Polyline;
   box.pen = Pen::Cut;
   box.closed = true;
-  box.width = material == MarkOf::Fibre || material == MarkOf::Board || material == MarkOf::Gravel || material == MarkOf::Plywood || patternOf(material) >= 12 ? 0.25 : 0;
+  box.width = material == MarkOf::Fibre || material == MarkOf::Board || material == MarkOf::Gravel || material == MarkOf::Plywood || (patternOf(material) >= 12 && material != MarkOf::OpenConcrete) ? 0.25 : 0;
   if (material == MarkOf::Sheet) y0 = (y0 + y1) / 2 - 0.5 * scale, y1 = y0 + 1.0 * scale;
   box.points = {gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y0), gp_Pnt2d(x1, y1), gp_Pnt2d(x0, y1)};
   out = markItems(materialMark({box.points}, material, scale), markWidth(material));

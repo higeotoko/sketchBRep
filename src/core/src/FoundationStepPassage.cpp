@@ -7,6 +7,7 @@
 
 #include <Bnd_Box.hxx>
 
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "EarthFloorParts.h"
 #include "FoundationSectionDraw.h"  // lane rebardraw1
 #include "sbr/doc/Document.h"
@@ -292,7 +293,7 @@ BarDetail stepPassageAt(const json& in, const StepPassage& p, int count, double 
     ink.words(P(-half + U(3), high - U(2.4)), "向こう側の底盤");
   }
   for (const std::size_t k : made.open) ink.breakLine(made.concrete[k], made.concrete[(k + 1) % made.concrete.size()]);
-  ink.body(made.concrete, draw::SectionInk::Material::Concrete, made.open);
+  ink.body(made.concrete, concreteMark(foundationBarsGiven(in) || !made.bars.empty()), made.open);
   ink.groundMark(P(-half, -thick), P(half, -thick));
   ink.words(P(-half + U(3), -thick / 2), "掘り下げた底盤");
   ink.words(P(0, (o0 + o1) / 2), "人通口 幅 " + whole(p.width) + "×高さ " + whole(p.height), 1);

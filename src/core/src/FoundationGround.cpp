@@ -1,4 +1,5 @@
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
+#include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationOutdoor.h"  // docs/lanes/porch2.md
 
@@ -665,7 +666,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
             std::min(role != p->attributes.end() && role->second == "foundation_ground_beam" ? inner : bottom, z0);
       }
     const double top = manifest.value("top_z", 0.0);
-    rows.push_back({part, "種類", (mat ? "べた基礎（鉄筋コンクリート造）" : "布基礎（鉄筋コンクリート造）") + withPiles,
+    rows.push_back({part, "種類", (mat ? "べた基礎" : "布基礎") + concreteWords(foundationConcrete(in)) + withPiles,
                     piles ? std::string("第1：基礎ぐいはどの区分でも可")
                           : std::string("第1：30 kN/m² 以上は布基礎も可、20 以上 30 未満は基礎ぐい又はべた基礎、20 未満は基礎ぐい"),
                     !g.allowableKNm2 ? "未入力"
@@ -933,7 +934,8 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     if (const double damp = std::min(dampProofOf(in), sh); damp > 0)  // lane drawreview5: the 防湿コンクリート on the footing, inside
       parts.damp = damp, parts.dampRaise = dampProofRaise(in, base), parts.dampName = "防湿コンクリート（土間） " + mm(damp);  // (lane houses6b C-4: higher, on a fill)
   parts.bolt = anchorBoltOf(document, top, top + parts.packing + parts.sillD);
-  parts.stemName = "立上り（鉄筋コンクリート造）", parts.baseName = std::string(mat ? "耐圧盤" : "底盤") + "（鉄筋コンクリート造）";
+  const std::string concrete = concreteWords(foundationConcrete(in));  // (codereview17: not called reinforced before its bars are given)
+  parts.stemName = "立上り" + concrete, parts.baseName = (mat ? "耐圧盤" : "底盤") + concrete;
 
   // Lane pile2 (docs/lanes/pile2.md): the pile's head under the section, when the plan has piles.
   struct PileHead {
@@ -1067,7 +1069,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     const double head = seat + U(6), foots = widths - U(4);
     const double nameX = right + gap;
     ink.names(names, nameX, namesOuter, head, foots + U(6));
-    ink.words(P(-edge, foots - U(6)), std::string("外周の立上り") + (works ? "（断面記号 F1）" : ""), 0, 1, 3.5);
+    ink.words(P(-edge, foots - U(6)), "外周の立上り（断面記号 F1）", 0, 1, 3.5);
     double end = nameX + namesOuter;
     if (withInner) {
       inner.left = inner.right = each;
@@ -1089,7 +1091,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       dim(P(c - inner.stem / 2, inner.top), P(c + inner.stem / 2, inner.top), gp_Vec2d(0, seat - inner.top + U(12)));
       pitchOf(made.innerBars, -1e300, std::min(under - laid - U(8), widths));
       ink.names(innerNames, c + each + gap, namesInner, head, foots + U(6));
-      ink.words(P(c - each, foots - U(6)), std::string("内部の立上り") + (works ? "（断面記号 F1 内部の立上り）" : ""), 0, 1, 3.5);  // lane drawfix2: as the plan marks it
+      ink.words(P(c - each, foots - U(6)), "内部の立上り（断面記号 F1 内部の立上り）", 0, 1, 3.5);  // lane drawfix2: as the plan marks it
       end = c + each + gap + namesInner;
       made.inner = true;
     }

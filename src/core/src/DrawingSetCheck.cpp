@@ -113,7 +113,8 @@ bool isFloorPlan(const std::string& base) {  // 1FL 平面図, 2FL 平面図・�
          !contains(base, "断熱") && !contains(base, "設備") && !contains(base, "配置");
 }
 bool isSection(const std::string& base) {  // A-A 断面図 (not 断熱範囲図（A-A 断面）, 高さ制限断面図, 道路斜線の断面)
-  return endsWith(base, "断面図") && !contains(base, "高さ制限") && !contains(base, "斜線") && !contains(base, "詳細");
+  // Lane drawfix4: nor 「塀・門の断面図」 and 「舗装の断面図」, each of its own thing at its own scale.
+  return endsWith(base, "断面図") && !endsWith(base, "の断面図") && !contains(base, "高さ制限") && !contains(base, "斜線") && !contains(base, "詳細");
 }
 bool isElevation(const std::string& base) { return endsWith(base, "立面図") && !contains(base, "展開"); }
 bool isFoundationPlan(const std::string& base) { return contains(base, "基礎・土台伏図") || startsWith(base, "基礎伏図"); }

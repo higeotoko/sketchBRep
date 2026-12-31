@@ -186,7 +186,7 @@ void SectionInk::marks(const MarkLines& lines, Material material, double width) 
 }
 
 void SectionInk::marks(const Loop& loop, Material material) {
-  marks(materialMark({loop}, material, s_), material, material == Material::Concrete && bars_ ? kMarkWidthOverBars : 0);
+  marks(materialMark({loop}, material, s_), material, (material == Material::Concrete || material == Material::OpenConcrete) && bars_ ? kMarkWidthOverBars : 0);
 }
 
 void SectionInk::body(const Loop& loop, Material material, const std::vector<std::size_t>& open, double width) {
