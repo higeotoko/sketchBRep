@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -462,12 +463,6 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   // 構造詳細図 by name: the intake check (docs/286) looks for the drawing by it.
   std::vector<draw::View> pages;
   int number = 1;
-  const auto titled = [&](std::vector<draw::View> views, const std::string& what) {
-    for (std::size_t k = 0; k < views.size(); ++k) {
-      views[k].spec.title = "構造詳細図（" + what + (k > 0 ? " " + std::to_string(k + 1) : std::string()) + "）";
-      pages.push_back(std::move(views[k]));
-    }
-  };
   const bool given = std::any_of(list.begin(), list.end(), [](const JointUse& u) { return !u.product.empty(); });
   const std::string shapes = "金物は公開の寸法の Zマーク表示金物の形（" + std::string(given ? "製品を入れた物は、その行に名前。ほかの製品は未入力" : "製品は未選定") + "。同等以上）。くぎの位置・ボルトの頭など公開の寸法の無い所と、" + (in.wood.line("post").empty() ? "ほぞ（長さは短ほぞ 45〜60・長ほぞ 90）" : "入力の無いほぞの寸法") + "は標準の例。断面はモデルの部材" +
                              std::string(knownSill && knownColumn ? "" : "（無い物は 120 角で描いた）") + "。";
@@ -509,6 +504,46 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     const auto letters = std::count_if(words.begin(), words.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; });
     in.standardNotes = static_cast<int>((letters + 79) / 80);
   }
+  // Lane jointsheet1 (docs/lanes/jointsheet1.md): the sheets as they are laid, each with its own notes over it: one that does not hold on its
+  // A3 is given less height, what no longer goes on it goes on the next. The scale stays 1:10; a smaller one only where a figure alone is
+  // larger than a sheet, drawn again for it (the words' room is on the paper).
+  const auto titled = [&](const std::string& what, const std::function<std::vector<draw::View>(const JointFigureInput&, int&)>& make,
+                          const std::function<std::vector<std::string>(std::size_t)>& notes) {
+    const int first = number;
+    std::vector<draw::View> views, kept;
+    int after = number, keptAfter = number;
+    const auto made = [&](JointFigureInput at) {  // the first sheet that runs off; their count: none does
+      after = first, views = make(at, after);
+      std::size_t off = views.size();
+      for (std::size_t k = 0; k < views.size(); ++k) {
+        views[k].spec.title = "構造詳細図（" + what + (k > 0 ? " " + std::to_string(k + 1) : std::string()) + "）";
+        views[k].calculationNotes = notes(k);
+        if (off < views.size()) continue;
+        draw::View noted = views[k];
+        noteStandardValues(document, noted);
+        draw::SheetSpec paper;
+        paper.paper = "A3", paper.scale = at.paper, paper.title.drawing = noted.spec.title;
+        const auto laid = draw::layoutSheet(noted, paper);
+        if (laid && laid->overflows) off = k;
+      }
+      return off;
+    };
+    for (const double scale : {kJointScale, 1.5 * kJointScale, 2 * kJointScale}) {
+      JointFigureInput at = in;
+      at.paper = scale;
+      std::size_t off = made(at);
+      if (kept.empty()) kept = views, keptAfter = after;
+      while (off < views.size() && std::max(at.firstLess, at.restLess) < 600) {
+        (off == 0 ? at.firstLess : at.restLess) += 30;
+        off = made(at);
+      }
+      if (off < views.size()) continue;
+      kept = std::move(views), keptAfter = after;
+      break;
+    }
+    number = keptAfter;
+    for (draw::View& v : kept) pages.push_back(std::move(v));
+  };
   {
     // Each figure with the column, the member and the foundation of its own places. What meets under a column's head and what is under
     // the foot over it are one figure while they are the same.
@@ -619,19 +654,23 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
       corners[0].sizes.push_back("ほかの隅：" + others + " も、金物の数のほかは同じ");
       corners.resize(1);
     }
-    titled(columnEndFigures(in, parts, corners, number), "柱脚・柱頭の仕口・金物");
+    titled("柱脚・柱頭の仕口・金物", [&](const JointFigureInput& at, int& n) { return columnEndFigures(at, parts, corners, n); },
+           [&](std::size_t k) { return notesOf(k == 0, k == 0); });
   }
-  const std::size_t ends = pages.size();
-  titled(memberEndFigures(in, number), "筋かい・継手・梁端");
-  const std::size_t roofs = pages.size();
-  titled(roofFigures(in, number), "小屋組の仕口・金物");
-  for (std::size_t k = 0; k < pages.size(); ++k)
-    for (std::string& note : notesOf(k == 0, k == 0 || k == ends)) pages[k].calculationNotes.push_back(std::move(note));
   // What the figures of the joints leave open, once: their names point here (「継手（形は注）」).
   const std::string undecided = openJointForms(document);
-  if (pages.size() > roofs)
-    pages[roofs].calculationNotes.push_back("「未入力のため標準の例」は、住宅の標準仕様（木造住宅工事仕様書 2025年版 5.6・5.9.7）の留め付けの例。軒桁・小屋梁の端は「梁の端」の図。隅木・谷木の図は無い。");
-  if (pages.size() > ends) pages[ends].calculationNotes.push_back("未入力：" + undecided + (undecided.empty() ? "" : "・") + "梁端の金物の高さの位置（構造の仕様「継手・仕口の構造方法」）。");
+  titled("筋かい・継手・梁端", [&](const JointFigureInput& at, int& n) { return memberEndFigures(at, n); },
+         [&](std::size_t k) {
+           auto notes = notesOf(false, k == 0);
+           if (k == 0) notes.push_back("未入力：" + undecided + (undecided.empty() ? "" : "・") + "梁端の金物の高さの位置（構造の仕様「継手・仕口の構造方法」）。");
+           return notes;
+         });
+  titled("小屋組の仕口・金物", [&](const JointFigureInput& at, int& n) { return roofFigures(at, n); },
+         [&](std::size_t k) {
+           auto notes = notesOf(false, false);
+           if (k == 0) notes.push_back("「未入力のため標準の例」は、住宅の標準仕様（木造住宅工事仕様書 2025年版 5.6・5.9.7）の留め付けの例。軒桁・小屋梁の端は「梁の端」の図。隅木・谷木の図は無い。");
+           return notes;
+         });
   return pages;
 }
 
