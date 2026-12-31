@@ -11,7 +11,7 @@
       "name": "アンカーボルト（製品未選定）",
       "shape": "bolt",
       "diameter": 12,
-      "length": 400,
+      "length": 450,
       "selection": "unselected"
     },
     "beam_end_plate": {

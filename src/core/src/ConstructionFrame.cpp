@@ -23,6 +23,7 @@
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/ConstructionRoofParts.h"  // lane roofparts1
 #include "sbr/KernelError.h"
+#include "sbr/doc/ColumnCheck.h"  // lane jointdraw2: the anchor bolts' rods
 #include "sbr/doc/BayWindow.h"  // lane posts (D-16): the bay windows' 持ち出し材
 #include "sbr/doc/Fixtures.h"  // lane floorfound (D-24): the unit baths
 #include "sbr/doc/Modeler.h"
@@ -10708,6 +10709,32 @@ struct Plan {
 
 // Lane sameid1: what the model keeps by a part's frame_key ("<key>", "member:<key>", "member:<key>@...") when the keys count
 // other lines: the key the same part has now; "" = the part is gone and another has its key: left out (counted in `dropped`).
+// Lane jointdraw2: the shared solid of a fitting that is a round rod, by what it is.
+ComponentDefinition rodDefinition(const json& identity) {
+  const auto stable = [](const std::string& hash) {
+    return hash.substr(0, 8) + "-" + hash.substr(8, 4) + "-" + hash.substr(12, 4) + "-" + hash.substr(16, 4) + "-" + hash.substr(20, 12);
+  };
+  const std::string digest = codec::sha256Hex(identity.dump());
+  ComponentDefinition def;
+  def.id = stable(digest), def.name = identity.at("name").get<std::string>();
+  geom::Section s;
+  s.kind = geom::Section::Kind::Circle;
+  s.width = s.depth = identity.at("diameter");
+  Object o;
+  o.id = stable(codec::sha256Hex(digest + "0")), o.name = def.name;
+  o.recipe.base = LinearMember{gp::Origin(), gp_Pnt(0, 0, identity.at("length").get<double>()), gp::DY(), 0, s, {}, {}};
+  def.objects.push_back(std::move(o));
+  return def;
+}
+// The anchor bolts' entry as the structural specifications have them; how far they stand over the sill. Another diameter than M12
+// with no embedment given has no length of its own (the drawings say 未入力): the entry's stays.
+double fitAnchorEntry(json& entry, const StructuralSpecs& specs, double seat) {
+  const double dia = entry.at("diameter").get<double>();
+  if (specs.anchorEmbedMm <= 0 && std::abs(dia - 12) >= 1.5) return 60;
+  const AnchorRod rod = sillAnchorRod(anchorSpecOf(specs, 0), seat, dia);
+  entry["length"] = rod.length;
+  return rod.over;
+}
 using KeyMoves = std::map<std::string, std::string>;
 std::optional<std::string> keyNow(const std::string& said, const KeyMoves& moves) {
   const std::string head = said.rfind("member:", 0) == 0 ? "member:" : "";
@@ -10826,6 +10853,84 @@ json partPlace(const Piece& p, const GridSpec& grid) {
 }
 thread_local bool tSectionsPlaced = false;  // generateFrame() called by itself with member_sections under the parts' keys now
 }  // namespace
+
+// Lane jointdraw2: the bolts of the frames there are, as the specifications now say. A bolt stays where it is on the plan and keeps its
+// id; one edited by hand is left as it is.
+void Modeler::refitAnchorBolts(const StructuralSpecs& specs, Command& command) const {
+  const auto levelAt = [&](const json& levels, const char* key) -> std::optional<double> {
+    if (!levels.is_object() || !levels.contains(key) || !levels.at(key).is_string()) return std::nullopt;
+    for (const FloorLevel& l : document_.settings().levels)
+      if (l.id == levels.at(key).get<std::string>()) return l.elevation;
+    return std::nullopt;
+  };
+  const StructuralSpecs before = structuralSpecsOf(document_);
+  for (const Object& root : document_.objects()) {
+    const auto* group = std::get_if<GroupNode>(&root.recipe.base);
+    if (!group || group->constructionFrame.empty()) continue;
+    json manifest = json::parse(group->constructionFrame, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("objects") || !manifest.contains("definitions")) continue;
+    const auto top = levelAt(manifest.value("levels", json::object()), "sill_top"), under = levelAt(manifest.value("levels", json::object()), "foundation_top");
+    if (!top || !under || *top <= *under) continue;
+    const auto& patches = document_.settings().constructionOverrides;
+    const auto patch = patches.find("timber");
+    json entry = json::parse(construction::guideData("timber", patch == patches.end() ? "{}" : patch->second)).at("hardware").at("entries").at("anchor_bolt");
+    json was = entry;
+    const double overWas = fitAnchorEntry(was, before, *top - *under), over = fitAnchorEntry(entry, specs, *top - *under);
+    ComponentDefinition def = rodDefinition(entry);
+    const auto* stored = document_.findDefinition(def.id);
+    for (Object& o : def.objects)
+      if (!rebuild(o)) return;
+    const auto shape = buildDefinitionShape(def);
+    if (!shape) return;
+    def.shape = *shape;
+    if (stored && construction::frameDefinitionFingerprint(*stored) != construction::frameDefinitionFingerprint(def)) def.id = generateObjectId(), stored = nullptr;
+    std::set<ObjectId> left;  // the solids they had
+    bool any = false;
+    for (const ObjectId& id : document_.subtree(root.id)) {
+      const Object* o = document_.find(id);
+      const auto kind = o->attributes.find("kind");
+      const auto* ref = std::get_if<ComponentInstance>(&o->recipe.base);
+      if (!ref || kind == o->attributes.end() || kind->second != "anchor_bolt") continue;
+      if (!manifest["objects"].contains(id) || manifest["objects"].at(id) != construction::frameFingerprint(*o)) continue;
+      const ComponentDefinition* old = document_.findDefinition(ref->definitionId);
+      const auto* rod = old && old->objects.size() == 1 ? std::get_if<LinearMember>(&old->objects[0].recipe.base) : nullptr;
+      if (!rod || !manifest["definitions"].contains(old->id) || manifest["definitions"].at(old->id) != construction::frameDefinitionFingerprint(*old)) continue;
+      const double length = rod->start.Distance(rod->end);
+      // (a frame made before had one rod for all, 60 over the sill)
+      const double end = std::abs(length - was.at("length").get<double>()) < 0.01 ? overWas : 60;
+      const double down = (length - end) - (entry.at("length").get<double>() - over);
+      if (old->id == def.id && std::abs(down) < 1e-6) continue;
+      Object now = *o;
+      gp_Trsf shift;
+      shift.SetTranslation(gp_Vec(0, 0, down));
+      now.transform = now.transform * shift;
+      now.recipe.base = ComponentInstance{def.id, {}, false};
+      now.shape = def.shape;
+      left.insert(old->id), any = true;
+      manifest["objects"][id] = construction::frameFingerprint(now);
+      command.deltas.push_back({id, *o, now, document_.indexOf(id)});
+    }
+    if (!any) continue;
+    left.erase(def.id);
+    const bool known = stored || std::any_of(command.definitionDeltas.begin(), command.definitionDeltas.end(), [&](const auto& d) { return d.id == def.id && d.after; });
+    if (!known) command.definitionDeltas.push_back({def.id, std::nullopt, def});
+    manifest["definitions"][def.id] = construction::frameDefinitionFingerprint(def);
+    for (const ObjectId& id : left) {
+      bool used = false;
+      for (const Object& o : document_.objects()) {
+        const auto* ref = std::get_if<ComponentInstance>(&o.recipe.base);
+        used = used || (ref && ref->definitionId == id && std::none_of(command.deltas.begin(), command.deltas.end(), [&](const auto& d) { return d.id == o.id; }));
+      }
+      if (used) continue;
+      manifest["definitions"].erase(id);
+      command.definitionDeltas.push_back({id, *document_.findDefinition(id), std::nullopt});
+    }
+    Object frame = root;
+    std::get<GroupNode>(frame.recipe.base).constructionFrame = manifest.dump();
+    // (the root's stamp is of its state without this record: it holds)
+    command.deltas.push_back({root.id, root, frame, document_.indexOf(root.id)});
+  }
+}
 
 Result<std::string> Modeler::generateFrame(const std::string& text) {
   using R = Result<std::string>;
@@ -11395,6 +11500,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         created.push_back(std::move(copy));
       }
     }
+    const double boltOver = fitAnchorEntry(plan.data.at("hardware").at("entries").at("anchor_bolt"), structuralSpecsOf(document_),
+                                           plan.height("sill_top") - plan.height("foundation_top"));  // lane jointdraw2
     // Definitions use stable content ids and are reused across roles/frames.
     // If a user edited a shared definition, never overwrite that definition.
     auto definition = [&](const Piece& p) -> const ComponentDefinition& {
@@ -11453,23 +11560,18 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         addPart(std::move(m));
       } else {
         const std::string shape = identity.at("shape");
-        if (shape == "marker") {
+        if (shape == "bolt") {
+          def = rodDefinition(identity);
+        } else if (shape == "marker") {
           const double h = identity.at("size").get<double>() / 2;
           addPart(PolylineCurve{{gp_Pnt(-h, 0, 0), gp_Pnt(h, 0, 0)}});
           addPart(PolylineCurve{{gp_Pnt(0, -h, 0), gp_Pnt(0, h, 0)}});
           addPart(PolylineCurve{{gp_Pnt(0, 0, -h), gp_Pnt(0, 0, h)}});
         } else {
           geom::Section s;
-          double length;
-          if (shape == "bolt") {
-            s.kind = geom::Section::Kind::Circle;
-            s.width = s.depth = identity.at("diameter");
-            length = identity.at("length");
-          } else {
-            s.width = identity.at("width");
-            s.depth = identity.at("thickness");
-            length = identity.at("height");
-          }
+          s.width = identity.at("width");
+          s.depth = identity.at("thickness");
+          const double length = identity.at("height");
           addPart(LinearMember{gp::Origin(), gp_Pnt(0, 0, length), gp::DY(), 0, s, {}, {}});
         }
       }
@@ -11557,7 +11659,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       } else {
         gp_Pnt location = start;
         const auto& h = plan.data.at("hardware").at("entries").at(p.hardware);
-        if (p.hardware == "anchor_bolt") location.SetZ(start.Z() - h.at("length").get<double>() + 60);
+        if (p.hardware == "anchor_bolt") location.SetZ(start.Z() - h.at("length").get<double>() + boltOver);
         if (p.hardware == "beam_end_plate") location.SetZ(start.Z() - h.at("height").get<double>());
         placement.SetTranslation(gp_Vec(location.XYZ()));
         ++hardwareCount;

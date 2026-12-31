@@ -725,7 +725,7 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
   a.breaks(gp_Pnt2d(-cw, columnTop), gp_Pnt2d(cw, columnTop));
   tenon(a, in, cw, sillTop, tenonOf(in, in.sillD), false, true);
   // The sill's own anchor bolt, 200 from the column's middle (docs/362: as the model's).
-  const double bolt = -200, l12 = length12 > 0 ? length12 : spec.sillEmbed + sillTop + 30;
+  const double bolt = -200, l12 = doc::sillAnchorRod(spec, sillTop).length;
   if (full) hw::put(a.view, hw::anchorSide(12, l12, kMm), {gp_Pnt2d(bolt, -spec.sillEmbed), 0, true});
   else hw::put(a.view, hw::anchorEdge(12, l12 - spec.sillEmbed + 120, kMm), {gp_Pnt2d(bolt, -120)});
   hw::put(a.view, hw::washerSide(spec.washerThick, spec.washerWide), {gp_Pnt2d(bolt, sillTop), 90});
@@ -1163,7 +1163,7 @@ Figure sillJoint(const JointFigureInput& in) {
     hw::hide(s.view, {gp_Pnt2d(-off - tw, sillTop - tenonOf(in, in.sillD)), gp_Pnt2d(-off + tw, sillTop - tenonOf(in, in.sillD)), gp_Pnt2d(-off + tw, sillTop), gp_Pnt2d(-off - tw, sillTop)});
     add(s.view, std::move(t), -off, 0);
   }
-  hw::put(s.view, hw::anchorSide(12, length12 > 0 ? length12 : spec.sillEmbed + sillTop + 30, kMm), {gp_Pnt2d(bolt, -spec.sillEmbed)});
+  hw::put(s.view, hw::anchorSide(12, doc::sillAnchorRod(spec, sillTop).length, kMm), {gp_Pnt2d(bolt, -spec.sillEmbed)});
   hw::put(s.view, hw::washerSide(spec.washerThick, spec.washerWide), {gp_Pnt2d(bolt, sillTop), 90});
   hw::put(s.view, hw::nutSide(12), {gp_Pnt2d(bolt, sillTop + spec.washerThick), 90});
   s.dim(-off, sillTop + 130, 0, sillTop + 130, 0, 60), s.dim(0, sillTop + 130, bolt, sillTop + 130, 0, 60);
