@@ -11,6 +11,7 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
@@ -108,9 +109,14 @@ std::vector<WoodJointPlace> read(const Document& document) {
   if (marks.empty()) return out;
   static const std::set<std::string> kBeams{"floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "ridge", "purlin"};
   std::vector<Post> posts;
+  std::set<std::string> frames;  // their groups' names
   std::map<std::string, int> named;  // a joint's frame_key -> how many have it (a copied frame's are the same)
   for (const Object& o : document.objects()) {
     const std::string kind = attr(o, "kind");
+    if (const doc::Object* g = kind == "joint" ? document.find(o.parent) : nullptr) {
+      while (g && !g->parent.empty() && document.find(g->parent)) g = document.find(g->parent);
+      frames.insert(g->name);
+    }
     if (kind == "joint") ++named[attr(o, "frame_key")];
     if ((kind != "column" && kind != "through_column" && kind != "roof_post") || o.shape.IsNull() || attr(o, "display_only") == "true") continue;
     const Bnd_Box b = document.worldBounds(o);
@@ -142,6 +148,7 @@ std::vector<WoodJointPlace> read(const Document& document) {
       double nearest = 1e300;
       for (const FloorLevel& l : document.settings().levels)
         if (const double off = std::abs(l.elevation - run.z1); off < nearest) nearest = off, level = l.name;
+      if (frames.size() == 1 && level.rfind(*frames.begin() + " ", 0) == 0) level = level.substr(frames.begin()->size() + 1);  // 「木造架構 1 2FL」, the only frame
       p.where = p.roleName + " " + (role == "sill" || level.empty() ? std::string() : level + " ") + gridPlace(document, mark.at.X(), mark.at.Y());
       // The post by it: under a beam, on a sill.
       double least = kReach;

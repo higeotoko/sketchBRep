@@ -1,5 +1,6 @@
 // Lane precut1 (docs/lanes/precut1.md): see PrecutTables.h.
 #include "PrecutTables.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 
 #include <algorithm>
 #include <cctype>
@@ -27,7 +28,7 @@ std::string attr(const Object& o, const char* key) {
 }
 std::optional<gp_Pnt> middleOf(const Document& document, const Object& o) {
   if (o.shape.IsNull()) return std::nullopt;
-  const Bnd_Box b = document.worldBounds(o);
+  const Bnd_Box b = construction::lineBounds(document, o);
   if (b.IsVoid()) return std::nullopt;
   return gp_Pnt((b.CornerMin().XYZ() + b.CornerMax().XYZ()) / 2);
 }
@@ -80,7 +81,7 @@ std::map<std::string, std::vector<JointMark>> jointMarksInMembers(const Document
     if (const std::string key = attr(o, "frame_key"); !key.empty() && attr(o, "kind") != "joint" && attr(o, "display_only") != "true" && !o.shape.IsNull())
       members[key] = &o;
   const auto holds = [&](const Object& o, const gp_Pnt& p) {
-    Bnd_Box b = document.worldBounds(o);
+    Bnd_Box b = construction::lineBounds(document, o);
     if (b.IsVoid()) return false;
     b.Enlarge(30.0);  // the mark is a small cube on the member's top
     return !b.IsOut(p);
@@ -243,7 +244,7 @@ std::set<std::pair<int, std::size_t>> linesNotShown(const Document& document, co
   std::vector<std::set<std::pair<int, std::size_t>>> left;  // each member not shown: the lines it is on
   for (const Object& o : document.objects()) {
     if (!kinds.count(attr(o, "kind")) || attr(o, "frame_key").empty() || attr(o, "display_only") == "true" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
-    const Bnd_Box world = document.worldBounds(o);
+    const Bnd_Box world = construction::lineBounds(document, o);
     if (world.IsVoid()) continue;
     const Bnd_Box b = world.Transformed(toGrid);
     const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();

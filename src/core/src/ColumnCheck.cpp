@@ -1,4 +1,5 @@
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include <Bnd_Box.hxx>
 #include <gp_Pnt.hxx>
 
@@ -22,6 +23,9 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/StandardSpecs.h"  // lane stdspec3
 #include "sbr/draw/HardwareShapes.h"  // lane jointdraw1
+#include "JointFigures.h"  // lane structfix1
+#include "JointPlaces.h"
+#include "sbr/doc/WoodJoints.h"
 
 namespace sbr::doc {
 
@@ -48,7 +52,7 @@ std::vector<ColumnPart> columnParts(const Document& document) {
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || (kind->second != "rim_beam" && kind->second != "floor_beam") || o.shape.IsNull()) continue;
-    if (const Bnd_Box b = document.worldBounds(o); !b.IsVoid()) beams.push_back(b);
+    if (const Bnd_Box b = construction::lineBounds(document, o); !b.IsVoid()) beams.push_back(b);
   }
   const auto met = [&](double x, double y, double half, double floor) -> std::optional<std::pair<double, double>> {
     std::optional<std::pair<double, double>> out;  // the highest underside, the lowest top
@@ -688,9 +692,12 @@ std::string AnchorSpec::sillWords() const {
   return byOrigin({{"埋込み " + sizeWords(sillEmbed), sillEmbedGiven ? 1 : 0}, {"角座金 " + washer, washerGiven ? 1 : 0}});
 }
 std::string AnchorSpec::holdWords() const {
+  std::string others;
+  for (const auto& [width, offset] : otherOffsets) others += (others.empty() ? "" : "、") + std::string("柱 ") + sizeWords(width) + " の所は " + sizeWords(offset);
+  if (!others.empty()) others = "（" + others + "）";
   return byOrigin({{"M" + sizeWords(holdDia), holdDiaGiven ? 1 : 0},
                    {holdEmbed > 0 ? "埋込み " + sizeWords(holdEmbed) : "埋込み 未入力", holdEmbedGiven ? 1 : holdEmbed > 0 ? 0 : 2},
-                   {holdOffset > 0 ? "柱の芯から " + sizeWords(holdOffset) : "柱の芯からの離れ 未入力", holdOffsetGiven ? 1 : holdOffset > 0 ? 0 : 2}});
+                   {holdOffset > 0 ? "柱の芯から " + sizeWords(holdOffset) + others : "柱の芯からの離れ 未入力", holdOffsetGiven ? 1 : holdOffset > 0 ? 0 : 2}});
 }
 
 AnchorSpec anchorSpecOf(const StructuralSpecs& s, double columnWidth) {
@@ -710,13 +717,37 @@ AnchorSpec anchorSpecOf(const StructuralSpecs& s, double columnWidth) {
   return a;
 }
 
+AnchorRod sillAnchorRod(const AnchorSpec& spec, double seat, double dia) {
+  namespace hw = draw::hardware;
+  AnchorRod r;
+  r.embed = spec.sillEmbed;
+  const double needed = r.embed + seat + spec.washerThick + hw::nutHeight(dia) + 3, sold = hw::anchorLength(dia, needed);
+  r.sold = sold > 0;
+  r.length = r.sold ? sold : std::ceil((needed + 5) / 10) * 10;
+  r.over = r.length - r.embed - seat;
+  return r;
+}
+
 AnchorSpec anchorSpecOf(const Document& document) {
+  // Lane structfix1: the columns the hold-downs are at, by the widths they have there (a 通し柱 120 among 105 ones: another offset).
+  std::map<double, int> held;
+  for (const ColumnEndPlace& e : jointPlaces(document).columnEnds)
+    if (e.at == ColumnEndPlace::At::Sill && holdDownBolts(e.mark) > 0 && e.column.known()) ++held[e.column.w];
+  if (!held.empty()) {
+    const auto usual = std::max_element(held.begin(), held.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    const StructuralSpecs specs = structuralSpecsOf(document);
+    AnchorSpec a = anchorSpecOf(specs, usual->first);
+    if (!a.holdOffsetGiven)
+      for (const auto& [w, n] : held)
+        if (w != usual->first) a.otherOffsets.push_back({w, anchorSpecOf(specs, w).holdOffset});
+    return a;
+  }
   std::map<int, int> widths;
   double lowest = 1e300;
   for (const Object& o : document.objects())
     if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "column" && !o.shape.IsNull()) {
       double x0, y0, z0, x1, y1, z1;
-      const Bnd_Box box = document.worldBounds(o);
+      const Bnd_Box box = construction::lineBounds(document, o);
       if (box.IsVoid()) continue;
       box.Get(x0, y0, z0, x1, y1, z1);
       const double gap = box.GetGap();
@@ -778,7 +809,10 @@ draw::Table structuralSpecTable(const Document& document) {
                       corners.through == corners.corners ? "規定内" : "要確認"});
   }
   given("構造耐力上主要な部分である軸組等の構造方法", s.frameMethod, "令第46条");
-  given("構造耐力上主要な部分である継手又は仕口の構造方法", s.joints, "令第47条");
+  {
+    const JointFormWords joints = jointFormWords(document);  // lane structfix1: as the 構造詳細図 says it
+    t.rows.push_back({"構造耐力上主要な部分である継手又は仕口の構造方法", joints.content, "令第47条", joints.state});
+  }
   given("外壁のうち、軸組が腐りやすい構造である部分の下地", s.wallBase, "令第49条第1項");
   given("地面から1m以内の部分の防腐又は防蟻措置", s.decay, "令第49条第2項");
   // docs/397: the underfloor ventilation when given (the 構造詳細図 of the foundation shows it).

@@ -1,5 +1,6 @@
 // Lane member1: see sbr/doc/MemberCheck.h.
 #include "sbr/doc/MemberCheck.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/LimitText.h"  // lane wallsafe1
 
 #include <algorithm>
@@ -440,7 +441,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
                   {"buckling_factor", cut(k, 4)}, {"wet", wetHere}, {"timber", timber.fc > 0 ? json(timber.text) : json(nullptr)}, {"deflection", nullptr}, {"cases", json::array()}};
       std::string place;
       if (o)
-        if (const Bnd_Box b = document.worldBounds(*o); !b.IsVoid()) {
+        if (const Bnd_Box b = construction::lineBounds(document, *o); !b.IsVoid()) {
           double x0, y0, z0, x1, y1, z1;
           b.Get(x0, y0, z0, x1, y1, z1);
           row["at"] = {cut((x0 + x1) / 2, 0), cut((y0 + y1) / 2, 0)};

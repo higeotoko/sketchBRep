@@ -261,6 +261,11 @@ void MainWindow::showWoodJointPlacesDialog(const std::vector<doc::ObjectId>& pic
   std::set<std::string> now;
   for (const doc::WoodJointPlace* p : chosen()) now.insert(p->joint);
   checked = std::move(now);
+  for (QTreeWidgetItem* i : rows())
+    if (i->checkState(Where) == Qt::Checked) {
+      tree->scrollToItem(i, QAbstractItemView::PositionAtCenter);
+      break;
+    }
   dialog.exec();
 }
 }  // namespace sbr::app

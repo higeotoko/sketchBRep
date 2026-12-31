@@ -1,4 +1,5 @@
 #include "sbr/BearingWall.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 
 #include <algorithm>
 #include <functional>
@@ -169,7 +170,7 @@ bool isColumn(const Object& o) {
 std::optional<std::string> columnAt(const Document& d, const gp_Pnt& p, double z0, double z1) {
   for (const auto& o : d.objects()) {
     if (!isColumn(o)) continue;
-    const Bnd_Box b = d.worldBounds(o);
+    const Bnd_Box b = construction::lineBounds(d, o);
     if (b.IsVoid()) continue;
     double x0, y0, bz0, x1, y1, bz1;
     b.Get(x0, y0, bz0, x1, y1, bz1);
@@ -367,7 +368,7 @@ Resolved resolve(const doc::Modeler& m, const json& a) {
     r.wall = d.find(a.at("wall").get<std::string>());
     if (!r.wall || attr(*r.wall, "kind") != "wall")
       refuse("INPUT", "wall「" + a.at("wall").get<std::string>() + "」は壁ではありません", "list_objects で壁の id を選びます");
-    const Bnd_Box b = d.worldBounds(*r.wall);
+    const Bnd_Box b = construction::lineBounds(d, *r.wall);
     double x0, y0, z0, x1, y1, z1;
     b.Get(x0, y0, z0, x1, y1, z1);
     const int s = storeyOfZ(f, z0 + 1);
@@ -382,7 +383,7 @@ Resolved resolve(const doc::Modeler& m, const json& a) {
       const std::string text = v.get<std::string>();
       if (const auto* o = d.find(text)) {
         if (!isColumn(*o)) refuse("INPUT", "「" + o->name + "」は柱ではありません", "柱か通り芯の交点（\"X6/Y1\"）を渡します");
-        const Bnd_Box b = d.worldBounds(*o);
+        const Bnd_Box b = construction::lineBounds(d, *o);
         double x0, y0, z0, x1, y1, z1;
         b.Get(x0, y0, z0, x1, y1, z1);
         z = (z0 + z1) / 2;
@@ -412,7 +413,7 @@ Resolved resolve(const doc::Modeler& m, const json& a) {
   } else if (r.wall) {
     // the whole wall: its two ends on the grid
     const auto line = wallReferenceLine(*r.wall, d);
-    const Bnd_Box b = d.worldBounds(*r.wall);
+    const Bnd_Box b = construction::lineBounds(d, *r.wall);
     double x0, y0, z0, x1, y1, z1;
     b.Get(x0, y0, z0, x1, y1, z1);
     if (!line) refuse("INPUT", "壁「" + r.wall->name + "」の芯の線が読めません", "from と to で区間を渡します");
@@ -455,7 +456,7 @@ Resolved resolve(const doc::Modeler& m, const json& a) {
         const gp_Vec w(line->Location(), p);
         return std::abs(w.X() * dir.Y() - w.Y() * dir.X());
       };
-      const Bnd_Box b = d.worldBounds(*r.wall);
+      const Bnd_Box b = construction::lineBounds(d, *r.wall);
       double x0, y0, z0, x1, y1, z1;
       b.Get(x0, y0, z0, x1, y1, z1);
       // Lane shapes3 (B-2): a wall stops at the face of the one it meets, half that one's thickness short of the crossing (65 for an
@@ -583,7 +584,7 @@ const Object* wallUnder(const Document& d, const gp_Pnt& pa, const gp_Pnt& pb, d
   for (const auto& o : d.objects()) {
     if (attr(o, "kind") != "wall") continue;
     double x0, y0, q0, x1, y1, q1;
-    d.worldBounds(o).Get(x0, y0, q0, x1, y1, q1);
+    construction::lineBounds(d, o).Get(x0, y0, q0, x1, y1, q1);
     if (mid.X() > x0 - 1 && mid.X() < x1 + 1 && mid.Y() > y0 - 1 && mid.Y() < y1 + 1 && mid.Z() > q0 && mid.Z() < q1) return &o;
   }
   return nullptr;
@@ -842,13 +843,13 @@ std::optional<double> measuredHeight(const Document& d, const std::string& id) {
     for (const auto& h : b.high.horizontals)
       if (const Object* ho = d.find(h)) {
         double x0, y0, z0, x1, y1, z1;
-        d.worldBounds(*ho).Get(x0, y0, z0, x1, y1, z1);
+        construction::lineBounds(d, *ho).Get(x0, y0, z0, x1, y1, z1);
         over = std::max(over, z1);
       }
     for (const auto& h : b.low.horizontals)
       if (const Object* ho = d.find(h)) {
         double x0, y0, z0, x1, y1, z1;
-        d.worldBounds(*ho).Get(x0, y0, z0, x1, y1, z1);
+        construction::lineBounds(d, *ho).Get(x0, y0, z0, x1, y1, z1);
         under = std::max(under, z1);
       }
     if (over > -1e299 && under > -1e299) best = std::round(over - under);
@@ -1315,7 +1316,7 @@ FitPlan fitPlan(const doc::Modeler& m, const json& a) {
       const std::string kind = attr(o, "kind");
       const bool sill = kind == "sill", upright = kind == "stud" || kind == "column" || kind == "through_column" || kind == "opening_stud";
       if ((!sill && !upright) || attr(o, "frame_key").empty()) continue;
-      const Bnd_Box box = d.worldBounds(o);
+      const Bnd_Box box = construction::lineBounds(d, o);
       if (box.IsVoid()) continue;
       double x0, y0, b0, x1, y1, b1;
       box.Get(x0, y0, b0, x1, y1, b1);
@@ -1864,6 +1865,11 @@ nlohmann::json bearingWalls(const doc::Modeler& m) {
       row["panel_studs"] = studs;
       row["panel_blocking"] = blocks;
     }
+    // Lane outerface1: its sheets against the timbers they are nailed to
+    for (const auto& notice : report.value("panel_contact_notices", json::array()))
+      for (const auto& own : notice.value("per_wall", json::array()))
+        if (own.value("wall", std::string()) == row["id"])
+          row["panel_contact"] = {{"status", "要確認"}, {"max_gap_mm", own.at("max_gap_mm")}, {"text", "面材の裏が" + own.at("text").get<std::string>() + "離れています"}, {"basis", notice.at("basis")}};
     // its share of the wall quantity, and its storey and direction's row
     for (const auto& r : report.value("walls", json::array()))
       if (r.value("id", std::string()) == row["id"]) {
@@ -2228,7 +2234,7 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
         for (const auto& t : row.value("targets", json::array())) {
           const Object* o = t.is_string() ? after.find(t.get<std::string>()) : nullptr;
           if (!o || !o->attributes.count("frame_key")) continue;
-          const Bnd_Box box = after.worldBounds(*o);
+          const Bnd_Box box = construction::lineBounds(after, *o);
           if (box.IsVoid()) continue;
           const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax(), mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
           if (attr(*o, "frame_key").rfind("brace", 0) != 0 && !o->attributes.count("bearing_wall")) continue;

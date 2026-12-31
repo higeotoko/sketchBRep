@@ -46,6 +46,7 @@
 #include "sbr/doc/SlopedCeiling.h"
 #include "sbr/doc/StairWork.h"
 #include "sbr/draw/SheetCheck.h"
+#include "sbr/FrameLine.h"  // lane outerface1: a corner's column set to the others' faces is told by its lines
 
 namespace sbr::doc {
 namespace {
@@ -215,7 +216,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     if (box.IsVoid() || box.CornerMin().Z() > cutZ || box.CornerMax().Z() < cutZ) continue;
     if (kind != "wall") {
       const gp_XYZ size = box.CornerMax().XYZ() - box.CornerMin().XYZ();
-      columns.push_back({uv(gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2)), std::min(size.X(), size.Y()) / 2, std::max(size.X(), size.Y()) / 2});
+      columns.push_back({uv(gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2).Transformed(construction::toLine(document, o))), std::min(size.X(), size.Y()) / 2, std::max(size.X(), size.Y()) / 2});
       continue;
     }
     if (floor && draw::detail::lowerStoreyPart(document, o, *floor) == draw::detail::LowerStoreyPart::LeftOut) continue;

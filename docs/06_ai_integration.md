@@ -174,6 +174,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
   - `host` を渡して、点がその壁に入らず、同じ線の隣の壁に入る（交点で分かれた壁、docs/410）：「…同じ線の隣の壁 Wall 2 の中にあります…」。
   - 開口の幅が `host` の端を越えて、同じ線の隣の壁にかかる：元の断りのわけに「…同じ線の隣の壁 Wall 2 にかかります…」を足す。
 - 結果の `members_in_opening[].text` は、通り芯の間隔が狭い時も文がある（docs/lanes/persona1b.md）。
+- 開口の中に柱は無いが、サッシの枠の外形とすき間が両脇の柱に掛かる時は、`frame_room`（`between_columns_mm`・`asked_mm`・`max_width_mm`）と文が出る。`generate_frame` の答えでは `opening_fits`（`max_width`・`standard_width`・`shift_mm`・`head_lacks_mm`・`foot_lacks_mm`）。値と出所は docs/lanes/roughopen1.md。
 
 ### 太い編集の流れ（例：「2 階の窓を全部青く、1 つずつ 10 mm 上げて」。`level=2F`・`kind=window` の属性があれば `attributes` で一発）
 
@@ -316,6 +317,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 `check_wall_quantity` は `quarter_balance`（四分割法：階・方向ごとの側端部分の必要・存在・充足率、壁率比、判定）と `quarter_balance_basis` も返す。入力は `floors[].plan:{x:[min,max],y:[min,max]}`（任意で `side_areas_m2`）。下屋・一部だけ上階が載る側端部分は未評価。[詳細](76_quarter_balance.md)。
 
 数えていない壁（[wallpart1](lanes/wallpart1.md)、docs/406 その 33）：数えてよいか決められない耐力壁は 0 として比べ、`rows[]` に `walls_left_out {id, place, spec, reasons, text}` を足す。除いても足りれば `status: pass`＋`uncounted_walls {ids, reasons, text}`、足りなければ `status: not_evaluated`＋`to_confirm: true`（要確認）・`shortage_m`・`state_text`。`quarter_balance` は、除いても両側端とも充足率が 1 を超える時だけ `pass`＋`uncounted_walls`、ほかは `to_confirm`。その壁に付く柱の `column_n_values` は未評価。
+
+面材が材に届いているか（[outerface1](lanes/outerface1.md)、告示1100号 第一 第一号・第二号）：`check_wall_quantity` の `panel_contact_notices`（`check_structure` は `wall_quantity.panel_contact_notices`、`column_n_values` にも）に、面材の耐力壁の板が柱・間柱・横架材のどれかから離れている階・方向を「要確認」で返す。`{status, floor, name, direction, walls, per_wall, max_gap_mm, members, counted_walls, text, sheet_text, basis}`。数え方と合否は変えない。`check_frame` は規則 `PNL-03`、`bearing_walls` は壁ごとの `panel_contact`。架構に板が無い壁は測れないので何も言わない。直すには `align_outer_beams {frame?, outer_beams?: "column_face"|"centre", preview?}` か `generate_frame` の `outer_beams`（初めは `centre`）：外周の土台・胴差・桁の外面を柱の外面にそろえる。結果の `outer_beams {aligned, offsets_mm, left, column_half_mm}`。通り芯と計算は変わらない。
 
 片筋かいの向き（[gable1](lanes/gable1.md)）：`check_wall_quantity` の `brace_notices`（`check_structure` は `wall_quantity.brace_notices`）に、片筋かいが全部同じ向きの階・方向（`scope: storey`）と通り（`line`）を「要確認」で返す。`{status, floor, direction, upper_end, walls, text, sheet_text, basis, proposal {turn_walls, text}}`。設計の注意で、合否は変えない。`text` の初めの 2 文（`sheet_text`）が耐力壁配置図の注に、`text` の全部が `check_drawing_set` の warning `braces_one_way` に出る。向きを替えるのは、人が決めてから（`add_bearing_wall` で入れた壁は `remove_bearing_wall` → from と to を入れ替えて `add_bearing_wall`、それ以外は `generate_frame` の `braces` の from と to を入れ替える）。
 

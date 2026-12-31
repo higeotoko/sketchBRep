@@ -1593,12 +1593,12 @@ TEST_F(Schedules, SashesAndHandles) {
   int smallPanes = 0;
   for (const double v : parts["glass"]) smallPanes += std::abs(v - 725.0 * 1070 * 6) < 1.0;
   EXPECT_EQ(smallPanes, 4);  // the panes inside the sashes
-  // The east door (hinged): a rose and a lever on each face.
-  ASSERT_EQ(parts["handle"].size(), 4u);
+  // The east door (hinged): a rose, its neck and a lever on each face (lane sashmodel1: round, with round ends).
+  ASSERT_EQ(parts["handle"].size(), 6u);
   std::multiset<long long> sizes;
   for (const double v : parts["handle"]) sizes.insert(std::llround(v));
-  EXPECT_EQ(sizes.count(125000), 2u);  // roses 50 x 50 x 50
-  EXPECT_EQ(sizes.count(48000), 2u);   // levers 120 x 20 x 20
+  EXPECT_EQ(sizes.count(std::llround(M_PI * 26 * 26 * 8)), 2u);                // roses
+  EXPECT_EQ(sizes.count(std::llround((108 * 20 + M_PI * 10 * 10) * 14)), 2u);  // levers 128 long
   // 900 above the floor, outside the leaf's faces, near the edge away from the hinge.
   for (const auto& s : sbr::draw::fittingSolids(modeler.document())) {
     if (s.part != "handle") continue;
@@ -1612,11 +1612,11 @@ TEST_F(Schedules, SashesAndHandles) {
   // A double door: a handle pair on each leaf, at the meeting edge.
   ok("set_opening_fittings", {{"host", east}, {"fitting", {{"type", "swing_double"}}}});
   read();
-  EXPECT_EQ(parts["handle"].size(), 8u);
-  // A sliding door: none (pulls not made yet).
+  EXPECT_EQ(parts["handle"].size(), 12u);
+  // A sliding door: a pull on each face, its rim and its hollow's bottom (lane sashmodel1).
   ok("set_opening_fittings", {{"host", east}, {"fitting", {{"type", "sliding_single"}}}});
   read();
-  EXPECT_TRUE(parts["handle"].empty());
+  EXPECT_EQ(parts["handle"].size(), 4u);
   EXPECT_FALSE(call("set_opening_fittings", {{"host", south}, {"fitting", {{"type", "sliding_double"}, {"sash", 5}}}}).value("ok", true));
 }
 

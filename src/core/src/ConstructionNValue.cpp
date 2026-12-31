@@ -2,6 +2,7 @@
 // 「改正建築基準法 ２階建ての木造一戸建て住宅（軸組構法）等の確認申請・審査マニュアル」(2024年11月 第3版) gives
 // it on pp.100-102 (図3-19, 表3-14), with its 正誤表 (2024-11-27: the formulas on p.101).
 #include "sbr/ConstructionWall.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/ConstructionFrame.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -297,7 +298,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
       if (kind == o.attributes.end() || o.shape.IsNull()) continue;
       if (floorOfLayer(o.layer) == 2) secondFrame = true;
       if (kind->second == "column" || kind->second == "through_column") {
-        const Bnd_Box b = d.worldBounds(o);
+        const Bnd_Box b = construction::lineBounds(d, o);
         if (b.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
         b.Get(x0, y0, z0, x1, y1, z1);
@@ -719,7 +720,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         }
         if (!any) {  // no bearing wall at this column: not one the N value is asked of
           // Lane housefix2: told apart, with what is put at its ends (OtherColumns.h): its joint is under 令第47条.
-          json other{{"floor", row["floor"]}, {"floor_id", row["floor_id"]}, {"number", row["number"]}, {"at", row["at"]}, {"column", key}};
+          json other{{"floor", row["floor"]}, {"floor_id", row["floor_id"]}, {"storey", f}, {"number", row["number"]}, {"at", row["at"]}, {"column", key}};
           json put = json::object();
           const bool passes = key.find("通し柱") != std::string::npos;
           for (const char* end : {"head", "foot"}) {
@@ -860,6 +861,10 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
                     "H は壁量の計算の壁の横架材の上端間の高さ（3.2 m 以下は 2.7 m）。",
                     "出隅は各階の壁で囲まれた範囲から判定（柱のまわり4方向のうち内側が1方向だけの柱。L字などの平面も）。壁で囲まれていない所は壁量の計算の平面の範囲（長方形）の角。",
                     "金物の製品は選んでいない。告示1460号 表三の接合方法と同等以上の金物（Zマーク金物・同等認定金物等）を使う。"};
+    if (const std::string off = panelContactNote(report, "", "", true); !off.empty()) {  // lane outerface1: the 面材 whose ratios are taken above
+      out["notes"].insert(out["notes"].begin(), off);
+      out["panel_contact_notices"] = report.at("panel_contact_notices");
+    }
     return R(out.dump());
   } catch (const std::exception& e) {
     return R::failure(std::string("N値計算：") + e.what());

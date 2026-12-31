@@ -20,6 +20,8 @@ struct JoineryElevationSheet {
   std::vector<std::string> marks;  // on it
 };
 inline constexpr const char* kJoineryElevationTitle = "建具の姿図";
+// Lane sashshape1: one opening's front as that sheet has it (mm, its lower left corner at 0, 0), for a drawing at 1:`scale`.
+std::vector<draw::Item> joineryFront(const Document& document, const OpeningRow& row, double scale);
 std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& document, const std::string& paper = "A3");
 
 // Lane drawreview5: an opening's 品番 for the 建具表 and the 建具の姿図 alike: the one given, else the catalog product's chosen for it.

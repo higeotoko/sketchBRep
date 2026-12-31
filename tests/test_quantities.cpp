@@ -449,7 +449,7 @@ TEST_F(Quantities, StructuralSpecTableTakesTheGivenSpecifications) {
   table = doc::structuralSpecTable(m.document());
   EXPECT_EQ(table.rows[0][1], "ガルバリウム鋼板 立平葺き");
   EXPECT_EQ(table.rows[0][3], "入力済み");
-  EXPECT_EQ(table.rows[4][3], "入力済み");
+  EXPECT_EQ(table.rows[4][3], "未入力");  // (lane structfix1: the notice names the metals; 継手の形・仕口の形 stay open, as the 構造詳細図 says)
   EXPECT_EQ(table.rows[5][3], "未入力");
   Document restored;
   ASSERT_TRUE(deserializeDocument(serializeDocument(m.document()), restored));

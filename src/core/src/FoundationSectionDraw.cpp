@@ -45,15 +45,16 @@ std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop,
     const double dia = std::round((std::min(x1 - x0, y1 - y0) - gap) * 10) / 10;
     if (dia < 4 || dia > 60 || z0 > stemTop || z1 < stemTop) continue;  // (another storey's, or not a bolt's shape)
     // Where it is and its diameter are the model's; its embedment and washer are what the joints' details have (given, or the
-    // usual example said to be one): the model's rod is a stand-in.
+    // usual example said to be one): a frame made before lane jointdraw2 has a stand-in's rod.
     namespace hw = draw::hardware;
     const AnchorSpec spec = anchorSpecOf(document);
     AnchorBolt bolt;
     bolt.dia = dia, bolt.low = z0 + gap / 2;
     bolt.washerThick = spec.washerThick, bolt.washerWide = spec.washerWide, bolt.washer = spec.washerWords();
     if (spec.sillEmbedGiven || std::abs(dia - 12) < 1.5) bolt.low = stemTop - spec.sillEmbed, bolt.embed = spec.sillEmbedWords();
-    const double needed = seat - bolt.low + spec.washerThick + hw::nutHeight(dia) + 3, sold = hw::anchorLength(dia, needed);
-    bolt.high = bolt.low + (sold > 0 ? sold : needed + 10);
+    AnchorSpec own = spec;
+    own.sillEmbed = stemTop - bolt.low;
+    bolt.high = bolt.low + sillAnchorRod(own, seat - stemTop, dia).length;
     return bolt;
   }
   return std::nullopt;
@@ -199,12 +200,12 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
   if (p.mat) name(c + p.right - ink.paper(3), p.base - p.thick * 0.5, parts.baseName);
   else name(c + p.footing / 2 - ink.paper(1.5), p.base - std::min(p.thick * 0.2, 30.0), parts.baseName);
 
-  if (parts.insulation > 0) {
+  // Lane structfix1: the insulation is the outer stems', as the ranges' plan and the sections have it: none on an inner one.
+  if (parts.insulation > 0 && p.outer()) {
     // (a foundation's insulation is in boards, unless its words say fibre)
     const Mark material = parts.insulationName.find("ウール") != std::string::npos ? Mark::Fibre : Mark::Board;
     const auto band = [&](double u0, double from) { ink.body(box(u0, from, u0 + parts.insulation, p.top), material, {}, 0.25); };
-    if (!parts.insulationOutside) band(c + half, p.base);
-    if (parts.insulationOutside ? p.outer() || !p.mat : !p.outer()) band(c - half - parts.insulation, p.base);
+    band(parts.insulationOutside ? c - half - parts.insulation : c + half, p.base);
     name(parts.insulationOutside ? c - half - parts.insulation / 2 : c + half + parts.insulation * 0.6, p.base + (p.top - p.base) * 0.36, parts.insulationName);
   }
   if (!p.mat && parts.damp > 0) {
@@ -215,7 +216,7 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
       ink.body(l, Mark::PlainConcrete, {1}, 0.35);
       ink.groundMark({from, v0}, {to, v0});
     };
-    const double inside = parts.insulation > 0 && !parts.insulationOutside ? parts.insulation : 0;
+    const double inside = parts.insulation > 0 && p.outer() && !parts.insulationOutside ? parts.insulation : 0;
     slab(c + half + inside, c + p.right);
     if (!p.outer()) slab(c - half - inside, c - p.left);
     name(c + p.right - ink.paper(4), (v0 + v1) / 2, parts.dampName);

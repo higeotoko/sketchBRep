@@ -1845,7 +1845,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
 namespace {
 // The frame and the title block (bottom right, 4 rows), in sheet units (paper mm x s).
 void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec& spec, const std::string& title, double s,
-                   bool scaled = true) {
+                   bool scaled = true, double second = 0.0) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
     Item border;
     border.kind = Item::Kind::Polyline;
@@ -1870,6 +1870,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
     items.push_back(line(Pen::TitleBlock, P(xMidLabel + label, ty0), P(xMidLabel + label, ty0 + 2 * row)));
     char scaleRow[48];
     std::snprintf(scaleRow, sizeof scaleRow, "1:%g (%s)", s, paper->name);
+    if (second > 0) std::snprintf(scaleRow, sizeof scaleRow, "1:%g・1:%g (%s)", s, second, paper->name);  // lane partshape1
     // Lane hdraw (例題H の最後の比べ #16): a sheet of tables (the cover, the outline, the lists) has no scale: its paper only.
     if (!scaled) std::snprintf(scaleRow, sizeof scaleRow, "— (%s)", paper->name);
     struct Cell {
@@ -4615,6 +4616,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const std::string title = view.spec.title.empty() ? spec.title.drawing : view.spec.title;
   char scaleText[32];
   std::snprintf(scaleText, sizeof scaleText, view.notToScale ? "縮尺なし" : "S=1:%g", s);
+  if (view.secondScale > 0) std::snprintf(scaleText, sizeof scaleText, "S=1:%g・1:%g", s, view.secondScale);  // lane partshape1
   const double captionGap = 9.0 * s;
   const std::string caption = spec.compactDiagram ? title
       : title.empty() ? std::string(scaleText) : title + "  " + scaleText;
@@ -4688,7 +4690,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   Sheet sheet;
   if (crowded) sheet.notes.push_back("部材符号が混み合っています。縮尺・タグ・符号の表示を調整します");
   sheet.scale = s;
-  sheet.notToScale = view.notToScale;  // lane sheets3 (N-8)
+  sheet.notToScale = view.notToScale, sheet.secondScale = view.secondScale;  // lane sheets3 (N-8), partshape1
   for (const Paper& p : kPapers) {
     if (spec.paper != "auto" && spec.paper != p.name) continue;
     double x0, y0, x1, y1;
@@ -4853,7 +4855,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s, view.spec.mep && view.spec.workInFull ? 0.5 : 2.0);  // lane draftfix2
   if (frame && !spec.compactDiagram && view.spec.mep && view.spec.workInFull) captionBesideLegend(items, drawingEnd - 1, legendFirst, paper, s);  // lane sitefix2
   const std::size_t legendEnd = items.size();
-  if (frame) frameAndTitle(items, paper, spec, title, s, !view.notToScale);
+  if (frame) frameAndTitle(items, paper, spec, title, s, !view.notToScale, view.secondScale);
   if (framing && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
     double noteY = framingLegend || overTitle ? kMargin + kTitleH + 3 : kMargin + 4;
@@ -5656,7 +5658,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   const double belowW = std::max(dW, colW), belowH = dH + gap + colH;
   Sheet sheet;
   sheet.scale = s;
-  sheet.notToScale = view.notToScale;  // lane sheets3 (N-8)
+  sheet.notToScale = view.notToScale, sheet.secondScale = view.secondScale;  // lane sheets3 (N-8), partshape1
   for (const std::string& n : drawn->notes) sheet.notes.push_back(n);
   const Paper* paper = nullptr;
   bool below = false;
@@ -5716,7 +5718,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
        framingMarks(view.symbols) ||  // lane structdraw (A-5)
        view.symbols.count("sloped_beam")))  // lane nobori3
     appendLegend(items, paper, s, {}, view.symbols, false, view.symbolSizes);  // docs/364
-  if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s, !view.notToScale);
+  if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s, !view.notToScale, view.secondScale);
   finishWords(items, sheetName, "cell", spec, s);  // lane f6
   sheet.items = std::move(items);
   return sheet;

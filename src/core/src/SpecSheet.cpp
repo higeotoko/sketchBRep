@@ -12,6 +12,7 @@
 #include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/WoodJoints.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"  // lane housefix2
 #include "sbr/doc/EnergyDocuments.h"
@@ -243,7 +244,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
   for (const auto& line : construction::roofPartLines(document))  // lane roofux1fix
     if (construction::materialWithPart(line.role)) w.row(line.name, line.words, {"小屋伏図", "矩計図"});
   w.row("軸組の構造方法", specs.frameMethod, {"耐力壁仕様一覧", "仕様表"});
-  w.row("継手・仕口", specs.joints, {"使用金物一覧", "仕様表"});
+  w.row("継手・仕口", specs.joints.empty() ? specs.joints : jointFormWords(document).content, {"使用金物一覧", "仕様表"});
   // Lane drawreview7: with no words given, the model's ties as the 仕様表 and the 接合金物の一覧 say them.
   if (const auto ties = rafterTieRows(document); specs.rafterTie.empty() && !ties.empty())
     w.row("垂木と軒桁の留め付け", ties[0][1] + " " + ties[0][2] + "（" + ties[0][3] + "）", {"接合金物の一覧"});

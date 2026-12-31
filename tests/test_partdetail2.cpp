@@ -21,7 +21,7 @@ using nlohmann::json;
 namespace {
 constexpr double M = 910;
 const std::string kBalcony = "部分詳細図（バルコニーまわり）", kStair = "部分詳細図（階段）", kSides = "部分詳細図（階段の側板と手すり）",
-                  kStep = "部分詳細図（上がり框・土間）", kRoof = "部分詳細図（屋上まわり）";
+                  kStep = "部分詳細図（玄関まわり）", kRoof = "部分詳細図（屋上まわり）";
 
 struct PartDetail2 : testing::Test {
   Modeler m;
@@ -81,6 +81,11 @@ struct PartDetail2 : testing::Test {
     for (const auto& x : d.view.dimensions) out += x.text + "\n";
     return out;
   }
+  // What was not given is drawn as usual, and the notes say so once.
+  static bool toldOnce(const PartialDetail& d) {
+    const auto& n = d.view.calculationNotes;
+    return std::count_if(n.begin(), n.end(), [](const std::string& x) { return has(x, "標準の納まりで描いた所"); }) == 1;
+  }
   static std::string cell(const PartialDetail& d, const std::string& head) {
     for (const auto& r : d.table.rows)
       if (r[0] == head) return r[1];
@@ -134,7 +139,7 @@ TEST_F(PartDetail2, TheInputsAreSetReadAndKept) {
   EXPECT_FALSE(refused("set_detail_inputs", {{"id", wall}, {"values", {{"tread_thickness", 30}}}}).empty());
 }
 
-// The stair: nothing given, no figure of a part is made up; given, they are on the drawings and the table.
+// The stair: nothing given, the usual construction with no figure made up, told once; given, they are on the drawings and the table.
 TEST_F(PartDetail2, TheStairsPartsAreTheGivenOnes) {
   frame(2);
   const std::string id = stair();
@@ -142,15 +147,15 @@ TEST_F(PartDetail2, TheStairsPartsAreTheGivenOnes) {
   ASSERT_TRUE(d);
   fits(*d);
   std::string w = words(*d);
-  EXPECT_TRUE(has(w, "踏板 厚 未入力　材 未入力")) << w;
-  EXPECT_TRUE(has(w, "側板 厚 未入力")) << w;
+  EXPECT_TRUE(has(w, "踏板") && has(w, "側板") && has(w, "上り始めの下の受け材") && toldOnce(*d)) << w;
+  EXPECT_FALSE(has(w, "未入力") || has(w, "踏板 厚") || has(w, "側板 厚")) << w;
   EXPECT_TRUE(has(w, "床小梁")) << "the beam it lands on: " << w;
   d = find(kSides);
   ASSERT_TRUE(d);
   fits(*d);
   w = words(*d);
-  EXPECT_TRUE(has(w, "手すりの受け 未入力") || has(w, "手すりの支え 未入力")) << w;
-  EXPECT_TRUE(has(w, "側板の内々 未入力")) << w;
+  EXPECT_TRUE(has(w, "手すりの受け 金物") || has(w, "手すりの支えは要確認")) << w;
+  EXPECT_FALSE(has(w, "未入力") || has(w, "側板の内々")) << w;
   EXPECT_TRUE(has(w, "階段の幅 800")) << w;
   ok("set_detail_inputs", {{"id", id}, {"values", {{"tread_thickness", 33}, {"tread_material", "架空材"}, {"riser_board", "yes"}, {"riser_thickness", 6}, {"stringer_thickness", 38},
                                                    {"tread_housing", 13}, {"handrail_bracket", "架空の受け"}, {"bracket_pitch", 750}, {"foot_support", "架空の受け材"}}}});
@@ -190,7 +195,6 @@ TEST_F(PartDetail2, AStairThatTurnsHasItsSideBoardToo) {
   ASSERT_TRUE(d);
   fits(*d);
   const std::string w = words(*d);
-  EXPECT_TRUE(has(w, "側板 厚 未入力")) << w;
   EXPECT_TRUE(has(w, "側板の上の端")) << w;
   d = find(kSides);  // (the upper flight's board is not taken for this one's: it would run off the paper)
   ASSERT_TRUE(d);
@@ -204,11 +208,12 @@ TEST_F(PartDetail2, TheStepAndItsPlatform) {
   const std::string id = entrance();
   const auto* d = find(kStep);
   ASSERT_TRUE(d);
-  EXPECT_EQ(d->scale, 5.0);
+  EXPECT_EQ(d->scale, 5.0) << "no door there: the step alone";
   fits(*d);
   std::string w = words(*d);
   EXPECT_TRUE(has(w, "コンクリートまで 180")) << w;
-  EXPECT_TRUE(has(w, "仕上げまで 未入力")) << w;
+  EXPECT_FALSE(has(w, "仕上げまで") || has(w, "材 未入力") || has(w, "留め方 未入力")) << w;
+  EXPECT_TRUE(has(w, "幕板の受け木") && toldOnce(*d)) << w;
   EXPECT_TRUE(has(w, "土間コンクリート 厚 150")) << w;
   ok("set_detail_inputs", {{"id", id}, {"values", {{"step_material", "架空材"}, {"doma_finish_thickness", 10}, {"doma_bed_thickness", 30}}}});
   w = words(*find(kStep));
@@ -243,10 +248,13 @@ TEST_F(PartDetail2, TheBalconysWaterproofingAndRailing) {
     ASSERT_TRUE(d);
     fits(*d);
     std::string w = words(*d);
-    EXPECT_TRUE(has(w, "水勾配 未入力")) << w;
-    EXPECT_TRUE(has(w, "防水の立上り（建具の下） 未入力")) << w;
-    EXPECT_TRUE(has(w, std::string(rail) == "wall" ? "笠木 未入力" : "手すりの取付け 未入力")) << w;
-    EXPECT_EQ(cell(*d, "水勾配"), "未入力");
+    // Lane sashshape1: what is not given is drawn in the usual way, told once in the notes, and is no row of 「未入力」.
+    EXPECT_TRUE(has(w, "水勾配 1/50 以上")) << w;
+    EXPECT_TRUE(has(w, "防水の立上り（建具の下） 120 以上")) << w;
+    EXPECT_TRUE(has(w, std::string(rail) == "wall" ? "笠木 アルミ" : "ボルトで先の桁に")) << w;
+    EXPECT_TRUE(toldOnce(*d) && has(w, "竪樋へ")) << w;
+    EXPECT_FALSE(has(w, "未入力")) << w;
+    EXPECT_EQ(cell(*d, "水勾配"), "(none)");
     ok("set_detail_inputs", {{"id", id}, {"values", {{"slope", 50}, {"slope_to", "out"}, {"upstand_opening", 110}, {"upstand_wall", 250}, {"coping_material", "架空の笠木"}, {"rail_fixing", "架空のボルト"}}}});
     d = find(kBalcony);
     w = words(*d);
@@ -287,7 +295,8 @@ TEST_F(PartDetail2, TheRoofDeck) {
   EXPECT_TRUE(has(w, "架空のドレン")) << w;
   EXPECT_TRUE(has(w, "水勾配 1/50")) << w;
   EXPECT_TRUE(has(w, "床から 220")) << w;
-  EXPECT_TRUE(has(w, "笠木 未入力")) << w;
+  EXPECT_TRUE(has(w, "笠木 アルミ")) << w;
+  EXPECT_TRUE(has(w, "サッシの下枠")) << w;  // the door's own sash stands there, as on the balcony's sheet
 }
 
 // The construction set alone has them.
@@ -315,8 +324,8 @@ TEST_F(PartDetail2, AHandrailAndItsWall) {
   const std::string id = stair();
   std::string w = words(*find(kStair)) + words(*find(kSides));
   EXPECT_FALSE(has(w, "径 35")) << "a size nobody gave: " << w;
-  EXPECT_TRUE(has(w, "手すり 径 未入力")) << w;
-  EXPECT_FALSE(has(w, "手すりの受け 未入力")) << "a bracket in the air: " << w;
+  EXPECT_FALSE(has(w, "手すり 径") || has(w, "未入力")) << w;
+  EXPECT_FALSE(has(w, "手すりの受け")) << "a bracket in the air: " << w;
   EXPECT_TRUE(has(w, "この側に壁が無い")) << w;
   ok("create_wall", {{"points", json::array({{200, 3 * M + 470}, {3700, 3 * M + 470}})}, {"type", "interior_board"}, {"height", 2 * 2700}, {"base", fl}});
   ok("create_wall", {{"points", json::array({{200, 3 * M - 470}, {3700, 3 * M - 470}})}, {"type", "interior_board"}, {"height", 2 * 2700}, {"base", fl}});
@@ -324,7 +333,7 @@ TEST_F(PartDetail2, AHandrailAndItsWall) {
   const auto* d = find(kStair);
   w = words(*d);
   EXPECT_TRUE(has(w, "手すり 径 32")) << w;
-  EXPECT_TRUE(has(w, "手すりの受け 未入力")) << w;
+  EXPECT_TRUE(has(w, "手すりの受け 金物")) << w;
   EXPECT_FALSE(has(w, "この側に壁が無い")) << w;
   EXPECT_TRUE(has(cell(*d, "手すり"), "径 32")) << cell(*d, "手すり");
   EXPECT_FALSE(has(cell(*d, "手すり"), "径 未入力")) << cell(*d, "手すり");
@@ -342,10 +351,9 @@ TEST_F(PartDetail2, TheRoomUnderAnOpeningIsToldAsItIs) {
     const auto* d = find(kBalcony);
     ASSERT_TRUE(d);
     const std::string is = cell(*d, "防水の立上り（建具の下）");
-    EXPECT_TRUE(has(is, "未入力")) << is;
     if (said.empty()) EXPECT_FALSE(has(is, "足りない")) << is;
     else EXPECT_TRUE(has(is, said)) << is;
-    EXPECT_EQ(has(words(*d), "足りない"), !said.empty());
+    EXPECT_EQ(has(words(*d), "（今は "), !said.empty()) << "beside the name of the upstand, what there is";
   }
 }
 

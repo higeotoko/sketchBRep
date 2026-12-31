@@ -1,6 +1,7 @@
 #include "CheckMemo.h"  // lane bwspeed
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionFrame.h"
+#include "sbr/FrameLine.h"  // lane outerface1
 #include "sbr/Codec.h"
 #include "sbr/KernelError.h"
 #include "sbr/geom/Measure.h"
@@ -116,6 +117,7 @@ Member member(const Object& o,const Document& d,const std::vector<Bnd_Box>& gird
   }
   const auto shape=d.worldShape(o);if(shape.IsNull()) {out.reason="実形状がありません";return out;}
   out.bounds=geom::exactBounds(shape);if(out.bounds.IsVoid()) {out.reason="実形状がありません";return out;}
+  if(o.attributes.count("member_anchor_side")) out.bounds=out.bounds.Transformed(toLine(d,o));  // lane outerface1: the spans and loads by its line
   out.low=out.bounds.CornerMin().Z();out.high=out.bounds.CornerMax().Z();
   std::vector<double> notches;  // lane rebarloft: the bottoms of the 人通口 cut from the top
   if(out.role=="foundation_stem") {

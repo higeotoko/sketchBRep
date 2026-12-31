@@ -258,6 +258,9 @@ TEST_F(JointSize1, ThePlansTheFiguresAndTheTableAgree) {
         EXPECT_TRUE(has(table[k][1], alike.size() == 1 ? "（" + n + " か所）" : "うち " + n + " か所")) << table[k][1];
       }
       const std::string& told = plans.at(group);
+      if (std::any_of(places.begin(), places.end(), [](const auto& p) { return p.kind.words.empty(); })) {
+        EXPECT_TRUE(has(doc::openJointForms(m.document()), "継手の形"));
+      }
       ASSERT_FALSE(told.empty());
       for (const auto& [words, n] : kinds) {
         EXPECT_TRUE(has(told, !words.empty() ? words : group == "beam_splice" ? "継手の形・上木と下木の別は 未入力" : "継手の形は 未入力")) << told;

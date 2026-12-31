@@ -297,7 +297,7 @@ std::string floorBoardsOf(const Document& document, const Object& slab) {
   std::string words = "床下地合板（架構）", kind;
   for (const auto& given : Modeler::structuralMaterialsOf(document))
     if (given.role == "floor_sheathing") kind = given.material + (given.grade.empty() ? "" : " " + given.grade);
-  return words + (kind.empty() ? "（種類 未入力）" : "：" + kind) + " " + figure(*top - lo.Z()) + (over > 0.6 ? "＋FL までの仕上げ " + figure(over) : std::string());
+  return words + (kind.empty() ? std::string() : "：" + kind) + " " + figure(*top - lo.Z()) + (over > 0.6 ? "＋FL までの仕上げ " + figure(over) : std::string());
 }
 
 BuildUps buildUps(const Document& document) {  // lane perf7: worked out once while the model stays

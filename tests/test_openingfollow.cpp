@@ -100,6 +100,16 @@ TEST_F(OpeningFollowTest, TheWindowTakesItsFrameAlongInOneStep) {
 
 TEST_F(OpeningFollowTest, WhatIsMovedIsNoHandEditAndTheFrameMadeAgainIsTheSame) {
   house("h");
+  // Lane roughopen1: the frame of the file was made with the timbers on the opening itself (内のり); made again first, by the
+  // rule of now, so that what follows and what is made again are one rule's.
+  const auto remake = [&] {
+    ObjectId frame;
+    for (const auto& o : m.document().objects())
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frame = o.id;
+    return m.generateFrame(json{{"replace", frame}, {"inputs", json::object()}}.dump());
+  };
+  const auto first = remake();
+  ASSERT_TRUE(first) << first.error();
   ASSERT_TRUE(move(window(), 455));
   std::map<std::string, std::string> mine;
   const auto places = [&] {
@@ -116,13 +126,39 @@ TEST_F(OpeningFollowTest, WhatIsMovedIsNoHandEditAndTheFrameMadeAgainIsTheSame) 
     return out;
   };
   const auto followedPlaces = places();
+  // (refused with "edited by hand" were a part moved here taken for one)
+  const auto again = remake();
+  ASSERT_TRUE(again) << again.error();
+  EXPECT_EQ(places(), followedPlaces);
+}
+
+// Lane roughopen1: a column of the grid lines that was the window's side, 107.5 off its edge (1,500 in a bay of 1,820), goes along as
+// the window's own post: 25 off the edge, not those 107.5; back on its grid line when the window comes back.
+TEST_F(OpeningFollowTest, AGridColumnThatWasTheSideGoesToTheEdge) {
+  house("h");
   ObjectId frame;
   for (const auto& o : m.document().objects())
     if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frame = o.id;
-  // (refused with "edited by hand" were a part moved here taken for one)
-  const auto again = m.generateFrame(json{{"replace", frame}, {"inputs", json::object()}}.dump());
-  ASSERT_TRUE(again) << again.error();
-  EXPECT_EQ(places(), followedPlaces);
+  ASSERT_TRUE(m.generateFrame(json{{"replace", frame}, {"inputs", json::object()}}.dump()));
+  const auto w = window();
+  ASSERT_NEAR(w.width, 1500, 0.1);
+  // The nearest column's face on the right of a place on the window's wall, at the window's height.
+  const auto face = [&](double from) {
+    double best = 1e9;
+    for (const auto& o : m.document().objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || (kind->second != "column" && kind->second != "through_column") || o.shape.IsNull()) continue;
+      const auto lo = box(o.id).CornerMin(), hi = box(o.id).CornerMax();
+      if (std::abs((lo.Y() + hi.Y()) / 2) < 5 && lo.Z() < w.center.Z() && hi.Z() > w.center.Z() && lo.X() > from) best = std::min(best, lo.X());
+    }
+    return best;
+  };
+  const double grid = face(w.center.X());
+  EXPECT_NEAR(grid, 2730 - 52.5, 0.6);
+  ASSERT_TRUE(move(w, 455));
+  EXPECT_NEAR(face(w.center.X() + 455), w.center.X() + 455 + 750 + 25, 0.6);
+  ASSERT_TRUE(move(w, -455));
+  EXPECT_NEAR(face(w.center.X()), grid, 0.6);
 }
 
 TEST_F(OpeningFollowTest, ThereAndBackIsWhereItWas) {

@@ -30,6 +30,7 @@
 #include "sbr/ConvexOverlap.h"
 #include "sbr/FrameBraces.h"
 #include "sbr/FrameJoints.h"
+#include "sbr/PanelContact.h"  // lane outerface1
 #include "sbr/KernelError.h"
 
 namespace sbr::construction {
@@ -47,6 +48,8 @@ const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01",
                                          "BRC-03",
                                          // lane facepanel (M-7): the 面材's joints and edges (告示1100号 第一第二号)
                                          "PNL-01", "PNL-02",
+                                         // lane outerface1: the sheets against the faces of the timbers
+                                         "PNL-03",
                                          // lane sway1: the 小屋組's 振れ止め (令46条3項・平28国交告691号 第三号ホ)
                                          "SWAY-01"};
 std::string attr(const Object& o, const std::string& key) {
@@ -2140,6 +2143,37 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
         else
           emit("PNL-02", targets, "pass", "panel_edges_on_horizontals",
                "面材の耐力壁 " + wall + " の横の継ぎ目と上下の端は、土台・胴差・梁・桁・受け材の上にあります（形の確かめ）", m2, noticeRequired);
+      }
+    }
+    // Lane outerface1: PNL-03: each wall's sheets against the faces of the columns, studs and 横架材 they are nailed to (告示1100号
+    // 第一 第一号・第二号). From the solids. A distance: not_evaluated (要確認), the wall counted as before.
+    if (anyPanel && wanted.count("PNL-03")) {
+      stop();
+      std::map<std::string, std::vector<std::string>> sheetsOf;
+      std::map<std::string, std::vector<PanelGap>> off;
+      for (const auto& p : members)
+        if (p.role == "wall_panel" && p.selected) sheetsOf[attr(*p.object, "bearing_wall").empty() ? p.object->id : attr(*p.object, "bearing_wall")].push_back(p.object->id);
+      for (auto& g : panelGaps(d, scope)) off[g.wall.empty() ? g.sheet : g.wall].push_back(g);
+      const json asked = {{"law", kPanelContactBasis}, {"source", "https://www.mlit.go.jp/jutakukentiku/build/content/001753395.pdf p.3"}, {"checked_on", "2026-12-31"}, {"gap_mm", 0}};
+      for (const auto& [wall, sheets] : sheetsOf) {
+        const auto& gaps = off[wall];
+        std::vector<std::string> targets = sheets;
+        json measured = {{"sheets", sheets.size()}, {"unit", "mm"}, {"gaps", json::array()}};
+        std::set<std::string> told;
+        double most = 0;
+        for (const auto& g : gaps) {
+          most = std::max(most, g.gap);
+          if (!told.insert(g.member).second) continue;
+          targets.push_back(g.member);
+          measured["gaps"].push_back({{"member", g.member}, {"role", g.role}, {"gap_mm", std::round(g.gap * 100) / 100}});
+        }
+        measured["max_gap_mm"] = std::round(most * 100) / 100;
+        if (gaps.empty())
+          emit("PNL-03", targets, "pass", "panel_on_timber_faces", "面材の耐力壁 " + wall + " の面材は、掛かる柱・間柱・横架材の面に付いています（形の確かめ。くぎは未評価）", measured, asked);
+        else
+          emit("PNL-03", targets, "not_evaluated", "panel_off_timber",
+               "要確認：面材の耐力壁 " + wall + " の面材の裏が" + panelGapWords(gaps) + "離れています（告示1100号 第一：柱・間柱と横架材の片面に打ち付けた壁）。壁量の数え方は変えていません。" + panelGapRemedy(),
+               measured, asked);
       }
     }
     emit("LAT-03", {}, "not_evaluated", "joint_match_not_implemented",

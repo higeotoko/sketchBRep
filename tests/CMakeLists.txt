@@ -2,6 +2,7 @@ find_package(GTest REQUIRED)
 include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a display of its own
 
 add_executable(sbr_core_tests
+  test_structfix1.cpp  # lane structfix1 (docs/lanes/structfix1.md)
   test_permitread2.cpp  # lane permitread2 (docs/lanes/permitread2.md)
   test_guispeed1.cpp  # lane guispeed1 (docs/lanes/guispeed1.md)
   test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
@@ -392,8 +393,12 @@ add_executable(sbr_core_tests
   test_elevparts1.cpp  # docs/lanes/elevparts1.md
   test_drawfix2b.cpp  # docs/lanes/drawfix2.md
   test_drawfix3.cpp  # docs/lanes/drawfix3.md
+  test_sashshape1.cpp  # docs/lanes/sashshape1.md
+  test_sashmodel1.cpp  # docs/lanes/sashmodel1.md
   test_codereview17.cpp  # docs/lanes/codereview17.md
   test_drawfix4.cpp  # docs/lanes/drawfix4.md
+  test_roughopen1.cpp  # docs/lanes/roughopen1.md
+  test_outerface1.cpp  # docs/lanes/outerface1.md
   test_worklist1.cpp  # docs/lanes/worklist1.md
   test_detailrest3.cpp  # docs/lanes/detailrest3.md
   test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md
@@ -979,8 +984,10 @@ if(SBR_BUILD_APP)
   set_target_properties(sbr_uiwin1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uiwin1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   target_compile_definitions(sbr_uiwin1_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-  add_test(NAME gui_uiwin1 COMMAND sbr_uiwin1_gui_tests)
-  set_tests_properties(gui_uiwin1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  foreach(part 1 2)  # lane structfix1: longer than Qt lets one run on CI: two that run on their own (its main)
+    add_test(NAME gui_uiwin1_${part} COMMAND sbr_uiwin1_gui_tests)
+    set_tests_properties(gui_uiwin1_${part} PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA};SBR_UIWIN1_PART=${part}")
+  endforeach()
   add_executable(sbr_uiwin5_gui_tests test_uiwin5_gui.cpp)  # docs/lanes/uiwin5.md
   set_target_properties(sbr_uiwin5_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uiwin5_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
