@@ -1,6 +1,7 @@
 #include "sbr/ConstructionCheck.h"
 
 #include "CheckMemo.h"  // lane bwspeed
+#include "FlatSolid.h"  // lane calcspeed1
 
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepBndLib.hxx>
@@ -18,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <optional>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -75,6 +77,7 @@ struct Member {
   bool edited = false;
   bool selected = true;
   mutable std::optional<std::string> memoKey;  // lane bwspeed: its shape's key in CheckMemo.h, made once
+  mutable std::shared_ptr<const std::optional<FlatSolids>> flat;  // lane calcspeed1: its faces as polygons, made once
 };
 json point(const gp_Pnt& p) { return {p.X(), p.Y(), p.Z()}; }
 double xyDistance(const gp_Pnt& a, const gp_Pnt& b) { return std::hypot(a.X() - b.X(), a.Y() - b.Y()); }
@@ -86,6 +89,13 @@ bool includesPointNow(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
     if (distance.IsDone() && distance.Value() <= tol) return true;
   }
   return false;
+}
+// Lane calcspeed1: a timber of flat faces by plain arithmetic (FlatSolid.h); at the edge of the tolerance, or another shape, OCCT.
+bool includesPointNow(const Member& m, const gp_Pnt& p, double tol) {
+  if (!m.flat) m.flat = std::make_shared<const std::optional<FlatSolids>>(FlatSolids::of(m.shape));
+  if (*m.flat)
+    if (const auto sure = (*m.flat)->within(p, tol)) return *sure;
+  return includesPointNow(m.shape, p, tol);
 }
 // Lane bwspeed: the same answer, kept by the shape's content and placement and the point's and tolerance's numbers
 // (CheckMemo.h): a check after an edit asks OCCT again only about the members that changed.
@@ -99,7 +109,7 @@ bool includesPoint(const Member& m, const gp_Pnt& p, double tol) {
     key = memoKeyOf(m);
     if (!key.empty()) key += checkmemo::bits({p.X(), p.Y(), p.Z(), tol});
   }
-  return checkmemo::remember("inside", key, std::function<bool()>([&] { return includesPointNow(m.shape, p, tol); }));
+  return checkmemo::remember("inside", key, std::function<bool()>([&] { return includesPointNow(m, p, tol); }));
 }
 
 // Lane roofdraw (lane frame238b: the kind seat_on_support of checks.json clash_allowances, no longer an exclusion of
@@ -157,7 +167,6 @@ bool endStopsInside(const Member& m, const Member& o, const std::vector<gp_Pnt>&
   if (sine < 1e-3) return false;  // parallel: never an end connection
   const double reach = (diagonal(m) + diagonal(o)) / sine;
   for (const auto& [end, inward] : {std::pair{m.a, u}, std::pair{m.b, -u}}) {
-    if (!includesPoint(o, end, diagonal(m) / 2)) continue;
     bool local = true;
     for (const auto& q : shared) {
       const double s = gp_Vec(end, q).Dot(inward);
@@ -166,7 +175,7 @@ bool endStopsInside(const Member& m, const Member& o, const std::vector<gp_Pnt>&
         break;
       }
     }
-    if (local) return true;
+    if (local && includesPoint(o, end, diagonal(m) / 2)) return true;  // (lane calcspeed1: asked last, the heavier question)
   }
   return false;
 }
@@ -507,7 +516,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             if (at.X() < x0 - tol || at.X() > x1 + tol || at.Y() < y0 - tol || at.Y() > y1 + tol || at.Z() < z0 - tol ||
                 at.Z() > z1 + tol)
               continue;
-            if (includesPointNow(other.shape, at, tol)) lo = std::min(lo, s), hi = std::max(hi, s);
+            if (includesPointNow(other, at, tol)) lo = std::min(lo, s), hi = std::max(hi, s);
           }
           checkmemo::Shared o;
           o.volume = lo;  // the stretch along the line: from

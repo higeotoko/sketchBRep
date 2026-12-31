@@ -21,6 +21,7 @@ add_library(sbr_core STATIC
   src/ConstructionDiagnostics.cpp
   src/FrameBraces.cpp
   src/ConvexOverlap.cpp  # docs/lanes/frame238b.md
+  src/FlatSolid.cpp  # docs/lanes/calcspeed1.md
   src/FrameJoints.cpp  # lane frame238 (B)
   src/BearingWall.cpp  # lane bearingwall (M-5)
   src/WallFrame.cpp  # lane wallframe (M-6)
