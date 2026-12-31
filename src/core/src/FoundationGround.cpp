@@ -1013,7 +1013,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     const double edge = std::max(outer.reach(), sw / 2 + outside);
     const double namesOuter = U(56), namesInner = U(46), left = edge + U(40), innerLeft = U(20), gap = U(8);
     const double pitch = mat && rebar.is_object() && rebar.contains("slab") ? rebar.at("slab").value("pitch", 300.0) : 300.0;
-    double right = std::max(outer.reach(), sw / 2 + parts.insulation) + U(14), each = inner.reach() + (parts.insulationOutside ? 0 : parts.insulation) + U(12);
+    double right = std::max(outer.reach(), sw / 2 + parts.insulation) + U(14), each = inner.reach() + U(12);
     double spare = sheet - left - right - gap - namesOuter - (withInner ? U(3) + innerLeft + 2 * each + gap + namesInner : 0);
     if (spare < 0) {
       if (withInner) return std::nullopt;
@@ -1113,7 +1113,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       StemParts own = parts;
       own.stemName = "内部の立上り", own.baseName = "", own.dampName = "";
       if (std::abs(inner.top - top) > 0.5) own.sillW = own.sillD = own.packing = 0;  // (what fills the gap is not given)
-      if (parts.insulationOutside) own.insulation = 0;
+      own.insulation = 0;  // (the outer stems' alone)
       for (GroundLayer& l : own.layers) l.name.clear();
       made.innerBars = stemBars(inner, rebar, scale < 15);
       drawStem(ink, inner, made.innerBars, own, rebar, innerNames);

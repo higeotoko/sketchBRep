@@ -485,6 +485,7 @@ class Modeler {
   // text). One undo step.
   Status setSavedSelectionsText(const std::string& text);
   // docs/311: the structural specifications for the 構造詳細図 (ColumnCheck.h); empty takes them away.
+  // The generated frames' anchor bolts go with it (lane jointdraw2), in the same step; one edited by hand stays.
   Status setStructuralSpecs(const StructuralSpecs& specs);
   // docs/lanes/fire.md (A7-1・A8-7): the fire construction of the outer walls, eaves and roof and the kitchens'
   // finish method (FireEnvelope.h), kept with the structural specifications. One undo step.
@@ -1664,6 +1665,7 @@ class Modeler {
   // Timber recipe (docs/52 stage 2): shared parts, levels and layer groups,
   // committed as one command. Inputs / result use the CommandApi JSON form.
   Result<std::string> generateFrame(const std::string& argsJson);
+  void refitAnchorBolts(const StructuralSpecs& specs, Command& command) const;  // the solids of the bolts as `specs` say
   // Concrete strip-foundation planning geometry from existing sills; one undo.
   Result<std::string> generateFoundation(const std::string& argsJson);
   // Lane pile1 (docs/lanes/pile1.md): a foundation plan's piles (基礎ぐい: 小口径鋼管杭) put, moved, taken away and their

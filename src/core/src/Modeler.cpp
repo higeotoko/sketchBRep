@@ -5391,7 +5391,16 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
       before.is_object() && before.contains("fire"))
     j["fire"] = before.at("fire");
   const std::string text = j.dump();
-  editSettings(document_, history_, "Structural specifications", [&](PersistentSettings& p) { p.structuralSpecs = text; });
+  // Lane jointdraw2: the bolts' solids are the ones the drawings draw.
+  Command command{"Structural specifications", {}, {}, {}, {}};
+  const PersistentSettings before = PersistentSettings::of(document_.settings());
+  PersistentSettings after = before;
+  after.structuralSpecs = text;
+  if (after == before) return Status::success();
+  command.settings = SettingsDelta{before, after};
+  if (const StructuralSpecs was = structuralSpecsOf(document_); was.anchorEmbedMm != s.anchorEmbedMm || was.anchorWasher != s.anchorWasher)
+    refitAnchorBolts(s, command);
+  history_.execute(std::move(command));
   return Status::success();
 }
 
