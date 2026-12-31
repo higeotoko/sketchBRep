@@ -1193,8 +1193,8 @@ void WallQuantityDialog::refreshNow() {
         if (!row.contains("walls_left_out") &&  // lane wallpart1: named in the row's own reasons
             w.at("floor") == row.at("floor") && w.at("direction") == row.at("direction") && !w.at("reasons").empty())
           status += " " + display(w.at("id")) + ": " + reasons(w.at("reasons"));
-      if (const std::string off = construction::panelContactNote(report, row.value("floor", std::string()), row.value("direction", std::string())); !off.empty())
-        status += QStringLiteral(" ") + QString::fromStdString(off);  // lane outerface1
+      if (const std::string bare = construction::panelContactNote(report, row.value("floor", std::string()), row.value("direction", std::string())); !bare.empty())
+        status += QStringLiteral(" ") + QString::fromStdString(bare);  // lane outerface1
       for (const auto& notice : report.at("brace_notices"))  // lane gable1
         if (notice.at("floor") == row.at("floor") && notice.at("direction") == row.at("direction")) status += QStringLiteral(" ") + display(notice.at("text"));
       auto* judged = new QTableWidgetItem(status);

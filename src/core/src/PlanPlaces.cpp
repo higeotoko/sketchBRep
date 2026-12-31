@@ -1,5 +1,6 @@
 // Lane houses5: see PlanPlaces.h.
 #include "sbr/doc/PlanPlaces.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/doc/ExteriorDevices.h"  // lane exterior3
 
 #include <Bnd_Box.hxx>
@@ -132,7 +133,7 @@ std::vector<RoomColumn> columnsInRooms(const Document& document) {
       inputs[root->id] = manifest.is_object() ? manifest.value("inputs", json::object()) : json::object();
     }
     if (askedColumn(inputs.at(root->id), i, j, storey)) continue;
-    const Bnd_Box box = document.worldBounds(o);
+    const Bnd_Box box = construction::lineBounds(document, o);
     if (!box.IsVoid()) posts.push_back({&o, root->id, box});
   }
   std::vector<RoomColumn> out;
@@ -199,7 +200,7 @@ std::optional<double> deviceOffHouse(const Document& document, const Modeler::De
   };
   for (const Object& o : document.objects()) {
     if (attributeText(o, "kind") != "wall" || o.shape.IsNull()) continue;
-    const Bnd_Box b = document.worldBounds(o);
+    const Bnd_Box b = construction::lineBounds(document, o);
     if (!b.IsVoid()) add(b.CornerMin(), b.CornerMax());
   }
   if (x0 > x1) return std::nullopt;  // no house to be off

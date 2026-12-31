@@ -2,6 +2,7 @@
 // 「改正建築基準法 ２階建ての木造一戸建て住宅（軸組構法）等の確認申請・審査マニュアル」(2024年11月 第3版) gives
 // it on pp.100-102 (図3-19, 表3-14), with its 正誤表 (2024-11-27: the formulas on p.101).
 #include "sbr/ConstructionWall.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/ConstructionFrame.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -297,7 +298,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
       if (kind == o.attributes.end() || o.shape.IsNull()) continue;
       if (floorOfLayer(o.layer) == 2) secondFrame = true;
       if (kind->second == "column" || kind->second == "through_column") {
-        const Bnd_Box b = d.worldBounds(o);
+        const Bnd_Box b = construction::lineBounds(d, o);
         if (b.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
         b.Get(x0, y0, z0, x1, y1, z1);

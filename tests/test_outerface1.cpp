@@ -154,7 +154,7 @@ TEST_F(OuterFace, OneStepSetsTheOutlinesTimbersToTheColumnsFaces) {
            {"p1", "X1/Y1", "X3/Y1", 1}, {"p2", "X5/Y5", "X7/Y5", 1}, {"p3", "X1/Y3", "X1/Y5", 1}, {"p4", "X7/Y1", "X7/Y3", 1}, {"p5", "X1/Y1", "X3/Y1", 2}, {"p6", "X7/Y3", "X7/Y5", 2}})
     panel(id, from, to, storey);
   const int failsBefore = fails();
-  const json before = ok("check_wall_quantity");
+  const json before = ok("check_wall_quantity"), jointsBefore = ok("column_n_values"), beamsBefore = ok("check_beams");
   EXPECT_EQ(before.at("panel_contact_notices").size(), 4u);
   std::map<ObjectId, std::pair<gp_Pnt, gp_Pnt>> lines;
   std::map<ObjectId, Bnd_Box> columns;
@@ -198,6 +198,13 @@ TEST_F(OuterFace, OneStepSetsTheOutlinesTimbersToTheColumnsFaces) {
   const json after = ok("check_wall_quantity");
   EXPECT_TRUE(after.at("panel_contact_notices").empty()) << after.at("panel_contact_notices").dump().substr(0, 1500);
   for (std::size_t k = 0; k < before.at("rows").size(); ++k) EXPECT_EQ(after.at("rows")[k].at("existing_m"), before.at("rows")[k].at("existing_m"));
+  // the N values and the beams are worked out by the lines of the plan: the same
+  const json jointsAfter = ok("column_n_values"), beamsAfter = ok("check_beams");
+  EXPECT_GT(jointsBefore.at("columns").size(), 6u);
+  EXPECT_EQ(jointsAfter.at("columns"), jointsBefore.at("columns"));
+  ASSERT_EQ(beamsAfter.at("beams").size(), beamsBefore.at("beams").size());
+  for (std::size_t k = 0; k < beamsAfter.at("beams").size(); ++k)
+    EXPECT_EQ(beamsAfter.at("beams")[k].value("spans", json()), beamsBefore.at("beams")[k].value("spans", json())) << k;
   for (const auto& r : rule("PNL-03")) EXPECT_EQ(r.at("status"), "pass") << r.dump();
   for (const auto& r : rule("PNL-02")) EXPECT_EQ(r.at("status"), "pass") << r.dump();
   EXPECT_LE(fails(), failsBefore);

@@ -1,5 +1,6 @@
 // Lane beamcheck: see sbr/doc/BeamCheck.h.
 #include "sbr/doc/BeamCheck.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/LimitText.h"  // lane wallsafe1
 
 #include <algorithm>
@@ -71,7 +72,7 @@ struct Box {
 };
 std::optional<Box> boxOf(const Document& d, const Object& o) {
   if (o.shape.IsNull()) return std::nullopt;
-  const Bnd_Box b = d.worldBounds(o);
+  const Bnd_Box b = construction::lineBounds(d, o);
   if (b.IsVoid()) return std::nullopt;
   Box out{};
   b.Get(out.x0, out.y0, out.z0, out.x1, out.y1, out.z1);

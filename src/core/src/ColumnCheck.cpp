@@ -1,4 +1,5 @@
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include <Bnd_Box.hxx>
 #include <gp_Pnt.hxx>
 
@@ -46,7 +47,7 @@ std::vector<ColumnPart> columnParts(const Document& document) {
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || (kind->second != "rim_beam" && kind->second != "floor_beam") || o.shape.IsNull()) continue;
-    if (const Bnd_Box b = document.worldBounds(o); !b.IsVoid()) beams.push_back(b);
+    if (const Bnd_Box b = construction::lineBounds(document, o); !b.IsVoid()) beams.push_back(b);
   }
   const auto met = [&](double x, double y, double half, double floor) -> std::optional<std::pair<double, double>> {
     std::optional<std::pair<double, double>> out;  // the highest underside, the lowest top
@@ -525,7 +526,7 @@ AnchorSpec anchorSpecOf(const Document& document) {
   for (const Object& o : document.objects())
     if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "column" && !o.shape.IsNull()) {
       double x0, y0, z0, x1, y1, z1;
-      const Bnd_Box box = document.worldBounds(o);
+      const Bnd_Box box = construction::lineBounds(document, o);
       if (box.IsVoid()) continue;
       box.Get(x0, y0, z0, x1, y1, z1);
       const double gap = box.GetGap();

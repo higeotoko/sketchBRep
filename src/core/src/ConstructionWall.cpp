@@ -1,4 +1,5 @@
 #include "sbr/ConstructionWall.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/WallSupport.h"
 #include "sbr/doc/Loads.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane houses6b (C-5): the model's 最高の高さ
@@ -25,6 +26,7 @@
 #include <map>
 #include <optional>
 #include <ctime>
+#include <iterator>
 #include <iomanip>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -2064,7 +2066,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                   double balcony = 0;
                   for (const auto& o : d.objects())
                     if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "balcony" && !o.shape.IsNull()) {
-                      const Bnd_Box b = d.worldBounds(o);
+                      const Bnd_Box b = construction::lineBounds(d, o);
                       if (b.IsVoid()) continue;
                       double x0, y0, z0, x1, y1, z1;
                       b.Get(x0, y0, z0, x1, y1, z1);

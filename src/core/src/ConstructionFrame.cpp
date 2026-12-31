@@ -670,6 +670,15 @@ struct Piece {
   // Lane nobori1: parts cut away (a 登り梁's 水平切り over its supports, 鉛直切り at its ends), in the member's own
   // (along, up) plane from its axis line (geom::MemberCut). Part of its shared definition.
   std::vector<geom::MemberCut> cuts;
+  // Lane outerface1: which 横架材 a cut is the seat over, the member's direction in plan, and how the cut goes in the member's own plane
+  // for a millimetre of its run: a 桁 set to the columns' faces takes its seats with it.
+  struct Seat {
+    std::size_t cut;
+    std::string on;
+    double dx, dy;
+    std::array<double, 2> per;
+  };
+  std::vector<Seat> seats;
   // Lane nobori1: points told on the part (its attributes, "x,y,z" in world mm): a 登り梁's ends' tops.
   std::map<std::string, gp_Pnt> marks;
 };
@@ -5770,6 +5779,7 @@ struct Plan {
       return geom::MemberCut{local(t0, zlo), local(t1, zlo), local(t1, zhi), local(t0, zhi)};
     };
     std::vector<geom::MemberCut> cuts;
+    std::vector<Piece::Seat> seatedOn;
     if (plumbStart) cuts.push_back(box(tA - big, tStart, zt(tStart) - big, zt(tStart) + big));
     if (plumbEnd) cuts.push_back(box(tEnd, tEnd + big, zt(tEnd) - big, zt(tEnd) + big));
     static const std::set<std::string> bearers = {"eave_beam", "roof_beam", "purlin", "ridge", "rim_beam", "floor_beam"};
@@ -5822,9 +5832,14 @@ struct Plan {
         continue;
       }
       cuts.push_back(box(p0, p1, top - big, top));
+      {
+        const auto here = local(p0, top), next = local(p0 + 1, top);
+        seatedOn.push_back({cuts.size() - 1, q.key, dx, dy, {next[0] - here[0], next[1] - here[1]}});  // lane outerface1
+      }
       seats.push_back({{"member", key}, {"support", q.key}, {"role", q.role}, {"depth", std::round(deepest * 10) / 10}});
     }
     pieces[index].cuts = std::move(cuts);
+    pieces[index].seats = std::move(seatedOn);
     // What the read-back (sloped_beams, member_info) tells: the tops at its two cut ends (天端), its run and pitch.
     pieces[index].marks["low_end_top"] = gp_Pnt(ox + dx * tStart, oy + dy * tStart, zt(tStart));
     pieces[index].marks["high_end_top"] = gp_Pnt(ox + dx * tEnd, oy + dy * tEnd, zt(tEnd));
@@ -9658,6 +9673,13 @@ struct Plan {
       }
       (alongX ? p.shiftY : p.shiftX) = sign * by;
       moved(p, by);
+      for (auto& s : pieces)  // the 登り梁 seated on it
+        for (const auto& seat : s.seats) {
+          const double to = seat.dx * p.shiftX + seat.dy * p.shiftY;
+          if (seat.on != p.key || seat.cut >= s.cuts.size() || std::abs(to) < 1e-9) continue;
+          const double run = by * by / to;
+          for (auto& point : s.cuts[seat.cut]) point[0] += seat.per[0] * run, point[1] += seat.per[1] * run;
+        }
     }
     outerBeamNotes["offsets_mm"] = offsets;
     outerBeamNotes["column_half_mm"] = half;

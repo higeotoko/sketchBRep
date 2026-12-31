@@ -1,5 +1,6 @@
 // Lane energyfix (docs/lanes/energyfix.md, 3 and 4): see SheetAgreement.h.
 #include "sbr/doc/SheetAgreement.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/doc/VentOutlets.h"
 
 #include <algorithm>
@@ -229,7 +230,7 @@ std::vector<DeviceHoleIssue> deviceHoles(const Document& document, std::vector<D
   for (const Object& o : document.objects()) {
     const std::string kind = attr(o, "kind");
     if ((kind != "wall" && !kMembers.count(kind)) || o.shape.IsNull()) continue;  // (hidden ones too: they are in the way all the same, lane codereview4)
-    const Bnd_Box b = document.worldBounds(o);
+    const Bnd_Box b = construction::lineBounds(document, o);
     if (b.IsVoid()) continue;
     const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
     (kind == "wall" ? walls : members).push_back({o.id, kind, {lo.X(), lo.Y(), lo.Z()}, {hi.X(), hi.Y(), hi.Z()}});
