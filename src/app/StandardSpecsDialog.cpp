@@ -133,6 +133,12 @@ void MainWindow::showStandardSpecsDialog() {
     put->setText(tr("チェックした %1 件を入れる").arg(checked));
     put->setEnabled(checked > 0);
     const doc::StandardOpen* o = rowOf(tree->currentItem());
+    if (!o && tree->currentItem() && tree->currentItem()->data(What, Qt::UserRole + 1).isValid()) {  // (a usual shape: nothing to put in)
+      const QTreeWidgetItem* i = tree->currentItem();
+      const QString assumed = i->data(What, Qt::UserRole + 1).toString();
+      return detail->setText(QStringLiteral("<b>%1</b><br>%2<br>%3%4").arg(i->text(What).toHtmlEscaped(), i->text(Value).toHtmlEscaped(), i->text(Source).toHtmlEscaped(),
+                                                                          assumed.isEmpty() ? QString() : tr("<br>形は標準的な例（寸法の字は図に書かない）：%1").arg(assumed.toHtmlEscaped())));
+    }
     if (!o) return detail->setText(tr("行を選ぶと、ここに候補の全文・使えない候補の理由・法令の最低の値が出ます。"));
     QStringList lines{QStringLiteral("<b>") + q(o->what).toHtmlEscaped() + QStringLiteral("</b>") +
                       (o->where.empty() ? QString() : QStringLiteral("　") + joined(o->where, 12).toHtmlEscaped())};
@@ -266,6 +272,16 @@ void MainWindow::showStandardSpecsDialog() {
       }
     }
     tree->expandAll();
+    // Lane partshape1: what is drawn in its usual shape without an input, and where its sizes were read. Closed until asked for.
+    auto* shapes = new QTreeWidgetItem(tree, {tr("入れなくても標準の形で描く部品と、寸法の出所（%1）").arg(doc::standardShapes().size())});
+    shapes->setFirstColumnSpanned(true);
+    shapes->setFlags(Qt::ItemIsEnabled);
+    for (const doc::StandardShape& s : doc::standardShapes()) {
+      auto* item = new QTreeWidgetItem(shapes, {q(s.part), q(s.sheets), q(s.sizes), q(s.url) + tr("（%1 に読んだ）").arg(q(s.read))});
+      item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+      item->setData(What, Qt::UserRole + 1, q(s.assumed));
+      for (const int c : {static_cast<int>(What), static_cast<int>(Value), static_cast<int>(Source)}) item->setToolTip(c, item->text(c));
+    }
     filling = false;
     count->setText(tr("未入力 %1 件（標準で入れられる物 %2・人が決める物 %3）").arg(still).arg(standard).arg(still - standard) + (asked ? tr("・要確認 %1 件").arg(asked) : QString()));
     tell();
@@ -293,7 +309,7 @@ void MainWindow::showStandardSpecsDialog() {
   });
   connect(all, &QPushButton::clicked, &dialog, [&] {
     for (QTreeWidgetItem* i : itemsOf())
-      if (const doc::StandardOpen* o = rowOf(i); o->state == "standard" && !o->sheets.empty()) i->setCheckState(What, Qt::Checked);
+      if (const doc::StandardOpen* o = rowOf(i); o && o->state == "standard" && !o->sheets.empty()) i->setCheckState(What, Qt::Checked);
   });
   connect(put, &QPushButton::clicked, &dialog, [&] {
     std::vector<doc::StandardPick> picks;
