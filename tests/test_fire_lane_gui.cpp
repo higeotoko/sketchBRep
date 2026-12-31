@@ -17,6 +17,7 @@
 #include <QTreeWidget>
 #include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/FireEnvelope.h"
@@ -50,7 +51,7 @@ class FireLaneGui : public QObject {
     // 1. 内装材の区分: the material's 防火の性能 in the last column. One undo step.
     const auto steps = m.history().undoCount();
     bool seen = false;
-    QTimer::singleShot(100, [&] {
+    sbr::test::whenWindow(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs"));
@@ -79,7 +80,7 @@ class FireLaneGui : public QObject {
     // 2. 防火の仕様: the outer walls', eaves' and roof's construction and the kitchen's method. One undo step.
     seen = false;
     QString refused;
-    QTimer::singleShot(100, [&] {
+    sbr::test::whenWindow(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs"));
@@ -143,7 +144,7 @@ class FireLaneGui : public QObject {
     QCOMPARE(wallRow->text(1), QStringLiteral("要確認"));  // the fire lines are not registered
     checks->setCurrentItem(wallRow);
     int openedTab = -1;
-    QTimer::singleShot(100, &w, [&openedTab] {
+    sbr::test::whenWindow(100, &w, [&openedTab] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs"))) openedTab = tabs->currentIndex();

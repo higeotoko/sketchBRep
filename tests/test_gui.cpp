@@ -1,3 +1,4 @@
+#include "GuiWindow.h"
 #include "TakeOffDialog.h"
 #include "WallQuantityDialog.h"
 #include "WallBaysDialog.h"
@@ -581,7 +582,7 @@ void GuiPhase1::siteNorthFromTwoPlanPoints() {
 
   auto* action = f.window.findChild<QAction*>(QStringLiteral("siteNorthByPointsAction"));
   QVERIFY(action);
-  QTimer::singleShot(0, &f.window, [] {
+  sbr::test::whenWindow(0, &f.window, [] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* field = dialog->findChild<QLineEdit*>();
@@ -618,7 +619,7 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
 
   auto* assign = f.window.findChild<QAction*>(QStringLiteral("setSiteBoundaryAction"));
   QVERIFY(assign);
-  QTimer::singleShot(0, &f.window, [] {
+  sbr::test::whenWindow(0, &f.window, [] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* field = dialog->findChild<QLineEdit*>();
@@ -636,7 +637,7 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
   click(f.vp, f.vp->toWidget(gp_Pnt(5000, 0, 0)));
   auto* road = f.window.findChild<QAction*>(QStringLiteral("siteRoadAction"));
   QVERIFY(road);
-  QTimer::singleShot(0, &f.window, [] {
+  sbr::test::whenWindow(0, &f.window, [] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("siteRoadSource"));
@@ -660,7 +661,7 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
   QVERIFY(ground);
   f.window.setSelection({house, *contact});
   bool linked = false;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* datum = dialog->findChild<QLineEdit*>(QStringLiteral("siteGroundDatum"));
@@ -726,7 +727,7 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
   QVERIFY(work.isValid());
   const QString path = qEnvironmentVariable("SBR_SITE_PLAN_CAPTURE", work.filePath("site-plan.pdf"));
   bool published = false;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* modal = QApplication::activeModalWidget();
     auto* dialog = qobject_cast<DrawingDialog*>(modal);
     if (!dialog) {
@@ -752,7 +753,7 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
   QVERIFY(modeler.transform({house}, move));
   QVERIFY(!modeler.document().checkSiteGroundPlacement(*savedGround));
   bool prompted = false;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* confirm = dialog->findChild<QCheckBox*>(QStringLiteral("siteGroundConfirmPlacement"));
@@ -794,7 +795,7 @@ void GuiPhase1::cornerSiteRoadAndDrainageOnTheScreen() {
   auto* road = f.window.findChild<QAction*>(QStringLiteral("siteRoadAction"));
   QVERIFY(road);
   bool offered = false;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* another = dialog->findChild<QCheckBox*>(QStringLiteral("siteRoadAnother"));
@@ -818,7 +819,7 @@ void GuiPhase1::cornerSiteRoadAndDrainageOnTheScreen() {
   f.window.setSelection({*pipe});
   auto* drainage = f.window.findChild<QAction*>(QStringLiteral("siteDrainageAction"));
   QVERIFY(drainage);
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* fromLines = dialog->findChild<QPushButton*>(QStringLiteral("siteDrainageRoutesFromLines"));
@@ -857,7 +858,7 @@ void GuiPhase1::siteFenceFromSelectedLine() {
   auto* action = f.window.findChild<QAction*>(QStringLiteral("siteFenceAction"));
   QVERIFY(action);
   QString shown, listed;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* list = dialog->findChild<QTableWidget*>(QStringLiteral("siteFenceList"));
@@ -916,7 +917,7 @@ void GuiPhase1::fenceToolDrawsOnTheSite() {
   poll.setInterval(20);
   QObject::connect(&poll, &QTimer::timeout, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-    if (!dialog) return;
+    if (!dialog || qobject_cast<QProgressDialog*>(dialog)) return;  // the wait before a window is not the window
     poll.stop();
     auto* list = dialog->findChild<QTableWidget*>(QStringLiteral("siteFenceList"));
     auto* said = dialog->findChild<QLabel*>(QStringLiteral("siteFenceMessage"));
@@ -1004,7 +1005,7 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   QTRY_COMPARE(state(QStringLiteral("接地外周・高さ")), QStringLiteral("参考値あり"));
   QVERIFY(preview->isEnabled());
   bool openedPreview = false;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     openedPreview = qobject_cast<DrawingDialog*>(dialog) != nullptr;
@@ -1024,7 +1025,7 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   if (!capture.isEmpty()) QVERIFY(dock->grab().save(capture));
   bool openedReview = false;
   f.window.setSelection({house});
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* confirm = dialog->findChild<QCheckBox*>(QStringLiteral("siteGroundConfirmPlacement"));
@@ -1095,7 +1096,7 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   QCOMPARE(rowOf(QStringLiteral("居室の天井の高さ"))->text(0), QStringLiteral("居室の天井の高さ"));  // docs/368
   checks->setCurrentItem(rowOf(QStringLiteral("内装材のホルムアルデヒドの区分")));
   int openedTab = -1;
-  QTimer::singleShot(100, &f.window, [&openedTab] {
+  sbr::test::whenWindow(100, &f.window, [&openedTab] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     if (auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs"))) openedTab = tabs->currentIndex();
@@ -1284,7 +1285,7 @@ void GuiPhase1::groundZonesFromTheDialog() {
   QVERIFY(action);
   QString refused;
   bool found = false;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* zones = dialog->findChild<QPlainTextEdit*>(QStringLiteral("siteGroundZones"));
@@ -1312,7 +1313,7 @@ void GuiPhase1::groundZonesFromTheDialog() {
   QVERIFY(std::abs(study.zones[1].levelMm() - 4531.25) < 1e-6);
   // Opened again: the saved parts read back in the same words.
   QString shown;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     if (auto* zones = dialog->findChild<QPlainTextEdit*>(QStringLiteral("siteGroundZones"))) shown = zones->toPlainText();
@@ -1534,7 +1535,7 @@ void GuiPhase1::vicinityMapFromCachedTiles() {
   QVERIFY(cache.isValid());
   qputenv("SBR_TILE_CACHE", cache.path().toLocal8Bit());
   qputenv("SBR_TILES_OFFLINE", "1");
-  QTimer::singleShot(0, &f.window, [] {
+  sbr::test::whenWindow(0, &f.window, [] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* lat = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("vicinityLat"));
@@ -1827,7 +1828,7 @@ void GuiPhase1::equipmentInItsDialog() {
   Fixture f;
   QVERIFY(f.setUp(4000, 3000));
   auto& modeler = f.window.modeler();
-  QTimer::singleShot(0, &f.window, [] {
+  sbr::test::whenWindow(0, &f.window, [] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("equipmentTable"));
@@ -1855,7 +1856,7 @@ void GuiPhase1::equipmentInItsDialog() {
   QCOMPARE(QString::fromStdString(items[2].kind), QStringLiteral("solar"));
   // Opened again: the three rows as given; one taken away.
   int rows = -1;
-  QTimer::singleShot(0, &f.window, [&rows] {
+  sbr::test::whenWindow(0, &f.window, [&rows] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("equipmentTable"));
@@ -1891,7 +1892,7 @@ void GuiPhase1::energyInputsInTheirDialogs() {
   QVERIFY(call("set_site_boundary", {{"outline", outline["result"]["id"]}, {"source", "架空"}})["ok"].get<bool>());
 
   // The route and region.
-  QTimer::singleShot(0, &f.window, [] {
+  sbr::test::whenWindow(0, &f.window, [] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* route = dialog->findChild<QComboBox*>(QStringLiteral("energyRoute"));
@@ -1918,7 +1919,7 @@ void GuiPhase1::energyInputsInTheirDialogs() {
   QCOMPARE(f.window.findChild<QLabel*>(QStringLiteral("insulationSummary"))->text(), QStringLiteral("未入力"));
   f.window.setSelection({south, east});
   QApplication::processEvents();
-  QTimer::singleShot(0, &f.window, [] {
+  sbr::test::whenWindow(0, &f.window, [] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* material = dialog->findChild<QLineEdit*>(QStringLiteral("insulationMaterial"));
@@ -1949,7 +1950,7 @@ void GuiPhase1::energyInputsInTheirDialogs() {
   QVERIFY(performance);
   steps = modeler.history().undoCount();
   performance->click();  // the dialog opens on the next turn of the event loop: answered after it
-  QTimer::singleShot(0, &f.window, [] {
+  sbr::test::whenWindow(0, &f.window, [] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* u = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("openingUValue"));
@@ -1989,7 +1990,7 @@ void GuiPhase1::energyInputsInTheirDialogs() {
   steps = modeler.history().undoCount();
   bool refused = false;
   fire->click();
-  QTimer::singleShot(0, &f.window, [&refused] {
+  sbr::test::whenWindow(0, &f.window, [&refused] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* spec = dialog->findChild<QLineEdit*>(QStringLiteral("openingFireSpec"));
@@ -2030,7 +2031,7 @@ void GuiPhase1::energyInputsInTheirDialogs() {
   checks->setCurrentItem(row);
   QVERIFY(edit->isVisible());
   bool opened = false;
-  QTimer::singleShot(0, &f.window, [&opened] {
+  sbr::test::whenWindow(0, &f.window, [&opened] {
     if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
       opened = dialog->objectName() == QStringLiteral("energyRouteDialog");
       dialog->reject();
@@ -2049,7 +2050,7 @@ void GuiPhase1::projectOutlineDialogHasThePlacesOfTheForms() {
   auto* action = f.window.findChild<QAction*>(QStringLiteral("projectOutlineAction"));
   QVERIFY(action);
   QString failed = QStringLiteral("no dialog");
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     const auto line = [&](const char* key) { return dialog->findChild<QLineEdit*>(QStringLiteral("projectOutline_") + QString::fromLatin1(key)); };
@@ -2102,7 +2103,7 @@ void GuiPhase1::projectOutlineDialogGivesTheItems() {
   auto* action = f.window.findChild<QAction*>(QStringLiteral("projectOutlineAction"));
   QVERIFY(action);
   bool seen = false;
-  QTimer::singleShot(0, &f.window, [&seen] {
+  sbr::test::whenWindow(0, &f.window, [&seen] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     seen = dialog->objectName() == QStringLiteral("projectOutlineDialog");
@@ -2139,7 +2140,7 @@ void GuiPhase1::projectOutlineDialogGivesTheItems() {
   QVERIFY2(details->text().contains(QStringLiteral("工事種別：増築")), qPrintable(details->text()));
   QVERIFY(edit->isVisible());
   bool opened = false;
-  QTimer::singleShot(0, &f.window, [&opened] {
+  sbr::test::whenWindow(0, &f.window, [&opened] {
     if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
       opened = dialog->objectName() == QStringLiteral("projectOutlineDialog");
       dialog->reject();
@@ -2174,7 +2175,7 @@ void GuiPhase1::regionRowOpensTheOutlineAtTheRegion() {
   // docs/391: the submission review says so too, and has no region's links.
   const auto submissionTitle = [&] {
     QString title;
-    QTimer::singleShot(0, &f.window, [&title] {
+    sbr::test::whenWindow(0, &f.window, [&title] {
       if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
         title = dialog->windowTitle();
         if (auto* links = dialog->findChild<QLabel*>(QStringLiteral("permitSubmissionLinks")))
@@ -2189,8 +2190,8 @@ void GuiPhase1::regionRowOpensTheOutlineAtTheRegion() {
   checks->setCurrentItem(regionRow());
   QCOMPARE(edit->text(), QStringLiteral("地域を選ぶ"));
   bool focused = false, autoFirst = false;
-  QTimer::singleShot(0, &f.window, [&] {
-    QTimer::singleShot(50, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
+    sbr::test::whenWindow(50, &f.window, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* box = dialog->findChild<QComboBox*>(QStringLiteral("projectOutline_region"));
@@ -2283,7 +2284,7 @@ void GuiPhase1::permitSubmissionReviewFindsModelAndFileCandidates() {
   QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
   const auto restore = qScopeGuard([&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, previous); });
   bool checked = false;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("permitSubmissionTable"));
@@ -2291,7 +2292,7 @@ void GuiPhase1::permitSubmissionReviewFindsModelAndFileCandidates() {
     auto* model = dialog->findChild<QPushButton*>(QStringLiteral("permitSubmissionModel"));
     auto* feeScope = dialog->findChild<QCheckBox*>(QStringLiteral("permitSubmissionFeeScope"));
     if (!table || !scan || !model || !feeScope) return dialog->reject();
-    QTimer::singleShot(0, [&] {
+    sbr::test::whenWindow(0, [&] {
       auto* picker = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
       if (!picker) return;
       picker->selectFile(folder.path());
@@ -2611,14 +2612,14 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
     }
   }
   bool previewed = false;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* type = dialog->findChild<QComboBox*>(QStringLiteral("permitWordFormType"));
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("permitWordTransfer"));
     auto* edit = dialog->findChild<QPushButton*>(QStringLiteral("permitWordEditOutline"));
     if (type && table && edit && type->count() == 2) {
-      QTimer::singleShot(0, [] {
+      sbr::test::whenWindow(0, [] {
         auto* outline = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         if (!outline) return;
         auto* tabs = outline->findChild<QTabWidget*>(QStringLiteral("projectOutlineTabs"));
@@ -2657,7 +2658,7 @@ void GuiPhase1::otherLawsDialogRecordsInOneStep() {
   QVERIFY(permit && permit->actions().contains(action));
   QString verdictText;
   bool seen = false;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     seen = dialog->objectName() == QStringLiteral("otherLawsDialog");
@@ -2688,7 +2689,7 @@ void GuiPhase1::otherLawsDialogRecordsInOneStep() {
   QCOMPARE(QString::fromStdString(method->value), QStringLiteral("timber_frame"));
   QVERIFY2(f.window.statusText().contains(QStringLiteral("その他の申請・届出")), qPrintable(f.window.statusText()));
   // Opened again and OK with nothing changed: no undo step.
-  QTimer::singleShot(0, &f.window, [] {
+  sbr::test::whenWindow(0, &f.window, [] {
     if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
   });
   action->trigger();
@@ -2707,7 +2708,7 @@ void GuiPhase1::otherLawsDialogRecordsTheStructuralCalculation() {
   QVERIFY(action);
   const auto steps = modeler.history().undoCount();
   bool seen = false;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* t = dialog->findChild<QLineEdit*>(QStringLiteral("otherLawsCalcTitle"));
@@ -2720,7 +2721,7 @@ void GuiPhase1::otherLawsDialogRecordsTheStructuralCalculation() {
   QCOMPARE(modeler.history().undoCount(), steps);
   QCOMPARE(doc::structureRoute(modeler.document()).route, doc::StructureRoute::WallQuantity);
   seen = false;
-  QTimer::singleShot(0, &f.window, [&] {
+  sbr::test::whenWindow(0, &f.window, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* t = dialog->findChild<QLineEdit*>(QStringLiteral("otherLawsCalcTitle"));
@@ -2755,7 +2756,7 @@ void GuiPhase1::permitWordFormsConfirmProposals() {
   auto* action = f.window.findChild<QAction*>(QStringLiteral("permitWordForms"));
   QVERIFY(action);
   QString failed = QStringLiteral("no dialog");
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("permitWordTransfer"));
@@ -2816,7 +2817,7 @@ void GuiPhase1::areaEvidenceShowsFloorAndBuildingSheets() {
   QVERIFY(action);
   bool shown = false;
   const auto directory = qEnvironmentVariable("SBR_AREA_REVIEW_DIR");
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* pages = dialog->findChild<QComboBox*>(QStringLiteral("areaEvidencePages"));
@@ -2865,7 +2866,7 @@ void GuiPhase1::fireCompartmentReviewAssociatesTheDoorAndEquipment() {
   QVERIFY(edit && table && equipment && display);
   const QString directory = qEnvironmentVariable("SBR_COMPARTMENT_REVIEW_DIR");
   bool saved = false;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* form = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!form) return;
     auto* mark = form->findChild<QLineEdit*>(QStringLiteral("fireCompartmentMark"));
@@ -2891,7 +2892,7 @@ void GuiPhase1::fireCompartmentReviewAssociatesTheDoorAndEquipment() {
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{host});
   QCOMPARE(f.vp->fireCompartmentShapeCount(), std::size_t(3));
   saved = false;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* form = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!form) return;
     auto* kind = form->findChild<QComboBox*>(QStringLiteral("fireCompartmentEquipmentKind"));
@@ -2959,7 +2960,7 @@ void GuiPhase1::fireSpreadReviewShowsTheOpeningAndInvalidatesChangedBasis() {
   QVERIFY(edit && table && display);
   bool saved = false;
   const auto reviewDir = qEnvironmentVariable("SBR_FIRE_REVIEW_DIR");
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("fireSpreadSource"));
@@ -3050,7 +3051,7 @@ void GuiPhase1::combinedHeightShowsLowestSurface() {
   const QString included = csvDir.filePath(QStringLiteral("drawing-set-with-height-evidence.pdf"));
   bool accepted = false, verifiedRows = false, evidenceShown = false;
   QString failure;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* show = dialog->findChild<QPushButton*>(QStringLiteral("showCombinedHeight"));
@@ -3078,7 +3079,7 @@ void GuiPhase1::combinedHeightShowsLowestSurface() {
       edges->item(3)->setCheckState(Qt::Checked);
       if (!reviewDir.isEmpty()) dialog->grab().save(QDir(reviewDir).filePath(QStringLiteral("combined-height-settings.png")));
       if (edges->item(2)->checkState() == Qt::Checked) {
-        QTimer::singleShot(0, dialog, [&, dialog] {
+        sbr::test::whenWindow(0, dialog, [&, dialog] {
           auto* result = qobject_cast<QDialog*>(QApplication::activeModalWidget());
           if (!result || result == dialog) return;
           auto* table = result->findChild<QTableWidget*>(QStringLiteral("combinedHeightParts"));
@@ -3104,7 +3105,7 @@ void GuiPhase1::combinedHeightShowsLowestSurface() {
             QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDisabled);
             if (!reviewDir.isEmpty()) result->grab().save(QDir(reviewDir).filePath(QStringLiteral("combined-height-parts.png")));
             table->selectRow(1);
-            QTimer::singleShot(0, result, [&, result] {
+            sbr::test::whenWindow(0, result, [&, result] {
               auto* pages = qobject_cast<QDialog*>(QApplication::activeModalWidget());
               if (!pages || pages == result) return;
               auto* tabs = pages->findChild<QTabWidget*>(QStringLiteral("combinedHeightEvidenceTabs"));
@@ -3188,7 +3189,7 @@ void GuiPhase1::combinedHeightShowsLowestSurface() {
   QCOMPARE(afterEdit.size(), 1);
   checks->setCurrentItem(afterEdit.front());
   bool restored = false;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* roadBox = dialog->findChild<QGroupBox*>(QStringLiteral("combinedRoadRule"));
@@ -3248,7 +3249,7 @@ void GuiPhase1::heightDistrictShowsControllingSurfaces() {
   bool accepted = false;
   QString failure;
   const auto sequence = modeler.document().sequence();
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* edges = dialog->findChild<QListWidget*>(QStringLiteral("neighborHeightEdges"));
@@ -3419,7 +3420,7 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
   QCOMPARE(edit->text(), QStringLiteral("高さ制限の条件を編集"));
   const QString reviewDir = qEnvironmentVariable("SBR_HEIGHT_REVIEW_DIR");
   bool saved = false;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* zone = dialog->findChild<QComboBox*>(QStringLiteral("siteHeightZone"));
@@ -3466,7 +3467,7 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
   QVERIFY(roadPlane);
   checks->setCurrentItem(roadPlane);
   bool compared = false;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* edgeHeight = dialog->findChild<QLineEdit*>(QStringLiteral("roadPlaneEdgeHeight"));
@@ -3481,7 +3482,7 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("roadPlaneResults"));
     if (edgeHeight && datumButton && slope && width && distance && lookup && setback && measure && status && table) {
       bool reviewedTable = false;
-      QTimer::singleShot(0, dialog, [&] {
+      sbr::test::whenWindow(0, dialog, [&] {
         auto* reference = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         if (!reference || reference == dialog) return;
         auto* limit = reference->findChild<QLineEdit*>(QStringLiteral("roadHeightFloorAreaLimit"));
@@ -3524,7 +3525,7 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
                                    status->text().contains(QStringLiteral("道路幅員12 m以上"));
       width->setText(QStringLiteral("6"));
       bool reviewedDatum = false;
-      QTimer::singleShot(0, dialog, [&] {
+      sbr::test::whenWindow(0, dialog, [&] {
         auto* datum = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         if (!datum || datum == dialog) return;
         auto* road = datum->findChild<QLineEdit*>(QStringLiteral("roadHeightRoadCenterZ"));
@@ -3568,7 +3569,7 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
                  table->item(2, 1)->text() == QStringLiteral("適用範囲外");
       const auto reviewSetback = [&](bool accept) {
         bool reviewed = false;
-        QTimer::singleShot(0, dialog, [&] {
+        sbr::test::whenWindow(0, dialog, [&] {
           auto* candidate = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
           if (!candidate) return;
           reviewed = candidate->objectName() == QStringLiteral("roadSetbackCandidateDialog") &&
@@ -3637,7 +3638,7 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
   f.window.setSelection({partId, fartherId});
   bool neighborAccepted = false;
   QString neighborFailure;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* edges = dialog->findChild<QListWidget*>(QStringLiteral("neighborHeightEdges"));
@@ -3703,7 +3704,7 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
   f.window.setSelection({partId, fartherId});
   bool northAccepted = false;
   QString northFailure;
-  QTimer::singleShot(0, [&] {
+  sbr::test::whenWindow(0, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* edges = dialog->findChild<QListWidget*>(QStringLiteral("neighborHeightEdges"));
@@ -5221,7 +5222,7 @@ void GuiPhase1::measureResizesTheModel() {
     return box.CornerMax().X() - box.CornerMin().X();
   };
   auto answer = [&](QMessageBox::StandardButton button, bool* asked) {
-    QTimer::singleShot(200, [=] {
+    sbr::test::whenWindow(200, [=] {
       auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
       if (!box) return;
       *asked = true;
@@ -9879,7 +9880,7 @@ void GuiPhase1::slabToolAndOpeningTool() {
     f9.thickness = 180.0;
     QVERIFY(m.defineElementType("F9", "floor", f9));
     QString shown;
-    QTimer::singleShot(0, [&] {
+    sbr::test::whenWindow(0, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* chooser = dialog->findChild<QComboBox*>(QStringLiteral("toolTypeName"));
@@ -9922,7 +9923,7 @@ void GuiPhase1::slabToolAndOpeningTool() {
     QString firstName, sumText;
     std::size_t afterApply = 0, afterRemove = 0;
     std::optional<doc::Modeler::ElementTypeDefinition> f5;
-    QTimer::singleShot(0, [&] {
+    sbr::test::whenWindow(0, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog || dialog->objectName() != QStringLiteral("elementTypesDialog")) return;
       firstName = dialog->findChild<QLineEdit*>(QStringLiteral("typeEditName"))->text();
@@ -11320,7 +11321,7 @@ void GuiPhase1::presetPictureKeepsTheMaterial() {
   doc::Material own = *now;
   own.texture->image = m.addTextureImage("not a real picture", "own.png");
   QVERIFY(m.editMaterial(own).ok());
-  QTimer::singleShot(200, [] {
+  sbr::test::whenWindow(200, [] {
     if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) box->button(QMessageBox::No)->click();
   });
   QVERIFY(!f.window.applyPresetPicture(*brick, *index));
@@ -11667,7 +11668,7 @@ void GuiPhase1::brandingResourcesLoad() {
     palette.setColor(QPalette::Text, palette.color(QPalette::WindowText));
     QApplication::setPalette(palette);
     bool shown = false, background = false, readable = false;
-    QTimer::singleShot(300, [&] {
+    sbr::test::whenWindow(300, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog || dialog->objectName() != QStringLiteral("aboutDialog")) return;
       auto* name = dialog->findChild<QLabel*>(QStringLiteral("aboutWordmark"));
@@ -13273,7 +13274,7 @@ void GuiPhase1::helpWindowAndCrashLog() {
 
   // After a crash, the next start says where the report is.
   bool told = false;
-  QTimer::singleShot(200, [&told] {
+  sbr::test::whenWindow(200, [&told] {
     auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
     if (!box) return;
     told = box->informativeText().contains(QStringLiteral("crash-"));
@@ -13298,7 +13299,7 @@ void GuiPhase1::timberStairwellRegenerationMatchesDialogAndExports() {
     auto* action = f.window.findChild<QAction*>(QStringLiteral("timberFrameAction"));
     QVERIFY(action);
     bool seen = false;
-    QTimer::singleShot(100, [&] {
+    sbr::test::whenWindow(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* range = dialog->findChild<QCheckBox*>(QStringLiteral("timberSecondFloorRange"));
@@ -13412,7 +13413,7 @@ void GuiPhase1::timberOpeningConflictsRemainVisibleInPreview() {
 void GuiPhase1::timberFloorPostChoicePersistsInRegeneration() {
   using nlohmann::json;Fixture f;QVERIFY(f.setUp(4500,3500));auto& m=f.window.modeler();bool seen=false;
   auto* action=f.window.findChild<QAction*>(QStringLiteral("timberFrameAction"));QVERIFY(action);
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* posts=dialog->findChild<QComboBox*>(QStringLiteral("timberFloorPostSection"));
     if(!posts) {dialog->reject();return;}
@@ -13427,7 +13428,7 @@ void GuiPhase1::timberFloorPostChoicePersistsInRegeneration() {
     if(o.attributes.count("kind") && o.attributes.at("kind")=="floor_post") {QVERIFY(!o.attributes.count("display_only"));++real;}
   }
   QVERIFY(real>0);QVERIFY(!frame.empty());f.window.setSelection({frame});seen=false;const auto before=serializeDocument(m.document());
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* posts=dialog->findChild<QComboBox*>(QStringLiteral("timberFloorPostSection"));
     seen=posts && posts->currentData().toString()==QStringLiteral("TIMBER-90x90");dialog->reject();
@@ -13471,7 +13472,7 @@ void GuiPhase1::foundationPadsFromMissingFloorPostsAndRegeneration() {
   QVERIFY(!plan->isEnabled()); // unsupported marker and already supported posts are never selected for pads
   supports->close();f.window.setSelection({root});seen=false;
   const auto original=serializeDocument(m.document());
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* width=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationFootWidth"));
     auto* depth=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationPadDepth"));
@@ -13495,7 +13496,7 @@ void GuiPhase1::foundationPadsWithDifferentTopsReloadWithoutChangingTheModel() {
   }
   const auto result=m.generateFoundation(json{{"inputs",{{"type","pads"},{"sources",ids}}}}.dump());QVERIFY(result);
   const std::string root=json::parse(*result)["foundation"];f.window.setSelection({root});const auto before=serializeDocument(m.document());bool seen=false;
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* automatic=dialog->findChild<QCheckBox*>(QStringLiteral("foundationAutomaticTop"));
     auto* top=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationTop"));
@@ -13510,7 +13511,7 @@ void GuiPhase1::foundationPadsWithDifferentTopsReloadWithoutChangingTheModel() {
     spec.role="floor_post";spec.materialClass="timber";const auto id=m.createMember(spec);QVERIFY(id);ids.push_back(*id);
   }
   f.window.setSelection(ids);seen=false;
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* plans=dialog->findChild<QComboBox*>(QStringLiteral("foundationPlan"));
     auto* source=dialog->findChild<QComboBox*>(QStringLiteral("foundationSourceFrame"));
@@ -13594,7 +13595,7 @@ void GuiPhase1::foundationDialogCreatesAndRegeneratesPlan() {
   const auto frame=m.generateFrame(R"({"inputs":{"x_bays":2,"y_bays":2,"storeys":1}})");QVERIFY(frame);
   auto* action=f.window.findChild<QAction*>(QStringLiteral("foundationAction"));QVERIFY(action);
   bool seen=false;
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* width=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationStemWidth"));
     auto* automatic=dialog->findChild<QCheckBox*>(QStringLiteral("foundationAutomaticTop"));
@@ -13609,7 +13610,7 @@ void GuiPhase1::foundationDialogCreatesAndRegeneratesPlan() {
   std::string root;
   for(const auto& o:m.document().objects()) if(o.attributes.count("foundation_plan")) root=o.id;
   QVERIFY(!root.empty());f.window.setSelection({root});seen=false;
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* width=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationStemWidth"));
     auto* automatic=dialog->findChild<QCheckBox*>(QStringLiteral("foundationAutomaticTop"));
@@ -13656,7 +13657,7 @@ void GuiPhase1::foundationMatDialogMakesSlabAndPassage() {
   auto* action=f.window.findChild<QAction*>(QStringLiteral("foundationMatAction"));QVERIFY(action);
   QVERIFY(f.window.findChild<QMenu*>(QStringLiteral("architectureTimberMenu"))->actions().contains(action));
   bool seen=false;
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* kind=dialog->findChild<QComboBox*>(QStringLiteral("foundationType"));
     auto* stem=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationStemHeight"));
@@ -13699,7 +13700,7 @@ void GuiPhase1::foundationMatDialogMakesSlabAndPassage() {
   QCOMPARE(slabs,1);QCOMPARE(m.document().find(root)->name,std::string("べた基礎計画"));
   // A passage on the outer stem is refused with nothing changed.
   f.window.setSelection({root});seen=false;
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* kind=dialog->findChild<QComboBox*>(QStringLiteral("foundationType"));
     auto* passages=dialog->findChild<QLineEdit*>(QStringLiteral("foundationPassages"));
@@ -13856,7 +13857,7 @@ void GuiPhase1::jointProductsFromTheScreen() {
   QVERIFY(f.setUp());
   auto& m = f.window.modeler();
   bool seen = false;
-  QTimer::singleShot(100, [&] {
+  sbr::test::whenWindow(100, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("jointProductsTable"));
@@ -13884,7 +13885,7 @@ void GuiPhase1::structureInputsFromTheScreen() {
   auto& m = f.window.modeler();
   QVERIFY(f.window.findChild<QAction*>(QStringLiteral("structureInputsAction")));
   bool seen = false;
-  QTimer::singleShot(100, [&] {
+  sbr::test::whenWindow(100, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("structuralMaterialsTable"));
@@ -14073,7 +14074,7 @@ void GuiPhase1::timberInteriorSillsFromDialog() {
   f.window.setSelection({frame});
   auto* action=f.window.findChild<QAction*>(QStringLiteral("timberFrameAction"));QVERIFY(action);
   bool seen=false;
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* table=dialog->findChild<QTableWidget*>(QStringLiteral("timberInteriorSills"));
     auto* add=dialog->findChild<QPushButton*>(QStringLiteral("timberAddInteriorSill"));
@@ -14105,7 +14106,7 @@ void GuiPhase1::timberInteriorSillsFromDialog() {
   QCOMPARE(sills(),before+1);  // docs/362: the run (4 bays, one piece within the stock); lane persona1a (K-03): the one under the interior brace was there from the first frame (on by default)
   // Reopening shows the stored run and the option.
   seen=false;
-  QTimer::singleShot(100,[&] {
+  sbr::test::whenWindow(100,[&] {
     auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog) return;
     auto* table=dialog->findChild<QTableWidget*>(QStringLiteral("timberInteriorSills"));
     auto* braces=dialog->findChild<QCheckBox*>(QStringLiteral("timberSillsUnderBraces"));
@@ -14625,7 +14626,7 @@ void GuiPhase1::timberFramePreviewApplyLevelsAndUndo() {
   auto* action = f.window.findChild<QAction*>(QStringLiteral("timberFrameAction"));
   QVERIFY(action);
   bool dialogSeen = false;
-  QTimer::singleShot(100, [&] {
+  sbr::test::whenWindow(100, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* x = dialog->findChild<QSpinBox*>(QStringLiteral("timberXBays"));
@@ -15052,7 +15053,7 @@ void GuiPhase1::wallQuantityInputsComparisonSaveAndStaleModel() {
     QVERIFY(action);
     dialog.hide();
     bool seen = false;
-    QTimer::singleShot(0, [&] {
+    sbr::test::whenWindow(0, [&] {
       if (auto* d = qobject_cast<WallQuantityDialog*>(QApplication::activeModalWidget())) {
         seen = true;
         d->reject();
@@ -15134,7 +15135,7 @@ void GuiPhase1::steelFloorPostProductsFromTheScreen() {
     if (doc::Modeler::isSteelFloorPost(m.document(), o)) posts.push_back(o.id);
   QVERIFY(posts.size() >= 3);
   bool seen = false;
-  QTimer::singleShot(100, [&] {
+  sbr::test::whenWindow(100, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
     if (!dialog) return;
     auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("floorPostProductsTable"));
@@ -15213,7 +15214,7 @@ void GuiPhase1::semiBearingWallOnTheWallQuantityScreen() {
     // Make X1 a 準耐力壁 of せっこうボード on the screen.
     rows->setCurrentCell(0, 0);
     bool filled = false;
-    QTimer::singleShot(0, [&] {
+    sbr::test::whenWindow(0, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!d || d->objectName() != QStringLiteral("semiWallDialog")) return;
       auto* enabled = d->findChild<QCheckBox*>(QStringLiteral("semiEnabled"));
@@ -15400,7 +15401,7 @@ void GuiPhase1::timberQuantitiesAndFramingExport() {
     auto* action = f.window.findChild<QAction*>(QStringLiteral("takeOffAction"));
     QVERIFY(action);
     bool seen = false;
-    QTimer::singleShot(0, [&] {
+    sbr::test::whenWindow(0, [&] {
       if (auto* dialog = qobject_cast<TakeOffDialog*>(QApplication::activeModalWidget())) {
         seen = true;
         dialog->reject();
@@ -15560,7 +15561,7 @@ void GuiPhase1::realisticDisplay() {
   QVERIFY(sunAction);
   for (const bool accept : {false, true}) {
     bool moved = false;
-    QTimer::singleShot(300, [&] {
+    sbr::test::whenWindow(300, [&] {
       auto* dialog = qobject_cast<SunDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       // Closed whatever a check below says (a failed check returns early).

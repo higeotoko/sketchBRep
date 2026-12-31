@@ -37,6 +37,7 @@
 #include <QTextBrowser>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "AiBridge.h"
 #include "InputLinks.h"
 #include "MainWindow.h"
@@ -501,9 +502,9 @@ class GuiUxWalk1 : public QObject {
     const Row row = workflowRow(w, 8, "基礎");
     QVERIFY(row.item);
     bool seen = false;
-    QTimer::singleShot(0, &w, [&] {
+    sbr::test::whenWindow(0, &w, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!d || qobject_cast<QProgressDialog*>(d)) return;  // the wait before a window is not the window
+      if (!d) return;
       seen = true;
       auto* frames = d->findChild<QComboBox*>(s8("foundationSourceFrame"));
       QVERIFY(!frames->currentData().toString().isEmpty());
@@ -541,9 +542,9 @@ class GuiUxWalk1 : public QObject {
     auto* button = w.findChild<QPushButton*>(s8("openingPerformance1"));
     QVERIFY(button);
     bool seen = false;
-    QTimer::singleShot(200, &w, [&] {
+    sbr::test::whenWindow(200, &w, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!d || qobject_cast<QProgressDialog*>(d)) return;  // the wait before a window is not the window
+      if (!d) return;
       seen = true;
       auto* others = d->findChild<QCheckBox*>(s8("openingPerformanceOthers"));
       QVERIFY2(others->isVisible() && !others->isChecked() && others->text().contains(s8("2 か所")), qPrintable(others->text()));
@@ -599,9 +600,9 @@ class GuiUxWalk1 : public QObject {
     const QString kept = frameOf(1);
     QVERIFY(!kept.isEmpty() && kept != QString::fromLatin1(choices[0].code));
     bool seen = false;
-    QTimer::singleShot(200, &w, [&] {
+    sbr::test::whenWindow(200, &w, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!d || qobject_cast<QProgressDialog*>(d)) return;  // the wait before a window is not the window
+      if (!d) return;
       d->findChild<QDoubleSpinBox*>(s8("openingUValue"))->setValue(2.33);
       d->findChild<QLineEdit*>(s8("openingPerformanceSource"))->setText(s8("カタログ"));
       d->findChild<QComboBox*>(s8("openingFrame"))->setCurrentIndex(chosen);
@@ -673,7 +674,7 @@ class GuiUxWalk1 : public QObject {
     w.setSelection({});
     const Row again = workflowRow(w, 1, "接地外周・高さ");
     bool seen = false;
-    QTimer::singleShot(200, &w, [&] {
+    sbr::test::whenWindow(200, &w, [&] {
       if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
         seen = d->findChild<QLineEdit*>(s8("siteGroundDatum")) != nullptr;
         d->reject();
@@ -729,7 +730,7 @@ class GuiUxWalk1 : public QObject {
     levels(w);
     w.setSelection({});
     QString told;
-    QTimer::singleShot(200, &w, [&] {
+    sbr::test::whenWindow(200, &w, [&] {
       if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
         if (auto* b = d->findChild<QPushButton*>(s8("siteDrainagePointsFromLines"))) b->click();
         if (auto* m = d->findChild<QLabel*>(s8("siteDrainageMessage"))) told = m->text();
@@ -750,7 +751,7 @@ class GuiUxWalk1 : public QObject {
     const Row row = workflowRow(w, 1, "塀");
     QVERIFY(row.item);
     bool offered = false;
-    QTimer::singleShot(200, &w, [&] {
+    sbr::test::whenWindow(200, &w, [&] {
       auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
       if (!box) {
         if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) d->reject();
@@ -776,7 +777,7 @@ class GuiUxWalk1 : public QObject {
     QVERIFY(row.item);
     QVERIFY2(row.button->isEnabled(), qPrintable(row.details->text()));
     int over = -1;
-    QTimer::singleShot(400, &w, [&] {
+    sbr::test::whenWindow(400, &w, [&] {
       if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
         if (auto* area = d->findChild<QScrollArea*>()) over = area->horizontalScrollBar()->maximum();
         d->reject();
@@ -795,7 +796,7 @@ class GuiUxWalk1 : public QObject {
     run(w, "set_project_outline", {{"items", {{"use_district", "residential_1"}, {"source", "都市計画図"}}}});
     const QString given = QString::fromStdString(doc::projectOutline(w.modeler().document()).at("use_district"));
     QString zone, source;
-    QTimer::singleShot(200, &w, [&] {
+    sbr::test::whenWindow(200, &w, [&] {
       if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
         if (auto* z = d->findChild<QComboBox*>(s8("siteHeightZone"))) zone = z->currentData().toString();
         if (auto* s = d->findChild<QLineEdit*>(s8("siteHeightSource"))) source = s->text();
@@ -820,7 +821,7 @@ class GuiUxWalk1 : public QObject {
     const Row row = workflowRow(w, 9, "建具の性能");
     QVERIFY(row.item);
     bool others = false;
-    QTimer::singleShot(200, &w, [&] {
+    sbr::test::whenWindow(200, &w, [&] {
       if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
         others = d->findChild<QCheckBox*>(s8("openingPerformanceOthers")) != nullptr;
         d->reject();
@@ -935,7 +936,7 @@ class GuiUxWalk1 : public QObject {
     QTRY_VERIFY(w.findChild<QMessageBox*>(s8("bearingWallsFirstBox")));
     QVERIFY(!w.findChild<QDialog*>(s8("bearingWallDialog")));
     bool seen = false;
-    QTimer::singleShot(400, &w, [&] {
+    sbr::test::whenWindow(400, &w, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       seen = d && d->findChild<QDialogButtonBox*>(s8("wallQuantityButtons"));
       if (d) d->reject();

@@ -11,6 +11,7 @@
 #include <QTabWidget>
 #include <nlohmann/json.hpp>
 
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Schedules.h"
@@ -85,7 +86,7 @@ class Smallfix8Gui : public QObject {
     timer.setInterval(100);
     connect(&timer, &QTimer::timeout, &w, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!dialog) return;
+      if (!dialog || qobject_cast<QProgressDialog*>(dialog)) return;  // the wait before a window is not the window
       auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("permitSubmissionTabs"));
       if (step == 0 && tabs) {
         auto* input = dialog->findChild<QPushButton*>(QStringLiteral("permitExemptionInput"));

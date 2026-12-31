@@ -17,6 +17,7 @@
 #include <cmath>
 #include <functional>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
@@ -185,7 +186,7 @@ class RoofPartsGui : public QObject {
     auto* action = w.findChild<QAction*>(QStringLiteral("siteDrainageAction"));
     QVERIFY(action);
     bool done = false;
-    QTimer::singleShot(0, &w, [&] {
+    sbr::test::whenWindow(0, &w, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!d) return;
       done = d->findChild<QLineEdit*>(QStringLiteral("siteDrainageRainOutlet"))->text() == QStringLiteral("道路側溝");

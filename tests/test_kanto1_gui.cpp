@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/RegionOrdinances.h"
@@ -73,7 +74,7 @@ class Kanto1Gui : public QObject {
 
     // 2. 高さ制限の条件: 川崎市 named, its districts first.
     QString note, first;
-    QTimer::singleShot(100, [&] {
+    sbr::test::whenWindow(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* label = dialog->findChild<QLabel*>(QStringLiteral("siteHeightRegion"))) note = label->text();
@@ -93,7 +94,7 @@ class Kanto1Gui : public QObject {
 
     // 4. The project outline's 地域のデータ offers 神奈川県川崎市.
     bool offered = false;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       for (auto* box : dialog->findChildren<QComboBox*>())

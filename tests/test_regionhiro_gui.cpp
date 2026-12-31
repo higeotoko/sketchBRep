@@ -16,6 +16,7 @@
 #include <QStandardPaths>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/RegionOrdinances.h"
@@ -65,7 +66,7 @@ class RegionHiroGui : public QObject {
     checks->setCurrentItem(rowOf(zoneItem));
     QCOMPARE(edit->text(), QStringLiteral("地域の区分を入れる"));
     int put = -1;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* fromData = dialog->findChild<QPushButton*>(QStringLiteral("energyRegionFromData"));
@@ -89,7 +90,7 @@ class RegionHiroGui : public QObject {
     QCOMPARE(edit->text(), QStringLiteral("敷地の標高を入れる"));
     bool focused = false;
     QString cliffRule;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* elevation = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteOrdinanceElevation"));
