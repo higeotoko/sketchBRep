@@ -210,7 +210,10 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
       if(role!="rim_beam" && role!="floor_beam" && role!="eave_beam" && role!="roof_beam" && role!="beam" && role!="girder") continue;
       if(attribute(o,d,"display_only")=="true") continue;
       const auto shape=d.worldShape(o);if(shape.IsNull()) continue;
-      const auto box=geom::exactBounds(shape);if(box.IsVoid()) continue;
+      auto box=geom::exactBounds(shape);if(box.IsVoid()) continue;
+      // docs/lanes/codereview18.md: by its line, as the columns on it and under it are: one round the outline set to the columns' faces
+      // had its supports 7.5 mm nearer here than in check_beams, and was no longer in line with the piece that goes on inside.
+      if(o.attributes.count("member_anchor_side")) box=box.Transformed(toLine(d,o));
       const double dx=box.CornerMax().X()-box.CornerMin().X(),dy=box.CornerMax().Y()-box.CornerMin().Y(),dz=box.CornerMax().Z()-box.CornerMin().Z();
       if(dz>std::max(dx,dy)) continue;  // not a lying member
       beams.push_back({&o,role,box,dx>=dy});
