@@ -86,9 +86,9 @@ TopoDS_Shape run(const Loop& outline, const std::vector<Loop>& holes, bool uprig
   for (const Loop& h : holes) {
     auto inner = wire(h);
     if (!inner.IsDone()) continue;
-    // A hollow runs the other way round.
+    // A hollow runs the other way round than the plane's normal has it (an upright section's (a, d) is turned over there).
     TopoDS_Wire w = inner.Wire();
-    if (areaOf(h) * areaOf(outline) > 0) w.Reverse();
+    if (areaOf(h) * (upright ? -1.0 : 1.0) > 0) w.Reverse();
     face.Add(w);
   }
   BRepPrimAPI_MakePrism prism(face.Face(), upright ? gp_Vec(to - from, 0, 0) : gp_Vec(0, 0, to - from));
