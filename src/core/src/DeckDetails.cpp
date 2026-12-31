@@ -16,7 +16,7 @@ namespace sbr::doc::detail {
 namespace {
 constexpr double kScale = 10.0;
 // 住宅瑕疵担保責任保険 設計施工基準 第8条 (read 2026-12-30, docs/lanes/partdetail2.md): an insurance's basis, no law.
-constexpr double kFall = 50, kUnderOpening = 120, kAtWall = 250;
+constexpr double kFall = 50, kAtWall = 250;
 
 struct Deck {
   bool roof = false;
@@ -445,6 +445,27 @@ void draw(const DetailContext& c, const Deck& d, PartialDetail& out, const std::
   finish(out, std::move(s));
 }
 }  // namespace
+
+std::optional<DeckBeside> deckBeside(const DetailContext& c, const OpeningRow& row) {
+  for (const Object& o : c.document.objects()) {
+    if (attribute(o, "kind") != "balcony" || attribute(o, "host") != row.host || !c.document.isVisible(o.id)) continue;
+    const auto b = nlohmann::json::parse(attribute(o, "balcony"), nullptr, false);
+    const auto d = balconyOf(c, o);
+    if (!d || !b.is_object()) continue;
+    const gp_Vec along(-d->in.Y(), d->in.X(), 0);
+    const auto face = b.value("face", std::vector<double>{});
+    if (std::abs(at(row.center, gp_Pnt(face[0], face[1], 0), along)) > b.value("width", 0.0) / 2) continue;
+    if (row.bottom > d->at.Z() + 700 || row.bottom + row.height < d->at.Z() + 500) continue;
+    const DetailValues v = detailValuesOf(o);
+    DeckBeside k;
+    k.object = &o, k.top = d->at.Z(), k.thickness = d->thickness, k.run = d->depth - (d->rail == "wall" ? 100.0 : d->railHeight > 0 ? 105.0 : 0.0);
+    k.fall = v.words("slope_to") == "side" ? 0 : std::min(k.run / v.number("slope").value_or(kFall), k.thickness * 0.6), k.outward = v.words("slope_to") != "in";
+    k.boards = v.number("deck_board_thickness").value_or(24), k.rise = row.bottom - k.top;
+    k.up = std::max(0.0, std::min(v.number("upstand_opening").value_or(kUnderOpening), k.rise - k.surface(0) - 6)), k.waterproof = d->waterproof;
+    return k;
+  }
+  return std::nullopt;
+}
 
 std::vector<PartialDetail> deckDetails(const DetailContext& c, PartialDetail* balcony) {
   std::vector<PartialDetail> out;

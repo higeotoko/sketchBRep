@@ -1613,9 +1613,10 @@ std::vector<PartialDetail> windows(const Details& d) {
     const OpeningRow& row = *at->second.row;
     const double s = at->second.s;
     const auto level = d.levelAt(row.bottom);
-    detail::WindowPlace place{w.object, &row, w.a, w.along, w.in, s, {}, {}, same[kind]};
+    detail::WindowPlace place{w.object, &row, w.a, w.along, w.in, s, {}, {}, {}, {}, same[kind]};
+    if (level) place.floor = level->elevation;
     const gp_Pnt middle = w.a.Translated(w.along * s);
-    if (const RoomInfo* room = d.roomAt(middle.Translated(w.in * 600.0), level ? level->elevation : row.bottom)) place.room = (level ? level->name + " " : std::string()) + room->name;
+    if (const RoomInfo* room = d.roomAt(middle.Translated(w.in * 600.0), level ? level->elevation : row.bottom)) place.room = (level ? level->name + " " : std::string()) + room->name, place.floorFinish = d.finishOf(*room).floor;
     if (level) {
       const double bottom = row.bottom - level->elevation;
       place.heights = "窓の下端 " + level->name + signedMm(bottom) + "、上端 " + level->name + signedMm(bottom + row.shape().topAt(row.width / 2));

@@ -115,6 +115,17 @@ void finish(PartialDetail& d, Sheet&& s);
 // The sheets, each empty when the house has no such thing.
 void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<PartialDetail>& more);
 std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* entrance);
+// A balcony outside an opening, as both its own sheet and the window's have it: its top (the boards' in the model), its fall away
+// from the wall (or to it), how high the waterproofing can go up under the opening. All in mm.
+struct DeckBeside {
+  const Object* object = nullptr;
+  double top = 0, thickness = 0, run = 0, fall = 0, boards = 24, rise = 0, up = 0;  // `rise`: to the opening's foot
+  bool outward = true;
+  std::string waterproof;
+  double surface(double out) const { return -fall * (outward ? out / run : 1 - out / run); }  // `out` of the wall, from the top
+};
+inline constexpr double kWaterproofDrawn = 4.0, kUnderOpening = 120.0;
+std::optional<DeckBeside> deckBeside(const DetailContext& c, const OpeningRow& row);
 std::vector<PartialDetail> deckDetails(const DetailContext& c, PartialDetail* balcony);
 // Lane sashshape1 (WindowDetail.cpp): a window of an outer wall: where it is, and what the sheet says of it.
 struct WindowPlace {
@@ -124,6 +135,8 @@ struct WindowPlace {
   gp_Vec along, in;    // along it, and into the room
   double s = 0;        // the window's middle along it
   std::string room, heights;
+  std::optional<double> floor;  // the storey's FL
+  std::string floorFinish;      // the room's
   std::vector<const OpeningRow*> same;  // every opening of an outer wall that opens the same way
 };
 std::optional<SashWay> sashWayHere(const Document& document, const Object& wall, const OpeningRow& row, const std::string& room);  // none: no sash
