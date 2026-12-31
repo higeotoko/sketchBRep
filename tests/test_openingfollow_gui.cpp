@@ -43,6 +43,17 @@ class OpeningFollowGui : public QObject {
     QVERIFY(QTest::qWaitForWindowExposed(&w));
     QVERIFY(w.openFile(QStringLiteral(SBR_SOURCE_DIR "/examples/example_h.sbr")));
     auto& m = w.modeler();
+    // (As saved since lane examplefix5 the window is 1500 wide with the grid's columns for its sides: 1200 wide and the frame made
+    // again, it has posts of its own, as in test_openingfollow.cpp.)
+    for (const auto& r : doc::openingSchedule(m.document()).rows)
+      if (r.mark == "AW4" && std::abs(r.center.Y()) < 200 && std::abs(r.center.X() - 1820) < 30) {
+        QVERIFY(m.setOpeningSize(r.host, {r.index}, 1200, std::nullopt));
+        break;
+      }
+    doc::ObjectId frame;
+    for (const auto& o : m.document().objects())
+      if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frame = o.id;
+    QVERIFY(m.generateFrame("{\"replace\":\"" + frame + "\",\"inputs\":{}}"));
     Viewport* vp = w.findChild<Viewport*>();
     QVERIFY(vp);
     vp->setStandardView(Viewport::StandardView::Front);

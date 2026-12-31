@@ -56,7 +56,7 @@
   },
   "wind": {
    "suggested_wall_floors": [[42.28, 56.06], [17.27, 28.75]],
-   "wind": [[39.07, 55.26], [16.06, 27.98]]
+   "wind": [[39.09, 55.26], [16.06, 27.98]]
   }
  },
  "f": {
@@ -267,26 +267,26 @@
    "1階 #52": ["evaluated", 3.0, "(ち)", true],
    "1階 #9": ["evaluated", 0.15, "(ろ)", false],
    "2階 #1": ["evaluated", 1.6, "(ほ)", false],
-   "2階 #10": ["evaluated", 1.6, "(ほ)", false],
+   "2階 #10": ["evaluated", 0.15, "(ろ)", false],
    "2階 #11": ["evaluated", 0.15, "(ろ)", false],
-   "2階 #12": ["evaluated", 0.15, "(ろ)", false],
+   "2階 #13": ["evaluated", 0.15, "(ろ)", false],
    "2階 #15": ["evaluated", 0.15, "(ろ)", false],
+   "2階 #16": ["evaluated", 0.65, "(ろ)", false],
    "2階 #18": ["evaluated", 0.15, "(ろ)", false],
    "2階 #19": ["evaluated", 0.65, "(ろ)", false],
    "2階 #2": ["evaluated", 0.65, "(ろ)", false],
-   "2階 #21": ["evaluated", 0.15, "(ろ)", false],
-   "2階 #22": ["evaluated", 0.65, "(ろ)", false],
-   "2階 #30": ["evaluated", 0.65, "(ろ)", false],
-   "2階 #33": ["evaluated", 0.65, "(ろ)", false],
-   "2階 #34": ["evaluated", 0.65, "(ろ)", false],
-   "2階 #35": ["evaluated", 0.8, "(は)", false],
-   "2階 #36": ["evaluated", 0.65, "(ろ)", false],
-   "2階 #40": ["evaluated", 0.15, "(ろ)", false],
-   "2階 #42": ["evaluated", 0.15, "(ろ)", false],
-   "2階 #43": ["evaluated", 1.6, "(ほ)", false],
+   "2階 #25": ["evaluated", 0.65, "(ろ)", false],
+   "2階 #28": ["evaluated", 0.65, "(ろ)", false],
+   "2階 #29": ["evaluated", 0.65, "(ろ)", false],
+   "2階 #30": ["evaluated", 0.8, "(は)", false],
+   "2階 #31": ["evaluated", 0.65, "(ろ)", false],
+   "2階 #33": ["evaluated", 0.15, "(ろ)", false],
+   "2階 #35": ["evaluated", 0.15, "(ろ)", false],
+   "2階 #36": ["evaluated", 1.6, "(ほ)", false],
    "2階 #6": ["evaluated", 0.65, "(ろ)", false],
    "2階 #7": ["evaluated", 0.15, "(ろ)", false],
-   "2階 #8": ["evaluated", 0.65, "(ろ)", false]
+   "2階 #8": ["evaluated", 0.65, "(ろ)", false],
+   "2階 #9": ["evaluated", 1.6, "(ほ)", false]
   },
   "quarter": {
    "1階 X": ["pass", 0.756],
@@ -295,14 +295,14 @@
    "2階 Y": ["pass", 1.0]
   },
   "rows": {
-   "1階 X": ["pass", 26.17, 33.452, 277.557],
+   "1階 X": ["pass", 26.215, 33.452, 277.557],
    "1階 Y": ["pass", 25.414, 29.329, 277.557],
    "2階 X": ["pass", 12.986, 15.861, 99.395],
    "2階 Y": ["pass", 12.986, 18.127, 99.395]
   },
   "wind": {
-   "suggested_wall_floors": [[52.34, 41.53], [18.64, 18.58]],
-   "wind": [[49.01, 39.33], [17.15, 17.1]]
+   "suggested_wall_floors": [[52.43, 41.53], [18.64, 18.58]],
+   "wind": [[49.1, 39.33], [17.15, 17.1]]
   }
  },
  "i": {
@@ -381,20 +381,20 @@
    "1階 #51": ["evaluated", 0.65, "(ろ)", false],
    "1階 #52": ["evaluated", 0.65, "(ろ)", false],
    "1階 #54": ["evaluated", 0.65, "(ろ)", false],
-   "1階 #59": ["evaluated", 0.65, "(ろ)", false],
+   "1階 #57": ["evaluated", 0.65, "(ろ)", false],
+   "1階 #58": ["evaluated", 0.65, "(ろ)", false],
    "1階 #60": ["evaluated", 0.65, "(ろ)", false],
-   "1階 #62": ["evaluated", 0.65, "(ろ)", false],
-   "1階 #63": ["evaluated", 1.6, "(ほ)", false],
-   "1階 #64": ["evaluated", -0.6, "(い)", false],
+   "1階 #61": ["evaluated", 1.6, "(ほ)", false],
+   "1階 #62": ["evaluated", -0.6, "(い)", false],
+   "1階 #63": ["evaluated", 0.65, "(ろ)", false],
+   "1階 #64": ["evaluated", 0.65, "(ろ)", false],
    "1階 #65": ["evaluated", 0.65, "(ろ)", false],
    "1階 #66": ["evaluated", 0.65, "(ろ)", false],
-   "1階 #67": ["evaluated", 0.65, "(ろ)", false],
-   "1階 #68": ["evaluated", 0.65, "(ろ)", false],
-   "1階 #69": ["evaluated", 0.15, "(ろ)", false],
-   "1階 #70": ["evaluated", -0.6, "(い)", false],
-   "1階 #71": ["evaluated", 0.65, "(ろ)", false],
-   "1階 #72": ["evaluated", 0.65, "(ろ)", false],
-   "1階 #73": ["evaluated", 1.6, "(ほ)", false],
+   "1階 #67": ["evaluated", 0.15, "(ろ)", false],
+   "1階 #68": ["evaluated", -0.6, "(い)", false],
+   "1階 #69": ["evaluated", 0.65, "(ろ)", false],
+   "1階 #70": ["evaluated", 0.65, "(ろ)", false],
+   "1階 #71": ["evaluated", 1.6, "(ほ)", false],
    "1階 #8": ["evaluated", 0.65, "(ろ)", false],
    "1階 #9": ["evaluated", 0.65, "(ろ)", false]
   },

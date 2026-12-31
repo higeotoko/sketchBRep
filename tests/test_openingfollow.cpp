@@ -29,6 +29,20 @@ struct OpeningFollowTest : testing::Test {
   Modeler m;
   api::CommandApi api{m};
   void house(const char* letter) { ASSERT_TRUE(m.load(std::string(SBR_SOURCE_DIR) + "/examples/example_" + letter + ".sbr")); }
+  // Example H's window with posts of its own at both sides: 1200 wide in its bay of 1820, the frame made again. (As saved since lane
+  // examplefix5 it is 1500 wide with the grid's columns for its sides; that house is AGridColumnThatWasTheSideGoesToTheEdge's.)
+  void houseWithPosts() {
+    house("h");
+    const auto w = window();
+    ASSERT_TRUE(m.setOpeningSize(w.host, {w.index}, 1200, std::nullopt));
+    ObjectId frame;
+    for (const auto& o : m.document().objects())
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frame = o.id;
+    const auto made = m.generateFrame(json{{"replace", frame}, {"inputs", json::object()}}.dump());
+    ASSERT_TRUE(made) << made.error();
+    m.takeFrameFollowed();
+    for (const char* key : {"opening/13/post/0", "opening/13/post/1", "opening/13/head", "opening/13/sill", "column/4/0/2"}) ASSERT_TRUE(part(key)) << key;
+  }
   json run(const std::string& command, const json& args) {
     const auto r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
     EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 600);
@@ -68,7 +82,8 @@ struct OpeningFollowTest : testing::Test {
 }  // namespace
 
 TEST_F(OpeningFollowTest, TheWindowTakesItsFrameAlongInOneStep) {
-  house("h");
+  houseWithPosts();
+  if (HasFatalFailure()) return;
   const auto w = window();
   const Object* left = part("opening/13/post/0");
   const Object* right = part("opening/13/post/1");
@@ -162,7 +177,8 @@ TEST_F(OpeningFollowTest, AGridColumnThatWasTheSideGoesToTheEdge) {
 }
 
 TEST_F(OpeningFollowTest, ThereAndBackIsWhereItWas) {
-  house("h");
+  houseWithPosts();
+  if (HasFatalFailure()) return;
   const auto w = window();
   const ObjectId left = part("opening/13/post/0")->id, right = part("opening/13/post/1")->id;
   const double a = x(left), b = x(right);
@@ -182,7 +198,8 @@ TEST_F(OpeningFollowTest, ThereAndBackIsWhereItWas) {
 }
 
 TEST_F(OpeningFollowTest, SizeMaterialAndHardwareGivenByHandStay) {
-  house("h");
+  houseWithPosts();
+  if (HasFatalFailure()) return;
   const ObjectId left = part("opening/13/post/0")->id;
   run("change_member", {{"id", left}, {"catalog", "TIMBER-120x120"}});
   run("set_attribute", {{"ids", json::array({left})}, {"key", "timber_species"}, {"value", "ひのき"}});
@@ -203,7 +220,8 @@ TEST_F(OpeningFollowTest, SizeMaterialAndHardwareGivenByHandStay) {
 }
 
 TEST_F(OpeningFollowTest, ALockedColumnStaysAndSaysWhy) {
-  house("h");
+  houseWithPosts();
+  if (HasFatalFailure()) return;
   const ObjectId right = part("opening/13/post/1")->id;
   ASSERT_TRUE(m.setLocked({right}, true));
   const double was = x(right);
@@ -255,21 +273,23 @@ TEST_F(OpeningFollowTest, ColumnsThatHoldTheHouseStayWithAProposalThatWorks) {
 }
 
 TEST_F(OpeningFollowTest, WiderNarrowerAndTakenAway) {
-  house("h");
+  houseWithPosts();
+  if (HasFatalFailure()) return;
   auto w = window();
   const ObjectId left = part("opening/13/post/0")->id, right = part("opening/13/post/1")->id, head = part("opening/13/head")->id;
   const double a = x(left), b = x(right);
+  const auto steps = m.history().undoCount();
   ASSERT_TRUE(m.setOpeningSize(w.host, {w.index}, w.width - 300, std::nullopt));
   EXPECT_NEAR(x(left), a + 150, 0.6);
   EXPECT_NEAR(x(right), b - 150, 0.6);
-  EXPECT_LT(wide(head), 1500);
+  EXPECT_LT(wide(head), 1200);
   ASSERT_TRUE(m.removeOpenings(w.host, {w.index}));
   EXPECT_FALSE(m.document().find(head));
   EXPECT_FALSE(part("opening/13/sill") && std::abs(x(part("opening/13/sill")->id) - 1820) < 700);
   // The next opening's parts go by its number now.
   EXPECT_TRUE(part("opening/13/head"));
   EXPECT_FALSE(part("opening/14/head"));
-  while (m.history().canUndo()) m.history().undo();
+  while (m.history().undoCount() > steps) m.history().undo();
   EXPECT_NEAR(x(left), a, 1e-6);
   EXPECT_TRUE(part("opening/14/head"));
 }
@@ -291,7 +311,8 @@ TEST_F(OpeningFollowTest, ANewWindowIsGivenItsFrame) {
 }
 
 TEST_F(OpeningFollowTest, TheSameThroughTheCommandAndNoneWhenAskedNot) {
-  house("h");
+  houseWithPosts();
+  if (HasFatalFailure()) return;
   const auto w = window();
   const ObjectId left = part("opening/13/post/0")->id;
   const double was = x(left);

@@ -192,7 +192,8 @@ TEST_F(Workset2, TheInnerStudsOfTheOneStoreyHouseAreFound) {
 // The 母屋 goes on past the end of a ridge that stops short (例題K, its frame made again): no rafter is left with a long span.
 TEST_F(Workset2, ThePurlinGoesOnPastTheRidgesEnd) {
   open("k");
-  EXPECT_FALSE(of("rafter_span").empty()) << "as it was saved";
+  // (The example was saved again with its frame made anew, lane examplefix5: right as it is, and the same made once more.)
+  EXPECT_TRUE(of("rafter_span").empty()) << text("rafter_span");
   const auto count = [&](const char* kind) {
     int n = 0;
     for (const Object& o : m.document().objects())
@@ -205,7 +206,7 @@ TEST_F(Workset2, ThePurlinGoesOnPastTheRidgesEnd) {
     if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) id = o.id;
   ok("generate_frame", {{"replace", id}, {"inputs", json::object()}, {"preview", false}, {"expected_revision", m.history().revision()}});
   EXPECT_EQ(count("ridge"), ridges);
-  EXPECT_GT(count("purlin"), purlins);
+  EXPECT_EQ(count("purlin"), purlins);
   EXPECT_TRUE(of("rafter_span").empty()) << text("rafter_span");
 }
 
