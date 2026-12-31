@@ -257,7 +257,7 @@ add_library(sbr_core STATIC
   src/RegionOrdinances.cpp  # docs/lanes/region2.md
   src/SashCatalog.cpp  # docs/lanes/sash.md
   src/SashSection.cpp  # docs/lanes/sashshape1.md
-  src/FrameHole.cpp src/SashSolids.cpp  # docs/lanes/sashmodel1.md
+  src/FrameHole.cpp src/SashSolids.cpp src/StraightMesh.cpp  # docs/lanes/sashmodel1.md
   src/InnerDoorDetail.cpp  # docs/lanes/sashshape1.md
   src/WindowDetail.cpp  # docs/lanes/sashshape1.md
   src/Fixtures.cpp  # docs/lanes/fixtures.md
