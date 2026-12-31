@@ -381,6 +381,17 @@ struct Maker {
   // Where the wall is cut to the inner size (内法), it stands before the leaves up to its hole: the frame's outline is
   // wider. The cladding of the real wall stops at the frame; so its strip here is covered, just before the wall's face.
   void strips() {
+    if (ask.wallMeetsTrim && ask.form == SashForm::Outer && ask.trimInto > 1.0 && ask.wallFace > 10.0) {
+      // The shown wall's hole narrows from the frame's outline to the 額縁's: a backing hides it in the grooves of the frame.
+      const double part = ask.wallFace / (ask.wallFace + ask.trimInto), w = level.span, h = upright.span;
+      const auto thick = [&](double inset) { return std::max(0.0, inset - ask.trimThick) * part + 1.0; };
+      const auto back = [&](double x0, double x1, double z0, double z1) {
+        out.push_back({SashRole::Frame, SashMaterial::Aluminium, -1, SashFitment::None, block(x0, x1, 1.0, ask.wallFace - 1.0, z0, z1)});
+      };
+      const double left = thick(level.insetLow), right = thick(level.insetHigh);
+      back(0.0, left, 0.0, h), back(w - right, w, 0.0, h), back(left, w - right, h - thick(upright.insetHigh), h);
+      if (!ask.sash.toFloor) back(left, w - right, 0.0, thick(upright.insetLow));
+    }
     // At a floor the sill lies under the opening's foot, before the wall there.
     const bool floor = ask.sash.toFloor;
     if ((ask.holeSide < 1.0 && !floor) || ask.wallFace <= level.fin || ask.wallFace + 1.0 > level.depth) return;
