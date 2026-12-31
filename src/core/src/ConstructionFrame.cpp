@@ -3928,7 +3928,7 @@ struct Plan {
                            "。境界受け材を生成。床組厚差=" + keyNumber(ply - section("joist").depth) +
                            " mm（同じ計画FL）。");
       }
-      const double d = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
+      const double corner = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
       int k = 0, omitted = 0, kept = 0;
       // At each outer corner (出隅), across the corner inside (lane lshape: an L's five as a rectangle's four; the
       // 入隅 gets none, its inside is three bays round).
@@ -3954,6 +3954,7 @@ struct Plan {
             continue;
           }
           ++kept;
+          const double d = cornerBrace(x(i), y(j), sx, sy, corner, beamZ);  // lane shapes3
           member("horizontal_brace",
                  "floor/" + std::to_string(floor) + "/horizontal_brace/" + std::to_string(k++),
                  gp_Pnt(x(i) + sx * d, y(j), beamZ), gp_Pnt(x(i), y(j) + sy * d, beamZ), ref, ref, stage);
@@ -5088,6 +5089,91 @@ struct Plan {
     }
     return best;
   }
+  // Lane shapes3 (C-1): 段違いの屋根. Where a roof's edge lies on a grid line and another roof of the same zone goes on from
+  // there, one of the two carries what stands on that line (小屋束・母屋), or both stood in the same place: the higher one;
+  // of two at one height (`level`), the first. The lower one's members stop at the face of the higher one's 小屋束.
+  struct RoofStep {
+    bool alongX;
+    double w, lo, hi;  // the line, and where along it
+    bool level;
+    std::string ref;
+    int line;
+  };
+  std::map<std::string, std::vector<RoofStep>> roofSteps;  // by the roof that gives way
+  double stepHalf() const {
+    const geom::Section post = section("roof_post");
+    return std::max({post.width, post.depth, section("purlin").width, section("ridge").width}) / 2;
+  }
+  void findRoofSteps(const std::vector<const construction::RoofFit*>& roofs, const RoofZone& zone) {
+    const double zRing = height(zone.ref);
+    std::set<std::pair<std::string, std::string>> overrun;
+    for (std::size_t n = 0; n < roofs.size(); ++n)
+      for (std::size_t m = 0; m < roofs.size(); ++m) {
+        if (n == m) continue;
+        for (const bool alongX : {true, false}) {
+          const auto& lines = alongX ? grid.y : grid.x;
+          for (std::size_t line = 0; line < lines.size(); ++line)
+            for (const int sign : {1, -1}) {
+              const double w = lines[line].offset, mine = w + sign * 10, theirs = w - sign * 10;
+              const auto stretch = [&](const construction::RoofFitPlane& p, double at) {
+                return alongX ? p.clip(0, at, 1, 0) : p.clip(at, 0, 0, 1);
+              };
+              for (const auto& p : roofs[n]->planes)
+                for (const auto& [a0, a1] : stretch(p, mine))
+                  for (const auto& q : roofs[m]->planes)
+                    for (const auto& [b0, b1] : stretch(q, theirs)) {
+                      const double lo = std::max(a0, b0), hi = std::min(a1, b1), mid = (lo + hi) / 2;
+                      if (hi - lo < 100) continue;
+                      if ((alongX ? roofs[n]->planeAt(mid, theirs) : roofs[n]->planeAt(theirs, mid)) >= 0) {  // it goes on past the line
+                        // only its overhang, under (or into) the higher roof: told, the edge should have none there
+                        const double zn = alongX ? p.z(mid, w) : p.z(w, mid), zm = alongX ? q.z(mid, w) : q.z(w, mid);
+                        const auto inOutline = [&](double at) {
+                          const double px = alongX ? mid : at, py = alongX ? at : mid;
+                          const auto& o = roofs[n]->outline;
+                          bool in = false;
+                          for (std::size_t i = 0, j = o.size() - 1; i < o.size(); j = i++)
+                            if ((o[i].y > py) != (o[j].y > py) && px < (o[j].x - o[i].x) * (py - o[i].y) / (o[j].y - o[i].y) + o[i].x) in = !in;
+                          return in;
+                        };
+                        if (zn < zm - 1 && inOutline(mine) && !inOutline(theirs)) overrun.emplace(roofs[n]->name, lines[line].name);
+                        continue;
+                      }
+                      const double zp = alongX ? p.z(mid, w) : p.z(w, mid), zq = alongX ? q.z(mid, w) : q.z(w, mid);
+                      const bool level = std::abs(zp - zq) <= 1;
+                      if (level ? m > n || zp <= zRing + 1 : zq < zp) continue;
+                      roofSteps[roofs[n]->id].push_back({alongX, w, lo, hi, level, zone.ref, static_cast<int>(line)});
+                    }
+            }
+        }
+      }
+    for (const auto& [name, line] : overrun)
+      warnings.push_back("屋根「" + name + "」の軒やけらばの出が、" + line + " 通りを越えて高い方の屋根の下に入っています（屋根と小屋組が重なります）。"
+                         "屋根の編集（change_roof）で、その通りの辺を壁に当たる辺（wall_sides、出なし）にしてから、架構を作り直します。");
+  }
+  // Lane shapes3 (E-4): how long a 火打 across the corner (px, py) can be along each side, `d` asked: where a bay beside the corner
+  // is narrow (500 at the end of a grid of 1,000) the beam on the next line runs through it. It stops short of that beam; under
+  // 300 there is no room for one (as asked: check_frame COM-01 tells).
+  int cornerBracesShortened = 0;
+  double cornerBrace(double px, double py, double sx, double sy, double d, double z) {
+    const geom::Section own = section("horizontal_brace");
+    double fits = d;
+    for (const auto& p : pieces) {
+      if (!p.hardware.empty() || p.role == "horizontal_brace" || p.role == "floor_sheathing" || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
+      if (p.from.Z() - p.section.depth > z - 1 || p.from.Z() < z - own.depth + 1) continue;
+      for (const bool alongX : {true, false}) {
+        if (std::abs(alongX ? p.from.Y() - p.to.Y() : p.from.X() - p.to.X()) > 1e-6) continue;
+        const double away = alongX ? (p.from.Y() - py) * sy : (p.from.X() - px) * sx;
+        const double u = alongX ? (p.from.X() - px) * sx : (p.from.Y() - py) * sy, v = alongX ? (p.to.X() - px) * sx : (p.to.Y() - py) * sy;
+        if (away < 100 || std::max(u, v) < 1 || std::min(u, v) > d) continue;
+        if (std::min(u, v) + away > d + own.width) continue;  // it starts past the 火打
+        const double room = away - p.section.width / 2 - own.width * std::sqrt(.5) - 1;
+        if (room < fits) fits = room;
+      }
+    }
+    if (fits > d - 1 || fits < 300) return d;
+    ++cornerBracesShortened;
+    return fits;
+  }
   // The 小屋組 of one roof: what stands on the beams (made before, fitBeams()).
   json fitRoof(const construction::RoofFit& fit, const RoofZone& zone) {
     const std::string stage = "小屋組", prefix = "roof/fit/" + fit.id, ref = zone.ref;
@@ -5114,10 +5200,23 @@ struct Plan {
     // Along the upper storey's wall (a lean-to's top): the rafters end on the wall there (its 胴差 and columns; the
     // ledger on their face, 垂木掛け, is not modelled), so no purlin runs through the columns.
     const auto alongUpperWall = [&](const gp_Pnt& a, const gp_Pnt& b) { return zone.lower && alongUpperSide(a, b); };
+    // Lane shapes3 (C-1): the lines where a higher roof of the zone (or one as high, made before) stands on (RoofStep).
+    const std::vector<RoofStep> steps = roofSteps.count(fit.id) ? roofSteps.at(fit.id) : std::vector<RoofStep>{};
+    const auto stepAt = [&](double px, double py, bool levelToo) -> const RoofStep* {
+      for (const auto& t : steps)
+        if ((levelToo || !t.level) && std::abs((t.alongX ? py : px) - t.w) < 1 && (t.alongX ? px : py) > t.lo - 1 && (t.alongX ? px : py) < t.hi + 1)
+          return &t;
+      return nullptr;
+    };
+    const auto alongStep = [&](const gp_Pnt& a, const gp_Pnt& b, bool levelToo) {
+      const RoofStep* t = stepAt((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2, levelToo);
+      return t && std::abs(t->alongX ? a.Y() - b.Y() : a.X() - b.X()) < 1;
+    };
     // A column standing through the place of a post (the upper storey's, at the wall): it carries what is there.
     const auto columnAt = [&](double px, double py, double from, double to) {
       for (const auto& s : pieces)
-        if (s.hardware.empty() && (s.role == "column" || s.role == "through_column") &&
+        if (s.hardware.empty() &&
+            (s.role == "column" || s.role == "through_column" || (!steps.empty() && s.role == "roof_post")) &&  // shapes3: the other roof's 束
             std::hypot(s.from.X() - px, s.from.Y() - py) <= 1 && std::min(s.from.Z(), s.to.Z()) < to - 1 &&
             std::max(s.from.Z(), s.to.Z()) > from + 1)
           return true;
@@ -5139,27 +5238,30 @@ struct Plan {
     // (`keepAtColumns`: not where a column of the wall stands at the end); a sloped one by the rise of its end cut's
     // end cut's corner too (the cut is square to its axis), so no corner stays in the wall. Returns which ends moved (1: a,
     // 2: b), told on the part (upper_wall_end) for check_frame COM-02: its 受け on the wall is not modelled.
-    int wallStops = 0;
+    int wallStops = 0, stepStops = 0;
     const auto stopAtUpperWall = [&](gp_Pnt& a, gp_Pnt& b, bool keepAtColumns, double depth) {
       int moved = 0;
       for (gp_Pnt* end : {&a, &b}) {
         const gp_Pnt& other = end == &a ? b : a;
-        const int axis = wallAxisAt(*end);
+        int axis = wallAxisAt(*end);
+        const RoofStep* step = axis ? nullptr : stepAt(end->X(), end->Y(), false);
+        if (step) axis = step->alongX ? 2 : 1;
         if (!axis) continue;
+        const double half = step ? stepHalf() : wallHalf;
         const double across = axis == 1 ? std::abs(other.X() - end->X()) : std::abs(other.Y() - end->Y());
         const double run = std::hypot(other.X() - end->X(), other.Y() - end->Y());
-        if (across < wallHalf + 1 || run < 1) continue;  // along the wall, or too short to stop
+        if (across < half + 1 || run < 1) continue;  // along the wall, or too short to stop
         if (keepAtColumns && columnAt(end->X(), end->Y(), std::min(a.Z(), b.Z()) - 1, std::max(a.Z(), b.Z()) + 1)) continue;
         const double slope = std::abs(other.Z() - end->Z()) / run;
         // in plan, along the member: the end cut's far corner, the whole depth off the axis (it is the section's top
         // or its middle, whichever the member is drawn on)
         const double corner = depth * slope / std::sqrt(1 + slope * slope);
-        const double face = wallHalf + (keepAtColumns ? 0.0 : sheetsOut(std::pair{end->X(), end->Y()}));  // lane houses7: a 垂木 at the 面材's face
+        const double face = half + (keepAtColumns || step ? 0.0 : sheetsOut(std::pair{end->X(), end->Y()}));  // lane houses7: a 垂木 at the 面材's face
         const double f = (face + corner * across / run) / across;
         end->SetCoord(end->X() + (other.X() - end->X()) * f, end->Y() + (other.Y() - end->Y()) * f,
                       end->Z() + (other.Z() - end->Z()) * f);
         moved |= end == &a ? 1 : 2;
-        ++wallStops;
+        ++(step ? stepStops : wallStops);
       }
       return moved;
     };
@@ -5222,6 +5324,9 @@ struct Plan {
     // Lane workset2 (例題K): the parts of a 母屋's level line where no 棟木 runs. The line of a ridge that stops short (an L's,
     // where the higher wing's plane goes on up) goes on as a 母屋: with the whole line taken for the ridge by its middle, the
     // rafters past the ridge's end were left without it.
+    // Lane shapes3 (E-3): a 棟木 off the grid (a width that is no even number of bays) stands beside the grid line's 母屋: closer than
+    // both can stand apart (their half widths and 100 between), the 棟木 carries the rafters there and no 母屋 is made.
+    const double beside = (ridge.width + purlin.width) / 2 + 100;
     const auto besideRidges = [&](const gp_Pnt& a, const gp_Pnt& b) {
       const gp_Vec along(a, b);
       const double length = along.Magnitude();
@@ -5230,7 +5335,7 @@ struct Plan {
         if (l.kind != construction::RoofFitLine::Kind::Ridge) continue;
         const double p = gp_Vec(a, l.from).Dot(along) / length, q = gp_Vec(a, l.to).Dot(along) / length;
         const auto off = [&](const gp_Pnt& r, double t) { return r.Distance(a.Translated(along * (t / length))); };
-        if (off(l.from, p) < 1 && off(l.to, q) < 1) taken.emplace_back(std::min(p, q), std::max(p, q));
+        if (std::abs(q - p) > 1 && off(l.from, p) < beside && off(l.to, q) < beside) taken.emplace_back(std::min(p, q), std::max(p, q));
       }
       std::sort(taken.begin(), taken.end());
       double from = 0;
@@ -5282,7 +5387,7 @@ struct Plan {
           const gp_Pnt whole0(ox - gy * t0, oy + gx * t0, zp), whole1(ox - gy * t1, oy + gx * t1, zp);
           for (const auto& [f0, f1] : besideRidges(whole0, whole1)) {
             gp_Pnt a = whole0.Translated(gp_Vec(whole0, whole1) * f0), b = whole0.Translated(gp_Vec(whole0, whole1) * f1);
-            if (alongUpperWall(a, b)) continue;  // the wall is there
+            if (alongUpperWall(a, b) || alongStep(a, b, true)) continue;  // the wall, or the other roof's 母屋, is there
             const std::string key = prefix + "/purlin/" + std::to_string(k) + "/" + std::to_string(index) +
                                     (part ? "/" + std::to_string(part) : std::string());
             const int moved = stopAtUpperWall(a, b, true, purlin.depth);  // lane frame238b
@@ -5315,6 +5420,16 @@ struct Plan {
         if (onWall(u0)) inset0 = half;
         if (onWall(u1)) inset1 = half;
       }
+      if (!steps.empty()) {  // lane shapes3: a verge against a higher roof's 小屋束, clear of them
+        const auto onStep = [&](double u) {
+          for (const auto& [t0, t1] : plane.clip(-gy * u, gx * u, gx, gy))
+            if (t1 - t0 >= 100 && alongStep(gp_Pnt(-gy * u + gx * t0, gx * u + gy * t0, 0), gp_Pnt(-gy * u + gx * t1, gx * u + gy * t1, 0), false))
+              return true;
+          return false;
+        };
+        if (onStep(u0)) inset0 = std::max(inset0, stepHalf());
+        if (onStep(u1)) inset1 = std::max(inset1, stepHalf());
+      }
       for (const double u : positions(u0 + inset0 + rafter.width / 2, u1 - inset1 - rafter.width / 2, divisions, "rafter")) {
         const int index = number++;
         int part = 0;
@@ -5342,6 +5457,11 @@ struct Plan {
       member("roof_post", prefix + "/post/" + keyNumber(px) + "," + keyNumber(py), gp_Pnt(px, py, *base),
              gp_Pnt(px, py, top), ref, ref, stage, 0);
     }
+    if (stepStops)
+      warnings.push_back("段違いの屋根：屋根「" + fit.name + "」が高い方の屋根と同じ通りで出合うので、その通りの小屋束と母屋は高い方の"
+                         "屋根のものだけにし、こちらの垂木などの端 " + std::to_string(stepStops) + " か所をその小屋束の面で止めました。垂木の端は"
+                         "小屋束に付けた垂木掛けで受けます（rafter_hangers）。屋根と屋根の間に見える壁の下地（間柱）と雨押えは"
+                         "描いていません。留め方は設計で確かめます（慣行・要確認）。");
     if (wallStops)
       warnings.push_back("下屋の垂木・棟木などの端 " + std::to_string(wallStops) +
                          " か所を、上の階の壁の外の面で止めました（壁の柱・間柱・筋かいの中に入れない。筋かいは欠き込めません：令45条4項）。"
@@ -5411,7 +5531,7 @@ struct Plan {
     }
   }
   std::set<std::string> lowerRoofPrefixes = {"roof/lower/"};  // lane roofframe (D-21): the 下屋's parts' keys
-  void fitZone(const RoofZone& zone, const std::vector<const construction::RoofFit*>& roofs) {
+  void fitZone(const RoofZone& zone, std::vector<const construction::RoofFit*> roofs) {
     if (zone.lower)
       for (const auto* roof : roofs) lowerRoofPrefixes.insert("roof/fit/" + roof->id + "/");
     for (const auto* roof : roofs) framedRoofs.push_back({roof, framingOf(zone.name) == "noboribari", zone.lower});  // lane roofparts1
@@ -5420,6 +5540,10 @@ struct Plan {
     const bool nobori = framingOf(zone.name) == "noboribari";
     spareTies.clear();
     fitBeams(zone, roofs, nobori);
+    if (!nobori) {  // lane shapes3 (C-1): the roof that carries a shared line before the one that gives way on it
+      findRoofSteps(roofs, zone);
+      std::stable_sort(roofs.begin(), roofs.end(), [&](const auto* a, const auto* b) { return !roofSteps.count(a->id) && roofSteps.count(b->id); });
+    }
     json list = json::array();
     std::string names;
     for (const auto* roof : roofs) {
@@ -5554,7 +5678,8 @@ struct Plan {
         if (std::any_of(noboriCorners.begin(), noboriCorners.end(), [&](const json& c) { return c.at("key") == key; })) continue;
         noboriCorners.push_back({{"zone", zone.name}, {"key", key}, {"at", {x(i), y(j), z}}, {"diaphragm", opt.diaphragm}});
         if (opt.diaphragm != "hiuchi") continue;
-        member("horizontal_brace", key, gp_Pnt(x(i) + sx * d, y(j), z), gp_Pnt(x(i), y(j) + sy * d, z), zone.ref, zone.ref,
+        const double e = cornerBrace(x(i), y(j), sx, sy, d, z);  // lane shapes3
+        member("horizontal_brace", key, gp_Pnt(x(i) + sx * e, y(j), z), gp_Pnt(x(i), y(j) + sy * e, z), zone.ref, zone.ref,
                "小屋組");
       }
   }
@@ -6054,6 +6179,16 @@ struct Plan {
           if (t1 - t0 < 100) continue;
           const gp_Pnt a(ox - gy * t0, oy + gx * t0, zp - plumb), b(ox - gy * t1, oy + gx * t1, zp - plumb);
           if (onLine((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2) || alongUpperWall(a, b)) continue;
+          // lane shapes3 (E-3): beside a 棟木 off the grid line, closer than both can stand: the 棟木 is there
+          if (std::any_of(lineMembers.begin(), lineMembers.end(), [&](const LineMember& m) {
+                const auto& l = *m.line;
+                const gp_Vec2d d(l.to.X() - l.from.X(), l.to.Y() - l.from.Y()), w(b.X() - a.X(), b.Y() - a.Y());
+                const gp_Pnt2d c((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
+                const double t = gp_Vec2d(gp_Pnt2d(l.from.X(), l.from.Y()), c).Dot(d) / d.SquareMagnitude();
+                return l.kind == construction::RoofFitLine::Kind::Ridge && std::abs(d.Crossed(w)) < 1e-3 * d.Magnitude() * w.Magnitude() && t > 0 && t < 1 &&
+                       c.Distance(gp_Pnt2d(l.from.X() + t * d.X(), l.from.Y() + t * d.Y())) < (m.width + purlinSec.width) / 2 + 100;
+              }))
+            continue;
           const bool wall = onOutline(a, b);
           const bool asked = (opt.purlins == "middle" && middle && *middle == n) ||
                              (opt.purlins == "lines" && opt.purlinLines.count(gridName));
@@ -7047,8 +7182,9 @@ struct Plan {
           while (area.cell(ei + (sx > 0 ? 1 : -1), cj)) ei += sx > 0 ? 1 : -1;
           while (area.cell(ci, ej + (sy > 0 ? 1 : -1))) ej += sy > 0 ? 1 : -1;
           const double wide = std::min(std::abs(x(sx > 0 ? ei + 1 : ei) - x(i)), std::abs(y(sy > 0 ? ej + 1 : ej) - y(j)));
-          const double d = std::min(most, wide * .4);
+          double d = std::min(most, wide * .4);
           if (d < most - 1) ++shortened;
+          else d = cornerBrace(x(i), y(j), sx, sy, d, z);  // lane shapes3
           member("horizontal_brace", zone.prefix + "/horizontal_brace/" + std::to_string(i) + "/" + std::to_string(j),
                  gp_Pnt(x(i) + sx * d, y(j), z), gp_Pnt(x(i), y(j) + sy * d, z), zone.ref, zone.ref, "小屋組");
           ++made;
@@ -7068,19 +7204,35 @@ struct Plan {
   // starts another). The fixing (ボルト・釘) is not modelled.
   json hangerNotes = json::array();
   void rafterHangers() {
-    if (storeys != 2) return;
+    if (storeys != 2 && roofSteps.empty()) return;
     double wallHalf = section("stud").depth / 2;
     for (const char* role : {"column", "through_column"})
       wallHalf = std::max(wallHalf, std::max(section(role).width, section(role).depth) / 2);
-    const auto sides = upper.sides();
+    // Lane shapes3 (C-1): and along the 小屋束 of a higher roof (RoofStep).
+    struct Side {
+      bool alongX;
+      int line;
+      double w, lo, hi;
+      bool step;
+      std::string ref;
+    };
+    std::vector<Side> sides;
+    if (storeys == 2)
+      for (const auto& s : upper.sides())
+        sides.push_back({s.alongX, s.line, s.alongX ? y(s.line) : x(s.line), s.alongX ? x(s.from) : y(s.from), s.alongX ? x(s.to) : y(s.to), false, "second_fl"});
+    for (const auto& [id, list] : roofSteps)
+      for (const auto& t : list)
+        if (!t.level) sides.push_back({t.alongX, t.line, t.w, t.lo, t.hi, true, t.ref});
     // Lane houses7: over the 面材 of the wall's outer face, where it has them (at the wall's own face it stood in them).
     std::vector<double> face(sides.size(), wallHalf);
     for (std::size_t k = 0; k < sides.size(); ++k) {
       const auto& s = sides[k];
-      const double mid = s.alongX ? (x(s.from) + x(s.to)) / 2 : (y(s.from) + y(s.to)) / 2;
-      face[k] += s.alongX ? sheetsOut(std::pair{mid, y(s.line)}) : sheetsOut(std::pair{x(s.line), mid});
+      const double mid = (s.lo + s.hi) / 2;
+      if (s.step) face[k] = stepHalf();
+      else face[k] += s.alongX ? sheetsOut(std::pair{mid, s.w}) : sheetsOut(std::pair{s.w, mid});
     }
     bool overSheets = false;
+    int onWalls = 0;
     struct Group {
       std::size_t side;
       int sign;
@@ -7106,10 +7258,10 @@ struct Plan {
         const double slope = std::abs(o.Z() - e.Z()) / run;
         for (std::size_t k = 0; k < sides.size(); ++k) {
           const auto& s = sides[k];
-          const double w = s.alongX ? y(s.line) : x(s.line);
+          const double w = s.w;
           const double de = (s.alongX ? e.Y() : e.X()) - w, d0 = (s.alongX ? o.Y() : o.X()) - w;
           const double along = s.alongX ? e.X() : e.Y();
-          const double lo = s.alongX ? x(s.from) : y(s.from), hi = s.alongX ? x(s.to) : y(s.to);
+          const double lo = s.lo, hi = s.hi;
           if (std::abs(de) < face[k] - 1 || std::abs(de) > face[k] + r.section.depth + 5 || along < lo - 1 || along > hi + 1 ||
               std::abs(d0) <= std::abs(de) || (de > 0) != (d0 > 0))
             continue;
@@ -7123,7 +7275,7 @@ struct Plan {
             return q.side == k && q.sign == sign && q.prefix == prefix && std::abs(q.top - under) < 2;
           });
           if (g == groups.end()) {
-            groups.push_back({k, sign, prefix, "second_fl", under});
+            groups.push_back({k, sign, prefix, s.ref, under});
             g = groups.end() - 1;
           }
           g->top = std::min(g->top, under);
@@ -7140,7 +7292,7 @@ struct Plan {
     for (const auto& g : groups) {
       const auto& s = sides[g.side];
       const auto& lines = s.alongX ? grid.x : grid.y;
-      const double lo = s.alongX ? x(s.from) : y(s.from), hi = s.alongX ? x(s.to) : y(s.to);
+      const double lo = s.lo, hi = s.hi;
       double a = lo, b = hi;
       for (const auto& axis : lines) {
         if (axis.offset <= g.lo + 1e-6 && axis.offset >= lo - 1e-6) a = std::max(a, axis.offset);
@@ -7149,7 +7301,8 @@ struct Plan {
       // Lane houses6a: at an inside corner of the upper storey it stops at the face of the wall across it (it ran on into that
       // wall's middle, through the foot of a 筋かい there).
       const auto across = [&](double along) {
-        const double px = s.alongX ? along : x(s.line) + g.sign * 10, py = s.alongX ? y(s.line) + g.sign * 10 : along;
+        if (s.step) return false;
+        const double px = s.alongX ? along : s.w + g.sign * 10, py = s.alongX ? s.w + g.sign * 10 : along;
         for (int i = upper.x0; i < upper.x1; ++i)
           for (int j = upper.y0; j < upper.y1; ++j)
             if (upper.cell(i, j) && px > x(i) && px < x(i + 1) && py > y(j) && py < y(j + 1)) return true;
@@ -7161,7 +7314,7 @@ struct Plan {
         groupKeys.emplace_back();
         continue;
       }
-      const double w = (s.alongX ? y(s.line) : x(s.line)) + g.sign * (face[g.side] + section("rafter_hanger").width / 2);
+      const double w = s.w + g.sign * (face[g.side] + section("rafter_hanger").width / 2);
       const std::string key = g.prefix + "/rafter_hanger/" + std::to_string(numbers[g.prefix]++);
       // in lengths of the stock (定尺) at most, jointed at grid lines (on the wall's columns): from a, the farthest grid line
       // within the stock, and so on
@@ -7177,7 +7330,7 @@ struct Plan {
       for (std::size_t n = 0; n + 1 < cuts.size(); ++n) {
         const double u = cuts[n], v = cuts[n + 1];
         const gp_Pnt pa = s.alongX ? gp_Pnt(u, w, g.top) : gp_Pnt(w, u, g.top), pb = s.alongX ? gp_Pnt(v, w, g.top) : gp_Pnt(w, v, g.top);
-        member("rafter_hanger", cuts.size() == 2 ? key : key + "/" + std::to_string(n), pa, pb, "second_fl", "second_fl", "小屋組");
+        member("rafter_hanger", cuts.size() == 2 ? key : key + "/" + std::to_string(n), pa, pb, g.ref, g.ref, "小屋組");
         pieces.back().attributes["rafter_hanger_run"] = key;
       }
       groupKeys.push_back(key);
@@ -7194,15 +7347,17 @@ struct Plan {
                              {"rafters", g.rafters},
                              {"pieces", cuts.size() - 1},
                              {"section", section("rafter_hanger").catalog}});
-      if (face[g.side] > wallHalf) {
+      if (s.step) hangerNotes.back()["on"] = "roof_posts";
+      else ++onWalls;
+      if (!s.step && face[g.side] > wallHalf) {
         overSheets = true;
         hangerNotes.back()["over_panels_mm"] = face[g.side] - wallHalf;
       }
     }
     for (const auto& [n, g] : seated)
       if (!groupKeys[g].empty()) pieces[n].attributes["rafter_hanger"] = groupKeys[g];
-    if (!hangerNotes.empty())
-      warnings.push_back("下屋の垂木の上の端を、2 階の壁の外の面に付けた垂木掛け（" + std::to_string(hangerNotes.size()) +
+    if (onWalls)
+      warnings.push_back("下屋の垂木の上の端を、2 階の壁の外の面に付けた垂木掛け（" + std::to_string(onWalls) +
                          " 本）で受けました。垂木掛けの留め方（柱へのボルト・釘）は描いていません。断面は慣行の値です（要確認）。" +
                          (overSheets ? "耐力壁の面材がある壁では、面材の上から付けました（面材は切りません。面材の無い所は、同じ厚さの飼木を挟みます）。" : ""));
   }
@@ -7309,7 +7464,8 @@ struct Plan {
           // Lane roofux1fix: with 野地板 chosen, not over the roof's own underside there: a height read between two far-off members
           // (along an L's eave), or that of another roof's eave over this one, took it up through the roof and its boards. Without
           // them the frame is as it was.
-          if (roofPartsChoice().sheathing) {
+          // Lane shapes3: nor under stepped roofs: between the higher one's 母屋 on the step and the lower one's next it stood up out of it.
+          if (roofPartsChoice().sheathing || !roofSteps.empty()) {
             const geom::Section own = section(spots[n].second ? "roof_post" : "stud");
             const double wide = std::max(own.width, own.depth) / 2, less = spots[n].second ? 0 : own.width / 2 * pitch;
             const gp_Pnt middle = at2(spots[n].first);
@@ -7500,6 +7656,9 @@ struct Plan {
     lowFraming();  // lane refbuild3
     roofParts();
     roofBraces();     // lane roofframe (D-6)
+    if (cornerBracesShortened)
+      warnings.push_back("隅の火打 " + std::to_string(cornerBracesShortened) + " 本は、隅の隣の間が狭く、次の通りの横架材に当たるので短くしました（その手前まで）。"
+                         "効くかどうかは設計で確かめます（要確認）。");
     rafterHangers();  // lane roofframe (D-7)
     gableFill();      // lane roofframe (D-23)
     roofSway();       // lane sway1: 小屋貫・桁行筋かい between the 小屋束 (令46条3項・平28国交告691号 第三号ホ)
@@ -8670,10 +8829,36 @@ struct Plan {
   // (opening_alignment in the result, the status bar on the screen); the opening is never moved. For each opening
   // of opening_hosts on a wall on a grid line: the tightest pair of grid lines it can stand between (the columns'
   // sections clear of it) is found; if it is not between such a pair now, the shift that centres it between the
-  // nearest one (not over another opening on the wall) is proposed.
+  // nearest one (not over another opening on the wall, nor over where another is proposed to go) is proposed.
+  // Lane shapes3: never past a wall that meets its own, nor past its wall's end: a window or a door stays in its room (a
+  // bay that is no 910 had a bathroom's door proposed 1,900 mm away, in another room's wall: move_opening refused it).
   json alignmentNotes = json::array();
+  // The stretch of o's wall between the walls that meet it there, along its axis, in the grid's coordinates.
+  std::pair<double, double> roomFor(const Opening& o, const std::vector<Modeler::WallLine>& walls) const {
+    const bool alongX = std::abs(o.along.X()) > 0.99;
+    const double s = alongX ? o.center.X() : o.center.Y(), c = alongX ? o.center.Y() : o.center.X();
+    double lo = 1e300, hi = -1e300;
+    std::vector<double> meets;
+    for (const auto& w : walls) {
+      const gp_Pnt a = w.a.Transformed(gridWorld.Inverted()), b = w.b.Transformed(gridWorld.Inverted());
+      const double a1 = alongX ? a.X() : a.Y(), a2 = alongX ? a.Y() : a.X(), b1 = alongX ? b.X() : b.Y(), b2 = alongX ? b.Y() : b.X();
+      if (w.wall == o.host) {
+        lo = std::min({lo, a1, b1}), hi = std::max({hi, a1, b1});
+      } else if (std::abs(b2 - a2) > 1 && std::min(a2, b2) < c + 100 && std::max(a2, b2) > c - 100) {
+        meets.push_back(a1 + (b1 - a1) * std::clamp((c - a2) / (b2 - a2), 0.0, 1.0));
+      }
+    }
+    if (lo > hi) return {-1e300, 1e300};  // no line of the wall read: as before
+    for (const double at : meets) {
+      if (at < s) lo = std::max(lo, at);
+      else hi = std::min(hi, at);
+    }
+    return {lo, hi};
+  }
   void openingAlignment() {
     const double half = section("column").width / 2;
+    std::map<int, std::vector<Modeler::WallLine>> walls;
+    std::map<const Opening*, double> moved;  // where those before it are proposed to go
     for (const auto& o : openings) {
       const bool alongX = std::abs(o.along.X()) > 0.99, alongY = std::abs(o.along.Y()) > 0.99;
       if (!alongX && !alongY) continue;
@@ -8697,21 +8882,29 @@ struct Plan {
       if (tightest > 1e299 || b0 - a0 <= tightest + 1) continue;  // fits nowhere, or already aligned
       std::optional<std::pair<std::size_t, std::size_t>> best;
       double shift = 0;
+      if (!walls.count(o.storey))
+        walls[o.storey] = Modeler::wallLines(modeler.document(), height(o.storey == 2 ? "second_fl" : "first_fl") + 1000);
+      const auto [from, to] = roomFor(o, walls[o.storey]);
       for (std::size_t i = 0; i < axes.size(); ++i)
         for (std::size_t k = i + 1; k < axes.size(); ++k) {
           const double span = axes[k].offset - axes[i].offset;
           if (span - 2 * half < o.width - 1 || span > tightest + 1) continue;
           const double d = (axes[i].offset + axes[k].offset) / 2 - s;
+          if (lo + d < from + half - 1 || hi + d > to - half + 1) continue;
           const bool clash = std::any_of(openings.begin(), openings.end(), [&](const Opening& other) {
             if (&other == &o || other.storey != o.storey) return false;
             const double oc = alongX ? other.center.Y() : other.center.X();
             if (std::abs(alongX ? other.along.X() : other.along.Y()) < 0.99 || std::abs(oc - c) > 1) return false;
-            return std::abs(s + d - (alongX ? other.center.X() : other.center.Y())) < (other.width + o.width) / 2 + 2 * half;
+            const double at = alongX ? other.center.X() : other.center.Y();
+            const auto gone = moved.find(&other);
+            const auto over = [&](double p) { return std::abs(s + d - p) < (other.width + o.width) / 2 + 2 * half; };
+            return over(at) || (gone != moved.end() && over(at + gone->second));
           });
           if (clash) continue;
           if (!best || std::abs(d) < std::abs(shift) - 1e-6) best = std::make_pair(i, k), shift = d;
         }
       if (!best || std::abs(shift) < 1) continue;
+      moved[&o] = shift;
       const std::string dir = alongX ? "X" : "Y";
       const long long mm = std::llround(shift);
       const std::string text = hostLabel(o.host) + " 開口" + std::to_string(o.index) + "（" + std::to_string(o.storey) + "階・" +
@@ -10265,7 +10458,7 @@ struct Plan {
           json left = json::array();
           for (std::size_t k = 1; k + 1 < runs.size();) {
             const double before = runs[k - 1].along, after = runs[k + 1].along;
-            if (!columnAtWall(runs[k].along) && columnAtWall(before) && columnAtWall(after) && std::abs(after - before) <= 2 * 910.0 + 1) {
+            if (!columnAtWall(runs[k].along) && columnAtWall(before) && columnAtWall(after) && std::abs(after - before) <= 2 * std::max(910.0, module) + 1) {
               left.push_back(std::round(runs[k].along));
               runs.erase(runs.begin() + static_cast<std::ptrdiff_t>(k));
             } else {

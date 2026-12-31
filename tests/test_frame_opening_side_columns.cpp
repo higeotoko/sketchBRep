@@ -215,6 +215,24 @@ TEST_F(SideColumns, AlignmentIsProposedNotMade) {
   EXPECT_NEAR(list->front().center.X(), 2275, 1);
 }
 
+// Lane shapes3 (家 e, bays of 900・1,000・900・900): a window of 900 fits between the columns of the 1,000 bay alone, and
+// that bay is in the next room: no move is proposed past the wall between them (1,400 mm away before: move_opening
+// refused it, or the window would have left its room). With no wall there, it is proposed as before.
+TEST_F(SideColumns, NoMoveIsProposedIntoTheNextRoom) {
+  const auto made = frame({{"inputs", {{"axes", {{"x", {0, 900, 1900, 2800, 3700}}, {"y", {0, 910, 1820, 2730}}}}, {"roof", "gable"}}}});
+  const double fl = elevation(made, "first_fl");
+  const auto south = m.createWalls({{0, 0, fl}, {3700, 0, fl}}, 120, 2400);
+  ASSERT_TRUE(south) << south.error();
+  ASSERT_TRUE(m.placeOpeningAt(south->front(), gp::DY().Reversed(), gp_Pnt(2800, 0, fl + 1450), 850, 1100, 900));
+  const std::vector<ObjectId> hosts{south->front()};
+  const auto open = regenerate(made, hosts, json::object());
+  ASSERT_EQ(open.at("opening_alignment").size(), 1u) << open.at("opening_alignment").dump();
+  EXPECT_EQ(open.at("opening_alignment")[0].at("shift_mm"), -1400);
+  ASSERT_TRUE(m.createWalls({{1900, 0, fl}, {1900, 2730, fl}}, 120, 2400));
+  const auto parted = regenerate(open, hosts, json::object());
+  EXPECT_TRUE(parted.at("opening_alignment").empty()) << parted.at("opening_alignment").dump();
+}
+
 // docs/406 決まった事・その 2 の 5: a through column left out in a first-storey window keeps its second-storey part as
 // a 管柱 (column/i/j/2 with its connections). The first-storey column under it is the one left out, so the 胴差 is not
 // held there: it stands on the 胴差 over the window all the same (the integrator's 案 B), told: the result
