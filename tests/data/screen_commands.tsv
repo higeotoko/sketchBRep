@@ -731,6 +731,8 @@ MainWindow.cpp	button	図面一式に入れる	export_drawing_set.height_evidenc
 MainWindow.cpp	button	条件に戻る	set_height_study, compare_combined_height
 MainWindow.cpp	button	選んだ部材を3Dで見る	set_view.ids
 MainWindow.cpp	button	付近見取図を作らない	set_vicinity_map.clear
+MainWindow.cpp	button	設計者と同じ	set_project_outline
+MainWindow.cpp	button	高さ制限の条件と同じにする（%1）	set_project_outline
 MainWindow.cpp	columns	名前 | 高さ（Z）	set_levels
 MainWindow.cpp	columns	名前 | 間隔（前の通りから）	set_grid
 MainWindow.cpp	columns	層（上から） | 厚さ	define_type, remove_type, list_types
@@ -921,6 +923,9 @@ PropertiesPanel.cpp	field	曲がり角 %1 | 曲がり角	change_stair
 PropertiesPanel.cpp	field	回る角度	change_stair
 PropertiesPanel.cpp	field	手すり	change_stair
 PropertiesPanel.cpp	field	側板（ささら桁）	change_stair
+PropertiesPanel.cpp	field	側板の位置	change_stair.stringer_inside
+PropertiesPanel.cpp	field	親柱と手すり子	change_stair.balusters
+PropertiesPanel.cpp	field	有効な幅	stair_info
 PropertiesPanel.cpp	field	板の形	change_stair
 PropertiesPanel.cpp	field	寸法の照合（住宅）	stair_info
 PropertiesPanel.cpp	field	上の床	open_floor_for_stair, close_floor_for_stair
@@ -1569,3 +1574,4 @@ MainWindow.h	tool	Exterior	set_exterior_works
 *	button	閉じる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
 WoodJointsPage.cpp	field	（mm）	set_wood_joints, wood_joints
 WoodJointsPage.cpp	field	根拠	set_wood_joints, wood_joints
+SiteInputDialogs.cpp	button	〔same->words〕	set_site_height_conditions, set_site_zone
