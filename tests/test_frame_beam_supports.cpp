@@ -339,10 +339,19 @@ TEST_F(BeamSupports, NoTimberOfTheExamplesRunsThroughAnotherOrMissesIt) {
       const double x = (c.b[0] + c.b[3]) / 2, y = (c.b[1] + c.b[4]) / 2;
       double under = 1e300;
       const Part* over = nullptr;
+      // Lane examplefix6: with a beam running on over it seated on its head (a 跳ね出し梁), a deeper one that ends there is let into
+      // the column's side (胴差し), and is not what the head is to meet.
+      const auto endsHere = [&](const Part& b) {
+        return b.alongX() ? std::abs(x - b.b[0]) < 1 || std::abs(x - b.b[3]) < 1 : std::abs(y - b.b[1]) < 1 || std::abs(y - b.b[4]) < 1;
+      };
+      const bool seated = std::any_of(beams.begin(), beams.end(), [&](const Part& b) {
+        return x > b.b[0] - 1 && x < b.b[3] + 1 && y > b.b[1] - 1 && y < b.b[4] + 1 && !endsHere(b) && std::abs(b.b[2] - c.b[5]) < 0.5;
+      });
       for (const auto& b : beams) {
         if (x < b.b[0] - 1 || x > b.b[3] + 1 || y < b.b[1] - 1 || y > b.b[4] + 1) continue;
         const bool on = b.alongX() ? b.b[0] < c.b[0] - 20 && b.b[3] > c.b[3] + 20 : b.b[1] < c.b[1] - 20 && b.b[4] > c.b[4] + 20;
         if (on && c.b[2] < b.b[5] - 5 && c.b[5] > b.b[5] + 5) tell(c, b, "runs through", b.b[5] - c.b[2]);
+        if (seated && endsHere(b) && b.b[2] < c.b[5]) continue;
         if (b.b[5] > c.b[5] + 80 && std::abs(b.b[2] - c.b[5]) <= 80 && b.b[2] < under) under = b.b[2], over = &b;  // the lowest beam over its head
       }
       if (over && std::abs(under - c.b[5]) > 0.5) tell(c, *over, "does not meet", under - c.b[5]);
