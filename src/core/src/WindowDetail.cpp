@@ -44,52 +44,6 @@ Points box(double u0, double v0, double u1, double v1) {
   return {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};
 }
 
-// The wall's layers where they are, from the outside: u counted from the wall's line, + into the room.
-struct Band {
-  enum class Kind { Cladding, Air, Sheet, Board, Stud, Lining } kind;
-  std::string name;
-  double u0, u1;
-};
-struct WallHere {
-  std::vector<Band> bands;
-  double f0 = 0, f1 = 0;  // its faces
-  double back = 0;        // where the nailing fin's back is: the outside of the board on the posts, or of the posts
-  double stud0 = 0, stud1 = 0;
-  bool usual = false;     // the layers are not given: the usual ones
-};
-WallHere wallHere(const DetailContext& c, const Object& wall, double f0, double f1) {
-  WallHere w;
-  w.f0 = f0, w.f1 = f1;
-  std::vector<Modeler::TypeLayer> layers;
-  if (const auto usage = Modeler::layerUsage(c.document, wall)) layers = usage->layers;
-  double sum = 0;
-  for (const auto& l : layers) sum += l.thickness;
-  const bool posts = std::any_of(layers.begin(), layers.end(), [](const auto& l) { return says(l.name, {"柱"}); });
-  if (!posts || sum < 1 || std::abs(sum - (f1 - f0)) > 0.02 * (f1 - f0) + 1) {
-    w.usual = true;
-    const double rest = f1 - f0 - 16.0 - 18.0 - 12.5;
-    if (rest < 60) return w;
-    layers = {{"窯業系サイディング", 16.0}, {"通気胴縁", 18.0}, {"柱・間柱", rest}, {"石膏ボード", 12.5}};
-    sum = f1 - f0;
-  }
-  double u = f0;
-  bool past = false;
-  for (const auto& l : layers) {
-    const double next = u + l.thickness * (f1 - f0) / sum;
-    Band::Kind kind = past ? Band::Kind::Lining : Band::Kind::Cladding;
-    if (!past && says(l.name, {"柱"})) kind = Band::Kind::Stud, past = true, w.stud0 = u, w.stud1 = next;
-    else if (!past && says(l.name, {"通気", "胴縁"})) kind = Band::Kind::Air;
-    else if (says(l.name, {"シート", "フィルム"})) kind = Band::Kind::Sheet;
-    else if (!past && says(l.name, {"合板", "面材", "パーティクル", "MDF", "OSB", "火山性", "けい酸カルシウム", "ダイライト", "ハイベスト", "モイス"})) kind = Band::Kind::Board;
-    w.bands.push_back({kind, l.name, u, next});
-    u = next;
-  }
-  w.back = w.stud0;
-  for (auto b = w.bands.rbegin(); b != w.bands.rend(); ++b)
-    if (b->kind == Band::Kind::Board && std::abs(b->u1 - w.back) < 2.0) w.back = b->u0;
-  return w;
-}
-
 struct Wood {
   double u0, u1, v0, v1;
   std::string section;
@@ -117,20 +71,6 @@ std::vector<Wood> woods(const DetailContext& c, const WindowPlace& p, const std:
     out.push_back({u0, u1, upright ? b[2] : x0, upright ? b[5] : x1, part.value("section", std::string())});
   }
   return out;
-}
-
-// The building's parts (BuildingParts.h, as on the sheet of the foot), drawn upright: u across the wall, z along it; laid on the
-// sheet as they are, or turned (`level`: a plan, z to the right).
-template <class Draw>
-void laid(Sheet& s, bool level, Draw draw) {
-  draw::SectionInk ink(s.k);
-  draw(ink);
-  for (Item& i : ink.take()) {
-    if (level)
-      for (gp_Pnt2d& q : i.points) q.SetCoord(q.Y(), q.X());
-    s.view.items.push_back(std::move(i));
-  }
-  s.view.hatchPatterns.insert(ink.patterns().begin(), ink.patterns().end());
 }
 
 // A metal wall cut, in black: as trapezoids from side to side, so that every reader of the drawing fills it alike (one with
@@ -228,7 +168,68 @@ void rowNames(Sheet& s, double v, bool up) {
     at += (up ? 1 : -1) * (3.6 * static_cast<double>(n.lines.size()) + 0.8) * s.k;
   }
 }
+// What is asked of the opening's sash: the product chosen, or the usual one of its size.
+struct Asked {
+  SashAsk ask;
+  double side = 20;       // the frame's outline is that much outside the opening at each side
+  bool outer = false;     // the opening is the frame's outline already
+  double headIn = 30, footIn = 40;
+  std::string glass, product;
+};
+Asked askedOf(const DetailContext& c, const Object& wall, const OpeningRow& row, const std::string& room) {
+  Asked a;
+  a.glass = row.glass;
+  for (const OpeningSash& s : openingSashes(c.document, row.host)) {
+    if (s.openingId != row.openingId || s.stale) continue;
+    const SashFamily* family = nullptr;
+    const SashProduct* q = sashProduct(s.choice.product, &family);
+    if (!q || !family) continue;
+    a.side = (q->W - q->w) / 2, a.headIn = std::min(30.0, q->H - q->h), a.footIn = q->H - q->h - a.headIn;
+    a.outer = s.choice.size == "outer";
+    a.ask.family = family->id, a.ask.frame = s.choice.frame, a.ask.use = q->use;
+    a.product = family->maker + " " + family->series + " " + s.productNo;
+    if (a.glass.empty()) a.glass = s.glassText;
+  }
+  a.ask.toFloor = row.sill < 1.0;
+  if (a.ask.family.empty() && a.ask.toFloor) a.footIn = 0;
+  a.ask.way = sashWayHere(c.document, wall, row, room).value_or(SashWay::Sliding);
+  sashGlassOf(a.glass, a.ask.panes, a.ask.gaps);
+  a.ask.W = row.width + (a.outer ? 0 : 2 * a.side), a.ask.H = row.height + (a.outer ? 0 : a.headIn + a.footIn);
+  return a;
+}
 }  // namespace
+WallHere wallHere(const DetailContext& c, const Object& wall, double f0, double f1) {
+  WallHere w;
+  w.f0 = f0, w.f1 = f1;
+  std::vector<Modeler::TypeLayer> layers;
+  if (const auto usage = Modeler::layerUsage(c.document, wall)) layers = usage->layers;
+  double sum = 0;
+  for (const auto& l : layers) sum += l.thickness;
+  const bool posts = std::any_of(layers.begin(), layers.end(), [](const auto& l) { return says(l.name, {"柱"}); });
+  if (!posts || sum < 1 || std::abs(sum - (f1 - f0)) > 0.02 * (f1 - f0) + 1) {
+    w.usual = true;
+    const double rest = f1 - f0 - 16.0 - 18.0 - 12.5;
+    if (rest < 60) return w;
+    layers = {{"窯業系サイディング", 16.0}, {"通気胴縁", 18.0}, {"柱・間柱", rest}, {"石膏ボード", 12.5}};
+    sum = f1 - f0;
+  }
+  double u = f0;
+  bool past = false;
+  for (const auto& l : layers) {
+    const double next = u + l.thickness * (f1 - f0) / sum;
+    Band::Kind kind = past ? Band::Kind::Lining : Band::Kind::Cladding;
+    if (!past && says(l.name, {"柱"})) kind = Band::Kind::Stud, past = true, w.stud0 = u, w.stud1 = next;
+    else if (!past && says(l.name, {"通気", "胴縁"})) kind = Band::Kind::Air;
+    else if (says(l.name, {"シート", "フィルム"})) kind = Band::Kind::Sheet;
+    else if (!past && says(l.name, {"合板", "面材", "パーティクル", "MDF", "OSB", "火山性", "けい酸カルシウム", "ダイライト", "ハイベスト", "モイス"})) kind = Band::Kind::Board;
+    w.bands.push_back({kind, l.name, u, next});
+    u = next;
+  }
+  w.back = w.stud0;
+  for (auto b = w.bands.rbegin(); b != w.bands.rend(); ++b)
+    if (b->kind == Band::Kind::Board && std::abs(b->u1 - w.back) < 2.0) w.back = b->u0;
+  return w;
+}
 
 const char* sashWayName(SashWay way, bool toFloor) {
   switch (way) {
@@ -255,6 +256,27 @@ std::optional<SashWay> sashWayHere(const Document& document, const Object& wall,
                                                                                      (!room.empty() && !says(room, {"玄関", "ホール", "土間", "エントランス", "廊下"}))));
 }
 
+std::optional<SashStands> standingSash(const DetailContext& c, const OpeningRow& row, const Object& wall, const WallHere& here, Sheet& s, double v, const Window& window) {
+  if (here.bands.empty()) return std::nullopt;
+  if (!sashWayHere(c.document, wall, row, {})) return std::nullopt;
+  const Asked a = askedOf(c, wall, row, {});
+  if (a.ask.H < 300 || a.ask.W < 300) return std::nullopt;
+  const SashSection up = sashSection(a.ask, true);
+  const double foot = v - (a.outer ? 0 : a.footIn);
+  const auto uOf = [&](double d) { return here.back + up.fin - d; };
+  SashStands out;
+  out.nose = uOf(up.depth), out.inner = uOf(0), out.sole = foot - (a.ask.toFloor ? 41.5 : 0);
+  s.clear(std::min(here.f0, out.nose) - 1, foot, here.f1 + 1, window[3] + 1);
+  s.clear(out.nose, out.sole, out.inner, foot + 1);
+  drawSash(s, up, {window[0], out.sole - 70, window[2], window[3]}, [&](const gp_Pnt2d& q) { return gp_Pnt2d(uOf(q.Y()), foot + q.X()); });
+  double lo = 1e300, hi = -1e300;
+  for (const SashProfile& q : up.profiles)
+    if (q.role == SashRole::Leaf || q.role == SashRole::Glass)
+      for (const gp_Pnt2d& x : q.outline) lo = std::min(lo, x.Y()), hi = std::max(hi, x.Y());
+  out.leaf = gp_Pnt2d(lo < hi ? uOf(lo) : out.nose, foot + 90);
+  return out;
+}
+
 std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPlace& p) {
   const OpeningRow& row = *p.row;
   const double k = 5.0;
@@ -272,26 +294,11 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   if (wall.bands.empty()) return std::nullopt;
 
   // What is asked of the sash.
-  SashAsk ask;
-  double side = 20, headIn = 30, footIn = 40;
-  bool outer = false;
-  std::string glass = row.glass, product;
-  for (const OpeningSash& s : openingSashes(c.document, row.host)) {
-    if (s.openingId != row.openingId || s.stale) continue;
-    const SashFamily* family = nullptr;
-    const SashProduct* q = sashProduct(s.choice.product, &family);
-    if (!q || !family) continue;
-    side = (q->W - q->w) / 2, headIn = std::min(30.0, q->H - q->h), footIn = q->H - q->h - headIn;
-    outer = s.choice.size == "outer";
-    ask.family = family->id, ask.frame = s.choice.frame, ask.use = q->use;
-    product = family->maker + " " + family->series + " " + s.productNo;
-    if (glass.empty()) glass = s.glassText;
-  }
-  ask.toFloor = row.sill < 1.0;
-  if (ask.family.empty() && ask.toFloor) footIn = 0;
-  ask.way = sashWayHere(c.document, *p.wall, row, p.room).value_or(SashWay::Sliding);
-  sashGlassOf(glass, ask.panes, ask.gaps);
-  ask.W = row.width + (outer ? 0 : 2 * side), ask.H = row.height + (outer ? 0 : headIn + footIn);
+  const Asked asked = askedOf(c, *p.wall, row, p.room);
+  const SashAsk& ask = asked.ask;
+  const bool outer = asked.outer;
+  const double footIn = asked.footIn;
+  const std::string &glass = asked.glass, &product = asked.product;
   const double foot = row.bottom - (outer ? 0 : footIn);  // the world height of the frame's lower end
   const SashSection up = sashSection(ask, true), level = sashSection(ask, false);
   if (ask.H < 300 || ask.W < 300) return std::nullopt;

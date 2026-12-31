@@ -1818,8 +1818,29 @@ std::optional<PartialDetail> entrance(const Details& d) {
       size = "幅 " + thicknessText(member->section.width) + "×せい " + thicknessText(member->section.depth);
     const auto [f0, f1] = reachOf(s, at, up);
     up1.view.members.push_back({gp_Pnt2d((f0 + f1) / 2, up1.vOf((s.z0 + s.z1) / 2)), "上がり框" + (size.empty() ? "" : " " + size)});
+    // Lane sashshape1: the step by its parts, as on its own sheet (1:5).
+    const detail::DetailContext context{d.document, d.parts};
+    detail::Usual usual;
+    const auto dress = [&](Maker& m, const auto& draw) {
+      detail::Piece piece{m.spec, {}};
+      piece.sheet.k = scale, piece.sheet.view = std::move(m.view);
+      draw(piece);
+      m.view = std::move(piece.sheet.view);
+      for (const auto& n : piece.sheet.pending) {
+        std::string words;
+        for (const std::string& l : n.lines) words += (words.empty() ? "" : "　") + l;
+        m.view.members.push_back({n.at, words});
+      }
+    };
+    bool floorParts = false;  // the floor's finish and its board are drawn and named
+    dress(up1, [&](detail::Piece& piece) {
+      const auto drawn = detail::drawStep(context, piece, marker ? detailValuesOf(*marker) : DetailValues{}, (f1 - f0) / 2, s.z1 - s.z0, drop, usual);
+      floorParts = drawn.finished > 0;
+      piece.sheet.name(drawn.joint - 50, drawn.over - 5, {"土間の仕上げ " + (finish.empty() ? std::string("タイル（標準）") : finish)});
+    });
     up1.members(gp_Pnt2d(0, 0), kMembers);
     namedParts(up1);
+    if (auto& m = up1.view.members; floorParts) m.erase(std::remove_if(m.begin(), m.end(), [](const auto& n) { return n.text.find("構成 未入力") != std::string::npos; }), m.end());
     ground(up1, -330.0, -480.0);
     floorLayers(d, up1, e.floorZ, {420.0, 520.0, 300.0}, 70.0);
     up1.dimension(gp_Pnt2d(f0, -drop), gp_Pnt2d(f0, 0), gp_Vec2d(-8.0 * scale, 0), mm(drop));
@@ -1841,7 +1862,7 @@ std::optional<PartialDetail> entrance(const Details& d) {
     t.rows.push_back({"土間の仕上げ", orNot(finish)});
     t.rows.push_back({"土間コンクリート", "厚 " + mm(e.thickness)});
     t.rows.push_back({"土間の下", std::string(e.fill ? "埋め戻し" : "埋め戻し なし") + "（地業：" + groundWorkWords(d.document) + "）"});
-    t.rows.push_back({"上がり框", (size.empty() ? std::string("大きさ 未入力") : size) + "、材・仕上げ 未入力"});
+    t.rows.push_back({"上がり框", (size.empty() ? std::string("大きさ 未入力") : size)});
 
     // The door from outside onto it.
     std::optional<Maker> foot;
@@ -1863,10 +1884,14 @@ std::optional<PartialDetail> entrance(const Details& d) {
       Maker m{d, scale, d.section(gp_Pnt(cut.X(), cut.Y(), e.floorZ), in, scale), {}};
       m.spec.window = std::array<double, 4>{-620.0, bottom, 420.0, kAbove};
       if (!m.make()) continue;
+      std::optional<detail::SashStands> stands;
+      dress(m, [&](detail::Piece& piece) { stands = detail::drawDoorFoot(context, piece, r, *host, m.vOf(r.bottom)); });
       m.members(gp_Pnt2d(0, 0), kMembers);
       ground(m, 330.0, 420.0);
+      if (r.bottom < e.top() + 15.0)
+        m.view.calculationNotes.push_back("要確認：玄関の戸の下端が土間コンクリートの上端と同じ高さ。土間の仕上げと下地の厚さだけ戸が埋まるので、a には仕上げを描いていない（戸を仕上げの上まで上げるか、コンクリートを下げる）。");
       m.view.items.push_back(lineOf(Pen::Grid, gp_Pnt2d(0, bottom), gp_Pnt2d(0, kAbove + 60.0)));
-      m.view.members.push_back({gp_Pnt2d(0, m.vOf(r.bottom) + 150.0), "戸 " + r.mark + (r.fitting.empty() ? "" : " " + r.fitting)});
+      m.view.members.push_back({stands ? stands->leaf : gp_Pnt2d(0, m.vOf(r.bottom) + 150.0), "戸 " + r.mark + (r.fitting.empty() ? "" : " " + r.fitting)});
       groundLine(d, m, -620.0, -520.0);
       brokenEdge(m, kAbove, -200.0, 200.0);
       t.rows.push_back({"玄関の戸", r.mark + "　" + orNot(r.fitting) + "　幅 " + mm(r.width) + "×高さ " + mm(r.height) + "　品番 " + orNot(r.product)});
@@ -1898,7 +1923,7 @@ std::optional<PartialDetail> entrance(const Details& d) {
               if (back && run.first > *back - 1.0 && run.first < *back + 300.0) stem = std::min(stem.value_or(run.first), run.first);
         }
         if (stem && *stem - *back > 3.0) {
-          const std::string open = "ポーチと基礎の立上りの間のすき間 " + mm(*stem - *back) + " の埋め方（目地など）は 未入力";
+          const std::string open = "ポーチと基礎の立上りの間のすき間 " + mm(*stem - *back) + " は目地材を入れる（標準）";
           t.rows.push_back({"ポーチと基礎の間", open});
           m.view.calculationNotes.push_back(open + "。");
         }
@@ -1922,7 +1947,8 @@ std::optional<PartialDetail> entrance(const Details& d) {
       title(view, 80.0, bottom - 9.0 * scale, "b 上がり框（断面）");
       t.rows.push_back({"玄関の戸", "未入力（土間に面した外の戸がモデルに無い）"});
     }
-    t.notes.push_back("くつずり・戸の枠の断面の形（入れた高さと見込みの四角は描く）、框の留め方、タイルと下地モルタルの厚さ、気密・防水の納まりはモデルに無いので描いていません。土間の仕上げの上端は、仕上げの厚さが決まってから確かめます。");
+    usual.row(t);
+    if (const std::string words = usual.note("玄関の室"); !words.empty()) view.calculationNotes.push_back(words);
     view.calculationNotes.push_back("a と b は別々の所の断面（キープラン）。高さはどちらも同じ線にそろえています。土間の高さはコンクリートの上端。");
     out.view = std::move(view);
     extent(out.view);
