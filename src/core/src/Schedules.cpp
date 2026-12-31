@@ -3318,7 +3318,7 @@ bool openingRated(const draw::Table& t) {
   return std::any_of(t.rows.begin(), t.rows.end(), [](const auto& r) { return r.size() > 3 && r[3].rfind("U=", 0) == 0; });
 }
 
-draw::Table insulationSpecTable(const Document& document) {
+draw::Table insulationSpecTable(const Document& document, std::vector<ObjectId>* fallShort = nullptr) {
   draw::Table t;
   t.title = "断熱仕様表";
   t.headers = {"部位", "仕様又は使用材料等", "厚さ(mm)", "性能値", "数", "基準値(参考)", "照合(参考)"};
@@ -3326,6 +3326,7 @@ draw::Table insulationSpecTable(const Document& document) {
   struct Row {
     std::string material, thickness, value, need, verdict;
     int count = 0;
+    std::vector<ObjectId> ids;  // lane blankwalk1
     bool outsideAir = false;  // lane energyext: a floor given as 外気に接する部分
   };
   std::map<std::pair<int, std::string>, Row> rows;  // (part order, key) -> row
@@ -3416,16 +3417,24 @@ draw::Table insulationSpecTable(const Document& document) {
                                "｜" + row.verdict}];  // lane lawsafe1 E14: R=2.20 written for one that meets and one that does not
     if (slot.count == 0) slot = row;
     ++slot.count;
+    slot.ids.push_back(o.id);
   }
+  if (fallShort)
+    for (const auto& [key, r] : rows)
+      if (r.verdict == "不足" && fallShort->empty()) *fallShort = r.ids;
   // Lane codereview3: the envelope's parts with no insulation given (as envelopeInputs finds them): they were nowhere on the sheet,
   // and the checklist read the rest as the whole (「適」, or 「該当部位なし」 with none given).
   std::map<std::string, int> bareParts;
+  std::string bareOf;
   for (const EnvelopePart& p : envelopeInputs(document).parts) {
     if (!p.material.empty() || p.resistance > 0 || p.adjacent == "none") continue;
     const char* part = p.part == "roof" ? "屋根" : p.part == "ceiling" ? "天井" : p.part == "wall" ? "壁" : p.part == "floor" ? "床" : nullptr;
     if (!part) continue;
     const Object* o = document.find(p.id);
     if (o && attribute(*o, "insulation_exposure") == "outside_air") continue;  // told apart by its own row (外気に接する部分)
+    if (const std::string kind = o ? attribute(*o, "kind") : std::string();  // lane blankwalk1: with none short, the first part with none
+        fallShort && (kind == "roof" || kind == "ceiling" || kind == "wall" || kind == "slab") && (fallShort->empty() || (bareOf == part && bareParts.count(part))))
+      fallShort->push_back(p.id), bareOf = part;
     ++bareParts[part];
   }
   const char* parts[] = {"屋根", "天井", "壁", "床"};
@@ -3467,6 +3476,11 @@ draw::Table insulationSpecTable(const Document& document) {
 
 // Lane sheetnotes: the tables above, for the checklist (SheetNotes.cpp).
 draw::Table insulationSpecificationTable(const Document& document) { return insulationSpecTable(document); }
+std::vector<ObjectId> insulationShort(const Document& document) {
+  std::vector<ObjectId> out;
+  insulationSpecTable(document, &out);
+  return out;
+}
 draw::Table openingSpecificationTable(const Document& document) { return openingSpecTable(document); }
 int energyRegion(const Document& document) { return energyRegionOf(document); }
 

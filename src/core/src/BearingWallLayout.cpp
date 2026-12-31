@@ -587,7 +587,10 @@ ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i, const std::v
   double area = numberIn(f, "area_m2").value_or(0);
   for (const json& line : weight.value("lines", json::array()))
     if (const std::string words = line.get<std::string>(); area <= 0 && words.rfind("Afi = ", 0) == 0) area = std::strtod(words.c_str() + 6, nullptr);
-  if (!numberIn(weight, "sum_kn") || area <= 0) {
+  // Lane blankwalk1: the weights over the storey are there before C0 is given (it is no part of them): a window opened the first time.
+  auto sum = numberIn(weight, "sum_kn");
+  if (!sum) sum = numberIn(rows[i].value("seismic_weight", json::object()), "sum_kn");
+  if (!sum || area <= 0) {
     out.missing = "この階の重さがまだ出ません（先に set_load_inputs。その後 from_model をもう 1 回呼ぶと入ります）";
     return out;
   }
@@ -612,8 +615,8 @@ ColumnWd columnWdOf(const json& rows, const json& f, std::size_t i, const std::v
       live += doc::columnLiveMoreKn(of, *unit, *m2, &said);
       words += (words.empty() ? "" : " ＋ ") + said;
     }
-  out.value = std::ceil((*numberIn(weight, "sum_kn") + live) * 1000 / area);
-  out.source = std::string(kWdFromModel) + "：（Σwi " + two(*numberIn(weight, "sum_kn")) + " kN ＋ 床の積載の差（" + (dwelling ? "令第85条の表（一）（ろ）1,300 − 地震用" : words) + "）" + two(live) + " kN）÷ " + two(area) + " m²";
+  out.value = std::ceil((*sum + live) * 1000 / area);
+  out.source = std::string(kWdFromModel) + "：（Σwi " + two(*sum) + " kN ＋ 床の積載の差（" + (dwelling ? "令第85条の表（一）（ろ）1,300 − 地震用" : words) + "）" + two(live) + " kN）÷ " + two(area) + " m²";
   return out;
 }
 json storeyRows(const json& quantity) {  // one a storey, from the lowest up, as the floors
@@ -646,15 +649,26 @@ void columnLoads(const doc::Document& document, const json& quantity, json& floo
 }  // namespace
 
 std::vector<std::optional<double>> columnWdFromModel(const doc::Document& document) {
-  const json input = json::parse(document.settings().wallCalculation, nullptr, false);
-  const json floors = input.is_object() ? input.value("floors", json::array()) : json::array();
-  std::vector<std::optional<double>> out(floors.size());
+  std::vector<std::optional<double>> out;
+  for (const auto& wd : columnWdWithSource(document)) out.push_back(wd ? std::optional<double>(wd->first) : std::nullopt);
+  return out;
+}
+
+std::vector<std::optional<std::pair<double, std::string>>> columnWdWithSource(const doc::Document& document) {
   const auto quantity = checkWallQuantity(document);
-  if (!quantity) return out;
-  const json rows = storeyRows(json::parse(*quantity));
+  return columnWdOfReport(document, document.settings().wallCalculation, quantity ? *quantity : std::string());
+}
+
+std::vector<std::optional<std::pair<double, std::string>>> columnWdOfReport(const doc::Document& document, const std::string& inputs, const std::string& report) {
+  const json input = json::parse(inputs, nullptr, false), quantity = json::parse(report, nullptr, false);
+  const json floors = input.is_object() ? input.value("floors", json::array()) : json::array();
+  std::vector<std::optional<std::pair<double, std::string>>> out(floors.size());
+  if (!quantity.is_object()) return out;
+  const json rows = storeyRows(quantity);
   if (rows.size() != floors.size()) return out;
   const auto lives = doc::columnLives(document);
-  for (std::size_t i = 0; i < floors.size(); ++i) out[i] = columnWdOf(rows, floors[i], i, lives).value;
+  for (std::size_t i = 0; i < floors.size(); ++i)
+    if (const ColumnWd wd = columnWdOf(rows, floors[i], i, lives); wd.value) out[i] = std::make_pair(*wd.value, wd.source);
   return out;
 }
 

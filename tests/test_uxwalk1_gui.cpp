@@ -657,12 +657,8 @@ class GuiUxWalk1 : public QObject {
     run(w, "create_polygon", {{"points", {{-2000, -2000, 0}, {8000, -2000, 0}, {8000, 8000, 0}, {-2000, 8000, 0}}}});
     const auto site = w.modeler().document().objects().back().id;
     QVERIFY(w.modeler().setSiteBoundary(doc::SiteBoundary{site, "練習"}).ok());
-    run(w, "layout_storey", {{"level", "1FL"}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}}}}});
-    for (const auto& o : w.modeler().document().objects())
-      if (o.attributes.count("wall_type")) {
-        w.setSelection({o.id});
-        break;
-      }
+    // Lane blankwalk1: with no wall yet it is drawn (with the walls of a storey they give it: tests/test_blankwalk1_gui.cpp).
+    w.setSelection({});
     const Row row = workflowRow(w, 1, "接地外周・高さ");
     QVERIFY(row.item);
     row.button->click();
@@ -670,8 +666,14 @@ class GuiUxWalk1 : public QObject {
     QCOMPARE(w.viewport().workOffset(), 0.0);
     QVERIFY2(w.statusText().contains(s8("地面に接する輪郭")), qPrintable(w.statusText()));
     // Drawn, the row's button finds it (it lies under the walls, where a click takes a wall).
+    run(w, "layout_storey", {{"level", "1FL"}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}}}}});
     run(w, "create_polygon", {{"points", {{0, 0, 0}, {3640, 0, 0}, {3640, 3640, 0}, {0, 3640, 0}}}});
-    w.setSelection({});
+    const auto things = w.modeler().document().objects().size();
+    for (const auto& o : w.modeler().document().objects())
+      if (o.attributes.count("wall_type")) {
+        w.setSelection({o.id});
+        break;
+      }
     const Row again = workflowRow(w, 1, "接地外周・高さ");
     bool seen = false;
     sbr::test::whenWindow(200, &w, [&] {
@@ -682,6 +684,7 @@ class GuiUxWalk1 : public QObject {
     });
     again.button->click();
     QTRY_VERIFY(seen);
+    QCOMPARE(w.modeler().document().objects().size(), things);  // the one drawn, not another from the walls
   }
 
   // Lane houses5: a device put 800 m off by a slip of the figures: stage 3's row says so, and its button selects it and shows the place.
@@ -982,10 +985,24 @@ class GuiUxWalk1 : public QObject {
     QVERIFY(inDialog(w, "wallQuantityAction", [](QDialog* d) { d->findChild<QDialogButtonBox*>(s8("wallQuantityButtons"))->button(QDialogButtonBox::Ok)->click(); }));
     const Row empty = workflowRow(w, 7, "1階 X 方向の壁量");
     QVERIFY(empty.item);
-    QVERIFY2(empty.button->text().contains(s8("外壁を選ぶ（4 枚）")), qPrintable(empty.button->text()));
+    // Lane blankwalk1: their window at once, with the four walls chosen (it chose them, and the button was looked for in the attributes).
+    QVERIFY2(empty.button->text().contains(s8("外壁 4 枚")), qPrintable(empty.button->text()));
+    bool places = false;
+    QTimer closer;
+    QObject::connect(&closer, &QTimer::timeout, &w, [&] {
+      for (QWidget* top : QApplication::topLevelWidgets())
+        if (auto* d = qobject_cast<QDialog*>(top); d && d->isVisible() && d->objectName() == s8("bearingWallDialog")) {
+          auto* list = d->findChild<QAbstractItemView*>(s8("bearingWallDialogPlaces"));
+          places = list && list->model()->rowCount() > 0;
+          closer.stop();
+          d->reject();
+          return;
+        }
+    });
+    closer.start(50);
     empty.button->click();
+    QTRY_VERIFY(places);
     QCOMPARE(w.selection().size(), std::size_t(4));
-    QVERIFY(w.findChild<QPushButton*>(s8("bearingWallsOpen")));
     // With one in, the row no longer says there is none: the way on is the tick in the quantity's window.
     const json one = run(w, "add_bearing_wall", {{"from", "X1/Y1"}, {"to", "X2/Y1"}, {"kind", "brace_45x90"}, {"verified", true}, {"preview", true}});
     QVERIFY2(one.value("status", std::string()) == "ok", one.dump().c_str());

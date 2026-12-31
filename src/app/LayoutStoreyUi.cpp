@@ -39,6 +39,7 @@
 #include "AiBridge.h"
 #include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "MainWindow.h"
+#include "Tools.h"
 #include "Messages.h"
 #include "sbr/doc/Schedules.h"
 
@@ -178,8 +179,10 @@ class LayoutPicture : public QWidget {
   bool dragging_ = false;
 };
 
+}  // namespace
+
 // Lane trialwalk2: the use a room's name says by itself; empty when it does not (和室 may be a bedroom or a living room).
-QString useOfName(const QString& name) {
+QString useOfRoomName(const QString& name) {
   static const std::vector<std::pair<QString, QString>> words = {
       {QStringLiteral("LDK"), QStringLiteral("居間・食事室・台所")}, {QStringLiteral("DK"), QStringLiteral("食事室・台所")},
       {QStringLiteral("玄関・ホール"), QStringLiteral("玄関・廊下")}, {QStringLiteral("ホール・階段"), QStringLiteral("廊下・階段")},
@@ -195,6 +198,8 @@ QString useOfName(const QString& name) {
     if (name.contains(word)) return use;
   return {};
 }
+
+namespace {
 
 // Lane trialwalk2: rows copied from a table (a web page's, a spreadsheet's: tabs; the guide's own text: |), its headings and
 // rules left out. Empty when the words are no table.
@@ -387,7 +392,7 @@ void MainWindow::showLayoutStoreyDialog() {
     const int row = cell.row(), column = cell.column();
     QTimer::singleShot(0, dialog, [=] {
       if (column == 0 && row >= 0 && row < table->rowCount() && words(row, 1).isEmpty())
-        if (const QString use = useOfName(words(row, 0)); !use.isEmpty()) write(row, 1, use);
+        if (const QString use = useOfRoomName(words(row, 0)); !use.isEmpty()) write(row, 1, use);
       if (table->rowCount() == 0 || !blankRow(table->rowCount() - 1)) addRow();
     });
   });

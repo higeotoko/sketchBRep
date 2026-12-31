@@ -148,7 +148,7 @@ Result<Layout> layout(const StairSpec& spec) {
   }
   const double w = spec.width, half = w / 2;
   // Straight flights: what is left of each part of the line between the corner squares.
-  std::vector<double> flight(segments);
+  std::vector<double> flight(segments), reach(segments, 0.0);
   double flightTotal = 0.0;
   for (std::size_t i = 0; i < segments; ++i) {
     flight[i] = len[i] - (i > 0 ? half : 0.0) - (i < corners ? half : 0.0);
@@ -157,7 +157,10 @@ Result<Layout> layout(const StairSpec& spec) {
                         std::to_string(static_cast<int>(std::lround((i > 0 ? half : 0.0) + (i < corners ? half : 0.0)))) + " for this width)");
     // Lane stairfix2 (例題H): a stair that turns back round a wall (100 to 145 thick) has its two flights that far apart. What is
     // left between the two landings is no tread (a house's is 150 or more, 令23条1項ただし書き): the landing runs on over it.
-    const bool gap = i > 0 && i < corners && turns[i - 1] == 1 && turns[i] == 1 && flight[i] < 150.0 - 1e-6;
+    // Lane blankwalk1 (S15): nor between two turns with winders (折り返しの回り段 on a 910 module: 114 was left, a tread no house
+    // could have): the treads on either side of it reach over it, half each.
+    const bool gap = i > 0 && i < corners && flight[i] < 150.0 - 1e-6;
+    if (gap && (turns[i - 1] != 1 || turns[i] != 1)) reach[i] = std::max(0.0, flight[i]) / 2;
     if (flight[i] < 1.0 || gap) flight[i] = 0.0;
     else ++out.flights;
     flightTotal += flight[i];
@@ -218,6 +221,10 @@ Result<Layout> layout(const StairSpec& spec) {
       }
       out.treads.push_back({{v - d * half - left * half, v + d * half - left * half, v + d * half + left * half, v - d * half + left * half},
                             "landing", w, ++step});
+      for (V2& p : out.treads.back().outline) {
+        if ((p - v).dot(d) < 0) p = p - d * reach[i];
+        if ((p - v).dot(next) > 0) p = p + next * reach[i + 1];
+      }
       ++out.landings;
       continue;
     }
@@ -236,6 +243,8 @@ Result<Layout> layout(const StairSpec& spec) {
       Tread t{{inner, hit(from)}, "winder", measured, ++step};
       if (from < 45.0 - 1e-9 && to > 45.0 + 1e-9) t.outline.push_back(inner + a * w + b * w);
       t.outline.push_back(hit(to));
+      if (k == 0 && reach[i] > 0) t.outline[1] = t.outline[1] - d * reach[i], t.outline.insert(t.outline.begin() + 1, inner - d * reach[i]);
+      if (k == n - 1 && reach[i + 1] > 0) t.outline.back() = t.outline.back() + next * reach[i + 1], t.outline.push_back(inner + next * reach[i + 1]);
       out.treads.push_back(std::move(t));
       ++out.winders;
     }

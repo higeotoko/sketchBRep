@@ -5,6 +5,9 @@
 // reasons); check_frame PNL-01 / PNL-02 fail when a joint has nothing under it. On a small house, not the examples.
 #include <gtest/gtest.h>
 
+#include <Bnd_Box.hxx>
+#include <cmath>
+
 #include <iostream>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -387,4 +390,33 @@ TEST_F(SheetNotch, AMemberAlongTheSheetFaceIsStillAClash) {
   const json report = check();
   EXPECT_EQ(fails(report), 1) << report.dump().substr(0, 1500);
   EXPECT_EQ(notches(report), 0);
+}
+
+// Lane blankwalk1: walls 3,000 high (as drawn with no level over them) stood 10 mm higher than a sheet of 3,030 with its foot at the
+// middle of the 胴差: a strip of 10 mm of a second sheet on the 桁, with no post at its sides (PNL-01: every wall was refused). The sheet
+// that reaches the beam is the last one.
+TEST_F(FacePanel, NoStripOfASheetIsLeftOnTheBeamOverIt) {
+  const auto made = [&](double tall) {
+    json panel = {{"storey", 2}, {"from", {1, 0}}, {"to", {2, 0}}, {"wall", "strip"}, {"thickness_mm", 9}, {"sheet_height_mm", tall}};
+    json args = {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"panels", json::array({panel})}}}, {"preview", false},
+                 {"expected_revision", m.history().revision()}};
+    if (!frame.empty()) args["replace"] = frame;
+    frame = ok("generate_frame", args).value("frame", frame);
+    double high = 0;
+    for (const auto* p : parts("strip", "wall_panel")) {
+      const Bnd_Box b = m.document().worldBounds(*p);
+      high = std::max(high, b.CornerMax().Z() - b.CornerMin().Z());
+    }
+    return high;
+  };
+  const double whole = made(4000);
+  ASSERT_EQ(parts("strip", "wall_panel").size(), 1u);
+  EXPECT_NEAR(made(std::round(whole) - 10), std::round(whole) - 10, 0.5);
+  EXPECT_EQ(parts("strip", "wall_panel").size(), 1u);
+  for (const char* rule : {"PNL-01", "PNL-02"})
+    for (const auto& r : frameRows(rule)) EXPECT_EQ(r.at("status"), "pass") << r.dump();
+  // Short of the beam it is two, with the 受け材 at their joint, as before.
+  made(std::round(whole) - 400);
+  EXPECT_EQ(parts("strip", "wall_panel").size(), 2u);
+  EXPECT_FALSE(parts("strip", "panel_blocking").empty());
 }

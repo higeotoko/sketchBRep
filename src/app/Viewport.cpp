@@ -2862,7 +2862,7 @@ std::optional<doc::ObjectId> Viewport::pickObject(const QPoint& pos) {
         const double t = (*planCutZ_ - 1.0 - ray.origin.Z()) / ray.direction.Z();
         const gp_Pnt at = ray.origin.Translated(gp_Vec(ray.direction) * t);
         for (const doc::OpeningRow& r : doc::openingSchedule(document).rows) {
-          if (*planCutZ_ < r.bottom || *planCutZ_ >= r.bottom + r.height || !document.find(r.host)) continue;
+          if (!inPlan(r) || !document.find(r.host)) continue;
           const gp_Vec n(r.normal.X(), r.normal.Y(), 0);
           if (n.Magnitude() < 1e-9) continue;
           const gp_Vec u = gp_Vec(0, 0, 1).Crossed(n.Normalized());
@@ -2887,12 +2887,21 @@ std::optional<doc::ObjectId> Viewport::pickObject(const QPoint& pos) {
   return id;
 }
 
-bool Viewport::onPlanStorey(double z) const {
-  if (!planCutZ_) return false;
+std::pair<double, double> Viewport::planStorey() const {
   double nextFloor = *planCutZ_ + 3000.0;
   for (const doc::FloorLevel& l : modeler_.document().settings().levels)
     if (doc::isFloorLevelName(l.name) && l.elevation > *planCutZ_ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
-  return z >= (planFloorZ_ ? *planFloorZ_ - planFloorDepth_ : *planCutZ_ - 1500.0) && z < nextFloor;
+  return {planFloorZ_ ? *planFloorZ_ - planFloorDepth_ : *planCutZ_ - 1500.0, nextFloor};
+}
+
+bool Viewport::inPlan(const doc::OpeningRow& r) const {
+  return planCutZ_ && ((*planCutZ_ >= r.bottom && *planCutZ_ < r.bottom + r.height) || (planFloorZ_ && onPlanStorey(r.bottom)));
+}
+
+bool Viewport::onPlanStorey(double z) const {
+  if (!planCutZ_) return false;
+  const auto [bottom, top] = planStorey();
+  return z >= bottom && z < top;
 }
 
 bool Viewport::inFrame(const doc::ObjectId& id) const {
@@ -4564,7 +4573,7 @@ void Viewport::syncOpeningSymbols() {
   for (const doc::OpeningRow& r : doc::openingSchedule(modeler_.document()).rows) {
     const doc::Object* host = modeler_.document().find(r.host);
     if (!host || !modeler_.document().isVisible(host->id) || hiddenInView(*host)) continue;
-    if (r.forStair || *planCutZ_ < r.bottom || *planCutZ_ >= r.bottom + r.height) continue;  // lane detailrest2: forStair has no mark
+    if (r.forStair || !inPlan(r)) continue;  // lane detailrest2: forStair has no mark
     Handle(AIS_TextLabel) tag = new AIS_TextLabel();
     tag->SetText(TCollection_ExtendedString(r.mark.c_str(), Standard_True));
     tag->SetPosition(gp_Pnt(r.center.X(), r.center.Y(), *planCutZ_ - 1.0).Translated(gp_Vec(r.normal) * 300.0));
@@ -4583,6 +4592,14 @@ void Viewport::syncOpeningSymbols() {
   options.z = *planCutZ_ - 1.0;
   options.skipOpening = hiddenOpeningSymbol_;  // docs/299
   auto edges = draw::openingSymbols(modeler_.document(), options);
+  // Lane blankwalk1 (S12): and of the storey's the cut does not pass through (a 高窓 whose sill is over FL+1100, a 地窓), as on the
+  // sheet: they could be neither seen nor chosen once made.
+  // Not in a cut at a height of its own (no storey's plan): that shows what it cuts.
+  if (planFloorZ_) {
+    options.beyondCut = true;
+    std::tie(options.storeyBottom, options.storeyTop) = planStorey();
+    for (TopoDS_Edge& e : draw::openingSymbols(modeler_.document(), options)) edges.push_back(std::move(e));
+  }
   // Where the layers of walls of a build-up meet (docs/124).
   for (const auto& [a, b] : doc::Modeler::wallLayerLines(modeler_.document(), *planCutZ_ - 1.0)) {
     BRepBuilderAPI_MakeEdge edge(a, b);

@@ -46,6 +46,7 @@
 #include "sbr/display/DisplayMesh.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/snap/Inference.h"
 
 namespace sbr::doc { struct HeightLimitPreview; }
@@ -278,6 +279,8 @@ class Viewport : public QWidget {
   // Lane guispeed1: both at once (a plan of a storey): what the plan shows is worked out once.
   void setPlan(std::optional<double> cut, std::optional<double> floor, double depth = 400.0);
   std::optional<double> planFloor() const { return planFloorZ_; }
+  // Lane blankwalk1: an opening the plan shows: cut by it, or of its storey over or under the cut (a 高窓, a 地窓).
+  bool inPlan(const doc::OpeningRow& opening) const;
   // Lane trialwalk2: a shape with faces the plan shown leaves out: wholly above its cut, or of the storeys below its floor.
   bool outOfPlan(const doc::Object& o) const;
   // One storey only (docs/97 N-09, docs/120): solids starting more than 300 under `floor`, or at
@@ -825,6 +828,7 @@ class Viewport : public QWidget {
     gp_Vec2d front;
   };
   bool onPlanStorey(double z) const;
+  std::pair<double, double> planStorey() const;  // from its floor (or a little under it) to the next one
   std::optional<PlanFixture> fixtureInPlan(const doc::Object& o) const;
   static gp_Vec2d planWay(const doc::Object& o, const char* key, const gp_Vec2d& otherwise, const gp_Trsf& world);
   bool belowPlanFloor(const doc::Object& o) const;
