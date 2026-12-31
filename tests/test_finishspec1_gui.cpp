@@ -249,7 +249,7 @@ class FinishSpec1Gui : public QObject {
       auto* size = dialog->findChild<QLineEdit*>(QStringLiteral("beamHole_size"));
       auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("beamHole_source"));
       if (!tabs || !size || !source) return;
-      tabs->setCurrentIndex(tabs->count() - 1);
+      tabs->setCurrentIndex(9);
       size->setText(QStringLiteral("径 77 まで"));
       auto* yes = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
       yes->click();  // without its source it is not taken

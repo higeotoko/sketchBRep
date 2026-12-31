@@ -6,10 +6,12 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QStandardPaths>
+#include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -19,6 +21,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/StandardSpecs.h"
+#include "sbr/doc/WoodJoints.h"
 using namespace sbr;
 using json = nlohmann::json;
 
@@ -198,6 +201,33 @@ class StdSpec1Gui : public QObject {
     });
     w.showStructureInputsDialog(3);
     QCOMPARE(missing, QStringList());
+  }
+
+  // Lane stdspec3: 継手・仕口: the page the list opens, a value without its source is asked for, with it both go in.
+  void theJointsPageTakesAValueWithItsSource() {
+    app::MainWindow w;
+    auto& m = w.modeler();
+    QString page, message;
+    whenDialog(&w, QStringLiteral("structureInputsDialog"), [&](QDialog* d) {
+      page = d->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs"))->tabText(d->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs"))->currentIndex());
+      auto* tenon = d->findChild<QLineEdit*>(QStringLiteral("specPostTenon"));
+      auto* kind = d->findChild<QComboBox*>(QStringLiteral("specSillSpliceKind"));
+      auto* source = d->findChild<QLineEdit*>(QStringLiteral("woodJointSource_post"));
+      if (!tenon || !kind || !source) return;
+      auto* fine = d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+      tenon->setText(QStringLiteral("55"));
+      fine->click();
+      message = d->findChild<QLabel*>(QStringLiteral("structureInputsMessage"))->text();
+      source->setText(QStringLiteral("架空の加工図"));
+      kind->setCurrentText(QStringLiteral("腰掛け鎌継ぎ"));
+      d->findChild<QLineEdit*>(QStringLiteral("woodJointSource_sill_splice"))->setText(QStringLiteral("架空の加工図"));
+      fine->click();
+    });
+    w.showStructureInputsDialog(10, QStringLiteral("specPostTenon"));
+    QCOMPARE(page, QStringLiteral("継手・仕口"));
+    QVERIFY2(message.contains(QStringLiteral("根拠")), qPrintable(message));
+    QCOMPARE(QString::fromStdString(doc::woodJointsOf(m.document()).words("post_tenon")), QStringLiteral("55"));
+    QCOMPARE(QString::fromStdString(doc::woodJointsOf(m.document()).words("sill_splice_kind")), QStringLiteral("腰掛け鎌継ぎ"));
   }
 };
 

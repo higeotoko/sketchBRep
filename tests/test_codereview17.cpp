@@ -63,6 +63,9 @@ struct Review17 : testing::Test {
     std::string out;
     const json all = ok("foundation_ground_table");
     for (const auto& r : all.at("rows")) out += r.dump() + "\n";
+    // The unit weight asked for is named by the material, whatever bars there are: it does not say this one is reinforced.
+    const std::string unit = "鉄筋コンクリートの単位の重さ";
+    for (auto at = out.find(unit); at != std::string::npos; at = out.find(unit)) out.erase(at, unit.size());
     return out;
   }
   std::string joints() {

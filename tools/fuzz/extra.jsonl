@@ -195,5 +195,7 @@
 {"command": "finish_materials", "args": {}}
 {"command": "set_finish_materials", "args": {"materials": [{"symbol": "WF1", "maker": "架空の会社", "product": "XX-1", "color": "架空の色"}, {"symbol": "C1", "only": "C1", "color": "架空の色 2"}]}}
 {"command": "set_spec_inputs", "args": {"clauses": {"erection_plumb": {"count": "4", "tilt": "架空の限度"}, "warranty_contract": true}}}
+{"command": "wood_joints", "args": {}}
+{"command": "set_wood_joints", "args": {"values": {"post_tenon": 55, "sill_splice_kind": "腰掛け鎌継ぎ"}, "sources": {"post": "架空の加工図", "sill_splice": "架空の加工図"}}}
 {"command": "beam_holes", "args": {}}
 {"command": "set_beam_holes", "args": {"size": "径 77 まで（架空）", "source": "架空の指示書"}}
