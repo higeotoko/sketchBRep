@@ -1410,6 +1410,7 @@ TimberFrameDialog.cpp	field	土台の継手（柱の芯から）	generate_frame
 TimberFrameDialog.cpp	field	梁の継手（支えの芯から）	generate_frame
 TimberFrameDialog.cpp	field	足す柱（通り芯番号の交点）	generate_frame
 TimberFrameDialog.cpp	field	断面（幅×せい mm）	set_frame_member_sections
+TimberFrameDialog.cpp	field	外周の横架材	generate_frame, align_outer_beams
 TimberFrameDialog.cpp	button	通し柱の点を追加	generate_frame
 TimberFrameDialog.cpp	button	選択した点を削除	generate_frame
 TimberFrameDialog.cpp	button	床開口を追加	generate_frame
@@ -1562,3 +1563,5 @@ MainWindow.h	tool	Exterior	set_exterior_works
 *	button	戻る	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
 *	button	捨てて閉じる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
 *	button	閉じる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+WoodJointsPage.cpp	field	（mm）	set_wood_joints, wood_joints
+WoodJointsPage.cpp	field	根拠	set_wood_joints, wood_joints

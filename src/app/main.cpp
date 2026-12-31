@@ -1,6 +1,7 @@
 #include <QApplication>
 #include "WindowFit.h"  // lane persona1b
 #include "sbr/KernelError.h"
+#include "sbr/doc/SashCatalog.h"
 #include <QIcon>
 #include <QByteArray>
 #include <QStandardPaths>
@@ -9,6 +10,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <future>
 
 #include <QMessageBox>
 #include <Standard_Failure.hxx>
@@ -87,6 +89,15 @@ int main(int argc, char** argv) {
   // What was being done if the program stops (docs/51); nothing is sent.
   sbr::app::installCrashLog(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
                             QStringLiteral("/logs"));
+
+  // Lane sashmodel1: the catalogue of sashes (a hundred files) read beside the window's making: the first house opened waited
+  // for it. Whoever asks for it sooner waits for the same reading; the end of the program for the reading's end.
+  const std::future<void> catalogue = std::async(std::launch::async, [] {
+    try {
+      sbr::doc::sashCatalog();
+    } catch (...) {  // (said where it is asked for)
+    }
+  });
 
   sbr::app::MainWindow window;
   app.afterFailure = [&window] {

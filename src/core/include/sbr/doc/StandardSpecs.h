@@ -125,5 +125,11 @@ std::vector<StandardOpen> standardExtras(const Document& document, const std::ve
 // 「標準の仕様による値：足場（公共建築木造工事標準仕様書 …）」: one note on a table or drawing that writes such a value; nothing
 // without a mark. One whose condition is gone (standardMarkProblems) is asked in it instead: 「要確認：標準の条件が …」.
 void noteStandardValues(const Document& document, draw::Table& table);
+// Lane partshape1: the parts the details draw in their usual shape with nothing given (土台水切り, 軒先, 金物 ...): the sizes that were read, where, and
+// what is only a usual shape. Nothing to put in.
+struct StandardShape {
+  std::string sheets, part, sizes, assumed, url, read;
+};
+const std::vector<StandardShape>& standardShapes();
 void noteStandardValues(const Document& document, draw::View& view);
 }  // namespace sbr::doc

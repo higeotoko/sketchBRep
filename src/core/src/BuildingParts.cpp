@@ -206,17 +206,217 @@ void sealant(SectionInk& ink, double u0, double z0, double u1, double z1, double
   ink.body(back, Mark::Packing, {}, 0.13);
 }
 
+gp_Pnt2d RoofLine::at(double s, double n) const {
+  const double c = 1 / std::sqrt(1 + slope * slope);
+  return {tip.X() + (s - n * slope) * c, tip.Y() + (s * slope + n) * c};
+}
+Roofing roofingOf(const std::string& name) {
+  if (has(name, {"瓦"})) return Roofing::Tile;
+  if (has(name, {"スレート", "コロニアル"})) return Roofing::Slate;
+  if (has(name, {"横葺", "横ぶき"})) return Roofing::Horizontal;
+  if (has(name, {"立平", "金属", "瓦棒", "鋼板", "ガルバ"})) return Roofing::StandingSeam;
+  return Roofing::Other;
+}
+
+void bodyUpTo(SectionInk& ink, const Loop& loop, Mark mark, double at, double width) {
+  Loop l;
+  for (std::size_t k = 0; k < loop.size(); ++k) {
+    const gp_Pnt2d &p = loop[k], &q = loop[(k + 1) % loop.size()];
+    const bool in = p.X() <= at, next = q.X() <= at;
+    if (in) l.push_back(p);
+    if (in != next) l.push_back({at, p.Y() + (q.Y() - p.Y()) * (at - p.X()) / (q.X() - p.X())});
+  }
+  if (l.size() < 3) return;
+  std::vector<std::size_t> open;
+  for (std::size_t k = 0; k < l.size(); ++k)
+    if (std::abs(l[k].X() - at) < 1e-6 && std::abs(l[(k + 1) % l.size()].X() - at) < 1e-6) open.push_back(k);
+  ink.body(l, mark, open, width);
+}
+
+RoofingPlaces roofing(SectionInk& ink, const RoofLine& line, Roofing kind, double thick, double to, double named) {
+  RoofingPlaces out;
+  const double c = 1 / std::sqrt(1 + line.slope * line.slope), whole = (to - line.tip.X()) / c;
+  const auto quad = [&](double s0, double a0, double s1, double a1, double t) { return Loop{line.at(s0, a0), line.at(s1, a1), line.at(s1, a1 + t), line.at(s0, a0 + t)}; };
+  const auto shingles = [&](double step, double length, double t, bool starter) {
+    // Each on the one under it: its tail lies step below the next one's.
+    const double lift = t * length / step;
+    std::vector<double> at;
+    for (double s = 0; s < whole; s += step) at.push_back(s);
+    for (std::size_t k = at.size(); k-- > 0;) bodyUpTo(ink, quad(at[k], k == 0 && !starter ? 0 : k == 0 ? t * 1.05 : lift, at[k] + length, 0, t), Mark::None, to, 0.25);
+    if (starter) bodyUpTo(ink, quad(0, 0, length - step, 0, t), Mark::None, to, 0.25);
+    out.thick = lift + t;
+  };
+  switch (kind) {
+    case Roofing::Slate:
+      shingles(182, 414, std::min(thick, 5.5), true);  // (a usual size, drawn only)
+      break;
+    case Roofing::Horizontal: {
+      // Sheets hooked one over the other, each with its fold at the lower edge.
+      constexpr double step = 260, fold = 14;
+      for (double s = 0; s < whole; s += step) {
+        const double e = std::min(s + step, whole);
+        ink.path(Pen::Cut, {line.at(s + 12, 2), line.at(s, 2), line.at(s, fold), line.at(e, e < whole ? 4 : 4 + (fold - 4) * (1 - (e - s) / step))}, false, kSheetMetal);
+      }
+      ink.hide(quad(0, 0, whole, 0, fold));
+      out.thick = fold;
+      break;
+    }
+    case Roofing::StandingSeam: {
+      constexpr double seam = 25;  // (the next one's side seen past the cut)
+      ink.path(Pen::Cut, {line.at(16, -4), line.at(-3, -4), line.at(-3, 1), line.at(whole, 1)}, false, kSheetMetal);
+      ink.path(Pen::Visible, {line.at(4, 1), line.at(10, seam), line.at(whole, seam)}, false, 0.18);
+      ink.line(Pen::Visible, line.at(9, seam - 6), line.at(whole, seam - 6), 0.13);
+      ink.hide(quad(0, 0, whole, 0, seam));
+      out.thick = seam;
+      out.top = line.at((named - line.tip.X()) / c, 1);
+      return out;
+    }
+    case Roofing::Tile: {
+      constexpr double step = 235, length = 305, t = 14, up = 34;
+      std::vector<double> at;
+      for (double s = 0; s < whole; s += step) at.push_back(s);
+      for (std::size_t k = at.size(); k-- > 0;) {
+        const double s = at[k];
+        // its thick lower lip, its back, the hook over the batten
+        bodyUpTo(ink, {line.at(s, k == 0 ? -14 : up - t - 4), line.at(s + 12, k == 0 ? -14 : up - t - 4), line.at(s + 14, up - t), line.at(s + length - 40, 16), line.at(s + length - 38, 4), line.at(s + length - 26, 4),
+                       line.at(s + length, 15), line.at(s + length, 15 + t), line.at(s + 20, up), line.at(s, up - 2)}, Mark::None, to, 0.3);
+        if (s + length - 24 < whole) bodyUpTo(ink, quad(s + length - 66, 0, s + length - 42, 0, 15), Mark::TimberMinor, to, 0.25);
+      }
+      out.thick = up;
+      break;
+    }
+    default:
+      bodyUpTo(ink, quad(0, 0, whole + 60, 0, std::max(thick, 1.0)), Mark::None, to, 0.35);
+      out.thick = std::max(thick, 1.0);
+  }
+  out.top = line.at((named - line.tip.X()) / c, out.thick * 0.6);
+  return out;
+}
+
+RoofingPlaces roofingAcross(SectionInk& ink, double u0, double z, Roofing kind, double thick, double to, double named) {
+  RoofingPlaces out;
+  switch (kind) {
+    case Roofing::Slate: {
+      const double t = std::min(thick, 5.5);  // two deep, their joints apart
+      for (const auto& [low, first] : {std::pair{z + t, 455.0}, std::pair{z, 910.0}})
+        for (double a = u0, b = u0 + first; a < to; a = b, b += 910) ink.body(box(a, low, std::min(b, to), low + t), Mark::None, {}, 0.25);
+      out.thick = 2 * t;
+      break;
+    }
+    case Roofing::StandingSeam: {
+      constexpr double seam = 25, pitch = 333;  // (a usual pitch, drawn only)
+      Loop l{{u0 - 4, z - 5}, {u0 - 4, z + 1}};
+      for (double u = u0 + 70; u < to; u += pitch) {
+        l.insert(l.end(), {{u, z + 1}, {u, z + seam}, {u + 9, z + seam}, {u + 9, z + seam - 8}, {u + 5, z + seam - 8}});
+        ink.path(Pen::Cut, l, false, kSheetMetal);
+        l = {{u + 3, z + seam - 3}, {u + 3, z + 1}};
+      }
+      l.push_back({to, z + 1});
+      ink.path(Pen::Cut, l, false, kSheetMetal);
+      out.top = {named, z + 1}, out.thick = seam;
+      return out;
+    }
+    case Roofing::Horizontal:
+      ink.path(Pen::Cut, {{u0 - 4, z - 5}, {u0 - 4, z + 9}, {to, z + 9}}, false, kSheetMetal);
+      ink.hide(box(u0 - 4, z, to, z + 9));
+      out.thick = 9;
+      break;
+    case Roofing::Tile: {
+      // The edge's own tile with its hanging side, the others in their wave.
+      constexpr double pitch = 265, t = 14, up = 16;
+      Loop low, high;
+      for (double u = u0 + 26; u <= to + 1; u += 8) {
+        const double w = 9 * std::sin((u - u0) / pitch * 2 * M_PI);
+        low.push_back({u, z + up + w}), high.push_back({u, z + up + t + w});
+      }
+      Loop l{{u0 - 40, z - 62}, {u0 - 27, z - 62}, {u0 - 27, z + up}};
+      l.insert(l.end(), low.begin(), low.end());
+      l.insert(l.end(), high.rbegin(), high.rend());
+      l.push_back({u0 - 30, z + up + t}), l.push_back({u0 - 40, z + up + t - 8});
+      ink.body(l, Mark::None, {}, 0.3);
+      out.thick = up + t;
+      break;
+    }
+    default:
+      ink.body(box(u0, z, to, z + std::max(thick, 1.0)), Mark::None, {}, 0.35);
+      out.thick = std::max(thick, 1.0);
+  }
+  out.top = {named, z + out.thick * 0.6};
+  return out;
+}
+
+gp_Pnt2d vergeFlashing(SectionInk& ink, double u0, double z, double out, double drop) {
+  const double e = u0 - out;
+  ink.path(Pen::Cut, {{u0 + 66, z + 3}, {u0 + 70, z + 3}, {u0 + 70, z + 0.7}, {e, z + 0.7}, {e, z - drop}, {e + 7, z - drop + 2}, {e + 6, z - drop + 6}}, false, kSheetMetal);
+  return {e, z - drop * 0.7};
+}
+
+gp_Pnt2d eaveFlashing(SectionInk& ink, const RoofLine& boards, double out, double drop) {
+  const gp_Pnt2d edge(boards.tip.X() - out, boards.tip.Y() - out * boards.slope);
+  ink.path(Pen::Cut, {boards.at(92, 4), boards.at(95, 0.7), boards.at(0, 0.7), {edge.X(), edge.Y() + 0.7}, {edge.X(), edge.Y() - drop}, {edge.X() + 7, edge.Y() - drop + 2}, {edge.X() + 6, edge.Y() - drop + 6}}, false, kSheetMetal);
+  return {edge.X(), edge.Y() - drop * 0.7};
+}
+
+GutterPlaces gutter(SectionInk& ink, double face, double z, double width, double height, bool half) {
+  GutterPlaces out;
+  const double back = face - 14, front = back - width, wall = 1.6;
+  const auto trough = [&](double off) {
+    Loop l;
+    if (half) {
+      const double r = width / 2, ry = std::min(height, width * 0.62);
+      l.push_back({back + off, z});
+      for (int k = 0; k <= 20; ++k) l.push_back({(front + back) / 2 + (r + off) * std::cos(M_PI * k / 20), z - (height - ry) - (ry + off) * std::sin(M_PI * k / 20)});
+      l.push_back({front - off, z});
+    } else {
+      l = {{back + off, z}, {back + off, z - height - off}, {front + 8 - off, z - height - off}, {front - off, z}};
+    }
+    return l;
+  };
+  Loop inner = trough(-wall), outer = trough(0), hold = trough(2.2);
+  Loop section = outer;
+  section.insert(section.end(), inner.rbegin(), inner.rend());
+  ink.fill(section, 0x000000), ink.path(Pen::Visible, section, true, 0.13);
+  // the brims turned
+  ink.path(Pen::Visible, {{front, z}, {front - 5, z + 1}, {front - 5, z - 5}}, false, 0.25);
+  ink.hide(outer);
+  // the holder: under it and up, its plate on the fascia
+  hold.insert(hold.begin(), {{face - 3, z - 34}, {face - 3, z + 8}, {back + 2.2, z + 8}});
+  hold.push_back({front - 8, z + 4}), hold.push_back({front + 6, z + 4});
+  ink.path(Pen::Visible, hold, false, 0.3);
+  screw(ink, {face - 3.4, z - 8}, 1, 34, 4.5), screw(ink, {face - 3.4, z - 26}, 1, 34, 4.5);
+  out.trough = {front, z - height * 0.35}, out.holder = {(front + back) / 2, z - height - 2.2};
+  out.low = z - height - 4, out.out = front - 8;
+  return out;
+}
+
+gp_Pnt2d soffitVent(SectionInk& ink, double u0, double u1, double z, double thick) {
+  // A bent sheet with its slits up, a flange on the board at each side.
+  const double up = 22, a = u0 + 12, b = u1 - 12;
+  ink.path(Pen::Cut, {{u0 - 8, z - 1}, {a, z - 1}, {a, z + up}, {a + (b - a) * 0.3, z + up}}, false, kSheetMetal);
+  ink.path(Pen::Cut, {{a + (b - a) * 0.7, z + up}, {b, z + up}, {b, z - 1}, {u1 + 8, z - 1}}, false, kSheetMetal);
+  for (int k = 0; k < 4; ++k) {
+    const double u = a + (b - a) * (0.36 + 0.09 * k);
+    ink.line(Pen::Visible, {u, z + up - 3}, {u, z + up + 3}, 0.18);
+  }
+  ink.hide(box(u0, z - 1, u1, z + std::max(up, thick)));
+  return {a, z + up * 0.5};
+}
+
 const std::vector<Source>& partSources() {
   static const char* const kPublic = "https://www.mlit.go.jp/gobuild/content/001888858.pdf";
   static const char* const kResearch = "https://www.nilim.go.jp/lab/bcg/siryou/tnn/tnn0779pdf/ks077904.pdf";
   static const std::vector<Source> all{
       {"窯業系サイディング（横張り・金具留め）", "金具留めは厚 15 以上、くぎ留めは厚 14 以上。幅 455。下端は土台水切りから 10〜15 あける。スターターは水平に留める（公共建築木造工事標準仕様書 令和7年版 20.3.2）",
        "合じゃくりの形、留付け金具・スターターの形と寸法", kPublic, "2026-12-31"},
-      {"通気胴縁", "厚 18 以上・幅 45 以上（継目・隅は幅 90 以上）、間隔 500 以下、くぎの貫入 35 以上（同 10.8.1・10.8.2）", "", kPublic, "2026-12-31"},
-      {"土台水切り", "継目の重ね 30 以上、外壁の下端との間 10〜15（同 10.8.2）。水が切れる出は基礎の面から 12 以上（国総研資料 第779号 No.26 参考図-5）", "立上り・見付け・勾配・折返しの寸法", kResearch, "2026-12-31"},
+      {"通気胴縁", "厚 18 以上・幅 45 以上（継目・隅は幅 90 以上）、間隔 500 以下、くぎの貫入 35 以上（公共建築木造工事標準仕様書 10.8.1・10.8.2）", "", kPublic, "2026-12-31"},
+      {"土台水切り", "継目の重ね 30 以上、外壁の下端との間 10〜15（公共建築木造工事標準仕様書 10.8.2）。水が切れる出は基礎の面から 12 以上（国総研資料 第779号 No.26 参考図-5）", "立上り・見付け・勾配・折返しの寸法", kResearch, "2026-12-31"},
       {"透湿防水シート", "水切りの立上りにかぶせ、下端は立上りの下端から 15 程度、両面粘着防水テープで留める（公共建築木造工事標準仕様書 11.4.3）。上下の重ね 90 以上（国総研資料 第779号・日本窯業外装材協会）",
        "テープの幅", kPublic, "2026-12-31"},
-      {"シーリング", "幅 10 程度・深さ 5 以上（同 20.3.2 (3)(ｶ)）", "バックアップ材の形", kPublic, "2026-12-31"},
+      {"シーリング", "幅 10 程度・深さ 5 以上（公共建築木造工事標準仕様書 20.3.2 (3)(ｶ)）", "バックアップ材の形", kPublic, "2026-12-31"},
+      {"鼻隠し・破風板・広小舞・登り淀・面戸板", "鼻隠しの継手は垂木の心、破風板の継手は母屋の心。広小舞・登り淀は野地板と相じゃくり。面戸板は垂木の間にはめ込む（公共建築木造工事標準仕様書 10.4.1）", "厚さ・幅・見付け", kPublic, "2026-12-31"},
+      {"軒先水切り・けらば水切り・下葺き", "唐草の捨て部分 80 以上、下げの下端は広小舞の下端から 10 以上あける（公共建築木造工事標準仕様書 14 章）", "出・下げの寸法、屋根材の葺足と働き幅", kPublic, "2026-12-31"},
+      {"軒どい・受金具", "受金具の間隔は 1.0 m 以下（軒どい 120 以下、公共建築木造工事標準仕様書 14 章）", "軒どいと受金具の形（モデルに軒樋が無い時は大きさも）", kPublic, "2026-12-31"},
+      {"軒天の換気・壁の通気の抜け", "軒先に通気の金物か隙間を取り、防虫網を付ける（公共建築木造工事標準仕様書 10.4.2・10.8.2）。透湿防水シートは敷桁の高さまで、けらばは軒天から 100 以上立ち上げる（公共建築木造工事標準仕様書 11.4.3）", "換気材・見切縁・野縁の形", kPublic, "2026-12-31"},
   };
   return all;
 }

@@ -77,6 +77,40 @@ void finishFloor(SectionInk& ink, double u0, double u1, double top, double thick
 // A sealant between u0 and u1 (or upright: v0..v1 its depth from the face), its backer behind.
 void sealant(SectionInk& ink, double u0, double z0, double u1, double z1, double depth, const gp_Vec2d& inward);
 
+// ---- the roof's edge ----
+// The upper face of what a roofing lies on: through `tip` (its lowest point), up into the house (+u). `s` along the slope, `n` off it.
+struct RoofLine {
+  gp_Pnt2d tip;
+  double slope = 0.4;  // rise over run
+  gp_Pnt2d at(double s, double n) const;
+  double z(double u) const { return tip.Y() + (u - tip.X()) * slope; }
+};
+enum class Roofing { Slate, StandingSeam, Horizontal, Tile, Other };
+Roofing roofingOf(const std::string& name);
+// The covering from its tip to the plumb line `to`, each piece as it is: the slates two deep with their starter, a standing seam's
+// sheet folded round the flashing with its seam behind, tiles hung on their battens. Returns its upper face off the line, and
+// where a name points (`at` along it).
+struct RoofingPlaces {
+  gp_Pnt2d top;
+  double thick = 0;
+};
+RoofingPlaces roofing(SectionInk& ink, const RoofLine& line, Roofing kind, double thick, double to, double named);
+// 軒先水切り: on the boards, out over the fascia, down, its edge turned back. `under`: how far its drop goes under the boards' face.
+gp_Pnt2d eaveFlashing(SectionInk& ink, const RoofLine& boards, double out, double drop);
+// A 軒どい on the fascia's face `face` with its holder; `half`: 半丸, else 角. Its brim's top at `z`.
+struct GutterPlaces {
+  gp_Pnt2d trough, holder;
+  double low = 0, out = 0;
+};
+GutterPlaces gutter(SectionInk& ink, double face, double z, double width, double height, bool half);
+// けらば: a roof cut across its slope from its edge u0 in to `to`, on the boards' face z: the covering, and the bent sheet of the edge.
+RoofingPlaces roofingAcross(SectionInk& ink, double u0, double z, Roofing kind, double thick, double to, double named);
+gp_Pnt2d vergeFlashing(SectionInk& ink, double u0, double z, double out, double drop);
+// A ventilating piece let into a level soffit between u0 and u1, its face at z.
+gp_Pnt2d soffitVent(SectionInk& ink, double u0, double u1, double z, double thick);
+// A body cut off at the plumb line u = `at` (it goes on there).
+void bodyUpTo(SectionInk& ink, const Loop& loop, SectionInk::Material mark, double at, double width);
+
 struct Source {
   std::string part, sizes, assumed, url, read;
 };

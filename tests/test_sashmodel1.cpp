@@ -4,13 +4,23 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
 #include <vector>
 
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepTools.hxx>
+#include <BRep_Tool.hxx>
+#include <Poly_Triangulation.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 #include <nlohmann/json.hpp>
@@ -19,9 +29,11 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/IfcExport.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/SashSolids.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
+#include "sbr/geom/StraightMesh.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -95,6 +107,83 @@ TEST_F(SashModel1, EveryWayIsWholeSolids) {
       EXPECT_EQ(metal > 0, (form == SashForm::Outer || form == SashForm::Exchange) && way != SashWay::Fixed) << "no hardware on the drawings";
     }
   }
+}
+
+// The volume its triangles enclose (positive: they look outwards), and that each stands on its face's own plane or round.
+double meshVolume(const TopoDS_Shape& s) {
+  double six = 0;
+  for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) {
+    TopLoc_Location at;
+    const auto mesh = BRep_Tool::Triangulation(TopoDS::Face(f.Current()), at);
+    if (mesh.IsNull()) return -1;
+    for (int i = 1; i <= mesh->NbTriangles(); ++i) {
+      int a = 0, b = 0, c = 0;
+      mesh->Triangle(i).Get(a, b, c);
+      if (f.Current().Orientation() == TopAbs_REVERSED) std::swap(b, c);
+      const gp_XYZ p = mesh->Node(a).Transformed(at.Transformation()).XYZ(), q = mesh->Node(b).Transformed(at.Transformation()).XYZ(), r = mesh->Node(c).Transformed(at.Transformation()).XYZ();
+      six += p.Dot(q.Crossed(r));
+      // The normal of its corners looks the way the triangle does.
+      const gp_Vec n = gp_Vec(mesh->Normal(mesh->Triangle(i).Value(1)).Transformed(at.Transformation())) * (f.Current().Orientation() == TopAbs_REVERSED ? -1.0 : 1.0);
+      EXPECT_GT(gp_Vec((q - p).Crossed(r - p)).Dot(n), 0);
+    }
+  }
+  return six / 6;
+}
+
+// The screen's triangles are made straight from the corners: of every member of every sash, the shapes as they were.
+TEST_F(SashModel1, TheTrianglesMadeStraightCloseTheSolids) {
+  for (const SashWay way : {SashWay::Fixed, SashWay::Sliding, SashWay::Casement, SashWay::Awning, SashWay::Hung, SashWay::GlassDoor, SashWay::EntranceDoor}) {
+    const bool door = way == SashWay::GlassDoor || way == SashWay::EntranceDoor;
+    SashSolidsAsk ask = window(way, door ? 911 : 1691, door ? 2331 : 1171);  // a size no other test has meshed
+    ask.sash.toFloor = door;
+    const auto pieces = sashSolids(ask);
+    ASSERT_FALSE(pieces->empty());
+    for (const SashPiece& p : *pieces) {
+      SCOPED_TRACE(std::to_string(static_cast<int>(way)) + " role " + std::to_string(static_cast<int>(p.role)) + " fitment " + std::to_string(static_cast<int>(p.fitment)));
+      const double volume = geom::volume(p.shape);
+      ASSERT_TRUE(geom::meshStraight(p.shape, 0.5, 0.5));
+      EXPECT_TRUE(BRepTools::Triangulation(p.shape, 0.5)) << "taken as it is by the screen: every face, every edge on it";
+      EXPECT_EQ(geom::volume(p.shape), volume);
+      EXPECT_TRUE(BRepCheck_Analyzer(p.shape).IsValid());
+      const bool flat = p.fitment == SashFitment::None;
+      EXPECT_NEAR(meshVolume(p.shape), volume, flat ? volume * 1e-6 : volume * 0.05);
+      EXPECT_FALSE(geom::meshStraight(p.shape, 0.5, 0.5)) << "not twice";
+    }
+  }
+}
+
+TEST_F(SashModel1, AHoleIsLeftOpenAndAnotherSurfaceIsNotTaken) {
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(10, 20, 30), 100, 80, 20).Shape();
+  TopoDS_Shape plate = BRepAlgoAPI_Cut(box, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(40, 60, 0), gp_Dir(0, 0, 1)), 15, 100).Shape()).Shape();
+  plate = BRepAlgoAPI_Cut(plate, BRepPrimAPI_MakeBox(gp_Pnt(70, 40, 0), 20, 40, 100).Shape()).Shape();
+  TopExp_Explorer solid(plate, TopAbs_SOLID);
+  ASSERT_TRUE(solid.More());
+  ASSERT_TRUE(geom::meshStraight(solid.Current(), 0.1, 0.2));
+  EXPECT_TRUE(BRepTools::Triangulation(solid.Current(), 0.1));
+  EXPECT_NEAR(meshVolume(solid.Current()), geom::volume(plate), geom::volume(plate) * 0.002);
+  const TopoDS_Shape ball = BRepPrimAPI_MakeSphere(50).Shape();
+  EXPECT_FALSE(geom::meshStraight(ball, 0.5, 0.5));
+  TopLoc_Location at;
+  EXPECT_TRUE(BRep_Tool::Triangulation(TopoDS::Face(TopExp_Explorer(ball, TopAbs_FACE).Current()), at).IsNull()) << "left for the general mesher";
+}
+
+// The catalogue's files are read side by side: the families stay in the order of the files' names.
+TEST_F(SashModel1, TheCatalogueKeepsTheOrderOfItsFiles) {
+  std::vector<std::filesystem::path> files;
+  for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(sashCatalogFolder())))
+    if (e.is_regular_file() && e.path().extension() == ".json") files.push_back(e.path());
+  std::sort(files.begin(), files.end());
+  std::vector<std::string> want, got;
+  std::vector<std::size_t> wantProducts, gotProducts;
+  for (const auto& f : files) {
+    std::ifstream in(f, std::ios::binary);
+    const json j = json::parse(in, nullptr, false);
+    if (j.is_object() && j.contains("family")) want.push_back(j.at("family")), wantProducts.push_back(j.value("products", json::array()).size());
+  }
+  for (const auto& f : sashCatalog()) got.push_back(f.id), gotProducts.push_back(f.products.size());
+  EXPECT_GT(want.size(), 50u);
+  EXPECT_EQ(got, want);
+  EXPECT_EQ(gotProducts, wantProducts);
 }
 
 TEST_F(SashModel1, TheRightLeafIsNearerToTheRoomAndTheStilesRunThrough) {

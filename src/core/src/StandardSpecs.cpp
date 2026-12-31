@@ -21,6 +21,8 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SpecInputs.h"
+#include "sbr/draw/HardwareShapes.h"
+#include "BuildingParts.h"
 
 namespace sbr::embedded {
 extern const char* const kStandardSpecs[];
@@ -1435,6 +1437,16 @@ void addNote(std::vector<std::string>& notes, std::string note) {
   if (!note.empty() && std::find(notes.begin(), notes.end(), note) == notes.end()) notes.push_back(std::move(note));
 }
 }  // namespace
+
+const std::vector<StandardShape>& standardShapes() {
+  static const std::vector<StandardShape> all = [] {
+    std::vector<StandardShape> out;
+    for (const auto& s : draw::parts::partSources()) out.push_back({"部分詳細図", s.part, s.sizes, s.assumed, s.url, s.read});
+    for (const auto& s : draw::hardware::hardwareSources()) out.push_back({"構造詳細図", s.part, s.sizes, s.assumed, s.url, s.read});
+    return out;
+  }();
+  return all;
+}
 
 void noteStandardValues(const Document& document, draw::Table& table) {
   if (!has(document.settings().projectOutline, kKey)) return;
