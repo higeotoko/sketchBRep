@@ -127,7 +127,7 @@ PDF は出せるが、**このまま申請できる図ではない**。配置図
 
 - **計算テスト**：core の試験 全部（Linux）。3,749 本合格、失敗 0、飛ばした物 27（SketchUp SDK が無い、例題の場所を渡していない、など）。
 - **GUI の自動確認（Linux、仮想の画面）**：画面の試験 154 組が全部合格。`portable_cpp.py` 0 件、`syntax_changed.py` 断り 0。
-- **CI（Linux）**：1 回目（5941959e）は core 3,785 本が合格、画面の試験 154 組のうち `gui_blankwalk1` の 1 本が不合格。遅い機械で工程の行が並ぶ前に見ていた試験の側の間違いで、手元でも 1 つの CPU を重くすると同じ落ち方をした。読み終わるまで待つように直した（アプリは変えていない）。2 回目の結果は、この commit の CI を見る。
+- **CI（Linux）**：1 回目（5941959e）は core 3,785 本が合格、画面の試験 154 組のうち `gui_blankwalk1` の 1 本が不合格。遅い機械で工程の行が並ぶ前に見ていた試験の側の間違いで、手元でも 1 つの CPU を重くすると同じ落ち方をした。読み終わるまで待つように直した（アプリは変えていない）。2 回目（4279bec5、run 52895578105）は Linux が全部合格。Windows の CI は流していない。
 - **Windows の実機で人が触る確認**：していない。
 - 直しを外すと落ちる事を確かめた試験：`tests/test_blankwalk1_gui.cpp`（10 本）、`Stair.WindersOfAUTurnReachOverTheWallBetweenTheFlights`、`FacePanel.NoStripOfASheetIsLeftOnTheBeamOverIt`。
 - 動きを変えたので、前からある画面の試験を 3 本、新しい動きに合わせた：室の行は属性を前に出す（`test_gui.cpp`）、接地外周を描くのは壁が無い時だけ・耐力壁の行は窓を直に開く（`test_uxwalk1_gui.cpp`）。
