@@ -13987,6 +13987,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   for (std::size_t i = 0; i < out.sheets.size(); ++i) {
     char scale[32];
     std::snprintf(scale, sizeof scale, out.sheets[i].notToScale ? "縮尺なし" : "1:%g", out.sheets[i].scale);  // lane sheets3 (N-8)
+    if (out.sheets[i].secondScale > 0) std::snprintf(scale, sizeof scale, "1:%g・1:%g", out.sheets[i].scale, out.sheets[i].secondScale);  // lane partshape1
     const bool keep = std::find(keptOnly.begin(), keptOnly.end(), out.numbers[i] + " " + out.names[i]) != keptOnly.end();
     listRow({out.numbers[i], out.names[i], tableOnly[i] ? "" : scale, out.sheets[i].paper}, keep);
   }

@@ -476,6 +476,8 @@ struct View {
   // Lane sheets3 (製図レビュー3 N-8): a diagram with no scale (系統図・結線図: the connections, not the places): its caption
   // reads 「縮尺なし」 and the title block's 縮尺 「—」 (they read S=1:100 / 1:100). Last, as DrawKeys.h binds the members.
   bool notToScale = false;
+  // Lane partshape1: a part of it is drawn larger beside the whole, at this scale (5: 1:5): said with the drawing's own. 0: none.
+  double secondScale = 0.0;
 };
 
 // The view of the visible model. Heavy for large models (hidden lines):
@@ -597,6 +599,7 @@ struct Sheet {
   std::set<std::string> symbols;   // docs/327: as the view's
   std::map<std::string, double> symbolSizes;  // lane symscale: as the view's
   bool notToScale = false;         // lane sheets3 (N-8): as the view's (the list's 縮尺 「縮尺なし」)
+  double secondScale = 0.0;        // lane partshape1: as the view's
 };
 
 // The table on the smallest paper A4..A1 that holds it (or the paper asked for), in the frame

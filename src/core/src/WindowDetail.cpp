@@ -248,8 +248,11 @@ std::optional<SashWay> sashWayHere(const Document& document, const Object& wall,
   for (const OpeningSash& s : openingSashes(document, row.host))
     if (s.openingId == row.openingId && !s.stale)
       if (const SashProduct* q = sashProduct(s.choice.product)) opens = q->openingWay;
-  if (const auto all = nlohmann::json::parse(attribute(wall, "opening_fittings"), nullptr, false); all.is_object() && all.contains(row.openingId) && all.at(row.openingId).is_object())
-    pivot = all.at(row.openingId).value("pivot", std::string());
+  if (const auto all = nlohmann::json::parse(attribute(wall, "opening_fittings"), nullptr, false); all.is_object() && all.contains(row.openingId) && all.at(row.openingId).is_object()) {
+    const auto& fitting = all.at(row.openingId);
+    pivot = fitting.value("pivot", std::string());
+    if (opens.empty() && row.fittingType == "window") opens = fitting.value("type_name", std::string());  // a kind made in the model (「上げ下げ窓」)
+  }
   if (row.fittingType.empty() && opens.empty() && row.kind == "door") return std::nullopt;
   const bool solid = row.sill < -50.0 || row.glass.find("採光なし") != std::string::npos;  // down to a 土間: the entrance's
   return sashWayOf(row.fittingType, pivot, opens, row.kind == "door", !solid && (row.fittingType.find("glass") != std::string::npos || row.fitting.find("ガラス") != std::string::npos || row.fitting.find("勝手口") != std::string::npos ||
@@ -797,6 +800,14 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     const double given = std::atof(row.handleHeight.c_str()), z = (given > 0 ? given : 950.0 - std::min(0.0, row.sill)) * small, x = (latch > 0) == fromOutside ? fw - 80 * small : 80 * small;
     which.slab(box(x - 13 * small, z - 170 * small, x + 13 * small, z + 170 * small), kMetal);
     which.circle(x, z + 270 * small, 22 * small, kMetal);
+  }
+  if (ask.way == SashWay::Hung) {  // the front has none: where the two sashes meet, and that they go up and down
+    which.line(0, fh / 2, fw, fh / 2, kSeen);
+    for (const double way : {1.0, -1.0}) {
+      const double x = fw / 2, z = fh / 2 - way * fh * 0.25, tip = z + way * fh * 0.1, barb = 1.6 * k;
+      which.path({gp_Pnt2d(x, z - way * fh * 0.1), gp_Pnt2d(x, tip)}, false, kThin);
+      which.path({gp_Pnt2d(x - barb * 0.5, tip - way * barb), gp_Pnt2d(x, tip), gp_Pnt2d(x + barb * 0.5, tip - way * barb)}, false, kThin);
+    }
   }
   which.dim(0, 0, fw, 0, 0, -5 * k, sized(row.width));
   which.dim(fw, 0, fw, fh, 5 * k, 0, sized(row.height));
