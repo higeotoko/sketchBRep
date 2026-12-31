@@ -1860,6 +1860,11 @@ nlohmann::json bearingWalls(const doc::Modeler& m) {
       row["panel_studs"] = studs;
       row["panel_blocking"] = blocks;
     }
+    // Lane outerface1: its sheets against the timbers they are nailed to
+    for (const auto& notice : report.value("panel_contact_notices", json::array()))
+      for (const auto& own : notice.value("per_wall", json::array()))
+        if (own.value("wall", std::string()) == row["id"])
+          row["panel_contact"] = {{"status", "要確認"}, {"max_gap_mm", own.at("max_gap_mm")}, {"text", "面材の裏が" + own.at("text").get<std::string>() + "離れています"}, {"basis", notice.at("basis")}};
     // its share of the wall quantity, and its storey and direction's row
     for (const auto& r : report.value("walls", json::array()))
       if (r.value("id", std::string()) == row["id"]) {

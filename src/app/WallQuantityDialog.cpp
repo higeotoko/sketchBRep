@@ -1166,6 +1166,8 @@ void WallQuantityDialog::refreshNow() {
                         : construction::wallRowToConfirm(row) ? tr("要確認")  // lane wallpart1
                                                      : tr("未評価");
       if (row.contains("uncounted_walls")) verdict += " " + display(row.at("uncounted_walls").at("text"));
+      if (const std::string off = construction::panelContactNote(report, row.value("floor", std::string()), row.value("direction", std::string()), true); !off.empty())
+        verdict += " " + QString::fromStdString(off);  // lane outerface1
       auto* judged = new QTableWidgetItem(verdict + " " + reasons(row.at("reasons")));
       showMeaning(judged, meaningOfRow(row));
       quarter_->setItem(q++, 5, judged);
@@ -1191,6 +1193,8 @@ void WallQuantityDialog::refreshNow() {
         if (!row.contains("walls_left_out") &&  // lane wallpart1: named in the row's own reasons
             w.at("floor") == row.at("floor") && w.at("direction") == row.at("direction") && !w.at("reasons").empty())
           status += " " + display(w.at("id")) + ": " + reasons(w.at("reasons"));
+      if (const std::string off = construction::panelContactNote(report, row.value("floor", std::string()), row.value("direction", std::string())); !off.empty())
+        status += QStringLiteral(" ") + QString::fromStdString(off);  // lane outerface1
       for (const auto& notice : report.at("brace_notices"))  // lane gable1
         if (notice.at("floor") == row.at("floor") && notice.at("direction") == row.at("direction")) status += QStringLiteral(" ") + display(notice.at("text"));
       auto* judged = new QTableWidgetItem(status);

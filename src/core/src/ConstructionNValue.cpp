@@ -860,6 +860,10 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
                     "H は壁量の計算の壁の横架材の上端間の高さ（3.2 m 以下は 2.7 m）。",
                     "出隅は各階の壁で囲まれた範囲から判定（柱のまわり4方向のうち内側が1方向だけの柱。L字などの平面も）。壁で囲まれていない所は壁量の計算の平面の範囲（長方形）の角。",
                     "金物の製品は選んでいない。告示1460号 表三の接合方法と同等以上の金物（Zマーク金物・同等認定金物等）を使う。"};
+    if (const std::string off = panelContactNote(report, "", "", true); !off.empty()) {  // lane outerface1: the 面材 whose ratios are taken above
+      out["notes"].insert(out["notes"].begin(), off);
+      out["panel_contact_notices"] = report.at("panel_contact_notices");
+    }
     return R(out.dump());
   } catch (const std::exception& e) {
     return R::failure(std::string("N値計算：") + e.what());

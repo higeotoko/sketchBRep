@@ -17257,7 +17257,7 @@ Result<Modeler::MemberInfo> Modeler::memberInfo(const ObjectId& id) const {
   using R = Result<MemberInfo>;
   const Object* o = document_.find(id);
   if (!o) return R::failure("Object not found");
-  const auto expanded = construction::frameMemberObject(document_, *o);
+  const auto expanded = construction::frameMemberObject(document_, *o, true);
   if (expanded) o = &*expanded;
   const auto* m = std::get_if<LinearMember>(&o->recipe.base);
   if (!m) {
@@ -17376,7 +17376,7 @@ Result<Modeler::MemberInfo> Modeler::changeMember(const ObjectId& id, const Memb
   lastJoins_ = JoinFollow{};
   const Object* current = document_.find(id);
   if (!current) return R::failure("Object not found");
-  const auto expanded = construction::frameMemberObject(document_, *current);
+  const auto expanded = construction::frameMemberObject(document_, *current, true);
   if (expanded) current = &*expanded;
   if (!std::holds_alternative<LinearMember>(current->recipe.base)) {
     if (wallOrSlabInfo(*current)) return changeWallOrSlab(id, change);

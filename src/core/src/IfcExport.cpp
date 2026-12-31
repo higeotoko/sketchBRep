@@ -429,7 +429,7 @@ gp_Trsf into(const gp_Ax3& frame) {
   return t;
 }
 std::optional<MemberDesign> memberDesign(const Document& document, const Object& o, const TopoDS_Shape& world, double volume) {
-  const auto expanded = construction::frameMemberObject(document, o);
+  const auto expanded = construction::frameMemberObject(document, o, true);
   const Object& source = expanded ? *expanded : o;
   // A member with a piece cut out of it is that member still: the first of what was subtracted from.
   gp_Trsf placed = document.worldTransform(source);

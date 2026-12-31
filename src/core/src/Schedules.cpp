@@ -2365,6 +2365,18 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
                    text + "\n壁量・四分割には数えていません。すること：耐力壁を今の壁に合わせる（筋かい・面材・柱・壁量の計算を一度に直します）か、壁・開口を元の位置に戻します",
                    braces, true});
   }
+  // Lane outerface1: 面材 that do not touch the timbers they are nailed to: for the designer to look at, however the storey comes out.
+  for (const auto& notice : report.value("panel_contact_notices", nlohmann::json::array())) {
+    const std::string floor = notice.value("floor", std::string()), direction = notice.value("direction", std::string());
+    std::set<std::string> ids;
+    for (const auto& id : notice.value("walls", nlohmann::json::array())) ids.insert(id.get<std::string>());
+    std::vector<ObjectId> sheets;
+    for (const auto& o : document.objects())
+      if (const auto of = o.attributes.find("bearing_wall"); of != o.attributes.end() && ids.count(of->second))
+        if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "wall_panel") sheets.push_back(o.id);
+    out.push_back({notice.value("name", floor) + " " + directionName(direction) + "の面材の取り付く面", "要確認",
+                   notice.value("text", std::string()) + "\n根拠：" + notice.value("basis", std::string()), sheets, true});
+  }
   for (const auto& row : report.value("rows", nlohmann::json::array())) {
     const std::string floor = row.value("floor", std::string()), direction = row.value("direction", std::string());
     const std::string status = row.value("status", std::string("not_evaluated"));
@@ -10373,6 +10385,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
           std::none_of(quarters.begin(), quarters.end(), [&](const nlohmann::json& q) { return withAttic(q.value("strips", nlohmann::json::array())); }))
         t.notes.push_back("小屋裏物置の小屋裏面積 a は側端部分に掛かる分だけを足す（告示1100号 第四 一号）。この建物の小屋裏物置はどの側端部分にも掛からないので、足す分は無い");
     }
+    if (const std::string off = construction::panelContactNote(report, "", "", true); !off.empty()) t.notes.push_back(off);  // lane outerface1
     if (worked) t.notes.push_back(report.value("notice", std::string()));
     else t.notes.push_back("未評価：壁量の計算の入力に足りない所か合わない所があり、計算できません。");
     t.notes.push_back("建物全体の安全・法適合の判定ではありません。入力は壁量の計算の入力（ツール › 木造 › 木造の壁量...）のとおりです。");

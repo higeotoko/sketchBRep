@@ -41,7 +41,7 @@ std::string frameInputPartName(const std::string& key);  // lane sameid1: FrameM
 }
 namespace sbr::construction {
 using namespace doc;
-std::optional<Object> frameMemberObject(const Document& document, const Object& instance) {
+std::optional<Object> frameMemberObject(const Document& document, const Object& instance, bool as_it_stands) {
   const auto* ref = std::get_if<ComponentInstance>(&instance.recipe.base);
   if (!ref || ref->mirrored || !ref->stretches.empty()) return std::nullopt;
   const auto* stored = document.findDefinition(ref->definitionId);
@@ -60,6 +60,16 @@ std::optional<Object> frameMemberObject(const Document& document, const Object& 
     const gp_Vec offset = gp_Vec(member.up) * (member.anchor.up * member.section.depth / 2);
     member.start.Translate(offset);
     member.end.Translate(offset);
+  }
+  if (const auto side = instance.attributes.find("member_anchor_side"); side != instance.attributes.end() && !as_it_stands) {  // lane outerface1
+    auto& member = std::get<LinearMember>(o.recipe.base);
+    double across = 0, up = 0;
+    std::sscanf(side->second.c_str(), "%lf,%lf", &across, &up);
+    if (const auto frame = geom::memberFrame(member.start, member.end, member.up, member.roll)) {
+      const gp_Vec back = gp_Vec(frame->XDirection()) * -across + gp_Vec(frame->YDirection()) * -up;
+      member.start.Translate(back);
+      member.end.Translate(back);
+    }
   }
   o.recipe.modifiers.insert(o.recipe.modifiers.end(), instance.recipe.modifiers.begin(),
                             instance.recipe.modifiers.end());
@@ -646,6 +656,9 @@ struct Piece {
   gp_Pnt from, to;
   geom::Section section;
   int anchorUp = 0;
+  // Lane outerface1: how far its middle stands from the line from-to in plan (a 横架材 across itself; a column either way).
+  double shiftX = 0, shiftY = 0;
+  bool shifted() const { return std::abs(shiftX) > 1e-9 || std::abs(shiftY) > 1e-9; }
   // A1-15: rafters of one slope side by side (乱に配置): a rafter's first joint avoids the place of the
   // one before it in the same series.
   std::string stagger;
@@ -9551,6 +9564,107 @@ struct Plan {
     return std::nullopt;
   }
 
+  // Lane outerface1 (docs/lanes/outerface1.md): inputs.outer_beams "column_face": the 土台・胴差・桁 on the outline of the plan stand with
+  // their outer faces at the columns' (a 120 one round 105 columns: 7.5 in), so that a sheet outside lies on them all; so does a column
+  // of the outline of another size than most (a 120 通し柱 at a corner: 7.5 in both ways), which would hold the sheet off the rest. Their
+  // lines (from, to) stay on the grid. "centre" (the default): their middles on the line, as always.
+  json outerBeamNotes = nullptr;
+  static double faceAt(const Piece& p, double sign, bool upright, bool alongX) {  // how far its face on that side is from the line
+    return sign * (alongX ? p.shiftY : p.shiftX) + (upright ? std::max(p.section.width, p.section.depth) : p.section.width) / 2;
+  }
+  // Which way is out of the plan for what lies on grid line `at` from a to b, on the first of the outlines it is on: 0 on none, 2 both ways.
+  int outOf(const std::vector<const Region*>& outlines, bool alongX, int at, double a, double b) const {
+    for (const Region* r : outlines) {
+      int sign = 0;
+      for (int k = 0; k < (alongX ? nx : ny); ++k) {
+        const double s0 = alongX ? x(k) : y(k), s1 = alongX ? x(k + 1) : y(k + 1);
+        if (std::min(b, s1) - std::max(a, s0) < 1 || (alongX ? r->bayX(k, at) : r->bayY(at, k)) != 1) continue;
+        const int out = (alongX ? r->cell(k, at) : r->cell(at, k)) ? -1 : 1;  // the cell on the + side is inside
+        if (sign == -out) return 2;
+        sign = out;
+      }
+      if (sign) return sign;
+    }
+    return 0;
+  }
+  void alignOuterBeams() {
+    const std::string how = inputs.contains("outer_beams") && inputs.at("outer_beams").is_string() ? inputs.at("outer_beams").get<std::string>() : std::string(construction::kOuterBeamsDefault);
+    need(!inputs.contains("outer_beams") || inputs.at("outer_beams").is_null() || (inputs.at("outer_beams").is_string() && (how == "centre" || how == "column_face")),
+         "outer_beams must be centre or column_face");
+    if (how == "centre") return;
+    outerBeamNotes = {{"outer_beams", how}, {"aligned", json::object()}, {"offsets_mm", json::array()}, {"left", json::array()}};
+    static const std::set<std::string> roles = {"sill", "rim_beam", "floor_beam", "eave_beam", "roof_beam"};
+    static const std::set<std::string> columns = {"column", "through_column"};
+    const auto lineAt = [&](bool alongX, double line) {
+      for (int k = 0; k <= (alongX ? ny : nx); ++k)
+        if (std::abs((alongX ? y(k) : x(k)) - line) < 0.5) return k;
+      return -1;
+    };
+    std::set<double> offsets;
+    const auto moved = [&](const Piece& p, double by) {
+      outerBeamNotes["aligned"][p.role] = outerBeamNotes["aligned"].value(p.role, 0) + 1;
+      offsets.insert(std::round(std::abs(by) * 100) / 100);
+    };
+    const auto left = [&](const Piece& p) {
+      outerBeamNotes["left"].push_back({{"key", p.key}, {"why", "外周の 2 つの辺に、外の向きを逆にして掛かる 1 本の材なので、芯のまま"}});
+    };
+    // The columns of the outlines: most of them give the face.
+    struct Stand { Piece* p; int outX, outY; };  // out along X (on a line along Y), along Y
+    std::vector<Stand> stands;
+    std::map<double, int> halves;
+    for (auto& c : pieces) {
+      if (!c.hardware.empty() || !columns.count(c.role)) continue;
+      std::vector<const Region*> outlines;
+      if (storeys == 2 && std::max(c.from.Z(), c.to.Z()) > height("second_fl") + 500) outlines.push_back(&upper);
+      if (storeys == 1 || std::min(c.from.Z(), c.to.Z()) < height("second_fl") - 500) outlines.push_back(&full);
+      Stand s{&c, 0, 0};
+      if (const int at = lineAt(true, c.from.Y()); at >= 0) s.outY = outOf(outlines, true, at, c.from.X() - 5, c.from.X() + 5);
+      if (const int at = lineAt(false, c.from.X()); at >= 0) s.outX = outOf(outlines, false, at, c.from.Y() - 5, c.from.Y() + 5);
+      if (!s.outX && !s.outY) continue;
+      stands.push_back(s);
+      ++halves[std::max(c.section.width, c.section.depth) / 2];
+    }
+    double half = section("column").depth / 2;
+    int most = 0;
+    for (const auto& [h, n] : halves)
+      if (n > most) most = n, half = h;
+    for (const auto& s : stands) {
+      const double by = half - std::max(s.p->section.width, s.p->section.depth) / 2;
+      if (std::abs(by) < 0.01) continue;
+      if (s.outX == 2 || s.outY == 2) {
+        left(*s.p);
+        continue;
+      }
+      s.p->shiftX = s.outX * by, s.p->shiftY = s.outY * by;
+      moved(*s.p, by);
+    }
+    for (auto& p : pieces) {
+      if (!p.hardware.empty() || !roles.count(p.role) || std::abs(p.from.Z() - p.to.Z()) > 1e-6 || std::abs(p.roll) > 1e-9) continue;
+      const bool alongX = std::abs(p.from.Y() - p.to.Y()) < 0.5;
+      if (!alongX && std::abs(p.from.X() - p.to.X()) > 0.5) continue;
+      const int at = lineAt(alongX, alongX ? p.from.Y() : p.from.X());
+      if (at < 0) continue;
+      const double a = alongX ? std::min(p.from.X(), p.to.X()) : std::min(p.from.Y(), p.to.Y()), b = alongX ? std::max(p.from.X(), p.to.X()) : std::max(p.from.Y(), p.to.Y());
+      // The storey's outline it is on: a 土台 the first's; one higher the second's, else (the 下屋) the first's.
+      std::vector<const Region*> outlines;
+      if (p.role != "sill" && storeys == 2) outlines.push_back(&upper);
+      if (p.role == "sill" || storeys == 1 || p.from.Z() < height("eave_top") - 1000) outlines.push_back(&full);
+      const int sign = outOf(outlines, alongX, at, a, b);
+      const double by = half - p.section.width / 2;
+      if (!sign || std::abs(by) < 0.01) continue;
+      if (sign == 2) {
+        left(p);
+        continue;
+      }
+      (alongX ? p.shiftY : p.shiftX) = sign * by;
+      moved(p, by);
+    }
+    outerBeamNotes["offsets_mm"] = offsets;
+    outerBeamNotes["column_half_mm"] = half;
+    for (const auto& l : outerBeamNotes["left"])
+      warnings.push_back("要確認：外周の材 " + l.at("key").get<std::string>() + " は、外の面を柱にそろえられません（" + l.at("why").get<std::string>() + "）");
+  }
+
   // Which side of its line an entry of inputs.panels puts its sheets on.
   struct PanelSide {
     bool inPlan = true, known = true, outline = true, outsideNegative = false;
@@ -9615,7 +9729,7 @@ struct Plan {
         const auto along = [&](const gp_Pnt& q) { return f.alongX ? q.X() : q.Y(); };
         if (across(p.from) > 1 || across(p.to) > 1) continue;
         if (std::max(along(p.from), along(p.to)) < f.lo - 1 || std::min(along(p.from), along(p.to)) > f.hi + 1) continue;
-        f.half = std::max(f.half, (uprights.count(p.role) ? std::max(p.section.width, p.section.depth) : p.section.width) / 2);
+        f.half = std::max(f.half, faceAt(p, f.sign, uprights.count(p.role) > 0, f.alongX));
       }
       if (f.half <= 0) f.half = section("column").depth / 2;
       faces.push_back(f);
@@ -9682,7 +9796,7 @@ struct Plan {
         if (!onLine(p) || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
         if (!beams.count(p.role)) continue;
         const auto [z0, z1] = zRange(p);
-        half = std::max(half, p.section.width / 2);
+        half = std::max(half, faceAt(p, sign, false, alongX));
         if (std::abs(z1 - beamFoot) < 5) {
           const double a0 = std::max(lo, std::min(alongOf(p.from), alongOf(p.to))), a1 = std::min(hi, std::max(alongOf(p.from), alongOf(p.to)));
           if (a1 - a0 > 1) under.push_back({a0, a1});
@@ -9707,7 +9821,12 @@ struct Plan {
         if (a1 - a0 > 1) under.push_back({a0, a1});
       }
       for (const auto& p : pieces)
-        if (onLine(p) && uprights.count(p.role)) half = std::max(half, std::max(p.section.width, p.section.depth) / 2);
+        if (onLine(p) && uprights.count(p.role)) half = std::max(half, faceAt(p, sign, true, alongX));
+      // Lane outerface1: a stud put in for the sheets is as deep as the frame is on both sides of the line; beside 横架材 set to the
+      // columns' outer face, as the columns.
+      double studDepth = 2 * half;
+      for (const auto& p : pieces)
+        if (onLine(p) && p.shifted()) studDepth = section("column").depth;
       if (!haveBottom) {
         bottom = floor == 1 ? footZ - section("sill").depth : footZ - section("floor_beam").depth / 2;
         warnings.push_back("面材 " + wall + "：足元の横架材（土台・胴差）が見つかりません。面材の下端は推定です（check_frame PNL-02 で確かめます）");
@@ -9808,10 +9927,10 @@ struct Plan {
         const std::string at = pointName(alongX ? (low ? std::min(i, u) : std::max(i, u)) : i, alongX ? j : (low ? std::min(j, v) : std::max(j, v)));
         if (!there) {
           geom::Section sec = jointSec;
-          if (std::abs(c->thick - sec.width) > 0.1 || std::abs(2 * half - sec.depth) > 0.1) {
+          if (std::abs(c->thick - sec.width) > 0.1 || std::abs(studDepth - sec.depth) > 0.1) {
             sec = geom::Section();
             sec.width = c->thick;
-            sec.depth = 2 * half;
+            sec.depth = studDepth;
           }
           studAt(s, key, sec, "corner");
           // 告示1100号 第一第四号's 受け材: N75 / NZ75, 12 / 20 / 30 cm apart by the material (別表第三)
@@ -11208,6 +11327,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     plan.braceHeads();
     plan.openingEndsAtBraces();  // lane roughopen1
     // Lane facepanel (M-7): the 面材 of the bearing walls, once every upright is final (the joints find them).
+    plan.alignOuterBeams();  // lane outerface1
     plan.panels();
     // Lane posts (D-5): every second-storey column with no column under it told and marked 上階柱 on its 受け梁.
     plan.upperColumnsOnBeams();
@@ -11481,6 +11601,12 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
           s.member = true;
         }
       s.a = gp_Pnt(0, 0, 0).Transformed(world), s.b = gp_Pnt(0, 0, length).Transformed(world);
+      if (const auto side = o.attributes.find("member_anchor_side"); side != o.attributes.end()) {  // lane outerface1: told by its line
+        double across = 0, up = 0;
+        std::sscanf(side->second.c_str(), "%lf,%lf", &across, &up);
+        const gp_Vec back = gp_Vec(-across, -up, 0).Transformed(world);
+        s.a.Translate(back), s.b.Translate(back);
+      }
       return s;
     };
     std::vector<Stand> stands;  // of the parts made, by created[firstPart + n]
@@ -11524,6 +11650,13 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         gp_Ax3 centered = *frame;
         centered.SetLocation(
             start.Translated(gp_Vec(frame->YDirection()) * (-p.anchorUp * p.section.depth / 2)));
+        if (p.shifted()) {  // lane outerface1
+          const gp_Vec by = gp_Vec(p.shiftX, p.shiftY, 0).Transformed(plan.gridWorld);
+          centered.SetLocation(centered.Location().Translated(by));
+          std::ostringstream text;
+          text << std::round(by.Dot(gp_Vec(frame->XDirection())) * 1000) / 1000 << "," << std::round(by.Dot(gp_Vec(frame->YDirection())) * 1000) / 1000;
+          o.attributes["member_anchor_side"] = text.str();
+        }
         placement.SetDisplacement(gp_Ax3(), centered);
       } else {
         gp_Pnt location = start;
@@ -11931,6 +12064,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"sill_packing", plan.packing},                     // lane frameinputs (抜-1)
              {"member_sections", plan.memberSectionNotes},       // lane frameinputs (抜-2): the posts that followed
              {"noboribari", plan.noboriNotes},                   // lane nobori1: the 登り梁 zones
+             {"outer_beams", plan.outerBeamNotes},                // lane outerface1: the 横架材 of the outline set to the columns' faces
              {"panels", plan.panelNotes},                        // lane facepanel (M-7): the 面材 sheets, joint studs, 受け材
              {"interior_studs", plan.interiorStudNotes},         // lane wallframe2: the studs of the interior walls
              {"head_ties", plan.headTieNotes},                    // lane framefix (D-4): the 頭つなぎ under a 登り梁 roof

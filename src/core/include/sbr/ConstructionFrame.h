@@ -15,7 +15,13 @@ namespace sbr::construction {
 std::optional<gp_Ax1> wallReferenceLine(const doc::Object& wall, const doc::Document& document);
 // Expands a single-member placement to its design recipe (including its own
 // dimensions and anchor). No hierarchy or document state is changed.
-std::optional<doc::Object> frameMemberObject(const doc::Document& document, const doc::Object& instance);
+// Lane outerface1: what inputs.outer_beams is without a value: "centre" (the middles of the outline's 横架材 on the grid line) or
+// "column_face" (their outer faces at the columns'). To change it for new frames: here, and a row of frameDefaultChanges() with a
+// new kFrameDefaultsVersion (a frame made before is told of it when it is made again).
+inline constexpr const char* kOuterBeamsDefault = "centre";
+// Its axis is on the line the plan has it on (the grid line). Lane outerface1: a 横架材 whose outer face is set to the columns' stands
+// beside that line (member_anchor_side); as_it_stands: its axis where the timber is, for what makes a shape of it or measures one.
+std::optional<doc::Object> frameMemberObject(const doc::Document& document, const doc::Object& instance, bool as_it_stands = false);
 // Fingerprints editable state, never a cached B-rep or the frame's manifest.
 std::string frameFingerprint(const doc::Object& object);
 std::string frameDefinitionFingerprint(const doc::ComponentDefinition& definition);

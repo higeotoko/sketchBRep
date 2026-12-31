@@ -218,6 +218,7 @@ add_library(sbr_core STATIC
   src/ConstructionQuantity.cpp
   src/ConstructionWall.cpp
   src/WallSupport.cpp
+  src/PanelContact.cpp  # docs/lanes/outerface1.md
   src/ConstructionNValue.cpp
   src/ConstructionJointTable.cpp
   src/ConstructionWallBays.cpp

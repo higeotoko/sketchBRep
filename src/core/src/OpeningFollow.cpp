@@ -184,7 +184,7 @@ struct OpeningFollow::Line {
         p.movable = o.recipe.modifiers.empty();
       } else {
         Object plain = o;
-        plain.attributes.erase("member_anchor_up");
+        plain.attributes.erase("member_anchor_up"), plain.attributes.erase("member_anchor_side");
         // Lane codereview16: a mirrored part has its line too (else it is no column, and one in the window was not told at all).
         // It stays where it is, and is told: its shape is not the shared one's.
         if (ref->mirrored) {
@@ -1416,7 +1416,7 @@ std::optional<Command> followCommand(const Document& d, const ObjectId& host, co
       // Turned as the wall runs, then moved and made as long as it has to be.
       const gp_Trsf world = d.worldTransform(o);
       Object plain = *source;
-      plain.attributes.erase("member_anchor_up");
+      plain.attributes.erase("member_anchor_up"), plain.attributes.erase("member_anchor_side");
       const auto member = c.kind == "column_connection" ? std::nullopt : construction::frameMemberObject(d, plain);
       gp_Pnt a = gp_Pnt(0, 0, 0).Transformed(world), b = a;
       double turn = 0;
