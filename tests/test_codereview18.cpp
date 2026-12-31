@@ -6,12 +6,15 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "ExampleHouse.h"
+#include "sbr/OpeningSymbols.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PartialDetails.h"
@@ -175,4 +178,24 @@ TEST(CodeReview18, ATerraceSashStandsAtTheFloorWhateverItsMakerCounts) {
   const std::string now = said();
   EXPECT_NE(now.find("床下地合板"), std::string::npos) << now;
   EXPECT_NE(now.find("2,070"), std::string::npos) << now;  // the maker's own H
+}
+
+// The same in the model: the frame's top and bottom are where they are for a maker that counts its H from the floor.
+TEST(CodeReview18, ATerraceSashStandsAtTheFloorInTheModelToo) {
+  const auto reach = [](const std::string& product, const std::string& frame) {
+    House h;
+    const json w = h.ok("create_wall", {{"points", json::array({{0, 0}, {0, 7280}, {9100, 7280}, {9100, 0}, {0, 0}})}, {"type", "exterior_siding"}, {"thickness", 120}, {"base", 500}, {"height", 2700}});
+    const std::string south = w.at("ids")[3];
+    h.ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {4550, 0, 1500}}, {"width", 1650}, {"height", 2000}, {"sill", 0}, {"fitting", {{"type", "sliding_double"}}}});
+    const json args{{"host", south}, {"index", 1}, {"product", product}, {"frame", frame}, {"glass", 0}};
+    h.ok("set_opening_sash", args);
+    Bnd_Box box;
+    for (const auto& s : draw::fittingSolids(h.m.document())) BRepBndLib::AddOptimal(s.shape, box, false, false);
+    EXPECT_FALSE(box.IsVoid()) << product;
+    return box.IsVoid() ? std::pair{0.0, 0.0} : std::pair{box.CornerMin().Z(), box.CornerMax().Z()};
+  };
+  const auto usual = reach("lixil-thermos2h-sliding-zairai-terrace-16520", "ブリッジ枠");
+  const auto sunk = reach("lixil-ew-sliding-zairai-terrace-16520", "トリプルガラス（アルゴンガス入り）・サーモクライン");
+  EXPECT_NEAR(usual.first, sunk.first, 1);
+  EXPECT_NEAR(usual.second, sunk.second, 1);
 }
