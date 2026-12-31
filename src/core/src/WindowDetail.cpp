@@ -44,52 +44,6 @@ Points box(double u0, double v0, double u1, double v1) {
   return {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};
 }
 
-// The wall's layers where they are, from the outside: u counted from the wall's line, + into the room.
-struct Band {
-  enum class Kind { Cladding, Air, Sheet, Board, Stud, Lining } kind;
-  std::string name;
-  double u0, u1;
-};
-struct WallHere {
-  std::vector<Band> bands;
-  double f0 = 0, f1 = 0;  // its faces
-  double back = 0;        // where the nailing fin's back is: the outside of the board on the posts, or of the posts
-  double stud0 = 0, stud1 = 0;
-  bool usual = false;     // the layers are not given: the usual ones
-};
-WallHere wallHere(const DetailContext& c, const Object& wall, double f0, double f1) {
-  WallHere w;
-  w.f0 = f0, w.f1 = f1;
-  std::vector<Modeler::TypeLayer> layers;
-  if (const auto usage = Modeler::layerUsage(c.document, wall)) layers = usage->layers;
-  double sum = 0;
-  for (const auto& l : layers) sum += l.thickness;
-  const bool posts = std::any_of(layers.begin(), layers.end(), [](const auto& l) { return says(l.name, {"柱"}); });
-  if (!posts || sum < 1 || std::abs(sum - (f1 - f0)) > 0.02 * (f1 - f0) + 1) {
-    w.usual = true;
-    const double rest = f1 - f0 - 16.0 - 18.0 - 12.5;
-    if (rest < 60) return w;
-    layers = {{"窯業系サイディング", 16.0}, {"通気胴縁", 18.0}, {"柱・間柱", rest}, {"石膏ボード", 12.5}};
-    sum = f1 - f0;
-  }
-  double u = f0;
-  bool past = false;
-  for (const auto& l : layers) {
-    const double next = u + l.thickness * (f1 - f0) / sum;
-    Band::Kind kind = past ? Band::Kind::Lining : Band::Kind::Cladding;
-    if (!past && says(l.name, {"柱"})) kind = Band::Kind::Stud, past = true, w.stud0 = u, w.stud1 = next;
-    else if (!past && says(l.name, {"通気", "胴縁"})) kind = Band::Kind::Air;
-    else if (says(l.name, {"シート", "フィルム"})) kind = Band::Kind::Sheet;
-    else if (!past && says(l.name, {"合板", "面材", "パーティクル", "MDF", "OSB", "火山性", "けい酸カルシウム", "ダイライト", "ハイベスト", "モイス"})) kind = Band::Kind::Board;
-    w.bands.push_back({kind, l.name, u, next});
-    u = next;
-  }
-  w.back = w.stud0;
-  for (auto b = w.bands.rbegin(); b != w.bands.rend(); ++b)
-    if (b->kind == Band::Kind::Board && std::abs(b->u1 - w.back) < 2.0) w.back = b->u0;
-  return w;
-}
-
 struct Wood {
   double u0, u1, v0, v1;
   std::string section;
@@ -117,20 +71,6 @@ std::vector<Wood> woods(const DetailContext& c, const WindowPlace& p, const std:
     out.push_back({u0, u1, upright ? b[2] : x0, upright ? b[5] : x1, part.value("section", std::string())});
   }
   return out;
-}
-
-// The building's parts (BuildingParts.h, as on the sheet of the foot), drawn upright: u across the wall, z along it; laid on the
-// sheet as they are, or turned (`level`: a plan, z to the right).
-template <class Draw>
-void laid(Sheet& s, bool level, Draw draw) {
-  draw::SectionInk ink(s.k);
-  draw(ink);
-  for (Item& i : ink.take()) {
-    if (level)
-      for (gp_Pnt2d& q : i.points) q.SetCoord(q.Y(), q.X());
-    s.view.items.push_back(std::move(i));
-  }
-  s.view.hatchPatterns.insert(ink.patterns().begin(), ink.patterns().end());
 }
 
 // A metal wall cut, in black: as trapezoids from side to side, so that every reader of the drawing fills it alike (one with
@@ -185,7 +125,11 @@ void drawSash(Sheet& s, const SashSection& section, const Window& w, At at) {
       if (p.outline.size() != 4) continue;  // the other end's: only the panes and a flush leaf run on
       outline = inWindow(outline, w);
       if (outline.size() < 3) continue;
-      s.pathIn(put(p.outline), w, p.role == SashRole::Glass ? 0.18 : kSeen);
+      if (p.material == SashMaterial::Steel) {
+        filled(s, outline, {});
+        continue;
+      }
+      s.pathIn(put(p.outline), w, p.role == SashRole::Glass ? 0.18 : p.material == SashMaterial::Foam ? kThin : kSeen);
       if (p.material == SashMaterial::Foam) s.mark(outline, MarkOf::Board);
       continue;
     }
@@ -224,7 +168,68 @@ void rowNames(Sheet& s, double v, bool up) {
     at += (up ? 1 : -1) * (3.6 * static_cast<double>(n.lines.size()) + 0.8) * s.k;
   }
 }
+// What is asked of the opening's sash: the product chosen, or the usual one of its size.
+struct Asked {
+  SashAsk ask;
+  double side = 20;       // the frame's outline is that much outside the opening at each side
+  bool outer = false;     // the opening is the frame's outline already
+  double headIn = 30, footIn = 40;
+  std::string glass, product;
+};
+Asked askedOf(const DetailContext& c, const Object& wall, const OpeningRow& row, const std::string& room) {
+  Asked a;
+  a.glass = row.glass;
+  for (const OpeningSash& s : openingSashes(c.document, row.host)) {
+    if (s.openingId != row.openingId || s.stale) continue;
+    const SashFamily* family = nullptr;
+    const SashProduct* q = sashProduct(s.choice.product, &family);
+    if (!q || !family) continue;
+    a.side = (q->W - q->w) / 2, a.headIn = std::min(30.0, q->H - q->h), a.footIn = q->H - q->h - a.headIn;
+    a.outer = s.choice.size == "outer";
+    a.ask.family = family->id, a.ask.frame = s.choice.frame, a.ask.use = q->use;
+    a.product = family->maker + " " + family->series + " " + s.productNo;
+    if (a.glass.empty()) a.glass = s.glassText;
+  }
+  a.ask.toFloor = row.sill < 1.0;
+  if (a.ask.family.empty() && a.ask.toFloor) a.footIn = 0;
+  a.ask.way = sashWayHere(c.document, wall, row, room).value_or(SashWay::Sliding);
+  sashGlassOf(a.glass, a.ask.panes, a.ask.gaps);
+  a.ask.W = row.width + (a.outer ? 0 : 2 * a.side), a.ask.H = row.height + (a.outer ? 0 : a.headIn + a.footIn);
+  return a;
+}
 }  // namespace
+WallHere wallHere(const DetailContext& c, const Object& wall, double f0, double f1) {
+  WallHere w;
+  w.f0 = f0, w.f1 = f1;
+  std::vector<Modeler::TypeLayer> layers;
+  if (const auto usage = Modeler::layerUsage(c.document, wall)) layers = usage->layers;
+  double sum = 0;
+  for (const auto& l : layers) sum += l.thickness;
+  const bool posts = std::any_of(layers.begin(), layers.end(), [](const auto& l) { return says(l.name, {"柱"}); });
+  if (!posts || sum < 1 || std::abs(sum - (f1 - f0)) > 0.02 * (f1 - f0) + 1) {
+    w.usual = true;
+    const double rest = f1 - f0 - 16.0 - 18.0 - 12.5;
+    if (rest < 60) return w;
+    layers = {{"窯業系サイディング", 16.0}, {"通気胴縁", 18.0}, {"柱・間柱", rest}, {"石膏ボード", 12.5}};
+    sum = f1 - f0;
+  }
+  double u = f0;
+  bool past = false;
+  for (const auto& l : layers) {
+    const double next = u + l.thickness * (f1 - f0) / sum;
+    Band::Kind kind = past ? Band::Kind::Lining : Band::Kind::Cladding;
+    if (!past && says(l.name, {"柱"})) kind = Band::Kind::Stud, past = true, w.stud0 = u, w.stud1 = next;
+    else if (!past && says(l.name, {"通気", "胴縁"})) kind = Band::Kind::Air;
+    else if (says(l.name, {"シート", "フィルム"})) kind = Band::Kind::Sheet;
+    else if (!past && says(l.name, {"合板", "面材", "パーティクル", "MDF", "OSB", "火山性", "けい酸カルシウム", "ダイライト", "ハイベスト", "モイス"})) kind = Band::Kind::Board;
+    w.bands.push_back({kind, l.name, u, next});
+    u = next;
+  }
+  w.back = w.stud0;
+  for (auto b = w.bands.rbegin(); b != w.bands.rend(); ++b)
+    if (b->kind == Band::Kind::Board && std::abs(b->u1 - w.back) < 2.0) w.back = b->u0;
+  return w;
+}
 
 const char* sashWayName(SashWay way, bool toFloor) {
   switch (way) {
@@ -251,6 +256,27 @@ std::optional<SashWay> sashWayHere(const Document& document, const Object& wall,
                                                                                      (!room.empty() && !says(room, {"玄関", "ホール", "土間", "エントランス", "廊下"}))));
 }
 
+std::optional<SashStands> standingSash(const DetailContext& c, const OpeningRow& row, const Object& wall, const WallHere& here, Sheet& s, double v, const Window& window) {
+  if (here.bands.empty()) return std::nullopt;
+  if (!sashWayHere(c.document, wall, row, {})) return std::nullopt;
+  const Asked a = askedOf(c, wall, row, {});
+  if (a.ask.H < 300 || a.ask.W < 300) return std::nullopt;
+  const SashSection up = sashSection(a.ask, true);
+  const double foot = v - (a.outer ? 0 : a.footIn);
+  const auto uOf = [&](double d) { return here.back + up.fin - d; };
+  SashStands out;
+  out.nose = uOf(up.depth), out.inner = uOf(0), out.sole = foot - (a.ask.toFloor ? 41.5 : 0);
+  s.clear(std::min(here.f0, out.nose) - 1, foot, here.f1 + 1, window[3] + 1);
+  s.clear(out.nose, out.sole, out.inner, foot + 1);
+  drawSash(s, up, {window[0], out.sole - 70, window[2], window[3]}, [&](const gp_Pnt2d& q) { return gp_Pnt2d(uOf(q.Y()), foot + q.X()); });
+  double lo = 1e300, hi = -1e300;
+  for (const SashProfile& q : up.profiles)
+    if (q.role == SashRole::Leaf || q.role == SashRole::Glass)
+      for (const gp_Pnt2d& x : q.outline) lo = std::min(lo, x.Y()), hi = std::max(hi, x.Y());
+  out.leaf = gp_Pnt2d(lo < hi ? uOf(lo) : out.nose, foot + 90);
+  return out;
+}
+
 std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPlace& p) {
   const OpeningRow& row = *p.row;
   const double k = 5.0;
@@ -268,26 +294,11 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   if (wall.bands.empty()) return std::nullopt;
 
   // What is asked of the sash.
-  SashAsk ask;
-  double side = 20, headIn = 30, footIn = 40;
-  bool outer = false;
-  std::string glass = row.glass, product;
-  for (const OpeningSash& s : openingSashes(c.document, row.host)) {
-    if (s.openingId != row.openingId || s.stale) continue;
-    const SashFamily* family = nullptr;
-    const SashProduct* q = sashProduct(s.choice.product, &family);
-    if (!q || !family) continue;
-    side = (q->W - q->w) / 2, headIn = std::min(30.0, q->H - q->h), footIn = q->H - q->h - headIn;
-    outer = s.choice.size == "outer";
-    ask.family = family->id, ask.frame = s.choice.frame, ask.use = q->use;
-    product = family->maker + " " + family->series + " " + s.productNo;
-    if (glass.empty()) glass = s.glassText;
-  }
-  ask.toFloor = row.sill < 1.0;
-  if (ask.family.empty() && ask.toFloor) footIn = 0;
-  ask.way = sashWayHere(c.document, *p.wall, row, p.room).value_or(SashWay::Sliding);
-  sashGlassOf(glass, ask.panes, ask.gaps);
-  ask.W = row.width + (outer ? 0 : 2 * side), ask.H = row.height + (outer ? 0 : headIn + footIn);
+  const Asked asked = askedOf(c, *p.wall, row, p.room);
+  const SashAsk& ask = asked.ask;
+  const bool outer = asked.outer;
+  const double footIn = asked.footIn;
+  const std::string &glass = asked.glass, &product = asked.product;
   const double foot = row.bottom - (outer ? 0 : footIn);  // the world height of the frame's lower end
   const SashSection up = sashSection(ask, true), level = sashSection(ask, false);
   if (ask.H < 300 || ask.W < 300) return std::nullopt;
@@ -314,6 +325,21 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
 
   Sheet out;
   out.k = k;
+  const auto deck = ask.toFloor ? deckBeside(c, row) : std::nullopt;
+  std::string floorNote, deckNote;
+  // The side a hung leaf is free at, on the page of the level section (as seen from outside): +1 the right.
+  double latch = 0;
+  if (ask.way == SashWay::EntranceDoor || ask.way == SashWay::GlassDoor) {
+    std::string hinge = "left", swing = "in";
+    if (const auto all = nlohmann::json::parse(attribute(*p.wall, "opening_fittings"), nullptr, false); all.is_object() && all.contains(row.openingId) && all.at(row.openingId).is_object())
+      hinge = all.at(row.openingId).value("hinge", hinge), swing = all.at(row.openingId).value("swing", swing);
+    const bool right = (hinge == "right") == (swing == "out");  // on the face it was cut from (JoineryElevations.cpp)
+    latch = right == (gp_Vec(row.normal).Dot(p.in) < 0) ? -1 : 1;
+  }
+  double leaf0 = 1e300, leaf1 = -1e300;  // the leaf's faces, d
+  for (const SashProfile& q : level.profiles)
+    if (q.role == SashRole::Leaf)
+      for (const gp_Pnt2d& x : q.outline) leaf0 = std::min(leaf0, x.Y()), leaf1 = std::max(leaf1, x.Y());
   bool moved = false, usualWood = false;
   double lintelBy = 0, sillBy = 0;
 
@@ -321,11 +347,11 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   // reached by the sealing at `meets`, the lining's end at `trimBack`.
   const bool siding = draw::parts::isSiding(cladding);
   const double airIn = air1 - 2.5;  // (the sheet lies on what is behind the battens)
-  const auto layers = [&](Sheet& s, bool turned, double e, double o, double far, double w0, double meets, double trimBack, bool outside = false) {
+  const auto layers = [&](Sheet& s, bool turned, double e, double o, double far, double w0, double meets, double trimBack, bool outside = false, bool foot0 = false) {
     namespace bp = draw::parts;
     const auto lo = [](double a, double b) { return std::min(a, b); };
     const auto hi = [](double a, double b) { return std::max(a, b); };
-    const std::vector<std::size_t> open{static_cast<std::size_t>(o > 0 ? 2 : 0)};
+    const std::vector<std::size_t> open = foot0 ? std::vector<std::size_t>{} : std::vector<std::size_t>{static_cast<std::size_t>(o > 0 ? 2 : 0)};
     laid(s, turned, [&](draw::SectionInk& ink) {
       const double edge = e + o * kJoint, strip = e + o * (kJoint + kFurring);
       bp::sealant(ink, clad0, lo(meets, edge), vented ? airIn : clad1, hi(meets, edge), kDeep, gp_Vec2d(1, 0));
@@ -421,7 +447,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
       // Down to a floor: what is under it, as the model has it.
       const gp_Pnt cut = p.a.Translated(p.along * (p.s + row.width * 0.25));
       const Window under{-210, -kReach, wall.f1 + 32, 0};
-      if (auto made = cutModel(c, gp_Pnt(cut.X(), cut.Y(), foot), p.in, k, under, 60.0, {"room", "furnishing", "entrance_step"})) {
+      if (auto made = cutModel(c, gp_Pnt(cut.X(), cut.Y(), foot), p.in, k, under, 60.0, {"room", "furnishing", "entrance_step", "balcony"})) {
         nameMembers(c, *made, gp_Pnt2d(wall.stud0, 0));
         nameFloor(c, *made, foot, {wall.f1 + 24.0, wall.f1 - 20.0});
         Sheet below = std::move(made->sheet);
@@ -429,16 +455,16 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
         std::vector<Points> stones;
         for (const Object& x : c.document.objects()) {
           const std::string kind = attribute(x, "kind");
-          if ((kind.rfind("foundation", 0) != 0 && kind != "porch" && kind != "slab" && kind != "balcony") || kind == "foundation_earth_fill" || !c.document.isVisible(x.id)) continue;
+          if ((kind.rfind("foundation", 0) != 0 && kind != "porch" && kind != "slab") || kind == "foundation_earth_fill" || !c.document.isVisible(x.id)) continue;
           const auto b = worldBox(c.document, x);
           if (b[0] > b[3] || b[5] < foot - kReach || b[2] > foot) continue;
           for (const Points& loop : cutLoops(c.document.worldShape(x), made->spec.frame)) {
             const Points in = inWindow(loop, under);
             if (in.size() < 3) continue;
-            if (kind != "balcony") stones.push_back(in);
+            stones.push_back(in);
             double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
             for (const gp_Pnt2d& q : in) u0 = std::min(u0, q.X()), u1 = std::max(u1, q.X()), v0 = std::min(v0, q.Y()), v1 = std::max(v1, q.Y());
-            const char* words = kind == "foundation_earth_floor" ? "土間コンクリート" : kind == "porch" ? "ポーチ" : kind == "balcony" ? "バルコニー" : nullptr;
+            const char* words = kind == "foundation_earth_floor" ? "土間コンクリート" : kind == "porch" ? "ポーチ" : nullptr;
             if (words && u1 - u0 > 60) below.name(u0 + (u1 - u0) * 0.4, std::max(v0, v1 - 90), {words});
           }
         }
@@ -463,13 +489,113 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
           if (attribute(x, "kind") == "wall" && c.document.isVisible(x.id))
             for (Points& loop : cutLoops(c.document.worldShape(x), made->spec.frame)) walls.push_back(std::move(loop));
         for (const Span& r : alongCut(walls, true, (clad0 + clad1) / 2)) {
-          const double end = std::max(r.lo, -kReach);
+          double end = std::max(r.lo, -kReach);
           if (r.hi < -60 || end > -110) continue;
           below.clear(clad0 - 1, end - 0.5, wall.stud0 - 0.5, -41.5);
-          layers(below, false, -42.0, -1, end, -42.0, -42.0, 0, true);
+          if (r.lo > -kReach + 20) {
+            // Its foot: over the 土台水切り, clear of what is in front of it.
+            namespace bp = draw::parts;
+            double ground = -1e300;
+            for (const Span& q : alongCut(stones, true, clad0 - 12))
+              if (q.hi < -60) ground = std::max(ground, q.hi);
+            below.clear(clad0 - 30, r.lo - 1, clad0 + 0.3, r.lo + 34);
+            for (const Points& stone : stones) below.pathIn(stone, {clad0 - 30, r.lo - 1, clad0 + 0.3, r.lo + 34}, kHeavy);
+            bp::SillFlashing drip;
+            drip.inner = wall.back, drip.tip = clad0 - 12, drip.low = std::max(r.lo - 12, ground + 10), drip.z = drip.low + 26, drip.up = 50;
+            laid(below, false, [&](draw::SectionInk& ink) { bp::sillFlashing(ink, drip); });
+            below.name(drip.tip, drip.low + 8, {"土台水切り"});
+            end = drip.z + bp::standard::kFootGap - 2;
+          }
+          const double from = deck ? deck->top - deck->thickness - foot : -42.0;
+          if (end < from - 60) layers(below, false, from, -1, end, -42.0, from, 0, true, end > r.lo + 1 && r.lo > -kReach + 20);
           laid(below, false, [&](draw::SectionInk& ink) { draw::parts::wallSheet(ink, sheetAt, end, -46.0, -1, std::nullopt); });
           if (end <= -kReach + 1) below.breaks(wall.f0 - 6, end, wall.f1 + 32, end);
           break;
+        }
+        // The floor inside, up to the sill: its boards and the finish on them; the wall's lining under it stops at the ceiling.
+        const auto acrossOf = [&](const std::array<double, 6>& b) {
+          Span u{1e300, -1e300};
+          for (const double x : {b[0], b[3]})
+            for (const double y : {b[1], b[4]}) {
+              const double d = gp_Vec(gp_Pnt(cut.X(), cut.Y(), 0), gp_Pnt(x, y, 0)).Dot(p.in);
+              u.lo = std::min(u.lo, d), u.hi = std::max(u.hi, d);
+            }
+          return u;
+        };
+        std::optional<Span> boards;
+        double boardsFrom = 0;
+        std::vector<Window> beams;
+        const gp_Vec side = p.in.Crossed(gp_Vec(0, 0, 1));
+        for (const auto& part : c.parts) {
+          const std::string role = part.value("role", std::string());
+          const bool sheathing = role == "floor_sheathing", beam = role.find("beam") != std::string::npos || role.find("girder") != std::string::npos || role == "sill";
+          if (!sheathing && !beam) continue;
+          const Object* member = c.document.find(part.value("id", std::string()));
+          if (!member || !c.document.isVisible(member->id)) continue;
+          const auto b = worldBox(c.document, *member);
+          if (b[0] > b[3] || b[5] - foot < -90 || b[5] - foot > 30) continue;
+          double n0 = 1e300, n1 = -1e300;
+          for (const double x : {b[0], b[3]})
+            for (const double y : {b[1], b[4]}) n0 = std::min(n0, gp_Vec(gp_Pnt(cut.X(), cut.Y(), 0), gp_Pnt(x, y, 0)).Dot(side)), n1 = std::max(n1, gp_Vec(gp_Pnt(cut.X(), cut.Y(), 0), gp_Pnt(x, y, 0)).Dot(side));
+          const Span u = acrossOf(b);
+          if (sheathing && u.lo < wall.f1 + 20 && u.hi > wall.f1 + 20 && n0 < 460 && n1 > -460 && (!boards || n0 * n1 < 0)) boards = Span{b[2] - foot, b[5] - foot}, boardsFrom = u.lo;
+          if (beam && n0 < 1 && n1 > -1 && u.hi - u.lo < 260 && u.lo < wall.stud1 && u.hi > wall.stud0) beams.push_back({u.lo, std::max(b[2] - foot, -kReach - 200), u.hi, b[5] - foot});
+        }
+        if (boards) {
+          const double inner = uOf(up, 0) + 2, edge = wall.f1 + 32, over = (p.floor ? *p.floor - foot : boards->hi) - boards->hi;
+          double face = wall.stud1;
+          for (const Window& m : beams) {
+            below.clear(m[0] + 0.2, std::max(m[1] + 0.2, under[1]), m[2] - 0.2, m[3] - 0.2);
+            below.pathIn(box(m[0], m[1], m[2], m[3]), under, kHeavy);
+            for (const auto& [a, b] : {std::pair{0, 2}, std::pair{1, 3}}) {
+              const Points q = box(m[0], m[1], m[2], m[3]);
+              below.pathIn({q[static_cast<std::size_t>(a)], q[static_cast<std::size_t>(b)]}, under, kThin);
+            }
+            face = std::max(face, m[2]);
+          }
+          for (const Span& r : alongCut(walls, true, wall.f1 - 4))
+            if (r.lo < boards->lo - 60 && r.hi > boards->lo - 30) below.clear(face + 0.4, std::max(r.lo, -kReach) - 1, wall.f1 + 1, boards->lo - 0.4);
+          below.clear(uOf(up, up.depth), -41.5, uOf(up, 0), 1.0);  // (the beam is let in for the sill)
+          for (const Window& m : beams)
+            if (m[3] > -41 && m[2] > uOf(up, 0)) below.path({gp_Pnt2d(m[0], -41.5), gp_Pnt2d(uOf(up, 0), -41.5), gp_Pnt2d(uOf(up, 0), m[3])}, false, kHeavy);
+          below.clear(inner - 2.5, boards->lo + 0.3, edge + 1, 1);
+          laid(below, false, [&](draw::SectionInk& ink) {
+            if (over > 0.6 && over < 60) draw::parts::finishFloor(ink, inner, edge, boards->hi + over, over, true, true);
+            ink.body(box(std::max(inner, boardsFrom), boards->lo, edge, boards->hi), MarkOf::Plywood, {1}, 0.35);
+          });
+          if (over > 0.6 && over < 60) below.name(edge - 12, boards->hi + over / 2, {p.floorFinish.empty() ? std::string("床の仕上げ（標準）") : "床の仕上げ " + p.floorFinish});
+          else floorNote = "要確認：床の下地板の上端が FL と同じで、仕上げの厚さが入る所が無い。仕上げは描いていない（床の構成で、下地を仕上げの厚さだけ下げる）。";
+        }
+        if (deck) {
+          // The balcony's floor to the wall: what is under the sash, and how high the waterproofing goes up there.
+          const double t = deck->top - foot, nose = uOf(up, up.depth) - 8, back = wall.back - 0.5, w0 = under[0], low = t - deck->thickness;
+          const bool stands = deck->up > 3;  // there is room for an upstand
+          const double stop = t > -56 ? nose : back - (stands ? 12 : 0);
+          const auto top = [&](double u) { return t + deck->surface(std::max(0.0, wall.f0 - u)); };
+          const double soffit = 12, joistTop = top(w0) - kWaterproofDrawn - deck->boards;
+          laid(below, false, [&](draw::SectionInk& ink) {
+            namespace bp = draw::parts;
+            if (stands) {
+              const double head = std::min(top(stop) + deck->up, -46.0);
+              ink.body({{stop - kWaterproofDrawn - 14, top(stop)}, {stop - kWaterproofDrawn, top(stop)}, {stop - kWaterproofDrawn, top(stop) + 14}}, MarkOf::None, {}, 0.18);
+              ink.fill(box(stop - kWaterproofDrawn, top(stop) - kWaterproofDrawn, stop, head), 0x000000);
+              ink.body(box(stop, top(stop) - kWaterproofDrawn, back, head), MarkOf::Plywood, {}, 0.35);
+            }
+            ink.fill({{w0, top(w0) - kWaterproofDrawn}, {stop, top(stop) - kWaterproofDrawn}, {stop, top(stop)}, {w0, top(w0)}}, 0x000000);
+            ink.body({{w0, joistTop}, {stop, top(stop) - kWaterproofDrawn - deck->boards}, {stop, top(stop) - kWaterproofDrawn}, {w0, top(w0) - kWaterproofDrawn}}, MarkOf::Plywood, {3}, 0.35);
+            const double head = std::min(joistTop, -56.0);
+            if (head - low - soffit > 20) bp::timberAlong(ink, w0, low + soffit, back, head, {3}, 0.35);
+            bp::board(ink, w0, low, back, low + soffit, {3});
+          });
+          const std::string proof = deck->waterproof.empty() ? "FRP 防水（標準）" : deck->waterproof;
+          below.name(w0 + 40, top(w0 + 40) - kWaterproofDrawn / 2, {"バルコニーの床の防水 " + proof});
+          below.name(w0 + 66, top(w0 + 66) - kWaterproofDrawn - deck->boards / 2, {"床の下地板（勾配なり）"});
+          below.name(w0 + 80, (low + soffit + joistTop) / 2, {"床の根太"});
+          below.name(w0 + 60, low + soffit / 2, {"軒天"});
+          if (stands) below.name(stop - kWaterproofDrawn / 2, top(stop) + deck->up * 0.6, {"防水の立上り（サッシの下）"});
+          else below.name(stop - 2, top(stop), {"防水の立上りを取る高さがない", "（要確認）"});
+          if (deck->rise < kUnderOpening - 0.5)
+            deckNote = "要確認：バルコニーの床から下枠まで " + figure(std::round(deck->rise)) + "。防水の立上り（参考の基準 120 以上：住宅瑕疵担保責任保険 設計施工基準 第8条）が取れない。床を下げるか、窓を上げる（バルコニーまわりの詳細図と同じ高さ）。";
         }
         s.append(std::move(below));
       }
@@ -500,10 +626,14 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     };
     if (head) {
       nameOf(SashRole::Frame, SashMaterial::Unknown, "サッシの上枠", -1, -1, 0);
-      nameOf(SashRole::Leaf, SashMaterial::Unknown, ask.way == SashWay::Fixed ? "" : row.kind == "door" && ask.way != SashWay::Sliding ? "扉の上框" : "障子の上框", ask.way == SashWay::Sliding ? 1 : 0, 1, -0.2);
+      nameOf(SashRole::Leaf, SashMaterial::Unknown, ask.way == SashWay::Fixed ? "" : ask.way == SashWay::EntranceDoor ? "扉の小口の枠" : row.kind == "door" && ask.way != SashWay::Sliding ? "扉の上框" : "障子の上框", ask.way == SashWay::Sliding ? 1 : 0, 1, -0.2);
     } else {
       nameOf(SashRole::Frame, SashMaterial::Unknown, up.maker || row.kind == "door" ? "サッシの下枠" : "サッシの下枠（外の面に水抜き穴）", -1, -1, 0);
-      nameOf(SashRole::Leaf, SashMaterial::Unknown, row.kind == "door" && ask.way != SashWay::Sliding ? "扉の下框" : "障子の下框", ask.way == SashWay::Sliding || ask.way == SashWay::Hung ? 1 : 0, 1, 0.2);
+      if (ask.way == SashWay::EntranceDoor) {
+        s.name(uOf(up, leaf1) + 0.5, kInto - 20, {"扉の表と裏の鋼板"});
+        s.name(uOf(up, (leaf0 + leaf1) / 2), kInto - 44, {"扉の芯（断熱材）"});
+      }
+      nameOf(SashRole::Leaf, SashMaterial::Unknown, ask.way == SashWay::EntranceDoor ? "" : row.kind == "door" && ask.way != SashWay::Sliding ? "扉の下框" : "障子の下框", ask.way == SashWay::Sliding || ask.way == SashWay::Hung ? 1 : 0, 1, 0.2);
       for (const SashProfile& q : up.profiles)
         if (q.role == SashRole::Glass) {
           s.name(uOf(up, q.outline.front().Y()) - 1, kInto - 22, {"ガラス" + (glass.empty() ? "（複層）" : " " + glass)});
@@ -582,6 +712,26 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     s.path({gp_Pnt2d(far, sheetAt), gp_Pnt2d(e + o * 76, sheetAt), gp_Pnt2d(e + o * 66, sheetAt - 5), gp_Pnt2d(e + o * 3, sheetAt - 5)}, false, 0.3);
     s.screw(e + o * 17, wall.back - 1.3, 0, 1, 38, 4.0);
     drawSash(s, level, w, [&](const gp_Pnt2d& q) { return gp_Pnt2d(xOf(q.X()), uOf(level, q.Y())); });
+    if (latch != 0) {
+      // The usual ironmongery: the grips and the lock at the free side, the hinge at the other.
+      const double front = uOf(level, leaf1), room = uOf(level, leaf0), grip = ask.way == SashWay::EntranceDoor ? 74.0 : 52.0;
+      if (o == latch) {
+        s.slab(box(e - o * 18, front + 7, e - o * (grip + 22), room - 7), kMetal);
+        s.black(box(e - o * 3, (front + room) / 2 - 4, e - o * 34, (front + room) / 2 + 4));
+        for (const double way : {-1.0, 1.0}) {
+          const double from = way < 0 ? front : room, x = e - o * grip;
+          s.slab(box(x - 6, from, x + 6, from + way * 26), kMetal);
+          s.slab({gp_Pnt2d(x - 13, from + way * 30), gp_Pnt2d(x - 9, from + way * 26), gp_Pnt2d(x + 9, from + way * 26), gp_Pnt2d(x + 13, from + way * 30), gp_Pnt2d(x + 13, from + way * 42), gp_Pnt2d(x + 9, from + way * 46),
+                  gp_Pnt2d(x - 9, from + way * 46), gp_Pnt2d(x - 13, from + way * 42)}, kSeen);
+        }
+        s.name(e - o * grip, front - 40, {"取っ手（内と外）"});
+        s.name(e - o * 26, (front + room) / 2 - 2, {"錠（ケースと、枠に入るデッドボルト）"});
+      } else {
+        s.black(box(e - o * 8, front - 3, e - o * 44, front));
+        s.circle(e - o * 10, front - 8, 6.5, kSeen);
+        s.name(e - o * 10, front - 12, {"丁番"});
+      }
+    }
     s.finishEnd(std::min(trimBack, trimBack - o * kTrim), uOf(level, 0), std::max(trimBack, trimBack - o * kTrim), trimTo);
     if (!ask.toFloor) s.line(trimBack - o * kTrim, trimTo, e - o * kInto, trimTo, kThin);  // the board over the sill, seen below
     if (o > 0) {
@@ -602,6 +752,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   const double by = ask.W / 2 - kInto - middle - (meets ? brk : brk / 2);
   leftJamb.move(by, 0), rightJamb.move(-by, 0);
   plan.append(std::move(leftJamb)), plan.append(std::move(rightJamb));
+  const double grips = latch != 0 ? 7.0 : 0.0;  // the figures clear of the grips
   if (meets) {
     const Window w{-middle, -400, middle, 400};
     Sheet s;
@@ -619,11 +770,11 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     plan.pending = std::move(over);
     rowNames(plan, trimTo + 7 * k, true);
     plan.pending = std::move(under);
-    rowNames(plan, std::min(wall.f0, uOf(level, level.depth)) - 17 * k, false);
+    rowNames(plan, std::min(wall.f0, uOf(level, level.depth)) - (17 + grips) * k, false);
   }
   const double half = ask.W / 2 - by, low = uOf(level, level.depth);
-  plan.dim(-half + level.insetHigh, low, half - level.insetLow, low, 0, -6 * k, sized(ask.W - level.insetLow - level.insetHigh));
-  plan.dim(-half, low, half, low, 0, -12 * k, sized(ask.W));
+  plan.dim(-half + level.insetHigh, low, half - level.insetLow, low, 0, -(6 + grips) * k, sized(ask.W - level.insetLow - level.insetHigh));
+  plan.dim(-half, low, half, low, 0, -(12 + grips) * k, sized(ask.W));
   const auto box0 = plan.extent();
   plan.title(0, box0[1] - 8 * k, "横断面（両側の縦枠" + std::string(meets ? "と召合せ" : "") + "。下が外）");
 
@@ -641,9 +792,15 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     which.view.items.push_back(std::move(i));
   }
   const double fw = row.width * small, fh = row.height * small;
+  if (latch != 0) {  // the grip and the lock over it, at the height given or a usual one (no figure written)
+    const bool fromOutside = gp_Vec(row.normal).Dot(p.in) < 0;
+    const double given = std::atof(row.handleHeight.c_str()), z = (given > 0 ? given : 950.0 - std::min(0.0, row.sill)) * small, x = (latch > 0) == fromOutside ? fw - 80 * small : 80 * small;
+    which.slab(box(x - 13 * small, z - 170 * small, x + 13 * small, z + 170 * small), kMetal);
+    which.circle(x, z + 270 * small, 22 * small, kMetal);
+  }
   which.dim(0, 0, fw, 0, 0, -5 * k, sized(row.width));
   which.dim(fw, 0, fw, fh, 5 * k, 0, sized(row.height));
-  which.title(fw / 2, -13 * k, std::string("姿図 1:50（") + (gp_Vec(row.normal).Dot(p.in) < 0 ? "室外" : "室内") + "から）");
+  which.title(fw / 2, -13 * k, std::string("姿図 1:50（") + (gp_Vec(row.normal).Dot(p.in) < 0 ? "室外" : "室内") + "から。寸法は呼び寸法）");
   {
     std::map<std::string, std::pair<std::string, int>> marks;
     for (const OpeningRow* r : p.same) {
@@ -652,7 +809,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     }
     const double x = std::max(fw, 30.0 * k) + 20 * k;
     double y = std::max(fh, 30.0 * k);
-    which.words(x, y, std::string("この断面で作る") + sashWayName(ask.way, ask.toFloor), 3.0), y -= 2.5 * k;
+    which.words(x, y, std::string("この断面で作る") + sashWayName(ask.way, ask.toFloor) + "（呼び寸法）", 3.0), y -= 2.5 * k;
     which.line(x, y, x + 74 * k, y, kThin, 0, Pen::Text), y -= 3.5 * k;
     const int columns = marks.size() > 9 ? 2 : 1;
     int n = 0;
@@ -678,9 +835,11 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   made.name = std::string(kPartialDetailTitle) + "（窓まわり）";
   made.scale = k;
   auto& notes = made.view.calculationNotes;
-  notes.push_back("一点鎖線：外壁の通り芯。窓の中ほどは省略（破断線）。寸法は、内側が額縁の内のり、外側がサッシの枠の外形。");
+  notes.push_back("一点鎖線：外壁の通り芯。中ほどは省略（破断線）。断面の寸法は、内側が額縁の内のり、外側がサッシの枠の外形。姿図と一覧は呼び寸法（" + std::string(std::abs(ask.W - row.width) < 0.5 ? "枠の外形 W×H" : "サッシの内のりの基準寸法 w×h") + "。建具表と同じ）。この図の幅：呼び " + sized(row.width) + "、枠の外形 " + sized(ask.W) + "、額縁の内のり " + sized(ask.W - level.insetLow - level.insetHigh) + "。");
+  if (!floorNote.empty()) notes.push_back(floorNote);
+  if (!deckNote.empty()) notes.push_back(deckNote);
   notes.push_back(std::string("標準の納まりで描いた所：") + (up.maker || level.maker ? "" : "サッシの断面（半外付、複層ガラス）、") +
-                  (barrier ? "防湿フィルム、" : "") + "額縁、防水シートとテープの重ね、シーリング、胴縁の割付。シートとテープは見えるように離して描いた。変える時は、サッシは開口の「サッシ...」、壁の層は壁の種類で。");
+                  (barrier ? "防湿フィルム、" : "") + "額縁、防水シートとテープの重ね、シーリング、胴縁の割付" + (latch != 0 ? "、取っ手・錠・丁番の位置" : "") + (ask.way == SashWay::EntranceDoor ? "、扉の中身" : "") + (deck ? "、バルコニーの床の下地と軒天" : "") + "。シートとテープは見えるように離して描いた。変える時は、サッシは開口の「サッシ...」、壁の層は壁の種類で。");
   if (up.maker) notes.push_back("サッシの断面は、選んだ製品（" + product + "）の図 " + up.source + (level.maker ? "・" + level.source : std::string()) + " の形。");
   if (moved)
     notes.push_back("要確認：" + (lintelBy > 0.5 ? "まぐさはモデルの位置より " + figure(std::round(lintelBy)) + " 上" : std::string()) + (lintelBy > 0.5 && sillBy > 0.5 ? "、" : "") +

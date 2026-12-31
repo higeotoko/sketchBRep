@@ -317,10 +317,17 @@ SashSection standard(const SashAsk& ask, bool upright) {
         if (!solid) rail(m, e, SashRole::Leaf, 0, g, atSill ? a0Sill : a0, 0.0, (atSill ? a0Sill : a0) + wide, (atSill ? a0Sill : a0) + wide + 9.0, out);
       }
       const double from = upright ? foot + a0Sill : a0, to = s.span - a0;
-      if (solid) {  // two steel skins on a foam core
-        const Plate leaf{from, to, out - thick, out};
-        m.add({SashSide::Middle, 0, 1}, SashRole::Leaf, 0, SashMaterial::Steel, {leaf}, {inside(leaf, 1.0)});
-        m.add({SashSide::Middle, 0, 1}, SashRole::Leaf, 0, SashMaterial::Foam, {inside(leaf, 1.0)});
+      if (solid) {  // two steel skins on a hollow frame round the edge (小口の枠), foam between
+        constexpr double kSkin = 1.0, kEdge = 34.0;
+        const End body{SashSide::Middle, 0, 1};
+        m.add(body, SashRole::Leaf, 0, SashMaterial::Steel, {{from, to, out - kSkin, out}});
+        m.add(body, SashRole::Leaf, 0, SashMaterial::Steel, {{from, to, out - thick, out - thick + kSkin}});
+        m.add(body, SashRole::Leaf, 0, SashMaterial::Foam, {{from + kEdge, to - kEdge, out - thick + kSkin, out - kSkin}});
+        for (const End& e : {upright ? sill : low, high}) {
+          const double a = upright && e.side == SashSide::Low ? a0Sill : a0;
+          const Plate edge{a, a + kEdge, out - thick + kSkin, out - kSkin};
+          m.add(e, SashRole::Leaf, 0, SashMaterial::Resin, {edge}, {inside(edge, 2.6)});
+        }
       } else {
         panes(m, 0, g, from + wide, to - wide, out);
       }
