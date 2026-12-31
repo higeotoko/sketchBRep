@@ -210,7 +210,8 @@ void drawInnerDoor(const DetailContext& c, Piece& p, const InnerDoor& d, DoorPar
     s.clear(d.here.f0 - 60, 0.3, d.here.f1 + 60, w[3]);
     const std::size_t named = s.pending.size();
     const double finish = floorFinish(c, p, 0, w[0], w[2], 0, usual);
-    s.pending.erase(s.pending.begin() + static_cast<std::ptrdiff_t>(named), s.pending.end());
+    // (A finish over its own boards is named by the caller; one board for both only here.)
+    s.pending.erase(std::remove_if(s.pending.begin() + static_cast<std::ptrdiff_t>(named), s.pending.end(), [](const auto& n) { return n.lines.empty() || n.lines[0].find("下地板") == std::string::npos; }), s.pending.end());
     const double gap = d.undercutGiven ? 0 : d.swings ? 8 : 5;
     double over = 0;
     laid(s, false, [&](SectionInk& ink) {

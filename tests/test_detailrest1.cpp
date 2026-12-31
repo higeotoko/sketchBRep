@@ -29,6 +29,10 @@ struct DetailRest1 : testing::Test {
   double fl = 0;
   std::string entrance, hall, outer, inner;
   static bool has(const std::string& text, const std::string& what) { return text.find(what) != std::string::npos; }
+  static bool toldOnce(const PartialDetail& d) {
+    const auto& n = d.view.calculationNotes;
+    return std::count_if(n.begin(), n.end(), [](const std::string& x) { return has(x, "標準の納まりで描いた所"); }) == 1;
+  }
   json ok(const std::string& command, const json& args = json::object()) {
     const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
     EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 900);
@@ -99,7 +103,12 @@ TEST_F(DetailRest1, TheEntranceIsCutAtItsDoorAndAtItsStep) {
   ASSERT_TRUE(d);
   w = words(*d);
   EXPECT_TRUE(has(w, "a 玄関の戸の下（断面）")) << w;
-  EXPECT_TRUE(has(w, "ポーチ")) << w;
+  EXPECT_TRUE(has(w, "ポーチの仕上げ") && has(w, "ポーチのコンクリート")) << w;
+  // The step on the same sheet, twice as large, under the door's foot; each part named once in its picture.
+  EXPECT_EQ(d->scale, 10.0);
+  EXPECT_EQ(d->view.secondScale, 5.0) << "said with the sheet's own scale";
+  EXPECT_TRUE(has(w, "b 上がり框（断面）　縮尺 1:5")) << w;
+  EXPECT_FALSE(find(all, "部分詳細図（上がり框・土間）"));
   EXPECT_EQ(cell(d->table, "土間の仕上げ"), "タイル（架空）");
   EXPECT_TRUE(has(cell(d->table, "ポーチの高さ"), "（土間から -20）")) << cell(d->table, "ポーチの高さ");
   EXPECT_TRUE(has(cell(d->table, "戸の下端"), "（土間と同じ高さ）")) << cell(d->table, "戸の下端");
@@ -175,7 +184,8 @@ TEST_F(DetailRest1, TheStairIsCutAtItsFootAndItsTop) {
   EXPECT_TRUE(has(w, "手すり 850")) << w;
   EXPECT_TRUE(has(w, "b 上がりきり（断面）")) << w;
   EXPECT_TRUE(has(cell(d->table, "蹴上"), "15段")) << cell(d->table, "蹴上");
-  EXPECT_TRUE(has(cell(d->table, "踏板"), "未入力"));
+  EXPECT_EQ(cell(d->table, "踏板"), "(none)") << "nothing given: told once in the note";
+  EXPECT_TRUE(toldOnce(*d) && !has(w, "未入力")) << w;
   // No floor where one steps off: said so; with one, not.
   const auto told = [&](const PartialDetail& x) {
     return std::any_of(x.view.calculationNotes.begin(), x.view.calculationNotes.end(), [](const std::string& n) { return has(n, "床がモデルにありません"); });
@@ -211,7 +221,8 @@ TEST_F(DetailRest1, TheInnerDoorTellsTheWallItsFrameGoesIn) {
   EXPECT_FALSE(has(w, "窓")) << w;
   EXPECT_FALSE(has(w, "外壁")) << w;
   EXPECT_TRUE(has(cell(d->table, "壁の厚さ"), "枠の見込み")) << cell(d->table, "壁の厚さ");
-  EXPECT_TRUE(has(cell(d->table, "枠（材・見付・見込み・ちり）"), "未入力"));
+  EXPECT_EQ(cell(d->table, "枠（材・見付・見込み・ちり）"), "標準（図のとおり）");
+  EXPECT_TRUE(has(w, "上枠") && has(w, "戸当たり") && has(w, "ケーシング") && toldOnce(*d)) << w;
   EXPECT_EQ(cell(d->table, "同じ符号の数"), "1 か所");
   ok("delete_openings", {{"host", inner}, {"openings", {1}}});
   EXPECT_FALSE(find(partialDetails(m.document()), kDoor));

@@ -301,7 +301,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
       if (thick > 0) {
         s.name(front + 90, topV - thick / 2, {platform->label + "（" + platform->spec.mark + "） 踏板 厚 " + figure(thick), "材 " + usual(platform->spec.material, "框と同じ", "式台の材と仕上げ"), "仕上げ " + usual(platform->spec.finish, "框と同じ", "式台の材と仕上げ")});
         s.dim(front, topV, -half, topV, 0, topV < -60 ? (30 - topV + 9 * kScale) : 9 * kScale, "式台の出 " + figure(-half - front));
-        s.dim(front, over, front, topV, -(6.0 * kScale), 0, tileGiven && bedGiven ? figure(topV - over) : std::string("仕上げの上から"));
+        if (tileGiven && bedGiven) s.dim(front, over, front, topV, -(6.0 * kScale), 0, figure(topV - over));
       }
     }
     nameMembers(c, *cut, gp_Pnt2d(0, -120));
@@ -393,10 +393,13 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
     s.enlarge(2.0);
     s.k = all.k;
     for (auto& m : s.view.dimensions) m.offset *= 2.0;
-    const auto over_ = all.extent(), own = s.extent();
-    s.move((over_[0] + over_[2]) / 2 - (own[0] + own[2]) / 2, over_[1] - 9.0 * all.k - own[3]);
+    const auto over_ = all.extent();
+    auto own = s.extent();
+    for (const auto& m : s.view.dimensions) own[3] = std::max(own[3], std::max(m.a.Y(), m.b.Y()) + m.offset.Y() + 4.0 * all.k);  // its dimensions' lines and values
+    s.move((over_[0] + over_[2]) / 2 - (own[0] + own[2]) / 2, over_[1] - 5.0 * all.k - own[3]);
     all.append(std::move(s));
     detail::finish(*entrance, std::move(all));
+    entrance->view.secondScale = kScale;
     return out;
   }
   return out;

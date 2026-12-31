@@ -268,4 +268,9 @@ TEST_F(Partial, EachWayOfOpeningHasItsSheet) {
   const auto all = names(doc::partialDetails(m.document()));
   EXPECT_EQ(std::count(all.begin(), all.end(), kWindow), 1);
   EXPECT_EQ(std::count(all.begin(), all.end(), "部分詳細図（窓まわり：縦すべり出し窓）"), 1);
+  // A kind the list of fittings has not, by its name.
+  ok("set_opening_fittings", {{"host", host}, {"fitting", {{"type", "window"}, {"type_name", "上げ下げ窓"}}}});
+  const auto hung = names(doc::partialDetails(m.document()));
+  EXPECT_EQ(std::count(hung.begin(), hung.end(), "部分詳細図（窓まわり：上げ下げ窓）"), 1);
+  EXPECT_EQ(std::count(hung.begin(), hung.end(), "部分詳細図（窓まわり：FIX 窓）"), 0);
 }
