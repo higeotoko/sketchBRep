@@ -64,6 +64,9 @@ std::string openJointForms(const Document& document);
 // The 構造方法 as the tables have it: the words given, what they leave open, and 入力済み or 未入力.
 struct JointFormWords { std::string content, state; };
 JointFormWords jointFormWords(const Document& document);
+
+// Whether a size of a splice of the kind `words` tells is still not given (a kind with none here: no).
+bool woodJointSizesOpen(const Document& document, const std::string& group, const std::string& words);
 // Of a depth in words (「男木のせいの 2/3 程度」, 「80」), mm for a member this deep.
 std::optional<double> woodJointDepth(const std::string& words, double member);
 

@@ -74,6 +74,7 @@ struct StandardMark {
   // Lane stdspec3: a foundation's input is of several places (each plan, each 人通口 given by hand): the mark is of those the row was put in
   // and that still have it (`value`: theirs), `places` of all `of`. A place a person filled is not in it. Another input: 0 of 0.
   int places = 0, of = 0;
+  std::string problem = {};  // why its condition is gone (standardMarkProblems), of these places: those that still fit are a mark of their own
 };
 std::vector<StandardMark> standardMarks(const Document& document);
 // docs/lanes/codereview17.md: of those marks, the ones whose condition the model no longer fits (another grade, strength, depth of digging, a

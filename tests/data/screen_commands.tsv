@@ -634,6 +634,7 @@ MainWindow.cpp	field	ひさし・軒等（形から）	set_opening_performance
 MainWindow.cpp	field	ガラス	set_opening_performance
 MainWindow.cpp	field	排煙で開く割合	set_opening_smoke
 MainWindow.cpp	field	その根拠	set_opening_smoke
+MainWindow.cpp	field	接地外周は、1 階の外壁の通り芯から作りました。違う時はキャンセルして、地面に輪郭を描いて選びます。	set_site_ground
 MainWindow.cpp	action	柱・梁・壁を通り芯に付ける	pin_to_grid
 MainWindow.cpp	action	全部の階を見せる	set_display.storey
 MainWindow.cpp	action	開き勝手	point_opening_fitting
@@ -1481,6 +1482,7 @@ WallQuantityDialog.cpp	button	係数表を外す	set_wall_calculation, check_wal
 WallQuantityDialog.cpp	button	モデルから読み直す	set_wall_calculation, check_wall_quantity
 WallQuantityDialog.cpp	button	比較表CSV...	check_wall_quantity.include_csv
 WallQuantityDialog.cpp	button	耐力壁を今の壁に合わせる...	fit_bearing_walls
+WallQuantityDialog.cpp	button	荷重を入れる...	set_load_inputs, load_inputs
 WallQuantityDialog.cpp	check	この壁を準耐力壁等として壁量に入れる	set_wall_calculation, check_wall_quantity
 WallQuantityDialog.cpp	check	腰壁・垂れ壁の両端の柱に、同じ側・同じ材料で内法の8/10以上の壁が続くことを確かめた	set_wall_calculation, check_wall_quantity
 WallQuantityDialog.cpp	check	Lw を 1 cm/m² 単位に切り上げ	set_wall_calculation, check_wall_quantity
