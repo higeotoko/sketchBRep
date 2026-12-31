@@ -132,7 +132,7 @@ TopoDS_Shape plate(double x0, double x1, double y0, double y1, double z0, double
   if (x1 - x0 < 0.5 || y1 - y0 < 0.5 || z1 - z0 < 0.5) return {};
   const TopoDS_Wire outer = rounded(x0, x1, z0, z1, r, y0);
   if (outer.IsNull()) return {};
-  BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, y0, 0), gp_Dir(0, 1, 0)), outer, true);
+  BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, y0, 0), gp_Dir(0, -1, 0)), outer, true);  // (as `rounded` goes round: the hollow the other way)
   if (rim > 0)
     if (const TopoDS_Wire inner = rounded(x0 + rim, x1 - rim, z0 + rim, z1 - rim, r - rim, y0); !inner.IsNull())
       face.Add(TopoDS::Wire(inner.Reversed()));

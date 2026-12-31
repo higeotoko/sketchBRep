@@ -280,7 +280,7 @@ TEST(Perf5, FittingsWallByWallAreThoseMadeAtOnce) {
       EXPECT_FALSE(its.empty());
       byWall.insert(byWall.end(), its.begin(), its.end());
     }
-    EXPECT_GE(atOnce.size(), 5u);
+    EXPECT_GE(atOnce.size(), catalogue == draw::FittingUse::SmallDrawing ? 1u : 5u);  // lane sashmodel1: a small scale has the outline alone
     EXPECT_TRUE(byWall == atOnce) << byWall.size() << " and " << atOnce.size();
   }
 }
