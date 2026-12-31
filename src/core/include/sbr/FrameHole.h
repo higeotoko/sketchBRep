@@ -18,6 +18,10 @@ struct FrameHole {
   gp_Pnt foot;   // the middle of its foot, on the face it was cut from
   gp_Vec along;  // unit, level, along the wall
   double w = 0, h = 0, side = 0, head = 0, below = 0;
+  // On the wall's room face the hole ends at the 額縁's outline instead: from the foot towards the room (unit; null: as
+  // outside), how far the wall's middle is that way, and what is added there.
+  gp_Vec room{0, 0, 0};
+  double middle = 0, roomSide = 0, roomHead = 0, roomBelow = 0;
 };
 // Wall id -> its openings to be shown wider.
 using FrameHoles = std::map<std::string, std::vector<FrameHole>>;

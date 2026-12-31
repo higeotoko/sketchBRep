@@ -176,7 +176,11 @@ TEST_F(SashModel1, TheWallIsShownWithTheFramesOutlineCutOut) {
   const TopoDS_Shape seen = draw::wallAsShown(wall, holes[south]);
   EXPECT_TRUE(BRepCheck_Analyzer(seen).IsValid());
   for (const auto what : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX}) EXPECT_EQ(count(seen, what), count(wall, what));
-  const double hole = h.w * h.h, wide = (h.w + 2 * h.side) * (h.h + h.head + h.below);
+  // Outside to the frame's outline, in the room to the 額縁's (between the two evenly).
+  EXPECT_LT(h.roomSide, h.side);
+  const auto area = [&](double side, double up) { return (h.w + 2 * side) * (h.h + up); };
+  const double hole = h.w * h.h, out = h.head + h.below, in = h.roomHead + h.roomBelow;
+  const double wide = (area(h.side, out) + 4 * area((h.side + h.roomSide) / 2, (out + in) / 2) + area(h.roomSide, in)) / 6;
   Box b;
   b.add(wall);
   EXPECT_NEAR(geom::volume(wall) - geom::volume(seen), (wide - hole) * (b.y1 - b.y0), 1.0);
@@ -186,7 +190,7 @@ TEST_F(SashModel1, TheWallIsShownWithTheFramesOutlineCutOut) {
   for (int i = 1; i <= was.Extent(); ++i) {
     const auto p = geom::planarFaceNormal(TopoDS::Face(was(i))), q = geom::planarFaceNormal(TopoDS::Face(now(i)));
     ASSERT_TRUE(p && q);
-    EXPECT_TRUE(p->IsEqual(*q, 1e-6)) << i;
+    EXPECT_TRUE(p->IsEqual(*q, 0.3)) << i;
   }
   // The frame's own width is then its section's: nothing of it covers the wall. Without asking for the holes it does.
   double narrow = 0, covered = 0;

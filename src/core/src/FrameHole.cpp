@@ -49,6 +49,25 @@ class MovedCorners : public BRepTools_Modification {
     const TopoDS_Face plain = TopoDS::Face(f.Oriented(TopAbs_FORWARD));
     gp_Pln plane = BRepAdaptor_Surface(plain, Standard_False).Plane();
     plane.SetLocation(place(TopoDS::Vertex(corners(first))));
+    // A side of the hole that is wider at one end: the plane through its corners as they are now.
+    bool off = false;
+    for (int i = 1; i <= corners.Extent(); ++i) off = off || plane.Distance(place(TopoDS::Vertex(corners(i)))) > kSame / 10;
+    if (off) {
+      const gp_Pnt a = place(TopoDS::Vertex(corners(first)));
+      gp_Vec best;
+      for (int i = 1; i <= corners.Extent(); ++i)
+        for (int k = i + 1; k <= corners.Extent(); ++k) {
+          const gp_Vec n = gp_Vec(a, place(TopoDS::Vertex(corners(i)))).Crossed(gp_Vec(a, place(TopoDS::Vertex(corners(k)))));
+          if (n.Magnitude() > best.Magnitude()) best = n;
+        }
+      if (best.Magnitude() > 1.0) {
+        if (best.Dot(gp_Vec(plane.Axis().Direction())) < 0) best.Reverse();
+        const gp_Ax3 was = plane.Position();
+        gp_Ax3 now(a, gp_Dir(best), was.XDirection());
+        if (!was.Direct()) now.YReverse();
+        plane = gp_Pln(now);
+      }
+    }
     s = new Geom_Plane(plane);
     l = TopLoc_Location();
     tolerance = BRep_Tool::Tolerance(f);
@@ -129,7 +148,9 @@ TopoDS_Shape widened(const TopoDS_Shape& wall, const FrameHole& hole) {
       const bool left = std::abs(s - s0) < kSame, right = std::abs(s - s1) < kSame, low = std::abs(z - z0) < kSame, high = std::abs(z - z1) < kSame;
       if (!(left || right) || !(low || high)) continue;
       ++found;
-      moved->move(v, p.Translated(hole.along * (left ? -hole.side : hole.side) + gp_Vec(0, 0, high ? hole.head : -hole.below)));
+      const bool room = hole.room.Magnitude() > 0.5 && gp_Vec(hole.foot, p).Dot(hole.room) > hole.middle;
+      const double side = room ? hole.roomSide : hole.side, up = high ? (room ? hole.roomHead : hole.head) : -(room ? hole.roomBelow : hole.below);
+      moved->move(v, p.Translated(hole.along * (left ? -side : side) + gp_Vec(0, 0, up)));
     }
     if (found != 8) return {};
     for (int i = 1; i <= edges.Extent(); ++i) {

@@ -371,7 +371,7 @@ struct Maker {
         if (TopoDS_Shape s = block(a0, a1, -ask.trimInto + 0.5, 0.0, b0, b1); !s.IsNull()) out.push_back({SashRole::Trim, SashMaterial::Unknown, -1, SashFitment::None, s});
     };
     const double low = floor ? 0.0 : z0 - t, h0 = ask.holeSide, h1 = level.span - ask.holeSide, v0 = ask.holeFoot, v1 = upright.span - ask.holeHead;
-    if (ask.form == SashForm::Exchange || ask.form == SashForm::Middle) return;
+    if (ask.form == SashForm::Exchange || ask.form == SashForm::Middle || ask.wallMeetsTrim) return;
     pack(h0, x0 - t, v0, v1), pack(x1 + t, h1, v0, v1);
     pack(x0 - t, x1 + t, z1 + t, v1), pack(x0 - t, x1 + t, v0, low);
   }
@@ -583,7 +583,7 @@ void fourLeaves(const SashSolidsAsk& ask, std::vector<SashPiece>& out) {
 }
 
 std::string keyOf(const SashSolidsAsk& a) {
-  std::string k = std::to_string(static_cast<int>(a.sash.way)) + (a.sash.toFloor ? "f" : "w") + (a.hingeLeft ? "l" : "r") + std::to_string(static_cast<int>(a.form)) + sashSectionsFolder();
+  std::string k = std::to_string(static_cast<int>(a.sash.way)) + (a.sash.toFloor ? "f" : "w") + (a.hingeLeft ? "l" : "r") + (a.wallMeetsTrim ? "m" : "p") + std::to_string(static_cast<int>(a.form)) + sashSectionsFolder();
   const auto number = [&](double v) { k += "|" + std::to_string(std::llround(v * 1000)); };
   number(a.sash.W), number(a.sash.H), number(a.trimInto), number(a.trimThick), number(a.holeSide), number(a.holeHead), number(a.holeFoot), number(a.wallFace);
   for (const double p : a.sash.panes) number(p);

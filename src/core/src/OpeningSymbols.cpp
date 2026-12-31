@@ -495,9 +495,16 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
     FrameHole hole;
     hole.foot = gp_Pnt(p.face.X(), p.face.Y(), o.bottom), hole.along = p.u;
     hole.w = o.width, hole.h = o.height, hole.side = ask.holeSide, hole.head = ask.holeHead, hole.below = ask.holeFoot;
+    if (ask.trimInto > 1.0) {  // no edge of the wall is seen beside the 額縁
+      const doc::SashSection across = doc::sashSection(ask.sash, false), up = doc::sashSection(ask.sash, true);
+      hole.room = -outward, hole.middle = (p.outside ? 0.5 : -0.5) * o.depth;
+      hole.roomSide = ask.holeSide - std::min(across.insetLow, across.insetHigh) + ask.trimThick;
+      hole.roomHead = ask.holeHead - up.insetHigh + ask.trimThick;
+      hole.roomBelow = ask.sash.toFloor ? ask.holeFoot : ask.holeFoot - up.insetLow + ask.trimThick;
+    }
     if (!widened(*shown, hole).IsNull()) {
       holes->push_back(hole);
-      ask.holeSide = ask.holeHead = ask.holeFoot = 0;
+      ask.holeSide = ask.holeHead = ask.holeFoot = 0, ask.wallMeetsTrim = true;
     }
   }
   const auto pieces = doc::sashSolids(ask);

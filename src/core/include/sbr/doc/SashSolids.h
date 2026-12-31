@@ -42,6 +42,7 @@ struct SashSolidsAsk {
   // How far the wall's hole stands inside the frame's outline (0: the wall is cut to the outer size), and the wall's outer
   // face from the frame's room face.
   double holeSide = 0, holeHead = 0, holeFoot = 0, wallFace = 0;
+  bool wallMeetsTrim = false;  // the wall's board goes as far as the 額縁: no packing between
 };
 // The same ask gives the same shapes (shared: the screen meshes them once). Never null; empty when the size is too small.
 std::shared_ptr<const std::vector<SashPiece>> sashSolids(const SashSolidsAsk& ask);
