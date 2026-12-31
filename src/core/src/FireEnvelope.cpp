@@ -389,7 +389,7 @@ std::string electricKitchensNote(const Document& document) {
 
 std::vector<ObjectId> roomsThroughDoorlessOpenings(const Document& document, const ObjectId& room) {
   std::vector<ObjectId> out;
-  const RoomOpeningInputs inputs = roomOpeningInputs(document);
+  const RoomOpeningInputs inputs = roomOpeningsAlone(document);
   const auto from = std::find_if(inputs.rooms.begin(), inputs.rooms.end(), [&](const RoomOpeningInput& r) { return r.room.id == room; });
   if (from == inputs.rooms.end()) return out;
   for (const RoomOpeningInput& to : inputs.rooms) {

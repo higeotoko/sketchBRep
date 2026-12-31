@@ -746,7 +746,7 @@ static RoomSchedule roomScheduleMade(const Document& document) {
   return out;
 }
 
-static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
+static RoomOpeningInputs roomOpeningsAloneMade(const Document& document) {
   const auto rooms = Modeler::roomsIn(document);
   RoomOpeningInputs out;
   out.openings = openingSchedule(document).rows;
@@ -871,6 +871,11 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
       a.openVentilationMissing += b.ventilationMissing;
     }
   }
+  return out;
+}
+
+static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
+  RoomOpeningInputs out = roomOpeningsAlone(document);
   // docs/213: rooms served by one ventilation unit (令 20 条の 8 第 1 項第 1 号イ（2））; lane auditfix2: with the rooms on their
   // way to the exhaust, as every sheet and check counts them (VentilationUnits.h).
   const auto units = ventilationUnits(document);
@@ -14984,6 +14989,9 @@ OpeningSchedule openingSchedule(const Document& document) {
 }
 RoomOpeningInputs roomOpeningInputs(const Document& document) {
   return document.keptButDevices<RoomOpeningInputs>("room_opening_inputs", [&] { return roomOpeningInputsMade(document); });
+}
+RoomOpeningInputs roomOpeningsAlone(const Document& document) {
+  return document.keptButDevices<RoomOpeningInputs>("room_openings_alone", [&] { return roomOpeningsAloneMade(document); });
 }
 std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& document) {
   return document.keptButDevices<std::vector<DaylightFactorEstimate>>("daylight_factor_estimates",

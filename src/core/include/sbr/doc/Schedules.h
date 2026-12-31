@@ -282,6 +282,9 @@ std::string noDaylightText(const RoomOpeningInput& input, const std::vector<Open
 // Lane reviewfix1: the hinged doors counted whole, for the text; empty when none.
 std::string wholeDoorText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings);
 RoomOpeningInputs roomOpeningInputs(const Document& document);
+// base518: the same without the ventilation units (fanUnit...), which follow the devices on the plan: for what reads the rooms'
+// windows, doors and ceilings alone (the floor areas by a 出窓, 排煙, 採光). It stays when a fan or a light is put; the one above does not.
+RoomOpeningInputs roomOpeningsAlone(const Document& document);
 
 // docs/203: a room's daylight and ventilation against 法 28 条 1・2 項 and 令 19 条 3 項 (住宅の居住
 // のための居室 1/7; ventilation 1/20), read on e-Gov 2026-11-20, from the factors and areas a person

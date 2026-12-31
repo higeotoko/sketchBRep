@@ -19,7 +19,7 @@ std::string fixed(double v, int digits) {
 }  // namespace
 
 std::string givenDaylightFactorNote(const Document& document) {
-  const RoomOpeningInputs inputs = roomOpeningInputs(document);
+  const RoomOpeningInputs inputs = roomOpeningsAlone(document);
   std::map<std::string, const OpeningRow*> given;
   for (const RoomOpeningInput& room : inputs.rooms) {
     if (room.room.daylightKind.empty() || room.room.daylightKind == "none") continue;

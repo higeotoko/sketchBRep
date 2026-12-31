@@ -109,7 +109,7 @@ void readOpenable(const OpeningRow& o, SmokeOpening& s) {
 
 SmokeReview reviewMade(const Document& document) {
   SmokeReview out;
-  const RoomOpeningInputs inputs = roomOpeningInputs(document);
+  const RoomOpeningInputs inputs = roomOpeningsAlone(document);
   const auto habitable = [](const RoomRow& r) { return r.daylightKind == "dwelling" || r.daylightKind == "other"; };
   // 告示1436号 第三号イ: 「階数が二以下で、延べ面積が二百平方メートル以下の住宅又は床面積の合計が二百平方メートル以下の長屋の
   // 住戸の居室で、当該居室の床面積の二十分の一以上の換気上有効な窓その他の開口部を有するもの」.

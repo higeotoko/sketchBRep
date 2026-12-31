@@ -112,7 +112,7 @@ std::vector<gp_Pnt> topPoints(const doc::Document& document, double aboveZ) {
 // The daylight estimates of the openings of 居室 (rooms with a daylight kind other than none), those worked out.
 std::vector<doc::DaylightFactorEstimate> habitableDaylight(const doc::Document& document) {
   std::set<std::string> openings;
-  const auto inputs = doc::roomOpeningInputs(document);
+  const auto inputs = doc::roomOpeningsAlone(document);
   for (const auto& room : inputs.rooms) {
     if (room.room.daylightKind.empty() || room.room.daylightKind == "none") continue;
     for (const std::size_t i : room.openingIndices)

@@ -191,7 +191,7 @@ std::optional<MainEntrance> mainEntrance(const Document& document) {
   }
   std::optional<MainEntrance> out;
   double width = 0;
-  const RoomOpeningInputs inputs = roomOpeningInputs(document);
+  const RoomOpeningInputs inputs = roomOpeningsAlone(document);
   for (const RoomOpeningInput& r : inputs.rooms) {
     if (r.room.kind != "entrance") continue;
     for (const std::size_t i : r.openingIndices) {

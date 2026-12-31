@@ -601,7 +601,7 @@ std::vector<BayWindowCount> bayWindowCounts(const Document& document) {
   std::optional<RoomOpeningInputs> rooms;
   const auto roomCeilingOf = [&](const BayWindowInfo& b) {
     if (b.spec.roomCeiling) return *b.spec.roomCeiling;
-    if (!rooms) rooms = roomOpeningInputs(document);
+    if (!rooms) rooms = roomOpeningsAlone(document);
     for (const RoomOpeningInput& r : rooms->rooms)
       for (const std::size_t i : r.openingIndices)
         if (i < rooms->openings.size() && rooms->openings[i].host == b.spec.host && rooms->openings[i].openingId == b.openingId &&
