@@ -1329,8 +1329,19 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
   PartialDetail out;
   out.scale = 5.0;
   const double sp = out.scale;
-  // Off the window's middle (its meeting stiles).
-  const gp_Pnt at = w.a.Translated(w.along * (s + best->width * 0.25));
+  // Off the middle, and off the sill's anchor bolts: a bolt grazed by the cut was two heavy lines through the sill (例題E, 5.6 of its 12).
+  gp_Pnt at = w.a.Translated(w.along * (s + best->width * 0.25));
+  for (const double part : {0.25, 0.2, 0.3, 0.15, 0.35, 0.1}) {
+    const gp_Pnt here = w.a.Translated(w.along * (s + best->width * part));
+    if (std::any_of(d.document.objects().begin(), d.document.objects().end(), [&](const Object& o) {
+          if (attr(o, "kind") != "anchor_bolt" || !d.document.isVisible(o.id)) return false;
+          const auto b = boxOf(d.document, o);
+          return b && std::abs(gp_Vec(here, gp_Pnt((b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, here.Z())).Dot(w.along)) < 40.0;
+        }))
+      continue;
+    at = here;
+    break;
+  }
   constexpr double kOut = 130.0, kIn = 260.0, kInto = 130.0, kBeyond = 260.0;
   Maker top{d, sp, d.section(gp_Pnt(at.X(), at.Y(), head), w.in, sp), {}};
   top.spec.window = std::array<double, 4>{-kOut - 60.0, -kInto, kIn, kBeyond};

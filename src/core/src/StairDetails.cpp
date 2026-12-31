@@ -517,6 +517,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     two.view.keyPlan = sectionKeyPlan(c.document, x->spec, "c");
 
     // D: the inner face of the board, two steps of it.
+    bool twice = false;  // drawn at 1:5
     Sheet d;
     d.k = kScale;
     const double g = f.g, r = f.r;
@@ -601,6 +602,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       };
       Sheet q = placed(2.0);
       if (q.extent()[2] - ce[0] > 365.0 * kMm) q = placed(1.0);
+      else twice = true;
       d = std::move(q);
       s.append(std::move(d));
     }
@@ -613,6 +615,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     two.table.title = "階段の側板と手すりの仕様";
     two.table.headers = {"部位", "内容"};
     finish(two, std::move(s));
+    if (twice) two.view.secondScale = kScale / 2;
     more.push_back(std::move(two));
     return;
   }

@@ -398,6 +398,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
     s.move((over_[0] + over_[2]) / 2 - (own[0] + own[2]) / 2, over_[1] - 5.0 * all.k - own[3]);
     all.append(std::move(s));
     detail::finish(*entrance, std::move(all));
+    entrance->view.secondScale = kScale;
     return out;
   }
   return out;

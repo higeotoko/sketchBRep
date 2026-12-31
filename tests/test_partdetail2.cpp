@@ -296,6 +296,7 @@ TEST_F(PartDetail2, TheRoofDeck) {
   EXPECT_TRUE(has(w, "水勾配 1/50")) << w;
   EXPECT_TRUE(has(w, "床から 220")) << w;
   EXPECT_TRUE(has(w, "笠木 アルミ")) << w;
+  EXPECT_TRUE(has(w, "サッシの下枠")) << w;  // the door's own sash stands there, as on the balcony's sheet
 }
 
 // The construction set alone has them.

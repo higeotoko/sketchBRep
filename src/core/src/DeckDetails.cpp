@@ -155,7 +155,7 @@ void draw(const DetailContext& c, const Deck& d, PartialDetail& out, const std::
   Usual usual;
   // The wall behind, by its layers: the waterproofing goes up on the board under its sheet, not on its cladding.
   WallHere wall;
-  if (d.host && !d.roof) {
+  if (d.host && !d.nearIsParapet) {
     Span f{0, 0};
     for (const double level : {-T - 60.0, over - 30.0, vf + 40.0})
       for (const Span& q : alongCut(cutLoops(c.document.worldShape(*d.host), cut->spec.frame), false, level))
@@ -366,10 +366,10 @@ void draw(const DetailContext& c, const Deck& d, PartialDetail& out, const std::
       s.name(-clad / 2, over - 60, {"外壁 " + cladding + "（下は水切りの上で止める）"});
     }
     if (upNear > 3 && end > back - 13) s.plywood(end, surface(0) - kSheet, back - 1, sash ? std::min(head, sash->sole - 2) : head);
-    s.path({gp_Pnt2d(back - 1, -T - 2), gp_Pnt2d(back - 1, sash ? sash->sole - 2 : head + 40)}, false, 0.35);
-    // Under the balcony: the storey's own wall, its cladding up to the soffit with a sealing.
-    s.clear(-3, lowest - 1, back - 0.3, -T - 0.5);
-    laid(s, false, [&](draw::SectionInk& ink) {
+    s.path({gp_Pnt2d(back - 1, d.roof ? surface(0) - kSheet : -T - 2), gp_Pnt2d(back - 1, sash ? sash->sole - 2 : head + 40)}, false, 0.35);
+    // Under the balcony: the storey's own wall, its cladding up to the soffit with a sealing. (Under a roof deck there is a room.)
+    if (!d.roof) s.clear(-3, lowest - 1, back - 0.3, -T - 0.5);
+    if (!d.roof) laid(s, false, [&](draw::SectionInk& ink) {
       ink.frame(-60, lowest, back + 1, -T - 0.5);
       const double inner = back - (vented ? batten : 0);
       bp::sealant(ink, inner - clad, -T - 11, inner, -T - 1, 8, {1, 0});
