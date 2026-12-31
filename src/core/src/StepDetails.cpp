@@ -135,7 +135,14 @@ std::optional<SashStands> drawDoorFoot(const DetailContext& c, Piece& p, const O
   return stands;
 }
 
-std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* entrance) {
+namespace {
+// Lane entrancefit1: how the step is put on the sheet: under the door's foot, or beside it, or on a sheet of its own; and how far the earth
+// floor and the floor are drawn from it before they are broken off.
+struct StepPlace {
+  enum class Where { Under, Beside, Apart } where = Where::Under;
+  double earth = 330.0, floor = 330.0;
+};
+std::vector<PartialDetail> stepAt(const DetailContext& c, PartialDetail* entrance, const StepPlace& place) {
   std::vector<PartialDetail> out;
   constexpr double kScale = 5.0;
   for (const EarthFloorShape& e : earthFloorsIn(c.document)) {
@@ -203,7 +210,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
     const double reach = platform ? furnishingReach(platform->spec) : 0;
     const auto tileGiven = v.number("doma_finish_thickness"), bedGiven = v.number("doma_bed_thickness");
     const double tile = tileGiven.value_or(10), bed = bedGiven.value_or(30), over = -drop + bed + tile;  // the finish's top
-    const Window w{-half - std::max(330.0, reach + 170.0), -drop - e.thickness - 50.0, half + 330.0, 60.0};
+    const Window w{-half - std::max(place.earth, reach + 170.0), -drop - e.thickness - 50.0, half + place.floor, 60.0};
     auto cut = cutModel(c, at, up, kScale, w, 60.0, {"entrance_step", kFurnishing, "room"});
     if (!cut) continue;
     Sheet& s = cut->sheet;
@@ -248,7 +255,7 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
           s.line(w[0], mid - 5, -half, mid - 5, 0.2), s.line(w[0], mid + 5, -half, mid + 5, 0.2);
           for (double u = w[0] + 60; u < -half; u += 200) s.circle(u, mid + 11, 5, 0.2);
         }
-        s.name(w[0] + 190, mid - 22, {"土間コンクリート 厚 " + figure(run.back().hi - run.back().lo) + "（上端 " + level + figure(std::round(-drop)) + "）", "配筋" + (rebar.empty() ? std::string("は構造の図") : " " + rebar)});
+        s.name(std::min(w[0] + 190, -half - 60), mid - 22, {"土間コンクリート 厚 " + figure(run.back().hi - run.back().lo) + "（上端 " + level + figure(std::round(-drop)) + "）", "配筋" + (rebar.empty() ? std::string("は構造の図") : " " + rebar)});
       }
     }
     const std::string panelWords = v.words("step_panel"), fixing = v.words("step_fixing");
@@ -335,7 +342,8 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
       s.path({gp_Pnt2d(u + 130, y), gp_Pnt2d(u, y), gp_Pnt2d(u + 14, y + 5)}, false, 0.18), s.line(u, y, u + 14, y - 5, 0.18);
       s.words(u + 65, y + 14, "1/" + figure(*slope), 2.5, 1);
     }
-    const bool below = entrance && !entrance->view.items.empty();  // under the door's foot, on its sheet
+    const bool apart = place.where == StepPlace::Where::Apart;
+    const bool below = entrance && !entrance->view.items.empty() && !apart;  // with the door's foot, on its sheet
     s.title((w[0] + w[2]) / 2, w[1] - 7.0 * kScale, (below ? "b 上がり框" : "上がり框") + std::string(platform ? "と式台" : "") + "（断面）" + (below ? "　縮尺 1:5" : ""));
     if (below) usual({}, {}, "ポーチと土間の仕上げの下地と目地");
 
@@ -369,7 +377,13 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
         if (row.size() > 1 && row[0] == "上がり框")
           for (const auto& [what, key] : {std::pair{"材", "step_material"}, std::pair{"仕上げ", "step_finish"}})
             if (const std::string is = v.words(key); !is.empty()) row[1] += "、" + std::string(what) + " " + is;
-    if (!entrance) {
+    if (!entrance || apart) {
+      if (apart) {
+        Usual porch;
+        porch({}, {}, "ポーチと土間の仕上げの下地と目地");
+        entrance->view.calculationNotes.push_back("上がり框は「" + d.name + "」。土間の高さはコンクリートの上端。");
+        entrance->view.calculationNotes.push_back(porch.note("玄関の室"));
+      }
       detail::finish(d, std::move(s));
       out.push_back(std::move(d));
       return out;
@@ -396,12 +410,46 @@ std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* en
     const auto over_ = all.extent();
     auto own = s.extent();
     for (const auto& m : s.view.dimensions) own[3] = std::max(own[3], std::max(m.a.Y(), m.b.Y()) + m.offset.Y() + 4.0 * all.k);  // its dimensions' lines and values
-    s.move((over_[0] + over_[2]) / 2 - (own[0] + own[2]) / 2, over_[1] - 5.0 * all.k - own[3]);
+    if (place.where == StepPlace::Where::Beside) s.move(over_[2] + 8.0 * all.k - own[0], over_[3] - own[3]);
+    else s.move((over_[0] + over_[2]) / 2 - (own[0] + own[2]) / 2, over_[1] - 5.0 * all.k - own[3]);
     all.append(std::move(s));
     detail::finish(*entrance, std::move(all));
     entrance->view.secondScale = kScale;
     return out;
   }
   return out;
+}
+bool onPaper(const PartialDetail& d) {
+  draw::SheetSpec paper;
+  paper.paper = "A3", paper.scale = d.scale, paper.title.drawing = d.name;
+  const auto laid = draw::layoutSheet(d.view, paper);
+  return laid && !laid->overflows;
+}
+}  // namespace
+
+// Lane entrancefit1 (例題 F・G・N: a few mm too wide beside the notes): tried until the A3 sheet holds it, the scales as they are: under the door's
+// foot, beside it, then with the floors broken off nearer the step, and only then on a sheet of its own.
+std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* entrance) {
+  using Where = StepPlace::Where;
+  const bool foot = entrance && !entrance->view.items.empty();
+  std::vector<StepPlace> places;
+  for (const auto& [earth, floor] : {std::pair{330.0, 330.0}, std::pair{330.0, 200.0}, std::pair{240.0, 170.0}}) {
+    places.push_back({Where::Under, earth, floor});
+    if (foot) places.push_back({Where::Beside, earth, floor});
+  }
+  if (foot)
+    for (const auto& [earth, floor] : {std::pair{330.0, 330.0}, std::pair{330.0, 200.0}, std::pair{240.0, 170.0}}) places.push_back({Where::Apart, earth, floor});
+  for (const StepPlace& place : places) {
+    std::optional<PartialDetail> sheet;
+    if (entrance) sheet = *entrance;
+    auto out = stepAt(c, sheet ? &*sheet : nullptr, place);
+    const bool last = &place == &places.back();
+    if (!last && ((sheet && !sheet->view.items.empty() && !onPaper(*sheet) && place.where != Where::Apart) ||
+                  !std::all_of(out.begin(), out.end(), onPaper)))
+      continue;
+    if (sheet) *entrance = std::move(*sheet);
+    return out;
+  }
+  return {};
 }
 }  // namespace sbr::doc::detail
