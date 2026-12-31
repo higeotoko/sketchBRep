@@ -13,6 +13,7 @@
 #include "EarthFloorParts.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/Interference.h"
+#include "sbr/doc/DetailInputs.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
@@ -925,8 +926,13 @@ std::string earthFloorsJson(const Document& document) {
     if (framing > 0)
       problems.push_back("土間の中に床組（大引・根太・床板・床束）が " + std::to_string(framing) +
                          " 本残っています。もう一度「土間にする」（make_earth_floor）で架構を作り直します。");
+    // Lane examplefix5: the door stands on the finish, not on the concrete: up to the tile and its mortar above the slab is right
+    // (the same thicknesses as the 部分詳細図's; a door flush with the concrete is left to that sheet's note).
+    const Object* marker = document.find(s.room);
+    const DetailValues given = marker ? detailValuesOf(*marker) : DetailValues{};
+    const double finish = given.number("doma_finish_thickness").value_or(10) + given.number("doma_bed_thickness").value_or(30);
     for (const OpeningRow& o : entranceDoors(document, s))
-      if (std::abs(o.bottom - s.top()) > 5.0)
+      if (o.bottom - s.top() < -5.0 || o.bottom - s.top() > finish + 5.0)
         problems.push_back(doorWords(o) + " の下端が土間より " + mm(o.bottom - s.top()) +
                            " mm " + "上にあります（立面図・断面図で、扉の下に壁が残ります）。もう一度「土間にする」（make_earth_floor）で合わせます。");
     const ObjectId concrete = concreteOf(document, s.room);

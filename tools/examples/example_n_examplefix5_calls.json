@@ -1,0 +1,19 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_n}"}},
+ {"tool": "generate_frame", "args": {"replace": "7314b561-48ad-48b8-a02a-5506e41e61fe", "on_modified": "preserve", "inputs": {}, "preview": true}, "save": "xf"},
+ {"tool": "generate_frame", "args": {"replace": "7314b561-48ad-48b8-a02a-5506e41e61fe", "on_modified": "preserve", "inputs": {}, "preview": false, "expected_revision": "$xf.apply.expected_revision"}, "note": "架構を今の作り方で作り直す（窓まわりのまぐさ・窓台・脇の柱、土台とアンカーボルトの座彫り）"},
+ {"tool": "generate_foundation", "args": {"replace": "55ff56aa-8d7f-4a24-a474-ef26158227ce", "inputs": {}, "preview": true}, "save": "xb"},
+ {"tool": "generate_foundation", "args": {"replace": "55ff56aa-8d7f-4a24-a474-ef26158227ce", "inputs": {}, "preview": false, "expected_revision": "$xb.apply.expected_revision"}, "note": "架構を作り直したので、基礎も同じ入力で作り直す"},
+ {"tool": "fit_walls_to_sill", "args": {}},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "check_interference", "args": {}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_n}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
