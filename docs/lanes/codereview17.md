@@ -69,3 +69,7 @@
 **読み残しを読んだ結果**
 - `DrawingElevationParts`：直す物は無かった。記録だけ：（ア）どの立面からも別の棟に隠れる壁の物は、描かず、そうとも言わない（中庭の奥など）。（イ）壁から 600 mm を超えて離れた `wall_light`・`outlet` は、部屋の物とみなして何も言わない。独立した柱に付けた灯りが当たる。
 - `CommandApi` の説明文：base516 で増えた分（`standard_specs`・`apply_standard_specs`・`set_column_joints`・検査の種類）は、今の動きと合う。`again`・`replace`・`slab_outline` を足した。それより前の説明は読み直していない。
+
+**1 回目の push（`4422010a`）の CI 52847590233**：失敗 5 件。どれもこの枝の直しの分ではない。`SiteWordsText.OneDecisionIsOneRow`・`GoldenSheets`・`gui_uxwalk1` は base516 の後の commit（`63ad5087`・`0a5ca1e0`・`6b105c1d`）で、`OpeningFollow2` は base517 の `1bed5404`（試験どうしが同じ一時ファイルを使っていた）で直っている。`gui_uiwin1` は 300 秒の時間切れ：同じ頃の lane/check では試験の全体で 275 秒で通り、この回の機械は core の試験が約 1.5 倍遅かった。余裕が少ないので、また起きうる。
+
+2 回目の後、新しい base517（`f6ad01ff`）を取り込み、関係する 12 ファイルの 136 本を回し直して全部合格。
