@@ -91,6 +91,7 @@ std::string fixOf(const std::string& message, const std::string& reason) {
   if (reason == "joint_required" || reason == "long_member_required")
     return "継ぐ所（支えの上）が定尺の中にありません。架構の入力 stock_length を手に入る長さにして作り直す（generate_frame {replace, inputs: {stock_length: 6000}} など）か、"
            "その梁の下に柱・受け梁を入れます。バルコニーの跳ね出し梁なら、受け柱を立てると短く済みます（change_balcony の posts。架構はその後に作り直す）";
+  if (reason == "cantilever_one_support") return "桁を持ち出しの先まで 1 本の材にするか、続く材との継手（曲げの伝わる物）を決めます";
   if (reason == "long_cantilever") return "持ち出しの先の下に柱・受け梁を入れるか、断面を計算で確かめます（AI は set_beam_timber で材を入れて check_beams）";
   if (reason == "side_joint_specification_missing") return "仕口の形・緊結（令47条1項）を選びます（AI は frame_joints で選べる行を読み、set_frame_joints）";
   if (reason == "end_connection_specification_missing") return "端部の接合の仕様（金物・仕口）を、設計者が決めて図面の表に入れます";

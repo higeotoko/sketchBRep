@@ -255,7 +255,13 @@ std::string openJointForms(const Document& document) {
 }
 JointFormWords jointFormWords(const Document& document) {
   const std::string joints = structuralSpecsOf(document).joints, open = openJointForms(document);
-  if (joints.empty()) return {"未入力", "未入力"};
+  if (joints.empty()) {  // docs/lanes/codereview18.md: what is given by joint (set_frame_joints, the timbers' own) is given
+    const WoodJointKind sill = woodJointKind(document, "sill_splice"), end = woodJointKind(document, "beam_end");
+    if (sill.words.empty() && end.words.empty()) return {"未入力", "未入力"};
+    const std::string words = (sill.words.empty() ? std::string() : "継手 " + sill.words) + (sill.words.empty() || end.words.empty() ? "" : "、") +
+                              (end.words.empty() ? std::string() : "仕口 " + end.words);
+    return {words + (open.empty() ? std::string() : "。未入力：" + open), open.empty() ? "入力済み" : "未入力"};
+  }
   return {joints + (open.empty() ? std::string() : "。未入力：" + open), open.empty() ? "入力済み" : "未入力"};
 }
 bool woodJointSizesOpen(const Document& document, const std::string& group, const std::string& words) {

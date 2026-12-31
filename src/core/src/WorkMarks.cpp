@@ -1625,6 +1625,10 @@ void addWorkMarks(const Document& document, const ViewSpec& spec, View& view) {
 }
 
 void addFloorTopNote(const Document& document, const ViewSpec& spec, View& view) {
+  // docs/lanes/codereview18.md: the timbers off the grid lines are told on every set's 伏図, not only the construction set's.
+  if (spec.kind == ViewKind::Plan && !spec.pilePlan && !spec.mep &&
+      (spec.framingPreset == "foundation" || spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor" || spec.framingPreset == "roof"))
+    addOuterFaceNote(document, spec, view);
   if (spec.kind != ViewKind::Plan || spec.pilePlan || spec.mep || spec.framingPreset != "second_floor") return;
   const Sheet s(document, spec, view);
   std::map<std::string, std::map<long long, std::vector<Beam>>> tops;  // by the member's name

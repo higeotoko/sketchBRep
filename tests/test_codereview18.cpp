@@ -22,6 +22,8 @@
 #include "sbr/doc/SashSection.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SmokeWindowless.h"
+#include "sbr/doc/WoodJoints.h"
+#include "sbr/draw/Drawing.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -233,4 +235,118 @@ TEST(CodeReview18, AnOpeningAsLargeAsItsFrameCountsWhatIsInsideIt) {
   EXPECT_NEAR(outer[2], inner[2], 1e-3);
   EXPECT_GT(inner[3], 0.1);
   EXPECT_LE(outer[3], 1.65 * (outer[4] + 1100 - 1600) / 1000 + 1e-6);
+}
+
+namespace {
+bool says(const std::string& text, const std::string& word) { return text.find(word) != std::string::npos; }
+std::string joined(const std::vector<std::string>& lines) {
+  std::string out;
+  for (const auto& l : lines) out += l + "\n";
+  return out;
+}
+}  // namespace
+
+// A part that is hidden is not compared with the height limits: the permit's check said so, the answer to the AI and the evidence's
+// tables did not.
+TEST(CodeReview18, AHiddenPartIsSaidWhereTheHeightsAreCompared) {
+  House h;
+  const json w = h.ok("create_wall", {{"points", json::array({{0, 0}, {0, 3640}, {3640, 3640}, {3640, 0}, {0, 0}})}, {"type", "exterior_siding"}, {"thickness", 120}, {"base", 0}, {"height", 2700}});
+  h.ok("set_site_boundary", {{"points", {{-3000, -3000}, {12000, -3000}, {12000, 12000}, {-3000, 12000}}}, {"source", "架空の測量図"}});
+  h.ok("set_height_study", {{"ground_z", 0}, {"neighbor", {{"rise_m", 20}, {"slope", 1.25}}}, {"boundaries", {{{-3000, 12000, 0}, {12000, 12000, 0}}}}});
+  const auto notes = [&] {
+    const auto made = savedHeightEvidence(h.m.document(), {}, false, std::nullopt);
+    EXPECT_TRUE(made) << made.error();
+    std::string out;
+    if (made)
+      for (const auto& t : made->tables) out += joined(t.notes);
+    return out;
+  };
+  EXPECT_FALSE(says(notes(), "隠している部分"));
+  h.ok("hide", {{"ids", {w.at("ids")[0]}}});
+  EXPECT_TRUE(says(notes(), "隠している部分 1")) << notes();
+  const json compared = h.ok("compare_combined_height");
+  EXPECT_TRUE(says(compared.dump(), "隠している部分 1")) << compared.dump().substr(0, 800);
+}
+
+// The timbers off the grid lines are told on the application's 伏図 too, not only on the construction set's.
+TEST(CodeReview18, TheOutersFacesAreToldOnTheApplicationsPlansToo) {
+  House h;
+  test::exampleHouse(h.m, "h");
+  const auto told = [&](const char* preset, bool works) {
+    draw::ViewSpec spec = *draw::framingView(h.m.document(), preset, "", false, {});
+    spec.workInFull = works;
+    const auto view = draw::makeView(h.m.document(), spec);
+    EXPECT_TRUE(view) << preset;
+    int n = 0;
+    if (view)
+      for (const auto& note : view->calculationNotes) n += says(note, "外の面をほかの柱の外の面にそろえている");
+    return n;
+  };
+  outer(h, "centre");
+  EXPECT_EQ(told("second_floor", false), 0);
+  outer(h, "column_face");
+  for (const char* preset : {"foundation", "second_floor", "roof"}) {
+    EXPECT_EQ(told(preset, false), 1) << preset;
+    EXPECT_EQ(told(preset, true), 1) << preset;
+  }
+}
+
+// A column and the 横架材 across at its head are one support: a 桁 run out past them had 「内側の支点間 0 mm」.
+TEST(CodeReview18, ARunOutsBackSpanIsBetweenTwoPlaces) {
+  House h;
+  test::exampleHouse(h.m, "h");
+  int seen = 0;
+  const json checked = h.ok("check_frame", {{"rules", {"COM-02", "TMB-02"}}});
+  for (const auto& r : checked.at("results")) {
+    if (!r.at("measured").is_object() || !r.at("measured").contains("back_span")) continue;
+    ++seen;
+    EXPECT_GT(r.at("measured").at("back_span").get<double>(), 200) << r.dump().substr(0, 500);
+  }
+  EXPECT_GT(seen, 0);
+}
+
+// A short piece that lengthens a 桁 to the verge stands over one place: neither a run-out over two, nor a timber with nothing under it.
+TEST(CodeReview18, APieceThatLengthensABeamIsNotEvaluated) {
+  House h;
+  const auto add = [&](const char* role, double ax, double ay, double az, double bx, double by, double bz, double depth) {
+    json args = {{"role", role}, {"start", {ax, ay, az}}, {"end", {bx, by, bz}}, {"section", {{"kind", "rectangle"}, {"width", 120}, {"depth", depth}}}, {"material_class", "timber"}};
+    if (std::string(role) != "column") args["anchor"] = {{"across", "center"}, {"up", "top"}};
+    h.ok("create_member", args);
+  };
+  add("column", 0, 0, 0, 0, 0, 2760, 120);
+  add("column", 3640, 0, 0, 3640, 0, 2760, 120);
+  add("eave_beam", 0, 0, 3000, 3640, 0, 3000, 240);
+  add("eave_beam", 0, 0, 3000, -450, 0, 3000, 240);
+  const json checked = h.ok("check_frame", {{"rules", {"COM-02"}}});
+  int told = 0;
+  for (const auto& r : checked.at("results"))
+    if (r.value("reason_code", std::string()) == "cantilever_one_support") told += r.at("status") == "not_evaluated";
+  EXPECT_EQ(told, 1) << checked.dump().substr(0, 3000);
+}
+
+// What is given joint by joint is given, with the one line of the structure's specification left empty.
+TEST(CodeReview18, JointsGivenOneByOneAreNotUnanswered) {
+  House h;
+  EXPECT_EQ(jointFormWords(h.m.document()).state, "未入力");
+  h.ok("set_wood_joints", {{"values", {{"sill_splice_kind", "腰掛け鎌継ぎ"}, {"beam_end_kind", "大入れ蟻掛け"}, {"beam_end_housing", 14}}},
+                           {"sources", {{"sill_splice", "架空の加工図"}, {"beam_end", "架空の加工図"}}}});
+  const auto words = jointFormWords(h.m.document());
+  EXPECT_TRUE(says(words.content, "腰掛け鎌継ぎ") && says(words.content, "大入れ蟻掛け")) << words.content;
+  EXPECT_EQ(words.state, "入力済み") << words.content;
+}
+
+// Two foundations with bars of two standards: the 指定建築材料 of both (the first one's stood for the house's).
+TEST(CodeReview18, EveryFoundationsMaterialsAreTold) {
+  House h;
+  h.ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -600}}, {{"name", "1FL"}, {"elevation", 0}}}}});
+  const auto make = [&](double x, const std::string& source) {
+    const json f = h.ok("generate_frame", {{"inputs", {{"x_bays", 4}, {"y_bays", 4}, {"storeys", 1}, {"origin", {x, 0, 0}}}}, {"preview", false}, {"expected_revision", h.m.history().revision()}});
+    json rebar{{"grade", "SD295"}, {"source", source}, {"top", {{"bar", "D13"}, {"count", 1}}}, {"bottom", {{"bar", "D13"}, {"count", 1}}}, {"vertical", {{"bar", "D10"}, {"pitch", 300}}}};
+    h.ok("generate_foundation", {{"inputs", {{"type", "strip"}, {"frame", f.at("frame")}, {"rebar", rebar}}}, {"preview", false}, {"expected_revision", h.m.history().revision()}});
+  };
+  make(0, "架空の仕様書：JIS A 5308、JIS G 3112");
+  make(20000, "架空の仕様書：JIS A 5308");
+  const std::string rows = h.ok("foundation_ground_table").dump();
+  EXPECT_TRUE(says(rows, "適合する規格 JIS G 3112")) << rows.substr(0, 1500);
+  EXPECT_TRUE(says(rows, "例「JIS G 3112」") || says(rows, "特例により添付不要")) << rows.substr(0, 1500);
 }
