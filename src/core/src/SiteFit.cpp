@@ -554,7 +554,7 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"sleeve_near", "基礎を貫く配管の近さ"}, {"pipe_in_foundation", "基礎の中の配管"},  // lane elevparts1
       {"drain_uphill", "逆に流れる排水管"}, {"drain_slope_differs", "管底と勾配の食い違い"}, {"basin_depth", "ますの深さと管底"},  // lane exterior3
       {"ground_to_building", "建物へ下がる地面"}, {"exterior_building", "建築物かどうかの確認"},
-      {"column_short", "通る梁に届かない柱"}, {"stud_no_top", "上に受けの無い間柱"}, {"opening_no_post", "端に受けの無いまぐさ・窓台"}, {"stub_beam", "通し柱から持ち出す短い梁"},  // lane workset2
+      {"column_short", "通る梁に届かない柱"}, {"stud_no_top", "上に受けの無い間柱"}, {"opening_no_post", "端に受けの無いまぐさ・窓台"}, {"opening_frame_room", "窓・戸の枠が入らない所"}, {"stub_beam", "通し柱から持ち出す短い梁"},  // lane workset2
       {"rafter_span", "垂木を受ける間隔"}, {"beam_over_receiver", "受ける梁より高い梁"}, {"ceiling_hatch_beam", "天井点検口の上に梁"}, {"ceiling_hatch_light", "天井点検口に近い照明"}, {"stair_edge_open", "階段の開口の縁の手すり"},
       {"tatami_thickness", "畳の厚さ"}, {"ceiling_at_beams", "勾配天井の板の厚さ"}, {"insulation_no_layer", "断熱を入れる層"},
       {"outdoor_unit_meets", "外の機器と段・ます・竪樋"}, {"pipe_through_steps", "ポーチ・階段・デッキを通る配管"}, {"ceiling_light_framing", "照明の穴と壁・柱・梁"}};  // lane worklist1
@@ -627,6 +627,7 @@ const std::vector<Place> kPlaces = {
     {"column_short", {"床伏図", "小屋伏図", "下屋伏図"}},  // lane workset2
     {"stud_no_top", {"部材符号表"}},
     {"opening_no_post", {"平面詳細図"}},
+    {"opening_frame_room", {"平面詳細図"}},  // lane roughopen1
     {"stub_beam", {"小屋伏図"}},
     {"rafter_span", {"小屋伏図", "下屋伏図"}},
     {"beam_over_receiver", {"下屋伏図", "小屋伏図"}},

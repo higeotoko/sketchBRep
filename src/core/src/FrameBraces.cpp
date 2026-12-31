@@ -1,4 +1,5 @@
 #include "sbr/FrameBraces.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -52,7 +53,7 @@ Piece pieceOf(const Document& d, const Object& o) {
   Piece p{&o, attr(o, "kind")};
   const auto expanded = frameMemberObject(d, o);
   const Object& own = expanded ? *expanded : o;
-  p.bounds = d.worldBounds(o);
+  p.bounds = construction::lineBounds(d, o);
   if (const auto* m = std::get_if<LinearMember>(&own.recipe.base)) {
     const auto world = d.parentTransform(o) * own.transform;
     p.a = m->start.Transformed(world);

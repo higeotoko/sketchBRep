@@ -2315,10 +2315,13 @@ std::optional<OpeningTool::Target> OpeningTool::targetAt(const ToolEvent& e) {
     }
   }
   if (frame.anyMembers()) {  // lane smallfix6: told before it is placed
-    const doc::OpeningFrameCheck check = frame.check(c, w, taken);
+    doc::Modeler::OpeningInfo placed;  // lane roughopen1: the room its frame asks for, before it is placed
+    placed.normal = t.normal, placed.sill = settings_.sill, placed.width = placed.along = w, placed.height = settings_.height;
+    const doc::Object* wall = host_.modeler().document().find(t.host);
+    const doc::OpeningFrameCheck check = frame.check(c, w, taken, wall ? doc::roughOpening(host_.modeler().document(), *wall, placed) : doc::RoughOpening{});
     for (const auto& m : check.inOpening)
       if (m.kind != "grid_column") t.frameHits.push_back(m.id);  // lane gridframe: a forecast has no member to show
-    t.frameNote = QString::fromStdString(check.text);
+    t.frameNote = QString::fromStdString(check.text.empty() ? check.roomNote : check.text);
     t.narrowGridNote = QString::fromStdString(check.narrowGridNote);
   }
   return t;

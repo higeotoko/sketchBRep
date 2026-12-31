@@ -14,6 +14,7 @@
 #include "ThicknessText.h"
 #include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoughOpening.h"
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/SashSection.h"
 
@@ -171,9 +172,9 @@ void rowNames(Sheet& s, double v, bool up) {
 // What is asked of the opening's sash: the product chosen, or the usual one of its size.
 struct Asked {
   SashAsk ask;
-  double side = 20;       // the frame's outline is that much outside the opening at each side
+  double side = kSashSideMm;  // as the frame's own hole (RoughOpening.h): the frame's outline is that much outside the opening at each side
   bool outer = false;     // the opening is the frame's outline already
-  double headIn = 30, footIn = 40;
+  double headIn = kSashHeadMm, footIn = kSashFootMm;
   std::string glass, product;
 };
 Asked askedOf(const DetailContext& c, const Object& wall, const OpeningRow& row, const std::string& room) {
@@ -384,7 +385,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     const double far = e + o * kReach;
     // The lintel or the sill: the model's own, where the frame has room; else moved there and told.
     Wood wood{wall.stud0, wall.stud1, 0, wall.stud1 - wall.stud0, ""};
-    double tall = 105.0, gap = head ? 5.0 : 0.0;
+    double tall = 105.0, gap = head ? kFrameGapMm : 0.0;
     std::string name = head ? "まぐさ" : "窓台";
     if (head || !ask.toFloor) {
       const Wood* near = nullptr;
@@ -717,7 +718,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     drawSash(s, level, w, [&](const gp_Pnt2d& q) { return gp_Pnt2d(xOf(q.X()), uOf(level, q.Y())); });
     if (latch != 0) {
       // The usual ironmongery: the grips and the lock at the free side, the hinge at the other.
-      const double front = uOf(level, leaf1), room = uOf(level, leaf0), grip = ask.way == SashWay::EntranceDoor ? 74.0 : 52.0;
+      const double front = uOf(level, leaf1), room = uOf(level, leaf0), grip = sashGripInset(ask.way);
       if (o == latch) {
         s.slab(box(e - o * 18, front + 7, e - o * (grip + 22), room - 7), kMetal);
         s.black(box(e - o * 3, (front + room) / 2 - 4, e - o * 34, (front + room) / 2 + 4));
@@ -854,7 +855,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   if (up.maker) notes.push_back("サッシの断面は、選んだ製品（" + product + "）の図 " + up.source + (level.maker ? "・" + level.source : std::string()) + " の形。");
   if (moved)
     notes.push_back("要確認：" + (lintelBy > 0.5 ? "まぐさはモデルの位置より " + figure(std::round(lintelBy)) + " 上" : std::string()) + (lintelBy > 0.5 && sillBy > 0.5 ? "、" : "") +
-                    (sillBy > 0.5 ? "窓台は " + figure(std::round(sillBy)) + " 下" : std::string()) + "に描いた。サッシの枠の外形が入る位置。軸組の図はまだ開口の内のりに付いている。");
+                    (sillBy > 0.5 ? "窓台は " + figure(std::round(sillBy)) + " 下" : std::string()) + "に描いた。サッシの枠の外形が入る位置。軸組の材は開口の内のりに付いたままなので、木造架構を作り直すか、窓の大きさ・材の位置を直す。");
   finish(made, std::move(out));
   made.view.spec.kind = draw::ViewKind::Section;  // its key plan in the paper's corner: 1:5 has the width
   draw::Table& t = made.table;

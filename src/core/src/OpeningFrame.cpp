@@ -183,7 +183,7 @@ double OpeningFrameProbe::axisSign() const {
   return 1.0;
 }
 
-OpeningFrameCheck OpeningFrameProbe::check(double centre, double width, const std::vector<std::pair<double, double>>& taken) const {
+OpeningFrameCheck OpeningFrameProbe::check(double centre, double width, const std::vector<std::pair<double, double>>& taken, const RoughOpening& rough) const {
   OpeningFrameCheck out;
   out.frame = !members_.empty();
   if (members_.empty() || width < 1.0) return out;
@@ -211,7 +211,25 @@ OpeningFrameCheck OpeningFrameProbe::check(double centre, double width, const st
   std::sort(fits.begin(), fits.end(), [](const auto& l, const auto& r) { return std::abs(l.first) < std::abs(r.first); });
   for (const auto& f : fits) out.bays.push_back(f.second);
   if (!fits.empty()) out.shift = fits.front().first;
-  if (out.inOpening.empty()) return out;
+  if (out.inOpening.empty()) {
+    double left = -1e300, right = 1e300;  // lane roughopen1: the columns beside it
+    for (const OpeningFrameMember& m : members_)
+      if (m.kind != "brace") {
+        if (m.to <= lo + tol) left = std::max(left, m.to);
+        if (m.from >= hi - tol) right = std::min(right, m.from);
+      }
+    const double a = rough.aside() - (lo - left), b = rough.aside() - (right - hi);
+    if (rough.aside() <= 0 || std::max(a, b) < 0.6) return out;
+    out.between = right - left;
+    const std::string what = foretold_ ? "柱が立つ通り芯" : "柱";
+    if (a + b > 0.6) {
+      out.roomNote = "枠（外形とすき間、片側 " + mmText(rough.aside()) + "）が両脇の" + what + "に掛かります。" + widthThatFits(out.between, rough) + "。";
+    } else {
+      const double s = (a > b ? 1 : -1) * std::ceil(std::max(a, b) - 1e-6) * axisSign();
+      out.roomNote = "枠（外形とすき間、片側 " + mmText(rough.aside()) + "）が" + what + "に掛かります。" + directionName() + " " + (s > 0 ? "+" : "-") + mmText(s) + " mm 動かすと入ります。";
+    }
+    return out;
+  }
   if (foretold_) {  // lane gridframe: said as a forecast
     std::string names;
     for (const OpeningFrameMember& m : out.inOpening) names += (names.empty() ? "" : "・") + m.key;
@@ -288,8 +306,19 @@ std::string openingFrameNotes(const Document& document, const ObjectId& host, st
       taken.emplace_back(c - other.along / 2, c + other.along / 2);
     }
     const double centre = probe.along(o.center);
-    const OpeningFrameCheck c = probe.check(centre, o.along, taken);
-    if (c.inOpening.empty()) continue;
+    const Object* wall = document.find(host);
+    const RoughOpening rough = wall ? roughOpening(document, *wall, o) : RoughOpening{};
+    const OpeningFrameCheck c = probe.check(centre, o.along, taken, rough);
+    if (c.inOpening.empty()) {
+      if (!c.roomNote.empty()) {  // lane roughopen1
+        rows.push_back({{"opening", o.index}, {"id", o.id}, {"members_in_opening", nlohmann::json::array()}, {"text", c.roomNote}});
+        if (c.between < 1e9)
+          rows.back()["frame_room"] = {{"between_columns_mm", std::llround(c.between)}, {"asked_mm", std::llround(o.along + 2 * rough.aside())},
+                                       {"max_width_mm", std::llround(std::floor(c.between - 2 * rough.aside() + 1e-6))}};
+        if (probe.foretold()) rows.back()["foretold_from_grid"] = true;
+      }
+      continue;
+    }
     nlohmann::json members = nlohmann::json::array();
     for (const OpeningFrameMember& m : c.inOpening) members.push_back({{"id", m.id}, {"kind", m.kind}, {"key", m.key}});
     nlohmann::json row{{"opening", o.index}, {"id", o.id}, {"members_in_opening", members},

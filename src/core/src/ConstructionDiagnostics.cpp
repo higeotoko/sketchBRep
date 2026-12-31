@@ -54,7 +54,7 @@ struct ItemOf {
 ItemOf itemOf(const std::string& rule) {
   if (rule == "BRC-01") return {"筋かいの端の柱と横架材", 0};
   if (rule == "BRC-02") return {"筋かいの端の高さ", 1};
-  if (rule == "PNL-01" || rule == "PNL-02") return {"面材の継ぎ目と周りの受け", 1};  // lane facepanel (M-7)
+  if (rule == "PNL-01" || rule == "PNL-02" || rule == "PNL-03") return {"面材の継ぎ目と周りの受け", 1};  // lane facepanel (M-7)
   if (rule == "COM-02" || rule == "TMB-02") return {"横架材・柱の受け（梁・まぐさ・窓台・柱脚）", 2};
   if (rule == "TMB-01") return {"上の階の柱の下の支え", 3};
   if (rule == "BRC-03") return {"上の階の耐力壁の下の耐力壁・梁", 3};  // lane posts (D-5)
@@ -307,6 +307,7 @@ Result<std::string> structuralDiagnostics(const doc::Document& d, const std::str
         wall["unassessed"] = r.at("unassessed");
         wall["quarter_basis"] = r.at("quarter_balance_basis");
         if (r.contains("walls_off")) wall["walls_off"] = r.at("walls_off");  // lane wallmove1
+        wall["panel_contact_notices"] = r.at("panel_contact_notices");  // lane outerface1
         wall["brace_notices"] = r.at("brace_notices");  // lane gable1: told, no part of the verdict
         // 四分割法 rows with each side part as a band at its storey's level (display position).
         json quarter = json::array();

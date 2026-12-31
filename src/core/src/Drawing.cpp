@@ -1,5 +1,6 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
+#include "sbr/FrameLine.h"  // lane outerface1
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "sbr/ConstructionQuantity.h"
@@ -3778,14 +3779,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     };
     std::shared_ptr<const Fittings> fittings;
     const bool ofModel = store && store->document == &document;
-    const bool catalogue = spec.kind == ViewKind::Elevation;  // lane look3: the products' own frames
-    const keys::Key fittingsKey = ofModel ? keys::keyOf("fittings", store->model, hosts, catalogue) : keys::Key();
+    // Lane look3: the products' own frames (lane sashmodel1: in the sections too, the plain form; at a small scale less).
+    const FittingUse use = drawingUse(spec.paperScale > 0 ? spec.paperScale : 100.0);
+    const keys::Key fittingsKey = ofModel ? keys::keyOf("fittings", store->model, hosts, static_cast<int>(use)) : keys::Key();
     if (const std::any* before = ofModel ? store->others.find(fittingsKey, store->run) : nullptr)
       fittings = std::any_cast<std::shared_ptr<const Fittings>>(*before);
     if (!fittings) {
       auto made = std::make_shared<Fittings>();
       if (!ofModel) {
-        made->solids = fittingSolids(document, &hosts, catalogue);
+        made->solids = fittingSolids(document, &hosts, use);
         if (store)
           for (const FittingSolid& f : made->solids) made->keys.push_back(memo::shapeContentKey(f.shape));
       } else {
@@ -3793,17 +3795,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // walls, and made them all again): fittingSolids gives the bay windows' of the hosts asked for, then each wall's in
         // the document's order.
         const auto put = [&](const FittingSolid& f, const keys::Key& key) { made->solids.push_back(f), made->keys.push_back(key); };
-        for (const FittingSolid& f : doc::bayWindowFittings(document, &hosts)) put(f, memo::shapeContentKey(f.shape));
+        for (const FittingSolid& f : doc::bayWindowFittings(document, &hosts, use)) put(f, memo::shapeContentKey(f.shape));
         for (const doc::Object& wall : document.objects()) {
           if (!hosts.count(wall.id) || !wall.attributes.count("opening_fittings")) continue;
-          const keys::Key wallKey = keys::keyOf("wall fittings", store->model, wall.id, catalogue);
+          const keys::Key wallKey = keys::keyOf("wall fittings", store->model, wall.id, static_cast<int>(use));
           std::shared_ptr<const Fittings> its;
           if (const std::any* before = store->others.find(wallKey, store->run)) its = std::any_cast<std::shared_ptr<const Fittings>>(*before);
           if (!its) {
             const std::set<std::string> alone{wall.id};
             auto now = std::make_shared<Fittings>();
-            now->solids = fittingSolids(document, &alone, catalogue);
-            const auto bays = static_cast<std::ptrdiff_t>(doc::bayWindowFittings(document, &alone).size());  // given above
+            now->solids = fittingSolids(document, &alone, use);
+            const auto bays = static_cast<std::ptrdiff_t>(doc::bayWindowFittings(document, &alone, use).size());  // given above
             now->solids.erase(now->solids.begin(), now->solids.begin() + bays);
             for (const FittingSolid& f : now->solids) now->keys.push_back(memo::shapeContentKey(f.shape));
             its = now;
@@ -4667,7 +4669,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           continue;
         if (std::find(spec.excludeTags.begin(), spec.excludeTags.end(), o.layer) != spec.excludeTags.end()) continue;
         if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
-        const Bnd_Box box = document.worldBounds(o);
+        const Bnd_Box box = construction::lineBounds(document, o);  // lane outerface1: numbered as the N values number them
         if (box.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
         box.Get(x0, y0, z0, x1, y1, z1);
@@ -4954,6 +4956,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                               : "この階の耐力壁は、壁量の計算の入力にありません");
     // Lane wallpart1 (docs/406 その 33): the walls left out, by name, on the storey's own sheet.
     if (const std::string left = construction::leftOutNote(report, spec.bracingFloor); !left.empty()) view.calculationNotes.push_back(left);
+    if (!jointsOnly)  // lane outerface1: the 面材 standing off their timbers
+      if (const std::string off = construction::panelContactNote(report, spec.bracingFloor, "", true); !off.empty()) view.calculationNotes.push_back(off);
     if (!jointsOnly)  // lane gable1: the single braces that all lean one way
       for (const auto& row : report.value("brace_notices", nlohmann::json::array()))
         if (row.value("floor", std::string()) == spec.bracingFloor) view.calculationNotes.push_back(row.value("sheet_text", std::string()));  // (its reason and proposal made the drawing smaller: the check has them)

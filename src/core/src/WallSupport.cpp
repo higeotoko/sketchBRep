@@ -1,4 +1,5 @@
 #include "sbr/WallSupport.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 
 #include <algorithm>
 #include <cmath>
@@ -24,7 +25,7 @@ std::vector<DrawnWall> drawnWalls(const doc::Document& d) {
   for (const auto& o : d.objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || kind->second != "wall" || o.isContainer()) continue;
-    const Bnd_Box box = d.worldBounds(o);
+    const Bnd_Box box = construction::lineBounds(d, o);
     if (box.IsVoid()) continue;
     double x0, y0, z0, x1, y1, z1;
     box.Get(x0, y0, z0, x1, y1, z1);
@@ -79,7 +80,7 @@ std::vector<doc::ObjectId> membersOutsideWalls(const doc::Document& d) {
     double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
   };
   const auto boxOf = [&](const doc::Object& o) -> std::optional<Box> {
-    const Bnd_Box b = d.worldBounds(o);
+    const Bnd_Box b = construction::lineBounds(d, o);
     if (b.IsVoid()) return std::nullopt;
     Box r;
     b.Get(r.x0, r.y0, r.z0, r.x1, r.y1, r.z1);

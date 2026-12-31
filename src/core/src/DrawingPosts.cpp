@@ -19,6 +19,7 @@
 #include <gp_Vec.hxx>
 
 #include "DrawingInternal.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/doc/Document.h"
 
 namespace sbr::draw::detail {
@@ -59,7 +60,7 @@ struct Box {
 };
 std::optional<Box> boxOf(const doc::Document& document, const doc::Object& o) {
   if (o.shape.IsNull()) return std::nullopt;
-  const Bnd_Box b = document.worldBounds(o);
+  const Bnd_Box b = construction::lineBounds(document, o);
   if (b.IsVoid()) return std::nullopt;
   Box r{};
   b.Get(r.x0, r.y0, r.z0, r.x1, r.y1, r.z1);

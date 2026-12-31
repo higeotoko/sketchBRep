@@ -17535,7 +17535,7 @@ Result<Modeler::MemberInfo> Modeler::memberInfo(const ObjectId& id) const {
   using R = Result<MemberInfo>;
   const Object* o = document_.find(id);
   if (!o) return R::failure("Object not found");
-  const auto expanded = construction::frameMemberObject(document_, *o);
+  const auto expanded = construction::frameMemberObject(document_, *o, true);
   if (expanded) o = &*expanded;
   const auto* m = std::get_if<LinearMember>(&o->recipe.base);
   if (!m) {
@@ -17654,7 +17654,7 @@ Result<Modeler::MemberInfo> Modeler::changeMember(const ObjectId& id, const Memb
   lastJoins_ = JoinFollow{};
   const Object* current = document_.find(id);
   if (!current) return R::failure("Object not found");
-  const auto expanded = construction::frameMemberObject(document_, *current);
+  const auto expanded = construction::frameMemberObject(document_, *current, true);
   if (expanded) current = &*expanded;
   if (!std::holds_alternative<LinearMember>(current->recipe.base)) {
     if (wallOrSlabInfo(*current)) return changeWallOrSlab(id, change);
@@ -19275,10 +19275,10 @@ std::vector<Modeler::FittingPart> Modeler::fittingParts(const std::vector<Object
   for (const OpeningRow& row : schedule.rows) marks[row.host + ":" + row.openingId] = row.mark;
   std::map<std::string, std::size_t> made;  // one part for each frame, glass and leaf of an opening
   BRep_Builder builder;
-  for (const draw::FittingSolid& s : draw::fittingSolids(document_, &hosts)) {
+  for (const draw::FittingSolid& s : draw::fittingSolids(document_, &hosts, draw::FittingUse::Exchange)) {
     if (s.part == "symbol") continue;
     const std::string opening = s.host + ":" + s.openingId;
-    const auto [it, fresh] = made.try_emplace(opening + ":" + s.part, out.size());
+    const auto [it, fresh] = made.try_emplace(opening + ":" + s.part + ":" + s.finish, out.size());
     if (fresh) {
       FittingPart part;
       TopoDS_Compound compound;
@@ -19287,13 +19287,13 @@ std::vector<Modeler::FittingPart> Modeler::fittingParts(const std::vector<Object
       part.host = s.host;
       const auto mark = marks.find(opening);
       const bool glass = s.part == "glass", leaf = s.part == "leaf";
-      const char* what = glass ? "ガラス" : leaf ? "扉" : s.part == "sash" ? "障子" : s.part == "cover" ? "雨戸・シャッター" : s.part == "handle" ? "取っ手" : "枠";
-      part.name = (mark != marks.end() && !mark->second.empty() ? mark->second : std::string("建具")) + " " + what;
-      part.material = std::string("建具 ") + what;
+      const char* what = glass ? "ガラス" : leaf ? "扉" : s.part == "sash" ? "障子" : s.part == "cover" ? "雨戸・シャッター" : s.part == "handle" ? "取っ手" : s.finish == "stop" ? "戸当り" : s.part == "trim" ? "額縁" : "枠";
+      const std::string side = s.finish == "resin" ? "（室内側の樹脂）" : s.finish == "packing" ? "（下地）" : std::string();  // lane sashmodel1
+      part.name = (mark != marks.end() && !mark->second.empty() ? mark->second : std::string("建具")) + " " + what + side;
+      part.material = std::string("建具 ") + what + side;
       if (const Object* host = document_.find(s.host)) part.layer = host->layer == "Default" ? std::string() : host->layer;
-      if (glass) part.color = {0.62, 0.80, 0.92, 0.45};
-      else if (leaf) part.color = {0.72, 0.56, 0.38, 1.0};
-      else part.color = {0.30, 0.30, 0.32, 1.0};
+      const draw::FittingColor c = draw::fittingColor(s.part, s.finish);
+      part.color = {c.r, c.g, c.b, c.opacity};
       out.push_back(part);
     }
     builder.Add(out[it->second].shape, s.shape);

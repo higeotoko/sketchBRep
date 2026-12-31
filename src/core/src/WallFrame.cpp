@@ -27,6 +27,7 @@
 // - Levels: the model's levels named …GL, …基礎天端, …土台天端, …1FL, …2FL, …桁天端 when there (a frame's), else the walls'
 //   bottoms (1FL, 2FL) and the lowest top of the top storey's outer walls (桁天端).
 #include "sbr/WallFrame.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 
 #include <algorithm>
 #include <array>
@@ -166,7 +167,7 @@ struct Reader {
         continue;
       }
       double x0, y0, z0, x1, y1, z1;
-      d.worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+      construction::lineBounds(d, o).Get(x0, y0, z0, x1, y1, z1);
       w.z0 = z0, w.z1 = z1;
       w.axisTop = z1;
       if (!attr(o, "top_roof").empty()) {
@@ -924,7 +925,7 @@ json wallFrameMembers(const Document& d, const std::string& frame, const json& r
     if (!o) continue;
     const std::string role = attr(*o, "kind"), key = attr(*o, "frame_key");
     if (role.empty() || key.empty() || key.rfind("grid/", 0) == 0) continue;
-    const Bnd_Box b = d.worldBounds(*o);
+    const Bnd_Box b = construction::lineBounds(d, *o);
     if (b.IsVoid()) continue;
     Member mb{role, key};
     b.Get(mb.x0, mb.y0, mb.z0, mb.x1, mb.y1, mb.z1);

@@ -34,6 +34,10 @@ std::string leftOutNote(const nlohmann::json& report, const std::string& floor);
 // Lane gable1: the report's brace_notices [{status 要確認, scope storey | line, floor, direction, upper_end, walls, text, sheet_text
 // (its first sentences, for the 耐力壁配置図), proposal {turn_walls, text}}]: single braces that all lean one way. The texts of a storey ("" floor: all), a line each; "" without one.
 std::string braceNote(const nlohmann::json& report, const std::string& floor);
+// Lane outerface1 (docs/lanes/outerface1.md): the report's panel_contact_notices [{status 要確認, floor, name, direction, walls, per_wall,
+// max_gap_mm, members, counted_walls, text, sheet_text (without what to do), basis}]: 面材 that do not touch some of the columns, studs or
+// 横架材 they are nailed to. Counted as before. The texts of a storey and direction ("": all), a line each; "" without one.
+std::string panelContactNote(const nlohmann::json& report, const std::string& floor = "", const std::string& direction = "", bool sheet = false);
 // Lane wallmove1: the report's walls_off (bearing walls the walls drawn no longer hold) in words, a line each; empty when none.
 std::string wallsOffNote(const nlohmann::json& report);
 // Lane lawsafe1: the wall calculation's floors are given from the lowest (the storey numbers of their names, else ids, going

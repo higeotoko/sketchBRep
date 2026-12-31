@@ -65,6 +65,8 @@ std::string sashSectionsFolder();
 
 // The way a fitting of the model opens. `type`, `pivot`: the fitting's; `way`: the catalog's words (「上げ下げ」 …).
 SashWay sashWayOf(const std::string& type, const std::string& pivot, const std::string& way, bool door, bool glazed);
+// A door's grip, its middle from the end of the frame's outline (the 3D and the drawings alike).
+constexpr double sashGripInset(SashWay way) { return way == SashWay::EntranceDoor ? 74.0 : 52.0; }
 // 「網6.8+12+3 Low-E …」 → {6.8, 3}, {12}; false when it says none.
 bool sashGlassOf(const std::string& words, std::vector<double>& panes, std::vector<double>& gaps);
 }  // namespace sbr::doc

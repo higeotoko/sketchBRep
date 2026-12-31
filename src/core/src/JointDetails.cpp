@@ -1,4 +1,5 @@
 #include "sbr/doc/JointDetails.h"
+#include "sbr/FrameLine.h"  // lane outerface1: by the line a timber belongs to
 #include "sbr/doc/OtherColumns.h"  // lane housefix2
 
 #include <algorithm>
@@ -98,7 +99,7 @@ void readRoof(const Document& document, const std::map<std::string, std::map<std
     if (k == "rafter") ++slopes[static_cast<int>(std::lround(slopeOf(document.worldShape(o)) * 200))];
     const bool corner = k == "horizontal_brace" && o.layer.find("床組") == std::string::npos;
     if (!corner && k != "eave_beam" && k != "roof_beam" && k != "rim_beam" && k != "floor_beam") continue;
-    const Bnd_Box box = document.worldBounds(o);
+    const Bnd_Box box = construction::lineBounds(document, o);
     if (box.IsVoid()) continue;
     std::array<double, 6> b{};
     box.Get(b[0], b[1], b[2], b[3], b[4], b[5]);
@@ -298,7 +299,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   in.girderW = girder.w, in.girderD = girder.d, in.endW = endBeam.w, in.endD = endBeam.d, in.girderKnown = knownGirder;
   // The braces' slopes (the usual one of each section), the through columns and the beams' ends at them.
   const auto boxOf = [&](const Object& o, double (&b)[6]) {
-    const Bnd_Box box = document.worldBounds(o);
+    const Bnd_Box box = construction::lineBounds(document, o);
     if (box.IsVoid()) return false;
     box.Get(b[0], b[1], b[2], b[3], b[4], b[5]);
     return true;

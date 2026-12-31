@@ -5,6 +5,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <map>
 #include <optional>
@@ -26,6 +27,7 @@
 #include "GroundWork.h"
 #include "PrecutTables.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/FrameLine.h"  // lane outerface1
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/ColumnCheck.h"  // lane jointdraw1
@@ -1010,7 +1012,8 @@ void addColumnPlaces(const Document& document, const ViewSpec& spec, View& view,
     if ((kind != "column" && (upper || kind != "through_column")) || attr(o, "display_only") == "true" || (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) || !document.isVisible(o.id)) continue;
     const auto b = boxOfObject(document, o);
     if (!b || std::abs(b->z0 - top) > 300.0) continue;
-    const gp_Pnt2d c = s.uv((b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, b->z0);
+    const gp_Pnt at0 = gp_Pnt((b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, b->z0).Transformed(construction::toLine(document, o));  // lane outerface1: a corner's, set to the others' faces, is on its lines
+    const gp_Pnt2d c = s.uv(at0.X(), at0.Y(), at0.Z());
     half = std::max(half, std::max(b->x1 - b->x0, b->y1 - b->y0) / 2);
     for (const int family : {0, 1}) {
       const double at = family == 0 ? c.X() : c.Y(), across = family == 0 ? c.Y() : c.X();
@@ -1313,7 +1316,31 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
                                     "・上 " + side(1, true) + "。鼻隠し・破風は含まない。");
 }
 
+// Lane outerface1: the outline's timbers set to the columns' faces (inputs.outer_beams column_face): how far their middles are from the
+// grid lines, once a sheet.
+void addOuterFaceNote(const Document& document, const ViewSpec& spec, View& view) {
+  const auto& level = levelMembers(spec.framingPreset);
+  std::set<std::string> names;
+  double most = 0;
+  for (const Object& o : document.objects()) {
+    const auto side = o.attributes.find("member_anchor_side");
+    if (side == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) continue;
+    const std::string kind = attr(o, "kind");
+    const auto named = level.find(kind);
+    if (named == level.end() && kind != "through_column") continue;
+    names.insert(named == level.end() ? std::string("通し柱") : named->second);
+    const gp_XYZ by = construction::toLine(document, o).TranslationPart();
+    most = std::max({most, std::abs(by.X()), std::abs(by.Y())});
+  }
+  if (names.empty() || most < 0.05) return;
+  char mm[32];
+  std::snprintf(mm, sizeof mm, "%.1f", most);
+  view.calculationNotes.push_back("外周の" + joinedWords({names.begin(), names.end()}, 6) + "は、外の面をほかの柱の外の面にそろえている（芯は通り芯から " + mm + " mm ずれる）。");
+}
+
 void addFloorFramingWork(const Document& document, const ViewSpec& spec, View& view) {
+  addOuterFaceNote(document, spec, view);
   const bool upper = spec.framingPreset == "second_floor";
   Sheet s(document, spec, view);
   const std::vector<Beam> beams = beamsOf(document, spec, s, levelMembers(spec.framingPreset));
@@ -1563,6 +1590,7 @@ void addWorkMarks(const Document& document, const ViewSpec& spec, View& view) {
   }
   if (spec.kind != ViewKind::Plan || spec.pilePlan) return;
   if (spec.framingPreset == "foundation") {
+    addOuterFaceNote(document, spec, view);
     Sheet s(document, spec, view);
     addFoundationMarks(document, spec, view, s);
     if (const std::string under = groundWorkNote(document); !under.empty()) view.calculationNotes.push_back(under);  // lane refcompare3

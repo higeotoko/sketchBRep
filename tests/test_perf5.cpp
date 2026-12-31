@@ -263,7 +263,7 @@ TEST(Perf5, FittingsWallByWallAreThoseMadeAtOnce) {
   const Document& d = h.m.document();
   std::set<std::string> hosts;
   for (const auto& w : walls) hosts.insert(w.get<std::string>());
-  for (const bool catalogue : {false, true}) {
+  for (const draw::FittingUse catalogue : {draw::FittingUse::Screen, draw::FittingUse::Drawing, draw::FittingUse::MiddleDrawing, draw::FittingUse::SmallDrawing}) {
     const auto textOfAll = [&](const std::vector<draw::FittingSolid>& solids, std::size_t from) {
       std::vector<std::string> out;
       for (std::size_t k = from; k < solids.size(); ++k) out.push_back(draw::detail::shapeBytes(solids[k].shape));
@@ -271,16 +271,16 @@ TEST(Perf5, FittingsWallByWallAreThoseMadeAtOnce) {
     };
     const auto atOnce = textOfAll(draw::fittingSolids(d, &hosts, catalogue), 0);
     std::vector<std::string> byWall;
-    for (const auto& f : bayWindowFittings(d, &hosts)) byWall.push_back(draw::detail::shapeBytes(f.shape));
+    for (const auto& f : bayWindowFittings(d, &hosts, catalogue)) byWall.push_back(draw::detail::shapeBytes(f.shape));
     EXPECT_FALSE(byWall.empty()) << "the bay window's";
     for (const Object& o : d.objects()) {
       if (!hosts.count(o.id) || !o.attributes.count("opening_fittings")) continue;
       const std::set<std::string> alone{o.id};
-      const auto its = textOfAll(draw::fittingSolids(d, &alone, catalogue), bayWindowFittings(d, &alone).size());
+      const auto its = textOfAll(draw::fittingSolids(d, &alone, catalogue), bayWindowFittings(d, &alone, catalogue).size());
       EXPECT_FALSE(its.empty());
       byWall.insert(byWall.end(), its.begin(), its.end());
     }
-    EXPECT_GE(atOnce.size(), 5u);
+    EXPECT_GE(atOnce.size(), catalogue == draw::FittingUse::SmallDrawing ? 1u : 5u);  // lane sashmodel1: a small scale has the outline alone
     EXPECT_TRUE(byWall == atOnce) << byWall.size() << " and " << atOnce.size();
   }
 }

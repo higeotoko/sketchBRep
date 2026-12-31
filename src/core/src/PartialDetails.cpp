@@ -169,7 +169,7 @@ FittingHere fittingHere(const Document& document, const OpeningRow& row, double 
   const Object* host = document.find(row.host);
   if (!host) return out;
   const std::set<std::string> only{row.host};
-  for (draw::FittingSolid& s : draw::fittingSolids(document, &only))
+  for (draw::FittingSolid& s : draw::fittingSolids(document, &only, draw::FittingUse::Drawing))  // (the plain form: lane sashmodel1)
     if (s.openingId == row.openingId && s.part != "symbol" && s.part != "handle") out.solids.push_back(std::move(s));
   draw::SymbolOptions symbols;
   symbols.z = z;  // of every wall: a door beside this one has its symbol in the piece too (例題H, three lines under a post)
