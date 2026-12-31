@@ -136,6 +136,20 @@ TEST_F(Partial, EachPartIsCutFromTheModelWhicheverWayTheHouseStands) {
   }
 }
 
+// Lane partshape1: a unit bath stands on the foundation on its feet; the model's floor under it is left out and told so.
+TEST_F(Partial, AUnitBathStandsOnTheFoundation) {
+  house(false, true);
+  ok("place_fixture", {{"product", "lidea-1616"}, {"position", {1 * M, 3 * M, 0}}, {"front", {0, -1}}});
+  const auto details = doc::partialDetails(m.document());
+  const auto at = std::find_if(details.begin(), details.end(), [](const auto& d) { return d.name == kBath; });
+  ASSERT_TRUE(at != details.end());
+  const std::string w = words(*at);
+  EXPECT_TRUE(has(w, "ユニットバス 1616") && has(w, "土台水切り")) << w;
+  EXPECT_FALSE(has(w, "フローリング 15")) << w;
+  EXPECT_TRUE(std::any_of(at->view.calculationNotes.begin(), at->view.calculationNotes.end(), [](const auto& n) { return has(n, "ユニットバスの支持脚"); }));
+  EXPECT_TRUE(std::any_of(at->table.notes.begin(), at->table.notes.end(), [](const auto& n) { return has(n, "基礎の上に据える"); }));
+}
+
 // What the model does not have makes no drawing: no foundation, no window, no bath room; no build-up is told so.
 TEST_F(Partial, WhatTheModelDoesNotHaveIsNotDrawn) {
   EXPECT_TRUE(doc::partialDetails(m.document()).empty());
