@@ -137,6 +137,7 @@ add_library(sbr_core STATIC
   src/PartialDetails.cpp  # lane exterior1: the 部分詳細図
   src/BuildingParts.cpp  # docs/lanes/partshape1.md
   src/SillFigure.cpp
+  src/EaveFigure.cpp
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
   src/VentilationUnits.cpp  # docs/lanes/auditfix2.md

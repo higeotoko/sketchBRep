@@ -6,7 +6,11 @@
 #include <algorithm>
 #include <array>
 #include <iostream>
+#include <map>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -187,6 +191,68 @@ TEST_F(SillWall, WallsDrawnBeforeTheFrameAreToldFittedFollowedAndReleased) {
   EXPECT_NEAR(box(south)[2], fl, 0.01);
   ok("release_walls_from_sill");
   for (const auto& id : ids) EXPECT_NEAR(box(id.get<std::string>())[2], fl, 0.01);
+}
+
+// Lane partshape1: the 水切り is not one block with the wall's outer layers: cut across, the finish ends 12 over a thin sheet that comes
+// out past it and down; behind them only what is on the 土台. A file made with the block is made again as it is opened.
+TEST_F(SillWall, TheFlashingIsASheetOfItsOwnUnderTheFinish) {
+  const double fl = level(frame(), "first_fl"), under = sillUnderside();
+  const json ids = walls(fl);
+  const std::string west = ids[0];
+  const auto outline = [&] {
+    std::vector<std::pair<double, double>> out;  // the solid's runs along x at a height, y in the wall's middle
+    const auto spec = draw::sectionView(gp_Pnt(0, 2 * M, 0), gp_Dir(0, 1, 0));
+    const auto view = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(view);
+    // the level edges at the drip: the shelf's top and the finish's end
+    for (const auto& i : view->items)
+      for (std::size_t k = 0; k + 1 < i.points.size(); ++k) {
+        const auto &p = i.points[k], &q = i.points[k + 1];
+        if (i.pen != draw::Pen::Cut || std::abs(p.Y() - q.Y()) > 0.01 || p.Distance(q) < 10) continue;
+        out.push_back({p.Y() + view->spec.frame.Location().Z(), p.Distance(q)});
+      }
+    return out;
+  };
+  const auto at = [&](double z) { const auto o = outline(); return std::any_of(o.begin(), o.end(), [&](const auto& e) { return std::abs(e.first - z) < 0.05; }); };
+  EXPECT_TRUE(at(under + 30));  // the shelf
+  EXPECT_TRUE(at(under + 42));  // the finish's lower end
+  // The envelope's areas are the walls' as drawn: the skirt changes nothing of them.
+  const auto areas = [&] {
+    std::map<std::string, double> out;
+    const json given = ok("envelope_inputs");
+    for (const auto& p : given.at("parts"))
+      if (p.value("part", "") == "wall") out[p.at("id")] = p.value("area_m2", 0.0);
+    return out;
+  };
+  const auto with = areas();
+  ok("release_walls_from_sill");
+  const auto without = areas();
+  ok("undo");
+  ASSERT_EQ(with.size(), 4u);
+  for (const auto& [id, area] : without) EXPECT_NEAR(with.at(id), area, 0.011) << id;
+  const auto now = box(west);
+  // The mark taken off, as an older file has it: read again, the wall is as it is now.
+  json file = json::parse(serializeDocument(m.document()));
+  int old = 0;
+  std::function<void(json&)> strip = [&](json& j) {
+    if (j.is_object() && j.contains("sill_skirt") && j["sill_skirt"].is_string()) {
+      json s = json::parse(j["sill_skirt"].get<std::string>());
+      EXPECT_EQ(s.value("form", 0), 2);
+      s.erase("form"), j["sill_skirt"] = s.dump(), ++old;
+    }
+    for (auto& one : j) if (one.is_structured()) strip(one);
+  };
+  strip(file);
+  ASSERT_EQ(old, 4);
+  const auto path = std::filesystem::temp_directory_path() / "sbr_partshape1_old.sbr";
+  { std::ofstream out(path, std::ios::binary); out << file.dump(); }
+  std::vector<std::string> warnings;
+  ASSERT_TRUE(m.load(path.string(), &warnings, false));
+  std::filesystem::remove(path);
+  EXPECT_EQ(json::parse(m.document().find(west)->attributes.at("sill_skirt")).value("form", 0), 2);
+  const auto again = box(west);
+  for (int k = 0; k < 6; ++k) EXPECT_NEAR(again[k], now[k], 0.01) << k;
+  EXPECT_FALSE(m.history().canUndo());
 }
 
 // Mitred corners (the wall tool's way; create_wall mitre: true): the skirts and the 水切り end on the mitre lines, so

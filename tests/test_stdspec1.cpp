@@ -329,6 +329,10 @@ TEST_F(StdSpec, TheCommandsReadAndPutIn) {
   const json all = ok("standard_specs");
   EXPECT_GT(all.at("counts").at("standard").get<int>(), 0);
   EXPECT_TRUE(all.at("standards_in").empty());
+  // Lane partshape1: what is drawn in its usual shape, each with the page its sizes were read on.
+  ASSERT_GT(all.at("drawn_as_standard").size(), 10u);
+  for (const auto& s : all.at("drawn_as_standard"))
+    EXPECT_TRUE(s.at("url").get<std::string>().rfind("https://", 0) == 0 && !s.at("read").get<std::string>().empty() && !s.at("sizes").get<std::string>().empty()) << s.dump();
   std::set<std::string> one, several;
   for (const json& o : all.at("open")) {
     if (o.at("state") == "standard") one.insert(o.at("field"));

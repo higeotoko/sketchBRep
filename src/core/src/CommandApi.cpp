@@ -8855,7 +8855,8 @@ const std::vector<CommandDef>& commands() {
        "/ example), confirm (what the model cannot tell: ask the person), note}], not_usable (rows that do not fit here with 'problem'; law_minimum: the law's least, to compare "
        "with, never a recommendation)}], 'extras' (inputs written on the sheets only when given, with a row), 'standards_in' (the "
        "values put in this way; 'problem': the model no longer fits the condition it was put in under, ask the person), 'again' (those values, as "
-       "'open' with 'now' the value in and 'why' what has changed: 'choices' fit now; put in with 'replace' only when the person says so), 'counts'. 'purpose' construction (default) or submit. Makes that whole drawing set to look at: a minute or "
+       "'open' with 'now' the value in and 'why' what has changed: 'choices' fit now; put in with 'replace' only when the person says so), 'counts', 'drawn_as_standard' [{drawing, part, sizes, usual_shape_only, url, read}] (parts drawn in their usual shape with "
+       "nothing given: which sizes were read and where; nothing to put in). 'purpose' construction (default) or submit. Makes that whole drawing set to look at: a minute or "
        "two. Read only. Show the person the choices and their sources; put in with apply_standard_specs what they choose. A field "
        "'detail.<part>.<key>#<id>' is that object's (detail_inputs); foundation_passage.* are the 人通口 given by hand (figures times the "
        "bar go in as mm), foundation_deep.* the places dug down.",

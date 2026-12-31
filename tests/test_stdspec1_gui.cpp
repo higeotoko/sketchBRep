@@ -72,7 +72,7 @@ class StdSpec1Gui : public QObject {
     const auto value = [&](const char* field) { return QString::fromStdString(doc::standardFieldValue(m.document(), field)); };
     int atFirst = -1, all = -1, afterChoice = -1;
     bool applyAtFirst = true, reasonShown = false, groupShown = false, gone = false, focused = false;
-    QString button, detail, origin, wrong;
+    QString button, detail, origin, wrong, usual;
     auto* action = w.findChild<QAction*>(QStringLiteral("standardSpecsAction"));
     QVERIFY(action);
     QString shot = qEnvironmentVariable("SBR_STDSPEC_SHOT");
@@ -97,6 +97,13 @@ class StdSpec1Gui : public QObject {
       detail = d->findChild<QLabel*>(QStringLiteral("standardSpecsDetail"))->text();
       origin = scaffold->text(3);
       if (!shot.isEmpty()) d->grab().save(shot);
+      // Lane partshape1: last, what is drawn in its usual shape: its sizes and where they were read, nothing to check.
+      auto* sill = row(tree, QStringLiteral("土台水切り"));
+      if (!sill) return void(wrong = QStringLiteral("no usual shapes"));
+      tree->setCurrentItem(sill);
+      usual = d->findChild<QLabel*>(QStringLiteral("standardSpecsDetail"))->text();
+      if (sill->data(0, Qt::CheckStateRole).isValid() || checked(tree) != afterChoice) wrong = QStringLiteral("a usual shape can be checked");
+      tree->setCurrentItem(scaffold);
       // Its button: the window at the item.
       whenDialog(&w, QStringLiteral("specInputsDialog"), [&](QDialog* inputs) {
         QTest::qWait(50);
@@ -112,6 +119,7 @@ class StdSpec1Gui : public QObject {
     });
     action->trigger();
     QCOMPARE(wrong, QString());
+    QVERIFY2(usual.contains(QStringLiteral("https://")), qPrintable(usual));
     QCOMPARE(atFirst, 0);
     QVERIFY(!applyAtFirst);
     QVERIFY(groupShown);
