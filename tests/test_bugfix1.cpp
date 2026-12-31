@@ -17,6 +17,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/SiteFit.h"
 #include "../src/core/src/DrawingInternal.h"
 
 using namespace sbr;
@@ -292,6 +293,45 @@ TEST_F(BugFix1, ABalconyOnAnEastWallIsCarriedOnMainBeams) {
   EXPECT_GE(out, 2);
   const auto f = fails();
   EXPECT_TRUE(!f.count("COM-01")) << json(f).dump().substr(0, 2000);
+}
+
+// Lane examplefix6 (例題H X5・Y1、X8・Y1): the 胴差 deeper than the 跳ね出し梁. The column at the wall the cantilever turns on reaches
+// it, the 胴差's ends let into its sides; it stopped at the 胴差's underside before, the beam in the air over it.
+TEST_F(BugFix1, AColumnReachesTheCantileverItCarriesUnderADeeperRim) {
+  const json outline = json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}, {0, 0}});
+  ok("create_wall", {{"points", outline}, {"type", "exterior_siding"}, {"base", FL1}, {"height", FL2 - FL1}});
+  ok("create_wall", {{"points", outline}, {"type", "exterior_siding"}, {"base", FL2}, {"height", PLATE - FL2}});
+  ObjectId east2;
+  for (const auto& o : m.document().objects()) {
+    if (!o.attributes.count("kind") || o.attributes.at("kind") != "wall") continue;
+    double a, b, c, d, e, f;
+    m.document().worldBounds(o).Get(a, b, c, d, e, f);
+    if (a > 6 * M - 300 && c > FL2 - 100) east2 = o.id;
+  }
+  ok("create_roof", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"kind", "gable"},
+                     {"height", PLATE}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}, {"gable_sides", {1, 3}}});
+  ok("create_balcony", {{"host", east2}, {"at", {6 * M + 500, 2 * M}}, {"top", FL2 - 30}, {"width", 2 * M}, {"depth", 910}});
+  const json made = make({{"from_walls", true}, {"inputs", {{"sections", {{"rim_beam", "TIMBER-105x300"}, {"floor_beam", "TIMBER-105x240"}}}}}});
+  int seated = 0, others = 0;
+  for (const auto& b : parts("floor_beam")) {
+    if (attr(b.id, "overhang") != "cantilever" && attr(b.id, "cantilever_run").empty()) continue;
+    for (const auto& c : parts("column")) {
+      if (c.z0 > FL1 || std::abs(c.cx() - 6 * M) > 1 || std::abs(c.cy() - b.cy()) > 1) continue;
+      ++seated;
+      EXPECT_NEAR(c.z1, b.z0, 0.5) << c.key << " under " << b.key;
+    }
+  }
+  EXPECT_GE(seated, 2) << made.at("overhang_members").dump();
+  for (const auto& r : parts("rim_beam"))  // away from the balcony the columns stay under the 胴差
+    for (const auto& c : parts("column"))
+      if (std::abs(r.cx()) < 1 && std::abs(c.cx()) < 1 && c.z0 < FL1 && c.cy() > r.y0 + 1 && c.cy() < r.y1 - 1) {
+        ++others;
+        EXPECT_NEAR(c.z1, r.z0, 0.5) << c.key;
+      }
+  EXPECT_GE(others, 1);
+  for (const auto& f : siteFits(m.document())) EXPECT_NE(f.kind, "column_short") << f.text;
+  const auto f = fails();
+  EXPECT_TRUE(!f.count("COM-01") && !f.count("BRC-01")) << json(f).dump().substr(0, 2000);
 }
 
 // Review 4: two 玄関 doors on one sill line (a front door and a door to the 土間収納 side by side): the foundation's
