@@ -533,6 +533,14 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
           if (c.z <= w.bottom + 300.0 || c.z >= w.top - 1.0) continue;
           if (!clip || c.z > *clip) clip = c.z, clipName = c.name;
         }
+        // Lane partshape1: a wall with its skirt past the sill from its foot (the skirt's own faces, the 水切り's among them, lie
+        // one over the other); the base the table asks for is made up below.
+        if (o.attributes.count("sill_skirt"))
+          if (const auto foot = Modeler::wallFootZ(document, o); foot && *foot > w.bottom + 1.0 && *foot < w.top - 1.0) {
+            KeptArguments<BRepAlgoAPI_Common> common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, *foot),
+                                                                     gp_Pnt(x1 + 2000, y1 + 2000, w.top + 1000)).Shape());
+            if (common.IsDone() && !common.Shape().IsNull()) measured = common.Shape();
+          }
         if (clip) {
           KeptArguments<BRepAlgoAPI_Common> common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, w.bottom - 1000),
                                                                    gp_Pnt(x1 + 2000, y1 + 2000, *clip)).Shape());

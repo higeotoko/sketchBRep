@@ -210,7 +210,7 @@ class Drawer {
     ink.breakLine({b.u0, top}, {b.u0 + panel, top});
     ink.breakLine({right, b.z - pan}, {right, b.z});
     ink.body({{b.u0, b.z - pan}, {right, b.z - pan}, {right, b.z}, {b.u0 + panel, b.z}, {b.u0 + panel, top}, {b.u0, top}}, Mark::None, {1, 4}, 0.5);
-    const double ground = s_.foundation.outer.mat ? s_.foundation.outer.base : b.z - 1e9;
+    const double ground = s_.foundation.outer.mat || s_.foundation.parts.damp > 0 ? s_.foundation.outer.base + (s_.foundation.outer.mat ? 0 : s_.foundation.parts.dampRaise + s_.foundation.parts.damp) : b.z - 1e9;
     names.right.push_back({{b.u0 + panel, b.z + (large ? 110 : 190)}, b.name + "（外形は品番の寸法）"});
     if (b.z - pan - ground < 60 || b.z - pan - ground > 1500) return;
     for (double u = b.u0 + 90; u + 30 < right; u += 520) {
@@ -505,7 +505,7 @@ FootFigure sillFigure(const Document& document, FootScene s) {
     ring.dash = 1;
     ring.points = box(u0, z0, u1, z1);
     view.items.push_back(std::move(ring));
-    words(u1 - 90, z1 + 28, "A 部", 3.0);
+    words(u0 - 105, z1 - 24, "A 部", 3.0);
   }
   const double foot = std::min(low - 195, z0 * twice + dv - 120);
   words(-reach - 330, foot, "全体　1:10", 3.5);

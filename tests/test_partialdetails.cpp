@@ -15,7 +15,7 @@ namespace draw = sbr::draw;
 
 namespace {
 constexpr double M = 910.0;
-const std::string kEave = "部分詳細図（軒先）", kWindow = "部分詳細図（窓まわり）", kSill = "部分詳細図（土台まわり）", kBath = "部分詳細図（浴室まわり）";
+const std::string kEave = "部分詳細図（軒先）", kVerge = "部分詳細図（けらば）", kWindow = "部分詳細図（窓まわり）", kSill = "部分詳細図（土台まわり）", kBath = "部分詳細図（浴室まわり）";
 bool has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
 
 struct Partial : testing::Test {
@@ -114,22 +114,25 @@ TEST_F(Partial, EachPartIsCutFromTheModelWhicheverWayTheHouseStands) {
     m.newDocument();
     house(turned, true);
     const auto details = doc::partialDetails(m.document());
-    ASSERT_EQ(names(details), (std::vector<std::string>{kEave, kWindow, kSill, kBath})) << turned;
+    ASSERT_EQ(names(details), (std::vector<std::string>{kEave, kVerge, kWindow, kSill, kBath})) << turned;
     for (const auto& d : details) {
       const std::string w = words(d);
       EXPECT_TRUE(d.scale == 5.0 || d.scale == 10.0) << d.name;
-      EXPECT_TRUE(has(w, d.name == kBath ? "外壁（外から）" : "窯業系サイディング")) << d.name << w;
+      EXPECT_TRUE(has(w, "窯業系サイディング")) << d.name << w;
       EXPECT_TRUE(has(w, "石膏ボード")) << d.name << w;
       EXPECT_FALSE(d.table.rows.empty()) << d.name;
     }
     EXPECT_TRUE(has(words(details[0]), "野地板（構造用合板） 12") && has(words(details[0]), "軒先水切り")) << words(details[0]);
     EXPECT_TRUE(has(words(details[0]), "軒の出 600")) << words(details[0]);
     EXPECT_TRUE(has(words(details[0]), "4/10")) << words(details[0]);
-    EXPECT_TRUE(has(words(details[1]), "窓の下端 1FL+900")) << words(details[1]);
-    EXPECT_TRUE(has(words(details[1]), "幅 1,650×高さ 1,100")) << words(details[1]);
-    EXPECT_TRUE(has(words(details[2]), "土台")) << words(details[2]);
-    EXPECT_TRUE(has(words(details[2]), "フローリング 15")) << words(details[2]);
-    EXPECT_TRUE(has(words(details[2]), "基礎天端")) << words(details[2]);
+    // Lane partshape1: the gable's edge, cut across its slope: no gutter there.
+    EXPECT_TRUE(has(words(details[1]), "けらばの出 450") && has(words(details[1]), "けらば水切り") && has(words(details[1]), "破風板")) << words(details[1]);
+    EXPECT_FALSE(has(words(details[1]), "軒樋") || has(words(details[1]), "鼻隠し")) << words(details[1]);
+    EXPECT_TRUE(has(words(details[2]), "窓の下端 1FL+900")) << words(details[2]);
+    EXPECT_TRUE(has(words(details[2]), "幅 1,650×高さ 1,100")) << words(details[2]);
+    EXPECT_TRUE(has(words(details[3]), "土台")) << words(details[3]);
+    EXPECT_TRUE(has(words(details[3]), "フローリング 15")) << words(details[3]);
+    EXPECT_TRUE(has(words(details[3]), "基礎天端")) << words(details[3]);
   }
 }
 
@@ -137,7 +140,7 @@ TEST_F(Partial, EachPartIsCutFromTheModelWhicheverWayTheHouseStands) {
 TEST_F(Partial, WhatTheModelDoesNotHaveIsNotDrawn) {
   EXPECT_TRUE(doc::partialDetails(m.document()).empty());
   house(false, false);
-  EXPECT_EQ(names(doc::partialDetails(m.document())), (std::vector<std::string>{kEave, kWindow}));
+  EXPECT_EQ(names(doc::partialDetails(m.document())), (std::vector<std::string>{kEave, kVerge, kWindow}));
   m.newDocument();
   house(false, false, "");
   const auto plain = doc::partialDetails(m.document());
@@ -153,7 +156,7 @@ TEST_F(Partial, TheyAreInTheConstructionSetAlone) {
     return std::find_if(s.names.begin(), s.names.end(), [&](const std::string& n) { return has(n, name); }) - s.names.begin();
   };
   const auto count = static_cast<std::ptrdiff_t>(work.names.size());
-  for (const std::string& name : {kEave, kWindow, kSill, kBath}) {
+  for (const std::string& name : {kEave, kVerge, kWindow, kSill, kBath}) {
     const auto k = at(work, name);
     ASSERT_LT(k, count) << name;
     EXPECT_FALSE(work.sheets[static_cast<std::size_t>(k)].overflows) << name;

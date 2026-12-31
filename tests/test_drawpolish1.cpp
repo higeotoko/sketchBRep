@@ -162,7 +162,9 @@ TEST_F(Polish, TheInsulationIsInTheLayerItIsGivenForAndToldThere) {
   eave = detail("部分詳細図（軒先）");
   const std::string told = words(eave);
   EXPECT_TRUE(has(told, "断熱材 グラスウール 16K")) << told;
-  EXPECT_TRUE(has(told, "要確認")) << told;  // 180 mm do not go in the rafters' 60
+  std::string notes;
+  for (const std::string& n : eave.view.calculationNotes) notes += n + "\n";
+  EXPECT_TRUE(has(notes, "要確認：屋根の断熱材 180 mm")) << notes;  // 180 mm do not go in the rafters' 60
   // The insulation stays over the rooms: nothing of it out over the eave.
   double eaveMost = 0;
   for (const auto& i : eave.view.items)

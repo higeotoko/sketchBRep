@@ -170,7 +170,7 @@ class Drawer {
       for (const double u : s_.rafters) {
         const double w = s_.rafterWidth / 2, a = z(u, boardsLow - s_.timberDepth);
         if (u + w < fasciaIn + 1) continue;
-        ink.body(box(std::max(u - w, fasciaIn), s_.run ? std::max(a, s_.run->z1) : a, u + w, z(u, boardsLow)), Mark::TimberMinor);
+        ink.body(box(std::max(u - w, fasciaIn), s_.run ? std::max(a, s_.run->z1) : a, u + w, z(u, boardsLow)), s_.rafterWidth >= 90 ? Mark::Timber : Mark::TimberMinor);
         const gp_Pnt2d p(u + w - 8, z(u, boardsLow - s_.timberDepth * 0.4));
         if (u < s_.edge + 240) edgeName(p, s_.timberName);
         else if (u > beamOut - 100 && u < right - 20) topName(p, s_.timberName), whole(p, s_.timberName);
@@ -194,10 +194,11 @@ class Drawer {
     if (s_.roofInsulation > 0) {
       const double top = s_.ventLayer ? boardsLow : boardsLow - 30, bottom = top - s_.roofInsulation, from = beamOut + 26;
       slab(from, bottom, top, insulationMark(s_.roofInsulationName), 0.18);
-      topName({beamIn + 60, z(beamIn + 60, (top + bottom) / 2)}, "屋根の断熱材 " + s_.roofInsulationName);
+      const auto shows = [&](double u) { return s_.verge && s_.run && bottom < boardsLow ? std::min(z(u, (top + bottom) / 2), (s_.run->z0 + z(u, bottom)) / 2) : z(u, (top + bottom) / 2); };  // (under the 母屋)
+      topName({beamIn + 60, shows(beamIn + 60)}, "屋根の断熱材 " + s_.roofInsulationName);
       if (s_.slopedCeiling) slab(s_.inner, bottom - s_.ceilingThick, bottom, Mark::None, 0.35), whole({right - 50, z(right - 50, bottom - s_.ceilingThick)}, "勾配天井" + (s_.ceilingName.empty() ? std::string() : "：" + s_.ceilingName));
       if (!s_.ventLayer) topName({beamIn + 30, z(beamIn + 30, boardsLow - 14)}, "通気層（屋根の通り道）");
-      whole({right - 90, z(right - 90, (top + bottom) / 2)}, "屋根の断熱材");
+      whole({right - 90, shows(right - 90)}, "屋根の断熱材");
     }
     // ---- the rafter past the cut ----
     if (s_.verge) {
@@ -292,7 +293,7 @@ class Drawer {
     const double sheetTop = std::min(beamTop - 6, z(on, boardsLow - s_.timberDepth) - 4);
     if (!s_.outside.empty()) {
       bp::wallSheet(ink, on - 1, low, sheetTop, -1, {});
-      topLeft(on - 1, sheetTop - 40, s_.verge ? "透湿防水シート（軒天から 100 以上立ち上げる）" : "透湿防水シート（桁の上端まで）");
+      topLeft(on - 1, s_.verge && s_.run ? std::min(sheetTop - 40, s_.run->z0 - 8) : sheetTop - 40, s_.verge ? "透湿防水シート（軒天から 100 以上立ち上げる）" : "透湿防水シート（桁の上端まで）");
     }
     const double yBase = std::max(low + 24, wallTop - 90);
     for (std::size_t k = s_.outside.size(); k-- > first;) {
@@ -382,8 +383,8 @@ FootFigure eaveFigure(const EaveScene& s) {
   };
 
   // ---- the whole, 1:10 ----
-  const double right = std::max(s.inner + 160, std::min(420.0, 1080 + s.edge));
-  double low = std::min(d.soffit, d.beamLow) - 205;
+  const double right = std::max(s.inner + 160, std::min(s.timberDepth > 150 ? 320.0 : 420.0, 1080 + s.edge));
+  double low = std::min(d.soffit, d.beamLow) - (s.timberDepth > 150 ? 150 : 205);
   if (s.ceiling && *s.ceiling > d.beamLow - 620) low = std::min(low, *s.ceiling - 100);
   low = std::max(low, std::min(d.soffit, d.beamLow) - 640);
   const double top = d.z(right, d.boardsTop + 45);
@@ -431,7 +432,7 @@ FootFigure eaveFigure(const EaveScene& s) {
   constexpr double nameWidth = 41;  // paper mm, each side
   for (const Part part : {Part::Edge, Part::Top}) {
     Piece p;
-    if (part == Part::Edge) p.u0 = d.gutterOut - 14, p.u1 = std::min(s.edge + (s.timberDepth > 150 ? 190.0 : 250.0), s.outer - 5 > s.edge + 120 ? s.outer - 5 : s.edge + 250), p.z0 = std::min(d.gutterLow, d.fasciaLow) - 16, p.name = s.verge ? "A 部（けらば）　1:5" : "A 部（軒先）　1:5";
+    if (part == Part::Edge) p.u0 = d.gutterOut - 14, p.u1 = std::min(s.edge + (s.timberDepth > 150 ? 165.0 : 250.0), s.outer - 5 > s.edge + 120 ? s.outer - 5 : s.edge + 250), p.z0 = std::min(d.gutterLow, d.fasciaLow) - 16, p.name = s.verge ? "A 部（けらば）　1:5" : "A 部（軒先）　1:5";
     else p.u0 = s.outer - 150, p.u1 = std::max(s.inner, d.beamIn) + 95, p.z0 = std::min(d.soffit, d.beamLow) - 130, p.name = "B 部（壁の上端・軒天）　1:5";
     p.z1 = d.z(p.u1, d.boardsTop) + 42;
     SectionInk ink(large);
