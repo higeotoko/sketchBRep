@@ -200,12 +200,15 @@ struct Maker {
 
   // How far an upright of `side` reaches in from its end, for the head or sill `p` that stops at it: its reach where `p`'s
   // own seen face is (the metal's outside face, the resin's room face).
+  // (The stiles' beads stand between the rails, and stop none of them.)
   double reach(const SashProfile& p, SashSide side) const {
+    const auto stops = [&](const SashProfile& q) { return q.role != SashRole::Bead && mates(p, q); };
+    const bool beads = std::none_of(level.profiles.begin(), level.profiles.end(), stops);
     const Box2 mine = boxOf(p.outline);
     const double seen = resin(p) ? mine.d0 : mine.d1;
     double best = -1, any = -1;
     for (const SashProfile& q : level.profiles) {
-      if (q.role == SashRole::Glass || q.role == SashRole::Gasket || q.role == SashRole::Spacer || q.role == SashRole::Trim || q.role == SashRole::Other) continue;
+      if (q.role == SashRole::Glass || q.role == SashRole::Gasket || q.role == SashRole::Spacer || q.role == SashRole::Trim || q.role == SashRole::Other || (q.role == SashRole::Bead && !beads)) continue;
       const bool frameRail = p.leaf < 0 && q.leaf < 0 && p.role == SashRole::Frame && q.role == SashRole::Frame;
       if (!mates(p, q) && !frameRail) continue;
       const bool here = q.side == side || (p.leaf >= 0 && q.side == SashSide::Middle);
