@@ -1109,6 +1109,7 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   QVERIFY(details->text().contains(QStringLiteral("1600 × 1200 mm")));
   edit->click();
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{*room});
+  f.window.showPermitWorkflow();  // lane blankwalk1: the room's row brings its attributes in front; back to the stages
   doc::RoomFinish finish;
   finish.use = "居間";
   finish.ceilingHeight = 2400;

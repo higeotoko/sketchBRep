@@ -2895,7 +2895,7 @@ std::pair<double, double> Viewport::planStorey() const {
 }
 
 bool Viewport::inPlan(const doc::OpeningRow& r) const {
-  return planCutZ_ && ((*planCutZ_ >= r.bottom && *planCutZ_ < r.bottom + r.height) || onPlanStorey(r.bottom));
+  return planCutZ_ && ((*planCutZ_ >= r.bottom && *planCutZ_ < r.bottom + r.height) || (planFloorZ_ && onPlanStorey(r.bottom)));
 }
 
 bool Viewport::onPlanStorey(double z) const {
@@ -4594,9 +4594,12 @@ void Viewport::syncOpeningSymbols() {
   auto edges = draw::openingSymbols(modeler_.document(), options);
   // Lane blankwalk1 (S12): and of the storey's the cut does not pass through (a 高窓 whose sill is over FL+1100, a 地窓), as on the
   // sheet: they could be neither seen nor chosen once made.
-  options.beyondCut = true;
-  std::tie(options.storeyBottom, options.storeyTop) = planStorey();
-  for (TopoDS_Edge& e : draw::openingSymbols(modeler_.document(), options)) edges.push_back(std::move(e));
+  // Not in a cut at a height of its own (no storey's plan): that shows what it cuts.
+  if (planFloorZ_) {
+    options.beyondCut = true;
+    std::tie(options.storeyBottom, options.storeyTop) = planStorey();
+    for (TopoDS_Edge& e : draw::openingSymbols(modeler_.document(), options)) edges.push_back(std::move(e));
+  }
   // Where the layers of walls of a build-up meet (docs/124).
   for (const auto& [a, b] : doc::Modeler::wallLayerLines(modeler_.document(), *planCutZ_ - 1.0)) {
     BRepBuilderAPI_MakeEdge edge(a, b);
