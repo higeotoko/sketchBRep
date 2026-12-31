@@ -270,11 +270,17 @@ int main(int argc, char** argv) {
     };
   }
 
+  // Lane sashmodel1: stdout carries the answers only; what the kernel says of its own (a STEP file written) goes to stderr.
+  std::ostream answers(std::cout.rdbuf());
+  struct Kept {
+    std::streambuf* was = std::cout.rdbuf(std::cerr.rdbuf());
+    ~Kept() { std::cout.rdbuf(was); }
+  } kept;
   sbr::api::McpServer server(backend, headless ? "sketchbrep-headless" : "sketchbrep");
   std::string line;
   while (std::getline(std::cin, line)) {
     if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
-    if (const auto response = server.handle(line)) std::cout << *response << "\n" << std::flush;
+    if (const auto response = server.handle(line)) answers << *response << "\n" << std::flush;
   }
   return 0;
 }

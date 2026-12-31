@@ -111,14 +111,21 @@ int main(int argc, char** argv) {
     }
   }
 
+  // Lane sashmodel1: stdout carries the answers only. What the kernel says of its own (the STEP writer: 「Statistics on
+  // Transfer」) went out between them, and a client that reads a line of JSON lost the connection: to stderr with all else.
+  std::ostream answers(std::cout.rdbuf());
+  struct Kept {
+    std::streambuf* was = std::cout.rdbuf(std::cerr.rdbuf());
+    ~Kept() { std::cout.rdbuf(was); }
+  } kept;
+
   if (mcp) {
-    // stdout carries protocol messages only; diagnostics go to stderr.
     sbr::api::McpServer server([&api](const std::string& request) { return api.execute(request); },
                                "sketchbrep-headless");
     std::string line;
     while (std::getline(std::cin, line)) {
       if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
-      if (const auto response = server.handle(line)) std::cout << *response << "\n" << std::flush;
+      if (const auto response = server.handle(line)) answers << *response << "\n" << std::flush;
     }
     return 0;
   }
@@ -139,7 +146,7 @@ int main(int argc, char** argv) {
     if (first == std::string::npos || line[first] == '#') continue;
     const std::string response = api.execute(line);
     failed = failed || !nlohmann::json::parse(response).value("ok", false);
-    std::cout << response << "\n" << std::flush;
+    answers << response << "\n" << std::flush;
   }
   if (!savePath.empty()) {
     if (const auto status = modeler.save(savePath); !status) {

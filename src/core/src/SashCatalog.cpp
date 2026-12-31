@@ -2,14 +2,19 @@
 #include "sbr/doc/SashCatalog.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
+#include <iterator>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <regex>
 #include <set>
+#include <thread>
 
 #include <nlohmann/json.hpp>
 
@@ -39,6 +44,17 @@ std::string str(const json& j, const char* key) {
 }
 double num(const json& j, const char* key, double none = -1) {
   return j.is_object() && j.contains(key) && j.at(key).is_number() ? j.at(key).get<double>() : none;
+}
+// A part of a record, or an empty one, without a copy of it.
+const json& arrayAt(const json& j, const char* key) {
+  static const json none = json::array();
+  const auto it = j.find(key);
+  return it != j.end() && it->is_array() ? *it : none;
+}
+const json& objectAt(const json& j, const char* key) {
+  static const json none = json::object();
+  const auto it = j.find(key);
+  return it != j.end() && it->is_object() ? *it : none;
 }
 std::string docAt(const std::vector<std::string>& docs, const json& j, const char* key) {
   if (!j.is_object() || !j.contains(key) || !j.at(key).is_number_integer()) return {};
@@ -72,7 +88,7 @@ SashFamily parseFamily(const json& j) {
   const bool interior = j.value("interior", false);
   std::vector<std::string> docs;
   for (const auto& d : j.value("documents", json::array())) docs.push_back(d.is_string() ? d.get<std::string>() : std::string());
-  const json frames = j.value("frames", json::object());
+  const json& frames = objectAt(j, "frames");
   for (const auto& [frame, rows] : frames.items()) {
     int row = 0;
     for (const auto& o : rows) {
@@ -86,7 +102,7 @@ SashFamily parseFamily(const json& j) {
       g.use = str(o, "use");
       g.spec = str(o, "spec");
       g.u = num(o, "U");
-      const json by = o.value("U_by_accessory", json::object());
+      const json& by = objectAt(o, "U_by_accessory");
       for (const auto& [column, value] : by.items()) {
         if (!value.is_number()) continue;
         // 「ガラス中央部の熱貫流率（以下）」 is the glass's centre U, not a condition of the window: not the opening's U.
@@ -105,18 +121,18 @@ SashFamily parseFamily(const json& j) {
     }
   }
   std::vector<SashFireSpec> fireSpecs;
-  for (const auto& e : j.value("fire_specs", json::array())) {
+  for (const auto& e : arrayAt(j, "fire_specs")) {
     SashFireSpec s;
     s.spec = str(e, "spec");
     s.certification = str(e, "certification");
     s.source = docAt(docs, e, "source");
     s.name = str(e, "name");
-    const json glass = e.value("glass", json::object());
+    const json& glass = objectAt(e, "glass");
     for (const auto& [k, v] : glass.items())
       if (v.is_string()) s.glass[k] = v.get<std::string>();
     fireSpecs.push_back(std::move(s));
   }
-  for (const auto& p : j.value("products", json::array())) {
+  for (const auto& p : arrayAt(j, "products")) {
     SashProduct q;
     q.id = str(p, "id");
     q.label = str(p, "label");
@@ -157,7 +173,7 @@ SashFamily parseFamily(const json& j) {
     }
     q.shown = p.value("shown", true);
     q.hiddenReason = str(p, "hidden_reason");
-    const json fire = p.value("fire", json::object());
+    const json& fire = objectAt(p, "fire");
     for (const auto& [grade, index] : fire.items())
       if (index.is_number_integer() && index.get<int>() >= 0 && index.get<int>() < static_cast<int>(fireSpecs.size())) {
         SashFireSpec s = fireSpecs[static_cast<std::size_t>(index.get<int>())];
@@ -250,13 +266,24 @@ const Loaded& loaded() {
         if (e.is_regular_file() && e.path().extension() == ".json") files.push_back(e.path());
       if (files.empty()) continue;
       std::sort(files.begin(), files.end());
-      for (const fs::path& f : files) {
-        std::ifstream in(f, std::ios::binary);
-        std::stringstream text;
-        text << in.rdbuf();
-        const json j = json::parse(text.str(), nullptr, false);
-        if (j.is_object() && j.contains("family")) out.families.push_back(parseFamily(j));
-      }
+      // Lane sashmodel1: a hundred files, read side by side (0.7 s of opening a house, one after another); kept in the files' order.
+      std::vector<std::optional<SashFamily>> read(files.size());
+      std::atomic<std::size_t> next{0};
+      const auto work = [&] {
+        for (std::size_t i = next++; i < files.size(); i = next++) {
+          std::ifstream in(files[i], std::ios::binary);
+          const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+          const json j = json::parse(text, nullptr, false);
+          if (j.is_object() && j.contains("family")) read[i] = parseFamily(j);
+        }
+      };
+      std::vector<std::future<void>> others;
+      const std::size_t hands = std::min<std::size_t>({8, files.size(), std::max(1u, std::thread::hardware_concurrency())});
+      for (std::size_t k = 1; k < hands; ++k) others.push_back(std::async(std::launch::async, work));
+      work();
+      for (auto& o : others) o.get();
+      for (auto& f : read)
+        if (f) out.families.push_back(std::move(*f));
       out.folder = folder.u8string();
       break;
     }

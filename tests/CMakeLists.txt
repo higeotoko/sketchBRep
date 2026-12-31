@@ -475,6 +475,23 @@ if(SBR_BUILD_TOOLS)
                    -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/mcp_session.jsonl
                    "-DEXPECT=\"protocolVersion\":\"2025-06-18\".*create_box.*\"isError\":false"
                    -P ${CMAKE_CURRENT_SOURCE_DIR}/RunWithInput.cmake)
+  # Lane sashmodel1: nothing but answers on stdout, whatever file is written (the STEP writer of the kernel talks).
+  foreach(server cli mcp)
+    if(TARGET sbr_${server})
+      if(server STREQUAL "cli")
+        set(way --mcp)
+      else()
+        set(way --headless)
+      endif()
+      add_test(NAME mcp_exports_quiet_${server}
+               COMMAND ${CMAKE_COMMAND} -DCOMMAND=$<TARGET_FILE:sbr_${server}>|${way}
+                       -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/mcp_exports.jsonl
+                       "-DEXPECT=\"id\":2,.*\"id\":3,.*\"id\":4,.*\"id\":5,.*\"id\":6,"
+                       "-DREJECT=^[^{]|\n[^{]|\"isError\":true"
+                       -P ${CMAKE_CURRENT_SOURCE_DIR}/RunWithInput.cmake)
+      set_tests_properties(mcp_exports_quiet_${server} PROPERTIES RESOURCE_LOCK mcp_exports_files)
+    endif()
+  endforeach()
   if(TARGET sbr_mcp)
     add_test(NAME mcp_headless
              COMMAND ${CMAKE_COMMAND} -DCOMMAND=$<TARGET_FILE:sbr_mcp>|--headless

@@ -113,6 +113,7 @@
 #include "sbr/Units.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
+#include "sbr/geom/StraightMesh.h"  // lane sashmodel1
 
 namespace sbr::app {
 
@@ -4532,8 +4533,16 @@ void Viewport::syncFittings() {
       TopoDS_Compound all;
       BRep_Builder builder;
       builder.MakeCompound(all);
-      for (const auto& s : solids) builder.Add(all, s.shape);
-      BRepMesh_IncrementalMesh(all, 0.5, Standard_False, 0.5, Standard_True);
+      std::set<const void*> plain;  // (made straight from their corners: the general mesher took 1.2 s on 例題E)
+      bool more = false;
+      for (const auto& s : solids) {
+        if (s.shape.IsNull() || !plain.insert(s.shape.TShape().get()).second) continue;
+        TopLoc_Location where;
+        const TopExp_Explorer first(s.shape, TopAbs_FACE);
+        if (first.More() && !BRep_Tool::Triangulation(TopoDS::Face(first.Current()), where).IsNull()) continue;  // a size met before
+        if (!geom::meshStraight(s.shape.Located(TopLoc_Location()), 0.5, 0.5)) builder.Add(all, s.shape), more = true;
+      }
+      if (more) BRepMesh_IncrementalMesh(all, 0.5, Standard_False, 0.5, Standard_True);
     }
     for (const std::string& wall : make) {
       WallFittings& kept = fittings_[wall];  // kept even without any: nothing to make next time
