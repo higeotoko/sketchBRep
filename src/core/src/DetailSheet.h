@@ -193,7 +193,8 @@ struct WindowPlace {
   std::vector<const OpeningRow*> same;  // every opening of an outer wall that opens the same way
 };
 std::optional<SashWay> sashWayHere(const Document& document, const Object& wall, const OpeningRow& row, const std::string& room);  // none: no sash
-const char* sashWayName(SashWay way, bool toFloor);
+std::optional<SashAsk> sashAskHere(const Document& document, const Object& wall, const OpeningRow& row, const std::string& room);  // lane sashshape2: with its leaves
+std::string sashWayName(const SashAsk& ask, const std::string& room = {});  // `room`: a solid door that is not the entrance's is not named so
 std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPlace& p);
 // Lane sashshape1 (InnerDoorDetail.cpp): the parts round an inner door, drawn in the section at its head or its foot (v from the
 // opening's edge) and in the plan at a jamb (u from the opening's edge, the wall to the left or the right).

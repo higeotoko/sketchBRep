@@ -47,6 +47,19 @@ struct SashSolidsAsk {
 };
 // The same ask gives the same shapes (shared: the screen meshes them once). Never null; empty when the size is too small.
 std::shared_ptr<const std::vector<SashPiece>> sashSolids(const SashSolidsAsk& ask);
+// Lane sashshape2: the front of the same sash, for the 建具表's drawing of it: each leaf (and the light over a 無目) and its pane as
+// they are seen, from the room or from outside, x to the right, 0 at the frame's left end on that side.
+struct SashFront {
+  struct Part {
+    int leaf = -1;         // as SashPiece's; -1: the pane in a FIX's own frame
+    double x0 = 0, x1 = 0, z0 = 0, z1 = 0;      // the leaf
+    double gx0 = 0, gx1 = 0, gz0 = 0, gz1 = 0;  // its pane (none: a flush door)
+    bool pane() const { return gx1 > gx0 && gz1 > gz0; }
+  };
+  std::vector<Part> parts;  // from left to right; the light last
+  std::optional<SashBar> bar;
+};
+SashFront sashFront(const SashSolidsAsk& ask, bool fromRoom);
 // The hardware of a door on one of its faces, in its usual form: x along the leaf, y square to it, z up; `face` the leaf's
 // face, `out` (1 or -1) which way of y is off it. The rose, its neck and the lever, which points `way` (1 or -1) along x.
 std::vector<TopoDS_Shape> leverHandle(double x, double z, double face, double out, double way);

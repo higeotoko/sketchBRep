@@ -13,6 +13,7 @@
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/OpeningSwing.h"  // lane drawreview6
 #include "sbr/doc/SashCatalog.h"
+#include "sbr/doc/SashSolids.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
@@ -133,8 +134,68 @@ struct Pen2 {
   }
 };
 
+// Lane sashshape2: the front of the sash as its section has it: the leaves, their panes, the 無目 and the light over it, seen from
+// the side the opening was cut from; how it opens as below. (`o`'s left edge and foot at 0, z0.)
+bool drawSashFront(Pen2& p, const json& f, const OpeningRow& o, const SashSolidsAsk& ask, bool fromRoom, double z0, double sp) {
+  const SashFront front = sashFront(ask, fromRoom);
+  if (front.parts.empty()) return false;
+  const double w = o.width, h = o.height, up = z0 - ask.holeFoot;
+  const auto xIn = [&](double x) { return std::clamp(x - ask.holeSide, 0.0, w); };
+  const auto zIn = [&](double z) { return std::clamp(up + z, z0, z0 + h); };
+  const auto rect = [&](double a0, double a1, double b0, double b1) {
+    const double x0 = xIn(a0), x1 = xIn(a1), y0 = zIn(b0), y1 = zIn(b1);
+    if (x1 - x0 > 1 && y1 - y0 > 1) p.box(x0, y0, x1, y1);
+  };
+  const auto sign = [&](double x, double z, double x2, double z2) { p.line(xIn(x), zIn(z), xIn(x2), zIn(z2)).dash = 3; };
+  const auto arrow = [&](double x, double mid, double way, double room) {
+    const double half = std::min(room * 0.3, 5.0 * sp), head = std::min(half, 1.6 * sp), c = xIn(x), z = zIn(mid);
+    p.line(c - way * half, z, c + way * half, z);
+    p.line(c + way * half, z, c + way * (half - head), z + head * 0.45);
+    p.line(c + way * half, z, c + way * (half - head), z - head * 0.45);
+  };
+  const auto fix = [&](const SashFront::Part& q) { p.word(xIn((q.x0 + q.x1) / 2), zIn((q.z0 + q.z1) / 2), "FIX", kWords, 1); };
+  if (front.bar)
+    for (const double z : {front.bar->low, front.bar->high}) p.line(0, zIn(z), w, zIn(z));
+  const auto hung = sashLeaves(ask.sash, ask.hingeLeft);
+  std::size_t moving = 0, n = 0;
+  for (const auto& q : front.parts) moving += q.leaf >= 0 && q.leaf != kSashLight;
+  for (const auto& q : front.parts) {
+    if (q.leaf >= 0) rect(q.x0, q.x1, q.z0, q.z1);
+    if (q.pane()) rect(q.gx0, q.gx1, q.gz0, q.gz1);
+    const double mid = (q.z0 + q.z1) / 2, wide = q.x1 - q.x0;
+    if (q.leaf == kSashLight) {
+      fix(q);
+      continue;
+    }
+    if (q.leaf < 0) {
+      if (o.sashWay.rfind("FIX", 0) == 0) fix(q);
+      continue;
+    }
+    const std::size_t at = n++;
+    if (ask.sash.way == SashWay::Awning) {
+      sign(q.x0, q.z0, (q.x0 + q.x1) / 2, q.z1), sign(q.x1, q.z0, (q.x0 + q.x1) / 2, q.z1);
+    } else if (ask.sash.way == SashWay::Sliding) {
+      if (ask.sash.set == SashSet::Halves) q.leaf == 0 ? fix(q) : arrow((q.x0 + q.x1) / 2, mid, f.value("slide", std::string("left")) == "right" ? 1 : -1, wide);
+      else if (moving == 2) arrow((q.x0 + q.x1) / 2, mid, at == 0 ? 1 : -1, wide);
+      else if (at == 1 || at == 2) arrow((q.x0 + q.x1) / 2, mid, at == 1 ? -1 : 1, wide);
+    } else if (!hung.empty() && static_cast<std::size_t>(q.leaf) < hung.size()) {
+      const bool left = (hung[static_cast<std::size_t>(q.leaf)].hinge == SashSide::Low) == fromRoom;  // hung on this side's left
+      if (ask.sash.set == SashSet::Folding) {
+        if (hung[static_cast<std::size_t>(q.leaf)].grip >= 0) {  // the free one of its leaves: the way they gather
+          int with = 0;
+          for (const auto& l : hung) with += l.hinge == hung[static_cast<std::size_t>(q.leaf)].hinge;
+          arrow(left ? q.x1 - wide * with / 2 : q.x0 + wide * with / 2, mid, left ? -1 : 1, wide * with);
+        }
+      } else {
+        const double hinge = left ? q.x0 : q.x1, free = left ? q.x1 : q.x0;
+        sign(free, q.z0, hinge, mid), sign(free, q.z1, hinge, mid);
+      }
+    }
+  }
+  return true;
+}
 // The leaves and the way they open, seen from the side the opening was cut from (as OpeningSymbols.cpp has left and right).
-void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double z0, double sp) {
+void drawLeaves(Pen2& p, const Document& document, const json& f, const OpeningRow& o, int panels, double z0, double sp) {
   const std::string type = f.value("type", std::string("none"));
   const double w = o.width, h = o.height, z1 = z0 + h;
   const bool door = o.kind == "door";
@@ -156,6 +217,10 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   }
   p.box(0, z0, w, z1, 0.35);
   if (type == "none" || w < 4 * kFrame || h < 4 * kFrame) return;
+  // Lane sashshape2: of an outer wall's window or door the front of the very sash the 3D shows.
+  if (const draw::SashAsked asked = draw::openingSash(document, o.host, o.openingId)) {
+    if (drawSashFront(p, f, o, *asked.ask, asked.fromRoom, z0, sp)) return;
+  }
   const double x0 = kFrame, x1 = w - kFrame, b = door && o.sill < 1.0 ? z0 : z0 + kFrame;
   double t = z1 - kFrame;
   p.line(x0, b, x0, t), p.line(x1, b, x1, t), p.line(x0, t, x1, t);
@@ -187,7 +252,8 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
     const double child = std::min(f.value("child", 300.0), w / 2 - 1.0), meet = hingeRight ? child : w - child;
     p.line(meet, b, meet, t), hung(meet, x0), hung(meet, x1);
   } else if (type == "folding" && f.value("fold", std::string()) == "both") {  // lane fittings1
-    for (const double at : {0.25, 0.5, 0.75}) p.line(x0 + (x1 - x0) * at, b, x0 + (x1 - x0) * at, t);
+    const int n = sashFolds(w, true);
+    for (int k = 1; k < n; ++k) p.line(x0 + (x1 - x0) * k / n, b, x0 + (x1 - x0) * k / n, t);
     arrow(x0 + (x1 - x0) * 0.25, -1, w / 2), arrow(x0 + (x1 - x0) * 0.75, 1, w / 2);
   } else if (type == "shutter") {
     const int n = f.value("form", std::string("roll")) == "overhead" ? 4 : std::max(2, static_cast<int>(std::lround((t - b) / 150.0)));
@@ -204,7 +270,8 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   } else if (type == "hatch") {
     p.line(x0, b, x1, t), p.line(x0, t, x1, b);
   } else if (type == "folding") {
-    p.line(w / 2, b, w / 2, t);
+    const int n = sashFolds(w, false);
+    for (int k = 1; k < n; ++k) p.line(x0 + (x1 - x0) * k / n, b, x0 + (x1 - x0) * k / n, t);
     arrow(w / 2, f.value("fold", std::string("left")) == "right" ? 1 : -1, w);
   } else if (type == "sliding_single") {
     arrow(w / 2, f.value("slide", std::string("left")) == "right" ? 1 : -1, w);
@@ -232,7 +299,7 @@ std::vector<Item> joineryFront(const Document& document, const OpeningRow& row, 
   for (const OpeningSash& s : openingSashes(document, row.host))
     if (s.openingId == row.openingId)
       if (const SashProduct* p = sashProduct(s.choice.product)) panels = p->panels;
-  drawLeaves(pen, fittingOf(document, row), row, panels, 0, scale);
+  drawLeaves(pen, document, fittingOf(document, row), row, panels, 0, scale);
   return out;
 }
 namespace {
@@ -299,7 +366,7 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
   page.line(0, -5.0 * sp, c.width, -5.0 * sp, 0, Pen::Text);
   const double left = (leftTier ? kTier * sp : 0.0) + std::max(2.0 * sp, (c.width - (leftTier ? 3 : 2) * kTier * sp - t.width) / 2), floor = -head - zoneTop;
   Pen2 at{c.items, left, floor};
-  drawLeaves(at, f, first, panels, z0, sp);
+  drawLeaves(at, document, f, first, panels, z0, sp);
   const auto up = [&](double za, double zb, double tier) {
     c.dims.push_back({gp_Pnt2d(left + t.width, floor + za), gp_Pnt2d(left + t.width, floor + zb), gp_Vec2d(tier * sp, 0), mm(zb - za)});
   };

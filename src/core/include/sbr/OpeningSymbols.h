@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -106,11 +107,19 @@ bool putSash(const doc::SashSolidsAsk& ask, const gp_Pnt& at, const gp_Vec& righ
 // How it is made for each use, and how deep its fin stands from the frame's room face.
 void sashFor(FittingUse use, doc::SashSolidsAsk& ask);
 constexpr double kSashFin = 52.0;
+// Lane sashshape2: what the 3D asks for the sash of an opening of an outer wall (null: it is not one the section tells, or it stands
+// at a bay window's front), for the drawings of its front. `fromRoom`: the opening was cut from the room's side.
+struct SashAsked {
+  std::shared_ptr<const doc::SashSolidsAsk> ask;
+  bool fromRoom = false;
+  explicit operator bool() const { return ask != nullptr; }
+};
+SashAsked openingSash(const doc::Document& document, const doc::ObjectId& host, const std::string& openingId);
 // Lane look3 (docs/lanes/look3.md): the drawings: a window or a sliding unit with a product of the sash
 // catalogue is given its frame between the catalogue's outer size W x H and its inner reference size w x h, its panes
 // without stiles (the catalogue gives no width of a sash's stile), and a sliding unit's meeting line (召合せ) where its
 // panes meet. Without a product: as before.
-// Lane sashmodel1 (docs/lanes/sashmodel1.md): the windows, 引違い and outward doors of an outer wall are put together from
+// Lane sashmodel1, sashshape2 (docs/lanes/sashmodel1.md): the windows and doors of an outer wall are put together from
 // the sash's section (SashSolids.h) instead; in their plain form for the drawings.
 // `holes`: given, the openings whose wall is to be shown with the frame's outline cut out (FrameHole.h) are told there, and
 // their frames are not made to cover the wall's strip beside them.

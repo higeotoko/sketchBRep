@@ -5,6 +5,7 @@
 #include <cmath>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <tuple>
 
@@ -142,10 +143,10 @@ TopoDS_Shape plate(double x0, double x1, double y0, double y1, double z0, double
 }
 // An upright pin.
 TopoDS_Shape pinOf(double x, double y, double r, double z0, double z1) { return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y, z0), gp_Dir(0, 0, 1)), r, z1 - z0).Shape(); }
-// The half disc of a クレセント, towards the other leaf (-x).
-TopoDS_Shape crescentRim(double c, double z, double y0, double y1) {
+// The half disc of a クレセント, towards the other leaf (-x; `turned`: +x).
+TopoDS_Shape crescentRim(double c, double z, double y0, double y1, bool turned) {
   constexpr double r = 24;
-  const gp_Pnt a(c, y0, z - r), m(c - r, y0, z), b(c, y0, z + r);
+  const gp_Pnt a(c, y0, turned ? z + r : z - r), m(turned ? c + r : c - r, y0, z), b(c, y0, turned ? z - r : z + r);
   BRepBuilderAPI_MakeWire wire(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(a, m, b).Value()).Edge(), BRepBuilderAPI_MakeEdge(b, a).Edge());
   BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, y0, 0), gp_Dir(0, 1, 0)), wire.Wire(), true);
   if (!face.IsDone()) return {};
@@ -172,8 +173,25 @@ namespace {
 struct Maker {
   const SashSolidsAsk& ask;
   SashSection level;
-  const SashSection upright;
+  SashSection upright;
   std::vector<SashPiece> out;
+
+  // Lane sashshape2: the upright section goes through one hung leaf, the level one through the leaves and not the light over
+  // them: the other leaves' rails are the same, and the light's stiles are its own level section's.
+  void otherLeaves() {
+    std::set<int> has;
+    for (const SashProfile& p : upright.profiles) has.insert(p.leaf);
+    if (ask.sash.set == SashSet::Pair || ask.sash.set == SashSet::Folding) {
+      const std::vector<SashProfile> made = upright.profiles;
+      for (const SashLeafPlace& l : sashLeaves(ask.sash))
+        if (!has.count(l.leaf))
+          for (SashProfile p : made)
+            if (p.leaf == 0) p.leaf = l.leaf, upright.profiles.push_back(std::move(p));
+    }
+    if (ask.sash.transom > 0)
+      for (SashProfile& p : sashLightSection(ask.sash).profiles)
+        if (p.leaf == kSashLight) level.profiles.push_back(std::move(p));
+  }
 
   // 上げ下げ: the level section goes through the lower leaf only. The upper one's stiles are the same, on its own track.
   void upperLeaf() {
@@ -202,6 +220,16 @@ struct Maker {
   // own seen face is (the metal's outside face, the resin's room face).
   // (The stiles' beads stand between the rails, and stop none of them.)
   double reach(const SashProfile& p, SashSide side) const {
+    const auto stands = [&](const SashProfile& q) {  // which of its leaf's two stiles a meeting one is
+      Box2 all;
+      for (const SashProfile& r : level.profiles)
+        if (r.leaf == q.leaf && (r.role == SashRole::Leaf || r.role == SashRole::Bead)) {
+          const Box2 b = boxOf(r.outline);
+          all.a0 = std::min(all.a0, b.a0), all.a1 = std::max(all.a1, b.a1);
+        }
+      const Box2 b = boxOf(q.outline);
+      return b.a0 + b.a1 < all.a0 + all.a1 ? SashSide::Low : SashSide::High;
+    };
     const auto stops = [&](const SashProfile& q) { return q.role != SashRole::Bead && mates(p, q); };
     const bool beads = std::none_of(level.profiles.begin(), level.profiles.end(), stops);
     const Box2 mine = boxOf(p.outline);
@@ -213,12 +241,8 @@ struct Maker {
       if (!mates(p, q) && !frameRail) continue;
       const bool here = q.side == side || (p.leaf >= 0 && q.side == SashSide::Middle);
       if (!here) continue;
-      // Of a sliding leaf, one of its two stiles is the meeting one: on which side of the leaf it stands tells which.
       const Box2 b = boxOf(q.outline);
-      if (q.side == SashSide::Middle) {
-        const bool otherIsLow = std::any_of(level.profiles.begin(), level.profiles.end(), [&](const SashProfile& r) { return r.leaf == p.leaf && r.side == SashSide::Low && r.role == SashRole::Leaf; });
-        if (otherIsLow != (side == SashSide::High)) continue;
-      }
+      if (q.side == SashSide::Middle && stands(q) != side) continue;
       const double in = side == SashSide::Low ? b.a1 : level.span - b.a0;
       any = std::max(any, in);
       for (const gp_Pnt2d& v : q.outline)
@@ -296,8 +320,8 @@ struct Maker {
       for (const SashProfile& p : (ofUpright ? upright : level).profiles) {
         if (p.role == SashRole::Glass || p.role == SashRole::Trim) continue;
         const double size = std::abs(areaOf(p.outline));
-        if (ask.form != SashForm::Whole && (p.role == SashRole::Gasket || p.role == SashRole::Spacer || p.role == SashRole::Other || p.material == SashMaterial::Foam || size < 40.0)) continue;
-        if (p.role == SashRole::Leaf && ask.sash.way == SashWay::EntranceDoor) continue;  // the leaf of itself (slab)
+        if (ask.form != SashForm::Whole && (p.role == SashRole::Gasket || p.role == SashRole::Spacer || (p.role == SashRole::Other && p.material != SashMaterial::Aluminium) || p.material == SashMaterial::Foam || size < 40.0)) continue;
+        if (p.role == SashRole::Leaf && ask.sash.way == SashWay::EntranceDoor && p.leaf != kSashLight) continue;  // the leaf of itself (slab)
         if (ofUpright) {
           put(p, true, reach(p, SashSide::Low), level.span - reach(p, SashSide::High));
         } else {
@@ -350,17 +374,22 @@ struct Maker {
   void slab() {
     if (ask.sash.way != SashWay::EntranceDoor) return;
     // The skins, the frame round the edge and the core as one body.
-    const auto leafOf = [](const SashSection& s) {
+    std::set<int> leaves;
+    for (const SashProfile& p : level.profiles)
+      if (p.role == SashRole::Leaf && p.leaf != kSashLight) leaves.insert(p.leaf);
+    for (const int leaf : leaves) {
+    const auto leafOf = [&](const SashSection& s) {
       Box2 b;
       for (const SashProfile& p : s.profiles)
-        if (p.role == SashRole::Leaf) {
+        if (p.role == SashRole::Leaf && p.leaf == leaf) {
           const Box2 q = boxOf(p.outline);
           b.a0 = std::min(b.a0, q.a0), b.a1 = std::max(b.a1, q.a1), b.d0 = std::min(b.d0, q.d0), b.d1 = std::max(b.d1, q.d1);
         }
       return b;
     };
     const Box2 x = leafOf(level), z = leafOf(upright);
-    if (x.a1 > x.a0 && z.a1 > z.a0) out.push_back({SashRole::Leaf, SashMaterial::Steel, 0, SashFitment::None, block(x.a0, x.a1, x.d0, x.d1, z.a0, z.a1)});
+    if (x.a1 > x.a0 && z.a1 > z.a0) out.push_back({SashRole::Leaf, SashMaterial::Steel, leaf, SashFitment::None, block(x.a0, x.a1, x.d0, x.d1, z.a0, z.a1)});
+    }
   }
   // The 額縁: four boards mitred at the corners; at a floor three, their feet on it.
   void trim() {
@@ -438,10 +467,15 @@ struct Maker {
   std::vector<SashPiece> small() const {
     std::vector<SashPiece> all;
     const double w = level.span, h = upright.span, d = level.depth;
-    const std::vector<double> at = ask.sash.way != SashWay::Sliding ? std::vector<double>{0, w} : ask.panels == 4 ? std::vector<double>{0, w / 4, w / 2, w * 3 / 4, w} : std::vector<double>{0, w / 2, w};
+    std::vector<double> at{0, w};
+    if (ask.sash.way == SashWay::Sliding && ask.panels == 4) at = {0, w / 4, w / 2, w * 3 / 4, w};
+    else if (const auto meets = sashMeets(ask.sash); !meets.empty()) at.insert(at.begin() + 1, meets.begin(), meets.end());
+    const auto bar = sashBar(ask.sash);
+    const double top = bar ? (bar->low + bar->high) / 2 : h;
     for (std::size_t k = 0; k + 1 < at.size(); ++k)
       all.push_back({ask.sash.way == SashWay::EntranceDoor ? SashRole::Leaf : SashRole::Glass, ask.sash.way == SashWay::EntranceDoor ? SashMaterial::Steel : SashMaterial::Glass, static_cast<int>(k),
-                     SashFitment::None, block(at[k], at[k + 1], 0, d, 0, h)});
+                     SashFitment::None, block(at[k], at[k + 1], 0, d, 0, top)});
+    if (bar) all.push_back({SashRole::Glass, SashMaterial::Glass, kSashLight, SashFitment::None, block(0, w, 0, d, top, h)});
     if (ask.sash.way == SashWay::Hung) {
       all.clear();
       for (const double z : {0.0, h / 2}) all.push_back({SashRole::Glass, SashMaterial::Glass, z > 0 ? 0 : 1, SashFitment::None, block(0, w, 0, d, z, z + h / 2)});
@@ -473,14 +507,20 @@ struct Maker {
     };
     const double x0 = side(level, SashSide::Low, ask.holeSide, false, 0, h), x1 = w - side(level, SashSide::High, ask.holeSide, false, 0, h);
     const double z0 = side(upright, SashSide::Low, ask.holeFoot, true, x0, x1), z1 = h - side(upright, SashSide::High, ask.holeHead, true, x0, x1);
+    const auto bar = sashBar(ask.sash);
+    if (bar) out.push_back({SashRole::Frame, SashMaterial::Aluminium, -1, SashFitment::None, block(x0, x1, 0, d, bar->low, bar->high)});
     const auto board = [&](int leaf, const LeafBox& l, double from, double to) {
       from = std::max(from, x0), to = std::min(to, x1);
-      const double low = std::max(l.z0, z0), high = std::min(l.z1, z1);
+      const bool light = leaf == kSashLight;
+      const double low = std::max(l.z0, bar && light ? bar->high : z0), high = std::min(l.z1, bar && !light ? bar->low : z1);
       if (to - from > 1.0 && high - low > 1.0)
-        out.push_back({SashRole::Leaf, ask.sash.way == SashWay::EntranceDoor ? SashMaterial::Steel : SashMaterial::Aluminium, leaf, SashFitment::None, block(from, to, l.room, l.outside, low, high)});
+        out.push_back({SashRole::Leaf, ask.sash.way == SashWay::EntranceDoor && !light ? SashMaterial::Steel : SashMaterial::Aluminium, leaf, SashFitment::None, block(from, to, l.room, l.outside, low, high)});
     };
     bool any = false;
-    for (const int leaf : {0, 1}) {
+    std::set<int> leaves;
+    for (const SashProfile& p : level.profiles)
+      if (p.leaf >= 0) leaves.insert(p.leaf);
+    for (const int leaf : leaves) {
       const LeafBox l = leafBox(leaf);
       if (!l.ok()) continue;
       any = true;
@@ -495,17 +535,34 @@ struct Maker {
     return ask.form == SashForm::Exchange ? block(x0, x1, y0, y1, z0, z1) : doc::plate(x0, x1, y0, y1, z0, z1, r);
   }
   // クレセント: the base with its round ends, the drum on it, the crescent's rim turned to the other leaf, the lever up.
-  void crescent(double c, double room, double z) {
+  void crescent(double c, double room, double z, bool turned = false) {
     fitment(SashFitment::Crescent, 1, plate(c - 11, c + 11, room - 6, room, z - 40, z + 40, 11));
     fitment(SashFitment::Crescent, 1, plate(c - 15, c + 15, room - 14, room - 6, z - 15, z + 15, 15));
     if (ask.form == SashForm::Exchange) return;
-    fitment(SashFitment::Crescent, 1, crescentRim(c, z, room - 12, room - 8));
+    fitment(SashFitment::Crescent, 1, crescentRim(c, z, room - 12, room - 8, turned));
     fitment(SashFitment::Crescent, 1, plate(c - 7, c + 7, room - 22, room - 14, z - 8, z + 58, 7));
   }
   // 引手: a rim with round ends about its hollow, and the hollow's bottom.
   void pull(double c, double room, double z, double half, int leaf) {
     if (ask.form == SashForm::Exchange) return;
     for (const TopoDS_Shape& s : fingerPull(c, z, room, -1.0, half)) fitment(SashFitment::Pull, leaf, s);
+  }
+  // A window's lever on the free stile.
+  void lever(double c, const LeafBox& l, int leaf = 0) {
+    const double z = l.z0 + std::min((l.z1 - l.z0) / 2, 500.0);
+    fitment(SashFitment::Handle, leaf, plate(c - 11, c + 11, l.room - 8, l.room, z - 45, z + 45, 11));
+    fitment(SashFitment::Handle, leaf, plate(c - 7, c + 7, l.room - 24, l.room - 8, z - 7, z + 7, 7));
+    fitment(SashFitment::Handle, leaf, plate(c - 8, c + 8, l.room - 34, l.room - 24, z - 95, z + 8, 8));
+  }
+  // 丁番: three pins at the leaf's hung edge, off the face it opens to (of a 折れ戸 in turn off the one and the other).
+  void hinges(const SashLeafPlace& at, const LeafBox& l) {
+    const bool low = at.hinge == SashSide::Low, jamb = low ? at.leaf == 0 : at.hi > level.span - 60.0;
+    const double edge = low ? at.lo : at.hi, off = jamb ? (at.pinsAtRoom ? 7.0 : -6.0) : -2.0;  // between two leaves on the joint
+    const double x = edge + (low ? off : -off), y = at.pinsAtRoom ? l.room - 8.0 : l.outside + 8.0;
+    for (const double z : {l.z0 + 200.0, (l.z0 + l.z1) / 2, l.z1 - 200.0}) {
+      if (z < l.z0 + 60.0 || z > l.z1 - 60.0) continue;
+      fitment(SashFitment::Handle, at.leaf, ask.form == SashForm::Exchange ? block(x - 6.5, x + 6.5, y - 6.5, y + 6.5, z - 50, z + 50) : pinOf(x, y, 6.5, z - 50, z + 50));
+    }
   }
   // The hardware: what is there, in its usual form (their sizes are no product's).
   void hardware() {
@@ -514,17 +571,19 @@ struct Maker {
       const LeafBox outer = leafBox(0), inner = leafBox(1);
       if (!outer.ok() || !inner.ok()) return;
       // クレセント: on the inner leaf's meeting stile, in the middle of its height (within reach on a tall one).
-      const double c = inner.x0 + 17.0, z = ask.sash.toFloor ? std::min((inner.z0 + inner.z1) / 2, inner.z0 + 950.0) : (inner.z0 + inner.z1) / 2;
+      const bool low = ask.sash.set == SashSet::Halves && ask.sash.active == SashSide::Low;  // the inner one at the left: turned over
+      const double c = low ? inner.x1 - 17.0 : inner.x0 + 17.0, z = ask.sash.toFloor ? std::min((inner.z0 + inner.z1) / 2, inner.z0 + 950.0) : (inner.z0 + inner.z1) / 2;
       if (inner.z1 - inner.z0 > 260.0) {
-        crescent(c, inner.room, z);
+        crescent(c, inner.room, z, low);
         // The catch (受け) on the outer leaf's stile, where the crescent's edge comes in from the room.
-        fitment(SashFitment::Crescent, 0, plate(inner.x0 - 13, inner.x0 - 3, outer.room - 4, outer.room, z - 32, z + 32, 0));
-        fitment(SashFitment::Crescent, 0, plate(inner.x0 - 9, inner.x0 - 5, inner.room + 6, outer.room - 4, z - 14, z + 14, 0));
+        const double at = low ? inner.x1 + 8 : inner.x0 - 8;
+        fitment(SashFitment::Crescent, 0, plate(at - 5, at + 5, outer.room - 4, outer.room, z - 32, z + 32, 0));
+        fitment(SashFitment::Crescent, 0, plate(at + (low ? -3 : -1), at + (low ? 1 : 3), inner.room + 6, outer.room - 4, z - 14, z + 14, 0));
       }
-      // 引手: on both leaves' outer stiles, on the room's side of each.
+      // 引手: on both leaves' outer stiles, on the room's side of each; of a 片引き on the one that slides.
       const double half = std::min(60.0, (inner.z1 - inner.z0) / 6);
-      pull(inner.x1 - 19, inner.room, z, half, 1);
-      pull(outer.x0 + 19, outer.room, z, half, 0);
+      pull(low ? inner.x0 + 19 : inner.x1 - 19, inner.room, z, half, 1);
+      if (ask.sash.set != SashSet::Halves) pull(outer.x0 + 19, outer.room, z, half, 0);
     } else if (way == SashWay::Hung) {
       const LeafBox low = leafBox(1);
       if (!low.ok()) return;
@@ -532,15 +591,19 @@ struct Maker {
       fitment(SashFitment::Crescent, 1, plate(c - 34, c + 34, low.room - 5, low.room, low.z1 - 28, low.z1 - 6, 11));
       fitment(SashFitment::Crescent, 1, plate(c - 11, c + 11, low.room - 13, low.room - 5, low.z1 - 28, low.z1 - 6, 11));
       fitment(SashFitment::Crescent, 1, plate(c - 6, c + 44, low.room - 20, low.room - 13, low.z1 - 22, low.z1 - 12, 5));
+    } else if (way == SashWay::Casement && ask.sash.set != SashSet::Usual) {
+      for (const SashLeafPlace& at : sashLeaves(ask.sash)) {
+        const LeafBox l = leafBox(at.leaf);
+        if (!l.ok()) continue;
+        if (ask.sash.set == SashSet::Folding) hinges(at, l);
+        if (at.grip >= 0) lever(at.grip, l, at.leaf);
+      }
     } else if (way == SashWay::Casement || way == SashWay::Awning) {
       const LeafBox l = leafBox(0);
       if (!l.ok()) return;
       // On the frame's room side: a lever by the free stile, or at the foot of an awning.
       if (way == SashWay::Casement) {
-        const double c = ask.hingeLeft ? l.x1 - 18 : l.x0 + 18, z = l.z0 + std::min((l.z1 - l.z0) / 2, 500.0);
-        fitment(SashFitment::Handle, 0, plate(c - 11, c + 11, l.room - 8, l.room, z - 45, z + 45, 11));
-        fitment(SashFitment::Handle, 0, plate(c - 7, c + 7, l.room - 24, l.room - 8, z - 7, z + 7, 7));
-        fitment(SashFitment::Handle, 0, plate(c - 8, c + 8, l.room - 34, l.room - 24, z - 95, z + 8, 8));
+        lever(ask.hingeLeft ? l.x1 - 18 : l.x0 + 18, l);
       } else {
         const double c = (l.x0 + l.x1) / 2, z = l.z0 + 18;
         fitment(SashFitment::Handle, 0, plate(c - 45, c + 45, l.room - 8, l.room, z - 11, z + 11, 11));
@@ -548,28 +611,30 @@ struct Maker {
         fitment(SashFitment::Handle, 0, plate(c - 8, c + 87, l.room - 34, l.room - 24, z - 8, z + 8, 8));
       }
     } else if (way == SashWay::GlassDoor || way == SashWay::EntranceDoor) {
-      const LeafBox l = leafBox(0);
-      if (!l.ok() || l.z1 < 1100.0) return;
-      const double way2 = ask.hingeLeft ? -1.0 : 1.0, inset = sashGripInset(way), c = ask.hingeLeft ? level.span - inset : inset;
-      const double z = std::clamp(ask.grip, 300.0, l.z1 - 400.0);
       const auto span = [](double a, double b) { return std::pair{std::min(a, b), std::max(a, b)}; };
-      // 丁番, at the other side: the pin outside of the leaf's edge.
-      const double pin = ask.hingeLeft ? 10.0 : level.span - 10.0;
-      for (const double at : {l.z0 + 200.0, (l.z0 + l.z1) / 2, l.z1 - 200.0})
-        fitment(SashFitment::Handle, 0, ask.form == SashForm::Exchange ? block(pin - 6.5, pin + 6.5, l.outside + 1.5, l.outside + 14.5, at - 50, at + 50)
-                                                                      : pinOf(pin, l.outside + 8.0, 6.5, at - 50, at + 50));
+      for (const SashLeafPlace& place : sashLeaves(ask.sash, ask.hingeLeft)) {
+      const LeafBox l = leafBox(place.leaf);
+      if (!l.ok() || l.z1 < 1100.0) continue;
+      hinges(place, l);
+      if (place.grip < 0) continue;
+      const double way2 = place.hinge == SashSide::Low ? -1.0 : 1.0, c = place.grip;
+      const double z = std::clamp(ask.grip, 300.0, l.z1 - 400.0);
+      if (ask.sash.set == SashSet::Folding) {  // its stiles are too narrow for a lever: a pull in the room
+        pull(c, l.room, z, 60.0, place.leaf);
+        continue;
+      }
       for (const bool room : {true, false}) {
         const double at = room ? l.room : l.outside, s = room ? -1.0 : 1.0;
         if (way == SashWay::EntranceDoor) {  // a bar on both sides, the lock over it (outside its cylinder, in the room the turn)
           const auto [g0, g1] = span(at + s * 26, at + s * 46);
           const auto [n0, n1] = span(at, at + s * 26);
-          fitment(SashFitment::Handle, 0, plate(c - 13, c + 13, g0, g1, z - 170, z + 170, 13));
-          for (const double e : {z - 140, z + 140}) fitment(SashFitment::Handle, 0, plate(c - 6, c + 6, n0, n1, e - 6, e + 6, 6));
+          fitment(SashFitment::Handle, place.leaf, plate(c - 13, c + 13, g0, g1, z - 170, z + 170, 13));
+          for (const double e : {z - 140, z + 140}) fitment(SashFitment::Handle, place.leaf, plate(c - 6, c + 6, n0, n1, e - 6, e + 6, 6));
           const auto [k0, k1] = span(at, at + s * 6);
-          fitment(SashFitment::Handle, 0, plate(c - 22, c + 22, k0, k1, z + 248, z + 292, 22));
+          fitment(SashFitment::Handle, place.leaf, plate(c - 22, c + 22, k0, k1, z + 248, z + 292, 22));
           if (room) {
             const auto [t0, t1] = span(at + s * 6, at + s * 24);
-            fitment(SashFitment::Handle, 0, plate(c - 5, c + 5, t0, t1, z + 254, z + 286, 5));
+            fitment(SashFitment::Handle, place.leaf, plate(c - 5, c + 5, t0, t1, z + 254, z + 286, 5));
           }
           continue;
         }
@@ -577,10 +642,11 @@ struct Maker {
           const auto [r0, r1] = span(at, at + s * 42);
           const auto [l0, l1] = span(at + s * 42, at + s * 56);
           const auto [h0, h1] = span(c - way2 * 10, c + way2 * 118);
-          fitment(SashFitment::Handle, 0, block(c - 18, c + 18, r0, r1, z - 18, z + 18)), fitment(SashFitment::Handle, 0, block(h0, h1, l0, l1, z - 10, z + 10));
+          fitment(SashFitment::Handle, place.leaf, block(c - 18, c + 18, r0, r1, z - 18, z + 18)), fitment(SashFitment::Handle, place.leaf, block(h0, h1, l0, l1, z - 10, z + 10));
           continue;
         }
-        for (const TopoDS_Shape& h : leverHandle(c, z, at, s, way2)) fitment(SashFitment::Handle, 0, h);
+        for (const TopoDS_Shape& h : leverHandle(c, z, at, s, way2)) fitment(SashFitment::Handle, place.leaf, h);
+      }
       }
     }
   }
@@ -588,24 +654,27 @@ struct Maker {
 
 // 4 枚建て: the frame of the whole; the leaves of a 引違い of half the width, the inner one's outer stile at the middle, and
 // the same turned over.
-void fourLeaves(const SashSolidsAsk& ask, std::vector<SashPiece>& out) {
+SashSolidsAsk halfOf(const SashSolidsAsk& ask) {
   SashSolidsAsk half = ask;
-  const auto leaves = [&](double wide) {
-    half.sash.W = wide;
-    Maker m{half, sashSection(half.sash, false), sashSection(half.sash, true), {}};
-    m.members(), m.panes();
-    if (half.form == SashForm::Outer || half.form == SashForm::Exchange) m.hardware();
-    return std::pair{std::move(m.out), m.leafBox(1)};
-  };
-  const double first = ask.sash.W / 2 + 60.0;
-  const Maker::LeafBox inner = leaves(first).second;
-  if (!inner.ok()) return;
-  const std::vector<SashPiece> made = leaves(ask.sash.W / 2 + first - inner.x1 - 1.0).first;
-  out.erase(std::remove_if(out.begin(), out.end(), [](const SashPiece& p) { return p.leaf >= 0; }), out.end());
+  half.sash.W = ask.sash.W / 2 + 60.0;
+  Maker m{half, sashSection(half.sash, false), sashSection(half.sash, true), {}};
+  m.otherLeaves();
+  const Maker::LeafBox inner = m.leafBox(1);
+  half.sash.W = inner.ok() ? ask.sash.W / 2 + half.sash.W - inner.x1 - 1.0 : 0.0;
+  return half;
+}
+void fourLeaves(const SashSolidsAsk& ask, std::vector<SashPiece>& out) {
+  const SashSolidsAsk half = halfOf(ask);
+  if (!(half.sash.W > 0)) return;
+  Maker m{half, sashSection(half.sash, false), sashSection(half.sash, true), {}};
+  m.otherLeaves(), m.members(), m.panes();
+  if (half.form == SashForm::Outer || half.form == SashForm::Exchange) m.hardware();
+  const std::vector<SashPiece>& made = m.out;
+  out.erase(std::remove_if(out.begin(), out.end(), [](const SashPiece& p) { return p.leaf >= 0 && p.leaf != kSashLight; }), out.end());
   gp_Trsf over;
   over.SetMirror(gp_Ax2(gp_Pnt(ask.sash.W / 2, 0, 0), gp_Dir(1, 0, 0)));
   for (const SashPiece& p : made) {
-    if (p.leaf < 0 || p.shape.IsNull()) continue;
+    if (p.leaf < 0 || p.leaf == kSashLight || p.shape.IsNull()) continue;
     out.push_back(p);
     SashPiece other = p;
     other.leaf = 3 - p.leaf;
@@ -622,9 +691,82 @@ std::string keyOf(const SashSolidsAsk& a) {
   k += "/";
   for (const double g : a.sash.gaps) number(g);
   number(a.panels), number(a.grip);
+  number(static_cast<int>(a.sash.set)), number(a.sash.inward), number(a.sash.meet), number(static_cast<int>(a.sash.active)), number(a.sash.folds), number(a.sash.transom);
   return k + "/" + a.sash.family + "/" + a.sash.frame + "/" + a.sash.use;
 }
 }  // namespace
+
+SashFront sashFront(const SashSolidsAsk& ask, bool fromRoom) {
+  SashFront front;
+  if (!(ask.sash.W > 200.0 && ask.sash.H > 200.0) || !sashFits(ask.sash)) return front;
+  const bool four = ask.sash.way == SashWay::Sliding && ask.panels == 4;
+  const SashSolidsAsk half = four ? halfOf(ask) : ask;
+  if (!(half.sash.W > 0)) return front;
+  Maker m{half, sashSection(half.sash, false), sashSection(half.sash, true), {}};
+  m.otherLeaves(), m.upperLeaf();
+  front.bar = sashBar(ask.sash);
+  // The pane as it is seen: between the mouths of its pocket.
+  const auto seen = [&](const SashSection& s, int leaf) {
+    double a0 = 1e9, a1 = -1e9;
+    for (const SashProfile& p : s.profiles)
+      if (p.leaf == leaf && p.role == SashRole::Glass) {
+        const Box2 b = boxOf(p.outline);
+        a0 = std::min(a0, b.a0), a1 = std::max(a1, b.a1);
+      }
+    const double g0 = a0, g1 = a1;
+    for (const SashProfile& p : s.profiles)
+      if (p.leaf == leaf && p.role == SashRole::Bead) {
+        const Box2 b = boxOf(p.outline);
+        if (std::abs(b.a1 - g0) < 20.0) a0 = std::max(a0, b.a1);
+        if (std::abs(b.a0 - g1) < 20.0) a1 = std::min(a1, b.a0);
+      }
+    return std::pair{a0, a1};
+  };
+  std::set<int> leaves;
+  for (const SashProfile& p : m.level.profiles)
+    if (p.leaf >= 0 || p.role == SashRole::Glass) leaves.insert(p.leaf);
+  for (const int leaf : leaves) {
+    SashFront::Part p;
+    p.leaf = leaf;
+    std::tie(p.gx0, p.gx1) = seen(m.level, leaf), std::tie(p.gz0, p.gz1) = seen(m.upright, leaf);
+    const Maker::LeafBox l = m.leafBox(leaf);
+    if (leaf >= 0 && !l.ok()) continue;
+    if (leaf < 0) p.x0 = p.gx0, p.x1 = p.gx1, p.z0 = p.gz0, p.z1 = p.gz1;
+    else p.x0 = l.x0, p.x1 = l.x1, p.z0 = l.z0, p.z1 = l.z1;
+    front.parts.push_back(p);
+  }
+  // Of two leaves in two tracks the one behind ends where the nearer begins.
+  if (ask.sash.way == SashWay::Sliding || ask.sash.way == SashWay::Hung) {
+    SashFront::Part *outer = nullptr, *inner = nullptr;
+    for (SashFront::Part& p : front.parts) {
+      if (p.leaf == 0) outer = &p;
+      if (p.leaf == 1) inner = &p;
+    }
+    if (outer && inner) {
+      SashFront::Part &back = fromRoom ? *outer : *inner, &near = fromRoom ? *inner : *outer;
+      if (ask.sash.way == SashWay::Hung) (back.z0 < near.z0 ? back.z1 : back.z0) = back.z0 < near.z0 ? near.z0 : near.z1;
+      else (back.x0 < near.x0 ? back.x1 : back.x0) = back.x0 < near.x0 ? near.x0 : near.x1;
+    }
+  }
+  if (four) {
+    const std::vector<SashFront::Part> left = front.parts;
+    for (SashFront::Part p : left) {
+      std::tie(p.x0, p.x1, p.gx0, p.gx1) = std::tuple{ask.sash.W - p.x1, ask.sash.W - p.x0, ask.sash.W - p.gx1, ask.sash.W - p.gx0};
+      p.leaf = 3 - p.leaf, front.parts.push_back(p);
+    }
+    front.parts.erase(std::remove_if(front.parts.begin(), front.parts.end(), [](const SashFront::Part& p) { return p.leaf < 0 || p.leaf >= 4; }), front.parts.end());
+    if (front.bar)
+      for (const SashFront::Part& p : left)
+        if (p.leaf == kSashLight) {  // the light is of the whole width
+          front.parts.push_back(p);
+          front.parts.back().x1 = ask.sash.W - p.x0, front.parts.back().gx1 = ask.sash.W - p.gx0;
+        }
+  }
+  if (!fromRoom)
+    for (SashFront::Part& p : front.parts) std::tie(p.x0, p.x1, p.gx0, p.gx1) = std::tuple{ask.sash.W - p.x1, ask.sash.W - p.x0, ask.sash.W - p.gx1, ask.sash.W - p.gx0};
+  std::stable_sort(front.parts.begin(), front.parts.end(), [](const auto& a, const auto& b) { return (a.leaf == kSashLight) != (b.leaf == kSashLight) ? b.leaf == kSashLight : a.x0 < b.x0; });
+  return front;
+}
 
 std::shared_ptr<const std::vector<SashPiece>> sashSolids(const SashSolidsAsk& ask) {
   static std::mutex lock;
@@ -633,8 +775,9 @@ std::shared_ptr<const std::vector<SashPiece>> sashSolids(const SashSolidsAsk& as
   const std::lock_guard<std::mutex> hold(lock);
   if (const auto it = made.find(key); it != made.end()) return it->second;
   auto pieces = std::make_shared<std::vector<SashPiece>>();
-  if (ask.sash.W > 200.0 && ask.sash.H > 200.0) {
+  if (ask.sash.W > 200.0 && ask.sash.H > 200.0 && sashFits(ask.sash)) {
     Maker m{ask, sashSection(ask.sash, false), sashSection(ask.sash, true), {}};
+    m.otherLeaves();
     if (ask.form == SashForm::Small) {
       *pieces = m.small();
       return made.emplace(key, std::move(pieces)).first->second;

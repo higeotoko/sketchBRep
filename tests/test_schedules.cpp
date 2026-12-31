@@ -2660,7 +2660,7 @@ TEST(DoorsInPlan, ChosenByAPointAndTheNewKinds) {
   ok("set_opening_fittings", {{"host", wall}, {"openings", {1}}, {"fitting", {{"type", "sliding_double"}}}});
   EXPECT_FALSE(json::parse(api.execute(json{{"command", "point_opening_fitting"}, {"args", {{"host", wall}, {"opening", 1}, {"point", {2000, -600}}}}}.dump()))
                    .value("ok", true));
-  // 親子開き: two arcs (parent 600, child 300), two leaves; 折れ戸: lines, four panels.
+  // 親子開き: two arcs (parent 600, child 300), two leaves; 折れ戸: lines, two leaves folding to one side (docs/lanes/sashshape2.md).
   auto symbols = [&] { return sbr::draw::openingSymbols(modeler.document(), {1000.0, nullptr}).size(); };
   auto leaves = [&] {
     int n = 0;
@@ -2678,7 +2678,7 @@ TEST(DoorsInPlan, ChosenByAPointAndTheNewKinds) {
                    .value("ok", true));
   ok("set_opening_fittings", {{"host", wall}, {"openings", {1}}, {"fitting", {{"type", "folding"}}}});
   EXPECT_EQ(symbols(), 3u);  // the closed line and the zigzag
-  EXPECT_EQ(leaves(), 4);
+  EXPECT_EQ(leaves(), 2);
   EXPECT_EQ(point(2400, 600)["swing"], "in");
 }
 
