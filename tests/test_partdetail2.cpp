@@ -372,7 +372,7 @@ TEST_F(PartDetail2, ThePackingUnderTheSill) {
     EXPECT_TRUE(has(words(*find(kStep)), want)) << words(*find(kStep));
     const auto* d = find("部分詳細図（土台まわり）");
     ASSERT_TRUE(d);
-    const auto named = [&](const std::string& what) { return std::any_of(d->view.members.begin(), d->view.members.end(), [&](const auto& x) { return x.text == what; }); };
+    const auto named = [&](const std::string& what) { return std::any_of(d->view.items.begin(), d->view.items.end(), [&](const auto& x) { return x.kind == draw::Item::Kind::Text && x.text == what; }); };
     EXPECT_TRUE(named(want));
     const auto sections = kanabakariDrawings(m.document());  // the 矩計図
     ASSERT_FALSE(sections.empty());

@@ -78,7 +78,10 @@ json counts(const std::vector<doc::StandardOpen>& open) {
 json list(const doc::Document& document, const json& args) {
   const auto set = setOf(document, args);
   const auto open = doc::standardOpenInputs(document, set);
-  return {{"open", listJson(open)}, {"counts", counts(open)}, {"extras", listJson(doc::standardExtras(document, open))}, {"again", listJson(doc::standardAgain(document))}, {"standards_in", marksJson(document)}};
+  json shapes = json::array();
+  for (const doc::StandardShape& s : doc::standardShapes())
+    shapes.push_back({{"drawing", s.sheets}, {"part", s.part}, {"sizes", s.sizes}, {"usual_shape_only", s.assumed}, {"url", s.url}, {"read", s.read}});
+  return {{"drawn_as_standard", std::move(shapes)}, {"open", listJson(open)}, {"counts", counts(open)}, {"extras", listJson(doc::standardExtras(document, open))}, {"again", listJson(doc::standardAgain(document))}, {"standards_in", marksJson(document)}};
 }
 
 json apply(doc::Modeler& m, const json& args) {

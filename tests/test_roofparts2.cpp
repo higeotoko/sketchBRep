@@ -574,7 +574,8 @@ TEST_F(RoofParts2, OneSentenceOfTheMaterialOnEverySheet) {
       sheets["部分詳細図"] += table(d.table);
       for (const auto& n : d.view.calculationNotes) eaveNotes += n;
     }
-    EXPECT_NE(eaveNotes.find("軒先の水切り・屋根材の出は描いていない"), std::string::npos) << eaveNotes;
+    EXPECT_NE(eaveNotes.find("標準の納まりで描いた所：軒先水切り"), std::string::npos) << eaveNotes;  // lane partshape1: drawn now
+    EXPECT_EQ(eaveNotes.find("描いていない"), std::string::npos) << eaveNotes;
     sheets["仕様表"] = table(specificationTable(m.document()));
     sheets["特記仕様書"] = table(specSheetTable(m.document(), {}));
     for (const auto& line : construction::roofPartLines(m.document())) {
@@ -607,10 +608,10 @@ TEST_F(RoofParts2, OneSentenceOfTheMaterialOnEverySheet) {
     }
     EXPECT_GT(marks, 0);
   }
-  // without a 鼻隠し the detail says nothing of it
+  // without a 鼻隠し the detail has the usual one, told so
   frame({{"roof_parts", nullptr}});
   for (const auto& d : partialDetails(m.document()))
-    for (const auto& n : d.view.calculationNotes) EXPECT_EQ(n.find("軒先の水切り"), std::string::npos);
+    for (const auto& n : d.view.calculationNotes) if (d.name.find("軒先") != std::string::npos && n.find("標準の納まり") != std::string::npos) EXPECT_NE(n.find("鼻隠しと下地"), std::string::npos) << n;
 }
 
 // What is not given is asked for, not made up.

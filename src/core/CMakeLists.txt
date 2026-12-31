@@ -138,6 +138,7 @@ add_library(sbr_core STATIC
   src/PartialDetails.cpp  # lane exterior1: the 部分詳細図
   src/BuildingParts.cpp  # docs/lanes/partshape1.md
   src/SillFigure.cpp
+  src/EaveFigure.cpp
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
   src/VentilationUnits.cpp  # docs/lanes/auditfix2.md
@@ -267,7 +268,7 @@ add_library(sbr_core STATIC
   src/RegionOrdinances.cpp  # docs/lanes/region2.md
   src/SashCatalog.cpp  # docs/lanes/sash.md
   src/SashSection.cpp  # docs/lanes/sashshape1.md
-  src/FrameHole.cpp src/SashSolids.cpp  # docs/lanes/sashmodel1.md
+  src/FrameHole.cpp src/SashSolids.cpp src/StraightMesh.cpp  # docs/lanes/sashmodel1.md
   src/InnerDoorDetail.cpp  # docs/lanes/sashshape1.md
   src/WindowDetail.cpp  # docs/lanes/sashshape1.md
   src/Fixtures.cpp  # docs/lanes/fixtures.md

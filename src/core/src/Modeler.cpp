@@ -12043,6 +12043,12 @@ const Recipe* firstOperandDown(const Recipe& root, std::size_t depth) {
 constexpr const char* kSillSkirt = "sill_skirt";
 constexpr const char* kSkirtPiece = "corner-fill-skirt";
 constexpr double kDripOut = 20.0, kDripHigh = 30.0;  // the 水切り as drawn (目安: not a product's size)
+// Lane partshape1 (docs/lanes/partshape1.md): the 水切り is a bent sheet of its own under the wall's finish: the finish ends over it
+// (外壁の下端と水切りの間 10〜15, 公共建築木造工事標準仕様書 令和7年版 10.8.2), only what is on the 土台 (the sheet on the columns, else
+// the 透湿防水シート) goes on down behind it. Kept in sill_skirt as "form" 2; without it the wall was made with the layers and the
+// 水切り in one block (an older file: made again as it is opened, Modeler::load). Its reach is the same either way.
+constexpr double kDripGap = 12.0, kDripSheet = 2.0, kDripBack = 1.5;
+constexpr int kSkirtForm = 2;
 
 std::vector<TopoDS_Shape> skirtPieces(const Object& o, const WallBand& band) {
   std::vector<TopoDS_Shape> out;
@@ -12063,6 +12069,17 @@ std::vector<TopoDS_Shape> skirtPieces(const Object& o, const WallBand& band) {
   // Each end: square at the rectangle's end, or on the mitre line of its corner ("ends": [a0, c0, a1, c1] along /
   // across the line, two points of that line; the corner's trim only reaches 50 below the wall's foot).
   const nlohmann::json ends = j.value("ends", nlohmann::json::array());
+  // What is on the 土台: the sheet next to the columns, when another layer is over it; else a thin sheet.
+  double back = kDripBack;
+  if (const nlohmann::json layers = nlohmann::json::parse(attributeOf(o, "wall_layers"), nullptr, false); layers.is_array())
+    for (std::size_t k = 2; k < layers.size(); ++k)
+      if (layers[k].is_object() && layers[k].value("role", std::string()) == "core") {
+        const std::string name = layers[k - 1].value("name", std::string());
+        if (name.find("胴縁") == std::string::npos && name.find("通気") == std::string::npos && name.find("空気") == std::string::npos)
+          back = std::max(back, layers[k].value("thickness", 0.0) / 2 + layers[k - 1].value("thickness", 0.0) - inner);
+        break;
+      }
+  back = std::min(back, side * (face - innerAt) / 2);
   const auto alongAt = [&](int end, double across) {
     const double square = end == 0 ? 0.0 : length;
     if (!ends.is_array() || ends.size() != 2 || !ends[static_cast<std::size_t>(end)].is_array() || ends[static_cast<std::size_t>(end)].size() != 4) return square;
@@ -12102,14 +12119,20 @@ std::vector<TopoDS_Shape> skirtPieces(const Object& o, const WallBand& band) {
   };
   try {
     for (const auto& run : runs) {
-      const TopoDS_Shape skirt = strip(run, innerAt, face, -drop, 0.0);
-      if (skirt.IsNull()) continue;
-      out.push_back(skirt);
-      // 水切り: out from the outer face, at the foot of the skirt.
-      if (drop > kDripHigh + 1) {
-        const TopoDS_Shape drip = strip(run, face, face + side * kDripOut, -drop, -drop + kDripHigh);
-        if (!drip.IsNull()) out.push_back(drip);
+      const auto add = [&](double ca, double cb, double za, double zb) {
+        if (zb - za < 0.5 || std::abs(cb - ca) < 0.5) return;
+        if (const TopoDS_Shape one = strip(run, ca, cb, za, zb); !one.IsNull()) out.push_back(one);
+      };
+      if (drop <= kDripHigh + 1) {
+        add(innerAt, face, -drop, 0.0);
+        continue;
       }
+      // 水切り: from what is on the 土台 out past the outer face, and down.
+      const double tip = face + side * kDripOut, shelf = -drop + kDripHigh;
+      add(innerAt, innerAt + side * back, -drop, 0.0);
+      add(innerAt + side * back, face, std::min(0.0, shelf + kDripGap), 0.0);
+      add(innerAt + side * back, tip, shelf - kDripSheet, shelf);
+      add(tip - side * kDripSheet, tip, -drop, shelf - kDripSheet);
     }
   } catch (const Standard_Failure&) {
     out.clear();
@@ -12299,6 +12322,7 @@ bool applyWallSkirt(const Document& document, Object& wall, const RegenContext& 
     nlohmann::json j = nlohmann::json::parse(it->second, nullptr, false);
     if (j.is_object()) {
       j["ends"] = skirtEnds(document, changes, wall);
+      j["form"] = kSkirtForm;
       j.erase("gaps");
       if (const auto own = wallBand(document, wall)) {
         std::vector<std::pair<double, double>> gaps;
@@ -12324,6 +12348,21 @@ bool applyWallSkirt(const Document& document, Object& wall, const RegenContext& 
   wall.hiddenEdges.clear();
   if (deferWall(wall)) return true;  // lane wallmove
   return wallshapes::rebuildOne(wall, context) && !wall.shape.IsNull();
+}
+
+// Lane partshape1: the skirts of a file of before the 水切り was a sheet of its own, made as they are now. A wall whose faces have
+// materials or hidden edges of their own keeps its shape (they are kept by the faces) till it is changed or fitted again.
+void remakeOldSkirts(Document& document) {
+  std::vector<Object> made;
+  for (const Object& o : document.objects()) {
+    const auto it = o.attributes.find(kSillSkirt);
+    if (it == o.attributes.end() || !o.faceMaterials.empty() || !o.hiddenEdges.empty()) continue;
+    const nlohmann::json j = nlohmann::json::parse(it->second, nullptr, false);
+    if (!j.is_object() || j.value("form", 1) >= kSkirtForm) continue;
+    Object wall = o;
+    if (applyWallSkirt(document, wall, document.regenContext())) made.push_back(std::move(wall));
+  }
+  for (Object& wall : made) document.replace(wall);
 }
 
 void openSkirtAtDoors(const Document& document, Object& wall, const RegenContext& context) {
@@ -19229,6 +19268,7 @@ Status Modeler::load(const std::string& path, std::vector<std::string>* warnings
   for (const auto& [hash, image] : loaded.images()) document_.addImage(image.bytes, image.name);
   for (const ComponentDefinition& d : loaded.definitions()) document_.putDefinition(d);
   for (const Object& o : loaded.objects()) document_.insert(o);
+  remakeOldSkirts(document_);
   laps("into the modeler's document");
   return Status::success();
 }

@@ -3,6 +3,7 @@ include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a dis
 
 add_executable(sbr_core_tests
   test_structfix1.cpp  # lane structfix1 (docs/lanes/structfix1.md)
+  test_entrancefit1.cpp  # docs/lanes/entrancefit1.md
   test_permitread2.cpp  # lane permitread2 (docs/lanes/permitread2.md)
   test_guispeed1.cpp  # lane guispeed1 (docs/lanes/guispeed1.md)
   test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
@@ -419,7 +420,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
 set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_framefix1.cpp test_frame_beam_supports.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-set_source_files_properties(test_gable2.cpp test_beamend1.cpp test_loadsets1.cpp test_lowerfix2.cpp test_wallmove1.cpp test_schedules.cpp test_codereview14.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_gable2.cpp test_beamend1.cpp test_loadsets1.cpp test_lowerfix2.cpp test_wallmove1.cpp test_schedules.cpp test_codereview14.cpp test_entrancefit1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp test_lawaudit3.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -476,6 +477,23 @@ if(SBR_BUILD_TOOLS)
                    -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/mcp_session.jsonl
                    "-DEXPECT=\"protocolVersion\":\"2025-06-18\".*create_box.*\"isError\":false"
                    -P ${CMAKE_CURRENT_SOURCE_DIR}/RunWithInput.cmake)
+  # Lane sashmodel1: nothing but answers on stdout, whatever file is written (the STEP writer of the kernel talks).
+  foreach(server cli mcp)
+    if(TARGET sbr_${server})
+      if(server STREQUAL "cli")
+        set(way --mcp)
+      else()
+        set(way --headless)
+      endif()
+      add_test(NAME mcp_exports_quiet_${server}
+               COMMAND ${CMAKE_COMMAND} -DCOMMAND=$<TARGET_FILE:sbr_${server}>|${way}
+                       -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/mcp_exports.jsonl
+                       "-DEXPECT=\"id\":2,.*\"id\":3,.*\"id\":4,.*\"id\":5,.*\"id\":6,"
+                       "-DREJECT=^[^{]|\n[^{]|\"isError\":true"
+                       -P ${CMAKE_CURRENT_SOURCE_DIR}/RunWithInput.cmake)
+      set_tests_properties(mcp_exports_quiet_${server} PROPERTIES RESOURCE_LOCK mcp_exports_files)
+    endif()
+  endforeach()
   if(TARGET sbr_mcp)
     add_test(NAME mcp_headless
              COMMAND ${CMAKE_COMMAND} -DCOMMAND=$<TARGET_FILE:sbr_mcp>|--headless
