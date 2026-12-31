@@ -24,6 +24,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
+#include "FoundationSectionDraw.h"  // lane anchorseat1
 #include "JointFigures.h"
 #include "JointPlaces.h"
 #include "sbr/doc/StandardSpecs.h"
@@ -328,7 +329,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   in.anchor = anchorSpecOf(specs, column.w);
   in.joints = specs.joints;
   in.wood = woodJointsOf(document), in.sillKind = woodJointKind(document, "sill_splice"), in.endKind = woodJointKind(document, "beam_end"), in.throughKind = woodJointKind(document, "through");  // lane stdspec3
-  in.bracePlates = count("brace_plate"), in.sillJoints = sillJoints, in.anchorBolts = count("anchor_bolt"), in.jointOffset = jointOffset;
+  in.bracePlates = count("brace_plate"), in.sillJoints = sillJoints, in.anchorBolts = count("anchor_bolt"), in.boltsSunk = anchorsSunk(document), in.jointOffset = jointOffset;
   in.girderW = girder.w, in.girderD = girder.d, in.endW = endBeam.w, in.endD = endBeam.d, in.girderKnown = knownGirder;
   // The braces' slopes (the usual one of each section), the through columns and the beams' ends at them.
   const auto boxOf = [&](const Object& o, double (&b)[6]) {

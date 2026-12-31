@@ -125,7 +125,8 @@ TEST_F(StructFix1, WhatIsOpenOfTheJointsIsSaidTheSame) {
 TEST_F(StructFix1, TheSillsBoltsFollowTheSpecifications) {
   ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -600}}, {{"name", "1FL"}, {"elevation", 0}}}}});
   ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
-  struct Rod { std::string id; double low, high; };
+  // (lane anchorseat1: 400 where a joist lies on the sill, its nut in the sill)
+  struct Rod { std::string id; double low, high, whole; };
   const auto rods = [&] {
     std::vector<Rod> out;
     for (const auto& o : m.document().objects()) {
@@ -133,13 +134,13 @@ TEST_F(StructFix1, TheSillsBoltsFollowTheSpecifications) {
       if (kind == o.attributes.end() || kind->second != "anchor_bolt") continue;
       const json at = ok("get_object", {{"id", o.id}});
       const json& box = at.contains("bounds") ? at.at("bounds") : at.at("bounding_box");
-      out.push_back({o.id, box.at("min").at(2).get<double>(), box.at("max").at(2).get<double>()});
+      out.push_back({o.id, box.at("min").at(2).get<double>(), box.at("max").at(2).get<double>(), o.attributes.count("anchor_seat") ? 400.0 : 450.0});
     }
     return out;
   };
   const auto before = rods();
   ASSERT_GE(before.size(), 4u);
-  for (const Rod& r : before) EXPECT_NEAR(r.high - r.low, 450, 0.5);
+  for (const Rod& r : before) EXPECT_NEAR(r.high - r.low, r.whole, 0.5);
   ok("move", {{"ids", {before[0].id}}, {"vector", {30, 0, 0}}});
   ok("set_structural_specs", {{"anchor_embed_mm", 350}, {"source", "試験"}});
   const auto after = rods();
@@ -151,5 +152,5 @@ TEST_F(StructFix1, TheSillsBoltsFollowTheSpecifications) {
     else EXPECT_LE(after[k].low, before[k].low - 50) << k;
   }
   ok("undo");
-  for (const Rod& r : rods()) EXPECT_NEAR(r.high - r.low, 450, 0.5);
+  for (const Rod& r : rods()) EXPECT_NEAR(r.high - r.low, r.whole, 0.5);
 }

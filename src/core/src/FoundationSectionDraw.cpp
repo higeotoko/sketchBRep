@@ -33,6 +33,16 @@ std::string figure(double v) {
 Loop box(double u0, double v0, double u1, double v1) { return {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}}; }
 }  // namespace
 
+bool anchorsSunk(const Document& document) {
+  int sunk = 0, all = 0;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind"), seat = o.attributes.find(kAnchorSeat);
+    if (kind == o.attributes.end() || kind->second != "anchor_bolt") continue;
+    ++all, sunk += seat != o.attributes.end() && seat->second == kAnchorSunk;
+  }
+  return sunk * 2 > all;
+}
+
 std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop, double seat) {
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
@@ -54,7 +64,9 @@ std::optional<AnchorBolt> anchorBoltOf(const Document& document, double stemTop,
     if (spec.sillEmbedGiven || std::abs(dia - 12) < 1.5) bolt.low = stemTop - spec.sillEmbed, bolt.embed = spec.sillEmbedWords();
     AnchorSpec own = spec;
     own.sillEmbed = stemTop - bolt.low;
+    const AnchorRod sunk = sillAnchorRod(own, seat - stemTop, dia, true);
     bolt.high = bolt.low + sillAnchorRod(own, seat - stemTop, dia).length;
+    bolt.sunkEmbed = sunk.embed, bolt.sunkLow = stemTop - sunk.embed, bolt.sunk = anchorsSunk(document);
     return bolt;
   }
   return std::nullopt;
@@ -78,6 +90,14 @@ void drawAnchorBolt(SectionInk& ink, double u, const AnchorBolt& bolt, double se
   // Its foot lies along the wall, as on the joints' figures: here its end is seen, round as a bar cut across (across the stem it
   // would stand in the bars' cover).
   put(hw::anchorFoot(bolt.dia, bolt.high - bolt.low, ink.scale()), bolt.low, 0);
+}
+
+double drawSunkAnchorBolt(SectionInk& ink, double u, AnchorBolt bolt, double sillTop) {
+  const double seat = sillTop - bolt.washerThick - draw::hardware::nutHeight(bolt.dia) - 8, wide = bolt.washerWide / 2 + 5;  // (sillAnchorRecess)
+  bolt.low = bolt.sunkLow, bolt.high = sillTop;
+  drawAnchorBolt(ink, u, bolt, seat);
+  ink.body({{u - wide, sillTop}, {u - wide, seat}, {u + wide, seat}, {u + wide, sillTop}}, Mark::None, {3}, 0.25);
+  return seat;
 }
 
 std::vector<GroundLayer> groundLayers(const Document& document, double scale) {
@@ -179,10 +199,12 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
 
   const double seat = p.top + parts.packing + parts.sillD;
   if (parts.bolt && parts.sillD > 0) {
-    drawAnchorBolt(ink, c, *parts.bolt, seat);
-    name(c + parts.bolt->dia * 0.8, seat + parts.bolt->dia * 0.7, "六角ナット M" + figure(parts.bolt->dia) + "・" + (parts.bolt->washer.empty() ? "座金 未入力" : parts.bolt->washer));
+    double nut = seat;
+    if (parts.bolt->sunk) nut = drawSunkAnchorBolt(ink, c, *parts.bolt, seat);
+    else drawAnchorBolt(ink, c, *parts.bolt, seat);
+    name(c + parts.bolt->dia * 0.8, nut + parts.bolt->dia * 0.7, "六角ナット M" + figure(parts.bolt->dia) + "・" + (parts.bolt->washer.empty() ? "座金 未入力" : parts.bolt->washer) + (parts.bolt->sunk ? "（座掘り）" : ""));
     name(c + parts.bolt->dia * 0.3, std::max(parts.bolt->low + ink.paper(3), p.top - (p.top - parts.bolt->low) * 0.62),
-         "アンカーボルト M" + figure(parts.bolt->dia) + "（製品未選定）" + (parts.bolt->embed.empty() ? "埋込み 未入力" : parts.bolt->embed));
+         "アンカーボルト M" + figure(parts.bolt->dia) + "（製品未選定）" + (parts.bolt->embed.empty() ? "埋込み 未入力" : parts.bolt->embed + (parts.bolt->sunk ? "、図は " + figure(parts.bolt->sunkEmbed) : "")));
   }
   if (parts.sillD > 0) {
     ink.body(box(c - parts.sillW / 2, p.top + parts.packing, c + parts.sillW / 2, seat), Mark::Timber);

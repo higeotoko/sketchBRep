@@ -82,13 +82,10 @@ class Drawer {
     if (!rod || !s_.sill) return;
     const double c = (s_.sill->u0 + s_.sill->u1) / 2;
     AnchorBolt bolt = *rod;
-    double seat = p_.sillTop;
-    if (overSill()) {
-      // Boards straight on the sill: the washer and the nut sunk in it, nothing over its top.
-      const double deep = bolt.washerThick + draw::hardware::nutHeight(bolt.dia) + 8, wide = bolt.washerWide / 2 + 5;
-      seat -= deep, bolt.high = p_.sillTop - 2;
-      drawAnchorBolt(ink, c, bolt, seat);
-      ink.body({{c - wide, p_.sillTop}, {c - wide, seat}, {c + wide, seat}, {c + wide, p_.sillTop}}, Mark::None, {3}, 0.25);
+    const double seat = p_.sillTop;
+    if (overSill() || rod->sunk || bearerNeeded()) {
+      // Boards or a joist straight on the sill (or the model's bolts are so, lane anchorseat1): the washer and the nut sunk in it, nothing over its top.
+      drawSunkAnchorBolt(ink, c, bolt, seat);
       sunk_ = true;
     } else {
       bolt.high = std::min(bolt.high, std::max(seat + bolt.washerThick + draw::hardware::nutHeight(bolt.dia) + 5, s_.floor ? s_.floorUnder - 2 : bolt.high));

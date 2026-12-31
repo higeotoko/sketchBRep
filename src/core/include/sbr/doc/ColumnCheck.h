@@ -202,7 +202,12 @@ AnchorSpec anchorSpecOf(const StructuralSpecs& specs, double columnWidth);
 // The sill's M12 bolt as one rod, for the model's solid and every drawing (lane jointdraw2): `seat` is the sill's top over the
 // foundation's top; `over`: how far its end stands over the sill. The shortest length sold that reaches, else what is needed.
 struct AnchorRod { double embed = 0, length = 0, over = 0; bool sold = false; };
-AnchorRod sillAnchorRod(const AnchorSpec& spec, double seat, double dia = 12);
+// Lane anchorseat1: `sunk`: something lies on the sill there (a joist, the floor's boards), so the washer and the nut go into a hole in
+// the sill's top (sillAnchorRecess deep) and the rod ends level with it: its embedment is what is left of the length sold, never less
+// than the specification's.
+AnchorRod sillAnchorRod(const AnchorSpec& spec, double seat, double dia = 12, bool sunk = false);
+double sillAnchorRecess(const AnchorSpec& spec, double dia = 12);
+inline constexpr char kAnchorSeat[] = "anchor_seat", kAnchorSunk[] = "sunk";  // on the model's bolt
 AnchorSpec anchorSpecOf(const Document& document);  // the first storey's columns with a hold-down (none: all), the width most of them have
 inline constexpr char kAnchorExample[] = "標準の例は Zマーク表示金物の公開の仕様（M12 埋込み 250、M16 埋込み 360、引き寄せ金物は柱の面から 40）";
 draw::Table structuralSpecTable(const Document& document);

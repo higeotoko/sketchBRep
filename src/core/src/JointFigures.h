@@ -36,6 +36,7 @@ struct JointFigureInput {
   int bracePlates = 0;
   // the sill's joints and bolts
   int sillJoints = 0, anchorBolts = 0;
+  bool boltsSunk = false;  // most of the sills' bolts have their nut in the sill (lane anchorseat1)
   double jointOffset = 150;
   std::string joints;            // 継手・仕口の構造方法, as given
   WoodJoints wood;               // lane stdspec3: the joints as they are cut, as given; what is not: the example that says so

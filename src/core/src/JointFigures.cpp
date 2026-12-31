@@ -649,6 +649,11 @@ void tenon(Sheet& s, const JointFigureInput& in, double cw, double joint, double
   s.path(Pen::Visible, {gp_Pnt2d(-tw, joint), gp_Pnt2d(-tw, end + d * 5), gp_Pnt2d(tw, end + d * 5), gp_Pnt2d(tw, joint)}, false, kTimber);
   s.line(Pen::Visible, -cw, joint, -tw, joint, kHeavy), s.line(Pen::Visible, tw, joint, cw, joint, kHeavy);
 }
+// Lane anchorseat1: the hole in the sill's top the bolt's washer and nut are in, behind the sill's face.
+void recess(Sheet& s, const doc::AnchorSpec& spec, double at, double top, double seat) {
+  const double wide = spec.washerWide / 2 + 5;
+  s.dashes(gp_Pnt2d(at - wide, top), gp_Pnt2d(at - wide, seat)), s.dashes(gp_Pnt2d(at - wide, seat), gp_Pnt2d(at + wide, seat)), s.dashes(gp_Pnt2d(at + wide, seat), gp_Pnt2d(at + wide, top));
+}
 void packs(Sheet& s, const JointFigureInput& in, const std::vector<double>& at) {
   if (in.packing <= 0) return;
   for (double u : at) {
@@ -681,7 +686,9 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
   const double foot = sillTop + gap, axis = spec.holdOffset > 0 ? spec.holdOffset : cw + hw::kHoldDownAnchor, columnTop = foot + hw::holdDownLength(bolts) + 70;
   const double embed = spec.holdEmbed > 0 ? spec.holdEmbed : hw::anchorEmbedment(16);
   const double above = foot + hw::kHoldDownBase + bolt16.thick + hw::nutHeight(dia) + 8;
-  const double length16 = hw::anchorLength(dia, embed + above), length12 = hw::anchorLength(12, spec.sillEmbed + sillTop + spec.washerThick + hw::nutHeight(12) + 3);
+  const double length16 = hw::anchorLength(dia, embed + above);
+  const doc::AnchorRod rod12 = doc::sillAnchorRod(spec, sillTop, 12, in.boltsSunk);
+  const double length12 = rod12.sold ? rod12.length : 0;
   const StemShape stem = stemOf(in.foundation, embed + 140, drop), wholeStem = stemOf(in.foundation, embed + 140);
   const bool based = stem.known && !cut;
   const bool shallow = stem.known && wholeStem.under > -embed - 10.0;  // the anchor would come out of the concrete
@@ -737,12 +744,13 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
   a.breaks(gp_Pnt2d(-cw, columnTop), gp_Pnt2d(cw, columnTop));
   tenon(a, in, cw, sillTop, tenonOf(in, in.sillD), false, true);
   // The sill's own anchor bolt, where the model's is (docs/362: 200 from the column's middle).
-  const double l12 = doc::sillAnchorRod(spec, sillTop).length;
+  const double l12 = rod12.length, nutAt = in.boltsSunk ? sillTop - doc::sillAnchorRecess(spec) : sillTop;
   if (bolt != 0) {
-    if (full) hw::put(a.view, hw::anchorSide(12, l12, kMm), {gp_Pnt2d(bolt, -spec.sillEmbed), 0, bolt < 0});
-    else hw::put(a.view, hw::anchorEdge(12, l12 - spec.sillEmbed + 120, kMm), {gp_Pnt2d(bolt, -120)});
-    hw::put(a.view, hw::washerSide(spec.washerThick, spec.washerWide), {gp_Pnt2d(bolt, sillTop), 90});
-    hw::put(a.view, hw::nutSide(12), {gp_Pnt2d(bolt, sillTop + spec.washerThick), 90});
+    if (full) hw::put(a.view, hw::anchorSide(12, l12, kMm), {gp_Pnt2d(bolt, -rod12.embed), 0, bolt < 0});
+    else hw::put(a.view, hw::anchorEdge(12, l12 - rod12.embed + 120, kMm), {gp_Pnt2d(bolt, -120)});
+    if (in.boltsSunk) recess(a, spec, bolt, sillTop, nutAt);
+    hw::put(a.view, hw::washerSide(spec.washerThick, spec.washerWide), {gp_Pnt2d(bolt, nutAt), 90});
+    hw::put(a.view, hw::nutSide(12), {gp_Pnt2d(bolt, nutAt + spec.washerThick), 90});
   }
   // The hold-down(s).
   const double l16 = length16 > 0 ? length16 : embed + above;
@@ -777,7 +785,7 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
                                   {gp_Pnt2d(-50, in.packing / 2), {in.packingName + " " + mm(in.packing)}}};
     if (bolt != 0) {
       auto& side = bolt < 0 ? near : right;
-      side.push_back({gp_Pnt2d(bolt + 4, sillTop + spec.washerThick + 5), {"六角ナット M12", "角座金 " + spec.washer}});
+      side.push_back({gp_Pnt2d(bolt + 4, nutAt + spec.washerThick + 5), {"六角ナット M12" + std::string(in.boltsSunk ? "（座掘り）" : ""), "角座金 " + spec.washer}});
       side.push_back({gp_Pnt2d(bolt, -150), {"アンカーボルト M12", "（土台緊結用）"}});
     }
     right.push_back({gp_Pnt2d(half - 60, sillTop - 30), {timber("土台", in.sillKnown, in.sillW, in.sillD)}});
@@ -1231,7 +1239,8 @@ Figure sillJoint(const JointFigureInput& all) {
   const bool bow = woodJointBow(form), tail = !bow && woodJointTail(form, true);
   const auto& wood = in.wood;
   const double seat = bow || tail ? wood.number("sill_splice_seat").value_or(0) : 0;
-  const double length12 = hw::anchorLength(12, spec.sillEmbed + sillTop + spec.washerThick + hw::nutHeight(12) + 3);
+  const doc::AnchorRod rod12 = doc::sillAnchorRod(spec, sillTop, 12, in.boltsSunk);
+  const double nutAt = in.boltsSunk ? sillTop - doc::sillAnchorRecess(spec) : sillTop;
   f.concrete = true, f.barsOpen = barsOpen(in);
   // ---- from the side ----
   s.concrete({gp_Pnt2d(left, -deep), gp_Pnt2d(right, -deep), gp_Pnt2d(right, 0), gp_Pnt2d(left, 0)});
@@ -1255,14 +1264,15 @@ Figure sillJoint(const JointFigureInput& all) {
     hw::hide(s.view, {gp_Pnt2d(-off - tw, sillTop - tenonOf(in, in.sillD)), gp_Pnt2d(-off + tw, sillTop - tenonOf(in, in.sillD)), gp_Pnt2d(-off + tw, sillTop), gp_Pnt2d(-off - tw, sillTop)});
     add(s.view, std::move(t), -off, 0);
   }
-  hw::put(s.view, hw::anchorSide(12, doc::sillAnchorRod(spec, sillTop).length, kMm), {gp_Pnt2d(bolt, -spec.sillEmbed)});
-  hw::put(s.view, hw::washerSide(spec.washerThick, spec.washerWide), {gp_Pnt2d(bolt, sillTop), 90});
-  hw::put(s.view, hw::nutSide(12), {gp_Pnt2d(bolt, sillTop + spec.washerThick), 90});
+  hw::put(s.view, hw::anchorSide(12, rod12.length, kMm), {gp_Pnt2d(bolt, -rod12.embed)});
+  if (in.boltsSunk) recess(s, spec, bolt, sillTop, nutAt);
+  hw::put(s.view, hw::washerSide(spec.washerThick, spec.washerWide), {gp_Pnt2d(bolt, nutAt), 90});
+  hw::put(s.view, hw::nutSide(12), {gp_Pnt2d(bolt, nutAt + spec.washerThick), 90});
   s.dim(-off, sillTop + 130, 0, sillTop + 130, 0, 60), s.dim(0, sillTop + 130, bolt, sillTop + 130, 0, 60);
   s.centre(gp_Pnt2d(-off, -40), gp_Pnt2d(-off, sillTop + 170));
-  s.dim(left, -spec.sillEmbed, left, 0, -60, 0, "埋込み " + mm(spec.sillEmbed));
+  s.dim(left, -rod12.embed, left, 0, -60, 0, "埋込み " + mm(rod12.embed));
   s.names({{gp_Pnt2d(-off + cw * 0.5, sillTop + 100), {timber("柱", in.columnKnown, in.columnW, in.columnW)}},
-           {gp_Pnt2d(bolt + 4, sillTop + spec.washerThick + 5), {"六角ナット M12", "角座金 " + spec.washer}},
+           {gp_Pnt2d(bolt + 4, nutAt + spec.washerThick + 5), {"六角ナット M12" + std::string(in.boltsSunk ? "（座掘り）" : ""), "角座金 " + spec.washer}},
            {gp_Pnt2d(right - 40, in.packing + in.sillD * 0.5), {timber("土台", in.sillKnown, in.sillW, in.sillD) + "（上木）"}},
            {gp_Pnt2d(45, in.packing / 2), {in.packingName + " " + mm(in.packing)}},
            {gp_Pnt2d(bolt, -120), {"アンカーボルト M12"}}},
@@ -1304,7 +1314,7 @@ Figure sillJoint(const JointFigureInput& all) {
   f.lines = {"継手 " + std::to_string(in.sillJoints) + " か所。形：" + (form.empty() ? std::string("未入力（構造の仕様）") : form),
              "柱から " + mm(off) + " 先で継ぎ、上木側の継手から 200 にアンカーボルト。",
              "耐力壁の両端では、柱の芯から 200（国交省マニュアル 図3-41）",
-             "アンカーボルト M12：" + (in.anchorBolts > 0 ? std::to_string(in.anchorBolts) + " 本、" : std::string()) + spec.sillWords()};
+             "アンカーボルト M12：" + (in.anchorBolts > 0 ? std::to_string(in.anchorBolts) + " 本、" : std::string()) + spec.sillWords() + (rod12.embed > spec.sillEmbed + 0.5 ? "。図の埋込みは " + mm(rod12.embed) + "（売っている長さ " + mm(rod12.length) + " から）" : "")};
   if (const std::string line = wood.line("sill_splice"); !line.empty()) f.lines.push_back(line);
   if (!in.sillKind.conflict.empty()) f.lines.push_back("要確認：土台の継手の種類が違う。" + in.sillKind.conflict);
   tenonWarnings(in, cw, in.sillD - 10, false, f.lines);
