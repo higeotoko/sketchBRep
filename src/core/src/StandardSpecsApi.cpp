@@ -52,10 +52,10 @@ json listJson(const std::vector<doc::StandardOpen>& all) {
 }
 json marksJson(const doc::Document& document) {
   json out = json::array();
-  const auto problems = doc::standardMarkProblems(document);
   for (const doc::StandardMark& m : doc::standardMarks(document)) {
     out.push_back({{"field", m.field}, {"value", m.value}, {"row", m.row}, {"source", m.source + " " + m.at}, {"url", m.url}, {"standing", m.standing}});
-    if (const auto p = problems.find(m.field); p != problems.end()) out.back()["problem"] = p->second;
+    if (m.of > 1) out.back()["places"] = m.places, out.back()["of"] = m.of;
+    if (!m.problem.empty()) out.back()["problem"] = m.problem;
   }
   return out;
 }

@@ -1,4 +1,5 @@
 // Lane stdspec1 (docs/lanes/stdspec1.md). See StandardSpecs.h.
+#include "sbr/doc/WoodJoints.h"
 #include "sbr/doc/StandardSpecs.h"
 
 #include <algorithm>
@@ -124,7 +125,7 @@ const std::vector<RebarNumber>& rebarNumbers() {
 }
 // Lane stdspec2: what one 人通口 is reinforced with (inputs.passages[].reinforcement), and the digging of the places dug down
 // (inputs.deep_work).
-constexpr char kPassage[] = "foundation_passage", kDeep[] = "foundation_deep", kDetail[] = "detail";
+constexpr char kPassage[] = "foundation_passage", kDeep[] = "foundation_deep", kDetail[] = "detail", kWood[] = "wood_joints";
 struct PlanValue {
   const char *key, *label, *unit, *paper;
   bool words;
@@ -246,6 +247,7 @@ std::string detailValue(const Document& document, const ObjectId& id, const std:
 }
 
 // Why nothing can be put in the field now: there is no such thing in the model, or it is not to be changed. "" none.
+constexpr char kByHand[] = "基礎の部品が手で直されています。値を入れると基礎を作り直すので、「基礎の配筋・人通口」の窓で、作り直してよいかを決めて入れます";
 std::string blocked(const Document& document, const std::string& field) {
   if (ofFamily(field, kDetail)) {
     const auto all = detailsWith(document, field);
@@ -266,7 +268,7 @@ std::string blocked(const Document& document, const std::string& field) {
       dug = dug || isDug(document, p.id), through = through || !passagesOf(p).empty();
       if (const Object* root = document.find(p.id)) changed = changed || foundationChangedByHand(document, *root);
     }
-    const std::string hand = changed ? "基礎の部品が手で直されています。値を入れると基礎を作り直すので、「基礎の配筋・人通口」の窓で、作り直してよいかを決めて入れます" : "";
+    const std::string hand = changed ? kByHand : "";
     out["rebar"] = plans.empty() ? "入れる基礎の計画がありません" : hand;
     out[kPassage] = plans.empty() ? "入れる基礎の計画がありません" : !through ? "手で入れた人通口がありません" : hand;
     out[kDeep] = plans.empty() ? "入れる基礎の計画がありません" : !dug ? "掘り下げた所がありません" : hand;
@@ -289,6 +291,8 @@ std::string shown(const std::string& field, const std::string& value) {
     if (key == "bracket_pitch") return "間隔 " + value;
     if (key == "deck_board_thickness") return "厚さ（計） " + value;
   }
+  if (ofFamily(field, kWood))
+    if (const WoodJointField* f = woodJointField(key); f && !f->brief.empty()) return f->brief + " " + value;
   if (ofFamily(field, "foundation_rebar"))
     for (const RebarNumber& r : rebarNumbers())
       if (key == r.key) return r.before + value + r.after;
@@ -313,6 +317,130 @@ Status keepMarks(Modeler& modeler, json fields) {
   json all = json::object();
   if (!fields.empty()) all["fields"] = std::move(fields);
   return modeler.setProjectOutlineData(kKey, all.dump(), "", "", "Standard Specifications");
+}
+
+// Lane stdspec3: where a foundation's input is: each plan, and each 人通口 given by hand (by where it stands: it has no name of its own).
+struct PlaceOf {
+  std::string id, plan;
+  json of;  // what has it: a plan's rebar or deep_work, a 人通口's bars
+  std::string value;
+  std::string bar;  // the size of the bar a length is times of, "" of another input
+};
+bool ofPlaces(const std::string& field) { return ofFamily(field, kPassage) || ofFamily(field, kDeep) || ofFamily(field, "foundation_rebar"); }
+std::string passagePlace(const std::string& plan, const json& passage) {
+  std::string at;
+  if (passage.contains("at") && passage.at("at").is_array())
+    for (const json& c : passage.at("at"))
+      if (c.is_number()) at += (at.empty() ? "@" : ",") + std::to_string(std::llround(c.get<double>()));
+  return plan + at;
+}
+std::vector<PlaceOf> placesOf(const Document& document, const std::string& field) {
+  std::vector<PlaceOf> out;
+  const std::string key = keyOf(field);
+  const char* times = nullptr;
+  if (ofFamily(field, kPassage))
+    for (const PlanValue& v : passageValues())
+      if (key == v.key) times = v.times;
+  const auto put = [&](const std::string& id, const std::string& plan, json of) {
+    PlaceOf p{id, plan, std::move(of), {}, {}};
+    p.value = text(p.of, key.c_str());
+    if (times && !p.value.empty()) {
+      const auto d = diaOf(p.of, times);
+      p.bar = d ? figure(*d) : std::string("?");
+    }
+    out.push_back(std::move(p));
+  };
+  for (const PlanOf& p : foundationPlans(document)) {
+    if (ofFamily(field, "foundation_rebar")) put(p.id, p.id, rebarOf(p));
+    else if (ofFamily(field, kDeep)) {
+      if (isDug(document, p.id)) put(p.id, p.id, partOf(p.inputs, "deep_work"));
+    } else {
+      for (const json& one : passagesOf(p)) put(passagePlace(p.id, one), p.id, partOf(one, "reinforcement"));
+    }
+  }
+  return out;
+}
+// What is left of a mark: the places that still hold what was put in them, not those a person filled or typed over. Null: nothing. A mark
+// from before the places were kept with it says so of all: only the row's own figure is taken for the standard's where they differ.
+json liveMark(const Document& document, const std::string& field, const json& mark) {
+  const std::string value = text(mark, "value");
+  if (value.empty()) return {};
+  if (!ofPlaces(field)) return standardFieldValue(document, field) == value ? mark : json();
+  const std::vector<PlaceOf> now = placesOf(document, field);
+  json places = json::object();
+  if (mark.contains("places") && mark.at("places").is_object()) {
+    const json& had = mark.at("places");
+    std::vector<std::string> seen;
+    if (mark.contains("seen") && mark.at("seen").is_array())
+      for (const json& s : mark.at("seen"))
+        if (s.is_string()) seen.push_back(s.get<std::string>());
+    const auto isNow = [&](const std::string& id) { return std::any_of(now.begin(), now.end(), [&](const PlaceOf& p) { return p.id == id; }); };
+    for (const PlaceOf& p : now)
+      if (had.contains(p.id) && !p.value.empty() && text(had.at(p.id), "value") == p.value) places[p.id] = had.at(p.id);
+    // A 人通口 moved: the one gone from its plan is the one that is new there.
+    for (const auto& [id, one] : had.items()) {
+      const std::string plan = id.substr(0, id.find('@'));
+      if (isNow(id) || plan == id) continue;
+      const auto gone = std::count_if(seen.begin(), seen.end(), [&](const std::string& s) { return s.rfind(plan + "@", 0) == 0 && !isNow(s); });
+      std::vector<const PlaceOf*> fresh;
+      for (const PlaceOf& p : now)
+        if (p.plan == plan && std::find(seen.begin(), seen.end(), p.id) == seen.end()) fresh.push_back(&p);
+      if (gone == 1 && fresh.size() == 1 && fresh[0]->value == text(one, "value")) places[fresh[0]->id] = one;
+    }
+  } else if (standardFieldValue(document, field) == value) {
+    std::string row = text(mark, "put");
+    if (row.empty())
+      for (const StandardRow& r : standardSpecs().rows)
+        if (r.id == text(mark, "row")) row = r.value;
+    const bool one = std::all_of(now.begin(), now.end(), [&](const PlaceOf& p) { return p.value == value; });
+    const std::vector<std::string> bars = split(text(mark, "bars"), "・");
+    for (const PlaceOf& p : now) {
+      json put = {{"value", p.value}};
+      for (const char* key : {"row", "source", "at", "url", "standing", "when"})
+        if (mark.contains(key)) put[key] = mark.at(key);
+      bool its = one || (!row.empty() && p.value == row);
+      if (!p.bar.empty()) {  // a length that was times a bar of then
+        const auto times = number(row);
+        for (const std::string& bar : bars)
+          if (const auto d = number(bar); times && d && p.value == figure(*times * *d)) its = true, put["bar"] = bar;
+        if (!put.contains("bar")) put["bar"] = bars.size() == 1 && !bars[0].empty() ? bars[0] : p.bar;
+        if (!its && times && bars.size() == 1 && bars[0].empty())
+          if (const auto d = number(p.bar)) its = p.value == figure(*times * *d);
+      }
+      if (its) places[p.id] = std::move(put);
+    }
+  }
+  if (places.empty()) return {};
+  json out = mark;
+  std::vector<std::string> values, bars;
+  json seen = json::array();
+  const json* first = nullptr;
+  bool same = false;
+  for (const PlaceOf& p : now) {
+    seen.push_back(p.id);
+    if (!places.contains(p.id)) continue;
+    const json& one = places.at(p.id);
+    addOnce(values, p.value);
+    if (const std::string bar = text(one, "bar"); !bar.empty()) addOnce(bars, bar);
+    if (!first) first = &one;
+    same = same || text(one, "row") == text(mark, "row");
+  }
+  if (!same)  // the row told of the whole is one of those still there
+    for (const char* key : {"row", "source", "at", "url", "standing", "when"})
+      if (first->contains(key)) out[key] = first->at(key);
+  std::sort(bars.begin(), bars.end());
+  out["value"] = joined(values, "・");
+  if (bars.empty()) out.erase("bars");
+  else out["bars"] = joined(bars, "・");
+  out["places"] = std::move(places), out["seen"] = std::move(seen);
+  return out;
+}
+json liveMarks(const Document& document) {
+  json out = json::object();
+  const json all = marksJson(document);
+  for (const auto& [field, mark] : all.items())
+    if (json left = liveMark(document, field, mark); !left.is_null()) out[field] = std::move(left);
+  return out;
 }
 
 const std::map<std::string, std::string>& factNames() {
@@ -358,6 +486,11 @@ const std::vector<StandardField>& standardFields() {
         f.most = v.most;
         out.push_back(std::move(f));
       }
+    for (const WoodJointField& w : woodJointFields()) {  // lane stdspec3
+      StandardField f{std::string(kWood) + "." + w.key, std::string(woodJointGroupLabel(w.group)) + "：" + w.label, "構造・材料の入力 › 継手・仕口", "structure:10", "set_wood_joints", w.key, w.number};
+      f.least = w.least, f.most = w.most, f.letters = 60, f.paper = woodJointGroupLabel(w.group);
+      out.push_back(std::move(f));
+    }
     for (const DetailPart part : {DetailPart::Stair, DetailPart::Entrance, DetailPart::Balcony, DetailPart::RoofDeck})
       for (const DetailField& d : allDetailFields(part)) {
         const bool number = d.kind == DetailField::Kind::Millimetres || d.kind == DetailField::Kind::Ratio;
@@ -423,6 +556,7 @@ std::string standardFieldValue(const Document& document, const std::string& id) 
       if (key == m.key) return m.words ? specs.*(m.words) : specs.*(m.figures) > 0 ? figure(specs.*(m.figures)) : std::string();
     return {};
   }
+  if (ofFamily(id, kWood)) return woodJointsOf(document).words(key);
   if (ofFamily(id, "outline")) {
     const auto outline = projectOutline(document);
     const auto it = outline.find(key);
@@ -621,64 +755,145 @@ std::string standardRowProblem(const StandardRow& row, const std::map<std::strin
   return unknown.empty() ? std::string() : unknown + "が決まると、使えるかどうかが分かります（今は未入力）";
 }
 
-std::vector<StandardMark> standardMarks(const Document& document) {
-  std::vector<StandardMark> out;
-  const json marks = marksJson(document);  // named: a temporary's items() would be gone within the loop
-  for (const auto& [field, m] : marks.items())
-    if (StandardMark mark{field, text(m, "value"), text(m, "row"), text(m, "source"), text(m, "at"), text(m, "url"), text(m, "standing")};
-        !mark.value.empty() && standardFieldValue(document, field) == mark.value)
-      out.push_back(std::move(mark));
-  return out;
-}
-
 namespace {
-// The bars the 人通口's lengths are times of, those that have the length: 「13・16」 ("" of another input).
-std::string barsOf(const Document& document, const std::string& field) {
-  if (!ofFamily(field, kPassage)) return {};
-  std::vector<std::string> out;
-  for (const PlanValue& v : passageValues()) {
-    if (keyOf(field) != v.key || !v.times) continue;
-    for (const PlanOf& p : foundationPlans(document))
-      for (const json& passage : passagesOf(p))
-        if (const json bars = partOf(passage, "reinforcement"); !text(bars, v.key).empty()) {
-          const auto d = diaOf(bars, v.times);
-          addOnce(out, d ? figure(*d) : std::string("?"));
-        }
-  }
-  std::sort(out.begin(), out.end());
-  return joined(out, "・");
+// The facts at one of a field's places: its own plan's and its own bars' (another place's are not its condition).
+std::map<std::string, std::string> factsAt(const Document& document, const std::string& field, const PlaceOf& place, const std::map<std::string, std::string>& facts) {
+  auto known = facts;
+  const auto own = [&](const std::string& name, const std::string& v) {
+    if (v.empty()) known.erase(name);
+    else known[name] = v;
+  };
+  for (const PlanOf& p : foundationPlans(document))
+    if (p.id == place.plan) own("concrete_fc", text(rebarOf(p), "concrete_fc")), own("rebar_grade", text(rebarOf(p), "grade"));
+  if (ofFamily(field, kPassage))
+    for (const char* bar : {"bar", "diagonal"}) {
+      const auto d = diaOf(place.of, bar);
+      own(std::string("passage_") + bar + "_mm", d ? figure(*d) : std::string());
+    }
+  return known;
 }
-}  // namespace
-
-std::map<std::string, std::string> standardMarkProblems(const Document& document) {
-  return document.kept<std::map<std::string, std::string>>("standard_mark_problems", [&document] {
-    std::map<std::string, std::string> out;
-    const std::vector<StandardMark> marks = standardMarks(document);
+// The marks whose condition is gone, by the field and by its place ("" of a field that is not of places): why.
+using PlaceProblems = std::map<std::string, std::map<std::string, std::string>>;
+PlaceProblems placeProblems(const Document& document) {
+  return document.kept<PlaceProblems>("standard_place_problems", [&document] {
+    PlaceProblems out;
+    const json marks = liveMarks(document);
     if (marks.empty()) return out;
-    const json all = marksJson(document);
     const auto facts = standardFacts(document);
-    for (const StandardMark& m : marks) {
-      const json& kept = all.at(m.field);
+    const auto problemOf = [](const json& kept, const std::map<std::string, std::string>& known) {
       StandardRow row;
-      row.standing = m.standing, row.when = text(kept, "when");
+      row.standing = text(kept, "standing"), row.when = text(kept, "when");
       if (!kept.contains("when"))  // (a mark from before the condition was kept with it)
         for (const StandardRow& r : standardSpecs().rows)
-          if (r.id == m.row) row.when = r.when;
-      std::string problem = standardRowProblem(row, facts);
-      if (const std::string put = text(kept, "bars"), now = barsOf(document, m.field); problem.empty() && !put.empty() && put != now)
-        problem = "径の倍数で入れた長さです。入れた時の鉄筋の径は " + put + "、今は " + now;
-      if (!problem.empty()) out[m.field] = problem;
+          if (r.id == text(kept, "row")) row.when = r.when;
+      return standardRowProblem(row, known);
+    };
+    for (const auto& [field, m] : marks.items()) {
+      if (!ofPlaces(field)) {
+        if (std::string problem = problemOf(m, facts); !problem.empty()) out[field][""] = std::move(problem);
+        continue;
+      }
+      for (const PlaceOf& p : placesOf(document, field)) {
+        if (!m.at("places").contains(p.id)) continue;
+        const json& kept = m.at("places").at(p.id);
+        std::string problem = problemOf(kept, factsAt(document, field, p, facts));
+        if (const std::string put = text(kept, "bar"); problem.empty() && !put.empty() && put != p.bar)
+          problem = "径の倍数で入れた長さです。入れた時の鉄筋の径は " + put + "、今は " + p.bar;
+        if (!problem.empty()) out[field][p.id] = std::move(problem);
+      }
     }
     return out;
   });
 }
+// Whether a row can go in again where the field's condition is gone: it has to fit each of those places.
+std::string problemThere(const Document& document, const std::string& field, const StandardRow& row, const std::map<std::string, std::string>& facts) {
+  if (!ofPlaces(field)) return standardRowProblem(row, facts);
+  const PlaceProblems gone = placeProblems(document);
+  const auto places = gone.find(field);
+  for (const PlaceOf& p : placesOf(document, field))
+    if (places != gone.end() && places->second.count(p.id))
+      if (std::string problem = standardRowProblem(row, factsAt(document, field, p, facts)); !problem.empty()) return problem;
+  return {};
+}
+// As blocked(), of the plans that are made again alone.
+std::string blockedThere(const Document& document, const std::string& field) {
+  if (!ofPlaces(field)) return blocked(document, field);
+  const PlaceProblems gone = placeProblems(document);
+  const auto places = gone.find(field);
+  std::set<std::string> plans;
+  for (const PlaceOf& p : placesOf(document, field))
+    if (places != gone.end() && places->second.count(p.id)) plans.insert(p.plan);
+  for (const std::string& id : plans)
+    if (const Object* root = document.find(id); root && foundationChangedByHand(document, *root)) return kByHand;
+  return {};
+}
+}  // namespace
+
+std::map<std::string, std::string> standardMarkProblems(const Document& document) {
+  std::map<std::string, std::string> out;
+  const PlaceProblems all = placeProblems(document);
+  for (const auto& [field, places] : all) {
+    std::vector<std::string> problems;
+    for (const auto& [id, problem] : places) addOnce(problems, problem);
+    out[field] = joined(problems, "、");
+  }
+  return out;
+}
+
+std::vector<StandardMark> standardMarks(const Document& document) {
+  std::vector<StandardMark> out;
+  const PlaceProblems problems = placeProblems(document);
+  const auto problemAt = [&](const std::string& field, const std::string& id) {
+    const auto f = problems.find(field);
+    if (f == problems.end()) return std::string();
+    const auto p = f->second.find(id);
+    return p == f->second.end() ? std::string() : p->second;
+  };
+  const json marks = liveMarks(document);  // named: a temporary's items() would be gone within the loop
+  const auto of = [](const std::string& field, const json& m) { return StandardMark{field, text(m, "value"), text(m, "row"), text(m, "source"), text(m, "at"), text(m, "url"), text(m, "standing")}; };
+  for (const auto& [field, m] : marks.items()) {
+    if (!ofPlaces(field)) {
+      out.push_back(of(field, m));
+      out.back().problem = problemAt(field, "");
+      continue;
+    }
+    const std::size_t from = out.size();  // one for each row its places are from, and one for those whose condition is gone
+    for (const json& id : m.at("seen")) {
+      if (!m.at("places").contains(id.get<std::string>())) continue;
+      StandardMark one = of(field, m.at("places").at(id.get<std::string>()));
+      one.problem = problemAt(field, id.get<std::string>());
+      auto it = std::find_if(out.begin() + static_cast<std::ptrdiff_t>(from), out.end(), [&](const StandardMark& k) { return k.row == one.row && k.source == one.source && k.at == one.at && k.problem == one.problem; });
+      if (it == out.end()) {
+        out.push_back(std::move(one));
+        out.back().places = 1, out.back().of = static_cast<int>(m.at("seen").size());
+        continue;
+      }
+      ++it->places;
+      if (auto values = split(it->value, "・"); std::find(values.begin(), values.end(), one.value) == values.end()) it->value += "・" + one.value;
+    }
+  }
+  return out;
+}
+
+std::string standardPaperNote(const Document& document) {
+  int marked = 0;
+  bool paper = false;
+  for (const StandardMark& m : standardMarks(document))
+    if (m.field == kSourceField) paper = true;
+    else if (ofFamily(m.field, "structural_specs")) ++marked;
+  if (!paper) return {};
+  const StructuralSpecs s = structuralSpecsOf(document);
+  int given = (s.anchorEmbedMm > 0) + !s.anchorWasher.empty() + (s.holdDownDiaMm > 0) + (s.holdDownEmbedMm > 0) + (s.holdDownOffsetMm > 0);
+  for (const SpecMember& m : specMembers())
+    if (m.words != &StructuralSpecs::source) given += m.words ? !(s.*(m.words)).empty() : s.*(m.figures) > 0;
+  return given > marked ? "（標準の仕様から入れた " + std::to_string(marked) + " 項目の資料。ほかの " + std::to_string(given - marked) + " 項目は、人が入れた値）" : std::string();
+}
 
 void dropTypedOverMarks(Modeler& modeler) {
-  json fields = marksJson(modeler.document());
+  const json fields = marksJson(modeler.document());
   if (fields.empty()) return;
-  json kept = json::object();
-  for (const StandardMark& m : standardMarks(modeler.document())) kept[m.field] = fields.at(m.field);
-  if (kept.size() == fields.size()) return;
+  json kept = liveMarks(modeler.document());
+  if (kept == fields) return;
   auto& history = modeler.history();
   const bool was = history.amending();
   history.beginAmend();
@@ -686,32 +901,10 @@ void dropTypedOverMarks(Modeler& modeler) {
   if (!was) history.endAmend();
 }
 
-namespace {
-// Whether a foundation's value is the one the field's mark was put in with (a length that is times the bar: of one of the bars of then).
-bool putBefore(const json& marks, const std::string& field, const json& value) {
-  if (!marks.contains(field)) return false;
-  const json& mark = marks.at(field);
-  std::string put = text(mark, "put");
-  if (put.empty())  // (a mark from before this was kept with it)
-    for (const StandardRow& r : standardSpecs().rows)
-      if (r.id == text(mark, "row")) put = r.value;
-  if (put.empty()) put = text(mark, "value");
-  if (value.is_string()) return value.get<std::string>() == put;
-  const auto times = number(put);
-  if (!value.is_number() || !times) return false;
-  const auto same = [&](double v) { return std::abs(value.get<double>() - v) < 1e-6; };
-  const std::string bars = text(mark, "bars");
-  if (bars.empty()) return same(*times);
-  for (const std::string& one : split(bars, "・"))
-    if (const auto d = number(one); d && same(*times * *d)) return true;
-  return false;
-}
-}  // namespace
-
 Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, const StandardTable& table) {
   if (picks.empty()) return Status::failure("入れる物が選ばれていません");
   const auto facts = standardFacts(modeler.document());
-  const auto gone = standardMarkProblems(modeler.document());
+  const PlaceProblems gone = placeProblems(modeler.document());
   std::map<std::string, const StandardRow*> chosen;
   std::set<std::string> again;  // of those, the ones that go in over a standard's own value
   // An input of several objects: each of them that has none yet.
@@ -729,20 +922,41 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
     const auto row = std::find_if(table.rows.begin(), table.rows.end(), [&](const StandardRow& r) { return r.id == p.row; });
     if (row == table.rows.end()) return Status::failure("標準の仕様の表に行がありません：" + p.row);
     if (row->into != baseOf(p.field)) return Status::failure("「" + p.row + "」は「" + field->label + "」の行ではありません");
-    if (const std::string problem = standardRowProblem(*row, facts); !problem.empty()) return Status::failure("「" + field->label + "」に「" + p.row + "」は使えません：" + problem);
-    if (p.again && gone.count(p.field)) again.insert(p.field);
+    // Put in again: at the places whose condition is gone alone, so by their facts alone.
+    const bool over = p.again && gone.count(p.field) > 0;
+    if (const std::string problem = over ? problemThere(modeler.document(), p.field, *row, facts) : standardRowProblem(*row, facts); !problem.empty()) return Status::failure("「" + field->label + "」に「" + p.row + "」は使えません：" + problem);
+    if (over) again.insert(p.field);
     else if (p.again && !standardFieldValue(modeler.document(), p.field).empty())
       return Status::failure("「" + field->label + "」は入れ直しません。入れ直せるのは、標準の仕様から入れた値で、入れた時と条件が変わった物（要確認）だけです");
     else if (!standardFieldValue(modeler.document(), p.field).empty()) return Status::failure("「" + field->label + "」には、もう値があります。標準で上書きはしません（変える時は「" + field->window + "」で）");
-    if (const std::string why = blocked(modeler.document(), p.field); !why.empty()) return Status::failure("「" + field->label + "」は入れられません：" + why);
+    if (const std::string why = over ? blockedThere(modeler.document(), p.field) : blocked(modeler.document(), p.field); !why.empty()) return Status::failure("「" + field->label + "」は入れられません：" + why);
     if (!chosen.emplace(p.field, &*row).second) return Status::failure("「" + field->label + "」が 2 回選ばれています");
   }
-  json marks = json::object();
-  const json had = marksJson(modeler.document());
-  for (const StandardMark& m : standardMarks(modeler.document())) marks[m.field] = had.at(m.field);  // with its condition
+  json marks = liveMarks(modeler.document());  // with their conditions
+  const auto isAgain = [&](const std::string& field, const std::string& place) { return again.count(field) && gone.at(field).count(place); };
+  std::map<std::string, std::vector<PlaceOf>> places;  // as they were: a mark is of those that get a value now
+  for (const auto& [field, row] : chosen)
+    if (ofPlaces(field)) places[field] = placesOf(modeler.document(), field);
   const auto mark = [&](const std::string& field, const std::string& value, const StandardRow& r) {
-    marks[field] = {{"value", value}, {"row", r.id}, {"source", r.source + " " + r.version}, {"at", r.at}, {"url", r.url}, {"standing", r.standing}, {"when", field == kSourceField ? std::string() : r.when}, {"put", field == kSourceField ? value : r.value}};
-    if (const std::string bars = barsOf(modeler.document(), field); !bars.empty()) marks[field]["bars"] = bars;
+    json put = {{"value", value}, {"row", r.id}, {"source", r.source + " " + r.version}, {"at", r.at}, {"url", r.url}, {"standing", r.standing}, {"when", field == kSourceField ? std::string() : r.when}, {"put", field == kSourceField ? value : r.value}};
+    if (!ofPlaces(field)) {
+      marks[field] = std::move(put);
+      return;
+    }
+    json in = marks.contains(field) ? marks.at(field).at("places") : json::object();
+    std::string any;
+    for (const PlaceOf& p : placesOf(modeler.document(), field)) {
+      const auto& before = places.at(field);
+      const auto was = std::find_if(before.begin(), before.end(), [&](const PlaceOf& b) { return b.id == p.id; });
+      if (p.value.empty() || (was != before.end() && was->value == p.value && !isAgain(field, p.id))) continue;  // (put in again, it can be the same figure)
+      json one = put;
+      one["value"] = any = p.value;
+      if (!p.bar.empty()) one["bar"] = p.bar;
+      in[p.id] = std::move(one);
+    }
+    if (any.empty()) return;
+    put["value"] = any, put["places"] = std::move(in);
+    if (json left = liveMark(modeler.document(), field, put); !left.is_null()) marks[field] = std::move(left);
   };
 
   auto& history = modeler.history();
@@ -756,6 +970,8 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
     std::map<std::string, std::string> outline;
     json rebar = json::object(), passage = json::object(), deep = json::object();
     std::map<ObjectId, json> details;
+    WoodJoints joints = woodJointsOf(modeler.document());
+    std::set<std::string> cut;  // of the joints, those put in now
     bool inputsGiven = false, specsGiven = false;
     std::vector<std::string> papers;
     const StandardRow* first = nullptr;
@@ -763,6 +979,7 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
       const std::string key = keyOf(field);
       if (ofFamily(field, "spec_inputs")) inputs.items[key] = row->value, inputsGiven = true;
       else if (ofFamily(field, "outline")) outline[key] = row->value;
+      else if (ofFamily(field, kWood)) joints.values[key] = row->value, cut.insert(key);
       else if (ofFamily(field, "foundation_rebar")) {
         if (standardField(field)->number) rebar[key] = *number(row->value);
         else rebar[key] = row->value;
@@ -796,25 +1013,26 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
       if (!(done = modeler.setStructuralSpecs(specs))) return;
     }
     if (!outline.empty() && !(done = modeler.setProjectOutline(outline))) return;
+    if (!cut.empty() && !(done = setWoodJoints(modeler, joints, cut))) return;
     for (const auto& [id, values] : details)
       if (!(done = setDetailInputs(modeler, id, values.dump()))) return;
     if (!rebar.empty() || !passage.empty() || !deep.empty())
       for (const PlanOf& plan : foundationPlans(modeler.document())) {
         json change = json::object();
-        // Where it is empty; `again`: also where a standard's own value is, not where a person gave one of their own.
+        // Where it is empty; `again`: only where a standard's own value is whose condition is gone. The other places stay as they are.
         const auto fill = [&](json& all, const json& values, const std::string& family) {
           for (const auto& [key, value] : values.items())
-            if (const std::string field = family + "." + key; !all.contains(key) || all.at(key).is_null() || (again.count(field) && putBefore(had, field, all.at(key)))) all[key] = value;
+            if (const std::string field = family + "." + key; again.count(field) ? isAgain(field, plan.id) : !all.contains(key) || all.at(key).is_null()) all[key] = value;
         };
         if (!rebar.empty()) {
           json all = rebarOf(plan);
           fill(all, rebar, "foundation_rebar");
-          change["rebar"] = std::move(all);
+          if (all != rebarOf(plan)) change["rebar"] = std::move(all);  // (a plan that gets nothing is not made again)
         }
         if (!deep.empty() && isDug(modeler.document(), plan.id)) {
           json all = partOf(plan.inputs, "deep_work");
           fill(all, deep, kDeep);
-          change["deep_work"] = std::move(all);
+          if (all != partOf(plan.inputs, "deep_work")) change["deep_work"] = std::move(all);
         }
         if (!passage.empty() && !passagesOf(plan).empty()) {
           json all = plan.inputs.at("passages");
@@ -824,13 +1042,13 @@ Status applyStandards(Modeler& modeler, const std::vector<StandardPick>& picks, 
             for (const PlanValue& v : passageValues()) {
               if (!passage.contains(v.key)) continue;
               const std::string field = std::string(kPassage) + "." + v.key;
-              if (!text(bars, v.key).empty() && !(again.count(field) && putBefore(had, field, bars.at(v.key)))) continue;
+              if (again.count(field) ? !isAgain(field, passagePlace(plan.id, p)) : !text(bars, v.key).empty()) continue;
               if (!v.times) bars[v.key] = passage.at(v.key);
               else if (const auto d = diaOf(bars, v.times)) bars[v.key] = passage.at(v.key).get<double>() * *d;  // times its own bar
             }
-            p["reinforcement"] = std::move(bars);
+            if (bars != partOf(p, "reinforcement")) p["reinforcement"] = std::move(bars);
           }
-          change["passages"] = std::move(all);
+          if (all != plan.inputs.at("passages")) change["passages"] = std::move(all);
         }
         if (change.empty()) continue;
         const json args = {{"replace", plan.id}, {"inputs", std::move(change)}};
@@ -861,14 +1079,14 @@ int StandardOpen::usable() const {
   return static_cast<int>(std::count_if(choices.begin(), choices.end(), [](const StandardChoice& c) { return c.problem.empty(); }));
 }
 namespace {
-std::vector<StandardChoice> choicesOf(const Document& document, const StandardTable& table, const std::string& field, const std::map<std::string, std::string>& facts) {
+std::vector<StandardChoice> choicesOf(const Document& document, const StandardTable& table, const std::string& field, const std::map<std::string, std::string>& facts, bool again = false) {
   std::vector<StandardChoice> out;
   const std::string into = baseOf(field);
   std::optional<std::string> none;
   for (const StandardRow& r : table.rows)
     if (r.into == into) {
-      if (!none) none = blocked(document, field);
-      std::string problem = standardRowProblem(r, facts);
+      if (!none) none = again ? blockedThere(document, field) : blocked(document, field);
+      std::string problem = again ? problemThere(document, field, r, facts) : standardRowProblem(r, facts);
       if (r.standing != kLaw && !none->empty()) problem = *none;
       out.push_back({r, std::move(problem)});
     }
@@ -978,6 +1196,7 @@ std::vector<StandardOpen> standardOpenInputs(const Document& document, const Dra
         if (!((p.table.empty() || has(in.table, p.table)) && (p.column.empty() || has(in.column, p.column)) &&
               (p.words.empty() || has(where, p.words) || (in.table.empty() && has(in.what, p.words)))))
           continue;
+        if (ofFamily(p.field, kWood) && !woodJointAsked(document, keyOf(p.field))) continue;  // given, or not of this kind of joint
         if (!fits.empty() && (fits.front()->field.empty() || p.field.empty())) continue;  // (a part of the 納まり is alone too)
         if (std::none_of(fits.begin(), fits.end(), [&](const StandardPlace* f) { return f->field == p.field; })) fits.push_back(&p);
       }
@@ -1103,7 +1322,20 @@ std::vector<StandardOpen> standardAgain(const Document& document, const Standard
     StandardOpen o = openOf(document, field);
     o.drawing = "要確認：入れた時と条件が変わった標準の値";
     o.now = standardFieldValue(document, field);
-    o.choices = choicesOf(document, table, field, facts);
+    if (ofPlaces(field)) {  // lane stdspec3: those places alone, and what they have
+      const std::map<std::string, std::string> there = placeProblems(document).at(field);
+      const std::vector<PlaceOf> all = placesOf(document, field);
+      std::vector<std::string> values;
+      for (const PlaceOf& p : all)
+        if (there.count(p.id)) addOnce(values, p.value);
+      o.now = joined(values, "・");
+      if (there.size() < all.size()) {
+        o.where.push_back(std::to_string(all.size()) + " か所のうち " + std::to_string(there.size()) + " か所");
+        for (const auto& [id, why] : there)
+          if (const auto at = id.find('@'); at != std::string::npos) o.where.push_back("位置 " + id.substr(at + 1));
+      }
+    }
+    o.choices = choicesOf(document, table, field, facts, true);
     judge(o, "今の条件に合う標準の行がありません。人が決めます");
     o.why = problem + (o.why.empty() ? std::string() : "。" + o.why);
     out.push_back(std::move(o));
@@ -1115,7 +1347,7 @@ std::vector<StandardOpen> standardExtras(const Document& document, const std::ve
   const auto facts = standardFacts(document);
   std::vector<StandardOpen> out;
   for (const StandardField& f : standardFields()) {
-    if (!anyRow(table, f.id)) continue;
+    if (!anyRow(table, f.id) || (ofFamily(f.id, kWood) && !woodJointAsked(document, keyOf(f.id)))) continue;
     std::vector<std::string> ids{f.id};
     if (ofFamily(f.id, kDetail)) {
       ids.clear();
@@ -1139,7 +1371,24 @@ namespace {
 std::string noteOf(const Document& document, const std::vector<std::vector<std::string>>& texts) {
   std::vector<std::pair<std::string, std::string>> by;  // a paper -> its items
   std::string asked;  // those whose condition the model no longer fits
-  const auto problems = standardMarkProblems(document);
+  // Lane stdspec3: a joint's values stand in one line of their joint (WoodJoints.h line), broken on a figure: read through the breaks.
+  const WoodJoints joints = woodJointsOf(document);
+  std::string through, joint;  // joint: the one the last item is of
+  const auto close = [](std::string s) {
+    s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
+    return s;
+  };
+  if (!joints.values.empty())
+    for (const auto& row : texts)
+      for (const std::string& s : row) through += close(s);
+  const auto jointFound = [&](const std::string& field) {
+    const WoodJointField* f = woodJointField(keyOf(field));
+    if (!f) return false;
+    const std::string line = joints.line(f->group), head = std::string(woodJointGroupLabel(f->group)) + "：", kind = joints.words(f->key);
+    if (line.size() > head.size() && has(through, close(line.substr(head.size())))) return true;
+    const char* plan = f->key == "sill_splice_kind" ? "土台の継手は" : f->key == "beam_splice_kind" ? "梁の継手は" : f->key == "beam_end_kind" ? "梁の端の仕口は" : f->key == "beam_splice_upper" ? "上木は" : nullptr;
+    return plan && has(through, close(plan + kind));
+  };
   for (const StandardMark& m : standardMarks(document)) {
     if (m.field == kSourceField) continue;
     const StandardField* field = standardField(m.field);
@@ -1152,20 +1401,28 @@ std::string noteOf(const Document& document, const std::vector<std::vector<std::
         if (m.field == name) times.push_back(words + one + "d");
     }
     // A short value (「なし」) is this input's only beside its name.
-    const bool found = std::any_of(texts.begin(), texts.end(), [&](const std::vector<std::string>& row) {
+    const bool found = ofFamily(m.field, kWood) ? jointFound(m.field) : std::any_of(texts.begin(), texts.end(), [&](const std::vector<std::string>& row) {
       const auto says = [&](const std::string& part) { return std::any_of(row.begin(), row.end(), [&](const std::string& s) { return has(s, part); }); };
       return std::any_of(times.begin(), times.end(), says) ||
              std::any_of(values.begin(), values.end(), [&](const std::string& value) { return says(value) && (letters(value) >= 6 || says(field->paper.empty() ? field->label : field->paper)); });
     });
     if (!found) continue;
-    if (const auto p = problems.find(m.field); p != problems.end()) {
-      const std::string one = field->label + "（" + p->second + "）";
+    const std::string some = m.places < m.of ? std::to_string(m.of) + " か所のうち " + std::to_string(m.places) + " か所の " + m.value + "、" : std::string();
+    if (!m.problem.empty()) {
+      const std::string one = field->label + "（" + some + m.problem + "）";
       if (!has(asked, one)) asked += (asked.empty() ? "" : "、") + one;
       continue;
     }
     auto it = std::find_if(by.begin(), by.end(), [&](const auto& b) { return b.first == m.source; });
     if (it == by.end()) it = by.insert(by.end(), {m.source, {}});
-    const std::string item = field->label + "（" + m.at + "）";  // (two balconies with the same value: once)
+    // Lane stdspec3: some of its places only: which figure is the standard's, the others are a person's (or another standard's).
+    std::string label = field->label;
+    if (ofFamily(m.field, kWood)) {  // the joint's name once for its values
+      const std::string name = label.substr(0, label.find("：") + std::string("：").size());
+      if (joint == m.source + name) label = label.substr(name.size());
+      joint = m.source + name;
+    }
+    const std::string item = label + "（" + some + m.at + "）";  // (two balconies with the same value: once)
     if (!has("・" + it->second + "・", "・" + item + "・")) it->second += (it->second.empty() ? "" : "・") + item;
   }
   std::string out;

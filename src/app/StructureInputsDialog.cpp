@@ -36,6 +36,7 @@
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
 #include "BeamHolesPage.h"
+#include "WoodJointsPage.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/FoundationGround.h"
@@ -855,6 +856,8 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   }
   const BeamHolesPage holes = beamHolesPage(doc::beamHolesOf(document));  // lane finishspec1
   tabs->addTab(holes.widget, tr("梁の孔"));
+  const WoodJointsPage cuts = woodJointsPage(document);  // lane stdspec3
+  tabs->addTab(cuts.widget, tr("継手・仕口"));
 
   // docs/lanes/uifix.md: each column as wide as its header and its widest cell or choice (at 175 % the roles' and
   // the headers' words were cut), the rest of the width to the last column.
@@ -1041,6 +1044,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     if (status && !groundSame) status = modeler_.setFoundationGround(g);
     if (status && !specsSame) status = modeler_.setStructuralSpecs(sp);
     if (status && !(holes.given() == doc::beamHolesOf(modeler_.document()))) status = doc::setBeamHoles(modeler_, holes.given());  // lane finishspec1
+    if (status && !(cuts.given() == doc::woodJointsOf(modeler_.document()))) status = doc::setWoodJoints(modeler_, cuts.given());  // lane stdspec3
     if (status) {  // docs/382: the joint products, when changed
       std::vector<doc::Modeler::JointProduct> givenProducts;
       for (int r = 0; r < products->rowCount(); ++r) {

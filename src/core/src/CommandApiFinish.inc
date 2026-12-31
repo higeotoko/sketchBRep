@@ -132,6 +132,23 @@ void changeSpecClauses(doc::SpecChoices& chosen, const json& given) {
   }
 }
 
+// Lane stdspec3: the timber joints, each open field with the standard's rows it can take.
+json woodJointsRead(const doc::Document& document) {
+  json all = doc::woodJointsJson(document);
+  for (json& group : all.at("groups"))
+    for (json& field : group.at("fields")) {
+      if (!field.at("value").get<std::string>().empty()) continue;
+      json rows = json::array();
+      for (const doc::StandardChoice& c : doc::standardChoices(document, "wood_joints." + field.at("key").get<std::string>())) {
+        if (!c.problem.empty()) continue;
+        rows.push_back({{"row", c.row.id}, {"value", c.row.value}, {"unit", c.row.unit}, {"source", c.row.origin()}, {"url", c.row.url}, {"standing", c.row.standing}});
+        if (!c.row.confirm.empty()) rows.back()["confirm"] = c.row.confirm;
+        if (!c.row.note.empty()) rows.back()["note"] = c.row.note;
+      }
+      if (!rows.empty()) field["standards"] = std::move(rows);
+    }
+  return all;
+}
 json beamHolesJson(const doc::Document& document) {
   const doc::BeamHoles now = doc::beamHolesOf(document);
   json fields = json::array(), out = json::object();
