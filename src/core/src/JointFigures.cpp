@@ -1,6 +1,7 @@
 #include "JointFigures.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <numeric>
 #include <cstdio>
@@ -22,6 +23,16 @@ using draw::Pen;
 using json = nlohmann::json;
 using Points = std::vector<gp_Pnt2d>;
 constexpr double kPi = 3.14159265358979323846;
+// Lane jointsheet1: a millimetre on the paper in the drawing's, of the sheets being drawn: 10, or a smaller scale's (JointFigureInput::paper).
+// All the spaces between words and lines go by it.
+thread_local double onPaper = kJointScale;
+struct OnPaper {
+  double was = onPaper;
+  explicit OnPaper(double scale) { onPaper = scale; }
+  ~OnPaper() { onPaper = was; }
+  OnPaper(const OnPaper&) = delete;
+  OnPaper& operator=(const OnPaper&) = delete;
+};
 constexpr double kHeavy = 0.5, kTimber = 0.35, kThin = draw::kMarkWidth, kGrain = 0.09;
 
 std::string mm(double v) {
@@ -47,7 +58,7 @@ double wide(const std::string& s, double kMm) {
 }
 
 struct Sheet {
-  double kMm = kJointScale;  // a millimetre on the paper, in the drawing's
+  double kMm = onPaper;  // a millimetre on the paper, in the drawing's
   draw::View view;
   struct Name {
     gp_Pnt2d at;
@@ -344,6 +355,7 @@ struct Figure {
   bool concrete = false, barsOpen = false;  // barsOpen: there is a foundation, its bars are not given
   double u0 = 0, v0 = 0, u1 = 0, v1 = 0;  // what it covers, its title in it
   gp_Pnt2d head;                     // where the title goes
+  double openU = 0, openV = 0;       // its words beside it: from so far right and so far down there is room for another (0: none)
 };
 bool barsOpen(const JointFigureInput& in) { return in.foundation.is_object() && !foundationBarsGiven(in.foundation); }
 void reach(const draw::View& view, double kMm, double& u0, double& v0, double& u1, double& v1) {
@@ -383,7 +395,14 @@ std::vector<std::string> wrapped(const std::string& s, double width, double kMm)
       } else {
         const bool opens = one == "（" && line.size() > 3;  // nor an opening one last
         if (opens) line.resize(line.size() - 3);
-        out.push_back(line), line = opens ? one : std::string();
+        std::string kept;  // lane jointsheet1: nor a number or a size in two (「120×12」, 「0 が 1 か所」)
+        const auto inWord = [](unsigned char b) { return std::isalnum(b) != 0 || b == '.' || b == ',' || b == '-' || b == 0xC3 || b == 0x97; };
+        if (!opens && inWord(static_cast<unsigned char>(s[i]))) {
+          std::size_t from = line.size();
+          while (from > 0 && inWord(static_cast<unsigned char>(line[from - 1])) && !(line[from - 1] == static_cast<char>(0x97) && (from < 2 || line[from - 2] != static_cast<char>(0xC3)))) --from;
+          if (from > line.size() / 2) kept = line.substr(from), line.resize(from);
+        }
+        out.push_back(line), line = opens ? one : kept;
       }
       tail = line;
     }
@@ -391,30 +410,40 @@ std::vector<std::string> wrapped(const std::string& s, double width, double kMm)
   if (!line.empty()) out.push_back(line);
   return out;
 }
-// The title and its lines under all that is drawn; the figure's size.
-void finish(Figure& f, double least = 0) {
+// The title and its lines under all that is drawn; the figure's size. `beside`: the lines on its right instead (a tall figure on a low sheet).
+void finish(Figure& f, double least = 0, bool beside = false) {
   const double kMm = f.s.kMm;
   double u0, v0, u1, v1;
   reach(f.s.view, kMm, u0, v0, u1, v1);
   const double width = std::max({u1 - u0, least, 78 * kMm});
   f.head = gp_Pnt2d(u0, v0 - 5.5 * kMm);
-  double at = f.head.Y() - 6.0 * kMm;
+  double at = beside ? v1 - 3 * kMm : f.head.Y() - 6.0 * kMm;
+  const double from = beside ? u1 + 8 * kMm : u0, room = beside ? std::clamp(kJointSheetWide / kJointScale - (from - u0) / kMm, 60.0, 110.0) * kMm : width;
   for (const std::string& l : f.lines)
-    for (const std::string& part : wrapped(l, width, kMm)) f.s.words(u0, at, part), at -= 4.2 * kMm;
+    for (const std::string& part : wrapped(l, room, kMm)) f.s.words(from, at, part), at -= 4.2 * kMm;
   reach(f.s.view, kMm, f.u0, f.v0, f.u1, f.v1);
   f.v0 = std::min(f.v0, f.head.Y() - 3 * kMm);
+  if (beside) f.openU = from - f.u0, f.openV = f.v1 - at + 5 * kMm;
   f.u1 = std::max(f.u1, f.u0 + (wide(f.title, kMm) + 12 * kMm) * 3.5 / 2.5);
 }
-// A part of a sheet drawn at twice the scale beside it (1:5 on a 1:10), its (0, 0) at `at`.
+// How far down a second view goes under the first: `down`, at a smaller scale than 1:10 as far as their words need.
+double under(const Sheet& s, const Sheet& below, double down) {
+  if (onPaper <= kJointScale) return down;
+  double u0, v0, u1, v1, bu0, bv0, bu1, bv1;
+  reach(s.view, onPaper, u0, v0, u1, v1), reach(below.view, onPaper, bu0, bv0, bu1, bv1);
+  return std::min(down, v0 - 3 * onPaper - bv1);
+}
+// A part of a sheet drawn at a larger scale beside it (1:5 on a 1:10: twice), its (0, 0) at `at`.
 void enlarge(Sheet& to, Sheet&& from, const gp_Pnt2d& at) {
+  const double by = to.kMm / from.kMm;
   for (Item& i : from.view.items) {
-    for (gp_Pnt2d& p : i.points) p.SetCoord(p.X() * 2, p.Y() * 2);
-    i.centre.SetCoord(i.centre.X() * 2, i.centre.Y() * 2);
-    i.radius *= 2;
+    for (gp_Pnt2d& p : i.points) p.SetCoord(p.X() * by, p.Y() * by);
+    i.centre.SetCoord(i.centre.X() * by, i.centre.Y() * by);
+    i.radius *= by;
   }
   for (auto& d : from.view.dimensions) {
-    d.a.SetCoord(d.a.X() * 2, d.a.Y() * 2), d.b.SetCoord(d.b.X() * 2, d.b.Y() * 2);
-    d.offset *= 2;
+    d.a.SetCoord(d.a.X() * by, d.a.Y() * by), d.b.SetCoord(d.b.X() * by, d.b.Y() * by);
+    d.offset *= by;
   }
   add(to.view, std::move(from), at.X(), at.Y());
 }
@@ -444,7 +473,7 @@ void key(Sheet& s, double u, double v, bool concrete, bool barsOpen, const char*
 }
 
 // Figures one after another where the sheet still has room, from its top left: a tall one and small ones beside and under each other.
-constexpr double kMm = kJointScale, gapU = 9 * kMm, gapV = 7 * kMm, keyV = 11 * kMm;
+constexpr double gapU = 9, gapV = 7, keyV = 11;  // mm on the paper
 struct Free {
   double x, y, w, h;  // y: down from the top
 };
@@ -457,12 +486,13 @@ struct Page {
   std::vector<At> at;
 };
 std::vector<Page> packed(const std::vector<Figure>& figures, const std::vector<std::size_t>& order, double firstTall, double tall) {
+  const double kMm = onPaper;
   std::vector<Page> pages;
   for (const std::size_t n : order) {
-    const double w = figures[n].u1 - figures[n].u0 + gapU, h = figures[n].v1 - figures[n].v0 + gapV;
+    const double w = figures[n].u1 - figures[n].u0 + gapU * kMm, h = figures[n].v1 - figures[n].v0 + gapV * kMm;
     bool placed = false;
     for (std::size_t p = 0; !placed; ++p) {
-      if (p == pages.size()) pages.emplace_back().free.push_back({0, 0, kJointSheetWide + gapU, (p == 0 ? firstTall : tall) - keyV + gapV});
+      if (p == pages.size()) pages.emplace_back().free.push_back({0, 0, kJointSheetWide * kMm / kJointScale + gapU * kMm, (p == 0 ? firstTall : tall) - keyV * kMm + gapV * kMm});
       Page& page = pages[p];
       const Free* best = nullptr;
       for (const Free& f : page.free)
@@ -471,6 +501,7 @@ std::vector<Page> packed(const std::vector<Figure>& figures, const std::vector<s
       const double x = best ? best->x : 0, y = best ? best->y : 0;
       page.at.push_back({n, x, y});
       std::vector<Free> left;
+      if (const Figure& f = figures[n]; best && f.openU > 0) left.push_back({x + f.openU, y + f.openV, best->x + best->w - x - f.openU, best->y + best->h - y - f.openV});
       for (const Free& f : page.free) {
         if (x >= f.x + f.w || x + w <= f.x || y >= f.y + f.h || y + h <= f.y) {
           left.push_back(f);
@@ -489,6 +520,8 @@ std::vector<Page> packed(const std::vector<Figure>& figures, const std::vector<s
 }
 
 std::vector<draw::View> laidOut(std::vector<Figure> figures, int& number, double firstTall, double tall, const char* centre = "柱の芯") {
+  const double kMm = onPaper;
+  firstTall *= kMm / kJointScale, tall *= kMm / kJointScale;
   std::vector<std::size_t> order(figures.size());
   std::iota(order.begin(), order.end(), std::size_t{0});
   std::vector<Page> pages = packed(figures, order, firstTall, tall);
@@ -520,7 +553,7 @@ std::vector<draw::View> laidOut(std::vector<Figure> figures, int& number, double
     }
     draw::View view;
     view.spec.kind = draw::ViewKind::Section;
-    view.spec.paperScale = kJointScale;
+    view.spec.paperScale = onPaper;
     double low = 0;
     bool concrete = false, barsOpen = false;
     for (const auto& at : page.at) {
@@ -669,8 +702,8 @@ void stemTop(Sheet& s, double u0, double u1, double deep, bool ends = false) {  
 // ---- a hold-down at a column's foot on the sill --------------------------------------------------------------------------
 // `full`: the whole anchor in the foundation and the second view from the metal's side; else the metal alone, the rest as the full one.
 // `drop`: so much of a deep stem left out under the anchor; `cut`: broken off there, with no base (a long metal on a low sheet).
-Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, double drop = 0, bool cut = false, const std::vector<std::string>& sizes = {}) {
-  constexpr double kMm = kJointScale;
+Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, double drop = 0, bool cut = false, const std::vector<std::string>& sizes = {}, bool beside = false) {
+  const double kMm = onPaper;
   const int bolts = std::max(2, holdDownBolts(use.mark));
   const bool two = use.mark == "(ぬ)";
   const std::string part = two ? "HD-B15" : use.abbreviation;
@@ -856,13 +889,13 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
   if (cut) f.lines.push_back("立上りの下と底盤は省略した（破断線の先。基礎の断面図による）");
   else if (drop > 0) f.lines.push_back("立上りの中ほどは省略した（破断線の間）");
   f.lines.insert(f.lines.end(), sizes.begin(), sizes.end());
-  finish(f);
+  finish(f, 0, beside);
   return f;
 }
 
 // Lane structfix1: the foot of a corner's column from above: the stem and the sill go two ways alone, and the anchors are in them.
 Figure cornerFootFigure(const CornerFoot& c) {
-  constexpr double kMm = kJointScale;
+  const double kMm = onPaper;
   Figure f;
   Sheet& s = f.s;
   const JointFigureInput& in = c.in;
@@ -921,7 +954,7 @@ Figure cornerFootFigure(const CornerFoot& c) {
 
 // The whole one as tall as its sheet lets it be.
 Figure wholeHoldDownFoot(const JointFigureInput& in, const JointUse& use, const std::vector<std::string>& sizes = {}) {
-  const double most = firstTall(in) - keyV;
+  const double most = (firstTall(in) / kJointScale - keyV) * onPaper;
   Figure f = holdDownFoot(in, use, true, 0, false, sizes);
   const auto over = [&] { return f.v1 - f.v0 - most; };
   const StemShape stem = stemOf(in.foundation, 0);
@@ -930,13 +963,19 @@ Figure wholeHoldDownFoot(const JointFigureInput& in, const JointUse& use, const 
   const double drop = std::min(room, std::max(100.0, over() + 45));  // (a line more under it says so)
   if (drop > 30) f = holdDownFoot(in, use, true, drop, false, sizes);
   if (over() > 0) f = holdDownFoot(in, use, true, 0, true, sizes);
+  // Lane jointsheet1 (例題H: many notes over the first sheet, seven lines under the figure): its words beside it, before a smaller scale.
+  if (over() > 0) {
+    f = holdDownFoot(in, use, true, 0, false, sizes, true);
+    if (const double less = std::min(room, std::max(100.0, over())); over() > 0 && less > 30) f = holdDownFoot(in, use, true, less, false, sizes, true);
+    if (over() > 0) f = holdDownFoot(in, use, true, 0, true, sizes, true);
+  }
   return f;
 }
 
 // ---- the other ends --------------------------------------------------------------------------------------------------------
 // On the sill (`sill`), or at a beam: the column under it and / or the one over it. `plate`: the strap's plate at 1:5 beside it.
 Figure columnEnd(const JointFigureInput& in, const JointUse& use, bool sill, bool plate, const std::vector<std::string>& sizes = {}) {
-  constexpr double kMm = kJointScale;
+  const double kMm = onPaper;
   Figure f;
   Sheet& s = f.s;
   const bool lower = !sill && (!use.heads.empty() || use.upperFeet.empty()), upper = sill || !use.upperFeet.empty();
@@ -1103,8 +1142,9 @@ Figure columnEnd(const JointFigureInput& in, const JointUse& use, bool sill, boo
     z.names(on, cw + 12 + 10 * kDetailScale, true, high);
     double u0, v0, u1, v1, zu0, zv0, zu1, zv1;
     reach(s.view, kMm, u0, v0, u1, v1), reach(z.view, kDetailScale, zu0, zv0, zu1, zv1);
-    const gp_Pnt2d o(u1 + 5 * kMm - 2 * zu0, most - 2 * high - 20);
-    s.words(o.X(), o.Y() + 2 * down - 5 * kMm, "金物の側から（1:5）", 3.0, 1);
+    const double by = kMm / kDetailScale;
+    const gp_Pnt2d o(u1 + 5 * kMm - by * zu0, most - by * high - 20);
+    s.words(o.X(), o.Y() + by * down - 5 * kMm, "金物の側から（1:5）", 3.0, 1);
     enlarge(s, std::move(z), o);
   }
   // ---- title ----
@@ -1136,7 +1176,7 @@ Figure columnEnd(const JointFigureInput& in, const JointUse& use, bool sill, boo
 
 // ---- a brace's end -----------------------------------------------------------------------------------------------------------
 Figure braceEnd(const JointFigureInput& in, const JointFigureInput::Brace& brace) {
-  constexpr double kMm = kJointScale;
+  const double kMm = onPaper;
   Figure f;
   Sheet& s = f.s;
   const double cw = brace.columnW > 0 ? brace.columnW : in.columnW, t = brace.thick, w = brace.wide;
@@ -1197,9 +1237,9 @@ Figure braceEnd(const JointFigureInput& in, const JointFigureInput::Brace& brace
     b.view.items.push_back(p);
     b.names({{gp_Pnt2d(plate.bolt.X() + 5, t + 2.3 + 6), {"六角ナット M12・小型角座金 W2.3×30"}}, {gp_Pnt2d(x1 - 10, t * 0.5), {"筋かいの切り口"}}, {gp_Pnt2d(end - 6, -thick / 2), {"板（柱と筋かいの面をそろえて当てる）"}}},
             right + 8 * kMm, true, cw);
-    const double down = -deep - 60 - cw - 40;
+    const double down = under(s, b, -deep - 60 - cw - 40);
     add(s.view, std::move(b), 0, down);
-    s.words(near, down - 60, "ボルトの高さの水平断面", 2.5, 0);
+    s.words(near, down - 6 * kMm, "ボルトの高さの水平断面", 2.5, 0);
   }
   f.title = "筋かいの端　" + size(t, w) + (plated ? two ? "　BP-2" : "　BP" : "");
   if (plated)
@@ -1220,7 +1260,7 @@ Figure sillJoint(const JointFigureInput& all) {
   if (all.jointColumnW > 0) in.columnW = all.jointColumnW;
   if (all.jointSillW > 0) in.sillW = all.jointSillW, in.sillD = all.jointSillD;
   if (all.jointFoundation.is_object()) in.foundation = all.jointFoundation, in.packing = in.foundation.value("packing_mm", 20.0);
-  constexpr double kMm = kJointScale;
+  const double kMm = onPaper;
   Figure f;
   Sheet& s = f.s;
   const AnchorSpec& spec = in.anchor;
@@ -1297,9 +1337,9 @@ Figure sillJoint(const JointFigureInput& all) {
   if (sizes.empty()) cutAs[0] += "（寸法は標準的な例）";
   else cutAs.push_back("（" + sizes + (example ? "。ほかは標準的な例" : "") + "）");
   b.names({{gp_Pnt2d(-seat, w * 0.55), bow || tail ? cutAs : std::vector<std::string>{"継手（形は注）"}}, {gp_Pnt2d(bolt + 14, -8), {"アンカーボルト（上木側）"}}}, right + 8 * kMm, true, w);
-  const double down = -deep - 60 - w;
+  const double down = under(s, b, -deep - 60 - w);
   add(s.view, std::move(b), 0, down);
-  s.words(left, down - w - 35, "上から見た図", 2.5, 0);
+  s.words(left, down - w - 3.5 * kMm, "上から見た図", 2.5, 0);
   f.title = "土台の継手・アンカーボルト";
   f.lines = {"継手 " + std::to_string(in.sillJoints) + " か所。形：" + (form.empty() ? std::string("未入力（構造の仕様）") : form),
              "柱から " + mm(off) + " 先で継ぎ、上木側の継手から 200 にアンカーボルト。",
@@ -1318,7 +1358,7 @@ Figure sillJoint(const JointFigureInput& all) {
 
 // ---- a beam's end ----------------------------------------------------------------------------------------------------------------
 Figure beamEnd(const JointFigureInput& in, bool column) {
-  constexpr double kMm = kJointScale;
+  const double kMm = onPaper;
   Figure f;
   Sheet& s = f.s;
   const double gw = column ? in.throughW : in.girderW, w = column && in.endThroughW > 0 ? in.endThroughW : in.endW, deep = column && in.endThroughD > 0 ? in.endThroughD : in.endD, out = 310;
@@ -1390,9 +1430,9 @@ Figure beamEnd(const JointFigureInput& in, bool column) {
     hw::put(b.view, hw::nutSide(12), {gp_Pnt2d(-gw - 4.5, w / 2 + hw::kStrapAxis), 180});
     b.names({{gp_Pnt2d(plate - 80, w / 2 + 2), {"板 3.2×40×130"}}, {gp_Pnt2d(hole + 6, -w / 2 - 9), {"六角ナット M12・角座金 W4.5×40"}}}, out + 8 * kMm, true, w / 2 + 20);
   }
-  const double down = -std::max(deep, in.girderD) - 60 - wide;
+  const double down = under(s, b, -std::max(deep, in.girderD) - 60 - wide);
   add(s.view, std::move(b), 0, down);
-  s.words(-gw, down - wide - 35, "上から見た図", 2.5, 0);
+  s.words(-gw, down - wide - 3.5 * kMm, "上から見た図", 2.5, 0);
   }
   f.title = column ? "胴差・梁の端（通し柱）" : "梁の端（受け材の梁）";
   f.lines = {"梁端金物 " + std::to_string(count) + " か所" + (strap ? "（製品未選定。羽子板ボルトの例で描いた）" : "（金物はモデルに無い）") + (column ? "。金物の付け方は受け材の梁の図と同じ" : "。大梁に載る小梁・桁や胴差に付く梁とも同じ"),
@@ -1498,7 +1538,7 @@ Figure rafterAtEave(const JointFigureInput& in, const std::vector<std::string>& 
   if (tie.drawn) names.push_back({gp_Pnt2d(-w - (tie.saddle ? 0.6 : 0.8), -k * w - 35), {tie.name, "（同等以上）"}});
   s.names(names, column, true, std::max(on(270, in.rafter.d).Y(), 40.0));
   // ---- from outside: the rafter cut just off the beam's face ----
-  Sheet b{kJointScale};
+  Sheet b{onPaper};
   const double half = 170, rw = in.rafter.w / 2;
   b.timberAlong(-half, -deep, half, 0, false, false);
   b.breaks(gp_Pnt2d(-half, -deep), gp_Pnt2d(-half, 0)), b.breaks(gp_Pnt2d(half, -deep), gp_Pnt2d(half, 0));
@@ -1508,13 +1548,13 @@ Figure rafterAtEave(const JointFigureInput& in, const std::vector<std::string>& 
   if (tie.drawn) {
     if (tie.saddle) hw::put(b.view, hw::saddleFront(plumb, in.eave.d - k * w), {gp_Pnt2d(0, 0)});
     else hw::put(b.view, hw::twistStrap(tie.strap), {gp_Pnt2d(rw + 0.8, 0)});
-    b.names({{gp_Pnt2d(tie.saddle ? 26 + 57 * std::tan(kPi / 12) : rw + 4, tie.saddle ? -60 : -tie.strap / 2 + 12), {"太めくぎ ZN40"}}, {gp_Pnt2d(rw * 0.4, plumb * 0.6), {"垂木の切り口"}}}, half + 8 * kJointScale, true, plumb);
+    b.names({{gp_Pnt2d(tie.saddle ? 26 + 57 * std::tan(kPi / 12) : rw + 4, tie.saddle ? -60 : -tie.strap / 2 + 12), {"太めくぎ ZN40"}}, {gp_Pnt2d(rw * 0.4, plumb * 0.6), {"垂木の切り口"}}}, half + 8 * onPaper, true, plumb);
   } else {
-    b.names({{gp_Pnt2d(rw * 0.4, plumb * 0.6), {"垂木の切り口"}}}, half + 8 * kJointScale, true, plumb);
+    b.names({{gp_Pnt2d(rw * 0.4, plumb * 0.6), {"垂木の切り口"}}}, half + 8 * onPaper, true, plumb);
   }
-  const double down = -deep - 70 - plumb;
+  const double down = under(s, b, -deep - 70 - plumb);
   add(s.view, std::move(b), 0, down);
-  s.words(-half, down - deep - 35, "外から見た図", 2.5, 0);
+  s.words(-half, down - deep - 3.5 * onPaper, "外から見た図", 2.5, 0);
   f.title = "垂木と軒桁";
   f.lines = {"垂木 " + std::to_string(in.rafter.count) + " 本、勾配 " + slopeText(k) + (in.slopeAlike < in.rafter.count ? "（一番多い物、" + std::to_string(in.slopeAlike) + " 本）" : ""), tie.words, kPeak};
   f.lines.insert(f.lines.end(), tie.warn.begin(), tie.warn.end());
@@ -1616,7 +1656,7 @@ Figure rafterOnHanger(const JointFigureInput& in, const JointFigureInput::Slope&
   s.line(Pen::Visible, w, seat.Y() + w * k, w, seat.Y() + w * k + plumb, kTimber);
   timberCut(s, {gp_Pnt2d(-w, -j.bearer.d), gp_Pnt2d(w, -j.bearer.d), gp_Pnt2d(w, std::min(0.0, w * k - j.sink)), gp_Pnt2d(-w, std::min(0.0, -w * k - j.sink))});
   s.names({{on(-120, d * 0.6), {"垂木 " + size(j.top.w, d)}}, {gp_Pnt2d(w * 0.4, -j.bearer.d * 0.6), {"垂木掛け " + size(j.bearer.w, j.bearer.d)}}, {gp_Pnt2d(w + cw * 0.6, head - 30), {"上の階の柱・間柱"}}},
-          w + cw + 8 * kJointScale, true, head);
+          w + cw + 8 * onPaper, true, head);
   f.title = "垂木と垂木掛け";
   f.lines = {"垂木の上の端 " + std::to_string(j.top.count) + " か所、勾配 " + slopeText(k), "垂木掛けは上の階の壁の柱・間柱の面に付け、垂木を載せる。くぎ・ねじはモデルに無いので描いていない"};
   f.lines.insert(f.lines.end(), j.sizes.begin(), j.sizes.end());
@@ -1655,7 +1695,7 @@ Figure roofPostEnds(const JointFigureInput& all) {
                                  {gp_Pnt2d(pw + 41.5, -60), {"専用ねじ STS・HC90"}},
                                  {gp_Pnt2d(pw * 0.8, -foot * 0.7), {in.wood.words("post_tenon").empty() ? std::string("短ほぞ（標準の例）") : "短ほぞ 長さ " + in.wood.words("post_tenon")}}};
   if (top.count > 0) names.push_back({gp_Pnt2d(top.w / 2 - 10, high + top.d * 0.7), {(onPurlin ? "母屋 " : "棟木 ") + size(top.w, top.d)}}), names.push_back({gp_Pnt2d(18, high - 40), {"コーナー金物 CP・ZS"}});
-  s.names(names, half + 8 * kJointScale, true, high + top.d);
+  s.names(names, half + 8 * onPaper, true, high + top.d);
   f.title = "小屋束の上と下";
   f.lines = {"小屋束 " + std::to_string(in.roofPost.count) + " 本", "上下とも 短ほぞ差し・コーナー金物 CP・ZS（未入力のため標準の例。同等以上）。柱の側は専用ねじ STS・C65、横架材の側は STS・HC90 を 3 本ずつ",
              "上の金物は、母屋・棟木の長さの方向の面に付ける"};
@@ -1698,7 +1738,7 @@ Figure cornerBraceEnds(const JointFigureInput& in) {
            {gp_Pnt2d(d * 0.5 + bw * 0.2, d * 0.5 + bw * 0.2), {"火打梁 " + size(bw, in.cornerBrace.d)}},
            {gp_Pnt2d(u + 6, -w * 0.4), {"六角ボルト M12"}},
            {gp_Pnt2d(end - 30, w * 0.4), {"軒桁・梁 " + size(in.eave.w, in.eave.d)}}},
-          end + 8 * kJointScale, true, end);
+          end + 8 * onPaper, true, end);
   s.dim(0, -w, d, -w, 0, -60);
   s.centre(gp_Pnt2d(d, 0), gp_Pnt2d(0, d));
   f.title = "火打梁の端（上から見た図）";
@@ -1746,6 +1786,7 @@ std::vector<draw::View> columnEndFigures(const JointFigureInput& in, const std::
   return columnEndFigures(in, columnEndParts(in, uses), {}, number);
 }
 std::vector<draw::View> columnEndFigures(const JointFigureInput& in, const std::vector<ColumnEndPart>& parts, const std::vector<CornerFoot>& corners, int& number) {
+  const OnPaper scale(in.paper);
   std::vector<Figure> figures;
   bool plate = false;  // the strap's plate at 1:5 once
   bool feet = true;
@@ -1755,7 +1796,11 @@ std::vector<draw::View> columnEndFigures(const JointFigureInput& in, const std::
   for (const ColumnEndPart& p : parts) {
     JointUse use = p.use;
     if (feet && !p.sill) atCorners(), feet = false;
-    if (p.whole) figures.push_back(wholeHoldDownFoot(p.in, use, p.sizes));
+    if (p.whole) {
+      JointFigureInput at = p.in;  // as high as this try's sheet
+      at.firstLess = in.firstLess;
+      figures.push_back(wholeHoldDownFoot(at, use, p.sizes));
+    }
     else if (p.sill && holdDownBolts(use.mark) > 0) figures.push_back(holdDownFoot(p.in, use, false, 0, false, p.sizes));
     else figures.push_back(columnEnd(p.in, use, p.sill, strapMark(use.mark) && !std::exchange(plate, plate || strapMark(use.mark)), p.sizes));
   }
@@ -1764,15 +1809,17 @@ std::vector<draw::View> columnEndFigures(const JointFigureInput& in, const std::
 }
 
 std::vector<draw::View> memberEndFigures(const JointFigureInput& in, int& number) {
+  const OnPaper scale(in.paper);
   std::vector<Figure> figures;
   for (const auto& b : in.braces) figures.push_back(braceEnd(in, b));
   figures.push_back(sillJoint(in));
   figures.push_back(beamEnd(in, false));
   if (in.throughW > 0 && in.endsOnThrough > 0) figures.push_back(beamEnd(in, true));
-  return laidOut(std::move(figures), number, sheetTall(in), sheetTall(in));
+  return laidOut(std::move(figures), number, sheetTall(in, true), sheetTall(in));
 }
 
 std::vector<draw::View> roofFigures(const JointFigureInput& in, int& number) {
+  const OnPaper scale(in.paper);
   std::vector<Figure> figures;
   // Lane structfix1: only the joints the house has, each with what is at it.
   for (const JointFigureInput::Slope& j : in.slopes) {
@@ -1796,6 +1843,6 @@ std::vector<draw::View> roofFigures(const JointFigureInput& in, int& number) {
   if (in.roofPost.count > 0 && in.roofBeam.count > 0) figures.push_back(roofPostEnds(in));
   if (in.cornerBrace.count > 0 && in.cornerRun > in.cornerBrace.w + in.eave.w && in.eave.count > 0) figures.push_back(cornerBraceEnds(in));
   if (figures.empty()) return {};
-  return laidOut(std::move(figures), number, sheetTall(in), sheetTall(in), "材の芯");
+  return laidOut(std::move(figures), number, sheetTall(in, true), sheetTall(in), "材の芯");
 }
 }  // namespace sbr::doc
