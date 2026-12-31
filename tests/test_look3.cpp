@@ -126,7 +126,8 @@ TEST_F(Look3, MaterialsAreNamedOffTheBuildingOnUncrossedLeaders) {
 }
 
 // A window with a product: its frame between the catalogue's outer (1,690 x 1,170) and inner (1,650 x 1,100) sizes, one
-// meeting line in the middle, no stiles.
+// meeting line in the middle, no stiles. Lane sashmodel1: put together from the sash's section now, with each leaf's stiles:
+// its outer ones inside the frame's 20, the two meeting ones (36 wide together) in the middle.
 TEST_F(Look3, ASashIsDrawnWithTheCataloguesFrameAndItsMeetingLine) {
   house(9100, 7280, 1);
   sash();
@@ -148,7 +149,7 @@ TEST_F(Look3, ASashIsDrawnWithTheCataloguesFrameAndItsMeetingLine) {
       at.push_back(std::round(i.points[0].X() - middle));
   std::sort(at.begin(), at.end());
   at.erase(std::unique(at.begin(), at.end()), at.end());
-  EXPECT_EQ(at, (std::vector<double>{-845.0, -825.0, 0.0, 825.0, 845.0}));
+  EXPECT_EQ(at, (std::vector<double>{-845.0, -825.0, -805.0, -18.0, 18.0, 805.0, 825.0, 845.0}));
 }
 
 // The drawing itself in the middle of its room (not the drawing with its words), an elevation and a site plan; the site

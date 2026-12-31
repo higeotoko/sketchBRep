@@ -1,0 +1,50 @@
+#pragma once
+
+// Lane sashmodel1 (docs/lanes/sashmodel1.md): the sash as solids, put together from its section (SashSection.h): every
+// extrusion of the upright and the level section run along its side of the frame. The one maker of a sash's shape for the
+// 3D, the elevations and the exports; the detail drawings take the same section.
+//
+// How the members meet (as an aluminium-resin sash is put together): the uprights run through and the heads and sills stop
+// at them (縦勝ち), for the frame and for each leaf; the 額縁 are mitred (留め).
+//
+// Local coordinates: x to the right as seen from the room (0..W), y from the frame's room face to the outside, z up (0..H).
+
+#include <memory>
+#include <vector>
+
+#include <TopoDS_Shape.hxx>
+
+#include "sbr/doc/SashSection.h"
+
+namespace sbr::doc {
+enum class SashFitment { None, Crescent /*クレセント*/, Pull /*引手*/, Handle /*ハンドル*/ };
+struct SashPiece {
+  SashRole role = SashRole::Frame;
+  SashMaterial material = SashMaterial::Unknown;
+  int leaf = -1;  // 0: the outer track's; -1: the frame's; of four from the left 0, 1, 2, 3
+  SashFitment fitment = SashFitment::None;
+  TopoDS_Shape shape;
+};
+// Whole: every part as the section has it. Outer: outlines only (no hollows, a leaf's rail as its closed outline, no gaskets
+// nor spacers, a leaf's panes as one), with the hardware: the screen and the exports. Plain: the same without the hardware,
+// and of the frame what is seen: the elevations and sections of a drawing set, where every line costs.
+enum class SashForm { Whole, Outer, Plain };
+struct SashSolidsAsk {
+  SashAsk sash;
+  double trimInto = 0;    // the 額縁 from the frame's room face into the room (0: none)
+  double trimThick = 25;
+  int panels = 2;         // of a 引違い: 2, or 4 (the middle two nearer to the room, their stiles against each other)
+  bool hingeLeft = true;  // a hinged leaf's hinge, as seen from the room
+  SashForm form = SashForm::Outer;
+  // How far the wall's hole stands inside the frame's outline (0: the wall is cut to the outer size), and the wall's outer
+  // face from the frame's room face.
+  double holeSide = 0, holeHead = 0, holeFoot = 0, wallFace = 0;
+};
+// The same ask gives the same shapes (shared: the screen meshes them once). Never null; empty when the size is too small.
+std::shared_ptr<const std::vector<SashPiece>> sashSolids(const SashSolidsAsk& ask);
+// The hardware of a door on one of its faces, in its usual form: x along the leaf, y square to it, z up; `face` the leaf's
+// face, `out` (1 or -1) which way of y is off it. The rose, its neck and the lever, which points `way` (1 or -1) along x.
+std::vector<TopoDS_Shape> leverHandle(double x, double z, double face, double out, double way);
+// 引手 of a sliding leaf: a rim with round ends about its hollow, and the hollow's bottom.
+std::vector<TopoDS_Shape> fingerPull(double x, double z, double face, double out, double half);
+}  // namespace sbr::doc

@@ -1019,7 +1019,13 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
   const TopoDS_Shape& local = object.shape;
   // Lane intersect: softened edges shade smooth on the object's own display copy (not shared with other placements).
   const std::vector<int> soft = doc::softEdgeIndices(object);
-  if (local.Location().IsIdentity() && soft.empty()) {
+  // Lane sashmodel1: a wall whose sashes stand in holes cut to their inner size, shown with the frames' outlines cut out: the
+  // same faces and edges in the same order, on this object's own copy.
+  const auto wider = frameHoles_.find(object.id);
+  const TopoDS_Shape seen = wider == frameHoles_.end() ? entry.canonicalWorld : draw::wallAsShown(entry.canonicalWorld, wider->second);
+  if (!seen.IsPartner(entry.canonicalWorld)) {
+    entry.displayShape = display::makeDisplayCopy(seen);
+  } else if (local.Location().IsIdentity() && soft.empty()) {
     // Same local shape (e.g. every placement of a component): one display
     // copy and tessellation, placed per entry.
     const ProtoKey key{local.TShape().get(), static_cast<int>(local.Orientation())};
@@ -4507,31 +4513,29 @@ void Viewport::syncFittings() {
   }
   if (fittingsBefore_.size() > 300) fittingsBefore_.clear();
   if (!make.empty()) {
-    const auto solids = draw::fittingSolids(document, &make);
-    struct Look {
-      const char* part;
-      Quantity_Color color;
-      float transparency;
-    };
-    const Look looks[] = {{"frame", Quantity_Color(0.30, 0.30, 0.32, Quantity_TOC_RGB), 0.0f},
-                          {"glass", Quantity_Color(0.62, 0.80, 0.92, Quantity_TOC_RGB), 0.55f},
-                          {"leaf", Quantity_Color(0.72, 0.56, 0.38, Quantity_TOC_RGB), 0.0f},
-                          {"cover", Quantity_Color(0.55, 0.55, 0.57, Quantity_TOC_RGB), 0.0f}};  // lane fittings1
+    draw::FrameHoles holes;
+    const auto solids = draw::fittingSolids(document, &make, false, &holes);
     for (const std::string& wall : make) {
       WallFittings& kept = fittings_[wall];  // kept even without any: nothing to make next time
       kept.key = keys.at(wall);
+      if (const auto its = holes.find(wall); its != holes.end()) kept.holes = its->second;
       ++fittingWallBuilds_;
-      for (const Look& look : looks) {
+      // Each part of a finish as one shape (lane sashmodel1: the 障子 and the 取っ手 too, which the screen left out).
+      std::set<std::pair<std::string, std::string>> looks;
+      for (const auto& s : solids)
+        if (s.host == wall && s.part != "symbol") looks.insert({s.part, s.finish});
+      for (const auto& [part, finish] : looks) {
         TopoDS_Compound compound;
         BRep_Builder builder;
         builder.MakeCompound(compound);
         std::size_t n = 0;
         for (const auto& s : solids)
-          if (s.host == wall && s.part == look.part) builder.Add(compound, s.shape), ++n;
+          if (s.host == wall && s.part == part && s.finish == finish) builder.Add(compound, s.shape), ++n;
         if (n == 0) continue;
         Handle(AIS_Shape) shape = new AIS_Shape(compound);
-        shape->SetColor(look.color);
-        if (look.transparency > 0) shape->SetTransparency(look.transparency);
+        const draw::FittingColor c = draw::fittingColor(part, finish);
+        shape->SetColor(Quantity_Color(c.r, c.g, c.b, Quantity_TOC_RGB));
+        if (c.opacity < 1.0) shape->SetTransparency(static_cast<float>(1.0 - c.opacity));
         context_->Display(shape, AIS_Shaded, -1, Standard_False);
         context_->Deactivate(shape);
         kept.shapes.push_back(shape);
@@ -4542,6 +4546,34 @@ void Viewport::syncFittings() {
   fittingSolidCount_ = 0;
   for (const auto& [wall, kept] : fittings_)
     if (kept.on) fittingSolidCount_ += kept.solids;
+  syncFrameHoles();
+}
+
+void Viewport::syncFrameHoles() {
+  std::map<doc::ObjectId, std::vector<draw::FrameHole>> now;
+  for (const auto& [wall, kept] : fittings_)
+    if (kept.on && !kept.holes.empty()) now.emplace(wall, kept.holes);
+  const auto same = [](const std::vector<draw::FrameHole>& a, const std::vector<draw::FrameHole>& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const draw::FrameHole& x, const draw::FrameHole& y) {
+      return x.foot.IsEqual(y.foot, 1e-6) && x.along.IsEqual(y.along, 1e-9, 1e-9) && x.w == y.w && x.h == y.h && x.side == y.side && x.head == y.head &&
+             x.below == y.below;
+    });
+  };
+  std::vector<doc::ObjectId> changed;
+  for (const auto& [wall, holes] : now)
+    if (const auto was = frameHoles_.find(wall); was == frameHoles_.end() || !same(was->second, holes)) changed.push_back(wall);
+  for (const auto& [wall, holes] : frameHoles_)
+    if (!now.count(wall)) changed.push_back(wall);
+  frameHoles_ = std::move(now);
+  for (const doc::ObjectId& wall : changed) {
+    const auto found = entries_.find(wall);
+    if (found == entries_.end()) continue;  // made with them when it is shown
+    removeDisplay(found->second);
+    releaseProto(found->second);
+    entries_.erase(found);
+    inference_.removeShape(wall);
+    syncObject(wall);
+  }
 }
 
 void Viewport::syncOpeningSymbols() {

@@ -3769,7 +3769,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     };
     std::shared_ptr<const Fittings> fittings;
     const bool ofModel = store && store->document == &document;
-    const bool catalogue = spec.kind == ViewKind::Elevation;  // lane look3: the products' own frames
+    const bool catalogue = true;  // lane look3: the products' own frames (lane sashmodel1: in the sections too, the plain form)
     const keys::Key fittingsKey = ofModel ? keys::keyOf("fittings", store->model, hosts, catalogue) : keys::Key();
     if (const std::any* before = ofModel ? store->others.find(fittingsKey, store->run) : nullptr)
       fittings = std::any_cast<std::shared_ptr<const Fittings>>(*before);

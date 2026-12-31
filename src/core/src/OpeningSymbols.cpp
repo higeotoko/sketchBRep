@@ -3,6 +3,7 @@
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/FittingExtras.h"  // lane fittings1
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -16,12 +17,16 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GC_MakeArcOfCircle.hxx>
+#include <TopLoc_Location.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SashCatalog.h"  // lane look3
+#include "sbr/doc/SashSolids.h"   // lane sashmodel1
 
 namespace sbr::draw {
 namespace {
@@ -392,8 +397,9 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
         box(-w / 2 - kOverlap, w / 2 + kOverlap, t / 2, kLeaf);
         arrow(0, t / 2, sign);
       } else if (type == "sliding_double") {
-        box(-w / 2 - kOverlap, kOverlap, t / 2 - kTrack, kLeaf);
-        box(-kOverlap, w / 2 + kOverlap, t / 2 + kTrack, kLeaf);
+        // Lane sashmodel1: the right leaf is the one nearer to whoever looks, from the one side as from the other.
+        box(-w / 2 - kOverlap, kOverlap, t / 2 + kTrack, kLeaf);
+        box(-kOverlap, w / 2 + kOverlap, t / 2 - kTrack, kLeaf);
         // Lane marks1: a short line across where the two meet, no arrows (both leaves go both ways).
         const double half = std::max(0.6 * options.paper, kTrack + kLeaf / 2 + 0.3 * options.paper);
         out.push_back(line(at(0, t / 2 - half), at(0, t / 2 + half)));
@@ -407,7 +413,124 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
   }
   return out;
 }
-std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<std::string>* only, bool catalogue) {
+
+FittingColor fittingColor(const std::string& part, const std::string& finish) {
+  if (finish == "resin") return {0.90, 0.90, 0.88, 1.0};
+  if (finish == "packing") return {0.93, 0.92, 0.89, 1.0};
+  if (part == "glass") return {0.62, 0.80, 0.92, 0.45};
+  if (part == "leaf" && finish == "metal") return {0.42, 0.40, 0.38, 1.0};
+  if (part == "leaf") return {0.72, 0.56, 0.38, 1.0};
+  if (part == "trim" || finish == "wood") return {0.80, 0.62, 0.42, 1.0};
+  if (part == "handle") return {0.62, 0.62, 0.64, 1.0};
+  if (part == "cover") return {0.55, 0.55, 0.57, 1.0};
+  return {0.30, 0.30, 0.32, 1.0};
+}
+
+namespace {
+// Lane sashmodel1: how far the sash's fin stands in from an outer wall's outside face: on the structural board, or on the
+// posts. A wall that tells no layers: the usual cladding and its air space.
+double cladding(const doc::Object& wall, double thick) {
+  const auto it = wall.attributes.find("wall_layers");
+  const json layers = it == wall.attributes.end() ? json() : json::parse(it->second, nullptr, false);
+  if (!layers.is_array() || layers.empty()) return std::min(34.0, thick / 4);
+  double before = 0, last = 0;
+  std::string name;
+  for (const json& l : layers) {
+    if (!l.is_object()) continue;
+    if (l.value("role", std::string()) == "core") {
+      const bool board = name.find("合板") != std::string::npos || name.find("面材") != std::string::npos || name.find("パネル") != std::string::npos ||
+                         name.find("OSB") != std::string::npos || name.find("ハイベスト") != std::string::npos || name.find("ダイライト") != std::string::npos;
+      return board ? before - last : before;
+    }
+    before += last = l.value("thickness", 0.0), name = l.value("name", std::string());
+  }
+  return std::min(34.0, thick / 4);
+}
+
+// The sash of one opening of an outer wall as solids; false: not one the section tells (the boxes below draw it).
+bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const json& f, const FittingPlace& p, const doc::OpeningSash* chosen,
+            bool drawing, bool door, const TopoDS_Shape* shown, std::vector<FrameHole>* holes, std::vector<FittingSolid>& out) {
+  const std::string type = f.value("type", std::string());
+  if (type != "window" && type != "projected" && type != "sliding_double" && type != "swing_single") return false;
+  if (f.value("transom", 0.0) > 0 || (type == "swing_single" && (!door || (f.value("swing", std::string("in")) == "out") != p.outside))) return false;
+  const doc::SashFamily* family = nullptr;
+  const doc::SashProduct* product = chosen && !chosen->stale && !chosen->interior ? doc::sashProduct(chosen->choice.product, &family) : nullptr;
+  const bool four = product && product->panels == 4 && type == "sliding_double";
+  if (product && product->panels > 2 && !four) return false;
+  if (!product && f.value("frame_depth", 0.0) > 0) return false;  // a frame of its own depth: not the usual section
+  const auto says = [&](const char* w) { return product && ((product->product + product->label + (family ? family->series + family->kind : std::string())).find(w) != std::string::npos); };
+  const bool glazed = says("勝手口") || says("テラスドア");
+  doc::SashSolidsAsk ask;
+  ask.sash.way = doc::sashWayOf(type, f.value("pivot", std::string("vertical")), product ? product->openingWay : std::string(), door && type == "swing_single", glazed);
+  ask.sash.toFloor = o.sill < 1.0;
+  ask.sash.W = o.width, ask.sash.H = o.height;
+  ask.panels = four ? 4 : 2;
+  ask.form = drawing ? doc::SashForm::Plain : doc::SashForm::Outer;
+  if (product) {
+    ask.sash.family = family ? family->id : std::string(), ask.sash.frame = chosen->choice.frame, ask.sash.use = product->use;
+    if (!doc::sashGlassOf(chosen->glassText, ask.sash.panes, ask.sash.gaps)) ask.sash.panes = {3, 3}, ask.sash.gaps = {16};
+    if (chosen->choice.size != "outer" && product->w > 0 && product->h > 0 && product->W > product->w && product->H > product->h) {
+      ask.holeSide = (product->W - product->w) / 2, ask.holeHead = std::min(30.0, product->H - product->h), ask.holeFoot = product->H - product->h - ask.holeHead;
+      ask.sash.W += 2 * ask.holeSide, ask.sash.H += ask.holeHead + ask.holeFoot;
+    }
+  }
+  const double fin = cladding(wall, o.depth);  // from the wall's outside face
+  constexpr double kFin = 52.0, kReveal = 10.0;
+  const double room = o.depth - fin - kFin;    // from the wall's room face to the frame's
+  ask.wallFace = kFin + fin;
+  ask.trimInto = room > 5.0 ? room + f.value("reveal", kReveal) : 0.0;
+  ask.trimThick = std::clamp(f.value("frame", 25.0), 10.0, 30.0);
+  // The frame's room face, its left end as seen from the room, its foot.
+  const gp_Vec outward = p.outside ? p.n : -p.n, right = outward.Crossed(gp_Vec(0, 0, 1));
+  ask.hingeLeft = !((f.value("hinge", std::string("left")) == "right" ? 1.0 : -1.0) * right.Dot(p.u) > 0);
+  if (type == "swing_single") {  // seen from the side it opens to: here always the outside
+    ask.hingeLeft = f.value("hinge", std::string("left")) == "right";
+  }
+  const double foot = o.bottom - ask.holeFoot;
+  if (holes && shown && ask.holeSide >= 1.0) {
+    FrameHole hole;
+    hole.foot = gp_Pnt(p.face.X(), p.face.Y(), o.bottom), hole.along = p.u;
+    hole.w = o.width, hole.h = o.height, hole.side = ask.holeSide, hole.head = ask.holeHead, hole.below = ask.holeFoot;
+    if (!widened(*shown, hole).IsNull()) {
+      holes->push_back(hole);
+      ask.holeSide = ask.holeHead = ask.holeFoot = 0;
+    }
+  }
+  const auto pieces = doc::sashSolids(ask);
+  if (pieces->empty()) return false;
+  const double depth = p.outside ? fin + kFin : room;  // of the frame's room face from the face the opening was cut from
+  gp_Pnt at = p.face.Translated(-p.n * depth - right * (ask.sash.W / 2));
+  at.SetZ(foot);
+  gp_Trsf place;
+  place.SetTransformation(gp_Ax3(at, gp_Dir(0, 0, 1), gp_Dir(right)), gp_Ax3());
+  const TopLoc_Location there(place);
+  for (const doc::SashPiece& s : *pieces) {
+    FittingSolid made;
+    made.shape = s.shape.Moved(there);
+    made.host = wall.id, made.openingId = o.id;
+    made.part = s.fitment != doc::SashFitment::None     ? "handle"
+                : s.role == doc::SashRole::Glass        ? "glass"
+                : s.role == doc::SashRole::Trim         ? "trim"
+                : s.material == doc::SashMaterial::Steel ? "leaf"
+                : s.leaf >= 0                            ? "sash"
+                                                         : "frame";
+    if (s.role == doc::SashRole::Trim && s.material == doc::SashMaterial::Unknown) made.finish = "packing";
+    else if (s.material == doc::SashMaterial::Resin) made.finish = "resin";
+    else if (s.material == doc::SashMaterial::Steel) made.finish = "metal";
+    out.push_back(std::move(made));
+  }
+  return true;
+}
+}  // namespace
+
+TopoDS_Shape wallAsShown(const TopoDS_Shape& wall, const std::vector<FrameHole>& holes) {
+  TopoDS_Shape out = wall;
+  for (const FrameHole& h : holes)
+    if (TopoDS_Shape s = widened(out, h); !s.IsNull()) out = s;
+  return out;
+}
+
+std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<std::string>* only, bool catalogue, FrameHoles* holes) {
   // Lane baywindow: the windows of the bay windows (出窓) the wall openings' fittings do not draw (their sides), and
   // the openings that carry one: their fitting stands at the bay's front.
   std::vector<FittingSolid> out = doc::bayWindowFittings(d, only);
@@ -422,6 +545,12 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
     if (!list) continue;
     std::map<std::string, const doc::SashProduct*> products;  // lane look3: opening id -> its product of the catalogue
     std::map<std::string, bool> outerSize;                    // cut to the outer size (W x H), else to the inner one
+    const bool outerWall = doc::Modeler::exteriorWallNormal(d, host).has_value();  // lane sashmodel1
+    // The wall with the holes shown wider so far: the next one must find room beside them.
+    TopoDS_Shape shown = holes && outerWall && host.attributes.count("opening_sash") ? d.worldShape(host) : TopoDS_Shape();
+    std::vector<FrameHole> wider;
+    std::vector<doc::OpeningSash> chosen;
+    if (outerWall && host.attributes.count("opening_sash")) chosen = doc::openingSashes(d, host.id);
     if (catalogue && host.attributes.count("opening_sash"))
       for (const doc::OpeningSash& s : doc::openingSashes(d, host.id))
         if (const doc::SashProduct* p = s.stale || s.interior ? nullptr : doc::sashProduct(s.choice.product);
@@ -430,7 +559,9 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           outerSize[s.openingId] = s.choice.size == "outer";
         }
     for (auto o : *list) {
+      const gp_Pnt uncut = o.center;
       if (!bays.adjust(host.id, o)) continue;  // lane baywindow
+      const bool inBay = uncut.Distance(o.center) > 1e-6;
       const auto it = fittings.find(o.id);
       if (it == fittings.end() || !it->is_object()) continue;
       const std::string type = it->value("type", std::string("none"));
@@ -475,11 +606,52 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         }
         return store ? store->opened.put(key, made, store->run) : made;
       };
+      const std::size_t from = out.size();
       auto add = [&](const TopoDS_Shape& shape, const char* part) {
         if (!shape.IsNull()) out.push_back({shape, part, host.id, o.id});
       };
       const FittingPlace place = fittingPlace(d, host, o);  // lane fittings1
       extraOutside(*it, place, add);
+      // Lane frameinputs (例題I 抜-5): the elevation mark of a すべり出し窓, lines from the free side's corners to the
+      // middle of the side it hangs on, just outside its glass: thin fins seen edge-on in the elevation.
+      const auto opensAs = [&](double iw, double zi0, double zi1, double d) {
+        auto fin = [&](double s0, double za, double s1, double zb) {
+          const gp_Vec along = u * (s1 - s0) + gp_Vec(0, 0, zb - za);
+          if (along.Magnitude() < 1) return;
+          const gp_Vec across = gp_Vec(along.Normalized()).Crossed(n).Normalized() * 0.25;
+          const gp_Pnt a0 = face.Translated(u * s0 - n * d), a(a0.X(), a0.Y(), za);
+          BRepBuilderAPI_MakePolygon polygon(a.Translated(-across), a.Translated(along - across), a.Translated(along + across),
+                                             a.Translated(across), Standard_True);
+          if (!polygon.IsDone()) return;
+          BRepBuilderAPI_MakeFace f(polygon.Wire(), Standard_True);
+          if (!f.IsDone()) return;
+          BRepPrimAPI_MakePrism prism(f.Face(), n * 1.0);
+          if (prism.IsDone()) add(prism.Shape(), "symbol");
+        };
+        if (it->value("pivot", std::string("vertical")) == "horizontal") {
+          fin(-iw / 2, zi0, 0, zi1);
+          fin(iw / 2, zi0, 0, zi1);
+        } else {
+          const double hinge = it->value("hinge", std::string("left")) == "right" ? iw / 2 : -iw / 2;
+          fin(-hinge, zi0, hinge, (zi0 + zi1) / 2);
+          fin(-hinge, zi1, hinge, (zi0 + zi1) / 2);
+        }
+      };
+      if (outerWall && !inBay && !o.shape().raked()) {  // lane sashmodel1
+        const auto its = std::find_if(chosen.begin(), chosen.end(), [&](const doc::OpeningSash& s) { return s.openingId == o.id; });
+        const std::size_t before = wider.size();
+        const bool made = sashOf(host, o, *it, place, its == chosen.end() ? nullptr : &*its, catalogue, door, shown.IsNull() ? nullptr : &shown,
+                                 shown.IsNull() ? nullptr : &wider, out);
+        if (!made) wider.resize(before);
+        if (wider.size() > before) {
+          shown = widened(shown, wider.back());
+          (*holes)[host.id] = wider;
+        }
+        if (made) {
+          if (type == "projected") opensAs(w - 100.0, z0 + 60.0, z0 + h - 50.0, place.outside ? cladding(host, t) + 52.0 - 97.0 : t - cladding(host, t) - 52.0 + 97.0);
+          continue;
+        }
+      }
       // Lane detailrest2: how deep the frame is, when given: in the middle of the wall, or by its ちり from an outer wall's inside.
       double fd0 = 0, fd1 = t;
       if (const double depth = it->value("frame_depth", 0.0); depth > 0) {
@@ -567,7 +739,8 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           for (int k = 0; k < panes; ++k) {
             // Every other pane on the track in front, whole; the ones behind go on under it, so the one line seen between
             // two of them is where they meet.
-            const bool before = k % 2 == 0;
+            // (Lane sashmodel1: the right one of two is the nearer; of four the middle two are the room's.)
+            const bool before = panes == 4 ? (k == 1 || k == 2) != place.outside : k % 2 == 1;
             const double s0 = in0 + (in1 - in0) * k / panes - (before || k == 0 ? 0.0 : 20.0);
             const double s1 = in0 + (in1 - in0) * (k + 1) / panes + (before || k == panes - 1 ? 0.0 : 20.0);
             const double d0 = (outer ? mid : t / 2) + (before ? -20.0 : 10.0);
@@ -584,7 +757,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         if (type == "sliding_double") {
           // 引違い: two sashes on two tracks, overlapping in the middle (docs/174): each a frame
           // (stiles and rails kSash wide, 30 deep) with its pane inside.
-          for (const auto& [s0, s1, track] : {std::tuple{-iw / 2, 25.0, mid - 15}, std::tuple{-25.0, iw / 2, mid + 15}}) {
+          for (const auto& [s0, s1, track] : {std::tuple{-iw / 2, 25.0, mid + 15}, std::tuple{-25.0, iw / 2, mid - 15}}) {
             if (s1 - s0 > 2 * kSash + 10 && zi1 - zi0 > 2 * kSash + 10) {
               add(ring({s0, s1, zi0, zi1, track - 15, track + 15}, {s0 + kSash, s1 - kSash, zi0 + kSash, zi1 - kSash, track - 16, track + 16}), "sash");
               add(box(s0 + kSash, s1 - kSash, zi0 + kSash, zi1 - kSash, track - kPane / 2, track + kPane / 2), "glass");
@@ -595,32 +768,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         } else if (!extraPanes(*it, inFrame, iw, zi0, zi1, kPane, add)) {
           add(box(-iw / 2, iw / 2, zi0, zi1, mid - kPane / 2, mid + kPane / 2), "glass");
         }
-        // Lane frameinputs (例題I 抜-5): the elevation mark of a すべり出し窓, lines from the free side's corners to the
-        // middle of the side it hangs on, just outside its glass: thin fins seen edge-on in the elevation.
-        if (type == "projected") {
-          const double d = mid - kPane / 2 - 1.0;
-          auto fin = [&](double s0, double za, double s1, double zb) {
-            const gp_Vec along = u * (s1 - s0) + gp_Vec(0, 0, zb - za);
-            if (along.Magnitude() < 1) return;
-            const gp_Vec across = gp_Vec(along.Normalized()).Crossed(n).Normalized() * 0.25;
-            const gp_Pnt a0 = face.Translated(u * s0 - n * d), a(a0.X(), a0.Y(), za);
-            BRepBuilderAPI_MakePolygon polygon(a.Translated(-across), a.Translated(along - across), a.Translated(along + across),
-                                               a.Translated(across), Standard_True);
-            if (!polygon.IsDone()) return;
-            BRepBuilderAPI_MakeFace f(polygon.Wire(), Standard_True);
-            if (!f.IsDone()) return;
-            BRepPrimAPI_MakePrism prism(f.Face(), n * 1.0);
-            if (prism.IsDone()) add(prism.Shape(), "symbol");
-          };
-          if (it->value("pivot", std::string("vertical")) == "horizontal") {
-            fin(-iw / 2, zi0, 0, zi1);
-            fin(iw / 2, zi0, 0, zi1);
-          } else {
-            const double hinge = it->value("hinge", std::string("left")) == "right" ? iw / 2 : -iw / 2;
-            fin(-hinge, zi0, hinge, (zi0 + zi1) / 2);
-            fin(-hinge, zi1, hinge, (zi0 + zi1) / 2);
-          }
-        }
+        if (type == "projected") opensAs(iw, zi0, zi1, mid - kPane / 2 - 1.0);
         continue;
       }
       // Lane frameinputs (例題I 抜-5): a 欄間 (transom) over the leaves: a bar and fixed glass above, the leaves below.
@@ -634,12 +782,39 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         }
       }
       const bool outward = it->value("swing", std::string("in")) == "out";
+      // Lane sashmodel1: x along the wall, y into it from its face, z up.
+      const auto put = [&](const std::vector<TopoDS_Shape>& parts) {
+        gp_Trsf there;
+        there.SetTransformation(gp_Ax3(face, gp_Dir(0, 0, 1), gp_Dir(u)), gp_Ax3());
+        for (const TopoDS_Shape& s : parts)
+          if (!s.IsNull()) add(s.Moved(TopLoc_Location(there)), "handle");
+      };
+      // An inner door on the screen: the 戸当り round the leaf, on the side it does not open to; the 引手 on both faces.
+      const bool seen = !catalogue && !outerWall && !inBay;
+      for (std::size_t k = from; seen && k < out.size(); ++k)
+        if (out[k].part == "frame") out[k].finish = "wood";
+      const auto stop = [&](double d0) {
+        constexpr double kInto = 12.0, kDeep = 30.0;
+        const double a = outward ? d0 + kLeaf : d0 - kDeep, b = a + kDeep;
+        if (!seen || a < fd0 - 0.1 || b > fd1 + 0.1) return;
+        add(box(-iw / 2, -iw / 2 + kInto, zi0, top, a, b), "trim"), add(box(iw / 2 - kInto, iw / 2, zi0, top, a, b), "trim");
+        add(box(-iw / 2 + kInto, iw / 2 - kInto, top - kInto, top, a, b), "trim");
+        for (std::size_t k = out.size() - 3; k < out.size(); ++k) out[k].finish = "stop";
+      };
+      const auto pulls = [&](double s, double d0) {
+        if (!seen || z0 + 1000.0 > top) return;
+        for (const double side : {-1.0, 1.0}) put(doc::fingerPull(s, z0 + 900.0, side < 0 ? d0 : d0 + kLeaf, side, 55.0));
+      };
       // docs/174: a lever handle on both faces of a hinged leaf (its face d0..d0 + kLeaf): a rose
       // 50 square and a lever 120 long pointing to the hinge, 900 above the floor, 60 from the
       // closing edge `edge` (the lever runs the way `toHinge` says).
       auto handle = [&](double edge, double toHinge, double d0) {
         const double c = edge + toHinge * 60, hz = z0 + 900;
         if (hz + 30 > top) return;
+        if (!catalogue) {  // lane sashmodel1: on the screen and in the exports in its usual form
+          for (const double side : {-1.0, 1.0}) put(doc::leverHandle(c, hz, side < 0 ? d0 : d0 + kLeaf, side, toHinge));
+          return;
+        }
         for (const double side : {-1.0, 1.0}) {
           const double face = side < 0 ? d0 : d0 + kLeaf;  // the leaf's face this side
           const double out0 = face + side * 0, out1 = face + side * 50;
@@ -655,12 +830,14 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         // The hinge side as the plan symbol has it (seen from the side it opens to).
         const bool hingeHigh = (it->value("hinge", std::string("left")) == "right") == outward;
         handle(hingeHigh ? -iw / 2 : iw / 2, hingeHigh ? 1.0 : -1.0, d0);
+        stop(d0);
       } else if (type == "swing_double") {
         const double d0 = outward ? fd0 : fd1 - kLeaf;
         add(box(-iw / 2, 0, zi0, top, d0, d0 + kLeaf), "leaf");
         add(box(0, iw / 2, zi0, top, d0, d0 + kLeaf), "leaf");
         handle(0, -1.0, d0);  // the left leaf's, at the meeting edge
         handle(0, 1.0, d0);   // the right leaf's
+        stop(d0);
       } else if (type == "swing_unequal") {
         // 親子開き (docs/188): the parent leaf and the child leaf side by side, closed.
         const double d0 = outward ? fd0 : fd1 - kLeaf;
@@ -670,18 +847,23 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
         add(box(std::min(meet, hingeHigh ? iw / 2 : -iw / 2), std::max(meet, hingeHigh ? iw / 2 : -iw / 2), zi0, top, d0, d0 + kLeaf), "leaf");
         add(box(std::min(meet, hingeHigh ? -iw / 2 : iw / 2), std::max(meet, hingeHigh ? -iw / 2 : iw / 2), zi0, top, d0, d0 + kLeaf), "leaf");
         handle(meet, hingeHigh ? 1.0 : -1.0, d0);  // the parent's, at the meeting edge
+        stop(d0);
       } else if (type == "folding") {
         // 折れ戸 (docs/188): four panels across, closed, in the middle of the wall.
         const double panel = iw / 4;
         for (int k = 0; k < 4; ++k) add(box(-iw / 2 + k * panel, -iw / 2 + (k + 1) * panel, zi0, top, mid - kLeaf / 2, mid + kLeaf / 2), "leaf");
       } else if (type == "sliding_double") {
-        add(box(-iw / 2, 25, zi0, top, mid - kLeaf, mid), "leaf");  // two tracks, side by side
-        add(box(-25, iw / 2, zi0, top, mid, mid + kLeaf), "leaf");
+        add(box(-iw / 2, 25, zi0, top, mid, mid + kLeaf), "leaf");  // two tracks, side by side (the right leaf the nearer: lane sashmodel1)
+        add(box(-25, iw / 2, zi0, top, mid - kLeaf, mid), "leaf");
+        pulls(-iw / 2 + 45, mid), pulls(iw / 2 - 45, mid - kLeaf);
       } else if (type == "sliding_bi") {
         add(box(-iw / 2, 0, zi0, top, mid - kLeaf / 2, mid + kLeaf / 2), "leaf");
         add(box(0, iw / 2, zi0, top, mid - kLeaf / 2, mid + kLeaf / 2), "leaf");
+        pulls(-45, mid - kLeaf / 2), pulls(45, mid - kLeaf / 2);
       } else {
         add(box(-iw / 2, iw / 2, zi0, top, mid - kLeaf / 2, mid + kLeaf / 2), "leaf");  // 片引き and others: one leaf
+        // (Seen from the side it is cut from, as the plan's arrow: it goes to `slide`, pulled by its other end.)
+        if (type == "sliding_single") pulls((it->value("slide", std::string("left")) == "right" ? -1.0 : 1.0) * (iw / 2 - 45), mid - kLeaf / 2);
       }
     }
   }

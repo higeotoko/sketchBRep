@@ -386,6 +386,7 @@ add_executable(sbr_core_tests
   test_drawfix2b.cpp  # docs/lanes/drawfix2.md
   test_drawfix3.cpp  # docs/lanes/drawfix3.md
   test_sashshape1.cpp  # docs/lanes/sashshape1.md
+  test_sashmodel1.cpp  # docs/lanes/sashmodel1.md
   test_worklist1.cpp  # docs/lanes/worklist1.md
   test_detailrest3.cpp  # docs/lanes/detailrest3.md
   test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md

@@ -1,0 +1,545 @@
+// Lane sashmodel1 (docs/lanes/sashmodel1.md). See SashSolids.h.
+#include "sbr/doc/SashSolids.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <mutex>
+#include <string>
+#include <tuple>
+
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <GC_MakeArcOfCircle.hxx>
+#include <Geom_TrimmedCurve.hxx>
+#include <TopoDS_Wire.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
+#include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
+
+namespace sbr::doc {
+namespace {
+using Loop = std::vector<gp_Pnt2d>;
+struct Box2 {
+  double a0 = 1e9, a1 = -1e9, d0 = 1e9, d1 = -1e9;
+};
+Box2 boxOf(const Loop& l) {
+  Box2 b;
+  for (const gp_Pnt2d& p : l) b.a0 = std::min(b.a0, p.X()), b.a1 = std::max(b.a1, p.X()), b.d0 = std::min(b.d0, p.Y()), b.d1 = std::max(b.d1, p.Y());
+  return b;
+}
+double areaOf(const Loop& l) {
+  double a = 0;
+  for (std::size_t i = 0; i < l.size(); ++i) a += l[i].X() * l[(i + 1) % l.size()].Y() - l[(i + 1) % l.size()].X() * l[i].Y();
+  return a / 2;
+}
+// The convex outline round it, anticlockwise.
+Loop hull(Loop l) {
+  std::sort(l.begin(), l.end(), [](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.X() != b.X() ? a.X() < b.X() : a.Y() < b.Y(); });
+  Loop out;
+  const auto turn = [](const gp_Pnt2d& o, const gp_Pnt2d& a, const gp_Pnt2d& b) { return (a.X() - o.X()) * (b.Y() - o.Y()) - (a.Y() - o.Y()) * (b.X() - o.X()); };
+  for (int pass = 0; pass < 2; ++pass) {
+    const std::size_t from = out.size();
+    for (const gp_Pnt2d& p : l) {
+      while (out.size() >= from + 2 && turn(out[out.size() - 2], out.back(), p) <= 1e-9) out.pop_back();
+      out.push_back(p);
+    }
+    out.pop_back();
+    std::reverse(l.begin(), l.end());
+  }
+  return out;
+}
+// What of a convex outline lies at d <= `most`.
+Loop under(const Loop& l, double most) {
+  Loop out;
+  for (std::size_t i = 0; i < l.size(); ++i) {
+    const gp_Pnt2d &p = l[i], &q = l[(i + 1) % l.size()];
+    if (p.Y() <= most) out.push_back(p);
+    if ((p.Y() < most && q.Y() > most) || (p.Y() > most && q.Y() < most)) out.push_back(gp_Pnt2d(p.X() + (q.X() - p.X()) * (most - p.Y()) / (q.Y() - p.Y()), most));
+  }
+  return out;
+}
+
+// An outline of a section run from `from` to `to`: along x (an upright section's) or up z (a level one's).
+TopoDS_Shape run(const Loop& outline, const std::vector<Loop>& holes, bool upright, double from, double to) {
+  if (outline.size() < 3 || to - from < 0.5) return {};
+  const auto wire = [&](const Loop& l) {
+    BRepBuilderAPI_MakePolygon polygon;
+    for (const gp_Pnt2d& p : l) polygon.Add(upright ? gp_Pnt(from, p.Y(), p.X()) : gp_Pnt(p.X(), p.Y(), from));
+    polygon.Close();
+    return polygon;
+  };
+  auto outer = wire(outline);
+  if (!outer.IsDone()) return {};
+  BRepBuilderAPI_MakeFace face(outer.Wire(), true);
+  if (!face.IsDone()) return {};
+  for (const Loop& h : holes) {
+    auto inner = wire(h);
+    if (!inner.IsDone()) continue;
+    // A hollow runs the other way round.
+    TopoDS_Wire w = inner.Wire();
+    if (areaOf(h) * areaOf(outline) > 0) w.Reverse();
+    face.Add(w);
+  }
+  BRepPrimAPI_MakePrism prism(face.Face(), upright ? gp_Vec(to - from, 0, 0) : gp_Vec(0, 0, to - from));
+  return prism.IsDone() ? prism.Shape() : TopoDS_Shape();
+}
+TopoDS_Shape block(double x0, double x1, double y0, double y1, double z0, double z1) {
+  return run({gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y0), gp_Pnt2d(x1, y1), gp_Pnt2d(x0, y1)}, {}, false, z0, z1);
+}
+// A straight board whose two ends are cut slantwise: its face's four corners (x, z), from y0 to y1.
+TopoDS_Shape mitred(const std::vector<std::pair<double, double>>& corners, double y0, double y1) {
+  BRepBuilderAPI_MakePolygon polygon;
+  for (const auto& [x, z] : corners) polygon.Add(gp_Pnt(x, y0, z));
+  polygon.Close();
+  if (!polygon.IsDone()) return {};
+  BRepBuilderAPI_MakeFace face(polygon.Wire(), true);
+  if (!face.IsDone()) return {};
+  BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(0, y1 - y0, 0));
+  return prism.IsDone() ? prism.Shape() : TopoDS_Shape();
+}
+
+// A plate facing the room, its corners rounded by `r` (half its width: round ends); `rim`: only the rim, so wide.
+TopoDS_Wire rounded(double x0, double x1, double z0, double z1, double r, double y) {
+  const auto at = [&](double x, double z) { return gp_Pnt(x, y, z); };
+  r = std::min({r, (x1 - x0) / 2, (z1 - z0) / 2});
+  BRepBuilderAPI_MakeWire wire;
+  const auto side = [&](const gp_Pnt& a, const gp_Pnt& b) {
+    if (a.Distance(b) > 0.01) wire.Add(BRepBuilderAPI_MakeEdge(a, b).Edge());
+  };
+  const auto turn = [&](const gp_Pnt& a, const gp_Pnt& m, const gp_Pnt& b) {
+    if (r > 0.01) wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(a, m, b).Value()).Edge());
+  };
+  const double k = r * (1 - std::sqrt(0.5));
+  side(at(x0 + r, z0), at(x1 - r, z0)), turn(at(x1 - r, z0), at(x1 - k, z0 + k), at(x1, z0 + r));
+  side(at(x1, z0 + r), at(x1, z1 - r)), turn(at(x1, z1 - r), at(x1 - k, z1 - k), at(x1 - r, z1));
+  side(at(x1 - r, z1), at(x0 + r, z1)), turn(at(x0 + r, z1), at(x0 + k, z1 - k), at(x0, z1 - r));
+  side(at(x0, z1 - r), at(x0, z0 + r)), turn(at(x0, z0 + r), at(x0 + k, z0 + k), at(x0 + r, z0));
+  return wire.IsDone() ? wire.Wire() : TopoDS_Wire();
+}
+TopoDS_Shape plate(double x0, double x1, double y0, double y1, double z0, double z1, double r, double rim = 0) {
+  if (x1 - x0 < 0.5 || y1 - y0 < 0.5 || z1 - z0 < 0.5) return {};
+  const TopoDS_Wire outer = rounded(x0, x1, z0, z1, r, y0);
+  if (outer.IsNull()) return {};
+  BRepBuilderAPI_MakeFace face(outer, true);
+  if (rim > 0)
+    if (const TopoDS_Wire inner = rounded(x0 + rim, x1 - rim, z0 + rim, z1 - rim, r - rim, y0); !inner.IsNull())
+      face.Add(TopoDS::Wire(inner.Reversed()));
+  if (!face.IsDone()) return {};
+  BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(0, y1 - y0, 0));
+  return prism.IsDone() ? prism.Shape() : TopoDS_Shape();
+}
+// The half disc of a クレセント, towards the other leaf (-x).
+TopoDS_Shape crescentRim(double c, double z, double y0, double y1) {
+  constexpr double r = 24;
+  const gp_Pnt a(c, y0, z - r), m(c - r, y0, z), b(c, y0, z + r);
+  BRepBuilderAPI_MakeWire wire(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(a, m, b).Value()).Edge(), BRepBuilderAPI_MakeEdge(b, a).Edge());
+  BRepBuilderAPI_MakeFace face(wire.Wire(), true);
+  if (!face.IsDone()) return {};
+  BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(0, y1 - y0, 0));
+  return prism.IsDone() ? prism.Shape() : TopoDS_Shape();
+}
+
+}  // namespace
+
+std::vector<TopoDS_Shape> leverHandle(double x, double z, double face, double out, double way) {
+  const auto part = [&](double x0, double x1, double y0, double y1, double z0, double z1, double r) {
+    return plate(std::min(x0, x1), std::max(x0, x1), face + std::min(out * y0, out * y1), face + std::max(out * y0, out * y1), z0, z1, r);
+  };
+  return {part(x - 26, x + 26, 0, 8, z - 26, z + 26, 26), part(x - 9, x + 9, 8, 42, z - 9, z + 9, 9), part(x - way * 10, x + way * 118, 42, 56, z - 10, z + 10, 10)};
+}
+std::vector<TopoDS_Shape> fingerPull(double x, double z, double face, double out, double half) {
+  const auto part = [&](double wide, double deep, double tall, double r, double rim) {
+    return plate(x - wide, x + wide, face + std::min(0.0, out * deep), face + std::max(0.0, out * deep), z - tall, z + tall, r, rim);
+  };
+  return {part(10, 4, half, 10, 4), part(6, 1, half - 4, 6, 0)};
+}
+
+namespace {
+struct Maker {
+  const SashSolidsAsk& ask;
+  SashSection level;
+  const SashSection upright;
+  std::vector<SashPiece> out;
+
+  // 上げ下げ: the level section goes through the lower leaf only. The upper one's stiles are the same, on its own track.
+  void upperLeaf() {
+    if (ask.sash.way != SashWay::Hung) return;
+    double out0 = -1e9, out1 = -1e9;
+    for (const SashProfile& p : upright.profiles)
+      if (p.role == SashRole::Leaf && (p.leaf == 0 || p.leaf == 1)) (p.leaf == 0 ? out0 : out1) = std::max(p.leaf == 0 ? out0 : out1, boxOf(p.outline).d1);
+    if (out0 < -1e8 || out1 < -1e8 || std::any_of(level.profiles.begin(), level.profiles.end(), [](const SashProfile& p) { return p.leaf == 0; })) return;
+    const std::size_t n = level.profiles.size();
+    for (std::size_t k = 0; k < n; ++k) {
+      if (level.profiles[k].leaf != 1) continue;
+      SashProfile p = level.profiles[k];
+      p.leaf = 0;
+      for (gp_Pnt2d& v : p.outline) v.SetY(v.Y() + out0 - out1);
+      for (Loop& h : p.holes)
+        for (gp_Pnt2d& v : h) v.SetY(v.Y() + out0 - out1);
+      level.profiles.push_back(std::move(p));
+    }
+  }
+
+  static bool resin(const SashProfile& p) { return p.material == SashMaterial::Resin; }
+  // Which members meet: a leaf's with that leaf's, the frame's with the frame's; metal with metal, resin with resin.
+  static bool mates(const SashProfile& p, const SashProfile& q) { return p.leaf == q.leaf && resin(p) == resin(q) && (p.leaf >= 0 || p.role == q.role); }
+
+  // How far an upright of `side` reaches in from its end, for the head or sill `p` that stops at it: its reach where `p`'s
+  // own seen face is (the metal's outside face, the resin's room face).
+  double reach(const SashProfile& p, SashSide side) const {
+    const Box2 mine = boxOf(p.outline);
+    const double seen = resin(p) ? mine.d0 : mine.d1;
+    double best = -1, any = -1;
+    for (const SashProfile& q : level.profiles) {
+      if (q.role == SashRole::Glass || q.role == SashRole::Gasket || q.role == SashRole::Spacer || q.role == SashRole::Trim || q.role == SashRole::Other) continue;
+      const bool frameRail = p.leaf < 0 && q.leaf < 0 && p.role == SashRole::Frame && q.role == SashRole::Frame;
+      if (!mates(p, q) && !frameRail) continue;
+      const bool here = q.side == side || (p.leaf >= 0 && q.side == SashSide::Middle);
+      if (!here) continue;
+      // Of a sliding leaf, one of its two stiles is the meeting one: on which side of the leaf it stands tells which.
+      const Box2 b = boxOf(q.outline);
+      if (q.side == SashSide::Middle) {
+        const bool otherIsLow = std::any_of(level.profiles.begin(), level.profiles.end(), [&](const SashProfile& r) { return r.leaf == p.leaf && r.side == SashSide::Low && r.role == SashRole::Leaf; });
+        if (otherIsLow != (side == SashSide::High)) continue;
+      }
+      const double in = side == SashSide::Low ? b.a1 : level.span - b.a0;
+      any = std::max(any, in);
+      for (const gp_Pnt2d& v : q.outline)
+        if (std::abs(v.Y() - seen) < 6.0) best = std::max(best, side == SashSide::Low ? v.X() : level.span - v.X());
+    }
+    return best >= 0 ? best : any >= 0 ? any : 0.0;
+  }
+  // From where to where a stile of a leaf runs: the leaf's own outline in the upright section; the frame's: all of it.
+  std::pair<double, double> height(const SashProfile& p) const {
+    if (p.leaf < 0) {
+      // The jambs' metal goes down as far as the sill's nose does.
+      double low = 0.0;
+      if (!resin(p) && p.role == SashRole::Frame)
+        for (const SashProfile& q : upright.profiles)
+          if (q.role == SashRole::Frame && q.leaf < 0 && q.side == SashSide::Low && !resin(q))
+            for (const gp_Pnt2d& v : q.outline)
+              if (v.Y() > upright.depth - 8.0) low = std::min(low, v.X());
+      return {low, upright.span};
+    }
+    double lo = 1e9, hi = -1e9;
+    for (const SashProfile& q : upright.profiles)
+      if (q.leaf == p.leaf && (q.role == SashRole::Leaf || q.role == SashRole::Bead)) {
+        const Box2 b = boxOf(q.outline);
+        lo = std::min(lo, b.a0), hi = std::max(hi, b.a1);
+      }
+    if (p.role == SashRole::Bead) {  // the beads of the stiles stand between the rails' covers
+      double low = lo, high = hi;
+      for (const SashProfile& q : upright.profiles)
+        if (q.leaf == p.leaf && q.role == SashRole::Bead) {
+          const Box2 b = boxOf(q.outline);
+          if ((b.a0 + b.a1) / 2 < (lo + hi) / 2) low = std::max(low, b.a0);
+          else high = std::min(high, b.a1);
+        }
+      lo = low, hi = high;
+    }
+    return hi > lo ? std::pair{lo, hi} : std::pair{0.0, upright.span};
+  }
+  void put(const SashProfile& p, bool ofUpright, double from, double to) {
+    Loop outline = p.outline;
+    std::vector<Loop> holes = p.holes;
+    if (ask.form == SashForm::Plain && p.leaf < 0 && p.role == SashRole::Frame && !resin(p)) {
+      // Of the frame's metal, what stands before its fin (which goes behind the cladding), squared: on an elevation's paper
+      // its lips are one line. It covers the wall's strip beside it, where the hole is cut to the inner size.
+      for (gp_Pnt2d& v : outline) v.SetY(-v.Y());
+      outline = under(outline, -(level.fin + 4.0));
+      if (outline.size() < 3) return;
+      Box2 b = boxOf(outline);
+      std::tie(b.d0, b.d1) = std::pair{-b.d1, -b.d0};
+      if (b.d1 > ask.wallFace + 1.0) {
+        constexpr double kOver = 0.5;
+        const double low = ofUpright ? ask.holeFoot : ask.holeSide, high = ofUpright ? ask.holeHead : ask.holeSide, span = ofUpright ? upright.span : level.span;
+        if (p.side == SashSide::Low && low > 1.0) b.a1 = std::max(b.a1, low + kOver);
+        if (p.side == SashSide::High && high > 1.0) b.a0 = std::min(b.a0, span - high - kOver);
+      }
+      outline = {{b.a0, b.d0}, {b.a1, b.d0}, {b.a1, b.d1}, {b.a0, b.d1}};
+      holes.clear();
+    } else if (ask.form != SashForm::Whole) {
+      holes.clear();
+      const bool rail = p.leaf >= 0 || p.role == SashRole::Bead || ask.form == SashForm::Plain;
+      if (rail) {
+        outline = hull(outline);
+        if (resin(p))  // the metal behind it begins where the two would stand in one place
+          for (const SashProfile& q : (ofUpright ? upright : level).profiles)
+            if (q.leaf == p.leaf && q.side == p.side && q.role != SashRole::Glass && !resin(q) && std::abs(areaOf(q.outline)) > 40.0) {
+              const Box2 b = boxOf(q.outline), mine = boxOf(outline);
+              if (b.d0 > mine.d0 + 1.0 && b.d0 < mine.d1 && b.a0 < mine.a1 && b.a1 > mine.a0) outline = under(outline, b.d0);
+            }
+      }
+    }
+    if (TopoDS_Shape shape = run(outline, holes, ofUpright, from, to); !shape.IsNull()) out.push_back({p.role, p.material, p.leaf, SashFitment::None, shape});
+  }
+
+  void members() {
+    for (const bool ofUpright : {false, true})
+      for (const SashProfile& p : (ofUpright ? upright : level).profiles) {
+        if (p.role == SashRole::Glass || p.role == SashRole::Trim) continue;
+        const double size = std::abs(areaOf(p.outline));
+        if (ask.form != SashForm::Whole && (p.role == SashRole::Gasket || p.role == SashRole::Spacer || p.role == SashRole::Other || p.material == SashMaterial::Foam || size < 40.0)) continue;
+        if (p.side == SashSide::Middle && !ofUpright && p.leaf >= 0 && ask.sash.way == SashWay::EntranceDoor) continue;  // the leaf of itself (slab)
+        if (ofUpright) {
+          if (ask.sash.way == SashWay::EntranceDoor && p.role == SashRole::Leaf) continue;
+          put(p, true, reach(p, SashSide::Low), level.span - reach(p, SashSide::High));
+        } else {
+          const auto [z0, z1] = height(p);
+          put(p, false, z0, z1);
+        }
+      }
+  }
+  // The panes: across as the level section has them, up as the upright one.
+  void panes() {
+    struct Pane {
+      double a0, a1, d0, d1;
+    };
+    const auto of = [&](const SashSection& s) {
+      std::map<int, std::vector<Pane>> all;
+      for (const SashProfile& p : s.profiles)
+        if (p.role == SashRole::Glass) {
+          const Box2 b = boxOf(p.outline);
+          all[p.leaf].push_back({b.a0, b.a1, b.d0, b.d1});
+        }
+      return all;
+    };
+    const auto across = of(level), up = of(upright);
+    // The mouths of the leaf's pocket: the pane as it is seen.
+    const auto mouth = [&](const SashSection& s, int leaf, double a, bool low) {
+      double best = a;
+      for (const SashProfile& p : s.profiles)
+        if (p.leaf == leaf && p.role == SashRole::Bead) {
+          const Box2 b = boxOf(p.outline);
+          if (low && std::abs(b.a1 - a) < 20.0) best = std::max(best, b.a1);
+          if (!low && std::abs(b.a0 - a) < 20.0) best = std::min(best, b.a0);
+        }
+      return best;
+    };
+    for (const auto& [leaf, list] : across) {
+      const auto other = up.find(leaf);
+      const auto& heights = other != up.end() ? other->second : up.empty() ? list : up.begin()->second;
+      if (up.empty()) continue;
+      if (ask.form != SashForm::Whole) {
+        Pane all = list.front();
+        for (const Pane& p : list) all.d0 = std::min(all.d0, p.d0), all.d1 = std::max(all.d1, p.d1);
+        out.push_back({SashRole::Glass, SashMaterial::Glass, leaf, SashFitment::None,
+                       block(mouth(level, leaf, all.a0, true), mouth(level, leaf, all.a1, false), all.d0, all.d1,
+                             mouth(upright, leaf, heights.front().a0, true), mouth(upright, leaf, heights.front().a1, false))});
+      } else {
+        for (const Pane& p : list) out.push_back({SashRole::Glass, SashMaterial::Glass, leaf, SashFitment::None, block(p.a0, p.a1, p.d0, p.d1, heights.front().a0, heights.front().a1)});
+      }
+    }
+  }
+  void slab() {
+    if (ask.sash.way != SashWay::EntranceDoor) return;
+    const auto leafOf = [](const SashSection& s) {
+      Box2 b;
+      for (const SashProfile& p : s.profiles)
+        if (p.role == SashRole::Leaf && p.material == SashMaterial::Steel) b = boxOf(p.outline);
+      return b;
+    };
+    const Box2 x = leafOf(level), z = leafOf(upright);
+    if (x.a1 > x.a0 && z.a1 > z.a0) out.push_back({SashRole::Leaf, SashMaterial::Steel, 0, SashFitment::None, block(x.a0, x.a1, x.d0, x.d1, z.a0, z.a1)});
+  }
+  // The 額縁: four boards mitred at the corners; at a floor three, their feet on it.
+  void trim() {
+    if (!(ask.trimInto > 1.0)) return;
+    const double t = ask.trimThick, x0 = level.insetLow, x1 = level.span - level.insetHigh, z1 = upright.span - upright.insetHigh;
+    const bool floor = ask.sash.toFloor;
+    const double z0 = floor ? 0.0 : upright.insetLow;
+    const auto add = [&](const std::vector<std::pair<double, double>>& corners) {
+      if (TopoDS_Shape s = mitred(corners, -ask.trimInto, 0.0); !s.IsNull()) out.push_back({SashRole::Trim, SashMaterial::Timber, -1, SashFitment::None, s});
+    };
+    const double foot = floor ? 0.0 : t;
+    add({{x0 - t, z0 - foot}, {x0, z0}, {x0, z1}, {x0 - t, z1 + t}});
+    add({{x1 + t, z0 - foot}, {x1 + t, z1 + t}, {x1, z1}, {x1, z0}});
+    add({{x0 - t, z1 + t}, {x0, z1}, {x1, z1}, {x1 + t, z1 + t}});
+    if (!floor) add({{x0 - t, z0 - t}, {x1 + t, z0 - t}, {x1, z0}, {x0, z0}});
+    // What stands between the 額縁 and the framing opening (the packing under the wall's board, which laps over it).
+    const auto pack = [&](double a0, double a1, double b0, double b1) {
+      if (a1 - a0 > 1.0 && b1 - b0 > 1.0)
+        if (TopoDS_Shape s = block(a0, a1, -ask.trimInto + 0.5, 0.0, b0, b1); !s.IsNull()) out.push_back({SashRole::Trim, SashMaterial::Unknown, -1, SashFitment::None, s});
+    };
+    const double low = floor ? 0.0 : z0 - t, h0 = ask.holeSide, h1 = level.span - ask.holeSide, v0 = ask.holeFoot, v1 = upright.span - ask.holeHead;
+    pack(h0, x0 - t, v0, v1), pack(x1 + t, h1, v0, v1);
+    pack(x0 - t, x1 + t, z1 + t, v1), pack(x0 - t, x1 + t, v0, low);
+  }
+
+  // Where the wall is cut to the inner size (内法), it stands before the leaves up to its hole: the frame's outline is
+  // wider. The cladding of the real wall stops at the frame; so its strip here is covered, just before the wall's face.
+  void strips() {
+    // At a floor the sill lies under the opening's foot, before the wall there.
+    const bool floor = ask.sash.toFloor;
+    if ((ask.holeSide < 1.0 && !floor) || ask.wallFace <= level.fin || ask.wallFace + 1.0 > level.depth) return;
+    // (From the inner leaf's outside face on: the hole's own sides are not seen in the frame either.)
+    constexpr double kOver = 0.5;
+    const double d0 = level.fin, d1 = ask.wallFace + 1.0, w = level.span, h = upright.span, side = ask.holeSide > 1.0 ? ask.holeSide + kOver : 0.0, head = ask.holeHead > 1.0 ? ask.holeHead + kOver : 0.0, foot = ask.holeFoot > 1.0 ? ask.holeFoot + kOver : 0.0;
+    const auto add = [&](double x0, double x1, double z0, double z1) {
+      if (x1 - x0 > 1.0 && z1 - z0 > 1.0) out.push_back({SashRole::Frame, SashMaterial::Aluminium, -1, SashFitment::None, block(x0, x1, d0, d1, z0, z1)});
+    };
+    if (ask.form != SashForm::Plain) add(0.0, side, 0.0, h), add(w - side, w, 0.0, h), add(side, w - side, 0.0, foot), add(side, w - side, h - head, h);
+    if (floor) add(0.0, w, -40.0, kOver);
+  }
+
+  // A leaf's box: in x from the level section, in z from the upright one, its two faces.
+  struct LeafBox {
+    double x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, room = 1e9, outside = -1e9;
+    bool ok() const { return x1 > x0 && z1 > z0; }
+  };
+  LeafBox leafBox(int leaf) const {
+    LeafBox l;
+    for (const bool up : {false, true})
+      for (const SashProfile& p : (up ? upright : level).profiles) {
+        if (p.leaf != leaf || (p.role != SashRole::Leaf && p.role != SashRole::Bead)) continue;
+        if (std::abs(areaOf(p.outline)) < 40.0) continue;
+        const Box2 b = boxOf(p.outline);
+        if (up) l.z0 = std::min(l.z0, b.a0), l.z1 = std::max(l.z1, b.a1);
+        else l.x0 = std::min(l.x0, b.a0), l.x1 = std::max(l.x1, b.a1), l.room = std::min(l.room, b.d0), l.outside = std::max(l.outside, b.d1);
+      }
+    return l;
+  }
+  void fitment(SashFitment what, int leaf, const TopoDS_Shape& s) {
+    if (!s.IsNull()) out.push_back({SashRole::Other, SashMaterial::Aluminium, leaf, what, s});
+  }
+  // クレセント: the base with its round ends, the drum on it, the crescent's rim turned to the other leaf, the lever up.
+  void crescent(double c, double room, double z) {
+    fitment(SashFitment::Crescent, 1, plate(c - 11, c + 11, room - 6, room, z - 40, z + 40, 11));
+    fitment(SashFitment::Crescent, 1, plate(c - 15, c + 15, room - 14, room - 6, z - 15, z + 15, 15));
+    fitment(SashFitment::Crescent, 1, crescentRim(c, z, room - 12, room - 8));
+    fitment(SashFitment::Crescent, 1, plate(c - 7, c + 7, room - 22, room - 14, z - 8, z + 58, 7));
+  }
+  // 引手: a rim with round ends about its hollow, and the hollow's bottom.
+  void pull(double c, double room, double z, double half, int leaf) {
+    for (const TopoDS_Shape& s : fingerPull(c, z, room, -1.0, half)) fitment(SashFitment::Pull, leaf, s);
+  }
+  // The hardware: what is there, in its usual form (their sizes are no product's).
+  void hardware() {
+    const SashWay way = ask.sash.way;
+    if (way == SashWay::Sliding) {
+      const LeafBox outer = leafBox(0), inner = leafBox(1);
+      if (!outer.ok() || !inner.ok()) return;
+      // クレセント: on the inner leaf's meeting stile, in the middle of its height (within reach on a tall one).
+      const double c = inner.x0 + 17.0, z = ask.sash.toFloor ? std::min((inner.z0 + inner.z1) / 2, inner.z0 + 950.0) : (inner.z0 + inner.z1) / 2;
+      if (inner.z1 - inner.z0 > 260.0) {
+        crescent(c, inner.room, z);
+        // The catch (受け) on the outer leaf's stile, where the crescent's edge comes in from the room.
+        fitment(SashFitment::Crescent, 0, plate(inner.x0 - 13, inner.x0 - 3, outer.room - 4, outer.room, z - 32, z + 32, 0));
+        fitment(SashFitment::Crescent, 0, plate(inner.x0 - 9, inner.x0 - 5, inner.room + 6, outer.room - 4, z - 14, z + 14, 0));
+      }
+      // 引手: on both leaves' outer stiles, on the room's side of each.
+      const double half = std::min(60.0, (inner.z1 - inner.z0) / 6);
+      pull(inner.x1 - 19, inner.room, z, half, 1);
+      pull(outer.x0 + 19, outer.room, z, half, 0);
+    } else if (way == SashWay::Hung) {
+      const LeafBox low = leafBox(1);
+      if (!low.ok()) return;
+      const double c = (low.x0 + low.x1) / 2;
+      fitment(SashFitment::Crescent, 1, plate(c - 34, c + 34, low.room - 5, low.room, low.z1 - 28, low.z1 - 6, 11));
+      fitment(SashFitment::Crescent, 1, plate(c - 11, c + 11, low.room - 13, low.room - 5, low.z1 - 28, low.z1 - 6, 11));
+      fitment(SashFitment::Crescent, 1, plate(c - 6, c + 44, low.room - 20, low.room - 13, low.z1 - 22, low.z1 - 12, 5));
+    } else if (way == SashWay::Casement || way == SashWay::Awning) {
+      const LeafBox l = leafBox(0);
+      if (!l.ok()) return;
+      // On the frame's room side: a lever by the free stile, or at the foot of an awning.
+      if (way == SashWay::Casement) {
+        const double c = ask.hingeLeft ? l.x1 - 18 : l.x0 + 18, z = l.z0 + std::min((l.z1 - l.z0) / 2, 500.0);
+        fitment(SashFitment::Handle, 0, plate(c - 11, c + 11, l.room - 8, l.room, z - 45, z + 45, 11));
+        fitment(SashFitment::Handle, 0, plate(c - 7, c + 7, l.room - 24, l.room - 8, z - 7, z + 7, 7));
+        fitment(SashFitment::Handle, 0, plate(c - 8, c + 8, l.room - 34, l.room - 24, z - 95, z + 8, 8));
+      } else {
+        const double c = (l.x0 + l.x1) / 2, z = l.z0 + 18;
+        fitment(SashFitment::Handle, 0, plate(c - 45, c + 45, l.room - 8, l.room, z - 11, z + 11, 11));
+        fitment(SashFitment::Handle, 0, plate(c - 7, c + 7, l.room - 24, l.room - 8, z - 7, z + 7, 7));
+        fitment(SashFitment::Handle, 0, plate(c - 8, c + 87, l.room - 34, l.room - 24, z - 8, z + 8, 8));
+      }
+    } else if (way == SashWay::GlassDoor || way == SashWay::EntranceDoor) {
+      const LeafBox l = leafBox(0);
+      if (!l.ok() || l.z1 < 1100.0) return;
+      const double way2 = ask.hingeLeft ? -1.0 : 1.0, edge = ask.hingeLeft ? l.x1 : l.x0, c = edge + way2 * 40.0, z = 950.0;
+      const auto span = [](double a, double b) { return std::pair{std::min(a, b), std::max(a, b)}; };
+      for (const bool room : {true, false}) {
+        const double at = room ? l.room : l.outside, s = room ? -1.0 : 1.0;
+        if (way == SashWay::EntranceDoor && !room) {  // a long pull outside
+          const auto [g0, g1] = span(at + s * 45, at + s * 65);
+          const auto [n0, n1] = span(at, at + s * 45);
+          fitment(SashFitment::Handle, 0, plate(c - 12, c + 12, g0, g1, z - 350, z + 350, 12));
+          for (const double e : {z - 320, z + 320}) fitment(SashFitment::Handle, 0, plate(c - 9, c + 9, n0, n1, e - 9, e + 9, 9));
+          const auto [k0, k1] = span(at, at + s * 6);  // the lock beside it
+          fitment(SashFitment::Handle, 0, plate(c - 18, c + 18, k0, k1, z + 380, z + 450, 18));
+          continue;
+        }
+        for (const TopoDS_Shape& h : leverHandle(c, z, at, s, way2)) fitment(SashFitment::Handle, 0, h);
+      }
+    }
+  }
+};
+
+// 4 枚建て: the frame of the whole; the leaves of a 引違い of half the width, the inner one's outer stile at the middle, and
+// the same turned over.
+void fourLeaves(const SashSolidsAsk& ask, std::vector<SashPiece>& out) {
+  SashSolidsAsk half = ask;
+  const auto leaves = [&](double wide) {
+    half.sash.W = wide;
+    Maker m{half, sashSection(half.sash, false), sashSection(half.sash, true), {}};
+    m.members(), m.panes();
+    if (half.form == SashForm::Outer) m.hardware();
+    return std::pair{std::move(m.out), m.leafBox(1)};
+  };
+  const double first = ask.sash.W / 2 + 60.0;
+  const Maker::LeafBox inner = leaves(first).second;
+  if (!inner.ok()) return;
+  const std::vector<SashPiece> made = leaves(ask.sash.W / 2 + first - inner.x1 - 1.0).first;
+  out.erase(std::remove_if(out.begin(), out.end(), [](const SashPiece& p) { return p.leaf >= 0; }), out.end());
+  gp_Trsf over;
+  over.SetMirror(gp_Ax2(gp_Pnt(ask.sash.W / 2, 0, 0), gp_Dir(1, 0, 0)));
+  for (const SashPiece& p : made) {
+    if (p.leaf < 0 || p.shape.IsNull()) continue;
+    out.push_back(p);
+    SashPiece other = p;
+    other.leaf = 3 - p.leaf;
+    other.shape = BRepBuilderAPI_Transform(p.shape, over, Standard_True).Shape();
+    out.push_back(std::move(other));
+  }
+}
+
+std::string keyOf(const SashSolidsAsk& a) {
+  std::string k = std::to_string(static_cast<int>(a.sash.way)) + (a.sash.toFloor ? "f" : "w") + (a.hingeLeft ? "l" : "r") + std::to_string(static_cast<int>(a.form)) + sashSectionsFolder();
+  const auto number = [&](double v) { k += "|" + std::to_string(std::llround(v * 1000)); };
+  number(a.sash.W), number(a.sash.H), number(a.trimInto), number(a.trimThick), number(a.holeSide), number(a.holeHead), number(a.holeFoot), number(a.wallFace);
+  for (const double p : a.sash.panes) number(p);
+  k += "/";
+  for (const double g : a.sash.gaps) number(g);
+  number(a.panels);
+  return k + "/" + a.sash.family + "/" + a.sash.frame + "/" + a.sash.use;
+}
+}  // namespace
+
+std::shared_ptr<const std::vector<SashPiece>> sashSolids(const SashSolidsAsk& ask) {
+  static std::mutex lock;
+  static std::map<std::string, std::shared_ptr<const std::vector<SashPiece>>> made;
+  const std::string key = keyOf(ask);
+  const std::lock_guard<std::mutex> hold(lock);
+  if (const auto it = made.find(key); it != made.end()) return it->second;
+  auto pieces = std::make_shared<std::vector<SashPiece>>();
+  if (ask.sash.W > 200.0 && ask.sash.H > 200.0) {
+    Maker m{ask, sashSection(ask.sash, false), sashSection(ask.sash, true), {}};
+    m.upperLeaf(), m.members(), m.panes(), m.slab(), m.trim(), m.strips();
+    if (ask.form == SashForm::Outer) m.hardware();
+    if (ask.sash.way == SashWay::Sliding && ask.panels == 4) fourLeaves(ask, m.out);
+    m.out.erase(std::remove_if(m.out.begin(), m.out.end(), [](const SashPiece& p) { return p.shape.IsNull(); }), m.out.end());
+    *pieces = std::move(m.out);
+  }
+  if (made.size() > 500) made.clear();
+  return made.emplace(key, std::move(pieces)).first->second;
+}
+}  // namespace sbr::doc
