@@ -6207,7 +6207,7 @@ const std::vector<CommandDef>& commands() {
                left.push_back(o.mark + "（" + (o.fitting.empty() ? "建具なし" : o.fitting) + "・" + o.hostName + "）");
                continue;
              }
-             const double area = (half ? doc::smallerHalfBetween(o.shape(), 0.0, o.height) : o.width * o.height) / 1e6;
+             const double area = (half ? doc::smallerHalfBetween(o.clearShape(), 0.0, o.height) : o.clearShape().area()) / 1e6;
              must(m.setOpeningDaylight(o.host, {o.index}, keep, "", std::floor(area * 1000) / 1000, keep));
              ++put;
            }
@@ -7064,7 +7064,9 @@ const std::vector<CommandDef>& commands() {
                        {"glass_m2", o.glassM2 >= 0 ? json(o.glassM2) : json(nullptr)},
                        {"veranda", o.veranda},
                        // smallfix5: why it is left out of the daylight (a door without glass); empty: counted
-                       {"no_daylight", o.noDaylight}};
+                       {"no_daylight", o.noDaylight},
+                       // docs/lanes/codereview18.md: what is counted (an opening as large as its frame: inside the sash)
+                       {"counted_area_m2", o.daylightMm2() / 1e6}};
          };
          json rooms = json::array(), unmatched = json::array();
          for (const auto& entry : data.rooms) {

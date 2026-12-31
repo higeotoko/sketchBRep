@@ -521,6 +521,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   const std::string shapes = "金物は公開の寸法の Zマーク表示金物の形（" + std::string(given ? "製品を入れた物は、その行に名前。ほかの製品は未入力" : "製品は未選定") + "。同等以上）。くぎの位置・ボルトの頭など公開の寸法の無い所と、" + (in.wood.line("post").empty() ? "ほぞ（長さは短ほぞ 45〜60・長ほぞ 90）" : "入力の無いほぞの寸法") + "は標準の例。断面はモデルの部材" +
                              std::string(knownSill && knownColumn ? "" : "（無い物は 120 角で描いた）") + "。";
   const bool metalFrame = specs.joints.find("金物工法") != std::string::npos || specs.frameMethod.find("金物工法") != std::string::npos;
+  std::string firstTitle;  // the first sheet's, known while the sheets are still being laid (none is in pages yet)
   const auto notesOf = [&](bool first, bool start) {
     std::vector<std::string> notes;
     if (first) {
@@ -533,7 +534,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
       if (metalFrame) notes.push_back("金物工法（構造の仕様）：柱・梁の接合の形と寸法は、選んだ工法の製品の図による。この紙の図は、告示1460号 表三の接合方法の例。");
     }
     // Lane anchorseat1: what is the same on every page is said on the first.
-    notes.push_back(first ? shapes : "金物の形と標準の例（くぎの位置・ほぞの寸法など）は、" + pages.front().spec.title + "の注による。");
+    notes.push_back(first ? shapes : "金物の形と標準の例（くぎの位置・ほぞの寸法など）は、" + firstTitle + "の注による。");
     if (first) notes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
     if (first)
       if (std::string note = otherFoundationsNote(foundations); !note.empty()) notes.push_back(std::move(note));
@@ -572,6 +573,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
       std::size_t off = views.size();
       for (std::size_t k = 0; k < views.size(); ++k) {
         views[k].spec.title = "構造詳細図（" + what + (k > 0 ? " " + std::to_string(k + 1) : std::string()) + "）";
+        if (pages.empty() && k == 0) firstTitle = views[k].spec.title;
         views[k].calculationNotes = notes(k);
         if (off < views.size()) continue;
         draw::View noted = views[k];

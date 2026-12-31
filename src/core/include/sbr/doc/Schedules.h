@@ -37,6 +37,10 @@ struct OpeningRow {
   double width = 0.0, height = 0.0, sill = 0.0;
   double dropLeft = 0.0, dropRight = 0.0;  // lane slopewin1: as Modeler::OpeningInfo (the top edge not level)
   OpeningShape shape() const { return {width, height, dropLeft, dropRight}; }
+  // docs/lanes/codereview18.md: an opening made as large as its sash's frame (set_opening_sash size 'outer'): so much of its width and
+  // height is the frame's, and of its foot. What light and air are counted by is inside it, as for an opening of the inner size.
+  double frameWide = 0.0, frameHigh = 0.0, frameFoot = 0.0;
+  OpeningShape clearShape() const { return {std::max(0.0, width - frameWide), std::max(0.0, height - frameHigh), dropLeft, dropRight}; }
   ObjectId host;
   std::string hostName;
   std::string openingId;
@@ -55,8 +59,8 @@ struct OpeningRow {
   // daylight (mm2): the glass when given, else the whole opening.
   double glassM2 = -1.0;
   // The opening made smaller after its glass was given: never more than the opening (said on the table).
-  bool glassOverOpening() const { return glassM2 * 1e6 > shape().area() + 1.0; }
-  double daylightMm2() const { return glassM2 >= 0.0 && !glassOverOpening() ? glassM2 * 1e6 : shape().area(); }
+  bool glassOverOpening() const { return glassM2 * 1e6 > clearShape().area() + 1.0; }
+  double daylightMm2() const { return glassM2 >= 0.0 && !glassOverOpening() ? glassM2 * 1e6 : clearShape().area(); }
   // A hinged door with no glass area given: its panels and frame would be counted as glass (said so, never cut by a guess).
   bool wholeDoorCounted() const {
     return kind == "door" && glassM2 < 0.0 && noDaylight.empty() && fitting.find("開き") != std::string::npos;

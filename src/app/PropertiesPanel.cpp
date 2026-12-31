@@ -4194,7 +4194,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         const double g0 = scheduled->glassM2;
         auto* glass = new NumberSpinBox(NumberSpinBox::Kind::Plain);
         glass->setObjectName(QStringLiteral("openingGlass%1").arg(index));
-        glass->setRange(-0.01, scheduled->width * scheduled->height / 1e6);
+        glass->setRange(-0.01, scheduled->clearShape().area() / 1e6);
         glass->setDecimals(2);
         glass->setSingleStep(0.1);
         glass->setSpecialValueText(tr("ガラス 未入力"));

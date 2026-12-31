@@ -92,6 +92,7 @@
 #include "sbr/WallTypes.h"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <limits>
 #include <cmath>
@@ -329,6 +330,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       if (parsed.is_object()) joinery = parsed;
     }
     std::map<std::string, std::string> withoutGlass;
+    std::map<std::string, std::array<double, 3>> frames;  // docs/lanes/codereview18.md: of openings as large as the frame
     std::map<std::string, std::string> sashWays;  // lane smoke2: the catalog's way of opening (FIX, 上げ下げ ...)
     if (!attribute(o, "opening_sash").empty())
       for (const OpeningSash& s : openingSashes(document, o.id)) {
@@ -338,6 +340,10 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         const auto now = fittings.find(s.openingId);
         if (its.is_object() && (now == fittings.end() || !now->is_object() || now->value("type", std::string()) != its.value("type", std::string()))) continue;
         if (!s.stale && s.noGlass) withoutGlass[s.openingId] = s.label;
+        if (!s.stale && s.choice.size == "outer" && chosen && chosen->w > 0 && chosen->h > 0 && chosen->W >= chosen->w && chosen->H >= chosen->h) {
+          const double high = chosen->H - chosen->h;
+          frames[s.openingId] = {chosen->W - chosen->w, high, high - std::min(30.0, high)};
+        }
         if (!s.stale)
           if (const SashProduct* p = sashProduct(s.choice.product); p && !p->openingWay.empty())
             sashWays[s.openingId] = p->openingWay + "（製品「" + s.label + "」）";
@@ -410,6 +416,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.noDaylight = type == "shutter" ? "シャッター：光を通す部分の面積が未入力" : "点検口：光を通す部分の面積が未入力";
       row.width = op.width;
       row.height = op.height;
+      if (const auto it = frames.find(op.id); it != frames.end()) row.frameWide = it->second[0], row.frameHigh = it->second[1], row.frameFoot = it->second[2];
       row.dropLeft = op.dropLeft, row.dropRight = op.dropRight;  // lane slopewin1
       row.sill = op.sill;
       // docs/176: inner walls (an inner build-up) give WD / WW; outer ones AD / AW; docs/260: a wall
@@ -806,7 +813,7 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
         else ++row.ventilationMissing;
         // Lane persona1b (F-16): a 引違い (two sashes) opens one side: half its area, as a reference until one is given.
         if (o.ventilationM2 >= 0.0) row.estimatedVentilation += o.ventilationM2 * 1e6;
-        else if (o.fitting.rfind("引違い", 0) == 0) row.estimatedVentilation += smallerHalfBetween(o.shape(), 0.0, o.height);  // lane slopewin1
+        else if (o.fitting.rfind("引違い", 0) == 0) row.estimatedVentilation += smallerHalfBetween(o.clearShape(), 0.0, o.height);  // lane slopewin1
         else ++row.ventilationEstimatesMissing;
       }
       // docs/lanes/roofparts1.md: the トップライト said to light this room, with the factor the person gave (令20条2項: 3.0 at
@@ -10472,7 +10479,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           o.ventilationM2 >= 0 ? permitArea(document, o.ventilationM2 * 1e6, false) : "未入力", smokeCell(o), "",
                           none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）"
                                : (o.glassOverOpening() ? "要確認：入力のガラスの面積 " + permitArea(document, o.glassM2 * 1e6, false) + " が開口より大きいので、開口の面積で数えた。"
-                                  : o.glassM2 >= 0 ? "面積はガラスの部分（開口 " + permitArea(document, o.shape().area(), false) + "）。" : o.wholeDoorCounted() ? "面積は戸の全面（ガラスの部分の面積 未入力）。" : std::string()) +
+                                  : o.glassM2 >= 0 ? "面積はガラスの部分（開口 " + permitArea(document, o.clearShape().area(), false) + "）。" : o.wholeDoorCounted() ? "面積は戸の全面（ガラスの部分の面積 未入力）。" : std::string()) +
+                                     (o.frameWide > 0 && o.glassM2 < 0 ? "開口は枠の外形。面積はサッシの内のり " + number(o.clearShape().width, 0) + "×" + o.clearShape().heightWords() + "。" : std::string()) +
                                      o.daylightBasis +
                                      (o.cover.empty() ? "" : o.cover == "amado" ? "　雨戸付き：開けた時の面積。扱いは条文に無い（要確認）。" : "　窓シャッター付き：開けた時の面積。扱いは条文に無い（要確認）。")});
         first = false;

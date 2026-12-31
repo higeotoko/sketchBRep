@@ -50,6 +50,7 @@ struct SashAsk {
   SashWay way = SashWay::Sliding;
   double W = 0, H = 0;          // the frame's outline
   bool toFloor = false;         // テラス・ドア: no 額縁 at the foot, the sill's top at the frame's low end
+  double sunk = 0;              // at a floor: how much more of the maker's H is the sill let in under it (EW's テラス: 40); not in H
   std::string family, frame, use;  // the catalog's (family id, 「ブリッジ枠」, 「マド」/「テラス」); empty: no product
   std::vector<double> panes{3, 3}, gaps{16};  // the glass, from the outside
 };

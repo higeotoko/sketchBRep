@@ -472,6 +472,7 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
     if (!doc::sashGlassOf(chosen->glassText, ask.sash.panes, ask.sash.gaps)) ask.sash.panes = {3, 3}, ask.sash.gaps = {16};
     if (!bay && chosen->choice.size != "outer" && product->w > 0 && product->h > 0 && product->W > product->w && product->H > product->h) {
       ask.holeSide = (product->W - product->w) / 2, ask.holeHead = std::min(30.0, product->H - product->h), ask.holeFoot = product->H - product->h - ask.holeHead;
+      if (ask.sash.toFloor) ask.sash.sunk = std::max(0.0, ask.holeFoot), ask.holeFoot = 0;  // docs/lanes/codereview18.md
       ask.sash.W += 2 * ask.holeSide, ask.sash.H += ask.holeHead + ask.holeFoot;
     }
   }

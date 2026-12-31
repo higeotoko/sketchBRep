@@ -617,7 +617,7 @@ void fourLeaves(const SashSolidsAsk& ask, std::vector<SashPiece>& out) {
 std::string keyOf(const SashSolidsAsk& a) {
   std::string k = std::to_string(static_cast<int>(a.sash.way)) + (a.sash.toFloor ? "f" : "w") + (a.hingeLeft ? "l" : "r") + (a.wallMeetsTrim ? "m" : "p") + std::to_string(static_cast<int>(a.form)) + sashSectionsFolder();
   const auto number = [&](double v) { k += "|" + std::to_string(std::llround(v * 1000)); };
-  number(a.sash.W), number(a.sash.H), number(a.trimInto), number(a.trimThick), number(a.holeSide), number(a.holeHead), number(a.holeFoot), number(a.wallFace);
+  number(a.sash.W), number(a.sash.H), number(a.sash.sunk), number(a.trimInto), number(a.trimThick), number(a.holeSide), number(a.holeHead), number(a.holeFoot), number(a.wallFace);
   for (const double p : a.sash.panes) number(p);
   k += "/";
   for (const double g : a.sash.gaps) number(g);

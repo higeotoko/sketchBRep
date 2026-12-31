@@ -401,6 +401,7 @@ add_executable(sbr_core_tests
   test_drawfix4.cpp  # docs/lanes/drawfix4.md
   test_anchorseat1.cpp  # docs/lanes/anchorseat1.md
   test_roughopen1.cpp  # docs/lanes/roughopen1.md
+  test_codereview18.cpp  # docs/lanes/codereview18.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_worklist1.cpp  # docs/lanes/worklist1.md
   test_detailrest3.cpp  # docs/lanes/detailrest3.md
@@ -429,6 +430,7 @@ set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINIT
 set_source_files_properties(test_examplefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4
+set_source_files_properties(test_codereview18.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_shapes3.cpp test_houses3_made.cpp test_houses6.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_wallsafe1.cpp test_lawsafe1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1

@@ -366,8 +366,8 @@ std::string drawingFor(const json& index, const SashAsk& ask, bool upright) {
     if (has(note, "90°")) continue;
     int score = 100;
     if (!ask.use.empty() && (has(spec, "マド") || has(spec, "テラス"))) score += has(spec, ask.use.c_str()) ? 40 : -60;
-    if (has(note, "H≦2030")) score += ask.H <= 2030.0 ? 10 : -30;
-    if (has(note, "H＞2030")) score += ask.H > 2030.0 ? 10 : -30;
+    if (has(note, "H≦2030")) score += ask.H + ask.sunk <= 2030.0 ? 10 : -30;
+    if (has(note, "H＞2030")) score += ask.H + ask.sunk > 2030.0 ? 10 : -30;
     if (has(note, "一般枠")) score += has(ask.frame, "レール間カバー") ? 20 : -20;
     if (has(note, "中桟")) score -= 15;
     if (has(note, "網戸") || has(note, "土間納まり")) score -= 5;
@@ -396,12 +396,13 @@ std::optional<SashSection> makers(const SashAsk& ask, bool upright) {
   SashSection s;
   s.upright = upright, s.maker = true;
   s.span = upright ? ask.H : ask.W;
+  const double sunk = upright && ask.toFloor ? ask.sunk : 0;  // docs/lanes/codereview18.md: the drawing's low end is that much under the floor
   s.source = textOf(j, "drawing");
   const auto number = [&](const char* key, double other) { return j.contains(key) && j.at(key).is_number() ? j.at(key).get<double>() : other; };
   s.depth = number("depth", s.depth), s.fin = number("fin", s.fin);
-  s.insetLow = number("inset_low", upright ? (ask.toFloor ? 0.0 : 40.0) : 35.0), s.insetHigh = number("inset_high", upright ? 30.0 : 35.0);
+  s.insetLow = number("inset_low", upright ? (ask.toFloor ? sunk : 40.0) : 35.0) - sunk, s.insetHigh = number("inset_high", upright ? 30.0 : 35.0);
   const auto sideOf = [](const std::string& w) { return w == "low" ? SashSide::Low : w == "high" ? SashSide::High : SashSide::Middle; };
-  const auto along = [&](SashSide side, double a) { return side == SashSide::Low ? a : side == SashSide::High ? s.span - a : s.span / 2 + a; };
+  const auto along = [&](SashSide side, double a) { return side == SashSide::Low ? a - sunk : side == SashSide::High ? s.span - a : (s.span - sunk) / 2 + a; };
   for (const json& p : j.at("profiles")) {
     SashProfile made;
     const std::string role = textOf(p, "role");
