@@ -1618,10 +1618,20 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
   return out;
 }
 // ---- 窓まわり ----
-std::optional<PartialDetail> window(const Details& d) {
+// Lane sashshape1: one sheet for each way a window or an outer door opens, the 引違い first; the sash and what is round it as
+// their real parts (WindowDetail.cpp).
+std::vector<PartialDetail> windows(const Details& d) {
   const auto rows = openingSchedule(d.document).rows;
+  struct Found {
+    const Wall* wall;
+    const OpeningRow* row;
+    double s, away;
+  };
+  using Kind = std::pair<SashWay, bool>;  // a 引違い down to the floor (掃き出し) by itself
+  std::map<Kind, Found> best;
+  std::map<Kind, std::vector<const OpeningRow*>> same;
+  std::set<std::string> seen;
   for (const Wall& w : d.walls) {
-    const OpeningRow* best = nullptr;
     const double from = gp_Vec(w.a, w.at).Dot(w.along);
     const auto sOf = [&](const OpeningRow& r) { return gp_Vec(w.a, gp_Pnt(r.center.X(), r.center.Y(), 0)).Dot(w.along); };
     // A bay window's own body is on the wall's face there: not the window as it is mostly set.
@@ -1636,12 +1646,45 @@ std::optional<PartialDetail> window(const Details& d) {
       }
       return false;
     };
-    for (const OpeningRow& r : rows)
-      if (!bay(r) && r.host == w.object->id && r.kind == "window" && r.sill > 300.0 && (!best || std::abs(sOf(r) - from) < std::abs(sOf(*best) - from))) best = &r;
-    if (!best) continue;
-    if (auto made = openingDetail(d, w, *best, false)) return made;
+    if (!seen.insert(w.object->id).second) continue;
+    for (const OpeningRow& r : rows) {
+      if (r.host != w.object->id || (r.kind != "window" && r.kind != "door") || bay(r)) continue;
+      const auto floor = d.levelAt(r.bottom);
+      const RoomInfo* room = r.kind == "door" ? d.roomAt(w.a.Translated(w.along * sOf(r) + w.in * 600.0), floor ? floor->elevation : r.bottom) : nullptr;
+      const auto way = detail::sashWayHere(d.document, *w.object, r, room ? room->name : std::string());
+      if (!way) continue;
+      const Kind kind{*way, *way == SashWay::Sliding && r.sill < 1.0};
+      same[kind].push_back(&r);
+      const double s = sOf(r), away = std::abs(s - from);
+      const auto at = best.find(kind);
+      if (at == best.end() || (at->second.wall == &w && away < at->second.away)) best[kind] = {&w, &r, s, away};
+    }
   }
-  return std::nullopt;
+  std::vector<PartialDetail> out;
+  for (const Kind& kind : {Kind{SashWay::Sliding, false}, Kind{SashWay::Fixed, false}, Kind{SashWay::Casement, false}, Kind{SashWay::Awning, false}, Kind{SashWay::Hung, false},
+                           Kind{SashWay::Sliding, true}, Kind{SashWay::GlassDoor, false}, Kind{SashWay::EntranceDoor, false}}) {
+    const auto at = best.find(kind);
+    if (at == best.end()) continue;
+    const Wall& w = *at->second.wall;
+    const OpeningRow& row = *at->second.row;
+    const double s = at->second.s;
+    const auto level = d.levelAt(row.bottom);
+    detail::WindowPlace place{w.object, &row, w.a, w.along, w.in, s, {}, {}, same[kind]};
+    const gp_Pnt middle = w.a.Translated(w.along * s);
+    if (const RoomInfo* room = d.roomAt(middle.Translated(w.in * 600.0), level ? level->elevation : row.bottom)) place.room = (level ? level->name + " " : std::string()) + room->name;
+    if (level) {
+      const double bottom = row.bottom - level->elevation;
+      place.heights = "窓の下端 " + level->name + signedMm(bottom) + "、上端 " + level->name + signedMm(bottom + row.shape().topAt(row.width / 2));
+    }
+    auto made = detail::windowDetail(detail::DetailContext{d.document, d.parts}, place);
+    if (!made) continue;
+    if (!out.empty() || (row.kind == "door" && !kind.second)) made->name = std::string(kPartialDetailTitle) + "（窓まわり：" + detail::sashWayName(kind.first, kind.second) + "）";
+    const gp_Pnt cut = w.a.Translated(w.along * (s + row.width * 0.25));
+    draw::ViewSpec spec = d.section(gp_Pnt(cut.X(), cut.Y(), row.bottom + row.height / 2), w.in, made->scale);
+    made->view.keyPlan = sectionKeyPlan(d.document, spec, "a", level ? std::optional<double>(level->elevation) : std::nullopt);
+    out.push_back(std::move(*made));
+  }
+  return out;
 }
 // ---- Lane detailrest1 (docs/lanes/detailrest1.md): 玄関の土間と床の境, バルコニーの立上り, 階段, 室内の戸 ----
 // Several pieces side by side: the next one's key plan has the same walls; its cut's line and letters are added to the first's.
@@ -2188,7 +2231,9 @@ std::vector<PartialDetail> partialDetails(const Document& document) {
   std::vector<PartialDetail> out;
   const Details d(document);
   if (d.walls.empty()) return out;
-  for (auto* make : {&eave, &window, &sill, &entrance, &bath, &balcony, &stair, &innerDoor})
+  if (auto made = eave(d)) out.push_back(std::move(*made));
+  for (PartialDetail& made : windows(d)) out.push_back(std::move(made));
+  for (auto* make : {&sill, &entrance, &bath, &balcony, &stair, &innerDoor})
     if (auto made = (*make)(d)) out.push_back(std::move(*made));
   // Lane partdetail2: the stair, the step and the decks part by part (StairDetails, StepDetails, DeckDetails).
   const detail::DetailContext parts{document, d.parts};

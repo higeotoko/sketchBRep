@@ -1,0 +1,512 @@
+// Lane sashshape1 (docs/lanes/sashshape1.md). See SashSection.h.
+#include "sbr/doc/SashSection.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <tuple>
+
+#include <nlohmann/json.hpp>
+
+namespace sbr::doc {
+namespace {
+namespace fs = std::filesystem;
+using nlohmann::json;
+using Loop = std::vector<gp_Pnt2d>;
+
+double areaOf(const Loop& l) {
+  double a = 0;
+  for (std::size_t i = 0; i < l.size(); ++i) a += l[i].X() * l[(i + 1) % l.size()].Y() - l[(i + 1) % l.size()].X() * l[i].Y();
+  return a / 2;
+}
+double roundOf(const Loop& l) {
+  double r = 0;
+  for (std::size_t i = 0; i < l.size(); ++i) r += l[i].Distance(l[(i + 1) % l.size()]);
+  return r;
+}
+
+// ---- The standard sash: every extrusion a set of plates (rectangles), joined into one outline with its hollows ----
+struct Plate {
+  double a0, a1, d0, d1;
+};
+// The outlines of the plates of `on` less those of `off`: the outer loops anticlockwise, the hollows clockwise.
+std::vector<Loop> joined(const std::vector<Plate>& on, const std::vector<Plate>& off) {
+  std::vector<double> as, ds;
+  for (const auto* list : {&on, &off})
+    for (const Plate& p : *list) as.insert(as.end(), {p.a0, p.a1}), ds.insert(ds.end(), {p.d0, p.d1});
+  for (auto* v : {&as, &ds}) {
+    std::sort(v->begin(), v->end());
+    v->erase(std::unique(v->begin(), v->end(), [](double x, double y) { return std::abs(x - y) < 1e-6; }), v->end());
+  }
+  const int n = static_cast<int>(as.size()) - 1, m = static_cast<int>(ds.size()) - 1;
+  const auto filled = [&](int i, int j) {
+    if (i < 0 || j < 0 || i >= n || j >= m) return false;
+    const double a = (as[static_cast<std::size_t>(i)] + as[static_cast<std::size_t>(i) + 1]) / 2, d = (ds[static_cast<std::size_t>(j)] + ds[static_cast<std::size_t>(j) + 1]) / 2;
+    const auto in = [&](const Plate& p) { return a > p.a0 && a < p.a1 && d > p.d0 && d < p.d1; };
+    return std::any_of(on.begin(), on.end(), in) && std::none_of(off.begin(), off.end(), in);
+  };
+  // The sides between a filled cell and an empty one, the filled one on the left of the way they go.
+  using Node = std::pair<int, int>;
+  std::multimap<Node, Node> sides;
+  for (int i = 0; i < n; ++i)
+    for (int j = 0; j < m; ++j) {
+      if (!filled(i, j)) continue;
+      if (!filled(i, j - 1)) sides.insert({{i, j}, {i + 1, j}});
+      if (!filled(i + 1, j)) sides.insert({{i + 1, j}, {i + 1, j + 1}});
+      if (!filled(i, j + 1)) sides.insert({{i + 1, j + 1}, {i, j + 1}});
+      if (!filled(i - 1, j)) sides.insert({{i, j + 1}, {i, j}});
+    }
+  std::vector<Loop> out;
+  while (!sides.empty()) {
+    const Node first = sides.begin()->first;
+    Node from = first, to = sides.begin()->second;
+    sides.erase(sides.begin());
+    std::vector<Node> nodes{from};
+    while (to != first) {
+      nodes.push_back(to);
+      const auto [lo, hi] = sides.equal_range(to);
+      if (lo == hi) break;
+      auto next = lo;
+      // Where two corners touch, the way that turns left stays with its own body.
+      for (auto it = lo; it != hi; ++it) {
+        const int turn = (to.first - from.first) * (it->second.second - to.second) - (to.second - from.second) * (it->second.first - to.first);
+        if (turn > 0) next = it;
+      }
+      from = to, to = next->second;
+      sides.erase(next);
+    }
+    Loop loop;
+    for (std::size_t k = 0; k < nodes.size(); ++k) {  // only its corners
+      const Node &p = nodes[(k + nodes.size() - 1) % nodes.size()], &q = nodes[k], &r = nodes[(k + 1) % nodes.size()];
+      if ((p.first == q.first && q.first == r.first) || (p.second == q.second && q.second == r.second)) continue;
+      loop.push_back(gp_Pnt2d(as[static_cast<std::size_t>(q.first)], ds[static_cast<std::size_t>(q.second)]));
+    }
+    if (loop.size() >= 4) out.push_back(std::move(loop));
+  }
+  return out;
+}
+
+constexpr double kMetal = 1.3, kResin = 1.8;
+// The plate's hollow box: what is taken out of it.
+Plate inside(const Plate& p, double t) { return {p.a0 + t, p.a1 - t, p.d0 + t, p.d1 - t}; }
+
+// What one end is made at: a counted from `origin` the way of `sign`.
+struct End {
+  SashSide side;
+  double origin, sign;
+};
+
+struct Make {
+  SashSection& s;
+  void add(const End& e, SashRole role, int leaf, SashMaterial material, const std::vector<Plate>& on, const std::vector<Plate>& off = {}) {
+    std::vector<Loop> loops = joined(on, off);
+    std::vector<SashProfile> made;
+    for (const Loop& l : loops)
+      if (areaOf(l) > 0) made.push_back({role, e.side, leaf, material, l, {}});
+    for (const Loop& l : loops)
+      if (areaOf(l) < 0) {
+        // Its body: the smallest outline round it.
+        SashProfile* best = nullptr;
+        for (SashProfile& p : made) {
+          bool in = false;
+          const gp_Pnt2d q = l.front();
+          for (std::size_t i = 0, j = p.outline.size() - 1; i < p.outline.size(); j = i++) {
+            const gp_Pnt2d &x = p.outline[i], &y = p.outline[j];
+            if ((x.Y() > q.Y() + 1e-7) != (y.Y() > q.Y() + 1e-7) && q.X() + 1e-7 < (y.X() - x.X()) * (q.Y() + 1e-7 - x.Y()) / (y.Y() - x.Y()) + x.X()) in = !in;
+          }
+          if (in && (!best || areaOf(p.outline) < areaOf(best->outline))) best = &p;
+        }
+        if (best) best->holes.push_back(l);
+      }
+    for (SashProfile& p : made) {
+      const auto put = [&](Loop& l) {
+        for (gp_Pnt2d& q : l) q.SetX(e.origin + e.sign * q.X());
+        if (e.sign < 0) std::reverse(l.begin(), l.end());
+      };
+      put(p.outline);
+      for (Loop& h : p.holes) put(h);
+      s.profiles.push_back(std::move(p));
+    }
+  }
+};
+
+struct Glazing {
+  std::vector<double> panes, gaps;
+  double thick() const {
+    double t = 0;
+    for (const double p : panes) t += p;
+    for (const double g : gaps) t += g;
+    return t;
+  }
+};
+// A leaf is as deep as its glass asks: the outer wall, the pocket (1 mm of gasket at each face), the inner wall, the resin.
+double leafDepth(const Glazing& g) { return g.thick() + 2.0 + 2 * kMetal + 4.7; }
+
+// One rail or stile of a leaf: from its outer edge `a0`; a groove `groove` deep that goes over the frame's rail (0: closed
+// there); the glass's edge at `edge`; the mouth of the pocket at `mouth`. Its outside face at `out`.
+void rail(Make& m, const End& e, SashRole role, int leaf, const Glazing& g, double a0, double groove, double edge, double mouth, double out) {
+  const double in = out - leafDepth(g), wall = in + 4.7;  // the inner metal wall
+  std::vector<Plate> metal{{a0, mouth, out - kMetal, out}, {a0, edge - 4.0, wall, wall + kMetal}, {edge - 4.0 - kMetal, edge - 4.0, wall, out}};
+  metal.push_back({a0 + groove, a0 + groove + kMetal, wall, out});
+  metal.push_back({mouth - kMetal, mouth, out - 2.2, out});  // the lip the gasket sits behind
+  m.add(e, role, leaf, SashMaterial::Aluminium, metal);
+  const double joint = std::max(a0 + 6.0, edge - 9.0);
+  const Plate cover{a0, joint, in, wall}, bead{joint, mouth, in, wall + kMetal};
+  if (joint - a0 > 2 * kResin + 1) m.add(e, role, leaf, SashMaterial::Resin, {cover}, {inside(cover, kResin)});
+  m.add(e, SashRole::Bead, leaf, SashMaterial::Resin, {bead}, {inside(bead, 1.4)});
+  const double glassOut = out - kMetal - 1.0, glassIn = glassOut - g.thick();
+  m.add(e, SashRole::Gasket, leaf, SashMaterial::Rubber, {{mouth - 5.0, mouth - kMetal, glassOut, glassOut + 1.0}});
+  m.add(e, SashRole::Gasket, leaf, SashMaterial::Rubber, {{mouth - 5.0, mouth, glassIn - 1.0, glassIn}});
+  if (e.side == SashSide::Low && m.s.upright) m.add(e, SashRole::Gasket, leaf, SashMaterial::Rubber, {{edge - 4.0, edge, glassIn + 1.0, glassOut - 1.0}});  // the setting block
+  // The spacers at the panes' edges.
+  double d = glassOut;
+  for (std::size_t k = 0; k < g.gaps.size() && k < g.panes.size(); ++k) {
+    d -= g.panes[k];
+    const Plate spacer{edge + 3.0, edge + 9.5, d - g.gaps[k], d};
+    m.add(e, SashRole::Spacer, leaf, SashMaterial::Aluminium, {spacer}, {inside(spacer, 0.6)});
+    m.add(e, SashRole::Gasket, leaf, SashMaterial::Rubber, {{edge, edge + 3.0, d - g.gaps[k], d}});
+    d -= g.gaps[k];
+  }
+}
+void panes(Make& m, int leaf, const Glazing& g, double from, double to, double out) {
+  if (to - from < 20) return;
+  double d = out - kMetal - 1.0;
+  for (std::size_t k = 0; k < g.panes.size(); ++k) {
+    m.add({SashSide::Middle, 0, 1}, SashRole::Glass, leaf, SashMaterial::Glass, {{from, to, d - g.panes[k], d}});
+    d -= g.panes[k] + (k < g.gaps.size() ? g.gaps[k] : 0);
+  }
+}
+
+// The frame at one end: the metal body with its nailing fin and its outer nose, `more` (rails, stops) one with it, and the
+// resin on the room's side with the angle that holds the 額縁, whose face is `inset` from the end.
+void frameEnd(Make& m, const End& e, double inset, const std::vector<Plate>& more, const std::vector<Plate>& off = {}, double foot = 0) {
+  const double depth = m.s.depth, fin = m.s.fin;
+  std::vector<Plate> metal{{foot, foot + kMetal, 25.0, depth - 2.0},                       // the web
+                           {foot - 28.0, foot + kMetal, fin, fin + kMetal},                 // the nailing fin, its back at `fin`
+                           {foot, foot + 14.0, depth - 2.0 - kMetal, depth - 2.0},          // the nose
+                           {foot + 14.0 - kMetal, foot + 14.0, depth - 7.0, depth - 2.0}};
+  metal.insert(metal.end(), more.begin(), more.end());
+  m.add(e, SashRole::Frame, -1, SashMaterial::Aluminium, metal, off);
+  if (inset > foot + 4)
+    m.add(e, SashRole::Frame, -1, SashMaterial::Resin,
+          {{foot, foot + kResin, 12.0, 25.0}, {foot, inset, 12.0, 12.0 + kResin}, {inset - kResin, inset, 0.0, 12.0 + kResin}, {foot, foot + 6.0, 25.0 - kResin, 25.0}});
+}
+
+SashSection standard(const SashAsk& ask, bool upright) {
+  SashSection s;
+  s.upright = upright;
+  s.span = upright ? ask.H : ask.W;
+  s.insetLow = upright ? (ask.toFloor ? 0.0 : 40.0) : 35.0;
+  s.insetHigh = upright ? 30.0 : 35.0;
+  Glazing g{ask.panes, ask.gaps};
+  // The deepest glass two leaves have room for one behind the other in the frame.
+  if (g.panes.empty() || g.gaps.size() + 1 != g.panes.size() || g.thick() > (ask.way == SashWay::Sliding || ask.way == SashWay::Hung ? 26.0 : 40.0)) g = {{3, 3}, {16}};
+  Make m{s};
+  const End low{SashSide::Low, 0, 1}, high{SashSide::High, s.span, -1};
+  const double inner = 50.0, outer = std::min(s.depth - 14.0, inner + 5.0 + leafDepth(g));  // the leaves' outside faces
+  const double middle = s.span / 2;
+  const auto trackAt = [&](double out) { return out - (leafDepth(g) - 4.7) / 2; };  // the frame's rail runs under a leaf's groove
+  // The sill's own height: at a floor its top is the frame's low end.
+  const double foot = upright && ask.toFloor ? -40.0 : 0.0;
+  const End sill{SashSide::Low, foot, 1};
+  const double sillInset = 40.0;
+  const auto sillBody = [&](std::vector<Plate> more) {
+    // A hollow sill in two steps, the outer one lower; the water leaves through its nose (水抜き).
+    std::vector<Plate> body{{16.0, 16.0 + kMetal, 25.0, s.fin}, {11.0, 11.0 + kMetal, s.fin, s.depth - 2.0}, {0.0, 16.0 + kMetal, 25.0, 25.0 + kMetal}, {0.0, 16.0 + kMetal, s.fin, s.fin + kMetal},
+                            {-12.0, 11.0 + kMetal, s.depth - 2.0 - kMetal, s.depth - 2.0}, {-12.0, -12.0 + kMetal, s.depth - 7.0, s.depth - 2.0}};
+    body.insert(body.end(), more.begin(), more.end());
+    frameEnd(m, sill, sillInset, body, {{4.0, 8.0, s.depth - 2.0 - kMetal, s.depth - 2.0}});
+  };
+  switch (ask.way) {
+    case SashWay::Sliding: {
+      const double t0 = trackAt(outer), t1 = trackAt(inner);
+      if (upright) {
+        sillBody({{11.0, 31.0, t0 - 1.0, t0 + 1.0}, {16.0, 31.0, t1 - 1.0, t1 + 1.0}});
+        frameEnd(m, high, s.insetHigh, {{0.0, 23.0, t0 - kMetal / 2, t0 + kMetal / 2}, {0.0, 23.0, t1 - kMetal / 2, t1 + kMetal / 2}});
+        for (const auto& [leaf, out, track] : {std::tuple{0, outer, t0}, std::tuple{1, inner, t1}}) {
+          rail(m, sill, SashRole::Leaf, leaf, g, 20.0, 30.0, 63.0, 72.0, out);
+          m.add(sill, SashRole::Other, leaf, SashMaterial::Resin, {{31.0, 47.0, track - 3.0, track + 3.0}});  // the roller (戸車) on the rail
+          rail(m, high, SashRole::Leaf, leaf, g, 13.0, 12.0, 38.0, 47.0, out);
+          panes(m, leaf, g, foot + 63.0, s.span - 38.0, out);
+        }
+      } else {
+        frameEnd(m, low, s.insetLow, {{0.0, 18.0, t0 - kMetal / 2, t0 + kMetal / 2}});
+        frameEnd(m, high, s.insetHigh, {{0.0, 18.0, t1 - kMetal / 2, t1 + kMetal / 2}});
+        rail(m, low, SashRole::Leaf, 0, g, 7.0, 13.0, 31.0, 40.0, outer);
+        rail(m, high, SashRole::Leaf, 1, g, 7.0, 13.0, 31.0, 40.0, inner);
+        // The meeting stiles (召合せ), one over the other, hooked into each other (煙返し).
+        const End free0{SashSide::Middle, middle + 18.0, -1}, free1{SashSide::Middle, middle - 18.0, 1};
+        rail(m, free0, SashRole::Leaf, 0, g, 0.0, 0.0, 27.0, 36.0, outer);
+        rail(m, free1, SashRole::Leaf, 1, g, 0.0, 0.0, 27.0, 36.0, inner);
+        const double gapIn = inner, gapOut = outer - leafDepth(g);
+        const End centre{SashSide::Middle, middle, 1};
+        m.add(centre, SashRole::Leaf, 0, SashMaterial::Aluminium, {{4.0, 5.2, gapIn + 0.8, gapOut}, {-1.0, 5.2, gapIn + 0.8, gapIn + 2.0}});
+        m.add(centre, SashRole::Leaf, 1, SashMaterial::Aluminium, {{-5.2, -4.0, gapIn, gapOut - 0.8}, {-5.2, 1.0, gapOut - 2.0, gapOut - 0.8}});
+        panes(m, 0, g, 31.0, middle + 18.0 - 27.0, outer);
+        panes(m, 1, g, middle - 18.0 + 27.0, s.span - 31.0, inner);
+      }
+      break;
+    }
+    case SashWay::Hung: {
+      const double t0 = trackAt(outer), t1 = trackAt(inner);
+      if (upright) {
+        sillBody({{16.0, 24.0, t1 - 1.0, t1 + 1.0}});
+        frameEnd(m, high, s.insetHigh, {{0.0, 20.0, t0 - kMetal / 2, t0 + kMetal / 2}});
+        rail(m, sill, SashRole::Leaf, 1, g, 19.0, 8.0, 48.0, 57.0, inner);
+        rail(m, high, SashRole::Leaf, 0, g, 13.0, 9.0, 38.0, 47.0, outer);
+        rail(m, {SashSide::Middle, middle + 18.0, -1}, SashRole::Leaf, 1, g, 0.0, 0.0, 27.0, 36.0, inner);
+        rail(m, {SashSide::Middle, middle - 18.0, 1}, SashRole::Leaf, 0, g, 0.0, 0.0, 27.0, 36.0, outer);
+        panes(m, 1, g, foot + 48.0, middle + 18.0 - 27.0, inner);
+        panes(m, 0, g, middle - 18.0 + 27.0, s.span - 38.0, outer);
+      } else {  // through the lower leaf
+        for (const End& e : {low, high}) {
+          frameEnd(m, e, s.insetLow, {{0.0, 18.0, t1 - kMetal / 2, t1 + kMetal / 2}});
+          rail(m, e, SashRole::Leaf, 1, g, 7.0, 13.0, 31.0, 40.0, inner);
+        }
+        panes(m, 1, g, 31.0, s.span - 31.0, inner);
+      }
+      break;
+    }
+    case SashWay::Fixed: {
+      const double out = outer;
+      for (const End& e : {upright ? sill : low, high}) {
+        const bool atSill = upright && e.side == SashSide::Low;
+        const double edge = atSill ? 34.0 : 26.0;
+        if (atSill) sillBody({});
+        else frameEnd(m, e, e.side == SashSide::High ? s.insetHigh : s.insetLow, {});
+        rail(m, e, SashRole::Frame, -1, g, atSill ? 16.0 : kMetal, 0.0, edge, edge + 9.0, out);
+      }
+      panes(m, -1, g, (upright ? foot + 34.0 : 26.0), s.span - 26.0, out);
+      break;
+    }
+    case SashWay::Casement:
+    case SashWay::Awning: {
+      const double out = s.depth - 5.0, stop = out - leafDepth(g) - 3.0;  // the leaf shuts from outside against the stop
+      for (const End& e : {upright ? sill : low, high}) {
+        const bool atSill = upright && e.side == SashSide::Low;
+        const std::vector<Plate> stops{{0.0, 27.0, stop - kMetal, stop}, {27.0 - kMetal, 27.0, stop - kMetal, stop + 1.5}};
+        const double a0 = atSill ? 19.0 : 16.0, edge = a0 + 24.0;
+        if (atSill) sillBody(stops);
+        else frameEnd(m, e, e.side == SashSide::High ? s.insetHigh : s.insetLow, stops);
+        m.add(e, SashRole::Gasket, -1, SashMaterial::Rubber, {{22.0, 26.0, stop, stop + 3.0}});
+        rail(m, e, SashRole::Leaf, 0, g, a0, 0.0, edge, edge + 9.0, out);
+      }
+      panes(m, 0, g, (upright ? foot + 43.0 : 40.0), s.span - 40.0, out);
+      break;
+    }
+    case SashWay::GlassDoor:
+    case SashWay::EntranceDoor: {
+      const bool solid = ask.way == SashWay::EntranceDoor;
+      const double out = s.depth - 5.0, thick = solid ? 40.0 : leafDepth(g), stop = out - thick - 3.0;
+      const double wide = solid ? 0.0 : 70.0;  // the stile's
+      const double a0 = 16.0, a0Sill = ask.toFloor ? 48.0 : 19.0;  // at a floor clear of it
+      for (const End& e : {upright ? sill : low, high}) {
+        const bool atSill = upright && e.side == SashSide::Low;
+        const std::vector<Plate> stops{{0.0, 27.0, stop - kMetal, stop}, {27.0 - kMetal, 27.0, stop - kMetal, stop + 1.5}};
+        if (atSill && ask.toFloor)  // closed over, level with the floors on both sides; the stop stands up from it
+          sillBody({{16.0, 57.0, stop - kMetal, stop}, {38.0, 40.0, 25.0, s.depth - 2.0}, {11.0, 40.0, s.depth - 2.0 - kMetal, s.depth - 2.0}});
+        else if (atSill) sillBody({{16.0, 40.0, stop - kMetal, stop}, {38.0, 40.0, 25.0, stop}});
+        else frameEnd(m, e, e.side == SashSide::High ? s.insetHigh : s.insetLow, stops);
+        m.add(e, SashRole::Gasket, -1, SashMaterial::Rubber, {{atSill ? (ask.toFloor ? 51.0 : 33.0) : 22.0, atSill ? (ask.toFloor ? 56.0 : 38.0) : 26.0, stop, stop + 3.0}});
+        if (!solid) rail(m, e, SashRole::Leaf, 0, g, atSill ? a0Sill : a0, 0.0, (atSill ? a0Sill : a0) + wide, (atSill ? a0Sill : a0) + wide + 9.0, out);
+      }
+      const double from = upright ? foot + a0Sill : a0, to = s.span - a0;
+      if (solid) {  // two steel skins on a foam core
+        const Plate leaf{from, to, out - thick, out};
+        m.add({SashSide::Middle, 0, 1}, SashRole::Leaf, 0, SashMaterial::Steel, {leaf}, {inside(leaf, 1.0)});
+        m.add({SashSide::Middle, 0, 1}, SashRole::Leaf, 0, SashMaterial::Foam, {inside(leaf, 1.0)});
+      } else {
+        panes(m, 0, g, from + wide, to - wide, out);
+      }
+      break;
+    }
+  }
+  return s;
+}
+
+// ---- The makers' sections on this PC ----
+json fileOf(const fs::path& path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return {};
+  json j = json::parse(in, nullptr, false);
+  return j.is_discarded() ? json{} : j;
+}
+const json& kept(const std::string& folder, const std::string& name) {
+  static std::mutex lock;
+  static std::map<std::string, json> all;
+  const std::lock_guard<std::mutex> hold(lock);
+  const std::string key = folder + "/" + name;
+  const auto it = all.find(key);
+  return it != all.end() ? it->second : all.emplace(key, fileOf(fs::u8path(folder) / fs::u8path(name))).first->second;
+}
+std::string textOf(const json& j, const char* key) { return j.contains(key) && j.at(key).is_string() ? j.at(key).get<std::string>() : std::string(); }
+
+// The family's drawing that fits: its direction, 「マド」 or 「テラス」, the frame chosen, the height's limits; the plain one first.
+std::string drawingFor(const json& index, const SashAsk& ask, bool upright) {
+  if (!index.is_object() || !index.contains("families") || !index.at("families").contains(ask.family)) return {};
+  const auto has = [](const std::string& s, const char* what) { return s.find(what) != std::string::npos; };
+  int best = 0;
+  std::string file;
+  for (const json& d : index.at("families").at(ask.family)) {
+    if (textOf(d, "axis") != (upright ? "H" : "W")) continue;
+    const std::string note = textOf(d, "note"), spec = textOf(d, "spec");
+    if (has(note, "90°")) continue;
+    int score = 100;
+    if (!ask.use.empty() && (has(spec, "マド") || has(spec, "テラス"))) score += has(spec, ask.use.c_str()) ? 40 : -60;
+    if (has(note, "H≦2030")) score += ask.H <= 2030.0 ? 10 : -30;
+    if (has(note, "H＞2030")) score += ask.H > 2030.0 ? 10 : -30;
+    if (has(note, "一般枠")) score += has(ask.frame, "レール間カバー") ? 20 : -20;
+    if (has(note, "中桟")) score -= 15;
+    if (has(note, "網戸") || has(note, "土間納まり")) score -= 5;
+    if (score > best) best = score, file = textOf(d, "file");
+  }
+  return best > 60 ? file : std::string();
+}
+std::optional<Loop> loopOf(const json& j) {
+  Loop out;
+  if (!j.is_array() || j.size() < 3) return std::nullopt;
+  for (const json& p : j) {
+    if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) return std::nullopt;
+    out.push_back(gp_Pnt2d(p[0].get<double>(), p[1].get<double>()));
+  }
+  return out;
+}
+
+std::optional<SashSection> makers(const SashAsk& ask, bool upright) {
+  if (ask.family.empty()) return std::nullopt;
+  const std::string folder = sashSectionsFolder();
+  if (folder.empty()) return std::nullopt;
+  const std::string file = drawingFor(kept(folder, "index.json"), ask, upright);
+  if (file.empty()) return std::nullopt;
+  const json& j = kept(folder, file);
+  if (textOf(j, "schema") != "sbr-sash-section/1" || !j.contains("profiles") || !j.contains("glass")) return std::nullopt;
+  SashSection s;
+  s.upright = upright, s.maker = true;
+  s.span = upright ? ask.H : ask.W;
+  s.source = textOf(j, "drawing");
+  const auto number = [&](const char* key, double other) { return j.contains(key) && j.at(key).is_number() ? j.at(key).get<double>() : other; };
+  s.depth = number("depth", s.depth), s.fin = number("fin", s.fin);
+  s.insetLow = number("inset_low", upright ? (ask.toFloor ? 0.0 : 40.0) : 35.0), s.insetHigh = number("inset_high", upright ? 30.0 : 35.0);
+  const auto sideOf = [](const std::string& w) { return w == "low" ? SashSide::Low : w == "high" ? SashSide::High : SashSide::Middle; };
+  const auto along = [&](SashSide side, double a) { return side == SashSide::Low ? a : side == SashSide::High ? s.span - a : s.span / 2 + a; };
+  for (const json& p : j.at("profiles")) {
+    SashProfile made;
+    const std::string role = textOf(p, "role");
+    made.role = role == "frame" ? SashRole::Frame : role == "sash" ? SashRole::Leaf : role == "bead" ? SashRole::Bead : SashRole::Other;
+    made.side = sideOf(textOf(p, "side"));
+    if (p.contains("leaf") && p.at("leaf").is_number_integer()) made.leaf = p.at("leaf").get<int>();
+    const auto outline = p.contains("outline") ? loopOf(p.at("outline")) : std::nullopt;
+    if (!outline) return std::nullopt;
+    const auto put = [&](Loop l) {
+      for (gp_Pnt2d& q : l) q.SetX(along(made.side, q.X()));
+      if (made.side == SashSide::High) std::reverse(l.begin(), l.end());
+      return l;
+    };
+    made.outline = put(*outline);
+    if (p.contains("holes"))
+      for (const json& h : p.at("holes"))
+        if (const auto hole = loopOf(h)) made.holes.push_back(put(*hole));
+    s.profiles.push_back(std::move(made));
+  }
+  for (const json& g : j.at("glass")) {
+    if (!g.contains("outside") || !g.contains("panes") || !g.contains("gaps") || !g.contains("from") || !g.contains("to")) return std::nullopt;
+    const auto end = [&](const json& e) { return along(sideOf(textOf(e, "side")), e.value("a", 0.0)); };
+    const double a0 = end(g.at("from")), a1 = end(g.at("to"));
+    double d = g.at("outside").get<double>();
+    const auto& ps = g.at("panes");
+    const auto& gs = g.at("gaps");
+    if (a1 - a0 < 20) continue;
+    for (std::size_t k = 0; k < ps.size(); ++k) {
+      const double t = ps[k].get<double>();
+      s.profiles.push_back({SashRole::Glass, SashSide::Middle, g.value("leaf", -1), SashMaterial::Glass,
+                            {gp_Pnt2d(a0, d - t), gp_Pnt2d(a1, d - t), gp_Pnt2d(a1, d), gp_Pnt2d(a0, d)}, {}});
+      d -= t;
+      if (k < gs.size()) {
+        const double gap = gs[k].get<double>();
+        for (const double at : {a0 + 2.0, a1 - 9.0})
+          s.profiles.push_back({SashRole::Spacer, SashSide::Middle, g.value("leaf", -1), SashMaterial::Aluminium,
+                                {gp_Pnt2d(at, d - gap), gp_Pnt2d(at + 7.0, d - gap), gp_Pnt2d(at + 7.0, d), gp_Pnt2d(at, d)}, {}});
+        d -= gap;
+      }
+    }
+  }
+  return s;
+}
+}  // namespace
+
+double SashProfile::wall() const {
+  double area = std::abs(areaOf(outline)), round = roundOf(outline);
+  for (const Loop& h : holes) area -= std::abs(areaOf(h)), round += roundOf(h);
+  return round > 0 ? 2 * area / round : 0;
+}
+
+std::string sashSectionsFolder() {
+  if (const char* env = std::getenv("SBR_SASH_SECTIONS_DIR"); env && *env) return std::string(env) == "none" ? std::string() : std::string(env);
+#ifdef _WIN32
+  // As the catalog's folder: the path as the system has it, kept in UTF-8.
+  if (const wchar_t* local = _wgetenv(L"LOCALAPPDATA"); local && *local) {
+    std::error_code e;
+    const fs::path folder = fs::path(local) / "SketchBRep" / "sash-sections";
+    if (fs::exists(folder / "index.json", e)) return folder.u8string();
+  }
+#endif
+  return {};
+}
+
+SashSection sashSection(const SashAsk& ask, bool upright, bool withMakers) {
+  if (withMakers)
+    if (auto made = makers(ask, upright)) return std::move(*made);
+  return standard(ask, upright);
+}
+
+std::vector<SashProfile> sashTrim(const SashSection& s, bool toFloor, double into, double thick) {
+  std::vector<SashProfile> out;
+  const auto board = [&](SashSide side, double a0, double a1) {
+    out.push_back({SashRole::Trim, side, -1, SashMaterial::Timber, {gp_Pnt2d(a0, -into), gp_Pnt2d(a1, -into), gp_Pnt2d(a1, 0), gp_Pnt2d(a0, 0)}, {}});
+  };
+  if (!(s.upright && toFloor)) board(SashSide::Low, s.insetLow - thick, s.insetLow);
+  board(SashSide::High, s.span - s.insetHigh, s.span - s.insetHigh + thick);
+  return out;
+}
+
+SashWay sashWayOf(const std::string& type, const std::string& pivot, const std::string& way, bool door, bool glazed) {
+  const auto says = [&](const char* w) { return way.find(w) != std::string::npos; };
+  if (door && type.rfind("swing", 0) == 0) return glazed ? SashWay::GlassDoor : SashWay::EntranceDoor;
+  if (says("上げ下げ") || type == "hung") return SashWay::Hung;
+  if (says("FIX") || type == "fixed" || type == "fix") return SashWay::Fixed;
+  if (says("横すべり")) return SashWay::Awning;
+  if (says("縦すべり")) return SashWay::Casement;
+  if (type == "projected") return pivot == "horizontal" ? SashWay::Awning : SashWay::Casement;
+  if (type.rfind("sliding", 0) == 0) return SashWay::Sliding;
+  if (type.rfind("swing", 0) == 0) return SashWay::Casement;
+  return SashWay::Fixed;
+}
+
+bool sashGlassOf(const std::string& words, std::vector<double>& panes, std::vector<double>& gaps) {
+  std::vector<double> all;
+  bool plus = false;
+  for (std::size_t i = 0; i < words.size();) {
+    if (words[i] < '0' || words[i] > '9') {
+      if (!all.empty() && words[i] != '+' && static_cast<unsigned char>(words[i]) < 0x80) break;  // past the first run of figures
+      if (words[i] == '+') plus = true;
+      ++i;
+      continue;
+    }
+    std::size_t end = i;
+    while (end < words.size() && ((words[end] >= '0' && words[end] <= '9') || words[end] == '.')) ++end;
+    all.push_back(std::atof(words.substr(i, end - i).c_str()));
+    i = end;
+  }
+  if (!plus || all.size() < 3 || all.size() % 2 == 0) return false;
+  if (std::any_of(all.begin(), all.end(), [](double v) { return v <= 0 || v > 40; })) return false;
+  panes.clear(), gaps.clear();
+  for (std::size_t i = 0; i < all.size(); ++i) (i % 2 ? gaps : panes).push_back(all[i]);
+  return true;
+}
+}  // namespace sbr::doc

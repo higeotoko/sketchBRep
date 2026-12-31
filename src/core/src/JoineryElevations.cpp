@@ -224,6 +224,18 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   }
 }
 
+}  // namespace
+std::vector<Item> joineryFront(const Document& document, const OpeningRow& row, double scale) {
+  std::vector<Item> out;
+  Pen2 pen{out, 0, 0};
+  int panels = 0;
+  for (const OpeningSash& s : openingSashes(document, row.host))
+    if (s.openingId == row.openingId)
+      if (const SashProduct* p = sashProduct(s.choice.product)) panels = p->panels;
+  drawLeaves(pen, fittingOf(document, row), row, panels, 0, scale);
+  return out;
+}
+namespace {
 // The way it opens, in words: what the hand of a door is, the catalogue's way of a window.
 // Lane drawreview6 (例題E〜N 建具の姿図「外開き」の下に「内開き」): 内開き・外開き seen from the room it is for, as the heading and the
 // 建具表 say it (`roomAtFace`: OpeningSwing.h), not from the face it was cut from.

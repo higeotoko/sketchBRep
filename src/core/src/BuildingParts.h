@@ -40,6 +40,8 @@ struct SidingPlaces {
   bool joint = false;
 };
 SidingPlaces siding(SectionInk& ink, const Siding& s);
+// A piece of the board alone, cut square (at an opening's edge, or along its length in a plan): its body's mark and outline.
+void sidingPiece(SectionInk& ink, const Loop& loop, const std::vector<std::size_t>& open = {});
 
 // The 土台水切り, one bent sheet: up behind the wall's sheet, out with a fall, down, its edge turned back.
 struct SillFlashing {

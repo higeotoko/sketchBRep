@@ -22,6 +22,8 @@
 #include "sbr/doc/DetailInputs.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/PartialDetails.h"
+#include "sbr/doc/SashSection.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
 
 namespace sbr::doc::detail {
@@ -114,5 +116,18 @@ void finish(PartialDetail& d, Sheet&& s);
 void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<PartialDetail>& more);
 std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* entrance);
 std::vector<PartialDetail> deckDetails(const DetailContext& c, PartialDetail* balcony);
+// Lane sashshape1 (WindowDetail.cpp): a window of an outer wall: where it is, and what the sheet says of it.
+struct WindowPlace {
+  const Object* wall = nullptr;
+  const OpeningRow* row = nullptr;
+  gp_Pnt a;            // the wall's line from here
+  gp_Vec along, in;    // along it, and into the room
+  double s = 0;        // the window's middle along it
+  std::string room, heights;
+  std::vector<const OpeningRow*> same;  // every opening of an outer wall that opens the same way
+};
+std::optional<SashWay> sashWayHere(const Document& document, const Object& wall, const OpeningRow& row, const std::string& room);  // none: no sash
+const char* sashWayName(SashWay way, bool toFloor);
+std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPlace& p);
 void setRow(draw::Table& t, const std::string& part, const std::string& words);  // changed, or added
 }  // namespace sbr::doc::detail

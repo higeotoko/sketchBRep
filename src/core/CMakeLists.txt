@@ -256,6 +256,8 @@ add_library(sbr_core STATIC
   src/Collada.cpp
   src/RegionOrdinances.cpp  # docs/lanes/region2.md
   src/SashCatalog.cpp  # docs/lanes/sash.md
+  src/SashSection.cpp  # docs/lanes/sashshape1.md
+  src/WindowDetail.cpp  # docs/lanes/sashshape1.md
   src/Fixtures.cpp  # docs/lanes/fixtures.md
   src/Mep.cpp  # docs/lanes/mep1.md
   src/SepticTank.cpp  # docs/lanes/septic.md

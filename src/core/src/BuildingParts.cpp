@@ -85,6 +85,11 @@ SidingPlaces siding(SectionInk& ink, const Siding& s) {
   return out;
 }
 
+void sidingPiece(SectionInk& ink, const Loop& loop, const std::vector<std::size_t>& open) {
+  cement(ink, loop);
+  ink.body(loop, Mark::None, open, kEdge);
+}
+
 FlashingPlaces sillFlashing(SectionInk& ink, const SillFlashing& f) {
   const double o = f.out, u = f.inner + o * 0.6, fall = 0.12 * std::abs(f.tip - u);
   const Loop line{{u, f.z + f.up}, {u, f.z}, {f.tip, f.z - fall}, {f.tip, f.low}, {f.tip - o * 6, f.low + 1.5}, {f.tip - o * 5, f.low + 5}};
