@@ -17,6 +17,7 @@
 #include <QTreeWidget>
 #include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/FireEnvelope.h"
@@ -51,7 +52,7 @@ class RulesFireGui : public QObject {
 
     // 1. 防火の仕様: 告示251号 第五号 with its papers. One undo step.
     bool seen = false;
-    QTimer::singleShot(100, [&] {
+    sbr::test::whenWindow(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("fireSource"));

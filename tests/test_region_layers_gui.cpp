@@ -14,6 +14,7 @@
 #include <QStandardPaths>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 using namespace sbr;
@@ -63,7 +64,7 @@ class RegionLayersGui : public QObject {
 
     // 2. 高さ制限の条件: the region named, its districts first; saved with 世田谷区の第2種.
     QString note, first;
-    QTimer::singleShot(100, [&] {
+    sbr::test::whenWindow(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* label = dialog->findChild<QLabel*>(QStringLiteral("siteHeightRegion"))) note = label->text();
@@ -101,7 +102,7 @@ class RegionLayersGui : public QObject {
     QVERIFY(m.setProjectOutline({{"region", "jp-14100"}}));
     phases->setCurrentRow(0);
     QTRY_VERIFY(rowOf(QStringLiteral("地域のデータ")) && rowOf(QStringLiteral("地域のデータ"))->text(1) == QStringLiteral("選択済み"));
-    QTimer::singleShot(100, [&] {
+    sbr::test::whenWindow(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* district = dialog->findChild<QComboBox*>(QStringLiteral("siteHeightDistrict"))) first = district->itemData(1).toString();

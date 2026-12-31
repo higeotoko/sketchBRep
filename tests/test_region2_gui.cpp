@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/RegionOrdinances.h"
@@ -70,7 +71,7 @@ class Region2Gui : public QObject {
     // 2. The button opens 敷地の条例の条件 at the flag lot: say yes, 22 m × 2.5 m: the row in the window follows at once.
     QString region, result;
     bool focused = false;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* label = dialog->findChild<QLabel*>(QStringLiteral("siteOrdinanceRegion"))) region = label->text();
@@ -102,7 +103,7 @@ class Region2Gui : public QObject {
     QVERIFY(cliff);
     checks->setCurrentItem(cliff);
     bool cliffFocused = false;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* box = dialog->findChild<QComboBox*>(QStringLiteral("siteOrdinanceCliff"))) {
@@ -118,7 +119,7 @@ class Region2Gui : public QObject {
     // 3b. Lane tablefix (docs/lanes/tablefix.md 9): where the cliff is, in words, kept and told by the row.
     checks->setCurrentItem(rowOf(doc::kCliffItem));
     QString cliffTold;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* box = dialog->findChild<QComboBox*>(QStringLiteral("siteOrdinanceCliff"));
@@ -144,7 +145,7 @@ class Region2Gui : public QObject {
     checks->setCurrentItem(fire);
     QCOMPARE(edit->text(), QStringLiteral("防火地域を入れる"));
     QString outlineTitle;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       outlineTitle = dialog->windowTitle();
@@ -162,7 +163,7 @@ class Region2Gui : public QObject {
 
     // 5. The menu opens the same window.
     QString title;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       title = dialog->windowTitle();
@@ -208,7 +209,7 @@ class Region2Gui : public QObject {
     checks->setCurrentItem(cliff);
     QVERIFY2(shown().contains(caution) && shown().contains(QStringLiteral("富山県建築基準法施行条例")), qPrintable(shown()));
     QString head;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* label = dialog->findChild<QLabel*>(QStringLiteral("siteOrdinanceRegion"))) head = label->text();

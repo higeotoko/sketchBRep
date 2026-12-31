@@ -35,7 +35,8 @@ def answers(cli, file, purposes):
 
         def keep(name, data):
             new = {}
-            data = data.replace(place.encode(), b"PLACE")
+            for way in (json.dumps(place)[1:-1], place):  # a Windows path in an answer has its backslashes doubled
+                data = data.replace(way.encode(), b"PLACE")
             data = ID.sub(lambda m: m[0] if m[0] in known else new.setdefault(m[0], b"new-%d" % (len(new) + 1)), data)
             out[name] = hashlib.sha256(data).hexdigest()
 

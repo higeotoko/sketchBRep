@@ -16,6 +16,7 @@
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "Viewport.h"
 #include "sbr/api/CommandApi.h"
@@ -66,7 +67,7 @@ class Height2Gui : public QObject {
     // 1. The zones' screen: the list in the zones' order, road 2's level given at once (one undo step).
     QString legendText, state;
     bool mapShown = false;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* legend = dialog->findChild<QLabel*>(QStringLiteral("roadZonesLegend"));
@@ -114,7 +115,7 @@ class Height2Gui : public QObject {
     checks->setCurrentItem(rowOf(shadowRow));
     QCOMPARE(edit->text(), QStringLiteral("日影規制の条件を開く"));
     QString before, after;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* result = dialog->findChild<QLabel*>(QStringLiteral("shadowResult"));

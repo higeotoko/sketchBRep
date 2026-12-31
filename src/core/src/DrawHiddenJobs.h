@@ -149,6 +149,13 @@ class WorkerPool {
   Ticket submit(std::string job, bool first = false);
   // The job's answer: a worker's, or worked out here when none has begun it (or it failed there). "": it fails here too.
   std::string answer(const Ticket& ticket);
+  // Lane drawspeed1 (DrawTogether.h), for the steps of a set in turns: whether the answer is there; how many jobs no worker
+  // has begun; how many answers there have been; and, with nothing else to do, the smallest job of the line worked out
+  // here (the turn is free again soonest), or with none the wait for an answer past the `seen` ones.
+  bool answered(const Ticket& ticket);
+  std::size_t inLine();
+  std::size_t answers();
+  void help(std::size_t seen);
   // After an answer "": the job's bytes back (to work it out where its failure is told).
   std::string jobOf(const Ticket& ticket);
 

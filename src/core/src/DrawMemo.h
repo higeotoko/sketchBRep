@@ -61,11 +61,13 @@ class Kept {
     it->second.run = run;
     return &it->second.value;
   }
+  // Lane drawspeed1: what is kept under the key already stays (the same: a key is all that went in): another step of the
+  // set may be holding it.
   const V& put(const keys::Key& key, V value, std::uint64_t run) {
-    auto& e = map_[key];
-    e.value = std::move(value);
-    e.run = run;
-    return e.value;
+    const auto [it, first] = map_.try_emplace(key);
+    if (first) it->second.value = std::move(value);
+    it->second.run = run;
+    return it->second.value;
   }
   // What was not asked for in this run or the one before goes.
   void sweep(std::uint64_t run) {
@@ -103,6 +105,8 @@ struct Store {
   // Lane perf5: a body's own copy, by its key: read for its box, its cuts and its hidden lines, and never changed (nothing
   // of the model is shared with it). For the time of one use: gone with it.
   Kept<TopoDS_Shape> copies;
+  // Lane drawspeed1: a body made ready for the rays of seenFromViewer (DrawingSeen.cpp), by the body: for this use alone too.
+  Kept<std::any> rays;
   std::shared_ptr<detail::WorkerPool> workers;  // lane perf5: of this use (detail::workersOf)
   // The model's shapes named in a key, held so that the name (the shape's address) is not given to another shape.
   Kept<TopoDS_Shape> shapes;

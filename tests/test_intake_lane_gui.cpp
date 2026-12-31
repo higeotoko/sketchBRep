@@ -20,6 +20,7 @@
 
 #include <cmath>
 
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "VicinityMapPreview.h"
 #include "sbr/api/CommandApi.h"
@@ -69,7 +70,7 @@ class IntakeLaneGui : public QObject {
     timer.setInterval(100);
     connect(&timer, &QTimer::timeout, &w, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-      if (!dialog) return;
+      if (!dialog || qobject_cast<QProgressDialog*>(dialog)) return;  // the wait before a window is not the window
       if (step == 0 || step == 2) {
         auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("permitSubmissionTabs"));
         auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("permitIntakeSheetsTable"));
@@ -131,7 +132,7 @@ class IntakeLaneGui : public QObject {
     }
     bool pictured = false;
     double east = 0, north = 0;
-    QTimer::singleShot(100, &w, [&] {
+    sbr::test::whenWindow(100, &w, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       auto* look = dialog->findChild<QPushButton*>(QStringLiteral("vicinityLook"));

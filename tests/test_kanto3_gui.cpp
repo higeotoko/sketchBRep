@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
+#include "GuiWindow.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/RegionOrdinances.h"
@@ -63,7 +64,7 @@ class Kanto3Gui : public QObject {
     QCOMPARE(edit->text(), QStringLiteral("敷地の条件を入れる"));
     QVERIFY2(shown().contains(QStringLiteral("国道353号線以北の区域：垂直積雪量は告示式による数値")), qPrintable(shown()));
     int choices = 0;
-    QTimer::singleShot(150, [&] {
+    sbr::test::whenWindow(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* box = dialog->findChild<QComboBox*>(QStringLiteral("siteOrdinanceArea"))) {
