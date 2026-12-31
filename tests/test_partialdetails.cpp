@@ -96,15 +96,15 @@ TEST_F(Partial, TheEavesGutterIsDrawnWhereItIsNamed) {
   ASSERT_FALSE(details.empty());
   ASSERT_EQ(details[0].name, kEave);
   const auto& view = details[0].view;
-  const draw::View::MemberMark* named = nullptr;
-  for (const auto& k : view.members)
-    if (has(k.text, "軒樋")) named = &k;
+  const draw::Item* named = nullptr;  // (lane partshape1: its leader's tip, in the part at 1:5)
+  for (const auto& i : view.items)
+    if (i.leaderTip && has(i.text, "軒樋")) named = &i;
   ASSERT_TRUE(named) << words(details[0]);
   int near = 0;  // the gutter's own lines round the place its name points to
   for (const auto& i : view.items)
-    if (i.kind != draw::Item::Kind::Text)
+    if (i.kind == draw::Item::Kind::Polyline)
       for (const auto& p : i.points)
-        if (p.X() < -605.0 && p.Distance(named->at) < 130.0) ++near;
+        if (p.Distance(named->centre) < 260.0) ++near;
   EXPECT_GE(near, 4);
 }
 
@@ -118,11 +118,11 @@ TEST_F(Partial, EachPartIsCutFromTheModelWhicheverWayTheHouseStands) {
     for (const auto& d : details) {
       const std::string w = words(d);
       EXPECT_TRUE(d.scale == 5.0 || d.scale == 10.0) << d.name;
-      EXPECT_TRUE(has(w, "外壁（外から）")) << d.name << w;
+      EXPECT_TRUE(has(w, d.name == kEave || d.name == kSill ? "窯業系サイディング" : "外壁（外から）")) << d.name << w;
       EXPECT_TRUE(has(w, "石膏ボード")) << d.name << w;
       EXPECT_FALSE(d.table.rows.empty()) << d.name;
     }
-    EXPECT_TRUE(has(words(details[0]), "屋根（上から）")) << words(details[0]);
+    EXPECT_TRUE(has(words(details[0]), "野地板（構造用合板） 12") && has(words(details[0]), "軒先水切り")) << words(details[0]);
     EXPECT_TRUE(has(words(details[0]), "軒の出 600")) << words(details[0]);
     EXPECT_TRUE(has(words(details[0]), "4/10")) << words(details[0]);
     EXPECT_TRUE(has(words(details[1]), "窓の下端 1FL+900")) << words(details[1]);

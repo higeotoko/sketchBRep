@@ -34,6 +34,8 @@
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationInsulation.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/FireEnvelope.h"  // lane partshape1
+#include "sbr/doc/RoofParts.h"  // lane partshape1
 #include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/Porch.h"  // lane detailrest1
 #include "sbr/doc/RoofLayers.h"  // lane drawreview7
@@ -48,6 +50,7 @@
 #include "DetailSheet.h"  // lane partdetail2
 #include "BuildingParts.h"  // lane partshape1
 #include "GroundWork.h"
+#include "EaveFigure.h"  // lane partshape1
 #include "SillFigure.h"  // lane partshape1
 #include "SillPacking.h"  // lane drawfix3
 #include "MaterialMark.h"
@@ -722,6 +725,36 @@ std::string orNot(const std::string& s) { return s.empty() ? std::string("未入
 const std::set<std::string> kMembers{"sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin",
                                      "lintel", "window_sill", "floor_sheathing", "fascia"};
 
+// The wall's build-up either side of its columns, its faces (`outer`, `inner`) read already.
+template <class Scene>
+void readWallLayers(const Details& d, const Wall& w, Scene& s) {
+  const auto usage = Modeler::layerUsage(d.document, *w.object);
+  if (usage && !usage->layers.empty()) {
+    std::size_t core = usage->layers.size();
+    const json roles = json::parse(attr(*w.object, "wall_layers"), nullptr, false);
+    for (std::size_t k = 0; k < usage->layers.size() && core == usage->layers.size(); ++k)
+      if (roles.is_array() && roles.size() == usage->layers.size() ? roles[k].is_object() && roles[k].value("role", std::string()) == "core" : usage->layers[k].name.find("柱") != std::string::npos) core = k;
+    if (core < usage->layers.size()) {
+      s.layered = true;
+      s.coreOut = s.outer;
+      for (std::size_t k = 0; k < core; ++k) s.coreOut += usage->layers[k].thickness, s.outside.insert(s.outside.begin(), {usage->layers[k].name, usage->layers[k].thickness});
+      s.coreIn = s.coreOut + usage->layers[core].thickness;
+      for (std::size_t k = core + 1; k < usage->layers.size(); ++k) s.inside.push_back({usage->layers[k].name, usage->layers[k].thickness});
+      const json given = json::parse(attr(*w.object, "insulation"), nullptr, false);
+      if (given.is_object() && given.value("placement", std::string("fill")) == "fill") {
+        const double thick = given.contains("thickness_mm") && given.at("thickness_mm").is_number() ? given.at("thickness_mm").get<double>() : 0;
+        s.insulationName = Modeler::insulationText(*w.object);
+        if (!s.insulationName.empty()) s.insulation = thick > 0 ? thick : s.coreIn - s.coreOut;
+      }
+    }
+  }
+}
+template <class Scene>
+void readWall(const Details& d, const Wall& w, const gp_Ax3& frame, double z, Scene& s) {
+  if (const auto runs = outlineOf(d.document, *w.object, frame).along(false, z - frame.Location().Z()); !runs.empty()) s.outer = runs.front().first, s.inner = runs.front().second;
+  readWallLayers(d, w, s);
+}
+
 // ---- 軒先 ----
 std::optional<PartialDetail> eave(const Details& d) {
   constexpr double scale = 10.0;
@@ -734,8 +767,8 @@ std::optional<PartialDetail> eave(const Details& d) {
       const double s = gp_Vec(o.a, first.at).Dot(o.along);
       if (s > 0 && s < o.length) w = &o;
     }
-    const double s = gp_Vec(w->a, first.at).Dot(w->along);
-    gp_Pnt at = d.clear(*w, s, 900.0, w->z1 - 1000.0, w->z1 + 200.0);
+    const double here = gp_Vec(w->a, first.at).Dot(w->along);
+    gp_Pnt at = d.clear(*w, here, 900.0, w->z1 - 1000.0, w->z1 + 200.0);
     // A roof on 登り梁: cut through the nearest one that runs over the wall (between them only the thin boards would be told).
     const Object* beam = nullptr;
     double beamAway = 1e300;
@@ -746,10 +779,10 @@ std::optional<PartialDetail> eave(const Details& d) {
       const auto [s0, s1] = reachOf(*b, w->a, w->along);
       const auto [d0, d1] = reachOf(*b, w->a, w->in);
       const double c = (s0 + s1) / 2;
-      if (s1 - s0 > 250.0 || d0 > 0 || d1 < 300.0 || std::abs(c - s) >= beamAway) continue;
+      if (s1 - s0 > 250.0 || d0 > 0 || d1 < 300.0 || std::abs(c - here) >= beamAway) continue;
       const gp_Pnt there = d.clear(*w, c, 900.0, w->z1 - 1000.0, w->z1 + 200.0, false);
       if (std::abs(gp_Vec(w->a, there).Dot(w->along) - c) > 20.0) continue;
-      beam = &o, beamAway = std::abs(c - s), at = there;
+      beam = &o, beamAway = std::abs(c - here), at = there;
     }
     const Object* roof = nullptr;
     Box roofBox;
@@ -773,67 +806,119 @@ std::optional<PartialDetail> eave(const Details& d) {
     if (low.empty() || high.empty()) continue;
     const double slope = (high.back().second - low.back().second) / 300.0;
     if (slope < 0.02) continue;
-    const double outside = u0 - 150.0, inside = 900.0;
-    double under = low.front().first;  // the eave's lowest: the roof's, or the beam's under it
-    if (beam)
-      if (const auto run = outlineOf(d.document, *beam, m.spec.frame).along(true, u0 + 60.0); !run.empty()) under = std::min(under, run.front().first);
-    const double bottom = std::min(m.vOf(w->z1), under) - 550.0;
-    m.spec.window = std::array<double, 4>{outside, bottom, inside, m.vOf(w->z1) + slope * inside + 450.0};
-    if (!m.make()) continue;
-    PartialDetail out;
-    out.name = std::string(kPartialDetailTitle) + "（軒先）";
-    out.scale = scale;
-    // the roof's layers over the eave, their column up into the open over it
-    const double ur = u0 * 0.45;
-    if (const auto run = cut.along(true, ur); !run.empty())
-      m.layers(*roof, "屋根", "上から", true, ur, true, gp_Pnt2d(ur, run.back().second + 60.0), true, run.back().first);
-    const double vw = bottom + 120.0;
-    m.layers(*w->object, "外壁", "外から", false, vw, false, gp_Pnt2d(-300.0, vw), true, 0.0);
-    m.members(gp_Pnt2d(0, 0), kMembers);
-    if (beam)
-      if (const auto run = outlineOf(d.document, *beam, m.spec.frame).along(true, 450.0); !run.empty())
-        for (const auto& part : d.parts)
-          if (part.value("id", std::string()) == beam->id) {
-            m.view.members.push_back({gp_Pnt2d(450.0, (run.front().first + run.front().second) / 2),
-                                      part.value("role_name", std::string("登り梁")) + " " + part.value("section", std::string())});
-            break;
-          }
-    namedParts(m);
-    draw::View& view = m.view;
-    view.items.push_back(lineOf(Pen::Grid, gp_Pnt2d(0, bottom), gp_Pnt2d(0, m.vOf(w->z1) + 350.0)));
-    view.dimensions.clear();  // the frame's own 持ち出し: the same length
-    m.dimension(gp_Pnt2d(u0, under), gp_Pnt2d(0, under), gp_Vec2d(0, -14.0 * scale), "軒の出 " + mm(-u0));
-    const auto outer = outlineOf(d.document, *w->object, m.spec.frame).along(false, vw);
-    if (!outer.empty()) m.breakLine(gp_Pnt2d(outer.front().first, bottom), gp_Pnt2d(outer.back().second, bottom));
+    // Lane partshape1: drawn part by part (EaveFigure.h) from what the cut and the model say here.
+    const gp_Ax3 frame = m.spec.frame;
+    const gp_Vec n(frame.Direction()), x(frame.XDirection());
+    const double base = frame.Location().Z(), cosine = 1 / std::sqrt(1 + slope * slope);
     const auto level = d.levelAt(w->z0);
-    double tip = under;  // the lowest of the eave's own edge
-    for (const auto& [p, q] : cut.sides)
-      for (const gp_Pnt2d& c : {p, q})
-        if (c.X() < u0 + 5.0) tip = std::min(tip, c.Y());
-    // Lane refcompare4: the wall's faces from the line; the 桁's top (from the floor) and how far the eave hangs under it; the
-    // roof's slope as a triangle over it.
-    if (!outer.empty()) facesFromLine(m, bottom, outer.front().first, outer.back().second, -5.0 * scale);
+    const RoomInfo* room = d.roomAt(at.Translated(w->in * 600.0), level ? level->elevation : w->z0);
+    RoomFinish finish;
+    if (room) finish = d.finishOf(*room);
+    const SpecInputs inputs = specInputsOf(d.document);
+    const auto given = [&](const char* key) { const auto it = inputs.items.find(key); return it == inputs.items.end() ? std::string() : it->second; };
+    std::vector<std::string> check;
+    detail::EaveScene s;
+    s.slope = slope, s.edge = u0, s.under = low.front().first - slope * (u0 + 60.0) + base;
+    readWall(d, *w, frame, w->z1 - std::min(400.0, (w->z1 - w->z0) / 2), s);
+    s.wallFinish = finish.wall;
+    // The roof's layers; what carries the boards.
+    if (const auto usage = Modeler::layerUsage(d.document, *roof); usage && !usage->layers.empty())
+      for (const auto& l : usage->layers) s.roof.push_back({l.name, l.thickness});
+    s.timberInLayers = false;
+    for (const detail::FootLayer& l : s.roof) {
+      if (l.name.find("通気") != std::string::npos) s.ventLayer = true;
+      else if (l.name.find("垂木") != std::string::npos) s.timberInLayers = true, s.timberDepth = l.thickness;
+    }
+    const double whole = (low.back().second - low.front().first) * cosine;
+    if (s.roof.empty()) s.roof = {{"屋根材（構成 未入力）", 5.0}, {"野地板", std::max(5.0, whole - 5.0)}};
+    double nearRafter = 1e300, nearTie = 700.0;
+    std::optional<detail::FootMember> past;
     for (const auto& part : d.parts) {
       const std::string role = part.value("role", std::string());
-      if (role != "eave_beam" && role != "roof_beam") continue;
-      const Object* o = d.document.find(part.value("id", std::string()));
-      const auto run = o ? outlineOf(d.document, *o, m.spec.frame).along(true, 5.0) : std::vector<std::pair<double, double>>{};
-      if (run.empty() || std::abs(run.back().second - m.vOf(w->z1)) > 700.0) continue;
-      const double v = run.back().second, z = v + m.spec.frame.Location().Z();
-      m.height(z, part.value("role_name", std::string("桁")) + "の天端" + (level ? " " + level->name + signedMm(z - level->elevation) : std::string()));
-      if (std::abs(v - tip) > 1.0) m.dimension(gp_Pnt2d(u0, std::min(tip, v)), gp_Pnt2d(u0, std::max(tip, v)), gp_Vec2d(-6.0 * scale, 0), mm(std::abs(v - tip)));
-      break;
+      if (role != "eave_beam" && role != "roof_beam" && role != "fascia" && role != "rafter" && role != "purlin" && role != "sloped_beam" && role != "eave_arm") continue;
+      const Object* object = d.document.find(part.value("id", std::string()));
+      const auto b = object && d.document.isVisible(object->id) ? boxOf(d.document, *object) : std::nullopt;
+      if (!b || b->z1 < w->z1 - 1200.0 || b->z0 > w->z1 + 1500.0) continue;
+      const auto [n0, n1] = reachOf(*b, frame.Location(), n);
+      const auto [p0, p1] = reachOf(*b, frame.Location(), x);
+      const bool cutHere = n0 < 1 && n1 > -1;
+      detail::FootMember member{role, part.value("role_name", role) + " " + part.value("section", std::string()), p0, b->z0, p1, b->z1, p1 - p0 > 250.0, false};
+      if (role == "rafter") {
+        const double away = std::max({0.0, n0, -n1});
+        if (member.along && p0 < u0 + 200.0 && p1 > -100.0 && away < nearRafter) nearRafter = away, s.timberName = member.name;
+      } else if (role == "sloped_beam" || role == "eave_arm") {
+        if (beam && object->id == beam->id && !s.timberInLayers) {
+          s.timberName = member.name;
+          for (const double u : {u0 + 200.0, -200.0, 200.0, 450.0})
+            if (const auto run = outlineOf(d.document, *beam, frame).along(true, u); !run.empty()) {
+              s.timberDepth = (run.front().second - run.front().first) * cosine;
+              break;
+            }
+        }
+      } else if (role == "fascia") {
+        if (cutHere && !member.along && std::abs(p1 - u0) < 80.0) s.fascia = member;
+      } else if (cutHere && !member.along && p0 < 60.0 && p1 > -60.0 && std::abs(b->z1 - w->z1) < 700.0) {
+        if (!s.beam || role == "eave_beam") s.beam = member;
+      } else if (role != "purlin" || cutHere) {
+        if (p1 < 100.0 || p0 > 900.0) continue;
+        if (cutHere) s.members.push_back(member);
+        else if (member.along && n1 < 1 && -n1 < nearTie) nearTie = -n1, member.beyond = true, past = member;
+      }
     }
-    if (const auto over = cut.along(true, 500.0); !over.empty()) {
-      const double run = 12.0 * scale, u = 330.0, v = over.back().second + 90.0;
-      const gp_Pnt2d a(u, v), b(u + run, v), c(u + run, v + run * slope);
-      for (const auto& [p, q] : {std::pair{a, b}, std::pair{b, c}, std::pair{a, c}}) view.items.push_back(lineOf(Pen::Text, p, q));
-      view.items.push_back(wordsOf(gp_Pnt2d(u + run / 2, v - 2.0 * scale), "10", 2.5, 1));
-      char rise[32];
-      std::snprintf(rise, sizeof rise, "%g", std::round(slope * 100.0) / 10.0);
-      view.items.push_back(wordsOf(gp_Pnt2d(u + run + 1.2 * scale, v + run * slope / 2), rise, 2.5, 0));
+    if (past) s.members.push_back(*past);
+    if (s.timberName.empty()) s.timberName = s.timberInLayers ? "垂木（せい " + thicknessText(s.timberDepth) + "）" : "垂木・登り梁：未入力";
+    // Its insulation: between the 垂木, or on the boards; else the ceiling's.
+    const auto thicknessOf = [](const Object& o) {
+      const json j = json::parse(attr(o, "insulation"), nullptr, false);
+      return j.is_object() && j.contains("thickness_mm") && j.at("thickness_mm").is_number() ? j.at("thickness_mm").get<double>() : 0.0;
+    };
+    const std::string over = Modeler::insulationText(*roof);
+    if (!over.empty() && thicknessOf(*roof) > 0) {
+      const json j = json::parse(attr(*roof, "insulation"), nullptr, false);
+      if (j.value("placement", std::string("fill")) == "fill") {
+        s.roofInsulation = thicknessOf(*roof), s.roofInsulationName = over;
+        const double room_ = s.timberDepth - (s.ventLayer ? 0 : 30);
+        if (s.roofInsulation > room_ + 1)
+          check.push_back("屋根の断熱材 " + thicknessText(s.roofInsulation) + " mm は " + s.timberName + " の間に入り切らないので、通気層 30 を取って下へ下げて描いています（断熱材の受け方を決める）");
+      } else {
+        std::size_t k = 1;
+        while (k < s.roof.size() && (s.roof[k].name.find("下葺") != std::string::npos || s.roof[k].name.find("瓦桟") != std::string::npos)) ++k;
+        s.roof.insert(s.roof.begin() + static_cast<std::ptrdiff_t>(k), {"断熱材 " + over, thicknessOf(*roof)});
+        check.push_back("屋根の外張りの断熱材は、モデルの屋根の厚さに入っていない分だけ屋根の上端を上げて描いています");
+      }
     }
-    const RoomInfo* room = d.roomAt(at.Translated(w->in * 600.0), level ? level->elevation : w->z0);
+    const std::vector<ObjectId> insulated = over.empty() ? insulatedCeilingsUnder(d.document, *roof) : std::vector<ObjectId>();
+    const Object* insulatedCeiling = insulated.empty() ? nullptr : d.document.find(insulated.front());
+    if (room && level && finish.ceilingHeight > 0 && !finish.slopedCeiling) {
+      s.ceiling = ceilingUndersideZ(level->elevation, finish.floorOffset, finish.ceilingHeight);
+      if (*s.ceiling > (s.beam ? s.beam->z1 : w->z1) || *s.ceiling < w->z1 - 900.0) s.ceiling.reset();
+      s.ceilingName = finish.ceiling;
+      for (const Object& o : d.document.objects())
+        if (attr(o, "kind") == "ceiling" && attr(o, "room") == room->id) {
+          if (const auto b = boxOf(d.document, o); b && b->z1 - b->z0 < 60.0) s.ceilingThick = b->z1 - b->z0;
+          insulatedCeiling = insulatedCeiling && !Modeler::insulationText(o).empty() ? &o : insulatedCeiling;
+        }
+    }
+    if (insulatedCeiling)
+      if (const auto layer = ceilingInsulationLayer(d.document, *insulatedCeiling))
+        s.ceilingInsulation = layer->thickness, s.ceilingInsulationLow = layer->bottom, s.ceilingInsulationName = Modeler::insulationText(*insulatedCeiling);
+    s.slopedCeiling = finish.slopedCeiling && s.roofInsulation > 0;
+    // What is on the edge.
+    for (const PlacedRoofPart& p : roofParts(d.document))
+      if (p.roof == roof->id && p.spec.kind == "roof_gutter") s.gutterWidth = p.spec.width, s.gutterHeight = p.spec.height, s.gutterHalf = p.spec.shape != "box";
+    s.soffit = soffitWords(d.document), s.gutterName = given("ext_gutter"), s.fasciaName = given("ext_fascia");
+    if (s.fasciaName.empty()) s.fasciaName = construction::fasciaFinishWords(d.document);
+    if (s.beam) {
+      const std::string name = s.beam->name.substr(0, s.beam->name.find(' '));
+      s.beamHeight = name + "の天端" + (level ? " " + levelLabel(d.document, level->name) + signedMm(s.beam->z1 - level->elevation) : std::string());
+    }
+
+    if (s.beam && s.layered && s.outside.size() > 1 && !draw::parts::isCavity(s.outside[0].name) && !draw::parts::isSiding(s.outside[0].name) && s.beam->u0 < s.coreOut - 0.6)
+      check.push_back("桁が柱の外面より " + thicknessText(s.coreOut - s.beam->u0) + " mm 出ているので、" + s.outside[0].name + "は桁の下端で止まり、桁に釘を打てません（桁の位置か幅を確かめる）");
+    detail::FootFigure figure = detail::eaveFigure(s);
+    PartialDetail out;
+    out.name = std::string(kPartialDetailTitle) + "（軒先）";
+    out.scale = figure.scale;
     draw::Table& t = out.table;
     t.title = "軒先まわりの仕様";
     t.headers = {"部位", "内容"};
@@ -844,33 +929,21 @@ std::optional<PartialDetail> eave(const Details& d) {
     for (const auto& line : construction::roofPartLines(d.document))  // lane roofparts1: the frame's own parts
       if (line.role != "verge_arm") t.rows.push_back({line.name, line.words});
     // Lane drawreview7: a roof over an insulated ceiling has none of its own: that ceiling's, as the 外壁・屋根の構成 has it.
-    const std::vector<ObjectId> insulated = Modeler::insulationText(*roof).empty() ? insulatedCeilingsUnder(d.document, *roof) : std::vector<ObjectId>();
-    if (const Object* ceiling = insulated.empty() ? nullptr : d.document.find(insulated.front()))
-      t.rows.push_back({ceilingInsulationPosition(*ceiling) == "beam_top" ? "桁上の断熱" : "天井の断熱", orNot(Modeler::insulationText(*ceiling))});
+    if (insulatedCeiling)
+      t.rows.push_back({ceilingInsulationPosition(*insulatedCeiling) == "beam_top" ? "桁上の断熱" : "天井の断熱", orNot(Modeler::insulationText(*insulatedCeiling))});
     else
-      t.rows.push_back({"屋根の断熱", orNot(Modeler::insulationText(*roof))});
+      t.rows.push_back({"屋根の断熱", orNot(over)});
     t.rows.push_back({"外壁の断熱", orNot(Modeler::insulationText(*w->object))});
-    if (room) {
-      const RoomFinish f = d.finishOf(*room);
-      if (level && f.ceilingHeight > 0 && !f.slopedCeiling) {
-        const double v = m.vOf(ceilingUndersideZ(level->elevation, f.floorOffset, f.ceilingHeight));
-        if (!outer.empty() && v > bottom + 10.0 && v < m.vOf(w->z1)) {
-          bool body = false;
-          for (const Object& o : d.document.objects()) body = body || (attr(o, "kind") == "ceiling" && attr(o, "room") == room->id);
-          if (!body) view.items.push_back(lineOf(Pen::Visible, gp_Pnt2d(outer.back().second, v), gp_Pnt2d(inside, v)));
-          m.height(ceilingUndersideZ(level->elevation, f.floorOffset, f.ceilingHeight), "天井 CH=" + mm(f.ceilingHeight) + "（" + level->name + " から）");
-        }
-      }
-      t.rows.push_back({"天井（" + room->name + "）", orNot(f.ceiling)});
-    }
-    t.notes.push_back("軒裏・鼻隠し・雨樋・換気の部材は、モデルにある物だけを描いています。防火の仕様は「外壁・屋根の構成」。");
-    view.calculationNotes.push_back("一点鎖線：外壁の通り芯。層の名前と厚さはモデルの種類から。");
-    // Lane roofux1fix: the roofing ends at the roof's edge, on the back of the 鼻隠し: its top edge is bare on the drawing.
-    if (std::any_of(d.parts.begin(), d.parts.end(), [](const auto& part) { return part.value("role", std::string()) == "fascia"; }))
-      view.calculationNotes.push_back(construction::kEaveFlashingNote);
-    view.keyPlan = sectionKeyPlan(d.document, m.spec, "a");
-    out.view = std::move(view);
-    extent(out.view);
+    if (room) t.rows.push_back({"天井（" + room->name + "）", orNot(finish.ceiling)});
+    t.notes.push_back("防火の仕様は「外壁・屋根の構成」。");
+    out.view = std::move(figure.view);
+    std::string standard;
+    for (const std::string& name : figure.standard) standard += (standard.empty() ? "" : "・") + name;
+    std::vector<std::string>& notes = out.view.calculationNotes;
+    notes = {"一点鎖線：外壁の通り芯。寸法は mm。屋根・壁の層と部材はモデルの値。",
+             "標準の納まりで描いた所：" + standard + "。変える時は 屋根の種類・屋根の部品・外部仕上表の窓で入れる。形は標準的な例で、製品は施工図による。"};
+    for (const std::string& c : check) notes.push_back("要確認：" + c + "。");
+    out.view.keyPlan = sectionKeyPlan(d.document, m.spec, "a");
     return out;
   }
   return std::nullopt;
@@ -1048,27 +1121,8 @@ std::optional<detail::FootScene> footScene(const Details& d, const Wall& w, std:
   s.outer = runs.front().first, s.inner = runs.front().second;
   const json skirt = json::parse(attr(*w.object, "sill_skirt"), nullptr, false);
   s.foot = w.z0 + (skirt.is_object() ? skirt.value("drop", 0.0) : 0.0);
-  const auto usage = Modeler::layerUsage(d.document, *w.object);
-  if (usage && !usage->layers.empty()) {
-    std::size_t core = usage->layers.size();
-    const json roles = json::parse(attr(*w.object, "wall_layers"), nullptr, false);
-    for (std::size_t k = 0; k < usage->layers.size() && core == usage->layers.size(); ++k)
-      if (roles.is_array() && roles.size() == usage->layers.size() ? roles[k].is_object() && roles[k].value("role", std::string()) == "core" : usage->layers[k].name.find("柱") != std::string::npos) core = k;
-    if (core < usage->layers.size()) {
-      s.layered = true;
-      s.coreOut = s.outer;
-      for (std::size_t k = 0; k < core; ++k) s.coreOut += usage->layers[k].thickness, s.outside.insert(s.outside.begin(), {usage->layers[k].name, usage->layers[k].thickness});
-      s.coreIn = s.coreOut + usage->layers[core].thickness;
-      for (std::size_t k = core + 1; k < usage->layers.size(); ++k) s.inside.push_back({usage->layers[k].name, usage->layers[k].thickness});
-      s.exposedInside = s.inside.empty();
-      const json given = json::parse(attr(*w.object, "insulation"), nullptr, false);
-      if (given.is_object() && given.value("placement", std::string("fill")) == "fill") {
-        const double thick = given.contains("thickness_mm") && given.at("thickness_mm").is_number() ? given.at("thickness_mm").get<double>() : 0;
-        s.insulationName = Modeler::insulationText(*w.object);
-        if (!s.insulationName.empty()) s.insulation = thick > 0 ? thick : s.coreIn - s.coreOut;
-      }
-    }
-  }
+  readWallLayers(d, w, s);
+  s.exposedInside = s.layered && s.inside.empty();
   // The frame's members there.
   double nearest = 700.0;
   std::optional<detail::FootMember> past;
@@ -1173,6 +1227,7 @@ std::optional<PartialDetail> sill(const Details& d) {
     const std::string skirting = scene->skirtingName;
     const bool board = !scene->inside.empty() && (scene->floor || scene->earthFloor);
     const gp_Pnt place = scene->place;
+    const bool film = scene->insulation > 0;
     detail::FootFigure figure = detail::sillFigure(d.document, std::move(*scene));
     PartialDetail out;
     out.name = std::string(kPartialDetailTitle) + "（土台まわり）";
@@ -1189,6 +1244,7 @@ std::optional<PartialDetail> sill(const Details& d) {
     out.view = std::move(figure.view);
     out.view.keyPlan = sectionKeyPlan(d.document, d.section(place, w.in, scale), "a");
     std::string standard = "土台水切り・透湿防水シート・防水テープ・留付け金具";
+    if (film) standard += "・防湿フィルム";
     if (board && skirting.empty()) standard += "・巾木";
     for (const std::string& name : figure.standard) standard += "・" + name;
     std::vector<std::string>& notes = out.view.calculationNotes;

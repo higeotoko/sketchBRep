@@ -161,7 +161,7 @@ TEST_F(Polish, TheInsulationIsInTheLayerItIsGivenForAndToldThere) {
   EXPECT_TRUE(has(doc::Modeler::layerUsage(m.document(), *m.document().find(walls.front()))->layers[in.front()].name, "柱"));
   eave = detail("部分詳細図（軒先）");
   const std::string told = words(eave);
-  EXPECT_TRUE(has(told, "柱・間柱 105（間に グラスウール 16K")) << told;
+  EXPECT_TRUE(has(told, "断熱材 グラスウール 16K")) << told;
   EXPECT_TRUE(has(told, "要確認")) << told;  // 180 mm do not go in the rafters' 60
   // The insulation stays over the rooms: nothing of it out over the eave.
   double eaveMost = 0;

@@ -7,6 +7,7 @@
 #include <set>
 
 #include "BuildingParts.h"
+#include "sbr/draw/HardwareShapes.h"
 
 namespace sbr::doc::detail {
 namespace {
@@ -67,9 +68,9 @@ class Drawer {
     p_.finishOut = s_.outer;
     const double face = s_.stemAt - stem.stem / 2 - (s_.foundation.parts.insulationOutside ? s_.foundation.parts.insulation : 0);
     p_.drip.inner = p_.fixed;
-    p_.drip.tip = std::min(p_.finishOut - 10, face - (s_.foundationFinish.empty() ? 0 : kFinish) - bp::standard::kDripOut);
-    p_.drip.z = p_.sillLow + 14;
-    p_.drip.low = std::min(p_.top - 8, p_.drip.z - 26);
+    p_.drip.tip = std::min(p_.finishOut - 20, face - (s_.foundationFinish.empty() ? 0 : kFinish) - bp::standard::kDripOut);
+    p_.drip.z = p_.sillLow + 30;  // (as the model's, Modeler.cpp skirtPieces; its drop laps over the foundation's top)
+    p_.drip.low = std::min(p_.top - 8, p_.drip.z - 38);
     const double run = p_.fixed - p_.finishOut;
     p_.shelfOut = p_.drip.z - 0.12 * std::max(0.0, run - 1);
     p_.finishLow = p_.shelfOut + bp::standard::kFootGap;
@@ -79,8 +80,20 @@ class Drawer {
     const auto& rod = s_.foundation.parts.bolt;
     if (!rod || !s_.sill) return;
     const double c = (s_.sill->u0 + s_.sill->u1) / 2;
-    drawAnchorBolt(ink, c, *rod, p_.sillTop);
-    names.right.push_back({{c + rod->dia * 0.4, large ? p_.sillLow + (p_.sillTop - p_.sillLow) * 0.3 : p_.top - 60}, "アンカーボルト M" + figure(rod->dia)});
+    AnchorBolt bolt = *rod;
+    double seat = p_.sillTop;
+    if (overSill()) {
+      // Boards straight on the sill: the washer and the nut sunk in it, nothing over its top.
+      const double deep = bolt.washerThick + draw::hardware::nutHeight(bolt.dia) + 8, wide = bolt.washerWide / 2 + 5;
+      seat -= deep, bolt.high = p_.sillTop - 2;
+      drawAnchorBolt(ink, c, bolt, seat);
+      ink.body({{c - wide, p_.sillTop}, {c - wide, seat}, {c + wide, seat}, {c + wide, p_.sillTop}}, Mark::None, {3}, 0.25);
+      sunk_ = true;
+    } else {
+      bolt.high = std::min(bolt.high, std::max(seat + bolt.washerThick + draw::hardware::nutHeight(bolt.dia) + 5, s_.floor ? s_.floorUnder - 2 : bolt.high));
+      drawAnchorBolt(ink, c, bolt, seat);
+    }
+    names.right.push_back({{c + rod->dia * 0.4, large ? p_.sillLow + (p_.sillTop - p_.sillLow) * 0.3 : p_.top - 60}, "アンカーボルト M" + figure(rod->dia) + (sunk_ && large ? "（座掘り、土台の上端に納める）" : "")});
   }
 
   // Where the floor's boards lie on the sill: their top; else the sill's.
@@ -296,6 +309,7 @@ class Drawer {
 
  public:
   bool bearer() const { return bearer_; }
+  bool sunk() const { return sunk_; }
   static constexpr double kFinish = 10;
 
  private:
@@ -303,7 +317,7 @@ class Drawer {
   const FootScene& s_;
   Plan p_;
   std::size_t firstOut_ = 0;
-  bool bearer_ = false;
+  bool bearer_ = false, sunk_ = false;
 };
 }  // namespace
 
@@ -384,18 +398,23 @@ FootFigure sillFigure(const Document& document, FootScene s) {
   }
 
   // ---- the wall's foot, 1:5 ----
-  const double u0 = std::min(p.drip.tip, s.outer) - 30, u1 = std::max(s.inner + 170, s.stemAt + stem.stem / 2 + std::max(60.0, parts.insulation + 25)), z0 = p.top - 150, z1 = floorTop + 300;
+  const double u0 = std::min(p.drip.tip, s.outer) - 30, u1 = std::max(s.inner + 150, s.stemAt + stem.stem / 2 + std::max(60.0, parts.insulation + 25)), z0 = p.top - 150, z1 = floorTop + 300;
   Names near;
   SectionInk ink(large);
   ink.frame(u0, z0, u1 + 8, z1 + 8);
   ink.breakLine({s.stemAt - stem.stem / 2, z0 + 0.5}, {s.stemAt + stem.stem / 2, z0 + 0.5});
   drawer.draw(ink, z1, u1, true, near);
   ink.line(Pen::Grid, {0, z0}, {0, z1 + 8}, 0.13);
-  const double namesLeft = u0 - 55, namesRight = u1 + 40;
+  const double namesLeft = u0 - 55, namesRight = u1 + 62;
   ink.names(near.right, namesRight, 235, z1, z0, false);
   ink.names(near.left, namesLeft, 210, z1, z0, true);
   // Small sizes beside the drip.
   closeDimension(ink, {p.finishOut - 16, p.shelfOut}, {p.finishOut - 16, p.finishLow}, {u0 - 6, (p.shelfOut + p.finishLow) / 2 + 3}, "あき 10〜15", 2);
+  // The 水切り's drop stands off the foundation's face for the water to fall free (国総研資料 第779号).
+  {
+    const double face = s.stemAt - stem.stem / 2 - (parts.insulationOutside ? parts.insulation : 0) - (s.foundationFinish.empty() ? 0 : Drawer::kFinish), z = p.drip.low - 14;
+    closeDimension(ink, {p.drip.tip, z}, {face, z}, {p.drip.tip - 6, z}, "出 12 以上", 2);
+  }
   std::vector<Item> items = ink.take();
   patterns.insert(ink.patterns().begin(), ink.patterns().end());
   std::vector<draw::DimensionMark> dims;
@@ -413,6 +432,21 @@ FootFigure sillFigure(const Document& document, FootScene s) {
     for (const FootLayer& l : s.inside) u += l.thickness, edges.push_back(u);
     for (std::size_t k = 0; k + 1 < edges.size(); ++k) dim({edges[k], z1}, {edges[k + 1], z1}, gp_Vec2d(0, at));
     dim({s.outer, z1}, {s.inner, z1}, gp_Vec2d(0, at + 45));
+  }
+
+  // The heights at its right: the floor's layers, the sill, what is under it.
+  {
+    std::vector<double> edges{p.top, p.sillLow, p.sillTop};
+    if (s.floor) {
+      edges.push_back(s.floorUnder);
+      double z = s.floorTop;
+      for (const FootLayer& l : s.floorLayers) edges.push_back(z), z -= l.thickness;
+    } else if (s.earthFloor) {
+      edges.push_back(s.earthTop);
+    }
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end(), [](double a, double b) { return std::abs(a - b) < 0.6; }), edges.end());
+    for (std::size_t k = 0; k + 1 < edges.size(); ++k) dim({u1, edges[k]}, {u1, edges[k + 1]}, gp_Vec2d(22, 0));
   }
 
   // Beside the whole, its middle level with the whole's; everything twice as large in the drawing's own mm.
@@ -458,6 +492,8 @@ FootFigure sillFigure(const Document& document, FootScene s) {
   words(startU, foot, "A 部（土台水切り・床の端）　1:5", 3.5);
   view.hatchPatterns = patterns;
   if (drawer.bearer()) out.standard.push_back("際根太");
+  if (drawer.sunk()) out.standard.push_back("アンカーボルトの座掘り");
+  view.secondScale = large;
   double a0 = 1e300, b0 = 1e300, a1 = -1e300, b1 = -1e300;
   for (const Item& i : view.items)
     for (const gp_Pnt2d& q : i.points) a0 = std::min(a0, q.X()), b0 = std::min(b0, q.Y()), a1 = std::max(a1, q.X()), b1 = std::max(b1, q.Y());
