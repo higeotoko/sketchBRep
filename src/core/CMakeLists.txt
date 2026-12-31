@@ -160,6 +160,7 @@ add_library(sbr_core STATIC
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table
   src/BalconyArea.cpp  # docs/lanes/smallfix6.md
   src/OpeningFrame.cpp  # docs/lanes/smallfix6.md
+  src/RoughOpening.cpp  # docs/lanes/roughopen1.md
   src/BayWindow.cpp  # docs/lanes/baywindow.md
   src/SheetNotes.cpp  # docs/lanes/sheetnotes.md
   src/OtherColumns.cpp  # docs/lanes/housefix2.md

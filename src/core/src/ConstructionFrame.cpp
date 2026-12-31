@@ -29,6 +29,7 @@
 #include "sbr/PanelWalls.h"  // lane wallrates2: 別表第四
 #include "sbr/doc/FoundationRebar.h"  // lane sheetfix1: foundationPassageRows
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/RoughOpening.h"  // lane roughopen1
 #include "sbr/doc/Schedules.h"  // lane wallrates3: floorLevelStorey
 #include "sbr/doc/SheetParts.h"  // lane houses7: voidRooms
 #include "sbr/doc/SelectionTools.h"  // lane sameid1: savedSelections
@@ -677,6 +678,22 @@ struct Opening {
   }
   // The depth of a timber lying along the top edge, measured plumb.
   double plumb(double depth) const { return raked() ? depth * std::sqrt(1 + slope() * slope()) : depth; }
+  // Lane roughopen1: width, bottom and top are the hole of the frame (粗い開口: the sash's or the door's own frame and the gap
+  // round it, doc::roughOpening); these are the opening itself (内のり), for what is about the opening and not its timbers.
+  double inner = 0, innerBottom = 0, innerTop = 0;
+  doc::RoughOpening rough;
+  void roughen(const doc::RoughOpening& r) {
+    inner = width, innerBottom = bottom, innerTop = top, rough = r;
+    if (!r.any()) return;
+    if (raked()) {  // its line run on past the ends, as much higher
+      const double m = slope(), start = top - dropStart - m * r.aside() + r.above(), end = top - dropEnd + m * r.aside() + r.above();
+      top = std::max(start, end), dropStart = top - start, dropEnd = top - end;
+    } else {
+      top += r.above();
+    }
+    bottom -= r.below(), width += 2 * r.aside();
+  }
+  void lower(double by) { top -= by; }  // (the ends' drops are measured from it)
 };
 
 // Plans geometry from the guide's effective tables. All dimensions are in
@@ -1469,6 +1486,10 @@ struct Plan {
         const int floor = storeys == 2 && o.bottom >= height("second_fl") - 1e-6 ? 2 : 1;
         openings.push_back({center, direction, o.along, o.bottom, o.bottom + o.height, floor,
                             host.get<std::string>(), o.index, o.dropLeft, o.dropRight});
+        doc::RoughOpening rough = wall ? doc::roughOpening(modeler.document(), *wall, o) : doc::RoughOpening{};
+        if (isDoor(openings.back())) rough.foot = 0;  // a door's lower frame lies on the floor
+        openings.back().roughen(rough);
+        if (wall && !rough.any() && !wall->attributes.count("wall_type")) untypedWalls.insert(hostLabel(host.get<std::string>()));
       }
     }
     for (const auto& wall : modeler.document().objects()) {
@@ -1483,9 +1504,19 @@ struct Plan {
         center.Translate(gp_Vec(o.normal) * -gp_Vec(reference->Location(), o.center).Dot(gp_Vec(o.normal)));
         otherOpenings.push_back({center.Transformed(gridWorld.Inverted()), gp::DZ().Crossed(o.normal).Transformed(gridWorld.Inverted()), o.along,
                                  o.bottom, o.bottom + o.height, storeys == 2 && o.bottom >= height("second_fl") - 1e-6 ? 2 : 1, wall.id, o.index});
+        doc::RoughOpening rough = doc::roughOpening(modeler.document(), wall, o);
+        if (isDoor(otherOpenings.back())) rough.foot = 0;
+        otherOpenings.back().roughen(rough);
       }
     }
+    if (!untypedWalls.empty()) {
+      std::string list;
+      for (const auto& w : untypedWalls) list += (list.empty() ? "" : "、") + w;
+      warnings.push_back("壁の種類が無い壁（" + list + "）の窓・戸は、外壁の窓か室内の戸かが分からないので、まぐさ・窓台・脇の柱を開口の内のりに付けました。"
+                         "壁の種類を決めて作り直すと、サッシの枠の外形とすき間の分だけ外に置きます。");
+    }
   }
+  std::set<std::string> untypedWalls;
   // Lane examplefix1 (例題H, 16 mm; F・G・K, 12 mm and 40 mm): the outline's studs of the second storey stand on the 胴差, as
   // the columns there and the interior walls' studs do. They stood at the finished floor (2FL) before: short of the
   // timber under them by the finish (and by the floor board beside an opening of the floor).
@@ -2054,7 +2085,7 @@ struct Plan {
     const bool outer = r.prefix.rfind("sill/inner/", 0) != 0;
     for (const Opening& o : openings) {
       if (o.storey != 1 || !isDoor(o)) continue;
-      if (!outer && o.bottom > height("first_fl") - 50) continue;
+      if (!outer && o.innerBottom > height("first_fl") - 50) continue;
       if (std::abs(r.alongX ? o.along.Y() : o.along.X()) > 1e-3) continue;  // not along this run
       const double across = r.alongX ? o.center.Y() : o.center.X(), at = r.alongX ? o.center.X() : o.center.Y();
       if (std::abs(across - line) > 200 || at < lo || at > hi) continue;
@@ -8572,7 +8603,7 @@ struct Plan {
                      [&](std::size_t a, std::size_t b) { return openings[a].storey < openings[b].storey; });
     for (const auto n : order) {
       const Opening& o = openings[n];
-      if (o.width <= module + 1e-6) continue;
+      if (o.inner <= module + 1e-6) continue;
       const bool alongX = std::abs(o.along.X()) > 0.99, alongY = std::abs(o.along.Y()) > 0.99;
       if (!alongX && !alongY) continue;
       const auto& axes = alongX ? grid.x : grid.y;
@@ -8662,7 +8693,7 @@ struct Plan {
                                    {"opening", o.host},
                                    {"index", o.index},
                                    {"side", side == 0 ? "start" : "end"},
-                                   {"width", o.width}});
+                                   {"width", o.inner}});
       }
     }
   }
@@ -8680,7 +8711,7 @@ struct Plan {
       const auto& axes = alongX ? grid.x : grid.y;
       const auto& across = alongX ? grid.y : grid.x;
       const double s = alongX ? o.center.X() : o.center.Y(), c = alongX ? o.center.Y() : o.center.X(),
-                   lo = s - o.width / 2, hi = s + o.width / 2;
+                   lo = s - o.inner / 2, hi = s + o.inner / 2;
       const auto line = std::find_if(across.begin(), across.end(), [&](const GridAxis& a) { return std::abs(a.offset - c) < 1; });
       if (line == across.end()) continue;
       // Now: the grid lines it stands between.
@@ -8692,7 +8723,7 @@ struct Plan {
       double tightest = 1e300;
       for (std::size_t i = 0; i < axes.size(); ++i)
         for (std::size_t k = i + 1; k < axes.size(); ++k)
-          if (axes[k].offset - axes[i].offset - 2 * half >= o.width - 1)
+          if (axes[k].offset - axes[i].offset - 2 * half >= o.inner - 1)
             tightest = std::min(tightest, axes[k].offset - axes[i].offset);
       if (tightest > 1e299 || b0 - a0 <= tightest + 1) continue;  // fits nowhere, or already aligned
       std::optional<std::pair<std::size_t, std::size_t>> best;
@@ -8700,13 +8731,13 @@ struct Plan {
       for (std::size_t i = 0; i < axes.size(); ++i)
         for (std::size_t k = i + 1; k < axes.size(); ++k) {
           const double span = axes[k].offset - axes[i].offset;
-          if (span - 2 * half < o.width - 1 || span > tightest + 1) continue;
+          if (span - 2 * half < o.inner - 1 || span > tightest + 1) continue;
           const double d = (axes[i].offset + axes[k].offset) / 2 - s;
           const bool clash = std::any_of(openings.begin(), openings.end(), [&](const Opening& other) {
             if (&other == &o || other.storey != o.storey) return false;
             const double oc = alongX ? other.center.Y() : other.center.X();
             if (std::abs(alongX ? other.along.X() : other.along.Y()) < 0.99 || std::abs(oc - c) > 1) return false;
-            return std::abs(s + d - (alongX ? other.center.X() : other.center.Y())) < (other.width + o.width) / 2 + 2 * half;
+            return std::abs(s + d - (alongX ? other.center.X() : other.center.Y())) < (other.inner + o.inner) / 2 + 2 * half;
           });
           if (clash) continue;
           if (!best || std::abs(d) < std::abs(shift) - 1e-6) best = std::make_pair(i, k), shift = d;
@@ -8715,7 +8746,7 @@ struct Plan {
       const std::string dir = alongX ? "X" : "Y";
       const long long mm = std::llround(shift);
       const std::string text = hostLabel(o.host) + " 開口" + std::to_string(o.index) + "（" + std::to_string(o.storey) + "階・" +
-                               line->name + " 通り・幅 " + std::to_string(std::llround(o.width)) + "）：" + dir + " 方向に " +
+                               line->name + " 通り・幅 " + std::to_string(std::llround(o.inner)) + "）：" + dir + " 方向に " +
                                (mm > 0 ? "+" : "-") + std::to_string(std::llabs(mm)) + " mm 動かすと、通り芯 " +
                                axes[best->first].name + "・" + axes[best->second].name + " の柱の間に収まります。";
       const gp_Vec by = gp_Vec(alongX ? shift : 0, alongX ? 0 : shift, 0).Transformed(gridWorld);  // lane wallsfirst2: move_opening's, as it takes it
@@ -8747,7 +8778,7 @@ struct Plan {
   // (framerules §4.3): no value is made; the sections are the roles' (the guide's, as before).
   json openingFramingNotes = json::array();
   json mergedStuds = json::array();  // lane bearingwall: the studs taken into an opening's upright (one each side)
-  bool isDoor(const Opening& o) const { return o.bottom <= height(o.storey == 2 ? "second_fl" : "first_fl") + 1; }
+  bool isDoor(const Opening& o) const { return (o.inner > 0 ? o.innerBottom : o.bottom) <= height(o.storey == 2 ? "second_fl" : "first_fl") + 1; }
   // Lane framefix (D-1, docs/453 §4.2; docs/452「窓の脇の縦材は片側 1 本」, docs/406 その 27 の 1): the upright beside an
   // opening's edge where no column stands there is a column of the columns' section (窓柱; beside a door 戸の柱), its face
   // on the edge, from what the wall stands on (the sill on the first storey; on the second a floor beam or the 胴差 under
@@ -8764,7 +8795,8 @@ struct Plan {
     const double s = alongX ? o.center.X() : o.center.Y(), c = alongX ? o.center.Y() : o.center.X();
     const double sign = side == 0 ? -1 : 1, edge = side == 0 ? s - o.width / 2 : s + o.width / 2;
     const auto colSec = section("column");
-    const double half = colSec.width / 2, t = edge + sign * half;
+    const double half = colSec.width / 2;
+    double t = edge + sign * half;
     const auto station = [&](const gp_Pnt& p) { return alongX ? p.X() : p.Y(); };
     const auto onLine = [&](const gp_Pnt& p) { return std::abs((alongX ? p.Y() : p.X()) - c) < 1; };
     const auto plan = [&](double at, double z) { return alongX ? gp_Pnt(at, c, z) : gp_Pnt(c, at, z); };
@@ -8777,8 +8809,13 @@ struct Plan {
     for (const auto& other : openings) {
       if (&other == &o || other.storey != o.storey) continue;
       if (std::abs(alongX ? other.along.X() : other.along.Y()) < 0.99 || std::abs((alongX ? other.center.Y() : other.center.X()) - c) > 1) continue;
-      if (std::abs(t - (alongX ? other.center.X() : other.center.Y())) < other.width / 2 + half - 1e-6)
-        return refuse("その位置が隣の開口に当たります");
+      const double at = alongX ? other.center.X() : other.center.Y();
+      if (std::abs(t - at) >= other.width / 2 + half - 1e-6) continue;
+      // Lane roughopen1: between two openings with room for a post but not for both frames, one post stands in the middle
+      // (openingFits tells what the frames lack); less than a post between them: none, as before.
+      const double gap = std::abs(at - s) - (other.inner + o.inner) / 2;
+      if (sign * (at - s) <= 0 || gap < colSec.width - 1e-6) return refuse("その位置が隣の開口に当たります");
+      t = s + sign * (o.inner / 2 + gap / 2);
     }
     // What it stands on.
     std::optional<double> base;
@@ -8847,6 +8884,62 @@ struct Plan {
     return std::make_pair(t, key);
   }
   json openingsCrossed = json::array();  // lane houses6a: the windows a 桁・胴差 runs through
+  // Lane roughopen1 (docs/lanes/roughopen1.md): the openings whose frame has less room than it asks for between the timbers as
+  // they stand (a column on the grid lines is not moved; a まぐさ goes no higher than the timber over it): the window's size is
+  // what is told, not the timbers' (opening_fits).
+  json openingFitNotes = json::array();
+  void openingFits() {
+    std::vector<std::string> narrow, shifted, low;
+    for (const Opening& o : openings) {
+      const bool alongX = std::abs(o.along.X()) > 0.99;
+      if (!o.rough.any() || (!alongX && std::abs(o.along.Y()) < 0.99)) continue;
+      const double s = alongX ? o.center.X() : o.center.Y(), c = alongX ? o.center.Y() : o.center.X(), lo = s - o.inner / 2, hi = s + o.inner / 2;
+      const double z = (o.innerBottom + o.innerTop) / 2;
+      double left = -1e300, right = 1e300;
+      for (const auto& p : pieces) {
+        if (!p.hardware.empty() || (p.role != "column" && p.role != "through_column") || std::abs((alongX ? p.from.Y() : p.from.X()) - c) > 1) continue;
+        if (std::min(p.from.Z(), p.to.Z()) > z || std::max(p.from.Z(), p.to.Z()) < z) continue;
+        const double at = alongX ? p.from.X() : p.from.Y(), half = p.section.width / 2;
+        if (at <= lo + 1) left = std::max(left, at + half);
+        if (at >= hi - 1) right = std::min(right, at - half);
+      }
+      const double a = o.rough.aside() - (lo - left), b = o.rough.aside() - (right - hi);  // what each side lacks
+      const std::string what = hostLabel(o.host) + " 開口" + std::to_string(o.index) + "（" + std::to_string(o.storey) + "階・幅 " + mm(o.inner) + "）";
+      const double up = o.innerTop + o.rough.above() - (o.top - (o.raked() ? std::abs(o.slope()) * o.rough.aside() : 0)), down = o.bottom - (o.innerBottom - o.rough.below());
+      json row = {{"opening", o.host}, {"index", o.index}, {"storey", o.storey}, {"width", o.inner}};
+      if (std::max(a, b) > 0.6) {
+        if (a + b > 0.6) {
+          const double most = std::floor(right - left - 2 * o.rough.aside() + 1e-6);
+          row["between_columns"] = right - left, row["lacks_mm"] = a + b, row["max_width"] = most;
+          if (const double usual = o.rough.sash ? doc::standardSashWidth(most) : 0; usual > 0) row["standard_width"] = usual;
+          row["text"] = what + "：" + doc::widthThatFits(right - left, o.rough);
+          narrow.push_back(row["text"]);
+        } else {
+          const double by = (a > b ? 1 : -1) * std::ceil(std::max(a, b) - 1e-6);
+          row["shift_mm"] = by, row["direction"] = alongX ? "x" : "y";
+          row["text"] = what + "：" + (alongX ? "X" : "Y") + " 方向に " + (by > 0 ? "+" : "-") + mm(std::abs(by)) + " mm";
+          shifted.push_back(row["text"]);
+        }
+      }
+      if (up > 0.6 || (down > 0.6 && !isDoor(o))) {
+        row["head_lacks_mm"] = std::max(0.0, up), row["foot_lacks_mm"] = isDoor(o) ? 0.0 : std::max(0.0, down);
+        low.push_back(what + "：" + (up > 0.6 ? "上 " + mm(up) : "") + (up > 0.6 && down > 0.6 && !isDoor(o) ? "・" : "") + (down > 0.6 && !isDoor(o) ? "下 " + mm(down) : "") + " mm");
+        if (!row.contains("text")) row["text"] = low.back();
+      }
+      if (row.contains("text")) openingFitNotes.push_back(row);
+    }
+    const auto all = [](const std::vector<std::string>& list) {
+      std::string out;
+      for (const auto& t : list) out += (out.empty() ? "" : "、") + t;
+      return out;
+    };
+    if (!narrow.empty())
+      warnings.push_back("要確認：窓・戸の枠（外形とすき間）が両脇の柱の間に入りません。柱は動かしていません。窓・戸の幅を選び直します：" + all(narrow) + "。");
+    if (!shifted.empty())
+      warnings.push_back("要確認：窓・戸の枠（外形とすき間）が片側の柱に掛かります。柱は動かしていません。窓・戸を寄せると入ります：" + all(shifted) + "。");
+    if (!low.empty())
+      warnings.push_back("要確認：窓・戸の枠（外形とすき間）の分だけまぐさ・窓台を離せませんでした（上か下に横架材があります）。足りない寸法は、" + all(low) + "。窓・戸の高さか取付けの高さを変えます。");
+  }
   void openingFraming() {
     const auto lintelSec = section("lintel");
     const double lintelDepth = lintelSec.depth, sillDepth = section("window_sill").depth, jackW = section("stud").width,
@@ -8854,7 +8947,7 @@ struct Plan {
     int jacks = 0, posts = 0;
     std::string wide;
     for (std::size_t n = 0; n < openings.size(); ++n) {
-      const Opening& o = openings[n];
+      Opening& o = openings[n];
       const std::string ref = o.storey == 2 ? "second_fl" : "first_fl", stage = o.storey == 2 ? "2階軸組" : "1階軸組";
       const std::string head = "opening/" + std::to_string(n) + "/head", sill = "opening/" + std::to_string(n) + "/sill";
       const bool door = isDoor(o);
@@ -8892,8 +8985,8 @@ struct Plan {
           if (std::abs(p.from.Z() - p.to.Z()) > 1e-6 || !onLine(p.from) || !onLine(p.to)) continue;
           if (std::max(station(p.from), station(p.to)) < lo + 1 || std::min(station(p.from), station(p.to)) > hi - 1) continue;
           const double z1 = p.from.Z() + (p.anchorUp == 1 ? 0 : p.section.depth / 2), z0 = z1 - p.section.depth;
-          if (z1 <= o.bottom + 1) base = std::max(base, z1);
-          else if (z0 < glassTop - 1) through.insert(std::string(p.role == "eave_beam" ? "桁" : p.role == "rim_beam" ? "胴差" : p.role == "floor_beam" ? "床梁" : "小屋梁") + "（天端 " + mm(z1) + "・下端 " + mm(z0) + "）");
+          if (z1 <= o.innerBottom + 1) base = std::max(base, z1);
+          else if (z0 < glassTop - (o.top - o.innerTop) - 1) through.insert(std::string(p.role == "eave_beam" ? "桁" : p.role == "rim_beam" ? "胴差" : p.role == "floor_beam" ? "床梁" : "小屋梁") + "（天端 " + mm(z1) + "・下端 " + mm(z0) + "）");
         }
         if (!through.empty()) {
           std::string names;
@@ -8902,6 +8995,21 @@ struct Plan {
                              "が横切ります。横架材は窓のために切っていません。窓を横架材の下と上に分けるか、高さを変えます。横架材を切る時は、両脇の柱を屋根まで通すなどを設計で決めます。");
           openingsCrossed.push_back({{"opening", what}, {"storey", o.storey}, {"members", through}});
         }
+      }
+      // Lane roughopen1: less room than the frame asks for under the timber over it, or over the one under it: the まぐさ goes up
+      // to the timber (the 窓台 down to it) and no farther; openingFits tells it.
+      if (o.rough.any()) {
+        const double deep = o.plumb(lintelDepth);
+        double under = 1e300;
+        for (const auto& p : pieces) {
+          if (!p.hardware.empty() || (p.role != "eave_beam" && p.role != "rim_beam" && p.role != "floor_beam" && p.role != "roof_beam")) continue;
+          if (std::abs(p.from.Z() - p.to.Z()) > 1e-6 || !onLine(p.from) || !onLine(p.to)) continue;
+          if (std::max(station(p.from), station(p.to)) < lo + 1 || std::min(station(p.from), station(p.to)) > hi - 1) continue;
+          const double z0 = p.from.Z() - (p.anchorUp + 1) * p.section.depth / 2;
+          if (z0 >= o.innerTop + deep - 1) under = std::min(under, z0);
+        }
+        if (o.top + deep > under) o.lower(std::min(o.top + deep - under, o.top - o.innerTop));
+        if (!door && o.bottom - sillDepth < base) o.bottom = std::min(base + sillDepth, o.innerBottom);
       }
       double ends[2] = {lo, hi};
       json sides = json::array();
@@ -9041,14 +9149,16 @@ struct Plan {
       if (o.raked())  // lane slopewin1
         warnings.push_back(what + " は上の辺が傾いているので、まぐさを傾けて入れました。両端の仕口、上の間柱の斜めの切り口、低い側の納まりは作っていません（未評価。設計で確かめます）。");
       if (!door) member("window_sill", sill, plan(ends[0], o.bottom), plan(ends[1], o.bottom), ref, ref, stage);
-      json note = {{"opening", o.host}, {"index", o.index}, {"storey", o.storey}, {"width", o.width},
+      json note = {{"opening", o.host}, {"index", o.index}, {"storey", o.storey}, {"width", o.inner},
                    {"door", door}, {"lintel", head}, {"window_sill", door ? json(nullptr) : json(sill)}, {"sides", sides}};
-      if (o.width > module + 1e-6 && !columnSides) {
+      if (o.inner > module + 1e-6 && !columnSides) {
         note["side_columns"] = "not_evaluated";
-        wide += (wide.empty() ? "" : "、") + what + "（" + std::to_string(o.storey) + "階・幅 " + std::to_string(std::llround(o.width)) + "）";
+        wide += (wide.empty() ? "" : "、") + what + "（" + std::to_string(o.storey) + "階・幅 " + std::to_string(std::llround(o.inner)) + "）";
       }
+      note["rough_width"] = o.width, note["rough_height"] = o.top - o.bottom;  // lane roughopen1
       openingFramingNotes.push_back(note);
     }
+    openingFits();
     if (posts)
       warnings.push_back("開口の脇に柱が無い所に、柱と同じ断面の窓柱・戸の柱を " + std::to_string(posts) +
                          " 本立て（土台・床梁から上の横架材まで）、まぐさ・窓台を柱から柱へ渡しました（片側 1 本。仕口・金物は設計で確かめます：慣行）。");
@@ -9113,6 +9223,49 @@ struct Plan {
       for (const auto& k : headlessBraces) keys += (keys.empty() ? "" : "、") + k;
       warnings.push_back("筋かい " + keys +
                          " の頭に横架材がありません（階の高さにも、柱の頭にも）。令45条3項：筋かいの端は柱と横架材の仕口に留めます。その壁の上に横架材を入れるか、筋かいを横架材のある壁へ移します（check_frame BRC-01）。");
+    }
+  }
+  // Lane roughopen1: a まぐさ and a 窓台 are drawn to the middle of the column beside them, and so is a brace that comes to the
+  // column from its other side. Where both are at one height they would lie in one place inside the column: the まぐさ (the
+  // 窓台) stops at the column's face then. The brace is not touched (令45条3項: its end is at the 柱と横架材の仕口).
+  void openingEndsAtBraces() {
+    for (auto& p : pieces) {
+      if (!p.hardware.empty() || (p.role != "lintel" && p.role != "window_sill") || p.key.rfind("opening/", 0) != 0) continue;
+      gp_Vec along(p.from, p.to);
+      along.SetZ(0);
+      if (along.Magnitude() < 1) continue;
+      along.Normalize();
+      const double z1 = std::max(p.from.Z(), p.to.Z()) + (1 - p.anchorUp) * p.section.depth / 2, z0 = std::min(p.from.Z(), p.to.Z()) - (1 + p.anchorUp) * p.section.depth / 2;
+      for (const bool start : {true, false}) {
+        gp_Pnt& end = start ? p.from : p.to;
+        const gp_Vec in = start ? along : along.Reversed();  // from this end into the opening
+        const auto column = std::find_if(pieces.begin(), pieces.end(), [&](const Piece& c) {
+          return c.hardware.empty() && (c.role == "column" || c.role == "through_column") && std::hypot(c.from.X() - end.X(), c.from.Y() - end.Y()) < 1 &&
+                 std::hypot(c.to.X() - end.X(), c.to.Y() - end.Y()) < 1 && std::min(c.from.Z(), c.to.Z()) < z1 && std::max(c.from.Z(), c.to.Z()) > z0;
+        });
+        if (column == pieces.end()) continue;
+        const double half = column->section.width / 2;
+        for (const auto& b : pieces) {
+          if (!b.hardware.empty() || b.role != "brace") continue;
+          const bool to = std::hypot(b.to.X() - end.X(), b.to.Y() - end.Y()) < 1;
+          if (!to && std::hypot(b.from.X() - end.X(), b.from.Y() - end.Y()) >= 1) continue;
+          const gp_Pnt &here = to ? b.to : b.from, &other = to ? b.from : b.to;
+          gp_Vec run(here, other);
+          const double rise = run.Z();
+          run.SetZ(0);
+          const double length = run.Magnitude();
+          if (length < 1 || run.Dot(in) > -0.99 * length) continue;  // (from the other side only)
+          // Its height inside the column: its axis from the far face to the near one, and half its depth both ways.
+          const double slope = rise / length, deep = b.section.depth / 2 * std::sqrt(1 + slope * slope);
+          const double u = here.Z() + slope * half, v = here.Z() - slope * half;
+          if (std::max(u, v) + deep <= z0 || std::min(u, v) - deep >= z1) continue;
+          const gp_Vec step = in * half;
+          const double lean = (p.to.Z() - p.from.Z()) / std::hypot(p.to.X() - p.from.X(), p.to.Y() - p.from.Y());
+          end.Translate(step);
+          end.SetZ(end.Z() + (start ? 1 : -1) * lean * half);
+          break;
+        }
+      }
     }
   }
   // Lane frame238b: a level 横架材 of the plan over the point in plan (the point within its section: a beam along the
@@ -9197,16 +9350,16 @@ struct Plan {
           if (std::abs(across) > 1e-6) continue;
           const double at = start.Dot(along);
           // How far the opening reaches into the column's section along the wall (the stage-3 plan check's 2 mm).
-          const double into = opening.width / 2 - std::abs(at) + piece.section.width / 2;
+          const double into = opening.inner / 2 - std::abs(at) + piece.section.width / 2;  // (lane roughopen1: of the opening itself; its frame's room: openingFits)
           if (into <= 2.0) continue;
           const double low = std::min(piece.from.Z(), piece.to.Z()), high = std::max(piece.from.Z(), piece.to.Z());
-          if (high <= opening.bottom + 1e-6 || low >= opening.top - 1e-6) continue;
+          if (high <= opening.innerBottom + 1e-6 || low >= opening.innerTop - 1e-6) continue;
           // G-6: the opening's edge within the column's section (its centre just inside the opening or just outside).
-          if (opening.width / 2 - std::abs(at) < piece.section.width / 2 - 1e-6) {
+          if (opening.inner / 2 - std::abs(at) < piece.section.width / 2 - 1e-6) {
             piece.attributes["opening_edge_in_column"] = opening.host + " " + std::to_string(opening.index);
             const long long over = std::llround(into);
             warnings.push_back("開口の幅が柱の内法を超えます: " + hostLabel(opening.host) + " 開口" + std::to_string(opening.index) +
-                               "（幅 " + std::to_string(std::llround(opening.width)) + "）の縁が柱 " + pointName(ci, cj) + " の断面に " +
+                               "（幅 " + std::to_string(std::llround(opening.inner)) + "）の縁が柱 " + pointName(ci, cj) + " の断面に " +
                                std::to_string(over) + " mm かかります。柱は開口の脇の柱として残しました。開口の幅か位置を設計で確かめます。");
             openingColumnNotes.push_back({{"key", piece.key}, {"at", pointName(ci, cj)}, {"kind", "opening_edge_in_column"},
                                           {"opening", opening.host}, {"index", opening.index}, {"overlap_mm", over}});
@@ -9273,8 +9426,8 @@ struct Plan {
           first = std::max(first, t0); last = std::min(last, t1);
           return first < last;
         };
-        if (!clip(start.Dot(along), delta.Dot(along), -opening.width / 2, opening.width / 2) ||
-            !clip(piece.from.Z(), delta.Z(), opening.bottom, opening.top)) continue;
+        if (!clip(start.Dot(along), delta.Dot(along), -opening.inner / 2, opening.inner / 2) ||
+            !clip(piece.from.Z(), delta.Z(), opening.innerBottom, opening.innerTop)) continue;
         // docs/343: asked to (omit_columns_in_openings), a column standing in a door or window is left out, with its
         // connections, as a designer would (the opening's lintel spans past it); a brace stays flagged.
         if (omitColumns && (piece.role == "column" || piece.role == "through_column")) {
@@ -9614,8 +9767,8 @@ struct Plan {
       // Lane houses7 (F-3): an opening put in the wall since: the sheets and their studs stand across it.
       for (const auto& o : openings) {
         if (std::abs(alongOf(o.center.Translated(gp_Vec(o.along))) - alongOf(o.center)) < 0.999 || std::abs(acrossOf(o.center)) > 100) continue;
-        if (std::min(alongOf(o.center) + o.width / 2, hi) - std::max(alongOf(o.center) - o.width / 2, lo) <= 1) continue;
-        if (o.top <= bottom + 1 || o.bottom >= topZ - 1) continue;
+        if (std::min(alongOf(o.center) + o.inner / 2, hi) - std::max(alongOf(o.center) - o.inner / 2, lo) <= 1) continue;
+        if (o.innerTop <= bottom + 1 || o.innerBottom >= topZ - 1) continue;
         warnings.push_back("耐力壁 " + wall + "（" + std::to_string(floor) + "階）の区間に開口があります: " + hostLabel(o.host) + " 開口" +
                            std::to_string(o.index) + "。面材と、面材を留める間柱は、開口をふさぐ形のままです（自動では消しません。作り直しても直りません）。"
                            "開口を動かすか、耐力壁を外して別の所に入れ直してから、架構を作り直します。");
@@ -11053,6 +11206,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     plan.followUpperLow();  // lane upperfloor1
     // Lane framegen (G-7): the braces' heads at their columns' tops, once every post has its final height.
     plan.braceHeads();
+    plan.openingEndsAtBraces();  // lane roughopen1
     // Lane facepanel (M-7): the 面材 of the bearing walls, once every upright is final (the joints find them).
     plan.panels();
     // Lane posts (D-5): every second-storey column with no column under it told and marked 上階柱 on its 受け梁.
@@ -11065,6 +11219,19 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     }
     if (!keep.empty() && !plan.openings.empty())
       plan.warnings.push_back("保持した手編集部材と開口の関係は未評価です。生成計画の競合警告とは別に確認します。");
+    if (!keep.empty()) {  // lane roughopen1: but whether the windows' frames have their room by them
+      std::string list;
+      for (const auto& f : doc::shortOpenings(document_, &keep)) {
+        const Object* host = document_.find(f.host);
+        std::string what;
+        const auto say = [&](const std::string& t) { what += (what.empty() ? "" : "・") + t; };
+        if (f.head > 0) say("まぐさまで " + std::to_string(std::llround(f.head)) + " mm");
+        if (f.foot > 0) say("窓台まで " + std::to_string(std::llround(f.foot)) + " mm");
+        if (f.sides > 0 || f.shift != 0) say("脇の柱まで " + std::to_string(std::llround(f.sides > 0 ? f.sides : std::abs(f.shift))) + " mm");
+        list += (list.empty() ? "" : "、") + (host ? host->name : f.host) + " 開口" + std::to_string(f.index) + "（" + what + " 足りない）";
+      }
+      if (!list.empty()) plan.warnings.push_back("要確認：手で決めた材は動かしていません。窓・戸の枠の外形とすき間に対して足りない所があります：" + list + "。その材を動かすか、窓・戸の大きさを変えます。");
+    }
     Object root;
     if (oldRoot)
       root = *oldRoot;
@@ -11754,6 +11921,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"opening_framing", plan.openingFramingNotes},      // lane framegen (G-1〜G-3): lintels, sills, their uprights
              {"merged_studs", plan.mergedStuds},                 // lane bearingwall: studs taken into an opening's upright
              {"opening_columns", plan.openingColumnNotes},       // lane framegen (G-5, G-6): columns kept in / beside openings
+             {"opening_fits", plan.openingFitNotes},             // lane roughopen1: the frames with less room than they ask for
              {"interior_brace_columns", plan.interiorBraceColumns},  // lane framegen (G-4)
              {"brace_heads", plan.braceHeadNotes},               // lane framegen (G-7)
              {"roof_fit", plan.roofFitNotes},               // lane frame-roof: what each roof zone followed

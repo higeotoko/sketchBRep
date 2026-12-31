@@ -10,6 +10,7 @@
 #include "DetailSheet.h"
 #include "ThicknessText.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoughOpening.h"
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/SashSection.h"
 
@@ -244,7 +245,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
 
   // What is asked of the sash.
   SashAsk ask;
-  double side = 20, headIn = 30, footIn = 40;
+  double side = kSashSideMm, headIn = kSashHeadMm, footIn = kSashFootMm;  // as the frame's own hole (RoughOpening.h)
   bool outer = false;
   std::string glass = row.glass, product;
   for (const OpeningSash& s : openingSashes(c.document, row.host)) {
@@ -299,7 +300,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     const double far = e + o * kReach;
     // The lintel or the sill: the model's own, where the frame has room; else moved there and told.
     Wood wood{wall.stud0, wall.stud1, 0, wall.stud1 - wall.stud0, ""};
-    double tall = 105.0, gap = head ? 5.0 : 0.0;
+    double tall = 105.0, gap = head ? kFrameGapMm : 0.0;
     std::string name = head ? "まぐさ" : "窓台";
     if (head || !ask.toFloor) {
       const Wood* near = nullptr;
@@ -554,7 +555,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   if (up.maker) notes.push_back("サッシの断面は、選んだ製品（" + product + "）の図 " + up.source + (level.maker ? "・" + level.source : std::string()) + " の形。");
   if (moved)
     notes.push_back("要確認：" + (lintelBy > 0.5 ? "まぐさはモデルの位置より " + figure(std::round(lintelBy)) + " 上" : std::string()) + (lintelBy > 0.5 && sillBy > 0.5 ? "、" : "") +
-                    (sillBy > 0.5 ? "窓台は " + figure(std::round(sillBy)) + " 下" : std::string()) + "に描いた。サッシの枠の外形が入る位置。軸組の図はまだ開口の内のりに付いている。");
+                    (sillBy > 0.5 ? "窓台は " + figure(std::round(sillBy)) + " 下" : std::string()) + "に描いた。サッシの枠の外形が入る位置。軸組の材は開口の内のりに付いたままなので、木造架構を作り直すか、窓の大きさ・材の位置を直す。");
   finish(made, std::move(out));
   made.view.spec.kind = draw::ViewKind::Section;  // its key plan in the paper's corner: 1:5 has the width
   draw::Table& t = made.table;

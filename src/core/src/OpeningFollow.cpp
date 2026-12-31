@@ -16,6 +16,7 @@
 #include "sbr/BearingWall.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/WallSupport.h"
+#include "sbr/doc/RoughOpening.h"
 
 namespace sbr::doc {
 namespace {
@@ -67,6 +68,7 @@ struct Hole {  // an opening on the wall's line
   double e0 = 0, e1 = 0, z0 = 0, z1 = 0;
   bool raked = false;
   std::size_t index = 0;
+  double side = 0, head = 0, foot = 0;  // lane roughopen1: how far e0..e1 and z0..z1 (the frame's hole) go past the opening itself
   double middle() const { return (e0 + e1) / 2; }
 };
 bool overlap(double a0, double a1, double b0, double b1, double by = kClear) { return std::min(a1, b1) - std::max(a0, b0) > by; }
@@ -324,9 +326,43 @@ struct OpeningFollow::Line {
   }
   bool inLine(const Part& p) const { return std::abs((p.n0 + p.n1) / 2 - line) <= kOnLine && (p.vertical || p.along || p.kind == "brace"); }
 
-  Hole hole(const OpeningInfo& o) const {
-    const double s = alongOf(o.center);
-    return {o.id, s - o.along / 2, s + o.along / 2, o.bottom, o.bottom + o.height, o.dropLeft > 1e-6 || o.dropRight > 1e-6, o.index};
+  // Lane roughopen1: the hole of the frame round an opening, as the generator makes it (RoughOpening.h).
+  struct Room {
+    double side = 0, head = 0, foot = 0;
+    bool operator==(const Room& r) const { return std::abs(side - r.side) + std::abs(head - r.head) + std::abs(foot - r.foot) < 0.01; }
+  };
+  std::map<std::size_t, Room> asked, made;  // before the edit, by the opening's number: by the rule, and as its parts stand
+  Room roomOf(const OpeningInfo& o) const {
+    const Object* wall = d.find(host);
+    const RoughOpening r = wall ? roughOpening(d, *wall, o) : RoughOpening{};
+    return {r.aside(), r.above(), r.below()};
+  }
+  static Hole hole(const Line& l, const OpeningInfo& o, const Room& r) {
+    const double s = l.alongOf(o.center);
+    return {o.id, s - o.along / 2 - r.side, s + o.along / 2 + r.side, o.bottom - r.foot, o.bottom + o.height + r.head, o.dropLeft > 1e-6 || o.dropRight > 1e-6, o.index, r.side, r.head, r.foot};
+  }
+  // A frame made before that rule, and one with less room under a beam, goes along as it stands: its parts keep their distance.
+  void readRooms(const std::vector<OpeningInfo>& openings) {
+    for (const auto& o : openings) {
+      if (std::abs(o.normal.Z()) > 1e-6) continue;
+      const Room rule = roomOf(o);
+      Room r = rule;
+      asked[o.index] = rule;
+      const Hole h = hole(*this, o, Room{});
+      if (!h.raked && (rule.side > 0 || rule.head > 0 || rule.foot > 0))
+        for (const Part& p : parts) {
+          if (!inLine(p)) continue;
+          if ((p.kind == "lintel" || p.kind == "window_sill") && p.along && h.middle() > p.s0 && h.middle() < p.s1) {
+            const bool head = p.kind == "lintel";
+            const double off = head ? p.z0 - h.z1 : h.z0 - p.z1;
+            if (off > -1 && off < (head ? rule.head : rule.foot) - 0.6) (head ? r.head : r.foot) = std::max(0.0, off);
+          } else if ((p.post || p.jack) && p.vertical && p.z0 < (h.z0 + h.z1) / 2 && p.z1 > (h.z0 + h.z1) / 2) {
+            const double off = p.s() < h.middle() ? h.e0 - p.s1 : p.s0 - h.e1;
+            if (off > -1 && off < rule.side - 0.6) r.side = std::min(r.side, std::max(0.0, off));
+          }
+        }
+      made[o.index] = r;
+    }
   }
 };
 
@@ -334,6 +370,7 @@ OpeningFollow::OpeningFollow(const Document& document, const ObjectId& host) : l
   if (!document.find(host)) return;
   const auto openings = Modeler::openingsIn(document, host);
   line_->read(openings ? *openings : std::vector<OpeningInfo>{});
+  if (openings && line_->ready) line_->readRooms(*openings);
 }
 OpeningFollow::~OpeningFollow() = default;
 OpeningFollow::OpeningFollow(OpeningFollow&&) noexcept = default;
@@ -642,6 +679,8 @@ struct Planner {
     // The place for a column at the edge: what it stands on and what is over it.
     const auto place = [&](double s, std::string& why) -> std::optional<Span> {
       const auto foot = under(s, z), head = over(s, is->z1 + lintelHigh);
+      const auto low = head ? head : over(s, is->z1 - is->head + lintelHigh);  // lane roughopen1: with less room for the frame
+      if (!head && foot && low) return Span{foot->z, low->z};
       if (!foot) why = "動かす先の下に、土台・梁が無い";
       else if (!head) why = "動かす先の上に、梁・桁が無い";
       else return Span{foot->z, head->z};
@@ -687,7 +726,19 @@ struct Planner {
         continue;
       }
       if (why.empty()) {
-        const double to = p.s() + delta;
+        double to = p.s() + delta;
+        // Lane roughopen1: a column of the grid lines that was the window's side at some distance (the generator takes one nearer
+        // than a column's width) goes to the edge as the window's own post, not that distance off; back where the grid has it
+        // when the window comes back to it.
+        if (!p.byHand) {
+          const json from = p.origin.empty() ? json() : json::parse(p.origin, nullptr, false);
+          if (from.is_object() && starts(from.value("key", std::string()), "column/")) {
+            const double home = l.alongOf(gp_Pnt(from.value("x", 0.0), from.value("y", 0.0), 0)), off = sign * (home - edge) - p.half();
+            if (off > -0.5 && off < kBeside - 1e-6) to = home;
+          } else if (!p.post && starts(p.key, "column/")) {
+            to = edge + sign * p.half();
+          }
+        }
         std::string no = standsAt(to, p.half(), *is, but);
         std::optional<Span> stands;
         if (no.empty()) {
@@ -807,7 +858,12 @@ struct Planner {
       };
       const double a = now[*upright[0]].s(), b = now[*upright[1]].s();
       if (is->raked) out.notes.push_back("上の辺が斜めの窓のまぐさは、木造架構を作り直すと入ります");
-      else if (const auto p = like("lintel")) add(*p, a, b, is->z1 + (p->z1 - p->z0) / 2, is->z1 + (p->z1 - p->z0) / 2, keyOf(is->id, "head"));
+      else if (const auto p = like("lintel")) {
+        const double high = p->z1 - p->z0;
+        double under = is->z1;  // (no higher than the timber over it)
+        if (const auto beam = over(is->middle(), is->z1 - is->head + high)) under = std::clamp(beam->z - high, is->z1 - is->head, is->z1);
+        add(*p, a, b, under + high / 2, under + high / 2, keyOf(is->id, "head"));
+      }
       else out.notes.push_back("この骨組みに手本のまぐさが無いので、まぐさは足していません");
       const auto foot = under(is->middle(), z);
       if (foot && is->z0 > foot->z + 250) {
@@ -904,8 +960,8 @@ struct Planner {
       out.moveBy = *best;
       out.proposals.push_back("窓・戸を" + std::string(*best > 0 ? "右" : "左") + "へ " + mm(std::abs(*best)) + " mm 寄せると、当たらなくなります（窓を付けた面から見て）");
     }
-    if (widest >= 300 && widest < hi - lo - 1) {
-      out.widthTo = std::floor(widest + 1e-6);
+    if (widest - 2 * is.side >= 300 && widest < hi - lo - 1) {
+      out.widthTo = std::floor(widest - 2 * is.side + 1e-6);  // (the opening's own, its frame's sides off)
       out.proposals.push_back("幅を " + mm(*out.widthTo) + " mm までにして、空いている側へ寄せても収まります");
     }
     if (!best && !out.widthTo) out.proposals.push_back("この壁には、この幅のまま当たらずに置ける所がありません。元の位置へ戻すか、別の壁へ移します");
@@ -1162,8 +1218,14 @@ struct Planner {
 FollowPlan OpeningFollow::plan(const std::vector<OpeningInfo>& before, const std::vector<OpeningInfo>& after) const {
   if (!line_->ready) return {};
   Planner<Line> p(*line_);
-  for (const auto& o : before) if (std::abs(o.normal.Z()) < 1e-6) p.before.push_back(line_->hole(o));
-  for (const auto& o : after) if (std::abs(o.normal.Z()) < 1e-6) p.after.push_back(line_->hole(o));
+  std::map<std::string, std::size_t> wasNumber;
+  for (const auto& o : before) {
+    if (std::abs(o.normal.Z()) > 1e-6) continue;
+    const auto it = line_->made.find(o.index);
+    p.before.push_back(Line::hole(*line_, o, it == line_->made.end() ? Line::Room{} : it->second));
+    wasNumber[o.id] = o.index;
+  }
+  for (const auto& o : after) if (std::abs(o.normal.Z()) < 1e-6) p.after.push_back(Line::hole(*line_, o, Line::Room{}));
   // An opening of an old wall is told by its number until the wall is edited, then by an id of its own.
   const auto numbered = [](const std::string& id) { return !id.empty() && id.find_first_not_of("0123456789") == std::string::npos; };
   const auto known = [&](const std::string& id) { return std::any_of(p.after.begin(), p.after.end(), [&](const Hole& h) { return h.id == id; }); };
@@ -1171,12 +1233,25 @@ FollowPlan OpeningFollow::plan(const std::vector<OpeningInfo>& before, const std
   for (Hole& b : p.before) if (known(b.id) && !numbered(b.id)) met.insert(b.id);
   for (Hole& b : p.before) {
     if (!numbered(b.id) || known(b.id)) continue;
-    const auto same = [&](const Hole& a) { return std::abs(a.e0 - b.e0) + std::abs(a.e1 - b.e1) + std::abs(a.z0 - b.z0) + std::abs(a.z1 - b.z1) < 0.1; };
+    const auto same = [&](const Hole& a) {
+      return std::abs(a.e0 - b.e0 - b.side) + std::abs(a.e1 - b.e1 + b.side) + std::abs(a.z0 - b.z0 - b.foot) + std::abs(a.z1 - b.z1 + b.head) < 0.1;
+    };
     const Hole* own = nullptr;
     for (const Hole& a : p.after) if (!met.count(a.id) && same(a)) own = &a;
     if (!own && p.before.size() == p.after.size())
       for (const Hole& a : p.after) if (!met.count(a.id) && a.index == b.index) own = &a;
-    if (own) b.id = own->id, met.insert(own->id);
+    if (own) wasNumber[own->id] = b.index, b.id = own->id, met.insert(own->id);
+  }
+  // The room of each as it is now: the rule's, or the one its parts had where the rule asks for the same as before.
+  {
+    std::size_t k = 0;
+    for (const auto& o : after) {
+      if (std::abs(o.normal.Z()) > 1e-6) continue;
+      Line::Room now = line_->roomOf(o);
+      if (const auto it = wasNumber.find(o.id); it != wasNumber.end())
+        if (const auto rule = line_->asked.find(it->second); rule != line_->asked.end() && rule->second == now) now = line_->made.at(it->second);
+      p.after[k++] = Line::hole(*line_, o, now);
+    }
   }
   const auto find = [](const std::vector<Hole>& list, const std::string& id) -> const Hole* {
     for (const Hole& h : list) if (h.id == id) return &h;

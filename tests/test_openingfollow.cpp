@@ -100,6 +100,16 @@ TEST_F(OpeningFollowTest, TheWindowTakesItsFrameAlongInOneStep) {
 
 TEST_F(OpeningFollowTest, WhatIsMovedIsNoHandEditAndTheFrameMadeAgainIsTheSame) {
   house("h");
+  // Lane roughopen1: the frame of the file was made with the timbers on the opening itself (内のり); made again first, by the
+  // rule of now, so that what follows and what is made again are one rule's.
+  const auto remake = [&] {
+    ObjectId frame;
+    for (const auto& o : m.document().objects())
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frame = o.id;
+    return m.generateFrame(json{{"replace", frame}, {"inputs", json::object()}}.dump());
+  };
+  const auto first = remake();
+  ASSERT_TRUE(first) << first.error();
   ASSERT_TRUE(move(window(), 455));
   std::map<std::string, std::string> mine;
   const auto places = [&] {
@@ -116,11 +126,8 @@ TEST_F(OpeningFollowTest, WhatIsMovedIsNoHandEditAndTheFrameMadeAgainIsTheSame) 
     return out;
   };
   const auto followedPlaces = places();
-  ObjectId frame;
-  for (const auto& o : m.document().objects())
-    if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frame = o.id;
   // (refused with "edited by hand" were a part moved here taken for one)
-  const auto again = m.generateFrame(json{{"replace", frame}, {"inputs", json::object()}}.dump());
+  const auto again = remake();
   ASSERT_TRUE(again) << again.error();
   EXPECT_EQ(places(), followedPlaces);
 }

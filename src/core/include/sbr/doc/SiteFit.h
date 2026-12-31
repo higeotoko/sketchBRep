@@ -37,6 +37,7 @@
 // Lane workset2 (SiteFitFraming.cpp), for the construction set's sheets only:
 //   column_short           a column cut to the deeper beam whose end it takes, 5 to 150 mm under the beam that runs on over it
 //   stud_no_top            a 間柱 with no timber within 150 mm over it; opening_no_post: a まぐさ・窓台 with neither a column nor a 間柱 at an end
+//   opening_frame_room     (lane roughopen1) a window's or a door's frame with less room than it asks for between the timbers round it
 //   stub_beam              a beam of 1 m or less held by the side of a through column only
 //   rafter_span            a rafter's span between its supports 1.5 times the roof's usual one or more (a 母屋 left out)
 //   beam_over_receiver     a 下屋's 小屋梁 higher than the 胴差 or 床梁 it goes into

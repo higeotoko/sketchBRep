@@ -10013,7 +10013,9 @@ const std::vector<CommandDef>& commands() {
        "(its face within a column's width of the edge), else a 窓柱・戸の柱 made there with the columns' section from the sill / floor beam "
        "to the 横架材 over it (lane framefix D-1; module_exception for MOD-01), else (nothing under or over it, another opening there: "
        "opening_posts_not_made) a まぐさ受け・窓台受け with the stud's section; a door (bottom at FL) has no sill; listed in "
-       "opening_framing, opening_columns. A brace's end always has a column of its storey, inside too "
+       "opening_framing, opening_columns. The timbers stand outside of the frame's outline and its gap (lane roughopen1: an outer wall's window "
+       "25 each side, 35 over, 40 under; a chosen product's own; an inner hinged door 5 and 5; an inner sliding door, a wall without a type: the "
+       "opening itself); opening_fits lists those with less room, with max_width / standard_width or shift_mm. A brace's end always has a column of its storey, inside too "
        "(interior_brace_columns), and its head meets that column's top (brace_heads); lane framegen),"
        "opening_side_columns:none|auto (auto: a column each side of an opening_hosts opening wider than one module, on the half-module just clear of it, on a sill / a held 2nd-floor beam; listed in added_side_columns; the result's opening_alignment proposes moving an opening between two grid-line columns, never moves it),"
        "through_column_upper_in_openings:keep|drop (keep: a through column left out in a first-storey opening keeps its second-storey part as a 管柱; not held under it, it stands on the 胴差 and is told: kept_upper_columns, warnings, check_frame TMB-01 not_evaluated),braces:[{storey,from:[i,j],to:[i,j]}] (a brace over two grid bays or more - 1,365, 1,820 - is one bay: the columns between its ends are not made in that storey, studs stand there, column_free_bays lists them; a through_columns / columns point there is refused), "
@@ -10913,7 +10915,8 @@ const std::vector<CommandDef>& commands() {
        "opening_sashes). Lane smallfix6: where the frame's columns or braces (generate_frame) run through a new "
        "opening, 'members_in_opening' lists it: {opening, id, members_in_opening:[{id, kind, key}], clear_bay: "
        "{direction x|y|along, shift_mm (the least move into a bay with no column or brace, as wide as it), width_mm, "
-       "centre_shift_mm}, text}; the opening is placed anyway (told, never refused or moved). docs/lanes/slopewin1.md: "
+       "centre_shift_mm}, text}; none in it but too little room for its frame between the columns beside it: members_in_opening [], frame_room: "
+       "{between_columns_mm, asked_mm, max_width_mm}, text (lane roughopen1); the opening is placed anyway (told, never refused or moved). docs/lanes/slopewin1.md: "
        "'top_left' / 'top_right' (mm over the sill), or 'top_under' \"roof\" / \"ceiling\" with 'top_clearance': the new "
        "openings' top edge not level, as set_opening_top, in the same step ('height' may be left out with both heights). The frame beside it follows (see move_opening 'frame_followed'; 'frame_follows': false leaves it).",
        SCHEMA({"type": "object", "properties": {"frame_follows": {"type": "boolean"}, 

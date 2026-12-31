@@ -173,6 +173,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
   - `host` を渡して、点がその壁に入らず、同じ線の隣の壁に入る（交点で分かれた壁、docs/410）：「…同じ線の隣の壁 Wall 2 の中にあります…」。
   - 開口の幅が `host` の端を越えて、同じ線の隣の壁にかかる：元の断りのわけに「…同じ線の隣の壁 Wall 2 にかかります…」を足す。
 - 結果の `members_in_opening[].text` は、通り芯の間隔が狭い時も文がある（docs/lanes/persona1b.md）。
+- 開口の中に柱は無いが、サッシの枠の外形とすき間が両脇の柱に掛かる時は、`frame_room`（`between_columns_mm`・`asked_mm`・`max_width_mm`）と文が出る。`generate_frame` の答えでは `opening_fits`（`max_width`・`standard_width`・`shift_mm`・`head_lacks_mm`・`foot_lacks_mm`）。値と出所は docs/lanes/roughopen1.md。
 
 ### 太い編集の流れ（例：「2 階の窓を全部青く、1 つずつ 10 mm 上げて」。`level=2F`・`kind=window` の属性があれば `attributes` で一発）
 

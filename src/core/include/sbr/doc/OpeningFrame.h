@@ -23,6 +23,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include "sbr/doc/Document.h"
+#include "sbr/doc/RoughOpening.h"
 
 namespace sbr::doc {
 
@@ -43,6 +44,10 @@ struct OpeningFrameCheck {
   // Lane persona1b (F-15): the grid's columns-to-be (before the frame is made) run through it and no bay of this wall is
   // wide enough (a 910 grid and a 1690 window): no place is better, so `text` is empty and this says it once, quietly.
   std::string narrowGridNote;
+  // Lane roughopen1: nothing runs through the opening itself, but its frame (its outline and the gap round it) has less room
+  // than it asks for between the columns beside it: how far to move it, or how wide it can be there.
+  std::string roomNote;
+  double between = 0.0;                      // from column to column there
 };
 
 class OpeningFrameProbe {
@@ -54,7 +59,8 @@ class OpeningFrameProbe {
   // u of a point along the face (left to right seen from outside: Z x normal).
   double along(const gp_Pnt& p) const;
   // An opening `width` wide centred at u = `centre`. `taken`: other openings along u (a bay over one is not clear).
-  OpeningFrameCheck check(double centre, double width, const std::vector<std::pair<double, double>>& taken = {}) const;
+  // `rough`: what its frame asks for round it (roughOpening).
+  OpeningFrameCheck check(double centre, double width, const std::vector<std::pair<double, double>>& taken = {}, const RoughOpening& rough = {}) const;
   bool anyMembers() const { return !members_.empty(); }
   // Lane gridframe: the members are foretold from the grid (no frame in the model yet).
   bool foretold() const { return foretold_; }
