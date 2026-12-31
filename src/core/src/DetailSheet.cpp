@@ -700,8 +700,21 @@ void joinKeyPlans(draw::View& to, std::vector<draw::Item> more) {
     std::string own;
     for (const Item& i : more)
       if (i.kind == Item::Kind::Text && i.text.size() == 1) own = i.text;
+    // Lane entrancefit1: a word three times as wide: with the line across the paper it lay on the line's end and its arrow. There it is put
+    // on the line's other side from the arrow, a little out (not further: the paper's frame is near).
+    const auto clearOfArrow = [&](gp_Pnt2d& at) {
+      const gp_Vec2d way(at, at.Distance(ends[0]) < at.Distance(ends[1]) ? ends[1] : ends[0]);
+      if (way.Magnitude() < 1.0 || std::abs(way.X()) < 0.5 * way.Magnitude()) return;
+      const gp_Vec2d in = way.Normalized();
+      const gp_Pnt2d end = at.Translated(in * 1.9);  // as sectionKeyPlan has them
+      const Item* arrow = nullptr;
+      for (const Item& i : to.keyPlan)
+        if (i.kind == Item::Kind::Fill && !i.points.empty() && (!arrow || i.points.front().Distance(end) < arrow->points.front().Distance(end))) arrow = &i;
+      if (!arrow || arrow->points.front().Distance(end) > 4.0 || arrow->points.front().Distance(end) < 1.0) return;
+      at = end.Translated(gp_Vec2d(end, arrow->points.front()).Normalized() * -2.3 - in * 1.2);
+    };
     for (Item& i : to.keyPlan)
-      if (beside(i)) i.text += "・" + own;
+      if (beside(i)) i.text += "・" + own, clearOfArrow(i.points.front());
     more.erase(std::remove_if(more.begin(), more.end(), [](const Item& i) { return i.kind == Item::Kind::Text && i.text.size() == 1; }), more.end());
   } else if (ends.size() == 2 && ends[0].Distance(ends[1]) > 1.0) {
     const gp_Vec2d out = gp_Vec2d(ends[0], ends[1]).Normalized() * 3.0;
