@@ -263,7 +263,7 @@ TEST(Perf5, FittingsWallByWallAreThoseMadeAtOnce) {
   const Document& d = h.m.document();
   std::set<std::string> hosts;
   for (const auto& w : walls) hosts.insert(w.get<std::string>());
-  for (const bool catalogue : {false, true}) {
+  for (const draw::FittingUse catalogue : {draw::FittingUse::Screen, draw::FittingUse::Drawing, draw::FittingUse::MiddleDrawing, draw::FittingUse::SmallDrawing}) {
     const auto textOfAll = [&](const std::vector<draw::FittingSolid>& solids, std::size_t from) {
       std::vector<std::string> out;
       for (std::size_t k = from; k < solids.size(); ++k) out.push_back(draw::detail::shapeBytes(solids[k].shape));

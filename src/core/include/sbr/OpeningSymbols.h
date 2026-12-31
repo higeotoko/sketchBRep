@@ -94,16 +94,19 @@ struct FittingColor {
   double r, g, b, opacity;
 };
 FittingColor fittingColor(const std::string& part, const std::string& finish);
-// Lane look3 (docs/lanes/look3.md): `catalogue` (the elevations): a window or a sliding unit with a product of the sash
+// Who the fittings are made for: the screen; a drawing; a drawing at a small scale (drawingUse); a file for others.
+enum class FittingUse { Screen, Drawing, MiddleDrawing, SmallDrawing, Exchange };
+FittingUse drawingUse(double paperScale);  // 1 : paperScale
+// Lane look3 (docs/lanes/look3.md): the drawings: a window or a sliding unit with a product of the sash
 // catalogue is given its frame between the catalogue's outer size W x H and its inner reference size w x h, its panes
 // without stiles (the catalogue gives no width of a sash's stile), and a sliding unit's meeting line (召合せ) where its
 // panes meet. Without a product: as before.
 // Lane sashmodel1 (docs/lanes/sashmodel1.md): the windows, 引違い and outward doors of an outer wall are put together from
-// the sash's section (SashSolids.h) instead; `catalogue`: in their plain form, for the drawings.
+// the sash's section (SashSolids.h) instead; in their plain form for the drawings.
 // `holes`: given, the openings whose wall is to be shown with the frame's outline cut out (FrameHole.h) are told there, and
 // their frames are not made to cover the wall's strip beside them.
 std::vector<FittingSolid> fittingSolids(const doc::Document& document, const std::set<std::string>* only = nullptr,
-                                        bool catalogue = false, FrameHoles* holes = nullptr);
+                                        FittingUse use = FittingUse::Screen, FrameHoles* holes = nullptr);
 // `wall` (its world shape) as it is to be shown; itself when it has no such opening.
 TopoDS_Shape wallAsShown(const TopoDS_Shape& wall, const std::vector<FrameHole>& holes);
 }  // namespace sbr::draw

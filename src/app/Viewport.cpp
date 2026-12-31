@@ -4514,7 +4514,7 @@ void Viewport::syncFittings() {
   if (fittingsBefore_.size() > 300) fittingsBefore_.clear();
   if (!make.empty()) {
     draw::FrameHoles holes;
-    const auto solids = draw::fittingSolids(document, &make, false, &holes);
+    const auto solids = draw::fittingSolids(document, &make, draw::FittingUse::Screen, &holes);
     for (const std::string& wall : make) {
       WallFittings& kept = fittings_[wall];  // kept even without any: nothing to make next time
       kept.key = keys.at(wall);

@@ -449,7 +449,7 @@ double cladding(const doc::Object& wall, double thick) {
 
 // The sash of one opening of an outer wall as solids; false: not one the section tells (the boxes below draw it).
 bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const json& f, const FittingPlace& p, const doc::OpeningSash* chosen,
-            bool drawing, bool door, const TopoDS_Shape* shown, std::vector<FrameHole>* holes, std::vector<FittingSolid>& out) {
+            FittingUse use, bool door, const TopoDS_Shape* shown, std::vector<FrameHole>* holes, std::vector<FittingSolid>& out) {
   const std::string type = f.value("type", std::string());
   if (type != "window" && type != "projected" && type != "sliding_double" && type != "swing_single") return false;
   if (f.value("transom", 0.0) > 0 || (type == "swing_single" && (!door || (f.value("swing", std::string("in")) == "out") != p.outside))) return false;
@@ -465,7 +465,11 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
   ask.sash.toFloor = o.sill < 1.0;
   ask.sash.W = o.width, ask.sash.H = o.height;
   ask.panels = four ? 4 : 2;
-  ask.form = drawing ? doc::SashForm::Plain : doc::SashForm::Outer;
+  ask.form = use == FittingUse::Screen         ? doc::SashForm::Outer
+             : use == FittingUse::Exchange     ? doc::SashForm::Exchange
+             : use == FittingUse::SmallDrawing ? doc::SashForm::Small
+             : use == FittingUse::MiddleDrawing ? doc::SashForm::Middle
+                                               : doc::SashForm::Plain;
   if (product) {
     ask.sash.family = family ? family->id : std::string(), ask.sash.frame = chosen->choice.frame, ask.sash.use = product->use;
     if (!doc::sashGlassOf(chosen->glassText, ask.sash.panes, ask.sash.gaps)) ask.sash.panes = {3, 3}, ask.sash.gaps = {16};
@@ -530,7 +534,12 @@ TopoDS_Shape wallAsShown(const TopoDS_Shape& wall, const std::vector<FrameHole>&
   return out;
 }
 
-std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<std::string>* only, bool catalogue, FrameHoles* holes) {
+// A frame's face is about 20 mm: on paper at 1:75 and smaller its lines and the leaves' run together; at 1:25 to 1:74 the
+// lips and rails of a section do.
+FittingUse drawingUse(double paperScale) { return paperScale > 74.0 ? FittingUse::SmallDrawing : paperScale > 24.0 ? FittingUse::MiddleDrawing : FittingUse::Drawing; }
+
+std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<std::string>* only, FittingUse use, FrameHoles* holes) {
+  const bool catalogue = use == FittingUse::Drawing || use == FittingUse::MiddleDrawing || use == FittingUse::SmallDrawing;
   // Lane baywindow: the windows of the bay windows (出窓) the wall openings' fittings do not draw (their sides), and
   // the openings that carry one: their fitting stands at the bay's front.
   std::vector<FittingSolid> out = doc::bayWindowFittings(d, only);
@@ -640,7 +649,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       if (outerWall && !inBay && !o.shape().raked()) {  // lane sashmodel1
         const auto its = std::find_if(chosen.begin(), chosen.end(), [&](const doc::OpeningSash& s) { return s.openingId == o.id; });
         const std::size_t before = wider.size();
-        const bool made = sashOf(host, o, *it, place, its == chosen.end() ? nullptr : &*its, catalogue, door, shown.IsNull() ? nullptr : &shown,
+        const bool made = sashOf(host, o, *it, place, its == chosen.end() ? nullptr : &*its, use, door, shown.IsNull() ? nullptr : &shown,
                                  shown.IsNull() ? nullptr : &wider, out);
         if (!made) wider.resize(before);
         if (wider.size() > before) {
@@ -790,7 +799,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           if (!s.IsNull()) add(s.Moved(TopLoc_Location(there)), "handle");
       };
       // An inner door on the screen: the 戸当り round the leaf, on the side it does not open to; the 引手 on both faces.
-      const bool seen = !catalogue && !outerWall && !inBay;
+      const bool seen = use == FittingUse::Screen && !outerWall && !inBay;
       for (std::size_t k = from; seen && k < out.size(); ++k)
         if (out[k].part == "frame") out[k].finish = "wood";
       const auto stop = [&](double d0) {
@@ -811,7 +820,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       auto handle = [&](double edge, double toHinge, double d0) {
         const double c = edge + toHinge * 60, hz = z0 + 900;
         if (hz + 30 > top) return;
-        if (!catalogue) {  // lane sashmodel1: on the screen and in the exports in its usual form
+        if (use == FittingUse::Screen) {  // lane sashmodel1: on the screen in its usual form
           for (const double side : {-1.0, 1.0}) put(doc::leverHandle(c, hz, side < 0 ? d0 : d0 + kLeaf, side, toHinge));
           return;
         }

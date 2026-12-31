@@ -736,7 +736,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
   for (const OpeningRow& r : schedule.rows) marks[r.host + ":" + r.openingId] = &r;
   std::map<std::pair<std::string, std::string>, std::map<std::string, TopoDS_Compound>> fittingBodies;  // by part (frame, glass, leaf)
   BRep_Builder builder;
-  for (const draw::FittingSolid& part : draw::fittingSolids(document)) {
+  for (const draw::FittingSolid& part : draw::fittingSolids(document, nullptr, draw::FittingUse::Exchange)) {
     if (part.part == "symbol") continue;  // lane frameinputs: the elevation mark of a すべり出し窓 is drawing only
     auto& compound = fittingBodies[{part.host, part.openingId}][part.finish.empty() ? part.part : part.part + "/" + part.finish];
     if (compound.IsNull()) builder.MakeCompound(compound);

@@ -18996,7 +18996,7 @@ std::vector<Modeler::FittingPart> Modeler::fittingParts(const std::vector<Object
   for (const OpeningRow& row : schedule.rows) marks[row.host + ":" + row.openingId] = row.mark;
   std::map<std::string, std::size_t> made;  // one part for each frame, glass and leaf of an opening
   BRep_Builder builder;
-  for (const draw::FittingSolid& s : draw::fittingSolids(document_, &hosts)) {
+  for (const draw::FittingSolid& s : draw::fittingSolids(document_, &hosts, draw::FittingUse::Exchange)) {
     if (s.part == "symbol") continue;
     const std::string opening = s.host + ":" + s.openingId;
     const auto [it, fresh] = made.try_emplace(opening + ":" + s.part + ":" + s.finish, out.size());

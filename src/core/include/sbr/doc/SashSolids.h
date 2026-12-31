@@ -28,7 +28,10 @@ struct SashPiece {
 // Whole: every part as the section has it. Outer: outlines only (no hollows, a leaf's rail as its closed outline, no gaskets
 // nor spacers, a leaf's panes as one), with the hardware: the screen and the exports. Plain: the same without the hardware,
 // and of the frame what is seen: the elevations and sections of a drawing set, where every line costs.
-enum class SashForm { Whole, Outer, Plain };
+// Exchange: as Outer, for the files given to others: the hardware as plain blocks, no packing (every curved face is hundreds
+// of lines there). Small: a drawing at a small scale: the outline, and the line where the leaves of a 引違い meet. Middle: between Plain and
+// Small: the frame about the wall's hole in one outline, each leaf a plain board in its own track.
+enum class SashForm { Whole, Outer, Plain, Exchange, Small, Middle };
 struct SashSolidsAsk {
   SashAsk sash;
   double trimInto = 0;    // the 額縁 from the frame's room face into the room (0: none)

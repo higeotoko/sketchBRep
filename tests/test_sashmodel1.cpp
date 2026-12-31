@@ -81,7 +81,7 @@ TEST_F(SashModel1, EveryWayIsWholeSolids) {
   for (const SashWay way : {SashWay::Fixed, SashWay::Sliding, SashWay::Casement, SashWay::Awning, SashWay::Hung, SashWay::GlassDoor, SashWay::EntranceDoor}) {
     SCOPED_TRACE(static_cast<int>(way));
     const bool door = way == SashWay::GlassDoor || way == SashWay::EntranceDoor;
-    for (const SashForm form : {SashForm::Outer, SashForm::Plain}) {
+    for (const SashForm form : {SashForm::Outer, SashForm::Plain, SashForm::Exchange, SashForm::Small, SashForm::Middle}) {
       SashSolidsAsk ask = window(way, door ? 900 : 1690, door ? 2330 : 1170);
       ask.sash.toFloor = door, ask.form = form;
       const auto pieces = sashSolids(ask);
@@ -92,7 +92,7 @@ TEST_F(SashModel1, EveryWayIsWholeSolids) {
         EXPECT_GT(geom::volume(p.shape), 0);
         metal += p.fitment != SashFitment::None;
       }
-      EXPECT_EQ(metal > 0, form == SashForm::Outer && way != SashWay::Fixed) << "the hardware is the screen's";
+      EXPECT_EQ(metal > 0, (form == SashForm::Outer || form == SashForm::Exchange) && way != SashWay::Fixed) << "no hardware on the drawings";
     }
   }
 }
@@ -168,7 +168,7 @@ TEST_F(SashModel1, TheWallIsShownWithTheFramesOutlineCutOut) {
   const std::string before = ok("list_openings", {{"host", south}}).dump(), areas = ok("opening_schedule").dump();
   const TopoDS_Shape wall = m.document().worldShape(*m.document().find(south));
   draw::FrameHoles holes;
-  const auto shown = draw::fittingSolids(m.document(), nullptr, false, &holes);
+  const auto shown = draw::fittingSolids(m.document(), nullptr, draw::FittingUse::Screen, &holes);
   ASSERT_EQ(holes.count(south), 1u);
   ASSERT_EQ(holes[south].size(), 1u);
   const draw::FrameHole h = holes[south].front();

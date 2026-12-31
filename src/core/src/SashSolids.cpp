@@ -371,6 +371,7 @@ struct Maker {
         if (TopoDS_Shape s = block(a0, a1, -ask.trimInto + 0.5, 0.0, b0, b1); !s.IsNull()) out.push_back({SashRole::Trim, SashMaterial::Unknown, -1, SashFitment::None, s});
     };
     const double low = floor ? 0.0 : z0 - t, h0 = ask.holeSide, h1 = level.span - ask.holeSide, v0 = ask.holeFoot, v1 = upright.span - ask.holeHead;
+    if (ask.form == SashForm::Exchange || ask.form == SashForm::Middle) return;
     pack(h0, x0 - t, v0, v1), pack(x1 + t, h1, v0, v1);
     pack(x0 - t, x1 + t, z1 + t, v1), pack(x0 - t, x1 + t, v0, low);
   }
@@ -387,7 +388,7 @@ struct Maker {
     const auto add = [&](double x0, double x1, double z0, double z1) {
       if (x1 - x0 > 1.0 && z1 - z0 > 1.0) out.push_back({SashRole::Frame, SashMaterial::Aluminium, -1, SashFitment::None, block(x0, x1, d0, d1, z0, z1)});
     };
-    if (ask.form != SashForm::Plain) add(0.0, side, 0.0, h), add(w - side, w, 0.0, h), add(side, w - side, 0.0, foot), add(side, w - side, h - head, h);
+    if (ask.form != SashForm::Plain && ask.form != SashForm::Middle) add(0.0, side, 0.0, h), add(w - side, w, 0.0, h), add(side, w - side, 0.0, foot), add(side, w - side, h - head, h);
     if (floor) add(0.0, w, -40.0, kOver);
   }
 
@@ -411,15 +412,77 @@ struct Maker {
   void fitment(SashFitment what, int leaf, const TopoDS_Shape& s) {
     if (!s.IsNull()) out.push_back({SashRole::Other, SashMaterial::Aluminium, leaf, what, s});
   }
+  // The outline from the frame's room face to its outside, one piece for each leaf that is seen beside another.
+  std::vector<SashPiece> small() const {
+    std::vector<SashPiece> all;
+    const double w = level.span, h = upright.span, d = level.depth;
+    const std::vector<double> at = ask.sash.way != SashWay::Sliding ? std::vector<double>{0, w} : ask.panels == 4 ? std::vector<double>{0, w / 4, w / 2, w * 3 / 4, w} : std::vector<double>{0, w / 2, w};
+    for (std::size_t k = 0; k + 1 < at.size(); ++k)
+      all.push_back({ask.sash.way == SashWay::EntranceDoor ? SashRole::Leaf : SashRole::Glass, ask.sash.way == SashWay::EntranceDoor ? SashMaterial::Steel : SashMaterial::Glass, static_cast<int>(k),
+                     SashFitment::None, block(at[k], at[k + 1], 0, d, 0, h)});
+    if (ask.sash.way == SashWay::Hung) {
+      all.clear();
+      for (const double z : {0.0, h / 2}) all.push_back({SashRole::Glass, SashMaterial::Glass, z > 0 ? 0 : 1, SashFitment::None, block(0, w, 0, d, z, z + h / 2)});
+    }
+    return all;
+  }
+  // The frame's four sides, each as far in as its metal and before the wall's face over the hole's edge; the leaves.
+  void middle() {
+    const double w = level.span, h = upright.span, d = level.depth;
+    const auto inner = [&](const SashSection& s, SashSide side) {
+      double in = 0;
+      for (const SashProfile& p : s.profiles)
+        if (p.leaf < 0 && p.role == SashRole::Frame && p.side == side && !resin(p) && std::abs(areaOf(p.outline)) > 40.0) {
+          const Box2 b = boxOf(p.outline);
+          in = std::max(in, side == SashSide::Low ? b.a1 : s.span - b.a0);
+        }
+      return in;
+    };
+    const auto side = [&](const SashSection& s, SashSide which, double hole, bool ofUpright, double from, double to) {
+      const bool wall = hole > 1.0 && ask.wallFace > 1.0 && ask.wallFace < d - 1.0;
+      const double in = std::max(inner(s, which), wall ? hole + 2.0 : 5.0);
+      Loop l = wall ? Loop{{hole, 0}, {in, 0}, {in, d}, {0, d}, {0, ask.wallFace}, {hole, ask.wallFace}} : Loop{{0, 0}, {in, 0}, {in, d}, {0, d}};
+      if (which == SashSide::High) {
+        for (gp_Pnt2d& v : l) v.SetX(s.span - v.X());
+        std::reverse(l.begin(), l.end());
+      }
+      if (TopoDS_Shape made = run(l, {}, ofUpright, from, to); !made.IsNull()) out.push_back({SashRole::Frame, SashMaterial::Aluminium, -1, SashFitment::None, made});
+      return in;
+    };
+    const double x0 = side(level, SashSide::Low, ask.holeSide, false, 0, h), x1 = w - side(level, SashSide::High, ask.holeSide, false, 0, h);
+    const double z0 = side(upright, SashSide::Low, ask.holeFoot, true, x0, x1), z1 = h - side(upright, SashSide::High, ask.holeHead, true, x0, x1);
+    const auto board = [&](int leaf, const LeafBox& l, double from, double to) {
+      from = std::max(from, x0), to = std::min(to, x1);
+      const double low = std::max(l.z0, z0), high = std::min(l.z1, z1);
+      if (to - from > 1.0 && high - low > 1.0)
+        out.push_back({SashRole::Leaf, ask.sash.way == SashWay::EntranceDoor ? SashMaterial::Steel : SashMaterial::Aluminium, leaf, SashFitment::None, block(from, to, l.room, l.outside, low, high)});
+    };
+    bool any = false;
+    for (const int leaf : {0, 1}) {
+      const LeafBox l = leafBox(leaf);
+      if (!l.ok()) continue;
+      any = true;
+      if (ask.sash.way != SashWay::Sliding || ask.panels != 4) board(leaf, l, l.x0, l.x1);
+      else if (leaf == 0) board(0, l, 0, w / 4 + 20), board(3, l, w * 3 / 4 - 20, w);
+      else board(1, l, w / 4 - 20, w / 2), board(2, l, w / 2, w * 3 / 4 + 20);
+    }
+    if (!any) panes();
+  }
+  // The hardware's own plates: in a file for others as blocks.
+  TopoDS_Shape plate(double x0, double x1, double y0, double y1, double z0, double z1, double r) const {
+    return ask.form == SashForm::Exchange ? block(x0, x1, y0, y1, z0, z1) : doc::plate(x0, x1, y0, y1, z0, z1, r);
+  }
   // クレセント: the base with its round ends, the drum on it, the crescent's rim turned to the other leaf, the lever up.
   void crescent(double c, double room, double z) {
     fitment(SashFitment::Crescent, 1, plate(c - 11, c + 11, room - 6, room, z - 40, z + 40, 11));
     fitment(SashFitment::Crescent, 1, plate(c - 15, c + 15, room - 14, room - 6, z - 15, z + 15, 15));
+    if (ask.form == SashForm::Exchange) return;
     fitment(SashFitment::Crescent, 1, crescentRim(c, z, room - 12, room - 8));
     fitment(SashFitment::Crescent, 1, plate(c - 7, c + 7, room - 22, room - 14, z - 8, z + 58, 7));
   }
   // 引手: a rim with round ends about its hollow, and the hollow's bottom.
   void pull(double c, double room, double z, double half, int leaf) {
+    if (ask.form == SashForm::Exchange) return;
     for (const TopoDS_Shape& s : fingerPull(c, z, room, -1.0, half)) fitment(SashFitment::Pull, leaf, s);
   }
   // The hardware: what is there, in its usual form (their sizes are no product's).
@@ -478,6 +541,13 @@ struct Maker {
           fitment(SashFitment::Handle, 0, plate(c - 18, c + 18, k0, k1, z + 380, z + 450, 18));
           continue;
         }
+        if (ask.form == SashForm::Exchange) {
+          const auto [r0, r1] = span(at, at + s * 42);
+          const auto [l0, l1] = span(at + s * 42, at + s * 56);
+          const auto [h0, h1] = span(c - way2 * 10, c + way2 * 118);
+          fitment(SashFitment::Handle, 0, block(c - 18, c + 18, r0, r1, z - 18, z + 18)), fitment(SashFitment::Handle, 0, block(h0, h1, l0, l1, z - 10, z + 10));
+          continue;
+        }
         for (const TopoDS_Shape& h : leverHandle(c, z, at, s, way2)) fitment(SashFitment::Handle, 0, h);
       }
     }
@@ -492,7 +562,7 @@ void fourLeaves(const SashSolidsAsk& ask, std::vector<SashPiece>& out) {
     half.sash.W = wide;
     Maker m{half, sashSection(half.sash, false), sashSection(half.sash, true), {}};
     m.members(), m.panes();
-    if (half.form == SashForm::Outer) m.hardware();
+    if (half.form == SashForm::Outer || half.form == SashForm::Exchange) m.hardware();
     return std::pair{std::move(m.out), m.leafBox(1)};
   };
   const double first = ask.sash.W / 2 + 60.0;
@@ -533,8 +603,17 @@ std::shared_ptr<const std::vector<SashPiece>> sashSolids(const SashSolidsAsk& as
   auto pieces = std::make_shared<std::vector<SashPiece>>();
   if (ask.sash.W > 200.0 && ask.sash.H > 200.0) {
     Maker m{ask, sashSection(ask.sash, false), sashSection(ask.sash, true), {}};
+    if (ask.form == SashForm::Small) {
+      *pieces = m.small();
+      return made.emplace(key, std::move(pieces)).first->second;
+    }
+    if (ask.form == SashForm::Middle) {
+      m.upperLeaf(), m.middle(), m.trim(), m.strips();
+      *pieces = std::move(m.out);
+      return made.emplace(key, std::move(pieces)).first->second;
+    }
     m.upperLeaf(), m.members(), m.panes(), m.slab(), m.trim(), m.strips();
-    if (ask.form == SashForm::Outer) m.hardware();
+    if (ask.form == SashForm::Outer || ask.form == SashForm::Exchange) m.hardware();
     if (ask.sash.way == SashWay::Sliding && ask.panels == 4) fourLeaves(ask, m.out);
     m.out.erase(std::remove_if(m.out.begin(), m.out.end(), [](const SashPiece& p) { return p.shape.IsNull(); }), m.out.end());
     *pieces = std::move(m.out);
