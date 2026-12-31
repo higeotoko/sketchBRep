@@ -31,8 +31,9 @@ enum class Part { Whole, Edge, Top };
 
 class Drawer {
  public:
-  explicit Drawer(const EaveScene& s) : s_(s), c_(1 / std::sqrt(1 + s.slope * s.slope)) { plan(); }
+  explicit Drawer(const EaveScene& s) : s_(s), c_(1 / std::sqrt(1 + (s.verge ? s.fall * s.fall : s.slope * s.slope))) { plan(); }
 
+  double carried() const { return s_.verge && s_.run ? s_.run->z0 : z(s_.edge, boardsLow - s_.timberDepth); }  // けらば: the lowest of what carries the boards
   double z(double u, double h) const { return s_.under + s_.slope * u + h / c_; }  // h off the roof's underside
   double boardsLow = 0, boardsTop = 0;         // off the underside
   double fasciaOut = 0, fasciaIn = 0, fasciaLow = 0, fasciaTop = 0;
@@ -54,7 +55,7 @@ class Drawer {
     const double past = right + 700;
     const auto slab = [&](double u0, double h0, double h1, Mark mark, double width) { ink.body({{u0, z(u0, h0)}, {past, z(past, h0)}, {past, z(past, h1)}, {u0, z(u0, h1)}}, mark, {}, width); };
     const double insulated = s_.roofInsulation > 0 && part != Part::Edge ? (s_.ventLayer ? boardsLow : boardsLow - 30) - s_.roofInsulation - (s_.slopedCeiling ? s_.ceilingThick : 0) : 0;
-    ink.breakLine({right, z(right, std::min({0.0, boardsLow - s_.timberDepth, insulated}))}, {right, z(right, boardsTop + 25)});
+    ink.breakLine({right, s_.verge ? std::min(carried(), z(right, insulated)) : z(right, std::min({0.0, boardsLow - s_.timberDepth, insulated}))}, {right, z(right, boardsTop + 25)});
     if (part != Part::Edge) {
       if (s_.ceiling) ink.breakLine({right, *s_.ceiling}, {right, ceilingTop()});
       for (const FootMember& m : s_.members)
@@ -65,17 +66,19 @@ class Drawer {
     ink.hide(box(right, -1e6, right + 5000, 1e6));
     if (part == Part::Top) {
       const double from = s_.outer - 146;
-      ink.breakLine({from, z(from, std::min(0.0, boardsLow - s_.timberDepth))}, {from, z(from, boardsTop + 25)});
+      ink.breakLine({from, s_.verge ? carried() : z(from, std::min(0.0, boardsLow - s_.timberDepth))}, {from, z(from, boardsTop + 25)});
       if (level) ink.breakLine({from, soffit}, {from, soffit + 12});
       ink.hide(box(from - 5000, -1e6, from, 1e6));
     }
     // ---- the edge: the gutter, the flashing, the covering ----
+    if (!s_.verge) {
     const bp::GutterPlaces g = bp::gutter(ink, fasciaOut, gutterTop_, s_.gutterWidth.value_or(105), s_.gutterHeight.value_or(60), s_.gutterHalf);
     edgeLeft(g.trough, s_.gutterName.empty() ? std::string("軒樋") : "軒樋：" + s_.gutterName);
     edgeLeft(g.holder, "受金具");
+    }
     bp::RoofLine boards{{boardsEnd_, z(boardsEnd_, boardsTop)}, s_.slope};
-    const gp_Pnt2d drip = bp::eaveFlashing(ink, boards, 14, dripDrop_);
-    edgeLeft(drip, "軒先水切り（下葺き材の下に入れる）");
+    const gp_Pnt2d drip = s_.verge ? bp::vergeFlashing(ink, boardsEnd_, boards.tip.Y() + 1.5, 14, dripDrop_) : bp::eaveFlashing(ink, boards, 14, dripDrop_);
+    edgeLeft(drip, s_.verge ? "けらば水切り" : "軒先水切り（下葺き材の下に入れる）");
     // The underlay runs over the flashing.
     double over = 1.5;
     const double namedAt = part == Part::Edge ? s_.edge + 150 : part == Part::Top ? s_.coreOut - 30 : s_.edge * 0.4;
@@ -89,7 +92,7 @@ class Drawer {
     if (kind == bp::Roofing::StandingSeam || kind == bp::Roofing::Horizontal) lay.tip = {boardsEnd_ - 16, z(boardsEnd_ - 16, boardsTop + over)};
     if (kind == bp::Roofing::Slate) lay.tip = {boardsEnd_ - 24, z(boardsEnd_ - 24, boardsTop + over)};
     if (kind == bp::Roofing::Tile) lay.tip = {boardsEnd_ - 60, z(boardsEnd_ - 60, boardsTop + over)};
-    const bp::RoofingPlaces r = bp::roofing(ink, lay, kind, t, past, namedAt);
+    const bp::RoofingPlaces r = s_.verge ? bp::roofingAcross(ink, boardsEnd_ + 2, boards.tip.Y() + over + 1, kind, t, past, namedAt) : bp::roofing(ink, lay, kind, t, past, namedAt);
     covering = r.thick + over;
     edgeName(r.top, roofing + (t >= 1 && kind != bp::Roofing::Tile ? " " + figure(t) : t > 0.05 && t < 1 ? " " + figure(t) : ""));
     if (battens > 0) edgeName({namedAt - 60, z(namedAt - 60, boardsTop + over + 5)}, "瓦桟木");
@@ -111,7 +114,7 @@ class Drawer {
         if (has(l.name, "野地")) {
           const double end = boardsEnd_ + 105;
           ink.body({{boardsEnd_, z(boardsEnd_, lowH)}, {end, z(end, lowH)}, {end, z(end, h)}, {boardsEnd_, z(boardsEnd_, h)}}, Mark::TimberFinish, {}, 0.35);
-          edgeName({boardsEnd_ + 74, z(boardsEnd_ + 74, (h + lowH) / 2)}, "広小舞");
+          edgeName({boardsEnd_ + 74, z(boardsEnd_ + 74, (h + lowH) / 2)}, s_.verge ? "登り淀" : "広小舞");
           from = end;
         }
         slab(from, lowH, h, m == Mark::None ? Mark::Plywood : m, 0.35);
@@ -130,10 +133,10 @@ class Drawer {
         if (!s_.fascia) ink.body({{fasciaOut, fasciaLow}, {mid, fasciaLow}, {mid, z(mid, boardsLow)}, {fasciaOut, capOut}}, Mark::None, {}, 0.35);
         const double a = s_.fascia ? fasciaOut : mid;
         ink.body({{a, fasciaLow + (s_.fascia ? 0 : 8)}, {fasciaIn, fasciaLow + (s_.fascia ? 0 : 8)}, {fasciaIn, cap}, {a, z(a, boardsLow)}}, s_.fascia ? Mark::TimberFinish : Mark::TimberMinor, {}, 0.35);
-        if (!s_.fascia) edgeName({fasciaIn - 8, fasciaLow + 26}, "鼻隠しの下地");
+        if (!s_.fascia) edgeName({fasciaIn - 8, fasciaLow + 26}, s_.verge ? "破風板の下地" : "鼻隠しの下地");
       }
       (void)bevel;
-      edgeLeft({fasciaOut, fasciaLow + 10}, s_.fascia ? s_.fascia->name : s_.fasciaName.empty() ? std::string("鼻隠し") : "鼻隠し：" + s_.fasciaName);
+      edgeLeft({fasciaOut, fasciaLow + 10}, s_.fascia ? s_.fascia->name : (s_.verge ? std::string("破風板") : std::string("鼻隠し")) + (s_.fasciaName.empty() ? std::string() : "：" + s_.fasciaName));
     }
     // ---- the soffit ----
     const double finish = s_.outer;
@@ -152,9 +155,26 @@ class Drawer {
       const int n = std::max(1, static_cast<int>(std::ceil((b1 - b0) / 455.0)));
       for (int k = 0; k <= n; ++k) {
         const double u = b0 + (b1 - b0) * k / n;
-        if (z(u, boardsLow - s_.timberDepth) > soffit + thick + 38 || k == 0) ink.body(box(u, soffit + thick, u + 40, soffit + thick + (k == 0 ? std::min(38.0, std::max(12.0, z(u, boardsLow - s_.timberDepth) - soffit - thick)) : 38)), Mark::TimberMinor, {}, 0.3);
+        if (s_.verge || z(u, boardsLow - s_.timberDepth) > soffit + thick + 38 || k == 0) ink.body(box(u, soffit + thick, u + 40, soffit + thick + (s_.verge ? carried() - soffit - thick : k == 0 ? std::min(38.0, std::max(12.0, z(u, boardsLow - s_.timberDepth) - soffit - thick)) : 38)), Mark::TimberMinor, {}, 0.3);
       }
       topLeft({b1 + 12, soffit + thick + 30}, "野縁");
+    }
+    if (s_.verge) {
+      // What runs out past the wall and the 垂木 on it.
+      if (s_.run) {
+        bp::timberAlong(ink, fasciaIn, s_.run->z0, past, s_.run->z1, {}, 0.5);
+        edgeName({s_.edge + 110, (s_.run->z0 + s_.run->z1) / 2}, s_.run->name + "（けらばまで出す）");
+        topName({beamIn + 60, (s_.run->z0 + s_.run->z1) / 2}, s_.run->name);
+        whole({right - 60, (s_.run->z0 + s_.run->z1) / 2}, s_.run->name);
+      }
+      for (const double u : s_.rafters) {
+        const double w = s_.rafterWidth / 2, a = z(u, boardsLow - s_.timberDepth);
+        if (u + w < fasciaIn + 1) continue;
+        ink.body(box(std::max(u - w, fasciaIn), s_.run ? std::max(a, s_.run->z1) : a, u + w, z(u, boardsLow)), Mark::TimberMinor);
+        const gp_Pnt2d p(u + w - 8, z(u, boardsLow - s_.timberDepth * 0.4));
+        if (u < s_.edge + 240) edgeName(p, s_.timberName);
+        else if (u > beamOut - 100 && u < right - 20) topName(p, s_.timberName), whole(p, s_.timberName);
+      }
     }
     // ---- the 桁 and the 面戸 on it ----
     if (s_.beam) {
@@ -180,7 +200,9 @@ class Drawer {
       whole({right - 90, z(right - 90, (top + bottom) / 2)}, "屋根の断熱材");
     }
     // ---- the rafter past the cut ----
-    {
+    if (s_.verge) {
+      whole({right - 60, z(right - 60, boardsTop + 3)}, "屋根（構成は A 部）");
+    } else {
       const double a = boardsLow - s_.timberDepth;
       const double u0 = s_.edge;
       for (int k = 1; k <= 3; ++k) {
@@ -229,7 +251,7 @@ class Drawer {
       fasciaOut = s_.fascia->u0, fasciaIn = s_.fascia->u1, fasciaLow = s_.fascia->z0, fasciaTop = s_.fascia->z1;
       bevelled_ = std::abs(fasciaTop - z(fasciaIn, boardsLow)) < 4;
     } else {
-      fasciaOut = fasciaIn - 39, fasciaLow = std::min(z(s_.edge, a) - 26, z(s_.edge, boardsLow) - 120), fasciaTop = z(fasciaIn, boardsLow);
+      fasciaOut = fasciaIn - 39, fasciaLow = s_.verge ? carried() - 64 : std::min(z(s_.edge, a) - 26, z(s_.edge, boardsLow) - 120), fasciaTop = z(fasciaIn, boardsLow);
       bevelled_ = true;
     }
     boardsEnd_ = bevelled_ || fasciaTop < z(fasciaOut, boardsLow) + 1 ? fasciaOut : fasciaIn;
@@ -240,9 +262,11 @@ class Drawer {
     gutterLow = gutterTop_ - s_.gutterHeight.value_or(60) - 6;
     beamOut = s_.beam ? s_.beam->u0 : s_.coreOut, beamIn = s_.beam ? s_.beam->u1 : s_.coreIn;
     beamTop = s_.beam ? s_.beam->z1 : z(0, a), beamLow = s_.beam ? s_.beam->z0 : beamTop;
+    if (s_.verge) beamTop = z(0, a), beamLow = carried();
+    if (s_.verge) gutterOut = fasciaOut - 20, gutterLow = fasciaLow;
     soffit = fasciaLow + 14;
-    level = s_.outer - fasciaIn > 160 && !has(s_.soffit, "現し") && !has(s_.soffit, "あらわし") && !has(s_.soffit, "露し") && soffit < z(s_.outer, a) - 14;
-    wallTop = level ? soffit : z(s_.outer, a);
+    level = s_.outer - fasciaIn > 160 && !has(s_.soffit, "現し") && !has(s_.soffit, "あらわし") && !has(s_.soffit, "露し") && soffit < (s_.verge ? carried() : z(s_.outer, a)) - 14;
+    wallTop = level ? soffit : s_.verge ? carried() : z(s_.outer, a);
   }
 
   void wall(SectionInk& ink, double low, Part part, std::vector<SectionInk::Name>& left, std::vector<SectionInk::Name>& names) {
@@ -268,7 +292,7 @@ class Drawer {
     const double sheetTop = std::min(beamTop - 6, z(on, boardsLow - s_.timberDepth) - 4);
     if (!s_.outside.empty()) {
       bp::wallSheet(ink, on - 1, low, sheetTop, -1, {});
-      topLeft(on - 1, sheetTop - 40, "透湿防水シート（桁の上端まで）");
+      topLeft(on - 1, sheetTop - 40, s_.verge ? "透湿防水シート（軒天から 100 以上立ち上げる）" : "透湿防水シート（桁の上端まで）");
     }
     const double yBase = std::max(low + 24, wallTop - 90);
     for (std::size_t k = s_.outside.size(); k-- > first;) {
@@ -305,7 +329,7 @@ class Drawer {
     // Inside: the boards on the 桁 when their faces are in one plane, else up to it.
     double v = s_.coreIn;
     const bool film = s_.insulation > 0;
-    const double up = beamIn > s_.coreIn + 1 ? beamLow : beamLow + 40;
+    const double up = s_.verge || beamIn > s_.coreIn + 1 ? beamLow : beamLow + 40;
     if (film) ink.line(Pen::Visible, {v + 0.8, low}, {v + 0.8, up}, 0.25), topName(v + 0.8, beamLow - 26, "防湿フィルム（室内側）");
     for (std::size_t k = 0; k < s_.inside.size(); ++k) {
       const FootLayer& l = s_.inside[k];
@@ -369,15 +393,17 @@ FootFigure eaveFigure(const EaveScene& s) {
     d.draw(ink, low, right, Part::Whole, left, names);
     ink.line(Pen::Grid, {0, low - 20}, {0, top}, 0.13);
     // The slope's triangle over the roof.
-    const double run = 120, u = right - run - 40, v = d.z(u, d.boardsTop) + 80;
+    if (!s.verge) {
+    const double run = 120, u = right - run - 90, v = d.z(u + run, d.boardsTop) + 65;
     ink.path(Pen::Text, {{u, v}, {u + run, v}, {u + run, v + run * s.slope}}, true, 0.18);
     ink.words({u + run / 2, v - 18}, "10", 1), ink.words({u + run + 12, v + run * s.slope / 2}, figure(s.slope * 10));
+    }
     ink.names(names, right + 60, 400, top - 20, low);
     view.items = ink.take();
     patterns.insert(ink.patterns().begin(), ink.patterns().end());
     auto& dims = view.dimensions;
     const double under = std::min(d.soffit, d.fasciaLow);
-    dimTo(dims, {s.edge, under}, {0, under}, gp_Vec2d(0, -175), "軒の出 " + figure(-s.edge));
+    dimTo(dims, {s.edge, under}, {0, under}, gp_Vec2d(0, -175), (s.verge ? "けらばの出 " : "軒の出 ") + figure(-s.edge));
     dimTo(dims, {s.outer, low}, {0, low}, gp_Vec2d(0, -60)), dimTo(dims, {0, low}, {s.inner, low}, gp_Vec2d(0, -60));
     const double at = d.gutterOut - 60;
     if (s.beam) {
@@ -405,9 +431,9 @@ FootFigure eaveFigure(const EaveScene& s) {
   constexpr double nameWidth = 41;  // paper mm, each side
   for (const Part part : {Part::Edge, Part::Top}) {
     Piece p;
-    if (part == Part::Edge) p.u0 = d.gutterOut - 14, p.u1 = std::min(s.edge + 250, s.outer - 5 > s.edge + 120 ? s.outer - 5 : s.edge + 250), p.z0 = std::min(d.gutterLow, d.fasciaLow) - 16, p.name = "A 部（軒先）　1:5";
+    if (part == Part::Edge) p.u0 = d.gutterOut - 14, p.u1 = std::min(s.edge + (s.timberDepth > 150 ? 190.0 : 250.0), s.outer - 5 > s.edge + 120 ? s.outer - 5 : s.edge + 250), p.z0 = std::min(d.gutterLow, d.fasciaLow) - 16, p.name = s.verge ? "A 部（けらば）　1:5" : "A 部（軒先）　1:5";
     else p.u0 = s.outer - 150, p.u1 = std::max(s.inner, d.beamIn) + 95, p.z0 = std::min(d.soffit, d.beamLow) - 130, p.name = "B 部（壁の上端・軒天）　1:5";
-    p.z1 = d.z(p.u1, d.boardsTop) + 60;
+    p.z1 = d.z(p.u1, d.boardsTop) + 42;
     SectionInk ink(large);
     ink.frame(p.u0, p.z0, p.u1 + 8, p.z1);
     left.clear(), names.clear();
@@ -469,10 +495,14 @@ FootFigure eaveFigure(const EaveScene& s) {
   view.hatchPatterns = patterns;
   view.secondScale = large;
   std::vector<std::string>& standard = out.standard;
-  standard = {"軒先水切り", "広小舞"};
-  if (!s.fascia) standard.push_back("鼻隠しと下地");
-  if (!s.gutterWidth) standard.push_back("軒樋");
-  standard.push_back("受金具");
+  if (s.verge) {
+    standard = {"けらば水切り", "登り淀", "破風板と下地"};
+  } else {
+    standard = {"軒先水切り", "広小舞"};
+    if (!s.fascia) standard.push_back("鼻隠しと下地");
+    if (!s.gutterWidth) standard.push_back("軒樋");
+    standard.push_back("受金具");
+  }
   if (d.level) standard.insert(standard.end(), {"軒天の下地", "軒裏換気材", "見切縁"});
   if (d.blocked) standard.push_back("面戸板");
   standard.push_back("透湿防水シート");

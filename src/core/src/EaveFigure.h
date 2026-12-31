@@ -27,6 +27,12 @@ struct EaveScene {
   double roofInsulation = 0;    // between and under the 垂木
   std::string roofInsulationName;
   bool ventLayer = false;       // the layers have a cavity of their own
+  // けらば: the roof cut across its slope (`slope` 0 then, `fall` the roof's own): its 垂木 cut, on what runs out past the wall
+  bool verge = false;
+  double fall = 0;
+  std::vector<double> rafters;          // the middles of the 垂木 cut
+  double rafterWidth = 45;
+  std::optional<FootMember> run;        // the 母屋 (or the けらばの腕木) under them
   // what the model has of the edge
   std::optional<FootMember> fascia;
   std::optional<double> gutterWidth, gutterHeight;

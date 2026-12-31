@@ -755,6 +755,162 @@ void readWall(const Details& d, const Wall& w, const gp_Ax3& frame, double z, Sc
   readWallLayers(d, w, s);
 }
 
+// The roof's edge past the wall `w`, cut at `at`: 軒先, or (`verge`) けらば, on `run`, what goes out past the wall there, the roof falling `fall`.
+PartialDetail roofEdge(const Details& d, const Wall& w, const gp_Pnt& at, const draw::ViewSpec& spec, const Object& roof, const Outline& cut, double u0, double slope,
+                       const Object* beam, bool verge = false, const Object* run = nullptr, double fall = 0) {
+    // Lane partshape1: drawn part by part (EaveFigure.h) from what the cut and the model say here.
+    const gp_Ax3 frame = spec.frame;
+    const gp_Vec n(frame.Direction()), x(frame.XDirection());
+    const double base = frame.Location().Z(), cosine = 1 / std::sqrt(1 + (verge ? fall * fall : slope * slope));
+    const auto low = cut.along(true, u0 + 60.0);
+    const auto level = d.levelAt(w.z0);
+    const RoomInfo* room = d.roomAt(at.Translated(w.in * 600.0), level ? level->elevation : w.z0);
+    RoomFinish finish;
+    if (room) finish = d.finishOf(*room);
+    const SpecInputs inputs = specInputsOf(d.document);
+    const auto given = [&](const char* key) { const auto it = inputs.items.find(key); return it == inputs.items.end() ? std::string() : it->second; };
+    std::vector<std::string> check;
+    detail::EaveScene s;
+    s.slope = slope, s.edge = u0, s.under = low.front().first - slope * (u0 + 60.0) + base;
+    s.verge = verge, s.fall = fall;
+    const double zRef = verge ? s.under : w.z1;  // about its height
+    readWall(d, w, frame, zRef - std::min(400.0, (zRef - w.z0) / 2), s);
+    s.wallFinish = finish.wall;
+    // The roof's layers; what carries the boards.
+    if (const auto usage = Modeler::layerUsage(d.document, roof); usage && !usage->layers.empty())
+      for (const auto& l : usage->layers) s.roof.push_back({l.name, l.thickness});
+    s.timberInLayers = false;
+    for (const detail::FootLayer& l : s.roof) {
+      if (l.name.find("通気") != std::string::npos) s.ventLayer = true;
+      else if (l.name.find("垂木") != std::string::npos) s.timberInLayers = true, s.timberDepth = l.thickness;
+    }
+    const double whole = (low.back().second - low.front().first) * cosine;
+    if (s.roof.empty()) s.roof = {{"屋根材（構成 未入力）", 5.0}, {"野地板", std::max(5.0, whole - 5.0)}};
+    double nearRafter = 1e300, nearTie = 700.0;
+    std::optional<detail::FootMember> past;
+    for (const auto& part : d.parts) {
+      const std::string role = part.value("role", std::string());
+      if (role != "eave_beam" && role != "roof_beam" && role != "fascia" && role != "rafter" && role != "purlin" && role != "sloped_beam" && role != "eave_arm" && role != "verge_arm") continue;
+      const Object* object = d.document.find(part.value("id", std::string()));
+      const auto b = object && d.document.isVisible(object->id) ? boxOf(d.document, *object) : std::nullopt;
+      if (!b || b->z1 < zRef - 1200.0 || b->z0 > zRef + 1500.0) continue;
+      const auto [n0, n1] = reachOf(*b, frame.Location(), n);
+      const auto [p0, p1] = reachOf(*b, frame.Location(), x);
+      const bool cutHere = n0 < 1 && n1 > -1;
+      detail::FootMember member{role, part.value("role_name", role) + " " + part.value("section", std::string()), p0, b->z0, p1, b->z1, p1 - p0 > 250.0, false};
+      if (verge) {
+        if (run && object->id == run->id) s.run = member;
+        if ((role == "rafter" || role == "sloped_beam") && cutHere && !member.along && p0 < 900.0 && p1 > u0 - 1.0) {
+          s.rafters.push_back((p0 + p1) / 2), s.rafterWidth = p1 - p0, s.timberName = member.name;
+          if (role == "sloped_beam" && !s.timberInLayers)
+            if (const auto up = outlineOf(d.document, *object, frame).along(true, (p0 + p1) / 2); !up.empty()) s.timberDepth = (up.front().second - up.front().first) * cosine;
+        }
+        continue;
+      }
+      if (role == "rafter") {
+        const double away = std::max({0.0, n0, -n1});
+        if (member.along && p0 < u0 + 200.0 && p1 > -100.0 && away < nearRafter) nearRafter = away, s.timberName = member.name;
+      } else if (role == "sloped_beam" || role == "eave_arm") {
+        if (beam && object->id == beam->id && !s.timberInLayers) {
+          s.timberName = member.name;
+          for (const double u : {u0 + 200.0, -200.0, 200.0, 450.0})
+            if (const auto run = outlineOf(d.document, *beam, frame).along(true, u); !run.empty()) {
+              s.timberDepth = (run.front().second - run.front().first) * cosine;
+              break;
+            }
+        }
+      } else if (role == "fascia") {
+        if (cutHere && !member.along && std::abs(p1 - u0) < 80.0) s.fascia = member;
+      } else if (cutHere && !member.along && p0 < 60.0 && p1 > -60.0 && std::abs(b->z1 - w.z1) < 700.0) {
+        if (!s.beam || role == "eave_beam") s.beam = member;
+      } else if (role != "purlin" || cutHere) {
+        if (p1 < 100.0 || p0 > 900.0) continue;
+        if (cutHere) s.members.push_back(member);
+        else if (member.along && n1 < 1 && -n1 < nearTie) nearTie = -n1, member.beyond = true, past = member;
+      }
+    }
+    if (past) s.members.push_back(*past);
+    if (s.timberName.empty()) s.timberName = s.timberInLayers ? "垂木（せい " + thicknessText(s.timberDepth) + "）" : "垂木・登り梁：未入力";
+    // Its insulation: between the 垂木, or on the boards; else the ceiling's.
+    const auto thicknessOf = [](const Object& o) {
+      const json j = json::parse(attr(o, "insulation"), nullptr, false);
+      return j.is_object() && j.contains("thickness_mm") && j.at("thickness_mm").is_number() ? j.at("thickness_mm").get<double>() : 0.0;
+    };
+    const std::string over = Modeler::insulationText(roof);
+    if (!over.empty() && thicknessOf(roof) > 0) {
+      const json j = json::parse(attr(roof, "insulation"), nullptr, false);
+      if (j.value("placement", std::string("fill")) == "fill") {
+        s.roofInsulation = thicknessOf(roof), s.roofInsulationName = over;
+        const double room_ = s.timberDepth - (s.ventLayer ? 0 : 30);
+        if (s.roofInsulation > room_ + 1)
+          check.push_back("屋根の断熱材 " + thicknessText(s.roofInsulation) + " mm は " + s.timberName + " の間に入り切らないので、通気層 30 を取って下へ下げて描いています（断熱材の受け方を決める）");
+      } else {
+        std::size_t k = 1;
+        while (k < s.roof.size() && (s.roof[k].name.find("下葺") != std::string::npos || s.roof[k].name.find("瓦桟") != std::string::npos)) ++k;
+        s.roof.insert(s.roof.begin() + static_cast<std::ptrdiff_t>(k), {"断熱材 " + over, thicknessOf(roof)});
+        check.push_back("屋根の外張りの断熱材は、モデルの屋根の厚さに入っていない分だけ屋根の上端を上げて描いています");
+      }
+    }
+    const std::vector<ObjectId> insulated = over.empty() ? insulatedCeilingsUnder(d.document, roof) : std::vector<ObjectId>();
+    const Object* insulatedCeiling = insulated.empty() ? nullptr : d.document.find(insulated.front());
+    if (room && level && finish.ceilingHeight > 0 && !finish.slopedCeiling) {
+      s.ceiling = ceilingUndersideZ(level->elevation, finish.floorOffset, finish.ceilingHeight);
+      if (*s.ceiling > (s.beam ? s.beam->z1 : zRef) || *s.ceiling < zRef - 900.0) s.ceiling.reset();
+      s.ceilingName = finish.ceiling;
+      for (const Object& o : d.document.objects())
+        if (attr(o, "kind") == "ceiling" && attr(o, "room") == room->id) {
+          if (const auto b = boxOf(d.document, o); b && b->z1 - b->z0 < 60.0) s.ceilingThick = b->z1 - b->z0;
+          insulatedCeiling = insulatedCeiling && !Modeler::insulationText(o).empty() ? &o : insulatedCeiling;
+        }
+    }
+    if (insulatedCeiling)
+      if (const auto layer = ceilingInsulationLayer(d.document, *insulatedCeiling))
+        s.ceilingInsulation = layer->thickness, s.ceilingInsulationLow = layer->bottom, s.ceilingInsulationName = Modeler::insulationText(*insulatedCeiling);
+    s.slopedCeiling = finish.slopedCeiling && s.roofInsulation > 0;
+    // What is on the edge.
+    for (const PlacedRoofPart& p : roofParts(d.document))
+      if (p.roof == roof.id && p.spec.kind == "roof_gutter") s.gutterWidth = p.spec.width, s.gutterHeight = p.spec.height, s.gutterHalf = p.spec.shape != "box";
+    s.soffit = soffitWords(d.document), s.gutterName = given("ext_gutter"), s.fasciaName = given("ext_fascia");
+    if (s.fasciaName.empty()) s.fasciaName = construction::fasciaFinishWords(d.document);
+    if (s.beam) {
+      const std::string name = s.beam->name.substr(0, s.beam->name.find(' '));
+      s.beamHeight = name + "の天端" + (level ? " " + levelLabel(d.document, level->name) + signedMm(s.beam->z1 - level->elevation) : std::string());
+    }
+
+    if (s.beam && s.layered && s.outside.size() > 1 && !draw::parts::isCavity(s.outside[0].name) && !draw::parts::isSiding(s.outside[0].name) && s.beam->u0 < s.coreOut - 0.6)
+      check.push_back("桁が柱の外面より " + thicknessText(s.coreOut - s.beam->u0) + " mm 出ているので、" + s.outside[0].name + "は桁の下端で止まり、桁に釘を打てません（桁の位置か幅を確かめる）");
+    detail::FootFigure figure = detail::eaveFigure(s);
+    PartialDetail out;
+    out.name = std::string(kPartialDetailTitle) + (verge ? "（けらば）" : "（軒先）");
+    out.scale = figure.scale;
+    draw::Table& t = out.table;
+    t.title = verge ? "けらばまわりの仕様" : "軒先まわりの仕様";
+    t.headers = {"部位", "内容"};
+    char pitch[32];
+    std::snprintf(pitch, sizeof pitch, "%g/10", std::round((verge ? fall : slope) * 100.0) / 10.0);
+    t.rows.push_back({"屋根勾配", pitch});
+    t.rows.push_back({verge ? "けらばの出" : "軒の出", mm(-u0) + "（外壁の通り芯から）"});
+    for (const auto& line : construction::roofPartLines(d.document))  // lane roofparts1: the frame's own parts
+      if ((line.role == "verge_arm") == verge) t.rows.push_back({line.name, line.words});
+    // Lane drawreview7: a roof over an insulated ceiling has none of its own: that ceiling's, as the 外壁・屋根の構成 has it.
+    if (insulatedCeiling)
+      t.rows.push_back({ceilingInsulationPosition(*insulatedCeiling) == "beam_top" ? "桁上の断熱" : "天井の断熱", orNot(Modeler::insulationText(*insulatedCeiling))});
+    else
+      t.rows.push_back({"屋根の断熱", orNot(over)});
+    t.rows.push_back({"外壁の断熱", orNot(Modeler::insulationText(*w.object))});
+    if (room) t.rows.push_back({"天井（" + room->name + "）", orNot(finish.ceiling)});
+    t.notes.push_back("防火の仕様は「外壁・屋根の構成」。");
+    out.view = std::move(figure.view);
+    std::string standard;
+    for (const std::string& name : figure.standard) standard += (standard.empty() ? "" : "・") + name;
+    std::vector<std::string>& notes = out.view.calculationNotes;
+    notes = {"一点鎖線：外壁の通り芯。寸法は mm。屋根・壁の層と部材はモデルの値。",
+             "標準の納まりで描いた所：" + standard + "。変える時は 屋根の種類・屋根の部品・外部仕上表の窓で入れる。形は標準的な例で、製品は施工図による。"};
+    for (const std::string& c : check) notes.push_back("要確認：" + c + "。");
+    out.view.keyPlan = sectionKeyPlan(d.document, spec, "a");
+    return out;
+}
+
 // ---- 軒先 ----
 std::optional<PartialDetail> eave(const Details& d) {
   constexpr double scale = 10.0;
@@ -806,145 +962,61 @@ std::optional<PartialDetail> eave(const Details& d) {
     if (low.empty() || high.empty()) continue;
     const double slope = (high.back().second - low.back().second) / 300.0;
     if (slope < 0.02) continue;
-    // Lane partshape1: drawn part by part (EaveFigure.h) from what the cut and the model say here.
-    const gp_Ax3 frame = m.spec.frame;
-    const gp_Vec n(frame.Direction()), x(frame.XDirection());
-    const double base = frame.Location().Z(), cosine = 1 / std::sqrt(1 + slope * slope);
-    const auto level = d.levelAt(w->z0);
-    const RoomInfo* room = d.roomAt(at.Translated(w->in * 600.0), level ? level->elevation : w->z0);
-    RoomFinish finish;
-    if (room) finish = d.finishOf(*room);
-    const SpecInputs inputs = specInputsOf(d.document);
-    const auto given = [&](const char* key) { const auto it = inputs.items.find(key); return it == inputs.items.end() ? std::string() : it->second; };
-    std::vector<std::string> check;
-    detail::EaveScene s;
-    s.slope = slope, s.edge = u0, s.under = low.front().first - slope * (u0 + 60.0) + base;
-    readWall(d, *w, frame, w->z1 - std::min(400.0, (w->z1 - w->z0) / 2), s);
-    s.wallFinish = finish.wall;
-    // The roof's layers; what carries the boards.
-    if (const auto usage = Modeler::layerUsage(d.document, *roof); usage && !usage->layers.empty())
-      for (const auto& l : usage->layers) s.roof.push_back({l.name, l.thickness});
-    s.timberInLayers = false;
-    for (const detail::FootLayer& l : s.roof) {
-      if (l.name.find("通気") != std::string::npos) s.ventLayer = true;
-      else if (l.name.find("垂木") != std::string::npos) s.timberInLayers = true, s.timberDepth = l.thickness;
-    }
-    const double whole = (low.back().second - low.front().first) * cosine;
-    if (s.roof.empty()) s.roof = {{"屋根材（構成 未入力）", 5.0}, {"野地板", std::max(5.0, whole - 5.0)}};
-    double nearRafter = 1e300, nearTie = 700.0;
-    std::optional<detail::FootMember> past;
+    return roofEdge(d, *w, at, m.spec, *roof, cut, u0, slope, beam);
+  }
+  return std::nullopt;
+}
+
+// ---- けらば ----
+std::optional<PartialDetail> verge(const Details& d) {
+  for (const Wall& w : d.walls) {
+    // Where a 母屋 (or a けらばの腕木) goes out over the wall; none: anywhere along it.
+    struct Place {
+      double s, rank;
+      const Object* run;
+    };
+    std::vector<Place> places;
+    const double middle = gp_Vec(w.a, w.at).Dot(w.along);
     for (const auto& part : d.parts) {
       const std::string role = part.value("role", std::string());
-      if (role != "eave_beam" && role != "roof_beam" && role != "fascia" && role != "rafter" && role != "purlin" && role != "sloped_beam" && role != "eave_arm") continue;
-      const Object* object = d.document.find(part.value("id", std::string()));
-      const auto b = object && d.document.isVisible(object->id) ? boxOf(d.document, *object) : std::nullopt;
-      if (!b || b->z1 < w->z1 - 1200.0 || b->z0 > w->z1 + 1500.0) continue;
-      const auto [n0, n1] = reachOf(*b, frame.Location(), n);
-      const auto [p0, p1] = reachOf(*b, frame.Location(), x);
-      const bool cutHere = n0 < 1 && n1 > -1;
-      detail::FootMember member{role, part.value("role_name", role) + " " + part.value("section", std::string()), p0, b->z0, p1, b->z1, p1 - p0 > 250.0, false};
-      if (role == "rafter") {
-        const double away = std::max({0.0, n0, -n1});
-        if (member.along && p0 < u0 + 200.0 && p1 > -100.0 && away < nearRafter) nearRafter = away, s.timberName = member.name;
-      } else if (role == "sloped_beam" || role == "eave_arm") {
-        if (beam && object->id == beam->id && !s.timberInLayers) {
-          s.timberName = member.name;
-          for (const double u : {u0 + 200.0, -200.0, 200.0, 450.0})
-            if (const auto run = outlineOf(d.document, *beam, frame).along(true, u); !run.empty()) {
-              s.timberDepth = (run.front().second - run.front().first) * cosine;
-              break;
-            }
-        }
-      } else if (role == "fascia") {
-        if (cutHere && !member.along && std::abs(p1 - u0) < 80.0) s.fascia = member;
-      } else if (cutHere && !member.along && p0 < 60.0 && p1 > -60.0 && std::abs(b->z1 - w->z1) < 700.0) {
-        if (!s.beam || role == "eave_beam") s.beam = member;
-      } else if (role != "purlin" || cutHere) {
-        if (p1 < 100.0 || p0 > 900.0) continue;
-        if (cutHere) s.members.push_back(member);
-        else if (member.along && n1 < 1 && -n1 < nearTie) nearTie = -n1, member.beyond = true, past = member;
+      if (role != "purlin" && role != "verge_arm" && role != "eave_arm") continue;
+      const Object* o = d.document.find(part.value("id", std::string()));
+      const auto b = o && d.document.isVisible(o->id) ? boxOf(d.document, *o) : std::nullopt;
+      if (!b) continue;
+      const auto [s0, s1] = reachOf(*b, w.a, w.along);
+      const auto [d0, d1] = reachOf(*b, w.a, w.in);
+      if (s1 - s0 > 250.0 || d0 > -150.0 || d1 < 100.0 || s0 < 100.0 || s1 > w.length - 100.0 || b->z0 > w.z1 + 600.0 || b->z1 < w.z1 - 4000.0) continue;
+      places.push_back({(s0 + s1) / 2, std::abs((s0 + s1) / 2 - middle), o});
+    }
+    std::stable_sort(places.begin(), places.end(), [](const Place& a, const Place& b) { return a.rank < b.rank; });
+    for (const double f : {0.3, 0.7}) places.push_back({w.length * f, 1e9, nullptr});
+    for (const Place& p : places) {
+      const gp_Pnt at = w.a.Translated(w.along * p.s);
+      for (const Object& o : d.document.objects()) {
+        if (attr(o, "kind") != "roof" || !d.document.isVisible(o.id)) continue;
+        const auto b = boxOf(d.document, o);
+        if (!b) continue;
+        const auto [s0, s1] = reachOf(*b, at, w.along);
+        const auto [d0, d1] = reachOf(*b, at, w.in);
+        if (s0 > -300.0 || s1 < 300.0 || d0 > -150.0 || d1 < 600.0 || b->z1 < w.z1 - 800.0 || b->z0 > w.z1 + 600.0) continue;
+        if (p.run)
+          if (const auto r = boxOf(d.document, *p.run); !r || r->z1 < b->z0 - 300.0 || r->z0 > b->z1) continue;
+        const draw::ViewSpec spec = d.section(gp_Pnt(at.X(), at.Y(), w.z1), w.in, 10.0);
+        const Outline cut = outlineOf(d.document, o, spec.frame), beside = outlineOf(d.document, o, d.section(gp_Pnt(at.X(), at.Y(), w.z1).Translated(w.along * 100.0), w.in, 10.0).frame);
+        double u0 = 1e300;
+        for (const auto& [a, c] : cut.sides) u0 = std::min({u0, a.X(), c.X()});
+        if (u0 > -150.0 || u0 < -1500.0) continue;
+        const auto edge = cut.along(true, u0 + 60.0), in = cut.along(true, 300.0), next = beside.along(true, u0 + 60.0);
+        if (edge.empty() || in.empty() || next.empty()) continue;
+        // (level along the cut: a gable's end; over this wall, not a roof lower down it)
+        if (std::abs(edge.front().first - in.front().first) > 3.0) continue;
+        const double fall = std::abs(next.front().first - edge.front().first) / 100.0;
+        if (fall < 0.02) continue;
+        const auto wall = outlineOf(d.document, *w.object, spec.frame).along(true, 0.37);
+        if (wall.empty() || std::abs(wall.back().second - edge.front().first) > 500.0) continue;
+        return roofEdge(d, w, at, spec, o, cut, u0, 0.0, nullptr, true, p.run, fall);
       }
     }
-    if (past) s.members.push_back(*past);
-    if (s.timberName.empty()) s.timberName = s.timberInLayers ? "垂木（せい " + thicknessText(s.timberDepth) + "）" : "垂木・登り梁：未入力";
-    // Its insulation: between the 垂木, or on the boards; else the ceiling's.
-    const auto thicknessOf = [](const Object& o) {
-      const json j = json::parse(attr(o, "insulation"), nullptr, false);
-      return j.is_object() && j.contains("thickness_mm") && j.at("thickness_mm").is_number() ? j.at("thickness_mm").get<double>() : 0.0;
-    };
-    const std::string over = Modeler::insulationText(*roof);
-    if (!over.empty() && thicknessOf(*roof) > 0) {
-      const json j = json::parse(attr(*roof, "insulation"), nullptr, false);
-      if (j.value("placement", std::string("fill")) == "fill") {
-        s.roofInsulation = thicknessOf(*roof), s.roofInsulationName = over;
-        const double room_ = s.timberDepth - (s.ventLayer ? 0 : 30);
-        if (s.roofInsulation > room_ + 1)
-          check.push_back("屋根の断熱材 " + thicknessText(s.roofInsulation) + " mm は " + s.timberName + " の間に入り切らないので、通気層 30 を取って下へ下げて描いています（断熱材の受け方を決める）");
-      } else {
-        std::size_t k = 1;
-        while (k < s.roof.size() && (s.roof[k].name.find("下葺") != std::string::npos || s.roof[k].name.find("瓦桟") != std::string::npos)) ++k;
-        s.roof.insert(s.roof.begin() + static_cast<std::ptrdiff_t>(k), {"断熱材 " + over, thicknessOf(*roof)});
-        check.push_back("屋根の外張りの断熱材は、モデルの屋根の厚さに入っていない分だけ屋根の上端を上げて描いています");
-      }
-    }
-    const std::vector<ObjectId> insulated = over.empty() ? insulatedCeilingsUnder(d.document, *roof) : std::vector<ObjectId>();
-    const Object* insulatedCeiling = insulated.empty() ? nullptr : d.document.find(insulated.front());
-    if (room && level && finish.ceilingHeight > 0 && !finish.slopedCeiling) {
-      s.ceiling = ceilingUndersideZ(level->elevation, finish.floorOffset, finish.ceilingHeight);
-      if (*s.ceiling > (s.beam ? s.beam->z1 : w->z1) || *s.ceiling < w->z1 - 900.0) s.ceiling.reset();
-      s.ceilingName = finish.ceiling;
-      for (const Object& o : d.document.objects())
-        if (attr(o, "kind") == "ceiling" && attr(o, "room") == room->id) {
-          if (const auto b = boxOf(d.document, o); b && b->z1 - b->z0 < 60.0) s.ceilingThick = b->z1 - b->z0;
-          insulatedCeiling = insulatedCeiling && !Modeler::insulationText(o).empty() ? &o : insulatedCeiling;
-        }
-    }
-    if (insulatedCeiling)
-      if (const auto layer = ceilingInsulationLayer(d.document, *insulatedCeiling))
-        s.ceilingInsulation = layer->thickness, s.ceilingInsulationLow = layer->bottom, s.ceilingInsulationName = Modeler::insulationText(*insulatedCeiling);
-    s.slopedCeiling = finish.slopedCeiling && s.roofInsulation > 0;
-    // What is on the edge.
-    for (const PlacedRoofPart& p : roofParts(d.document))
-      if (p.roof == roof->id && p.spec.kind == "roof_gutter") s.gutterWidth = p.spec.width, s.gutterHeight = p.spec.height, s.gutterHalf = p.spec.shape != "box";
-    s.soffit = soffitWords(d.document), s.gutterName = given("ext_gutter"), s.fasciaName = given("ext_fascia");
-    if (s.fasciaName.empty()) s.fasciaName = construction::fasciaFinishWords(d.document);
-    if (s.beam) {
-      const std::string name = s.beam->name.substr(0, s.beam->name.find(' '));
-      s.beamHeight = name + "の天端" + (level ? " " + levelLabel(d.document, level->name) + signedMm(s.beam->z1 - level->elevation) : std::string());
-    }
-
-    if (s.beam && s.layered && s.outside.size() > 1 && !draw::parts::isCavity(s.outside[0].name) && !draw::parts::isSiding(s.outside[0].name) && s.beam->u0 < s.coreOut - 0.6)
-      check.push_back("桁が柱の外面より " + thicknessText(s.coreOut - s.beam->u0) + " mm 出ているので、" + s.outside[0].name + "は桁の下端で止まり、桁に釘を打てません（桁の位置か幅を確かめる）");
-    detail::FootFigure figure = detail::eaveFigure(s);
-    PartialDetail out;
-    out.name = std::string(kPartialDetailTitle) + "（軒先）";
-    out.scale = figure.scale;
-    draw::Table& t = out.table;
-    t.title = "軒先まわりの仕様";
-    t.headers = {"部位", "内容"};
-    char pitch[32];
-    std::snprintf(pitch, sizeof pitch, "%g/10", std::round(slope * 100.0) / 10.0);
-    t.rows.push_back({"屋根勾配", pitch});
-    t.rows.push_back({"軒の出", mm(-u0) + "（外壁の通り芯から）"});
-    for (const auto& line : construction::roofPartLines(d.document))  // lane roofparts1: the frame's own parts
-      if (line.role != "verge_arm") t.rows.push_back({line.name, line.words});
-    // Lane drawreview7: a roof over an insulated ceiling has none of its own: that ceiling's, as the 外壁・屋根の構成 has it.
-    if (insulatedCeiling)
-      t.rows.push_back({ceilingInsulationPosition(*insulatedCeiling) == "beam_top" ? "桁上の断熱" : "天井の断熱", orNot(Modeler::insulationText(*insulatedCeiling))});
-    else
-      t.rows.push_back({"屋根の断熱", orNot(over)});
-    t.rows.push_back({"外壁の断熱", orNot(Modeler::insulationText(*w->object))});
-    if (room) t.rows.push_back({"天井（" + room->name + "）", orNot(finish.ceiling)});
-    t.notes.push_back("防火の仕様は「外壁・屋根の構成」。");
-    out.view = std::move(figure.view);
-    std::string standard;
-    for (const std::string& name : figure.standard) standard += (standard.empty() ? "" : "・") + name;
-    std::vector<std::string>& notes = out.view.calculationNotes;
-    notes = {"一点鎖線：外壁の通り芯。寸法は mm。屋根・壁の層と部材はモデルの値。",
-             "標準の納まりで描いた所：" + standard + "。変える時は 屋根の種類・屋根の部品・外部仕上表の窓で入れる。形は標準的な例で、製品は施工図による。"};
-    for (const std::string& c : check) notes.push_back("要確認：" + c + "。");
-    out.view.keyPlan = sectionKeyPlan(d.document, m.spec, "a");
-    return out;
   }
   return std::nullopt;
 }
@@ -1087,11 +1159,11 @@ void footRows(const Details& d, const Wall& w, draw::Table& t) {
 }
 
 // Lane partshape1: what the foot of a wall is made of there, read off the model for the drawing by its parts (SillFigure.h).
-std::optional<detail::FootScene> footScene(const Details& d, const Wall& w, std::vector<std::string>& check) {
+std::optional<detail::FootScene> footScene(const Details& d, const Wall& w, std::vector<std::string>& check, std::optional<double> along = std::nullopt) {
   if (!d.foundationTop || *d.foundationTop > w.z0 + 300.0 || *d.foundationTop < w.z0 - 1500.0) return std::nullopt;
   const auto level = d.levelAt(w.z0);
   const double fl = level ? level->elevation : w.z0;
-  const gp_Pnt at = d.clear(w, gp_Vec(w.a, w.at).Dot(w.along), 600.0, *d.foundationTop - 200.0, fl + 480.0);
+  const gp_Pnt at = d.clear(w, along.value_or(gp_Vec(w.a, w.at).Dot(w.along)), 600.0, *d.foundationTop - 200.0, fl + 480.0);
   auto figure = foundationFigure(d.document);
   if (!figure) return std::nullopt;
   detail::FootScene s;
@@ -1215,6 +1287,18 @@ std::optional<detail::FootScene> footScene(const Details& d, const Wall& w, std:
   return s;
 }
 
+// The notes of the foot's drawing by its parts: what was drawn by the usual detail, told once.
+void footNotes(draw::View& view, const std::vector<std::string>& more, bool film, bool skirting, const std::vector<std::string>& check) {
+  std::string standard = "土台水切り・透湿防水シート・防水テープ・留付け金具";
+  if (film) standard += "・防湿フィルム";
+  if (skirting) standard += "・巾木";
+  for (const std::string& name : more) standard += "・" + name;
+  std::vector<std::string>& notes = view.calculationNotes;
+  notes.insert(notes.begin(), {"一点鎖線：外壁の通り芯。寸法は mm。壁・床の層と部材はモデルの値。",
+                               "標準の納まりで描いた所：" + standard + "。変える時は 壁の種類・仕上げ表・特記仕様書の窓で入れる。形は標準的な例で、製品は施工図による。"});
+  for (const std::string& c : check) notes.push_back("要確認：" + c + "。");
+}
+
 std::optional<PartialDetail> sill(const Details& d) {
   constexpr double scale = 10.0;
   // Lane partshape1: by its parts; a foundation of no plan as it was, cut from the model.
@@ -1243,14 +1327,7 @@ std::optional<PartialDetail> sill(const Details& d) {
     }
     out.view = std::move(figure.view);
     out.view.keyPlan = sectionKeyPlan(d.document, d.section(place, w.in, scale), "a");
-    std::string standard = "土台水切り・透湿防水シート・防水テープ・留付け金具";
-    if (film) standard += "・防湿フィルム";
-    if (board && skirting.empty()) standard += "・巾木";
-    for (const std::string& name : figure.standard) standard += "・" + name;
-    std::vector<std::string>& notes = out.view.calculationNotes;
-    notes.insert(notes.begin(), {"一点鎖線：外壁の通り芯。寸法は mm。壁・床の層と部材はモデルの値。",
-                                 "標準の納まりで描いた所：" + standard + "。変える時は 壁の種類・仕上げ表・特記仕様書の窓で入れる。形は標準的な例で、製品は施工図による。"});
-    for (const std::string& c : check) notes.push_back("要確認：" + c + "。");
+    footNotes(out.view, figure.standard, film, board && skirting.empty(), check);
     return out;
   }
   for (const Wall& w : d.walls) {
@@ -1311,6 +1388,50 @@ std::optional<PartialDetail> bath(const Details& d) {
       // through the room and out of its other side
       double across = 0;
       for (const gp_Pnt& p : outline) across = std::max(across, gp_Vec(w.a, p).Dot(w.in));
+      const FixtureFamily* family = nullptr;
+      const FixtureProduct* p = b.unit && b.unit->product ? fixtureProduct(b.unit->productId, &family) : nullptr;
+      const auto rows = [&](draw::Table& t) {
+        t.title = "浴室まわりの仕様";
+        t.headers = {"部位", "内容"};
+        if (b.unit) {
+          t.rows.push_back({"ユニットバス", p ? (family ? family->maker + " " + (p->label.rfind(family->series, 0) == 0 ? std::string() : family->series + " ") : std::string()) + p->label : std::string("未入力")});
+          if (p && p->installW > 0) t.rows.push_back({"据付必要寸法", mm(p->installW) + "×" + mm(p->installD) + " 以上（製造者の値）"});
+          if (family) t.notes.push_back("ユニットバスの寸法の出どころ：" + fixtureSourceText(*family));
+        } else {
+          const RoomFinish r = d.finishOf(*b.room);
+          t.rows.push_back({"床", orNot(r.floor)});
+          t.rows.push_back({"壁", orNot(r.wall)});
+          t.rows.push_back({"天井", orNot(r.ceiling)});
+          t.notes.push_back("床と壁の防水の層は、種類（部位の構成）に入れた物だけを描いています。");
+        }
+        footRows(d, w, t);
+      };
+      // Lane partshape1: by its parts, as the 土台まわり; the unit bath on the foundation, what the model has of a floor under it left out.
+      std::vector<std::string> check;
+      if (auto scene = footScene(d, w, check, gp_Vec(w.a, middle).Dot(w.along))) {
+        const gp_Pnt place = scene->place;
+        PartialDetail out;
+        out.name = std::string(kPartialDetailTitle) + "（浴室まわり）";
+        rows(out.table);
+        if (b.unit) {
+          double u0 = 1e300;
+          for (const gp_Pnt& q : b.unit->outline()) u0 = std::min(u0, gp_Vec(place, q).Dot(w.in));
+          scene->unit = detail::FootScene::Unit{std::max(u0, scene->inner + 1), b.unit->position.Z(), "ユニットバス " + (p ? p->size : std::string("品番 未確認"))};
+          if (scene->floor) out.table.notes.push_back("モデルの床は浴室の下も通っていますが、図はユニットバスを基礎の上に据える標準の納まりで、床（床板・根太・大引・床の断熱）を描いていません。");
+          check.push_back("浴室の下の断熱の取り方（基礎で断熱するか、床の断熱が付いたユニットバスにするか）");
+          scene->floor = false, scene->floorLayers.clear(), scene->floorInsulation = 0;
+          scene->members.clear();
+          scene->skirtingName.clear();
+        }
+        const bool film = scene->insulation > 0, skirting = scene->skirtingName.empty() && !scene->inside.empty() && (scene->floor || scene->earthFloor);
+        detail::FootFigure figure = detail::sillFigure(d.document, std::move(*scene));
+        if (b.unit) figure.standard.push_back("ユニットバスの支持脚");
+        out.scale = figure.scale;
+        out.view = std::move(figure.view);
+        out.view.keyPlan = sectionKeyPlan(d.document, d.section(place, w.in, scale), "a");
+        footNotes(out.view, figure.standard, film, skirting, check);
+        return out;
+      }
       auto f = foot(d, w, gp_Vec(w.a, middle).Dot(w.along), std::clamp(across + 250.0, 900.0, 1900.0), 700.0, scale);
       if (!f) continue;
       PartialDetail out;
@@ -1318,11 +1439,8 @@ std::optional<PartialDetail> bath(const Details& d) {
       out.scale = scale;
       draw::View& view = f->m.view;
       draw::Table& t = out.table;
-      t.title = "浴室まわりの仕様";
-      t.headers = {"部位", "内容"};
+      rows(t);
       if (b.unit) {
-        const FixtureFamily* family = nullptr;
-        const FixtureProduct* p = b.unit->product ? fixtureProduct(b.unit->productId, &family) : nullptr;
         double u0 = 1e300, u1 = -1e300;
         for (const gp_Pnt& q : b.unit->outline()) {
           const double u = f->m.uv(q).X();
@@ -1349,20 +1467,10 @@ std::optional<PartialDetail> bath(const Details& d) {
           if (const auto faces = outlineOf(d.document, *w.object, f->m.spec.frame).along(false, yd); !faces.empty() && u0 > faces.back().second + 1)
             f->m.dimension(gp_Pnt2d(faces.back().second, yd), gp_Pnt2d(u0, yd), gp_Vec2d(0, 4.0 * scale), mm(u0 - faces.back().second));
         }
-        t.rows.push_back({"ユニットバス", p ? (family ? family->maker + " " + (p->label.rfind(family->series, 0) == 0 ? std::string() : family->series + " ") : std::string()) + p->label : std::string("未入力")});
-        if (p && p->installW > 0) t.rows.push_back({"据付必要寸法", mm(p->installW) + "×" + mm(p->installD) + " 以上（製造者の値）"});
-        if (family) t.notes.push_back("ユニットバスの寸法の出どころ：" + fixtureSourceText(*family));
         t.notes.push_back("要確認：ユニットバスの下の床（床板・大引・根太）を張るか、基礎の上に脚で据えるか（モデルの床は浴室の下も通っています）。");
         t.notes.push_back("ユニットバスは外形の寸法だけを描いています。床下の脚・排水・点検口の位置は製造者の施工図によります。");
         t.notes.push_back("ユニットバスの下は、床の板と床の断熱を描いていません。浴室の下の断熱の取り方は確かめていません。");  // lane housefix1
-      } else {
-        const RoomFinish r = d.finishOf(*b.room);
-        t.rows.push_back({"床", orNot(r.floor)});
-        t.rows.push_back({"壁", orNot(r.wall)});
-        t.rows.push_back({"天井", orNot(r.ceiling)});
-        t.notes.push_back("床と壁の防水の層は、種類（部位の構成）に入れた物だけを描いています。");
       }
-      footRows(d, w, t);
       view.items.push_back(wordsOf(gp_Pnt2d(f->inside * 0.6, 600.0), b.room->name, 3.0, 1));
       view.calculationNotes.push_back("一点鎖線：外壁の通り芯。層の名前と厚さはモデルの種類から。");
       out.view = std::move(view);
@@ -2232,6 +2340,7 @@ std::vector<PartialDetail> partialDetails(const Document& document) {
   const Details d(document);
   if (d.walls.empty()) return out;
   if (auto made = eave(d)) out.push_back(std::move(*made));
+  if (auto made = verge(d)) out.push_back(std::move(*made));
   for (PartialDetail& made : windows(d)) out.push_back(std::move(made));
   for (auto* make : {&sill, &entrance, &bath, &balcony, &stair, &innerDoor})
     if (auto made = (*make)(d)) out.push_back(std::move(*made));

@@ -53,6 +53,11 @@ struct FootScene {
   FoundationFigure foundation;
   double stemAt = 0;
   std::string packing;                              // its kind, no size
+  struct Unit {
+    double u0 = 0, z = 0;                           // its outer face by the wall; the floor it is set at
+    std::string name;
+  };
+  std::optional<Unit> unit;                         // a unit bath there: it stands on the foundation, no floor under it
   bool packingVents = false;
 };
 struct FootFigure {

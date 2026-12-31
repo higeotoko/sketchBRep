@@ -48,6 +48,7 @@ class Drawer {
   // All of it on the ink, from what is in front. `large`: the wall's foot at 1:5 (its fixings and its names).
   void draw(SectionInk& ink, double wallTop, double right, bool large, Names& names) {
     bolt(ink, large, names);  // (its nut stands in the boards and the insulation, notched round it)
+    if (s_.unit) unit(ink, wallTop, right, large, names);
     wall(ink, wallTop, large, names);
     floor(ink, right, large, names);
     foundation(ink, right, large, names);
@@ -201,6 +202,25 @@ class Drawer {
     if (s_.exposedInside) ink.line(Pen::Visible, {s_.coreIn, from}, {s_.coreIn, top}, 0.35);
   }
 
+  // A unit bath: its panels and its pan (its outer size is the product's), on its feet on the foundation's slab.
+  void unit(SectionInk& ink, double top, double right, bool large, Names& names) {
+    const FootScene::Unit& b = *s_.unit;
+    constexpr double panel = 12, pan = 24;
+    if (b.u0 + 60 > right) return;
+    ink.breakLine({b.u0, top}, {b.u0 + panel, top});
+    ink.breakLine({right, b.z - pan}, {right, b.z});
+    ink.body({{b.u0, b.z - pan}, {right, b.z - pan}, {right, b.z}, {b.u0 + panel, b.z}, {b.u0 + panel, top}, {b.u0, top}}, Mark::None, {1, 4}, 0.5);
+    const double ground = s_.foundation.outer.mat ? s_.foundation.outer.base : b.z - 1e9;
+    names.right.push_back({{b.u0 + panel, b.z + (large ? 110 : 190)}, b.name + "（外形は品番の寸法）"});
+    if (b.z - pan - ground < 60 || b.z - pan - ground > 1500) return;
+    for (double u = b.u0 + 90; u + 30 < right; u += 520) {
+      ink.body(box(u - 35, ground, u + 35, ground + 5), Mark::None, {}, 0.25);
+      ink.body(box(u - 6, ground + 5, u + 6, b.z - pan - 40), Mark::None, {}, 0.25);
+      ink.body(box(u - 25, b.z - pan - 40, u + 25, b.z - pan), Mark::None, {}, 0.35);
+      if (u < b.u0 + 100) names.right.push_back({{u + 6, large ? std::max(ground + 60, b.z - pan - 110) : (ground + b.z) / 2}, "支持脚（位置・高さは製造者の施工図）"});
+    }
+  }
+
   void arrow(SectionInk& ink, double u, double z0, double z1) {
     if (z1 - z0 < 40) return;
     for (double z = z0; z + 60 < z1; z += 150) {
@@ -346,7 +366,7 @@ FootFigure sillFigure(const Document& document, FootScene s) {
   // ---- the whole, 1:10 ----
   // (a deep foundation takes the wall's height: the whole goes on A3)
   const double depth = floorTop - stem.foot() + laid;
-  const double wholeTop = floorTop + std::clamp(1580.0 - depth, 200.0, 350.0), wholeRight = std::max(400.0, s.stemAt + stem.reach() + 220);
+  const double wholeTop = floorTop + std::clamp(1580.0 - depth, 200.0, 350.0), wholeRight = std::max({400.0, s.stemAt + stem.reach() + 220, s.unit ? s.unit->u0 + 330 : 0.0});
   const double low = stem.foot() - laid, reach = std::max(stem.reach(), stem.stem / 2) - s.stemAt;
   Names names;
   {
@@ -398,7 +418,7 @@ FootFigure sillFigure(const Document& document, FootScene s) {
   }
 
   // ---- the wall's foot, 1:5 ----
-  const double u0 = std::min(p.drip.tip, s.outer) - 30, u1 = std::max(s.inner + 150, s.stemAt + stem.stem / 2 + std::max(60.0, parts.insulation + 25)), z0 = p.top - 150, z1 = floorTop + 300;
+  const double u0 = std::min(p.drip.tip, s.outer) - 30, u1 = std::max(s.inner + 150, s.stemAt + stem.stem / 2 + std::max(60.0, parts.insulation + 25)) + (s.unit ? std::clamp(s.unit->u0 - s.inner, 0.0, 150.0) : 0.0), z0 = p.top - 150, z1 = floorTop + 300;
   Names near;
   SectionInk ink(large);
   ink.frame(u0, z0, u1 + 8, z1 + 8);
@@ -489,7 +509,7 @@ FootFigure sillFigure(const Document& document, FootScene s) {
   }
   const double foot = std::min(low - 195, z0 * twice + dv - 120);
   words(-reach - 330, foot, "全体　1:10", 3.5);
-  words(startU, foot, "A 部（土台水切り・床の端）　1:5", 3.5);
+  words(startU, foot, s.unit ? "A 部（土台水切り・ユニットバスの際）　1:5" : "A 部（土台水切り・床の端）　1:5", 3.5);
   view.hatchPatterns = patterns;
   if (drawer.bearer()) out.standard.push_back("際根太");
   if (drawer.sunk()) out.standard.push_back("アンカーボルトの座掘り");

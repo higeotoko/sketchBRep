@@ -293,6 +293,64 @@ RoofingPlaces roofing(SectionInk& ink, const RoofLine& line, Roofing kind, doubl
   return out;
 }
 
+RoofingPlaces roofingAcross(SectionInk& ink, double u0, double z, Roofing kind, double thick, double to, double named) {
+  RoofingPlaces out;
+  switch (kind) {
+    case Roofing::Slate: {
+      const double t = std::min(thick, 5.5);  // two deep, their joints apart
+      for (const auto& [low, first] : {std::pair{z + t, 455.0}, std::pair{z, 910.0}})
+        for (double a = u0, b = u0 + first; a < to; a = b, b += 910) ink.body(box(a, low, std::min(b, to), low + t), Mark::None, {}, 0.25);
+      out.thick = 2 * t;
+      break;
+    }
+    case Roofing::StandingSeam: {
+      constexpr double seam = 25, pitch = 333;  // (a usual pitch, drawn only)
+      Loop l{{u0 - 4, z - 5}, {u0 - 4, z + 1}};
+      for (double u = u0 + 70; u < to; u += pitch) {
+        l.insert(l.end(), {{u, z + 1}, {u, z + seam}, {u + 9, z + seam}, {u + 9, z + seam - 8}, {u + 5, z + seam - 8}});
+        ink.path(Pen::Cut, l, false, kSheetMetal);
+        l = {{u + 3, z + seam - 3}, {u + 3, z + 1}};
+      }
+      l.push_back({to, z + 1});
+      ink.path(Pen::Cut, l, false, kSheetMetal);
+      out.top = {named, z + 1}, out.thick = seam;
+      return out;
+    }
+    case Roofing::Horizontal:
+      ink.path(Pen::Cut, {{u0 - 4, z - 5}, {u0 - 4, z + 9}, {to, z + 9}}, false, kSheetMetal);
+      ink.hide(box(u0 - 4, z, to, z + 9));
+      out.thick = 9;
+      break;
+    case Roofing::Tile: {
+      // The edge's own tile with its hanging side, the others in their wave.
+      constexpr double pitch = 265, t = 14, up = 16;
+      Loop low, high;
+      for (double u = u0 + 26; u <= to + 1; u += 8) {
+        const double w = 9 * std::sin((u - u0) / pitch * 2 * M_PI);
+        low.push_back({u, z + up + w}), high.push_back({u, z + up + t + w});
+      }
+      Loop l{{u0 - 40, z - 62}, {u0 - 27, z - 62}, {u0 - 27, z + up}};
+      l.insert(l.end(), low.begin(), low.end());
+      l.insert(l.end(), high.rbegin(), high.rend());
+      l.push_back({u0 - 30, z + up + t}), l.push_back({u0 - 40, z + up + t - 8});
+      ink.body(l, Mark::None, {}, 0.3);
+      out.thick = up + t;
+      break;
+    }
+    default:
+      ink.body(box(u0, z, to, z + std::max(thick, 1.0)), Mark::None, {}, 0.35);
+      out.thick = std::max(thick, 1.0);
+  }
+  out.top = {named, z + out.thick * 0.6};
+  return out;
+}
+
+gp_Pnt2d vergeFlashing(SectionInk& ink, double u0, double z, double out, double drop) {
+  const double e = u0 - out;
+  ink.path(Pen::Cut, {{u0 + 66, z + 3}, {u0 + 70, z + 3}, {u0 + 70, z + 0.7}, {e, z + 0.7}, {e, z - drop}, {e + 7, z - drop + 2}, {e + 6, z - drop + 6}}, false, kSheetMetal);
+  return {e, z - drop * 0.7};
+}
+
 gp_Pnt2d eaveFlashing(SectionInk& ink, const RoofLine& boards, double out, double drop) {
   const gp_Pnt2d edge(boards.tip.X() - out, boards.tip.Y() - out * boards.slope);
   ink.path(Pen::Cut, {boards.at(92, 4), boards.at(95, 0.7), boards.at(0, 0.7), {edge.X(), edge.Y() + 0.7}, {edge.X(), edge.Y() - drop}, {edge.X() + 7, edge.Y() - drop + 2}, {edge.X() + 6, edge.Y() - drop + 6}}, false, kSheetMetal);

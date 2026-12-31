@@ -103,6 +103,9 @@ struct GutterPlaces {
   double low = 0, out = 0;
 };
 GutterPlaces gutter(SectionInk& ink, double face, double z, double width, double height, bool half);
+// けらば: a roof cut across its slope from its edge u0 in to `to`, on the boards' face z: the covering, and the bent sheet of the edge.
+RoofingPlaces roofingAcross(SectionInk& ink, double u0, double z, Roofing kind, double thick, double to, double named);
+gp_Pnt2d vergeFlashing(SectionInk& ink, double u0, double z, double out, double drop);
 // A ventilating piece let into a level soffit between u0 and u1, its face at z.
 gp_Pnt2d soffitVent(SectionInk& ink, double u0, double u1, double z, double thick);
 // A body cut off at the plumb line u = `at` (it goes on there).
