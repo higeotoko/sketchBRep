@@ -532,7 +532,7 @@ class UiWin1Gui : public QObject {
 // program with SBR_UIWIN1_PART=1 and =2, each a part of its own, side by side: 2 has the tests named here, 1 all the others, so a new test
 // is in one of them whatever its name. Without it (or with tests named on the command line) everything runs.
 namespace {
-const QStringList kSecondPart = {QStringLiteral("aPlansNamesKeepOffOneAnother:2FL"), QStringLiteral("aWindowAtOnePress"), QStringLiteral("whatIsClickedShowsItsAttributes"),
+const QStringList kSecondPart = {QStringLiteral("aPlansNamesKeepOffOneAnother:2FL"), QStringLiteral("aWindowAtOnePress"), QStringLiteral("whatIsClickedLeavesTheStages"),
                                  QStringLiteral("theDrawingSetHasAButton"), QStringLiteral("aRoofTakesItsFrameAlong"), QStringLiteral("anOpeningSelectedShowsItsSizeAbove")};
 QStringList testsOfPart(const UiWin1Gui& test, int part) {
   if (part == 2) return kSecondPart;
@@ -551,6 +551,11 @@ QStringList testsOfPart(const UiWin1Gui& test, int part) {
 int main(int argc, char** argv) {
   QApplication app(argc, argv);
   UiWin1Gui test;
+  for (const QString& name : kSecondPart)  // base519: a test renamed and not here was found by CI alone, on its last step
+    if (test.metaObject()->indexOfSlot((name.section(QLatin1Char(':'), 0, 0) + QStringLiteral("()")).toLatin1().constData()) < 0) {
+      qCritical("kSecondPart names a test that is not there: %s", qPrintable(name));
+      return 1;
+    }
   QStringList arguments = app.arguments();
   if (const int part = qEnvironmentVariableIntValue("SBR_UIWIN1_PART"); part == 1 || part == 2) arguments << testsOfPart(test, part);
   return QTest::qExec(&test, arguments);
