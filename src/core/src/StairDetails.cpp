@@ -292,7 +292,9 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       }
     };
     const std::string treadLine = "踏板" + usual.size(" 厚 ", p.treadGiven, "踏板") + worded(usual, "　材 ", p.treadWords, "踏板");
-    const std::string fixingWords = usual(p.fixing, p.cut ? "接着剤と上からの木ねじ" : "接着剤とくさび", "踏板の差し込みと留め方"), sideFixing = usual(p.sideFixing, "柱・間柱に木ねじ", "側板の留め方");
+    const std::string fixingWords = usual(p.fixing, p.cut ? "接着剤と上からの木ねじ" : "接着剤とくさび", "踏板の差し込みと留め方");
+    // base520: to the wall beside it, or, a stair standing free of the walls there, by its ends.
+    const auto sideFixing = [&](bool wall) { return usual(p.sideFixing, wall ? "柱・間柱に木ねじ" : "上の端は床梁、足元は下の受け材に木ねじ", "側板の留め方"); };
     const std::string housed = "側板への差し込み" + (p.cut ? std::string(" なし（上に乗る）") : usual.size(" ", p.housingGiven, "踏板の差し込みと留め方"));
     const std::string fl = level->name, fl2 = above->name;
     const double kMm = kScale;
@@ -411,7 +413,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         s.name(wide * 0.45, -p.tread * 0.4, {"上りきりの框（段鼻） " + usual(p.edge, "踏板と同じ厚さ", "上りきりの框")});
         if (further) s.name(-e.g * 0.5, -e.r - p.tread / 2, {treadLine});
         if (p.risers) s.name(p.riser / 2, -e.r * 0.55, {"最後の蹴込み板" + usual.size(" 厚 ", p.riserGiven, "蹴込み板"), "框の裏の溝に差し、下は踏板の後ろへ"});
-        if (!board.empty()) s.name(boardAt.X(), boardAt.Y(), {std::string(p.cut ? "ささら桁" : "側板") + "の上の端", "留め方 " + sideFixing});
+        if (!board.empty()) s.name(boardAt.X(), boardAt.Y(), {std::string(p.cut ? "ささら桁" : "側板") + "の上の端", "留め方 " + sideFixing(railWall(end, topF.along, above->elevation, -e.g * 0.5, -e.r * 0.5, sideLeft).has_value())});
         if (rail) namePosts(s, postsB, wb);
         for (const PostSeen& q : postsB)
           if (q.kind == "top")  // its bolts into the beam, behind what is cut
@@ -539,7 +541,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         highest = std::max(highest, hi);
         if (left) {
           auto lines = sideLines(*stair, p, usual);
-          if (fixedLeft) lines.push_back("留め方 " + sideFixing);
+          if (fixedLeft) lines.push_back("留め方 " + sideFixing(true));
           s.name(sign * (u0 + p.side * 0.5), lo + 50, std::move(lines));
         }
       }
@@ -629,7 +631,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     s.name(half * 0.25, -p.tread / 2, {treadLine});
     if (!p.cut && !newelRight) s.name(reach(false) - p.housing / 2, -p.tread * 0.6, {housed, "留め方 " + fixingWords});
     else if (p.cut) s.name(half - p.side / 2, -p.tread * 0.6, {"踏板の留め方 " + fixingWords});
-    if (!cutRun.empty() && (!p.sideKnown || sideOn(stair->stringer, false))) s.name((p.cut ? half - p.side : innerOf(false)) + p.side * (newelRight ? 0.88 : 0.5), cutRun.front().lo + 60, fixedLeft ? std::vector<std::string>{p.cut ? "ささら桁" : "側板"} : std::vector<std::string>{std::string(p.cut ? "ささら桁" : "側板") + "の留め方", sideFixing});
+    if (!cutRun.empty() && (!p.sideKnown || sideOn(stair->stringer, false))) s.name((p.cut ? half - p.side : innerOf(false)) + p.side * (newelRight ? 0.88 : 0.5), cutRun.front().lo + 60, fixedLeft ? std::vector<std::string>{p.cut ? "ささら桁" : "側板"} : std::vector<std::string>{std::string(p.cut ? "ささら桁" : "側板") + "の留め方", sideFixing(walled(false))});
     nameMembers(c, *x, gp_Pnt2d(half, 0), {"stud", "column", "through_column"});
     s.column(wc[2] + 11.0 * kMm, true, wc[3] - 20);
     s.dim(-half, wc[1], half, wc[1], 0, -7.0 * kMm, "階段の幅 " + figure(f.width));
