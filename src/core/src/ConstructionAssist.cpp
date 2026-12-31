@@ -30,6 +30,10 @@
 #include "sbr/display/DisplayMesh.h"
 #include "sbr/doc/Schedules.h"  // lane bugfix5: levelNameOfFloor
 #include "AreaEvidence.h"  // lane guidefix1
+#include "CheckMemo.h"  // lane calcspeed1
+#include "SideBySide.h"
+#include <mutex>
+#include <unordered_map>
 
 namespace sbr::construction {
 namespace {
@@ -129,7 +133,7 @@ Mesh meshOf(const TopoDS_Shape& shape, double deflection) {
   TopExp::MapShapes(shape, TopAbs_FACE, faces);
   if (faces.Extent() == 0) return out;
   const TopoDS_Shape copy = display::makeDisplayCopy(shape);
-  BRepMesh_IncrementalMesh mesher(copy, deflection, Standard_False, 0.5, Standard_True);
+  BRepMesh_IncrementalMesh mesher(copy, deflection, Standard_False, 0.5, Standard_False);  // (lane calcspeed1: a shape has few faces: its threads took longer to start than its triangles)
   TopTools_IndexedMapOfShape meshed;
   TopExp::MapShapes(copy, TopAbs_FACE, meshed);
   for (int i = 1; i <= meshed.Extent(); ++i) {
@@ -143,6 +147,38 @@ Mesh meshOf(const TopoDS_Shape& shape, double deflection) {
       out.triangles.push_back({t->Node(a).Transformed(trsf), t->Node(b).Transformed(trsf), t->Node(c).Transformed(trsf)});
     }
   }
+  return out;
+}
+
+// Lane calcspeed1: the triangles of many shapes, a few at a time, each kept by its content, its placement and the deflection
+// (CheckMemo.h): after an edit only what changed is meshed. Off with the check's memo.
+std::vector<Mesh> meshesOf(const std::vector<TopoDS_Shape>& shapes, double deflection) {
+  static std::mutex lock;
+  static std::unordered_map<std::string, std::shared_ptr<const Mesh>> kept;
+  static std::size_t held = 0;                  // triangles
+  constexpr std::size_t kMaxTriangles = 400000;  // about 30 MB: past them forgotten and filled again
+  const checkmemo::Pass pass;
+  std::vector<Mesh> out(shapes.size());
+  sideBySide(shapes.size(), [&](std::size_t i) {
+    std::string key = checkmemo::shapeKey(shapes[i]);
+    if (key.empty()) {
+      out[i] = meshOf(shapes[i], deflection);
+      return;
+    }
+    key += checkmemo::bits({deflection});
+    std::shared_ptr<const Mesh> mesh;
+    {
+      const std::lock_guard<std::mutex> guard(lock);
+      if (const auto it = kept.find(key); it != kept.end()) mesh = it->second;
+    }
+    if (!mesh) {
+      mesh = std::make_shared<const Mesh>(meshOf(shapes[i], deflection));
+      const std::lock_guard<std::mutex> guard(lock);
+      if (held > kMaxTriangles) kept.clear(), held = 0;
+      if (kept.emplace(std::move(key), mesh).second) held += mesh->triangles.size();
+    }
+    out[i] = *mesh;
+  });
   return out;
 }
 
@@ -657,15 +693,22 @@ std::vector<std::vector<std::array<double, 2>>> windOutlines(const doc::Document
 WindBodies windBodies(const doc::Document& d, double cell) {
   WindBodies out;
   Bnd_Box all;
+  std::vector<TopoDS_Shape> shapes;
+  std::vector<Bnd_Box> boxes;
   for (const auto& o : d.objects()) {
     if (o.isContainer() || !doc::counted(d, o) || o.layer == "Grid") continue;
     const auto shape = d.worldShape(o);
     if (shape.IsNull()) continue;
     const Bnd_Box bb = construction::lineBounds(d, o);
     if (bb.IsVoid()) continue;
-    out.bodies.push_back(meshOf(shape, std::max(1.0, cell / 5)));
-    if (out.bodies.back().triangles.empty()) { out.bodies.pop_back(); ++out.skipped; continue; }
-    all.Add(bb);
+    shapes.push_back(shape);
+    boxes.push_back(bb);
+  }
+  auto meshes = meshesOf(shapes, std::max(1.0, cell / 5));
+  for (std::size_t i = 0; i < meshes.size(); ++i) {
+    if (meshes[i].triangles.empty()) { ++out.skipped; continue; }
+    out.bodies.push_back(std::move(meshes[i]));
+    all.Add(boxes[i]);
   }
   if (all.IsVoid()) return out;
   // Lane wallsafe1: walls that stop at the eaves' height leave the gable's triangle, and a 片流れ's ends and high side, open under the

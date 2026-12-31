@@ -5,12 +5,14 @@
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <iomanip>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <sstream>
 
+#include "CheckMemo.h"  // lane calcspeed1
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionRoofParts.h"
@@ -71,6 +73,7 @@ Result<std::string> takeOff(const doc::Document& d, const std::string& text) {
   return d.kept<Result<std::string>>("take_off:" + text, [&] { return takeOffMade(d, text); });
 }
 static Result<std::string> takeOffMade(const doc::Document& d, const std::string& text) {
+  const checkmemo::Pass pass;  // lane calcspeed1
   try {
     const auto options = json::parse(text);
     if (!options.is_object()) throw std::runtime_error("take_off options must be an object");
@@ -216,7 +219,11 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
         TopTools_IndexedMapOfShape solids;
         TopExp::MapShapes(d.worldShape(o), TopAbs_SOLID, solids);
         double volume = 0;
-        for (int i = 1; i <= solids.Extent(); ++i) volume += std::abs(geom::volume(solids(i))) / 1e9;
+        for (int i = 1; i <= solids.Extent(); ++i) {
+          // Lane calcspeed1: kept by the solid's content and placement (CheckMemo.h): after an edit only what changed is measured.
+          const TopoDS_Shape& solid = solids(i);
+          volume += std::abs(checkmemo::remember("volume", checkmemo::shapeKey(solid), std::function<double()>([&] { return geom::volume(solid); }))) / 1e9;
+        }
         if (std::isfinite(volume) && volume > 0) {
           part["net_volume_m3"] = volume;
           netTotal += volume;

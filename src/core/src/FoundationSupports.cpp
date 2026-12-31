@@ -1,4 +1,6 @@
 #include "CheckMemo.h"  // lane bwspeed
+#include "SideBySide.h"  // lane calcspeed1
+#include <BRepBuilderAPI_Copy.hxx>
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FrameLine.h"  // lane outerface1
@@ -245,6 +247,57 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
     }
     int tested=0;bool exhausted=false;
     std::map<std::size_t,json> cache;
+    // Whether, and how far over `target`'s top, `own`'s base may stand on it.
+    const auto gapOver=[&](std::size_t index,std::size_t i) -> std::optional<double> {
+      const auto& own=members[index];const auto& target=members[i];
+      if(i==index || !target.reason.empty()) return {};
+      if(!(target.rc || (own.role!="sill" && target.role=="sill"))) return {};
+      if(own.steel && !target.rc) return {};  // a steel floor post stands on the concrete
+      // An object wholly above the base cannot support that base. In
+      // particular a short floor post below a sill must use the concrete
+      // underneath it, not the sill which the post itself carries.
+      if(target.low>own.low+tolerance) return {};
+      const double gap=own.low-target.high;
+      // Lane houses3 (家 D-6): a steel floor post as far down as its product reaches and past it (a deep mat: 1,275 mm under
+      // the post's mark, in the product's 1,050-1,400, was "no support"), so one out of its range is told so.
+      const double down=own.steel && !opt.contains("search_depth_mm") ? std::max(depth,own.adjustMax+1000.0) : depth;
+      if(gap < -depth || gap>down || !xyOverlap(own.bounds,target.bounds)) return {};
+      return gap;
+    };
+    // `beside`: asked in a thread beside others that may hold the same faces: worked out on copies of its own.
+    const auto areasOf=[](const Member& own,const Member& target,double gap,bool beside) {
+      const auto alone=[&](const TopoDS_Shape& shape) {return beside && !shape.IsNull() ? BRepBuilderAPI_Copy(shape,true,false).Shape() : shape;};
+      // Lane bwspeed: the areas kept by the faces' content and placement and the gap (CheckMemo.h).
+      std::string key;
+      if(checkmemo::enabled()) {
+        const auto a=checkmemo::shapeKey(own.bottom),b=checkmemo::shapeKey(target.top);
+        if(!a.empty() && !b.empty()) key=a+"|"+b+"|"+checkmemo::shapeKey(target.passageTop)+"|"+checkmemo::bits({gap});
+      }
+      return checkmemo::remember("support_top",key,std::function<checkmemo::Shared()>([&] {
+        checkmemo::Shared out;
+        gp_Trsf shift;shift.SetTranslation(gp_Vec(0,0,gap));
+        const TopoDS_Shape base=alone(own.bottom),top=alone(target.top);
+        const auto aligned=BRepBuilderAPI_Transform(top,shift,true).Shape();
+        TopTools_ListOfShape arguments,tools;arguments.Append(base);tools.Append(aligned);
+        BRepAlgoAPI_Common common;common.SetArguments(arguments);common.SetTools(tools);
+        // These faces share topology with the document. Boolean defaults can add
+        // pcurves to input edges; inspection must leave native B-reps unchanged.
+        common.SetNonDestructive(true);common.Build();
+        if(!common.IsDone()) {out.failed=true;return out;}
+        double overlap=geom::area(common.Shape());
+        // Lane rebarloft: the part of the base over a 人通口 of this stem (the sill spans it).
+        double bridged=0;
+        if(!target.passageTop.IsNull()) {
+          const auto opening=BRepBuilderAPI_Transform(alone(target.passageTop),shift,true).Shape();
+          TopTools_ListOfShape a2,t2;a2.Append(base);t2.Append(opening);
+          BRepAlgoAPI_Common over;over.SetArguments(a2);over.SetTools(t2);over.SetNonDestructive(true);over.Build();
+          if(over.IsDone()) bridged=geom::area(over.Shape());
+          overlap+=bridged;
+        }
+        out.volume=overlap;out.extra=bridged;
+        return out;
+      }));
+    };
     const auto inspect=[&](std::size_t index) {
       const auto& own=members[index];json row=reference(own);
       row["verified"]=false;row["candidates"]=json::array();row["bottom_z"]=nullptr;
@@ -257,49 +310,11 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
       }
       double nearest=1e300;json candidates=json::array();
       for(std::size_t i=0;i<members.size();++i) {
-        const auto& target=members[i];if(i==index || !target.reason.empty()) continue;
-        if(!(target.rc || (own.role!="sill" && target.role=="sill"))) continue;
-        if(own.steel && !target.rc) continue;  // a steel floor post stands on the concrete
-        // An object wholly above the base cannot support that base. In
-        // particular a short floor post below a sill must use the concrete
-        // underneath it, not the sill which the post itself carries.
-        if(target.low>own.low+tolerance) continue;
-        const double gap=own.low-target.high;
-        // Lane houses3 (家 D-6): a steel floor post as far down as its product reaches and past it (a deep mat: 1,275 mm under
-        // the post's mark, in the product's 1,050-1,400, was "no support"), so one out of its range is told so.
-        const double down=own.steel && !opt.contains("search_depth_mm") ? std::max(depth,own.adjustMax+1000.0) : depth;
-        if(gap < -depth || gap>down || !xyOverlap(own.bounds,target.bounds)) continue;
+        const auto& target=members[i];const auto over=gapOver(index,i);if(!over) continue;
+        const double gap=*over;
         if(tested>=budget) {exhausted=true;row["reason"]="形状比較の上限に達しました。対象を絞って再確認します";return row;}
         ++tested;
-        // Lane bwspeed: the areas kept by the faces' content and placement and the gap (CheckMemo.h).
-        std::string key;
-        if(checkmemo::enabled()) {
-          const auto a=checkmemo::shapeKey(own.bottom),b=checkmemo::shapeKey(target.top);
-          if(!a.empty() && !b.empty()) key=a+"|"+b+"|"+checkmemo::shapeKey(target.passageTop)+"|"+checkmemo::bits({gap});
-        }
-        const auto areas=checkmemo::remember("support_top",key,std::function<checkmemo::Shared()>([&] {
-          checkmemo::Shared out;
-          gp_Trsf shift;shift.SetTranslation(gp_Vec(0,0,gap));
-          const auto aligned=BRepBuilderAPI_Transform(target.top,shift,true).Shape();
-          TopTools_ListOfShape arguments,tools;arguments.Append(own.bottom);tools.Append(aligned);
-          BRepAlgoAPI_Common common;common.SetArguments(arguments);common.SetTools(tools);
-          // These faces share topology with the document. Boolean defaults can add
-          // pcurves to input edges; inspection must leave native B-reps unchanged.
-          common.SetNonDestructive(true);common.Build();
-          if(!common.IsDone()) {out.failed=true;return out;}
-          double overlap=geom::area(common.Shape());
-          // Lane rebarloft: the part of the base over a 人通口 of this stem (the sill spans it).
-          double bridged=0;
-          if(!target.passageTop.IsNull()) {
-            const auto opening=BRepBuilderAPI_Transform(target.passageTop,shift,true).Shape();
-            TopTools_ListOfShape a2,t2;a2.Append(own.bottom);t2.Append(opening);
-            BRepAlgoAPI_Common over;over.SetArguments(a2);over.SetTools(t2);over.SetNonDestructive(true);over.Build();
-            if(over.IsDone()) bridged=geom::area(over.Shape());
-            overlap+=bridged;
-          }
-          out.volume=overlap;out.extra=bridged;
-          return out;
-        }));
+        const auto areas=areasOf(own,target,gap,false);
         if(areas.failed) {row["reason"]="下面と支持面の交差を計算できません";return row;}
         double overlap=areas.volume;
         const double bridged=areas.extra;
@@ -347,6 +362,23 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
       }
       return row;
     };
+    // Lane calcspeed1: the areas asked for below, worked out beforehand a few pairs at a time into the memo (the same questions, by
+    // shapes and numbers alone: no thread reads the document).
+    if(checkmemo::enabled()) {
+      std::vector<std::pair<std::size_t,std::size_t>> pairs;
+      for(std::size_t index=0;index<members.size();++index) {
+        const auto& own=members[index];
+        if(!own.reason.empty() || !subjectRole(own.role)) continue;
+        if((own.role=="column" || own.role=="through_column") && sillTop>-1e299 && own.low>sillTop+depth) continue;  // (an upper storey's)
+        if(own.role!="sill" && std::find(subjects.begin(),subjects.end(),index)==subjects.end()) continue;
+        for(std::size_t i=0;i<members.size() && pairs.size()<static_cast<std::size_t>(budget);++i)
+          if(gapOver(index,i)) pairs.emplace_back(index,i);
+      }
+      sideBySide(pairs.size(),[&](std::size_t k) {
+        const auto& own=members[pairs[k].first];const auto& target=members[pairs[k].second];
+        areasOf(own,target,own.low-target.high,true);
+      });
+    }
     // Compute sills first so a column can refer to their independent concrete support diagnostics.
     for(std::size_t i=0;i<members.size();++i) if(members[i].role=="sill") cache[i]=inspect(i);
     // Lane supports2 (docs/lanes/supports2.md): an upper storey's column: what its foot stands on, down to the

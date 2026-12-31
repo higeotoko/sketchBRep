@@ -102,6 +102,7 @@ add_executable(sbr_core_tests
   test_lowerfix1.cpp  # docs/lanes/lowerfix1.md
   test_houses6fix.cpp  # docs/lanes/houses6fix.md
   test_bwspeed.cpp  # docs/lanes/bwspeed.md
+  test_calcspeed1.cpp  # docs/lanes/calcspeed1.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
   test_wallframe2.cpp  # docs/lanes/wallframe2.md (M-6 の残り)
   test_framefix.cpp  # docs/lanes/framefix.md (docs/453 D-1〜D-4)

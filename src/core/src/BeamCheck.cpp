@@ -27,6 +27,8 @@
 #include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
 
+#include "CheckMemo.h"  // lane calcspeed1
+#include "FlatSolid.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionRoofFit.h"
@@ -1577,6 +1579,7 @@ std::vector<BeamSpanForces> beamSpanForces(const Document& document, const std::
   return out;
 }
 static std::string beamChecksMade(const Document& document, const std::optional<BeamSnow>& snow, std::vector<BeamSpanForces>* out, BeamWork* kept) {
+  const construction::checkmemo::Pass pass;  // lane calcspeed1
   const std::string snowWords = snowNotCounted(document);  // lane houses6b (C-3)
   const std::string notice = (snowWords.empty() ? std::string() : snowWords + "\n") + "参考値です（構造計算書ではありません）。横架材を、柱・束・下の梁で支えられた間ごとに単純に支えた形で、長期（固定荷重＋積載荷重）だけを見ています";
   json assumptions = json::array({
@@ -2088,13 +2091,21 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     }
     const auto place = [&](double x, double y) { return (x - h.box.cx()) * ux + (y - h.box.cy()) * uy; };
     const auto beside = [&](double x, double y) { return std::abs((x - h.box.cx()) * uy - (y - h.box.cy()) * ux); };
+    const auto flatRafter = construction::FlatSolids::of(h.shape);  // lane calcspeed1
     const auto meets = [&](const TopoDS_Shape& other) {
-      try {
-        BRepExtrema_DistShapeShape apart(other, h.shape);
-        return apart.IsDone() && apart.Value() <= 30;
-      } catch (const Standard_Failure&) {
-        return false;
-      }
+      // Lane calcspeed1: clear of each other by more than that on one side of a face: no need of the distance. The rest is kept by the two
+      // shapes' content and placement (CheckMemo.h).
+      if (flatRafter)
+        if (const auto flat = construction::FlatSolids::of(other); flat && flatRafter->clearOf(*flat, 30)) return false;
+      const std::string a = construction::checkmemo::shapeKey(other), b = construction::checkmemo::shapeKey(h.shape);
+      return construction::checkmemo::remember("rafter_meets", a.empty() || b.empty() ? std::string() : a + b, std::function<bool()>([&] {
+        try {
+          BRepExtrema_DistShapeShape apart(other, h.shape);
+          return apart.IsDone() && apart.Value() <= 30;
+        } catch (const Standard_Failure&) {
+          return false;
+        }
+      }));
     };
     const auto hangs = [&](int q, double at) {  // that run is held by a rafter there
       if (q < 0) return false;

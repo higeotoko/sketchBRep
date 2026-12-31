@@ -1,6 +1,9 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perf5: the workers
 #include "DrawTogether.h"  // lane drawspeed1
+#include "SideBySide.h"  // lane calcspeed1
+#include <mutex>
+#include <unordered_map>
 #include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
@@ -5159,6 +5162,42 @@ std::optional<std::string> heightAnswerIn(const std::string& answer, HeightMeasu
   return failure;
 }
 
+// Lane calcspeed1 (docs/lanes/calcspeed1.md): a job holds all its answer is worked out of (the part's, the limits' and the site's bytes),
+// so the answer is kept by the job itself: after an edit only the parts that changed are cut again. Without workers a few at a time.
+std::vector<std::string> heightAnswers(draw::detail::WorkerPool* workers, std::vector<std::string> jobs) {
+  static std::mutex lock;
+  static std::unordered_map<std::string, std::string> kept;
+  static std::size_t held = 0;
+  constexpr std::size_t kMaxBytes = 64u << 20;  // past them forgotten and filled again
+  std::vector<std::string> answers(jobs.size()), left;
+  std::vector<std::size_t> places;
+  {
+    const std::lock_guard<std::mutex> guard(lock);
+    for (std::size_t k = 0; k < jobs.size(); ++k) {
+      if (const auto it = kept.find(jobs[k]); it != kept.end())
+        answers[k] = it->second;
+      else
+        places.push_back(k), left.push_back(jobs[k]);
+    }
+  }
+  std::vector<std::string> made;
+  if (workers) {
+    made = draw::detail::workedOutAll(workers, std::move(left));
+  } else {
+    made.resize(left.size());
+    construction::sideBySide(left.size(), [&](std::size_t n) { made[n] = draw::detail::workedOut(left[n]); });
+  }
+  const std::lock_guard<std::mutex> guard(lock);
+  for (std::size_t n = 0; n < places.size(); ++n) {
+    answers[places[n]] = made[n];
+    if (made[n].empty()) continue;  // not worked out: asked again the next time
+    if (held > kMaxBytes) kept.clear(), held = 0;
+    held += jobs[places[n]].size() + made[n].size();
+    kept.emplace(std::move(jobs[places[n]]), std::move(made[n]));
+  }
+  return answers;
+}
+
 Result<std::vector<HeightMeasurement>> measureHeightParts(
     const Document& document, const std::vector<ObjectId>& ids, const std::vector<HeightPatch>& patches,
     const TopoDS_Face& siteFootprint = {}) {
@@ -5198,7 +5237,7 @@ Result<std::vector<HeightMeasurement>> measureHeightParts(
       rows.push_back({id, object->name, std::nullopt, std::nullopt, false, false});
     }
     draw::memo::Store* const store = draw::memo::current();
-    const auto answers = draw::detail::workedOutAll(store ? draw::detail::workersOf(*store) : nullptr, std::move(jobs));
+    const auto answers = heightAnswers(store ? draw::detail::workersOf(*store) : nullptr, std::move(jobs));
     for (std::size_t k = 0; k < rows.size(); ++k) {
       const auto failed = heightAnswerIn(answers[k], rows[k]);
       if (!failed) return R::failure("高さの制限面と部材を照合できません");
