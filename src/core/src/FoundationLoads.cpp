@@ -2,6 +2,7 @@
 // (第1条の3 表二（一）: 「支持地盤の種別及び位置」「基礎の底部に作用する荷重の数値及びその算出方法」「木ぐい及び常水面の位置」; 表二（十七）, the 指定建築材料 of
 // 法第37条: the kind, the part and 「品質が適合する日本産業規格又は日本農林規格及び当該規格に適合することを証する事項」). The load is the contact pressure's
 // (GroundStress.h), said 未入力 with what is missing when the weights are not given: nothing is put in for them.
+#include <set>
 #include <algorithm>
 #include <string>
 
@@ -29,6 +30,7 @@ std::string standardIn(const std::string& words, const std::string& number) {
 void addDesignatedMaterialRows(const Document& document, std::vector<FoundationRow>& rows) {
   const std::string part = "指定建築材料（法第37条）", exempt = "特例により添付不要（令第10条第3号・第4号）";
   const bool notAttached = attachmentExemption(document).state == "適用";
+  std::set<std::string> said;  // docs/lanes/codereview18.md: every foundation's bars; the same words once
   for (const Object& o : document.objects()) {
     const auto stored = o.attributes.find("foundation_plan");
     if (stored == o.attributes.end()) continue;
@@ -38,8 +40,10 @@ void addDesignatedMaterialRows(const Document& document, std::vector<FoundationR
     if (!bars.is_object() || bars.empty()) continue;  // (the sheet says already that the bars are not given)
     const std::string grade = bars.value("grade", std::string()), source = bars.value("source", std::string());
     const auto row = [&](const std::string& material, const std::string& standard, const char* example) {
+      if (!said.insert(material + "|" + standard).second) return;
+      const std::string where = said.insert("*" + material).second ? "基礎の" : "基礎（" + o.name + "）の";
       const std::string missing = notAttached ? exempt : std::string("適合する日本産業規格 未入力（基礎の配筋の「資料」に書く。例「") + example + "」）";
-      rows.push_back({part, "基礎の" + material, standard.empty() ? missing : "適合する規格 " + standard,
+      rows.push_back({part, where + material, standard.empty() ? missing : "適合する規格 " + standard,
                       "規則第1条の3 表二（十七）：種別・使う部分・適合する JIS と、それを証する事項",
                       !standard.empty() ? "入力済み" : notAttached ? "対象外" : "未入力"});
     };
@@ -47,7 +51,6 @@ void addDesignatedMaterialRows(const Document& document, std::vector<FoundationR
     const std::string bar = standardIn(grade, "JIS G");
     row("鉄筋" + (grade.empty() ? std::string() : " " + grade), bar.empty() ? standardIn(source, "JIS G") : bar,
         "JIS G 3112");
-    return;  // one foundation's bars stand for the house's (the rows of each plan's figures are above)
   }
 }
 }  // namespace

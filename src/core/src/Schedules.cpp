@@ -5970,6 +5970,9 @@ Result<HeightLimitEvidence> heightLimitEvidence(
     evidence.tables.push_back(std::move(stations));
 
     constexpr std::size_t rowsPerSheet = 22;
+    std::vector<ObjectId> comparedIds;
+    for (const auto& row : comparison.rows) comparedIds.push_back(row.id);
+    const std::string hidden = hiddenHeightNote(document, comparedIds);  // docs/lanes/codereview18.md
     for (std::size_t start = 0; start < comparison.rows.size(); start += rowsPerSheet) {
       draw::Table partsTable;
       partsTable.title = "高さ制限 部材照合表";
@@ -5983,6 +5986,7 @@ Result<HeightLimitEvidence> heightLimitEvidence(
       }
       partsTable.notes = {"部材表の値は部材全体の照合。H-H断面の測点の差は高さ制限計算表。法規適合は未評価。"};
       if (comparison.approximate) partsTable.notes.push_back("隣地斜線を含む近似面で算定。");
+      if (!hidden.empty()) partsTable.notes.push_back(hidden);
       evidence.tables.push_back(std::move(partsTable));
     }
     auto basis = combinedHeightBasis(document, study, true);

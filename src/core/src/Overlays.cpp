@@ -414,6 +414,7 @@ void heightOverlay(const Document& d, Overlay& out) {
     if (k->second == "wall" || k->second == "roof" || k->second == "balcony" || k->second == "canopy" || k->second == "baywindow")
       parts.push_back(o.id);
   }
+  if (std::string hidden = hiddenHeightNote(d); !hidden.empty()) out.notes.push_back(std::move(hidden));  // docs/lanes/codereview18.md
   if (parts.empty()) return;
   const auto compared = compareCombinedHeight(d, *study, parts);
   if (!compared) {
