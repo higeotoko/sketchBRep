@@ -300,6 +300,25 @@ Result<TopoDS_Shape> prism(const std::vector<V2>& outline, double z0, double z1)
   return solid.Shape();
 }
 
+// Lane stairrail1: the part of the walking line a tread is on (its middle's nearest). Where two flights touch, a corner between
+// them is as near to both; the tread's own is meant (the upper flight's inner rail stood over the lower one).
+V2 middleOf(const Tread& t) {
+  V2 c{0, 0};
+  for (const V2& p : t.outline) c = c + p * (1.0 / static_cast<double>(t.outline.size()));
+  return c;
+}
+std::size_t partOf(const std::vector<V2>& pts, const Tread& t) {
+  const V2 c = middleOf(t);
+  std::size_t own = 1;
+  double gap = 1e300;
+  for (std::size_t i = 1; i < pts.size(); ++i) {
+    const V2 d = pts[i] - pts[i - 1];
+    const double k = std::clamp((c - pts[i - 1]).dot(d) / d.dot(d), 0.0, 1.0), g = (c - (pts[i - 1] + d * k)).length();
+    if (g < gap - 1e-6) gap = g, own = i;
+  }
+  return own;
+}
+
 // The axis of a handrail on `side` (+1 left, -1 right, looking up): over the front corner of
 // each tread on that side, `inset` in, `height` above the tread; then over the top edge.
 std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side, double inset) {
@@ -313,7 +332,7 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side, d
     double station;
     V2 at, dir;
   };
-  auto nearest = [&](const V2& q) {
+  auto nearest = [&](const V2& q, std::size_t own = 0) {
     Near best{0, pts.front(), V2{1, 0}};
     double gap = 1e300, s0 = 0;
     for (std::size_t i = 1; i < pts.size(); ++i) {
@@ -322,7 +341,8 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side, d
       const double t = std::clamp((q - pts[i - 1]).dot(d) / (len * len), 0.0, 1.0);
       const V2 on = pts[i - 1] + d * t;
       const double g = (q - on).length();
-      if (g < gap - 1e-9) gap = g, best = {s0 + t * len, on, d * (1.0 / len)};
+      // As near to its own part: that one, unless the two meet there (outside a corner the first is meant, as ever).
+      if (g < gap - 1e-9 || (i == own && g < gap + 1e-6 && (on - best.at).length() > 1.0)) gap = std::min(g, gap), best = {s0 + t * len, on, d * (1.0 / len)};
       s0 += len;
     }
     return best;
@@ -335,7 +355,10 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side, d
     V2 at, corner;
   };
   std::vector<Turn> turns;
-  std::vector<std::pair<V2, V2>> insides;  // lane stairrail1: a rail with a newel at an inside corner meets there (the edges' corner, the rail's)
+  struct Inside {
+    V2 edge, corner, at;
+  };
+  std::vector<Inside> insides;  // lane stairrail1: a rail with a newel at an inside corner meets there (the edges' corner, the rail's)
   if (spec.shape != "spiral") {
     double s = 0;
     for (std::size_t i = 1; i + 1 < pts.size(); ++i) {
@@ -344,9 +367,9 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side, d
       s += a;
       const V2 d0 = in * (1.0 / a), d1 = on * (1.0 / b);
       const double bend = d0.x * d1.y - d0.y * d1.x, facing = 1.0 + d0.dot(d1);
-      if (bend * side > 0.2 && hasPosts(spec, side) && facing > 0.05) {
+      if (bend * side > 0.2 && facing > 0.05) {
         const V2 way = V2{-d0.y, d0.x} + V2{-d1.y, d1.x};
-        insides.push_back({pts[i] + way * (side * spec.width / 2 / facing), pts[i] + way * (side * (spec.width / 2 - inset) / facing)});
+        insides.push_back({pts[i] + way * (side * spec.width / 2 / facing), pts[i] + way * (side * (spec.width / 2 - inset) / facing), pts[i]});
       }
       if (bend * side > -0.2 || facing < 0.05) continue;
       const V2 out = (V2{-d0.y, d0.x} + V2{-d1.y, d1.x}) * (side * (spec.width / 2 - inset) / facing);
@@ -380,20 +403,35 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side, d
     // The corner on that side nearest the foot.
     std::optional<V2> corner;
     double first = 1e300;
+    const std::size_t own = partOf(pts, t);
+    const V2 c0 = middleOf(t);
     for (const V2& c : t.outline) {
-      const Near n = nearest(c);
+      const Near n = nearest(c, own);
       const V2 left{-n.dir.y, n.dir.x};
       if ((c - n.at).dot(left) * side < spec.width / 2 - 1.0) continue;
       if (n.station < first - 1e-6) first = n.station, corner = c;
     }
+    if (!corner && t.kind == "landing")  // a landing two touching flights share: round their one corner, by both of the line's
+      for (std::size_t i = 1; i < insides.size(); ++i)
+        if ((insides[i].edge - insides[i - 1].edge).length() < 1.0 && (c0 - (insides[i].at + insides[i - 1].at) * 0.5).length() < spec.width / 2)
+          for (const V2& q : {insides[i - 1].corner, insides[i].corner}) {
+            axis.emplace_back(q.x, q.y, spec.base + l.riser * t.step + spec.handrailHeight);
+            stations.push_back(nearest(insides[i - 1].at).station);
+          }
     if (!corner) continue;
-    const Near n = nearest(*corner);
+    const Near n = nearest(*corner, own);
     const V2 left{-n.dir.y, n.dir.x};
     V2 in = *corner - left * (side * inset);
     for (std::size_t k = 0; k < turns.size(); ++k)
       if ((n.at - turns[k].at).length() < 1.0 && (*corner - turns[k].corner).length() < std::max(2.0 * std::abs(inset), 2.0)) in = turns[k].corner, atTurn[k] = true;
-    for (const auto& [edge, corner1] : insides)
-      if ((*corner - edge).length() < 1.0) in = corner1;
+    std::vector<const Inside*> meets;
+    for (const Inside& i : insides)
+      if ((*corner - i.edge).length() < 1.0) meets.push_back(&i);
+    if (meets.size() > 1 && t.kind != "tread") {  // back beside itself: one corner of the edges for both of the walking line's
+      in = (c0 - meets.front()->at).length() <= (c0 - meets.back()->at).length() ? meets.front()->corner : meets.back()->corner;
+    } else if (meets.size() == 1 && hasPosts(spec, side)) {
+      in = meets.front()->corner;
+    }
     axis.emplace_back(in.x, in.y, spec.base + l.riser * t.step + spec.handrailHeight);
     stations.push_back(n.station);
   }
@@ -433,7 +471,7 @@ std::vector<Run> sideRuns(const StairSpec& spec, const Layout& l, int side) {
   }
   // On that side: at least half the width out from the walking line (its nearest part), and
   // how far along the line it is.
-  auto onSide = [&](const V2& q, double& station) {
+  auto onSide = [&](const V2& q, double& station, std::size_t own) {
     double gap = 1e300, s0 = 0, lateral = 0;
     for (std::size_t i = 1; i < pts.size(); ++i) {
       const V2 d = pts[i] - pts[i - 1];
@@ -447,8 +485,9 @@ std::vector<Run> sideRuns(const StairSpec& spec, const Layout& l, int side) {
         gap = g;
         station = s0 + t * len;
         lateral = off;
-      } else if (g < gap + 1e-6 && off * side > lateral * side) {
-        lateral = off;  // lane stairrail1: outside a turn, past its corner: on the next part's side (a winder's board stopped there)
+      } else if (g < gap + 1e-6) {
+        if (i == own) station = s0 + t * len;
+        if (off * side > lateral * side) lateral = off;  // lane stairrail1: outside a turn, past its corner: on the next part's side (a winder's board stopped there)
       }
       s0 += len;
     }
@@ -459,7 +498,8 @@ std::vector<Run> sideRuns(const StairSpec& spec, const Layout& l, int side) {
     const std::size_t n = t.outline.size();
     std::vector<bool> in(n);
     std::vector<double> station(n);
-    for (std::size_t i = 0; i < n; ++i) in[i] = onSide(t.outline[i], station[i]);
+    const std::size_t own = partOf(pts, t);
+    for (std::size_t i = 0; i < n; ++i) in[i] = onSide(t.outline[i], station[i], own);
     // Start after a point not on that side: the run is contiguous (the treads are convex).
     std::size_t start = n;
     for (std::size_t i = 0; i < n; ++i)
@@ -697,13 +737,17 @@ Status railPosts(const StairSpec& spec, const Layout& l, int side, double inset,
     return Status::success();
   };
   if (from == 1) {
+    // Within the stair's own foot (half of it before the first riser stood in a post or a wall's end there: example K).
     const Edge& f = edges.front();
-    if (const Status s = newel("foot", f.a - f.o * inset, f.e, spec.base, 1); !s) return s;
+    const gp_Pnt a = axis.front(), b = axis[1];
+    const double run = std::hypot(b.X() - a.X(), b.Y() - a.Y());
+    if (run > half + 1.0) axis.front() = gp_Pnt(a.XYZ() + (b.XYZ() - a.XYZ()) * (half / run));
+    if (const Status s = newel("foot", f.a + f.e * half - f.o * inset, f.e, spec.base, 1); !s) return s;
   }
   for (std::size_t i = 0; i + 1 < edges.size(); ++i) {
     const Edge &a = edges[i], &b = edges[i + 1];
     if (a.step < from || b.step > to || a.e.dot(b.e) > 0.9 || (b.a - a.b).length() > 1.0) continue;
-    if (const Status s = newel("turn", a.b - (a.o + b.o) * inset, b.e, spec.base, b.step); !s) return s;
+    if (const Status s = newel("turn", a.e.dot(b.e) < -0.9 ? a.b + a.e * inset : a.b - (a.o + b.o) * inset, b.e, spec.base, b.step); !s) return s;
   }
   if (to == last) {
     const Edge& e = edges.back();
@@ -725,7 +769,7 @@ Status railPosts(const StairSpec& spec, const Layout& l, int side, double inset,
     for (int k = 0; k < n; ++k) {
       const double s = g.len * (k + 0.5) / n;
       const V2 c = g.a + g.e * s - g.o * inset;
-      if (std::any_of(centres.begin(), centres.end(), [&](const V2& q) { return (q - c).length() < half + small + 5.0; })) continue;
+      if (std::any_of(centres.begin(), centres.end(), [&](const V2& q) { return (q - c).length() < half + small + 20.0; })) continue;  // the newel does for it
       const V2 p0 = c - g.e * small, p1 = c + g.e * small;
       const auto z0 = railAt(p0), z1 = railAt(p1);
       if (!z0 || !z1) continue;

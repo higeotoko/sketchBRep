@@ -1,5 +1,9 @@
 // Lane stairrail1 (docs/lanes/stairrail1.md): side boards inside the stair's width with the clear width read less them, newels and
 // balusters where there is no wall, and the details, the check and the notes all of the stair's own one shape.
+#include <BRepAdaptor_Surface.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <gp_Cylinder.hxx>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -14,6 +18,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/SiteFit.h"
 #include "sbr/doc/StairWork.h"
 #include "sbr/geom/Measure.h"
@@ -144,7 +149,7 @@ TEST(StairRail1Shape, NewelsAndBalustersStandUnderTheRail) {
       EXPECT_TRUE(p.left);
       EXPECT_NEAR(p.at.Y(), 390 - made->railInset[0], 1e-6) << "in the rail's line";
       const double rail = 850 + 2900.0 / 15 + (2900.0 / 15) / 210 * p.at.X();
-      if (p.kind == "foot") { EXPECT_NEAR(p.at.X(), 0, 1e-6); EXPECT_NEAR(p.at.Z(), 0, 1e-6); EXPECT_GT(p.top, rail + 17.5); }
+      if (p.kind == "foot") { EXPECT_NEAR(p.at.X(), 45, 1e-6) << "within the foot"; EXPECT_NEAR(p.at.Z(), 0, 1e-6); EXPECT_GT(p.top, rail + 17.5); }
       if (p.kind == "top") { EXPECT_NEAR(p.at.X(), 2940 - 45, 1e-6); EXPECT_LT(p.at.Z(), 2900 - 200); EXPECT_GT(p.top, rail + 17.5); }
       if (p.kind != "baluster") continue;
       ++small;
@@ -157,6 +162,7 @@ TEST(StairRail1Shape, NewelsAndBalustersStandUnderTheRail) {
     EXPECT_NEAR(made->clearWidth, board == "inside" ? 720 : 780, 1e-6) << board << ": the posts are 100 in at the most";
     const auto b = geom::exactBounds(made->solid);
     if (board != "side") EXPECT_NEAR(b.CornerMax().Y(), 390, 1e-3) << board;
+    EXPECT_GT(b.CornerMin().X(), -1e-3) << board << ": nothing before the first riser";
   }
   // A wider newel than 10 cm is taken off the width for what is over that.
   s.stringer = "none", s.newelSize = 120;
@@ -205,6 +211,64 @@ TEST(StairRail1Shape, TurnsHaveTheirNewels) {
       }
 }
 
+// The rail on the outside of a turn keeps to the two edges: its bars never cut across the winders.
+TEST(StairRail1Shape, TheOutsideRailKeepsToTheEdges) {
+  for (const int turn : {1, 2, 3})
+    for (const bool posts : {false, true}) {
+      StairSpec s;
+      s.path = {gp_Pnt(390, 0, 0), gp_Pnt(390, 590, 0), gp_Pnt(2925, 590, 0)};  // one step, then right (example F)
+      s.rise = 2900, s.width = 780, s.turns = {turn}, s.handrail = "both", s.newelSize = 90;
+      if (posts) s.balusters = "right";
+      const auto made = geom::makeStair(s);
+      ASSERT_TRUE(made) << turn << posts << made.error();
+      const double in = made->railInset[0];
+      int bars = 0;
+      for (TopExp_Explorer e(made->solid, TopAbs_FACE); e.More(); e.Next()) {
+        const BRepAdaptor_Surface face(TopoDS::Face(e.Current()));
+        if (face.GetType() != GeomAbs_Cylinder) continue;
+        for (const double v : {face.FirstVParameter(), face.LastVParameter()}) {
+          const gp_Pnt p = face.Cylinder().Location().Translated(gp_Vec(face.Cylinder().Axis().Direction()) * v);
+          const double left = p.X(), back = 980 - p.Y();  // off the outside edges
+          const bool inner = left > 780 - in - 60 && back > 780 - in - 60;
+          if (inner) continue;
+          ++bars;
+          const gp_Dir way = face.Cylinder().Axis().Direction();
+          const bool alongY = std::abs(way.Y()) > std::abs(way.X());
+          EXPECT_NEAR(alongY ? left : back, in, 1.0) << turn << posts << ": " << p.X() << ", " << p.Y();
+          EXPECT_LT(std::min(std::abs(way.X()), std::abs(way.Y())), 1e-3) << turn << posts;
+        }
+      }
+      EXPECT_GE(bars, 4) << turn << posts;
+    }
+}
+
+// Two flights that touch (example K): the inner rail of the upper one is over its own treads (it stood over the lower ones'), one
+// newel at the well's end, a baluster on each tread of both.
+TEST(StairRail1Shape, FlightsThatTouchHaveTheirOwnRails) {
+  for (const int turn : {1, 2, 3}) {
+    StairSpec s;
+    s.path = {gp_Pnt(1300, 0, 0), gp_Pnt(1300, 2210, 0), gp_Pnt(520, 2210, 0), gp_Pnt(520, 0, 0)};  // up +y, then back on its left
+    s.rise = 2900, s.width = 780, s.turns = {turn}, s.newelSize = 90;
+    s.handrail = s.balusters = "left";
+    const auto made = geom::makeStair(s);
+    ASSERT_TRUE(made) << turn << " " << made.error();
+    EXPECT_EQ(made->newels, 3) << turn;
+    int lower = 0, upper = 0;
+    for (const auto& p : made->posts) {
+      if (p.kind == "turn") {
+        EXPECT_NEAR(p.at.X(), 910, 1e-6) << turn;
+        EXPECT_NEAR(p.at.Y(), 1820 + made->railInset[0], 1e-6) << turn;
+      }
+      if (p.kind != "baluster") continue;
+      const bool up = p.at.Z() > 1450;
+      (up ? upper : lower)++;
+      EXPECT_NEAR(p.at.X(), up ? 910 - made->railInset[0] : 910 + made->railInset[0], 1e-6) << turn << " " << p.tread;
+    }
+    EXPECT_GT(lower, 3) << turn;
+    EXPECT_GT(upper, 3) << turn;
+  }
+}
+
 // The outside board of a turn goes all round it (with three winders it stopped at the corner).
 TEST(StairRail1Shape, TheOutsideBoardGoesAllRoundTheWinders) {
   StairSpec s;
@@ -241,9 +305,12 @@ TEST_F(StairRail1, OnlyWhereThereIsNoWall) {
   EXPECT_EQ(info.at("handrail"), "both");
   EXPECT_EQ(info.at("baluster_treads").at("left"), json({0, last}));
   EXPECT_EQ(info.at("newel_count"), 1);
-  EXPECT_EQ(info.at("baluster_count"), last);
+  EXPECT_EQ(info.at("baluster_count"), last - 1);  // the newel stands on the first
   EXPECT_NEAR(info.at("clear_width").get<double>(), 780, 1e-6);
   EXPECT_TRUE(info.at("sides")[0].at("rail_not_held").empty());
+  // How 令第23条第3項 was read is said once under the plan.
+  const auto notes = doc::planSheetNotes(m.document(), 0);
+  EXPECT_EQ(std::count_if(notes.begin(), notes.end(), [](const std::string& n) { return has(n, "有効幅 780 mm") && has(n, "親柱・手すり子も手すり等とした"); }), 1);
   EXPECT_TRUE(loose().empty());
   // Kept in the file; the other hand when mirrored.
   const std::string path = testing::TempDir() + "stairrail1.sbr";
@@ -280,4 +347,21 @@ TEST_F(StairRail1, TheDetailsShowWhatHoldsTheRail) {
   EXPECT_TRUE(has(w, "側板から先の幅 750")) << w;
   const std::string note = doc::stairWorkNote("階段", m.stairInfo(id)->spec);
   EXPECT_TRUE(has(note, "段の幅 780（側板などを引いた有効な幅 750）")) << note;
+}
+
+// One step before the turn (example F): only the newel stands on it, and the section across is cut through the newel.
+TEST_F(StairRail1, OneStepBeforeTheTurnIsCutThroughItsNewel) {
+  ok("set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 2900}}}}});
+  ok("create_wall", {{"points", {{1045, -500}, {1045, 3000}}}, {"thickness", 130}, {"height", 5400}});
+  ok("create_wall", {{"points", {{-900, -455}, {1045, -455}}}, {"thickness", 130}, {"height", 5400}});
+  const std::string id = ok("create_stair", {{"path", {{0, 0}, {590, 0}, {590, 2600}}}, {"width", 780}, {"rise", 2900}, {"risers", 15}, {"turns", {3}}, {"handrail", "both"}}).at("id").get<std::string>();
+  EXPECT_TRUE(has(words("階段の側板と手すり"), "手すりの支えは要確認"));
+  ok("change_stair", {{"id", id}, {"balusters", "open"}, {"newel_size", 90}});
+  const auto spec = m.stairInfo(id)->spec;
+  const auto made = geom::makeStair(spec);
+  ASSERT_TRUE(made) << made.error();
+  EXPECT_FALSE(std::any_of(made->posts.begin(), made->posts.end(), [](const auto& p) { return p.kind == "baluster" && p.tread == 1; }));
+  const std::string w = words("階段の側板と手すり");
+  EXPECT_FALSE(has(w, "手すりの支えは要確認")) << w;
+  EXPECT_TRUE(has(w, "上がり始めの親柱 90 角")) << w;
 }

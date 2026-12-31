@@ -1,0 +1,13 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_k}"}},
+ {"tool": "change_stair", "args": {"id": "847e1806-2397-4c41-b7ad-7e1af7a52701", "newel_size": 90, "balusters": "open"}, "note": "壁の無い所だけに 90 角の親柱と手すり子を立てる。階段の形・幅・段数・踏面は変えない"},
+ {"tool": "stair_info", "args": {"id": "847e1806-2397-4c41-b7ad-7e1af7a52701"}, "stop_on_error": false},
+ {"tool": "check_interference", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_k}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
