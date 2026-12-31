@@ -35,6 +35,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/DetailInputs.h"  // lane partdetail2
+#include "sbr/doc/StairWork.h"     // lane stairrail1
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
@@ -115,6 +116,7 @@
 #include <TopExp_Explorer.hxx>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -505,6 +507,28 @@ void stairArgs(const json& a, geom::StairSpec& s) {
   if (a.contains("riser_thickness")) s.riserThickness = number(a, "riser_thickness");
   if (a.contains("newels")) s.newels = a.at("newels").get<bool>();
   if (a.contains("newel_size")) s.newelSize = number(a, "newel_size");
+  if (a.contains("stringer_inside")) s.stringerInside = text(a, "stringer_inside");  // lane stairrail1
+  if (a.contains("baluster_pitch")) s.balusterPitch = number(a, "baluster_pitch");
+  if (a.contains("baluster_size")) s.balusterSize = number(a, "baluster_size");
+  if (a.contains("balusters") && text(a, "balusters") != "open") {
+    s.balusters = text(a, "balusters");
+    s.balusterTreads = {};
+    if (!a.contains("handrail") && s.balusters != "none" && s.handrail != "both" && s.handrail != s.balusters)
+      s.handrail = s.handrail == "none" ? s.balusters : "both";  // they hold one
+  }
+  if (a.contains("baluster_treads")) {
+    const json& v = a.at("baluster_treads");
+    const auto pair = [](const json& r) {
+      if (!r.is_array() || r.size() != 2 || !r[0].is_number_integer() || !r[1].is_number_integer())
+        throw ApiError("'baluster_treads': {\"left\": [first, last], \"right\": [first, last]} (treads from 1; 0: from the first, to the last)");
+      return std::array<int, 2>{r[0].get<int>(), r[1].get<int>()};
+    };
+    if (v.is_array()) s.balusterTreads = {pair(v), pair(v)};
+    else if (v.is_object()) {
+      if (v.contains("left")) s.balusterTreads[0] = pair(v.at("left"));
+      if (v.contains("right")) s.balusterTreads[1] = pair(v.at("right"));
+    } else pair(v);
+  }
   if (a.contains("nosing")) s.nosing = number(a, "nosing");
   if (a.contains("shape")) s.shape = text(a, "shape");
   if (a.contains("sweep")) s.sweep = number(a, "sweep");
@@ -525,6 +549,7 @@ json stairJson(const doc::StairInfo& r) {
   json path = json::array(), checks = json::array();
   for (const gp_Pnt& p : r.spec.path) path.push_back({p.X(), p.Y()});
   bool allOk = true;
+  const int newels = static_cast<int>(std::count_if(r.posts.begin(), r.posts.end(), [](const geom::StairPost& p) { return p.kind != "baluster"; }));
   // Lane houses4: what is not ok said in words (which size, by how much, what to change): 「ng」 alone did not tell.
   const auto mm = [](double v) {
     char t[32];
@@ -543,7 +568,8 @@ json stairJson(const doc::StairInfo& r) {
     else if (c.item == "riser")
       why.push_back("蹴上が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm を超えます。risers を増やします");
     else if (c.item == "width")
-      why.push_back("幅が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm に足りません");
+      why.push_back("幅が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm に足りません" +
+                    (r.clearWidth < r.spec.width - 0.5 ? "（段の幅 " + mm(r.spec.width) + " mm から、幅の内の側板と、10 cm を超えて出る手すり・親柱を引いた値）" : std::string()));
     else
       why.push_back(c.item + "：" + mm(c.value) + "（限度 " + mm(c.limit) + "）");
   }
@@ -560,7 +586,11 @@ json stairJson(const doc::StairInfo& r) {
               {"thickness", r.spec.thickness}, {"handrail", r.spec.handrail}, {"handrail_height", r.spec.handrailHeight},
               {"stringer", r.spec.stringer}, {"stringer_thickness", r.spec.stringerThickness},
               {"stringer_style", r.spec.stringerStyle}, {"riser_boards", r.spec.riserBoards}, {"riser_thickness", r.spec.riserThickness},
-              {"newels", r.spec.newels}, {"newel_size", r.spec.newelSize}, {"nosing", r.spec.nosing}, {"shape", r.spec.shape}, {"sweep", r.spec.sweep}, {"base_level", r.baseLevel}, {"top_level", r.topLevel},
+              {"newels", r.spec.newels}, {"newel_size", r.spec.newelSize}, {"nosing", r.spec.nosing},
+              {"stringer_inside", r.spec.stringerInside}, {"balusters", r.spec.balusters},
+              {"baluster_treads", {{"left", r.spec.balusterTreads[0]}, {"right", r.spec.balusterTreads[1]}}},
+              {"baluster_pitch", r.spec.balusterPitch}, {"baluster_size", r.spec.balusterSize}, {"clear_width", r.clearWidth},
+              {"newel_count", newels}, {"baluster_count", static_cast<int>(r.posts.size()) - newels}, {"shape", r.spec.shape}, {"sweep", r.spec.sweep}, {"base_level", r.baseLevel}, {"top_level", r.topLevel},
               {"opened_slabs", r.openedSlabs}, {"checks", checks}, {"checks_all_ok", allOk}, {"tread_least", least}, {"why_not_ok", why},
               {"checks_basis",
                "Sizes for a house's own stair (not a shared stair of flats), Building Standards Act Enforcement Order "
@@ -761,6 +791,23 @@ T must(Result<T> r) {
 
 void must(const Status& s) {
   if (!s) throw ApiError(s.message());
+}
+
+// Lane stairrail1: 'balusters' "open": the sides without a wall, as they are in this house.
+void openSideArgs(const doc::Modeler& m, const json& a, geom::StairSpec& s) {
+  if (a.contains("balusters") && text(a, "balusters") == "open") s = must(doc::withOpenSidesRailed(m.document(), s));
+}
+
+json stairRailJson(const doc::Modeler& m, const geom::StairSpec& s) {
+  json out = json::array();
+  for (const doc::StairRailSide& side : doc::stairRailSides(m.document(), s)) {
+    json open = json::array(), loose = json::array();
+    for (const auto& r : doc::stairOpenRuns(side, 0.0)) open.push_back({r.from, r.to});
+    if (side.rail)
+      for (const auto& r : doc::stairOpenRuns(side, doc::kRailHeldWithin, true)) loose.push_back({r.from, r.to});
+    out.push_back({{"side", side.left ? "left" : "right"}, {"handrail", side.rail}, {"treads_without_wall", open}, {"rail_not_held", loose}});
+  }
+  return out;
 }
 
 // Lane hdraw: what set_text_heights and text_heights return.
@@ -4913,7 +4960,12 @@ const std::vector<CommandDef>& commands() {
        "50 over the nosings, deep enough to hold the treads; 'stringer_style' side (default) or cut (ささら桁: inside "
        "the width, under the treads, its top cut in steps). 'riser_boards' (boards style; 'riser_thickness' default 15) "
        "and 'newels' (posts with the side boards at their foot and at the inside of turns; 'newel_size' default 105) "
-       "(docs/135). 'nosing' 0-50 (段鼻の出, docs/137; goings are measured without it). 'shape' spiral (らせん, docs/139): "
+       "(docs/135). 'stringer_inside' (none default, left, right, both): those side boards stand inside the width, the treads end at "
+       "them and 'clear_width' (what the width's check reads: 令第23条, a handrail's first 100 mm not counted) is less by them. "
+       "'balusters' (手すり子: none default, left, right, both, or \"open\" = the sides, and there the treads, with no wall beside them "
+       "in this house): with newel posts ('newel_size') at the rail's foot, top and turns, under a handrail on that side; "
+       "'baluster_treads' {\"left\": [first, last], \"right\": ...} (from 1; 0 = the end), 'baluster_pitch' (60-1000; 0 = one to a tread), "
+       "'baluster_size' (15-90; 0 = as usually made, no figure on the sheets). 'nosing' 0-50 (段鼻の出, docs/137; goings are measured without it). 'shape' spiral (らせん, docs/139): "
        "'path' is then [centre, foot of the walking line] and 'sweep' the degrees it turns going up (positive "
        "counter-clockwise, 90-720, default 270); a round post inside. Returns riser, goings, 'tread_least' (the smallest tread, "
        "winders at 300 from the narrow end), 'why_not_ok' (each size out of its limit, in words, and what to change) and 'checks' "
@@ -4926,6 +4978,8 @@ const std::vector<CommandDef>& commands() {
          "stringer": {"enum": ["none", "left", "right", "both"]}, "stringer_thickness": {"type": "number"},
          "stringer_style": {"enum": ["side", "cut"]}, "riser_boards": {"type": "boolean"}, "riser_thickness": {"type": "number"},
          "newels": {"type": "boolean"}, "newel_size": {"type": "number"}, "nosing": {"type": "number"},
+         "stringer_inside": {"enum": ["none", "left", "right", "both"]}, "balusters": {"enum": ["none", "left", "right", "both", "open"]},
+         "baluster_treads": {}, "baluster_pitch": {"type": "number"}, "baluster_size": {"type": "number"},
          "shape": {"enum": ["line", "spiral"]}, "sweep": {"type": "number"}},
          "required": ["path"]}),
        [](doc::Modeler& m, const json& a) {
@@ -4933,6 +4987,7 @@ const std::vector<CommandDef>& commands() {
          geom::StairSpec spec;
          for (const json& p : arg(a, "path")) spec.path.push_back(grid.point(p, 0.0));
          stairArgs(a, spec);
+         openSideArgs(m, a, spec);
          const bool open = a.contains("open_floor") && a.at("open_floor").is_boolean() && a.at("open_floor").get<bool>();
          if (open) m.history().beginGroup("Stair");
          const auto made = m.createStair(spec);
@@ -4946,24 +5001,27 @@ const std::vector<CommandDef>& commands() {
          const std::string id = must(made);
          json result = stairJson(must(m.stairInfo(id)));
          result["id"] = id;
+         result["sides"] = stairRailJson(m, m.stairInfo(id)->spec);
          return result;
        }},
       {"stair_info",
        "A stair made by create_stair as it stands ('id'; left out: the only stair there is, with more the refusal lists them): path, base, rise, width, risers (as built), risers_automatic, "
        "riser, treads, going_min / going_max (straight treads), winder_going (300 from the narrow end), walk_length, "
-       "flights, landings, winders, turns, style, thickness, base_level, top_level, opened_slabs and checks. Refused "
+       "flights, landings, winders, turns, style, thickness, base_level, top_level, opened_slabs, clear_width, checks and 'sides' (for "
+       "each side: treads_without_wall and rail_not_held, the treads where the handrail has neither a wall nor balusters, 900 or more long). Refused "
        "for a stair reshaped by hand or tilted.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          const std::string id = idOrOnly(m, a, "stair", "階段");
          json result = stairJson(must(m.stairInfo(id)));
          result["id"] = id;
+         result["sides"] = stairRailJson(m, m.stairInfo(id)->spec);
          return result;
        }},
       {"change_stair",
        "Change sizes of a stair made by create_stair (any of path, base, rise or top, width, turns, risers, "
        "riser_limit, style, thickness, handrail, handrail_height, stringer, stringer_thickness, stringer_style, riser_boards, "
-       "riser_thickness, newels, newel_size, nosing, shape, sweep); the rest stays. The same object; floors opened for it are opened again. "
+       "riser_thickness, newels, newel_size, stringer_inside, balusters, baluster_treads, baluster_pitch, baluster_size, nosing, shape, sweep: as create_stair); the rest stays. The same object; floors opened for it are opened again. "
        "One undo step.",
        SCHEMA({"type": "object", "properties": {
          "id": {"type": "string"}, "path": {"type": "array"}, "base": {"type": "number"}, "rise": {"type": "number"},
@@ -4973,6 +5031,8 @@ const std::vector<CommandDef>& commands() {
          "stringer": {"enum": ["none", "left", "right", "both"]}, "stringer_thickness": {"type": "number"},
          "stringer_style": {"enum": ["side", "cut"]}, "riser_boards": {"type": "boolean"}, "riser_thickness": {"type": "number"},
          "newels": {"type": "boolean"}, "newel_size": {"type": "number"}, "nosing": {"type": "number"},
+         "stringer_inside": {"enum": ["none", "left", "right", "both"]}, "balusters": {"enum": ["none", "left", "right", "both", "open"]},
+         "baluster_treads": {}, "baluster_pitch": {"type": "number"}, "baluster_size": {"type": "number"},
          "shape": {"enum": ["line", "spiral"]}, "sweep": {"type": "number"}},
          "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
@@ -4983,9 +5043,11 @@ const std::vector<CommandDef>& commands() {
            for (const json& p : a.at("path")) spec.path.push_back(grid.point(p, 0.0));
          }
          stairArgs(a, spec);
+         openSideArgs(m, a, spec);
          must(m.changeStair(text(a, "id"), spec));
          json result = stairJson(must(m.stairInfo(text(a, "id"))));
          result["id"] = text(a, "id");
+         result["sides"] = stairRailJson(m, m.stairInfo(text(a, "id"))->spec);
          return result;
        }},
       {"open_floor_for_stair",

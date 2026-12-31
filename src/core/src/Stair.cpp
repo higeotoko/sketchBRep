@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <map>
 #include <optional>
 
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -45,6 +47,27 @@ struct Tread {
   V2 endBelow, startAbove, ahead, across;
 };
 
+constexpr double kRailRadius = 17.5, kRailInset = 60.0;
+constexpr double kUsualBaluster = 30.0;
+constexpr double kNotThere = 100.0;  // 令第23条第3項: a handrail as far in as this is taken as not there
+
+// Whether a choice of sides has this one (+1 left, -1 right, looking up).
+bool on(const std::string& which, int side) { return which == "both" || which == (side > 0 ? "left" : "right"); }
+bool sidesGiven(const std::string& which) { return which == "none" || which == "left" || which == "right" || which == "both"; }
+// Lane stairrail1: this side's board stands inside the width.
+bool inside(const StairSpec& s, int side) { return s.stringerStyle == "side" && on(s.stringer, side) && on(s.stringerInside, side); }
+double balusterOf(const StairSpec& s) { return s.balusterSize > 0 ? s.balusterSize : kUsualBaluster; }
+// The line of a side's handrail (its posts and balusters are in it), in from that side. With posts: over the middle of a side
+// board outside the width; else inside it, the newels' far face no more than 10 cm in when their size lets them.
+double railInsetOf(const StairSpec& s, int side) {
+  if (!on(s.balusters, side)) return kRailInset;
+  if (on(s.stringer, side) && s.stringerStyle == "side" && !inside(s, side)) return -s.stringerThickness / 2;
+  const double half = s.newelSize / 2;
+  return std::max({half, std::min(kRailInset, kNotThere - half), (inside(s, side) ? s.stringerThickness : 0.0) + balusterOf(s) / 2});
+}
+
+bool hasPosts(const StairSpec& s, int side) { return on(s.balusters, side); }
+
 struct Layout {
   int risers = 0;
   double riser = 0.0;
@@ -76,6 +99,19 @@ Result<Layout> layout(const StairSpec& spec) {
   if (spec.riserBoards && !(spec.riserThickness >= 5.0 && spec.riserThickness <= 60.0)) return L::failure("A riser board is 5 to 60 thick");
   if (spec.newels && spec.stringer == "none") return L::failure("Newel posts stand with side boards");
   if (spec.newels && !(spec.newelSize >= 60.0 && spec.newelSize <= 240.0)) return L::failure("A newel post is 60 to 240 square");
+  if (!sidesGiven(spec.stringerInside)) return L::failure("Side boards inside the width: none, left, right or both");
+  if (spec.stringerInside != "none" && spec.shape == "spiral") return L::failure("Side boards inside the width are not for a spiral stair");
+  if (!sidesGiven(spec.balusters)) return L::failure("Balusters: none, left, right or both");
+  if (spec.balusters != "none") {
+    if (spec.shape == "spiral") return L::failure("Balusters are not made on a spiral stair");
+    for (const int side : {1, -1})
+      if (on(spec.balusters, side) && !on(spec.handrail, side)) return L::failure("Balusters stand under a handrail: give that side one");
+    if (!(spec.newelSize >= 60.0 && spec.newelSize <= 240.0)) return L::failure("A newel post is 60 to 240 square");
+    if (spec.balusterSize != 0.0 && !(spec.balusterSize >= 15.0 && spec.balusterSize <= 90.0)) return L::failure("A baluster is 15 to 90 square");
+    for (const auto& r : spec.balusterTreads)
+      if (r[0] < 0 || r[1] < 0 || (r[1] > 0 && r[0] > r[1])) return L::failure("Balusters stand from a tread up to the same or a higher one");
+    if (spec.balusterPitch != 0.0 && !(spec.balusterPitch >= 60.0 && spec.balusterPitch <= 1000.0)) return L::failure("Balusters are 60 to 1000 apart, or 0: one to a tread");
+  }
   if (!(spec.nosing >= 0.0 && spec.nosing <= 50.0)) return L::failure("A nosing is 0 to 50");
   if (spec.shape != "line" && spec.shape != "spiral") return L::failure("Stair shape: line or spiral");
   if (spec.shape == "spiral") {
@@ -264,11 +300,9 @@ Result<TopoDS_Shape> prism(const std::vector<V2>& outline, double z0, double z1)
   return solid.Shape();
 }
 
-constexpr double kRailRadius = 17.5, kRailInset = 60.0;
-
 // The axis of a handrail on `side` (+1 left, -1 right, looking up): over the front corner of
-// each tread on that side, 60 in, `height` above the tread; then over the top edge.
-std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side) {
+// each tread on that side, `inset` in, `height` above the tread; then over the top edge.
+std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side, double inset) {
   std::vector<V2> pts;
   for (const gp_Pnt& p : walkingLine(spec)) {
     const V2 q{p.X(), p.Y()};
@@ -301,6 +335,7 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side) {
     V2 at, corner;
   };
   std::vector<Turn> turns;
+  std::vector<std::pair<V2, V2>> insides;  // lane stairrail1: a rail with a newel at an inside corner meets there (the edges' corner, the rail's)
   if (spec.shape != "spiral") {
     double s = 0;
     for (std::size_t i = 1; i + 1 < pts.size(); ++i) {
@@ -309,8 +344,12 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side) {
       s += a;
       const V2 d0 = in * (1.0 / a), d1 = on * (1.0 / b);
       const double bend = d0.x * d1.y - d0.y * d1.x, facing = 1.0 + d0.dot(d1);
+      if (bend * side > 0.2 && hasPosts(spec, side) && facing > 0.05) {
+        const V2 way = V2{-d0.y, d0.x} + V2{-d1.y, d1.x};
+        insides.push_back({pts[i] + way * (side * spec.width / 2 / facing), pts[i] + way * (side * (spec.width / 2 - inset) / facing)});
+      }
       if (bend * side > -0.2 || facing < 0.05) continue;
-      const V2 out = (V2{-d0.y, d0.x} + V2{-d1.y, d1.x}) * (side * (spec.width / 2 - kRailInset) / facing);
+      const V2 out = (V2{-d0.y, d0.x} + V2{-d1.y, d1.x}) * (side * (spec.width / 2 - inset) / facing);
       turns.push_back({s, pts[i], pts[i] + out});
     }
   }
@@ -322,18 +361,18 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side) {
     before = &t;
     // Lane stairfix2: at the inside of a landing round a wall's end the rail goes round it, up to the next tread's front.
     if (t.wallSide == side) {
-      const V2 a = t.endBelow - t.across * kRailInset, b = t.startAbove + t.across * kRailInset, on = t.ahead * kRailInset;
-      const double way = 2 * kRailInset + (b - a).length(), z = spec.base + l.riser * t.step + spec.handrailHeight;
+      const V2 a = t.endBelow - t.across * inset, b = t.startAbove + t.across * inset, on = t.ahead * std::abs(inset);
+      const double way = 2 * std::abs(inset) + (b - a).length(), z = spec.base + l.riser * t.step + spec.handrailHeight;
       const double s = nearest(t.endBelow).station;
       const auto put = [&](const V2& q, double gone) {
         axis.emplace_back(q.x, q.y, z + l.riser * gone / way);
         stations.push_back(s);
       };
-      put(a, 0.0), put(a + on, kRailInset), put(b + on, way - kRailInset);
+      put(a, 0.0), put(a + on, std::abs(inset)), put(b + on, way - std::abs(inset));
       continue;
     }
     if (below && below->wallSide == side) {
-      const V2 b = below->startAbove + below->across * kRailInset;
+      const V2 b = below->startAbove + below->across * inset;
       axis.emplace_back(b.x, b.y, spec.base + l.riser * t.step + spec.handrailHeight);
       stations.push_back(nearest(below->startAbove).station);
       continue;
@@ -350,16 +389,18 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side) {
     if (!corner) continue;
     const Near n = nearest(*corner);
     const V2 left{-n.dir.y, n.dir.x};
-    V2 in = *corner - left * (side * kRailInset);
+    V2 in = *corner - left * (side * inset);
     for (std::size_t k = 0; k < turns.size(); ++k)
-      if ((n.at - turns[k].at).length() < 1.0 && (*corner - turns[k].corner).length() < 2.0 * kRailInset) in = turns[k].corner, atTurn[k] = true;
+      if ((n.at - turns[k].at).length() < 1.0 && (*corner - turns[k].corner).length() < std::max(2.0 * std::abs(inset), 2.0)) in = turns[k].corner, atTurn[k] = true;
+    for (const auto& [edge, corner1] : insides)
+      if ((*corner - edge).length() < 1.0) in = corner1;
     axis.emplace_back(in.x, in.y, spec.base + l.riser * t.step + spec.handrailHeight);
     stations.push_back(n.station);
   }
   // Over the top edge: the end of the walking line, on that side.
   const V2 end = pts.back(), d = (pts.back() - pts[pts.size() - 2]) * (1.0 / (pts.back() - pts[pts.size() - 2]).length());
   const V2 left{-d.y, d.x};
-  const V2 top = end + left * (side * (spec.width / 2 - kRailInset));
+  const V2 top = end + left * (side * (spec.width / 2 - inset));
   axis.emplace_back(top.x, top.y, spec.base + spec.rise + spec.handrailHeight);
   stations.push_back(1e300);
   for (std::size_t k = 0; k < turns.size(); ++k) {
@@ -378,11 +419,13 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side) {
 
 constexpr double kStringerOver = 50.0;  // its top over the line of the nosings
 
-// The side boards on `side` (+1 left, -1 right, looking up): per tread, a board standing on the
-// part of its outline on that side, its top rising one riser along it. Added to `into`.
-Status sideBoards(const StairSpec& spec, const Layout& l, int side, double depth, BRep_Builder& builder, TopoDS_Compound& into,
-                  double& volume, int& newels) {
-  const bool cut = spec.stringerStyle == "cut";
+// Each tread's run of edges on `side` (+1 left, -1 right, looking up), in walking order.
+struct Run {
+  std::vector<V2> points;
+  double z0 = 0.0;  // the top of the side board at its start
+  int step = 0;     // the tread, 1 = the first
+};
+std::vector<Run> sideRuns(const StairSpec& spec, const Layout& l, int side) {
   std::vector<V2> pts;
   for (const gp_Pnt& p : walkingLine(spec)) {
     const V2 q{p.X(), p.Y()};
@@ -398,20 +441,18 @@ Status sideBoards(const StairSpec& spec, const Layout& l, int side, double depth
       const double t = std::clamp((q - pts[i - 1]).dot(d) / (len * len), 0.0, 1.0);
       const V2 on = pts[i - 1] + d * t;
       const double g = (q - on).length();
+      const V2 u = d * (1.0 / len);
+      const double off = (q - on).dot(V2{-u.y, u.x});
       if (g < gap - 1e-9) {
         gap = g;
         station = s0 + t * len;
-        const V2 u = d * (1.0 / len);
-        lateral = (q - on).dot(V2{-u.y, u.x});
+        lateral = off;
+      } else if (g < gap + 1e-6 && off * side > lateral * side) {
+        lateral = off;  // lane stairrail1: outside a turn, past its corner: on the next part's side (a winder's board stopped there)
       }
       s0 += len;
     }
     return lateral * side > spec.width / 2 - 1.0;
-  };
-  // Each tread's run of edges on that side, in walking order.
-  struct Run {
-    std::vector<V2> points;
-    double z0 = 0.0;  // the top of the board at its start
   };
   std::vector<Run> runs;
   for (const Tread& t : l.treads) {
@@ -431,8 +472,18 @@ Status sideBoards(const StairSpec& spec, const Layout& l, int side, double depth
     Run r;
     for (std::size_t i : run) r.points.push_back(t.outline[i]);
     r.z0 = spec.base + l.riser * t.step + kStringerOver;
+    r.step = t.step;
     runs.push_back(std::move(r));
   }
+  return runs;
+}
+
+// The side boards on `side`: per tread, a board standing on the part of its outline on that side, its top rising one riser
+// along it. Added to `into`, as one with the newels (`posts`) of that side.
+Status sideBoards(const StairSpec& spec, const Layout& l, int side, double depth, const std::vector<TopoDS_Shape>& posts, BRep_Builder& builder,
+                  TopoDS_Compound& into, double& volume, int& newels) {
+  const bool cut = spec.stringerStyle == "cut", within = cut || inside(spec, side);
+  const std::vector<Run> runs = sideRuns(spec, l, side);
   std::vector<TopoDS_Shape> pieces;
   double piecesVolume = 0.0;
   for (std::size_t k = 0; k < runs.size(); ++k) {
@@ -453,7 +504,7 @@ Status sideBoards(const StairSpec& spec, const Layout& l, int side, double depth
       std::optional<V2> next;
       if (i + 1 < r.points.size()) next = r.points[i + 1] - b;
       else if (k + 1 < runs.size() && (runs[k + 1].points.front() - b).length() < 1.0) next = runs[k + 1].points[1] - runs[k + 1].points[0];
-      if (!cut && next && (e.x * next->y - e.y * next->x) * side < -1e-6 * next->length()) b = b + e * spec.stringerThickness;
+      if (!within && next && (e.x * next->y - e.y * next->x) * side < -1e-6 * next->length()) b = b + e * spec.stringerThickness;
       // The top: over the nosings (side boards), or flat under this tread (cut, the step).
       const double topA = cut ? r.z0 - kStringerOver - spec.thickness : za, topB = cut ? topA : zb;
       BRepBuilderAPI_MakePolygon polygon;
@@ -470,8 +521,8 @@ Status sideBoards(const StairSpec& spec, const Layout& l, int side, double depth
       if (!polygon.IsDone()) return Status::failure("A side board could not be built");
       BRepBuilderAPI_MakeFace face(polygon.Wire(), Standard_True);
       if (!face.IsDone()) return Status::failure("A side board could not be built");
-      // Side boards stand outside the width, cut ones inside it (under the treads).
-      BRepPrimAPI_MakePrism board(face.Face(), gp_Vec(out.x, out.y, 0) * (cut ? -spec.stringerThickness : spec.stringerThickness));
+      // Side boards stand outside the width (or inside it: lane stairrail1), cut ones inside it (under the treads).
+      BRepPrimAPI_MakePrism board(face.Face(), gp_Vec(out.x, out.y, 0) * (within ? -spec.stringerThickness : spec.stringerThickness));
       if (!board.IsDone()) return Status::failure("A side board could not be built");
       pieces.push_back(board.Shape());
       piecesVolume += sbr::geom::volume(board.Shape());
@@ -479,10 +530,11 @@ Status sideBoards(const StairSpec& spec, const Layout& l, int side, double depth
   }
   // Newel posts: at the foot of the board, and where it stops at the inside of a turn (the next
   // board starts at the same place, higher).
-  if (spec.newels && !runs.empty()) {
+  for (const TopoDS_Shape& p : posts) pieces.push_back(p), piecesVolume += sbr::geom::volume(p);  // lane stairrail1
+  if (spec.newels && !on(spec.balusters, side) && !runs.empty()) {
     auto post = [&](const V2& at, const V2& along, double top) -> Status {
       const V2 e = along * (1.0 / along.length()), o = V2{-e.y, e.x} * static_cast<double>(side);
-      const V2 c = at + o * ((cut ? -1.0 : 1.0) * spec.stringerThickness / 2);
+      const V2 c = at + o * ((within ? -1.0 : 1.0) * spec.stringerThickness / 2);
       const double h = spec.newelSize / 2;
       std::vector<V2> square = {c - e * h - o * h, c + e * h - o * h, c + e * h + o * h, c - e * h + o * h};
       auto made = prism(square, spec.base, top);
@@ -561,7 +613,8 @@ FrontEdge frontEdge(const StairSpec& spec, const Tread& t) {
 
 // Riser boards: at the front edge of each tread, from the tread below (or the floor) up to this
 // tread's underside, set back into it.
-Status riserBoards(const StairSpec& spec, const Layout& l, BRep_Builder& builder, TopoDS_Compound& into, int& count) {
+Status riserBoards(const StairSpec& spec, const Layout& l, const std::function<Result<TopoDS_Shape>(const Tread&, std::vector<V2>, double, double)>& body,
+                   BRep_Builder& builder, TopoDS_Compound& into, int& count) {
   for (const Tread& t : l.treads) {
     const double top = spec.base + l.riser * (t.step - 1), under = spec.base + l.riser * t.step - spec.thickness;
     if (under - top < 1.0) continue;
@@ -570,12 +623,162 @@ Status riserBoards(const StairSpec& spec, const Layout& l, BRep_Builder& builder
     if (!f.ok) continue;
     const V2 a = t.outline[f.index], b = t.outline[(f.index + 1) % n];
     const V2 in = f.in;
-    auto board = prism({a, b, b + in * spec.riserThickness, a + in * spec.riserThickness}, top, under);
+    auto board = body(t, {a, b, b + in * spec.riserThickness, a + in * spec.riserThickness}, top, under);
     if (!board) return Status::failure("A riser board could not be built");
     builder.Add(into, board.value());
     ++count;
   }
   return Status::success();
+}
+
+// Lane stairrail1: the posts of a handrail on a side without a wall: newels at its foot, its top and its turns, balusters
+// between them, each up into the rail (`axis`, cut off here at the top newel's middle).
+Status railPosts(const StairSpec& spec, const Layout& l, int side, double inset, std::vector<gp_Pnt>& axis, std::vector<StairPost>& posts,
+                 std::vector<TopoDS_Shape>& newels, std::vector<TopoDS_Shape>& balusters) {
+  const std::vector<Run> runs = sideRuns(spec, l, side);
+  const int last = static_cast<int>(l.treads.size());
+  const auto& range = spec.balusterTreads[side > 0 ? 0 : 1];
+  const int from = range[0] > 0 ? range[0] : 1, to = range[1] > 0 ? std::min(range[1], last) : last;
+  if (from > to) return Status::success();  // (the stair has fewer treads than when they were chosen)
+  if (runs.empty() || axis.size() < 2) return Status::failure("The stair has no side there for balusters");
+  const double half = spec.newelSize / 2, small = balusterOf(spec) / 2;
+  const bool onBoard = inset < 0.0;
+  struct Edge {
+    V2 a, b, e, o;
+    double len = 0.0, z = 0.0, total = 0.0, before = 0.0;  // z: the board's top at its tread's start
+    int step = 0;
+  };
+  std::vector<Edge> edges;
+  for (const Run& r : runs) {
+    double total = 0.0, before = 0.0;
+    for (std::size_t i = 1; i < r.points.size(); ++i) total += (r.points[i] - r.points[i - 1]).length();
+    for (std::size_t i = 1; i < r.points.size(); ++i) {
+      const V2 d = r.points[i] - r.points[i - 1];
+      if (d.length() < 1.0) continue;
+      const V2 e = d * (1.0 / d.length());
+      edges.push_back({r.points[i - 1], r.points[i], e, V2{-e.y, e.x} * static_cast<double>(side), d.length(), r.z0, total, before, r.step});
+      before += d.length();
+    }
+  }
+  if (edges.empty()) return Status::failure("The stair has no side there for balusters");
+  // The rail's height over a place, on its nearest part in plan.
+  const auto railAt = [&](const V2& q) -> std::optional<double> {
+    double gap = 45.0;
+    std::optional<double> z;
+    for (std::size_t i = 1; i < axis.size(); ++i) {
+      const V2 a{axis[i - 1].X(), axis[i - 1].Y()}, d{axis[i].X() - a.x, axis[i].Y() - a.y};
+      const double len2 = d.dot(d);
+      if (len2 < 1.0) continue;
+      const double t = std::clamp((q - a).dot(d) / len2, 0.0, 1.0), g = (q - (a + d * t)).length();
+      if (g < gap - 1e-6) gap = g, z = axis[i - 1].Z() + (axis[i].Z() - axis[i - 1].Z()) * t;
+    }
+    return z;
+  };
+  std::vector<V2> centres;
+  const auto newel = [&](const std::string& kind, const V2& c, const V2& e, double bottom, int step) -> Status {
+    double high = -1e300;  // the rail where it is in the post
+    for (std::size_t i = 1; i < axis.size(); ++i) {
+      const int parts = std::max(1, static_cast<int>(std::ceil(axis[i - 1].Distance(axis[i]) / 10.0)));
+      for (int k = 0; k <= parts; ++k) {
+        const gp_XYZ p = axis[i - 1].XYZ() + (axis[i].XYZ() - axis[i - 1].XYZ()) * (static_cast<double>(k) / parts);
+        if ((V2{p.X(), p.Y()} - c).length() <= half + 1.0) high = std::max(high, p.Z());
+      }
+    }
+    if (high < bottom) return Status::failure("A newel post could not be built");
+    const double top = high + 60.0;
+    const V2 o{-e.y, e.x};
+    auto made = prism({c - e * half - o * half, c + e * half - o * half, c + e * half + o * half, c - e * half + o * half}, bottom, top);
+    if (!made) return Status::failure("A newel post could not be built");
+    newels.push_back(made.value());
+    centres.push_back(c);
+    StairPost p;
+    p.kind = kind, p.left = side > 0, p.at = gp_Pnt(c.x, c.y, bottom), p.along = gp_Vec(e.x, e.y, 0), p.size = spec.newelSize, p.top = top, p.tread = step;
+    posts.push_back(std::move(p));
+    return Status::success();
+  };
+  if (from == 1) {
+    const Edge& f = edges.front();
+    if (const Status s = newel("foot", f.a - f.o * inset, f.e, spec.base, 1); !s) return s;
+  }
+  for (std::size_t i = 0; i + 1 < edges.size(); ++i) {
+    const Edge &a = edges[i], &b = edges[i + 1];
+    if (a.step < from || b.step > to || a.e.dot(b.e) > 0.9 || (b.a - a.b).length() > 1.0) continue;
+    if (const Status s = newel("turn", a.b - (a.o + b.o) * inset, b.e, spec.base, b.step); !s) return s;
+  }
+  if (to == last) {
+    const Edge& e = edges.back();
+    const V2 c = e.b - e.e * half - e.o * inset;
+    // The rail ends in the post.
+    const gp_Pnt a = axis[axis.size() - 2], b = axis.back();
+    const double run = std::hypot(b.X() - a.X(), b.Y() - a.Y());
+    if (run > half + 1.0) axis.back() = gp_Pnt(b.XYZ() + (a.XYZ() - b.XYZ()) * (half / run));
+    // Beside the beam the stair comes up to: down to about its underside.
+    if (const Status s = newel("top", c, e.e, spec.base + spec.rise - std::max(240.0, l.riser + spec.thickness), last); !s) return s;
+  }
+  double going = 0.0;
+  for (const Tread& t : l.treads)
+    if (t.kind == "tread") going = going == 0.0 ? t.going : std::min(going, t.going);
+  if (going <= 0.0) going = 250.0;
+  for (const Edge& g : edges) {
+    if (g.step < from || g.step > to) continue;
+    const int n = spec.balusterPitch > 0 ? static_cast<int>(std::ceil(g.len / spec.balusterPitch - 1e-6)) : std::max(1, static_cast<int>(std::lround(g.len / going)));
+    for (int k = 0; k < n; ++k) {
+      const double s = g.len * (k + 0.5) / n;
+      const V2 c = g.a + g.e * s - g.o * inset;
+      if (std::any_of(centres.begin(), centres.end(), [&](const V2& q) { return (q - c).length() < half + small + 5.0; })) continue;
+      const V2 p0 = c - g.e * small, p1 = c + g.e * small;
+      const auto z0 = railAt(p0), z1 = railAt(p1);
+      if (!z0 || !z1) continue;
+      const auto foot = [&](double at) { return onBoard ? g.z + l.riser * (g.before + at) / g.total : spec.base + l.riser * g.step; };
+      const double f0 = foot(s - small), f1 = foot(s + small), into = kRailRadius * 0.6;
+      if (std::min(*z0 - f0, *z1 - f1) < 200.0) continue;
+      BRepBuilderAPI_MakePolygon polygon;
+      const V2 back = g.o * -small;
+      for (const auto& [p, z] : {std::make_pair(p0, f0), std::make_pair(p1, f1), std::make_pair(p1, *z1 - into), std::make_pair(p0, *z0 - into)})
+        polygon.Add(gp_Pnt(p.x + back.x, p.y + back.y, z));
+      polygon.Close();
+      if (!polygon.IsDone()) return Status::failure("A baluster could not be built");
+      BRepBuilderAPI_MakeFace face(polygon.Wire(), Standard_True);
+      if (!face.IsDone()) return Status::failure("A baluster could not be built");
+      BRepPrimAPI_MakePrism solid(face.Face(), gp_Vec(g.o.x, g.o.y, 0) * (2 * small));
+      if (!solid.IsDone()) return Status::failure("A baluster could not be built");
+      balusters.push_back(solid.Shape());
+      StairPost p;
+      p.kind = "baluster", p.left = side > 0, p.at = gp_Pnt(c.x, c.y, (f0 + f1) / 2), p.along = gp_Vec(g.e.x, g.e.y, 0), p.size = 2 * small;
+      p.top = (*z0 + *z1) / 2 - into, p.tread = g.step, p.on = onBoard ? "board" : "tread";
+      posts.push_back(std::move(p));
+    }
+  }
+  return Status::success();
+}
+
+// A part with the newels standing through it cut out of it; as it is when none does.
+Result<TopoDS_Shape> roundPosts(const TopoDS_Shape& part, const std::vector<TopoDS_Shape>& newels) {
+  std::vector<TopoDS_Shape> all{part};
+  const Bnd_Box box = exactBounds(part);
+  for (const TopoDS_Shape& n : newels)
+    if (!exactBounds(n).IsOut(box)) all.push_back(n);
+  if (all.size() == 1) return part;
+  return booleanCombine(BooleanOp::Subtract, all);
+}
+
+// What of an outline is left when the side boards inside the width are taken off it.
+struct Strip {
+  V2 at, out;  // on the side's edge, and the way out of the stair
+};
+std::vector<V2> withoutStrips(std::vector<V2> outline, const std::vector<Strip>& strips, double thick) {
+  for (const Strip& s : strips) {
+    std::vector<V2> kept;
+    const auto over = [&](const V2& p) { return (p - s.at).dot(s.out) + thick; };
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+      const V2 a = outline[i], b = outline[(i + 1) % outline.size()];
+      const double da = over(a), db = over(b);
+      if (da <= 1e-9) kept.push_back(a);
+      if ((da < -1e-9 && db > 1e-9) || (da > 1e-9 && db < -1e-9)) kept.push_back(a + (b - a) * (da / (da - db)));
+    }
+    outline = std::move(kept);
+  }
+  return outline;
 }
 
 StairCheck check(const std::string& item, double value, double limit, bool atMost, bool measurable = true) {
@@ -626,6 +829,46 @@ Result<StairShape> makeStair(const StairSpec& spec) {
   out.flights = l.flights;
   out.landings = l.landings;
   out.winders = l.winders;
+  // Lane stairrail1: the rails with their posts first: the treads go round the newels, and end at a side board inside the width.
+  std::vector<gp_Pnt> rails[2];
+  std::vector<TopoDS_Shape> newels[2], balusters, allNewels;
+  std::map<int, std::vector<Strip>> strips;
+  double taken = 0.0;  // of the width, by what stands in it
+  for (const int side : {1, -1}) {
+    const int k = side > 0 ? 0 : 1;
+    double reach = 0.0;
+    const bool rail = on(spec.handrail, side), posts = on(spec.balusters, side);
+    out.railInset[k] = railInsetOf(spec, side);
+    if (rail) {
+      rails[k] = railAxis(spec, l, side, out.railInset[k]);
+      reach = out.railInset[k] + kRailRadius - kNotThere;
+    }
+    if (posts) {
+      const std::size_t before = out.posts.size();
+      if (const Status s = railPosts(spec, l, side, out.railInset[k], rails[k], out.posts, newels[k], balusters); !s) return R::failure(s.message());
+      for (std::size_t i = before; i < out.posts.size(); ++i) reach = std::max(reach, out.railInset[k] + out.posts[i].size / 2 - kNotThere);
+      out.newels += static_cast<int>(newels[k].size());
+      allNewels.insert(allNewels.end(), newels[k].begin(), newels[k].end());
+    } else if (spec.newels && on(spec.stringer, side)) {
+      reach = std::max(reach, (spec.stringerStyle == "cut" || inside(spec, side) ? 1 : -1) * spec.stringerThickness / 2 + spec.newelSize / 2 - kNotThere);
+    }
+    if (inside(spec, side)) {
+      reach = std::max(reach, spec.stringerThickness);
+      for (const Run& r : sideRuns(spec, l, side))
+        for (std::size_t i = 1; i < r.points.size(); ++i) {
+          const V2 d = r.points[i] - r.points[i - 1];
+          if (d.length() < 1.0) continue;
+          strips[r.step].push_back({r.points[i], V2{-d.y, d.x} * (side / d.length())});
+        }
+    }
+    taken += std::max(0.0, reach);
+  }
+  out.clearWidth = spec.width - taken;
+  const auto body = [&](const Tread& t, std::vector<V2> outline, double z0, double z1) -> Result<TopoDS_Shape> {
+    if (const auto it = strips.find(t.step); it != strips.end()) outline = withoutStrips(std::move(outline), it->second, spec.stringerThickness);
+    if (outline.size() < 3) return Result<TopoDS_Shape>::failure("The side boards leave nothing of a tread");
+    return prism(outline, z0, z1);
+  };
   std::vector<TopoDS_Shape> bodies;
   bool winderUnmeasured = false;
   for (const Tread& t : l.treads) {
@@ -638,9 +881,10 @@ Result<StairShape> makeStair(const StairSpec& spec) {
         outline[f.index] = outline[f.index] - f.in * spec.nosing;
         outline[(f.index + 1) % outline.size()] = outline[(f.index + 1) % outline.size()] - f.in * spec.nosing;
       }
-    auto body = prism(outline, bottom, top);
-    if (!body) return R::failure(body.error());
-    bodies.push_back(body.value());
+    auto made1 = body(t, outline, bottom, top);
+    if (made1 && spec.style != "block") made1 = roundPosts(made1.value(), allNewels);
+    if (!made1) return R::failure(made1.error());
+    bodies.push_back(made1.value());
     StairTread tread;
     for (const V2& p : t.outline) tread.outline.emplace_back(p.x, p.y, top);
     tread.kind = t.kind;
@@ -670,6 +914,11 @@ Result<StairShape> makeStair(const StairSpec& spec) {
     for (const TopoDS_Shape& b : bodies) builder.Add(boards, b);
     out.solid = boards;
   }
+  if (spec.style == "block" && !allNewels.empty()) {
+    auto round = roundPosts(out.solid, allNewels);
+    if (!round) return R::failure("The stair could not be built: " + round.error());
+    out.solid = round.value();
+  }
   // Handrails (docs/116) and side boards (docs/128): with the stair in one compound.
   const bool spiral = spec.shape == "spiral";
   if (spec.handrail != "none" || spec.stringer != "none" || spec.riserBoards || spiral) {
@@ -689,15 +938,23 @@ Result<StairShape> makeStair(const StairSpec& spec) {
       out.stringerDepth = std::max(240.0, l.riser + spec.thickness + 100.0);
       for (int side : {1, -1}) {
         if ((side > 0 && spec.stringer == "right") || (side < 0 && spec.stringer == "left")) continue;
-        if (const Status s = sideBoards(spec, l, side, out.stringerDepth, builder, all, out.stringerVolume, out.newels); !s) return R::failure(s.message());
+        if (const Status s = sideBoards(spec, l, side, out.stringerDepth, newels[side > 0 ? 0 : 1], builder, all, out.stringerVolume, out.newels); !s) return R::failure(s.message());
       }
     }
+    for (const int side : {1, -1})  // the newels of a side without a board stand by themselves
+      if (!on(spec.stringer, side))
+        for (const TopoDS_Shape& n : newels[side > 0 ? 0 : 1]) builder.Add(all, n);
+    for (const TopoDS_Shape& b : balusters) builder.Add(all, b);
+    const auto riserBody = [&](const Tread& t, std::vector<V2> outline, double z0, double z1) -> Result<TopoDS_Shape> {
+      auto made1 = body(t, std::move(outline), z0, z1);
+      return made1 ? roundPosts(made1.value(), allNewels) : made1;
+    };
     if (spec.riserBoards)
-      if (const Status s = riserBoards(spec, l, builder, all, out.riserBoards); !s) return R::failure(s.message());
+      if (const Status s = riserBoards(spec, l, riserBody, builder, all, out.riserBoards); !s) return R::failure(s.message());
     for (int side : {1, -1}) {
       if (spec.handrail == "none") break;
       if ((side > 0 && spec.handrail == "right") || (side < 0 && spec.handrail == "left")) continue;
-      const std::vector<gp_Pnt> axis = railAxis(spec, l, side);
+      const std::vector<gp_Pnt>& axis = rails[side > 0 ? 0 : 1];
       for (std::size_t i = 1; i < axis.size(); ++i) {
         const gp_Vec v(axis[i - 1], axis[i]);
         if (v.Magnitude() < 1.0) continue;
@@ -714,12 +971,27 @@ Result<StairShape> makeStair(const StairSpec& spec) {
   out.checks.push_back(check("riser", out.riser, 230.0, true));
   if (out.goingMin > 0.0) out.checks.push_back(check("going", out.goingMin, 150.0, false));
   if (l.winders > 0) out.checks.push_back(check("winder_going", out.winderGoing, 150.0, false, !winderUnmeasured));
-  out.checks.push_back(check("width", spec.width, 750.0, false));
+  out.checks.push_back(check("width", out.clearWidth, 750.0, false));
   out.checks.push_back(check("landing", spec.rise, 4000.0, true, spec.rise <= 4000.0 + 1e-6));
   // A handrail on at least one side (令 第 25 条第 1 項, docs/116). None made here: it may be
   // made otherwise (on a wall), so not judged.
   if (spec.handrail == "none") out.checks.push_back(check("handrail", 0.0, 1.0, false, false));
   else out.checks.push_back(check("handrail", spec.handrail == "both" ? 2.0 : 1.0, 1.0, false));
+  return out;
+}
+
+std::vector<StairSidePlace> stairSide(const StairSpec& spec, bool left) {
+  std::vector<StairSidePlace> out;
+  const auto made = spec.shape == "line" ? layout(spec) : Result<Layout>::failure("");
+  if (!made) return out;
+  const int side = left ? 1 : -1;
+  for (const Run& r : sideRuns(spec, made.value(), side))
+    for (std::size_t i = 1; i < r.points.size(); ++i) {
+      const V2 d = r.points[i] - r.points[i - 1], m = (r.points[i] + r.points[i - 1]) * 0.5;
+      const double len = d.length();
+      if (len < 1.0) continue;
+      out.push_back({r.step, gp_Pnt(m.x, m.y, spec.base + made->riser * r.step), gp_Vec(-d.y * side / len, d.x * side / len, 0), len});
+    }
   return out;
 }
 

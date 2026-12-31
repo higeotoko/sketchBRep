@@ -8,6 +8,7 @@
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec2d.hxx>
 
+#include "sbr/Types.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/geom/Stair.h"
 
@@ -42,6 +43,33 @@ bool outsideStairOf(const Document& document, const geom::StairSpec& stair, doub
 // through the wall, their tops within 500 over its lowest edge.
 bool openingOfStair(const Document& document, const gp_Pnt& centre, const gp_Dir& normal, double depth, double width, double height,
                     double bottom, double sill);
+
+// Lane stairrail1: what holds the handrail of each side, tread by tread: a wall beside it at its height (asked as the 部分詳細図
+// asks), or the stair's own balusters. The details, the check and the choice of the open sides are of this one reading.
+struct StairRailSide {
+  bool left = true, rail = false;
+  struct Tread {
+    int tread = 0;
+    gp_Pnt at;
+    double length = 0;
+    bool wall = false, posts = false;
+  };
+  std::vector<Tread> treads;
+};
+std::vector<StairRailSide> stairRailSides(const Document& document, const geom::StairSpec& stair);  // left, right; empty: a spiral, or no stair
+// Treads one after another where a side has no wall, longer together than `least`: {first tread, last tread, length}.
+struct StairOpenRun {
+  int from = 0, to = 0;
+  double length = 0;
+  gp_Pnt at;  // its middle
+};
+std::vector<StairOpenRun> stairOpenRuns(const StairRailSide& side, double least, bool notHeld = false);  // `notHeld`: nor balusters
+inline constexpr double kRailHeldWithin = 900.0;  // the brackets' usual distance, as the 部分詳細図 draws them: a guide, no law's
+// The stair with a handrail, newels and balusters on its sides without a wall (壁の無い所だけ), its other sides as they are. Refused
+// when a wall goes all along both sides.
+Result<geom::StairSpec> withOpenSidesRailed(const Document& document, geom::StairSpec stair);
+// 「上がって左の 1〜11 段目」
+std::string stairRunWords(bool left, const StairOpenRun& run);
 
 // Beside each stair the section cuts, its risers as one dimension; the note with the rest.
 void addSectionStairs(const Document& document, double scale, draw::View& view);

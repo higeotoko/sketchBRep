@@ -210,6 +210,41 @@ class BlankWalk2Gui : public QObject {
     QTRY_VERIFY(y("stairHandrail") > y("stairSize_width") && y("stairHandrail") < y("stairSize_rise"));
   }
 
+  // Lane stairrail1 (docs/lanes/stairrail1.md): the side boards inside the width, and newels and balusters where there is no wall.
+  void theOpenSideIsRailedFromTheProperties() {
+    app::MainWindow w;
+    shown(w);
+    levels(w);
+    run(w, "create_wall", {{"points", {{455, -500}, {455, 4600}}}, {"base", 550}, {"thickness", 130}, {"height", 5400}});  // on its right
+    const std::string stair = run(w, "create_stair", {{"path", {{0, 0}, {0, 3600}}}, {"base", 550}, {"rise", 2900}, {"width", 780}, {"handrail", "both"}}).at("id");
+    w.setSelection({stair});
+    const auto choose = [&](const char* name, const char* value) {
+      auto* box = w.findChild<QComboBox*>(QLatin1String(name));
+      if (!box) return false;
+      const int at = box->findData(QLatin1String(value));
+      if (at < 0) return false;
+      box->setCurrentIndex(at);
+      emit box->activated(at);
+      QCoreApplication::processEvents();
+      return true;
+    };
+    const auto info = [&] { return run(w, "stair_info", {{"id", stair}}); };
+    QTRY_VERIFY(w.findChild<QComboBox*>(QStringLiteral("stairBalusters")));
+    QVERIFY(choose("stairBalusters", "open"));
+    QTRY_COMPARE(QString::fromStdString(info().at("balusters")), QStringLiteral("left"));
+    QTRY_VERIFY(w.findChild<QLabel*>(QStringLiteral("stairPosts")) && w.findChild<QLabel*>(QStringLiteral("stairPosts"))->text().contains(QStringLiteral("親柱 2 本")));
+    QTRY_COMPARE(info().at("clear_width").get<double>(), 775.0);  // a 105 newel is 5 more than the 10 cm of 令第23条第3項
+    QVERIFY(choose("stairStringer", "left"));
+    QTRY_VERIFY(w.findChild<QComboBox*>(QStringLiteral("stairStringerInside")));
+    QVERIFY(choose("stairStringerInside", "left"));
+    QTRY_COMPARE(info().at("clear_width").get<double>(), 744.0);
+    QTRY_VERIFY(w.findChild<QLabel*>(QStringLiteral("stairClearWidth")) && w.findChild<QLabel*>(QStringLiteral("stairClearWidth"))->text().contains(QStringLiteral("744")));
+    // The rail taken off its side takes its balusters with it.
+    QVERIFY(choose("stairHandrail", "right"));
+    QTRY_COMPARE(QString::fromStdString(info().at("balusters")), QStringLiteral("none"));
+    QVERIFY(!app::userMessage("Balusters stand under a handrail: give that side one").contains(QStringLiteral("Balusters")));
+  }
+
   // S21: the window of the bearing walls says how much there is and how much is needed.
   void theBearingWallWindowSaysHowMuch() {
     app::MainWindow w;

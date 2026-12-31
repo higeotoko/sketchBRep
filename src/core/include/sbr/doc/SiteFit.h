@@ -24,6 +24,7 @@
 //   stair_hole_floor       a slab, or a wall on it, 300 mm or more inside the frame's hole over a stair: no beam is under it
 //   stair_through_ceiling  a room under a stair (not the one it starts in) with a flat ceiling the steps come through
 //   stair_meets_frame      the steps of a stair (not its handrail) in a beam, a column or a wall, with how far
+//   stair_rail_loose       (lane stairrail1) a stair's handrail with neither a wall nor balusters over 900 mm or more
 //   joint_under_post       a 胴差・床梁・桁's joint at the foot of a post standing on it
 //   column_through_beam    lane framefix3: a column whose foot is under the top of a beam that runs on past it (how far it is in it)
 //   header_off_beam        a 受け梁 and the beam crossing over it 1 to 80 mm apart or in each other, with no column under that beam there

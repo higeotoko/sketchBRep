@@ -559,7 +559,7 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"slab_bars", "底盤の配筋の納まり"}, {"slab_outline", "読み取れない耐圧盤の外形"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
       {"lowered_floor_ceiling", "下げた床の下の天井"}, {"lowered_floor_beam", "下げた梁を受ける梁の成"}, {"lowered_floor_column", "下げた梁と 1 階の柱"}, {"lowered_floor_wall", "下げた床に出る下の壁"}, {"lowered_floor_brace", "下げた梁と筋かい"},
       {"lowered_floor_stair", "下げた床と階段の着く高さ"}, {"lowered_floor_pipe", "下げた床と配管"},
-      {"stair_hole_wide", "階段より大きい床の開口"}, {"stair_hole_floor", "階段の開口の中の床と壁"}, {"stair_meets_frame", "階段の段と梁・壁の食い込み"}, {"stair_through_ceiling", "階段と下の室の天井"}, {"step_passage", "段差の人通口"},
+      {"stair_hole_wide", "階段より大きい床の開口"}, {"stair_hole_floor", "階段の開口の中の床と壁"}, {"stair_meets_frame", "階段の段と梁・壁の食い込み"}, {"stair_through_ceiling", "階段と下の室の天井"}, {"stair_rail_loose", "階段の手すりの支え"}, {"step_passage", "段差の人通口"},
       {"sleeve_near", "基礎を貫く配管の近さ"}, {"pipe_in_foundation", "基礎の中の配管"},  // lane elevparts1
       {"drain_uphill", "逆に流れる排水管"}, {"drain_slope_differs", "管底と勾配の食い違い"}, {"basin_depth", "ますの深さと管底"},  // lane exterior3
       {"ground_to_building", "建物へ下がる地面"}, {"exterior_building", "建築物かどうかの確認"},
@@ -620,6 +620,7 @@ const std::vector<Place> kPlaces = {
     {"stair_hole_floor", {"床伏図"}},  // lane stairfix1
     {"stair_meets_frame", {"平面詳細図"}},
     {"stair_through_ceiling", {"天井伏図"}},
+    {"stair_rail_loose", {"平面詳細図"}},  // lane stairrail1
     {"joint_under_post", {"床伏図", "小屋伏図", "下屋伏図"}},
     {"column_through_beam", {"床伏図", "小屋伏図", "下屋伏図"}},  // lane framefix3
     {"header_off_beam", {"床伏図", "小屋伏図", "下屋伏図"}},

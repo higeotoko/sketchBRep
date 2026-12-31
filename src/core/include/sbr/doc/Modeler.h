@@ -228,6 +228,8 @@ struct StairInfo {
   std::vector<geom::StairCheck> checks;
   std::string baseLevel, topLevel;      // ids of the levels its foot and top follow, if any
   std::vector<ObjectId> openedSlabs;    // floors opened for it
+  double clearWidth = 0.0;              // lane stairrail1: less the side boards inside the width (and more than 10 cm of a handrail)
+  std::vector<geom::StairPost> posts;   // newels and balusters
 };
 
 // A stair made by createStair, as it stands in the world (its line, base), read from the

@@ -28,6 +28,7 @@
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/FittingExtras.h"  // lane detailfix1
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
+#include "sbr/doc/StairWork.h"  // lane stairrail1
 #include "sbr/doc/EarthFloor.h"  // lane housefix2
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
@@ -1358,7 +1359,29 @@ void MainWindow::buildUi() {
                 spec.turns = turns;
               }
               else if (key == QStringLiteral("style")) spec.style = text.toStdString();
-              else if (key == QStringLiteral("handrail")) spec.handrail = text.toStdString();
+              else if (key == QStringLiteral("handrail")) {
+                spec.handrail = text.toStdString();
+                // Lane stairrail1: balusters go with their rail.
+                if (spec.handrail == "none" || (spec.handrail != "both" && spec.balusters != "none" && spec.balusters != "both" && spec.balusters != spec.handrail)) spec.balusters = "none";
+                else if (spec.balusters == "both") spec.balusters = spec.handrail;
+              }
+              else if (key == QStringLiteral("balusters") && text == QStringLiteral("open")) {
+                const auto open = doc::withOpenSidesRailed(modeler_.document(), spec);
+                if (!open) {
+                  reportError(tr("階段を変更できません: %1").arg(userMessage(QString::fromStdString(open.error()))));
+                  refreshPanels();
+                  return;
+                }
+                spec = open.value();
+              }
+              else if (key == QStringLiteral("balusters")) {
+                spec.balusters = text.toStdString();
+                spec.balusterTreads = {};
+                if (spec.balusters != "none" && spec.handrail != "both" && spec.handrail != spec.balusters) spec.handrail = spec.handrail == "none" ? spec.balusters : "both";
+              }
+              else if (key == QStringLiteral("baluster_pitch")) spec.balusterPitch = value;
+              else if (key == QStringLiteral("newel_size")) spec.newelSize = value;
+              else if (key == QStringLiteral("stringer_inside")) spec.stringerInside = text.toStdString();
               else if (key == QStringLiteral("handrail_height")) spec.handrailHeight = value;
               else if (key == QStringLiteral("stringer")) spec.stringer = text.toStdString();
               else if (key == QStringLiteral("stringer_thickness")) spec.stringerThickness = value;
