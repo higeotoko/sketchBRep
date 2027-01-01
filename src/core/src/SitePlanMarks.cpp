@@ -542,6 +542,24 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       }
     }
 
+  // Lane twozones1: the line between the two 用途地域 (the heights, the ratios and the 日影 are told by the part on each side).
+  if (const doc::ZoneBorder border = doc::zoneBorder(document); border.two) {
+    const doc::StraddledZones zones = doc::straddledZones(document);
+    if (!border.open.empty()) {
+      notes.push_back("要確認：敷地が 2 つの用途地域にまたがる。境の線は未入力");
+    } else {
+      for (const auto& l : border.lines) {
+        Item line;
+        line.kind = Item::Kind::Polyline;
+        line.pen = Pen::Grid;
+        line.points = {uv(l[0]), uv(l[1])};
+        view.bracingMarks.push_back({gp_Pnt2d((line.points[0].X() + line.points[1].X()) / 2, (line.points[0].Y() + line.points[1].Y()) / 2), "用途地域の境界線", 2.5});
+        view.items.push_back(std::move(line));
+      }
+      notes.push_back("一点鎖線：用途地域の境界線（" + border.text + "。" + doc::useZoneName(zones.zone[0]) + "と" + doc::useZoneName(zones.zone[1]) + "）");
+    }
+  }
+
   // Lane auditfix1 (審査 A-10; 規則第1条の3 表二 「高度地区の境界線」): the site's 高度地区, its limit's formula, and that its boundary
   // line is not drawn (the model has no place for it): said, not passed over.
   std::string* districtNote = nullptr;

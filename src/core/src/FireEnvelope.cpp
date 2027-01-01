@@ -33,6 +33,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"  // lane bugfix5: isFloorLevelName
+#include "sbr/doc/Zoning.h"  // lane twozones1
 
 namespace sbr::doc {
 namespace {
@@ -682,7 +683,7 @@ FireDistrictClause fireDistrictClause(const Document& document) {
   FireDistrictClause c;
   const auto outline = projectOutline(document);
   const auto value = [&](const char* key) { return outline.count(key) ? outline.at(key) : std::string(); };
-  c.zone = value("fire_zone");
+  c.zone = strictFireZone(document);
   const std::string structure = value("structure");
   const bool wood = structure.find("木") != std::string::npos;
   const StoreyCount count = storeyCount(document);
@@ -721,7 +722,7 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
   std::vector<PermitCheck> out;
   const auto outline = projectOutline(document);
   const auto value = [&](const char* key) { return outline.count(key) ? outline.at(key) : std::string(); };
-  const std::string zone = value("fire_zone"), structure = value("structure");
+  const std::string zone = strictFireZone(document), structure = value("structure");
   const bool woodKnown = !structure.empty();
   const bool wood = structure.find("木") != std::string::npos;
   const StoreyCount count = storeyCount(document);
@@ -1492,7 +1493,7 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
   // 木造建築物等 (準防火性能). The note named 第61条 for every zone (例題G・H are 法22条区域).
   {
     const auto outline = projectOutline(document);
-    const std::string zone = outline.count("fire_zone") ? outline.at("fire_zone") : std::string();
+    const std::string zone = strictFireZone(document);
     const std::string head = "延焼のおそれのある部分：建築基準法 第2条第6号（隣地境界線・道路中心線等から 1階 3 m、2階以上 5 m）。"
                              "距離は開口の外壁面全幅からの水平最短距離。";
     std::string rule;

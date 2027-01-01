@@ -413,6 +413,7 @@ add_executable(sbr_core_tests
   test_codereview19.cpp  # docs/lanes/codereview19.md
   test_decided1.cpp  # docs/lanes/decided1.md
   test_wronganswer1.cpp  # docs/lanes/wronganswer1.md
+  test_twozones1.cpp  # docs/lanes/twozones1.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_outerface2.cpp  # docs/lanes/outerface2.md
   test_outerdefault1.cpp  # docs/lanes/outerdefault1.md
@@ -762,6 +763,7 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_write_sheets PRIVATE sbr_ui nlohmann_json::nlohmann_json)
   add_executable(sbr_drawhub_gui_tests test_drawhub_gui.cpp)  # lane drawhub (docs/lanes/drawhub.md)
   set_target_properties(sbr_drawhub_gui_tests PROPERTIES AUTOMOC ON)
+  target_compile_definitions(sbr_drawhub_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane twozones1: an example read
   target_link_libraries(sbr_drawhub_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_drawhub COMMAND sbr_drawhub_gui_tests)
   set_tests_properties(gui_drawhub PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")

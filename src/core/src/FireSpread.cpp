@@ -27,6 +27,7 @@
 #include <TopoDS_Wire.hxx>
 
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Zoning.h"  // lane twozones1
 #include "sbr/WallTypes.h"
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
@@ -174,9 +175,8 @@ std::vector<FireSpreadStudy::Floor> floorsIn(const Document& document) {
 
 void reviewOpenings(const Document& document, FireSpreadStudy& study) {
   using State = FireSpreadStudy::Status;
-  const auto outline = projectOutline(document);
-  const auto zone = outline.find("fire_zone");
-  const bool applies = zone != outline.end() && (zone->second == "fire" || zone->second == "quasi_fire");
+  const std::string zone = strictFireZone(document);
+  const bool applies = zone == "fire" || zone == "quasi_fire";
   std::vector<TopoDS_Edge> references;
   for (const auto& b : study.bases) references.push_back(BRepBuilderAPI_MakeEdge(b.line[0], b.line[1]).Edge());
   for (const auto& row : openingSchedule(document).rows) {
@@ -248,7 +248,7 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
           result.status = applies ? State::EquipmentReview : State::InRange;
           result.note = applies ? "防火戸・防火サッシの仕様を照合"
                         // Lane review10: 法第61条 is of 防火・準防火地域: in a 法22条区域 (and with none) no 防火設備 is asked of it.
-                        : zone != outline.end() && zone->second == "article22" ? "防火設備の定め無し（法22条区域）"
+                        : zone == "article22" ? "防火設備の定め無し（法22条区域）"
                                                                           : "防火指定と開口部に適用する規定を確認";
           // docs/335: the 防火設備 given for it, to be compared with the product's documents.
           if (applies && !row.fireSpec.empty())

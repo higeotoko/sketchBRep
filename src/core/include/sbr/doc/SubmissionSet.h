@@ -10,6 +10,7 @@
 // Whether the building was checked by a structural calculation is the person's input (計画概要 structural_method),
 // never read from the model: not given, nothing is left out (the sheets stay in the application set, and it says so).
 
+#include <set>
 #include "sbr/doc/Schedules.h"
 
 #include <string>
@@ -96,7 +97,8 @@ bool pointsAtFramingSheet(const std::string& text);
 std::string drawingListTitle(const std::string& purpose);
 std::string coverPurposeWords(const std::string& purpose);
 // Lane submitset (模擬審査 S-1): how many times a sheet's words say 「未入力」 and 「要確認」.
-std::pair<int, int> unfinishedWords(const draw::Sheet& sheet);
+// `said` (lane twozones1): the words naming a thing left on the sheets before: a row that only says them again is not counted, and this sheet's are added.
+std::pair<int, int> unfinishedWords(const draw::Sheet& sheet, std::set<std::string>* said = nullptr);
 // Lane drawreview5: the rows whose state is 「規定外」, those that unfinishedWords counts left out.
 int outsideRows(const draw::Sheet& sheet);
 // The words the application set's list and cover add when some are left (`count` in `sheets` sheets), the list's note

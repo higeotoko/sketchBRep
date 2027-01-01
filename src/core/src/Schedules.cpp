@@ -5260,6 +5260,24 @@ Result<std::vector<HeightMeasurement>> measureHeightParts(
   return rows;
 }
 
+// Lane twozones1: the excess of the parts over z = 0 in the half-plane of a zone is their highest point there.
+Result<std::optional<double>> highestOfParts(const Document& document, const std::vector<ObjectId>& ids, const ZoneBorder& border, int part) {
+  using R = Result<std::optional<double>>;
+  if (ids.empty()) return std::optional<double>();
+  const double way = part == 1 ? 1.0 : -1.0, far = 1.0e6;
+  const gp_Pnt at(border.at[0], border.at[1], 0);
+  const gp_Vec over(way * border.toward[0], way * border.toward[1], 0), along(-over.Y(), over.X(), 0);
+  const TopoDS_Face side = planarHeightFace({at.Translated(along * -far), at.Translated(along * -far + over * far).Translated(gp_Vec(0, 0, 0)),
+                                             at.Translated(along * far + over * far), at.Translated(along * far)});
+  if (side.IsNull()) return R::failure("用途地域の部分の範囲を作れません");
+  const auto rows = measureHeightParts(document, ids, {{side, side, {}, 0}});
+  if (!rows) return R::failure(rows.error());
+  std::optional<double> top;
+  for (const auto& r : *rows)
+    if (r.excess && (!top || *r.excess > *top)) top = r.excess;
+  return top;
+}
+
 std::string heightMeasurementState(const HeightMeasurement& row) {
   constexpr double agreementMm = 0.01;
   if (row.excess && *row.excess > agreementMm) return row.unknown ? "超過・要確認" : "超過";
@@ -5294,6 +5312,18 @@ Result<std::vector<NorthHeightPartRow>> compareHeightDistrict(
     const std::vector<ObjectId>& ids, double groundZMm, bool singleNorthRoadConfirmed) {
   return compareHeightPatches(document, ids,
       heightDistrictPatches(document, confirmedNeighbors, groundZMm, singleNorthRoadConfirmed));
+}
+
+Result<std::optional<double>> highestInZone(const Document& document, const ZoneBorder& border, int part, bool hidden) {
+  using R = Result<std::optional<double>>;
+  if (!border.two || !border.open.empty() || !document.settings().siteBoundary) return R::failure("用途地域の境の線が決まりません");
+  std::vector<ObjectId> ids;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attribute(o, "kind");
+    if ((kind == "wall" || kind == "roof" || kind == "balcony" || kind == "canopy" || kind == "baywindow") && !o.shape.IsNull() && document.isVisible(o.id) != hidden)
+      ids.push_back(o.id);
+  }
+  return highestOfParts(document, ids, border, part);
 }
 
 Result<std::vector<NorthHeightPartRow>> compareHeightDistrictRule(
@@ -5449,6 +5479,106 @@ bool overlayHeightPartition(std::vector<HeightCell>& cells, const std::vector<He
 
 }  // namespace
 
+namespace {
+// Lane twozones1: the other 用途地域's limits, worked out from the law's tables and what the study gives of the site (its ground, its
+// boundaries, its road): 法第56条第5項 (隣地・北側 by the part's zone), 別表第三 備考一 (the slope by the part's zone) and 令第130条の11 (the
+// distance by the zone of the site's part that touches the road, before that part of the building), 法第58条 (its own 高度地区).
+struct OtherZoneStudy {
+  ZoneBorder border;
+  std::string open;  // what is not given: the two are not put together then
+  HeightLimitStudy study;
+  std::optional<HeightDistrictRule> rule;
+  std::array<std::string, 2> zone, distanceZone;
+  std::string text;
+  std::vector<std::string> doubts;
+};
+double heightFarPercent(const Document& document) {  // (別表第三 備考: with 第52条第7項's)
+  double percent = 200;  // not known: the table's shortest distance
+  if (const double designated = designatedFarPercent(document); designated > 0) percent = designated;
+  if (const RoadFloorAreaRatio far = roadFloorAreaRatio(document); far.applies) percent = std::min(percent, far.percent);
+  return percent;
+}
+std::optional<OtherZoneStudy> otherZoneStudy(const Document& document, const HeightLimitStudy& given) {
+  const StraddledZones zones = straddledZones(document);
+  if (!zones.two) return std::nullopt;
+  OtherZoneStudy out;
+  out.zone = out.distanceZone = zones.zone;
+  out.open = heightZonesOpen(document);
+  out.border = zoneBorder(document);
+  out.study = given;
+  if (!out.open.empty()) return out;
+  const std::string& z = zones.zone[1];
+  const bool low = lowRiseResidentialZone(z), mid = z == "mid_high_1" || z == "mid_high_2";
+  const bool residential = mid || z == "residential_1" || z == "residential_2" || z == "quasi_residential" || z == "none";
+  out.text = "用途地域の境：" + out.border.text + "。" + useZoneName(z) + "の部分は、その地域の限度で見ました（法第56条第5項・別表第三 備考一・法第58条）：";
+  if (!out.border.doubt.empty()) out.doubts.push_back(out.border.doubt);
+  const auto metre = [](double mm) { return number(mm / 1000, 0) + " m"; };
+  if (given.road) {
+    const double percent = heightFarPercent(document);
+    const auto& site = document.settings().siteBoundary;
+    const auto geometry = document.siteBoundaryGeometry(site->outline);
+    const auto edge = geometry ? document.siteRoadEdge(*geometry) : std::nullopt;
+    if (edge) {
+      const double s0 = out.border.side((*edge)[0]), s1 = out.border.side((*edge)[1]);
+      const double length = std::max(1e-9, std::hypot((*edge)[1].X() - (*edge)[0].X(), (*edge)[1].Y() - (*edge)[0].Y()));
+      if (std::max(s0, s1) <= 1.0) out.distanceZone = {zones.zone[0], zones.zone[0]};
+      else if (std::min(s0, s1) >= -1.0) out.distanceZone = {z, z};
+      else if (std::abs(s1 - s0) < 0.996 * length) {  // the line crosses the road's side at a slant: a part may face either zone
+        const auto a = roadHeightTableValues(zones.zone[0], percent), b = roadHeightTableValues(z, percent);
+        if (a && b) {
+          const std::string& longer = a->applicationDistanceMm >= b->applicationDistanceMm ? zones.zone[0] : z;
+          out.distanceZone = {longer, longer};
+          if (std::abs(a->applicationDistanceMm - b->applicationDistanceMm) > 1.0)
+            out.doubts.push_back("用途地域の境が道路に斜めに当たるので、道路斜線の適用距離は長い方で見ました（令第130条の11：その部分の前の、道路に接する敷地の地域による）");
+        }
+      }
+    }
+    const auto own = roadHeightTableValues(z, percent), distance = roadHeightTableValues(out.distanceZone[1], percent);
+    if (own && distance) {
+      out.study.road->edgeHeightMm += given.road->range.roadWidthMm * (own->slope - given.road->slope);  // the datum stays the road's
+      out.study.road->slope = own->slope;
+      out.study.road->range.applicationDistanceMm = distance->applicationDistanceMm;
+      out.text += "道路斜線 勾配 " + number(own->slope, 2) + "・適用距離 " + metre(distance->applicationDistanceMm);
+      if (siteHasTwoRoads(document)) {
+        const auto first = roadHeightTableValues(zones.zone[0], percent);
+        if (!first || std::abs(first->applicationDistanceMm - own->applicationDistanceMm) > 1.0)
+          out.doubts.push_back("道路が 2 つ以上あり、用途地域ごとの適用距離が違います。1 本目の道路の側の地域で見ました（令第130条の11）");
+      }
+    } else {
+      out.study.road.reset();
+      out.doubts.push_back(useZoneName(z) + "の道路斜線の勾配・適用距離を別表第三から出せません");
+    }
+  }
+  if (low) out.study.neighbor.reset();  // 法第56条第1項第2号 does not name the low-rise zones
+  else if (given.neighbor) {
+    out.study.neighbor = HeightLimitStudy::Neighbor{residential ? 20000.0 : 31000.0, residential ? 1.25 : 2.5};
+    out.text += "、隣地斜線 立上り " + metre(out.study.neighbor->riseMm) + "・勾配 " + number(out.study.neighbor->slope, 2);
+  }
+  out.study.northRiseMm.reset();
+  if (low || mid) {
+    // 中高層 where the 日影 ordinance names a 号: not under 第1項第3号.
+    const ShadowRegulationResult shadow = mid ? shadowRegulationCheckIn(document, 1) : ShadowRegulationResult{};
+    if (!(mid && shadow.inAreaKnown && shadow.inArea)) {
+      out.study.northRiseMm = low ? 5000.0 : 10000.0;
+      out.text += "、北側斜線 立上り " + metre(*out.study.northRiseMm);
+      if (mid && !shadow.inAreaKnown)
+        out.doubts.push_back(useZoneName(z) + "の部分が日影規制の対象区域か決まらないので、北側斜線が掛かる物として見ました（対象区域なら掛かりません：法第56条第1項第3号）");
+    }
+  }
+  const std::string district = otherHeightDistrict(document);
+  out.study.district = false;
+  if (district != "none") {
+    out.rule = relievedHeightDistrictRule(document, district);
+    out.study.district = out.rule.has_value();
+    if (out.rule) out.text += "、高度地区 " + out.rule->name;
+    else out.doubts.push_back(useZoneName(z) + "の部分の高度地区の限度の式が地域のデータに無いので、比べていません");
+  }
+  if (out.text.size() > 6 && out.text.find("：、") != std::string::npos) out.text.replace(out.text.find("：、"), std::string("：、").size(), "：");
+  out.text += "。";
+  return out;
+}
+}  // namespace
+
 Result<HeightLimitPreview> heightLimitPreview(const Document& document, const HeightLimitStudy& study) {
   using R = Result<HeightLimitPreview>;
   const auto& site = document.settings().siteBoundary;
@@ -5462,106 +5592,128 @@ Result<HeightLimitPreview> heightLimitPreview(const Document& document, const He
   if (!footprint) return R::failure(footprint.error());
 
   try {
-    std::optional<NeighborHeightField> neighbor;
-    if (study.neighbor) {
-      const auto field = neighborHeightField(document, study.boundaries, study.groundZMm,
-                                            study.neighbor->riseMm, study.neighbor->slope);
-      if (!field) return R::failure(field.error());
-      neighbor = *field;
-    }
-    const auto triangles = heightStudyTriangles(*footprint, neighbor.has_value());
-    if (!triangles) return R::failure(triangles.error());
-    std::vector<HeightCell> cells;
-    for (const auto& triangle : *triangles) {
-      HeightCell cell{{triangle.begin(), triangle.end()}, std::nullopt};
-      if (neighbor) {
-        auto lifted = triangle;
-        for (auto& p : lifted) p.SetZ(neighbor->sample(p).limitZMm);
-        cell.limit = HeightConstraint{HeightLimitSource::Neighbor,
-            gp_Pln(lifted[0], gp_Dir(gp_Vec(lifted[0], lifted[1]).Crossed(gp_Vec(lifted[0], lifted[2]))))};
+    // Lane twozones1: the cells of one zone's limits over the whole site (`study`), to be cut by the line between two 用途地域.
+    using Cells = Result<std::vector<HeightCell>>;
+    const auto cellsOf = [&](const HeightLimitStudy& study, const HeightDistrictRule* districtRule, std::optional<RoadZoning>& zoning) -> Cells {
+      using R = Cells;
+      std::optional<NeighborHeightField> neighbor;
+      if (study.neighbor) {
+        const auto field = neighborHeightField(document, study.boundaries, study.groundZMm,
+                                              study.neighbor->riseMm, study.neighbor->slope);
+        if (!field) return R::failure(field.error());
+        neighbor = *field;
       }
-      cells.push_back(std::move(cell));
-    }
-
-    // docs/lanes/height2.md (令132条): on two or more roads, each zone runs the slant of each of its roads, at the
-    // width the zone gives it; the lowest wins. Not zoned (a width missing ...): the first road alone, as before (the
-    // stage 10 row says why).
-    std::optional<RoadZoning> zoning;
-    if (study.road && siteHasTwoRoads(document))
-      if (auto made = roadZoning(document, study)) zoning = std::move(made.value());
-    if (zoning) {
-      std::vector<HeightCell> result;
-      for (const auto& cell : cells)
-        for (const auto& piece : zoning->pieces) {
-          HeightPolygon plan = cell.plan;
-          for (const auto& h : piece.halves) {
-            const RoadZoneRoad& road = zoning->roads[h.road];
-            plan = clipHeightPolygon(plan, [&](const gp_Pnt& p) { return h.within ? h.atMm - road.station(p) : road.station(p) - h.atMm; });
-            if (plan.empty()) break;
-          }
-          if (plan.empty()) continue;
-          std::vector<HeightCell> parts{{std::move(plan), cell.limit}};
-          for (const auto& use : piece.uses) {
-            const RoadZoneRoad& road = zoning->roads[use.road];
-            const auto band = roadZoneBand(*zoning, use);
-            const gp_Pnt at(road.origin.X(), road.origin.Y(), roadZoneLimitZ(*zoning, use, road.origin));
-            const HeightConstraint constraint{HeightLimitSource::Road,
-                gp_Pln(at, gp_Dir(-zoning->slope * road.inward.X(), -zoning->slope * road.inward.Y(), 1))};
-            std::vector<HeightCell> next;
-            for (auto& part : parts) {
-              const auto station = [&](const gp_Pnt& p) { return road.station(p); };
-              const auto before = clipHeightPolygon(part.plan, [&](const auto& p) { return band[0] - station(p); });
-              const auto after = clipHeightPolygon(part.plan, [&](const auto& p) { return station(p) - band[1]; });
-              if (!before.empty()) next.push_back({before, part.limit});
-              if (!after.empty()) next.push_back({after, part.limit});
-              auto inBand = clipHeightPolygon(part.plan, [&](const auto& p) { return station(p) - band[0]; });
-              inBand = clipHeightPolygon(inBand, [&](const auto& p) { return band[1] - station(p); });
-              applyHeightConstraint({std::move(inBand), part.limit}, constraint, next);
-            }
-            parts = std::move(next);
-          }
-          for (auto& part : parts) result.push_back(std::move(part));
+      const auto triangles = heightStudyTriangles(*footprint, neighbor.has_value());
+      if (!triangles) return R::failure(triangles.error());
+      std::vector<HeightCell> cells;
+      for (const auto& triangle : *triangles) {
+        HeightCell cell{{triangle.begin(), triangle.end()}, std::nullopt};
+        if (neighbor) {
+          auto lifted = triangle;
+          for (auto& p : lifted) p.SetZ(neighbor->sample(p).limitZMm);
+          cell.limit = HeightConstraint{HeightLimitSource::Neighbor,
+              gp_Pln(lifted[0], gp_Dir(gp_Vec(lifted[0], lifted[1]).Crossed(gp_Vec(lifted[0], lifted[2]))))};
         }
-      cells = std::move(result);
-    } else if (study.road) {
-      const auto& rule = *study.road;
-      const auto parameters = roadHeightParameters(rule.edgeHeightMm, rule.slope, rule.range);
-      if (!parameters) return R::failure(parameters.error());
-      const auto road = roadHeightReference(document);
-      if (!road) return R::failure(road.error());
-      const auto& [height, start, end, rise] = *parameters;
-      const auto station = [&](const gp_Pnt& point) { return gp_Vec(road->origin, point).Dot(gp_Vec(road->inward)); };
-      const HeightConstraint constraint{HeightLimitSource::Road,
-          gp_Pln(gp_Pnt(road->origin.X(), road->origin.Y(), height),
-                 gp_Dir(-rule.slope * road->inward.X(), -rule.slope * road->inward.Y(), 1))};
-      std::vector<HeightCell> result;
-      for (const auto& cell : cells) {
-        const auto before = clipHeightPolygon(cell.plan, [&](const auto& p) { return start - station(p); });
-        const auto after = clipHeightPolygon(cell.plan, [&](const auto& p) { return station(p) - end; });
-        if (!before.empty()) result.push_back({before, cell.limit});
-        if (!after.empty()) result.push_back({after, cell.limit});
-        auto band = clipHeightPolygon(cell.plan, [&](const auto& p) { return station(p) - start; });
-        band = clipHeightPolygon(band, [&](const auto& p) { return end - station(p); });
-        applyHeightConstraint({std::move(band), cell.limit}, constraint, result);
+        cells.push_back(std::move(cell));
       }
-      cells = std::move(result);
-    }
 
-    const auto addPartition = [&](const HeightPatches& patches, HeightLimitSource source) -> Status {
-      if (!patches) return Status::failure(patches.error());
-      if (!overlayHeightPartition(cells, *patches, source))
-        return Status::failure("制限面の分割が複雑で、合成面を作れません");
-      return Status::success();
+      // docs/lanes/height2.md (令132条): on two or more roads, each zone runs the slant of each of its roads, at the
+      // width the zone gives it; the lowest wins. Not zoned (a width missing ...): the first road alone, as before (the
+      // stage 10 row says why).
+      if (study.road && siteHasTwoRoads(document))
+        if (auto made = roadZoning(document, study)) zoning = std::move(made.value());
+      if (zoning) {
+        std::vector<HeightCell> result;
+        for (const auto& cell : cells)
+          for (const auto& piece : zoning->pieces) {
+            HeightPolygon plan = cell.plan;
+            for (const auto& h : piece.halves) {
+              const RoadZoneRoad& road = zoning->roads[h.road];
+              plan = clipHeightPolygon(plan, [&](const gp_Pnt& p) { return h.within ? h.atMm - road.station(p) : road.station(p) - h.atMm; });
+              if (plan.empty()) break;
+            }
+            if (plan.empty()) continue;
+            std::vector<HeightCell> parts{{std::move(plan), cell.limit}};
+            for (const auto& use : piece.uses) {
+              const RoadZoneRoad& road = zoning->roads[use.road];
+              const auto band = roadZoneBand(*zoning, use);
+              const gp_Pnt at(road.origin.X(), road.origin.Y(), roadZoneLimitZ(*zoning, use, road.origin));
+              const HeightConstraint constraint{HeightLimitSource::Road,
+                  gp_Pln(at, gp_Dir(-zoning->slope * road.inward.X(), -zoning->slope * road.inward.Y(), 1))};
+              std::vector<HeightCell> next;
+              for (auto& part : parts) {
+                const auto station = [&](const gp_Pnt& p) { return road.station(p); };
+                const auto before = clipHeightPolygon(part.plan, [&](const auto& p) { return band[0] - station(p); });
+                const auto after = clipHeightPolygon(part.plan, [&](const auto& p) { return station(p) - band[1]; });
+                if (!before.empty()) next.push_back({before, part.limit});
+                if (!after.empty()) next.push_back({after, part.limit});
+                auto inBand = clipHeightPolygon(part.plan, [&](const auto& p) { return station(p) - band[0]; });
+                inBand = clipHeightPolygon(inBand, [&](const auto& p) { return band[1] - station(p); });
+                applyHeightConstraint({std::move(inBand), part.limit}, constraint, next);
+              }
+              parts = std::move(next);
+            }
+            for (auto& part : parts) result.push_back(std::move(part));
+          }
+        cells = std::move(result);
+      } else if (study.road) {
+        const auto& rule = *study.road;
+        const auto parameters = roadHeightParameters(rule.edgeHeightMm, rule.slope, rule.range);
+        if (!parameters) return R::failure(parameters.error());
+        const auto road = roadHeightReference(document);
+        if (!road) return R::failure(road.error());
+        const auto& [height, start, end, rise] = *parameters;
+        const auto station = [&](const gp_Pnt& point) { return gp_Vec(road->origin, point).Dot(gp_Vec(road->inward)); };
+        const HeightConstraint constraint{HeightLimitSource::Road,
+            gp_Pln(gp_Pnt(road->origin.X(), road->origin.Y(), height),
+                   gp_Dir(-rule.slope * road->inward.X(), -rule.slope * road->inward.Y(), 1))};
+        std::vector<HeightCell> result;
+        for (const auto& cell : cells) {
+          const auto before = clipHeightPolygon(cell.plan, [&](const auto& p) { return start - station(p); });
+          const auto after = clipHeightPolygon(cell.plan, [&](const auto& p) { return station(p) - end; });
+          if (!before.empty()) result.push_back({before, cell.limit});
+          if (!after.empty()) result.push_back({after, cell.limit});
+          auto band = clipHeightPolygon(cell.plan, [&](const auto& p) { return station(p) - start; });
+          band = clipHeightPolygon(band, [&](const auto& p) { return end - station(p); });
+          applyHeightConstraint({std::move(band), cell.limit}, constraint, result);
+        }
+        cells = std::move(result);
+      }
+
+      const auto addPartition = [&](const HeightPatches& patches, HeightLimitSource source) -> Status {
+        if (!patches) return Status::failure(patches.error());
+        if (!overlayHeightPartition(cells, *patches, source))
+          return Status::failure("制限面の分割が複雑で、合成面を作れません");
+        return Status::success();
+      };
+      if (study.northRiseMm) {
+        const auto added = addPartition(statutoryHeightPatches(document, study.boundaries, study.groundZMm,
+                                                                    *study.northRiseMm), HeightLimitSource::North);
+        if (!added) return R::failure(added.message());
+      }
+      if (study.district) {
+        const auto added = addPartition(heightDistrictPatches(document, study.boundaries, study.groundZMm,
+                                                                      study.singleNorthRoadConfirmed, districtRule), HeightLimitSource::District);
+        if (!added) return R::failure(added.message());
+      }
+      return cells;
     };
-    if (study.northRiseMm) {
-      const auto added = addPartition(statutoryHeightPatches(document, study.boundaries, study.groundZMm,
-                                                                  *study.northRiseMm), HeightLimitSource::North);
-      if (!added) return R::failure(added.message());
-    }
-    if (study.district) {
-      const auto added = addPartition(heightDistrictPatches(document, study.boundaries, study.groundZMm,
-                                                                    study.singleNorthRoadConfirmed), HeightLimitSource::District);
-      if (!added) return R::failure(added.message());
+    std::optional<RoadZoning> zoning;
+    auto made = cellsOf(study, nullptr, zoning);
+    if (!made) return R::failure(made.error());
+    std::vector<HeightCell> cells = std::move(made.value());
+    if (const auto other = otherZoneStudy(document, study); other && other->open.empty()) {
+      std::optional<RoadZoning> second;
+      auto there = cellsOf(other->study, other->rule ? &*other->rule : nullptr, second);
+      if (!there) return R::failure(there.error());
+      std::vector<HeightCell> both;
+      for (const auto& [from, way] : {std::pair<const std::vector<HeightCell>*, double>{&cells, -1.0}, {&there.value(), 1.0}})
+        for (const HeightCell& cell : *from) {
+          HeightCell part = cell;
+          part.plan = clipHeightPolygon(cell.plan, [&](const gp_Pnt& p) { return way * other->border.side(p); });
+          if (!part.plan.empty()) both.push_back(std::move(part));
+        }
+      cells = std::move(both);
     }
 
     HeightLimitPreview preview;
@@ -5647,6 +5799,10 @@ Result<CombinedHeightComparison> compareCombinedHeight(
     const auto measurements = measureHeightParts(document, ids, patches, *footprint);
     if (!measurements) return R::failure(measurements.error());
     CombinedHeightComparison result{*preview, {}, study.neighbor.has_value()};
+    if (const auto other = otherZoneStudy(document, study)) {  // lane twozones1
+      result.zones = other->open.empty() ? other->text : "要確認：敷地が 2 つの用途地域にまたがり、建物の部分ごとに限度が変わります（法第56条第5項）。全部を「用途地域」の限度で比べました。" + other->open;
+      for (const auto& d : other->doubts) result.zones += "\n要確認：" + d;
+    }
     for (const auto& row : *measurements)
       result.rows.push_back({row.id, row.name, heightMeasurementState(row), row.excess,
                              row.patch ? patches[*row.patch].source : std::nullopt, row.unknown});
@@ -5700,6 +5856,8 @@ std::vector<std::string> combinedHeightBasis(const Document& document, const Hei
   }
   if (district && district->northRiseMm && !district->roadOppositeSide)
     append(study.singleNorthRoadConfirmed ? "高度地区　北側の単独平行道路を確認済み" : "高度地区　北側の単独平行道路の確認なし");
+  if (const auto other = otherZoneStudy(document, study))  // lane twozones1
+    append(other->open.empty() ? other->text : "要確認：2 つの用途地域にまたがる（" + other->open + "）");
   for (const auto& edge : study.boundaries) {
     const auto xy = [&](const auto& p) { return "(" + value(p.X()) + " " + value(p.Y()) + ")"; };
     append("確認済みの隣地辺 XY " + xy(edge[0]) + "–" + xy(edge[1]) + " mm");
@@ -6329,6 +6487,14 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       details += lines;
       std::vector<std::string> doubts;  // lane lawsafe1: what the study itself leaves open; not 参考値内 then
       if (outside > 0) doubts.push_back("敷地の外にある部分 " + std::to_string(outside) + "：制限と比べていません。位置を確かめます");
+      const auto other = otherZoneStudy(document, *study);  // lane twozones1
+      if (other) {
+        if (!other->open.empty())
+          doubts.push_back("敷地が 2 つの用途地域にまたがるので、建物の部分ごとにその地域の限度で見ます（法第56条第5項・別表第三 備考一・法第58条）。まだ部分ごとに見ていません。" + other->open);
+        else
+          details += "\n" + other->text;
+        doubts.insert(doubts.end(), other->doubts.begin(), other->doubts.end());
+      }
       {
         const SiteHeightConditions given = siteHeightConditions(document);
         const std::string& z = given.zone;
@@ -6336,7 +6502,8 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
         const ShadowMeasure legal = shadowMeasure(document);
         if (!z.empty() && settings.siteBoundary->road && !study->road)
           doubts.push_back("道路斜線（法56条1項1号）が高さの検討に入っていません");
-        if (!z.empty() && !low && !study->neighbor && legal.heightMm && *legal.heightMm > 20000.0)
+        const bool otherNeighbor = other && !other->zone[1].empty() && !lowRiseResidentialZone(other->zone[1]);
+        if (!z.empty() && (!low || otherNeighbor) && !study->neighbor && legal.heightMm && *legal.heightMm > 20000.0)
           doubts.push_back("隣地斜線（法56条1項2号）が高さの検討に入っていません（高さ 20 m 超）");
         if (low || mid) {
           const double rise = low ? 5000.0 : 10000.0;
@@ -6348,7 +6515,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
                                });
           bool exempt = false;  // 法56条1項3号: 中高層 where the 日影 ordinance names a 号
           if (mid) {
-            const ShadowRegulationResult shadow = shadowRegulationCheck(document);
+            const ShadowRegulationResult shadow = shadowRegulationCheckIn(document, 0);
             exempt = shadow.inAreaKnown && shadow.inArea;
           }
           if (!study->northRiseMm && !covered && !exempt)
@@ -6375,11 +6542,11 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
         }
         if (study->road) {
           // The 容積率's limit decides the distance; not known: the table's shortest.
-          double percent = 200;
-          if (const double designated = designatedFarPercent(document); designated > 0) percent = designated;  // (別表第三 備考: with 第52条第7項's)
-          if (const RoadFloorAreaRatio far = roadFloorAreaRatio(document); far.applies) percent = std::min(percent, far.percent);
+          const double percent = heightFarPercent(document);
           if (percent > 0)
-            if (const auto table = roadHeightTableValues(z, percent)) {
+            if (auto table = roadHeightTableValues(z, percent)) {
+              if (other && other->distanceZone[0] != z)  // 令第130条の11: the distance by the zone on the road's side
+                if (const auto there = roadHeightTableValues(other->distanceZone[0], percent)) table.value().applicationDistanceMm = there->applicationDistanceMm;
               if (study->road->slope > table->slope + 1e-9)
                 doubts.push_back("道路斜線の勾配 " + number(study->road->slope, 2) + " は別表第三の " + number(table->slope, 2) + " より大きい" +
                                  (table->hasWideRoadRule ? "（法56条3項・別表第三 備考三の区域なら使えます）" : ""));
@@ -6723,12 +6890,30 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"designated_coverage", "指定建蔽率（%）", "都市計画で定めた建蔽率（例：50）。角地などの緩和は入れない", {}, true},
       {"designated_far", "指定容積率（%）", "都市計画で定めた容積率（例：100）", {}, true},
       // Lane wronganswer1 (docs/406 その 46, B): a site in two 用途地域: 法第52条第7項・法第53条第2項 by the area of each part.
-      {"zone_straddle", "用途地域のまたがり", "敷地が 2 つの用途地域にまたがる時は「またがる」を選び、下の 4 つも入れます（都市計画図で確かめます）",
+      {"zone_straddle", "用途地域のまたがり", "敷地が 2 つの用途地域にまたがる時は「またがる」を選び、下の「もう一つの…」と「境の線」も入れます（都市計画図で確かめます）",
        {{"one", "1 つの用途地域だけ"}, {"two", "2 つの用途地域にまたがる"}}, true},
       {"zone2_district", "もう一つの用途地域", "またがる時だけ。上の「用途地域」でない方", heightZoneChoices(), true},
       {"zone2_area", "もう一つの用途地域の部分の面積（㎡）", "またがる時だけ。敷地のうちその用途地域に入る面積（道路の後退を引いた後。例：40.25）", {}, true},
       {"zone2_coverage", "もう一つの用途地域の指定建蔽率（%）", "またがる時だけ（例：60）", {}, true},
       {"zone2_far", "もう一つの用途地域の指定容積率（%）", "またがる時だけ（例：200）", {}, true},
+      // Lane twozones1: what is asked by the part of the building in each zone (法第56条第5項・法第55条・法第58条・法第65条).
+      {"zone2_height_limit", "もう一つの用途地域の高さの限度（法第55条）", "またがる時で、もう一つが低層住居専用地域・田園住居地域の時だけ",
+       {{"10", "10 m"}, {"12", "12 m"}}, true},
+      {"zone2_height_district", "もう一つの用途地域の部分の高度地区", "またがる時だけ。高さ制限の条件の高度地区と同じなら「同じ」", [] {
+         auto choices = heightDistrictChoices();
+         choices.erase(std::remove_if(choices.begin(), choices.end(), [](const auto& c) { return c.first.empty(); }), choices.end());
+         choices.insert(choices.begin(), {"same", "同じ（高さ制限の条件の高度地区）"});
+         return choices;
+       }(), true},
+      {"zone_line_from", "用途地域の境の線：どこから測るか", "またがる時だけ。都市計画図の境の線を、敷地の辺からの距離か 2 点で入れます（方角は図面の上を北とした敷地の辺）",
+       {{"road", "道路境界線から"}, {"north", "敷地の北の辺から"}, {"south", "敷地の南の辺から"}, {"east", "敷地の東の辺から"}, {"west", "敷地の西の辺から"},
+        {"points", "2 点の座標で"}}, true},
+      {"zone_line_distance", "用途地域の境の線：辺からの距離（m）", "またがる時だけ（例：25）。その辺と平行な線になります", {}, true},
+      {"zone_line_points", "用途地域の境の線：2 点の座標（mm）", "「2 点の座標で」の時だけ。モデルの X, Y を続けて 4 つ（例：0, 12000, 9000, 12000）", {}, true},
+      {"zone_line_side", "用途地域の境の線：辺の側にある用途地域", "またがる時だけ。2 点で入れた時は、1 点目から 2 点目を見て左の側",
+       {{"main", "上の「用途地域」"}, {"other", "「もう一つの用途地域」"}}, true},
+      {"fire_zone2", "もう一つの防火地域", "敷地が 2 つの防火地域の区分（防火・準防火・法 22 条区域・指定なし）にまたがる時だけ。またがらなければ「またがらない」",
+       {{"same", "またがらない"}, {"fire", "防火地域"}, {"quasi_fire", "準防火地域"}, {"none", "指定なし"}, {"article22", "指定なし（法 22 条区域）"}}, true},
       // Lane formcheck1: 第三面 7 ヘ・ト・チ (様式の注意 4⑨〜⑪): only where the article applies; the person's figure after it.
       {"form_far_special", "緩和などの後の容積率の限度（%）", "法第52条第7項・第8項・第9項・第12項が掛かる時だけ（第三面 7 ヘ）", {}, true},
       {"form_coverage_special", "緩和などの後の建蔽率の限度（%）",
@@ -14042,9 +14227,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // Build the index from the final layouts.
   // Lane submitset (模擬審査 S-1): the application set says what is left to decide (未入力・要確認), on its list and cover.
   std::vector<std::string> unfinishedShort;
+  std::set<std::string> said;  // lane twozones1: the same words on two sheets are one thing left: counted where they come first
   if (spec.purpose == "submit")
     for (std::size_t i = 0; i < out.sheets.size(); ++i) {
-      const auto [missing, check] = unfinishedWords(out.sheets[i]);
+      const auto [missing, check] = unfinishedWords(out.sheets[i], &said);
       const int outside = outsideRows(out.sheets[i]);  // lane drawreview5
       if (missing + check + outside == 0) continue;
       out.unfinished += missing + check + outside;

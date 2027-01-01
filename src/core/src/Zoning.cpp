@@ -5,6 +5,7 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <sstream>
 #include <tuple>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -559,7 +560,18 @@ std::vector<std::array<gp_Pnt, 2>> measuredBoundaryLines(const Document& documen
 }
 
 PermitCheck wallSetbackPermitCheck(const Document& document) {
-  const WallSetbackResult r = wallSetbackCheck(document);
+  WallSetbackResult r = wallSetbackCheck(document);
+  // Lane twozones1: measured by the limit given for the 用途地域 on every side of the building: in two 用途地域 it is the part in
+  // that one that is asked (法第54条第1項 「内においては」), and the other one's limit has no place of its own.
+  if (const StraddledZones zones = straddledZones(document); zones.two) {
+    const bool low = lowRiseResidentialZone(zones.zone[0]), otherLow = zones.zone[1].empty() || lowRiseResidentialZone(zones.zone[1]);
+    if (r.state == "規定外" || (otherLow && (r.state == "参考値内" || r.state == "対象外"))) {
+      r.state = "要確認";
+      r.summary += "。2 つの用途地域にまたがるので、部分ごとに確かめます（ここで測ったのは「用途地域」の限度。もう一つの部分の限度は見ていません）";
+    } else if (low && r.state == "参考値内") {
+      r.summary += "。もう一つの用途地域には法54条は掛かりません";
+    }
+  }
   std::string details = r.summary + "。";
   for (const auto& l : r.lines) details += "\n" + l;
   details += "\n根拠：建築基準法 第54条・同法施行令 第135条の22、規則第1条の3 表二（二十六）（e-Gov、2026-12-06 に読んだ版）。"
@@ -736,6 +748,200 @@ StraddledZones straddledZones(const Document& document) {
   return out;
 }
 
+std::string useZoneName(const std::string& zone) { return zoneNameOf(zone); }
+
+ZoneBorder zoneBorder(const Document& document) {
+  ZoneBorder out;
+  const StraddledZones zones = straddledZones(document);
+  out.two = zones.two;
+  if (!out.two) return out;
+  const auto given = projectOutline(document);
+  const auto value = [&](const char* key) { return given.count(key) ? given.at(key) : std::string(); };
+  const std::string from = value("zone_line_from"), near = value("zone_line_side");
+  const double distance = percentGiven(given, "zone_line_distance") * 1000.0;
+  std::vector<double> xy;
+  {
+    std::string words = value("zone_line_points");
+    for (char& c : words)
+      if (c == ',' || c == '(' || c == ')' || c == '[' || c == ']') c = ' ';
+    std::istringstream in(words);
+    for (double v = 0; in >> v;) xy.push_back(v);
+  }
+  std::string lacks;
+  const auto lack = [&](bool is, const char* what) {
+    if (is) lacks += (lacks.empty() ? "" : "・") + std::string(what);
+  };
+  lack(from.empty(), "境の線をどこから測るか");
+  lack(!from.empty() && from != "points" && !(distance > 0), "境の線の辺からの距離");
+  lack(from == "points" && (xy.size() != 4 || std::hypot(xy[2] - xy[0], xy[3] - xy[1]) < 1.0), "境の線の 2 点の座標（X, Y を 4 つ）");
+  lack(near.empty(), "辺の側にある用途地域");
+  const auto& site = document.settings().siteBoundary;
+  std::vector<gp_Pnt> ring;
+  std::optional<std::array<gp_Pnt, 2>> roadEdge;
+  if (site)
+    if (const auto geometry = document.siteBoundaryGeometry(site->outline)) {
+      ring = geometry->vertices;
+      roadEdge = document.siteRoadEdge(*geometry);
+    }
+  lack(ring.size() < 3, "敷地の境界");
+  lack(from == "road" && ring.size() >= 3 && !roadEdge, "敷地の道路");
+  if (!lacks.empty()) {
+    out.open = "用途地域の境の線がまだ決まりません。入っていない物：" + lacks + "（計画概要の項目「用途地域の境の線」）";
+    return out;
+  }
+  const auto areaOf = [](const std::vector<gp_Pnt>& p) {
+    double twice = 0;
+    for (std::size_t i = 0; i < p.size(); ++i) {
+      const gp_Pnt &a = p[i], &b = p[(i + 1) % p.size()];
+      twice += (a.X() - p[0].X()) * (b.Y() - p[0].Y()) - (b.X() - p[0].X()) * (a.Y() - p[0].Y());
+    }
+    return twice / 2;
+  };
+  const double turn = areaOf(ring) >= 0 ? 1.0 : -1.0;
+  const auto inward = [&](const gp_Pnt& a, const gp_Pnt& b) {  // of an edge in the outline's order
+    const double l = std::max(1e-9, std::hypot(b.X() - a.X(), b.Y() - a.Y()));
+    return std::array<double, 2>{-turn * (b.Y() - a.Y()) / l, turn * (b.X() - a.X()) / l};
+  };
+  std::array<double, 2> away{};  // from the near side over the line
+  if (from == "points") {
+    const double dx = xy[2] - xy[0], dy = xy[3] - xy[1], l = std::hypot(dx, dy);
+    away = {dy / l, -dx / l};  // to the right: the near side is the left
+    out.at = {xy[0], xy[1], 0};
+    out.text = "2 点（" + fixed(xy[0], 0) + ", " + fixed(xy[1], 0) + "）–（" + fixed(xy[2], 0) + ", " + fixed(xy[3], 0) + "）を通る線";
+  } else {
+    std::optional<std::size_t> edge;
+    double best = 0;
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+      const gp_Pnt &a = ring[i], &b = ring[(i + 1) % ring.size()];
+      const auto in = inward(a, b);
+      const double length = std::hypot(b.X() - a.X(), b.Y() - a.Y());
+      double worth = 0;
+      if (from == "road") {
+        const double apart = std::min((*roadEdge)[0].Distance(a) + (*roadEdge)[1].Distance(b), (*roadEdge)[0].Distance(b) + (*roadEdge)[1].Distance(a));
+        worth = 1.0 / (1.0 + apart);
+      } else {  // the edge that faces that way the most
+        worth = (from == "north" ? -in[1] : from == "south" ? in[1] : from == "east" ? -in[0] : in[0]) * length;
+      }
+      if (worth > best + 1e-9) best = worth, edge = i;
+    }
+    if (!edge) {
+      out.open = "用途地域の境の線を測る敷地の辺が見つかりません（計画概要の項目「用途地域の境の線」）";
+      return out;
+    }
+    const gp_Pnt& a = ring[*edge];
+    away = inward(a, ring[(*edge + 1) % ring.size()]);
+    out.at = {a.X() + away[0] * distance, a.Y() + away[1] * distance, 0};
+    out.text = (from == "road" ? std::string("道路境界線") : "敷地の" + std::string(from == "north" ? "北" : from == "south" ? "南" : from == "east" ? "東" : "西") + "の辺") +
+               "から " + fixed(distance / 1000.0, 3) + " m の線";
+  }
+  const double sign = near == "other" ? -1.0 : 1.0;
+  out.toward = {sign * away[0], sign * away[1], 0};
+  // The site cut by it: the areas, and the line across.
+  std::vector<std::pair<double, gp_Pnt>> crossings;
+  for (const std::size_t part : {std::size_t{0}, std::size_t{1}}) {
+    const double way = part == 1 ? 1.0 : -1.0;
+    std::vector<gp_Pnt> cut;
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+      const gp_Pnt &a = ring[i], &b = ring[(i + 1) % ring.size()];
+      const double fa = way * out.side(a), fb = way * out.side(b);
+      if (fa >= 0) cut.push_back(a);
+      if ((fa < 0) != (fb < 0)) {
+        const gp_Pnt x = a.Translated(gp_Vec(a, b) * (fa / (fa - fb)));
+        cut.push_back(x);
+        if (part == 1) crossings.push_back({-out.toward[1] * x.X() + out.toward[0] * x.Y(), x});
+      }
+    }
+    out.areaM2[part] = cut.size() < 3 ? 0.0 : std::abs(areaOf(cut)) / 1e6;
+  }
+  if (out.areaM2[0] < 0.01 || out.areaM2[1] < 0.01) {
+    out.open = "用途地域の境の線（" + out.text + "）が敷地を横切りません（計画概要の項目「用途地域の境の線」を直します）";
+    return out;
+  }
+  std::sort(crossings.begin(), crossings.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  for (std::size_t i = 0; i + 1 < crossings.size(); i += 2) out.lines.push_back({crossings[i].second, crossings[i + 1].second});
+  const double siteM2 = out.areaM2[0] + out.areaM2[1];
+  if (zones.areaM2[1] > 0 && std::abs(zones.areaM2[1] - out.areaM2[1]) > std::max(1.0, siteM2 * 0.03))
+    out.doubt = "用途地域の境の線（" + out.text + "）で分けると「もう一つの用途地域」の部分は " + fixed(out.areaM2[1], 2) + " ㎡ で、入力した面積 " +
+                fixed(zones.areaM2[1], 2) + " ㎡ と合いません。線の位置か、辺の側の用途地域か、面積を直します";
+  return out;
+}
+
+std::string otherHeightDistrict(const Document& document) {
+  const auto given = projectOutline(document);
+  const auto it = given.find("zone2_height_district");
+  if (it == given.end()) return {};
+  return it->second == "same" ? siteHeightConditions(document).district : it->second;
+}
+
+std::string heightZonesOpen(const Document& document) {
+  const StraddledZones zones = straddledZones(document);
+  if (!zones.two) return {};
+  if (!zones.open.empty()) return zones.open;
+  std::string out = zoneBorder(document).open;
+  if (otherHeightDistrict(document).empty()) out += (out.empty() ? "" : "。") + std::string("もう一つの用途地域の部分の高度地区が未入力です（計画概要の項目。無ければ「高度地区の指定なし」）");
+  return out;
+}
+
+std::string strictFireZone(const Document& document) {
+  const auto given = projectOutline(document);
+  const auto value = [&](const char* key) { return given.count(key) ? given.at(key) : std::string(); };
+  const std::string own = value("fire_zone"), other = value("fire_zone2");
+  if (own.empty() || other.empty() || other == "same") return own;
+  const auto rank = [](const std::string& z) { return z == "fire" ? 3 : z == "quasi_fire" ? 2 : z == "article22" ? 1 : 0; };
+  return rank(other) > rank(own) ? other : own;
+}
+
+std::vector<PermitCheck> twoZoneChecks(const Document& document) {
+  std::vector<PermitCheck> out;
+  const StraddledZones zones = straddledZones(document);
+  const auto given = projectOutline(document);
+  const auto value = [&](const char* key) { return given.count(key) ? given.at(key) : std::string(); };
+  const std::string own = value("fire_zone"), other = value("fire_zone2");
+  if (zones.two || (!other.empty() && other != "same")) {
+    const std::string item = "防火地域のまたがり（法第65条・第24条）";
+    const std::string law = "\n建築基準法 第65条：建築物が防火地域・準防火地域とその外に、又は防火地域と準防火地域にわたる時は、建築物の全部に厳しい方の決まり"
+                            "（防火壁で区画した外の部分を除く）。第24条：法第22条区域の内外にわたる時は、全部に第22条区域の決まり。";
+    if (own.empty() || other.empty()) {
+      out.push_back({item, "未入力", std::string("敷地が 2 つの用途地域にまたがるので、防火地域の区分も境で変わる事があります。計画概要の「") +
+                                       (own.empty() ? "防火地域" : "もう一つの防火地域") + "」を都市計画図で確かめて入れます（変わらなければ「またがらない」）。" + law, {}, true});
+    } else if (other == "same" || other == own) {
+      out.push_back({item, "対象外", "防火地域の区分はまたがりません（入力）。" + law, {}, false});
+    } else {
+      const std::string strict = strictFireZone(document);
+      out.push_back({item, "入力済み", projectOutlineText("fire_zone", own) + "と" + projectOutlineText("fire_zone2", other) + "にまたがるので、建物の全部を厳しい方の「" +
+                                        projectOutlineText("fire_zone", strict) + "」で見ています。建物の全部が緩い方にある時と、防火壁で区画する時は見ていません（厳しい側の答えになります）。" + law,
+                     {}, false});
+    }
+  }
+  if (!zones.two) return out;
+  // 法第91条: the 用途の制限 of the zone the most of the site is in, for the whole of it.
+  const std::string item = "用途の制限（法第48条・第91条）";
+  const std::string law = "\n建築基準法 第91条：敷地が 2 つの用途地域にわたる時は、建築物・敷地の全部に、敷地の過半がある地域の決まり（第48条の用途の制限、第53条の2の敷地面積の最低限度など）。";
+  const auto& site = document.settings().siteBoundary;
+  double siteM2 = 0, otherM2 = zones.areaM2[1];
+  if (site)
+    if (const auto geometry = document.siteBoundaryGeometry(site->outline)) siteM2 = geometry->areaMm2 / 1e6;
+  const std::string use = value("main_use");
+  // 別表第二: 住宅 is in (い) 第一号 (the zones that list what may be built take it over), and is forbidden only in (わ) 第二号 工業専用地域.
+  const bool house = use == "一戸建ての住宅" || use == "一戸建て住宅" || use == "専用住宅" || use == "住宅";
+  const auto verdict = [&](const std::string& zone) { return !house ? std::string("要確認") : zone == "exclusive_industrial" ? "規定外" : "参考値内"; };
+  if (zones.zone[0].empty() || zones.zone[1].empty() || !(siteM2 > 0) || !(otherM2 > 0) || otherM2 >= siteM2 - 1e-6 || std::abs(otherM2 * 2 - siteM2) <= siteM2 * 1e-4) {
+    out.push_back({item, "要確認", "敷地の過半がどちらの用途地域にあるか決まりません" + std::string(!zones.open.empty() ? "：" + zones.open : "（面積がほとんど同じです）") + "。" + law, {}, true});
+    return out;
+  }
+  const bool main = otherM2 * 2 < siteM2;
+  const std::string& zone = zones.zone[main ? 0 : 1];
+  const std::string state = verdict(zone);
+  std::string details = "敷地 " + fixed(siteM2, 2) + " ㎡ のうち" + zoneNameOf(zone) + "の部分が " + fixed(main ? siteM2 - otherM2 : otherM2, 2) +
+                        " ㎡ で過半なので、敷地の全部にその地域の用途の制限が掛かります。";
+  details += state == "参考値内" ? "主要用途「" + use + "」は建てられる用途です（別表第二）。"
+             : state == "規定外" ? "工業専用地域に住宅は建てられません（別表第二（わ）項第二号。同条ただし書の許可は見ていない）。"
+             : use.empty()      ? "主要用途が未入力です。"
+                                : "主要用途「" + use + "」がその地域で建てられるかは見ていません（別表第二で確かめます）。";
+  out.push_back({item, state, details + law, {}, state != "参考値内"});
+  return out;
+}
+
 double designatedFarPercent(const Document& document) {
   if (const StraddledZones zones = straddledZones(document); zones.two && zones.open.empty()) return zones.farPercent;
   const double own = percentGiven(projectOutline(document), "designated_far");
@@ -840,14 +1046,65 @@ std::optional<PermitCheck> coverageOpen(const Document& document) {
                                          " %。計画の建蔽率は出せません（敷地の境界・面積の表の建築面積・同一敷地の他の建築物）。", {}, true};
 }
 
+namespace {
+// Lane twozones1: 法第55条第1項 in two 用途地域: the part of the building in the low-rise zone by that zone's limit.
+std::optional<PermitCheck> straddledLowRiseCheck(const Document& document, const StraddledZones& zones, const std::string& item) {
+  std::array<bool, 2> low{lowRiseResidentialZone(zones.zone[0]), lowRiseResidentialZone(zones.zone[1])};
+  if (!low[0] && !low[1] && !zones.zone[0].empty() && !zones.zone[1].empty()) return std::nullopt;
+  const std::string law = "\n建築基準法 第55条第1項：低層住居専用地域・田園住居地域の中の建築物の部分は、都市計画で定めた 10 m 又は 12 m を超えられません（同条第2項〜第4項の認定・許可は見ていない）。";
+  if (zones.zone[0].empty() || zones.zone[1].empty())
+    return PermitCheck{item, "要確認", "2 つの用途地域のどちらかが未入力なので、高さの限度が掛かるか決まりません。" + law, {}, true};
+  const auto given = projectOutline(document);
+  const std::array<double, 2> limit{percentGiven(given, "height_limit") * 1000.0, percentGiven(given, "zone2_height_limit") * 1000.0};
+  for (const std::size_t i : {std::size_t{0}, std::size_t{1}})
+    if (low[i] && !(limit[i] > 0))
+      return PermitCheck{item, "未入力", zoneNameOf(zones.zone[i]) + "の部分の、都市計画で定めた高さの限度（10 m か 12 m）を計画概要の「" +
+                                           (i == 0 ? "建築物の高さの限度" : "もう一つの用途地域の高さの限度") + "」に入れます。" + law, {}, true};
+  const ShadowMeasure m = shadowMeasure(document);
+  if (!m.known || !m.heightMm) return PermitCheck{item, "未評価", "建物の高さを測れないので、限度と比べられません。" + law, {}, true};
+  if (m.groundUnknown) return PermitCheck{item, "要確認", "地盤面が決まりません：GL のレベルか、建物の接地外周・高さを入れます。" + law, {}, true};
+  const double lowest = std::min(low[0] ? limit[0] : 1e300, low[1] ? limit[1] : 1e300);
+  if (*m.mostHeightMm() <= lowest + kLimitAgreementMm)  // wherever the line runs
+    return PermitCheck{item, "参考値内", "建物のいちばん高い所 " + besideLimitMm(*m.mostHeightMm(), lowest, false) + " mm（" + m.groundName + "から）≦ 限度 " + grouped(lowest) +
+                                           " mm。用途地域の境がどこでも、限度の中です。" + law, {}, false};
+  const ZoneBorder border = zoneBorder(document);
+  if (!border.open.empty())
+    return PermitCheck{item, "要確認", "建物の高さ " + grouped(*m.heightMm) + " mm は、低層の用途地域の部分では限度 " + grouped(lowest) + " mm を超えます。建物のどこがその部分に掛かるか分かりません。" +
+                                           border.open + law, {}, true};
+  std::string details = "境：" + border.text + "。", state = "参考値内";
+  const double down = m.groundLowZ ? std::max(0.0, m.groundZ - *m.groundLowZ) : 0.0;
+  for (const std::size_t i : {std::size_t{0}, std::size_t{1}}) {
+    if (!low[i]) continue;
+    details += "\n" + zoneNameOf(zones.zone[i]) + "の部分：";
+    const auto seen = highestInZone(document, border, static_cast<int>(i), false), hidden = highestInZone(document, border, static_cast<int>(i), true);
+    if (!seen || !hidden) {
+      details += "高さを測れません";
+      if (state != "規定外") state = "要確認";
+      continue;
+    }
+    if (!seen.value() && !hidden.value()) {
+      details += "建物は掛かりません";
+      continue;
+    }
+    const double top = seen.value() ? *seen.value() - m.groundZ : -1e300, most = std::max(top, hidden.value() ? *hidden.value() - m.groundZ : -1e300) + down;
+    const bool over = top > limit[i] + kLimitAgreementMm, maybe = most > limit[i] + kLimitAgreementMm;
+    details += "いちばん高い所 " + besideLimitMm(over ? top : most, limit[i], over || maybe) + " mm（" + m.groundName + "から）" + (over || maybe ? " ＞ " : " ≦ ") + "限度 " + grouped(limit[i]) + " mm";
+    if (!over && maybe) details += "（隠している部分か、いちばん低い地面・GL まで見た値。表示と地盤面を確かめます）";
+    if (over) state = "規定外";
+    else if (maybe && state != "規定外") state = "要確認";
+  }
+  if (!border.doubt.empty()) {
+    details += "\n要確認：" + border.doubt;
+    if (state == "参考値内") state = "要確認";
+  }
+  return PermitCheck{item, state, details + "。屋上部分・棟飾の不算入（令第2条第1項第6号）は見ていないので、高い側で比べました。" + law, {}, state != "参考値内"};
+}
+}  // namespace
+
 std::optional<PermitCheck> lowRiseHeightCheck(const Document& document) {
   const std::string item = "高さの限度（法第55条）";
-  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) {
-    if (const StraddledZones zones = straddledZones(document); zones.two && lowRiseResidentialZone(zones.zone[1]))  // lane wronganswer1
-      return PermitCheck{item, "要確認", "敷地の一部が" + zoneNameOf(zones.zone[1]) + "です。その部分に建つ所の高さは、都市計画で定めた 10 m 又は 12 m が限度です（法第55条第1項）。"
-                                         "建物のどこがその部分に掛かるかは見ていません。", {}, true};
-    return std::nullopt;
-  }
+  if (const StraddledZones zones = straddledZones(document); zones.two) return straddledLowRiseCheck(document, zones, item);
+  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) return std::nullopt;
   const std::string law = "\n建築基準法 第55条第1項：低層住居専用地域・田園住居地域では、都市計画で定めた 10 m 又は 12 m を超えられません"
                           "（同条第2項〜第4項の認定・許可は見ていない）。";
   const auto given = projectOutline(document);
@@ -892,11 +1149,19 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
   const std::string zone = conditions.zone.empty() ? outlineZone : conditions.zone;
   std::string zoneNote = "高さ制限の条件・入力した項目";
   const StraddledZones zones = straddledZones(document);  // lane wronganswer1
+  std::string otherDistrict;  // lane twozones1
+  if (zones.two && value("zone2_height_district") != "same") {
+    const std::string code = otherHeightDistrict(document);
+    std::string name = code.empty() ? missing : code == "none" ? "指定なし" : code;
+    for (const auto& [key, label] : heightDistrictChoices())
+      if (key == code && code != "none") name = label;
+    otherDistrict = "・" + name;
+  }
   if (!conditions.zone.empty() && !outlineZone.empty() && outlineZone != conditions.zone)
     zoneNote += "。要確認：計画概要の用途地域（" + zoneNameOf(outlineZone) + "）と違います（高さ制限の条件の物を書いています）";
   rows.push_back({"用途地域・高度地区・風致",
                   (zone.empty() ? missing : zoneNameOf(zone)) +
-                      (zones.two ? "・" + (zones.zone[1].empty() ? missing : zoneNameOf(zones.zone[1])) + "（またがる）" : std::string()) + "／" + district + "／" +
+                      (zones.two ? "・" + (zones.zone[1].empty() ? missing : zoneNameOf(zones.zone[1])) + "（またがる）" : std::string()) + "／" + district + otherDistrict + "／" +
                       (value("scenic_district").empty() ? missing : value("scenic_district")),
                   zoneNote});
   // 指定建蔽率・容積率 (the 容積率 also from the 日影規制's conditions when not given here), with the site's as 参考.
@@ -984,6 +1249,7 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
       if (limit > 0 && *m.heightMm <= limit + kLimitAgreementMm && (m.groundUnknown || *m.mostHeightMm() > limit + kLimitAgreementMm)) note += "。高さ 要確認（地盤面・隠した部分）";
       else if (limit > 0) note += std::string("。高さ ") + (*m.heightMm <= limit + kLimitAgreementMm ? "≦" : "＞") + " 限度";
     }
+    if (zones.two) note = "「用途地域」の部分の値。もう一つの部分と比べた答えは工程 10";  // lane twozones1: by part, in the stage's rows
     if (shadow.result == "対象" && shadow.planeM > 0) note += "。日影の測定面 " + fixed(shadow.planeM, 1) + " m";
     rows.push_back({"高さの限度・外壁後退・日影", height + "／" + wall + "／" + shadowText, note});
   }

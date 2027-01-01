@@ -53,6 +53,7 @@ json combinedHeight(const doc::Document& document, const json& a) {
   json out{{"parts", rows.size()}, {"over", over}, {"needs_review", review}, {"approximate", done->approximate},
            {"unconfirmed_area_m2", done->preview.unconfirmedAreaMm2 / 1e6}, {"rows", rows},
            {"about", "excess_mm は合成した制限面との鉛直の差（正は超過、負は余裕）。適合は未評価です"}};
+  if (!done->zones.empty()) out["zones"] = done->zones;  // lane twozones1
   if (!hiddenNote.empty()) out["hidden"] = doc::hiddenHeightParts(document), out["hidden_note"] = hiddenNote;
   if (a.value("include_csv", false)) out["csv"] = doc::combinedHeightCsv(document, *study, *done);
   return out;

@@ -2,6 +2,7 @@
 
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include "sbr/doc/Zoning.h"  // lane twozones1
 
 #include <algorithm>
 #include <cmath>
@@ -189,7 +190,7 @@ AttachmentExemption attachmentExemption(const Document& document, const DrawingS
   }
 
   // 令第10条第3号 (一戸建ての住宅 outside 防火・準防火地域) or 第4号 (the others).
-  const std::string use = value("main_use"), zone = value("fire_zone");
+  const std::string use = value("main_use"), zone = strictFireZone(document);
   const bool fireZone = zone == "fire" || zone == "quasi_fire";
   if (use.empty() || zone.empty()) {
     out.rule = "令第10条第4号";

@@ -151,6 +151,7 @@ void appendDistrictHeightEnvelope(const Document& document, draw::ViewSpec& view
 
 void appendLowRiseHeightEnvelope(const Document& document, draw::ViewSpec& view) {
   if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) return;
+  if (straddledZones(document).two) return;  // lane twozones1: the line holds in the zone's part only (the stage's row 「高さの限度」 tells it)
   const auto outline = projectOutline(document);
   const auto given = outline.find("height_limit");
   if (given == outline.end()) return;

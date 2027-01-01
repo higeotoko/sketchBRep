@@ -2,6 +2,7 @@
 #include "sbr/doc/Region.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
+#include "sbr/doc/Zoning.h"  // lane twozones1
 
 #include <algorithm>
 #include <cmath>
@@ -125,7 +126,7 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
     if (r.check == "outline_summary") {
       add("必要", "アプリで出力", "確認申請のWord様式の第三号様式");
     } else if (r.check == "fire_consent") {
-      const std::string use = value("main_use"), zone = value("fire_zone");
+      const std::string use = value("main_use"), zone = strictFireZone(document);
       const bool house = contains(use, "一戸建") || contains(use, "長屋");
       if (use.empty() || zone.empty())
         add("該当時", "要確認",

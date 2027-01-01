@@ -23,6 +23,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/Zoning.h"  // lane twozones1
 
 namespace sbr::doc {
 ShadowInputWords shadowInputWords(const std::string& key) {
@@ -344,12 +345,13 @@ std::optional<double> highWallTopZ(const Document& document, double eaveZ, Objec
   return best;
 }
 
-ShadowRegulationResult shadowRegulationCheck(const Document& document) {
+namespace {
+// For one 用途地域 (lane twozones1: of the two the site may be in): its zone and 高度地区, its 容積率 (given.farPercent; `designated`: the
+// 計画概要's).
+ShadowRegulationResult shadowCheckFor(const Document& document, const SiteHeightConditions& site, const ShadowConditions& given, double designated) {
   ShadowRegulationResult r;
   r.measure = shadowMeasure(document);
   const ShadowMeasure& m = r.measure;
-  const SiteHeightConditions site = siteHeightConditions(document);
-  const ShadowConditions given = shadowConditions(document);
   r.zone = site.zone;
   r.zoneName = zoneLabel(site.zone);
   const Region* region = ordinanceRegionOf(document);
@@ -405,9 +407,6 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
     std::vector<std::string> missingHere;
     if (needsFar && given.farPercent <= 0) missingHere.push_back("容積率（都市計画で定めた値）");
     if (needsFar && given.farPercent > 0) {  // lawsafe1: the 計画概要's 指定容積率 says another value: which is right is not guessed
-      const auto outline = projectOutline(document);
-      const auto it = outline.find("designated_far");
-      const double designated = it == outline.end() ? 0.0 : std::strtod(it->second.c_str(), nullptr);
       if (designated > 0 && std::abs(designated - given.farPercent) > 0.5)
         missingHere.push_back("容積率がどちらか（日影規制の条件 " + std::to_string(given.farPercent) + " %、計画概要の指定容積率 " + plain(designated) + " %）");
     }
@@ -600,6 +599,80 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
   r.lines.push_back("根拠　建築基準法 第56条の2・別表第四、施行令 第2条第1項第6号・第7号（e-Gov、" + std::string(kShadowLawCheckedOn) +
                     " 確認）。階段室等の高さの不算入（令2条1項6号ロ）は見ていません（高い方に出ます）。");
   return r;
+}
+}  // namespace
+
+namespace {
+double outlinePercent(const Document& document, const char* key) {
+  const auto outline = projectOutline(document);
+  const auto it = outline.find(key);
+  return it == outline.end() ? 0.0 : std::strtod(it->second.c_str(), nullptr);
+}
+}  // namespace
+
+ShadowRegulationResult shadowRegulationCheckIn(const Document& document, int part) {
+  SiteHeightConditions site = siteHeightConditions(document);
+  ShadowConditions given = shadowConditions(document);
+  if (part == 0) return shadowCheckFor(document, site, given, outlinePercent(document, "designated_far"));
+  const double far = outlinePercent(document, "zone2_far");
+  site.zone = straddledZones(document).zone[1];
+  site.district = otherHeightDistrict(document);
+  given.farPercent = static_cast<int>(std::lround(far));
+  given.excluded.clear();  // the answer was given for the site's own zone
+  ShadowRegulationResult r = shadowCheckFor(document, site, given, far);
+  for (std::string& w : r.missing) {  // where it is entered
+    if (w == "用途地域（高さ制限の条件）") w = "もう一つの用途地域（計画概要の項目）";
+    else if (w == "容積率（都市計画で定めた値）") w = "もう一つの用途地域の指定容積率（計画概要の項目）";
+    else if (w == "高度地区（高さ制限の条件）") w = "もう一つの用途地域の部分の高度地区（計画概要の項目）";
+  }
+  return r;
+}
+
+// 法第56条の2第5項・令第135条の13: a 対象建築物 over two areas of other hours (or casting its shadow into another) is looked at as
+// standing in each; 別表第四's low-rise test is of the part inside (軒の高さ 7 m 超・階数 3 以上).
+ShadowRegulationResult shadowRegulationCheck(const Document& document) {
+  ShadowRegulationResult own = shadowRegulationCheckIn(document, 0);
+  const StraddledZones zones = straddledZones(document);
+  if (!zones.two || !own.measure.known) return own;
+  ShadowRegulationResult other = shadowRegulationCheckIn(document, 1);
+  // By the eaves or the storeys alone it is the part inside that is asked.
+  const ZoneBorder border = zoneBorder(document);
+  const auto byPart = [&](ShadowRegulationResult& r, int part) {
+    if (r.result != "対象" || r.building != "i" || (r.measure.heightMm && *r.measure.heightMm > 10000.0 + 1e-6)) return;
+    if (border.open.empty()) {
+      const auto here = highestInZone(document, border, part, false), hereHidden = highestInZone(document, border, part, true);
+      const auto there = highestInZone(document, border, 1 - part, false), thereHidden = highestInZone(document, border, 1 - part, true);
+      if (here && hereHidden && there && thereHidden) {
+        const bool inside = here.value() || hereHidden.value(), outside = there.value() || thereHidden.value();
+        if (inside && !outside) return;
+        if (!inside) {
+          r.result = r.state = "対象外";
+          r.summary = "建物はこの地域の部分に掛からず、高さ 10 m 以下です";
+          return;
+        }
+      }
+    }
+    r.result = r.state = "要確認";
+    r.summary = "この地域の中にある部分の軒の高さ・階数で決まります（建物の全部では当たります：" + r.summary + "）" + (border.open.empty() ? std::string() : "。" + border.open);
+    r.fix = "shadow_conditions";
+  };
+  byPart(own, 0);
+  byPart(other, 1);
+  const auto rank = [](const ShadowRegulationResult& r) { return r.result == "対象" ? 2 : r.result == "対象外" ? 0 : 1; };
+  const auto name = [&](int part) { return zones.zone[part].empty() ? std::string(part == 0 ? "用途地域（未入力）" : "もう一つの用途地域（未入力）") : useZoneName(zones.zone[part]); };
+  const bool second = rank(other) > rank(own);
+  ShadowRegulationResult out = second ? other : own;
+  const ShadowRegulationResult& rest = second ? own : other;
+  if (out.lines.empty()) return out;
+  out.lines.front() = (out.result == "対象" ? "対象です：" : out.result == "対象外" ? "対象外です：" : "要確認：") + name(second ? 1 : 0) + "の部分：" + out.summary + "。";
+  out.lines.insert(out.lines.begin() + 1, name(second ? 0 : 1) + "の部分　" + rest.result + "：" + rest.summary + "。");
+  out.lines.insert(out.lines.begin() + 2, "敷地が 2 つの用途地域にまたがるので、それぞれの地域にある物として見ました（法第56条の2第5項・令第135条の13）。");
+  for (const auto& w : rest.missing)
+    if (rest.result == "要確認" && std::find(out.missing.begin(), out.missing.end(), w) == out.missing.end()) {
+      out.missing.push_back(w);
+      out.lines.push_back("足りない入力　" + w);
+    }
+  return out;
 }
 
 PermitCheck shadowRegulationPermitCheck(const Document& document) {
