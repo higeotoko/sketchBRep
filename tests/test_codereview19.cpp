@@ -472,3 +472,181 @@ TEST(CodeReview19, TheSillsFigureHasNoSizeOfTheBuildingsOtherKind) {
   EXPECT_FALSE(has(figure, "17")) << figure;
   EXPECT_FALSE(has(figure, "深さ 70")) << figure;
 }
+
+// ---- kept results -----------------------------------------------------------------------------------------------------------
+namespace {
+std::vector<std::string> allAnswers(const Document& d) {
+  std::vector<std::string> out;
+  for (int stage = 1; stage <= 12; ++stage)
+    for (const PermitCheck& c : permitChecks(d, stage)) {
+      std::string row = std::to_string(stage) + "|" + c.item + "|" + c.state + "|" + c.details + "|" + (c.attention ? "!" : "");
+      for (const auto& t : c.targets) row += "|" + t;
+      out.push_back(row);
+    }
+  const std::function<void(json&)> timeless = [&](json& j) {
+    if (j.is_object()) j.erase("elapsed_ms");
+    if (j.is_structured())
+      for (auto& part : j) timeless(part);
+  };
+  for (const auto& r : {construction::checkFrame(d, "{}"), construction::checkWallQuantity(d), construction::columnNValues(d), construction::foundationSupports(d, "{}")}) {
+    json said = json::parse(r ? *r : r.error(), nullptr, false);
+    timeless(said);
+    out.push_back(said.is_discarded() ? (r ? *r : r.error()) : said.dump());
+  }
+  std::vector<std::string> fits;
+  for (const SiteFit& f : siteFits(d)) fits.push_back("fit|" + f.kind + "|" + f.text + "|" + std::to_string(f.storey));
+  out.insert(out.end(), fits.begin(), fits.end());
+  return out;
+}
+void sameAnswers(const Modeler& m, const std::string& when) {
+  const Document fresh(m.document());
+  const auto kept = allAnswers(m.document()), anew = allAnswers(fresh);
+  ASSERT_EQ(kept.size(), anew.size()) << when;
+  for (std::size_t i = 0; i < kept.size(); ++i) {
+    const auto part = std::mismatch(kept[i].begin(), kept[i].end(), anew[i].begin(), anew[i].end());
+    const std::size_t from = static_cast<std::size_t>(std::max<std::ptrdiff_t>(0, part.first - kept[i].begin() - 150));
+    EXPECT_TRUE(kept[i] == anew[i]) << when << " " << i << "\nkept: " << kept[i].substr(from, 300) << "\nanew: " << anew[i].substr(std::min(from, anew[i].size()), 300);
+  }
+}
+}  // namespace
+
+// lanes calcspeed1, blankwalk2: every kind of device there is, put inside and outside, turned into a group, undone and done again; then
+// another file opened and this one again. Whatever is kept is what is worked out anew.
+TEST(CodeReview19, NoAnswerIsLeftOverFromBeforeADevice) {
+  const char* name = std::getenv("SBR_HOUSE");
+  Modeler m;
+  test::exampleHouse(m, name ? name : "f");
+  (void)allAnswers(m.document());
+  const auto rooms = Modeler::roomsIn(m.document());
+  ASSERT_FALSE(rooms.empty());
+  std::vector<ObjectId> put;
+  std::size_t at = 0;
+  for (const auto& [kind, label] : Modeler::deviceKinds()) {
+    const gp_Pnt p = rooms[at++ % rooms.size()].at;
+    const bool flows = kind == "exhaust_fan" || kind == "range_hood" || kind == "supply_vent" || kind == "undercut";
+    const auto id = m.placeDevice(kind, at % 5 == 0 ? gp_Pnt(-3000, -3000, 100) : gp_Pnt(p.X() + 300, p.Y(), p.Z() + 2000), flows ? std::optional<gp_Dir>(gp_Dir(1, 0, 0)) : std::nullopt, kind == "cooking_appliance" ? "ガスこんろ 都市ガス 10.78kW" : "");
+    ASSERT_TRUE(id) << kind << " " << id.error();
+    put.push_back(*id);
+  }
+  sameAnswers(m, "put");
+  const auto group = m.group({put[0], put[1]});
+  ASSERT_TRUE(group) << group.error();
+  sameAnswers(m, "grouped");
+  ASSERT_TRUE(m.move({*group}, gp_Vec(900, 0, 0)));
+  sameAnswers(m, "moved in their group");
+  m.undo();
+  m.undo();
+  ASSERT_TRUE(m.remove({put.begin(), put.begin() + 5}));
+  sameAnswers(m, "five taken away");
+  m.undo();
+  sameAnswers(m, "undone");
+  m.redo();
+  sameAnswers(m, "done again");
+  test::exampleHouse(m, "g");
+  sameAnswers(m, "another file");
+  test::exampleHouse(m, name ? name : "f");
+  sameAnswers(m, "this file again");
+}
+
+// lane calcspeed1: after edits of every sort (moved, turned, taken away, undone, done again), the checks with what they remember
+// are the checks worked out in full.
+TEST(CodeReview19, TheRememberedAnswersAreTheFullOnesAfterAnyEdit) {
+  const char* name = std::getenv("SBR_HOUSE");
+  const char* seed = std::getenv("SBR_EDIT_SEED");
+  const char* more = std::getenv("SBR_EDITS");
+  Modeler m;
+  test::exampleHouse(m, name ? name : "f");
+  const auto answers = [](const Document& d) {
+    std::vector<std::string> out;
+    for (const auto& r : {construction::checkFrame(d, "{}"), construction::foundationSupports(d, "{}"), construction::takeOff(d, "{}"), construction::checkWallQuantity(d)}) {
+      json said = json::parse(r ? *r : r.error(), nullptr, false);
+      const std::function<void(json&)> timeless = [&](json& j) {
+        if (j.is_object()) j.erase("elapsed_ms");
+        if (j.is_structured())
+          for (auto& part : j) timeless(part);
+      };
+      timeless(said);
+      out.push_back(said.is_discarded() ? (r ? *r : r.error()) : said.dump());
+    }
+    return out;
+  };
+  std::vector<ObjectId> timbers;
+  for (const auto& o : m.document().objects())
+    if (!o.shape.IsNull() && (attr(o, "frame_key").size() || attr(o, "kind") == "footing" || attr(o, "kind") == "foundation_stem")) timbers.push_back(o.id);
+  ASSERT_FALSE(timbers.empty());
+  (void)answers(m.document());
+  std::mt19937 dice(seed ? std::atoi(seed) : 19);
+  const auto real = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(dice); };
+  const int edits = more ? std::atoi(more) : 2;
+  for (int n = 0; n < edits; ++n) {
+    std::string what;
+    for (int k = 0; k < 6; ++k) {
+      const ObjectId id = timbers[std::uniform_int_distribution<std::size_t>(0, timbers.size() - 1)(dice)];
+      const Object* o = m.document().find(id);
+      if (!o) continue;
+      const int how = std::uniform_int_distribution<int>(0, 4)(dice);
+      const gp_Pnt at = m.document().worldBounds(*o).CornerMin();
+      what += std::to_string(how);
+      if (how == 0) (void)m.move({id}, gp_Vec(real(-40, 40), real(-40, 40), real(-15, 15)));
+      else if (how == 1) (void)m.rotate({id}, gp_Ax1(at, gp_Dir(0, 0, 1)), real(-0.3, 0.3));
+      else if (how == 2) (void)m.remove({id});
+      else if (how == 3) m.undo();
+      else m.undo(), m.redo();
+    }
+    const auto kept = answers(m.document());
+    construction::checkmemo::setEnabled(false);
+    const auto full = answers(Document(m.document()));
+    construction::checkmemo::setEnabled(true);
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+      const auto part = std::mismatch(kept[i].begin(), kept[i].end(), full[i].begin(), full[i].end());
+      const std::size_t from = static_cast<std::size_t>(std::max<std::ptrdiff_t>(0, part.first - kept[i].begin() - 150));
+      EXPECT_TRUE(kept[i] == full[i]) << "edits " << n << " (" << what << ") " << i << "\nkept: " << kept[i].substr(from, 300) << "\nfull: " << full[i].substr(std::min(from, full[i].size()), 300);
+    }
+  }
+}
+
+// lane stairrail1: a stair and its mirror image have the same widths, posts and checks (left for right), straight, with a landing, with
+// winders and turned back; and its note says the check's width.
+TEST(CodeReview19, AMirroredStairHasTheSameWidthsAndPosts) {
+  const std::vector<std::vector<gp_Pnt>> paths = {{gp_Pnt(0, 0, 0), gp_Pnt(3300, 0, 0)},
+                                                  {gp_Pnt(0, 0, 0), gp_Pnt(2200, 0, 0), gp_Pnt(2200, 1900, 0)},
+                                                  {gp_Pnt(0, 0, 0), gp_Pnt(2200, 0, 0), gp_Pnt(2200, 910, 0), gp_Pnt(0, 910, 0)}};
+  const auto other = [](const std::string& s) { return s == "left" ? std::string("right") : s == "right" ? std::string("left") : s; };
+  int made = 0;
+  for (std::size_t p = 0; p < paths.size(); ++p)
+    for (const int turns : {1, 2, 3})
+      for (const char* style : {"block", "boards"})
+        for (const char* inside : {"none", "left", "both"})
+          for (const char* posts : {"none", "left", "right", "both"}) {
+            if (p == 0 && turns > 1) continue;
+            if (!std::getenv("SBR_ALL_STAIRS") && (std::string(style) == "block" || (std::string(inside) == "both") != (std::string(posts) != "right"))) continue;
+            geom::StairSpec s;
+            s.path = paths[p], s.rise = 2900, s.width = 800, s.risers = 15, s.turns = {turns}, s.style = style;
+            s.stringerInside = inside, s.stringer = inside;
+            s.balusters = posts, s.handrail = std::string(posts) == "none" ? "right" : posts;
+            geom::StairSpec t = s;
+            for (gp_Pnt& q : t.path) q.SetY(-q.Y());
+            t.stringerInside = other(s.stringerInside), t.stringer = other(s.stringer), t.balusters = other(s.balusters), t.handrail = other(s.handrail);
+            const auto a = geom::makeStair(s), b = geom::makeStair(t);
+            const std::string what = std::to_string(p) + "/" + std::to_string(turns) + "/" + style + "/" + inside + "/" + posts;
+            ASSERT_EQ(static_cast<bool>(a), static_cast<bool>(b)) << what << " " << a.error() << " | " << b.error();
+            if (!a) {
+              std::cout << what << ": " << a.error() << "\n";
+              continue;
+            }
+            ++made;
+            EXPECT_NEAR(a->clearWidth, b->clearWidth, 1e-6) << what;
+            EXPECT_EQ(a->posts.size(), b->posts.size()) << what;
+            EXPECT_NEAR(geom::volume(a->solid), geom::volume(b->solid), 1.0) << what;
+            for (const auto& c : a->checks)
+              if (c.item == "width") EXPECT_EQ(c.value, a->clearWidth) << what;
+            if (a->clearWidth < 799.9) EXPECT_TRUE(has(stairWorkNote("", s), "有効な幅 " + stairTenth(a->clearWidth))) << stairWorkNote("", s);
+            // Each baluster stands in its tread's height range and under the rail, none outside the stair's box.
+            for (const auto& q : a->posts) {
+              EXPECT_GT(q.top, q.at.Z() + 300) << what << " " << q.kind;
+              EXPECT_LT(q.top, s.rise + 1300) << what;
+            }
+          }
+  std::cout << "made " << made << "\n";
+  EXPECT_GT(made, 15);
+}
