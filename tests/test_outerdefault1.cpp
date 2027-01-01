@@ -132,6 +132,29 @@ TEST(OuterDefault, AFileFromBeforeStaysOnTheLines) {
   std::filesystem::remove(path);
 }
 
+// A 土台 on the outline for a part that goes on inside the plan (an L's inner corner): what ends over it there keeps its end, for the
+// 大引 that comes to it from the other side.
+TEST(OuterDefault, AnEndInsideThePlanIsNotCut) {
+  for (const char* outer : {"centre", "column_face"}) {
+    House h;
+    h.make({{"inputs", {{"x_bays", 10}, {"y_bays", 8}, {"storeys", 1}, {"first_floor_system", "joistless"}, {"outer_beams", outer},
+                        {"first_floor", {{"outline", {{0, 0}, {10, 0}, {10, 8}, {6, 8}, {6, 6}, {0, 6}}}}},
+                        {"interior_sills", {{{"from", {7, 4}}, {"to", {7, 8}}}, {{"from", {6, 4}}, {"to", {6, 6}}}, {{"from", {6, 4}}, {"to", {7, 4}}}}}}}});
+    std::string told;
+    for (const auto& r : h.ok("check_frame").at("results"))
+      if (r.at("status") == "fail") told += r.dump() + "\n";
+    double girder = 0, sill = 0;  // where they meet
+    for (const auto& o : h.m.document().objects())
+      if (const auto key = o.attributes.find("frame_key"); key != o.attributes.end() && !o.shape.IsNull()) {
+        if (key->second == "floor/1/beam/4/0-6") girder = h.m.document().worldBounds(o).CornerMax().X();
+        if (key->second == "sill/inner/y4/6-7/0") sill = h.m.document().worldBounds(o).CornerMin().X();
+      }
+    EXPECT_GT(girder, 5 * M) << outer;
+    EXPECT_NEAR(sill, girder, 0.01) << outer;
+    EXPECT_EQ(told, "") << outer;
+  }
+}
+
 // The plans name the lines by the grid, not by where the timbers' middles are (「X7−8 通り」).
 TEST(OuterDefault, ThePlansNameTheLinesOfTheOutline) {
   House h;

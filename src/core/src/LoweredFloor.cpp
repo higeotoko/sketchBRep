@@ -413,6 +413,7 @@ std::vector<double> standingFaces(const Document& d, const std::vector<Side>& si
   static const std::set<std::string> timbers = {"sill", "floor_beam", "floor_girder", "rim_beam", "column", "through_column"};
   for (const Object& o : d.objects()) {
     if (o.isContainer() || !timbers.count(attribute(d, o, "kind"))) continue;
+    const bool post = attribute(d, o, "kind").find("column") != std::string::npos;
     const Bnd_Box box = d.worldBounds(o);
     if (box.IsVoid() || box.CornerMax().Z() < s.top() + 1 || box.CornerMin().Z() > s.floorZ - 1) continue;
     for (std::size_t i = 0; i < sides.size(); ++i) {
@@ -426,7 +427,9 @@ std::vector<double> standingFaces(const Document& d, const std::vector<Side>& si
       Bnd_Box exact;
       BRepBndLib::Add(d.worldShape(o).Moved(TopLoc_Location(local)), exact, false);
       exact.SetGap(0);
-      if (at(exact) && exact.CornerMax().Y() < 200) in[i] = std::round(exact.CornerMax().Y() * 1000) / 1000;  // (further: it runs into the room)
+      const double length = exact.CornerMax().X() - exact.CornerMin().X(), width = exact.CornerMax().Y() - exact.CornerMin().Y();
+      // (across the side: the next side's timber, its joint a little way in)
+      if (at(exact) && (width < length + 1 || post) && exact.CornerMax().Y() < 200) in[i] = std::round(exact.CornerMax().Y() * 1000) / 1000;
     }
   }
   return in;

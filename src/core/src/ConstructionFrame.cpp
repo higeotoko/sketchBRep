@@ -9918,6 +9918,13 @@ struct Plan {
         if (std::abs((alongX ? y(k) : x(k)) - line) < 0.5) return k;
       return -1;
     };
+    // The storey's outline it is on: a 土台 the first's; one higher the second's, else (the 下屋) the first's.
+    const auto outlinesOf = [&](const Piece& p) {
+      std::vector<const Region*> outlines;
+      if (p.role != "sill" && storeys == 2) outlines.push_back(&upper);
+      if (p.role == "sill" || storeys == 1 || p.from.Z() < height("eave_top") - 1000) outlines.push_back(&full);
+      return outlines;
+    };
     std::set<double> offsets;
     const auto moved = [&](const Piece& p, double by) {
       outerBeamNotes["aligned"][p.role] = outerBeamNotes["aligned"].value(p.role, 0) + 1;
@@ -9952,10 +9959,7 @@ struct Plan {
       const int at = lineAt(alongX, alongX ? p.from.Y() : p.from.X());
       if (at < 0) continue;
       const double a = alongX ? std::min(p.from.X(), p.to.X()) : std::min(p.from.Y(), p.to.Y()), b = alongX ? std::max(p.from.X(), p.to.X()) : std::max(p.from.Y(), p.to.Y());
-      // The storey's outline it is on: a 土台 the first's; one higher the second's, else (the 下屋) the first's.
-      std::vector<const Region*> outlines;
-      if (p.role != "sill" && storeys == 2) outlines.push_back(&upper);
-      if (p.role == "sill" || storeys == 1 || p.from.Z() < height("eave_top") - 1000) outlines.push_back(&full);
+      const auto outlines = outlinesOf(p);
       const int sign = outOf(outlines, alongX, at, a, b);
       const double by = half - p.section.width / 2;
       if (!sign || std::abs(by) < 0.01) continue;
@@ -9990,6 +9994,9 @@ struct Plan {
           if (std::abs(std::abs(at - line) - q.section.width / 2) > 0.5 || along < lo - p.section.width || along > hi + p.section.width) continue;
           if (q.from.Z() <= p.from.Z() - p.section.depth || q.from.Z() - q.section.depth >= p.from.Z()) continue;
           const gp_Pnt& other = end == &p.from ? p.to : p.from;
+          // Over the other to its far face: only where the outline is, as a 土台 that is on it for a part goes on inside the plan: there
+          // the next timber comes to this end from the other side (a 大引: it was left with nothing under it).
+          if (((alongX ? other.X() : other.Y()) - line) * (at - line) < 0 && !outOf(outlinesOf(q), !alongX, lineAt(!alongX, line), along - half, along + half)) continue;
           const double in = by * ((alongX ? other.X() : other.Y()) > at ? 1 : -1);  // (the other way it is a little short of it: left)
           if (in > 0 && end == &p.from) p.cuts.push_back({{0, -up}, {in, -up}, {in, up}, {0, up}});
           if (in > 0 && end == &p.to) p.cuts.push_back({{length - in, -up}, {length, -up}, {length, up}, {length - in, up}});
