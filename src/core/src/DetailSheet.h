@@ -113,6 +113,7 @@ struct Usual {
 struct Piece {
   draw::ViewSpec spec;
   Sheet sheet;
+  std::vector<Sheet::Name> floorInsulation;  // lane workset4: its words, in the part of it in the window (named by nameMembers)
 };
 std::optional<Piece> cutModel(const DetailContext& c, const gp_Pnt& at, const gp_Vec& in, double scale, const Window& window, double depth,
                               const std::set<std::string>& leaveOut);
@@ -170,6 +171,8 @@ StepDrawn drawStep(const DetailContext& c, Piece& p, const DetailValues& v, doub
 // The outer door's foot in a section across it: its sash, and the mortar under it between the porch and the earth floor.
 std::optional<SashStands> drawDoorFoot(const DetailContext& c, Piece& p, const OpeningRow& row, const Object& wall, double v, const DetailValues& values,
                                        const std::string& finish, const std::string& porchFinish);
+// Lane workset4: a finish on its bed between u0 and u1, its top at `top`; the joint at the sash's end filled.
+void layTiles(Sheet& s, double tile, double bed, double u0, double u1, double top, bool sealAtEnd, const std::string& words);
 // The 上がり框・土間 at 1:5: under the door's foot on the 玄関まわり's sheet when there is one.
 std::vector<PartialDetail> stepDetails(const DetailContext& c, PartialDetail* entrance);
 // A balcony outside an opening, as both its own sheet and the window's have it: its top (the boards' in the model), its fall away

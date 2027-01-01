@@ -616,10 +616,13 @@ struct Maker {
   }
   // Lane drawsmall3 (例題E 土台まわり: the floor's boards stood 36 mm over the 大引 with nothing between): the joist that runs with the
   // cut, just past it, as it is seen there: its underside and its end, thin, and its name.
-  void joistBeyond(double under, double over) {
+  // Lane workset4: `from`, `to`: in that part of the window (an inner wall has a floor on both its sides); what was drawn.
+  std::optional<std::pair<double, double>> joistBeyond(double under, double over, double from = -1e300, double to = 1e300) {
     const gp_Pnt o = spec.frame.Location();
     const gp_Vec n(spec.frame.Direction()), x(spec.frame.XDirection());
-    const auto& w = *spec.window;
+    std::array<double, 4> w = *spec.window;
+    w[0] = std::max(w[0], from), w[2] = std::min(w[2], to);
+    const double least = from > -1e299 || to < 1e299 ? 100.0 : 200.0;
     double nearest = 700.0;
     std::optional<std::array<double, 4>> body;
     std::string name;
@@ -632,13 +635,13 @@ struct Maker {
       const auto [n0, n1] = reachOf(*b, o, n);
       const auto [u0, u1] = reachOf(*b, o, x);
       const double v0 = vOf(b->z0), v1 = vOf(b->z1);
-      if (n1 > 1 || -n1 >= nearest || n1 - n0 > 200.0 || u1 - u0 < 600.0 || v1 < under || v0 > over || std::min(u1, w[2]) - std::max(u0, w[0]) < 200.0) continue;
+      if (n1 > 1 || -n1 >= nearest || n1 - n0 > 200.0 || u1 - u0 < 600.0 || v1 < under || v0 > over || std::min(u1, w[2]) - std::max(u0, w[0]) < least) continue;
       nearest = -n1, body = std::array<double, 4>{u0, v0, u1, v1};
       name = part.value("role_name", std::string("根太")) + " " + part.value("section", std::string()) + "（切り口の向こう）";
     }
-    if (!body) return;
+    if (!body) return std::nullopt;
     const double a = std::max((*body)[0], w[0]), b = std::min((*body)[2], w[2]), v0 = (*body)[1], v1 = std::min((*body)[3], over);
-    if (v1 - v0 < 5.0) return;
+    if (v1 - v0 < 5.0) return std::nullopt;
     const auto thin = [&](const gp_Pnt2d& p, const gp_Pnt2d& q) {
       Item i = lineOf(Pen::Visible, p, q);
       i.width = 0.13;
@@ -649,6 +652,7 @@ struct Maker {
     if ((*body)[0] > w[0]) thin(gp_Pnt2d(a, v0), gp_Pnt2d(a, v1));
     if ((*body)[2] < w[2]) thin(gp_Pnt2d(b, v0), gp_Pnt2d(b, v1));
     view.members.push_back({gp_Pnt2d(a + (b - a) * 0.7, (v0 + v1) / 2), name});
+    return std::pair{a, b};
   }
   void dimension(const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Vec2d& offset, const std::string& text) { view.dimensions.push_back({a, b, offset, text}); }
   // A height's short line at the window's right edge and its name (▽ as sections mark them).
@@ -720,6 +724,23 @@ void namedParts(Maker& m) {
     if (code && (k.text[0] == 'W' || k.text[0] == 'R' || k.text.rfind("FS", 0) == 0)) continue;
     if (code) k.text += k.text[0] == 'C' ? " 天井" : " 床の仕上げ";
     m.view.members.push_back(std::move(k));
+  }
+  // Lane workset4 (例題N 室内の戸まわり: 「床の断熱」 pointed into the 土台 between its two sides): beside the timber cut there.
+  for (auto& k : m.view.members) {
+    if (k.text.find("断熱") == std::string::npos) continue;
+    const auto& w = *m.spec.window;
+    for (const auto& part : m.d.parts) {
+      const Object* o = m.d.document.find(part.value("id", std::string()));
+      if (!o || !m.d.document.isVisible(o->id) || part.value("role", std::string()) == "floor_sheathing") continue;
+      const auto b = boxOf(m.d.document, *o);
+      if (!b || m.vOf(b->z0) > k.at.Y() || m.vOf(b->z1) < k.at.Y()) continue;
+      for (const auto& [lo, hi] : outlineOf(m.d.document, *o, m.spec.frame).along(false, k.at.Y())) {
+        if (lo > k.at.X() || hi < k.at.X() || hi - lo > 300.0) continue;
+        if (w[2] - hi > 60.0) k.at.SetX(hi + 40.0);
+        else if (lo - w[0] > 60.0) k.at.SetX(lo - 40.0);
+        break;
+      }
+    }
   }
 }
 std::string orNot(const std::string& s) { return s.empty() ? std::string("未入力") : s; }
@@ -1568,6 +1589,24 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
   else top.view.members.push_back({gp_Pnt2d(0, 190.0), d.codeOf(*w.object) + "内壁"});
   top.members(gp_Pnt2d(0, 0), kMembers);
   low.members(gp_Pnt2d(0, 0), kMembers);
+  if (level) {
+    // Lane workset4 (例題F・G: the boards under a door lay on nothing): the joist that runs with the cut, seen past it, on both sides.
+    double boards = -1e300;  // the underside of the floor's boards, from the door's foot
+    for (const Object& o : d.document.objects()) {
+      const std::string kind = attr(o, "kind");
+      if ((kind != "slab" && kind != "floor_sheathing") || !d.document.isVisible(o.id)) continue;
+      const auto b = boxOf(d.document, o);
+      if (!b || std::abs(b->z1 - level->elevation) > 100.0) continue;
+      for (const double u : {f1 + 60.0, f0 - 60.0})
+        for (const auto& run : outlineOf(d.document, o, low.spec.frame).along(true, u))
+          if (boards < -1e299 || run.first < boards) boards = run.first;
+    }
+    if (boards > lowEndV) {
+      const auto one = low.joistBeyond(lowEndV, boards);
+      if (one && one->first > f0 - 20.0) low.joistBeyond(lowEndV, boards, -1e300, one->first);
+      else if (one && one->second < f1 + 20.0) low.joistBeyond(lowEndV, boards, one->second, 1e300);
+    }
+  }
   namedParts(top);
   namedParts(low);
   top.height(head, std::string("戸") + "の上端 " + fromFloor(head), f1 + 2.0 * sp);
@@ -1598,7 +1637,11 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
     double boards = -1e300;
     for (const Object& o : d.document.objects())
       if (attr(o, "kind") == "floor_sheathing" && d.document.isVisible(o.id))
-        if (const auto b = boxOf(d.document, o); b && at.X() > b->x0 && at.X() < b->x1 && at.Y() > b->y0 && at.Y() < b->y1 && b->z1 < best->bottom + 1.0) boards = std::max(boards, b->z1);
+        if (const auto b = boxOf(d.document, o); b && b->z1 < best->bottom + 1.0)
+          for (const double off : {0.0, 120.0, -120.0}) {  // lane workset4: two panels that meet under the door, or stop at the 土台 (例題N)
+            const gp_Pnt here = at.Translated(w.in * off);
+            if (here.X() > b->x0 && here.X() < b->x1 && here.Y() > b->y0 && here.Y() < b->y1) boards = std::max(boards, b->z1);
+          }
     if (const double gap = best->bottom - boards; gap > 1.0 && gap < 100.0) {
       const RoomInfo* const in = d.roomAt(at.Translated(w.in * 600.0), level ? level->elevation : best->bottom);
       // The floor's own mark there (例題K 「FF3 床の仕上げ」) goes on this line: one leader, not two to the same board.
@@ -1628,8 +1671,8 @@ std::optional<PartialDetail> openingDetail(const Details& d, const Wall& w, cons
     p.insulation = true;
     p.withoutSite = true;
     const bool wallOnRight = sign * w.along.Dot(gp_Vec(right)) > 0;
-    // Lane drawpolish4 (例題K: a wall meeting the jamb, with a door beside it): of what stands on the room's side a stub only.
-    p.window = std::array<double, 4>{wallOnRight ? -kInto : -kBeyond, -kOut - 40.0, wallOnRight ? kBeyond : kInto, std::min(kIn - 40.0, f1 + 45.0)};
+    // Lane drawpolish4 (例題K: a wall meeting the jamb, with a door beside it): of what stands on the room's side a stub only. Lane workset4: on the other side too.
+    p.window = std::array<double, 4>{wallOnRight ? -kInto : -kBeyond, std::max(-kOut - 40.0, f0 - 45.0), wallOnRight ? kBeyond : kInto, std::min(kIn - 40.0, f1 + 45.0)};
     return std::pair{Maker{d, sp, p, {}}, wallOnRight};
   };
   auto a = jamb(-1.0), b = jamb(1.0);

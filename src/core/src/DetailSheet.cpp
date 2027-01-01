@@ -499,6 +499,8 @@ std::optional<Piece> cutModel(const DetailContext& c, const gp_Pnt& at, const gp
   if (!made) return out;  // nothing else of the model there (the middle of a stair by itself): the parts are drawn alone
   out.sheet.view = std::move(*made);
   draw::View& v = out.sheet.view;
+  for (const auto& k : v.bracingMarks)
+    if (k.text.rfind("床の断熱", 0) == 0) out.floorInsulation.push_back({k.target.value_or(k.at), {k.text}});
   v.notes.clear(), v.calculationNotes.clear(), v.members.clear(), v.dimensions.clear(), v.bracingMarks.clear();
   v.items.erase(std::remove_if(v.items.begin(), v.items.end(), [](const Item& i) {
     return i.pen == Pen::Insulation || i.kind == Item::Kind::Text || i.legend.find("断熱の範囲（×印）") != std::string::npos;
@@ -531,6 +533,13 @@ void nameMembers(const DetailContext& c, Piece& p, const gp_Pnt2d& centre, const
       for (const gp_Pnt2d& q : loop) u0 = std::min(u0, q.X()), v0 = std::min(v0, q.Y()), u1 = std::max(u1, q.X()), v1 = std::max(v1, q.Y());
       u0 = std::max(u0, w[0]), v0 = std::max(v0, w[1]), u1 = std::min(u1, w[2]), v1 = std::min(v1, w[3]);
       if (u1 - u0 < 8 || v1 - v0 < 8) continue;
+      // Lane workset4 (例題F の窓・階段、例題K の勝手口: the floor's insulation hatched, and no name on it): beside the timber its middle is in.
+      if (role != "floor_sheathing")
+        for (Sheet::Name& i : p.floorInsulation)
+          if (i.at.X() > u0 && i.at.X() < u1 && i.at.Y() > v0 && i.at.Y() < v1 && u1 - u0 < 300) {
+            if (w[2] - u1 > 20) i.at.SetX(u1 + std::min(40.0, (w[2] - u1) / 2));
+            else if (u0 - w[0] > 20) i.at.SetX(u0 - std::min(40.0, (u0 - w[0]) / 2));
+          }
       const gp_Pnt2d mid((u0 + u1) / 2, (v0 + v1) / 2);
       if (alongCut({loop}, true, mid.X()).empty()) continue;
       const double away = mid.Distance(centre);
@@ -540,6 +549,8 @@ void nameMembers(const DetailContext& c, Piece& p, const gp_Pnt2d& centre, const
     }
   }
   for (auto& [role, found] : nearest) p.sheet.pending.push_back(std::move(found.second));
+  for (Sheet::Name& i : p.floorInsulation) p.sheet.pending.push_back(std::move(i));
+  p.floorInsulation.clear();
   if (const auto packing = drawSillPacking(c.document, p.spec.frame, p.sheet.view, w, p.sheet.k, centre)) p.sheet.name(packing->at.X(), packing->at.Y(), {packing->words});
 }
 

@@ -12232,6 +12232,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           draw::ViewSpec at = markedAtScale(sheet, sheetScaleFor(chosenScales, "framing", sheet.title, spec.scale));
           at.forWork = spec.purpose == kConstructionPurpose;
           at.workInFull = construction;
+          at.besideTitle = true;  // lane workset4: as asked for below, or each is made twice
           framingViews.push_back(std::move(at));
         }
     draw::prepareHiddenLines(document, framingViews);
@@ -12254,7 +12255,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         draw::ViewSpec at = markedAtScale(sheet, scale);
         at.forWork = construction;
         at.workInFull = construction;
-        at.besideTitle = scale > 55.0;  // the 1:60 one only
+        at.besideTitle = true;  // lane workset4: at 1:50 too (it was the 1:60 one's only)
         const auto made = draw::makeView(document, at);
         return made ? framingWhole(document, at, *made, scale, spec.paper, words) : std::nullopt;
       };
@@ -12286,7 +12287,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     draw::ViewSpec at = markedAtScale(*framing, chosen);  // lane symscale: chosen or not
     at.forWork = spec.purpose == kConstructionPurpose;  // lane sitefix1: what does not fit, marked and told on it
     at.workInFull = construction;  // lane sitefix2
-    at.besideTitle = !atSixty.empty();
+    at.besideTitle = true;  // lane workset4: the notes in a column over the title block before the plan is cut into parts
     if (const auto first = draw::makeView(document, at)) {
       // Lane drawmarks (§11, the owner's answer「1:50 にそろえて」): at its scale always; cut into parts at grid lines (or
       // on a larger paper) when it does not fit the set's paper, never made smaller.

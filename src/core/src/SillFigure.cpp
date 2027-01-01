@@ -371,7 +371,7 @@ FootFigure sillFigure(const Document& document, FootScene s) {
     ink.line(Pen::Grid, {0, low - 30}, {0, wholeTop + 60}, 0.13);
     names.right.push_back({{s.inner - 4, wholeTop - 30}, "外壁（構成は A 部）"});
     if (s.floor) names.right.push_back({{wholeRight - 60, s.floorUnder}, "床（構成は A 部）"});
-    ink.names(names.right, wholeRight + 70, 400, wholeTop - 10, low - 40);
+    ink.names(names.right, wholeRight + 70, 340, wholeTop - 10, low - 40);
     view.items = ink.take();
     patterns.insert(ink.patterns().begin(), ink.patterns().end());
     const auto dim = [&](gp_Pnt2d a, gp_Pnt2d b, gp_Vec2d offset, std::string text = {}) {
@@ -419,7 +419,7 @@ FootFigure sillFigure(const Document& document, FootScene s) {
   ink.line(Pen::Grid, {0, z0}, {0, z1 + 8}, 0.13);
   const double namesLeft = u0 - 55, namesRight = u1 + 62;
   ink.names(near.right, namesRight, 235, z1, z0, false);
-  ink.names(near.left, namesLeft, 210, z1, z0, true);
+  ink.names(near.left, namesLeft, 190, z1, z0, true);
   // Small sizes beside the drip.
   closeDimension(ink, {p.finishOut - 16, p.shelfOut}, {p.finishOut - 16, p.finishLow}, {u0 - 6, (p.shelfOut + p.finishLow) / 2 + 3}, "あき 10〜15", 2);
   // The 水切り's drop stands off the foundation's face for the water to fall free (国総研資料 第779号).

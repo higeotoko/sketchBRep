@@ -4656,17 +4656,21 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   bool overTitle = false;  // lane refbuild1 (ViewSpec::besideTitle): the notes, the north mark and the legend over the title block
   // Lane drawmarks (§12): a key plan's width (and the north mark's beside it) kept clear at the right of the drawing area.
   double keyPlanW = 0.0;
+  // Lane workset4: a plan's key plan (and the north mark) under the notes of the column on the right, when the notes are there
+  // (paper mm down from the last line; 0: not there). Kept clear beside the column too, a part of a plan had 190 mm of an A3
+  // left for it and was cut once more (例題H の基礎・土台伏図: three sheets, each half empty).
+  double keyUnderNotes = 0.0, keyPlanH = 0.0;
   // Lane workdraw1: a section's key plan is put in the corner beside the roof when that is free (no width kept for it).
   Box sectionKey;
   if (frame && !spec.compactDiagram && !view.keyPlan.empty()) {
     Box kp;
     for (const Item& i : view.keyPlan) extentOf(i, 1.0, kp);
     if (view.spec.kind == ViewKind::Section) sectionKey = kp;
-    else if (!kp.empty()) keyPlanW = kp.x1 - kp.x0 + 30.0;
+    else if (!kp.empty()) keyPlanW = kp.x1 - kp.x0 + 30.0, keyPlanH = std::max(24.0, kp.y1 - kp.y0 + 6.0);
   }
   auto areaOf = [&](const Paper& p, double& x0, double& y0, double& x1, double& y1) {
     x0 = frame ? kLeftMargin : kMargin;
-    x1 = p.w - kMargin - (besideW > 0 ? besideW + (overTitle ? 2 : 6) : 0.0) - keyPlanW;
+    x1 = p.w - kMargin - (besideW > 0 ? besideW + (overTitle ? 2 : 6) : 0.0) - (keyUnderNotes > 0 ? 0.0 : keyPlanW);
     y0 = frame && !overTitle ? kMargin + kTitleH + 4 : kMargin;
     y1 = p.h - kMargin - (besideW > 0 ? 0.0 : calculationLines.size() * 4.0);
   };
@@ -4736,9 +4740,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         std::vector<std::string> lines = wrapped(chars);
         double w = 0.0;
         for (const std::string& l : lines) w = std::max(w, textWidth(l, view.noteTextHeight));  // lane draftfix2
-        const bool room = lines.size() * 4.0 + 3 <= p.h - 2 * kMargin - kTitleH - 4;
+        const double free = p.h - 2 * kMargin - kTitleH - 4 - lines.size() * 4.0 - 3;
+        const bool room = free >= 0;
         const double saved = besideW;
         besideW = w * 1.1 + 4;  // the estimate runs short of what the PDF writes (half-width figures)
+        keyUnderNotes = keyPlanW > 0 && free >= keyPlanH && besideW >= keyPlanW ? keyPlanH : 0.0;  // lane workset4
         double bx0, by0, bx1, by1;
         areaOf(p, bx0, by0, bx1, by1);
         const bool fitsBeside = width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad;
@@ -4747,7 +4753,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
           fits = fitsBeside;
           return true;
         }
-        besideW = saved;
+        besideW = saved, keyUnderNotes = 0.0;
         return false;
       };
       for (const int chars : widths) {
@@ -4758,11 +4764,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         for (const int chars : widths)
           if (place(chars, true)) break;
     }
-    if (!fits && view.spec.besideTitle && spec.paper != "auto" && frame && !spec.compactDiagram && keyPlanW <= 0 && sectionKey.empty()) {
+    if (!fits && view.spec.besideTitle && spec.paper != "auto" && frame && !spec.compactDiagram && sectionKey.empty()) {
       const std::vector<std::string> lines = wrapped(44);
       const double saved = besideW;
       overTitle = true;
       besideW = kTitleW - 2;
+      keyUnderNotes = keyPlanW > 0 ? keyPlanH : 0.0;  // lane workset4
       std::vector<Item> probe = items;
       appendLegend(probe, &p, s, {}, view.symbols, false, view.symbolSizes, true);
       Box legend;
@@ -4772,9 +4779,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       areaOf(p, bx0, by0, bx1, by1);
       constexpr double kBeside = 4.0;  // around the drawing (paper mm): the frame and the column's edge are clear of it
       fits = width / s <= bx1 - bx0 - 2 * kBeside && height / s <= by1 - by0 - 2 * kBeside &&
-             p.h - kMargin - lines.size() * 4.0 - 3 - 24.0 >= legendTop + 12.0;  // the north mark, and the plan's word over the legend
+             p.h - kMargin - lines.size() * 4.0 - 3 - std::max(24.0, keyUnderNotes) >= legendTop + 12.0;  // the north mark, and the plan's word over the legend
       if (fits) calculationLines = lines;
-      else besideW = saved, overTitle = false;
+      else besideW = saved, overTitle = false, keyUnderNotes = 0.0;
     }
     if (fits && !sectionKey.empty()) fits = besideKeyPlan(p).has_value();  // lane workdraw1
     if (spec.paper != "auto" || fits) {
@@ -4841,7 +4848,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                                            : P(kLeftMargin + 2, paper->h - kMargin - 3 - i * 4.0),
                          calculationLines[i], spec.compactDiagram ? 2.8 : view.noteTextHeight, 0, 0));  // lane hdraw
   if (!spec.compactDiagram && spec.north && !view.notToScale && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
-    appendNorthMark(items, overTitle ? P(paper->w - kMargin - 15, paper->h - kMargin - 3 - calculationLines.size() * 4.0 - 14)
+    appendNorthMark(items, overTitle || keyUnderNotes > 0 ? P(paper->w - kMargin - 15, paper->h - kMargin - 3 - calculationLines.size() * 4.0 - 14)
                                      : P(ax1 + keyPlanW - 15, ay1 - 16), s, view.trueNorth);
   }
   // Lane drawmarks (§12): the key plan, its top right corner left of the north mark, below the notes. Lane workdraw1: a
@@ -4849,7 +4856,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   if (keyPlanW > 0 || !sectionKey.empty())
     for (Item i : view.keyPlan) {
       const auto place = [&](gp_Pnt2d& q) {
-        q = sectionKey.empty() ? P(ax1 + keyPlanW - 28 + q.X(), ay1 - 6 + q.Y()) : P(ax1 - 2 + q.X(), ay1 - 2 + q.Y());
+        q = keyUnderNotes > 0 ? P(paper->w - kMargin - 30 + q.X(), paper->h - kMargin - 3 - calculationLines.size() * 4.0 + q.Y())  // lane workset4
+            : sectionKey.empty() ? P(ax1 + keyPlanW - 28 + q.X(), ay1 - 6 + q.Y()) : P(ax1 - 2 + q.X(), ay1 - 2 + q.Y());
       };
       for (gp_Pnt2d& q : i.points) place(q);
       place(i.centre);
