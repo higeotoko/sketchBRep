@@ -322,3 +322,21 @@ TEST(CodeReview19, AStairCutOnBothSidesLosesBothFromItsWidth) {
   const double left = std::min(hi, M / 2 + 393) - std::max(lo, M / 2 - 393);
   EXPECT_NEAR(h.stair().at("clear_width").get<double>(), left, 0.15);
 }
+
+// The same stair in a group of the person's own: moved with it, it is made whole or cut again where it stands.
+TEST(CodeReview19, AStairMovedWithItsGroupIsCutWhereItStands) {
+  House h;
+  h.ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}}}, {"preview", false}, {"expected_revision", h.m.history().revision()}});
+  const double fl1 = h.level("1FL"), fl2 = h.level("2FL"), y = 62 + 390;
+  const std::string id = h.ok("create_stair", {{"path", {{1000, y}, {4600, y}}}, {"base", fl1}, {"rise", fl2 - fl1}, {"width", 780}}).at("id");
+  h.outer("column_face");
+  const double cut = h.stair().at("clear_width");
+  EXPECT_LT(cut, 775);
+  const auto group = h.m.group({id});
+  ASSERT_TRUE(group) << group.error();
+  h.ok("move", {{"ids", {*group}}, {"vector", {0, 100, 0}}});
+  EXPECT_NEAR(h.stair().at("clear_width").get<double>(), 780, 0.01);
+  h.ok("move", {{"ids", {*group}}, {"vector", {0, -100, 0}}});
+  EXPECT_NEAR(h.stair().at("clear_width").get<double>(), cut, 0.01);
+  EXPECT_LT(h.intoStair(), 1);
+}

@@ -15944,13 +15944,20 @@ static double notchedOf(const geom::StairSpec& spec, const std::vector<construct
 // back or the stair is moved away. Neither its place nor its width is changed: what is left of the width is told.
 void Modeler::followOuterTimbers(const Command& step) {
   if (followingCeilings_) return;
-  const bool relevant = std::any_of(step.deltas.begin(), step.deltas.end(), [](const ObjectDelta& d) {
+  const auto concerns = [](const Object& o) {
+    const std::string kind = attributeOf(o, "kind");
+    if (o.attributes.count("member_anchor_side") || kind == "stair" || kind == "ceiling") return true;
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    return group && (group->grid || !group->constructionFrame.empty());
+  };
+  const bool relevant = std::any_of(step.deltas.begin(), step.deltas.end(), [&](const ObjectDelta& d) {
     for (const auto* o : {d.before ? &*d.before : nullptr, d.after ? &*d.after : nullptr}) {
       if (!o) continue;
-      const std::string kind = attributeOf(*o, "kind");
-      if (o->attributes.count("member_anchor_side") || kind == "stair" || kind == "ceiling") return true;
-      const auto* group = std::get_if<GroupNode>(&o->recipe.base);
-      if (group && (group->grid || !group->constructionFrame.empty())) return true;
+      if (concerns(*o)) return true;
+      // Lane codereview19: a group of the person's own, moved with one of them in it: the group alone is in the step.
+      if (o->isContainer() && document_.find(o->id))
+        for (const ObjectId& id : document_.subtree(o->id))
+          if (const Object* in = document_.find(id); in && concerns(*in)) return true;
     }
     return false;
   });
