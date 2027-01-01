@@ -2144,7 +2144,7 @@ class Modeler {
   Status exportBrep(const std::string& path, const std::vector<ObjectId>& ids = {}) const;
   Status exportIges(const std::string& path, const std::vector<ObjectId>& ids = {}) const;
   Result<std::vector<ObjectId>> importBrep(const std::string& path);
-  Result<std::vector<ObjectId>> importIges(const std::string& path);
+  Result<std::vector<ObjectId>> importIges(const std::string& path, std::string* missing = nullptr);
   Status exportStl(const std::string& path, const std::vector<ObjectId>& ids = {},
                    const geom::StlExportOptions& options = {}) const;
   Result<std::vector<ObjectId>> importDxf(const std::string& path, const geom::DxfImportOptions& options = {},
@@ -2152,7 +2152,7 @@ class Modeler {
   // Jw_cad .jww (docs/50): lines and arcs at real size, layers as tags.
   Result<std::vector<ObjectId>> importJww(const std::string& path, const geom::JwwImportOptions& options = {},
                                          geom::JwwImportReport* report = nullptr);
-  Result<std::vector<ObjectId>> importStep(const std::string& path);
+  Result<std::vector<ObjectId>> importStep(const std::string& path, std::string* missing = nullptr);  // missing: see geom::readStepParts
   // Rhino .3dm: exact NURBS Breps with names, colours and tags as layers.
   Status export3dm(const std::string& path, const std::vector<ObjectId>& ids = {}) const;
   // Refuses a file that does not come through whole (unsupported objects,

@@ -2,6 +2,7 @@
 #include "sbr/FileWrite.h"
 #include "sbr/InputGuard.h"
 #include "sbr/KernelError.h"
+#include "ReadApart.h"  // lane importfuzz1
 
 #include <algorithm>
 #include <cstdint>
@@ -42,6 +43,8 @@
 #include <Standard_CLocaleSentry.hxx>
 #include <XSControl_WorkSession.hxx>
 #include <Standard_Failure.hxx>
+#include <StepShape_FaceSurface.hxx>
+#include <StepShape_ManifoldSolidBrep.hxx>
 
 namespace sbr::geom {
 
@@ -360,9 +363,18 @@ Status writeStepParts(const std::vector<NamedShape>& parts, const std::string& p
   }
 }
 
-Result<std::vector<NamedShape>> readStepParts(const std::string& path) {
+Result<std::vector<NamedShape>> readStepParts(const std::string& path, std::string* missing) {
+  std::string local;
+  std::string& what = missing ? *missing : local;
+  what.clear();
+  if (auto there = apart::step(path, what)) return std::move(there.value());
+  return apart::stepHere(path, what);
+}
+
+Result<std::vector<NamedShape>> apart::stepHere(const std::string& path, std::string& missing) {
   using R = Result<std::vector<NamedShape>>;
   try {
+    if (const std::string why = whyNotRead(path); !why.empty()) return R::failure(why);
     STEPCAFControl_Reader reader;
     reader.SetNameMode(Standard_True);
     reader.SetColorMode(Standard_True);
@@ -388,6 +400,13 @@ Result<std::vector<NamedShape>> readStepParts(const std::string& path) {
                    parts);
     }
     if (parts.empty()) return R::failure("STEP file contains no shapes");
+    std::size_t faces = 0, solids = 0;
+    const Handle(Interface_InterfaceModel) records = reader.Reader().WS()->Model();
+    for (int i = 1; i <= records->NbEntities(); ++i) {
+      if (records->Value(i)->IsKind(STANDARD_TYPE(StepShape_FaceSurface))) ++faces;
+      else if (records->Value(i)->IsKind(STANDARD_TYPE(StepShape_ManifoldSolidBrep))) ++solids;
+    }
+    missing = missingOf(parts, faces, solids);
     return parts;
   } catch (const Standard_Failure& e) {
     return R::failure(std::string("STEP import failed: ") + sbr::kernelMessage(e));

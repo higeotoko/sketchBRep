@@ -1,5 +1,7 @@
 #include "sbr/geom/Rhino3dm.h"
 #include "sbr/FileWrite.h"
+#include "ReadApart.h"  // lane importfuzz1
+#include "sbr/InputGuard.h"
 #include "sbr/KernelError.h"
 
 #include <algorithm>
@@ -59,6 +61,8 @@ Status write3dm(const std::vector<NamedShape>&, const std::string&) {
 Result<std::vector<NamedShape>> read3dm(const std::string&, Import3dmReport*) {
   return Result<std::vector<NamedShape>>::failure("This build has no 3DM support (SBR_WITH_OPENNURBS=OFF)");
 }
+
+Result<std::vector<NamedShape>> apart::rhinoHere(const std::string& path, Import3dmReport& report) { return read3dm(path, &report); }
 
 }  // namespace sbr::geom
 
@@ -711,7 +715,13 @@ class GuardedArchive final : public ON_BinaryArchive {
 
 // The counts of the settings' lists (views, construction planes, plug-ins), looked at before openNURBS makes room for them:
 // more items than the list has bytes for. Empty: as they should be (or the file is not laid out as known: it says so itself).
-std::string brokenSettings(const std::vector<char>& bytes) {
+// Lane importfuzz1: `objects`: how many records the table of objects has. openNURBS ends the table at the first it cannot read,
+// without a word; `whole`: the records fill the table (else a length among them is broken, and there were more).
+struct ObjectRecords {
+  int objects = 0;
+  bool whole = true;
+};
+std::string brokenSettings(const std::vector<char>& bytes, ObjectRecords& records) {
   constexpr std::size_t kHeader = 32;
   if (bytes.size() < kHeader + 8) return {};
   const int version = std::atoi(std::string(bytes.data() + 24, 8).c_str());
@@ -735,8 +745,23 @@ std::string brokenSettings(const std::vector<char>& bytes) {
   };
   std::uint32_t code = 0;
   std::size_t body = 0, size = 0;
+  bool settled = false;
   for (std::size_t at = kHeader; next(at, bytes.size(), code, body, size);) {
-    if (code != TCODE_SETTINGS_TABLE) continue;
+    if (code == TCODE_OBJECT_TABLE) {
+      const std::size_t last = body + size;
+      std::size_t in = body;
+      std::uint32_t record = 0;
+      std::size_t inside = 0, length = 0;
+      bool ended = false;
+      while (!ended && next(in, last, record, inside, length)) {
+        if (record == TCODE_OBJECT_RECORD) ++records.objects;
+        ended = record == TCODE_ENDOFTABLE;
+      }
+      records.whole = ended;
+      continue;
+    }
+    if (code != TCODE_SETTINGS_TABLE || settled) continue;
+    settled = true;
     const std::size_t end = body + size;
     for (std::size_t in = body; next(in, end, code, body, size);) {
       const bool plugins = code == TCODE_SETTINGS_PLUGINLIST;
@@ -746,7 +771,6 @@ std::string brokenSettings(const std::vector<char>& bytes) {
       const auto count = static_cast<std::int32_t>(static_cast<std::uint32_t>(number(body + before, 4)));
       if (count < 0 || static_cast<std::uint64_t>(count) * 8 > size) return "表示設定の数が、中身と合いません（" + std::to_string(count) + "）";
     }
-    break;
   }
   return {};
 }
@@ -756,23 +780,21 @@ Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport
   Import3dmReport local;
   Import3dmReport& found = report ? *report : local;
   found = Import3dmReport{};
+  if (auto there = apart::rhino(path, found)) return std::move(there.value());
+  return apart::rhinoHere(path, found);
+}
+
+Result<std::vector<NamedShape>> apart::rhinoHere(const std::string& path, Import3dmReport& found) {
   initOpenNurbs();
   try {
     ONX_Model model;
     ON_wString log;
     ON_TextLog textLog(log);
-    std::vector<char> bytes;
-    {
-      std::ifstream in(std::filesystem::u8path(path), std::ios::binary | std::ios::ate);
-      const std::streamoff size = in ? static_cast<std::streamoff>(in.tellg()) : -1;
-      if (size >= 0) {
-        bytes.resize(static_cast<std::size_t>(size));
-        in.seekg(0);
-        in.read(bytes.data(), size);
-        if (!in) bytes.clear();
-      }
-    }
-    if (const std::string why = brokenSettings(bytes); !why.empty()) throw BrokenFile(why);
+    const auto whole = wholeFile(path);
+    if (!whole) return Result<std::vector<NamedShape>>::failure(whole.error());
+    const std::vector<char> bytes(whole->begin(), whole->end());
+    ObjectRecords records;
+    if (const std::string why = brokenSettings(bytes, records); !why.empty()) throw BrokenFile(why);
     GuardedArchive archive(bytes);
     // Only what is used: the layers, the groups and the objects (the settings are always read). The bit of the object table
     // is left out: openNURBS 8 reads the objects when it is NOT set (ONX_Model::Read). Should that be put right there, the
@@ -799,10 +821,12 @@ Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport
         if (!name.empty() && name != "Default") part.layer = name;
       }
     };
+    int came = 0;
     ONX_ModelComponentIterator it(model, ON_ModelComponent::Type::ModelGeometry);
     for (const ON_ModelComponent* c = it.FirstComponent(); c; c = it.NextComponent()) {
       const auto* component = ON_ModelGeometryComponent::Cast(c);
       if (!component) continue;
+      ++came;
       const ON_Geometry* geometry = component->Geometry(nullptr);
       const ON_3dmObjectAttributes* attributes = component->Attributes(nullptr);
       if (!geometry) continue;
@@ -862,6 +886,13 @@ Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport
       if (attributes) describe(part, *attributes);
       out.push_back(std::move(part));
     }
+    // Lane importfuzz1: one broken object took all behind it along, and the rest came in as if that were the file.
+    if (came < records.objects || !records.whole) {
+      const int lost = std::max(1, records.objects - came);
+      found.objects += lost;
+      found.unsupported["objects that cannot be read"] += lost;
+    }
+    if (const unsigned int changed = archive.BadCRCCount(); changed > 0) found.unsupported["parts changed since the save"] += static_cast<int>(changed);
     if (out.empty()) return Result<std::vector<NamedShape>>::failure("The 3DM file contains no surfaces or solids");
     return out;
   } catch (const BrokenFile& e) {

@@ -1,11 +1,11 @@
 // Lane sashshape1 (docs/lanes/sashshape1.md). See SashSection.h.
+#include "sbr/InputGuard.h"  // lane importfuzz1
 #include "sbr/doc/SashSection.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -543,9 +543,9 @@ SashSection standard(const SashAsk& ask, bool upright) {
 
 // ---- The makers' sections on this PC ----
 json fileOf(const fs::path& path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return {};
-  json j = json::parse(in, nullptr, false);
+  const auto read = wholeJson(path.u8string());
+  if (!read) return {};
+  json j = json::parse(*read, nullptr, false);
   return j.is_discarded() ? json{} : j;
 }
 const json& kept(const std::string& folder, const std::string& name) {

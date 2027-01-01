@@ -7,10 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <functional>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -33,6 +30,7 @@
 
 #include "sbr/InputGuard.h"
 #include "sbr/TextEncoding.h"
+#include "ReadApart.h"  // lane importfuzz1
 
 namespace sbr::geom {
 namespace {
@@ -59,8 +57,10 @@ class Reader {
     std::string s(reinterpret_cast<const char*>(d_.data()) + p_, n);  // an empty text may be the file's last byte
     p_ += n;
     const auto utf8 = fromShiftJis(s);
+    if (!utf8) ++unread;
     return utf8 ? *utf8 : std::string("?");
   }
+  int unread = 0;  // texts so far that are not Shift_JIS (each "?")
   std::size_t at() const { return p_; }
   void seek(std::size_t p) { p_ = p; }
   std::size_t size() const { return d_.size(); }
@@ -310,26 +310,32 @@ std::string JwwImportReport::summary() const {
   std::ostringstream out;
   out << imported << " curves (Jw_cad data " << version << ")";
   for (const auto& [what, n] : omitted) out << "; not read: " << what << " " << n;
+  if (gathered) out << "; one object per layer";
   return out.str();
 }
 
 Result<std::vector<NamedShape>> readJww(const std::string& path, const JwwImportOptions& options,
                                         JwwImportReport* output) {
-  using R = Result<std::vector<NamedShape>>;
   JwwImportReport local;
   JwwImportReport& report = output ? *output : local;
   report = {};
+  if (auto there = apart::jww(path, options, report)) return std::move(there.value());
+  return apart::jwwHere(path, options, report);
+}
+
+Result<std::vector<NamedShape>> apart::jwwHere(const std::string& path, const JwwImportOptions& options, JwwImportReport& report) {
+  using R = Result<std::vector<NamedShape>>;
   try {
-    std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
-    if (!in) throw std::runtime_error("Cannot open the JWW file");
-    std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (data.size() > 256u * 1024 * 1024) throw std::runtime_error("JWW exceeds the 256 MiB import limit");
-    Reader r(std::move(data));
+    const auto whole = wholeFile(path);
+    if (!whole) throw std::runtime_error(whole.error());
+    if (whole->size() > 256u * 1024 * 1024) throw std::runtime_error("JWW exceeds the 256 MiB import limit");
+    Reader r(std::vector<std::uint8_t>(whole->begin(), whole->end()));
     Header h;
     std::vector<Element> elements;
     std::unique_ptr<Archive> archive;
     try {
       h = header(r);
+      if (r.unread > 0) report.omitted["names that cannot be read"] = r.unread;
       archive = std::make_unique<Archive>(r, h.version);
       elements = archive->list();
       archive->list();  // block definitions (CDataList: kept in blocks)
@@ -356,6 +362,7 @@ Result<std::vector<NamedShape>> readJww(const std::string& path, const JwwImport
       if (++placed > mostPlaced) throw std::runtime_error("JWW exceeds the 1000000 element import limit (its blocks placed)");
       const int group = groupOverride >= 0 ? groupOverride : e.group;
       const double scale = h.scale[group & 15] > 0 ? h.scale[group & 15] : 1.0;
+      if (!(h.scale[group & 15] > 0)) ++report.omitted["scales that cannot be read (1/1 instead)"];
       gp_GTrsf toReal;
       toReal.SetValue(1, 1, scale);
       toReal.SetValue(2, 2, scale);
@@ -386,10 +393,13 @@ Result<std::vector<NamedShape>> readJww(const std::string& path, const JwwImport
             ++report.omitted["broken coordinates"];
             return;
           }
-          if (!(r0 > 0)) return;
+          if (!(r0 > 0) || !(flat > 0)) {  // lane importfuzz1: said (a flatness of none was drawn as a circle)
+            ++report.omitted["arcs without a size"];
+            return;
+          }
           const gp_Ax2 axis(gp_Pnt(e.v[0], e.v[1], 0), gp::DZ(), gp_Dir(std::cos(tilt), std::sin(tilt), 0));
           Handle(Geom_Curve) curve;
-          if (std::abs(flat - 1.0) < 1e-9 || !(flat > 0)) {
+          if (std::abs(flat - 1.0) < 1e-9) {
             curve = new Geom_Circle(gp_Circ(axis, r0));
           } else if (flat < 1) {
             curve = new Geom_Ellipse(gp_Elips(axis, r0, r0 * flat));
@@ -442,17 +452,8 @@ Result<std::vector<NamedShape>> readJww(const std::string& path, const JwwImport
     if (report.incomplete() && !options.allowPartial) {
       throw std::runtime_error("The JWW has parts that are not read (" + report.summary() + "): nothing imported");
     }
-    if (options.groupByLayer) {
-      BRep_Builder builder;
-      std::map<std::string, TopoDS_Compound> layers;
-      for (const NamedShape& part : result) {
-        auto [it, inserted] = layers.try_emplace(part.layer);
-        if (inserted) builder.MakeCompound(it->second);
-        builder.Add(it->second, part.shape);
-      }
-      result.clear();
-      for (const auto& [layer, shape] : layers) result.push_back({shape, layer, std::nullopt, layer});
-    }
+    report.gathered = options.groupByLayer || result.size() > kMostSeparate;
+    if (report.gathered) result = byLayer(result);
     return result;
   } catch (const std::exception& e) {
     return R::failure(e.what());

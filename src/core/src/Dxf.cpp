@@ -3,14 +3,14 @@
 #include "sbr/geom/Dxf.h"
 #include "sbr/KernelError.h"
 #include "sbr/geom/Profile.h"
+#include "ReadApart.h"  // lane importfuzz1
 
 #include <cmath>
-#include <filesystem>
-#include <fstream>
 #include <functional>
 #include <Precision.hxx>
 #include <gp.hxx>
 #include <locale>
+#include <algorithm>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -40,8 +40,10 @@
 namespace sbr::geom {
 namespace {
 constexpr double pi = 3.14159265358979323846;
-constexpr std::size_t maxPairs = 2000000;
-constexpr std::size_t maxEntities = 100000;
+// Lane importfuzz1: as JWW has it. A site plan with its surroundings has some 200000 lines and was refused at 100000; the time
+// and the memory have their own end (ReadApart).
+constexpr std::size_t maxPairs = 20000000;
+constexpr std::size_t maxEntities = 1000000;
 struct Pair { int code; std::string value; };
 struct Entity {
   std::string type;
@@ -272,6 +274,7 @@ std::string DxfImportReport::summary() const {
   for (const auto& [type, count] : omitted) out << "; omitted " << type << ": " << count;
   if (paperSpace) out << "; paper space: " << paperSpace;
   if (!convertedFrom.empty()) out << "; text read as " << convertedFrom;
+  if (gathered) out << "; one object per layer";
   return out.str();
 }
 
@@ -280,14 +283,18 @@ Result<std::vector<NamedShape>> readDxf(const std::string& path, const DxfImport
   DxfImportReport local;
   auto& report = output ? *output : local;
   report = {};
+  if (!std::isfinite(options.unitlessScaleToMm) || options.unitlessScaleToMm <= 0)
+    return Result<std::vector<NamedShape>>::failure("DXF unit scale must be positive and finite");
+  if (auto there = apart::dxf(path, options, report)) return std::move(there.value());
+  return apart::dxfHere(path, options, report);
+}
+
+Result<std::vector<NamedShape>> apart::dxfHere(const std::string& path, const DxfImportOptions& options, DxfImportReport& report) {
   try {
-    if (!std::isfinite(options.unitlessScaleToMm) || options.unitlessScaleToMm <= 0)
-      throw std::runtime_error("DXF unit scale must be positive and finite");
-    std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
-    if (!file) throw std::runtime_error("Cannot open DXF file");
-    file.seekg(0, std::ios::end);
-    if (file.tellg() > 64 * 1024 * 1024) throw std::runtime_error("DXF exceeds the 64 MiB import limit");
-    file.seekg(0);
+    auto whole = wholeFile(path);
+    if (!whole) throw std::runtime_error(whole.error());
+    if (whole->size() > 256u * 1024 * 1024) throw std::runtime_error("DXF exceeds the 256 MiB import limit");  // as JWW
+    std::istringstream file(std::move(whole.value()));
     std::vector<Pair> pairs;
     std::string code, value;
     while (std::getline(file, code)) {
@@ -408,11 +415,12 @@ Result<std::vector<NamedShape>> readDxf(const std::string& path, const DxfImport
     std::size_t visited = 0;
     std::function<void(const Entity&, const gp_Trsf&, const std::string&, int)> add;
     add = [&](const Entity& e, const gp_Trsf& transform, const std::string& parentLayer, int depth) {
-      if (++visited > maxEntities) throw std::runtime_error("DXF exceeds the 100000 entity import limit");
+      if (++visited > maxEntities) throw std::runtime_error("DXF exceeds the 1000000 entity import limit");
       if (e.number(67) == 1) { ++report.paperSpace; return; }
       std::string layer = name(e.text(8, "0"));
       if (layer == "0" && !parentLayer.empty()) layer = parentLayer;
       if (e.type == "INSERT") {
+        if (std::count_if(e.data.begin(), e.data.end(), [](const auto& d) { return d.code == 8; }) > 1) ++report.omitted["INSERT (another entity run into it)"];
         const auto b = blocks.find(e.text(2));
         const double scale = e.number(41, 1);
         if (depth >= 16 || b == blocks.end() || scale <= 0 || scale != e.number(42, 1) || scale != e.number(43, 1) ||
@@ -438,6 +446,9 @@ Result<std::vector<NamedShape>> readDxf(const std::string& path, const DxfImport
               throw std::runtime_error("coordinates out of range");
         };
         check(e);
+        // Lane importfuzz1: a record's layer comes once. Twice: the line where the next one begins is broken, and that one
+        // would go without a word.
+        if (std::count_if(e.data.begin(), e.data.end(), [](const auto& d) { return d.code == 8; }) > 1) ++report.omitted[e.type + " (another entity run into it)"];
         for (const Entity& v : e.vertices) check(v);
         auto shape = curve(e);
         shape = BRepBuilderAPI_Transform(shape, transform, true).Shape();
@@ -450,18 +461,8 @@ Result<std::vector<NamedShape>> readDxf(const std::string& path, const DxfImport
     gp_Trsf scale; scale.SetScale(gp_Pnt(0, 0, 0), report.scaleToMm);
     for (const auto& e : entities) add(e, scale, {}, 0);
     if (result.empty()) throw std::runtime_error("No supported 2D curves in DXF; " + report.summary());
-    if (options.groupByLayer) {
-      BRep_Builder builder;
-      std::map<std::string, TopoDS_Compound> layers;
-      for (const auto& part : result) {
-        auto [it, inserted] = layers.try_emplace(part.layer);
-        if (inserted) builder.MakeCompound(it->second);
-        builder.Add(it->second, part.shape);
-      }
-      result.clear();
-      for (const auto& [layer, shape] : layers)
-        result.push_back({shape, layer, std::nullopt, layer});
-    }
+    report.gathered = options.groupByLayer || result.size() > kMostSeparate;
+    if (report.gathered) result = byLayer(result);
     return result;
   } catch (const Standard_Failure& err) {
     return Result<std::vector<NamedShape>>::failure(std::string("DXF: ") + sbr::kernelMessage(err));

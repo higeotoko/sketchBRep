@@ -22,6 +22,7 @@ struct JwwImportOptions {
 struct JwwImportReport {
   unsigned version = 0;        // Jw's data version (600 = Ver.6.00)
   int imported = 0;            // curves read
+  bool gathered = false;       // one object per layer, asked for or not (kMostSeparate)
   std::map<std::string, int> omitted;  // "text" -> count, ...
   bool incomplete() const { return !omitted.empty(); }
   std::string summary() const;

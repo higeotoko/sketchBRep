@@ -123,6 +123,10 @@ const char* McpServer::instructions() {
 }
 
 // Lane robust1: whatever a client sends is answered, never the end of the program (and of the work open in it).
+std::string tooLongRequest() {
+  return rpcError(nullptr, -32600, "invalid request: a message is at most " + std::to_string(kMostRequestBytes >> 20) + " MB").dump();
+}
+
 std::optional<std::string> McpServer::handle(const std::string& message) {
   if (!jsonNestingWithin(message, kMostCommandNesting)) return rpcError(nullptr, -32600, "invalid request: nested too deep").dump();
   try {

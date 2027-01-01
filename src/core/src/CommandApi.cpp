@@ -719,6 +719,18 @@ std::string idOrOnly(const doc::Modeler& m, const json& args, const std::string&
   throw ApiError(word + "が " + std::to_string(found.size()) + " つあります。'id' でどれかを指定します：" + list);
 }
 
+// Lane importfuzz1: the longest list of points among the arguments, wherever it is; a curve through points is not looked at
+// with itself, and has no such end.
+void checkCorners(const std::string& command, const json& value, const std::string& key = {}) {
+  if (command == "create_curve" || command == "set_curve_points") return;
+  if (value.is_array() && value.size() > kMostCorners && value.front().is_array())
+    throw ApiError("'" + key + "' has " + std::to_string(value.size()) + " points: at most " + std::to_string(kMostCorners) + " in one outline");
+  if (value.is_object())
+    for (const auto& [k, v] : value.items()) checkCorners(command, v, k);
+  else if (value.is_array() && !value.empty() && value.front().is_structured())
+    for (const json& v : value) checkCorners(command, v, key);
+}
+
 std::vector<gp_Pnt> points(const json& args, const char* key) {
   const json& v = arg(args, key);
   if (!v.is_array()) throw ApiError(std::string("'") + key + "' must be an array of points");
@@ -4084,7 +4096,7 @@ const std::vector<CommandDef>& commands() {
          if (id.empty()) throw ApiError("'material' must name a material");
          const std::string path = text(a, "file");
          const std::string bytes = fileBytes(path);
-         const auto [pixelsWide, pixelsHigh] = imagePixels(bytes);
+         const auto [pixelsWide, pixelsHigh] = imagePixels(bytes, path);
          const json tile = kept::setMaterialTexture(m, id, bytes, std::filesystem::u8path(path).filename().u8string(), pixelsWide, pixelsHigh, a);
          json out = materialJson(m.document(), id);
          out["tile"] = tile;  // lane mcpaudit2: the size it is shown at (mm) and the picture's own
@@ -11334,7 +11346,7 @@ const std::vector<CommandDef>& commands() {
       {"import_jww", "Import a Jw_cad drawing (.jww): lines, arcs, circles and ellipses at real size (each layer "
        "group's scale), block instances expanded, dimension lines kept; text, points and fills are not read "
        "(allow_partial to import anyway). Layers become tags 'Jw <group>/<layer>'. "
-       "group_by_layer: true makes one object of each layer's curves (large drawings), else each curve is its own.",
+       "group_by_layer: true makes one object of each layer's curves (large drawings), else each curve is its own (of over 100000 curves, each layer is one all the same: gathered_by_layer).",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"}, "allow_partial": {"type": "boolean"},
                "group_by_layer": {"type": "boolean"}}, "required": ["path"]}),
        [](doc::Modeler& m, const json& a) {
@@ -11344,11 +11356,12 @@ const std::vector<CommandDef>& commands() {
          geom::JwwImportReport report;
          json out = idsResult(must(m.importJww(text(a, "path"), options, &report)));
          out["report"] = {{"imported", report.imported}, {"omitted", report.omitted}, {"version", report.version}};
+         if (report.gathered && !options.groupByLayer) out["report"]["gathered_by_layer"] = true;  // lane importfuzz1: too many to be objects of their own
          return out;
        }},
       {"import_dxf", "Import ASCII DXF model-space curves as exact editable edges/wires; layers become tags. "
        "Unsupported entities require allow_partial. unitless_scale_to_mm applies only when INSUNITS is absent/zero. "
-       "group_by_layer: true makes one object of each layer's curves (large drawings), else each curve is its own.",
+       "group_by_layer: true makes one object of each layer's curves (large drawings), else each curve is its own (of over 100000 curves, each layer is one all the same: gathered_by_layer).",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"},
                "allow_partial": {"type": "boolean"}, "group_by_layer": {"type": "boolean"}, "unitless_scale_to_mm": {"type": "number", "exclusiveMinimum": 0}},
                "required": ["path"]}),
@@ -11362,6 +11375,7 @@ const std::vector<CommandDef>& commands() {
          out["report"] = {{"imported", report.imported}, {"omitted", report.omitted},
                           {"paper_space", report.paperSpace}, {"units_known", report.unitsKnown},
                           {"scale_to_mm", report.scaleToMm}, {"complete", !report.incomplete()}};
+         if (report.gathered && !options.groupByLayer) out["report"]["gathered_by_layer"] = true;
          return out;
        }},
       {"import_3dm",
@@ -11382,15 +11396,15 @@ const std::vector<CommandDef>& commands() {
        }},
       {"import_step",  // lane exchange1: the screen had it, the AI did not
        "Import a STEP file (.step / .stp): each product an object with its name and colour, placed as in its assembly, "
-       "in mm. History, tags and building information are not in STEP. One undo step.",
+       "in mm. History, tags and building information are not in STEP. One undo step. 'missing': faces or solids of the file that did not come through.",
        SCHEMA({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
-       [](doc::Modeler& m,const json& a){return idsResult(must(m.importStep(text(a,"path"))));}},
+       [](doc::Modeler& m,const json& a){std::string missing;json out=idsResult(must(m.importStep(text(a,"path"),&missing)));if(!missing.empty())out["missing"]=missing;return out;}},
       {"import_brep", "Import OCCT text BRep geometry, assuming mm. Project history and materials are not imported.",
        SCHEMA({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
        [](doc::Modeler& m,const json& a){return idsResult(must(m.importBrep(text(a,"path"))));}},
-      {"import_iges", "Import supported visible IGES geometry, normalizing units to mm. Reject incomplete root transfers.",
+      {"import_iges", "Import supported visible IGES geometry, normalizing units to mm. Reject incomplete root transfers. 'missing': faces of the file that did not come through.",
        SCHEMA({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
-       [](doc::Modeler& m,const json& a){return idsResult(must(m.importIges(text(a,"path"))));}},
+       [](doc::Modeler& m,const json& a){std::string missing;json out=idsResult(must(m.importIges(text(a,"path"),&missing)));if(!missing.empty())out["missing"]=missing;return out;}},
       {"export_brep", "Export selected or visible geometry as OCCT text BRep in model mm coordinates, without history or materials.",
        SCHEMA({"type":"object","properties":{"path":{"type":"string"},"ids":{"type":"array","items":{"type":"string"}}},"required":["path"]}),
        [](doc::Modeler& m,const json& a){must(m.exportBrep(text(a,"path"),a.contains("ids")?ids(a,"ids"):std::vector<ObjectId>{}));return json::object();}},
@@ -13041,6 +13055,7 @@ json run(const Context& c, const json& request, int depth) {
     if (isFileCommand(name) && !c.options.allowFileCommands && !(name == "save_copy" && c.options.allowSaveCopy)) {
       throw ApiError("'" + name + "' is disabled here (the user opens and saves files)");
     }
+    checkCorners(name, args);
     const auto known = [&](const std::string& id) { return c.modeler.document().find(id) != nullptr; };
     // Lane worksafe1: one rule for every command that writes a file at 'path' (save: what it may write over is its own matter).
     const auto writing = [&](const json& a, const std::function<json()>& body) -> json {

@@ -297,6 +297,7 @@ add_library(sbr_core STATIC
   src/DrawingInternal.cpp
   src/TextEncoding.cpp
   src/InputGuard.cpp  # docs/lanes/robust1.md
+  src/ReadApart.cpp  # docs/lanes/importfuzz1.md
   src/FileWrite.cpp  # docs/lanes/exchange2.md
   src/Probe.cpp
   src/JwwRead.cpp

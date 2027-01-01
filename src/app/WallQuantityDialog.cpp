@@ -1,3 +1,4 @@
+#include "sbr/InputGuard.h"  // lane importfuzz1
 #include "NumberFields.h"  // lane persona1b (G-13)
 #include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "WallQuantityDialog.h"
@@ -739,10 +740,10 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   connect(tableLoad, &QPushButton::clicked, this, [this] {
     const auto path = QFileDialog::getOpenFileName(this, tr("係数表"), {}, tr("JSON (*.json)"));
     if (path.isEmpty()) return;
-    QFile file(path);
     try {
-      if (!file.open(QIODevice::ReadOnly)) throw std::runtime_error(file.errorString().toStdString());
-      const auto t = json::parse(file.readAll().toStdString());
+      const auto read = wholeJson(path.toStdString());
+      if (!read) throw std::runtime_error(read.error());
+      const auto t = json::parse(*read);
       construction::normalizeWallInputs(json{{"table_snapshot", t}}.dump());
       useTable(t.dump());
     } catch (const std::exception& e) {

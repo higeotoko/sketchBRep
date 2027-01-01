@@ -1,5 +1,6 @@
 #include "sbr/geom/Collada.h"
 #include "sbr/FileWrite.h"
+#include "ReadApart.h"  // lane importfuzz1
 #include "sbr/InputGuard.h"
 #include "sbr/KernelError.h"
 
@@ -315,6 +316,9 @@ std::string unescape(const std::string& s) {
 
 Result<std::unique_ptr<Xml>> parseXml(const std::string& s) {
   using R = Result<std::unique_ptr<Xml>>;
+  // XML has no such characters: a part of the file was not written (and what it held would be passed over without a word).
+  const auto stray = std::find_if(s.begin(), s.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20 && c != '\t' && c != '\n' && c != '\r'; });
+  if (stray != s.end()) return R::failure("Broken XML (a character that no XML has, at byte " + std::to_string(stray - s.begin()) + ")");
   auto root = std::make_unique<Xml>();
   std::vector<Xml*> stack{root.get()};
   std::size_t i = 0;
@@ -395,16 +399,23 @@ Result<std::unique_ptr<Xml>> parseXml(const std::string& s) {
   return root;
 }
 
+// Lane importfuzz1: numbers with white space between them, and nothing else. A broken one was passed over, and every one
+// after it moved up a place: a house in another shape, without a word.
+bool between(const char c) { return c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == '\f' || c == '\v'; }
+[[noreturn]] void notNumber(const char* p) {
+  std::string word;
+  while (*p && !between(*p) && word.size() < 20) word += *p++;
+  throw std::runtime_error("'" + cleanUtf8(word) + "' is not a number");
+}
 std::vector<double> numbers(const std::string& text) {
   std::vector<double> out;
   const char* p = text.c_str();
   char* end = nullptr;
-  while (*p) {
+  for (;;) {
+    while (between(*p)) ++p;
+    if (!*p) break;
     const double v = std::strtod(p, &end);
-    if (end == p) {
-      ++p;
-      continue;
-    }
+    if (end == p || (*end && !between(*end))) notNumber(p);
     out.push_back(v);
     p = end;
   }
@@ -415,12 +426,11 @@ std::vector<int> integers(const std::string& text) {
   std::vector<int> out;
   const char* p = text.c_str();
   char* end = nullptr;
-  while (*p) {
+  for (;;) {
+    while (between(*p)) ++p;
+    if (!*p) break;
     const long v = std::strtol(p, &end, 10);
-    if (end == p) {
-      ++p;
-      continue;
-    }
+    if (end == p || (*end && !between(*end))) notNumber(p);
     // Past any index: no corner, never another one's number.
     out.push_back(v < 0 || v > 2147483647L ? -1 : static_cast<int>(v));
     p = end;
@@ -453,6 +463,8 @@ double determinant3(const Matrix& m) {
 Matrix nodeTransform(const Xml& node) {
   Matrix m = identity();
   for (const auto& c : node.children) {
+    const std::size_t needed = c->name == "matrix" ? 16 : c->name == "rotate" ? 4 : c->name == "translate" || c->name == "scale" ? 3 : 0;
+    if (needed > 0 && numbers(c->text).size() != needed) throw std::runtime_error("<" + c->name + "> without its " + std::to_string(needed) + " numbers");
     if (c->name == "matrix") {
       const auto v = numbers(c->text);
       if (v.size() >= 16) {
@@ -551,14 +563,21 @@ struct Reader {
     for (const auto& [id, n] : ids) {
       if (n->name != "material") continue;
       const Xml* ie = n->child("instance_effect");
-      materialColors[id] = effectColor(ie ? byUrl(ie->attr("url")) : nullptr);
+      try {
+        materialColors[id] = effectColor(ie ? byUrl(ie->attr("url")) : nullptr);
+      } catch (const std::runtime_error&) {  // (only its colour)
+        ++report.unsupported["colours that cannot be read"];
+      }
     }
   }
 
   // One instance of a geometry, placed by `m`, its materials bound.
   void geometry(const Xml& instance, const Matrix& m, const std::string& name) {
     const Xml* geometry = byUrl(instance.attr("url"));
-    if (!geometry) return;
+    if (!geometry) {
+      ++report.unsupported["shapes the file does not hold"];
+      return;
+    }
     const Xml* mesh = geometry->child("mesh");
     if (!mesh) {
       ++report.unsupported[geometry->children.empty() ? "empty geometry" : geometry->children.front()->name];
@@ -599,6 +618,9 @@ struct Reader {
       if (const Xml* tc = n->child("technique_common")) {
         if (const Xml* acc = tc->child("accessor")) stride = std::max(3, std::atoi(acc->attr("stride").c_str()));
       }
+      // Lane importfuzz1: as many as the file says it has. One lost on its way: all after it are in another's place.
+      if (const std::string said = array->attr("count"); !said.empty() && static_cast<std::size_t>(std::atoll(said.c_str())) != v.size())
+        throw std::runtime_error("coordinates are missing (" + cleanUtf8(said) + " said, " + std::to_string(v.size()) + " there)");
       std::vector<gp_Pnt> pts;
       for (std::size_t i = 0; i + 2 < v.size(); i += stride) {
         pts.push_back(apply(m, v[i], v[i + 1], v[i + 2]));
@@ -633,13 +655,20 @@ struct Reader {
           pts = positions(in->attr("source"));
         }
       }
-      if (!pts) continue;
+      if (!pts) {
+        ++report.unsupported[kind + " without their points"];
+        continue;
+      }
       auto corner = [&](const std::vector<int>& p, std::size_t i) -> std::optional<gp_Pnt> {
         const std::size_t at = i * stride + vertexOffset;
         if (at >= p.size() || p[at] < 0 || static_cast<std::size_t>(p[at]) >= pts->size()) return std::nullopt;
         return (*pts)[p[at]];
       };
       const ColladaColor color = colorOf(prim->attr("material"));
+      const auto differs = [&](std::size_t read) {  // from what the file says it has
+        const std::string said = prim->attr("count");
+        if (!said.empty() && static_cast<std::size_t>(std::atoll(said.c_str())) != read) ++report.unsupported[kind + " more or fewer than the file says"];
+      };
       std::vector<std::vector<int>> lists;
       for (const Xml* p : prim->all("p")) lists.push_back(integers(p->text));
       if (kind == "lines" || kind == "linestrips") {
@@ -647,11 +676,14 @@ struct Reader {
           const std::size_t n = p.size() / stride;
           for (std::size_t i = 0; i + 1 < n; i += kind == "lines" ? 2 : 1) {
             const auto a = corner(p, i), b = corner(p, i + 1);
-            if (a && b && a->Distance(*b) > 1e-9) segments.emplace_back(*a, *b);
+            if (!a || !b) ++report.unsupported["lines with missing ends"];
+            else if (a->Distance(*b) > 1e-9) segments.emplace_back(*a, *b);
           }
         }
+        differs(kind == "lines" ? lists.empty() ? 0 : lists.front().size() / stride / 2 : lists.size());
         continue;
       }
+      std::size_t read = 0;
       std::vector<int> counts;
       if (kind == "polylist") {
         if (const Xml* vc = prim->child("vcount")) counts = integers(vc->text);
@@ -662,6 +694,7 @@ struct Reader {
         if (kind == "triangles") sizes.assign(n / 3, 3);
         else if (kind == "polylist") sizes = counts;
         else sizes = {static_cast<int>(n)};  // polygons: one per <p>
+        read += sizes.size();
         std::size_t at = 0;
         for (int size : sizes) {
           Tri f;
@@ -680,7 +713,9 @@ struct Reader {
           if (f.corners.size() >= 3) faces.push_back(std::move(f));
         }
       }
+      differs(read);
     }
+    if (faces.empty() && segments.empty()) ++report.unsupported["shapes without faces or lines"];
     build(faces, segments, name.empty() ? geometry->attr("name") : name);
   }
 
@@ -765,6 +800,7 @@ struct Reader {
       else if (c->name == "node") node(*c, m, depth + 1);
       else if (c->name == "instance_node") {
         if (const Xml* target = byUrl(c->attr("url"))) node(*target, m, depth + 1);
+        else ++report.unsupported["shapes the file does not hold"];
       } else if (c->name == "instance_camera" || c->name == "instance_light") {
         // nothing to model
       }
@@ -875,15 +911,19 @@ ColladaPart joinFaces(const std::vector<std::pair<TopoDS_Face, ColladaColor>>& m
 }
 
 Result<std::vector<ColladaPart>> readCollada(const std::string& path, ColladaReport* reportOut) {
-  using R = Result<std::vector<ColladaPart>>;
   ColladaReport local;
   ColladaReport& report = reportOut ? *reportOut : local;
-  std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
-  if (!in) return R::failure("Cannot open " + path);
-  std::stringstream buffer;
-  buffer << in.rdbuf();
+  if (auto there = apart::collada(path, report)) return std::move(there.value());
+  return apart::colladaHere(path, report);
+}
+
+Result<std::vector<ColladaPart>> apart::colladaHere(const std::string& path, ColladaReport& report) {
+  using R = Result<std::vector<ColladaPart>>;
   try {
-    auto doc = parseXml(buffer.str());
+    auto whole = wholeFile(path);
+    if (!whole) return R::failure(whole.error());
+    auto doc = parseXml(*whole);
+    std::string().swap(whole.value());
     if (!doc) return R::failure(doc.error());
     const Xml* collada = (*doc)->child("COLLADA");
     if (!collada) return R::failure("Not a COLLADA file");
@@ -894,6 +934,8 @@ Result<std::vector<ColladaPart>> readCollada(const std::string& path, ColladaRep
       if (const Xml* unit = asset->child("unit")) {
         report.units = unit->attr("name");
         const double meter = std::atof(unit->attr("meter").c_str());
+        // (a unit without its length is a metre: COLLADA 1.4.1)
+        if (!unit->attr("meter").empty() && !(meter > 0 && meter <= 1e6)) throw std::runtime_error("the unit's length cannot be read: '" + cleanUtf8(unit->attr("meter")) + "'");
         if (meter > 0) report.scaleToMm = meter * 1000.0;
       } else {
         report.units = "meter";

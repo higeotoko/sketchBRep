@@ -27,6 +27,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/InputGuard.h"
+#include "sbr/ReadWorker.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/api/McpServer.h"
 #include "sbr/doc/Modeler.h"
@@ -75,6 +77,8 @@ int main(int argc, char** argv) {
   // Lane perfdrawings3: a worker of the drawing set (one view's hidden lines, in a process of its own). Not for people.
   if (argc == 4 && args[1] == "--hlr-job") return sbr::draw::runHiddenLineJob(args[2], args[3]);
   if (argc == 2 && args[1] == "--hlr-worker") return sbr::draw::runHiddenLineWorkerLoop();
+  // Lane importfuzz1: a file from outside read in a process of its own. Not for people either.
+  if (argc == 4 && args[1] == "--read-file") return sbr::runReadJob(args[2], args[3]);
   std::string openPath, savePath, scriptPath;
   bool schema = false, app = false, mcp = false;
   for (int i = 1; i < argc; ++i) {
@@ -123,7 +127,8 @@ int main(int argc, char** argv) {
     sbr::api::McpServer server([&api](const std::string& request) { return api.execute(request); },
                                "sketchbrep-headless");
     std::string line;
-    while (std::getline(std::cin, line)) {
+    for (bool tooLong = false; sbr::lineWithin(std::cin, line, sbr::kMostRequestBytes, tooLong);) {
+      if (tooLong) answers << sbr::api::tooLongRequest() << "\n" << std::flush;
       if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
       if (const auto response = server.handle(line)) answers << *response << "\n" << std::flush;
     }
@@ -141,7 +146,11 @@ int main(int argc, char** argv) {
   std::istream& in = scriptPath.empty() ? std::cin : file;
   bool failed = false;
   std::string line;
-  while (std::getline(in, line)) {
+  for (bool tooLong = false; sbr::lineWithin(in, line, sbr::kMostRequestBytes, tooLong);) {
+    if (tooLong) {
+      answers << nlohmann::json{{"ok", false}, {"error", "a request is at most " + std::to_string(sbr::kMostRequestBytes >> 20) + " MB"}}.dump() << "\n" << std::flush;
+      failed = true;
+    }
     const auto first = line.find_first_not_of(" \t\r");
     if (first == std::string::npos || line[first] == '#') continue;
     const std::string response = api.execute(line);

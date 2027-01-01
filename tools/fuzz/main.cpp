@@ -41,6 +41,7 @@
 #include "sbr/geom/Dxf.h"
 #include "sbr/geom/Jww.h"
 
+#include "Each.h"
 #include "Sequence.h"
 
 namespace {
@@ -452,6 +453,11 @@ int replay(const std::string& seedPath, const std::string& stepsPath, int second
 }  // namespace
 
 int main(int argc, char** argv) {
+  // docs/lanes/importfuzz1.md: a right file broken in one place, each in a process of its own (Each.h).
+  if (argc == 3 && std::string(argv[1]) == "seeds") return sbr::fuzz::makeSeeds(argv[2]);
+  if (argc == 9 && std::string(argv[1]) == "each")
+    return sbr::fuzz::fuzzEach(argv[2], argv[3], std::atoi(argv[4]), std::atoi(argv[5]), std::atoi(argv[6]), std::atoi(argv[7]), argv[8]);
+  if (argc == 6 && std::string(argv[1]) == "one") return sbr::fuzz::readOne(argv[2], argv[3], std::atoi(argv[4]), std::atoi(argv[5]));
   if (argc == 9 && std::string(argv[1]) == "seq")
     return fuzzSequences(argv[2], std::atoi(argv[3]), std::atoi(argv[4]), std::atoi(argv[5]), std::atoi(argv[6]), argv[7], std::atoi(argv[8]));
   if (argc == 6 && std::string(argv[1]) == "replay") return replay(argv[2], argv[3], std::atoi(argv[4]), argv[5]);
@@ -462,6 +468,9 @@ int main(int argc, char** argv) {
   std::cerr << "usage: sbr_fuzz file <sbr|dxf|jww|dae|brp|stp|igs|3dm> <seed file> <first> <count> <seconds per case>\n"
                "       sbr_fuzz mcp <seed.sbr> <first> <count> <seconds per case>\n"
                "       sbr_fuzz seq <seed.sbr|empty> <first> <count> <seconds per step> <steps> <corpus.jsonl> <drawings every n-th run>\n"
+               "       sbr_fuzz seeds <folder>\n"
+               "       sbr_fuzz each <sbr|dxf|jww|dae|brp|stp|igs|3dm|image|wall|fixture|sash|mcp> <seed file> <first> <count> <seconds> <MB> <out.jsonl>\n"
+               "       sbr_fuzz one <kind> <file> <seconds> <MB>\n"
                "       sbr_fuzz replay <seed.sbr|empty> <steps.jsonl> <seconds per step> <none|remake|finish|drawings>\n";
   return 2;
 }

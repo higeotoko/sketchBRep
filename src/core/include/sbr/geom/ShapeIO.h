@@ -43,13 +43,15 @@ struct NamedShape {
 Status writeStepParts(const std::vector<NamedShape>& parts, const std::string& path);
 // Reads assemblies flattened to world-placed solids, keeping product names
 // and surface colours where present.
-Result<std::vector<NamedShape>> readStepParts(const std::string& path);
+// `missing`: what of the file did not come through, in words (lane importfuzz1: the kernel leaves a face it cannot make out
+// without a word); empty: nothing known.
+Result<std::vector<NamedShape>> readStepParts(const std::string& path, std::string* missing = nullptr);
 
 // Geometry-only OCCT text BRep (no project history/material metadata).
 Status writeBrep(const TopoDS_Shape& shape, const std::string& path);
 Result<TopoDS_Shape> readBrep(const std::string& path);
 // IGES B-rep mode, millimetres. Imports normalize the file's units to mm.
 Status writeIges(const TopoDS_Shape& shape, const std::string& path);
-Result<std::vector<NamedShape>> readIges(const std::string& path);
+Result<std::vector<NamedShape>> readIges(const std::string& path, std::string* missing = nullptr);
 
 }  // namespace sbr::geom

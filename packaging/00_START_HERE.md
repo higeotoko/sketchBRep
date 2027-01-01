@@ -51,7 +51,7 @@
 | ファイル・フォルダ | 内容 |
 |---|---|
 | `SketchBRep.exe` | 本体 |
-| `sbr_cli.exe`・`sbr_mcp.exe` | AI 連携・自動処理用（使わなくても問題ありません） |
+| `sbr_cli.exe`・`sbr_mcp.exe` | AI 連携・自動処理用。`sbr_cli.exe` は、外のファイル（DXF・STEP・JWW など）の読み取りを本体と分けて動かすのにも使うので、消さずに同じ場所に置いておきます |
 | `manual` | 機能ごとの説明。`manual\guide` は手引き |
 | `examples` | 練習に使う家（`練習用_例題H.sbr`。壊してもかまいません） |
 | `EULA.md` | 利用規約 |

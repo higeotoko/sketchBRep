@@ -18,6 +18,7 @@ struct DxfImportReport {
   int paperSpace = 0;
   bool unitsKnown = false;
   double scaleToMm = 1.0;
+  bool gathered = false;  // one object per layer, asked for or not (kMostSeparate)
   std::map<std::string, int> omitted;
   std::string convertedFrom;  // text read from this code page ("Shift_JIS", ...); empty: UTF-8 / ASCII
   bool incomplete() const { return !omitted.empty(); }

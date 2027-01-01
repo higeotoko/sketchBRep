@@ -33,6 +33,9 @@ class McpServer {
   std::string serverName_;
 };
 
+// The answer to a message longer than sbr::kMostRequestBytes, of which nothing was kept (lane importfuzz1).
+std::string tooLongRequest();
+
 // Name of the app's local socket (named pipe on Windows), per user.
 std::string bridgeServerName();
 
