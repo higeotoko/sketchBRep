@@ -1225,6 +1225,24 @@ bool meetsAnotherWall(const std::vector<PartShape>& parts, const ObjectId& host,
   }
   return false;
 }
+
+// Lane handcheck1: which sides of a wall meet no other wall, at every height given (its middle or the opening's centre, its
+// foot, its top). Walls met on both sides: an upper wall over a 下屋's gable (only the rays near its foot run into the
+// gable) is an outer wall all the same. From the middle up, every 200 mm (past a window straight across), its outer side
+// meets nothing; a partition meets the walls across on both sides there too.
+std::pair<bool, bool> clearSides(const std::vector<PartShape>& parts, const ObjectId& host, const gp_Pnt& at, const gp_Dir& normal,
+                                 const std::vector<double>& heights) {
+  const auto clear = [&](const gp_Dir& dir, const std::vector<double>& zs) {
+    return std::none_of(zs.begin(), zs.end(), [&](double z) { return meetsAnotherWall(parts, host, gp_Pnt(at.X(), at.Y(), z), dir, 1e6); });
+  };
+  const std::pair<bool, bool> sides{clear(normal, heights), clear(normal.Reversed(), heights)};
+  if (sides.first || sides.second || heights.size() < 3) return sides;
+  std::vector<double> upper;
+  for (double z = heights[0]; z < heights[2]; z += 200.0) upper.push_back(z);
+  upper.push_back(heights[2]);
+  const std::pair<bool, bool> over{clear(normal, upper), clear(normal.Reversed(), upper)};
+  return over.first && over.second ? std::pair<bool, bool>{false, false} : over;  // open both ways over its foot: not told
+}
 }  // namespace
 
 namespace {
@@ -1292,13 +1310,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       heights.push_back(hostBox.CornerMin().Z() + 50.0);
       heights.push_back(hostBox.CornerMax().Z() - 50.0);
     }
-    const auto clear = [&](const gp_Dir& dir) {
-      for (const double z : heights)
-        if (meetsAnotherWall(parts, row.host, gp_Pnt(centre.X(), centre.Y(), z), dir, 1e6)) return false;
-      return true;
-    };
-    const bool plus = clear(n);
-    const bool minus = clear(n.Reversed());
+    const auto [plus, minus] = clearSides(parts, row.host, centre, n, heights);
     if (plus == minus) {
       e.problem = plus ? "外側を決められません（両側にほかの壁がありません）" : "内壁の開口です（両側にほかの壁があります）";
       out.push_back(e);
@@ -1553,19 +1565,15 @@ std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, c
   }
   std::vector<std::optional<gp_Dir>> out;
   for (const OutwardQuery& q : queries) {
-    const auto clear = [&](const gp_Pnt& at, const gp_Dir& dir) {
-      for (const double z : q.heights.empty() ? std::vector<double>{q.at.Z()} : q.heights)
-        if (meetsAnotherWall(parts, q.wall, gp_Pnt(at.X(), at.Y(), z), dir, 1e6)) return false;
-      return true;
-    };
-    bool plus = clear(q.at, q.normal), minus = clear(q.at, q.normal.Reversed());
+    const std::vector<double> heights = q.heights.empty() ? std::vector<double>{q.at.Z()} : q.heights;
+    auto [plus, minus] = clearSides(parts, q.wall, q.at, q.normal, heights);
     // Lane houses2: open on both sides at the wall's middle: the line may run along an inner wall that meets it there
     // (end on, through the joint). Beside it, 200 mm along the wall either way, it meets the walls across.
     if (plus && minus) {
       const gp_Vec along(gp::DZ().Crossed(q.normal));
       for (const double step : {200.0, -200.0}) {
         const gp_Pnt beside = q.at.Translated(along * step);
-        const bool p = clear(beside, q.normal), m = clear(beside, q.normal.Reversed());
+        const auto [p, m] = clearSides(parts, q.wall, beside, q.normal, heights);
         if (p == m) continue;
         plus = p, minus = m;
         break;
@@ -1605,12 +1613,7 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
       heights.push_back(hostBox.CornerMin().Z() + 50.0);
       heights.push_back(hostBox.CornerMax().Z() - 50.0);
     }
-    const auto clear = [&](const gp_Dir& dir) {
-      for (const double z : heights)
-        if (meetsAnotherWall(parts, row.host, gp_Pnt(centre.X(), centre.Y(), z), dir, 1e6)) return false;
-      return true;
-    };
-    const bool plus = clear(n), minus = clear(n.Reversed());
+    const auto [plus, minus] = clearSides(parts, row.host, centre, n, heights);
     if (plus == minus) {
       c.verdict = "unknown";
       c.problem = plus ? "外側を決められない" : "内壁の開口";
