@@ -2268,7 +2268,7 @@ std::optional<PartialDetail> stair(const Details& d) {
     draw::Table& t = out.table;
     t.title = "階段の仕様";
     t.headers = {"部位", "内容"};
-    t.rows.push_back({"階段", (o.name.empty() ? std::string("階段") : o.name) + "　" + fl + "〜" + fl2 + "　幅 " + mm(spec->width)});
+    t.rows.push_back({"階段", (o.name.empty() ? std::string("階段") : o.name) + "　" + fl + "〜" + fl2 + "　幅 " + mm(spec->width) + (made->clearWidth < spec->width - 0.05 ? "（有効な幅 " + stairTenth(made->clearWidth) + "）" : std::string())});  // lane codereview19: as the plan's note and the check
     const auto bare = [](const std::string& words, const std::string& name) { return words.rfind(name, 0) == 0 ? words.substr(name.size()) : words; };
     t.rows.push_back({"蹴上", bare(riserWords(*spec), "蹴上 ")});
     std::string runs;

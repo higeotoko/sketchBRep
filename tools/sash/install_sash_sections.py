@@ -43,12 +43,16 @@ def section(data, drawing):
     middle = (low + high) / 2
     insets = datum.get("insets") or {}
     inner = insets.get("h'" if datum["key"] == "H" else "w'") or insets.get("h" if datum["key"] == "H" else "w") or {}
+    # どちらの端の框に入るガラスか：その端の障子の部品がいちばん深く届く所まで（勝手口の上框は 150 近い）。少なくとも 95。
+    reach = {side: max([95.0] + [max(p[0] for p in f["local"]) + 2.0 for f in data["faces"]
+                                 if f.get("local") and not f.get("detail") and f.get("side") == side and f["role"] in ("sash", "bead")])
+             for side in ("low", "high")}
     glasses = []
     outs = sorted({round(max(g["local_d"]), 1) for g in data["glass"]}, reverse=True)
     for g in data["glass"]:
         def end(value, near_low):
             for side, a in (("low", value - low), ("high", high - value)):
-                if abs(a) < 95 and (side == "low") == near_low:
+                if abs(a) < reach[side] and (side == "low") == near_low:
                     return {"side": side, "a": round(a, 3)}
             return {"side": "middle", "a": round(value - middle, 3)}
         # 板の並びは図の from → to。d は室内側の面から外へ。室外側から並べ直す。

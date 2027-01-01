@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -349,4 +351,56 @@ TEST(CodeReview18, EveryFoundationsMaterialsAreTold) {
   const std::string rows = h.ok("foundation_ground_table").dump();
   EXPECT_TRUE(says(rows, "適合する規格 JIS G 3112")) << rows.substr(0, 1500);
   EXPECT_TRUE(says(rows, "例「JIS G 3112」") || says(rows, "特例により添付不要")) << rows.substr(0, 1500);
+}
+
+// base520: a door of a maker whose top rail is deeper than the drawing used to go into the opening: the rail was left out whole. And what
+// stands in the room clear of the frame (the closer) is no part of the section. The shapes are made up for this test.
+TEST(CodeReview18, AMakersDeepTopRailIsDrawnWholeAndItsCloserIsNot) {
+  namespace fs = std::filesystem;
+  struct Env {
+    static void put(const std::string& v) {
+#ifdef _WIN32
+      _putenv_s("SBR_SASH_SECTIONS_DIR", v.c_str());
+#else
+      v.empty() ? unsetenv("SBR_SASH_SECTIONS_DIR") : setenv("SBR_SASH_SECTIONS_DIR", v.c_str(), 1);
+#endif
+    }
+    std::string was;
+    Env() { if (const char* e = std::getenv("SBR_SASH_SECTIONS_DIR")) was = e; }
+    ~Env() { put(was); }
+  } env;
+  const fs::path folder = fs::temp_directory_path() / "sbr_deep_rail_sections";
+  fs::create_directories(folder);
+  // five corners: a box has four, and is taken for a flush leaf that runs on
+  const auto piece = [](const char* side, const char* role, double a0, double a1, double d0, double d1, int leaf) {
+    json p{{"side", side}, {"role", role}, {"outline", {{a0, d0}, {(a0 + a1) / 2, d0}, {a1, d0}, {a1, d1}, {a0, d1}}}, {"holes", json::array()}};
+    if (leaf >= 0) p["leaf"] = leaf;
+    return p;
+  };
+  const json glass{{"leaf", 0}, {"outside", 80.0}, {"panes", {3.0, 3.0}}, {"gaps", {16.0}}, {"from", {{"side", "low"}, {"a", -10.0}}}, {"to", {{"side", "high"}, {"a", 139.0}}}};
+  const json drawing{{"schema", "sbr-sash-section/1"}, {"drawing", "MADE-UP-H"}, {"axis", "H"}, {"depth", 103.0}, {"fin", 52.0}, {"inset_low", 0.0}, {"inset_high", 30.0},
+                     {"profiles", {piece("low", "frame", -60, -3, 3, 103, -1), piece("low", "sash", -29, 0, 52, 90, 0), piece("high", "frame", 0, 57, 15, 103, -1),
+                                   piece("high", "sash", 27, 149, 54, 90, 0), piece("high", "other", 30, 123, -98, 0, -1)}},
+                     {"glass", {glass}}};
+  std::ofstream(folder / "made_up_h.json", std::ios::binary) << drawing.dump();
+  std::ofstream(folder / "index.json", std::ios::binary)
+      << json{{"schema", "sbr-sash-sections/1"}, {"families", {{"thermos2h-doors-zairai", {{{"file", "made_up_h.json"}, {"axis", "H"}, {"note", ""}, {"spec", ""}}}}}}}.dump();
+  Env::put(folder.u8string());
+  Modeler m;
+  test::exampleHouse(m, "h");
+  bool seen = false, whole = false, closer = false;
+  for (const auto& d : partialDetails(m.document())) {
+    if (d.name.find("勝手口") == std::string::npos) continue;
+    seen = true;
+    for (const auto& i : d.view.items) {
+      if (i.points.size() < 5) continue;
+      double lo = 1e300, hi = -1e300;
+      for (const auto& q : i.points) lo = std::min(lo, q.Y()), hi = std::max(hi, q.Y());
+      whole = whole || std::abs(hi - lo - 122) < 0.01;
+      closer = closer || std::abs(hi - lo - 93) < 0.01;
+    }
+  }
+  EXPECT_TRUE(seen);
+  EXPECT_TRUE(whole);
+  EXPECT_FALSE(closer);
 }

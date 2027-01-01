@@ -247,7 +247,7 @@ std::string stairWorkNote(const std::string& name, const geom::StairSpec& spec) 
          (shape->winderGoing > 0 ? "（狭い方の端から 300 の所で踏面 " + tenth(shape->winderGoing) + "）" : "");
   if (shape->landings > 0) s += "、踊り場 " + std::to_string(shape->landings) + " か所";
   s += "、段の幅 " + thousands(spec.width);
-  if (shape->clearWidth < spec.width - 0.5) s += "（" + (spec.notched > 0 ? std::string("外の面を柱にそろえた材に当たる所を ") + tenth(spec.notched) + " 欠く。" : std::string("側板などを引いた")) + "有効な幅 " + tenth(shape->clearWidth) + "）";  // lane stairrail1
+  if (shape->clearWidth < spec.width - 0.05) s += "（" + (spec.notched > 0 ? std::string("外の面を柱にそろえた材に当たる所を ") + tenth(spec.notched) + " 欠く。" : std::string("側板などを引いた")) + "有効な幅 " + tenth(shape->clearWidth) + "）";  // lane stairrail1
   if (spec.nosing > 0) s += "、段鼻の出 " + tenth(spec.nosing) + "（踏面に含めない）";
   return s + "。段数は床に上がる最後の 1 段を含む数です。";
 }

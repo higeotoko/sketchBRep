@@ -657,7 +657,7 @@ struct Maker {
 SashSolidsAsk halfOf(const SashSolidsAsk& ask) {
   SashSolidsAsk half = ask;
   half.sash.W = ask.sash.W / 2 + 60.0;
-  Maker m{half, sashSection(half.sash, false), sashSection(half.sash, true), {}};
+  Maker m{half, sashSection(half.sash, false, false), sashSection(half.sash, true, false), {}};
   m.otherLeaves();
   const Maker::LeafBox inner = m.leafBox(1);
   half.sash.W = inner.ok() ? ask.sash.W / 2 + half.sash.W - inner.x1 - 1.0 : 0.0;
@@ -666,7 +666,7 @@ SashSolidsAsk halfOf(const SashSolidsAsk& ask) {
 void fourLeaves(const SashSolidsAsk& ask, std::vector<SashPiece>& out) {
   const SashSolidsAsk half = halfOf(ask);
   if (!(half.sash.W > 0)) return;
-  Maker m{half, sashSection(half.sash, false), sashSection(half.sash, true), {}};
+  Maker m{half, sashSection(half.sash, false, false), sashSection(half.sash, true, false), {}};
   m.otherLeaves(), m.members(), m.panes();
   if (half.form == SashForm::Outer || half.form == SashForm::Exchange) m.hardware();
   const std::vector<SashPiece>& made = m.out;
@@ -702,7 +702,7 @@ SashFront sashFront(const SashSolidsAsk& ask, bool fromRoom) {
   const bool four = ask.sash.way == SashWay::Sliding && ask.panels == 4;
   const SashSolidsAsk half = four ? halfOf(ask) : ask;
   if (!(half.sash.W > 0)) return front;
-  Maker m{half, sashSection(half.sash, false), sashSection(half.sash, true), {}};
+  Maker m{half, sashSection(half.sash, false, false), sashSection(half.sash, true, false), {}};
   m.otherLeaves(), m.upperLeaf();
   front.bar = sashBar(ask.sash);
   // The pane as it is seen: between the mouths of its pocket.
@@ -776,7 +776,7 @@ std::shared_ptr<const std::vector<SashPiece>> sashSolids(const SashSolidsAsk& as
   if (const auto it = made.find(key); it != made.end()) return it->second;
   auto pieces = std::make_shared<std::vector<SashPiece>>();
   if (ask.sash.W > 200.0 && ask.sash.H > 200.0 && sashFits(ask.sash)) {
-    Maker m{ask, sashSection(ask.sash, false), sashSection(ask.sash, true), {}};
+    Maker m{ask, sashSection(ask.sash, false, false), sashSection(ask.sash, true, false), {}};
     m.otherLeaves();
     if (ask.form == SashForm::Small) {
       *pieces = m.small();

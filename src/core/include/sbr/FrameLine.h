@@ -1,10 +1,12 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Bnd_Box.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Pnt.hxx>
 
 #include "sbr/doc/Document.h"
 
@@ -23,6 +25,7 @@ struct TimberIn {
   std::string id, kind;
   TopoDS_Shape shape;
   double deep = 0;
+  std::vector<std::pair<gp_Pnt, double>> parts;  // lane codereview19: each place it is in the body: its middle, how deep there
 };
 bool anyOuterTimber(const doc::Document& document);
 std::vector<TimberIn> outerTimbersIn(const doc::Document& document, const TopoDS_Shape& body);
