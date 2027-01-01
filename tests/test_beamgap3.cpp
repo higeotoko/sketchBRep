@@ -175,6 +175,7 @@ struct ShapedRoof : BeamGap3 {
   ObjectId eave;
   std::string roof;
   void build() {
+    parts["purlin"] = own(100);  // docs/406 その 46 A: a roof on no 母屋 asks for its timbers' weight
     floor();
     for (const double x : {0.0, kSpan})
       for (const double y : {0.0, 4000.0}) member("column", {x, y, 3000}, {x, y, 5700});
