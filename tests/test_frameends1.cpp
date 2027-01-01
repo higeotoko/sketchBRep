@@ -342,7 +342,8 @@ TEST(FrameEnds1, TheUpperColumnStandsOnTheBeamThatTakesUpTheFloorBeams) {
     const auto value = [](double v) { return json{{"n_m2", v}, {"source", "試験の例"}}; };
     h.ok("set_beam_timber", {{"roles", {{"default", {{"row", "machine/sugi/E70"}, {"e", 7000}, {"e_source", "試験の例"}}}}}});
     json parts = {{"ceiling", value(200)}, {"floor", value(floor)}, {"floor_upper", value(floor)}, {"floor_beam_upper", value(100)}};
-    for (const json& p : h.ok("load_inputs").at("parts")) {
+    const json inputs = h.ok("load_inputs");
+    for (const json& p : inputs.at("parts")) {
       const std::string key = p.at("key");
       if (key.rfind("floor_live", 0) != 0) parts[key] = value(key == "floor" || key == "floor_upper" ? floor : key == "floor_beam_upper" ? 100 : 200);
     }

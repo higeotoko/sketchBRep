@@ -3,6 +3,7 @@
 Run the build first in an MSVC developer environment. The runtime is an
 existing approved portable folder with RUNTIME_MANIFEST.json and licenses/.
 This checks packaging; it does not certify a CI run or a clean Windows install.
+CI makes its ZIP with the same script (--ci-run), from a runtime of its own (tools/ci/windows_runtime.py).
 """
 import argparse
 import hashlib
@@ -18,6 +19,22 @@ import zipfile
 def sha256(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def say_no_sketchup(stage):
+    """A ZIP without the SketchUp SDK's DLLs says so where the user looks first, and names no licence of theirs."""
+    start = stage / "00_START_HERE.md"
+    text = start.read_text(encoding="utf-8")
+    mark = "## 早期アクセス版について"
+    if mark not in text:
+        raise ValueError(f"{start.name}: no place for the word on SketchUp files ({mark})")
+    start.write_text(text.replace(mark, (
+        "## この版は SketchUp（.skp）を読み書きしません\n\n"
+        "SketchUp の部品（Trimble 社の SketchUp SDK）を入れていない版です。読み込み・書き出しの種類の一覧に `.skp` は出ません。"
+        "ほかの機能は変わりません。SketchUp とのやり取りには Collada（`.dae`）が使えます。\n\n") + mark, 1), encoding="utf-8")
+    notices = stage / "THIRD_PARTY_NOTICES.md"
+    lines = notices.read_text(encoding="utf-8").splitlines(keepends=True)
+    notices.write_text("".join(line for line in lines if not line.startswith("| SketchUp SDK")), encoding="utf-8")
 
 
 def package(args):
@@ -114,6 +131,7 @@ def package(args):
             "SketchBRep はこのフォルダを読み、水回りの器具をサイズで選んで置きます（ツールバーの「水回り」）。\n"
             "オーナー自身が使うための物です。人に配る時は、このフォルダ（fixtures）を消してから渡してください\n"
             "（無くても SketchBRep は動き、水回りの器具が選べないだけです）。\n", encoding="utf-8")
+    (stage / "manual").mkdir(exist_ok=True)
     for doc in sorted((repo / "docs").glob("*.md")):
         shutil.copy2(doc, stage / "manual" / doc.name)
     shutil.copytree(repo / "docs" / "validation", stage / "manual" / "validation", dirs_exist_ok=True)
@@ -123,14 +141,23 @@ def package(args):
     shutil.copy2(repo / "examples" / "example_h.sbr", stage / "examples" / "練習用_例題H.sbr")
     for doc in ["00_START_HERE.md", "EULA.md", "THIRD_PARTY_NOTICES.md"]:
         shutil.copy2(repo / "packaging" / doc, stage / doc)
+    if not (stage / "SketchUpAPI.dll").is_file():
+        say_no_sketchup(stage)
     # Use the shipped plugins even on a developer PC with Qt installed.
     (stage / "qt.conf").write_text("[Paths]\nPrefix=.\nPlugins=.\n", encoding="ascii")
-    (stage / "LOCAL_BUILD.md").write_text(
-        f"# Windows ローカル更新版\n\n実装コミット: {commit}\n\n"
-        "ZIPをすべて展開し、SketchBRep.exeを起動してください。\n"
-        "変更と操作方法は manual/ の更新記録、検証は manual/validation を参照してください。\n"
-        "ローカル検証版です。CI・人による実機操作の確認を示すものではありません。\n"
-        "インストーラーは含みません。\n", encoding="utf-8")
+    if args.ci_run:
+        (stage / "CI_BUILD.md").write_text(
+            f"# Windows 自動組み立て版\n\n実装コミット: {commit}\n組み立ての実行: {args.ci_run}\n\n"
+            "ZIPをすべて展開し、SketchBRep.exeを起動してください。\n"
+            "GitHub の機械が組み立てた版です。試験の結果は、上の実行のページにあります（ZIP は試験が落ちても残ります）。\n"
+            "人による実機操作の確認を示すものではありません。\n", encoding="utf-8")
+    else:
+        (stage / "LOCAL_BUILD.md").write_text(
+            f"# Windows ローカル更新版\n\n実装コミット: {commit}\n\n"
+            "ZIPをすべて展開し、SketchBRep.exeを起動してください。\n"
+            "変更と操作方法は manual/ の更新記録、検証は manual/validation を参照してください。\n"
+            "ローカル検証版です。CI・人による実機操作の確認を示すものではありません。\n"
+            "インストーラーは含みません。\n", encoding="utf-8")
     checked = 0
     for binary in sorted(stage.rglob("*")):
         if binary.suffix.lower() not in {".exe", ".dll"}:
@@ -150,7 +177,8 @@ def package(args):
             system = (Path(os.environ["WINDIR"]) / "System32" / dep).is_file()
             if not bundled and (runtime_dll or not system):
                 raise ValueError(f"Unresolved dependency: {binary.name} -> {dep}")
-    record = {"code_commit": commit, "kind": "local-windows-portable",
+    record = {"code_commit": commit, "kind": "ci-windows-portable" if args.ci_run else "local-windows-portable",
+              "ci_run": args.ci_run,
               "runtime_dlls_verified": len(manifest), "binary_dependencies_checked": checked, "sketchup_sdk": sketchup, "qt_plugins": qt_plugins,
               "executables_sha256": binaries, "sash_catalog": sash, "fixture_catalog": fixtures, "ci_verified": False, "human_windows_verified": False}
     (stage / "BUILD_INFO.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
@@ -177,4 +205,5 @@ if __name__ == "__main__":
     parser.add_argument("--sketchup-sdk", type=Path, help="SketchUp SDK folder: its DLLs go into the ZIP (docs/182)")
     parser.add_argument("--vc-extra", nargs="*", help="VC runtime DLLs the SDK's DLLs need, when the runtime lacks them")
     parser.add_argument("--qt-plugin", nargs="*", help="Qt plugin DLLs to add in their folder (docs/233: tls/qschannelbackend.dll)")
+    parser.add_argument("--ci-run", help="CI only: the address of the run that made this ZIP")
     package(parser.parse_args())

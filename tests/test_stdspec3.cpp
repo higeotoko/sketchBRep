@@ -302,7 +302,8 @@ TEST_F(WoodJoints3, NothingGivenLeavesTheFiguresAsTheyWere) {
   EXPECT_TRUE(has(before, "（標準の例）"));
   EXPECT_TRUE(has(before, "継手の形・仕口の形"));
   EXPECT_TRUE(row("土台の継手").empty());
-  for (const json& g : ok("wood_joints").at("groups")) {
+  const json joints = ok("wood_joints");
+  for (const json& g : joints.at("groups")) {
     EXPECT_FALSE(g.contains("kind")) << g.dump();
     for (const json& f : g.at("fields")) EXPECT_EQ(f.at("value"), "");
   }
@@ -381,7 +382,8 @@ TEST_F(WoodJoints3, AStandardsRowGoesInWithItsOwnSource) {
   ok("set_wood_joints", {{"values", {{"beam_splice_neck", 65}}}});
   EXPECT_TRUE(marks("wood_joints.beam_splice_neck").empty());
   // No size of a sill's 鎌継ぎ has been read: nothing is offered.
-  for (const json& g : ok("wood_joints").at("groups"))
+  const json joints = ok("wood_joints");
+  for (const json& g : joints.at("groups"))
     if (g.at("key") == "sill_splice")
       for (const json& f : g.at("fields")) EXPECT_EQ(f.contains("standards"), f.at("key") == "sill_splice_kind") << f.dump();
 }

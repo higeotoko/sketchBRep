@@ -249,6 +249,7 @@ TEST_F(CodeReview20, AWindowOnACourtFacesOutsideAndIsMeasuredToTheOtherWing) {
   ASSERT_NE(cut, cuts.end());
   EXPECT_GT(cut->outward.X(), 0.99);
   insulate(outerWalls(), 105);
-  for (const auto& p : ok("envelope_inputs").at("parts"))
+  const json inputs = ok("envelope_inputs");
+  for (const auto& p : inputs.at("parts"))
     if (p.at("part") == "window" || p.at("part") == "wall") EXPECT_FALSE(p.value("direction", "").empty()) << p.dump();
 }

@@ -1,5 +1,6 @@
 find_package(GTest REQUIRED)
 include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a display of its own
+include(QtTestJson.cmake)  # at the end: MSVC, how a json is written when a QCOMPARE of it fails
 
 add_executable(sbr_core_tests
   test_structfix1.cpp  # lane structfix1 (docs/lanes/structfix1.md)
