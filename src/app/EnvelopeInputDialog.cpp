@@ -138,8 +138,8 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
       form->addRow(tr("床"), how);
     } else if (p.overLeanTo) {
       // Lane handcheck2: read from the shape, with the upper storey's wall's insulation: nothing of its own to put in.
-      auto* how = new QLabel(tr("下屋の天井から上の階の床までの壁（下屋の小屋裏に向く）です。形から出し、断熱は上の階の外壁と同じとしています。"
-                                "違う断熱にする時は、下の間仕切りの壁に断熱と隣接空間（外気に通じる空間）を入れます"));
+      auto* how = new QLabel(tr("低い方の天井から、上の階の床か隣の高い天井までの壁（低い方の小屋裏に向く）です。形から出し、断熱は外壁と同じとしています。"
+                                "違う断熱にする時は、下の間仕切りの壁に断熱を入れます"));
       how->setWordWrap(true);
       form->addRow(tr("壁"), how);
     } else if (plain) {

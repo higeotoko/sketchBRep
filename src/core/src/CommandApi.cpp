@@ -11277,7 +11277,7 @@ const std::vector<CommandDef>& commands() {
            throw ApiError("「" + path + "」は、もうあります（ここで開いた物でも、保存した物でもありません）。まだ何も書いていません。別の名前にするか、替えてよいと人が言った時だけ replace: true にします（今あるファイルは .bak1 に残します）");
          const std::string own = m.loadedPath();
          const bool copy = !own.empty() && !m.isCurrentFile(path);  // docs/lanes/worksafe1.md: its own file is not saved by that
-         const bool keep = there && (!seen || (over && (m.changedOnDisk(path) || (!copy && !m.newerApp().empty()))));
+         const bool keep = there && (!seen || (over && (copy || m.changedOnDisk(path) || !m.newerApp().empty())));
          std::string problem;
          must(m.save(path, keep ? 3 : 0, &problem, over, copy));
          json out = json::object();
@@ -13050,7 +13050,21 @@ json run(const Context& c, const json& request, int depth) {
       if (replace && !c.options.allowFileCommands) throw ApiError("ここでは、ある物は替えられません（新しい名前にします）");
       if (name == "save") {
         checkWrittenExtension(name, path);
-        return body();
+        // Lane codereview20: a file the model was before (opened, then 名前を付けて保存) is the older work kept on purpose: a copy goes
+        // over it only when asked, unless the copy there is this session's own.
+        std::error_code ec;
+        const std::filesystem::path target = std::filesystem::u8path(path);
+        const std::filesystem::path whole = std::filesystem::weakly_canonical(target, ec);
+        const std::string key = ec ? target.u8string() : whole.u8string();
+        const bool copies = !c.modeler.loadedPath().empty() && !c.modeler.isCurrentFile(path);
+        auto& written = c.api.writtenFiles();
+        const auto mine = written.find(key);
+        if (copies && !replace && !a.value("overwrite", false) && std::filesystem::is_regular_file(target, ec) && (mine == written.end() || changedSince(path, mine->second)))
+          throw ApiError("「" + path + "」は、もうあります（今のモデルのファイルではありません）。まだ何も書いていません。別の名前にするか、替えてよいと人が言った時だけ replace: true にします（今あるファイルは .bak1 に残します）");
+        json result = body();
+        if (const auto seen = c.modeler.fileSeen(path); copies && seen) written[key] = *seen;
+        else written.erase(key);
+        return result;
       }
       FileReplaced file(name, path, replace, &c.api.writtenFiles());
       json result = body();

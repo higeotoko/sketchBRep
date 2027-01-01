@@ -208,12 +208,19 @@ Model readModel(const Document& document) {
     w.outer = hi;
     w.inner = lo;
     // An outer wall: a room on its inside and none on its outside; without rooms, a wall on the building's edge.
-    const gp_Pnt outside = w.mid().Translated(across * (hi + 300.0)), inside = w.mid().Translated(across * (lo - 300.0));
+    gp_Pnt outside = w.mid().Translated(across * (hi + 300.0)), inside = w.mid().Translated(across * (lo - 300.0));
     bool roomOut = false, roomIn = false;
     for (const RoomInfo& r : m.rooms) {
       if (r.centre.size() < 3) continue;
       roomOut = roomOut || inOutline(r.centre, outside);
       roomIn = roomIn || inOutline(r.centre, inside);
+    }
+    // Lane codereview20: a wall on a コの字's court, or at an L's inner corner, has its outer side towards the building's middle:
+    // the room is on the other side. (It was told an inner wall: no 矩計図 and no detail of its windows.)
+    if (roomOut && !roomIn) {
+      w.outward = -across;
+      w.outer = -lo, w.inner = -hi;
+      std::swap(outside, inside), std::swap(roomOut, roomIn);
     }
     const double edge = std::min({std::abs(outside.X() - m.building.x0), std::abs(outside.X() - m.building.x1),
                                   std::abs(outside.Y() - m.building.y0), std::abs(outside.Y() - m.building.y1)});
