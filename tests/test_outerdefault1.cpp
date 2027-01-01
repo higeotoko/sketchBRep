@@ -141,7 +141,8 @@ TEST(OuterDefault, AnEndInsideThePlanIsNotCut) {
                         {"first_floor", {{"outline", {{0, 0}, {10, 0}, {10, 8}, {6, 8}, {6, 6}, {0, 6}}}}},
                         {"interior_sills", {{{"from", {7, 4}}, {"to", {7, 8}}}, {{"from", {6, 4}}, {"to", {6, 6}}}, {{"from", {6, 4}}, {"to", {7, 4}}}}}}}});
     std::string told;
-    for (const auto& r : h.ok("check_frame").at("results"))
+    const json checked = h.ok("check_frame");
+    for (const auto& r : checked.at("results"))
       if (r.at("status") == "fail") told += r.dump() + "\n";
     double girder = 0, sill = 0;  // where they meet
     for (const auto& o : h.m.document().objects())

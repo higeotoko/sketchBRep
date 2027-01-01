@@ -229,7 +229,8 @@ void UpperFloor1::boardsAgainstTimbers(const char* outer) {
       boards += board, touching += board && deepest > -0.05;
     }
     EXPECT_EQ(touching, boards);
-    for (const auto& row : ok("check_frame").at("results"))
+    const json checked = ok("check_frame");
+    for (const auto& row : checked.at("results"))
       if (row.at("rule").get<std::string>().rfind("COM-01", 0) == 0) EXPECT_NE(row.at("status"), "fail") << row.dump();
     ok("restore_floor", {{"room", wet}});
   }
@@ -275,7 +276,8 @@ TEST_F(UpperFloor1, TheBoardsGoWithAFrameMadeAgain) {
   EXPECT_NEAR(south(), 67.5, 0.01);
   EXPECT_NEAR(low(), 67.5, 0.01);
   EXPECT_EQ(boards().size(), count);
-  for (const auto& row : ok("check_frame").at("results"))
+  const json checked = ok("check_frame");
+  for (const auto& row : checked.at("results"))
     if (row.at("rule").get<std::string>().rfind("COM-01", 0) == 0) EXPECT_NE(row.at("status"), "fail") << row.dump();
   ok("undo");
   const auto back = places();

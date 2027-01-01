@@ -19,7 +19,8 @@ other. Rules (the name in [] is printed with each finding):
   json-reach     nlohmann reachable from Modeler.h; a CMake target that uses nlohmann without linking it
   result-ternary   c ? f() : std::nullopt where f() gives a Result<T> or a pointer
   json-brace     json a = {x} with one json inside: an array for GCC, x itself for MSVC
-  json-temporary   for (... : j.value("k", ...).items()): the json is gone before the loop starts
+  json-temporary   for (... : j.value("k", ...).items()), for (... : ok("command").at("rows")) where ok gives a json by value:
+                 the json is gone before the loop starts
   long-literal   one string literal over MSVC's 16380 bytes (C2026)
   occt8-api      a failure's DynamicType(): gone in OCCT 8
   posix-only     unistd.h, ssize_t ... in code that Windows compiles too
@@ -523,12 +524,19 @@ def json_brace(repo, name, s, say):
 
 
 RANGE_FOR = re.compile(r"\bfor\s*\(")
-BY_VALUE = re.compile(r"\.value\s*\(|\bjson::parse\s*\(")
+BY_VALUE = r"\.value\s*\(|\bjson::parse\s*\("
+# Lane winci1: a helper of this file that gives a json back by value (json ok(...) {), not one that gives a reference.
+JSON_HELPER = re.compile(r"\b" + JSON_TYPE + r"\s*(&?)\s*(\w+)\s*\(")
+# What is left of the line gives a part of the json, not a json of its own (.value(...), .get<T>() do).
+JSON_PART = re.compile(r"(?:\s*(?:\.\s*(?:at|items|front|back)\s*\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\]))+$")
 
 
 def json_temporary(repo, name, s, say):
     if "json" not in s.code and ".value" not in s.code:
         return
+    made = {(ref, word) for ref, word in JSON_HELPER.findall(s.code)}
+    helpers = ({word for ref, word in made if not ref} | set(JSON_LAMBDA.findall(s.code))) - {word for ref, word in made if ref}
+    by_value = re.compile(BY_VALUE + "".join(r"|\b" + word + r"\s*\(" for word in sorted(helpers)))
     for m in RANGE_FOR.finditer(s.code):
         end = closing(s.code, m.end() - 1)
         head = s.code[m.end():end]
@@ -538,10 +546,10 @@ def json_temporary(repo, name, s, say):
         if not colon:
             continue
         what = head[colon.end():].strip()
-        for v in BY_VALUE.finditer(what):
+        for v in by_value.finditer(what):
             after = closing(what, v.end() - 1) + 1
             rest = what[after:].strip()
-            if after and re.match(r"\.\s*items\s*\(\s*\)$|\.\s*at\s*\([^()]*\)$|\[[^\]]*\]$|\.\s*at\s*\([^()]*\)\s*\.\s*items\s*\(\s*\)$", rest):
+            if after and JSON_PART.match(rest):
                 say(m.end() + colon.end(), "json-temporary", "the json this loop goes over is a temporary, gone before the first turn: name it on the line before")
                 break
 

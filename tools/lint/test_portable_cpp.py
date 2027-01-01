@@ -110,6 +110,13 @@ class Rules(unittest.TestCase):
         self.assertEqual(one(head + "const json a = {step(1), step(2)};\nconst json b = json::array({step(1)});\n"), [])
         self.assertEqual(one(head + 'void f(json j) { for (auto& [k, v] : j.value("a", json::object()).items()) g(k); }\n'), ["4 json-temporary"])
         self.assertEqual(one(head + 'void f(json j) { for (auto& v : j.value("a", json::array())) g(v); }\n'), [])
+        # lane winci1: the same with a helper that gives its json back by value (a crash on Windows, passed by luck on Linux)
+        ok = "struct H { json ok(const char* c, const json& a = json::object()) { return step(1); } };\n"
+        self.assertEqual(one(head + ok + 'void f(H h) { for (const auto& r : h.ok("check").at("results")) g(r); }\n'), ["5 json-temporary"])
+        self.assertEqual(one(head + 'void f() { for (const auto& r : step(1)["a"].at("b")) g(r); }\n'), ["4 json-temporary"])
+        self.assertEqual(one(head + ok + 'void f(H h) { const json a = h.ok("check"); for (const auto& r : a.at("results")) g(r); }\n'), [])
+        self.assertEqual(one(head + ok + 'void f(H h) { for (const auto& r : h.ok("check")) g(r); for (auto& r : h.ok("c").value("a", json::array())) g(r); }\n'), [])
+        self.assertEqual(one(head + 'const json& data() { static const json d = step(1); return d; }\nvoid f() { for (auto& r : data().at("a")) g(r); }\n'), [])
 
     def test_the_rest(self):
         self.assertEqual(one('const char* a = R"(' + "x" * 16381 + ')";\n'), ["1 long-literal"])
