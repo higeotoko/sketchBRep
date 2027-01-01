@@ -602,7 +602,7 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
     std::string where;
     for (const std::size_t i : at) where += (where.empty() ? "" : "・") + l[i].second;
     std::string note = scaleText + std::string(" で ") + paper + " に入らないため、縮尺を下げずに " + where + " 通りで " +
-                       std::to_string(count) + " つの区画に分けました（境の通りの部材は両方の紙に描いています。区画は右上のキープラン）。";
+                       std::to_string(count) + " つの区画に分けました（境の通りの部材は両方の紙に描いています。区画はキープラン）。";
     if (!through.empty()) {
       std::string names;
       for (const std::string& n : through) names += (names.empty() ? "" : "・") + n;

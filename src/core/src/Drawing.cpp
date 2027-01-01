@@ -5214,9 +5214,30 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.calculationNotes.push_back(std::string("波線：") + part + "の断熱　" + text + "（この断面で切る物 " + std::to_string(ids.size()) + " 個）");
         // Lane sectab (例題H の 2 回目の比べ 見11): the material and thickness written on the drawing too, led to the middle of
         // the longest of its marks here (熊本の作成例 0-12 の断面：屋根 95＋95・外壁 95・基礎 50), placed clear as the other marks.
-        const InsulationPiece* longest = nullptr;
-        for (const InsulationPiece& p : insulationPieces)
-          if (ids.count(p.owner) && (!longest || p.a.Distance(p.b) > longest->a.Distance(longest->b))) longest = &p;
+        // Lane workset4 (例題G 室内の戸まわり: the floor's insulation drawn with no name, its piece's middle past the window): of a
+        // detail of part of the section, the part of each piece that is in it.
+        std::optional<InsulationPiece> longest;
+        for (const InsulationPiece& whole : insulationPieces) {
+          if (!ids.count(whole.owner)) continue;
+          InsulationPiece p = whole;
+          if (spec.window) {
+            const auto& w = *spec.window;
+            const gp_Vec2d d(whole.a, whole.b);
+            double t0 = 0, t1 = 1;
+            const auto keep = [&](double from, double step, double lo, double hi) {
+              if (std::abs(step) < 1e-9) {
+                if (from < lo || from > hi) t1 = -1;
+                return;
+              }
+              const double x = (lo - from) / step, y = (hi - from) / step;
+              t0 = std::max(t0, std::min(x, y)), t1 = std::min(t1, std::max(x, y));
+            };
+            keep(whole.a.X(), d.X(), w[0], w[2]), keep(whole.a.Y(), d.Y(), w[1], w[3]);
+            if (t1 <= t0) continue;
+            p.a = whole.a.Translated(d * t0), p.b = whole.a.Translated(d * t1);
+          }
+          if (!longest || p.a.Distance(p.b) > longest->a.Distance(longest->b)) longest = p;
+        }
         if (longest)
           view.bracingMarks.push_back({gp_Pnt2d((longest->a.X() + longest->b.X()) / 2, (longest->a.Y() + longest->b.Y()) / 2),
                                        std::string(part) + "の断熱　" + text, 2.5});

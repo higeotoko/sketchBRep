@@ -66,6 +66,19 @@ StepDrawn drawStep(const DetailContext& c, Piece& p, const DetailValues& v, doub
   if (out.finished > 0) s.screw(half - kRebate / 2, -out.finished, 0, -1, std::min(90.0, tall - out.finished + 50), 4.5);
   return out;
 }
+void layTiles(Sheet& s, double tile, double bed, double u0, double u1, double top, bool sealAtEnd, const std::string& words) {
+  if (u1 - u0 < 80) return;
+  s.clear(u0, top - tile - bed, u1, top + 0.4);
+  s.mortar({gp_Pnt2d(u0, top - tile - bed), gp_Pnt2d(u1, top - tile - bed), gp_Pnt2d(u1, top - tile), gp_Pnt2d(u0, top - tile)});
+  const double a = sealAtEnd ? u0 : u0 + 5, b = sealAtEnd ? u1 - 5 : u1;
+  for (double at = 0; at < b - a; at += 304) {  // whole ones from the sash
+    const double x0 = sealAtEnd ? std::max(a, b - at - 300) : a + at, x1 = sealAtEnd ? b - at : std::min(b, a + at + 300);
+    if (x1 - x0 > 5) s.slab({gp_Pnt2d(x0, top - tile), gp_Pnt2d(x1, top - tile), gp_Pnt2d(x1, top), gp_Pnt2d(x0, top)}, kSeen);
+  }
+  const double j0 = sealAtEnd ? b : u0, j1 = sealAtEnd ? u1 : a;
+  s.black({gp_Pnt2d(j0, top - tile), gp_Pnt2d(j1, top - tile), gp_Pnt2d(j1, top), gp_Pnt2d(j0, top)});
+  s.name(u0 + (u1 - u0) * (sealAtEnd ? 0.3 : 0.75), top - tile / 2, {words + "・下地モルタル"});
+}
 std::optional<SashStands> drawDoorFoot(const DetailContext& c, Piece& p, const OpeningRow& row, const Object& wall, double v, const DetailValues& values,
                                        const std::string& finish, const std::string& porchFinish) {
   const Window& w = *p.spec.window;
@@ -102,19 +115,7 @@ std::optional<SashStands> drawDoorFoot(const DetailContext& c, Piece& p, const O
   // when the door leaves room for it.
   Sheet& s = p.sheet;
   const double tile = values.number("doma_finish_thickness").value_or(10), bed = values.number("doma_bed_thickness").value_or(30);
-  const auto laidTiles = [&](double u0, double u1, double top, bool sealAtEnd, const std::string& words) {
-    if (u1 - u0 < 80) return;
-    s.clear(u0, top - tile - bed, u1, top + 0.4);
-    s.mortar({gp_Pnt2d(u0, top - tile - bed), gp_Pnt2d(u1, top - tile - bed), gp_Pnt2d(u1, top - tile), gp_Pnt2d(u0, top - tile)});
-    const double a = sealAtEnd ? u0 : u0 + 5, b = sealAtEnd ? u1 - 5 : u1;
-    for (double at = 0; at < b - a; at += 304) {  // whole ones from the sash
-      const double x0 = sealAtEnd ? std::max(a, b - at - 300) : a + at, x1 = sealAtEnd ? b - at : std::min(b, a + at + 300);
-      if (x1 - x0 > 5) s.slab({gp_Pnt2d(x0, top - tile), gp_Pnt2d(x1, top - tile), gp_Pnt2d(x1, top), gp_Pnt2d(x0, top)}, kSeen);
-    }
-    const double j0 = sealAtEnd ? b : u0, j1 = sealAtEnd ? u1 : a;
-    s.black({gp_Pnt2d(j0, top - tile), gp_Pnt2d(j1, top - tile), gp_Pnt2d(j1, top), gp_Pnt2d(j0, top)});
-    s.name(u0 + (u1 - u0) * (sealAtEnd ? 0.3 : 0.75), top - tile / 2, {words + "・下地モルタル"});
-  };
+  const auto laidTiles = [&](double u0, double u1, double top, bool sealAtEnd, const std::string& words) { layTiles(s, tile, bed, u0, u1, top, sealAtEnd, words); };
   for (const Object& o : c.document.objects()) {
     const std::string kind = attribute(o, "kind");
     if ((kind != "porch" && kind != "foundation_earth_floor") || !c.document.isVisible(o.id)) continue;

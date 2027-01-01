@@ -17,7 +17,9 @@
 #include "ThicknessText.h"
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/JoineryElevations.h"
+#include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Porch.h"
 #include "sbr/doc/RoughOpening.h"
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/SashSection.h"
@@ -587,6 +589,33 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
           below.mortar(box(left, floor, right, -42.0));
           below.name(middle + 20, (floor - 42) / 2 - 10, {"下枠の下はモルタル詰め"});
         }
+        // Lane workset4 (例題F・N: bare concrete here, tiles on the 玄関まわり's sheet): the porch's finish on its bed, as that sheet has it.
+        for (const PorchInfo& porch : porchesIn(c.document)) {
+          if (porch.slope() || porch.spec.host != row.host || porch.spec.opening != row.openingId) continue;
+          double tile = 10, bed = 30, closest = 3000;  // the 玄関's, as given for its earth floor
+          for (const EarthFloorShape& e : earthFloorsIn(c.document)) {
+            const Object* marker = c.document.find(e.room);
+            if (!marker || e.outline.empty()) continue;
+            double away = 1e300;
+            for (const gp_Pnt& q : e.outline) away = std::min(away, std::hypot(q.X() - cut.X(), q.Y() - cut.Y()));
+            if (away > closest) continue;
+            closest = away;
+            const DetailValues v = detailValuesOf(*marker);
+            tile = v.number("doma_finish_thickness").value_or(10), bed = v.number("doma_bed_thickness").value_or(30);
+          }
+          double top = -1e300, back = -1e300;
+          std::vector<Points> loops;
+          for (const Object& x : c.document.objects())
+            if (attribute(x, "kind") == "porch" && c.document.isVisible(x.id))
+              for (Points& loop : cutLoops(c.document.worldShape(x), made->spec.frame)) loops.push_back(std::move(loop));
+          for (const Span& r : alongCut(loops, true, under[0] + 30))
+            if (r.hi < 5 && r.hi > -reach) top = std::max(top, r.hi);
+          if (top < -1e299) break;
+          for (const Span& r : alongCut(loops, false, top - 20)) back = std::max(back, r.hi);
+          if (top > -41.5) back = std::min(back, uOf(up, up.depth) - 1);
+          layTiles(below, tile, bed, under[0], back, top, true, "ポーチの仕上げ " + (porch.spec.finish.empty() ? std::string("タイル（標準）") : porch.spec.finish));
+          break;
+        }
         // The sill is let into what is there: the wall's layers and the floor stop at it.
         below.clear(uOf(up, up.depth), -41.5, uOf(up, 0), 1.0);
         // The wall goes on under it: its outer layers as over the window, down to where the model's end.
@@ -613,7 +642,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
             end = drip.z + bp::standard::kFootGap - 2;
           }
           const double from = deck ? deck->top - deck->thickness - foot : -42.0;
-          if (end < from - 60) layers(below, false, from, -1, end, -42.0, from, 0, true, end > r.lo + 1 && r.lo > -reach + 20);
+          if (end < from - 30) layers(below, false, from, -1, end, -42.0, from, 0, true, end > r.lo + 1 && r.lo > -reach + 20);
           laid(below, false, [&](draw::SectionInk& ink) { draw::parts::wallSheet(ink, sheetAt, end, -46.0, -1, std::nullopt); });
           if (end <= -reach + 1) below.breaks(wall.f0 - 6, end, wall.f1 + 32, end);
           break;
@@ -664,6 +693,28 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
           below.clear(uOf(up, up.depth), -41.5, uOf(up, 0), 1.0);  // (the beam is let in for the sill)
           for (const Window& m : beams)
             if (m[3] > -41 && m[2] > uOf(up, 0)) below.path({gp_Pnt2d(m[0], -41.5), gp_Pnt2d(uOf(up, 0), -41.5), gp_Pnt2d(uOf(up, 0), m[3])}, false, kHeavy);
+          // Lane workset4 (例題F・G: the boards ended in the air over the 土台, which the 土台まわり's sheet has a 際根太 on): what the
+          // floor's edge lies on there, unless the model has a member.
+          double seat = -1e300;
+          for (const Window& m : beams)
+            if (m[2] > wall.stud1 - 30) seat = std::max(seat, m[3]);
+          if (const double gap = boards->lo - seat; gap > 5 && gap < 130) {
+            const bool there = std::any_of(c.parts.begin(), c.parts.end(), [&](const auto& part) {
+              const Object* o = c.document.find(part.value("id", std::string()));
+              if (!o || !c.document.isVisible(o->id) || part.value("role", std::string()) == "floor_sheathing") return false;
+              const auto b = worldBox(c.document, *o);
+              if (b[0] > b[3] || std::abs(b[5] - foot - boards->lo) > 5) return false;
+              for (const Span& r : alongCut(cutLoops(c.document.worldShape(*o), made->spec.frame), false, boards->lo - gap / 2))
+                if (r.lo < wall.stud1 + 5 && r.hi > wall.stud1 - 50) return true;
+              return false;
+            });
+            if (!there) {
+              below.clear(wall.stud1 - 45, seat + 0.3, wall.stud1, boards->lo - 0.3);
+              below.timberEnd(wall.stud1 - 45, seat, wall.stud1, boards->lo);
+              boardsFrom = std::min(boardsFrom, wall.stud1 - 45);  // the boards on to it, as on that sheet
+              below.name(wall.stud1 - 14, seat + gap * 0.5, {"際根太 " + figure(gap) + "×45（標準）"});
+            }
+          }
           below.clear(inner - 2.5, boards->lo + 0.3, edge + 1, 1);
           laid(below, false, [&](draw::SectionInk& ink) {
             if (over > 0.6 && over < 60) draw::parts::finishFloor(ink, inner, edge, boards->hi + over, over, true, true);

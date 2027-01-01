@@ -1,5 +1,6 @@
 // The construction set's 展開図 (InteriorDetailSheets.h).
 #include "sbr/doc/InteriorDetailSheets.h"
+#include "MaterialMark.h"
 
 #include <algorithm>
 #include <array>
@@ -329,7 +330,7 @@ draw::ViewSpec specOf(const Room& r, const InteriorLook& look, double lowest = 1
   spec.sectionDepth = look.far - look.depth + 40.0;  // to just past the farthest face: its openings' edges are seen
   // Over a ceiling that is only a height, nothing: what is above it is not the room's.
   const double over = r.ceiling && !r.board && !r.sloped ? 0.0 : kBeside;
-  spec.window = std::array<double, 4>{look.u0 - kBeside, std::min(r.floor - kBeside, lowest), look.u1 + kBeside, r.top + over};
+  spec.window = std::array<double, 4>{look.u0 - (look.open0() ? 0.0 : kBeside), std::min(r.floor - kBeside, lowest), look.u1 + (look.open1() ? 0.0 : kBeside), r.top + over};
   return spec;
 }
 
@@ -508,6 +509,16 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   }
   if (r.ceiling && !r.board && !r.sloped) v.items.push_back(segment(Pen::Visible, gp_Pnt2d(look.u0, top), gp_Pnt2d(look.u1, top), 0.25));
   // Where the wall steps (an L-shaped room), its corner is one of the model's own lines.
+  // Lane workset4: where it goes on, drawn on another look: broken off.
+  for (const auto& [open, u] : {std::pair{look.open0(), look.u0}, std::pair{look.open1(), look.u1}}) {
+    if (!open) continue;
+    Item i;
+    i.kind = Item::Kind::Polyline;
+    i.pen = Pen::Text;
+    i.width = draw::kMarkWidth;
+    i.points = draw::breakLineOf(gp_Pnt2d(u, floor - kBeside), gp_Pnt2d(u, top + 60.0), sp);
+    v.items.push_back(std::move(i));
+  }
 
   // What stands before the walls: the fixtures, the furniture.
   struct Body {
@@ -1352,7 +1363,30 @@ std::vector<InteriorLook> interiorLooks(const std::vector<gp_Pnt>& outline, cons
       look.side = side;
       look.number = static_cast<int>(looks.size()) + 1;
       look.depth = d;
-      look.u0 = part->first, look.u1 = part->second;
+      look.u0 = look.whole0 = part->first, look.u1 = look.whole1 = part->second;
+      if (!looks.empty()) {
+        // Lane workset4 (例題F の洗面・浴室: one door on a, a2 and a3): of the room's width there, the walls that no look before has.
+        constexpr double kFine = 10.0;
+        const auto fresh = [&](double at) {
+          const Edge* e = metFrom(edges, at, d);
+          return e && std::none_of(looks.begin(), looks.end(), [&](const InteriorLook& l) { return at > l.u0 && at < l.u1 && metFrom(edges, at, l.depth) == e; });
+        };
+        double lo = u, hi = u;
+        while (lo - kFine > look.u0 && fresh(lo - kFine)) lo -= kFine;
+        while (hi + kFine < look.u1 && fresh(hi + kFine)) hi += kFine;
+        // (to the corner, or to where the look before ends, it came to)
+        const auto snapped = [&](double at) {
+          double best = at, away = 1.5 * kFine;
+          const auto near_ = [&](double to) {
+            if (std::abs(to - at) < away) best = to, away = std::abs(to - at);
+          };
+          for (const Edge& e : edges) near_(e.a.X()), near_(e.b.X());
+          for (const InteriorLook& l : looks) near_(l.u0), near_(l.u1);
+          return best;
+        };
+        if (lo - look.u0 > 3 * kFine) look.u0 = snapped(lo);
+        if (look.u1 - hi > 3 * kFine) look.u1 = snapped(hi);
+      }
       look.far = d;
       for (double at = look.u0 + 0.5; at < look.u1; at += std::min(kStep, std::max(1.0, (look.u1 - look.u0) / 4)))
         if (const Edge* e = metFrom(edges, at, d)) look.far = std::max(look.far, e->at(at));
@@ -1401,6 +1435,7 @@ static std::vector<RoomPlan> roomsOfSheets(const Document& document, std::map<st
   const std::vector<RoomInfo> all = Modeler::roomsIn(document);
   const std::vector<ObjectId> asked = detailDrawingsOf(document).elevationRooms;
   const std::vector<FixtureInfo> fixtures = fixturesIn(document);
+  std::vector<OpeningRow> openings;
   const auto take = [&](const RoomInfo& info, bool named) {
     if (info.id.empty() || !info.closed || !document.isVisible(info.id)) return;
     auto r = interior::roomOf(document, info);
@@ -1429,6 +1464,21 @@ static std::vector<RoomPlan> roomsOfSheets(const Document& document, std::map<st
     }
     RoomPlan p{std::move(*r), {}};
     p.looks = interiorLooks(p.room.outline, p.room.info.at);
+    // Lane workset4: a look broken off in an opening goes on to its end (no half window with half its width).
+    for (InteriorLook& l : p.looks) {
+      if (!l.open0() && !l.open1()) continue;
+      const gp_Vec way(kLook[l.side][0], kLook[l.side][1], 0), right(way.Y(), -way.X(), 0);
+      if (openings.empty()) openings = openingSchedule(document).rows;
+      for (const OpeningRow& o : openings) {
+        if (std::find(p.room.info.walls.begin(), p.room.info.walls.end(), o.host) == p.room.info.walls.end() || std::abs(gp_Vec(o.normal).Dot(way)) < 0.7) continue;
+        if (o.bottom + o.height < p.room.floor + 1.0 || o.bottom > p.room.top) continue;
+        const gp_Vec to(gp_Pnt(p.room.info.at.X(), p.room.info.at.Y(), o.center.Z()), o.center);
+        const double u = to.Dot(right), d = to.Dot(way), half = o.width / 2 + 60.0;
+        if (d < l.depth || d > l.far + 300.0) continue;
+        if (l.open0() && u - half < l.u0 && u + half > l.u0 + 60.0) l.u0 = std::max(l.whole0, u - half);
+        if (l.open1() && u + half > l.u1 && u - half < l.u1 - 60.0) l.u1 = std::min(l.whole1, u + half);
+      }
+    }
     if (!p.looks.empty()) rooms.push_back(std::move(p));
   };
   if (asked.empty()) {
@@ -1604,7 +1654,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
           for (const gp_Pnt2d& p : i.points) box.add(p.X(), p.Y());
         v.minU = box.x0, v.minV = box.y0, v.maxU = box.x1, v.maxV = box.y1;
         v.calculationNotes.push_back(std::string("a・b・c・d は室の中から見る向き（a：平面図の上、b：右、c：下、d：左）。") +
-                                     (more ? "a2・b2 などは、同じ向きの奥や手前にある別の壁。" : ""));
+                                     (more ? "a2・b2 などは、同じ向きの奥や手前にある別の壁（ほかの図に描いた所は破断線で止める）。" : ""));
         v.calculationNotes.push_back("○の W（壁の構成）・WF（壁の仕上げ）・FF・C の中身は「部位の構成表」、開口の符号は「建具表」を見ます。");
         // Lane refcompare3, drawpolish4: a sign's note is on the sheets the sign is on; the rest is on the storey's last.
         const auto drawn = [&](std::initializer_list<const char*> starts) {

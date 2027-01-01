@@ -322,7 +322,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       const bool more_ = lowF.treads > shown;
       for (int n = shown; n >= 0; --n) {
         const double u = f.g * n, low = f.r * n;
-        if (n == shown && !more_) break;
+        if (n == shown && !more_) continue;  // (lane workset4: it ended the loop, a first flight of one tread had none of it)
         riser(s, p, u, n == 0 ? low : low - p.tread, low + f.r - p.tread, p.groove);
         if (n < shown) {
           tread(s, p, f, u, low + f.r);
@@ -347,8 +347,39 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         return v;
       }();
       if (first == 0) {
-        s.timberEnd(0, under - 105, 105, under);
-        s.name(52, under - 60, {"上り始めの下の受け材", usual(p.foot, "（大引・土台が無い所に入れる）", "上り始めの受け材")});
+        // Lane workset4 (例題F・G: drawn into the 大引 and the joist there): what is left beside what carries the floor there; where that
+        // is all of it, none is put in. A joist cut along its length is beside it: it is between the joists, behind that one, as deep.
+        std::vector<Span> taken;
+        std::optional<double> along;
+        for (const auto& part : c.parts) {
+          const std::string role = part.value("role", std::string());
+          if (role == "floor_sheathing" || role == "stud") continue;
+          const Object* o = c.document.find(part.value("id", std::string()));
+          if (!o || !c.document.isVisible(o->id)) continue;
+          const auto b = worldBox(c.document, *o);
+          if (b[0] > b[3] || b[5] - base < under - 110 || b[2] - base > under - 2) continue;
+          const auto loops = cutLoops(c.document.worldShape(*o), a->spec.frame);
+          for (const double v : {under - 6, under - 50, under - 100})
+            for (const Span& r : alongCut(loops, false, v))
+              if (r.hi > 1 && r.lo < 104) {
+                if (r.hi - r.lo < 300) taken.push_back(r);
+                else if (!along || b[2] - base > *along) along = b[2] - base;
+              }
+        }
+        std::sort(taken.begin(), taken.end(), [](const Span& q, const Span& r) { return q.lo < r.lo; });
+        double from = 0, best0 = 0, best1 = 0;
+        taken.push_back({105, 105});
+        for (const Span& r : taken) {
+          if (r.lo - from > best1 - best0) best0 = from, best1 = std::min(r.lo, 105.0);
+          from = std::max(from, r.hi);
+        }
+        if (best1 - best0 >= 45) {
+          const double low = along ? std::max(*along, under - 105) : under - 105;
+          if (along) s.path({gp_Pnt2d(best0, low), gp_Pnt2d(best1, low), gp_Pnt2d(best1, under), gp_Pnt2d(best0, under)}, true, kThin, 9);
+          else s.timberEnd(best0, low, best1, under);
+          s.name(best0 + (best1 - best0) * (along ? 0.25 : 0.5), (low + under) / 2,
+                 {"上り始めの下の受け材", usual(p.foot, along ? "（破線。根太の間に入れ、根太に木ねじ）" : "（大引・土台が無い所に入れる）", "上り始めの受け材")});
+        }
       }
       s.name(f.g * 0.55, f.r - p.tread / 2, {treadLine, housed});
       if (p.risers) s.name(p.riser / 2, f.r * 0.45, {"蹴込み板" + usual.size(" 厚 ", p.riserGiven, "蹴込み板") + worded(usual, "　材 ", p.riserWords_, "蹴込み板"), "上は踏板の裏の溝" + usual.size("（深さ ", p.grooveGiven, "蹴込み板") + (p.grooveGiven ? "）" : "") + "、下は踏板の後ろ"});

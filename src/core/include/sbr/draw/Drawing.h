@@ -258,7 +258,7 @@ struct ViewSpec {
   bool workInFull = false;
   // Lane refbuild1 (docs/406 その 31): a one-storey house's framing plan whole on one sheet: when it does not fit over the title
   // block's band, its notes, north mark and legend go in a column over the title block and the drawing uses the paper's
-  // whole height beside them.
+  // whole height beside them. Lane workset4: every framing plan's, at any scale.
   bool besideTitle = false;
   // Lane elevparts1 (docs/lanes/elevparts1.md): an elevation of the construction set (実施図): what is on the outer walls (the
   // ventilation's outlets, the water heater, the meters, the 竪樋 …) drawn at its place and named. False: as before (every other set).

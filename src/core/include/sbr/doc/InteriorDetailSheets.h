@@ -40,6 +40,10 @@ struct InteriorLook {
   double depth = 0;             // where the room is cut, from the marker along the look
   double u0 = 0, u1 = 0;        // the part of the room seen, across the look from the marker
   double far = 0;               // the farthest wall face met
+  // Lane workset4: an a2 … has only the walls no look before it has; u0, u1 are then inside these, the room's width where it is cut.
+  double whole0 = 0, whole1 = 0;
+  bool open0() const { return u0 > whole0 + 1.0; }  // broken off there
+  bool open1() const { return u1 < whole1 - 1.0; }
 };
 std::vector<InteriorLook> interiorLooks(const std::vector<gp_Pnt>& outline, const gp_Pnt& marker);
 }  // namespace sbr::doc
