@@ -345,6 +345,7 @@ TEST(FrameEnds1, TheUpperColumnStandsOnTheBeamThatTakesUpTheFloorBeams) {
     const json inputs = h.ok("load_inputs");
     for (const json& p : inputs.at("parts")) {
       const std::string key = p.at("key");
+      if (key == "roof:") continue;  // the roof with no build-up stays none (below): its load comes with its build-up
       if (key.rfind("floor_live", 0) != 0) parts[key] = value(key == "floor" || key == "floor_upper" ? floor : key == "floor_beam_upper" ? 100 : 200);
     }
     h.ok("set_load_inputs", {{"parts", parts}});
