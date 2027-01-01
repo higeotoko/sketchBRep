@@ -63,9 +63,9 @@ void numberTheSame(std::vector<EffectRow>& rows) {
   }
 }
 
-void stageRows(const Document& document, int stage, bool drawn, std::vector<EffectRow>& out) {
+void stageRows(const Document& document, int stage, std::vector<EffectRow>& out) {
   std::vector<EffectRow> rows;
-  for (const PermitCheck& c : permitChecks(document, stage, drawn)) {
+  for (const PermitCheck& c : permitChecks(document, stage)) {
     const std::string id = "stage" + std::to_string(stage) + "|" + c.item;
     const int rank = permitRowRank(c.state, c.attention);
     if (c.parts.empty()) {
@@ -170,12 +170,11 @@ std::shared_ptr<const EffectReading> readNow(const Document& document, EffectLev
   const bool drawn = level != EffectLevel::Quick;
   // the light ones first, what draws last
   for (const int stage : {2, 6, 4, 5, 1, 9, 3, 8, 7})
-    part("工程 " + std::to_string(stage), "stage" + std::to_string(stage) + "|", [&] { stageRows(document, stage, drawn, out->rows); });
+    part("工程 " + std::to_string(stage), "stage" + std::to_string(stage) + "|", [&] { stageRows(document, stage, out->rows); });
   part("モデルの点検（check_drawing_set の model）", "model|", [&] { modelRows(document, out->rows); });
   if (drawn) {
-    part("工程 10", "stage10|", [&] { stageRows(document, 10, true, out->rows); });
+    part("工程 10", "stage10|", [&] { stageRows(document, 10, out->rows); });
   } else {
-    out->notLooked.push_back("工程 7 の、見付面積の入力と算定図の照らし合わせ");
     out->notLooked.push_back("工程 10（立面・断面、高さ制限・日影）");
   }
   if (level == EffectLevel::All) part("図面一式の点検", "sheet|", [&] { sheetRows(document, out->rows); });
@@ -312,7 +311,7 @@ std::shared_ptr<const EffectReading> frameReading(const Document& document) {
         out->unread.push_back("stage" + std::to_string(stage) + "|");
       };
       try {
-        stageRows(document, stage, false, out->rows);
+        stageRows(document, stage, out->rows);
       } catch (const KeptStopped&) {
         throw;
       } catch (const std::exception& e) {

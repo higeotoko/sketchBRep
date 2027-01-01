@@ -254,6 +254,7 @@ add_executable(sbr_core_tests
   test_houses5.cpp  # docs/lanes/houses5.md
   test_houses6.cpp  # docs/lanes/houses6a.md
   test_wallpart1.cpp  # docs/lanes/wallpart1.md
+  test_oneanswer1.cpp  # docs/lanes/oneanswer1.md
   test_gable1.cpp  # docs/lanes/gable1.md
   test_gable2.cpp  # docs/lanes/gable2.md
   test_beamend1.cpp  # docs/lanes/beamend1.md

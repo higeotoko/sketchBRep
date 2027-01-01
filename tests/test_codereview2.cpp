@@ -159,12 +159,14 @@ TEST_F(CodeReview2, AHiddenBraceThroughADoorIsStillNotCounted) {
   ok("place_openings", {{"host", made.at("ids")[3]}, {"face_normal", {0, -1, 0}}, {"at", {0.5 * M, 0, fl + 1000}}, {"width", 700}, {"height", 2000}, {"sill", 0}});
   // lane houses6a: the row is enough by the other wall (the owner, 2026-12-26); the wall itself is not counted, and that is said
   const auto notCounted = [&] {
+    json ids = json::array();
     const json q = ok("check_wall_quantity");
     for (const auto& w : q.at("walls"))
       if (w.at("id") == "a") EXPECT_TRUE(w.at("effective_m").is_null()) << w.dump();
     for (const auto& r : q.at("rows"))
-      if (r.at("direction") == "X") return r.value("uncounted_walls", json::object()).value("ids", json::array());
-    return json::array();
+      if (r.at("direction") == "X")
+        for (const auto& w : r.value("walls_left_out", json::array())) ids.push_back(w.at("id"));
+    return ids;
   };
   EXPECT_EQ(notCounted(), json::array({"a"}));
   json braces = json::array();

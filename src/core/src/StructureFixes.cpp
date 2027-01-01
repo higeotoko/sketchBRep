@@ -174,11 +174,13 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
   std::vector<Ng> ngs;
   int ngNumber = 0;
   for (const auto& row : quantity.value("rows", json::array())) {
-    if (row.value("status", std::string()) != "fail") continue;
+    const bool byModel = wallRowModelShort(row) && row.contains("existing_m") && row.at("existing_m").is_number();  // lane oneanswer1
+    if (row.value("status", std::string()) != "fail" && !byModel) continue;
     Ng n{"ng" + std::to_string(++ngNumber), "LAT-01", row.value("floor", std::string("1")), row.value("direction", std::string("X")),
-         row.value("required_m", 0.0), row.value("existing_m", 0.0)};
+         wallRowNeeded(row).value_or(0.0), row.value("existing_m", 0.0)};
+    if (byModel && n.have >= n.need) continue;  // (not told how much is missing)
     out["ngs"].push_back({{"id", n.id}, {"rule", n.rule}, {"floor", n.floor}, {"direction", n.direction}, {"need_m", n.need}, {"have_m", n.have},
-                          {"text", row.value("name", n.floor + "階") + " " + n.direction + " 方向の壁量が足りません（存在 " + metres(n.have) +
+                          {"text", row.value("name", n.floor + "階") + " " + n.direction + " 方向の壁量が足りません（" + (byModel ? "入力をモデルの値にした時。" : "") + "存在 " + metres(n.have) +
                                        " m ＜ 必要 " + metres(n.need) + " m、告示1100号 第三）"}});
     ngs.push_back(n);
   }
@@ -295,7 +297,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
     if (ng.rule == "LAT-01" || ng.rule == "LAT-02") {
       const int storey = storeyOfFloor(ng.floor);
       const json row = rowOf(ng.floor, ng.direction);
-      const double rowHave = row.value("existing_m", 0.0), rowNeed = row.value("required_m", 0.0);
+      const double rowHave = row.value("existing_m", 0.0), rowNeed = wallRowNeeded(row).value_or(0.0);
       for (const std::string& kind : kinds) {
         const auto [per, perBasis] = perMetre(kind, ng.floor);
         if (per <= 0) continue;

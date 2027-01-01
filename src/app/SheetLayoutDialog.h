@@ -90,6 +90,8 @@ class SheetLayoutDialog : public QDialog {
   std::string selectedKey() const;
   std::string hoveredKey() const;
   QString statusText() const;
+  // Lane oneanswer1: the line on the control sheet written beside the application set just now (empty: another set).
+  QString controlSheetSaid() const;
 
  private:
   struct Impl;

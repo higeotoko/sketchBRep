@@ -131,7 +131,8 @@ void wallsOverlay(const Document& d, Overlay& out) {
     std::string differs;
     for (const auto& d : row.value("input_differs", json::array()))
       if (d.is_string()) differs += (differs.empty() ? "" : "／") + d.get<std::string>();
-    if (!differs.empty()) stale[{row.value("floor", std::string()), row.value("direction", std::string())}] = differs;
+    // (lane oneanswer1: a row enough with the model's values too is graded, by the larger need)
+    if (!differs.empty() && row.value("status", std::string()) != "pass") stale[{row.value("floor", std::string()), row.value("direction", std::string())}] = differs;
   }
   const auto staleText = [](const std::string& differs) {
     return "入力がモデルと違います（形を変えた後、入れ直していない？）：" + differs + "。木造の壁量の窓で入れ直すと色が出ます";
@@ -141,7 +142,7 @@ void wallsOverlay(const Document& d, Overlay& out) {
     item.group = "壁量";
     const std::string floor = row.value("floor", std::string()), direction = row.value("direction", std::string());
     item.label = floor.empty() ? std::string("壁量の入力") : floor + " " + direction + " 方向";  // lane lawsafe1
-    const double existing = number(row, "existing_m"), required = number(row, "required_m");
+    const double existing = number(row, "existing_m"), required = construction::wallRowNeeded(row).value_or(number(row, "required_m"));
     const std::string status = row.value("status", std::string("not_evaluated"));
     if (const auto old = stale.find({floor, direction}); old != stale.end()) {
       item.grading.least = "unknown";

@@ -61,7 +61,8 @@ static QString completedText(const json& result) {
     for (const auto& r : reasons) why << withoutAiWords(QString::fromStdString(r.get<std::string>()));
     const auto more = why.size() - 2;
     if (more > 0) why = why.mid(0, 2);
-    text += MainWindow::tr("%1の壁量はまだ計算できません：%2%3（ツール › 木造 › 木造の壁量 で入れます）。")
+    text += (f.value("model_short", false) ? MainWindow::tr("%1の壁量は%2%3（ツール › 木造 › 木造の壁量 で直します）。")
+                                           : MainWindow::tr("%1の壁量はまだ計算できません：%2%3（ツール › 木造 › 木造の壁量 で入れます）。"))
                 .arg(QString::fromStdString(f.value("name", std::string())), why.join(QStringLiteral("、")),
                      more > 0 ? MainWindow::tr(" ほか %1 件").arg(more) : QString());
   }
@@ -158,7 +159,7 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
                      QString::fromStdString(after.value("direction", std::string())))
                 .arg(after.at("existing_m").get<double>(), 0, 'f', 2)
                 .arg(after.at("required_m").get<double>(), 0, 'f', 2) +
-            (after.contains("walls_left_out") ? tr("：%1").arg(QString::fromStdString(construction::leftOutWords(after))) : QString());  // lane wallpart1
+            (!construction::leftOutWords(after).empty() ? tr("：%1").arg(QString::fromStdString(construction::leftOutWords(after))) : QString());  // lane wallpart1
   if (!r.value("wall", json::object()).value("verified", false)) text += tr("（仕様を確かめるまで壁量に数えません）");
   setStatus(text + tr("。") + completedText(r) + tr("Ctrl+Z で戻せます"));
   refreshPanels();
@@ -209,7 +210,7 @@ bool MainWindow::putBearingWalls(const std::string& listJson) {
                        QString::fromStdString(q.value("direction", std::string())))
                   .arg(q.at("existing_m").get<double>(), 0, 'f', 2)
                   .arg(q.at("required_m").get<double>(), 0, 'f', 2) +
-              (q.contains("walls_left_out") ? tr("：%1").arg(QString::fromStdString(construction::leftOutWords(q))) : QString());  // lane wallpart1
+              (!construction::leftOutWords(q).empty() ? tr("：%1").arg(QString::fromStdString(construction::leftOutWords(q))) : QString());  // lane wallpart1
   bool verified = true;
   for (const auto& w : args.at("walls")) verified = verified && w.value("verified", false);
   setStatus(tr("耐力壁を %1 か所に入れました。").arg(r.value("walls", json::array()).size()) +
@@ -290,10 +291,11 @@ static QString quantityWords(const doc::Document& document, const json& saved, c
     }
     QString line = MainWindow::tr("%1：今 %2／必要 %3 m").arg(what, now).arg(need.get<double>(), 0, 'f', 2);
     if (have.is_number()) {
-      const double more = need.get<double>() - have.get<double>();
+      const double more = construction::wallRowNeeded(row).value_or(need.get<double>()) - have.get<double>();  // lane oneanswer1
       line += more > 0.0 ? MainWindow::tr("（あと %1 m）").arg(std::ceil(more * 100.0 - 1e-6) / 100.0, 0, 'f', 2) : MainWindow::tr("（長さは足りています）");
     }
     if (open && row.contains("walls_left_out")) line += MainWindow::tr("（未評価の耐力壁は入れていません）");
+    if (construction::wallRowModelShort(row)) line += MainWindow::tr("（要確認：入力の値では足りるが、モデルの値では足りない）");
     lines << line;
   }
   return lines.join(QLatin1Char('\n'));
@@ -579,7 +581,7 @@ bool MainWindow::fitBearingWalls() {
     const json after = r.value("after", json::object());
     if (after.is_object() && after.value("status", std::string()) != "pass")
       short_ << tr("%1 %2 方向の壁量は%3").arg(QString::fromStdString(after.value("name", std::string())), QString::fromStdString(after.value("direction", std::string())),
-                                              after.value("status", std::string()) == "fail" ? tr("足りません") : tr("未評価です"));
+                                              after.value("status", std::string()) == "fail" ? tr("足りません") : construction::wallRowToConfirm(after) ? tr("要確認です") : tr("未評価です"));
   }
   setStatus(tr("耐力壁 %1 枚を今の壁に合わせました").arg(args.at("walls").size()) + (short_.isEmpty() ? QString() : QStringLiteral("。") + short_.join(QStringLiteral("、"))) +
             tr("。Ctrl+Z で戻せます"));

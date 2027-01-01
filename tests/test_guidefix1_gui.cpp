@@ -221,7 +221,7 @@ class GuiGuideFix1 : public QObject {
     const auto made = w.modeler().generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":1}})");
     QVERIFY2(made, made.error().c_str());
     run(w, "set_wall_calculation", {{"inputs", {{"height_m", 5.0}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", basis.toStdString()}, {"walls", json::array()},
-        {"floors", {{{"id", "1"}, {"name", "1階"}, {"area_m2", 19.87}, {"wind_x_m2", 2}, {"wind_y_m2", 2}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}, {"walls_complete", false}, {"weight_kn", 8}}}}}}});
+        {"floors", {{{"id", "1"}, {"name", "1階"}, {"area_m2", 19.87}, {"wind_x_m2", 9}, {"wind_y_m2", 13}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}, {"walls_complete", false}, {"weight_kn", 8}}}}}}});
     const auto complete = [&w] {
       return json::parse(w.modeler().document().settings().wallCalculation).at("floors")[0].value("walls_complete", false);
     };
@@ -237,7 +237,7 @@ class GuiGuideFix1 : public QObject {
       auto* verified = d->findChild<QCheckBox*>(QStringLiteral("bearingWallDialogVerified"));
       auto* kind = d->findChild<QComboBox*>(QStringLiteral("bearingWallDialogKind"));
       if (!places || !verified || !kind) return;
-      kind->setCurrentIndex(kind->findData(QStringLiteral("brace_45x90")));
+      kind->setCurrentIndex(kind->findData(QStringLiteral("brace_cross_45x90")));
       verified->setChecked(true);
       std::set<std::string> done;  // one place in each of the four walls
       for (int i = 0; i < places->count(); ++i) {

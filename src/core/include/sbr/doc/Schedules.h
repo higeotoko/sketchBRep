@@ -240,6 +240,10 @@ struct RoomOpeningInput {
   // Lane persona1b (F-17): the factors worked out from the model (docs/205) for the candidates with none given: the
   // daylight area with them (given + worked out) and the candidates neither has. For the text only: not a pass.
   double estimatedDaylight = 0.0;
+  // Lane oneanswer1: daylightArea with the factors given larger than the model's (inputDiffers) brought down to the model's, and
+  // the openings so; of the joined rooms.
+  double modelDaylight = 0.0, pairedModelDaylight = 0.0;
+  int factorsOverModel = 0, pairedFactorsOverModel = 0;
   int estimatesMissing = 0;
   // Lane persona1b (F-16): the area open for ventilation counted with the 引違い windows given none as one side of two
   // (width x height / 2); the candidates neither has. For the text only: not a pass.
@@ -412,8 +416,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document);
 // Stage 7 (耐力壁, docs/199): the timber wall-quantity comparison and quarter-division balance per
 // storey and direction as construction::checkWallQuantity works them out (its pinned table and
 // date), the walls counted, and what it does not assess. A comparison, never a pass.
-// `drawn` false (lane effects1): without the 見付面積 worked out from the drawing again (seconds): that comparison is left out.
-std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn = true);
+std::vector<PermitCheck> permitBraceChecks(const Document& document);
 // Stage 8 (基礎, docs/200): the foundation plans made from the sills and whether they are current,
 // the sills' and columns' bases found on supports (geometry only), and what is not assessed.
 std::vector<PermitCheck> permitFoundationChecks(const Document& document);
@@ -729,11 +732,11 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document);
 std::vector<PermitCheck> permitRoomLawChecks(const Document& document);
 // docs/368 (A7-2): the lowest 居室's wooden floor: its height over the ground and the vents under it (令22条). Stage 8.
 PermitCheck permitFloorHeightCheck(const Document& document);
-std::vector<PermitCheck> permitChecks(const Document& document, int stage, bool drawn = true);  // drawn: stage 7's, as permitBraceChecks
+std::vector<PermitCheck> permitChecks(const Document& document, int stage);
 // Lane permitspeed (docs/lanes/permitspeed.md): stage 1-12's rows as the permit*Checks above make them (before
 // permitChecks' reader's words: what the permit workflow's screen shows for stages 2, 3 and 5-12), kept with the document
 // while it is the same (Document::kept). permitChecks is kept the same way.
-std::vector<PermitCheck> permitStageRows(const Document& document, int stage, bool drawn = true);
+std::vector<PermitCheck> permitStageRows(const Document& document, int stage);
 // docs/212: what a person's mark on a stage means now. The mark keeps a fingerprint of the rows
 // they saw (item, state, details, targets); when the rows read from the model differ, the stage
 // goes back to 要再確認 with the rows that changed. state: 未確認 / 確認済み / 要再確認. A record
@@ -1077,6 +1080,12 @@ struct DrawingSet {
     std::optional<double> usedM2;
   };
   std::vector<WindArea> windAreas;
+  // Lane oneanswer1 (SubmissionControl.h): the sheets left out of the application set: the name, the rule, and for a table of
+  // checks the states its rows came to (「要確認 2・未評価 1」).
+  struct LeftOutSheet {
+    std::string name, basis, found;
+  };
+  std::vector<LeftOutSheet> leftOutSheets;
   std::vector<OpenInput> openInputs;  // lane stdspec1 (StandardSpecs.h): the 未入力 of the construction and the application set
 };
 // Lane mcpgap1: after a refusal "no sheet 'x' in the set": the sheets there are, "A-01 表紙・A-02 ...".

@@ -76,6 +76,8 @@ std::string withoutFramingSheets(const std::string& text);
 // 「照査は行っていません」) and the app's menus (「ツール ›」) left out, the basis, version and date kept. The screen and the kept
 // set keep them as they are. Empty when nothing is left.
 std::string asSubmittedCalculation(const std::string& text);
+// Lane oneanswer1: the same, the sentences left out put into `leftOut` (the control sheet tells them: SubmissionControl.h).
+std::string asSubmittedCalculation(const std::string& text, std::vector<std::string>& leftOut);
 // Lane persona5 (区切りの点検 C-6・S-6 の残り): the app's own aside that it did not judge the law, one sentence, as every drawing
 // that draws a limit (the sections' 高さ制限, the elevations' 道路斜線) writes it: the one place it is written, and one of the
 // asides asSubmittedCalculation leaves out of the application set (the kept set and the screen keep it). 「接道は未評価」 is not

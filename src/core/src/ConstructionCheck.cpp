@@ -1796,7 +1796,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
           for (const auto& row : report.at("rows")) {
             const auto status = row.at("status").get<std::string>();
             emit("LAT-01", {}, status,
-                 wallRowToConfirm(row) ? "walls_left_out" : status == "not_evaluated" ? "wall_inputs_incomplete" : "wall_quantity_comparison",  // lane wallpart1
+                 wallRowModelShort(row) ? "model_values_short" : wallRowToConfirm(row) ? "walls_left_out" : status == "not_evaluated" ? "wall_inputs_incomplete" : "wall_quantity_comparison",  // lane wallpart1
                  describe(row) + " " + report.at("notice").get<std::string>(), row);
             annotate();
           }
@@ -1807,7 +1807,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             auto message = describe(row);
             if (row.contains("basis")) message += "／" + row.at("basis").get<std::string>();
             emit("LAT-02", {}, status,
-                 wallRowToConfirm(row) ? "walls_left_out" : status == "not_evaluated" ? "quarter_inputs_incomplete" : "quarter_balance_comparison",
+                 wallRowModelShort(row) ? "model_values_short" : wallRowToConfirm(row) ? "walls_left_out" : status == "not_evaluated" ? "quarter_inputs_incomplete" : "quarter_balance_comparison",
                  message + " " + report.at("notice").get<std::string>(), row);
             annotate();
             results.back()["quarter_basis"] = report.at("quarter_balance_basis");

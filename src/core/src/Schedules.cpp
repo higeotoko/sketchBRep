@@ -801,7 +801,13 @@ static RoomOpeningInputs roomOpeningsAloneMade(const Document& document) {
       for (std::size_t i : row.openingIndices) {
         const OpeningRow& o = out.openings[i];
         if (!o.noDaylight.empty()) row.noDaylightIndices.push_back(i);  // smallfix5: no daylight through it
-        else if (o.daylightFactor >= 0.0) row.daylightArea += o.daylightMm2() * o.daylightFactor;
+        else if (o.daylightFactor >= 0.0) {
+          row.daylightArea += o.daylightMm2() * o.daylightFactor;
+          const double own = o.daylightFactor > 0.0 ? estimateOf(o) : -1.0;  // lane oneanswer1
+          const bool over = own >= 0.0 && o.daylightFactor > own + 0.01;     // as inputDiffers
+          row.modelDaylight += o.daylightMm2() * (over ? own : o.daylightFactor);
+          row.factorsOverModel += over;
+        }
         else ++row.factorsMissing;
         if (o.wholeDoorCounted() && o.daylightFactor > 0.0) {  // lane reviewfix1
           row.wholeDoorDaylight += o.daylightMm2() * o.daylightFactor;
@@ -823,6 +829,7 @@ static RoomOpeningInputs roomOpeningsAloneMade(const Document& document) {
       // most). One without a factor is not counted (the table names it).
       if (const double sky = skylightDaylight(document, row.room.id, row.room.name); sky > 0.0) {
         row.daylightArea += sky;
+        row.modelDaylight += sky;
         row.estimatedDaylight += sky;
       }
     }
@@ -862,6 +869,8 @@ static RoomOpeningInputs roomOpeningsAloneMade(const Document& document) {
       a.pairedFloor += b.room.centreArea;
       a.pairedCounted = a.pairedCounted && b.room.counted;
       a.pairedDaylight += b.daylightArea;
+      a.pairedModelDaylight += b.modelDaylight;
+      a.pairedFactorsOverModel += b.factorsOverModel;
       a.pairedWholeDoorDaylight += b.wholeDoorDaylight;
       a.pairedWholeDoors += b.wholeDoors;
       a.pairedVentilation += b.ventilationArea;
@@ -1100,8 +1109,17 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
     const int doors = input.wholeDoors + (paired ? input.pairedWholeDoors : 0);
     const bool leans = whole > 0.0 && daylight + 1e-6 >= required && daylight - whole + 1e-6 < required;
     if (leans) out.daylightState = "要確認";
+    // Lane oneanswer1: enough only by a factor given larger than the model's: to be confirmed, as the wall quantity's inputs.
+    const int over = input.factorsOverModel + (paired ? input.pairedFactorsOverModel : 0);
+    const double own = input.modelDaylight + (paired ? input.pairedModelDaylight : 0.0);
+    const bool byModelShort = over > 0 && daylight + 1e-6 >= required && own + 1e-6 < required;
+    if (byModelShort) out.daylightState = "要確認";
     out.daylightText = "採光に有効な面積 " + m2(daylight) + "／床面積 " + m2(floor) + " の 1/7 = " + m2(required) + together +
                        "（" + candidates + "、令 19 条 3 項 表（三）。大臣の定める措置による 1/10 までの緩和は見ていない" + noDaylight + "）";
+    if (over > 0)
+      out.daylightText += "。採光補正係数の入力がモデルの寸法から出した値より大きい開口 " + std::to_string(over) + " か所" +
+                          (byModelShort ? "：モデルの値にすると " + m2(own) + " で足りない。係数を入れ直すか、測り方の根拠を確かめる"
+                                        : "（モデルの値にしても" + std::string(daylight + 1e-6 >= required ? "足りる" : "足りない") + "）");
     if (doors > 0)
       out.daylightText += "。扉 " + std::to_string(doors) + " か所は戸の全面を数えている（ガラスの部分の面積が未入力）" +
                           (leans ? "。扉を除くと " + m2(daylight - whole) + " で足りない：ガラスの面積を入れて確かめる" : "。扉を除いても足りる・足りないは変わらない");
@@ -2340,7 +2358,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
   return out;
 }
 
-std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn) {
+std::vector<PermitCheck> permitBraceChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const auto made = construction::checkWallQuantity(document);
   if (!made) {
@@ -2423,27 +2441,12 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
                                      : std::string());
     const std::string name = row.value("name", floor);  // the storey's name for people (floor: its id)
     // Lane persona3a (K-04): the inputs differ from the model (the house changed after they were given): looked at.
-    std::string stale;
+    std::string stale;  // lane oneanswer1: enough with the model's values too, it is a note here (the inputs' own row below asks)
     for (const auto& d : row.value("input_differs", nlohmann::json::array())) stale += "\n" + d.get<std::string>();
+    if (!stale.empty()) stale = (status == "pass" ? "\n参考：入力がモデルと違います（モデルの値にしても足りる）：" : "\n入力がモデルと違います（形を変えた後、入れ直していない？）：") + stale;
     std::string rough;  // the 見付面積 against the model's rough estimate: said, not judged
     for (const auto& d : row.value("input_notes", nlohmann::json::array()))
-      rough += "\n参考：" + d.get<std::string>() + "（差が大きい：入力を確かめる。概算は粗いので、これだけでは要確認にしない）";
-    if (status == "pass")  // lane auditfix1 (審査 A-1)
-      if (const auto shorts = drawn ? windAreaShortfalls(document) : decltype(windAreaShortfalls(document)){};
-          std::any_of(shorts.begin(), shorts.end(), [&](const auto& s) { return s.floor == floor && s.direction == direction; })) {
-        std::string words;
-        for (const auto& s : shorts)
-          if (s.floor == floor && s.direction == direction) words += "\n" + s.text;
-        out.push_back({name + " " + directionName(direction) + "の壁量", "要確認", details + words + stale + rough, wallsOf(floor, direction), true});
-        continue;
-      }
-    if (!stale.empty() && status == "pass") {
-      out.push_back({name + " " + directionName(direction) + "の壁量", "要確認",
-                     details + "\n入力がモデルと違います（形を変えた後、入れ直していない？）：" + stale +
-                         "\n木造の壁量の窓で値を確かめて入れ直します（AI は structure_assist の suggested_wall_floors を見て set_wall_calculation）。" + rough,
-                     wallsOf(floor, direction), true});
-      continue;
-    }
+      rough += "\n参考：" + d.get<std::string>() + (status == "pass" ? "（差が大きい：入力を確かめる。モデルの値にしても足りる）" : "（差が大きい：入力を確かめる）");
     out.push_back({name + " " + directionName(direction) + "の壁量", stateOf(row), details + stale + rough, wallsOf(floor, direction),
                    status != "pass"});
   }
@@ -2465,10 +2468,17 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document, bool drawn)
     const std::string name = row.value("name", floor);
     std::string stale;  // lane codereview3: as the 壁量 row
     for (const auto& d : row.value("input_differs", nlohmann::json::array())) stale += "\n" + d.get<std::string>();
-    if (!stale.empty()) details += "\n入力がモデルと違います（形を変えた後、入れ直していない？）：" + stale;
-    const bool pass = status == "pass" && stale.empty();
-    out.push_back({name + " " + directionName(direction) + "の四分割", status == "pass" && !pass ? std::string("要確認") : stateOf(row),
-                   details.empty() ? "—" : details, wallsOf(floor, direction), !pass});
+    if (!stale.empty()) details += (status == "pass" ? "\n参考：入力がモデルと違います（モデルの値にしても満たす）：" : "\n入力がモデルと違います（形を変えた後、入れ直していない？）：") + stale;
+    out.push_back({name + " " + directionName(direction) + "の四分割", stateOf(row), details.empty() ? "—" : details, wallsOf(floor, direction), status != "pass"});
+  }
+  // Lane oneanswer1: the inputs that are not the model's (persona3a K-04), one row of their own: the rows above are judged with both.
+  if (const auto differs = report.value("model_differs", nlohmann::json::array()); !differs.empty()) {
+    std::string text;
+    for (const auto& d : differs) text += (text.empty() ? "" : "\n") + d.value("text", std::string());
+    out.push_back({"壁量の計算の入力とモデル", "要確認",
+                   "入力がモデルと違います（形を変えた後、入れ直していない？）：\n" + text +
+                       "\n木造の壁量の窓で値を確かめて入れ直します（AI は structure_assist の suggested_wall_floors を見て set_wall_calculation）。",
+                   {}, true});
   }
   // Lane loads: the lean-to's weight (下屋の重さ): the person's value and the sum from the model (令第84条), both shown;
   // when neither is there, what the sum is missing, and where to give it.
@@ -7469,7 +7479,7 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
 }
 
 namespace {
-std::vector<PermitCheck> permitChecksMade(const Document& document, int stage, bool drawn) {
+std::vector<PermitCheck> permitChecksMade(const Document& document, int stage) {
   static const char* const names[] = {"permit stage ?", "permit stage 1", "permit stage 2", "permit stage 3", "permit stage 4",
                                       "permit stage 5", "permit stage 6", "permit stage 7", "permit stage 8", "permit stage 9",
                                       "permit stage 10", "permit stage 11", "permit stage 12"};
@@ -7481,7 +7491,7 @@ std::vector<PermitCheck> permitChecksMade(const Document& document, int stage, b
     case 4: return permitRoomChecks(document);
     case 5: return permitStairChecks(document);
     case 6: return permitRoofChecks(document);
-    case 7: return permitBraceChecks(document, drawn);
+    case 7: return permitBraceChecks(document);
     case 8: return permitFoundationChecks(document);
     case 9: return permitEnergyChecks(document);
     case 10: return permitElevationChecks(document);
@@ -7494,11 +7504,11 @@ std::vector<PermitCheck> permitChecksMade(const Document& document, int stage, b
 
 // Lane permitspeed: kept with the document while it is the same (Document::kept): the rows of a stage do not change unless
 // the model does. Stage 12 reads the marks of stages 1-11 (人の確認): a mark given or taken makes it again, not the others.
-std::vector<PermitCheck> permitStageRows(const Document& document, int stage, bool drawn) {
+std::vector<PermitCheck> permitStageRows(const Document& document, int stage) {
   return document.kept<std::vector<PermitCheck>>(
-      "permit_stage_rows:" + std::to_string(stage) + (drawn || stage != 7 ? "" : ":undrawn"),
+      "permit_stage_rows:" + std::to_string(stage),
       [&] {
-        std::vector<PermitCheck> rows = permitChecksMade(document, stage, drawn);
+        std::vector<PermitCheck> rows = permitChecksMade(document, stage);
         // Lane persona4 (U-05): the screen's rows (the 工程 panel reads these) without the AI's tools: 「（AI では …）」.
         for (PermitCheck& r : rows) r.details = withoutToolHints(std::move(r.details));
         // Lane codereview3: here, for the screen, the counts of stages 11 and 12 and the marks too (permitChecks alone had it).
@@ -7553,12 +7563,12 @@ std::string readerWords(const Document& document, std::string s) {
   return frameNameOff(document)(std::move(s));
 }
 
-std::vector<PermitCheck> permitChecks(const Document& document, int stage, bool drawn) {
+std::vector<PermitCheck> permitChecks(const Document& document, int stage) {
   // Lane hlast (例題H の 3 回目の比べ 見2): the rows in the reader's words, as the paper (the app's own names, input keys
   // and a lone frame's name were left in the rows: 「Wall 8」「lean_to_cm_m2」「木造架構 1 1FL」).
   // Lane permitspeed: kept with the document as the stage's rows are (the marks ask for them on every refresh).
-  return document.kept<std::vector<PermitCheck>>("permit_checks:" + std::to_string(stage) + (drawn || stage != 7 ? "" : ":undrawn"), [&] {
-    std::vector<PermitCheck> rows = permitStageRows(document, stage, drawn);
+  return document.kept<std::vector<PermitCheck>>("permit_checks:" + std::to_string(stage), [&] {
+    std::vector<PermitCheck> rows = permitStageRows(document, stage);
     for (PermitCheck& r : rows) {
       r.item = readerWords(document, r.item);
       r.details = readerWords(document, r.details);
@@ -10317,6 +10327,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
                                             [&](const WindAreaShortfall& s) { return s.floor == id && s.direction == direction; });
         if (shortfall != shortfalls.end()) t.notes.push_back("要確認：" + shortfall->text);
+        else if (construction::wallRowModelShort(row))  // lane oneanswer1
+          t.notes.push_back(row.value("name", id) + " " + direction + " 方向：" + row.at("model_check").value("text", std::string()));
         // Lane reviewfix1 (review10 §2 の 13): the coefficient with two decimals where one does not say it (例題K: 30.3 here, 30.29
         // under the table), and said when the written numbers' product is not the written quantity.
         std::string coefficient = num(row, "earthquake_cm_m2", 1);
@@ -10350,12 +10362,13 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           num(floor, direction == "X" ? "wind_x_m2" : "wind_y_m2", 2), windCoefficient, cm(row, "wind_m"),
                           cm(row, "required_m"), cm(row, "existing_m"),
                           // lane persona3a (K-04): inputs that differ from the model are looked at, not 参考値内
-                          (row.contains("input_differs") || shortfall != shortfalls.end()) && row.value("status", std::string()) == "pass" ? std::string("要確認")
-                                                                                                         : state(row),
+                          // (lane oneanswer1: judged with the model's values by the one function; enough with both is enough)
+                          state(row),
                           // Lane drawlabels (D-28「理由が空欄」): what the 照合 is, when no reason was given.
-                          !reasons(row).empty()                              ? reasons(row)
-                          : shortfall != shortfalls.end()                    ? std::string(shortfall->toConfirm ? "見付面積を算定図の区画の和にすると要確認（表の下）"  // lane wallpart1
+                          shortfall != shortfalls.end()                      ? std::string(shortfall->toConfirm ? "見付面積を算定図の区画の和にすると要確認（表の下）"  // lane wallpart1
                                                                                                                 : "見付面積を算定図の区画の和にすると不足（表の下）")
+                          : construction::wallRowModelShort(row)             ? row.value("state_text", std::string("要確認")) + "（表の下）"
+                          : !reasons(row).empty()                            ? reasons(row)
                           : row.contains("uncounted_walls")                  ? std::string("数えていない壁を除いて足りる（表の下）")
                           : row.value("status", std::string()) == "pass"     ? std::string("存在壁量 ≧ 必要壁量（地震・風の大きい方）")
                           : row.value("status", std::string()) == "fail"     ? std::string("存在壁量が必要壁量に足りない")
@@ -10438,9 +10451,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
           t.rows.push_back({first ? row.value("name", std::string()) : "", first ? row.value("direction", std::string()) : "",
                             stripSideWord(document, row.value("direction", std::string()), side), num(s, "area_m2", 2), num(s, "required_m", 2),
                             num(s, "existing_m", 2), beside(s, "ratio", 1), first ? beside(row, "wall_ratio", 0.5) : "",
-                            !first ? std::string()
-                            : row.contains("input_differs") && row.value("status", std::string()) == "pass" ? std::string("要確認")  // lane codereview3
-                                                                                                            : state(row),
+                            !first ? std::string() : state(row),  // (lane oneanswer1)
                             (first ? row.value("basis", std::string()) + (row.contains("uncounted_walls") ? "（数えていない壁を除いて：表の下）" : "") + (reasons(row).empty() ? "" : "／" + reasons(row)) : std::string()) +
                                 (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis")  // docs/467 §5
                                      ? (first ? "／" : "") + firstLine(s.value("lw_basis", std::string()))
@@ -11599,8 +11610,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // 特定木造建築物), the calculation notes as the designer's (SubmissionSet.h). Other sets: as they are.
   const SubmissionRules submission(document);
   const bool submitting = given.purpose == "submit";
+  std::vector<std::string> sentencesOut;  // lane oneanswer1: what the last asSubmitted took out (kept with the view or the table)
   const auto submitted = [&](const std::string& t) {
-    return withoutLeftOutDetails(asSubmittedCalculation(submission.timber().applies() ? withoutFramingSheets(t) : t), submission);
+    return withoutLeftOutDetails(asSubmittedCalculation(submission.timber().applies() ? withoutFramingSheets(t) : t, sentencesOut), submission);
   };
   // Lane drawreview5: the notes and the cells also say when a sheet they name is only in the kept set (not a drawing's own
   // words: a longer one would not keep its place).
@@ -11610,6 +11622,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   };
   const auto asSubmitted = [&](auto& thing) {
     if (!submitting) return;
+    sentencesOut = thing.leftOutWords;
     if constexpr (std::is_same_v<std::decay_t<decltype(thing)>, draw::Table>) {
       // Lane sheets3 (製図レビュー3 N-13): the application set lists what is used: a type registered and not used yet (種類の
       // 表, count 0) is not a row of it (it stays on the kept set and the screen).
@@ -11639,6 +11652,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (i.kind == draw::Item::Kind::Text) i.text = submitted(i.text);
       for (auto& m : thing.bracingMarks) m.text = submitted(m.text);
     }
+    thing.leftOutWords = std::move(sentencesOut);
+    sentencesOut.clear();
   };
   // Lane sheets3 (製図レビュー3 S-4): in the whole and the kept sets (purpose all・keep) of a 特定木造建築物, a sheet marked 提出
   // does not point at the framing plans marked 保存のみ either (it goes to the application without them): the same sentences
@@ -12642,6 +12657,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // Lane submitset (SubmissionSet.h): the sheets not attached to the 確認申請 marked, and left out of the application set.
   if (!validDrawingSetPurpose(spec.purpose)) return R::failure("出す範囲（purpose）は all・submit・keep・construction のどれかです");
   std::vector<std::string> leftOut;
+  std::vector<DrawingSet::LeftOutSheet> leftOutSheets;  // lane oneanswer1
   std::vector<std::string> framingSheets;  // lane drawreview5: by name, for the list's note
   for (Planned& p : planned) {
     const SheetUse use = submission.use(p.name);
@@ -12665,6 +12681,18 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         continue;
       }
       leftOut.push_back(p.name);
+      {  // lane oneanswer1: for the control sheet: what the rows of a table of checks left out came to
+        DrawingSet::LeftOutSheet one{p.name, p.keepBasis, {}};
+        if (p.table)
+          for (const char* state : {"不足", "規定外", "超える", "要確認", "未評価", "未判定", "未入力"}) {
+            int rows = 0;
+            for (const auto& row : p.table->rows)
+              rows += std::any_of(row.begin(), row.end(), [&](const std::string& cell) { return cell.rfind(state, 0) == 0; });
+            if (rows > 0) one.found += (one.found.empty() ? "" : "・") + std::string(state) + " " + std::to_string(rows) + " 行";
+          }
+        if (p.table && one.found.empty()) one.found = std::to_string(p.table->rows.size()) + " 行（要確認・未評価の行は無い）";
+        leftOutSheets.push_back(std::move(one));
+      }
       for (draw::Table& t : p.beside)
         if (!marksOnly(t) && std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.title; }))
           kept.push_back(Planned{t.title, std::nullopt, std::move(t), {}});
@@ -13067,6 +13095,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   laps("the rest of the views");
   DrawingSet out;
   out.purpose = spec.purpose;  // lane ceiling1
+  out.leftOutSheets = leftOutSheets;  // lane oneanswer1
   out.windAreas = windAreas;  // lane draw6
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> names;
@@ -13941,6 +13970,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     DrawingSet merged;
     merged.notes = out.notes;
     merged.purpose = out.purpose;  // lane ceiling1
+    merged.leftOutSheets = out.leftOutSheets;  // lane oneanswer1
     merged.windAreas = out.windAreas;  // lane draw6
     std::size_t single = 0;
     std::vector<bool> singleTable;

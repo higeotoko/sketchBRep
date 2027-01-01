@@ -34,6 +34,13 @@
 
 namespace sbr::draw {
 namespace {
+// Lane oneanswer1: the sentences left out of the application set's copy, each once.
+void addLeftOut(std::vector<std::string>& to, const std::vector<std::string>& more) {
+  for (const std::string& w : more)
+    if (std::find(to.begin(), to.end(), w) == to.end()) to.push_back(w);
+}
+}  // namespace
+namespace {
 
 struct Paper {
   const char* name;
@@ -4705,6 +4712,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   if (crowded) sheet.notes.push_back("部材符号が混み合っています。縮尺・タグ・符号の表示を調整します");
   sheet.scale = s;
   sheet.notToScale = view.notToScale, sheet.secondScale = view.secondScale;  // lane sheets3 (N-8), partshape1
+  sheet.leftOutWords = view.leftOutWords;  // lane oneanswer1
   for (const Paper& p : kPapers) {
     if (spec.paper != "auto" && spec.paper != p.name) continue;
     double x0, y0, x1, y1;
@@ -4890,6 +4898,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       items.push_back(text(Pen::Text, P(noteX, noteY + 5),
                            view.spec.pilePlan ? "杭の支持力・杭頭の接合は未照査（杭の仕様表）" : "基礎形状の有無・寸法は別途確認", 2.5, 0, 0));
   }
+  if (framing && !view.symbols.count("foundation_pile") && spec.forSubmission && !spec.compactDiagram)  // lane oneanswer1: the stamp left off
+    addLeftOut(sheet.leftOutWords, {"概略検討用／断面・接合未照査"});
   finishWords(items, title, "note", spec, s);  // lane f6
   sheet.items = std::move(items);
   return sheet;
@@ -5112,6 +5122,7 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
   // The paper: the smallest that holds it inside the frame, above the title block.
   Sheet sheet;
   sheet.scale = s;
+  for (const Table& t : given) addLeftOut(sheet.leftOutWords, t.leftOutWords);  // lane oneanswer1
   const Paper* paper = nullptr;
   auto area = [&](const Paper& p, double& x0, double& y0, double& x1, double& y1) {
     x0 = spec.frame ? kLeftMargin : kMargin;
@@ -5273,7 +5284,7 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
       }
       pages.push_back(std::move(page));
     }
-  for (Table& page : pages) page.title = table.title;
+  for (Table& page : pages) page.title = table.title, page.leftOutWords = given.leftOutWords;
   // docs/lanes/smallfix.md: the notes on the last page, wrapped for that page's own grid (as fitting it again wraps them).
   pages.back().notes = given.notes;
   pages.back() = withWrappedNotes(pages.back(), std::min(250.0, availW), availW);
@@ -5510,6 +5521,7 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& sp
   sheet.scale = s;
   for (const Sheet& d : drawings)
     for (const std::string& n : d.notes) sheet.notes.push_back(n);
+  for (const Sheet& d : drawings) addLeftOut(sheet.leftOutWords, d.leftOutWords);  // lane oneanswer1
   const Paper* paper = nullptr;
   Placement placed;
   for (const Paper& p : kPapers) {
@@ -5673,6 +5685,8 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   Sheet sheet;
   sheet.scale = s;
   sheet.notToScale = view.notToScale, sheet.secondScale = view.secondScale;  // lane sheets3 (N-8), partshape1
+  sheet.leftOutWords = drawn->leftOutWords;  // lane oneanswer1
+  for (const Table& t : tables) addLeftOut(sheet.leftOutWords, t.leftOutWords);
   for (const std::string& n : drawn->notes) sheet.notes.push_back(n);
   const Paper* paper = nullptr;
   bool below = false;

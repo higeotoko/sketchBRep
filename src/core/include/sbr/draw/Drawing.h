@@ -317,6 +317,8 @@ struct Table {
   // Lane sectab (例題H の 2 回目の比べ 申5): the leading columns that name a row (a 区分 and its 事項), written again on each
   // page when the columns are split over pages (only the first was: a page of 「150 mm」 under its 区分 did not say what).
   std::size_t keyColumns = 1;
+  // Lane oneanswer1: the sentences taken out of the application set's copy (asSubmittedCalculation), for the control sheet.
+  std::vector<std::string> leftOutWords = {};
 };
 
 struct View {
@@ -478,6 +480,7 @@ struct View {
   bool notToScale = false;
   // Lane partshape1: a part of it is drawn larger beside the whole, at this scale (5: 1:5): said with the drawing's own. 0: none.
   double secondScale = 0.0;
+  std::vector<std::string> leftOutWords = {};  // lane oneanswer1: as Table's
 };
 
 // The view of the visible model. Heavy for large models (hidden lines):
@@ -600,6 +603,7 @@ struct Sheet {
   std::map<std::string, double> symbolSizes;  // lane symscale: as the view's
   bool notToScale = false;         // lane sheets3 (N-8): as the view's (the list's 縮尺 「縮尺なし」)
   double secondScale = 0.0;        // lane partshape1: as the view's
+  std::vector<std::string> leftOutWords = {};  // lane oneanswer1: as the view's and its tables'
 };
 
 // The table on the smallest paper A4..A1 that holds it (or the paper asked for), in the frame

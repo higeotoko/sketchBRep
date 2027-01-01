@@ -26,6 +26,13 @@ std::string wallQuantityCsv(const std::string& report);
 // of its reasons. A 四分割 row only these walls keep open: to_confirm.
 // wallRowState: 要確認 for a to_confirm row, else the word given for its status. carryLeftOut: the keys above from a row to a
 // shorter copy of it. leftOutNote: the walls left out of a storey, for its sheet ("" without one).
+// Lane oneanswer1 (docs/lanes/oneanswer1.md): checkWallQuantity is the one judgement every window, paper, stage and answer reads. A row
+// (and a 四分割 row) enough with the values given and not with the model's (見付面積, 床面積, plan, height, weights, Lw) is
+// "not_evaluated" with to_confirm true, model_short true, model_check {required_m, existing_m, shortage_m, differs: [{key, given, model,
+// text}], text} and short_text; the values given and required_m stay. Enough with both: "pass", the difference in
+// input_notes / input_differs. wallRowNeeded: the larger of required_m and the model's (nullopt: neither known).
+bool wallRowModelShort(const nlohmann::json& row);
+std::optional<double> wallRowNeeded(const nlohmann::json& row);
 bool wallRowToConfirm(const nlohmann::json& row);
 std::string wallRowState(const nlohmann::json& row, const char* pass, const char* fail, const char* open = "未評価");
 void carryLeftOut(const nlohmann::json& from, nlohmann::json& to);

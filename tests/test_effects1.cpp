@@ -110,7 +110,7 @@ TEST_F(Effects1, OnlyWhenAskedAndTheSameAsTheChecks) {
   const auto rows = [&] {
     std::map<std::string, std::string> out;
     for (int s = 1; s <= 9; ++s)
-      for (const auto& c : permitChecks(m.document(), s, false)) out[std::to_string(s) + "|" + c.item] = c.state;
+      for (const auto& c : permitChecks(m.document(), s)) out[std::to_string(s) + "|" + c.item] = c.state;
     return out;
   };
   before = rows();
@@ -119,7 +119,7 @@ TEST_F(Effects1, OnlyWhenAskedAndTheSameAsTheChecks) {
   ASSERT_TRUE(answer.contains("effects")) << answer.dump().substr(0, 600);
   const json& e = answer.at("effects");
   EXPECT_EQ(e.at("level"), "quick");
-  EXPECT_GE(e.at("not_looked_at").size(), 3u);
+  EXPECT_GE(e.at("not_looked_at").size(), 2u);
   EXPECT_GE(e.at("counts").at("added").get<int>() + e.at("counts").at("changed").get<int>(), 1) << e.dump(1);
   // every row it names is so in the checks now, and was so before
   const auto now = rows();

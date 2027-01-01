@@ -1086,54 +1086,22 @@ std::vector<WindAreaShortfall> windAreaShortfalls(const Document& document) {
     if (!made) return out;
     const json report = json::parse(*made, nullptr, false);
     if (!report.is_object()) return out;
-    const json inputs = report.value("inputs", json::object());
-    if (!inputs.contains("wind_coefficient_cm_m2") || !inputs.at("wind_coefficient_cm_m2").is_number()) return out;
-    const double coefficient = inputs.at("wind_coefficient_cm_m2").get<double>();
-    const auto value = [](const json& row, const char* key) {
-      return row.contains(key) && row.at(key).is_number() ? std::optional<double>(row.at(key).get<double>()) : std::nullopt;
-    };
-    std::vector<json> passed;
-    for (const auto& row : report.value("rows", json::array()))
-      if (row.value("status", std::string()) == "pass" && value(row, "existing_m")) passed.push_back(row);
-    if (passed.empty()) return out;
-    const auto shortOf = [&](const std::vector<WindAreaDrawing>& drawings) {
-    out.clear();
-    for (const json& row : passed) {
-      const std::string name = row.value("name", std::string()), direction = row.value("direction", std::string());
-      for (const WindAreaDrawing& d : drawings) {
-        if (d.direction != direction) continue;
-        for (const WindAreaStorey& s : d.storeys) {
-          if (s.name != name || !s.usedM2 || std::llround(s.partsM2 * 100) <= std::llround(*s.usedM2 * 100)) continue;
-          WindAreaShortfall w;
-          w.floor = row.at("floor").is_string() ? row.at("floor").get<std::string>() : row.at("floor").dump();
-          w.storey = name;
-          w.direction = direction;
-          w.usedM2 = *s.usedM2;
-          w.partsM2 = s.partsM2;
-          w.existingM = *value(row, "existing_m");
-          w.requiredM = std::max(value(row, "earthquake_m").value_or(0.0), std::round(s.partsM2 * 100) / 100 * coefficient / 100);
-          if (w.existingM + 1e-10 >= w.requiredM) continue;
-          char text[640];
-          std::snprintf(text, sizeof text,
-                        "%s %s 方向：見付面積の入力 %.2f m² が算定図の区画の和 %.2f m² より小さい。区画の和では必要壁量 %.0f cm に対し"
-                        "存在壁量 %.0f cm で不足（令第46条第4項）",
-                        name.c_str(), direction.c_str(), w.usedM2, w.partsM2, std::ceil(w.requiredM * 100 - 1e-6), std::floor(w.existingM * 100 + 1e-6));
-          w.text = text;
-          if (row.contains("walls_left_out")) {  // lane wallpart1 (docs/406 その 33): not told short without a wall that may count
-            w.toConfirm = true;
-            if (const auto at = w.text.find(" cm で不足（"); at != std::string::npos)
-              w.text.replace(at, std::string(" cm で不足（").size(),
-                             " cm（数えていない壁 " + std::to_string(row.at("walls_left_out").size()) + " 枚を除く）で、要確認（");
-          }
-          out.push_back(std::move(w));
-        }
-      }
+    // Lane oneanswer1: judged by checkWallQuantity itself (model_check.wind: short by the 見付面積 alone); no elevation is drawn for it.
+    for (const json& row : report.value("rows", json::array())) {
+      const json wind = row.value("model_check", json::object()).value("wind", json());
+      if (!wind.is_object()) continue;
+      WindAreaShortfall w;
+      w.floor = row.at("floor").is_string() ? row.at("floor").get<std::string>() : row.at("floor").dump();
+      w.storey = row.value("name", w.floor);
+      w.direction = row.value("direction", std::string());
+      w.usedM2 = wind.at("used_m2").get<double>();
+      w.partsM2 = wind.at("parts_m2").get<double>();
+      w.existingM = wind.at("existing_m").get<double>();
+      w.requiredM = wind.at("required_m").get<double>();
+      w.text = wind.at("text").get<std::string>();
+      w.toConfirm = row.contains("walls_left_out");  // lane wallpart1 (docs/406 その 33): not told short without a wall that may count
+      out.push_back(std::move(w));
     }
-    };
-    // Lane drawspeed1: by the areas alone; the two elevations are drawn (most of the check's time) only when a storey is short
-    // by them: the drawing is what the words point to, and with no elevation to be had nothing is told of it.
-    shortOf(windAreas(document, 100.0, true));
-    if (!out.empty()) shortOf(windAreaDrawings(document));
     return out;
   });
 }

@@ -171,7 +171,7 @@ std::vector<Demand> demandsOf(const doc::Document& d, const json& quantity, doub
     q.floor = floor, q.name = r.value("name", floor), q.direction = r.value("direction", std::string("X"));
     q.storey = static_cast<int>(std::find(floors.begin(), floors.end(), floor) - floors.begin()) + 1;  // from the lowest up
     if (!storeys.empty() && !storeys.count(q.storey)) continue;
-    const auto need = numberIn(r, "required_m");
+    const auto need = wallRowNeeded(r);  // lane oneanswer1: with the model's values too
     const auto have = numberIn(r, "existing_m") ? numberIn(r, "existing_m") : numberIn(r, "known_existing_m");
     if (!need) {
       why.push_back({{"floor", q.name}, {"direction", q.direction}, {"reasons", r.value("reasons", json::array())}});
@@ -192,7 +192,11 @@ std::vector<Demand> demandsOf(const doc::Document& d, const json& quantity, doub
         lo = std::min(lo, side.across[0]), hi = std::max(hi, side.across[1]);
         side.word = stripSideWord(d, q.direction, s.value("side", std::string()));
         side.have = numberIn(s, "existing_m").value_or(0.0);
-        if (const auto n = numberIn(s, "required_m")) side.need = *n * margin;
+        auto n = numberIn(s, "required_m");
+        for (const json& own : b.value("model_check", json::object()).value("strips", json::array()))  // lane oneanswer1
+          if (own.value("side", std::string()) == s.value("side", std::string()))
+            if (const auto more = numberIn(own, "required_m"); n && more) n = std::max(*n, *more);
+        if (n) side.need = *n * margin;
         else if (perArea && numberIn(s, "area_m2")) side.need = *numberIn(s, "area_m2") * *perArea / 100 * margin, side.assumed = true;  // the storey's own: never less than a 下屋's
         if (!b.contains("exempt") || !b.at("exempt").is_boolean() || !b.at("exempt").get<bool>()) q.sides.push_back(side);
       }
@@ -259,6 +263,7 @@ void fill(Demand& q, std::vector<Bay>& bays, const std::vector<Kind>& outer, con
 // The four-part method's row as a yes or no: its own status, else (the walls' input not marked complete yet, which leaves every row
 // 未評価 though the layout is all there will be) its side parts' figures. nullopt: they cannot be read.
 std::optional<bool> balanced(const json& r) {
+  if (wallRowModelShort(r)) return false;  // lane oneanswer1
   const std::string status = r.value("status", std::string());
   if (status == "pass") return true;
   if (status == "fail") return false;
@@ -294,7 +299,7 @@ json shortOf(const doc::Document& d, const json& quantity, const json& taken, co
   for (const json& r : quantity.value("rows", json::array())) {
     const std::string floor = r.value("floor", std::string());
     if (std::find(floors.begin(), floors.end(), floor) == floors.end()) floors.push_back(floor);
-    const auto need = numberIn(r, "required_m"), have = existingOf(r);
+    const auto need = wallRowNeeded(r), have = existingOf(r);
     if (need && have && *have < *need - 1e-9)
       add(r, r.value("name", floor) + " " + r.value("direction", std::string()) + " 方向の壁量：存在 " + two(*have) + " m ＜ 必要 " + two(*need) + " m（あと " + two(*need - *have) + " m）", {});
   }
@@ -320,6 +325,8 @@ json rowsOf(const json& quantity) {
     json row = {{"floor", r.value("name", r.value("floor", std::string()))}, {"direction", r.value("direction", json())}, {"required_m", r.value("required_m", json())},
                 {"existing_m", existingOf(r) ? json(*existingOf(r)) : json()}, {"status", r.value("status", json())}};
     if (r.value("status", std::string()) == "not_evaluated") row["reasons"] = r.value("reasons", json::array());
+    for (const char* key : {"to_confirm", "state_text", "model_short"})  // lane oneanswer1
+      if (r.contains(key)) row[key] = r.at(key);
     for (const json& q : quantity.value("quarter_balance", json::array())) {
       if (q.value("floor", json()) != r.value("floor", json()) || q.value("direction", json()) != r.value("direction", json())) continue;
       json ratios = json::array();
@@ -517,7 +524,7 @@ json layoutBearingWalls(doc::Modeler& m, const json& a, const std::function<void
     for (const Demand& q : demands)
       for (const json& r : after.value("rows", json::array())) {
         if (r.value("floor", std::string()) != q.floor || r.value("direction", std::string()) != q.direction) continue;
-        const auto need = numberIn(r, "required_m"), have = existingOf(r);
+        const auto need = wallRowNeeded(r), have = existingOf(r);
         if (need && have && *have < *need * margin - 1e-6)
           under.push_back(q.name + " " + q.direction + " 方向：存在 " + two(*have) + " m は、必要 " + two(*need) + " m の " + two(margin) + " 倍 " + two(*need * margin) + " m に届きません");
       }

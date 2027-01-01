@@ -15,6 +15,7 @@
 
 #include <gp.hxx>
 
+#include "sbr/ConstructionWall.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 
@@ -51,6 +52,22 @@ struct Fix2 : testing::Test {
   static json wall(std::string id, std::string floor, std::string direction, json start, json end, double h = 2700) {
     return {{"id", id}, {"floor", floor}, {"direction", direction}, {"spec", "brace_45x90"}, {"start", start},
             {"end", end}, {"height_mm", h}, {"verified", true}};
+  }
+  // Lane oneanswer1: the 見付面積 the model's own (one left behind is 要確認), and the walls there so strong (a table of the test's
+  // own) that the 1st storey's Y is 2.5 m short of it, the rest enough.
+  void modelWind() {
+    json in = json::parse(m.document().settings().wallCalculation);
+    const json own = ok("structure_assist").at("suggested_wall_floors");
+    for (std::size_t i = 0; i < 2; ++i)
+      for (const char* key : {"wind_x_m2", "wind_y_m2"}) in["floors"][i][key] = own.at(i).at(key);
+    const double need = own.at(0).at("wind_y_m2").get<double>() * 0.5;
+    json t = json::parse(construction::wallTables());
+    t["version"] = "oneanswer1-test-v1", t["normative"] = "user", t["source"]["name"] = "計算テストの独自表（実の資料ではない）";
+    t["entries"]["strong"] = {{"name", "壁（計算テスト）"}, {"ratio", 7.0}, {"brace", false}, {"conditions", "計算テスト"}};
+    t["entries"]["short"] = {{"name", "壁（計算テスト）"}, {"ratio", (need - 2.5) / 1.82}, {"brace", false}, {"conditions", "計算テスト"}};
+    for (json& w : in["walls"]) w["spec"] = w.at("id") == "c" || w.at("id") == "d" ? "short" : "strong";
+    in["table_snapshot"] = t;
+    ok("set_wall_calculation", {{"inputs", in}});
   }
   // A 6 x 4 bays two-storey frame with braces at the four outer corners of each storey and walls drawn: the outline
   // of the first storey (a window in the south wall between X3 and X4), an interior wall on X4 (x = 3M), and the
@@ -170,6 +187,7 @@ TEST_F(Fix2, ProposalsAreCountedFromTheRowsInAFewSeconds) {
 // Several bearing walls in one step, the frame made again once: preview on a copy, apply as one undo step.
 TEST_F(Fix2, SeveralBearingWallsGoInTogether) {
   house(45, 15);
+  modelWind();
   const json walls = {{{"wall", interior}, {"from", "X4/Y1"}, {"to", "X4/Y2"}, {"kind", "brace_45x90"}, {"verified", true}},
                       {{"wall", interior}, {"from", "X4/Y4"}, {"to", "X4/Y5"}, {"kind", "brace_45x90"}, {"verified", true}}};
   const json preview = ok("add_bearing_walls", {{"walls", walls}, {"on_modified", "preserve"}});
@@ -189,6 +207,7 @@ TEST_F(Fix2, SeveralBearingWallsGoInTogether) {
 // Apply of a set: the walls together, the NG count after from the model.
 TEST_F(Fix2, ASetIsAppliedWithTheFrameMadeAgainOnce) {
   house(45, 15);
+  modelWind();
   const json p = ok("propose_structure_fixes");
   std::string ng;
   for (const auto& n : p.at("ngs"))

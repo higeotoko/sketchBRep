@@ -47,9 +47,9 @@ void shortWallQuantity(json& r, json& left) {
   if (r.contains("rows"))
     r["rows"] = onlyEach(r["rows"], {"floor", "name", "direction", "status", "existing_m", "semi_m", "required_m", "earthquake_m",
                                      "wind_m", "earthquake_cm_m2", "lw_route", "reasons", "missing", "uncounted_walls",
-                                     "to_confirm", "shortage_m", "state_text", "walls_left_out"});  // lane wallpart1
+                                     "to_confirm", "shortage_m", "state_text", "walls_left_out", "model_short", "model_check"});  // lane wallpart1
   for (const char* key : {"quarter_balance", "quarter"})
-    if (r.contains(key)) r[key] = onlyEach(r[key], {"floor", "name", "direction", "status", "wall_ratio", "basis", "reasons", "uncounted_walls", "to_confirm"});
+    if (r.contains(key)) r[key] = onlyEach(r[key], {"floor", "name", "direction", "status", "wall_ratio", "basis", "reasons", "uncounted_walls", "to_confirm", "state_text", "model_short"});
   left.push_back("rows[].lw_basis / seismic_weight");
   left.push_back("quarter_balance[].strips");
 }
@@ -726,9 +726,11 @@ const json& workOrder() {
 {"title": "点検", "commands": ["permit_checks", "check_structure", "check_frame", "check_drawing_set"],
  "how": ["permit_checks {} の残りを、command の命令で埋める。",
          "check_drawing_set {purpose: \"submit\"} と {purpose: \"construction\"}。errors 0 を確かめ、warnings の text を読む。1 回 1 分ほどかかる。"]},
-{"title": "申請図と実施図を出す", "commands": ["render_drawing_set", "export_drawing_set", "drawing_choices", "set_drawing_choices", "save"],
+)JSON"  // (a literal of 16 KB at most)
+      R"JSON({"title": "申請図と実施図を出す", "commands": ["render_drawing_set", "export_drawing_set", "drawing_choices", "set_drawing_choices", "save"],
  "how": ["render_drawing_set {purpose} が全部の紙の PNG と 1 冊の PDF。次に呼ぶと同じ場所に上書きされる。申請図 submit と実施図 construction は 1 つずつ出して取っておく。",
          "export_drawing_set {folder, purpose} が 1 枚ずつの DXF。folder は先に作っておく（無いフォルダは断られる）。",
+         "申請図 submit には、出さない控え「アプリが照らしていない物の一覧」が別のファイルで付く（答えの control_sheet）。人に渡し、確かめた印を付けてもらう。",
          "申請書の未記入（form_fields_missing）が残る間、申請図には「未完」の印が付く。人が書く欄なので、値を作らない。"]}
 ])JSON");
   return steps;

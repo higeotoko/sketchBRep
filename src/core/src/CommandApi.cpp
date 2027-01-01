@@ -143,6 +143,7 @@
 
 #include "sbr/doc/ChangeSummary.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
+#include "sbr/doc/SubmissionControl.h"
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include "sbr/doc/SitePassage.h"  // lane refcompare1
 #include "sbr/doc/SiteMarkers.h"  // lane refcompare2
@@ -10293,6 +10294,10 @@ const std::vector<CommandDef>& commands() {
        "side parts are over 1 without it. Lane wallpart1: short without it is not_evaluated with to_confirm:true (要確認, not told short), "
        "shortage_m and state_text; walls_left_out {id, place, spec, reasons, text} names each such wall, and column_n_values leaves the "
        "columns at it not_evaluated. "
+       "Lane oneanswer1: the values given (wind areas, floor areas, plan, height_m, weights, Lw) are also judged with the model's own: a row enough with the given "
+       "and not with the model's is not_evaluated with to_confirm and model_short true (要確認), state_text, and model_check {required_m, existing_m, shortage_m, "
+       "differs [{key, given, model, text}]}; required_m and the inputs stay as given. Enough with both: pass, the difference in input_notes / input_differs. "
+       "Every window, sheet, stage and check says this one answer. "
        "Lane wallmove1: a wall whose drawn wall was moved, deleted, made shorter or given an opening is not counted: walls_off "
        "{id, kind no_wall|opening, floor, direction, place, text} (left out when there is none). Tell it; fit_bearing_walls puts it "
        "right when the person says so. "
@@ -11630,6 +11635,7 @@ const std::vector<CommandDef>& commands() {
        "panel_off_timber (warning, lane outerface1: check_wall_quantity's panel_contact_notices), "
        "braces_one_way (warning, lane gable1: check_wall_quantity's brace_notices), "
        "wind_area_short (error, lane auditfix1: the same where the parts' sum turns an enough wall quantity short), "
+       "wall_model_short (error, lane oneanswer1: a wall quantity or 四分割 enough by the values given and not by the model's), "
        "member_in_opening (error, 'model', lane auditfix1: columns or braces running through a door or a window; the wall of "
        "such a brace is not counted by check_wall_quantity), "
        "pipe_material_differs (warning, lane tablefix: the pipes' materials of the structural specs, on the 仕様表, against the rows "
@@ -12138,7 +12144,9 @@ const std::vector<CommandDef>& commands() {
        "eaves, verges, falls and pitches, overhangs, the outer walls' lines) when the model has a roof; numbered 意匠 A-, 構造 S-, 設備 "
        "M-). With submit the words still 未入力 / "
        "要確認 are counted ('unfinished', 'unfinished_sheets'; the cover and the list say 未完), and 'stop_when_unfinished' true "
-       "writes nothing then (default false: written, told). Files that are there are not replaced: "
+       "writes nothing then (default false: written, told). Lane oneanswer1: with submit one sheet more is written beside the set, NOT to be submitted: "
+       "控え-1_<prefix>アプリが照らしていない物の一覧 (the disclaimers left out of the sheets, the check tables and plans left out of the set, the checks not evaluated, "
+       "with a box for the designer's mark); 'control_sheet' {files, rows [{kind, what, where, found}], text}: tell the person it is there. Files that are there are not replaced: "
        "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets and a picture of each: render_drawing_set, into the app's own folder; saving a PDF where the person likes is the app's File menu.) 'format' layout (docs/185): "
        "one LayOut document '<prefix>drawings.layout' in 'folder', a page per sheet named by its number and name "
        "(needs the LayOut part of the SketchUp SDK). 'height_evidence': true adds the height limits' section and tables (高さ制限の"
@@ -12204,6 +12212,26 @@ const std::vector<CommandDef>& commands() {
            for (const auto& s : set.unfinishedSheets) where += (where.empty() ? "" : "／") + s;
            throw ApiError(doc::unfinishedKinds(set.outside > 0) + "が " + std::to_string(set.unfinished) + " か所残っているので書き出しません（何も書いていません）：" + where);
          }
+         // Lane oneanswer1 (SubmissionControl.h): what the app did not check, beside the application set, never one of its sheets.
+         std::optional<doc::SubmissionControl> control;
+         std::vector<std::filesystem::path> controlFiles;
+         if (spec.purpose == "submit") {
+           control = must(doc::submissionControl(m.document(), set, spec));
+           for (std::size_t i = 0; i < (format == "layout" ? 1 : control->sheets.size()); ++i) {
+             std::string name = (format == "layout" ? std::string("控え") : control->numbers[i]) + "_" + spec.prefix + doc::kSubmissionControlTitle + "." + format;
+             for (char& c : name)
+               if (std::string("\\/:*?\"<>|").find(c) != std::string::npos) c = '_';
+             controlFiles.push_back(folder / std::filesystem::u8path(name));
+             if (std::filesystem::exists(controlFiles.back(), error))
+               throw ApiError("'" + controlFiles.back().filename().u8string() + "' is there already (nothing was written)");
+           }
+         }
+         const auto controlAnswer = [&] {
+           json files = json::array(), rows = json::array();
+           for (const auto& f : controlFiles) files.push_back(f.u8string());
+           for (const auto& r : control->rows) rows.push_back({{"kind", r.kind}, {"what", r.what}, {"where", r.where}, {"found", r.found}});
+           return json{{"files", files}, {"rows", rows}, {"text", doc::submissionControlLine(*control, controlFiles.front().filename().u8string())}};
+         };
          if (format == "layout") {
            const std::filesystem::path& file = layoutFile;
            if (std::filesystem::exists(file, error)) throw ApiError("'" + file.filename().u8string() + "' is there already (nothing was written)");
@@ -12214,8 +12242,13 @@ const std::vector<CommandDef>& commands() {
              pages.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"paper", set.sheets[i].paper}});
            }
            must(draw::writeLayout(set.sheets, names, file.u8string()));
-           return json{{"path", file.u8string()}, {"pages", pages}, {"notes", set.notes}, {"unfinished", set.unfinished},
-                       {"unfinished_sheets", set.unfinishedSheets}};
+           json done = {{"path", file.u8string()}, {"pages", pages}, {"notes", set.notes}, {"unfinished", set.unfinished},
+                        {"unfinished_sheets", set.unfinishedSheets}};
+           if (control) {
+             must(draw::writeLayout(control->sheets, control->names, controlFiles.front().u8string()));
+             done["control_sheet"] = controlAnswer();
+           }
+           return done;
          }
          std::vector<std::filesystem::path> paths;
          for (std::size_t i = 0; i < set.sheets.size(); ++i) {
@@ -12236,7 +12269,13 @@ const std::vector<CommandDef>& commands() {
          std::string missing;
          for (const std::string& c : draw::charactersNotWritten(set.sheets)) missing += c;
          if (!missing.empty()) notes.push_back("DXF・JWW に字の符号が無いため「〓」と書いた字：" + missing + "（PDF には出ます）");
-         return json{{"sheets", files}, {"notes", notes}, {"unfinished", set.unfinished}, {"unfinished_sheets", set.unfinishedSheets}};
+         json done = {{"sheets", files}, {"notes", notes}, {"unfinished", set.unfinished}, {"unfinished_sheets", set.unfinishedSheets}};
+         if (control) {
+           for (std::size_t i = 0; i < control->sheets.size(); ++i)
+             must(format == "jww" ? draw::writeJww(control->sheets[i], controlFiles[i].u8string()) : draw::writeDxf(control->sheets[i], controlFiles[i].u8string()));
+           done["control_sheet"] = controlAnswer();
+         }
+         return done;
        }},
       {"import_dae",
        "Import a COLLADA (.dae) file (e.g. exported from SketchUp Pro): each mesh an object, triangles joined "
@@ -13525,7 +13564,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "app's own under the temporary folder (emptied each time). Returns the paths, each sheet's number, name, "
        "paper and notes (e.g. does not fit), and the set's notes. 'sheet' (a number such as A-15, the 1-based "
        "index, or the drawing's name such as 断熱範囲図（1FL）) also returns that sheet's picture; with 'texts': true, "
-       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan', 'combine_views' and 'purpose' (all / submit / keep / construction) as in export_drawing_set; so is 'height_evidence' (the height limits' section and tables added to the set). With a vicinity "
+       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan', 'combine_views' and 'purpose' (all / submit / keep / construction) as in export_drawing_set; so is the control sheet of a submit set (lane oneanswer1: 'control_sheet' {files, rows, text}, a PDF of its own beside the set, not to be submitted: tell the person); so is 'height_evidence' (the height limits' section and tables added to the set). With a vicinity "
        "map set, its tiles come from 国土地理院 (cache, else fetched), as the File menu does.",
        R"({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]},
            "texts": {"type": "boolean"}, "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"},

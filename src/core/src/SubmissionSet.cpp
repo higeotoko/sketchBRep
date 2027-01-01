@@ -337,7 +337,7 @@ std::string withoutProgramPlaces(std::string text) {
   }
   return text;
 }
-std::string withoutAsides(const std::string& input);
+std::string withoutAsides(const std::string& input, std::vector<std::string>* leftOut = nullptr);
 }  // namespace
 
 std::string asSubmittedCalculation(const std::string& input) {
@@ -345,8 +345,16 @@ std::string asSubmittedCalculation(const std::string& input) {
   return withoutProgramPlaces(withoutAsides(input));
 }
 
+std::string asSubmittedCalculation(const std::string& input, std::vector<std::string>& leftOut) {  // lane oneanswer1
+  if (input.rfind("併用の壁の入れ方：", 0) == 0) return {};
+  return withoutProgramPlaces(withoutAsides(input, &leftOut));
+}
+
 namespace {
-std::string withoutAsides(const std::string& input) {
+std::string withoutAsides(const std::string& input, std::vector<std::string>* leftOut) {
+  const auto told = [&](const std::string& words) {  // lane oneanswer1: once each
+    if (leftOut && !words.empty() && std::find(leftOut->begin(), leftOut->end(), words) == leftOut->end()) leftOut->push_back(words);
+  };
   // Lane sheets3 (製図レビュー3 S-6): the app's own asides inside a sentence, taken out where the sentence stays (the
   // 計画概要's 階数 and 建蔽率 rows), and the state 「参考値内」 said as what it is (範囲内: the value within the limit). The
   // stage rows on the screen keep their words; 「接道は未評価」 stays (docs/406 その 9).
@@ -357,8 +365,10 @@ std::string withoutAsides(const std::string& input) {
   };
   std::string text = input;
   for (const auto& [from, to] : asides)
-    for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + std::string(to).size()))
+    for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + std::string(to).size())) {
+      if (std::string(to).empty()) told(from);
       text.replace(at, std::string(from).size(), to);
+    }
   static const char* const disclaimers[] = {"判定ではありません", "最新の基準を確認します", "意匠・概略の検討用", "概略検討用",
                                             "照査は行っていません", "判定・保証しません", "ツール ›", "適合の判断ではありません",
                                             // lane persona5 (区切りの点検 C-6): the drawings' (lawNotJudgedAside), the height tables'
@@ -370,6 +380,9 @@ std::string withoutAsides(const std::string& input) {
   std::string out, sentence;
   const auto flush = [&](const std::string& end) {
     const bool drop = std::any_of(std::begin(disclaimers), std::end(disclaimers), [&](const char* d) { return contains(sentence, d); });
+    // (a menu of the app's is no check left out)
+    if (drop && std::any_of(std::begin(disclaimers), std::end(disclaimers), [&](const char* d) { return std::string(d) != "ツール ›" && contains(sentence, d); }))
+      told(sentence);
     if (!drop) out += sentence + end;
     else if (end == "\n" && !out.empty() && out.back() != '\n') out += end;
     sentence.clear();
