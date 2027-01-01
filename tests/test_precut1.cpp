@@ -499,6 +499,15 @@ TEST(Precut1ExampleF, TheStemTheHoldDownsAndTheLowBeamAreTold) {
   draw::Table submitted = doc::jointHardwareTable(m.document());  // lane drawreview5: the same M16 row in the other sets
   doc::hardwareForWork(m.document(), submitted, false);
   EXPECT_NE(std::find(submitted.rows.begin(), submitted.rows.end(), *row), submitted.rows.end());
+  // Lane frameends1: a new frame has one beam over the opening, at the floor beams' height; the low one is the form before (under).
+  EXPECT_FALSE(has(view("second_floor", true), "天端 2FL−280"));
+  api::CommandApi api{m};
+  const auto under = [&](json args) {
+    return json::parse(api.execute(json{{"command", "merge_opening_beams"}, {"args", std::move(args)}}.dump()));
+  };
+  const json preview = under({{"opening_beams", "under"}, {"on_modified", "preserve"}});
+  ASSERT_TRUE(preview.value("ok", false)) << preview.dump().substr(0, 800);
+  ASSERT_TRUE(under({{"opening_beams", "under"}, {"on_modified", "preserve"}, {"preview", false}, {"expected_revision", preview.at("result").at("revision")}}).value("ok", false));
   const std::string floor = view("second_floor", true);
   EXPECT_TRUE(has(floor, "Y5 通りの床梁 天端 2FL−280")) << floor.substr(0, 3000);
 }

@@ -916,6 +916,27 @@ void MainWindow::showTimberFrameDialog(const QString& field) {
   edgeJoists->setCurrentIndex(std::max(0, edgeJoists->findData(QString::fromStdString(
       initial.contains("edge_joists") && initial.at("edge_joists").is_string() ? initial.at("edge_joists").get<std::string>() : std::string(frame.empty() ? construction::kEdgeJoistsDefault : construction::kEdgeJoistsUnsaid)))));
   form->addRow(tr("壁ぎわの根太"), edgeJoists);
+  // Lane frameends1: the 桁 out to the verge, and the beam over an opening.
+  auto* vergeBeams = new QComboBox(settings);
+  vergeBeams->setObjectName(QStringLiteral("timberVergeBeams"));
+  vergeBeams->addItem(tr("角の柱の上で分ける"), QStringLiteral("split"));
+  vergeBeams->addItem(tr("壁の桁を 1 本で通す"), QStringLiteral("through"));
+  vergeBeams->setToolTip(tr("登り梁の屋根で、けらばの下へ持ち出す桁の作り方です。角の柱の上で分けると、持ち出した側の材を後ろで押さえる物がありません。\n"
+                            "1 本で通すと、壁の桁がそのままけらばまで出ます。桁・母屋・棟木の継手も、持ち出しのすぐ内側の柱間を避けます。\n"
+                            "新しく作る架構は「1 本で通す」が初めの値です。前に作った架構は、ここを変えて作り直すまで動きません。通せない所は「要確認」と出します。"));
+  vergeBeams->setCurrentIndex(std::max(0, vergeBeams->findData(QString::fromStdString(
+      initial.contains("verge_beams") && initial.at("verge_beams").is_string() ? initial.at("verge_beams").get<std::string>() : std::string(frame.empty() ? construction::kVergeBeamsDefault : construction::kVergeBeamsUnsaid)))));
+  form->addRow(tr("けらばの桁"), vergeBeams);
+  auto* openingBeams = new QComboBox(settings);
+  openingBeams->setObjectName(QStringLiteral("timberOpeningBeams"));
+  openingBeams->addItem(tr("床梁の下に受け梁を置く"), QStringLiteral("under"));
+  openingBeams->addItem(tr("床梁と同じ高さの 1 本で受ける"), QStringLiteral("one"));
+  openingBeams->setToolTip(tr("1 階の戸・窓の上を床梁が横切り、下に柱を立てられない所の受け方です。下に受け梁を置くと、壁の線の床梁と上下 2 本になります。\n"
+                              "1 本で受けると、開口の両脇の柱の間に床梁と同じ高さの梁を渡し、横切る床梁をその横に掛けます（床梁はそこで分かれます）。\n"
+                              "新しく作る架構は「1 本」が初めの値です。前に作った架構は、ここを変えて作り直すまで動きません。1 本にできない所は、理由を「要確認」で出します。"));
+  openingBeams->setCurrentIndex(std::max(0, openingBeams->findData(QString::fromStdString(
+      initial.contains("opening_beams") && initial.at("opening_beams").is_string() ? initial.at("opening_beams").get<std::string>() : std::string(frame.empty() ? construction::kOpeningBeamsDefault : construction::kOpeningBeamsUnsaid)))));
+  form->addRow(tr("開口の上の床梁"), openingBeams);
   // docs/366 (U3): the stock the sills (and beams) are cut from, and how far past a column a sill's joint goes
   // (docs/362: no column stands on a joint; the bolts follow the MLIT manual 図3-41).
   auto* stock = new QComboBox(settings);
@@ -1150,6 +1171,8 @@ void MainWindow::showTimberFrameDialog(const QString& field) {
   inputs["sills_under_braces"] = underBraces->isChecked();
   inputs["outer_beams"] = outerBeams->currentData().toString().toStdString();  // lane outerface1
   inputs["edge_joists"] = edgeJoists->currentData().toString().toStdString();  // lane subfloor1
+  inputs["verge_beams"] = vergeBeams->currentData().toString().toStdString();  // lane frameends1
+  inputs["opening_beams"] = openingBeams->currentData().toString().toStdString();
   // Lane gridframe: the braces as the table has them (not written when there were none and none is given).
   if (hadBraces || braceTable->rowCount() > 0) {
     inputs["braces"] = json::array();

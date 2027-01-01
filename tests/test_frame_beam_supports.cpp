@@ -97,7 +97,8 @@ const std::string kNoPlace = "定尺の長さの中に継ぐ所";
 // Lane floorfound (D-17): the second floor's beams of the old layout (floor_beams "grid": a beam on every line), whose
 // supports these tests are about; the 大梁・小梁 layout is test_floorfound's.
 json overSill(const json& more = json::object()) {
-  json inputs = {{"x_bays", 8}, {"y_bays", 8}, {"roof", "gable"}, {"ridge_axis", "x"}, {"floor_beams", "grid"},
+  // (and the 受け梁 under the floor's beams: the one beam in their plane, the default since lane frameends1, is test_frameends1's)
+  json inputs = {{"x_bays", 8}, {"y_bays", 8}, {"roof", "gable"}, {"ridge_axis", "x"}, {"floor_beams", "grid"}, {"opening_beams", "under"},
                  {"interior_sills", json::array({json{{"from", {0, 4}}, {"to", {8, 4}}}})}};
   inputs.update(more);
   return inputs;

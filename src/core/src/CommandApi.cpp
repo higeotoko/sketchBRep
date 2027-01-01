@@ -1859,7 +1859,7 @@ json runPlaceOnGrid(doc::Modeler& m, const json& args);
 
 // generate_frame's run (preview or apply), shared with set_frame_member_sections (lane frameinputs).
 json generateFrameCommand(doc::Modeler& m, const json& given);
-// The frame there is (a.frame, needed only with several) made again with these inputs (align_outer_beams, support_floor_edges).
+// The frame there is (a.frame, needed only with several) made again with these inputs (align_outer_beams, support_floor_edges, run_beams_to_verge, merge_opening_beams).
 json frameAgainCommand(doc::Modeler& m, const json& a, const json& inputs) {
   std::vector<ObjectId> frames;
   for (const auto& o : m.document().objects())
@@ -10215,7 +10215,8 @@ const std::vector<CommandDef>& commands() {
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
        "line gives way there), edge_joists beside_wall (default of a new frame; one made before without it stays on_line when made again) | on_line (lane subfloor1; beside_wall: on a first-storey "
        "joist floor the joist at a wall along the joists is a 際根太 beside the 土台, under the boards' edge, one each side of an interior wall, and a lowered floor's boards have a 受け材 under their edges between its beams; "
-       "on_line: the joist on the wall's grid line and the boards' edge on nothing; result edge_joists), outer_beams column_face (default of a new frame; one made before without it stays centre when made again) | centre (their middles on the grid line) (lane outerface1; column_face: the 土台・胴差・桁 on the outline with their outer faces at the columns' outer faces, so that an outside 面材 lies on them all; a column of the outline of another size than most, as a 120 通し柱 at a corner, comes in with them; the grid, the other columns, the anchor bolts and the foundation stay; result outer_beams {aligned, offsets_mm, left}; an existing frame: align_outer_beams), sills_under_braces (default true since lane persona1a K-03: sills under first-storey braces on interior lines; false leaves them out, told), "
+       "on_line: the joist on the wall's grid line and the boards' edge on nothing; result edge_joists), verge_beams through (default of a new frame; one made before without it stays split when made again) | split (lane frameends1; through: the 桁 under a 登り梁 roof's verge is the wall's 桁 run on as one timber and no 桁・母屋・棟木 is joined in the bay next to its part past the wall), "
+       "opening_beams one (default of a new frame; before: under) | under (one: over a door or window the beam taking up the floor beams lies in their own plane and they hang on its sides; under: a 受け梁 of its own under them; added_supports form / holds / why), outer_beams column_face (default of a new frame; one made before without it stays centre when made again) | centre (their middles on the grid line) (lane outerface1; column_face: the 土台・胴差・桁 on the outline with their outer faces at the columns' outer faces, so that an outside 面材 lies on them all; a column of the outline of another size than most, as a 120 通し柱 at a corner, comes in with them; the grid, the other columns, the anchor bolts and the foundation stay; result outer_beams {aligned, offsets_mm, left}; an existing frame: align_outer_beams), sills_under_braces (default true since lane persona1a K-03: sills under first-storey braces on interior lines; false leaves them out, told), "
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
        "roof_framing:wagoya|noboribari or {main:…,lower:…} (lane nobori1, docs/406 その 22: per roof zone - main: the roof over the top storey, lower: the 下屋 - the 小屋組 is 和小屋 (wagoya, the default: 小屋梁・小屋束・母屋・垂木) or 登り梁 (noboribari: no 小屋梁 across and no 小屋束; 登り梁, role sloped_beam, along each roof plane's fall with their tops on the roof's underside, from the 桁 to the 棟木, the 棟木 on 束 over the 桁 at the walls and on the columns under it, raised to it; needs a roof made by create_roof over the zone, else 和小屋 and a warning). "
        "head_ties:true|false (lane framefix D-4: in a noboribari zone, the top storey's interior wall on a line across the fall (under the 棟木) with no "
@@ -10344,6 +10345,26 @@ const std::vector<CommandDef>& commands() {
          "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
          "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}}),
        [](doc::Modeler& m, const json& a) { return frameAgainCommand(m, a, {{"edge_joists", a.value("edge_joists", std::string("beside_wall"))}}); }},
+      {"run_beams_to_verge",
+       "Lane frameends1 (docs/lanes/frameends1.md): the 桁 that carry a 登り梁 roof's verge (けらば) in a frame there is are made one timber with the wall's 桁 (before, a piece of its own began on the corner's column: "
+       "a cantilever with nothing behind it), and the joints of the 桁・母屋・棟木 leave the bay next to the part past the wall: the frame made again with inputs.verge_beams (through, the default here; split: back as it was). "
+       "Where the 桁 cannot run on (a hand-edited one, a 通し柱) it stays two pieces and a warning says so. The walls, columns and floors stay. Hand-edited pieces stay (on_modified preserve). "
+       "frame: needed only with several frames. Preview first (default); apply with preview:false and expected_revision, when the person says so.",
+       SCHEMA({"type": "object", "properties": {
+         "frame": {"type": "string"}, "verge_beams": {"type": "string", "enum": ["through", "split"]},
+         "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
+         "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}}),
+       [](doc::Modeler& m, const json& a) { return frameAgainCommand(m, a, {{"verge_beams", a.value("verge_beams", std::string("through"))}}); }},
+      {"merge_opening_beams",
+       "Lane frameends1 (docs/lanes/frameends1.md): over a door or window of the first storey, the 受け梁 lying under the floor's own beam on the same line (two beams, one over the other) become one beam in the floor "
+       "beams' plane, from column to column; the floor beams across it end at its sides: the frame made again with inputs.opening_beams (one, the default here; under: back as it was). Where two are needed (a lowered floor, "
+       "a cantilever's run back, a hand-edited beam) they stay, with a warning why and the attributes opening_beam / holds on the 受け梁. The columns' places, walls and floors stay. Hand-edited pieces stay (on_modified preserve). "
+       "frame: needed only with several frames. Preview first (default); apply with preview:false and expected_revision, when the person says so.",
+       SCHEMA({"type": "object", "properties": {
+         "frame": {"type": "string"}, "opening_beams": {"type": "string", "enum": ["one", "under"]},
+         "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
+         "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}}),
+       [](doc::Modeler& m, const json& a) { return frameAgainCommand(m, a, {{"opening_beams", a.value("opening_beams", std::string("one"))}}); }},
       {"take_off",
        "Read-only timber quantities grouped by role, section and design length. Counts placements (not shared definitions or solids). "
        "within scopes a group, tags filters leaf tags, visible_only defaults false. stock_length overrides the reference length. "
@@ -12593,7 +12614,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"close_floor_for_stair", "stair_info"}, {"create_balcony", "balcony_info"}, {"change_balcony", "balcony_info"},
       {"make_canopy", "get_object"}, {"change_canopy", "get_object"}, {"make_ceilings", "list_objects"},
       {"create_member", "member_info"}, {"change_member", "member_info"}, {"place_members_on_grid", "list_objects"},
-      {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"align_outer_beams", "check_frame"}, {"support_floor_edges", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
+      {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"align_outer_beams", "check_frame"}, {"support_floor_edges", "check_frame"}, {"run_beams_to_verge", "check_frame"}, {"merge_opening_beams", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_device_row", "list_devices"}, {"apply_room_devices", "list_devices"}, {"set_light_switches", "list_devices"},  // lane light1
       {"confirm_devices", "list_devices"},  // lane refcompare4
@@ -13455,7 +13476,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
     return Effect::ModelWrite;
   }
   const std::string name = request["command"].get<std::string>();
-  if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" || name == "align_outer_beams" || name == "support_floor_edges" ||
+  if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" || name == "align_outer_beams" || name == "support_floor_edges" || name == "run_beams_to_verge" || name == "merge_opening_beams" ||
       name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "add_frame_column" || name == "add_bearing_walls" || name == "layout_bearing_walls" || name == "fit_devices") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read

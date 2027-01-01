@@ -1185,13 +1185,27 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
   std::vector<Beam> beams;
   std::vector<Box> posts;
   std::vector<Box> beamBoxes;
+  std::map<std::string, Box> hung;
   for (const auto& o : document.objects()) {
     const std::string kind = attr(o, "kind");
     const auto b = boxOf(document, o);
     if (!b) continue;
     if (kind == "column" || kind == "through_column") posts.push_back(*b);
-    if (kind == "rim_beam" || kind == "floor_beam" || kind == "beam" || kind == "girder") beamBoxes.push_back(*b);
+    if (kind != "rim_beam" && kind != "floor_beam" && kind != "beam" && kind != "girder") continue;
+    // Lane frameends1: the parts of a beam cut at the one over an opening (hung on its sides) are read as the one they were: a beam it
+    // meets is no support here, whether it lies under it or takes it at its side.
+    if (const std::string key = attr(o, "frame_key"); !attr(o, "hung_on").empty()) {
+      const auto [it, made] = hung.emplace(attr(o, "frame_id") + "|" + key.substr(0, key.find("/part/")), *b);
+      if (!made) {
+        Box& all = it->second;
+        all.x0 = std::min(all.x0, b->x0), all.y0 = std::min(all.y0, b->y0), all.z0 = std::min(all.z0, b->z0);
+        all.x1 = std::max(all.x1, b->x1), all.y1 = std::max(all.y1, b->y1), all.z1 = std::max(all.z1, b->z1);
+      }
+      continue;
+    }
+    beamBoxes.push_back(*b);
   }
+  for (const auto& [key, b] : hung) beamBoxes.push_back(b);
   // where posts hold a beam up, along it (under it, or through it)
   const auto heldAt = [&](const Box& b) {
     const bool alongX = b.x1 - b.x0 >= b.y1 - b.y0;

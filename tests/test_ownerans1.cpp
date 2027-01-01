@@ -345,14 +345,14 @@ TEST_F(OwnerAns1, ASlopedBeamRoofsVergeIsCarried) {
   EXPECT_EQ(edge, 4);
   int out = 0;
   for (const auto& e : parts("eave_beam"))
-    if (e.attributes.count("verge_eave")) {
+    if (e.attributes.count("eave_to_verge")) {  // lane frameends1: the wall's 桁 itself, run on at both ends
       ++out;
-      EXPECT_TRUE(e.x0 < -400 || e.x1 > 6 * M + 400) << e.key;
+      EXPECT_TRUE(e.x0 < -400 && e.x1 > 6 * M + 400) << e.key;
     }
-  EXPECT_EQ(out, 4);
+  EXPECT_EQ(out, 2);
   std::set<std::string> mine;
   for (const auto& b : parts("sloped_beam")) if (b.attributes.count("verge")) mine.insert(b.id);
-  for (const auto& e : parts("eave_beam")) if (e.attributes.count("verge_eave")) mine.insert(e.id);
+  for (const auto& e : parts("eave_beam")) if (e.attributes.count("eave_to_verge")) mine.insert(e.id);
   EXPECT_EQ(fails("COM-01", mine), 0);
   EXPECT_EQ(fails("COM-02", mine), 0);
   EXPECT_EQ(fails("NOB-01", mine), 0);
