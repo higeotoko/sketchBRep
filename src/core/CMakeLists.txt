@@ -50,6 +50,7 @@ add_library(sbr_core STATIC
   src/InputDiffers.cpp
   src/DaylightGiven.cpp  # lane permitread2
   src/HeightGround.cpp  # lane permitread2
+  src/StraddledSections.cpp  # lane permitread3
   src/FoundationLoads.cpp  # lane permitread2
   src/Schedules.cpp
   src/FoundationInsulation.cpp  # lane energyfix

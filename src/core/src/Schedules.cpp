@@ -12919,8 +12919,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       std::vector<Planned*> plans;
       for (Planned& p : planned)
         if (p.view && p.view->kind == draw::ViewKind::Plan && p.view->framingPreset.empty() && p.view->bracingFloor.empty() &&
-            !p.view->insulation && !p.view->pilePlan && p.view->excludeTags == planExcludedTags())
-          plans.push_back(&p);
+            !p.view->insulation && !p.view->pilePlan && !p.view->mep && !p.view->electrical && p.view->excludeTags == planExcludedTags())
+          plans.push_back(&p);  // lane permitread3: not the 設備図, cut where the 平面図 is: "up to the next plan's cut" was nothing on the 平面図
       std::stable_sort(plans.begin(), plans.end(), [](const Planned* a, const Planned* b) {
         return a->view->frame.Location().Z() < b->view->frame.Location().Z();
       });
@@ -14733,8 +14733,11 @@ std::string levelLabel(const Document& document, const std::string& name) {
   const auto space = name.rfind(' ');
   if (space == std::string::npos || space == 0 || space + 1 >= name.size()) return name;
   const std::string prefix = name.substr(0, space), bare = name.substr(space + 1);
+  const auto own = std::find_if(document.settings().levels.begin(), document.settings().levels.end(), [&](const FloorLevel& l) { return l.name == name; });
+  // Lane permitread3: the model's own level of that label at the same height is the same level (「GL・木造架構 1 GL」): not kept apart.
+  const auto same = [&](const FloorLevel& l) { return own != document.settings().levels.end() && std::abs(l.elevation - own->elevation) < 0.5; };
   for (const FloorLevel& l : document.settings().levels)
-    if (l.name == bare || (l.name != name && l.name.size() > bare.size() && l.name.compare(l.name.size() - bare.size() - 1, std::string::npos, " " + bare) == 0))
+    if ((l.name == bare && !same(l)) || (l.name != name && l.name.size() > bare.size() && l.name.compare(l.name.size() - bare.size() - 1, std::string::npos, " " + bare) == 0))
       return name;  // the label is another level's too (its name, or in another frame): kept apart
   for (const Object& o : document.objects())
     if (o.name == prefix)
@@ -14751,7 +14754,7 @@ FrameNameOff frameNameOff(const Document& document) {
   if (frames.size() != 1) return out;
   out.prefix = *frames.begin();
   for (const FloorLevel& l : document.settings().levels)
-    if (l.name.rfind(out.prefix, 0) == 0 && std::any_of(document.settings().levels.begin(), document.settings().levels.end(), [&](const FloorLevel& o) { return o.name == l.name.substr(out.prefix.size()); }))
+    if (l.name.rfind(out.prefix, 0) == 0 && std::any_of(document.settings().levels.begin(), document.settings().levels.end(), [&](const FloorLevel& o) { return o.name == l.name.substr(out.prefix.size()) && std::abs(o.elevation - l.elevation) >= 0.5; }))
       out.kept.push_back(l.name);
   return out;
 }

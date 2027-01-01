@@ -53,7 +53,7 @@ void addBeamsAbove(const doc::Document& document, const ViewSpec& spec, View& vi
     const auto report = nlohmann::json::parse(*taken, nullptr, false);
     if (report.is_object())
       for (const auto& part : report.value("parts", nlohmann::json::array()))
-        if (beamsAboveRoles().count(part.value("role", std::string())))
+        if (const std::string role = part.value("role", std::string()); beamsAboveRoles().count(role) || role == "column" || role == "through_column")
           sections[part.value("id", std::string())] = part.value("section", std::string());
   }
   // The grid lines (world X of the x lines, world Y of the y lines; grids turned in plan are not named here).
@@ -102,6 +102,41 @@ void addBeamsAbove(const doc::Document& document, const ViewSpec& spec, View& vi
     if (!from.empty() && !to.empty()) where += (where.empty() ? "" : " ") + from + "〜" + to;
     const auto it = sections.find(o.id);
     beams.push_back({it == sections.end() ? std::string() : it->second, where, {x0, y0, z0, x1, y1, z1}, alongX});
+  }
+  // Lane permitread3: the columns this plan cuts, with their sections too (the same row of 表二（一）: 位置及び寸法; the legend had
+  // their marks alone): what most of a kind have, and the others by the grid.
+  {
+    std::map<std::string, std::map<std::string, std::vector<std::string>>> columns;  // role -> section -> places
+    for (const doc::Object& o : document.objects()) {
+      const std::string role = attribute(o, "kind");
+      if ((role != "column" && role != "through_column") || o.shape.IsNull() || attribute(o, "display_only") == "true") continue;
+      if (!spec.includeHidden && !document.isVisible(o.id)) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      b.Get(x0, y0, z0, x1, y1, z1);
+      if (z0 > cutZ || z1 < cutZ) continue;
+      const std::string gx = nearest(gridX, (x0 + x1) / 2), gy = nearest(gridY, (y0 + y1) / 2);
+      const auto it = sections.find(o.id);
+      columns[role][it == sections.end() || it->second.empty() ? std::string("断面不明") : it->second].push_back(
+          gx.empty() || gy.empty() ? std::string("通り芯の外") : gx + "・" + gy);
+    }
+    std::string words;
+    for (const auto& [role, name] : {std::pair<const char*, const char*>{"through_column", "通し柱"}, {"column", "管柱"}}) {
+      const auto found = columns.find(role);
+      if (found == columns.end()) continue;
+      const auto& kinds = found->second;
+      const auto most = std::max_element(kinds.begin(), kinds.end(), [](const auto& a, const auto& b) { return a.second.size() < b.second.size(); });
+      words += (words.empty() ? "" : "、") + std::string(name) + " " + most->first;
+      for (auto it = kinds.begin(); it != kinds.end(); ++it) {
+        if (it == most) continue;
+        std::string list;
+        const std::set<std::string> places(it->second.begin(), it->second.end());
+        for (const auto& w : places) list += (list.empty() ? "" : "、") + w;
+        words += "（" + it->first + "：" + list + "）";
+      }
+    }
+    if (!words.empty()) view.calculationNotes.push_back("柱の断面（mm）：" + words);
   }
   if (beams.empty()) return;
   // Lane sheeteyes2 (例題F: 「Y5 通り X3〜X5」 beside 「X2〜X4」「X4〜X5」 of the same line read as one beam written twice): a beam right

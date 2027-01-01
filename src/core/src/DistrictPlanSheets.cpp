@@ -149,11 +149,12 @@ void appendDistrictHeightEnvelope(const Document& document, draw::ViewSpec& view
   flush();
 }
 
-void appendLowRiseHeightEnvelope(const Document& document, draw::ViewSpec& view) {
-  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) return;
-  if (straddledZones(document).two) return;  // lane twozones1: the line holds in the zone's part only (the stage's row 「高さの限度」 tells it)
+namespace {
+// 法第55条's line along the cut, in the part of the site where `within` is over 0 (linear in plan).
+template <typename Within>
+void appendLowRisePart(const Document& document, draw::ViewSpec& view, const char* key, const Within& within) {
   const auto outline = projectOutline(document);
-  const auto given = outline.find("height_limit");
+  const auto given = outline.find(key);
   if (given == outline.end()) return;
   const double limitM = std::strtod(given->second.c_str(), nullptr);
   const auto& site = document.settings().siteBoundary;
@@ -178,10 +179,33 @@ void appendLowRiseHeightEnvelope(const Document& document, draw::ViewSpec& view)
     crossings.push_back(at.Transformed(toSection).X());
   }
   std::sort(crossings.begin(), crossings.end());
-  for (std::size_t i = 0; i + 1 < crossings.size(); i += 2)
-    if (crossings[i + 1] - crossings[i] > 1.0)
-      view.heightEnvelope.push_back({gp_Pnt2d(crossings[i], *ground + limitM * 1000.0), gp_Pnt2d(crossings[i + 1], *ground + limitM * 1000.0),
-                                     kLowRiseHeightSource});
+  for (std::size_t i = 0; i + 1 < crossings.size(); i += 2) {
+    double from = crossings[i], to = crossings[i + 1];
+    const auto inside = [&](double u) { return within(gp_Pnt(o.X() + x.X() * u, o.Y() + x.Y() * u, 0)); };
+    const double a = inside(from), b = inside(to);
+    if (a <= 0 && b <= 0) continue;
+    if (a < 0) from += (to - from) * (a / (a - b));
+    else if (b < 0) to = from + (to - from) * (a / (a - b));
+    if (to - from > 1.0)
+      view.heightEnvelope.push_back({gp_Pnt2d(from, *ground + limitM * 1000.0), gp_Pnt2d(to, *ground + limitM * 1000.0), kLowRiseHeightSource});
+  }
+}
+}  // namespace
+
+void appendLowRiseHeightEnvelope(const Document& document, draw::ViewSpec& view) {
+  // Lane permitread3: in two 用途地域 the limit holds in the low-rise zone's part (法第91条 does not take in 法第55条): the line is drawn
+  // there only, by that part's own limit; not where the line between them is not known (the section says so).
+  const ZoneBorder border = zoneBorder(document);
+  if (border.two) {
+    if (!border.open.empty()) return;
+    const StraddledZones zones = straddledZones(document);
+    for (int part = 0; part < 2; ++part)
+      if (lowRiseResidentialZone(zones.zone[static_cast<std::size_t>(part)]))
+        appendLowRisePart(document, view, part == 0 ? "height_limit" : "zone2_height_limit", [&](const gp_Pnt& p) { return part == 0 ? -border.side(p) : border.side(p); });
+    return;
+  }
+  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) return;
+  appendLowRisePart(document, view, "height_limit", [](const gp_Pnt&) { return 1.0; });
 }
 
 }  // namespace doc
