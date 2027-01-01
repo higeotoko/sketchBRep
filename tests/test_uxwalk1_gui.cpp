@@ -651,6 +651,52 @@ class GuiUxWalk1 : public QObject {
     }
   }
 
+  // Lane base522: stage 4's 機械換気 says where the fan's airflow goes, its button brings the fields up, and one fan for the whole
+  // house is one name and one airflow (which each room is then compared with by the sum).
+  void oneFanForAllTheRoomsFromItsRow() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    run(w, "layout_storey", {{"level", "1FL"}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}}, {{"name", "寝室"}, {"rect", {3640, 0, 7280, 3640}}}}}});
+    std::vector<doc::ObjectId> rooms;
+    for (const auto& o : w.modeler().document().objects())
+      if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "room") rooms.push_back(o.id);
+    for (const auto& id : rooms) {
+      run(w, "set_room_daylight", {{"id", id}, {"kind", "dwelling"}});
+      run(w, "set_room_finish", {{"id", id}, {"ceiling_height", 2400}});
+    }
+    w.setSelection({});
+    const auto row = workflowRow(w, 4, "機械換気");
+    QVERIFY(row.item);
+    QVERIFY2(row.button && row.button->isEnabled(), qPrintable(row.item->text(1) + row.button->text() + row.details->text()));
+    QVERIFY2(row.button->text().contains(s8("換気扇の風量を入れる（2 室）")), qPrintable(row.button->text()));
+    QTest::qWait(300);  // (opened just now, the stages come in front once more)
+    row.button->click();
+    QCOMPARE(w.selection().size(), std::size_t(2));
+    QTest::qWait(1200);  // (the rows are made, and where they stand)
+    QVERIFY(w.findChild<QLineEdit*>(s8("rooms_fan_unit")));
+    QVERIFY2(w.focusWidget() == w.findChild<QLineEdit*>(s8("rooms_fan_unit")), qPrintable(w.focusWidget() ? QString::fromLatin1(w.focusWidget()->metaObject()->className()) + w.focusWidget()->objectName() : QStringLiteral("none")));
+    auto* unit = w.findChild<QLineEdit*>(s8("rooms_fan_unit"));
+    QVERIFY(!unit->visibleRegion().isEmpty());
+    QVERIFY(!w.findChild<QDoubleSpinBox*>(s8("rooms_fan_m3h"))->isEnabled());  // (with no name each room would have such a fan of its own)
+    const auto before = w.modeler().history().undoCount();
+    unit->setText(s8("24 時間換気 1"));
+    emit unit->editingFinished();
+    QTRY_VERIFY(w.findChild<QDoubleSpinBox*>(s8("rooms_fan_m3h"))->isEnabled());
+    auto* fan = w.findChild<QDoubleSpinBox*>(s8("rooms_fan_m3h"));
+    fan->setValue(100);
+    emit fan->editingFinished();
+    QTest::qWait(50);
+    QCOMPARE(w.modeler().history().undoCount(), before + 2);
+    for (const auto& id : rooms) {
+      const auto given = json::parse(w.modeler().document().find(id)->attributes.at("room_daylight"));
+      QCOMPARE(QString::fromStdString(given.at("fan_unit").get<std::string>()), s8("24 時間換気 1"));
+      QCOMPARE(given.at("fan_m3h").get<double>(), 100.0);
+    }
+    const auto inputs = doc::roomOpeningInputs(w.modeler().document());
+    for (const auto& r : inputs.rooms) QCOMPARE(QString::fromStdString(doc::roomDaylightCheck(r).mechanicalState), s8("参考値内"));
+  }
+
   // 接地外周 with a wall selected: the ground's plan and the rectangle tool, not a refusal alone; drawn and selected, its window.
   void groundOutlineIsDrawnFromItsRow() {
     MainWindow w;

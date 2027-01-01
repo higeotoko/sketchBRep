@@ -4201,6 +4201,8 @@ void Viewport::cornerWord(const std::string& word, const Quantity_Color& color, 
   text->SetPosition(gp_Pnt(left + patch + 6 * dpr, y + patch / 2, 0));
   text->SetHeight(14);
   text->SetColor(Quantity_NOC_BLACK);
+  text->SetDisplayType(Aspect_TODT_SUBTITLE);  // on white: a grid line's name may lie under it
+  text->SetColorSubTitle(Quantity_NOC_WHITE);
   text->SetVJustification(Graphic3d_VTA_CENTER);
   text->SetTransformPersistence(corner);
   text->SetZLayer(Graphic3d_ZLayerId_TopOSD);

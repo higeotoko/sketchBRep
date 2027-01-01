@@ -5,6 +5,7 @@
 #include <QDialog>
 #include <QCoreApplication>
 #include <QLocalSocket>
+#include <QPointer>
 #include <QSpinBox>
 #include <QAbstractButton>
 #include <QLabel>
@@ -16,6 +17,7 @@
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTemporaryDir>
 #include <QTextBrowser>
 #include <QTimer>
 #include <QToolButton>
@@ -30,6 +32,7 @@
 #include "Tools.h"
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"
 using namespace sbr;
 using json = nlohmann::json;
@@ -269,7 +272,9 @@ class BlankWalk5Gui : public QObject {
     w.viewport().syncNow();
     QTest::qWait(300);
     int ticked = -1, row = -1, cleared = -1, places = 0;
-    bool open = false;
+    QStringList words;  // lane base522: what the colours of the marks mean, in the view's corner
+    QTemporaryDir folder;
+    bool open = false, stuck = false;
     QString asked;
     QTimer poll;
     connect(&poll, &QTimer::timeout, &w, [&] {
@@ -282,6 +287,7 @@ class BlankWalk5Gui : public QObject {
       if (!d || places > 0) return;
       auto* list = d->findChild<QListWidget*>();
       places = list->count();
+      for (const auto& [word, color] : w.viewport().markLegend()) words << QString::fromStdString(word);
       const auto count = [&] {
         int n = 0;
         for (int i = 0; i < list->count(); ++i) n += (list->item(i)->flags() & Qt::ItemIsUserCheckable) && list->item(i)->checkState() == Qt::Checked;
@@ -294,7 +300,13 @@ class BlankWalk5Gui : public QObject {
       ticked = count() - before;
       QTest::mouseClick(&w.viewport(), Qt::LeftButton, {}, at);
       cleared = count() - before;
-      d->reject();
+      // Lane base522: another file opened beside it, read in the worker and shown in slices: the window goes with its model.
+      const std::string file = (folder.path() + QStringLiteral("/other.sbr")).toStdString();
+      if (!doc::saveDocument(m.document(), file, 0).ok() || !w.openFile(QString::fromStdString(file), true)) return d->reject();
+      QPointer<QDialog> window(d);
+      QTimer::singleShot(5000, &w, [window, &stuck] {
+        if (window && window->isVisible()) stuck = true, window->reject();
+      });
     });
     poll.start(700);
     action(w, "bearingWallAction")->trigger();
@@ -304,6 +316,11 @@ class BlankWalk5Gui : public QObject {
     QVERIFY(row >= 0);
     QCOMPARE(std::abs(ticked), 1);
     QCOMPARE(cleared, 0);
+    QCOMPARE(words.size(), 3);
+    for (int i = 0; i < 3; ++i) QVERIFY2(words[i].startsWith(QStringList{QStringLiteral("青 = "), QStringLiteral("緑 = "), QStringLiteral("橙 = ")}[i]), qPrintable(words[i]));
+    QVERIFY(!stuck);
+    QVERIFY(w.viewport().markLegend().empty());  // gone with the window
+    QCOMPARE(w.viewport().markCount("bearing_places"), std::size_t(0));
   }
 };
 

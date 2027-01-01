@@ -562,18 +562,24 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
 // Lane base522: the field of this name brought into sight, the cursor in it (the rows are laid out after a selection: once they stand).
 void PropertiesPanel::goToField(const QStringList& names) {
   auto* looks = new QTimer(this);
-  connect(looks, &QTimer::timeout, this, [this, looks, names, tries = 0]() mutable {
+  connect(looks, &QTimer::timeout, this, [this, looks, names, tries = 0, stood = 0, last = -1, was = QPointer<QWidget>()]() mutable {
     auto* scroll = findChild<QScrollArea*>(QStringLiteral("attributesScroll"));
     QWidget* field = nullptr;
     for (const QString& name : names)
       if (!field) field = formHost_->findChild<QWidget*>(name);
-    if (!(field && scroll && field->isVisible()) && ++tries < 30) return;
+    const bool there = field && scroll && field->isVisible();
+    const int y = there ? field->mapTo(formHost_, QPoint(0, 0)).y() : 0;
+    const bool inSight = there && !field->visibleRegion().isEmpty() && y == last;  // (the form grows for a while after a selection)
+    if (there && !inSight) scroll->verticalScrollBar()->setValue(std::max(0, y - 60));  // (its heading over it)
+    // (the view takes the keys after a selection; a person gone on to another field is left there)
+    const QWidget* at = window()->focusWidget();
+    const bool mine = there && at && formHost_->isAncestorOf(at);
+    if (there && (field != was || !mine)) field->setFocus(Qt::OtherFocusReason);
+    stood = inSight && field == was && mine ? stood + 1 : 0;
+    last = y, was = field;
+    if (stood < 4 && ++tries < 30) return;
     looks->stop();
     looks->deleteLater();
-    if (!field || !scroll) return;
-    const int y = field->mapTo(formHost_, QPoint(0, 0)).y();
-    scroll->verticalScrollBar()->setValue(std::max(0, y - 60));  // (its heading over it)
-    field->setFocus(Qt::OtherFocusReason);
   });
   looks->start(100);
 }

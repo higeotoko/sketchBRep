@@ -952,6 +952,8 @@ PropertiesPanel.cpp	field	排煙（無窓の扱い）	set_room_smoke
 PropertiesPanel.cpp	field	排煙の扱いの出どころ	set_room_smoke
 PropertiesPanel.cpp	field	換気設備	set_room_ventilation
 PropertiesPanel.cpp	field	機械換気の量	set_room_ventilation
+PropertiesPanel.cpp	field	換気設備の名前	set_room_ventilation
+PropertiesPanel.cpp	field	機械換気の量（1 台）	set_room_ventilation
 PropertiesPanel.cpp	field	換気の方式	set_room_ventilation
 PropertiesPanel.cpp	field	天井裏等との空気圧	set_room_ventilation
 PropertiesPanel.cpp	field	能力の確かめ方	set_room_ventilation
@@ -1523,6 +1525,7 @@ WindLoadDialog.cpp	field	高さ（地盤面から）	set_wind_load, wind_load
 WindLoadDialog.cpp	field	階への分け方	set_wind_load, wind_load
 WoodJointPlacesDialog.cpp	field	（mm）	set_wood_joint_places.values, set_wood_joint_places.standards
 WoodJointPlacesDialog.cpp	field	根拠	set_wood_joint_places.source
+WorkAside.cpp	button	中止	画面だけ：読み直し・書き出しの待ちを人が止める。命令は終わってから答えるので、待ちの窓は出ない
 WorkGridUi.cpp	action	平面でグリッドに吸着	set_work_grid, work_grid
 WorkGridUi.cpp	action	ピッチを入力... | ピッチを入力...（今 %1）	set_work_grid, work_grid
 WorkGridUi.cpp	action	2 点で合わせる（原点 → 赤軸の向き）	set_work_grid, work_grid

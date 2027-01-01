@@ -110,6 +110,7 @@
 #include "sbr/FileWrite.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/KernelError.h"
+#include "sbr/ReadWorker.h"  // lane base522
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/geom/Surfaces.h"
@@ -13208,6 +13209,8 @@ json run(const Context& c, const json& request, int depth) {
       if (name == "set_site_drainage" || name == "set_site_fences" || name == "set_exterior_works")
         for (const std::string& lost : help::notKept(args, answer["result"]))
           sayBeside("入れた値が残っていません：'" + lost + "'。" + name + " に無い名前か、ここでは使わない値です（説明の名前と見比べて、入れ直してください）");
+      if (name == "open" || name.rfind("import_", 0) == 0)  // lane base522: read, but not apart: an AI tells it as the screen does
+        if (const std::string trouble = readWorkerTroubleWords(); !trouble.empty()) sayBeside(trouble);
       if (!before)
         if (const std::string inputs = help::howToEvaluate(name, answer["result"]); !inputs.empty()) sayBeside(inputs);
       if (before && *before == ModelTrace(c.modeler)) {

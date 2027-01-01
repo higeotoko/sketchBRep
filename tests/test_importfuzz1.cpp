@@ -226,6 +226,40 @@ TEST(ImportFuzz1, AReaderThatDiesIsARefusal) {
 #endif
 }
 
+// Lane base522: a worker an antivirus ends (or with a DLL gone) is not the file's fault: a good house was refused as broken. It is
+// read here, and that is told; turned off on purpose it is no trouble.
+TEST(ImportFuzz1, AWorkerNotLetRunRefusesNoGoodFile) {
+  const std::string step = test::tempPath("importfuzz1_good.step");
+  ASSERT_TRUE(geom::writeStep(BRepPrimAPI_MakeBox(100, 200, 300).Shape(), step).ok());
+#ifdef _WIN32
+  const std::string ends = "C:/Windows/System32/whoami.exe";  // starts, and ends with an error at these words
+#else
+  const std::string ends = "/bin/false";
+#endif
+  struct Off {
+    ~Off() { setReadWorker(""); }
+  } off;
+  for (const auto& [worker, trouble] : {std::pair{ends, ReadWorkerTrouble::Stopped}, std::pair{std::string("/no/such/program"), ReadWorkerTrouble::NotStarted},
+                                        std::pair{std::string(), ReadWorkerTrouble::None}}) {
+    setReadWorker(worker);
+    const auto read = geom::readStepParts(step);
+    ASSERT_TRUE(read.ok()) << worker << ": " << read.error();
+    EXPECT_EQ(read->size(), 1u);
+    EXPECT_EQ(readWorkerTrouble(), trouble) << worker;
+    EXPECT_EQ(has(readWorkerTroubleWords(), "sbr_cli.exe"), trouble != ReadWorkerTrouble::None);
+    Home home;  // and an AI that reads it is told too
+    const json answer = home.run("import_step", {{"path", step}});
+    EXPECT_TRUE(answer.value("ok", false)) << answer.dump();
+    EXPECT_EQ(has(answer.dump(), "sbr_cli.exe"), trouble != ReadWorkerTrouble::None) << answer.dump();
+  }
+#ifdef SBR_READ_WORKER_PATH
+  // The worker well: a broken file is the file's fault, and no trouble is told.
+  setReadWorker(SBR_READ_WORKER_PATH);
+  EXPECT_FALSE(geom::readStepParts(writeTemp("bad.step", "ISO-10303-21;\nnothing\n")).ok());
+  EXPECT_EQ(readWorkerTrouble(), ReadWorkerTrouble::None);
+#endif
+}
+
 // A project file whose bytes changed after the save: a wall elsewhere opened without a word.
 TEST(ImportFuzz1, AProjectChangedSinceItsSaveIsSaid) {
   Home home;
