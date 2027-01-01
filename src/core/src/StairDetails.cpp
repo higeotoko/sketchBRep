@@ -113,13 +113,14 @@ struct PostSeen {
   bool newel = false;
   std::string kind;
   double u = 0, size = 0, v0 = 0, v1 = 0;
+  bool onBoard = false;  // lane codereview19: this one, not one of the other side
 };
 std::vector<PostSeen> postsAlong(const std::vector<geom::StairPost>& posts, bool left, const gp_Pnt2d& from, const gp_Vec2d& along, double z) {
   std::vector<PostSeen> out;
   for (const geom::StairPost& p : posts) {
     if (p.left != left) continue;
     if (gp_Vec2d(p.along.X(), p.along.Y()).Dot(along) < 0.99) continue;  // of another flight's edge
-    out.push_back({p.kind != "baluster", p.kind, gp_Vec2d(from, gp_Pnt2d(p.at.X(), p.at.Y())).Dot(along), p.size, p.at.Z() - z, p.top - z});
+    out.push_back({p.kind != "baluster", p.kind, gp_Vec2d(from, gp_Pnt2d(p.at.X(), p.at.Y())).Dot(along), p.size, p.at.Z() - z, p.top - z, p.on == "board"});
   }
   return out;
 }
@@ -288,7 +289,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         if (q.u < w[0] || q.u > w[2] || hi - lo < 100) continue;
         if (q.kind == "foot") s.name(q.u, lo + (hi - lo) * 0.45, newelLines("上がり始めの親柱", std::string(p.cut ? "ささら桁" : "側板") + "・踏板を欠き込み、木ねじと接着剤。足元は下の受け材へ"));
         else if (q.kind == "top") s.name(q.u, lo + (hi - lo) * 0.45, newelLines("上がりきりの親柱", "上の階の床梁へコーチボルト"));
-        else if (q.kind == "baluster" && !one) one = true, s.name(q.u, lo + (hi - lo) * 0.6, balusterLines(std::any_of(made->posts.begin(), made->posts.end(), [](const auto& x) { return x.on == "board"; })));
+        else if (q.kind == "baluster" && !one) one = true, s.name(q.u, lo + (hi - lo) * 0.6, balusterLines(q.onBoard));
       }
     };
     const std::string treadLine = "踏板" + usual.size(" 厚 ", p.treadGiven, "踏板") + worded(usual, "　材 ", p.treadWords, "踏板");
@@ -634,7 +635,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     if (!cutRun.empty() && (!p.sideKnown || sideOn(stair->stringer, false))) s.name((p.cut ? half - p.side : innerOf(false)) + p.side * (newelRight ? 0.88 : 0.5), cutRun.front().lo + 60, fixedLeft ? std::vector<std::string>{p.cut ? "ささら桁" : "側板"} : std::vector<std::string>{std::string(p.cut ? "ささら桁" : "側板") + "の留め方", sideFixing(walled(false))});
     nameMembers(c, *x, gp_Pnt2d(half, 0), {"stud", "column", "through_column"});
     s.column(wc[2] + 11.0 * kMm, true, wc[3] - 20);
-    s.dim(-half, wc[1], half, wc[1], 0, -7.0 * kMm, "階段の幅 " + figure(f.width));
+    s.dim(-half, wc[1], half, wc[1], 0, -7.0 * kMm, "階段の幅 " + figure(f.width) + (made->clearWidth < f.width - 0.05 ? "（有効な幅 " + stairTenth(made->clearWidth) + "）" : std::string()));
     const bool within = p.sideKnown && (boardInside(*stair, true) || boardInside(*stair, false));
     if (!p.cut && ((!p.sideKnown && p.sideGiven) || within)) s.dim(-innerOf(true), 0, innerOf(false), 0, 0, 7.0 * kMm, (within && !(boardInside(*stair, true) && boardInside(*stair, false)) ? "側板から先の幅 " : "側板の内々 ") + figure(innerOf(true) + innerOf(false)));
     if (rail) s.dim(0, 0, 0, stair->handrailHeight + over + f.nosing * f.r / f.g, 0, 0, "段鼻の線から " + figure(stair->handrailHeight) + "（ここは段の途中）");

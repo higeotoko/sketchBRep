@@ -42,12 +42,14 @@ std::vector<TimberIn> outerTimbersIn(const doc::Document& document, const TopoDS
     if (!in || in->IsNull() || std::abs(geom::volume(*in)) < kNothing) continue;
     const auto was = geom::booleanCombine(geom::BooleanOp::Intersect, {body, BRepBuilderAPI_Transform(now, toLine(document, o), Standard_True).Shape()});
     if (was && !was->IsNull() && std::abs(geom::volume(*was)) >= kNothing) continue;
-    TimberIn t{o.id, o.attributes.count("kind") ? o.attributes.at("kind") : std::string(), now, 0};
+    TimberIn t{o.id, o.attributes.count("kind") ? o.attributes.at("kind") : std::string(), now, 0, {}};
     for (TopExp_Explorer e(*in, TopAbs_SOLID); e.More(); e.Next()) {
       const Bnd_Box part = geom::exactBounds(e.Current());
       if (part.IsVoid()) continue;
       const gp_XYZ size = part.CornerMax().XYZ() - part.CornerMin().XYZ();
-      t.deep = std::max(t.deep, std::min(size.X(), size.Y()));
+      const double deep = std::min(size.X(), size.Y());
+      t.parts.push_back({gp_Pnt((part.CornerMin().XYZ() + part.CornerMax().XYZ()) * 0.5), std::round(deep * 10) / 10});
+      t.deep = std::max(t.deep, deep);
     }
     t.deep = std::round(t.deep * 10) / 10;
     out.push_back(std::move(t));

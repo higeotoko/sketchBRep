@@ -171,8 +171,9 @@ std::optional<bool> FlatSolids::within(const gp_Pnt& p, double tol) const {
     // Clear of the skin: inside when the faces close round the point (the sum of the solid angles they are seen under).
     double turns = 0;
     for (const Face& f : s.faces) {
-      // In a face's plane, beside it: seen edge on, nothing of it (and its triangles' signs would be a toss of the coin).
-      if (std::abs(gp_Vec(p.XYZ()).Dot(f.normal) - f.offset) < 1e-6) continue;
+      // In a face's plane, beside it: seen edge on, nothing of it (and its triangles' signs would be a toss of the coin). Its own
+      // corners may be off the plane by kFlat, each triangle then tilted its own way (lane codereview19).
+      if (std::abs(gp_Vec(p.XYZ()).Dot(f.normal) - f.offset) < 4 * kFlat) continue;
       for (const auto& loop : f.loops) {
         const gp_Vec a(p, loop[0]);
         const double la = a.Magnitude();
