@@ -396,7 +396,7 @@ TEST_F(FrameFix1Lines, TheIdsStayWhereThePartsAre) {
   begin();
   const auto was = timbers();
   const auto edge = [](const Part& p) { return p.key.find("/stair_edge/") != std::string::npos; };
-  const auto cut = [](const Part& p) { return p.key.find("joists/") != std::string::npos && p.key.find("/end/opening/") != std::string::npos; };
+  const auto cut = [](const Part& p) { return p.key.find("joists/") != std::string::npos && p.key.find("/opening/") != std::string::npos && p.b[0] > 3 * M;  /* lane subfloor1: the 際根太 */ };
   const std::string beam = find(was, edge).id, joist = find(was, cut).id;
   std::string one;
   for (const auto& p : onRow(2 * M, 4 * M, 6 * M)) one = p.id;
@@ -416,7 +416,7 @@ TEST_F(FrameFix1Lines, TheIdsStayWhereThePartsAre) {
 TEST_F(FrameFix1Lines, WhatWasDoneByHandStaysToo) {
   const std::vector<std::function<bool(const Part&)>> which = {
       [](const Part& p) { return p.key.find("/stair_edge/") != std::string::npos; },
-      [](const Part& p) { return p.key.find("joists/") != std::string::npos && p.key.find("/end/opening/") != std::string::npos; },
+      [](const Part& p) { return p.key.find("joists/") != std::string::npos && p.key.find("/opening/") != std::string::npos && p.b[0] > 3 * M;  /* lane subfloor1: the 際根太 */ },
       [](const Part& p) { return p.along() && std::abs((p.b[1] + p.b[4]) / 2 - 2 * M) < 1 && p.b[5] > FL2 - 400 && p.b[3] > 5 * M && p.b[0] < 5 * M && p.key.find("ply") == std::string::npos; }};
   for (std::size_t n = 0; n < which.size(); ++n)
     for (const bool drop : {false, true}) {

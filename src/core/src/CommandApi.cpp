@@ -1858,6 +1858,25 @@ json changesSince(const doc::Modeler& m, const json& a) {
 json runPlaceOnGrid(doc::Modeler& m, const json& args);
 
 // generate_frame's run (preview or apply), shared with set_frame_member_sections (lane frameinputs).
+json generateFrameCommand(doc::Modeler& m, const json& given);
+// The frame there is (a.frame, needed only with several) made again with these inputs (align_outer_beams, support_floor_edges).
+json frameAgainCommand(doc::Modeler& m, const json& a, const json& inputs) {
+  std::vector<ObjectId> frames;
+  for (const auto& o : m.document().objects())
+    if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frames.push_back(o.id);
+  ObjectId frame = a.value("frame", std::string());
+  if (frame.empty()) {
+    if (frames.empty()) throw ApiError("木造の架構がありません（generate_frame で作ります）");
+    if (frames.size() > 1) throw ApiError("架構が 2 つ以上あります。frame に架構の id を入れます");
+    frame = frames.front();
+  } else if (std::find(frames.begin(), frames.end(), frame) == frames.end()) {
+    throw ApiError("frame は木造の架構の id ではありません：" + frame);
+  }
+  json args = {{"replace", frame}, {"inputs", inputs}, {"preview", a.value("preview", true)}};
+  for (const char* key : {"expected_revision", "on_modified"})
+    if (a.contains(key)) args[key] = a.at(key);
+  return generateFrameCommand(m, args);
+}
 json generateFrameCommand(doc::Modeler& m, const json& given) {
   // Lane wallframe (M-6, docs/lanes/wallframe.md): from_walls: the inputs read from the walls drawn (the grid, the plans,
   // the columns, sills and openings); inputs given beside it win key by key. The record of what was read from which wall
@@ -10121,7 +10140,9 @@ const std::vector<CommandDef>& commands() {
        "floor_beams main_and_secondary (default: 2nd-floor 大梁 along Y every second line and on wall lines, 小梁 across them, sections.floor_secondary_beam) | grid (the old layout); "
        "floor_buildup standard (default since lane ownerans1: the floor's layers on the 土台天端, joist or joistless, from first_floor_board / finish_thickness, else floor_type (a registered floor type's layers over the frame), else a 12 board on the joists and a 12 finish; the 1FL rises with them; a 1FL given in levels.first_fl stays and the foundation follows it; a frame made again keeps its levels and tells what does not fit) | as_given (0 when not given); result floor_buildup ""{source, levels, wanted_mm, shortfall_mm, foundation_rise_mm, layers, notes}), floor_type (name, define_type), "
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
-       "line gives way there), outer_beams column_face (default of a new frame; one made before without it stays centre when made again) | centre (their middles on the grid line) (lane outerface1; column_face: the 土台・胴差・桁 on the outline with their outer faces at the columns' outer faces, so that an outside 面材 lies on them all; a column of the outline of another size than most, as a 120 通し柱 at a corner, comes in with them; the grid, the other columns, the anchor bolts and the foundation stay; result outer_beams {aligned, offsets_mm, left}; an existing frame: align_outer_beams), sills_under_braces (default true since lane persona1a K-03: sills under first-storey braces on interior lines; false leaves them out, told), "
+       "line gives way there), edge_joists beside_wall (default of a new frame; one made before without it stays on_line when made again) | on_line (lane subfloor1; beside_wall: on a first-storey "
+       "joist floor the joist at a wall along the joists is a 際根太 beside the 土台, under the boards' edge, one each side of an interior wall, and a lowered floor's boards have a 受け材 under their edges between its beams; "
+       "on_line: the joist on the wall's grid line and the boards' edge on nothing; result edge_joists), outer_beams column_face (default of a new frame; one made before without it stays centre when made again) | centre (their middles on the grid line) (lane outerface1; column_face: the 土台・胴差・桁 on the outline with their outer faces at the columns' outer faces, so that an outside 面材 lies on them all; a column of the outline of another size than most, as a 120 通し柱 at a corner, comes in with them; the grid, the other columns, the anchor bolts and the foundation stay; result outer_beams {aligned, offsets_mm, left}; an existing frame: align_outer_beams), sills_under_braces (default true since lane persona1a K-03: sills under first-storey braces on interior lines; false leaves them out, told), "
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
        "roof_framing:wagoya|noboribari or {main:…,lower:…} (lane nobori1, docs/406 その 22: per roof zone - main: the roof over the top storey, lower: the 下屋 - the 小屋組 is 和小屋 (wagoya, the default: 小屋梁・小屋束・母屋・垂木) or 登り梁 (noboribari: no 小屋梁 across and no 小屋束; 登り梁, role sloped_beam, along each roof plane's fall with their tops on the roof's underside, from the 桁 to the 棟木, the 棟木 on 束 over the 桁 at the walls and on the columns under it, raised to it; needs a roof made by create_roof over the zone, else 和小屋 and a warning). "
        "head_ties:true|false (lane framefix D-4: in a noboribari zone, the top storey's interior wall on a line across the fall (under the 棟木) with no "
@@ -10237,22 +10258,19 @@ const std::vector<CommandDef>& commands() {
          "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
          "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}}),
        [](doc::Modeler& m, const json& a) {
-         std::vector<ObjectId> frames;
-         for (const auto& o : m.document().objects())
-           if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frames.push_back(o.id);
-         ObjectId frame = a.value("frame", std::string());
-         if (frame.empty()) {
-           if (frames.empty()) throw ApiError("木造の架構がありません（generate_frame で作ります）");
-           if (frames.size() > 1) throw ApiError("架構が 2 つ以上あります。frame に架構の id を入れます");
-           frame = frames.front();
-         } else if (std::find(frames.begin(), frames.end(), frame) == frames.end()) {
-           throw ApiError("frame は木造の架構の id ではありません：" + frame);
-         }
-         json args = {{"replace", frame}, {"inputs", {{"outer_beams", a.value("outer_beams", std::string("column_face"))}}}, {"preview", a.value("preview", true)}};
-         for (const char* key : {"expected_revision", "on_modified"})
-           if (a.contains(key)) args[key] = a.at(key);
-         return generateFrameCommand(m, args);
+         return frameAgainCommand(m, a, {{"outer_beams", a.value("outer_beams", std::string("column_face"))}});
        }},
+      {"support_floor_edges",
+       "Lane subfloor1 (docs/lanes/subfloor1.md): the floor boards' edges at the walls of a frame there is put on a timber: on a first-storey joist floor the joist on "
+       "a wall's line along the joists becomes a 際根太 beside the 土台 (one each side of an interior wall), and a lowered floor's boards get a 受け材 between its beams: the frame "
+       "made again with inputs.edge_joists (beside_wall, the default here; on_line: back as it was). A joistless floor's boards lie on the 土台 and the 胴差 to the middle of them already: nothing moves there. "
+       "The boards, the rooms, the floor's area and weight and the walls stay; the joists' number and length change. For site_fit_fixes floor_edge_loose. Hand-edited pieces stay where they are "
+       "(on_modified preserve). frame: needed only with several frames. Preview first (default); apply with preview:false and expected_revision, when the person says so.",
+       SCHEMA({"type": "object", "properties": {
+         "frame": {"type": "string"}, "edge_joists": {"type": "string", "enum": ["beside_wall", "on_line"]},
+         "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
+         "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}}),
+       [](doc::Modeler& m, const json& a) { return frameAgainCommand(m, a, {{"edge_joists", a.value("edge_joists", std::string("beside_wall"))}}); }},
       {"take_off",
        "Read-only timber quantities grouped by role, section and design length. Counts placements (not shared definitions or solids). "
        "within scopes a group, tags filters leaf tags, visible_only defaults false. stock_length overrides the reference length. "
@@ -12502,7 +12520,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"close_floor_for_stair", "stair_info"}, {"create_balcony", "balcony_info"}, {"change_balcony", "balcony_info"},
       {"make_canopy", "get_object"}, {"change_canopy", "get_object"}, {"make_ceilings", "list_objects"},
       {"create_member", "member_info"}, {"change_member", "member_info"}, {"place_members_on_grid", "list_objects"},
-      {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"align_outer_beams", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
+      {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"align_outer_beams", "check_frame"}, {"support_floor_edges", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_device_row", "list_devices"}, {"apply_room_devices", "list_devices"}, {"set_light_switches", "list_devices"},  // lane light1
       {"confirm_devices", "list_devices"},  // lane refcompare4
@@ -13364,7 +13382,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
     return Effect::ModelWrite;
   }
   const std::string name = request["command"].get<std::string>();
-  if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" || name == "align_outer_beams" ||
+  if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" || name == "align_outer_beams" || name == "support_floor_edges" ||
       name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "add_frame_column" || name == "add_bearing_walls" || name == "layout_bearing_walls" || name == "fit_devices") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read

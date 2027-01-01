@@ -1,0 +1,18 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_f}"}},
+ {"tool": "support_floor_edges", "args": {"on_modified": "preserve", "preview": true}, "save": "xf"},
+ {"tool": "support_floor_edges", "args": {"on_modified": "preserve", "preview": false, "expected_revision": "$xf.apply.expected_revision"}, "note": "壁ぎわの根太を際根太にして、床下地合板の端を載せる"},
+ {"tool": "generate_foundation", "args": {"replace": "83f6a28b-6dec-4417-94a9-2e99adb1f188", "inputs": {}, "preview": true}, "save": "xb"},
+ {"tool": "generate_foundation", "args": {"replace": "83f6a28b-6dec-4417-94a9-2e99adb1f188", "inputs": {}, "preview": false, "expected_revision": "$xb.apply.expected_revision"}, "note": "架構を作り直したので、基礎も同じ入力で作り直す"},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "check_interference", "args": {}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_f}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

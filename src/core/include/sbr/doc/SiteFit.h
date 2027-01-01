@@ -32,6 +32,7 @@
 //   lowered_floor_ceiling, lowered_floor_beam, lowered_floor_brace, lowered_floor_wall, lowered_floor_stair, lowered_floor_pipe
 // Lane drawpolish4 (SiteFitWork.cpp), for the construction set's sheets only:
 //   stud_short, short_piece, over_stock, joint_in_cantilever, joint_at_eaves   the frame's timbers as they are to be cut
+//   floor_edge_loose       (lane subfloor1) the edges of the floor boards at walls along the joists with no timber under them
 //   board_in_joists, insulation_over_joist, joist_across_entrance, balcony_beam_over_floor            heights that do not go together
 //   slab_outline (a mat whose outline cannot be read: its corners' bars are not drawn, docs/lanes/codereview17.md),
 //   slab_bars (the mat's bars in its thickness), vent_hole (a hole through a timber), unit_bath (larger than its room),
