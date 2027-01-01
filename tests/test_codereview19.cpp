@@ -418,3 +418,25 @@ TEST(CodeReview19, TheBalustersOfTheSideWithoutABoardAreOnTheTreads) {
     }
   }
 }
+
+// lane jointsize1: the building's kind is changed after a place was given a size of its own: a size that kind has not is not told of it.
+TEST(CodeReview19, AnotherKindOfTheBuildingsDoesNotKeepAPlacesSizes) {
+  House h;
+  h.ok("generate_frame", {{"inputs", {{"x_bays", 12}, {"y_bays", 6}, {"storeys", 2}}}, {"preview", false}, {"expected_revision", h.m.history().revision()}});
+  h.ok("set_wood_joints", {{"values", {{"beam_splice_kind", "腰掛け鎌継ぎ"}, {"beam_splice_neck", 61}}}, {"sources", {{"beam_splice", "架空の加工図"}}}});
+  std::string joint;
+  for (const auto& p : woodJointPlaces(h.m.document()))
+    if (p.group == "beam_splice" && joint.empty()) joint = p.joint;
+  ASSERT_FALSE(joint.empty());
+  h.ok("set_wood_joint_places", {{"ids", {joint}}, {"values", {{"beam_splice_neck", 75}}}, {"source", "架空の加工図 2"}});
+  h.ok("set_wood_joints", {{"values", {{"beam_splice_kind", "腰掛け蟻継ぎ"}, {"beam_splice_neck", ""}, {"beam_splice_tail", 40}}}, {"sources", {{"beam_splice", "架空の加工図 3"}}}});
+  for (const auto& p : woodJointPlaces(h.m.document())) {
+    if (p.joint != joint) {
+      if (p.group == "beam_splice") EXPECT_EQ(p.kind.conflict, "");
+      continue;
+    }
+    EXPECT_TRUE(has(p.kind.conflict, "75")) << p.kind.conflict;  // told to the person, not dropped without a word
+    EXPECT_TRUE(has(p.kind.words, "蟻"));
+    EXPECT_FALSE(has(p.words(), "75")) << p.words();
+  }
+}

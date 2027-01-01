@@ -189,8 +189,11 @@ std::vector<WoodJointPlace> read(const Document& document) {
       const bool same = given.empty() || p.kind.words.empty() || !woodJointFormsDiffer(p.kind.words, given);
       for (const WoodJointField& f : woodJointFields()) {
         if (f.group != p.group) continue;
-        if (const auto it = p.own.values.find(f.key); it != p.own.values.end()) p.joints.values[f.key] = it->second;
-        else if (isKind(f.key) ? p.kind.from == "given" : same && woodJointFieldOf(f, p.kind.words))
+        if (const auto it = p.own.values.find(f.key); it != p.own.values.end()) {
+          // Lane codereview19: given while the joint was of another kind (the building's, changed since): not a size of this one.
+          if (isKind(f.key) || p.kind.words.empty() || woodJointFieldOf(f, p.kind.words)) p.joints.values[f.key] = it->second;
+          else p.own.marks.erase(f.key), p.kind.conflict += (p.kind.conflict.empty() ? "" : "、") + std::string("この所の値は「") + f.label + " " + it->second + "」";
+        } else if (isKind(f.key) ? p.kind.from == "given" : same && woodJointFieldOf(f, p.kind.words))
           if (const std::string v = building.words(f.key); !v.empty()) p.joints.values[f.key] = v;
         if (!isKind(f.key) && !isUpper(f.key) && !p.kind.words.empty() && woodJointFieldOf(f, p.kind.words) && !p.joints.values.count(f.key)) p.open.push_back(f.label);
       }
