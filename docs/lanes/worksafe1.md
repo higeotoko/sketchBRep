@@ -36,6 +36,6 @@
 ## 試験
 
 - 先に失敗する事を確かめた：`test_worksafe1.cpp` の 9 件のうち 8 件が前の版で失敗（残る 1 件は、失敗した書き出しで元のファイルが残る事の見張り）。画面の試験 `test_worksafe1_gui.cpp` は、新しい入口を使うので前の版では組めず、失敗は見ていない。
-- 手元：関わる core 682 件が成功（1 回目に 5 件失敗。どれも前のふるまいを前提にした試験で、`replace`・`discard` を足して通した）。画面は worksafe1 の 8 件、exchange2 の 6 件（2 件は Windows では飛ばす）、`test_gui` のファイルと AI に関わる 20 件。
-- 壊したファイルを読ませた：.3dm 192 個・IGES 180 個で、止まらない物・落ちる物は 0。STEP・BRep・DAE・DXF・JWW も 48 個ずつで 0。
+- 手元：関わる core 681 件が成功（1 回目に 5 件失敗。どれも前のふるまいを前提にした試験で、`replace`・`discard` を足して通した）。画面は worksafe1 の 8 件、exchange2 の 6 件（2 件は Windows では飛ばす）、`test_gui` のファイルと AI に関わる 20 件のうち 19 件が成功。残る 1 件（`chatGptConnectionDialogControlsBridge`）は、この PC でクリップボードが取れず失敗（2 回とも。ログは Unable to obtain clipboard。CI で見る）。
+- 壊したファイルを読ませた：.3dm 192 個・IGES 180 個で、止まらない物・落ちる物は 0。STEP・BRep・DAE・DXF・JWW は、直す前の版で 48 個ずつ読ませて 0（変えていない）。
 - していない：全部の試験（CI）、手引きの台本（`tools/handson`）の実行、例題の組み直し。
