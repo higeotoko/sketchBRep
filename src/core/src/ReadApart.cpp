@@ -73,6 +73,7 @@ using json = nlohmann::json;
 std::mutex gLock;
 std::optional<std::string> gWorker;
 std::atomic<bool> gIsWorker{false};  // in the worker itself: no worker of a worker
+std::atomic<ReadWorkerTrouble> gTrouble{ReadWorkerTrouble::None};  // lane base522
 
 std::string besideThisProgram() {
 #ifdef _WIN32
@@ -89,6 +90,12 @@ std::string besideThisProgram() {
 #endif
   std::error_code none;
   return fs::is_regular_file(worker, none) ? worker.u8string() : std::string();
+}
+
+// Said by someone that there is to be none (the tests; SBR_READ_WORKER empty).
+bool turnedOff() {
+  std::lock_guard<std::mutex> lock(gLock);
+  return gWorker || std::getenv("SBR_READ_WORKER");
 }
 
 std::string textOf(const fs::path& path) {
@@ -191,12 +198,26 @@ struct Answer {
 
 const char* const kMagic = "SBRREAD1";
 
+// Lane base522: a worker that ended badly: was it the file, or is the program itself not let run (an antivirus that ends it or takes
+// its answer away, a DLL gone)? A good house was refused as broken then. It is asked for a greeting, with no file to read.
+bool workerAnswers(const std::string& worker, const fs::path& folder) {
+  const fs::path request = folder / "hello.json", answer = folder / "hello.bin";
+  geom::apart::Room room;
+  room.seconds = 20, room.megabytes = 768;
+  if (!put(request, json{{"kind", "hello"}, {"path", ""}, {"options", json::object()}, {"megabytes", room.megabytes}}.dump())) return false;
+  const End end = runToEnd(worker, request, answer, room);
+  return end == End::Stopped || (end == End::Done && textOf(answer).compare(0, 8, kMagic) == 0);
+}
+
 // One file read there. Nothing: no worker. A failure: why it is refused.
 std::optional<Result<Answer>> ask(const std::string& kind, const std::string& path, json options, int patience = 1) {
   using R = Result<Answer>;
   if (gIsWorker) return std::nullopt;
   const std::string worker = readWorker();
-  if (worker.empty()) return std::nullopt;
+  if (worker.empty()) {
+    gTrouble = turnedOff() ? ReadWorkerTrouble::None : ReadWorkerTrouble::Missing;
+    return std::nullopt;
+  }
   if (const std::string why = whyNotRead(path); !why.empty()) return R::failure(why);
   std::error_code ec;
   const fs::path base = fs::temp_directory_path(ec);
@@ -224,16 +245,30 @@ std::optional<Result<Answer>> ask(const std::string& kind, const std::string& pa
   const fs::path request = folder / "request.json", answer = folder / "answer.bin";
   if (!put(request, json{{"kind", kind}, {"path", fs::absolute(fs::u8path(path), ec).u8string()}, {"options", std::move(options)}, {"megabytes", room.megabytes}}.dump(-1, ' ', false, json::error_handler_t::replace)))
     return std::nullopt;
-  switch (runToEnd(worker, request, answer, room)) {
-    case End::NotStarted: return std::nullopt;
+  // (the first time it is started, an antivirus looks at it: not the file's time)
+  static std::atomic<bool> startedBefore{false};
+  if (!startedBefore.exchange(true)) room.seconds += 15;
+  const End end = runToEnd(worker, request, answer, room);
+  const std::string bytes = end == End::Done ? textOf(answer) : std::string();
+  const bool whole = bytes.size() >= 16 && bytes.compare(0, 8, kMagic) == 0;
+  if (end == End::NotStarted) {
+    gTrouble = ReadWorkerTrouble::NotStarted;
+    return std::nullopt;
+  }
+  if ((end == End::Broke || end == End::Late || (end == End::Done && !whole)) && !workerAnswers(worker, folder)) {
+    gTrouble = ReadWorkerTrouble::Stopped;
+    return std::nullopt;
+  }
+  gTrouble = ReadWorkerTrouble::None;
+  switch (end) {
+    case End::NotStarted: break;
     case End::Stopped: return R::failure(geom::kCancelledMessage);
     case End::Late: return R::failure(refusedFile(path, "大きさに見合う時間（" + std::to_string(room.seconds) + " 秒）で読み終わりません"));
     case End::Broke: return R::failure(refusedFile(path, "ファイルの中身が壊れています（別に動かした読み取りが、途中で止まりました）"));
     case End::Done: break;
   }
-  const std::string bytes = textOf(answer);
   std::uint64_t length = 0;
-  if (bytes.size() < 16 || bytes.compare(0, 8, kMagic) != 0) return R::failure(refusedFile(path, "読み取った結果を受け取れませんでした"));
+  if (!whole) return R::failure(refusedFile(path, "読み取った結果を受け取れませんでした"));
   std::memcpy(&length, bytes.data() + 8, 8);
   if (length > bytes.size() - 16) return R::failure(refusedFile(path, "読み取った結果を受け取れませんでした"));
   Answer out;
@@ -391,6 +426,7 @@ void tryOut(const doc::Document& document) {
 }
 
 std::string worked(const std::string& kind, const std::string& path, const json& o) {
+  if (kind == "hello") return partsAnswer(Result<std::vector<geom::NamedShape>>(std::vector<geom::NamedShape>{}), json());  // lane base522
   if (kind == "dxf") {
     geom::DxfImportOptions options;
     options.unitlessScaleToMm = o.at("unitless"), options.allowPartial = o.at("partial"), options.groupByLayer = o.at("layers");
@@ -455,6 +491,23 @@ std::string readWorker() {
   if (const char* given = std::getenv("SBR_READ_WORKER")) return given;
   static const std::string beside = besideThisProgram();
   return beside;
+}
+
+ReadWorkerTrouble readWorkerTrouble() { return gTrouble; }
+
+std::string readWorkerTroubleWords() {
+  const std::string means = "そのため、ファイルは本体の中で読みました。読んだ結果は同じです。ただ、壊れたファイルだと SketchBRep ごと終わる事があるので、外からもらったファイルを読む前に、作業を保存しておきます。\n\n";
+  switch (gTrouble.load()) {
+    case ReadWorkerTrouble::None: break;
+    case ReadWorkerTrouble::Missing:
+      return "ファイルを本体と分けて読むためのプログラム（sbr_cli.exe）が、SketchBRep.exe と同じフォルダにありません。" + means +
+             "直し方：配布の ZIP を全部展開し直します。ウイルス対策ソフトの「検疫」に sbr_cli.exe が入っていないかも見ます。";
+    case ReadWorkerTrouble::NotStarted:
+    case ReadWorkerTrouble::Stopped:
+      return "ファイルを本体と分けて読むためのプログラム（sbr_cli.exe）を動かせませんでした。ウイルス対策ソフトや会社の PC の決まりで止められたか、そばの DLL が足りません。" + means +
+             "直し方：ウイルス対策ソフトの記録に sbr_cli.exe が出ていないか見ます（会社の PC なら管理する人に聞きます）。出ていなければ、配布の ZIP を全部展開し直します。";
+  }
+  return {};
 }
 
 int runReadJob(const std::string& requestFile, const std::string& answerFile) {

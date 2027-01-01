@@ -4181,8 +4181,56 @@ void Viewport::syncWallCuts() {
   }
 }
 
+// One line of the words in the view's corner: they turn and move with nothing.
+void Viewport::cornerWord(const std::string& word, const Quantity_Color& color, std::size_t line, std::vector<Handle(AIS_InteractiveObject)>& into) {
+  const double dpr = devicePixelRatioF(), patch = 14 * dpr, left = 14 * dpr;
+  const double y = -14 * dpr - patch - 22 * dpr * static_cast<double>(line);
+  const Handle(Graphic3d_TransformPers) corner = new Graphic3d_TransformPers(Graphic3d_TMF_2d, Aspect_TOTP_LEFT_UPPER);
+  BRepBuilderAPI_MakePolygon box(gp_Pnt(left, y, 0), gp_Pnt(left + patch, y, 0), gp_Pnt(left + patch, y + patch, 0), gp_Pnt(left, y + patch, 0), Standard_True);
+  Handle(AIS_Shape) square = new AIS_Shape(BRepBuilderAPI_MakeFace(box.Wire(), Standard_True).Face());
+  square->SetColor(color);
+  square->Attributes()->SetFaceBoundaryDraw(Standard_True);
+  square->Attributes()->SetFaceBoundaryAspect(new Prs3d_LineAspect(Quantity_NOC_BLACK, Aspect_TOL_SOLID, 1.0));
+  square->Attributes()->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
+  square->SetTransformPersistence(corner);
+  square->SetZLayer(Graphic3d_ZLayerId_TopOSD);
+  context_->Display(square, AIS_Shaded, -1, Standard_False);
+  into.push_back(square);
+  Handle(AIS_TextLabel) text = new AIS_TextLabel();
+  text->SetText(TCollection_ExtendedString(word.c_str(), Standard_True));
+  text->SetPosition(gp_Pnt(left + patch + 6 * dpr, y + patch / 2, 0));
+  text->SetHeight(14);
+  text->SetColor(Quantity_NOC_BLACK);
+  text->SetVJustification(Graphic3d_VTA_CENTER);
+  text->SetTransformPersistence(corner);
+  text->SetZLayer(Graphic3d_ZLayerId_TopOSD);
+  context_->Display(text, 0, -1, Standard_False);
+  into.push_back(text);
+}
+
+void Viewport::setMarkLegend(std::vector<std::pair<std::string, Quantity_Color>> words) {
+  if (words.empty() && markLegend_.empty()) return;
+  markLegend_ = std::move(words);
+  syncMarkLegend();
+  redraw();
+}
+
+void Viewport::syncMarkLegend() {
+  if (view_.IsNull()) return;
+  for (const auto& t : markLegendShown_) context_->Remove(t, Standard_False);
+  markLegendShown_.clear();
+  std::size_t line = wallLegendWords_.size();  // under the walls' own, when they are there
+  for (const auto& [word, color] : markLegend_) cornerWord(word, color, line++, markLegendShown_);
+}
+
 void Viewport::syncWallOutlines() {
   if (view_.IsNull()) return;
+  struct Below {  // (whatever way this is left: the marks' words stand under the walls')
+    Viewport& view;
+    ~Below() {
+      if (!view.markLegend_.empty()) view.syncMarkLegend();
+    }
+  } below{*this};
   for (Handle(AIS_Shape)* shown : {&wallOutlines_, &wallFloors_}) {
     if (!shown->IsNull()) {
       context_->Remove(*shown, Standard_False);
@@ -4395,38 +4443,14 @@ void Viewport::syncWallOutlines() {
       if (*planCutZ_ > b.z0 && *planCutZ_ < b.z1) builder.Add(bearing, b.face), anyBearing = true;
     if (anyOutside) tint(outside, slate);
     if (anyBearing) tint(bearing, violet);
-    // The words of the colours in the corner of the view: they turn and move with nothing.
     std::vector<std::pair<std::string, Quantity_Color>> words;
     if (anyOutside) words.emplace_back("外壁", slate);
     if (anyInside) words.emplace_back(anyOutside ? "間仕切り" : "壁", Quantity_Color(Quantity_NOC_WHITE));
     if (anyBearing) words.emplace_back("筋かいや面材の耐力壁", violet);
     if (words.size() > 1) {
-      const double dpr = devicePixelRatioF(), patch = 14 * dpr, line = 22 * dpr, left = 14 * dpr;
-      const Handle(Graphic3d_TransformPers) corner = new Graphic3d_TransformPers(Graphic3d_TMF_2d, Aspect_TOTP_LEFT_UPPER);
-      double y = -14 * dpr - patch;
       for (const auto& [word, color] : words) {
-        BRepBuilderAPI_MakePolygon box(gp_Pnt(left, y, 0), gp_Pnt(left + patch, y, 0), gp_Pnt(left + patch, y + patch, 0), gp_Pnt(left, y + patch, 0), Standard_True);
-        Handle(AIS_Shape) square = new AIS_Shape(BRepBuilderAPI_MakeFace(box.Wire(), Standard_True).Face());
-        square->SetColor(color);
-        square->Attributes()->SetFaceBoundaryDraw(Standard_True);
-        square->Attributes()->SetFaceBoundaryAspect(new Prs3d_LineAspect(Quantity_NOC_BLACK, Aspect_TOL_SOLID, 1.0));
-        square->Attributes()->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
-        square->SetTransformPersistence(corner);
-        square->SetZLayer(Graphic3d_ZLayerId_TopOSD);
-        context_->Display(square, AIS_Shaded, -1, Standard_False);
-        wallTints_.push_back(square);
-        Handle(AIS_TextLabel) text = new AIS_TextLabel();
-        text->SetText(TCollection_ExtendedString(word.c_str(), Standard_True));
-        text->SetPosition(gp_Pnt(left + patch + 6 * dpr, y + patch / 2, 0));
-        text->SetHeight(14);
-        text->SetColor(Quantity_NOC_BLACK);
-        text->SetVJustification(Graphic3d_VTA_CENTER);
-        text->SetTransformPersistence(corner);
-        text->SetZLayer(Graphic3d_ZLayerId_TopOSD);
-        context_->Display(text, 0, -1, Standard_False);
-        wallTints_.push_back(text);
+        cornerWord(word, color, wallLegendWords_.size(), wallTints_);
         wallLegendWords_.push_back(word);
-        y -= line;
       }
     }
   }

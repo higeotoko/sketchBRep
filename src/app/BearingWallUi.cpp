@@ -283,6 +283,11 @@ class TickRows : public QObject {
 // a press anywhere else is the view's own.
 namespace {
 constexpr const char* kPlaceMarks = "bearing_places";
+Quantity_Color placeColor(bool current, bool ticked) {
+  return current ? Quantity_Color(1.0, 0.45, 0.0, Quantity_TOC_sRGB)
+         : ticked ? Quantity_Color(0.0, 0.62, 0.35, Quantity_TOC_sRGB)
+                  : Quantity_Color(0.25, 0.55, 0.95, Quantity_TOC_sRGB);
+}
 class PlacesInView : public QObject {
  public:
   PlacesInView(QListWidget* list, const json& intervals, Viewport* view) : QObject(list), list_(list), view_(view) {
@@ -298,12 +303,17 @@ class PlacesInView : public QObject {
       places_.push_back(p);
     }
     view_->installEventFilter(this);
+    view_->setMarkLegend({{"青：耐力壁を入れられる区間（押すと印が付く）", placeColor(false, false)},
+                          {"緑：印を付けた区間（「入れる」で入る）", placeColor(false, true)},
+                          {"橙（幅の広い枠）：表で今選んでいる行", placeColor(true, false)}});
     QObject::connect(list_, &QListWidget::currentRowChanged, this, [this] { light(); });
     QObject::connect(list_, &QListWidget::itemChanged, this, [this] { light(); });
     light();
   }
   ~PlacesInView() override {
-    if (view_) view_->setMarks(kPlaceMarks, {});
+    if (!view_) return;
+    view_->setMarks(kPlaceMarks, {});
+    view_->setMarkLegend({});
   }
   bool eventFilter(QObject*, QEvent* event) override {
     if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonRelease) return false;
@@ -369,9 +379,7 @@ class PlacesInView : public QObject {
       }
       around.Close();
       if (!around.IsDone()) continue;
-      const Quantity_Color color = current ? Quantity_Color(1.0, 0.45, 0.0, Quantity_TOC_sRGB)
-                                   : ticked ? Quantity_Color(0.0, 0.62, 0.35, Quantity_TOC_sRGB)
-                                            : Quantity_Color(0.25, 0.55, 0.95, Quantity_TOC_sRGB);
+      const Quantity_Color color = placeColor(current, ticked);
       if (!current && !ticked) {
         marks.emplace_back(around.Wire(), color);
         continue;
@@ -539,7 +547,7 @@ void MainWindow::showBearingWallDialog() {
   }
   // Lane blankwalk5: beside the view, which stays in use: a press on a bay there chooses its row, the row chosen is lit there. What
   // the window is about is the model as it was opened on: the model changed meanwhile, it closes and says so.
-  auto* told = new QLabel(tr("平面や 3D で青く囲った所を押すと、その区間に印が付きます（もう一度押すと外れます）。選んだ行は橙で光ります。"), &dialog);
+  auto* told = new QLabel(tr("平面や 3D で青く囲った所を押すと、その区間に印が付いて緑になります（もう一度押すと外れます）。今選んでいる行は橙です（図の左上に意味を書いています）。"), &dialog);
   told->setObjectName(QStringLiteral("bearingWallDialogView"));
   told->setWordWrap(true);
   layout->insertWidget(1, told);

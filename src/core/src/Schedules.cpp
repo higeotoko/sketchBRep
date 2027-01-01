@@ -989,6 +989,7 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
     } else {
       const double n = route.n ? *route.n : room.daylightKind == "dwelling" ? 0.5 : 0.3;
       const double required = n * roomAirVolume(room);  // lane housefix2: with the 吹抜け over it
+      out.mechanicalRequiredM3h = required;
       const std::string voids = roomVoidWords(room);
       std::string need = "必要有効換気量 " + number(n, 1) + "×" + (voids.empty() ? "" : "（") + number(writtenRoomArea(room), 2) + "×" +
                          number(room.ceilingHeight / 1000, 2) + (voids.empty() ? "" : "＋" + voids + "）") + " = " + number(required, 1) + " m³/h（" +

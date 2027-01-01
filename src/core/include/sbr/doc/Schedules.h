@@ -301,6 +301,7 @@ struct RoomDaylightCheck {
   // room, 0.3 for others), read on e-Gov 2026-11-21. state: 参考値内 / 参考値を外れる / 未評価 /
   // 未入力 / 対象外.
   std::string mechanicalState, mechanicalText;
+  double mechanicalRequiredM3h = 0;  // lane base522: this room's own Vr; 0 when it is not worked out
 };
 RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input);
 // docs/213: Vr = n A h (m3/h, 令 20 条の 8) of a 居室, or nothing when its kind, extent or ceiling

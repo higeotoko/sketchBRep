@@ -1,4 +1,5 @@
 #include "sbr/InputGuard.h"  // lane importfuzz1
+#include "sbr/ReadWorker.h"  // lane base522
 #include "OpeningGrips.h"
 #include "ScreenInputs.h"
 #include "UndoStep.h"
@@ -1800,7 +1801,9 @@ void MainWindow::buildUi() {
                 if (!j.is_object()) j = nlohmann::json::object();
                 const auto of = [&](const char* k) { return key == QLatin1String(k) ? value.toStdString() : j.value(k, std::string()); };
                 const doc::Modeler::VentilationBasis given{of("vent_method"), of("vent_pressure"), of("vent_capacity"), of("vent_capacity_basis")};
-                s = modeler_.setRoomVentilation(id, j.value("joined_with", std::string()), std::numeric_limits<double>::quiet_NaN(), std::nullopt, given);
+                const double fan = key == QLatin1String("fan_m3h") ? value.toDouble() : std::numeric_limits<double>::quiet_NaN();  // lane base522
+                const auto unit = key == QLatin1String("fan_unit") ? std::optional<std::string>(value.toStdString()) : std::nullopt;
+                s = modeler_.setRoomVentilation(id, j.value("joined_with", std::string()), fan, unit, given);
                 if (!s) break;
               }
               if (s) modeler_.history().endGroup();
@@ -9987,6 +9990,7 @@ bool MainWindow::openFile(const QString& path, bool inSlices) {
     QMessageBox::warning(this, tr("読み込み時の警告"), lines.join(QStringLiteral("\n")));
   }
   updateTitle();
+  if (inSlices) tellReadTrouble();
   if (wasCut) setStatus(tr("全体を表示して開きました（保存した時の断面で切るには：表示 › 断面 › 断面カットを表示）"));
   return true;
 }
@@ -10244,6 +10248,21 @@ void MainWindow::importFile() {
     case ExchangeType::Image:importUnderlay(path);break;
     case ExchangeType::Stl:break; // not offered by the import dialog
   }
+  tellReadTrouble();
+}
+
+// Lane base522: a file read in this program because the one that reads apart (sbr_cli.exe) is not there, or was not let run (an
+// antivirus): said once, with what it means and the way back. It is no failure: what was asked for is done.
+void MainWindow::tellReadTrouble() {
+  const std::string words = readWorkerTroubleWords();
+  if (words.empty() || readTroubleTold_ == words) return;
+  readTroubleTold_ = words;
+  auto* box = new QMessageBox(QMessageBox::Information, tr("読み取りを分けて動かせません"), QString::fromStdString(words), QMessageBox::NoButton, this);
+  box->setObjectName(QStringLiteral("readTroubleBox"));
+  box->addButton(tr("閉じる"), QMessageBox::RejectRole);
+  box->setAttribute(Qt::WA_DeleteOnClose);
+  box->setWindowModality(Qt::NonModal);
+  box->show();
 }
 
 void MainWindow::exportFile() {
@@ -11518,6 +11537,16 @@ void MainWindow::showPermitWorkflow() {
         if (!given) reportError(tr("採光補正係数を入れられません: %1").arg(userMessage(QString::fromStdString(given.error()))));
         else setStatus(tr("%1 個の開口に、モデルから求めた採光補正係数を入れました（Ctrl+Z で戻せます）").arg(*given));
         refreshPanels();
+        break;
+      }
+      case Action::RoomFan: {  // lane base522
+        std::vector<doc::ObjectId> ids;
+        for (const QString& id : target.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) ids.push_back(id.toStdString());
+        showThings(ids, true);
+        rightColumn_->showAttributes();
+        stagesBehind_ = true;
+        panel_->goToField({QStringLiteral("rooms_fan_unit"), QStringLiteral("roomFanUnit")});
+        setStatus(tr("属性の「24 時間換気」に、換気設備の名前と、その 1 台の有効換気量（m³/h）を入れます"));
         break;
       }
       case Action::ApplyVentilation: {  // lane blankwalk5

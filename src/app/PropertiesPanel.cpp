@@ -559,6 +559,25 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
   }
 }
 
+// Lane base522: the field of this name brought into sight, the cursor in it (the rows are laid out after a selection: once they stand).
+void PropertiesPanel::goToField(const QStringList& names) {
+  auto* looks = new QTimer(this);
+  connect(looks, &QTimer::timeout, this, [this, looks, names, tries = 0]() mutable {
+    auto* scroll = findChild<QScrollArea*>(QStringLiteral("attributesScroll"));
+    QWidget* field = nullptr;
+    for (const QString& name : names)
+      if (!field) field = formHost_->findChild<QWidget*>(name);
+    if (!(field && scroll && field->isVisible()) && ++tries < 30) return;
+    looks->stop();
+    looks->deleteLater();
+    if (!field || !scroll) return;
+    const int y = field->mapTo(formHost_, QPoint(0, 0)).y();
+    scroll->verticalScrollBar()->setValue(std::max(0, y - 60));  // (its heading over it)
+    field->setFocus(Qt::OtherFocusReason);
+  });
+  looks->start(100);
+}
+
 void PropertiesPanel::showPickedOpening() {
   if (!openingToShow_) return;
   const auto* heading = formHost_->findChild<QLabel*>(QStringLiteral("openingFocus"));
@@ -4746,6 +4765,43 @@ void PropertiesPanel::addRoomsFinishRows(const doc::Modeler& modeler, const std:
     });
     form_->addRow(label, box);
   };
+  {  // Lane base522: the fan that serves them: its name first (one name: one fan for all), then its airflow.
+    std::vector<QString> units, flows;
+    for (const doc::ObjectId& id : ids) {
+      const doc::Object* o = modeler.document().find(id);
+      const auto it = o->attributes.find("room_daylight");
+      const auto j = it == o->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
+      units.push_back(j.is_object() ? QString::fromStdString(j.value("fan_unit", std::string())) : QString());
+      flows.push_back(j.is_object() && j.contains("fan_m3h") && j.at("fan_m3h").is_number() ? QString::number(j.at("fan_m3h").get<double>(), 'g', 10) : QString());
+    }
+    const auto alike = [](const std::vector<QString>& v) { return std::all_of(v.begin(), v.end(), [&](const QString& x) { return x == v.front(); }); };
+    const bool oneUnit = alike(units), named = oneUnit && !units.front().isEmpty(), oneFlow = alike(flows);
+    auto* unit = new QLineEdit(oneUnit ? units.front() : QString());
+    unit->setObjectName(QStringLiteral("rooms_fan_unit"));
+    unit->setMaxLength(40);
+    unit->setPlaceholderText(oneUnit ? tr("例：24 時間換気 1") : tr("（室ごとに違う。入れると全部同じに）"));
+    unit->setToolTip(tr("この %1 室をまかなう換気設備の名前。同じ名前の室は 1 台でまかなうとして、各室の必要有効換気量の合計と比べます"
+                        "（施行令 第 20 条の 8 第 1 項第 1 号イ（2））。室ごとに別の換気扇なら、室を 1 つずつ選んで入れます").arg(ids.size()));
+    unit->setEnabled(!locked);
+    connect(unit, &QLineEdit::editingFinished, this, [this, ids, unit, before = unit->text()] {
+      if (unit->text().trimmed() != before) emit roomsVentilationEdited(ids, QStringLiteral("fan_unit"), unit->text().trimmed());
+    });
+    form_->addRow(tr("換気設備の名前"), unit);
+    auto* fan = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+    fan->setObjectName(QStringLiteral("rooms_fan_m3h"));
+    fan->setRange(0.0, 100000.0);
+    fan->setDecimals(1);
+    fan->setSingleStep(10.0);
+    fan->setSpecialValueText(!named ? tr("先に換気設備の名前を入れます") : oneFlow ? tr("未入力") : tr("（室ごとに違う）"));
+    fan->setSuffix(QStringLiteral(" m³/h"));
+    fan->setValue(named && oneFlow ? flows.front().toDouble() : 0.0);
+    fan->setToolTip(tr("この換気設備 1 台の有効換気量（室ごとの量ではありません）。同じ名前の室すべてに入り、必要有効換気量の合計と比べます。0 で消します"));
+    fan->setEnabled(!locked && named);  // with no name each room would have a fan of this airflow of its own
+    connect(fan, &QDoubleSpinBox::editingFinished, this, [this, ids, fan, before = fan->value()] {
+      if (std::abs(fan->value() - before) > 1e-9) emit roomsVentilationEdited(ids, QStringLiteral("fan_m3h"), QString::number(fan->value(), 'g', 10));
+    });
+    form_->addRow(tr("機械換気の量（1 台）"), fan);
+  }
   choice(tr("換気の方式"), "vent_method", {{tr("第一種（給気機＋排気機）"), QStringLiteral("type1")},
                                            {tr("第二種（給気機＋排気口）"), QStringLiteral("type2")},
                                            {tr("第三種（給気口＋排気機）"), QStringLiteral("type3")}});

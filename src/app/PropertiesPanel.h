@@ -25,6 +25,7 @@ class PropertiesPanel : public QWidget {
   Q_OBJECT
  public:
   explicit PropertiesPanel(QWidget* parent = nullptr);
+  void goToField(const QStringList& names);  // lane base522: the first of these names that is there
 
   // `elementSummary` describes a face/edge selection ("面 1 / エッジ 4").
   // `opening` > 0: the faces picked are those of that opening of the (one) selected wall
@@ -158,6 +159,7 @@ class PropertiesPanel : public QWidget {
   void roomVentilationBasisEdited(const doc::ObjectId& id, const QString& method, const QString& pressure,
                                   const QString& capacity, const QString& basis);
   // Lane uxwalk1: several rooms at one time: `key` vent_method / vent_pressure / vent_capacity, the rest of each kept.
+  // (lane base522: `key` fan_unit and fan_m3h too: the unit of all of them, and its airflow)
   void roomsVentilationEdited(const std::vector<doc::ObjectId>& ids, const QString& key, const QString& value);
   // docs/lanes/vent2.md: this room's 告示273号 route (n1 / n2_1 / n2_2 / n2_3 / n2_4), its open area (m2, below 0: none),
   // its 真壁造 condition (no_boards / wood_frames) and 令第20条の3's kitchen / other; empty: not given.

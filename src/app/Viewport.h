@@ -262,6 +262,9 @@ class Viewport : public QWidget {
   std::size_t noteCrosses() const;  // the notes drawn with a cross at their point
   void setMarks(const std::string& name, const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
   std::size_t markCount(const std::string& name) const;
+  // Lane base522: what the marks' colours mean, in words in the corner while they are there (empty: gone), in a plan and in 3D.
+  void setMarkLegend(std::vector<std::pair<std::string, Quantity_Color>> words);
+  const std::vector<std::pair<std::string, Quantity_Color>>& markLegend() const { return markLegend_; }
   // docs/lanes/uiwin2.md: the walls of a plan in the colour of what they are (外壁・間仕切り・耐力壁), with the words in the corner.
   struct BearingFace {
     TopoDS_Shape face;  // lying in the foot of its wall
@@ -756,6 +759,10 @@ class Viewport : public QWidget {
   std::vector<BearingFace> bearingFaces_;
   std::vector<Handle(AIS_InteractiveObject)> wallTints_;
   std::vector<std::string> wallLegendWords_;
+  std::vector<std::pair<std::string, Quantity_Color>> markLegend_;  // lane base522
+  std::vector<Handle(AIS_InteractiveObject)> markLegendShown_;
+  void cornerWord(const std::string& word, const Quantity_Color& color, std::size_t line, std::vector<Handle(AIS_InteractiveObject)>& into);
+  void syncMarkLegend();
   std::vector<Handle(AIS_Shape)> selectedRoom_;  // lane wording2
   std::vector<Handle(AIS_Shape)> checkHighlight_;  // lane nobori2
   void setFireReviewShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes,

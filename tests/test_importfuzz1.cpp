@@ -207,7 +207,7 @@ TEST(ImportFuzz1, AReaderThatDiesIsARefusal) {
   Home home;
   const std::string file = writeTemp("any.brep", "DBRep_DrawableShape\n");
   const auto worker = [&](const std::string& does) {
-    const std::string path = writeTemp("worker.sh", "#!/bin/sh\n" + does + "\n");
+    const std::string path = writeTemp("worker.sh", "#!/bin/sh\ngrep -q '\"hello\"' \"$2\" && exec '" + std::string(SBR_READ_WORKER_PATH) + "' \"$@\"\n" + does + "\n");  // (well itself: it is the file)
     fs::permissions(fs::u8path(path), fs::perms::owner_all);
     setReadWorker(path);
   };

@@ -606,6 +606,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   bool save();
   bool saveAs();
   void importFile();
+  void tellReadTrouble();  // lane base522
+  std::string readTroubleTold_;
   void exportFile();
   void importStepFile(const QString& path);
   void importDrawingFile(const QString& path);

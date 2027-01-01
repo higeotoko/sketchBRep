@@ -954,6 +954,7 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
   // docs/371 (U2): what the summary rows select: the walls of the openings with no factor (no area)
   // given, or the room when all its openings have one; for the mechanical ventilation the rooms.
   QStringList daylightTargets, ventilationTargets, mechanicalTargets;
+  double mechanicalNeed = 0;  // lane base522: of the rooms its row selects
   const auto add = [](QStringList& list, const std::string& id) {
     const auto q = QString::fromStdString(id);
     if (!q.isEmpty() && !list.contains(q)) list << q;
@@ -1013,7 +1014,7 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
     };
     targetsFor(daylightTargets, check.daylightState, true);
     targetsFor(ventilationTargets, check.ventilationState, false);
-    if (check.mechanicalState != "参考値内" && check.mechanicalState != "対象外") add(mechanicalTargets, room.id);
+    if (check.mechanicalState != "参考値内" && check.mechanicalState != "対象外") add(mechanicalTargets, room.id), mechanicalNeed += check.mechanicalRequiredM3h;
     QString name = QString::fromStdString(room.name);
     if (!room.level.empty()) name = QString::fromStdString(room.level) + QStringLiteral("　") + name;
     const bool incomplete = !room.counted || !room.innerKnown || room.use.empty() || room.ceilingHeight <= 0;
@@ -1120,12 +1121,17 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
                      worked > 0 ? translated("計算した係数を開口に入れる") : QString(),
                      worked > 0 ? Action::ApplyDaylightFactors : Action::None, worked == 0 && !estimates.empty()});
   }
+  // Lane base522: the button only selected the rooms; where the fan's airflow goes, and what one fan for all of them is, was not told.
+  QString fanWay;
+  if (!mechanicalTargets.isEmpty())
+    fanWay = translated("すること：下のボタンで室を選びます。属性の「24 時間換気」に、①換気設備の名前（1 台で家中なら、全部の室に同じ名前）、②機械換気の量（その 1 台の有効換気量）を入れます。\n") +
+             (mechanicalNeed > 0 ? translated("選ぶ %1 室の必要有効換気量の合計は %2 m³/h です。\n").arg(mechanicalTargets.size()).arg(mechanicalNeed, 0, 'f', 1) : QString());
   rows_.push_back({translated("機械換気"), summary(mechanicalOff, mechanicalOpen),
-      translated("参考値を外れる室 %1、未入力・未評価の室 %2。室ごとに 回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高 を、"
+      fanWay + translated("参考値を外れる室 %1、未入力・未評価の室 %2。室ごとに 回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高 を、"
                  "入れた有効換気量（室のプロパティの「機械換気の量」）と比べます（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
-                 "給排気の経路、1台で複数の室をまかなう時の合計、機器の資料は見ていません。ボタンで、照らせていない室を選びます。")
-          .arg(mechanicalOff).arg(mechanicalOpen), selectButton(mechanicalTargets),
-      mechanicalTargets.isEmpty() ? Action::None : Action::SelectObjects, mechanicalOff + mechanicalOpen > 0,
+                 "同じ名前の換気設備の室は、必要量の合計と比べます。機器の資料は見ていません。")
+          .arg(mechanicalOff).arg(mechanicalOpen), mechanicalTargets.isEmpty() ? QString() : translated("換気扇の風量を入れる（%1 室）").arg(mechanicalTargets.size()),
+      mechanicalTargets.isEmpty() ? Action::None : Action::RoomFan, mechanicalOff + mechanicalOpen > 0,
       mechanicalTargets.join(QLatin1Char('\n'))});
   // docs/368 (A7): the Order's rows for the rooms (令21条 天井の高さ、内装制限、令117条 避難施設の規定).
   for (const doc::PermitCheck& c : doc::permitRoomLawChecks(document_)) {
