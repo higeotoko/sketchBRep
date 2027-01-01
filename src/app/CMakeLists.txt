@@ -8,6 +8,7 @@ add_library(sbr_ui STATIC
   WindowFit.cpp WindowFit.h  # lane persona1b (U-01・U-02)
   RightColumn.cpp RightColumn.h FoldSection.cpp FoldSection.h CheckTable.cpp CheckTable.h DialogButtons.cpp DialogButtons.h  # lane uilayout1 (案 1・2)
   InputLinks.cpp InputLinks.h  # docs/lanes/uxreview2.md
+  ViewText.cpp ViewText.h  # lane base522
   ElidedLabel.h ProposalWords.h  # docs/lanes/uxreview1.md
   FieldEscape.cpp FieldEscape.h  # lane panelfix1
   NumberFields.cpp NumberFields.h  # lane persona1b (G-06・G-08・G-13)

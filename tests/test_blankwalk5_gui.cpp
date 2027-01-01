@@ -317,7 +317,7 @@ class BlankWalk5Gui : public QObject {
     QCOMPARE(std::abs(ticked), 1);
     QCOMPARE(cleared, 0);
     QCOMPARE(words.size(), 3);
-    for (int i = 0; i < 3; ++i) QVERIFY2(words[i].startsWith(QStringList{QStringLiteral("青 = "), QStringLiteral("緑 = "), QStringLiteral("橙 = ")}[i]), qPrintable(words[i]));
+    for (int i = 0; i < 3; ++i) QVERIFY2(words[i].startsWith(QStringList{QStringLiteral("青："), QStringLiteral("緑："), QStringLiteral("橙：")}[i]), qPrintable(words[i]));
     QVERIFY(!stuck);
     QVERIFY(w.viewport().markLegend().empty());  // gone with the window
     QCOMPARE(w.viewport().markCount("bearing_places"), std::size_t(0));

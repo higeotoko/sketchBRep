@@ -773,6 +773,12 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_worksafe1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_worksafe1 COMMAND sbr_worksafe1_gui_tests)
   set_tests_properties(gui_worksafe1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_viewtext_gui_tests test_viewtext_gui.cpp)  # docs/lanes/base522.md
+  set_target_properties(sbr_viewtext_gui_tests PROPERTIES AUTOMOC ON)
+  target_compile_definitions(sbr_viewtext_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+  target_link_libraries(sbr_viewtext_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_viewtext COMMAND sbr_viewtext_gui_tests)
+  set_tests_properties(gui_viewtext PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_importfuzz1_gui_tests test_importfuzz1_gui.cpp)  # docs/lanes/importfuzz1.md
   set_target_properties(sbr_importfuzz1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_importfuzz1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

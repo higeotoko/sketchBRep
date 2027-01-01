@@ -303,10 +303,9 @@ class PlacesInView : public QObject {
       places_.push_back(p);
     }
     view_->installEventFilter(this);
-    // (the view's letters have no full-width punctuation: it came out blank)
-    view_->setMarkLegend({{"青 = 耐力壁を入れられる区間. 押すと印が付く", placeColor(false, false)},
-                          {"緑 = 印を付けた区間. 窓の 入れる で壁が入る", placeColor(false, true)},
-                          {"橙 = 今選んでいる区間. 印の有無は窓の表で見る", placeColor(true, false)}});
+    view_->setMarkLegend({{"青：耐力壁を入れられる区間（押すと印が付く）", placeColor(false, false)},
+                          {"緑：印を付けた区間（窓の「入れる」で壁が入る）", placeColor(false, true)},
+                          {"橙：今選んでいる区間（印の有無は窓の表で見る）", placeColor(true, false)}});
     QObject::connect(list_, &QListWidget::currentRowChanged, this, [this] { light(); });
     QObject::connect(list_, &QListWidget::itemChanged, this, [this] { light(); });
     light();

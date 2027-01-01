@@ -1,4 +1,5 @@
 #include "Viewport.h"
+#include "ViewText.h"  // lane base522
 
 #include <chrono>
 #include <future>
@@ -1331,7 +1332,6 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   const auto label = doc::annotationLabel(o->recipe);
   if (!label || label->text.empty()) return;
   const bool selected = isSelected(*o);
-  Handle(AIS_TextLabel) text = new AIS_TextLabel();
   // A room's tag (name and area, docs/104) once it has been read; its name until then.
   const auto roomTag = roomTags_.find(id);
   const auto kindOf = o->attributes.find("kind");
@@ -1352,7 +1352,7 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
       shown = detector && to != std::string::npos ? shown.substr(from + open.size(), to - from - open.size()) : shown.substr(0, from);
     }
   }
-  text->SetText(TCollection_ExtendedString(shown.c_str(), Standard_True));  // UTF-8
+  const Handle(AIS_TextLabel) text = viewLabel(shown);
   const bool room = kindOf != o->attributes.end() && kindOf->second == "room";
   gp_Pnt at = label->position.Transformed(modeler_.document().worldTransform(*o));
   // Lane persona1b (K-19): a plan of an upper storey hides the storey below, and its rooms' and things' names with it
@@ -4196,8 +4196,7 @@ void Viewport::cornerWord(const std::string& word, const Quantity_Color& color, 
   square->SetZLayer(Graphic3d_ZLayerId_TopOSD);
   context_->Display(square, AIS_Shaded, -1, Standard_False);
   into.push_back(square);
-  Handle(AIS_TextLabel) text = new AIS_TextLabel();
-  text->SetText(TCollection_ExtendedString(word.c_str(), Standard_True));
+  const Handle(AIS_TextLabel) text = viewLabel(word);
   text->SetPosition(gp_Pnt(left + patch + 6 * dpr, y + patch / 2, 0));
   text->SetHeight(14);
   text->SetColor(Quantity_NOC_BLACK);
@@ -4493,7 +4492,7 @@ void Viewport::syncRoomTags() {
     roomTags_[r.id] = doc::roomTagText(r);
     const auto it = labels_.find(r.id);
     if (it == labels_.end()) continue;
-    it->second->SetText(TCollection_ExtendedString(roomTagShown(roomTags_[r.id]).c_str(), Standard_True));
+    setViewLabel(it->second, roomTagShown(roomTags_[r.id]));
     context_->Redisplay(it->second, Standard_False);
   }
 }
@@ -4730,8 +4729,7 @@ void Viewport::syncOpeningSymbols() {
     const doc::Object* host = modeler_.document().find(r.host);
     if (!host || !modeler_.document().isVisible(host->id) || hiddenInView(*host)) continue;
     if (r.forStair || !inPlan(r)) continue;  // lane detailrest2: forStair has no mark
-    Handle(AIS_TextLabel) tag = new AIS_TextLabel();
-    tag->SetText(TCollection_ExtendedString(r.mark.c_str(), Standard_True));
+    const Handle(AIS_TextLabel) tag = viewLabel(r.mark);
     tag->SetPosition(gp_Pnt(r.center.X(), r.center.Y(), *planCutZ_ - 1.0).Translated(gp_Vec(r.normal) * 300.0));
     tag->SetHeight(13);
     tag->SetColor(Quantity_Color(0.05, 0.05, 0.08, Quantity_TOC_RGB));
@@ -5086,8 +5084,7 @@ void Viewport::refreshDatums() {
   };
   auto label = [&](const gp_Pnt& p, const QString& text, bool boxed, Graphic3d_HorizontalTextAlignment ha,
                    Graphic3d_VerticalTextAlignment va) {
-    Handle(AIS_TextLabel) t = new AIS_TextLabel();
-    t->SetText(TCollection_ExtendedString(text.toUtf8().constData(), Standard_True));
+    const Handle(AIS_TextLabel) t = viewLabel(text.toStdString());
     t->SetPosition(p);
     t->SetHeight(boxed ? 22 : 16);
     t->SetColor(Quantity_NOC_BLACK);
