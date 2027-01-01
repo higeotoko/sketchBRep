@@ -520,12 +520,14 @@ std::optional<std::pair<double, double>> crossing(const gp_Pnt& p, const gp_Dir&
 void InferenceEngine::rebuildGuidePoints() const {
   guidePointsDirty_ = false;
   guidePoints_.clear();
+  guideCrossings_.clear();
   for (std::size_t i = 0; i < guides_.size(); ++i) {
     const gp_Lin& g = guides_[i];
     for (std::size_t j = i + 1; j < guides_.size(); ++j) {
       const gp_Lin& h = guides_[j];
       if (auto c = crossing(g.Location(), g.Direction(), h.Location(), h.Direction())) {
         guidePoints_.push_back(g.Location().Translated(gp_Vec(g.Direction()) * c->first));
+        guideCrossings_.push_back(guidePoints_.back());
       }
     }
     if (!cache_) continue;
@@ -822,16 +824,23 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
     // (within half the snap distance) that the two cannot be told apart at this zoom: the point the person aims at is
     // the crossing. A grid dimension's extension line ended 20 mm short of X1/Y1, and the outer walls and the roof drawn
     // "on the crossing" were 20 mm off it, which nothing on the screen showed. Points further apart are picked as before.
-    if (pointSnap && !fromGuide(*pointSnap)) {
+    // Lane blankwalk4: two grid lines' crossing, never a grid line's crossing with a shape's edge: with a floor's corner on
+    // X1/Y1 the crossing there was passed over as "the same point", and the grid line's crossing with the outer wall's face
+    // (95.5 mm off, 5 pixels) was taken: a roof's outline came out askew. And such a crossing gives way too.
+    if (pointSnap && f.on(SnapToggle::Guide)) {
       const ScreenPoint at = q.project(pointSnap->point);
-      for (const auto& [score, r] : candidates) {
-        if (!fromGuide(r) || r.point.Distance(pointSnap->point) < 1e-6) continue;
-        const ScreenPoint g = q.project(r.point);
+      std::optional<std::pair<double, SnapResult>> best;
+      for (const gp_Pnt& p : guideCrossings_) {
+        const ScreenPoint g = q.project(p);
         if (std::hypot(g.x - at.x, g.y - at.y) >= 0.5 * tol) continue;
-        if (!seenThrough(r) && !isVisible(r.point, q.ray)) continue;
-        pointSnap = r;
-        break;
+        SnapResult r;
+        r.kind = SnapKind::Intersection;
+        r.point = p;
+        const double d = screenDistance(q.project, p, q.cursor);
+        if (d >= tol || (best && d >= best->first) || (!seenThrough(r) && !isVisible(p, q.ray))) continue;
+        best = {d, r};
       }
+      if (best && best->second.point.Distance(pointSnap->point) >= 1e-6) pointSnap = best->second;
     }
     // Lane snaps: points made from edges (crossings, perpendicular feet, tangents) only where no corner, midpoint,
     // centre or guide crossing is there to take: those keep coming first (a wall drawn from a corner's point took a

@@ -198,12 +198,12 @@ inline void add(Hasher& h, const ViewSpec::CutMark& x) {
 }
 inline void add(Hasher& h, const ViewSpec& x) {
   const auto& [kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
-               heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, within, includeHidden, memberLabels, framingPreset, pilePlan,
+               heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, heightEnvelopeNote, within, includeHidden, memberLabels, framingPreset, pilePlan,
                bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
                rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork,
                workInFull, besideTitle, outerParts] = x;  // lane elevparts1: outerParts
   addAll(h, kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
-         heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, within, includeHidden, memberLabels, framingPreset, pilePlan,
+         heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, heightEnvelopeNote, within, includeHidden, memberLabels, framingPreset, pilePlan,
          bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
          rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork, workInFull,
          besideTitle, outerParts);

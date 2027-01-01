@@ -5702,6 +5702,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (const std::string rest = doc::article56RestNote(document); !rest.empty()) view.calculationNotes.push_back(rest);  // lane permitread2
       detail::addDistrictSectionNotes(spec, view);  // lane district2
     }
+    if (!spec.heightEnvelopeNote.empty()) view.calculationNotes.push_back(spec.heightEnvelopeNote);  // lane blankwalk4
     // docs/303: the ground line (GL): the level named GL (or the study's GL), across the building and a
     // little past it, extra thick, with the ground symbol (short thin slanted strokes) under it, as the
     // submitted elevations and sections draw the ground. Not drawn without a GL: no ground is guessed.

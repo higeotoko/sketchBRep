@@ -156,7 +156,14 @@ void AiBridge::onReadyRead(QLocalSocket* socket) {
     return;
   }
   const QByteArray line = socket->readLine().trimmed();
-  if (!line.isEmpty()) socket->write(QByteArray::fromStdString(execute(line.toStdString())) + '\n');
+  if (!line.isEmpty()) {
+    // Lane blankwalk4: a request can hold a window open (ui_view_click); a client gone meanwhile took its socket with it, and the
+    // answer written there ended the program when the person closed the window.
+    const QPointer<QLocalSocket> guard(socket);
+    const QByteArray answer = QByteArray::fromStdString(execute(line.toStdString())) + '\n';
+    if (!guard || guard->state() != QLocalSocket::ConnectedState) return;
+    socket->write(answer);
+  }
   socket->flush();
   if (socket->canReadLine()) again(0);
 }

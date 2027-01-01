@@ -801,7 +801,7 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {2, "階（レベル）", "set_levels"}, {2, "通り芯", "create_grid"}, {2, "壁と通り芯", "pin_to_grid"},
       {2, "柱・梁と通り芯", "pin_to_grid"}, {2, "壁と階", "assign_levels"},
       {3, "室の中に立つ柱", "generate_frame"}, {3, "建物から離れた機器", "change_device"},  // lane houses5
-      {3, "*の平面", "create_room"}, {3, "住宅用防災機器", "fit_devices"}, {3, "換気経路", "place_device"},
+      {3, "*の平面", "create_room"}, {3, "*の床", "create_slab"}, {3, "住宅用防災機器", "fit_devices"}, {3, "換気経路", "place_device"},
       {3, "給気口・排気機の位置", "place_device"}, {3, "給気・排気能力の確かめ方", "set_room_ventilation"}, {3, "給気・排気能力の計算書", "set_ventilation_calc"},
       {3, "機械換気の方式", "set_room_ventilation"}, {3, "居室の空気圧", "set_room_ventilation"},
       {3, "火を使用する設備器具", "change_device"}, {3, "衛生器具", "place_fixture"}, {3, "開口を通る", "move_opening"},
@@ -809,7 +809,7 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {4, "内装制限", "set_interior_materials"}, {4, "室に入らない開口", "create_room"}, {4, "居室の天井の高さ", "set_room_finish"},
       {4, "排煙上の無窓居室", "set_room_smoke"}, {4, "便所の採光・換気", "set_room_ventilation"}, {4, "*（", "set_room_daylight"},
       {5, "階段の上の床の開口", "open_floor_for_stair"}, {5, "階段", "create_stair"}, {5, "*階段", "change_stair"},
-      {6, "屋根", "change_roof"}, {6, "*庇", "change_canopy"}, {6, "*バルコニー", "change_balcony"},
+      {6, "屋根の無い所", "create_roof"}, {6, "屋根の構成", "set_roof_type"}, {6, "屋根", "change_roof"}, {6, "*庇", "change_canopy"}, {6, "*バルコニー", "change_balcony"},
       {7, "壁量の入力", "set_wall_calculation"}, {7, "描いた壁と合わない耐力壁", "fit_bearing_walls"}, {7, "*の壁量", "layout_bearing_walls"}, {7, "*の四分割", "layout_bearing_walls"},
       {7, "柱の小径", "set_wall_calculation"}, {7, "柱の欠き取り", "set_wall_calculation"}, {7, "柱頭・柱脚の接合", "set_joint_products"},
       {8, "*配筋", "generate_foundation"}, {8, "*人通口", "generate_foundation"}, {8, "基礎", "generate_foundation"},

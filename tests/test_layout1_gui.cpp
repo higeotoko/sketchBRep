@@ -8,6 +8,7 @@
 #include <QDialog>
 #include <QLabel>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <nlohmann/json.hpp>
@@ -87,6 +88,10 @@ class LayoutStoreyGui : public QObject {
     auto* level2 = again->findChild<QComboBox*>(QStringLiteral("layoutStoreyLevel"));
     QVERIFY(level2 && level2->currentText().startsWith(QStringLiteral("2FL")));
     auto* message2 = again->findChild<QLabel*>(QStringLiteral("layoutStoreyMessage"));
+    // Lane blankwalk4: it starts at the height of the storey below, so nothing is refused; 「次のレベルまで」 chosen all the same is.
+    auto* height2 = again->findChild<QSpinBox*>(QStringLiteral("layoutStoreyHeight"));
+    QVERIFY(height2 && height2->value() > 2000);
+    height2->setValue(0);
     again->findChild<QPushButton*>(QStringLiteral("layoutStoreyPreview"))->click();
     QVERIFY2(message2->text().contains(QStringLiteral("「壁の高さ」に mm で入れる")) && !message2->text().contains(QStringLiteral("give")), qPrintable(message2->text()));
     level2->setCurrentIndex(level2->findText(QStringLiteral("1FL"), Qt::MatchStartsWith));

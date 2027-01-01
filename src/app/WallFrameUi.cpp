@@ -349,7 +349,8 @@ void MainWindow::followRoofWithFrame() {
   // Of what it tells only what is to be done next: the foundation is not made again by itself.
   QString foundation;
   for (const auto& w : response.value("result", json::object()).value("warnings", json::array()))
-    if (w.is_string() && w.get<std::string>().find("作り直す前の土台から作られています") != std::string::npos) foundation = QString::fromStdString(w.get<std::string>());
+    if (w.is_string() && w.get<std::string>().find("作り直す前の土台から作られています") != std::string::npos)
+      foundation = tr("基礎は前の土台のままです：工程 8 の「基礎を同じ入力で作り直す」で合わせます");  // (its own words name the AI's command)
   setStatus(tr("屋根を変え、小屋組も合わせて作り直しました（Ctrl+Z 1 回で両方戻ります）") + (foundation.isEmpty() ? QString() : tr("。") + foundation));
 }
 

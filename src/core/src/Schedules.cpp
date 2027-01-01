@@ -114,6 +114,8 @@
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepAlgoAPI_Section.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -1998,6 +2000,116 @@ std::string beamSummary(const std::string& what, const std::string& unit, int to
 }
 }  // namespace
 
+std::vector<std::vector<gp_Pnt>> storeyFloorOutlines(const Document& document, double elevation) {
+  const RoomSchedule rooms = roomSchedule(document);
+  const auto inside = [](const std::vector<gp_Pnt>& poly, const gp_Pnt& p) {
+    bool in = false;
+    for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+      if ((poly[i].Y() > p.Y()) != (poly[j].Y() > p.Y()) &&
+          p.X() < (poly[j].X() - poly[i].X()) * (p.Y() - poly[i].Y()) / (poly[j].Y() - poly[i].Y()) + poly[i].X())
+        in = !in;
+    return in;
+  };
+  TopoDS_Shape all;
+  for (std::vector<gp_Pnt> outline : Modeler::enclosedOutlines(document, elevation)) {
+    bool any = false, open = true;
+    for (const RoomRow& r : rooms.rows)
+      if (r.counted && std::abs(r.at.Z() - elevation) < 1000.0 && inside(outline, r.at)) any = true, open = open && isVoidRoom(r.name, r.use);
+    if (any && open) continue;
+    for (gp_Pnt& p : outline) p.SetZ(elevation);
+    const auto face = geom::makePolygonFace(outline);
+    if (!face) continue;
+    if (all.IsNull()) {
+      all = face.value();
+      continue;
+    }
+    BRepAlgoAPI_Fuse fuse(all, face.value());
+    if (!fuse.IsDone() || fuse.HasErrors()) return {};
+    all = fuse.Shape();
+  }
+  std::vector<std::vector<gp_Pnt>> out;
+  if (all.IsNull()) return out;
+  ShapeUpgrade_UnifySameDomain unify(all, Standard_True, Standard_True, Standard_False);
+  unify.Build();
+  for (TopExp_Explorer f(unify.Shape(), TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face face = TopoDS::Face(f.Current());
+    std::vector<gp_Pnt> outline;
+    for (BRepTools_WireExplorer w(BRepTools::OuterWire(face), face); w.More(); w.Next()) {
+      gp_Pnt p = BRep_Tool::Pnt(w.CurrentVertex());
+      p.SetCoord(std::round(p.X() * 10.0) / 10.0, std::round(p.Y() * 10.0) / 10.0, elevation);
+      outline.push_back(p);
+    }
+    double twice = 0;
+    for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) twice += outline[j].X() * outline[i].Y() - outline[i].X() * outline[j].Y();
+    if (twice < 0) std::reverse(outline.begin(), outline.end());
+    if (outline.size() >= 3) out.push_back(std::move(outline));
+  }
+  return out;
+}
+
+std::vector<RooflessPart> rooflessParts(const Document& document) {
+  constexpr double kStep = 150.0, kLeast = 1.0e6;  // less than 1 m2 is a wall's width along an edge, not a part left open
+  const auto inside = [](const std::vector<gp_Pnt>& poly, double x, double y) {
+    bool in = false;
+    for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+      if ((poly[i].Y() > y) != (poly[j].Y() > y) &&
+          x < (poly[j].X() - poly[i].X()) * (y - poly[i].Y()) / (poly[j].Y() - poly[i].Y()) + poly[i].X())
+        in = !in;
+    return in;
+  };
+  struct Cover {
+    std::vector<gp_Pnt> outline;
+    double z;
+  };
+  std::vector<Cover> covers;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attribute(o, "kind");
+    if (kind != "roof" && kind != "slab" && kind != "balcony") continue;
+    if (kind == "roof")
+      if (const auto spec = Modeler::roofSpecIn(document, o.id); spec && spec->outline.size() >= 3) {
+        covers.push_back({spec->outline, spec->height});
+        continue;
+      }
+    // (a roof or floor shaped by hand: its extent, so nothing under it is called open)
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid()) continue;
+    const gp_Pnt a = box.CornerMin(), b = box.CornerMax();
+    covers.push_back({{{a.X(), a.Y(), 0}, {b.X(), a.Y(), 0}, {b.X(), b.Y(), 0}, {a.X(), b.Y(), 0}}, b.Z()});
+  }
+  std::map<double, std::pair<std::string, std::vector<std::vector<gp_Pnt>>>> storeys;
+  for (const FloorLevel& level : document.settings().levels)
+    if (floorLevelStorey(level.name) > 0 && !storeys.count(level.elevation))
+      storeys[level.elevation] = {level.name, Modeler::enclosedOutlines(document, level.elevation)};
+  for (const auto& [z, storey] : storeys)
+    for (const auto& outline : storey.second) covers.push_back({outline, z});
+  std::vector<RooflessPart> out;
+  const std::vector<RoomInfo> rooms = Modeler::roomsIn(document);
+  for (const auto& [z, storey] : storeys) {
+    const double elevation = z;
+    const auto open = [&](double x, double y) {
+      return std::none_of(covers.begin(), covers.end(), [&](const Cover& c) { return c.z > elevation + 1500.0 && inside(c.outline, x, y); });
+    };
+    RooflessPart part{storey.first, elevation, 0.0, {}};
+    std::vector<double> bare(rooms.size(), 0.0);  // (by what lies over it, not by its name's place: one end of a long room too)
+    for (const auto& outline : storey.second) {
+      double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+      for (const gp_Pnt& p : outline) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+      for (double x = x0 + kStep / 2; x < x1; x += kStep)
+        for (double y = y0 + kStep / 2; y < y1; y += kStep)
+          if (inside(outline, x, y) && open(x, y)) {
+            part.area += kStep * kStep;
+            for (std::size_t i = 0; i < rooms.size(); ++i)
+              if (rooms[i].closed && rooms[i].centre.size() >= 3 && std::abs(rooms[i].at.Z() - elevation) < 1000.0 && inside(rooms[i].centre, x, y))
+                bare[i] += kStep * kStep;
+          }
+    }
+    for (std::size_t i = 0; i < rooms.size(); ++i)
+      if (bare[i] >= kLeast / 2) part.rooms.push_back(rooms[i].name);
+    if (part.area >= kLeast) out.push_back(std::move(part));
+  }
+  return out;
+}
+
 std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const AreaTable areas = areaTable(document);
@@ -2040,6 +2152,16 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
       attention = true;
     }
     out.push_back({row.level + " の平面", attention ? "要確認" : "入力済み", details, {}, attention});
+    // Lane blankwalk4: no stage asked for a floor: the stair was drawn and said 「上に床がまだ無い」, and the list was done.
+    // (a frame made from the walls brings the floor's boards: nothing to draw then)
+    const bool boarded = row.slabs == 0 && std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) {
+      return attribute(o, "kind") == "floor_sheathing" && std::abs(document.worldBounds(o).CornerMax().Z() - row.elevation) < 120.0;
+    });
+    if (row.slabs == 0 && !boarded && floorLevelStorey(row.level) > 0 && row.regions > 0 && !row.wallsOpen)
+      out.push_back({row.level + " の床", "未入力",
+                     "壁はありますが、床（スラブ）がまだありません。外壁の内側の形で 1 枚作れます（吹抜けと名付けた室は抜き、下の階段の上には開口をあけます）。"
+                     "床面積は、床がある物として数えています。",
+                     {}, true});
   }
   // Lane uxwalk1: the ground floor made, the stage went on to the smoke alarms with no word of the storey above (its level
   // stands since stage 2): each numbered storey (2FL, 3FL) with nothing closed on it yet is a row of its own.
@@ -2338,6 +2460,24 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
     }
   }
   if (roofs == 0) out.push_back({"屋根", "未入力", "屋根ツールで外周を描き、勾配と軒の出を入れます。", {}, true});
+  // Lane blankwalk4: one roof drawn and the stage was done, with two rooms of the ground floor open to the sky.
+  if (roofs > 0)
+    for (const RooflessPart& part : rooflessParts(document)) {
+      std::string names;
+      for (const auto& n : part.rooms) names += (names.empty() ? "" : "・") + n;
+      out.push_back({"屋根の無い所（" + part.level + "）", "未入力",
+                     (names.empty() ? part.level : names) + " の上に、屋根も上の階もありません（約 " + number(part.area / 1e6, 1) +
+                         " m²）。" + part.level + " の平面で、その上の外周をなぞると下屋ができます。上の階の壁に付く辺には、軒は出ません。",
+                     {}, true});
+    }
+  // Lane blankwalk4: 「入力済み」 for a roof whose build-up only the wall quantity's window said was missing.
+  std::vector<ObjectId> plain;
+  for (const Object& o : document.objects())
+    if (attribute(o, "kind") == "roof" && !roofTypeOf(o) && !Modeler::layerUsage(document, o) && attribute(o, "roof_spec").size() > 2) plain.push_back(o.id);
+  if (!plain.empty())
+    out.push_back({"屋根の構成", "未入力",
+                   "屋根 " + std::to_string(plain.size()) + " 枚に、ふき材と下地の構成がありません（壁量の屋根の重さ・仕上表・矩計図に使います）。下のボタンで選ぶと、属性の「屋根の構成」でまとめて決められます。",
+                   plain, true});
   // Lane drawcheck §12 (ペルソナ 2 G-02): a roof (its eaves), a canopy, a balcony past the site's boundary: 規定外 on a road's
   // side (法第44条第1項), 要確認 on a neighbour's.
   for (const SiteOverhang& o : siteOverhangs(document))
@@ -6967,6 +7107,8 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       // Lane twozones1: what is asked by the part of the building in each zone (法第56条第5項・法第55条・法第58条・法第65条).
       {"zone2_height_limit", "もう一つの用途地域の高さの限度（法第55条）", "またがる時で、もう一つが低層住居専用地域・田園住居地域の時だけ",
        {{"10", "10 m"}, {"12", "12 m"}}, true},
+      {"zone2_wall_setback", "もう一つの用途地域の外壁の後退距離の限度（法第54条）", "またがる時で、もう一つが低層住居専用地域・田園住居地域の時だけ",
+       {{"1.0", "1.0 m"}, {"1.5", "1.5 m"}, {"none", "定めなし"}}, true},  // lane blankwalk4
       {"zone2_height_district", "もう一つの用途地域の部分の高度地区", "またがる時だけ。高さ制限の条件の高度地区と同じなら「同じ」", [] {
          auto choices = heightDistrictChoices();
          choices.erase(std::remove_if(choices.begin(), choices.end(), [](const auto& c) { return c.first.empty(); }), choices.end());
@@ -6980,6 +7122,9 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"zone_line_points", "用途地域の境の線：2 点の座標（mm）", "「2 点の座標で」の時だけ。モデルの X, Y を続けて 4 つ（例：0, 12000, 9000, 12000）", {}, true},
       {"zone_line_side", "用途地域の境の線：辺の側にある用途地域", "またがる時だけ。2 点で入れた時は、1 点目から 2 点目を見て左の側",
        {{"main", "上の「用途地域」"}, {"other", "「もう一つの用途地域」"}}, true},
+      // Lane blankwalk4 (規則第1条の3 表二 「高度地区の境界線」): the site plan said 未入力 with no place to answer it.
+      {"height_district_line", "高度地区の境界線", "高度地区の敷地だけ。都市計画図で、境界線が敷地を通るか確かめて選びます",
+       {{"none", "敷地を通らない（敷地の全部が同じ高度地区）"}, {"zone", "用途地域の境の線と同じ"}}, true},
       {"fire_zone2", "もう一つの防火地域", "敷地が 2 つの防火地域の区分（防火・準防火・法 22 条区域・指定なし）にまたがる時だけ。またがらなければ「またがらない」",
        {{"same", "またがらない"}, {"fire", "防火地域"}, {"quasi_fire", "準防火地域"}, {"none", "指定なし"}, {"article22", "指定なし（法 22 条区域）"}}, true},
       // Lane formcheck1: 第三面 7 ヘ・ト・チ (様式の注意 4⑨〜⑪): only where the article applies; the person's figure after it.

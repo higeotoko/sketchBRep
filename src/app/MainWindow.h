@@ -557,6 +557,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane blankwalk1: the plain outlines closed on the ground (not under a kind, not the site's own): a site or a building drawn there.
   std::vector<doc::ObjectId> outlinesOnGround(const doc::ObjectId& within = {}) const;
   void showSiteBoundaryDialog();
+  bool balconyWanted_ = false;  // lane blankwalk4: 「バルコニーを付ける」 waits for the wall (or its window) to be clicked
+  void wantBalcony();
+  void setRoofsType(const std::vector<doc::ObjectId>& ids, const QString& type);
+  void floorFromWalls(const QString& level);
   bool roadSideWanted_ = false;  // 「道路・接道情報」 waits for the site's side to be clicked
   void showMemberCheckDialog();  // docs/lanes/member1.md
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
