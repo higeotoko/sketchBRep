@@ -113,6 +113,7 @@ struct PostSeen {
   bool newel = false;
   std::string kind;
   double u = 0, size = 0, v0 = 0, v1 = 0;
+  bool onBoard = false;  // lane codereview19: this one, not one of the other side
 };
 std::vector<PostSeen> postsAlong(const std::vector<geom::StairPost>& posts, bool left, const gp_Pnt2d& from, const gp_Vec2d& along, double z) {
   std::vector<PostSeen> out;
@@ -288,7 +289,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         if (q.u < w[0] || q.u > w[2] || hi - lo < 100) continue;
         if (q.kind == "foot") s.name(q.u, lo + (hi - lo) * 0.45, newelLines("上がり始めの親柱", std::string(p.cut ? "ささら桁" : "側板") + "・踏板を欠き込み、木ねじと接着剤。足元は下の受け材へ"));
         else if (q.kind == "top") s.name(q.u, lo + (hi - lo) * 0.45, newelLines("上がりきりの親柱", "上の階の床梁へコーチボルト"));
-        else if (q.kind == "baluster" && !one) one = true, s.name(q.u, lo + (hi - lo) * 0.6, balusterLines(std::any_of(made->posts.begin(), made->posts.end(), [](const auto& x) { return x.on == "board"; })));
+        else if (q.kind == "baluster" && !one) one = true, s.name(q.u, lo + (hi - lo) * 0.6, balusterLines(q.onBoard));
       }
     };
     const std::string treadLine = "踏板" + usual.size(" 厚 ", p.treadGiven, "踏板") + worded(usual, "　材 ", p.treadWords, "踏板");

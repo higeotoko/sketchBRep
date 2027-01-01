@@ -385,3 +385,36 @@ TEST(CodeReview19, AWidthJustUnderTheLawsIsNotRoundedUpToIt) {
   EXPECT_TRUE(has(notes, "有効幅 749.5 mm")) << notes;
   EXPECT_FALSE(has(notes, "有効幅 750 mm")) << notes;
 }
+
+// lane stairrail1: a side board outside the width on the left alone, balusters on both sides: those on the right stand on the treads, and
+// the part details do not say they are let into the board.
+TEST(CodeReview19, TheBalustersOfTheSideWithoutABoardAreOnTheTreads) {
+  for (const char* board : {"left", "right"}) {
+    SCOPED_TRACE(board);
+    House h;
+    h.ok("set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 2900}}}}});
+    h.ok("create_wall", {{"points", {{3000, -500}, {3000, 4000}}}, {"thickness", 130}, {"height", 5400}});
+    h.ok("create_stair", {{"path", {{400, 0}, {400, 2940}}}, {"width", 780}, {"rise", 2900}, {"risers", 15}, {"style", "boards"}, {"stringer", board}, {"handrail", "both"}, {"balusters", "both"}});
+    const auto made = geom::makeStair(h.m.stairInfo(h.only("stair")->id)->spec);
+    ASSERT_TRUE(made);
+    std::map<bool, std::string> on;
+    for (const auto& p : made->posts)
+      if (p.kind == "baluster") on[p.left] = p.on;
+    EXPECT_NE(on[true], on[false]);
+    // a and b are drawn of the rail on the left.
+    std::string words;
+    for (const auto& p : partialDetails(h.m.document()))
+      if (has(p.name, "階段"))
+        for (const auto& i : p.view.items)
+          if (i.kind == draw::Item::Kind::Text && has(i.text, "ほぞ差し")) words += i.text + "\n";
+    EXPECT_FALSE(words.empty());
+    for (const auto& p : partialDetails(h.m.document())) {
+      if (!has(p.name, "階段") || has(p.name, "側板")) continue;  // a and b alone
+      std::string own;
+      for (const auto& i : p.view.items)
+        if (i.kind == draw::Item::Kind::Text && has(i.text, "ほぞ差し")) own += i.text + "\n";
+      EXPECT_EQ(has(own, "側板へ"), on[true] == "board") << own;
+      EXPECT_EQ(has(own, "踏板へ"), on[true] == "tread") << own;
+    }
+  }
+}
