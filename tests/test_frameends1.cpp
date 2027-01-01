@@ -329,6 +329,68 @@ TEST(FrameEnds1, OneBeamOverADoorTakesUpTheFloorBeams) {
   EXPECT_EQ(was, figures(h));
 }
 
+// An upper column over the place where the hung 床梁 meet: they end at the beam over the opening and do not run on past it. The column
+// stands on that beam, which takes the ends of both, their floor too. (例題H read them as one 床梁 of 7,280 and said 152 % of it; the beam
+// over the opening was then told without the floor they bring.)
+TEST(FrameEnds1, TheUpperColumnStandsOnTheBeamThatTakesUpTheFloorBeams) {
+  House h;
+  const Doored d = doored(h);
+  for (const auto& l : std::vector<FloorLevel>(h.m.levels()))
+    if (l.id == d.made.at("levels").at("eave_top"))
+      h.ok("create_roof", {{"outline", json::array({{0, 0}, {7280, 0}, {7280, 7280}, {0, 7280}})}, {"kind", "gable"}, {"height", l.elevation}, {"pitch", 4}, {"eave", 455}, {"gable_eave", 455}});
+  const auto set = [&](double floor) {
+    const auto value = [](double v) { return json{{"n_m2", v}, {"source", "試験の例"}}; };
+    h.ok("set_beam_timber", {{"roles", {{"default", {{"row", "machine/sugi/E70"}, {"e", 7000}, {"e_source", "試験の例"}}}}}});
+    json parts = {{"ceiling", value(200)}, {"floor", value(floor)}, {"floor_upper", value(floor)}, {"floor_beam_upper", value(100)}};
+    for (const json& p : h.ok("load_inputs").at("parts")) {
+      const std::string key = p.at("key");
+      if (key.rfind("floor_live", 0) != 0) parts[key] = value(key == "floor" || key == "floor_upper" ? floor : key == "floor_beam_upper" ? 100 : 200);
+    }
+    h.ok("set_load_inputs", {{"parts", parts}});
+  };
+  const auto idOf = [&](const std::string& key) {
+    for (const auto& o : h.m.document().objects())
+      if (const auto k = o.attributes.find("frame_key"); k != o.attributes.end() && k->second == key) return o.id;
+    return ObjectId{};
+  };
+  const ObjectId header = idOf("support/1/2,4-4,4"), a = idOf("floor/2/beam/3"), b = idOf("floor/2/beam/3/part/1");
+  const auto rowOf = [&](const char* command, const ObjectId& id) {
+    const json all = h.ok(command);
+    for (const auto& r : all.at("beams"))
+      if (const json& ids = r.at("beams"); std::find(ids.begin(), ids.end(), json(id)) != ids.end()) return r;
+    return json();
+  };
+  const json way = h.ok("check_foundation_supports");
+  bool found = false;
+  for (const auto& r : way.at("rows"))
+    if (r.value("id", "") == idOf("column/3/4/2")) {
+      found = true;
+      EXPECT_EQ(r.at("beam_span").at("beams"), json::array({header})) << r.dump();
+      EXPECT_LE(r.at("beam_span").at("to_mm").get<double>() - r.at("beam_span").at("from_mm").get<double>(), 1821);
+    }
+  EXPECT_TRUE(found);
+  // Not read: the ends of the 床梁 are no number while the roof over them is none. Never 「以内」 with them left out.
+  set(400);
+  EXPECT_EQ(rowOf("check_upper_column_beams", header).at("status"), "not_evaluated");
+  for (const auto& o : std::vector<Object>(h.m.document().objects().begin(), h.m.document().objects().end()))
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "roof") h.ok("set_roof_type", {{"ids", {o.id}}, {"type", "metal_standing_seam"}});
+  h.ok("create_slab", {{"outline", {{0, 0}, {7280, 0}, {7280, 7280}, {0, 7280}}}, {"top", find(h.of({"floor_beam"}), "floor/2/beam/3")->b[5] + 24}, {"thickness", 24}});
+  set(400);
+  const json own = rowOf("check_upper_column_beams", header);
+  ASSERT_EQ(own.at("status"), "within") << own.dump();
+  const json& n = own.at("loads");
+  const double L = own.at("span_mm").get<double>() / 1000, hung = n.at("from_beams_kn");
+  // By hand: half of each 床梁 of 3,640 at 910, (floor 400 + ceiling 200 + 床ばり 100 + 積載 1,800) N/㎡, less the 45° corners at its ends
+  // (455 deep: 227.5 each as a length) that the beams across take. The column's own roof is told apart, not counted twice.
+  EXPECT_NEAR(hung, 2.5 * 0.91 * (3.64 - 0.455), 0.02);
+  const double middle = n.at("columns_kn").get<double>() + hung, spread = n.at("walls_kn").get<double>() + n.at("floor_dead_kn").get<double>() + n.at("live_kn").get<double>();
+  EXPECT_NEAR(own.at("bending").at("m_knm").get<double>(), middle * L / 4 + spread * L / 8, 0.03);
+  EXPECT_TRUE(rowOf("check_upper_column_beams", a).is_null() && rowOf("check_upper_column_beams", b).is_null());  // (neither carries the column)
+  set(6000);
+  EXPECT_EQ(rowOf("check_upper_column_beams", header).at("status"), "over") << rowOf("check_upper_column_beams", header).dump();
+  EXPECT_EQ(rowOf("check_beams", header).at("status"), "over");
+}
+
 // A wide window: two floor beams across one opening; and beams of other depths.
 TEST(FrameEnds1, OneBeamOverAWideOpeningAndDeeperBeams) {
   House h;

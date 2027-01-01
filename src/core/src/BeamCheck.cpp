@@ -983,6 +983,8 @@ struct BeamLine {
   struct Result {
     double from, to, ratio;
     bool known, over;
+    double left = 0, right = 0;  // lane frameends1: what it hands to its supports, N (all its loads)
+    std::array<double, 2> endPosts{};  // and how much of that only stands on its end (a post over the support)
   };
   std::vector<Result> spans;  // what check_beams says of it
   struct Seat {                // lane wronganswer1: and of the 受け金物 it stands on
@@ -1008,7 +1010,7 @@ std::string upperColumnBeamChecks(const Document& document) {
       "柱の荷重：その階の屋根を、いちばん近い柱が受けると見なしました（屋根面 × 屋根の行 ＋ もや ＋ 天井）",
       "梁の上の壁：梁の線の上に立つ壁の全部の高さ（軸組 150 N/㎡ ＋ 両面の仕上げ）。開口の分は引いていません。梁の線に乗らない壁・途中の梁を通り過ぎる壁・屋根まで描かれていない外壁、下屋の屋根、バルコニー、支えの外へ持ち出した端の荷重は、「横架材の検討」と同じ拾い方です",
       "床：梁の両側の、同じ向きの隣の梁までの半分ずつを等分布で載せました（床 ＋ 下の天井 ＋ 床ばり ＋ 積載）。吹抜け・階段の所も床として数えます（多め）",
-      "梁から梁へは、柱と壁の分の反力だけを渡しました（床は、それぞれの梁が自分の幅で受けると見なす）",
+      "梁から梁へは、柱と壁の分の反力だけを渡しました（床は、それぞれの梁が自分の幅で受けると見なす）。開口の上の 1 本の梁に掛かる床梁からは、床も入れた端の力の全部を渡しました",
       "梁は支えの間で単純に支えた形（両端ピン）。連続梁の効き、仕口・継手の欠き込みによる断面の欠損、柱脚のめり込み、横座屈、短期（地震・風・積雪）は見ていません",
       "曲げ σ＝M/Z（Z＝bh²/6）、せん断 τ＝1.5Q/(bh)：長方形の断面の式（材料力学）で、告示・令に式はありません。Q は支えの左右それぞれのせん断のうち大きい方で、支えの真上に載る荷重は梁のせん断に入れません",
   });
@@ -1275,6 +1277,16 @@ std::string upperColumnBeamChecks(const Document& document) {
     if (std::abs(solid.Mass()) < 0.9 * (b.box.x1 - b.box.x0) * (b.box.y1 - b.box.y0) * (b.box.z1 - b.box.z0)) around.slants.push_back(FloorAround::axisOf(document.worldShape(*o), b.box));
     else around.beams.push_back({b.alongX, b.alongX ? b.box.cy() : b.box.cx(), b.alongX ? b.box.x0 : b.box.y0, b.alongX ? b.box.x1 : b.box.y1, b.box.z1});
   }
+  std::vector<std::pair<std::string, std::string>> hung;  // lane frameends1: a 床梁's piece, the beam it hangs on
+  {
+    std::map<std::string, std::string> byKey;
+    for (const auto& b : beams)
+      if (const Object* o = document.find(b.id)) byKey[attr(*o, document, "frame_id") + "|" + attr(*o, document, "frame_key")] = b.id;
+    for (const auto& b : beams)
+      if (const Object* o = document.find(b.id))
+        if (const std::string on = attr(*o, document, "hung_on"); !on.empty())
+          if (const auto host = byKey.find(attr(*o, document, "frame_id") + "|" + on); host != byKey.end()) hung.emplace_back(b.id, host->second);
+  }
   std::map<std::string, Worked> worked;
   std::set<std::string> visiting;
   std::function<Worked&(const std::string&)> work = [&](const std::string& key) -> Worked& {
@@ -1367,6 +1379,36 @@ std::string upperColumnBeamChecks(const Document& document) {
         for (const auto& [x, n] : child.sagLess) reactionLess += n * (left ? 1 - x / (other.to - other.from) : x / (other.to - other.from));
         if (reactionLess < 0) w.sagLess.emplace_back(std::clamp(at, 0.0, L), std::max(reactionLess, -reaction));
       }
+    }
+    // Lane frameends1: the 床梁 hung on its sides (the frame's `hung_on`: the beam over an opening) hand it all they carry, the
+    // floor too: their own floor is no part of this one's width. One that cannot be read leaves this one open.
+    for (const auto& [piece, host] : hung) {
+      if (std::find(s.pieces.begin(), s.pieces.end(), host) == s.pieces.end()) continue;
+      const Piece* own = pieceOf(beams, piece);
+      const double at = own ? (s.alongX ? own->box.cx() : own->box.cy()) : 0;
+      if (!own || at < s.from || at >= s.to) continue;
+      double reaction = 0;
+      bool read = false;
+      for (const BeamLine& line : all.lines)
+        if (std::find(line.pieces.begin(), line.pieces.end(), piece) != line.pieces.end())
+          for (const auto& one : line.spans)
+            for (const bool left : {true, false})
+              if (std::abs((left ? one.from : one.to) - s.line) <= 150) {
+                read = one.known;
+                reaction = left ? one.left : one.right;
+                // (the column over the joint is this beam's own above, by its roof)
+                if (std::any_of(s.columns.begin(), s.columns.end(), [&](const auto& c) { return std::abs(c.at - at) <= 60; })) reaction -= one.endPosts[left ? 0 : 1];
+              }
+      for (const auto& otherKey : order) {  // its columns and walls, handed down above
+        const Span& other = spans[otherKey];
+        if (std::find(other.pieces.begin(), other.pieces.end(), piece) == other.pieces.end()) continue;
+        const Worked& child = worked[otherKey];
+        if (!child.done || !child.known || (other.leftKey != key && other.rightKey != key)) continue;
+        const Forces f = forces(child.carried, other.to - other.from);
+        reaction -= other.leftKey == key ? f.left + child.endDown[0] : f.right + child.endDown[1];
+      }
+      if (!read) note("掛かる床梁から来る荷重が出せません（「横架材の検討」で、その床梁の未評価のわけを見ます）");
+      else if (reaction > 0) w.carried.emplace_back(at - s.from, reaction), w.passedN += reaction;
     }
     // The floor on both sides (a beam of the floor only).
     if (floorRole(s.role)) {
@@ -2882,6 +2924,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     int sizeTable = 0;     // lane wood2: 集成材's 寸法調整係数, and its words
     std::string sizeText;
     double columnsN = 0, wallsN = 0, floorN = 0, liveN = 0, width = 0, roofN = 0;
+    std::array<double, 2> endPosts{};  // lane frameends1: the posts right over its supports, N
     bool hangRules = false;  // the largest moment is that of an end past its last support
     double sagLeft = 0, sagRight = 0;                   // lane gable1: the reactions under the たわみ's loads
     double snowLeft = 0, snowRight = 0;                 // lane member1: S's reactions; G + P + a S below
@@ -3023,6 +3066,9 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         }
         const auto [reaction, snowReaction, sagReaction] = *got;
         if (sagReaction > 0) put(carriedSag, at - from, sagReaction, nullptr);
+        if (reaction > 0 && runs[k].top > r.top + 600)  // lane frameends1: down through a post
+          for (const int e : {0, 1})
+            if (std::abs(at - (e == 0 ? from : to)) <= 60) w.endPosts[e] += reaction;
         if (reaction > 0) put(carried, at - from, reaction, &hang), w.columnsN += reaction;  // (told apart from the walls: load_kn had them twice)
         if (snowReaction > 0) put(snowOn, at - from, snowReaction, &hangSnow);
       }
@@ -3476,7 +3522,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       for (std::size_t j = 0; j < spans[i].size(); ++j) {
         const Span& w = spans[i][j];
         for (const auto& m : w.floorMissing) line.lacks.push_back(m);
-        line.spans.push_back({r.sup[j], r.sup[j + 1], w.ratio, w.known, w.over});
+        line.spans.push_back({r.sup[j], r.sup[j + 1], w.ratio, w.known, w.over, w.left, w.right, w.endPosts});
       }
       kept->lines.push_back(std::move(line));
     }

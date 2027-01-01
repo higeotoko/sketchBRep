@@ -121,6 +121,9 @@ TEST_F(Workset2, AShortBeamOnTheSideOfAThroughColumnIsTold) {
   member("eave_beam", {-450, 0, 5600}, {0, 0, 5600}, 105, 180);
   ASSERT_EQ(of("stub_beam").size(), 1u);
   EXPECT_TRUE(has(text("stub_beam"), "桁 1 本") && has(text("stub_beam"), "450 mm")) << text("stub_beam");
+  std::string plan;
+  for (const std::string& n : siteFitNotes(siteFits(m.document()), "小屋伏図")) plan += n + "\n";
+  EXPECT_TRUE(has(plan, "持ち出す短い桁")) << plan;
   member("column", {-450, 0, 3000}, {-450, 0, 5510}, 105, 105);
   EXPECT_TRUE(of("stub_beam").empty()) << text("stub_beam");
 }
@@ -163,7 +166,7 @@ TEST_F(Workset2, ACeilingHatchUnderABeamIsTold) {
 TEST_F(Workset2, TheExamplesPlacesAreFound) {
   open("n");
   EXPECT_TRUE(has(text("column_short"), "柱 6 本")) << text("column_short");
-  EXPECT_TRUE(has(text("stub_beam"), "桁 4 本")) << text("stub_beam");
+  EXPECT_TRUE(of("stub_beam").empty()) << text("stub_beam");  // (lane frameends1: its 桁 run on under the verges as one timber; the test above has one)
   EXPECT_TRUE(has(text("beam_over_receiver"), "40 mm")) << text("beam_over_receiver");
   EXPECT_FALSE(of("stair_edge_open").empty());
   EXPECT_EQ(of("tatami_thickness").size(), 1u) << text("tatami_thickness");
@@ -176,7 +179,7 @@ TEST_F(Workset2, TheExamplesPlacesAreFound) {
     return all;
   };
   EXPECT_TRUE(has(on("2階床伏図"), "通る胴差の下端に")) << on("2階床伏図");
-  EXPECT_TRUE(has(on("小屋伏図"), "持ち出す短い桁")) << on("小屋伏図");
+  EXPECT_FALSE(has(on("小屋伏図"), "持ち出す短い桁")) << on("小屋伏図");
   EXPECT_TRUE(has(on("2FL 平面詳細図"), "手すりも腰壁も")) << on("2FL 平面詳細図");
   static const std::set<std::string> kNew = {"column_short", "stub_beam", "beam_over_receiver", "stair_edge_open", "tatami_thickness", "ceiling_at_beams", "insulation_no_layer"};
   for (const SiteFit& f : siteFits(m.document()))
