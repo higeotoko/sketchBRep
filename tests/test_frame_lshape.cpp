@@ -179,8 +179,10 @@ TEST_F(LShape, TheLFrameFollowsTheOutline) {
     const double cx = (b.CornerMin().X() + b.CornerMax().X()) / 2, cy = (b.CornerMin().Y() + b.CornerMax().Y()) / 2;
     EXPECT_FALSE(inNotch(cx, cy)) << o.attributes.at("frame_key");
   }
-  // The last joist of the arm's X4 column stands on X5 (the outline) over Y4..Y7 only.
-  const Bnd_Box end = bounds("floor/1/joists/3/0/end/3");
+  // The last joist of the arm's X4 column is the 際根太 beside X5 (the outline), over Y4..Y7 only (lane subfloor1: it stood on X5).
+  const Bnd_Box end = bounds("floor/1/joists/3/0/wall/1/3");
+  EXPECT_LT(end.CornerMax().X(), 4 * M - 60 + 0.1);
+  EXPECT_GT(end.CornerMax().X(), 4 * M - 70);
   EXPECT_NEAR(end.CornerMin().Y(), 3 * M, 1);
   EXPECT_NEAR(end.CornerMax().Y(), 6 * M, 1);
   // 火打ち (first floor): the five 出隅.

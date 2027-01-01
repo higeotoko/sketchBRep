@@ -77,8 +77,8 @@ ObjectId frameOf(const Document& document, ObjectId id) {
   return {};
 }
 // The frame made again with its own inputs, and the foundations on it after it.
-std::optional<json> remadeFrame(const Document& document, const ObjectId& frame, std::string& why) {
-  json commands = json::array({command("generate_frame", {{"replace", frame}, {"inputs", json::object()}, {"preview", false}})});
+std::optional<json> remadeFrame(const Document& document, const ObjectId& frame, std::string& why, const json& inputs = json::object()) {
+  json commands = json::array({command("generate_frame", {{"replace", frame}, {"inputs", inputs}, {"preview", false}})});
   for (const json& f : json::parse(foundationsOnFrame(document, frame))) {
     if (!f.value("regenerable", false)) {
       why = f.value("why", std::string("この架構の基礎は、画面で選び直して作り直します"));
@@ -212,6 +212,13 @@ Ways waysOf(const Document& document, const SiteFit& fit) {
   if (fit.kind == "outdoor_unit_meets") return deviceWays(document, fit, "外の機器");  // lane worklist1
   if (fit.kind == "ceiling_light_framing") return deviceWays(document, fit, "ダウンライト");
   if (fit.kind == "joint_under_post") return jointWays(document, fit);
+  if (fit.kind == "floor_edge_loose") {  // lane subfloor1
+    const ObjectId frame = fit.ids.empty() ? ObjectId() : frameOf(document, fit.ids.front());
+    if (frame.empty()) return {{}, "この床下地合板の架構を読めません。" + fit.todo};
+    Ways out;
+    if (auto commands = remadeFrame(document, frame, out.why, {{"edge_joists", "beside_wall"}})) out.list.push_back({"壁ぎわの根太を際根太にして、床下地合板の端の下へ寄せる（架構を作り直す）", std::move(*commands)});
+    return out;
+  }
   return {{}, "直し方が 1 つに決まらないので、案は出しません" + (fit.todo.empty() ? std::string() : "。" + fit.todo)};
 }
 

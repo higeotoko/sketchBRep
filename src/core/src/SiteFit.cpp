@@ -554,7 +554,7 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
       {"kitchen_on_earth_floor", "台所の器具が土間の上"}, {"underfloor_unreached", "入れない床下"}, {"underfloor_no_hatch", "床下点検口が無い"},
       {"hatch_over_framing", "床下点検口の下に材"}, {"fixture_before_door", "戸の前をふさぐ器具"}, {"drain_under_porch", "ポーチの下の排水管"},
       {"hood_off_wall", "壁から離れたフード"}, {"joint_under_post", "上の柱の下に継手"}, {"column_through_beam", "梁を貫く柱"}, {"header_off_beam", "受け梁と上の梁のずれ"}, {"stud_short", "間柱の長さ"}, {"short_piece", "短い材"},
-      {"over_stock", "定尺を超える材"}, {"joint_in_cantilever", "持ち出しの継手"}, {"joint_at_eaves", "軒先の継手"}, {"board_in_joists", "床板と根太の高さ"},
+      {"over_stock", "定尺を超える材"}, {"floor_edge_loose", "端に受けの無い床下地合板"}, {"joint_in_cantilever", "持ち出しの継手"}, {"joint_at_eaves", "軒先の継手"}, {"board_in_joists", "床板と根太の高さ"},
       {"insulation_over_joist", "根太より厚い断熱"}, {"joist_across_entrance", "土間を横切る根太"}, {"balcony_beam_over_floor", "バルコニーの梁の高さ"},
       {"slab_bars", "底盤の配筋の納まり"}, {"slab_outline", "読み取れない耐圧盤の外形"}, {"vent_hole", "換気の穴に材"}, {"unit_bath", "ユニットバスの大きさ"}, {"device_off_wall", "壁から離れた機器"},
       {"lowered_floor_ceiling", "下げた床の下の天井"}, {"lowered_floor_beam", "下げた梁を受ける梁の成"}, {"lowered_floor_column", "下げた梁と 1 階の柱"}, {"lowered_floor_wall", "下げた床に出る下の壁"}, {"lowered_floor_brace", "下げた梁と筋かい"},
@@ -574,7 +574,7 @@ std::string siteFitTitle(const Document& document, const SiteFit& fit) {
 
 bool siteFitFixable(const SiteFit& fit) {
   if (fit.kind == "hatch_over_framing" || fit.kind == "hood_off_wall" || fit.kind == "outdoor_unit_meets" || fit.kind == "ceiling_light_framing") return fit.to.has_value();
-  return fit.kind == "column_in_passage" || fit.kind == "bolt_in_passage" || fit.kind == "bolt_beside_passage" || fit.kind == "joint_under_post";
+  return fit.kind == "column_in_passage" || fit.kind == "bolt_in_passage" || fit.kind == "bolt_beside_passage" || fit.kind == "joint_under_post" || fit.kind == "floor_edge_loose";
 }
 
 namespace {
@@ -607,6 +607,7 @@ const std::vector<Place> kPlaces = {
     {"joint_in_cantilever", {"床伏図", "小屋伏図", "下屋伏図"}},
     {"joint_at_eaves", {"小屋伏図", "下屋伏図"}},
     {"board_in_joists", {"床伏図", "矩計図"}},  // base501: the 矩計図 draws and names both (例題 E・F・N)
+    {"floor_edge_loose", {"床伏図"}},  // lane subfloor1
     {"insulation_over_joist", {"床伏図", "部位の構成表", "矩計図"}},
     {"joist_across_entrance", {"床伏図"}},
     {"balcony_beam_over_floor", {"床伏図"}},
