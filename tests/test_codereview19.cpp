@@ -440,3 +440,35 @@ TEST(CodeReview19, AnotherKindOfTheBuildingsDoesNotKeepAPlacesSizes) {
     EXPECT_FALSE(has(p.words(), "75")) << p.words();
   }
 }
+
+// Every sill's splice given another kind than the building's, one by one: the figure is of that kind and of its sizes alone, as the table.
+TEST(CodeReview19, TheSillsFigureHasNoSizeOfTheBuildingsOtherKind) {
+  House h;
+  h.ok("generate_frame", {{"inputs", {{"x_bays", 12}, {"y_bays", 6}, {"storeys", 2}}}, {"preview", false}, {"expected_revision", h.m.history().revision()}});
+  h.ok("set_wood_joints", {{"values", {{"sill_splice_kind", "腰掛け鎌継ぎ"}, {"sill_splice_neck", 51}, {"sill_splice_head", 52}, {"sill_splice_seat", 17}, {"sill_splice_depth", "70"}}}, {"sources", {{"sill_splice", "架空の加工図"}}}});
+  json ids = json::array();
+  for (const auto& p : woodJointPlaces(h.m.document()))
+    if (p.group == "sill_splice") ids.push_back(p.joint);
+  ASSERT_FALSE(ids.empty());
+  h.ok("set_wood_joint_places", {{"ids", ids}, {"values", {{"sill_splice_kind", "蟻継ぎ"}, {"sill_splice_tail", 43}}}, {"source", "架空の加工図 2"}});
+  std::string figure, table;
+  for (const draw::View& v : jointDetailViews(h.m.document())) {
+    std::string all;
+    for (const auto& i : v.items)
+      if (i.kind == draw::Item::Kind::Text) all += i.text + "\n";
+    for (const auto& n : v.calculationNotes) all += n + "\n";
+    for (const auto& d : v.dimensions) all += "[" + d.text + "]\n";
+    std::stringstream in(all);
+    std::string line;
+    while (std::getline(in, line))
+      if (has(line, "土台の継手") || has(line, "蟻") || has(line, "鎌") || has(line, "腰掛け")) figure += line + "\n";
+  }
+  draw::Table t = structuralSpecTable(h.m.document());
+  addWoodJointRows(h.m.document(), t);
+  for (const auto& r : t.rows)
+    if (has(r[0], "土台の継手")) table += r[1] + "|" + r[3] + "\n";
+  EXPECT_TRUE(has(table, "43"));
+  EXPECT_FALSE(has(table, "17")) << table;
+  EXPECT_FALSE(has(figure, "17")) << figure;
+  EXPECT_FALSE(has(figure, "深さ 70")) << figure;
+}

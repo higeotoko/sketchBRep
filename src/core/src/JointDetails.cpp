@@ -339,9 +339,12 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
       if (sills && !alike.empty()) {
         in.sillJoints = 0;
         for (const WoodJointAlike& a : alike) in.sillJoints += static_cast<int>(a.at.size());
-        if (alike.size() == 1) in.sillKind = cuts[alike[0].at[0]].kind, in.wood.values.insert(cuts[alike[0].at[0]].joints.values.begin(), cuts[alike[0].at[0]].joints.values.end());
-        if (alike.size() == 1)
-          for (const auto& [key, v] : cuts[alike[0].at[0]].own.values) in.wood.values[key] = v;
+        if (alike.size() == 1) {  // their own alone, as where they are of more than one way (lane codereview19: the building's may be of another kind)
+          const WoodJointPlace& one = cuts[alike[0].at[0]];
+          in.sillKind = one.kind;
+          for (auto it = in.wood.values.begin(); it != in.wood.values.end();) it = it->first.rfind("sill_splice", 0) == 0 ? in.wood.values.erase(it) : std::next(it);
+          in.wood.values.insert(one.joints.values.begin(), one.joints.values.end());
+        }
       }
       if (sills && alike.size() < 2) continue;
       for (const WoodJointAlike& a : alike) {
