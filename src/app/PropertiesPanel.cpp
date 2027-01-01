@@ -214,6 +214,32 @@ void addTypeRow(PropertiesPanel* panel, QFormLayout* form, const doc::Modeler& m
   form->addRow(match);
 }
 
+// Lane blankwalk4: of the roofs selected together too (first when they differ or have none).
+void addRoofsBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const std::vector<doc::ObjectId>& ids, const doc::Document& document) {
+  std::set<std::string> kinds;
+  bool locked = false;
+  for (const doc::ObjectId& id : ids) {
+    const doc::Object* o = document.find(id);
+    if (!o || !o->attributes.count("kind") || o->attributes.at("kind") != "roof") return;
+    const construction::RoofType* now = doc::roofTypeOf(*o);
+    kinds.insert(now ? now->id : std::string());
+    locked |= o->locked;
+  }
+  auto* buildUps = new QComboBox;
+  buildUps->setObjectName(QStringLiteral("roofBuildUp"));
+  if (kinds.size() > 1) buildUps->addItem(QObject::tr("（それぞれのまま）"), QStringLiteral("\x01"));
+  buildUps->addItem(QObject::tr("選ばない"), QString());
+  for (const auto& t : construction::roofTypes()) buildUps->addItem(QString::fromStdString(t.name), QString::fromStdString(t.id));
+  if (kinds.size() == 1) buildUps->setCurrentIndex(std::max(0, buildUps->findData(QString::fromStdString(*kinds.begin()))));
+  buildUps->setEnabled(!locked);
+  buildUps->setToolTip(QObject::tr("選んだ屋根 %1 枚の構成（ふき材・下葺き・野地板・垂木）を、まとめて決めます。Ctrl+Z 1 回で戻せます").arg(ids.size()));
+  QObject::connect(buildUps, &QComboBox::activated, panel, [panel, ids, buildUps] {
+    const QString type = buildUps->currentData().toString();
+    if (type != QStringLiteral("\x01")) emit panel->roofTypesEdited(ids, type);
+  });
+  form->addRow(QObject::tr("屋根の構成"), buildUps);
+}
+
 // docs/lanes/rooflayers.md (A8-6): the roof's build-up (屋根の構成) from construction::roofTypes(), and its layers.
 void addRoofBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const doc::Object& o, const doc::Document& document) {
   auto* buildUps = new QComboBox;
@@ -1007,6 +1033,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       }
     }
     addRoomsFinishRows(modeler, selection);  // lane guidefix1 (不具合 12)
+    if (selection.size() > 1) addRoofsBuildUpRow(this, form_, selection, modeler.document());
     inSection("joints");
     floorPostRow();
     addRoofFrameStaleRow(modeler, selection);  // lane roofux1fix
@@ -1674,6 +1701,14 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         });
         form_->addRow(label, spin);
       };
+      if (stair->spec.shape != "spiral") {  // lane blankwalk4: it had to be deleted and drawn again
+        auto* reverse = new QPushButton(tr("上がる向きを反対にする"));
+        reverse->setObjectName(QStringLiteral("stairReverse"));
+        reverse->setToolTip(tr("上がり始めと上がりきりを入れ替えます。段数・幅・回り段はそのまま。上の床の開口もあけ直します（Ctrl+Z 1 回で戻せます）"));
+        reverse->setEnabled(!o->locked);
+        connect(reverse, &QPushButton::clicked, this, [this, id] { emit stairEdited(id, QStringLiteral("reverse"), 0.0, QString()); });
+        form_->addRow(tr("向き"), reverse);
+      }
       size(tr("幅"), "width", stair->spec.width, 300, tr("階段の幅（描いた線の両側に半分ずつ）"));
       if (stair->clearWidth < stair->spec.width - 0.05) {  // lane stairrail1
         auto* clear = new QLabel(tr("%1 mm（%2を引いた幅）").arg(QString::fromStdString(doc::stairTenth(stair->clearWidth)), stair->spec.notched > 0 ? tr("横架材・通し柱に当たる所など") : tr("側板など")));
@@ -1967,6 +2002,16 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       auto* title = new QLabel(tr("<b>室</b>"));
       title->setObjectName(QStringLiteral("partTitle"));
       form_->addRow(title);
+      {  // Lane blankwalk4: its name first, the one on the drawings (a hundred rows down was only that of the list).
+        auto* named = new QLineEdit(QString::fromStdString(room.name));
+        named->setObjectName(QStringLiteral("roomName"));
+        named->setEnabled(!o->locked);
+        connect(named, &QLineEdit::editingFinished, this, [this, id, named, before = QString::fromStdString(room.name)] {
+          const QString now = named->text().trimmed();
+          if (!now.isEmpty() && now != before) emit annotationTextEdited(id, now);
+        });
+        form_->addRow(tr("室名"), named);
+      }
       // Lane persona1b (F-18): the room's 40-odd fields under headings that say what each group is for (the stage of the
       // permit workflow that reads it), so a person sees which ones move the work on.
       int headings = 0;

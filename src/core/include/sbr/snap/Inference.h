@@ -176,6 +176,7 @@ class InferenceEngine {
   std::shared_ptr<Cache> cache_;
   std::vector<gp_Lin> guides_;
   mutable std::vector<gp_Pnt> guidePoints_;
+  mutable std::vector<gp_Pnt> guideCrossings_;  // those of guidePoints_ where two guides cross
   mutable bool guidePointsDirty_ = false;
   std::optional<gp_Pln> clip_;
   bool seeThrough_ = false;

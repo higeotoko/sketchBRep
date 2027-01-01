@@ -808,6 +808,7 @@ void MainWindow::buildUi() {
   });
   connect(viewport_, &Viewport::escapePressed, this, [this] {
     roadSideWanted_ = false;  // lane blankwalk1
+    balconyWanted_ = false;   // lane blankwalk4
     userTyping_ = false;
     shownValue_ = measurement_->text();
     viewport_->setTipValue(QString());
@@ -875,7 +876,16 @@ void MainWindow::buildUi() {
     if (!label) return;
     const auto* d = std::get_if<doc::LinearDimension>(&o->recipe.base);
     if ((d && d->text == utf8(text)) || (!d && label->text == utf8(text))) return;
-    QTimer::singleShot(0, this, [this, id, text] { report(modeler_.setAnnotationText(id, utf8(text))); });
+    // Lane blankwalk4: a room's name in the list goes with the one on the drawings, where they were the same.
+    const auto kind = o->attributes.find("kind");
+    const bool both = kind != o->attributes.end() && kind->second == "room" && !text.trimmed().isEmpty() && doc::shownName(o->name) == label->text;
+    QTimer::singleShot(0, this, [this, id, text, both] {
+      if (both) modeler_.history().beginGroup("Rename");
+      const bool done = report(modeler_.setAnnotationText(id, utf8(text)));
+      if (!both) return;
+      if (done) modeler_.rename(id, utf8(text.trimmed()));
+      modeler_.history().endGroup();
+    });
   });
   // docs/385 (U6): a device moved, turned or its note changed from the properties.
   connect(panel_, &PropertiesPanel::deviceEdited, this,
@@ -1211,13 +1221,7 @@ void MainWindow::buildUi() {
                 return;
               }
               if (key == QStringLiteral("roof_type")) {  // docs/lanes/rooflayers.md (A8-6): 屋根の構成
-                const auto loads = doc::loadsForBuildUp(modeler_.document(), {id}, kind.toStdString());  // lane guidefix1 (不具合 4)
-                const auto done = modeler_.setRoofType({id}, kind.toStdString());
-                if (done) tellLoads(QString::fromStdString(loads.note));
-                if (!done) reportError(tr("屋根の構成を変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
-                else if (kind.isEmpty()) setStatus(tr("屋根の構成を外しました（寸法はそのまま。Ctrl+Z で戻せます）"));
-                else setStatus(tr("屋根の構成を選びました。同じ構成の屋根 %1 つの層と厚さが変わりました（Ctrl+Z で戻せます）").arg(*done));
-                refreshPanels();
+                setRoofsType({id}, kind);
                 return;
               }
               if (key == QStringLiteral("rafter_layer_fit")) {  // lane nobori4: the 垂木 layer as deep as the frame's 垂木
@@ -1394,8 +1398,15 @@ void MainWindow::buildUi() {
               else if (key == QStringLiteral("sweep")) spec.sweep = value;
               else if (key == QStringLiteral("thickness")) spec.thickness = value;
               else if (key == QStringLiteral("rise")) spec.rise = value;
+              else if (key == QStringLiteral("reverse")) spec = geom::reversedStair(spec);  // lane blankwalk4
               else return;
+              const bool reversed = key == QStringLiteral("reverse");
+              if (reversed) modeler_.history().beginGroup("Reverse Stair");
               const Status s = modeler_.changeStair(id, spec);
+              if (reversed) {
+                if (s) (void)modeler_.openFloorForStair(id);  // (none over it: nothing to open)
+                s ? modeler_.history().endGroup() : modeler_.history().abortGroup();
+              }
               if (!s) {
                 reportError(tr("階段を変更できません: %1").arg(userMessage(QString::fromStdString(s.message()))));
               } else if (const auto now = modeler_.stairInfo(id)) {
@@ -1417,6 +1428,9 @@ void MainWindow::buildUi() {
       }
       refreshPanels();
     });
+  });
+  connect(panel_, &PropertiesPanel::roofTypesEdited, this, [this](const std::vector<doc::ObjectId>& ids, const QString& type) {
+    QTimer::singleShot(0, this, [this, ids, type] { setRoofsType(ids, type); });
   });
   connect(panel_, &PropertiesPanel::levelsAttachmentEdited, this,
           [this](const std::vector<doc::ObjectId>& ids, bool top, const QString& level) {
@@ -1526,14 +1540,15 @@ void MainWindow::buildUi() {
   });
   connect(panel_, &PropertiesPanel::balconyRequested, this, [this](const doc::ObjectId& wall) {
     QTimer::singleShot(0, this, [this, wall] {
-      const auto spec = modeler_.defaultBalcony(wall);
+      const std::size_t window = selection_.size() == 1 && selection_.front() == wall ? selectedOpening() : 0;  // lane blankwalk4
+      const auto spec = modeler_.defaultBalcony(wall, window);
       const auto made = spec ? modeler_.createBalcony(*spec) : Result<doc::ObjectId>::failure(spec.error());
       if (!made) {
         reportError(tr("バルコニーを付けられません: %1").arg(userMessage(QString::fromStdString(made.error()))));
         return;
       }
       setSelection({*made});
-      setStatus(tr("壁の真ん中にバルコニーを付けました（幅 %1・出 %2。プロパティで直せます。Ctrl+Z で戻せます）").arg(spec->width, 0, 'f', 0).arg(spec->depth, 0, 'f', 0));
+      setStatus(tr("バルコニーを付けました（幅 %1・出 %2。掃き出し窓があればその前、無ければ壁の真ん中。位置と大きさは属性で直せます。Ctrl+Z で戻せます）").arg(spec->width, 0, 'f', 0).arg(spec->depth, 0, 'f', 0));
       refreshPanels();
     });
   });
@@ -3615,6 +3630,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     auto* options = new QMenu(button);
     options->addAction(tr("種類・勾配・軒の出の設定..."), this, &MainWindow::showRoofSettingsDialog)
         ->setObjectName(QStringLiteral("roofSettingsAction"));
+    options->addAction(tr("バルコニーを付ける（外壁をクリック）"), this, &MainWindow::wantBalcony)->setObjectName(QStringLiteral("balconyAction"));
     options->addAction(tr("床・屋根の種類（登録・層）..."), this, &MainWindow::showElementTypesDialog);
     button->setMenu(options);
     bar->addWidget(button);
@@ -5250,6 +5266,7 @@ void MainWindow::rejectProposal() {
 void MainWindow::activateTool(ToolId id) {
   escapedIdle_ = false;  // lane uifuzz1
   roadSideWanted_ = false;  // lane blankwalk1
+  balconyWanted_ = false;   // lane blankwalk4
   // docs/lanes/uxreview1.md: an error of the step before hid the new tool's guidance for 8 seconds (one of this very step stays).
   if (errorShown_.isValid() && errorShown_.elapsed() > 300) statusBar()->clearMessage();
   if (active_) {
@@ -5636,6 +5653,15 @@ bool MainWindow::typedRoofPitch(const QString& text) {
 // docs/lanes/uiwin1.md: a thing clicked in the view brings its attributes over the stages (「属性を見る」 had to be pressed each time);
 // clicked away, the stages are back. The lists of a check stay (one goes through them by clicking their things).
 void MainWindow::clickedInView() {
+  if (balconyWanted_) {  // lane blankwalk4
+    if (selection_.size() == 1 && modeler_.defaultBalcony(selection_.front())) {
+      balconyWanted_ = false;
+      emit panel_->balconyRequested(selection_.front());
+    } else if (!selection_.empty()) {
+      setStatus(tr("壁ではありません。バルコニーを付ける外壁か、その掃き出し窓をクリックします（やめる時は Esc）"));
+    }
+    return;
+  }
   if (roadSideWanted_) {  // lane blankwalk1
     const auto& site = modeler_.document().settings().siteBoundary;
     const auto picked = elementSelection();
@@ -10496,6 +10522,60 @@ QString MainWindow::openInputPlace(const QString& target) {
   return why;
 }
 
+// Lane blankwalk4: no toolbar, menu or stage said 「バルコニー」; it was a button far down a wall's attributes. With a wall (or its
+// window) selected it is made at once; else the next click on one makes it, in the plan of the highest storey.
+void MainWindow::wantBalcony() {
+  if (selection_.size() == 1 && modeler_.defaultBalcony(selection_.front())) {
+    emit panel_->balconyRequested(selection_.front());
+    return;
+  }
+  const doc::FloorLevel* at = nullptr;
+  for (const doc::FloorLevel& level : modeler_.document().settings().levels)
+    if (doc::floorLevelStorey(level.name) > 0 && (!at || level.elevation > at->elevation)) at = &level;
+  if (at) showPlanAt(at->elevation, QString::fromStdString(at->name));
+  activateTool(ToolId::Select);
+  balconyWanted_ = true;
+  setStatus(tr("バルコニーを付ける外壁か、その掃き出し窓をクリックします（やめる時は Esc）"));
+}
+
+void MainWindow::setRoofsType(const std::vector<doc::ObjectId>& ids, const QString& type) {
+  const auto loads = doc::loadsForBuildUp(modeler_.document(), ids, type.toStdString());  // lane guidefix1 (不具合 4)
+  const auto done = modeler_.setRoofType(ids, type.toStdString());
+  if (done) tellLoads(QString::fromStdString(loads.note));
+  if (!done) reportError(tr("屋根の構成を変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
+  else if (type.isEmpty()) setStatus(tr("屋根の構成を外しました（寸法はそのまま。Ctrl+Z で戻せます）"));
+  else setStatus(tr("屋根の構成を選びました。同じ構成の屋根 %1 つの層と厚さが変わりました（Ctrl+Z で戻せます）").arg(*done));
+  refreshPanels();
+}
+
+// Lane blankwalk4: a storey's floor in the outline its walls stand round: it was traced corner by corner over them.
+void MainWindow::floorFromWalls(const QString& level) {
+  for (const doc::FloorLevel& l : modeler_.document().settings().levels) {
+    if (QString::fromStdString(l.name) != level) continue;
+    const auto outlines = doc::storeyFloorOutlines(modeler_.document(), l.elevation);
+    if (outlines.empty()) {
+      reportError(tr("%1 の壁が閉じていないので、床の形を決められません。床の道具で角をクリックします").arg(level));
+      return;
+    }
+    showPlanAt(l.elevation, level);
+    modeler_.history().beginGroup("Floor From Walls");
+    QString stairs;
+    for (const auto& outline : outlines) {
+      const auto made = slabTool_->make(outline);
+      if (!made) {
+        modeler_.history().abortGroup();
+        reportError(tr("床を作れません: %1").arg(userMessage(QString::fromStdString(made.error()))));
+        return;
+      }
+      if (slabTool_->stairsOpened() > 0) stairs = tr("下の階段の上には開口をあけました。");
+    }
+    modeler_.history().endGroup();
+    setStatus(tr("%1 の床を、外壁の内側の形で作りました（厚さ %2 mm）。%3Ctrl+Z 1 回で戻せます").arg(level, QString::number(slabTool_->thickness()), stairs));
+    refreshPanels();
+    return;
+  }
+}
+
 std::vector<doc::ObjectId> MainWindow::outlinesOnGround(const doc::ObjectId& within) const {
   const doc::Document& d = modeler_.document();
   double ground = 0.0;
@@ -10531,7 +10611,7 @@ void MainWindow::showSiteBoundaryDialog() {
       showPlanAt(ground, QStringLiteral("GL"));
       if (drawn.empty()) {
         activateTool(ToolId::Rectangle);
-        setStatus(tr("敷地の形を線 L か矩形 R で描きます（いまは矩形：2 つの角をクリック。大きさは「12000,11000」のように打って Enter。四角でない時は線 L で閉じます）。描けたら、もう一度「敷地境界にする」を押します"));
+        setStatus(tr("敷地の形を線 L か矩形 R で描きます（いまは矩形：2 つの角をクリック。大きさは「12000,11000」のように打って Enter。四角でない時は線 L で閉じます）。描けたら、工程 1 の「描いた輪郭を敷地境界にする」を押します"));
       } else {
         activateTool(ToolId::Select);
         reportError(tr("地面に閉じた輪郭が %1 つあります。敷地の輪郭をクリックしてから、もう一度押します").arg(drawn.size()));
@@ -11089,6 +11169,8 @@ void MainWindow::showPermitWorkflow() {
         refreshPanels();
         break;
       }
+      case Action::Balcony: wantBalcony(); break;             // lane blankwalk4
+      case Action::FloorFromWalls: floorFromWalls(target); break;  // lane blankwalk4
       case Action::DrawInPlan: {
         // A stair starts on the lowest floor, a roof on the highest level (軒高): their plan, then the tool.
         // Lane blankwalk2: "tool\nlevel": that level's plan.

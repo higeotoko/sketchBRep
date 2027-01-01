@@ -1126,4 +1126,19 @@ Result<TopoDS_Shape> stairOpening(const StairSpec& spec, double underside, doubl
   return all;
 }
 
+StairSpec reversedStair(StairSpec spec) {
+  if (spec.shape == "spiral") return spec;
+  const std::size_t corners = spec.path.size() > 2 ? spec.path.size() - 2 : 0;
+  if (!spec.turns.empty() && corners > 0) {
+    std::vector<int> turns(corners);
+    for (std::size_t i = 0; i < corners; ++i) turns[corners - 1 - i] = spec.turns[std::min(i, spec.turns.size() - 1)];
+    spec.turns = turns;
+  }
+  std::reverse(spec.path.begin(), spec.path.end());
+  for (std::string* side : {&spec.handrail, &spec.stringer, &spec.stringerInside, &spec.balusters})
+    *side = *side == "left" ? "right" : *side == "right" ? "left" : *side;
+  spec.balusterTreads = {};
+  return spec;
+}
+
 }  // namespace sbr::geom

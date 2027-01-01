@@ -260,6 +260,10 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   goNext_->setObjectName(QStringLiteral("permitWorkflowGoNext"));
   goNext_->hide();
   connect(goNext_, &QPushButton::clicked, this, [this] {
+    if (nextRow_ < 0 && phases_->currentRow() + 1 < phases_->count()) {  // lane blankwalk4
+      phases_->setCurrentRow(phases_->currentRow() + 1);
+      return;
+    }
     if (nextRow_ < 0 || nextRow_ >= checks_->topLevelItemCount()) return;
     checks_->setCurrentItem(checks_->topLevelItem(nextRow_));
     checks_->scrollToItem(checks_->currentItem());
@@ -728,7 +732,16 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
                        boundaryEdit, Action::Boundary, true});
     }
   } else {
-    rows_.push_back({translated("敷地境界"), missing, boundaryHelp, boundaryEdit, Action::Boundary, true});
+    // Lane blankwalk4: what the button does now: draws, or takes the outline that was drawn (said, with its area).
+    std::optional<double> drawn;
+    for (const auto& o : document_.objects())
+      if (!o.attributes.count("kind") && o.parent.empty() && (o.kind() == doc::ObjectKind::Curve || o.kind() == doc::ObjectKind::Face))
+        if (const auto outline = document_.siteBoundaryGeometry(o.id)) drawn = std::max(drawn.value_or(0.0), outline->areaMm2);
+    rows_.push_back({translated("敷地境界"), missing,
+                     drawn ? translated("描いた輪郭（%1 m²）があります。下のボタンで敷地境界にします（輪郭が 2 つ以上ある時は、先に敷地の輪郭をクリックします）。")
+                                 .arg(QString::number(*drawn / 1e6, 'f', 2))
+                           : boundaryHelp,
+                     drawn ? translated("描いた輪郭を敷地境界にする") : translated("敷地の形を描く"), Action::Boundary, true});
   }
 
   const auto northEdit = translated("真北の角度を入力");
@@ -786,8 +799,17 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
     const auto& ground = site->ground;
     const auto groundEdit = translated("接地外周・高さを開く");
     if (!ground) {
-      rows_.push_back({groundLabel, missing, translated("建物の接地外周を選び、基準点と測点の高さを入力します。"),
-                       groundEdit, Action::Ground, true});
+      // Lane blankwalk4: asked for before there was a building: it can wait (its button draws the outline all the same).
+      const bool house = std::any_of(document_.objects().begin(), document_.objects().end(), [](const auto& o) {
+        const auto kind = o.attributes.find("kind");
+        return kind != o.attributes.end() && kind->second == "wall";
+      });
+      if (house)
+        rows_.push_back({groundLabel, missing, translated("建物の接地外周を選び、基準点と測点の高さを入力します。"),
+                         groundEdit, Action::Ground, true});
+      else
+        rows_.push_back({groundLabel, translated("建物の後で"), translated("工程 3 で壁を作ると、外壁の形から自動で決まります（その後で、ここで高さを入れます）。壁を作る前に決める時は、建物の接地外周を地面に描いて選びます。"),
+                         groundEdit, Action::Ground, false});
     } else {
       const auto placement = document_.checkSiteGroundPlacement(*ground);
       const auto report = document_.siteGroundReport(*ground);
@@ -1570,6 +1592,18 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("床下点検口を置く"), Action::Device, c.attention, QStringLiteral("floor_hatch")});
       continue;
     }
+    // Lane blankwalk4: a storey with its walls and no floor; rooms with nothing over them (the plan to draw in is that storey's).
+    if (stage == 3 && c.attention && QString::fromStdString(c.item).endsWith(QStringLiteral(" の床"))) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("外壁の内側に床を作る"), Action::FloorFromWalls, c.attention, QString::fromStdString(c.item).chopped(3)});
+      continue;
+    }
+    if (stage == 6 && c.item.rfind("屋根の無い所（", 0) == 0) {
+      const QString item = QString::fromStdString(c.item);
+      rows_.push_back({item, QString::fromStdString(c.state), QString::fromStdString(c.details), translated("その上に屋根を描く"), Action::DrawInPlan,
+                       c.attention, QStringLiteral("roof\n") + item.mid(7).chopped(1)});
+      continue;
+    }
     // Lane blankwalk2 (S9, S10): the storey's row told what is left to do in words alone: the tool of the first of them, in its plan.
     if (!select && stage == 3 && c.attention && QString::fromStdString(c.item).endsWith(QStringLiteral(" の平面"))) {
       const QString level = QString::fromStdString(c.item).chopped(4);
@@ -1670,6 +1704,11 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
     rows_.push_back({translated("防火区画・開口部"), translated("未登録"),
                      translated("区画の壁・床を登録し、開口や防火設備を確認します。"), translated("防火区画を開く"),
                      Action::FireCompartment});
+  // Lane blankwalk4: the stage's name has 「バルコニー」, and none of its rows did until one was there.
+  if (stage == 6 && std::none_of(checks.begin(), checks.end(), [](const auto& c) { return c.item.find("バルコニー") != std::string::npos; }))
+    rows_.push_back({translated("バルコニー（ある家だけ）"), translated("なし"),
+                     translated("バルコニーのある家では、下のボタンを押して、付ける外壁か掃き出し窓をクリックします。無い家では、このままで済みです。"),
+                     translated("バルコニーを付ける"), Action::Balcony});
   if (stage == 3)
     rows_.push_back({translated("面積の根拠"), translated("確認材料あり"),
                      translated("床面積・建築面積の算入範囲と寸法・算式を求積図で確認します。"),
@@ -1782,7 +1821,9 @@ void PermitWorkflowPanel::refresh() {
     const QSignalBlocker blockDone(done_), blockAside(aside_);
     const bool alone = tally.n[0] + tally.n[1] == 0;
     done_->setChecked(doneWanted_ || (alone && done > 0));
-    aside_->setChecked(asideWanted_ || (alone && done == 0));
+    // Lane blankwalk4: a row 「ある家だけ」 is an offer: seen without opening the fold.
+    aside_->setChecked(asideWanted_ || (alone && done == 0) ||
+                       std::any_of(rows_.begin(), rows_.end(), [](const Check& row) { return row.action == Action::Balcony; }));
     done_->setText(translated("済んだ項目　✓ %1").arg(done));
     aside_->setText(translated("対象外・参考　%1").arg(aside));
     done_->setVisible(done > 0);
@@ -2059,7 +2100,11 @@ QString briefOf(const QString& details, const QString& summary) {
 
 void PermitWorkflowPanel::showSelectedCheck() {
   const int index = checks_->indexOfTopLevelItem(checks_->currentItem());
-  goNext_->setVisible(nextRow_ >= 0 && index != nextRow_);
+  // Lane blankwalk4: with nothing left in the stage, the way on to the next one.
+  const int phase = phases_->currentRow();
+  const bool onward = nextRow_ < 0 && !rows_.empty() && phase >= 0 && phase + 1 < phases_->count();
+  goNext_->setText(onward ? translated("次の工程へ：%1").arg(phases_->item(phase + 1)->text().simplified()) : translated("この項目へ"));
+  goNext_->setVisible(onward || (nextRow_ >= 0 && index != nextRow_));
   if (index < 0) {
     details_->clear();
     brief_->hide();

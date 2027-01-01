@@ -14554,7 +14554,11 @@ std::vector<int> Modeler::roofSidesAtWalls(const geom::RoofSpec& roof) const {
   const RoofStorey own(document_, roof, {});
   std::vector<WallBand> walls;
   for (const Object& o : document_.objects())
-    if (const auto band = wallBand(document_, o); band && band->z1 > roof.height + 500.0 && band->z0 < roof.height + 1000.0 && !own.owns(*band)) walls.push_back(*band);
+    // Lane blankwalk4: as drawn, not as fitted: a storey's own wall raised to this roof's slope was "standing higher", and
+    // the 下屋's sides on it lost their overhang.
+    if (const auto band = wallBand(document_, o);
+        band && drawnTop(*band, wallFoot(*band).Z()) > roof.height + 500.0 && band->z0 < roof.height + 1000.0 && !own.owns(*band))
+      walls.push_back(*band);
   for (std::size_t k = 0; k < n; ++k) {
     const gp_Pnt &a = points[k], &b = points[(k + 1) % n];
     const double length = a.Distance(b);
@@ -14680,7 +14684,15 @@ Result<ObjectId> Modeler::createRoofCutByUpperStorey(const geom::RoofSpec& spec,
     return id;
   }
   // (Nothing standing higher inside it, or no way to cut it: the roof as drawn.)
-  if (const auto pieces = cutRoofByUpperStorey(*id); pieces && cut) *cut = pieces->size();
+  const auto pieces = cutRoofByUpperStorey(*id);
+  if (pieces && cut) *cut = pieces->size();
+  // Lane blankwalk4: an outline drawn up to the upper storey's wall (nothing of it inside) has that side against the wall:
+  // without this the eave went 600 mm into the upper storey's rooms.
+  if (!pieces && spec.wallSides.empty()) {
+    geom::RoofSpec against = spec;
+    against.wallSides = roofSidesAtWalls(spec);
+    if (!against.wallSides.empty() && against.wallSides.size() < spec.outline.size()) changeRoof(*id, against);
+  }
   history_.endGroup();
   return id;
 }
@@ -15094,6 +15106,7 @@ struct BalconyPlace {
   gp_Pnt face;  // on the wall's face, under the middle of the balcony (z 0)
   gp_Vec u, n;  // along the wall, and out from the face
   double behind = 0.0;  // from the wall's drawn line to that face
+  double length = 0.0;  // of the wall
 };
 
 Result<BalconyPlace> balconyPlace(const Document& document, const Modeler::BalconySpec& spec) {
@@ -15104,6 +15117,7 @@ Result<BalconyPlace> balconyPlace(const Document& document, const Modeler::Balco
   if (!band) return R::failure("A balcony goes on a wall made by the wall tool");
   if (spec.along < -0.5 || spec.along > band->length + 0.5) return R::failure("The middle of a balcony is within its wall's length");
   BalconyPlace place;
+  place.length = band->length;
   const bool left = spec.side >= 0;
   place.behind = left ? band->leftExt : band->right;
   place.u = gp_Vec(band->dir);
@@ -15347,7 +15361,7 @@ std::string balconyText(const Modeler::BalconySpec& s, const BalconyPlace& at, c
                         {"top", s.top}, {"thickness", s.thickness}, {"rail_height", s.railHeight}, {"rail", s.rail},
                         {"floor_area", s.floorArea}, {"posts", s.posts}, {"post_size", s.postSize}, {"post_base", postBase},
                         // As made: where it stands out from (for the building area, and to tell whether it was moved by hand).
-                        {"face", {at.face.X(), at.face.Y()}}, {"out", {at.n.X(), at.n.Y()}}, {"behind", at.behind},
+                        {"face", {at.face.X(), at.face.Y()}}, {"out", {at.n.X(), at.n.Y()}}, {"behind", at.behind}, {"wall_length", at.length},
                         {"min", {box.CornerMin().X(), box.CornerMin().Y(), box.CornerMin().Z()}},
                         {"max", {box.CornerMax().X(), box.CornerMax().Y(), box.CornerMax().Z()}}};
   if (!s.waterproof.empty()) j["waterproof"] = s.waterproof;  // lane persona3a (K-11)
@@ -15356,7 +15370,7 @@ std::string balconyText(const Modeler::BalconySpec& s, const BalconyPlace& at, c
 }
 }  // namespace
 
-Result<Modeler::BalconySpec> Modeler::defaultBalcony(const ObjectId& wall) const {
+Result<Modeler::BalconySpec> Modeler::defaultBalcony(const ObjectId& wall, std::size_t opening) const {
   using R = Result<BalconySpec>;
   const Object* host = document_.find(wall);
   if (!host) return R::failure("Object not found");
@@ -15367,6 +15381,18 @@ Result<Modeler::BalconySpec> Modeler::defaultBalcony(const ObjectId& wall) const
   spec.along = band->length / 2;
   spec.width = std::max(300.0, std::min(spec.width, band->length));
   spec.top = band->z0;
+  if (const auto list = openings(wall)) {
+    const OpeningInfo* before = nullptr;
+    for (const OpeningInfo& o : *list) {
+      if (opening ? o.index != opening : o.bottom > band->z0 + 300.0) continue;
+      if (!before || o.width > before->width) before = &o;
+    }
+    if (before) {
+      const double at = gp_Vec(gp_Pnt(band->start.X(), band->start.Y(), 0), gp_Pnt(before->center.X(), before->center.Y(), 0)).Dot(gp_Vec(band->dir));
+      // The whole of it on the wall, where the wall is long enough for it.
+      spec.along = std::clamp(at, std::min(spec.width, band->length) / 2, band->length - std::min(spec.width, band->length) / 2);
+    }
+  }
   return spec;
 }
 
@@ -16187,6 +16213,13 @@ void Modeler::followCeilings(const Command& step) {
       const Object* host = document_.find(now.host);
       const auto band = host ? wallBand(document_, *host) : std::nullopt;
       if (!band) continue;  // its wall is gone, or no longer read as a wall: it stays
+      // Lane blankwalk4: a wall made longer or shorter keeps its openings where they stand: the balcony stays in front of
+      // them too (measured from the wall's start, it went off with that end).
+      const gp_Pnt madeAt(j.at("face")[0].get<double>(), j.at("face")[1].get<double>(), 0);
+      const gp_Vec madeOut(j.at("out")[0].get<double>(), j.at("out")[1].get<double>(), 0);
+      const bool stretched = j.contains("wall_length") && std::abs(j.at("wall_length").get<double>() - band->length) > 0.5 &&
+                             (gp_Vec(band->left) * (now.side >= 0 ? 1.0 : -1.0)).Angle(madeOut) <= 1e-6;
+      if (stretched) now.along = gp_Vec(gp_Pnt(band->start.X(), band->start.Y(), 0), madeAt).Dot(gp_Vec(band->dir));
       now.along = std::clamp(now.along, 0.0, band->length);
       const auto place = balconyPlace(document_, now);
       if (!place) continue;
@@ -16199,8 +16232,8 @@ void Modeler::followCeilings(const Command& step) {
         bool same = plan->floor.size() == j.at("outline").size() && std::abs(place->behind - j.value("behind", 0.0)) <= 0.5;
         for (std::size_t k = 0; same && k < plan->floor.size(); ++k)
           same = plan->floor[k].Distance(gp_Pnt(j.at("outline")[k][0].get<double>(), j.at("outline")[k][1].get<double>(), 0)) <= 0.5;
-        if (same) continue;
-      } else if (place->face.Distance(face) <= 0.5 && place->n.Angle(out) <= 1e-6 && std::abs(place->behind - j.value("behind", 0.0)) <= 0.5) {
+        if (same && !stretched) continue;
+      } else if (!stretched && place->face.Distance(face) <= 0.5 && place->n.Angle(out) <= 1e-6 && std::abs(place->behind - j.value("behind", 0.0)) <= 0.5) {
         continue;
       }
       // As made: its bounds those it was made with.

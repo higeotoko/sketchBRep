@@ -136,6 +136,7 @@ EnvelopeInputDialog.cpp	field	建具の性能	set_envelope_inputs
 EnvelopeInputDialog.cpp	field	土間床等	set_envelope_inputs
 EnvelopeInputDialog.cpp	field	土間の高さ（FL から mm）	set_envelope_inputs
 EnvelopeInputDialog.cpp	field	室の種類	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	壁	画面だけ：下屋の小屋裏に向く壁の読み方の説明（断熱は上の外壁と同じ）
 EnvelopeInputDialog.cpp	button	立上りの断熱を入れる…	set_envelope_inputs
 EnvelopeInputDialog.cpp	button	断熱の仕様を入れる…	set_insulation
 EnvelopeInputDialog.cpp	button	U・η を入れる（建具の性能）…	set_opening_performance
@@ -650,6 +651,7 @@ MainWindow.cpp	action	水回り	place_fixture
 MainWindow.cpp	action	造作	place_furnishing
 MainWindow.cpp	action	塀	set_site_fences
 MainWindow.cpp	action	sill | 土台 | column | 柱 | 梁	create_member
+MainWindow.cpp	action	バルコニーを付ける（外壁をクリック）	create_balcony
 MainWindow.cpp	button	適用	画面だけ：AI の案（propose）を人が認める所。どうなったかは proposal_status で読める
 MainWindow.cpp	button	却下	画面だけ：AI の案（propose）を人が断る所。どうなったかは proposal_status で読める
 MainWindow.cpp	button	接続を開始	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
@@ -1077,7 +1079,10 @@ PropertiesPanel.cpp	check	展開図に下地の印を付ける	change_furnishing
 PropertiesPanel.cpp	check	建具なし	set_opening_no_fitting
 PropertiesPanel.cpp	check	縁側	set_opening_veranda
 PropertiesPanel.cpp	field	継手の寸法	wood_joint_places
+PropertiesPanel.cpp	field	向き	change_stair.path
+PropertiesPanel.cpp	field	室名	set_text
 PropertiesPanel.cpp	button	この場所だけ変える...	wood_joint_places, set_wood_joint_places
+PropertiesPanel.cpp	button	上がる向きを反対にする	change_stair.path
 RebarLoftDialogs.cpp	field	基礎計画	generate_foundation, check_foundation
 RebarLoftDialogs.cpp	field	立上りの上端の主筋（本数）	generate_foundation, check_foundation
 RebarLoftDialogs.cpp	field	立上りの下部の主筋（本数）	generate_foundation, check_foundation

@@ -12,6 +12,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/Zoning.h"
 #include "sbr/draw/Drawing.h"
+#include "sbr/geom/Measure.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -150,4 +151,174 @@ TEST_F(BlankWalk4, TheSectionSaysTheLimitsLineIsNotDrawn) {
   outline({{"zone_line_side", "main"}});
   EXPECT_FALSE(has(sections(&drawn), "限度（法第55条）の線は描いていない"));
   EXPECT_GT(drawn, 0);
+}
+
+// The walk itself: an L of two storeys, a 下屋, a balcony. Every figure is made up for the test.
+namespace {
+constexpr double B = 910;
+struct Walked : testing::Test {
+  Modeler m;
+  api::CommandApi api{m};
+  std::string window;  // the upper storey's south wall, with its 掃き出し窓
+  json ok(const std::string& command, json args = json::object()) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 900);
+    return r.value("result", json::object());
+  }
+  // 1F: 6 x 7 bays, 2F: its southern 4.
+  void walls() {
+    ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 550}}, {{"name", "2FL"}, {"elevation", 3450}}}}});
+    const auto rect = [](double x0, double y0, double x1, double y1) { return json{x0 * B, y0 * B, x1 * B, y1 * B}; };
+    ok("layout_storey", {{"level", "1FL"}, {"rooms", {{{"name", "居間"}, {"use", "居間"}, {"rect", rect(0, 0, 6, 4)}}, {{"name", "和室"}, {"use", "寝室"}, {"rect", rect(0, 4, 6, 7)}}}}});
+    ok("layout_storey", {{"level", "2FL"}, {"height", 2800}, {"rooms", {{{"name", "寝室"}, {"use", "寝室"}, {"rect", rect(0, 0, 6, 4)},
+                          {"openings", {{{"side", "south"}, {"kind", "window"}, {"sill", 0}, {"height", 1800}, {"width", 1690}, {"at", 1.5 * B}}}}}}}});
+    for (const Object& o : m.document().objects())
+      if (const auto list = m.openings(o.id); list && !list->empty()) window = o.id;
+  }
+  static std::vector<gp_Pnt> outline(double x0, double y0, double x1, double y1, double z) {
+    return {{x0 * B, y0 * B, z}, {x1 * B, y0 * B, z}, {x1 * B, y1 * B, z}, {x0 * B, y1 * B, z}};
+  }
+  ObjectId mainRoof() {
+    geom::RoofSpec s;
+    s.outline = outline(0, 0, 6, 4, 6250);
+    s.height = 6250;
+    const auto id = m.createRoof(s);
+    EXPECT_TRUE(id) << id.error();
+    return id ? *id : ObjectId();
+  }
+  geom::RoofSpec leanTo() {
+    geom::RoofSpec s;
+    s.kind = "shed";
+    s.outline = outline(0, 4, 6, 7, 3450);
+    s.height = 3450;
+    s.pitch = 2.5;
+    s.fallX = 0, s.fallY = 1;
+    return s;
+  }
+  std::vector<PermitCheck> rows(int stage, const std::string& part) {
+    std::vector<PermitCheck> out;
+    for (const PermitCheck& c : permitChecks(m.document(), stage))
+      if (has(c.item, part)) out.push_back(c);
+    return out;
+  }
+};
+}  // namespace
+
+// A 下屋 drawn up to the upper storey's wall line: that side is against the wall (the eave went 600 mm into the rooms of 2F),
+// and the walls raised to it are its own, not "standing higher".
+TEST_F(Walked, LeanToStopsAtTheUpperStoreysWall) {
+  walls();
+  const auto id = m.createRoofCutByUpperStorey(leanTo());
+  ASSERT_TRUE(id) << id.error();
+  auto spec = Modeler::roofSpecIn(m.document(), *id);
+  ASSERT_TRUE(spec);
+  EXPECT_EQ(spec->wallSides, std::vector<int>{0});
+  EXPECT_GT(m.document().worldBounds(*m.document().find(*id)).CornerMin().Y(), 4 * B - 130);
+  ASSERT_TRUE(m.fitWallsToRoof(m.wallsUnderRoof(*id), *id));
+  spec = Modeler::roofSpecIn(m.document(), *id);
+  geom::RoofSpec asked = *spec;
+  asked.wallSides.clear();
+  EXPECT_EQ(m.roofSidesAtWalls(asked), std::vector<int>{0});
+  // A roof with nothing higher beside it keeps its eaves all round.
+  const auto top = Modeler::roofSpecIn(m.document(), mainRoof());
+  ASSERT_TRUE(top);
+  EXPECT_TRUE(top->wallSides.empty());
+}
+
+// Stage 6 says which rooms have nothing over them, and goes silent when they have.
+TEST_F(Walked, RoomsWithNoRoofAreTold) {
+  walls();
+  EXPECT_TRUE(rows(6, "屋根の無い所").empty());  // no roof at all: 「屋根 未入力」 says it
+  mainRoof();
+  auto open = rows(6, "屋根の無い所");
+  ASSERT_EQ(open.size(), 1u);
+  EXPECT_EQ(open[0].item, "屋根の無い所（1FL）");
+  EXPECT_TRUE(open[0].attention);
+  EXPECT_TRUE(has(open[0].details, "和室")) << open[0].details;
+  EXPECT_FALSE(has(open[0].details, "居間")) << open[0].details;
+  const auto parts = rooflessParts(m.document());
+  ASSERT_EQ(parts.size(), 1u);
+  EXPECT_NEAR(parts[0].area, 6 * B * 3 * B, 0.08 * 18 * B * B);
+  ASSERT_TRUE(m.createRoofCutByUpperStorey(leanTo()));
+  EXPECT_TRUE(rows(6, "屋根の無い所").empty());
+  // The build-up, which only the wall quantity's window asked for.
+  const auto build = rows(6, "屋根の構成");
+  ASSERT_EQ(build.size(), 1u);
+  EXPECT_EQ(build[0].targets.size(), 2u);
+  ok("set_roof_type", {{"ids", build[0].targets}, {"type", "metal_standing_seam"}});
+  EXPECT_TRUE(rows(6, "屋根の構成").empty());
+}
+
+// Stage 3 asks for a floor, and the outline is the one the walls stand round (a 吹抜け left out).
+TEST_F(Walked, FloorInTheWallsOutline) {
+  walls();
+  ASSERT_EQ(rows(3, " の床").size(), 2u);
+  const auto lower = storeyFloorOutlines(m.document(), 550);
+  ASSERT_EQ(lower.size(), 1u);
+  ASSERT_EQ(lower[0].size(), 4u);  // the line between the rooms is gone
+  const auto slab = m.createSlab(lower[0], 550, 24);
+  ASSERT_TRUE(slab) << slab.error();
+  EXPECT_NEAR(geom::volume(m.document().find(*slab)->shape), 6 * B * 7 * B * 24, 1e6);
+  ASSERT_EQ(rows(3, " の床").size(), 1u);
+  EXPECT_EQ(rows(3, " の床")[0].item, "2FL の床");
+  for (const auto& r : m.rooms())
+    if (r.name == "寝室") {
+      ASSERT_TRUE(m.setAnnotationText(r.id, "吹抜け"));
+      break;
+    }
+  EXPECT_TRUE(storeyFloorOutlines(m.document(), 3450).empty());
+}
+
+// A frame made from the walls has the floors' boards: no floor is asked for then.
+TEST_F(Walked, TheFramesBoardsAreAFloor) {
+  walls();
+  mainRoof();
+  json args = {{"from_walls", true}, {"inputs", {{"roof", "gable"}, {"roof_pitch", 4}, {"stock_length", 6000}}}, {"brief", true}};
+  args.update(ok("generate_frame", args).value("apply", json::object()));
+  ok("generate_frame", args);
+  EXPECT_TRUE(rows(3, "2FL の床").empty());
+}
+
+// The balcony in front of the window one steps out of, not at the wall's middle.
+TEST_F(Walked, BalconyBeforeItsWindow) {
+  walls();
+  ASSERT_FALSE(window.empty());
+  const auto spec = m.defaultBalcony(window);
+  ASSERT_TRUE(spec);
+  const auto id = m.createBalcony(*spec);
+  ASSERT_TRUE(id) << id.error();
+  const Bnd_Box box = m.document().worldBounds(*m.document().find(*id));
+  EXPECT_NEAR((box.CornerMin().X() + box.CornerMax().X()) / 2, 1.5 * B, 60.0);
+  EXPECT_GE(box.CornerMin().X(), -130.0);
+  // The house made wider at either end: the window stays where it is, and so does the balcony before it.
+  for (const double side : {0.0, 6.0}) {
+    ObjectId wall;
+    for (const Object& o : m.document().objects())
+      if (const auto line = Modeler::wallReferenceLine(m.document(), o);
+          line && m.document().worldBounds(o).CornerMin().Z() > 3000 && std::abs(line->first.X() - side * B) < 1 && std::abs(line->second.X() - side * B) < 1) wall = o.id;
+    ASSERT_FALSE(wall.empty()) << side;
+    ok("move", {{"ids", {wall}}, {"vector", {side > 0 ? B : -B, 0, 0}}});
+    const auto line = Modeler::wallReferenceLine(m.document(), *m.document().find(window));
+    ASSERT_TRUE(line);
+    EXPECT_NEAR(line->first.Distance(line->second), (side > 0 ? 8 : 7) * B, 200.0) << side;
+    const Bnd_Box now = m.document().worldBounds(*m.document().find(*id));
+    EXPECT_NEAR((now.CornerMin().X() + now.CornerMax().X()) / 2, 1.5 * B, 60.0) << side;
+  }
+}
+
+// A stair turned round: its foot where its top was, the handrail still at the same wall.
+TEST_F(Walked, StairTheOtherWay) {
+  geom::StairSpec s;
+  s.path = {{1000, 0, 0}, {1000, 2000, 0}, {1910, 2000, 0}, {1910, 455, 0}};
+  s.base = 550, s.rise = 2900, s.width = 780;
+  s.turns = {3, 1};
+  s.handrail = "left";
+  const auto r = geom::reversedStair(s);
+  EXPECT_NEAR(r.path.front().X(), 1910, 1e-9);
+  EXPECT_EQ(r.turns, (std::vector<int>{1, 3}));
+  EXPECT_EQ(r.handrail, "right");
+  EXPECT_TRUE(geom::makeStair(r));
+  const auto twice = geom::reversedStair(r);
+  EXPECT_EQ(twice.turns, s.turns);
+  EXPECT_NEAR(twice.path.front().X(), 1000, 1e-9);
 }

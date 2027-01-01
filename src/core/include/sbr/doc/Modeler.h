@@ -1405,8 +1405,9 @@ class Modeler {
     TopoDS_Shape floor, rail, posts;
   };
   Result<BalconyParts> balconyParts(const ObjectId& id) const;
-  // In the middle of the wall, on its left face, its floor at the wall's foot.
-  Result<BalconySpec> defaultBalcony(const ObjectId& wall) const;
+  // In the middle of the wall, on its left face, its floor at the wall's foot. Lane blankwalk4: a wall with openings down to its
+  // floor (a 掃き出し窓, a door): in front of one of them, `opening` (its number) or the widest.
+  Result<BalconySpec> defaultBalcony(const ObjectId& wall, std::size_t opening = 0) const;
   // For a point in plan: how far along the wall's line it is (kept within the wall) and the side
   // of the line it is on (1 left, -1 right): where a balcony pointed at there goes.
   Result<std::pair<double, int>> balconyNear(const ObjectId& wall, const gp_Pnt& at) const;

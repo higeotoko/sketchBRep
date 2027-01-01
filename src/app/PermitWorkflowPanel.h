@@ -63,6 +63,7 @@ class PermitWorkflowPanel : public QWidget {
                       // lane uxwalk1: a menu's command (`target` its action's name), and a tool begun in the plan it is
                       // drawn in (`target` stair: the lowest floor's; roof: the highest level's).
                       MenuCommand, DrawInPlan,
+                      Balcony, FloorFromWalls,  // lane blankwalk4: a wall to be clicked; `target` the storey's level
                       ColumnSize,  // lane blankwalk1: the frame's window at 「管柱の太さ」
                       OpeningPerformance,  // lane uxwalk1: the first window (then door) of the envelope with no U
                       SiteFence,  // docs/lanes/fence.md: the site's fences (塀を描く)
