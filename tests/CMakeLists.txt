@@ -411,6 +411,7 @@ add_executable(sbr_core_tests
   test_codereview18.cpp  # docs/lanes/codereview18.md
   test_worksafe1.cpp  # docs/lanes/worksafe1.md
   test_codereview19.cpp  # docs/lanes/codereview19.md
+  test_decided1.cpp  # docs/lanes/decided1.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_outerface2.cpp  # docs/lanes/outerface2.md
   test_outerdefault1.cpp  # docs/lanes/outerdefault1.md
@@ -485,6 +486,10 @@ if(SBR_BUILD_TOOLS)
   if(Python3_Interpreter_FOUND)
     add_test(NAME screen_commands
              COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_screen_commands.py ${PROJECT_SOURCE_DIR} $<TARGET_FILE:sbr_cli>)
+  endif()
+  if(Python3_Interpreter_FOUND)  # docs/lanes/decided1.md
+    add_test(NAME step_names
+             COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_step_names.py ${PROJECT_SOURCE_DIR})
   endif()
   # MCP over stdio (headless): initialize, list tools, call a tool.
   add_test(NAME mcp_headless_cli

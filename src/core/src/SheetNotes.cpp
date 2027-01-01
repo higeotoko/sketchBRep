@@ -1276,10 +1276,11 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
     if (std::string(kind) == "hot_water") {
       need = region <= 4 ? "石油 81.3％・ガス 83.7％以上、又は CO2 冷媒の電気ヒートポンプ（効率の下限あり）"
                          : "石油 77.8％・ガス 78.2％以上、又は CO2 冷媒の電気ヒートポンプ給湯機";
+      // (Lane decided1: 「自然冷媒」 alone may be another one, R290: 要確認.)
       // 石油・ガスの給湯機：モード熱効率が両方の下限（1〜4 地域 83.7、5〜7 地域 78.2）以上なら、燃料によらず満たす。
       if (every(kind, [&](const std::string& all) {
             const auto eff = figure(all, "モード熱効率");
-            return (region >= 5 && named(all, {"エコキュート", "CO2", "自然冷媒"})) || (eff && *eff + 1e-9 >= (region <= 4 ? 83.7 : 78.2));
+            return (region >= 5 && named(all, {"エコキュート", "CO2", "二酸化炭素"})) || (eff && *eff + 1e-9 >= (region <= 4 ? 83.7 : 78.2));
           }))
         verdict = "適";
     } else if (std::string(kind) == "lighting") {

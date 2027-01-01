@@ -208,7 +208,8 @@ TEST_F(Ground2, TheRebarsAllowableStresses) {
   EXPECT_NEAR(r.at("rows").at(0).at("long").at("shear_reinforcement").get<double>(), 295 / 1.5, 1e-9);  // no cap in the table
 }
 TEST_F(Ground2, AGradeTheNoticeDoesNotNameIsNotEvaluated) {
-  const json r = ok("set_ground_stress", {{"rebar", {{"grade", "SD295"}, {"source", kSource}}}});
+  // (SD295 is worked out as 295: docs/406 その 41, test_decided1.cpp)
+  const json r = ok("set_ground_stress", {{"rebar", {{"grade", "SD490"}, {"source", kSource}}}});
   EXPECT_TRUE(r.at("rebar").at("f_n_mm2").is_null());
   EXPECT_EQ(row(r, "鉄筋", "種類").at("state"), "未評価");
   EXPECT_NE(row(r, "鉄筋", "種類").at("value").get<std::string>().find("SD295A"), std::string::npos);

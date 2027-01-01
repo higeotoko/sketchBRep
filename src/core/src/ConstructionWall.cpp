@@ -150,6 +150,7 @@ struct Wall {
   double a = 0, b = 0, line = 0;
   bool geometric = false;
   bool semi = false;  // docs/339: 準耐力壁等 (昭和56年告示1100号 第一第十二号, 別表第十)
+  double frameHeight = 0, frameBay = 0;  // lane decided1: the frame's braces under it: the highest 横架材上端間 and the least bay
 };
 // Lane wallpart1: a wall left out of the quantity: its id, where it stands, its specification and why.
 json leftOutWall(const json& in, const json& result) {
@@ -1566,6 +1567,21 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (std::min(s1, wall.b) - std::max(s0, wall.a) < 1) continue;
           spans.push_back({std::max(s0, wall.a), std::min(s1, wall.b)});
           found.push_back(b.id);
+          {  // lane decided1: from the top of the 横架材 under its foot to the top of the one over its head (as add_bearing_wall measures it)
+            const auto topOf = [&](const BraceEnd& end) {
+              std::optional<double> top;
+              for (const auto& h : end.horizontals)
+                if (const auto* timber = d.find(h)) {
+                  double x0, y0, z0, x1, y1, z1;
+                  lineBounds(d, *timber).Get(x0, y0, z0, x1, y1, z1);
+                  top = std::max(top.value_or(z1), z1);
+                }
+              return top;
+            };
+            const auto under = topOf(b.low), over = topOf(b.high);
+            if (under && over) wall.frameHeight = std::max(wall.frameHeight, std::round(*over - *under));
+            wall.frameBay = wall.frameBay > 0 ? std::min(wall.frameBay, std::round(s1 - s0)) : std::round(s1 - s0);
+          }
           lean[(alongX ? b.low.at.X() < b.high.at.X() : b.low.at.Y() < b.high.at.Y()) ? 0 : 1].push_back(spans.back());
           if (const auto* o = d.find(b.id); o && needThick > 0) {
             const auto made = frameMemberObject(d, *o);
@@ -2410,6 +2426,23 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                   floors[i].value("name", std::to_string(i + 1) + "階") + " の準耐力壁等の横架材間内法寸法 " + json(std::llround(given)).dump() + " mm（入力）／" +
                       json(std::llround(own)).dump() + " mm（モデルの柱の横架材間）");
           }
+        }
+      }
+      // Lane decided1 (lawsafe1 W12; 告示1100号: a 筋かい's wall over 3,200 mm by 3.5 x the bay / the height): the height given before the
+      // storey became higher, against the frame's braces under the wall.
+      if (model->inputs.contains("walls") && model->inputs["walls"].size() == walls.size()) {
+        std::set<std::pair<std::string, double>> said;
+        for (std::size_t i = 0; i < walls.size(); ++i) {
+          json& w = model->inputs["walls"][i];
+          const double own = walls[i].frameHeight;
+          if (own <= 3200 || walls[i].semi || !number(w, "height_mm") || own <= w.at("height_mm").get<double>() + 30) continue;
+          const double given = w.at("height_mm").get<double>();
+          w["height_mm"] = own;
+          if (!number(w, "bay_mm") || w.at("bay_mm").get<double>() > walls[i].frameBay) w["bay_mm"] = walls[i].frameBay;
+          if (!said.insert({walls[i].floor, given}).second) continue;
+          put(w.at("floor").is_string() ? w.at("floor") : json(w.at("floor").dump()), "height_mm", given, own,
+              "筋かいの壁 " + w.at("id").get<std::string>() + " などの横架材上端間の高さ " + json(std::llround(given)).dump() + " mm（入力）／" +
+                  json(std::llround(own)).dump() + " mm（架構の横架材）。3,200 mm を超える高さは倍率を減らします");
         }
       }
       // The height h, where an Lw is worked out with it.

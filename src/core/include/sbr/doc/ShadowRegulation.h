@@ -21,6 +21,14 @@ class Document;
 class Modeler;
 struct Region;
 
+// Lane decided1: a region's own input in the words of the screen: what is asked, and the answers (value, words). An input with none
+// here is asked by its name alone.
+struct ShadowInputWords {
+  std::string ask;
+  std::vector<std::pair<std::string, std::string>> answers;
+};
+ShadowInputWords shadowInputWords(const std::string& key);
+
 inline constexpr const char* kShadowCheckItem = "日影規制（法56条の2）";
 inline constexpr const char* kShadowLawSource = "https://laws.e-gov.go.jp/law/325AC0000000201";
 inline constexpr const char* kShadowLawCheckedOn = "2026-12-02";

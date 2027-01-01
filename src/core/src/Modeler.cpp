@@ -15939,6 +15939,22 @@ static double notchedOf(const geom::StairSpec& spec, const std::vector<construct
   return most;
 }
 
+// Lane codereview19, decided1: whether a step changed an object `concerns` speaks of, or moved a group of the person's own with one of
+// them in it (the group alone is in the step).
+template <typename Concerns>
+bool stepConcerns(const Document& document, const Command& step, const Concerns& concerns) {
+  return std::any_of(step.deltas.begin(), step.deltas.end(), [&](const ObjectDelta& d) {
+    for (const auto* o : {d.before ? &*d.before : nullptr, d.after ? &*d.after : nullptr}) {
+      if (!o) continue;
+      if (concerns(*o)) return true;
+      if (o->isContainer() && document.find(o->id))
+        for (const ObjectId& id : document.subtree(o->id))
+          if (const Object* in = document.find(id); in && concerns(*in)) return true;
+    }
+    return false;
+  });
+}
+
 // Lane outerface2 (docs/lanes/outerface2.md): the timbers of the outline set to the columns' outer faces stand further into the house.
 // A stair and a ceiling that were clear of them on their lines are cut at their faces, in the same step; whole again when they are set
 // back or the stair is moved away. Neither its place nor its width is changed: what is left of the width is told.
@@ -15950,18 +15966,7 @@ void Modeler::followOuterTimbers(const Command& step) {
     const auto* group = std::get_if<GroupNode>(&o.recipe.base);
     return group && (group->grid || !group->constructionFrame.empty());
   };
-  const bool relevant = std::any_of(step.deltas.begin(), step.deltas.end(), [&](const ObjectDelta& d) {
-    for (const auto* o : {d.before ? &*d.before : nullptr, d.after ? &*d.after : nullptr}) {
-      if (!o) continue;
-      if (concerns(*o)) return true;
-      // Lane codereview19: a group of the person's own, moved with one of them in it: the group alone is in the step.
-      if (o->isContainer() && document_.find(o->id))
-        for (const ObjectId& id : document_.subtree(o->id))
-          if (const Object* in = document_.find(id); in && concerns(*in)) return true;
-    }
-    return false;
-  });
-  if (!relevant) return;
+  if (!stepConcerns(document_, step, concerns)) return;
   const bool any = construction::anyOuterTimber(document_);
   if (!any && std::none_of(document_.objects().begin(), document_.objects().end(), [](const Object& o) { return o.attributes.count(kStairNotch) || o.attributes.count(kCeilingBeside); })) return;
   ChangeSet changes(document_);
@@ -16056,15 +16061,11 @@ void Modeler::followOuterTimbers(const Command& step) {
 
 // Lane stairfix1: a slab opened for a stair goes with the frame's hole over it, when a step changed the frame or the stair.
 void Modeler::followStairHoles(const Command& step) {
-  const bool relevant = std::any_of(step.deltas.begin(), step.deltas.end(), [](const ObjectDelta& d) {
-    for (const auto* o : {d.before ? &*d.before : nullptr, d.after ? &*d.after : nullptr}) {
-      if (!o) continue;
-      const auto* group = std::get_if<GroupNode>(&o->recipe.base);
-      if (attributeOf(*o, "kind") == "stair" || (group && !group->constructionFrame.empty())) return true;
-    }
-    return false;
-  });
-  if (!relevant) return;
+  if (!stepConcerns(document_, step, [](const Object& o) {
+        const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+        return attributeOf(o, "kind") == "stair" || (group && !group->constructionFrame.empty());
+      }))
+    return;
   ChangeSet changes(document_);
   bool any = false;
   for (const Object& o : document_.objects()) {
@@ -16095,20 +16096,15 @@ void Modeler::followCeilings(const Command& step) {
   if (followingCeilings_) return;
   followStairHoles(step);
   // Only a step that changed walls or rooms (or their finishes) moves ceilings.
-  bool relevant = false;
-  for (const ObjectDelta& d : step.deltas) {
-    for (const auto* o : {d.before ? &*d.before : nullptr, d.after ? &*d.after : nullptr}) {
-      if (!o) continue;
-      const std::string kind = attributeOf(*o, "kind");
-      // lane nobori4: a sloped ceiling follows the roofs and the 登り梁 too
-      // lane codereview3: and the holes of the floor over it (a stair; the frame's floor_openings, by the grid's lines)
-      relevant |= kind == "wall" || isRoomMarker(*o) || kind == "roof" || kind == "sloped_beam" || kind == "stair";
-      const auto* group = std::get_if<GroupNode>(&o->recipe.base);
-      relevant |= group && (group->grid || !group->constructionFrame.empty());
-    }
-    if (relevant) break;
-  }
-  if (!relevant) return;
+  const auto concerns = [](const Object& o) {
+    const std::string kind = attributeOf(o, "kind");
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    // lane nobori4: a sloped ceiling follows the roofs and the 登り梁 too
+    // lane codereview3: and the holes of the floor over it (a stair; the frame's floor_openings, by the grid's lines)
+    return kind == "wall" || isRoomMarker(o) || kind == "roof" || kind == "sloped_beam" || kind == "stair" ||
+           (group && (group->grid || !group->constructionFrame.empty()));
+  };
+  if (!stepConcerns(document_, step, concerns)) return;
   // Canopies still as made (docs/148) go with their opening: made again over it as it is now.
   struct Canopy {
     ObjectId id, host;

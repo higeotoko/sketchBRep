@@ -1,6 +1,7 @@
 #include "sbr/doc/GroundStress.h"
 
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
@@ -485,16 +486,20 @@ json rebarPart(const json& in, const FoundationContact& contact, Report& r) {
     names += (names.empty() ? "" : "・") + std::string(k.grade);
     if (upper == k.grade) row = &k;
   }
+  // Lane decided1 (the owner, docs/406 その 41): today's JIS name SD295 is worked out as 295, the notice's table still having the two
+  // former names (both 295): said beside it.
+  const bool todays = upper == "SD295";
+  if (todays) row = std::find_if(std::begin(kRebar), std::end(kRebar), [](const RebarRow& k) { return std::string(k.grade) == "SD295A"; });
   if (!row) {
     r.add("鉄筋", "種類",
-          grade + "（" + from + "）は、読んだ告示の表に同じ名前がありません" +
-              (upper == "SD295" ? "。表の名前は SD295A と SD295B です。どちらに当たるかを図書で確かめて選びます" : "。表の名前：" + names),
+          grade + "（" + from + "）は、読んだ告示の表に同じ名前がありません。表の名前：" + names,
           "平12建告第2464号 第1の表", "未評価");
     return out;
   }
   const double f = row->f;
   out["f_n_mm2"] = f;
-  r.add("鉄筋", "種類と基準強度 F", std::string(row->grade) + "：F " + num(f) + " N/mm²（" + from + "）", "平12建告第2464号 第1の表", "参考値");
+  r.add("鉄筋", "種類と基準強度 F", (todays ? upper : std::string(row->grade)) + "：F " + num(f) + " N/mm²（" + from + "）" +
+            (todays ? "。告示の表は前の名前（SD295A・SD295B）のままで、どちらも 295 です" : ""), "平12建告第2464号 第1の表", "参考値");
   const auto line = [&](const std::string& name, const std::string& id, std::optional<double> lc, double lt, double ls, std::optional<double> sc, double st,
                         double ss, const std::string& note) {
     out["rows"].push_back({{"id", id}, {"name", name}, {"long", {{"compression", optional(lc)}, {"tension", lt}, {"shear_reinforcement", ls}}},
