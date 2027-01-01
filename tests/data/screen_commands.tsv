@@ -1423,6 +1423,8 @@ TimberFrameDialog.cpp	field	足す柱（通り芯番号の交点）	generate_fra
 TimberFrameDialog.cpp	field	断面（幅×せい mm）	set_frame_member_sections
 TimberFrameDialog.cpp	field	外周の横架材	generate_frame, align_outer_beams
 TimberFrameDialog.cpp	field	壁ぎわの根太	generate_frame, support_floor_edges
+TimberFrameDialog.cpp	field	けらばの桁	generate_frame, run_beams_to_verge
+TimberFrameDialog.cpp	field	開口の上の床梁	generate_frame, merge_opening_beams
 TimberFrameDialog.cpp	button	通し柱の点を追加	generate_frame
 TimberFrameDialog.cpp	button	選択した点を削除	generate_frame
 TimberFrameDialog.cpp	button	床開口を追加	generate_frame

@@ -25,6 +25,13 @@ inline constexpr const char* kOuterBeamsUnsaid = "centre";  // of a frame whose 
 // the boards' edge) or "on_line" (on the wall's line). Kept as outer_beams is: a frame made before that says nothing of it stays.
 inline constexpr const char* kEdgeJoistsDefault = "beside_wall";
 inline constexpr const char* kEdgeJoistsUnsaid = "on_line";
+// Lane frameends1 (docs/lanes/frameends1.md): inputs.verge_beams ("through": the 桁 run on to the verge as one timber, "split": a piece of
+// its own from the corner's column) and inputs.opening_beams ("one": the beam over an opening that takes up the floor beams is in
+// their own plane, "under": a 受け梁 under them). A frame that says nothing was made before and stays as it was.
+inline constexpr const char* kVergeBeamsDefault = "through";
+inline constexpr const char* kVergeBeamsUnsaid = "split";
+inline constexpr const char* kOpeningBeamsDefault = "one";
+inline constexpr const char* kOpeningBeamsUnsaid = "under";
 // Its axis is on the line the plan has it on (the grid line). Lane outerface1: a 横架材 whose outer face is set to the columns' stands
 // beside that line (member_anchor_side); as_it_stands: its axis where the timber is, for what makes a shape of it or measures one.
 std::optional<doc::Object> frameMemberObject(const doc::Document& document, const doc::Object& instance, bool as_it_stands = false);
