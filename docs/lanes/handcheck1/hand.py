@@ -127,7 +127,7 @@ def run(h):
         if not lw: continue
         ar = (r[2]-r[0])*(r[3]-r[1])*M*M/1e6; os = [o for o in h["op"] if o["st"] == st and o["room"] == nm]
         day = sum(o["w"]*o["h"]/1e6*o["f"] for o in os); ven = sum(o["w"]*o["h"]/1e6/2 for o in os)
-        smk = sum(o["w"]/2*max(0, min(CH, o["sill"]+o["h"])-max(CH-800, o["sill"]))/1e6 for o in os)   # 記憶：天井から 80 cm
+        smk = sum(o["w"]/2*max(0, min(CH, o["sill"]+o["h"])-max(CH-800, o["sill"]))/1e6 for o in os)   # 令 7 国交告 992 号：天井高 2.6 m 以下は天井から下方 80 cm 以内
         R["居室"][f"{st}-{nm}"] = dict(床=ar, 採光必要=ar/7, 採光有効=day, 換気必要=ar/20, 換気有効=ven, 排煙必要=ar/50, 排煙有効=smk, Vr=.5*ar*CH/1000)
     # --- 階段（令23条）
     s = h["stair"]; p = s["path"]; rise = fl2-fl1; R["階段 蹴上"] = rise/s["n"]
@@ -158,7 +158,7 @@ def run(h):
             u += st
         return tot/1e6
     R["見付"] = {f"{s}F {d}": mituke(i, z+1350) for s, z in ((1, fl1), (2, fl2)) for i, d in ((0, "X"), (1, "Y"))}
-    # --- Σwi と Lw（技術的助言の式、Ai は昭55告示1793号（記憶））。壁は階の高さの半分ずつ上下の階へ
+    # --- Σwi と Lw（技術的助言の式、Ai は昭55建告1793号 第三）。壁は階の高さの半分ずつ上下の階へ
     q = dict(roof=340+50, ceil=150, floor=150+100, live=600, wo=150+100+100, wi=150+100+100) if 0 else LOAD
     per = lambda f: sum(x[2] for x in sides(f))/1000
     inn = {"A": ((6*M*2+5*M-0)/1000*0, 0)}
@@ -201,11 +201,10 @@ def run(h):
             # 主屋の下（x ≦ 6 間）は 2 階の床まで、下屋の下は天井まで。一つの辺がまたがる時は分ける（初めの計算はここを分けずに誤っていた）
             x0, x1 = sorted((a[0], b[0])); w0 = max(0, min(x1, 6*M)-x0) if x1 > x0 else (L if x0 <= 6*M else 0)
             faces.append([n, (w0*(fl2-fl1)+(L-w0)*CH)/1e6, 1, a, b])
-        lo, hi = [r for r in h["roofs"] if r.get("wall")][0]["r"][1::2]; faces.append([(1, 0), (hi-lo)*M*(fl2-fl1-CH)/1e6, 0, None, None]); R['主屋の壁を除く'] = 1
+        lo, hi = [r for r in h["roofs"] if r.get("wall")][0]["r"][1::2]; faces.append([(1, 0), (hi-lo)*M*(fl2-fl1-CH)/1e6, 0, None, None])   # 下屋の小屋裏に向く：H 1.0、方位係数 0
         R["主屋の壁（下屋の天井より上）"] = faces[-1][1]
-    if h in (H['A'], H['C']): faces.pop(); R.pop('主屋の壁を除く')   # アプリに無い面（下屋の小屋裏に向く主屋の壁）は別に言う
     for n, A, st, a, b in faces:
-        cn = compass(n, h["north"]); th, tc = ETA[cn]; oa = 0
+        cn = compass(n, h["north"]); th, tc = ETA[cn] if st else (0, 0); oa = 0
         if st:
             for o in h["op"]:
                 out = {"south": (0, -1), "north": (0, 1), "west": (-1, 0), "east": (1, 0)}[o["side"]]; m0 = open_xy(o, h)[0]
@@ -213,11 +212,11 @@ def run(h):
                     s_ = half(o["w"]*o["h"]/1e6); oa += s_
                     if o["kind"] == "door": q_ += s_*Ud; mh += s_*.034*Ud*th; mc += s_*.034*Ud*tc
                     else: fh, fc_ = shade(h, o, cn); q_ += s_*Uo; mh += s_*eo*fh*th; mc += s_*eo*fc_*tc
-        wa = half(A-oa); q_ += wa*Uw; mh += wa*.034*Uw*th; mc += wa*.034*Uw*tc; env += wa+oa; det.append((cn, st, round(A, 2), round(oa, 2)))
+        wa = half(A-oa); q_ += wa*Uw; mh += wa*.034*Uw*th; mc += wa*.034*Uw*tc; env += wa+oa; det.append((cn, st or 1, round(A, 2), round(oa, 2)))
     ca = A1 if not roofins else None
     if roofins: cs = A2*math.sqrt(1+.45**2); U_ = Ur
     else: cs = A1; U_ = Uc
-    cs = half(cs); q_ += cs*U_; mh += cs*.034*U_*(1 if roofins else 0); mc += cs*.034*U_; env += cs   # 小屋裏の下の天井：冷房 1.0・暖房 0（安全側）
+    cs = half(cs); q_ += cs*U_; mh += cs*.034*U_; mc += cs*.034*U_; env += cs   # 屋根・小屋裏の下の天井：上面、どちらの季節も 1.0
     q_ += half(A1)*Ufl*.7; env += half(A1)
     if h is H["B"]: q_ += half(8*M*M/1e6)*Ufo; env += half(8*M*M/1e6)
     R["外皮面積"] = env; R["UA"] = (q_/env, up(q_/env)); R["ηAC"] = (mc/env*100, up(mc/env*100, 1)); R["ηAH"] = (mh/env*100, down(mh/env*100, 1)); R["外皮の面"] = det

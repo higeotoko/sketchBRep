@@ -1,4 +1,4 @@
-# N値：N = A1·B1 − L（最上階・平家）、A1·B1 + A2·B2 − L（2 階建ての 1 階）。審査マニュアル pp.100-102（手元の記憶）。
+# N値：N = A1·B1 − L（最上階・平家）、A1·B1 + A2·B2 − L（2 階建ての 1 階）。国交省 審査マニュアル 正誤表（001845917.pdf、p.101 の式）と北海道の手引き（本文は handcheck2.md）。
 import json, os
 from spec import H,M,walls
 def inpl(pl,x,y):  # 外形の頂点（出隅）か

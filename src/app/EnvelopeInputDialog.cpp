@@ -136,6 +136,12 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
                                  : tr("床ツールで 1 階の床を作ると、ここで隣接空間・工法を、「断熱を入れる」で断熱を入れられます"));
       how->setWordWrap(true);
       form->addRow(tr("床"), how);
+    } else if (p.overLeanTo) {
+      // Lane handcheck2: read from the shape, with the upper storey's wall's insulation: nothing of its own to put in.
+      auto* how = new QLabel(tr("下屋の天井から上の階の床までの壁（下屋の小屋裏に向く）です。形から出し、断熱は上の階の外壁と同じとしています。"
+                                "違う断熱にする時は、下の間仕切りの壁に断熱と隣接空間（外気に通じる空間）を入れます"));
+      how->setWordWrap(true);
+      form->addRow(tr("壁"), how);
     } else if (plain) {
       const doc::EnvelopeObjectInput given = doc::envelopeObjectInput(document, p.id);
       adjacent = combo("envelopeRowAdjacent",

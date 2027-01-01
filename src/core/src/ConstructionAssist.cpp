@@ -67,6 +67,7 @@ Box boxOf(const Bnd_Box& b) {
 }
 double round1(double v) { return std::round(v * 10) / 10; }
 double round2(double v) { return std::round(v * 100) / 100; }
+double up2(double v) { return std::ceil(v * 100 - 1e-6) / 100; }  // lane handcheck2: a 見付面積, the safe side
 
 // A coverage raster on a plane (u, v): cells are filled where any triangle covers the cell centre.
 struct Raster {
@@ -332,8 +333,8 @@ static Result<std::string> structureAssistMade(const doc::Document& d, const std
       const Raster& yz = outlines->of(true);
       const Raster& xz = outlines->of(false);
       for (const auto& s : storeys)
-        wind.push_back({{"floor", s.id}, {"cut_z", s.fl + cut}, {"wind_x_m2", round2(yz.areaAbove(s.fl + cut))},
-                        {"wind_y_m2", round2(xz.areaAbove(s.fl + cut))}});
+        wind.push_back({{"floor", s.id}, {"cut_z", s.fl + cut}, {"wind_x_m2", up2(yz.areaAbove(s.fl + cut))},
+                        {"wind_y_m2", up2(xz.areaAbove(s.fl + cut))}});
       out["building_top_z"] = round1(w.z1);
     }
     out["wind"] = wind;
@@ -516,12 +517,12 @@ static Result<std::string> structureAssistMade(const doc::Document& d, const std
       if (extent != extents.end())
         f["plan"] = {{"x", {extent->second[0], extent->second[1]}}, {"y", {extent->second[2], extent->second[3]}}};
       else if (i < floors.size() && !floors[i].at("plan").is_null()) f["plan"] = floors[i].at("plan");
-      if (i < windX.size()) f["wind_x_m2"] = round2(windX[i] / 1e6);
-      if (i < windY.size()) f["wind_y_m2"] = round2(windY[i] / 1e6);
+      if (i < windX.size()) f["wind_x_m2"] = up2(windX[i] / 1e6);
+      if (i < windY.size()) f["wind_y_m2"] = up2(windY[i] / 1e6);
       suggested.push_back(f);
     }
     out["suggested_wall_floors"] = suggested;
-    out["suggested_basis"] = "床面積・平面の範囲は面積の表と同じ（壁芯。囲まれた壁が無い階は床の板から）。見付面積は見付面積算定図の区画の和と同じ値。";
+    out["suggested_basis"] = "床面積・平面の範囲は面積の表と同じ（壁芯。囲まれた壁が無い階は床の板から）。見付面積は見付面積算定図の区画の和（100 分の 1 ㎡ 未満は切り上げ）。";
     out["skipped_without_faces"] = outlines->skipped;
     return out.dump();
   } catch (const std::exception& e) {
