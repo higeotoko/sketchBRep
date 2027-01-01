@@ -1,6 +1,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
+#include "sbr/doc/OpenAir.h"  // lane drawreview7b
 #include "sbr/doc/Region.h"
 #include "sbr/doc/Schedules.h"  // lane persona1a: levelLabel
 
@@ -179,6 +180,7 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
   const bool applies = zone == "fire" || zone == "quasi_fire";
   std::vector<TopoDS_Edge> references;
   for (const auto& b : study.bases) references.push_back(BRepBuilderAPI_MakeEdge(b.line[0], b.line[1]).Edge());
+  OpenAir air(document);
   for (const auto& row : openingSchedule(document).rows) {
     const auto* host = document.find(row.host);
     if (!host) continue;
@@ -222,6 +224,10 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
     }
     if (study.changed || references.empty()) result.note = "基準線を確認";
     else if (!normal || std::abs(normal->Dot(row.normal)) < 1 - 1e-6) result.note = "壁種と外側を確認";
+    // Lane drawreview7b: an outer build-up towards a place the walls enclose with no room made: never dropped, never passed.
+    else if (const Beside side = row.inner ? Beside::Outside : air.beside(row.center, *normal, document.worldBounds(*host).CornerMin().Z()); side == Beside::Undecided)
+      result.note = kUndecidedSide;
+    else if (side == Beside::Inside) result.note = "要確認：外壁の外側が、壁と屋根で囲まれた中（室がまだ無い所など）";
     else if (floor == study.floors.end() || row.storeyZ() < from - tolerance::kLinear || row.bottom + row.height > to + tolerance::kLinear)
       result.note = "開口の所属階を確認";
     else {

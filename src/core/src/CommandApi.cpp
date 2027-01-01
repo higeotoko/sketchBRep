@@ -57,6 +57,7 @@
 #include "sbr/doc/EditEffects.h"  // lane effects1
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
+#include "sbr/doc/OpenAir.h"
 #include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/SubmissionDocuments.h"  // lane mcpgap1
@@ -866,6 +867,8 @@ json detailDrawingsReport(const doc::Document& document) {
   for (const auto& c : doc::kanabakariCandidates(document))
     candidates.push_back({{"id", c.wall}, {"name", c.wallName}, {"base", c.base}, {"length", c.length},
                           {"outward", {c.outward.X(), c.outward.Y()}}, {"through_window", c.throughWindow}});
+  json undecided = json::array();
+  for (const auto& [id, name] : doc::kanabakariUndecided(document)) undecided.push_back({{"id", id}, {"name", name}, {"text", doc::kUndecidedSide}});
   json rooms = json::array(), drawings = json::array();
   for (const auto& r : doc::interiorElevationCandidates(document)) rooms.push_back({{"id", r.id}, {"name", r.name}, {"level", r.level}});
   // The sheets' names without making the drawings (those are made with the set).
@@ -875,7 +878,7 @@ json detailDrawingsReport(const doc::Document& document) {
       for (const auto& r : all)
         if (r.id == id) drawings.push_back({{"room", r.id}, {"name", "展開図（" + r.name + "）"}});
   }
-  return json{{"kanabakari", {{"enabled", d.kanabakari}, {"walls", d.kanabakariWalls}, {"cuts", cuts}, {"candidates", candidates}}},
+  return json{{"kanabakari", {{"enabled", d.kanabakari}, {"walls", d.kanabakariWalls}, {"cuts", cuts}, {"candidates", candidates}, {"undecided", undecided}}},
               {"interior_elevations", {{"rooms", d.elevationRooms}, {"drawings", drawings}, {"candidates", rooms}}}};
 }
 

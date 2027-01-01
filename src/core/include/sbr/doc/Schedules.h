@@ -362,14 +362,16 @@ std::vector<OverhangCheck> overhangChecks(const Document& document, bool sliding
 std::string overhangText(const OverhangCheck& check);
 // docs/lanes/energy1.md: which way is out from a wall at a point, as for the daylight factor and the ひさし: the side
 // where level rays from `at` (at each of `heights`, world z) meet no other wall. `normal` or its reverse; nothing
-// when both sides or neither are clear.
+// when both sides or neither are clear. Lane drawreview7b: a wall on a court faces it (OpenAir.h); `undecided`: per query,
+// whether that is not told (no roof yet).
 struct OutwardQuery {
   ObjectId wall;
   gp_Pnt at;
   gp_Dir normal;
   std::vector<double> heights;
 };
-std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, const std::vector<OutwardQuery>& queries);
+std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, const std::vector<OutwardQuery>& queries,
+                                                     std::vector<bool>* undecided = nullptr);
 class Modeler;
 // Gives the openings (`openings`: opening ids, all that can be worked out when empty) the factors
 // worked out, with their basis, in one undo step; their areas for ventilation stay. Returns how
