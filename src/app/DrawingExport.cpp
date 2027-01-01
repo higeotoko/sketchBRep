@@ -164,11 +164,17 @@ void renderSheet(QPainter& p, const draw::Sheet& sheet, const QRectF& target) {
         case draw::Item::Kind::Text: {
           QFont font(QStringLiteral("MS Gothic"));
           font.setStyleHint(QFont::SansSerif);
-          font.setPixelSize(std::max(1, static_cast<int>(std::lround(i.height * k))));
+          // Lane structfig1: a font's size is a whole number of pixels, so in a small picture (the preview, its thumbnails) the
+          // words came out up to a half wider than on the paper and ran over the margin. There a big size is scaled down.
+          const QPaintEngine* engine = p.paintEngine();
+          const bool picture = engine && engine->type() == QPaintEngine::Raster;
+          constexpr int kBig = 200;
+          font.setPixelSize(picture ? kBig : std::max(1, static_cast<int>(std::lround(i.height * k))));
+          const double shrink = picture ? i.height * k / kBig : 1.0;
           p.setFont(font);
           const QString text = QString::fromStdString(i.text);
           const QFontMetricsF fm(font);
-          const double w = fm.horizontalAdvance(text), h = i.height * k;
+          const double w = fm.horizontalAdvance(text) * shrink, h = i.height * k;
           const double dx = -w * i.hAlign / 2.0;
           const double dy = i.vAlign == 1 ? h / 2 : i.vAlign == 2 ? h : 0.0;  // down on the device
           p.save();
@@ -177,13 +183,12 @@ void renderSheet(QPainter& p, const draw::Sheet& sheet, const QRectF& target) {
           // Lane sheets3 (製図レビュー3 B-7): on a picture (PNG, the preview) the words by their outlines: at small sizes MS
           // Gothic's own bitmaps took some characters (工・事・入・力), which looked bold beside the others in one cell. The
           // PDF keeps them as text (to be searched and copied).
-          const QPaintEngine* engine = p.paintEngine();
-          if (!engine || engine->type() != QPaintEngine::Raster) {
+          if (!picture) {
             p.drawText(QPointF(dx, dy), text);
           } else {
             QPainterPath outline;
-            outline.addText(QPointF(dx, dy), font, text);
-            p.fillPath(outline, pen.color());
+            outline.addText(QPointF(0, 0), font, text);
+            p.fillPath((QTransform::fromScale(shrink, shrink) * QTransform::fromTranslate(dx, dy)).map(outline), pen.color());
           }
           p.restore();
           break;
