@@ -696,7 +696,8 @@ RoofTimber roofTimberOf(const Document& document, const ObjectId& roofId) {
 std::string RoofTimber::missing(const std::string& roof) const {
   if (!(m3 > 0) || unit) return {};
   return "屋根「" + roof + "」は母屋・棟木が無いので、小屋組の材 " + num(m3, 3) + " ㎥ の重さが数えられません：小屋組の単位体積重量 N/㎥ と出典を「建物の重さと地震力」の"
-         "「小屋組の横架材」に入れるか、荷重の「木造のもや」に小屋組の行（または値と出典）を入れます";
+         "「小屋組の横架材」に入れるか、荷重の「木造のもや」に小屋組の行（または値と出典）を入れます"
+         "（AI は set_seismic_inputs {others: {roof_frame: {value, source}}}。値と出典は人に聞く）";
 }
 std::string RoofTimber::text() const {
   return "母屋・棟木なし：小屋組の材 " + num(m3, 3) + " ㎥ × " + num(unit.value_or(0), 0) + " N/㎥（入力の値。出典：" + source + "）を、屋根面 " + num(slopeM2, 2) + "㎡ に均した";

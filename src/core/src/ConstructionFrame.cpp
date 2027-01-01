@@ -8502,11 +8502,6 @@ struct Plan {
     if (!alongX && !alongY) return false;
     const std::string role = m.role == "roof_beam" ? "eave_beam" : "floor_beam";
     const double depth = section(role).depth, bottom = top - depth;
-    for (const auto* list : {&openings, &otherOpenings})
-    for (const auto& other : *list)  // the openings under it on its line stay below it
-      if (other.storey == storey && std::abs((other.center.X() - p.X()) * o->along.Y() - (other.center.Y() - p.Y()) * o->along.X()) <= 1 &&
-          other.top + section("lintel").depth > bottom + 1e-6)
-        return false;
     std::array<std::pair<int, int>, 2> ends;
     std::array<std::optional<double>, 2> bases;
     std::array<bool, 2> standing{false, false};  // lane framegen: a column there already reaching the 受け梁's top
@@ -8559,6 +8554,17 @@ struct Plan {
     }
     const auto [a, b] = ends;
     if (at(a.first, a.second, 0).Distance(at(b.first, b.second, 0)) > stock + 1e-6) return false;
+    // The openings under it stay below it. Lane wallsfirst3: those between its ends, not every one on its line (a tall front
+    // door at the other end of the wall kept a window from its 受け梁).
+    const auto alongLine = [&](const gp_Pnt& q) { return (q.X() - p.X()) * o->along.X() + (q.Y() - p.Y()) * o->along.Y(); };
+    const double lowEnd = std::min(alongLine(at(a.first, a.second, 0)), alongLine(at(b.first, b.second, 0)));
+    const double highEnd = std::max(alongLine(at(a.first, a.second, 0)), alongLine(at(b.first, b.second, 0)));
+    for (const auto* list : {&openings, &otherOpenings})
+      for (const auto& other : *list)
+        if (other.storey == storey && std::abs((other.center.X() - p.X()) * o->along.Y() - (other.center.Y() - p.Y()) * o->along.X()) <= 1 &&
+            alongLine(other.center) + other.width / 2 > lowEnd && alongLine(other.center) - other.width / 2 < highEnd &&
+            other.top + section("lintel").depth > bottom + 1e-6)
+          return false;
     const std::string key = spanKey("support/" + std::to_string(storey), a.first, a.second, b.first, b.second);
     if (keys.count(key)) return false;
     const std::string ref = levelKey(m.startLevel), stage = role == "floor_beam" ? "2階床組" : "小屋組";
@@ -8673,7 +8679,9 @@ struct Plan {
     }
   }
   // Does a 受け梁 whose key was not in `before` run through a brace? (Then it is not the place for one: told instead.)
-  bool supportMeetsBrace(const std::set<std::string>& before) const {
+  // `ends` (lane wallsfirst3): also within half its width of its ends, where it frames into a column: a brace of the next bay comes
+  // to the other side of that column there, and is not in its way.
+  bool supportMeetsBrace(const std::set<std::string>& before, bool ends = true) const {
     for (const Piece& s : pieces) {
       if (!s.hardware.empty() || s.role != "floor_beam" || !s.attributes.count("beam_support") || before.count(s.key)) continue;
       const double dx = s.to.X() - s.from.X(), dy = s.to.Y() - s.from.Y(), length = std::hypot(dx, dy), half = s.section.width / 2;
@@ -8683,7 +8691,8 @@ struct Plan {
         for (int k = 0; k <= 100; ++k) {
           const gp_Pnt p(b.from.XYZ() + (b.to.XYZ() - b.from.XYZ()) * (k / 100.0));
           const double wx = p.X() - s.from.X(), wy = p.Y() - s.from.Y(), along = (wx * dx + wy * dy) / length;
-          if (along > -half && along < length + half && std::abs(cross2(dx, dy, wx, wy)) / length < half && p.Z() > s.from.Z() - s.section.depth + 1 &&
+          const double past = ends ? half : -half;
+          if (along > -past && along < length + past && std::abs(cross2(dx, dy, wx, wy)) / length < half && p.Z() > s.from.Z() - s.section.depth + 1 &&
               p.Z() < s.from.Z() - 1)
             return true;
         }
@@ -8722,12 +8731,50 @@ struct Plan {
             }
       }
   }
+  // Lane wallsfirst3: a 跳ね出し梁 turns on the first storey's wall it runs out over. Where that is a door or a window and the
+  // column there is left out, nothing held it: it hung from the next wall inside, metres back (4,095 mm for 455 mm out). A
+  // 受け梁 over the opening under it, as for a long beam over a door; where none fits, told.
+  void holdCantilevers() {
+    std::vector<Piece> out;
+    for (const Piece& p : pieces)
+      if (const auto o = p.attributes.find("overhang"); p.hardware.empty() && o != p.attributes.end() && o->second == "cantilever" && std::abs(p.from.Z() - p.to.Z()) < 1e-6)
+        out.push_back(p);
+    std::string open;
+    for (const Piece& m : out) {
+      const gp_Vec axis(m.from, m.to);
+      const double length = axis.Magnitude();
+      std::vector<std::pair<double, std::pair<int, int>>> inside;  // its grid points over the first storey
+      for (int i = 0; i <= nx; ++i)
+        for (int j = 0; j <= ny; ++j) {
+          if (!full.contains(i, j)) continue;
+          const gp_Vec to(m.from, at(i, j, m.from.Z()));
+          const double t = to.Dot(axis) / length;
+          if (t > -1 && t < length + 1 && to.Crossed(axis).Magnitude() / length < 1) inside.push_back({t, {i, j}});
+        }
+      if (inside.empty()) continue;
+      const auto [first, last] = std::minmax_element(inside.begin(), inside.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+      for (const auto& turn : {*first, *last}) {
+        if (turn.first < 1 || turn.first > length - 1) continue;  // it does not run out at this end
+        const auto [i, j] = turn.second;
+        if (heldBelow(m, at(i, j, 0))) continue;
+        const auto was = pieces;
+        const auto wasKeys = keys;
+        const auto wasNotes = supportNotes;
+        if (beamSupport(m, i, j) && !supportMeetsBrace(wasKeys, false)) continue;
+        pieces = was, keys = wasKeys, supportNotes = wasNotes;
+        open += (open.empty() ? "" : "・") + pointName(i, j);
+      }
+    }
+    if (!open.empty())
+      warnings.push_back("要確認：跳ね出し梁が 1 階の外壁の上（" + open + "）で受けられていません（開口の上で、柱も受け梁も入りません）。1 階の開口をずらすか、上端を下げて受け梁の入る高さを取ります。");
+  }
   void beamSupports() {
     const std::string mode = inputs.value("beam_supports", std::string("auto"));
     need(mode == "auto" || mode == "none", "beam_supports must be auto or none");
     if (!lowCuts.empty()) holdCutEnds(mode == "auto");  // lane upperfloor1
     if (mode == "none") return;
     if (!lowCuts.empty()) holdLowEnds();  // lane lowerfix1
+    holdCantilevers();
     const double offset = jointOffset();
     std::vector<std::size_t> members;
     for (std::size_t n = 0; n < pieces.size(); ++n) {
@@ -9000,12 +9047,24 @@ struct Plan {
         if (a.offset + half <= lo + 1) a0 = std::max(a0, a.offset);
         if (a.offset - half >= hi - 1) b0 = std::min(b0, a.offset);
       }
+      // Lane wallsfirst3 (F10): a corner column of the second storey (通し柱, 令43条5項) in the opening: the pair of lines
+      // either side of it is no place for the opening (it was taken for "aligned", the corner's column in the window).
+      const int lineAt = static_cast<int>(line - across.begin());
+      const auto cornerBetween = [&](double from, double to) -> std::optional<std::size_t> {
+        if (storeys != 2) return std::nullopt;
+        for (std::size_t m = 0; m < axes.size(); ++m)
+          if (axes[m].offset > from + 1 && axes[m].offset < to - 1 &&
+              (alongX ? upperCorner(static_cast<int>(m), lineAt) : upperCorner(lineAt, static_cast<int>(m))))
+            return m;
+        return std::nullopt;
+      };
+      const auto corner = cornerBetween(lo - half, hi + half);
       double tightest = 1e300;
       for (std::size_t i = 0; i < axes.size(); ++i)
         for (std::size_t k = i + 1; k < axes.size(); ++k)
           if (axes[k].offset - axes[i].offset - 2 * half >= o.inner - 1)
             tightest = std::min(tightest, axes[k].offset - axes[i].offset);
-      if (tightest > 1e299 || b0 - a0 <= tightest + 1) continue;  // fits nowhere, or already aligned
+      if (tightest > 1e299 || (b0 - a0 <= tightest + 1 && !corner)) continue;  // fits nowhere, or already aligned
       std::optional<std::pair<std::size_t, std::size_t>> best;
       double shift = 0;
       if (!walls.count(o.storey))
@@ -9014,7 +9073,7 @@ struct Plan {
       for (std::size_t i = 0; i < axes.size(); ++i)
         for (std::size_t k = i + 1; k < axes.size(); ++k) {
           const double span = axes[k].offset - axes[i].offset;
-          if (span - 2 * half < o.inner - 1 || span > tightest + 1) continue;
+          if (span - 2 * half < o.inner - 1 || span > tightest + 1 || cornerBetween(axes[i].offset, axes[k].offset)) continue;
           const double d = (axes[i].offset + axes[k].offset) / 2 - s;
           if (lo + d < from + half - 1 || hi + d > to - half + 1) continue;
           const bool clash = std::any_of(openings.begin(), openings.end(), [&](const Opening& other) {
@@ -9036,7 +9095,10 @@ struct Plan {
       const std::string text = hostLabel(o.host) + " 開口" + std::to_string(o.index) + "（" + std::to_string(o.storey) + "階・" +
                                line->name + " 通り・幅 " + std::to_string(std::llround(o.inner)) + "）：" + dir + " 方向に " +
                                (mm > 0 ? "+" : "-") + std::to_string(std::llabs(mm)) + " mm 動かすと、通り芯 " +
-                               axes[best->first].name + "・" + axes[best->second].name + " の柱の間に収まります。";
+                               axes[best->first].name + "・" + axes[best->second].name + " の柱の間に収まります。" +
+                               (corner ? "今の位置は、2 階の隅の通し柱 " + (alongX ? pointName(static_cast<int>(*corner), lineAt) : pointName(lineAt, static_cast<int>(*corner))) +
+                                             " が開口の中に来ます（令第43条第5項の隅柱です。柱を省かず、開口を動かす案を先に人に見せます）。"
+                                       : std::string());
       const gp_Vec by = gp_Vec(alongX ? shift : 0, alongX ? 0 : shift, 0).Transformed(gridWorld);  // lane wallsfirst2: move_opening's, as it takes it
       alignmentNotes.push_back({{"opening", o.host},
                                 {"args", {{"host", o.host}, {"opening", o.index}, {"by", {std::round(by.X()), std::round(by.Y()), 0}}}},
@@ -9047,6 +9109,7 @@ struct Plan {
                                 {"shift_mm", mm},
                                 {"between", {axes[best->first].name, axes[best->second].name}},
                                 {"text", text}});
+      if (corner) alignmentNotes.back()["corner_column"] = alongX ? pointName(static_cast<int>(*corner), lineAt) : pointName(lineAt, static_cast<int>(*corner));
     }
   }
   // Lane framegen (G-1, G-2, G-3; A1-11 案 A; docs/lanes/framerules.md §5.1, the owner's answer 2026-12-11 「法規に沿って、

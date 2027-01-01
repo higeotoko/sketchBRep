@@ -962,8 +962,7 @@ class Modeler {
   static std::vector<WallSillFit> wallSillFits(const Document& document);
   // The height of a wall's foot as it was drawn (its skirt past the sill, if any, hangs below it): for what measures
   // a wall by its box. Nothing when it is not a wall as its tool made it.
-  static std::optional<double> wallFootZ(const Document& document, const Object& wall);
-  // Mitred corners (docs/159): the walls (all when empty) are marked; where exactly two marked
+  static std::optional<double> wallFootZ(const Document& document, const Object& wall);  // Mitred corners (docs/159): the walls (all when empty) are marked; where exactly two marked
   // walls meet at a corner, both end on the line through the inner and the outer corner point
   // instead of one butting against the other (no seam on the faces, no gap or overlap at corners
   // that are not right angles). The walls stay walls as drawn (their lengths, joins, openings,
@@ -975,6 +974,20 @@ class Modeler {
   // Walls made by the wall tool whose line lies within the roof's outline (or on it) and that
   // start below its bearing height: what "fit the walls under this roof" means.
   std::vector<ObjectId> wallsUnderRoof(const ObjectId& roof) const;
+  // Lane wallsfirst3 (F5): a wall of the roof's storey that stands under it only in part, the upper storey's wall on the
+  // rest (one wall drawn along a house and its lean-to): wallsUnderRoof leaves it, and until it is two walls its part
+  // under the lean-to stays at the storey's height. `at`: where the roof's side ends on the wall's line.
+  struct WallPartlyUnderRoof {
+    ObjectId wall;
+    std::string name;
+    std::vector<gp_Pnt> at;
+  };
+  std::vector<WallPartlyUnderRoof> wallsPartlyUnderRoof(const ObjectId& roof) const;
+  // One straight wall made two or more, end to end at the points (within 300 mm of its line, in plan): openings, type,
+  // finishes and the roof it is fitted to stay with each piece, and nothing else moves. Refused, with nothing changed,
+  // where a point is not on the wall or in an opening. The ids in order along the wall, the first the wall's own. One
+  // undo step.
+  Result<std::vector<ObjectId>> splitWall(const ObjectId& wall, const std::vector<gp_Pnt>& at);
   // Lane houses6fix (docs/lanes/houses6fix.md): the floor of the storey a roof is of when it bears less than a metre over it (小屋裏
   // 2 階): the height the walls start from that stand under most of the roof's outline (its sides against higher walls, and the walls
   // under a higher roof, not counted). Nothing: the roof is not told by this (a 下屋 a little over the upper floor, a lower roof drawn
@@ -1080,6 +1093,9 @@ class Modeler {
   // height (those cut by a plan 1100 above it). closed = false with `problem` when no walls
   // enclose it: nothing is closed for the user.
   RoomInfo roomAt(const gp_Pnt& at) const;
+  // Lane wallsfirst3 (F6): the regions walls enclose that have no room yet, on every floor walls stand on: what is there
+  // to be named. `at`: a point well inside. A stairwell or a shaft is one too (it needs no room).
+  std::vector<RoomInfo> regionsWithoutRoom() const;
   // Puts a room marker (a text note, attribute kind = room) there. Refused when the place is
   // not enclosed, or already has a room. One undo step.
   Result<ObjectId> createRoom(const gp_Pnt& at, const std::string& name);
@@ -1774,6 +1790,7 @@ class Modeler {
   // Lane guide2: `edit` with the frame following the openings of `host`, unless one round it already sees to that.
   template <class R>
   R followed(const ObjectId& host, const std::string& name, const std::function<R()>& edit);
+  std::vector<ObjectId> wallsOnRoofOutline(const ObjectId& roof, std::vector<WallPartlyUnderRoof>* partly) const;
   bool followsNow() const { return frameFollows_ && followDepth_ == 0; }
   bool frameFollows_ = true;
   int followDepth_ = 0;

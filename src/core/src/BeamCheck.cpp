@@ -83,6 +83,8 @@ std::optional<Box> boxOf(const Document& d, const Object& o) {
 bool beamRole(const std::string& kind) {
   return kind == "rim_beam" || kind == "floor_beam" || kind == "eave_beam" || kind == "roof_beam" || kind == "beam" || kind == "girder";
 }
+// Lane wallsfirst3: the depth a beam needs for its たわみ when it is `times` over the limit as deep as it is (I by the cube).
+double depthForSag(double depth, double times) { return depth * std::cbrt(times); }
 bool floorRole(const std::string& kind) { return kind == "rim_beam" || kind == "floor_beam" || kind == "beam" || kind == "girder"; }
 
 // Lane gable2 (codereview12, 2 and 3): the floor beams of the model in plan, for who is beside a beam at a place. A beam beside it that
@@ -1471,6 +1473,7 @@ std::string upperColumnBeamChecks(const Document& document) {
     // たわみ (告示第1459号).
     json sagRow = {{"status", "not_applicable"}, {"text", "たわみ：告示第1459号の表は「床面に用いるはり」に限るので、" + name + "は対象外"}};
     bool sagOver = false, sagOpen = false;
+    double sagTimes = 0;  // lane wallsfirst3: the たわみ over its limit, times
     if (floorRole(s.role)) {
       if (depth / L > 1.0 / 12 + 1e-12) {
         sagRow = {{"status", "not_needed"}, {"d_over_l", depth / L},
@@ -1483,6 +1486,7 @@ std::string upperColumnBeamChecks(const Document& document) {
       } else {
         const double delta = deflection(sag, L, t.e * I), ratio = delta * 2 / L;
         sagOver = ratio > 1.0 / 250 + 1e-12;
+        sagTimes = ratio * 250;
         sagRow = {{"status", sagOver ? "over" : "within"}, {"d_over_l", depth / L}, {"delta_mm", std::round(delta * 100) / 100},
                   {"ratio_denominator", ratio > 0 ? std::round(1 / ratio) : 0}, {"e_n_mm2", t.e},
                   {"text", "たわみ " + num(delta, 1) + " mm × 変形増大係数 2 ÷ " + num(L, 0) + " ＝ 1/" + sagDenominatorText(ratio) +
@@ -1531,16 +1535,14 @@ std::string upperColumnBeamChecks(const Document& document) {
     if (!seatWords.empty()) row["text"] = row["text"].get<std::string>() + "。支え：" + seatWords;
     if (alone && seatOver) row["fix"] = "直し方：許容耐力の足りる受け金物に替える、または柱を梁の下端まで伸ばす";
     // Lane loads1: an NG ends with a way out (never a bare 「over」): the depth that would carry it (a rectangle's formulas, the
-    // same width), or a shorter span, or a stronger timber. The size is for the bending and the shear; the たわみ needs E.
+    // same width), or a shorter span, or a stronger timber. Lane wallsfirst3: for the たわみ too (by the depth's cube), so that a
+    // beam made as deep as it says is not over again.
     if (!alone) {
-      const double needBend = std::sqrt(6 * most / (width * fb)), needShear = 1.5 * end / (width * fs);
-      const double need = std::ceil(std::max(needBend, needShear) / 30.0) * 30.0;  // to the next 30 mm
-      std::string fix;
-      if (!bendingOk || !shearOk)
-        fix = "直し方：せいを " + num(need, 0) + " mm 以上にする（幅 " + num(width, 0) + " mm のまま。いまは " + num(depth, 0) + " mm）、または支えの間 " +
-              num(L, 0) + " mm の途中に柱・梁を足して短くする、または基準強度の高い材を梁の材で選ぶ";
-      else
-        fix = "直し方：せいを上げる、または支えの間を短くする、またはヤング係数の高い材を梁の材で選ぶ";
+      const double needBend = std::sqrt(6 * most / (width * fb)), needShear = 1.5 * end / (width * fs), needSag = sagOver ? depthForSag(depth, sagTimes) : 0;
+      const double need = std::ceil(std::max({needBend, needShear, needSag}) / 30.0 - 1e-9) * 30.0;  // to the next 30 mm
+      const std::string fix = "直し方：せいを " + num(need, 0) + " mm 以上にする（幅 " + num(width, 0) + " mm のまま。いまは " + num(depth, 0) + " mm" +
+            (sagOver ? "。たわみも入れた大きさ" : "") + "）、または支えの間 " + num(L, 0) + " mm の途中に柱・梁を足して短くする、または" +
+            (!bendingOk || !shearOk ? "基準強度の高い材" : "ヤング係数の高い材") + "を梁の材で選ぶ";
       row["fix"] = fix;
       row["text"] = row["text"].get<std::string>() + "。" + fix;
     }
@@ -1625,6 +1627,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     bool alongX = true;
     bool slanted = false;  // lane beamgap1: not level along X or Y: its box is not its section
     bool receives = false;  // lane beamend1: the frame's own 受け梁 (beam_support), made to be under another beam
+    std::string overhang;   // lane wallsfirst3: the frame's mark of an overhang: cantilever | carried
+    bool under = false;     // lane wallsfirst3: the frame's 受け梁: under the floor beams, which bring it the floor
   };
   std::vector<Piece> members, posts, walls;
   std::map<std::string, std::string> wallType;
@@ -1676,6 +1680,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       BRepGProp::VolumeProperties(document.worldShape(o), solid);
       p.slanted = kind == "sloped_beam" || std::abs(solid.Mass()) < 0.9 * (b->x1 - b->x0) * (b->y1 - b->y0) * (b->z1 - b->z0);
       p.receives = !attr(o, document, "beam_support").empty();
+      p.overhang = attr(o, document, "overhang");
+      p.under = !attr(o, document, "beam_support").empty();
       members.push_back(p);
     }
   }
@@ -1700,6 +1706,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     };
     std::vector<Seat> seats;          // base500: such a column with a 受け金物 the person gave: a support, its force compared
     bool slanted = false;
+    bool under = false;
+    bool reaching = false, onTips = false;  // lane wallsfirst3: a 跳ね出し梁; the beam across the tips of those
     int before = -1, after = -1;      // lane sheetfix1: the run whose end touches this one's start / end (cut at a change of section)
     Loads roofLoad;                   // N at positions along the run (the roof / ceiling cells it gets)
     double roofN = 0, ceilN = 0;
@@ -1778,6 +1786,9 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         }
         cur.pieces.push_back(p->id);
         cur.slanted = cur.slanted || p->slanted;
+        cur.reaching = cur.reaching || p->overhang == "cantilever";
+        cur.onTips = cur.onTips || p->overhang == "carried";
+        cur.under = cur.under || p->under;
       }
       close();
     }
@@ -1946,6 +1957,11 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       // a lowered floor ends at this one's side with its top a little over this one's foot, or passes under it: it holds nothing.)
       if (!liesOn(r, q).empty())
         found.emplace_back(q.line, static_cast<int>(j), r.line, 2);
+      // Lane wallsfirst3: the beam across the tips of the 跳ね出し梁 lies on them, and holds none of them up. Read by the corners'
+      // rule below each of them had a support at its tip, the beam there none: a cantilever was 「以内」 as a beam on two supports.
+      else if (r.reaching && q.onTips && std::abs(q.top - r.top) <= 80) continue;
+      else if (r.onTips && q.reaching && std::abs(q.top - r.top) <= 80)
+        found.emplace_back(q.line, static_cast<int>(j), r.line, 1);
       // Lane beams3: where q ends at this run's line too (a corner: each would hold the other up, a loop) only the shorter run
       // rests on the longer (a balcony's front beam on the tips of the beams that reach out to it; the column is the support
       // of the corner of two beams as long as each other).
@@ -3017,7 +3033,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     }
     // the floor
     const LoadRow* beamRow = nullptr;
-    if (floorRole(r.kind)) {
+    if (floorRole(r.kind) && !r.under) {  // lane wallsfirst3: no floor lies on a 受け梁 itself; it comes with the beams on it
       const std::vector<FloorBit> bits = floorBits(r, from, to, from, to, true);
       const auto sectionsHere = around.sections(r.alongX, r.line, r.top, from, to, from, to);
       const bool someBelow = std::any_of(sectionsHere.begin(), sectionsHere.end(), [](const auto& s) { return s.below.has_value(); });
@@ -3293,15 +3309,24 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           text += "。" + row["fix"].get<std::string>();
         }
         if (beamOver) {
-          double need = std::ceil(std::max(std::sqrt(6 * w.moment / (r.width * w.fb)), 1.5 * w.shear / (r.width * w.fs)) / 30.0) * 30.0;
-          if (w.sizeTable)  // lane wood2: the Fb of 集成材 falls with the depth
-            for (const double fbOne = w.fb / glulamSizeFactor(w.sizeTable, r.depth);
-                 need < 3000 && 6 * w.moment / (r.width * need * need) > fbOne * glulamSizeFactor(w.sizeTable, need);)
-              need += 30;
-          std::string fix = (w.sigma > w.fb || w.tau > w.fs)
-                                ? "直し方：せいを " + num(need, 0) + " mm 以上にする（幅 " + num(r.width, 0) + " mm のまま。いまは " + num(r.depth, 0) + " mm）、または支えの間 " + num(w.L, 0) +
-                                      " mm の途中に柱・束・梁を足して短くする、または基準強度の高い材を梁の材で選ぶ"
-                                : "直し方：せいを上げる、または支えの間を短くする、またはヤング係数の高い材を梁の材で選ぶ";
+          // Lane wallsfirst3: deep enough for the たわみ too, and for every span of the beam (not only the worst one's bending:
+          // a beam made 270 by this line was over again by its たわみ).
+          double need = 0;
+          bool sagToo = false;
+          for (const Span& one : spans[i]) {
+            if (!one.known || !(one.fb > 0) || !(one.fs > 0)) continue;
+            double deep = std::max(std::sqrt(6 * one.moment / (r.width * one.fb)), 1.5 * one.shear / (r.width * one.fs));
+            if (one.sagRatio > 1) deep = std::max(deep, depthForSag(r.depth, one.sagRatio)), sagToo = true;
+            deep = std::ceil(deep / 30.0 - 1e-9) * 30.0;
+            if (one.sizeTable)  // lane wood2: the Fb of 集成材 falls with the depth
+              for (const double fbOne = one.fb / glulamSizeFactor(one.sizeTable, r.depth);
+                   deep < 3000 && 6 * one.moment / (r.width * deep * deep) > fbOne * glulamSizeFactor(one.sizeTable, deep);)
+                deep += 30;
+            need = std::max(need, deep);
+          }
+          const std::string fix = "直し方：せいを " + num(need, 0) + " mm 以上にする（幅 " + num(r.width, 0) + " mm のまま。いまは " + num(r.depth, 0) + " mm" +
+                                  (sagToo ? "。たわみも入れた大きさ" : "") + "）、または支えの間 " + num(w.L, 0) + " mm の途中に柱・束・梁を足して短くする、または" +
+                                  (w.sigma > w.fb || w.tau > w.fs ? "基準強度の高い材" : "ヤング係数の高い材") + "を梁の材で選ぶ";
           row["fix"] = seatOver ? row["fix"].get<std::string>() + "。梁も超えています。" + fix : fix;
           text += seatOver ? "。梁も超えています。" + fix : "。" + fix;
         }

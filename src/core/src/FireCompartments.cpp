@@ -19,6 +19,7 @@
 #include <TopoDS_Compound.hxx>
 
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/WallLevel.h"
 
 namespace sbr::doc {
 namespace {
@@ -50,7 +51,7 @@ Json openingBasis(const Object& host, const OpeningRow& opening) {
 }
 
 std::string levelOf(const Document& doc, const Object& object, bool floor) {
-  const auto id = attr(object, floor ? "top_level" : "base_level");
+  const auto id = floor ? attr(object, "top_level") : wallLevel(doc, object);
   for (const auto& level : doc.settings().levels)
     if (level.id == id) return level.name;
   return {};

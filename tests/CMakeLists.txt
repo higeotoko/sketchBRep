@@ -145,6 +145,7 @@ add_executable(sbr_core_tests
   test_mcpaudit2.cpp  # docs/lanes/mcpaudit2.md (the screen and MCP side by side)
   test_mcpgap1.cpp  # docs/lanes/mcpgap1.md (an ok that changed nothing; the rest of what only the screen gave)
   test_wallsfirst2.cpp  # docs/lanes/wallsfirst2.md (from walls alone to a frame that stands)
+  test_wallsfirst3.cpp  # docs/lanes/wallsfirst3.md (overhang, lean-to, a window under the corner)
   test_shapes3.cpp  # docs/lanes/shapes3.md (six houses of shapes no example has)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)

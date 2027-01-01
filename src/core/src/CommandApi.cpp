@@ -2642,6 +2642,21 @@ json setOpeningDaylights(doc::Modeler& m, const json& a) {
   return json{{"items", eachItem(m, a, "items", "Opening daylight", setOpeningDaylightOne)}};
 }
 
+// Lane wallsfirst3 (F8): the row's command as the model is now: no roof yet to change (create_roof), and on a model with
+// walls the grid comes from them (generate_frame from_walls; create_grid before it makes two).
+std::string permitCommandNow(const doc::Document& d, int stage, const std::string& item) {
+  const std::string command = help::permitRowCommand(stage, item);
+  const auto any = [&](const char* kind) {
+    return std::any_of(d.objects().begin(), d.objects().end(), [&](const doc::Object& o) {
+      const auto k = o.attributes.find("kind");
+      return k != o.attributes.end() && k->second == kind;
+    });
+  };
+  if (command == "change_roof" && !any("roof")) return "create_roof";
+  if (command == "create_grid" && any("wall")) return "generate_frame";
+  return command;
+}
+
 json permitChecksOne(doc::Modeler& m, const json& a) {
   const int stage = a.at("stage").get<int>();
   if (stage < 1 || stage > 12) throw std::runtime_error("stage must be 1 to 12");
@@ -2652,7 +2667,7 @@ json permitChecksOne(doc::Modeler& m, const json& a) {
     if (!c.summary.empty()) rows.back()["summary"] = c.summary;  // lane comparefix1
   }
   for (json& row : rows)  // lane mcpwalk1: the screen's place is in the details; the command beside it
-    if (const std::string command = help::permitRowCommand(stage, row["item"]); !command.empty()) row["command"] = command;
+    if (const std::string command = permitCommandNow(m.document(), stage, row["item"]); !command.empty()) row["command"] = command;
   const auto mark = doc::permitConfirmation(m.document(), stage);
   json confirmation = {{"state", mark.state}, {"changed", mark.changed}};
   if (!mark.on.empty()) confirmation["on"] = mark.on;
@@ -5094,15 +5109,58 @@ const std::vector<CommandDef>& commands() {
        "persona1a: the outer and gable-end walls, their line within 300 mm of an outline side, starting below its bearing "
        "height, not fitted to a higher roof already; the partitions inside stay at their height unless named). They stay walls (length, type, openings "
        "editable) and are fitted again when the roof or the wall changes or moves. Refused, with nothing "
-       "changed, for a wall reshaped by hand or wholly above the roof. One undo step.",
-       SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}, "walls": {"type": "array", "items": {"type": "string"}}},
-               "required": ["roof"]}),
+       "changed, for a wall reshaped by hand or wholly above the roof. One wall drawn along a house and its lean-to "
+       "(下屋) stands under the lean-to's roof only in part: it is not fitted but told in 'left' (wall, at: where the roof "
+       "ends on it); 'split': true makes it two walls there (split_wall) and fits the part under this roof. One undo step.",
+       SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}, "walls": {"type": "array", "items": {"type": "string"}},
+               "split": {"type": "boolean"}}, "required": ["roof"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string roof = text(a, "roof");
-         const std::vector<doc::ObjectId> walls = a.contains("walls") ? ids(a, "walls") : m.wallsUnderRoof(roof);
-         if (walls.empty()) throw ApiError("No walls made by create_wall stand under this roof");
-         must(m.fitWallsToRoof(walls, roof));
-         return json{{"roof", roof}, {"walls", walls}};
+         // Lane wallsfirst3 (F5): the walls under this roof in part only, parted when asked, else told.
+         auto& history = m.history();
+         const int openBefore = history.groupDepth();
+         history.beginGroup("Fit Walls To Roof");
+         json split = json::array(), left = json::array();
+         std::vector<doc::ObjectId> walls;
+         try {
+           if (a.value("split", false))
+             for (const auto& w : m.wallsPartlyUnderRoof(roof))
+               split.push_back({{"wall", w.wall}, {"name", doc::shownName(w.name)}, {"walls", must(m.splitWall(w.wall, w.at))}});
+           walls = a.contains("walls") ? ids(a, "walls") : m.wallsUnderRoof(roof);
+           for (const auto& w : m.wallsPartlyUnderRoof(roof)) {
+             json at = json::array();
+             for (const gp_Pnt& p : w.at) at.push_back({std::round(p.X()), std::round(p.Y())});
+             left.push_back({{"wall", w.wall}, {"name", doc::shownName(w.name)}, {"at", at},
+                             {"text", "この壁は一部だけがこの屋根の下です（ほかは上の階の壁を受けています）。屋根の下の所は、階の高さのまま残っています。split: true を付けてもう一度呼ぶと、at の点で 2 枚に分けて合わせます"}});
+           }
+           if (walls.empty() && left.empty()) throw ApiError("No walls made by create_wall stand under this roof");
+           if (!walls.empty()) must(m.fitWallsToRoof(walls, roof));
+           history.endGroup();
+         } catch (...) {
+           history.abortTo(openBefore);
+           throw;
+         }
+         json out{{"roof", roof}, {"walls", walls}};
+         if (!split.empty()) out["split"] = split;
+         if (!left.empty()) out["left"] = left;
+         return out;
+       }},
+      {"split_wall",
+       "壁を 2 枚に分ける（途中で切る）：one straight wall 'wall' made two or more, end to end, at the points 'at' ([x, y] or "
+       "\"X1/Y1\", one or a list; on its line): its type, finish and openings stay with each piece and nothing else moves. For a wall that "
+       "runs on under a lean-to (下屋: fit_walls_to_roof split does it in one go), or a part to get a type of its own. "
+       "Refused, with nothing changed, where a point is not on the wall or in an opening. Do it before generate_frame "
+       "(the frame's opening_hosts name walls). Returns walls: the ids in order along it, the first the wall's own. One undo step.",
+       SCHEMA({"type": "object", "properties": {"wall": {"type": "string"}, "at": {}}, "required": ["wall", "at"]}),
+       [](doc::Modeler& m, const json& a) {
+         const GridLookup grid(m.document());
+         const json& at = arg(a, "at");
+         const bool one = at.is_string() || (at.is_array() && at.size() == 2 && !at[0].is_array() && !(at[0].is_string() && at[0].get<std::string>().find('/') != std::string::npos));
+         std::vector<gp_Pnt> points;
+         if (one) points.push_back(grid.point(at, 0.0));
+         else if (at.is_array()) for (const json& p : at) points.push_back(grid.point(p, 0.0));
+         else throw ApiError("'at' is a point or a list of points");
+         return json{{"walls", must(m.splitWall(text(a, "wall"), points))}};
        }},
       {"fit_walls_to_sill",
        "docs/lanes/sillwall.md: outer walls (walls of an outer type) standing over a frame's 土台 get their outer layers "
@@ -5508,7 +5566,7 @@ const std::vector<CommandDef>& commands() {
          return json{{"walls", walls}};
        }},
       {"create_room",
-       "A room: a marker (its name as a text note, attribute kind=room) at plan point 'at' ([x, y] or \"X1/Y1\") "
+       "壁で囲まれた所に室を作る（list_rooms の without_room が、まだ室の無い所）。A room: a marker (its name as a text note, attribute kind=room) at plan point 'at' ([x, y] or \"X1/Y1\") "
        "on the floor at 'base' (mm, default 0). The room is the region the walls made by create_wall enclose "
        "there (walls a plan cut 1100 above the floor meets). Refused when the place is not enclosed (the error "
        "names it; nothing is closed for you: see room_at for the loose wall ends) or already has a room. "
@@ -5551,7 +5609,7 @@ const std::vector<CommandDef>& commands() {
        "edits: every piece goes through create_wall / place_openings / create_room / set_room_finish / set_room_daylight / "
        "set_room_ventilation and is refused and taken back whole when any is). The storey: 'level' (name or id, get_levels) "
        "or 'base' (mm); the walls go up to the next level, or 'height'. 'rooms': [{name, rect: [x0, y0, x1, y1] (mm or grid "
-       "line names) | rect: {x: [X1, X5], y: [Y1, Y4]} | rects: [rect, ...] touching, one room of them all (an L) | points: right-angled outline, use (用途), finish {floor, wall, "
+       "line names) | rect: {x: [X1, X5], y: [Y1, Y4]} | at alone (a point: a place walled round already, list_rooms without_room) | rects: [rect, ...] touching, one room of them all (an L) | points: right-angled outline, use (用途), finish {floor, wall, "
        "ceiling, ceiling_height, ... as set_room_finish}, daylight {kind, ventilation, ... as set_room_daylight}, ventilation "
        "{... as set_room_ventilation}, at (the room's point, default its middle), room: false (a space walled round but no "
        "room: a stairwell), openings: [{side: south|north|east|west (an outer wall), to: <room name> (the wall to that room), "
@@ -5562,7 +5620,7 @@ const std::vector<CommandDef>& commands() {
        "Rooms side by side, never overlapping. Walls: an outer wall round each outline (outside on the outer side), ONE "
        "inner wall on each line two rooms share (never two on one line), none inside a room; 'walls': [{points, type}] adds "
        "walls of your own (a stub, a counter's end); 'split_at': points where a straight wall is two walls end to end (where "
-       "the part under a lower roof starts, to fit it to that roof alone). Wall types: 'exterior_type' / 'interior_type' / 'core', else the most "
+       "the part under a lower roof starts, to fit it to that roof alone; a wall standing already is parted there too: split_walls). Wall types: 'exterior_type' / 'interior_type' / 'core', else the most "
        "used ones of the project's walls, else exterior_siding / interior_board, core 105. On a storey with walls already: "
        "the plan's walls that stand there are kept (kept_walls), only the missing ones drawn; a room already there is kept "
        "(its finish set if given; its name made the plan's: renamed_from); walls of the storey not in the plan (not_in_plan, perhaps drawn by hand) are never "
@@ -8582,6 +8640,12 @@ const std::vector<CommandDef>& commands() {
        "direction), and hardware (the end columns' 柱頭・柱脚 joints by the N value, products not chosen). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return construction::bearingWalls(m); }},
+      {"column_stacking",
+       "柱の直下率（2 階の柱の真下に 1 階の柱が続く割合）を数える：upper_columns, stacked, rate, and not_stacked (id, name, at) — the upper "
+       "columns a beam has to carry. A reference figure only (no law sets a value): never a pass or a fail. "
+       "status not_evaluated without two storeys or a frame. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(construction::columnStacking(m.document())); }},
       {"check_upper_column_beams",
        "docs/lanes/beamcheck.md: a reference check (参考値: not a 構造計算書, never a pass) of each beam that carries an upper "
        "storey's column between supports (check_foundation_supports status on_beam): the column's load (the roof nearest "
@@ -9744,7 +9808,9 @@ const std::vector<CommandDef>& commands() {
        "Every room (create_room) with its region as the walls are now: id, name, level, closed, problem, "
        "area_centre / area_inner (m2; area_inner null = not evaluated), inner_perimeter (mm), outlines, walls; "
        "'lines' (divide_room) and 'one_space_with': the rooms no wall parts from it. "
-       "A room whose walls were opened reports closed=false and no area.",
+       "A room whose walls were opened reports closed=false and no area. 'without_room': 壁で囲まれた領域で室の無い所, "
+       "on every floor walls stand on (at: a point inside, base, level, area_centre, outline_centre, walls): what create_room or "
+       "layout_storey (rooms: [{name, at}]) has still to name; a stairwell, a shaft or a closed porch may stay without.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          json rooms = json::array();
@@ -9755,7 +9821,14 @@ const std::vector<CommandDef>& commands() {
            if (r.closed && r.problem.empty()) centre += r.centreArea;
            else ++open;
          }
-         return json{{"rooms", rooms}, {"total_area_centre", centre / 1e6}, {"not_counted", open},
+         json unnamed = json::array();
+         for (const doc::RoomInfo& r : m.regionsWithoutRoom()) {
+           const json all = roomJson(r);
+           json row{{"at", {std::round(r.at.X()), std::round(r.at.Y())}}, {"base", r.at.Z()}};
+           for (const char* key : {"level", "area_centre", "outline_centre", "walls"}) row[key] = all.at(key);
+           unnamed.push_back(row);
+         }
+         return json{{"rooms", rooms}, {"without_room", unnamed}, {"total_area_centre", centre / 1e6}, {"not_counted", open},
                      {"basis", "area_centre: within the lines the walls were drawn on; area_inner: within the wall faces. "
                                "Not a legal floor area (no rules on what counts are applied)."}};
        }},
@@ -12410,7 +12483,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
       "wind_load",  // docs/lanes/wind1.md
       "home_fire_alarms",  // docs/lanes/smallfix4.md
-      "beam_timber", "check_upper_column_beams", "check_beams",  // docs/lanes/beamcheck.md, beams2.md
+      "beam_timber", "check_upper_column_beams", "check_beams", "column_stacking",  // docs/lanes/beamcheck.md, beams2.md
       "seismic_load",  // docs/lanes/seismic1.md
       "member_checks",  // docs/lanes/member1.md
       "sws_study",  // docs/lanes/ground1.md
@@ -12486,7 +12559,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"paint_faces", "material_at"}, {"clear_face_materials", "material_at"},
       // building elements
       {"create_wall", "get_object"}, {"set_wall_type", "get_object"}, {"mitre_wall_corners", "get_object"},
-      {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"},
+      {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"}, {"split_wall", "list_objects"},
       {"fit_walls_to_sill", "wall_sill_fits"}, {"release_walls_from_sill", "wall_sill_fits"},  // docs/lanes/sillwall.md
       {"set_detail_inputs", "detail_inputs"},  // docs/lanes/partdetail2.md
       {"make_earth_floor", "earth_floors"}, {"remove_earth_floor", "earth_floors"}, {"set_earth_floor_finish", "earth_floors"},  // docs/lanes/doma.md, housefix2

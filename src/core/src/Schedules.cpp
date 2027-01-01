@@ -151,6 +151,7 @@
 #include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/WallLevel.h"
 #include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
@@ -452,7 +453,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       row.hostName = o.name;
       row.openingId = op.id;
       row.index = op.index;
-      row.level = levelName(document, attribute(o, "base_level"));
+      row.level = levelName(document, wallLevel(document, o));
       row.center = op.center;
       row.bottom = op.bottom;
       row.normal = op.normal;
@@ -1785,7 +1786,7 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
     const std::string kind = attribute(o, "kind");
     if (kind == "wall") {
       walls.push_back(o.id);
-      if (attribute(o, "base_level").empty()) wallsOffLevel.push_back(o.id);
+      if (wallLevel(document, o).empty()) wallsOffLevel.push_back(o.id);  // lane wallsfirst3: by its foot too
       if (attribute(o, "wall_grid_pin").empty()) wallsOffGrid.push_back(o.id);
     } else if (kind == "column" || kind == "beam") {
       members.push_back(o.id);

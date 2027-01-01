@@ -291,14 +291,25 @@ struct Reader {
     // read from the walls
     std::sort(lineX.begin(), lineX.end());
     std::sort(lineY.begin(), lineY.end());
-    const auto onModule = [](const std::vector<double>& lines, double mod) {
+    const auto onModuleFrom = [](const std::vector<double>& lines, double from, double mod) {
       int n = 0;
       for (double v : lines) {
-        const double k = (v - lines.front()) / mod;
+        const double k = (v - from) / mod;
         if (std::abs(k - std::round(k)) * mod <= 2) ++n;
       }
       return n;
     };
+    // Lane wallsfirst3: the module is counted from the line that most lines stand on the module of (the first of them; the
+    // first line when it does as well). Counted from an edge that hangs 455 over the storey below, the lines of the whole house
+    // came between the walls' own: two lines to a module, columns and beams at every 455.
+    const auto originOf = [&](const std::vector<double>& lines, double mod) {
+      double from = lines.empty() ? 0 : lines.front();
+      int most = onModuleFrom(lines, from, mod);
+      for (double v : lines)
+        if (const int n = onModuleFrom(lines, v, mod); n > most) most = n, from = v;
+      return from;
+    };
+    const auto onModule = [&](const std::vector<double>& lines, double mod) { return onModuleFrom(lines, originOf(lines, mod), mod); };
     if (options.contains("module")) {
       module = options.at("module").get<double>();
       if (!(module >= 300 && module <= 3000)) refuse("module は 300〜3,000 mm です", "910 か 1000 を渡します");
@@ -308,7 +319,7 @@ struct Reader {
     }
     // a free end within a quarter module of a wall's line or of the module from the first line is on that line
     const auto snap = [&](std::vector<double>& lines, std::vector<double>& free) {
-      const double origin = lines.empty() ? 0 : lines.front();
+      const double origin = originOf(lines, module);
       std::vector<double> snapped;
       for (double v : free) {
         double best = origin + std::round((v - origin) / module) * module;
@@ -329,6 +340,7 @@ struct Reader {
     }();
     const auto build = [&](const std::vector<double>& lines, const std::vector<double>& free) {
       std::vector<Axis> out;
+      const double origin = originOf(lines, module);
       for (std::size_t k = 0; k < lines.size(); ++k) {
         bool wall = false;
         for (double v : fromWall) wall = wall || std::abs(v - lines[k]) <= kLineTol;
@@ -336,8 +348,8 @@ struct Reader {
         for (double v : free) end = end || std::abs(v - lines[k]) <= kLineTol;
         out.push_back({lines[k], wall ? "wall" : end ? "free_end" : "wall"});
         if (k + 1 == lines.size()) break;
-        // fill at the module from the first line, not nearer than a quarter module to a line
-        const double from = lines.front();
+        // fill at the module from the origin, not nearer than a quarter module to a line
+        const double from = origin;
         for (long n = static_cast<long>(std::floor((lines[k] - from) / module)) + 1;; ++n) {
           const double v = from + n * module;
           if (v >= lines[k + 1] - module / 4) break;
@@ -346,7 +358,7 @@ struct Reader {
         }
       }
       for (auto& a : out) {
-        const double k = (a.v - lines.front()) / module;
+        const double k = (a.v - origin) / module;
         a.secondary = a.from != "fill" && std::abs(k - std::round(k)) * module > 2;  // decided again with the plans
       }
       return out;

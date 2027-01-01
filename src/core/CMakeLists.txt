@@ -262,6 +262,8 @@ add_library(sbr_core STATIC
   src/CommandApi.cpp
   src/CommandFiles.cpp  # docs/lanes/worksafe1.md
   src/CommandHelp.cpp  # docs/lanes/mcpwalk1.md
+  src/ColumnStacking.cpp
+  src/WallLevel.cpp  # docs/lanes/wallsfirst3.md
   src/CommandHints.cpp src/CommandBriefs.cpp src/CommandUnits.cpp src/KeptInputs.cpp src/AuditReads.cpp  # docs/lanes/mcpaudit2.md
   src/PointRef.cpp  # docs/lanes/pointref.md
   src/McpServer.cpp
