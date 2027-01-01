@@ -7769,6 +7769,7 @@ bool MainWindow::recover(const Recoverable& r) {
   if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
   startRecipeVerification();
   currentPath_ = r.originalPath;
+  untitledTiles_.reset();  // lane codereview21: another work: its own question (a yes for the one without a file stayed for it)
   modeler_.setCurrentFile(utf8(r.originalPath));
   modeler_.setNewerApp(utf8(r.newer));
   replacementsSeen_ = modeler_.replacements();

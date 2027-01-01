@@ -21,6 +21,7 @@
 #include "Tools.h"
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VicinityMap.h"
 using namespace sbr;
@@ -262,6 +263,31 @@ class BlankWalk6Gui : public QObject {
       QVERIFY2(!pressed, command);
       QVERIFY(!w.mapTilesAnswer().value_or(false));
     }
+    qunsetenv("SBR_TILE_CACHE");
+  }
+
+  // Lane codereview21: a work without a file taken back is not the one the yes was given for.
+  void aYesIsNotForAnotherWorkWithoutAFile() {
+    QTemporaryDir recovery, cache;
+    qputenv("SBR_RECOVERY_DIR", recovery.path().toUtf8());
+    qputenv("SBR_TILE_CACHE", cache.path().toLocal8Bit());
+    qunsetenv("SBR_TILES_OFFLINE");
+    qunsetenv("SBR_UNATTENDED");
+    app::MainWindow w;
+    shown(w);
+    run(w, "create_box", {{"origin", {0, 0, 0}}, {"width", 100}, {"depth", 100}, {"height", 100}});
+    const QString kept = recovery.filePath(QStringLiteral("other.sbr"));
+    QVERIFY(doc::saveDocument(w.modeler().document(), kept.toStdString()));
+    QTimer::singleShot(200, &w, [] {
+      if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+        for (auto* b : box->buttons())
+          if (b->text().startsWith(QStringLiteral("地図を取る"))) return b->click();
+    });
+    QVERIFY(w.askForMapTiles({35.0, 135.0, 16, "pale"}, true));
+    QVERIFY(w.mapTilesAnswer().value_or(false));
+    QVERIFY(w.recover({kept, QString(), QDateTime::currentDateTime()}));
+    QVERIFY(!w.mapTilesAnswer());
+    qunsetenv("SBR_RECOVERY_DIR");
     qunsetenv("SBR_TILE_CACHE");
   }
 };
