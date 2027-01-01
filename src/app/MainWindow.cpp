@@ -7417,6 +7417,7 @@ void MainWindow::autosaveInBackground() {
     // reported like any other failed autosave, the recovery file kept.
     Status s = Status::failure("unknown error");
     try {
+      const doc::FilesAlone alone;  // lane guispeed2
       s = doc::saveDocument(*snapshot, utf8(part));
     } catch (const Standard_Failure& e) {
       s = Status::failure(sbr::kernelMessage(e));

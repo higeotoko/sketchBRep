@@ -2252,16 +2252,20 @@ void Viewport::syncSome(std::optional<double> budgetMs) {
                                             : it->second.displayEdges.Extent();
     if (e.index <= count) still.push_back(e);
   }
-  setHighlightedElements(still);
+  // Lane guispeed2: (it draws the view: with nothing highlighted, and more of a file opened to come, for nothing at every slice)
+  if (!whenWhole_ || pendingSync_.empty() || !highlighted_.empty()) setHighlightedElements(still);
   if (!pendingSync_.empty()) {
+    bool drawnNext = false;  // lane guispeed2: the next slice only after that drawing, not both in one go
     // Show what is done so far, but not after every 50 ms slice: drawing the whole model each time made a sync of
     // every object (a tag hidden, a file opened) last several times longer (lane perfviewport).
     if (!partialRedrawClock_.isValid() || partialRedrawClock_.elapsed() >= (whenWhole_ ? 450 : 200)) {
-      redraw();
+      drawnNext = whenWhole_ != nullptr;
+      if (drawnNext) QTimer::singleShot(0, this, [this] { redraw(); });  // what was pressed is taken in between the slice and the drawing
+      else redraw();
       partialRedrawClock_.start();
       ++partialRedraws_;
     }
-    syncTimer_.start(waits && onlyWaiting ? 10 : 0);
+    syncTimer_.start(drawnNext ? 20 : waits && onlyWaiting ? 10 : 0);
   } else {
     // The last slice: what it did is drawn (a skipped in-between drawing is not left out).
     if (partialRedrawClock_.isValid()) redraw();
@@ -5244,12 +5248,14 @@ void Viewport::fitAll() {
   redraw();
 }
 
+// By the corners alone (the bounds of every shape took 0.1 s): fitAll() follows once all of it is there.
 void Viewport::fitModel() {
   if (view_.IsNull()) return;
   const doc::Document& document = modeler_.document();
   Bnd_Box box;
   for (const doc::Object& o : document.objects())
-    if (!o.shape.IsNull() && !o.isContainer() && o.kind() != doc::ObjectKind::Guide && document.isVisible(o.id)) box.Add(document.worldBounds(o));
+    if (!o.shape.IsNull() && !o.isContainer() && o.kind() != doc::ObjectKind::Guide && document.isVisible(o.id))
+      for (TopExp_Explorer at(document.worldShape(o), TopAbs_VERTEX); at.More(); at.Next()) box.Add(BRep_Tool::Pnt(TopoDS::Vertex(at.Current())));
   if (!box.IsVoid()) fitBox(box, 0.08);
 }
 

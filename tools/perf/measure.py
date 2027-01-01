@@ -48,7 +48,8 @@ def run(build, file, group, screen):
         with open(out) as f:
             read = json.load(f)
     if group in WAITS:
-        return {r["name"]: r for r in read if r["name"] != "open the file" or group == "open"}
+        kind = group[4:] + " " if group.startswith("set:") else ""  # the two sets have steps of the same names
+        return {kind + r["name"]: r for r in read if r["name"] != "open the file" or group == "open"}
     return {r["name"]: {"name": r["name"], "stuck": r["stuck"], "own": r["own"], "done": r["done"], "peak": used.ru_maxrss / 1024}
             for r in read["rows"] if r["name"] != "open the file"}
 

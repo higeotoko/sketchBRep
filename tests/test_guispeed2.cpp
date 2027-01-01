@@ -58,6 +58,10 @@ TEST(GuiSpeed2, TheFileIsTheSameByteForByte) {
     ASSERT_TRUE(read) << read.message();
     const std::string first = doc::serializeDocument(m.document());
     for (int i = 0; i < 2; ++i) ASSERT_TRUE(doc::serializeDocument(m.document()) == first) << letter;
+    {
+      const doc::FilesAlone alone;  // as the automatic save writes it
+      ASSERT_TRUE(doc::serializeDocument(m.document()) == first) << letter;
+    }
     // Every shape as a single thread writes it, in the order the objects ask for them.
     const json file = json::parse(first);
     std::size_t next = 0;

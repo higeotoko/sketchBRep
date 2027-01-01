@@ -917,6 +917,9 @@ CameraState cameraFrom(const json& j) {
   return c;
 }
 
+thread_local int filesAlone = 0;  // lane guispeed2: FilesAlone
+std::size_t fileHands() { return filesAlone > 0 ? 1 : 4; }
+
 // Geometry written once per distinct shape (placements of a component share
 // theirs), referenced by index; read back once and shared again on load.
 struct ShapeTable {
@@ -962,7 +965,7 @@ struct ShapeTable {
     construction::sideBySide(todo.size(), [&](std::size_t i) {
       todo[i]->brep = geom::shapeToBRepString(*todo[i]->shape);
       todo[i]->volume = volumeOf(*todo[i]->shape);
-    });
+    }, fileHands());
   }
 
   json reference(const TopoDS_Shape& shape) {
@@ -1014,7 +1017,7 @@ struct ShapeReader {
       const json& entry = (*entries)[i];
       if (!entry.is_object()) return;
       if (const auto text = entry.find("brep"); text != entry.end() && text->is_string()) parsed[i] = geom::shapeFromBRepString(text->get_ref<const std::string&>());
-    });
+    }, fileHands());
   }
 
   Result<TopoDS_Shape> read(const json& geometry) {
@@ -1299,6 +1302,9 @@ std::string nativeFormatItems() {
     for (const auto& name : names) out += (kind.empty() ? name : kind + "." + name) + "\n";
   return out;
 }
+
+FilesAlone::FilesAlone() { ++filesAlone; }
+FilesAlone::~FilesAlone() { --filesAlone; }
 
 std::string serializeDocument(const Document& document) {
   RecipeWriter recipes;

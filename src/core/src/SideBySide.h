@@ -12,8 +12,8 @@
 
 namespace sbr::construction {
 template <class Work>
-void sideBySide(std::size_t count, const Work& work) {
-  const std::size_t hands = std::min<std::size_t>({count, std::size_t{4}, std::max(1u, std::thread::hardware_concurrency())});
+void sideBySide(std::size_t count, const Work& work, std::size_t most = 4) {
+  const std::size_t hands = std::min<std::size_t>({count, most, std::max(1u, std::thread::hardware_concurrency())});
   std::atomic<std::size_t> next{0};
   std::exception_ptr thrown;
   std::mutex lock;
