@@ -415,6 +415,7 @@ add_executable(sbr_core_tests
   test_roughopen1.cpp  # docs/lanes/roughopen1.md
   test_codereview18.cpp  # docs/lanes/codereview18.md
   test_worksafe1.cpp  # docs/lanes/worksafe1.md
+  test_importfuzz1.cpp  # docs/lanes/importfuzz1.md
   test_codereview19.cpp  # docs/lanes/codereview19.md
   test_codereview20.cpp  # docs/lanes/codereview20.md
   test_decided1.cpp  # docs/lanes/decided1.md
@@ -466,6 +467,7 @@ target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_j
 if(TARGET sbr_cli)
   add_dependencies(sbr_core_tests sbr_cli)
   set_source_files_properties(test_perfdrawings3.cpp test_perf5.cpp test_perf7.cpp test_drawspeed1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_HLR_WORKER_PATH="$<TARGET_FILE:sbr_cli>")
+  set_source_files_properties(test_importfuzz1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_READ_WORKER_PATH="$<TARGET_FILE:sbr_cli>")
 endif()
 if(SBR_WITH_OPENNURBS)
   # The 3DM import report tests write their fixture with openNURBS itself.
@@ -769,6 +771,15 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_worksafe1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_worksafe1 COMMAND sbr_worksafe1_gui_tests)
   set_tests_properties(gui_worksafe1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_importfuzz1_gui_tests test_importfuzz1_gui.cpp)  # docs/lanes/importfuzz1.md
+  set_target_properties(sbr_importfuzz1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_importfuzz1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  if(TARGET sbr_cli)
+    add_dependencies(sbr_importfuzz1_gui_tests sbr_cli)
+    target_compile_definitions(sbr_importfuzz1_gui_tests PRIVATE SBR_READ_WORKER_PATH="$<TARGET_FILE:sbr_cli>")
+  endif()
+  add_test(NAME gui_importfuzz1 COMMAND sbr_importfuzz1_gui_tests)
+  set_tests_properties(gui_importfuzz1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   # Every sheet of a set as PDF, DXF and JWW, to be read by other programs (tools/exchange/check_sheets.py). Built when asked for.
   add_executable(sbr_write_sheets EXCLUDE_FROM_ALL ${PROJECT_SOURCE_DIR}/tools/exchange/write_sheets.cpp)
   target_link_libraries(sbr_write_sheets PRIVATE sbr_ui nlohmann_json::nlohmann_json)

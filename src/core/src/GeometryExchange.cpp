@@ -1,6 +1,8 @@
 #include "sbr/geom/ShapeIO.h"
 #include "sbr/FileWrite.h"
+#include "sbr/InputGuard.h"
 #include "sbr/KernelError.h"
+#include "ReadApart.h"  // lane importfuzz1
 
 #include <filesystem>
 #include <algorithm>
@@ -73,9 +75,14 @@ Status writeBrep(const TopoDS_Shape& shape,const std::string& path) {
    catch(const std::exception& e){return Status::failure(std::string("BRep export failed: ")+e.what());}
 }
 Result<TopoDS_Shape> readBrep(const std::string& path) {
+  if(auto there=apart::brep(path))return std::move(there.value());
+  return apart::brepHere(path);
+}
+Result<TopoDS_Shape> apart::brepHere(const std::string& path) {
   using R=Result<TopoDS_Shape>;
   std::lock_guard<std::mutex> guard(exchangeMutex);Standard_CLocaleSentry locale;ExchangeDiagnostics diagnostics;
   try {
+    if(const std::string why=whyNotRead(path);!why.empty())return R::failure(why);
     std::ifstream file(std::filesystem::u8path(path),std::ios::binary);
     if(!file)return R::failure("Cannot open BRep file: "+path);
     file.imbue(std::locale::classic());TopoDS_Shape shape;BRep_Builder builder;
@@ -201,11 +208,19 @@ std::string brokenIgesParts(const Handle(Interface_InterfaceModel)& model) {
   return {};
 }
 }
-Result<std::vector<NamedShape>> readIges(const std::string& path) {
+Result<std::vector<NamedShape>> readIges(const std::string& path, std::string* missing) {
+  std::string local;
+  std::string& what=missing?*missing:local;
+  what.clear();
+  if(auto there=apart::iges(path,what))return std::move(there.value());
+  return apart::igesHere(path,what);
+}
+Result<std::vector<NamedShape>> apart::igesHere(const std::string& path, std::string& missing) {
   using R=Result<std::vector<NamedShape>>;
   std::lock_guard<std::mutex> guard(exchangeMutex);Standard_CLocaleSentry locale;ExchangeDiagnostics diagnostics;
   try {
     IGESControl_Controller::Init();Interface_Static::SetCVal("xstep.cascade.unit","MM");
+    if(const std::string why=whyNotRead(path);!why.empty())return R::failure(why);
     if(const std::string broken=brokenIgesText(path);!broken.empty())return R::failure("IGES file is broken; nothing imported: "+broken);
     IGESControl_Reader reader;reader.SetReadVisible(Standard_True);
     if(reader.ReadFile(path.c_str())!=IFSelect_RetDone)return R::failure("Cannot read IGES file: "+path);
@@ -221,6 +236,9 @@ Result<std::vector<NamedShape>> readIges(const std::string& path) {
       BRepTools::Clean(shape);
       parts.push_back({shape,"IGES "+std::to_string(i),std::nullopt,{}});
     }
+    std::size_t faces=0;
+    for(int i=1;i<=reader.WS()->Model()->NbEntities();++i)if(reader.WS()->Model()->Value(i)->IsKind(STANDARD_TYPE(IGESSolid_Face)))++faces;
+    missing=missingOf(parts,faces,0);
     return parts;
   }catch(const Standard_Failure& e){return R::failure(std::string("IGES import failed: ")+sbr::kernelMessage(e));}
    catch(const std::exception& e){return R::failure(std::string("IGES import failed: ")+e.what());}

@@ -1,4 +1,5 @@
 #include "sbr/doc/NativeFormat.h"
+#include "ReadApart.h"  // lane importfuzz1
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/ConstructionWall.h"
@@ -29,6 +30,7 @@
 #include "sbr/Codec.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/geom/Measure.h"
+#include "sbr/geom/Progress.h"
 #include "sbr/geom/ShapeIO.h"
 #include "sbr/InputGuard.h"
 #include "SideBySide.h"  // lane guispeed2
@@ -2050,6 +2052,47 @@ void removeHalfWritten(const fs::path& target) {
   for (const fs::path& p : old) fs::remove(p, ec);
 }
 
+// --- lane importfuzz1: whether the file is as it was saved ---------------------------------------------------------------
+// The file carries a sum of its own bytes, a line of "app": a byte changed on its way (a disk, a cloud's half copy) still
+// reads as a number, and a house with one wall elsewhere opened without a word. An older build passes the line over.
+std::string sumOf(std::string_view bytes) {
+  std::uint64_t h = 1469598103934665603ull;
+  for (const char c : bytes) h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+  static const char* const digits = "0123456789abcdef";
+  std::string out(16, '0');
+  for (int i = 15; i >= 0; --i, h >>= 4) out[static_cast<std::size_t>(i)] = digits[h & 15];
+  return out;
+}
+const std::string& sumKey() {
+  static const std::string key = "\"sum\": \"";
+  return key;
+}
+// After the line of "contents", which is among the first of the file.
+std::size_t sumPlace(const std::string& text) {
+  const std::size_t contents = text.substr(0, 400).find("\"contents\": ");
+  const std::size_t line = contents == std::string::npos ? contents : text.find('\n', contents);
+  return line == std::string::npos ? line : line + 1;
+}
+void addSum(std::string& text) {
+  const std::size_t at = sumPlace(text);
+  if (at == std::string::npos) return;
+  std::size_t from = text.rfind('\n', at - 2);
+  from = from == std::string::npos ? 0 : from + 1;
+  const std::size_t key = text.find('"', from);
+  text.insert(at, text.substr(from, key - from) + sumKey() + sumOf(text) + "\",\n");
+}
+enum class Kept { NoSum, AsSaved, Changed };
+Kept asSaved(const std::string& text) {
+  const std::size_t from = text.substr(0, 400).find(sumKey());
+  if (from == std::string::npos) return Kept::NoSum;
+  const std::size_t line = text.rfind('\n', from), end = text.find('\n', from);
+  if (line == std::string::npos || end == std::string::npos) return Kept::Changed;
+  const std::string said = text.substr(from + sumKey().size(), 16);
+  std::string rest = text.substr(0, line + 1);
+  rest.append(text, end + 1, std::string::npos);
+  return sumOf(rest) == said && end == from + sumKey().size() + 16 + 2 ? Kept::AsSaved : Kept::Changed;
+}
+
 Status saveDocument(const Document& document, const std::string& path, int backups, std::string* backupProblem, FileStamp* stamp) {
   // Whatever goes wrong before the last step, the file that is there stays, and nothing half-written beside it (NewFile).
   // Its name is this save's own: two windows saving one file wrote into the same "<path>.tmp".
@@ -2060,6 +2103,7 @@ Status saveDocument(const Document& document, const std::string& path, int backu
     if (const std::string why = notWritable(document); !why.empty()) return Status::failure(why);
     if (const Status s = file.ready(); !s) return s;
     text = serializeDocument(document);
+    addSum(text);
     if (const Status s = file.write(text); !s) return s;
     // On the disk before it takes the old file's place: a power cut must not leave the new name on an empty file.
     if (!flushToDisk(temp)) return file.failed(1);
@@ -2157,6 +2201,9 @@ Status loadDocument(Document& document, const std::string& path,
   std::error_code ec;
   const fs::path file = fs::u8path(path);
   if (fs::is_directory(file, ec)) return Status::failure("「" + path + "」はフォルダです");
+  if (fs::exists(file, ec))  // (a device, a pipe, no bytes, too many)
+    if (const std::string why = whyNotRead(path); !why.empty())
+      return Status::failure(why + (fs::exists(fs::u8path(backupPath(path, 1)), ec) ? "\n前に保存した版が残っています: " + backupPath(path, 1) + "（名前の終わりを .sbr にして写すと開けます）" : ""));
   std::ifstream in(file, std::ios::binary);
   if (!in)
     return Status::failure(fs::exists(file, ec) ? "「" + path + "」を開けません。ほかのアプリが使っているか、読む許可がありません"
@@ -2167,8 +2214,15 @@ Status loadDocument(Document& document, const std::string& path,
   if (const auto size = fs::file_size(file, ec); !ec && text.size() < size)  // a drive gone, a file of the cloud not here yet
     return Status::failure("「" + path + "」を終わりまで読めませんでした。ドライブやネットワークのつながりを確かめて、もう一度開きます");
   if (stamp) *stamp = stampOf(path, text);
-  const Status read = deserializeDocument(text, document, warnings, regenerate);
-  if (!read && fs::exists(fs::u8path(backupPath(path, 1)), ec))  // lane robust1: the way back
+  // Lane importfuzz1: as it was saved: opened. Changed since: a shape in it may end the program, so it is opened once where
+  // no work is open. A file from before the sum (an example, an older version's): the same, but with more patience.
+  const Kept kept = asSaved(text);
+  Status read = kept == Kept::AsSaved ? Status::success() : geom::apart::projectOpens(path, regenerate, kept == Kept::Changed);
+  if (read) read = deserializeDocument(text, document, warnings, regenerate);
+  if (read && kept == Kept::Changed && warnings)
+    warnings->insert(warnings->begin(), "このファイルは、保存した後に中身が変わっています（ディスクや転送で壊れたか、ほかの道具で書き直したか）。形や数が合っているか確かめてから使います"
+        + std::string(fs::exists(fs::u8path(backupPath(path, 1)), ec) ? "。前に保存した版が残っています: " + backupPath(path, 1) : ""));
+  if (!read && read.message() != geom::kCancelledMessage && fs::exists(fs::u8path(backupPath(path, 1)), ec))  // lane robust1: the way back
     return Status::failure(read.message() + "\n前に保存した版が残っています: " + backupPath(path, 1) + "（名前の終わりを .sbr にして写すと開けます）");
   return read;
 }

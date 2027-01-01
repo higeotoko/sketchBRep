@@ -1,4 +1,5 @@
 // docs/lanes/fixtures.md. See Fixtures.h.
+#include "sbr/InputGuard.h"  // lane importfuzz1
 #include "sbr/doc/Fixtures.h"
 
 #include <algorithm>
@@ -6,7 +7,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <sstream>
 #include <tuple>
@@ -131,6 +131,7 @@ std::vector<fs::path> fixtureFolders() {
 }
 struct Loaded {
   std::vector<FixtureFamily> families;
+  std::vector<std::string> unread;
   std::string folder;
 };
 const Loaded& loaded() {
@@ -145,11 +146,17 @@ const Loaded& loaded() {
       if (files.empty()) continue;
       std::sort(files.begin(), files.end());
       for (const fs::path& f : files) {
-        std::ifstream in(f, std::ios::binary);
-        std::stringstream text;
-        text << in.rdbuf();
-        const json j = json::parse(text.str(), nullptr, false);
-        if (j.is_object() && j.contains("family") && j.contains("kind")) out.families.push_back(parseFamily(j));
+        // Lane importfuzz1: one that cannot be read is said (fixtureCatalogUnread), and does not take the others with it.
+        bool read = false;
+        try {
+          const auto text = wholeJson(f.u8string());
+          const json j = text ? json::parse(*text, nullptr, false) : json();
+          read = !j.is_discarded() && text;
+          if (j.is_object() && j.contains("family") && j.contains("kind")) out.families.push_back(parseFamily(j));
+        } catch (const std::exception&) {
+          read = false;
+        }
+        if (!read) out.unread.push_back(f.filename().u8string());
       }
       // The screens' order: the kinds' order, then the files'.
       std::stable_sort(out.families.begin(), out.families.end(), [](const FixtureFamily& a, const FixtureFamily& b) {
@@ -270,6 +277,7 @@ std::string fixtureKindLabel(const std::string& kind) {
 }
 const std::vector<FixtureFamily>& fixtureCatalog() { return loaded().families; }
 std::string fixtureCatalogFolder() { return loaded().folder; }
+const std::vector<std::string>& fixtureCatalogUnread() { return loaded().unread; }
 
 const FixtureProduct* fixtureProduct(const std::string& id, const FixtureFamily** family) {
   for (const FixtureFamily& f : fixtureCatalog())
@@ -997,6 +1005,7 @@ json fixtureOne(const Document& document, const FixtureInfo& f, const std::vecto
 std::string fixtureCatalogJson(const std::string& kind, const std::string& product) {
   json out = json::object();
   out["folder"] = fixtureCatalogFolder();
+  if (!fixtureCatalogUnread().empty()) out["unread_files"] = fixtureCatalogUnread();
   if (fixtureCatalog().empty()) {
     out["problem"] = "衛生器具のカタログがありません（SketchBRep.exe と同じフォルダの fixtures フォルダ、又は SBR_FIXTURE_DIR）";
     return out.dump();

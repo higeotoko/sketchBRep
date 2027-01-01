@@ -97,6 +97,7 @@ bool sashHandConfirmed(const SashFamily& family, const SashProduct& product);
 const std::vector<SashFamily>& sashCatalog();
 // The folder read (empty: none).
 std::string sashCatalogFolder();
+const std::vector<std::string>& sashCatalogUnread();  // its files that could not be read (lane importfuzz1)
 const SashProduct* sashProduct(const std::string& id, const SashFamily** family = nullptr);
 
 // What the person chooses for one product.

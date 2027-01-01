@@ -1,3 +1,4 @@
+#include "sbr/InputGuard.h"  // lane importfuzz1
 #include "OpeningGrips.h"
 #include "ScreenInputs.h"
 #include "UndoStep.h"
@@ -116,6 +117,7 @@
 #include <cmath>
 #include <filesystem>
 #include <QImage>
+#include <QImageReader>
 
 #include <Standard_Version.hxx>
 #include <QFile>
@@ -284,6 +286,8 @@ struct MainWindow::CombinedHeightDraft {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   keepDialogsOnScreen();  // lane uxreview2
+  // Lane importfuzz1: as many points as the door lets in, four bytes each (Qt's own 256 MB stop short of a scanned A1 sheet).
+  QImageReader::setAllocationLimit(static_cast<int>(kMostPicturePoints * 4 / (1 << 20)) + 1);
   // docs/lanes/smallrules.md: the standard buttons in Japanese, once for the app (before any dialog is made).
   if (qApp && !qApp->property("sbrStandardButtonsJa").toBool()) {
     qApp->installTranslator(new StandardButtonsJa(qApp));
@@ -7323,16 +7327,32 @@ void MainWindow::editMaterialDialog(const std::string& id) {
   chooseMaterial(created.value());
 }
 
-bool MainWindow::setMaterialTexture(const std::string& id, const QString& path) {
-  QFile file(path);
-  if (!file.open(QIODevice::ReadOnly)) {
-    reportError(tr("画像を読み込めません: %1").arg(path));
-    return false;
+namespace {
+// Lane importfuzz1: a picture's file through the same door as the AI's commands (size, whole, number of points), then shown
+// once. Null, with `why`: it is not used.
+QImage wholePicture(const QString& path, std::string& bytes, QString& why) {
+  auto read = wholeFile(utf8(path));
+  if (!read) {
+    why = QString::fromStdString(read.error());
+    return {};
   }
-  const QByteArray bytes = file.readAll();
-  const QImage picture = QImage::fromData(bytes);
+  if (const PictureHead head = pictureHead(*read); !head.broken.empty()) {
+    why = QString::fromStdString(refusedFile(utf8(path), head.broken));
+    return {};
+  }
+  const QImage picture = QImage::fromData(reinterpret_cast<const uchar*>(read->data()), static_cast<int>(read->size()));
+  if (picture.isNull()) why = QString::fromStdString(refusedFile(utf8(path), "画像ではないか、中身が壊れています"));
+  bytes = std::move(read.value());
+  return picture;
+}
+}  // namespace
+
+bool MainWindow::setMaterialTexture(const std::string& id, const QString& path) {
+  std::string bytes;
+  QString why;
+  const QImage picture = wholePicture(path, bytes, why);
   if (picture.isNull()) {
-    reportError(tr("画像として読めません: %1").arg(QFileInfo(path).fileName()));
+    reportError(why);
     return false;
   }
   const doc::Material* current = modeler_.document().findMaterial(id);
@@ -7341,7 +7361,7 @@ bool MainWindow::setMaterialTexture(const std::string& id, const QString& path) 
   // Keep a size already set; a new texture starts 1 m wide, in proportion.
   const double width = current->texture ? current->texture->width : 1000.0;
   changed.texture = doc::MaterialTexture{
-      modeler_.addTextureImage(bytes.toStdString(), QFileInfo(path).fileName().toStdString()), width,
+      modeler_.addTextureImage(bytes, QFileInfo(path).fileName().toStdString()), width,
       width * picture.height() / std::max(1, picture.width()), current->texture && current->texture->colorize};
   return report(modeler_.editMaterial(changed));
 }
@@ -7583,8 +7603,10 @@ std::vector<MainWindow::Recoverable> MainWindow::findRecoverable() {
     Recoverable r{model.absoluteFilePath(), QString(), model.lastModified()};
     QFile meta(dir.filePath(base + QStringLiteral(".json")));
     if (meta.open(QIODevice::ReadOnly)) {
+      meta.close();
       try {
-        const nlohmann::json j = nlohmann::json::parse(meta.readAll().toStdString());
+        const auto note = wholeJson(utf8(meta.fileName()));
+        const nlohmann::json j = nlohmann::json::parse(note ? *note : std::string());
         r.originalPath = QString::fromStdString(j.value("original", std::string()));
         if (const auto seen = j.find("seen"); seen != j.end())
           r.seen = FileStamp{seen->value("size", std::uintmax_t{0}), seen->value("time", std::int64_t{0}), seen->value("hash", std::uint64_t{0})};
@@ -7817,19 +7839,15 @@ void MainWindow::showAutosaveDialog() {
 }
 
 bool MainWindow::importUnderlay(const QString& path) {
-  QFile file(path);
-  if (!file.open(QIODevice::ReadOnly)) {
-    reportError(tr("画像を開けませんでした: %1").arg(path));
-    return false;
-  }
-  const QByteArray bytes = file.readAll();
-  QImage picture;
-  if (!picture.loadFromData(bytes)) {
-    reportError(tr("画像として読めませんでした: %1").arg(path));
+  std::string bytes;
+  QString why;
+  const QImage picture = wholePicture(path, bytes, why);
+  if (picture.isNull()) {
+    reportError(why);
     return false;
   }
   if (active_) active_->cancel();
-  const auto id = modeler_.addImageUnderlay(bytes.toStdString(), utf8(QFileInfo(path).fileName()), picture.width(),
+  const auto id = modeler_.addImageUnderlay(bytes, utf8(QFileInfo(path).fileName()), picture.width(),
                                             picture.height(), geom::SketchPlane::ground(), 10000.0);
   if (!id) {
     reportError(QString::fromStdString(id.error()));
@@ -10354,7 +10372,8 @@ bool MainWindow::importDxfFile(const QString& path) {
 }
 
 void MainWindow::importStepFile(const QString& path) {
-  auto ids = modeler_.importStep(utf8(path));
+  std::string missing;
+  auto ids = modeler_.importStep(utf8(path), &missing);
   if (!ids) {
     reportError(QString::fromStdString(ids.error()));
     return;
@@ -10362,6 +10381,7 @@ void MainWindow::importStepFile(const QString& path) {
   setSelection(ids.value());
   viewport_->syncNow();
   viewport_->fitAll();
+  if (!missing.empty()) QMessageBox::warning(this, tr("STEP の取り込み"), QString::fromStdString(missing));  // lane importfuzz1
 }
 
 void MainWindow::exportIfcFile(const QString& path) {
@@ -10429,11 +10449,13 @@ bool MainWindow::exportStlFile(const QString& path, double linearDeflection) {
 
 bool MainWindow::importGeometryFile(const QString& path,GeometryFormat format) {
   const bool iges=format==GeometryFormat::Iges;
-  auto ids=iges?modeler_.importIges(utf8(path)):modeler_.importBrep(utf8(path));
+  std::string missing;
+  auto ids=iges?modeler_.importIges(utf8(path),&missing):modeler_.importBrep(utf8(path));
   if(!ids){reportError(QString::fromStdString(ids.error()));return false;}
   setSelection(*ids);viewport_->syncNow();viewport_->fitAll();
   setStatus(tr("%1から%2個のオブジェクトを読み込みました（形状のみ、mm）。")
       .arg(iges?QStringLiteral("IGES"):QStringLiteral("BREP")).arg(ids->size()));
+  if(!missing.empty())QMessageBox::warning(this,tr("IGES の取り込み"),QString::fromStdString(missing));  // lane importfuzz1
   return true;
 }
 

@@ -97,52 +97,23 @@ json setSectionDisplay(doc::Modeler& m, const json& a) {
 
 // A file's bytes; the path is UTF-8 (a Japanese folder on Windows too).
 std::string fileBytes(const std::string& path) {
-  std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
-  if (!in) throw ApiError("cannot read " + path);
-  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  auto bytes = wholeFile(path);
+  if (!bytes) throw ApiError(bytes.error());
+  return std::move(bytes.value());
 }
 
-// Width and height in pixels from the head of a PNG, JPEG, BMP or GIF file (the kinds the screen's import offers); {0, 0}: none.
-std::pair<int, int> imagePixels(const std::string& b) {
-  const auto at = [&](std::size_t i) { return i < b.size() ? static_cast<unsigned>(static_cast<unsigned char>(b[i])) : 0u; };
-  const auto big16 = [&](std::size_t i) { return static_cast<int>(at(i) << 8 | at(i + 1)); };
-  const auto big32 = [&](std::size_t i) { return static_cast<int>((at(i) & 0x7Fu) << 24 | at(i + 1) << 16 | at(i + 2) << 8 | at(i + 3)); };
-  const auto small16 = [&](std::size_t i) { return static_cast<int>(at(i) | at(i + 1) << 8); };
-  const auto small32 = [&](std::size_t i) { return static_cast<std::int32_t>(at(i) | at(i + 1) << 8 | at(i + 2) << 16 | at(i + 3) << 24); };
-  if (b.size() >= 24 && b.compare(0, 4, "\x89PNG") == 0 && b.compare(12, 4, "IHDR") == 0) return {big32(16), big32(20)};
-  if (b.size() >= 10 && b.compare(0, 4, "GIF8") == 0) return {small16(6), small16(8)};
-  if (b.size() >= 26 && b.compare(0, 2, "BM") == 0) {
-    if (small32(14) == 12) return {small16(18), small16(20)};
-    const std::int64_t height = small32(22);  // negative: stored from the top
-    return {small32(18), static_cast<int>(std::min<std::int64_t>(height < 0 ? -height : height, 0x7FFFFFFF))};
-  }
-  if (at(0) == 0xFF && at(1) == 0xD8) {
-    std::size_t i = 2;
-    while (i + 9 < b.size()) {
-      if (at(i) != 0xFF) return {0, 0};
-      const unsigned marker = at(i + 1);
-      if (marker == 0xFF) {  // fill byte
-        ++i;
-        continue;
-      }
-      if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD8)) {  // no length follows
-        i += 2;
-        continue;
-      }
-      if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) return {big16(i + 7), big16(i + 5)};
-      const int length = big16(i + 2);
-      if (marker == 0xD9 || marker == 0xDA || length < 2) return {0, 0};
-      i += 2 + static_cast<std::size_t>(length);
-    }
-  }
-  return {0, 0};
+// A picture's width and height in pixels (PNG, JPEG, BMP or GIF: the kinds the screen's import offers), when it is whole.
+std::pair<int, int> imagePixels(const std::string& bytes, const std::string& path) {
+  const PictureHead head = pictureHead(bytes);
+  if (!head.broken.empty()) throw ApiError(refusedFile(path, head.broken));
+  if (head.width <= 0 || head.height <= 0) throw ApiError("Not an image (PNG, JPEG, BMP or GIF): " + path);
+  return {head.width, head.height};
 }
 
 json addUnderlay(doc::Modeler& m, const json& a) {
   const std::string path = text(a, "path");
   const std::string bytes = fileBytes(path);
-  const auto [width, height] = imagePixels(bytes);
-  if (width <= 0 || height <= 0) throw ApiError("Not an image (PNG, JPEG, BMP or GIF): " + path);
+  const auto [width, height] = imagePixels(bytes, path);
   geom::SketchPlane plane = geom::SketchPlane::ground();
   if (a.contains("origin")) plane.origin = point(a, "origin");
   const double wide = numberOr(a, "width", 10000.0);  // the screen's first width

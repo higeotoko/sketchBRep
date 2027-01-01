@@ -538,3 +538,10 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 | `export_drawing_set` | 同じ番号の図面がフォルダにある | 別のフォルダか `prefix` にする（替える指定は無い） |
 
 人のいない実行（道具がアプリを起動して動かす時）は、環境変数 `SBR_UNATTENDED=1` で人に聞かない。その時は `discard: true` が決める（作業を残すのは同じ）。
+
+## 外のファイルを読む時の決まり（docs/lanes/importfuzz1.md）
+
+- 外のファイル（DXF・JWW・STEP・IGES・BREP・3DM・DAE、前の版か保存の後に変わった `.sbr`）は、別に動かした `sbr_cli --read-file` が読む。中で落ちても、答えは `「…」は読めません：…。開いているモデルはそのままです` で、モデルは前のまま。`sbr_cli` は本体・`sbr_mcp` と同じ場所に置く（環境変数 `SBR_READ_WORKER` で別の場所。空にすると使わない）。
+- 読めない物が混じっていた時：`import_step`・`import_iges` は `missing`（言葉）、`import_dxf`・`import_jww` は `report.omitted`、`import_3dm`・`import_dae` は `report.unsupported`、`open` は `warnings`。
+- `import_dxf`・`import_jww` で線が 10 万本を超えると、頼んでいなくても画層ごとに 1 つの物になり、`report.gathered_by_layer: true` が付く。
+- 1 行の命令は 64 MB まで、入れ子は 200 段まで、1 つの輪郭の点は 5,000 点まで（`create_curve` を除く）。

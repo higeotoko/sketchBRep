@@ -1,3 +1,4 @@
+#include "sbr/InputGuard.h"  // lane importfuzz1
 #include "AiBridge.h"
 #include "McpHttpServer.h"
 
@@ -84,6 +85,7 @@ void eachReplacing(nlohmann::json& request, const std::function<void(nlohmann::j
 }  // namespace
 
 std::string AiBridge::executeRemote(const std::string& requestJson) {
+  if (!jsonNestingWithin(requestJson, kMostCommandNesting)) return api_.execute(requestJson);  // (refused there, in words)
   const auto request = nlohmann::json::parse(requestJson, nullptr, false);
   if (api_.effectOf(requestJson) == api::CommandApi::Effect::ExternalIo || namesUiCommand(request))
     return nlohmann::json{{"ok", false},
@@ -174,6 +176,8 @@ std::string AiBridge::executeForPerson(const std::string& requestJson) {
 }
 
 std::string AiBridge::execute(const std::string& asSent) {
+  // Lane importfuzz1: what is looked at here goes down into the request as the API does, so it asks the same first.
+  if (!jsonNestingWithin(asSent, kMostCommandNesting)) return api_.execute(asSent);
   std::string requestJson = asSent;
   // Only requests that change the model (or files) interrupt what the user
   // is drawing; reads, preview and view changes leave the tool's state alone

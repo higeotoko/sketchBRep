@@ -36,6 +36,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/InputGuard.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/api/McpServer.h"
 #include "sbr/doc/Modeler.h"
@@ -278,7 +279,8 @@ int main(int argc, char** argv) {
   } kept;
   sbr::api::McpServer server(backend, headless ? "sketchbrep-headless" : "sketchbrep");
   std::string line;
-  while (std::getline(std::cin, line)) {
+  for (bool tooLong = false; sbr::lineWithin(std::cin, line, sbr::kMostRequestBytes, tooLong);) {
+    if (tooLong) answers << sbr::api::tooLongRequest() << "\n" << std::flush;
     if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
     if (const auto response = server.handle(line)) answers << *response << "\n" << std::flush;
   }

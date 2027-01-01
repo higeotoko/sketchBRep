@@ -1,4 +1,5 @@
 // docs/lanes/sash.md. See SashCatalog.h.
+#include "sbr/InputGuard.h"  // lane importfuzz1
 #include "sbr/doc/SashCatalog.h"
 
 #include <algorithm>
@@ -6,7 +7,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <future>
 #include <iterator>
 #include <limits>
@@ -253,6 +253,7 @@ std::vector<fs::path> sashFolders() {
 }
 struct Loaded {
   std::vector<SashFamily> families;
+  std::vector<std::string> unread;
   std::string folder;
 };
 const Loaded& loaded() {
@@ -268,13 +269,19 @@ const Loaded& loaded() {
       std::sort(files.begin(), files.end());
       // Lane sashmodel1: a hundred files, read side by side (0.7 s of opening a house, one after another); kept in the files' order.
       std::vector<std::optional<SashFamily>> read(files.size());
+      std::vector<char> broken(files.size(), 0);
       std::atomic<std::size_t> next{0};
       const auto work = [&] {
         for (std::size_t i = next++; i < files.size(); i = next++) {
-          std::ifstream in(files[i], std::ios::binary);
-          const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-          const json j = json::parse(text, nullptr, false);
-          if (j.is_object() && j.contains("family")) read[i] = parseFamily(j);
+          // Lane importfuzz1: one that cannot be read is said (sashCatalogUnread), and does not take the others with it.
+          try {
+            const auto text = wholeJson(files[i].u8string());
+            const json j = text ? json::parse(*text, nullptr, false) : json();
+            if (!text || j.is_discarded()) broken[i] = 1;
+            if (j.is_object() && j.contains("family")) read[i] = parseFamily(j);
+          } catch (const std::exception&) {
+            broken[i] = 1;
+          }
         }
       };
       std::vector<std::future<void>> others;
@@ -284,6 +291,8 @@ const Loaded& loaded() {
       for (auto& o : others) o.get();
       for (auto& f : read)
         if (f) out.families.push_back(std::move(*f));
+      for (std::size_t i = 0; i < files.size(); ++i)
+        if (broken[i]) out.unread.push_back(files[i].filename().u8string());
       out.folder = folder.u8string();
       break;
     }
@@ -295,6 +304,7 @@ const Loaded& loaded() {
 
 const std::vector<SashFamily>& sashCatalog() { return loaded().families; }
 std::string sashCatalogFolder() { return loaded().folder; }
+const std::vector<std::string>& sashCatalogUnread() { return loaded().unread; }
 
 const SashProduct* sashProduct(const std::string& id, const SashFamily** family) {
   for (const SashFamily& f : sashCatalog())
@@ -1002,6 +1012,7 @@ std::string sashCatalogJson(const std::string& family, const std::string& produc
     families.push_back(entry);
   }
   out["families"] = families;
+  if (!sashCatalogUnread().empty()) out["unread_files"] = sashCatalogUnread();
   out["library"] = sashCatalog().empty() ? std::string() : sashCatalog().front().library + " " + sashCatalog().front().libraryCommit;
   return out.dump();
 }

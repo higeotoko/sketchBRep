@@ -63,6 +63,7 @@ std::string fixtureKindLabel(const std::string& kind);
 // distribution), else the source tree's assets/fixtures. Empty when none has it (the screens say so).
 const std::vector<FixtureFamily>& fixtureCatalog();
 std::string fixtureCatalogFolder();
+const std::vector<std::string>& fixtureCatalogUnread();  // its files that could not be read (lane importfuzz1)
 const FixtureProduct* fixtureProduct(const std::string& id, const FixtureFamily** family = nullptr);
 std::vector<const FixtureProduct*> fixtureProductsOf(const std::string& kind);
 // The words that say where a product's values come from (「LIXIL リデア：ヨ-PU87A-7 …（2026-11）p170 …、2026-12-04 読み」).

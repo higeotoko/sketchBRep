@@ -20297,8 +20297,8 @@ Result<std::vector<ObjectId>> Modeler::importBrep(const std::string& path) {
   return addImported({{*shape,"BRep",std::nullopt,{}}},path,"Import BRep");
 }
 
-Result<std::vector<ObjectId>> Modeler::importIges(const std::string& path) {
-  auto parts=geom::readIges(path);
+Result<std::vector<ObjectId>> Modeler::importIges(const std::string& path, std::string* missing) {
+  auto parts=geom::readIges(path, missing);
   return parts ? addImported(*parts,path,"Import IGES") : Result<std::vector<ObjectId>>::failure(parts.error());
 }
 
@@ -20337,8 +20337,8 @@ Result<std::vector<ObjectId>> Modeler::importJww(const std::string& path, const 
   return addImported(*parts, path, "Import JWW");
 }
 
-Result<std::vector<ObjectId>> Modeler::importStep(const std::string& path) {
-  auto parts = geom::readStepParts(path);
+Result<std::vector<ObjectId>> Modeler::importStep(const std::string& path, std::string* missing) {
+  auto parts = geom::readStepParts(path, missing);
   if (!parts) return Result<std::vector<ObjectId>>::failure(parts.error());
   return addImported(parts.value(), path, "Import STEP");
 }
