@@ -114,6 +114,7 @@
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepAlgoAPI_Section.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -128,11 +129,13 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
+#include <gp.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Pln.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <Poly_Triangulation.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ListOfShape.hxx>
 #include <TopoDS.hxx>
@@ -3199,6 +3202,7 @@ draw::Table materialTableOf(const Document& document) {
   std::vector<std::pair<std::string, std::string>> order;
   int unclassified = 0;  // lane codereview3: said in the notes
   std::map<std::pair<std::string, std::string>, std::pair<std::string, int>> grouped;  // -> (role name, count)
+  std::map<std::pair<std::string, double>, double> boardAreas;  // lane handcheck3: (board, thickness) -> m2
   std::map<std::pair<std::string, std::string>, std::string> ownMaterial;  // lane roofparts1: 野地板・鼻隠し, given with the part
   for (const auto& row : report.at("rows")) {
     const std::string role = row.value("role", std::string());
@@ -3215,6 +3219,14 @@ draw::Table materialTableOf(const Document& document) {
     auto [it, fresh] = grouped.try_emplace(key, row.value("role_name", role), 0);
     if (fresh) order.push_back(key);
     it->second.second += row.value("count", 0);
+    if (role == "floor_sheathing" || role == "roof_sheathing" || role == "wall_panel") {  // lane handcheck3: its area beside its number
+      const auto figure = [&](const char* name) { return row.contains(name) && row.at(name).is_number() ? row.at(name).get<double>() : 0.0; };
+      const double area = row.contains("area_m2") && row.at("area_m2").is_number() ? figure("area_m2") : figure("width_mm") * figure("total_length_mm") / 1e6;
+      const std::string section = row.value("section", std::string()), thick = "厚";  // a 野地板's section is 「厚12」
+      const double depth = figure("depth_mm") > 0 ? figure("depth_mm") : section.rfind(thick, 0) == 0 ? std::atof(section.c_str() + thick.size()) : 0.0;
+      const std::pair<std::string, double> board{row.value("role_name", role), depth};
+      if (area > 0 && depth > 0) boardAreas[board] += area;
+    }
   }
   // In the order of the guide's roles (sill, floor girder ... rafter).
   // (as roles.json lists them; the parsed object would sort the keys)
@@ -3258,6 +3270,32 @@ draw::Table materialTableOf(const Document& document) {
     std::string sizes;
     for (const std::string& s : otherThickness) sizes += (sizes.empty() ? "" : "、") + s;
     t.notes.push_back("要確認：床下地合板の名前の厚さと、部材の厚さが違う物があります（" + sizes + "）。どちらの厚さにするか決めてください。");
+  }
+  // Lane handcheck3: a board is counted by the frame's pieces (a 野地板 by the roof's faces): the area tells how much there is of it.
+  if (!boardAreas.empty()) {
+    std::string areas;
+    bool roofBoards = false;
+    for (const auto& [board, area] : boardAreas) {
+      areas += (areas.empty() ? "" : "、") + board.first + " 厚 " + number(board.second, board.second == std::floor(board.second) ? 0 : 1) + "：" + number(area, 2) + " ㎡";
+      roofBoards |= board.first.find("野地板") != std::string::npos;
+    }
+    t.notes.push_back("板の面積（部材の寸法から。切り無駄・割増しは入っていない）：" + areas + "。" + (roofBoards ? "野地板の数は、屋根の面の数です（板の枚数ではない）。" : ""));
+  }
+  {  // Lane handcheck3: a storey's floor on 根太 whose boards the frame does not have (the second storey's) was missing here with no word.
+    std::set<std::string> joists, boards;
+    for (const Object& o : document.objects()) {
+      const std::string key = attribute(o, "frame_key");
+      if (key.rfind("floor/", 0) != 0 || key.size() < 8) continue;
+      const std::size_t end = key.find('/', 6);
+      if (end == std::string::npos) continue;
+      const std::string storey = key.substr(6, end - 6);
+      const auto under = [&](const char* part) { return key.compare(end + 1, std::string(part).size(), part) == 0; };
+      if (under("joists/")) joists.insert(storey);
+      if (under("cell/") && key.size() > 6 && key.compare(key.size() - 6, 6, "/board") == 0) boards.insert(storey);
+    }
+    for (const std::string& storey : joists)
+      if (!boards.count(storey))
+        t.notes.push_back("要確認：" + storey + " 階の根太の上の床下地の板は、架構に入っていません（この表・数量・図に無い）。板の種類・厚さを決めて、別に拾います。");
   }
   if (noBoards) t.notes.push_back("野地板の材料が未入力です（野地板か屋根を選び、属性の「屋根の部材」で入れます）。");
   for (const auto& off : construction::framesOffTheirRoofs(document)) t.notes.push_back("要確認：" + off.text);  // lane roofux1fix
@@ -9256,6 +9294,83 @@ bool tableHasContent(const draw::Table& table, int which) {
   return true;
 }
 
+// Lane handcheck3: the area of the section of `solid` by the plane through `at` with the normal `n`. Of flat faces with straight edges:
+// half the sum, over the section's sides, of their distance from a point times their length (the divergence theorem); any other shape by
+// cutting the plane with it. None when neither gives one.
+static std::optional<double> sectionArea(const TopoDS_Shape& solid, const gp_Pnt& at, const gp_Dir& n) {
+  double twice = 0.0;
+  bool straight = true;
+  for (TopExp_Explorer f(solid, TopAbs_FACE); f.More() && straight; f.Next()) {
+    const TopoDS_Face face = TopoDS::Face(f.Current());
+    const BRepAdaptor_Surface surface(face, false);
+    straight = surface.GetType() == GeomAbs_Plane;
+    if (!straight) break;
+    const gp_Dir axis = surface.Plane().Axis().Direction();
+    gp_Vec across = gp_Vec(face.Orientation() == TopAbs_REVERSED ? axis.Reversed() : axis);
+    // A face whose frame is left-handed has its axis' other side out.
+    if (!surface.Plane().Position().Direct()) across.Reverse();
+    across -= gp_Vec(n) * across.Dot(gp_Vec(n));
+    const bool parallel = across.Magnitude() < 1e-9;
+    if (!parallel) across.Normalize();
+    const gp_Vec along = gp_Vec(n).Crossed(across);
+    std::vector<std::pair<double, double>> crossings;  // along the cut, and its distance from `at`
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge edge = TopoDS::Edge(e.Current());
+      if (BRep_Tool::Degenerated(edge)) continue;
+      if (BRepAdaptor_Curve(edge).GetType() != GeomAbs_Line) {
+        straight = false;
+        break;
+      }
+      if (parallel) continue;
+      const gp_Vec a(at, BRep_Tool::Pnt(TopExp::FirstVertex(edge))), b(at, BRep_Tool::Pnt(TopExp::LastVertex(edge)));
+      const double da = a.Dot(gp_Vec(n)), db = b.Dot(gp_Vec(n));
+      if ((da >= 0) == (db >= 0)) continue;
+      const gp_Vec p = a + (b - a) * (da / (da - db));
+      crossings.emplace_back(p.Dot(along), p.Dot(across));
+    }
+    std::sort(crossings.begin(), crossings.end());
+    if (crossings.size() % 2 != 0) straight = false;
+    for (std::size_t k = 0; straight && k + 1 < crossings.size(); k += 2) twice += crossings[k].second * (crossings[k + 1].first - crossings[k].first);
+  }
+  if (straight) return twice / 2;
+  try {
+    Bnd_Box box = geom::exactBounds(solid);
+    if (box.IsVoid()) return std::nullopt;
+    const double reach = at.Distance(box.CornerMin()) + box.CornerMin().Distance(box.CornerMax());
+    const TopoDS_Shape plane = BRepBuilderAPI_MakeFace(gp_Pln(at, n), -reach, reach, -reach, reach);
+    TopTools_ListOfShape arguments, tools;
+    arguments.Append(plane), tools.Append(solid);
+    BRepAlgoAPI_Common common;
+    common.SetArguments(arguments), common.SetTools(tools);
+    common.SetNonDestructive(true);
+    common.Build();
+    if (!common.IsDone() || common.HasErrors()) return std::nullopt;
+    return geom::area(common.Shape());
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
+// Lane handcheck3: the area of each layer of a wall in the layer's own middle plane. At an outer corner the outer layers are longer than the
+// inner ones, and a roof cuts them lower; the volume over the thickness gave every layer the area in the middle of the wall. None when they
+// do not make up the wall's volume.
+static std::vector<double> wallLayerAreas(const Document& document, const Object& wall, const Modeler::LayerUsage& usage, const TopoDS_Shape& shape, double volume) {
+  const auto line = Modeler::wallReferenceLine(document, wall);
+  if (!line || line->first.Distance(line->second) < 1e-6) return {};
+  const gp_Dir left = gp::DZ().Crossed(gp_Dir(gp_Vec(line->first, line->second)));
+  std::vector<double> areas;
+  double across = usage.offset, total = 0.0;
+  const double way = usage.towardsLeft ? 1.0 : -1.0;
+  for (const auto& l : usage.layers) {
+    const auto area = sectionArea(shape, line->first.Translated(gp_Vec(left) * (across + way * l.thickness / 2)), left);
+    if (!area || *area < 0) return {};
+    areas.push_back(*area);
+    total += *area * l.thickness;
+    across += way * l.thickness;
+  }
+  return std::abs(total - volume) <= volume * 0.01 ? areas : std::vector<double>{};
+}
+
 LayerQuantities layerQuantities(const Document& document) {
   LayerQuantities out;
   std::map<std::tuple<int, std::string, long long>, std::size_t> at;  // (part order, name, thickness in 0.01 mm) -> row
@@ -9271,12 +9386,17 @@ LayerQuantities layerQuantities(const Document& document) {
     double thickness = 0.0;
     for (const auto& l : usage->layers) thickness += l.thickness;
     if (thickness <= 0.0) continue;
-    const double area = geom::volume(document.worldShape(o)) / thickness;
+    const TopoDS_Shape shape = document.worldShape(o);
+    const double bodyVolume = geom::volume(shape), bodyArea = bodyVolume / thickness;
+    const std::vector<double> own = usage->wall ? wallLayerAreas(document, o, *usage, shape, bodyVolume) : std::vector<double>{};  // lane handcheck3
     const auto written = writtenLayers(document, o);  // lane panelfix2: the area by the body's own layers, the 野地板 as the frame has it
     const int order = kind == "wall" ? 0 : kind == "slab" ? 1 : 2;
     const std::string part = kind == "wall" ? "壁" : kind == "slab" ? "床" : "屋根";
     std::set<std::size_t> counted;
+    std::size_t nth = 0;
     for (const auto& l : written ? written->layers : usage->layers) {
+      const double area = nth < own.size() ? own[nth] : bodyArea;
+      ++nth;
       const auto key = std::make_tuple(order, l.name, std::llround(l.thickness * 100));
       auto found = at.find(key);
       if (found == at.end()) {
@@ -9320,14 +9440,16 @@ LayerQuantities layerQuantities(const Document& document) {
     auto rank = [](const std::string& p) { return p == "壁" ? 0 : p == "床" ? 1 : 2; };
     return rank(a.part) < rank(b.part);
   });
-  out.notes.push_back("面積は、部材の体積を厚さで割った値（開口の分は引いてある。屋根は勾配なりの面積）。体積は、その面積に層の厚さを掛けた値。");
+  // Lane handcheck3: how they are counted, where it is not how 公共建築数量積算基準（令和5年改定）第5編第2章 counts (an opening of 0.5 m2 or
+  // less left in, a room's wall up to its ceiling): https://www.mlit.go.jp/common/001178206.pdf
+  out.notes.push_back("壁の面積は、層ごとに、その層の厚さの中央の面で測った値（外の角では外側の層ほど長い）。床・屋根は体積÷厚さ（屋根は勾配なり）。体積は、面積×層の厚さ。");
+  out.notes.push_back("数え方：開口は、小さい物（0.5 ㎡ 以下）も全部引く。壁は壁の高さいっぱい（天井の裏・床の厚さの所も）で、天井までの仕上げの面積ではない。重ね・割付・ロスは入っていない概算。");
   // Lane roofux1fix: a frame's 野地板 (inputs.roof_parts) and the roof's 野地板 layer are one thing, in this table and in the take-off.
   if (std::any_of(out.rows.begin(), out.rows.end(), [](const LayerQuantityRow& r) { return r.part == "屋根" && r.name.find("野地板") != std::string::npos; }) &&
       std::any_of(document.objects().begin(), document.objects().end(),
                   [](const Object& o) { return attribute(o, "kind") == "roof_sheathing" && !attribute(o, "frame_key").empty(); }))
     out.notes.push_back("屋根の「野地板」の行は、木材の拾い出しの「野地板」（架構の部材）と同じ板。両方を足さない（どちらか 1 つで数える）。");
   if (std::string differs = roofBoardNote(document); !differs.empty()) out.notes.push_back(std::move(differs));  // lane panelfix2
-  out.notes.push_back("壁の角で、外側の層が内側の層より長い分（入隅・出隅の差）は見ていない。概算として使います（ロス・割付は入っていない）。");
   out.notes.push_back("同じ部材に同じ層が 2 枚ある時（石膏ボード両面など）は、面積を 2 回数え、部材の数は 1 つ。");
   if (out.withoutLayers > 0)
     out.notes.push_back("層の無い壁・床・屋根（仕様・種類の層が無い、または厚さを変えて層の合計と合わない物）" + std::to_string(out.withoutLayers) + " 個は入っていない。");
@@ -13454,7 +13576,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         std::none_of(planned.begin(), planned.end(), [&](const Planned& q) { return q.name == kAllMarks; })) {
       draw::Table all;
       all.title = kAllMarks;
-      all.notes.push_back("伏図・軸組図に符号を書いた材だけの表（図に描かない面材・材は入らない）。本数は建物全体の同じ符号の材の数。全部の数量は木拾い表・使用構造材料一覧表。");
+      all.notes.push_back("伏図・軸組図に符号を書いた材だけの表（図に描かない面材・材は入らない）。本数は建物全体の同じ符号の材の数。全部の数は使用構造材料一覧表。");
       Planned marks{kAllMarks, std::nullopt, all, {}};
       // Lane submitset: kept only when every drawing whose marks it holds is.
       marks.keepOnly = true;
