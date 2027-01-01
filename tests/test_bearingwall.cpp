@@ -15,6 +15,7 @@
 #include "sbr/doc/IfcExport.h"
 #include "sbr/BearingWall.h"
 #include "sbr/ConstructionCheck.h"
+#include "sbr/ConstructionWall.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 
@@ -331,15 +332,29 @@ TEST_F(BearingWall, PutInWhereShortTheWallQuantityIsMet) {
 // wall quantity and 四分割 pass in both directions; short of either, or not asked for, it stays as the person left it.
 TEST_F(BearingWall, TheStoreyIsMarkedCompleteWhenItsWallsAreEnough) {
   house(20, 10);
-  const json given = json::parse(m.document().settings().wallCalculation);
-  // both storeys still being put in; the first storey's Y needs wind_y x 0.5 m (it has 1.82 m twice)
+  json given = json::parse(m.document().settings().wallCalculation);
+  // Lane oneanswer1: the 見付面積 the model's own (one left behind is 要確認, and nothing is marked by it), and walls so strong
+  // (a table of the test's own) that the first storey's Y is 3 m short with the west wall alone.
+  const json own = ok("structure_assist").at("suggested_wall_floors");
+  const double windX = own.at(0).at("wind_x_m2"), windOwn = own.at(0).at("wind_y_m2");
+  json t = json::parse(construction::wallTables());
+  t["version"] = "oneanswer1-test-v1", t["normative"] = "user", t["source"]["name"] = "計算テストの独自表（実の資料ではない）";
+  t["entries"]["strong"] = {{"name", "壁（計算テスト）"}, {"ratio", 7.0}, {"brace", false}, {"conditions", "計算テスト"}};
+  t["entries"]["side"] = {{"name", "壁（計算テスト）"}, {"ratio", (windOwn * 0.5 - 3) / (2 * M / 1000)}, {"brace", false}, {"conditions", "計算テスト"}};
+  given["table_snapshot"] = t;
+  for (json& w : given["walls"]) {
+    const bool side = w.at("id") == "c" || w.at("id") == "d";
+    w["spec"] = side ? "side" : "strong";
+    if (w.at("id") == "c") w["end"] = {0, 2 * M};
+    if (w.at("id") == "d") w["start"] = {6 * M, 2 * M};
+  }
+  // both storeys still being put in; the first storey's Y needs wind_y x 0.5 m
   const auto inputs = [&](double windY, bool eastWall) {
     json in = given;
-    in["wind_coefficient_cm_m2"] = 10;
     for (auto& f : in.at("floors")) {
       f["walls_complete"] = false;
-      f["wind_x_m2"] = 25;  // (areas no smaller than the model's want: lane oneanswer1)
-      f["wind_y_m2"] = windY * 5;
+      f["wind_x_m2"] = windX;
+      f["wind_y_m2"] = windY;
     }
     if (!eastWall) {
       json kept = json::array();
@@ -358,7 +373,7 @@ TEST_F(BearingWall, TheStoreyIsMarkedCompleteWhenItsWallsAreEnough) {
   };
   json args = {{"wall", interior}, {"from", "X4/Y1"}, {"to", "X4/Y2"}, {"kind", "brace_cross_45x90"}, {"verified", true}};
 
-  inputs(12, true);
+  inputs(windOwn, true);
   json r = add(args);  // not asked for: as before
   ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
   EXPECT_FALSE(r.contains("walls_complete"));
@@ -387,7 +402,7 @@ TEST_F(BearingWall, TheStoreyIsMarkedCompleteWhenItsWallsAreEnough) {
   ok("undo");
   EXPECT_FALSE(complete("1"));
 
-  inputs(30, true);  // 15 m needed: still short
+  inputs(windOwn * 2.5, true);  // still short
   r = add(args);
   ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
   EXPECT_TRUE(r.at("walls_complete").at("marked").empty());
@@ -396,7 +411,7 @@ TEST_F(BearingWall, TheStoreyIsMarkedCompleteWhenItsWallsAreEnough) {
   ok("undo");
 
   // Lane trialwalk1: with no 入力根拠 nothing is worked out: told what is lacking, not left without a word.
-  inputs(12, true);
+  inputs(windOwn, true);
   json unfounded = json::parse(m.document().settings().wallCalculation);
   unfounded["input_basis"] = "";
   ok("set_wall_calculation", {{"inputs", unfounded}});
@@ -410,7 +425,7 @@ TEST_F(BearingWall, TheStoreyIsMarkedCompleteWhenItsWallsAreEnough) {
   EXPECT_FALSE(complete("1"));
   ok("undo");
 
-  inputs(8, false);  // long enough, but nothing on the east side
+  inputs(windOwn, false);  // long enough, but nothing on the east side
   r = add(args);
   ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
   EXPECT_TRUE(r.at("walls_complete").at("marked").empty());
