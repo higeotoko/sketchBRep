@@ -363,6 +363,8 @@ jobs:
         shell: pwsh
         env:
           GALLIUM_DRIVER: llvmpipe
+          # Without it Qt Test on Windows tells its results to a debugger only, and the log says "Failed" with no reason.
+          QT_FORCE_STDERR_LOGGING: "1"
         run: |
           # Next to each GUI test program: loaded before the system's OpenGL.
           Copy-Item gl\*.dll build\tests
