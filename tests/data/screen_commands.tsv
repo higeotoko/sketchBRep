@@ -803,6 +803,7 @@ OverlayPanel.cpp	columns	目安 | 区分 | 名前 | 必要÷存在 | 内容	over
 PanelFrameRows.cpp	field	%1（要る %2） | ―	check_frame
 PanelFrameRows.cpp	button	壁から架構を作り直す	frame_from_walls, generate_frame
 PanelFrameRows.cpp	button	今の屋根で架構を作り直す	generate_frame
+PanelFrameRows.cpp	button	断面を変える...	set_frame_member_sections
 PanelFrameRows.cpp	button	耐力壁を外す	remove_bearing_wall
 PanelFrameRows.cpp	button	要る接合方法にそろえる（%1 か所）	set_column_joints
 PanelFrameRows.cpp	button	耐力壁 %1 を外す | id	remove_bearing_wall
@@ -1597,3 +1598,5 @@ MainWindow.h	tool	Exterior	set_exterior_works
 WoodJointsPage.cpp	field	（mm）	set_wood_joints, wood_joints
 WoodJointsPage.cpp	field	根拠	set_wood_joints, wood_joints
 SiteInputDialogs.cpp	button	〔same->words〕	set_site_height_conditions, set_site_zone
+VicinityAsk.cpp	button	地図を取る	画面だけ：敷地の場所を外へ出してよいかは、画面の人だけが答える（AI は答えられない）
+VicinityAsk.cpp	button	取らない	画面だけ：敷地の場所を外へ出してよいかは、画面の人だけが答える（AI は答えられない）

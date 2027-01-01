@@ -225,6 +225,65 @@ TEST_F(Fix2, ASetIsAppliedWithTheFrameMadeAgainOnce) {
   EXPECT_EQ(row("1", "Y").at("status"), "pass");
 }
 
+// Lane blankwalk6: no free bay left in the direction and the storey still short: the 片筋かい there made たすき掛け in their own bays, the
+// fewest that do; applied, the walls stand where they stood and the row passes; one undo.
+TEST_F(Fix2, WithNoFreeBayLeftTheBracesAreMadeCross) {
+  house(45, 15);
+  const auto setNeed = [&](double weight) {
+    json in = json::parse(m.document().settings().wallCalculation);
+    in["floors"][0]["weight_kn"] = weight;
+    ok("set_wall_calculation", {{"inputs", in}});
+  };
+  setNeed(4000);
+  std::set<std::string> refused;
+  for (int i = 0; i < 20; ++i) {  // every free bay of 1階 Y taken
+    json first;
+    const json p = ok("propose_structure_fixes", {{"kinds", {"brace_45x90"}}, {"max_per_ng", 30}});
+    for (const auto& q : p.at("proposals"))
+      if (first.is_null() && q.at("kind") == "bearing_wall" && q.value("storey", 0) == 1 && q.value("direction", std::string()) == "Y" &&
+          !refused.count(q.at("command").at("args").dump()))
+        first = q.at("command").at("args");
+    if (first.is_null()) break;
+    const std::string key = first.dump();
+    first["on_modified"] = "preserve";
+    if (add(first).value("preview", true)) refused.insert(key);
+  }
+  modelWind();
+  {  // (modelWind gave every wall the test's own kind: these are braces)
+    json in = json::parse(m.document().settings().wallCalculation);
+    for (json& w : in["walls"])
+      if (w.contains("bearing_wall")) w["spec"] = "brace_45x90";
+    ok("set_wall_calculation", {{"inputs", in}});
+  }
+  const double have = row("1", "Y").at("existing_m");
+  const auto walls = [&] {
+    const json in = json::parse(m.document().settings().wallCalculation);
+    std::pair<int, int> n;  // all of 1階 Y, those crossed
+    for (const auto& w : in.at("walls"))
+      if (w.at("floor") == "1" && w.at("direction") == "Y") ++n.first, n.second += w.at("spec") == "brace_cross_45x90";
+    return n;
+  };
+  const auto was = walls();
+  // the need over what stands and what the bays told as free (but refused when tried) could bring
+  setNeed(4000);
+  setNeed(4000 * (have + 1.82 * static_cast<double>(refused.size()) + 1.0) / row("1", "Y").at("required_m").get<double>());
+  ASSERT_EQ(row("1", "Y").at("status"), "fail") << row("1", "Y").dump();
+  const json p = ok("propose_structure_fixes", {{"kinds", {"brace_45x90"}}});
+  json stronger;
+  for (const auto& q : p.at("proposals"))
+    if (q.at("kind") == "stronger" && q.at("direction") == "Y") stronger = q;
+  ASSERT_FALSE(stronger.is_null()) << p.dump().substr(0, 3000);
+  EXPECT_EQ(stronger.at("effect").at("row").at("status_after"), "pass");
+  const auto revision = m.history().revision();
+  const json done = ok("apply_structure_fixes", {{"ids", {stronger.at("id")}}});
+  EXPECT_EQ(m.history().revision(), revision + 1);
+  EXPECT_EQ(row("1", "Y").at("status"), "pass") << done.dump().substr(0, 1500);
+  EXPECT_EQ(walls().first, was.first);
+  EXPECT_GT(walls().second, was.second);
+  ok("undo");
+  EXPECT_EQ(walls(), was);
+}
+
 // The N value against the 金物 put: none given anywhere is one not-evaluated row naming the input; a lower one fails and
 // gets a proposal to raise it to the method needed; applied, the fail is gone. Kept in the file.
 TEST_F(Fix2, TheMetalPutAtAColumnEndIsCheckedAgainstTheNValue) {

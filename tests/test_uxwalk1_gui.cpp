@@ -1051,14 +1051,16 @@ class GuiUxWalk1 : public QObject {
     empty.button->click();
     QTRY_VERIFY(places);
     QCOMPARE(w.selection().size(), std::size_t(4));
-    // With one in, the row no longer says there is none: the way on is the tick in the quantity's window.
+    // With one in, the row no longer says there is none: the way on is the loads the needed length comes from, none told yet (lane
+    // blankwalk6; the tick in the quantity's window alone gave no result), and then the tick.
     const json one = run(w, "add_bearing_wall", {{"from", "X1/Y1"}, {"to", "X2/Y1"}, {"kind", "brace_45x90"}, {"verified", true}, {"preview", true}});
     QVERIFY2(one.value("status", std::string()) == "ok", one.dump().c_str());
     run(w, "add_bearing_wall", {{"from", "X1/Y1"}, {"to", "X2/Y1"}, {"kind", "brace_45x90"}, {"verified", true}, {"preview", false}, {"expected_revision", one.at("revision")}});
     const Row in = workflowRow(w, 7, "1階 X 方向の壁量");
     QVERIFY(in.item);
     QVERIFY2(!in.details->text().contains(s8("耐力壁がまだありません")), qPrintable(in.details->text()));
-    QVERIFY2(in.button->text().contains(s8("壁量を開く")), qPrintable(in.button->text()));
+    QVERIFY2(in.button->text().contains(s8("荷重を入れる")), qPrintable(in.button->text()));
+    QVERIFY2(in.details->text().contains(s8("壁入力完了")), qPrintable(in.details->text()));
   }
 
   // The wall quantity's window: it fits a laptop's screen, has the model's height, and no key names in its words.

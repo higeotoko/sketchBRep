@@ -1691,6 +1691,9 @@ void MainWindow::buildUi() {
     QTimer::singleShot(0, this, [this, args] { putBearingWall(args.toStdString()); });
   });
   // Lane gui2 (docs/453 §2.3): 耐力壁を外す from the properties panel (a member made for it, or the wall it is on).
+  connect(panel_, &PropertiesPanel::frameMemberSectionRequested, this, [this] {  // lane blankwalk6
+    QTimer::singleShot(0, this, [this] { changeFrameMemberSections(selection_); });
+  });
   connect(panel_, &PropertiesPanel::bearingWallRemoveRequested, this, [this](const QString& id) {
     QTimer::singleShot(0, this, [this, id] { removeBearingWall(id.toStdString()); });
   });
@@ -2158,6 +2161,10 @@ void MainWindow::buildMenus() {
                       setStatus(tr("申請書の案を %1 個確定しました（Ctrl+Z で戻せます）").arg(items.size()));
                       refreshPanels();
                       return true;
+                    },
+                    [this](QWidget* over) {  // lane base522: the map's tiles, asked once for the file
+                      const auto map = doc::vicinityMapOf(modeler_.document());
+                      return map && askForMapTiles(*map, true, over);
                     });
   })->setObjectName(QStringLiteral("permitWordForms"));
   site->addAction(tr("提出図書を照合..."), this, &MainWindow::showPermitSubmission)  // docs/391: the region's forms
@@ -4147,7 +4154,7 @@ void MainWindow::setAiAccess(bool enabled) {
 }
 
 namespace {
-doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage);
+doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage, bool mayFetch);
 
 // docs/252: a window's picture with the 3D view in it (the view is drawn by OpenGL, which a widget's
 // grab leaves black): the view's own picture laid over its place.
@@ -4276,7 +4283,8 @@ void MainWindow::buildAiBridge() {
   handlers["render_drawing_set"] = [this](const std::string& args) {
     const json a = args.empty() ? json::object() : json::parse(args);
     QString tilesMessage;
-    doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), a.value("tables_with_plan", false), &tilesMessage);
+    doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), a.value("tables_with_plan", false), &tilesMessage,
+                                                 mapTilesAnswer().value_or(false));
     if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence() && combinedHeightDraft_->evidence)
       spec.heightEvidence = &*combinedHeightDraft_->evidence;
     if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence()) {
@@ -4914,6 +4922,7 @@ void MainWindow::buildAiBridge() {
         throw std::runtime_error("'transfer_areas' は新築 1 棟の時だけです（set_project_outline の items の work_kind が new の時）");
       options.includeSitePlan = options.summary && a.value("site_plan", true);
       options.includeVicinityMap = options.summary && a.value("vicinity_map", false);
+      options.fetchMap = mapTilesAnswer().value_or(false);
       const PermitFormDraft draft = buildPermitForm(modeler_.document(), options);
       bytes = draft.docx;
       if (options.summary) {
@@ -7730,6 +7739,7 @@ void MainWindow::afterAiFiles() {
   // Lane persona1b (K-20): opened by the AI, the window says which file it is (it stayed 「無題」); saved by it, too.
   // The mark of changes, too: saved by the AI to the same file, the star stayed.
   currentPath_ = own;
+  if (replaced) untitledTiles_.reset();  // lane base522: another model: its own question
   updateTitle();
   if (!replaced && modeler_.history().isClean()) clearRecovery();  // saved to its file
 }
@@ -8536,8 +8546,8 @@ bool MainWindow::matchOpeningType(const doc::ObjectId& host, int index) {
 
 namespace {
 // The drawing set's settings as the File menu uses them; docs/233: the vicinity map's picture from
-// 国土地理院's tiles (cache, else fetched).
-doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage) {
+// 国土地理院's tiles (cache, else fetched when the person said yes: lane base522).
+doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage, bool mayFetch) {
   doc::DrawingSetSpec spec;
   spec.tablesWithPlan = tablesWithPlan;
   // docs/378: the paper chosen in ファイル › 図面一式... › 紙と縮尺 (A3, the permit set's, unless the person chose another).
@@ -8545,7 +8555,7 @@ doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tables
   spec.title.project = drawingProjectName(document);  // lane mcpaudit2: the project's own before the one typed last
   spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
   spec.title.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")).toStdString();
-  if (const auto map = doc::vicinityMapOf(document)) spec.vicinity = fetchVicinityPicture(*map, tilesMessage);
+  if (const auto map = doc::vicinityMapOf(document)) spec.vicinity = fetchVicinityPicture(*map, tilesMessage, mayFetch);
   // Lane perfdrawings: the app's one cache: what F6 made is what is written, and written again while nothing changed.
   spec.cache = doc::sharedDrawingSetCache();
   spec.purpose = doc::drawingChoices(document).drawingSetPurpose;  // lane submitset (F-20): the project's choice
@@ -8585,11 +8595,13 @@ void MainWindow::showPermitSubmission() {
 
 int MainWindow::saveDrawingSet(const QString& path, bool tablesWithPlan, bool combineViews) {
   QString tilesMessage;
-  if (doc::vicinityMapOf(modeler_.document())) {
+  const auto map = doc::vicinityMapOf(modeler_.document());
+  const bool fetch = map && askForMapTiles(*map, false);
+  if (fetch) {
     setTransientStatus(tr("付近見取図の地図タイルを国土地理院から取っています..."), 20000);  // lane persona1b (U-13)
     QApplication::processEvents();
   }
-  doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), tablesWithPlan, &tilesMessage);
+  doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), tablesWithPlan, &tilesMessage, fetch);
   spec.combineViews = combineViews;
   if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence() && combinedHeightDraft_->evidence)
     spec.heightEvidence = &*combinedHeightDraft_->evidence;
@@ -9951,6 +9963,7 @@ void MainWindow::newDocument() {
   sources_->clear();
   combinedHeightDraft_.reset();
   currentPath_.clear();
+  untitledTiles_.reset();
   clearRecovery();
   setSelection({});
   viewport_->setStandardView(Viewport::StandardView::Iso);
@@ -10159,7 +10172,9 @@ bool MainWindow::saveFile(const QString& path) {
     QMessageBox::critical(this, tr("保存エラー"), QString::fromStdString(s.message()));
     return false;
   }
+  const auto tiles = currentPath_.isEmpty() ? untitledTiles_ : std::nullopt;  // lane base522: answered before it had a file
   currentPath_ = path;
+  if (tiles) keepMapTilesAnswer(*tiles), untitledTiles_.reset();
   rememberRecentFile(path);
   updateTitle();
   clearRecovery();  // the work is in its file now
@@ -11531,6 +11546,7 @@ void MainWindow::showPermitWorkflow() {
         rightColumn_->showAttributes();
         stagesBehind_ = true;
         break;
+      case Action::InteriorSill: showTimberFrameDialog(QStringLiteral("timberInteriorSills")); break;  // lane blankwalk6
       case Action::ColumnSize: showTimberFrameDialog(QStringLiteral("timberColumnSection")); break;  // lane blankwalk1
       case Action::ApplyDaylightFactors: {  // docs/205
         const auto given = doc::applyDaylightFactors(modeler_, {});
@@ -13825,8 +13841,8 @@ void MainWindow::showVicinityMapDialog() {
   dialog.setObjectName(QStringLiteral("vicinityMapDialog"));
   dialog.setWindowTitle(tr("付近見取図の位置"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* note = new QLabel(tr("図面一式を書き出す時に、この位置の国土地理院の地図タイル（地理院タイル）を取って付近見取図にします。"
-                             "敷地の位置が国土地理院のサーバーに送られます。取ったタイルはこの PC に残します。\n"
+  auto* note = new QLabel(tr("図面一式を作る時に、この位置の国土地理院の地図タイル（地理院タイル）を取って付近見取図にします。"
+                             "敷地の位置が国土地理院のサーバーに送られるので、取りに行く前に 1 回聞きます。取ったタイルはこの PC に残します。\n"
                              "標準地図・淡色地図は基本測量成果です。図面として使う時の申請の要否は、国土地理院「地図の利用手続」で確かめます。"));
   note->setWordWrap(true);
   layout->addWidget(note);
@@ -13880,7 +13896,7 @@ void MainWindow::showVicinityMapDialog() {
   }
   auto* look = new QPushButton(tr("地図を見る"));
   look->setObjectName(QStringLiteral("vicinityLook"));
-  look->setToolTip(tr("この位置の地図タイルを出します（この PC に無ければ国土地理院から取ります。敷地の位置が送られます）"));
+  look->setToolTip(tr("この位置の地図タイルを出します（この PC に無ければ国土地理院から取ります。敷地の位置が送られるので、先に聞きます）"));
   auto* lookMessage = new QLabel;
   lookMessage->setObjectName(QStringLiteral("vicinityLookMessage"));
   lookMessage->setWordWrap(true);
@@ -13901,8 +13917,9 @@ void MainWindow::showVicinityMapDialog() {
     map.zoom = zoom->value();
     map.layer = layer->currentData().toString().toStdString();
     QString message;
+    const bool fetch = askForMapTiles(map, true, &dialog);
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto picture = fetchVicinityPicture(map, &message);
+    const auto picture = fetchVicinityPicture(map, &message, fetch);
     QApplication::restoreOverrideCursor();
     preview->setPicture(picture, doc::vicinitySiteOutline(modeler_.document()));
     preview->setMove(moveEast->value(), moveNorth->value());
@@ -13974,7 +13991,7 @@ void MainWindow::showVicinityMapDialog() {
     if (report(modeler_.setVicinityMap(at.lat, at.lon, zoom->value(), layer->currentData().toString().toStdString(), given)))
       setStatus(move ? tr("敷地を地図に合わせて、付近見取図の位置を北緯 %1・東経 %2 にしました（Ctrl+Z で戻せます）")
                            .arg(at.lat, 0, 'f', 6).arg(at.lon, 0, 'f', 6)
-                     : tr("付近見取図の位置を決めました。図面一式を書き出す時に地図を取ります（Ctrl+Z で戻せます）"));
+                     : tr("付近見取図の位置を決めました。図面一式を作る時に、聞いてから地図を取ります（Ctrl+Z で戻せます）"));
   }
   refreshPanels();
 }
@@ -14577,11 +14594,13 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
 void MainWindow::showSheetLayoutDialog(int arrangement) {  // lane f6 (docs/428 F6); lane drawhub: 図面一式
   noteActivity(QStringLiteral("sheet layout dialog"));
   QString tilesMessage;
-  if (doc::vicinityMapOf(modeler_.document())) {
+  const auto map = doc::vicinityMapOf(modeler_.document());
+  const bool fetch = map && askForMapTiles(*map, false);
+  if (fetch) {
     setTransientStatus(tr("付近見取図の地図タイルを国土地理院から取っています..."), 20000);  // lane persona1b (U-13)
     QApplication::processEvents();
   }
-  doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), false, &tilesMessage);
+  doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), false, &tilesMessage, fetch);
   // Lane drawhub: what is written from here is what saveDrawingSet writes (the height study's evidence too).
   if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence() && combinedHeightDraft_->evidence)
     spec.heightEvidence = &*combinedHeightDraft_->evidence;

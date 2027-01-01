@@ -4816,6 +4816,26 @@ void PropertiesPanel::addRoomsFinishRows(const doc::Modeler& modeler, const std:
                                                      {tr("ロ：天井裏等の下地材を F☆☆☆ 以上"), QStringLiteral("f3star")}});
   choice(tr("能力の確かめ方"), "vent_capacity", {{tr("全圧力損失を考慮した計算"), QStringLiteral("calculated")},
                                                  {tr("明らかな場合（ただし書き）"), QStringLiteral("obvious")}});
+  {  // Lane blankwalk6: the 根拠 of it, asked for with the above (one room had the line, several had not)
+    std::vector<QString> now;
+    for (const doc::ObjectId& id : ids) {
+      const doc::Object* o = modeler.document().find(id);
+      const auto it = o->attributes.find("room_daylight");
+      const auto j = it == o->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
+      now.push_back(j.is_object() ? QString::fromStdString(j.value("vent_capacity_basis", std::string())) : QString());
+    }
+    const bool alike = std::all_of(now.begin(), now.end(), [&](const QString& v) { return v == now.front(); });
+    auto* basis = new QLineEdit(alike ? now.front() : QString());
+    basis->setObjectName(QStringLiteral("rooms_vent_capacity_basis"));
+    basis->setMaxLength(200);
+    basis->setPlaceholderText(alike ? tr("例：機器の静圧－風量の資料と、ダクトの圧力損失の計算書") : tr("（室ごとに違う。入れると全部同じに）"));
+    basis->setToolTip(tr("計算なら使った資料（機器の静圧－風量、解説書など）。明らかな場合なら、その理由（例：ダクトの無い壁付けの換気扇）。選んだ %1 室に同じ字が入ります").arg(ids.size()));
+    basis->setEnabled(!locked);
+    connect(basis, &QLineEdit::editingFinished, this, [this, ids, basis, before = basis->text()] {
+      if (basis->text().trimmed() != before) emit roomsVentilationEdited(ids, QStringLiteral("vent_capacity_basis"), basis->text().trimmed());
+    });
+    form_->addRow(tr("能力の根拠"), basis);
+  }
 }
 
 void PropertiesPanel::addAlarmExemptionRows(const doc::Modeler& modeler, const doc::Object& o) {

@@ -1017,7 +1017,8 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
     if (check.mechanicalState != "参考値内" && check.mechanicalState != "対象外") add(mechanicalTargets, room.id), mechanicalNeed += check.mechanicalRequiredM3h;
     QString name = QString::fromStdString(room.name);
     if (!room.level.empty()) name = QString::fromStdString(room.level) + QStringLiteral("　") + name;
-    const bool incomplete = !room.counted || !room.innerKnown || room.use.empty() || room.ceilingHeight <= 0;
+    // Lane blankwalk6: a room named 吹抜け has its use in its name.
+    const bool incomplete = !room.counted || !room.innerKnown || (room.use.empty() && !doc::isVoidRoom(room.name, room.use)) || room.ceilingHeight <= 0;
     rows_.push_back({name, incomplete ? translated("入力不足") : translated("室データあり"), details,
                      translated("モデルで室を選択"), Action::SelectRoom, incomplete, QString::fromStdString(room.id)});
   }
@@ -1160,6 +1161,20 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
     // docs/367 (U2): the interior materials' formaldehyde class (令20条の7), given on the structure inputs' tab.
     auto given = doc::Modeler::interiorMaterialsOf(document_);
     given.erase(std::remove_if(given.begin(), given.end(), [](const auto& m) { return m.cls.empty(); }), given.end());  // lane codereview3: one with its fire class alone has no 区分
+    // Lane blankwalk6: the table there has a line for each material written as a room's finish: with none written it is empty, and
+    // nothing said where they are written.
+    QStringList bare;
+    bool written = false;
+    for (const auto& room : doc::roomSchedule(document_).rows) {
+      if (doc::isVoidRoom(room.name, room.use)) continue;
+      if (room.floor.empty() && room.wall.empty() && room.ceiling.empty()) bare << QString::fromStdString(room.id);
+      else written = true;
+    }
+    if (given.empty() && !written && !bare.isEmpty())
+      rows_.push_back({translated("内装材のホルムアルデヒドの区分"), translated("未入力"),
+                       translated("すること：1. 下のボタンで仕上げの無い室を選び、属性の「仕上げ」で床・壁・天井の材料を書きます。2. 書いた材料ごとに、第一種〜第三種・規制対象外を入れます（使用建築材料表。このボタンが「内装材の区分を入力」に変わります）。"),
+                       translated("仕上げの無い室を選ぶ（%1 室）").arg(bare.size()), Action::SelectObjects, true, bare.join(QLatin1Char('\n'))});
+    else
     rows_.push_back({translated("内装材のホルムアルデヒドの区分"), given.empty() ? translated("未入力") : translated("入力済み"),
                      given.empty() ? translated("室の仕上げに書いた材料ごとに、第一種〜第三種・規制対象外を入れます（使用建築材料表）。")
                                    : translated("区分を入れた材料 %1。使用建築材料表に出ます。").arg(given.size()),
@@ -1335,7 +1350,7 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       }
       if (c.state == "参考値を外れる" && c.details.find("未評価 0") != std::string::npos && !ids.isEmpty()) {
         rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
-                         translated("すること：下のボタンで超える梁を光らせ、属性の「断面」でせいを大きくします（柱や束を足す・「梁の材」で強い材にする、でも直せます）。\n") + QString::fromStdString(c.details),
+                         translated("すること：下のボタンで超える梁を選び、属性の「断面を変える...」でせいを大きくします。柱を足して梁を短くするなら、木造 › 木造架構... の窓のいちばん下「足す柱」で足します（柱の道具で描いた柱は架構に入りません）。「梁の材」で強い材にしても直せます。\n") + QString::fromStdString(c.details),
                          (c.details.find("本が未評価") != std::string::npos || c.details.find("か所が未評価") != std::string::npos
                               ? translated("超える・未評価の梁を見る（%1 本）") : translated("超える梁を見る（%1 本）")).arg(ids.size()), Action::ShowObjects, c.attention, ids.join(QLatin1Char('\n'))});
         continue;
@@ -1435,6 +1450,13 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
     if (stage == 8 && c.attention && c.item == "土台・柱の支え" && c.details.find("製品が未選定") != std::string::npos) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), translated("すること：鋼製束の製品を選ぶと、高さの範囲が照らせます。\n") + QString::fromStdString(c.details),
                        translated("鋼製束の製品を選ぶ"), Action::StructureInputs, true, QStringLiteral("6")});
+      continue;
+    }
+    // Lane blankwalk6: a post put in at the frame's window stands on nothing until the 土台 under it and its foundation are made.
+    if (stage == 8 && c.attention && c.item == "土台・柱の支え" && c.details.find("下の土台・基礎との間があいている") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                       translated("すること：架構に足した柱なら、真下に土台と基礎が要ります。下のボタンで架構の窓を開き、「内部の土台」で柱を通る線を足し、「基礎…も同じ入力で作り直す」に印を付けて「プレビュー」→「適用」します。\n") + QString::fromStdString(c.details),
+                       translated("内部の土台を足す（架構の窓）..."), Action::InteriorSill, true});
       continue;
     }
     if (stage == 6 && c.item.rfind("壁と屋根のすき間（", 0) == 0 && !ids.isEmpty()) {
@@ -1667,7 +1689,7 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       // Lane blankwalk5: with the loads not told the tick alone gives no result: what is wanted first is said first.
       const bool noLoads = std::any_of(checks.begin(), checks.end(), [](const auto& r) {
         return r.attention && r.details.find("構造・材料の入力 › 荷重 で、表の行か") != std::string::npos;
-      });
+      }) || c.details.find("モデルの荷重に足りない物") != std::string::npos;  // lane blankwalk6: a house with no lower roof says it so
       if (noLoads) {
         rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
                          translated("すること：1. 下のボタンで、屋根・壁・天井などの荷重を入れます（要る壁の長さは、建物の重さから出ます）。2. この階の耐力壁を入れ終えたら、「木造の壁量」の窓の「壁入力完了」に印を付けて保存します。\n") + QString::fromStdString(c.details),

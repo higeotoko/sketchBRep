@@ -7487,7 +7487,9 @@ const std::vector<CommandDef>& commands() {
        "takes it away. A6-4: 'move_site_m' [east, north] (metres) moves the position so the site sits that far from where "
        "it was (the person saw it off on the map). What is not given stays as it is once there is a map ('marks': [] takes them all away). "
        "Only positions the person gave: never look one up from an address or a name. The app "
-       "fetches 国土地理院's tiles when it writes the drawing set (the position is sent to 国土地理院); 標準地図・淡色地図 are "
+       "fetches 国土地理院's tiles when it makes the drawing set (the position is sent to 国土地理院), only after the person at the screen "
+       "said yes, asked once for each file when they open 図面一式 or press 地図を見る; until then the map is 未入力 (the cache only) and "
+       "the answer's 'tiles' says so: ask the person to press it; 標準地図・淡色地図 are "
        "基本測量成果: whether an application is needed is the person's to check. One undo step.",
        SCHEMA({"type": "object", "properties": {"lat": {"type": "number"}, "lon": {"type": "number"},
                "zoom": {"type": "integer"}, "layer": {"enum": ["std", "pale", "seamlessphoto"]}, "clear": {"type": "boolean"},
@@ -8572,7 +8574,8 @@ const std::vector<CommandDef>& commands() {
        "counted from the wall calculation's rows (the kind's effective length per metre on that storey; no frame made again: "
        "seconds), checked with the frame made again ONCE at apply and its preview; the N value's 金物 put lower than the "
        "method needed (set_column_joints; N-VALUE fail) get a proposal to raise them to that mark (set_column_joints; the "
-       "product only when the person named one for the mark, set_joint_products).",
+       "product only when the person named one for the mark, set_joint_products). Lane blankwalk6: where the free bays do not reach what "
+       "is needed, kind 'stronger': the 片掛け筋かい there made たすき掛け in their own bays (remove_bearing_wall, then add_bearing_wall).",
        SCHEMA({"type": "object", "properties": {"max_per_ng": {"type": "integer"}, "max_trials": {"type": "integer"},
                    "kinds": {"type": "array", "items": {"type": "string"}}}}),
        [](doc::Modeler& m, const json& a) {

@@ -64,6 +64,7 @@ class PermitWorkflowPanel : public QWidget {
                       // drawn in (`target` stair: the lowest floor's; roof: the highest level's).
                       MenuCommand, DrawInPlan,
                       CloseRoofGaps /* lane blankwalk5: `target` the roof */, SeismicInputs /* ... the weights the table has no row for */, Balcony, FloorFromWalls,  // lane blankwalk4: a wall to be clicked; `target` the storey's level
+                      InteriorSill,  // lane blankwalk6: the frame's window at 「内部の土台」
                       ColumnSize,  // lane blankwalk1: the frame's window at 「管柱の太さ」
                       OpeningPerformance,  // lane uxwalk1: the first window (then door) of the envelope with no U
                       SiteFence,  // docs/lanes/fence.md: the site's fences (塀を描く)

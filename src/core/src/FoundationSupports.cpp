@@ -478,7 +478,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
       const auto leave=[&] {for(const auto k:chain) stack.erase(k);};
       const double at=beam.alongX?x:y,low=beam.box.CornerMin().Z(),high=beam.box.CornerMax().Z();
       const bool onJoint=std::any_of(joints.begin(),joints.end(),[&](double j){return std::abs(j-at)<=60;});
-      struct Support {double t;bool column;std::size_t index;double x,y;bool under=false,takes=false;};
+      struct Support {double t;bool column;std::size_t index;double x,y;bool under=false,takes=false,beside=false;};
       std::vector<Support> supports;
       for(std::size_t k=0;k<members.size();++k) {
         const auto& c=members[k];
@@ -487,7 +487,15 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         if(!inPlan(beam.box,cx,cy,1)) continue;
         const double top=c.bounds.CornerMax().Z(),bottom=c.bounds.CornerMin().Z();
         const bool under=std::abs(top-low)<=touch,passing=bottom<low-touch && top>low+touch;
-        if(under || passing) supports.push_back({beam.alongX?cx:cy,true,k,cx,cy});
+        // Lane blankwalk6: its head at the foot of a deeper beam of the same top that meets this one there (a column is let down to the
+        // lowest beam over it): this one is held through that joint, as check_beams reads it, and it is told.
+        bool beside=false;
+        if(!under && !passing && top<low-touch) {
+          const double reachOut=(beam.alongX?beam.box.CornerMax().Y()-beam.box.CornerMin().Y():beam.box.CornerMax().X()-beam.box.CornerMin().X())/2+20;
+          beside=std::any_of(beams.begin(),beams.end(),[&](const Beam& g) {
+            return std::abs(g.box.CornerMin().Z()-top)<=10 && std::abs(g.box.CornerMax().Z()-high)<=10 && inPlan(g.box,cx,cy,reachOut);});
+        }
+        if(under || passing || beside) supports.push_back({beam.alongX?cx:cy,true,k,cx,cy,false,false,beside});
       }
       for(std::size_t k=0;k<beams.size();++k) {
         const auto& other=beams[k];
@@ -519,7 +527,11 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         supports.push_back({beam.alongX?ox:oy,false,k,sx,sy,under,takes});
       }
       std::sort(supports.begin(),supports.end(),[](const Support& a,const Support& b){return a.t<b.t;});
-      const auto reach=[&](const Support& s) {return s.column?columnReach(s.index,level+1):beamReach(s.index,s.x,s.y,except,stack,level+1);};
+      const auto reach=[&](const Support& s) {
+        Reach r=s.column?columnReach(s.index,level+1):beamReach(s.index,s.x,s.y,except,stack,level+1);
+        if(s.beside) r.text+="（柱の頭は、そこで横に付く成の大きい梁の下端。仕口は要確認）";
+        return r;
+      };
       // Right under the point: a column there carries straight on down.
       for(const auto& s:supports)
         if(s.column && std::abs(s.t-at)<=60) {

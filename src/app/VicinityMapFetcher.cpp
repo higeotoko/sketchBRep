@@ -27,15 +27,18 @@ QString vicinityTileCacheDir() {
 
 namespace {
 
+QString tilePath(const doc::VicinityTile& tile, const QString& layer) {
+  return QStringLiteral("%1/%2/%3/%4/%5.%6")
+      .arg(vicinityTileCacheDir(), layer)
+      .arg(tile.z)
+      .arg(tile.x)
+      .arg(tile.y)
+      .arg(QFileInfo(QUrl(QString::fromStdString(tile.url)).path()).suffix());
+}
+
 // One tile: from the cache, else (when allowed) from the server, kept in the cache.
 QImage tileImage(const doc::VicinityTile& tile, const QString& layer, bool offline, int* fetched, int* cached) {
-  const QString suffix = QFileInfo(QUrl(QString::fromStdString(tile.url)).path()).suffix();
-  const QString path = QStringLiteral("%1/%2/%3/%4/%5.%6")
-                           .arg(vicinityTileCacheDir(), layer)
-                           .arg(tile.z)
-                           .arg(tile.x)
-                           .arg(tile.y)
-                           .arg(suffix);
+  const QString path = tilePath(tile, layer);
   QImage image;
   if (QFileInfo::exists(path) && image.load(path)) {
     ++*cached;
@@ -65,9 +68,16 @@ QImage tileImage(const doc::VicinityTile& tile, const QString& layer, bool offli
 
 }  // namespace
 
-std::optional<doc::VicinityPicture> fetchVicinityPicture(const doc::VicinityMap& map, QString* message) {
+bool vicinityTilesWanted(const doc::VicinityMap& map) {
+  if (!qgetenv("SBR_TILES_OFFLINE").isEmpty()) return false;
+  for (const auto& tile : doc::vicinityTiles(map).tiles)
+    if (!QImage().load(tilePath(tile, QString::fromStdString(map.layer)))) return true;  // none there, or one that cannot be read
+  return false;
+}
+
+std::optional<doc::VicinityPicture> fetchVicinityPicture(const doc::VicinityMap& map, QString* message, bool mayFetch) {
   const doc::VicinityTiles tiles = doc::vicinityTiles(map);
-  const bool offline = !qgetenv("SBR_TILES_OFFLINE").isEmpty();
+  const bool offline = !mayFetch || !qgetenv("SBR_TILES_OFFLINE").isEmpty();
   QImage joined(tiles.cols * 256, tiles.rows * 256, QImage::Format_RGBA8888);
   joined.fill(QColor(220, 220, 220));
   int fetched = 0, cached = 0, missing = 0;
@@ -84,7 +94,8 @@ std::optional<doc::VicinityPicture> fetchVicinityPicture(const doc::VicinityMap&
     }
   }
   if (message)
-    *message = QObject::tr("地図タイル：取得 %1・キャッシュ %2・取れなかった物 %3").arg(fetched).arg(cached).arg(missing);
+    *message = QObject::tr("地図タイル：取得 %1・キャッシュ %2・取れなかった物 %3").arg(fetched).arg(cached).arg(missing) +
+               (missing > 0 && !mayFetch ? QObject::tr("（国土地理院へは取りに行っていません：画面の人が「地図を取る」と答えた時だけ取ります）") : QString());
   if (missing == static_cast<int>(tiles.tiles.size())) return std::nullopt;
   auto bytes = std::make_shared<std::vector<unsigned char>>(static_cast<std::size_t>(joined.width()) * joined.height() * 4);
   for (int y = 0; y < joined.height(); ++y)

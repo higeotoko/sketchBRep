@@ -3007,6 +3007,7 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
                             (row.contains("post_height_mm") && row.at("post_height_mm").is_number()
                                  ? number(row.at("post_height_mm").get<double>(), 0) + " mm）"
                                  : std::string("—）"))
+                  : status == "gap" ? "下の土台・基礎との間があいている（真下に土台が無いか、高さが合わない）"  // lane blankwalk6
                   : status == "not_evaluated" ? "未評価" : status);
         if (row.value("upper", false) && status == "missing") line += "（上の階の柱）";
         if (const std::string why = row.value("reason", std::string()); !why.empty()) line += "（" + why + "）";
@@ -10038,6 +10039,43 @@ static std::vector<VentilationPathRow> ventilationPathsMade(const Document& docu
         supplyBeside[i] = supplyBeside[i] || supply[j] > 0;
         exhaustBeside[i] = exhaustBeside[i] || exhaust[j] > 0;
       }
+  // Lane blankwalk6: where the air passes with no undercut drawn: an opening with no leaf between two rooms, a stair from a storey to
+  // the next, a 吹抜け and the room it is over. Asked only when the undercuts lead to no fan that runs all day.
+  auto openTo = leadsTo;
+  {
+    const auto both = [&](int a, int b, const gp_Pnt& at) {
+      if (a < 0 || b < 0 || a == b) return;
+      openTo[static_cast<std::size_t>(a)].emplace(b, at);
+      openTo[static_cast<std::size_t>(b)].emplace(a, at);
+    };
+    for (const OpeningRow& o : openingSchedule(document).rows) {
+      if (!o.noFitting) continue;  // (one whose fitting is not told yet may get a door)
+      const gp_Vec n(o.normal);
+      const auto beside = [&](double along) {
+        const gp_Pnt p = o.center.Translated(n * along);
+        return roomOf(gp_Pnt(p.X(), p.Y(), std::max(p.Z() - o.height / 2, o.bottom) + 10.0));
+      };
+      both(beside(300.0), beside(-o.depth - 300.0), o.center);
+    }
+    for (const Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "stair") continue;
+      const auto stair = stairInWorld(document, o);
+      if (!stair || stair->path.size() < 2) continue;
+      // The room at each end: past the end of the walking line, else the one the end itself is in.
+      const auto at = [&](const gp_Pnt& end, const gp_Pnt& before, double z) {
+        gp_Vec way(before, end);
+        way.SetZ(0);
+        if (way.Magnitude() < 1e-6) return -1;
+        way.Normalize();
+        for (const double along : {300.0, -50.0})
+          if (const int r = roomOf(gp_Pnt(end.X() + way.X() * along, end.Y() + way.Y() * along, z + 10.0)); r >= 0) return r;
+        return -1;
+      };
+      const auto& p = stair->path;
+      both(at(p.front(), p[1], stair->base), at(p.back(), p[p.size() - 2], stair->base + stair->rise), p.back());
+    }
+  }
   // The middle of a room's floor (its outline's centroid; the marker when the outline has no area).
   const auto middleOf = [&](const Room& room) {
     const auto& c = room.info.centre;
@@ -10061,6 +10099,10 @@ static std::vector<VentilationPathRow> ventilationPathsMade(const Document& docu
   std::map<ObjectId, const RoomRow*> rowOf;
   const RoomSchedule schedule = roomSchedule(document);
   for (const RoomRow& r : schedule.rows) rowOf[r.id] = &r;
+  for (std::size_t i = 0; i < rooms.size(); ++i)
+    for (const auto& below : rowOf.count(rooms[i].info.id) ? rowOf.at(rooms[i].info.id)->voidOver : std::vector<ObjectId>{})
+      for (std::size_t j = 0; j < rooms.size(); ++j)
+        if (rooms[j].info.id == below) openTo[i].emplace(static_cast<int>(j), rooms[i].info.at), openTo[j].emplace(static_cast<int>(i), rooms[i].info.at);
   for (std::size_t i = 0; i < rooms.size(); ++i) {
     VentilationPathRow row;
     row.room = rooms[i].info.id;
@@ -10075,23 +10117,29 @@ static std::vector<VentilationPathRow> ventilationPathsMade(const Document& docu
     row.exhaustM3h = fanFlow[i];
     // The shortest chain of undercuts to a room with an exhaust (breadth first). Lane houses2: one with a fan before one with
     // a range hood only: an LDK's own hood ended the way there, and the way on to the 24 時間 fan was not seen.
-    std::vector<int> before(rooms.size(), -2);
-    std::vector<int> queue{static_cast<int>(i)};
-    before[i] = -1;
-    int found = -1;
-    for (std::size_t q = 0; q < queue.size(); ++q) {
-      const int at = queue[q];
-      if (exhaust[static_cast<std::size_t>(at)] > hoods[static_cast<std::size_t>(at)]) {
-        found = at;
-        break;
+    std::vector<int> before;
+    const auto fanFrom = [&](const std::vector<std::map<int, gp_Pnt>>& leads) {
+      before.assign(rooms.size(), -2);
+      std::vector<int> queue{static_cast<int>(i)};
+      before[i] = -1;
+      int hood = -1;
+      for (std::size_t q = 0; q < queue.size(); ++q) {
+        const int at = queue[q];
+        if (exhaust[static_cast<std::size_t>(at)] > hoods[static_cast<std::size_t>(at)]) return at;
+        if (hood < 0 && hoods[static_cast<std::size_t>(at)] > 0) hood = at;
+        for (const auto& lead : leads[static_cast<std::size_t>(at)])
+          if (const int next = lead.first; before[static_cast<std::size_t>(next)] == -2) {
+            before[static_cast<std::size_t>(next)] = at;
+            queue.push_back(next);
+          }
       }
-      if (found < 0 && hoods[static_cast<std::size_t>(at)] > 0) found = at;
-      for (const auto& lead : leadsTo[static_cast<std::size_t>(at)])
-        if (const int next = lead.first; before[static_cast<std::size_t>(next)] == -2) {
-          before[static_cast<std::size_t>(next)] = at;
-          queue.push_back(next);
-        }
-    }
+      return hood;
+    };
+    const auto allDay = [&](int at) { return at >= 0 && exhaust[static_cast<std::size_t>(at)] > hoods[static_cast<std::size_t>(at)]; };
+    int found = fanFrom(leadsTo);
+    const bool open = !allDay(found) && allDay(fanFrom(openTo));
+    found = fanFrom(open ? openTo : leadsTo);
+    const auto& leads = open ? openTo : leadsTo;
     std::vector<int> chain;
     for (int at = found; at >= 0; at = before[static_cast<std::size_t>(at)]) {
       row.path.insert(row.path.begin(), rooms[static_cast<std::size_t>(at)].info.name);
@@ -10104,7 +10152,7 @@ static std::vector<VentilationPathRow> ventilationPathsMade(const Document& docu
     const bool starts = row.habitable || !supplyAt[i].empty();
     for (std::size_t k = 0; starts && k < chain.size(); ++k) {
       const auto r = static_cast<std::size_t>(chain[k]);
-      const gp_Pnt out = k + 1 < chain.size() ? leadsTo[r].at(chain[k + 1]) : nearest(exhaustAt[r], in);
+      const gp_Pnt out = k + 1 < chain.size() ? leads[r].at(chain[k + 1]) : nearest(exhaustAt[r], in);
       if (gp_Pnt(in.X(), in.Y(), 0).Distance(gp_Pnt(out.X(), out.Y(), 0)) > 1.0)
         row.steps.push_back({rooms[r].info.name, in, out, rooms[r].z0 + 1.0, rooms[r].info.centre});
       in = out;
@@ -10129,6 +10177,8 @@ static std::vector<VentilationPathRow> ventilationPathsMade(const Document& docu
     } else if (row.habitable && row.supply == 0 && row.exhaust == 0 && !supplyBeside[i]) {
       row.attention = true;
       row.note = "給気口がありません（排気のある室へ空気が流れるだけ）";
+    } else if (row.habitable && open) {
+      row.note = "経路の途中は、アンダーカット等でなく、階段・吹抜け・建具の無い開口を空気が通るとしています";
     }
     out.push_back(std::move(row));
   }

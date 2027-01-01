@@ -76,6 +76,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
+#include <Bnd_Box2d.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -2889,6 +2890,7 @@ std::optional<doc::ObjectId> Viewport::pickObject(const QPoint& pos) {
       else if (!standing && !underPlanFloor(*o)) standing = id;
     }
     std::optional<doc::ObjectId> chosen = thing;
+    if (!chosen) chosen = deviceAt(pos);  // lane blankwalk6: on its symbol; the room behind took the click
     if (!chosen && (!standing || underPlanFloor(*document.find(*standing)) || inFrame(*standing))) chosen = fixtureAt(pos);  // lane uxwalk1
     if (!chosen && (!standing || underPlanFloor(*document.find(*standing)))) {
       // The point on the plan at the cut; an opening cut there whose gap it lies in gives its wall.
@@ -2972,6 +2974,45 @@ std::optional<doc::ObjectId> Viewport::fixtureAt(const QPoint& pos) const {
     found = o.id;
   }
   return found;
+}
+
+// Lane blankwalk6: a device's symbol as the plan shows it (a 感知器, a 給気口, a 換気扇): only its middle point took the click, and the
+// room behind was chosen. The nearest middle where symbols lie over each other (a レンジフード over its こんろ), and the next of them when
+// that one is chosen already.
+std::optional<doc::ObjectId> Viewport::deviceAt(const QPoint& pos) const {
+  if (!planCutZ_ || view_.IsNull()) return std::nullopt;
+  const snap::Ray ray = rayAt(pos);
+  if (std::abs(ray.direction.Z()) <= 1e-6) return std::nullopt;
+  const gp_Pnt hit = ray.origin.Translated(gp_Vec(ray.direction) * ((*planCutZ_ - ray.origin.Z()) / ray.direction.Z()));
+  const gp_Pnt2d at(hit.X(), hit.Y());
+  std::vector<std::pair<double, doc::ObjectId>> there;
+  for (const doc::Object& o : modeler_.document().objects()) {
+    const auto kind = o.attributes.find("kind"), device = o.attributes.find("device");
+    const auto* note = std::get_if<doc::TextNote>(&o.recipe.base);
+    if (!note || kind == o.attributes.end() || kind->second != "device" || device == o.attributes.end() || device->second == doc::kCeilingHatchKind ||
+        !modeler_.document().isVisible(o.id) || hiddenInView(o))
+      continue;
+    const gp_Trsf world = modeler_.document().worldTransform(o);
+    const gp_Pnt placed = note->position.Transformed(world);
+    const gp_Pnt2d middle(placed.X(), placed.Y());
+    const double away = middle.Distance(at);
+    if (away > 2000.0 || !onPlanStorey(placed.Z())) continue;
+    Bnd_Box2d box;
+    for (const draw::Item& item : draw::deviceSymbol(device->second, middle, planWay(o, "device_airflow", gp_Vec2d(1, 0), world), 50.0)) {
+      if (item.kind == draw::Item::Kind::Text) continue;
+      for (const gp_Pnt2d& p : item.points) box.Add(p);
+      if (item.kind == draw::Item::Kind::Arc)
+        box.Add(item.centre.Translated(gp_Vec2d(item.radius, item.radius))), box.Add(item.centre.Translated(gp_Vec2d(-item.radius, -item.radius)));
+    }
+    if (box.IsVoid()) continue;
+    box.Enlarge(30.0);
+    if (!box.IsOut(at)) there.emplace_back(away, o.id);
+  }
+  if (there.empty()) return std::nullopt;
+  std::stable_sort(there.begin(), there.end(), [](const auto& a, const auto& b) { return a.first < b.first - 1e-6; });
+  for (std::size_t i = 0; i < there.size(); ++i)
+    if (selection_.size() == 1 && selection_.front() == there[i].second) return there[(i + 1) % there.size()].second;
+  return there.front().second;
 }
 
 std::optional<Viewport::PlanFixture> Viewport::fixtureInPlan(const doc::Object& o) const {

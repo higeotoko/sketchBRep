@@ -589,6 +589,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   // The table on a sheet of its own, as PDF, DXF or JWW by the path's extension (docs/113).
   bool saveScheduleDrawing(int table, const QString& path);
   // Every drawing with sheet numbers in one PDF (docs/125); the sheets written, 0 when refused.
+  // Lane base522 (docs/406 その 48, VicinityAsk.cpp): whether 国土地理院's tiles may be fetched for this file: the answer given, else
+  // asked now (`again`: pressed for the map itself, asked though it was declined before). An AI's own command never asks.
+  std::optional<bool> mapTilesAnswer() const;
+  bool askForMapTiles(const doc::VicinityMap& map, bool again, QWidget* over = nullptr);
   int saveDrawingSet(const QString& path, bool tablesWithPlan = false, bool combineViews = false);
   // docs/133: the other openings of this one's mark made like it.
   bool matchOpeningType(const doc::ObjectId& host, int index);
@@ -670,6 +674,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   int recoveryGeneration_ = 0;
   std::optional<Recoverable> parked_;  // kept before an agent's open that is under way
   long long replacementsSeen_ = 0;
+  void keepMapTilesAnswer(bool yes);
+  std::optional<bool> untitledTiles_;  // lane base522: the answer about the map's tiles while the model has no file
   int askSeconds_ = 120;
   QAction* replacedAction_ = nullptr;
   int autosaveMinutes_ = 5;

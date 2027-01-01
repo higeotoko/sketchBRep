@@ -1624,11 +1624,11 @@ void GuiPhase1::vicinityMapFetchedOnline() {
   qunsetenv("SBR_TILES_OFFLINE");
   const doc::VicinityMap map{35.681236, 139.767125, 16, "pale"};
   QString message;
-  const auto picture = app::fetchVicinityPicture(map, &message);
+  const auto picture = app::fetchVicinityPicture(map, &message, true);
   QVERIFY2(picture, qPrintable(message));
   QCOMPARE(picture->missingTiles, 0);
   QVERIFY2(message.contains(QStringLiteral("取得 9")), qPrintable(message));
-  const auto again = app::fetchVicinityPicture(map, &message);
+  const auto again = app::fetchVicinityPicture(map, &message, true);
   QVERIFY(again);
   QVERIFY2(message.contains(QStringLiteral("キャッシュ 9")), qPrintable(message));
   qunsetenv("SBR_TILE_CACHE");

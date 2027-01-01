@@ -460,8 +460,9 @@ void SelectTool::mousePress(const ToolEvent& e) {
       background = m.gridSpec(root) != nullptr || kind == "slab" || kind == "room" || host_.viewport().frameUnderFloor(picked->objectId);
     }
     // Lane uxwalk1: a fixture as drawn, before the room it stands in and the floor's framing under it.
-    std::optional<doc::ObjectId> under;
-    if (background || host_.viewport().inFrame(picked->objectId)) under = host_.viewport().fixtureAt(e.pos);
+    // Lane blankwalk6: a device's symbol the same way, and before the wall it is put in (a 給気口, a 換気扇).
+    std::optional<doc::ObjectId> under = host_.viewport().deviceAt(e.pos);
+    if (!under && (background || host_.viewport().inFrame(picked->objectId))) under = host_.viewport().fixtureAt(e.pos);
     if (under || background) {
       if (const auto room = under ? under : planRoomAt(host_, e.pos)) {
         beforeElements_ = host_.elementSelection();

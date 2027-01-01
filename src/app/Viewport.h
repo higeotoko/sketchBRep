@@ -180,6 +180,7 @@ class Viewport : public QWidget {
   std::optional<doc::ObjectId> pickObject(const QPoint& pos);
   // Lane uxwalk1: in a plan, the fixture whose shape lies under the cursor; and whether an object is of a timber frame.
   std::optional<doc::ObjectId> fixtureAt(const QPoint& pos) const;
+  std::optional<doc::ObjectId> deviceAt(const QPoint& pos) const;  // lane blankwalk6: the device whose symbol is there
   bool inFrame(const doc::ObjectId& id) const;
   bool frameUnderFloor(const doc::ObjectId& id) const;  // of a frame, and wholly under the plan's floor (joists, sills)
   // Face or edge under the cursor (PickMode::Elements).

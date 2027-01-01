@@ -15,7 +15,9 @@
 #include <QPushButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <nlohmann/json.hpp>
+#include <set>
 
 #include "AiBridge.h"
 #include "InputLinks.h"
@@ -237,6 +239,7 @@ void MainWindow::showStructureFixesDialog() {
     // Lane fix2: every wall of the chosen ones in one add_bearing_walls (the frame made again once), then the columns
     // and the 金物.
     json commands = json::array(), walls = json::array(), joints = json::array();
+    std::set<std::string> takenOut;  // lane blankwalk6: the 片筋かい a たすき掛け comes in the place of: out first
     std::vector<json> rest;
     for (const json& id : ids)
       for (const json& p : *proposals)
@@ -244,7 +247,9 @@ void MainWindow::showStructureFixesDialog() {
           const json parts = p.contains("commands") ? p.at("commands") : json::array({p.at("command")});
           for (json c : parts) {
             const std::string command = c.value("command", std::string());
-            if (command == "add_bearing_wall") walls.push_back(c.at("args"));
+            if (command == "add_bearing_wall") {
+              if (std::find(walls.begin(), walls.end(), c.at("args")) == walls.end()) walls.push_back(c.at("args"));
+            } else if (command == "remove_bearing_wall") takenOut.insert(c.at("args").at("id").get<std::string>());
             else if (command == "set_column_joints")
               for (const json& it : c.at("args").at("items")) joints.push_back(it);
             else {
@@ -253,6 +258,8 @@ void MainWindow::showStructureFixesDialog() {
             }
           }
         }
+    for (const std::string& id : takenOut)
+      commands.push_back({{"command", "remove_bearing_wall"}, {"args", {{"id", id}, {"preview", false}, {"on_modified", "preserve"}}}});
     if (!walls.empty())
       commands.push_back({{"command", "add_bearing_walls"}, {"args", {{"walls", walls}, {"preview", false}, {"on_modified", "preserve"}}}});
     for (const json& c : rest) commands.push_back(c);

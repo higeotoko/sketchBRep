@@ -111,6 +111,24 @@ TEST_F(UpperColumnSupports, BetweenColumnsTheBeamCarriesIt) {
   (void)extra;
 }
 
+// Lane blankwalk6: a deeper beam framing in over a ground column lowers that column's head to its own foot: the 胴差 of the same top beside
+// it is still held there, as check_beams reads it. Read as held nowhere there, a beam made deeper as advised made the next one "over".
+TEST_F(UpperColumnSupports, AColumnUnderADeeperBeamStillHoldsTheOneBesideIt) {
+  frame();
+  member("column", {3000, 0, 540}, {3000, 0, 2820}, 105);
+  const auto upper = member("column", {2000, 0, 3000}, {2000, 0, 5600}, 105);
+  // Its head 60 below the 胴差 with nothing between: no support.
+  EXPECT_NE(row(upper)["path"].get<std::string>().find("支えの間 4000 mm"), std::string::npos) << row(upper).dump();
+  ASSERT_TRUE(m.remove({cross}));
+  member("floor_beam", {3000, 0, 3000}, {3000, 3000, 3000}, 180);
+  const json r = row(upper);
+  EXPECT_EQ(r["status"], "on_beam") << r.dump();
+  EXPECT_NE(r["path"].get<std::string>().find("支えの間 2000 mm"), std::string::npos) << r.dump();
+  EXPECT_NE(r["path"].get<std::string>().find("仕口は要確認"), std::string::npos) << r.dump();
+  const auto right = member("column", {3000, 0, 3000}, {3000, 0, 5600}, 105);  // right over it: straight down
+  EXPECT_EQ(row(right)["status"], "detected") << row(right).dump();
+}
+
 // Over the joint of two beams on one line (a run cut there, as where a through column is left out in an opening):
 // the pieces are followed as one line, so both sides have their supports, and the joint is told.
 TEST_F(UpperColumnSupports, OverTheJointOfTwoBeamsOnOneLineBothSidesAreFollowed) {

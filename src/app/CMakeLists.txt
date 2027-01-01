@@ -15,7 +15,7 @@ add_library(sbr_ui STATIC
   SiteInputDialogs.cpp SiteInputDialogs.h  # lane persona1b (F-06・F-08)
   SourceMemory.cpp SourceMemory.h  # lane trialwalk2
   FireCompartmentReview.cpp
-  VicinityMapFetcher.cpp VicinityMapFetcher.h
+  VicinityMapFetcher.cpp VicinityMapFetcher.h VicinityAsk.cpp
   VicinityMapPreview.cpp VicinityMapPreview.h  # A6-4 (docs/lanes/intake.md)
   UiDriver.cpp UiDriver.h
   StatusBarStyle.cpp StatusBarStyle.h  # C9-1 (docs/lanes/ux4.md)

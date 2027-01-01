@@ -266,6 +266,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
     std::string from, to;
     double length = 0, effective = 0;
     std::optional<std::pair<double, double>> mid;
+    std::string replaces, kind;  // lane blankwalk6: the bearing wall taken out for it (a 片筋かい made たすき掛け), and its kind; else ""
   };
   // Lane wallsfirst2: the storey of a floor of the wall calculation by its place in the floors (an id like "F1" was read as storey 0).
   const auto storeyOfFloor = [&](const std::string& floor) {
@@ -298,6 +299,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
       const int storey = storeyOfFloor(ng.floor);
       const json row = rowOf(ng.floor, ng.direction);
       const double rowHave = row.value("existing_m", 0.0), rowNeed = wallRowNeeded(row).value_or(0.0);
+      std::vector<Bay> spare;  // the free bays found, for the last resort below
       for (const std::string& kind : kinds) {
         const auto [per, perBasis] = perMetre(kind, ng.floor);
         if (per <= 0) continue;
@@ -329,6 +331,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
           }
         }
         std::stable_sort(found.begin(), found.end(), [](const Bay& p, const Bay& q) { return p.effective > q.effective; });
+        if (spare.empty()) spare = found;
         const auto proposal = [&](const std::vector<const Bay*>& set) {
           const json fixes = fixesOf(storey, ng.direction, set);
           double add = 0;
@@ -378,6 +381,83 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
           if (sum >= need - 1e-9) addProposal(proposal(set), ng.id), ++n;
         }
         if (n > 0) break;  // the first kind with proposals
+      }
+      // Lane blankwalk6: what the free bays do not reach (none left, or too few): the 片筋かい there made たすき掛け, the fewest of them,
+      // and the free bays' walls with them when that is not enough either.
+      const auto reached = [&] {
+        for (const auto& p : out["proposals"])
+          for (const auto& id : p.at("effect").value("fixes", json::array()))
+            if (id == ng.id) return true;
+        return false;
+      };
+      if (!reached()) {
+        std::vector<Bay> stronger;
+        const json saved = json::parse(d.settings().wallCalculation, nullptr, false);
+        for (const auto& w : saved.is_object() ? saved.value("walls", json::array()) : json::array()) {
+          if (!w.is_object() || !w.contains("bearing_wall") || w.contains("spec2") || w.contains("panel")) continue;
+          if (w.value("floor", std::string()) != ng.floor || w.value("direction", std::string()) != ng.direction) continue;
+          const std::string spec = w.value("spec", std::string()), id = w.value("id", std::string());
+          if (spec.rfind("brace_", 0) != 0 || spec.rfind("brace_cross_", 0) == 0) continue;
+          const std::string cross = "brace_cross_" + spec.substr(6);
+          const json now = bearingWallKindRow(d, spec), then = bearingWallKindRow(d, cross);
+          if (!now.is_object() || !then.is_object() || !now.value("ratio", json()).is_number() || !then.value("ratio", json()).is_number()) continue;
+          const double times = then.at("ratio").get<double>() / now.at("ratio").get<double>() - 1.0;
+          const json& at = w.at("bearing_wall");
+          Bay b;
+          b.from = at.value("from", std::string()), b.to = at.value("to", std::string());
+          for (const auto& q : quantity.value("walls", json::array()))
+            if (q.value("id", std::string()) == id && q.value("status", std::string()) == "evaluated" && q.value("effective_m", json()).is_number())
+              b.effective = q.at("effective_m").get<double>() * times, b.length = q.value("length_mm", 0.0);
+          if (b.from.empty() || b.to.empty() || b.effective <= 1e-9) continue;
+          const auto s = crossing(b.from), e = crossing(b.to);
+          if (s && e) b.mid = std::make_pair((s->first + e->first) / 2, (s->second + e->second) / 2);
+          if (ng.rect && (!b.mid || !inRect(*ng.rect, *b.mid))) continue;
+          b.replaces = id, b.kind = cross;
+          b.args = {{"from", b.from}, {"to", b.to}, {"storey", at.value("storey", storey)}, {"kind", cross}, {"verified", true}};
+          if (const std::string host = at.value("host", std::string()); !host.empty() && d.find(host)) b.args["wall"] = host;
+          stronger.push_back(b);
+        }
+        std::stable_sort(stronger.begin(), stronger.end(), [](const Bay& p, const Bay& q) { return p.effective > q.effective; });
+        std::vector<const Bay*> set;
+        double sum = ng.have;
+        std::size_t crossed = 0;
+        for (const std::vector<Bay>* from : {&stronger, &spare})
+          for (const Bay& b : *from) {
+            if (sum >= ng.need - 1e-9 || set.size() >= 12) break;
+            set.push_back(&b);
+            crossed += !b.replaces.empty();
+            sum += b.effective;
+          }
+        if (crossed > 0 && sum >= ng.need - 1e-9) {
+          std::string names, added;
+          json commands = json::array();
+          for (const Bay* b : set) {
+            std::string& to = b->replaces.empty() ? added : names;
+            to += (to.empty() ? "" : "・") + b->from + "〜" + b->to;
+            if (!b->replaces.empty()) commands.push_back({{"command", "remove_bearing_wall"}, {"args", {{"id", b->replaces}}}});
+          }
+          for (const Bay* b : set) commands.push_back({{"command", "add_bearing_wall"}, {"args", b->args}});
+          const json fixes = fixesOf(storey, ng.direction, set);
+          const double add = sum - ng.have;
+          const json kindRow = bearingWallKindRow(d, set.front()->kind);
+          json p = {{"kind", "stronger"},
+                    {"title", std::to_string(storey) + "階 " + ng.direction + " 方向の片掛けの筋かい " + std::to_string(crossed) + " か所（" + names +
+                                  "）を、同じ所でたすき掛けに替える" + (added.empty() ? "" : "。空いた区間（" + added + "）にも耐力壁を入れる")},
+                    {"command", {{"command", "set"}, {"args", {{"parts", commands}}}}},
+                    {"commands", commands},
+                    {"storey", storey},
+                    {"direction", ng.direction},
+                    {"spec", {{"kind", set.front()->kind}, {"name", kindRow.value("name", set.front()->kind)}}},
+                    {"effect", {{"row", {{"floor", ng.floor}, {"direction", ng.direction}, {"required_m", rowNeed}, {"existing_before_m", rowHave},
+                                         {"existing_after_m", rowHave + add}, {"status_after", rowHave + add >= rowNeed - 1e-9 ? "pass" : "fail"}}},
+                                {"effective_m", add},
+                                {"fixes", fixes},
+                                {"ng_before", ngTotal},
+                                {"ng_after", ngTotal - static_cast<int>(fixes.size())},
+                                {"counted", "壁量の計算の行から数えた値（架構は作り直していない）。端の柱の接合方法（N値）は上がるので、「効果を確かめる」で見ます"}}}};
+          if (kindRow.contains("conditions")) p["spec"]["conditions"] = kindRow.at("conditions");
+          addProposal(p, ng.id);
+        }
       }
       bool any = false;
       for (const auto& p : out["proposals"])
@@ -489,13 +569,15 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
   // The commands: every bearing wall together (one frame made again), the columns, the 金物.
   json walls = json::array(), columns = json::array();
   std::map<std::string, std::string> joints;
-  std::set<std::string> wallKeys;
+  std::set<std::string> wallKeys, takenOut;  // lane blankwalk6: the walls a stronger one comes in the place of
   for (const json& p : chosen) {
     const json parts = p.contains("commands") ? p.at("commands") : json::array({p.at("command")});
     for (const json& c : parts) {
       const std::string command = c.at("command");
       if (command == "add_bearing_wall") {
         if (wallKeys.insert(c.at("args").dump()).second) walls.push_back(c.at("args"));
+      } else if (command == "remove_bearing_wall") {
+        takenOut.insert(c.at("args").at("id").get<std::string>());
       } else if (command == "add_frame_column") {
         columns.push_back(c.at("args"));
       } else if (command == "set_column_joints") {
@@ -516,6 +598,10 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
   const int outer = target.history().groupDepth();
   target.history().beginGroup("直し案を入れる");
   try {
+    for (const std::string& id : takenOut) {
+      step(20, "替える筋かいを外しています");
+      removeBearingWall(target, {{"id", id}, {"preview", false}, {"on_modified", "preserve"}});
+    }
     if (!walls.empty()) {
       const json r = addBearingWalls(target, {{"walls", walls}, {"preview", false}, {"on_modified", "preserve"}},
                                      [&](const std::string& what) { step(40, what); });

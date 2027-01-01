@@ -126,6 +126,7 @@ class PropertiesPanel : public QWidget {
   // Lane gui2 (docs/453 §2.3): 耐力壁を外す - the bearing wall `id` (remove_bearing_wall: its braces, 面材, end columns
   // and sills, one undo step).
   void bearingWallRemoveRequested(const QString& id);
+  void frameMemberSectionRequested();  // lane blankwalk6: 断面を変える... for the frame members selected
   void frameJointChosen(const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product,
                         const QString& source, bool wholeRole, double capacityKn);
   // A slab's / roof's type name typed in, and the others of its name made like it (docs/134).

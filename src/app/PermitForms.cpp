@@ -304,7 +304,7 @@ Transfer collect(const doc::Document& document, bool applyArea) {
   return result;
 }
 
-Images prepareImages(const doc::Document& document, bool siteChecked, bool mapChecked) {
+Images prepareImages(const doc::Document& document, bool siteChecked, bool mapChecked, bool fetchMap) {
   Images images;
   draw::SheetSpec spec;
   spec.frame = false;
@@ -323,7 +323,7 @@ Images prepareImages(const doc::Document& document, bool siteChecked, bool mapCh
   }
   if (mapChecked) {
     if (const auto map = doc::vicinityMapOf(document)) {
-      const auto picture = fetchVicinityPicture(*map);
+      const auto picture = fetchVicinityPicture(*map, nullptr, fetchMap);
       if (picture && picture->missingTiles == 0) {
         auto view = doc::vicinityView(document, *map, picture, spec.scale);
         view.calculationNotes = doc::vicinityAttribution(map->layer);
@@ -339,7 +339,7 @@ Images prepareImages(const doc::Document& document, bool siteChecked, bool mapCh
 PermitFormDraft buildPermitForm(const doc::Document& document, const PermitFormOptions& options) {
   const auto transfer = collect(document, options.transferAreas);
   const auto& values = transfer.values;
-  const auto images = options.summary ? prepareImages(document, options.includeSitePlan, options.includeVicinityMap) : Images{};
+  const auto images = options.summary ? prepareImages(document, options.includeSitePlan, options.includeVicinityMap, options.fetchMap) : Images{};
   return {documentBytes(options.summary, values, images, transfer.storeys), !images.site.isEmpty(), !images.map.isEmpty()};
 }
 
@@ -405,7 +405,7 @@ QByteArray buildAgreementForm(const doc::Document& document, QStringList* unfill
 }
 
 void showPermitForms(const doc::Document& document, QWidget* parent, const std::function<void()>& editOutline,
-                     const std::function<bool(const std::map<std::string, std::string>&)>& confirm) {
+                     const std::function<bool(const std::map<std::string, std::string>&)>& confirm, const std::function<bool(QWidget*)>& askForMap) {
   QDialog dialog(parent);
   dialog.setWindowTitle(tr("確認申請のWord様式"));
   dialog.resize(890, 620);
@@ -547,8 +547,9 @@ void showPermitForms(const doc::Document& document, QWidget* parent, const std::
     if (path.isEmpty()) return;
     const bool wantSite = useSummary && site->isChecked(), wantMap = useSummary && map->isChecked();
     const auto sequence = document.sequence();
+    const bool fetchMap = wantMap && askForMap && askForMap(&dialog);
     dialog.setEnabled(false);
-    const auto draft = buildPermitForm(document, {useSummary, quantities->isChecked(), wantSite, wantMap});
+    const auto draft = buildPermitForm(document, {useSummary, quantities->isChecked(), wantSite, wantMap, fetchMap});
     dialog.setEnabled(true);
     if (sequence != document.sequence()) {
       transfer = collect(document, quantities->isChecked());

@@ -129,6 +129,9 @@ void addRoomVoids(const std::vector<RoomInfo>& rooms, const std::vector<RoomRow*
       }
     };
     down(down, {&rooms[v].centre}, rooms[v].at.Z(), -1e300, rooms[v].at.Z());
+    // Lane blankwalk6: its air and its windows are the room's below: no 居室 of its own. Not told, it held up the rows of 採光・換気・
+    // 避難 with 「居室の区分 未入力」. One over no room stays to be told.
+    if (!rows[v]->voidOver.empty() && rows[v]->daylightKind.empty()) rows[v]->daylightKind = "none";
   }
 }
 }  // namespace sbr::doc

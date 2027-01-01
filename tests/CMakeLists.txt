@@ -426,6 +426,7 @@ add_executable(sbr_core_tests
   test_drawreview7.cpp  # docs/lanes/drawreview7c.md
   test_openair1.cpp  # docs/lanes/drawreview7b.md
   test_blankwalk5.cpp  # docs/lanes/blankwalk5.md
+  test_blankwalk6.cpp  # docs/lanes/blankwalk6.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_outerface2.cpp  # docs/lanes/outerface2.md
   test_outerdefault1.cpp  # docs/lanes/outerdefault1.md
@@ -1021,6 +1022,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_blankwalk4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_blankwalk4 COMMAND sbr_blankwalk4_gui_tests)
   set_tests_properties(gui_blankwalk4 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_blankwalk6_gui_tests test_blankwalk6_gui.cpp)  # docs/lanes/blankwalk6.md
+  set_target_properties(sbr_blankwalk6_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_blankwalk6_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_blankwalk6 COMMAND sbr_blankwalk6_gui_tests)
+  set_tests_properties(gui_blankwalk6 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_blankwalk5_gui_tests test_blankwalk5_gui.cpp)  # docs/lanes/blankwalk5.md
   set_target_properties(sbr_blankwalk5_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_blankwalk5_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

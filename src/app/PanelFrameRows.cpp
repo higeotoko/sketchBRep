@@ -16,6 +16,7 @@
 
 #include "PropertiesPanel.h"
 #include "MeaningColors.h"
+#include "sbr/ConstructionFrame.h"
 #include "sbr/BearingWall.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/ConstructionRoofParts.h"
@@ -138,6 +139,24 @@ void PropertiesPanel::addFrameMemberRows(const doc::Modeler& modeler, const std:
     label->setWordWrap(true);
     if (const auto meaning = meaningOfState(QString::fromStdString(status))) showMeaning(label, *meaning);  // 「［要確認］」 in its words
     form_->addRow(label);
+  }
+  // Lane blankwalk6: the section, where the person looks for it (it was in the right-click menu only, and a beam in a floor is not to be
+  // right-clicked: the floor is taken).
+  {
+    bool made = true;
+    try {
+      (void)construction::frameMemberKeys(d, selection);
+    } catch (const std::exception&) {
+      made = false;
+    }
+    if (made) {
+      title();
+      auto* change = new QPushButton(tr("断面を変える..."));
+      change->setObjectName(QStringLiteral("frameMemberSectionChange"));
+      change->setToolTip(tr("選んだ架構の部材 %1 本の断面（幅×せい）を選びます。架構の入力として残るので、作り直しても同じ断面で作ります").arg(static_cast<qulonglong>(selection.size())));
+      connect(change, &QPushButton::clicked, this, [this] { emit frameMemberSectionRequested(); });
+      form_->addRow(change);
+    }
   }
   // the bearing walls these members were made for: 耐力壁を外す
   for (const auto& b : bearing) {
