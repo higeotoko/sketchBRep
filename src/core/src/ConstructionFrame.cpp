@@ -29,6 +29,7 @@
 #include "sbr/doc/ColumnCheck.h"  // lane jointdraw2: the anchor bolts' rods
 #include "sbr/doc/BayWindow.h"  // lane posts (D-16): the bay windows' 持ち出し材
 #include "sbr/doc/Fixtures.h"  // lane floorfound (D-24): the unit baths
+#include "sbr/doc/LoweredFloor.h"  // lane outerdefault1
 #include "sbr/doc/Modeler.h"
 #include "sbr/PanelWalls.h"  // lane wallrates2: 別表第四
 #include "sbr/doc/FoundationRebar.h"  // lane sheetfix1: foundationPassageRows
@@ -12708,9 +12709,23 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         resultJson["warnings"].push_back(text + "。");
       }
     }
-    const std::string result = resultJson.dump();
-    history_.execute(std::move(command));
-    return result;
+    // Lane outerdefault1: the boards round a lowered floor stand against the timbers made here: with them, in the same step.
+    const auto lowered = oldRoot ? loweredFloorsStanding(document_) : std::vector<LoweredFloorStood>();
+    if (lowered.empty()) {
+      history_.execute(std::move(command));
+      return resultJson.dump();
+    }
+    const int openBefore = history_.groupDepth();
+    history_.beginGroup(command.name);
+    try {
+      history_.execute(std::move(command));
+      for (const std::string& note : refitLoweredFloors(*this, lowered)) resultJson["warnings"].push_back(note);
+    } catch (...) {
+      history_.abortTo(openBefore);
+      throw;
+    }
+    history_.endGroup();
+    return resultJson.dump();
   } catch (const std::exception& e) {
     return R::failure(e.what());
   } catch (const Standard_Failure& e) {
