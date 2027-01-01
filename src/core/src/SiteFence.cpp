@@ -11,6 +11,7 @@
 #include "sbr/LimitText.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/Zoning.h"  // lane twozones1
 
 namespace sbr::doc {
 namespace {
@@ -452,7 +453,7 @@ std::vector<PermitCheck> siteFenceChecks(const Document& document) {
       }
     const auto outline = projectOutline(document);
     const auto value = [&](const char* key) { return outline.count(key) ? outline.at(key) : std::string(); };
-    const std::string zone = value("fire_zone"), structure = value("structure");
+    const std::string zone = strictFireZone(document), structure = value("structure");
     const bool open = zone.empty() || (zone == "quasi_fire" && structure.empty());
     const bool applies = zone == "fire" || (zone == "quasi_fire" && structure.find("木") != std::string::npos);
     if (!high.empty() && (open || applies))

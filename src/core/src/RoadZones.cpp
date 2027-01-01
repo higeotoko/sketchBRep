@@ -17,6 +17,7 @@
 #include <gp_Vec.hxx>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Zoning.h"  // lane twozones1
 #include "sbr/geom/Measure.h"
 
 namespace sbr::doc {
@@ -442,10 +443,8 @@ std::optional<double> distanceToRoadEdge(const TopoDS_Shape& part, const std::ar
     return std::nullopt;
   }
 }
-}  // namespace
 
-PermitCheck roadZonesPermitCheck(const Document& document, const std::optional<HeightLimitStudy>& study,
-                                 const CombinedHeightComparison* comparison) {
+PermitCheck roadZonesRow(const Document& document, const std::optional<HeightLimitStudy>& study, const CombinedHeightComparison* comparison) {
   const auto& site = document.settings().siteBoundary;
   std::string roads;
   if (site) {
@@ -542,6 +541,19 @@ PermitCheck roadZonesPermitCheck(const Document& document, const std::optional<H
   }
   details += "\n区域の図は「高さ制限の合成」の 3D と配置図に出ます。" + law;
   return {kRoadZonesCheckItem, state, details, targets, attention};
+}
+}  // namespace
+
+PermitCheck roadZonesPermitCheck(const Document& document, const std::optional<HeightLimitStudy>& study,
+                                 const CombinedHeightComparison* comparison) {
+  PermitCheck row = roadZonesRow(document, study, comparison);
+  // Lane twozones1: the areas of 令第132条 are told by the 用途地域's slope and distance; the other zone's part is in the comparison only.
+  if (row.state == "参考値内" && straddledZones(document).two) {
+    row.state = "要確認";
+    row.attention = true;
+    row.details += "\n要確認：敷地が 2 つの用途地域にまたがります。上の区域は「用途地域」の勾配・適用距離によります（もう一つの部分は「高さ制限との照合」の行）。";
+  }
+  return row;
 }
 
 }  // namespace sbr::doc

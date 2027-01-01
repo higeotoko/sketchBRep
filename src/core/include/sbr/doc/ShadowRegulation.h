@@ -113,6 +113,8 @@ struct ShadowRegulationResult {
   std::vector<ObjectId> targets;    // the parts that decide (the eave's wall, the highest part)
 };
 ShadowRegulationResult shadowRegulationCheck(const Document& document);
+// Lane twozones1: of one of the two 用途地域 a site may be in (0: the site's own, 1: 計画概要 「もう一つの用途地域」), alone.
+ShadowRegulationResult shadowRegulationCheckIn(const Document& document, int part);
 // The stage 10 row (kShadowCheckItem).
 PermitCheck shadowRegulationPermitCheck(const Document& document);
 // The hours of 別表第四(に) for a zone (its 項) and a 号, in words ("" when none).

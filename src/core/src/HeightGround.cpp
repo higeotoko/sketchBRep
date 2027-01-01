@@ -44,6 +44,7 @@ std::string article56RestNote(const Document& document) {
   const ShadowMeasure measured = shadowMeasure(document);
   const std::optional<double> height = measured.known && !measured.groundUnknown ? measured.mostHeightMm() : std::nullopt;
   if (!height) return {};
+  if (straddledZones(document).two) return "2 つの用途地域にまたがる：隣地斜線・北側斜線（法56条1項二号・三号）は部分ごと（工程 10「高さ制限との照合」）";  // lane twozones1
   const bool low = lowRiseResidentialZone(zone), mid = zone == "mid_high_1" || zone == "mid_high_2";
   char tall[48];
   std::snprintf(tall, sizeof tall, "最高の高さ %.3f m", *height / 1000.0);

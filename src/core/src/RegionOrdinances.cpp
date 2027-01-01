@@ -16,6 +16,7 @@
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionValues.h"  // lane region1
 #include "sbr/doc/SheetNotes.h"
+#include "sbr/doc/Zoning.h"  // lane twozones1
 
 namespace sbr::doc {
 namespace {
@@ -801,7 +802,7 @@ PermitCheck fireAreaCheck(const Document& document) {
   const json law22 = rawOf(region, "law22_area"), areas = rawOf(region, "new_fire_rule_areas");
   const auto outline = projectOutline(document);
   const auto value = [&](const char* key) { return outline.count(key) ? outline.at(key) : std::string(); };
-  const std::string zone = value("fire_zone"), address = value("address");
+  const std::string zone = strictFireZone(document), address = value("address");
   const std::string zoneText = zone.empty() ? "未入力" : projectOutlineText("fire_zone", zone);
   if (!region)
     return {kFireAreaItem, "未確認", "敷地の地域が分からないので、法22条区域・新たな防火規制の区域は照らしていません。計画概要の「防火地域」（" + zoneText +
@@ -978,6 +979,7 @@ std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
   // Lane houses6b (C-3): a snow depth the person gave is told where the region has no data file too.
   if (siteSnow(document).hasData || snowSetting(document).given) out.push_back(snowCheck(document));
   out.push_back(fireAreaCheck(document));
+  for (PermitCheck& c : twoZoneChecks(document)) out.push_back(std::move(c));  // lane twozones1
   return out;
 }
 
@@ -1000,7 +1002,9 @@ void addBasementDwellingCheck(const Document& document, std::vector<PermitCheck>
   std::string details = "決まり（" + law + "）：" + text(rule, "rule") + "。";
   const std::string zone = siteHeightConditions(document).zone;
   const auto zones = rule.value("zones", std::vector<std::string>());
-  if (!zone.empty() && std::find(zones.begin(), zones.end(), zone) == zones.end()) {
+  const StraddledZones straddled = straddledZones(document);  // lane twozones1: the other part may be in one of its zones
+  const bool other = straddled.two && (straddled.zone[1].empty() || std::find(zones.begin(), zones.end(), straddled.zone[1]) != zones.end());
+  if (!zone.empty() && !other && std::find(zones.begin(), zones.end(), zone) == zones.end()) {
     out.push_back({kBasementDwellingItem, "対象外", "用途地域（" + zoneName(zone) + "）は、この決まりの地域の外です。\n" + details, {}, false});
     return;
   }
@@ -1037,10 +1041,14 @@ void addBasementDwellingCheck(const Document& document, std::vector<PermitCheck>
 }
 
 std::optional<HeightDistrictRule> siteHeightDistrictRule(const Document& document) {
-  auto rule = heightDistrictRule(siteHeightConditions(document).district);
+  return relievedHeightDistrictRule(document, siteHeightConditions(document).district);
+}
+
+std::optional<HeightDistrictRule> relievedHeightDistrictRule(const Document& document, const std::string& code) {
+  auto rule = heightDistrictRule(code);
   if (!rule || rule->slant.empty()) return rule;
   const Region* region = nullptr;
-  heightDistrictByCode(siteHeightConditions(document).district, &region);
+  heightDistrictByCode(code, &region);
   const json districts = rawOf(region, "height_districts");
   const json relief = districts.is_object() ? districts.value("relief", json()) : json();
   if (!relief.is_object()) return rule;

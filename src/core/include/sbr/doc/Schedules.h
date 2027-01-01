@@ -675,6 +675,7 @@ struct CombinedHeightComparison {
   HeightLimitPreview preview;
   std::vector<CombinedHeightPartRow> rows;
   bool approximate;
+  std::string zones{};  // lane twozones1: a site in two 用途地域: how each part was looked at, or why it was not; "" in one
 };
 Result<CombinedHeightComparison> compareCombinedHeight(
     const Document& document, const HeightLimitStudy& study, const std::vector<ObjectId>& ids);
