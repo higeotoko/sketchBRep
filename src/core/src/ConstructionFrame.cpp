@@ -2727,6 +2727,14 @@ struct Plan {
     double from, to;
   };
   std::vector<LowCut> lowCuts;
+  // Lane outerdefault1: how much further in than half its width the inner face of the outline's timber (土台・胴差) is on grid line
+  // `line`, in its bay k: none off the outlines, nor with the timbers on their lines.
+  double outlineInset(const char* role, const std::vector<const Region*>& outlines, bool alongX, int line, int k) const {
+    if (!outerBeamsAtFaces()) return 0;
+    const double a = alongX ? x(k) : y(k), b = alongX ? x(k + 1) : y(k + 1);
+    return std::abs(outOf(outlines, alongX, line, a, b)) == 1 ? section(role).width / 2 - outlineHalf() : 0;
+  }
+  double rimInset(bool alongX, int line, int k) const { return outlineInset("rim_beam", {&upper, &full}, alongX, line, k); }
   void upperLowFraming() {
     const auto rooms = upperLowRooms();
     if (rooms.empty()) return;
@@ -2796,7 +2804,19 @@ struct Plan {
           const gp_Vec axis(cut.piece.from, cut.piece.to);
           const double length = axis.Magnitude();
           double from = cut.from, to = cut.to;
-          if (low.role == "joist") from += half / length, to -= half / length;  // up to the beams' faces
+          if (low.role == "joist") {  // up to the beams' faces
+            const bool alongX = std::abs(axis.Y()) < 1e-6;
+            const auto reach = [&](double t) {
+              const gp_Pnt p = cut.piece.from.Translated(axis * t);
+              for (int line = 0; line <= (alongX ? nx : ny); ++line)
+                for (int k = 0; k < (alongX ? ny : nx); ++k)
+                  if (std::abs((alongX ? x(line) - p.X() : y(line) - p.Y())) < 1 && (alongX ? p.Y() >= y(k) - 1e-6 && p.Y() <= y(k + 1) + 1e-6 : p.X() >= x(k) - 1e-6 && p.X() <= x(k + 1) + 1e-6))
+                    if (const double in = rimInset(!alongX, line, k); in != 0) return half + in;
+              return half;
+            };
+            const double start = reach(from) / length, end = reach(to) / length;
+            from += start, to -= end;
+          }
           if ((to - from) * length <= 50) continue;
           low.from = cut.piece.from.Translated(axis * from + gp_Vec(0, 0, -f.drop));
           low.to = cut.piece.from.Translated(axis * to + gp_Vec(0, 0, -f.drop));
@@ -2849,8 +2869,10 @@ struct Plan {
         need(ledgerTop - ledger.depth > beamZ - depth - 0.5,
              "落とし込んだ根太（45×105）と受け材（45×60）が、周りの梁（成 " + keyNumber(depth) + "）の下に出ます。下げる寸法は " +
                  keyNumber(std::max(0.0, std::floor(depth - joist.depth - ledger.depth))) + " mm まで、または周りの梁の成を大きくします");
-        const double a0 = alongX ? x(r.x0) + half : y(r.y0) + half, a1 = alongX ? x(r.x1) - half : y(r.y1) - half;
-        const double b0 = (alongX ? y(r.y0) : x(r.x0)) + half + joist.width / 2, b1 = (alongX ? y(r.y1) : x(r.x1)) - half - joist.width / 2;
+        const double west = x(r.x0) + half + rimInset(false, r.x0, r.y0), east = x(r.x1) - half - rimInset(false, r.x1, r.y0);
+        const double south = y(r.y0) + half + rimInset(true, r.y0, r.x0), north = y(r.y1) - half - rimInset(true, r.y1, r.x0);
+        const double a0 = alongX ? west : south, a1 = alongX ? east : north;
+        const double b0 = (alongX ? south : west) + joist.width / 2, b1 = (alongX ? north : east) - joist.width / 2;
         const int parts = std::max(1, static_cast<int>(std::ceil((b1 - b0) / (module / 3) - 1e-6)));
         const auto place = [&](double along, double across, double z) { return alongX ? gp_Pnt(along, across, z) : gp_Pnt(across, along, z); };
         for (int k = 0; k <= parts; ++k, ++joists) {
@@ -2880,8 +2902,9 @@ struct Plan {
         for (const Rect& r : areas)
           for (int i = r.x0; i < r.x1; ++i)
             for (int j = r.y0; j < r.y1; ++j) {
-              const double a = x(i) + (upperLowCell(f.room, i - 1, j) ? 0 : in), b = x(i + 1) - (upperLowCell(f.room, i + 1, j) ? 0 : in),
-                           c = y(j) + (upperLowCell(f.room, i, j - 1) ? 0 : in), d = y(j + 1) - (upperLowCell(f.room, i, j + 1) ? 0 : in);
+              const auto edge = [&](bool inside, bool alongX, int line, int k) { return inside ? 0 : in + (f.method == "layers" ? 0 : rimInset(alongX, line, k)); };
+              const double a = x(i) + edge(upperLowCell(f.room, i - 1, j), false, i, j), b = x(i + 1) - edge(upperLowCell(f.room, i + 1, j), false, i + 1, j),
+                           c = y(j) + edge(upperLowCell(f.room, i, j - 1), true, j, i), d = y(j + 1) - edge(upperLowCell(f.room, i, j + 1), true, j + 1, i);
               if (b - a < 1 || d - c < 1) continue;
               if (f.method == "beams" && !joistless) continue;  // the joists carry the storey's own way of boarding
               geom::Section s;
@@ -3943,8 +3966,9 @@ struct Plan {
               const int n = alongX ? full.bayX(a0, b0) : full.bayY(a0, b0);
               return n == 1 || innerSills.count({a0, b0, a1, b1}) > 0;
             };
-            const double left = onSill(i, j, i, j + 1, false) ? half : 0, right = onSill(i + 1, j, i + 1, j + 1, false) ? half : 0;
-            const double front = onSill(i, j, i + 1, j, true) ? half : 0, back = onSill(i, j + 1, i + 1, j + 1, true) ? half : 0;
+            const auto outline = [&](bool alongX, int line, int k) { return half + outlineInset("sill", {&full}, alongX, line, k); };
+            const double left = onSill(i, j, i, j + 1, false) ? outline(false, i, j) : 0, right = onSill(i + 1, j, i + 1, j + 1, false) ? outline(false, i + 1, j) : 0;
+            const double front = onSill(i, j, i + 1, j, true) ? outline(true, j, i) : 0, back = onSill(i, j + 1, i + 1, j + 1, true) ? outline(true, j + 1, i) : 0;
             geom::Section s;
             s.width = x(i + 1) - x(i) - left - right;
             s.depth = board;
@@ -9946,6 +9970,29 @@ struct Plan {
           if (seat.on != p.key || seat.cut >= s.cuts.size() || std::abs(to) < 1e-9) continue;
           const double run = by * by / to;
           for (auto& point : s.cuts[seat.cut]) point[0] += seat.per[0] * run, point[1] += seat.per[1] * run;
+        }
+    }
+    // Lane outerdefault1: what ends at a face of a timber that moved ends at that face still (a partition's 土台 at the inner one, the
+    // other 土台 of a corner at the outer one: it stood 7.5 in, and 7.5 out of the wall's face). Its end is cut; its line stays on the
+    // grid, as the foundation under it does.
+    for (auto& p : pieces) {
+      if (!p.hardware.empty() || (p.role != "sill" && !roles.count(p.role)) || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
+      const bool alongX = std::abs(p.from.Y() - p.to.Y()) < 0.5;
+      if (!alongX && std::abs(p.from.X() - p.to.X()) > 0.5) continue;
+      const double length = p.from.Distance(p.to), up = 4 * p.section.depth;
+      for (const gp_Pnt* end : {&p.from, &p.to})
+        for (const auto& q : pieces) {
+          const double by = alongX ? q.shiftX : q.shiftY;
+          if (std::abs(by) < 0.01 || !q.hardware.empty() || !roles.count(q.role) || (alongX ? std::abs(q.from.X() - q.to.X()) : std::abs(q.from.Y() - q.to.Y())) > 0.5) continue;
+          const double at = alongX ? end->X() : end->Y(), line = alongX ? q.from.X() : q.from.Y(), along = alongX ? end->Y() : end->X();
+          const double lo = alongX ? std::min(q.from.Y(), q.to.Y()) : std::min(q.from.X(), q.to.X()), hi = alongX ? std::max(q.from.Y(), q.to.Y()) : std::max(q.from.X(), q.to.X());
+          if (std::abs(std::abs(at - line) - q.section.width / 2) > 0.5 || along < lo - p.section.width || along > hi + p.section.width) continue;
+          if (q.from.Z() <= p.from.Z() - p.section.depth || q.from.Z() - q.section.depth >= p.from.Z()) continue;
+          const gp_Pnt& other = end == &p.from ? p.to : p.from;
+          const double in = by * ((alongX ? other.X() : other.Y()) > at ? 1 : -1);  // (the other way it is a little short of it: left)
+          if (in > 0 && end == &p.from) p.cuts.push_back({{0, -up}, {in, -up}, {in, up}, {0, up}});
+          if (in > 0 && end == &p.to) p.cuts.push_back({{length - in, -up}, {length, -up}, {length, up}, {length - in, up}});
+          break;
         }
     }
     outerBeamNotes["offsets_mm"] = offsets;

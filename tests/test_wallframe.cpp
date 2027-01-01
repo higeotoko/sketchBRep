@@ -97,7 +97,7 @@ struct WallFrame : testing::Test {
   int columnsAt(double x, double y, double z) {
     int n = 0;
     for (const auto& c : columns())
-      if (std::abs(c.x - x) < 2 && std::abs(c.y - y) < 2 && z > c.z0 && z < c.z1) ++n;
+      if (std::abs(c.x - x) < 8 && std::abs(c.y - y) < 8 && z > c.z0 && z < c.z1) ++n;
     return n;
   }
   int count(const std::string& kind) {

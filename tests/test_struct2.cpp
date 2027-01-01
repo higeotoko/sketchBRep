@@ -190,7 +190,7 @@ TEST_F(Struct2, FoundationPlanMarksTheUnderfloorVents) {
   // Along the south sill (y = 0, the columns every 910): no two vents more than 2000 apart, none on a column.
   std::vector<double> south;
   for (const auto& c : centres(withVents))
-    if (std::abs(c.Y()) < 1.0) south.push_back(c.X());
+    if (std::abs(c.Y()) < 8.0) south.push_back(c.X());
   std::sort(south.begin(), south.end());
   ASSERT_GE(south.size(), 2u) << boxes(withVents);
   EXPECT_LE(south.front() + 52.5, 2000.0);

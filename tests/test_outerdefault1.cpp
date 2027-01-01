@@ -72,6 +72,13 @@ TEST(OuterDefault, ANewFrameIsAtTheFacesAndSaysSo) {
   EXPECT_EQ(h.inputs().value("outer_beams", std::string()), "column_face");
   EXPECT_NEAR(h.out("column"), 52.5, 0.01);
   for (const char* kind : {"sill", "rim_beam", "eave_beam", "through_column"}) EXPECT_NEAR(h.out(kind), 52.5, 0.01) << kind;
+  // At the corners too: no end of a 土台 stands out past the face of the wall across it.
+  for (const auto& o : h.m.document().objects())
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "sill" && !o.shape.IsNull()) {
+      const Bnd_Box b = h.m.document().worldBounds(o);
+      EXPECT_GE(std::min(b.CornerMin().X(), b.CornerMin().Y()), -52.51) << o.attributes.at("frame_key");
+      EXPECT_LE(std::max(b.CornerMax().X() - 6 * M, b.CornerMax().Y() - 4 * M), 52.51) << o.attributes.at("frame_key");
+    }
   // Saved, opened and made again: the same.
   const auto was = h.places(true);
   const std::string path = temp("sbr_outerdefault_new.sbr");

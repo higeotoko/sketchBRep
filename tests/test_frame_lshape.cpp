@@ -287,8 +287,8 @@ TEST_F(LShape, AnInteriorSillFromTheInnerCornerJoinsTheOutlineSill) {
   }
   const Bnd_Box y3 = bounds("sill/y3/0");
   const double half = (y3.CornerMax().Y() - y3.CornerMin().Y()) / 2;
-  EXPECT_NEAR(low, half, 1e-6);           // a T on X1's sill: stops at its face
-  EXPECT_NEAR(high, 8 * M + half, 1e-6);  // the corner X9Y4: through
+  EXPECT_NEAR(low, half + 7.5, 1e-6);     // a T on X1's sill: stops at its face (7.5 in: lane outerdefault1)
+  EXPECT_NEAR(high, 8 * M + half - 7.5, 1e-6);  // the corner X9Y4: through, to the outer face
   EXPECT_FALSE(keys("sill/y3/joint/").empty());
   EXPECT_TRUE(keys("floor/1/beam/3").empty());
   EXPECT_EQ(overlaps("sill"), 0);
