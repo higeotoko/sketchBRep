@@ -81,22 +81,18 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
   // Lane look3 (docs/lanes/look3.md): the sashes' products (maker and series) and where they are seen.
   std::map<std::string, std::vector<gp_Pnt2d>> sashes;
   std::map<std::string, std::map<std::string, std::string>> sashOf;  // host -> opening id -> 「LIXIL EW」
-  for (const doc::OpeningRow& r : doc::openingSchedule(document).rows) {
+  const auto rows = doc::openingSchedule(document).rows;
+  for (const doc::OpeningRow& r : rows) {
     if (r.inner || r.width <= 0 || r.height <= 0 || r.mark.empty()) continue;
     if (std::abs(gp_Vec(r.normal).Dot(gp_Vec(viewer))) < 0.7) continue;
     // Lane look3: an opening of the wall on the building's other side is not on this elevation, though it is seen through a
     // window of this side that stands in line with it (例題E の北立面図: 「AD3」 of the south wall on the north's bare wall).
     if (const doc::Object* host = document.find(r.host))
       if (const auto outside = doc::Modeler::exteriorWallNormal(document, *host); outside && outside->Dot(viewer) < 0.5) continue;
-    gp_Pnt middle(r.center.X(), r.center.Y(), r.bottom + r.height / 2);
     // From the wall's face towards the viewer (the face it was cut from may be the inner one: through its own wall).
-    // Lane look3: or its upper or lower part (a window behind a balcony's wall: its middle is hidden, its head seen).
-    bool shown = false;
-    for (const double t : {0.5, 0.9, 0.1}) {
-      middle.SetZ(r.bottom + r.shape().topAt(r.width / 2) * t);  // lane slopewin1: by its shape
-      if ((shown = seenFromViewer(document, middle, viewer, r.host, 1e7))) break;
-    }
+    const auto shown = openingSeenAt(document, rows, r, viewer);
     if (!shown) continue;
+    const gp_Pnt middle = *shown;
     const gp_Vec along = gp_Vec(r.normal).Crossed(gp_Vec(0, 0, 1));
     if (along.Magnitude() < 1e-9) continue;
     const gp_Vec half = along.Normalized() * (r.width / 2);

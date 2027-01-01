@@ -410,16 +410,36 @@ double columnLiveMoreKn(const ColumnLive& live, double seismicNm2, double floorM
   if (words) *words = said;
   return kn;
 }
-std::vector<ColumnRow> columnRows(const Document& document) {
-  return document.keptButDevices<std::vector<ColumnRow>>("column_rows", [&] { return columnRowsMade(document); });
-}
-static std::vector<ColumnRow> columnRowsMade(const Document& document) {
-  std::vector<ColumnRow> out;
+// The floor levels, one each, from the lowest.
+static std::vector<double> floorLevelsOf(const Document& document) {
   std::vector<double> floors;
   for (const FloorLevel& l : document.settings().levels)
     if (isFloorLevelName(l.name)) floors.push_back(l.elevation);
   std::sort(floors.begin(), floors.end());
   floors.erase(std::unique(floors.begin(), floors.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), floors.end());
+  return floors;
+}
+
+// The storey a column is in by the middle of it (1: the lowest; 0: no floor level given).
+static int columnStoreyAt(const std::vector<double>& floors, double mid) {
+  if (floors.empty()) return 0;
+  return std::max(1, static_cast<int>(std::count_if(floors.begin(), floors.end(), [&](double f) { return f <= mid; })));
+}
+
+std::map<int, std::set<double>> columnClearHeights(const Document& document) {
+  std::map<int, std::set<double>> out;
+  const auto floors = floorLevelsOf(document);
+  for (const ColumnPart& p : columnParts(document))
+    if (p.to > p.from) out[columnStoreyAt(floors, (p.from + p.to) / 2)].insert(p.to - p.from);
+  return out;
+}
+
+std::vector<ColumnRow> columnRows(const Document& document) {
+  return document.keptButDevices<std::vector<ColumnRow>>("column_rows", [&] { return columnRowsMade(document); });
+}
+static std::vector<ColumnRow> columnRowsMade(const Document& document) {
+  std::vector<ColumnRow> out;
+  const std::vector<double> floors = floorLevelsOf(document);
   // Lane lawsafe1: the Wd's place is the storey's among those above ground, one level each, as the wall calculation's floors are:
   // counted over every level (ColumnRow::storey), a 1FL given twice or a 地階 gave the 1st storey's columns the 2nd's Wd.
   std::vector<double> above;
@@ -512,11 +532,7 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
   std::map<std::tuple<int, std::string, long long, long long, long long>, ColumnRow> groups;
   for (const ColumnPart& p : columnParts(document)) {
     const double distance = p.to - p.from, mid = (p.from + p.to) / 2;
-    int storey = 0;
-    for (double f : floors)
-      if (f <= mid) ++storey;
-    if (floors.empty()) storey = 0;
-    else storey = std::max(storey, 1);
+    const int storey = columnStoreyAt(floors, mid);
     std::size_t place = 0;  // 1: the first storey above ground; 0: none (a 地階's column)
     for (double f : above)
       if (f <= mid) ++place;

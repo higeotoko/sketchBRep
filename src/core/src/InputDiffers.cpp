@@ -113,14 +113,13 @@ std::vector<InputDiffer> inputDiffers(const Document& document) {
   if (document.settings().wallCalculation != "{}") {
     const auto input = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
     const auto floors = input.is_object() ? input.value("floors", nlohmann::json::array()) : nlohmann::json::array();
-    const auto columns = columnRows(document);
+    const auto columns = columnClearHeights(document);
     for (std::size_t i = 0; i < floors.size(); ++i) {
       if (!floors[i].is_object() || !floors[i].contains("id")) continue;
-      std::set<double> lengths;
-      double longest = 0;
-      for (const ColumnRow& r : columns)
-        if (r.storey == static_cast<int>(i) + 1 && r.distanceMm > 0) lengths.insert(r.distanceMm), longest = std::max(longest, r.distanceMm);
-      if (lengths.empty()) continue;
+      const auto at = columns.find(static_cast<int>(i) + 1);
+      if (at == columns.end()) continue;
+      const std::set<double>& lengths = at->second;
+      const double longest = *lengths.rbegin();
       std::set<double> said;
       for (const auto& w : input.value("walls", nlohmann::json::array())) {
         if (!w.is_object() || !w.contains("semi") || !w.at("semi").is_object() || !w.contains("floor") || w.at("floor") != floors[i].at("id")) continue;

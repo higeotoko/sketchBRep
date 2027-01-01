@@ -9,6 +9,8 @@
 
 #include <gp_Pnt.hxx>
 
+#include <gp_Pnt2d.hxx>
+
 #include "sbr/doc/Object.h"
 
 namespace sbr::doc {
@@ -48,6 +50,10 @@ struct UnderfloorReach {
   std::vector<UnderfloorWay> ways;
 };
 UnderfloorReach underfloorReach(const Document& document);
+// Lane drawreview7: whether a part inside the stems (points of it, world) is a court's ground and no underfloor: the model has
+// the 1st floor's timbers (大引・床束・根太・下地合板) at the height of the stems' top, none of them over this part, and no room
+// is there. Without such timbers anywhere: false (not known).
+bool courtGround(const Document& document, double stemTop, const std::vector<gp_Pnt2d>& points);
 // The parts nobody gets into: those without a 床下点検口; with none in the house, all but the largest one not dug.
 std::vector<UnderfloorPart> underfloorUnreached(const UnderfloorReach& under);
 }  // namespace sbr::doc

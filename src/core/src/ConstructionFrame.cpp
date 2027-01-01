@@ -528,9 +528,10 @@ struct Region {
 // - {x:[i0,i1], y:[j0,j1]}: a rectangle (as second_floor);
 // - {outline:[[i,j],...]}: an orthogonal polygon through grid points (an L: six points), either way round;
 // - {rectangles:[{x:[..],y:[..]},...]}: a union of rectangles.
-// The plan must be one piece of whole bays with no hole, and no two cells may touch at a corner only (the outline
+// The plan must be one piece of whole bays with no hole (but a 中庭's, `court`), and no two cells may touch at a corner only (the outline
 // would cross itself there). A plan that fills its box is a rectangle (the frame of a rectangle, as before).
-Region planRegion(const json& j, int nx, int ny, const std::string& what) {
+// `court`: the plan was read from the walls (from_walls), so a hole in it is a 中庭; in a plan given by hand it is refused.
+Region planRegion(const json& j, int nx, int ny, const std::string& what, bool court) {
   need(j.is_object(), what + " needs {x,y}, {outline:[[i,j],...]} or {rectangles:[{x,y},...]}");
   Region r;
   r.rect = false;
@@ -596,7 +597,8 @@ Region planRegion(const json& j, int nx, int ny, const std::string& what) {
     r.cells.clear();
     return r;
   }
-  // One piece (cells joined by sides), no hole (the cells outside reach the box's edge), no corner-only touch.
+  // One piece (cells joined by sides), no corner-only touch. Lane drawreview7: a hole in it (rectangles round one) is a 中庭: its
+  // sides are the outline's too.
   std::set<std::pair<int, int>> seen{*r.cells.begin()};
   std::vector<std::pair<int, int>> stack{*r.cells.begin()};
   const int step[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
@@ -623,9 +625,9 @@ Region planRegion(const json& j, int nx, int ny, const std::string& what) {
       if (outside.emplace(u, v).second) stack.emplace_back(u, v);
     }
   }
-  need(static_cast<long>(outside.size() + r.cells.size()) ==
-           static_cast<long>(r.x1 - r.x0 + 2) * (r.y1 - r.y0 + 2),
-       what + " must not have a hole (a courtyard is not generated)");
+  need(court || static_cast<long>(outside.size() + r.cells.size()) ==
+                    static_cast<long>(r.x1 - r.x0 + 2) * (r.y1 - r.y0 + 2),
+       what + " must not have a hole (a courtyard is read from the walls only: from_walls)");
   for (int i = r.x0; i <= r.x1; ++i)
     for (int k = r.y0; k <= r.y1; ++k)
       need(!(r.around(i, k) == 2 && r.cell(i - 1, k - 1) == r.cell(i, k)),
@@ -633,7 +635,7 @@ Region planRegion(const json& j, int nx, int ny, const std::string& what) {
                std::to_string(k) + ")");
   return r;
 }
-Region firstFloor(const json& j, int nx, int ny) { return planRegion(j, nx, ny, "first_floor"); }
+Region firstFloor(const json& j, int nx, int ny, bool court) { return planRegion(j, nx, ny, "first_floor", court); }
 // Lane bugfix1: the version of the defaults a frame is made with (manifest defaults_version; none: 1, before the defaults
 // of the lanes merged in the week of 2026-12-14 changed), and those changes: the input, its name, the layout before (the
 // value that gives it) and the default now (JSON text).
@@ -1315,14 +1317,14 @@ struct Plan {
     need(nx >= 1 && ny >= 1 && nx <= 40 && ny <= 40, "Grid needs 1 to 40 bays in each direction");
     if (gridKnown) gridKnown();
     full = inputs.contains("first_floor") && !inputs.at("first_floor").is_null()
-               ? firstFloor(inputs.at("first_floor"), nx, ny)
+               ? firstFloor(inputs.at("first_floor"), nx, ny, inputs.contains("from_walls"))
                : Region::of({0, nx, 0, ny});
     storeys = integer(inputs, "storeys", defaults.at("storeys"), 1, 2);
     if (inputs.contains("second_floor") && !inputs.at("second_floor").is_null()) {
       // Lane upperfree: a rectangle, an outline or rectangles (as first_floor). Its bays may reach out past the first
       // storey's (an overhang, carried by the second floor's beams run on out over the first storey's wall), but it
       // stands on the first storey: some of its bays are over it.
-      upper = planRegion(inputs.at("second_floor"), nx, ny, "second_floor");
+      upper = planRegion(inputs.at("second_floor"), nx, ny, "second_floor", inputs.contains("from_walls"));
       bool over = false;
       for (int i = upper.x0; i < upper.x1 && !over; ++i)
         for (int j = upper.y0; j < upper.y1 && !over; ++j) over = upper.cell(i, j) && full.cell(i, j);
@@ -7724,6 +7726,11 @@ struct Plan {
           Over found;
           for (const auto& q : pieces) {
             if (!q.hardware.empty() || !overRoles.count(q.role)) continue;
+            // Lane drawreview7: the eave of the 2nd storey's roof hangs over the corner of a 下屋 beside it: not what the 下屋's
+            // wall goes up to (its 束 and 間柱 stood out of the 下屋's roof, 2 m and more).
+            if (zone.lower && q.key.rfind("roof/", 0) == 0 &&
+                std::none_of(lowerRoofPrefixes.begin(), lowerRoofPrefixes.end(), [&](const std::string& k) { return q.key.rfind(k, 0) == 0; }))
+              continue;
             const double dx = q.to.X() - q.from.X(), dy = q.to.Y() - q.from.Y(), run2 = dx * dx + dy * dy;
             if (run2 < 1) continue;
             const double t = ((p.X() - q.from.X()) * dx + (p.Y() - q.from.Y()) * dy) / run2;
@@ -9003,6 +9010,8 @@ struct Plan {
     const std::string ref = levelKey(m.startLevel), stage = role == "floor_beam" ? "2階床組" : "小屋組";
     member(role, key, at(a.first, a.second, top), at(b.first, b.second, top), ref, ref, stage);
     pieceByKey(key)->attributes["beam_support"] = m.key;
+    // Lane drawreview7: one under a 下屋's 小屋梁 is the 下屋's (it was on the 小屋伏図, alone in the open).
+    if (const auto zone = m.attributes.find("roof_zone"); zone != m.attributes.end()) pieceByKey(key)->attributes["roof_zone"] = zone->second;
     // Lane wallframe2: a stud of the wall under it (the interior walls' studs, interior_studs) stops at its underside,
     // as every stud stops under the beam over it; a part left too short to stand goes.
     {
