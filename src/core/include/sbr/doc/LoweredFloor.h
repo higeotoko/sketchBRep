@@ -70,6 +70,15 @@ Result<std::string> restoreFloor(Modeler& modeler, const std::string& argsJson);
 // problems: [text]}], not_shaped: [{room, name, text, by_hand? (lane lowerfix2:
 // ids of the parts changed by hand left at another height than the plan's)}], text}.
 std::string loweredFloorsJson(const Document& document);
+// Lane outerdefault1: the lowered floors when a frame is made again: how far in the timbers round each came (`faces`, by the sides of
+// its outline) and where its floor and boards are laid to (`laid`; empty: changed by hand). refitLoweredFloors, after: those whose
+// timbers' faces are elsewhere now are laid to them again, those changed by hand stay and are told. Throws to refuse.
+struct LoweredFloorStood {
+  ObjectId room;
+  std::vector<double> laid, faces;
+};
+std::vector<LoweredFloorStood> loweredFloorsStanding(const Document& document);
+std::vector<std::string> refitLoweredFloors(Modeler& modeler, const std::vector<LoweredFloorStood>& before);
 // Lane upperfloor1: the three ways in the drawings' words ("" for another).
 std::string loweredFloorWay(const std::string& method);
 // Lane upperfloor1: what under and round an upper lowered floor cannot follow it: the ceiling of the room below, the beams too

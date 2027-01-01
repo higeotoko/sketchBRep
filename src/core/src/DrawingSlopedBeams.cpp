@@ -20,6 +20,7 @@
 
 #include "DrawingInternal.h"
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/FrameLine.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane nobori6: eaveBeamTopZ
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
@@ -231,7 +232,7 @@ void sideMarks(const doc::Document& document, const ViewSpec& spec, const std::v
   // the 桁 (eave_beam) the frame made: their plan boxes, to find where a 登り梁 rests on one
   std::vector<Bnd_Box> plates;
   for (const doc::Object& o : document.objects())
-    if (attribute(o, "kind") == "eave_beam") plates.push_back(document.worldBounds(o));
+    if (attribute(o, "kind") == "eave_beam") plates.push_back(construction::lineBounds(document, o));  // lane outerdefault1: the overhang is from the grid line
   // Lane nobori6 (例題N C8): the tops on the sheet's one ladder of heights (the level marks, a named rung each: 西ノ島町
   // S-19's 棟桁天端・水下桁天端), where the view has its levels; else written by them from the same ±0.
   const double datum = levelDatumZ(document);

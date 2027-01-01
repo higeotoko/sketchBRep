@@ -120,7 +120,7 @@ struct SameId : testing::Test {
   }
   std::string columnAt(double x, double y) {
     for (const auto& [id, p] : parts())
-      if ((p.kind == "column" || p.kind == "through_column") && std::abs(p.x() - x) < 2 && std::abs(p.y() - y) < 2) return id;
+      if ((p.kind == "column" || p.kind == "through_column") && std::abs(p.x() - x) < 8 && std::abs(p.y() - y) < 8) return id;
     ADD_FAILURE() << "no column at " << x << "," << y;
     return {};
   }

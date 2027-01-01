@@ -1676,7 +1676,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       };
       size(tr("幅"), "width", stair->spec.width, 300, tr("階段の幅（描いた線の両側に半分ずつ）"));
       if (stair->clearWidth < stair->spec.width - 0.05) {  // lane stairrail1
-        auto* clear = new QLabel(tr("%1 mm（側板などを引いた幅）").arg(QString::fromStdString(doc::stairTenth(stair->clearWidth))));
+        auto* clear = new QLabel(tr("%1 mm（%2を引いた幅）").arg(QString::fromStdString(doc::stairTenth(stair->clearWidth)), stair->spec.notched > 0 ? tr("横架材・通し柱に当たる所など") : tr("側板など")));
         clear->setObjectName(QStringLiteral("stairClearWidth"));
         clear->setToolTip(tr("法の照合（令第23条）に使う幅。手すりと親柱は、出が 10 cm までなら無いものとして数えます"));
         form_->addRow(tr("有効な幅"), clear);

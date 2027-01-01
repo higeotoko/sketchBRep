@@ -111,6 +111,13 @@ TEST(Shapes3, HouseA) {
 TEST(Shapes3, HouseB) {
   House h;
   checkHouse(h, "b", 59.62, 86.12);
+  // Lane outerdefault1: nothing of the lowered floors is in another part (their boards were 7.5 mm in the outline's beams).
+  const json met = h.ok("check_interference");
+  for (const auto& c : met.value("clashes", json::array())) {
+    const std::string text = c.dump();
+    if (c.value("a_kind", std::string()) == "wall" || c.value("b_kind", std::string()) == "wall") continue;  // (a wall is drawn as thick as all its layers)
+    for (const char* part : {"段差の立上り板", "下げた床", "上がり框"}) EXPECT_EQ(text.find(part), std::string::npos) << text;
+  }
 }
 // 1,000 の割付、段違いの片流れ
 TEST(Shapes3, HouseC) {

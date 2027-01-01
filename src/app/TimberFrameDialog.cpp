@@ -901,9 +901,9 @@ void MainWindow::showTimberFrameDialog(const QString& field) {
   outerBeams->addItem(tr("外の面を柱の外の面にそろえる"), QStringLiteral("column_face"));
   outerBeams->setToolTip(tr("外周の土台・胴差・桁の位置です。横架材が柱より太い時（柱 105・横架材 120）、芯をそろえると横架材が 7.5 mm 外へ出て、\n"
                             "外に張る構造用合板が柱から浮きます。外の面をそろえると、合板が柱・間柱・横架材の全部に付きます（室内側の段は 15 mm になります）。\n"
-                            "隅の太い通し柱（120）も、外の面がそろう所へ寄ります。通り芯・ほかの柱・基礎・アンカーボルトは動きません。今ある架構は、ここを変えて作り直します（手で直した材は残します）。"));
+                            "隅の太い通し柱（120）も、外の面がそろう所へ寄ります。新しく作る架構は「外の面」が初めの値です。前に作った架構は、ここを変えるまで動きません。通り芯・ほかの柱・基礎・アンカーボルトは動きません。今ある架構は、ここを変えて作り直します（手で直した材は残します）。"));
   outerBeams->setCurrentIndex(std::max(0, outerBeams->findData(QString::fromStdString(
-      initial.contains("outer_beams") && initial.at("outer_beams").is_string() ? initial.at("outer_beams").get<std::string>() : std::string(construction::kOuterBeamsDefault)))));
+      initial.contains("outer_beams") && initial.at("outer_beams").is_string() ? initial.at("outer_beams").get<std::string>() : std::string(frame.empty() ? construction::kOuterBeamsDefault : construction::kOuterBeamsUnsaid)))));
   form->addRow(tr("外周の横架材"), outerBeams);
   // docs/366 (U3): the stock the sills (and beams) are cut from, and how far past a column a sill's joint goes
   // (docs/362: no column stands on a joint; the bolts follow the MLIT manual 図3-41).
@@ -1137,8 +1137,7 @@ void MainWindow::showTimberFrameDialog(const QString& field) {
     inputs["interior_sills"].push_back(keptRow(innerSills, r, {{"from", {v[0], v[1]}}, {"to", {v[2], v[3]}}}, {}));
   }
   inputs["sills_under_braces"] = underBraces->isChecked();
-  if (const std::string how = outerBeams->currentData().toString().toStdString(); how != construction::kOuterBeamsDefault || initial.contains("outer_beams"))
-    inputs["outer_beams"] = how;  // lane outerface1
+  inputs["outer_beams"] = outerBeams->currentData().toString().toStdString();  // lane outerface1
   // Lane gridframe: the braces as the table has them (not written when there were none and none is given).
   if (hadBraces || braceTable->rowCount() > 0) {
     inputs["braces"] = json::array();

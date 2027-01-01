@@ -169,7 +169,7 @@ struct LeanTo : RoofFrame {
     for (std::size_t k = 0; k < hangers.size(); ++k) {
       const auto& h = hangers[k];
       EXPECT_EQ(object(h).attributes.at("rafter_hanger_run"), run);
-      EXPECT_NEAR(h.y0, 4 * M + 60, 1) << "its inner face on the wall's face (the columns' half: 120)";
+      EXPECT_NEAR(h.y0, 4 * M + 52.5, 1) << "its inner face on the wall's face (the columns' half: 105)";
       EXPECT_NEAR(h.y1 - h.y0, 45, 1);
       EXPECT_NEAR(h.z1 - h.z0, 105, 1);
       EXPECT_LE(h.x1 - h.x0, 4000 + 1);

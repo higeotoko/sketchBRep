@@ -29,6 +29,7 @@
 #include "sbr/doc/ColumnCheck.h"  // lane jointdraw2: the anchor bolts' rods
 #include "sbr/doc/BayWindow.h"  // lane posts (D-16): the bay windows' 持ち出し材
 #include "sbr/doc/Fixtures.h"  // lane floorfound (D-24): the unit baths
+#include "sbr/doc/LoweredFloor.h"  // lane outerdefault1
 #include "sbr/doc/Modeler.h"
 #include "sbr/PanelWalls.h"  // lane wallrates2: 別表第四
 #include "sbr/doc/FoundationRebar.h"  // lane sheetfix1: foundationPassageRows
@@ -2727,6 +2728,14 @@ struct Plan {
     double from, to;
   };
   std::vector<LowCut> lowCuts;
+  // Lane outerdefault1: how much further in than half its width the inner face of the outline's timber (土台・胴差) is on grid line
+  // `line`, in its bay k: none off the outlines, nor with the timbers on their lines.
+  double outlineInset(const char* role, const std::vector<const Region*>& outlines, bool alongX, int line, int k) const {
+    if (!outerBeamsAtFaces()) return 0;
+    const double a = alongX ? x(k) : y(k), b = alongX ? x(k + 1) : y(k + 1);
+    return std::abs(outOf(outlines, alongX, line, a, b)) == 1 ? section(role).width / 2 - outlineHalf() : 0;
+  }
+  double rimInset(bool alongX, int line, int k) const { return outlineInset("rim_beam", {&upper, &full}, alongX, line, k); }
   void upperLowFraming() {
     const auto rooms = upperLowRooms();
     if (rooms.empty()) return;
@@ -2796,7 +2805,19 @@ struct Plan {
           const gp_Vec axis(cut.piece.from, cut.piece.to);
           const double length = axis.Magnitude();
           double from = cut.from, to = cut.to;
-          if (low.role == "joist") from += half / length, to -= half / length;  // up to the beams' faces
+          if (low.role == "joist") {  // up to the beams' faces
+            const bool alongX = std::abs(axis.Y()) < 1e-6;
+            const auto reach = [&](double t) {
+              const gp_Pnt p = cut.piece.from.Translated(axis * t);
+              for (int line = 0; line <= (alongX ? nx : ny); ++line)
+                for (int k = 0; k < (alongX ? ny : nx); ++k)
+                  if (std::abs((alongX ? x(line) - p.X() : y(line) - p.Y())) < 1 && (alongX ? p.Y() >= y(k) - 1e-6 && p.Y() <= y(k + 1) + 1e-6 : p.X() >= x(k) - 1e-6 && p.X() <= x(k + 1) + 1e-6))
+                    if (const double in = rimInset(!alongX, line, k); in != 0) return half + in;
+              return half;
+            };
+            const double start = reach(from) / length, end = reach(to) / length;
+            from += start, to -= end;
+          }
           if ((to - from) * length <= 50) continue;
           low.from = cut.piece.from.Translated(axis * from + gp_Vec(0, 0, -f.drop));
           low.to = cut.piece.from.Translated(axis * to + gp_Vec(0, 0, -f.drop));
@@ -2849,8 +2870,10 @@ struct Plan {
         need(ledgerTop - ledger.depth > beamZ - depth - 0.5,
              "落とし込んだ根太（45×105）と受け材（45×60）が、周りの梁（成 " + keyNumber(depth) + "）の下に出ます。下げる寸法は " +
                  keyNumber(std::max(0.0, std::floor(depth - joist.depth - ledger.depth))) + " mm まで、または周りの梁の成を大きくします");
-        const double a0 = alongX ? x(r.x0) + half : y(r.y0) + half, a1 = alongX ? x(r.x1) - half : y(r.y1) - half;
-        const double b0 = (alongX ? y(r.y0) : x(r.x0)) + half + joist.width / 2, b1 = (alongX ? y(r.y1) : x(r.x1)) - half - joist.width / 2;
+        const double west = x(r.x0) + half + rimInset(false, r.x0, r.y0), east = x(r.x1) - half - rimInset(false, r.x1, r.y0);
+        const double south = y(r.y0) + half + rimInset(true, r.y0, r.x0), north = y(r.y1) - half - rimInset(true, r.y1, r.x0);
+        const double a0 = alongX ? west : south, a1 = alongX ? east : north;
+        const double b0 = (alongX ? south : west) + joist.width / 2, b1 = (alongX ? north : east) - joist.width / 2;
         const int parts = std::max(1, static_cast<int>(std::ceil((b1 - b0) / (module / 3) - 1e-6)));
         const auto place = [&](double along, double across, double z) { return alongX ? gp_Pnt(along, across, z) : gp_Pnt(across, along, z); };
         for (int k = 0; k <= parts; ++k, ++joists) {
@@ -2880,8 +2903,9 @@ struct Plan {
         for (const Rect& r : areas)
           for (int i = r.x0; i < r.x1; ++i)
             for (int j = r.y0; j < r.y1; ++j) {
-              const double a = x(i) + (upperLowCell(f.room, i - 1, j) ? 0 : in), b = x(i + 1) - (upperLowCell(f.room, i + 1, j) ? 0 : in),
-                           c = y(j) + (upperLowCell(f.room, i, j - 1) ? 0 : in), d = y(j + 1) - (upperLowCell(f.room, i, j + 1) ? 0 : in);
+              const auto edge = [&](bool inside, bool alongX, int line, int k) { return inside ? 0 : in + (f.method == "layers" ? 0 : rimInset(alongX, line, k)); };
+              const double a = x(i) + edge(upperLowCell(f.room, i - 1, j), false, i, j), b = x(i + 1) - edge(upperLowCell(f.room, i + 1, j), false, i + 1, j),
+                           c = y(j) + edge(upperLowCell(f.room, i, j - 1), true, j, i), d = y(j + 1) - edge(upperLowCell(f.room, i, j + 1), true, j + 1, i);
               if (b - a < 1 || d - c < 1) continue;
               if (f.method == "beams" && !joistless) continue;  // the joists carry the storey's own way of boarding
               geom::Section s;
@@ -3943,8 +3967,9 @@ struct Plan {
               const int n = alongX ? full.bayX(a0, b0) : full.bayY(a0, b0);
               return n == 1 || innerSills.count({a0, b0, a1, b1}) > 0;
             };
-            const double left = onSill(i, j, i, j + 1, false) ? half : 0, right = onSill(i + 1, j, i + 1, j + 1, false) ? half : 0;
-            const double front = onSill(i, j, i + 1, j, true) ? half : 0, back = onSill(i, j + 1, i + 1, j + 1, true) ? half : 0;
+            const auto outline = [&](bool alongX, int line, int k) { return half + outlineInset("sill", {&full}, alongX, line, k); };
+            const double left = onSill(i, j, i, j + 1, false) ? outline(false, i, j) : 0, right = onSill(i + 1, j, i + 1, j + 1, false) ? outline(false, i + 1, j) : 0;
+            const double front = onSill(i, j, i + 1, j, true) ? outline(true, j, i) : 0, back = onSill(i, j + 1, i + 1, j + 1, true) ? outline(true, j + 1, i) : 0;
             geom::Section s;
             s.width = x(i + 1) - x(i) - left - right;
             s.depth = board;
@@ -4986,9 +5011,7 @@ struct Plan {
         pieces.back().stagger = prefix + "/rafter/right";
       } else if (againstWall) {
         // lane upperfree: from the eave up to the wall's face, its end cut's lower corner clear of the wall
-        double wallHalf = section("stud").depth / 2;
-        for (const char* role : {"column", "through_column"})
-          wallHalf = std::max(wallHalf, std::max(section(role).width, section(role).depth) / 2);
+        double wallHalf = upperWallHalf();
         const double corner = section("rafter").depth * pitch / std::sqrt(1 + pitch * pitch);
         const gp_Pnt atWall = p(along, reverse ? c0 : c1, 0);
         wallHalf += sheetsOut(std::pair{atWall.X(), atWall.Y()});  // lane houses7
@@ -5331,9 +5354,7 @@ struct Plan {
     // centre line it went through the wall's studs and, between its columns, through its braces (令45条4項: a brace is
     // not notched; examples F・N・H, COM-01). A 棟木・母屋・隅木・谷木 whose end meets a column there keeps it in the
     // column (the 仕口 into its side, as before); a 垂木 always stops at the face.
-    double wallHalf = section("stud").depth / 2;
-    for (const char* role : {"column", "through_column"})
-      wallHalf = std::max(wallHalf, std::max(section(role).width, section(role).depth) / 2);
+    double wallHalf = upperWallHalf();
     const auto wallAxisAt = [&](const gp_Pnt& p) -> int {  // 1: a wall x = const, 2: y = const, 0: none
       return zone.lower ? onUpperSide(p.X(), p.Y()) : 0;
     };
@@ -7314,9 +7335,7 @@ struct Plan {
   json hangerNotes = json::array();
   void rafterHangers() {
     if (storeys != 2 && roofSteps.empty()) return;
-    double wallHalf = section("stud").depth / 2;
-    for (const char* role : {"column", "through_column"})
-      wallHalf = std::max(wallHalf, std::max(section(role).width, section(role).depth) / 2);
+    double wallHalf = upperWallHalf();
     // Lane shapes3 (C-1): and along the 小屋束 of a higher roof (RoofStep).
     struct Side {
       bool alongX;
@@ -7813,9 +7832,7 @@ struct Plan {
         need(in.armSection.kind == geom::Section::Kind::Rectangle, "roof_parts.verge_arms.section must be a TIMBER section");
       }
       in.stock = stock;
-      in.wallHalf = section("stud").depth / 2;
-      for (const char* role : {"column", "through_column"})
-        in.wallHalf = std::max(in.wallHalf, std::max(section(role).width, section(role).depth) / 2);
+      in.wallHalf = upperWallHalf();
       in.wallHalf += sheetsOut();  // lane houses7
       if (lower) in.onUpperWall = [this](const gp_Pnt& a, const gp_Pnt& b) { return alongUpperSide(a, b); };
       std::vector<construction::RoofTimber> timbers;
@@ -9830,7 +9847,7 @@ struct Plan {
   // Lane outerface1 (docs/lanes/outerface1.md): inputs.outer_beams "column_face": the 土台・胴差・桁 on the outline of the plan stand with
   // their outer faces at the columns' (a 120 one round 105 columns: 7.5 in), so that a sheet outside lies on them all; so does a column
   // of the outline of another size than most (a 120 通し柱 at a corner: 7.5 in both ways), which would hold the sheet off the rest. Their
-  // lines (from, to) stay on the grid. "centre" (the default): their middles on the line, as always.
+  // lines (from, to) stay on the grid. "centre": their middles on the line, as always.
   json outerBeamNotes = nullptr;
   static double faceAt(const Piece& p, double sign, bool upright, bool alongX) {  // how far its face on that side is from the line
     return sign * (alongX ? p.shiftY : p.shiftX) + (upright ? std::max(p.section.width, p.section.depth) : p.section.width) / 2;
@@ -9854,6 +9871,41 @@ struct Plan {
     return inputs.contains("outer_beams") && inputs.at("outer_beams").is_string() ? inputs.at("outer_beams").get<std::string>() : std::string(construction::kOuterBeamsDefault);
   }
   bool outerBeamsAtFaces() const { return outerBeamsHow() == "column_face"; }
+  static bool upright(const Piece& p) { return p.hardware.empty() && (p.role == "column" || p.role == "through_column"); }
+  // The plan's outlines a column is on, and which way is out of them there: along X (on a line along Y), along Y.
+  std::pair<int, int> outOfOutlines(const Piece& c) const {
+    const auto lineAt = [&](bool alongX, double line) {
+      for (int k = 0; k <= (alongX ? ny : nx); ++k)
+        if (std::abs((alongX ? y(k) : x(k)) - line) < 0.5) return k;
+      return -1;
+    };
+    std::vector<const Region*> outlines;
+    if (storeys == 2 && std::max(c.from.Z(), c.to.Z()) > height("second_fl") + 500) outlines.push_back(&upper);
+    if (storeys == 1 || std::min(c.from.Z(), c.to.Z()) < height("second_fl") - 500) outlines.push_back(&full);
+    std::pair<int, int> out{0, 0};
+    if (const int at = lineAt(true, c.from.Y()); at >= 0) out.second = outOf(outlines, true, at, c.from.X() - 5, c.from.X() + 5);
+    if (const int at = lineAt(false, c.from.X()); at >= 0) out.first = outOf(outlines, false, at, c.from.Y() - 5, c.from.Y() + 5);
+    return out;
+  }
+  // The outer face the outline's timbers are set to: what most of its columns have.
+  double outlineHalf() const {
+    std::map<double, int> halves;
+    for (const auto& c : pieces)
+      if (upright(c) && outOfOutlines(c) != std::pair{0, 0}) ++halves[std::max(c.section.width, c.section.depth) / 2];
+    double half = section("column").depth / 2;
+    int most = 0;
+    for (const auto& [h, n] : halves)
+      if (n > most) most = n, half = h;
+    return half;
+  }
+  // Lane outerdefault1: how far the second storey's wall's outer face is from its line, for what of a lower roof ends at it or is fixed
+  // to it (垂木, 垂木掛け): the thickest of its uprights; with the outline's timbers at the columns' faces, that one face.
+  double upperWallHalf() const {
+    if (outerBeamsAtFaces()) return std::max(section("stud").depth / 2, outlineHalf());
+    double half = section("stud").depth / 2;
+    for (const char* role : {"column", "through_column"}) half = std::max(half, std::max(section(role).width, section(role).depth) / 2);
+    return half;
+  }
   void alignOuterBeams() {
     const std::string how = outerBeamsHow();
     need(!inputs.contains("outer_beams") || inputs.at("outer_beams").is_null() || (inputs.at("outer_beams").is_string() && (how == "centre" || how == "column_face")),
@@ -9861,11 +9913,17 @@ struct Plan {
     if (how == "centre") return;
     outerBeamNotes = {{"outer_beams", how}, {"aligned", json::object()}, {"offsets_mm", json::array()}, {"left", json::array()}};
     static const std::set<std::string> roles = {"sill", "rim_beam", "floor_beam", "eave_beam", "roof_beam"};
-    static const std::set<std::string> columns = {"column", "through_column"};
     const auto lineAt = [&](bool alongX, double line) {
       for (int k = 0; k <= (alongX ? ny : nx); ++k)
         if (std::abs((alongX ? y(k) : x(k)) - line) < 0.5) return k;
       return -1;
+    };
+    // The storey's outline it is on: a 土台 the first's; one higher the second's, else (the 下屋) the first's.
+    const auto outlinesOf = [&](const Piece& p) {
+      std::vector<const Region*> outlines;
+      if (p.role != "sill" && storeys == 2) outlines.push_back(&upper);
+      if (p.role == "sill" || storeys == 1 || p.from.Z() < height("eave_top") - 1000) outlines.push_back(&full);
+      return outlines;
     };
     std::set<double> offsets;
     const auto moved = [&](const Piece& p, double by) {
@@ -9878,23 +9936,12 @@ struct Plan {
     // The columns of the outlines: most of them give the face.
     struct Stand { Piece* p; int outX, outY; };  // out along X (on a line along Y), along Y
     std::vector<Stand> stands;
-    std::map<double, int> halves;
     for (auto& c : pieces) {
-      if (!c.hardware.empty() || !columns.count(c.role)) continue;
-      std::vector<const Region*> outlines;
-      if (storeys == 2 && std::max(c.from.Z(), c.to.Z()) > height("second_fl") + 500) outlines.push_back(&upper);
-      if (storeys == 1 || std::min(c.from.Z(), c.to.Z()) < height("second_fl") - 500) outlines.push_back(&full);
-      Stand s{&c, 0, 0};
-      if (const int at = lineAt(true, c.from.Y()); at >= 0) s.outY = outOf(outlines, true, at, c.from.X() - 5, c.from.X() + 5);
-      if (const int at = lineAt(false, c.from.X()); at >= 0) s.outX = outOf(outlines, false, at, c.from.Y() - 5, c.from.Y() + 5);
-      if (!s.outX && !s.outY) continue;
-      stands.push_back(s);
-      ++halves[std::max(c.section.width, c.section.depth) / 2];
+      if (!upright(c)) continue;
+      const auto [outX, outY] = outOfOutlines(c);
+      if (outX || outY) stands.push_back({&c, outX, outY});
     }
-    double half = section("column").depth / 2;
-    int most = 0;
-    for (const auto& [h, n] : halves)
-      if (n > most) most = n, half = h;
+    const double half = outlineHalf();
     for (const auto& s : stands) {
       const double by = half - std::max(s.p->section.width, s.p->section.depth) / 2;
       if (std::abs(by) < 0.01) continue;
@@ -9912,10 +9959,7 @@ struct Plan {
       const int at = lineAt(alongX, alongX ? p.from.Y() : p.from.X());
       if (at < 0) continue;
       const double a = alongX ? std::min(p.from.X(), p.to.X()) : std::min(p.from.Y(), p.to.Y()), b = alongX ? std::max(p.from.X(), p.to.X()) : std::max(p.from.Y(), p.to.Y());
-      // The storey's outline it is on: a 土台 the first's; one higher the second's, else (the 下屋) the first's.
-      std::vector<const Region*> outlines;
-      if (p.role != "sill" && storeys == 2) outlines.push_back(&upper);
-      if (p.role == "sill" || storeys == 1 || p.from.Z() < height("eave_top") - 1000) outlines.push_back(&full);
+      const auto outlines = outlinesOf(p);
       const int sign = outOf(outlines, alongX, at, a, b);
       const double by = half - p.section.width / 2;
       if (!sign || std::abs(by) < 0.01) continue;
@@ -9931,6 +9975,32 @@ struct Plan {
           if (seat.on != p.key || seat.cut >= s.cuts.size() || std::abs(to) < 1e-9) continue;
           const double run = by * by / to;
           for (auto& point : s.cuts[seat.cut]) point[0] += seat.per[0] * run, point[1] += seat.per[1] * run;
+        }
+    }
+    // Lane outerdefault1: what ends at a face of a timber that moved ends at that face still (a partition's 土台 at the inner one, the
+    // other 土台 of a corner at the outer one: it stood 7.5 in, and 7.5 out of the wall's face). Its end is cut; its line stays on the
+    // grid, as the foundation under it does.
+    for (auto& p : pieces) {
+      if (!p.hardware.empty() || (p.role != "sill" && !roles.count(p.role)) || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
+      const bool alongX = std::abs(p.from.Y() - p.to.Y()) < 0.5;
+      if (!alongX && std::abs(p.from.X() - p.to.X()) > 0.5) continue;
+      const double length = p.from.Distance(p.to), up = 4 * p.section.depth;
+      for (const gp_Pnt* end : {&p.from, &p.to})
+        for (const auto& q : pieces) {
+          const double by = alongX ? q.shiftX : q.shiftY;
+          if (std::abs(by) < 0.01 || !q.hardware.empty() || !roles.count(q.role) || (alongX ? std::abs(q.from.X() - q.to.X()) : std::abs(q.from.Y() - q.to.Y())) > 0.5) continue;
+          const double at = alongX ? end->X() : end->Y(), line = alongX ? q.from.X() : q.from.Y(), along = alongX ? end->Y() : end->X();
+          const double lo = alongX ? std::min(q.from.Y(), q.to.Y()) : std::min(q.from.X(), q.to.X()), hi = alongX ? std::max(q.from.Y(), q.to.Y()) : std::max(q.from.X(), q.to.X());
+          if (std::abs(std::abs(at - line) - q.section.width / 2) > 0.5 || along < lo - p.section.width || along > hi + p.section.width) continue;
+          if (q.from.Z() <= p.from.Z() - p.section.depth || q.from.Z() - q.section.depth >= p.from.Z()) continue;
+          const gp_Pnt& other = end == &p.from ? p.to : p.from;
+          // Over the other to its far face: only where the outline is, as a 土台 that is on it for a part goes on inside the plan: there
+          // the next timber comes to this end from the other side (a 大引: it was left with nothing under it).
+          if (((alongX ? other.X() : other.Y()) - line) * (at - line) < 0 && !outOf(outlinesOf(q), !alongX, lineAt(!alongX, line), along - half, along + half)) continue;
+          const double in = by * ((alongX ? other.X() : other.Y()) > at ? 1 : -1);  // (the other way it is a little short of it: left)
+          if (in > 0 && end == &p.from) p.cuts.push_back({{0, -up}, {in, -up}, {in, up}, {0, up}});
+          if (in > 0 && end == &p.to) p.cuts.push_back({{length - in, -up}, {length, -up}, {length, up}, {length - in, up}});
+          break;
         }
     }
     outerBeamNotes["offsets_mm"] = offsets;
@@ -11474,6 +11544,10 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       inputs["levels"] = bindings;
       args["inputs"] = inputs;
     }
+    // Lane outerdefault1: always said in what the frame keeps: a new one by the default, one made before without it as it stands.
+    if (!args.contains("inputs")) args["inputs"] = json::object();
+    if (json& inputs = args["inputs"]; inputs.is_object() && (!inputs.contains("outer_beams") || inputs.at("outer_beams").is_null()))
+      inputs["outer_beams"] = oldRoot ? construction::kOuterBeamsUnsaid : construction::kOuterBeamsDefault;
     std::string name = oldRoot ? oldRoot->name : args.value("name", std::string());
     if (name.empty()) {
       int n = 1;
@@ -12642,9 +12716,23 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         resultJson["warnings"].push_back(text + "。");
       }
     }
-    const std::string result = resultJson.dump();
-    history_.execute(std::move(command));
-    return result;
+    // Lane outerdefault1: the boards round a lowered floor stand against the timbers made here: with them, in the same step.
+    const auto lowered = oldRoot ? loweredFloorsStanding(document_) : std::vector<LoweredFloorStood>();
+    if (lowered.empty()) {
+      history_.execute(std::move(command));
+      return resultJson.dump();
+    }
+    const int openBefore = history_.groupDepth();
+    history_.beginGroup(command.name);
+    try {
+      history_.execute(std::move(command));
+      for (const std::string& note : refitLoweredFloors(*this, lowered)) resultJson["warnings"].push_back(note);
+    } catch (...) {
+      history_.abortTo(openBefore);
+      throw;
+    }
+    history_.endGroup();
+    return resultJson.dump();
   } catch (const std::exception& e) {
     return R::failure(e.what());
   } catch (const Standard_Failure& e) {

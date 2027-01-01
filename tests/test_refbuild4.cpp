@@ -121,7 +121,8 @@ TEST_F(RefBuild4, TwoWallsInACorner) {
   const auto ra = receivers(a), rb = receivers(b);
   ASSERT_EQ(ra.size(), 1u);
   ASSERT_EQ(rb.size(), 1u);
-  const double half = (ra[0].y1 - ra[0].y0) / 2;  // as deep as the column
+  EXPECT_NEAR(ra[0].y1 - ra[0].y0, 105, 0.5);  // as deep as the column
+  const double half = 67.5;  // lane outerdefault1: the sheets lie on the 120 土台's inner face, its outer one at the columns'
   EXPECT_NEAR(ra[0].x0, half, 0.5);
   EXPECT_NEAR(ra[0].x1, half + 45, 0.5);
   EXPECT_NEAR(rb[0].y0, half, 0.5);

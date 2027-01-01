@@ -107,6 +107,7 @@ struct UpperFloor1 : testing::Test {
       if (c.at("item") == item) return c.at("status");
     return {};
   }
+  void boardsAgainstTimbers(const char* outer);
   std::string words(const std::string& preset) {
     const auto made = draw::framingView(m.document(), preset, "", false, {});
     if (!made) return made.error();
@@ -194,6 +195,103 @@ TEST_F(UpperFloor1, TheBeamsGoDownWithTheFloor) {
   EXPECT_TRUE(own("").empty());
   EXPECT_EQ(shapes(), was);
   EXPECT_NEAR(roomFinishOf(*m.document().find(wet)).ceilingHeight, 2200, 1e-6);
+}
+
+// Lane outerdefault1: the upright boards and the lowered floor stop at the inner faces of the timbers that stand there, wherever
+// those are: with the outline's timbers at the columns' outer faces they are further in than half their width.
+void UpperFloor1::boardsAgainstTimbers(const char* outer) {
+  inputs["outer_beams"] = outer;
+  house();
+  for (const char* method : {"beams", "hung"}) {
+    SCOPED_TRACE(method);
+    const json r = ok("lower_floor", {{"room", wet}, {"drop", 60}, {"method", method}});
+    EXPECT_GE(r.at("boards").get<int>(), 4);
+    const double top = fl2 - 60;
+    std::vector<std::array<double, 6>> timbers;
+    for (const Object& o : m.document().objects()) {
+      const std::string kind = of(o, "kind");
+      if (kind != "rim_beam" && kind != "floor_beam" && kind != "column" && kind != "through_column") continue;
+      if (!o.isContainer() && !o.shape.IsNull()) timbers.push_back(box(o));
+    }
+    const auto into = [](const std::array<double, 6>& a, const std::array<double, 6>& b) {  // how far they are in each other
+      return std::min({a[3] - b[0], b[3] - a[0], a[4] - b[1], b[4] - a[1], a[5] - b[2], b[5] - a[2]});
+    };
+    int touching = 0, boards = 0;
+    for (const Object& o : m.document().objects()) {
+      const bool board = of(o, "lowered_floor_part") == "board", floor = o.id == r.at("floor").get<std::string>();
+      if (!board && !floor) continue;
+      const auto b = box(o);
+      double deepest = -1e9;
+      for (const auto& t : timbers)
+        if (t[5] > top + 1) deepest = std::max(deepest, into(b, t));
+      EXPECT_LT(deepest, 0.05) << o.name;
+      if (board) EXPECT_NEAR(std::min(b[3] - b[0], b[4] - b[1]), 12, 0.01);  // whole, not cut thinner
+      boards += board, touching += board && deepest > -0.05;
+    }
+    EXPECT_EQ(touching, boards);
+    for (const auto& row : ok("check_frame").at("results"))
+      if (row.at("rule").get<std::string>().rfind("COM-01", 0) == 0) EXPECT_NE(row.at("status"), "fail") << row.dump();
+    ok("restore_floor", {{"room", wet}});
+  }
+}
+TEST_F(UpperFloor1, TheBoardsStandAgainstTimbersAtTheFaces) { boardsAgainstTimbers("column_face"); }
+TEST_F(UpperFloor1, TheBoardsStandAgainstTimbersOnTheLines) { boardsAgainstTimbers("centre"); }
+// A frame made again with its outline's timbers elsewhere: the boards and the floor go to their new faces in the same undo step, the
+// floor by the same id; the other way back. One moved by hand stays where it is and is told.
+TEST_F(UpperFloor1, TheBoardsGoWithAFrameMadeAgain) {
+  inputs["outer_beams"] = "centre";
+  house();
+  const json r = ok("lower_floor", {{"room", wet}, {"drop", 60}, {"method", "beams"}});
+  const std::string floor = r.at("floor");
+  // (by id: the parts of the same name are numbered by their order, and a part put back is the last)
+  const auto places = [&] {
+    std::map<std::string, std::array<double, 6>> out;
+    for (const Object& o : m.document().objects())
+      if (!o.isContainer() && !o.shape.IsNull()) out[o.id] = box(o);
+    return out;
+  };
+  const auto was = places();
+  const auto south = [&] { return box(*m.document().find(floor))[1]; };
+  const auto boards = [&] {
+    std::vector<const Object*> out;
+    for (const Object& o : m.document().objects())
+      if (of(o, "lowered_floor_part") == "board") out.push_back(&o);
+    return out;
+  };
+  const auto low = [&] {
+    double y = 1e9;
+    for (const Object* o : boards()) y = std::min(y, box(*o)[1]);
+    return y;
+  };
+  const auto count = boards().size();
+  EXPECT_NEAR(south(), 60, 0.01);
+  EXPECT_NEAR(low(), 60, 0.01);
+  const auto align = [&](const char* to) {
+    return ok("align_outer_beams", {{"outer_beams", to}, {"preview", false}, {"expected_revision", m.history().revision()}});
+  };
+  const auto steps = m.history().undoCount();
+  align("column_face");
+  EXPECT_EQ(m.history().undoCount(), steps + 1);
+  EXPECT_NEAR(south(), 67.5, 0.01);
+  EXPECT_NEAR(low(), 67.5, 0.01);
+  EXPECT_EQ(boards().size(), count);
+  for (const auto& row : ok("check_frame").at("results"))
+    if (row.at("rule").get<std::string>().rfind("COM-01", 0) == 0) EXPECT_NE(row.at("status"), "fail") << row.dump();
+  ok("undo");
+  const auto back = places();
+  ASSERT_EQ(back.size(), was.size());
+  for (const auto& [id, b] : was) {
+    ASSERT_TRUE(back.count(id)) << id;
+    for (int k = 0; k < 6; ++k) EXPECT_NEAR(back.at(id)[k], b[k], 0.01) << m.document().find(id)->name;
+  }
+  ok("redo");
+  align("centre");
+  EXPECT_NEAR(south(), 60, 0.01);
+  EXPECT_NEAR(low(), 60, 0.01);
+  ok("move", {{"ids", {floor}}, {"vector", {0, 0, -5}}});
+  const json told = align("column_face");
+  EXPECT_NEAR(south(), 60, 0.01);
+  EXPECT_TRUE(has(told.at("warnings").dump(), "手で直してあるので動かしていません")) << told.at("warnings").dump();
 }
 
 // The frame's own check fails nothing but the lowered beams' own ends that come out under a beam not deep enough (told, with

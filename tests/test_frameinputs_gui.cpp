@@ -44,6 +44,48 @@ class FrameInputsGui : public QObject {
   Q_OBJECT
  private slots:
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+  // Lane outerdefault1: the outline's timbers at the columns' faces for a new frame; one made before without a value shows the lines.
+  void outlinesTimbersStartAtTheFaces() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    QString boxes, shown;
+    failOnMessageBoxes(&boxes);
+    auto* action = w.findChild<QAction*>(QStringLiteral("timberFrameAction"));
+    QVERIFY(action);
+    const auto open = [&](bool make) {
+      shown.clear();
+      whenDialog(QStringLiteral("timberFrameDialog"), [&, make](QDialog* dialog) {
+        if (auto* box = dialog->findChild<QComboBox*>(QStringLiteral("timberOuterBeams"))) shown = box->currentData().toString();
+        auto* preview = dialog->findChild<QPushButton*>(QStringLiteral("timberPreview"));
+        if (make && preview) preview->click();
+        else dialog->reject();
+      });
+      w.setSelection({});
+      action->trigger();
+    };
+    open(true);
+    QCOMPARE(shown, QStringLiteral("column_face"));
+    QVERIFY2(w.hasPendingProposal(), qPrintable(w.lastError() + boxes));
+    w.applyProposal();
+    bool found = false;
+    for (const auto& o : m.document().objects()) {
+      const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base);
+      if (!g || g->constructionFrame.empty()) continue;
+      json manifest = json::parse(g->constructionFrame);
+      QCOMPARE(manifest.at("inputs").value("outer_beams", std::string()), std::string("column_face"));
+      manifest.at("inputs").erase("outer_beams");
+      auto old = o;
+      std::get<doc::GroupNode>(old.recipe.base).constructionFrame = manifest.dump();
+      m.document().replace(old);
+      found = true;
+      break;
+    }
+    QVERIFY(found);
+    open(false);
+    QCOMPARE(shown, QStringLiteral("centre"));
+  }
   void packingAndOwnSections() {
     app::MainWindow w;
     w.show();

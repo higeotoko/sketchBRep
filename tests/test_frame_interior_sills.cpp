@@ -254,7 +254,7 @@ TEST_F(FrameInteriorSills, LongRunsAreJointedBesideColumnsAndBoltedAsTheManualSe
     const auto b = m.document().worldBounds(o);
     if (b.IsVoid()) continue;
     const double cx = (b.CornerMin().X() + b.CornerMax().X()) / 2, cy = (b.CornerMin().Y() + b.CornerMax().Y()) / 2;
-    if (std::abs(cy) > 1) continue;
+    if (std::abs(cy) > 8) continue;  // (the 土台 7.5 in: lane outerdefault1)
     if (kind == "sill" && b.CornerMax().X() - b.CornerMin().X() > 1000) south.push_back({b.CornerMin().X(), b.CornerMax().X()});
     const bool sillKey = o.attributes.count("frame_key") && o.attributes.at("frame_key").rfind("sill/", 0) == 0;
     if (kind == "joint" && sillKey) joints.push_back(cx);  // not the beams' joints above

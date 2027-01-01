@@ -48,7 +48,7 @@ struct OuterFace : testing::Test {
     return 0;
   }
   void house(json more = json::object()) {
-    json inputs = {{"x_bays", 6}, {"y_bays", 4}};
+    json inputs = {{"x_bays", 6}, {"y_bays", 4}, {"outer_beams", "centre"}};  // on the lines, unless `more` says
     inputs.update(more);
     frame = ok("generate_frame", {{"inputs", inputs}, {"preview", false}, {"expected_revision", m.history().revision()}}).value("frame", std::string());
     const double fl1 = level("1FL"), fl2 = level("2FL");

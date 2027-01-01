@@ -11,6 +11,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/geom/Measure.h"
 
 using namespace sbr;
@@ -46,7 +47,7 @@ struct OuterFace2 : testing::Test {
   }
   ObjectId south;  // of the first storey
   void house() {
-    ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
+    ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"outer_beams", "centre"}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
     const double fl1 = level("1FL"), fl2 = level("2FL");
     const json ring = json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}});
     ok("create_wall", {{"points", ring}, {"type", "exterior_siding"}, {"height", fl2 - fl1}, {"base", fl1}});
@@ -96,6 +97,10 @@ TEST_F(OuterFace2, AStairIsCutAtTheTimbersFaceAndItsWidthIsTold) {
   EXPECT_NE(last.dump().find("5.5 mm 欠きました（有効な幅 774.5 mm）"), std::string::npos) << last.dump().substr(0, 3000);
   EXPECT_LT(into("stair"), 1);
   EXPECT_LT(vol("stair"), whole - 1000);
+  // Lane outerdefault1: the plan's note has the same figure as the table and the details (it said 775).
+  std::string plan;
+  for (const std::string& n : planSheetNotes(m.document(), level("1FL"))) plan += n + "\n";
+  EXPECT_NE(plan.find("有効幅 774.5 mm"), std::string::npos) << plan;
   const json info = ok("stair_info", {{"id", id}});
   EXPECT_NEAR(info.at("width").get<double>(), 780, 1e-6);  // the drawn width is not changed
   EXPECT_NEAR(info.at("clear_width").get<double>(), 774.5, 0.01);

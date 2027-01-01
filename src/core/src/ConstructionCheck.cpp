@@ -807,12 +807,13 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             // Lane frame238b: an end the generator stopped at the upper storey's wall's face (a lean-to's 棟木・母屋 between
             // the wall's columns: in the wall it ran through the wall's brace). What carries it there, a 受け材 on the
             // wall, is not modelled and has no input: not evaluated (never a pass, nor a cantilever's).
-            if (!vertical && found.known.empty() && found.unknown.empty() && !side) {
+            // Lane outerdefault1: also where it touches a 間柱 or a 筋かい at that face (they carry no beam).
+            if (!vertical && found.known.empty() && found.side.empty()) {
               const std::string wallEnd = attr(*m.object, "upper_wall_end");
               const bool atStart = p.Distance(m.bottomA) < p.Distance(m.bottomB);
               // The other end stopped at the wall and one support between: this end runs out past that support, a
               // cantilever whose other support (the 受け材 on the wall) is not modelled: not evaluated either.
-              if (wallEnd == (atStart ? "end" : "start")) {
+              if (found.unknown.empty() && wallEnd == (atStart ? "end" : "start")) {
                 if (!held) held = supportsUnder(m);
                 if (held->size() == 1) {
                   emit(rule, ids, "not_evaluated", "upper_wall_support_not_modelled",

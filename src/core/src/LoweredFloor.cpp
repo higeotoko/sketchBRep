@@ -8,9 +8,13 @@
 #include <stdexcept>
 
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <TopLoc_Location.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Trsf.hxx>
 #include <nlohmann/json.hpp>
 
 #include "EarthFloorParts.h"
@@ -69,16 +73,16 @@ std::vector<Side> sidesOf(const std::vector<gp_Pnt>& p) {
   }
   return out;
 }
-// The outline `d` further in on every side; empty when nothing sensible is left.
-std::vector<gp_Pnt> inward(const std::vector<gp_Pnt>& outline, double d) {
-  if (d < 1e-6) return outline;
+// The outline further in, each side by its own depth; empty when nothing sensible is left.
+std::vector<gp_Pnt> inward(const std::vector<gp_Pnt>& outline, const std::vector<double>& depths) {
+  if (std::all_of(depths.begin(), depths.end(), [](double d) { return d < 1e-6; })) return outline;
   const auto sides = sidesOf(outline);
   std::vector<gp_Pnt> out;
   for (std::size_t i = 0; i < sides.size(); ++i) {
     const Side &p = sides[(i + sides.size() - 1) % sides.size()], &q = sides[i];
     const double cross = p.ux * q.uy - p.uy * q.ux;
     if (std::abs(cross) < 1e-3) return {};
-    const gp_Pnt a = p.at(0, d), b = q.at(0, d);
+    const gp_Pnt a = p.at(0, depths[(i + sides.size() - 1) % sides.size()]), b = q.at(0, depths[i]);
     const double t = ((b.X() - a.X()) * q.uy - (b.Y() - a.Y()) * q.ux) / cross;
     out.emplace_back(a.X() + p.ux * t, a.Y() + p.uy * t, 0);
   }
@@ -399,12 +403,49 @@ void raiseFixtures(Modeler& m, const LoweredFloorShape& kept, json& result) {
   result["notes"].push_back("器具" + names + "は、下げた床の上に無い（人が動かした・ロックされている）ので、高さを変えていません。置く高さを確かめます。");
 }
 
+// Lane outerdefault1: how far in from each side of the room's outline the timbers standing there (土台・胴差・梁・柱) come between the
+// lowered floor and the FL. The floor, the boards and the nosing stop at the deepest of those faces, so nothing is notched. Measured
+// on the timbers themselves: the outline's are at the columns' outer faces or on their lines, and a 通し柱 may be wider than they are.
+// Nothing deeper than what is known without them (`inset`: the stem, half a beam): that.
+std::vector<double> standingFaces(const Document& d, const std::vector<Side>& sides, const LoweredFloorShape& s) {
+  std::vector<double> in(sides.size(), s.inset);
+  if (s.inset < 1e-6) return in;  // no frame made for it
+  static const std::set<std::string> timbers = {"sill", "floor_beam", "floor_girder", "rim_beam", "column", "through_column"};
+  for (const Object& o : d.objects()) {
+    if (o.isContainer() || !timbers.count(attribute(d, o, "kind"))) continue;
+    const bool post = attribute(d, o, "kind").find("column") != std::string::npos;
+    const Bnd_Box box = d.worldBounds(o);
+    if (box.IsVoid() || box.CornerMax().Z() < s.top() + 1 || box.CornerMin().Z() > s.floorZ - 1) continue;
+    for (std::size_t i = 0; i < sides.size(); ++i) {
+      const Side& side = sides[i];
+      gp_Trsf local;  // X along the side, Y into the room
+      local.SetTransformation(gp_Ax3(gp_Pnt(side.a.X(), side.a.Y(), 0), gp_Dir(0, 0, 1), gp_Dir(side.ux, side.uy, 0)));
+      const auto at = [&](const Bnd_Box& b) {
+        return !b.IsVoid() && b.CornerMin().X() < side.len - 1 && b.CornerMax().X() > 1 && b.CornerMin().Y() < 1 && b.CornerMax().Y() > in[i] + 0.001;
+      };
+      if (!at(box.Transformed(local))) continue;
+      Bnd_Box exact;
+      BRepBndLib::Add(d.worldShape(o).Moved(TopLoc_Location(local)), exact, false);
+      exact.SetGap(0);
+      const double length = exact.CornerMax().X() - exact.CornerMin().X(), width = exact.CornerMax().Y() - exact.CornerMin().Y();
+      // (across the side: the next side's timber, its joint a little way in)
+      if (at(exact) && (width < length + 1 || post) && exact.CornerMax().Y() < 200) in[i] = std::round(exact.CornerMax().Y() * 1000) / 1000;
+    }
+  }
+  return in;
+}
+
+void layBoards(Modeler& m, const LoweredFloorShape& s, const RoomInfo& room, const std::vector<Side>& sides, const std::vector<double>& faces,
+               const std::vector<gp_Pnt>& edge, json& result);
 // The lowered floor itself, the step's nosing and the upright boards round the drop.
 void layFloor(Modeler& m, const LoweredFloorShape& s, const RoomInfo& room, const std::vector<ObjectId>& opened, json& result) {
   const auto check = [](const Status& st) {
     if (!st) throw std::runtime_error(st.message());
   };
-  const std::vector<gp_Pnt> outline = tidy(s.outline), edge = inward(outline, s.inset);
+  const std::vector<gp_Pnt> outline = tidy(s.outline);
+  const auto sides = sidesOf(outline);
+  const std::vector<double> faces = standingFaces(m.document(), sides, s);
+  const std::vector<gp_Pnt> edge = inward(outline, faces);
   if (edge.empty()) throw std::runtime_error("室「" + s.name + "」が小さすぎるか細すぎて、床を下げられません");
   const Object* source = opened.empty() ? nullptr : m.document().find(opened.front());
   if (!source)  // the storey's floor drawn without this room: a floor like it
@@ -432,10 +473,14 @@ void layFloor(Modeler& m, const LoweredFloorShape& s, const RoomInfo& room, cons
     result["notes"].push_back("この階に床（床ツールの床）が無いので、下げた床の板は作っていません。床を作ってからもう一度下げます。");
   }
   result["steps"] = json::array();
-  if (!s.step) return;
-  const auto sides = sidesOf(outline);
+  if (s.step) layBoards(m, s, room, sides, faces, edge, result);
+}
+void layBoards(Modeler& m, const LoweredFloorShape& s, const RoomInfo& room, const std::vector<Side>& sides, const std::vector<double>& faces,
+               const std::vector<gp_Pnt>& edge, json& result) {
+  const auto check = [](const Status& st) {
+    if (!st) throw std::runtime_error(st.message());
+  };
   const auto runs = openRuns(m.document(), room, sides);
-  const double all = s.inset + kBoard;
   std::map<std::size_t, double> nosing;  // each run's depth
   bool unfitted = false;
   for (std::size_t k = 0; k < runs.size(); ++k) {
@@ -446,7 +491,7 @@ void layFloor(Modeler& m, const LoweredFloorShape& s, const RoomInfo& room, cons
     const bool sill = s.upper() ? beamUnder(m.document(), mid.X(), mid.Y(), s.floorZ, sillTop, sillWidth)
                                 : sillUnder(m.document(), mid.X(), mid.Y(), s.floorZ, sillTop, sillWidth);
     Modeler::MemberSpec spec;
-    spec.section.width = std::max(all, 30.0);
+    spec.section.width = std::max(faces[runs[k].side] + kBoard, 30.0);
     spec.section.depth = std::round(std::min(sill && s.floorZ - sillTop > 5 ? s.floorZ - sillTop : 40.0, s.drop) * 10) / 10;
     spec.anchor.up = 1;
     spec.role = "entrance_step";
@@ -489,7 +534,7 @@ void layFloor(Modeler& m, const LoweredFloorShape& s, const RoomInfo& room, cons
       spec.anchor.up = 1;
       spec.role = "entrance_step";
       spec.name = "段差の立上り板";
-      gp_Pnt p = side.at(a, s.inset + kBoard / 2), q = side.at(b, s.inset + kBoard / 2);
+      gp_Pnt p = side.at(a, faces[i] + kBoard / 2), q = side.at(b, faces[i] + kBoard / 2);
       p.SetZ(high), q.SetZ(high);
       spec.start = p, spec.end = q;
       const auto id = m.createMember(spec);
@@ -775,6 +820,100 @@ std::vector<LoweredFloorGone> loweredFloorsGone(const Document& document) {
     }
   }
   return out;
+}
+
+// Lane outerdefault1: is the floor, with its boards, as it is laid to these faces?
+static bool laidTo(const Document& d, const LoweredFloorShape& s, const std::vector<Side>& sides, const std::vector<double>& faces) {
+  const auto edge = inward(tidy(s.outline), faces);
+  const auto slabs = slabsOf(d, s.room), steps = stepsOf(d, s.room);
+  if (edge.empty() || slabs.size() > 1 || (slabs.empty() && steps.empty())) return false;
+  for (const ObjectId& id : slabs) {
+    const Object& slab = *d.find(id);
+    const Bnd_Box is = d.worldBounds(slab);
+    Bnd_Box as;
+    for (const gp_Pnt& p : edge) as.Add(gp_Pnt(p.X(), p.Y(), s.top()));
+    if (slab.locked || std::holds_alternative<BooleanFeature>(slab.recipe.base) || is.IsVoid() || std::abs(is.CornerMax().Z() - s.top()) > 0.5 ||
+        std::hypot(is.CornerMin().X() - as.CornerMin().X(), is.CornerMin().Y() - as.CornerMin().Y()) > 0.5 ||
+        std::hypot(is.CornerMax().X() - as.CornerMax().X(), is.CornerMax().Y() - as.CornerMax().Y()) > 0.5)
+      return false;
+  }
+  for (const ObjectId& id : steps) {
+    const Object& board = *d.find(id);
+    if (board.locked) return false;
+    if (attribute(d, board, kLowPart) != "board") continue;
+    const Bnd_Box b = d.worldBounds(board);
+    if (b.IsVoid()) return false;
+    const gp_Pnt mid((b.CornerMin().X() + b.CornerMax().X()) / 2, (b.CornerMin().Y() + b.CornerMax().Y()) / 2, 0);
+    bool on = false;
+    for (std::size_t i = 0; i < sides.size() && !on; ++i) {
+      const double dx = mid.X() - sides[i].a.X(), dy = mid.Y() - sides[i].a.Y();
+      const double along = dx * sides[i].ux + dy * sides[i].uy, across = dy * sides[i].ux - dx * sides[i].uy;
+      on = along > 0 && along < sides[i].len && std::abs(across - faces[i] - kBoard / 2) < 0.5;
+    }
+    if (!on) return false;
+  }
+  return true;
+}
+std::vector<LoweredFloorStood> loweredFloorsStanding(const Document& document) {
+  std::vector<LoweredFloorStood> out;
+  for (const LoweredFloorShape& s : loweredFloorsIn(document)) {
+    if (s.inset < 1e-6) continue;  // no frame made for it
+    const auto sides = sidesOf(tidy(s.outline));
+    const auto faces = standingFaces(document, sides, s);
+    LoweredFloorStood stood{s.room, {}, faces};
+    // (laid before this lane: everywhere by half the beam's width)
+    for (const auto& laid : {faces, std::vector<double>(sides.size(), s.inset)})
+      if (stood.laid.empty() && laidTo(document, s, sides, laid)) stood.laid = laid;
+    out.push_back(stood);
+  }
+  return out;
+}
+std::vector<std::string> refitLoweredFloors(Modeler& m, const std::vector<LoweredFloorStood>& before) {
+  std::vector<std::string> notes;
+  const auto same = [](const std::vector<double>& a, const std::vector<double>& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](double x, double y) { return std::abs(x - y) < 0.01; });
+  };
+  const auto need = [](const Status& st) {
+    if (!st) throw std::runtime_error(st.message());
+  };
+  std::vector<RoomInfo> rooms;
+  for (const LoweredFloorStood& was : before) {
+    const Object* marker = m.document().find(was.room);
+    const auto shape = marker ? loweredFloorOf(m.document(), *marker) : std::nullopt;
+    if (!shape) continue;
+    const auto outline = tidy(shape->outline);
+    const auto sides = sidesOf(outline);
+    const auto faces = standingFaces(m.document(), sides, *shape);
+    if (same(faces, was.laid.empty() ? was.faces : was.laid)) continue;
+    const auto edge = inward(outline, faces);
+    if (rooms.empty()) rooms = m.rooms();
+    const RoomInfo* room = findRoom(rooms, was.room);
+    if (was.laid.empty() || edge.empty() || !room) {
+      notes.push_back("室「" + shape->name + "」の下げた床と段差の立上り板は、手で直してあるので動かしていません。周りの梁・柱と重ならないか確かめます（要確認）。");
+      continue;
+    }
+    for (const ObjectId& id : slabsOf(m.document(), was.room)) {  // the same floor, to its new edge
+      const Object old = *m.document().find(id);
+      const Bnd_Box b = m.document().worldBounds(old);
+      const auto laid = m.createSlab(edge, shape->top(), std::round((b.CornerMax().Z() - b.CornerMin().Z()) * 1000) / 1000);
+      if (!laid) throw std::runtime_error("下げた床を梁・柱の面に合わせられません: " + laid.error());
+      const Object made = *m.document().find(*laid);
+      dropTrial(m, {*laid});
+      Object now = old;
+      now.recipe = made.recipe, now.shape = made.shape, now.transform = made.transform, now.parent = made.parent;
+      Command command{"Lower Floor", {}, {}, {}, std::nullopt};
+      command.deltas.push_back({id, old, now, std::nullopt});
+      m.history().execute(std::move(command));
+    }
+    if (const auto steps = stepsOf(m.document(), was.room); !steps.empty()) {
+      dropTrial(m, steps);
+      json result = {{"steps", json::array()}, {"notes", json::array()}};
+      layBoards(m, *shape, *room, sides, faces, edge, result);
+      for (const auto& n : result.at("notes")) notes.push_back("室「" + shape->name + "」：" + n.get<std::string>());
+    }
+    notes.push_back("室「" + shape->name + "」の下げた床と段差の立上り板を、作り直した梁・柱の室内側の面に合わせました。");
+  }
+  return notes;
 }
 
 std::string loweredFloorWay(const std::string& method) {

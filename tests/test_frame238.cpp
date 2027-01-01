@@ -189,7 +189,7 @@ TEST_F(Frame238, GirdersStopAtInteriorSills) {
                    z = std::min(g[5], s[5]) - std::max(g[2], s[2]);
       const double depthIntoSill = std::min(x, y);
       // a girder's end may frame into the side of a crossing sill (an end connection), never pass it or lie along it
-      if (x > 1 && y > 1 && z > 1) EXPECT_LE(depthIntoSill, 60 + 1) << gk << " / " << sk;
+      if (x > 1 && y > 1 && z > 1) EXPECT_LE(depthIntoSill, 67.5 + 1)  /* lane outerdefault1: to the grid line, of an outer sill 7.5 in */ << gk << " / " << sk;
       if (x > 1 && y > 1 && z > 1) EXPECT_FALSE(g[0] < s[0] - 1 && g[3] > s[3] + 1) << gk << " runs through " << sk;
     }
   const auto report = check();
@@ -217,10 +217,10 @@ TEST_F(Frame238, LeanToEdgeRafterStandsAgainstTheUpperWall) {
   int near = 0;
   for (const auto& [key, b] : parts("rafter")) {
     if (key.rfind("roof/fit/", 0) != 0) continue;
-    // in the wall: across X6 within its half-thickness (60), along the wall (Y 0..5460)
-    const bool inWall = b[3] > 6 * M - 60 + 1 && b[0] < 6 * M + 60 - 1 && b[4] > 1 && b[1] < 6 * M - 1;
+    // in the wall: across X6 within its half-thickness (52.5: lane outerdefault1), along the wall (Y 0..5460)
+    const bool inWall = b[3] > 6 * M - 52.5 + 1 && b[0] < 6 * M + 52.5 - 1 && b[4] > 1 && b[1] < 6 * M - 1;
     EXPECT_FALSE(inWall) << key;
-    near += std::abs(b[3] - (6 * M - 60)) < 1;
+    near += std::abs(b[3] - (6 * M - 52.5)) < 1;
   }
   EXPECT_GT(near, 0);  // the outermost one at the wall's face
   const auto report = check({{"rules", {"COM-01"}}, {"pair_budget", 20000}});

@@ -67,7 +67,7 @@ struct UpperFree : testing::Test {
     for (const auto& p : parts()) {
       if (p.kind != "column" && p.kind != "through_column") continue;
       if (kind && p.kind != kind) continue;
-      if (std::abs((p.x0 + p.x1) / 2 - px) < 5 && std::abs((p.y0 + p.y1) / 2 - py) < 5 && p.z0 < z && p.z1 > z) return true;
+      if (std::abs((p.x0 + p.x1) / 2 - px) < 8 && std::abs((p.y0 + p.y1) / 2 - py) < 8 && p.z0 < z && p.z1 > z) return true;
     }
     return false;
   }

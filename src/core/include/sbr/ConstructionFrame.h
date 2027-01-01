@@ -15,10 +15,12 @@ namespace sbr::construction {
 std::optional<gp_Ax1> wallReferenceLine(const doc::Object& wall, const doc::Document& document);
 // Expands a single-member placement to its design recipe (including its own
 // dimensions and anchor). No hierarchy or document state is changed.
-// Lane outerface1: what inputs.outer_beams is without a value: "centre" (the middles of the outline's 横架材 on the grid line) or
-// "column_face" (their outer faces at the columns'). To change it for new frames: here, and a row of frameDefaultChanges() with a
-// new kFrameDefaultsVersion (a frame made before is told of it when it is made again).
-inline constexpr const char* kOuterBeamsDefault = "centre";
+// Lane outerface1: inputs.outer_beams: "centre" (the middles of the outline's 横架材 on the grid line) or "column_face" (their outer faces
+// at the columns'). Lane outerdefault1 (docs/406 その 44): a new frame without a value is made at the faces, and keeps the value in its
+// inputs; a frame made before that says nothing of it, stands on the lines and stays there when it is made again (not a row of
+// frameDefaultChanges(): it is not moved by a default).
+inline constexpr const char* kOuterBeamsDefault = "column_face";
+inline constexpr const char* kOuterBeamsUnsaid = "centre";  // of a frame whose stored inputs do not say
 // Its axis is on the line the plan has it on (the grid line). Lane outerface1: a 横架材 whose outer face is set to the columns' stands
 // beside that line (member_anchor_side); as_it_stands: its axis where the timber is, for what makes a shape of it or measures one.
 std::optional<doc::Object> frameMemberObject(const doc::Document& document, const doc::Object& instance, bool as_it_stands = false);
