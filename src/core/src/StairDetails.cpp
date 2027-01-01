@@ -120,7 +120,7 @@ std::vector<PostSeen> postsAlong(const std::vector<geom::StairPost>& posts, bool
   for (const geom::StairPost& p : posts) {
     if (p.left != left) continue;
     if (gp_Vec2d(p.along.X(), p.along.Y()).Dot(along) < 0.99) continue;  // of another flight's edge
-    out.push_back({p.kind != "baluster", p.kind, gp_Vec2d(from, gp_Pnt2d(p.at.X(), p.at.Y())).Dot(along), p.size, p.at.Z() - z, p.top - z});
+    out.push_back({p.kind != "baluster", p.kind, gp_Vec2d(from, gp_Pnt2d(p.at.X(), p.at.Y())).Dot(along), p.size, p.at.Z() - z, p.top - z, p.on == "board"});
   }
   return out;
 }
