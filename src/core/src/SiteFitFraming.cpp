@@ -353,13 +353,13 @@ void ceilingHatchLights(const Document& document, std::vector<SiteFit>& out) {
 
 // --- the edge of a stair's hole in the upper floor with no wall, no rail and no step at it ---
 void stairEdgeFits(const Document& document, std::vector<SiteFit>& out) {
-  constexpr double kLow = 700.0, kNear = 200.0, kStep = 50.0, kRun = 600.0;
+  constexpr double kLow = 700.0, kFull = 1100.0, kNear = 200.0, kStep = 50.0, kRun = 600.0;
   std::optional<double> floor;
   for (const FloorLevel& l : document.settings().levels)
     if (floorLevelStorey(l.name) == 2 && (!floor || l.elevation < *floor)) floor = l.elevation;
   if (!floor) return;
   struct Guard {
-    double lo[2], hi[2];
+    double lo[2], hi[2], top;
   };
   std::vector<Guard> guards;
   for (const Object& o : document.objects()) {
@@ -370,7 +370,7 @@ void stairEdgeFits(const Document& document, std::vector<SiteFit>& out) {
     if (const auto f = kind == "furnishing" ? furnishingOf(document, o.id) : std::nullopt; f && furnishingSmall(f->spec.kind)) continue;
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid() || b.CornerMin().Z() > *floor + kLow || b.CornerMax().Z() < *floor + kLow) continue;
-    guards.push_back({{b.CornerMin().X(), b.CornerMin().Y()}, {b.CornerMax().X(), b.CornerMax().Y()}});
+    guards.push_back({{b.CornerMin().X(), b.CornerMin().Y()}, {b.CornerMax().X(), b.CornerMax().Y()}, b.CornerMax().Z() - *floor});
   }
   const auto rooms = Modeler::roomsIn(document);
   const auto inRoom = [&](double x, double y) {
@@ -406,19 +406,28 @@ void stairEdgeFits(const Document& document, std::vector<SiteFit>& out) {
     // The side the stair comes up to: the nearest one to the path's end.
     const double away[4] = {std::abs(top.X() - hole.at[0]), std::abs(top.X() - hole.at[2]), std::abs(top.Y() - hole.at[1]), std::abs(top.Y() - hole.at[3])};
     const int arrives = static_cast<int>(std::min_element(away, away + 4) - away);
-    Group g;
+    Group g, low;
+    double lowest = 1e300;
     for (int side = 0; side < 4; ++side) {
       if (side == arrives) continue;
       const int across = side / 2, along = 1 - across;  // sides 0, 1: at an x, running along y
       const double c = hole.at[across + (side % 2 ? 2 : 0)], out2 = side % 2 ? 1.0 : -1.0;
       double from = 0, run = 0, best = 0, bestAt = 0;
+      double lowFrom = 0, lowRun = 0, lowBest = 0, lowAt = 0, lowTop = 1e300;  // lane wronganswer1: a low shelf or a low rail was a guard
       for (double t = hole.at[along] + kStep / 2; t < hole.at[along + 2]; t += kStep) {
-        const bool guarded = std::any_of(guards.begin(), guards.end(), [&](const Guard& w) {
-          return t > w.lo[along] - 1.0 && t < w.hi[along] + 1.0 && c > w.lo[across] - kNear && c < w.hi[across] + kNear;
-        });
+        double high = 0;
+        for (const Guard& w : guards)
+          if (t > w.lo[along] - 1.0 && t < w.hi[along] + 1.0 && c > w.lo[across] - kNear && c < w.hi[across] + kNear) high = std::max(high, w.top);
+        const bool guarded = high > 0;
         double q[2];
         q[across] = c + out2 * (kNear + 100.0), q[along] = t;
-        if (guarded || !inRoom(q[0], q[1])) {
+        const bool room = inRoom(q[0], q[1]);
+        if (room && guarded && high < kFull - 1.0) {
+          if (lowRun == 0) lowFrom = t - kStep / 2;
+          lowRun += kStep, lowTop = std::min(lowTop, high);
+          if (lowRun > lowBest) lowBest = lowRun, lowAt = lowFrom + lowRun / 2;
+        } else lowRun = 0;
+        if (guarded || !room) {
           run = 0;
           continue;
         }
@@ -426,9 +435,14 @@ void stairEdgeFits(const Document& document, std::vector<SiteFit>& out) {
         run += kStep;
         if (run > best) best = run, bestAt = from + run / 2;
       }
+      if (lowBest >= kRun) low.add(*stair, across == 0 ? gp_Pnt(c, lowAt, *floor) : gp_Pnt(lowAt, c, *floor), lowBest), lowest = std::min(lowest, lowTop);
       if (best < kRun) continue;
       g.add(*stair, across == 0 ? gp_Pnt(c, bestAt, *floor) : gp_Pnt(bestAt, c, *floor), best);
     }
+    if (!low.ids.empty())
+      tell(out, "stair_edge_open", low, "2 階の階段の開口の縁（" + low.places(document) + "、長さ " + low.range() + " mm）にある手すり・腰壁・家具の高さが、低い所で床から " +
+               whole(lowest) + " mm：落ちるのを止めるのに足りるか確かめる（バルコニーの手すりは 1,100 mm 以上、令第126条第1項。室内の開口の縁には法の数値が無い）",
+           "手すりか腰壁の高さを決めて、モデルに入れます（棚などの家具は手すりの代わりにしません）");
     if (g.ids.empty()) continue;
     tell(out, "stair_edge_open", g, "2 階の階段の開口の縁（" + g.places(document) + "、長さ " + g.range() + " mm）に、落ちるのを止める手すりも腰壁もモデルに無い",
          "手すりか腰壁の位置・高さ・柱の留め方を決めて、モデルに入れます");

@@ -1672,6 +1672,31 @@ FitPlan fitPlan(const doc::Modeler& m, const json& a) {
           }
       }
     }
+    // Lane wronganswer1: an end on a line that goes along (a wall across the moved one, set by 「X3/Y2 to X3/Y3」): its brace goes to
+    // the line's new place with the frame, and its length in the calculation stayed the old one.
+    if (w.contains("bearing_wall") && w.at("bearing_wall").is_object()) {
+      const auto named = [&](const std::string& axis) {
+        for (const char* k : {"from", "to"}) {
+          const std::string at = w.at("bearing_wall").value(k, std::string());
+          const auto slash = at.find('/');
+          if (slash != std::string::npos && (at.substr(0, slash) == axis || at.substr(slash + 1) == axis)) return true;
+        }
+        return false;
+      };
+      for (const FitItem& line : p.items) {
+        if (line.action != "move_line") continue;
+        const auto& axes = line.alongX ? grid.y : grid.x;
+        const auto& before = line.alongX ? f.grid.y : f.grid.x;
+        const auto now = std::find_if(axes.begin(), axes.end(), [&](const auto& ax) { return ax.id == line.lineId; });
+        const auto old = std::find_if(before.begin(), before.end(), [&](const auto& ax) { return ax.id == line.lineId; });
+        if (now == axes.end() || old == before.end() || !named(old->name)) continue;
+        const std::size_t c = line.span.direction == "X" ? 1 : 0;
+        if (it != p.items.end() && it->span.direction == line.span.direction) continue;  // (put on its own line above)
+        const double to = line.to->line + now->offset - line.offset, from = to - (now->offset - old->offset);
+        for (const char* end : {"start", "end"})
+          if (const json at = w.value(end, json()); at.is_array() && at.size() >= 2 && at[c].is_number() && std::abs(at[c].get<double>() - from) < 1) w[end][c] = to;
+      }
+    }
     walls.push_back(w);
   }
   p.walls["walls"] = walls;

@@ -7750,6 +7750,7 @@ void openSkirtAtDoors(const Document& document, Object& wall, const RegenContext
 }  // namespace
 
 Status Modeler::moveOpening(const ObjectId& hostId, std::size_t index, const gp_Vec& worldDelta) {
+  if (const Object* fixed = document_.find(hostId); fixed && fixed->locked) return Status::failure("'" + fixed->name + "' is locked");  // docs/406 その 46, M
   if (followsNow()) return followed<Status>(hostId, "Move Opening", [&] { return moveOpening(hostId, index, worldDelta); });  // lane guide2
   auto moved = withOpeningMoved(document_, hostId, index, worldDelta);
   if (!moved) return moved.status();
@@ -7772,6 +7773,7 @@ Status Modeler::lowerDoorToFloor(const ObjectId& hostId, std::size_t index, doub
 }
 
 Status Modeler::canMoveOpening(const ObjectId& hostId, std::size_t index, const gp_Vec& worldDelta) const {
+  if (const Object* fixed = document_.find(hostId); fixed && fixed->locked) return Status::failure("'" + fixed->name + "' is locked");  // docs/406 その 46, M
   return withOpeningMoved(document_, hostId, index, worldDelta).status();
 }
 
@@ -7999,6 +8001,7 @@ Result<std::vector<Modeler::OpeningInfo>> Modeler::openingsIn(const Document& do
 
 Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std::size_t>& indices,
                                    const std::string& fitting) {
+  if (const Object* fixed = document_.find(hostId); fixed && fixed->locked) return Status::failure("'" + fixed->name + "' is locked");  // docs/406 その 46, M
   const Object* host = document_.find(hostId);
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
@@ -9299,6 +9302,7 @@ Status Modeler::setRoomDaylight(const ObjectId& room, const std::string& kind, c
 
 Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::size_t>& indices, const std::optional<std::string>& mark,
                                 const std::string& product) {
+  if (const Object* fixed = document_.find(hostId); fixed && fixed->locked) return Status::failure("'" + fixed->name + "' is locked");  // docs/406 その 46, M
   const Object* host = document_.find(hostId);
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
@@ -16750,6 +16754,7 @@ Status openingsStand(const Document& document_, const Object& was, const Object&
 
 Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::size_t>& indices,
                                std::optional<double> width, std::optional<double> height, bool keepCenter) {
+  if (const Object* fixed = document_.find(hostId); fixed && fixed->locked) return Status::failure("'" + fixed->name + "' is locked");  // docs/406 その 46, M
   if (followsNow()) return followed<Status>(hostId, "Opening Size", [&] { return setOpeningSize(hostId, indices, width, height, keepCenter); });  // lane guide2
   for (const std::optional<double>& d : {width, height}) {
     if (d && (!std::isfinite(*d) || *d < tolerance::kMinDimension)) {
@@ -16805,6 +16810,7 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
 
 // Lane slopewin1.
 Status Modeler::setOpeningTop(const ObjectId& hostId, const std::vector<std::size_t>& indices, double left, double right) {
+  if (const Object* fixed = document_.find(hostId); fixed && fixed->locked) return Status::failure("'" + fixed->name + "' is locked");  // docs/406 その 46, M
   if (followsNow()) return followed<Status>(hostId, "Opening Top", [&] { return setOpeningTop(hostId, indices, left, right); });  // lane guide2
   for (const double d : {left, right})
     if (!std::isfinite(d) || d < 0) return Status::failure("開口の左右の高さは 0 以上の mm で指定します");
@@ -18018,6 +18024,7 @@ Result<ObjectId> Modeler::cutOpenings(const ObjectId& hostId, const gp_Dir& face
                                       std::optional<gp_Pnt> at) {
   if (followsNow()) return followed<Result<ObjectId>>(hostId, "Opening", [&] { return cutOpenings(hostId, faceNormal, count, width, height, sill, spacing, at); });  // lane guide2
   using R = Result<ObjectId>;
+  if (const Object* fixed = document_.find(hostId); fixed && fixed->locked) return R::failure("'" + fixed->name + "' is locked");  // docs/406 その 46, M
   if (count < 1 || count > 200) return R::failure("Give 1 to 200 openings");
   if (!(width > tolerance::kMinDimension) || !(height > tolerance::kMinDimension) || sill < 0) {
     return R::failure("Opening sizes must be positive");

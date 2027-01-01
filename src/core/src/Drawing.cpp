@@ -5124,6 +5124,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     for (std::string& note : insulationPlaceNotes(places)) view.calculationNotes.push_back(std::move(note));
   }
+  if (!bathsCut.empty())  // lane wronganswer1
+    if (std::string words = doc::bathFloorWords(document, true); !words.empty()) view.calculationNotes.push_back(std::move(words));
   for (const auto& [name, framed] : bathsCut)  // lane housefix1 (docs/lanes/houses2.md §6 2)
     view.calculationNotes.push_back("「" + name + "」の下は、" + (framed ? "ユニットバスが基礎に載るので" : "床組が無いので") +
                                     "、床の板と床の断熱を描いていません（浴室の下の断熱の取り方は確かめていません）" +
@@ -7078,6 +7080,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // Lane framefix (D-2, docs/453 §4.2): the floor posts (床束) on the 基礎・土台伏図 and the 1階床伏図, each as the usual
   // symbol (a circle with a cross, 1.2 mm radius on paper): a 鋼製束 is a mark of the frame (its tag 金物, left out of the
   // framing plan's tags), so the plans showed no post at all. A timber post is marked the same way over its own lines.
+  if (spec.kind == ViewKind::Plan && (spec.framingPreset == "foundation" || spec.framingPreset == "first_floor") && !spec.pilePlan)  // lane wronganswer1
+    if (std::string words = doc::bathFloorWords(document); !words.empty()) view.calculationNotes.push_back(std::move(words));
   if (spec.kind == ViewKind::Plan && (spec.framingPreset == "foundation" || spec.framingPreset == "first_floor") && !spec.pilePlan) {
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     int posts = 0;

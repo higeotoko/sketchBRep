@@ -1,6 +1,6 @@
 # decided1：決めたのに入っていない物の洗い出し（§6 の 13、2027-01-01）
 
-枝 `lane/decided1`（`lane/base520` の e003c6f0 から）。まだの物の表は [docs/407_open_items.md](../407_open_items.md)。
+枝 `lane/decided1`（`lane/base520` の e003c6f0 から）。まだの物の表は [docs/469_open_items.md](../469_open_items.md)。
 
 ## 1. 調べ方
 
@@ -46,4 +46,4 @@
 
 ## 5. 残り
 
-まだの物は docs/407_open_items.md。決めが要る物は、その 6 節。
+まだの物は docs/469_open_items.md。決めが要る物は、その 6 節。

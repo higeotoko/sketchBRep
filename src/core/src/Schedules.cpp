@@ -6112,17 +6112,12 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       const std::string item = "容積率（前面道路の幅員：法第52条第2項）";
       const RoadFloorAreaRatio road = roadFloorAreaRatio(document);
       if (!road.known) {
-        out.push_back({item, "未入力", road.note + "。前面道路の幅員と用途地域から、容積率の限度を出します。", {}, true});
+        out.push_back({item, road.straddleOpen ? "要確認" : "未入力",
+                       road.note + (road.straddleOpen ? "。入れるまで、範囲内とも超えるとも言いません。" : "。前面道路の幅員と用途地域から、容積率の限度を出します。"), {}, true});
       } else if (!road.applies) {
         out.push_back({item, road.lengthOpen ? "要確認" : "対象外", road.note, {}, road.lengthOpen});  // lane lawsafe1: the length not given
         // Lane codereview4: 法第52条第1項 (the city plan's) is asked for whatever the road's width: no row compared it.
-        const auto given = projectOutline(document);
-        double designated = 0;
-        try {
-          designated = given.count("designated_far") ? std::stod(given.at("designated_far")) : 0.0;
-        } catch (...) {
-        }
-        if (!(designated > 0)) designated = shadowConditions(document).farPercent;
+        const double designated = designatedFarPercent(document);  // lane wronganswer1: of two zones by their areas
         const char* const named = "容積率（指定容積率：法第52条第1項）";
         const AreaTable areas = areaTable(document);
         const auto geometry = document.siteBoundaryGeometry(settings.siteBoundary->outline);
@@ -6138,22 +6133,18 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
           const bool open = road.lengthOpen || setbackNotTaken(*settings.siteBoundary);
           out.push_back({named, !within ? "規定外" : open ? "要確認" : "参考値内",
                          "計画の容積率 " + permitRatioText(plan) + "（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" + (within ? " ≦ " : " ＞ ") + ratioLimitText(designated) + " %" +
-                             (within && open ? "\n前面道路の接道長か、2項道路の幅員が未入力なので、範囲内とは言えません。" : ""), {}, !within || open});
+                             (within && open ? "\n前面道路の接道長か、2項道路の幅員が未入力なので、範囲内とは言えません。" : "") + (within ? oneZoneWords(document) : std::string()), {}, !within || open});
         }
       } else {
-        const auto given = projectOutline(document);
-        double designated = 0;
-        try {
-          designated = given.count("designated_far") ? std::stod(given.at("designated_far")) : 0.0;
-        } catch (...) {
-        }
-        if (!(designated > 0)) designated = shadowConditions(document).farPercent;  // lane codereview3: as the outline reads it (Zoning.cpp)
+        const double designated = designatedFarPercent(document);  // as the outline reads it (Zoning.cpp)
+        const StraddledZones zones = straddledZones(document);     // lane wronganswer1
         const double limit = designated > 0 ? std::min(designated, road.percent) : road.percent;
         const std::string limitText = ratioLimitText(limit);  // lane lawaudit1: not rounded to a whole %
         const AreaTable areas = areaTable(document);
         const auto geometry = document.siteBoundaryGeometry(settings.siteBoundary->outline);
         std::string details = road.note;
-        details += designated > 0 ? "\n指定容積率 " + number(designated, 0) + " %。小さい方の " + limitText + " % と比べます。"
+        details += zones.two ? std::string()
+                   : designated > 0 ? "\n指定容積率 " + number(designated, 0) + " %。小さい方の " + limitText + " % と比べます。"
                                   : "\n指定容積率は未入力（計画概要）：前面道路の幅員による " + limitText + " % と比べます。";
         std::string state = "要確認";
         const OtherSiteBuildings others = otherSiteBuildings(document);  // lane formcheck1
@@ -6168,7 +6159,8 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
           if (within && !(designated > 0)) state = "未入力";
           details += "\n計画の容積率 " + permitRatioText(plan) + "（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" +
                      (within ? " ≦ " : " ＞ ") + limitText + " %" +
-                     (within && !(designated > 0) ? "\n都市計画で定めた容積率（指定容積率）が未入力なので、範囲内とは言えません。計画概要に入れます。" : "");
+                     (within && !(designated > 0) ? "\n都市計画で定めた容積率（指定容積率）が未入力なので、範囲内とは言えません。計画概要に入れます。" : "") +
+                     (within ? oneZoneWords(document) : std::string());
         } else {
           details += others.known ? "\n計画の容積率は出せません（敷地の境界・面積の表）。"
                                   : "\n計画の容積率は出せません（同一敷地の他の建築物の面積が未入力：計画概要の項目の「建築物」）。";
@@ -6384,11 +6376,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
         if (study->road) {
           // The 容積率's limit decides the distance; not known: the table's shortest.
           double percent = 200;
-          const auto outline = projectOutline(document);
-          try {
-            if (outline.count("designated_far")) percent = std::stod(outline.at("designated_far"));
-          } catch (...) {
-          }
+          if (const double designated = designatedFarPercent(document); designated > 0) percent = designated;  // (別表第三 備考: with 第52条第7項's)
           if (const RoadFloorAreaRatio far = roadFloorAreaRatio(document); far.applies) percent = std::min(percent, far.percent);
           if (percent > 0)
             if (const auto table = roadHeightTableValues(z, percent)) {
@@ -6734,6 +6722,13 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       // Lane sitedraw (例題H の抜け 1・2, 熊本県 作成例 0-1 の行): the city plan's values, as the person reads them (never guessed).
       {"designated_coverage", "指定建蔽率（%）", "都市計画で定めた建蔽率（例：50）。角地などの緩和は入れない", {}, true},
       {"designated_far", "指定容積率（%）", "都市計画で定めた容積率（例：100）", {}, true},
+      // Lane wronganswer1 (docs/406 その 46, B): a site in two 用途地域: 法第52条第7項・法第53条第2項 by the area of each part.
+      {"zone_straddle", "用途地域のまたがり", "敷地が 2 つの用途地域にまたがる時は「またがる」を選び、下の 4 つも入れます（都市計画図で確かめます）",
+       {{"one", "1 つの用途地域だけ"}, {"two", "2 つの用途地域にまたがる"}}, true},
+      {"zone2_district", "もう一つの用途地域", "またがる時だけ。上の「用途地域」でない方", heightZoneChoices(), true},
+      {"zone2_area", "もう一つの用途地域の部分の面積（㎡）", "またがる時だけ。敷地のうちその用途地域に入る面積（道路の後退を引いた後。例：40.25）", {}, true},
+      {"zone2_coverage", "もう一つの用途地域の指定建蔽率（%）", "またがる時だけ（例：60）", {}, true},
+      {"zone2_far", "もう一つの用途地域の指定容積率（%）", "またがる時だけ（例：200）", {}, true},
       // Lane formcheck1: 第三面 7 ヘ・ト・チ (様式の注意 4⑨〜⑪): only where the article applies; the person's figure after it.
       {"form_far_special", "緩和などの後の容積率の限度（%）", "法第52条第7項・第8項・第9項・第12項が掛かる時だけ（第三面 7 ヘ）", {}, true},
       {"form_coverage_special", "緩和などの後の建蔽率の限度（%）",
@@ -6745,6 +6740,9 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
        "第一種・第二種低層住居専用地域、田園住居地域で都市計画に定めた値。定めが無ければ「定めなし」",
        {{"1.0", "1.0 m"}, {"1.5", "1.5 m"}, {"none", "定めなし"}}, true},
       {"scenic_district", "風致地区", "例：指定なし、〇〇風致地区 第2種", {}, true},
+      // Lane wronganswer1 (docs/406 その 46, I): every sheet that shows the place says it, 「未決定」 until it is chosen.
+      {"bath_floor", "1 階の浴室の下", "ユニットバスを基礎に据えるか、床を組むか。決めるまで、図には「未決定」と書きます",
+       {{"unit_on_foundation", "ユニットバスを基礎の上に据える（床は組まない）"}, {"floor_framed", "床（大引・根太・床板）を組む"}}, true},
       {"supply_water", "設備概要（給水）", "例：給水本管より", {}, true},
       {"supply_hot_water", "設備概要（給湯）", "例：ガス給湯器より", {}, true},
       {"supply_drainage", "設備概要（排水）", "例：汚水雑排水〜下水道本管", {}, true},
@@ -7762,6 +7760,21 @@ std::vector<PermitCheck> permitStairChecks(const Document& document) {
       details += "\n" + line(c);
       off = off || c.state == "ng";
       open = open || (c.state != "ok" && c.state != "ng");
+    }
+    // Lane wronganswer1: where it comes up against the floor it goes to (a stair drawn before the levels were changed ends short of it:
+    // its last step is another height than the ones compared above).
+    {
+      const double top = spec->base + spec->rise;
+      const FloorLevel* floor = nullptr;
+      for (const FloorLevel& l : document.settings().levels)
+        if (floorLevelStorey(l.name) >= 2 && l.elevation > spec->base + 1000 && std::abs(l.elevation - top) <= 600 &&
+            (!floor || std::abs(l.elevation - top) < std::abs(floor->elevation - top)))
+          floor = &l;
+      if (floor && std::abs(floor->elevation - top) > 1.0) {
+        off = true;
+        details += "\n上がった高さが " + floor->name + " より " + number(std::abs(floor->elevation - top), 0) + " mm " + (top < floor->elevation ? "低い" : "高い") +
+                   "　要確認（最後の段だけ蹴上げが変わる。階段の上がる高さか、階の高さを合わせる）";
+      }
     }
     out.push_back({name, off ? "要確認" : open ? "未評価あり" : "参考値内", details, {o.id}, off || open});
   }
@@ -10913,6 +10926,8 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
     view.items.push_back(note);
     note.points = {gp_Pnt2d((x0 + x1) / 2, y0 + 9 * scale)};
     note.text = "国土地理院の地図タイルから入ります";
+    // docs/406 その 46, J: a sheet without its map is not finished: counted with the 未完.
+    view.calculationNotes.push_back("未入力：地図（国土地理院の地図を取れる時に、もう一度書き出す）");
     view.items.push_back(std::move(note));
   }
   view.items.push_back(frame);
@@ -10996,12 +11011,15 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
   view.maxV = y1;
   view.objects = 1;
   view.trueNorth = gp_Dir2d(0, 1);  // the map's up is true north (no 「仮」 on the north mark)
-  view.calculationNotes = vicinityAttribution(map.layer);
+  {
+    std::vector<std::string> source = vicinityAttribution(map.layer);
+    view.calculationNotes.insert(view.calculationNotes.begin(), source.begin(), source.end());
+  }
   char where[96];
   std::snprintf(where, sizeof where, "中心：北緯 %.6f 度・東経 %.6f 度（ズーム %d）", map.lat, map.lon, map.zoom);
   view.calculationNotes.push_back(where);
   if (picture && picture->missingTiles > 0)
-    view.calculationNotes.push_back("取れなかった地図タイル " + std::to_string(picture->missingTiles) + " 枚は灰色です");
+    view.calculationNotes.push_back("要確認：取れなかった地図タイル " + std::to_string(picture->missingTiles) + " 枚は灰色です");
   if (!siteNote.empty()) view.calculationNotes.push_back(siteNote);
   if (!map.marks.empty())  // docs/235
     view.calculationNotes.push_back("○：目標物（入れた緯度・経度に描いた）" +

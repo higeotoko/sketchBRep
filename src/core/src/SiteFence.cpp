@@ -443,8 +443,13 @@ std::vector<PermitCheck> siteFenceChecks(const Document& document) {
   // Lane ruleedge1: 令第136条の2第五号 (法第61条): asked for beside 令第62条の8・第61条, whatever the fence is made of.
   {
     std::vector<std::string> high;
+    bool standing = false;  // docs/406 その 46, F: the ones standing already too
     for (std::size_t i = 0; i < d.fences.size(); ++i)
-      if (d.fences[i].status == "new" && fenceTotalHeight(d.fences[i]) > 2000.0 + kLimitAgreementMm) high.push_back(fenceName(d.fences[i], i));
+      if (d.fences[i].status != "remove" && fenceTotalHeight(d.fences[i]) > 2000.0 + kLimitAgreementMm) {
+        const bool old = d.fences[i].status == "existing";
+        high.push_back(fenceName(d.fences[i], i) + (old ? "（既存）" : ""));
+        standing = standing || old;
+      }
     const auto outline = projectOutline(document);
     const auto value = [&](const char* key) { return outline.count(key) ? outline.at(key) : std::string(); };
     const std::string zone = value("fire_zone"), structure = value("structure");
@@ -454,7 +459,8 @@ std::vector<PermitCheck> siteFenceChecks(const Document& document) {
       out.push_back({"2 m を超える塀（防火・準防火地域）", open ? "未入力" : "要確認",
                      join(high) + "：高さが 2 m を超えます。防火地域の建築物か、準防火地域の木造建築物等に附属する塀は、延焼防止上支障のない構造に"
                      "します（法第61条・令第136条の2第五号）。" +
-                         (open ? "防火地域の別か構造が計画概要に未入力なので、掛かるかを決められません。" : "塀の材料がこれに当たるかは見ていません。申請先に確かめます。"),
+                         (open ? "防火地域の別か構造が計画概要に未入力なので、掛かるかを決められません。" : "塀の材料がこれに当たるかは見ていません。申請先に確かめます。") +
+                         (standing ? "既存の塀に今の決まりが掛かるか（建てた時期・この計画での扱い）も確かめます。" : ""),
                      {}, true});
   }
   if (!withFence.empty())

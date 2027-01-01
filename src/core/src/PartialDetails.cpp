@@ -1363,6 +1363,9 @@ std::optional<PartialDetail> bath(const Details& d) {
     const FixtureInfo* unit;
   };
   std::vector<Bath> baths;
+  double firstFloor = 1e300;
+  for (const FloorLevel& l : d.document.settings().levels)
+    if (floorLevelStorey(l.name) == 1) firstFloor = std::min(firstFloor, l.elevation);
   for (const FixtureInfo& f : fixtures)
     if (f.kind == "unit_bath")
       if (const RoomInfo* r = d.roomAt(f.position, f.position.Z())) baths.push_back({r, &f});
@@ -1406,6 +1409,8 @@ std::optional<PartialDetail> bath(const Details& d) {
           t.notes.push_back("床と壁の防水の層は、種類（部位の構成）に入れた物だけを描いています。");
         }
         footRows(d, w, t);
+        if (std::abs(b.room->at.Z() - firstFloor) < 1000.0)  // lane wronganswer1
+          if (std::string words = bathFloorWords(d.document, b.unit != nullptr); !words.empty()) t.notes.push_back(std::move(words) + "。");
       };
       // Lane partshape1: by its parts, as the 土台まわり; the unit bath on the foundation, what the model has of a floor under it left out.
       std::vector<std::string> check;
@@ -1469,7 +1474,7 @@ std::optional<PartialDetail> bath(const Details& d) {
           if (const auto faces = outlineOf(d.document, *w.object, f->m.spec.frame).along(false, yd); !faces.empty() && u0 > faces.back().second + 1)
             f->m.dimension(gp_Pnt2d(faces.back().second, yd), gp_Pnt2d(u0, yd), gp_Vec2d(0, 4.0 * scale), mm(u0 - faces.back().second));
         }
-        t.notes.push_back("要確認：ユニットバスの下の床（床板・大引・根太）を張るか、基礎の上に脚で据えるか（モデルの床は浴室の下も通っています）。");
+        t.notes.push_back("モデルの床は浴室の下も通っています。");
         t.notes.push_back("ユニットバスは外形の寸法だけを描いています。床下の脚・排水・点検口の位置は製造者の施工図によります。");
         t.notes.push_back("ユニットバスの下は、床の板と床の断熱を描いていません。浴室の下の断熱の取り方は確かめていません。");  // lane housefix1
       }

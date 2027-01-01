@@ -1,5 +1,6 @@
 // The parts' build-ups and their symbols (BuildUps.h).
 #include "sbr/doc/BuildUps.h"
+#include "sbr/doc/DrawnOnce.h"  // lane wronganswer1
 #include "sbr/doc/Counted.h"
 
 #include <algorithm>
@@ -341,6 +342,7 @@ draw::Table buildUpTable(const Document& document) {
             if (a.thickness > 0.0 && std::abs(a.thickness - b.thickness) < 0.05 && b.name.find(a.name) != std::string::npos) once(both, a.name + " " + figure(a.thickness));
   if (!both.empty()) t.notes.push_back("FS（床の構造）と FF（床の仕上げ）の両方にある " + joined(both) + " は、同じ 1 枚の板です（二重に張る物ではありません）。");
   if (std::string differs = roofBoardNote(document); !differs.empty()) t.notes.push_back(std::move(differs));  // lane panelfix2
+  if (std::string bath = bathFloorWords(document); !bath.empty()) t.notes.push_back(std::move(bath) + "。");  // lane wronganswer1
   if (!all.bare.empty()) t.notes.push_back("構成が未入力で、記号の無い部位：" + joined(all.bare));
   return t;
 }

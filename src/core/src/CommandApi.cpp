@@ -11732,6 +11732,7 @@ const std::vector<CommandDef>& commands() {
          }
          json result{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
                      {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
+         if (setSpec.purpose == "submit") result["does_not_fit"] = doc::doesNotFit(m.document());  // lane wronganswer1
          // Lane forms1: the 確認申請書・建築計画概要書's items still 未入力 (the application and kept sets print the forms).
          if (setSpec.purpose == "submit" || setSpec.purpose == "keep") {
            // Lane forms2: the 案 apart from the 未入力 (each with the set_project_outline items that confirm it). The sheets'

@@ -99,23 +99,44 @@ struct RoadFloorAreaRatio {
   // Lane codereview3: a wider road touches the site by less than 2 m. The paragraph does not say whether it is a 前面道路 (the 第三面's
   // note counts 2 m or more only): the smaller limit is given, and the other reading's with 要確認.
   std::string otherReading;                // empty: there is one reading
+  bool straddleOpen = false;               // lane wronganswer1: in two 用途地域, and not all of it given (note)
   bool lengthOpen = false;                 // lane lawsafe1: the widest road's 接する長さ not given beside another road: the answer may turn on it
   std::optional<double> otherPercent;      // its limit (none: 12 m or more, the paragraph is not applied)
 };
 RoadFloorAreaRatio roadFloorAreaRatio(const Document& document);
+
+// Lane wronganswer1 (docs/406 その 46, B): a site in two 用途地域 (計画概要 「用途地域のまたがり」): 法第53条第2項 and 法第52条第7項 take
+// each zone's limit by its part of the site. Zone 0 is the 用途地域 and the 指定 given as ever, zone 1 the other one with its area.
+struct StraddledZones {
+  bool two = false;     // said to be in two
+  bool asked = false;   // one or two: it was answered
+  std::string open;     // two, and what is not given yet; "" when the limits are worked out
+  std::array<std::string, 2> zone;
+  std::array<double, 2> areaM2{}, coverage{}, designatedFar{};  // the 指定, %
+  std::array<double, 2> far{};                                  // the smaller of the 指定 and 法第52条第2項's for that zone
+  double coveragePercent = 0, farPercent = 0;                   // the sums by the areas, cut (never over the law's)
+  std::string coverageText, farText;                            // how they come
+};
+StraddledZones straddledZones(const Document& document);
+// The 容積率 the plan's is compared with before the road's: the 指定 (計画概要, else the 日影規制's conditions), or the sum of two zones'. 0: none.
+double designatedFarPercent(const Document& document);
+// What a row within its limit says when nobody said whether the site is in one zone; "" when it was.
+std::string oneZoneWords(const Document& document);
 // Lane houses3 (家 C-4): the 建蔽率 the plan's is compared with: the 緩和などの後の限度 of the 申請書 when given (relieved), else the
 // designated one. percent 0: neither given.
 struct CoverageLimit {
   double percent = 0;
   bool relieved = false;
+  std::string open;      // lane wronganswer1: in two 用途地域, and not worked out yet: no 「以内」 and no 「超える」
+  std::string straddle;  // how it comes by the areas of two zones (法第53条第2項)
 };
 CoverageLimit coverageLimit(const Document& document);
 // The plan's 建蔽率 over that limit, in words with what to do; empty when within it or not known.
 std::string coverageExceeded(const Document& document);
-// Lane ruleedge1: the same row when the comparison cannot be made (the limit, the site's or the building's area missing); nothing
-// when it was made and is within.
+// Lane ruleedge1: the same row when the comparison cannot be made (the limit, the site's or the building's area missing), and (docs/406
+// その 46, E) when it was made and is within; nothing when it is over (coverageExceeded) or there is no site.
 std::optional<PermitCheck> coverageOpen(const Document& document);
-// 法第55条第1項 (10 m / 12 m in the low-rise zones): over it, or not told whether; nothing when it does not apply or is within.
+// 法第55条第1項 (10 m / 12 m in the low-rise zones): over it, within it, or not told whether; nothing when it does not apply.
 std::optional<PermitCheck> lowRiseHeightCheck(const Document& document);
 // A limit of the ratios in %, to 2 decimals without trailing zeros (218.8, 160): 法第52条第2項 has no rounding (lane lawaudit1).
 std::string ratioLimitText(double percent);

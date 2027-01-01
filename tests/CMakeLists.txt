@@ -412,6 +412,7 @@ add_executable(sbr_core_tests
   test_worksafe1.cpp  # docs/lanes/worksafe1.md
   test_codereview19.cpp  # docs/lanes/codereview19.md
   test_decided1.cpp  # docs/lanes/decided1.md
+  test_wronganswer1.cpp  # docs/lanes/wronganswer1.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_outerface2.cpp  # docs/lanes/outerface2.md
   test_outerdefault1.cpp  # docs/lanes/outerdefault1.md
@@ -433,7 +434,7 @@ add_executable(sbr_core_tests
 set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp test_wronganswer1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_framefix1.cpp test_frame_beam_supports.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_gable2.cpp test_beamend1.cpp test_loadsets1.cpp test_lowerfix2.cpp test_wallmove1.cpp test_schedules.cpp test_codereview14.cpp test_entrancefit1.cpp test_jointsheet1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp test_lawaudit3.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

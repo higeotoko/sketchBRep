@@ -2,6 +2,7 @@
 #include "sbr/doc/SubmissionControl.h"
 
 #include "sbr/ConstructionDiagnostics.h"
+#include "sbr/doc/SiteFit.h"
 
 #include <algorithm>
 #include <map>
@@ -46,6 +47,9 @@ const char* stageName(int stage) {
 
 Result<SubmissionControl> submissionControl(const Document& document, const DrawingSet& set, const DrawingSetSpec& spec) {
   SubmissionControl out;
+  // 0. Lane wronganswer1: what does not fit when built as drawn, before all the rest.
+  for (const SiteFit& f : siteFits(document))
+    if (!f.workOnly) out.rows.push_back({"このままでは納まらない所", oneLine(f.text), siteFitTitle(document, f), oneLine(f.todo)});
   // 1. The sentences the application's sheets leave out (asSubmittedCalculation), once each, with the sheets they were on.
   {
     std::vector<std::string> order;
@@ -159,6 +163,16 @@ Result<SubmissionControl> submissionControl(const Document& document, const Draw
     out.names.push_back(pages[i].title);
   }
   return out;
+}
+
+std::vector<std::string> doesNotFit(const Document& document) {
+  std::vector<std::string> out;
+  for (const SiteFit& f : siteFits(document))
+    if (!f.workOnly) out.push_back(oneLine(f.text));
+  return out;
+}
+std::string doesNotFitLine(const std::vector<std::string>& fits) {
+  return fits.empty() ? std::string() : "このままでは納まらない所が " + std::to_string(fits.size()) + " か所あります（控えの一覧の先頭に載ります）。最初の物：" + firstWords(fits.front());
 }
 
 std::string submissionControlLine(const SubmissionControl& control, const std::string& place) {

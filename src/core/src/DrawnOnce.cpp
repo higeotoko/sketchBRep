@@ -24,6 +24,7 @@
 
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/geom/Measure.h"
 
 namespace sbr::doc {
@@ -375,6 +376,22 @@ DrawnOnce makeDrawnOnce(const Document& document) {
 
 DrawnOnce drawnOnce(const Document& document) {
   return document.kept<DrawnOnce>("drawn_once", [&document] { return makeDrawnOnce(document); });
+}
+
+std::string bathFloorWords(const Document& document, bool drawnOnFoundation) {
+  std::optional<double> first;
+  for (const FloorLevel& l : document.settings().levels)
+    if (floorLevelStorey(l.name) == 1 && (!first || l.elevation < *first)) first = l.elevation;
+  if (!first) return {};
+  const auto baths = bathrooms(document);
+  if (std::none_of(baths.begin(), baths.end(), [&](const Bathroom& b) { return std::abs(b.floor - *first) < 1000.0; })) return {};
+  const auto outline = projectOutline(document);
+  const auto it = outline.find("bath_floor");
+  const std::string chosen = it == outline.end() ? std::string() : it->second;
+  if (chosen == "unit_on_foundation") return "浴室の下：ユニットバスを基礎の上に据える（床は組まない）";
+  if (chosen == "floor_framed")
+    return std::string("浴室の下：床（大引・根太・床板）を組む") + (drawnOnFoundation ? "。要確認：図はユニットバスを基礎の上に据えた形" : "");
+  return "要確認：浴室の下は未決定（ユニットバスを基礎の上に据えるか、床を組むか）";
 }
 
 std::map<std::string, double> usualSpacing(const Document& document) {
