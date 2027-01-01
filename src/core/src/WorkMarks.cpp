@@ -73,6 +73,14 @@ std::optional<Box3> boxOfObject(const Document& document, const Object& o) {
   b.Get(r.x0, r.y0, r.z0, r.x1, r.y1, r.z1);
   return r;
 }
+// Lane outerdefault1: its box on the line it belongs to (a timber set to the columns' outer faces stands beside it): for the line's name.
+std::optional<Box3> boxOnLine(const Document& document, const Object& o) {
+  auto b = boxOfObject(document, o);
+  if (!b) return b;
+  const gp_XYZ by = construction::toLine(document, o).TranslationPart();
+  b->x0 += by.X(), b->x1 += by.X(), b->y0 += by.Y(), b->y1 += by.Y();
+  return b;
+}
 bool inScope(const Document& document, const ViewSpec& spec, const Object& o) {
   if (!spec.includeHidden && !document.isVisible(o.id)) return false;
   if (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) return false;
@@ -273,7 +281,7 @@ void addJointPlaces(const Document& document, const ViewSpec& spec, View& view, 
     const Object* o = document.find(id);
     if (!o || !kinds.count(attr(*o, "kind"))) continue;
     if (anyTag ? !document.isVisible(o->id) : !inScope(document, spec, *o)) continue;
-    const auto b = boxOfObject(document, *o);
+    const auto b = boxOnLine(document, *o);
     if (!b) continue;
     const gp_Pnt2d p = s.uv(b->x0, b->y0, b->z1), q = s.uv(b->x1, b->y1, b->z1);
     const int family = std::abs(q.X() - p.X()) >= std::abs(q.Y() - p.Y()) ? 0 : 1;
@@ -631,7 +639,7 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
     const std::string kind = attr(o, "kind");
     if (kind != "sill" && kind != "anchor_bolt") continue;
     if (o.shape.IsNull() || !document.isVisible(o.id) || (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id))) continue;
-    const auto b = boxOfObject(document, o);
+    const auto b = boxOnLine(document, o);  // the foundation under it is on the line
     if (!b) continue;
     if (kind == "sill") {
       if (attr(o, "display_only") == "true") continue;
@@ -759,7 +767,7 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
     widths += "・耐圧盤 厚 " + thousands(size("slab_thickness"));
     if (size("edge_width") > 0) widths += "・外周の底の幅 " + thousands(size("edge_width"));
   }
-  if (!widths.empty()) notes.push_back("基礎の幅（特記の無い所は全部同じ）：" + widths + "。立上りは土台の芯が中心。");
+  if (!widths.empty()) notes.push_back("基礎の幅（特記の無い所は全部同じ）：" + widths + (construction::anyOuterTimber(document) ? "。立上りは通り芯が中心。" : "。立上りは土台の芯が中心。"));
   for (std::string& note : deepFoundationNotes(document)) notes.push_back(std::move(note));  // lane refbuild6
   addSurfaceTops(document, view, s, lines);  // lane elevparts1
 
@@ -845,6 +853,7 @@ struct Beam {
   Box2 r;         // on the plan
   double z0, z1;
   int family;     // 0 along u
+  double line = 0;  // across: the line it belongs to (lane outerdefault1)
   double lo() const { return family == 0 ? r.x0 : r.y0; }
   double hi() const { return family == 0 ? r.x1 : r.y1; }
   double c() const { return family == 0 ? (r.y0 + r.y1) / 2 : (r.x0 + r.x1) / 2; }
@@ -862,6 +871,9 @@ std::vector<Beam> beamsOf(const Document& document, const ViewSpec& spec, const 
     const double w = m.r.x1 - m.r.x0, h = m.r.y1 - m.r.y0;
     if (std::max(w, h) < 1.5 * std::min(w, h)) continue;  // slanted (its box says nothing), or a block
     m.family = w >= h ? 0 : 1;
+    const Box3 on = boxOnLine(document, o).value_or(*b);
+    const gp_Pnt2d c = s.uv((on.x0 + on.x1) / 2, (on.y0 + on.y1) / 2, on.z1);
+    m.line = m.family == 0 ? c.Y() : c.X();
     out.push_back(std::move(m));
   }
   return out;
@@ -888,7 +900,7 @@ std::vector<Cut> crossingsOf(const std::vector<Beam>& beams, std::vector<std::pa
       const bool whole = w.lo() < l.c() - l.half() - 1 && w.hi() > l.c() + l.half() + 1;
       const bool startIn = l.lo() > a - 1 && l.lo() < b - 1, endIn = l.hi() > a + 1 && l.hi() < b + 1;
       if (startIn == endIn) {
-        if (whole && l.family == 0 && l.lo() < a - 1 && l.hi() > b + 1) bothRun.push_back({w.c(), l.c()});
+        if (whole && l.family == 0 && l.lo() < a - 1 && l.hi() > b + 1) bothRun.push_back({w.line, l.line});
         continue;
       }
       // The other runs on in one piece; or in pieces meeting here (a 胴差 jointed on its column) with nothing of this
@@ -961,7 +973,7 @@ void addFloorTops(const Document& document, const std::vector<Beam>& beams, View
         const gp_Pnt2d mid((b->r.x0 + b->r.x1) / 2, (b->r.y0 + b->r.y1) / 2);
         if (!s.here(mid)) continue;
         // Lane precut1: whose it is (several beams meet where it is written: 例題F X4・Y5).
-        const std::string own = s.nameAt(b->family == 0 ? 1 : 0, b->c()) + " 通りの" + name + " 天端 " + heightFromFloor(document, static_cast<double>(z));
+        const std::string own = s.nameAt(b->family == 0 ? 1 : 0, b->line) + " 通りの" + name + " 天端 " + heightFromFloor(document, static_cast<double>(z));
         if (!s.words(mid, own, 12.0))
           others.push_back(own + "（" + s.nameAt(b->family, b->lo()) + "〜" + s.nameAt(b->family, b->hi()) + "）");
       }
@@ -1009,7 +1021,7 @@ void addLooseEnds(const Document& document, const std::vector<Beam>& beams, View
         continue;
       const std::pair<long long, long long> place{(a.family == 0 ? 1 : -1) * std::llround(a.c() / 10), std::llround(at / 10)};
       loose[a.name].insert(place);
-      words[{a.name, place}] = s.nameAt(1 - a.family, a.c()) + " 通りの " + s.nameAt(a.family, at);
+      words[{a.name, place}] = s.nameAt(1 - a.family, a.line) + " 通りの " + s.nameAt(a.family, at);
     }
   for (const auto& [name, places] : loose) {
     std::vector<std::string> said;
@@ -1281,7 +1293,7 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
     const gp_Pnt2d mid((b.r.x0 + b.r.x1) / 2, (b.r.y0 + b.r.y1) / 2);
     const Box2 seen = b.r;
     if (!s.here(mid) && !s.here({seen.x0, seen.y0}) && !s.here({seen.x1, seen.y1})) continue;
-    tops[b.name][std::llround(b.z1)].insert(s.nameAt(b.family == 0 ? 1 : 0, b.c()));
+    tops[b.name][std::llround(b.z1)].insert(s.nameAt(b.family == 0 ? 1 : 0, b.line));
   }
   std::vector<std::string> words;
   for (const char* name : {"桁", "小屋梁", "垂木掛け", "棟木", "母屋"}) {  // lane workset2: the 垂木掛け, the high end of a 下屋
@@ -1643,7 +1655,7 @@ void addFloorTopNote(const Document& document, const ViewSpec& spec, View& view)
       if (height.empty()) continue;
       for (const Beam& b : members)
         if (s.here({(b.r.x0 + b.r.x1) / 2, (b.r.y0 + b.r.y1) / 2}))
-          others.push_back(s.nameAt(b.family == 0 ? 1 : 0, b.c()) + " 通りの" + name + " 天端 " + height + "（" + s.nameAt(b.family, b.lo()) + "〜" +
+          others.push_back(s.nameAt(b.family == 0 ? 1 : 0, b.line) + " 通りの" + name + " 天端 " + height + "（" + s.nameAt(b.family, b.lo()) + "〜" +
                            s.nameAt(b.family, b.hi()) + "）");
     }
   }

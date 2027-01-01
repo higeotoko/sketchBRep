@@ -349,7 +349,7 @@ TEST_F(Frame238b, LeanToRaftersStopAtTheUpperWallsFace) {
     m.document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
     if (x1 <= 0 || x0 >= 8 * M) continue;  // in the gable's overhang, past the wall's ends: no wall there
     ++rafters;
-    EXPECT_GE(y0, 4 * M + 60 - 1) << o.attributes.at("frame_key") << " is in the wall";  // the wall's face: its columns' half
+    EXPECT_GE(y0, 4 * M + 52.5 - 1) << o.attributes.at("frame_key") << " is in the wall";  // the wall's face: its columns' half
     stopped += o.attributes.count("upper_wall_end") && o.attributes.at("upper_wall_end") != "";
   }
   EXPECT_GT(rafters, 10);
@@ -382,7 +382,7 @@ TEST_F(Frame238b, ALeanTosRidgeStopsAtTheUpperWallBetweenItsColumns) {
   double x0, y0, z0, x1, y1, z1;
   m.document().worldBounds(*ridge).Get(x0, y0, z0, x1, y1, z1);
   ASSERT_LT(x1 - x0, 200) << "the ridge runs across the wall";
-  EXPECT_GE(y0, 4 * M + 60 - 1);  // at the wall's face
+  EXPECT_GE(y0, 4 * M + 52.5 - 1);  // at the wall's face
   ASSERT_TRUE(ridge->attributes.count("upper_wall_end"));
   const auto report = check({{"rules", {"COM-01", "COM-02"}}});
   EXPECT_EQ(count(report, "COM-01", "fail"), 0) << report.dump().substr(0, 3000);

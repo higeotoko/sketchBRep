@@ -186,7 +186,7 @@ TEST_F(RefBuild3, ASillBetweenTwoSidesOfTheOutlineIsOneRun) {
   for (const Object& o : m.document().objects())
     if (!o.isContainer() && !o.shape.IsNull() && of(o, "kind") == "sill") {
       const auto a = box(o);
-      if (a[3] - a[0] > 200 && std::abs((a[1] + a[4]) / 2 - 2 * M) < 1) on.push_back(a);
+      if (a[3] - a[0] > 200 && std::abs((a[1] + a[4]) / 2 - 2 * M) < 8) on.push_back(a);
     }
   std::sort(on.begin(), on.end());
   ASSERT_FALSE(on.empty());

@@ -91,23 +91,23 @@ TEST_F(Houses7, ARafterHangerGoesOverThePanelsOfTheWall) {
     double face = 0;
     ASSERT_FALSE(parts("rafter_hanger").empty()) << bare.value("warnings", json()).dump().substr(0, 1500);
     for (const auto& h : parts("rafter_hanger")) face = h.x1;
-    EXPECT_NEAR(face, 2 * M - 60, 1);  // on the columns' face (120), without sheets
+    EXPECT_NEAR(face, 2 * M - 52.5, 1);  // on the columns' face (lane outerdefault1: the 120 ones' too), without sheets
     const json panel = {{"storey", 2}, {"from", {2, 1}}, {"to", {2, 2}}, {"wall", "bw"}, {"thickness_mm", 12}};
     in["panels"] = json::array({panel});
     const json made = frame(in);
     ASSERT_FALSE(parts("wall_panel").empty());
-    for (const auto& p : parts("wall_panel")) EXPECT_NEAR(p.x0, 2 * M - 72, 1);  // outside
-    for (const auto& h : parts("rafter_hanger")) EXPECT_NEAR(h.x1, 2 * M - 72, 1) << h.key;
+    for (const auto& p : parts("wall_panel")) EXPECT_NEAR(p.x0, 2 * M - 64.5, 1);  // outside
+    for (const auto& h : parts("rafter_hanger")) EXPECT_NEAR(h.x1, 2 * M - 64.5, 1) << h.key;
     for (const auto& r : parts("rafter"))
       if (r.x0 < 0 && r.z0 < FL2 + 300 && r.y0 > 0 && r.y1 < 4 * M) {
-        EXPECT_LE(r.x1, 2 * M - 72 + 0.5) << r.key;
+        EXPECT_LE(r.x1, 2 * M - 64.5 + 0.5) << r.key;
       }
     EXPECT_FALSE(warning(made, "面材の上から付けました").empty()) << made.at("warnings").dump().substr(0, 2000);
     EXPECT_EQ(clashes(), "");
     // Sheets on the room's face leave it on the columns.
     in["panels"][0]["side"] = "inside";
     frame(in);
-    for (const auto& h : parts("rafter_hanger")) EXPECT_NEAR(h.x1, 2 * M - 60, 1) << h.key;
+    for (const auto& h : parts("rafter_hanger")) EXPECT_NEAR(h.x1, 2 * M - 52.5, 1) << h.key;
   }
 }
 
