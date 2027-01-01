@@ -145,7 +145,9 @@ class Lock {
 
 json run(doc::Modeler& m, const char* command, const std::filesystem::path& path) {
   api::CommandApi api(m);
-  return json::parse(api.execute(json{{"command", command}, {"args", {{"path", path.u8string()}}}}.dump()));
+  json args = {{"path", path.u8string()}};
+  if (std::string(command) == "open") args["discard"] = true;  // a test opens one house after another
+  return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
 }
 
 // Where the house of this script, made by this program, is kept.
