@@ -224,10 +224,10 @@ TEST_F(RoofParts2, ANoboribariGable) {
   house("gable", true);
   const json before = standing();
   int verge = 0;
-  for (const Object* b : parts("eave_beam")) verge += b->attributes.count("verge_eave");
-  EXPECT_EQ(verge, 4);
+  for (const Object* b : parts("eave_beam")) verge += b->attributes.count("eave_to_verge");  // lane frameends1: the two walls' own 桁
+  EXPECT_EQ(verge, 2);
   const json r = frame({{"roof_parts", {{"sheathing", kBoards}, {"fascia", kFascia}, {"verge_arms", kArms}}}});
-  for (const Object* b : parts("eave_beam")) EXPECT_EQ(b->attributes.count("verge_eave"), 0u);
+  for (const Object* b : parts("eave_beam")) EXPECT_EQ(b->attributes.count("verge_eave") + b->attributes.count("eave_to_verge"), 0u);
   const json& note = r.at("roof_parts").at(0);
   EXPECT_EQ(note.at("verge_arms").at("verges").size(), 4u) << note.dump();
   const auto arms = parts("verge_arm");

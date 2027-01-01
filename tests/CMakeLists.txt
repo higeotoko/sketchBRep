@@ -421,10 +421,13 @@ add_executable(sbr_core_tests
   test_wronganswer1.cpp  # docs/lanes/wronganswer1.md
   test_twozones1.cpp  # docs/lanes/twozones1.md
   test_blankwalk4.cpp  # docs/lanes/blankwalk4.md
+  test_drawreview7.cpp  # docs/lanes/drawreview7c.md
+  test_openair1.cpp  # docs/lanes/drawreview7b.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_outerface2.cpp  # docs/lanes/outerface2.md
   test_outerdefault1.cpp  # docs/lanes/outerdefault1.md
   test_subfloor1.cpp  # docs/lanes/subfloor1.md
+  test_frameends1.cpp  # docs/lanes/frameends1.md
   test_worklist1.cpp  # docs/lanes/worklist1.md
   test_detailrest3.cpp  # docs/lanes/detailrest3.md
   test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md

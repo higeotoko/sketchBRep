@@ -15,6 +15,7 @@
 #include <optional>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Schedules.h"  // lane drawreview7
 
 namespace sbr::draw::detail {
 
@@ -67,6 +68,28 @@ bool seenFromViewer(const doc::Document& document, const gp_Pnt& point, const gp
   const keys::Key key = keys::keyOf("seen from the viewer", store->model, point, towardsViewer, itself, keepBeyond);
   if (const std::any* before = store->others.find(key, store->run)) return std::any_cast<bool>(*before);
   return std::any_cast<bool>(store->others.put(key, std::any(seenNow(document, point, towardsViewer, itself, keepBeyond, store)), store->run));
+}
+
+std::optional<gp_Pnt> openingSeenAt(const doc::Document& document, const std::vector<doc::OpeningRow>& rows, const doc::OpeningRow& row,
+                                    const gp_Dir& towardsViewer) {
+  const gp_Vec to(towardsViewer);
+  const auto throughGlass = [&](const gp_Pnt& p) {
+    for (const doc::OpeningRow& q : rows) {
+      if (q.host == row.host || (q.kind != "window" && q.kind != "door")) continue;
+      const double facing = gp_Vec(q.normal).Dot(to);
+      if (std::abs(facing) < 0.7) continue;
+      const double way = gp_Vec(p, q.center).Dot(gp_Vec(q.normal)) / facing;
+      if (way < 1000) continue;  // (a bay window's own sashes are nearer)
+      const gp_Pnt on = p.Translated(to * way);
+      if (std::hypot(on.X() - q.center.X(), on.Y() - q.center.Y()) < q.width / 2 && on.Z() > q.bottom && on.Z() < q.bottom + q.height) return true;
+    }
+    return false;
+  };
+  for (const double t : {0.5, 0.9, 0.1}) {
+    const gp_Pnt p(row.center.X(), row.center.Y(), row.bottom + row.shape().topAt(row.width / 2) * t);  // lane slopewin1: by its shape
+    if (seenFromViewer(document, p, towardsViewer, row.host, 1e7) && !throughGlass(p)) return p;
+  }
+  return std::nullopt;
 }
 
 }  // namespace sbr::draw::detail

@@ -61,6 +61,8 @@ std::vector<KanabakariCut> kanabakariCuts(const Document& document);
 // The walls a 矩計図 can be asked through, each with where it would be cut: the outer walls made by the wall tool
 // (straight), the one the program picks by itself first.
 std::vector<KanabakariCut> kanabakariCandidates(const Document& document);
+// Lane drawreview7b: the walls not among them because outside or a room is not told yet (OpenAir.h kUndecidedSide): id, name.
+std::vector<std::pair<ObjectId, std::string>> kanabakariUndecided(const Document& document);
 
 struct KanabakariDrawing {
   std::string name;    // 矩計図 (矩計図 1, 矩計図 2 … when there are several)

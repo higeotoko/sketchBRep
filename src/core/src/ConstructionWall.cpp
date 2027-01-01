@@ -2410,12 +2410,13 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
       // they are several.
       if (to.is_array() && model->inputs.contains("walls") &&
           std::any_of(model->inputs["walls"].begin(), model->inputs["walls"].end(), [](const json& w) { return w.contains("semi") && w.at("semi").is_object(); })) {
-        const auto columns = doc::columnRows(d);
+        // (not columnRows: a Wd of the model's is read from this very check, and round again)
+        const auto columns = doc::columnClearHeights(d);
         for (std::size_t i = 0; i < floors.size(); ++i) {
-          std::set<double> lengths, said;
-          for (const auto& c : columns)
-            if (c.storey == static_cast<int>(i) + 1 && c.distanceMm > 0) lengths.insert(c.distanceMm);
-          if (lengths.empty()) continue;
+          const auto at = columns.find(static_cast<int>(i) + 1);
+          if (at == columns.end()) continue;
+          const std::set<double>& lengths = at->second;
+          std::set<double> said;
           for (json& w : model->inputs["walls"]) {
             if (w.at("floor") != floors[i].at("id") || !w.contains("semi") || !w.at("semi").is_object() || !number(w.at("semi"), "clear_height_mm")) continue;
             const double given = w.at("semi").at("clear_height_mm").get<double>(), own = *lengths.rbegin();

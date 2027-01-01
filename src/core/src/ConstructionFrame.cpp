@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -527,9 +528,10 @@ struct Region {
 // - {x:[i0,i1], y:[j0,j1]}: a rectangle (as second_floor);
 // - {outline:[[i,j],...]}: an orthogonal polygon through grid points (an L: six points), either way round;
 // - {rectangles:[{x:[..],y:[..]},...]}: a union of rectangles.
-// The plan must be one piece of whole bays with no hole, and no two cells may touch at a corner only (the outline
+// The plan must be one piece of whole bays with no hole (but a 中庭's, `court`), and no two cells may touch at a corner only (the outline
 // would cross itself there). A plan that fills its box is a rectangle (the frame of a rectangle, as before).
-Region planRegion(const json& j, int nx, int ny, const std::string& what) {
+// `court`: the plan was read from the walls (from_walls), so a hole in it is a 中庭; in a plan given by hand it is refused.
+Region planRegion(const json& j, int nx, int ny, const std::string& what, bool court) {
   need(j.is_object(), what + " needs {x,y}, {outline:[[i,j],...]} or {rectangles:[{x,y},...]}");
   Region r;
   r.rect = false;
@@ -595,7 +597,8 @@ Region planRegion(const json& j, int nx, int ny, const std::string& what) {
     r.cells.clear();
     return r;
   }
-  // One piece (cells joined by sides), no hole (the cells outside reach the box's edge), no corner-only touch.
+  // One piece (cells joined by sides), no corner-only touch. Lane drawreview7: a hole in it (rectangles round one) is a 中庭: its
+  // sides are the outline's too.
   std::set<std::pair<int, int>> seen{*r.cells.begin()};
   std::vector<std::pair<int, int>> stack{*r.cells.begin()};
   const int step[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
@@ -622,9 +625,9 @@ Region planRegion(const json& j, int nx, int ny, const std::string& what) {
       if (outside.emplace(u, v).second) stack.emplace_back(u, v);
     }
   }
-  need(static_cast<long>(outside.size() + r.cells.size()) ==
-           static_cast<long>(r.x1 - r.x0 + 2) * (r.y1 - r.y0 + 2),
-       what + " must not have a hole (a courtyard is not generated)");
+  need(court || static_cast<long>(outside.size() + r.cells.size()) ==
+                    static_cast<long>(r.x1 - r.x0 + 2) * (r.y1 - r.y0 + 2),
+       what + " must not have a hole (a courtyard is read from the walls only: from_walls)");
   for (int i = r.x0; i <= r.x1; ++i)
     for (int k = r.y0; k <= r.y1; ++k)
       need(!(r.around(i, k) == 2 && r.cell(i - 1, k - 1) == r.cell(i, k)),
@@ -632,7 +635,7 @@ Region planRegion(const json& j, int nx, int ny, const std::string& what) {
                std::to_string(k) + ")");
   return r;
 }
-Region firstFloor(const json& j, int nx, int ny) { return planRegion(j, nx, ny, "first_floor"); }
+Region firstFloor(const json& j, int nx, int ny, bool court) { return planRegion(j, nx, ny, "first_floor", court); }
 // Lane bugfix1: the version of the defaults a frame is made with (manifest defaults_version; none: 1, before the defaults
 // of the lanes merged in the week of 2026-12-14 changed), and those changes: the input, its name, the layout before (the
 // value that gives it) and the default now (JSON text).
@@ -1314,14 +1317,14 @@ struct Plan {
     need(nx >= 1 && ny >= 1 && nx <= 40 && ny <= 40, "Grid needs 1 to 40 bays in each direction");
     if (gridKnown) gridKnown();
     full = inputs.contains("first_floor") && !inputs.at("first_floor").is_null()
-               ? firstFloor(inputs.at("first_floor"), nx, ny)
+               ? firstFloor(inputs.at("first_floor"), nx, ny, inputs.contains("from_walls"))
                : Region::of({0, nx, 0, ny});
     storeys = integer(inputs, "storeys", defaults.at("storeys"), 1, 2);
     if (inputs.contains("second_floor") && !inputs.at("second_floor").is_null()) {
       // Lane upperfree: a rectangle, an outline or rectangles (as first_floor). Its bays may reach out past the first
       // storey's (an overhang, carried by the second floor's beams run on out over the first storey's wall), but it
       // stands on the first storey: some of its bays are over it.
-      upper = planRegion(inputs.at("second_floor"), nx, ny, "second_floor");
+      upper = planRegion(inputs.at("second_floor"), nx, ny, "second_floor", inputs.contains("from_walls"));
       bool over = false;
       for (int i = upper.x0; i < upper.x1 && !over; ++i)
         for (int j = upper.y0; j < upper.y1 && !over; ++j) over = upper.cell(i, j) && full.cell(i, j);
@@ -2106,6 +2109,53 @@ struct Plan {
       end = to;
       last->attributes["eave_to_verge"] = "true";
     }
+  }
+  // Lane frameends1 (docs/lanes/frameends1.md): inputs.verge_beams. "through": the 桁 that carries a 登り梁 roof's verge is the wall's
+  // 桁 run on out as one timber, and no 桁・母屋・棟木 is joined in the bay next to its part past the wall. "split": a piece of its own
+  // from the corner's column out, as before. Where the 桁 cannot run on, the piece of its own is made and told.
+  std::string vergeBeamsHow() const {
+    return inputs.contains("verge_beams") && inputs.at("verge_beams").is_string() ? inputs.at("verge_beams").get<std::string>() : std::string(construction::kVergeBeamsDefault);
+  }
+  // inputs.opening_beams. "one": over a door or window, the beam that takes up the floor beams crossing its wall is one timber in
+  // the floor beams' own plane (they are hung on its sides). "under": a 受け梁 of its own under them, as before.
+  std::string openingBeamsHow() const {
+    return inputs.contains("opening_beams") && inputs.at("opening_beams").is_string() ? inputs.at("opening_beams").get<std::string>() : std::string(construction::kOpeningBeamsDefault);
+  }
+  int jointsAtRoots = 0;
+  // The 桁 of the wall on the line from `wall` out to `tip`, run on to `tip`. Its key, or nothing and why.
+  std::string eaveOutTo(const gp_Pnt& wall, const gp_Pnt& tip, const Region& area, const std::string& prefix, bool lower, std::string& why) {
+    gp_Vec way(wall, tip);
+    way.SetZ(0);
+    if (way.Magnitude() < 1) return why = "出が無い", std::string();
+    way.Normalize();
+    const auto along = [&](const gp_Pnt& p) { return (p.X() - wall.X()) * way.X() + (p.Y() - wall.Y()) * way.Y(); };
+    const auto off = [&](const gp_Pnt& p) { return std::abs((p.Y() - wall.Y()) * way.X() - (p.X() - wall.X()) * way.Y()); };
+    Piece* last = nullptr;
+    double at = 0;
+    for (Piece& p : pieces) {
+      if (p.role != "eave_beam" || !p.hardware.empty() || p.key.rfind(prefix, 0) != 0 || off(p.from) > 1 || off(p.to) > 1 || std::abs(p.from.Z() - wall.Z()) > 1) continue;
+      const double end = std::max(along(p.from), along(p.to));
+      if (end <= along(tip) + 1 && (!last || end > at)) last = &p, at = end;
+    }
+    if (!last) return why = "壁の桁が、同じ線・同じ高さにありません", std::string();
+    if (keptKeys.count(last->key)) return why = "壁の桁が、手で直してあります", std::string();
+    gp_Pnt& end = std::abs(along(last->from) - at) < 1 ? last->from : last->to;
+    const double out = along(tip) - at, mx = end.X() + way.X() * std::min(out / 2, 100.0), my = end.Y() + way.Y() * std::min(out / 2, 100.0);
+    const auto inside = [&](const Region& r) {
+      for (int i = r.x0; i < r.x1; ++i)
+        for (int j = r.y0; j < r.y1; ++j)
+          if (r.cell(i, j) && mx > x(i) - 1 && mx < x(i + 1) + 1 && my > y(j) - 1 && my < y(j + 1) + 1) return true;
+      return false;
+    };
+    if (out < 1) return last->key;
+    if (at < -1 || inside(area) || (lower && inside(upper))) return why = "壁の桁が、けらばの壁まで届いていません", std::string();
+    for (const auto& [i, j] : throughPoints)
+      if (std::hypot(x(i) - end.X(), y(j) - end.Y()) < 1 && throughColumnAt(i, j, end.Z())) return why = "角の通し柱に当たります", std::string();
+    end = gp_Pnt(end.X() + way.X() * out, end.Y() + way.Y() * out, end.Z());
+    last->attributes["eave_to_verge"] = "true";
+    if (out > kEaveOut + 1)
+      warnings.push_back("要確認：桁 " + last->key + " は、けらばへ " + mm(out) + " 持ち出しています（1,000 mm を超える持ち出しは、梁の検討の外です）。断面か、受け方（柱・腕木）を決めます。");
+    return last->key;
   }
   void farEavesToCorners() {
     for (const FarEave& far : farEaves) {
@@ -6637,10 +6687,21 @@ struct Plan {
           if (eaveOnBeam) {
             const double c = plane.z(-gy * wall, gx * wall), tb = (fit.bearing - c) / s;
             const auto at = [&](double u) { return gp_Pnt(-gy * u + gx * tb, gx * u + gy * tb, zRing); };
-            const std::string key = prefix + "/verge_eave/" + std::to_string(k) + "/" + std::to_string(side);
-            member("eave_beam", key, at(wall), at(edge), ref, ref, "小屋組");
-            for (auto& q : pieces)
-              if (q.key == key && q.hardware.empty()) q.attributes["verge_eave"] = "true";
+            std::string key, why;
+            if (vergeBeamsHow() == "through") key = eaveOutTo(at(wall), at(edge), zone.area, zone.prefix + "/eaves", zone.lower, why);  // lane frameends1
+            if (key.empty()) {
+              key = prefix + "/verge_eave/" + std::to_string(k) + "/" + std::to_string(side);
+              member("eave_beam", key, at(wall), at(edge), ref, ref, "小屋組");
+              for (auto& q : pieces)
+                if (q.key == key && q.hardware.empty()) q.attributes["verge_eave"] = "true";
+              if (!why.empty()) {
+                warnings.push_back("要確認：けらばの出し桁 " + key + " は、壁の桁と 1 本で通せないので、角の柱の上で別の材に分けました（" + why + "）。受け方を決めます。");
+                note["split_why"] = why;
+                note["status"] = "要確認";
+              }
+            } else {
+              note["one_timber"] = true;
+            }
             note["verge_eave"] = key;
           } else {
             note["status"] = "made_without_eave_beam";
@@ -7665,6 +7726,11 @@ struct Plan {
           Over found;
           for (const auto& q : pieces) {
             if (!q.hardware.empty() || !overRoles.count(q.role)) continue;
+            // Lane drawreview7: the eave of the 2nd storey's roof hangs over the corner of a 下屋 beside it: not what the 下屋's
+            // wall goes up to (its 束 and 間柱 stood out of the 下屋's roof, 2 m and more).
+            if (zone.lower && q.key.rfind("roof/", 0) == 0 &&
+                std::none_of(lowerRoofPrefixes.begin(), lowerRoofPrefixes.end(), [&](const std::string& k) { return q.key.rfind(k, 0) == 0; }))
+              continue;
             const double dx = q.to.X() - q.from.X(), dy = q.to.Y() - q.from.Y(), run2 = dx * dx + dy * dy;
             if (run2 < 1) continue;
             const double t = ((p.X() - q.from.X()) * dx + (p.Y() - q.from.Y()) * dy) / run2;
@@ -8144,6 +8210,33 @@ struct Plan {
     at.erase(std::unique(at.begin(), at.end(), [](double x, double y) { return y - x < 1; }), at.end());
     return at;
   }
+  // Lane frameends1: is this end of a level member held - by a post under it or passing by it, or by a beam or a 隅木 / 谷木 it
+  // meets or lies on (one lying on the member's top holds nothing)?
+  bool endHeld(const Piece& m, bool start) const {
+    static const std::set<std::string> beams = {"sill",   "floor_girder", "floor_beam", "rim_beam",   "eave_beam",
+                                                "roof_beam", "purlin",    "ridge",      "hip_rafter", "valley_rafter"};
+    static const std::set<std::string> posts = {"column", "through_column", "roof_post"};
+    const gp_Pnt& end = start ? m.from : m.to;
+    const double rx = m.to.X() - m.from.X(), ry = m.to.Y() - m.from.Y(), run = std::hypot(rx, ry);
+    const double top = end.Z(), bottom = top - m.section.depth;
+    for (const auto& s : pieces) {
+      if (!s.hardware.empty() || s.key == m.key) continue;
+      const double low = std::min(s.from.Z(), s.to.Z()), high = std::max(s.from.Z(), s.to.Z());
+      if (posts.count(s.role)) {
+        if (std::hypot(s.from.X() - end.X(), s.from.Y() - end.Y()) <= (s.section.width + m.section.width) / 2 && high >= bottom - 1 && low <= bottom + 1) return true;
+        continue;
+      }
+      if (!beams.count(s.role)) continue;
+      const double qx = s.to.X() - s.from.X(), qy = s.to.Y() - s.from.Y(), span = std::hypot(qx, qy);
+      if (span < 1 || std::abs(cross2(rx, ry, qx, qy)) < 0.1 * run * span) continue;  // along it
+      const double wx = end.X() - s.from.X(), wy = end.Y() - s.from.Y(), along = (wx * qx + wy * qy) / (span * span);
+      const double near = (s.section.width + m.section.width) / 2;
+      if (std::abs(cross2(qx, qy, wx, wy)) / span > near || along < -near / span || along > 1 + near / span) continue;
+      const double over = s.from.Z() + std::clamp(along, 0.0, 1.0) * (s.to.Z() - s.from.Z());
+      if (over >= bottom - 1 && over - s.section.depth < top - 1) return true;
+    }
+    return false;
+  }
   void supportJoints() {
     static const std::set<std::string> beams = {"sill",      "floor_girder", "floor_beam", "rim_beam",
                                                 "eave_beam", "roof_beam",    "purlin",     "ridge"};
@@ -8207,6 +8300,28 @@ struct Plan {
         places.push_back(place);
       }
       std::sort(places.begin(), places.end());
+      // Lane frameends1: nor in the bay next to a part past the last support (a verge): the piece there would be held at one place,
+      // and its tip would lift the joint. The bay goes to the next support at least as far in as the part is out (600 or more).
+      std::vector<double> atRoots;
+      double firstHeldAt = 0, lastHeldAt = length;
+      if (past && vergeBeamsHow() == "through" && at.size() > 1 && (m.role == "eave_beam" || m.role == "purlin" || m.role == "ridge")) {
+        // (the stations leave a member's ends out: an end on a post, or at a beam or a 隅木 it meets, is no part past the wall)
+        const bool outAtStart = at.front() >= 100 && !endHeld(m, true), outAtEnd = length - at.back() >= 100 && !endHeld(m, false);
+        double low = -1, high = length + 1;
+        if (outAtStart)
+          for (const double a : at)
+            if (a - at.front() >= std::max(600.0, at.front()) - 1) { low = a; break; }
+        if (outAtEnd)
+          for (auto a = at.rbegin(); a != at.rend(); ++a)
+            if (at.back() - *a >= std::max(600.0, length - at.back()) - 1) { high = *a; break; }
+        std::vector<double> clear;
+        for (const double p : places)
+          if (p >= low && p <= high) clear.push_back(p);
+          else if (p > at.front() && p < at.back()) atRoots.push_back(p);  // (never on the part past the last support)
+        places = std::move(clear);
+        if (outAtStart) firstHeldAt = at.front();
+        if (outAtEnd) lastHeldAt = at.back();
+      }
       // Lane rim-eave-runs: roles.json "joint_avoid_loaded_bays" (胴差・桁; 木造住宅工事仕様書 5.1.6・5.1.7:
       // 梁・筋かいを受ける柱の間を避け): no joint in a bay (between two columns on the member's line) that has a
       // brace under or on the member, or where a beam frames into it between the columns (a beam on a column
@@ -8307,13 +8422,17 @@ struct Plan {
       const gp_Vec axis(m.from, m.to);
       bool first = true;
       std::vector<double> joints;  // lane housefix1: chosen first, then marked
-      int betweenHere = 0, loadedHere = 0;
+      int betweenHere = 0, loadedHere = 0, rootsHere = 0;
       const auto previousFirst = previous.find(m.stagger);
       const std::optional<double> beside = !m.stagger.empty() && previousFirst != previous.end() ? std::optional<double>(previousFirst->second) : std::nullopt;
       for (double start = 0; length - start > pieceStock + 1e-6;) {
         std::vector<double> reach;
         for (const double a : places)
           if (a > start + 1e-6 && a <= start + pieceStock + 1e-6) reach.push_back(a);
+        if (reach.empty())  // lane frameends1: the spec's rule (no joint in a loaded bay) comes before this one
+          for (const double a : atRoots)
+            if (a > start + 1e-6 && a <= start + pieceStock + 1e-6) reach.push_back(a);
+        if (!reach.empty() && std::find(atRoots.begin(), atRoots.end(), reach.back()) != atRoots.end()) ++rootsHere;
         if (reach.empty())
           for (const double a : loadedPlaces)
             if (a > start + 1e-6 && a <= start + pieceStock + 1e-6) reach.push_back(a);
@@ -8335,6 +8454,8 @@ struct Plan {
           joint = start + pieceStock;
           // Lane housefix1: nothing to go by here: back, so that what is left is not short.
           if (length - joint < shortestPiece() - 1e-6 && pieceStock > 2 * shortestPiece()) joint = length - shortestPiece();
+          if (const double inner = lastHeldAt - shortestPiece(); lastHeldAt < length && joint > inner && inner > start + shortestPiece() && inner > firstHeldAt && length - inner <= pieceStock)
+            joint = inner;  // lane frameends1: not out past the wall, nor beside it
           ++betweenHere;
         } else {
           joint = reach.back();
@@ -8369,12 +8490,13 @@ struct Plan {
         // (into a loaded bay only when the first choice had one there too: the spec's rule comes before the length)
         if (!even.empty() && least(even) > least(joints) + 1 && (unloaded || loadedHere > 0)) {
           joints = std::move(even);
-          betweenHere = 0;
+          betweenHere = rootsHere = 0;
           loadedHere = 0;
           for (const double j : joints) loadedHere += std::find(loadedPlaces.begin(), loadedPlaces.end(), j) != loadedPlaces.end();
         }
         if (shortPiece(0, length, joints)) ++shortLeft[m.role];
       }
+      jointsAtRoots += rootsHere;
       if (betweenHere > 0) between[m.role] += betweenHere;
       if (loadedHere > 0) inLoadedBay[m.role] += loadedHere;
       if (!m.stagger.empty() && !joints.empty()) previous[m.stagger] = joints.front();
@@ -8417,6 +8539,9 @@ struct Plan {
                          std::to_string(count) +
                          " か所：定尺の長さの中に継ぐ所（支えの上、または支えから持ち出した所）が無いため、"
                          "定尺の所に継手の印を置きました。");
+    if (jointsAtRoots > 0)
+      warnings.push_back("要確認：桁・母屋・棟木の継手 " + std::to_string(jointsAtRoots) +
+                         " か所は、けらばへ持ち出す部分のすぐ内側の柱間にあります（定尺の中に、ほかに継ぐ所がありません）。材の長さ（stock_length）か、柱の位置を見直します。");
     for (const auto& [role, count] : inLoadedBay)
       warnings.push_back(data.at("roles").at("entries").at(role).at("name").get<std::string>() + "の継手 " +
                          std::to_string(count) +
@@ -8539,6 +8664,7 @@ struct Plan {
   // the underside) or passing by it (a through column it frames into), or a level beam under it (its top at the
   // underside). A beam framing into another's side at its end (the 2nd-floor cross beams) is not held there.
   bool heldBelow(const Piece& f, const gp_Pnt& p) const {
+    if (const auto form = f.attributes.find("opening_beam"); form != f.attributes.end() && form->second == "one") return true;  // lane frameends1: the beam over the opening itself
     const double underside = f.from.Z() - f.section.depth;
     for (const auto& s : pieces) {
       if (!s.hardware.empty()) continue;
@@ -8605,6 +8731,200 @@ struct Plan {
     supportNotes.push_back({{"kind", "column"}, {"key", key}, {"at", pointName(i, j)}, {"storey", storey}, {"for", forKey}});
     return true;
   }
+  // Lane frameends1: how far a balcony reaches out past the beam's end `end` on the wall, out along `way` (0: none there).
+  double balconyReach(const gp_Pnt& end, const gp_Vec& way) const {
+    double reach = 0;
+    const gp_Trsf toGrid = gridWorld.Inverted();
+    for (const auto& o : modeler.document().objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "balcony") continue;
+      const Bnd_Box box = modeler.document().worldBounds(o).Transformed(toGrid);
+      if (box.IsVoid()) continue;
+      const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+      if (end.X() < lo.X() - 300 || end.X() > hi.X() + 300 || end.Y() < lo.Y() - 300 || end.Y() > hi.Y() + 300 || end.Z() < lo.Z() - 1500 || end.Z() > hi.Z()) continue;
+      reach = std::max(reach, std::abs(way.X()) > std::abs(way.Y()) ? (way.X() > 0 ? hi.X() - end.X() : end.X() - lo.X()) : (way.Y() > 0 ? hi.Y() - end.Y() : end.Y() - lo.Y()));
+    }
+    return reach;
+  }
+  void dropPiece(const std::string& key) {
+    for (auto it = pieces.begin(); it != pieces.end();)
+      if (it->key == key || it->key.rfind(key + "/fitting/", 0) == 0 || it->key.rfind(key + "/joint/", 0) == 0) keys.erase(it->key), it = pieces.erase(it);
+      else ++it;
+  }
+  // Lane frameends1: where the floor beam m crosses a wall over a door or window at (i, j), one beam along the wall in the floor
+  // beams' own plane, from the column on one side to that on the other. It takes the place of the floor's beams on the wall's line
+  // there, and the beams across it end at its sides. Before, a 受け梁 of its own lay under them, and the two looked like one beam
+  // made twice. False, with why it cannot be so (empty: not a place for one).
+  std::vector<std::string> hungParts;  // the beams it cut, each part's key
+  bool beamOverOpening(const Piece& m, int i, int j, std::string& why) {
+    why.clear();
+    const double beamZ = m.from.Z();
+    if (storeys != 2 || m.role != "floor_beam" || m.stage != "2階床組") return false;
+    if (m.attributes.count("low_floor") || std::abs(beamZ - supportTop("second_fl")) > 1e-6) return why = "下げた床の梁を受けます", false;
+    const gp_Pnt p = at(i, j, beamZ);
+    const Opening* o = openingAt(1, p);
+    if (!o) return false;
+    const bool alongX = std::abs(o->along.X()) > 0.99;
+    const auto columnAt = [&](const gp_Pnt& q) -> Piece* {
+      for (auto& s : pieces)
+        if (s.hardware.empty() && (s.role == "column" || s.role == "through_column") && std::hypot(s.from.X() - q.X(), s.from.Y() - q.Y()) < 1 &&
+            std::min(s.from.Z(), s.to.Z()) < beamZ - 1000 && std::max(s.from.Z(), s.to.Z()) > beamZ - 1000)
+          return &s;
+      return nullptr;
+    };
+    std::array<std::pair<int, int>, 2> ends;
+    for (int side = 0; side < 2; ++side) {
+      bool found = false;
+      for (int k = 1; !found; ++k) {
+        const int step = side == 0 ? -k : k, u = alongX ? i + step : i, v = alongX ? j : j + step;
+        if (u < 0 || u > nx || v < 0 || v > ny || at(u, v, beamZ).Distance(p) > stock) return why = "開口の脇に、定尺の中で柱が立つ所がありません", false;
+        const gp_Pnt q = at(u, v, beamZ);
+        if (const Piece* there = columnAt(q)) {
+          if (std::min(there->from.Z(), there->to.Z()) > height("sill_top") + 1) return why = "開口の脇の柱が、土台から立っていません", false;
+          found = true;
+        } else if (supportBase(1, q) && !onOpenFloorEdge(q) && !braceInner[1].count({u, v})) {
+          found = true;
+        }
+        ends[side] = {u, v};
+      }
+    }
+    const gp_Pnt a = at(ends[0].first, ends[0].second, beamZ), b = at(ends[1].first, ends[1].second, beamZ);
+    const double length = a.Distance(b);
+    if (length > stock + 1e-6) return why = "開口の両脇の柱の間が、定尺を超えます", false;
+    const std::string key = spanKey("support/1", ends[0].first, ends[0].second, ends[1].first, ends[1].second);
+    if (keys.count(key)) return false;
+    if (keptKeys.count(key))
+      for (const auto& have : modeler.document().objects())
+        if (const auto k = have.attributes.find("frame_key"); k != have.attributes.end() && k->second == key && !have.shape.IsNull())
+          if (modeler.document().worldBounds(have).CornerMax().Z() < beamZ - 50) return why = "受け梁が、手で直してあります", false;
+    const gp_Vec way = gp_Vec(a, b).Normalized();
+    const auto along = [&](const gp_Pnt& q) { return gp_Vec(a, q).Dot(way); };
+    const auto off = [&](const gp_Pnt& q) { return cross2(way.X(), way.Y(), q.X() - a.X(), q.Y() - a.Y()); };
+    const auto isOut = [](const Piece& s) { return s.attributes.count("overhang") || s.attributes.count("cantilever_run"); };
+    std::vector<Piece> onLine, across;
+    Piece deepest;
+    deepest.section = section("floor_beam"), deepest.catalog = deepest.section.catalog;
+    const auto deeper = [&](const Piece& s) {
+      if (s.section.depth > deepest.section.depth) deepest.section = s.section, deepest.catalog = s.catalog;
+    };
+    for (const Piece& s : pieces) {
+      if (!s.hardware.empty() || s.stage != "2階床組" || (s.role != "floor_beam" && s.role != "rim_beam")) continue;
+      const double f = off(s.from), t = off(s.to), sf = along(s.from), st = along(s.to);
+      if (std::abs(f) < 1 && std::abs(t) < 1) {
+        if (std::min(std::max(sf, st), length) - std::max(std::min(sf, st), 0.0) < 1) continue;
+        if (std::abs(s.from.Z() - beamZ) > 1) return why = "壁の線に、高さの違う梁があります", false;
+        if (s.role == "rim_beam" || s.attributes.count("beam_support") || isOut(s)) return why = "壁の線に、胴差か、ほかの受け梁・跳ね出し梁があります", false;
+        if (keptKeys.count(s.key)) return why = "壁の線の床梁が、手で直してあります", false;
+        onLine.push_back(s), deeper(s);
+        continue;
+      }
+      if (std::abs(f - t) < 1 || std::min(f, t) > 1 || std::max(f, t) < -1) continue;
+      const double where = sf + (st - sf) * (f / (f - t));
+      if (where < 1 || where > length - 1) continue;
+      if (std::abs(s.from.Z() - beamZ) > 1 || std::abs(s.to.Z() - beamZ) > 1) {
+        if (s.attributes.count("low_floor") || std::abs(s.from.Z() - beamZ) < s.section.depth) return why = "高さの違う床梁が、同じ開口の上にあります", false;
+        continue;
+      }
+      deeper(s);
+      if (std::abs(f) < 1 || std::abs(t) < 1) continue;  // it ends on the line already
+      if (s.role == "rim_beam" || isOut(s)) return why = "跳ね出し梁が、その開口の上を通ります", false;
+      if (keptKeys.count(s.key)) return why = "開口の上を通る床梁が、手で直してあります", false;
+      for (const gp_Pnt& end : {s.from, s.to}) {
+        const gp_Pnt cut = a.Translated(way * where);
+        gp_Vec out(cut, end);
+        const double left = out.Magnitude();
+        if (const double reach = balconyReach(end, out); reach > 300 && left < 2 * reach - 1) return why = "バルコニーの跳ね出し梁の引き込みが、足りなくなります", false;
+      }
+      across.push_back(s);
+    }
+    double depth = deepest.section.depth;
+    if (const auto own = memberSection("floor_beam", key)) depth = own->depth;
+    for (const auto* list : {&openings, &otherOpenings})
+      for (const auto& other : *list)
+        if (other.storey == 1 && std::abs(off(other.center)) <= 1 && along(other.center) > -other.width / 2 && along(other.center) < length + other.width / 2 &&
+            other.top + section("lintel").depth > beamZ - depth + 1e-6)
+          return why = "開口の上端（まぐさ）に当たります", false;
+    // Made here: from now on all or nothing.
+    const auto was = pieces;
+    const auto wasKeys = keys;
+    const auto wasNotes = supportNotes;
+    const std::string ref = levelKey(m.startLevel), stage = "2階床組";
+    hungParts.clear();
+    const auto part = [&](const Piece& of, const gp_Pnt& from, const gp_Pnt& to, bool first) {
+      Piece q = of;
+      for (int n = 1; !first && (q.key == of.key || keys.count(q.key)); ++n) q.key = of.key + "/part/" + std::to_string(n);
+      q.from = from, q.to = to;
+      if (const auto chosen = first ? std::nullopt : memberSection(q.role, q.key)) {  // a section chosen for this part by itself
+        if (q.plannedDepth <= 0 && std::abs(chosen->depth - q.section.depth) > 1e-9) q.plannedDepth = q.section.depth;
+        q.section = *chosen, q.catalog = chosen->catalog, q.attributes["section_override"] = chosen->catalog;
+      }
+      const std::string own = q.key;
+      add(std::move(q));
+      hardware("beam_end_plate", own + "/fitting/start", from, ref, stage);
+      hardware("beam_end_plate", own + "/fitting/end", to, ref, stage);
+      return own;
+    };
+    json holds = json::array();
+    for (const Piece& s : onLine) {
+      dropPiece(s.key);
+      const bool forward = along(s.from) < along(s.to);
+      bool first = true;
+      if (std::min(along(s.from), along(s.to)) < -1) part(s, forward ? s.from : a, forward ? a : s.from, true), first = false;
+      if (std::max(along(s.from), along(s.to)) > length + 1) part(s, forward ? b : s.from, forward ? s.to : b, first);
+    }
+    for (const Piece& s : across) {
+      const double f = off(s.from), t = off(s.to), where = along(s.from) + (along(s.to) - along(s.from)) * (f / (f - t));
+      const gp_Pnt cut = a.Translated(way * where);
+      dropPiece(s.key);
+      hungParts.push_back(part(s, s.from, cut, true));
+      hungParts.push_back(part(s, cut, s.to, false));
+      for (std::size_t n = hungParts.size() - 2; n < hungParts.size(); ++n) pieceByKey(hungParts[n])->attributes["hung_on"] = key;
+      holds.push_back(s.key);
+    }
+    if (holds.empty()) holds.push_back(m.key);
+    member("floor_beam", key, a, b, ref, ref, stage, 1, deepest.section);
+    const double planned = section("floor_beam").depth;
+    double bottom = 0;
+    {
+      Piece& beam = *pieceByKey(key);
+      if (std::abs(beam.section.depth - planned) > 1e-6) beam.plannedDepth = planned;
+      beam.attributes["beam_support"] = m.key;
+      beam.attributes["opening_beam"] = "one";
+      std::string list;
+      for (const auto& h : holds) list += (list.empty() ? "" : " ") + h.get<std::string>();
+      beam.attributes["holds"] = list;
+      bottom = beamZ - beam.section.depth;
+    }
+    for (auto it = pieces.begin(); it != pieces.end();) {  // the wall's studs under it
+      const double low = std::min(it->from.Z(), it->to.Z()), high = std::max(it->from.Z(), it->to.Z());
+      const double t = along(it->from);
+      if (!it->hardware.empty() || it->role != "stud" || std::hypot(it->from.X() - it->to.X(), it->from.Y() - it->to.Y()) > 1e-6 || std::abs(off(it->from)) > 1 || t < -1 ||
+          t > length + 1 || high <= bottom + 1e-6 || low >= beamZ - 1e-6)
+        ++it;
+      else if (bottom - low > 300)
+        (it->from.Z() >= it->to.Z() ? it->from : it->to).SetZ(bottom), ++it;
+      else
+        keys.erase(it->key), it = pieces.erase(it);
+    }
+    for (const auto& [u, v] : ends) {
+      const gp_Pnt q = at(u, v, beamZ);
+      const double head = std::min(bottom, undersideAt(q, beamZ).value_or(bottom));
+      if (Piece* there = columnAt(q)) {
+        gp_Pnt& top = there->to.Z() >= there->from.Z() ? there->to : there->from;
+        if (there->role != "column" || top.Z() <= head + 1e-6) continue;  // (a 通し柱: the beam's end is at its side)
+        top.SetZ(head);
+        headPlate(*there, head);
+      } else if (!supportColumn(1, u, v, height("sill_top"), head, key)) {
+        pieces = was, keys = wasKeys, supportNotes = wasNotes;
+        hungParts.clear();
+        return why = "開口の脇に、柱を足せません", false;
+      }
+    }
+    supportNotes.push_back({{"kind", "beam"}, {"role", "floor_beam"}, {"key", key}, {"at", pointName(ends[0].first, ends[0].second) + "-" + pointName(ends[1].first, ends[1].second)},
+                            {"storey", 1}, {"over", o->host}, {"for", m.key}, {"form", "one"}, {"holds", holds}});
+    warnings.push_back("開口の上の床梁 " + key + " は、上の床梁（" + std::to_string(across.size()) + " 本）を横に掛けて受ける 1 本の梁にしました。床梁はその梁の所で分かれます。掛ける仕口（羽子板ボルト・梁受け金物）と断面は設計で確かめます。");
+    return true;
+  }
   bool beamSupport(const Piece& m, int i, int j) {
     const double top = m.from.Z() - m.section.depth;  // the beam's underside (it is level)
     const int storey = storeys == 2 && top > height("second_fl") ? 2 : 1;
@@ -8619,6 +8939,8 @@ struct Plan {
     const bool alongX = std::abs(o->along.X()) > 0.99, alongY = std::abs(o->along.Y()) > 0.99;
     if (!alongX && !alongY) return false;
     const std::string role = m.role == "roof_beam" ? "eave_beam" : "floor_beam";
+    std::string twoWhy;  // lane frameends1: why there are two, one over the other
+    if (role == "floor_beam" && openingBeamsHow() == "one" && beamOverOpening(m, i, j, twoWhy)) return true;
     const double depth = section(role).depth, bottom = top - depth;
     std::array<std::pair<int, int>, 2> ends;
     std::array<std::optional<double>, 2> bases;
@@ -8688,6 +9010,8 @@ struct Plan {
     const std::string ref = levelKey(m.startLevel), stage = role == "floor_beam" ? "2階床組" : "小屋組";
     member(role, key, at(a.first, a.second, top), at(b.first, b.second, top), ref, ref, stage);
     pieceByKey(key)->attributes["beam_support"] = m.key;
+    // Lane drawreview7: one under a 下屋's 小屋梁 is the 下屋's (it was on the 小屋伏図, alone in the open).
+    if (const auto zone = m.attributes.find("roof_zone"); zone != m.attributes.end()) pieceByKey(key)->attributes["roof_zone"] = zone->second;
     // Lane wallframe2: a stud of the wall under it (the interior walls' studs, interior_studs) stops at its underside,
     // as every stud stops under the beam over it; a part left too short to stand goes.
     {
@@ -8710,6 +9034,13 @@ struct Plan {
     }
     supportNotes.push_back({{"kind", "beam"}, {"role", role}, {"key", key}, {"at", pointName(a.first, a.second) + "-" + pointName(b.first, b.second)},
                             {"storey", storey}, {"over", o->host}, {"for", m.key}});
+    if (!twoWhy.empty()) {
+      pieceByKey(key)->attributes["opening_beam"] = "under";
+      pieceByKey(key)->attributes["holds"] = m.key;
+      supportNotes.back()["form"] = "under", supportNotes.back()["holds"] = json::array({m.key}), supportNotes.back()["why"] = twoWhy;
+      warnings.push_back("要確認：開口の上の受け梁 " + key + " は、床梁 " + m.key + " の下に別の梁として置きました（" + twoWhy +
+                         "）。この受け梁が床梁を受け、すぐ上の壁の線の床梁は床だけを受けます。");
+    }
     for (int side = 0; side < 2; ++side) {
       const auto [u, v] = ends[side];
       if (standing[side]) continue;  // lane framegen: framed into the column standing there
@@ -8889,24 +9220,42 @@ struct Plan {
   void beamSupports() {
     const std::string mode = inputs.value("beam_supports", std::string("auto"));
     need(mode == "auto" || mode == "none", "beam_supports must be auto or none");
+    const std::string verge = vergeBeamsHow(), over = openingBeamsHow();  // lane frameends1
+    need((!inputs.contains("verge_beams") || inputs.at("verge_beams").is_null() || inputs.at("verge_beams").is_string()) && (verge == "through" || verge == "split"),
+         "verge_beams must be through or split");
+    need((!inputs.contains("opening_beams") || inputs.at("opening_beams").is_null() || inputs.at("opening_beams").is_string()) && (over == "one" || over == "under"),
+         "opening_beams must be one or under");
     if (!lowCuts.empty()) holdCutEnds(mode == "auto");  // lane upperfloor1
     if (mode == "none") return;
     if (!lowCuts.empty()) holdLowEnds();  // lane lowerfix1
     holdCantilevers();
     const double offset = jointOffset();
-    std::vector<std::size_t> members;
-    for (std::size_t n = 0; n < pieces.size(); ++n) {
-      const auto& p = pieces[n];
-      if (p.hardware.empty() && (p.role == "floor_beam" || p.role == "roof_beam") &&
-          std::abs(p.from.Z() - p.to.Z()) < 1e-6 && jointMode(p.role) == "past_support" && spliced(p.role) &&
-          p.from.Distance(p.to) > stock + 1e-6)
-        members.push_back(n);
-    }
+    const auto isLong = [&](const Piece& p) {
+      return p.hardware.empty() && (p.role == "floor_beam" || p.role == "roof_beam") &&
+             std::abs(p.from.Z() - p.to.Z()) < 1e-6 && jointMode(p.role) == "past_support" && spliced(p.role) &&
+             p.from.Distance(p.to) > stock + 1e-6;
+    };
+    std::vector<std::pair<double, std::string>> members;
+    for (const auto& p : pieces)
+      if (isLong(p)) members.emplace_back(p.from.Z(), p.key);
     // Lower first: the floor beams get their columns before the roof beams look for one standing over them.
-    std::stable_sort(members.begin(), members.end(),
-                     [&](std::size_t a, std::size_t b) { return pieces[a].from.Z() < pieces[b].from.Z() - 1e-6; });
-    for (const auto n : members) {
-      const Piece m = pieces[n];  // a copy: supports grow the pieces
+    std::stable_sort(members.begin(), members.end(), [&](const auto& a, const auto& b) { return a.first < b.first - 1e-6; });
+    // Lane frameends1: by their keys, for a beam over an opening cuts those across it: the parts still too long come next.
+    std::deque<std::string> order;
+    for (const auto& [z, key] : members) order.push_back(key);
+    while (!order.empty()) {
+      const Piece* next_ = pieceByKey(order.front());
+      order.pop_front();
+      if (!next_ || !isLong(*next_)) continue;
+      const Piece m = *next_;  // a copy: supports grow the pieces
+      const auto cut = [&] {
+        if (hungParts.empty()) return false;
+        for (auto it = hungParts.rbegin(); it != hungParts.rend(); ++it)
+          if (std::find(order.begin(), order.end(), *it) == order.end()) order.push_front(*it);
+        hungParts.clear();
+        return true;
+      };
+      hungParts.clear();
       const double length = m.from.Distance(m.to);
       const double rx = m.to.X() - m.from.X(), ry = m.to.Y() - m.from.Y();
       std::vector<std::pair<double, std::pair<int, int>>> points;  // grid points inside it, farthest first
@@ -8935,6 +9284,7 @@ struct Plan {
         for (const auto& [t, ij] : points) {
           if (t <= start + 1e-6 || t + offset > start + stock + 1e-6 || !placeOk(t)) continue;
           if (beamSupport(m, ij.first, ij.second)) {
+            if (!hungParts.empty()) break;
             next = t + offset;
             held = supportStations(m);
             break;
@@ -8946,6 +9296,7 @@ struct Plan {
       // Lane examplefix1 (例題H, X6・X7: 2nd-floor beams 120x240 over 7,280 mm with nothing under them): a floor beam still left
       // with a bay longer than the stock gets a support at the point nearest the bay's middle that has a wall to stand in,
       // wherever its joint is. The rule is the same (a column on a sill, a 受け梁 over a door), and so is the telling.
+      if (cut()) continue;
       if (m.role != "floor_beam") continue;
       for (int guard = 0; guard < 8; ++guard) {
         std::vector<double> at{0.0, length};
@@ -8961,6 +9312,7 @@ struct Plan {
           return std::abs(a.first - (lo + hi) / 2) < std::abs(b.first - (lo + hi) / 2);
         });
         if (std::none_of(inner.begin(), inner.end(), [&](const auto& q) { return beamSupport(m, q.second.first, q.second.second); })) break;
+        if (cut()) break;
       }
     }
   }
@@ -11729,6 +12081,10 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     if (!args.contains("inputs")) args["inputs"] = json::object();
     if (json& inputs = args["inputs"]; inputs.is_object() && (!inputs.contains("outer_beams") || inputs.at("outer_beams").is_null()))
       inputs["outer_beams"] = oldRoot ? construction::kOuterBeamsUnsaid : construction::kOuterBeamsDefault;
+    if (json& inputs = args["inputs"]; inputs.is_object()) {  // lane frameends1
+      if (!inputs.contains("verge_beams") || inputs.at("verge_beams").is_null()) inputs["verge_beams"] = oldRoot ? construction::kVergeBeamsUnsaid : construction::kVergeBeamsDefault;
+      if (!inputs.contains("opening_beams") || inputs.at("opening_beams").is_null()) inputs["opening_beams"] = oldRoot ? construction::kOpeningBeamsUnsaid : construction::kOpeningBeamsDefault;
+    }
     if (json& inputs = args["inputs"]; inputs.is_object() && (!inputs.contains("edge_joists") || inputs.at("edge_joists").is_null()))  // lane subfloor1
       inputs["edge_joists"] = oldRoot ? construction::kEdgeJoistsUnsaid : construction::kEdgeJoistsDefault;
     std::string name = oldRoot ? oldRoot->name : args.value("name", std::string());
@@ -12496,6 +12852,17 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         if (!kept[i]) {
           gone.insert(partsWere[i]);
           // Lane framefix2: a piece left by an opening: its number may be another piece's the next time.
+          // Lane frameends1: a beam cut at the one over an opening (or whole again) is the same one: its section stays.
+          if (previous.value("inputs", json::object()).value("opening_beams", std::string(construction::kOpeningBeamsUnsaid)) != plan.openingBeamsHow() &&
+              std::any_of(now.begin(), now.end(), [&](const construction::PartPlace& p) {
+                if (p.key != was[i].key || p.role != was[i].role) return false;
+                const gp_Vec way(p.a, p.b), a(p.a, was[i].a), b(p.a, was[i].b);
+                const double length = way.Magnitude();
+                if (length < 1 || way.Crossed(a).Magnitude() / length > 1 || way.Crossed(b).Magnitude() / length > 1) return false;
+                const double s = a.Dot(way) / length, t = b.Dot(way) / length;
+                return std::min(std::max(s, t), length) - std::max(std::min(s, t), 0.0) > 1;
+              }))
+            continue;
           if (keysHere.count(was[i].key) || was[i].key.find("/opening/") != std::string::npos) keyMoves[was[i].key] = "";
         }
       // A section chosen for one part (inputs.member_sections, by its key) goes with the part: planned again under the keys now.
@@ -12824,6 +13191,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"member_sections", plan.memberSectionNotes},       // lane frameinputs (抜-2): the posts that followed
              {"noboribari", plan.noboriNotes},                   // lane nobori1: the 登り梁 zones
              {"outer_beams", plan.outerBeamNotes},                // lane outerface1: the 横架材 of the outline set to the columns' faces
+             {"verge_beams", plan.vergeBeamsHow()}, {"opening_beams", plan.openingBeamsHow()},  // lane frameends1
              {"edge_joists", {{"edge_joists", plan.edgeJoistsHow()}, {"beside_walls", plan.edgeJoistCount}, {"ledgers", plan.edgeLedgerCount}}},  // lane subfloor1
              {"panels", plan.panelNotes},                        // lane facepanel (M-7): the 面材 sheets, joint studs, 受け材
              {"interior_studs", plan.interiorStudNotes},         // lane wallframe2: the studs of the interior walls

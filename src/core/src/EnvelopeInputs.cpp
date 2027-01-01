@@ -1,5 +1,6 @@
 // docs/lanes/energy1.md (A3-2 段1): the envelope's input table. See EnvelopeInputs.h.
 #include "sbr/doc/EnvelopeInputs.h"
+#include "sbr/doc/OpenAir.h"  // lane drawreview7b
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/LoweredFloor.h"
@@ -646,7 +647,8 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     q.heights = {mid, bottom + 50.0, top - 50.0};
     queries.push_back(q);
   }
-  const auto outwards = outwardDirections(document, queries);
+  std::vector<bool> undecided;  // lane drawreview7b
+  const auto outwards = outwardDirections(document, queries, &undecided);
   std::map<ObjectId, std::optional<gp_Dir>> outwardOf;
   std::vector<std::pair<gp_Pnt, gp_Pnt>> envelopeLines;  // the envelope walls' centre lines (for earth floors)
   std::map<ObjectId, TopoDS_Shape> measuredOf;  // lanes handcheck2, codereview20: the walls with a row, as far as it goes
@@ -654,7 +656,10 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     WallFound& w = walls[i];
     const Object& o = *w.object;
     const bool plain = attr(o, "wall_type").empty() && attr(o, "insulation").empty() && text(envelopeJson(o), "adjacent").empty();
-    if (plain && !outwards[i]) continue;
+    if (plain && !outwards[i]) {
+      if (undecided[i]) notMade.push_back({o.id, w.part.name, kUndecidedSide});
+      continue;
+    }
     outwardOf[o.id] = outwards[i];
     double length = 0.0;
     for (const auto& [a, b] : w.lines) {
@@ -671,7 +676,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
           if (l.is_object() && l.value("name", std::string()).find("通気") != std::string::npos) p.ventilated = true;
     }
     if (outwards[i] && out.northGiven) p.direction = directionOf(outwards[i]->X(), outwards[i]->Y(), out.northAngle);
-    if (!outwards[i]) p.missing.push_back("外側（両側とも開いている／囲まれている）");
+    if (!outwards[i]) p.missing.push_back(undecided[i] ? std::string(kUndecidedSide) : std::string("外側（両側とも開いている／囲まれている）"));
     double openingArea = 0.0;
     for (const OpeningRow& r : openings.rows)
       if (r.host == o.id) openingArea += r.shape().area();
