@@ -527,8 +527,8 @@ TEST_F(EnergyHouse6, AFileOfTheVersionBefore) {
   };
   old(hash);
   const std::string path = ::testing::TempDir() + "/house_energy6.sbr";
-  ok("save", {{"path", path}});
-  ok("open", {{"path", path}});
+  ok("save", {{"replace", true}, {"path", path}});
+  ok("open", {{"path", path}, {"discard", true}});
   EXPECT_EQ(energyHouseSpec(modeler.document()).at("hw.type"), "GasClassic");
   ASSERT_EQ(houseRuns(modeler.document()).size(), 1u);
   EXPECT_EQ(houseRuns(modeler.document())[0].value("BEI_gn_du"), "0.86");
@@ -544,7 +544,7 @@ TEST_F(EnergyHouse6, AFileOfTheVersionBefore) {
   ok("restore_energy_house", {{"run", 1}});
   EXPECT_EQ(energyHouseSpec(modeler.document()).at("hw.jis_efficiency"), "80");
   // sent from another content: the numbers compare, the fields cannot be known, and it cannot be put back
-  ok("open", {{"path", path}});
+  ok("open", {{"path", path}, {"discard", true}});
   old("other");
   ASSERT_TRUE(recordHouseWebResult(modeler, energyHouseXml(modeler.document()), answer("0.79", "27.2", "13383", "17600"), "2026-12-30T10:00:00", kHouseEvalUrl));
   c = ok("energy_house_history")["comparison"];

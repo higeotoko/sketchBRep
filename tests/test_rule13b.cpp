@@ -183,7 +183,7 @@ TEST_F(Rule13b, ASheetWrittenAloneNamesTheDesigner) {
   ok("create_room", {{"at", {3000, 2000}}, {"name", "居間"}});
   ok("set_project_outline", {{"items", {{"form_designer_name", "Designer Taro"}}}});
   const std::string path = (std::filesystem::path(::testing::TempDir()) / "rule13b-rooms.dxf").string();
-  ok("export_schedule", {{"table", "rooms"}, {"path", path}});
+  ok("export_schedule", {{"replace", true}, {"table", "rooms"}, {"path", path}});
   std::ifstream in(path, std::ios::binary);
   const std::string dxf((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   EXPECT_NE(dxf.find("Designer Taro"), std::string::npos);

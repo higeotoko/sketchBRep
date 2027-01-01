@@ -272,6 +272,10 @@ MainWindow.cpp	action	%1（%2） | %1 通り（%2）	画面だけ：入れる途
 MainWindow.cpp	action	新規(&N)	new_document
 MainWindow.cpp	action	開く(&O)...	open
 MainWindow.cpp	action	保存(&S)	save
+MainWindow.cpp	action	置き換える前の作業に戻す	画面だけ：AI が置き換えた作業を、人が戻すための物
+MainWindow.cpp	button	保存して開く	画面だけ：AI がほかのファイルを開く時に、人が答える窓（AI には押させない）
+MainWindow.cpp	button	保存しないで開く	画面だけ：AI がほかのファイルを開く時に、人が答える窓（AI には押させない）
+MainWindow.cpp	button	開かない	画面だけ：AI がほかのファイルを開く時に、人が答える窓（AI には押させない）
 MainWindow.cpp	action	名前を付けて保存(&A)...	save, save_copy
 MainWindow.cpp	action	インポート...	import_dxf, import_jww, import_step, import_iges, import_brep, import_3dm, import_dae, import_skp, add_image_underlay
 MainWindow.cpp	action	エクスポート...	export_step, export_iges, export_brep, export_stl, export_dae, export_gltf, export_3dm, export_skp, export_ifc

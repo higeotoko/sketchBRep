@@ -97,7 +97,7 @@ TEST(Gltf, MaterialsMetresAndYUp) {
 
   // Binary glTF: one file starting "glTF"; by the AI the same; only boxes asked.
   const std::string glb = ::testing::TempDir() + "model.glb";
-  a.ok("export_gltf", {{"path", glb}, {"ids", {plain}}});
+  a.ok("export_gltf", {{"replace", true}, {"path", glb}, {"ids", {plain}}});
   EXPECT_EQ(slurp(glb).substr(0, 4), "glTF");
   EXPECT_FALSE(m.exportGltf(::testing::TempDir() + "model.obj"));
 }

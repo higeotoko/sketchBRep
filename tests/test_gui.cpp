@@ -1734,7 +1734,9 @@ void GuiPhase1::aiWorksTheWindowsAndFiles() {
   const auto saved = run({{"command", "save_copy"}, {"args", {{"path", path.toStdString()}}}});
   QVERIFY2(saved["ok"].get<bool>(), saved.dump().c_str());
   QVERIFY(QFileInfo::exists(path));
-  const auto exported = run({{"command", "save"}, {"args", {{"path", QDir(QDir::tempPath()).filePath(QStringLiteral("sbr_ai_files_test2.sbr")).toStdString()}}}});
+  const QString second = QDir(QDir::tempPath()).filePath(QStringLiteral("sbr_ai_files_test2.sbr"));
+  QFile::remove(second);
+  const auto exported = run({{"command", "save"}, {"args", {{"path", second.toStdString()}}}});
   QVERIFY2(exported["ok"].get<bool>(), exported.dump().c_str());
   // The ChatGPT connection: the model yes, files and windows no (not inside a batch either).
   const auto remote = [&](const nlohmann::json& request) { return nlohmann::json::parse(bridge->executeRemote(request.dump())); };

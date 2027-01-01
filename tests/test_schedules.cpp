@@ -628,7 +628,7 @@ TEST_F(Schedules, TheTypesOfFloorsAndRoofsAreListed) {
   const auto dir = std::filesystem::temp_directory_path() / "sbr_type_table";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
-  const json r = ok("export_schedule", {{"path", (dir / "types.dxf").u8string()}, {"table", "types"}});
+  const json r = ok("export_schedule", {{"replace", true}, {"path", (dir / "types.dxf").u8string()}, {"table", "types"}});
   EXPECT_EQ(r["rows"], 2);
   std::filesystem::remove_all(dir);
 }
@@ -1659,13 +1659,13 @@ TEST_F(Schedules, ATableGoesOnASheetOfItsOwn) {
   for (const char* which : {"openings", "rooms", "areas"}) {
     for (const char* ext : {".dxf", ".jww"}) {
       const std::string path = (dir / (std::string(which) + ext)).u8string();
-      const json r = ok("export_schedule", {{"path", path}, {"table", which}});
+      const json r = ok("export_schedule", {{"replace", true}, {"path", path}, {"table", which}});
       EXPECT_EQ(r["paper"], "A4") << which;
       EXPECT_GT(std::filesystem::file_size(path), 500u) << path;
     }
   }
-  EXPECT_FALSE(call("export_schedule", {{"path", (dir / "x.txt").u8string()}, {"table", "openings"}}).value("ok", true));
-  EXPECT_FALSE(call("export_schedule", {{"path", (dir / "x.dxf").u8string()}, {"table", "walls"}}).value("ok", true));
+  EXPECT_FALSE(call("export_schedule", {{"replace", true}, {"path", (dir / "x.txt").u8string()}, {"table", "openings"}}).value("ok", true));
+  EXPECT_FALSE(call("export_schedule", {{"replace", true}, {"path", (dir / "x.dxf").u8string()}, {"table", "walls"}}).value("ok", true));
   std::filesystem::remove_all(dir);
 }
 
@@ -1721,13 +1721,13 @@ TEST_F(Schedules, ADrawingCarriesItsTablesOnTheSameSheet) {
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::string path = (dir / "plan.dxf").u8string();
-  const json r = ok("export_drawing", {{"path", path}, {"kind", "plan"}, {"tables", {"openings", "finishes"}}});
+  const json r = ok("export_drawing", {{"replace", true}, {"path", path}, {"kind", "plan"}, {"tables", {"openings", "finishes"}}});
   EXPECT_EQ(r["tables"], 1);
   bool said = false;
   for (const json& n : r["notes"]) said |= n.get<std::string>().find("finishes") != std::string::npos;
   EXPECT_TRUE(said);
   EXPECT_GT(std::filesystem::file_size(path), 1000u);
-  EXPECT_FALSE(call("export_drawing", {{"path", path}, {"kind", "plan"}, {"tables", {"walls"}}}).value("ok", true));
+  EXPECT_FALSE(call("export_drawing", {{"replace", true}, {"path", path}, {"kind", "plan"}, {"tables", {"walls"}}}).value("ok", true));
   std::filesystem::remove_all(dir);
 }
 
@@ -1767,7 +1767,7 @@ TEST_F(Schedules, ARoomCarriesItsFinishesIntoTheFinishSchedule) {
   const auto dir = std::filesystem::temp_directory_path() / "sbr_finish_sheet";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
-  EXPECT_EQ(ok("export_schedule", {{"path", (dir / "f.dxf").u8string()}, {"table", "finishes"}})["paper"], "A4");
+  EXPECT_EQ(ok("export_schedule", {{"replace", true}, {"path", (dir / "f.dxf").u8string()}, {"table", "finishes"}})["paper"], "A4");
   std::filesystem::remove_all(dir);
   // All taken away: the attribute goes.
   ok("set_room_finish", {{"id", room}, {"use", ""}, {"floor", ""}, {"ceiling", ""}, {"ceiling_height", 0}});
@@ -2607,7 +2607,7 @@ TEST_F(Schedules, DrawingsAreWrittenUnderJapaneseNames) {
   std::filesystem::create_directories(dir);
   for (const char* ext : {".dxf", ".jww"}) {
     const std::string path = (dir / std::filesystem::u8path(std::string(u8"1FL 平面図") + ext)).u8string();
-    const json r = call("export_drawing", {{"path", path}, {"kind", "plan"}, {"cut_z", 1100}});
+    const json r = call("export_drawing", {{"replace", true}, {"path", path}, {"kind", "plan"}, {"cut_z", 1100}});
     EXPECT_TRUE(r.value("ok", false)) << ext << ": " << r.dump();
     EXPECT_TRUE(std::filesystem::exists(std::filesystem::u8path(path))) << ext;
   }
@@ -3930,7 +3930,7 @@ TEST_F(Schedules, DaylightTableListsTheRoomsGivenAKind) {
   const auto dir = std::filesystem::temp_directory_path() / "sbr-daylight-table";
   std::filesystem::create_directories(dir);
   const auto path = (dir / "daylight.dxf").string();
-  ok("export_schedule", {{"path", path}, {"table", "daylight"}});
+  ok("export_schedule", {{"replace", true}, {"path", path}, {"table", "daylight"}});
   EXPECT_TRUE(std::filesystem::exists(path));
   EXPECT_NE(sbr::doc::tableCsv(table).find("採光補正係数"), std::string::npos);
 }

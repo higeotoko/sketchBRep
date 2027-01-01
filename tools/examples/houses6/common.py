@@ -96,7 +96,7 @@ def foundation(inputs):
 
 def write(name, calls):
     """[--checks]：保存の後に、開き直した後と比べる点検も流す。"""
-    calls = calls + [call("save", {"path": "{" + name + "}"})]
+    calls = calls + [call("save", {"path": "{" + name + "}", "replace": True})]
     given = [a for a in sys.argv[1:] if a != "--checks"]
     if "--checks" in sys.argv:
         from check_house import CHECKS

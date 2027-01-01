@@ -43,6 +43,7 @@ class StatusGuide;  // lane uifix3
 struct RowPlace;  // lane uiwin5 (RowPlaces.h)
 
 class AiBridge;
+enum class AiReplacing : int;
 class SnapSwitches;  // lane snaps
 class SourceMemory;  // lane trialwalk2
 struct EnergyWebSend;  // docs/lanes/energy4.md (EnergyWebClient.h)
@@ -292,7 +293,16 @@ class MainWindow : public QMainWindow, public ToolHost {
     QString originalPath;  // the file it was being edited as ("" = untitled)
     QDateTime saved;
     std::optional<FileStamp> seen{};  // that file as the session last saw it
+    bool replaced = false;            // not a crash: kept when an agent opened another file (docs/lanes/worksafe1.md)
+    QString newer;                    // the newer version of the app that wrote the original
   };
+  // Lane worksafe1: the works an agent's open put another document in place of (newest first), and back to the newest.
+  static std::vector<Recoverable> replacedWorks();
+  void returnToReplaced();
+  // The question before an agent's open is given up after this long with nobody at the PC.
+  void setAskSeconds(int seconds) { askSeconds_ = seconds; }
+  // 名前を付けて保存, with the name as typed in the file window.
+  bool saveAsTo(const QString& typed);
   // Recovery files of sessions that are no longer running (newest first).
   static std::vector<Recoverable> findRecoverable();
   static void discardRecovery(const Recoverable& r);
@@ -513,6 +523,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   void editMaterialDialog(const std::string& id);  // "" = new material
   void startSession();
   void clearRecovery();
+  AiReplacing beforeAiReplaces(const QString& opens, QString& why);
+  void afterAiFiles();  // the window follows what an agent's file command did
+  bool parkWork(QString& why);
   void showAutosaveDialog();
   void showWheelZoomDialog();
   void refreshConstraints();
@@ -644,6 +657,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::thread autosaveThread_;
   bool autosaving_ = false;
   int recoveryGeneration_ = 0;
+  std::optional<Recoverable> parked_;  // kept before an agent's open that is under way
+  long long replacementsSeen_ = 0;
+  int askSeconds_ = 120;
+  QAction* replacedAction_ = nullptr;
   int autosaveMinutes_ = 5;
   int backupGenerations_ = 3;
   StatusGuide* status_ = nullptr;

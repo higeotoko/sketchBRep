@@ -2104,20 +2104,32 @@ class Modeler {
   void newDocument();
   // `backups`: how many of the versions before are kept beside the file (doc::saveDocument).
   // A file changed by another window (or put there by another program) since it was opened or saved here is not written over
-  // unless `overChanged`: the other's work would go (docs/lanes/exchange2.md).
-  Status save(const std::string& path, int backups = 0, std::string* backupProblem = nullptr, bool overChanged = false);
+  // unless `overChanged`: the other's work would go (docs/lanes/exchange2.md); nor a file a newer version of the app wrote.
+  // The model belongs to `path` from then on and is saved (名前を付けて保存), but with `asCopy` (docs/lanes/worksafe1.md): the
+  // file it belongs to is as old as it was, so the model stays changed.
+  Status save(const std::string& path, int backups = 0, std::string* backupProblem = nullptr, bool overChanged = false, bool asCopy = false);
+  // Whether `path` is the file the model belongs to (loadedPath), however it is written.
+  bool isCurrentFile(const std::string& path) const;
+  void setCurrentFile(const std::string& path) { loadedPath_ = path; }  // a recovered work's own file
+  // The file it belongs to was written by a newer version of the app (its name; empty: not): a save over it loses what this
+  // one does not know.
+  const std::string& newerApp() const { return newerApp_; }
+  void setNewerApp(const std::string& version) { newerApp_ = version; }
+  // How many times another document has taken this one's place (open, new): told from outside whether one did.
+  long long replacements() const { return replacements_; }
   bool changedOnDisk(const std::string& path) const;
   // The file as last opened or saved here (none: not touched), and the same told from outside (a recovered work's own file).
   std::optional<FileStamp> fileSeen(const std::string& path) const;
   void expectFile(const std::string& path, const FileStamp& stamp);
   // A copy of the model in a new .sbr file (docs/111): never over a file that is there, and the
   // document stays as it is (not marked saved; the user's own file is untouched).
-  Status saveCopy(const std::string& path) const;
+  // `replace`: the command has asked and keeps the one there.
+  Status saveCopy(const std::string& path, bool replace = false) const;
   // verifyRecipes = false opens with the stored geometry only (fast for
   // large models); verify later with verifyRecipes(cursor, budget).
   Status load(const std::string& path, std::vector<std::string>* warnings = nullptr, bool verifyRecipes = true);
-  // Lane persona1b (K-20): the file the model was last opened from (empty for a new one): the window's title follows an
-  // open by the AI as it does the person's.
+  // Lane persona1b (K-20): the file the model belongs to: opened from or saved to (empty for a new one): the window's title
+  // follows an open by the AI as it does the person's.
   const std::string& loadedPath() const { return loadedPath_; }
   // Checks up to `budget` objects from `cursor` on (advanced); returns the
   // warnings found. Done when cursor reaches the object count.
@@ -2185,6 +2197,8 @@ class Modeler {
 
  private:
   std::string loadedPath_;  // lane persona1b (K-20)
+  std::string newerApp_;    // docs/lanes/worksafe1.md
+  long long replacements_ = 0;
   std::map<std::string, FileStamp> filesSeen_;  // by the path in full
   Clipboard heldClipboard_;  // lane mcpaudit1
   // Those of `ids` that are slabs take `change`'s thickness, roofs its values; no group of its own.

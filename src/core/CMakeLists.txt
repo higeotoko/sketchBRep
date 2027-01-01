@@ -258,6 +258,7 @@ add_library(sbr_core STATIC
   src/Inference.cpp
   src/Freeform.cpp
   src/CommandApi.cpp
+  src/CommandFiles.cpp  # docs/lanes/worksafe1.md
   src/CommandHelp.cpp  # docs/lanes/mcpwalk1.md
   src/CommandHints.cpp src/CommandBriefs.cpp src/CommandUnits.cpp src/KeptInputs.cpp src/AuditReads.cpp  # docs/lanes/mcpaudit2.md
   src/PointRef.cpp  # docs/lanes/pointref.md
@@ -371,6 +372,7 @@ target_sources(sbr_core PRIVATE ${SBR_STANDARD_SPECS_CPP})
 # docs/lanes/sash.md: the sash catalog (assets/sash/*.json, made by tools/sash/import_wood_sash_library.py) is a data
 # folder, not built in (owner 2026-12-04: 人に配る時に外せるよう別のデータファイルに): the ZIP has it as sash\ beside the
 # program (tools/package_windows_local.py); a developer build and the tests read the source tree's.
+set_source_files_properties(src/NativeFormat.cpp PROPERTIES COMPILE_DEFINITIONS SBR_VERSION="${PROJECT_VERSION}")  # docs/lanes/worksafe1.md
 target_compile_definitions(sbr_core PRIVATE SBR_SASH_SOURCE_DIR="${PROJECT_SOURCE_DIR}/assets/sash")
 # docs/lanes/fixtures.md: the sanitary fixtures' catalog (LIXIL; values and their sources only) the same way: a data
 # folder fixtures/ beside the program in the ZIP, the source tree's for a developer build and the tests.

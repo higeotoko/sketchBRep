@@ -19,6 +19,12 @@ namespace sbr::doc {
 // once in a "shapes" table and referenced; versions 1 and 2 are still read.
 constexpr int kNativeFormatVersion = 4;  // 4: shared recipes table
 constexpr const char* kNativeFormatMagic = "SketchBRep";
+// Lane worksafe1: what a file may hold, counted: one more whenever a version of the app writes something the one before does
+// not know (kNativeFormatVersion moves only when that one could not open the file at all). Written with the app's version in
+// "app"; a file with a larger one is a newer version's: said on opening, asked about before it is saved over.
+constexpr int kNativeFormatContents = 1;
+// The names of all items this version knows, one a line ("object.follow"): a test keeps them together with the count.
+std::string nativeFormatItems();
 
 std::string serializeDocument(const Document& document);
 // Recipe and editable object state, without cached geometry; used to tell

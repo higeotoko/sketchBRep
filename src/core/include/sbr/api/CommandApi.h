@@ -11,9 +11,12 @@
 // Units: millimetres, angles in degrees, colours as [r, g, b] in 0..1.
 
 #include <functional>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "sbr/FileWrite.h"
 #include "sbr/doc/Modeler.h"
 
 namespace sbr::api {
@@ -57,6 +60,7 @@ class CommandApi {
   void setAllowSaveCopy(bool allow) { options_.allowSaveCopy = allow; }
   // docs/242: the verification mode lets the in-app bridge's agent use the file commands too.
   void setAllowFileCommands(bool allow) { options_.allowFileCommands = allow; }
+  bool allowsFileCommands() const { return options_.allowFileCommands; }
   bool allowsSaveCopy() const { return options_.allowFileCommands || options_.allowSaveCopy; }
 
   // Executes one request (or a "batch"). Never throws.
@@ -75,9 +79,13 @@ class CommandApi {
   // without handlers. Shared so sbr_mcp can list them before the app starts.
   static std::vector<Extension> appCommandSpecs();
 
+  // Lane worksafe1: what this session's commands wrote, by path (replaced again, it is not kept as another's work).
+  std::map<std::string, FileStamp>& writtenFiles() const { return *written_; }
+
  private:
   doc::Modeler& modeler_;
   Options options_;
+  std::shared_ptr<std::map<std::string, FileStamp>> written_ = std::make_shared<std::map<std::string, FileStamp>>();
   std::vector<Extension> extensions_;
 };
 

@@ -610,7 +610,7 @@ TEST_F(FrameFix2, AFrameOfBeforeWithTheNumberInItsKey) {
       again({{"floor_openings", json::array()}});
       const Timber beam = byHand([](const Timber& t) { return t.key.find("/stair_edge/") != std::string::npos; }, drop);
       const auto path = std::filesystem::temp_directory_path() / "sbr_framefix2_before.sbr";
-      ok("save", {{"path", path.string()}});
+      ok("save", {{"replace", true}, {"path", path.string()}});
       json file;
       std::ifstream(path) >> file;
       const auto old = [&](std::string text) {
@@ -633,7 +633,7 @@ TEST_F(FrameFix2, AFrameOfBeforeWithTheNumberInItsKey) {
         take(file);
       }
       std::ofstream(path) << file.dump();
-      ok("open", {{"path", path.string()}});
+      ok("open", {{"path", path.string()}, {"discard", true}});
       std::filesystem::remove(path);
       if (!places) again();  // as it is: then it has them
       again({{"floor_openings", {{{"storey", 2}, {"x", {0, 2}}, {"y", {0, 1}}}}}});

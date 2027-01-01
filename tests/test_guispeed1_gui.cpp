@@ -102,7 +102,7 @@ class GuiSpeed1Gui : public QObject {
     int n = 0;
     const auto afresh = [&](std::optional<double> floor) {
       const QString path = dir.filePath(QStringLiteral("house%1.sbr").arg(++n));
-      call(m, "save", {{"path", path.toStdString()}});
+      call(m, "save", {{"replace", true}, {"path", path.toStdString()}});
       app::MainWindow other;
       other.resize(1100, 800);
       other.show();

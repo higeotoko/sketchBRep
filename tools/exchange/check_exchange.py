@@ -230,7 +230,7 @@ def write(exe, path, out):
     folder = pathlib.Path(out) / pathlib.Path(path).stem
     folder.mkdir(parents=True, exist_ok=True)
     requests = [ask("query_objects", fields=QUERY + ["attributes", "material", "visible"], limit=100000, visible=True), ask("get_levels"), ask("list_openings")]
-    requests += [ask(command, path=str(folder / f"house.{ext}")) for ext, command in FORMATS.items()]
+    requests += [ask(command, path=str(folder / f"house.{ext}"), replace=True) for ext, command in FORMATS.items()]
     answers = cli(exe, requests, path)
     (folder / "model.json").write_text(json.dumps(answers, ensure_ascii=False), encoding="utf-8")
 

@@ -660,6 +660,10 @@ class Document {
   void removeMaterial(const std::string& id);
   void clear();
 
+  // The newer version of the app that wrote the file this was read from (empty: none; docs/lanes/worksafe1.md).
+  const std::string& newerApp() const { return newerApp_; }
+  void setNewerApp(const std::string& version) { newerApp_ = version; }
+
   DocumentSettings& settings() { return settings_; }
   const DocumentSettings& settings() const { return settings_; }
 
@@ -696,6 +700,7 @@ class Document {
   std::vector<Material> materials_;
   std::map<std::string, Image> images_;
   DocumentSettings settings_;
+  std::string newerApp_;
   std::vector<Listener> listeners_;
 
   // Lookup indexes, rebuilt lazily after changes that move objects in the

@@ -285,7 +285,7 @@ TEST(RoofsFlashed, TheFlashingFollowsItsRoof) {
 
   // Saved and opened: still the roof's flashing, and it still follows.
   const std::string file = testing::TempDir() + "roof_flashing.sbr";
-  call(api, "save", {{"path", file}});
+  call(api, "save", {{"replace", true}, {"path", file}});
   sbr::doc::Modeler opened;
   CommandApi again{opened};
   call(again, "open", {{"path", file}});

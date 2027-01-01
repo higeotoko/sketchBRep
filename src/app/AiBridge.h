@@ -22,6 +22,8 @@ class QLocalSocket;
 namespace sbr::app {
 
 class McpHttpServer;
+// What the person said to an agent opening another file over changes not saved.
+enum class AiReplacing : int { AsSent, Allowed, Refused };
 
 class AiBridge : public QObject {
   Q_OBJECT
@@ -33,6 +35,12 @@ class AiBridge : public QObject {
   // Called around each request that writes the model or files (e.g. to
   // cancel an unfinished drawing tool); reads and view changes skip them.
   void setHooks(std::function<void()> before, std::function<void()> after);
+
+  // Lane worksafe1 (docs/406 その10): an agent's request that puts another document in this one's place (open, new_document;
+  // also in a batch) goes to the person first. `opens`: the file (empty: a new model). Refused: `why` says it.
+  using ReplaceGuard = std::function<AiReplacing(const QString& opens, QString& why)>;
+  void setReplaceGuard(ReplaceGuard guard) { guard_ = std::move(guard); }
+  bool askingPerson() const { return asking_; }
 
   bool setEnabled(bool enabled);  // false if the server could not listen
   // Whether an agent may save a copy of the model as a new file (docs/111).
@@ -72,6 +80,8 @@ class AiBridge : public QObject {
   std::unique_ptr<McpHttpServer> http_;
   std::unique_ptr<QLocalServer> server_;
   std::function<void()> before_, after_;
+  ReplaceGuard guard_;
+  bool asking_ = false;  // the person is being asked: nothing else of an agent's goes on until the answer
   static constexpr int kBusyRetryMs = 100;
   QSet<QLocalSocket*> retryPending_;  // sockets waiting for a long operation
   int clients_ = 0;

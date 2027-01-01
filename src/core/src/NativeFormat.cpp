@@ -988,6 +988,58 @@ Color colorFrom(const json& c) {
   return Color{unitFrom(c.at(0).get<double>()), unitFrom(c.at(1).get<double>()), unitFrom(c.at(2).get<double>())};
 }
 
+// Lane worksafe1: the items this version reads, by where they are. An item another version added is told before a save loses
+// it (the one that reads a new item puts it here, and raises kNativeFormatContents).
+const std::map<std::string, std::set<std::string>>& knownItems() {
+  static const std::map<std::string, std::set<std::string>> all = {
+      {"",
+       {"app", "atticStorages", "beamTimber", "camera", "columnJoints", "constructionOverrides", "definitions", "districtPlan",
+        "drawingStyle", "elementTypes", "equipment", "exteriorWorks", "floorPostProducts", "format", "foundationGround",
+        "frameJoints", "groundStress", "heightStudy", "hiddenTags", "images", "interiorMaterials", "jointProducts",
+        "labelPlacements", "levels", "linearTolerance", "loadInputs", "materials", "memberCheck", "objects",
+        "permitConfirmations", "plumbing", "projectOutline", "recipes", "savedSelections", "scenes", "sectionDisplay",
+        "sections", "seismicInputs", "shapes", "sheetScales", "siteBoundary", "siteDrainage", "siteFences", "siteMarkers",
+        "siteNorth", "sitePassage", "structuralMaterials", "structuralSpecs", "sun", "units", "version", "vicinityMap",
+        "wallCalculation", "workGrid"}},
+      {"object",
+       {"attributes", "color", "faceMaterials", "follow", "geometry", "gridPin", "hiddenEdges", "id", "layer", "locked", "material",
+        "name", "ownColor", "parent", "recipe", "transform", "visible"}},
+      {"definition", {"id", "name", "objects"}},
+      {"material", {"color", "id", "name", "opacity", "pbr", "texture"}},
+      {"scene", {"camera", "name", "realistic"}},
+      {"section", {"active", "drawing", "name", "normal", "origin", "visible"}},
+      {"level", {"basement", "elevation", "ground_zone", "id", "name"}},
+      {"site", {"ground", "otherRoads", "outline", "road", "source"}},
+      {"siteRoad", {"edge", "frontageMm", "kind", "source", "surfaceZ", "widthMm"}},
+      {"siteGround", {"datum", "datumZ", "outline", "placement", "samples", "source", "zones"}},
+  };
+  return all;
+}
+
+// Gathers what is not known, each name once with how many times.
+class UnknownItems {
+ public:
+  void look(const char* kind, const char* said, const json& j) {
+    if (!j.is_object()) return;
+    const auto& known = knownItems().at(kind);
+    for (const auto& item : j.items())
+      if (!known.count(item.key())) ++found_[{said, item.key()}];
+  }
+  void each(const char* kind, const char* said, const json& parent, const char* key) {
+    const auto it = parent.find(key);
+    if (it != parent.end() && it->is_array())
+      for (const json& one : *it) look(kind, said, one);
+  }
+  void tell(std::vector<std::string>& warnings) const {
+    for (const auto& [what, count] : found_)
+      warnings.push_back("この版では読めない項目「" + what.second + "」が" + what.first + "あります" + (count > 1 ? "（" + std::to_string(count) + " か所）" : std::string()) +
+                         "。上書き保存すると消えます。アプリを新しくしてから開きます");
+  }
+
+ private:
+  std::map<std::pair<std::string, std::string>, int> found_;
+};
+
 json objectToJson(const Object& o, const Color& shown, ShapeTable& shapes) {
   json j = {
       {"id", o.id},
@@ -1194,6 +1246,13 @@ std::string objectStateJson(const Object& object) {
   return objectToJson(copy, copy.color, shapes).dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
+std::string nativeFormatItems() {
+  std::string out;
+  for (const auto& [kind, names] : knownItems())
+    for (const auto& name : names) out += (kind.empty() ? name : kind + "." + name) + "\n";
+  return out;
+}
+
 std::string serializeDocument(const Document& document) {
   RecipeWriter recipes;
   struct Scope {
@@ -1269,6 +1328,7 @@ std::string serializeDocument(const Document& document) {
   }
   json root = {
       {"format", kNativeFormatMagic},
+      {"app", {{"version", SBR_VERSION}, {"contents", kNativeFormatContents}}},
       // Files without shared recipes stay readable by the version before.
       {"version", recipes.entries.empty() ? 3 : kNativeFormatVersion},
       {"units", s.units},
@@ -1386,19 +1446,36 @@ Status deserializeDocument(const std::string& text, Document& document,
     }
 
     // Lane fuzz2: what a newer build added (the version does not move for each setting) would go at the next save: said.
-    static const std::set<std::string> known = {
-        "atticStorages", "beamTimber", "camera", "columnJoints", "constructionOverrides", "definitions", "districtPlan",
-        "drawingStyle", "elementTypes", "equipment", "exteriorWorks", "floorPostProducts", "format", "foundationGround",
-        "frameJoints", "groundStress", "heightStudy", "hiddenTags", "images", "interiorMaterials", "jointProducts",
-        "labelPlacements", "levels", "linearTolerance", "loadInputs", "materials", "memberCheck", "objects",
-        "permitConfirmations", "plumbing", "projectOutline", "recipes", "savedSelections", "scenes", "sectionDisplay",
-        "sections", "seismicInputs", "shapes", "sheetScales", "siteBoundary", "siteDrainage", "siteFences", "siteMarkers",
-        "siteNorth", "sitePassage", "structuralMaterials", "structuralSpecs", "sun", "units", "version", "vicinityMap",
-        "wallCalculation", "workGrid"};
-    if (warnings)
-      for (const auto& item : root.items())
-        if (!known.count(item.key()))
-          warnings->push_back("この版では読めない項目「" + item.key() + "」があります。上書き保存すると消えます。アプリを新しくしてから開きます");
+    // Lane worksafe1: in the objects, the levels and the site too; and a newer version's file as such.
+    std::string newer;
+    if (const auto app = root.find("app"); app != root.end() && app->is_object()) {
+      const int contents = intOr(*app, "contents", 0);
+      const auto version = app->find("version");
+      if (contents > kNativeFormatContents) newer = (version != app->end() && version->is_string() ? version->get<std::string>() : std::string("?")) + "・" + std::to_string(contents);
+    }
+    if (warnings) {
+      if (!newer.empty())
+        warnings->push_back("新しい版の SketchBRep（" + newer + "）で保存したファイルです（この版は " SBR_VERSION "・" + std::to_string(kNativeFormatContents) +
+                            "）。この版で上書き保存すると、この版の知らない項目が消えます。別の名前で保存するか、アプリを新しくします");
+      UnknownItems unknown;
+      unknown.look("", "", root);
+      unknown.each("object", "物の中に", root, "objects");
+      unknown.each("definition", "部品の中に", root, "definitions");
+      if (const auto parts = root.find("definitions"); parts != root.end() && parts->is_array())
+        for (const json& d : *parts)
+          if (d.is_object()) unknown.each("object", "部品の物の中に", d, "objects");
+      unknown.each("material", "材料の中に", root, "materials");
+      unknown.each("scene", "シーンの中に", root, "scenes");
+      unknown.each("section", "断面の中に", root, "sections");
+      unknown.each("level", "レベルの中に", root, "levels");
+      if (const auto site = root.find("siteBoundary"); site != root.end() && site->is_object()) {
+        unknown.look("site", "敷地の中に", *site);
+        if (site->contains("road")) unknown.look("siteRoad", "敷地の道路の中に", site->at("road"));
+        unknown.each("siteRoad", "敷地の道路の中に", *site, "otherRoads");
+        if (site->contains("ground")) unknown.look("siteGround", "敷地の地盤の中に", site->at("ground"));
+      }
+      unknown.tell(*warnings);
+    }
 
     Document loaded;
     DocumentSettings& s = loaded.settings();
@@ -1859,6 +1936,7 @@ Status deserializeDocument(const std::string& text, Document& document,
     laps("materials and images");
     document.clear();
     document.settings() = loaded.settings();
+    document.setNewerApp(newer);
     for (const Material& m : library) document.putMaterial(m);
     for (const auto& [hash, image] : images) document.addImage(image.bytes, image.name);
     for (const ComponentDefinition& d : loaded.definitions()) document.putDefinition(d);

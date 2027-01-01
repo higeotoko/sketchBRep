@@ -371,13 +371,13 @@ TEST_F(EnergyWebModel, FromTheModelToTheRecordAndStageNine) {
   EXPECT_GE(foundations, 1);
   // the file (nothing sent): the same XML with the declaration
   const std::string path = ::testing::TempDir() + "/envelope_energy4.xml";
-  const json written = ok("export_envelope_xml", {{"path", path}});
+  const json written = ok("export_envelope_xml", {{"replace", true}, {"path", path}});
   EXPECT_TRUE(written["complete"].get<bool>());
   std::ifstream file(path, std::ios::binary);
   std::stringstream text;
   text << file.rdbuf();
   EXPECT_EQ(text.str(), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + body);
-  EXPECT_FALSE(call("export_envelope_xml", {{"path", ::testing::TempDir() + "/x.txt"}}).value("ok", true));
+  EXPECT_FALSE(call("export_envelope_xml", {{"replace", true}, {"path", ::testing::TempDir() + "/x.txt"}}).value("ok", true));
   // the program's parts matched to the reference calculation by their Name (the row)
   {
     EnvelopeWebResult web = answer(0.52, 1.4);

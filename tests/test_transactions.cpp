@@ -348,7 +348,7 @@ TEST(Transactions, AttributesAddressObjectsByMeaning) {
 
   // Saved with the model.
   const std::string path = ::testing::TempDir() + "attributes.sbr";
-  a.ok("save", {{"path", path}});
+  a.ok("save", {{"replace", true}, {"path", path}});
   Api b;
   b.ok("open", {{"path", path}});
   EXPECT_EQ(b.ok("query_objects", {{"attributes", {{"level", "3F"}}}})["total"], 2);

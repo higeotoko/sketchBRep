@@ -2,8 +2,16 @@
 #include "sbr/FileWrite.h"
 #include "sbr/KernelError.h"
 
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <filesystem>
+#include <fstream>
+#include <new>
+#include <stdexcept>
 #include <sstream>
 
 namespace sbr::geom {
@@ -641,6 +649,109 @@ Status write3dm(const std::vector<NamedShape>& parts, const std::string& path) {
   }
 }
 
+namespace {
+// Lane worksafe1: a broken (or made) file must end in words. openNURBS believes the counts and lengths in the file: it seeks
+// past its end and makes as many items as it says, for ever. Read from memory through this, a file cannot send it past its
+// end, over the same bytes again and again, or on for longer than a file of its size can need.
+struct BrokenFile : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+class GuardedArchive final : public ON_BinaryArchive {
+ public:
+  explicit GuardedArchive(const std::vector<char>& bytes)
+      : ON_BinaryArchive(ON::archive_mode::read3dm), bytes_(bytes),
+        mostRead_(std::uint64_t{16} * bytes.size() + (std::uint64_t{16} << 20)),
+        until_(std::chrono::steady_clock::now() + std::chrono::seconds(60 + bytes.size() / (1 << 20))) {}
+  bool AtEnd() const override { return at_ >= bytes_.size(); }
+  bool Flush() override { return true; }
+
+ protected:
+  ON__UINT64 Internal_CurrentPositionOverride() const override { return at_; }
+  bool Internal_SeekFromCurrentPositionOverride(int offset) override {
+    count();
+    const auto to = static_cast<std::int64_t>(at_) + offset;
+    if (to < 0 || to > static_cast<std::int64_t>(bytes_.size())) {
+      fail();
+      return false;
+    }
+    at_ = static_cast<std::size_t>(to);
+    return true;
+  }
+  bool Internal_SeekToStartOverride() override {
+    count();
+    at_ = 0;
+    return true;
+  }
+  std::size_t Internal_ReadOverride(std::size_t size, void* to) override {
+    count();
+    const std::size_t n = std::min(size, bytes_.size() - at_);
+    if (n > 0) std::memcpy(to, bytes_.data() + at_, n);
+    at_ += n;
+    read_ += n;
+    if (n < size) fail();
+    if (read_ > mostRead_) throw BrokenFile("同じ所を何度も読ませる形です");
+    return n;
+  }
+  std::size_t Internal_WriteOverride(std::size_t, const void*) override { return 0; }
+
+ private:
+  void count() {
+    if ((++calls_ & 1023) == 0 && std::chrono::steady_clock::now() > until_) throw BrokenFile("大きさに見合う時間で読み終わりません");
+  }
+  void fail() {
+    if (++failures_ > 1000) throw BrokenFile("書いてある数だけの中身がありません");
+  }
+  const std::vector<char>& bytes_;
+  std::size_t at_ = 0;
+  std::uint64_t read_ = 0, mostRead_, calls_ = 0;
+  int failures_ = 0;
+  std::chrono::steady_clock::time_point until_;
+};
+
+// The counts of the settings' lists (views, construction planes, plug-ins), looked at before openNURBS makes room for them:
+// more items than the list has bytes for. Empty: as they should be (or the file is not laid out as known: it says so itself).
+std::string brokenSettings(const std::vector<char>& bytes) {
+  constexpr std::size_t kHeader = 32;
+  if (bytes.size() < kHeader + 8) return {};
+  const int version = std::atoi(std::string(bytes.data() + 24, 8).c_str());
+  if (version < 2) return {};
+  const bool wide = version >= 50;
+  const std::size_t head = wide ? 12 : 8;
+  const auto number = [&](std::size_t at, std::size_t size) {  // little endian
+    std::uint64_t v = 0;
+    for (std::size_t i = 0; i < size; ++i) v |= std::uint64_t{static_cast<unsigned char>(bytes[at + i])} << (8 * i);
+    return v;
+  };
+  const auto next = [&](std::size_t& at, std::size_t end, std::uint32_t& code, std::size_t& body, std::size_t& size) {
+    if (end < head || at > end - head) return false;
+    code = static_cast<std::uint32_t>(number(at, 4));
+    const std::uint64_t length = (code & TCODE_SHORT) ? 0 : number(at + 4, wide ? 8 : 4);
+    body = at + head;
+    if (length > end - body) return false;
+    size = static_cast<std::size_t>(length);
+    at = body + size;
+    return true;
+  };
+  std::uint32_t code = 0;
+  std::size_t body = 0, size = 0;
+  for (std::size_t at = kHeader; next(at, bytes.size(), code, body, size);) {
+    if (code != TCODE_SETTINGS_TABLE) continue;
+    const std::size_t end = body + size;
+    for (std::size_t in = body; next(in, end, code, body, size);) {
+      const bool plugins = code == TCODE_SETTINGS_PLUGINLIST;
+      if (!plugins && code != TCODE_SETTINGS_NAMED_CPLANE_LIST && code != TCODE_SETTINGS_NAMED_VIEW_LIST && code != TCODE_SETTINGS_VIEW_LIST) continue;
+      const std::size_t before = plugins ? 4 : 0;  // (its own version)
+      if (size < before + 4) return "表示設定の中身が足りません";
+      const auto count = static_cast<std::int32_t>(static_cast<std::uint32_t>(number(body + before, 4)));
+      if (count < 0 || static_cast<std::uint64_t>(count) * 8 > size) return "表示設定の数が、中身と合いません（" + std::to_string(count) + "）";
+    }
+    break;
+  }
+  return {};
+}
+}  // namespace
+
 Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport* report) {
   Import3dmReport local;
   Import3dmReport& found = report ? *report : local;
@@ -650,7 +761,24 @@ Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport
     ONX_Model model;
     ON_wString log;
     ON_TextLog textLog(log);
-    if (!model.Read(onPath(path).c_str(), &textLog)) {
+    std::vector<char> bytes;
+    {
+      std::ifstream in(std::filesystem::u8path(path), std::ios::binary | std::ios::ate);
+      const std::streamoff size = in ? static_cast<std::streamoff>(in.tellg()) : -1;
+      if (size >= 0) {
+        bytes.resize(static_cast<std::size_t>(size));
+        in.seekg(0);
+        in.read(bytes.data(), size);
+        if (!in) bytes.clear();
+      }
+    }
+    if (const std::string why = brokenSettings(bytes); !why.empty()) throw BrokenFile(why);
+    GuardedArchive archive(bytes);
+    // Only what is used: the layers, the groups and the objects (the settings are always read). The bit of the object table
+    // is left out: openNURBS 8 reads the objects when it is NOT set (ONX_Model::Read). Should that be put right there, the
+    // tests of the round trip say so.
+    constexpr unsigned int tables = static_cast<unsigned int>(ON_3dmArchiveTableType::layer_table) | static_cast<unsigned int>(ON_3dmArchiveTableType::group_table);
+    if (!model.Read(archive, tables, 0, &textLog)) {
       return Result<std::vector<NamedShape>>::failure("Could not read 3DM file: " + path);
     }
     const double metersPerUnit = model.m_settings.m_ModelUnitsAndTolerances.m_unit_system.MetersPerUnit(1.0);
@@ -736,6 +864,10 @@ Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport
     }
     if (out.empty()) return Result<std::vector<NamedShape>>::failure("The 3DM file contains no surfaces or solids");
     return out;
+  } catch (const BrokenFile& e) {
+    return Result<std::vector<NamedShape>>::failure("「" + path + "」は壊れているので、読むのを止めました（" + e.what() + "）。Rhino で開き直して保存した物を使います。モデルはそのままです");
+  } catch (const std::bad_alloc&) {
+    return Result<std::vector<NamedShape>>::failure("「" + path + "」を読むには、メモリが足りません。モデルはそのままです");
   } catch (const Standard_Failure& e) {
     return Result<std::vector<NamedShape>>::failure(std::string("3DM import failed: ") + sbr::kernelMessage(e));
   }

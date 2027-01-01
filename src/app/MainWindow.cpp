@@ -23,6 +23,7 @@
 #include "StructureDiagnosticsPanel.h"
 #include "OverlayPanel.h"  // lane visual1
 #include "MainWindow.h"
+#include "SavePath.h"
 #include "MeaningColors.h"
 #include "StepNames.h"  // lane gui3
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
@@ -2037,6 +2038,10 @@ void MainWindow::buildMenus() {
     if (currentPath_.isEmpty() && modeler_.document().objects().empty()) startNewProject(false);  // lane wording (U-11)
   });
   file->addAction(tr("開く(&O)..."), QKeySequence::Open, this, &MainWindow::open);
+  replacedAction_ = file->addAction(tr("置き換える前の作業に戻す"), this, &MainWindow::returnToReplaced);
+  replacedAction_->setObjectName(QStringLiteral("returnToReplacedAction"));
+  replacedAction_->setToolTip(tr("つないだ AI がほかのファイルを開いた時に残した、保存していなかった作業を開きます（30 日残ります）"));
+  connect(file, &QMenu::aboutToShow, this, [this] { replacedAction_->setEnabled(!replacedWorks().empty()); });
   file->addAction(tr("保存(&S)"), QKeySequence::Save, this, &MainWindow::save);
   file->addAction(tr("名前を付けて保存(&A)..."), QKeySequence::SaveAs, this, &MainWindow::saveAs)
       ->setObjectName(QStringLiteral("saveAsAction"));
@@ -4827,7 +4832,7 @@ void MainWindow::buildAiBridge() {
     if (!target.isAbsolute() || target.suffix().toLower() != QStringLiteral("docx"))
       throw std::runtime_error("'path' は .docx で終わる、フォルダからの全部の道すじ（絶対パス）です");
     if (!target.dir().exists()) throw std::runtime_error("フォルダがありません：" + QDir::toNativeSeparators(target.dir().path()).toStdString() + "。先に作るか、あるフォルダを渡します");
-    if (target.exists() && !a.value("overwrite", false))
+    if (target.exists() && !a.value("overwrite", false) && !a.value("replace", false))
       throw std::runtime_error("同じ名前のファイルがもうあります（別の名前にするか、上書きしてよければ 'overwrite': true）");
     json out = {{"path", a.at("path")}, {"form", form}};
     QByteArray bytes;
@@ -5091,19 +5096,11 @@ void MainWindow::buildAiBridge() {
   // An AI command must not land in the middle of a half-drawn rectangle.
   aiBridge_->setHooks([this] { if (active_) active_->cancel(); },
                       [this] { if (active_) active_->activate(); });
+  replacementsSeen_ = modeler_.replacements();
+  aiBridge_->setReplaceGuard([this](const QString& opens, QString& why) { return beforeAiReplaces(opens, why); });
   connect(aiBridge_.get(), &AiBridge::commandExecuted, this,
           [this](const QString& command, bool ok, const QString& error, api::CommandApi::Effect effect) {
-            if (ok && (command == QStringLiteral("open") || command == QStringLiteral("new_document"))) {
-              if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
-              refreshScenes();  // lane mcpaudit1: the tabs of the file now open, not of the one before
-              // Lane persona1b (K-20): opened by the AI, the window says which file it is (it stayed 「無題」).
-              currentPath_ = QString::fromStdString(modeler_.loadedPath());
-              updateTitle();
-              if (command == QStringLiteral("open")) {  // docs/lanes/uiwin3.md: seen as when a person opens it
-                leaveSectionCut();
-                showOpened();
-              }
-            }
+            if (effect == api::CommandApi::Effect::ExternalIo) afterAiFiles();
             if (ok) {
               // docs/254: a person's actions done by the AI (ui_*) and reads leave the tool's own words
               // in the status bar (they were covered by "AI: ui_type" and the like).
@@ -7317,6 +7314,9 @@ void MainWindow::startSession() {
   // What a crash in the middle of an autosave left half written (never offered back): gone after a day.
   for (const QFileInfo& half : dir.entryInfoList({QStringLiteral("*.sbr.*tmp"), QStringLiteral("*.sbr.part")}, QDir::Files))
     if (half.lastModified().daysTo(QDateTime::currentDateTime()) >= 1) QFile::remove(half.absoluteFilePath());
+  for (const Recoverable& old : replacedWorks())
+    if (old.saved.daysTo(QDateTime::currentDateTime()) > 30) discardRecovery(old);
+  if (replacedAction_) replacedAction_->setEnabled(!replacedWorks().empty());
   recoveryFile_ = dir.filePath(id + QStringLiteral(".sbr"));
   autosavedSequence_ = modeler_.document().sequence();
   autosaveTimer_ = new QTimer(this);
@@ -7337,9 +7337,11 @@ void MainWindow::setAutosaveMinutes(int minutes) {
 namespace {
 // What stands beside a recovery file: whose work it is, and that file as this window last saw it (docs/lanes/exchange2.md: what
 // is recovered must not go over what another wrote there meanwhile).
-QByteArray recoveryNote(const QString& original, const std::optional<FileStamp>& seen) {
+QByteArray recoveryNote(const QString& original, const std::optional<FileStamp>& seen, const std::string& newer, bool replaced = false) {
   nlohmann::json j = {{"original", utf8(original)}, {"saved", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}};
   if (seen) j["seen"] = {{"size", seen->size}, {"time", seen->time}, {"hash", seen->hash}};
+  if (!newer.empty()) j["newer"] = newer;
+  if (replaced) j["replaced"] = true;
   return QByteArray::fromStdString(j.dump());
 }
 }  // namespace
@@ -7365,7 +7367,7 @@ bool MainWindow::autosaveNow() {
   }
   QFile meta(recoveryFile_.chopped(4) + QStringLiteral(".json"));
   if (meta.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-    meta.write(recoveryNote(currentPath_, currentPath_.isEmpty() ? std::nullopt : modeler_.fileSeen(utf8(currentPath_))));
+    meta.write(recoveryNote(currentPath_, currentPath_.isEmpty() ? std::nullopt : modeler_.fileSeen(utf8(currentPath_)), modeler_.newerApp()));
   }
   autosavedSequence_ = document.sequence();
   statusBar()->showMessage(tr("自動保存しました（復旧用）"), 2500);
@@ -7394,8 +7396,9 @@ void MainWindow::autosaveInBackground() {
   const QString part = recoveryFile_ + QStringLiteral(".part");
   const QString original = currentPath_;
   const std::optional<FileStamp> seen = original.isEmpty() ? std::nullopt : modeler_.fileSeen(utf8(original));
+  const std::string newer = modeler_.newerApp();
   autosaving_ = true;
-  autosaveThread_ = std::thread([this, snapshot, sequence, generation, target, part, original, seen] {
+  autosaveThread_ = std::thread([this, snapshot, sequence, generation, target, part, original, seen, newer] {
     // Nothing may leave the thread (that ends the program): a failure is
     // reported like any other failed autosave, the recovery file kept.
     Status s = Status::failure("unknown error");
@@ -7409,7 +7412,7 @@ void MainWindow::autosaveInBackground() {
     }
     QMetaObject::invokeMethod(
         this,
-        [this, s, sequence, generation, target, part, original, seen] {
+        [this, s, sequence, generation, target, part, original, seen, newer] {
           autosaving_ = false;
           if (generation != recoveryGeneration_ || target != recoveryFile_) {
             QFile::remove(part);  // dropped meanwhile: not to come back
@@ -7430,7 +7433,7 @@ void MainWindow::autosaveInBackground() {
           }
           QFile meta(target.chopped(4) + QStringLiteral(".json"));
           if (meta.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            meta.write(recoveryNote(original, seen));
+            meta.write(recoveryNote(original, seen, newer));
           }
           autosavedSequence_ = sequence;
           statusBar()->showMessage(tr("自動保存しました（復旧用）"), 2500);
@@ -7471,6 +7474,8 @@ std::vector<MainWindow::Recoverable> MainWindow::findRecoverable() {
         r.originalPath = QString::fromStdString(j.value("original", std::string()));
         if (const auto seen = j.find("seen"); seen != j.end())
           r.seen = FileStamp{seen->value("size", std::uintmax_t{0}), seen->value("time", std::int64_t{0}), seen->value("hash", std::uint64_t{0})};
+        r.newer = QString::fromStdString(j.value("newer", std::string()));
+        r.replaced = j.value("replaced", false);
       } catch (...) {
       }
     }
@@ -7478,6 +7483,116 @@ std::vector<MainWindow::Recoverable> MainWindow::findRecoverable() {
   }
   std::sort(out.begin(), out.end(), [](const Recoverable& a, const Recoverable& b) { return a.saved > b.saved; });
   return out;
+}
+
+// --- lane worksafe1 (docs/lanes/worksafe1.md): an agent's open and the work it takes the place of ---
+
+std::vector<MainWindow::Recoverable> MainWindow::replacedWorks() {
+  std::vector<Recoverable> out = findRecoverable();
+  out.erase(std::remove_if(out.begin(), out.end(), [](const Recoverable& r) { return !r.replaced; }), out.end());
+  return out;
+}
+
+void MainWindow::returnToReplaced() {
+  if (replacedWorks().empty()) return setStatus(tr("AI が置き換えた作業は残っていません"));
+  if (!maybeSave()) return;
+  const auto works = replacedWorks();
+  if (!works.empty()) recover(works.front());
+  replacedAction_->setEnabled(!replacedWorks().empty());
+}
+
+// The work as it is, beside the recovery files but for no session: nothing clears it until it is taken back.
+bool MainWindow::parkWork(QString& why) {
+  const QString base = QDir(recoveryDir()).filePath(QUuid::createUuid().toString(QUuid::WithoutBraces));
+  viewport_->storeCamera(modeler_.document().settings().camera);
+  const Status s = doc::saveDocument(modeler_.document(), utf8(base + QStringLiteral(".sbr")));
+  const auto seen = currentPath_.isEmpty() ? std::nullopt : modeler_.fileSeen(utf8(currentPath_));
+  const QByteArray note = recoveryNote(currentPath_, seen, modeler_.newerApp(), true);
+  QFile meta(base + QStringLiteral(".json"));
+  const bool noted = s && meta.open(QIODevice::WriteOnly | QIODevice::Truncate) && meta.write(note) == note.size() && meta.flush();
+  meta.close();
+  if (!noted) {
+    QFile::remove(base + QStringLiteral(".sbr"));
+    QFile::remove(base + QStringLiteral(".json"));
+    why = s ? meta.errorString() : QString::fromStdString(s.message());
+    return false;
+  }
+  parked_ = Recoverable{base + QStringLiteral(".sbr"), currentPath_, QDateTime::currentDateTime()};
+  return true;
+}
+
+AiReplacing MainWindow::beforeAiReplaces(const QString& opens, QString& why) {
+  if (active_) active_->cancel();
+  if (modeler_.history().isClean()) return AiReplacing::AsSent;  // nothing that is not in a file
+  // Nobody at the PC (a tool's own run of the app, docs/lanes/worksafe1.md): the request's own 'discard' decides.
+  const bool unattended = qEnvironmentVariableIntValue("SBR_UNATTENDED") == 1;
+  if (!unattended) {
+    const QString now = currentPath_.isEmpty() ? tr("無題のモデル") : QFileInfo(currentPath_).fileName();
+    QMessageBox box(QMessageBox::Warning, tr("AI がほかのファイルを開きます"),
+                    (opens.isEmpty() ? tr("つないだ AI が、新しいモデルを始めようとしています。") : tr("つないだ AI が、「%1」を開こうとしています。").arg(QFileInfo(opens).fileName())) +
+                        tr("\n\n今の「%1」には、保存していない変更があります。").arg(now),
+                    QMessageBox::NoButton, this);
+    box.setObjectName(QStringLiteral("aiReplaceBox"));
+    box.setInformativeText(tr("保存しないで開いた時も、今の作業は残します（ファイル › 置き換える前の作業に戻す）。%1 秒たっても返事が無ければ、開きません。").arg(askSeconds_));
+    QPushButton* keep = box.addButton(tr("保存して開く"), QMessageBox::AcceptRole);
+    QPushButton* leave = box.addButton(tr("保存しないで開く"), QMessageBox::DestructiveRole);
+    QPushButton* stop = box.addButton(tr("開かない"), QMessageBox::RejectRole);
+    box.setDefaultButton(stop);
+    box.setEscapeButton(stop);
+    bool nobody = false;
+    QTimer wait;
+    wait.setSingleShot(true);
+    connect(&wait, &QTimer::timeout, &box, [&] {
+      nobody = true;
+      box.reject();
+    });
+    wait.start(askSeconds_ * 1000);
+    QApplication::alert(this);
+    box.exec();
+    wait.stop();
+    if (box.clickedButton() == keep && !nobody) {
+      if (save() && modeler_.history().isClean()) return AiReplacing::AsSent;
+      why = tr("今の作業を保存できなかったので、開きませんでした（モデルはそのままです）");
+      return AiReplacing::Refused;
+    }
+    if (nobody || box.clickedButton() != leave) {
+      why = nobody ? tr("保存していない変更があるので、開いてよいか人に聞きましたが、返事がありませんでした。開いていません（モデルはそのままです）。人に聞いてから、もう一度送ります")
+                   : tr("人が「開かない」を選びました。保存していない変更があります。開いていません（モデルはそのままです）");
+      return AiReplacing::Refused;
+    }
+  }
+  QString trouble;
+  if (!parkWork(trouble)) {
+    why = tr("今の作業を残せなかったので、開きませんでした（モデルはそのままです）：%1").arg(trouble);
+    return AiReplacing::Refused;
+  }
+  return unattended ? AiReplacing::AsSent : AiReplacing::Allowed;
+}
+
+void MainWindow::afterAiFiles() {
+  const bool replaced = modeler_.replacements() != replacementsSeen_;
+  replacementsSeen_ = modeler_.replacements();
+  if (parked_) {
+    if (!replaced) discardRecovery(*parked_);  // (the command was refused: the work is still here)
+    else setStatus(tr("AI がほかのファイルを開きました。前の作業は ファイル › 置き換える前の作業に戻す で開けます"));
+    if (replaced) replacedAction_->setEnabled(true);
+    parked_.reset();
+  }
+  const QString own = QString::fromStdString(modeler_.loadedPath());
+  if (replaced) {
+    if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
+    refreshScenes();  // lane mcpaudit1: the tabs of the file now open, not of the one before
+    if (modeler_.history().isClean()) clearRecovery();  // the session's own file held the work before, kept above
+    if (!own.isEmpty()) {  // docs/lanes/uiwin3.md: seen as when a person opens it
+      leaveSectionCut();
+      showOpened();
+    }
+  }
+  // Lane persona1b (K-20): opened by the AI, the window says which file it is (it stayed 「無題」); saved by it, too.
+  // The mark of changes, too: saved by the AI to the same file, the star stayed.
+  currentPath_ = own;
+  updateTitle();
+  if (!replaced && modeler_.history().isClean()) clearRecovery();  // saved to its file
 }
 
 void MainWindow::discardRecovery(const Recoverable& r) {
@@ -7497,6 +7612,9 @@ bool MainWindow::recover(const Recoverable& r) {
   if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
   startRecipeVerification();
   currentPath_ = r.originalPath;
+  modeler_.setCurrentFile(utf8(r.originalPath));
+  modeler_.setNewerApp(utf8(r.newer));
+  replacementsSeen_ = modeler_.replacements();
   // Its own file as it was then: written since by another window, it is asked about before it is saved over. (No note of
   // it, from the version before: a file newer than the work recovered counts as changed.)
   if (r.seen) modeler_.expectFile(utf8(r.originalPath), *r.seen);
@@ -7515,13 +7633,15 @@ bool MainWindow::recover(const Recoverable& r) {
     for (const auto& w : warnings) lines << QString::fromStdString(w);
     QMessageBox::warning(this, tr("読み込み時の警告"), lines.join(QStringLiteral("\n")));
   }
-  setStatus(tr("前回の作業を復旧しました。保存すると %1 に書き込みます")
+  setStatus((r.replaced ? tr("AI が開く前の作業に戻しました。") : tr("前回の作業を復旧しました。")) + tr("保存すると %1 に書き込みます")
                 .arg(r.originalPath.isEmpty() ? tr("新しいファイル") : r.originalPath));
   return true;
 }
 
 void MainWindow::offerRecovery(const QString& opened) {
   std::vector<Recoverable> found = findRecoverable();
+  // Kept on purpose, the person told where: in the File menu, not asked about at every start.
+  found.erase(std::remove_if(found.begin(), found.end(), [](const Recoverable& r) { return r.replaced; }), found.end());
   if (!opened.isEmpty()) {
     const std::size_t all = found.size();
     const QString file = QFileInfo(opened).canonicalFilePath();
@@ -9788,6 +9908,23 @@ bool MainWindow::saveFile(const QString& path) {
     if (box.clickedButton() != over) return false;
     overChanged = true;
   }
+  if (!overChanged && !modeler_.newerApp().empty() && modeler_.isCurrentFile(utf8(path))) {  // docs/lanes/worksafe1.md
+    QMessageBox box(QMessageBox::Warning, tr("新しい版のファイル"),
+                    tr("「%1」は、新しい版の SketchBRep（%2）で保存したファイルです。\n\nこの版で上書きすると、この版の知らない項目が消えます。まだ何も書いていません。")
+                        .arg(QFileInfo(path).fileName(), QString::fromStdString(modeler_.newerApp())),
+                    QMessageBox::NoButton, this);
+    box.setObjectName(QStringLiteral("newerFileBox"));
+    box.setInformativeText(tr("別の名前で保存すれば、両方が残ります。上書きした時も、今あるファイルは「%1.bak1」に残します。").arg(QFileInfo(path).fileName()));
+    QPushButton* other = box.addButton(tr("別の名前で保存..."), QMessageBox::AcceptRole);
+    QPushButton* over = box.addButton(tr("上書きする"), QMessageBox::DestructiveRole);
+    QPushButton* stop = box.addButton(tr("やめる"), QMessageBox::RejectRole);
+    box.setDefaultButton(other);
+    box.setEscapeButton(stop);
+    box.exec();
+    if (box.clickedButton() == other) return saveAs();
+    if (box.clickedButton() != over) return false;
+    overChanged = true;
+  }
   // The other's version stays as .bak1 even where no versions are kept.
   const Status s = modeler_.save(utf8(path), overChanged ? std::max(1, backupGenerations_) : backupGenerations_, &backupProblem, overChanged);
   if (!backupProblem.empty()) reportError(QString::fromStdString(backupProblem));
@@ -9835,11 +9972,14 @@ bool MainWindow::saveAs() {
     if (start.isEmpty() || !QFileInfo(start).isDir()) start = QDir::homePath();
     if (const QString name = firstFileName(); !name.isEmpty()) start = QDir(start).filePath(name);
   }
-  QString path = QFileDialog::getSaveFileName(this, tr("名前を付けて保存"), start,
+  const QString path = QFileDialog::getSaveFileName(this, tr("名前を付けて保存"), start,
                                               tr("SketchBRep (*.sbr)"));
-  if (path.isEmpty()) return false;
-  if (!path.endsWith(QStringLiteral(".sbr"), Qt::CaseInsensitive)) path += QStringLiteral(".sbr");
-  return saveFile(path);
+  return saveAsTo(path);
+}
+
+bool MainWindow::saveAsTo(const QString& typed) {
+  const QString path = withExtensionAsked(this, typed, QStringLiteral("sbr"));  // docs/lanes/worksafe1.md
+  return !path.isEmpty() && saveFile(path);
 }
 
 void MainWindow::configureDwgConverter() {

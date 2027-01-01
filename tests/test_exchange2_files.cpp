@@ -130,7 +130,10 @@ TEST(Exchange2Files, TheCommandSaysAndKeepsWhatItReplaces) {
   slab(mine, "Mine");
   api::CommandApi api(mine);
   const auto save = [&](json args) { return json::parse(api.execute(json{{"command", "save"}, {"args", args}}.dump())); };
-  json r = save({{"path", path}});  // a file never opened here
+  json r = save({{"path", path}});  // a file never opened here: asked first (docs/lanes/worksafe1.md)
+  EXPECT_FALSE(r.at("ok").get<bool>()) << r.dump();
+  EXPECT_EQ(bytesOf(fs::u8path(path)), before);
+  r = save({{"path", path}, {"replace", true}});
   ASSERT_TRUE(r.at("ok").get<bool>()) << r.dump();
   EXPECT_EQ(r.at("result").at("kept"), backupPath(path, 1));
   EXPECT_EQ(bytesOf(fs::u8path(backupPath(path, 1))), before);

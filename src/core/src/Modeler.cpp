@@ -19018,20 +19018,23 @@ Result<ObjectId> Modeler::boolean(BooleanKind kind, const std::vector<ObjectId>&
 
 void Modeler::newDocument() {
   loadedPath_.clear();  // lane mcpaudit1: no file is open any more
+  newerApp_.clear();
+  ++replacements_;
   filesSeen_.clear();
   activeGroup_.clear();
   history_.clear();
   document_.clear();
 }
 
-Status Modeler::saveCopy(const std::string& path) const {
+Status Modeler::saveCopy(const std::string& path, bool replace) const {
   const std::filesystem::path p = std::filesystem::u8path(path);
   std::string extension = p.extension().u8string();
   std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return std::tolower(c); });
   if (extension != ".sbr") return Status::failure("A copy is saved as a .sbr file");
   if (!p.is_absolute()) return Status::failure("Give the copy's full path");
   std::error_code error;
-  if (std::filesystem::exists(p, error)) return Status::failure("A file is there already: a copy never replaces one");
+  if (isCurrentFile(path)) return Status::failure("「" + path + "」は、今のモデルのファイルです。save で保存します");
+  if (!replace && std::filesystem::exists(p, error)) return Status::failure("A file is there already: a copy never replaces one");
   if (!std::filesystem::is_directory(p.parent_path(), error)) return Status::failure("The folder for the copy does not exist");
   return saveDocument(document_, path);
 }
@@ -19056,15 +19059,24 @@ bool Modeler::changedOnDisk(const std::string& path) const {
   return seen && changedSince(path, *seen);
 }
 
-Status Modeler::save(const std::string& path, int backups, std::string* backupProblem, bool overChanged) {
+bool Modeler::isCurrentFile(const std::string& path) const { return !loadedPath_.empty() && fullPath(path) == fullPath(loadedPath_); }
+
+Status Modeler::save(const std::string& path, int backups, std::string* backupProblem, bool overChanged, bool asCopy) {
+  if (!overChanged && !newerApp_.empty() && isCurrentFile(path))
+    return Status::failure("「" + path + "」は、新しい版の SketchBRep（" + newerApp_ + "）で保存したファイルです。この版で上書きすると、この版の知らない項目が消えます。"
+                           "まだ何も書いていません。別の名前で保存するか、アプリを新しくしてから保存します");
   if (!overChanged && changedOnDisk(path))
     return Status::failure("「" + path + "」は、ここで開いた（保存した）後に、ほかのウィンドウかアプリが書き替えています。"
                            "上書きすると、その変更が消えます。まだ何も書いていません。別の名前で保存して、2 つを見くらべます");
   FileStamp stamp;
   const Status saved = saveDocument(document_, path, backups, backupProblem, &stamp);
   if (saved) {
-    history_.markClean();
     expectFile(path, stamp);
+    if (!asCopy) {
+      history_.markClean();
+      loadedPath_ = path;
+      newerApp_.clear();
+    }
   }
   return saved;
 }
@@ -19438,6 +19450,8 @@ Status Modeler::load(const std::string& path, std::vector<std::string>* warnings
   laps("read");
   if (!status) return status;
   loadedPath_ = path;
+  newerApp_ = loaded.newerApp();
+  ++replacements_;
   filesSeen_.clear();
   expectFile(path, stamp);
   activeGroup_.clear();

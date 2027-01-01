@@ -268,7 +268,8 @@
       {
         "tool": "open",
         "args": {
-          "path": "{examples}/例題D_敷地と二室.sbr"
+          "path": "{examples}/例題D_敷地と二室.sbr",
+          "discard": true
         }
       },
       {
@@ -296,7 +297,8 @@
       {
         "tool": "open",
         "args": {
-          "path": "{examples}/例題A_2階建ての家.sbr"
+          "path": "{examples}/例題A_2階建ての家.sbr",
+          "discard": true
         }
       },
       {
@@ -319,7 +321,8 @@
       {
         "tool": "open",
         "args": {
-          "path": "{examples}/例題C_階段いろいろ.sbr"
+          "path": "{examples}/例題C_階段いろいろ.sbr",
+          "discard": true
         }
       },
       {
@@ -337,7 +340,8 @@
       {
         "tool": "open",
         "args": {
-          "path": "{examples}/例題B_斜めの壁と屋根.sbr"
+          "path": "{examples}/例題B_斜めの壁と屋根.sbr",
+          "discard": true
         }
       },
       {

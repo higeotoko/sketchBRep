@@ -90,12 +90,12 @@ TEST(GeometryExchange, CliDiagnosticsDoNotPolluteJsonAndExternalIoRestrictionsAp
     doc::Modeler m;ASSERT_TRUE(m.importShape(BRepPrimAPI_MakeBox(10,20,30).Shape(),"Box","test"));
     api::CommandApi commands(m),restricted(m,api::CommandApi::Options{false});
     const auto p=path(iges);const std::string format=iges?"iges":"brep";
-    json request={{"command","export_"+format},{"args",{{"path",p}}}};
+    json request={{"command","export_"+format},{"args",{{"path",p},{"replace",true}}}};
     EXPECT_EQ(commands.effectOf(request.dump()),api::CommandApi::Effect::ExternalIo);
     EXPECT_FALSE(json::parse(restricted.execute(request.dump()))["ok"].get<bool>());
     EXPECT_FALSE(json::parse(commands.execute(json{{"command","preview"},{"args",{{"commands",json::array({request})}}}}.dump()))["ok"].get<bool>());
     ASSERT_TRUE(json::parse(commands.execute(request.dump()))["ok"].get<bool>());
-    request["command"]="import_"+format;
+    request["command"]="import_"+format;request["args"].erase("replace");
     testing::internal::CaptureStdout();const auto result=json::parse(commands.execute(request.dump()));const auto stdoutText=testing::internal::GetCapturedStdout();
     EXPECT_TRUE(result["ok"].get<bool>())<<result.dump();EXPECT_TRUE(stdoutText.empty())<<stdoutText;
     EXPECT_FALSE(json::parse(restricted.execute(request.dump()))["ok"].get<bool>());

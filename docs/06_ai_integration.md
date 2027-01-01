@@ -86,7 +86,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 表示状態: `hide` / `unhide_all`（非表示は描画・吸着・出力の対象外）, `set_section`（断面。平面図・断面図の切断）, `list_tags`, `set_tag_visible`
 - 画面だけだった操作（レーン mcpaudit1、docs/lanes/mcpaudit1.md）: `change_section` / `remove_section` / `set_section_display`（保存済み断面と断面の表示）, `add_image_underlay {path, origin?, width?}`（画像の下敷き。ファイル系）, `explode {id}`（分解）, `rename_definition {definition | id, name}`, `copy_to_clipboard` → `paste {at | delta | from+to}`（別の .sbr を `open` した後でも貼れる）, `set_curve_points`, `set_visible {ids, visible}`, `split_face {curve}`, `new_document {discard?}`（ファイル系）, `change_scene`・`export_permit_form`（アプリ起動中のみ）
 - 3DM: `export_3dm` / `import_3dm`（ファイル系なのでアプリ経由では無効、`sbr_cli` 等で使用）
-- 履歴・ファイル: `undo`, `redo`, `save`, `open`, `export_step`（**アプリ経由では無効**）
+- 履歴・ファイル: `undo`, `redo`, `save`, `save_copy`, `open`, `new_document`, `export_*`（この PC の AI は初めから使える。メニューで止められる。リモート接続からは無効）。決まりは下の「ファイルを失わない決まり」
 - STL: `export_stl {path, ids?, linear_deflection_mm?}`（バイナリSTL・mm、近似精度の既定0.1 mm／最小0.001 mm）。ファイル系のためアプリ経由・preview・原子的batchでは実行しない。表示中の面／立体のみが対象で、線・マテリアルは含めない
 - STEP: `import_step {path}` / `export_step {path, ids?}`。読み込みは製品ごとに 1 つの物（名前・色・位置つき、mm。操作の履歴とタグ・建物の情報は STEP に無い）。ファイルI/Oのため、アプリ経由・preview・原子的batchでは実行しない（[docs/lanes/exchange1.md](lanes/exchange1.md)）。
 - BREP / IGES: `import_brep {path}` / `import_iges {path}` / `export_brep {path, ids?}` / `export_iges {path, ids?}`。曲線・面・立体の形状のみ、mm基準。4つともファイルI/Oのためアプリ経由・preview・原子的batchでは実行しない。詳細は [形式追加の説明](30_geometry_exchange_formats.md)。
@@ -213,7 +213,7 @@ sbr_cli --open out.sbr --mcp                        # ヘッドレス MCP サー
 | AI が壊れた形状を作る | GUI と同じ `Modeler` 経由なので、B-rep 検証・失敗時に一切変更しない・Undo がそのまま効く |
 | 途中まで実行して中途半端になる | `batch` は原子的（失敗したら全ステップを戻す）。成功しても Undo 1 回で全部戻る |
 | 知らないうちに外部から操作される | アプリ側は **既定 OFF**・明示的にON。通常のローカルソケットは同じユーザーのみ（`UserAccessOption`）。リモートMCP用HTTPは別途開始し、ループバック待受・秘密URL・Host/Origin検証を使う。HTTPSトンネルは利用者が用意する。OFFで両方停止。詳細は33章 |
-| ファイルの上書き・消失 | アプリ経由では `save` / `open` / `export_step` を無効化。保存はユーザーが行う |
+| ファイルの上書き・消失 | 下の「ファイルを失わない決まり」。リモート接続からはファイルの命令を断る |
 | 作図中に割り込まれる | AI のコマンド実行前に、作図途中のツール操作をキャンセルしてから実行 |
 | 面の番号がずれる | 番号は `get_object` の結果に対応（表示・選択と同じ順序）。`{"normal": [...]}` 指定なら番号に依存しない。押し出しでトポロジーが変わったら `get_object` で取り直す方針を `instructions` で AI に伝えている |
 
@@ -517,3 +517,15 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - `set_exterior_works` の `works` に `apron` 犬走り（壁に沿った線と `width_mm`。線の右側へ広がる）・`carport`・`shed`・`cycle_shed`。舗装の類には `bed`・`bed_mm`・`base`・`base_mm`・`curb`・`curb_width_mm`・`curb_height_mm`・`joint`・`joint_width_mm`・`joint_spacing_mm`。`slopes` `[{from, to}]` は、勾配を表に出したい `heights` の 2 点。
 - `set_site_drainage` の `points` に `top_mm`（ますの天端、図面の ±0 から）。管底は 1 つ分かれば、管の `slope` と長さから他を計算して「（計算）」と出す。
 - 実施図の前に `check_drawing_set`：逆に流れる排水管・管底と勾配の食い違い・ますの深さと管底・建物へ下がる地面・建築物かどうかの確認。
+
+## ファイルを失わない決まり（docs/lanes/worksafe1.md）
+
+| 命令 | 断る時 | 通す時 |
+|---|---|---|
+| `open`・`new_document` | 保存していない変更がある | `discard: true`。アプリの中では、付いていても人に聞く（保存して開く・保存しないで開く・開かない。120 秒 返事が無ければ開かない）。置き換えた作業は「置き換える前の作業に戻す」で戻せる |
+| `save`（今のファイル） | 開いた後にほかで書き替えられた・新しい版のアプリが書いた | `replace: true`（`overwrite` も同じ）。前の物は `.bak1` |
+| `save`（ほかの場所） | 同じ名前の物がある | 写しとして書く（答えに `copy: true`）。元のファイルは保存していない扱いのまま。替えるのは `replace: true` |
+| `save_copy`・`export_*`・`export_permit_form` | 同じ名前の物がある・拡張子が違う | `replace: true`。前の物は `<名前>.bak1`（3 つまで。答えの `kept`）。この起動で自分が書いた物の書き直しは、控えを増やさない |
+| `export_drawing_set` | 同じ番号の図面がフォルダにある | 別のフォルダか `prefix` にする（替える指定は無い） |
+
+人のいない実行（道具がアプリを起動して動かす時）は、環境変数 `SBR_UNATTENDED=1` で人に聞かない。その時は `discard: true` が決める（作業を残すのは同じ）。

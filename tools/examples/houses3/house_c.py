@@ -372,7 +372,7 @@ def energy():
 
 
 def build(save_to):
-    return site() + shape() + site2() + services() + structure() + ground_works() + energy() + [call("save", {"path": save_to})]
+    return site() + shape() + site2() + services() + structure() + ground_works() + energy() + [call("save", {"path": save_to, "replace": True})]
 
 
 def main():

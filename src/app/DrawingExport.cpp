@@ -13,6 +13,7 @@
 #include <QSignalBlocker>
 #include <set>
 #include "DrawingExport.h"
+#include "SavePath.h"
 #include "sbr/FileWrite.h"
 #include "sbr/doc/LabelEdits.h"
 #include "sbr/doc/Schedules.h"
@@ -1089,7 +1090,8 @@ void DrawingDialog::chooseFileAndExport() {
                       : selected == filters[3] ? QStringLiteral("dwg")
                       : filters.size() > 4 && selected == filters[4] ? QStringLiteral("layout")
                                                : QStringLiteral("pdf");
-  if (QFileInfo(path).suffix().isEmpty()) path += QLatin1Char('.') + ext;
+  path = withExtensionAsked(this, path, ext, true);  // docs/lanes/worksafe1.md
+  if (path.isEmpty()) return;
   if (QFileInfo(path).suffix().toLower() == QLatin1String("dwg") &&
       QSettings().value("import/odaConverter").toString().isEmpty()) {
     // Asked for once, as importing DWG does.

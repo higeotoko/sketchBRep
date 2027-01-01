@@ -383,7 +383,7 @@ def main():
     ap.add_argument("--save-to", default="{house_b}")
     ap.add_argument("--out", default=str(Path(__file__).with_name("house_b_calls.json")))
     a = ap.parse_args()
-    calls = [c for s in STAGES[:a.upto] for c in s()] + [call("save", {"path": a.save_to})]
+    calls = [c for s in STAGES[:a.upto] for c in s()] + [call("save", {"path": a.save_to, "replace": True})]
     Path(a.out).write_text(json.dumps(calls, ensure_ascii=False, indent=1), encoding="utf-8")
     print(a.out, len(calls))
 

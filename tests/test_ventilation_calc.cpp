@@ -241,7 +241,7 @@ TEST_F(VentilationCalc, TheSheetGoesToTheDrawingSetAndExportSchedule) {
   for (const auto& n : set->names) found = found || n.find("換気能力の計算書") != std::string::npos;
   EXPECT_TRUE(found);
   const std::string path = (std::filesystem::path(::testing::TempDir()) / "ventilation_capacity.dxf").u8string();
-  const json r = ok("export_schedule", {{"path", path}, {"table", "ventilation_capacity"}});
+  const json r = ok("export_schedule", {{"replace", true}, {"path", path}, {"table", "ventilation_capacity"}});
   EXPECT_GT(r["rows"].get<int>(), 3);
   EXPECT_TRUE(std::filesystem::exists(std::filesystem::u8path(path)));
   // Saved and read back.

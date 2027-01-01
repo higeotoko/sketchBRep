@@ -262,7 +262,7 @@ TEST_F(Member1, TheInputIsCheckedKeptAndUndone) {
   const json in = json::parse(m.document().settings().memberCheck);
   EXPECT_TRUE(in.contains("snow") && in.contains("forces") && in.contains("column_timber")) << in;
   const std::string path = testing::TempDir() + "member1_roundtrip.sbr";
-  ok("save", {{"path", path}});
+  ok("save", {{"replace", true}, {"path", path}});
   ok("undo");
   EXPECT_FALSE(json::parse(m.document().settings().memberCheck).contains("column_timber"));
   ok("set_member_check", {{"snow", nullptr}, {"forces", nullptr}});

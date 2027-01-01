@@ -373,7 +373,7 @@ TEST_F(EnvelopeModel, FromTheModelToTheStageNineRowAndTheTable) {
   EXPECT_EQ(targets[3], p["rows"][0]["id"].get<std::string>());
   EXPECT_EQ(inputRows[3], p["rows"][0]["input_row"].get<int>());
   EXPECT_NE(tableCsv(t).find("熱の逃げ W/K"), std::string::npos);
-  EXPECT_FALSE(ok("export_schedule", {{"path", ::testing::TempDir() + "/envelope_performance.dxf"}, {"table", "envelope_performance"}}).is_null());
+  EXPECT_FALSE(ok("export_schedule", {{"replace", true}, {"path", ::testing::TempDir() + "/envelope_performance.dxf"}, {"table", "envelope_performance"}}).is_null());
 }
 
 // 仕様基準: no row, nothing in the drawing set; 性能基準: the row and the sheet (after the input tables).
