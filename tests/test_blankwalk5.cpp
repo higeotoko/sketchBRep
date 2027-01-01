@@ -124,6 +124,20 @@ TEST_F(BlankWalk5, TheSlantsAreProposedFromTheSite) {
   EXPECT_TRUE(heightLimitPreview(m.document(), study));
 }
 
+// Lane codereview21: the 高度地区 not answered is not 「指定なし」: it is told, not left out without a word.
+TEST_F(BlankWalk5, AHeightDistrictNotGivenIsTold) {
+  levels();
+  site("residential_1");
+  const auto told = [&] {
+    const auto made = proposedHeightStudy(m.document(), 0);
+    EXPECT_TRUE(made);
+    return made && std::any_of(made->doubts.begin(), made->doubts.end(), [](const std::string& s) { return has(s, "高度地区"); });
+  };
+  EXPECT_FALSE(told());  // given as none
+  ok("set_site_height_conditions", {{"zone", "residential_1"}, {"district", ""}, {"source", "架空"}});
+  EXPECT_TRUE(told());
+}
+
 TEST_F(BlankWalk5, NoZoneNoProposal) {
   levels();
   const auto made = proposedHeightStudy(m.document(), 0);
