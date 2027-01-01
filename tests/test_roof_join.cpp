@@ -318,7 +318,7 @@ TEST_F(RoofsJoined, SavedAndOpenedTheyAreStillJoined) {
   ok("join_roofs", {{"ids", {main, low}}});
   const double mainJoined = volume(main), lowJoined = volume(low);
   const std::string path = testing::TempDir() + "roof_join.sbr";
-  ok("save", {{"path", path}});
+  ok("save", {{"replace", true}, {"path", path}});
   sbr::doc::Modeler opened;
   CommandApi other{opened};
   const json r = json::parse(other.execute(json{{"command", "open"}, {"args", {{"path", path}}}}.dump()));

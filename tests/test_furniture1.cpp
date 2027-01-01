@@ -280,7 +280,7 @@ TEST_F(Furniture, AMirroredOneIsStillOne) {
 TEST_F(Furniture, SavedAndReadAgain) {
   const std::string id = place("kitchen", 1800, 300, {{"finish", "メラミン \"白\""}})["id"];
   const std::string file = testing::TempDir() + "furniture1.sbr";
-  ok("save", {{"path", file}});
+  ok("save", {{"replace", true}, {"path", file}});
   doc::Modeler other;
   api::CommandApi there{other};
   ASSERT_TRUE(json::parse(there.execute(json{{"command", "open"}, {"args", {{"path", file}}}}.dump())).value("ok", false));

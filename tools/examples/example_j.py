@@ -300,7 +300,7 @@ def build(path):
         # 8. 断面 2 面・照明
         call("set_section", {"origin": [0, p(2.5), 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),
         call("set_section", {"origin": [p(5) + 200, 0, 0], "normal": [1, 0, 0], "name": "B-B", "drawing": True}),
-        call("save", {"path": path}),
+        call("save", {"path": path, "replace": True}),
     ]
     return c
 

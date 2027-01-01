@@ -197,7 +197,9 @@ def roundtrip(mcp: Mcp, path: Path) -> list[str]:
     saved = mcp.call("save_copy", {"path": str(path)})
     if not saved["ok"]:
         return ["保存できない: " + saved["text"][:200]]
-    opened = mcp.call("open", {"path": str(path)})
+    # The model is in the copy just written. The app asks a person before an AI opens over unsaved work: start it with
+    # SBR_UNATTENDED=1 for this run (docs/lanes/worksafe1.md).
+    opened = mcp.call("open", {"path": str(path), "discard": True})
     if not opened["ok"]:
         return ["開けない: " + opened["text"][:200]]
     after = snapshot(mcp)

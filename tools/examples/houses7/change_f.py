@@ -111,5 +111,5 @@ def diff(a, b, title):
 
 diff(before, half, "変えた直後（作り直す前）")
 diff(before, after, "作り直した後")
-ask("save", {"path": dst})
+ask("save", {"path": dst, "replace": True})
 m.close()

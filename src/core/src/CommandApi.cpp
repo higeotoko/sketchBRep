@@ -148,6 +148,7 @@
 #include "sbr/doc/SiteMarkers.h"  // lane refcompare2
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/WindLoad.h"  // lane wind1
+#include "CommandFiles.h"  // lane worksafe1
 #include "CommandHelp.h"  // lane mcpwalk1
 #include "CommandHints.h"
 #include "CommandInside.h"  // lane mcpgap1
@@ -11255,34 +11256,49 @@ const std::vector<CommandDef>& commands() {
       {"redo", "Redo the last undone step.", SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json{{"redone", m.redo()}}; }},
       {"save",  // docs/lanes/exchange2.md: never over another's work without a word
-       "Save the project (.sbr). A file changed by someone else since it was opened or saved here is refused (their work would "
-       "go): save under another name, or 'overwrite': true once the person says so. A file replaced that was not opened "
-       "here, or with 'overwrite', stays beside it as <path>.bak1 ('kept').",
+       "Save the project (.sbr) to its own file (the one opened, or a new model's first save). Any other 'path' gets a copy "
+       "('copy': true): the project's own file is as old as it was and the changes stay not saved. Refused, nothing written: a "
+       "file that is there and was neither opened nor written here; one changed by someone else since; one a newer version of "
+       "the app wrote (what this one does not know would go). Save under another name, or 'replace': true (also 'overwrite') "
+       "once the person says so: the file replaced stays beside it as <path>.bak1 ('kept').",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"}, "overwrite": {"type": "boolean"}}, "required": ["path"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string path = text(a, "path");
          std::error_code error;
-         const bool over = a.value("overwrite", false);
-         const bool keep = std::filesystem::is_regular_file(std::filesystem::u8path(path), error) && (!m.fileSeen(path) || (over && m.changedOnDisk(path)));
+         const bool over = a.value("overwrite", false) || a.value("replace", false);
+         const bool there = std::filesystem::is_regular_file(std::filesystem::u8path(path), error), seen = m.fileSeen(path).has_value();
+         if (there && !seen && !over)
+           throw ApiError("「" + path + "」は、もうあります（ここで開いた物でも、保存した物でもありません）。まだ何も書いていません。別の名前にするか、替えてよいと人が言った時だけ replace: true にします（今あるファイルは .bak1 に残します）");
+         const std::string own = m.loadedPath();
+         const bool copy = !own.empty() && !m.isCurrentFile(path);  // docs/lanes/worksafe1.md: its own file is not saved by that
+         const bool keep = there && (!seen || (over && (m.changedOnDisk(path) || (!copy && !m.newerApp().empty()))));
          std::string problem;
-         must(m.save(path, keep ? 1 : 0, &problem, over));
+         must(m.save(path, keep ? 3 : 0, &problem, over, copy));
          json out = json::object();
+         if (copy) {
+           out["copy"] = true;
+           out["own_file"] = own;
+           if (!m.history().isClean()) out["note"] = "写しを保存しました。元のファイル「" + own + "」は古いままで、変更は保存していない扱いのままです（元へは save {path: 元のファイル}）";
+         }
          if (keep && problem.empty()) out["kept"] = doc::backupPath(path, 1);
          if (!problem.empty()) out["warnings"] = json::array({problem});
          return out;
        }},
       {"save_copy",
-       "Save a copy of the model as a new .sbr file at 'path' (full path, the folder must exist). Never "
-       "replaces a file that is there (pick another name); the user's own file and its saved state are not "
-       "touched. In the app this is allowed by the menu AI 連携 > AI に別名保存を許可.",
+       "Save a copy of the model as a new .sbr file at 'path' (full path, the folder must exist). A file that is there "
+       "is refused (pick another name; 'replace' where the file commands are on); the user's own file and its saved state are "
+       "not touched. In the app this is allowed by the menu AI 連携 > AI に別名保存を許可.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
        [](doc::Modeler& m, const json& a) {
-         must(m.saveCopy(text(a, "path")));
+         must(m.saveCopy(text(a, "path"), a.value("replace", false)));
          return json{{"path", text(a, "path")}};
        }},
-      {"open", "Open a project (.sbr), replacing the current model.",
-       SCHEMA({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
+      {"open",
+       "Open a project (.sbr) in place of the current model. Not undoable. Refused while there are changes not saved, unless "
+       "'discard': true; in the app the person is asked then too, and the work replaced is kept (ファイル › 置き換える前の作業に戻す).",
+       SCHEMA({"type": "object", "properties": {"path": {"type": "string"}, "discard": {"type": "boolean"}}, "required": ["path"]}),
        [](doc::Modeler& m, const json& a) {
+         refuseUnsaved(m, a);
          std::vector<std::string> warnings;
          must(m.load(text(a, "path"), &warnings, false));
          json out{{"objects", m.document().objects().size()}};
@@ -11291,7 +11307,7 @@ const std::vector<CommandDef>& commands() {
        }},
       {"new_document",  // lane mcpaudit1
        "新規: start an empty model in place of the current one. Refused while there are changes not saved, unless 'discard': "
-       "true. Not undoable, as open.",
+       "true. Not undoable, and the person asked, as open.",
        SCHEMA({"type": "object", "properties": {"discard": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) { return newDocument(m, a); }},
       {"add_image_underlay",  // lane mcpaudit1
@@ -12868,6 +12884,9 @@ void sayBeside(const std::string& note) {
 // with its own, each also null (null puts some of them back to the default).
 json argumentsOf(const CommandDef& def) {
   json schema = json::parse(def.schema);
+  if (!writtenExtensions(def.name).empty())  // docs/lanes/worksafe1.md
+    schema["properties"]["replace"] = {{"type", "boolean"}, {"description", "true: a file of that name that is there is replaced, and kept beside it as <path>.bak1 (three at most). "
+                                                                            "Left out, such a file is refused and nothing written: only once the person says so"}};
   static const std::map<std::string, std::string> again = {{"change_porch", "make_porch"}, {"change_bay_window", "make_bay_window"}};
   const auto it = again.find(def.name);
   if (it == again.end()) return schema;
@@ -12982,6 +13001,22 @@ json run(const Context& c, const json& request, int depth) {
       throw ApiError("'" + name + "' is disabled here (the user opens and saves files)");
     }
     const auto known = [&](const std::string& id) { return c.modeler.document().find(id) != nullptr; };
+    // Lane worksafe1: one rule for every command that writes a file at 'path' (save: what it may write over is its own matter).
+    const auto writing = [&](const json& a, const std::function<json()>& body) -> json {
+      if (writtenExtensions(name).empty() || !a.contains("path") || !a.at("path").is_string()) return body();
+      const std::string path = a.at("path").get<std::string>();
+      const bool replace = a.value("replace", false) || (name == "export_permit_form" && a.value("overwrite", false));
+      if (replace && !c.options.allowFileCommands) throw ApiError("ここでは、ある物は替えられません（新しい名前にします）");
+      if (name == "save") {
+        checkWrittenExtension(name, path);
+        return body();
+      }
+      FileReplaced file(name, path, replace, &c.api.writtenFiles());
+      json result = body();
+      const std::vector<std::string> kept = file.done();
+      if (!kept.empty() && result.is_object()) result["kept"] = kept.front();
+      return result;
+    };
     for (const CommandDef& def : commands()) {
       if (name != def.name) continue;
       schema = argumentsOf(def);
@@ -12990,7 +13025,7 @@ json run(const Context& c, const json& request, int depth) {
       // in it are of what was asked, and an AI read them as what was done.
       std::optional<ModelTrace> before;
       if (c.api.effectOf(answerText(request)) == CommandApi::Effect::ModelWrite && name != "undo" && name != "redo") before.emplace(c.modeler);
-      json answer = json{{"ok", true}, {"result", runKnown(name, def.description, schema, args, known, [&](const json& a) { return def.run(c.modeler, a); })}};
+      json answer = json{{"ok", true}, {"result", runKnown(name, def.description, schema, args, known, [&](const json& a) { return writing(a, [&] { return def.run(c.modeler, a); }); })}};
       if (name == "set_site_drainage" || name == "set_site_fences" || name == "set_exterior_works")
         for (const std::string& lost : help::notKept(args, answer["result"]))
           sayBeside("入れた値が残っていません：'" + lost + "'。" + name + " に無い名前か、ここでは使わない値です（説明の名前と見比べて、入れ直してください）");
@@ -13005,7 +13040,7 @@ json run(const Context& c, const json& request, int depth) {
     for (const CommandApi::Extension& e : c.extensions) {
       if (name != e.name) continue;
       schema = json::parse(e.inputSchema);
-      return json{{"ok", true}, {"result", runKnown(name, e.description.c_str(), schema, args, known, [&](const json& a) { return json::parse(e.run(a.dump())); })}};
+      return json{{"ok", true}, {"result", runKnown(name, e.description.c_str(), schema, args, known, [&](const json& a) { return writing(a, [&] { return json::parse(e.run(a.dump())); }); })}};
     }
     throw ApiError(help::unknownCommand(name, commandNames(c)));
   } catch (const ApiError& e) {
@@ -13636,11 +13671,11 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "or agreement (建築協定等手続状況届出書), filled from the project outline and the model, to 'path' (.docx, full path). "
        "'transfer_areas': true also fills the areas and the storeys' items (only for one new building without a mix of "
        "zones). summary only: 'site_plan' (default true: the 配置図 on the third face), 'vicinity_map' (default false; true "
-       "reads 国土地理院's tiles). A file that is there is kept unless 'overwrite': true. Returns what was put in and, for "
+       "reads 国土地理院's tiles). A file that is there is refused unless 'replace' (or 'overwrite'): true, and is then kept beside it as <path>.bak1. Returns what was put in and, for "
        "agreement, 'unfilled'. What the application and the summary leave empty: permit_checks.",
        R"({"type": "object", "properties": {"path": {"type": "string"},
            "form": {"enum": ["application", "summary", "agreement"]}, "transfer_areas": {"type": "boolean"},
-           "site_plan": {"type": "boolean"}, "vicinity_map": {"type": "boolean"}, "overwrite": {"type": "boolean"}},
+           "site_plan": {"type": "boolean"}, "vicinity_map": {"type": "boolean"}, "overwrite": {"type": "boolean"}, "replace": {"type": "boolean"}},
            "required": ["path", "form"]})",
        nullptr, Effect::ExternalIo},
       {"preset_materials",  // lane mcpaudit2

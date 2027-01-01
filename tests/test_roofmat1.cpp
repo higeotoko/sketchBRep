@@ -236,7 +236,7 @@ TEST_F(RoofMat1, TheSameOnEverySheet) {
   for (const char* w : {"合板A（架空）", "合板B（架空）"}) EXPECT_NE(structural.find(w), std::string::npos) << structural;
 
   const auto path = (std::filesystem::temp_directory_path() / "sbr_roofmat1.ifc").string();
-  call("export_ifc", {{"path", path}});
+  call("export_ifc", {{"replace", true}, {"path", path}});
   std::ifstream in(path, std::ios::binary);
   const std::string ifc((std::istreambuf_iterator<char>(in)), {});
   in.close();  // open, Windows does not remove it
@@ -350,12 +350,12 @@ TEST_F(RoofMat1, SavedAndRead) {
   const std::string old = m.document().find(frameId) ? std::get<GroupNode>(m.document().find(frameId)->recipe.base).constructionFrame : "";
   EXPECT_EQ(old.find("by_roof"), std::string::npos);
   const auto path = (std::filesystem::temp_directory_path() / "sbr_roofmat1.sbr").string();
-  call("save", {{"path", path}});
+  call("save", {{"replace", true}, {"path", path}});
   call("open", {{"path", path}});
   ASSERT_FALSE(roofRow(lower).is_null()) << call("roof_members").dump();
   EXPECT_EQ(roofRow(lower).at("fascia").at("depth"), 180);
   call("set_roof_members", {{"roof", lower}, {"fascia", {{"depth", 150}, {"material", "すぎ（架空）"}}}});
-  call("save", {{"path", path}});
+  call("save", {{"replace", true}, {"path", path}});
   call("open", {{"path", path}});
   std::filesystem::remove(path);
   EXPECT_EQ(roofRow(lower).at("fascia").at("depth"), 150);

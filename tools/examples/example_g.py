@@ -682,7 +682,7 @@ def build(path: str) -> list[dict]:
         call("bay_windows", stop=False),
         call("select", {"ids": []}, stop=False),
         call("pin_to_grid", stop=False),
-        call("save", {"path": path}),
+        call("save", {"path": path, "replace": True}),
     ]
     return c
 

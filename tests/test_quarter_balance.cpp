@@ -332,7 +332,7 @@ TEST(WallQuantityForms, TablesFollowTheCalculation) {
   // The same tables through the commands.
   for (const char* name : {"wall_quantity", "bracing_walls", "quarters", "bracing_specs", "existing_walls"}) {
     const auto path = (std::filesystem::temp_directory_path() / (std::string(name) + "-form.dxf")).string();
-    const json r = json::parse(api.execute(json{{"command", "export_schedule"}, {"args", {{"path", path}, {"table", name}}}}.dump()));
+    const json r = json::parse(api.execute(json{{"command", "export_schedule"}, {"args", {{"replace", true}, {"path", path}, {"table", name}}}}.dump()));
     EXPECT_TRUE(r.value("ok", false)) << r.dump();
   }
 }
@@ -379,7 +379,7 @@ TEST(WallQuantityForms, BracingPlanShowsTheWallsAndTheSideParts) {
   // Through the command, and in the drawing set.
   const auto path = (std::filesystem::temp_directory_path() / "bracing-plan.dxf").string();
   const json r = json::parse(api.execute(json{{"command", "export_drawing"},
-      {"args", {{"path", path}, {"kind", "plan"}, {"bracing_floor", "1"}}}}.dump()));
+      {"args", {{"replace", true}, {"path", path}, {"kind", "plan"}, {"bracing_floor", "1"}}}}.dump()));
   EXPECT_TRUE(r.value("ok", false)) << r.dump();
   const auto set = doc::drawingSet(m.document(), doc::DrawingSetSpec{});
   ASSERT_TRUE(set) << set.error();

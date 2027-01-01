@@ -194,7 +194,7 @@ TEST(Collada, Api) {
   api::CommandApi commands(m);
   auto run = [&](const nlohmann::json& c) { return nlohmann::json::parse(commands.execute(c.dump())); };
   const std::string path = ::testing::TempDir() + "api.dae";
-  const auto out = run({{"command", "export_dae"}, {"args", {{"path", path}}}});
+  const auto out = run({{"command", "export_dae"}, {"args", {{"replace", true}, {"path", path}}}});
   ASSERT_TRUE(out.value("ok", false)) << out.dump();
   const auto in = run({{"command", "import_dae"}, {"args", {{"path", path}}}});
   ASSERT_TRUE(in.value("ok", false)) << in.dump();

@@ -121,7 +121,7 @@ TEST(Stl, SurfaceIsAllowedButCurvesInvalidToleranceAndIoFailureAreReported) {
 }
 TEST(Stl, ApiIsExternalIoAndCannotRunInPreviewOrRestrictedBridge) {
   doc::Modeler m;box(m);api::CommandApi commands(m);const auto path=output(".stl");std::filesystem::remove(std::filesystem::u8path(path));
-  using nlohmann::json;json request={{"command","export_stl"},{"args",{{"path",path},{"linear_deflection_mm",0.1}}}};
+  using nlohmann::json;json request={{"command","export_stl"},{"args",{{"replace", true}, {"path",path},{"linear_deflection_mm",0.1}}}};
   EXPECT_EQ(commands.effectOf(request.dump()),api::CommandApi::Effect::ExternalIo);
   api::CommandApi restricted(m,api::CommandApi::Options{false});EXPECT_FALSE(json::parse(restricted.execute(request.dump()))["ok"].get<bool>());
   json preview={{"command","preview"},{"args",{{"commands",json::array({request})}}}};

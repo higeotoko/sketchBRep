@@ -1,6 +1,7 @@
 #include "AiBridge.h"
 #include "McpHttpServer.h"
 
+#include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QPointer>
@@ -69,6 +70,19 @@ bool namesUiCommand(const nlohmann::json& request) {
 }
 }  // namespace
 
+namespace {
+// Lane worksafe1: each step that replaces the document, of the request itself or of its batch.
+void eachReplacing(nlohmann::json& request, const std::function<void(nlohmann::json&)>& f) {
+  if (!request.is_object() || !request.contains("command") || !request["command"].is_string()) return;
+  const std::string name = request["command"].get<std::string>();
+  if (name == "open" || name == "new_document") return f(request);
+  if (name != "batch" || !request.contains("args") || !request["args"].is_object()) return;
+  auto& args = request["args"];
+  if (args.contains("commands") && args["commands"].is_array())
+    for (auto& step : args["commands"]) eachReplacing(step, f);
+}
+}  // namespace
+
 std::string AiBridge::executeRemote(const std::string& requestJson) {
   const auto request = nlohmann::json::parse(requestJson, nullptr, false);
   if (api_.effectOf(requestJson) == api::CommandApi::Effect::ExternalIo || namesUiCommand(request))
@@ -98,8 +112,8 @@ void AiBridge::onConnection() {
 }
 
 void AiBridge::onReadyRead(QLocalSocket* socket) {
-  if (GuiProgress::busy()) {
-    // A long operation is running and handing events out: requests wait
+  if (GuiProgress::busy() || asking_) {
+    // A long operation is running and handing events out (or the person is being asked): requests wait
     // in the socket, in order, until it is over (P0-04).
     if (!retryPending_.contains(socket)) {
       retryPending_.insert(socket);
@@ -152,7 +166,8 @@ std::string AiBridge::executeForPerson(const std::string& requestJson) {
   return execute(requestJson);
 }
 
-std::string AiBridge::execute(const std::string& requestJson) {
+std::string AiBridge::execute(const std::string& asSent) {
+  std::string requestJson = asSent;
   // Only requests that change the model (or files) interrupt what the user
   // is drawing; reads, preview and view changes leave the tool's state alone
   // (review C).
@@ -166,6 +181,44 @@ std::string AiBridge::execute(const std::string& requestJson) {
         {"error", "The model is busy with a long operation; send the request again when it is over"}}.dump();
     if (!forPerson_) emit commandExecuted(QString(), false, QStringLiteral("busy"), effect);
     return busy;
+  }
+  const auto refused = [&](const QString& command, const QString& why) {
+    emit commandExecuted(command, false, why, effect);
+    return nlohmann::json{{"ok", false}, {"error", why.toStdString()}}.dump();
+  };
+  if (asking_ && !forPerson_ && (interrupts || namesUiCommand(nlohmann::json::parse(requestJson, nullptr, false))))
+    return refused(QString(), QStringLiteral("AI がほかのファイルを開いてよいか、人に聞いている所です。返事の後に、もう一度送ります"));
+  if (effect == Effect::ExternalIo && !forPerson_ && guard_ && api_.allowsFileCommands()) {
+    auto request = nlohmann::json::parse(requestJson, nullptr, false);
+    QString command, opens;
+    int found = 0;
+    bool readable = true;
+    eachReplacing(request, [&](nlohmann::json& step) {
+      ++found;
+      command = QString::fromStdString(step["command"].get<std::string>());
+      const auto args = step.contains("args") && step["args"].is_object() ? step["args"] : nlohmann::json::object();
+      opens.clear();
+      if (command == QStringLiteral("open")) {
+        if (args.contains("path") && args["path"].is_string()) opens = QString::fromStdString(args["path"].get<std::string>());
+        readable = readable && QFileInfo(opens).isFile();
+      }
+    });
+    if (found > 0 && readable) {  // (a file that is not there: the command says so, and nobody need be asked)
+      QString why;
+      AiReplacing answer;
+      {
+        const QScopedValueRollback<bool> asking(asking_, true);
+        answer = guard_(opens, why);
+      }
+      if (answer == AiReplacing::Refused) return refused(command, why);
+      if (answer == AiReplacing::Allowed) {
+        eachReplacing(request, [](nlohmann::json& step) {
+          if (!step.contains("args") || !step["args"].is_object()) step["args"] = nlohmann::json::object();
+          step["args"]["discard"] = true;
+        });
+        requestJson = request.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+      }
+    }
   }
   if (interrupts && before_) before_();
   const std::string response = api_.execute(requestJson);

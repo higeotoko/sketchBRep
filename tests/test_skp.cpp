@@ -152,7 +152,7 @@ TEST(Skp, ThroughTheCommands) {
   };
   ASSERT_TRUE(call("create_box", {{"origin", {0, 0, 0}}, {"width", 910}, {"depth", 910}, {"height", 2400}}).value("ok", false));
   const std::string path = ::testing::TempDir() + "commands.skp";
-  const json out = call("export_skp", {{"path", path}});
+  const json out = call("export_skp", {{"replace", true}, {"path", path}});
   ASSERT_TRUE(out.value("ok", false)) << out.dump();
   const json in = call("import_skp", {{"path", path}});
   ASSERT_TRUE(in.value("ok", false)) << in.dump();
@@ -210,7 +210,7 @@ TEST(Skp, TagsAndInformationGoAndComeBack) {
   ok("set_tag", {{"id", wall}, {"tag", "1F 外壁"}});
   const std::string block = ok("create_box", {{"origin", {9000, 0, 0}}, {"width", 500}, {"depth", 500}, {"height", 500}})["id"];
   const std::string path = ::testing::TempDir() + "tags.skp";
-  ok("export_skp", {{"path", path}});
+  ok("export_skp", {{"replace", true}, {"path", path}});
   Modeler back;
   geom::SkpReport report;
   const auto ids = back.importSkp(path, &report);
@@ -278,7 +278,7 @@ TEST(Skp, ComponentsAreShared) {
   ASSERT_TRUE(m.scale({enlarged}, gp_Pnt(910, 0, 0), 2.0));
   ASSERT_TRUE(m.scale({reduced}, gp_Pnt(1820, 0, 0), 0.5));
   const std::string path = ::testing::TempDir() + "posts.skp";
-  ok("export_skp", {{"path", path}});
+  ok("export_skp", {{"replace", true}, {"path", path}});
   const auto unchanged = m.syncSkp(path, false, false);
   ASSERT_TRUE(unchanged) << unchanged.error();
   EXPECT_EQ(unchanged->unchanged.size(), 4u);
@@ -398,7 +398,7 @@ TEST(Layout, DrawingsAsLayOutPages) {
                         {"width", 1690}, {"height", 1170}, {"sill", 900}});
   const std::string one = ::testing::TempDir() + "plan.layout";
   std::filesystem::remove(std::filesystem::u8path(one));
-  ok("export_drawing", {{"path", one}, {"kind", "plan"}, {"cut_z", 1200}, {"scale", 50}});
+  ok("export_drawing", {{"replace", true}, {"path", one}, {"kind", "plan"}, {"cut_z", 1200}, {"scale", 50}});
   const auto pages = draw::layoutPageCount(one);
   ASSERT_TRUE(pages) << pages.error();
   EXPECT_EQ(*pages, 1);
@@ -436,7 +436,7 @@ TEST(Skp, ChangesInSketchUpComeBack) {
   const std::string erased = ok("create_box", {{"origin", {10000, 0, 0}}, {"width", 500}, {"depth", 500}, {"height", 500}})["id"];
   const std::string resized = ok("create_box", {{"origin", {11000, 0, 0}}, {"width", 500}, {"depth", 500}, {"height", 500}})["id"];
   const std::string path = ::testing::TempDir() + "roundtrip-sync.skp";
-  ok("export_skp", {{"path", path}});
+  ok("export_skp", {{"replace", true}, {"path", path}});
   // "In SketchUp": the box moved 1000 to the north, the other erased, the south wall moved 455 south.
   gp_Trsf north1000;
   north1000.SetTranslation(gp_Vec(0, 1000, 0));

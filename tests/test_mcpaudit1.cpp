@@ -174,7 +174,7 @@ TEST_F(Mcpaudit1, ACopyIsPastedIntoAnotherFile) {
   // Not over changes that are not saved.
   refused("new_document");
   const std::string path = temp("sbr_mcpaudit1.sbr");
-  ok("save", {{"path", path}});
+  ok("save", {{"replace", true}, {"path", path}});
   ok("new_document");
   EXPECT_TRUE(m.document().objects().empty());
   EXPECT_TRUE(m.loadedPath().empty());

@@ -249,7 +249,7 @@ TEST_F(EnergyHouseModel, TheAnswerAndTheRecord) {
   EXPECT_EQ(stage9()["国の Web プログラム（一次エネ）"]["state"], "要確認");
   // the file
   const std::string path = ::testing::TempDir() + "/house_energy5.xml";
-  EXPECT_TRUE(ok("export_house_xml", {{"path", path}})["complete"].get<bool>());
+  EXPECT_TRUE(ok("export_house_xml", {{"replace", true}, {"path", path}})["complete"].get<bool>());
   std::ifstream file(path, std::ios::binary);
   std::stringstream text;
   text << file.rdbuf();

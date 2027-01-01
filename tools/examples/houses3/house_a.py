@@ -322,7 +322,7 @@ def comfort():
 
 
 def build():
-    return (shape() + site() + papers() + strength() + ground_floor() + comfort() + [call("save", {"path": "{house_a}"})])
+    return (shape() + site() + papers() + strength() + ground_floor() + comfort() + [call("save", {"path": "{house_a}", "replace": True})])
 
 
 if __name__ == "__main__":

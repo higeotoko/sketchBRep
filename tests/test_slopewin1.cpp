@@ -289,7 +289,7 @@ TEST_F(SlopeWin1, TheDrawingsAndIfc) {
   const auto solids = draw::fittingSolids(m.document());
   EXPECT_FALSE(solids.empty());
   const auto path = std::filesystem::temp_directory_path() / "sbr_slopewin1.ifc";
-  ok("export_ifc", {{"path", path.string()}});
+  ok("export_ifc", {{"replace", true}, {"path", path.string()}});
   std::ifstream in(path);
   std::stringstream text;
   text << in.rdbuf();

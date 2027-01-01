@@ -407,6 +407,7 @@ add_executable(sbr_core_tests
   test_stairrail1.cpp  # docs/lanes/stairrail1.md
   test_roughopen1.cpp  # docs/lanes/roughopen1.md
   test_codereview18.cpp  # docs/lanes/codereview18.md
+  test_worksafe1.cpp  # docs/lanes/worksafe1.md
   test_codereview19.cpp  # docs/lanes/codereview19.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_outerface2.cpp  # docs/lanes/outerface2.md
@@ -742,6 +743,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_exchange2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_exchange2 COMMAND sbr_exchange2_gui_tests)
   set_tests_properties(gui_exchange2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_worksafe1_gui_tests test_worksafe1_gui.cpp)  # docs/lanes/worksafe1.md
+  set_target_properties(sbr_worksafe1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_worksafe1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_worksafe1 COMMAND sbr_worksafe1_gui_tests)
+  set_tests_properties(gui_worksafe1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   # Every sheet of a set as PDF, DXF and JWW, to be read by other programs (tools/exchange/check_sheets.py). Built when asked for.
   add_executable(sbr_write_sheets EXCLUDE_FROM_ALL ${PROJECT_SOURCE_DIR}/tools/exchange/write_sheets.cpp)
   target_link_libraries(sbr_write_sheets PRIVATE sbr_ui nlohmann_json::nlohmann_json)

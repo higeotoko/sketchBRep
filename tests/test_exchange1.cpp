@@ -64,7 +64,7 @@ TEST_F(Exchange1, WindowsAndDoorsGoWithTheirWall) {
   const std::size_t objects = modeler.document().objects().size();
   const std::uint64_t revision = modeler.history().revision();
   // The wall, a frame and its glass, a frame, its leaf and the handles; the opening left open has none.
-  ok("export_step", {{"path", path("a.step")}});
+  ok("export_step", {{"replace", true}, {"path", path("a.step")}});
   std::multiset<std::string> expected;
   const std::string step = bytes(path("a.step"));
   int products = 0;
@@ -72,7 +72,7 @@ TEST_F(Exchange1, WindowsAndDoorsGoWithTheirWall) {
   if (!products)
     for (std::size_t p = step.find("= PRODUCT("); p != std::string::npos; p = step.find("= PRODUCT(", p + 1)) ++products;
   EXPECT_EQ(products, 6);
-  ok("export_dae", {{"path", path("a.dae")}});
+  ok("export_dae", {{"replace", true}, {"path", path("a.dae")}});
   expected = names("import_dae", path("a.dae"));
   ASSERT_EQ(expected.size(), 6u);
   EXPECT_EQ(expected.count("壁 1"), 1u);  // as the screen names it
@@ -86,10 +86,10 @@ TEST_F(Exchange1, WindowsAndDoorsGoWithTheirWall) {
   EXPECT_EQ(endingWith(" 扉"), 1);
   EXPECT_EQ(endingWith(" 取っ手"), 1);
 #ifdef SBR_TEST_HAS_3DM
-  ok("export_3dm", {{"path", path("a.3dm")}});
+  ok("export_3dm", {{"replace", true}, {"path", path("a.3dm")}});
   EXPECT_EQ(names("import_3dm", path("a.3dm")), expected);
 #endif
-  ok("export_gltf", {{"path", path("a.gltf")}});
+  ok("export_gltf", {{"replace", true}, {"path", path("a.gltf")}});
   const json g = json::parse(bytes(path("a.gltf")));
   EXPECT_EQ(g.at("meshes").size(), 6u);
   bool clear = false;  // the glass is seen through
@@ -101,16 +101,16 @@ TEST_F(Exchange1, WindowsAndDoorsGoWithTheirWall) {
   EXPECT_EQ(modeler.history().revision(), revision);
   // Another object alone takes no fittings with it; a hidden wall neither.
   const std::string box = ok("create_box", {{"origin", {0, 5000, 0}}, {"width", 500}, {"depth", 500}, {"height", 500}})["id"];
-  ok("export_step", {{"path", path("box.step")}, {"ids", {box}}});
+  ok("export_step", {{"replace", true}, {"path", path("box.step")}, {"ids", {box}}});
   EXPECT_EQ(names("import_step", path("box.step")).size(), 1u);
   ok("hide", {{"ids", {wall}}});
-  ok("export_step", {{"path", path("hidden.step")}});
+  ok("export_step", {{"replace", true}, {"path", path("hidden.step")}});
   EXPECT_EQ(names("import_step", path("hidden.step")).size(), 1u);
 }
 
 // STEP by a command: the shape, its place and its name come back; a file that is not there is refused.
 TEST_F(Exchange1, StepComesBackByACommand) {
-  ok("export_step", {{"path", path("b.step")}});
+  ok("export_step", {{"replace", true}, {"path", path("b.step")}});
   sbr::doc::Modeler other;
   CommandApi reader(other);
   const json made = run(reader, "import_step", {{"path", path("b.step")}});
@@ -134,7 +134,7 @@ TEST_F(Exchange1, LinesKeepTheirNameAndCount) {
   const std::string line = ok("create_line", {{"points", {{0, 5000, 100}, {2000, 5000, 100}, {2000, 6000, 100}}}, {"auto_face", false}})["id"];
   ok("rename", {{"id", line}, {"name", "金物の印"}});
   const auto check = [&](const char* write, const char* read, const char* file) {
-    ok(write, {{"path", path(file)}, {"ids", {line, wall}}});
+    ok(write, {{"replace", true}, {"path", path(file)}, {"ids", {line, wall}}});
     sbr::doc::Modeler other;
     CommandApi reader(other);
     run(reader, read, {{"path", path(file)}});  // refused when anything is lost
@@ -162,7 +162,7 @@ TEST_F(Exchange1, LinesKeepTheirNameAndCount) {
 #ifdef SBR_TEST_HAS_3DM
 // 3DM: what an object is goes along as its user text (as Rhino's Properties and Grasshopper read it).
 TEST_F(Exchange1, RhinoObjectsSayWhatTheyAre) {
-  ok("export_3dm", {{"path", path("c.3dm")}});
+  ok("export_3dm", {{"replace", true}, {"path", path("c.3dm")}});
   const std::string file = bytes(path("c.3dm"));
   auto wide = [](const std::string& ascii) {
     std::string out;

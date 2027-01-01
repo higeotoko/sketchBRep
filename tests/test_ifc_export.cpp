@@ -553,7 +553,7 @@ TEST_F(IfcExport, CurvedSolidsRoomsLeftOpenAndEmptyModels) {
 
   // To a file, through the command.
   const std::string path = (std::filesystem::temp_directory_path() / "sbr_ifc_export_test.ifc").string();
-  const json done = ok("export_ifc", {{"path", path}});
+  const json done = ok("export_ifc", {{"replace", true}, {"path", path}});
   EXPECT_EQ(done["walls"], 3);
   std::ifstream file(path, std::ios::binary);
   const std::string written((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());

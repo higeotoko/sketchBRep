@@ -243,10 +243,15 @@ json setVisibleOf(doc::Modeler& m, const json& a) {
   return idsResult(all);
 }
 
-json newDocument(doc::Modeler& m, const json& a) {
+// Lane worksafe1: before another document takes this one's place (open, new_document: the only two that do).
+void refuseUnsaved(doc::Modeler& m, const json& a) {
   // (the changes of the batch it is in, not yet a step of their own: lane codereview4)
   if ((!m.history().isClean() || m.history().groupChanged()) && !a.value("discard", false))
     throw ApiError("保存していない変更があります。先に save で保存するか、捨ててよい時だけ discard: true にします");
+}
+
+json newDocument(doc::Modeler& m, const json& a) {
+  refuseUnsaved(m, a);
   m.newDocument();
   return json{{"objects", m.document().objects().size()}};
 }

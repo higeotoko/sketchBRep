@@ -137,7 +137,7 @@ TEST_F(PileSheets, PilePlanSheetAfterTheFoundationPlan) {
                                                         {"preset", "first_floor"}, {"pile_plan", true}}}}
                                              .dump()));
   EXPECT_FALSE(r.value("ok", true));
-  ok("export_drawing", {{"path", testing::TempDir() + "piles.dxf"}, {"kind", "framing"}, {"preset", "foundation"}, {"pile_plan", true}});
+  ok("export_drawing", {{"replace", true}, {"path", testing::TempDir() + "piles.dxf"}, {"kind", "framing"}, {"preset", "foundation"}, {"pile_plan", true}});
 }
 
 // The 杭の仕様表 and the places: 未入力 where not given, the grid reference, the count against the 図書's.

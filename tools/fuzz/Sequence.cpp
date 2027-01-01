@@ -363,7 +363,9 @@ void Run::anotherProcess() {
       "check_foundation", "check_wall_quantity", "check_beams", "column_n_values", "check_interference", "roof_parts", "roof_members", "fire_envelope", "ventilation_calc", "envelope_inputs", "seismic_load", "wind_load",
       "member_checks", "ground_stress", "site_fit_fixes", "layer_quantities", "permit_checks", "drawing_choices", "mep_review"};
   const std::string file = folder_ + "/last.sbr", again = folder_ + "/again.sbr", script = folder_ + "/ask.jsonl", out = folder_ + "/answers.jsonl", err = folder_ + "/err.txt";
-  if (!ask("save", {{"path", file}})) { found("PROCESS", "save", answer_); return; }
+  std::error_code none;
+  std::filesystem::remove(std::filesystem::u8path(again), none);
+  if (!ask("save", {{"replace", true}, {"path", file}})) { found("PROCESS", "save", answer_); return; }
   std::vector<std::string> here;
   {
     std::ofstream lines(std::filesystem::u8path(script), std::ios::binary);

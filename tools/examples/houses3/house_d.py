@@ -313,7 +313,7 @@ STAGES = {"site": site, "plan": plan, "frame": frame, "base": base, "bearing": b
 
 def main():
     names = sys.argv[1].split(",") if len(sys.argv) > 1 else list(STAGES)
-    calls = [c for n in names for c in STAGES[n]()] + [call("save", {"path": "{house_d}"})]
+    calls = [c for n in names for c in STAGES[n]()] + [call("save", {"path": "{house_d}", "replace": True})]
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).with_name("house_d_calls.json")
     out.write_text(json.dumps(calls, ensure_ascii=False, indent=1), encoding="utf-8")
     print(out, len(calls))

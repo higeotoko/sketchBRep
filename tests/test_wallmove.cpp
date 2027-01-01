@@ -415,7 +415,7 @@ TEST(WallMove, AtTheBordersTheWallsAreMadeAsStageAfterStage) {
   const double base = reach - 1.0 - 2.0;
   const std::string path = (std::filesystem::temp_directory_path() / "sbr_wallmove_borderline.sbr").string();
   Borderline made(base);
-  made.x.ok("save", {{"path", path}});
+  made.x.ok("save", {{"replace", true}, {"path", path}});
   Borderline old(made, path), now(made, path);
   std::filesystem::remove(path);
   {
@@ -481,7 +481,7 @@ TEST(WallMove, AwayFromTheBordersTheWallsAreMadeOnce) {
   }
   const std::string path = (std::filesystem::temp_directory_path() / "sbr_wallmove_away.sbr").string();
   Borderline made(reach - 1.0 - 200.0);
-  made.x.ok("save", {{"path", path}});
+  made.x.ok("save", {{"replace", true}, {"path", path}});
   Borderline old(made, path), now(made, path);
   std::filesystem::remove(path);
   for (const auto& [wall, by] : std::vector<std::pair<std::string Borderline::*, std::array<double, 3>>>{

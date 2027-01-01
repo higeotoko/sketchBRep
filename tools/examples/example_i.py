@@ -590,7 +590,7 @@ def build(path: str, vicinity: tuple[float, float] | None = None) -> list[dict]:
         call("set_drawing_choices", {"daylight_height": "underside"}),
         call("select", {"ids": []}, stop=False),
         call("pin_to_grid", stop=False),
-        call("save", {"path": path}),
+        call("save", {"path": path, "replace": True}),
     ]
     return c
 

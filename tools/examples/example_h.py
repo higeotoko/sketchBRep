@@ -925,7 +925,7 @@ def build(path: str) -> list[dict]:
         call("pin_to_grid", stop=False),
         BAY,
         call("bay_windows", stop=False),
-        call("save", {"path": path}),
+        call("save", {"path": path, "replace": True}),
     ]
     return regroup(c) if LISTS else c
 
