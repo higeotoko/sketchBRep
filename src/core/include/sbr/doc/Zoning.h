@@ -58,6 +58,8 @@ struct WallSetbackResult {
   // the site (closed, world plan points at the boundary's z): drawn on the site plan.
   std::vector<std::array<gp_Pnt, 2>> boundaryLines;
   std::vector<gp_Pnt> limitLine;
+  // Lane blankwalk4: in two 用途地域 each part has its own limit: the line in pieces (open), with the limit of each; else empty.
+  std::vector<std::pair<std::vector<gp_Pnt>, double>> limitPieces;
   // Lane district2: of the walls and columns, the nearest a road line and the nearest another line (roadMm / neighborMm).
   std::optional<WallSetbackPart> closestRoad, closestNeighbor;
 };
@@ -132,6 +134,11 @@ struct ZoneBorder {
   double side(const gp_Pnt& p) const { return (p.X() - at[0]) * toward[0] + (p.Y() - at[1]) * toward[1]; }  // over 0: zone 1
 };
 ZoneBorder zoneBorder(const Document& document);
+// Lane blankwalk4: where the 高度地区's own border runs (規則第1条の3 表二), from the 計画概要's answer, or, when the two 用途地域 have
+// different ones, the line between them. state "" : not known (the words say what to give), "none": the site is all in one,
+// "zone": the line between the two 用途地域.
+struct HeightDistrictBorder { std::string state, words; };
+HeightDistrictBorder heightDistrictBorder(const Document& document);
 // The other zone's 高度地区 (計画概要; 「同じ」 is the site's): "none" or its code; "" not given.
 std::string otherHeightDistrict(const Document& document);
 // In two 用途地域, what the heights by part still lack; "" in one, or when all is given.

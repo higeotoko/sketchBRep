@@ -1185,7 +1185,9 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        zoneMissing ? translated("高さ制限の条件を編集") : translated("後退距離の限度を入れる"),
                        zoneMissing ? Action::HeightConditions : Action::Outline, c.attention,
-                       zoneMissing ? QString() : QStringLiteral("wall_setback")});
+                       zoneMissing ? QString()
+                       : c.details.rfind("もう一つの", 0) == 0 ? QStringLiteral("zone2_wall_setback")  // lane blankwalk4
+                                                               : QStringLiteral("wall_setback")});
       continue;
     }
     if (stage == 10 && c.item == doc::kShadowCheckItem) {

@@ -183,6 +183,7 @@ struct ViewSpec {
   std::vector<EnvelopeSpan> heightEnvelope;
   // Lane sheeteyes2: the limits the study has that are nowhere the lowest along this cut (their names): told, not drawn.
   std::string heightEnvelopeAbove;
+  std::string heightEnvelopeNote;  // lane blankwalk4: a limit that is not drawn on this section, and why
   std::string within;            // optional ancestor group
   bool includeHidden = false;
   bool memberLabels = false;

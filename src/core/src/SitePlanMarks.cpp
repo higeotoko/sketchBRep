@@ -548,20 +548,23 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     if (!border.open.empty()) {
       notes.push_back("要確認：敷地が 2 つの用途地域にまたがる。境の線は未入力");
     } else {
+      // Lane blankwalk4: the 高度地区's border too, when it is this line.
+      const bool district = doc::heightDistrictBorder(document).state == "zone";
+      const std::string lineName = district ? "用途地域・高度地区の境界線" : "用途地域の境界線";
       for (const auto& l : border.lines) {
         Item line;
         line.kind = Item::Kind::Polyline;
         line.pen = Pen::Grid;
         line.points = {uv(l[0]), uv(l[1])};
-        view.bracingMarks.push_back({gp_Pnt2d((line.points[0].X() + line.points[1].X()) / 2, (line.points[0].Y() + line.points[1].Y()) / 2), "用途地域の境界線", 2.5});
+        view.bracingMarks.push_back({gp_Pnt2d((line.points[0].X() + line.points[1].X()) / 2, (line.points[0].Y() + line.points[1].Y()) / 2), lineName, 2.5});
         view.items.push_back(std::move(line));
       }
-      notes.push_back("一点鎖線：用途地域の境界線（" + border.text + "。" + doc::useZoneName(zones.zone[0]) + "と" + doc::useZoneName(zones.zone[1]) + "）");
+      notes.push_back("一点鎖線：" + lineName + "（" + border.text + "。" + doc::useZoneName(zones.zone[0]) + "と" + doc::useZoneName(zones.zone[1]) + "）");
     }
   }
 
   // Lane auditfix1 (審査 A-10; 規則第1条の3 表二 「高度地区の境界線」): the site's 高度地区, its limit's formula, and that its boundary
-  // line is not drawn (the model has no place for it): said, not passed over.
+  // line is not given yet: said, not passed over (計画概要 「高度地区の境界線」)
   std::string* districtNote = nullptr;
   if (const std::string code = doc::siteHeightConditions(document).district; !code.empty() && code != "none") {
     std::string name = "その他の高度地区", formula = "限度の式は未入力";
@@ -572,7 +575,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       if (rule->heightCapMm > 0) formula += (formula.empty() ? "" : "、") + std::string("絶対高さ ") + metres3(rule->heightCapMm) + " m";
       if (formula.empty()) formula = "限度の式は未入力";
     }
-    notes.push_back("高度地区：" + name + "（" + formula + "）、地区の境界線は未入力");
+    notes.push_back("高度地区：" + name + "（" + formula + "）、" + doc::heightDistrictBorder(document).words);
     districtNote = &notes.back();
   }
 
@@ -671,7 +674,27 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       std::snprintf(text, sizeof text, "外壁後退ライン %.1f m", setback.limitMm / 1000.0);
       view.bracingMarks.push_back({uv(gp_Pnt(a.X() + (b.X() - a.X()) * 0.75, a.Y() + (b.Y() - a.Y()) * 0.75, z)), text, 2.5});
       notes.push_back("外壁後退ライン（法54条、都市計画の限度 " + setback.limitText + "）　" + setback.state + "：" + setback.summary);
-    } else if (setback.state == "未入力") {
+    } else if (setback.applies && !setback.limitPieces.empty()) {  // lane blankwalk4: each 用途地域's part with its own limit
+      for (const auto& [points, limitMm] : setback.limitPieces) {
+        Item limit;
+        limit.kind = Item::Kind::Polyline;
+        limit.pen = Pen::Hidden;
+        limit.dash = 9;
+        limit.width = 0.35;
+        limit.legend = kWallSetbackLegend;
+        std::size_t longest = 1;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+          limit.points.push_back(uv(points[i]));
+          if (i > 0 && points[i].Distance(points[i - 1]) > points[longest].Distance(points[longest - 1])) longest = i;
+        }
+        view.items.push_back(std::move(limit));
+        const gp_Pnt &a = points[longest - 1], &b = points[longest];
+        char text[64];
+        std::snprintf(text, sizeof text, "外壁後退ライン %.1f m", limitMm / 1000.0);
+        view.bracingMarks.push_back({uv(gp_Pnt(a.X() + (b.X() - a.X()) * 0.75, a.Y() + (b.Y() - a.Y()) * 0.75, z)), text, 2.5});
+      }
+      notes.push_back("外壁後退ライン（法54条、" + setback.limitText + "）　" + setback.state + "：" + setback.summary);
+    } else if (setback.state == "未入力" || setback.applies) {  // (applies: in two 用途地域, and where the line runs is not given)
       notes.push_back("外壁の後退距離（法54条）：" + setback.summary);
     }
   }

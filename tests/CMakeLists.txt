@@ -416,6 +416,7 @@ add_executable(sbr_core_tests
   test_decided1.cpp  # docs/lanes/decided1.md
   test_wronganswer1.cpp  # docs/lanes/wronganswer1.md
   test_twozones1.cpp  # docs/lanes/twozones1.md
+  test_blankwalk4.cpp  # docs/lanes/blankwalk4.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_outerface2.cpp  # docs/lanes/outerface2.md
   test_outerdefault1.cpp  # docs/lanes/outerdefault1.md

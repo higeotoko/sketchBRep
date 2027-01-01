@@ -6902,6 +6902,8 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       // Lane twozones1: what is asked by the part of the building in each zone (法第56条第5項・法第55条・法第58条・法第65条).
       {"zone2_height_limit", "もう一つの用途地域の高さの限度（法第55条）", "またがる時で、もう一つが低層住居専用地域・田園住居地域の時だけ",
        {{"10", "10 m"}, {"12", "12 m"}}, true},
+      {"zone2_wall_setback", "もう一つの用途地域の外壁の後退距離の限度（法第54条）", "またがる時で、もう一つが低層住居専用地域・田園住居地域の時だけ",
+       {{"1.0", "1.0 m"}, {"1.5", "1.5 m"}, {"none", "定めなし"}}, true},  // lane blankwalk4
       {"zone2_height_district", "もう一つの用途地域の部分の高度地区", "またがる時だけ。高さ制限の条件の高度地区と同じなら「同じ」", [] {
          auto choices = heightDistrictChoices();
          choices.erase(std::remove_if(choices.begin(), choices.end(), [](const auto& c) { return c.first.empty(); }), choices.end());
@@ -6915,6 +6917,9 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"zone_line_points", "用途地域の境の線：2 点の座標（mm）", "「2 点の座標で」の時だけ。モデルの X, Y を続けて 4 つ（例：0, 12000, 9000, 12000）", {}, true},
       {"zone_line_side", "用途地域の境の線：辺の側にある用途地域", "またがる時だけ。2 点で入れた時は、1 点目から 2 点目を見て左の側",
        {{"main", "上の「用途地域」"}, {"other", "「もう一つの用途地域」"}}, true},
+      // Lane blankwalk4 (規則第1条の3 表二 「高度地区の境界線」): the site plan said 未入力 with no place to answer it.
+      {"height_district_line", "高度地区の境界線", "高度地区の敷地だけ。都市計画図で、境界線が敷地を通るか確かめて選びます",
+       {{"none", "敷地を通らない（敷地の全部が同じ高度地区）"}, {"zone", "用途地域の境の線と同じ"}}, true},
       {"fire_zone2", "もう一つの防火地域", "敷地が 2 つの防火地域の区分（防火・準防火・法 22 条区域・指定なし）にまたがる時だけ。またがらなければ「またがらない」",
        {{"same", "またがらない"}, {"fire", "防火地域"}, {"quasi_fire", "準防火地域"}, {"none", "指定なし"}, {"article22", "指定なし（法 22 条区域）"}}, true},
       // Lane formcheck1: 第三面 7 ヘ・ト・チ (様式の注意 4⑨〜⑪): only where the article applies; the person's figure after it.

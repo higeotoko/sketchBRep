@@ -149,13 +149,37 @@ void appendDistrictHeightEnvelope(const Document& document, draw::ViewSpec& view
   flush();
 }
 
+namespace {
+void appendFlatLimit(const Document& document, draw::ViewSpec& view, double limitM, const ZoneBorder* border, int part);
+}
 void appendLowRiseHeightEnvelope(const Document& document, draw::ViewSpec& view) {
-  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) return;
-  if (straddledZones(document).two) return;  // lane twozones1: the line holds in the zone's part only (the stage's row 「高さの限度」 tells it)
   const auto outline = projectOutline(document);
-  const auto given = outline.find("height_limit");
-  if (given == outline.end()) return;
-  const double limitM = std::strtod(given->second.c_str(), nullptr);
+  const auto limitOf = [&](const char* key) {
+    const auto given = outline.find(key);
+    return given == outline.end() ? 0.0 : std::strtod(given->second.c_str(), nullptr);
+  };
+  // Lane blankwalk4: in two 用途地域 each limit holds in its own part: cut at the line between them; without that line nothing is
+  // drawn, and the section says so.
+  const StraddledZones zones = straddledZones(document);
+  if (zones.two) {
+    const std::array<bool, 2> low{lowRiseResidentialZone(zones.zone[0]), lowRiseResidentialZone(zones.zone[1])};
+    if (!low[0] && !low[1]) return;
+    const std::array<double, 2> metres{low[0] ? limitOf("height_limit") : 0.0, low[1] ? limitOf("zone2_height_limit") : 0.0};
+    const ZoneBorder border = zoneBorder(document);
+    const std::string missing = !border.open.empty() ? "用途地域の境の線" : (low[0] && !(metres[0] > 0)) || (low[1] && !(metres[1] > 0)) ? "限度の値" : "";
+    if (!missing.empty())
+      view.heightEnvelopeNote = "要確認：2 つの用途地域にまたがる敷地の、高さの限度（法第55条）の線は描いていない（" + missing + "が未入力）";
+    if (!border.open.empty()) return;
+    for (int i = 0; i < 2; ++i)
+      if (metres[i] > 0) appendFlatLimit(document, view, metres[i], &border, i);
+    return;
+  }
+  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) return;
+  appendFlatLimit(document, view, limitOf("height_limit"), nullptr, 0);
+}
+
+namespace {
+void appendFlatLimit(const Document& document, draw::ViewSpec& view, double limitM, const ZoneBorder* border, int part) {
   const auto& site = document.settings().siteBoundary;
   if (!(limitM > 0) || !site) return;
   const auto geometry = document.siteBoundaryGeometry(site->outline);
@@ -178,11 +202,20 @@ void appendLowRiseHeightEnvelope(const Document& document, draw::ViewSpec& view)
     crossings.push_back(at.Transformed(toSection).X());
   }
   std::sort(crossings.begin(), crossings.end());
-  for (std::size_t i = 0; i + 1 < crossings.size(); i += 2)
-    if (crossings[i + 1] - crossings[i] > 1.0)
-      view.heightEnvelope.push_back({gp_Pnt2d(crossings[i], *ground + limitM * 1000.0), gp_Pnt2d(crossings[i + 1], *ground + limitM * 1000.0),
-                                     kLowRiseHeightSource});
+  for (std::size_t i = 0; i + 1 < crossings.size(); i += 2) {
+    double from = crossings[i], to = crossings[i + 1];
+    if (border) {  // only this zone's part of the cut
+      const auto at = [&](double u) { return (part == 1 ? 1.0 : -1.0) * border->side(o.Translated(gp_Vec(x) * u)); };
+      const double a = at(from), b = at(to);
+      if (a <= 0 && b <= 0) continue;
+      if (a < 0) from += (to - from) * (a / (a - b));
+      else if (b < 0) to = from + (to - from) * (a / (a - b));
+    }
+    if (to - from > 1.0)
+      view.heightEnvelope.push_back({gp_Pnt2d(from, *ground + limitM * 1000.0), gp_Pnt2d(to, *ground + limitM * 1000.0), kLowRiseHeightSource});
+  }
 }
+}  // namespace
 
 }  // namespace doc
 
