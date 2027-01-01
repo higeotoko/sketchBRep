@@ -12,9 +12,14 @@
 #include <Bnd_Box.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopLoc_Location.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include "ShutterShapes.h"
 #include "ToldBeside.h"
+#include "sbr/OpeningSymbols.h"
 
 namespace sbr::draw {
 namespace {
@@ -197,10 +202,49 @@ FittingPlace fittingPlace(const doc::Document& document, const doc::Object& wall
   p.face = gp_Pnt(o.center.X(), o.center.Y(), z);
   p.w = o.width, p.h = o.height, p.t = o.depth, p.z0 = o.bottom;
   // A wall without a build-up tells no outside: the face it was cut from is it.
-  if (const auto out = doc::Modeler::exteriorWallNormal(document, wall)) p.outside = out->Dot(o.normal) > 0;
+  if (const auto out = doc::Modeler::exteriorWallNormal(document, wall)) p.outside = out->Dot(o.normal) > 0, p.exterior = true;
   return p;
 }
 
+// ---- Lane sashshape3: the shutters by their parts ----
+std::optional<ShutterAsk> shutterAskOf(const json& f, const FittingPlace& p) {
+  if (!p.exterior || !ofShutter(f)) return std::nullopt;
+  ShutterAsk a;
+  a.window = typeOf(f) != "shutter", a.overhead = !a.window && f.value("form", std::string("roll")) == "overhead", a.plain = p.plain;
+  a.w = p.w, a.h = p.h;
+  if (a.window) a.side = p.frameSide, a.head = p.frameHead, a.nose = p.frameNose;
+  a.caseHigh = f.value("case_height", 0.0), a.caseDeep = f.value("case_depth", 0.0);
+  return a;
+}
+namespace {
+bool putShutter(const json& f, const FittingPlace& p, const PutSolid& add) {
+  const auto ask = shutterAskOf(f, p);
+  if (!ask) return false;
+  const auto solids = shutterSolids(*ask);
+  if (solids->empty()) return false;
+  // Off the wall's face: a window's from the outer one outwards, a garage's from the room's into the room.
+  const gp_Vec outward = p.outside ? p.n : -p.n, off = ask->window ? outward : -outward, along = off.Crossed(gp_Vec(0, 0, 1));
+  const bool atFace = ask->window == p.outside;  // on the face it was cut from
+  gp_Pnt at = p.face.Translated((atFace ? gp_Vec(0, 0, 0) : p.n * -p.t) - along * (p.w / 2));
+  at.SetZ(p.z0);
+  gp_Trsf there;
+  there.SetTransformation(gp_Ax3(at, gp_Dir(0, 0, 1), gp_Dir(along)), gp_Ax3());
+  for (const auto& [role, shape] : *solids)
+    add(shape.Moved(TopLoc_Location(there)), ask->window ? "cover" : role == ShutterRole::Curtain || role == ShutterRole::Panel || role == ShutterRole::Bottom ? "leaf" : "frame");
+  return true;
+}
+}  // namespace
+
+// Lane sashshape3: which of the three tracks the leaf `k` along the wall is in, -1, 0 or 1 into the wall from the face it was cut from. In an
+// outer wall as the 3D has it: from the room the right one the nearest, those that all go to one side before the fixed one there.
+static int tripleTrack(const json& f, const FittingPlace& p, int k) {
+  if (!p.exterior) return k - 1;
+  const std::string slide = f.value("slide", std::string("left"));
+  const int fromLeft = p.outside ? 2 - k : k;  // as seen from the room
+  const bool fixedLeft = slide == "both" || (slide == "right") == p.outside;
+  const int inward = (fixedLeft ? fromLeft : 2 - fromLeft) - 1;  // 1: the nearest to the room
+  return p.outside ? inward : -inward;
+}
 bool extraSymbols(const json& f, const FittingPlace& p, std::vector<TopoDS_Edge>& out) {
   const Stroke pen{p, out};
   const std::string type = typeOf(f);
@@ -225,17 +269,19 @@ bool extraSymbols(const json& f, const FittingPlace& p, std::vector<TopoDS_Edge>
   }
   if (type == "sliding_pocket") {
     const double way = f.value("slide", std::string("left")) == "right" ? 1.0 : -1.0, half = kLeafSign / 2;
-    pen.box(-w / 2, w / 2, t / 2 - half, t / 2 + half);
+    // (Lane sashshape3: in an outer wall where the 3D has it: behind the board the sash's fin is on.)
+    const double m = p.exterior && p.pocketAt > 0 ? (p.outside ? p.pocketAt : t - p.pocketAt) : t / 2;
+    pen.box(-w / 2, w / 2, m - half, m + half);
     const double s0 = way * w / 2, s1 = way * 1.5 * w, wide = half + 10.0;  // the place in the wall the leaf goes to
-    pen.dashed(s0, t / 2 - wide, s1, t / 2 - wide), pen.dashed(s0, t / 2 + wide, s1, t / 2 + wide), pen.line(s1, t / 2 - wide, s1, t / 2 + wide);
-    pen.arrow(0, t / 2, way, w);
+    pen.dashed(s0, m - wide, s1, m - wide), pen.dashed(s0, m + wide, s1, m + wide), pen.line(s1, m - wide, s1, m + wide);
+    pen.arrow(0, m, way, w);
     return true;
   }
   if (type == "sliding_triple") {
     const std::string slide = f.value("slide", std::string("left"));
     const double third = w / 3, thick = std::min(kLeafSign, t / 4), gap = thick + std::min(10.0, t / 20);
     for (int k = 0; k < 3; ++k) {
-      const double depth = t / 2 + (k - 1) * gap;
+      const double depth = t / 2 + tripleTrack(f, p, k) * gap;
       pen.box(-w / 2 + k * third - (k ? 25.0 : 0.0), -w / 2 + (k + 1) * third + (k < 2 ? 25.0 : 0.0), depth - thick / 2, depth + thick / 2);
       const double way = slide == "both" ? (k == 0 ? 1.0 : k == 2 ? -1.0 : 0.0) : slide == "right" ? (k == 2 ? 0.0 : 1.0) : (k == 0 ? 0.0 : -1.0);
       if (way != 0.0) pen.arrow(-w / 2 + (k + 0.5) * third, depth, way, third);
@@ -263,6 +309,7 @@ bool extraSymbols(const json& f, const FittingPlace& p, std::vector<TopoDS_Edge>
 bool extraLeaves(const json& f, const FittingPlace& p, double iw, double zi0, double top, double leaf, const PutSolid& add) {
   const std::string type = typeOf(f);
   const double t = p.t;
+  if (type == "shutter" && putShutter(f, p, add)) return true;
   if (type == "shutter") {
     const double d0 = p.outside ? std::max(0.0, t - leaf) : 0.0, d1 = std::min(t, d0 + leaf);
     const int n = f.value("form", std::string("roll")) == "overhead" ? 4 : std::max(1, static_cast<int>(std::lround((top - zi0) / kSlat)));
@@ -272,7 +319,7 @@ bool extraLeaves(const json& f, const FittingPlace& p, double iw, double zi0, do
   if (type == "sliding_triple") {
     const double thick = std::min(leaf, (t - 10.0) / 3), third = iw / 3;
     for (int k = 0; k < 3; ++k) {
-      const double d0 = t / 2 + (k - 1.5) * thick;
+      const double d0 = t / 2 + (tripleTrack(f, p, k) - 0.5) * thick;
       add(block(p, -iw / 2 + k * third - (k ? 25.0 : 0.0), -iw / 2 + (k + 1) * third + (k < 2 ? 25.0 : 0.0), zi0, top, d0, d0 + thick), "leaf");
     }
     return true;
@@ -300,7 +347,7 @@ bool extraPanes(const json& f, const FittingPlace& p, double iw, double zi0, dou
   if (typeOf(f) != "sliding_triple") return false;
   const double third = iw / 3, step = std::min(30.0, p.t / 4);
   for (int k = 0; k < 3; ++k) {
-    const double d = p.t / 2 + (k - 1) * step;
+    const double d = p.t / 2 + tripleTrack(f, p, k) * step;
     add(block(p, -iw / 2 + k * third - (k ? 25.0 : 0.0), -iw / 2 + (k + 1) * third + (k < 2 ? 25.0 : 0.0), zi0, zi1, d - glass / 2, d + glass / 2), "glass");
   }
   return true;
@@ -308,16 +355,17 @@ bool extraPanes(const json& f, const FittingPlace& p, double iw, double zi0, dou
 
 void extraOutside(const json& f, const FittingPlace& p, const PutSolid& add) {
   const double w = p.w, z0 = p.z0, z1 = p.z0 + p.h;
-  if (typeOf(f) == "shutter" && f.contains("case_height") && f.contains("case_depth")) {  // over the opening, on the room's side
+  const bool roll = f.value("form", std::string("roll")) != "overhead";  // (its case is one of its parts in an outer wall)
+  if (typeOf(f) == "shutter" && f.contains("case_height") && f.contains("case_depth") && !(roll && p.exterior)) {  // over the opening, on the room's side
     const double high = f.at("case_height").get<double>(), deep = f.at("case_depth").get<double>();
     add(p.outside ? block(p, -w / 2, w / 2, z1, z1 + high, p.t, p.t + deep) : block(p, -w / 2, w / 2, z1, z1 + high, -deep, 0), "frame");
   }
-  if (coverOf(f) == "shutter") {
+  if (coverOf(f) == "shutter" && !putShutter(f, p, add)) {
     const double high = f.value("case_height", kCaseHeight), deep = f.value("case_depth", kCaseDepth);
     add(outsideBlock(p, -w / 2 - kRail, w / 2 + kRail, z1, z1 + high, 0, deep), "cover");
     add(outsideBlock(p, -w / 2 - kRail, -w / 2, z0, z1, 0, kRail), "cover");
     add(outsideBlock(p, w / 2, w / 2 + kRail, z0, z1, 0, kRail), "cover");
-  } else if (coverOf(f) == "amado") {
+  } else if (coverOf(f) == "amado") {  // (lane sashshape3: as before, boxes)
     const double deep = f.value("case_depth", kBoxDepth);
     add(outsideBlock(p, -w / 2, w / 2, z1, z1 + kRail, 0, deep), "cover");
     add(outsideBlock(p, -w / 2, w / 2, z0 - kRail, z0, 0, deep), "cover");
@@ -328,7 +376,7 @@ void extraOutside(const json& f, const FittingPlace& p, const PutSolid& add) {
 std::vector<std::string> fittingNotes(const doc::Document& document, const std::set<std::string>& walls, bool plan,
                                       std::optional<std::pair<double, double>> storey, std::optional<gp_Dir> towards) {
   bool roll = false, overhead = false, pocket = false, hatch = false, shutter = false, amado = false;
-  int open = 0;
+  int open = 0, garages = 0;
   for (const doc::Object& wall : document.objects()) {
     const auto stored = wall.attributes.find("opening_fittings");
     if (stored == wall.attributes.end() || !walls.count(wall.id)) continue;
@@ -351,6 +399,7 @@ std::vector<std::string> fittingNotes(const doc::Document& document, const std::
       pocket |= type == "sliding_pocket", hatch |= type == "hatch";
       shutter |= cover == "shutter", amado |= cover == "amado";
       open += sizesOpen(f) && (plan ? cover == "amado" : !cover.empty());
+      garages += !plan && type == "shutter" && f.value("form", std::string("roll")) != "overhead" && sizesOpen(f) && doc::Modeler::exteriorWallNormal(document, wall);  // lane sashshape3: it has a case now
     }
   }
   std::vector<std::string> out;
@@ -362,6 +411,7 @@ std::vector<std::string> fittingNotes(const doc::Document& document, const std::
     if (amado) out.push_back("窓の外の四角は雨戸の戸袋です。");
   }
   if (open > 0) out.push_back("雨戸の戸袋・窓シャッターのケースは寸法が未入力です（" + std::to_string(open) + " か所）。図の大きさは記号で、実寸ではありません。");
+  if (garages > 0) out.push_back("車庫などのシャッターのケースは寸法が未入力です（" + std::to_string(garages) + " か所）。図の大きさは、巻いた幕が入る標準の形で、製品の寸法ではありません。");
   return out;
 }
 
@@ -371,6 +421,8 @@ std::vector<std::string> fittingProblems(const doc::Document& document, const do
   if (!wall) return out;
   const json f = fittingOf(*wall, openingId);
   if (!f.is_object()) return out;
+  // Lane sashshape3: a window or door of an outer wall that is not drawn by its real parts: why, in one line.
+  if (const SashAsked sash = openingSash(document, wallId, openingId); !sash.why.empty()) out.push_back(sash.why + "ため、断面の部品ではなく箱の形で描いています");
   const bool pocket = typeOf(f) == "sliding_pocket", amado = coverOf(f) == "amado";
   if (!pocket && !amado) return out;
   const auto list = doc::Modeler::openingsIn(document, wallId);

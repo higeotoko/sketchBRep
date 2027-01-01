@@ -431,6 +431,29 @@ Made makeSkylight(const Opening& o, double thickness, const RoofPartSpec& s) {
   // The frame through the roof and above it, with the pane in its top.
   const gp_Vec x = o.x, y = o.y, z = o.z;
   std::vector<TopoDS_Shape> parts;
+  // Lane sashshape3 (docs/lanes/sashshape3.md): by its usual parts, where the curb is high enough for them, in the same outline and with
+  // the same clear opening: the curb (立上り枠), a ledge on it for the glass, the two panes with the spacer between, the metal that
+  // holds them down. What laps onto the roofing (水切り) is the product's: not drawn.
+  if (s.height >= 60.0 && o.hx > 120.0 && o.hy > 120.0) {
+    const auto ring = [&](double out, double in, double low, double high) {  // `out`, `in`: from the opening's edges
+      const double t = (in - out) / 2;
+      for (const double side : {-1.0, 1.0}) {
+        parts.push_back(block(o.c.Translated(y * (side * (o.hy - out - t))), x, y, z, o.hx - out, t, low, high));
+        parts.push_back(block(o.c.Translated(x * (side * (o.hx - out - t))), x, y, z, t, o.hy - in, low, high));
+      }
+    };
+    const double top = s.height, curb = 30.0, cap = 6.0, pane = 6.0, air = 12.0, glass = top - cap;
+    ring(0.0, curb, -thickness, glass), ring(curb, wall, glass - 2 * pane - air - 12.0, glass - 2 * pane - air);
+    ring(0.0, wall, glass, top);
+    for (const double up : {glass - 2 * pane - air, glass - pane}) parts.push_back(block(o.c, x, y, z, o.hx - curb, o.hy - curb, up, up + pane));
+    ring(curb + 3.0, curb + 11.0, glass - pane - air, glass - pane);
+    for (const TopoDS_Shape& p : parts)
+      if (p.IsNull()) return m;
+    m.shape = together(parts);
+    m.plan.push_back({o.corners(), true});
+    m.count = 1;
+    return m;
+  }
   parts.push_back(block(o.c.Translated(y * (-o.hy + wall / 2)), x, y, z, o.hx, wall / 2, -thickness, s.height));
   parts.push_back(block(o.c.Translated(y * (o.hy - wall / 2)), x, y, z, o.hx, wall / 2, -thickness, s.height));
   parts.push_back(block(o.c.Translated(x * (-o.hx + wall / 2)), x, y, z, wall / 2, o.hy - wall, -thickness, s.height));

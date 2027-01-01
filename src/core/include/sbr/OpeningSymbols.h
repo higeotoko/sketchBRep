@@ -112,6 +112,7 @@ constexpr double kSashFin = 52.0;
 struct SashAsked {
   std::shared_ptr<const doc::SashSolidsAsk> ask;
   bool fromRoom = false;
+  std::string why;  // lane sashshape3: a window or door of an outer wall that is drawn as boxes: why, in a person's words
   explicit operator bool() const { return ask != nullptr; }
 };
 SashAsked openingSash(const doc::Document& document, const doc::ObjectId& host, const std::string& openingId);

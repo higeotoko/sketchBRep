@@ -1755,7 +1755,11 @@ std::vector<PartialDetail> windows(const Details& d) {
     int order = 0;
     SashSet set = SashSet::Usual;
     bool uneven = false, inward = false, light = false;
-    bool operator<(const Kind& o) const { return std::tie(order, set, uneven, inward, light) < std::tie(o.order, o.set, o.uneven, o.inward, o.light); }
+    bool both = false, raked = false, shutter = false;  // lane sashshape3: 3枚引違い; a sloped top edge; a 窓シャッター
+    double depth = 0;                                   // the frame's, when given
+    bool operator<(const Kind& o) const {
+      return std::tie(order, set, uneven, inward, light, both, raked, shutter, depth) < std::tie(o.order, o.set, o.uneven, o.inward, o.light, o.both, o.raked, o.shutter, o.depth);
+    }
   };
   const auto orderOf = [](const SashAsk& a) {
     switch (a.way) {
@@ -1795,8 +1799,10 @@ std::vector<PartialDetail> windows(const Details& d) {
       const RoomInfo* room = r.kind == "door" ? d.roomAt(w.a.Translated(w.along * sOf(r) + w.in * 600.0), floor ? floor->elevation : r.bottom) : nullptr;
       const auto ask = detail::sashAskHere(d.document, *w.object, r, room ? room->name : std::string());
       if (!ask) continue;
-      const Kind kind{orderOf(*ask), ask->set, ask->set == SashSet::Pair && ask->meet > 0 && std::abs(ask->meet - ask->W / 2) >= 1.0, ask->inward, ask->transom > 0};
-      names[kind] = detail::sashWayName(*ask, room ? room->name : std::string());
+      const bool shutter = r.cover.find("シャッター") != std::string::npos || r.cover == "shutter";
+      const Kind kind{orderOf(*ask), ask->set, ask->set == SashSet::Pair && ask->meet > 0 && std::abs(ask->meet - ask->W / 2) >= 1.0, ask->inward, ask->transom > 0,
+                      ask->set == SashSet::Triple && ask->active == SashSide::Middle, ask->raked(), shutter, ask->depth};
+      names[kind] = detail::sashWayName(*ask, room ? room->name : std::string()) + (shutter ? "・窓シャッター付き" : "");
       same[kind].push_back(&r);
       const double s = sOf(r), away = std::abs(s - from);
       const auto at = best.find(kind);
@@ -1824,6 +1830,30 @@ std::vector<PartialDetail> windows(const Details& d) {
     draw::ViewSpec spec = d.section(gp_Pnt(cut.X(), cut.Y(), row.bottom + row.height / 2), w.in, made->scale);
     made->view.keyPlan = sectionKeyPlan(d.document, spec, "a", level ? std::optional<double>(level->elevation) : std::nullopt);
     out.push_back(std::move(*made));
+  }
+  return out;
+}
+// ---- Lane sashshape3: シャッターまわり: one sheet for the first shutter and one for the first overhead door ----
+std::vector<PartialDetail> shutters(const Details& d) {
+  std::vector<PartialDetail> out;
+  std::set<std::string> seen;
+  for (const OpeningRow& r : openingSchedule(d.document).rows) {
+    if (r.fittingType != "shutter") continue;
+    for (const Wall& w : d.walls) {
+      if (w.object->id != r.host) continue;
+      const json all = json::parse(attr(*w.object, "opening_fittings"), nullptr, false);
+      if (!all.is_object() || !all.contains(r.openingId) || !all.at(r.openingId).is_object() || !Modeler::exteriorWallNormal(d.document, *w.object)) break;
+      if (seen.count(all.at(r.openingId).value("form", std::string("roll")))) break;
+      const double s = gp_Vec(w.a, gp_Pnt(r.center.X(), r.center.Y(), 0)).Dot(w.along);
+      const auto level = d.levelAt(r.bottom);
+      auto made = detail::shutterDetail(detail::DetailContext{d.document, d.parts}, r, *w.object, w.a.Translated(w.along * s), w.in, all.at(r.openingId).dump(), level ? std::optional<double>(level->elevation) : std::nullopt,
+                                        level ? level->name : std::string());
+      if (!made) break;
+      seen.insert(all.at(r.openingId).value("form", std::string("roll")));
+      made->view.keyPlan = sectionKeyPlan(d.document, made->view.spec, "a", level ? std::optional<double>(level->elevation) : std::nullopt);
+      out.push_back(std::move(*made));
+      break;
+    }
   }
   return out;
 }
@@ -2337,6 +2367,7 @@ std::vector<PartialDetail> partialDetails(const Document& document) {
   };
   add(&eave), add(&verge);
   makes.push_back([&d] { return windows(d); });
+  makes.push_back([&d] { return shutters(d); });
   for (auto* make : {&sill, &entrance, &bath, &balcony, &stair, &innerDoor}) add(make);
   auto made = draw::detail::madeTogether(makes);
   for (std::size_t k = 0; k < makes.size(); ++k)

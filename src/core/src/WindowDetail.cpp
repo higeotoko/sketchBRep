@@ -11,6 +11,8 @@
 
 #include "BuildingParts.h"
 #include "DetailSheet.h"
+#include "ShutterShapes.h"
+#include "sbr/FittingExtras.h"
 #include "SectionInk.h"
 #include "ThicknessText.h"
 #include "sbr/OpeningSymbols.h"
@@ -217,8 +219,13 @@ Asked askedOf(const Document& document, const Object& wall, const OpeningRow& ro
   if (const auto all = nlohmann::json::parse(attribute(wall, "opening_fittings"), nullptr, false); all.is_object() && all.contains(row.openingId) && all.at(row.openingId).is_object()) {
     const SashAsk usual = a.ask;
     const auto out = Modeler::exteriorWallNormal(document, wall);
-    a.hingeLow = sashSetOf(a.ask, all.at(row.openingId).dump(), a.outer ? 0 : a.side, a.outer ? 0 : a.headIn, !out || out->Dot(row.normal) > 0);
+    nlohmann::json f = all.at(row.openingId);
+    if (!a.ask.family.empty()) f.erase("frame_depth");
+    const bool outside = !out || out->Dot(row.normal) > 0;
+    a.hingeLow = sashSetOf(a.ask, f.dump(), a.outer ? 0 : a.side, a.outer ? 0 : a.headIn, outside);
     if (!sashFits(a.ask)) a.ask = usual;
+    if (const OpeningShape shape = row.shape(); shape.raked())  // lane sashshape3: the cut through its middle, the head square to its slope
+      a.ask.H -= row.height - shape.topAt(row.width / 2), std::tie(a.ask.rakeLow, a.ask.rakeHigh) = outside ? std::pair{shape.dropRight, shape.dropLeft} : std::pair{shape.dropLeft, shape.dropRight};
   }
   return a;
 }
@@ -274,7 +281,11 @@ static bool entrance(const std::string& room) { return says(room, {"玄関", "�
 std::string sashWayName(const SashAsk& ask, const std::string& room) {
   const bool door = ask.way == SashWay::GlassDoor || ask.way == SashWay::EntranceDoor, even = !(ask.meet > 0) || std::abs(ask.meet - ask.W / 2) < 1.0;
   std::string name = usualWayName(ask.way, ask.toFloor);
-  if (ask.set == SashSet::Halves) name = ask.toFloor ? "片引きの掃き出し窓" : "片引き窓";
+  const bool floor = ask.toFloor;
+  if (ask.set == SashSet::Halves) name = floor ? "片引きの掃き出し窓" : "片引き窓";
+  else if (ask.set == SashSet::Parting) name = floor ? "両引きの掃き出し窓" : "両引き窓";  // lane sashshape3
+  else if (ask.set == SashSet::Triple) name = std::string(ask.active == SashSide::Middle ? "3枚引違い" : "3枚引き") + (floor ? "の掃き出し窓" : "窓");
+  else if (ask.set == SashSet::Pocket) name = floor ? "引込みの掃き出し窓" : "引込み窓";
   else if (ask.set == SashSet::Pair) name = std::string(even ? "両開き" : "親子") + (!door ? "の窓" : ask.way == SashWay::GlassDoor ? "のガラスのドア" : "の玄関ドア");
   else if (ask.set == SashSet::Folding) name = door ? "折れ戸" : "折れ戸の窓";
   else if (ask.inward && !door) name = "開き窓";
@@ -282,6 +293,8 @@ std::string sashWayName(const SashAsk& ask, const std::string& room) {
   if (const auto at = name.find(kEntrance); at != std::string::npos && !room.empty() && !entrance(room)) name.replace(at, kEntrance.size(), "外部のドア");
   if (ask.inward) name += "（内開き）";
   if (ask.transom > 0) name += "・欄間付き";
+  if (ask.raked()) name += "・上の辺が傾く";
+  if (ask.depth > 0) name += "・枠の見込み " + figure(ask.depth);
   return name;
 }
 std::optional<SashAsk> sashAskHere(const Document& document, const Object& wall, const OpeningRow& row, const std::string& room) {
@@ -290,7 +303,10 @@ std::optional<SashAsk> sashAskHere(const Document& document, const Object& wall,
 }
 std::optional<SashWay> sashWayHere(const Document& document, const Object& wall, const OpeningRow& row, const std::string& room) {
   // What the model has there: the drawing is of the same leaf.
-  if (const auto stood = draw::openingSash(document, row.host, row.openingId); stood && (stood.ask->sash.way == SashWay::GlassDoor || stood.ask->sash.way == SashWay::EntranceDoor)) return stood.ask->sash.way;
+  if (row.fittingType == "shutter" || row.fittingType == "hatch") return std::nullopt;  // lane sashshape3: no sash
+  const auto stood = draw::openingSash(document, row.host, row.openingId);
+  if (!stood.why.empty()) return std::nullopt;  // (the 3D has boxes there: no section of it is drawn)
+  if (stood && (stood.ask->sash.way == SashWay::GlassDoor || stood.ask->sash.way == SashWay::EntranceDoor)) return stood.ask->sash.way;
   std::string pivot, opens;
   for (const OpeningSash& s : openingSashes(document, row.host))
     if (s.openingId == row.openingId && !s.stale)
@@ -352,6 +368,34 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   const double foot = row.bottom - (outer ? 0 : footIn);  // the world height of the frame's lower end
   const SashSection up = sashSection(ask, true), level = sashSection(ask, false);
   if (ask.H < 300 || ask.W < 300) return std::nullopt;
+  // Lane sashshape3: the 窓シャッター over it, by the parts the 3D has.
+  std::optional<draw::Shutter> cover;
+  if (const auto all = nlohmann::json::parse(attribute(*p.wall, "opening_fittings"), nullptr, false); all.is_object() && all.contains(row.openingId) && all.at(row.openingId).is_object() && !ask.raked()) {
+    draw::FittingPlace place;
+    place.w = row.width, place.h = row.height, place.exterior = true;
+    place.frameSide = outer ? 0 : asked.side, place.frameHead = outer ? 0 : asked.headIn, place.frameNose = std::max(0.0, up.depth - up.fin - (wall.back - wall.f0));
+    if (const auto of = draw::shutterAskOf(all.at(row.openingId), place); of && of->window) cover = draw::shutterOf(*of);
+  }
+  const double coverOut = cover ? std::max(0.0, cover->caseDeep) : 0.0;  // off the wall's outer face
+  const auto coverPart = [&](Sheet& s, const draw::ShutterPart& q, const std::function<gp_Pnt2d(const gp_Pnt2d&)>& at) {
+    const auto put = [&](const Points& l) {
+      Points to;
+      for (const gp_Pnt2d& x : l) to.push_back(at(x));
+      return to;
+    };
+    std::vector<Points> holes;
+    for (const auto& h : q.holes) holes.push_back(put(h));
+    if (q.role == draw::ShutterRole::Curtain && !holes.empty()) {  // wound: turn over turn
+      double x = 0, y = 0;
+      const Points &o = q.outline, &i = q.holes.front();
+      for (const gp_Pnt2d& v : o) x += v.X() / o.size(), y += v.Y() / o.size();
+      const double r0 = i.front().Distance(gp_Pnt2d(x, y)), r1 = o.front().Distance(gp_Pnt2d(x, y));
+      const gp_Pnt2d c0 = at(gp_Pnt2d(x, y));
+      for (double r = r1; r > r0 + 3; r -= 9.0) s.circle(c0.X(), c0.Y(), r, kThin);
+      return;
+    }
+    filled(s, put(q.outline), holes);
+  };
 
   const auto uOf = [&](const SashSection& s, double d) { return wall.back + s.fin - d; };
   const double trimTo = wall.f1 + kProud;
@@ -491,6 +535,19 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
       }
       s.screw(wall.back - 1.3, e + o * 17, 1, 0, 38, 4.0);
       if (head) s.name(wall.back - 1, e + o * 22, {"サッシの釘打ちフィン・ねじ（四方）"});
+    }
+    if (head && cover) {
+      const double lift = row.bottom - foot, mid = row.width / 2;
+      const auto at = [&](const gp_Pnt2d& q) { return gp_Pnt2d(wall.f0 - q.X(), q.Y() + lift); };
+      for (const draw::ShutterPart& q : cover->parts)
+        if (q.across && q.from < mid && q.to > mid) coverPart(s, q, at);
+      s.line(wall.f0 - cover->curtain - 16, w[1], wall.f0 - cover->curtain - 16, e, kThin);  // the rail past the cut
+      s.name(wall.f0 - cover->caseDeep, e + cover->caseHigh * 0.9, {"窓シャッターの箱（ケース）"});
+      if (cover->coil > 0) {
+        s.name(wall.f0 - cover->coilD - cover->coil * 0.3, cover->coilZ + lift + cover->coil * 0.3, {"巻き取ったシャッターの幕と軸"});
+        s.name(wall.f0 - cover->curtain - 5, e - 8, {"座板（シャッターの下端）"});
+      }
+      s.name(wall.f0 - cover->curtain - 16, e - 60, {"ガイドレール（両側）"});
     }
     if (!head && ask.toFloor) {
       // Down to a floor: what is under it, as the model has it.
@@ -728,11 +785,11 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     for (auto& n : all) (n.at.X() < wall.back + 3 ? left : right).push_back(std::move(n));
     const double most = top + reach - 2 * k;
     sill.pending = std::move(left);
-    sill.column(uOf(up, up.depth) - 22 * k, false, most, 44);
+    sill.column(std::min(uOf(up, up.depth), wall.f0 - coverOut) - 22 * k, false, most, 44);
     sill.pending = std::move(right);
     sill.column(trimTo + 9 * k, true, most, 44);
   }
-  const double inner0 = up.insetLow, inner1 = top - up.insetHigh, du = uOf(up, up.depth);
+  const double inner0 = up.insetLow, inner1 = top - up.insetHigh, du = std::min(uOf(up, up.depth), wall.f0 - coverOut);
   sill.dim(du, inner0, du, inner1, -7 * k, 0, sized(ask.H - up.insetLow - up.insetHigh));
   sill.dim(du, -ask.sunk, du, top, -13 * k, 0, sized(ask.H + ask.sunk));
   // (the wall's two sides from its line)
@@ -778,6 +835,13 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
       if (near < -6 || near > kAside) continue;
       here.push_back(q), face = std::min(face, near);
     }
+    // Lane sashshape3, 引込み: where the leaf goes into the wall: its place behind the board, a thinner post on the room's side of it.
+    const bool pocket = ask.set == SashSet::Pocket && (ask.active == SashSide::High) == (o > 0);
+    const double room0 = pocket ? uOf(level, sashPocket(ask).first) + 8.0 : 0.0;
+    if (pocket) {
+      here.clear(), face = 12.5;
+      if (wall.stud1 - room0 > 25) here.push_back({room0, wall.stud1, o > 0 ? e + face : e - face - 45.0, o > 0 ? e + face + 45.0 : e - face, "戸袋側の間柱（うすい材。要確認）"});
+    }
     if (face > 80) {
       // The model's post is too far for the fin's nails: one beside the frame, as wide as there is room for.
       const double room = here.empty() ? 105.0 : std::clamp(face - 12.5, 30.0, 105.0);
@@ -785,7 +849,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
       here.push_back({wall.stud0, wall.stud1, o > 0 ? e + face : e - face - room, o > 0 ? e + face + room : e - face, room < 104 ? "添え柱" : "柱"});
     }
     face = std::max(face, 0.0);
-    if (filling != MarkOf::None) s.mark(box(std::min(e + o * face, far), wall.stud0, std::max(e + o * face, far), wall.stud1), filling);
+    if (filling != MarkOf::None) s.mark(box(std::min(e + o * face, far), pocket ? room0 : wall.stud0, std::max(e + o * face, far), wall.stud1), filling);
     s.line(e + o * face, wall.stud0, far, wall.stud0, kSeen), s.line(e + o * face, wall.stud1, far, wall.stud1, kSeen);
     bool named = false;
     std::sort(here.begin(), here.end(), [&](const Wood& a, const Wood& b) { return o * a.v0 < o * b.v0; });
@@ -793,8 +857,15 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
       const double x0 = std::max(q.v0, w[0]), x1 = std::min(q.v1, w[2]);
       if (x1 - x0 < 5) continue;
       s.timberEnd(x0, q.u0, x1, q.u1);
-      if (!named && o > 0) s.name((x0 + x1) / 2, (q.u0 + q.u1) / 2 + 16, {q.section == "柱" || q.section == "添え柱" ? q.section : (q.v1 - q.v0 > 60 ? "柱 " : "間柱 ") + q.section});
+      if (!named && o > 0) s.name((x0 + x1) / 2, (q.u0 + q.u1) / 2 + 16, {pocket || q.section == "柱" || q.section == "添え柱" ? q.section : (q.v1 - q.v0 > 60 ? "柱 " : "間柱 ") + q.section});
       named = true;
+    }
+    if (pocket) {
+      if (o < 0 && !here.empty()) s.name(e + o * 35, (room0 + wall.stud1) / 2, {here.front().section});
+      const auto [d0, d1] = sashPocket(ask);
+      for (const double d : {d0, d1}) s.line(e, uOf(level, d), far, uOf(level, d), kSeen, 1);
+      s.line(e + o * 2, room0, far, room0, kThin);
+      s.name(e + o * 130, uOf(level, (d0 + d1) / 2), {"戸が入る所（破線）。この範囲に柱・筋かいは置けない"});
     }
     const double trimBack = e - o * (level.insetHigh - kTrim);
     s.slab(box(trimBack, wall.stud1 - 50, e + o * face, wall.stud1 - 5), kMetal);
@@ -804,8 +875,14 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     if (barrier && o > 0) s.name(e + o * 165, filmAt, {"防湿フィルム"});
     s.path({gp_Pnt2d(e + o * 62, sheetAt + 0.5), gp_Pnt2d(e + o * 33, sheetAt + 0.5), gp_Pnt2d(e + o * 29, wall.back - 3.4), gp_Pnt2d(e + o * 5, wall.back - 3.4)}, false, 0.5);
     s.path({gp_Pnt2d(far, sheetAt), gp_Pnt2d(e + o * 76, sheetAt), gp_Pnt2d(e + o * 66, sheetAt - 5), gp_Pnt2d(e + o * 3, sheetAt - 5)}, false, 0.3);
-    s.screw(e + o * 17, wall.back - 1.3, 0, 1, 38, 4.0);
+    if (!pocket) s.screw(e + o * 17, wall.back - 1.3, 0, 1, 38, 4.0);
     drawSash(s, level, w, [&](const gp_Pnt2d& q) { return gp_Pnt2d(xOf(q.X()), uOf(level, q.Y())); });
+    if (cover) {
+      const double edge = ask.W / 2 - (outer ? 0 : asked.side);  // the opening's left end as seen from outside, at the page's left
+      for (const draw::ShutterPart& q : cover->parts)
+        if (!q.across && (q.outline.front().X() > row.width / 2) == (o > 0)) coverPart(s, q, [&](const gp_Pnt2d& v) { return gp_Pnt2d(v.X() - edge, wall.f0 - v.Y()); });
+      if (o > 0) s.name(e + 20, wall.f0 - cover->curtain - 15, {"シャッターのガイドレール"});
+    }
     if (hasIrons) {
       // The usual ironmongery: the grips and the lock at the free side, the hinge at the other.
       const SashLeafPlace& leaf = o > 0 ? places.front() : places.back();
@@ -839,6 +916,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     const std::size_t half = joints.size() / 2;
     joints = ask.active == SashSide::Middle ? std::vector<double>{joints[half], joints[0]} : std::vector<double>{ask.active == SashSide::Low ? joints.front() : joints.back()};
   }
+  if (ask.set == SashSet::Parting || ask.set == SashSet::Triple) joints = {joints[1], joints[0]};  // lane sashshape3: the other end's is the same turned over, or its like
   const bool meets = !joints.empty();
   const double each = joints.size() > 1 ? 62.0 : ask.way == SashWay::Sliding ? 80.0 : ask.way == SashWay::Casement ? 90.0 : 115.0, brk = 4 * k;
   const double middle = meets ? joints.size() * each + (joints.size() - 1) * brk / 2 : 0.0;
@@ -856,6 +934,8 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     if (!ask.toFloor) s.line(w[0], trimTo, w[2], trimTo, kThin);
     for (const double x : {w[0], w[2]}) s.breaks(x, uOf(level, level.depth) - 4, x, trimTo + 6);
     if (ask.set == SashSet::Halves) s.name(x0 - 8, uOf(level, 35), {std::string("召合せの框（室内から見て") + (ask.active == SashSide::Low ? "左" : "右") + "の障子が動き、もう片方は FIX）"});
+    else if (ask.set == SashSet::Parting) s.name(x0 - 8, uOf(level, n == 0 ? 25 : 35), {n == 0 ? "突合せの框（中の 2 枚が左右へ動く）" : "召合せの框（両端の FIX の手前を通る）"});
+    else if (ask.set == SashSet::Triple) s.name(x0 - 8, uOf(level, 35), {n > 0 ? "中と端の障子の召合せ" : ask.active == SashSide::Middle ? "召合せの框（室内から見て右の障子が一番手前）" : std::string("召合せの框（室内から見て") + (ask.active == SashSide::Low ? "右" : "左") + "の端が FIX、手前の 2 枚が動く）"});
     else if (ask.way == SashWay::Sliding) s.name(x0 - 8, uOf(level, 35), {"召合せの框（室内から見て右の障子が手前）"});
     else {
       bool free = false;
@@ -891,9 +971,9 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     plan.pending = std::move(over);
     rowNames(plan, trimTo + 7 * k, true);
     plan.pending = std::move(under);
-    rowNames(plan, std::min(wall.f0, uOf(level, level.depth)) - (17 + clear) * k, false);
+    rowNames(plan, std::min(wall.f0 - (cover ? cover->curtain + 16 : 0.0), uOf(level, level.depth)) - (17 + clear) * k, false);
   }
-  const double half = ask.W / 2 - by, low = uOf(level, level.depth);
+  const double half = ask.W / 2 - by, low = std::min(uOf(level, level.depth), wall.f0 - (cover ? cover->curtain + 16 : 0.0));
   plan.dim(-half + level.insetHigh, low, half - level.insetLow, low, 0, -(6 + clear) * k, sized(ask.W - level.insetLow - level.insetHigh));
   plan.dim(-half, low, half, low, 0, -(12 + clear) * k, sized(ask.W));
   const auto box0 = plan.extent();
@@ -911,7 +991,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     for (int n = 1; n < 40 && taken(y); ++n) y = v + (n % 2 ? 1 : -1) * ((n + 1) / 2) * 1.5 * k;
     sill.words(u, y, words, 3.0, align);
   };
-  side(uOf(up, up.depth) - 22 * k, halfway + 2 * k, "室外", 2);
+  side(du - 22 * k, halfway + 2 * k, "室外", 2);
   side(trimTo + 9 * k, halfway, "室内", 0);
   const auto e0 = sill.extent(), e1 = plan.extent();
   // Beside the upright section the level one; under it which window it is, and those that have the same section.
@@ -949,7 +1029,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     }
     const double x = std::max(fw, 30.0 * k) + 20 * k;
     double y = std::max(fh, 30.0 * k);
-    which.words(x, y, std::string("この断面で作る") + sashWayName(ask, p.room) + "（呼び寸法）", 3.0), y -= 2.5 * k;
+    which.words(x, y, std::string("この断面で作る") + sashWayName(ask, p.room) + (cover ? "・窓シャッター付き" : "") + "（呼び寸法）", 3.0), y -= 2.5 * k;
     which.line(x, y, x + 74 * k, y, kThin, 0, Pen::Text), y -= 3.5 * k;
     const int columns = marks.size() > 9 ? 2 : 1;
     int n = 0;
@@ -980,6 +1060,10 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   if (!deckNote.empty()) notes.push_back(deckNote);
   notes.push_back(std::string("標準の納まりで描いた所：") + (up.maker || level.maker ? "" : "サッシの断面（半外付、複層ガラス）、") +
                   (barrier ? "防湿フィルム、" : "") + "額縁、防水シートとテープの重ね、シーリング、胴縁の割付" + (hasIrons ? ask.set == SashSet::Folding ? "、引手・丁番・上下のレールの位置" : "、取っ手・錠・丁番の位置" : "") + (ask.set == SashSet::Pair ? "、召合せの定規縁と水密材" : "") + (bar ? "、無目" : "") + (ask.way == SashWay::EntranceDoor ? "、扉の中身" : "") + (deck ? "、バルコニーの床の下地と軒天" : "") + "。シートとテープは見えるように離して描いた。変える時は、サッシは開口の「サッシ...」、壁の層は壁の種類で。");
+  if (ask.set == SashSet::Pocket) notes.push_back("要確認：引込み戸が入る側の壁は、戸の幅だけ、外側の面材（厚さ 12.5 まで）のすぐ内側を空ける。この範囲の柱・間柱・筋かい・断熱材・電気の配線と、戸を引き出す手掛けは、製品の納まり図と構造の検討で決める。耐力壁には数えない。");
+  if (ask.raked()) notes.push_back("上の辺が傾いた窓：縦断面は幅の中央の高さで、上枠は傾きに直角に切った形。上枠と縦枠は、隅で二等分の線で合わせる（標準の形。製品があるかは要確認）。まぐさは水平に描いている。");
+  if (ask.depth > 0) notes.push_back("枠の見込みは入れた寸法 " + figure(ask.depth) + " で、室内側へ増減した標準の形。");
+  if (cover) notes.push_back("窓シャッターの箱・巻き取り・レール・座板は標準の形。箱の寸法が未入力の時は、巻いた幕が入る大きさで描く（製品の寸法ではない）。");
   if (up.maker) notes.push_back("サッシの断面は、選んだ製品（" + product + "）の図 " + up.source + (level.maker ? "・" + level.source : std::string()) + " の形。");
   if (moved)
     notes.push_back("要確認：" + (lintelBy > 0.5 ? "まぐさはモデルの位置より " + figure(std::round(lintelBy)) + " 上" : std::string()) + (lintelBy > 0.5 && sillBy > 0.5 ? "、" : "") +

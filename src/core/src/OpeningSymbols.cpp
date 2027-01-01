@@ -354,7 +354,10 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
         const Handle(Geom_TrimmedCurve) arc = GC_MakeArcOfCircle(open, hinge.Translated(mid * radius), close).Value();
         out.push_back(BRepBuilderAPI_MakeEdge(arc).Edge());
       };
-      if (extraSymbols(*it, fittingPlace(d, host, o, options.z), out)) continue;  // lane fittings1
+      FittingPlace extra = fittingPlace(d, host, o, options.z);
+      if (type == "sliding_pocket" && extra.exterior)  // lane sashshape3
+        if (const SashAsked sash = openingSash(d, host.id, o.id)) extra.pocketAt = sash.ask->wallFace - (doc::sashPocket(sash.ask->sash).first + doc::sashPocket(sash.ask->sash).second) / 2;
+      if (extraSymbols(*it, extra, out)) continue;  // lane fittings1
       if (type == "window" || type == "projected") {
         out.push_back(line(at(-w / 2, t / 2 - kGlass), at(w / 2, t / 2 - kGlass)));
         out.push_back(line(at(-w / 2, t / 2 + kGlass), at(w / 2, t / 2 + kGlass)));
@@ -415,6 +418,15 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
         const double half = std::max(0.6 * options.paper, kTrack + kLeaf / 2 + 0.3 * options.paper);
         out.push_back(line(at(0, t / 2 - half), at(0, t / 2 + half)));
       } else if (type == "sliding_bi") {
+        if (doc::Modeler::exteriorWallNormal(d, host)) {  // lane sashshape3: as the 3D has it: the two in the middle before the fixed ones
+          const double in = fittingPlace(d, host, o, options.z).outside ? 1.0 : -1.0;
+          for (const double side : {-1.0, 1.0}) {
+            box(std::min(0.0, side * (w / 4 + kOverlap)), std::max(0.0, side * (w / 4 + kOverlap)), t / 2 + in * kTrack, kLeaf);
+            for (const double glass : {-0.5, 0.5}) out.push_back(line(at(side * w / 4, t / 2 - in * kTrack + glass * kGlass), at(side * w / 2, t / 2 - in * kTrack + glass * kGlass)));
+            arrow(side * w / 8, t / 2 + in * kTrack, side);
+          }
+          continue;
+        }
         box(-w / 2 - kOverlap, 0, t / 2, kLeaf);
         box(0, w / 2 + kOverlap, t / 2, kLeaf);
         arrow(-w / 4, t / 2, -1);
@@ -459,15 +471,22 @@ double cladding(const doc::Object& wall, double thick) {
 }
 
 // What is asked for it; nothing: not one the section tells.
-std::optional<doc::SashSolidsAsk> sashAskOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const json& f, const FittingPlace& p, const doc::OpeningSash* chosen, bool door, bool bay) {
+std::optional<doc::SashSolidsAsk> sashAskOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const json& f, const FittingPlace& p, const doc::OpeningSash* chosen, bool door, bool bay, std::string* why = nullptr) {
+  const auto no = [&](const char* words) -> std::optional<doc::SashSolidsAsk> {  // lane sashshape3: why it stays as the boxes below
+    if (why) *why = words;
+    return std::nullopt;
+  };
   const std::string type = f.value("type", std::string());
   const bool hung = type.rfind("swing", 0) == 0 || type == "folding";
-  if (type != "window" && type != "projected" && type != "sliding_double" && type != "sliding_single" && !hung) return std::nullopt;
+  if (type != "window" && type != "projected" && type != "sliding_double" && type != "sliding_single" && type != "sliding_bi" && type != "sliding_triple" && type != "sliding_pocket" && !hung) return std::nullopt;
   const doc::SashFamily* family = nullptr;
   const doc::SashProduct* product = chosen && !chosen->stale && !chosen->interior ? doc::sashProduct(chosen->choice.product, &family) : nullptr;
   const bool four = product && product->panels == 4 && type == "sliding_double";
-  if (product && product->panels > 2 && !four) return std::nullopt;
-  if (!product && f.value("frame_depth", 0.0) > 0) return std::nullopt;  // a frame of its own depth: not the usual section
+  if (product && product->panels > 2 && !four && !(product->panels == 3 && type == "sliding_triple") && !(product->panels == 4 && type == "sliding_bi")) return std::nullopt;
+  if (product && o.shape().raked()) return no("上の辺が傾いた開口に製品を選んでいて、枠の形は製品で決まる");
+  if (!product && f.value("frame_depth", 0.0) > 0)
+    for (const char* key : {"threshold_width", "threshold_height", "casing_width", "casing_thickness", "undercut"})
+      if (f.contains(key) && f.at(key).is_number() && f.at(key).get<double>() > 0) return no("枠の見込みと一緒に敷居・ケーシング・戸の下のすき間の寸法が入っていて、標準のサッシ枠ではない");
   const auto says = [&](const char* w) { return product && ((product->product + product->label + (family ? family->series + family->kind : std::string())).find(w) != std::string::npos); };
   const std::string named = f.contains("type_name") && f.at("type_name").is_string() ? f.at("type_name").get<std::string>() : std::string();
   const bool glazed = says("勝手口") || says("テラスドア") || named.find("ガラス") != std::string::npos || named.find("勝手口") != std::string::npos;
@@ -475,6 +494,8 @@ std::optional<doc::SashSolidsAsk> sashAskOf(const doc::Object& wall, const doc::
   ask.sash.way = doc::sashWayOf(type, f.value("pivot", std::string("vertical")), product ? product->openingWay : std::string(), door && hung, glazed);
   ask.sash.toFloor = o.sill < 1.0;
   ask.sash.W = o.width, ask.sash.H = o.height;
+  if (const doc::OpeningShape shape = o.shape(); shape.raked())  // (its left and right from the face it was cut from)
+    std::tie(ask.sash.rakeLow, ask.sash.rakeHigh) = p.outside ? std::pair{shape.dropRight, shape.dropLeft} : std::pair{shape.dropLeft, shape.dropRight};
   ask.panels = four ? 4 : 2;
   if (product) {
     ask.sash.family = family ? family->id : std::string(), ask.sash.frame = chosen->choice.frame, ask.sash.use = product->use;
@@ -487,15 +508,17 @@ std::optional<doc::SashSolidsAsk> sashAskOf(const doc::Object& wall, const doc::
   }
   const double fin = bay ? std::min(34.0, o.depth / 4) : cladding(wall, o.depth);  // from the wall's outside face
   constexpr double kReveal = 10.0;
-  const double room = o.depth - fin - kSashFin;    // from the wall's room face to the frame's
-  ask.wallFace = kSashFin + fin;
+  ask.hingeLeft = doc::sashSetOf(ask.sash, product ? [&] { json g = f; g.erase("frame_depth"); return g; }().dump() : f.dump(), ask.holeSide, ask.holeHead, p.outside);
+  const double finAt = doc::sashFin(ask.sash);      // (lane sashshape3: a frame deeper than the usual one is so towards the room)
+  const double room = o.depth - fin - finAt;        // from the wall's room face to the frame's
+  if (finAt > kSashFin + 0.5 && room < -0.5) return no(f.value("frame_depth", 0.0) > 0 ? "入れた枠の見込みが、この壁の厚さに納まらない" : "障子 3 枚分の溝のある枠が、この壁の厚さに納まらない");
+  ask.wallFace = finAt + fin;
   ask.trimInto = room > 5.0 ? room + f.value("reveal", kReveal) : 0.0;
   ask.trimThick = std::clamp(f.value("frame", 25.0), 10.0, 30.0);
   // The grip of a door: at the height given, else the usual one over the floor inside.
   const double given = std::atof(f.value("handle_height", std::string()).c_str());
   ask.grip = given > 0 ? given : 950.0 - std::min(0.0, o.sill);
-  ask.hingeLeft = doc::sashSetOf(ask.sash, f.dump(), ask.holeSide, ask.holeHead, p.outside);
-  if (!doc::sashFits(ask.sash)) return std::nullopt;
+  if (const std::string words = doc::sashWhyNot(ask.sash); !words.empty()) return no(words.c_str());
   return ask;
 }
 // The sash of one opening of an outer wall as solids; false: not one the section tells (the boxes below draw it).
@@ -505,7 +528,7 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
   if (!asked) return false;
   doc::SashSolidsAsk& ask = *asked;
   sashFor(use, ask);
-  const double fin = ask.wallFace - kSashFin, room = o.depth - fin - kSashFin;
+  const double room = o.depth - ask.wallFace;
   // The frame's room face, its left end as seen from the room, its foot.
   const gp_Vec outward = p.outside ? p.n : -p.n, right = outward.Crossed(gp_Vec(0, 0, 1));
   const double foot = o.bottom - ask.holeFoot;
@@ -525,7 +548,7 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
       ask.holeSide = ask.holeHead = ask.holeFoot = 0, ask.wallMeetsTrim = true;
     }
   }
-  const double depth = p.outside ? fin + kSashFin : room;  // of the frame's room face from the face the opening was cut from
+  const double depth = p.outside ? ask.wallFace : room;  // of the frame's room face from the face the opening was cut from
   gp_Pnt at = p.face.Translated(-p.n * depth - right * (ask.sash.W / 2));
   at.SetZ(foot);
   return putSash(ask, at, right, wall.id, o.id, out);
@@ -534,6 +557,7 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
 
 SashAsked openingSash(const doc::Document& d, const doc::ObjectId& id, const std::string& openingId) {
   SashAsked out;
+  std::string told;
   const doc::Object* host = d.find(id);
   if (!host || !host->attributes.count("opening_fittings") || !doc::Modeler::exteriorWallNormal(d, *host)) return out;
   const json fittings = json::parse(host->attributes.at("opening_fittings"), nullptr, false);
@@ -542,15 +566,16 @@ SashAsked openingSash(const doc::Document& d, const doc::ObjectId& id, const std
   const auto list = doc::Modeler::openingsIn(d, id);
   if (!list) return out;
   for (auto o : *list) {
-    if (o.id != openingId || o.shape().raked() || std::abs(o.normal.Z()) > 1e-6 || o.depth <= 0) continue;
+    if (o.id != openingId || std::abs(o.normal.Z()) > 1e-6 || o.depth <= 0) continue;
     const gp_Pnt uncut = o.center;
     if (!doc::bayWindowFronts(d).adjust(id, o) || uncut.Distance(o.center) > 1e-6) return out;
     std::vector<doc::OpeningSash> chosen;
     if (host->attributes.count("opening_sash")) chosen = doc::openingSashes(d, id);
     const auto its = std::find_if(chosen.begin(), chosen.end(), [&](const doc::OpeningSash& s) { return s.openingId == openingId; });
     const FittingPlace place = fittingPlace(d, *host, o);
-    if (const auto ask = sashAskOf(*host, o, f, place, its == chosen.end() ? nullptr : &*its, doorFitting(f.value("type", std::string("none")), o.sill), false))
+    if (const auto ask = sashAskOf(*host, o, f, place, its == chosen.end() ? nullptr : &*its, doorFitting(f.value("type", std::string("none")), o.sill), false, &told))
       out.ask = std::make_shared<const doc::SashSolidsAsk>(*ask), out.fromRoom = !place.outside;
+    else out.why = told;
   }
   return out;
 }
@@ -679,7 +704,13 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       auto add = [&](const TopoDS_Shape& shape, const char* part) {
         if (!shape.IsNull()) out.push_back({shape, part, host.id, o.id});
       };
-      const FittingPlace place = fittingPlace(d, host, o);  // lane fittings1
+      FittingPlace place = fittingPlace(d, host, o);  // lane fittings1
+      place.plain = use == FittingUse::MiddleDrawing || use == FittingUse::SmallDrawing;
+      if (outerWall && it->value("cover", std::string()) == "shutter") {  // lane sashshape3: clear of the sash's frame
+        const auto its = std::find_if(chosen.begin(), chosen.end(), [&](const doc::OpeningSash& s) { return s.openingId == o.id; });
+        if (const auto ask = sashAskOf(host, o, *it, place, its == chosen.end() ? nullptr : &*its, door, inBay))
+          place.frameSide = ask->holeSide, place.frameHead = ask->holeHead, place.frameNose = std::max(0.0, doc::sashSection(ask->sash, true).depth - ask->wallFace);
+      }
       extraOutside(*it, place, add);
       // Lane frameinputs (例題I 抜-5): the elevation mark of a すべり出し窓, lines from the free side's corners to the
       // middle of the side it hangs on, just outside its glass: thin fins seen edge-on in the elevation.
@@ -706,7 +737,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           fin(-hinge, zi1, hinge, (zi0 + zi1) / 2);
         }
       };
-      if (outerWall && !o.shape().raked()) {  // lane sashmodel1
+      if (outerWall) {  // lane sashmodel1
         const auto its = std::find_if(chosen.begin(), chosen.end(), [&](const doc::OpeningSash& s) { return s.openingId == o.id; });
         const std::size_t before = wider.size();
         const bool made = sashOf(host, o, *it, place, its == chosen.end() ? nullptr : &*its, use, door, inBay, shown.IsNull() || inBay ? nullptr : &shown,
@@ -717,7 +748,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           (*holes)[host.id] = wider;
         }
         if (made) {
-          if (type == "projected") opensAs(w - 100.0, z0 + 60.0, z0 + h - 50.0, place.outside ? cladding(host, t) + 52.0 - 97.0 : t - cladding(host, t) - 52.0 + 97.0);
+          if (type == "projected") opensAs(w - 100.0, z0 + 60.0, z0 + h - 50.0, place.outside ? cladding(host, t) - 45.0 : t - cladding(host, t) + 45.0);
           continue;
         }
       }
