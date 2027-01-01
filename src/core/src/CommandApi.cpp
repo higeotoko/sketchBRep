@@ -568,8 +568,8 @@ json stairJson(const doc::StairInfo& r) {
     else if (c.item == "riser")
       why.push_back("蹴上が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm を超えます。risers を増やします");
     else if (c.item == "width")
-      why.push_back("幅が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm に足りません" +
-                    (r.clearWidth < r.spec.width - 0.5 ? "（段の幅 " + mm(r.spec.width) + " mm から、幅の内の側板と、10 cm を超えて出る手すり・親柱と、外の面を柱にそろえた土台・胴差・桁・通し柱に当たって欠いた分を引いた値）" : std::string()));
+      why.push_back("幅が " + doc::stairTenth(c.value) + " mm で、" + mm(c.limit) + " mm に足りません" +
+                    (r.clearWidth < r.spec.width - 0.05 ? "（段の幅 " + mm(r.spec.width) + " mm から、幅の内の側板と、10 cm を超えて出る手すり・親柱と、外の面を柱にそろえた土台・胴差・桁・通し柱に当たって欠いた分を引いた値）" : std::string()));
     else
       why.push_back(c.item + "：" + mm(c.value) + "（限度 " + mm(c.limit) + "）");
   }

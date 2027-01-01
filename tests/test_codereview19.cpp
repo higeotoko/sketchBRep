@@ -340,3 +340,19 @@ TEST(CodeReview19, AStairMovedWithItsGroupIsCutWhereItStands) {
   EXPECT_NEAR(h.stair().at("clear_width").get<double>(), cut, 0.01);
   EXPECT_LT(h.intoStair(), 1);
 }
+
+// 749.5 is under the law's 750: never written as 750 (the check said NG beside 「有効幅 750 mm」).
+TEST(CodeReview19, AWidthJustUnderTheLawsIsNotRoundedUpToIt) {
+  House h;
+  h.ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}}}, {"preview", false}, {"expected_revision", h.m.history().revision()}});
+  const double fl1 = h.level("1FL"), fl2 = h.level("2FL"), y = 62 + 377.5;
+  h.ok("create_stair", {{"path", {{1000, y}, {4600, y}}}, {"base", fl1}, {"rise", fl2 - fl1}, {"width", 755}});
+  h.outer("column_face");
+  const json info = h.stair();
+  EXPECT_NEAR(info.at("clear_width").get<double>(), 749.5, 0.01);
+  EXPECT_FALSE(has(info.dump(), "幅が 750 mm")) << info.dump();
+  std::string notes;
+  for (const auto& n : planSheetNotes(h.m.document(), fl1)) notes += n + "\n";
+  EXPECT_TRUE(has(notes, "有効幅 749.5 mm")) << notes;
+  EXPECT_FALSE(has(notes, "有効幅 750 mm")) << notes;
+}
