@@ -543,6 +543,8 @@ std::optional<SashSection> makers(const SashAsk& ask, bool upright) {
       if (made.side == SashSide::High) std::reverse(l.begin(), l.end());
       return l;
     };
+    // base520: what stands in the room clear of the frame (a door closer, a handle) is no part of the section: it is put on or not.
+    if (made.role == SashRole::Other && std::all_of(outline->begin(), outline->end(), [](const gp_Pnt2d& q) { return q.Y() < 0.5; })) continue;
     made.outline = put(*outline);
     if (p.contains("holes"))
       for (const json& h : p.at("holes"))

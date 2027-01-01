@@ -149,6 +149,17 @@ void drawSash(Sheet& s, const SashSection& section, const Window& w, At at) {
     }
   }
 }
+// base520: how far into the opening the drawing of a maker's section goes at that end: past its deepest piece (a door's top rail may be
+// 150 high), which is drawn whole or not at all. The panes and the flush leaves run on, so they ask for nothing.
+double intoFor(const SashSection& section, SashSide side, double usual) {
+  if (!section.maker) return usual;
+  double deep = 0;
+  for (const SashProfile& p : section.profiles) {
+    if (p.side != side || p.outline.size() == 4 || p.role == SashRole::Glass || p.role == SashRole::Spacer || p.role == SashRole::Other) continue;
+    for (const gp_Pnt2d& q : p.outline) deep = std::max(deep, side == SashSide::Low ? q.X() : section.span - q.X());
+  }
+  return std::max(usual, std::min(deep + 25.0, 240.0));
+}
 // How far the frame reaches at the depth `d`, from its end into the opening: where the sealing meets it.
 double frameAt(const SashSection& section, SashSide side, double d) {
   double best = 1e300;
@@ -414,7 +425,8 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     Sheet s;
     s.k = k;
     const double e = head ? ask.H : 0, o = head ? 1 : -1;  // the frame's end, the way out of the opening
-    const Window w{-400, head ? e - into : -reach, 400, head ? e + reach : into};
+    const double inside = intoFor(up, head ? SashSide::High : SashSide::Low, into);
+    const Window w{-400, head ? e - inside : -reach, 400, head ? e + reach : inside};
     const double far = e + o * reach;
     // The lintel or the sill: the model's own, where the frame has room; else moved there and told.
     Wood wood{wall.stud0, wall.stud1, 0, wall.stud1 - wall.stud0, ""};
@@ -668,25 +680,26 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
     } else {
       nameOf(SashRole::Frame, SashMaterial::Unknown, up.maker || row.kind == "door" ? "サッシの下枠" : "サッシの下枠（外の面に水抜き穴）", -1, -1, 0);
       if (ask.way == SashWay::EntranceDoor) {
-        s.name(uOf(up, leaf1) + 0.5, into - 20, {"扉の表と裏の鋼板"});
-        s.name(uOf(up, (leaf0 + leaf1) / 2), into - 44, {"扉の芯（断熱材）"});
+        s.name(uOf(up, leaf1) + 0.5, inside - 20, {"扉の表と裏の鋼板"});
+        s.name(uOf(up, (leaf0 + leaf1) / 2), inside - 44, {"扉の芯（断熱材）"});
       }
       nameOf(SashRole::Leaf, SashMaterial::Unknown, ask.way == SashWay::EntranceDoor ? "" : row.kind == "door" && ask.way != SashWay::Sliding ? "扉の下框" : "障子の下框", ask.way == SashWay::Sliding || ask.way == SashWay::Hung ? 1 : 0, 1, 0.2);
       for (const SashProfile& q : up.profiles)
         if (q.role == SashRole::Glass && q.leaf != kSashLight) {
-          s.name(uOf(up, q.outline.front().Y()) - 1, into - 22, {"ガラス" + (glass.empty() ? "（複層）" : " " + glass)});
+          s.name(uOf(up, q.outline.front().Y()) - 1, inside - 22, {"ガラス" + (glass.empty() ? "（複層）" : " " + glass)});
           break;
         }
     }
     s.pending.erase(std::remove_if(s.pending.begin(), s.pending.end(), [](const auto& n) { return n.lines.front().empty(); }), s.pending.end());
     if (head || !ask.toFloor) s.breaks(wall.f0 - 6, far, wall.f1 + 6, far);
-    s.breaks(uOf(up, up.depth) - 4, head ? e - into : into, trimTo + 6, head ? e - into : into);
-    s.line(0, far, 0, head ? e - into : into, 0, 0, Pen::Grid);
+    s.breaks(uOf(up, up.depth) - 4, head ? e - inside : inside, trimTo + 6, head ? e - inside : inside);
+    s.line(0, far, 0, head ? e - inside : inside, 0, 0, Pen::Grid);
     return s;
   };
   Sheet head = piece(true), sill = piece(false);
   const double gap = 4 * k;
-  double down = -(ask.H - 2 * into) + gap;  // the head brought down to the sill
+  const double intoSill = intoFor(up, SashSide::Low, into), intoHead = intoFor(up, SashSide::High, into);
+  double down = -(ask.H - intoSill - intoHead) + gap;  // the head brought down to the sill
   if (bar) {  // lane sashshape2: between them the 無目, with the head of the leaves under it and the foot of the light over it
     constexpr double kBeside = 85.0;
     Sheet s;
@@ -702,7 +715,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
         s.name(uOf(up, q.outline.front().Y()) - 1, w[3] - 14, {"欄間のガラス（FIX）"});
         break;
       }
-    s.move(0, into + gap - w[1]);
+    s.move(0, intoSill + gap - w[1]);
     down += w[3] - w[1] + gap;
     sill.append(std::move(s));
   }
@@ -887,7 +900,7 @@ std::optional<PartialDetail> windowDetail(const DetailContext& c, const WindowPl
   plan.title(0, box0[1] - 8 * k, "横断面（両側の縦枠" + std::string(meets ? (ask.set == SashSet::Folding ? "と扉の継ぎ目" : "と召合せ") : "") + "。下が外）");
 
   // Which side is which; clear of the names of a 無目.
-  const double halfway = bar ? into + gap / 2 : (inner0 + inner1) / 2;
+  const double halfway = bar ? intoSill + gap / 2 : (inner0 + inner1) / 2;
   const auto side = [&](double u, double v, const char* words, int align) {  // where no other name is
     const auto taken = [&](double y) {
       return std::any_of(sill.view.items.begin(), sill.view.items.end(), [&](const Item& i) {

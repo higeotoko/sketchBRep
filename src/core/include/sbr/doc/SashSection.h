@@ -71,6 +71,8 @@ struct SashAsk {
 };
 
 // The section of what is asked; the maker's when there is one, else the standard one. `makers` false: always the standard one.
+// base520: `makers` only for the 1:5 detail. The model keeps to the standard shape: with the makers' walls of 1.3 mm example H took 15 s
+// instead of 6 to be made, and nothing of it is seen in the model or at 1:50.
 SashSection sashSection(const SashAsk& ask, bool upright, bool makers = true);
 // Lane sashshape2. The leaf's number of the fixed light over a 無目.
 constexpr int kSashLight = 8;

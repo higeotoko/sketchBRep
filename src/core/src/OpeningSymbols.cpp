@@ -514,7 +514,7 @@ bool sashOf(const doc::Object& wall, const doc::Modeler::OpeningInfo& o, const j
     hole.foot = gp_Pnt(p.face.X(), p.face.Y(), o.bottom), hole.along = p.u;
     hole.w = o.width, hole.h = o.height, hole.side = ask.holeSide, hole.head = ask.holeHead, hole.below = ask.holeFoot;
     if (ask.trimInto > 1.0) {  // no edge of the wall is seen beside the 額縁
-      const doc::SashSection across = doc::sashSection(ask.sash, false), up = doc::sashSection(ask.sash, true);
+      const doc::SashSection across = doc::sashSection(ask.sash, false, false), up = doc::sashSection(ask.sash, true, false);
       hole.room = -outward, hole.middle = (p.outside ? 0.5 : -0.5) * o.depth;
       hole.roomSide = ask.holeSide - std::min(across.insetLow, across.insetHigh) + ask.trimThick;
       hole.roomHead = ask.holeHead - up.insetHigh + ask.trimThick;
