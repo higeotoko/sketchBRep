@@ -341,6 +341,35 @@ TEST(CodeReview19, AStairMovedWithItsGroupIsCutWhereItStands) {
   EXPECT_LT(h.intoStair(), 1);
 }
 
+// The width written on the sheets of a stair so cut: the plan's note, the part detail's table and notes, the check.
+TEST(CodeReview19, TheStairsWidthIsTheSameOnEverySheet) {
+  House h;
+  h.ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}}}, {"preview", false}, {"expected_revision", h.m.history().revision()}});
+  const double fl1 = h.level("1FL"), fl2 = h.level("2FL"), y = 62 + 376;
+  h.ok("create_wall", {{"points", {{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}}}, {"type", "exterior_siding"}, {"height", fl2 - fl1}, {"base", fl1}});
+  h.ok("create_stair", {{"path", {{1000, y}, {4600, y}}}, {"base", fl1}, {"rise", fl2 - fl1}, {"width", 752}, {"handrail", "right"}});
+  h.outer("column_face");
+  const double clear = h.stair().at("clear_width");
+  EXPECT_LT(clear, 750);
+  std::string notes;
+  for (const auto& n : planSheetNotes(h.m.document(), fl1)) notes += n + "\n";
+  EXPECT_TRUE(has(notes, "有効幅 746.5 mm")) << notes;
+  for (const auto& p : partialDetails(h.m.document())) {
+    if (!has(p.name, "階段")) continue;
+    std::string all = p.name + "\n";
+    for (const auto& r : p.table.rows) {
+      for (const auto& c : r) all += c + "|";
+      all += "\n";
+    }
+    for (const auto& n : p.view.calculationNotes) all += n + "\n";
+    for (const auto& i : p.view.items)
+      if (i.kind == draw::Item::Kind::Text && has(i.text, "幅")) all += i.text + "\n";
+    for (const auto& d : p.view.dimensions)
+      if (has(d.text, "幅")) all += d.text + "\n";
+    if (has(all, "階段の幅 752") || has(all, "　幅 752")) EXPECT_TRUE(has(all, "746.5")) << all;
+  }
+}
+
 // 749.5 is under the law's 750: never written as 750 (the check said NG beside 「有効幅 750 mm」).
 TEST(CodeReview19, AWidthJustUnderTheLawsIsNotRoundedUpToIt) {
   House h;

@@ -634,7 +634,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
     if (!cutRun.empty() && (!p.sideKnown || sideOn(stair->stringer, false))) s.name((p.cut ? half - p.side : innerOf(false)) + p.side * (newelRight ? 0.88 : 0.5), cutRun.front().lo + 60, fixedLeft ? std::vector<std::string>{p.cut ? "ささら桁" : "側板"} : std::vector<std::string>{std::string(p.cut ? "ささら桁" : "側板") + "の留め方", sideFixing(walled(false))});
     nameMembers(c, *x, gp_Pnt2d(half, 0), {"stud", "column", "through_column"});
     s.column(wc[2] + 11.0 * kMm, true, wc[3] - 20);
-    s.dim(-half, wc[1], half, wc[1], 0, -7.0 * kMm, "階段の幅 " + figure(f.width));
+    s.dim(-half, wc[1], half, wc[1], 0, -7.0 * kMm, "階段の幅 " + figure(f.width) + (made->clearWidth < f.width - 0.05 ? "（有効な幅 " + stairTenth(made->clearWidth) + "）" : std::string()));
     const bool within = p.sideKnown && (boardInside(*stair, true) || boardInside(*stair, false));
     if (!p.cut && ((!p.sideKnown && p.sideGiven) || within)) s.dim(-innerOf(true), 0, innerOf(false), 0, 0, 7.0 * kMm, (within && !(boardInside(*stair, true) && boardInside(*stair, false)) ? "側板から先の幅 " : "側板の内々 ") + figure(innerOf(true) + innerOf(false)));
     if (rail) s.dim(0, 0, 0, stair->handrailHeight + over + f.nosing * f.r / f.g, 0, 0, "段鼻の線から " + figure(stair->handrailHeight) + "（ここは段の途中）");
