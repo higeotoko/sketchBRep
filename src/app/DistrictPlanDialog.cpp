@@ -316,6 +316,13 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
     aName->setEnabled(aIn);
     aConsulted->setEnabled(aIn);
     aSource->setEnabled(aStatus->currentData().toString() != QLatin1String("unchecked"));
+    // Lane blankwalk5: 「区域外」 left some forty grey fields to look through: only those the answer asks for are shown.
+    itemsGroup->setVisible(inside);
+    const bool within = any && status->currentData().toString() != QLatin1String("outside");
+    for (QWidget* w : std::initializer_list<QWidget*>{name, subarea, ordinance}) areaForm->setRowVisible(w, within);
+    for (QWidget* w : std::initializer_list<QWidget*>{srcTitle, srcVersion, srcUrl, srcDate, srcNote}) areaForm->setRowVisible(w, any);
+    for (QWidget* w : std::initializer_list<QWidget*>{aName, aConsulted}) agreementForm->setRowVisible(w, aIn);
+    agreementForm->setRowVisible(aSource, aSource->isEnabled());
   };
   const auto load = [&] {
     const json all = json::parse(doc::districtPlanJson(modeler_.document()));

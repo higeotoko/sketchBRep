@@ -95,6 +95,12 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
     left->setObjectName(QStringLiteral("envelopeRowMissing"));
     left->setWordWrap(true);
     form->addRow(tr("この行"), left);
+    if (missing.contains(tr("外側"))) {  // lane blankwalk5: it has no field of its own: what settles it
+      auto* how = new QLabel(tr("外側は、壁から水平に見て別の壁に当たらない方です。外壁を一周つなぐと決まります。外皮でない壁なら、下の「隣接空間」で「外皮でない」を選びます"));
+      how->setObjectName(QStringLiteral("envelopeRowOutside"));
+      how->setWordWrap(true);
+      form->addRow(tr("外側"), how);
+    }
     const doc::Object* object = document.find(p.id);
     const bool plain = object && !doc::envelopePartKindOf(*object).empty();
     if (p.part == "foundation_wall") {

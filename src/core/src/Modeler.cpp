@@ -12729,9 +12729,12 @@ double toOutline(const std::vector<gp_Pnt>& poly, double x, double y) {  // 0 in
 // one's: it stands on up out of the lower roof. `step`: this wall is one, fitted to the higher roof (highWallTopZ reads it: its upper
 // part is an outer wall, whatever type the wall below is).
 constexpr const char* kTopRoofStep = "top_roof_step";
+// Lane blankwalk5: ...and a wall of which only a stretch is under the roof (wallsWithGapUnderRoof): that stretch goes up to it, the rest
+// stays as tall as it was drawn.
+constexpr const char* kTopRoofPart = "top_roof_part";
 bool onOutline(const std::vector<gp_Pnt>& poly, const WallBand& band);
-std::optional<double> undersideBeside(const RoofCut& cut, const WallBand& band) {  // the roof's underside at the wall's middle, or just beside it
-  const gp_Pnt mid = band.start.Translated(gp_Vec(band.dir) * (band.length / 2));
+std::optional<double> undersideBeside(const RoofCut& cut, const WallBand& band, double along = 0.5) {  // the roof's underside at the wall's middle (or `along` it), or just beside it
+  const gp_Pnt mid = band.start.Translated(gp_Vec(band.dir) * (band.length * along));
   const gp_Vec side = gp_Vec(gp::DZ()).Crossed(gp_Vec(band.dir));
   for (const double off : {0.0, 100.0, -100.0, 200.0, -200.0, 300.0, -300.0}) {
     const TopoDS_Shape column = BRepPrimAPI_MakeBox(gp_Pnt(mid.X() + side.X() * off - 1, mid.Y() + side.Y() * off - 1, mid.Z() - 1000), 2, 2, 200000).Shape();
@@ -12777,6 +12780,39 @@ RoofCut withOtherRoofs(const Document& document, const ChangeSet* changes, const
   };
   const auto under = [&](const geom::RoofSpec& r, double reach, double t) { return toOutline(r.outline, at(t).X(), at(t).Y()) <= reach; };
   const double reachMine = near100(mine);
+  if (wall.attributes.count(kTopRoofPart)) {
+    try {
+      const gp_Vec side = gp_Vec(gp::DZ()).Crossed(gp_Vec(band->dir));
+      const auto box = [&](double a, double b, double z) {
+        const gp_Pnt p = at(a);
+        return BRepPrimAPI_MakeBox(gp_Ax2(gp_Pnt(p.X() - side.X() * 1000, p.Y() - side.Y() * 1000, z), gp::DZ(), gp_Dir(gp_Vec(band->dir))), b - a, 2000, 200000).Shape();
+      };
+      const auto edge = [&](double off, double on) {
+        for (int i = 0; i < 12; ++i) (under(mine, reachMine, (off + on) / 2) ? on : off) = (off + on) / 2;
+        return on;
+      };
+      std::vector<std::pair<double, double>> runs;  // not under it
+      std::optional<double> from;
+      double last = 0;
+      for (double t = 25; t < band->length; last = t, t += 50) {
+        const bool off = !under(mine, reachMine, t);
+        if (off && !from) from = t > 26 ? edge(t, last) : -1000.0;
+        if (!off && from) runs.emplace_back(*from, edge(last, t)), from.reset();
+      }
+      if (from) runs.emplace_back(*from, band->length + 1000);
+      for (const auto& [t0, t1] : runs) {
+        if (std::min(t1, band->length) - std::max(t0, 0.0) < 1.0) continue;
+        BRepAlgoAPI_Cut without(BRepBuilderAPI_Copy(out.above).Shape(), box(t0, t1, foot - 1000));
+        if (!without.IsDone() || without.HasErrors()) return first;
+        BRepAlgoAPI_Fuse both(without.Shape(), box(t0 - 2, t1, foot + own));
+        if (!both.IsDone() || both.HasErrors()) return first;
+        out.above = both.Shape();
+      }
+      if (!runs.empty()) out.top = std::max(out.top, foot + own);
+    } catch (const Standard_Failure&) {
+      return first;
+    }
+  }
   std::vector<std::pair<double, double>> taken;
   for (const Object& o : document.objects()) {
     if (o.id == roof.id || attributeText(o, "kind") != "roof" || (changes && changes->erased(o.id))) continue;
@@ -13571,6 +13607,7 @@ Status Modeler::fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectI
   if (walls.empty()) return Status::failure("Choose the walls to fit to the roof");
   const auto cut = roofCut(document_, document_.find(roofId));
   if (!cut) return cut.status();
+  const std::vector<ObjectId> gaps = wallsWithGapUnderRoof(document_, roofId);
   ChangeSet changes(document_);
   for (const ObjectId& id : walls) {
     const Object* current = document_.find(id);
@@ -13590,6 +13627,8 @@ Status Modeler::fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectI
             else replaceOperand(wall.recipe, band->path, 0, std::move(recipe));
           }
         }
+    if (std::find(gaps.begin(), gaps.end(), id) != gaps.end()) wall.attributes[kTopRoofPart] = "1";
+    else if (attributeText(wall, kTopRoof) != roofId) wall.attributes.erase(kTopRoofPart);
     wall.attributes[kTopRoof] = roofId;
     wall.attributes.erase(kTopLevel);  // its top is the roof's now
     std::string also;
@@ -14226,6 +14265,7 @@ Status Modeler::releaseWallsFromRoof(const std::vector<ObjectId>& walls) {
     wall.attributes.erase(kTopRoof);
     wall.attributes.erase(kTopRoofAlso);
     wall.attributes.erase(kTopRoofStep);
+    wall.attributes.erase(kTopRoofPart);
     wall.attributes.erase(kHeightBefore);
     wall.faceMaterials.clear();
     wall.hiddenEdges.clear();
@@ -14534,6 +14574,74 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
         continue;
     const gp_Pnt mid = band->start.Translated(gp_Vec(band->dir) * (band->length / 2));
     if (within(mid) && !carriesAWall(*band)) out.push_back(o.id);
+  }
+  return out;
+}
+
+std::vector<ObjectId> Modeler::wallsWithGapUnderRoof(const Document& document, const ObjectId& roofId) {
+  std::vector<ObjectId> out;
+  const auto stored = storedRoof(document, roofId);
+  if (!stored) return out;
+  const geom::RoofSpec roof = roofInFrame(stored->first, stored->second);
+  if (roof.outline.size() < 3) return out;
+  const auto besides = [&](const gp_Pnt& p) {  // within 300 mm of a side, as wallsUnderRoof
+    double nearest = 1e300;
+    const auto& poly = roof.outline;
+    for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+      const gp_Vec ab(gp_Pnt(poly[i].X(), poly[i].Y(), 0), gp_Pnt(poly[j].X(), poly[j].Y(), 0)), ap(gp_Pnt(poly[i].X(), poly[i].Y(), 0), gp_Pnt(p.X(), p.Y(), 0));
+      const double t = ab.SquareMagnitude() < 1e-12 ? 0.0 : std::clamp(ap.Dot(ab) / ab.SquareMagnitude(), 0.0, 1.0);
+      nearest = std::min(nearest, (ap - ab * t).Magnitude());
+    }
+    return nearest < 300.0;
+  };
+  std::vector<WallBand> bands;
+  for (const Object& o : document.objects())
+    if (auto band = wallBand(document, o)) bands.push_back(std::move(*band));
+  std::optional<RoofCut> cut;
+  for (const WallBand& w : bands) {
+    const Object& o = *w.object;
+    if (o.locked || o.attributes.count(kTopRoof)) continue;  // (one fitted to another roof goes by this one too: withOtherRoofs)
+    const double foot = wallFoot(w).Z();
+    // Of the storey under it: its foot a good way below the bearing height, its top about there.
+    if (foot > roof.height - 1000.0 || w.z1 < roof.height - 1000.0 || w.z1 > roof.height + 300.0) continue;
+    const auto at = [&](double t) { return w.start.Translated(gp_Vec(w.dir) * t); };
+    std::optional<double> from;
+    std::vector<std::pair<double, double>> runs;
+    for (double t = 25; t < w.length; t += 50) {
+      const bool on = besides(at(t));
+      if (on && !from) from = t - 25;
+      if (!on && from) runs.emplace_back(*from, t - 25), from.reset();
+    }
+    if (from) runs.emplace_back(*from, w.length);
+    for (const auto& run : runs) {
+      const double t0 = run.first, t1 = run.second;
+      if (t1 - t0 < 700.0) continue;  // a wall that only crosses a side of it
+      if (t1 - t0 > w.length - 700.0) continue;  // the whole wall: wallsUnderRoof's
+      // not where the upper storey's wall stands on it
+      const bool carries = std::any_of(bands.begin(), bands.end(), [&](const WallBand& u) {
+        if (u.object == w.object || std::abs(u.z0 - w.z1) > 60.0 || std::abs(u.dir.Dot(w.dir)) < 0.999) return false;
+        if (std::abs(gp_Vec(w.start, u.start).Dot(gp_Vec(w.left))) > 150.0) return false;
+        const double s0 = gp_Vec(w.start, u.start).Dot(gp_Vec(w.dir)), s1 = s0 + gp_Vec(u.dir).Dot(gp_Vec(w.dir)) * u.length;
+        return std::min(std::max(s0, s1), t1) - std::max(std::min(s0, s1), t0) > 0.5 * (t1 - t0);
+      });
+      if (carries) continue;
+      if (!cut) {
+        const auto made = roofCut(document, document.find(roofId));
+        if (!made) return out;
+        cut = made.value();
+      }
+      bool gap = false;
+      try {
+        for (const double t : {t0 + 100.0, (t0 + t1) / 2, t1 - 100.0}) {
+          const auto under = undersideBeside(*cut, w, t / w.length);
+          gap = gap || (under && *under > w.z1 + 100.0);
+        }
+      } catch (const Standard_Failure&) {
+      }
+      if (!gap) continue;
+      out.push_back(o.id);
+      break;
+    }
   }
   return out;
 }

@@ -2071,8 +2071,9 @@ void GuiPhase1::projectOutlineDialogHasThePlacesOfTheForms() {
     if (!tabs || !other || !asked || !survey || !mainStructure || !line("form_supervisor2_name") || !line("form_energy_plan_detail"))
       failed = QStringLiteral("a field is not there");
     else if (tabOf(other) != QStringLiteral("その他の設計者") || tabOf(line("form_supervisor2_name")) != QStringLiteral("その他の工事監理者") ||
-             tabOf(asked) != QStringLiteral("意見を聴いた者") || tabOf(line("form_designer_name")) != QStringLiteral("設計者") ||
-             tabOf(survey) != QStringLiteral("計画") || tabOf(mainStructure) != QStringLiteral("建築物"))
+             tabOf(asked) != QStringLiteral("意見を聴いた者") || !tabOf(line("form_designer_name")).startsWith(QStringLiteral("設計者")) ||
+             !tabOf(survey).startsWith(QStringLiteral("後でよい物")) ||  // lane blankwalk5: 計画 in three by when
+             tabOf(mainStructure) != QStringLiteral("建築物"))
       failed = QStringLiteral("a field in another tab");
     else if (!dialog->findChild<QLabel*>(QStringLiteral("projectOutlineHeading_form_periodic_survey")) ||
              !dialog->findChild<QLabel*>(QStringLiteral("projectOutlineHeading_form_designer3_name")))
@@ -2627,8 +2628,8 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
         if (!outline) return;
         auto* tabs = outline->findChild<QTabWidget*>(QStringLiteral("projectOutlineTabs"));
         auto* designer = outline->findChild<QLineEdit*>(QStringLiteral("projectOutline_form_designer_name"));
-        if (!tabs || tabs->count() != 10 || !designer) return outline->reject();
-        tabs->setCurrentIndex(3);
+        if (!tabs || tabs->count() != 12 || !designer) return outline->reject();
+        tabs->setCurrentIndex(5);
         designer->setText(QStringLiteral("検証後の設計者"));
         outline->accept();
       });

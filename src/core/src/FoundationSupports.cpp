@@ -1,5 +1,7 @@
 #include "CheckMemo.h"  // lane bwspeed
 #include "SideBySide.h"  // lane calcspeed1
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <gp_Lin.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionFrame.h"
@@ -590,6 +592,49 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
   } catch(const Standard_Failure& e) {return Result<std::string>::failure(kernelMessage(e));}
     catch(const std::exception& e) {return Result<std::string>::failure(e.what());}
 }
+std::pair<double, double> floorPostHeights(const doc::Document& d) {
+  std::vector<Bnd_Box> girders;
+  std::vector<std::pair<Bnd_Box, TopoDS_Shape>> floors;  // (a mat with its stems is one solid: its box tells the stems' top)
+  for (const auto& o : d.objects()) {
+    const std::string kind = attribute(o, d, "kind");
+    if (kind != "floor_girder" && !concrete(kind)) continue;
+    const auto shape = d.worldShape(o);
+    if (shape.IsNull()) continue;
+    const auto box = geom::exactBounds(shape);
+    if (box.IsVoid()) continue;
+    if (kind == "floor_girder") girders.push_back(box);
+    else floors.emplace_back(box, shape);
+  }
+  double least = 1e300, greatest = -1e300;
+  for (const auto& o : d.objects()) {
+    if (!Modeler::isSteelFloorPost(d, o)) continue;
+    const auto shape = d.worldShape(o);
+    if (shape.IsNull()) continue;
+    const auto box = geom::exactBounds(shape);
+    if (box.IsVoid()) continue;
+    const double x = (box.CornerMin().X() + box.CornerMax().X()) / 2, y = (box.CornerMin().Y() + box.CornerMax().Y()) / 2;
+    const auto over = [&](const Bnd_Box& b) {
+      return b.CornerMin().X() <= x + 1e-3 && b.CornerMax().X() >= x - 1e-3 && b.CornerMin().Y() <= y + 1e-3 && b.CornerMax().Y() >= y - 1e-3;
+    };
+    double girder = 1e300, ground = -1e300;
+    for (const auto& g : girders)
+      if (over(g) && g.CornerMin().Z() > box.CornerMin().Z()) girder = std::min(girder, g.CornerMin().Z());
+    if (girder > 1e299) continue;
+    for (const auto& [bounds, solid] : floors) {
+      if (!over(bounds) || bounds.CornerMin().Z() > girder - 1) continue;
+      IntCurvesFace_ShapeIntersector down;
+      down.Load(solid, 1e-6);
+      down.Perform(gp_Lin(gp_Pnt(x, y, girder), gp::DZ().Reversed()), 1.0, 1e5);
+      if (!down.IsDone()) continue;
+      for (int i = 1; i <= down.NbPnt(); ++i) ground = std::max(ground, down.Pnt(i).Z());
+    }
+    if (ground < -1e299) continue;
+    least = std::min(least, girder - ground);
+    greatest = std::max(greatest, girder - ground);
+  }
+  return greatest < 0 ? std::pair<double, double>{0, 0} : std::pair<double, double>{least, greatest};
+}
+
 // Lane permitspeed (docs/lanes/permitspeed.md): stage 8 of the permit workflow asks for it twice (the foundation's rows and
 // the beams under the upper columns), about 1 s each on 例題H: kept with the document while it is the same (Document::kept).
 Result<std::string> foundationSupports(const doc::Document& d, const std::string& options) {

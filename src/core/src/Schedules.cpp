@@ -1233,7 +1233,19 @@ bool meetsAnotherWall(const std::vector<PartShape>& parts, const ObjectId& host,
 // gable) is an outer wall all the same. From the middle up, every 200 mm (past a window straight across), its outer side
 // meets nothing; a partition meets the walls across on both sides there too.
 std::pair<bool, bool> clearSides(const std::vector<PartShape>& parts, const ObjectId& host, const gp_Pnt& at, const gp_Dir& normal,
-                                 const std::vector<double>& heights) {
+                                 const std::vector<double>& asked) {
+  // Lane blankwalk5: a long wall raised to a 下屋's roof at one end has the upper storey's wall standing on it elsewhere: a height
+  // that lies in that upper wall is not this wall's there (the line would start inside it, met on both sides).
+  std::vector<double> heights = asked;
+  if (const auto own = std::find_if(parts.begin(), parts.end(), [&](const PartShape& p) { return p.object->id == host; }); own != parts.end()) {
+    const double foot = own->box.CornerMin().Z();
+    heights.erase(std::remove_if(heights.begin(), heights.end(), [&](double z) {
+      return std::any_of(parts.begin(), parts.end(), [&](const PartShape& p) {
+        return p.object->id != host && attribute(*p.object, "kind") == "wall" && p.box.CornerMin().Z() > foot + 1000.0 && !p.box.IsOut(gp_Pnt(at.X(), at.Y(), z));
+      });
+    }), heights.end());
+    if (heights.empty()) heights = asked;
+  }
   const auto clear = [&](const gp_Dir& dir, const std::vector<double>& zs) {
     return std::none_of(zs.begin(), zs.end(), [&](double z) { return meetsAnotherWall(parts, host, gp_Pnt(at.X(), at.Y(), z), dir, 1e6); });
   };
@@ -1244,6 +1256,29 @@ std::pair<bool, bool> clearSides(const std::vector<PartShape>& parts, const Obje
   upper.push_back(heights[2]);
   const std::pair<bool, bool> over{clear(normal, upper), clear(normal.Reversed(), upper)};
   return over.first && over.second ? std::pair<bool, bool>{false, false} : over;  // open both ways over its foot: not told
+}
+// Lane blankwalk5: open on both sides at one place: the line runs out through a large opening across (an 掃き出し窓 from the floor
+// up, its top over the wall across). The whole wall is asked, every 300 mm: the side met by no wall at more of the places.
+std::pair<bool, bool> outerSides(const std::vector<PartShape>& parts, const ObjectId& host, const gp_Pnt& at, const gp_Dir& normal,
+                                 const std::vector<double>& heights) {
+  const auto sides = clearSides(parts, host, at, normal, heights);
+  if (!(sides.first && sides.second)) return sides;
+  const auto wall = std::find_if(parts.begin(), parts.end(), [&](const PartShape& p) { return p.object->id == host; });
+  if (wall == parts.end() || std::abs(normal.Z()) > 0.5) return sides;
+  const gp_Vec along(gp::DZ().Crossed(normal));
+  double low = 1e18, high = -1e18, x0, y0, z0, x1, y1, z1;
+  wall->box.Get(x0, y0, z0, x1, y1, z1);
+  for (const double x : {x0, x1})
+    for (const double y : {y0, y1}) {
+      const double s = gp_Vec(at, gp_Pnt(x, y, at.Z())).Dot(along);
+      low = std::min(low, s), high = std::max(high, s);
+    }
+  int first = 0, second = 0;
+  for (double s = low + 200.0; s < high - 199.0; s += 300.0) {
+    const auto [p, m] = clearSides(parts, host, at.Translated(along * s), normal, heights);
+    first += p && !m, second += m && !p;
+  }
+  return first == second ? sides : std::pair<bool, bool>{first > second, second > first};
 }
 }  // namespace
 
@@ -1312,7 +1347,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       heights.push_back(hostBox.CornerMin().Z() + 50.0);
       heights.push_back(hostBox.CornerMax().Z() - 50.0);
     }
-    const auto [plus, minus] = clearSides(parts, row.host, centre, n, heights);
+    const auto [plus, minus] = outerSides(parts, row.host, centre, n, heights);
     if (plus == minus) {
       e.problem = plus ? "外側を決められません（両側にほかの壁がありません）" : "内壁の開口です（両側にほかの壁があります）";
       out.push_back(e);
@@ -1580,6 +1615,7 @@ std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, c
         plus = p, minus = m;
         break;
       }
+      if (plus && minus) std::tie(plus, minus) = outerSides(parts, q.wall, q.at, q.normal, heights);
     }
     if (plus == minus) out.push_back(std::nullopt);
     else out.push_back(plus ? q.normal : q.normal.Reversed());
@@ -1615,7 +1651,7 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
       heights.push_back(hostBox.CornerMin().Z() + 50.0);
       heights.push_back(hostBox.CornerMax().Z() - 50.0);
     }
-    const auto [plus, minus] = clearSides(parts, row.host, centre, n, heights);
+    const auto [plus, minus] = outerSides(parts, row.host, centre, n, heights);
     if (plus == minus) {
       c.verdict = "unknown";
       c.problem = plus ? "外側を決められない" : "内壁の開口";
@@ -1701,6 +1737,39 @@ std::string overhangText(const OverhangCheck& c) {
   if (c.verdict == "short") return "ひさし・軒等 " + dh;
   if (c.verdict == "none") return "上にひさし・軒等なし";
   return "ひさし・軒等は図で確認";
+}
+
+std::vector<VentilationArea> ventilationAreasToGive(const Document& document) {
+  std::vector<VentilationArea> out;
+  for (const OpeningRow& o : openingSchedule(document).rows) {
+    if (o.inner || o.ventilationM2 >= 0.0) continue;
+    VentilationArea one{o.host, o.index, o.mark + "（" + (o.fitting.empty() ? "建具なし" : o.fitting) + "・" + o.hostName + "）", -1.0};
+    const bool half = o.fitting.rfind("引違い", 0) == 0 || o.fitting.rfind("片引き", 0) == 0;
+    const bool whole = o.fitting.rfind("片開き", 0) == 0 || o.fitting.rfind("両開き", 0) == 0;
+    if (half || whole) {
+      const double area = (half ? smallerHalfBetween(o.clearShape(), 0.0, o.height) : o.clearShape().area()) / 1e6;
+      one.m2 = std::floor(area * 1000) / 1000;
+    }
+    out.push_back(std::move(one));
+  }
+  return out;
+}
+
+Result<int> applyVentilationAreas(Modeler& modeler) {
+  const double keep = std::numeric_limits<double>::quiet_NaN();
+  const int outer = modeler.history().groupDepth();
+  modeler.history().beginGroup("換気に有効な面積");
+  int given = 0;
+  for (const VentilationArea& one : ventilationAreasToGive(modeler.document())) {
+    if (one.m2 < 0.0) continue;
+    if (const Status s = modeler.setOpeningDaylight(one.host, {one.index}, keep, "", one.m2, keep); !s) {
+      modeler.history().abortTo(outer);
+      return Result<int>::failure(s.message());
+    }
+    ++given;
+  }
+  modeler.history().endGroup();
+  return given;
 }
 
 Result<int> applyDaylightFactors(Modeler& modeler, const std::vector<std::string>& openings) {
@@ -2383,6 +2452,15 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
         if (one.is_object()) furthest = std::max(furthest, one.value("eave", 0.0));
     if (furthest >= 1000.0) details += "\n出が 1 m 以上：先から 1 m を除いた部分が建築面積に入ります（令 2 条 1 項 2 号）";
     out.push_back({o.name, up != wallsUp.end() ? "入力済み" : "要確認", details, targets, up == wallsUp.end()});
+    // Lane blankwalk5: a long outer wall with a lean-to over one end of it stays low there: a gap with no word of it anywhere.
+    if (const auto gaps = Modeler::wallsWithGapUnderRoof(document, o.id); !gaps.empty()) {
+      std::vector<ObjectId> ids{o.id};
+      ids.insert(ids.end(), gaps.begin(), gaps.end());
+      out.push_back({"壁と屋根のすき間（" + o.name + "）", "要確認",
+                     "長い外壁 " + std::to_string(gaps.size()) + " 枚の、この屋根の下に入る所が屋根まで届いていません（三角のすき間が残ります）。"
+                     "下のボタンで、その部分だけを屋根の下面まで伸ばせます。ほかの部分の高さは変わりません。",
+                     ids, true});
+    }
     // docs/lanes/smallrules.md (A8-6): a tile roof's 平部 against the region's V0 (告示109号 第1 第3号ニ).
     if (const TileFastening tiles = tileFastening(document, o); tiles.tile) {
       std::string more = tiles.text;
@@ -3663,6 +3741,12 @@ std::vector<ObjectId> insulationShort(const Document& document) {
   return out;
 }
 draw::Table openingSpecificationTable(const Document& document) { return openingSpecTable(document); }
+double insulationNeeded(int region, const std::string& kind, const std::string& placement, bool outsideAir) {
+  if (region < 1 || region > 8 || placement.empty() || (placement == "inside" && kind != "wall")) return -1;
+  const SpecR* spec = kind == "roof" ? &kSpecRoof : kind == "ceiling" ? &kSpecCeiling : kind == "wall" ? &kSpecWall
+                      : kind == "slab" ? (outsideAir ? &kSpecFloorOutside : &kSpecFloorOther) : nullptr;
+  return spec ? (placement == "fill" ? spec->fill : spec->outside)[specColumn(region)] : -1;
+}
 int energyRegion(const Document& document) { return energyRegionOf(document); }
 
 std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
@@ -5722,6 +5806,75 @@ std::optional<OtherZoneStudy> otherZoneStudy(const Document& document, const Hei
 }
 }  // namespace
 
+Result<ProposedHeightStudy> proposedHeightStudy(const Document& document, double groundZ) {
+  using R = Result<ProposedHeightStudy>;
+  const SiteHeightConditions conditions = siteHeightConditions(document);
+  const std::string& z = conditions.zone;
+  if (z.empty()) return R::failure("先に敷地の「高さ制限の条件」で用途地域を入れます");
+  const auto& site = document.settings().siteBoundary;
+  const auto geometry = site ? document.siteBoundaryGeometry(site->outline) : Result<SiteBoundaryGeometry>::failure("先に敷地境界を登録します");
+  if (!geometry) return R::failure(geometry.error());
+  const auto metre = [](double mm) { return number(mm / 1000, std::abs(mm / 1000 - std::round(mm / 1000)) < 1e-6 ? 0 : 3) + " m"; };
+  ProposedHeightStudy out;
+  out.study.groundZMm = groundZ;
+  const auto edge = document.siteRoadEdge(*geometry);
+  if (edge && site->road && site->road->widthMm > 0) {
+    const double percent = heightFarPercent(document), width = site->road->widthMm;
+    if (const auto values = roadHeightTableValues(z, percent)) {
+      const double centre = ((*edge)[0].Z() + (*edge)[1].Z()) / 2;
+      const auto datum = roadHeightDatum(centre, groundZ, width, values->slope);
+      std::vector<ObjectId> parts;
+      for (const Object& o : document.objects())
+        if (const std::string kind = attribute(o, "kind"); kind == "wall" || kind == "roof" || kind == "canopy" || kind == "slab" || kind == "balcony" || kind == "baywindow")
+          parts.push_back(o.id);  // (as roadSetbackOver, which the check holds it against)
+      double back = 0;
+      std::string nearest;
+      if (!parts.empty())
+        if (const auto measured = measureRoadBuildingSetback(document, parts)) back = std::max(0.0, std::floor(measured->distanceMm)), nearest = measured->name;
+      if (datum) {
+        out.study.road = HeightLimitStudy::Road{datum->edgeHeightMm, values->slope, {width, values->applicationDistanceMm, back}};
+        out.text.push_back("道路斜線：勾配 " + number(values->slope, 2) + "・適用距離 " + metre(values->applicationDistanceMm) + "（法第56条第1項第1号・別表第三、" +
+                           useZoneName(z) + "、容積率の限度 " + number(percent, 0) + "％）。道路の境界での高さ Z=" + number(datum->edgeHeightMm, 0) +
+                           " は、道路の中心の高さ Z=" + number(datum->adoptedRoadZMm, 0) + " に 幅員 " + metre(width) + "×勾配 を足した値。後退 " + metre(back) +
+                           " は、モデルの建物で道路に一番近い所" + (nearest.empty() ? "。" : "（" + nearest + "）。"));
+        out.doubts.push_back("道路の中心の高さは、道路の辺の高さ（Z=" + number(centre, 0) + "）と同じとみなしました。違う時は直します");
+        if (values->hasWideRoadRule && width >= 12000) out.doubts.push_back("幅員 12 m 以上の道路の緩和（法第56条第3項）は見ていません");
+        if (designatedFarPercent(document) <= 0) out.doubts.push_back("指定容積率が未入力なので、適用距離は 200％ の行の値です");
+      }
+    } else {
+      out.doubts.push_back("道路斜線：" + values.error());
+    }
+  } else {
+    out.doubts.push_back("道路斜線：道路の辺と幅員が未登録です（工程 1 で入れます）");
+  }
+  const bool low = lowRiseResidentialZone(z), mid = z == "mid_high_1" || z == "mid_high_2";
+  const bool residential = mid || z == "residential_1" || z == "residential_2" || z == "quasi_residential";
+  if (low) {
+    out.text.push_back("隣地斜線：" + useZoneName(z) + "には掛かりません（法第56条第1項第2号）。");
+  } else if (z == "none") {
+    out.doubts.push_back("隣地斜線・道路斜線：用途地域の指定の無い区域の勾配・立上りは特定行政庁が定めるので、入れていません");
+  } else {
+    out.study.neighbor = HeightLimitStudy::Neighbor{residential ? 20000.0 : 31000.0, residential ? 1.25 : 2.5};
+    out.text.push_back("隣地斜線：立上り " + metre(out.study.neighbor->riseMm) + "・勾配 " + number(out.study.neighbor->slope, 2) + "（法第56条第1項第2号）。");
+  }
+  if (low || mid) {
+    const ShadowRegulationResult shadow = mid ? shadowRegulationCheckIn(document, 0) : ShadowRegulationResult{};
+    if (mid && shadow.inAreaKnown && shadow.inArea) {
+      out.text.push_back("北側斜線：日影規制の対象区域なので掛かりません（法第56条第1項第3号）。");
+    } else {
+      out.study.northRiseMm = low ? 5000.0 : 10000.0;
+      out.text.push_back("北側斜線：立上り " + metre(*out.study.northRiseMm) + "・勾配 1.25（法第56条第1項第3号）。");
+      if (mid && !shadow.inAreaKnown) out.doubts.push_back("日影規制の対象区域か決まらないので、北側斜線が掛かる物として入れました（対象区域なら掛かりません）");
+    }
+  } else {
+    out.text.push_back("北側斜線：" + useZoneName(z) + "には掛かりません（法第56条第1項第3号）。");
+  }
+  out.study.district = conditions.district != "none" && heightDistrictRule(conditions.district).has_value();
+  if (out.study.district) out.text.push_back("高度地区：地域のデータの限度（下の枠のとおり）。");
+  if (straddledZones(document).two) out.doubts.push_back("2 つの用途地域にまたがる敷地です。ここに入れたのは「用途地域」の側の値で、もう一つの側は照合の時に別に見ます");
+  return out;
+}
+
 Result<HeightLimitPreview> heightLimitPreview(const Document& document, const HeightLimitStudy& study) {
   using R = Result<HeightLimitPreview>;
   const auto& site = document.settings().siteBoundary;
@@ -7238,6 +7391,33 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
   return list;
   }();
   return fields;
+}
+
+OutlineWhen projectOutlineWhen(const std::string& key) {
+  static const std::set<std::string> now = {
+      "address", "region", "city_planning", "use_district", "fire_zone", "fire_zone2", "other_zones", "designated_coverage", "designated_far",
+      "zone_straddle", "height_district_line", "height_limit", "wall_setback", "main_use", "structure", "structural_method"};
+  static const std::set<std::string> known = {
+      "project_name", "residence", "scenic_district", "bath_floor", "supply_water", "supply_hot_water", "supply_drainage", "supply_gas",
+      "work_kind", "work_extent", "building_class", "architect_designed", "start_date", "finish_date", "source", "power_frequency"};
+  if (now.count(key) || key.rfind("zone2_", 0) == 0 || key.rfind("zone_line_", 0) == 0) return OutlineWhen::Now;
+  if (known.count(key) || key.rfind("ext_", 0) == 0) return OutlineWhen::Known;
+  return OutlineWhen::Later;
+}
+
+bool projectOutlineAsked(const std::string& key, const std::map<std::string, std::string>& values) {
+  const auto value = [&](const char* k) {
+    const auto it = values.find(k);
+    return it == values.end() ? std::string() : it->second;
+  };
+  if (key == "height_limit" || key == "wall_setback") {
+    const std::string zone = value("use_district");
+    return zone == "low_1" || zone == "low_2" || zone == "rural_residential";
+  }
+  if (key == "zone2_district" || key == "zone2_area" || key == "zone2_coverage" || key == "zone2_far") return value("zone_straddle") == "two";
+  static const std::set<std::string> always = {"address", "city_planning", "use_district", "fire_zone", "designated_coverage",
+                                               "designated_far", "zone_straddle", "main_use", "structure", "structural_method"};
+  return always.count(key) > 0;
 }
 
 std::map<std::string, std::string> projectOutline(const Document& document) {

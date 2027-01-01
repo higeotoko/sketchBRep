@@ -809,7 +809,7 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {4, "内装制限", "set_interior_materials"}, {4, "室に入らない開口", "create_room"}, {4, "居室の天井の高さ", "set_room_finish"},
       {4, "排煙上の無窓居室", "set_room_smoke"}, {4, "便所の採光・換気", "set_room_ventilation"}, {4, "*（", "set_room_daylight"},
       {5, "階段の上の床の開口", "open_floor_for_stair"}, {5, "階段", "create_stair"}, {5, "*階段", "change_stair"},
-      {6, "屋根の無い所", "create_roof"}, {6, "屋根の構成", "set_roof_type"}, {6, "屋根", "change_roof"}, {6, "*庇", "change_canopy"}, {6, "*バルコニー", "change_balcony"},
+      {6, "屋根の無い所", "create_roof"}, {6, "壁と屋根のすき間", "fit_walls_to_roof"}, {6, "屋根の構成", "set_roof_type"}, {6, "屋根", "change_roof"}, {6, "*庇", "change_canopy"}, {6, "*バルコニー", "change_balcony"},
       {7, "壁量の入力", "set_wall_calculation"}, {7, "描いた壁と合わない耐力壁", "fit_bearing_walls"}, {7, "*の壁量", "layout_bearing_walls"}, {7, "*の四分割", "layout_bearing_walls"},
       {7, "柱の小径", "set_wall_calculation"}, {7, "柱の欠き取り", "set_wall_calculation"}, {7, "柱頭・柱脚の接合", "set_joint_products"},
       {8, "*配筋", "generate_foundation"}, {8, "*人通口", "generate_foundation"}, {8, "基礎", "generate_foundation"},

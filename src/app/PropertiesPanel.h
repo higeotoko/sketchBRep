@@ -211,6 +211,7 @@ class PropertiesPanel : public QWidget {
   // Walls up to a roof (docs/97 N-05): `id` is a roof (fit / release the walls under it) or a
   // wall (release it).
   void roofWallsRequested(const doc::ObjectId& id, bool fit);
+  void roofGapsRequested(const doc::ObjectId& roof);  // lane blankwalk5
   // Lane gui3: a column / beam or a drawn wall put on the grid (pin) or let go of it (pin_to_grid / unpin_from_grid).
   void gridPinRequested(const doc::ObjectId& id, bool pin);
   void lockToggled(const doc::ObjectId& id, bool locked);

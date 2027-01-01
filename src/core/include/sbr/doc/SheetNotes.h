@@ -140,6 +140,9 @@ draw::Table insulationSpecificationTable(const Document& document);
 // Lane blankwalk1: the parts of its first line whose R falls short (不足): one part of the house, one insulation. Empty with none.
 std::vector<ObjectId> insulationShort(const Document& document);
 draw::Table openingSpecificationTable(const Document& document);
+// Lane blankwalk5: the R 告示第266号 1(2)ロ(イ) asks of a part ("roof", "ceiling", "wall", "slab"), put in so ("fill", "outside",
+// "inside"); -1: none (or not known: a foundation stem's is told by its own rows).
+double insulationNeeded(int region, const std::string& kind, const std::string& placement, bool outsideAir);
 int energyRegion(const Document& document);
 
 // Lane hdraw (例題H の最後の比べ #7, 熊本の作成例 0-1): the 計画概要's rows for the 住宅用防災機器 (the detectors placed, by kind,

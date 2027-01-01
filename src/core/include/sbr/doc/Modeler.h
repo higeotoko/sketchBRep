@@ -975,6 +975,10 @@ class Modeler {
   // Walls made by the wall tool whose line lies within the roof's outline (or on it) and that
   // start below its bearing height: what "fit the walls under this roof" means.
   std::vector<ObjectId> wallsUnderRoof(const ObjectId& roof) const;
+  // Lane blankwalk5: the walls that run past this roof with only a stretch of them on its outline, and that stretch stops short of the
+  // roof (a long outer wall with a lean-to at one end: a three-cornered gap over it). wallsUnderRoof leaves them out; fitWallsToRoof
+  // named with them raises that stretch alone, the rest stays at its own height.
+  static std::vector<ObjectId> wallsWithGapUnderRoof(const Document& document, const ObjectId& roof);
   // Lane houses6fix (docs/lanes/houses6fix.md): the floor of the storey a roof is of when it bears less than a metre over it (小屋裏
   // 2 階): the height the walls start from that stand under most of the roof's outline (its sides against higher walls, and the walls
   // under a higher roof, not counted). Nothing: the roof is not told by this (a 下屋 a little over the upper floor, a lower roof drawn

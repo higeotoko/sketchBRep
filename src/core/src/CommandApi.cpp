@@ -5092,7 +5092,9 @@ const std::vector<CommandDef>& commands() {
        "Walls made by create_wall stand up to the underside of 'roof' (create_roof): made tall enough, then cut "
        "to it (gable-end walls get their triangle). 'walls': ids, or omit for the walls on the roof's outline (lane "
        "persona1a: the outer and gable-end walls, their line within 300 mm of an outline side, starting below its bearing "
-       "height, not fitted to a higher roof already; the partitions inside stay at their height unless named). They stay walls (length, type, openings "
+       "height, not fitted to a higher roof already; the partitions inside stay at their height unless named). Of a long wall "
+       "named here with only a stretch under the roof and a gap left there (permit_checks: 壁と屋根のすき間), that stretch alone is "
+       "raised. They stay walls (length, type, openings "
        "editable) and are fitted again when the roof or the wall changes or moves. Refused, with nothing "
        "changed, for a wall reshaped by hand or wholly above the roof. One undo step.",
        SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}, "walls": {"type": "array", "items": {"type": "string"}}},
@@ -6261,21 +6263,10 @@ const std::vector<CommandDef>& commands() {
          const int given = must(doc::applyDaylightFactors(m, wanted));
          json out = {{"given", given}, {"skipped", std::move(skipped)}};
          if (a.value("ventilation", false)) {
-           int put = 0;
            json left = json::array();
-           const double keep = std::numeric_limits<double>::quiet_NaN();
-           for (const doc::OpeningRow& o : doc::openingSchedule(m.document()).rows) {
-             if (o.inner || o.ventilationM2 >= 0.0) continue;
-             const bool half = o.fitting.rfind("引違い", 0) == 0 || o.fitting.rfind("片引き", 0) == 0;
-             const bool whole = o.fitting.rfind("片開き", 0) == 0 || o.fitting.rfind("両開き", 0) == 0;
-             if (!half && !whole) {
-               left.push_back(o.mark + "（" + (o.fitting.empty() ? "建具なし" : o.fitting) + "・" + o.hostName + "）");
-               continue;
-             }
-             const double area = (half ? doc::smallerHalfBetween(o.clearShape(), 0.0, o.height) : o.clearShape().area()) / 1e6;
-             must(m.setOpeningDaylight(o.host, {o.index}, keep, "", std::floor(area * 1000) / 1000, keep));
-             ++put;
-           }
+           for (const auto& one : doc::ventilationAreasToGive(m.document()))
+             if (one.m2 < 0.0) left.push_back(one.name);
+           const int put = must(doc::applyVentilationAreas(m));
            out["ventilation"] = {{"given", put}, {"left", left},
                                  {"to_confirm", "引違い・片引きは片側分（幅×高さ÷2）、開き戸・開き窓は全面で入れました。枠の見付を引いていない見込みの値です。製品の寸法で人が確かめます"}};
          }
@@ -8999,7 +8990,10 @@ const std::vector<CommandDef>& commands() {
          const auto given = doc::projectOutline(m.document());
          json fields = json::array();
          for (const auto& f : doc::projectOutlineFields()) {
-           json field = {{"key", f.key}, {"label", f.label}};
+           const auto when = doc::projectOutlineWhen(f.key);  // lane blankwalk5: as the window's tabs
+           json field = {{"key", f.key}, {"label", f.label},
+                         {"when", when == doc::OutlineWhen::Now ? "now" : when == doc::OutlineWhen::Known ? "known" : "later"}};
+           if (!given.count(f.key) && doc::projectOutlineAsked(f.key, given)) field["left"] = true;
            if (const auto it = given.find(f.key); it != given.end())
              field["value"] = it->second, field["text"] = doc::projectOutlineText(f.key, it->second);
            if (!f.choices.empty()) {

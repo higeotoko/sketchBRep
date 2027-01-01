@@ -3021,7 +3021,7 @@ QString StairTool::startText() const {
   if (settings_.spiral)
     return QObject::tr("らせん階段：中心→上がり始めをクリックして Enter: %1\n上がり始めは歩く線の上で。中心からの距離が、歩く線の半径になります")
         .arg(settingsText());
-  return QObject::tr("歩く線を、上がり始めから順にクリック　Enter：決める: %1\n歩く線は階段の幅の真ん中。上がり始めから上の階の床の端まで順に。曲がり角は直角です")
+  return QObject::tr("歩く線を、上がり始めから順にクリック　Enter：決める: %1\n点の数：まっすぐは 2 点、L 形は 3 点、折り返しは 4 点（上がり始め → 曲がり角 → 曲がり角 → 上の階の床の端）\n歩く線は階段の幅の真ん中。上がり始めから上の階の床の端まで順に。曲がり角は直角です")
       .arg(settingsText());
 }
 
@@ -3117,6 +3117,8 @@ QString RoofTool::finishedText(std::size_t) const {
                 .arg(fitted_);
   else if (!notFitted_.isEmpty())
     walls += QObject::tr("下の壁を屋根に合わせられませんでした（%1）。屋根を選んで属性の「壁」の「合わせる」で、もう一度試せます。").arg(notFitted_);
+  if (gaps_ > 0)
+    walls += QObject::tr("長い外壁 %1 枚の一部が屋根まで届かず、三角のすき間があります。右の属性の「すき間を閉じる」で、その部分だけ伸ばせます。").arg(gaps_);
   if (cut_ == 0) return QObject::tr("屋根を作成しました。%1（Ctrl+Z で戻せます。勾配などはプロパティで直せます）").arg(walls);
   // Lane modeler-c: cut by the upper storey at once.
   const QString parts = cut_ > 1 ? QObject::tr("%1 つの屋根に分かれました。").arg(cut_) : QString();
@@ -3182,6 +3184,7 @@ Result<std::size_t> RoofTool::commit(const std::vector<gp_Pnt>& points, bool) {
   cut_ = 0;
   fitted_ = 0;
   notFitted_.clear();
+  gaps_ = 0;
   doc::Modeler& m = host_.modeler();
   onWalls_ = doc::Modeler::wallTopsOverOutline(m.document(), squaredOutline(points));
   // Lane guifix4 (hands-on 5-1): the roof and the walls under it fitted to it, one undo step (fit_walls_to_roof). A
@@ -3205,6 +3208,7 @@ Result<std::size_t> RoofTool::commit(const std::vector<gp_Pnt>& points, bool) {
     }
   }
   m.history().endGroup();
+  gaps_ = roof ? doc::Modeler::wallsWithGapUnderRoof(m.document(), *roof).size() : 0;  // lane blankwalk5
   if (roof) host_.setSelection({*roof});  // lane trialwalk2: its build-up and pitch are in the panel at once, as a fixture's are
   return made;
 }

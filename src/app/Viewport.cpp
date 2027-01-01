@@ -4036,6 +4036,13 @@ namespace {
 // and does not rise above it.
 bool storeyBelow(const doc::Document& document, const doc::Object& o, double floor, double depth) {
   const doc::ObjectKind kind = o.kind();
+  // Lane blankwalk5: a room of a storey below: its name was left out, its 「＋」 stayed among this storey's rooms.
+  if (kind == doc::ObjectKind::Annotation) {
+    const auto what = o.attributes.find("kind");
+    const auto* note = std::get_if<doc::TextNote>(&o.recipe.base);
+    return note && what != o.attributes.end() && what->second == "room" &&
+           note->position.Transformed(document.worldTransform(o)).Z() < floor - depth;
+  }
   if (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face &&
       kind != doc::ObjectKind::Instance)
     return false;
@@ -4135,7 +4142,9 @@ void Viewport::syncWallCuts() {
   for (auto& [id, entry] : entries_) {
     const doc::Object* o = document.find(id);
     const bool wall = o && o->attributes.count("kind") && o->attributes.at("kind") == "wall";
-    const Handle(Graphic3d_SequenceOfHClipPlane) want = wall ? planes : Handle(Graphic3d_SequenceOfHClipPlane)();
+    // Lane blankwalk5: a stair too: the one step the cut goes through was filled black.
+    const bool open = wall || (o && o->attributes.count("kind") && o->attributes.at("kind") == "stair");
+    const Handle(Graphic3d_SequenceOfHClipPlane) want = open ? planes : Handle(Graphic3d_SequenceOfHClipPlane)();
     if (wall && planes) ++wallCutCount_;
     for (const Handle(AIS_InteractiveObject)& shown :
          {Handle(AIS_InteractiveObject)(entry.ais), Handle(AIS_InteractiveObject)(entry.edgeOverlay),

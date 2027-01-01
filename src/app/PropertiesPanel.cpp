@@ -1395,6 +1395,13 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         box->addWidget(fit);
         box->addWidget(release);
         form_->addRow(tr("下の壁"), line);
+        if (const auto gaps = doc::Modeler::wallsWithGapUnderRoof(modeler.document(), id); !gaps.empty()) {  // lane blankwalk5
+          auto* close = new QPushButton(tr("すき間を閉じる（長い外壁 %1 枚）").arg(gaps.size()));
+          close->setObjectName(QStringLiteral("roofCloseGaps"));
+          close->setToolTip(tr("この屋根の下に一部だけ入る外壁の、その部分だけを屋根の下面まで伸ばします。ほかの部分の高さは変わりません（Ctrl+Z で戻せます）"));
+          connect(close, &QPushButton::clicked, this, [this, id] { emit roofGapsRequested(id); });
+          form_->addRow(tr("三角のすき間"), close);
+        }
       }
       row(tr("屋根面積"), tr("%1 ㎡（勾配なりの上面）").arg(roof->slopeArea / 1e6, 0, 'f', 2), "roofSlopeArea");
       row(tr("水平投影"), tr("%1 ㎡（軒の出を含む）").arg(roof->planArea / 1e6, 0, 'f', 2), "roofPlanArea");

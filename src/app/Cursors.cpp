@@ -236,4 +236,57 @@ QCursor toolCursor(CursorKind kind) {
 
 QIcon toolIcon(CursorKind kind) { return QIcon(new ToolIconEngine(kind)); }
 
+namespace {
+// Lane blankwalk5: the body of the house in thin lines, the roof filled, from the front and a little from the right.
+class RoofIconEngine : public QIconEngine {
+ public:
+  explicit RoofIconEngine(QString kind) : kind_(std::move(kind)) {}
+  QIconEngine* clone() const override { return new RoofIconEngine(kind_); }
+  void paint(QPainter* p, const QRect& r, QIcon::Mode mode, QIcon::State) override {
+    const QColor ink = QGuiApplication::palette().color(mode == QIcon::Disabled ? QPalette::Disabled : QPalette::Active, QPalette::ButtonText);
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
+    p->translate(r.topLeft());
+    p->scale(r.width() / 24.0, r.height() / 24.0);
+    QPen pen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    p->setPen(pen);
+    QColor fill(0xC7, 0x6B, 0x3A);
+    if (mode == QIcon::Disabled) fill = ink, fill.setAlpha(90);
+    if (kind_ == QLatin1String("shed")) {
+      p->drawPolyline(QPolygonF({{4, 15}, {4, 21}, {20, 21}, {20, 7}}));  // the high side at the right
+      p->setBrush(fill);
+      p->drawPolygon(QPolygonF({{1.5, 15}, {22.5, 4.5}, {22.5, 7.5}, {1.5, 18}}));
+    } else if (kind_ == QLatin1String("hip")) {
+      p->drawPolyline(QPolygonF({{4, 14}, {4, 21}, {20, 21}, {20, 14}}));
+      p->setBrush(fill);
+      p->drawPolygon(QPolygonF({{1.5, 14}, {8, 5}, {16, 5}, {22.5, 14}}));
+    } else {
+      p->drawPolyline(QPolygonF({{4, 13}, {4, 21}, {20, 21}, {20, 13}}));
+      p->setBrush(fill);
+      p->drawPolygon(QPolygonF({{12, 3}, {22.5, 12.5}, {22.5, 15.5}, {12, 6}, {1.5, 15.5}, {1.5, 12.5}}));
+    }
+    p->restore();
+  }
+  QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override { return scaledPixmap(size, mode, state, 1.0); }
+  QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State state, qreal scale) override {
+#if QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
+    const QSize logical(qRound(size.width() / scale), qRound(size.height() / scale));
+#else
+    const QSize logical = size;
+#endif
+    QPixmap image(QSize(qCeil(logical.width() * scale), qCeil(logical.height() * scale)));
+    image.setDevicePixelRatio(scale);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    paint(&painter, QRect(QPoint(), logical), mode, state);
+    return image;
+  }
+
+ private:
+  QString kind_;
+};
+}  // namespace
+
+QIcon roofKindIcon(const QString& kind) { return QIcon(new RoofIconEngine(kind)); }
+
 }  // namespace sbr::app

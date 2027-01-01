@@ -375,6 +375,18 @@ class Modeler;
 // worked out, with their basis, in one undo step; their areas for ventilation stay. Returns how
 // many were given (0: nothing changed).
 Result<int> applyDaylightFactors(Modeler& modeler, const std::vector<std::string>& openings);
+// Lane blankwalk5 (from apply_daylight_factors' 'ventilation'): the outer openings with no area for ventilation given. Of a 引違い・片引き
+// half, of a hinged leaf the whole (法28条2項; the frame not taken off: an expected value); m2 below 0: its way of opening does not tell
+// (すべり出し・FIX・no fitting), the person gives it.
+struct VentilationArea {
+  ObjectId host;
+  std::size_t index = 0;
+  std::string name;  // "AW3（引違い・外壁）"
+  double m2 = -1.0;
+};
+std::vector<VentilationArea> ventilationAreasToGive(const Document& document);
+// Those that can be told, given in one undo step: how many.
+Result<int> applyVentilationAreas(Modeler& modeler);
 
 // docs/194: rows of the permit workflow (申請図の工程) read from the model as it is. A row says what
 // was found and what is missing; never a legal judgement. state: 未入力 / 入力済み / 要確認 / 要修正 /
@@ -629,6 +641,15 @@ struct SlopedBeamJoint {
 };
 std::vector<SlopedBeamJoint> slopedBeamJoints(const Document& document);
 
+// Lane blankwalk5: what 法第56条・別表第三 gives for this site as registered (用途地域, 指定容積率, 幅員): the window asked for the slopes
+// and the heights as bare numbers. `text` a line per rule with where it is from; `doubts` what the person is to look at. Put in by the
+// person's press, never by itself. `groundZ` the ground's height in the model.
+struct ProposedHeightStudy {
+  HeightLimitStudy study;
+  std::vector<std::string> text, doubts;
+};
+Result<ProposedHeightStudy> proposedHeightStudy(const Document& document, double groundZ);
+
 enum class HeightLimitSource { Road, Neighbor, North, District, Count };
 struct HeightLimitPreview {
   std::array<TopoDS_Shape, static_cast<std::size_t>(HeightLimitSource::Count)> surfaces;
@@ -762,6 +783,13 @@ struct ProjectOutlineField {
   bool optional = false;  // docs/231: not every project has one (代理者, 許可・認定等 ...): not counted missing
 };
 const std::vector<ProjectOutlineField>& projectOutlineFields();
+// Lane blankwalk5: when a field is wanted. Now: the checks of 工程 1〜11 read it (用途地域, 指定建蔽率...). Known: nothing waits for
+// it, but the person knows it already (工事種別, 設備概要...). Later: for the application itself (工程 12).
+enum class OutlineWhen { Now, Known, Later };
+OutlineWhen projectOutlineWhen(const std::string& key);
+// Of Now: whether an empty one is counted as left, with the other values as given (高さの限度 only in the low-rise zones,
+// 「もう一つの用途地域」 only when the site is in two).
+bool projectOutlineAsked(const std::string& key, const std::map<std::string, std::string>& values);
 // key -> value as given (only keys of projectOutlineFields()).
 std::map<std::string, std::string> projectOutline(const Document& document);
 // docs/363: the designer as the drawings name them (規則1条の3 第1項第1号：正本に添える図書は設計者の氏名を
