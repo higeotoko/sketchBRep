@@ -15914,6 +15914,31 @@ void Modeler::followPipes(const Command& step) {
     if (const std::string left = runsLeftBehindText(runsLeftBehind(*whole)); !left.empty()) tellBeside(left);
 }
 
+// Lane codereview19: what the timbers take off the stair's width: on both sides of one flight (a part of the house one bay wide), both.
+static double notchedOf(const geom::StairSpec& spec, const std::vector<construction::TimberIn>& timbers, const gp_Trsf& world) {
+  const std::vector<gp_Pnt> path = geom::walkingLine(spec);
+  const gp_Trsf local = world.Inverted();
+  std::vector<std::array<double, 2>> taken(path.size());  // of each part of the walking line, on its left and its right
+  double most = 0;
+  for (const auto& t : timbers)
+    for (const auto& [middle, deep] : t.parts) {
+      most = std::max(most, deep);
+      const gp_Pnt at = middle.Transformed(local);
+      double least = 1e300, off = 0;
+      std::size_t part = 0;
+      for (std::size_t k = 0; k + 1 < path.size(); ++k) {
+        const gp_Vec2d along(path[k + 1].X() - path[k].X(), path[k + 1].Y() - path[k].Y()), to(at.X() - path[k].X(), at.Y() - path[k].Y());
+        if (along.Magnitude() < 1) continue;
+        const double s = std::clamp(to.Dot(along) / along.SquareMagnitude(), 0.0, 1.0);
+        if (const double d = (to - along * s).Magnitude(); d < least) least = d, off = along.Crossed(to) / along.Magnitude(), part = k;
+      }
+      // (one across the whole width, at the foot or the top, is not on a side)
+      if (std::abs(off) > spec.width / 4) taken[part][off > 0 ? 0 : 1] = std::max(taken[part][off > 0 ? 0 : 1], deep);
+    }
+  for (const auto& sides : taken) most = std::max(most, sides[0] + sides[1]);
+  return most;
+}
+
 // Lane outerface2 (docs/lanes/outerface2.md): the timbers of the outline set to the columns' outer faces stand further into the house.
 // A stair and a ceiling that were clear of them on their lines are cut at their faces, in the same step; whole again when they are set
 // back or the stair is moved away. Neither its place nor its width is changed: what is left of the width is told.
@@ -15956,7 +15981,7 @@ void Modeler::followOuterTimbers(const Command& step) {
       const std::string mark = text.empty() ? text : text + "@" + std::to_string(std::llround(at.X() * 10)) + "," + std::to_string(std::llround(at.Y() * 10)) + "," + std::to_string(std::llround(at.Z() * 10));
       if (mark == attributeOf(o, kStairNotch)) continue;
       TopoDS_Shape shape = whole->solid;
-      for (const auto& t : timbers) spec.notched = std::max(spec.notched, t.deep);
+      spec.notched = notchedOf(spec, timbers, world);
       if (!timbers.empty()) {
         const TopoDS_Shape cut = construction::withoutTimbers(placed, timbers);
         if (cut.IsNull()) continue;  // as it is: the interference is told

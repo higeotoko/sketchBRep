@@ -246,3 +246,79 @@ TEST(CodeReview19, FlatSolidsClearOfEachOtherAreClearForOcct) {
   std::cout << "said clear " << said << " times of " << pairs * 3 << "\n";
   EXPECT_GT(said, pairs / 10);
 }
+
+// ---- the houses -------------------------------------------------------------------------------------------------------------
+namespace {
+constexpr double M = 910;
+std::string attr(const Object& o, const char* key) {
+  const auto it = o.attributes.find(key);
+  return it == o.attributes.end() ? std::string() : it->second;
+}
+bool has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+struct House {
+  Modeler m;
+  api::CommandApi api{m};
+  std::vector<json> answers;
+  std::string failed;
+  json last;
+  json run(const std::string& command, const json& args = json::object()) { return last = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump())); }
+  json ok(const std::string& command, const json& args = json::object()) {
+    const json r = run(command, args);
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 1500);
+    return r.value("result", json::object());
+  }
+  void outer(const char* how) {
+    json args = {{"outer_beams", how}};
+    const json preview = ok("align_outer_beams", args);
+    args["preview"] = false, args["expected_revision"] = preview.value("revision", m.history().revision());
+    ok("align_outer_beams", args);
+  }
+  double level(const std::string& suffix) {
+    for (const auto& l : m.document().settings().levels)
+      if (l.name.size() >= suffix.size() && l.name.compare(l.name.size() - suffix.size(), suffix.size(), suffix) == 0) return l.elevation;
+    ADD_FAILURE() << "no level " << suffix;
+    return 0;
+  }
+  const Object* only(const std::string& kind) const {
+    for (const auto& o : m.document().objects())
+      if (attr(o, "kind") == kind) return &o;
+    return nullptr;
+  }
+  // mm3 of the outline's timbers inside the stair
+  double intoStair() const {
+    double v = 0;
+    const Object* thing = only("stair");
+    if (!thing) return -1;
+    const TopoDS_Shape a = m.document().worldShape(*thing);
+    for (const auto& o : m.document().objects()) {
+      const std::string k = attr(o, "kind");
+      if ((k != "rim_beam" && k != "eave_beam" && k != "through_column" && k != "sill") || o.shape.IsNull()) continue;
+      BRepAlgoAPI_Common c(a, m.document().worldShape(o));
+      if (c.IsDone() && !c.Shape().IsNull()) v += std::abs(geom::volume(c.Shape()));
+    }
+    return v;
+  }
+  json stair() { return ok("stair_info", {{"id", only("stair")->id}}); }
+};
+}  // namespace
+
+// lane outerface2: a stair in a part of the house one bay wide, an outer wall on each side: cut on both, its clear width is less by both.
+TEST(CodeReview19, AStairCutOnBothSidesLosesBothFromItsWidth) {
+  House h;
+  h.ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 1}}}, {"preview", false}, {"expected_revision", h.m.history().revision()}});
+  const double fl1 = h.level("1FL"), fl2 = h.level("2FL");
+  h.ok("create_stair", {{"path", {{1000, M / 2}, {4600, M / 2}}}, {"base", fl1}, {"rise", fl2 - fl1}, {"width", 786}});
+  EXPECT_LT(h.intoStair(), 1);
+  h.outer("column_face");
+  EXPECT_LT(h.intoStair(), 1);
+  // What is really left between the faces.
+  double lo = -1e300, hi = 1e300;
+  for (const auto& o : h.m.document().objects()) {
+    if (!o.attributes.count("member_anchor_side") || attr(o, "kind") == "sill") continue;
+    const Bnd_Box b = h.m.document().worldBounds(o);
+    if (b.CornerMax().X() - b.CornerMin().X() < 500 || b.CornerMin().X() > 4000) continue;
+    (b.CornerMax().Y() < M / 2 ? lo : hi) = b.CornerMax().Y() < M / 2 ? std::max(lo, b.CornerMax().Y()) : std::min(hi, b.CornerMin().Y());
+  }
+  const double left = std::min(hi, M / 2 + 393) - std::max(lo, M / 2 - 393);
+  EXPECT_NEAR(h.stair().at("clear_width").get<double>(), left, 0.15);
+}
