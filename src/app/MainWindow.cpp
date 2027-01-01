@@ -13065,6 +13065,7 @@ void MainWindow::showCombinedHeightDialog() {
     auto* details = new QLabel(measured->approximate
         ? tr("隣地斜線を含む近似面との鉛直差です。適合は未評価です。")
         : tr("正の差は超過、負の差は余裕です。適合は未評価です。"));
+    if (!measured->zones.empty()) details->setText(details->text() + QLatin1Char('\n') + QString::fromStdString(measured->zones));  // lane twozones1
     details->setWordWrap(true);
     resultLayout->addWidget(details);
     auto* table = new QTableWidget(static_cast<int>(rows.size()), 4);

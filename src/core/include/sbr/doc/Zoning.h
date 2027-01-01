@@ -118,6 +118,33 @@ struct StraddledZones {
   std::string coverageText, farText;                            // how they come
 };
 StraddledZones straddledZones(const Document& document);
+// Lane twozones1 (docs/lanes/twozones1.md): where the line between the two 用途地域 runs, for what the law asks by the part of the
+// building in each (法第56条第5項・別表第三 備考一・法第55条第1項). Given in the 計画概要: a distance from one of the site's edges, or two
+// points; and which zone is on the near side.
+struct ZoneBorder {
+  bool two = false;     // the site is said to be in two
+  std::string open;     // two, and what is not given yet (or why the line cannot be used); "" when `side` can be used
+  std::string doubt;    // the line can be used, but the areas it cuts are not the ones given
+  std::string text;     // the line in words
+  std::array<double, 3> at{}, toward{};  // a point of the line; the unit vector into the other zone's part (zone 1)
+  std::vector<std::array<gp_Pnt, 2>> lines;  // where it crosses the site (world, the boundary's z)
+  std::array<double, 2> areaM2{};
+  double side(const gp_Pnt& p) const { return (p.X() - at[0]) * toward[0] + (p.Y() - at[1]) * toward[1]; }  // over 0: zone 1
+};
+ZoneBorder zoneBorder(const Document& document);
+// The other zone's 高度地区 (計画概要; 「同じ」 is the site's): "none" or its code; "" not given.
+std::string otherHeightDistrict(const Document& document);
+// In two 用途地域, what the heights by part still lack; "" in one, or when all is given.
+std::string heightZonesOpen(const Document& document);
+std::string useZoneName(const std::string& zone);  // 「第一種低層住居専用地域」
+// The 防火地域 the building is looked at by: the stricter one when the site is in two (法第65条第1項・第2項、法第24条).
+std::string strictFireZone(const Document& document);
+// The rows said only when the site is in two: 防火地域 (法第65条・第24条), 用途の制限 (法第48条・第91条).
+std::vector<PermitCheck> twoZoneChecks(const Document& document);
+// The highest visible (hidden: not visible) wall, roof and the like in zone `part`'s side of the line, world Z (Schedules.cpp); none there:
+// nothing. Its failure: the parts cannot be cut.
+Result<std::optional<double>> highestInZone(const Document& document, const ZoneBorder& border, int part, bool hidden);
+
 // The 容積率 the plan's is compared with before the road's: the 指定 (計画概要, else the 日影規制's conditions), or the sum of two zones'. 0: none.
 double designatedFarPercent(const Document& document);
 // What a row within its limit says when nobody said whether the site is in one zone; "" when it was.

@@ -238,7 +238,8 @@ std::string permitOtherZones(const Document& document) {
     return it == given.end() ? std::string() : projectOutlineText(key, it->second);
   };
   std::string zones = get("other_zones");
-  if (given.count("fire_zone") && given.at("fire_zone") == "article22") {
+  const auto is22 = [&](const char* key) { return given.count(key) && given.at(key) == "article22"; };
+  if (is22("fire_zone") || is22("fire_zone2")) {
     static const std::regex article("(第)?( |　)*(2|２)(2|２)( |　)*条");
     if (!std::regex_search(zones, article)) zones = zones.empty() ? std::string("法第22条区域") : zones + "、法第22条区域";
   }
@@ -336,6 +337,10 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
   if (city == "urbanization" || city == "control" || city == "non_divided") result.values["check_city_inside"] = "1";
   const auto fire = choice("fire_zone", "fire_", "防火地域");
   if (fire == "article22") result.values["check_fire_none"] = "1";
+  if (const std::string other = get("fire_zone2"); !other.empty() && other != "same" && other != fire) {  // lane twozones1: in two, both are marked
+    result.values["check_fire_" + (other == "article22" ? std::string("none") : other)] = "1";
+    row("防火地域（もう一つ）", projectOutlineText("fire_zone2", other), outlineSource, "転記");
+  }
   field("other_zones", "その他の区域", permitOtherZones(document), outlineSource, true);
   const auto& boundary = document.settings().siteBoundary;
   std::string width, frontage, siteArea, zone;
@@ -728,7 +733,7 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
   if (!article61.empty()) {
     result.values["check_article61_" + article61] = "1";
     row("法第61条の規定の適用", projectOutlineText("form_building_article61", article61), outlineSource, "転記", true);
-  } else if (const auto [code, why] = article61Proposal(document, get("fire_zone")); !code.empty()) {
+  } else if (const auto [code, why] = article61Proposal(document, strictFireZone(document)); !code.empty()) {
     proposal("check_article61_" + code, "1", "法第61条の規定の適用", "form_building_article61", code, why,
              projectOutlineText("form_building_article61", code), true);
   } else {
@@ -895,7 +900,7 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
       why = "構造の仕様（防火）の「建築物」（" + fireSpecOption(envelope.building)->basis + "）";
     } else if (envelope.building.empty()) {
       const auto given61 = get("form_building_article61");
-      const auto [read61, why61] = article61Proposal(document, get("fire_zone"));
+      const auto [read61, why61] = article61Proposal(document, strictFireZone(document));
       if (const std::string now = given61.empty() ? read61 : given61; now == "not_applicable" || now == "other")
         code = "other", why = "耐火・準耐火の構造を選んでいない（構造の仕様（防火）の「建築物」）、法第61条は「" + projectOutlineText("form_building_article61", now) + "」";
     }

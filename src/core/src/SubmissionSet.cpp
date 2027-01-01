@@ -437,7 +437,9 @@ bool setInSentence(const std::string& text, std::size_t at, const std::string& w
 }
 
 // The rows of the paper with a mark: the baseline, what it holds (1: 未入力, 2: 要確認, 4: 規定外).
-std::vector<std::pair<double, int>> markedRows(const draw::Sheet& sheet) {
+// `said` (lane twozones1): the words that name a thing left, on the sheets before this one: a row that says only them again is not
+// one more thing (the same missing map on the 付近見取図 and on the 建築計画概要書's page). The bare 「未入力」 of a cell names nothing.
+std::vector<std::pair<double, int>> markedRows(const draw::Sheet& sheet, std::set<std::string>* said = nullptr) {
   // Lane bugfix2 (コードレビュー 1): the marks of what is still to decide, not every word 「未入力」「要確認」 on the paper. A
   // sentence (with 「。」) that only says what the words mean (「入力の無い欄は「未入力」」「…比べ、要確認）。」: setInSentence), and
   // a word in 「」 (named, not set) do not count. A row of a table counts once (its 内容 「未入力（…）」 and its 状態 「未入力」 are one thing
@@ -470,6 +472,18 @@ std::vector<std::pair<double, int>> markedRows(const draw::Sheet& sheet) {
     note = i.text.size() > mark.size() && i.text.rfind(mark, 0) == 0 && i.text[mark.size()] >= '0' && i.text[mark.size()] <= '9';
     words.push_back(std::move(i));
   }
+  std::set<std::string> here;
+  std::map<double, bool> again;  // by row: every naming mark of it was said before
+  const auto naming = [](const std::string& text) {  // without 「注2　」; "" when it only says the state
+    std::string t = text;
+    if (const std::string mark = "注", space = "　"; t.rfind(mark, 0) == 0) {
+      std::size_t k = mark.size();
+      while (k < t.size() && t[k] >= '0' && t[k] <= '9') ++k;
+      if (k > mark.size() && t.compare(k, space.size(), space) == 0) t = t.substr(k + space.size());
+    }
+    const auto letters = std::count_if(t.begin(), t.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
+    return letters >= 16 ? t : std::string();
+  };
   for (const draw::Item& i : words) {
     // 規定外: a cell that is the state itself (「規定外」「規定外（…）」), not a legend's word.
     const bool outside = i.text == "規定外" || i.text.rfind("規定外（", 0) == 0;
@@ -477,16 +491,28 @@ std::vector<std::pair<double, int>> markedRows(const draw::Sheet& sheet) {
     if (!what) continue;
     const double y = i.points.front().Y();
     auto row = std::find_if(rows.begin(), rows.end(), [&](const auto& r) { return std::abs(r.first - y) < 0.6 * s; });
-    if (row == rows.end()) rows.push_back({y, what});
+    if (row == rows.end()) row = rows.insert(rows.end(), {y, what});
     else row->second |= what;
+    if (!said || (what & 4)) continue;
+    if (const std::string words = naming(i.text); !words.empty()) {
+      const bool before = said->count(words) != 0;
+      const auto seen = again.find(row->first);
+      if (seen == again.end()) again[row->first] = before;
+      else seen->second = seen->second && before;
+      here.insert(words);
+    }
+  }
+  if (said) {
+    rows.erase(std::remove_if(rows.begin(), rows.end(), [&](const auto& r) { return !(r.second & 4) && again.count(r.first) && again.at(r.first); }), rows.end());
+    said->insert(here.begin(), here.end());
   }
   return rows;
 }
 }  // namespace
 
-std::pair<int, int> unfinishedWords(const draw::Sheet& sheet) {
+std::pair<int, int> unfinishedWords(const draw::Sheet& sheet, std::set<std::string>* said) {
   std::pair<int, int> n{0, 0};
-  for (const auto& [y, what] : markedRows(sheet)) {
+  for (const auto& [y, what] : markedRows(sheet, said)) {
     if (what & 1) ++n.first;
     else if (what & 2) ++n.second;  // a row left 未入力 is that, whatever else it says
   }

@@ -198,6 +198,7 @@ void addBasementDwellingCheck(const Document& document, std::vector<PermitCheck>
 // Stage 10: the site's height district with the region's relief applied (the slant's distance moved out by half the
 // water's width, its height raised by (difference − 1 m) × factor), the relief in words, and the minimum height row.
 std::optional<HeightDistrictRule> siteHeightDistrictRule(const Document& document);
+std::optional<HeightDistrictRule> relievedHeightDistrictRule(const Document& document, const std::string& code);  // lane twozones1: of any 高度地区
 std::string heightDistrictReliefText(const Document& document);
 inline constexpr const char* kMinimumHeightItem = "高さの最低限度（高度地区）";
 void addMinimumHeightCheck(const Document& document, std::vector<PermitCheck>& out);

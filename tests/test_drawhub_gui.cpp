@@ -30,7 +30,9 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/LabelEdits.h"
+#include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SubmissionControl.h"
 using namespace sbr;
 using json = nlohmann::json;
 
@@ -288,6 +290,31 @@ class DrawHubGui : public QObject {
     if (!shots.isEmpty()) dialog.grab().save(shots + QStringLiteral("/drawhub-3-combined.png"));
   }
 
+  // Lane twozones1 (docs/406 その 30・46 の G): what does not fit when built as drawn is said on the screen before the set is written
+  // out, for the application set only.
+  void whatDoesNotFitIsSaidBeforeTheSetIsWritten() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    QVERIFY(doc::loadDocument(m.document(), std::string(SBR_SOURCE_DIR) + "/examples/example_n.sbr"));
+    const QString line = QString::fromStdString(doc::doesNotFitLine(doc::doesNotFit(m.document())));
+    QVERIFY(!line.isEmpty());
+    app::SheetLayoutDialog dialog(m, doc::DrawingSetSpec{}, &w);
+    dialog.resize(1440, 900);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto* purpose = dialog.findChild<QComboBox*>(QStringLiteral("sheetLayoutPurpose"));
+    auto* status = dialog.findChild<QLabel*>(QStringLiteral("sheetLayoutStatus"));
+    QVERIFY(purpose && status);
+    purpose->setCurrentIndex(purpose->findData(QStringLiteral("submit")));
+    dialog.refreshNow();
+    QVERIFY2(status->text().contains(line), qPrintable(status->text()));
+    QVERIFY(status->isVisible());
+    purpose->setCurrentIndex(purpose->findData(QStringLiteral("all")));
+    dialog.refreshNow();
+    QVERIFY2(!status->text().contains(line), qPrintable(status->text()));
+  }
   // Lane submitset (docs/lanes/submitset.md): 「出す範囲」 beside まとめ方. A timber house checked by the specification rules
   // (特定木造建築物): the application's set (提出用) has no framing plan nor 軸組図; the kept set (保存用) has every sheet.
   void thePurposeChoosesTheSheets() {
