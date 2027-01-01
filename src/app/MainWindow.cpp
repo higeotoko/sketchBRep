@@ -14251,7 +14251,13 @@ void MainWindow::showInsulationDialog() {
         if (const std::string kind = o->attributes.at("kind"); std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
         if (const double depth = doc::insulationLayerDepth(modeler_.document(), *o); depth > 0) layer = layer < 0 ? depth : std::min(layer, depth);
       }
-    const auto tell = [this, needed, kinds, layer, thickness, conductivity, resistance, placement, exposure] {
+    // Lane codereview21: floors the shape has over the outside air: with 「外気に接するか」 not chosen, the lower value is not enough to say
+    // 「足ります」 (the table of stage 9 says 要確認 for them).
+    bool overAir = false;
+    if (std::find(kinds.begin(), kinds.end(), "slab") != kinds.end())
+      for (const doc::EnvelopePart& p : doc::envelopeInputs(modeler_.document()).parts)
+        overAir = overAir || (p.part == "floor" && p.adjacent == "outside" && std::find(ids.begin(), ids.end(), p.id) != ids.end());
+    const auto tell = [this, needed, kinds, layer, thickness, conductivity, resistance, placement, exposure, overAir] {
       const double r = resistance->value() > 0 ? resistance->value() : conductivity->value() > 0 ? thickness->value() / 1000 / conductivity->value() : 0.0;
       QStringList lines;
       const bool spec = doc::envelopeRoute(modeler_.document()) == "spec" && doc::energyRegion(modeler_.document()) > 0;
@@ -14261,6 +14267,11 @@ void MainWindow::showInsulationDialog() {
         const double need = doc::insulationNeeded(doc::energyRegion(modeler_.document()), kind, how, exposure && exposure->currentData().toString() == QStringLiteral("outside_air"));
         if (!spec) continue;
         if (how.empty()) lines << tr("%1：入れ方を選ぶと、仕様基準で要る熱抵抗 R が出ます。").arg(names.at(kind));
+        else if (const double air = kind == "slab" && overAir && exposure && exposure->currentData().toString().isEmpty()
+                                        ? doc::insulationNeeded(doc::energyRegion(modeler_.document()), kind, how, true) : -1;
+                 need > 0 && air > 0 && r + 1e-9 >= need && r + 1e-9 < air)
+          lines << tr("%1：下が外気の床なので、仕様基準（%2 地域）は R %3 以上。今の値は R=%4 で、届きません（床面積の 5％以下の部分なら R %5 以上）。上の「外気に接するか」を選びます。")
+                       .arg(names.at(kind)).arg(doc::energyRegion(modeler_.document())).arg(air, 0, 'f', 1).arg(r, 0, 'f', 2).arg(need, 0, 'f', 1);
         else if (need > 0)
           lines << tr("%1：仕様基準（%2 地域）は R %3 以上%4").arg(names.at(kind)).arg(doc::energyRegion(modeler_.document())).arg(need, 0, 'f', 1)
                        .arg(r <= 0 ? QString() : r + 1e-9 >= need ? tr("。今の値は R=%1：足ります").arg(r, 0, 'f', 2) : tr("。今の値は R=%1：足りません").arg(r, 0, 'f', 2));

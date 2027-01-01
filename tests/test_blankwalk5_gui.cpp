@@ -225,6 +225,42 @@ class BlankWalk5Gui : public QObject {
     QVERIFY2(tabs.size() == 11 && tabs[2].contains(QStringLiteral("まだ")), qPrintable(tabs.join(QLatin1Char('|'))));
   }
 
+  // Lane codereview21: a floor the shape has over the outside air, 「外気に接するか」 not chosen: the table says 要確認, so the window may
+  // not say that the lower value is enough.
+  void aFloorOverTheOutsideAirIsNotEnoughAtTheLowerValue() {
+    app::MainWindow w;
+    shown(w);
+    levels(w);
+    outerWalls(w, 3450);  // over a storey of half its width: the rest of its floor is over the outside air
+    run(w, "create_wall", {{"points", {{0, 0}, {3 * M, 0}, {3 * M, 4 * M}, {0, 4 * M}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2900}, {"base", 550}});
+    run(w, "create_room", {{"at", {1.5 * M, 2 * M}}, {"name", "居間"}, {"base", 550}});
+    run(w, "set_site_boundary", {{"points", {{-3000, -3000}, {12000, -3000}, {12000, 9000}, {-3000, 9000}}}, {"source", "架空"}});
+    run(w, "set_energy_route", {{"route", "spec"}, {"region", 6}, {"source", "架空の案内"}});
+    run(w, "create_room", {{"at", {3 * M, 2 * M}}, {"name", "子供室"}, {"base", 3450}});
+    const std::string floor = run(w, "create_slab", {{"outline", {{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}}}, {"top", 3450}, {"thickness", 200}}).at("id");
+    run(w, "set_insulation", {{"ids", {floor}}, {"material", "架空の断熱材"}, {"thickness_mm", 65}, {"conductivity", 0.028}, {"placement", "fill"}, {"source", "架空"}});
+    w.setSelection({floor});
+    QString open, other, air;
+    QTimer::singleShot(500, &w, [&] {
+      auto* d = w.findChild<QDialog*>(QStringLiteral("insulationDialog"));
+      if (!d) return;
+      auto* words = d->findChild<QLabel*>(QStringLiteral("insulationNeeded"));
+      auto* exposure = d->findChild<QComboBox*>(QStringLiteral("insulationExposure"));
+      if (words && exposure) {
+        open = words->text();
+        exposure->setCurrentIndex(exposure->findData(QStringLiteral("other")));
+        other = words->text();
+        exposure->setCurrentIndex(exposure->findData(QStringLiteral("outside_air")));
+        air = words->text();
+      }
+      d->reject();
+    });
+    w.showInsulationDialog();
+    QVERIFY2(other.contains(QStringLiteral("足ります")), qPrintable(other));
+    QVERIFY2(air.contains(QStringLiteral("足りません")), qPrintable(air));
+    QVERIFY2(!open.contains(QStringLiteral("足ります")) && open.contains(QStringLiteral("3.3")), qPrintable(open));
+  }
+
   // 「次の未入力へ」 of the 外皮の入力表 counts every row with a name in its column 「未入力」 (an insulation, an η), not the directions alone.
   void theEnvelopeCountsEveryRowThatLacks() {
     app::MainWindow w;
