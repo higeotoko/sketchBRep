@@ -776,8 +776,18 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
   {
     std::set<long long> shown;
     int drawn = 0;
+    // Lane drawreview7: a window of a 中庭 (the near wing before it) is not on this elevation: its ★H stood on the near wall's
+    // window. Its value among the notes.
+    std::string behind;
+    const auto rows = doc::openingSchedule(document).rows;
     for (const auto& e : habitableDaylight(document)) {
       if (gp_Vec(e.outward).Dot(gp_Vec(towards)) < 0.7) continue;
+      const auto row = std::find_if(rows.begin(), rows.end(), [&](const doc::OpeningRow& r) { return r.host == e.host && r.openingId == e.openingId; });
+      if (row != rows.end() && !detail::openingSeenAt(document, rows, *row, towards)) {
+        const std::string one = e.mark + " " + grouped(e.vertical);
+        if (("・" + behind + "・").find("・" + one + "・") == std::string::npos) behind += (behind.empty() ? "" : "・") + one;
+        continue;
+      }
       if (!shown.insert(std::llround(e.vertical / 10.0)).second || drawn >= 8) continue;
       const double u = uv(e.centre).X();
       view.items.push_back(segment(Pen::Dimension, gp_Pnt2d(u, vAt(e.centre.Z())), gp_Pnt2d(u, vAt(e.top.Z()))));
@@ -791,6 +801,7 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
     }
     if (drawn > 0)
       view.calculationNotes.push_back("★：採光の垂直距離（令20条2項1号：開口部の中心から直上の建築物の部分まで）。水平距離は配置図");
+    if (!behind.empty()) view.calculationNotes.push_back("手前の棟に隠れてこの図に見えない窓の採光の垂直距離（★と同じ取り方、mm）：" + behind);
   }
 
   // The fences (塀) as given (set_site_fences): the block part and the fence above it, from the ground line; one behind the

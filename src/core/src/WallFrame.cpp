@@ -417,6 +417,7 @@ struct Reader {
         refuse(std::to_string(s) + " 階の外周の壁が閉じていません（壁に囲まれた所がありません）",
                "外周の壁を角でつないで描きます（壁の端どうしが 200 mm 以内で会えば、つながっていると読みます）");
     }
+    for (int s = storeys; s >= 1; --s) leaveCourtsOut(s);
     if (storeys == 2) {
       // Lane upperfree: an L, notches and an overhang are made; the second storey only has to stand on the first.
       bool on = false;
@@ -437,6 +438,68 @@ struct Reader {
         warnings.push_back("2 階が 1 階の外へ " + std::to_string(out) + " マス張り出しています（" + where + (out > 1 ? " ほか" : "") +
                            "）。床梁・胴差を 1 階の壁の上から持ち出して受けます。持ち出しの梁の断面は要確認です");
     }
+  }
+
+  // Lane drawreview7: a 中庭 (walls on all four sides and open to the sky) is not a part of the storey: 大引 and 小屋梁 ran through it
+  // in the open air. It is one where the storey has rooms and none of them is there, no inner wall (wall_type interior_*) is
+  // round it, a part of it is under no roof and, on the 1st storey, no 2nd. Without a roof drawn yet: an outer type on every wall round it.
+  void leaveCourtsOut(int s) {
+    Plan& p = plan[s];
+    std::set<std::pair<int, int>> used;
+    for (const auto& r : m.rooms()) {
+      if (r.at.Z() < base[s] - 300 || r.at.Z() > base[s] + kStoreyGap) continue;
+      for (int i = 0; i < p.nx; ++i)
+        for (int j = 0; j < p.ny; ++j)
+          if (r.at.X() > lx(i) - 1 && r.at.X() < lx(i + 1) + 1 && r.at.Y() > ly(j) - 1 && r.at.Y() < ly(j + 1) + 1)
+            used.emplace(i, j);  // (a room's mark on a grid line: the bays on both sides)
+    }
+    if (used.empty()) return;
+    std::vector<const Object*> roofs;
+    for (const auto& o : d.objects())
+      if (attr(o, "kind") == "roof" && !o.shape.IsNull()) roofs.push_back(&o);
+    const auto roofed = [&](int i, int j) {
+      const gp_Lin up(gp_Pnt((lx(i) + lx(i + 1)) / 2, (ly(j) + ly(j + 1)) / 2, base[s]), gp::DZ());
+      for (const Object* o : roofs) {
+        IntCurvesFace_ShapeIntersector cut;
+        cut.Load(d.worldShape(*o), 1e-6);
+        cut.Perform(up, 0, 1e9);
+        if (cut.NbPnt() > 0) return true;
+      }
+      return false;
+    };
+    std::set<std::pair<int, int>> seen;
+    for (int i0 = 0; i0 < p.nx; ++i0)
+      for (int j0 = 0; j0 < p.ny; ++j0) {
+        if (!p.cell(i0, j0) || seen.count({i0, j0})) continue;
+        std::vector<std::pair<int, int>> piece{{i0, j0}};
+        seen.emplace(i0, j0);
+        std::set<int> round;  // its walls
+        for (std::size_t n = 0; n < piece.size(); ++n) {
+          const auto [i, j] = piece[n];
+          const auto side = [&](bool alongX, int line, int bay, int u, int v) {
+            if (const auto it = walled.find({s, alongX ? 1 : 0, line, bay}); it != walled.end()) {
+              const auto& along = alongX ? ax : ay;  // (not the end of the next bay's wall, at the corner)
+              for (const int n : it->second)
+                if (std::min(walls[n].s1, along[bay + 1].v) - std::max(walls[n].s0, along[bay].v) > (along[bay + 1].v - along[bay].v) / 4) round.insert(n);
+            }
+            else if (p.cell(u, v) && seen.emplace(u, v).second) piece.emplace_back(u, v);
+          };
+          side(false, i + 1, j, i + 1, j), side(false, i, j, i - 1, j), side(true, j + 1, i, i, j + 1), side(true, j, i, i, j - 1);
+        }
+        const bool court = std::none_of(piece.begin(), piece.end(), [&](const auto& c) {
+          return used.count(c) || (s == 1 && storeys == 2 && plan[2].cell(c.first, c.second));
+        }) && std::any_of(piece.begin(), piece.end(), [&](const auto& c) {  // (the eaves round it reach out over its edges)
+          return !roofed(c.first, c.second);
+        }) && std::all_of(round.begin(), round.end(), [&](int n) {
+          const std::string type = attr(*walls[n].o, "wall_type");
+          return type.rfind("interior", 0) != 0 && (!roofs.empty() || type.rfind("exterior", 0) == 0);
+        });
+        if (!court) continue;
+        int i1 = i0, j1 = j0, a = i0, b = j0;
+        for (const auto& [i, j] : piece) p.in[i * p.ny + j] = 0, a = std::min(a, i), b = std::min(b, j), i1 = std::max(i1, i), j1 = std::max(j1, j);
+        warnings.push_back(std::to_string(s) + " 階の " + name(a, b) + "〜" + name(i1 + 1, j1 + 1) +
+                           " は、室も屋根も無く壁に囲まれているので中庭と読みました。中に床・梁・屋根の材は作りません（室なら室の印を置いて作り直します）");
+      }
   }
 
   // the walls' place: outline or interior; the lines that are secondary

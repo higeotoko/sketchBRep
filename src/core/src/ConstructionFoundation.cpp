@@ -9,6 +9,7 @@
 #include "sbr/doc/FoundationDeep.h"  // docs/lanes/refbuild6.md
 #include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
 #include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/UnderfloorReach.h"
 #include "sbr/doc/FoundationStepPassage.h"  // docs/lanes/stepcrawl1.md
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch2.md
@@ -1082,6 +1083,13 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     if (i<0 || i>=W || j<0 || j>=H) return -1;
     const int l=at(i,j); return l>=0 && area[static_cast<std::size_t>(l)]>=0.25e6 ? l : -1;  // a sliver under 0.25 m²: none
   };
+  // Lane drawreview7: a court enclosed by the house is no underfloor: no opening out to it.
+  for (int l=0;l<count;++l) {
+    if (area[static_cast<std::size_t>(l)]<0.25e6) continue;
+    std::vector<gp_Pnt2d> ground;
+    for (int j=0;j<H;++j) for (int i=0;i<W;++i) if (at(i,j)==l) ground.emplace_back(x0+(i+.5)*c,y0+(j+.5)*c);
+    if (doc::courtGround(d,plan.top,ground)) area[static_cast<std::size_t>(l)]=0;
+  }
   int real=0; for (double a : area) real+=a>=0.25e6;
   if (real<=1) return;
   std::vector<int> parent(static_cast<std::size_t>(count)); for (int k=0;k<count;++k) parent[static_cast<std::size_t>(k)]=k;

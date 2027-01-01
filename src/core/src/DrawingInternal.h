@@ -26,6 +26,7 @@ struct Object;
 
 namespace sbr::doc {
 struct DaylightFactorEstimate;
+struct OpeningRow;  // lane drawreview7
 }
 namespace sbr::draw::detail {
 
@@ -94,6 +95,10 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
 // up to the cut; an elevation: unbounded).
 bool seenFromViewer(const doc::Document& document, const gp_Pnt& point, const gp_Dir& towardsViewer, const std::string& itself,
                     double keepBeyond);
+// Lane drawreview7: where an opening is seen from the viewer: its middle, or its upper or lower part (a window behind a balcony's
+// wall: its middle is hidden, its head seen). Not through the glass of another wing's window in line with it (a 中庭's).
+std::optional<gp_Pnt> openingSeenAt(const doc::Document& document, const std::vector<doc::OpeningRow>& rows, const doc::OpeningRow& row,
+                                    const gp_Dir& towardsViewer);
 // Lane drawspeed1 (its test): the view with every body cut, those off a detail's window too (makeView leaves those out).
 Result<View> viewWithAllCut(const doc::Document& document, const ViewSpec& spec);
 // Lane layout: the site plan's building: the walls' outline solid (into `outline`), the roofs' lines dashed.

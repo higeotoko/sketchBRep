@@ -3631,7 +3631,22 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const bool markedBySymbol = spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && doc::storeyPlan(spec) &&
                                         spec.bracingFloor.empty() &&
                                         (k->second == "column" || k->second == "through_column" || k->second == "stud");
-            if (kTimber.count(k->second) && !markedBySymbol) {
+            // Lane drawreview7: the × is the mark of a member's end grain (木口). One the cut runs along (a 大引, a joist or a
+            // post in the plane of a 展開図) has none: its × was two lines metres long, cut off by the picture's edge.
+            const auto cutAlong = [&] {
+              double longest = 600.0;  // (a short block is marked however it is cut)
+              bool along = false;
+              for (TopExp_Explorer e(worldCopy(), TopAbs_EDGE); e.More(); e.Next()) {
+                const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+                if (BRep_Tool::Degenerated(edge)) continue;
+                const BRepAdaptor_Curve c(edge);
+                if (c.GetType() != GeomAbs_Line) continue;
+                const double length = c.LastParameter() - c.FirstParameter();
+                if (length > longest + 1e-6) longest = length, along = std::abs(c.Line().Direction().Dot(n)) < 0.5;
+              }
+              return along;
+            };
+            if (kTimber.count(k->second) && !markedBySymbol && !cutAlong()) {
               // the main members a × over the cut (5), the auxiliary ones one diagonal (4) (建築工事標準詳細図 p.3)
               static const std::set<std::string> kAuxiliary = {"stud", "joist", "rafter", "eave_arm", "verge_arm", "fascia", "blocking", "roof_post", "roof_nuki", "roof_sway_brace"};
               acrossOf = [](const gp_Pnt&) { return 0.0; };
