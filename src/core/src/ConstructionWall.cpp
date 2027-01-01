@@ -314,7 +314,7 @@ json panelContactNoticesOf(const doc::Document& d, const json& in, const std::ve
       const std::string name = f.value("name", floor);
       const std::string head = "要確認：" + name + " " + direction + " 方向の面材の耐力壁 " + std::to_string(ids.size()) + " 枚（" + places + "）で、面材の裏が" +
                                panelGapWords(here) + "離れています。告示1100号 第一の壁は、柱・間柱と横架材の片面に面材を打ち付けた壁です。";
-      const std::string how = counted > 0 ? "壁量・四分割・N値には、今までどおり数えています（数えてよいかは、このアプリでは決めていません。確認検査機関・設計者が確かめます）。"
+      const std::string how = counted > 0 ? "壁量・四分割・N値には、今までどおり数えています（数えてよいかは未確定。設計者が確認検査機関に確かめます）。"
                                           : "この壁は、ほかの訳で壁量に数えていません。";
       out.push_back({{"status", "要確認"}, {"floor", floor}, {"name", name}, {"direction", direction}, {"walls", ids}, {"per_wall", rows},
                      {"max_gap_mm", std::round(most * 100) / 100}, {"members", members}, {"counted_walls", counted}, {"text", head + how + panelGapRemedy() + "。"},

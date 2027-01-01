@@ -6,6 +6,7 @@ add_executable(sbr_core_tests
   test_jointsheet1.cpp  # docs/lanes/jointsheet1.md
   test_entrancefit1.cpp  # docs/lanes/entrancefit1.md
   test_permitread2.cpp  # lane permitread2 (docs/lanes/permitread2.md)
+  test_permitread3.cpp  # lane permitread3 (docs/lanes/permitread3.md)
   test_guispeed1.cpp  # lane guispeed1 (docs/lanes/guispeed1.md)
   test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
   test_examplefix1.cpp  # lane examplefix1 (docs/lanes/examplefix1.md)

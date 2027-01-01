@@ -1358,8 +1358,8 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
   {
     const WallSetbackResult setback = wallSetbackCheck(document);
     const bool low = lowRiseResidentialZone(conditions.zone);
-    const std::string height = conditions.zone.empty() ? missing : !low ? "―" : value("height_limit").empty() ? missing : value("height_limit") + " m";
-    const std::string wall = conditions.zone.empty()                                ? missing
+    std::string height = conditions.zone.empty() ? missing : !low ? "―" : value("height_limit").empty() ? missing : value("height_limit") + " m";
+    std::string wall = conditions.zone.empty()                                ? missing
                              : !low                                                 ? "―"
                              : setback.applies                                      ? fixed(setback.limitMm / 1000.0, 1) + " m"
                              : setback.state == "対象外" && !setback.limitText.empty() ? "定めなし"
@@ -1379,7 +1379,13 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
       if (limit > 0 && *m.heightMm <= limit + kLimitAgreementMm && (m.groundUnknown || *m.mostHeightMm() > limit + kLimitAgreementMm)) note += "。高さ 要確認（地盤面・隠した部分）";
       else if (limit > 0) note += std::string("。高さ ") + (*m.heightMm <= limit + kLimitAgreementMm ? "≦" : "＞") + " 限度";
     }
-    if (zones.two) note = "「用途地域」の部分の値。もう一つの部分と比べた答えは工程 10";  // lane twozones1: by part, in the stage's rows
+    if (zones.two) {  // lane twozones1, permitread3: both parts' values, in the order of the 用途地域 row (it said one part's, and a step of the program)
+      const bool otherLow = lowRiseResidentialZone(zones.zone[1]);
+      height += "・" + (zones.zone[1].empty() ? missing : !otherLow ? std::string("―") : value("zone2_height_limit").empty() ? missing : value("zone2_height_limit") + " m");
+      wall += "・" + (zones.zone[1].empty() ? missing : !otherLow ? std::string("―") : std::string("要確認"));
+      note = "用途地域の行の順。高さの限度の線は断面図";  // short: a wider cell splits the sheet in two
+      if (otherLow) note += "。外壁後退（法54条）は都市計画図で確かめる";
+    }
     if (shadow.result == "対象" && shadow.planeM > 0) note += "。日影の測定面 " + fixed(shadow.planeM, 1) + " m";
     rows.push_back({"高さの限度・外壁後退・日影", height + "／" + wall + "／" + shadowText, note});
   }
