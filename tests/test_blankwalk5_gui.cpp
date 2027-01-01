@@ -225,6 +225,39 @@ class BlankWalk5Gui : public QObject {
     QVERIFY2(tabs.size() == 11 && tabs[2].contains(QStringLiteral("まだ")), qPrintable(tabs.join(QLatin1Char('|'))));
   }
 
+  // Lane codereview21: a tab is 「済」 only when every part of the model it is about has its material: one of them given is not all.
+  void aTabIsNotDoneWithOnePartOfMany() {
+    app::MainWindow w;
+    shown(w);
+    QVERIFY(w.modeler().generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":2,"braces":[]}})"));
+    std::string beam;
+    const json timber = run(w, "beam_timber");
+    for (const auto& r : timber.at("roles"))
+      if (r.at("in_model").get<bool>() && r.at("role") != "default" && beam.empty()) beam = r.at("role");
+    QVERIFY(!beam.empty());
+    const auto tab = [&](const QString& name) {
+      QString found;
+      QTimer::singleShot(500, &w, [&] {
+        if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+          if (auto* t = d->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs")))
+            for (int i = 0; i < t->count(); ++i)
+              if (t->tabText(i).startsWith(name)) found = t->tabText(i);
+          d->reject();
+        }
+      });
+      action(w, "structureInputsAction")->trigger();
+      return found;
+    };
+    run(w, "set_beam_timber", {{"roles", {{beam, {{"row", "machine/beimatsu/E110"}}}}}});
+    QVERIFY(w.modeler().setStructuralMaterials({{"column", "すぎ（架空）", "", "架空"}}));
+    QVERIFY2(tab(QStringLiteral("梁の材")).contains(QStringLiteral("まだ")), qPrintable(tab(QStringLiteral("梁の材"))));
+    QVERIFY2(tab(QStringLiteral("使用構造材料")).contains(QStringLiteral("まだ")), qPrintable(tab(QStringLiteral("使用構造材料"))));
+    run(w, "set_beam_timber", {{"roles", {{"default", {{"row", "machine/beimatsu/E110"}}}}}});
+    QVERIFY(w.modeler().setStructuralMaterials({{"default", "すぎ（架空）", "", "架空"}}));
+    QVERIFY2(tab(QStringLiteral("梁の材")).contains(QStringLiteral("済")), qPrintable(tab(QStringLiteral("梁の材"))));
+    QVERIFY2(tab(QStringLiteral("使用構造材料")).contains(QStringLiteral("済")), qPrintable(tab(QStringLiteral("使用構造材料"))));
+  }
+
   // Lane codereview21: a floor the shape has over the outside air, 「外気に接するか」 not chosen: the table says 要確認, so the window may
   // not say that the lower value is enough.
   void aFloorOverTheOutsideAirIsNotEnoughAtTheLowerValue() {
