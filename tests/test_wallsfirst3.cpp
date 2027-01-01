@@ -309,7 +309,7 @@ TEST(Wallsfirst3Beams, ACantileverOverAWideWindowIsHeldOnTheWallItTurnsOn) {
       const doc::Object* o = h.m.document().find(id.get<std::string>());
       if (!o || !o->attributes.count("beam_support")) continue;
       ++under;
-      EXPECT_FALSE(has(b.dump(), "同じ向きの隣の梁が見つからない")) << "the floor comes with the beams on it: " << b.dump().substr(0, 800);
+      EXPECT_EQ(b["status"], "not_evaluated") << b.dump();  // (the floor beside it is not read: never said to be 以内)
     }
   EXPECT_GE(under, 1);
   // a brace coming to the top of the column at its end from the next bay is not in its way: the 受け梁 stays
@@ -351,7 +351,8 @@ TEST_F(Wallsfirst3, AClashIsToldWithItsMembersAndItsPlace) {
   for (const auto& c : list2) {
     if (c["status"] != "fail") continue;
     EXPECT_FALSE(c["at"].empty() && !c["targets"].empty()) << c.dump().substr(0, 500);
-    if (c["rule"] != "COM-01") continue;
+    if (c["rule"] != "COM-01" || c["targets"].empty()) continue;  // (the row of the whole check has none)
+    ASSERT_TRUE(c.contains("members")) << c.dump().substr(0, 500);
     ++clashes;
     EXPECT_EQ(c["members"].size(), c["targets"].size()) << c.dump().substr(0, 500);
   }

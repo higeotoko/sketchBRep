@@ -1628,7 +1628,6 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     bool slanted = false;  // lane beamgap1: not level along X or Y: its box is not its section
     bool receives = false;  // lane beamend1: the frame's own 受け梁 (beam_support), made to be under another beam
     std::string overhang;   // lane wallsfirst3: the frame's mark of an overhang: cantilever | carried
-    bool under = false;     // lane wallsfirst3: the frame's 受け梁: under the floor beams, which bring it the floor
   };
   std::vector<Piece> members, posts, walls;
   std::map<std::string, std::string> wallType;
@@ -1681,7 +1680,6 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       p.slanted = kind == "sloped_beam" || std::abs(solid.Mass()) < 0.9 * (b->x1 - b->x0) * (b->y1 - b->y0) * (b->z1 - b->z0);
       p.receives = !attr(o, document, "beam_support").empty();
       p.overhang = attr(o, document, "overhang");
-      p.under = !attr(o, document, "beam_support").empty();
       members.push_back(p);
     }
   }
@@ -1706,7 +1704,6 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     };
     std::vector<Seat> seats;          // base500: such a column with a 受け金物 the person gave: a support, its force compared
     bool slanted = false;
-    bool under = false;
     bool reaching = false, onTips = false;  // lane wallsfirst3: a 跳ね出し梁; the beam across the tips of those
     int before = -1, after = -1;      // lane sheetfix1: the run whose end touches this one's start / end (cut at a change of section)
     Loads roofLoad;                   // N at positions along the run (the roof / ceiling cells it gets)
@@ -1788,7 +1785,6 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         cur.slanted = cur.slanted || p->slanted;
         cur.reaching = cur.reaching || p->overhang == "cantilever";
         cur.onTips = cur.onTips || p->overhang == "carried";
-        cur.under = cur.under || p->under;
       }
       close();
     }
@@ -3033,7 +3029,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     }
     // the floor
     const LoadRow* beamRow = nullptr;
-    if (floorRole(r.kind) && !r.under) {  // lane wallsfirst3: no floor lies on a 受け梁 itself; it comes with the beams on it
+    if (floorRole(r.kind)) {
       const std::vector<FloorBit> bits = floorBits(r, from, to, from, to, true);
       const auto sectionsHere = around.sections(r.alongX, r.line, r.top, from, to, from, to);
       const bool someBelow = std::any_of(sectionsHere.begin(), sectionsHere.end(), [](const auto& s) { return s.below.has_value(); });
