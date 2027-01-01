@@ -44,7 +44,15 @@ struct FittingPlace {
   gp_Vec n, u;  // out of that face; along the wall, to the right as seen from there
   double w = 0, h = 0, t = 0, z0 = 0;
   bool outside = true;
+  bool exterior = false;  // lane sashshape3: of an outer wall: its fitting is drawn by its parts
+  // Lane sashshape3: what the sash in it takes outside the opening at each side and over its head, and stands off the wall's outer face.
+  double frameSide = 0, frameHead = 0, frameNose = 0;
+  double pocketAt = 0;    // lane sashshape3: a 引込み戸's leaf, its middle from the wall's outer face; 0: in the middle of the wall
+  bool plain = false;     // for a drawing at a small scale
 };
+// Lane sashshape3: the shutter of this fitting (窓シャッター or a garage's) as it is asked of its maker; nothing: none, or not in an outer wall.
+struct ShutterAsk;
+std::optional<ShutterAsk> shutterAskOf(const nlohmann::json& fitting, const FittingPlace& at);
 FittingPlace fittingPlace(const doc::Document& document, const doc::Object& wall, const doc::Modeler::OpeningInfo& opening, double z = 0.0);
 
 // Plan symbols. False: the fitting's type is not one of these (its cover is drawn all the same).

@@ -175,7 +175,18 @@ bool drawSashFront(Pen2& p, const json& f, const OpeningRow& o, const SashSolids
     if (ask.sash.way == SashWay::Awning) {
       sign(q.x0, q.z0, (q.x0 + q.x1) / 2, q.z1), sign(q.x1, q.z0, (q.x0 + q.x1) / 2, q.z1);
     } else if (ask.sash.way == SashWay::Sliding) {
-      if (ask.sash.set == SashSet::Halves) q.leaf == 0 ? fix(q) : arrow((q.x0 + q.x1) / 2, mid, f.value("slide", std::string("left")) == "right" ? 1 : -1, wide);
+      if (const SashSet set = ask.sash.set; set == SashSet::Parting || set == SashSet::Triple || set == SashSet::Pocket) {  // lane sashshape3
+        const auto slides = sashSlides(ask.sash);
+        const auto l = std::find_if(slides.begin(), slides.end(), [&](const SashSlide& s) { return s.leaf == q.leaf; });
+        if (l == slides.end() || !l->slides) {
+          fix(q);
+        } else {
+          double way = f.value("slide", std::string("left")) == "right" ? 1 : -1;  // as said from this side
+          if (set == SashSet::Parting) way = (l->leaf == 1) == fromRoom ? -1 : 1;
+          if (set == SashSet::Triple && ask.sash.active == SashSide::Middle) way = l->leaf == 1 ? 0 : (l->leaf == 0) == fromRoom ? 1 : -1;
+          if (way != 0) arrow((q.x0 + q.x1) / 2, mid, way, wide);
+        }
+      } else if (ask.sash.set == SashSet::Halves) q.leaf == 0 ? fix(q) : arrow((q.x0 + q.x1) / 2, mid, f.value("slide", std::string("left")) == "right" ? 1 : -1, wide);
       else if (moving == 2) arrow((q.x0 + q.x1) / 2, mid, at == 0 ? 1 : -1, wide);
       else if (at == 1 || at == 2) arrow((q.x0 + q.x1) / 2, mid, at == 1 ? -1 : 1, wide);
     } else if (!hung.empty() && static_cast<std::size_t>(q.leaf) < hung.size()) {
@@ -258,6 +269,7 @@ void drawLeaves(Pen2& p, const Document& document, const json& f, const OpeningR
   } else if (type == "shutter") {
     const int n = f.value("form", std::string("roll")) == "overhead" ? 4 : std::max(2, static_cast<int>(std::lround((t - b) / 150.0)));
     for (int k = 1; k < n; ++k) p.line(x0, b + (t - b) * k / n, x1, b + (t - b) * k / n);
+    if (n != 4 && b + 60.0 < t) p.line(x0, b + 60.0, x1, b + 60.0, 0.35);  // lane sashshape3: the bottom bar (座板)
   } else if (type == "sliding_pocket") {
     arrow(w / 2, f.value("slide", std::string("left")) == "right" ? 1 : -1, w);
   } else if (type == "sliding_triple") {
@@ -402,6 +414,7 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     for (const auto& [way, n] : ways) w += (w.empty() ? "" : "、") + way + (ways.size() > 1 ? " " + std::to_string(n) : "");
     say("開き方", w);
   }
+  if (const auto sash = draw::openingSash(document, first.host, first.openingId); !sash.why.empty() && !raked) say("要確認", sash.why + "ため、箱の形で描いている");  // lane sashshape3
   if (const std::string cover = f.value("cover", std::string()); !cover.empty()) {  // lane fittings1
     std::string w = "窓シャッター";
     if (cover == "amado") {

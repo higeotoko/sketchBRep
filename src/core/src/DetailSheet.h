@@ -154,6 +154,10 @@ void finish(PartialDetail& d, Sheet&& s);
 void joinKeyPlans(draw::View& to, std::vector<draw::Item> more);  // a second cut's marks on the first's key plan
 
 // The sheets, each empty when the house has no such thing.
+// Lane sashshape3: a garage's shutter. `line`: the middle of the opening on the wall's line, `in` the way in; `floor`, `level`: the floor
+// it is on and its name.
+std::optional<PartialDetail> shutterDetail(const DetailContext& c, const OpeningRow& row, const Object& wall, const gp_Pnt& line, const gp_Vec& in, const std::string& fitting, std::optional<double> floor,
+                                           const std::string& level);
 void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<PartialDetail>& more);
 // The step's own parts in a section across it (u from its middle, v from the floor; `half`, `tall`: its size): the bed and the finish on
 // the earth floor `drop` under the floor, the board under the step with what it is fixed to, the step with the floor laid into it.

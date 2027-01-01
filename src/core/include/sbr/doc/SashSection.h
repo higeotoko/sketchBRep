@@ -53,6 +53,11 @@ enum class SashSet {
   Pair,     // 両開き・親子: two hung leaves that meet with no post between
   Halves,   // 片引き: half of it fixed, the other half slides behind it (in the room's track)
   Folding,  // 折れ戸: hung leaves folding against each other, guided in the head and the sill
+  // Lane sashshape3 (docs/lanes/sashshape3.md)
+  Parting,  // 両引き: a fixed one at each jamb in the outer track, the two between them part in the room's and slide behind them
+  Triple,   // 3枚引き: three leaves in three tracks, the right one as seen from the room the nearest (`active` Middle: 3枚引違い); to one
+            // side: the outermost at that jamb is fixed, the other two slide behind it
+  Pocket,   // 引込み戸: one leaf in the room's track, drawn through a slot of the jamb into the wall
 };
 struct SashAsk {
   SashWay way = SashWay::Sliding;
@@ -64,10 +69,13 @@ struct SashAsk {
   SashSet set = SashSet::Usual;
   bool inward = false;          // hung leaves that open into the room
   double meet = 0;              // Pair: where the two meet, from the left end as seen from the room (0: in the middle)
-  SashSide active = SashSide::High;  // Pair: the leaf that opens first, with the grip; Halves: the end the sliding one shuts at;
+  SashSide active = SashSide::High;  // Pair: the leaf that opens first, with the grip; Halves, Triple, Pocket: the end the sliding one shuts at;
                                      // Folding: the jamb they gather at (Middle: half of them at each)
   int folds = 2;                // Folding: how many leaves
   double transom = 0;           // 欄間: from the frame's upper end down to the top of the bar (無目) under a fixed light; 0: none
+  double rakeLow = 0, rakeHigh = 0;  // lane sashshape3: how far the top falls from H at the left and at the right end as seen from the room (FIX only)
+  bool raked() const { return rakeLow > 0 || rakeHigh > 0; }
+  double depth = 0;             // lane sashshape3: 枠の見込み as a person gave it, all of the frame; 0: the usual. Not with a product
 };
 
 // The section of what is asked; the maker's when there is one, else the standard one. `makers` false: always the standard one.
@@ -91,12 +99,27 @@ struct SashLeafPlace {
   double grip = -1;
 };
 std::vector<SashLeafPlace> sashLeaves(const SashAsk& ask, bool hingeLow = true);
+// Lane sashshape3: the sliding leaves from the left end as seen from the room: their two edges, their track (0: the outermost), whether
+// they slide. (Of an ask whose way is Sliding; a product's own section may have them a little elsewhere.)
+struct SashSlide {
+  int leaf = 0;
+  double lo = 0, hi = 0;
+  int track = 0;
+  bool slides = true;
+};
+std::vector<SashSlide> sashSlides(const SashAsk& ask);
+// The standard section's depth, and how deep in it from the room's face the back of its fin is.
+double sashDepth(const SashAsk& ask);
+double sashFin(const SashAsk& ask);
+// The two faces of the leaf of a 引込み戸, from the frame's room face: the place in the wall it needs.
+std::pair<double, double> sashPocket(const SashAsk& ask);
 // Where two leaves meet in the level section.
 std::vector<double> sashMeets(const SashAsk& ask);
 // How many leaves a 折れ戸 so wide has: no leaf wider than 1 m, by twos (`both`: at each jamb). The program's own rule.
 int sashFolds(double width, bool both);
 // Whether there is room for the leaves and the light asked for.
 bool sashFits(const SashAsk& ask);
+std::string sashWhyNot(const SashAsk& ask);  // lane sashshape3: why there is none, in a person's words; empty: there is
 // The leaves of a fitting of the model (its JSON) in `ask`, whose way, W and H are set. `side`, `head`: the opening's edges inside the
 // frame's outline; `fromOutside`: the opening is cut from the outer face (its left and right are said from there). Returns
 // whether a single leaf hangs at the left as seen from the room.
