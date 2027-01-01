@@ -10,7 +10,9 @@
 // fixed and live load per unit area, N/m², without snow), Wd from the wall calculation's inputs (each storey's
 // weight_kn, cumulative, over its area_m2) — the person's figures; 未入力 without them.
 
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -62,6 +64,9 @@ struct ColumnRow {
   std::vector<std::string> ids;  // lane visual1: the members of the row (take_off's part ids), for the screen's colours
 };
 std::vector<ColumnRow> columnRows(const Document& document);
+// Lane drawreview7: the 横架材間の垂直距離 of each storey's columns alone (the storey as ColumnRow::storey). columnRows reads the
+// Wd, which may be the wall quantity's own: the wall quantity asks this one.
+std::map<int, std::set<double>> columnClearHeights(const Document& document);
 
 // Lane colsize (docs/406 その 19): 平成12年建設省告示第1349号 第一第2項 (柱が負担する荷重の実況に応じた計算), as the
 // person chooses it in the wall calculation's inputs ("column_size": {route, ae_m2, ae_source, fc_row | fc_n_mm2 +

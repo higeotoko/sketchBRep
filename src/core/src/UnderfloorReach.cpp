@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -239,6 +240,11 @@ UnderfloorReach underfloorReach(const Document& document) {
     UnderfloorPart p;
     p.areaMm2 = static_cast<double>(cells[k].size()) * kCell * kCell;
     if (p.areaMm2 < kLeastPart) continue;
+    {  // lane drawreview7: a court's ground is no underfloor
+      std::vector<gp_Pnt2d> ground;
+      for (const std::size_t c : cells[k]) ground.emplace_back(cx(c % W), cy(c / W));
+      if (courtGround(document, top, ground)) continue;
+    }
     double mx = 0, my = 0;
     for (const std::size_t c : cells[k]) mx += cx(c % W), my += cy(c / W);
     mx /= static_cast<double>(cells[k].size()), my /= static_cast<double>(cells[k].size());
@@ -266,6 +272,28 @@ UnderfloorReach underfloorReach(const Document& document) {
   }
   std::stable_sort(out.parts.begin(), out.parts.end(), [](const UnderfloorPart& a, const UnderfloorPart& b) { return a.areaMm2 > b.areaMm2; });
   return out;
+}
+bool courtGround(const Document& document, double stemTop, const std::vector<gp_Pnt2d>& points) {
+  static const std::set<std::string> kTimbers = {"floor_girder", "floor_post", "joist", "floor_sheathing"};
+  bool floors = false;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || !kTimbers.count(kind->second) || o.shape.IsNull()) continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    if (lo.Z() > stemTop + 700.0 || hi.Z() < stemTop - 1500.0) continue;  // the 2nd storey's
+    floors = true;
+    for (const gp_Pnt2d& p : points)
+      if (p.X() > lo.X() && p.X() < hi.X() && p.Y() > lo.Y() && p.Y() < hi.Y()) return false;
+  }
+  if (!floors) return false;
+  for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    if (r.at.Z() > stemTop + 1500.0 || r.at.Z() < stemTop - 1500.0) continue;
+    for (const gp_Pnt2d& p : points)
+      if (std::hypot(p.X() - r.at.X(), p.Y() - r.at.Y()) < 100.0 || (r.closed && r.centre.size() >= 3 && inside(r.centre, p.X(), p.Y()))) return false;
+  }
+  return true;
 }
 std::vector<UnderfloorPart> underfloorUnreached(const UnderfloorReach& under) {
   std::vector<UnderfloorPart> out;

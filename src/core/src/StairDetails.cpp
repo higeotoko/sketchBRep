@@ -401,7 +401,10 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
       for (int n = 0; n < shown; ++n) s.dim(f.g * n, wa[1], f.g * (n + 1), wa[1], 0, -7.0 * kMm, std::string(n == 0 ? "踏面 " : "") + stairTenth(f.g));
       if (rail) s.dim(lineU, f.r, lineU, f.r + stair->handrailHeight, -(12.0 * kMm), 0, "手すり " + figure(stair->handrailHeight));
       if (f.nosing > 0) s.dim(-f.nosing, f.r, 0, f.r, 0, 4.0 * kMm, "段鼻 " + figure(f.nosing));
-      s.words(wa[2] - 10, 2.4 * kMm, first == 0 ? fl : fl + "+" + figure(std::round(f.r * static_cast<double>(first))), 2.5, 2);
+      // Lane drawreview7: the floor's name off the side of the notes: their leaders fan out just over the floor there, and the
+      // name stood in the middle of one (its dot and its words no longer joined).
+      if (first == 0) s.words(wa[0] + 10, 2.4 * kMm, fl);
+      else s.words(wa[2] - 10, 2.4 * kMm, fl + "+" + figure(std::round(f.r * static_cast<double>(first))), 2.5, 2);
       s.breaks(wa[2], wa[3] - 30, wa[2], f.r * shown + 60);
       s.column(right + 13.0 * kMm, true, wa[3]);
       s.title((wa[0] + wa[2]) / 2, wa[1] - 15.0 * kMm, "a 上がり始め（断面）");
@@ -454,7 +457,7 @@ void refineStair(const DetailContext& c, PartialDetail& drawn, std::vector<Parti
         if (topFinish <= 0) nameFloor(c, *b, above->elevation, {250.0, 350.0, 180.0});
         s.dim(-e.nosing, -e.r, -e.nosing, 0, -6.0 * kMm, 0, stairTenth(e.r));
         if (rail) s.dim(-e.nosing, 0, -e.nosing, stair->handrailHeight, 13.5 * kMm, 0, "手すり " + figure(stair->handrailHeight));
-        s.words(165, 2.4 * kMm, fl2);
+        s.words(165, 7.0 * kMm, fl2);  // (over the leader of the 框, as above)
         s.breaks(wb[2], -140, wb[2], 25);
         s.column(wb[2] + 13.0 * kMm, true, wb[3]);
         s.title((wb[0] + wb[2]) / 2, wa[1] - 15.0 * kMm + (wb[1] - wa[1]), "b 上がりきり（断面）");
