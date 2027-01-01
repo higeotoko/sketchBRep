@@ -226,7 +226,7 @@ std::pair<int, double> roofPurlinSupports(const Document& document, const constr
     // lane nobori7 (nobori5 §4 B'6): a column under it (棟持ち柱, raised to a 登り梁 zone's 棟木) is a support too, as
     // check_frame NOB-02 counts them
     const bool post = kind == "roof_post" || kind == "column" || kind == "through_column";
-    if (!m.attributes.count("frame_key") || (kind != "purlin" && kind != "ridge" && !post)) continue;
+    if (kind != "purlin" && kind != "ridge" && !post) continue;  // (one put there by hand too: lane wronganswer1)
     if (const auto b = boxOf(document, m)) (post ? postBoxes : purlinBoxes).push_back(*b);
   }
   double widest = 0;
@@ -575,6 +575,7 @@ std::string loadInputsReport(const Document& document) {
 }
 
 namespace {
+const char* const kNoRoofTimber = "要確認：この屋根を支える小屋組の材がモデルに無いので、重さは 0 のままです（架構の小屋組を屋根に合わせて作ると数えます）";
 // Lane gable2: the wall not drawn over `wall`, place by place along its line.
 struct UndrawnOver {
   double t0 = 0, step = 0;
@@ -654,8 +655,11 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
     // もや: the purlins and ridges under this roof, by the largest spacing of their supports (posts, and their ends).
     const auto [purlins, widest] = roofPurlinSupports(document, roof);
     if (purlins == 0) {
-      parts.push_back({{"part", "もや"}, {"name", roof.name}, {"unit_n_m2", 0}, {"area_m2", std::round(slope * 100) / 100}, {"kn", 0},
-                       {"basis", "この屋根の下に母屋・棟木がありません（架構の小屋組を屋根に合わせて作ると数えます）"}});
+      const RoofTimber timbers = roofTimberOf(document, roof.id);  // lane wronganswer1
+      if (const std::string why = timbers.missing(roof.name); !why.empty()) missing.push_back(why);
+      else if (timbers.m3 > 0) part("もや", roof.name + "（母屋なし。小屋組の材の体積で）", timbers.newtons() / slope, slope, timbers.text());
+      else parts.push_back({{"part", "もや"}, {"name", roof.name}, {"unit_n_m2", 0}, {"area_m2", std::round(slope * 100) / 100}, {"kn", 0}, {"to_confirm", true},
+                            {"basis", kNoRoofTimber}});
     } else if (widest > 4000 + 1) {
       missing.push_back("屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません");
     } else {
@@ -1098,7 +1102,7 @@ std::vector<SeismicWallShare> seismicWallShares(const Document& document, const 
   return out;
 }
 
-std::string seismicStoreyLoads(const Document& document, const std::vector<SeismicStorey>& storeys) {
+std::string seismicStoreyLoads(const Document& document, const std::vector<SeismicStorey>& storeys, bool timbersApart) {
   const auto given = loadInputsOf(document);
   const std::size_t n = storeys.size();
   std::vector<json> parts(n, json::array()), missing(n, json::array());
@@ -1136,8 +1140,11 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
     if (const Value chosen = valueOf(given, "purlin", false); chosen.from == "given" && chosen.known) {
       add(u, "もや", roof.name + "（選んだ行・値）", chosen.value, slope, chosen.text + " × 屋根面 " + num(slope, 2) + "㎡");
     } else if (purlins == 0) {
-      parts[u].push_back({{"part", "もや"}, {"name", roof.name}, {"unit_n_m2", 0}, {"area_m2", std::round(slope * 100) / 100}, {"kn", 0},
-                          {"basis", "この屋根の下に母屋・棟木がありません（架構の小屋組を屋根に合わせて作ると数えます）"}});
+      const RoofTimber timbers = timbersApart ? RoofTimber{} : roofTimberOf(document, roof.id);  // lane wronganswer1
+      if (const std::string why = timbers.missing(roof.name); !why.empty()) miss(u, why);
+      else if (timbers.m3 > 0) add(u, "もや", roof.name + "（母屋なし。小屋組の材の体積で）", timbers.newtons() / slope, slope, timbers.text());
+      else parts[u].push_back({{"part", "もや"}, {"name", roof.name}, {"unit_n_m2", 0}, {"area_m2", std::round(slope * 100) / 100}, {"kn", 0}, {"to_confirm", !timbersApart},
+                               {"basis", timbersApart ? "この屋根の下に母屋・棟木がありません（小屋組の材は「小屋組の横架材」の行で数えます）" : kNoRoofTimber}});
     } else if (widest > 4000 + 1) {
       miss(u, "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません（荷重の「木造のもや」に値と出典を入れます）");
     } else {

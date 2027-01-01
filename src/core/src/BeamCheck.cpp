@@ -983,6 +983,12 @@ struct BeamLine {
     bool known, over;
   };
   std::vector<Result> spans;  // what check_beams says of it
+  struct Seat {                // lane wronganswer1: and of the 受け金物 it stands on
+    double at;
+    bool known, over;
+    std::string told;
+  };
+  std::vector<Seat> seats;
 };
 struct BeamWork {
   std::string text;             // check_beams
@@ -1137,9 +1143,11 @@ std::string upperColumnBeamChecks(const Document& document) {
     // the 4 m row; Owner 2026-12-21 (docs/406 その 13): 「読み替えはやめて未評価に戻して」).
     const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : widest <= 4000 + 1 ? "purlin_4m" : "");
     const LoadValue purlinChosen = loadValueFor(document, "purlin");  // lane beamgap2: the row / value a person chose goes before the reading
-    const double purlinLoad = purlinChosen.known ? purlinChosen.value : purlin ? purlin->value : 0;
+    const RoofTimber timbers = purlins == 0 && !purlinChosen.known ? roofTimberOf(document, roof.id) : RoofTimber{};  // lane wronganswer1
+    const double purlinLoad = purlinChosen.known ? purlinChosen.value : purlin ? purlin->value : timbers.nPerM2();
     std::string lack;
-    if (!roofing.known) lack = "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません";
+    if (const std::string why = timbers.missing(roof.name); roofing.known && !why.empty()) lack = why;
+    else if (!roofing.known) lack = "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません";
     else if (purlins > 0 && !purlin && !purlinChosen.known) lack = "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません";
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     for (const auto& plane : roof.planes)
@@ -1483,17 +1491,26 @@ std::string upperColumnBeamChecks(const Document& document) {
     }
     row["deflection"] = sagRow;
     // Lane beamgap3: check_beams takes every beam standing on this one, here only those on the columns' way: its word where it is worse.
-    bool worse = false, open = false;
+    bool worse = false, open = false, seatOver = false, seatOpen = false;
+    std::string seatWords;
     for (const BeamLine& line : all.lines) {
       if (std::none_of(s.pieces.begin(), s.pieces.end(), [&](const std::string& id) { return std::find(line.pieces.begin(), line.pieces.end(), id) != line.pieces.end(); })) continue;
       for (const auto& one : line.spans)
         if (std::min(one.to, s.to) - std::max(one.from, s.from) > 50) worse = worse || (one.known && one.over), open = open || !one.known;
+      // Lane wronganswer1: a support by a 受け金物 over what it may carry holds nothing up: 「以内」 was said of the beam on it.
+      for (const auto& seat : line.seats) {
+        if (seat.at < s.from - 60 || seat.at > s.to + 60) continue;
+        if (seat.known && !seat.over) continue;
+        (seat.over ? seatOver : seatOpen) = true;
+        seatWords += (seatWords.empty() ? "" : "／") + seat.told;
+      }
     }
     const bool alone = bendingOk && shearOk && !sagOver;  // (over by the other check only)
-    const bool over = !alone || worse;
-    const std::string status = over ? "over" : sagOpen ? "not_evaluated" : "within";
+    const bool over = !alone || worse || seatOver;
+    const std::string status = over ? "over" : sagOpen || seatOpen ? "not_evaluated" : "within";
     row["status"] = status;
     if (!over && sagOpen) row["reason"] = "たわみ：ヤング係数が入っていません";
+    else if (!over && seatOpen) row["reason"] = "受け金物に掛かる力が出せません";
     std::string loadsText;
     const auto part = [&](const std::string& what, double n) {
       if (n > 0) loadsText += (loadsText.empty() ? "" : " ＋ ") + what + " " + num(n / 1000, 2);
@@ -1511,6 +1528,8 @@ std::string upperColumnBeamChecks(const Document& document) {
                   (differ ? "。断面の違う梁が続くので、小さい方で見ました" : "") + (most > f.moment * (1 + 1e-9) ? "。曲げは、支えの外へ持ち出した所の付け根の値" : "");
     if (worse && alone) row["text"] = row["text"].get<std::string>() + "。この表では以内ですが、載る梁を全部入れた「横架材の検討」で超えるので「超える」にします";
     else if (open) row["text"] = row["text"].get<std::string>() + "。「横架材の検討」では、この梁に未評価の所があります。そちらの足りない入力も入れます";
+    if (!seatWords.empty()) row["text"] = row["text"].get<std::string>() + "。支え：" + seatWords;
+    if (alone && seatOver) row["fix"] = "直し方：許容耐力の足りる受け金物に替える、または柱を梁の下端まで伸ばす";
     // Lane loads1: an NG ends with a way out (never a bare 「over」): the depth that would carry it (a rectangle's formulas, the
     // same width), or a shorter span, or a stronger timber. The size is for the bending and the shear; the たわみ needs E.
     if (!alone) {
@@ -2282,7 +2301,9 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     // A purlin span over 4 m has no row in the table: not evaluated (Owner 2026-12-21 (docs/406 その 13): 「読み替えはやめて未評価に戻して」).
     const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : widest <= 4000 + 1 ? "purlin_4m" : "");
     const bool purlinUnknown = purlins > 0 && !purlin && !purlinChosen.known;
-    const double purlinLoad = purlinChosen.known ? purlinChosen.value : purlin ? purlin->value : 0;
+    const RoofTimber timbers = purlins == 0 && !purlinChosen.known ? roofTimberOf(document, roof.id) : RoofTimber{};  // lane wronganswer1
+    const std::string timbersMissing = timbers.missing(roof.name);
+    const double purlinLoad = purlinChosen.known ? purlinChosen.value : purlin ? purlin->value : timbers.nPerM2();
     std::vector<int> carriers, ceilers, beside;  // beside: lane beamgap1, a beam of the floor where the roof ends against the wall on it
     for (std::size_t i = 0; i < runs.size(); ++i) {
       const Run& r = runs[i];
@@ -2350,6 +2371,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           }
           if (!roofing.known) lacks(c, "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません");
           else if (purlinUnknown) lacks(c, "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません");
+          else if (!timbersMissing.empty()) lacks(c, timbersMissing);
           else {
             const double n = surface * (roofing.value + purlinLoad);
             r.roofLoad.emplace_back(std::clamp(r.alongX ? x : y, r.a, r.b) - r.a, n);
@@ -3127,6 +3149,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   // ---- the rows
   int longSpans = 0;
   std::vector<std::string> seatsTold;
+  std::vector<std::vector<BeamLine::Seat>> seatsOf(runs.size());  // lane wronganswer1: for the check of the beams under the upper columns
   // The force of one beam on a 受け金物 of its: the reactions of the spans on both sides; none when it cannot be worked out.
   const auto seatForce = [&](std::size_t i, const Run::Seat& seat) -> std::optional<double> {
     const Run& r = runs[i];
@@ -3244,6 +3267,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
                                 {"force_kn", known ? json(std::round(force) / 1000) : json(nullptr)}, {"status", !known ? "not_evaluated" : over ? "over" : "within"}, {"text", told}});
         if (held > 1) row["seats"].back()["own_force_kn"] = own ? json(std::round(*own) / 1000) : json(nullptr);
         seatsTold.push_back(told);
+        seatsOf[i].push_back({seat.at, known, over, told});
         seatOver = seatOver || over;
       }
       const bool beamOver = anyOver;  // lane codereview14: the beam's own is told beside the hardware's
@@ -3411,7 +3435,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     for (std::size_t i = 0; i < runs.size(); ++i) {
       const Run& r = runs[i];
       BeamLine line;
-      line.pieces = r.pieces, line.lacks = roofMissing[i];
+      line.pieces = r.pieces, line.lacks = roofMissing[i], line.seats = seatsOf[i];
       for (const auto& [at, n] : r.wallLoad) line.placed.emplace_back(at + r.a, n);
       for (const auto& [at, n] : r.deckLoad) line.placed.emplace_back(at + r.a, n), line.deck.emplace_back(at + r.a, n);
       for (const auto& [at, n] : r.roofLoad) line.roof.emplace_back(at + r.a, n);

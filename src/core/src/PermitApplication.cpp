@@ -207,6 +207,11 @@ struct FarLimit {
 };
 FarLimit farLimit(const Document& document, const std::string& designatedFar) {
   FarLimit out{designatedFar, {}};
+  // Lane wronganswer1: in two 用途地域: each part's own (第1項・第2項), as the columns of the form; their sum by the areas is ヘ.
+  if (const StraddledZones zones = straddledZones(document); zones.two) {
+    if (!zones.open.empty()) return {{}, zones.open};
+    return {ratioLimitText(zones.far[0]) + " %／" + ratioLimitText(zones.far[1]), zones.farText};
+  }
   const RoadFloorAreaRatio road = roadFloorAreaRatio(document);
   // Lane lawsafe1: 第2項's limit not worked out: the item (第1項及び第2項) is not known, the 指定 is not written as it.
   if ((!road.known || road.lengthOpen) && !designatedFar.empty())
@@ -355,6 +360,11 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
   if (zoneKey.empty()) zoneKey = get("use_district");
   for (const auto& [key, label] : heightZoneChoices())
     if (key == zoneKey && !key.empty()) zone = label;
+  if (const StraddledZones zones = straddledZones(document); zones.two && !zone.empty())  // lane wronganswer1
+    for (const auto& [key, label] : heightZoneChoices())
+      if (key == zones.zone[1] && !key.empty())
+        zone += (zones.open.empty() ? "（" + squareMetres(zones.areaM2[0] * 1e6) + "）" : std::string()) + "／" + label +
+                (zones.open.empty() ? "（" + squareMetres(zones.areaM2[1] * 1e6) + "）" : std::string());
   field("main_use", "主要用途", get("main_use"), outlineSource);
   field("use_code", "主要用途の区分", get("use_code"), outlineSource);
   // Lane auditfix2 (審査の目 A-9): a 改築・移転 of the whole building (work_extent) is written as a new one: the 申請部分 is the
@@ -790,7 +800,18 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
   // 第三面 7 ハ〜チ
   const auto percent = [](const std::string& v) { return v.empty() ? std::string() : v + " %"; };
   if (const auto far = farLimit(document, get("designated_far")); !far.percent.empty()) result.values["far_limit"] = percent(far.percent);
-  if (const auto coverage = get("designated_coverage"); !coverage.empty()) result.values["coverage_limit"] = percent(coverage);
+  const StraddledZones zones = straddledZones(document);  // lane wronganswer1
+  const bool twoZones = zones.two && zones.open.empty();
+  if (const auto coverage = get("designated_coverage"); !coverage.empty() && (!zones.two || twoZones))
+    result.values["coverage_limit"] = percent(twoZones ? ratioLimitText(zones.coverage[0]) + " %／" + ratioLimitText(zones.coverage[1]) : coverage);
+  if (twoZones) {  // ヘ・ト: 法第52条第7項・法第53条第2項 (the person's own, after another relief, goes before)
+    for (const auto& [key, item, label, value] : {std::tuple{"far_special", "form_far_special", "容積率の限度（2 つの用途地域）", zones.farPercent},
+                                                  std::tuple{"coverage_special", "form_coverage_special", "建蔽率の限度（2 つの用途地域）", zones.coveragePercent}})
+      if (get(item).empty()) {
+        result.values[key] = percent(ratioLimitText(value));
+        row(label, percent(ratioLimitText(value)), "計画概要の「用途地域のまたがり」", "転記", true);
+      }
+  }
   if (const auto v = text("far_special", "form_far_special", "緩和などの後の容積率の限度", true, false); !v.empty()) result.values["far_special"] = percent(v);
   if (const auto v = text("coverage_special", "form_coverage_special", "緩和などの後の建蔽率の限度", true, false); !v.empty())
     result.values["coverage_special"] = percent(v);

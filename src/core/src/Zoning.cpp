@@ -592,12 +592,25 @@ std::string wallSetbackJson(const Document& document) {
   return out.dump();
 }
 
-RoadFloorAreaRatio roadFloorAreaRatio(const Document& document) {
-  RoadFloorAreaRatio out;
+namespace {
+std::string mainZoneOf(const Document& document) {
   const auto given = projectOutline(document);
-  const std::string zone = !siteHeightConditions(document).zone.empty() ? siteHeightConditions(document).zone
-                           : given.count("use_district")                 ? given.at("use_district")
-                                                                         : std::string();
+  return !siteHeightConditions(document).zone.empty() ? siteHeightConditions(document).zone
+         : given.count("use_district")                ? given.at("use_district")
+                                                      : std::string();
+}
+double percentGiven(const std::map<std::string, std::string>& given, const char* key) {
+  const auto it = given.find(key);
+  if (it == given.end() || it->second.empty()) return 0.0;
+  try {
+    return std::max(0.0, std::stod(it->second));
+  } catch (...) {
+    return 0.0;
+  }
+}
+// 法第52条第2項 for the part of the site in `zone`.
+RoadFloorAreaRatio roadRatioIn(const Document& document, const std::string& zone) {
+  RoadFloorAreaRatio out;
   out.zone = zone;
   static const std::string source =
       "建築基準法 第52条第2項（e-Gov 法令検索、令和8年法律第23号の改正 2026-11-24 施行の版、2026-12-20 取得）";
@@ -665,6 +678,99 @@ RoadFloorAreaRatio roadFloorAreaRatio(const Document& document) {
   out.note += "。" + source;
   return out;
 }
+}  // namespace
+
+StraddledZones straddledZones(const Document& document) {
+  StraddledZones out;
+  const auto given = projectOutline(document);
+  const auto said = given.find("zone_straddle");
+  out.asked = said != given.end() && !said->second.empty();
+  out.two = out.asked && said->second == "two";
+  if (!out.two) return out;
+  out.zone = {mainZoneOf(document), given.count("zone2_district") ? given.at("zone2_district") : std::string()};
+  double main = percentGiven(given, "designated_far");
+  if (!(main > 0)) main = shadowConditions(document).farPercent;
+  out.coverage = {percentGiven(given, "designated_coverage"), percentGiven(given, "zone2_coverage")};
+  out.designatedFar = {main, percentGiven(given, "zone2_far")};
+  out.areaM2[1] = percentGiven(given, "zone2_area");
+  std::string lacks;
+  const auto lack = [&](bool is, const char* what) {
+    if (is) lacks += (lacks.empty() ? "" : "・") + std::string(what);
+  };
+  lack(out.zone[0].empty(), "用途地域");
+  lack(!(out.coverage[0] > 0), "指定建蔽率");
+  lack(!(out.designatedFar[0] > 0), "指定容積率");
+  lack(out.zone[1].empty(), "もう一つの用途地域");
+  lack(!(out.areaM2[1] > 0), "もう一つの用途地域の部分の面積");
+  lack(!(out.coverage[1] > 0), "もう一つの用途地域の指定建蔽率");
+  lack(!(out.designatedFar[1] > 0), "もう一つの用途地域の指定容積率");
+  const auto& site = document.settings().siteBoundary;
+  double siteM2 = 0.0;
+  if (site)
+    if (const auto geometry = document.siteBoundaryGeometry(site->outline)) siteM2 = geometry->areaMm2 / 1e6;
+  lack(!(siteM2 > 0), "敷地の境界");
+  if (!lacks.empty()) {
+    out.open = "敷地が 2 つの用途地域にまたがるので、限度は面積の割合で決まります（法第52条第7項・法第53条第2項）。まだ入っていない物：" + lacks + "（計画概要の項目）";
+    return out;
+  }
+  if (out.areaM2[1] >= siteM2 - 1e-6) {
+    out.open = "もう一つの用途地域の部分の面積 " + fixed(out.areaM2[1], 2) + " ㎡ が、敷地面積 " + fixed(siteM2, 2) + " ㎡ 以上です（計画概要の項目を直します）";
+    return out;
+  }
+  out.areaM2[0] = siteM2 - out.areaM2[1];
+  double coverage = 0, far = 0;
+  for (const std::size_t i : {std::size_t{0}, std::size_t{1}}) {
+    const RoadFloorAreaRatio road = roadRatioIn(document, out.zone[i]);
+    out.far[i] = road.applies ? std::min(out.designatedFar[i], road.percent) : out.designatedFar[i];
+    coverage += out.coverage[i] * out.areaM2[i];
+    far += out.far[i] * out.areaM2[i];
+    const std::string part = zoneNameOf(out.zone[i]) + " " + fixed(out.areaM2[i], 2) + " ㎡ × ", sign = i == 0 ? "" : " ＋ ";
+    out.coverageText += sign + part + ratioLimitText(out.coverage[i]) + " %";
+    out.farText += sign + part + ratioLimitText(out.far[i]) + " %" + (out.far[i] < out.designatedFar[i] - 1e-9 ? "（前面道路の幅員による。指定 " + ratioLimitText(out.designatedFar[i]) + " %）" : "");
+  }
+  out.coveragePercent = std::floor(coverage / siteM2 * 100.0 + 1e-6) / 100.0;
+  out.farPercent = std::floor(far / siteM2 * 100.0 + 1e-6) / 100.0;
+  const std::string by = "）÷ 敷地面積 " + fixed(siteM2, 2) + " ㎡ ＝ ";
+  out.coverageText = "法第53条第2項：（" + out.coverageText + by + ratioLimitText(out.coveragePercent) + " %";
+  out.farText = "法第52条第7項：（" + out.farText + by + ratioLimitText(out.farPercent) + " %";
+  return out;
+}
+
+double designatedFarPercent(const Document& document) {
+  if (const StraddledZones zones = straddledZones(document); zones.two && zones.open.empty()) return zones.farPercent;
+  const double own = percentGiven(projectOutline(document), "designated_far");
+  return own > 0 ? own : static_cast<double>(shadowConditions(document).farPercent);
+}
+
+std::string oneZoneWords(const Document& document) {
+  return straddledZones(document).asked ? std::string()
+                                        : "\n敷地の全部が 1 つの用途地域にある物として比べました。2 つにまたがる時は、計画概要の項目「用途地域のまたがり」に入れます。";
+}
+
+RoadFloorAreaRatio roadFloorAreaRatio(const Document& document) {
+  const StraddledZones zones = straddledZones(document);
+  RoadFloorAreaRatio out = roadRatioIn(document, mainZoneOf(document));
+  if (!zones.two) return out;
+  if (!zones.open.empty()) {
+    out.known = out.applies = false;
+    out.straddleOpen = true;
+    out.note = zones.open;
+    return out;
+  }
+  if (!out.known || !out.applies) {  // the widths: the same for both parts
+    if (out.known) out.note += "。" + zones.farText;
+    return out;
+  }
+  const RoadFloorAreaRatio other = roadRatioIn(document, zones.zone[1]);
+  out.percent = zones.farPercent;
+  out.note += "／" + other.note + "。" + zones.farText;
+  if (!out.otherReading.empty()) {  // the wider road counted too
+    const double siteM2 = zones.areaM2[0] + zones.areaM2[1];
+    const double a = std::min(zones.designatedFar[0], out.otherPercent.value_or(1e300)), b = std::min(zones.designatedFar[1], other.otherPercent.value_or(1e300));
+    out.otherPercent = std::floor((a * zones.areaM2[0] + b * zones.areaM2[1]) / siteM2 * 100.0 + 1e-6) / 100.0;
+  }
+  return out;
+}
 
 std::string ratioLimitText(double percent) {
   std::string s = fixed(percent, 2);
@@ -684,14 +790,17 @@ CoverageLimit coverageLimit(const Document& document) {
       return 0.0;
     }
   };
-  if (const double after = number("form_coverage_special"); after > 0) return {after, true};
-  return {std::max(0.0, number("designated_coverage")), false};
+  if (const double after = number("form_coverage_special"); after > 0) return {after, true, {}, {}};
+  const double own = std::max(0.0, number("designated_coverage"));
+  const StraddledZones zones = straddledZones(document);  // lane wronganswer1
+  if (zones.two) return {zones.open.empty() ? zones.coveragePercent : own, false, zones.open, zones.coverageText};
+  return {own, false, {}, {}};
 }
 
 std::string coverageExceeded(const Document& document) {
   const CoverageLimit limit = coverageLimit(document);
   const auto& site = document.settings().siteBoundary;
-  if (!(limit.percent > 0) || !site) return {};
+  if (!(limit.percent > 0) || !site || !limit.open.empty()) return {};
   const auto geometry = document.siteBoundaryGeometry(site->outline);
   if (!geometry || !(geometry->areaMm2 > 0)) return {};
   const AreaTable areas = areaTable(document);
@@ -700,7 +809,8 @@ std::string coverageExceeded(const Document& document) {
   const double planned = permitRatioPercent(document, areas.buildingArea + others.buildingMm2, geometry->areaMm2);
   if (planned <= limit.percent + 1e-9) return {};
   return "計画の建蔽率 " + permitRatioText(planned) + " が、" +
-         (limit.relieved ? "緩和などの後の限度 " : "指定建蔽率 ") + ratioLimitText(limit.percent) + " % を超えています。" +
+         (limit.relieved ? "緩和などの後の限度 " : !limit.straddle.empty() ? "用途地域ごとの面積の割合で出した限度 " : "指定建蔽率 ") + ratioLimitText(limit.percent) + " % を超えています。" +
+         (limit.straddle.empty() ? std::string() : limit.straddle + "。") +
          (limit.relieved ? "建築面積を減らすか、緩和の値を確かめます。"
                          : "建築面積を減らすか、緩和（角地の指定・準防火地域の準耐火建築物等：法第53条第3項など）が使える時は、確かめた限度を"
                            "計画概要の項目「緩和などの後の建蔽率の限度」（AI は set_project_outline の form_coverage_special）に入れます。");
@@ -711,11 +821,18 @@ std::optional<PermitCheck> coverageOpen(const Document& document) {
   const auto& site = document.settings().siteBoundary;
   if (!site) return std::nullopt;
   const CoverageLimit limit = coverageLimit(document);
+  if (!limit.open.empty()) return PermitCheck{item, "要確認", limit.open + "。入れるまで、範囲内とも超えるとも言いません。", {}, true};
   if (!(limit.percent > 0))
     return PermitCheck{item, "未入力", "都市計画で定めた建蔽率（指定建蔽率）を計画概要に入れると、計画の建蔽率と比べます。", {}, true};
   const auto geometry = document.siteBoundaryGeometry(site->outline);
   if (geometry && geometry->areaMm2 > 0 && areaTable(document).buildingKnown && otherSiteBuildings(document).known) {
-    if (!setbackNotTaken(*site)) return std::nullopt;
+    if (!setbackNotTaken(*site)) {  // docs/406 その 46, E: within it is said too
+      if (!coverageExceeded(document).empty()) return std::nullopt;
+      const double planned = permitRatioPercent(document, areaTable(document).buildingArea + otherSiteBuildings(document).buildingMm2, geometry->areaMm2);
+      return PermitCheck{item, "参考値内", "計画の建蔽率 " + permitRatioText(planned) + " ≦ " +
+                                               (limit.relieved ? "緩和などの後の限度 " : !limit.straddle.empty() ? "限度 " : "指定建蔽率 ") + ratioLimitText(limit.percent) + " %。" +
+                                               (limit.straddle.empty() ? oneZoneWords(document) : "\n" + limit.straddle), {}, false};
+    }
     return PermitCheck{item, "要確認", "2項道路の幅員が未入力なので、敷地面積から後退の部分を引けません。限度 " + ratioLimitText(limit.percent) +
                                            " % の範囲内とは言えません。", {}, true};
   }
@@ -724,8 +841,13 @@ std::optional<PermitCheck> coverageOpen(const Document& document) {
 }
 
 std::optional<PermitCheck> lowRiseHeightCheck(const Document& document) {
-  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) return std::nullopt;
   const std::string item = "高さの限度（法第55条）";
+  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) {
+    if (const StraddledZones zones = straddledZones(document); zones.two && lowRiseResidentialZone(zones.zone[1]))  // lane wronganswer1
+      return PermitCheck{item, "要確認", "敷地の一部が" + zoneNameOf(zones.zone[1]) + "です。その部分に建つ所の高さは、都市計画で定めた 10 m 又は 12 m が限度です（法第55条第1項）。"
+                                         "建物のどこがその部分に掛かるかは見ていません。", {}, true};
+    return std::nullopt;
+  }
   const std::string law = "\n建築基準法 第55条第1項：低層住居専用地域・田園住居地域では、都市計画で定めた 10 m 又は 12 m を超えられません"
                           "（同条第2項〜第4項の認定・許可は見ていない）。";
   const auto given = projectOutline(document);
@@ -749,7 +871,7 @@ std::optional<PermitCheck> lowRiseHeightCheck(const Document& document) {
   if (*m.mostHeightMm() > limit + kLimitAgreementMm)
     return PermitCheck{item, "要確認", "隠している部分か、いちばん低い地面・GL まで見ると高さは " + besideLimitMm(*m.mostHeightMm(), limit, true) +
                                            " mm で、限度 " + grouped(limit) + " mm を超えます。隠している部分を表示し、地盤面を確かめます。" + law, targets, true};
-  return std::nullopt;
+  return PermitCheck{item, "参考値内", "建物の高さ " + besideLimitMm(*m.mostHeightMm(), limit, false) + " mm（" + m.groundName + "から）≦ 限度 " + grouped(limit) + " mm。" + law, {}, false};
 }
 
 std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document, std::optional<double> coveragePercent,
@@ -769,10 +891,12 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
   const std::string outlineZone = value("use_district");
   const std::string zone = conditions.zone.empty() ? outlineZone : conditions.zone;
   std::string zoneNote = "高さ制限の条件・入力した項目";
+  const StraddledZones zones = straddledZones(document);  // lane wronganswer1
   if (!conditions.zone.empty() && !outlineZone.empty() && outlineZone != conditions.zone)
     zoneNote += "。要確認：計画概要の用途地域（" + zoneNameOf(outlineZone) + "）と違います（高さ制限の条件の物を書いています）";
   rows.push_back({"用途地域・高度地区・風致",
-                  (zone.empty() ? missing : zoneNameOf(zone)) + "／" + district + "／" +
+                  (zone.empty() ? missing : zoneNameOf(zone)) +
+                      (zones.two ? "・" + (zones.zone[1].empty() ? missing : zoneNameOf(zones.zone[1])) + "（またがる）" : std::string()) + "／" + district + "／" +
                       (value("scenic_district").empty() ? missing : value("scenic_district")),
                   zoneNote});
   // 指定建蔽率・容積率 (the 容積率 also from the 日影規制's conditions when not given here), with the site's as 参考.
@@ -783,7 +907,8 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
   {
     std::string coverage = value("designated_coverage"), far = value("designated_far");
     const CoverageLimit covered = coverageLimit(document);  // lane houses3 (家 C-4)
-    if (covered.relieved) coverage = ratioLimitText(covered.percent);
+    if (covered.relieved || (!covered.straddle.empty() && covered.open.empty())) coverage = ratioLimitText(covered.percent);
+    if (zones.two && zones.open.empty()) far = ratioLimitText(zones.farPercent);
     const ShadowConditions shadow = shadowConditions(document);
     if (far.empty() && shadow.farPercent > 0) far = std::to_string(shadow.farPercent);
     // Lane persona4: the 容積率 compared with the smaller of the 指定 and 法第52条第2項's (the 前面道路's width).
@@ -824,11 +949,13 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
     if (byRoad && coveragePercent && floorAreaRatioPercent) basis = "面積 ÷ 敷地面積。容積率の限度は法第52条第2項（道路の幅員）";
     else if (byRoad) basis += "。容積率の限度は法第52条第2項（道路の幅員）";
     if (covered.relieved) basis += "。建蔽率の限度は緩和後（申請書の値）";
+    if (zones.two) basis += zones.open.empty() ? "。限度は用途地域ごとの面積の割合（法第52条第7項・第53条第2項）" : "。要確認：2 つの用途地域にまたがる限度が出せない（面積・指定の値）";
     if (byRoad && !road.otherReading.empty()) basis += "。要確認：道路の数え方";  // lane codereview3: the 「道路」 row says which
-    if (roadOpen) basis += "。要確認：前面道路による容積率の限度（法第52条第2項）が定まらない";
+    if (roadOpen && zones.open.empty()) basis += "。要確認：前面道路による容積率の限度（法第52条第2項）が定まらない";
     if (siteOpen) basis += "。要確認：2項道路の幅員が無く、敷地面積から後退部分を引いていない";
     rows.push_back({"建蔽率／容積率（計画と指定）",
-                    cell(coverage, coveragePercent, covered.relieved ? "限度" : "指定", siteOpen) + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定", siteOpen || roadOpen), basis});
+                    cell(coverage, coveragePercent, covered.relieved || (zones.two && zones.open.empty()) ? "限度" : "指定", siteOpen || !covered.open.empty()) + "／" +
+                        cell(far, floorAreaRatioPercent, byRoad || (zones.two && zones.open.empty()) ? "限度" : "指定", siteOpen || roadOpen), basis});
   }
   const ShadowRegulationResult shadow = shadowRegulationCheck(document);
   const ShadowMeasure& m = shadow.measure;

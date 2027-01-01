@@ -252,7 +252,7 @@ TEST_F(Houses3, TheCoverageIsComparedWithItsLimitAfterRelief) {
   EXPECT_EQ(stage(), "限度を超える");
   ok("set_project_outline", {{"items", {{"form_coverage_special", "60"}}}});
   EXPECT_EQ(coverageExceeded(m.document()), "");
-  EXPECT_EQ(stage(), "");
+  EXPECT_EQ(stage(), "参考値内");  // docs/406 その 46 E
   EXPECT_TRUE(coverageLimit(m.document()).relieved);
   EXPECT_NEAR(coverageLimit(m.document()).percent, 60, 1e-9);
 }

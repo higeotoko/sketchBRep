@@ -558,17 +558,18 @@ json stairJson(const doc::StairInfo& r) {
     std::snprintf(t, sizeof t, "%.0f", v);
     return std::string(t);
   };
+  const auto tenth = [](double v) { return doc::stairTenth(v); };  // lane decided1: 149.6 was written 150, 「150 に足りません」
   json why = json::array();
   for (const auto& c : r.checks) {
     if (c.state != "ng") continue;
     if (c.item == "going")
-      why.push_back("直の段の踏面の最小が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm に足りません（直の段は " + mm(r.goingMin) + "〜" + mm(r.goingMax) +
+      why.push_back("直の段の踏面の最小が " + tenth(c.value) + " mm で、" + mm(c.limit) + " mm に足りません（直の段は " + tenth(r.goingMin) + "〜" + tenth(r.goingMax) +
                     " mm）。階段の長さに段が多すぎます：path の直の辺を長くするか、risers を減らします（曲がり角に食われる長さは width で決まるので、width を狭くしても直の段は長くなります）");
     else if (c.item == "winder_going")
-      why.push_back("回り段の踏面（狭い方の端から 300 mm の所）が " + mm(c.value) + " mm で、" + mm(c.limit) +
+      why.push_back("回り段の踏面（狭い方の端から 300 mm の所）が " + tenth(c.value) + " mm で、" + mm(c.limit) +
                     " mm に足りません。turns（角を割る段の数）を減らします");
     else if (c.item == "riser")
-      why.push_back("蹴上が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm を超えます。risers を増やします");
+      why.push_back("蹴上が " + tenth(c.value) + " mm で、" + mm(c.limit) + " mm を超えます。risers を増やします");
     else if (c.item == "width")
       why.push_back("幅が " + doc::stairTenth(c.value) + " mm で、" + mm(c.limit) + " mm に足りません" +
                     (r.clearWidth < r.spec.width - 0.05 ? "（段の幅 " + mm(r.spec.width) + " mm から、幅の内の側板と、10 cm を超えて出る手すり・親柱と、外の面を柱にそろえた土台・胴差・桁・通し柱に当たって欠いた分を引いた値）" : std::string()));
@@ -11731,6 +11732,7 @@ const std::vector<CommandDef>& commands() {
          }
          json result{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
                      {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
+         if (setSpec.purpose == "submit") result["does_not_fit"] = doc::doesNotFit(m.document());  // lane wronganswer1
          // Lane forms1: the 確認申請書・建築計画概要書's items still 未入力 (the application and kept sets print the forms).
          if (setSpec.purpose == "submit" || setSpec.purpose == "keep") {
            // Lane forms2: the 案 apart from the 未入力 (each with the set_project_outline items that confirm it). The sheets'

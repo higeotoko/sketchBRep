@@ -49,6 +49,10 @@ struct DrawnOnce {
   std::map<ObjectId, DrawnFloor> floors;
 };
 DrawnOnce drawnOnce(const Document& document);
+// Lane wronganswer1 (docs/406 その 46, I): what is under the first storey's bathroom, in the words of every sheet that shows the place:
+// the 計画概要's 「1 階の浴室の下」, or 「未決定」. `drawnOnFoundation`: the sheet's own drawing has the unit bath on the foundation (said when
+// a floor was chosen). "": no bathroom on that storey.
+std::string bathFloorWords(const Document& document, bool drawnOnFoundation = false);
 
 // The distance the frame's 間柱 (role stud) and 大引 (floor_girder) are set out at in the model: from each to the column,
 // 間柱, 大引 or 土台 standing next to it, the most frequent of them (docs/lanes/houses2.md §6 3); a role is not there when the

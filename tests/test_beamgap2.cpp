@@ -149,6 +149,8 @@ TEST_F(BeamGap2, TheUndrawnWallIsOnTheBeamAtItsHead) {
   member("eave_beam", {0, 4000, 5940}, {kSpan, 4000, 5940}, 120, 240);
   const auto roof = ok("create_roof", {{"outline", json::array({{0, 0}, {4000, 0}, {4000, 4000}, {0, 4000}})}, {"kind", "shed"}, {"height", 5940}, {"pitch", 3}, {"eave", 400}, {"gable_eave", 300}, {"fall", {0, 1}}}).at("id");
   ok("set_roof_type", {{"ids", json::array({roof})}, {"type", "metal_standing_seam"}});
+  parts["purlin"] = own(100);  // docs/406 その 46 A: a roof on no 母屋 asks for it
+  loads();
   const double under = worst(beams[0], "load"), over = worst(head, "load");
   wall(0, 0, kSpan, 0, 3000, 2700, "exterior_siding");
   EXPECT_NEAR(worst(head, "load") - over, kWall * 1.2 * 4.0 / 1000, 0.03);
@@ -172,8 +174,10 @@ TEST_F(BeamGap2, TheChosenPurlinRow) {
   member("eave_beam", {0, 4000, 5940}, {kSpan, 4000, 5940}, 120, 240);
   const auto roof = ok("create_roof", {{"outline", json::array({{0, 0}, {4000, 0}, {4000, 4000}, {0, 4000}})}, {"kind", "gable"}, {"height", 5940}, {"pitch", 3}, {"eave", 300}, {"gable_eave", 0}, {"ridge", "long"}}).at("id");
   ok("set_roof_type", {{"ids", json::array({roof})}, {"type", "metal_standing_seam"}});
+  parts["purlin"] = own(100);  // a roof on no 母屋 with no weight for its timbers is not evaluated (docs/406 その 46 A)
+  loads();
   const double before = worst(eave, "load");
-  parts["purlin"] = own(400);
+  parts["purlin"] = own(500);
   loads();
   EXPECT_NEAR(worst(eave, "load") - before, 400 * std::sqrt(1.09) * 2.3 * 4.0 / 1000, 0.1);
 }

@@ -159,7 +159,7 @@ TEST_F(Kanto1, ShadowTableByTheTokyuToyokoLine) {
   auto r = sbr::doc::shadowRegulationCheck(modeler.document());
   EXPECT_EQ(r.result, "要確認") << r.summary;  // which side of the line: asked for
   bool asked = false;
-  for (const auto& m : r.missing) asked = asked || m.find("tokyu_toyoko_side") != std::string::npos;
+  for (const auto& m : r.missing) asked = asked || m.find("東急東横線") != std::string::npos;
   EXPECT_TRUE(asked);
   ok("set_shadow_conditions", {{"inputs", {{"tokyu_toyoko_side", "east"}}}});
   r = sbr::doc::shadowRegulationCheck(modeler.document());

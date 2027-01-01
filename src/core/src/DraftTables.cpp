@@ -75,6 +75,8 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
     if (shadow.farPercent > 0) far = std::to_string(shadow.farPercent);
   }
   // Lane lawsafe1 (法第52条第1項・第2項): the 容積率 against the smaller of the 指定 and the 前面道路's, as the 計画概要.
+  const StraddledZones zones = straddledZones(document);  // lane wronganswer1: 法第52条第7項・法第53条第2項
+  if (zones.two && zones.open.empty()) far = ratioLimitText(zones.farPercent);
   const RoadFloorAreaRatio road = roadFloorAreaRatio(document);
   double designated = 0;
   try {
@@ -91,8 +93,12 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
   if (const CoverageLimit covered = coverageLimit(document); covered.relieved) {
     coverage = ratioLimitText(covered.percent);
     limitNote += "建蔽率の限度は、申請書に入れた緩和などの後の値。";
+  } else if (zones.two && zones.open.empty()) {
+    coverage = ratioLimitText(covered.percent);
+    limitNote += "建蔽率の限度は" + covered.straddle + "。";
   }
-  const bool roadOpen = (!road.known || road.lengthOpen) && !far.empty(), siteOpen = setbackNotTaken(*site);
+  if (zones.two) limitNote += zones.open.empty() ? "容積率の限度は" + zones.farText + "。" : "要確認：" + zones.open + "。";
+  const bool roadOpen = (!road.known || road.lengthOpen) && !far.empty(), siteOpen = setbackNotTaken(*site) || !zones.open.empty();
   const auto ratioCell = [&](bool known, double mm2, const std::string& limit, bool open) {
     if (!known) return std::string("未評価");
     // As the 申請書 writes them: the areas as written (permitArea's rule), divided.

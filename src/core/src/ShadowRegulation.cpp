@@ -25,6 +25,11 @@
 #include "sbr/doc/Region.h"
 
 namespace sbr::doc {
+ShadowInputWords shadowInputWords(const std::string& key) {
+  if (key == "tokyu_toyoko_side")  // 川崎市建築基準条例 第7条, 施行細則 第23条: the middle of the tracks
+    return {"東急東横線の軌道の中心から見て、敷地が以西か以東か", {{"west", "以西"}, {"east", "以東"}}};
+  return {"地域の入力「" + key + "」", {}};
+}
 namespace {
 
 using json = nlohmann::json;
@@ -410,7 +415,7 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
     else if (needsDistrict && districtClass.empty())
       missingHere.push_back("高度地区が条例の第一種〜第三種のどれに当たるか（この地域のデータに「" + site.district + "」の区分が無い）");
     for (const std::string& key : s.inputs)
-      if (!given.inputs.count(key)) missingHere.push_back("地域の入力「" + key + "」");
+      if (!given.inputs.count(key)) missingHere.push_back(shadowInputWords(key).ask);
     if (missingHere.empty()) {
       for (const auto& candidate : s.rows) {
         if (!containsText(candidate.zones, site.zone) || !containsInt(candidate.ratios, given.farPercent) ||

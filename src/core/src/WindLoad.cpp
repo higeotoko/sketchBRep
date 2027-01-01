@@ -373,6 +373,22 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
       break;
     }
   std::sort(storeys.begin(), storeys.end(), [](const Storey& a, const Storey& b) { return a.fl < b.fl; });
+  // Lane decided1 (codereview1's doubt): a level over the eaves with no wall standing on it is no storey (a one-storey house whose
+  // model still has its 2FL): the storey under it was cut half way up to it, and took less wind.
+  const auto stoodOn = [&](double fl) {
+    for (const Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "wall" || o.isContainer() || o.shape.IsNull()) continue;  // (a hidden one too)
+      double x0, y0, z0, x1, y1, z1;
+      document.worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+      if (z0 > fl - 1000 && z1 > fl + 1000) return true;
+    }
+    return false;
+  };
+  while (storeys.size() > 1 && eave > 0 && ground + eave * 1000 < storeys.back().fl + 1000 && !stoodOn(storeys.back().fl)) {
+    notes.push_back("レベル「" + storeys.back().name + "」は、立つ壁が無く軒の高さもそこまで届かないので、階に数えませんでした。");
+    storeys.pop_back();
+  }
   // Lane codereview1: a storey between whose floor is under no such name was left out, its wind given to the next.
   for (int n = 1; !storeys.empty() && n <= std::stoi(storeys.back().id); ++n)
     if (std::none_of(storeys.begin(), storeys.end(), [&](const Storey& s) { return s.id == std::to_string(n) + "F"; }))

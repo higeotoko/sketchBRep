@@ -174,6 +174,7 @@ TEST_F(Beams2, ALongRoofBeamTellsItsSagWithoutAVerdict) {
   const auto purlin = member("purlin", {0, 2000, 3500}, {6000, 2000, 3500}, 105, 105);
   for (double x : {0.0, 6000.0}) member("roof_post", {x, 2000, 3000}, {x, 2000, 3500 - 105}, 105);
   ok("set_beam_timber", {{"roles", {{"default", {{"row", "ungraded/sugi"}}}}}});
+  ok("set_load_inputs", {{"parts", {{"purlin", {{"n_m2", 100}, {"source", "試験の例"}}}}}});  // 6 m apart: no row of 令第84条 (lane wronganswer1: a 母屋 put by hand is read)
   const json without = of(all(), purlin);
   EXPECT_FALSE(without.contains("roof_sag")) << without.dump().substr(0, 600);
   EXPECT_NE(without.at("text").get<std::string>().find("ヤング係数を入れると"), std::string::npos) << without.at("text");

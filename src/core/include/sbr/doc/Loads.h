@@ -98,6 +98,20 @@ LoadValue loadValueFor(const Document& document, const std::string& key);
 std::string loadPartLabel(const std::string& key);
 std::pair<int, double> roofPurlinSupports(const Document& document, const construction::RoofFit& roof);
 
+// Lane wronganswer1 (docs/406 その 46, A): a roof with no 母屋・棟木 (登り梁, 小屋梁 with the rafters alone) has no もや row, and its
+// timbers were weighed as nothing. They are weighed by their own volume and the 小屋組's unit weight given with its source
+// (set_seismic_inputs others.roof_frame, N/㎥); without one, `missing` says what to give. No unit weight is made up here.
+struct RoofTimber {
+  double m3 = 0, slopeM2 = 0;       // the timbers that hold this roof up, and the roof's own surface
+  std::optional<double> unit;       // N/㎥
+  std::string source;
+  double newtons() const { return unit ? m3 * *unit : 0; }
+  double nPerM2() const { return slopeM2 > 0 ? newtons() / slopeM2 : 0; }
+  std::string missing(const std::string& roof) const;  // "": nothing is
+  std::string text() const;                            // 「小屋組の材 0.512 ㎥ × 5,000 N/㎥（出典：…）」
+};
+RoofTimber roofTimberOf(const Document& document, const ObjectId& roof);  // in SeismicLoad.cpp, by the same reading as the seismic force's
+
 // The lean-to's weight from the model. `upperPlan`: the upper floor's plan (x0, x1, y0, y1; world mm): the roofs and
 // walls outside it are the lean-to's. `leanAreaM2`: its floor area (its ceiling's). {"status": ok | not_evaluated,
 // "weight_kn", "parts": [{part, name, unit_n_m2, area_m2, kn, basis}], "missing": [text], "not_included", "text"}.
@@ -126,7 +140,8 @@ struct SeismicStorey {
 };
 // {"storeys": [{"floor", "name", "status": ok | not_evaluated, "w_kn", "parts": [{part, name, unit_n_m2, area_m2, kn,
 // basis}], "missing": [text]}], "how", "not_included", "reading", "basis"}; storeys bottom to top as given.
-std::string seismicStoreyLoads(const Document& document, const std::vector<SeismicStorey>& storeys);
+// `timbersApart`: the caller counts the 小屋組's timbers itself (the seismic force: every roof's).
+std::string seismicStoreyLoads(const Document& document, const std::vector<SeismicStorey>& storeys, bool timbersApart = false);
 // Lane seismic1 (docs/lanes/seismic1.md): each storey's ceilingM2 from the 吹抜け of each storey (m2, bottom to top): with
 // its own 吹抜け (the ceiling up there is this storey's), without the one of the storey above.
 void ceilingsByVoid(std::vector<SeismicStorey>& storeys, const std::vector<double>& voidM2);

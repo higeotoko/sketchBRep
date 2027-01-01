@@ -71,6 +71,15 @@ bool roofFrameKind(const std::string& kind) {
   static const std::set<std::string> kinds = {"eave_beam", "roof_beam", "roof_post", "sloped_beam", "eave_arm", "verge_arm", "hip_rafter", "valley_rafter"};
   return kinds.count(kind) > 0;
 }
+// The roof it holds up: the highest-bearing one over it that does not bear above it (a lean-to's 小屋束 stands higher
+// than the upper floor's level and is still the lower storey's).
+const construction::RoofFit* roofHeldBy(const std::vector<construction::RoofFit>& roofs, const Box& b) {
+  const construction::RoofFit* roof = nullptr;
+  const double cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  for (const auto& r : roofs)
+    if (r.planeAt(cx, cy) >= 0 && r.bearing <= b.z1 + 400 && (!roof || r.bearing > roof->bearing)) roof = &r;
+  return roof;
+}
 // The area of a thin board or slab: its volume by its thickness when flat, half its surface when it slopes.
 double boardAreaM2(const Document& d, const Object& o, const Box& b, bool sloped) {
   const TopoDS_Shape shape = d.worldShape(o);
@@ -113,12 +122,7 @@ Others measureOthers(const Document& document, const std::vector<SeismicStorey>&
     if (roofFrameKind(kind)) {
       const auto b = boxOf(document, o);
       if (!b) continue;
-      // The roof it holds up: the highest-bearing one over it that does not bear above it (a lean-to's 小屋束 stands higher
-      // than the upper floor's level and is still the lower storey's).
-      const construction::RoofFit* roof = nullptr;
-      const double cx = (b->x0 + b->x1) / 2, cy = (b->y0 + b->y1) / 2;
-      for (const auto& r : roofs)
-        if (r.planeAt(cx, cy) >= 0 && r.bearing <= b->z1 + 400 && (!roof || r.bearing > roof->bearing)) roof = &r;
+      const construction::RoofFit* roof = roofHeldBy(roofs, *b);
       add("roof_frame", roof ? roofStorey(*roof) : seismicStoreyAt(storeys, b->z0 - 300), geom::volume(document.worldShape(o)) / 1e9, "");
     } else if (kind == "balcony" || kind == "canopy") {
       const auto b = boxOf(document, o);
@@ -366,7 +370,7 @@ Study study(const Document& document) {
   }
 
   // ---- the weights ----
-  const json base = json::parse(seismicStoreyLoads(document, storeys));
+  const json base = json::parse(seismicStoreyLoads(document, storeys, true));
   std::vector<std::vector<std::string>> lacks(n);
   std::vector<json> parts(n, json::array());
   std::vector<double> total(n, 0.0);  // kN
@@ -667,6 +671,35 @@ Result<std::string> seismicInputsText(const std::string& current, const std::str
     return R::failure(r.message);
   }
   return all.dump();
+}
+
+// Lane wronganswer1 (Loads.h).
+RoofTimber roofTimberOf(const Document& document, const ObjectId& roofId) {
+  RoofTimber out;
+  const auto roofs = construction::roofsToFit(document, gp_Trsf());
+  for (const auto& r : roofs)
+    if (r.id == roofId)
+      for (const auto& p : r.planes) out.slopeM2 += p.planArea() * std::sqrt(1 + p.slope() * p.slope()) / 1e6;
+  if (!(out.slopeM2 > 0)) return out;
+  for (const auto& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if (!roofFrameKind(kind) || o.shape.IsNull()) continue;
+    const auto b = boxOf(document, o);
+    if (!b) continue;
+    const auto* roof = roofHeldBy(roofs, *b);
+    if (roof && roof->id == roofId) out.m3 += geom::volume(document.worldShape(o)) / 1e9;
+  }
+  const json given = member(member(objectOf(document.settings().seismicInputs), "others"), "roof_frame");
+  if (const auto value = numberOf(given, "value")) out.unit = value, out.source = textOf(given, "source");
+  return out;
+}
+std::string RoofTimber::missing(const std::string& roof) const {
+  if (!(m3 > 0) || unit) return {};
+  return "屋根「" + roof + "」は母屋・棟木が無いので、小屋組の材 " + num(m3, 3) + " ㎥ の重さが数えられません：小屋組の単位体積重量 N/㎥ と出典を「建物の重さと地震力」の"
+         "「小屋組の横架材」に入れるか、荷重の「木造のもや」に小屋組の行（または値と出典）を入れます";
+}
+std::string RoofTimber::text() const {
+  return "母屋・棟木なし：小屋組の材 " + num(m3, 3) + " ㎥ × " + num(unit.value_or(0), 0) + " N/㎥（入力の値。出典：" + source + "）を、屋根面 " + num(slopeM2, 2) + "㎡ に均した";
 }
 
 }  // namespace sbr::doc

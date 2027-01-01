@@ -272,10 +272,10 @@ TEST_F(RuleEdge1, TheLowRiseHeightLimitHasItsRow) {
       if (c.item == "高さの限度（法第55条）") state = c.state + (c.attention ? " !" : "");
     return state;
   };
-  EXPECT_EQ(read(10000, {{"height_limit", "10"}}), "-");
+  EXPECT_EQ(read(10000, {{"height_limit", "10"}}), "参考値内");  // docs/406 その 46 E
   EXPECT_EQ(read(10000.4, {{"height_limit", "10"}}), "規定外 !");
   EXPECT_EQ(read(10001, {{"height_limit", "10"}}), "規定外 !");
-  EXPECT_EQ(read(11000, {{"height_limit", "12"}}), "-");
+  EXPECT_EQ(read(11000, {{"height_limit", "12"}}), "参考値内");
   EXPECT_EQ(read(9000, {{"main_use", "一戸建ての住宅"}}), "未入力 !");
   EXPECT_EQ(read(11000, {{"main_use", "一戸建ての住宅"}}, "residential_1"), "-");
 }
@@ -403,9 +403,10 @@ TEST_F(RuleEdge1, TheCoverageAtItsLimit) {
       zone("residential_1");
       outline({{"designated_coverage", "60"}, {"designated_far", "200"}});
       wall(ring(0, 0, width, 10000), 500, 2800);
-      bool said = false;
-      for (const auto& c : doc::permitChecks(m->document(), 10)) said = said || c.item == "建蔽率（法第53条）";
-      EXPECT_EQ(said, over) << width << " at " << turn;
+      std::string said;  // docs/406 その 46 E: the row stands within the limit too
+      for (const auto& c : doc::permitChecks(m->document(), 10))
+        if (c.item == "建蔽率（法第53条）") said = c.state;
+      EXPECT_EQ(said, over ? "限度を超える" : "参考値内") << width << " at " << turn;
     }
   }
 }

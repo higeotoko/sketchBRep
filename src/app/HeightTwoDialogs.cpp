@@ -429,6 +429,21 @@ void MainWindow::showShadowConditionsDialog() {
   excluded->addItem(tr("当たらない"), QStringLiteral("no"));
   excluded->addItem(tr("当たる（対象区域の外）"), QStringLiteral("yes"));
   form->addRow(tr("条例で対象区域から除く区域"), excluded);
+  // Lane decided1 (lawsafe1 S11): what the region's own ordinance asks (川崎市: the side of the 東急東横線) had no place here.
+  std::map<std::string, QComboBox*> regionInputs;
+  if (const doc::Region* asking = doc::ordinanceRegionOf(modeler_.document()))
+    for (const std::string& key : asking->shadow.inputs) {
+      const doc::ShadowInputWords words = doc::shadowInputWords(key);
+      if (words.answers.empty()) continue;
+      auto* box = new QComboBox(inputsBox);
+      box->setObjectName(QStringLiteral("shadowInput_") + q(key));
+      box->addItem(tr("未回答"), QString());
+      for (const auto& [value, name] : words.answers) box->addItem(q(name), q(value));
+      auto* ask = new QLabel(q(words.ask), inputsBox);
+      ask->setWordWrap(true);
+      form->addRow(ask, box);
+      regionInputs[key] = box;
+    }
   auto* source = new QLineEdit(inputsBox);
   source->setObjectName(QStringLiteral("shadowSource"));
   source->setPlaceholderText(tr("都市計画図・地区計画の確認など"));
@@ -460,6 +475,11 @@ void MainWindow::showShadowConditionsDialog() {
     c.farPercent = ratio->value();
     c.excluded = excluded->currentData().toString().toStdString();
     c.source = source->text().trimmed().toStdString();
+    for (const auto& [key, box] : regionInputs) {
+      const std::string answer = box->currentData().toString().toStdString();
+      if (answer.empty()) c.inputs.erase(key);
+      else c.inputs[key] = answer;
+    }
     for (int row = 0; row < areasTable->rowCount(); ++row)
       if (auto* box = qobject_cast<QComboBox*>(areasTable->cellWidget(row, 2))) {
         const std::string article = areasTable->item(row, 0)->text().toStdString();
@@ -497,6 +517,10 @@ void MainWindow::showShadowConditionsDialog() {
     ratio->setValue(c.farPercent);
     excluded->setCurrentIndex(std::max(0, excluded->findData(q(c.excluded))));
     source->setText(q(c.source));
+    for (const auto& [key, box] : regionInputs) {
+      const auto given = c.inputs.find(key);
+      box->setCurrentIndex(given == c.inputs.end() ? 0 : std::max(0, box->findData(q(given->second))));
+    }
     const doc::Region* region = doc::ordinanceRegionOf(document);
     excluded->setToolTip(region ? q(region->shadow.excludedNote) : QString());
     inputsBox->setEnabled(document.settings().siteBoundary.has_value());
@@ -536,6 +560,7 @@ void MainWindow::showShadowConditionsDialog() {
   connect(ratio, &QSpinBox::editingFinished, &dialog, apply);
   connect(excluded, &QComboBox::currentIndexChanged, &dialog, apply);
   connect(source, &QLineEdit::editingFinished, &dialog, apply);
+  for (const auto& [key, box] : regionInputs) connect(box, &QComboBox::currentIndexChanged, &dialog, apply);
   connect(editConditions, &QPushButton::clicked, &dialog, [this, later] {
     showSiteHeightConditionsDialog();
     later();

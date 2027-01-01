@@ -930,8 +930,12 @@ struct SheetLayoutDialog::Impl {
     }
     set = std::move(*made.set);
     // Lane submitset (模擬審査 S-1): the application set with words still to decide says so.
+    // Lane wronganswer1 (docs/406 その 46, G): and what does not fit when built as drawn, before it is written out.
+    const QString notFit = spec.purpose == "submit" ? QString::fromStdString(doc::doesNotFitLine(doc::doesNotFit(modeler.document()))) : QString();
+    if (spec.purpose == "submit" && set->unfinished == 0 && !notFit.isEmpty()) say(notFit, true);
     if (spec.purpose == "submit" && set->unfinished > 0)
-      say(QStringLiteral("提出用ですが%1が %2 か所（%3 枚）残っています。表紙と図面リストに「未完」と出ます。最初の紙：%4")
+      say((notFit.isEmpty() ? QString() : notFit + QLatin1Char('\n')) +
+              QStringLiteral("提出用ですが%1が %2 か所（%3 枚）残っています。表紙と図面リストに「未完」と出ます。最初の紙：%4")
               .arg(QString::fromStdString(doc::unfinishedKinds(set->outside > 0)))  // lane drawreview5
               .arg(set->unfinished)
               .arg(static_cast<int>(set->unfinishedSheets.size()))

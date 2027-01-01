@@ -160,7 +160,7 @@ TEST_F(BeamShear, TheSameWithSnow) {
   const auto roof = ok("create_roof", {{"outline", json::array({{0, 0}, {kSpan + a, 0}, {kSpan + a, 3000}, {0, 3000}})}, {"kind", "shed"}, {"height", 3000}, {"pitch", 3}, {"eave", 300}, {"gable_eave", 0}, {"fall", {0, 1}}}).at("id");
   ok("set_roof_type", {{"ids", json::array({roof})}, {"type", "metal_standing_seam"}});
   ok("set_beam_timber", {{"roles", {{"default", {{"row", "ungraded/sugi"}}}}}});
-  ok("set_load_inputs", {{"parts", {{"ceiling", {{"row", "ceiling_board"}}}}}});
+  ok("set_load_inputs", {{"parts", {{"ceiling", {{"row", "ceiling_board"}}}, {"purlin", {{"n_m2", 100}, {"source", "計算テストの仮の値"}}}}}});  // docs/406 その 46 A: a roof on no 母屋 asks for its timbers' weight
   ok("set_member_check", {{"snow", {{"region", "general"}, {"depth_cm", 30}, {"source", "計算テストの仮の値"}}}});
   const json all = json::parse(memberChecks(m.document()));
   int seen = 0;

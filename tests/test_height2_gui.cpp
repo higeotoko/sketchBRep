@@ -134,6 +134,32 @@ class Height2Gui : public QObject {
     QVERIFY2(after.contains(QStringLiteral("対象（日影図は未評価）")), qPrintable(after));
     QCOMPARE(doc::shadowConditions(m.document()).farPercent, 100);
     QTRY_VERIFY(rowOf(shadowRow) && rowOf(shadowRow)->text(1) == QStringLiteral("対象（日影図は未評価）"));
+
+    // Lane decided1 (lawsafe1 S11): what 川崎市's own ordinance asks (the side of the 東急東横線) has its place in the window.
+    QVERIFY(m.setProjectOutline({{"address", "川崎市中原区架空町1-2-3"}}));
+    QVERIFY(m.setSiteHeightConditions("mid_high_1", "kawasaki_2", "架空の計画図"));
+    ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"thickness", 150}, {"height", 11000}});  // over 10 m
+    phases->setCurrentRow(0);
+    phases->setCurrentRow(9);
+    QTRY_VERIFY(rowOf(shadowRow));
+    checks->setCurrentItem(rowOf(shadowRow));
+    bool asked = false;
+    QString told = edit->text();
+    sbr::test::whenWindow(150, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      auto* side = dialog->findChild<QComboBox*>(QStringLiteral("shadowInput_tokyu_toyoko_side"));
+      auto* result = dialog->findChild<QLabel*>(QStringLiteral("shadowResult"));
+      told = dialog->windowTitle() + QStringLiteral(" / ") + (side ? QStringLiteral("欄あり") : QStringLiteral("欄なし")) + (result ? result->text() : QString());
+      if (auto* more = dialog->findChild<QLabel*>(QStringLiteral("shadowDetails"))) told += more->text();
+      asked = side && result && told.contains(QStringLiteral("東急東横線"));
+      if (!asked) return dialog->reject();
+      side->setCurrentIndex(side->findData(QStringLiteral("east")));
+      QTimer::singleShot(50, dialog, &QDialog::reject);
+    });
+    edit->click();
+    QVERIFY2(asked, qPrintable(told));
+    QCOMPARE(doc::shadowConditions(m.document()).inputs.at("tokyu_toyoko_side"), std::string("east"));
   }
 };
 QTEST_MAIN(Height2Gui)

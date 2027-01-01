@@ -5213,7 +5213,7 @@ void MainWindow::applyProposal() {
   api::CommandApi api(modeler_, api::CommandApi::Options{false});
   const nlohmann::json request = {
       {"command", "batch"},
-      {"args", {{"name", "AI proposal"}, {"commands", nlohmann::json::parse(proposal_->commandsJson)},
+      {"args", {{"name", proposal_->byPerson ? "Applied Preview" : "AI proposal"}, {"commands", nlohmann::json::parse(proposal_->commandsJson)},
                 {"expected_revision", proposal_->revision}}}};
   const auto result = nlohmann::json::parse(api.execute(request.dump()));
   if (result.value("ok", false)) {

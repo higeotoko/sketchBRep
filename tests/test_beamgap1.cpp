@@ -206,7 +206,9 @@ TEST_F(BeamGap1Lost, ABeamWithNoLoadReadIsNotWithin) {
 
 // The upper end of a 下屋's rafters is held at the upper storey's wall: the beam under that wall had none of the roof.
 TEST_F(BeamGap1Lost, ALeanToRoofIsAlsoOnTheBeamUnderTheUpperWall) {
+  parts["purlin"] = own(100);  // docs/406 その 46 A: a roof on no 母屋 asks for its timbers' weight
   floor();
+  loads();
   const double before = stress(beams[2]);
   for (const double x : {0.0, 4000.0}) member("column", {x, 7000, 540}, {x, 7000, 2760});
   member("eave_beam", {0, 7000, 3000}, {4000, 7000, 3000}, 120, 240);
@@ -214,7 +216,7 @@ TEST_F(BeamGap1Lost, ALeanToRoofIsAlsoOnTheBeamUnderTheUpperWall) {
                                        {"gable_eave", 300}, {"fall", {0, 1}}, {"wall_sides", json::array({0})}}).at("id");
   ok("set_roof_type", {{"ids", json::array({roof})}, {"type", "metal_standing_seam"}});
   const double unit = loadValueFor(m.document(), "roof:metal_standing_seam").value;
-  const double want = unit * std::sqrt(1 + 0.3 * 0.3) * 1500 / 1e6 * kSpan * kSpan / 8 / kZ;  // half of the 3000 between them
+  const double want = (unit + 100) * std::sqrt(1 + 0.3 * 0.3) * 1500 / 1e6 * kSpan * kSpan / 8 / kZ;  // half of the 3000 between them
   EXPECT_NEAR(stress(beams[2]) - before, want, want * 0.1);
 }
 
