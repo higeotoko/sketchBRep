@@ -10,6 +10,7 @@
 #include <set>
 
 #include "sbr/ConstructionFrame.h"
+#include "sbr/Counted.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/Loads.h"
 #include "sbr/doc/Modeler.h"
@@ -106,9 +107,14 @@ struct UndrawnWalls::Data {
 UndrawnWalls::~UndrawnWalls() = default;
 const RoofsRead& UndrawnWalls::roofs() const { return data_->roofs; }
 
-UndrawnWalls::UndrawnWalls(const Document& document) : data_(std::make_unique<Data>()), document_(document) {
+UndrawnWalls::UndrawnWalls(const Document& document)
+    : data_(document.kept<std::shared_ptr<const Data>>("UndrawnWalls", [&] { return read(document); })), document_(document) {}
+
+std::shared_ptr<const UndrawnWalls::Data> UndrawnWalls::read(const Document& document) {
+  Counted::add("undrawn walls");
+  const auto data_ = std::make_shared<Data>();
   data_->roofs = roofsRead(document);
-  if (data_->roofs.fitted.empty() && data_->roofs.unread.empty()) return;
+  if (data_->roofs.fitted.empty() && data_->roofs.unread.empty()) return data_;
   for (const auto& o : document.objects()) {
     const std::string kind = attr(o, document, "kind");
     if (kind != "wall" && !plateKind(kind)) continue;
@@ -132,6 +138,7 @@ UndrawnWalls::UndrawnWalls(const Document& document) : data_(std::make_unique<Da
     BRepGProp::VolumeProperties(document.worldShape(o), solid);
     if (std::abs(solid.Mass()) >= 0.9 * lx * ly * lz) data_->plates.push_back({*b, lx >= ly});
   }
+  return data_;
 }
 
 UndrawnWalls::Over UndrawnWalls::over(const Object& wall, const std::vector<Place>& places, double wallTop, bool alongAxis, bool alongX) const {

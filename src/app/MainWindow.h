@@ -100,7 +100,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showPropertiesTab();
 
   // Used by tests and the command line.
-  bool openFile(const QString& path);
+  bool openFile(const QString& path) { return openFile(path, false); }
+  // Lane guispeed2: `inSlices`: opened by the person: the window answers while the house comes on the screen in parts. Without it
+  // everything is there when it returns.
+  bool openFile(const QString& path, bool inSlices);
   bool saveFile(const QString& path);
   enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Furnishing, Exterior, Count };
   void activateTool(ToolId id);
@@ -765,7 +768,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   QStringList recipeWarnings_;
   void startRecipeVerification();
   bool leaveSectionCut();  // docs/lanes/uiwin1.md: a file opened is not shown cut; whether it was
-  void showOpened();       // its own camera, or all of it when that leaves a part out
+  void showOpened(bool inSlices = false);  // its own camera, or all of it when that leaves a part out
   void stopRecipeVerification();
   // Elements picked (their owners become the object selection), without
   // refreshing the panels.

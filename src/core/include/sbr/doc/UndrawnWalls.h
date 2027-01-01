@@ -51,7 +51,8 @@ class UndrawnWalls {
 
  private:
   struct Data;
-  std::unique_ptr<Data> data_;
+  static std::shared_ptr<const Data> read(const Document& document);
+  std::shared_ptr<const Data> data_;  // lane guispeed2: kept with the document (read three times by one check of the wall quantity)
   const Document& document_;
 };
 }  // namespace sbr::doc

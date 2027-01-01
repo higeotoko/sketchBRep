@@ -1,4 +1,10 @@
 #include "Viewport.h"
+
+#include <chrono>
+#include <future>
+#include <utility>
+
+#include "LeftJobs.h"
 #include <TColStd_IndexedDataMapOfStringString.hxx>  // docs/lanes/smallfix4.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/CeilingPlan.h"
@@ -914,7 +920,7 @@ void Viewport::showImage(const Handle(AIS_Shape)& ais, const doc::ImageUnderlay&
   if (underlay.opacity < 1.0) ais->SetTransparency(1.0 - underlay.opacity);
 }
 
-void Viewport::scheduleSync() { syncTimer_.start(); }
+void Viewport::scheduleSync() { syncTimer_.start(0); }
 
 void Viewport::displayWithPickMode(Entry& entry) {
   // Displayed straight with the selection the tool picks with (computing
@@ -2136,8 +2142,14 @@ bool Viewport::syncObject(const doc::ObjectId& id) {
 
 void Viewport::syncNow() { syncSome(std::nullopt); }
 
+void Viewport::syncSoon() {
+  if (whenWhole_) scheduleSync();  // lane guispeed2: a file on its way to the screen: not within what the person just pressed
+  else syncSlice();
+}
+
 void Viewport::syncSlice() {
-  constexpr double kSliceMs = 50.0;
+  // (Longer while a file comes on the screen: nothing is under the person's hand yet, and each slice draws what there is.)
+  const double kSliceMs = whenWhole_ ? 120.0 : 50.0;
   syncSome(kSliceMs);
 }
 
@@ -2180,11 +2192,20 @@ void Viewport::syncSome(std::optional<double> budgetMs) {
     }
   }
   fullSync_ = false;
-  if (!changed && !planCutZ_) syncFittings();  // lane sashmodel1: the walls' holes as they are shown, before the walls are made
+  // Lane guispeed2: a slice does not wait for the fittings made on another thread: the walls they stand in come when they are there.
+  const bool waits = budgetMs && fittingsAhead_.valid() && fittingsAhead_.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+  const bool fittingsDue = !waits && std::exchange(fittingsDue_, false);
+  if (waits) fittingsDue_ = true;
+  if ((!changed || fittingsDue) && !planCutZ_ && !waits) syncFittings();  // lane sashmodel1: the walls' holes as they are shown, before the walls are made
   std::unordered_set<doc::ObjectId> done;
-  bool guidesChanged = false;
+  bool guidesChanged = false, onlyWaiting = true;
   for (std::size_t i = 0; i < queue.size(); ++i) {
+    if (waits && fittingsAheadOf_.count(queue[i])) {
+      if (done.insert(queue[i]).second) pendingSync_.push_back(queue[i]), pendingSet_.insert(queue[i]);
+      continue;
+    }
     if (budgetMs && clock.nsecsElapsed() / 1e6 > *budgetMs) {
+      onlyWaiting = false;
       for (std::size_t j = i; j < queue.size(); ++j) {
         if (done.insert(queue[j]).second) {
           pendingSync_.push_back(queue[j]);
@@ -2208,7 +2229,7 @@ void Viewport::syncSome(std::optional<double> budgetMs) {
   // follow the model's changes (they were all made again on every click and every slice).
   const bool modelChanged = !changed || !changed->empty();
   if (modelChanged) wallLinesStale_ = true;
-  if (modelChanged) syncOpeningSymbols();
+  if ((modelChanged || fittingsDue) && !waits) syncOpeningSymbols();
   if (planCutZ_) syncWallCuts();  // walls displayed in this slice are cut open too
   if (wallLinesStale_ && pendingSync_.empty()) {
     syncWallOutlines();
@@ -2231,20 +2252,25 @@ void Viewport::syncSome(std::optional<double> budgetMs) {
                                             : it->second.displayEdges.Extent();
     if (e.index <= count) still.push_back(e);
   }
-  setHighlightedElements(still);
+  // Lane guispeed2: (it draws the view: with nothing highlighted, and more of a file opened to come, for nothing at every slice)
+  if (!whenWhole_ || pendingSync_.empty() || !highlighted_.empty()) setHighlightedElements(still);
   if (!pendingSync_.empty()) {
+    bool drawnNext = false;  // lane guispeed2: the next slice only after that drawing, not both in one go
     // Show what is done so far, but not after every 50 ms slice: drawing the whole model each time made a sync of
     // every object (a tag hidden, a file opened) last several times longer (lane perfviewport).
-    if (!partialRedrawClock_.isValid() || partialRedrawClock_.elapsed() >= 200) {
-      redraw();
+    if (!partialRedrawClock_.isValid() || partialRedrawClock_.elapsed() >= (whenWhole_ ? 450 : 200)) {
+      drawnNext = whenWhole_ != nullptr;
+      if (drawnNext) QTimer::singleShot(0, this, [this] { redraw(); });  // what was pressed is taken in between the slice and the drawing
+      else redraw();
       partialRedrawClock_.start();
       ++partialRedraws_;
     }
-    syncTimer_.start();
+    syncTimer_.start(drawnNext ? 20 : waits && onlyWaiting ? 10 : 0);
   } else {
     // The last slice: what it did is drawn (a skipped in-between drawing is not left out).
     if (partialRedrawClock_.isValid()) redraw();
     partialRedrawClock_.invalidate();
+    if (const auto whole = std::exchange(whenWhole_, nullptr)) whole();  // lane guispeed2
   }
   traceSync(QStringLiteral("sync %1 objects in %2 ms, %3 left%4")
                 .arg(done.size())
@@ -2272,7 +2298,7 @@ void Viewport::setSelection(const std::vector<doc::ObjectId>& ids) {
   }
   selection_ = ids;
   selectedSet_ = std::unordered_set<doc::ObjectId>(ids.begin(), ids.end());
-  syncSlice();
+  syncSoon();
 }
 
 bool Viewport::isSelected(const doc::Object& object) const {
@@ -3246,7 +3272,7 @@ void Viewport::setHighlightedElements(const std::vector<ElementRef>& elements) {
 void Viewport::setEditContext(const doc::ObjectId& groupId) {
   editContext_ = groupId;
   fullSync_ = true;  // fading inside / outside the context
-  syncSlice();
+  syncSoon();
 }
 
 void Viewport::syncEditBox() {
@@ -4446,11 +4472,63 @@ void Viewport::syncRoomTags() {
   }
 }
 
-void Viewport::syncFittings() {
+struct Viewport::MadeFittings {
+  std::vector<draw::FittingSolid> solids;
+  draw::FrameHoles holes;
+};
+
+std::shared_ptr<const Viewport::MadeFittings> Viewport::makeFittings(const doc::Document& document, const std::set<std::string>& walls) {
+  const auto made = std::make_shared<MadeFittings>();
+  made->solids = draw::fittingSolids(document, &walls, draw::FittingUse::Screen, &made->holes);
+  const auto& solids = made->solids;
+  // Lane sashmodel1: meshed at once, on every core, the sashes of one size once (each colour of each wall by itself: 1.2 s
+  // on 例題H).
+  if (!solids.empty()) {
+    TopoDS_Compound all;
+    BRep_Builder builder;
+    builder.MakeCompound(all);
+    std::set<const void*> plain;  // (made straight from their corners: the general mesher took 1.2 s on 例題E)
+    bool more = false;
+    for (const auto& s : solids) {
+      if (s.shape.IsNull() || !plain.insert(s.shape.TShape().get()).second) continue;
+      TopLoc_Location where;
+      const TopExp_Explorer first(s.shape, TopAbs_FACE);
+      if (first.More() && !BRep_Tool::Triangulation(TopoDS::Face(first.Current()), where).IsNull()) continue;  // a size met before
+      if (!geom::meshStraight(s.shape.Located(TopLoc_Location()), 0.5, 0.5)) builder.Add(all, s.shape), more = true;
+    }
+    if (more) BRepMesh_IncrementalMesh(all, 0.5, Standard_False, 0.5, Standard_True);
+  }
+  return made;
+}
+
+std::set<std::string> Viewport::wallsWithFittings() const {
   std::set<std::string> shown;
   if (!planCutZ_)  // plans draw their symbols instead
     for (const doc::Object& o : modeler_.document().objects())
       if (o.attributes.count("opening_fittings") && modeler_.document().isVisible(o.id) && !hiddenInView(o)) shown.insert(o.id);
+  return shown;
+}
+
+void Viewport::showOpenedInSlices(std::function<void()> whole) {
+  whenWhole_ = std::move(whole);
+  leaveJob(std::move(fittingsAhead_));  // another file opened before the one before it was there
+  fittingsAhead_ = {};
+  fittingsDue_ = false;
+  fullSync_ = true;  // (two files opened one after the other: what is left of the first is taken away)
+  if (view_.IsNull()) return;
+  const doc::Document& document = modeler_.document();
+  if (auto walls = wallsWithFittings(); walls.size() >= 8) {  // (a few are made sooner than a thread is started for them)
+    fittingsAheadOf_ = walls;
+    fittingsAheadSequence_ = document.sequence();
+    fittingsAhead_ = std::async(std::launch::async, [walls = std::move(walls), copy = std::make_shared<const doc::Document>(document)] {
+      return makeFittings(*copy, walls);
+    });
+  }
+  scheduleSync();
+}
+
+void Viewport::syncFittings() {
+  const std::set<std::string> shown = wallsWithFittings();
   // Lane permitspeed: the frames and glass are made of the document's objects and the openings shown alone: a selection,
   // a row of the permit workflow pressed, a mark given change none of them (0.4-0.6 s per click on 例題H).
   // Lane perfviewport: and an edit only those of the walls it touched (a beam moved: none; 0.3 s per edit on 例題H).
@@ -4534,25 +4612,16 @@ void Viewport::syncFittings() {
   }
   if (fittingsBefore_.size() > 300) fittingsBefore_.clear();
   if (!make.empty()) {
-    draw::FrameHoles holes;
-    const auto solids = draw::fittingSolids(document, &make, draw::FittingUse::Screen, &holes);
-    // Lane sashmodel1: meshed at once, on every core, the sashes of one size once (each colour of each wall by itself: 1.2 s
-    // on 例題H).
-    if (!solids.empty()) {
-      TopoDS_Compound all;
-      BRep_Builder builder;
-      builder.MakeCompound(all);
-      std::set<const void*> plain;  // (made straight from their corners: the general mesher took 1.2 s on 例題E)
-      bool more = false;
-      for (const auto& s : solids) {
-        if (s.shape.IsNull() || !plain.insert(s.shape.TShape().get()).second) continue;
-        TopLoc_Location where;
-        const TopExp_Explorer first(s.shape, TopAbs_FACE);
-        if (first.More() && !BRep_Tool::Triangulation(TopoDS::Face(first.Current()), where).IsNull()) continue;  // a size met before
-        if (!geom::meshStraight(s.shape.Located(TopLoc_Location()), 0.5, 0.5)) builder.Add(all, s.shape), more = true;
-      }
-      if (more) BRepMesh_IncrementalMesh(all, 0.5, Standard_False, 0.5, Standard_True);
+    std::shared_ptr<const MadeFittings> made;
+    bool ahead = false;
+    if (fittingsAhead_.valid()) {  // lane guispeed2
+      made = fittingsAhead_.get();
+      ahead = fittingsAheadSequence_ == document.sequence() &&
+              std::includes(fittingsAheadOf_.begin(), fittingsAheadOf_.end(), make.begin(), make.end());
     }
+    if (!ahead) made = makeFittings(document, make);
+    const auto& solids = made->solids;
+    const auto& holes = made->holes;
     for (const std::string& wall : make) {
       WallFittings& kept = fittings_[wall];  // kept even without any: nothing to make next time
       kept.key = keys.at(wall);
@@ -5188,6 +5257,17 @@ void Viewport::fitAll() {
   redraw();
 }
 
+// By the corners alone (the bounds of every shape took 0.1 s): fitAll() follows once all of it is there.
+void Viewport::fitModel() {
+  if (view_.IsNull()) return;
+  const doc::Document& document = modeler_.document();
+  Bnd_Box box;
+  for (const doc::Object& o : document.objects())
+    if (!o.shape.IsNull() && !o.isContainer() && o.kind() != doc::ObjectKind::Guide && document.isVisible(o.id))
+      for (TopExp_Explorer at(document.worldShape(o), TopAbs_VERTEX); at.More(); at.Next()) box.Add(BRep_Tool::Pnt(TopoDS::Vertex(at.Current())));
+  if (!box.IsVoid()) fitBox(box, 0.08);
+}
+
 void Viewport::fitWhenCropped() {
   if (view_.IsNull()) return;
   Bnd_Box box;
@@ -5246,9 +5326,9 @@ void Viewport::fitObjects(const std::vector<doc::ObjectId>& ids) {
   redraw();
 }
 
-void Viewport::fitBox(const Bnd_Box& box) {  // lane smalltools
+void Viewport::fitBox(const Bnd_Box& box, double margin) {  // lane smalltools
   if (view_.IsNull() || box.IsVoid()) return;
-  view_->FitAll(box, 0.15, Standard_False);
+  view_->FitAll(box, margin, Standard_False);
   view_->ZFitAll();
   redraw();
 }

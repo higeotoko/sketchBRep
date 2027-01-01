@@ -31,6 +31,7 @@
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/ShapeIO.h"
 #include "sbr/InputGuard.h"
+#include "SideBySide.h"  // lane guispeed2
 #include "sbr/KernelError.h"
 #include "sbr/Probe.h"
 
@@ -916,6 +917,9 @@ CameraState cameraFrom(const json& j) {
   return c;
 }
 
+thread_local int filesAlone = 0;  // lane guispeed2: FilesAlone
+std::size_t fileHands() { return filesAlone > 0 ? 1 : 4; }
+
 // Geometry written once per distinct shape (placements of a component share
 // theirs), referenced by index; read back once and shared again on load.
 struct ShapeTable {
@@ -937,6 +941,33 @@ struct ShapeTable {
     }
   }
 
+  // Lane guispeed2: the text and the volume of each distinct shape, worked out on several threads before they are asked for (two
+  // thirds of a save). Only who works them out changes: the order, and so the file, is that of the asking below.
+  struct Written {
+    const TopoDS_Shape* shape = nullptr;
+    std::string brep;
+    double volume = 0;
+  };
+  std::map<std::pair<const void*, int>, Written> written;
+  void writeAhead(const Document& document) {
+    std::vector<Written*> todo;
+    const auto add = [&](const std::vector<Object>& objects) {
+      for (const Object& o : objects) {
+        if (o.shape.IsNull() || !o.shape.Location().IsIdentity()) continue;
+        const auto [it, isNew] = written.try_emplace({static_cast<const void*>(o.shape.TShape().get()), static_cast<int>(o.shape.Orientation())});
+        if (!isNew) continue;
+        it->second.shape = &o.shape;
+        todo.push_back(&it->second);
+      }
+    };
+    for (const ComponentDefinition& d : document.definitions()) add(d.objects);
+    add(document.objects());
+    construction::sideBySide(todo.size(), [&](std::size_t i) {
+      todo[i]->brep = geom::shapeToBRepString(*todo[i]->shape);
+      todo[i]->volume = volumeOf(*todo[i]->shape);
+    }, fileHands());
+  }
+
   json reference(const TopoDS_Shape& shape) {
     if (!shape.Location().IsIdentity()) {
       return {{"brep", geom::shapeToBRepString(shape)}, {"volume", volumeOf(shape)}};
@@ -946,7 +977,14 @@ struct ShapeTable {
     auto it = index.find(key);
     if (it == index.end()) {
       it = index.emplace(key, entries.size()).first;
-      entries.push_back({{"brep", geom::shapeToBRepString(shape)}, {"volume", volumeOf(shape)}});
+      if (const auto made = written.find(key); made != written.end()) {
+        json entry = {{"volume", made->second.volume}};
+        entry["brep"] = std::move(made->second.brep);
+        entries.push_back(std::move(entry));
+        written.erase(made);
+      } else {
+        entries.push_back({{"brep", geom::shapeToBRepString(shape)}, {"volume", volumeOf(shape)}});
+      }
     }
     return {{"shape", it->second}, {"volume", entries[it->second]["volume"]}};
   }
@@ -968,6 +1006,18 @@ struct ShapeReader {
     const auto it = same.find(key);
     if (it != same.end()) return it->second;
     return same[key] = sameGeometry(regenerated, stored);
+  }
+
+  // Lane guispeed2: the shared shapes read on several threads before they are asked for (each text makes shapes of its own). One
+  // that is not as it should be is left to `read`, which says so if anything uses it.
+  void readAhead() {
+    if (!entries || !entries->is_array()) return;
+    parsed.resize(entries->size());
+    construction::sideBySide(entries->size(), [&](std::size_t i) {
+      const json& entry = (*entries)[i];
+      if (!entry.is_object()) return;
+      if (const auto text = entry.find("brep"); text != entry.end() && text->is_string()) parsed[i] = geom::shapeFromBRepString(text->get_ref<const std::string&>());
+    }, fileHands());
   }
 
   Result<TopoDS_Shape> read(const json& geometry) {
@@ -1253,6 +1303,9 @@ std::string nativeFormatItems() {
   return out;
 }
 
+FilesAlone::FilesAlone() { ++filesAlone; }
+FilesAlone::~FilesAlone() { --filesAlone; }
+
 std::string serializeDocument(const Document& document) {
   RecipeWriter recipes;
   struct Scope {
@@ -1265,6 +1318,7 @@ std::string serializeDocument(const Document& document) {
   for (const Object& o : document.objects()) (void)recipeToJson(o.recipe);
   recipes.counting = false;
   ShapeTable shapes;
+  shapes.writeAhead(document);
   json definitions = json::array();
   for (const ComponentDefinition& d : document.definitions()) {
     definitions.push_back({{"id", d.id},
@@ -1804,6 +1858,7 @@ Status deserializeDocument(const std::string& text, Document& document,
     laps("settings");
     ShapeReader shapes;
     if (root.contains("shapes")) shapes.entries = &root.at("shapes");
+    shapes.readAhead();
     RecipeReader recipes;
     if (root.contains("recipes")) recipes.entries = &root.at("recipes");
     struct Scope {

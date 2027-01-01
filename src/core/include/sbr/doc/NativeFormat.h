@@ -27,6 +27,15 @@ constexpr int kNativeFormatContents = 1;
 std::string nativeFormatItems();
 
 std::string serializeDocument(const Document& document);
+// Lane guispeed2: while one of these lives, this thread saves and reads alone, not with others beside it (the automatic save behind a
+// person at work: the processors are theirs).
+class FilesAlone {
+ public:
+  FilesAlone();
+  ~FilesAlone();
+  FilesAlone(const FilesAlone&) = delete;
+  FilesAlone& operator=(const FilesAlone&) = delete;
+};
 // Recipe and editable object state, without cached geometry; used to tell
 // hand edits from a generated object's last state. No document mutation.
 std::string objectStateJson(const Object& object);

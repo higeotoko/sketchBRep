@@ -7516,6 +7516,7 @@ void MainWindow::autosaveInBackground() {
     // reported like any other failed autosave, the recovery file kept.
     Status s = Status::failure("unknown error");
     try {
+      const doc::FilesAlone alone;  // lane guispeed2
       s = doc::saveDocument(*snapshot, utf8(part));
     } catch (const Standard_Failure& e) {
       s = Status::failure(sbr::kernelMessage(e));
@@ -9936,7 +9937,7 @@ void MainWindow::newDocument() {
   updateTitle();
 }
 
-bool MainWindow::openFile(const QString& path) {
+bool MainWindow::openFile(const QString& path, bool inSlices) {
   if (active_) active_->cancel();
   exitGroup();
   noteActivity(QStringLiteral("open: ") + QFileInfo(path).fileName());
@@ -9955,8 +9956,12 @@ bool MainWindow::openFile(const QString& path) {
   combinedHeightDraft_.reset();
   currentPath_ = path;
   rememberRecentFile(path);
-  setSelection({});
-  showOpened();
+  if (!inSlices) setSelection({});
+  // Lane uxwalk1: a model opened is looked at first: a click to see something must not draw a rectangle on it.
+  // Lane guispeed2: before the model is displayed: afterwards what can be picked of every part was made ready a second time.
+  activateTool(ToolId::Select);
+  showOpened(inSlices);
+  if (inSlices) setSelection({});  // (it asks for a slice itself: after what the slices wait for has been started)
   refreshScenes();
   if (!warnings.empty()) {
     QStringList lines;
@@ -9964,8 +9969,6 @@ bool MainWindow::openFile(const QString& path) {
     QMessageBox::warning(this, tr("読み込み時の警告"), lines.join(QStringLiteral("\n")));
   }
   updateTitle();
-  // Lane uxwalk1: a model opened is looked at first: a click to see something must not draw a rectangle on it.
-  activateTool(ToolId::Select);
   if (wasCut) setStatus(tr("全体を表示して開きました（保存した時の断面で切るには：表示 › 断面 › 断面カットを表示）"));
   return true;
 }
@@ -9979,10 +9982,26 @@ bool MainWindow::leaveSectionCut() {
   return true;
 }
 
-void MainWindow::showOpened() {
-  viewport_->syncNow();
-  viewport_->restoreCamera(modeler_.document().settings().camera);
-  viewport_->fitWhenCropped();
+void MainWindow::showOpened(bool inSlices) {
+  if (inSlices) {  // lane guispeed2: seen from where it was saved from the start; what is out of it is known once it is all there
+    const doc::CameraState camera = modeler_.document().settings().camera;
+    viewport_->restoreCamera(camera);
+    if (!(camera.scale > 0)) viewport_->fitModel();  // (saved with no scale: all of it is looked at, and nothing of it is displayed yet)
+    doc::CameraState saved;
+    viewport_->storeCamera(saved);
+    viewport_->showOpenedInSlices([this, saved, camera] {
+      doc::CameraState now;
+      viewport_->storeCamera(now);
+      if (now.eye == saved.eye && now.target == saved.target && now.scale == saved.scale) {  // (not when looked round meanwhile)
+        if (!(camera.scale > 0)) viewport_->restoreCamera(camera);
+        viewport_->fitWhenCropped();
+      }
+    });
+  } else {
+    viewport_->syncNow();
+    viewport_->restoreCamera(modeler_.document().settings().camera);
+    viewport_->fitWhenCropped();
+  }
   perspectiveAction_->setChecked(modeler_.document().settings().camera.perspective);
 }
 
@@ -10130,7 +10149,7 @@ void MainWindow::open() {
   if (!maybeSave()) return;
   const QString path = QFileDialog::getOpenFileName(this, tr("開く"), QString(),
                                                     tr("SketchBRep (*.sbr)"));
-  if (!path.isEmpty()) openFile(path);
+  if (!path.isEmpty()) openFile(path, true);
 }
 
 bool MainWindow::save() {
@@ -14584,7 +14603,7 @@ void MainWindow::fillRecentFilesMenu(QMenu* menu) {
                                    : QFileInfo(p).fileName();
     const QString label = QStringLiteral("&%1 %2").arg(n % 10).arg(shown);
     QAction* a = menu->addAction(label, this, [this, p] {
-      if (maybeSave()) openFile(p);
+      if (maybeSave()) openFile(p, true);
     });
     a->setToolTip(QDir::toNativeSeparators(p));
     a->setStatusTip(QDir::toNativeSeparators(p));

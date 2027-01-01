@@ -203,7 +203,7 @@ void renderSheet(QPainter& p, const draw::Sheet& sheet, const QRectF& target) {
 
 Status writePdf(const draw::Sheet& sheet, const QString& path) { return writePdfPages({sheet}, path); }
 
-Status writePdfPages(const std::vector<draw::Sheet>& sheets, const QString& path) {
+Status writePdfPages(const std::vector<draw::Sheet>& sheets, const QString& path, const std::function<bool(std::size_t)>& before) {
   if (sheets.empty()) return Status::failure("Nothing to write");
   // docs/lanes/exchange2.md: beside its place, then put there when it is whole: Qt says nothing when the disk is full, and
   // the PDF written before (perhaps the one handed in) was already gone.
@@ -222,6 +222,10 @@ Status writePdfPages(const std::vector<draw::Sheet>& sheets, const QString& path
     QPainter painter;
     if (!painter.begin(&pdf)) return file.failed(1);
     for (std::size_t i = 0; i < sheets.size(); ++i) {
+      if (before && !before(i)) {
+        painter.end();
+        return Status::failure("中止しました（何も書いていません）");
+      }
       if (i > 0) {
         pdf.setPageSize(pageOf(sheets[i]));  // before the new page: it takes this size
         pdf.newPage();
