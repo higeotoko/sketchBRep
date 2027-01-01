@@ -496,6 +496,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - `set_load_inputs {suggested: true, parts?}`：壁・天井・屋根の層に合う荷重の行を入れ、`filled` と、人が選ぶ `left` を返す。
 - `set_wall_calculation {from_model: true, inputs}`：階・範囲・見付面積・高さ・柱の小径の Wd をモデルから。人に聞く物は `from_model.to_give`、細い柱は `from_model.columns_too_thin`。
 - `layout_bearing_walls {outer?, inner?, complete_when_enough?, preview, expected_revision}`：壁量と四分割法が足りる耐力壁の配置。足りない時は `status: short` と理由。入れた後の `next` は基礎を作り直す命令。
+- 壁だけの家（[wallsfirst3](lanes/wallsfirst3.md)）：`split_wall {wall, at}` 壁を点で分ける（開口は入っている側へ。開口の中では断り、ずらす寸法を言う）。`fit_walls_to_roof {roof, split: true}` 下屋の下に途中から入る壁を分けて合わせる（書かない時は答えの `left` に残した壁）。`list_rooms` の `without_room` 壁で囲まれてまだ室の無い所。`layout_storey {rooms: [{name, at}]}` 四角を書かず中の点だけで室にする。`column_stacking {}` 柱の直下率（参考の値。合格・不合格は言わない）。
 - `fit_devices {ids?, alarms?, preview, expected_revision}`：換気の穴を柱・間柱・筋かい・窓からずらし、足りない住宅用火災警報器を足す案。段・ます・竪樋に重なる外の機器を壁に沿ってずらし、壁・柱・梁に近いダウンライトを室の中でずらす案も出す（近さと機器の大きさはこの図の目安）。こんろと一緒の換気扇は `left` に残す。
 - `apply_daylight_factors {ventilation: true}`：窓の開き方から換気に有効な面積も入れる。決められない窓は `left`。
 - `check_drawing_set` の `form_fields_to_give`：申請書の未入力の欄を、`set_project_outline` のキーで返す。

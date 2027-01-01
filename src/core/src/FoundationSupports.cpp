@@ -204,7 +204,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
       const auto box=geom::exactBounds(shape);if(!box.IsVoid()) girders.push_back(box);
     }
     // Lane supports2: the beams an upper storey's column may stand on, and the ones that hold those up.
-    struct Beam {const Object* object;std::string role;Bnd_Box box;bool alongX;};
+    struct Beam {const Object* object;std::string role;Bnd_Box box;bool alongX;std::string overhang={};};  // lane wallsfirst3: the frame's mark, cantilever | carried
     std::vector<Beam> beams;
     json stamps=json::array(),plans=json::object();
     for(const auto& o:d.objects()) {
@@ -218,7 +218,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
       if(o.attributes.count("member_anchor_side")) box=box.Transformed(toLine(d,o));
       const double dx=box.CornerMax().X()-box.CornerMin().X(),dy=box.CornerMax().Y()-box.CornerMin().Y(),dz=box.CornerMax().Z()-box.CornerMin().Z();
       if(dz>std::max(dx,dy)) continue;  // not a lying member
-      beams.push_back({&o,role,box,dx>=dy});
+      beams.push_back({&o,role,box,dx>=dy,attribute(o,d,"overhang")});
       Object world=o;world.transform=d.worldTransform(o);
       stamps.push_back({o.id,frameFingerprint(world),"beam"});
     }
@@ -390,6 +390,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
     const double touch=std::max(tolerance,1.0);
     struct Reach {
       bool ok=false,viaBeam=false;
+      bool cantilever=false;            // lane wallsfirst3: somewhere on the way by the end of a 跳ね出し梁 past its supports
       std::string text;                 // the way down, or what is missing
       std::vector<std::string> beams;   // the beams that carry it between supports
       // Lane beamcheck: the span that carries it (null when it goes straight down): {beams, role, axis: x | y, line_mm,
@@ -504,7 +505,9 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
           const double b0=beam.alongX?other.box.CornerMin().Y():other.box.CornerMin().X(),b1=beam.alongX?other.box.CornerMax().Y():other.box.CornerMax().X();
           const double w0=beam.alongX?beam.box.CornerMin().Y():beam.box.CornerMin().X(),w1=beam.alongX?beam.box.CornerMax().Y():beam.box.CornerMax().X();
           const bool runsOn=a0<o0-1 && a1>o1+1,otherRunsOn=b0<w0-1 && b1>w1+1;
-          if(runsOn && !otherRunsOn) continue;
+          // Lane wallsfirst3: but the beam across the tips of the 跳ね出し梁 (carried) lies on them, though they stop at it.
+          if(runsOn && !otherRunsOn && !(beam.overhang=="carried" && other.overhang=="cantilever")) continue;
+          if(beam.overhang=="cantilever" && other.overhang=="carried") continue;
         }
         // Where the other beam's line crosses this one's.
         const double ox=(other.box.CornerMin().X()+other.box.CornerMax().X())/2,oy=(other.box.CornerMin().Y()+other.box.CornerMax().Y())/2;
@@ -534,7 +537,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
       if(left.ok && right.ok) {
         char span[96];
         std::snprintf(span,sizeof span,"（支えの間 %.0f mm の上）",rightAt-leftAt);
-        out.ok=true;out.viaBeam=true;
+        out.ok=true;out.viaBeam=true;out.cantilever=left.cantilever || right.cantilever;
         out.text=name+span+(onJoint?"で受ける（2本の"+name+"の継ぎ目の上。継手の位置は仕様書で確かめる）":std::string("で受ける"))+"。両側の支え："+left.text+"、"+right.text;
         for(const auto k:chain) if(along(beams[k].box,false)<rightAt-1 && along(beams[k].box,true)>leftAt+1) out.beams.push_back(beams[k].object->id);
         for(const auto* side:{&left,&right}) out.beams.insert(out.beams.end(),side->beams.begin(),side->beams.end());
@@ -543,6 +546,31 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         out.span={{"beams",pieces},{"role",beam.role},{"axis",beam.alongX?"x":"y"},{"line_mm",across(beam.box)},{"from_mm",leftAt},
                   {"to_mm",rightAt},{"at_mm",at},{"top_mm",high},{"bottom_mm",low},{"left",left.span},{"right",right.span}};
         return out;
+      }
+      // Lane wallsfirst3: past the last support of a 跳ね出し梁 (the frame's own mark): held at two places on the one side (the
+      // column it turns on and what keeps its inner end down), it carries the point as a cantilever. The way down is there;
+      // its size, and the uplift at the inner end, are not looked at (told, and the row stays open).
+      if(left.ok!=right.ok && std::any_of(chain.begin(),chain.end(),[&](std::size_t k){return beams[k].overhang=="cantilever";})) {
+        std::set<std::size_t> again{chain.begin(),chain.end()};
+        again.insert(stack.begin(),stack.end());
+        std::vector<Reach> held;double first=0;
+        const auto take=[&](const Support& s) {
+          if(held.size()>=2 || (left.ok?s.t>=at-60:s.t<=at+60) || (!held.empty() && std::abs(s.t-first)<=60)) return;
+          Reach r=s.column?columnReach(s.index,level+1):beamReach(s.index,s.x,s.y,except,again,level+1);
+          if(!r.ok) return;
+          if(held.empty()) first=s.t;
+          held.push_back(r);
+        };
+        if(left.ok) for(auto it=supports.rbegin();it!=supports.rend();++it) take(*it);
+        else for(const auto& s:supports) take(s);
+        if(held.size()==2) {
+          char reachText[96];
+          std::snprintf(reachText,sizeof reachText,"（支えの外へ %.0f mm の跳ね出し）",std::abs(at-first));
+          out.ok=out.viaBeam=out.cantilever=true;
+          out.text=name+reachText+"で受ける。支え："+held[0].text+"、家の中の側："+held[1].text;
+          out.beams.push_back(beam.object->id);
+          return out;
+        }
       }
       if(left.ok || right.ok)
         out.text=name+"の片側にしか、基礎まで届く支えが見つかりません（届く側："+(left.ok?left.text:right.text)+
@@ -561,6 +589,10 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         row["status"]=!r.ok?"missing":r.viaBeam?"on_beam":"detected";
         row["reason"]=r.ok?std::string():r.text;
         row["path"]=r.text;row["carried_by"]=r.beams;row["beam_span"]=r.span;
+        if(r.ok && r.cantilever) {  // lane wallsfirst3
+          row["cantilever"]=true;
+          row["cantilever_open"]="跳ね出し梁の断面・たわみと、家の中の側の端の浮き上がり（引き抜き）は、ここでは見ていません（未評価）。断面は check_beams（画面は「横架材の検討」）、浮き上がりと仕口は設計者が確かめます";
+        }
         row["path_status"]=r.ok?"geometry_detected":"needs_review";
         const std::string status=row["status"];counts[status]=counts.value(status,0)+1;rows.push_back(row);
         continue;

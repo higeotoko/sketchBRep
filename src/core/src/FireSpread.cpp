@@ -27,6 +27,7 @@
 #include <TopoDS_Wire.hxx>
 
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/WallLevel.h"
 #include "sbr/doc/Zoning.h"  // lane twozones1
 #include "sbr/WallTypes.h"
 #include <TopoDS_Edge.hxx>
@@ -201,9 +202,8 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
       outline.Close();
       if (outline.IsDone()) result.marker = outline.Wire();
     }
-    const auto floor = std::find_if(study.floors.begin(), study.floors.end(), [&](const auto& f) {
-      return attr(*host, "base_level") == f.id;
-    });
+    const std::string hostLevel = wallLevel(document, *host);
+    const auto floor = std::find_if(study.floors.begin(), study.floors.end(), [&](const auto& f) { return hostLevel == f.id; });
     // Lane drawcheck §12 (ペルソナ 2 G-05): a storey is all its levels of one name (1FL and a frame's 「木造架構 1 1FL」 124 mm
     // over it): the opening from the lowest of its storey to the lowest of the next storey. The next level of any name was
     // taken: every opening of a house with a frame was 「開口の所属階を確認」, its distance and 防火設備 left out.

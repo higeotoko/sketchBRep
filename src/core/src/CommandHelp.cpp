@@ -368,7 +368,15 @@ std::string typeName(const json& property) {
 }
 
 // The first sentence of a description, no longer than `most` bytes (cut at a character's start).
-std::string firstSentence(const std::string& text, std::size_t most) {
+// Lane wallsfirst3 (F7): "docs/185 §3: ", "Lane refbuild2: " tell who wrote the code where a thing is recorded, not what it does.
+std::string withoutRecordNames(const std::string& text) {
+  const std::string low = lower(text.substr(0, 90));
+  if (low.rfind("docs/", 0) != 0 && low.rfind("lane ", 0) != 0) return text;
+  const std::size_t colon = low.find(": ");
+  return colon == std::string::npos || low.substr(0, colon).find(". ") != std::string::npos ? text : text.substr(colon + 2);
+}
+std::string firstSentence(const std::string& given, std::size_t most) {
+  const std::string text = withoutRecordNames(given);
   std::size_t end = std::min(text.find(". "), text.find("。"));
   if (end == std::string::npos) end = text.size();
   if (end < 40) {  // "Lane x." alone says nothing: the next one too
@@ -585,6 +593,35 @@ std::vector<std::string> wordsInside(const std::string& sentence) {
   return out;
 }
 
+// Lane wallsfirst3 (F7): what a person who makes houses calls a thing, where no command's name or words say it so: the
+// commands that do it. Looked for inside the query too (「2階のオーバーハングを受ける」).
+const std::vector<std::pair<std::string, std::vector<std::string>>>& spokenOf() {
+  static const std::vector<std::pair<std::string, std::vector<std::string>>> spoken = {
+      {"筋かい", {"layout_bearing_walls", "add_bearing_walls"}},
+      {"筋交", {"layout_bearing_walls", "add_bearing_walls"}},
+      {"耐力壁", {"layout_bearing_walls", "add_bearing_walls"}},
+      {"直下率", {"column_stacking"}},
+      {"上下の柱", {"column_stacking"}},
+      {"柱の上下", {"column_stacking"}},
+      {"囲まれた", {"list_rooms", "create_room", "room_at"}},
+      {"室の無い", {"list_rooms"}},
+      {"間仕切", {"layout_storey", "create_wall", "divide_room"}},
+      {"土間", {"make_earth_floor", "set_earth_floor_finish"}},
+      {"跳ね出", {"generate_frame", "check_beams"}},
+      {"はね出", {"generate_frame", "check_beams"}},
+      {"片持", {"generate_frame", "check_beams"}},
+      {"オーバーハング", {"generate_frame", "check_beams"}},
+      {"下屋", {"create_roof", "fit_walls_to_roof", "split_wall"}},
+      {"壁を分け", {"split_wall"}},
+      {"梁を足", {"generate_frame", "frame_from_walls"}},
+      {"梁せい", {"generate_frame", "check_beams"}},
+      {"小屋組", {"set_seismic_inputs", "generate_frame"}},
+      {"母屋", {"set_seismic_inputs", "generate_frame"}},
+      {"単位体積重量", {"set_seismic_inputs", "set_load_inputs"}},
+      {"屋根の重さ", {"set_load_inputs", "set_seismic_inputs"}}};
+  return spoken;
+}
+
 json findCommands(const json& list, const json& args) {
   if (args.contains("names")) {
     json out = json::array(), missing = json::array();
@@ -603,7 +640,15 @@ json findCommands(const json& list, const json& args) {
   for (std::size_t at = 0; (at = query.find("　", at)) != std::string::npos;) query.replace(at, 3, " ");
   for (char& c : query)
     if (c == ',' || c == '/') c = ' ';
-  std::istringstream in(lower(query));
+  const std::string asked = lower(query);
+  std::map<std::string, int> spoken;  // command -> by how much (lane wallsfirst3)
+  bool said = false;
+  for (const auto& [words1, commands] : spokenOf())
+    if (asked.find(words1) != std::string::npos) {
+      said = true;
+      for (std::size_t k = 0; k < commands.size(); ++k) spoken[commands[k]] = std::max(spoken[commands[k]], 60 - 5 * static_cast<int>(k));
+    }
+  std::istringstream in(asked);
   for (std::string w; in >> w;) {
     const bool found = !namePiece(w).empty() || std::any_of(list.begin(), list.end(), [&](const json& c) {
       return c["name"].get<std::string>().find(w) != std::string::npos ||
@@ -613,7 +658,7 @@ json findCommands(const json& list, const json& args) {
     if (inside.empty()) words.push_back(w);
     else words.insert(words.end(), inside.begin(), inside.end());
   }
-  if (words.empty()) throw std::runtime_error("give 'query' (words, Japanese or English) or 'names' (whole descriptions)");
+  if (words.empty() && !said) throw std::runtime_error("give 'query' (words, Japanese or English) or 'names' (whole descriptions)");
   std::set<std::string> everyHouse;  // the commands of the order of work come first among equals
   for (const json& step : workOrder())
     for (const json& name : step.at("commands")) everyHouse.insert(name.get<std::string>());
@@ -635,7 +680,9 @@ json findCommands(const json& list, const json& args) {
       for (std::size_t next = at; next != std::string::npos && times < 4; next = text.find(w, next + w.size())) ++times;
       score += times;
     }
-    if (hit == 0) continue;
+    const auto by = spoken.find(name);
+    if (by != spoken.end()) score += by->second;
+    else if (hit == 0) continue;
     if (everyHouse.count(name)) score += 8;
     found.push_back({score + static_cast<int>(hit) * 20, &c});
   }
@@ -649,6 +696,10 @@ json findCommands(const json& list, const json& args) {
                    {"takes", argumentLine(c["name"], c["input_schema"])},
                    {"effect", c.value("effect", std::string())}});
   }
+  if (found.empty())
+    return {{"commands", out}, {"matched", 0},
+            {"next", "この言葉は、どの命令の説明にもありません。短い言葉 1 つ（壁・柱・屋根・荷重 など）か英語の言葉でさがし直すか、"
+                     "get_construction_guide {system: \"timber\", section: \"work_order\"} で順番から選びます"}};
   return {{"commands", out}, {"matched", found.size()},
           {"next", "find_commands {names: [...]} gives the whole description of the ones to use"}};
 }
@@ -670,11 +721,12 @@ const json& workOrder() {
          "用途地域・防火の地域・建ぺい率・容積率は set_project_outline の items。値の候補は project_outline で読める。"]},
 {"title": "階の高さ", "commands": ["set_levels"],
  "how": ["GL・1FL・2FL・桁天端 の 4 つを一度に入れる。名前はこのとおりにする（架構・壁量・図面が名前で読む）。"]},
-{"title": "間取り（壁・建具・室）", "commands": ["sash_catalog", "layout_storey", "create_room", "divide_room", "mitre_wall_corners"],
+{"title": "間取り（壁・建具・室）", "commands": ["sash_catalog", "layout_storey", "list_rooms", "create_room", "divide_room", "mitre_wall_corners"],
  "how": ["1 つの階を layout_storey 1 回で作る：室の四角・仕上げ・採光の区分・換気、開口（建具の品番も）、外壁・内壁の種類。",
          "建具を付けない開口は fitting: {\"type\": \"none\"}。",
          "階段の所も室にする（階段室・2 階の階段）。忘れると床面積に入らない。",
-         "下屋（2 階の載らない所）がある時は split_at に、1 階の外壁が下屋の下に入る所の点を書く。妻の壁を 2 枚に分けておかないと、fit_walls_to_roof で下屋の屋根まで立ち上げられない。",
+         "下屋（2 階の載らない所）がある時は split_at に、1 階の外壁が下屋の下に入る所の点を書く。妻の壁を 2 枚に分けておかないと、fit_walls_to_roof で下屋の屋根まで立ち上げられない。立っている壁は split: true。",
+         "壁が先なら、list_rooms の without_room（室の無い所）を {name, at} で室に。",
          "開口は柱の間に納まる位置にする（通り芯 910 の間）。後の generate_frame の opening_alignment が、ずらす寸法を教える。"]},
 {"title": "階段・屋根・床", "commands": ["create_stair", "create_roof", "roof_types", "set_roof_type", "define_type", "create_slab", "set_type_name", "open_floor_for_stair", "fit_walls_to_roof", "make_ceilings", "set_opening_top"],
  "how": ["屋根の height は桁天端のレベルと同じ。軒の出は eave、けらばの出は gable_eave。",
@@ -757,8 +809,8 @@ std::string wallsToFrameMarkdown() {
 人が描いた壁・開口・室だけがある所から、柱・梁・基礎・耐力壁を入れて、壁量と四分割法が足りる所までの最短の順。
 preview が既定の命令は、1 回目の答えの `apply` を足して同じ引数でもう 1 回呼ぶと入る。答えの長い命令は `brief: true`。
 
-0. **前に要る物**：`set_levels`（GL・1FL・2FL・桁天端）、閉じた壁、室（階段の所も）、屋根、2 階の床と階段の穴、`fit_walls_to_roof`。バルコニー・下屋・庇・ポーチの屋根も先に作る（重さと見付面積に効く）。
-1. **架構**：`generate_frame {from_walls: true, inputs: {roof, roof_pitch, ridge_axis, stock_length}}`。屋根の形は描いた屋根と同じ物。
+0. **前に要る物**：`set_levels`（GL・1FL・2FL・桁天端）、閉じた壁、室（階段の所も。まだなら `list_rooms` の `without_room` に囲まれた所が並ぶ）、屋根、2 階の床と階段の穴、`fit_walls_to_roof`（下屋は `split: true` で、途中から下屋の下に入る壁を分けて合わせる。答えの `left` は合わせずに残した壁）。バルコニー・下屋・庇・ポーチの屋根も先に作る（重さと見付面積に効く）。
+1. **架構**：`generate_frame {from_walls: true, inputs: {roof, roof_pitch, ridge_axis, stock_length}}`。屋根の形は描いた屋根と同じ物。`stock_length` は梁に使える材の長さで、売られている長さを人に聞く（短いと、継ぐための柱が室の中に立つことがある。`warnings` が言う）。
    - 答えの `opening_alignment` は、開口をずらすと柱に納まる寸法。先に直すと耐力壁の区間が増える（狭い家で効く）。ずらすのは意匠なので、人に見せてから、その行の `args` を `move_opening` へ（`batch` でまとめて）、その後 `replace` で作り直す。
    - バルコニーが跳ね出しで長い材が要る・開口の上で受けられないと出たら、受け柱（`change_balcony {id, posts: 2〜}`）か開口の位置を人に聞いて決め、作り直す。
 2. **基礎**：`generate_foundation {inputs: {frame, type, rebar}}`。その後、玄関は `make_earth_floor`、外壁の下は `fit_walls_to_sill {}`。
@@ -770,7 +822,7 @@ preview が既定の命令は、1 回目の答えの `apply` を足して同じ�
    - `waiting_for` が出たら、その命令を先に。
    - 入れた答えの `next` は、基礎を同じ入力で作り直す命令（耐力壁のボルトから人通口を離す）。そのまま呼ぶ。
 6. **確かめ**：`check_structure {brief: true}` の fail が 0。残る行の `fix` に、次の命令が書いてある。壁の足し引きの後に架構が変わったら `fit_bearing_walls`。
-7. 残り：接合（`column_n_values`・`set_column_joints`）、床束（`set_floor_post_products`）、梁の材（`set_beam_timber` → `check_beams`）、継手（`set_frame_joints`）。
+7. 残り：接合（`column_n_values`・`set_column_joints`）、床束（`set_floor_post_products`）、梁の材（`set_beam_timber` → `check_beams`）、継手（`set_frame_joints`）。柱の上下のそろい（直下率）は `column_stacking`（参考の値。法令の決まりは無い）。2 階の跳ね出しの梁と、長い居間の上の梁は `check_beams` の `fix` を人に見せて、せい・支えを決める。
 
 形が合い、壁量が足りることは、構造の安全の合格ではない。未入力・未評価の行はそのまま人に伝える。
 )MD";
@@ -801,7 +853,7 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {2, "階（レベル）", "set_levels"}, {2, "通り芯", "create_grid"}, {2, "壁と通り芯", "pin_to_grid"},
       {2, "柱・梁と通り芯", "pin_to_grid"}, {2, "壁と階", "assign_levels"},
       {3, "室の中に立つ柱", "generate_frame"}, {3, "建物から離れた機器", "change_device"},  // lane houses5
-      {3, "*の平面", "create_room"}, {3, "*の床", "create_slab"}, {3, "住宅用防災機器", "fit_devices"}, {3, "換気経路", "place_device"},
+      {3, "平面", "layout_storey"}, {3, "*の平面", "create_room"}, {3, "*の床", "create_slab"}, {4, "居室", "create_room"}, {3, "建築面積", "layout_storey"}, {3, "住宅用防災機器", "fit_devices"}, {3, "換気経路", "place_device"},
       {3, "給気口・排気機の位置", "place_device"}, {3, "給気・排気能力の確かめ方", "set_room_ventilation"}, {3, "給気・排気能力の計算書", "set_ventilation_calc"},
       {3, "機械換気の方式", "set_room_ventilation"}, {3, "居室の空気圧", "set_room_ventilation"},
       {3, "火を使用する設備器具", "change_device"}, {3, "衛生器具", "place_fixture"}, {3, "開口を通る", "move_opening"},

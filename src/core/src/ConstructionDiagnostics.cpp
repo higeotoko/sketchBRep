@@ -13,6 +13,7 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw2: the structure route
 #include "sbr/doc/Schedules.h"  // lane bugfix5: levelNameOfFloor
+#include "sbr/geom/Measure.h"  // lane wallsfirst3: exactBounds
 
 namespace sbr::construction {
 namespace {
@@ -92,7 +93,7 @@ std::string fixOf(const std::string& message, const std::string& reason) {
   if (reason == "wall_quantity_comparison" || reason == "quarter_balance_comparison")
     return "耐力壁を足します。AI は layout_bearing_walls {}（空いている壁の区間から、壁量と四分割法が足りる配置をまとめて考えて、まず見せる）。1 か所ずつなら add_bearing_walls";
   if (reason == "joint_required" || reason == "long_member_required")
-    return "継ぐ所（支えの上）が定尺の中にありません。架構の入力 stock_length を手に入る長さにして作り直す（generate_frame {replace, inputs: {stock_length: 6000}} など）か、"
+    return "継ぐ所（支えの上）が定尺の中にありません。架構の入力 stock_length を手に入る長さにして作り直す（generate_frame {replace, inputs: {stock_length}}。今の定尺より長い材。売られている長さは人に確かめます）か、"
            "その梁の下に柱・受け梁を入れます。バルコニーの跳ね出し梁なら、受け柱を立てると短く済みます（change_balcony の posts。架構はその後に作り直す）";
   if (reason == "cantilever_one_support") return "桁を持ち出しの先まで 1 本の材にするか、続く材との継手（曲げの伝わる物）を決めます";
   if (reason == "long_cantilever") return "持ち出しの先の下に柱・受け梁を入れるか、断面を計算で確かめます（AI は set_beam_timber で材を入れて check_beams）";
@@ -100,6 +101,7 @@ std::string fixOf(const std::string& message, const std::string& reason) {
   if (reason == "end_connection_specification_missing") return "端部の接合の仕様（金物・仕口）を、設計者が決めて図面の表に入れます";
   if (reason == "column_on_beam_over_opening") return "受ける梁の断面を検討します（AI は set_beam_timber で材を入れて check_beams）。開口をずらせば、通し柱に戻せます";
   if (reason == "bearing_wall_on_beam") return "1 階の同じ通りに耐力壁を足すか（AI は add_bearing_walls）、受ける梁の断面を検討します（set_beam_timber → check_beams）";
+  if (reason == "on_cantilever") return "跳ね出し梁の材を入れて check_beams で見ます（AI は set_beam_timber）。足りない時はせいを上げるか、跳ね出しの先の下に柱を立てます";
   if (reason == "on_beam") return "受ける梁の断面を検討します（AI は set_beam_timber で材を入れて check_beams）";
   if (reason == "floor_post_product_missing" || message.find("鋼製束の製品が未選定") != std::string::npos) return "鋼製束の製品を選びます（AI は set_floor_post_products）";
   if (reason == "sway_show_on_drawing") return "架構の入力 roof_sway で小屋貫か桁行筋かいを入れて作り直します（generate_frame {replace, inputs: {roof_sway: {members: \"nuki\"}}}）";
@@ -128,6 +130,19 @@ json standingChecks(const doc::Document& d, const json& frame, const json& suppo
                 {"reason_code", reason}, {"message", message}, {"targets", targets}, {"at", at}, {"count", 1}};
     if (status == "fail") {
       row["fix"] = fixOf(message, reason);
+      // Lane wallsfirst3 (F9): which members, and where: a row said "two timbers overlap" with ids alone.
+      json members = json::array();
+      for (const auto& t : targets) {
+        const doc::Object* o = t.is_string() && members.size() < 4 ? d.find(t.get<std::string>()) : nullptr;
+        if (!o) continue;
+        members.push_back(doc::shownName(o->name));
+        if (!row["at"].empty()) continue;
+        if (const Bnd_Box box = geom::exactBounds(d.worldShape(*o)); !box.IsVoid()) {
+          const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+          row["at"].push_back({std::round((lo.X() + hi.X()) / 2), std::round((lo.Y() + hi.Y()) / 2), std::round(lo.Z())});
+        }
+      }
+      if (!members.empty()) row["members"] = members;
       fails.push_back(std::move(row));
     } else if (status == "not_evaluated") {
       auto [it, fresh] = openGroups.try_emplace({rule, reason == "model_values_short" ? reason + message : reason}, row);  // (oneanswer1: each by itself)
@@ -233,8 +248,14 @@ json standingChecks(const doc::Document& d, const json& frame, const json& suppo
       const std::string status = r.value("status", std::string());
       const std::string mapped = status == "detected" ? "pass" : status == "missing" ? "fail" : "not_evaluated";
       std::string message = supportMessage(status, r.value("reason", std::string()));
-      if (mapped == "fail") message += "。直し方：その下に土台・基礎（床束は束石）を入れます";
-      add("SUPPORT", mapped, status, message, json::array({r.value("id", std::string())}), json::array());
+      // Lane wallsfirst3: an upper storey's column has no sill to be put under it, and stands out past the storey below on a
+      // 跳ね出し梁 (a row of its own: what is not looked at is not what a beam between two supports leaves open).
+      const bool upper = r.value("upper", false), out = status == "on_beam" && r.value("cantilever", false);
+      if (mapped == "fail")
+        message += upper ? "。直し方：その柱の真下に下の階の柱を立てるか、基礎まで届く支えの間に受ける梁を渡します"
+                         : "。直し方：その下に土台・基礎（床束は束石）を入れます";
+      if (out) message = "上の階の柱を、跳ね出し梁の支えの外の所で受けています。" + r.value("cantilever_open", std::string());
+      add("SUPPORT", mapped, out ? "on_cantilever" : status, message, json::array({r.value("id", std::string())}), json::array());
     }
   for (auto& [key, row] : openGroups) open.push_back(row);
   for (auto& [key, row] : passGroups) passes.push_back(row);
