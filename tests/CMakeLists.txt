@@ -413,6 +413,7 @@ add_executable(sbr_core_tests
   test_codereview18.cpp  # docs/lanes/codereview18.md
   test_worksafe1.cpp  # docs/lanes/worksafe1.md
   test_codereview19.cpp  # docs/lanes/codereview19.md
+  test_codereview20.cpp  # docs/lanes/codereview20.md
   test_decided1.cpp  # docs/lanes/decided1.md
   test_wronganswer1.cpp  # docs/lanes/wronganswer1.md
   test_outerface1.cpp  # docs/lanes/outerface1.md

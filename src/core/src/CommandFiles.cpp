@@ -95,8 +95,12 @@ FileReplaced::FileReplaced(const std::string& command, const std::string& path, 
     for (One& f : files_) {
       if (!f.was) continue;
       f.kept = placeToKeep(f.file);
-      if (!fs::copy_file(f.file, f.kept, ec) || ec)
-        throw std::runtime_error("「" + f.file.u8string() + "」の控えを残せないので、替えませんでした：" + fileTrouble(ec) + "。まだ何も書いていません");
+      if (!fs::copy_file(f.file, f.kept, ec) || ec) {
+        const std::string why = fileTrouble(ec);
+        fs::remove(f.kept, ec);  // lane codereview20: half a copy (a full disk) is never put back over the whole file
+        f.kept.clear();
+        throw std::runtime_error("「" + f.file.u8string() + "」の控えを残せないので、替えませんでした：" + why + "。まだ何も書いていません");
+      }
     }
   } catch (...) {
     putBack();

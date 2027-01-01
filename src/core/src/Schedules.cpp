@@ -1243,6 +1243,49 @@ std::pair<bool, bool> clearSides(const std::vector<PartShape>& parts, const Obje
   const std::pair<bool, bool> over{clear(normal, upper), clear(normal.Reversed(), upper)};
   return over.first && over.second ? std::pair<bool, bool>{false, false} : over;  // open both ways over its foot: not told
 }
+
+// Lane codereview20: a wall with other walls on both sides that faces outside all the same: one of a コの字's or a 中庭's,
+// with the other wing across. Its build-up says which side is the outer one; no room of its storey there (a 下屋's room built
+// against it: `rooms`, read when asked first).
+std::pair<bool, bool> outerSides(const Document& document, std::optional<std::vector<RoomInfo>>& rooms, const std::vector<PartShape>& parts,
+                                 const ObjectId& host, const gp_Pnt& at, const gp_Dir& normal, const std::vector<double>& heights) {
+  const std::pair<bool, bool> sides = clearSides(parts, host, at, normal, heights);
+  if (sides.first || sides.second) return sides;
+  const Object* wall = document.find(host);
+  const auto outside = wall ? Modeler::exteriorWallNormal(document, *wall) : std::nullopt;
+  if (!outside || std::abs(outside->Dot(normal)) < 0.9) return sides;
+  if (!rooms) rooms = Modeler::roomsIn(document);
+  const gp_Pnt p = at.Translated(gp_Vec(*outside) * 500.0);
+  for (const RoomInfo& r : *rooms) {
+    if (!r.closed || r.centre.size() < 3 || r.at.Z() > p.Z() + 1.0 || p.Z() - r.at.Z() > 2500.0) continue;
+    bool inside = false;
+    for (std::size_t i = 0, j = r.centre.size() - 1; i < r.centre.size(); j = i++) {
+      const gp_Pnt& a = r.centre[i];
+      const gp_Pnt& b = r.centre[j];
+      if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) inside = !inside;
+    }
+    if (inside) return sides;
+  }
+  const bool plus = outside->Dot(normal) > 0;
+  return {plus, !plus};
+}
+
+// How far the nearest wall across is from `from` along `dir`, at any of the heights; and which.
+std::optional<std::pair<double, const Object*>> wallAcross(const std::vector<PartShape>& parts, const ObjectId& host, const gp_Pnt& from,
+                                                           const gp_Dir& dir, double zMin, double zMax, double reach) {
+  std::optional<std::pair<double, const Object*>> out;
+  for (const PartShape& p : parts) {
+    if (p.object->id == host || attribute(*p.object, "kind") != "wall") continue;
+    IntCurvesFace_ShapeIntersector& cut = p.rays();
+    for (double z = zMin; z < zMax; z += 200.0) {
+      cut.Perform(gp_Lin(gp_Pnt(from.X(), from.Y(), z), dir), 1.0, reach);
+      if (!cut.IsDone()) continue;
+      for (int i = 1; i <= cut.NbPnt(); ++i)
+        if (!out || cut.WParameter(i) < out->first) out = std::make_pair(cut.WParameter(i), p.object);
+    }
+  }
+  return out;
+}
 }  // namespace
 
 namespace {
@@ -1270,6 +1313,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
     PartShape p{&o, document.worldShape(o), document.worldBounds(o)};
     if (!p.box.IsVoid()) parts.push_back(std::move(p));
   }
+  std::optional<std::vector<RoomInfo>> rooms;  // outerSides
   for (const OpeningRow& row : openingSchedule(document).rows) {
     DaylightFactorEstimate e;
     e.host = row.host;
@@ -1310,7 +1354,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       heights.push_back(hostBox.CornerMin().Z() + 50.0);
       heights.push_back(hostBox.CornerMax().Z() - 50.0);
     }
-    const auto [plus, minus] = clearSides(parts, row.host, centre, n, heights);
+    const auto [plus, minus] = outerSides(document, rooms, parts, row.host, centre, n, heights);
     if (plus == minus) {
       e.problem = plus ? "外側を決められません（両側にほかの壁がありません）" : "内壁の開口です（両側にほかの壁があります）";
       out.push_back(e);
@@ -1345,6 +1389,24 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       }
       reach += facing->widthMm;  // to the far side of the road (令 20 条 2 項 1 号)
     }
+    // Lane codereview20: 「当該建築物の他の部分」の対向部まで (the same 号): the other wing across a court, nearer than the
+    // boundary. Its eaves, where they come out towards the opening (the nearer: the smaller factor).
+    const Object* across_ = nullptr;
+    if (const double top = hostBox.IsVoid() ? centre.Z() + 1.0 : hostBox.CornerMax().Z() - 50.0; top > centre.Z())
+      if (const auto wall = wallAcross(parts, row.host, face, outward, centre.Z(), top, hit->first)) {
+        reach = wall->first, across_ = wall->second;
+        bool open = false;
+        for (double d = 1.0; d < wall->first; d += 10.0) {
+          const gp_Pnt p = face.Translated(gp_Vec(outward) * d);
+          const auto over = highestOver(parts, p.X(), p.Y(), centre.Z());
+          if (!over) open = true;
+          else if (open) {
+            reach = std::max(1.0, d - 10.0), across_ = over->second;  // (never under the eaves themselves)
+            break;
+          }
+        }
+        e.facesRoad = false;
+      }
     // 令 20 条 2 項 1-3 号.
     const double a = zone == "residential" ? 6.0 : zone == "industrial" ? 8.0 : 10.0;
     const double b = zone == "residential" ? 1.4 : 1.0;
@@ -1463,7 +1525,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
     // the factor comes out smaller (the text of 令20条2項1号 does not say where along the opening it is measured: to be asked).
     double measuredTo = reach;
     bool slanted = false;
-    if (best.found) {
+    if (best.found && !across_) {
       const double middle = factorOf(best.ratio, best.horizontal);
       for (const double s : {-half, half}) {
         const gp_Pnt from = at(s, 0.0);
@@ -1524,6 +1586,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
     }
     e.factor = f;
     e.basis = std::string(row.shape().raked() ? "上の辺が傾いた開口：中心は図心の高さとした（要確認）。" : "") + "令 20 条 2 項 " + item + "：" + rule + (e.facesRoad ? "。道の反対側の境界線まで" : "") +
+              (across_ ? "。水平距離は、向かい合うこの建物の部分（" + across_->name + "）まで（中庭などの外側）" : std::string()) +
               (underside ? "。垂直距離は直上の部分（屋根・軒・ひさし）の下端まで（図面の描き方で選んだ）" : "。垂直距離は直上の部分の上端まで") +
               (slanted ? "。境界線が斜めなので窓の近い端で測った（測り方は要確認）" : "") +
               "。天窓・公園や川に面する場合は見ていない";
@@ -1564,9 +1627,10 @@ std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, c
     if (!p.box.IsVoid()) parts.push_back(std::move(p));
   }
   std::vector<std::optional<gp_Dir>> out;
+  std::optional<std::vector<RoomInfo>> rooms;
   for (const OutwardQuery& q : queries) {
     const std::vector<double> heights = q.heights.empty() ? std::vector<double>{q.at.Z()} : q.heights;
-    auto [plus, minus] = clearSides(parts, q.wall, q.at, q.normal, heights);
+    auto [plus, minus] = outerSides(document, rooms, parts, q.wall, q.at, q.normal, heights);
     // Lane houses2: open on both sides at the wall's middle: the line may run along an inner wall that meets it there
     // (end on, through the joint). Beside it, 200 mm along the wall either way, it meets the walls across.
     if (plus && minus) {
@@ -1595,6 +1659,7 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
   }
   constexpr double kReach = 20000.0;  // how far above the opening's top a covering is looked for
   constexpr double kFar = 5000.0;     // how far out from the face
+  std::optional<std::vector<RoomInfo>> rooms;
   for (const OpeningRow& row : openingSchedule(document).rows) {
     if (row.inner || (row.kind == "door" && !(slidingDoors && row.fitting.find("開き") == std::string::npos)))
       continue;  // the solar shading is for openings of transparent material
@@ -1613,7 +1678,7 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
       heights.push_back(hostBox.CornerMin().Z() + 50.0);
       heights.push_back(hostBox.CornerMax().Z() - 50.0);
     }
-    const auto [plus, minus] = clearSides(parts, row.host, centre, n, heights);
+    const auto [plus, minus] = outerSides(document, rooms, parts, row.host, centre, n, heights);
     if (plus == minus) {
       c.verdict = "unknown";
       c.problem = plus ? "外側を決められない" : "内壁の開口";

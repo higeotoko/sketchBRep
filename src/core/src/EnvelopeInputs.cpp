@@ -18,6 +18,8 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepClass_FaceClassifier.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <gp_Pln.hxx>
 #include <BRepGProp.hxx>
@@ -572,16 +574,26 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     for (const FloorLevel& l : document.settings().levels)
       if (l.id == r.level) lowestFL = std::min(lowestFL.value_or(1e18), l.elevation);
   std::vector<CeilingEdge> insulatedCeilings;  // 天井断熱 (not 桁上断熱: its level is the 桁, the walls' tops)
-  std::vector<std::pair<const Object*, std::vector<CeilingEdge>>> ceilingsOwn;  // lane handcheck2: the same by ceiling
+  struct InsulatedCeiling {  // lanes handcheck2, codereview20: every one, with the 桁's top of a 桁上断熱
+    const Object* object;
+    std::vector<CeilingEdge> edges;
+    std::optional<double> beamTop;
+  };
+  std::vector<InsulatedCeiling> ceilingsOwn;
   for (const Object& o : document.objects()) {
     if (attr(o, "kind") != "ceiling" || o.shape.IsNull() || attr(o, "insulation").empty()) continue;
     if (text(envelopeJson(o), "adjacent") == "none") continue;
     const json ins = json::parse(attr(o, "insulation"), nullptr, false);
-    if (ins.is_object() && ins.value("position", std::string()) == "beam_top") continue;
-    std::vector<CeilingEdge> own;
-    ceilingEdges(document.worldShape(o), o.name, own);
-    insulatedCeilings.insert(insulatedCeilings.end(), own.begin(), own.end());
-    ceilingsOwn.emplace_back(&o, std::move(own));
+    InsulatedCeiling own{&o, {}, std::nullopt};
+    ceilingEdges(document.worldShape(o), o.name, own.edges);
+    if (ins.is_object() && ins.value("position", std::string()) == "beam_top") {
+      const auto layer = ceilingInsulationLayer(document, o);
+      if (!layer) continue;
+      own.beamTop = layer->bottom;
+    } else {
+      insulatedCeilings.insert(insulatedCeilings.end(), own.edges.begin(), own.edges.end());
+    }
+    ceilingsOwn.push_back(std::move(own));
   }
 
   // --- walls ---
@@ -637,7 +649,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
   const auto outwards = outwardDirections(document, queries);
   std::map<ObjectId, std::optional<gp_Dir>> outwardOf;
   std::vector<std::pair<gp_Pnt, gp_Pnt>> envelopeLines;  // the envelope walls' centre lines (for earth floors)
-  std::set<ObjectId> wholeHeight;  // lane handcheck2: the walls with a row of their whole height (no ceiling stops them)
+  std::map<ObjectId, TopoDS_Shape> measuredOf;  // lanes handcheck2, codereview20: the walls with a row, as far as it goes
   for (std::size_t i = 0; i < walls.size(); ++i) {
     WallFound& w = walls[i];
     const Object& o = *w.object;
@@ -667,6 +679,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     // fitted up to the roof counts its triangle as it is; the box's height when the outer face is not found.
     double height = w.top - w.bottom;
     std::string heightWords;
+    measuredOf[o.id] = document.worldShape(o);
     if (outwards[i]) {
       const gp_Dir out1 = *outwards[i];
       const gp_Vec along(-out1.Y(), out1.X(), 0.0);
@@ -698,6 +711,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
         for (const std::string& n : ceilings) names += (names.empty() ? "" : "・") + n;
         heightWords = whole ? "上端は天井 " + names + " の高さ（天井断熱）" : "天井 " + names + " に沿う所の上端はその天井の高さ（天井断熱）";
       }
+      measuredOf[o.id] = measured;
       double faceArea = 0.0, lo = 1e18, hi = -1e18, zlo = 1e18;
       for (TopExp_Explorer e(measured, TopAbs_FACE); e.More(); e.Next()) {
         const TopoDS_Face face = TopoDS::Face(e.Current());
@@ -740,7 +754,6 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       }
     }
     p.heightBasis = heightWords;
-    if (heightWords.find("天井断熱") == std::string::npos) wholeHeight.insert(o.id);
     p.areaM2 = round2((length * height - openingArea) / 1e6);
     p.areaBasis = "壁芯 " + fixed(length, 0) + " × 平均の高さ " + fixed(height, 0) + "（壁の心の断面から" +
                   (heightWords.empty() ? std::string() : "。" + heightWords) + "）− 開口 " + fixed(openingArea / 1e6, 2) + " m²";
@@ -781,6 +794,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
   // Lane handcheck2 (第二節 付録A: every part between the heated rooms and an 外気に通じる空間): the main house's wall over a
   // 下屋's insulated ceiling, from that ceiling to the upper floor, faces the 下屋's 小屋裏. Under the ceiling it is a partition;
   // over the upper floor it is the upper storey's own wall. None where the 下屋's roof is insulated (no insulated ceiling).
+  // Lane codereview20: and, on one storey, the step between two rooms whose ceilings are at different heights.
   {
     const auto inRoom = [](const RoomInfo& r, const gp_Pnt& p) {
       bool in = false;
@@ -800,23 +814,67 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
         if (const auto e = elevationOf(rooms[i]); e && schedule.rows[i].counted && std::abs(*e - elevation) < 1.0 && inRoom(rooms[i], p)) return &rooms[i];
       return nullptr;
     };
-    const auto ceilingOf = [&](const RoomInfo& r) {
-      return std::find_if(ceilingsOwn.begin(), ceilingsOwn.end(), [&](const auto& c) { return attr(*c.first, "room") == r.id; });
+    // Lane codereview20: the heated space's top on one side of a line: an insulated ceiling of the room there (its underside;
+    // 桁上断熱: the 桁's top), else the upper storey, else the insulated roof's underside (屋根断熱).
+    const auto ceilingZ = [&](const RoomInfo& r, const gp_Pnt& p, double ux, double uy, std::string* name) -> std::optional<double> {
+      std::optional<double> z;
+      for (const InsulatedCeiling& c : ceilingsOwn) {
+        if (attr(*c.object, "room") != r.id) continue;
+        for (const CeilingEdge& e : c.edges) {
+          const double s0 = (e.a.X() - p.X()) * ux + (e.a.Y() - p.Y()) * uy, s1 = (e.b.X() - p.X()) * ux + (e.b.Y() - p.Y()) * uy;
+          const auto off = [&](const gp_Pnt& q) { return std::abs((q.X() - p.X()) * -uy + (q.Y() - p.Y()) * ux); };
+          if (off(e.a) > 300.0 || off(e.b) > 300.0 || std::abs(s1 - s0) < 100.0 || 0.0 < std::min(s0, s1) - 300.0 || 0.0 > std::max(s0, s1) + 300.0) continue;
+          const double at = c.beamTop ? *c.beamTop : e.a.Z() + (e.b.Z() - e.a.Z()) * (0.0 - s0) / (s1 - s0);
+          if (z && *z <= at) continue;  // of two boards at one place, the lower
+          z = at;
+          if (name) *name = c.object->name;
+        }
+      }
+      return z;
     };
+    const auto insulatedCeilingIn = [&](const RoomInfo& r) {
+      return std::any_of(ceilingsOwn.begin(), ceilingsOwn.end(), [&](const InsulatedCeiling& c) { return attr(*c.object, "room") == r.id; });
+    };
+    std::vector<std::pair<Bnd_Box, TopoDS_Shape>> warmRoofs;  // 屋根断熱
+    for (const Object& o : document.objects())
+      if (attr(o, "kind") == "roof" && !o.shape.IsNull() && !attr(o, "insulation").empty() && text(envelopeJson(o), "adjacent") != "none")
+        warmRoofs.emplace_back(document.worldBounds(o), document.worldShape(o));
+    const auto roofZ = [&](const gp_Pnt& p, double over) -> std::optional<double> {
+      std::optional<double> z;
+      for (const auto& [box, shape] : warmRoofs) {
+        if (box.IsVoid() || p.X() < box.CornerMin().X() || p.X() > box.CornerMax().X() || p.Y() < box.CornerMin().Y() || p.Y() > box.CornerMax().Y()) continue;
+        IntCurvesFace_ShapeIntersector cut;
+        cut.Load(shape, 1e-6);
+        cut.Perform(gp_Lin(gp_Pnt(p.X(), p.Y(), over), gp_Dir(0, 0, 1)), 0.0, 1e5);
+        for (int i = 1; cut.IsDone() && i <= cut.NbPnt(); ++i) z = std::min(z.value_or(1e18), cut.Pnt(i).Z());
+      }
+      return z;
+    };
+    // The walls with insulation of their own which are no row (partitions): over a low ceiling that is the wall's.
+    std::vector<WallFound> partitions;
+    for (const Object& o : document.objects()) {
+      if (attr(o, "kind") != "wall" || o.shape.IsNull() || attr(o, "insulation").empty() || outwardOf.count(o.id)) continue;
+      const Bnd_Box box = document.worldBounds(o);
+      if (box.IsVoid()) continue;
+      WallFound w{&o, {}, {}, box.CornerMin().Z(), box.CornerMax().Z()};
+      for (const auto& l : Modeler::wallLines(document, (w.bottom + w.top) / 2))
+        if (l.wall == o.id) w.lines.emplace_back(l.a, l.b);
+      w.part.name = attr(o, "wall_type_name").empty() ? o.name : attr(o, "wall_type_name");
+      partitions.push_back(std::move(w));
+    }
     struct Over {
       const WallFound* wall = nullptr;
+      bool step = false, own = false;  // over the same storey's lower ceiling; the insulation is the wall's own there
       std::string ceiling, level, direction;
       double length = 0.0, area = 0.0;
     };
     std::vector<Over> overs;
     for (const RoomInfo& r : rooms) {
-      const auto ceiling = ceilingOf(r);
       const auto floor = elevationOf(r);
-      if (ceiling == ceilingsOwn.end() || !floor || r.centre.size() < 3) continue;
+      if (!insulatedCeilingIn(r) || !floor || r.centre.size() < 3) continue;
       std::optional<double> upper;  // the level of the rooms next above
       for (const RoomInfo& u : rooms)
         if (const auto e = elevationOf(u); e && *e > *floor + 1000.0) upper = std::min(upper.value_or(1e18), *e);
-      if (!upper) continue;
       for (std::size_t k = 0; k < r.centre.size(); ++k) {
         const gp_Pnt &a = r.centre[k], &b = r.centre[(k + 1) % r.centre.size()];
         const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), length = std::hypot(dx, dy);
@@ -830,36 +888,72 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
         for (std::size_t i = 0; i + 1 < at.size(); ++i) {
           const double s = (at[i] + at[i + 1]) / 2, piece = at[i + 1] - at[i];
           if (piece < 1.0) continue;
-          const gp_Pnt mid(a.X() + ux * s, a.Y() + uy * s, 0.0);
+          const auto on = [&](double t) { return gp_Pnt(a.X() + ux * t, a.Y() + uy * t, 0.0); };
+          const gp_Pnt mid = on(s);
           gp_Pnt here(mid.X() - uy * 300.0, mid.Y() + ux * 300.0, 0.0), there(mid.X() + uy * 300.0, mid.Y() - ux * 300.0, 0.0);
           if (!inRoom(r, here)) std::swap(here, there);
-          // The 下屋 here with nothing over it; the main house there, a storey over it and no insulated ceiling of its own.
+          // The low ceiling here with no storey over it; the higher heated space there.
           const RoomInfo* beside = roomAt(there, *floor);
-          if (!inRoom(r, here) || roomAt(here, *upper) || !beside || beside->id == r.id || !roomAt(there, *upper) ||
-              ceilingOf(*beside) != ceilingsOwn.end())
-            continue;
-          std::optional<double> z;  // the ceiling's underside along this edge, at the piece's middle
-          for (const CeilingEdge& e : ceiling->second) {
-            const double s0 = (e.a.X() - a.X()) * ux + (e.a.Y() - a.Y()) * uy, s1 = (e.b.X() - a.X()) * ux + (e.b.Y() - a.Y()) * uy;
-            const auto off = [&](const gp_Pnt& p) { return std::abs((p.X() - a.X()) * -uy + (p.Y() - a.Y()) * ux); };
-            if (off(e.a) > 300.0 || off(e.b) > 300.0 || std::abs(s1 - s0) < 100.0 || s < std::min(s0, s1) - 300.0 || s > std::max(s0, s1) + 300.0) continue;
-            z = e.a.Z() + (e.b.Z() - e.a.Z()) * (s - s0) / (s1 - s0);
-          }
-          if (!z) continue;
+          if (!inRoom(r, here) || (upper && roomAt(here, *upper)) || !beside || beside->id == r.id) continue;
+          std::string ceiling;
+          const auto low = ceilingZ(r, mid, ux, uy, &ceiling);
+          if (!low) continue;
           const auto along = [&](const WallFound& w) {
             return std::any_of(w.lines.begin(), w.lines.end(), [&](const auto& l) { return distanceToSegment(mid.X(), mid.Y(), l.first, l.second, 150.0) < 200.0; });
           };
-          // A wall already counted over its whole height there (given by the person): not twice.
-          if (std::any_of(walls.begin(), walls.end(), [&](const WallFound& w) { return wholeHeight.count(w.object->id) && w.bottom < *z - 1.0 && w.top > *z + 1.0 && along(w); })) continue;
-          // The upper storey's wall standing on it: the same wall going down to the ceiling, with its insulation.
-          const auto wall = std::find_if(walls.begin(), walls.end(), [&](const WallFound& w) { return outwardOf.count(w.object->id) && std::abs(w.bottom - *upper) < 600.0 && along(w); });
-          const double high = (wall != walls.end() ? wall->bottom : *upper) - *z;
-          if (high < 1.0) continue;
+          // A wall already counted there over the ceiling (given by the person, or an outer wall up to the higher ceiling): not twice.
+          const auto counted = [&](const WallFound& w) {
+            const auto shape = measuredOf.find(w.object->id);
+            if (shape == measuredOf.end() || w.bottom > *low - 1.0 || w.top < *low + 1.0 || !along(w)) return false;
+            for (const auto& l : w.lines) {
+              const double lx = l.second.X() - l.first.X(), ly = l.second.Y() - l.first.Y(), n = std::hypot(lx, ly);
+              if (n < 1.0) continue;
+              const double t = std::clamp(((mid.X() - l.first.X()) * lx + (mid.Y() - l.first.Y()) * ly) / n, 1.0, std::max(1.0, n - 1.0));
+              const gp_Pnt q(l.first.X() + lx / n * t, l.first.Y() + ly / n * t, *low + 5.0);
+              for (TopExp_Explorer solid(shape->second, TopAbs_SOLID); solid.More(); solid.Next())
+                if (BRepClass3d_SolidClassifier(solid.Current(), q, 1e-3).State() == TopAbs_IN) return true;
+            }
+            return false;
+          };
+          if (std::any_of(walls.begin(), walls.end(), counted)) continue;
+          const bool storey = upper && roomAt(there, *upper) && !insulatedCeilingIn(*beside);
+          // The wall standing over the line (the upper storey's): the same wall going down to the ceiling, with its insulation.
+          const WallFound* wall = nullptr;
+          for (const WallFound& w : walls)
+            if (outwardOf.count(w.object->id) && along(w) && (storey ? std::abs(w.bottom - *upper) < 600.0 : w.bottom > *low - 1.0) && (!wall || w.bottom < wall->bottom)) wall = &w;
+          // Its height over the piece: both sides may slope.
+          const auto high = [&](double t) {
+            const gp_Pnt p = on(t);
+            std::optional<double> top;
+            if (storey) top = wall ? wall->bottom : *upper;
+            else if (insulatedCeilingIn(*beside)) top = ceilingZ(*beside, p, ux, uy, nullptr);
+            else top = roofZ(p, *low - 1.0);
+            const auto z = ceilingZ(r, p, ux, uy, nullptr);
+            if (!storey && top && wall) top = std::min(*top, wall->bottom);
+            return top && z ? *top - *z : 0.0;
+          };
+          double area = 0.0;
+          constexpr int kParts = 16;
+          for (int j = 0; j < kParts; ++j) {
+            const double t0 = at[i] + piece * j / kParts, h0 = high(t0), h1 = high(t0 + piece / kParts);
+            area += piece / kParts * (h0 >= 0 && h1 >= 0 ? (h0 + h1) / 2 : h0 > 0 || h1 > 0 ? std::pow(std::max(h0, h1), 2) / (2 * (std::abs(h0) + std::abs(h1))) : 0.0);
+          }
+          if (area < piece * 10.0) continue;  // (a board's thickness is no step)
+          bool own = false;
+          const auto partition = std::find_if(partitions.begin(), partitions.end(), [&](const WallFound& w) { return w.bottom < *low && w.top > *low - 300.0 && along(w); });
+          if (partition != partitions.end()) wall = &*partition, own = true;
+          if (!wall && !storey) {  // no insulation said there: the outer walls' of that storey (the longest), and said so
+            double longest = 0.0;
+            for (const WallFound& w : walls) {
+              double l = 0.0;
+              for (const auto& line : w.lines) l += line.first.Distance(line.second);
+              if (outwardOf.count(w.object->id) && outwardOf.at(w.object->id) && !attr(*w.object, "insulation").empty() && w.bottom < *low && w.top > *floor + 300.0 && l > longest + 1.0) wall = &w, longest = l;
+            }
+          }
           const std::string direction = out.northGiven ? directionOf(here.X() - there.X(), here.Y() - there.Y(), out.northAngle) : std::string();
-          const WallFound* on = wall != walls.end() ? &*wall : nullptr;
-          auto row = std::find_if(overs.begin(), overs.end(), [&](const Over& o) { return o.wall == on && o.ceiling == ceiling->first->name && o.direction == direction; });
-          if (row == overs.end()) row = overs.insert(overs.end(), {on, ceiling->first->name, levelAt(document, *floor + 1.0), direction});
-          row->length += piece, row->area += piece * high;
+          auto row = std::find_if(overs.begin(), overs.end(), [&](const Over& o) { return o.wall == wall && o.step == !storey && o.ceiling == ceiling && o.direction == direction; });
+          if (row == overs.end()) row = overs.insert(overs.end(), {wall, !storey, own, ceiling, levelAt(document, *floor + 1.0), direction});
+          row->length += piece, row->area += area;
         }
       }
     }
@@ -871,15 +965,17 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
         p.id = o.wall->object->id;
         p.missing.erase(std::remove(p.missing.begin(), p.missing.end(), "外側"), p.missing.end());
       } else {
-        p.missing.push_back("断熱の仕様（上の階の外壁が見つからない）");
+        p.missing.push_back(o.step ? "断熱の仕様（外壁か、下の間仕切りの壁に）" : "断熱の仕様（上の階の外壁が見つからない）");
       }
-      p.name = (o.wall ? o.wall->part.name : std::string("壁")) + "（下屋の小屋裏側）";
+      p.name = (o.wall ? o.wall->part.name : std::string("壁")) + (o.step ? "（天井の段差、低い方の小屋裏側）" : "（下屋の小屋裏側）");
       p.level = o.level;
       p.direction = o.direction;
       p.adjacent = "open";
-      p.adjacentGiven = p.overLeanTo = true;  // read from the shape: the 下屋's 小屋裏
+      p.adjacentGiven = p.overLeanTo = true;  // read from the shape: the low ceiling's 小屋裏
       p.areaM2 = round2(o.area / 1e6);
-      p.areaBasis = "壁芯 " + fixed(o.length, 0) + " × 高さ " + fixed(o.area / o.length, 0) + "（天井 " + o.ceiling + " から上の階の床まで。断熱は上の階の外壁と同じとして）";
+      p.areaBasis = "壁芯 " + fixed(o.length, 0) + " × 高さ " + fixed(o.area / o.length, 0) + "（天井 " + o.ceiling +
+                    (o.step ? " から隣の高い方の天井・屋根まで" : " から上の階の床まで") +
+                    (o.own ? "。断熱はその壁の物）" : o.step ? "。断熱は外壁と同じとして）" : "。断熱は上の階の外壁と同じとして）");
       out.parts.push_back(std::move(p));
     }
   }

@@ -93,7 +93,7 @@ struct EnvelopePart {
   double concreteMm = 0.0, lengthM = 0.0, heightMm = 0.0;
   std::string heightBasis;
   std::vector<std::string> missing;
-  bool overLeanTo = false;  // lane handcheck2: the main house's wall over a 下屋's insulated ceiling (`id`: the upper storey's wall, its insulation)
+  bool overLeanTo = false;  // lanes handcheck2, codereview20: a wall over a lower insulated ceiling beside it (a 下屋's, a step; `id`: the wall its insulation is of)
 };
 
 // docs/lanes/energy3.md: the foundation as the envelope sees it. 基礎断熱 (scope "whole": the space under the floor is
