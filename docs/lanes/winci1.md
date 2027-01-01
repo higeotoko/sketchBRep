@@ -25,6 +25,8 @@ Windows の CI（`.github/workflows/ci.yml` の `windows`）は 2026-11-19 の�
 
 **4 の書き方**：`for (const auto& r : ok("check_frame").at("results"))`。`ok` の返す json は、繰り返しが始まる前に消える。Linux と 1 回目の Windows では、跡に値が残っていて通っていた。`tools/lint/portable_cpp.py` の `json-temporary` が、この形も断る（ビルドの前の 1 分で分かる）。広げた後に取り込んだ `test_frameends1.cpp` の 1 か所も、これで見つかった。
 
+直した 1 か所で、隠れていた事が分かった：`FrameEnds1.TheUpperColumnStandsOnTheBeamThatTakesUpTheFloorBeams` は「屋根の荷重が無い間は未評価」を見る試験だが、荷重を入れる繰り返しが何も読めず、ほかの荷重も入らないまま通っていた（`lane/check` でも合格）。正しく読むと屋根の荷重まで入り、答えが「以内」になって落ちた。試験が言うとおり、構成の入っていない屋根だけ荷重を入れない形にした。期待する答えは変えていない。12 件合格。
+
 ## 今の Windows の CI
 
 順に：ZIP の道具の試験 → ビルド → ZIP → ZIP から取り出した CLI・MCP → ZIP の `SketchBRep.exe` → インストーラー（入れる・動かす・消す）→ 窓を使わない試験（4 並列）→ 画面の試験（1 本ずつ）。動かし方と残る場所は docs/09。
