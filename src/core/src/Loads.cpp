@@ -1176,8 +1176,11 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
   // 床・床ばり・積載 of the 2nd storey and up, to the storey below.
   // The floor beams' spans: each beam (胴差・床梁・梁・大梁) cut at the posts under it or through it (a beam crossing it is not
   // taken as a support: the span read is the longer, the row the heavier).
+  // Lane wallsfirst3: over 8 m that way (no row in the table, and the storeys' weights and the wall quantity stopped there): the
+  // spans with the crossing beams that stand on posts of their own on both sides as supports too. The heaviest row (8 m 以下) is
+  // then taken, and said: never a lighter one than the posts alone would give.
   struct Beam {
-    double z, span;
+    double z, span, held = 0;
   };
   std::vector<Beam> beams;
   std::vector<Box> posts;
@@ -1189,22 +1192,49 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
     if (kind == "column" || kind == "through_column") posts.push_back(*b);
     if (kind == "rim_beam" || kind == "floor_beam" || kind == "beam" || kind == "girder") beamBoxes.push_back(*b);
   }
-  for (const auto& b : beamBoxes) {
+  // where posts hold a beam up, along it (under it, or through it)
+  const auto heldAt = [&](const Box& b) {
     const bool alongX = b.x1 - b.x0 >= b.y1 - b.y0;
-    const double lo = alongX ? b.x0 : b.y0, hi = alongX ? b.x1 : b.y1;
-    std::vector<double> at = {lo, hi};
+    std::vector<double> at;
     for (const auto& c : posts) {
       if (c.z1 < b.z0 - 50 || c.z0 > b.z0 + 1) continue;  // under the beam, or through it
       const double across = alongX ? (c.y0 + c.y1) / 2 : (c.x0 + c.x1) / 2, mid = alongX ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2;
       const double half = alongX ? (b.y1 - b.y0) / 2 + (c.y1 - c.y0) / 2 : (b.x1 - b.x0) / 2 + (c.x1 - c.x0) / 2;
-      if (std::abs(across - mid) > half) continue;
-      const double along = alongX ? (c.x0 + c.x1) / 2 : (c.y0 + c.y1) / 2;
-      if (along > lo + 1 && along < hi - 1) at.push_back(along);
+      if (std::abs(across - mid) <= half) at.push_back(alongX ? (c.x0 + c.x1) / 2 : (c.y0 + c.y1) / 2);
     }
+    return at;
+  };
+  const auto widest = [](std::vector<double> at, double lo, double hi) {
+    at.erase(std::remove_if(at.begin(), at.end(), [&](double v) { return v <= lo + 1 || v >= hi - 1; }), at.end());
+    at.push_back(lo), at.push_back(hi);
     std::sort(at.begin(), at.end());
     double span = 0;
     for (std::size_t k = 1; k < at.size(); ++k) span = std::max(span, at[k] - at[k - 1]);
-    beams.push_back({b.z1, span});
+    return span;
+  };
+  for (const auto& b : beamBoxes) {
+    const bool alongX = b.x1 - b.x0 >= b.y1 - b.y0;
+    const double lo = alongX ? b.x0 : b.y0, hi = alongX ? b.x1 : b.y1;
+    std::vector<double> at = heldAt(b);
+    Beam read{b.z1, widest(at, lo, hi)};
+    read.held = read.span;
+    if (read.span > 8001) {
+      const double line = alongX ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2;
+      for (const auto& q : beamBoxes) {
+        const bool qAlongX = q.x1 - q.x0 >= q.y1 - q.y0;
+        // across this one: at its level and not hung on its side (it runs on past it, or this one ends at it), or a 受け梁 it
+        // rests on (over a wide door: its top at this one's underside)
+        if (qAlongX == alongX || q.z1 < b.z0 - 1 || q.z0 > b.z1 - 1) continue;
+        const double from = alongX ? q.y0 : q.x0, to = alongX ? q.y1 : q.x1, where = alongX ? (q.x0 + q.x1) / 2 : (q.y0 + q.y1) / 2;
+        const double past = q.z1 <= b.z0 + 1 ? -60 : 100;  // (on a 受け梁's end, over its post, too)
+        if (from > line - past || to < line + past) continue;
+        const auto own = heldAt(q);
+        if (std::any_of(own.begin(), own.end(), [&](double v) { return v < line + 1; }) && std::any_of(own.begin(), own.end(), [&](double v) { return v > line - 1; }))
+          at.push_back(where);
+      }
+      read.held = widest(at, lo, hi);
+    }
+    beams.push_back(read);
   }
   const Value upper = valueOf(given, "floor_upper", false), live = valueOf(given, "floor_live_seismic", false);
   for (std::size_t s = 1; s < n; ++s) {
@@ -1214,17 +1244,21 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
     if (!upper.known) miss(below, labelOf("floor_upper") + "の重さ：令第84条の床の行（板張・畳敷）か、値と出典が入っていません");
     else add(below, "床", storeys[s].name + "の床", upper.value, area, upper.text + " × 床面 " + num(area, 2) + "㎡（" + storeys[s].name + "の床面積）");
     // 床ばり: by the longest floor beam (胴差・床梁・梁・大梁) at this floor (its whole length: at least the span between its supports).
-    double longest = 0;
+    double longest = 0, heldLongest = 0;
     const Value chosenBeam = valueOf(given, "floor_beam_upper", false);
     for (const auto& b : beams)
-      if (std::abs(b.z - storeys[s].elevation) <= 400) longest = std::max(longest, b.span);
+      if (std::abs(b.z - storeys[s].elevation) <= 400) longest = std::max(longest, b.span), heldLongest = std::max(heldLongest, b.held);
     if (chosenBeam.from == "given" && chosenBeam.known) {
       add(below, "床ばり", storeys[s].name + "の床ばり（選んだ行・値）", chosenBeam.value, area, chosenBeam.text + " × 床面 " + num(area, 2) + "㎡");
     } else if (longest <= 0) {
       miss(below, storeys[s].name + "の床ばり：この床の高さに架構の床梁が無く、令第84条の床ばりの行（張り間 4・6・8 m 以下）が選べません（架構を作るか、床の値に入れます）");
     } else {
-      const auto* row = loadTableRow(longest <= 4000 + 1 ? "floor_beam_4m" : longest <= 6000 + 1 ? "floor_beam_6m" : longest <= 8000 + 1 ? "floor_beam_8m" : "");
-      if (!row) miss(below, storeys[s].name + "の床ばり：いちばん長い張り間（柱の間）が " + num(longest, 0) + " mm で、令第84条の床ばりの行（8 m 以下まで）にありません（荷重の「床ばり」に値と出典を入れます）");
+      const auto* row = loadTableRow(longest <= 4000 + 1 ? "floor_beam_4m" : longest <= 6000 + 1 ? "floor_beam_6m" : longest <= 8000 + 1 || heldLongest <= 8000 + 1 ? "floor_beam_8m" : "");
+      if (!row) miss(below, storeys[s].name + "の床ばり：いちばん長い張り間（柱の間）が " + num(longest, 0) + " mm で、令第84条の床ばりの行（8 m 以下まで）にありません（荷重の「床ばり」に値と出典を入れます。AI は set_load_inputs の parts.floor_beam_upper。値と出典は人に聞く）");
+      else if (longest > 8000 + 1)
+        add(below, "床ばり", storeys[s].name + "の床ばり（床梁は柱の間で " + num(longest, 0) + " mm。柱に載る交わる梁も支えに数えると いちばん長い張り間 " + num(heldLongest, 0) +
+                                 " mm なので、表のいちばん重い行（8 m 以下）で数えた。梁の支えは要確認）", row->value, area,
+            "令第84条 " + row->part + " " + row->name + " " + num(row->value, 0) + " N/㎡ × 床面 " + num(area, 2) + "㎡");
       else add(below, "床ばり", storeys[s].name + "の床ばり（床梁のいちばん長い張り間 " + num(longest, 0) + " mm。柱の間で読み、交わる梁は支えに数えない）", row->value, area,
                "令第84条 " + row->part + " " + row->name + " " + num(row->value, 0) + " N/㎡ × 床面 " + num(area, 2) + "㎡");
     }

@@ -5129,12 +5129,28 @@ void MoveTool::resetState() {
   opening_.reset();
   planCursor_.reset();
   copy_ = false;
+  wallsFreely_ = false;
   resetLock();
   host_.viewport().clearPreview();
   host_.viewport().hideSnap();
 }
 
 void MoveTool::cancel() { resetState(); }
+
+std::optional<gp_Dir> MoveTool::squareTo() const {
+  if (targets_.empty() || !elementTargets_.empty() || !edgeTargets_.empty()) return std::nullopt;
+  const doc::Document& document = host_.modeler().document();
+  std::optional<gp_Dir> along;
+  for (const doc::ObjectId& id : targets_) {
+    const doc::Object* o = document.find(id);
+    const auto line = o ? doc::Modeler::wallReferenceLine(document, *o) : std::nullopt;
+    if (!line || line->first.Distance(line->second) < tolerance::kMinDimension) return std::nullopt;
+    const gp_Dir d(gp_Vec(line->first, line->second));
+    if (along && !along->IsParallel(d, 1e-6)) return std::nullopt;
+    along = d;
+  }
+  return gp_Dir(-along->Y(), along->X(), 0);
+}
 
 void MoveTool::mouseMove(const ToolEvent& e) {
   if (!moving_) {
@@ -5318,12 +5334,22 @@ void MoveTool::mouseMove(const ToolEvent& e) {
     }
     return;
   }
+  QString square;
+  if (!locked_ && !copy_)
+    if (const auto normal = squareTo()) {
+      const gp_Vec d(base_, current_);
+      const double across = d.Dot(gp_Vec(*normal)), aside = (d - gp_Vec(*normal) * across).Magnitude();
+      if (aside > 0.05 && aside < std::abs(across) * std::tan(15.0 * M_PI / 180.0)) {
+        if (!wallsFreely_) current_ = base_.Translated(gp_Vec(*normal) * across);
+        square = wallsFreely_ ? QObject::tr("  壁沿いにも %1 ずれます（↓：壁に直角に）").arg(mm(aside)) : QObject::tr("  壁に直角に動かします（↓：斜めにも）");
+      }
+    }
   gp_Trsf delta;
   delta.SetTranslation(gp_Vec(base_, current_));
   // Lane modeler-c: the walls (floors, beams, roofs) that go along are shown as they would be.
   host_.setMeasurement(QObject::tr("距離"), QString::number(base_.Distance(current_), 'f', 1));
-  showGhost(delta, [this, snapped = snapLabel(r.kind)](bool along) {
-    return QObject::tr("移動先をクリック、または距離を入力  [%1]").arg(snapped) +
+  showGhost(delta, [this, square, snapped = snapLabel(r.kind)](bool along) {
+    return QObject::tr("移動先をクリック、または距離を入力  [%1]").arg(snapped) + square +
            (along ? QObject::tr("  つながっている壁も付いて来ます（影の形）") : QString()) + lockSuffix() + copySuffix();
   });
 }
@@ -5408,6 +5434,11 @@ std::optional<MoveTool::OpeningGrab> MoveTool::openingAt(const ToolEvent& e) {
 }
 
 bool MoveTool::keyPress(QKeyEvent* event) {
+  if (!opening_ && moving_ && !locked_ && event->key() == Qt::Key_Down && !event->isAutoRepeat() && squareTo()) {  // lane blankwalk4
+    wallsFreely_ = !wallsFreely_;
+    refresh();
+    return true;
+  }
   if (!opening_ || !moving_) return TransformTool::keyPress(event);
   switch (event->key()) {
     case Qt::Key_Up:

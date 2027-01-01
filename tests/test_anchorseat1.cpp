@@ -47,14 +47,15 @@ struct AnchorSeat : testing::Test {
     return out;
   }
   std::vector<Box> bolts() { return all([](const doc::Object& o) { return said(o, "kind") == "anchor_bolt"; }); }
+  void noBoltIn(const char* edgeJoists);
   double sillTop() {
     double top = -1e300;
     for (const Box& b : all([](const doc::Object& o) { return said(o, "kind") == "sill"; })) top = std::max(top, b.z1);
     return top;
   }
-  void frame() {
+  void frame(const char* edgeJoists = "on_line") {  // (a joist on each wall's line, over its bolts: lane subfloor1)
     ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -600}}, {{"name", "1FL"}, {"elevation", 0}}}}});
-    ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
+    ok("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"edge_joists", edgeJoists}}}, {"preview", false}, {"expected_revision", m.history().revision()}});
   }
 };
 }  // namespace
@@ -70,8 +71,8 @@ TEST_F(AnchorSeat, TheRodUnderAJoistEndsAtTheSillsTopWithItsEmbedment) {
   EXPECT_GE(sunk.embed, spec.sillEmbed);
 }
 
-TEST_F(AnchorSeat, NoBoltGoesIntoWhatLiesOnTheSill) {
-  frame();
+void AnchorSeat::noBoltIn(const char* edgeJoists) {
+  frame(edgeJoists);
   const double top = sillTop();
   const auto rods = bolts();
   ASSERT_GE(rods.size(), 4u);
@@ -80,12 +81,15 @@ TEST_F(AnchorSeat, NoBoltGoesIntoWhatLiesOnTheSill) {
     ++(b.sunk ? sunk : free);
     EXPECT_NEAR(b.z1, top + (b.sunk ? 0 : 60), 0.5);
   }
-  EXPECT_GT(sunk, 0);
+  if (std::string(edgeJoists) == "on_line") EXPECT_GT(sunk, 0);
+  else EXPECT_EQ(sunk, 0);  // the 際根太 beside the walls' lines leave the sills' tops free
   EXPECT_GT(free, 0) << "the sill's top is free there: the nut stands on it";
   for (const Box& t : all([](const doc::Object& o) { const std::string k = said(o, "kind"); return k == "joist" || k == "floor_sheathing" || k == "column" || k == "stud"; }))
     for (const Box& b : rods)
       EXPECT_FALSE(b.x1 > t.x0 + 0.5 && b.x0 < t.x1 - 0.5 && b.y1 > t.y0 + 0.5 && b.y0 < t.y1 - 0.5 && b.z1 > t.z0 + 0.5 && b.z0 < t.z1 - 0.5) << b.x0 << "," << b.y0;
 }
+TEST_F(AnchorSeat, NoBoltGoesIntoWhatLiesOnTheSill) { noBoltIn("on_line"); }
+TEST_F(AnchorSeat, NoBoltGoesIntoTheJoistsBesideTheWalls) { noBoltIn("beside_wall"); }
 
 TEST_F(AnchorSeat, AFloorLaidOnTheSillSinksThemWhenTheyAreMadeAgain) {
   frame();

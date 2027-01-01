@@ -69,6 +69,8 @@
 - 例題やハンズオンの台本を流す時は、環境変数 `SBR_AI_BRIDGE_NAME` を自分用の名前にする（例：レーンは `sbr-lane-<名前>`、まとめ役は `sbr-coordinator-examples`）。`sbr_mcp` が起動するアプリも、同じ名前を使う。
 - `sbr_mcp` は、自分と同じフォルダの SketchBRep が動いている時だけ「AI の受付が切れている」と断る（docs/412）。別のフォルダのアプリ（レーンのビルドなど）は数えない。
 
+- 設定・復旧用の控えの置き場も分ける時は、`SBR_PROFILE_DIR` に自分のフォルダを入れる（人の `%LOCALAPPDATA%\SketchBRep` に触らない。lane blankwalk4）。
+
 ### レーンのビルドで例題を流す手順（2026-12-03、docs/lanes/smallfix3.md）
 
 レーンの `build` では、`SketchBRep.exe`（`build/src/app`）と `sbr_mcp.exe`（`build/tools/mcp`）が**別のフォルダ**にある。

@@ -64,6 +64,7 @@ struct PictureRoom {
 class LayoutPicture : public QWidget {
  public:
   json plan;
+  std::vector<std::pair<QPointF, QPointF>> below;  // lane blankwalk4: the walls of the storey under it, faint
   std::vector<PictureLine> gridX, gridY;
   std::function<std::vector<PictureRoom>()> rooms;
   std::function<void(const PictureLine&, const PictureLine&, const PictureLine&, const PictureLine&)> dragged;  // west, south, east, north
@@ -108,7 +109,7 @@ class LayoutPicture : public QWidget {
     p.fillRect(rect(), Qt::white);
     const bool planned = plan.is_object() && plan.contains("walls");
     const std::vector<PictureRoom> table = rooms ? rooms() : std::vector<PictureRoom>();
-    if (!planned && !canDrag() && table.empty()) {
+    if (!planned && !canDrag() && table.empty() && below.empty()) {
       p.setPen(Qt::gray);
       p.drawText(rect(), Qt::AlignCenter, tr("「間取りを確かめる」で壁の線をここに描きます"));
       return;
@@ -124,6 +125,8 @@ class LayoutPicture : public QWidget {
       x0 = std::min(x0, pt[0].get<double>()), x1 = std::max(x1, pt[0].get<double>());
       y0 = std::min(y0, pt[1].get<double>()), y1 = std::max(y1, pt[1].get<double>());
     };
+    for (const auto& [a, b] : below)
+      for (const QPointF& pt : {a, b}) x0 = std::min(x0, pt.x()), x1 = std::max(x1, pt.x()), y0 = std::min(y0, pt.y()), y1 = std::max(y1, pt.y());
     if (planned) {
       for (const json& w : plan.at("walls"))
         for (const json& pt : w.at("points")) grow(pt);
@@ -142,6 +145,12 @@ class LayoutPicture : public QWidget {
       p.setPen(QColor(110, 110, 120));
       for (const PictureLine& l : gridX) p.drawText(QRectF(this->at(l.at, gridY.front().at) + QPointF(-20, 4), QSizeF(40, 18)), Qt::AlignCenter, l.name);
       for (const PictureLine& l : gridY) p.drawText(QRectF(this->at(gridX.front().at, l.at) + QPointF(-30, -9), QSizeF(26, 18)), Qt::AlignCenter, l.name);
+    }
+    if (!below.empty()) {
+      p.setPen(QPen(QColor(225, 170, 120), 3));
+      for (const auto& [a, b] : below) p.drawLine(this->at(a.x(), a.y()), this->at(b.x(), b.y()));
+      p.setPen(QColor(190, 120, 60));
+      p.drawText(QRectF(4, 2, width() - 8, 18), Qt::AlignRight | Qt::AlignVCenter, tr("うすい茶の線：下の階の壁"));
     }
     if (!planned) {
       p.setPen(Qt::black);
@@ -193,7 +202,9 @@ QString useOfRoomName(const QString& name) {
       {QStringLiteral("リビング"), QStringLiteral("居間")}, {QStringLiteral("台所"), QStringLiteral("台所")},
       {QStringLiteral("キッチン"), QStringLiteral("台所")}, {QStringLiteral("玄関"), QStringLiteral("玄関")},
       {QStringLiteral("廊下"), QStringLiteral("廊下")}, {QStringLiteral("納戸"), QStringLiteral("納戸")},
-      {QStringLiteral("収納"), QStringLiteral("収納")}, {QStringLiteral("押入"), QStringLiteral("収納")}};
+      {QStringLiteral("収納"), QStringLiteral("収納")}, {QStringLiteral("押入"), QStringLiteral("収納")},
+      // Lane blankwalk4: last, for 階段下収納 and 玄関ホール are said above.
+      {QStringLiteral("ホール"), QStringLiteral("廊下")}, {QStringLiteral("階段"), QStringLiteral("階段")}};
   for (const auto& [word, use] : words)
     if (name.contains(word)) return use;
   return {};
@@ -277,7 +288,7 @@ json cellValue(const QTableWidgetItem* item) {
 std::optional<json> layoutOpeningsFromWords(const QString& words, QString* error) {
   json out = json::array();
   static const QRegularExpression split(QStringLiteral("[、,;；，]"));
-  static const QRegularExpression one(QStringLiteral("^\\s*(?:(南|北|東|西)|(.+?)へ)\\s*(窓|戸なし|戸|引戸|掃出し|掃き出し|開口)?\\s*"
+  static const QRegularExpression one(QStringLiteral("^\\s*(?:(南|北|東|西)|(.+?)へ)\\s*(窓|玄関ドア|玄関戸|ドア|戸なし|戸|引戸|掃出し|掃き出し|開口)?\\s*"
                                                     "(?:(\\d+)(?:\\s*[x×X]\\s*(\\d+))?)?\\s*(?:[@＠]\\s*([^\\s@＠]+))?\\s*$"));
   for (const QString& part : words.split(split, Qt::SkipEmptyParts)) {
     if (part.trimmed().isEmpty()) continue;
@@ -293,7 +304,7 @@ std::optional<json> layoutOpeningsFromWords(const QString& words, QString* error
     else o["to"] = m.captured(2).trimmed().toStdString();
     const QString what = m.captured(3);
     if (what == QStringLiteral("窓")) o["kind"] = "window";
-    else if (what == QStringLiteral("戸")) o["kind"] = "door";
+    else if (what == QStringLiteral("戸") || what == QStringLiteral("玄関ドア") || what == QStringLiteral("玄関戸") || what == QStringLiteral("ドア")) o["kind"] = "door";  // lane blankwalk4: as they are said
     else if (what == QStringLiteral("引戸")) o["kind"] = "door", o["fitting"] = {{"type", "sliding_single"}};
     else if (what == QStringLiteral("開口") || what == QStringLiteral("戸なし")) o["kind"] = "door", o["no_fitting"] = true;
     else if (what.startsWith(QStringLiteral("掃"))) o["kind"] = "window", o["sill"] = 0, o["height"] = 1800, o["width"] = 1690;
@@ -357,6 +368,32 @@ void MainWindow::showLayoutStoreyDialog() {
   top->addWidget(level, 1);
   top->addWidget(new QLabel(tr("壁の高さ"), dialog));
   top->addWidget(height);
+  // Lane blankwalk4: a storey with no level over it has no height of its own to take: refused only once the whole table was
+  // written. It starts at the height the storey below has (2800 with none), which is seen and can be changed.
+  const auto startHeight = [this, level, height] {
+    const auto& levels = modeler_.levels();
+    const int at = level->currentIndex();
+    if (at < 0 || at >= static_cast<int>(levels.size())) return;
+    const double z = levels[static_cast<std::size_t>(at)].elevation;
+    double over = 1e300, below = 1e300;
+    for (const doc::FloorLevel& l : levels) {
+      if (l.elevation > z + 1.0) over = std::min(over, l.elevation - z);
+      if (l.elevation < z - 1.0 && doc::floorLevelStorey(l.name) != 0) below = std::min(below, z - l.elevation);
+    }
+    height->setValue(over < 1e300 ? 0 : below < 1e300 ? static_cast<int>(std::lround(below)) : 2800);
+  };
+  startHeight();
+  // Lane blankwalk4: the ceiling's height of every room of the table, given once (each room was selected for it in stage 4).
+  auto* ceiling = new QSpinBox(dialog);
+  ceiling->setObjectName(QStringLiteral("layoutStoreyCeiling"));
+  ceiling->setRange(0, 10000);
+  ceiling->setSingleStep(50);
+  ceiling->setSpecialValueText(tr("後で室ごとに"));
+  ceiling->setSuffix(tr(" mm"));
+  ceiling->setValue(2400);
+  ceiling->setToolTip(tr("この表の室に入れる天井の高さ（床から天井まで）。違う室は、後で室を選んで属性で直します"));
+  top->addWidget(new QLabel(tr("天井の高さ"), dialog));
+  top->addWidget(ceiling);
   layout->addLayout(top);
   auto* body = new QHBoxLayout;
   auto* table = new QTableWidget(0, 7, dialog);
@@ -423,6 +460,27 @@ void MainWindow::showLayoutStoreyDialog() {
   }
   for (auto* lines : {&picture->gridX, &picture->gridY})
     std::sort(lines->begin(), lines->end(), [](const PictureLine& a, const PictureLine& b) { return a.at < b.at; });
+  const auto lowerWalls = [this, level, picture] {
+    picture->below.clear();
+    const auto& levels = modeler_.levels();
+    const int at = level->currentIndex();
+    std::optional<double> z;
+    for (const doc::FloorLevel& l : levels)
+      if (at >= 0 && at < static_cast<int>(levels.size()) && doc::floorLevelStorey(l.name) != 0 && l.elevation < levels[static_cast<std::size_t>(at)].elevation - 1.0 && (!z || l.elevation > *z))
+        z = l.elevation;
+    if (z)
+      for (const doc::Object& o : modeler_.document().objects()) {
+        const auto line = doc::Modeler::wallReferenceLine(modeler_.document(), o);
+        if (line && std::abs(modeler_.document().worldBounds(o).CornerMin().Z() - *z) < 300.0)
+          picture->below.push_back({QPointF(line->first.X(), line->first.Y()), QPointF(line->second.X(), line->second.Y())});
+      }
+    picture->update();
+  };
+  lowerWalls();
+  connect(level, qOverload<int>(&QComboBox::currentIndexChanged), dialog, [startHeight, lowerWalls] {
+    startHeight();
+    lowerWalls();
+  });
   picture->rooms = [=] {
     std::vector<PictureRoom> out;
     const auto side = [&](int r, int c) -> std::optional<double> {
@@ -457,6 +515,10 @@ void MainWindow::showLayoutStoreyDialog() {
     table->setFocus();
     if (words(row, 0).isEmpty()) table->editItem(table->item(row, 0));
   };
+  connect(table, &QTableWidget::itemChanged, dialog, [=](QTableWidgetItem* item) {  // lane blankwalk4: a name pasted or set says its use too
+    if (item->column() == 0 && words(item->row(), 1).isEmpty())
+      if (const QString use = useOfRoomName(item->text().trimmed()); !use.isEmpty()) write(item->row(), 1, use);
+  });
   connect(table, &QTableWidget::itemChanged, picture, [picture] {
     picture->plan = json();  // the walls worked out were of the table before
     picture->update();
@@ -513,7 +575,7 @@ void MainWindow::showLayoutStoreyDialog() {
   });
 
   // The command from the table (nullopt: told why in the message).
-  const auto args = [this, table, level, height, others, message]() -> std::optional<json> {
+  const auto args = [this, table, level, height, ceiling, others, message]() -> std::optional<json> {
     json a = json::object();
     if (!level->currentData().toString().isEmpty()) a["level"] = level->currentData().toString().toStdString();
     else a["base"] = 0;
@@ -557,6 +619,7 @@ void MainWindow::showLayoutStoreyDialog() {
         return std::nullopt;
       }
       if (!openings->empty()) room["openings"] = *openings;
+      if (ceiling->value() > 0) room["finish"] = {{"ceiling_height", ceiling->value()}};
       rooms.push_back(std::move(room));
     }
     if (rooms.empty()) {

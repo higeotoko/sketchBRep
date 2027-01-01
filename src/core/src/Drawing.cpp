@@ -4462,7 +4462,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (fire.configured && !fire.issue.empty()) view.calculationNotes.push_back(fire.issue);
     if (!fire.conditions.source.empty()) {
       view.calculationNotes.push_back("延焼ラインの基準線資料　" + fire.conditions.source);
-      view.calculationNotes.push_back("延焼ラインは登録した基準線からの範囲。例外と防火設備は別途照合。");
+      // Lane permitread3: 「例外と防火設備は別途照合」 named no paper to look at; the 配置図 is to show the 空地・水面・耐火構造の壁 that
+      // 法第2条第6号's proviso takes out (規則第1条の3 表一（い）): none is taken out here, and it says so.
+      view.calculationNotes.push_back("延焼ラインは登録した基準線からの範囲。" +
+                                      std::string(sitePlan ? "防火上有効な公園・広場・川その他の空地・水面、耐火構造の壁、建物の角度による除外（法2条6号ただし書）は使っていない。" : "") +
+                                      "外壁・軒裏の構造と防火設備は「外壁・軒裏・開口部の延焼確認」の表。");
     }
     if (sitePlan) detail::gatherSiteSources(view.calculationNotes);  // lane refcompare1
     int threshold = 0;
@@ -5702,6 +5706,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (const std::string rest = doc::article56RestNote(document); !rest.empty()) view.calculationNotes.push_back(rest);  // lane permitread2
       detail::addDistrictSectionNotes(spec, view);  // lane district2
     }
+    if (!spec.heightEnvelopeNote.empty()) view.calculationNotes.push_back(spec.heightEnvelopeNote);  // lane blankwalk4
     // docs/303: the ground line (GL): the level named GL (or the study's GL), across the building and a
     // little past it, extra thick, with the ground symbol (short thin slanted strokes) under it, as the
     // submitted elevations and sections draw the ground. Not drawn without a GL: no ground is guessed.
@@ -6021,6 +6026,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             }
           }
         }
+        detail::addZoneBorderOnSection(document, spec, v, proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), std::max(top, *gl) + 7.0 * sp)).Y(), view);  // lane permitread3
         const std::vector<bool> fencesNamed = spec.withoutSite ? std::vector<bool>{} : detail::addElevationSiteMarks(document, spec, *gl, left, rightmost, view, u0, u1);  // lane sitedraw
         detail::addDistrictElevationMarks(document, spec, view, fencesNamed);  // lane district2
         // Lane tablefix 2: the ground as measured round the building (GroundProfile.cpp), else the GL's level line.

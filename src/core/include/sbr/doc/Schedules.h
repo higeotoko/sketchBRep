@@ -869,6 +869,17 @@ struct AreaTable {
 // Enforcement Order art. 2 (1) ii-iv as read on e-Gov (version in force 2026-11-01) — docs/141 for
 // what is and is not looked at.
 AreaTable areaTable(const Document& document);
+// Lane blankwalk4: what the walls standing at `elevation` enclose, all rooms but the 吹抜け in one (several where they are
+// apart): the outline a storey's floor has, on the wall lines. Counter-clockwise, at that height.
+std::vector<std::vector<gp_Pnt>> storeyFloorOutlines(const Document& document, double elevation);
+// Lane blankwalk4: how much of a storey's rooms has neither a roof, nor an upper storey, nor a balcony or floor over it.
+struct RooflessPart {
+  std::string level;
+  double elevation = 0.0;
+  double area = 0.0;               // mm2, to the 150 mm of the points looked at
+  std::vector<std::string> rooms;  // those whose marker is there
+};
+std::vector<RooflessPart> rooflessParts(const Document& document);
 Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, double scale = 100.0);
 
 // What a room's tag says on screen and on drawings: its name and its area within the wall

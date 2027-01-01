@@ -7,6 +7,7 @@ add_executable(sbr_core_tests
   test_jointsheet1.cpp  # docs/lanes/jointsheet1.md
   test_entrancefit1.cpp  # docs/lanes/entrancefit1.md
   test_permitread2.cpp  # lane permitread2 (docs/lanes/permitread2.md)
+  test_permitread3.cpp  # lane permitread3 (docs/lanes/permitread3.md)
   test_guispeed1.cpp  # lane guispeed1 (docs/lanes/guispeed1.md)
   test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
   test_examplefix1.cpp  # lane examplefix1 (docs/lanes/examplefix1.md)
@@ -146,6 +147,7 @@ add_executable(sbr_core_tests
   test_mcpaudit2.cpp  # docs/lanes/mcpaudit2.md (the screen and MCP side by side)
   test_mcpgap1.cpp  # docs/lanes/mcpgap1.md (an ok that changed nothing; the rest of what only the screen gave)
   test_wallsfirst2.cpp  # docs/lanes/wallsfirst2.md (from walls alone to a frame that stands)
+  test_wallsfirst3.cpp  # docs/lanes/wallsfirst3.md (overhang, lean-to, a window under the corner)
   test_shapes3.cpp  # docs/lanes/shapes3.md (six houses of shapes no example has)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
@@ -414,12 +416,15 @@ add_executable(sbr_core_tests
   test_codereview18.cpp  # docs/lanes/codereview18.md
   test_worksafe1.cpp  # docs/lanes/worksafe1.md
   test_codereview19.cpp  # docs/lanes/codereview19.md
+  test_codereview20.cpp  # docs/lanes/codereview20.md
   test_decided1.cpp  # docs/lanes/decided1.md
   test_wronganswer1.cpp  # docs/lanes/wronganswer1.md
   test_twozones1.cpp  # docs/lanes/twozones1.md
+  test_blankwalk4.cpp  # docs/lanes/blankwalk4.md
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_outerface2.cpp  # docs/lanes/outerface2.md
   test_outerdefault1.cpp  # docs/lanes/outerdefault1.md
+  test_subfloor1.cpp  # docs/lanes/subfloor1.md
   test_worklist1.cpp  # docs/lanes/worklist1.md
   test_detailrest3.cpp  # docs/lanes/detailrest3.md
   test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md
@@ -983,6 +988,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_blankwalk2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_blankwalk2 COMMAND sbr_blankwalk2_gui_tests)
   set_tests_properties(gui_blankwalk2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_blankwalk4_gui_tests test_blankwalk4_gui.cpp)  # docs/lanes/blankwalk4.md
+  set_target_properties(sbr_blankwalk4_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_blankwalk4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_blankwalk4 COMMAND sbr_blankwalk4_gui_tests)
+  set_tests_properties(gui_blankwalk4 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uifix3_gui_tests test_uifix3_gui.cpp)  # docs/lanes/uifix3.md
   set_target_properties(sbr_uifix3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uifix3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

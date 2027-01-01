@@ -8,4 +8,6 @@ namespace sbr::construction {
 // the support-path check. Unimplemented checks are listed as unassessed, never
 // as passing. Nothing here changes the model or gates an edit.
 Result<std::string> structuralDiagnostics(const doc::Document& document, const std::string& options = "{}");
+// Lane wallsfirst3: the upper storey's columns with a column straight under them (柱の直下率): a figure, never a pass.
+std::string columnStacking(const doc::Document& document);
 }  // namespace sbr::construction

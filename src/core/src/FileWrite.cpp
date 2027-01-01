@@ -67,7 +67,21 @@ NewFile::NewFile(const std::string& path) : path_(path), target_(fs::u8path(path
   const auto kind = fs::status(target_, ec).type();
   direct_ = kind == fs::file_type::character || kind == fs::file_type::fifo;
   temp_ = target_;
-  if (!direct_) temp_ += freshSuffix();
+  if (direct_) return;
+  const std::string suffix = freshSuffix();
+  temp_ += suffix;
+#ifdef _WIN32
+  // Lane codereview20: a file whose own path is within Windows' 260, opened as any other: the name of the new one beside it is
+  // longer and went over it, and the file could never be saved (「フォルダがありません」). Both by their long form.
+  if (const fs::path whole = fs::absolute(temp_, ec).lexically_normal().make_preferred(); !ec && whole.native().size() >= 260) {
+    const std::wstring& full = whole.native();
+    if (full.rfind(L"\\\\?\\", 0) != 0) {
+      const std::wstring longForm = full.rfind(L"\\\\", 0) == 0 ? L"\\\\?\\UNC\\" + full.substr(2) : L"\\\\?\\" + full;
+      temp_ = fs::path(longForm);
+      target_ = fs::path(longForm.substr(0, longForm.size() - suffix.size()));
+    }
+  }
+#endif
 }
 
 NewFile::~NewFile() {
@@ -80,6 +94,13 @@ Status NewFile::ready() const {
   const fs::path folder = target_.has_parent_path() ? target_.parent_path() : fs::path(".");
   if (!fs::is_directory(folder, ec))
     return Status::failure("「" + path_ + "」に書けません：" + fileTrouble(std::make_error_code(std::errc::no_such_file_or_directory)));
+  if (temp_.filename().native().size() > 255)  // one name's own limit, with what the new file's name adds
+    return Status::failure("「" + path_ + "」に書けません：" + fileTrouble(std::make_error_code(std::errc::filename_too_long)));
+#ifdef _WIN32
+  // (the file itself over the 260: it could be written by its long form, and not opened again)
+  if (const std::wstring& full = target_.native(); full.rfind(L"\\\\?\\", 0) == 0 && full.size() >= 264)
+    return Status::failure("「" + path_ + "」に書けません：" + fileTrouble(std::make_error_code(std::errc::filename_too_long)));
+#endif
   const auto there = fs::status(target_, ec);
   if (there.type() == fs::file_type::directory) return Status::failure("「" + path_ + "」に書けません：同じ名前のフォルダがあります");
   if (there.type() == fs::file_type::regular && (there.permissions() & fs::perms::owner_write) == fs::perms::none)

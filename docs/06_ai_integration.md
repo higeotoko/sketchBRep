@@ -349,6 +349,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 納まらない所を直す（[docs/lanes/sitefix1b.md](lanes/sitefix1b.md)）：`site_fit_fixes {fit?}` は、工程 3 の「納まらない所」を 1 つずつ、写しで試した直す案（または案が無い理由）と一緒に返す（モデルは変えない）。`apply_site_fit_fix {fit, preview?}` で 1 つ入れる（1 回の Undo）。案が無い物は人が決める。画面は工程 3 の行の「直す...」。
 
+床下地合板の端の受け（[subfloor1](lanes/subfloor1.md)）：`support_floor_edges {frame?, edge_joists?: "beside_wall"|"on_line", preview?}` か `generate_frame` の `inputs.edge_joists`。`beside_wall`（新しく作る架構の初めの値）は、1 階の根太床で根太と平行な壁ぎわの根太を土台の室内側の面に寄せ（際根太。室内の壁は両側）、下げた床の合板の端には梁・大引の間に受け材を入れる。値の無い前の架構は、作り直しても `on_line`（壁の芯）のまま。結果の `edge_joists {edge_joists, beside_walls, ledgers}`。受けの無い端は `site_fit_fixes` の `floor_edge_loose`（`apply_site_fit_fix` で直せる）。
+
 `propose_structure_fixes {max_per_ng?, max_trials?, kinds?}` は、構造の NG（壁量 LAT-01・四分割法 LAT-02・check_frame の点の NG）ごとに、直し案（描いた壁の空いた区間に耐力壁、1 枚で足りない時は組、交点に架構の柱）を写しで試して、効果（壁量の前後・NG の前後・端の柱の接合方法）と一緒に返す（何も変えない。lane fix1）。`apply_structure_fixes {ids, preview?}` は選んだ案を 1 つの元に戻すで入れる（全部か無し。案の後にモデルが変わったら断る）。`add_frame_column {at, storey, preview?, expected_revision?}` は交点に架構の柱を 1 本（新しい NG が出る・下に受けが無い時は断る）。太くする案は出さない。画面は 木造 › 直し案（構造の NG）...（チェック → 効果を確かめる → 青いプレビュー →「適用」）。[詳細](lanes/fix1.md)
 
 `divide_room {points, base?, name?, at?}`：壁の無い所で室を線で分ける（レーン refbuild2）。面積・仕上は室ごと、採光・換気・排煙・内装制限は一つの室として照らす。線を消すと戻る。`list_rooms` の `lines`・`one_space_with`。
@@ -494,6 +496,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - `set_load_inputs {suggested: true, parts?}`：壁・天井・屋根の層に合う荷重の行を入れ、`filled` と、人が選ぶ `left` を返す。
 - `set_wall_calculation {from_model: true, inputs}`：階・範囲・見付面積・高さ・柱の小径の Wd をモデルから。人に聞く物は `from_model.to_give`、細い柱は `from_model.columns_too_thin`。
 - `layout_bearing_walls {outer?, inner?, complete_when_enough?, preview, expected_revision}`：壁量と四分割法が足りる耐力壁の配置。足りない時は `status: short` と理由。入れた後の `next` は基礎を作り直す命令。
+- 壁だけの家（[wallsfirst3](lanes/wallsfirst3.md)）：`split_wall {wall, at}` 壁を点で分ける（開口は入っている側へ。開口の中では断り、ずらす寸法を言う）。`fit_walls_to_roof {roof, split: true}` 下屋の下に途中から入る壁を分けて合わせる（書かない時は答えの `left` に残した壁）。`list_rooms` の `without_room` 壁で囲まれてまだ室の無い所。`layout_storey {rooms: [{name, at}]}` 四角を書かず中の点だけで室にする。`column_stacking {}` 柱の直下率（参考の値。合格・不合格は言わない）。
 - `fit_devices {ids?, alarms?, preview, expected_revision}`：換気の穴を柱・間柱・筋かい・窓からずらし、足りない住宅用火災警報器を足す案。段・ます・竪樋に重なる外の機器を壁に沿ってずらし、壁・柱・梁に近いダウンライトを室の中でずらす案も出す（近さと機器の大きさはこの図の目安）。こんろと一緒の換気扇は `left` に残す。
 - `apply_daylight_factors {ventilation: true}`：窓の開き方から換気に有効な面積も入れる。決められない窓は `left`。
 - `check_drawing_set` の `form_fields_to_give`：申請書の未入力の欄を、`set_project_outline` のキーで返す。

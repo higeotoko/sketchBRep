@@ -2900,6 +2900,7 @@ struct Plan {
       // The boards, cell by cell, up to the faces of the beams round the room ("layers": on them).
       if (f.method != "layers" || !joistless) {
         const double in = f.method == "layers" ? section("joist").width / 2 : half;
+        std::vector<BoardSide> sides;  // lane subfloor1: between the lowered beams the boards ended at the rim's face
         for (const Rect& r : areas)
           for (int i = r.x0; i < r.x1; ++i)
             for (int j = r.y0; j < r.y1; ++j) {
@@ -2913,7 +2914,13 @@ struct Plan {
               s.depth = ply;
               member("floor_sheathing", "floor/low2/ply/" + std::to_string(i) + "/" + std::to_string(j), gp_Pnt((a + b) / 2, c, sheetTop),
                      gp_Pnt((a + b) / 2, d, sheetTop), ref, ref, stage, 1, s);
+              if (f.method != "beams") continue;
+              if (!upperLowCell(f.room, i - 1, j)) sides.push_back({false, a, c, d, 1});
+              if (!upperLowCell(f.room, i + 1, j)) sides.push_back({false, b, c, d, -1});
+              if (!upperLowCell(f.room, i, j - 1)) sides.push_back({true, c, a, b, 1});
+              if (!upperLowCell(f.room, i, j + 1)) sides.push_back({true, d, a, b, -1});
             }
+        edgeLedgers(sides, sheetTop - ply, prefix, ref, stage);
       }
       for (std::size_t n = edges; n < pieces.size(); ++n) {
         pieces[n].attributes["low_floor"] = "true";
@@ -3109,6 +3116,7 @@ struct Plan {
           member("floor_sheathing", key + "/ply/" + std::to_string(i) + "/" + std::to_string(j), gp_Pnt((a + b) / 2, c, boardTop),
                  gp_Pnt((a + b) / 2, d, boardTop), ref, ref, stage, 1, s);
         }
+      edgeLedgers({{true, y0, x0, x1, 1}, {true, y1, x0, x1, -1}, {false, x0, y0, y1, 1}, {false, x1, y0, y1, -1}}, girderTop, key, ref, stage);  // lane subfloor1
       own(first);
       json note = {{"room", f.room}, {"x", {r.x0, r.x1}}, {"y", {r.y0, r.y1}}, {"drop", f.drop}, {"girders", girders}, {"posts", posts},
                    {"girder_bottom_z", bottom}, {"under_girder_mm", f.support ? json(std::round(bottom - *f.support)) : json()}};
@@ -3713,7 +3721,102 @@ struct Plan {
     out["floor_braces"] = floorBraceNotes;  // lane ownerans1: the floors' 火打梁 (none on a 剛床)
     return out;
   }
+  // Lane subfloor1 (docs/lanes/subfloor1.md): inputs.edge_joists. "beside_wall": the floor's boards have a 際根太 under each edge that
+  // runs along the joists at a wall, and a 受け材 under a lowered floor's edges between its beams. "on_line": the joist on the wall's
+  // grid line, as before (the boards' edge, at the 土台's face, lies on nothing).
+  int edgeJoistCount = 0, edgeLedgerCount = 0;
+  std::string edgeJoistsHow() const {
+    return inputs.contains("edge_joists") && inputs.at("edge_joists").is_string() ? inputs.at("edge_joists").get<std::string>() : std::string(construction::kEdgeJoistsDefault);
+  }
+  bool joistsBesideWalls() const { return edgeJoistsHow() == "beside_wall"; }
+  // The 際根太 of the strip of bays i, rows first to last: each from a 大引 or a 土台 across it to one.
+  template <class Edge>
+  void edgeJoists(const std::string& key, int i, int first, int last, const std::vector<double>& ps, double top, const std::string& ref, const std::string& stage,
+                  const std::vector<int>& girderLines, const Edge& boardEdge) {
+    const double w = section("joist").width;
+    const auto held = [&](int j) {
+      return std::find(girderLines.begin(), girderLines.end(), j) != girderLines.end() || boardEdge(j, i, true) > 0;
+    };
+    for (int side = 0; side < 2; ++side) {
+      const int line = i + side;
+      std::vector<std::array<double, 3>> runs;  // rows a to b, how far in
+      for (int a = first; a < last;) {
+        const double in = boardEdge(line, a, false);
+        int b = a + 1;
+        while (b < last && std::abs(boardEdge(line, b, false) - in) < 0.01) ++b;
+        if (in > 0) {
+          int from = a, to = b;
+          while (from > first && !held(from) && boardEdge(line, from - 1, false) <= 0) --from;
+          while (to < last && !held(to) && boardEdge(line, to, false) <= 0) ++to;
+          if (!runs.empty() && std::abs(runs.back()[2] - in) < 0.01 && runs.back()[1] > from) runs.back()[1] = to;
+          else runs.push_back({double(from), double(to), in});
+        }
+        a = b;
+      }
+      for (const auto& r : runs) {
+        const double mid = side ? x(line) - r[2] - w / 2 : x(line) + r[2] + w / 2;
+        // A joist of the layout is there already (close ones): it holds the edge.
+        if (std::any_of(ps.begin() + 1, ps.end() - 1, [&](double p) { return std::abs(p - mid) < w - 0.01; })) continue;
+        // One from wall to wall: right beside the corner's 柱, where a wall across has the foot of its 筋かい (例題G), it ends on that 土台.
+        for (int c = int(r[0]); c < int(r[1]);) {
+          int d = c + 1;
+          while (d < int(r[1]) && boardEdge(d, i, true) <= 0) ++d;
+          const std::size_t made = pieces.size();
+          member("joist", key + "/wall/" + std::to_string(side) + "/" + std::to_string(c), gp_Pnt(mid, y(c), top), gp_Pnt(mid, y(d), top), ref, ref, stage);
+          pieces[made].attributes["joist_at"] = "wall_edge";
+          ++edgeJoistCount;
+          c = d;
+        }
+      }
+    }
+  }
+  // A 受け材 under each part of the boards' edges (along X: at y `at`, from lo to hi; `in`: the way into the floor) that no timber holds by
+  // the 20 mm of 公共建築木造工事標準仕様書 5.8.7: from one beam to the next, level with them.
+  struct BoardSide {
+    bool alongX;
+    double at, lo, hi;
+    int in;
+  };
+  void edgeLedgers(const std::vector<BoardSide>& sides, double z, const std::string& prefix, const std::string& ref, const std::string& stage) {
+    if (!joistsBesideWalls()) return;
+    static const std::set<std::string> bearers = {"sill", "floor_girder", "joist", "floor_beam", "rim_beam"};
+    const auto ledger = construction::section("TIMBER-45x60", patch);
+    int n = 0;
+    for (const BoardSide& s : sides) {
+      std::vector<std::pair<double, double>> taken;
+      for (const auto& p : pieces) {
+        if (!p.hardware.empty() || !bearers.count(p.role) || std::abs(p.from.Z() - p.to.Z()) > 1e-6 || std::abs(p.from.Z() - z) > 1) continue;
+        const bool alongX = std::abs(p.from.Y() - p.to.Y()) < 0.5;
+        const double half = p.section.width / 2, xs = alongX ? 0 : half, ys = alongX ? half : 0;
+        const double box[] = {std::min(p.from.X(), p.to.X()) - xs + p.shiftX, std::max(p.from.X(), p.to.X()) + xs + p.shiftX,
+                              std::min(p.from.Y(), p.to.Y()) - ys + p.shiftY, std::max(p.from.Y(), p.to.Y()) + ys + p.shiftY};
+        const double a = s.alongX ? box[2] : box[0], b = s.alongX ? box[3] : box[1];
+        if (s.in > 0 ? a > s.at + 1 || b < s.at + 20 : b < s.at - 1 || a > s.at - 20) {
+          // not under the edge; one right beside it takes the ledger's place all the same
+          if (std::max(a, std::min(s.at, s.at + s.in * ledger.width)) >= std::min(b, std::max(s.at, s.at + s.in * ledger.width)) - 1) continue;
+        }
+        taken.push_back({s.alongX ? box[0] : box[2], s.alongX ? box[1] : box[3]});
+      }
+      std::sort(taken.begin(), taken.end());
+      taken.push_back({s.hi, s.hi});
+      double from = s.lo;
+      for (const auto& [a, b] : taken) {
+        const double to = std::min(a, s.hi);
+        if (to - from > 60) {
+          const double mid = s.at + s.in * ledger.width / 2;
+          const std::size_t made = pieces.size();
+          member("joist", prefix + "/edge_ledger/" + std::to_string(n++), s.alongX ? gp_Pnt(from, mid, z) : gp_Pnt(mid, from, z), s.alongX ? gp_Pnt(to, mid, z) : gp_Pnt(mid, to, z), ref, ref, stage, 1, ledger);
+          pieces[made].attributes["low_floor_part"] = "edge_ledger";
+          ++edgeLedgerCount;
+        }
+        from = std::max(from, b);
+      }
+    }
+  }
   void floors() {
+    const std::string edges = edgeJoistsHow();
+    need(!inputs.contains("edge_joists") || inputs.at("edge_joists").is_null() || (inputs.at("edge_joists").is_string() && (edges == "on_line" || edges == "beside_wall")),
+         "edge_joists must be on_line or beside_wall");
     interiorSills();
     const double ply = sheathingThickness();
     for (int floor = 1; floor <= storeys; ++floor) {
@@ -3933,6 +4036,14 @@ struct Plan {
               for (int j = j0; j < j1; ++j) sheeted.emplace(i, j);
           }
       }
+      // How far from grid line `line` the boards on the joists stop in its bay k (along X or along Y): at a 土台's face (lane ownerans1:
+      // 壁勝ち), 0 where there is none.
+      const auto boardEdge = [&](int line, int k, bool alongX) {
+        if (floor != 1) return 0.0;
+        const int n = alongX ? full.bayX(k, line) : full.bayY(line, k);
+        const bool on = n == 1 || innerSills.count(alongX ? std::array<int, 4>{k, line, k + 1, line} : std::array<int, 4>{line, k, line, k + 1}) > 0;
+        return on ? section("sill").width / 2 + outlineInset("sill", {&full}, alongX, line, k) : 0.0;
+      };
       // Plan every grid cell once. Boundaries get bearing members; mixed
       // systems keep their own depth, with the resulting step recorded.
       for (int i = area.x0; i < area.x1; ++i)
@@ -3961,15 +4072,7 @@ struct Plan {
             // board stacked by default now): on a joist floor the board is laid between the walls (壁勝ち: 根太工法の
             // 下地合板は柱・間柱の際で切る), so a side on a sill's line (the outline, an interior sill) stops at the
             // sill's face (half its width in from the line): the studs on the wall no longer run through it.
-            const double half = floor == 1 ? section("sill").width / 2 : 0;
-            const auto onSill = [&](int a0, int b0, int a1, int b1, bool alongX) {
-              if (floor != 1) return false;
-              const int n = alongX ? full.bayX(a0, b0) : full.bayY(a0, b0);
-              return n == 1 || innerSills.count({a0, b0, a1, b1}) > 0;
-            };
-            const auto outline = [&](bool alongX, int line, int k) { return half + outlineInset("sill", {&full}, alongX, line, k); };
-            const double left = onSill(i, j, i, j + 1, false) ? outline(false, i, j) : 0, right = onSill(i + 1, j, i + 1, j + 1, false) ? outline(false, i + 1, j) : 0;
-            const double front = onSill(i, j, i + 1, j, true) ? outline(true, j, i) : 0, back = onSill(i, j + 1, i + 1, j + 1, true) ? outline(true, j + 1, i) : 0;
+            const double left = boardEdge(i, j, false), right = boardEdge(i + 1, j, false), front = boardEdge(j, i, true), back = boardEdge(j + 1, i, true);
             geom::Section s;
             s.width = x(i + 1) - x(i) - left - right;
             s.depth = board;
@@ -4000,15 +4103,30 @@ struct Plan {
           const std::string key =
               "floor/" + std::to_string(floor) + "/joists/" + std::to_string(i) + "/" + std::to_string(first);
           const double joistTop = height(ref) - finish - board;  // under the board, if any
-          for (std::size_t k = 0; k + 1 < ps.size(); ++k)
+          // Lane subfloor1: where the boards end at a 土台's face, no joist on its line (between the 柱 and 間柱, under no board) but a
+          // 際根太 beside it under their edge.
+          const bool beside = floor == 1 && board > 0 && joistsBesideWalls();
+          for (std::size_t k = 0; k + 1 < ps.size(); ++k) {
+            if (k == 0 && beside) {
+              for (int a = first; a < last;) {
+                if (boardEdge(i, a, false) > 0) { ++a; continue; }
+                int b = a;
+                while (b < last && boardEdge(i, b, false) <= 0) ++b;
+                member("joist", key + "/0" + (a == first && b == last ? std::string() : "/" + std::to_string(a)), gp_Pnt(ps[0], y(a), joistTop), gp_Pnt(ps[0], y(b), joistTop), ref, ref, stage);
+                a = b;
+              }
+              continue;
+            }
             member("joist", key + "/" + std::to_string(k), gp_Pnt(ps[k], y(first), joistTop),
                    gp_Pnt(ps[k], y(last), joistTop), ref, ref, stage);
+          }
+          if (beside) edgeJoists(key, i, first, last, ps, joistTop, ref, stage, floorLines, boardEdge);
           // The last joist on the outline: at the box's end, or (lane lshape) where the bay beyond is outside an
           // L, over the part of the run that has it ("/end" for the whole run, as before; "/end/<j>" for a part).
           for (int a = first; a < last;) {
-            if (area.cell(i + 1, a)) { ++a; continue; }
+            if (area.cell(i + 1, a) || (beside && boardEdge(i + 1, a, false) > 0)) { ++a; continue; }
             int b = a;
-            while (b < last && !area.cell(i + 1, b)) ++b;
+            while (b < last && !area.cell(i + 1, b) && !(beside && boardEdge(i + 1, b, false) > 0)) ++b;
             member("joist", key + "/end" + (a == first && b == last ? std::string() : "/" + std::to_string(a)),
                    gp_Pnt(x(i + 1), y(a), joistTop), gp_Pnt(x(i + 1), y(b), joistTop), ref, ref, stage);
             a = b;
@@ -8502,11 +8620,6 @@ struct Plan {
     if (!alongX && !alongY) return false;
     const std::string role = m.role == "roof_beam" ? "eave_beam" : "floor_beam";
     const double depth = section(role).depth, bottom = top - depth;
-    for (const auto* list : {&openings, &otherOpenings})
-    for (const auto& other : *list)  // the openings under it on its line stay below it
-      if (other.storey == storey && std::abs((other.center.X() - p.X()) * o->along.Y() - (other.center.Y() - p.Y()) * o->along.X()) <= 1 &&
-          other.top + section("lintel").depth > bottom + 1e-6)
-        return false;
     std::array<std::pair<int, int>, 2> ends;
     std::array<std::optional<double>, 2> bases;
     std::array<bool, 2> standing{false, false};  // lane framegen: a column there already reaching the 受け梁's top
@@ -8559,6 +8672,17 @@ struct Plan {
     }
     const auto [a, b] = ends;
     if (at(a.first, a.second, 0).Distance(at(b.first, b.second, 0)) > stock + 1e-6) return false;
+    // The openings under it stay below it. Lane wallsfirst3: those between its ends, not every one on its line (a tall front
+    // door at the other end of the wall kept a window from its 受け梁).
+    const auto alongLine = [&](const gp_Pnt& q) { return (q.X() - p.X()) * o->along.X() + (q.Y() - p.Y()) * o->along.Y(); };
+    const double lowEnd = std::min(alongLine(at(a.first, a.second, 0)), alongLine(at(b.first, b.second, 0)));
+    const double highEnd = std::max(alongLine(at(a.first, a.second, 0)), alongLine(at(b.first, b.second, 0)));
+    for (const auto* list : {&openings, &otherOpenings})
+      for (const auto& other : *list)
+        if (other.storey == storey && std::abs((other.center.X() - p.X()) * o->along.Y() - (other.center.Y() - p.Y()) * o->along.X()) <= 1 &&
+            alongLine(other.center) + other.width / 2 > lowEnd && alongLine(other.center) - other.width / 2 < highEnd &&
+            other.top + section("lintel").depth > bottom + 1e-6)
+          return false;
     const std::string key = spanKey("support/" + std::to_string(storey), a.first, a.second, b.first, b.second);
     if (keys.count(key)) return false;
     const std::string ref = levelKey(m.startLevel), stage = role == "floor_beam" ? "2階床組" : "小屋組";
@@ -8673,7 +8797,9 @@ struct Plan {
     }
   }
   // Does a 受け梁 whose key was not in `before` run through a brace? (Then it is not the place for one: told instead.)
-  bool supportMeetsBrace(const std::set<std::string>& before) const {
+  // `ends` (lane wallsfirst3): also within half its width of its ends, where it frames into a column: a brace of the next bay comes
+  // to the other side of that column there, and is not in its way.
+  bool supportMeetsBrace(const std::set<std::string>& before, bool ends = true) const {
     for (const Piece& s : pieces) {
       if (!s.hardware.empty() || s.role != "floor_beam" || !s.attributes.count("beam_support") || before.count(s.key)) continue;
       const double dx = s.to.X() - s.from.X(), dy = s.to.Y() - s.from.Y(), length = std::hypot(dx, dy), half = s.section.width / 2;
@@ -8683,7 +8809,8 @@ struct Plan {
         for (int k = 0; k <= 100; ++k) {
           const gp_Pnt p(b.from.XYZ() + (b.to.XYZ() - b.from.XYZ()) * (k / 100.0));
           const double wx = p.X() - s.from.X(), wy = p.Y() - s.from.Y(), along = (wx * dx + wy * dy) / length;
-          if (along > -half && along < length + half && std::abs(cross2(dx, dy, wx, wy)) / length < half && p.Z() > s.from.Z() - s.section.depth + 1 &&
+          const double past = ends ? half : -half;
+          if (along > -past && along < length + past && std::abs(cross2(dx, dy, wx, wy)) / length < half && p.Z() > s.from.Z() - s.section.depth + 1 &&
               p.Z() < s.from.Z() - 1)
             return true;
         }
@@ -8722,12 +8849,50 @@ struct Plan {
             }
       }
   }
+  // Lane wallsfirst3: a 跳ね出し梁 turns on the first storey's wall it runs out over. Where that is a door or a window and the
+  // column there is left out, nothing held it: it hung from the next wall inside, metres back (4,095 mm for 455 mm out). A
+  // 受け梁 over the opening under it, as for a long beam over a door; where none fits, told.
+  void holdCantilevers() {
+    std::vector<Piece> out;
+    for (const Piece& p : pieces)
+      if (const auto o = p.attributes.find("overhang"); p.hardware.empty() && o != p.attributes.end() && o->second == "cantilever" && std::abs(p.from.Z() - p.to.Z()) < 1e-6)
+        out.push_back(p);
+    std::string open;
+    for (const Piece& m : out) {
+      const gp_Vec axis(m.from, m.to);
+      const double length = axis.Magnitude();
+      std::vector<std::pair<double, std::pair<int, int>>> inside;  // its grid points over the first storey
+      for (int i = 0; i <= nx; ++i)
+        for (int j = 0; j <= ny; ++j) {
+          if (!full.contains(i, j)) continue;
+          const gp_Vec to(m.from, at(i, j, m.from.Z()));
+          const double t = to.Dot(axis) / length;
+          if (t > -1 && t < length + 1 && to.Crossed(axis).Magnitude() / length < 1) inside.push_back({t, {i, j}});
+        }
+      if (inside.empty()) continue;
+      const auto [first, last] = std::minmax_element(inside.begin(), inside.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+      for (const auto& turn : {*first, *last}) {
+        if (turn.first < 1 || turn.first > length - 1) continue;  // it does not run out at this end
+        const auto [i, j] = turn.second;
+        if (heldBelow(m, at(i, j, 0))) continue;
+        const auto was = pieces;
+        const auto wasKeys = keys;
+        const auto wasNotes = supportNotes;
+        if (beamSupport(m, i, j) && !supportMeetsBrace(wasKeys, false)) continue;
+        pieces = was, keys = wasKeys, supportNotes = wasNotes;
+        open += (open.empty() ? "" : "・") + pointName(i, j);
+      }
+    }
+    if (!open.empty())
+      warnings.push_back("要確認：跳ね出し梁が 1 階の外壁の上（" + open + "）で受けられていません（開口の上で、柱も受け梁も入りません）。1 階の開口をずらすか、上端を下げて受け梁の入る高さを取ります。");
+  }
   void beamSupports() {
     const std::string mode = inputs.value("beam_supports", std::string("auto"));
     need(mode == "auto" || mode == "none", "beam_supports must be auto or none");
     if (!lowCuts.empty()) holdCutEnds(mode == "auto");  // lane upperfloor1
     if (mode == "none") return;
     if (!lowCuts.empty()) holdLowEnds();  // lane lowerfix1
+    holdCantilevers();
     const double offset = jointOffset();
     std::vector<std::size_t> members;
     for (std::size_t n = 0; n < pieces.size(); ++n) {
@@ -9000,12 +9165,24 @@ struct Plan {
         if (a.offset + half <= lo + 1) a0 = std::max(a0, a.offset);
         if (a.offset - half >= hi - 1) b0 = std::min(b0, a.offset);
       }
+      // Lane wallsfirst3 (F10): a corner column of the second storey (通し柱, 令43条5項) in the opening: the pair of lines
+      // either side of it is no place for the opening (it was taken for "aligned", the corner's column in the window).
+      const int lineAt = static_cast<int>(line - across.begin());
+      const auto cornerBetween = [&](double from, double to) -> std::optional<std::size_t> {
+        if (storeys != 2) return std::nullopt;
+        for (std::size_t m = 0; m < axes.size(); ++m)
+          if (axes[m].offset > from + 1 && axes[m].offset < to - 1 &&
+              (alongX ? upperCorner(static_cast<int>(m), lineAt) : upperCorner(lineAt, static_cast<int>(m))))
+            return m;
+        return std::nullopt;
+      };
+      const auto corner = cornerBetween(lo - half, hi + half);
       double tightest = 1e300;
       for (std::size_t i = 0; i < axes.size(); ++i)
         for (std::size_t k = i + 1; k < axes.size(); ++k)
           if (axes[k].offset - axes[i].offset - 2 * half >= o.inner - 1)
             tightest = std::min(tightest, axes[k].offset - axes[i].offset);
-      if (tightest > 1e299 || b0 - a0 <= tightest + 1) continue;  // fits nowhere, or already aligned
+      if (tightest > 1e299 || (b0 - a0 <= tightest + 1 && !corner)) continue;  // fits nowhere, or already aligned
       std::optional<std::pair<std::size_t, std::size_t>> best;
       double shift = 0;
       if (!walls.count(o.storey))
@@ -9014,7 +9191,7 @@ struct Plan {
       for (std::size_t i = 0; i < axes.size(); ++i)
         for (std::size_t k = i + 1; k < axes.size(); ++k) {
           const double span = axes[k].offset - axes[i].offset;
-          if (span - 2 * half < o.inner - 1 || span > tightest + 1) continue;
+          if (span - 2 * half < o.inner - 1 || span > tightest + 1 || cornerBetween(axes[i].offset, axes[k].offset)) continue;
           const double d = (axes[i].offset + axes[k].offset) / 2 - s;
           if (lo + d < from + half - 1 || hi + d > to - half + 1) continue;
           const bool clash = std::any_of(openings.begin(), openings.end(), [&](const Opening& other) {
@@ -9036,7 +9213,10 @@ struct Plan {
       const std::string text = hostLabel(o.host) + " 開口" + std::to_string(o.index) + "（" + std::to_string(o.storey) + "階・" +
                                line->name + " 通り・幅 " + std::to_string(std::llround(o.inner)) + "）：" + dir + " 方向に " +
                                (mm > 0 ? "+" : "-") + std::to_string(std::llabs(mm)) + " mm 動かすと、通り芯 " +
-                               axes[best->first].name + "・" + axes[best->second].name + " の柱の間に収まります。";
+                               axes[best->first].name + "・" + axes[best->second].name + " の柱の間に収まります。" +
+                               (corner ? "今の位置は、2 階の隅の通し柱 " + (alongX ? pointName(static_cast<int>(*corner), lineAt) : pointName(lineAt, static_cast<int>(*corner))) +
+                                             " が開口の中に来ます（令第43条第5項の隅柱です。柱を省かず、開口を動かす案を先に人に見せます）。"
+                                       : std::string());
       const gp_Vec by = gp_Vec(alongX ? shift : 0, alongX ? 0 : shift, 0).Transformed(gridWorld);  // lane wallsfirst2: move_opening's, as it takes it
       alignmentNotes.push_back({{"opening", o.host},
                                 {"args", {{"host", o.host}, {"opening", o.index}, {"by", {std::round(by.X()), std::round(by.Y()), 0}}}},
@@ -9047,6 +9227,7 @@ struct Plan {
                                 {"shift_mm", mm},
                                 {"between", {axes[best->first].name, axes[best->second].name}},
                                 {"text", text}});
+      if (corner) alignmentNotes.back()["corner_column"] = alongX ? pointName(static_cast<int>(*corner), lineAt) : pointName(lineAt, static_cast<int>(*corner));
     }
   }
   // Lane framegen (G-1, G-2, G-3; A1-11 案 A; docs/lanes/framerules.md §5.1, the owner's answer 2026-12-11 「法規に沿って、
@@ -11548,6 +11729,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     if (!args.contains("inputs")) args["inputs"] = json::object();
     if (json& inputs = args["inputs"]; inputs.is_object() && (!inputs.contains("outer_beams") || inputs.at("outer_beams").is_null()))
       inputs["outer_beams"] = oldRoot ? construction::kOuterBeamsUnsaid : construction::kOuterBeamsDefault;
+    if (json& inputs = args["inputs"]; inputs.is_object() && (!inputs.contains("edge_joists") || inputs.at("edge_joists").is_null()))  // lane subfloor1
+      inputs["edge_joists"] = oldRoot ? construction::kEdgeJoistsUnsaid : construction::kEdgeJoistsDefault;
     std::string name = oldRoot ? oldRoot->name : args.value("name", std::string());
     if (name.empty()) {
       int n = 1;
@@ -12641,6 +12824,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"member_sections", plan.memberSectionNotes},       // lane frameinputs (抜-2): the posts that followed
              {"noboribari", plan.noboriNotes},                   // lane nobori1: the 登り梁 zones
              {"outer_beams", plan.outerBeamNotes},                // lane outerface1: the 横架材 of the outline set to the columns' faces
+             {"edge_joists", {{"edge_joists", plan.edgeJoistsHow()}, {"beside_walls", plan.edgeJoistCount}, {"ledgers", plan.edgeLedgerCount}}},  // lane subfloor1
              {"panels", plan.panelNotes},                        // lane facepanel (M-7): the 面材 sheets, joint studs, 受け材
              {"interior_studs", plan.interiorStudNotes},         // lane wallframe2: the studs of the interior walls
              {"head_ties", plan.headTieNotes},                    // lane framefix (D-4): the 頭つなぎ under a 登り梁 roof

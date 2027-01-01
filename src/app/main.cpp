@@ -87,7 +87,16 @@ int main(int argc, char** argv) {
   // comes from the Windows resource).
   QApplication::setWindowIcon(sbr::app::applicationIcon());
   // What was being done if the program stops (docs/51); nothing is sent.
-  sbr::app::installCrashLog(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
+  // Lane blankwalk4: a window a tool starts beside the person's own (SBR_PROFILE_DIR): the settings, the reports and the recovery
+  // files in that folder, nothing of the person's read or written.
+  const QString profile = qEnvironmentVariable("SBR_PROFILE_DIR");
+  if (!profile.isEmpty()) {
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, profile);
+    if (qEnvironmentVariableIsEmpty("SBR_RECOVERY_DIR")) qputenv("SBR_RECOVERY_DIR", (profile + QStringLiteral("/recovery")).toUtf8());
+    if (qEnvironmentVariableIsEmpty("SBR_TILE_CACHE")) qputenv("SBR_TILE_CACHE", (profile + QStringLiteral("/tiles")).toUtf8());
+  }
+  sbr::app::installCrashLog((profile.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) : profile) +
                             QStringLiteral("/logs"));
 
   // Lane sashmodel1: the catalogue of sashes (a hundred files) read beside the window's making: the first house opened waited

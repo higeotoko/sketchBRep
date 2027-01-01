@@ -115,8 +115,16 @@ json shortTimber(json r, json& left) {
 json shortBeams(json r, json& left) {
   json open = json::array(), most;
   double highest = -1;
+  // Lane wallsfirst3: what many beams lack for one and the same reason (the loads are not entered yet) is said for three of
+  // them and then counted: 80 KB said one thing.
+  std::map<std::string, json> same;
   for (const json& b : r.value("beams", json::array())) {
-    const json one = picked(b, {"id", "name", "storey", "section", "max_span_mm", "status", "text", "reason", "missing"});
+    const json one = picked(b, {"id", "name", "storey", "section", "max_span_mm", "span_mm", "status", "text", "reason", "missing"});
+    if (word(b, "status") == "not_evaluated" && one.contains("missing") && !one["missing"].empty()) {
+      json& row = same.try_emplace(one["missing"].dump(), json{{"missing", one["missing"]}, {"count", 0}}).first->second;
+      row["count"] = row["count"].get<int>() + 1;
+      if (row["count"].get<int>() > 3) continue;
+    }
     if (word(b, "status") != "within") {
       open.push_back(one);
       continue;
@@ -128,6 +136,8 @@ json shortBeams(json r, json& left) {
         highest = worst[part]["ratio"].get<double>(), most = one;
   }
   r["beams"] = open;
+  for (const auto& [missing, row] : same)
+    if (row["count"].get<int>() > 3) r["not_evaluated_alike"].push_back(row);
   if (!most.is_null()) r["most_used_within"] = most;
   left.push_back("the beams within (counts) and each beam's spans");
   return without(std::move(r), {"assumptions"}, left);
@@ -173,6 +183,7 @@ const std::map<std::string, std::pair<ShortForm, const char*>>& moreShorts() {
       {"member_checks", {shortMembers, "the members over, and the others by what is missing, with counts"}},
       {"take_off", {shortTakeOff, "the rows and totals without each part"}},
       {"beam_timber", {shortTimber, "the roles' timber and the ids of the tables' rows"}},
+      {"check_upper_column_beams", {shortBeams, "the beams over or not evaluated, and counts"}},
       {"check_beams", {shortBeams, "the beams over or not evaluated, counts, and the most used one within"}},
       {"check_foundation_supports", {shortSupports, "counts and the rows without a full support"}},
       {"list_wall_bays", {shortBays, "each bay's id, wall, ends, length and the sides without a member"}},

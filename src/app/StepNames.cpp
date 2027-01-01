@@ -35,6 +35,7 @@ const std::map<std::string, QString>& wholeNames() {
       {"Home Fire Alarm Exemption", QStringLiteral("住宅用火災警報器の免除")},
       {"Cut Roof By Upper Storey", QStringLiteral("上の階で屋根を切る")},
       {"Open Floor For Stair", QStringLiteral("階段の床の穴をあける")},
+      {"Floor From Walls", QStringLiteral("外壁の内側に床を作る")}, {"Reverse Stair", QStringLiteral("階段の向きを反対にする")},
       {"Close Floor For Stair", QStringLiteral("階段の床の穴を閉じる")},
       {"Open Floor For Earth Floor", QStringLiteral("土間の床をあける")},
       {"Fit Walls To Roof", QStringLiteral("壁を屋根に合わせる")},

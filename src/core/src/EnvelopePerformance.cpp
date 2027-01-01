@@ -502,6 +502,8 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
   out.shortCautions.push_back(std::string("U は断熱材の層だけ、軸組は断熱材と同じ厚さの木材（λ 0.12）で数えた（U は大きめ）") +
                               (anyNoVent ? "。通気層の無い外壁・屋根は Rse 0.04" : "") + "。外張断熱は R×0.9。熱橋 Ψ 0（木造）。");
   if (anyEarth) out.shortCautions.push_back("土間床等の Ψ は表13・14、H 1.0。基礎壁は RC の一般部位（λ 1.6）の行、立上りの断熱が無ければ断熱なし。");
+  if (std::any_of(in.parts.begin(), in.parts.end(), [](const EnvelopePart& p) { return p.overLeanTo; }))  // lane codereview20
+    out.shortCautions.push_back("低い天井の小屋裏に向く壁（下屋の上・天井の段差）は、壁に断熱の仕様が無ければ外壁と同じ断熱とした。同じに施工する。");
   if (anyOutside || anyShoji)
     out.shortCautions.push_back(std::string("日射：fα 1・fsh 1.0。窓の f は軒・ひさしから付録B.4、無しは 0.72・0.93") +
                                 (anyUnknownShade ? "、不明は B.3" : "") + "。" + (anyShoji ? "和障子は U に ΔR 0.18。" : "") +

@@ -156,7 +156,19 @@ json layoutStorey(doc::Modeler& m, const json& a) {
   std::vector<layout::Region> regions;
   for (const json& r : roomsIn) {
     if (!r.is_object()) throw ApiError("each room is an object {name, rect | points, ...}");
-    regions.push_back({r.value("name", std::string()), layoutOutline(grid, r, base)});
+    if (r.contains("at") && !r.contains("rect") && !r.contains("rects") && !r.contains("points")) {
+      // Lane wallsfirst3 (F6): a room walled round already, by a point in it: its outline is its walls' lines.
+      const gp_Pnt at = grid.point(r.at("at"), base);
+      const doc::RoomInfo there = m.roomAt(at);
+      if (!there.closed)
+        throw ApiError("室「" + r.value("name", std::string()) + "」の点 [" + std::to_string(std::llround(at.X())) + ", " + std::to_string(std::llround(at.Y())) +
+                       "] は、壁で囲まれていません。囲まれた所は list_rooms の without_room、まだ壁が無い室は rect か points で書きます");
+      layout::Region region{r.value("name", std::string()), {}};
+      for (const gp_Pnt& p : there.centre) region.outline.push_back({p.X(), p.Y()});
+      regions.push_back(std::move(region));
+    } else {
+      regions.push_back({r.value("name", std::string()), layoutOutline(grid, r, base)});
+    }
     if (regions.back().name.empty() && r.value("room", true)) throw ApiError("a room needs a 'name' (or room: false for a space without one)");
   }
   const layout::StoreyLayout plan(regions);
@@ -193,6 +205,16 @@ json layoutStorey(doc::Modeler& m, const json& a) {
   if (a.contains("split_at"))
     for (const json& p : a.at("split_at")) splits.push_back(layoutPoint(grid, p, base));
   std::vector<layout::PlannedWall> walls = plan.walls(standing, splits);
+  std::map<std::string, std::vector<gp_Pnt>> splitStanding;  // lane wallsfirst3 (F5): walls drawn before, parted where asked
+  for (const layout::P2& s : splits)
+    for (const auto& w : doc::Modeler::wallsAtPoint(m.document(), gp_Pnt(s[0], s[1], probe)))
+      if (const doc::Object* o = m.document().find(w.wall); w.inside && o)
+        if (const auto line = doc::Modeler::wallReferenceLine(m.document(), *o)) {
+          const gp_Vec along(line->first, line->second), to(line->first, gp_Pnt(s[0], s[1], line->first.Z()));
+          const double length = along.Magnitude(), t = to.Dot(along) / std::max(length, 1.0);
+          const double across = std::sqrt(std::max(0.0, to.SquareMagnitude() - t * t));
+          if (across < 1.0 && t > 150.0 && t < length - 150.0) splitStanding[w.wall].push_back(gp_Pnt(s[0], s[1], 0));
+        }
   struct Extra {
     std::vector<layout::P2> points;
     std::string type;
@@ -395,6 +417,8 @@ json layoutStorey(doc::Modeler& m, const json& a) {
                          " 枚あります（手で描いた壁かもしれません）。残すなら others: \"keep\"、消すなら others: \"remove\"（または remove に id）";
   if (a.value("preview", false)) {
     result["preview"] = true;
+    for (const auto& [wall, at] : splitStanding)
+      for (const gp_Pnt& p : at) result["split_walls"].push_back({{"wall", wall}, {"at", {p.X(), p.Y()}}});
     return result;
   }
   if (!undecided.empty())
@@ -405,6 +429,7 @@ json layoutStorey(doc::Modeler& m, const json& a) {
   const int outer = m.history().groupDepth();
   m.history().beginGroup("間取りから壁・開口・室");
   // `of` (lane houses2): the opening the step is for, named in the refusal (with many openings, which one is it?).
+  // Lane wallsfirst3 (F5): 'split_at' on a wall that stands already (kept): it was passed over without a word.
   const auto step = [&](const json& command, const std::string& of = std::string()) {
     const json r = json::parse(sub.execute(command.dump()));
     if (!r.value("ok", false)) {
@@ -414,6 +439,13 @@ json layoutStorey(doc::Modeler& m, const json& a) {
     return r.value("result", json::object());
   };
   try {
+    for (const auto& [wall, at] : splitStanding) {
+      if (remove.count(wall)) continue;
+      json points = json::array();
+      for (const gp_Pnt& p : at) points.push_back({p.X(), p.Y()});
+      const json made = step({{"command", "split_wall"}, {"args", {{"wall", wall}, {"at", points}}}});
+      result["split_walls"].push_back({{"wall", wall}, {"walls", made.at("walls")}});
+    }
     if (!remove.empty()) {
       json ids = json::array();
       for (const std::string& id : remove) ids.push_back(id);

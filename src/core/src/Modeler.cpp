@@ -14447,7 +14447,15 @@ std::optional<double> Modeler::wallTopsOverOutline(const Document& document, con
   return static_cast<double>(top);
 }
 
-std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
+std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const { return wallsOnRoofOutline(roofId, nullptr); }
+
+std::vector<Modeler::WallPartlyUnderRoof> Modeler::wallsPartlyUnderRoof(const ObjectId& roofId) const {
+  std::vector<WallPartlyUnderRoof> out;
+  wallsOnRoofOutline(roofId, &out);
+  return out;
+}
+
+std::vector<ObjectId> Modeler::wallsOnRoofOutline(const ObjectId& roofId, std::vector<WallPartlyUnderRoof>* partly) const {
   std::vector<ObjectId> out;
   const auto stored = storedRoof(document_, roofId);
   if (!stored) return out;
@@ -14477,8 +14485,8 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   std::vector<WallBand> bands;
   for (const Object& o : document_.objects())
     if (auto band = wallBand(document_, o)) bands.push_back(*band);
-  const auto carriesAWall = [&](const WallBand& w) {
-    const gp_Pnt a = w.start, b = w.start.Translated(gp_Vec(w.dir) * w.length);
+  const auto carriesOn = [&](const WallBand& w, double from, double to) {  // [from, to]: a part of it along its line
+    const gp_Pnt a = w.start.Translated(gp_Vec(w.dir) * from), b = w.start.Translated(gp_Vec(w.dir) * to);
     for (const WallBand& u : bands) {
       if (u.object == w.object || std::abs(u.z0 - w.z1) > 60.0) continue;  // standing on its top
       if (std::abs(u.dir.Dot(w.dir)) < 0.999) continue;                     // the same line's direction
@@ -14487,9 +14495,28 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
       const double s0 = gp_Vec(a, u.start).Dot(gp_Vec(w.dir));
       const double s1 = gp_Vec(a, u.start.Translated(gp_Vec(u.dir) * u.length)).Dot(gp_Vec(w.dir));
       const double overlap = std::min(std::max(s0, s1), a.Distance(b)) - std::max(std::min(s0, s1), 0.0);
-      if (overlap > 0.5 * std::min(w.length, u.length)) return true;
+      if (overlap > 0.5 * std::min(to - from, u.length)) return true;
     }
     return false;
+  };
+  const auto carriesAWall = [&](const WallBand& w) { return carriesOn(w, 0.0, w.length); };
+  // Lane wallsfirst3 (F5): where the roof's sides end on a wall that carries the upper storey on the rest of its length.
+  const auto partsOf = [&](const WallBand& w) {
+    std::vector<double> cuts;
+    const auto& poly = roof.outline;
+    const gp_Pnt start(w.start.X(), w.start.Y(), 0);
+    for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+      const gp_Vec a(start, gp_Pnt(poly[j].X(), poly[j].Y(), 0)), b(start, gp_Pnt(poly[i].X(), poly[i].Y(), 0));
+      if (std::abs(a.Dot(gp_Vec(w.left))) > 300.0 || std::abs(b.Dot(gp_Vec(w.left))) > 300.0) continue;
+      const double t0 = std::min(a.Dot(gp_Vec(w.dir)), b.Dot(gp_Vec(w.dir))), t1 = std::max(a.Dot(gp_Vec(w.dir)), b.Dot(gp_Vec(w.dir)));
+      const double from = std::max(t0, 0.0), to = std::min(t1, w.length);
+      if (to - from < 300.0 || carriesOn(w, from, to)) continue;
+      for (const double t : {t0, t1})
+        if (t > 300.0 && t < w.length - 300.0) cuts.push_back(t);
+    }
+    std::sort(cuts.begin(), cuts.end());
+    cuts.erase(std::unique(cuts.begin(), cuts.end(), [](double x, double y) { return y - x < 1.0; }), cuts.end());
+    return cuts;
   };
   // The storey under the roof (docs/158): the highest level below its bearing height. Walls of
   // the storeys further down are not "under" it (fitted, they would stand up through the storeys
@@ -14533,7 +14560,14 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
                     (document_.find(roofId) && stepBetween(document_, *band, *document_.find(fitted->second), *document_.find(roofId)))))  // lane shapes3
         continue;
     const gp_Pnt mid = band->start.Translated(gp_Vec(band->dir) * (band->length / 2));
-    if (within(mid) && !carriesAWall(*band)) out.push_back(o.id);
+    const bool carries = carriesAWall(*band);
+    if (within(mid) && !carries) out.push_back(o.id);
+    else if (partly && carries)
+      if (const auto cuts = partsOf(*band); !cuts.empty()) {
+        WallPartlyUnderRoof row{o.id, o.name, {}};
+        for (const double t : cuts) row.at.push_back(band->start.Translated(gp_Vec(band->dir) * t));
+        partly->push_back(row);
+      }
   }
   return out;
 }
@@ -14554,7 +14588,11 @@ std::vector<int> Modeler::roofSidesAtWalls(const geom::RoofSpec& roof) const {
   const RoofStorey own(document_, roof, {});
   std::vector<WallBand> walls;
   for (const Object& o : document_.objects())
-    if (const auto band = wallBand(document_, o); band && band->z1 > roof.height + 500.0 && band->z0 < roof.height + 1000.0 && !own.owns(*band)) walls.push_back(*band);
+    // Lane blankwalk4: as drawn, not as fitted: a storey's own wall raised to this roof's slope was "standing higher", and
+    // the 下屋's sides on it lost their overhang.
+    if (const auto band = wallBand(document_, o);
+        band && drawnTop(*band, wallFoot(*band).Z()) > roof.height + 500.0 && band->z0 < roof.height + 1000.0 && !own.owns(*band))
+      walls.push_back(*band);
   for (std::size_t k = 0; k < n; ++k) {
     const gp_Pnt &a = points[k], &b = points[(k + 1) % n];
     const double length = a.Distance(b);
@@ -14680,7 +14718,15 @@ Result<ObjectId> Modeler::createRoofCutByUpperStorey(const geom::RoofSpec& spec,
     return id;
   }
   // (Nothing standing higher inside it, or no way to cut it: the roof as drawn.)
-  if (const auto pieces = cutRoofByUpperStorey(*id); pieces && cut) *cut = pieces->size();
+  const auto pieces = cutRoofByUpperStorey(*id);
+  if (pieces && cut) *cut = pieces->size();
+  // Lane blankwalk4: an outline drawn up to the upper storey's wall (nothing of it inside) has that side against the wall:
+  // without this the eave went 600 mm into the upper storey's rooms.
+  if (!pieces && spec.wallSides.empty()) {
+    geom::RoofSpec against = spec;
+    against.wallSides = roofSidesAtWalls(spec);
+    if (!against.wallSides.empty() && against.wallSides.size() < spec.outline.size()) changeRoof(*id, against);
+  }
   history_.endGroup();
   return id;
 }
@@ -15094,6 +15140,7 @@ struct BalconyPlace {
   gp_Pnt face;  // on the wall's face, under the middle of the balcony (z 0)
   gp_Vec u, n;  // along the wall, and out from the face
   double behind = 0.0;  // from the wall's drawn line to that face
+  double length = 0.0;  // of the wall
 };
 
 Result<BalconyPlace> balconyPlace(const Document& document, const Modeler::BalconySpec& spec) {
@@ -15104,6 +15151,7 @@ Result<BalconyPlace> balconyPlace(const Document& document, const Modeler::Balco
   if (!band) return R::failure("A balcony goes on a wall made by the wall tool");
   if (spec.along < -0.5 || spec.along > band->length + 0.5) return R::failure("The middle of a balcony is within its wall's length");
   BalconyPlace place;
+  place.length = band->length;
   const bool left = spec.side >= 0;
   place.behind = left ? band->leftExt : band->right;
   place.u = gp_Vec(band->dir);
@@ -15347,7 +15395,7 @@ std::string balconyText(const Modeler::BalconySpec& s, const BalconyPlace& at, c
                         {"top", s.top}, {"thickness", s.thickness}, {"rail_height", s.railHeight}, {"rail", s.rail},
                         {"floor_area", s.floorArea}, {"posts", s.posts}, {"post_size", s.postSize}, {"post_base", postBase},
                         // As made: where it stands out from (for the building area, and to tell whether it was moved by hand).
-                        {"face", {at.face.X(), at.face.Y()}}, {"out", {at.n.X(), at.n.Y()}}, {"behind", at.behind},
+                        {"face", {at.face.X(), at.face.Y()}}, {"out", {at.n.X(), at.n.Y()}}, {"behind", at.behind}, {"wall_length", at.length},
                         {"min", {box.CornerMin().X(), box.CornerMin().Y(), box.CornerMin().Z()}},
                         {"max", {box.CornerMax().X(), box.CornerMax().Y(), box.CornerMax().Z()}}};
   if (!s.waterproof.empty()) j["waterproof"] = s.waterproof;  // lane persona3a (K-11)
@@ -15356,7 +15404,7 @@ std::string balconyText(const Modeler::BalconySpec& s, const BalconyPlace& at, c
 }
 }  // namespace
 
-Result<Modeler::BalconySpec> Modeler::defaultBalcony(const ObjectId& wall) const {
+Result<Modeler::BalconySpec> Modeler::defaultBalcony(const ObjectId& wall, std::size_t opening) const {
   using R = Result<BalconySpec>;
   const Object* host = document_.find(wall);
   if (!host) return R::failure("Object not found");
@@ -15367,6 +15415,18 @@ Result<Modeler::BalconySpec> Modeler::defaultBalcony(const ObjectId& wall) const
   spec.along = band->length / 2;
   spec.width = std::max(300.0, std::min(spec.width, band->length));
   spec.top = band->z0;
+  if (const auto list = openings(wall)) {
+    const OpeningInfo* before = nullptr;
+    for (const OpeningInfo& o : *list) {
+      if (opening ? o.index != opening : o.bottom > band->z0 + 300.0) continue;
+      if (!before || o.width > before->width) before = &o;
+    }
+    if (before) {
+      const double at = gp_Vec(gp_Pnt(band->start.X(), band->start.Y(), 0), gp_Pnt(before->center.X(), before->center.Y(), 0)).Dot(gp_Vec(band->dir));
+      // The whole of it on the wall, where the wall is long enough for it.
+      spec.along = std::clamp(at, std::min(spec.width, band->length) / 2, band->length - std::min(spec.width, band->length) / 2);
+    }
+  }
   return spec;
 }
 
@@ -15525,6 +15585,50 @@ RoomInfo Modeler::roomAt(const gp_Pnt& at) const { return regionInfo(document_, 
 RoomInfo roomRegionAt(const Document& document, const gp_Pnt& at) { return regionInfo(document, at); }  // lane visual1
 
 std::vector<RoomInfo> Modeler::rooms() const { return roomsIn(document_); }
+
+std::vector<RoomInfo> Modeler::regionsWithoutRoom() const {
+  std::vector<double> floors;
+  for (const WallBand& w : allWallBands(document_)) {
+    double foot = wallFoot(w).Z();
+    for (const FloorLevel& l : document_.settings().levels)
+      if (std::abs(l.elevation - foot) < 50.0) foot = l.elevation;
+    if (std::none_of(floors.begin(), floors.end(), [&](double f) { return std::abs(f - foot) < 50.0; })) floors.push_back(foot);
+  }
+  std::sort(floors.begin(), floors.end());
+  const std::vector<RoomInfo> named = rooms();
+  std::vector<RoomInfo> out;
+  for (const double floor : floors) {
+    const StoreyRegions storey = storeyRegions(document_, floor);
+    const auto& regions = storey.regions.regions;
+    std::set<std::size_t> taken;
+    for (const RoomInfo& r : named)
+      if (std::abs(r.at.Z() - floor) < 50.0)
+        if (const auto in = geom::regionAt(storey.regions, {r.at.X(), r.at.Y()})) taken.insert(*in);
+    for (std::size_t i = 0; i < regions.size(); ++i) {
+      if (taken.count(i) || regions[i].centre.size() < 3) continue;
+      // The middle of the widest stretch along x, over rows that miss the corners: inside whatever the shape.
+      const auto& poly = regions[i].centre;
+      std::vector<double> ys;
+      for (const auto& p : poly) ys.push_back(p.y);
+      std::sort(ys.begin(), ys.end());
+      double best = 0.0;
+      gp_Pnt at;
+      for (std::size_t k = 0; k + 1 < ys.size(); ++k) {
+        const double y = (ys[k] + ys[k + 1]) / 2, tall = ys[k + 1] - ys[k];
+        if (tall < 1.0) continue;
+        std::vector<double> xs;
+        for (std::size_t a = 0, b = poly.size() - 1; a < poly.size(); b = a++)
+          if ((poly[a].y > y) != (poly[b].y > y)) xs.push_back(poly[a].x + (poly[b].x - poly[a].x) * (y - poly[a].y) / (poly[b].y - poly[a].y));
+        std::sort(xs.begin(), xs.end());
+        for (std::size_t x = 0; x + 1 < xs.size(); x += 2)
+          if (const double clear = std::min(xs[x + 1] - xs[x], tall); clear > best && geom::regionAt(storey.regions, {(xs[x] + xs[x + 1]) / 2, y}) == i)
+            best = clear, at = gp_Pnt((xs[x] + xs[x + 1]) / 2, y, floor);
+      }
+      if (best > 0.0) out.push_back(regionInfo(document_, at, storey));
+    }
+  }
+  return out;
+}
 
 Modeler::EnclosedArea Modeler::enclosedAt(const Document& document, double floor) {
   EnclosedArea out;
@@ -16187,6 +16291,13 @@ void Modeler::followCeilings(const Command& step) {
       const Object* host = document_.find(now.host);
       const auto band = host ? wallBand(document_, *host) : std::nullopt;
       if (!band) continue;  // its wall is gone, or no longer read as a wall: it stays
+      // Lane blankwalk4: a wall made longer or shorter keeps its openings where they stand: the balcony stays in front of
+      // them too (measured from the wall's start, it went off with that end).
+      const gp_Pnt madeAt(j.at("face")[0].get<double>(), j.at("face")[1].get<double>(), 0);
+      const gp_Vec madeOut(j.at("out")[0].get<double>(), j.at("out")[1].get<double>(), 0);
+      const bool stretched = j.contains("wall_length") && std::abs(j.at("wall_length").get<double>() - band->length) > 0.5 &&
+                             (gp_Vec(band->left) * (now.side >= 0 ? 1.0 : -1.0)).Angle(madeOut) <= 1e-6;
+      if (stretched) now.along = gp_Vec(gp_Pnt(band->start.X(), band->start.Y(), 0), madeAt).Dot(gp_Vec(band->dir));
       now.along = std::clamp(now.along, 0.0, band->length);
       const auto place = balconyPlace(document_, now);
       if (!place) continue;
@@ -16199,8 +16310,8 @@ void Modeler::followCeilings(const Command& step) {
         bool same = plan->floor.size() == j.at("outline").size() && std::abs(place->behind - j.value("behind", 0.0)) <= 0.5;
         for (std::size_t k = 0; same && k < plan->floor.size(); ++k)
           same = plan->floor[k].Distance(gp_Pnt(j.at("outline")[k][0].get<double>(), j.at("outline")[k][1].get<double>(), 0)) <= 0.5;
-        if (same) continue;
-      } else if (place->face.Distance(face) <= 0.5 && place->n.Angle(out) <= 1e-6 && std::abs(place->behind - j.value("behind", 0.0)) <= 0.5) {
+        if (same && !stretched) continue;
+      } else if (!stretched && place->face.Distance(face) <= 0.5 && place->n.Angle(out) <= 1e-6 && std::abs(place->behind - j.value("behind", 0.0)) <= 0.5) {
         continue;
       }
       // As made: its bounds those it was made with.
@@ -17693,6 +17804,99 @@ Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const 
                       " (the edits made to it could not be redone; its shape can still be edited directly)");
   }
   return memberInfo(id);
+}
+
+Result<std::vector<ObjectId>> Modeler::splitWall(const ObjectId& id, const std::vector<gp_Pnt>& at) {
+  using R = Result<std::vector<ObjectId>>;
+  const Object* current = document_.find(id);
+  if (!current) return R::failure("Object not found");
+  if (current->locked) return R::failure("'" + current->name + "' is locked");
+  const auto band = wallBand(document_, *current);
+  if (!band) return R::failure("'" + current->name + "' は壁の道具で描いた、まっすぐな壁ではありません（何も変えていません）");
+  const auto whole = [](double v) { return std::to_string(std::llround(v)); };
+  const auto place = [&](double t) {
+    const gp_Pnt p = band->start.Translated(gp_Vec(band->dir) * t);
+    return "[" + whole(p.X()) + ", " + whole(p.Y()) + "]";
+  };
+  // How far along the wall an opening goes to be clear of a cut, in X and Y.
+  const auto aside = [&](double by) {
+    const gp_Vec v = gp_Vec(band->dir) * by;
+    return std::abs(v.X()) >= std::abs(v.Y()) ? "X 方向に " + whole(v.X()) + " mm " : "Y 方向に " + whole(v.Y()) + " mm ";
+  };
+  std::vector<double> cuts;
+  for (const gp_Pnt& p : at) {
+    const gp_Vec v(gp_Pnt(band->start.X(), band->start.Y(), 0), gp_Pnt(p.X(), p.Y(), 0));
+    const double t = v.Dot(gp_Vec(band->dir)), across = std::abs(v.Dot(gp_Vec(band->left)));
+    if (!(across <= 300.0) || !(t > tolerance::kMinDimension) || !(t < band->length - tolerance::kMinDimension))
+      return R::failure("分ける点 [" + whole(p.X()) + ", " + whole(p.Y()) + "] が壁「" + current->name + "」（" + place(0.0) + "〜" + place(band->length) +
+                        "）の途中にありません（何も変えていません）");
+    cuts.push_back(t);
+  }
+  if (cuts.empty()) return R::failure("分ける点がありません（何も変えていません）");
+  std::sort(cuts.begin(), cuts.end());
+  for (std::size_t i = 1; i < cuts.size(); ++i)
+    if (cuts[i] - cuts[i - 1] < 1.0) return R::failure("分ける点が同じ所に 2 つあります（何も変えていません）");
+  // The openings along the wall, and the piece each is in.
+  std::map<std::size_t, std::size_t> pieceOf;
+  for (const OpeningExtent& e : openingExtents(*current, document_.worldTransform(*current))) {
+    const gp_Vec u(gp::DZ().Crossed(e.normal));
+    const double s = gp_Vec(band->start.XYZ()).Dot(u);
+    const bool along = u.Dot(gp_Vec(band->dir)) > 0;
+    const double t0 = along ? e.u0 - s : s - e.u1, t1 = along ? e.u1 - s : s - e.u0;
+    std::size_t piece = 0;
+    for (const double c : cuts) {
+      if (c > t0 + tolerance::kLinear && c < t1 - tolerance::kLinear)
+        return R::failure("分ける点 " + place(c) + " が開口 " + std::to_string(e.index) + "（" + place(t0) + "〜" + place(t1) +
+                          "）の中にあります。" + aside(c - t1) + "か、" + aside(c - t0) +
+                          "より多く（柱の幅の半分も見込む）動かすと分けられます（窓や戸の位置なので人に見せてから。AI は move_opening {host: \"" + id + "\", opening: " +
+                          std::to_string(e.index) + ", by}）（何も変えていません）");
+      if (t0 >= c - tolerance::kLinear) ++piece;
+    }
+    pieceOf[e.index] = piece;
+  }
+  // The pieces fill the wall's own length: its neighbours and the frame have nothing to follow.
+  struct Quiet {
+    Modeler& m;
+    bool joins, follows;
+    explicit Quiet(Modeler& on) : m(on), joins(on.keepWallJoins_), follows(on.frameFollows_) { m.keepWallJoins_ = m.frameFollows_ = false; }
+    ~Quiet() { m.keepWallJoins_ = joins, m.frameFollows_ = follows; }
+  } quiet(*this);
+  const double length = band->length;
+  const Object whole0 = *current;
+  std::vector<ObjectId> ids{id};
+  history_.beginGroup("Split Wall");
+  for (std::size_t k = 1; k <= cuts.size(); ++k) {
+    Object piece = whole0;
+    piece.id = generateObjectId();
+    piece.name = uniqueName("Wall");
+    ids.push_back(piece.id);
+    ChangeSet changes(document_);
+    changes.add(piece);
+    history_.execute(changes.build("Split Wall"));
+  }
+  for (std::size_t k = 0; k < ids.size(); ++k) {
+    std::vector<std::size_t> others;
+    for (const auto& [index, piece] : pieceOf)
+      if (piece != k) others.push_back(index);
+    Status done = others.empty() ? Status::success() : removeOpenings(ids[k], others);
+    const double from = k == 0 ? 0.0 : cuts[k - 1], to = k == cuts.size() ? length : cuts[k];
+    MemberChange change;
+    for (const auto& [end, keep] : {std::pair{to, "start"}, std::pair{to - from, "end"}}) {
+      if (!done) break;
+      change.length = end;
+      change.fixedEnd = keep;
+      if (const auto cut = changeWallOrSlab(ids[k], change); !cut) done = Status::failure(cut.error());
+    }
+    if (!done) {
+      history_.abortGroup();
+      return R::failure("壁「" + whole0.name + "」を分けられません：" + done.message());
+    }
+  }
+  ChangeSet corners(document_);
+  refitWallCorners(document_, corners, document_.regenContext());
+  history_.execute(corners.build("Split Wall"));
+  history_.endGroup();
+  return ids;
 }
 
 Result<Object> Modeler::memberObject(const MemberSpec& spec) {

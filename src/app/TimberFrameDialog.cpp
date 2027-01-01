@@ -905,6 +905,17 @@ void MainWindow::showTimberFrameDialog(const QString& field) {
   outerBeams->setCurrentIndex(std::max(0, outerBeams->findData(QString::fromStdString(
       initial.contains("outer_beams") && initial.at("outer_beams").is_string() ? initial.at("outer_beams").get<std::string>() : std::string(frame.empty() ? construction::kOuterBeamsDefault : construction::kOuterBeamsUnsaid)))));
   form->addRow(tr("外周の横架材"), outerBeams);
+  // Lane subfloor1: the joist at a wall along the joists.
+  auto* edgeJoists = new QComboBox(settings);
+  edgeJoists->setObjectName(QStringLiteral("timberEdgeJoists"));
+  edgeJoists->addItem(tr("壁の芯に置く"), QStringLiteral("on_line"));
+  edgeJoists->addItem(tr("際根太にして、合板の端を受ける"), QStringLiteral("beside_wall"));
+  edgeJoists->setToolTip(tr("根太で作る 1 階の床の、根太と平行な壁ぎわの納まりです。床下地合板は土台の面で止まるので、根太を壁の芯に置くと合板の端の下に何もありません。\n"
+                            "際根太にすると、根太を土台の室内側の面に寄せ、合板の端を載せます（内部の壁では両側に 1 本ずつ）。下げた床では、梁・大引の間に受け材を入れます。\n"
+                            "新しく作る架構は「際根太」が初めの値です。前に作った架構は、ここを変えて作り直すまで動きません。根太レスの床は、もとから合板が土台・胴差の芯まで載っています。"));
+  edgeJoists->setCurrentIndex(std::max(0, edgeJoists->findData(QString::fromStdString(
+      initial.contains("edge_joists") && initial.at("edge_joists").is_string() ? initial.at("edge_joists").get<std::string>() : std::string(frame.empty() ? construction::kEdgeJoistsDefault : construction::kEdgeJoistsUnsaid)))));
+  form->addRow(tr("壁ぎわの根太"), edgeJoists);
   // docs/366 (U3): the stock the sills (and beams) are cut from, and how far past a column a sill's joint goes
   // (docs/362: no column stands on a joint; the bolts follow the MLIT manual 図3-41).
   auto* stock = new QComboBox(settings);
@@ -1138,6 +1149,7 @@ void MainWindow::showTimberFrameDialog(const QString& field) {
   }
   inputs["sills_under_braces"] = underBraces->isChecked();
   inputs["outer_beams"] = outerBeams->currentData().toString().toStdString();  // lane outerface1
+  inputs["edge_joists"] = edgeJoists->currentData().toString().toStdString();  // lane subfloor1
   // Lane gridframe: the braces as the table has them (not written when there were none and none is given).
   if (hadBraces || braceTable->rowCount() > 0) {
     inputs["braces"] = json::array();

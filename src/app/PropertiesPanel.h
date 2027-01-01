@@ -201,6 +201,8 @@ class PropertiesPanel : public QWidget {
   void partSizeEdited(const doc::ObjectId& id, const QString& key, double value);
   // A roof's size (docs/90 G-08): key = kind (then `kind`), pitch, eave, gable_eave, thickness, height.
   void roofEdited(const doc::ObjectId& id, const QString& key, double value, const QString& kind);
+  // Lane blankwalk4: the build-up (屋根の構成) of the roofs selected together; empty: none.
+  void roofTypesEdited(const std::vector<doc::ObjectId>& ids, const QString& type);
   // A stair's size (docs/90 G-09): key = width, risers (0 = automatic), riser_limit, turn,
   // thickness, rise, or style (then `text`).
   void stairEdited(const doc::ObjectId& id, const QString& key, double value, const QString& text);

@@ -490,6 +490,9 @@ class SlabTool : public PlanPolylineTool {
   using PlanPolylineTool::PlanPolylineTool;
   QString name() const override;
   QCursor cursor() const override;
+  // Lane blankwalk4: a floor of this outline at once, as if its corners had been clicked.
+  Result<std::size_t> make(const std::vector<gp_Pnt>& outline) { return commit(outline, true); }
+  std::size_t stairsOpened() const { return stairsOpened_; }  // by the last one made
   void setThickness(double t) { thickness_ = t; }
   double thickness() const { return thickness_; }
   // A registered floor type (docs/150): each slab drawn gets the name (and so its values).
@@ -1568,6 +1571,10 @@ class MoveTool : public TransformTool {
   bool moving_ = false;
   gp_Pnt base_;
   gp_Pnt current_;
+  // Lane blankwalk4: walls all along one line of direction, pushed nearly square to themselves, go exactly square (the base
+  // point and the place clicked were snapped to points 95 mm apart along the wall: a bay wider, and the house askew). ↓: freely.
+  std::optional<gp_Dir> squareTo() const;
+  bool wallsFreely_ = false;
   // An opening of a wall grabbed by a face inside its hole (docs/90 G-01): it slides
   // along the wall (↑: up and down, ↓: anywhere in the wall's face); the wall stays.
   struct OpeningGrab {

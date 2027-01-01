@@ -15,6 +15,10 @@
 
 namespace sbr::geom {
 
+struct StairSpec;
+// Lane blankwalk4: the same stair gone up the other way: its walking line from the other end, left and right (handrails, side
+// boards) exchanged so that each stays at its wall. A spiral as it is.
+StairSpec reversedStair(StairSpec spec);
 struct StairSpec {
   // The walking line in plan (z ignored): the middle of the width, from the foot of the first
   // riser to the edge of the upper floor. Its turns are right angles.

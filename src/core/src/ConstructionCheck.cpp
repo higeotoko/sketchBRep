@@ -1561,6 +1561,11 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
         emit("COM-01", {a.object->id, b.object->id}, "not_evaluated", "solid_check_failed",
              "この 2 材の重なりの形状演算ができませんでした。ぶつかりは未評価です", {{"roles", rolePair(a, b)}});
       };
+      const auto middleOf = [](const Bnd_Box& box) {  // lane wallsfirst3 (F9): where they meet
+        if (box.IsVoid()) return json();
+        const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+        return json{std::round((lo.X() + hi.X()) / 2), std::round((lo.Y() + hi.Y()) / 2), std::round((lo.Z() + hi.Z()) / 2)};
+      };
       for (const auto& [i, j] : candidates) {
         stop();
         {
@@ -1689,7 +1694,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
               ++hits;
               emit("COM-01", {a.object->id, b.object->id}, "fail", "solid_intersection",
                    "表（clash_allowances）の納まり（仕口・欠き込み・載せ掛け）に当たらない木材どうしに体積の重なりがあります",
-                   {{"intersection_volume", volume}, {"unit", "mm3"}},
+                   {{"intersection_volume", volume}, {"unit", "mm3"}, {"at", middleOf(overlap)}},
                    {{"minimum_volume", 1.0}, {"unit", "mm3"}});
             }
           } catch (...) {

@@ -338,6 +338,60 @@ void boardFits(const Document& document, const std::vector<Member>& members, std
   }
 }
 
+// --- lane subfloor1: the edges of the first storey's floor boards along the joists (at a wall) with no timber under them ---
+// The 20 mm is the boards' hold of 公共建築木造工事標準仕様書 5.8.7. Across the joists they lie on each of these: not told.
+void boardEdgeFits(const Document& document, const std::vector<Member>& members, std::vector<SiteFit>& out) {
+  static const std::set<std::string> kBearers = {"sill", "floor_girder", "joist", "floor_beam", "rim_beam"};
+  const auto level = [](double a, double b) { return std::abs(a - b) < 1.5; };
+  std::vector<ObjectId> ids;
+  std::vector<gp_Pnt> at;
+  double length = 0;
+  for (const Member& b : members) {
+    if (b.kind != "floor_sheathing" || attr(*b.o, "frame_key").empty()) continue;
+    std::vector<const Member*> under, beside;
+    bool onJoists = false;
+    for (const Member& m : members) {
+      if (m.hi[0] < b.lo[0] - 50 || m.lo[0] > b.hi[0] + 50 || m.hi[1] < b.lo[1] - 50 || m.lo[1] > b.hi[1] + 50) continue;
+      if (kBearers.count(m.kind) && level(m.hi[2], b.lo[2])) under.push_back(&m), onJoists = onJoists || m.kind == "joist";
+      else if (m.kind == "floor_sheathing" && &m != &b && level(m.hi[2], b.hi[2])) beside.push_back(&m);
+    }
+    // A joistless floor lies on its 土台 and 胴差 all round; where a door to an earth floor cuts the 土台 its edge is the 上がり框's (例題I).
+    if (!onJoists && attr(*b.o, "low_floor").empty()) continue;
+    bool any = false;
+    for (int side = 0; side < 4; ++side) {
+      const int ax = side / 2, by = 1 - ax;
+      const bool high = side % 2 == 1;
+      const double edge = high ? b.hi[ax] : b.lo[ax];
+      // Across the joists: each of them has the edge.
+      if (onJoists && std::none_of(under.begin(), under.end(), [&](const Member* m) { return m->kind == "joist" && m->way() == by; })) continue;
+      std::vector<std::pair<double, double>> held;
+      for (const Member* m : under)
+        if (high ? m->hi[ax] >= edge - 1 && m->lo[ax] <= edge - 20 + 0.1 : m->lo[ax] <= edge + 1 && m->hi[ax] >= edge + 20 - 0.1) held.push_back({m->lo[by], m->hi[by]});
+      for (const Member* m : beside)
+        if (std::abs((high ? m->lo[ax] : m->hi[ax]) - edge) < 2) held.push_back({m->lo[by], m->hi[by]});  // (a seam: not an edge of the floor)
+      std::sort(held.begin(), held.end());
+      held.push_back({b.hi[by], b.hi[by]});
+      double from = b.lo[by];
+      for (const auto& [lo, hi] : held) {
+        if (std::min(lo, b.hi[by]) - from > 430.0) {  // (between two joists, or beside a column: no edge of its own)
+          length += std::min(lo, b.hi[by]) - from;
+          const double mid = (from + std::min(lo, b.hi[by])) / 2;
+          at.push_back(ax == 0 ? gp_Pnt(edge, mid, b.hi[2]) : gp_Pnt(mid, edge, b.hi[2]));
+          any = true;
+        }
+        from = std::max(from, hi);
+      }
+    }
+    if (any) ids.push_back(b.o->id);
+  }
+  if (at.empty()) return;
+  SiteFit f = made("floor_edge_loose", at.front(),
+                   "床下地合板の端（" + places(document, at) + "、合わせて " + thicknessText(std::round(length / 100) / 10) + " m）の下に、受ける根太が無い（壁ぎわの根太が壁の芯にあり、合板は土台の面で止まる）",
+                   "壁ぎわに際根太を入れて、合板の端を 20 mm 以上載せます", std::move(ids));
+  f.elsewhere = false, f.workOnly = true;
+  out.push_back(std::move(f));
+}
+
 // --- the balcony's beams over its floor ---
 void balconyFits(const Document& document, const std::vector<Member>& members, std::vector<SiteFit>& out) {
   for (const Object& o : document.objects()) {
@@ -500,6 +554,7 @@ void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out) {
   }
   if (!members.empty()) {
     boardFits(document, members, out);
+    boardEdgeFits(document, members, out);
     studFits(document, members, out);
     jointFits(document, members, out);
     balconyFits(document, members, out);

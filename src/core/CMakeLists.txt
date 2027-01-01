@@ -50,6 +50,7 @@ add_library(sbr_core STATIC
   src/InputDiffers.cpp
   src/DaylightGiven.cpp  # lane permitread2
   src/HeightGround.cpp  # lane permitread2
+  src/StraddledSections.cpp  # lane permitread3
   src/FoundationLoads.cpp  # lane permitread2
   src/Schedules.cpp
   src/FoundationInsulation.cpp  # lane energyfix
@@ -262,6 +263,8 @@ add_library(sbr_core STATIC
   src/CommandApi.cpp
   src/CommandFiles.cpp  # docs/lanes/worksafe1.md
   src/CommandHelp.cpp  # docs/lanes/mcpwalk1.md
+  src/ColumnStacking.cpp
+  src/WallLevel.cpp  # docs/lanes/wallsfirst3.md
   src/CommandHints.cpp src/CommandBriefs.cpp src/CommandUnits.cpp src/KeptInputs.cpp src/AuditReads.cpp  # docs/lanes/mcpaudit2.md
   src/PointRef.cpp  # docs/lanes/pointref.md
   src/McpServer.cpp

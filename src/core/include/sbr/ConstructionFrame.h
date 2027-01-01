@@ -21,6 +21,10 @@ std::optional<gp_Ax1> wallReferenceLine(const doc::Object& wall, const doc::Docu
 // frameDefaultChanges(): it is not moved by a default).
 inline constexpr const char* kOuterBeamsDefault = "column_face";
 inline constexpr const char* kOuterBeamsUnsaid = "centre";  // of a frame whose stored inputs do not say
+// Lane subfloor1 (docs/lanes/subfloor1.md): inputs.edge_joists: where the joist at a wall along the joists is: "beside_wall" (a 際根太 under
+// the boards' edge) or "on_line" (on the wall's line). Kept as outer_beams is: a frame made before that says nothing of it stays.
+inline constexpr const char* kEdgeJoistsDefault = "beside_wall";
+inline constexpr const char* kEdgeJoistsUnsaid = "on_line";
 // Its axis is on the line the plan has it on (the grid line). Lane outerface1: a 横架材 whose outer face is set to the columns' stands
 // beside that line (member_anchor_side); as_it_stands: its axis where the timber is, for what makes a shape of it or measures one.
 std::optional<doc::Object> frameMemberObject(const doc::Document& document, const doc::Object& instance, bool as_it_stands = false);
