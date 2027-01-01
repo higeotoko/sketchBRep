@@ -1354,7 +1354,13 @@ std::vector<PermitCheck> energyChecklistStageRows(const Document& document) {
     else ++open;
     if (r.verdict == "未入力") missing = true;
     if (r.verdict == "要確認" && r.section.rfind("3", 0) != 0) envelopeOpen = true;
-    if (r.verdict != "適" && r.verdict != "該当なし") lines += "\n・" + r.part + "：" + r.verdict;
+    if (r.verdict != "適" && r.verdict != "該当なし") {
+      // Lane blankwalk5: with what is asked and what is there: 「窓：要確認」 alone did not say what to look at.
+      lines += "\n・" + r.part + "：" + r.verdict + (r.need.empty() ? "" : "　要る値 " + r.need) + (r.value.empty() ? "" : "　この建物 " + r.value);
+      if (r.verdict == "要確認" && r.section.rfind("3", 0) == 0)
+        lines += "\n　　すること：カタログで値を確かめ、機器の「性能値」に書きます（" +
+                 std::string(r.part == "給湯設備" ? "モード熱効率 ○％ など" : r.part == "換気設備" ? "比消費電力 ○ など" : r.part == "照明設備" ? "LED など" : "冷房・暖房の能力と消費電力。式との照合はこのアプリではしていないので、ずっと「要確認」のままで構いません") + "）。";
+    }
   }
   // The equipment's 要確認 (the catalogue's figures the words given do not carry) is the person's to check with the
   // catalogue: told, not counted as left (it would never clear). A shortfall, a missing input or an envelope part not

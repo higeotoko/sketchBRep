@@ -71,7 +71,8 @@ json frameMemberNotes(const Document& d, const std::vector<doc::ObjectId>& selec
           const json s = b.value("section", json::object());
           const std::string size = s.is_object() && s.contains("width_mm") ? mm(s.at("width_mm")) + "×" + mm(s.at("depth_mm")) : std::string();
           if (status == "要確認")
-            text = "2 階の柱・壁を受ける梁の断面は要確認です：" + b.value("why", std::string());
+            // (lane blankwalk5: kept from when the frame was made; loads and timber given since are not in it)
+            text = "2 階の柱・壁を受ける梁の断面は要確認です。今の荷重・梁の材での結果は、申請の工程 8「上の階の柱を受ける梁」に出ます。架構を作った時の判定：" + b.value("why", std::string());
           else
             text = "2 階の柱・壁を受ける梁" + (size.empty() ? std::string() : "（" + size + "）") + "：" +
                    b.value("why", std::string("表の断面から選びました"));

@@ -374,6 +374,13 @@ PlacedEquipment placedEquipment(const Document& document) {
   return out;
 }
 
+double insulationLayerDepth(const Document& document, const Object& object) {
+  const std::string kind = attr(object, "kind");
+  if (kind != "roof" && kind != "wall" && kind != "slab") return -1;
+  const auto cavity = cavityOf(document, object, kind, "断熱");
+  return cavity ? cavity->thickness : -1;
+}
+
 std::vector<InsulationDepthIssue> insulationDepthIssues(const Document& document, const std::vector<ObjectId>& only) {
   std::vector<InsulationDepthIssue> out;
   std::map<std::string, std::size_t> seen;

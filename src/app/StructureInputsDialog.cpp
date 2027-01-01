@@ -3,6 +3,8 @@
 // the ground survey (基礎・地盤説明書) and the structural specifications (構造詳細図（仕様）), on one dialog's tabs.
 // Each tab changed is one undo step when OK is pressed. Only what the person writes: nothing is guessed.
 #include <QCheckBox>
+#include <QAbstractItemView>
+#include <QCompleter>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QDialog>
@@ -25,6 +27,7 @@
 #include <cmath>
 #include <nlohmann/json.hpp>
 #include <map>
+#include <memory>
 #include <set>
 
 #include "NumberFields.h"  // lane persona1b (G-06)
@@ -33,6 +36,7 @@
 #include "MainWindow.h"
 #include "Messages.h"
 #include "TableColumns.h"  // docs/lanes/uifix.md
+#include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
 #include "BeamHolesPage.h"
@@ -53,6 +57,24 @@ std::string cell(QTableWidget* t, int row, int column) {
     return combo->currentData().isValid() ? combo->currentData().toString().toStdString() : s(combo->currentText());
   const auto* item = t->item(row, column);
   return item ? s(item->text()) : std::string();
+}
+// Lane blankwalk5: a list of some 200 rows, found by typing a part of the name (「べいまつ 甲種」's 「まつ」); what is no row goes back
+// to the one chosen.
+void makeSearchable(QComboBox* combo) {
+  combo->setEditable(true);
+  combo->setInsertPolicy(QComboBox::NoInsert);
+  if (auto* find = combo->completer()) {
+    find->setCompletionMode(QCompleter::PopupCompletion);
+    find->setFilterMode(Qt::MatchContains);
+    find->setCaseSensitivity(Qt::CaseInsensitive);
+    find->popup()->setMinimumWidth(520);
+  }
+  combo->setToolTip(QObject::tr("字の一部（例：まつ、E120、LVL）を打つと、当たる行だけが並びます"));
+  QObject::connect(combo->lineEdit(), &QLineEdit::editingFinished, combo, [combo] {
+    const int at = combo->findText(combo->currentText());
+    if (at >= 0) combo->setCurrentIndex(at);
+    else combo->setEditText(combo->itemText(combo->currentIndex()));
+  });
 }
 }  // namespace
 
@@ -103,15 +125,47 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     materials->setItem(row, 5, new QTableWidgetItem(q(m.treatment)));
   };
   for (const auto& m : doc::Modeler::structuralMaterialsOf(document)) addMaterial(m);
+  // Lane blankwalk5: an empty table said nothing of what goes in it. The roles the model has get their rows (a row left empty is
+  // left out at OK), under 「ほかの部材すべて」, whose one row may be enough.
+  std::set<std::string> rolesInModel;
+  for (const doc::Object& o : document.objects())
+    if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && o.attributes.count("frame_key")) rolesInModel.insert(kind->second);
+  const auto rolesInTable = [materials] {
+    std::set<std::string> in;
+    for (int r = 0; r < materials->rowCount(); ++r)
+      if (const auto* role = qobject_cast<const QComboBox*>(materials->cellWidget(r, 0))) in.insert(role->currentData().toString().toStdString());
+    return in;
+  };
+  const auto addModelRoles = [&, rolesInTable] {
+    const auto in = rolesInTable();
+    int added = 0;
+    if (in.empty()) addMaterial({"default", "", "", ""});
+    for (const auto& [key, name] : roles)
+      if (key != "default" && rolesInModel.count(key) && !in.count(key)) addMaterial({key, "", "", ""}), ++added;
+    return added;
+  };
+  const bool materialsEmpty = materials->rowCount() == 0;
+  if (materialsEmpty && !rolesInModel.empty()) addModelRoles();
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    box->addWidget(note(tr("部材ごとの樹種・等級・規格・含水率・防腐防蟻（使用構造材料一覧表）。分からない物は入れません。")));
+    box->addWidget(note(tr("部材ごとの樹種・等級・規格・含水率・防腐防蟻（使用構造材料一覧表）。分からない物は入れません。"
+                            "\nモデルにある部材の行を並べてあります。全部が同じ材なら「（ほかの部材すべて）」の 1 行だけで足ります。空の行は無い物として扱います。")));
     box->addWidget(materials, 1);
     auto* add = new QPushButton(tr("行を足す"));
     add->setObjectName(QStringLiteral("structuralMaterialsAdd"));
     auto* remove = new QPushButton(tr("選んだ行を消す"));
-    QObject::connect(add, &QPushButton::clicked, &dialog, [&] { addMaterial({"default", "", "", ""}); });
+    QObject::connect(add, &QPushButton::clicked, &dialog, [&, rolesInTable] {
+      // Lane blankwalk5: a role that has no row yet, the model's first (each new row was 「ほかの部材すべて」, refused as given twice).
+      const auto in = rolesInTable();
+      std::string next = in.count("default") ? std::string() : std::string("default");
+      for (const auto& [key, name] : roles)
+        if (next.empty() && !in.count(key) && rolesInModel.count(key)) next = key;
+      for (const auto& [key, name] : roles)
+        if (next.empty() && !in.count(key)) next = key;
+      addMaterial({next.empty() ? std::string("default") : next, "", "", ""});
+      materials->setCurrentCell(materials->rowCount() - 1, 1);
+    });
     QObject::connect(remove, &QPushButton::clicked, &dialog, [&] { materials->removeRow(materials->currentRow()); });
     auto* row = new QHBoxLayout;
     row->addWidget(add);
@@ -357,7 +411,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   auto* anchorEmbed = anchorSize("specAnchorEmbed", specs.anchorEmbedMm);
   auto* anchorWasher = new QLineEdit(q(specs.anchorWasher));
   anchorWasher->setObjectName(QStringLiteral("specAnchorWasher"));
-  anchorWasher->setPlaceholderText(tr("例：W4.5×40（厚さ×幅）"));
+  anchorWasher->setPlaceholderText(tr("「W4.5×40」の形で（W 厚さ×幅 mm）。空なら W4.5×40 とみなします"));
   auto* holdDownDia = new QComboBox;
   holdDownDia->setObjectName(QStringLiteral("specHoldDownDia"));
   holdDownDia->addItem(tr("未入力（標準の例で出す）"), 0.0);
@@ -495,6 +549,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   auto* fireSource = new QLineEdit(q(fireBefore.source));
   fireSource->setObjectName(QStringLiteral("fireSource"));
   fireSource->setPlaceholderText(tr("仕様を選んだ時は必須（仕様書・認定書の名前など）"));
+  int fireWanted = 0;  // lane blankwalk5: of the fields below, how many the checks still lack
   auto* kitchens = new QTableWidget(0, 3);
   kitchens->setObjectName(QStringLiteral("fireKitchensTable"));
   kitchens->setHorizontalHeaderLabels({tr("火を使用する室"), tr("壁・天井の仕上げの方法"), tr("こんろまわりの仕上げ（告示225号）")});
@@ -519,6 +574,26 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   {
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
+    // Lane blankwalk5: which of the fields below this house needs, from the checks of 工程 10 (the five were alike).
+    {
+      QStringList wanted, free;
+      for (const auto& c : doc::fireEnvelopeChecks(document)) {
+        const QString item = q(c.item);
+        const QString part = item.contains(QStringLiteral("層と防火の仕様")) ? QString()  // (compares what was chosen)
+                             : item.startsWith(QStringLiteral("外壁")) ? tr("外壁") : item.startsWith(QStringLiteral("軒裏")) ? tr("軒裏")
+                             : item.startsWith(QStringLiteral("屋根")) ? tr("屋根") : item.startsWith(QStringLiteral("建築物の防火上の構造")) ? tr("建築物の防火上の構造") : QString();
+        if (part.isEmpty()) continue;
+        if (c.state == "対象外") free << part;
+        else wanted << tr("%1（%2）").arg(part, q(c.state));
+      }
+      for (int i = static_cast<int>(free.size()) - 1; i >= 0; --i)  // wanted by one rule, free of another: wanted
+        if (!wanted.filter(free[i] + tr("（")).isEmpty() || free.indexOf(free[i]) != i) free.removeAt(i);
+      fireWanted = static_cast<int>(wanted.filter(tr("未入力")).size());
+      auto* head = note(wanted.isEmpty() ? tr("<b>この家では、ここで要る物はありません</b>（防火の指定と規模から）。")
+                                         : tr("<b>この家で要る物：%1</b>%2").arg(wanted.join(QStringLiteral("、")), free.isEmpty() ? QString() : tr("　要らない物：%1").arg(free.join(QStringLiteral("、")))));
+      head->setObjectName(QStringLiteral("fireWanted"));
+      form->addRow(head);
+    }
     form->addRow(note(tr("延焼のおそれのある部分の外壁・軒裏と屋根の防火の構造（告示の仕様か大臣認定）。設計で選んだ物だけを入れます。"
                          "壁の層から自動では決めません。申請の工程 10 で防火の指定（防火地域・準防火地域・法22条区域）と照らし、立面図の延焼の"
                          "おそれのある部分の外壁・軒裏に書き込みます。")));
@@ -575,7 +650,13 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   };
   refreshUse();
   postUse->setCurrentIndex(std::max(0, postUse->findData(q(postsBefore.use))));
-  QObject::connect(postProducts, &QTableWidget::itemChanged, postUse, [refreshUse] { refreshUse(); });
+  // Lane blankwalk5: the only product there is, is the one: it stayed at 「選ばない」 and the posts stayed 未選定.
+  auto chosenByHand = std::make_shared<bool>(!postsBefore.use.empty() || !postsBefore.products.empty());
+  QObject::connect(postUse, &QComboBox::activated, postUse, [chosenByHand] { *chosenByHand = true; });
+  QObject::connect(postProducts, &QTableWidget::itemChanged, postUse, [refreshUse, postUse, chosenByHand] {
+    refreshUse();
+    if (!*chosenByHand && postUse->count() == 2) postUse->setCurrentIndex(1);
+  });
   int steelPosts = 0, ownPosts = 0;
   for (const auto& o : document.objects())
     if (doc::Modeler::isSteelFloorPost(document, o)) {
@@ -589,6 +670,12 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
                            "その資料を必ず書きます。基礎の照合（土台・柱の支え）で、コンクリートの上面から大引の下面までの高さが"
                            "調整できる高さに入るかを照らします。")
                             .arg(steelPosts)));
+    if (const auto heights = construction::floorPostHeights(document); heights.second > 0) {  // lane blankwalk5: what the range is to hold
+      auto* now = note(heights.second - heights.first < 0.5 ? tr("<b>今の床束の高さ：%1 mm</b>（コンクリートの上面から大引の下面まで）。この高さが入る製品を選びます。").arg(heights.first, 0, 'f', 0)
+                                                            : tr("<b>今の床束の高さ：%1〜%2 mm</b>（コンクリートの上面から大引の下面まで）。この高さが入る製品を選びます。").arg(heights.first, 0, 'f', 0).arg(heights.second, 0, 'f', 0));
+      now->setObjectName(QStringLiteral("floorPostHeights"));
+      box->addWidget(now);
+    }
     box->addWidget(postProducts, 1);
     auto* useRow = new QFormLayout;
     useRow->addRow(tr("床束にまとめて使う製品"), postUse);
@@ -676,6 +763,9 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     bar->addWidget(fill);
     bar->addWidget(effect, 1);
     box->addLayout(bar);
+    auto* remain = note(QString());  // lane blankwalk5: the candidates leave some parts, and nothing said which
+    remain->setObjectName(QStringLiteral("loadRemaining"));
+    box->addWidget(remain);
     box->addWidget(loadTable, 1);
     auto* about = note(QString());
     about->setObjectName(QStringLiteral("loadSource"));
@@ -765,12 +855,33 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
       if (open && needed && first < 0) first = r;  // the first part whose lack stops a beam
     }
     fill->setEnabled(toFill > 0);
-    QObject::connect(fill, &QPushButton::clicked, page, [loadTable, loadParts, chosenOf] {
+    const auto left = [loadTable, loadParts, chosenOf] {
+      std::vector<int> rows;
+      for (int r = 0; r < loadTable->rowCount(); ++r)
+        if (loadParts[static_cast<std::size_t>(r)].value("from", std::string()) == "none" && chosenOf(r).empty() &&
+            !loadTable->item(r, 0)->text().contains(QStringLiteral("選ぶ時だけ")))  // (those two may stay as they are)
+          rows.push_back(r);
+      return rows;
+    };
+    const auto tellRemaining = [left, loadTable, remain] {
+      QStringList names;
+      for (const int r : left()) names << loadTable->item(r, 0)->text();
+      remain->setText(names.isEmpty() ? tr("未入力の部位はありません。")
+                                      : tr("<b>まだ決まっていない部位 %1：%2</b>。その行で表の行を選ぶか、「自分の値」と出典を入れます。").arg(names.size()).arg(names.mid(0, 8).join(QStringLiteral("、")) + (names.size() > 8 ? tr(" ほか") : QString())));
+    };
+    tellRemaining();
+    for (int r = 0; r < loadTable->rowCount(); ++r)
+      if (auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(r, 1))) QObject::connect(combo, &QComboBox::currentIndexChanged, page, tellRemaining);
+    QObject::connect(fill, &QPushButton::clicked, page, [loadTable, loadParts, chosenOf, left] {
       for (int r = 0; r < loadTable->rowCount(); ++r) {
         const auto& p = loadParts[static_cast<std::size_t>(r)];
         const auto candidates = p.value("candidates", nlohmann::json::array());
         if (p.value("from", std::string()) != "none" || candidates.empty() || !chosenOf(r).empty()) continue;
         if (auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(r, 1))) combo->setCurrentIndex(combo->findData(q(candidates.front().value("row", std::string()))));
+      }
+      if (const auto rows = left(); !rows.empty()) {  // lane blankwalk5: on to the first the candidates left
+        loadTable->setCurrentCell(rows.front(), 0);
+        loadTable->scrollToItem(loadTable->item(rows.front(), 0), QAbstractItemView::PositionAtCenter);
       }
     });
     if (loadTable->rowCount() > 0) loadTable->setCurrentCell(std::max(0, first), 0);
@@ -818,6 +929,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
                      q(row.value("id", std::string())));
     }
     combo->addItem(tr("自分の値を入れる（右の Fb・Fs と出典）"), QStringLiteral("custom"));
+    makeSearchable(combo);
     const bool given = p.contains("choice") && p.at("choice").is_object();
     const std::string row = given ? p.at("choice").value("row", std::string()) : std::string();
     combo->setCurrentIndex(std::max(0, combo->findData(!given ? QString() : row.empty() ? QStringLiteral("custom") : q(row))));
@@ -874,6 +986,33 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     scroll->setWidget(page);
     tabs->insertTab(i, scroll, title);
   }
+  // Lane blankwalk5: eleven tabs, and which of them this house still wants: 「まだ」 with how many, 「済」; nothing on those one may leave.
+  {
+    const auto mark = [tabs](int at, int lacking, bool wanted) {
+      if (!wanted || at >= tabs->count()) return;
+      tabs->setTabText(at, tabs->tabText(at) + (lacking > 0 ? tr("（まだ）") : tr("（済）")));
+    };
+    int finishes = 0, finishesLeft = 0;
+    for (int r = 0; r < interior->rowCount(); ++r) {
+      ++finishes;
+      if (cell(interior, r, 1).empty()) ++finishesLeft;
+    }
+    int loadsLeft = 0;
+    for (const auto& p : loadParts) loadsLeft += p.value("from", std::string()) == "none" && p.value("label", std::string()).find("選ぶ時だけ") == std::string::npos;
+    bool beams = false, timberLeft = false;
+    bool anyTimber = false;
+    for (const auto& p : timberRoles) beams = beams || p.value("in_model", false), anyTimber = anyTimber || (p.contains("choice") && p.at("choice").is_object());
+    timberLeft = !anyTimber;
+    const bool framed = !rolesInModel.empty();
+    mark(0, materialsEmpty, framed);
+    mark(1, finishesLeft, finishes > 0);
+    mark(2, groundSource->text().isEmpty(), true);
+    mark(3, specSource->text().isEmpty(), true);
+    mark(5, fireWanted, true);
+    mark(6, postsBefore.use.empty() && ownPosts < steelPosts, steelPosts > 0);
+    mark(7, loadsLeft, !loadParts.empty());
+    mark(8, timberLeft, beams && framed);
+  }
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
   // Lane uxwalk3: opened from a check that lacks one field: that field, in view and ready to type in.
   if (!focus.isEmpty())
@@ -898,6 +1037,13 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
                                          cell(materials, r, 4), cell(materials, r, 5)};
       if (m.material.empty() && m.grade.empty() && m.source.empty() && m.moisture.empty() && m.treatment.empty())
         continue;  // an empty row is left out
+      if (std::any_of(givenMaterials.begin(), givenMaterials.end(), [&](const auto& other) { return other.role == m.role; })) {
+        const auto* role = qobject_cast<const QComboBox*>(materials->cellWidget(r, 0));
+        message->setText(tr("「%1」の行が 2 つあります。片方の部材を選び直すか、行を消します").arg(role ? role->currentText() : q(m.role)));
+        tabs->setCurrentIndex(0);
+        materials->setCurrentCell(r, 1);
+        return;
+      }
       givenMaterials.push_back(m);
     }
     std::vector<doc::Modeler::InteriorMaterial> givenInterior;
@@ -1039,12 +1185,23 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
                            specsBefore.holdDownOffsetMm == sp.holdDownOffsetMm;
     UndoStep step(modeler_, "Structure Inputs");  // lane mcpaudit2: one OK, one Ctrl+Z; a refused part takes the rest back
     Status status = Status::success();
+    // Lane blankwalk5: a refusal speaks of the tab it is about: shown (it was read on another one, whose fields were all right).
+    int refusedAt = -1;
+    const auto stand = [&](int at) {
+      if (!status && refusedAt < 0) refusedAt = at;
+    };
     if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
+    stand(0);
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);
+    stand(1);
     if (status && !groundSame) status = modeler_.setFoundationGround(g);
+    stand(2);
     if (status && !specsSame) status = modeler_.setStructuralSpecs(sp);
+    stand(3);
     if (status && !(holes.given() == doc::beamHolesOf(modeler_.document()))) status = doc::setBeamHoles(modeler_, holes.given());  // lane finishspec1
+    stand(9);
     if (status && !(cuts.given() == doc::woodJointsOf(modeler_.document()))) status = doc::setWoodJoints(modeler_, cuts.given());  // lane stdspec3
+    stand(10);
     if (status) {  // docs/382: the joint products, when changed
       std::vector<doc::Modeler::JointProduct> givenProducts;
       for (int r = 0; r < products->rowCount(); ++r) {
@@ -1058,6 +1215,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
                before[k].source == givenProducts[k].source;
       if (!same) status = modeler_.setJointProducts(givenProducts);
     }
+    stand(4);
     if (status) {  // docs/lanes/fire.md: the fire construction and the kitchens, when changed
       doc::FireEnvelope e;
       e.wall = fireWall->currentData().toString().toStdString();
@@ -1078,6 +1236,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
       if (doc::fireEnvelopeJson(e) != doc::fireEnvelopeJson(doc::fireEnvelopeOf(modeler_.document())))
         status = modeler_.setFireEnvelope(e);
     }
+    stand(5);
     if (status) {  // docs/lanes/permit-gaps.md: the 鋼製束 products, when changed
       std::vector<doc::Modeler::FloorPostProduct> given;
       for (int r = 0; r < postProducts->rowCount(); ++r) {
@@ -1100,6 +1259,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
                before.products[k].source == given[k].source;
       if (!same) status = modeler_.setFloorPostProducts(given, use);
     }
+    stand(6);
     if (status) {  // Lane loads: the loads' inputs, when changed
       std::vector<std::pair<std::string, doc::LoadChoice>> choices;
       for (int r = 0; r < loadTable->rowCount(); ++r) {
@@ -1129,6 +1289,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
         else if (*text != modeler_.document().settings().loadInputs) status = modeler_.setLoadInputs(*text);
       }
     }
+    stand(7);
     if (status) {  // Lane beamcheck: the beams' timber, when changed
       std::vector<std::pair<std::string, doc::BeamTimberChoice>> choices;
       const auto value = [&](int r, int c, const char* what) {
@@ -1176,7 +1337,9 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
         else if (*text != modeler_.document().settings().beamTimber) status = modeler_.setBeamTimber(*text);
       }
     }
+    stand(8);
     if (!status) {
+      if (refusedAt >= 0 && refusedAt < tabs->count()) tabs->setCurrentIndex(refusedAt);
       message->setText(userMessage(q(status.message())));
       return;
     }

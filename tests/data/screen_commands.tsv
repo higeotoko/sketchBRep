@@ -124,6 +124,7 @@ EnergyWebDialog.cpp	button	送る	send_envelope_xml
 EnergyWebDialog.cpp	columns	送る名前 | XML | 送る値 | 未入力 | Web の U・Ψ（参考計算）	energy_web_info
 EnergyWebDialog.cpp	columns	Web プログラム | 基準値 | 参考計算（このアプリ）	envelope_performance, energy_web_info
 EnvelopeInputDialog.cpp	field	この行	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	外側	set_envelope_inputs
 EnvelopeInputDialog.cpp	field	基礎	set_envelope_inputs
 EnvelopeInputDialog.cpp	field	基礎断熱の範囲	set_envelope_inputs
 EnvelopeInputDialog.cpp	field	断熱	set_envelope_inputs
@@ -640,6 +641,8 @@ MainWindow.cpp	field	ガラス	set_opening_performance
 MainWindow.cpp	field	排煙で開く割合	set_opening_smoke
 MainWindow.cpp	field	その根拠	set_opening_smoke
 MainWindow.cpp	field	接地外周は、1 階の外壁の通り芯から作りました。違う時はキャンセルして、地面に輪郭を描いて選びます。	set_site_ground
+MainWindow.cpp	field	敷地の下の端から Y1 まで (mm)	create_grid, set_grid
+MainWindow.cpp	field	敷地の左の端から X1 まで (mm)	create_grid, set_grid
 MainWindow.cpp	action	柱・梁・壁を通り芯に付ける	pin_to_grid
 MainWindow.cpp	action	全部の階を見せる	set_display.storey
 MainWindow.cpp	action	開き勝手	point_opening_fitting
@@ -739,6 +742,8 @@ MainWindow.cpp	button	選んだ部材を3Dで見る	set_view.ids
 MainWindow.cpp	button	付近見取図を作らない	set_vicinity_map.clear
 MainWindow.cpp	button	設計者と同じ	set_project_outline
 MainWindow.cpp	button	高さ制限の条件と同じにする（%1）	set_project_outline
+MainWindow.cpp	button	敷地の条件から入れる（法第56条・別表第三）	set_height_study
+MainWindow.cpp	button	次の未入力へ（残り %1 行） | 未入力の行はありません	画面だけ：表の次の未入力の行へ移るだけ（命令は envelope_inputs の missing で分かる）
 MainWindow.cpp	columns	名前 | 高さ（Z）	set_levels
 MainWindow.cpp	columns	名前 | 間隔（前の通りから）	set_grid
 MainWindow.cpp	columns	層（上から） | 厚さ	define_type, remove_type, list_types
@@ -1081,8 +1086,10 @@ PropertiesPanel.cpp	check	縁側	set_opening_veranda
 PropertiesPanel.cpp	field	継手の寸法	wood_joint_places
 PropertiesPanel.cpp	field	向き	change_stair.path
 PropertiesPanel.cpp	field	室名	set_text
+PropertiesPanel.cpp	field	三角のすき間	fit_walls_to_roof
 PropertiesPanel.cpp	button	この場所だけ変える...	wood_joint_places, set_wood_joint_places
 PropertiesPanel.cpp	button	上がる向きを反対にする	change_stair.path
+PropertiesPanel.cpp	button	すき間を閉じる（長い外壁 %1 枚）	fit_walls_to_roof
 RebarLoftDialogs.cpp	field	基礎計画	generate_foundation, check_foundation
 RebarLoftDialogs.cpp	field	立上りの上端の主筋（本数）	generate_foundation, check_foundation
 RebarLoftDialogs.cpp	field	立上りの下部の主筋（本数）	generate_foundation, check_foundation

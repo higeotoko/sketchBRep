@@ -47,6 +47,7 @@
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <QTabWidget>
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/JoineryElevations.h"  // lane refcompare5
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
@@ -92,6 +93,7 @@
 #include <QTemporaryDir>
 
 #include <filesystem>
+#include <numeric>
 #include <algorithm>
 #include <filesystem>
 #include <unordered_set>
@@ -1176,6 +1178,9 @@ void MainWindow::buildUi() {
       }
       refreshPanels();
     });
+  });
+  connect(panel_, &PropertiesPanel::roofGapsRequested, this, [this](const doc::ObjectId& id) {
+    QTimer::singleShot(0, this, [this, id] { closeRoofGaps(id); });
   });
   connect(panel_, &PropertiesPanel::roofEdited, this,
           [this](const doc::ObjectId& id, const QString& key, double value, const QString& kind) {
@@ -3748,6 +3753,28 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     for (auto* w : openingOptions) openingBarOptions_.push_back(bar->addWidget(w));
     wallBarOptions_.push_back(line);
     openingBarOptions_.push_back(line);
+    // Lane blankwalk5: the kind of roof by its picture, while the roof tool is on: a lean-to was two presses down the button's ▼, and
+    // was drawn as a gable.
+    roofBarOptions_.push_back(bar->addSeparator());
+    for (const char* kind : {"gable", "hip", "shed"}) {
+      auto* one = new QToolButton(bar);
+      one->setObjectName(QStringLiteral("architectureRoofKind_") + QLatin1String(kind));
+      one->setText(RoofTool::kindText(kind));
+      one->setIcon(roofKindIcon(QLatin1String(kind)));
+      one->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+      one->setCheckable(true);
+      one->setToolTip(QLatin1String(kind) == QLatin1String("shed") ? tr("片流れ（下屋など）：最初に描いた辺の側へ下ります")
+                      : QLatin1String(kind) == QLatin1String("hip") ? tr("寄棟：四方へ下ります")
+                                                                   : tr("切妻：長い方の辺の両側へ下り、残りの 2 辺が妻（三角の壁）になります"));
+      connect(one, &QToolButton::clicked, this, [this, k = std::string(kind)] {
+        RoofTool::Settings s = roofTool_->settings();
+        s.kind = k;
+        roofTool_->setSettings(s);
+        showRoofKind();
+        setStatus(tr("%1で描きます。").arg(RoofTool::kindText(k)) + roofTool_->settingsText());
+      });
+      roofBarOptions_.push_back(bar->addWidget(one));
+    }
     makeSizeBar(bar);
     showBarOptions();
   }
@@ -5517,6 +5544,9 @@ void MainWindow::showBarOptions() {
     for (QAction* a : actions)
       if (a->isVisible() != on) a->setVisible(on);
   };
+  const bool roofs = active_ && active_ == roofTool_.get();
+  show(roofBarOptions_, roofs);
+  if (roofs) showRoofKind();
   if (!walls) show(wallBarOptions_, false);
   if (!openings) show(openingBarOptions_, false);
   if (walls) show(wallBarOptions_, true);
@@ -6574,6 +6604,49 @@ void MainWindow::showGridDialog() {
   form->addRow(tr("X1 の位置 X (mm)"), originX);
   form->addRow(tr("Y1 の位置 Y (mm)"), originY);
   form->addRow(new QLabel(tr("X1・Y1 の交点から並べます（0, 0 はモデルの原点）。「910*8」で 910 が 8 つ（木造の半間）。単位 m も可"), &dialog));
+  // Lane blankwalk5: with a site, where the house stands on it: the distances one thinks in, and the room left on the far sides
+  // (they were worked out by hand from the model's zero).
+  if (const auto& site = modeler_.document().settings().siteBoundary)
+    if (const auto outline = modeler_.document().siteBoundaryGeometry(site->outline)) {
+      double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+      for (const gp_Pnt& p : outline->vertices) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+      auto* left = new QLineEdit(&dialog);
+      left->setObjectName(QStringLiteral("gridFromSiteLeft"));
+      left->setPlaceholderText(tr("例：2500（入れると上の X が決まる）"));
+      auto* below = new QLineEdit(&dialog);
+      below->setObjectName(QStringLiteral("gridFromSiteBottom"));
+      below->setPlaceholderText(tr("例：3000（入れると上の Y が決まる）"));
+      auto* words = new QLabel(&dialog);
+      words->setObjectName(QStringLiteral("gridOnSite"));
+      words->setWordWrap(true);
+      form->addRow(tr("敷地の左の端から X1 まで (mm)"), left);
+      form->addRow(tr("敷地の下の端から Y1 まで (mm)"), below);
+      form->addRow(words);
+      const auto total = [](const QLineEdit* edit) {
+        const auto all = units::parseSpacingList(edit->text().toStdString());
+        return all ? std::accumulate(all->begin(), all->end(), 0.0) : std::nan("");
+      };
+      const auto tell = [=] {
+        const auto x = units::parseLength(originX->text().toStdString()), y = units::parseLength(originY->text().toStdString());
+        const double w = total(xEdit), h = total(yEdit);
+        if (!x || !y || std::isnan(w) || std::isnan(h)) return words->setText(QString());
+        const double l = *x - x0, r = x1 - *x - w, b = *y - y0, t = y1 - *y - h;
+        const auto mm = [](double v) { return QString::number(v, 'f', 0); };
+        words->setText(tr("敷地の端まで：左 %1・右 %2・下 %3・上 %4 mm%5").arg(mm(l), mm(r), mm(b), mm(t), std::min({l, r, b, t}) < 0 ? tr("　<b>敷地からはみ出します</b>") : QString()));
+      };
+      const auto follow = [](QLineEdit* from, QLineEdit* to, double base) {
+        connect(from, &QLineEdit::textEdited, to, [from, to, base] {
+          if (const auto v = units::parseLength(from->text().toStdString())) to->setText(QString::number(base + *v, 'f', 0));
+        });
+        connect(to, &QLineEdit::textEdited, from, [from, to, base] {
+          if (const auto v = units::parseLength(to->text().toStdString())) from->setText(QString::number(*v - base, 'f', 0));
+        });
+      };
+      follow(left, originX, x0);
+      follow(below, originY, y0);
+      for (QLineEdit* edit : {xEdit, yEdit, originX, originY}) connect(edit, &QLineEdit::textChanged, words, tell);
+      tell();
+    }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   buttons->button(QDialogButtonBox::Ok)->setText(tr("通り芯を作る"));
   form->addRow(buttons);
@@ -7962,6 +8035,27 @@ bool MainWindow::setOpeningFitting(const doc::ObjectId& host, int index, const Q
   return true;
 }
 
+void MainWindow::showRoofKind() {
+  for (const char* kind : {"gable", "hip", "shed"})
+    if (auto* one = findChild<QToolButton*>(QStringLiteral("architectureRoofKind_") + QLatin1String(kind)))
+      one->setChecked(roofTool_->settings().kind == kind);
+}
+
+// Lane blankwalk5: the stretch of a long outer wall under this roof, up to it.
+void MainWindow::closeRoofGaps(const doc::ObjectId& roof) {
+  const auto walls = doc::Modeler::wallsWithGapUnderRoof(modeler_.document(), roof);
+  if (walls.empty()) {
+    setStatus(tr("この屋根の下に、閉じるすき間はありません"));
+    return;
+  }
+  if (const Status s = modeler_.fitWallsToRoof(walls, roof); !s) {
+    reportError(tr("壁を屋根まで伸ばせません（何も変えていません）: %1").arg(userMessage(QString::fromStdString(s.message()))));
+    return;
+  }
+  setStatus(tr("外壁 %1 枚の、屋根の下に入る部分だけを屋根の下面まで伸ばしました（三角のすき間が閉じました。Ctrl+Z で戻せます）").arg(walls.size()));
+  refreshPanels();
+}
+
 void MainWindow::showRoofSettingsDialog() {
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("roofSettingsDialog"));
@@ -7970,7 +8064,8 @@ void MainWindow::showRoofSettingsDialog() {
   const RoofTool::Settings current = roofTool_->settings();
   auto* kind = new QComboBox(&dialog);
   kind->setObjectName(QStringLiteral("roofToolKind"));
-  for (const char* k : {"gable", "hip", "shed"}) kind->addItem(RoofTool::kindText(k), QString::fromLatin1(k));
+  for (const char* k : {"gable", "hip", "shed"})
+    kind->addItem(roofKindIcon(QLatin1String(k)), RoofTool::kindText(k), QString::fromLatin1(k));
   kind->setCurrentIndex(std::max(0, kind->findData(QString::fromStdString(current.kind))));
   auto* pitch = new NumberSpinBox(NumberSpinBox::Kind::Plain, &dialog);
   pitch->setObjectName(QStringLiteral("roofToolPitch"));
@@ -8046,6 +8141,7 @@ void MainWindow::showRoofSettingsDialog() {
   next.cutByUpperStorey = cutUpper->isChecked();
   next.fitWalls = fitWalls->isChecked();
   roofTool_->setSettings(next);
+  showRoofKind();
   // Lane uxwalk1: the values given, the tool is the next thing wanted (the line spoke of them with 「選択」 still on).
   if (active_ != roofTool_.get()) activateTool(ToolId::Roof);
   else setStatus(roofTool_->settingsText());
@@ -9016,7 +9112,43 @@ void MainWindow::showSchedulesDialog() {
                                         : QStringLiteral("floorAreaRowEdit"));
       edit->setToolTip(tr("選んだ行の足りない値（未入力の列）を、ここで入れます"));
       connect(edit, &QPushButton::clicked, this, [take, table] { take(table->currentRow()); });
-      box->addWidget(edit, 0, Qt::AlignLeft);
+      if (which == 17 || which == 18) {
+        // Lane blankwalk5: the rows that still lack a value stood among some forty, and the table opened at its top.
+        const auto lacking = [table] {
+          std::vector<int> rows;
+          for (int r = 0; r < table->rowCount(); ++r)
+            for (int c = 0; c < table->columnCount(); ++c)
+              if (const auto* cell = table->item(r, c);
+                  cell && (cell->text().contains(QStringLiteral("未入力")) ||
+                           // (the column 「未入力」 names what is lacking)
+                           (!cell->text().isEmpty() && table->horizontalHeaderItem(c) && table->horizontalHeaderItem(c)->text() == QStringLiteral("未入力")))) {
+                rows.push_back(r);
+                break;
+              }
+          return rows;
+        };
+        const auto goNext = [table, lacking](bool after) {
+          const auto rows = lacking();
+          if (rows.empty()) return;
+          const auto next = after ? std::upper_bound(rows.begin(), rows.end(), table->currentRow()) : rows.begin();
+          const int row = next == rows.end() ? rows.front() : *next;
+          table->setCurrentCell(row, 0);
+          table->scrollToItem(table->item(row, 0), QAbstractItemView::PositionAtCenter);
+        };
+        const int count = static_cast<int>(lacking().size());
+        auto* line = new QHBoxLayout;
+        auto* next = new QPushButton(count > 0 ? tr("次の未入力へ（残り %1 行）").arg(count) : tr("未入力の行はありません"));
+        next->setObjectName(which == 17 ? QStringLiteral("envelopeNextOpen") : QStringLiteral("floorAreaNextOpen"));
+        next->setEnabled(count > 0);
+        connect(next, &QPushButton::clicked, this, [goNext] { goNext(true); });
+        line->addWidget(edit);
+        line->addWidget(next);
+        line->addStretch();
+        box->addLayout(line);
+        if (count > 0) QTimer::singleShot(0, table, [goNext] { goNext(false); });
+      } else {
+        box->addWidget(edit, 0, Qt::AlignLeft);
+      }
     }
   }
   if (scheduleTab_ >= 0 && scheduleTab_ < tabs->count()) tabs->setCurrentIndex(scheduleTab_);  // docs/lanes/energy1.md
@@ -11158,10 +11290,17 @@ void MainWindow::showPermitWorkflow() {
         const doc::OpeningSchedule schedule = doc::openingSchedule(modeler_.document());
         const doc::OpeningRow* first = nullptr;
         for (const auto& r : schedule.rows) {
-          if (r.inner || r.uValue >= 0) continue;
+          if (target == QStringLiteral("sun")) {  // lane blankwalk5: the ones whose sun is not told (告示266号 1(3)ロ)
+            if (r.inner || doc::energyDoor(r) || r.solarGain >= 0 || r.glassSolarGain >= 0 || !r.shading.empty()) continue;
+          } else if (r.inner || r.uValue >= 0) {
+            continue;
+          }
           if (!first || (first->kind != "window" && r.kind == "window")) first = &r;
         }
-        if (!first) break;
+        if (!first) {  // (「sun」: all told, one falls short: the schedule shows which)
+          if (target == QStringLiteral("sun")) showSchedulesDialog();
+          break;
+        }
         const doc::ObjectId host = first->host;
         const int index = static_cast<int>(first->index);
         setSelection({host});
@@ -11340,6 +11479,20 @@ void MainWindow::showPermitWorkflow() {
         refreshPanels();
         break;
       }
+      case Action::ApplyVentilation: {  // lane blankwalk5
+        const auto given = doc::applyVentilationAreas(modeler_);
+        if (!given) reportError(tr("換気に有効な面積を入れられません: %1").arg(userMessage(QString::fromStdString(given.error()))));
+        else setStatus(tr("%1 個の開口に、建具の開き方から換気に有効な面積を入れました（引違い・片引きは片側、開き戸・開き窓は全面。枠の見付は引いていません。Ctrl+Z で戻せます）").arg(*given));
+        refreshPanels();
+        break;
+      }
+      case Action::CloseRoofGaps: closeRoofGaps(target.toStdString()); break;
+      case Action::SeismicInputs: {
+        SeismicLoadDialog dialog(this);
+        dialog.showInputs();
+        dialog.exec();
+        break;
+      }
       case Action::ConfirmStage:
       case Action::ClearConfirmation: {  // docs/212
         const bool confirm = action == Action::ConfirmStage;
@@ -11403,14 +11556,17 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
     int section;
     QWidget* editor;
     QLabel* name;
+    std::string key;
+    bool optional;  // asked only as projectOutlineAsked says
   };
   auto needed = std::make_shared<std::vector<Needed>>();
   // Lane formcheck1: the other 設計者・工事監理者 and the people asked about the 建築設備 (第二面 3〜5), each in a tab of their own.
-  constexpr int kSections = 10;
+  // Lane blankwalk5: the 計画 tab's 70 fields in three by when they are wanted (projectOutlineWhen): none is taken away.
+  constexpr int kSections = 12;
   QFormLayout* sections[kSections];
-  const QString names[kSections] = {tr("計画"), tr("建築主"), tr("代理者"), tr("設計者"), tr("工事監理者"), tr("工事施工者"), tr("建築物"),
+  const QString names[kSections] = {tr("今の工程で要る物"), tr("分かっていて入れられる物"), tr("後でよい物"), tr("建築主"), tr("代理者"), tr("設計者"), tr("工事監理者"), tr("工事施工者"), tr("建築物"),
                                     tr("その他の設計者"), tr("その他の工事監理者"), tr("意見を聴いた者")};
-  const std::string prefixes[kSections - 1] = {"form_client_", "form_agent_", "form_designer_", "form_supervisor_", "form_contractor_",
+  const std::string prefixes[kSections - 3] = {"form_client_", "form_agent_", "form_designer_", "form_supervisor_", "form_contractor_",
                                                "form_building_", "form_designer", "form_supervisor", "form_consulted"};
   for (int i = 0; i < kSections; ++i) {
     auto* scroll = new QScrollArea;
@@ -11421,7 +11577,19 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
     sections[i]->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     scroll->setWidget(page);
     tabs->addTab(scroll, names[i]);
+    if (i < 3) {
+      auto* when = new QLabel(i == 0   ? tr("建蔽率・容積率・高さ・防火・構造の照合が、この欄の値を使います。先に入れます。")
+                              : i == 1 ? tr("照合は待ちませんが、もう分かっていれば入れておくと、図面と申請書に出ます。")
+                                       : tr("申請書を出す時（工程 12）に要る物です。今は空のままで先へ進めます。"));
+      when->setObjectName(QStringLiteral("projectOutlineWhen_%1").arg(i));
+      when->setWordWrap(true);
+      sections[i]->addRow(when);
+    }
   }
+  const char* partHeading = nullptr;  // the 計画's heading the fields are under, in the order of the form
+  const char* headed[3] = {nullptr, nullptr, nullptr};  // and the last one each of the three tabs shows
+  QLabel* straddleHeading = nullptr;
+  auto straddled = std::make_shared<std::vector<QWidget*>>();  // 「もう一つの用途地域」: shown when the site is in two
   const auto given = doc::projectOutline(modeler_.document());
   std::vector<std::pair<std::string, QWidget*>> editors;
   for (const doc::ProjectOutlineField& f : doc::projectOutlineFields()) {
@@ -11443,12 +11611,12 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
     }
     editor->setObjectName(QStringLiteral("projectOutline_") + QString::fromStdString(f.key));
     if (!f.hint.empty()) editor->setToolTip(QString::fromStdString(f.hint));
-    int section = f.key == "client" ? 1 : f.key == "agent" ? 2 : f.key == "designer" ? 3 :
-        f.key == "supervisor" ? 4 : f.key == "contractor" ? 5 : 0;
-    for (int i = kSections - 2; i >= 0; --i)  // the last found: 「form_designer_」 before 「form_designer」(2_)
-      if (f.key.compare(0, prefixes[i].size(), prefixes[i]) == 0) section = i + 1;
+    int section = f.key == "client" ? 3 : f.key == "agent" ? 4 : f.key == "designer" ? 5 :
+        f.key == "supervisor" ? 6 : f.key == "contractor" ? 7 : static_cast<int>(doc::projectOutlineWhen(f.key));
+    for (int i = kSections - 4; i >= 0; --i)  // the last found: 「form_designer_」 before 「form_designer」(2_)
+      if (f.key.compare(0, prefixes[i].size(), prefixes[i]) == 0) section = i + 3;
     // Lane persona1b (U-18): the 計画 tab's 43 rows under headings, as the form's parts.
-    if (section == 0) {
+    if (section < 3) {
       static const std::map<std::string, const char*> headings = {
           {"project_name", QT_TR_NOOP("申請書 第二面：名前・関わる人・手続き")},
           {"energy_web_result", QT_TR_NOOP("省エネの結果（Web プログラム）")},
@@ -11460,21 +11628,30 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
           {"form_periodic_survey", QT_TR_NOOP("建築計画概要書 第二面：定期の調査・検査（18・19）")},
           {"form_application_to", QT_TR_NOOP("申請書 第一面：宛先・日付")},
           {"power_frequency", QT_TR_NOOP("図面の表に書く物（換気設備の表・外部仕上表）")}};
-      if (const auto h = headings.find(f.key); h != headings.end()) {
-        auto* heading = new QLabel(QStringLiteral("<b>%1</b>").arg(tr(h->second)));
-        heading->setObjectName(QStringLiteral("projectOutlineHeading_") + QString::fromStdString(f.key));
-        heading->setContentsMargins(0, sections[0]->rowCount() ? 8 : 0, 0, 0);
-        sections[0]->addRow(heading);
+      if (const auto h = headings.find(f.key); h != headings.end()) partHeading = h->second;
+      // Lane blankwalk5: its heading in each of the tabs that has fields of it, by the heading's name or the field's.
+      if (partHeading && headed[section] != partHeading) {
+        auto* title = new QLabel(QStringLiteral("<b>%1</b>").arg(tr(partHeading)));
+        title->setObjectName(QStringLiteral("projectOutlineHeading_") + QString::fromStdString(f.key));
+        title->setContentsMargins(0, 8, 0, 0);
+        sections[section]->addRow(title);
+        headed[section] = partHeading;
+      }
+      if (f.key == "zone2_district") {
+        straddleHeading = new QLabel(tr("（「2 つの用途地域にまたがる」を選ぶと、もう一つの用途地域と境の線の欄がここに出ます）"));
+        straddleHeading->setObjectName(QStringLiteral("projectOutlineStraddle"));
+        straddleHeading->setWordWrap(true);
+        sections[section]->addRow(straddleHeading);
       }
     }
     // Lane formcheck1: a heading per person in the three tabs of 「その他」, per face of the form in the 建築物's.
-    if (section >= 6) {
+    if (section >= 8) {
       QString title;
-      const bool person = section >= 7 && f.key.size() > 5 && f.key.compare(f.key.size() - 5, 5, "_name") == 0;
+      const bool person = section >= 9 && f.key.size() > 5 && f.key.compare(f.key.size() - 5, 5, "_name") == 0;
       if (person) {
         const char digit = f.key[f.key.size() - 6];
         const int n = digit >= '2' && digit <= '4' ? digit - '0' : 1;
-        title = section == 9 ? (n == 1 ? tr("代表となる者") : tr("その他の者 %1").arg(n - 1)) : tr("%1 %2").arg(names[section]).arg(n - 1);
+        title = section == 11 ? (n == 1 ? tr("代表となる者") : tr("その他の者 %1").arg(n - 1)) : tr("%1 %2").arg(names[section]).arg(n - 1);
       }
       static const std::map<std::string, const char*> faces = {
           {"form_building_above", QT_TR_NOOP("申請書 第三面 10〜13・第四面 8・9：数・高さ・同じ敷地の他の建築物")},
@@ -11527,27 +11704,85 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
       sections[section]->addRow(name, editor);
     }
     editors.emplace_back(f.key, editor);
-    if (!f.optional) needed->push_back({QString::fromStdString(f.label), section, editor, name});
+    if (f.key.rfind("zone2_", 0) == 0 || f.key.rfind("zone_line_", 0) == 0) straddled->push_back(editor);
+    if (!f.optional || section == 0) needed->push_back({QString::fromStdString(f.label), section, editor, name, f.key, f.optional});
     if (!focusKey.isEmpty() && focusKey == QString::fromStdString(f.key)) {
       tabs->setCurrentIndex(section);
       QTimer::singleShot(0, editor, [editor] { editor->setFocus(); });
     }
   }
-  const auto refreshUnfilled = [needed, unfilledLabel, unfilledList, names] {
+  // Lane blankwalk5: the one-line 設計者・工事監理者・代理者・工事施工者 (the covers and the lists read it) was typed a second time
+  // beside the same person's fields: made from those while it is empty or still what was made of them.
+  for (const char* role : {"agent", "designer", "supervisor", "contractor"}) {
+    const auto field = [&dialog, role = QString::fromLatin1(role)](const char* what) {
+      return dialog.findChild<QWidget*>(QStringLiteral("projectOutline_form_%1_%2").arg(role, QString::fromLatin1(what)));
+    };
+    auto* line = dialog.findChild<QLineEdit*>(QStringLiteral("projectOutline_") + QString::fromLatin1(role));
+    if (!line) continue;
+    const auto made = [field] {
+      const auto text = [&](const char* what) {
+        QWidget* w = field(what);
+        if (auto* box = qobject_cast<QComboBox*>(w)) return box->currentData().toString().isEmpty() ? QString() : box->currentText();
+        auto* edit = qobject_cast<QLineEdit*>(w);
+        return edit ? edit->text().trimmed() : QString();
+      };
+      const QString name = text("name");
+      if (name.isEmpty()) return QString();
+      QStringList words;
+      if (const QString grade = text("grade"); !grade.isEmpty())
+        words << QObject::tr("%1建築士").arg(grade) + (text("number").isEmpty() ? QString() : QObject::tr("（%1登録）第%2号").arg(text("authority"), text("number")));
+      words << name;
+      if (!text("office").isEmpty()) words << text("office");
+      return words.join(QChar(0x3000)).left(100);
+    };
+    auto last = std::make_shared<QString>(made());
+    const auto follow = [line, made, last] {
+      const QString now = made();
+      if (now == *last) return;
+      if (line->text().trimmed().isEmpty() || line->text() == *last) line->setText(now);
+      *last = now;
+    };
+    line->setPlaceholderText(tr("下の欄から自動で入ります（直す事もできます）"));
+    for (const char* what : {"name", "grade", "authority", "number", "office"}) {
+      QWidget* w = field(what);
+      if (auto* box = qobject_cast<QComboBox*>(w)) connect(box, &QComboBox::currentIndexChanged, line, follow);
+      else if (auto* edit = qobject_cast<QLineEdit*>(w)) connect(edit, &QLineEdit::textChanged, line, follow);
+    }
+  }
+  const auto valueOf = [](const QWidget* editor) {
+    const auto* box = qobject_cast<const QComboBox*>(editor);
+    return box ? box->currentData().toString() : qobject_cast<const QLineEdit*>(editor)->text().trimmed();
+  };
+  const bool straddleAsked = QString(focusKey).startsWith(QStringLiteral("zone2_")) || QString(focusKey).startsWith(QStringLiteral("zone_line_"));
+  const auto refreshUnfilled = [needed, unfilledLabel, unfilledList, names, tabs, straddled, straddleHeading, straddleAsked, valueOf, form = sections[0]] {
+    std::map<std::string, std::string> values;
+    for (const Needed& n : *needed)
+      if (const QString v = valueOf(n.editor); !v.isEmpty()) values[n.key] = v.toStdString();
+    const auto straddle = values.find("zone_straddle");
+    const bool two = straddleAsked || (straddle != values.end() && straddle->second == "two") ||
+                     std::any_of(straddled->begin(), straddled->end(), [&](QWidget* w) { return !valueOf(w).isEmpty(); });
+    for (QWidget* w : *straddled) form->setRowVisible(w, two);
+    if (straddleHeading) straddleHeading->setVisible(!two);
+    std::vector<int> left(static_cast<std::size_t>(tabs->count()), 0);
     unfilledList->clear();
     for (std::size_t i = 0; i < needed->size(); ++i) {
       const Needed& n = (*needed)[i];
       const auto* box = qobject_cast<QComboBox*>(n.editor);
-      const bool empty = box ? box->currentData().toString().isEmpty() : qobject_cast<QLineEdit*>(n.editor)->text().trimmed().isEmpty();
+      const bool empty = (!n.optional || doc::projectOutlineAsked(n.key, values)) &&
+                         (box ? box->currentData().toString().isEmpty() : qobject_cast<QLineEdit*>(n.editor)->text().trimmed().isEmpty());
       n.name->setText(empty ? n.label + QLatin1Char(' ') + meaningSpan(Meaning::Attention, meaningMark(Meaning::Attention), true) : n.label);
       n.name->setToolTip(empty ? QObject::tr("未入力") : QString());
       if (!empty) continue;
+      ++left[static_cast<std::size_t>(n.section)];
       auto* item = new QListWidgetItem(QObject::tr("%1（%2）").arg(n.label, names[n.section]), unfilledList);
       item->setData(Qt::UserRole, static_cast<int>(i));
     }
     const int count = unfilledList->count();
+    for (int i = 0; i < tabs->count(); ++i)
+      tabs->setTabText(i, left[static_cast<std::size_t>(i)] > 0 ? QObject::tr("%1（残り %2）").arg(names[i]).arg(left[static_cast<std::size_t>(i)])
+                                                              : i < 3 ? QObject::tr("%1（残り 0）").arg(names[i]) : names[i]);
     unfilledLabel->setText(count == 0 ? QObject::tr("未入力はありません（任意の欄を除く）")
-                                      : QObject::tr("<b>未入力 %1 件</b>（任意の欄を除く。ダブルクリックでその欄へ）").arg(count));
+                                      : QObject::tr("<b>未入力 %1 件</b>（うち今の工程で要る物 %2 件。任意の欄を除く。ダブルクリックでその欄へ）").arg(count).arg(left[0]));
     unfilledList->setVisible(count > 0);
   };
   for (const Needed& n : *needed) {
@@ -12421,6 +12656,18 @@ void MainWindow::editFireSpreadConditions() {
   const auto picker = addHeightBoundaryPicker(layout, *geometry, roadEdge, false, 0);
   picker.list->setObjectName(QStringLiteral("fireSpreadNeighbors"));
   for (auto i : saved.conditions.neighbors) picker.list->item(static_cast<int>(i))->setCheckState(Qt::Checked);
+  // Lane blankwalk5: the same sides were picked a second time here: those of the kept 高さ制限の合成, and said so.
+  if (saved.conditions.neighbors.empty())
+    if (const auto study = doc::heightStudyToReopen(document); study && !study->boundaries.empty()) {
+      const auto& vertices = geometry->vertices;
+      int same = 0;
+      for (int i = 0; i < picker.list->count(); ++i)
+        if (std::any_of(study->boundaries.begin(), study->boundaries.end(), [&](const auto& edge) {
+              return edge[0].IsEqual(vertices[i], tolerance::kLinear) && edge[1].IsEqual(vertices[(i + 1) % vertices.size()], tolerance::kLinear);
+            }) && (picker.list->item(i)->flags() & Qt::ItemIsEnabled))
+          picker.list->item(i)->setCheckState(Qt::Checked), ++same;
+      if (same > 0) prompt->setText(prompt->text() + tr("\n高さ制限の合成で選んだ %1 辺に、もう印を付けてあります。違う辺だけ直します。").arg(same));
+    }
   auto* parallelRoad = new QCheckBox(tr("道路の中心線が道路境界と平行で、登録幅員の中央にあることを確認した"));
   parallelRoad->setObjectName(QStringLiteral("fireSpreadParallelRoad"));
   parallelRoad->setEnabled(roadEdge && site->road && site->road->widthMm > 0);
@@ -12920,6 +13167,18 @@ void MainWindow::showCombinedHeightDialog() {
   if (context.groundZ) ground->setText(QString::number(*context.groundZ, 'g', 15));
   datum->addRow(tr("地盤面（モデルZ・mm）"), ground);
 
+  // Lane blankwalk5: what each field wants was nowhere said: put in from the site's own conditions, with the article beside.
+  auto* fromSite = new QPushButton(tr("敷地の条件から入れる（法第56条・別表第三）"));
+  fromSite->setObjectName(QStringLiteral("combinedHeightFill"));
+  fromSite->setAutoDefault(false);
+  auto* fromSiteWords = new QLabel(tr("用途地域・容積率・道路の幅員から、掛かる制限にチェックを入れ、勾配・立上り・適用距離・後退を下の欄に入れます。入れた後で直せます。"));
+  fromSiteWords->setObjectName(QStringLiteral("combinedHeightFillWords"));
+  fromSiteWords->setWordWrap(true);
+  auto* fillRow = new QHBoxLayout;
+  fillRow->addWidget(fromSite, 0, Qt::AlignTop);
+  fillRow->addWidget(fromSiteWords, 1);
+  layout->addLayout(fillRow);
+
   auto* rules = new QGridLayout;
   layout->addLayout(rules);
   const auto group = [&](const QString& title, const QString& name, int row, int column) {
@@ -12938,7 +13197,9 @@ void MainWindow::showCombinedHeightDialog() {
   };
   auto* roadBox = group(tr("道路斜線"), QStringLiteral("combinedRoadRule"), 0, 0);
   auto* roadForm = new QFormLayout(roadBox);
-  auto* roadZ = field(roadForm, tr("道路境界の高さZ（mm・後退前）"), QStringLiteral("combinedRoadZ"));
+  auto* roadZ = field(roadForm, tr("敷地と道路の境での斜線の高さ（モデルZ・mm）"), QStringLiteral("combinedRoadZ"));
+  roadZ->setToolTip(tr("地面の高さではなく、道路境界線の真上での斜線の高さです：道路の中心の高さ ＋ 幅員 × 勾配。\n例：道路の中心が Z=0、幅員 6 m、勾配 1.25 なら 7500。"));
+  roadZ->setPlaceholderText(tr("道路の中心の高さ＋幅員×勾配（例 7500）"));
   auto* roadSlope = field(roadForm, tr("勾配"), QStringLiteral("combinedRoadSlope"));
   auto* roadWidth = field(roadForm, tr("幅員（m）"), QStringLiteral("combinedRoadWidth"));
   auto* roadDistance = field(roadForm, tr("適用距離（m）"), QStringLiteral("combinedRoadDistance"));
@@ -13036,6 +13297,56 @@ void MainWindow::showCombinedHeightDialog() {
         : tr("前回の入力を表示しています。建物の後退距離などを確認してから再試算します。"));
   }
   updateBoundaries();
+  connect(fromSite, &QPushButton::clicked, &dialog, [&, fromSiteWords] {
+    bool known = false;
+    const double groundZ = ground->text().toDouble(&known);
+    if (!known) {
+      fromSiteWords->setText(tr("先に「地盤面（モデルZ・mm）」を入れます。"));
+      ground->setFocus();
+      return;
+    }
+    const auto made = doc::proposedHeightStudy(document, groundZ);
+    if (!made) {
+      fromSiteWords->setText(QString::fromStdString(made.error()));
+      return;
+    }
+    const auto display = [](QLineEdit* input, double value) { input->setText(QString::number(value, 'g', 15)); };
+    const auto& s = made->study;
+    roadBox->setChecked(s.road.has_value());
+    if (s.road) {
+      display(roadZ, s.road->edgeHeightMm);
+      display(roadSlope, s.road->slope);
+      display(roadWidth, s.road->range.roadWidthMm / 1000);
+      display(roadDistance, s.road->range.applicationDistanceMm / 1000);
+      display(roadSetback, s.road->range.buildingSetbackMm / 1000);
+    }
+    neighborBox->setChecked(s.neighbor.has_value());
+    if (s.neighbor) {
+      display(neighborRise, s.neighbor->riseMm / 1000);
+      display(neighborSlope, s.neighbor->slope);
+    }
+    northBox->setChecked(s.northRiseMm.has_value());
+    if (s.northRiseMm) northRise->setCurrentIndex(*s.northRiseMm == 5000 ? 1 : 2);
+    districtBox->setChecked(s.district);
+    QStringList words;
+    for (const auto& line : made->text) words << QString::fromStdString(line);
+    // The neighbours' sides: as given for the 延焼の基準線, else every side but the road's.
+    bool any = false;
+    for (int i = 0; i < picker.list->count(); ++i) any = any || picker.list->item(i)->checkState() == Qt::Checked;
+    if (!any) {
+      const auto fire = doc::fireSpreadStudy(document, false, false);
+      const auto& given = fire.conditions.neighbors;
+      for (int i = 0; i < picker.list->count(); ++i) {
+        auto* item = picker.list->item(i);
+        if (!(item->flags() & Qt::ItemIsEnabled)) continue;
+        if (given.empty() || std::any_of(given.begin(), given.end(), [i](auto at) { return static_cast<int>(at) == i; })) item->setCheckState(Qt::Checked);
+      }
+      words << (given.empty() ? tr("隣地の辺：道路の辺のほか全部に印を付けました。隣地でない辺（水路・公園・別の道路）は外します。") : tr("隣地の辺：延焼の基準線で選んだ辺と同じにしました。"));
+    }
+    for (const auto& line : made->doubts) words << tr("確かめる事：%1。").arg(QString::fromStdString(line));
+    fromSiteWords->setText(words.join(QLatin1Char('\n')));
+    updateBoundaries();
+  });
 
   auto* note = new QLabel(tr("選んだ制限だけの試算です。隣地斜線は近似表示。法規の適合は未評価です。"));
   note->setWordWrap(true);
@@ -13378,7 +13689,7 @@ void MainWindow::showEnergyRouteDialog() {
   dialog.setObjectName(QStringLiteral("energyRouteDialog"));
   dialog.setWindowTitle(tr("省エネの適用ルート・地域"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* note = new QLabel(tr("省エネの説明図・仕様の表に出ます。基準の値との照合はしていません。"));
+  auto* note = new QLabel(tr("工程 9 の照合と、省エネの説明図・仕様の表に使います。\n仕様基準：断熱材の熱抵抗・窓の熱貫流率・設備の種類を、表の値と 1 つずつ照らす方法。計算は要りません。迷う時はこちらから始めます。\n性能基準：外皮の性能と一次エネルギー消費量を、国の Web プログラムで計算する方法。入れる値は多いですが、表の値を満たさない所があっても全体で見られます。"));
   note->setWordWrap(true);
   layout->addWidget(note);
   auto* form = new QFormLayout;
@@ -13395,12 +13706,20 @@ void MainWindow::showEnergyRouteDialog() {
   region->setRange(0, 8);
   region->setSpecialValueText(tr("未入力"));
   region->setValue(attribute("energy_region").toInt());
+  region->setToolTip(tr("省エネの地域の区分（1〜8）。建設地の市町村ごとに、国の告示の別表で決まっています。下の「地域のデータ」に値がある時は、それで入ります。"));
   auto* source = new QLineEdit(attribute("energy_source"));
   source->setObjectName(QStringLiteral("energySource"));
   source->setMaxLength(100);
   source->setPlaceholderText(tr("確かめた資料（地域の区分の告示・申請先の案内など）"));
   form->addRow(tr("適用ルート"), route);
   form->addRow(tr("地域の区分"), region);
+  {  // lane blankwalk5: where the number is to be found
+    auto* where = new QLabel(tr("市町村ごとに告示の別表で決まる 1〜8 の番号です（数が小さいほど寒い地域）。") +
+                             (doc::siteEnergyZone(modeler_.document()).zone > 0 ? tr("この敷地の値は、下のボタンで入ります。") : tr("計画概要の地名地番に市町村まで入れると、ここに値が出る所があります。")));
+    where->setObjectName(QStringLiteral("energyRegionWhere"));
+    where->setWordWrap(true);
+    form->addRow(QString(), where);
+  }
   form->addRow(tr("確認資料"), source);
   // docs/lanes/regionhiro.md: the region's data (告示の別表第10, by the part of the city): its value, put in at a click.
   if (const auto zone = doc::siteEnergyZone(modeler_.document()); zone.zone > 0 || doc::regionOf(modeler_.document())) {
@@ -13822,6 +14141,44 @@ void MainWindow::showInsulationDialog() {
                             "外気に接する床のうち床面積の合計の 5％以下の部分は、その他の部分とみなせます（同告示 備考6）。"));
     form->addRow(tr("外気に接するか"), exposure);
   }
+  // Lane blankwalk5: what 告示第266号 asks of this part with this way of putting it in, and what the numbers typed come to: one had
+  // to put it in, go to stage 9 and come back to learn that it was short.
+  auto* needed = new QLabel;
+  needed->setObjectName(QStringLiteral("insulationNeeded"));
+  needed->setWordWrap(true);
+  layout->addWidget(needed);
+  {
+    std::vector<std::string> kinds;
+    double layer = -1;
+    for (const auto& id : ids)
+      if (const doc::Object* o = modeler_.document().find(id)) {
+        if (const std::string kind = o->attributes.at("kind"); std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
+        if (const double depth = doc::insulationLayerDepth(modeler_.document(), *o); depth > 0) layer = layer < 0 ? depth : std::min(layer, depth);
+      }
+    const auto tell = [this, needed, kinds, layer, thickness, conductivity, resistance, placement, exposure] {
+      const double r = resistance->value() > 0 ? resistance->value() : conductivity->value() > 0 ? thickness->value() / 1000 / conductivity->value() : 0.0;
+      QStringList lines;
+      const bool spec = doc::envelopeRoute(modeler_.document()) == "spec" && doc::energyRegion(modeler_.document()) > 0;
+      const std::map<std::string, QString> names = {{"wall", tr("壁")}, {"slab", tr("床")}, {"roof", tr("屋根")}, {"ceiling", tr("天井")}, {"foundation_stem", tr("基礎の立上り")}};
+      for (const std::string& kind : kinds) {
+        const std::string how = placement->currentData().toString().toStdString();
+        const double need = doc::insulationNeeded(doc::energyRegion(modeler_.document()), kind, how, exposure && exposure->currentData().toString() == QStringLiteral("outside_air"));
+        if (!spec) continue;
+        if (how.empty()) lines << tr("%1：入れ方を選ぶと、仕様基準で要る熱抵抗 R が出ます。").arg(names.at(kind));
+        else if (need > 0)
+          lines << tr("%1：仕様基準（%2 地域）は R %3 以上%4").arg(names.at(kind)).arg(doc::energyRegion(modeler_.document())).arg(need, 0, 'f', 1)
+                       .arg(r <= 0 ? QString() : r + 1e-9 >= need ? tr("。今の値は R=%1：足ります").arg(r, 0, 'f', 2) : tr("。今の値は R=%1：足りません").arg(r, 0, 'f', 2));
+      }
+      if (layer > 0 && placement->currentData().toString() == QStringLiteral("fill") && thickness->value() > layer + 0.5)
+        lines << tr("入る層は %1 mm です：厚さ %2 mm は納まりません（薄くして λ の小さい材にするか、層を厚くします）。").arg(layer, 0, 'f', 0).arg(thickness->value(), 0, 'f', 0);
+      needed->setText(lines.join(QLatin1Char('\n')));
+      needed->setVisible(!lines.isEmpty());
+    };
+    for (NumberSpinBox* box : {thickness, conductivity, resistance}) connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, tell);
+    connect(placement, &QComboBox::currentIndexChanged, &dialog, tell);
+    if (exposure) connect(exposure, &QComboBox::currentIndexChanged, &dialog, tell);
+    tell();
+  }
   auto* why = new QLabel;
   why->setObjectName(QStringLiteral("insulationWhy"));
   why->setWordWrap(true);
@@ -13937,8 +14294,24 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
     if (r.host == host && static_cast<int>(r.index) == index) row = &r;
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("openingPerformanceDialog"));
-  dialog.setWindowTitle(tr("建具の性能（開口 %1）").arg(index));
+  dialog.setWindowTitle(row && !row->mark.empty() ? tr("建具の性能（%1・%2）").arg(QString::fromStdString(row->mark), QString::fromStdString(row->hostName))
+                                                  : tr("建具の性能（開口 %1）").arg(index));
   auto* layout = new QVBoxLayout(&dialog);
+  // Lane blankwalk5: which opening it is, and what the 仕様基準 asks of it.
+  if (row) {
+    QString words = tr("%1　幅 %2 × 高さ %3　%4").arg(QString::fromStdString(row->mark)).arg(row->width, 0, 'f', 0).arg(row->height, 0, 'f', 0)
+                        .arg(QString::fromStdString(row->fitting.empty() ? std::string("建具の種類 未入力") : row->fitting));
+    if (doc::envelopeRoute(modeler_.document()) == "spec")
+      for (const auto& line : doc::openingSpecificationTable(modeler_.document()).rows)
+        if (line.size() >= 8 && line[1] == row->mark && !row->mark.empty()) {
+          words += tr("\n仕様基準で要る値：%1").arg(QString::fromStdString(line[6]));
+          break;
+        }
+    auto* which = new QLabel(words);
+    which->setObjectName(QStringLiteral("openingPerformanceWhich"));
+    which->setWordWrap(true);
+    layout->addWidget(which);
+  }
   auto* form = new QFormLayout;
   layout->addLayout(form);
   auto* u = new NumberSpinBox(NumberSpinBox::Kind::Plain);

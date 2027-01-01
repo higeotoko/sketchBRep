@@ -1971,6 +1971,10 @@ nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::
       const double length = f.at(s.first, s.second).Distance(f.at(e.first, e.second));
       json row = {{"args", args}, {"from", f.name(s.first, s.second)}, {"to", f.name(e.first, e.second)}, {"storey", storey},
                   {"length_mm", std::llround(length)}};
+      // Lane blankwalk5: where it stands, for the screen to light it (the two ends in plan, its foot and its head).
+      const gp_Pnt p = f.at(s.first, s.second), q = f.at(e.first, e.second);
+      row["ends_mm"] = {{p.X(), p.Y()}, {q.X(), q.Y()}};
+      row["z_mm"] = {f.base(storey), f.top(storey)};
       row["label"] = std::to_string(storey) + "階 " + f.name(s.first, s.second) + "〜" + f.name(e.first, e.second) + "（" +
                      std::to_string(std::llround(length)) + " mm）";
       Interval iv{storey, s, e, s.second == e.second};

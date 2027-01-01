@@ -6,11 +6,14 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QEventLoop>
 #include <QListWidget>
+#include <QMouseEvent>
 #include <QFormLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QGuiApplication>
 #include <QStatusBar>
@@ -23,6 +26,8 @@
 #include <set>
 #include <optional>
 #include <vector>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
@@ -186,21 +191,30 @@ bool MainWindow::putBearingWalls(const std::string& listJson) {
     return false;
   };
   const Working working(this, tr("耐力壁 %1 か所と、柱・金物・壁量を計算しています…").arg(args.at("walls").size()));
-  const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_walls"}, {"args", args}}.dump()));
-  if (!preview.value("ok", false)) return refused(userMessage(QString::fromStdString(preview.value("error", std::string()))));
-  const json& p = preview.at("result");
-  if (p.value("status", std::string()) != "ok") {
-    QStringList lines;
-    bool wallInputs = false;
-    for (const auto& r : p.value("refused", json::array())) wallInputs |= r.value("rule", std::string()) == "WALLS";
-    for (const auto& r : p.value("refused", json::array()))
-      lines << tr("・%1\n　直し方：%2").arg(withoutAiWords(QString::fromStdString(r.value("reason", std::string()))), withoutAiWords(QString::fromStdString(r.value("fix", std::string()))));
-    return refused(lines.isEmpty() ? tr("理由が分かりません") : lines.join(QStringLiteral("\n")), wallInputs);
-  }
+  // Lane blankwalk5: put in at once (refused as a whole, nothing changed, as the preview would): previewed first, 19 places took the
+  // frame made again twice, 7 to 9 seconds. What is refused is asked again as a preview, which tells each reason and its way out.
   args["preview"] = false;
-  args["expected_revision"] = p.at("revision");
-  const json done = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_walls"}, {"args", args}}.dump()));
-  if (!done.value("ok", false)) return refused(userMessage(QString::fromStdString(done.value("error", std::string()))));
+  args["expected_revision"] = modeler_.history().revision();
+  json done = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_walls"}, {"args", args}}.dump()));
+  if (!done.value("ok", false)) {
+    args["preview"] = true;
+    args.erase("expected_revision");
+    const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_walls"}, {"args", args}}.dump()));
+    if (!preview.value("ok", false)) return refused(userMessage(QString::fromStdString(preview.value("error", std::string()))));
+    const json& p = preview.at("result");
+    if (p.value("status", std::string()) != "ok") {
+      QStringList lines;
+      bool wallInputs = false;
+      for (const auto& r : p.value("refused", json::array())) wallInputs |= r.value("rule", std::string()) == "WALLS";
+      for (const auto& r : p.value("refused", json::array()))
+        lines << tr("・%1\n　直し方：%2").arg(withoutAiWords(QString::fromStdString(r.value("reason", std::string()))), withoutAiWords(QString::fromStdString(r.value("fix", std::string()))));
+      return refused(lines.isEmpty() ? tr("理由が分かりません") : lines.join(QStringLiteral("\n")), wallInputs);
+    }
+    args["preview"] = false;
+    args["expected_revision"] = p.at("revision");
+    done = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_walls"}, {"args", args}}.dump()));
+    if (!done.value("ok", false)) return refused(userMessage(QString::fromStdString(done.value("error", std::string()))));
+  }
   const json& r = done.at("result");
   QStringList rows;
   for (const auto& q : r.value("effect", json::object()).value("wall_quantity_after", json::array()))
@@ -264,6 +278,117 @@ class TickRows : public QObject {
 };
 }  // namespace
 
+// Lane blankwalk5: the places of the window in the plan and in 3D, each a strip over its bay: those that can be chosen thin, those
+// ticked filled, the row chosen in another colour. A press on one in the view chooses its row and ticks it (again: clears it);
+// a press anywhere else is the view's own.
+namespace {
+constexpr const char* kPlaceMarks = "bearing_places";
+class PlacesInView : public QObject {
+ public:
+  PlacesInView(QListWidget* list, const json& intervals, Viewport* view) : QObject(list), list_(list), view_(view) {
+    for (const auto& i : intervals) {
+      Place p;
+      const json ends = i.value("ends_mm", json::array()), z = i.value("z_mm", json::array());
+      if (ends.size() == 2 && z.size() == 2) {
+        p.a = gp_Pnt(ends[0][0].get<double>(), ends[0][1].get<double>(), z[0].get<double>());
+        p.b = gp_Pnt(ends[1][0].get<double>(), ends[1][1].get<double>(), z[0].get<double>());
+        p.top = z[1].get<double>();
+        p.known = p.a.Distance(p.b) > 1.0;
+      }
+      places_.push_back(p);
+    }
+    view_->installEventFilter(this);
+    QObject::connect(list_, &QListWidget::currentRowChanged, this, [this] { light(); });
+    QObject::connect(list_, &QListWidget::itemChanged, this, [this] { light(); });
+    light();
+  }
+  ~PlacesInView() override {
+    if (view_) view_->setMarks(kPlaceMarks, {});
+  }
+  bool eventFilter(QObject*, QEvent* event) override {
+    if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonRelease) return false;
+    const auto* mouse = static_cast<QMouseEvent*>(event);
+    if (mouse->button() != Qt::LeftButton || mouse->modifiers() != Qt::NoModifier) return false;
+    if (event->type() == QEvent::MouseButtonRelease) {
+      const bool mine = pressed_ >= 0;
+      pressed_ = -1;
+      return mine;
+    }
+    pressed_ = at(mouse->pos());
+    if (pressed_ < 0) return false;
+    QListWidgetItem* item = list_->item(pressed_);
+    if (item->flags() & Qt::ItemIsUserCheckable) item->setCheckState(item->checkState() == Qt::Checked ? Qt::Unchecked : Qt::Checked);
+    list_->setCurrentRow(pressed_);
+    list_->scrollToItem(item, QAbstractItemView::PositionAtCenter);
+    return true;
+  }
+
+ private:
+  struct Place {
+    gp_Pnt a, b;
+    double top = 0;
+    bool known = false;
+  };
+  // The nearest place within reach of the cursor: in a plan its line, in 3D its middle line too.
+  int at(const QPoint& pos) const {
+    int best = -1;
+    double nearest = 12.0;
+    for (int i = 0; i < static_cast<int>(places_.size()); ++i) {
+      const Place& p = places_[static_cast<std::size_t>(i)];
+      if (!p.known) continue;
+      for (const double z : {p.a.Z(), (p.a.Z() + p.top) / 2, p.top}) {
+        const QPointF s = view_->toWidget(gp_Pnt(p.a.X(), p.a.Y(), z)), e = view_->toWidget(gp_Pnt(p.b.X(), p.b.Y(), z)), d = e - s, c = QPointF(pos) - s;
+        const double length = QPointF::dotProduct(d, d);
+        const double t = length > 1e-9 ? std::clamp(QPointF::dotProduct(c, d) / length, 0.0, 1.0) : 0.0;
+        const QPointF off = c - t * d;
+        if (const double away = std::hypot(off.x(), off.y()); away < nearest) nearest = away, best = i;
+      }
+    }
+    return best;
+  }
+  void light() {
+    if (!view_) return;
+    std::vector<std::pair<TopoDS_Shape, Quantity_Color>> marks;
+    for (int i = 0; i < static_cast<int>(places_.size()) && i < list_->count(); ++i) {
+      const Place& p = places_[static_cast<std::size_t>(i)];
+      if (!p.known) continue;
+      const QListWidgetItem* item = list_->item(i);
+      const bool current = i == list_->currentRow(), ticked = item->checkState() == Qt::Checked;
+      if (!current && !ticked && !(item->flags() & Qt::ItemIsUserCheckable)) continue;
+      const gp_Vec along(p.a, p.b), side = gp_Vec(0, 0, 1).Crossed(along).Normalized();
+      const double wide = current ? 150.0 : 110.0;
+      const gp_Vec in = along.Normalized() * 60.0, out = side * wide;
+      // in a plan a strip on the floor (under the cut); in 3D a sheet up the bay
+      BRepBuilderAPI_MakePolygon around;
+      const double low = p.a.Z() + 20.0, high = p.top - 20.0;
+      const gp_Pnt a = p.a.Translated(in), b = p.b.Translated(-in);
+      if (view_->planCut()) {
+        for (const gp_Pnt& c : {a.Translated(out), b.Translated(out), b.Translated(-out), a.Translated(-out)}) around.Add(gp_Pnt(c.X(), c.Y(), low));
+      } else {
+        for (const gp_Pnt& c : {gp_Pnt(a.X(), a.Y(), low), gp_Pnt(b.X(), b.Y(), low), gp_Pnt(b.X(), b.Y(), high), gp_Pnt(a.X(), a.Y(), high)}) around.Add(c);
+      }
+      around.Close();
+      if (!around.IsDone()) continue;
+      const Quantity_Color color = current ? Quantity_Color(1.0, 0.45, 0.0, Quantity_TOC_sRGB)
+                                   : ticked ? Quantity_Color(0.0, 0.62, 0.35, Quantity_TOC_sRGB)
+                                            : Quantity_Color(0.25, 0.55, 0.95, Quantity_TOC_sRGB);
+      if (!current && !ticked) {
+        marks.emplace_back(around.Wire(), color);
+        continue;
+      }
+      BRepBuilderAPI_MakeFace face(around.Wire(), Standard_True);
+      if (face.IsDone()) marks.emplace_back(face.Shape(), color);
+    }
+    view_->setMarks(kPlaceMarks, marks);
+  }
+
+  QListWidget* list_;
+  QPointer<Viewport> view_;
+  std::vector<Place> places_;
+  int pressed_ = -1;
+};
+}  // namespace
+
 // Lane blankwalk2 (S21): how much of each direction the storeys of these places have now and need, as told after a wall is put in.
 static QString quantityWords(const doc::Document& document, const json& saved, const json& intervals) {
   std::set<std::string> floors;
@@ -302,6 +427,11 @@ static QString quantityWords(const doc::Document& document, const json& saved, c
 }
 
 void MainWindow::showBearingWallDialog() {
+  if (auto* open = findChild<QDialog*>(QStringLiteral("bearingWallDialog"))) {  // lane blankwalk5: it stays beside the view
+    open->raise();
+    open->activateWindow();
+    return;
+  }
   std::vector<doc::ObjectId> chosen = selection();
   json choices = construction::bearingWallChoices(modeler_, chosen);
   bool ofPlan = false;
@@ -407,7 +537,37 @@ void MainWindow::showBearingWallDialog() {
       ok->setEnabled(any);
     });
   }
-  if (dialog.exec() != QDialog::Accepted) return;
+  // Lane blankwalk5: beside the view, which stays in use: a press on a bay there chooses its row, the row chosen is lit there. What
+  // the window is about is the model as it was opened on: the model changed meanwhile, it closes and says so.
+  auto* told = new QLabel(tr("平面や 3D で青く囲った所を押すと、その区間に印が付きます（もう一度押すと外れます）。選んだ行は橙で光ります。"), &dialog);
+  told->setObjectName(QStringLiteral("bearingWallDialogView"));
+  told->setWordWrap(true);
+  layout->insertWidget(1, told);
+  told->setVisible(several);
+  std::optional<PlacesInView> inView;
+  if (several) inView.emplace(places, choices.at("intervals"), viewport_);
+  {
+    QEventLoop wait;
+    connect(&dialog, &QDialog::finished, &wait, &QEventLoop::quit);
+    const auto revision = modeler_.history().revision();
+    QTimer changed;
+    connect(&changed, &QTimer::timeout, &dialog, [this, revision, &dialog] {
+      if (modeler_.history().revision() == revision) return;
+      dialog.reject();
+      setStatus(tr("モデルが変わったので「耐力壁を入れる」を閉じました（もう一度開くと、今のモデルの区間が並びます）"));
+    });
+    changed.start(250);
+    dialog.setModal(false);
+    dialog.show();
+    const QRect view(viewport_->mapToGlobal(QPoint(0, 0)), viewport_->size());
+    dialog.move(std::max(0, view.right() - dialog.frameGeometry().width() - 8), view.top() + 8);
+    wait.exec();
+  }
+  if (several) inView.reset();
+  if (dialog.result() != QDialog::Accepted) return;
+  if (!ofPlan && chosen.size() >= 1)
+    for (const auto& id : chosen)
+      if (!modeler_.document().find(id)) return;
   setProperty("lastBearingWallKind", rows.kind->currentData());
   json list = json::array();
   for (int i = 0; i < places->count(); ++i)

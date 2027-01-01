@@ -71,6 +71,8 @@ bool inDialog(MainWindow& w, const char* action, const std::function<void(QDialo
   QTimer timer;
   QObject::connect(&timer, &QTimer::timeout, [&] {
     auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    for (QWidget* top : QApplication::topLevelWidgets())  // (「耐力壁を入れる」 stays beside the view: lane blankwalk5)
+      if (!d && top->isVisible() && top->objectName() == s8("bearingWallDialog")) d = qobject_cast<QDialog*>(top);
     if (!d || qobject_cast<QProgressDialog*>(d)) return;  // the wait before a window is not the window
     timer.stop();
     seen = true;

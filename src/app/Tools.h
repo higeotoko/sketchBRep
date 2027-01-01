@@ -551,6 +551,7 @@ class RoofTool : public PlanPolylineTool {
   std::size_t cut_ = 0;  // how many roofs the last one became when it was cut (0: not cut)
   // Lane guifix4: the walls fitted to the last roof, and why they were not when they could not be.
   std::size_t fitted_ = 0;
+  std::size_t gaps_ = 0;  // lane blankwalk5: long walls left short of it along a stretch
   QString notFitted_;
   std::optional<double> onWalls_;  // lane blankwalk1: the walls' tops the last one was put on (drawn on their floor)
 };

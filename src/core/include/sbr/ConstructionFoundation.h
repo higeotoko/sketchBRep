@@ -21,6 +21,9 @@ std::string foundationsOnFrame(const doc::Document& document, const std::string&
 // The same entries for the given foundation ids, read now (after the frame was made again); one missing: dropped.
 std::string foundationsNow(const doc::Document& document, const std::string& before);
 // Read-only base-face overlap and gaps; does not establish load transfer/capacity.
+// Lane blankwalk5: the least and the greatest height (mm) from the concrete to the 大引 over the frame's steel floor posts, product
+// or none; {0, 0}: no such post with both.
+std::pair<double, double> floorPostHeights(const doc::Document& document);
 Result<std::string> foundationSupports(const doc::Document& document, const std::string& options = "{}");
 // Lane pile1 (docs/lanes/pile1.md): the piles (基礎ぐい) of the foundation plans ({foundation?} scopes one): each pile's
 // number, place, head (the bottom of the concrete over it) and tip, what it is under, the spec as given (未入力 where not

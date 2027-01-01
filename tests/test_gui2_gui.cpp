@@ -59,6 +59,8 @@ void whenDialog(const QString& name, std::function<void(QDialog*)> step) {
   auto* timer = new QTimer;
   QObject::connect(timer, &QTimer::timeout, [timer, name, step] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    for (QWidget* top : QApplication::topLevelWidgets())  // (「耐力壁を入れる」 stays beside the view: lane blankwalk5)
+      if (!dialog && top->isVisible() && top->objectName() == name) dialog = qobject_cast<QDialog*>(top);
     if (!dialog || dialog->objectName() != name) return;
     timer->stop();
     timer->deleteLater();

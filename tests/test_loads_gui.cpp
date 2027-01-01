@@ -88,7 +88,7 @@ class LoadsGui : public QObject {
     whenDialog(QStringLiteral("structureInputsDialog"), [&](QDialog* dialog) {
       auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs"));
       auto* products = dialog->findChild<QTableWidget*>(QStringLiteral("floorPostProductsTable"));
-      seen = tabs && products && tabs->tabText(tabs->currentIndex()) == QStringLiteral("鋼製束") &&
+      seen = tabs && products && tabs->tabText(tabs->currentIndex()).startsWith(QStringLiteral("鋼製束")) &&
              products->horizontalHeaderItem(3)->text().contains(QStringLiteral("長期許容圧縮耐力")) &&
              products->horizontalHeaderItem(3)->toolTip().contains(QStringLiteral("最大圧縮荷重"));
       if (seen) products->item(0, 3)->setText(QStringLiteral("50"));
@@ -112,7 +112,7 @@ class LoadsGui : public QObject {
       auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("loadInputsTable"));
       auto* message = dialog->findChild<QLabel*>(QStringLiteral("structureInputsMessage"));
       auto* okButton = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
-      if (!tabs || !table || !message || tabs->tabText(tabs->currentIndex()) != QStringLiteral("荷重")) {
+      if (!tabs || !table || !message || !tabs->tabText(tabs->currentIndex()).startsWith(QStringLiteral("荷重"))) {
         dialog->reject();
         return;
       }
@@ -231,6 +231,7 @@ class LoadsGui : public QObject {
       kept = !open || m.document().settings().loadInputs.find("src_") != std::string::npos;  // before OK
       for (int i = 0; i < 100 && !does->text().contains(QStringLiteral("未評価 1 → 0")); ++i) QTest::qWait(50);
       effect = does->text();
+      table->setCurrentCell(roofRow(table), 0);  // (the button goes on to the first row with no candidate)
       about += QStringLiteral(" / ") + source->text();
       dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     });

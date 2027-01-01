@@ -163,6 +163,7 @@ SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : InputDialog(window), 
   pageScroll->setFrameShape(QFrame::NoFrame);
   pageScroll->setWidget(page);
   tabs_->addTab(pageScroll, tr("足りない値の入力"));
+  pageScroll->setObjectName(QStringLiteral("seismicInputsPage"));
 
   working_ = new QTextBrowser(this);
   working_->setObjectName(QStringLiteral("seismicWorking"));
@@ -382,6 +383,10 @@ bool SeismicLoadDialog::applyInputs() {
   }
   reload();
   return true;
+}
+
+void SeismicLoadDialog::showInputs() {
+  if (auto* page = findChild<QWidget*>(QStringLiteral("seismicInputsPage"))) tabs_->setCurrentWidget(page);
 }
 
 }  // namespace sbr::app

@@ -183,7 +183,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   sides->setStretchFactor(1, 2);
   sides->setSizes({720, 540});
   layout->addWidget(sides, 1);
-  auto* missingLabel = new QLabel(tr("未入力（ダブルクリックで、入れる所へ）"));
+  auto* missingLabel = new QLabel(tr("未入力（押すと、入れる所へ）"));
   given->addWidget(missingLabel);
   auto* missing = new QListWidget;
   missing->setObjectName(QStringLiteral("energyHouseMissing"));
@@ -592,6 +592,23 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
                                 : QString::fromStdString(doc::houseWebResultLine(*record)) +
                                       (record->hash == xml.hash ? tr("\n今のモデルと設備の値で送った結果です。") : QString()));
   };
+  // Lane blankwalk5: a field filled in stayed in the list and in the count until 「設備をモデルに入れる」: one could not see what was left.
+  const auto tellMissing = [missing, missingFields, editors, summary] {
+    int left = 0, filled = 0;
+    for (int i = 0; i < missing->count() && i < static_cast<int>(missingFields->size()); ++i) {
+      const auto it = editors.find((*missingFields)[static_cast<std::size_t>(i)]);
+      const bool given = it != editors.end() && !editorValue(it->second).empty();
+      missing->item(i)->setHidden(given);
+      ++(given ? filled : left);
+    }
+    if (filled == 0) return;
+    summary->setText(left > 0 ? tr("未入力 残り %1 件（欄に入れた %2 件は「設備をモデルに入れる」で決まります）。").arg(left).arg(filled)
+                              : tr("今出ている欄は埋まりました（%1 件）。「設備をモデルに入れる」を押すと決まり、選んだ機器で要る欄が増えた時は、続けてここに出ます。").arg(filled));
+  };
+  *edited = [showHints, tellMissing] {
+    showHints();
+    tellMissing();
+  };
   connect(restore, &QPushButton::clicked, &dialog, [this, runs, store, load, refresh, &dialog] {
     if (!store()) return;  // what was being chosen is a step of its own: 元に戻す gives it back
     std::string words;
@@ -625,6 +642,12 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
       QTimer::singleShot(0, this, [this] { showEnergyRouteDialog(); });
     }
   };
+  // Lane blankwalk5: one click goes to a field of this window; another window only by a double click.
+  connect(missing, &QListWidget::itemClicked, &dialog, [missing, missingFields, editors, goTo](QListWidgetItem* item) {
+    const int row = missing->row(item);
+    if (row >= 0 && row < static_cast<int>(missingFields->size()) && editors.count((*missingFields)[static_cast<std::size_t>(row)]))
+      goTo((*missingFields)[static_cast<std::size_t>(row)]);
+  });
   connect(missing, &QListWidget::itemDoubleClicked, &dialog, [missing, missingFields, goTo](QListWidgetItem* item) {
     const int row = missing->row(item);
     if (row >= 0 && row < static_cast<int>(missingFields->size()) && !(*missingFields)[static_cast<std::size_t>(row)].empty())

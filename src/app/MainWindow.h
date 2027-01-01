@@ -449,7 +449,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showGridDialog();
   void buildArchitectureToolbar(QMenu* viewMenu);
   void showBarOptions();  // docs/lanes/uiwin4.md
-  std::vector<QAction*> wallBarOptions_, openingBarOptions_;
+  std::vector<QAction*> wallBarOptions_, openingBarOptions_, roofBarOptions_;
   // docs/lanes/compare8.md: the sizes of the roof / the opening selected, in the same place; and a number typed with a roof
   // selected is its pitch.
   bool keepingOpening(const doc::ObjectId& host, int index, const std::function<bool()>& change);
@@ -534,6 +534,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showSlabSettingsDialog();
   void showOpeningSettingsDialog();
   void showRoofSettingsDialog();
+  void closeRoofGaps(const doc::ObjectId& roof);  // lane blankwalk5
+  void showRoofKind();                            // lane blankwalk5: the pictures of the roof tool on the bar
   void showElementTypesDialog();  // registered floor / roof types and their layers (docs/153)
   void showStairSettingsDialog();
   void showSchedulesDialog();

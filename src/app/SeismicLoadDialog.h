@@ -22,6 +22,7 @@ class SeismicLoadDialog : public InputDialog {
   Q_OBJECT
  public:
   explicit SeismicLoadDialog(MainWindow* window);
+  void showInputs();  // lane blankwalk5: opened at 「足りない値の入力」
   // What is in the fields put into the model (one undo step) and worked out again. False, with why on the window, when refused.
   bool applyInputs();
   // The tables from the model as it stands (the fields too).

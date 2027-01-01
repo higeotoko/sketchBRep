@@ -941,7 +941,8 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
       translated("提出図書を照合"), Action::Submission});
 
   rows_.push_back({translated("申請条件"), translated("未評価"),
-      translated("申請先・適用ルートと最新の法令を確認します。道路・接道と、高低差が3mを超える時の地盤面の区分の確認が残っています（地盤面算出表は図面一式に入ります）。"), {}});
+      translated("申請先・適用ルートと最新の法令を確認します。道路・接道と、高低差が3mを超える時の地盤面の区分の確認が残っています（地盤面算出表は図面一式に入ります）。"),
+      translated("申請先を入れる"), Action::Outline, false, QStringLiteral("form_application_to")});
 }
 
 void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
@@ -1019,10 +1020,33 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
     rows_.push_back({name, incomplete ? translated("入力不足") : translated("室データあり"), details,
                      translated("モデルで室を選択"), Action::SelectRoom, incomplete, QString::fromStdString(room.id)});
   }
-  rows_.push_back({translated("開口候補"), data.openings.empty() ? missing : translated("要照合"),
-      translated("壁の開口 %1件。室の壁区間に対応しなかった開口 %2件。候補の外部への面し方と建具の開き方を照合します。")
-          .arg(data.openings.size()).arg(data.unmatched.size()),
-      translated("建具表を開く"), Action::Openings, true});
+  // Lane blankwalk5: it was 「要照合」 for good and only opened the schedule. What it asks is the kind of each opening's fitting (the air and
+  // the light go by it) and that every opening is some room's: both told, the walls selected, and done when they are.
+  {
+    QStringList noFitting, noRoom, hosts;
+    for (const auto& o : data.openings)
+      if (o.fitting.empty() && !o.noFitting && !o.forStair) noFitting << QString::fromStdString(o.mark + "（" + o.hostName + "）"), add(hosts, o.host);
+    for (const std::size_t i : data.unmatched) {
+      const auto& o = data.openings[i];
+      if (o.forStair || o.inner) continue;
+      noRoom << QString::fromStdString(o.mark + "（" + o.hostName + "）");
+      add(hosts, o.host);
+    }
+    const auto few = [](const QStringList& names) {
+      return names.mid(0, 6).join(QStringLiteral("・")) + (names.size() > 6 ? translated(" ほか %1件").arg(names.size() - 6) : QString());
+    };
+    QString words = translated("壁の開口 %1件。").arg(data.openings.size());
+    if (data.openings.empty()) words += translated("窓・戸をまだ置いていません（工程 3 で置きます）。");
+    if (!noFitting.isEmpty())
+      words += translated("\n建具の種類が未入力 %1件：%2\nすること：下のボタンで壁を選び、属性の開口の「建具」で、引違い・片開きなどを選びます（建具を付けない所は「建具なし」）。").arg(noFitting.size()).arg(few(noFitting));
+    if (!noRoom.isEmpty())
+      words += translated("\nどの室の窓か分からない外壁の開口 %1件：%2\nすること：その内側に室を置くか、室の輪郭を閉じます。").arg(noRoom.size()).arg(few(noRoom));
+    if (!data.openings.empty() && hosts.isEmpty()) words += translated("どの開口にも建具の種類が入り、外壁の開口はどれも室の窓です。ここでする事はありません。");
+    const bool open = data.openings.empty() || !hosts.isEmpty();
+    rows_.push_back({translated("開口候補"), data.openings.empty() ? missing : open ? translated("要照合") : translated("入力済み"), words,
+                     hosts.isEmpty() ? translated("建具表を開く") : translated("その壁を選ぶ（%1 枚）").arg(hosts.size()),
+                     hosts.isEmpty() ? Action::Openings : Action::ShowObjects, open, hosts.join(QLatin1Char('\n'))});
+  }
   // docs/203: the rooms' comparisons summed up; the factors and areas are given per opening.
   const auto selectButton = [](const QStringList& ids) {
     return ids.isEmpty() ? QString() : translated("モデルで %1 個を選択").arg(ids.size());
@@ -1040,8 +1064,29 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
               .arg(daylightOff).arg(daylightOpen) + basis, selectButton(daylightTargets),
       daylightTargets.isEmpty() ? Action::None : Action::SelectObjects, daylightOff + daylightOpen > 0,
       daylightTargets.join(QLatin1Char('\n'))});
+  // Lane blankwalk5: the row only selected the walls. What can be told by the fitting is given with one press; the rest by name.
+  QStringList byHand;
+  int byFitting = 0;
+  for (const auto& one : doc::ventilationAreasToGive(document_)) {
+    if (one.m2 >= 0.0) ++byFitting;
+    else byHand << QString::fromStdString(one.name);
+  }
+  QString way;
+  if (ventilationOpen > 0 && byFitting > 0)
+    way = translated("すること：下のボタンで、引違い・片引き（片側）と開き戸・開き窓（全面）の %1 個に、換気に有効な面積を入れます。\n").arg(byFitting);
+  else if (ventilationOpen > 0 && !byHand.isEmpty())
+    way = translated("すること：下のボタンで壁を選び、属性の開口の「換気」に、開けられる部分の面積を入れます。\n");
+  else if (ventilationOff > 0)
+    way = translated("すること：外れる室の窓を大きくするか足します。無理な時は、室の属性の「機械換気」で換気設備を入れます。\n");
+  if (ventilationOpen > 0 && !byHand.isEmpty())
+    way += translated("建具の開き方だけでは決まらない開口 %1 個（製品の資料で確かめて手で入れます）：%2%3\n").arg(byHand.size()).arg(byHand.mid(0, 6).join(QStringLiteral("・")), byHand.size() > 6 ? translated(" ほか") : QString());
+  if (ventilationOpen > 0 && byFitting > 0)
+    rows_.push_back({translated("自然換気"), summary(ventilationOff, ventilationOpen),
+        way + translated("参考値を外れる室 %1、未入力・未評価の室 %2。").arg(ventilationOff).arg(ventilationOpen) + basis,
+        translated("換気の面積を建具から入れる（%1 個）").arg(byFitting), Action::ApplyVentilation, true});
+  else
   rows_.push_back({translated("自然換気"), summary(ventilationOff, ventilationOpen),
-      translated("参考値を外れる室 %1、未入力・未評価の室 %2。ふすま・障子などで仕切った二室を一室とみなす扱い（法 28 条 4 項）は、まだ見ていません。")
+      way + translated("参考値を外れる室 %1、未入力・未評価の室 %2。ふすま・障子などで仕切った二室を一室とみなす扱い（法 28 条 4 項）は、まだ見ていません。")
               .arg(ventilationOff).arg(ventilationOpen) + basis, selectButton(ventilationTargets),
       ventilationTargets.isEmpty() ? Action::None : Action::SelectObjects, ventilationOff + ventilationOpen > 0,
       ventilationTargets.join(QLatin1Char('\n'))});
@@ -1262,9 +1307,11 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       continue;
     }
     if (stage == 8 && c.item == "鋼製束の耐力") {
-      const bool noValue = c.details.find("製品の許容荷重が資料に無い") != std::string::npos;
+      // Lane blankwalk5: no product chosen yet: that first (the button led to the floor's load).
+      const bool noProduct = c.details.find("製品が未選定") != std::string::npos || c.details.find("製品が選ばれていない") != std::string::npos;
+      const bool noValue = noProduct || c.details.find("製品の許容荷重が資料に無い") != std::string::npos;
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
-                       noValue ? translated("製品の耐力を入れる") : translated("床の荷重を入れる"), Action::StructureInputs, c.attention,
+                       noProduct ? translated("鋼製束の製品を選ぶ") : noValue ? translated("製品の耐力を入れる") : translated("床の荷重を入れる"), Action::StructureInputs, c.attention,
                        noValue ? QStringLiteral("6") : QStringLiteral("7")});
       continue;
     }
@@ -1272,6 +1319,21 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
     if (stage == 8 && (c.item == "上の階の柱を受ける梁（参考）" || c.item == "横架材の検討（全部・参考）")) {  // lane beams3: the row of every 横架材 too
       const bool noLoad = c.details.find("令第84条の行が決まっていません") != std::string::npos ||
                           c.details.find("令第84条の表（4 m 以下まで）に行がありません") != std::string::npos;
+      // Lane blankwalk5: what the button did was never what was lacking when it was the balcony's weight, and the beams that are over had
+      // nothing to press at all: those are shown, and where their size is changed is said.
+      if (c.details.find("床と手すりの重さが入っていません") != std::string::npos) {
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                         translated("すること：バルコニーの床と手すりの重さを、「建物の重さと地震力」の「足りない値の入力」に入れます（令第84条の表に行が無いので、仕様から出した値を入れます）。\n") + QString::fromStdString(c.details),
+                         translated("バルコニーの重さを入れる..."), Action::SeismicInputs, c.attention});
+        continue;
+      }
+      if (c.state == "参考値を外れる" && c.details.find("未評価 0") != std::string::npos && !ids.isEmpty()) {
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                         translated("すること：下のボタンで超える梁を光らせ、属性の「断面」でせいを大きくします（柱や束を足す・「梁の材」で強い材にする、でも直せます）。\n") + QString::fromStdString(c.details),
+                         (c.details.find("本が未評価") != std::string::npos || c.details.find("か所が未評価") != std::string::npos
+                              ? translated("超える・未評価の梁を見る（%1 本）") : translated("超える梁を見る（%1 本）")).arg(ids.size()), Action::ShowObjects, c.attention, ids.join(QLatin1Char('\n'))});
+        continue;
+      }
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        noLoad ? translated("荷重を入れる") : translated("梁の材を入れる"), Action::StructureInputs, c.attention,
                        noLoad ? QStringLiteral("7\nloadInputsTable") : QStringLiteral("8")});  // lane loadsets1: the loads first, at the part without one
@@ -1354,6 +1416,26 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("留め方を入力..."), Action::StructureInputs, true, QStringLiteral("3\nspecOtherColumnJoint")});
       continue;
     }
+    // Lane blankwalk5: the row sent one to the wall quantity's window, while 構造の仕様 has a field of this very name.
+    if (stage == 7 && c.item == "柱の欠き取り（令第43条第4項）") {
+      const std::string told = doc::structuralSpecsOf(document_).columnNotch;
+      rows_.push_back({QString::fromStdString(c.item), told.empty() ? QString::fromStdString(c.state) : translated("入力済み"),
+                       (told.empty() ? translated("すること：欠き取りが下の「1/3」より小さいか（大きい時は補強）を仕口の寸法で確かめ、「構造の仕様」の「柱の欠き取り」に書きます。図面の仕様に出ます。\n")
+                                     : translated("「構造の仕様」に書いた事：%1\n").arg(QString::fromStdString(told))) + QString::fromStdString(c.details),
+                       translated("柱の欠き取りを書く..."), Action::StructureInputs, c.attention, QStringLiteral("3\nspecColumnNotch")});
+      continue;
+    }
+    // Lane blankwalk5: 鋼製束 with no product: 「製品が未選定」 stands in this row's words, and its button selected every post and sill.
+    if (stage == 8 && c.attention && c.item == "土台・柱の支え" && c.details.find("製品が未選定") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), translated("すること：鋼製束の製品を選ぶと、高さの範囲が照らせます。\n") + QString::fromStdString(c.details),
+                       translated("鋼製束の製品を選ぶ"), Action::StructureInputs, true, QStringLiteral("6")});
+      continue;
+    }
+    if (stage == 6 && c.item.rfind("壁と屋根のすき間（", 0) == 0 && !ids.isEmpty()) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("壁を屋根まで伸ばす"), Action::CloseRoofGaps, true, ids.front()});
+      continue;
+    }
     // Lane blankwalk1 (S23): 柱の小径 had nothing to press: its Wd is in the wall quantity's window, a thicker post in the frame's.
     if (stage == 7 && c.attention && c.item == "柱の小径（令第43条第1項）") {
       const bool thin = c.state == "規定外";
@@ -1403,6 +1485,19 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                          QStringLiteral("insulationAction\n") + first.join(QLatin1Char('\n'))});
         continue;
       }
+      // Lane blankwalk5: the insulation done with, the openings' sun or the machines left: no button.
+      if (why.isEmpty()) {
+        const bool machine = c.details.find("未入力（機器表）") != std::string::npos;
+        const bool opening = c.details.find("・窓：") != std::string::npos || c.details.find("・ドア：") != std::string::npos;
+        if (machine || opening) {
+          rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                           (opening && !machine ? translated("すること：窓は、熱貫流率 U のほかに日射の遮り方（窓の η・ガラスの η・付属部材・ひさしのどれか）が要ります。下のボタンでまだの窓を開きます。\n") : QString()) +
+                               QString::fromStdString(c.details),
+                           machine ? translated("設備の機器を入力") : translated("窓の日射を入れる..."), machine ? Action::Equipment : Action::OpeningPerformance, true,
+                           machine ? QString() : QStringLiteral("sun")});
+          continue;
+        }
+      }
       if (!why.isEmpty()) {
         // Lane blankwalk1 (S26): the parts that fall short, in their insulation's window (one build-up at a time: it gives one to all).
         const auto shortOnes = doc::insulationShort(document_);
@@ -1415,9 +1510,17 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       }
     }
     // Lane uxwalk3: one part whose insulation does not go in: its window at once (several may differ: selected, as before).
-    if (stage == 9 && c.attention && c.item == "充填断熱の厚さと層" && ids.size() == 1) {
+    if (stage == 9 && c.attention && c.item == "充填断熱の厚さと層" && !ids.isEmpty() && [&] {  // lane blankwalk5: several with the very same one too
+          std::set<std::string> kinds;
+          for (const auto& id : c.targets)
+            if (const doc::Object* o = document_.find(id)) {
+              const auto kind = o->attributes.find("kind"), insulation = o->attributes.find("insulation");
+              kinds.insert((kind == o->attributes.end() ? std::string() : kind->second) + "|" + (insulation == o->attributes.end() ? std::string() : insulation->second));
+            }
+          return kinds.size() == 1;
+        }()) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
-                       translated("この断熱を直す..."), Action::MenuCommand, true, QStringLiteral("insulationAction\n") + ids.front()});
+                       translated("この断熱を直す..."), Action::MenuCommand, true, QStringLiteral("insulationAction\n") + ids.join(QLatin1Char('\n'))});
       continue;
     }
     // Lane houses5: a post in the middle of a room, a device off the house: selected and brought into view.
@@ -1472,6 +1575,12 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        short_ ? translated("足りない所を選んで機器を置く") : translated("機器を置く"), Action::Device, c.attention,
                        kind});
+      continue;
+    }
+    // Lane blankwalk5: what the row asks (the designer's 資格・登録) is in the 計画概要; it had no button.
+    if (stage == 12 && QString::fromStdString(c.item).startsWith(QStringLiteral("設計・工事監理ができる建築士"))) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("設計者・工事監理者を入れる"), Action::Outline, c.attention, QStringLiteral("form_designer_name")});
       continue;
     }
     // docs/371 (U2): stage 11's line per stage and stage 12's held output and marks show the stage
@@ -1549,9 +1658,29 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       }
     }
     if ((select || wallsIn) && stage == 7 && c.attention && c.details.find("入力完了が未確認") != std::string::npos) {
+      // Lane blankwalk5: with the loads not told the tick alone gives no result: what is wanted first is said first.
+      const bool noLoads = std::any_of(checks.begin(), checks.end(), [](const auto& r) {
+        return r.attention && r.details.find("構造・材料の入力 › 荷重 で、表の行か") != std::string::npos;
+      });
+      if (noLoads) {
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                         translated("すること：1. 下のボタンで、屋根・壁・天井などの荷重を入れます（要る壁の長さは、建物の重さから出ます）。2. この階の耐力壁を入れ終えたら、「木造の壁量」の窓の「壁入力完了」に印を付けて保存します。\n") + QString::fromStdString(c.details),
+                         translated("荷重を入れる"), Action::StructureInputs, c.attention, QStringLiteral("7")});
+        continue;
+      }
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
                        translated("この階の耐力壁を入れ終えたら、「木造の壁量」の窓の「壁入力完了」に印を付けて保存します。それで比べた結果が出ます。\n") + QString::fromStdString(c.details),
                        translated("木造の壁量を開く..."), Action::MenuCommand, c.attention, QStringLiteral("wallQuantityAction")});
+      continue;
+    }
+    // Lane blankwalk5: the walls in and the tick on, a storey that is short (or off its balance) had no button at all.
+    if (stage == 7 && c.attention && (wallsIn || QString::fromStdString(c.item).endsWith(QStringLiteral("の四分割"))) && c.state != "未入力" && c.state != "未評価") {
+      const bool balance = !quantityRow;
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                       (balance ? translated("すること：つり合いの悪い側に耐力壁を足すか、強い側から弱い側へ移します。下のボタンで、どこへ何を入れるとどうなるかの案を見て選べます。\n")
+                                : translated("すること：この方向の耐力壁を足すか、倍率の大きい物に替えます。下のボタンで、どこへ何を入れるとどうなるかの案を見て選べます。\n")) +
+                           QString::fromStdString(c.details),
+                       translated("直し案を見る..."), Action::MenuCommand, true, QStringLiteral("structureFixesAction")});
       continue;
     }
     if (stage == 7 && c.item == "描いた壁と合わない耐力壁") {  // lane wallmove1
@@ -1641,6 +1770,22 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
     // Lane uxwalk1: walls, floors and roofs with no insulation: selected and their window opened (it was three menus down).
     if (select && stage == 9 && c.attention &&
         (c.item == "床・屋根の断熱" || c.details.find("断熱の入っていない壁") != std::string::npos)) {
+      // Lane blankwalk5: the floors and the roofs want different insulation, and the window gives one to all: a kind at a time.
+      if (c.item == "床・屋根の断熱") {
+        QStringList floors, others;
+        for (const auto& id : c.targets)
+          if (const doc::Object* o = document_.find(id)) {
+            const auto kind = o->attributes.find("kind");
+            (kind != o->attributes.end() && kind->second == "slab" ? floors : others) << QString::fromStdString(id);
+          }
+        const QStringList& on = floors.isEmpty() ? others : floors;
+        if (!floors.isEmpty() && !others.isEmpty()) {
+          rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                           translated("まだ：床 %1・屋根や天井 %2。床から先に、種類ごとに入れます。\n").arg(floors.size()).arg(others.size()) + QString::fromStdString(c.details),
+                           translated("床 %1 個に断熱を入れる...").arg(on.size()), Action::MenuCommand, c.attention, QStringLiteral("insulationAction\n") + on.join(QLatin1Char('\n'))});
+          continue;
+        }
+      }
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("%1 個に断熱を入れる...").arg(ids.size()), Action::MenuCommand, c.attention,
                        QStringLiteral("insulationAction\n") + ids.join(QLatin1Char('\n'))});

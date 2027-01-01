@@ -46,6 +46,8 @@ struct InsulationDepthIssue {
 // no layer for it (外張り). Where the drawings put the insulation's pattern, and the tables its words.
 std::vector<std::size_t> insulatedLayers(const Document& document, const Object& object);
 // `only`: these parts alone (empty: all). Parts whose layer is not known are given with an empty `layer`.
+// Lane blankwalk5: the thickness of the layer 充填 insulation would go in (a wall's studs, a roof's rafters, a floor's joists); -1: not told.
+double insulationLayerDepth(const Document& document, const Object& object);
 std::vector<InsulationDepthIssue> insulationDepthIssues(const Document& document, const std::vector<ObjectId>& only = {});
 // The lines of those thicker than their layer (not the unknown ones), joined with "\n"; empty: none.
 std::string insulationDepthWarning(const Document& document, const std::vector<ObjectId>& only = {});

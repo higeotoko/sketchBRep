@@ -12,5 +12,7 @@ enum class CursorKind { Select, Pencil, Rectangle, Curve, PushPull, Move, Rotate
 QCursor toolCursor(CursorKind kind);
 // Theme-aware vector icon, independent of the cursor pointer and hotspot.
 QIcon toolIcon(CursorKind kind);
+// Lane blankwalk5: a roof of this kind (gable / hip / shed) seen from a corner.
+QIcon roofKindIcon(const QString& kind);
 
 }  // namespace sbr::app
