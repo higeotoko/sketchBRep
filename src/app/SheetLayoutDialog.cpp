@@ -2,6 +2,7 @@
 #include "SheetLayoutDialog.h"
 #include "Messages.h"
 #include "LeftJobs.h"
+#include "WorkAside.h"  // lane guispeed2
 #include "DialogButtons.h"
 #include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "MeaningColors.h"
@@ -68,6 +69,8 @@ namespace sbr::app {
 
 namespace {
 
+// Lane guispeed2: what does not fit (doesNotFitLine), kept with the model until anything changes.
+const char* const kNotFitKept = "SheetLayoutDialog.notFit";
 constexpr double kPi = 3.14159265358979323846;
 
 // A box on the paper (mm from its lower left, y up).
@@ -622,6 +625,10 @@ struct Made {
   std::optional<doc::DrawingSet> set;
   std::string error;
   std::vector<std::vector<draw::SheetFinding>> findings;
+  // Lane guispeed2: what does not fit (the application set alone), worked out here with the set, and the model all of it is of,
+  // with what was kept of it: on the screen's thread it was all worked out again (2.3 s after the set, 2.8 s more at the PDF).
+  std::string notFit;
+  std::shared_ptr<const doc::Document> model;
 };
 // Lane perfdrawings2: the sheets the other thread has finished so far (DrawingSetSpec::onSheet), each with its check, for
 // the window to put in place of the old ones while the rest is made.
@@ -726,6 +733,10 @@ struct SheetLayoutDialog::Impl {
   QGroupBox* wordBox = nullptr;
   QString message;
   bool failed = false;
+  // Lane guispeed2: the model the set shown was made of (the job's own copy: read by nothing else now) and its state.
+  std::shared_ptr<const doc::Document> madeFrom;
+  std::optional<doc::KeptState> madeState;
+  bool writing = false;  // the sheets are being read by the thread that writes them: nothing takes their place meanwhile
 
   explicit Impl(doc::Modeler& m, doc::DrawingSetSpec s) : modeler(m), spec(std::move(s)) {
     // The views kept while only the papers' hand work changes: a word moved is drawn again in a moment.
@@ -824,7 +835,7 @@ struct SheetLayoutDialog::Impl {
     }
   }
   void start() {
-    if (running) {
+    if (running || writing) {
       dirty = true;
       return;
     }
@@ -833,12 +844,16 @@ struct SheetLayoutDialog::Impl {
     showKept();
     if (shown) stale = true;  // what is shown is made again: old until the new one comes
     auto snapshot = std::make_shared<const doc::Document>(modeler.document());
+    madeFrom.reset();
+    madeState = modeler.document().keptState(true);
+    const auto knownNotFit = modeler.document().keptAlready<std::string>(kNotFitKept, true);
     fresh = std::make_shared<Fresh>();
     replacedNow = 0;
     // Lane uifuzz1: the job's own copy of what the spec only points to (it may go on after the window is closed).
     auto evidence = spec.heightEvidence ? std::make_shared<const doc::HeightLimitEvidence>(*spec.heightEvidence) : nullptr;
-    job = std::async(std::launch::async, [snapshot, spec = spec, fresh = fresh, evidence] {
+    job = std::async(std::launch::async, [snapshot, spec = spec, fresh = fresh, evidence, knownNotFit] {
       Made made;
+      made.model = snapshot;
       // Lane perfdrawings2: each sheet as it is finished, checked, for the window to show in place of the old one.
       std::map<std::string, std::vector<draw::SheetFinding>> checked;
       doc::DrawingSetSpec making = spec;
@@ -866,6 +881,7 @@ struct SheetLayoutDialog::Impl {
         const auto before = checked.find(made.set->numbers[i] + "|" + made.set->names[i]);
         made.findings.push_back(before != checked.end() ? std::move(before->second) : draw::checkSheet(made.set->sheets[i], 500));
       }
+      if (spec.purpose == "submit") made.notFit = knownNotFit ? *knownNotFit : doc::doesNotFitLine(doc::doesNotFit(*snapshot));
       return made;
     });
     running = true;
@@ -904,7 +920,7 @@ struct SheetLayoutDialog::Impl {
     else showStatus();
   }
   void poll(bool wait) {
-    if (!running) return;
+    if (!running || writing) return;
     if (!wait && job.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
       takeFresh(true);
       if (fresh && fresh->made.load() != shownMade) {  // lane persona1b (U-19)
@@ -929,9 +945,12 @@ struct SheetLayoutDialog::Impl {
       return;
     }
     set = std::move(*made.set);
+    madeFrom = std::move(made.model);
+    if (spec.purpose == "submit" && madeState && *madeState == modeler.document().keptState(true))  // the window opened again has it
+      modeler.document().kept<std::string>(kNotFitKept, [&] { return made.notFit; }, true);
     // Lane submitset (模擬審査 S-1): the application set with words still to decide says so.
     // Lane wronganswer1 (docs/406 その 46, G): and what does not fit when built as drawn, before it is written out.
-    const QString notFit = spec.purpose == "submit" ? QString::fromStdString(doc::doesNotFitLine(doc::doesNotFit(modeler.document()))) : QString();
+    const QString notFit = spec.purpose == "submit" ? QString::fromStdString(made.notFit) : QString();
     if (spec.purpose == "submit" && set->unfinished == 0 && !notFit.isEmpty()) say(notFit, true);
     if (spec.purpose == "submit" && set->unfinished > 0)
       say((notFit.isEmpty() ? QString() : notFit + QLatin1Char('\n')) +
@@ -1206,6 +1225,44 @@ struct SheetLayoutDialog::Impl {
     return true;
   }
 
+  // Lane guispeed2: the model the set was made of, with what was worked out of it, while it is still the model as it is; else a
+  // new copy. For one other thread at a time, while this one waits.
+  std::shared_ptr<const doc::Document> modelAside() {
+    if (!madeFrom || !madeState || !(*madeState == modeler.document().keptState(true))) {
+      madeFrom = std::make_shared<const doc::Document>(modeler.document());
+      madeState = modeler.document().keptState(true);
+    }
+    return madeFrom;
+  }
+  // The set being made waited for, with the window alive; false: 中止.
+  bool waitForSet() {
+    if (!running) return true;
+    Aside state;
+    waitAside(q, QStringLiteral("drawingSetWait"), QStringLiteral("図面一式"), QStringLiteral("図面一式を作っています…"), state,
+              [&] { return !running || state.stop; });
+    return !running;
+  }
+  // The sheets written by `work` on another thread; what came to be changed meanwhile (the AI) is made afterwards.
+  Status write(const std::function<Status(Aside&)>& work) {
+    writing = true;
+    struct Over {
+      Impl& d;
+      ~Over() {
+        d.writing = false;
+        if (std::exchange(d.dirty, false)) d.start();
+      }
+    } over{*this};
+    return workAside<Status>(q, QStringLiteral("drawingSetWriting"), QStringLiteral("図面一式"), QStringLiteral("図面一式を書き出しています…"), [&](Aside& state) {
+      const doc::KeptStopScope scope(&state.stop);
+      try {
+        return work(state);
+      } catch (const doc::KeptStopped&) {
+        return stoppedByHand();
+      }
+    });
+  }
+  static Status stoppedByHand() { return Status::failure("中止しました（何も書いていません）"); }
+
   // Lane drawhub: the set written out as it is shown.
   // Lane submitset (模擬審査 S-1): written as shown unless the person chose to stop while 未入力・要確認 are left.
   std::optional<std::string> stopped() const {
@@ -1214,25 +1271,31 @@ struct SheetLayoutDialog::Impl {
   }
   // Lane oneanswer1 (SubmissionControl.h): what the app did not check, in files of its own beside the application set.
   QString controlSaid;  // the line after writing ("" : not the application set)
-  Status writeControl(const QString& folder, const QString& base, const QString& format, bool replace) {
-    controlSaid.clear();
-    if (spec.purpose != "submit") return Status::success();
-    const auto control = doc::submissionControl(modeler.document(), *set, spec);
-    if (!control) return Status::failure(control.error());
+  // Worked out before anything is written (lane guispeed2): 中止 while it is counted leaves no file behind.
+  std::optional<Result<doc::SubmissionControl>> controlOf(const doc::Document& model) const {
+    if (spec.purpose != "submit") return std::nullopt;
+    return doc::submissionControl(model, *set, spec);
+  }
+  // (on the writing thread; what is to be said comes back in `said`)
+  static Status writeControl(const std::optional<Result<doc::SubmissionControl>>& control, const QString& folder, const QString& base,
+                             const QString& format, bool replace, QString& said) {
+    if (!control) return Status::success();
+    if (!*control) return Status::failure(control->error());
+    const auto& sheets = (*control)->sheets;
     const QString name = base + QString::fromUtf8(doc::kSubmissionControlTitle);
-    const std::size_t files = format == QLatin1String("pdf") ? 1 : control->sheets.size();
+    const std::size_t files = format == QLatin1String("pdf") ? 1 : sheets.size();
     std::vector<QString> paths;
     for (std::size_t i = 0; i < files; ++i) {
       paths.push_back(QDir(folder).filePath(QStringLiteral("控え-%1_%2.%3").arg(i + 1).arg(name, format)));
       if (!replace && QFileInfo::exists(paths.back())) return Status::failure("「" + QFileInfo(paths.back()).fileName().toStdString() + "」がもうあります");
     }
     if (format == QLatin1String("pdf")) {
-      if (const Status s = writePdfPages(control->sheets, paths.front()); !s) return s;
+      if (const Status s = writePdfPages(sheets, paths.front()); !s) return s;
     } else {
       for (std::size_t i = 0; i < files; ++i)
-        if (const Status s = writeSheet(control->sheets[i], paths[i].toStdString(), format); !s) return s;
+        if (const Status s = writeSheet(sheets[i], paths[i].toStdString(), format); !s) return s;
     }
-    controlSaid = QString::fromStdString(doc::submissionControlLine(*control, QFileInfo(paths.front()).fileName().toStdString()));
+    said = QString::fromStdString(doc::submissionControlLine(**control, QFileInfo(paths.front()).fileName().toStdString()));
     return Status::success();
   }
   // One sheet as a file: dxf, jww, or a picture of the paper as it prints (200 dots an inch, on white).
@@ -1250,21 +1313,34 @@ struct SheetLayoutDialog::Impl {
     image.setDotsPerMeterY(static_cast<int>(std::lround(200.0 / 0.0254)));
     return image.save(QString::fromStdString(path), "PNG") ? Status::success() : Status::failure("画像を保存できません：" + path);
   }
+  // Lane guispeed2: on another thread, the window alive, with 中止 (nothing is written then).
   Result<int> writePdf(const QString& path) {
-    if (running) poll(true);
+    controlSaid.clear();
+    if (!waitForSet()) return Result<int>::failure(stoppedByHand().message());
     if (!set) return Result<int>::failure("図面一式がまだできていません");
     if (const auto why = stopped()) return Result<int>::failure(*why);
-    const Status s = writePdfPages(set->sheets, path);
+    const auto model = modelAside();
+    QString said;
+    const Status s = write([&](Aside& state) -> Status {
+      const auto control = controlOf(*model);
+      state.all = static_cast<int>(set->sheets.size());
+      const Status pages = writePdfPages(set->sheets, path, [&](std::size_t i) {
+        state.done = static_cast<int>(i);
+        return !state.stop;
+      });
+      if (!pages) return pages;
+      // (the same name replaced, as the set's own: the person was asked about it)
+      return writeControl(control, QFileInfo(path).absolutePath(), QFileInfo(path).completeBaseName() + QStringLiteral("_"), QStringLiteral("pdf"), true, said);
+    });
     if (!s) return Result<int>::failure(s.message());
-    // (the same name replaced, as the set's own: the person was asked about it)
-    if (const Status c = writeControl(QFileInfo(path).absolutePath(), QFileInfo(path).completeBaseName() + QStringLiteral("_"), QStringLiteral("pdf"), true); !c)
-      return Result<int>::failure(c.message());
+    controlSaid = said;
     return static_cast<int>(set->sheets.size());
   }
   Result<int> writeFiles(const QString& folder, const QString& format) {
     if (format != QLatin1String("dxf") && format != QLatin1String("jww") && format != QLatin1String("png"))
       return Result<int>::failure("dxf・jww・png のどれかを選びます");
-    if (running) poll(true);
+    controlSaid.clear();
+    if (!waitForSet()) return Result<int>::failure(stoppedByHand().message());
     if (!set) return Result<int>::failure("図面一式がまだできていません");
     if (const auto why = stopped()) return Result<int>::failure(*why);
     const std::filesystem::path dir = std::filesystem::u8path(folder.toStdString());
@@ -1279,11 +1355,24 @@ struct SheetLayoutDialog::Impl {
       if (std::filesystem::exists(paths.back(), error))
         return Result<int>::failure("「" + paths.back().filename().u8string() + "」がもうあります（何も書いていません）");
     }
-    for (std::size_t i = 0; i < set->sheets.size(); ++i) {
-      const Status s = writeSheet(set->sheets[i], paths[i].u8string(), format);
-      if (!s) return Result<int>::failure(s.message());
-    }
-    if (const Status c = writeControl(folder, QString::fromStdString(spec.prefix), format, false); !c) return Result<int>::failure(c.message());
+    const auto model = modelAside();
+    QString said;
+    const Status s = write([&](Aside& state) -> Status {
+      const auto control = controlOf(*model);
+      state.all = static_cast<int>(set->sheets.size());
+      for (std::size_t i = 0; i < set->sheets.size(); ++i) {
+        if (state.stop) {  // what was written so far is this writing's own (none of the names was there before): taken away again
+          std::error_code gone;
+          for (std::size_t k = 0; k < i; ++k) std::filesystem::remove(paths[k], gone);
+          return stoppedByHand();
+        }
+        if (const Status one = writeSheet(set->sheets[i], paths[i].u8string(), format); !one) return one;
+        state.done = static_cast<int>(i + 1);
+      }
+      return writeControl(control, folder, QString::fromStdString(spec.prefix), format, false, said);
+    });
+    if (!s) return Result<int>::failure(s.message());
+    controlSaid = said;
     return static_cast<int>(set->sheets.size());
   }
   // Before writing: what is left of the check, said once more.

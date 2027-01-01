@@ -42,7 +42,8 @@ namespace sbr::app {
 void renderSheet(QPainter& painter, const draw::Sheet& sheet, const QRectF& target);
 Status writePdf(const draw::Sheet& sheet, const QString& path);
 // Several sheets as the pages of one PDF, each on its own paper size (docs/125).
-Status writePdfPages(const std::vector<draw::Sheet>& sheets, const QString& path);
+// `before` (lane guispeed2): asked before each sheet; false: nothing is written.
+Status writePdfPages(const std::vector<draw::Sheet>& sheets, const QString& path, const std::function<bool(std::size_t)>& before = {});
 // Printing: the printer set to the sheet's paper (landscape, no margins),
 // then the sheet at real size; shrunk to fit a smaller paper (*scaled).
 void setUpPrinter(const draw::Sheet& sheet, QPrinter& printer);

@@ -12,6 +12,7 @@
 #include <set>
 
 #include "sbr/ConstructionFrame.h"
+#include "sbr/Counted.h"
 
 namespace sbr::construction {
 namespace {
@@ -76,7 +77,9 @@ bool hasTimberFrame(const Document& d, const std::string& within) {
   return false;
 }
 
-std::vector<FrameBrace> frameBraces(const Document& d, const std::string& within) {
+namespace {
+std::vector<FrameBrace> readBraces(const Document& d, const std::string& within) {
+  Counted::add("frame braces");
   std::vector<Piece> posts, beams, braces;
   for (const auto& o : d.objects()) {
     if (!timberMember(o)) continue;
@@ -133,5 +136,11 @@ std::vector<FrameBrace> frameBraces(const Document& d, const std::string& within
     out.push_back(std::move(f));
   }
   return out;
+}
+}  // namespace
+
+// Lane guispeed2: kept with the document until it changes (one check of the wall quantity asked four times and more).
+std::vector<FrameBrace> frameBraces(const Document& d, const std::string& within) {
+  return d.kept<std::vector<FrameBrace>>("frameBraces:" + within, [&] { return readBraces(d, within); });
 }
 }  // namespace sbr::construction

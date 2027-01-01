@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
 #include <set>
 #include <unordered_set>
@@ -96,6 +97,11 @@ class Viewport : public QWidget {
   void scheduleSync();
   void syncNow();
   bool syncPending() const { return !pendingSync_.empty(); }
+  // Lane guispeed2: a file just opened by the person, shown a slice at a time: the fittings of its walls are made on another
+  // thread first (the longest single piece), then the house comes in parts; `whole` is called once all of it is there. Anything
+  // that needs it all at once (syncNow) ends the waiting by itself.
+  void showOpenedInSlices(std::function<void()> whole);
+  bool openingInSlices() const { return static_cast<bool>(whenWhole_); }
   // Lane guispeed1: how often the view was drawn and how long that took: what the screen's own hardware does, apart from the
   // program's work (tools/bench/gui_speed.cpp, and the tests).
   struct Drawn {
@@ -366,6 +372,7 @@ class Viewport : public QWidget {
   void setPerspective(bool perspective);
   bool isPerspective() const;
   void fitAll();
+  void fitModel();  // lane guispeed2: the same by the model, before it is on the screen
   void fitWhenCropped();  // docs/lanes/uiwin1.md: a file opened zoomed in on a part of the house
   // Plan / elevation mode (docs/44, like Rhino's Top / Front views): a
   // fixed parallel view. Orbiting pans instead, and a point clicked in
@@ -429,7 +436,7 @@ class Viewport : public QWidget {
   // shows everything then; true when it did.
   bool fitWhenOutOfView(const doc::ObjectId& id);
   // Lane smalltools: the view fitted to a box (the interference check goes to an overlap).
-  void fitBox(const Bnd_Box& box);
+  void fitBox(const Bnd_Box& box, double margin = 0.15);
   void storeCamera(doc::CameraState& state) const;
   void restoreCamera(const doc::CameraState& state);
 
@@ -708,6 +715,7 @@ class Viewport : public QWidget {
   bool freshen(const doc::ObjectId& id);
   void takeInChanges();
   void syncSlice();
+  void syncSoon();
   void syncSome(std::optional<double> budgetMs);
   display::DisplayQuality quality_ = display::DisplayQuality::normal();
   bool shaded_ = true;
@@ -778,6 +786,16 @@ class Viewport : public QWidget {
   std::size_t fittingSolidCount_ = 0;
   std::uint64_t fittingWallBuilds_ = 0;
   void syncFittings();
+  // Lane guispeed2: the fittings of the walls of a file being opened, made ahead of the slices of a copy of the document: used
+  // only while the document is the one they were made of (its number of changes), else thrown away.
+  struct MadeFittings;
+  std::set<std::string> wallsWithFittings() const;
+  static std::shared_ptr<const MadeFittings> makeFittings(const doc::Document& document, const std::set<std::string>& walls);
+  std::future<std::shared_ptr<const MadeFittings>> fittingsAhead_;
+  std::set<std::string> fittingsAheadOf_;
+  bool fittingsDue_ = false;  // a slice went by while they were being made: their walls wait, the rest is shown
+  std::uint64_t fittingsAheadSequence_ = 0;
+  std::function<void()> whenWhole_;
   void syncOpeningSymbols();
   std::string hiddenOpeningSymbol_;  // docs/299
   // Tags read from the model (docs/104): the marks of the openings a plan cuts through, and

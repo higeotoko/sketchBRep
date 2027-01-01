@@ -22,7 +22,7 @@ class Document;
 namespace sbr::app {
 
 // `work` asks for what the window will ask for; it must keep it with the document it is given (Document::kept). `name` says
-// which work it is. `words`: what is said while it lasts more than 0.4 s. The document to read, never changed by the caller:
+// which work it is. `words`: what is said while it lasts more than 0.12 s. The document to read, never changed by the caller:
 // a copy, or for a small model (300 things: no wait worth a word) the document itself, `work` not called. Null: stopped by the person.
 std::shared_ptr<const doc::Document> workedAhead(QWidget* parent, const doc::Document& document, const std::string& name,
                                                  const QString& words, const std::function<void(const doc::Document&)>& work);

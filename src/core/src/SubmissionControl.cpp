@@ -2,6 +2,7 @@
 #include "sbr/doc/SubmissionControl.h"
 
 #include "sbr/ConstructionDiagnostics.h"
+#include "sbr/Counted.h"
 #include "sbr/doc/SiteFit.h"
 
 #include <algorithm>
@@ -90,7 +91,11 @@ Result<SubmissionControl> submissionControl(const Document& document, const Draw
     for (const PermitCheck& c : permitChecks(document, stage))
       if (c.state == "未評価" || c.state == "未判定")
         out.rows.push_back({"未評価の点検", c.item, "工程 " + std::to_string(stage) + " " + stageName(stage), firstWords(withoutCommands(c.details))});
-  if (const auto made = construction::structuralDiagnostics(document)) {
+  // (kept: the set written as a PDF, then as DXF, asks twice; the marks of the permit's list are among what it may read)
+  if (const auto made = document.kept<Result<std::string>>("submission_diagnostics", [&] {
+        Counted::add("submission diagnostics");
+        return construction::structuralDiagnostics(document);
+      }, true)) {
     const json report = json::parse(*made, nullptr, false);
     if (report.is_object()) {
       struct Found { int count = 0; std::string rules, found; };

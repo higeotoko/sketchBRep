@@ -12,6 +12,7 @@
 #include <QTimer>
 
 #include "LeftJobs.h"
+#include "WorkAside.h"  // kQuietWaitMs
 #include "sbr/doc/Document.h"
 
 namespace sbr::app {
@@ -56,7 +57,7 @@ std::shared_ptr<const doc::Document> workedAhead(QWidget* parent, const doc::Doc
       } catch (const doc::KeptStopped&) {
       }
     });
-    bool ready = job.wait_for(std::chrono::milliseconds(400)) == std::future_status::ready;
+    bool ready = job.wait_for(std::chrono::milliseconds(kQuietWaitMs)) == std::future_status::ready;
     if (!ready) {
       QProgressDialog wait(words, QObject::tr("中止"), 0, 0, parent);
       wait.setObjectName(QStringLiteral("workedAheadWait"));

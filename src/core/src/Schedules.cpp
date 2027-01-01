@@ -4,6 +4,7 @@
 #include "SideBySide.h"  // lane calcspeed1
 #include <mutex>
 #include <unordered_map>
+#include "sbr/Counted.h"
 #include "sbr/doc/Counted.h"  // lane lowerfix2
 #include "sbr/doc/FoundationStepPassage.h"
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
@@ -7754,6 +7755,7 @@ std::vector<PermitCheck> permitChecks(const Document& document, int stage) {
   // and a lone frame's name were left in the rows: 「Wall 8」「lean_to_cm_m2」「木造架構 1 1FL」).
   // Lane permitspeed: kept with the document as the stage's rows are (the marks ask for them on every refresh).
   return document.kept<std::vector<PermitCheck>>("permit_checks:" + std::to_string(stage), [&] {
+    Counted::add("permit checks");
     std::vector<PermitCheck> rows = permitStageRows(document, stage);
     for (PermitCheck& r : rows) {
       r.item = readerWords(document, r.item);

@@ -825,6 +825,15 @@ void WallQuantityDialog::useTable(const std::string& table) {
 }
 void WallQuantityDialog::addWall(const std::string& value) {
   const auto w = json::parse(value);
+  // Lane guispeed2: the table read once for all the walls (it was read again for each), and what its lists show of it.
+  if (!offeredFrom_ || *offeredFrom_ != table_) {
+    offered_.clear();
+    const auto table = json::parse(table_);
+    if (!table.is_null())
+      for (const auto& [id, s] : table.at("entries").items())
+        offered_.push_back({display(s.at("name")), QString::fromStdString(id), display(s.at("conditions")), s.contains("combined")});
+    offeredFrom_ = table_;
+  }
   const int r = walls_->rowCount();
   walls_->insertRow(r);
   walls_->setItem(r, 0, item(w.at("id")));
@@ -846,12 +855,10 @@ void WallQuantityDialog::addWall(const std::string& value) {
     }
   walls_->setItem(r, 7, item(w.value("height_mm", json())));
   auto* spec = new QComboBox(walls_);
-  const auto table = json::parse(table_);
-  if (!table.is_null())
-    for (const auto& [id, s] : table.at("entries").items()) {
-      spec->addItem(display(s.at("name")), QString::fromStdString(id));
-      spec->setItemData(spec->count() - 1, display(s.at("conditions")), Qt::ToolTipRole);
-    }
+  for (const Offered& s : offered_) {
+    spec->addItem(s.name, s.id);
+    spec->setItemData(spec->count() - 1, s.conditions, Qt::ToolTipRole);
+  }
   const auto id = display(w.at("spec"));
   if (spec->findData(id) < 0) spec->addItem(id + tr("（表なし）"), id);
   spec->setCurrentIndex(spec->findData(id));
@@ -873,12 +880,11 @@ void WallQuantityDialog::addWall(const std::string& value) {
   auto* second = new QComboBox(walls_);
   second->setObjectName(QStringLiteral("wallSecondSpec"));
   second->addItem(tr("（なし）"), QString());
-  if (!table.is_null())
-    for (const auto& [id, s] : table.at("entries").items()) {
-      if (s.contains("combined")) continue;
-      second->addItem(display(s.at("name")), QString::fromStdString(id));
-      second->setItemData(second->count() - 1, display(s.at("conditions")), Qt::ToolTipRole);
-    }
+  for (const Offered& s : offered_) {
+    if (s.combined) continue;
+    second->addItem(s.name, s.id);
+    second->setItemData(second->count() - 1, s.conditions, Qt::ToolTipRole);
+  }
   const auto secondId = w.contains("spec2") ? display(w.at("spec2")) : QString();
   if (second->findData(secondId) < 0) second->addItem(secondId + tr("（表なし）"), secondId);
   second->setCurrentIndex(second->findData(secondId));

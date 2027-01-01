@@ -151,7 +151,8 @@ int main(int argc, char** argv) {
   auto& m = w.modeler();
   {
     Step step("open the file");
-    if (!w.openFile(file)) return 1;
+    if (!w.openFile(file, true)) return 1;  // as from the menu
+    step.until([&] { return !w.viewport().openingInSlices(); });
   }
   while (w.verifyingRecipes()) rest(20);
   doc::ObjectId wall, beam;
@@ -212,7 +213,7 @@ int main(int argc, char** argv) {
   if (only == QLatin1String("sample")) {
     std::optional<Step> made;
     const auto look = [&](DrawingDialog* d) {
-      while (d->computing()) rest(5);
+      while (d->computing() || (!d->sheet() && d->lastError().isEmpty())) rest(5);
       made.reset();
       const QString path = place.filePath(QStringLiteral("one.pdf"));
       Step step("one sheet: written as a PDF");

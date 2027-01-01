@@ -1,4 +1,5 @@
 // Lane sitefix1 (docs/lanes/sitefix1.md): what does not fit when built as drawn. See SiteFit.h.
+#include "sbr/Counted.h"
 #include "sbr/Probe.h"
 #include "sbr/doc/PipeSleeves.h"  // lane elevparts1
 #include "sbr/doc/Counted.h"  // lane lowerfix2
@@ -531,7 +532,10 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
 }
 // Lane perf7: asked for by every plan for the work and by several tables: worked out once while the model stays.
 std::vector<SiteFit> siteFits(const Document& document) {
-  return document.kept<std::vector<SiteFit>>("site_fits", [&] { return siteFitsMade(document); });
+  return document.kept<std::vector<SiteFit>>("site_fits", [&] {
+    Counted::add("site fits");
+    return siteFitsMade(document);
+  });
 }
 
 bool siteFitListed(const SiteFit& fit) { return !fit.elsewhere || fit.kind == "bolt_in_passage"; }

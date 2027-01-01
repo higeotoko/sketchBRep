@@ -1,6 +1,9 @@
 #pragma once
 #include <QDialog>
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 #include "sbr/doc/Document.h"
 
 class QCheckBox;
@@ -61,6 +64,13 @@ class WallQuantityDialog : public QDialog {
   QLabel* verdict_ = nullptr;  // lane uiwin5
   QTimer *debounce_, *poll_;
   std::string table_, frame_, report_;
+  // Lane guispeed2: the specifications the table offers, as the walls' lists show them, and the table they were read from.
+  struct Offered {
+    QString name, id, conditions;
+    bool combined = false;
+  };
+  std::vector<Offered> offered_;
+  std::optional<std::string> offeredFrom_;
   std::string others_;  // lane mcpaudit2: the read inputs this window has no field for
   std::string savedInputs_;  // lane persona1b (U-03): the inputs as last read or saved
   void fitResults();          // lane persona1b (U-03): the result tables as tall as their rows
