@@ -352,7 +352,7 @@ class BlankWalk5Gui : public QObject {
         return box->reject();
       }
       auto* d = w.findChild<QDialog*>(QStringLiteral("bearingWallDialog"));
-      open = d && d->isVisible() && !d->isModal();
+      open = open || (d && d->isVisible() && !d->isModal());  // (lane codereview21: once seen; a look after it has closed said no)
       if (!d || places > 0) return;
       auto* list = d->findChild<QListWidget*>();
       places = list->count();
@@ -390,6 +390,51 @@ class BlankWalk5Gui : public QObject {
     QVERIFY(!stuck);
     QVERIFY(w.viewport().markLegend().empty());  // gone with the window
     QCOMPARE(w.viewport().markCount("bearing_places"), std::size_t(0));
+  }
+
+  // Lane codereview21: the same with nothing changed since the first file was opened: both are at change 0, and the window stayed over
+  // another house with the places of the one before.
+  void theBaysGoWithTheirFile() {
+    app::MainWindow w;
+    shown(w);
+    auto& m = w.modeler();
+    QVERIFY(m.generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":2,"braces":[]}})"));
+    double fl1 = 0, fl2 = 0;
+    std::string first;
+    for (const auto& l : m.document().settings().levels) {
+      if (QString::fromStdString(l.name).endsWith(QStringLiteral("1FL"))) fl1 = l.elevation, first = l.name;
+      if (QString::fromStdString(l.name).endsWith(QStringLiteral("2FL"))) fl2 = l.elevation;
+    }
+    run(w, "create_wall", {{"points", {{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}}}, {"type", "exterior_siding"}, {"height", fl2 - fl1}, {"base", fl1}});
+    json floor = {{"id", "1"}, {"area_m2", 19.87}, {"weight_kn", 40}, {"wind_x_m2", 12}, {"wind_y_m2", 12}, {"walls_complete", true}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}};
+    json floor2 = floor;
+    floor2["id"] = "2";
+    run(w, "set_wall_calculation", {{"inputs", {{"height_m", 6.5}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "GUI テストの仮想入力"}, {"floors", {floor, floor2}}, {"walls", json::array()}}}});
+    QTemporaryDir folder;
+    const QString one = folder.filePath(QStringLiteral("one.sbr")), other = folder.filePath(QStringLiteral("other.sbr"));
+    QVERIFY(doc::saveDocument(m.document(), one.toStdString(), 0).ok());
+    QVERIFY(m.undo());  // (another house)
+    QVERIFY(doc::saveDocument(m.document(), other.toStdString(), 0).ok());
+    QVERIFY(w.openFile(one));
+    QCOMPARE(m.history().revision(), 0LL);
+    bool opened = false, stuck = false;
+    QTimer poll;
+    connect(&poll, &QTimer::timeout, &w, [&] {
+      if (auto* box = qobject_cast<QDialog*>(QApplication::activeModalWidget())) return box->reject();
+      auto* d = w.findChild<QDialog*>(QStringLiteral("bearingWallDialog"));
+      if (!d || opened) return;
+      opened = true;
+      QPointer<QDialog> window(d);
+      QTimer::singleShot(3000, &w, [window, &stuck] {
+        if (window && window->isVisible()) stuck = true, window->reject();
+      });
+      if (!w.openFile(other)) d->reject();
+    });
+    poll.start(700);
+    action(w, "bearingWallAction")->trigger();
+    poll.stop();
+    QVERIFY(opened);
+    QVERIFY(!stuck);
   }
 };
 
