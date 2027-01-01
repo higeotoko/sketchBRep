@@ -1,0 +1,248 @@
+// docs/lanes/codereview19.md: what came in after base517, looked at with another pair of eyes.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <random>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepLib.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <gp_Pln.hxx>
+
+#include "../src/core/src/CheckMemo.h"
+#include "../src/core/src/FlatSolid.h"
+#include "ExampleHouse.h"
+#include "sbr/ConstructionCheck.h"
+#include "sbr/ConstructionFoundation.h"
+#include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionWall.h"
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/JointDetails.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/PartialDetails.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
+#include "sbr/doc/SiteFit.h"
+#include "sbr/doc/StairWork.h"
+#include "sbr/doc/WoodJointPlaces.h"
+#include "sbr/doc/WoodJoints.h"
+#include "sbr/geom/Measure.h"
+#include "sbr/draw/Drawing.h"
+#include "sbr/geom/Stair.h"
+
+using namespace sbr;
+using namespace sbr::doc;
+using nlohmann::json;
+
+namespace {
+// ---- shapes of flat faces, made at random ------------------------------------------------------------------------------------
+TopoDS_Shape box(double x, double y, double z, double X, double Y, double Z) { return BRepPrimAPI_MakeBox(gp_Pnt(x, y, z), gp_Pnt(X, Y, Z)).Shape(); }
+bool byOcct(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {  // as the check of the frame asks it (ConstructionCheck.cpp)
+  for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next()) {
+    BRepClass3d_SolidClassifier c(ex.Current(), p, tol);
+    if (c.State() == TopAbs_IN || c.State() == TopAbs_ON) return true;
+    BRepExtrema_DistShapeShape apart(BRepBuilderAPI_MakeVertex(p).Vertex(), ex.Current());
+    if (apart.IsDone() && apart.Value() <= tol) return true;
+  }
+  return false;
+}
+// A timber, a board or a star-shaped prism; notches, mortises, holes, a hollow; a second piece that touches at an edge or a corner;
+// turned, and up to 1 km (or 100 km) from the origin.
+TopoDS_Shape oddSolid(std::mt19937& dice) {
+  const auto real = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(dice); };
+  const auto whole = [&](int a, int b) { return std::uniform_int_distribution<int>(a, b)(dice); };
+  const double x = whole(4, 40) * 10.0, y = whole(3, 20) * 10.0, z = whole(0, 3) == 0 ? real(0.6, 4.0) : whole(3, 20) * 10.0;
+  TopoDS_Shape shape;
+  if (whole(0, 3) == 0) {
+    BRepBuilderAPI_MakePolygon ring;
+    const int n = whole(5, 9);
+    for (int k = 0; k < n; ++k) {
+      const double a = 2 * M_PI * k / n, r = (k % 2 ? 0.35 : 1.0) * real(0.7, 1.0) * x;
+      ring.Add(gp_Pnt(r * std::cos(a), r * std::sin(a), 0));
+    }
+    ring.Close();
+    shape = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(ring.Wire()).Face(), gp_Vec(real(-20, 20), real(-20, 20), z)).Shape();
+  } else {
+    shape = box(0, 0, 0, x, y, z);
+  }
+  for (int cuts = whole(0, 4); cuts > 0; --cuts) {
+    TopoDS_Shape tool;
+    const double w = x * real(0.1, 0.5), d = y * real(0.1, 0.6), at = real(0, x - w), by = real(0, y - d);
+    switch (whole(0, 4)) {
+      case 0: tool = box(at, by, -1, at + w, by + d, z + 1); break;                      // a hole through
+      case 1: tool = box(at, -1, z * 0.5, at + w, y + 1, z + 1); break;                    // a notch
+      case 2: tool = box(at, by, z * 0.4, at + w, by + d, z + 1); break;                   // a mortise
+      case 3: tool = box(at, by, z * 0.3, at + w, by + d, z * 0.7); break;                 // a hollow inside
+      default: {
+        gp_Trsf t;
+        t.SetRotation(gp_Ax1(gp_Pnt(at, by, z / 2), gp_Dir(real(-1, 1), real(-1, 1), real(0.1, 1))), real(0.1, 1.4));
+        tool = BRepBuilderAPI_Transform(box(at, by, z * 0.5, at + w, by + d, z + 200), t, true).Shape();
+      }
+    }
+    BRepAlgoAPI_Cut cut(shape, tool);
+    if (cut.IsDone() && TopExp_Explorer(cut.Shape(), TopAbs_SOLID).More()) shape = cut.Shape();
+  }
+  if (whole(0, 4) == 0) {  // touching: along an edge, at a corner, or with a face
+    const int how = whole(0, 2);
+    BRepAlgoAPI_Fuse fuse(shape, box(x, how == 2 ? 0 : y, how == 1 ? z : 0, x + 60, y + 50, z + 70));
+    if (fuse.IsDone()) shape = fuse.Shape();
+  }
+  gp_Trsf turn, move;
+  if (whole(0, 1)) turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(real(-1, 1), real(-1, 1), real(0.1, 1))), real(0, 6));
+  if (whole(0, 4) == 0) {
+    gp_Trsf mirror;
+    mirror.SetMirror(gp_Ax2(gp_Pnt(10, 0, 0), gp_Dir(1, real(-1, 1), 0)));
+    turn.PreMultiply(mirror);
+  }
+  const double far = whole(0, 3) == 0 ? 1e8 : whole(0, 1) ? 1e6 : 1e3;
+  move.SetTranslation(gp_Vec(real(-far, far), real(-far, far), real(-5000, 5000)));
+  turn.PreMultiply(move);
+  return whole(0, 1) && !turn.IsNegative() ? shape.Moved(TopLoc_Location(turn)) : BRepBuilderAPI_Transform(shape, turn, true).Shape();
+}
+}  // namespace
+
+// lane calcspeed1: whatever shape FlatSolids takes on, what it says is what OCCT says: near the faces, in their planes, on the edges'
+// and the corners' lines, in the holes and the hollows.
+TEST(CodeReview19, FlatSolidsSayWhatOcctSaysOfAnyShape) {
+  const char* more = std::getenv("SBR_FLAT_SHAPES");
+  const char* seed = std::getenv("SBR_FLAT_SEED");
+  const int shapes = more ? std::atoi(more) : 80;
+  std::mt19937 dice(seed ? std::atoi(seed) : 19);
+  int taken = 0, asked = 0, sure = 0, in = 0, wrong = 0, occtFar = 0;
+  for (int n = 0; n < shapes; ++n) {
+    const TopoDS_Shape shape = oddSolid(dice);
+    const auto flat = construction::FlatSolids::of(shape);
+    if (!flat) continue;
+    ++taken;
+    std::vector<gp_Pnt> corners;
+    for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) corners.push_back(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())));
+    const auto pick = [&] { return corners[std::uniform_int_distribution<std::size_t>(0, corners.size() - 1)(dice)]; };
+    std::uniform_real_distribution<double> part(-0.4, 1.4), off(-40, 40), little(-1.5, 1.5);
+    for (int k = 0; k < 40; ++k) {
+      const gp_Pnt a = pick(), b = pick(), c = pick();
+      gp_Pnt p = a.Translated(gp_Vec(a, b) * part(dice));             // on a line through two corners
+      if (k % 4 > 0) p.Translate(gp_Vec(a, c) * part(dice));           // in a plane through three
+      if (k % 4 == 2) p.Translate(gp_Vec(off(dice), off(dice), off(dice)));
+      if (k % 4 == 3) p.Translate(gp_Vec(little(dice), little(dice), little(dice)));
+      for (const double tol : {0.5, 1.0, 84.85}) {
+        ++asked;
+        const auto said = flat->within(p, tol);
+        if (!said) continue;
+        ++sure;
+        const bool really = byOcct(shape, p, tol);
+        in += really;
+        if (*said == really) continue;
+        // Far from the origin OCCT's classifier says "in" of a point its own distance puts 10 mm outside (82 km out): asked at the origin.
+        gp_Trsf home;
+        home.SetTranslation(gp_Vec(a, gp_Pnt(0, 0, 0)));
+        if (byOcct(BRepBuilderAPI_Transform(shape, home, true).Shape(), p.Transformed(home), tol) == *said) {
+          ++occtFar;
+          continue;
+        }
+        if (++wrong > 12) continue;
+        BRepExtrema_DistShapeShape apart(BRepBuilderAPI_MakeVertex(p).Vertex(), shape);
+        ADD_FAILURE() << "shape " << n << " tol " << tol << " said " << *said << " OCCT " << really << " skin " << flat->toSkin(p) << " distance " << apart.Value() << " inner " << apart.InnerSolution() << " at " << p.X() << "," << p.Y() << "," << p.Z();
+      }
+    }
+  }
+  std::cout << "taken " << taken << " of " << shapes << ", sure " << sure << " of " << asked << ", in " << in << ", wrong " << wrong << ", OCCT wrong far out " << occtFar << "\n";
+  EXPECT_EQ(wrong, 0);
+  EXPECT_GT(taken, shapes / 2);
+}
+
+// A face whose corners are off its plane by less than FlatSolids allows (read from another program's file), and a point in that plane
+// beside it, between the arms of a U: outside.
+TEST(CodeReview19, FlatSolidsAPointInThePlaneOfARoughFaceIsOutside) {
+  const double xs[8] = {0, 300, 300, 200, 200, 100, 100, 0}, ys[8] = {0, 0, 300, 300, 100, 100, 300, 300};
+  std::mt19937 dice(3);
+  std::uniform_real_distribution<double> rough(-8e-5, 8e-5), off(-8e-5, 8e-5), inX(110, 190), inY(110, 290);
+  int asked = 0, wrong = 0;
+  for (int n = 0; n < 40; ++n) {
+    gp_Pnt low[8], high[8];
+    for (int i = 0; i < 8; ++i) low[i] = gp_Pnt(xs[i], ys[i], 0), high[i] = gp_Pnt(xs[i], ys[i], 200 + (i ? rough(dice) : 0));
+    BRepBuilderAPI_Sewing sew(1e-5);
+    BRepBuilderAPI_MakePolygon bottom, top;
+    for (int i = 7; i >= 0; --i) bottom.Add(low[i]);
+    for (const gp_Pnt& p : high) top.Add(p);
+    bottom.Close(), top.Close();
+    sew.Add(BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, -1)), bottom.Wire()).Face());
+    sew.Add(BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 200), gp_Dir(0, 0, 1)), top.Wire()).Face());
+    for (int i = 0; i < 8; ++i) {
+      const int j = (i + 1) % 8;
+      sew.Add(BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(low[i], low[j], high[j], high[i], true).Wire(), true).Face());
+    }
+    sew.Perform();
+    TopExp_Explorer shell(sew.SewedShape(), TopAbs_SHELL);
+    ASSERT_TRUE(shell.More());
+    TopoDS_Solid solid = BRepBuilderAPI_MakeSolid(TopoDS::Shell(shell.Current())).Solid();
+    BRepLib::OrientClosedSolid(solid);
+    const auto flat = construction::FlatSolids::of(solid);
+    if (!flat) continue;
+    for (int k = 0; k < 200; ++k) {
+      const auto said = flat->within(gp_Pnt(inX(dice), inY(dice), 200 + off(dice)), 1.0);
+      ++asked;
+      wrong += said && *said;
+    }
+  }
+  std::cout << "asked " << asked << ", said to be inside " << wrong << "\n";
+  EXPECT_GT(asked, 0);
+  EXPECT_EQ(wrong, 0);
+}
+
+// The same for "these two are clear of each other": said, the distance is over the gap and they share no volume.
+TEST(CodeReview19, FlatSolidsClearOfEachOtherAreClearForOcct) {
+  const char* more = std::getenv("SBR_FLAT_SHAPES");
+  const char* seed = std::getenv("SBR_FLAT_SEED");
+  const int pairs = more ? std::atoi(more) : 150;
+  std::mt19937 dice(seed ? std::atoi(seed) + 7 : 7);
+  std::uniform_real_distribution<double> off(-260, 260);
+  int said = 0;
+  for (int n = 0; n < pairs; ++n) {
+    const TopoDS_Shape a = oddSolid(dice);
+    TopoDS_Shape b = oddSolid(dice);
+    const auto middle = [](const TopoDS_Shape& s) {
+      TopExp_Explorer v(s, TopAbs_VERTEX);
+      return BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+    };
+    gp_Trsf t;
+    t.SetTranslation(gp_Vec(middle(b), middle(a)) + gp_Vec(off(dice), off(dice), n % 3 ? off(dice) : 0));
+    b = b.Moved(TopLoc_Location(t));
+    const auto fa = construction::FlatSolids::of(a), fb = construction::FlatSolids::of(b);
+    if (!fa || !fb) continue;
+    BRepExtrema_DistShapeShape apart(a, b);
+    ASSERT_TRUE(apart.IsDone());
+    for (const double gap : {0.0, 1.0, 30.0})
+      if (fa->clearOf(*fb, gap)) {
+        ++said;
+        EXPECT_GT(apart.Value(), gap - 1e-6) << "pair " << n << " gap " << gap;
+      }
+  }
+  std::cout << "said clear " << said << " times of " << pairs * 3 << "\n";
+  EXPECT_GT(said, pairs / 10);
+}
