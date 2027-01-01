@@ -278,7 +278,13 @@ TEST_F(RoughOpen, TheOpeningsOwnSizeAndDaylightStay) {
   window(2 * M, 1200);
   const json before = ok("opening_schedule");
   make();
-  EXPECT_EQ(ok("opening_schedule"), before);
+  // Lane wallsfirst3 (F15): the frame makes the storeys, and the window of the wall drawn before them is then on its own. All else stays.
+  json after = ok("opening_schedule");
+  ASSERT_EQ(after["openings"].size(), 1u);
+  EXPECT_EQ(before["openings"][0]["level"], "");
+  EXPECT_NE(after["openings"][0]["level"].get<std::string>().find("1FL"), std::string::npos) << after;
+  after["openings"][0]["level"] = before["openings"][0]["level"];
+  EXPECT_EQ(after, before);
 }
 
 TEST(RoughOpenWidths, TheStandardOnes) {
