@@ -2,12 +2,16 @@
 // tools/bench/gui_speed.cpp does not do: saving, the permit's list read again, 図面一式 (made, paged, written out), one sheet's
 // sample, the 部分詳細図. Driven by tools/perf/measure.py (which runs both, and takes the middle of three).
 //
-//   sbr_gui_waits <house.sbr> --only open|save|permit|wallq|sample|set:submit|set:construction [--json out.json]
+//   sbr_gui_waits <house.sbr> --only open|reopen|save|permit|wallq|sample|set:submit|set:construction [--json out.json]
 //
 // For each step: `stuck` the longest the program took nothing in (ms), `over` the sum of all such times above 300 ms, `done`
 // until all was over, `peak` the most memory (MB) this process had while it ran. SBR_GUI_WAITS_LOG=file: each time above
 // 300 ms with its begin and end on the monotonic clock (perf record -k CLOCK_MONOTONIC: see tools/perf/blame.py).
 // The file is opened and saved only as a copy in a temporary folder.
+#if __has_include("sbr/Counted.h")
+#include "sbr/Counted.h"
+#define SBR_COUNTED
+#endif
 #include <QAction>
 #include <QApplication>
 #include <QDir>
@@ -169,6 +173,18 @@ int main(int argc, char** argv) {
     return a;
   };
 
+  // Whether what is kept grows with every file opened (not among the steps measure.py takes).
+  if (only == QLatin1String("reopen"))
+    for (int k = 0; k < 6; ++k) {
+      {
+        Step step("opened once more and saved");
+        if (!w.openFile(file, true)) return 1;
+        while (w.viewport().openingInSlices() || w.verifyingRecipes()) rest(20);
+        if (!w.saveFile(file)) return 1;
+      }
+      std::printf("  now %.0f MB\n", memory("VmRSS"));
+      std::fflush(stdout);
+    }
   if (only == QLatin1String("save")) {
     touch();
     rest(300);
@@ -267,6 +283,12 @@ int main(int argc, char** argv) {
       rest(200);
     });
   }
+#ifdef SBR_COUNTED
+  if (qEnvironmentVariableIsSet("SBR_GUI_WAITS_COUNTS"))  // how often the heavy parts were worked out in all of it (docs/lanes/guispeed2.md)
+    for (const char* name : {"undrawn walls", "frame braces", "site fits", "permit checks", "submission diagnostics"})
+      std::printf("worked out: %-24s %6llu\n", name, static_cast<unsigned long long>(sbr::Counted::times(name)));
+  std::fflush(stdout);
+#endif
   if (!json.isEmpty()) {
     QFile f(json);
     if (f.open(QIODevice::WriteOnly)) f.write(QByteArray::fromStdString(rows.dump(1)));

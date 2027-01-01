@@ -63,7 +63,7 @@ class GuiSpeed2Gui : public QObject {
 
   void theApplicationSetIsWrittenAsItWas() {
     doc::Modeler m;
-    QVERIFY(m.load(example("k").toStdString(), nullptr, false));
+    QVERIFY(m.load(example("h").toStdString(), nullptr, false));
     QVERIFY(m.setDrawingChoices({{"drawing_set_purpose", "submit"}}));
     app::SheetLayoutDialog dialog(m, submit());
     dialog.show();
@@ -115,7 +115,7 @@ class GuiSpeed2Gui : public QObject {
 
   void anEditIsInWhatIsWritten() {
     doc::Modeler m;
-    QVERIFY(m.load(example("k").toStdString(), nullptr, false));
+    QVERIFY(m.load(example("i").toStdString(), nullptr, false));
     QVERIFY(m.setDrawingChoices({{"drawing_set_purpose", "submit"}}));
     std::string wall;
     for (const auto& o : m.document().objects())
