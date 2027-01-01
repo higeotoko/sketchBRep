@@ -18,9 +18,12 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepClass_FaceClassifier.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <gp_Pln.hxx>
 #include <BRepGProp.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <GProp_GProps.hxx>
 #include <TopoDS_Face.hxx>
@@ -141,8 +144,160 @@ double distanceToSegment(double px, double py, const gp_Pnt& a, const gp_Pnt& b,
   return std::hypot(px - (a.X() + s * dx / len), py - (a.Y() + s * dy / len));
 }
 
+// Lane handcheck1 (第二節 付録A A.1.1: 壁心間): the end of an envelope wall on the rooms' 壁芯 corner next to it. A wall's own
+// line is the middle of its built thickness (the finish outside is thicker than the board inside) and runs past the corner.
+gp_Pnt onRoomCorner(const gp_Pnt& end, const std::vector<RoomInfo>& rooms) {
+  gp_Pnt best = end;
+  double nearest = 120.0;
+  for (const RoomInfo& r : rooms)
+    for (const gp_Pnt& c : r.centre) {
+      const double d = std::hypot(c.X() - end.X(), c.Y() - end.Y());
+      if (d < nearest) nearest = d, best = gp_Pnt(c.X(), c.Y(), end.Z());
+    }
+  return best;
+}
+// A wall's lines are the pieces between its openings: the pieces of one straight run as one line, end to end.
+using WallLine = std::pair<gp_Pnt, gp_Pnt>;
+std::vector<WallLine> straightRuns(const std::vector<WallLine>& pieces) {
+  std::vector<WallLine> runs;
+  for (const WallLine& piece : pieces) {
+    bool joined = false;
+    for (WallLine& run : runs) {
+      const double dx = run.second.X() - run.first.X(), dy = run.second.Y() - run.first.Y(), length = std::hypot(dx, dy);
+      if (length < 1.0) continue;
+      const auto off = [&](const gp_Pnt& p) { return std::abs((p.X() - run.first.X()) * -dy + (p.Y() - run.first.Y()) * dx) / length; };
+      if (off(piece.first) > 20.0 || off(piece.second) > 20.0) continue;
+      const gp_Pnt start = run.first;
+      const auto along = [&](const gp_Pnt& p) { return ((p.X() - start.X()) * dx + (p.Y() - start.Y()) * dy) / length; };
+      for (const gp_Pnt& p : {piece.first, piece.second})
+        if (along(p) < along(run.first)) run.first = p;
+        else if (along(p) > along(run.second)) run.second = p;
+      joined = true;
+      break;
+    }
+    if (!joined) runs.push_back(piece);
+  }
+  return runs;
+}
+// The run moved sideways onto the rooms' 壁芯 (the middle of the built thickness lies off it).
+WallLine onRoomLine(const gp_Pnt& a, const gp_Pnt& b, const std::vector<RoomInfo>& rooms) {
+  const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), length = std::hypot(dx, dy);
+  if (length < 1.0) return {a, b};
+  const auto aside = [&](const gp_Pnt& p) {
+    const gp_Pnt q = onRoomCorner(p, rooms);
+    return std::pair(q.Distance(p) > 1e-9, ((q.X() - p.X()) * -dy + (q.Y() - p.Y()) * dx) / length);
+  };
+  const auto first = aside(a), second = aside(b);
+  const double by = first.first ? first.second : second.second;
+  const gp_Vec move(-dy / length * by, dx / length * by, 0.0);
+  return {a.Translated(move), b.Translated(move)};
+}
+
+// Lane handcheck1: an insulated ceiling's underside edges, where the walls along them stop (付録A 表1 天井高さレベル).
+struct CeilingEdge {
+  gp_Pnt a, b;
+  std::string name;
+};
+void ceilingEdges(const TopoDS_Shape& shape, const std::string& name, std::vector<CeilingEdge>& out) {
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face face = TopoDS::Face(f.Current());
+    double u0, u1, v0, v1;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    BRepGProp_Face props(face);
+    gp_Pnt at;
+    gp_Vec normal;
+    props.Normal((u0 + u1) / 2, (v0 + v1) / 2, at, normal);
+    if (normal.Magnitude() < 1e-12 || normal.Z() / normal.Magnitude() > -0.3) continue;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge edge = TopoDS::Edge(e.Current());
+      if (BRep_Tool::Degenerated(edge)) continue;
+      const BRepAdaptor_Curve curve(edge);
+      out.push_back({curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter()), name});
+    }
+  }
+}
+
+// A wall cut down to the insulated ceilings along it: over each ceiling's own stretch of the wall only (a wall that runs
+// past a 下屋 keeps its whole storey under the upper floor). `a`, `b`: the wall's line; the names of the ceilings met.
+TopoDS_Shape upToCeilings(const TopoDS_Shape& wall, const gp_Pnt& a, const gp_Pnt& b, double bottom, double top,
+                          const std::vector<CeilingEdge>& edges, std::set<std::string>& met, bool& whole) {
+  const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), length = std::hypot(dx, dy);
+  whole = false;
+  if (length < 1.0) return wall;
+  const double ux = dx / length, uy = dy / length;
+  struct Stretch {
+    double s0, s1, z0, z1;
+    std::string name;
+  };
+  std::vector<Stretch> found;
+  const auto along = [&](const gp_Pnt& p) { return (p.X() - a.X()) * ux + (p.Y() - a.Y()) * uy; };
+  const auto off = [&](const gp_Pnt& p) { return std::abs((p.X() - a.X()) * -uy + (p.Y() - a.Y()) * ux); };
+  for (const CeilingEdge& e : edges) {
+    if (off(e.a) > 300.0 || off(e.b) > 300.0) continue;
+    Stretch s{along(e.a), along(e.b), e.a.Z(), e.b.Z(), e.name};
+    if (s.s0 > s.s1) std::swap(s.s0, s.s1), std::swap(s.z0, s.z1);
+    if (std::min(s.s1, length) - std::max(s.s0, 0.0) < 100.0) continue;
+    if (std::min(s.z0, s.z1) <= bottom + 300.0 || std::min(s.z0, s.z1) >= top - 1.0) continue;
+    found.push_back(s);
+  }
+  // Of two over one another (a wall two storeys high), the upper one's.
+  std::vector<Stretch> kept;
+  for (const Stretch& s : found)
+    if (std::none_of(found.begin(), found.end(), [&](const Stretch& o) {
+          return o.z0 + o.z1 > s.z0 + s.z1 + 600.0 && std::min(o.s1, s.s1) - std::max(o.s0, s.s0) > (s.s1 - s.s0) / 2;
+        }))
+      kept.push_back(s);
+  if (kept.empty()) return wall;
+  // A ceiling stops at the walls' faces: out to the wall's end beside it, or to the middle of the partition beside it.
+  TopoDS_Shape cut = wall;
+  double covered = 0.0;
+  for (Stretch s : kept) {
+    const double slope = (s.z1 - s.z0) / (s.s1 - s.s0);
+    const double to0 = s.s0 < 300.0 ? -1000.0 : s.s0 - 65.0, to1 = s.s1 > length - 300.0 ? length + 1000.0 : s.s1 + 65.0;
+    covered += std::min(to1, length) - std::max(to0, 0.0);
+    const auto at = [&](double along1, double z) { return gp_Pnt(a.X() + ux * along1 + uy * 1000.0, a.Y() + uy * along1 - ux * 1000.0, z); };
+    const double low0 = s.z0 + slope * (to0 - s.s0), low1 = s.z1 + slope * (to1 - s.s1), high = std::max({top, low0, low1}) + 1000.0;
+    BRepBuilderAPI_MakePolygon ring(at(to0, low0), at(to1, low1), at(to1, high), at(to0, high), true);
+    if (!ring.IsDone()) continue;
+    BRepBuilderAPI_MakeFace face(ring.Wire(), true);
+    if (!face.IsDone()) continue;
+    const TopoDS_Shape over = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(-uy * 2000.0, ux * 2000.0, 0.0)).Shape();
+    KeptArguments<BRepAlgoAPI_Cut> made(cut, over);
+    if (!made.IsDone() || made.Shape().IsNull()) continue;
+    cut = made.Shape();
+    met.insert(s.name);
+  }
+  whole = covered > length - 100.0;
+  return cut;
+}
+
+// The upright section of a wall along its line: its area, length and foot (a top that leans with the roof is at the 壁芯's
+// own height there, 軒高, not the outer face's).
+struct WallSection {
+  double area = 0.0, lo = 1e18, hi = -1e18, foot = 1e18;
+};
+std::optional<WallSection> sectionAlong(const TopoDS_Shape& wall, const gp_Pnt& a, const gp_Pnt& b) {
+  const gp_Vec along(b.X() - a.X(), b.Y() - a.Y(), 0.0);
+  if (along.Magnitude() < 1.0) return std::nullopt;
+  const gp_Vec unit = along.Normalized();
+  const gp_Pln plane(a, gp_Dir(-unit.Y(), unit.X(), 0.0));
+  KeptArguments<BRepAlgoAPI_Common> common(wall, BRepBuilderAPI_MakeFace(plane, -1e6, 1e6, -1e6, 1e6).Shape());
+  if (!common.IsDone() || common.Shape().IsNull()) return std::nullopt;
+  WallSection out;
+  for (TopExp_Explorer f(common.Shape(), TopAbs_FACE); f.More(); f.Next()) {
+    out.area += geom::area(TopoDS::Face(f.Current()));
+    for (TopExp_Explorer v(f.Current(), TopAbs_VERTEX); v.More(); v.Next()) {
+      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      const double s = gp_Vec(a, p).Dot(unit);
+      out.lo = std::min(out.lo, s), out.hi = std::max(out.hi, s), out.foot = std::min(out.foot, p.Z());
+    }
+  }
+  if (out.area <= 0 || out.hi - out.lo <= 1.0) return std::nullopt;
+  return out;
+}
+
 const char* kAreaNote =
-    "面積：壁は壁芯の長さ×平均の高さ（外側の面の面積÷長さ。妻壁の三角も形のまま）から開口を引いた物、床は床の上の面、天井は天井の下の面、屋根は外壁の線"
+    "面積：壁は壁芯の長さ×平均の高さ（壁の心の断面の面積÷長さ。妻壁の三角も形のまま）から開口を引いた物、床は床の上の面、天井は室の壁芯まで、屋根は外壁の線"
     "（屋根の外形）の内側を勾配なりに、開口は幅×高さ。m² で 100 分の 1 未満を四捨五入（建研 第三章第二節 付録A）。付録A 表1 "
     "の高さの基準：1 階の壁の下端は床レベル（床断熱）か基礎天端（基礎断熱。その下は基礎壁の行）、天井断熱の天井の上の壁"
     "（妻壁の三角など）は入れない。屋根断熱は形のまま（軒高・屋根まで）。";
@@ -416,19 +571,13 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
   for (const RoomInfo& r : rooms)
     for (const FloorLevel& l : document.settings().levels)
       if (l.id == r.level) lowestFL = std::min(lowestFL.value_or(1e18), l.elevation);
-  struct CeilingAt {
-    Bnd_Box box;
-    double z;
-    std::string name;
-  };
-  std::vector<CeilingAt> insulatedCeilings;  // 天井断熱 (not 桁上断熱: its level is the 桁, the walls' tops)
+  std::vector<CeilingEdge> insulatedCeilings;  // 天井断熱 (not 桁上断熱: its level is the 桁, the walls' tops)
   for (const Object& o : document.objects()) {
     if (attr(o, "kind") != "ceiling" || o.shape.IsNull() || attr(o, "insulation").empty()) continue;
     if (text(envelopeJson(o), "adjacent") == "none") continue;
     const json ins = json::parse(attr(o, "insulation"), nullptr, false);
     if (ins.is_object() && ins.value("position", std::string()) == "beam_top") continue;
-    const Bnd_Box b = document.worldBounds(o);
-    if (!b.IsVoid()) insulatedCeilings.push_back({b, b.CornerMin().Z(), o.name});
+    ceilingEdges(document.worldShape(o), o.name, insulatedCeilings);
   }
 
   // --- walls ---
@@ -492,7 +641,8 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     outwardOf[o.id] = outwards[i];
     double length = 0.0;
     for (const auto& [a, b] : w.lines) {
-      length += gp_Pnt(a.X(), a.Y(), 0).Distance(gp_Pnt(b.X(), b.Y(), 0));
+      const gp_Pnt a1 = onRoomCorner(a, rooms), b1 = onRoomCorner(b, rooms);
+      length += std::hypot(b1.X() - a1.X(), b1.Y() - a1.Y());
       envelopeLines.emplace_back(a, b);
     }
     EnvelopePart& p = w.part;
@@ -518,37 +668,30 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       // docs/lanes/energy3.md (第二節 付録A 表1): 天井断熱 takes the wall up to the insulated ceiling over it (the gable
       // above is the 小屋裏's), the rest keeps its shape (屋根断熱: up to the roof).
       TopoDS_Shape measured = document.worldShape(o);
-      {
-        double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
-        for (const auto& [a, b] : w.lines) {
-          x0 = std::min({x0, a.X(), b.X()}), y0 = std::min({y0, a.Y(), b.Y()});
-          x1 = std::max({x1, a.X(), b.X()}), y1 = std::max({y1, a.Y(), b.Y()});
-        }
-        std::optional<double> clip;
-        std::string clipName;
-        for (const CeilingAt& c : insulatedCeilings) {
-          double cx0, cy0, cz0, cx1, cy1, cz1;
-          c.box.Get(cx0, cy0, cz0, cx1, cy1, cz1);
-          if (cx1 < x0 - 300 || cx0 > x1 + 300 || cy1 < y0 - 300 || cy0 > y1 + 300) continue;
-          if (c.z <= w.bottom + 300.0 || c.z >= w.top - 1.0) continue;
-          if (!clip || c.z > *clip) clip = c.z, clipName = c.name;
-        }
-        // Lane partshape1: a wall with its skirt past the sill from its foot (the skirt's own faces, the 水切り's among them, lie
-        // one over the other); the base the table asks for is made up below.
-        if (o.attributes.count("sill_skirt"))
-          if (const auto foot = Modeler::wallFootZ(document, o); foot && *foot > w.bottom + 1.0 && *foot < w.top - 1.0) {
-            KeptArguments<BRepAlgoAPI_Common> common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, *foot),
-                                                                     gp_Pnt(x1 + 2000, y1 + 2000, w.top + 1000)).Shape());
-            if (common.IsDone() && !common.Shape().IsNull()) measured = common.Shape();
+      const std::vector<WallLine> runs = straightRuns({w.lines.begin(), w.lines.end()});
+      const auto& line = *std::max_element(runs.begin(), runs.end(), [](const auto& a, const auto& b) {
+        return a.first.Distance(a.second) < b.first.Distance(b.second);
+      });
+      // Lane partshape1: a wall with its skirt past the sill from its foot (the skirt's own faces, the 水切り's among them, lie
+      // one over the other); the base the table asks for is made up below.
+      if (o.attributes.count("sill_skirt"))
+        if (const auto foot = Modeler::wallFootZ(document, o); foot && *foot > w.bottom + 1.0 && *foot < w.top - 1.0) {
+          double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+          for (const auto& [a, b] : w.lines) {
+            x0 = std::min({x0, a.X(), b.X()}), y0 = std::min({y0, a.Y(), b.Y()});
+            x1 = std::max({x1, a.X(), b.X()}), y1 = std::max({y1, a.Y(), b.Y()});
           }
-        if (clip) {
-          KeptArguments<BRepAlgoAPI_Common> common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, w.bottom - 1000),
-                                                                   gp_Pnt(x1 + 2000, y1 + 2000, *clip)).Shape());
-          if (common.IsDone() && !common.Shape().IsNull()) {
-            measured = common.Shape();
-            heightWords = "上端は天井 " + clipName + " の高さ（天井断熱）";
-          }
+          KeptArguments<BRepAlgoAPI_Common> common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, *foot),
+                                                                   gp_Pnt(x1 + 2000, y1 + 2000, w.top + 1000)).Shape());
+          if (common.IsDone() && !common.Shape().IsNull()) measured = common.Shape();
         }
+      std::set<std::string> ceilings;
+      bool whole = false;
+      for (const auto& [a, b] : runs) measured = upToCeilings(measured, a, b, w.bottom, w.top, insulatedCeilings, ceilings, whole);
+      if (!ceilings.empty()) {
+        std::string names;
+        for (const std::string& n : ceilings) names += (names.empty() ? "" : "・") + n;
+        heightWords = whole ? "上端は天井 " + names + " の高さ（天井断熱）" : "天井 " + names + " に沿う所の上端はその天井の高さ（天井断熱）";
       }
       double faceArea = 0.0, lo = 1e18, hi = -1e18, zlo = 1e18;
       for (TopExp_Explorer e(measured, TopAbs_FACE); e.More(); e.Next()) {
@@ -569,6 +712,10 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
           zlo = std::min(zlo, q.Z());
         }
       }
+      // Lane handcheck1: at the wall's own line (屋根断熱: up to the 軒高 there); the outer face where no section is made.
+      const auto centre = onRoomLine(line.first, line.second, rooms);
+      if (const auto section = sectionAlong(measured, centre.first, centre.second))
+        faceArea = section->area, lo = section->lo, hi = section->hi, zlo = section->foot;
       if (faceArea > 0 && hi - lo > 1.0) height = (faceArea + openingArea) / (hi - lo);
       // docs/lanes/energy3.md (付録A 表1): the lowest storey's walls start at the floor level (床断熱), or at the
       // foundation's top (基礎断熱: below it is the 基礎壁's own row, measured from the earth floor's top or the ground).
@@ -589,7 +736,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     }
     p.heightBasis = heightWords;
     p.areaM2 = round2((length * height - openingArea) / 1e6);
-    p.areaBasis = "壁芯 " + fixed(length, 0) + " × 平均の高さ " + fixed(height, 0) + "（外側の面から" +
+    p.areaBasis = "壁芯 " + fixed(length, 0) + " × 平均の高さ " + fixed(height, 0) + "（壁の心の断面から" +
                   (heightWords.empty() ? std::string() : "。" + heightWords) + "）− 開口 " + fixed(openingArea / 1e6, 2) + " m²";
     out.parts.push_back(p);
     // its openings
@@ -813,6 +960,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       if (const auto* cut = std::get_if<BooleanFeature>(&o.recipe.base))
         for (const BooleanOperand& op : cut->operands) opened |= op.id == "doma:" + er.part.id;
       if (opened) continue;
+      if (!lowest) continue;  // lane handcheck1: an upper floor has no earth floor in it
       if (er.at.X() >= x0 && er.at.X() <= x1 && er.at.Y() >= y0 && er.at.Y() <= y1) earthArea += er.part.areaM2 * 1e6;
     }
     if (const std::string lowRoom = attr(o, "lowered_floor_room"); !lowRoom.empty())
@@ -898,7 +1046,14 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
             b.Get(x0, y0, z0, x1, y1, z1);
             if (c.X() >= x0 && c.X() <= x1 && c.Y() >= y0 && c.Y() <= y1) slab = &o;
           }
-          if (slab && !text(envelopeJson(*slab), "adjacent").empty()) continue;  // given: already a row of its own
+          // Given: already a row of its own. Lane handcheck1: 「外気」 given to an upper floor is said of the part over the
+          // outside (this one), not of the whole floor the slab makes: its row is the parts'.
+          if (slab && !text(envelopeJson(*slab), "adjacent").empty()) {
+            if (text(envelopeJson(*slab), "adjacent") != "outside") continue;
+            out.parts.erase(std::remove_if(out.parts.begin(), out.parts.end(),
+                                           [&](const EnvelopePart& q) { return q.part == "floor" && q.id == slab->id && q.areaBasis == "床の上の面"; }),
+                            out.parts.end());
+          }
           EnvelopePart p;
           p.part = "floor";
           p.name = r.name + "の床（下が外気）";
@@ -1034,8 +1189,15 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     p.level = box.IsVoid() ? std::string() : levelAt(document, box.CornerMin().Z());
     p.direction = "top";
     fillPartInputs(p, o);
-    p.areaM2 = round2(facesArea(document.worldShape(o), false, 0.99).first / 1e6);
+    double area = facesArea(document.worldShape(o), false, 0.99).first;
     p.areaBasis = "天井の下の面";
+    // Lane handcheck1 (第二節 付録A A.1.1: 壁心間): the board stops at the walls' faces; the room's 壁芯 over its 内法.
+    for (const RoomInfo& r : rooms)
+      if (r.id == attr(o, "room") && r.innerKnown && r.innerArea > 0 && r.centreArea > r.innerArea) {
+        area *= r.centreArea / r.innerArea;
+        p.areaBasis = "天井の下の面を室の壁芯まで（内法 " + fixed(r.innerArea / 1e6, 2) + " → 壁芯 " + fixed(r.centreArea / 1e6, 2) + " m²）";
+      }
+    p.areaM2 = round2(area / 1e6);
     out.parts.push_back(p);
   }
   for (const Object& o : document.objects()) {

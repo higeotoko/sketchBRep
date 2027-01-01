@@ -331,6 +331,15 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
       r.nuH = r.nuC = 0.0;
       r.etaBasis = "土間床等の外周部は 0";
       r.solarEvaluated = true;
+    } else if (p.part == "ceiling" && p.adjacent == "open") {
+      // Lane handcheck1: the ceiling under the roof (天井断熱). 建研 マニュアル 2013 9.2・表3.3.9 takes 0.034U of 「屋根の直下の
+      // 天井」 at 屋根・上面 1.0; 第二節 付録C (Ver.12) has 0 for an 外気に通じる空間 without naming the 小屋裏. Each on its safe side.
+      r.etaH = r.etaC = 0.034 * std::max(0.0, r.u);
+      r.nuC = 1.0;
+      r.nuH = 0.0;
+      r.etaBasis = "小屋裏の下の天井：η 0.034×U、方位係数 冷房期 1.0（上面）・暖房期 0（どちらも安全側）";
+      if (r.u >= 0) r.solarEvaluated = true;
+      else r.solarMissing.push_back("熱貫流率 U");
     } else if (p.adjacent != "outside") {
       r.nuH = r.nuC = 0.0;  // 第二節 付録C: 隣接空間が外気以外は 0
       r.etaBasis = "隣接空間が外気でないので方位係数 0";
@@ -482,7 +491,7 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
                                        "形から取れる時は付録B.4 の簡易式、無い時は 0.72・0.93") +
                            (anyPartial ? "（窓の幅の一部だけの日よけも無いとした）" : "") +
                            (anyUnknownShade ? "、形から分からない時は付録B.3 の 0.51・0.93" : "") + "。");
-  out.cautions.push_back("天井の上の小屋裏は、推しのまま「外気に通じる空間」（温度差係数 1.0、方位係数 0）。");
+  out.cautions.push_back("天井の上の小屋裏は、推しのまま「外気に通じる空間」（温度差係数 1.0）。天井の日射は、屋根の直下の天井を上面とする読み（方位係数 1.0）と、外気に通じる空間を 0 とする付録C の字の読みがあるので、ηAC は 1.0、ηAH は 0（どちらも安全側）で数えた。国の Web プログラムの選択肢で確かめる。");
   const auto stale = std::count_if(out.rows.begin(), out.rows.end(), [](const EnvelopeHeatRow& r) { return r.part.performanceStale; });
   if (stale > 0)  // lane lawsafe1 E8
     out.cautions.push_back("要確認：建具の性能 " + std::to_string(stale) + " 件は、入れた後に建具か品番が変わった（今の建具の値を入れ直す）。");
@@ -495,7 +504,7 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
   if (anyOutside || anyShoji)
     out.shortCautions.push_back(std::string("日射：fα 1・fsh 1.0。窓の f は軒・ひさしから付録B.4、無しは 0.72・0.93") +
                                 (anyUnknownShade ? "、不明は B.3" : "") + "。" + (anyShoji ? "和障子は U に ΔR 0.18。" : "") +
-                                "小屋裏は外気に通じる空間（H 1.0・ν 0）。");
+                                "小屋裏の下の天井は H 1.0、ν は ηAC 1.0・ηAH 0（安全側）。");
   out.sources = {
       "建研 技術情報（住宅）第三章 第二節 外皮性能 Ver.13（2026.04）：式(4)〜(8)、付録A 表1 垂直方向の寸法の基準、付録B 表1 温度差係数、付録C 表1・2 方位係数",
       "同 第三節 熱貫流率及び線熱貫流率 Ver.28（2026.11）：§5.1.1 面積比率法 表3〜6、§5.1.4、§5.2.2 表8、§6.1.1、§6.2.1 表13・14、"

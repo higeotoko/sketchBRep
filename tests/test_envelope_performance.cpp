@@ -145,7 +145,8 @@ TEST(EnvelopePerformance, CoefficientsAsInTheSources) {
 }
 
 // The box, against the hand calculation (python, docs/lanes/energy2b.md): U of the 面積比率法, Σ A·U·H + L·Ψ·H, A_env with
-// the earth floor, UA 0.428757 → 0.43, ηAH 0.943289 → 0.9 (切り下げ), ηAC 0.632814 → 0.7 (切り上げ); the floor loses most.
+// the earth floor, UA 0.428757 → 0.43, ηAH 0.943289 → 0.9 (切り下げ), ηAC 0.898115 → 0.9 (切り上げ); the floor loses most. Lane handcheck1: the ceiling under the 小屋裏 is
+// in the summer's sun as a top (+ 0.034 × 0.292611 × 48 ÷ 180 × 100 = 0.265301), and has none in the winter (both the safe side).
 TEST(EnvelopePerformance, HandMadeBoxAsWorkedOutByHand) {
   const EnvelopePerformance p = envelopePerformanceOf(box(), 6);
   EXPECT_NEAR(rowNamed(p, "wall N").u, 0.433480, 1e-6);  // 0.17/(0.22+0.105/0.12) + 0.83/(0.22+0.105/0.038)
@@ -163,8 +164,8 @@ TEST(EnvelopePerformance, HandMadeBoxAsWorkedOutByHand) {
   EXPECT_NEAR(p.etaAH.raw, 0.943289, 1e-6);
   EXPECT_DOUBLE_EQ(*p.etaAH.value, 0.9);
   EXPECT_EQ(p.etaAH.status, "no_standard");
-  EXPECT_NEAR(p.etaAC.raw, 0.632814, 1e-6);
-  EXPECT_DOUBLE_EQ(*p.etaAC.value, 0.7);
+  EXPECT_NEAR(p.etaAC.raw, 0.898115, 1e-6);
+  EXPECT_DOUBLE_EQ(*p.etaAC.value, 0.9);
   EXPECT_EQ(p.etaAC.status, "meets");
   // the larger heat loss first: floor 15.48, ceiling 14.05, wall N 10.40 ...; the shares add up to 100
   ASSERT_GE(p.rows.size(), 3u);
@@ -175,8 +176,9 @@ TEST(EnvelopePerformance, HandMadeBoxAsWorkedOutByHand) {
   for (const auto& r : p.rows) shares += r.share;
   EXPECT_NEAR(shares, 100.0, 1e-9);
   EXPECT_NEAR(p.rows[0].share, 15.476 / 77.1763 * 100, 1e-3);
-  // the ceiling under a 小屋裏 and the floor over a 床裏 take no sun (方位係数 0); the window's η = f × ηd
-  EXPECT_DOUBLE_EQ(rowNamed(p, "ceiling").nuC, 0.0);
+  // the ceiling under a 小屋裏: 方位係数 1.0 (上面) in summer, 0 in winter; the floor over a 床裏 takes no sun; the window's η = f × ηd
+  EXPECT_DOUBLE_EQ(rowNamed(p, "ceiling").nuC, 1.0);
+  EXPECT_DOUBLE_EQ(rowNamed(p, "ceiling").nuH, 0.0);
   EXPECT_NEAR(rowNamed(p, "S1").etaC, 0.93 * 0.40, 1e-12);
   EXPECT_NEAR(rowNamed(p, "S1").etaH, 0.72 * 0.40, 1e-12);
   EXPECT_NEAR(rowNamed(p, "wall S").etaC, 0.034 * rowNamed(p, "wall S").u, 1e-12);

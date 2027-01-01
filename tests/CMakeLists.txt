@@ -255,6 +255,7 @@ add_executable(sbr_core_tests
   test_houses6.cpp  # docs/lanes/houses6a.md
   test_wallpart1.cpp  # docs/lanes/wallpart1.md
   test_oneanswer1.cpp  # docs/lanes/oneanswer1.md
+  test_handcheck1.cpp  # docs/lanes/handcheck1.md
   test_gable1.cpp  # docs/lanes/gable1.md
   test_gable2.cpp  # docs/lanes/gable2.md
   test_beamend1.cpp  # docs/lanes/beamend1.md
@@ -429,7 +430,7 @@ add_executable(sbr_core_tests
   test_scenarios.cpp
   test_golden_sheets.cpp
 )
-set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
+set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp test_handcheck1.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

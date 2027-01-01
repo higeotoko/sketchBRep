@@ -722,7 +722,8 @@ json wallInputsFromModel(const doc::Modeler& m, const json& given, json& read) {
   for (const auto& level : d.settings().levels)
     if (doc::isGroundLevelName(level.name)) ground = level.elevation;
   if (seen.contains("building_top_z") && seen.at("building_top_z").is_number() && ground) {
-    out["height_m"] = round2((seen.at("building_top_z").get<double>() - *ground) / 1000);
+    // Lane handcheck1: up, never to a lower building (T and Ai grow with h); a tenth of a mm is the shape's own noise.
+    out["height_m"] = std::ceil((seen.at("building_top_z").get<double>() - *ground) / 10 - 0.01) / 100;
     told.push_back("建物の高さ " + out["height_m"].dump() + " m（GL から、いちばん高い所まで）");
   }
   if (out.value("input_basis", std::string()).empty()) out["input_basis"] = "階・平面の範囲・見付面積・高さはモデルの形から";
