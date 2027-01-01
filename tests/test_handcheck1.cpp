@@ -19,6 +19,7 @@
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SheetNotes.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -363,6 +364,74 @@ TEST_P(HandCheck1Window, AWindowOverTheLeanToFacesOutside) {
     if (p.at("part") == "wall") EXPECT_NE(p.at("direction"), "") << p.dump();
 }
 INSTANTIATE_TEST_SUITE_P(LeanTos, HandCheck1Window, testing::Values("A", "C"), [](const auto& info) { return std::string(info.param); });
+
+// Lane handcheck2: the main house's wall over a 下屋's insulated ceiling faces the 下屋's 小屋裏 (外気に通じる空間): a row of its
+// own, once; none where the 下屋's roof is insulated, nor where the partition under it has a row of its whole height.
+using HandCheck2LeanTo = HandCheck1;
+TEST_P(HandCheck2LeanTo, TheWallOverTheLeanToCeiling) {
+  build(GetParam());
+  envelope();
+  if (HasFatalFailure()) return;
+  const auto rows = [&](const json& parts) {
+    json found = json::array();
+    for (const auto& p : parts)
+      if (p.at("name").get<std::string>().find("下屋の小屋裏側") != std::string::npos) found.push_back(p);
+    return found;
+  };
+  const json before = ok("envelope_inputs").at("parts");
+  const json over = rows(before);
+  ASSERT_EQ(over.size(), 1u) << over.dump(1);
+  const json& row = over[0];
+  EXPECT_NEAR(row.at("area_m2").get<double>(), hand.at("主屋の壁（下屋の天井より上）").get<double>(), 0.0051);
+  EXPECT_EQ(row.at("adjacent"), "open");
+  EXPECT_EQ(row.at("level"), "1FL");
+  EXPECT_TRUE(row.at("missing").empty()) << row.dump();
+  double q = 0.0;
+  const json worked = ok("envelope_performance").at("rows");
+  for (const auto& r : worked)
+    if (r.at("name").get<std::string>().find("下屋の小屋裏側") != std::string::npos) {
+      EXPECT_DOUBLE_EQ(r.at("h").get<double>(), 1.0) << r.dump();
+      EXPECT_DOUBLE_EQ(r.at("nu_c").get<double>(), 0.0);
+      EXPECT_DOUBLE_EQ(r.at("nu_h").get<double>(), 0.0);
+      q = r.at("q_w_per_k").get<double>();
+    }
+  EXPECT_GT(q, 0.9);
+  // The partition under it given by the person (外気に通じる空間, its whole height): that row, and not this one beside it.
+  std::string partition;
+  for (const auto& o : m.document().objects()) {
+    const auto k = o.attributes.find("kind"), t = o.attributes.find("wall_type");
+    if (k == o.attributes.end() || k->second != "wall" || t == o.attributes.end() || t->second != "interior_board") continue;
+    const Bnd_Box b = m.document().worldBounds(o);
+    if (b.CornerMin().Z() < 1000 && std::abs((b.CornerMin().X() + b.CornerMax().X()) / 2 - 6 * M) < 100 && b.CornerMax().X() - b.CornerMin().X() < 300) partition = o.id;
+  }
+  ASSERT_FALSE(partition.empty());
+  ok("set_envelope_inputs", {{"items", {{{"id", partition}, {"adjacent", "open"}}}}});
+  EXPECT_TRUE(rows(ok("envelope_inputs").at("parts")).empty());
+  ok("set_envelope_inputs", {{"items", {{{"id", partition}, {"adjacent", ""}}}}});
+  EXPECT_EQ(rows(ok("envelope_inputs").at("parts")).size(), 1u);
+  // 屋根断熱 (the ceilings without insulation): the 小屋裏 is inside, no such wall
+  json ceilings = json::array();
+  for (const auto& o : m.document().objects())
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "ceiling" && o.attributes.count("insulation")) ceilings.push_back(o.id);
+  ok("set_insulation", {{"ids", ceilings}, {"material", ""}});
+  EXPECT_TRUE(rows(ok("envelope_inputs").at("parts")).empty());
+}
+INSTANTIATE_TEST_SUITE_P(LeanTos, HandCheck2LeanTo, testing::Values("A", "C"), [](const auto& info) { return std::string(info.param); });
+
+// The 見付面積 read from the shape: rounded up to the 0.01 m², never under the 見付面積算定図's parts.
+TEST_P(HandCheck2LeanTo, TheWindAreaIsRoundedUp) {
+  build(GetParam());
+  structure();
+  if (HasFatalFailure()) return;
+  const auto drawn = windAreaDrawings(m.document(), 100.0);
+  ASSERT_EQ(drawn.size(), 2u);
+  for (const auto& d : drawn)
+    for (const auto& s : d.storeys) {
+      ASSERT_TRUE(s.usedM2) << s.name;
+      EXPECT_GE(*s.usedM2, s.partsM2 - 1e-6) << s.name;
+      EXPECT_LT(*s.usedM2, s.partsM2 + 0.01) << s.name;
+    }
+}
 
 INSTANTIATE_TEST_SUITE_P(Houses, HandCheck1, testing::Values("A", "B", "C", "D"), [](const auto& info) { return std::string(info.param); });
 }  // namespace

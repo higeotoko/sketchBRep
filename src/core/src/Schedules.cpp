@@ -3468,7 +3468,7 @@ draw::Table insulationSpecTable(const Document& document, std::vector<ObjectId>*
   std::map<std::string, int> bareParts;
   std::string bareOf;
   for (const EnvelopePart& p : envelopeInputs(document).parts) {
-    if (!p.material.empty() || p.resistance > 0 || p.adjacent == "none") continue;
+    if (!p.material.empty() || p.resistance > 0 || p.adjacent == "none" || p.overLeanTo) continue;  // (overLeanTo: its wall has a row)
     const char* part = p.part == "roof" ? "屋根" : p.part == "ceiling" ? "天井" : p.part == "wall" ? "壁" : p.part == "floor" ? "床" : nullptr;
     if (!part) continue;
     const Object* o = document.find(p.id);

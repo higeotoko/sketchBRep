@@ -1054,11 +1054,12 @@ static std::vector<WindAreaDrawing> windAreas(const Document& document, double s
         const auto given = std::string(direction) == "X" ? storeys[k].givenX : storeys[k].givenY;
         const double parts = above / 1e6;
         wind.storeys[k] = {storeys[k].name, parts, given};
-        table.rows.push_back({"", storeys[k].name + "の見付面積", formula, fixed(parts, 2)});
+        const double up = std::ceil(parts * 100 - 1e-6) / 100;  // lane handcheck2: rounded up, as the wall calculation takes it
+        table.rows.push_back({"", storeys[k].name + "の見付面積", formula, fixed(up, 2)});
         std::string note;
         if (!given)
-          note = storeys[k].name + "の見付面積 ＝ " + formula + " ＝ " + fixed(parts, 2) + " m²（壁量計算の入力は未入力）";
-        else if (std::llround(*given * 100) == std::llround(parts * 100))
+          note = storeys[k].name + "の見付面積 ＝ " + formula + " ＝ " + fixed(up, 2) + " m²（壁量計算の入力は未入力）";
+        else if (std::llround(*given * 100) == std::llround(parts * 100) || std::llround(*given * 100) == std::llround(up * 100))
           note = storeys[k].name + "の見付面積 ＝ " + formula + " ＝ " + fixed(*given, 2) + " m²（壁量計算に使った値）";
         else
           note = storeys[k].name + "の見付面積 " + fixed(*given, 2) + " m²（壁量計算に使った値）";
