@@ -39,6 +39,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/BayWindow.h"  // lane sheeteyes2
+#include "sbr/doc/OpenAir.h"  // lane drawreview7b
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/SectionDetailSheets.h"  // lane drawpolish1 (cutBraceMarks)
 #include "sbr/doc/SheetAgreement.h"
@@ -137,6 +138,7 @@ struct WallLine {
   double from = 0, to = 0;
   double z0 = 0, z1 = 0;
   bool isOuter = false;
+  bool undecided = false;  // lane drawreview7b: outer or not is not told (OpenAir.h)
   gp_Pnt mid() const { return gp_Pnt((a.XYZ() + b.XYZ()) / 2); }
 };
 
@@ -186,6 +188,7 @@ Model readModel(const Document& document) {
   if (m.walls.empty()) return m;
   m.rooms = Modeler::roomsIn(document);
   const gp_Pnt centre((m.building.x0 + m.building.x1) / 2, (m.building.y0 + m.building.y1) / 2, 0);
+  OpenAir air(document);
   for (WallLine& w : m.walls) {
     gp_Vec across(-w.along.Y(), w.along.X(), 0);
     if (gp_Vec(centre, w.mid()).Dot(across) < 0) across.Reverse();
@@ -212,8 +215,8 @@ Model readModel(const Document& document) {
     bool roomOut = false, roomIn = false;
     for (const RoomInfo& r : m.rooms) {
       if (r.centre.size() < 3) continue;
-      roomOut = roomOut || inOutline(r.centre, outside);
-      roomIn = roomIn || inOutline(r.centre, inside);
+      roomOut = roomOut || (inOutline(r.centre, outside) && !air.apartFrom(r, outside));
+      roomIn = roomIn || (inOutline(r.centre, inside) && !air.apartFrom(r, inside));
     }
     // Lane codereview20: a wall on a コの字's court, or at an L's inner corner, has its outer side towards the building's middle:
     // the room is on the other side. (It was told an inner wall: no 矩計図 and no detail of its windows.)
@@ -227,6 +230,11 @@ Model readModel(const Document& document) {
     const bool beyond = outside.X() < m.building.x0 || outside.X() > m.building.x1 || outside.Y() < m.building.y0 ||
                         outside.Y() > m.building.y1;
     w.isOuter = (roomIn && !roomOut) || (!roomOut && (beyond || edge < 400.0));
+    // Lane drawreview7b: no room on its other side is not enough: a part of the house whose room is not made yet is indoors.
+    if (w.isOuter) {
+      const Beside side = air.beside(w.mid().Translated(w.outward * ((w.outer + w.inner) / 2)), gp_Dir(w.outward), w.z0);
+      w.isOuter = side == Beside::Outside, w.undecided = side == Beside::Undecided;
+    }
   }
   return m;
 }
@@ -1515,6 +1523,13 @@ std::vector<KanabakariCut> kanabakariCandidates(const Document& document) {
   std::stable_sort(outer.begin(), outer.end(), [&](const WallLine* a, const WallLine* b) { return score(document, m, *a) > score(document, m, *b); });
   std::vector<KanabakariCut> out;
   for (const WallLine* w : outer) out.push_back(cutOf(document, m, *w, false));
+  return out;
+}
+
+std::vector<std::pair<ObjectId, std::string>> kanabakariUndecided(const Document& document) {
+  std::vector<std::pair<ObjectId, std::string>> out;
+  for (const WallLine& w : readModel(document).walls)
+    if (w.undecided) out.emplace_back(w.object->id, w.object->name);
   return out;
 }
 

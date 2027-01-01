@@ -14,6 +14,7 @@
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/StairWork.h"  // lane detailrest2
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/OpenAir.h"  // lane drawreview7b
 #include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
@@ -280,6 +281,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
   // sides of an opening is an inner wall (WD / WW). The rooms read once, when such a wall is met.
   std::optional<std::vector<RoomInfo>> rooms;
   const OpeningSwing swing(document);  // lane housefix2
+  OpenAir air(document);  // lane drawreview7b: a 光庭 in the middle of a room is not in it
   const auto inRoom = [&](const gp_Pnt& p) {
     if (!rooms) rooms = Modeler::roomsIn(document);
     for (const RoomInfo& r : *rooms) {
@@ -291,7 +293,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         const gp_Pnt& b = r.centre[j];
         if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) inside = !inside;
       }
-      if (inside) return true;
+      if (inside && !air.apartFrom(r, p)) return true;
     }
     return false;
   };
@@ -445,7 +447,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
               const gp_Pnt& b = r.centre[j];
               if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) inside = !inside;
             }
-            if (inside) return true;
+            if (inside && !air.apartFrom(r, p)) return true;
           }
           return false;
         };
@@ -1248,29 +1250,31 @@ std::pair<bool, bool> clearSides(const std::vector<PartShape>& parts, const Obje
 }
 
 // Lane codereview20: a wall with other walls on both sides that faces outside all the same: one of a コの字's or a 中庭's,
-// with the other wing across. Its build-up says which side is the outer one; no room of its storey there (a 下屋's room built
-// against it: `rooms`, read when asked first).
-std::pair<bool, bool> outerSides(const Document& document, std::optional<std::vector<RoomInfo>>& rooms, const std::vector<PartShape>& parts,
-                                 const ObjectId& host, const gp_Pnt& at, const gp_Dir& normal, const std::vector<double>& heights) {
+// with the other wing across. Lane drawreview7b: told by what is beside it (OpenAir): a partition beside a part of the house
+// with no room made yet is none. `undecided`: no roof to tell by.
+struct OuterSides {
+  bool plus = false, minus = false, undecided = false;
+};
+OuterSides outerSides(const Document& document, OpenAir& air, const std::vector<PartShape>& parts, const ObjectId& host, const gp_Pnt& at,
+                      const gp_Dir& normal, const std::vector<double>& heights) {
   const std::pair<bool, bool> sides = clearSides(parts, host, at, normal, heights);
-  if (sides.first || sides.second) return sides;
+  OuterSides out{sides.first, sides.second, false};
+  if (sides.first || sides.second) return out;
   const Object* wall = document.find(host);
-  const auto outside = wall ? Modeler::exteriorWallNormal(document, *wall) : std::nullopt;
-  if (!outside || std::abs(outside->Dot(normal)) < 0.9) return sides;
-  if (!rooms) rooms = Modeler::roomsIn(document);
-  const gp_Pnt p = at.Translated(gp_Vec(*outside) * 500.0);
-  for (const RoomInfo& r : *rooms) {
-    if (!r.closed || r.centre.size() < 3 || r.at.Z() > p.Z() + 1.0 || p.Z() - r.at.Z() > 2500.0) continue;
-    bool inside = false;
-    for (std::size_t i = 0, j = r.centre.size() - 1; i < r.centre.size(); j = i++) {
-      const gp_Pnt& a = r.centre[i];
-      const gp_Pnt& b = r.centre[j];
-      if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) inside = !inside;
-    }
-    if (inside) return sides;
-  }
-  const bool plus = outside->Dot(normal) > 0;
-  return {plus, !plus};
+  if (!wall) return out;
+  const auto type = construction::wallType(attribute(*wall, "wall_type"));
+  if (type && !type->exterior) return out;
+  const Bnd_Box box = document.worldBounds(*wall);
+  if (box.IsVoid()) return out;
+  const double foot = box.CornerMin().Z();
+  const auto outside = Modeler::exteriorWallNormal(document, *wall);
+  if (outside && std::abs(outside->Dot(normal)) < 0.9) return out;
+  const bool mayPlus = !outside || outside->Dot(normal) > 0, mayMinus = !outside || !mayPlus;
+  const Beside plus = mayPlus ? air.beside(at, normal, foot) : Beside::Inside;
+  const Beside minus = mayMinus ? air.beside(at, normal.Reversed(), foot) : Beside::Inside;
+  if (plus == Beside::Undecided || minus == Beside::Undecided) out.undecided = plus != Beside::Outside && minus != Beside::Outside;
+  else out.plus = plus == Beside::Outside && minus == Beside::Inside, out.minus = minus == Beside::Outside && plus == Beside::Inside;
+  return out;
 }
 
 // How far the nearest wall across is from `from` along `dir`, at any of the heights; and which.
@@ -1316,7 +1320,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
     PartShape p{&o, document.worldShape(o), document.worldBounds(o)};
     if (!p.box.IsVoid()) parts.push_back(std::move(p));
   }
-  std::optional<std::vector<RoomInfo>> rooms;  // outerSides
+  OpenAir air(document);
   for (const OpeningRow& row : openingSchedule(document).rows) {
     DaylightFactorEstimate e;
     e.host = row.host;
@@ -1357,9 +1361,9 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       heights.push_back(hostBox.CornerMin().Z() + 50.0);
       heights.push_back(hostBox.CornerMax().Z() - 50.0);
     }
-    const auto [plus, minus] = outerSides(document, rooms, parts, row.host, centre, n, heights);
+    const auto [plus, minus, undecided] = outerSides(document, air, parts, row.host, centre, n, heights);
     if (plus == minus) {
-      e.problem = plus ? "外側を決められません（両側にほかの壁がありません）" : "内壁の開口です（両側にほかの壁があります）";
+      e.problem = undecided ? kUndecidedSide : plus ? "外側を決められません（両側にほかの壁がありません）" : "内壁の開口です（両側にほかの壁があります）";
       out.push_back(e);
       continue;
     }
@@ -1622,7 +1626,7 @@ std::optional<std::pair<double, const Object*>> lowestOver(const std::vector<Par
 }
 }  // namespace
 
-std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, const std::vector<OutwardQuery>& queries) {
+std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, const std::vector<OutwardQuery>& queries, std::vector<bool>* undecided) {
   std::vector<PartShape> parts;
   for (const Object& o : document.objects()) {
     if (o.shape.IsNull() || !buildingPart(o) || !document.isVisible(o.id)) continue;
@@ -1630,10 +1634,12 @@ std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, c
     if (!p.box.IsVoid()) parts.push_back(std::move(p));
   }
   std::vector<std::optional<gp_Dir>> out;
-  std::optional<std::vector<RoomInfo>> rooms;
+  OpenAir air(document);
+  if (undecided) undecided->clear();
   for (const OutwardQuery& q : queries) {
     const std::vector<double> heights = q.heights.empty() ? std::vector<double>{q.at.Z()} : q.heights;
-    auto [plus, minus] = outerSides(document, rooms, parts, q.wall, q.at, q.normal, heights);
+    auto [plus, minus, notTold] = outerSides(document, air, parts, q.wall, q.at, q.normal, heights);
+    if (undecided) undecided->push_back(notTold);
     // Lane houses2: open on both sides at the wall's middle: the line may run along an inner wall that meets it there
     // (end on, through the joint). Beside it, 200 mm along the wall either way, it meets the walls across.
     if (plus && minus) {
@@ -1662,7 +1668,7 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
   }
   constexpr double kReach = 20000.0;  // how far above the opening's top a covering is looked for
   constexpr double kFar = 5000.0;     // how far out from the face
-  std::optional<std::vector<RoomInfo>> rooms;
+  OpenAir air(document);
   for (const OpeningRow& row : openingSchedule(document).rows) {
     if (row.inner || (row.kind == "door" && !(slidingDoors && row.fitting.find("開き") == std::string::npos)))
       continue;  // the solar shading is for openings of transparent material
@@ -1681,10 +1687,10 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
       heights.push_back(hostBox.CornerMin().Z() + 50.0);
       heights.push_back(hostBox.CornerMax().Z() - 50.0);
     }
-    const auto [plus, minus] = outerSides(document, rooms, parts, row.host, centre, n, heights);
+    const auto [plus, minus, undecided] = outerSides(document, air, parts, row.host, centre, n, heights);
     if (plus == minus) {
       c.verdict = "unknown";
-      c.problem = plus ? "外側を決められない" : "内壁の開口";
+      c.problem = undecided ? kUndecidedSide : plus ? "外側を決められない" : "内壁の開口";
       out.push_back(c);
       continue;
     }

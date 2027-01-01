@@ -61,6 +61,7 @@ add_library(sbr_core STATIC
   src/SiteFitOutside.cpp  # docs/lanes/worklist1.md
   src/SiteFitPlaces.cpp  # lane examplefix2
   src/VentOutlets.cpp  # lane drawpolish1
+  src/OpenAir.cpp  # lane drawreview7b: 壁の向こうが外か中か
   src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
   src/StairWork.cpp  # lane sitefix3: 階段の寸法
   src/WorkHeights.cpp  # lane detailrest1: 高さの一覧・床の見切りの表
