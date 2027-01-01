@@ -478,7 +478,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
       const auto leave=[&] {for(const auto k:chain) stack.erase(k);};
       const double at=beam.alongX?x:y,low=beam.box.CornerMin().Z(),high=beam.box.CornerMax().Z();
       const bool onJoint=std::any_of(joints.begin(),joints.end(),[&](double j){return std::abs(j-at)<=60;});
-      struct Support {double t;bool column;std::size_t index;double x,y;bool under=false;};
+      struct Support {double t;bool column;std::size_t index;double x,y;bool under=false,takes=false;};
       std::vector<Support> supports;
       for(std::size_t k=0;k<members.size();++k) {
         const auto& c=members[k];
@@ -498,6 +498,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         const double otherLow=other.box.CornerMin().Z(),otherHigh=other.box.CornerMax().Z();
         const bool framing=otherHigh>low+touch && otherLow<high-touch,under=std::abs(otherHigh-low)<=touch;
         if(!framing && !under) continue;
+        bool takes=false;  // lane frameends1: it runs through where every piece of this line ends at it: they hang on its sides
         // Lane beamcheck: at a crossing on one level, the beam that ends there frames into the one that runs on: a
         // beam that stops at this one's side (this one running on past it) is carried by this one, not a support of
         // it. Both running on (crossed), or this one ending there: a support, as before.
@@ -507,6 +508,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
           const double b0=beam.alongX?other.box.CornerMin().Y():other.box.CornerMin().X(),b1=beam.alongX?other.box.CornerMax().Y():other.box.CornerMax().X();
           const double w0=beam.alongX?beam.box.CornerMin().Y():beam.box.CornerMin().X(),w1=beam.alongX?beam.box.CornerMax().Y():beam.box.CornerMax().X();
           const bool runsOn=a0<o0-1 && a1>o1+1,otherRunsOn=b0<w0-1 && b1>w1+1;
+          takes=otherRunsOn && std::none_of(chain.begin(),chain.end(),[&](std::size_t c){return along(beams[c].box,false)<o0-1 && along(beams[c].box,true)>o1+1;});
           // Lane wallsfirst3: but the beam across the tips of the 跳ね出し梁 (carried) lies on them, though they stop at it.
           if(runsOn && !otherRunsOn && !(beam.overhang=="carried" && other.overhang=="cantilever")) continue;
           if(beam.overhang=="cantilever" && other.overhang=="carried") continue;
@@ -514,7 +516,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         // Where the other beam's line crosses this one's.
         const double ox=(other.box.CornerMin().X()+other.box.CornerMax().X())/2,oy=(other.box.CornerMin().Y()+other.box.CornerMax().Y())/2;
         const double sx=beam.alongX?ox:(beam.box.CornerMin().X()+beam.box.CornerMax().X())/2,sy=beam.alongX?(beam.box.CornerMin().Y()+beam.box.CornerMax().Y())/2:oy;
-        supports.push_back({beam.alongX?ox:oy,false,k,sx,sy,under});
+        supports.push_back({beam.alongX?ox:oy,false,k,sx,sy,under,takes});
       }
       std::sort(supports.begin(),supports.end(),[](const Support& a,const Support& b){return a.t<b.t;});
       const auto reach=[&](const Support& s) {return s.column?columnReach(s.index,level+1):beamReach(s.index,s.x,s.y,except,stack,level+1);};
@@ -528,6 +530,14 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         if(!s.column && s.under && std::abs(s.t-at)<=60) {
           Reach r=reach(s);
           if(r.ok) {r.text=name+" → 真下の"+r.text;leave();return r;}
+        }
+      // Lane frameends1: a beam of the same level under the point that runs through between two pieces of this line (the one over an
+      // opening, the 床梁 hung on its sides): the column stands on that beam. The pieces do not reach on past it, and were taken
+      // as one beam of both their lengths when they came first in the file (例題H: 7,280 for 4,550 and 2,730).
+      for(const auto& s:supports)
+        if(!s.column && s.takes && std::abs(s.t-at)<=60) {
+          Reach r=reach(s);
+          if(r.ok) {r.text=name+" → 掛かる先の"+r.text;leave();return r;}
         }
       // Between supports: the nearest on each side that reaches the foundation.
       Reach left,right;double leftAt=0,rightAt=0;std::string leftWhy,rightWhy;

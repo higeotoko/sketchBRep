@@ -5048,7 +5048,7 @@
       "area_m2": 79.5,
       "weight_kn": 230,
       "wind_x_m2": 42.44,
-      "wind_y_m2": 56.26,
+      "wind_y_m2": 56.11,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -5068,7 +5068,7 @@
       "area_m2": 53.0,
       "weight_kn": 90,
       "wind_x_m2": 18.44,
-      "wind_y_m2": 24.89,
+      "wind_y_m2": 24.74,
       "walls_complete": true,
       "plan": {
        "x": [
