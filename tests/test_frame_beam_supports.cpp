@@ -15,6 +15,7 @@
 #include <map>
 #include <nlohmann/json.hpp>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -244,7 +245,20 @@ TEST_F(BeamSupports, TheExamplesHeadersMeetTheBeamsOverTheirEnds) {
     std::string id;
     for (const auto& o : m.document().objects())
       if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) id = o.id;
+    // Lane frameends1: saved with the beam over an opening in the floor beams' plane (one). Made again so: no 受け梁 under them, a column's
+    // head at the lowest beam over it. Then as before (under), where the 受け梁 meets the beams over its ends.
     frame({{"replace", id}, {"inputs", json::object()}});
+    int held = 0;
+    for (const auto& [key, o] : byKey()) {
+      if (key.rfind("support/1/", 0) != 0 || !o->attributes.count("opening_beam")) continue;
+      EXPECT_EQ(o->attributes.at("opening_beam"), "one") << key;
+      std::stringstream all(o->attributes.at("holds"));
+      for (std::string beam; all >> beam; ++held) EXPECT_NEAR(box(beam).CornerMax().Z(), box(key).CornerMax().Z(), 0.1) << key << " " << beam;
+    }
+    EXPECT_GE(held, 1);
+    for (const auto& o : m.document().objects())
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) id = o.id;
+    frame({{"replace", id}, {"inputs", {{"opening_beams", "under"}}}});
     struct Box6 { std::string key; double b[6]; };
     std::vector<Box6> beams, columns;
     int headers = 0;

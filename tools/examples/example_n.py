@@ -582,9 +582,9 @@ def build(path: str) -> list[dict]:
                                                      "certification": "EB-0000（架空）", "source": F}))
     # 12. 壁量・基礎・省エネ
     floors = [
-        {"id": "1", "name": "1階", "area_m2": round(W1 * D / 1e6, 2), "weight_kn": 230, "wind_x_m2": 42.44, "wind_y_m2": 56.26,  # 見付面積算定図の区画の和（審査 A-1）
+        {"id": "1", "name": "1階", "area_m2": round(W1 * D / 1e6, 2), "weight_kn": 230, "wind_x_m2": 42.44, "wind_y_m2": 56.11,  # 見付面積算定図の区画の和（審査 A-1）
          "walls_complete": True, "plan": {"x": [0, W1], "y": [0, D]}},
-        {"id": "2", "name": "2階", "area_m2": round(W2 * D / 1e6, 2), "weight_kn": 90, "wind_x_m2": 18.44, "wind_y_m2": 24.89,
+        {"id": "2", "name": "2階", "area_m2": round(W2 * D / 1e6, 2), "weight_kn": 90, "wind_x_m2": 18.44, "wind_y_m2": 24.74,
          "walls_complete": True, "plan": {"x": [0, W2], "y": [0, D]}},
     ]
     # docs/lanes/permit-gaps.md：2 階が載らない側端（下屋）は平屋として必要壁量を出す（審査マニュアル p.99 図3-18）。
