@@ -137,12 +137,14 @@ jobs:
                                        github.ref == 'refs/heads/claude/sketchbrep-modeler-spec-4wnp0b')) ||
       (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'windows')
     runs-on: windows-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       PYTHONUTF8: "1"
       CCACHE_DIR: ${{ github.workspace }}\.ccache
       CCACHE_MAXSIZE: 1G
       CCACHE_COMPILERCHECK: content
+      # cl itself lists the headers it read (/showIncludes), no separate preprocessing first: a new file costs one pass.
+      CCACHE_DEPEND: "1"
     steps:
       # The files as they are in Git (LF), as on Linux and the owner's PC: not turned into CRLF.
       - name: Files with their own line ends
@@ -190,6 +192,8 @@ jobs:
 
       - name: Build
         id: build
+        # Short of the job's limit, so that what is compiled by then is kept and the next run goes on from it.
+        timeout-minutes: 200
         shell: pwsh
         run: |
           # -k 0: every file that does not compile, not the first one alone.
@@ -208,7 +212,7 @@ jobs:
           }
 
       - uses: actions/cache/save@v4
-        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        if: ${{ always() && steps.configure.outcome == 'success' }}
         with:
           path: .ccache
           key: ccache-windows-${{ github.run_id }}-${{ github.run_attempt }}
