@@ -60,6 +60,7 @@
 #include "sbr/doc/LabelEdits.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetScales.h"
+#include "sbr/doc/SubmissionControl.h"  // lane oneanswer1
 #include "sbr/doc/SubmissionSet.h"  // lane drawreview5
 #include "sbr/draw/SheetCheck.h"
 
@@ -1207,12 +1208,53 @@ struct SheetLayoutDialog::Impl {
     if (!set || spec.purpose != "submit" || set->unfinished == 0 || !stopUnfinished || !stopUnfinished->isChecked()) return std::nullopt;
     return doc::unfinishedKinds(set->outside > 0) + "が " + std::to_string(set->unfinished) + " か所残っているので書き出しません（何も書いていません）";
   }
+  // Lane oneanswer1 (SubmissionControl.h): what the app did not check, in files of its own beside the application set.
+  QString controlSaid;  // the line after writing ("" : not the application set)
+  Status writeControl(const QString& folder, const QString& base, const QString& format, bool replace) {
+    controlSaid.clear();
+    if (spec.purpose != "submit") return Status::success();
+    const auto control = doc::submissionControl(modeler.document(), *set, spec);
+    if (!control) return Status::failure(control.error());
+    const QString name = base + QString::fromUtf8(doc::kSubmissionControlTitle);
+    const std::size_t files = format == QLatin1String("pdf") ? 1 : control->sheets.size();
+    std::vector<QString> paths;
+    for (std::size_t i = 0; i < files; ++i) {
+      paths.push_back(QDir(folder).filePath(QStringLiteral("控え-%1_%2.%3").arg(i + 1).arg(name, format)));
+      if (!replace && QFileInfo::exists(paths.back())) return Status::failure("「" + QFileInfo(paths.back()).fileName().toStdString() + "」がもうあります");
+    }
+    if (format == QLatin1String("pdf")) {
+      if (const Status s = writePdfPages(control->sheets, paths.front()); !s) return s;
+    } else {
+      for (std::size_t i = 0; i < files; ++i)
+        if (const Status s = writeSheet(control->sheets[i], paths[i].toStdString(), format); !s) return s;
+    }
+    controlSaid = QString::fromStdString(doc::submissionControlLine(*control, QFileInfo(paths.front()).fileName().toStdString()));
+    return Status::success();
+  }
+  // One sheet as a file: dxf, jww, or a picture of the paper as it prints (200 dots an inch, on white).
+  static Status writeSheet(const draw::Sheet& sheet, const std::string& path, const QString& format) {
+    if (format != QLatin1String("png")) return format == QLatin1String("jww") ? draw::writeJww(sheet, path) : draw::writeDxf(sheet, path);
+    const double dots = 200.0 / 25.4;
+    QImage image(std::max(1, static_cast<int>(std::lround(sheet.paperWidth * dots))),
+                 std::max(1, static_cast<int>(std::lround(sheet.paperHeight * dots))), QImage::Format_RGB32);
+    image.fill(Qt::white);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    renderSheet(painter, sheet, QRectF(0, 0, image.width(), image.height()));
+    painter.end();
+    image.setDotsPerMeterX(static_cast<int>(std::lround(200.0 / 0.0254)));
+    image.setDotsPerMeterY(static_cast<int>(std::lround(200.0 / 0.0254)));
+    return image.save(QString::fromStdString(path), "PNG") ? Status::success() : Status::failure("画像を保存できません：" + path);
+  }
   Result<int> writePdf(const QString& path) {
     if (running) poll(true);
     if (!set) return Result<int>::failure("図面一式がまだできていません");
     if (const auto why = stopped()) return Result<int>::failure(*why);
     const Status s = writePdfPages(set->sheets, path);
     if (!s) return Result<int>::failure(s.message());
+    // (the same name replaced, as the set's own: the person was asked about it)
+    if (const Status c = writeControl(QFileInfo(path).absolutePath(), QFileInfo(path).completeBaseName() + QStringLiteral("_"), QStringLiteral("pdf"), true); !c)
+      return Result<int>::failure(c.message());
     return static_cast<int>(set->sheets.size());
   }
   Result<int> writeFiles(const QString& folder, const QString& format) {
@@ -1234,25 +1276,10 @@ struct SheetLayoutDialog::Impl {
         return Result<int>::failure("「" + paths.back().filename().u8string() + "」がもうあります（何も書いていません）");
     }
     for (std::size_t i = 0; i < set->sheets.size(); ++i) {
-      const std::string path = paths[i].u8string();
-      if (format == QLatin1String("png")) {  // the paper as it prints, 200 dots an inch, on white
-        const draw::Sheet& sheet = set->sheets[i];
-        const double dots = 200.0 / 25.4;
-        QImage image(std::max(1, static_cast<int>(std::lround(sheet.paperWidth * dots))),
-                     std::max(1, static_cast<int>(std::lround(sheet.paperHeight * dots))), QImage::Format_RGB32);
-        image.fill(Qt::white);
-        QPainter painter(&image);
-        painter.setRenderHint(QPainter::Antialiasing);
-        renderSheet(painter, sheet, QRectF(0, 0, image.width(), image.height()));
-        painter.end();
-        image.setDotsPerMeterX(static_cast<int>(std::lround(200.0 / 0.0254)));
-        image.setDotsPerMeterY(static_cast<int>(std::lround(200.0 / 0.0254)));
-        if (!image.save(QString::fromStdString(path), "PNG")) return Result<int>::failure("画像を保存できません：" + path);
-        continue;
-      }
-      const Status s = format == QLatin1String("jww") ? draw::writeJww(set->sheets[i], path) : draw::writeDxf(set->sheets[i], path);
+      const Status s = writeSheet(set->sheets[i], paths[i].u8string(), format);
       if (!s) return Result<int>::failure(s.message());
     }
+    if (const Status c = writeControl(folder, QString::fromStdString(spec.prefix), format, false); !c) return Result<int>::failure(c.message());
     return static_cast<int>(set->sheets.size());
   }
   // Before writing: what is left of the check, said once more.
@@ -1269,7 +1296,7 @@ struct SheetLayoutDialog::Impl {
     if (path.isEmpty()) return;
     const auto done = writePdf(path);
     if (!done) say(QStringLiteral("PDF を書き出せませんでした：%1").arg(QString::fromStdString(done.error())), true);
-    else say(QStringLiteral("図面一式（%1 枚）を PDF に書き出しました：%2").arg(*done).arg(QDir::toNativeSeparators(path)));
+    else say(QStringLiteral("図面一式（%1 枚）を PDF に書き出しました：%2").arg(*done).arg(QDir::toNativeSeparators(path))+ (controlSaid.isEmpty() ? QString() : QStringLiteral("\n") + controlSaid));
   }
   // Lane dxffix1: a character a DXF / JWW cannot hold (a rare kanji of a name) is told, not only written 「〓」.
   QString notWritten(const QString& format) const {
@@ -1285,7 +1312,7 @@ struct SheetLayoutDialog::Impl {
     const auto done = writeFiles(folder, format);
     if (!done) say(QStringLiteral("%1 を書き出せませんでした：%2").arg(format.toUpper(), QString::fromStdString(done.error())), true);
     else say(QStringLiteral("図面一式（%1 枚）を %2 で書き出しました（紙ごとに 1 ファイル）：%3")
-                 .arg(*done).arg(format.toUpper(), QDir::toNativeSeparators(folder)) + notWritten(format));
+                 .arg(*done).arg(format.toUpper(), QDir::toNativeSeparators(folder)) + notWritten(format) + (controlSaid.isEmpty() ? QString() : QStringLiteral("\n") + controlSaid));
   }
   // A window of the main one (a setting of the set): afterwards the set made again.
   void openAndRemake(const std::function<void()>& open) {
@@ -2022,6 +2049,7 @@ void SheetLayoutDialog::setPurpose(const std::string& purpose) {
   d->purposeBox->setCurrentIndex(row);  // made again
 }
 std::string SheetLayoutDialog::purpose() const { return d->spec.purpose; }
+QString SheetLayoutDialog::controlSheetSaid() const { return d->controlSaid; }
 Result<int> SheetLayoutDialog::exportPdf(const QString& path) { return d->writePdf(path); }
 Result<int> SheetLayoutDialog::exportFiles(const QString& folder, const QString& format) { return d->writeFiles(folder, format); }
 int SheetLayoutDialog::issuesOnSheet() const { return d->issuesHere(); }

@@ -81,8 +81,8 @@ Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& 
   // Lane sheets3 (製図レビュー3 S-6): the application set's cover says its words as its sheets do (its legend 「範囲内」).
   if (spec.forSubmission) {
     for (auto& row : table.rows)
-      for (auto& cell : row) cell = asSubmittedCalculation(cell);
-    for (auto& note : table.notes) note = asSubmittedCalculation(note);
+      for (auto& cell : row) cell = asSubmittedCalculation(cell, table.leftOutWords);
+    for (auto& note : table.notes) note = asSubmittedCalculation(note, table.leftOutWords);
   }
   if (heading == coverPurposeWords(kConstructionPurpose)) asConstructionCover(table);  // lane ceiling1
   // The table's own items (drawn first, before the frame and the title block) are moved down under the heading.

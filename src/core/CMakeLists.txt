@@ -170,6 +170,7 @@ add_library(sbr_core STATIC
   src/PrecutTables.cpp  # lane precut1: the members and the hardware of the 実施図 counted whole
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table
+  src/SubmissionControl.cpp  # lane oneanswer1: what the app did not check, beside the application set
   src/BalconyArea.cpp  # docs/lanes/smallfix6.md
   src/OpeningFrame.cpp  # docs/lanes/smallfix6.md
   src/RoughOpening.cpp  # docs/lanes/roughopen1.md

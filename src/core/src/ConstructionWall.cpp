@@ -5,6 +5,7 @@
 #include "sbr/doc/ShadowRegulation.h"  // lane houses6b (C-5): the model's 最高の高さ
 #include "sbr/doc/SeismicLoad.h"  // lane wallsafe1: the storeys left out of the weight
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/ColumnCheck.h"  // lane oneanswer1: the storeys' columns between their beams
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 rows for the 柱の小径 Fc
 #include "sbr/FrameBraces.h"    // lane framecheck: the frame's braces under the walls
 #include "sbr/PanelContact.h"   // lane outerface1: whether the 面材 lie against the timbers
@@ -1076,7 +1077,13 @@ std::string normalizeWallInputs(const std::string& input) {
   return in.dump();
 }
 
-static Result<std::string> checkWallQuantityMade(const doc::Document& d, const std::string& options) {
+// Lane oneanswer1 (docs/lanes/oneanswer1.md): what the model itself gives for the values given by hand: the inputs with them, and
+// each value that differs ({floor ("": every storey), direction ("": both), key, given, model, text}).
+struct WallModelValues {
+  json inputs;
+  json differs = json::array();
+};
+static Result<std::string> checkWallQuantityMade(const doc::Document& d, const std::string& options, WallModelValues* model = nullptr) {
   try {
     const json opt = json::parse(options);
     keys(opt, {"inputs", "as_of", "frame", "include_csv", "support_only"});
@@ -2206,6 +2213,8 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     // structure_assist works out (a rough estimate, cells of 100 mm and every visible thing): said beside them only
     // (input_notes, wind_estimates), as the 見付面積算定図 does.
     json differs = json::array(), windNotes = json::array();
+    json windDiffers = json::array();  // lane oneanswer1: every difference, for the judgement with the model's values
+    std::map<std::size_t, std::map<std::string, double>> windModel;
     {
       const doc::AreaTable areas = doc::areaTable(d);
       std::vector<const doc::AreaRow*> storeys;
@@ -2253,9 +2262,9 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               return r ? *r : std::string();
             });
             const json assist = json::parse(made.empty() ? std::string("{}") : made, nullptr, false);
-            if (assist.is_object() && assist.contains("wind") && assist.contains("storeys"))
-              for (std::size_t k = 0; k < assist.at("storeys").size() && k < assist.at("wind").size(); ++k)
-                wind->push_back({{"name", assist.at("storeys")[k].value("name", std::string())}, {"wind", assist.at("wind")[k]}});
+            // (lane oneanswer1: the sums of the 見付面積算定図's parts, as the sheet gives them, not the rough projection beside them)
+            if (assist.is_object())
+              for (const auto& s : assist.value("suggested_wall_floors", json::array())) wind->push_back({{"name", s.value("name", std::string())}, {"wind", s}});
           }
           const json* model = nullptr;
           for (const auto& w : *wind)
@@ -2263,12 +2272,18 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (!model && wind->size() == floors.size()) model = &(*wind)[i].at("wind");
           if (!model || !model->contains(key) || !model->at(key).is_number()) continue;
           const double given = f.at(key).get<double>(), m = model->at(key).get<double>();
-          // more than 1 m² and a tenth apart (the rough estimate is said here only; the 見付面積算定図 gives the input
+          if (std::llround(given * 100) != std::llround(m * 100)) {
+            windDiffers.push_back({{"floor", id}, {"direction", std::string(key) == "wind_x_m2" ? "X" : "Y"}, {"key", key}, {"given", given}, {"model", m},
+                                   {"text", name + " の" + (std::string(key) == "wind_x_m2" ? "X" : "Y") + " 方向の見付面積 " + kn2(given) + " m²（入力）／" +
+                                                kn2(m) + " m²（モデル：見付面積算定図の区画の和）"}});
+            windModel[i][key] = m;
+          }
+          // more than 1 m² and a tenth apart: said beside the row though it is enough with both (the 見付面積算定図 gives the input
           // once and check_drawing_set compares it with the parts drawn, lane draw6)
           if (std::abs(given - m) > std::max(1.0, 0.1 * given))
             windNotes.push_back({{"floor", id}, {"name", name}, {"key", key}, {"given", given}, {"model", m},
                                {"text", name + " の" + (std::string(key) == "wind_x_m2" ? "X" : "Y") + " 方向の見付面積 " + json(given).dump() +
-                                            " m²（入力）／約 " + json(m).dump() + " m²（モデルの形からの概算）"}});
+                                            " m²（入力）／" + json(m).dump() + " m²（モデル：見付面積算定図の区画の和）"}});
         }
       }
       for (auto& row : rows) {
@@ -2320,6 +2335,95 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     if (!scoped) blockers.push_back("計算対象の架構が異なるか削除されました");
     if (!inOrder) blockers.push_back(kFloorOrder);
     if (in.value("input_basis", std::string()).empty()) blockers.push_back("荷重・面積・区域の入力根拠が未記入です");
+    const json balance = withDiffers(quarterBalance(d, in, rows, walls, blockers, attics, modelAreaOf, modelLevelOf));
+    if (model) {  // lane oneanswer1
+      model->inputs = in;
+      auto& to = model->inputs["floors"];
+      const auto put = [&](const json& floor, const char* key, const json& given, const json& value, const std::string& text) {
+        model->differs.push_back({{"floor", floor}, {"direction", ""}, {"key", key}, {"given", given}, {"model", value}, {"text", text}});
+      };
+      for (std::size_t i = 0; i < floors.size(); ++i) {
+        const json& f = floors[i];
+        const std::string id = f.at("id").is_string() ? f.at("id").get<std::string>() : f.at("id").dump();
+        const std::string name = f.value("name", id);
+        for (const auto& one : differs)
+          if (one.at("floor") == id) {
+            if (one.at("key") == "plan") {
+              const json& p = one.at("model");
+              to[i]["plan"] = {{"x", {p.at(0), p.at(1)}}, {"y", {p.at(2), p.at(3)}}};
+            } else {
+              to[i][one.at("key").get<std::string>()] = one.at("model");
+            }
+            put(id, one.at("key").get<std::string>().c_str(), one.at("given"), one.at("model"), one.at("text"));
+          }
+        if (const auto it = windModel.find(i); it != windModel.end())
+          for (const auto& [key, m2] : it->second) to[i][key] = m2;
+        // The weights: Σwi and Lw (the same formula with the model's loads), only when the model gives them.
+        const auto row = std::find_if(rows.begin(), rows.end(), [&](const json& r) { return r.at("floor") == f.at("id") && r.contains("lw_model"); });
+        const json own = row == rows.end() ? json::object() : row->at("lw_model");
+        if (own.value("status", std::string()) == "ok") {
+          const double sum = own.at("sum_kn").get<double>(), lw = own.at("lw_cm_m2").get<double>();
+          if (number(f, "weight_kn") && std::abs(f.at("weight_kn").get<double>() - sum) > 0.05) {
+            to[i].erase("weight_kn"), to[i].erase("weight_source");
+            if (!number(f, "lw_cm_m2"))
+              put(id, "weight_kn", f.at("weight_kn"), sum, name + " の累積荷重 Σwi " + kn(f.at("weight_kn").get<double>()) + " kN（入力）／" + kn(sum) + " kN（モデルの荷重）");
+          }
+          if (number(f, "lw_cm_m2") && std::abs(f.at("lw_cm_m2").get<double>() - lw) > 0.005) {
+            to[i].erase("lw_cm_m2"), to[i].erase("lw_source"), to[i].erase("weight_kn"), to[i].erase("weight_source");
+            put(id, "lw_cm_m2", f.at("lw_cm_m2"), lw, name + " の床面積に乗ずる数値 Lw " + kn2(f.at("lw_cm_m2").get<double>()) + " cm/m²（入力）／" + kn2(lw) + " cm/m²（モデルの荷重から）");
+          }
+        }
+        // A 下屋's weight, or its single-storey value.
+        for (const auto& q : balance)
+          if (q.value("floor", std::string()) == id && q.contains("lean_to_load") && q.at("lean_to_load").value("status", std::string()) == "ok" &&
+              number(q.at("lean_to_load"), "weight_kn")) {
+            const double kilo = q.at("lean_to_load").at("weight_kn").get<double>();
+            const bool direct = number(f, "lean_to_cm_m2");
+            const bool weight = number(f, "lean_to_weight_kn") && std::abs(f.at("lean_to_weight_kn").get<double>() - kilo) > 0.05;
+            if (direct || weight) {
+              put(id, direct ? "lean_to_cm_m2" : "lean_to_weight_kn", f.at(direct ? "lean_to_cm_m2" : "lean_to_weight_kn"), kilo,
+                  name + (direct ? " の下屋の必要壁量 " + kn2(f.at("lean_to_cm_m2").get<double>()) + " cm/m²（入力）／モデルの下屋の重さ "
+                                 : " の下屋の重さ " + kn(f.at("lean_to_weight_kn").get<double>()) + " kN（入力）／") + kn(kilo) + " kN（モデルの荷重）" + (direct ? "から計算" : ""));
+              for (const char* key : {"lean_to_cm_m2", "lean_to_source", "lean_to_weight_kn"}) to[i].erase(key);
+            }
+            break;
+          }
+      }
+      for (const auto& one : windDiffers) model->differs.push_back(one);
+      // The 準耐力壁等's 横架材間内法寸法 (告示1100号 別表第十), as inputDiffers reads it: the columns' of the storey, the longest where
+      // they are several.
+      if (to.is_array() && model->inputs.contains("walls") &&
+          std::any_of(model->inputs["walls"].begin(), model->inputs["walls"].end(), [](const json& w) { return w.contains("semi") && w.at("semi").is_object(); })) {
+        const auto columns = doc::columnRows(d);
+        for (std::size_t i = 0; i < floors.size(); ++i) {
+          std::set<double> lengths, said;
+          for (const auto& c : columns)
+            if (c.storey == static_cast<int>(i) + 1 && c.distanceMm > 0) lengths.insert(c.distanceMm);
+          if (lengths.empty()) continue;
+          for (json& w : model->inputs["walls"]) {
+            if (w.at("floor") != floors[i].at("id") || !w.contains("semi") || !w.at("semi").is_object() || !number(w.at("semi"), "clear_height_mm")) continue;
+            const double given = w.at("semi").at("clear_height_mm").get<double>(), own = *lengths.rbegin();
+            if (std::any_of(lengths.begin(), lengths.end(), [&](double l) { return std::abs(l - given) <= 30.0; })) continue;
+            w["semi"]["clear_height_mm"] = own;
+            if (said.insert(given).second)
+              put(floors[i].at("id").is_string() ? floors[i].at("id") : json(floors[i].at("id").dump()), "clear_height_mm", given, own,
+                  floors[i].value("name", std::to_string(i + 1) + "階") + " の準耐力壁等の横架材間内法寸法 " + json(std::llround(given)).dump() + " mm（入力）／" +
+                      json(std::llround(own)).dump() + " mm（モデルの柱の横架材間）");
+          }
+        }
+      }
+      // The height h, where an Lw is worked out with it.
+      const bool formula = std::any_of(to.begin(), to.end(), [](const json& f) { return !number(f, "lw_cm_m2"); });
+      if (formula && number(in, "height_m")) {
+        if (!modelHeight) modelHeight = doc::shadowMeasure(d);
+        const double h = in.at("height_m").get<double>();
+        if (modelHeight->known && modelHeight->heightMm && *modelHeight->heightMm > 0 && std::abs(*modelHeight->heightMm / 1000 - h) > 0.01) {
+          const double own = std::round(*modelHeight->heightMm) / 1000;
+          model->inputs["height_m"] = own;
+          put("", "height_m", h, own, "建物の高さ h " + json(h).dump() + " m（入力）／" + json(own).dump() + " m（モデルの最高の高さ。" + modelHeight->groundName + "から）");
+        }
+      }
+    }
     const json off = wallsOffOf(d, in, walls);  // lane wallmove1: said only when there are any: a model where nothing moved answers as before
     json out = {{"system", "timber"},
                 {"checker_version", kVersion},
@@ -2330,7 +2434,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                 {"walls", parts},
                 {"brace_notices", braceNoticesOf(d, in, walls)},  // lane gable1
                 {"panel_contact_notices", panelContactNoticesOf(d, in, walls)},  // lane outerface1
-                {"quarter_balance", withDiffers(quarterBalance(d, in, rows, walls, blockers, attics, modelAreaOf, modelLevelOf))},
+                {"quarter_balance", balance},
                 {"quarter_balance_basis",
                  {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
                   {"url", "https://www.mlit.go.jp/common/001746169.pdf"},
@@ -2352,6 +2456,138 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
   }
 }
 
+// Lane oneanswer1: the judgement once more with the model's values in place of the ones given that differ from them. Nothing
+// given is changed: a row that is enough only by the values given is to be confirmed, with both numbers.
+static std::string judgedWithModel(const doc::Document& d, const std::string& options, const std::string& made, const WallModelValues& model) {
+  if (model.differs.empty()) return made;
+  json report = json::parse(made);
+  json again = json::parse(options);
+  again["inputs"] = model.inputs;
+  const auto second = checkWallQuantityMade(d, again.dump());
+  const json other = second ? json::parse(*second) : json::object();
+  const auto named = [](const json& row, const char* key) { return row.contains(key) && row.at(key).is_string() ? row.at(key).get<std::string>() : std::string(); };
+  // (a storey's own, the whole building's, and the direction's 見付面積; the weights of the other storeys go into Ai: theirs too)
+  const auto differsOf = [&](const json& row, bool quarter) {
+    json out = json::array();
+    for (const json& one : model.differs) {
+      const std::string key = one.at("key"), floor = one.at("floor"), direction = one.at("direction");
+      const bool weight = key == "weight_kn" || key == "height_m";
+      if (!weight && floor != named(row, "floor")) continue;
+      if (!direction.empty() && (quarter || direction != named(row, "direction"))) continue;
+      if (!quarter && (key == "plan" || key.rfind("lean_to", 0) == 0)) continue;
+      out.push_back({{"key", key}, {"given", one.at("given")}, {"model", one.at("model")}, {"text", one.at("text")}});
+    }
+    return out;
+  };
+  const auto sameRow = [&](const char* list, const json& row) -> const json* {
+    if (!other.contains(list)) return nullptr;
+    for (const json& r : other.at(list))
+      if (named(r, "floor") == named(row, "floor") && named(r, "direction") == named(row, "direction")) return &r;
+    return nullptr;
+  };
+  const auto value = [](const json& row, const char* key) { return row.contains(key) && row.at(key).is_number() ? std::optional<double>(row.at(key).get<double>()) : std::nullopt; };
+  const auto reasonsOf = [&](const json& row, json& to) {
+    for (const auto& why : row.value("reasons", json::array())) to.push_back("モデルの値にした時：" + why.get<std::string>());
+  };
+  const auto kn2 = [](double v) {
+    char s[32];
+    std::snprintf(s, sizeof s, "%.2f", v);
+    return std::string(s);
+  };
+  bool turned = false;
+  for (json& row : report["rows"]) {
+    const json* m = sameRow("rows", row);
+    const json differs = differsOf(row, false);
+    if (!m || differs.empty()) continue;
+    const auto need = value(*m, "required_m"), given = value(row, "required_m");
+    const auto haveOf = [&](const json& r) { return value(r, "existing_m") ? value(r, "existing_m") : value(r, "known_existing_m"); };
+    auto have = haveOf(row);
+    if (const auto own = haveOf(*m); own && have) have = std::min(*own, *have);  // (a 準耐力壁等 by the model's 内法寸法)
+    row["model_check"] = {{"required_m", need ? json(*need) : json()}, {"existing_m", have ? json(*have) : json()}, {"differs", differs}};
+    if (row.at("status") != "pass" || m->at("status") == "pass") continue;
+    turned = true;
+    json& check = row["model_check"];
+    const std::size_t left = row.value("walls_left_out", json::array()).size();
+    const std::string without = left ? "（数えていない壁 " + std::to_string(left) + " 枚を除く）" : std::string();
+    json reasons = json::array();
+    std::string state = "要確認（入力の値では足りるが、モデルの値では決められない）";
+    if (need && have) {
+      // (準耐力壁等: half the earthquake's quantity by the 耐力壁 alone)
+      const double less = std::max({*need - *have, 0.0, m->value("semi_rule", std::string()).find("未満") != std::string::npos
+                                                            ? value(*m, "earthquake_m").value_or(0.0) / 2 - value(*m, "bearing_m").value_or(0.0) : 0.0});
+      if (less > 0) {
+        check["shortage_m"] = less;
+        row["shortage_m"] = less;
+        state = "要確認（入力の値では足りるが、モデルの値にすると、あと " + kn2(std::ceil(less * 100 - 1e-7) / 100) + " m 要る）";
+      }
+      reasons.push_back(state + "：存在 " + besideLimit(*have, *need, 2, *need > *have) + " m" + without + "、必要はモデルの値で " + besideLimit(*need, *have, 2, *need > *have) +
+                        " m、入力の値で " + (given ? kn2(*given) : std::string("—")) + " m");
+    } else {
+      reasons.push_back(state);
+      reasonsOf(*m, reasons);
+    }
+    for (const auto& one : differs) reasons.push_back(one.at("text"));
+    // The 見付面積 alone turning it short (令第46条第4項): in the words of the 見付面積算定図 and the 壁量計算表 (windAreaShortfalls).
+    const double coefficient = value(model.inputs, "wind_coefficient_cm_m2").value_or(0.0);
+    for (const auto& one : differs) {
+      if (one.at("key").get<std::string>().rfind("wind_", 0) != 0 || !have) continue;
+      const double parts = one.at("model").get<double>(), used = one.at("given").get<double>();
+      const double wind = std::max(value(row, "earthquake_m").value_or(0.0), parts * coefficient / 100);
+      if (parts <= used || *have + 1e-10 >= wind) continue;
+      char text[640];
+      std::snprintf(text, sizeof text,
+                    "%s %s 方向：見付面積の入力 %.2f m² が算定図の区画の和 %.2f m² より小さい。区画の和では必要壁量 %.0f cm に対し"
+                    "存在壁量 %.0f cm%s（令第46条第4項）",
+                    row.value("name", named(row, "floor")).c_str(), named(row, "direction").c_str(), used, parts, std::ceil(wind * 100 - 1e-6),
+                    std::floor(*have * 100 + 1e-6), left ? (without + "で、要確認").c_str() : "で不足");
+      check["wind"] = {{"used_m2", used}, {"parts_m2", parts}, {"required_m", wind}, {"existing_m", *have}, {"text", text}};
+      reasons.push_back(text);
+    }
+    row["status"] = "not_evaluated";
+    row["to_confirm"] = true;
+    row["model_short"] = true;
+    row["state_text"] = state;
+    row.erase("uncounted_walls");  // (its words say 「必要壁量を満たします」)
+    if (left) reasons.push_back(leftOutList(row.at("walls_left_out")));
+    row["reasons"] = reasons;
+    std::string text;
+    for (const auto& why : reasons) text += (text.empty() ? "" : "。") + why.get<std::string>();
+    check["text"] = text;
+  }
+  for (json& row : report["quarter_balance"]) {
+    const json* m = sameRow("quarter_balance", row);
+    const json differs = differsOf(row, true);
+    if (!m || differs.empty() || row.value("status", std::string()) != "pass" || m->value("status", std::string()) == "pass") continue;
+    turned = true;
+    std::string ratios;
+    for (const auto& s : m->value("strips", json::array()))
+      ratios += (ratios.empty() ? "" : "・") + (value(s, "ratio") ? besideLimit(*value(s, "ratio"), 1, 2, *value(s, "ratio") < 1 - 1e-10) : std::string("未評価"));
+    const bool fails = m->value("status", std::string()) == "fail";
+    const std::string state = fails ? "要確認（入力の値では満たすが、モデルの値にすると満たさない）" : "要確認（入力の値では満たすが、モデルの値では決められない）";
+    json reasons = json::array({state + "：モデルの値での側端の充足率 " + (ratios.empty() ? std::string("未評価") : ratios) +
+                                (value(*m, "wall_ratio") ? "、壁率比 " + besideLimit(*value(*m, "wall_ratio"), 0.5, 2, *value(*m, "wall_ratio") < 0.5 - 1e-10) : std::string())});
+    for (const auto& one : differs) reasons.push_back(one.at("text"));
+    if (!fails) reasonsOf(*m, reasons);
+    row["status"] = "not_evaluated";
+    row["to_confirm"] = true;
+    row["model_short"] = true;
+    row["state_text"] = state;
+    row["model_check"] = {{"strips", m->value("strips", json::array())}, {"wall_ratio", m->value("wall_ratio", json())}, {"differs", differs}};
+    row.erase("uncounted_walls");
+    row["reasons"] = reasons;
+  }
+  if (turned) report["complete"] = false;
+  return report.dump();
+}
+
+bool wallRowModelShort(const json& row) { return row.is_object() && row.value("model_short", false); }
+
+std::optional<double> wallRowNeeded(const json& row) {
+  const auto in = [](const json& j) { return j.is_object() && j.contains("required_m") && j.at("required_m").is_number() ? std::optional<double>(j.at("required_m").get<double>()) : std::nullopt; };
+  const auto given = in(row), model = row.is_object() ? in(row.value("model_check", json::object())) : std::nullopt;
+  return given && model ? std::max(*given, *model) : given ? given : model;
+}
+
 bool wallRowToConfirm(const json& row) { return row.is_object() && row.value("to_confirm", false); }
 
 std::string wallRowState(const json& row, const char* pass, const char* fail, const char* open) {
@@ -2360,11 +2596,12 @@ std::string wallRowState(const json& row, const char* pass, const char* fail, co
 }
 
 void carryLeftOut(const json& from, json& to) {
-  for (const char* key : {"uncounted_walls", "to_confirm", "shortage_m", "state_text", "walls_left_out"})
+  for (const char* key : {"uncounted_walls", "to_confirm", "shortage_m", "state_text", "walls_left_out", "model_short", "model_check"})
     if (from.contains(key)) to[key] = from.at(key);
 }
 
 std::string leftOutWords(const json& row) {
+  if (wallRowModelShort(row)) return row.value("state_text", std::string());  // lane oneanswer1
   if (!row.is_object() || !row.contains("walls_left_out")) return {};
   if (row.contains("uncounted_walls")) return row.at("uncounted_walls").at("text").get<std::string>();
   return row.value("state_text", std::string("未評価")) + "。" + leftOutList(row.at("walls_left_out"));
@@ -2374,7 +2611,7 @@ std::string leftOutNote(const json& report, const std::string& floor) {
   std::string text;
   if (!report.is_object()) return text;
   for (const auto& row : report.value("rows", json::array())) {
-    if (row.value("floor", std::string()) != floor || !row.contains("walls_left_out")) continue;
+    if (row.value("floor", std::string()) != floor || (!row.contains("walls_left_out") && !wallRowModelShort(row))) continue;
     text += (text.empty() ? "" : "　") + row.value("direction", std::string()) + " 方向の壁量：" + leftOutWords(row);
   }
   return text;
@@ -2457,6 +2694,11 @@ std::string wallQuantityCsv(const std::string& report) {
 // the day the table's age is read on), as check_structure, check_frame's LAT rows, the N values and add_bearing_wall ask
 // it again of the same state.
 Result<std::string> checkWallQuantity(const doc::Document& d, const std::string& options) {
-  return d.keptButDevices<Result<std::string>>("wall_quantity:" + options, [&] { return checkWallQuantityMade(d, options); });
+  return d.keptButDevices<Result<std::string>>("wall_quantity:" + options, [&]() -> Result<std::string> {
+    WallModelValues model;
+    auto made = checkWallQuantityMade(d, options, &model);
+    if (!made) return made;
+    return judgedWithModel(d, options, *made, model);  // lane oneanswer1
+  });
 }
 }  // namespace sbr::construction

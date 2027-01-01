@@ -206,7 +206,9 @@ TEST_F(WallPart1, ASmallWindAreaIsNotToldShortWithoutTheWall) {
   json in = json::parse(m.document().settings().wallCalculation);
   in["floors"][0]["wind_x_m2"] = 0.5;
   ASSERT_TRUE(m.setWallCalculation(in.dump()));
-  EXPECT_EQ(row("rows", "X").at("status"), "pass");
+  const json x = row("rows", "X");  // lane oneanswer1: the row itself says so, not the stage alone
+  EXPECT_EQ(x.at("status"), "not_evaluated") << x.dump();
+  EXPECT_TRUE(x.value("to_confirm", false) && x.value("model_short", false)) << x.dump();
   const PermitCheck quantity = stage("1階 X 方向の壁量");
   EXPECT_EQ(quantity.state, "要確認") << quantity.details;
   EXPECT_TRUE(has(quantity.details, "（数えていない壁 1 枚を除く）で、要確認")) << quantity.details;

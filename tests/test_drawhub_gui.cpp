@@ -352,6 +352,10 @@ class DrawHubGui : public QObject {
     QVERIFY(!QFileInfo::exists(out.filePath(QStringLiteral("stopped.pdf"))));
     stop->setChecked(false);
     const auto written = dialog.exportPdf(out.filePath(QStringLiteral("written.pdf")));
+    // Lane oneanswer1 (B-5): what the app did not check, beside the application set, and the line that says so.
+    const QString control = out.filePath(QStringLiteral("控え-1_written_アプリが照らしていない物の一覧.pdf"));
+    QVERIFY2(QFileInfo(control).size() > 1000, qPrintable(QDir(out.path()).entryList().join(QLatin1Char(' '))));
+    QVERIFY2(dialog.controlSheetSaid().contains(QStringLiteral("提出しない控え")), qPrintable(dialog.controlSheetSaid()));
     QVERIFY2(written, written ? "" : written.error().c_str());
     // The kept set: every sheet again.
     dialog.setPurpose("keep");

@@ -84,6 +84,9 @@ std::string fixOf(const std::string& message, const std::string& reason) {
     return "選んだ行がこの部材に合いません。属性パネルで選び直します（frame_joints で選べる行が読めます）";
   if (reason == "joint_fastening_unverified")
     return "この継手の緊結は、法・告示（平12建告1460号 第三号）の字では決められない行です。表の他の行（ボルト締・かすがい打・込み栓打・金物の製品）を選びます";
+  if (reason == "model_values_short")  // lane oneanswer1
+    return "壁量の計算に手で入れた値（見付面積・床面積・高さ・重さなど）を、今のモデルに合わせて入れ直します（AI は structure_assist の suggested_wall_floors を見て "
+           "set_wall_calculation）。それで足りない時は耐力壁を足します（AI は layout_bearing_walls {}）";
   if (reason == "walls_left_out") return "数えていない壁の訳を直すと決まります。足りない時は、数えられる耐力壁を足しても決まります";  // lane wallpart1
   // Lane wallsfirst2: rows that said what is wrong and not what to do.
   if (reason == "wall_quantity_comparison" || reason == "quarter_balance_comparison")
@@ -127,7 +130,7 @@ json standingChecks(const doc::Document& d, const json& frame, const json& suppo
       row["fix"] = fixOf(message, reason);
       fails.push_back(std::move(row));
     } else if (status == "not_evaluated") {
-      auto [it, fresh] = openGroups.try_emplace({rule, reason}, row);
+      auto [it, fresh] = openGroups.try_emplace({rule, reason == "model_values_short" ? reason + message : reason}, row);  // (oneanswer1: each by itself)
       if (!fresh) {
         it->second["count"] = it->second["count"].get<int>() + 1;
         for (const auto& t : targets)

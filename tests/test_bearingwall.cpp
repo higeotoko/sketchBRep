@@ -335,10 +335,11 @@ TEST_F(BearingWall, TheStoreyIsMarkedCompleteWhenItsWallsAreEnough) {
   // both storeys still being put in; the first storey's Y needs wind_y x 0.5 m (it has 1.82 m twice)
   const auto inputs = [&](double windY, bool eastWall) {
     json in = given;
+    in["wind_coefficient_cm_m2"] = 10;
     for (auto& f : in.at("floors")) {
       f["walls_complete"] = false;
-      f["wind_x_m2"] = 5;
-      f["wind_y_m2"] = windY;
+      f["wind_x_m2"] = 25;  // (areas no smaller than the model's want: lane oneanswer1)
+      f["wind_y_m2"] = windY * 5;
     }
     if (!eastWall) {
       json kept = json::array();

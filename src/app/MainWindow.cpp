@@ -191,6 +191,7 @@
 #include "Viewport.h"
 #include "sbr/Units.h"
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/SubmissionControl.h"  // lane oneanswer1
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/DrawingStyle.h"  // lane submitset (F-20)
@@ -4305,6 +4306,18 @@ void MainWindow::buildAiBridge() {
     const QString pdf = dir.filePath(QStringLiteral("drawing-set.pdf"));
     if (all)
       if (const Status s = writePdfPages(set->sheets, pdf); !s) throw std::runtime_error(s.message());
+    // Lane oneanswer1: what the app did not check, beside the application set (its own PDF and pictures).
+    json controlSheet;
+    if (all && spec.purpose == "submit") {
+      const auto control = doc::submissionControl(modeler_.document(), *set, spec);
+      if (!control) throw std::runtime_error(control.error());
+      const QString file = dir.filePath(QStringLiteral("control-sheet.pdf"));
+      if (const Status s = writePdfPages(control->sheets, file); !s) throw std::runtime_error(s.message());
+      const std::string native = QDir::toNativeSeparators(file).toStdString();
+      json rows = json::array();
+      for (const auto& r : control->rows) rows.push_back({{"kind", r.kind}, {"what", r.what}, {"where", r.where}, {"found", r.found}});
+      controlSheet = {{"files", json::array({native})}, {"rows", rows}, {"text", doc::submissionControlLine(*control, native)}};
+    }
     json sheets = json::array();
     std::string picked;
     std::size_t pickedIndex = 0;
@@ -4337,6 +4350,7 @@ void MainWindow::buildAiBridge() {
     if (!wanted.empty() && picked.empty()) throw std::runtime_error("no sheet '" + wanted + "' in the set" + doc::sheetsThereAre(*set));
     json out = {{"sheets", sheets}, {"notes", set->notes}, {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};
     if (all) out["pdf"] = QDir::toNativeSeparators(pdf).toStdString();
+    if (!controlSheet.is_null()) out["control_sheet"] = controlSheet;  // lane oneanswer1
     if (!tilesMessage.isEmpty()) out["tiles"] = tilesMessage.toStdString();
     if (!picked.empty()) {
       out["image_path"] = picked;
@@ -8329,12 +8343,25 @@ int MainWindow::saveDrawingSet(const QString& path, bool tablesWithPlan, bool co
     reportError(tr("図面一式を保存できませんでした: %1").arg(userMessage(QString::fromStdString(s.message()))));
     return 0;
   }
+  QString controlSaid;
+  if (spec.purpose == "submit") {  // lane oneanswer1: what the app did not check, beside the application set
+    const auto control = doc::submissionControl(modeler_.document(), *set, spec);
+    const QString file = QFileInfo(path).dir().filePath(QStringLiteral("控え-1_") + QFileInfo(path).completeBaseName() + QLatin1Char('_') +
+                                                        QString::fromUtf8(doc::kSubmissionControlTitle) + QStringLiteral(".pdf"));
+    const Status c = control ? writePdfPages(control->sheets, file) : Status::failure(control.error());
+    if (!c) {
+      reportError(tr("控え「アプリが照らしていない物の一覧」を保存できませんでした: %1").arg(userMessage(QString::fromStdString(c.message()))));
+      return 0;
+    }
+    controlSaid = QString::fromStdString(doc::submissionControlLine(*control, QFileInfo(file).fileName().toStdString()));
+  }
   QString text = tr("図面一式（%1 枚、%2〜%3）を保存しました: %4")
                      .arg(set->sheets.size())
                      .arg(QString::fromStdString(set->numbers.front()), QString::fromStdString(set->numbers.back()),
                           QDir::toNativeSeparators(path));
   if (!set->notes.empty()) text += tr("（注意 %1 件。図面リストに出ていない図面があります）").arg(set->notes.size());
   if (!tilesMessage.isEmpty()) text += QStringLiteral("　") + tilesMessage;  // docs/233
+  if (!controlSaid.isEmpty()) text += QStringLiteral("　") + controlSaid;
   setStatus(text);
   return static_cast<int>(set->sheets.size());
 }

@@ -528,6 +528,7 @@ std::string drawingFindingSeverity(const std::string& kind) {
       "ventilation_short",  // lane auditfix2 (令第20条の8)
       "coverage_over",      // lane houses3 (法第53条)
       "wind_area_short", "member_in_opening",  // lane auditfix1
+      "wall_model_short",  // lane oneanswer1
       "outside_rule",  // lane review10: a 規定外 row of the set's own tables (基礎の構造方法 告示1347号, 柱の小径 令第43条)
       "over_site_boundary"};  // lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
   return errors.count(kind) ? "error" : "warning";
@@ -1594,6 +1595,30 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
             (shortfall != shortfalls.end() ? shortfall->text + "。" : std::string()),
         w.storey + " " + w.direction + " 方向", "昭和56年建設省告示第1100号 第三第1項第二号（見付面積）。見付面積算定図は壁量計算の見付面積の根拠の図");
   }
+  // ---- 8'. lane oneanswer1: enough by the values given, not by the model's (床面積・h・重さ・下屋, or a 見付面積 with no 算定図 in the
+  // set): the one judgement of checkWallQuantity, told on the 壁量計算表 and the 四分割.
+  if (document.settings().wallCalculation != "{}")
+    if (const auto made = construction::checkWallQuantity(document)) {
+      const nlohmann::json report = nlohmann::json::parse(*made, nullptr, false);
+      for (const auto& [list, table, what] : {std::tuple{"rows", "壁量計算表", "壁量"}, std::tuple{"quarter_balance", "四分割", "四分割"}}) {
+        std::size_t sheet = DrawingSetFinding::kWholeSet;
+        for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
+          if (startsWith(base[i], table)) sheet = i;
+        for (const auto& row : report.is_object() ? report.value(list, nlohmann::json::array()) : nlohmann::json::array()) {
+          if (!construction::wallRowModelShort(row)) continue;
+          const std::string name = row.value("name", std::string()), direction = row.value("direction", std::string()), where = name + " " + direction + " 方向";
+          // (by the 見付面積 alone: told above, on its own drawing)
+          if (std::string(list) == "rows" &&
+              std::any_of(out.begin(), out.end(), [&](const DrawingSetFinding& f) { return f.kind == "wind_area_short" && f.other == where; }))
+            continue;
+          std::string why;
+          for (const auto& r : row.value("reasons", nlohmann::json::array())) why += (why.empty() ? "" : "。") + r.get<std::string>();
+          add(sheet, "wall_model_short",
+              where + "の" + what + "：" + why + "。木造の壁量の窓で入力を今のモデルに合わせ、足りなければ耐力壁を足します。", where,
+              "建築基準法施行令 第46条第4項、昭和56年建設省告示第1100号 第三・第四");
+        }
+      }
+    }
   // ---- 9. the pipes' materials: the 仕様表 (構造の仕様) against the 使用材料表 (lane tablefix 8) ----
   for (const PipeMaterialMatch& m : pipeMaterialMatches(document)) {
     if (m.state != "食い違い") continue;

@@ -13,6 +13,7 @@
 
 #include <gp.hxx>
 
+#include "sbr/ConstructionWall.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 
@@ -49,6 +50,22 @@ struct Fix1 : testing::Test {
   static json wall(std::string id, std::string floor, std::string direction, json start, json end, double h = 2700) {
     return {{"id", id}, {"floor", floor}, {"direction", direction}, {"spec", "brace_45x90"}, {"start", start},
             {"end", end}, {"height_mm", h}, {"verified", true}};
+  }
+  // Lane oneanswer1: the 見付面積 the model's own (one left behind is 要確認), and the walls there so strong (a table of the test's
+  // own) that the 1st storey's Y is 2.5 m short of it, the rest enough.
+  void modelWind() {
+    json in = json::parse(m.document().settings().wallCalculation);
+    const json own = ok("structure_assist").at("suggested_wall_floors");
+    for (std::size_t i = 0; i < 2; ++i)
+      for (const char* key : {"wind_x_m2", "wind_y_m2"}) in["floors"][i][key] = own.at(i).at(key);
+    const double need = own.at(0).at("wind_y_m2").get<double>() * 0.5;
+    json t = json::parse(construction::wallTables());
+    t["version"] = "oneanswer1-test-v1", t["normative"] = "user", t["source"]["name"] = "計算テストの独自表（実の資料ではない）";
+    t["entries"]["strong"] = {{"name", "壁（計算テスト）"}, {"ratio", 7.0}, {"brace", false}, {"conditions", "計算テスト"}};
+    t["entries"]["short"] = {{"name", "壁（計算テスト）"}, {"ratio", (need - 2.5) / 1.82}, {"brace", false}, {"conditions", "計算テスト"}};
+    for (json& w : in["walls"]) w["spec"] = w.at("id") == "c" || w.at("id") == "d" ? "short" : "strong";
+    in["table_snapshot"] = t;
+    ok("set_wall_calculation", {{"inputs", in}});
   }
   // A 6 x 4 bays two-storey frame with braces at the four outer corners of each storey and walls drawn: the outline
   // of the first storey (a window in the south wall between X3 and X4), an interior wall on X4 (x = 3M), and the
@@ -180,6 +197,7 @@ TEST_F(Fix1, AShortStoreyGetsBearingWallProposalsWithTheirEffectAndNothingChange
 // 6.00 m needed, 1.82 m a wall); undo takes all of it back.
 TEST_F(Fix1, ChosenProposalsGoInAsOneUndoStepAndLowerTheFails) {
   house(45, 15);
+  modelWind();
   ASSERT_EQ(row("1", "Y").at("status"), "fail") << row("1", "Y").dump();
   const json p = ok("propose_structure_fixes", {{"max_per_ng", 2}, {"max_trials", 4}});
   const int before = p.at("fails_before");
@@ -249,6 +267,7 @@ TEST_F(Fix1, AColumnOfTheFrameIsPreviewedThenPutIn) {
 // whose NG count is the copy's; applied alone it puts the row right.
 TEST_F(Fix1, ARowNoOneWallMeetsGetsASetTriedTogether) {
   house(45, 15);
+  modelWind();
   const json p = ok("propose_structure_fixes", {{"max_per_ng", 1}, {"max_trials", 4}});
   std::string ng;
   for (const auto& n : p.at("ngs"))

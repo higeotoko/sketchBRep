@@ -947,12 +947,15 @@ json completeWhenEnough(doc::Modeler& m, const std::set<std::string>& storeys) {
     const std::string id = f.value("id", std::string());
     if (!open.count(id)) continue;
     json lacking = json::array();
+    bool modelShort = false;  // lane oneanswer1: enough by the values given by hand only
     const json rows = report.value("rows", json::array());
     for (const auto& r : rows)
-      if (r.value("floor", std::string()) == id && r.value("status", std::string()) == "not_evaluated")
+      if (r.value("floor", std::string()) == id && r.value("status", std::string()) == "not_evaluated") {
+        modelShort = modelShort || r.value("model_short", false);
         for (const auto& why : r.value("reasons", json::array()))
           if (std::find(lacking.begin(), lacking.end(), why) == lacking.end()) lacking.push_back(why);
-    if (!lacking.empty()) out["not_evaluated"].push_back({{"name", f.value("name", id)}, {"reasons", lacking}});
+      }
+    if (!lacking.empty()) out["not_evaluated"].push_back({{"name", f.value("name", id)}, {"reasons", lacking}, {"model_short", modelShort}});
     if (!passes("rows", id)) continue;
     const bool balanced = passes("quarter_balance", id);
     if (balanced) f["walls_complete"] = true;
