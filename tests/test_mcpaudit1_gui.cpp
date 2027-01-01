@@ -79,8 +79,11 @@ class GuiMcpAudit1 : public QObject {
     w.show();
     w.aiBridge()->setDebugMode(true);
     QVERIFY(good(call(w, "go_to_scene", {{"save", true}, {"name", "scene-of-before"}})));
-    QVERIFY(!call(w, "new_document").value("ok", true));
-    QVERIFY(good(call(w, "new_document", {{"discard", true}})));
+    qputenv("SBR_UNATTENDED", "1");  // nobody here to answer the question (docs/lanes/worksafe1.md)
+    const bool refused = !call(w, "new_document").value("ok", true);
+    const bool made = good(call(w, "new_document", {{"discard", true}}));
+    qunsetenv("SBR_UNATTENDED");
+    QVERIFY(refused && made);
     for (const QTabBar* bar : w.findChildren<QTabBar*>())
       for (int i = 0; i < bar->count(); ++i) QVERIFY(bar->tabText(i) != QStringLiteral("scene-of-before"));
     w.aiBridge()->setDebugMode(false);

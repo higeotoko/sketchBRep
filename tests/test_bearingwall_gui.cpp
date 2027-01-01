@@ -109,7 +109,8 @@ class BearingWallGui : public QObject {
       double a, b, c, d, e, f;
       m.document().worldBounds(o).Get(a, b, c, d, e, f);
       if (c > fl1 + 100 || f < fl1 + 100) continue;  // not standing through the first storey
-      if (std::abs((b + e) / 2) < 1 && (std::abs((a + d) / 2 - 5 * M) < 1 || std::abs((a + d) / 2 - 6 * M) < 1)) ends.push_back(o.id);
+      if (std::abs((b + e) / 2) < 10 && (std::abs((a + d) / 2 - 5 * M) < 10 || std::abs((a + d) / 2 - 6 * M) < 10))  // the corner's stands 7.5 off its lines, its faces with the others'
+        ends.push_back(o.id);
     }
     QCOMPARE(ends.size(), std::size_t(2));
     w.setSelection(ends);
