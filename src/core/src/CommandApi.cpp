@@ -6920,9 +6920,9 @@ const std::vector<CommandDef>& commands() {
        }},
       {"layer_quantities",
        "The quantities of the layers of walls (of a build-up), floors and roofs (of a registered type with layers), "
-       "docs/172: per part and layer name and thickness, how many elements, area (m2: each element's volume over "
-       "its thickness, openings out, roofs along the slope) and volume (m3). An estimate: corners' differences "
-       "between the outer and inner layers are not looked at. 'sheet_metal' (when roofs have flashings, flash_roof): "
+       "docs/172: per part and layer name and thickness, how many elements, area (m2: a wall's layer in its own middle "
+       "plane, longer outside at a corner; a floor's or roof's volume over its thickness, along the slope; all openings "
+       "out) and volume (m3). A wall counts over its whole height, above the ceiling too. 'sheet_metal' (when roofs have flashings, flash_roof): "
        "雨押さえ and 谷板金 by their sizes, how many roofs and length_m along the roof. A roof's 野地板 layer and the 野地板 of a frame made with "
        "roof_parts.sheathing (take_off role roof_sheathing) are the same boards: count one of them (told in notes). include_csv adds UTF-8 CSV (BOM).",
        SCHEMA({"type": "object", "properties": {"include_csv": {"type": "boolean"}}}),

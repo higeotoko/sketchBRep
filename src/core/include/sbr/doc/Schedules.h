@@ -989,8 +989,8 @@ struct FireRoomRow {
 std::vector<FireRoomRow> fireRoomVentilation(const Document& document);
 
 // The quantities of the layers of walls, floors and roofs (docs/172): per part and layer name,
-// how many elements have it, its area (each element's volume over its thickness: openings out,
-// a roof's along its slope) and its volume (that area times the layer's thickness).
+// how many elements have it, its area (a wall's layer in its own middle plane, a floor's volume over its thickness, a
+// roof's along its slope; openings out) and its volume (that area times the layer's thickness).
 struct LayerQuantityRow {
   std::string part;   // 壁 / 床 / 屋根
   std::string name;   // the layer's name

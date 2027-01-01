@@ -200,10 +200,14 @@ void completeMemberMarks(const Document& document, draw::Table& table, bool whol
   }
   for (std::string& n : table.notes)
     if (n.rfind("伏図・軸組図に符号を書いた材だけの表", 0) == 0)
-      n = "本数は建物の全部の数です（図に符号を書いていない同じ名称の材も入る）。図に描かない面材は入らない（木拾い表・使用構造材料一覧表）。";
+      n = "本数は建物の全部の数です（図に符号を書いていない同じ名称の材も入る）。図に描かない面材は入らない（使用構造材料一覧表）。";
   const auto tell = [&](std::string words) {  // once: a drawing's table is joined into the set's
     if (std::find(table.notes.begin(), table.notes.end(), words) == table.notes.end()) table.notes.push_back(std::move(words));
   };
+  // Lane handcheck3: how the lengths are counted. 公共建築数量積算基準（令和5年改定）第4編第5章 adds them to the clear length: 仕口 0.05 m an
+  // end, 継手 0.15 m each (https://www.mlit.go.jp/common/001178206.pdf; for buildings that are no dwellings).
+  if (std::any_of(table.rows.begin(), table.rows.end(), [](const auto& r) { return r.size() == kColumns && !r[kLength].empty(); }))
+    tell("長さの数え方：架構の部材の長さです（梁・桁・母屋・大引・根太・まぐさ・窓台はおもに芯々、柱・束・間柱・土台は相手の材の面まで、垂木は勾配なり）。継手・仕口・ほぞの分は足していません。");
   const bool pieces = std::any_of(table.rows.begin(), table.rows.end(), [](const auto& r) { return r.size() == kColumns && r[kLength].find("＋") != std::string::npos; });
   if (pieces)
     tell("長さの（＋）は、継手の印で分けた 1 本ずつの長さ（長い順）です（印の位置まで。継手・仕口の重ねとほぞの長さは 未入力で、入っていません）。本数は継ぐ前の通しの数。");
