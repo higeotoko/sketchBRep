@@ -4547,6 +4547,12 @@ void MainWindow::buildAiBridge() {
     if (!w) throw std::runtime_error("no window '" + which + "' (ui_windows lists them)");
     return w;
   };
+  // Lane codereview21: whether the site's place may go out is the person's to say (VicinityAsk.cpp): an AI that had opened the window
+  // from a menu could press its 「地図を取る」 as well.
+  const auto notThePersons = [](const QWidget* target) {
+    if (target->window()->objectName() == QLatin1String("vicinityFetchConfirm"))
+      throw std::runtime_error("この窓（敷地の場所を外へ出してよいか）に答えられるのは、画面の前の人だけです。人に聞きます (only the person at the screen answers this window)");
+  };
   const auto state = [this] {
     // docs/256: the tool's own words (the status label), and the measurement box.
     json out = {{"windows", ui::windows(this)}, {"status", statusText().toStdString()}, {"measurement", measurement_->text().toStdString()}};
@@ -4584,13 +4590,14 @@ void MainWindow::buildAiBridge() {
     ui::set(target, a["value"], a.value("row", -1), a.value("column", -1));
     return state().dump();
   };
-  handlers["ui_click"] = [debugOnly, windowOf, state](const std::string& args) {
+  handlers["ui_click"] = [debugOnly, windowOf, state, notThePersons](const std::string& args) {
     debugOnly();
     const json a = json::parse(args);
     QWidget* w = windowOf(a);
     auto* button = qobject_cast<QAbstractButton*>(ui::find(w, a.value("widget", std::string())));
     if (!button) throw std::runtime_error("no button '" + a.value("widget", std::string()) + "' (ui_list gives the refs)");
     if (!button->isEnabled()) throw std::runtime_error("the button is greyed out (disabled)");
+    notThePersons(button);
     QTimer::singleShot(0, button, [button] {
       // A file window it opens is the app's own (an AI can fill it), not Windows'.
       QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
@@ -4620,12 +4627,13 @@ void MainWindow::buildAiBridge() {
     out["next"] = "the menu item runs just after this answer: call ui_windows / ui_list to see what it did";
     return out.dump();
   };
-  handlers["ui_key"] = [debugOnly, windowOf, state](const std::string& args) {
+  handlers["ui_key"] = [debugOnly, windowOf, state, notThePersons](const std::string& args) {
     debugOnly();
     const json a = json::parse(args);
     QWidget* w = windowOf(a);
     QWidget* target = a.contains("widget") ? ui::find(w, a["widget"].get<std::string>()) : (w->focusWidget() ? w->focusWidget() : w);
     if (!target) throw std::runtime_error("no widget '" + a.value("widget", std::string()) + "'");
+    notThePersons(target);
     const QKeySequence keys(QString::fromStdString(a.value("key", std::string())));
     if (keys.isEmpty()) throw std::runtime_error("'key': e.g. Escape, Return, Delete, Ctrl+Z");
     const QKeyCombination combo = keys[0];

@@ -236,6 +236,34 @@ class BlankWalk6Gui : public QObject {
     QVERIFY(app::fetchVicinityPicture(map));
     qunsetenv("SBR_TILE_CACHE");
   }
+
+  // Lane codereview21: an AI works the window (ui_trigger, ui_click, ui_key): the question is the person's alone.
+  void anAiCannotAnswerForThePerson() {
+    QTemporaryDir cache;
+    qputenv("SBR_TILE_CACHE", cache.path().toLocal8Bit());
+    qunsetenv("SBR_TILES_OFFLINE");
+    qunsetenv("SBR_UNATTENDED");
+    app::MainWindow w;
+    shown(w);
+    w.aiBridge()->setDebugMode(true);
+    const doc::VicinityMap map{35.0, 135.0, 16, "pale"};
+    for (const auto& [command, args] : {std::pair<const char*, json>{"ui_click", {{"widget", "地図を取る"}}}, {"ui_click", {{"widget", "#1"}}}, {"ui_click", {{"widget", "#2"}}},
+                                        {"ui_key", {{"widget", "地図を取る"}, {"key", "Space"}}}, {"ui_key", {{"key", "Tab"}}}}) {
+      bool asked = false, pressed = false;
+      QTimer::singleShot(200, &w, [&, command = command, args = args] {
+        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        asked = box && box->objectName() == QLatin1String("vicinityFetchConfirm");
+        if (!asked) return;
+        pressed = json::parse(w.aiBridge()->execute(json{{"command", command}, {"args", args}}.dump())).value("ok", false);
+        QTimer::singleShot(300, box, [box] { box->reject(); });  // (the person: no)
+      });
+      QVERIFY2(!w.askForMapTiles(map, true), command);
+      QVERIFY(asked);
+      QVERIFY2(!pressed, command);
+      QVERIFY(!w.mapTilesAnswer().value_or(false));
+    }
+    qunsetenv("SBR_TILE_CACHE");
+  }
 };
 
 QTEST_MAIN(BlankWalk6Gui)
