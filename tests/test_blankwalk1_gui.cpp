@@ -60,6 +60,10 @@ bool row(app::MainWindow& w, int stage, const QString& title) {
   auto* phases = w.findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"));
   if (phases->currentRow() == stage - 1) phases->setCurrentRow(stage == 1 ? 1 : 0);
   phases->setCurrentRow(stage - 1);
+  // On a slow machine the stage is read behind (「読んでいます…」, or the rows before the change under 「読み直しています…」): waited for,
+  // as a person does.
+  auto* next = w.findChild<QLabel*>(QStringLiteral("permitWorkflowNext"));
+  if (!next || !QTest::qWaitFor([next] { return !next->text().contains(QStringLiteral("読んでいます")) && !next->text().contains(QStringLiteral("読み直して")); }, 60000)) return false;
   auto* checks = w.findChild<QTreeWidget*>(QStringLiteral("permitWorkflowChecks"));
   // A slow stage is read on another thread (PermitWorkflowPanel): its rows come a while after.
   return QTest::qWaitFor([&] {
